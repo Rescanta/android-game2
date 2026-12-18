@@ -360,7 +360,7 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 	}
 
 	UCharacterMovementComponent* Move = GetCharacterMovement();
-	Move->MaxWalkSpeed = Brain.IsRunning() ? 440.f : 340.f;
+	Move->MaxWalkSpeed = Brain.MoveSpeed();
 	FlinchTime = FMath::Max(0.f, FlinchTime - DeltaSeconds);
 
 	if (Out.bMove && FlinchTime <= 0.f)

@@ -47,4 +47,9 @@ struct ANDROIDGAME2_API FCreatureBrain
 	float Progress() const;
 
 	bool IsRunning() const { return State == EState::Chase; }
+
+	/** Ground speeds (cm/s): wandering vs. running at the player. */
+	static constexpr float WalkSpeed = 340.f;
+	static constexpr float ChaseSpeed = 770.f;
+	float MoveSpeed() const { return IsRunning() ? ChaseSpeed : WalkSpeed; }
 };
