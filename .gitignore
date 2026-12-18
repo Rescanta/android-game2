@@ -1,0 +1,44 @@
+# Unreal Engine generated / per-machine
+Binaries/
+Build/*
+!Build/Android/
+Build/Android/*
+!Build/Android/res/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vs/
+.vscode/
+.idea/
+*.code-workspace
+*.sln
+*.suo
+*.xcodeproj
+*.xcworkspace
+Makefile
+CMakeLists.txt
+compile_commands.json
+.clangd/
+.cache/
+
+# Plugin build output
+Plugins/**/Binaries/
+Plugins/**/Intermediate/
+
+# Packaged builds / Android artifacts
+Packaged/
+build/
+*.apk
+*.aab
+*.obb
+*.keystore
+*.jks
+
+# OS
+.DS_Store
+
+# Generated source art (tools/art/gen_art.py)
+SourceArt/Generated/
+
+# Generated source art (tools/art/gen_art.py)
+SourceArt/Generated/

@@ -1,0 +1,782 @@
+#include "World/LakeWorld.h"
+
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "EngineUtils.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
+#include "ProceduralMeshComponent.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogLakeWorld, Log, All);
+
+namespace
+{
+	constexpr float M = 100.f; // metres -> cm
+
+	template <typename T>
+	T* LoadAsset(const TCHAR* Path)
+	{
+		T* Obj = LoadObject<T>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!Obj)
+		{
+			UE_LOG(LogLakeWorld, Warning, TEXT("Missing asset %s (run tools/build-content.sh)"), Path);
+		}
+		return Obj;
+	}
+
+	FQuat YawQuat(float Degrees)
+	{
+		return FQuat(FVector::UpVector, FMath::DegreesToRadians(Degrees));
+	}
+}
+
+ALakeWorld::ALakeWorld()
+{
+	PrimaryActorTick.bCanEverTick = false;
+
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	Root->SetMobility(EComponentMobility::Static);
+	RootComponent = Root;
+
+	// Sunny summer day like the reference video: sun behind the player's left shoulder.
+	const float SpawnYaw = Terrain.PlayerSpawnYawDegrees();
+	UDirectionalLightComponent* Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Sun"));
+	Sun->SetupAttachment(Root);
+	Sun->SetMobility(EComponentMobility::Movable);
+	Sun->SetWorldRotation(FRotator(-48.f, SpawnYaw - 35.f, 0.f));
+	Sun->SetIntensity(9.f);
+	Sun->SetAtmosphereSunLight(true);
+	Sun->DynamicShadowDistanceMovableLight = 6000.f;
+	Sun->DynamicShadowCascades = 2;
+
+	USkyLightComponent* Sky = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));
+	Sky->SetupAttachment(Root);
+	Sky->SetMobility(EComponentMobility::Movable);
+	Sky->bRealTimeCapture = true;
+	Sky->SetIntensity(1.f);
+
+	USkyAtmosphereComponent* Atmosphere = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("Atmosphere"));
+	Atmosphere->SetupAttachment(Root);
+	// Brighter, lighter-blue summer sky (the mobile renderer otherwise shows a deep navy zenith).
+	Atmosphere->SkyLuminanceFactor = FLinearColor(1.7f, 1.7f, 1.7f);
+
+	UExponentialHeightFogComponent* Fog = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("Fog"));
+	Fog->SetupAttachment(Root);
+	Fog->SetFogDensity(0.0035f);
+	Fog->SetFogHeightFalloff(0.08f);
+}
+
+ALakeWorld* ALakeWorld::Find(const UWorld* World)
+{
+	if (!World)
+	{
+		return nullptr;
+	}
+	TActorIterator<ALakeWorld> It(const_cast<UWorld*>(World));
+	return It ? *It : nullptr;
+}
+
+void ALakeWorld::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	UWorld* World = GetWorld();
+	if (World && !World->IsGameWorld() && bPreviewInEditor && !IsTemplate())
+	{
+		Build();
+	}
+}
+
+void ALakeWorld::PostInitializeComponents()
+{
+	Super::PostInitializeComponents();
+	UWorld* World = GetWorld();
+	// Build before players spawn so the ground has collision when the pawn appears.
+	if (World && World->IsGameWorld() && !bBuilt)
+	{
+		Build();
+	}
+}
+
+void ALakeWorld::Rebuild()
+{
+	Build();
+}
+
+float ALakeWorld::GetGroundZ(const FVector2D& WorldXY) const
+{
+	const FVector2D Local = (WorldXY - FVector2D(GetActorLocation())) / M;
+	return GetActorLocation().Z + Terrain.Height(Local.X, Local.Y) * M;
+}
+
+bool ALakeWorld::IsOverWater(const FVector2D& WorldXY) const
+{
+	return GetGroundZ(WorldXY) < GetWaterZ();
+}
+
+FTransform ALakeWorld::GetPlayerSpawnTransform() const
+{
+	const FVector2D XY = Terrain.PlayerSpawnXY();
+	const FVector Location = GroundPoint(XY, 1.05f);
+	return FTransform(FRotator(0.f, Terrain.PlayerSpawnYawDegrees(), 0.f), Location);
+}
+
+FVector ALakeWorld::GroundPoint(const FVector2D& MetresXY, float ZOffsetMetres) const
+{
+	return GetActorLocation() + FVector(MetresXY.X * M, MetresXY.Y * M, (Terrain.Height(MetresXY.X, MetresXY.Y) + ZOffsetMetres) * M);
+}
+
+void ALakeWorld::LoadAssets()
+{
+	CubeMesh = LoadAsset<UStaticMesh>(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	CylinderMesh = LoadAsset<UStaticMesh>(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	PlaneMesh = LoadAsset<UStaticMesh>(TEXT("/Engine/BasicShapes/Plane.Plane"));
+	TrunkMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_Trunk.SM_Trunk"));
+	CanopyRoundMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_CanopyRound.SM_CanopyRound"));
+	CanopyTallMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_CanopyTall.SM_CanopyTall"));
+	CanopyFarMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_CanopyFar.SM_CanopyFar"));
+	BushMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_Bush.SM_Bush"));
+	RockMeshes.Reset();
+	for (int32 i = 0; i < 3; ++i)
+	{
+		const FString Path = FString::Printf(TEXT("/Game/Lake/Meshes/SM_Rock%d.SM_Rock%d"), i, i);
+		if (UStaticMesh* Rock = LoadAsset<UStaticMesh>(*Path))
+		{
+			RockMeshes.Add(Rock);
+		}
+	}
+
+	auto Mat = [](const TCHAR* Name) -> UMaterialInterface*
+	{
+		const FString Path = FString::Printf(TEXT("/Game/Lake/Materials/%s.%s"), Name, Name);
+		return LoadAsset<UMaterialInterface>(*Path);
+	};
+	MatTerrain = Mat(TEXT("M_Terrain"));
+	MatWater = Mat(TEXT("M_Water"));
+	MatBark = Mat(TEXT("MI_Bark"));
+	MatLeaves = Mat(TEXT("MI_Leaves"));
+	MatLeavesFar = Mat(TEXT("MI_LeavesFar"));
+	MatHydrangea = Mat(TEXT("MI_Hydrangea"));
+	MatRock = Mat(TEXT("MI_Rock"));
+	MatBrick = Mat(TEXT("MI_Brick"));
+	MatRoof = Mat(TEXT("MI_Roof"));
+	MatWood = Mat(TEXT("MI_Wood"));
+	MatPlaster = Mat(TEXT("MI_Plaster"));
+	MatConcrete = Mat(TEXT("MI_Concrete"));
+	MatPlastic = Mat(TEXT("MI_Plastic"));
+	MatMetal = Mat(TEXT("MI_Metal"));
+	MatGlass = Mat(TEXT("MI_Glass"));
+	MatWhitePaint = Mat(TEXT("MI_WhitePaint"));
+}
+
+void ALakeWorld::ClearGenerated()
+{
+	for (UActorComponent* Comp : Generated)
+	{
+		if (IsValid(Comp))
+		{
+			Comp->DestroyComponent();
+		}
+	}
+	Generated.Reset();
+	Batches.Reset();
+}
+
+void ALakeWorld::Build()
+{
+	const double Start = FPlatformTime::Seconds();
+	ClearGenerated();
+	LoadAssets();
+	BuildTerrain();
+	BuildWater();
+	BuildVegetation();
+	BuildShoreStones();
+	BuildYard();
+	BuildHouse();
+	BuildPier();
+	BuildBoundary();
+	bBuilt = true;
+
+	int32 Instances = 0;
+	for (UActorComponent* Comp : Generated)
+	{
+		if (const UInstancedStaticMeshComponent* ISM = Cast<UInstancedStaticMeshComponent>(Comp))
+		{
+			Instances += ISM->GetInstanceCount();
+		}
+	}
+	UE_LOG(LogLakeWorld, Log, TEXT("Lake world built in %.2fs: %d components, %d instances"),
+		FPlatformTime::Seconds() - Start, Generated.Num(), Instances);
+}
+
+// ------------------------------------------------------------------ terrain & water
+
+void ALakeWorld::BuildTerrain()
+{
+	const float Sp = FMath::Max(GridSpacing, 1.f);
+	const int32 NX = FMath::CeilToInt(2.f * Terrain.HalfX / Sp);
+	const int32 NY = FMath::CeilToInt(2.f * Terrain.HalfY / Sp);
+	const int32 VX = NX + 1;
+	auto X = [&](int32 I) { return -Terrain.HalfX + I * Sp; };
+	auto Y = [&](int32 J) { return -Terrain.HalfY + J * Sp; };
+
+	TArray<float> Heights;
+	TArray<FColor> Colors;
+	Heights.SetNumUninitialized(VX * (NY + 1));
+	Colors.SetNumUninitialized(VX * (NY + 1));
+	for (int32 J = 0; J <= NY; ++J)
+	{
+		for (int32 I = 0; I <= NX; ++I)
+		{
+			Heights[J * VX + I] = Terrain.Height(X(I), Y(J));
+			const FLinearColor W = Terrain.SurfaceWeights(X(I), Y(J));
+			Colors[J * VX + I] = FColor(uint8(W.R * 255.f), uint8(W.G * 255.f), uint8(W.B * 255.f), 255);
+		}
+	}
+	auto H = [&](int32 I, int32 J) { return Heights[FMath::Clamp(J, 0, NY) * VX + FMath::Clamp(I, 0, NX)]; };
+
+	// One component per chunk: small collision meshes (one huge trimesh lost collision in Chaos) and the renderer
+	// can cull whole chunks behind the player.
+	constexpr int32 Chunk = 32;
+	for (int32 CJ = 0; CJ < NY; CJ += Chunk)
+	{
+		for (int32 CI = 0; CI < NX; CI += Chunk)
+		{
+			const int32 I1 = FMath::Min(CI + Chunk, NX);
+			const int32 J1 = FMath::Min(CJ + Chunk, NY);
+			const int32 W = I1 - CI + 1;
+			TArray<FVector> Verts;
+			TArray<FVector> Normals;
+			TArray<FVector2D> UVs;
+			TArray<FColor> VColors;
+			TArray<int32> Tris;
+			for (int32 J = CJ; J <= J1; ++J)
+			{
+				for (int32 I = CI; I <= I1; ++I)
+				{
+					Verts.Add(FVector(X(I) * M, Y(J) * M, H(I, J) * M));
+					const FVector N(-(H(I + 1, J) - H(I - 1, J)) / (2.f * Sp), -(H(I, J + 1) - H(I, J - 1)) / (2.f * Sp), 1.f);
+					Normals.Add(N.GetSafeNormal());
+					UVs.Add(FVector2D(X(I) / 3.f, Y(J) / 3.f));
+					VColors.Add(Colors[J * VX + I]);
+				}
+			}
+			for (int32 J = 0; J < J1 - CJ; ++J)
+			{
+				for (int32 I = 0; I < I1 - CI; ++I)
+				{
+					const int32 A = J * W + I, B = A + 1, C = A + W, D = C + 1;
+					// Winding verified by screenshot: this order faces up (+Z) in Unreal.
+					Tris.Append({ A, C, B, B, C, D });
+				}
+			}
+			UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this, NAME_None, RF_Transient);
+			Mesh->SetupAttachment(Root);
+			Mesh->bUseAsyncCooking = false;
+			Mesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+			Mesh->SetMobility(EComponentMobility::Static);
+			Mesh->CreateMeshSection(0, Verts, Tris, Normals, UVs, VColors, TArray<FProcMeshTangent>(), true);
+			Mesh->SetMaterial(0, MatTerrain);
+			Mesh->RegisterComponent();
+			Generated.Add(Mesh);
+		}
+	}
+}
+
+void ALakeWorld::BuildWater()
+{
+	if (!PlaneMesh)
+	{
+		return;
+	}
+	UStaticMeshComponent* Water = NewObject<UStaticMeshComponent>(this, TEXT("Water"), RF_Transient);
+	Water->SetupAttachment(Root);
+	Water->SetStaticMesh(PlaneMesh);
+	Water->SetMaterial(0, MatWater);
+	Water->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Water->SetCastShadow(false);
+	// The engine plane is 1 m square; cover the lake with margin (land hides the rest).
+	Water->SetRelativeScale3D(FVector(Terrain.LakeRadiusX * 2.7f, Terrain.LakeRadiusY * 2.7f, 1.f));
+	Water->SetMobility(EComponentMobility::Static);
+	Water->RegisterComponent();
+	Generated.Add(Water);
+}
+
+// ------------------------------------------------------------------ helpers
+
+UHierarchicalInstancedStaticMeshComponent* ALakeWorld::MakeFoliage(UStaticMesh* Mesh, UMaterialInterface* Material, bool bCollide, bool bShadows, float CullStartMetres)
+{
+	UHierarchicalInstancedStaticMeshComponent* Comp = NewObject<UHierarchicalInstancedStaticMeshComponent>(this, NAME_None, RF_Transient);
+	Comp->SetupAttachment(Root);
+	Comp->SetStaticMesh(Mesh);
+	if (Material)
+	{
+		Comp->SetMaterial(0, Material);
+	}
+	Comp->SetMobility(EComponentMobility::Static);
+	Comp->SetCollisionEnabled(bCollide ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+	Comp->SetCastShadow(bShadows);
+	if (CullStartMetres > 0.f)
+	{
+		Comp->SetCullDistances(int32(CullStartMetres * M), int32(CullStartMetres * 1.25f * M));
+	}
+	Comp->RegisterComponent();
+	Generated.Add(Comp);
+	return Comp;
+}
+
+UInstancedStaticMeshComponent* ALakeWorld::GetBatch(UStaticMesh* Mesh, UMaterialInterface* Material)
+{
+	const FString Key = FString::Printf(TEXT("%s|%s"), *GetNameSafe(Mesh), *GetNameSafe(Material));
+	if (TObjectPtr<UInstancedStaticMeshComponent>* Found = Batches.Find(Key))
+	{
+		return *Found;
+	}
+	UInstancedStaticMeshComponent* Comp = NewObject<UInstancedStaticMeshComponent>(this, NAME_None, RF_Transient);
+	Comp->SetupAttachment(Root);
+	Comp->SetStaticMesh(Mesh);
+	if (Material)
+	{
+		Comp->SetMaterial(0, Material);
+	}
+	Comp->SetMobility(EComponentMobility::Static);
+	Comp->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+	Comp->RegisterComponent();
+	Generated.Add(Comp);
+	Batches.Add(Key, Comp);
+	return Comp;
+}
+
+void ALakeWorld::AddBox(UMaterialInterface* Material, const FVector& Center, const FVector& Size, const FQuat& Rotation)
+{
+	if (!CubeMesh)
+	{
+		return;
+	}
+	// Engine cube: 100 cm, pivot at its centre.
+	GetBatch(CubeMesh, Material)->AddInstance(FTransform(Rotation, Center, Size / 100.f), true);
+}
+
+void ALakeWorld::AddCylinder(UMaterialInterface* Material, const FVector& A, const FVector& B, float Radius)
+{
+	if (!CylinderMesh)
+	{
+		return;
+	}
+	// Engine cylinder: 100 cm tall along Z, 100 cm diameter, pivot at its centre.
+	const FVector Axis = B - A;
+	const float Length = Axis.Size();
+	const FQuat Rot = FQuat::FindBetweenNormals(FVector::UpVector, Axis / FMath::Max(Length, 1.f));
+	GetBatch(CylinderMesh, Material)->AddInstance(FTransform(Rot, (A + B) * 0.5f, FVector(Radius * 2.f / 100.f, Radius * 2.f / 100.f, Length / 100.f)), true);
+}
+
+// ------------------------------------------------------------------ vegetation
+
+void ALakeWorld::BuildVegetation()
+{
+	if (!TrunkMesh || !CanopyRoundMesh || !CanopyTallMesh || !CanopyFarMesh)
+	{
+		return;
+	}
+	UHierarchicalInstancedStaticMeshComponent* Trunks = MakeFoliage(TrunkMesh, MatBark, true, true, 0.f);
+	UHierarchicalInstancedStaticMeshComponent* Round = MakeFoliage(CanopyRoundMesh, MatLeaves, false, true, 0.f);
+	UHierarchicalInstancedStaticMeshComponent* Tall = MakeFoliage(CanopyTallMesh, MatLeaves, false, true, 0.f);
+	UHierarchicalInstancedStaticMeshComponent* Far = MakeFoliage(CanopyFarMesh, MatLeavesFar, false, false, 0.f);
+	UHierarchicalInstancedStaticMeshComponent* Bushes = BushMesh ? MakeFoliage(BushMesh, MatLeaves, false, true, 140.f) : nullptr;
+	TArray<UHierarchicalInstancedStaticMeshComponent*> Rocks;
+	for (UStaticMesh* Rock : RockMeshes)
+	{
+		Rocks.Add(MakeFoliage(Rock, MatRock, true, true, 160.f));
+	}
+
+	TArray<FTransform> TrunkT, RoundT, TallT, FarT, BushT;
+	TArray<TArray<FTransform>> RockT;
+	RockT.SetNum(Rocks.Num());
+
+	FRandomStream Rng(Seed);
+	const FLakeTerrain::FFrame Yard = Terrain.YardFrame();
+
+	// Broadleaf tree: short visible trunk, big canopy; forest trees get extra lower foliage so the forest reads as
+	// a solid leafy wall (like the far shore in the video) instead of canopies on poles.
+	auto AddTree = [&](const FVector2D& P, float Height, float CanopyRadius, bool bLowFoliage = false)
+	{
+		const float TrunkHeight = FMath::Max(Height - CanopyRadius * 1.8f, 1.8f);
+		const float TrunkRadius = FMath::Clamp(Height * 0.022f, 0.16f, 0.45f) * Rng.FRandRange(0.85f, 1.15f);
+		const FQuat Yaw = YawQuat(Rng.FRandRange(0.f, 360.f));
+		const FVector Base = GroundPoint(P, -0.15f);
+		TrunkT.Add(FTransform(Yaw, Base, FVector(TrunkRadius, TrunkRadius, TrunkHeight)));
+		const FVector Top = Base + FVector(0, 0, (TrunkHeight + CanopyRadius * 0.45f) * M);
+		if (Rng.FRand() < 0.3f)
+		{
+			TallT.Add(FTransform(Yaw, Top + FVector(0, 0, CanopyRadius * 0.4f * M), FVector(CanopyRadius * 0.95f)));
+		}
+		else
+		{
+			RoundT.Add(FTransform(Yaw, Top, FVector(CanopyRadius / 1.5f)));
+		}
+		if (bLowFoliage)
+		{
+			const float R2 = CanopyRadius * Rng.FRandRange(0.6f, 0.8f);
+			const FVector Off(Rng.FRandRange(-0.5f, 0.5f) * CanopyRadius * M, Rng.FRandRange(-0.5f, 0.5f) * CanopyRadius * M, 0.f);
+			RoundT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), Base + Off + FVector(0, 0, (TrunkHeight * 0.45f + R2 * 0.5f) * M), FVector(R2 / 1.5f)));
+		}
+	};
+	auto AddRock = [&](const FVector2D& P, float Size, float Sink)
+	{
+		if (RockT.Num() == 0)
+		{
+			return;
+		}
+		const int32 Index = Rng.RandRange(0, RockT.Num() - 1);
+		const FVector Scale(Size * Rng.FRandRange(0.8f, 1.3f), Size * Rng.FRandRange(0.8f, 1.2f), Size * Rng.FRandRange(0.5f, 0.9f));
+		RockT[Index].Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P, -Sink * Size), Scale));
+	};
+
+	// Areas kept clear for the hand-placed yard, the house and the pier approach.
+	auto InYardReserve = [&](const FVector2D& P)
+	{
+		const FVector2D L = Yard.ToLocal(P);
+		const FVector2D H = FLakeTerrain::HouseLocal();
+		const bool bYard = L.X > -20.f && L.X < 16.f && L.Y > -2.f && L.Y < 34.f;
+		const bool bHouse = FMath::Abs(L.X - H.X) < 11.f && L.Y > H.Y - 8.f && L.Y < H.Y + 14.f;
+		const bool bHousePath = FMath::Abs(L.X - H.X) < 3.f && L.Y > 0.f && L.Y < H.Y;
+		return bYard || bHouse || bHousePath;
+	};
+
+	const float Cell = 5.f / FMath::Sqrt(ForestDensity);
+	for (float GY = -Terrain.HalfY; GY < Terrain.HalfY; GY += Cell)
+	{
+		for (float GX = -Terrain.HalfX; GX < Terrain.HalfX; GX += Cell)
+		{
+			const FVector2D P(GX + Rng.FRandRange(0.f, Cell), GY + Rng.FRandRange(0.f, Cell));
+			float Theta = 0.f;
+			const float S = Terrain.ShoreDistance(P.X, P.Y, &Theta);
+			const float Width = Terrain.ShoreWidth(Theta);
+			// Ragged forest edge rather than a ruler-straight wall.
+			const float EdgeJitter = 3.f * FMath::PerlinNoise2D(P / 25.f);
+			const float Beyond = S - Width - EdgeJitter;
+
+			if (S < 2.f)
+			{
+				continue; // lake and shoreline
+			}
+			if (Beyond < -2.f)
+			{
+				// Open meadow: scattered trees, rocks and bushes like the yard in the video.
+				if (InYardReserve(P) || FMath::Abs(S - Terrain.PathOffset(Theta)) < 3.5f)
+				{
+					continue;
+				}
+				const float R = Rng.FRand();
+				if (S > 7.f && R < 0.035f)
+				{
+					AddTree(P, Rng.FRandRange(8.f, 13.f), Rng.FRandRange(2.8f, 4.f));
+				}
+				else if (R < 0.065f)
+				{
+					AddRock(P, Rng.FRandRange(0.35f, 1.1f), 0.25f);
+				}
+				else if (Bushes && R < 0.09f && Beyond > -15.f)
+				{
+					BushT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P, -0.1f), FVector(Rng.FRandRange(1.f, 1.8f))));
+				}
+			}
+			else if (Beyond < 75.f)
+			{
+				// Dense forest band: trees too close together to walk between, with undergrowth at the edge.
+				AddTree(P, Rng.FRandRange(13.f, 20.f), Rng.FRandRange(3.6f, 5.2f), true);
+				if (Beyond < 12.f)
+				{
+					// Leafy skirt along the forest edge, down to the ground.
+					const float R2 = Rng.FRandRange(2.4f, 3.6f);
+					RoundT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P + FVector2D(Rng.FRandRange(-2.f, 2.f), Rng.FRandRange(-2.f, 2.f)), R2 * 0.45f), FVector(R2 / 1.5f)));
+				}
+				if (Beyond < 18.f)
+				{
+					const FVector2D Q = P + FVector2D(Rng.FRandRange(-2.f, 2.f), Rng.FRandRange(-2.f, 2.f));
+					if (Bushes)
+					{
+						BushT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(Q, -0.1f), FVector(Rng.FRandRange(1.4f, 2.4f))));
+					}
+					if (Rng.FRand() < 0.5f)
+					{
+						AddTree(P + FVector2D(Cell * 0.5f, Cell * 0.5f), Rng.FRandRange(9.f, 15.f), Rng.FRandRange(2.6f, 3.6f));
+					}
+				}
+			}
+			else if (Rng.FRand() < 0.3f)
+			{
+				// Distant hills: canopy blobs only (never seen up close, no trunks or shadows).
+				const float CR = Rng.FRandRange(5.5f, 8.f);
+				FarT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P, CR * 0.55f), FVector(CR / 1.5f)));
+			}
+		}
+	}
+
+	// Yard trees from the video (behind and beside the camera position).
+	const FVector2D YardTrees[] = { { -3.f, 22.f }, { 8.f, 27.f }, { -15.f, 19.f }, { 13.f, 15.f }, { -19.f, 30.f } };
+	for (const FVector2D& L : YardTrees)
+	{
+		AddTree(Yard.ToWorld(L.X, L.Y), Rng.FRandRange(8.f, 11.f), Rng.FRandRange(2.8f, 3.6f));
+	}
+
+	Trunks->AddInstances(TrunkT, false, true, false);
+	Round->AddInstances(RoundT, false, true, false);
+	Tall->AddInstances(TallT, false, true, false);
+	Far->AddInstances(FarT, false, true, false);
+	if (Bushes)
+	{
+		Bushes->AddInstances(BushT, false, true, false);
+	}
+	for (int32 i = 0; i < Rocks.Num(); ++i)
+	{
+		Rocks[i]->AddInstances(RockT[i], false, true, false);
+	}
+	UE_LOG(LogLakeWorld, Log, TEXT("Vegetation: %d trees, %d far canopies, %d bushes"), TrunkT.Num(), FarT.Num(), BushT.Num());
+}
+
+void ALakeWorld::BuildShoreStones()
+{
+	if (RockMeshes.Num() == 0)
+	{
+		return;
+	}
+	// The stone-lined bank in front of the yard (video: big flat stones where the grass meets the water).
+	UHierarchicalInstancedStaticMeshComponent* Stones = MakeFoliage(RockMeshes[0], MatRock, true, true, 0.f);
+	TArray<FTransform> T;
+	FRandomStream Rng(Seed + 7);
+	const float Span = 0.24f;
+	float Theta = Terrain.YardAngle - Span;
+	while (Theta < Terrain.YardAngle + Span)
+	{
+		const FVector2D Shore = Terrain.ShorePoint(Theta);
+		const FVector2D In = Terrain.InlandNormal(Shore.X, Shore.Y);
+		const FVector2D Along(In.Y, -In.X);
+		for (int32 Row = 0; Row < 2; ++Row)
+		{
+			const FVector2D P = Shore + In * (Row * 1.1f - 0.6f + Rng.FRandRange(-0.2f, 0.2f)) + Along * Rng.FRandRange(-0.3f, 0.3f);
+			const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Along.Y, Along.X)) + Rng.FRandRange(-12.f, 12.f);
+			const FVector Scale(Rng.FRandRange(0.9f, 1.4f), Rng.FRandRange(0.7f, 1.0f), Rng.FRandRange(0.22f, 0.32f));
+			FVector Loc = GroundPoint(P, -0.06f);
+			Loc.Z = FMath::Max(Loc.Z, GetWaterZ() - 0.25f * M);
+			T.Add(FTransform(YawQuat(Yaw), Loc, Scale));
+		}
+		Theta += 1.25f / Terrain.LakeRadiusY;
+	}
+	Stones->AddInstances(T, false, true, false);
+}
+
+// ------------------------------------------------------------------ yard props (reference video)
+
+void ALakeWorld::BuildYard()
+{
+	const FLakeTerrain::FFrame Yard = Terrain.YardFrame();
+	const FQuat FrameRot = YawQuat(Yard.YawDegrees());
+
+	// Prop group helper: local offsets (metres) around an anchor in yard coordinates, on level ground.
+	struct FGroup
+	{
+		const ALakeWorld* World;
+		FVector2D Anchor;
+		FQuat Rot;
+		float BaseZ;
+		FLakeTerrain::FFrame Frame;
+		FVector P(float DU, float DV, float Z) const
+		{
+			const FVector2D Off = FVector2D(Rot.RotateVector(FVector(DU, DV, 0.f)));
+			const FVector2D XY = Frame.ToWorld(Anchor.X, Anchor.Y);
+			const FVector2D AxisOff = Frame.AxisX * Off.X + Frame.AxisY * Off.Y;
+			return World->GetActorLocation() + FVector((XY.X + AxisOff.X) * M, (XY.Y + AxisOff.Y) * M, (BaseZ + Z) * M);
+		}
+	};
+	auto MakeGroup = [&](float U, float V, float YawOffset) -> FGroup
+	{
+		const FVector2D XY = Yard.ToWorld(U, V);
+		return FGroup{ this, FVector2D(U, V), YawQuat(YawOffset), Terrain.Height(XY.X, XY.Y), Yard };
+	};
+	auto Rot = [&](const FGroup& G) { return FrameRot * G.Rot; };
+
+	// IBC water tank in its metal cage, on a pallet (left of the camera in the video).
+	{
+		const FGroup G = MakeGroup(-9.f, 8.f, 8.f);
+		const FQuat R = Rot(G);
+		AddBox(MatWood, G.P(0, 0, 0.07f), FVector(120, 100, 14), R);
+		AddBox(MatPlastic, G.P(0, 0, 0.66f), FVector(108, 92, 104), R);
+		AddBox(MatMetal, G.P(0, 0, 1.2f), FVector(26, 26, 6), R); // filler cap
+		const float HX = 0.57f, HY = 0.48f;
+		for (int32 SX = -1; SX <= 1; SX += 2)
+		{
+			for (int32 SY = -1; SY <= 1; SY += 2)
+			{
+				AddBox(MatMetal, G.P(SX * HX, SY * HY, 0.7f), FVector(4, 4, 112), R);
+			}
+		}
+		for (float Z : { 0.2f, 0.7f, 1.2f })
+		{
+			for (int32 S = -1; S <= 1; S += 2)
+			{
+				AddBox(MatMetal, G.P(0, S * HY, Z), FVector(118, 3, 3), R);
+				AddBox(MatMetal, G.P(S * HX, 0, Z), FVector(3, 100, 3), R);
+			}
+		}
+		for (float X : { -0.28f, 0.f, 0.28f })
+		{
+			for (int32 S = -1; S <= 1; S += 2)
+			{
+				AddBox(MatMetal, G.P(X, S * HY, 0.7f), FVector(3, 3, 104), R);
+			}
+		}
+	}
+
+	// White hydrangea bushes beside the tank.
+	if (BushMesh)
+	{
+		// Hydrangeas: leafy green bushes covered in round white flower heads.
+		UHierarchicalInstancedStaticMeshComponent* Leaves = MakeFoliage(BushMesh, MatLeaves, false, true, 0.f);
+		UHierarchicalInstancedStaticMeshComponent* Flowers = MakeFoliage(BushMesh, MatHydrangea, false, false, 0.f);
+		const FVector3f Spots[] = { { -7.5f, 7.0f, 1.0f }, { -7.9f, 8.8f, 1.15f }, { -7.1f, 10.1f, 0.95f }, { -8.4f, 5.9f, 0.9f }, { -10.6f, 9.9f, 0.85f } };
+		TArray<FTransform> LeafT, FlowerT;
+		FRandomStream FlowerRng(Seed + 3);
+		for (const FVector3f& S : Spots)
+		{
+			const FVector2D XY = Yard.ToWorld(S.X, S.Y);
+			const FVector Base = GroundPoint(XY, -0.05f);
+			LeafT.Add(FTransform(YawQuat(S.X * 77.f), Base, FVector(S.Z)));
+			for (int32 i = 0; i < 9; ++i)
+			{
+				// Points on the upper part of the bush (bush is ~1 m wide, ~0.75 m tall at scale 1).
+				const float A = FlowerRng.FRandRange(0.f, UE_TWO_PI);
+				const float Up = FlowerRng.FRandRange(0.25f, 1.f);
+				const FVector Dir(FMath::Cos(A) * (1.f - Up * 0.6f), FMath::Sin(A) * (1.f - Up * 0.6f), Up);
+				const FVector Pos = Base + FVector(0, 0, 35.f * S.Z) + Dir.GetSafeNormal() * FVector(48.f, 48.f, 38.f) * S.Z;
+				FlowerT.Add(FTransform(YawQuat(FlowerRng.FRandRange(0.f, 360.f)), Pos, FVector(FlowerRng.FRandRange(0.22f, 0.3f) * S.Z)));
+			}
+		}
+		Leaves->AddInstances(LeafT, false, true, false);
+		Flowers->AddInstances(FlowerT, false, true, false);
+	}
+
+	// Old wooden tripod frame behind the tank.
+	{
+		const FGroup G = MakeGroup(-11.5f, 13.f, 0.f);
+		const FVector Apex = G.P(0, 0, 4.3f);
+		for (int32 i = 0; i < 3; ++i)
+		{
+			const float A = UE_TWO_PI * i / 3.f + 0.3f;
+			AddCylinder(MatWood, G.P(FMath::Cos(A) * 1.0f, FMath::Sin(A) * 1.0f, -0.2f), Apex + FVector(0, 0, 25), 5.f);
+		}
+		AddCylinder(MatWood, G.P(-0.6f, -0.35f, 1.6f), G.P(0.6f, -0.35f, 1.6f), 3.5f);
+	}
+
+	// Wooden boards/steps at the water's edge.
+	{
+		const FGroup G = MakeGroup(3.2f, 2.6f, -6.f);
+		const FQuat R = Rot(G);
+		AddBox(MatWood, G.P(0, 0, 0.04f), FVector(190, 34, 8), R);
+		AddBox(MatWood, G.P(0, 0.36f, 0.12f), FVector(190, 34, 8), R);
+		AddBox(MatWood, G.P(-0.8f, 0.18f, 0.0f), FVector(8, 80, 10), R);
+		AddBox(MatWood, G.P(0.8f, 0.18f, 0.0f), FVector(8, 80, 10), R);
+	}
+	{
+		const FGroup G = MakeGroup(7.5f, 5.5f, 14.f);
+		AddBox(MatWood, G.P(0, 0, 0.05f), FVector(160, 30, 6), Rot(G));
+	}
+
+	// Big rocks lying in the grass (like the one carried in the video).
+	if (RockMeshes.Num() > 0)
+	{
+		UHierarchicalInstancedStaticMeshComponent* Boulders = MakeFoliage(RockMeshes.Last(), MatRock, true, true, 0.f);
+		const FVector3f Spots[] = { { 0.5f, 5.2f, 0.75f }, { -2.4f, 4.3f, 0.6f }, { 5.2f, 7.0f, 0.65f }, { -5.0f, 13.f, 0.5f } };
+		TArray<FTransform> T;
+		for (const FVector3f& S : Spots)
+		{
+			const FVector2D XY = Yard.ToWorld(S.X, S.Y);
+			T.Add(FTransform(YawQuat(S.Y * 53.f), GroundPoint(XY, -0.12f), FVector(S.Z * 1.2f, S.Z, S.Z * 0.75f)));
+		}
+		Boulders->AddInstances(T, false, true, false);
+	}
+}
+
+// ------------------------------------------------------------------ pier & boundary
+
+void ALakeWorld::BuildPier()
+{
+	// A small wooden pier further along the shore (not in the video; made up).
+	const float Theta = Terrain.YardAngle + 0.75f;
+	const FVector2D Shore = Terrain.ShorePoint(Theta);
+	const FVector2D In = Terrain.InlandNormal(Shore.X, Shore.Y);
+	const FVector2D Along(In.Y, -In.X);
+	const FQuat Rot = YawQuat(FMath::RadiansToDegrees(FMath::Atan2(In.Y, In.X)));
+	const float DeckZ = 0.45f;
+	const float Start = 3.f;   // inland end
+	const float Length = 18.f; // towards the water
+	for (float D = 0.f; D < Length; D += 0.24f)
+	{
+		const FVector2D P = Shore + In * (Start - D);
+		AddBox(MatWood, GetActorLocation() + FVector(P.X * M, P.Y * M, DeckZ * M), FVector(20, 200, 5), Rot);
+	}
+	for (float D = 0.f; D <= Length; D += 2.f)
+	{
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			const FVector2D P = Shore + In * (Start - D) + Along * (Side * 0.95f);
+			const float Ground = FMath::Min(Terrain.Height(P.X, P.Y), DeckZ - 0.3f);
+			AddCylinder(MatWood, GetActorLocation() + FVector(P.X * M, P.Y * M, (Ground - 0.4f) * M), GetActorLocation() + FVector(P.X * M, P.Y * M, (DeckZ + 0.05f) * M), 9.f);
+		}
+		// Side beams under the planks.
+		const FVector2D P = Shore + In * (Start - D);
+		AddBox(MatWood, GetActorLocation() + FVector(P.X * M, P.Y * M, (DeckZ - 0.1f) * M), FVector(200, 12, 12), Rot);
+	}
+}
+
+void ALakeWorld::BuildBoundary()
+{
+	if (!CubeMesh)
+	{
+		return;
+	}
+	// Invisible wall a few metres inside the forest, all the way round.
+	UInstancedStaticMeshComponent* Wall = NewObject<UInstancedStaticMeshComponent>(this, TEXT("Boundary"), RF_Transient);
+	Wall->SetupAttachment(Root);
+	Wall->SetStaticMesh(CubeMesh);
+	Wall->SetMobility(EComponentMobility::Static);
+	Wall->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+	Wall->SetVisibility(false);
+	Wall->SetHiddenInGame(true);
+	Wall->SetCastShadow(false);
+	Wall->RegisterComponent();
+	Generated.Add(Wall);
+
+	constexpr int32 Segments = 260;
+	auto Point = [&](int32 K)
+	{
+		const float Theta = UE_TWO_PI * K / Segments;
+		const FVector2D Shore = Terrain.ShorePoint(Theta);
+		const FVector2D In = Terrain.InlandNormal(Shore.X, Shore.Y);
+		FVector2D P = Shore + In * (Terrain.ShoreWidth(Theta) + Terrain.BoundaryInset);
+		// Walk along the normal until the boundary distance is ~0 (the ellipse metric is approximate).
+		for (int32 It = 0; It < 4; ++It)
+		{
+			P += In * Terrain.DistanceInsideBoundary(P.X, P.Y);
+		}
+		return P;
+	};
+	TArray<FTransform> T;
+	FVector2D Prev = Point(0);
+	for (int32 K = 1; K <= Segments; ++K)
+	{
+		const FVector2D Next = Point(K % Segments);
+		const FVector2D Mid = (Prev + Next) * 0.5f;
+		const FVector2D Dir = Next - Prev;
+		const float Len = Dir.Size();
+		const FQuat Rot = YawQuat(FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)));
+		const FVector Center = GroundPoint(Mid, 15.f);
+		T.Add(FTransform(Rot, Center, FVector((Len + 1.5f), 1.f, 40.f)));
+		Prev = Next;
+	}
+	Wall->AddInstances(T, false, true, false);
+}

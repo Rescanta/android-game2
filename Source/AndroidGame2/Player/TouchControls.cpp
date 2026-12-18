@@ -1,0 +1,148 @@
+#include "Player/TouchControls.h"
+
+void FTouchControls::TouchBegin(int32 Id, const FVector2D& Pos)
+{
+	FTouch T;
+	T.Start = Pos;
+	T.Last = Pos;
+	// Buttons first (generous hit areas: 1.25x the drawn radius), then the stick zone, then look.
+	if (FVector2D::Distance(Pos, FireCenter()) < FireRadius() * 1.25f)
+	{
+		T.Role = ERole::Fire;
+	}
+	else if (FVector2D::Distance(Pos, JumpCenter()) < SmallButtonRadius() * 1.3f)
+	{
+		T.Role = ERole::Jump;
+		bJumpPending = true;
+	}
+	else if (FVector2D::Distance(Pos, ReloadCenter()) < SmallButtonRadius() * 1.3f)
+	{
+		T.Role = ERole::Reload;
+		bReloadPending = true;
+	}
+	else if (Pos.X < StickZoneMaxX() && !IsStickActive())
+	{
+		T.Role = ERole::Stick;
+	}
+	else
+	{
+		T.Role = ERole::Look;
+	}
+	Touches.Add(Id, T);
+}
+
+void FTouchControls::TouchMove(int32 Id, const FVector2D& Pos)
+{
+	FTouch* T = Touches.Find(Id);
+	if (!T)
+	{
+		return;
+	}
+	if (T->Role == ERole::Look || T->Role == ERole::Fire)
+	{
+		const float Scale = LookSensitivity * 1080.f / FMath::Max(Viewport.Y, 1.f);
+		const FVector2D Delta = Pos - T->Last;
+		PendingLook += FVector2D(Delta.X * Scale, -Delta.Y * Scale);
+	}
+	T->Last = Pos;
+}
+
+void FTouchControls::TouchEnd(int32 Id)
+{
+	Touches.Remove(Id);
+}
+
+void FTouchControls::ReleaseAll()
+{
+	Touches.Reset();
+	PendingLook = FVector2D::ZeroVector;
+}
+
+bool FTouchControls::IsStickActive() const
+{
+	for (const TPair<int32, FTouch>& Pair : Touches)
+	{
+		if (Pair.Value.Role == ERole::Stick)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+FVector2D FTouchControls::GetStickBase() const
+{
+	for (const TPair<int32, FTouch>& Pair : Touches)
+	{
+		if (Pair.Value.Role == ERole::Stick)
+		{
+			return Pair.Value.Start;
+		}
+	}
+	return StickRestCenter();
+}
+
+FVector2D FTouchControls::GetStickThumb() const
+{
+	for (const TPair<int32, FTouch>& Pair : Touches)
+	{
+		if (Pair.Value.Role == ERole::Stick)
+		{
+			const FVector2D Off = Pair.Value.Last - Pair.Value.Start;
+			return Pair.Value.Start + Off.GetClampedToMaxSize(StickRadius());
+		}
+	}
+	return StickRestCenter();
+}
+
+FVector2D FTouchControls::GetMove() const
+{
+	for (const TPair<int32, FTouch>& Pair : Touches)
+	{
+		if (Pair.Value.Role == ERole::Stick)
+		{
+			const FVector2D Off = (Pair.Value.Last - Pair.Value.Start) / StickRadius();
+			FVector2D Move(Off.X, -Off.Y); // screen up = forward
+			const float Len = Move.Size();
+			if (Len < 0.12f)
+			{
+				return FVector2D::ZeroVector; // dead zone
+			}
+			return Move.GetClampedToMaxSize(1.f);
+		}
+	}
+	return FVector2D::ZeroVector;
+}
+
+FVector2D FTouchControls::ConsumeLook()
+{
+	const FVector2D Out = PendingLook;
+	PendingLook = FVector2D::ZeroVector;
+	return Out;
+}
+
+bool FTouchControls::HasRole(ERole Role) const
+{
+	for (const TPair<int32, FTouch>& Pair : Touches)
+	{
+		if (Pair.Value.Role == Role)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool FTouchControls::ConsumeJump()
+{
+	const bool b = bJumpPending;
+	bJumpPending = false;
+	return b;
+}
+
+bool FTouchControls::ConsumeReload()
+{
+	const bool b = bReloadPending;
+	bReloadPending = false;
+	return b;
+}

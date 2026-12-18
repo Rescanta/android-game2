@@ -1,0 +1,409 @@
+"""Unreal Editor Python: import the generated art, build materials, create the Lake map.
+
+Run headless via tools/build-content.sh (never opens a window). Idempotent: re-running replaces assets.
+"""
+import os
+
+import unreal
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+GEN = os.path.join(ROOT, "SourceArt", "Generated")
+TEX_DIR = "/Game/Lake/Textures"
+MESH_DIR = "/Game/Lake/Meshes"
+MAT_DIR = "/Game/Lake/Materials"
+MAP_PATH = "/Game/Maps/Lake"
+
+asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
+eal = unreal.EditorAssetLibrary
+mel = unreal.MaterialEditingLibrary
+
+
+def log(msg):
+	unreal.log("[build_content] " + msg)
+
+
+# ---------------------------------------------------------------- import
+
+def import_files(files, dest):
+	tasks = []
+	for f in files:
+		t = unreal.AssetImportTask()
+		t.set_editor_property("filename", f)
+		t.set_editor_property("destination_path", dest)
+		t.set_editor_property("automated", True)
+		t.set_editor_property("replace_existing", True)
+		t.set_editor_property("save", False)
+		tasks.append(t)
+	asset_tools.import_asset_tasks(tasks)
+	out = []
+	for t in tasks:
+		out += list(t.get_editor_property("imported_object_paths") or [])
+	return out
+
+
+def import_textures():
+	folder = os.path.join(GEN, "Textures")
+	files = sorted(os.path.join(folder, f) for f in os.listdir(folder) if f.endswith(".png"))
+	import_files(files, TEX_DIR)
+	textures = {}
+	for f in files:
+		name = os.path.splitext(os.path.basename(f))[0]
+		tex = eal.load_asset(TEX_DIR + "/" + name)
+		if not tex:
+			unreal.log_error("texture not imported: " + name)
+			continue
+		if name == "T_WaterN":
+			tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+			tex.set_editor_property("srgb", False)
+		if name == "T_Macro":
+			tex.set_editor_property("srgb", False)
+		textures[name] = tex
+	log("textures: %d" % len(textures))
+	return textures
+
+
+def import_meshes():
+	folder = os.path.join(GEN, "Meshes")
+	files = sorted(os.path.join(folder, f) for f in os.listdir(folder) if f.endswith(".gltf"))
+	if eal.does_directory_exist(MESH_DIR):
+		eal.delete_directory(MESH_DIR)
+	paths = import_files(files, MESH_DIR)
+	# Interchange puts each file in <name>/StaticMeshes/; move them to MESH_DIR/<name>.
+	for p in paths:
+		package = p.split(".")[0]
+		name = package.split("/")[-1]
+		dest = MESH_DIR + "/" + name
+		if package != dest and isinstance(eal.load_asset(package), unreal.StaticMesh):
+			eal.rename_asset(package, dest)
+	for f in files:
+		sub = MESH_DIR + "/" + os.path.splitext(os.path.basename(f))[0]
+		if eal.does_directory_exist(sub):
+			eal.delete_directory(sub)
+	sm_sub = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+	meshes = {}
+	for f in files:
+		name = os.path.splitext(os.path.basename(f))[0]
+		mesh = eal.load_asset(MESH_DIR + "/" + name)
+		if not isinstance(mesh, unreal.StaticMesh):
+			unreal.log_error("mesh not imported: " + name)
+			continue
+		# Mobile: no Nanite. Collision only where gameplay needs it.
+		nanite = mesh.get_editor_property("nanite_settings")
+		nanite.set_editor_property("enabled", False)
+		mesh.set_editor_property("nanite_settings", nanite)
+		sm_sub.remove_collisions(mesh)
+		if name == "SM_Trunk":
+			sm_sub.add_simple_collisions(mesh, unreal.ScriptCollisionShapeType.BOX)
+		elif name.startswith("SM_Rock"):
+			sm_sub.add_simple_collisions(mesh, unreal.ScriptCollisionShapeType.NDOP18)
+		meshes[name] = mesh
+	# Interchange may create placeholder materials for the glTF files; they are unused (components override).
+	log("meshes: %d" % len(meshes))
+	return meshes
+
+
+# ---------------------------------------------------------------- materials
+
+def new_asset(name, folder, cls, factory):
+	path = folder + "/" + name
+	if eal.does_asset_exist(path):
+		eal.delete_asset(path)
+	return asset_tools.create_asset(name, folder, cls, factory)
+
+
+def expr(mat, cls, x, y, **props):
+	e = mel.create_material_expression(mat, cls, x, y)
+	for k, v in props.items():
+		e.set_editor_property(k, v)
+	return e
+
+
+def scalar(mat, name, value, x, y):
+	return expr(mat, unreal.MaterialExpressionScalarParameter, x, y, parameter_name=name, default_value=value)
+
+
+def vector(mat, name, color, x, y):
+	return expr(mat, unreal.MaterialExpressionVectorParameter, x, y, parameter_name=name, default_value=unreal.LinearColor(*color))
+
+
+def tex_param(mat, name, texture, x, y, sampler=None):
+	e = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, x, y, parameter_name=name, texture=texture)
+	if sampler is not None:
+		e.set_editor_property("sampler_type", sampler)
+	return e
+
+
+def connect(a, a_out, b, b_in):
+	mel.connect_material_expressions(a, a_out, b, b_in)
+
+
+def custom(mat, code, inputs, out_type, x, y):
+	e = expr(mat, unreal.MaterialExpressionCustom, x, y, code=code, output_type=out_type)
+	ins = []
+	for n in inputs:
+		ci = unreal.CustomInput()
+		ci.set_editor_property("input_name", n)
+		ins.append(ci)
+	e.set_editor_property("inputs", ins)
+	return e
+
+
+def material_world_tex(textures):
+	"""Opaque lit, texture box-projected in world space (no stretching on scaled boxes / instances).
+	Base colour = Tex * lerp(TintA, TintB, PerInstanceRandom)."""
+	m = new_asset("M_WorldTex", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("used_with_instanced_static_meshes", True)
+	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1400, 0)
+	nrm = expr(m, unreal.MaterialExpressionVertexNormalWS, -1400, 150)
+	size = scalar(m, "TileSize", 100.0, -1400, 300)
+	uv = custom(m, "float3 n = abs(N);\n"
+		"float2 uv = (n.z >= n.x && n.z >= n.y) ? P.xy : ((n.x >= n.y) ? P.yz : P.xz);\n"
+		"uv.y = -uv.y;\nreturn uv / S;",
+		["P", "N", "S"], unreal.CustomMaterialOutputType.CMOT_FLOAT2, -1100, 100)
+	connect(wp, "", uv, "P")
+	connect(nrm, "", uv, "N")
+	connect(size, "", uv, "S")
+	tex = tex_param(m, "Tex", textures["T_Plaster"], -800, 0)
+	connect(uv, "", tex, "UVs")
+	ta = vector(m, "TintA", (1, 1, 1, 1), -800, 300)
+	tb = vector(m, "TintB", (1, 1, 1, 1), -800, 450)
+	rnd = expr(m, unreal.MaterialExpressionPerInstanceRandom, -800, 600)
+	lerp = expr(m, unreal.MaterialExpressionLinearInterpolate, -500, 350)
+	connect(ta, "", lerp, "A")
+	connect(tb, "", lerp, "B")
+	connect(rnd, "", lerp, "Alpha")
+	mul = expr(m, unreal.MaterialExpressionMultiply, -300, 100)
+	connect(tex, "RGB", mul, "A")
+	connect(lerp, "", mul, "B")
+	mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
+	rough = scalar(m, "Roughness", 0.85, -300, 400)
+	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+	metal = scalar(m, "Metallic", 0.0, -300, 500)
+	mel.connect_material_property(metal, "", unreal.MaterialProperty.MP_METALLIC)
+	mel.recompile_material(m)
+	return m
+
+
+def material_mesh_tex(textures):
+	"""Opaque lit using the mesh UVs (for moving things: creature, gun, spears)."""
+	m = new_asset("M_MeshTex", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	tiling = scalar(m, "Tiling", 1.0, -1100, 100)
+	tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -1100, 0)
+	uvmul = expr(m, unreal.MaterialExpressionMultiply, -900, 50)
+	connect(tc, "", uvmul, "A")
+	connect(tiling, "", uvmul, "B")
+	tex = tex_param(m, "Tex", textures["T_Plaster"], -700, 0)
+	connect(uvmul, "", tex, "UVs")
+	tint = vector(m, "Tint", (1, 1, 1, 1), -700, 300)
+	mul = expr(m, unreal.MaterialExpressionMultiply, -400, 100)
+	connect(tex, "RGB", mul, "A")
+	connect(tint, "", mul, "B")
+	mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
+	rough = scalar(m, "Roughness", 0.7, -400, 350)
+	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+	metal = scalar(m, "Metallic", 0.0, -400, 450)
+	mel.connect_material_property(metal, "", unreal.MaterialProperty.MP_METALLIC)
+	mel.recompile_material(m)
+	return m
+
+
+def material_terrain(textures):
+	"""Vertex colour blend: R = gravel/sand, B = dirt; grass elsewhere. Macro variation breaks up tiling."""
+	m = new_asset("M_Terrain", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1600, 0)
+	xy = expr(m, unreal.MaterialExpressionComponentMask, -1400, 0, r=True, g=True, b=False, a=False)
+	connect(wp, "", xy, "")
+	def uv_div(cm, y):
+		d = expr(m, unreal.MaterialExpressionDivide, -1200, y)
+		c = expr(m, unreal.MaterialExpressionConstant, -1400, y + 80, r=cm)
+		connect(xy, "", d, "A")
+		connect(c, "", d, "B")
+		return d
+	uv_grass = uv_div(250.0, 0)
+	uv_fine = uv_div(140.0, 250)
+	uv_macro = uv_div(4000.0, 500)
+	grass = tex_param(m, "Grass", textures["T_Grass"], -900, -200)
+	gravel = tex_param(m, "Gravel", textures["T_Gravel"], -900, 100)
+	dirt = tex_param(m, "Dirt", textures["T_Dirt"], -900, 400)
+	macro = tex_param(m, "Macro", textures["T_Macro"], -900, 700, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+	connect(uv_grass, "", grass, "UVs")
+	connect(uv_fine, "", gravel, "UVs")
+	connect(uv_grass, "", dirt, "UVs")
+	connect(uv_macro, "", macro, "UVs")
+	vc = expr(m, unreal.MaterialExpressionVertexColor, -900, 1000)
+	l1 = expr(m, unreal.MaterialExpressionLinearInterpolate, -500, 0)
+	connect(grass, "RGB", l1, "A")
+	connect(gravel, "RGB", l1, "B")
+	connect(vc, "R", l1, "Alpha")
+	l2 = expr(m, unreal.MaterialExpressionLinearInterpolate, -300, 200)
+	connect(l1, "", l2, "A")
+	connect(dirt, "RGB", l2, "B")
+	connect(vc, "B", l2, "Alpha")
+	# Macro: multiply by 0.75..1.25
+	mscale = expr(m, unreal.MaterialExpressionMultiply, -500, 700)
+	half = expr(m, unreal.MaterialExpressionConstant, -700, 800, r=0.5)
+	connect(macro, "R", mscale, "A")
+	connect(half, "", mscale, "B")
+	madd = expr(m, unreal.MaterialExpressionAdd, -350, 700)
+	base = expr(m, unreal.MaterialExpressionConstant, -500, 850, r=0.75)
+	connect(mscale, "", madd, "A")
+	connect(base, "", madd, "B")
+	final = expr(m, unreal.MaterialExpressionMultiply, -100, 300)
+	connect(l2, "", final, "A")
+	connect(madd, "", final, "B")
+	mel.connect_material_property(final, "", unreal.MaterialProperty.MP_BASE_COLOR)
+	rough = expr(m, unreal.MaterialExpressionConstant, -100, 500, r=0.92)
+	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+	mel.recompile_material(m)
+	return m
+
+
+def material_water(textures):
+	"""Translucent lake surface with two panning normal layers (mobile friendly, forward-lit)."""
+	m = new_asset("M_Water", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+	m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE)
+	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1600, 0)
+	xy = expr(m, unreal.MaterialExpressionComponentMask, -1400, 0, r=True, g=True, b=False, a=False)
+	connect(wp, "", xy, "")
+	layers = []
+	for i, (scale, sx, sy) in enumerate([(900.0, 0.012, 0.007), (1500.0, -0.008, 0.01)]):
+		d = expr(m, unreal.MaterialExpressionDivide, -1200, i * 300)
+		c = expr(m, unreal.MaterialExpressionConstant, -1400, i * 300 + 100, r=scale)
+		connect(xy, "", d, "A")
+		connect(c, "", d, "B")
+		p = expr(m, unreal.MaterialExpressionPanner, -1000, i * 300, speed_x=sx, speed_y=sy)
+		connect(d, "", p, "Coordinate")
+		t = tex_param(m, "Normal%d" % i, textures["T_WaterN"], -750, i * 300, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+		connect(p, "", t, "UVs")
+		layers.append(t)
+	add = expr(m, unreal.MaterialExpressionAdd, -450, 150)
+	connect(layers[0], "RGB", add, "A")
+	connect(layers[1], "RGB", add, "B")
+	flat = expr(m, unreal.MaterialExpressionMultiply, -250, 150)
+	k = expr(m, unreal.MaterialExpressionConstant3Vector, -450, 300, constant=unreal.LinearColor(0.35, 0.35, 1.0, 1.0))
+	connect(add, "", flat, "A")
+	connect(k, "", flat, "B")
+	mel.connect_material_property(flat, "", unreal.MaterialProperty.MP_NORMAL)
+	color = vector(m, "WaterColor", (0.015, 0.05, 0.10, 1.0), -250, -150)
+	mel.connect_material_property(color, "", unreal.MaterialProperty.MP_BASE_COLOR)
+	opacity = scalar(m, "Opacity", 0.9, -250, 400)
+	mel.connect_material_property(opacity, "", unreal.MaterialProperty.MP_OPACITY)
+	rough = scalar(m, "Roughness", 0.05, -250, 500)
+	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+	spec = expr(m, unreal.MaterialExpressionConstant, -250, 600, r=0.6)
+	mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+	mel.recompile_material(m)
+	return m
+
+
+def material_emissive():
+	m = new_asset("M_Emissive", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+	color = vector(m, "Color", (8.0, 5.0, 1.5, 1.0), -400, 0)
+	mel.connect_material_property(color, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	mel.recompile_material(m)
+	return m
+
+
+def instance(name, parent, textures=None, scalars=None, vectors=None):
+	mi = new_asset(name, MAT_DIR, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+	mel.set_material_instance_parent(mi, parent)
+	for k, v in (textures or {}).items():
+		mel.set_material_instance_texture_parameter_value(mi, k, v)
+	for k, v in (scalars or {}).items():
+		mel.set_material_instance_scalar_parameter_value(mi, k, v)
+	for k, v in (vectors or {}).items():
+		mel.set_material_instance_vector_parameter_value(mi, k, unreal.LinearColor(*v))
+	return mi
+
+
+def build_materials(tx):
+	world = material_world_tex(tx)
+	mesh = material_mesh_tex(tx)
+	material_terrain(tx)
+	material_water(tx)
+	emissive = material_emissive()
+
+	def w(name, tex, tile, rough=0.85, a=(1, 1, 1, 1), b=None, metallic=0.0):
+		instance(name, world, {"Tex": tx[tex]}, {"TileSize": tile, "Roughness": rough, "Metallic": metallic},
+			{"TintA": a, "TintB": b or a})
+
+	def mt(name, tex, tiling=1.0, rough=0.7, tint=(1, 1, 1, 1), metallic=0.0):
+		instance(name, mesh, {"Tex": tx[tex]}, {"Tiling": tiling, "Roughness": rough, "Metallic": metallic}, {"Tint": tint})
+
+	# World (box-mapped) materials for the map. Tile sizes in cm.
+	w("MI_Brick", "T_Brick", 90.0, 0.9)
+	w("MI_Roof", "T_Roof", 150.0, 0.8)
+	w("MI_Wood", "T_Wood", 120.0, 0.8)
+	w("MI_Plaster", "T_Plaster", 200.0, 0.9)
+	w("MI_Concrete", "T_Concrete", 150.0, 0.9)
+	w("MI_Plastic", "T_Plastic", 100.0, 0.45)
+	w("MI_Metal", "T_Metal", 60.0, 0.5, (0.55, 0.55, 0.55, 1), metallic=0.8)
+	w("MI_Glass", "T_Plastic", 100.0, 0.05, (0.05, 0.07, 0.09, 1), metallic=0.6)
+	w("MI_WhitePaint", "T_Plastic", 100.0, 0.6, (0.95, 0.95, 0.93, 1))
+	w("MI_Bark", "T_Bark", 90.0, 0.95, (0.95, 0.95, 0.95, 1), (0.75, 0.72, 0.68, 1))
+	# Summer deciduous greens with per-tree variation (yellow-green .. deep green).
+	w("MI_Leaves", "T_Leaves", 160.0, 0.8, (0.30, 0.48, 0.12, 1), (0.13, 0.30, 0.07, 1))
+	w("MI_LeavesFar", "T_Leaves", 400.0, 0.9, (0.14, 0.26, 0.07, 1), (0.08, 0.18, 0.05, 1))
+	w("MI_Hydrangea", "T_Leaves", 25.0, 0.8, (1.3, 1.3, 1.25, 1), (1.15, 1.2, 1.1, 1))
+	w("MI_Rock", "T_Rock", 150.0, 0.85, (0.72, 0.68, 0.64, 1), (0.5, 0.48, 0.46, 1))
+
+	# Mesh-UV materials for things that move.
+	mt("MI_Skin", "T_Skin", 3.0, 0.55, (1.0, 1.05, 0.9, 1))
+	mt("MI_EarInner", "T_Skin", 2.0, 0.5, (1.6, 0.7, 0.35, 1))
+	mt("MI_EyeWhite", "T_Plaster", 1.0, 0.15, (1.25, 1.2, 1.15, 1))
+	mt("MI_EyeRim", "T_Plastic", 1.0, 0.4, (0.55, 0.12, 0.08, 1))
+	mt("MI_Iris", "T_Plastic", 1.0, 0.2, (0.55, 0.22, 0.04, 1))
+	mt("MI_Pupil", "T_Plastic", 1.0, 0.1, (0.01, 0.01, 0.01, 1))
+	mt("MI_Lips", "T_Plastic", 1.0, 0.4, (0.62, 0.22, 0.18, 1))
+	mt("MI_MouthDark", "T_Plastic", 1.0, 0.6, (0.05, 0.01, 0.01, 1))
+	mt("MI_Teeth", "T_Plaster", 1.0, 0.3, (1.15, 1.08, 0.85, 1))
+	mt("MI_Brow", "T_Bark", 1.0, 0.9, (0.6, 0.45, 0.35, 1))
+	mt("MI_Cloth", "T_Dirt", 2.0, 0.95, (1.3, 1.1, 0.9, 1))
+	mt("MI_SpearWood", "T_Wood", 1.0, 0.8, (1.1, 1.0, 0.9, 1))
+	mt("MI_SpearTip", "T_Rock", 1.0, 0.6, (0.7, 0.7, 0.72, 1))
+	mt("MI_GunMetal", "T_Metal", 1.0, 0.35, (0.12, 0.12, 0.13, 1), metallic=0.9)
+	mt("MI_GunWood", "T_Wood", 1.0, 0.6, (0.9, 0.75, 0.6, 1))
+	instance("MI_MuzzleFlash", emissive, vectors={"Color": (9.0, 6.0, 1.8, 1.0)})
+	log("materials done")
+
+
+# ---------------------------------------------------------------- level
+
+def build_level():
+	les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+	eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+	if eal.does_asset_exist(MAP_PATH):
+		eal.delete_asset(MAP_PATH)
+	if not les.new_level(MAP_PATH):
+		raise RuntimeError("could not create " + MAP_PATH)
+	lake_cls = unreal.load_class(None, "/Script/AndroidGame2.LakeWorld")
+	lake = eas.spawn_actor_from_class(lake_cls, unreal.Vector(0, 0, 0))
+	lake.set_actor_label("LakeWorld")
+	# A PlayerStart for editor convenience (the game mode spawns the player in the yard itself).
+	eas.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(0, -15000, 300))
+	world_settings = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world().get_world_settings()
+	world_settings.set_editor_property("default_game_mode", unreal.load_class(None, "/Script/AndroidGame2.LakeGameMode"))
+	les.save_current_level()
+	log("level saved: " + MAP_PATH)
+
+
+def main():
+	if eal.does_asset_exist(MAP_PATH):
+		eal.delete_asset(MAP_PATH)
+	textures = import_textures()
+	import_meshes()
+	build_materials(textures)
+	eal.save_directory("/Game/Lake", only_if_is_dirty=False, recursive=True)
+	build_level()
+	log("DONE")
+
+
+try:
+	main()
+except Exception as exc:  # noqa: BLE001 - report and still quit the headless editor
+	unreal.log_error("[build_content] FAILED: %r" % exc)
+	raise
+finally:
+	unreal.SystemLibrary.quit_editor()

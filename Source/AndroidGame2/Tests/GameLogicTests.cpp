@@ -1,0 +1,249 @@
+#include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "Enemy/CreatureBrain.h"
+#include "Enemy/EnemyNav.h"
+#include "Game/SpawnRules.h"
+#include "Player/FPSCharacter.h"
+#include "Player/TouchControls.h"
+#include "World/LakeTerrain.h"
+
+namespace
+{
+	constexpr EAutomationTestFlags TestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
+}
+
+// ------------------------------------------------------------------ terrain
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLakeTerrainLayoutTest, "AndroidGame2.Lake.Layout", TestFlags)
+bool FLakeTerrainLayoutTest::RunTest(const FString& Parameters)
+{
+	const FLakeTerrain T;
+	TestTrue(TEXT("Lake centre is deep water"), T.Height(0.f, 0.f) < -2.f);
+	TestTrue(TEXT("Lake centre is inside the boundary"), T.DistanceInsideBoundary(0.f, 0.f) > 0.f);
+
+	// Walkable all the way round: just inland of the shore at every angle there's dry, walkable ground.
+	int32 Blocked = 0;
+	for (int32 i = 0; i < 72; ++i)
+	{
+		const float Theta = UE_TWO_PI * i / 72.f;
+		const FVector2D Shore = T.ShorePoint(Theta);
+		const FVector2D In = T.InlandNormal(Shore.X, Shore.Y);
+		const FVector2D Path = Shore + In * T.PathOffset(Theta);
+		if (!T.IsWalkable(Path.X, Path.Y))
+		{
+			++Blocked;
+		}
+		// The forest (unwalkable) must not reach the water: at least ~30 m of grass everywhere.
+		TestTrue(FString::Printf(TEXT("Shore ring >= 30 m wide at angle %d"), i), T.ShoreWidth(Theta) >= 30.f);
+	}
+	TestEqual(TEXT("Footpath around the lake is walkable everywhere"), Blocked, 0);
+
+	// Map corners are outside the boundary (dense forest / hills).
+	TestFalse(TEXT("Corner is not walkable"), T.IsWalkable(T.HalfX - 5.f, T.HalfY - 5.f));
+	TestFalse(TEXT("Opposite corner is not walkable"), T.IsWalkable(-T.HalfX + 5.f, -T.HalfY + 5.f));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLakeYardTest, "AndroidGame2.Lake.YardAndHouse", TestFlags)
+bool FLakeYardTest::RunTest(const FString& Parameters)
+{
+	const FLakeTerrain T;
+	const FLakeTerrain::FFrame Yard = T.YardFrame();
+	TestTrue(TEXT("Yard is on the south shore"), Yard.Origin.Y < -100.f);
+	TestTrue(TEXT("Yard inland axis points away from the lake"), T.ShoreDistance(Yard.ToWorld(0, 10).X, Yard.ToWorld(0, 10).Y) > 5.f);
+	// Frame is a rotation, not a mirror image.
+	TestTrue(TEXT("Yard frame is right-handed"), FVector2D::CrossProduct(Yard.AxisX, Yard.AxisY) > 0.99f);
+
+	const FVector2D Spawn = T.PlayerSpawnXY();
+	TestTrue(TEXT("Player spawns on walkable land"), T.IsWalkable(Spawn.X, Spawn.Y));
+	// Looking at the spawn yaw leads over the water.
+	const float Yaw = FMath::DegreesToRadians(T.PlayerSpawnYawDegrees());
+	const FVector2D Ahead = Spawn + FVector2D(FMath::Cos(Yaw), FMath::Sin(Yaw)) * 40.f;
+	TestTrue(TEXT("Player looks out over the lake"), T.IsUnderWater(Ahead.X, Ahead.Y));
+
+	// The house footprint is flat (plinth hides < 0.6 m) and walkable.
+	const FVector2D H = FLakeTerrain::HouseLocal();
+	float MinH = 1e9f, MaxH = -1e9f;
+	for (float X = -5.f; X <= 5.f; X += 2.5f)
+	{
+		for (float Y = 0.f; Y <= 8.f; Y += 2.f)
+		{
+			const FVector2D P = Yard.ToWorld(H.X + X, H.Y + Y);
+			MinH = FMath::Min(MinH, T.Height(P.X, P.Y));
+			MaxH = FMath::Max(MaxH, T.Height(P.X, P.Y));
+			TestTrue(TEXT("House footprint walkable"), T.IsWalkable(P.X, P.Y));
+		}
+	}
+	TestTrue(FString::Printf(TEXT("House ground is level (%.2f m difference)"), MaxH - MinH), MaxH - MinH < 0.6f);
+	return true;
+}
+
+// ------------------------------------------------------------------ touch controls
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTouchControlsTest, "AndroidGame2.Input.Touch", TestFlags)
+bool FTouchControlsTest::RunTest(const FString& Parameters)
+{
+	FTouchControls T;
+	T.SetViewport(FVector2D(2400.f, 1080.f));
+
+	// Left thumb: floating stick.
+	T.TouchBegin(0, FVector2D(300.f, 800.f));
+	TestTrue(TEXT("Stick active"), T.IsStickActive());
+	T.TouchMove(0, FVector2D(300.f, 800.f - T.StickRadius()));
+	TestTrue(TEXT("Dragging up = forward"), T.GetMove().Y > 0.95f);
+	T.TouchMove(0, FVector2D(300.f + 5.f, 800.f));
+	TestEqual(TEXT("Dead zone"), T.GetMove(), FVector2D::ZeroVector);
+	T.TouchMove(0, FVector2D(300.f + 3.f * T.StickRadius(), 800.f));
+	TestTrue(TEXT("Clamped to 1"), FMath::IsNearlyEqual(T.GetMove().Size(), 1.f, 0.01f) && T.GetMove().X > 0.9f);
+
+	// Right thumb: look.
+	T.TouchBegin(1, FVector2D(1500.f, 400.f));
+	T.TouchMove(1, FVector2D(1600.f, 350.f));
+	const FVector2D Look = T.ConsumeLook();
+	TestTrue(TEXT("Drag right = yaw right"), Look.X > 0.f);
+	TestTrue(TEXT("Drag up = pitch up"), Look.Y > 0.f);
+	TestEqual(TEXT("Look is consumed"), T.ConsumeLook(), FVector2D::ZeroVector);
+
+	// Fire button (dragging it aims too), jump button.
+	T.TouchBegin(2, T.FireCenter());
+	TestTrue(TEXT("Fire held"), T.IsFireHeld());
+	T.TouchMove(2, T.FireCenter() + FVector2D(20.f, 0.f));
+	TestTrue(TEXT("Fire drag aims"), T.ConsumeLook().X > 0.f);
+	T.TouchEnd(2);
+	TestFalse(TEXT("Fire released"), T.IsFireHeld());
+	T.TouchBegin(3, T.JumpCenter());
+	TestTrue(TEXT("Jump held"), T.IsJumpHeld());
+	T.TouchEnd(3);
+	T.TouchEnd(0);
+	TestEqual(TEXT("Stick released = no move"), T.GetMove(), FVector2D::ZeroVector);
+
+	// Buttons are big enough for thumbs (>= 96 px at 1080 px tall).
+	TestTrue(TEXT("Fire button size"), T.FireRadius() * 2.f >= 96.f);
+	TestTrue(TEXT("Small button size"), T.SmallButtonRadius() * 2.f >= 96.f);
+	return true;
+}
+
+// ------------------------------------------------------------------ rifle
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRifleTest, "AndroidGame2.Player.Rifle", TestFlags)
+bool FRifleTest::RunTest(const FString& Parameters)
+{
+	FRifleState R;
+	TestTrue(TEXT("First shot fires"), R.TryFire());
+	TestFalse(TEXT("Fire rate limited"), R.TryFire());
+	R.Tick(R.FireInterval);
+	TestTrue(TEXT("Fires after the interval"), R.TryFire());
+	while (R.Ammo > 0)
+	{
+		R.Tick(R.FireInterval);
+		R.TryFire();
+	}
+	TestTrue(TEXT("Empty magazine reloads automatically"), R.IsReloading());
+	R.Tick(R.ReloadTime + 0.01f);
+	TestEqual(TEXT("Reload refills"), R.Ammo, R.MagazineSize);
+	TestFalse(TEXT("No reload when full"), R.StartReload());
+	return true;
+}
+
+// ------------------------------------------------------------------ enemies
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSpawnRulesTest, "AndroidGame2.Enemy.Spawning", TestFlags)
+bool FSpawnRulesTest::RunTest(const FString& Parameters)
+{
+	const FLakeTerrain T;
+	const FVector2D Player = T.PlayerSpawnXY();
+	const float Yaw = FMath::DegreesToRadians(T.PlayerSpawnYawDegrees());
+	const FVector2D Forward(FMath::Cos(Yaw), FMath::Sin(Yaw));
+	FRandomStream Rng(42);
+	int32 Found = 0;
+	for (int32 i = 0; i < 40; ++i)
+	{
+		FVector2D P;
+		if (SpawnRules::ChooseSpawn(T, Player, Forward, Rng, P))
+		{
+			++Found;
+			TestTrue(TEXT("Spawn is inside the boundary"), T.DistanceInsideBoundary(P.X, P.Y) > 0.f);
+			TestFalse(TEXT("Spawn is not in the lake"), T.IsUnderWater(P.X, P.Y));
+			float Theta = 0.f;
+			const float S = T.ShoreDistance(P.X, P.Y, &Theta);
+			TestTrue(TEXT("Spawn is in the forest edge"), S > T.ShoreWidth(Theta));
+			TestTrue(TEXT("Spawn is far from the player"), FVector2D::Distance(P, Player) > SpawnRules::MinDistance);
+		}
+	}
+	TestTrue(TEXT("Spawn points are found"), Found > 30);
+
+	TestEqual(TEXT("Spawns when below the cap"), SpawnRules::HowManyToSpawn(3, SpawnRules::Interval), 1);
+	TestEqual(TEXT("Never more than 8 alive"), SpawnRules::HowManyToSpawn(SpawnRules::MaxAlive, 100.f), 0);
+	TestEqual(TEXT("Waits for the interval"), SpawnRules::HowManyToSpawn(0, SpawnRules::Interval - 0.1f), 0);
+	TestEqual(TEXT("Cap is 8"), SpawnRules::MaxAlive, 8);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCreatureBrainTest, "AndroidGame2.Enemy.Behaviour", TestFlags)
+bool FCreatureBrainTest::RunTest(const FString& Parameters)
+{
+	using EState = FCreatureBrain::EState;
+	FCreatureBrain B;
+	FCreatureBrain::FInput In;
+	In.DistanceToPlayer = 5000.f;
+	In.bLineOfSight = false;
+	TestTrue(TEXT("Far away: approach"), B.Update(0.1f, In).bMove);
+
+	// In range and visible: wind up, then throw exactly once.
+	In.DistanceToPlayer = 1500.f;
+	In.bLineOfSight = true;
+	B.Update(0.1f, In);
+	TestEqual(TEXT("Winds up the throw"), B.State, EState::ThrowWindup);
+	int32 Throws = 0;
+	for (int32 i = 0; i < 40; ++i)
+	{
+		Throws += B.Update(0.1f, In).bReleaseThrow ? 1 : 0;
+	}
+	TestEqual(TEXT("Throws one spear"), Throws, 1);
+	TestFalse(TEXT("Throw spear is gone"), B.bHasThrowSpear);
+	TestEqual(TEXT("Then charges with the second spear"), B.State, EState::Chase);
+
+	// Close in: stab.
+	In.DistanceToPlayer = 150.f;
+	int32 Hits = 0;
+	for (int32 i = 0; i < 30; ++i)
+	{
+		Hits += B.Update(0.1f, In).bStabHit ? 1 : 0;
+	}
+	TestTrue(TEXT("Stabs in melee"), Hits >= 1);
+	TestTrue(TEXT("Stabs are spaced out"), Hits <= 3);
+
+	In.bPlayerAlive = false;
+	B.Update(0.1f, In);
+	TestEqual(TEXT("Stops when the player is dead"), B.State, EState::Idle);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyNavTest, "AndroidGame2.Enemy.Navigation", TestFlags)
+bool FEnemyNavTest::RunTest(const FString& Parameters)
+{
+	const FLakeTerrain T;
+	// From the far shore to the yard: the straight line crosses the lake, so walk around it.
+	const FVector2D Far = T.ShorePoint(UE_HALF_PI) + FVector2D(0.f, 20.f);
+	const FVector2D Yard = T.PlayerSpawnXY();
+	TestFalse(TEXT("Straight line crosses water"), EnemyNav::IsDryLine(T, Far, Yard));
+
+	FVector2D P = Far;
+	bool bArrived = false;
+	for (int32 Step = 0; Step < 200 && !bArrived; ++Step)
+	{
+		const FVector2D W = EnemyNav::NextWaypoint(T, P, Yard);
+		TestFalse(TEXT("Waypoint is dry"), T.IsUnderWater(W.X, W.Y));
+		// Walk up to 15 m towards the waypoint.
+		const FVector2D D = W - P;
+		P += D.GetClampedToMaxSize(15.f);
+		TestFalse(TEXT("Never walks into the lake"), T.IsUnderWater(P.X, P.Y));
+		bArrived = FVector2D::Distance(P, Yard) < 5.f;
+	}
+	TestTrue(TEXT("Reaches the player around the lake"), bArrived);
+	return true;
+}
+
+#endif

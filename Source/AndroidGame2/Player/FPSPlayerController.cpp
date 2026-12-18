@@ -1,0 +1,284 @@
+#include "Player/FPSPlayerController.h"
+
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/GameViewportClient.h"
+#include "Game/LakeGameMode.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
+#include "InputModifiers.h"
+#include "Misc/CommandLine.h"
+#include "Player/FPSCharacter.h"
+#include "UI/FPSHUD.h"
+
+namespace
+{
+	UInputAction* MakeAction(UObject* Outer, const TCHAR* Name, EInputActionValueType Type)
+	{
+		UInputAction* A = NewObject<UInputAction>(Outer, Name);
+		A->ValueType = Type;
+		return A;
+	}
+
+	template <typename TModifier>
+	TModifier* AddModifier(UInputMappingContext* Ctx, FEnhancedActionKeyMapping& Mapping)
+	{
+		TModifier* Mod = NewObject<TModifier>(Ctx);
+		Mapping.Modifiers.Add(Mod);
+		return Mod;
+	}
+}
+
+AFPSPlayerController::AFPSPlayerController()
+{
+	bEnableTouchEvents = true;
+}
+
+void AFPSPlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+	bTouchUI = PLATFORM_ANDROID || PLATFORM_IOS || FParse::Param(FCommandLine::Get(), TEXT("touchui"));
+	if (IsLocalController())
+	{
+		if (UEnhancedInputLocalPlayerSubsystem* Sub = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
+		{
+			Sub->AddMappingContext(Mapping, 0);
+		}
+	}
+	SetMenuMode(bMenu);
+}
+
+void AFPSPlayerController::SetupInputComponent()
+{
+	Super::SetupInputComponent();
+
+	Mapping = NewObject<UInputMappingContext>(this, TEXT("FPSMapping"));
+	MoveAction = MakeAction(this, TEXT("Move"), EInputActionValueType::Axis2D);
+	LookMouseAction = MakeAction(this, TEXT("LookMouse"), EInputActionValueType::Axis2D);
+	LookStickAction = MakeAction(this, TEXT("LookStick"), EInputActionValueType::Axis2D);
+	JumpAction = MakeAction(this, TEXT("Jump"), EInputActionValueType::Boolean);
+	FireAction = MakeAction(this, TEXT("Fire"), EInputActionValueType::Boolean);
+	ReloadAction = MakeAction(this, TEXT("Reload"), EInputActionValueType::Boolean);
+	ClickAction = MakeAction(this, TEXT("Click"), EInputActionValueType::Boolean);
+
+	// WASD -> Axis2D (X = right, Y = forward).
+	AddModifier<UInputModifierSwizzleAxis>(Mapping, Mapping->MapKey(MoveAction, EKeys::W));
+	{
+		FEnhancedActionKeyMapping& S = Mapping->MapKey(MoveAction, EKeys::S);
+		AddModifier<UInputModifierSwizzleAxis>(Mapping, S);
+		AddModifier<UInputModifierNegate>(Mapping, S);
+	}
+	AddModifier<UInputModifierNegate>(Mapping, Mapping->MapKey(MoveAction, EKeys::A));
+	Mapping->MapKey(MoveAction, EKeys::D);
+	AddModifier<UInputModifierDeadZone>(Mapping, Mapping->MapKey(MoveAction, EKeys::Gamepad_Left2D));
+
+	Mapping->MapKey(LookMouseAction, EKeys::Mouse2D);
+	AddModifier<UInputModifierDeadZone>(Mapping, Mapping->MapKey(LookStickAction, EKeys::Gamepad_Right2D));
+
+	Mapping->MapKey(JumpAction, EKeys::SpaceBar);
+	Mapping->MapKey(JumpAction, EKeys::Gamepad_FaceButton_Bottom);
+	Mapping->MapKey(FireAction, EKeys::LeftMouseButton);
+	Mapping->MapKey(FireAction, EKeys::Gamepad_RightTrigger);
+	Mapping->MapKey(ReloadAction, EKeys::R);
+	Mapping->MapKey(ReloadAction, EKeys::Gamepad_FaceButton_Left);
+	Mapping->MapKey(ClickAction, EKeys::LeftMouseButton);
+	Mapping->MapKey(ClickAction, EKeys::Gamepad_Special_Right);
+	Mapping->MapKey(ClickAction, EKeys::Enter);
+
+	UEnhancedInputComponent* EIC = Cast<UEnhancedInputComponent>(InputComponent);
+	if (!EIC)
+	{
+		return;
+	}
+	EIC->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AFPSPlayerController::OnMove);
+	EIC->BindAction(MoveAction, ETriggerEvent::Completed, this, &AFPSPlayerController::OnMove);
+	EIC->BindAction(LookMouseAction, ETriggerEvent::Triggered, this, &AFPSPlayerController::OnLookMouse);
+	EIC->BindAction(LookStickAction, ETriggerEvent::Triggered, this, &AFPSPlayerController::OnLookStick);
+	EIC->BindAction(LookStickAction, ETriggerEvent::Completed, this, &AFPSPlayerController::OnLookStick);
+	EIC->BindAction(JumpAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnJumpStarted);
+	EIC->BindAction(JumpAction, ETriggerEvent::Completed, this, &AFPSPlayerController::OnJumpCompleted);
+	EIC->BindAction(FireAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnFireStarted);
+	EIC->BindAction(FireAction, ETriggerEvent::Completed, this, &AFPSPlayerController::OnFireCompleted);
+	EIC->BindAction(ReloadAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnReload);
+	EIC->BindAction(ClickAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnClick);
+}
+
+void AFPSPlayerController::SetMenuMode(bool bInMenu)
+{
+	bMenu = bInMenu;
+	bMouseFire = bTouchFire = false;
+	Touch.ReleaseAll();
+	SetShowMouseCursor(bMenu && !bTouchUI);
+	if (bMenu)
+	{
+		FInputModeGameAndUI Mode;
+		Mode.SetHideCursorDuringCapture(false);
+		SetInputMode(Mode);
+	}
+	else
+	{
+		SetInputMode(FInputModeGameOnly());
+	}
+}
+
+void AFPSPlayerController::OnMove(const FInputActionValue& Value)
+{
+	KeyMove = Value.Get<FVector2D>();
+}
+
+void AFPSPlayerController::OnLookMouse(const FInputActionValue& Value)
+{
+	if (AFPSCharacter* C = GetPawn<AFPSCharacter>(); C && !bMenu)
+	{
+		const FVector2D V = Value.Get<FVector2D>();
+		C->Look(FVector2D(V.X, V.Y) * 0.12f);
+	}
+}
+
+void AFPSPlayerController::OnLookStick(const FInputActionValue& Value)
+{
+	StickLook = Value.Get<FVector2D>();
+}
+
+void AFPSPlayerController::OnJumpStarted()
+{
+	if (AFPSCharacter* C = GetPawn<AFPSCharacter>(); C && !bMenu)
+	{
+		C->StartJump();
+	}
+}
+
+void AFPSPlayerController::OnJumpCompleted()
+{
+	if (AFPSCharacter* C = GetPawn<AFPSCharacter>())
+	{
+		C->StopJump();
+	}
+}
+
+void AFPSPlayerController::OnFireStarted()
+{
+	bMouseFire = !bMenu;
+}
+
+void AFPSPlayerController::OnFireCompleted()
+{
+	bMouseFire = false;
+}
+
+void AFPSPlayerController::OnReload()
+{
+	if (AFPSCharacter* C = GetPawn<AFPSCharacter>(); C && !bMenu)
+	{
+		C->Reload();
+	}
+}
+
+void AFPSPlayerController::OnClick()
+{
+	if (!bMenu)
+	{
+		return;
+	}
+	float X = 0.f, Y = 0.f;
+	if (GetMousePosition(X, Y))
+	{
+		HandleMenuTap(FVector2D(X, Y));
+	}
+	else if (AFPSHUD* HUD = GetHUD<AFPSHUD>())
+	{
+		HandleMenuTap(HUD->GetPrimaryButtonCenter()); // gamepad / Enter: press the main button
+	}
+}
+
+void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
+{
+	AFPSHUD* HUD = GetHUD<AFPSHUD>();
+	ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	if (!HUD || !GM)
+	{
+		return;
+	}
+	switch (HUD->MenuButtonAt(ScreenPos))
+	{
+	case EMenuButton::NewGame:
+		GM->StartNewGame();
+		break;
+	case EMenuButton::Quit:
+		ConsoleCommand(TEXT("quit"));
+		break;
+	default:
+		break;
+	}
+}
+
+void AFPSPlayerController::PollTouches()
+{
+	if (GEngine && GEngine->GameViewport)
+	{
+		FVector2D Size;
+		GEngine->GameViewport->GetViewportSize(Size);
+		Touch.SetViewport(Size);
+	}
+	for (int32 i = 0; i < 10; ++i)
+	{
+		float X = 0.f, Y = 0.f;
+		bool bDown = false;
+		GetInputTouchState(ETouchIndex::Type(i), X, Y, bDown);
+		const FVector2D Pos(X, Y);
+		if (bDown && !bTouchDown[i])
+		{
+			if (bMenu)
+			{
+				HandleMenuTap(Pos);
+			}
+			else
+			{
+				Touch.TouchBegin(i, Pos);
+			}
+		}
+		else if (bDown)
+		{
+			Touch.TouchMove(i, Pos);
+		}
+		else if (bTouchDown[i])
+		{
+			Touch.TouchEnd(i);
+		}
+		bTouchDown[i] = bDown;
+	}
+}
+
+void AFPSPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+	PollTouches();
+
+	AFPSCharacter* C = GetPawn<AFPSCharacter>();
+	if (!C || bMenu)
+	{
+		return;
+	}
+	const FVector2D Move = (KeyMove + Touch.GetMove()).GetClampedToMaxSize(1.f);
+	C->Move(Move);
+	C->Look(Touch.ConsumeLook() + StickLook * 160.f * DeltaTime);
+	// Touch jump: pressed while the finger is on the button (held = swim up in the lake).
+	const bool bJumpHeld = Touch.IsJumpHeld();
+	Touch.ConsumeJump();
+	if (bJumpHeld && !bTouchJump)
+	{
+		C->StartJump();
+	}
+	else if (!bJumpHeld && bTouchJump)
+	{
+		C->StopJump();
+	}
+	bTouchJump = bJumpHeld;
+	if (Touch.ConsumeReload())
+	{
+		C->Reload();
+	}
+	bTouchFire = Touch.IsFireHeld();
+	C->SetFiring(bMouseFire || bTouchFire);
+}

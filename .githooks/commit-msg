@@ -1,0 +1,4 @@
+#!/bin/sh
+# Chain to the user's global commit-msg hook (core.hooksPath here overrides the global one).
+[ -x "$HOME/.git-hooks/commit-msg" ] && exec "$HOME/.git-hooks/commit-msg" "$@"
+exit 0

@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Offscreen visual check: runs the game (mobile renderer) on a private virtual display, takes the
+# -lakeshots screenshot set into Saved/Screenshots/, and quits. Never shows a window.
+#   tools/shots.sh [extra args]
+set -euo pipefail
+source "$(dirname "$0")/env.sh"
+"$PROJECT_DIR/tools/build-editor.sh" >/dev/null
+OUT="$PROJECT_DIR/Saved/Screenshots"
+rm -f "$OUT"/*.png 2>/dev/null || true
+LOG="$PROJECT_DIR/Saved/Logs/shots.log"
+mkdir -p "$(dirname "$LOG")"
+env -u WAYLAND_DISPLAY timeout 900 xvfb-run -a -s "-screen 0 1920x1080x24" "$EDITOR_CMD" "$UPROJECT" /Game/Maps/Lake -game \
+	-lakeshots -RenderOffscreen -FeatureLevelES31 -ResX=1600 -ResY=720 -Windowed -unattended -nosplash -nosound \
+	-stdout -FullStdOutLogOutput "$@" >"$LOG" 2>&1 || true
+grep -E "LogLakeWorld|Error" "$LOG" | tail -8 || true
+find "$OUT" -name "*.png" | sort

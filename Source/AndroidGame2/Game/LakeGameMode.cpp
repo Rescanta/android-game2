@@ -1,0 +1,207 @@
+#include "Game/LakeGameMode.h"
+
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Enemy/EnemyCreature.h"
+#include "Game/LakeShotDirector.h"
+#include "Game/SpawnRules.h"
+#include "Kismet/GameplayStatics.h"
+#include "Player/FPSCharacter.h"
+#include "Player/FPSPlayerController.h"
+#include "UI/FPSHUD.h"
+#include "World/LakeWorld.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogLakeGame, Log, All);
+
+ALakeGameMode::ALakeGameMode()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	DefaultPawnClass = AFPSCharacter::StaticClass();
+	PlayerControllerClass = AFPSPlayerController::StaticClass();
+	HUDClass = AFPSHUD::StaticClass();
+}
+
+void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
+{
+	Super::InitGame(MapName, Options, ErrorMessage);
+	// "?NewGame" (used when restarting after death) skips the menu.
+	bAutoStart = UGameplayStatics::HasOption(Options, TEXT("NewGame"));
+	Rng.Initialize(int32(FPlatformTime::Cycles()));
+}
+
+void ALakeGameMode::HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer)
+{
+	if (bAutoStart)
+	{
+		MatchState = ELakeMatchState::Menu;
+		StartNewGame();
+		return;
+	}
+	// Stay in the menu: no pawn yet, a camera looking over the lake.
+	MatchState = ELakeMatchState::Menu;
+	if (ALakeShotDirector::IsRequested())
+	{
+		GetWorld()->SpawnActor<ALakeShotDirector>();
+		return;
+	}
+	ShowMenuCamera(NewPlayer);
+	if (AFPSPlayerController* PC = Cast<AFPSPlayerController>(NewPlayer))
+	{
+		PC->SetMenuMode(true);
+	}
+}
+
+void ALakeGameMode::ShowMenuCamera(APlayerController* PC)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!PC || !Lake)
+	{
+		return;
+	}
+	if (!MenuCamera)
+	{
+		FTransform T = Lake->GetPlayerSpawnTransform();
+		T.AddToTranslation(FVector(0, 0, 250.f));
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		MenuCamera = GetWorld()->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), T, Params);
+		if (MenuCamera)
+		{
+			MenuCamera->GetCameraComponent()->SetFieldOfView(80.f);
+			MenuCamera->GetCameraComponent()->bConstrainAspectRatio = false;
+		}
+	}
+	PC->SetViewTarget(MenuCamera);
+}
+
+void ALakeGameMode::RestartPlayer(AController* NewPlayer)
+{
+	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+	{
+		RestartPlayerAtTransform(NewPlayer, Lake->GetPlayerSpawnTransform());
+		return;
+	}
+	Super::RestartPlayer(NewPlayer);
+}
+
+void ALakeGameMode::StartNewGame()
+{
+	if (MatchState == ELakeMatchState::Dead)
+	{
+		// Clean slate: reload the map and skip the menu.
+		UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, TEXT("NewGame"));
+		return;
+	}
+	if (MatchState == ELakeMatchState::Playing)
+	{
+		return;
+	}
+	MatchState = ELakeMatchState::Playing;
+	Kills = 0;
+	SinceSpawn = 0.f;
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* PC = It->Get();
+		RestartPlayer(PC);
+		if (AFPSPlayerController* FPC = Cast<AFPSPlayerController>(PC))
+		{
+			FPC->SetMenuMode(false);
+		}
+	}
+	for (int32 i = 0; i < SpawnRules::InitialCount; ++i)
+	{
+		SpawnEnemy();
+	}
+	UE_LOG(LogLakeGame, Log, TEXT("New game: %d enemies"), GetAliveEnemies());
+}
+
+int32 ALakeGameMode::GetAliveEnemies() const
+{
+	int32 N = 0;
+	for (const AEnemyCreature* E : Enemies)
+	{
+		if (IsValid(E) && !E->IsDead())
+		{
+			++N;
+		}
+	}
+	return N;
+}
+
+bool ALakeGameMode::SpawnEnemy()
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	APawn* Player = PC ? PC->GetPawn() : nullptr;
+	if (!Lake || !Player)
+	{
+		return false;
+	}
+	const FVector Origin = Lake->GetActorLocation();
+	const FVector2D PlayerXY = FVector2D(Player->GetActorLocation() - Origin) / 100.f;
+	const FVector2D Forward = FVector2D(PC->GetControlRotation().Vector());
+	FVector2D XY;
+	if (!SpawnRules::ChooseSpawn(Lake->GetTerrain(), PlayerXY, Forward, Rng, XY))
+	{
+		return false;
+	}
+	const FVector Location(Origin.X + XY.X * 100.f, Origin.Y + XY.Y * 100.f, Lake->GetGroundZ(FVector2D(Origin) + XY * 100.f) + 120.f);
+	const FRotator Facing = (Player->GetActorLocation() - Location).GetSafeNormal2D().Rotation();
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	AEnemyCreature* Enemy = GetWorld()->SpawnActor<AEnemyCreature>(AEnemyCreature::StaticClass(), Location, Facing, Params);
+	if (!Enemy)
+	{
+		return false;
+	}
+	Enemies.Add(Enemy);
+	return true;
+}
+
+void ALakeGameMode::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	Enemies.RemoveAll([](const TObjectPtr<AEnemyCreature>& E) { return !IsValid(E); });
+
+	if (MatchState == ELakeMatchState::Menu && MenuCamera)
+	{
+		// Slow pan across the lake behind the menu.
+		MenuPan += DeltaSeconds;
+		const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+		const float BaseYaw = Lake ? Lake->GetPlayerSpawnTransform().Rotator().Yaw : 0.f;
+		MenuCamera->SetActorRotation(FRotator(-4.f, BaseYaw + 25.f * FMath::Sin(MenuPan * 0.12f), 0.f));
+	}
+
+	if (MatchState != ELakeMatchState::Playing)
+	{
+		return;
+	}
+	SinceSpawn += DeltaSeconds;
+	if (SpawnRules::HowManyToSpawn(GetAliveEnemies(), SinceSpawn) > 0)
+	{
+		// On failure (no hidden spot right now) try again shortly instead of waiting a full interval.
+		SinceSpawn = SpawnEnemy() ? 0.f : SpawnRules::Interval - 1.f;
+	}
+}
+
+void ALakeGameMode::OnEnemyKilled(AEnemyCreature* Enemy)
+{
+	++Kills;
+}
+
+void ALakeGameMode::OnPlayerDied()
+{
+	if (MatchState != ELakeMatchState::Playing)
+	{
+		return;
+	}
+	MatchState = ELakeMatchState::Dead;
+	DeathTime = GetWorld()->GetTimeSeconds();
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (AFPSPlayerController* PC = Cast<AFPSPlayerController>(It->Get()))
+		{
+			PC->SetMenuMode(true);
+		}
+	}
+}

@@ -1,0 +1,49 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "LakeShotDirector.generated.h"
+
+class ACameraActor;
+class AEnemyCreature;
+
+/**
+ * Development aid: with -lakeshots on the command line the game takes a fixed set of screenshots
+ * (yard view, house, overview, far shore, the creature normal + surprised) into Saved/Screenshots/ and quits.
+ * Lets the map and characters be checked offscreen without a window or a phone.
+ */
+UCLASS(NotPlaceable)
+class ANDROIDGAME2_API ALakeShotDirector : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ALakeShotDirector();
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	static bool IsRequested();
+	/** The HUD stays hidden during the world shots; the last shots show the menu and the in-game HUD. */
+	static bool IsHudHidden() { return IsRequested() && bHideHud; }
+
+private:
+	struct FShot
+	{
+		FString Name;
+		FTransform View;
+		bool bCreature = false;
+		bool bSurprised = false;
+		int32 HudMode = 0; // 0 = none, 1 = menu, 2 = playing (touch HUD)
+	};
+	void Setup();
+	void ApplyShot(const FShot& Shot);
+
+	static bool bHideHud;
+	TArray<FShot> Shots;
+	int32 Index = -1;
+	float Timer = 0.f;
+	bool bCaptured = false;
+
+	UPROPERTY(Transient) TObjectPtr<ACameraActor> Camera;
+	UPROPERTY(Transient) TObjectPtr<AEnemyCreature> Model;
+};

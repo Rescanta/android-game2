@@ -1,0 +1,65 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/PlayerController.h"
+#include "Player/TouchControls.h"
+#include "FPSPlayerController.generated.h"
+
+class UInputAction;
+class UInputMappingContext;
+struct FInputActionValue;
+
+/**
+ * Input for keyboard+mouse, gamepad (Enhanced Input, created in code: no input assets needed) and touch
+ * (FTouchControls, polled every frame). In the menu, a tap/click is forwarded to the HUD's buttons.
+ */
+UCLASS()
+class ANDROIDGAME2_API AFPSPlayerController : public APlayerController
+{
+	GENERATED_BODY()
+
+public:
+	AFPSPlayerController();
+
+	virtual void BeginPlay() override;
+	virtual void SetupInputComponent() override;
+	virtual void PlayerTick(float DeltaTime) override;
+
+	FTouchControls& GetTouch() { return Touch; }
+	/** Show the on-screen touch controls (phones, or -touchui on desktop). */
+	bool UsesTouchUI() const { return bTouchUI; }
+	/** Menu mode: cursor visible, game input ignored, taps go to the HUD buttons. */
+	void SetMenuMode(bool bMenu);
+
+private:
+	void OnMove(const FInputActionValue& Value);
+	void OnLookMouse(const FInputActionValue& Value);
+	void OnLookStick(const FInputActionValue& Value);
+	void OnJumpStarted();
+	void OnJumpCompleted();
+	void OnFireStarted();
+	void OnFireCompleted();
+	void OnReload();
+	void OnClick();
+	void PollTouches();
+	void HandleMenuTap(const FVector2D& ScreenPos);
+
+	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> Mapping;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> MoveAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> LookMouseAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> LookStickAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> JumpAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> FireAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> ReloadAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> ClickAction;
+
+	FTouchControls Touch;
+	bool bTouchDown[10] = {};
+	bool bTouchUI = false;
+	bool bMenu = true;
+	bool bMouseFire = false;
+	bool bTouchFire = false;
+	bool bTouchJump = false;
+	FVector2D StickLook = FVector2D::ZeroVector;
+	FVector2D KeyMove = FVector2D::ZeroVector;
+};

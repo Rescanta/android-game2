@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Run the automation tests when C++/config/project files are staged. Skip with --no-verify.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+changed=$(git diff --cached --name-only --diff-filter=ACMR -- Source Config Plugins '*.uproject' || true)
+[ -z "$changed" ] && exit 0
+tools/test.sh >/tmp/androidgame2-precommit-tests.log 2>&1 || {
+	cat /tmp/androidgame2-precommit-tests.log
+	echo "pre-commit: tests failed"
+	exit 1
+}
+tail -1 /tmp/androidgame2-precommit-tests.log

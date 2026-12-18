@@ -1,0 +1,95 @@
+# Android game 2 (Unreal Engine 5.9, C++)
+
+Personal mobile game, sideloaded to my phone over USB or Wi-Fi (wireless debugging, already paired).
+Never published to a store. Same phone and workflow as `~/Code/android-game` (Red Ball, Godot).
+
+## Game
+Single-player first-person shooter, landscape, touch first. Size budget: ideally < 400 MB (more is OK).
+- **Map `Lake`** (only map so far): built from the user's reference video (sunny yard on a lake shore: IBC tank
+  in a cage, white hydrangeas, wooden tripod, planks, stone-lined bank) + the whole lake around it. Grass ring
+  walkable all the way round (forest kept >= 30 m from the water, unlike the video's far shore), dense forest
+  + invisible boundary at the edge, forested hills behind. Made-up extras: 2-storey dark red brick house
+  (enterable, stairs), pier, footpath round the lake. Player can swim.
+- **Enemy: spear creature** (user's concept picture: olive scaly skin, huge eyes, big ears, toothy grin; slim
+  body with very little muscle). Throws one spear, draws a second from its back and fights in melee. Pulls a
+  surprised wide-eyed face when hit. Headshots x2. Walks around the lake (can't swim).
+- **Menu**: NEW GAME -> straight into the map; creatures spawn on the far side of the lake inside the forest
+  edge, out of the player's view; 3 at start, reinforcements every 7 s, max 8 alive at once. Death -> menu.
+- Controls: floating left stick, drag to look, FIRE (drag also aims) / JUMP / R buttons; WASD+mouse and gamepad
+  work too. No art assets were provided: all art is procedural (see Content pipeline).
+
+## Workflow (user's preferences)
+1. Make the change; `tools/test.sh` must pass (add/adjust automation tests for new behavior).
+2. Commit (pre-commit hook runs tests when Source/Config/uproject changed), then `git push` (once a
+   remote exists; there is none yet, ask before creating a GitHub repo).
+3. At the END of a task, push the finished build to the real phone ONCE: `tools/run-on-phone.sh`.
+   Don't screenshot/tap the phone otherwise.
+
+## Testing without disturbing the user
+- NEVER open a visible window yourself: no plain `UnrealEditor`, no `tools/editor.sh` (that one is for the
+  user), no windowed `-game` run, no windowed emulator. The user sees it pop up on their desktop.
+- Headless: `UnrealEditor-Cmd ... -nullrhi -unattended` (what `tools/test.sh` does), or `xvfb-run` + `-RenderOffscreen`
+  when rendering is needed (`tools/build-content.sh`, `tools/shots.sh`). Cooking and packaging
+  (`tools/build-apk.sh`) are headless too.
+- Visual checks: render offscreen (`-RenderOffscreen`, or under Xvfb), never on the real display.
+- Real phone: no taps/screenshots unless the user asks; never without `game_in_focus`.
+- The Android emulator (AVD `RedBall`, x86_64) segfaulted on start in Dec 2026, and this project builds arm64
+  only (`bBuildForX8664=False`); enabling the emulator would mean adding x86_64 and checking it starts headless.
+
+## Layout
+- `AndroidGame2.uproject` – project file; `EngineAssociation: "UE_5.9"` (registered in
+  `~/.config/Epic/UnrealEngine/Install.ini` -> `~/UnrealEngine/UE_5.9`)
+- `Source/AndroidGame2/` – game module (`AndroidGame2.Build.cs`); `Source/AndroidGame2/Tests/` – automation
+  tests (`IMPLEMENT_SIMPLE_AUTOMATION_TEST`, names start with `AndroidGame2.`)
+- `Source/*.Target.cs` – Game and Editor targets
+- `Config/DefaultEngine.ini` – mobile/scalable hardware target, Android settings (package
+  `com.tom.androidgame2`, min SDK 26, target 36, arm64, Vulkan + GLES, data inside the APK, landscape by
+  default) and SDK/NDK/JDK paths
+- `Content/` – assets (.uasset/.umap are Git LFS, see `.gitattributes`)
+- `tools/env.sh` – sourced helper: toolchain env, project vars, `pick_phone` (real phone only: USB
+  preferred, else Wi-Fi via mDNS; sets `ANDROID_SERIAL`), `emulator_serial`, `game_in_focus`
+- `tools/build-editor.sh` – compile the editor module (Linux)
+- `tools/test.sh [filter]` – build + run automation tests headless (default filter `AndroidGame2.`)
+- `tools/build-apk.sh [Development|Shipping]` – BuildCookRun -> `build/game.apk`
+- `tools/run-on-phone.sh` – build APK, install, launch on the real phone
+- `tools/phone-logs.sh` – follow `UE` logcat output; `tools/phone-screenshot.sh OUT.png` (only when asked)
+- `tools/editor.sh` – opens the editor for the user (window!)
+- `tools/build-content.sh` – regenerate procedural art + rebuild `/Game/Lake` and `/Game/Maps/Lake` (headless)
+- `tools/shots.sh [-touchui]` – offscreen screenshot set (mobile renderer) into `Saved/Screenshots/LinuxEditor/`
+- Source: `World/` (FLakeTerrain = pure map math; ALakeWorld builds terrain/forest/yard/house/boundary at load,
+  nothing generated is saved in the map), `Player/` (character, rifle, touch controls, controller),
+  `Enemy/` (FCreatureBrain state machine, EnemyNav around the lake, creature body/animation, spear),
+  `Game/` (game mode + menu flow, SpawnRules, LakeShotDirector for `-lakeshots`), `UI/` (Canvas HUD + menu).
+
+## Content pipeline (procedural, no hand-made assets)
+1. `tools/art/gen_art.py` (system Python, numpy+Pillow) writes tileable PNG textures and low-poly glTF meshes
+   to `SourceArt/Generated/` (git-ignored, seeded = reproducible).
+2. `tools/art/build_content.py` runs in the FULL editor (`-ExecutePythonScript`, under `xvfb-run` +
+   `-RenderOffscreen`; `-run=pythonscript` lacks editor subsystems and `-nullrhi` can't compile materials):
+   imports them, builds materials (`M_WorldTex` box-mapped world-space + MIs, `M_MeshTex` for moving things,
+   `M_Terrain` vertex-colour blend, `M_Water` translucent, `M_Emissive`), creates the map with one `LakeWorld`.
+3. Gotchas found: Interchange imports glTF into `<name>/StaticMeshes/` (script moves them); one big
+   ProceduralMesh trimesh silently lost collision in Chaos, so the terrain is one PMC per 32x32 chunk
+   (`AndroidGame2.Lake.GroundCollision` test guards this); PMC winding `A,C,B / B,C,D` faces up.
+- `.githooks/` (`core.hooksPath`) – pre-commit tests; commit-msg/pre-push chain to `~/.git-hooks`;
+  pre-push + post-* run Git LFS
+
+## Toolchain (user-local, not system)
+- Unreal Engine 5.9.0 prebuilt at `~/UnrealEngine/UE_5.9` (bundles its own clang and .NET).
+  Desktop entry `~/.local/share/applications/unreal-engine-5.9.desktop`.
+- JDK 17 at `~/.local/jdk/17` (system Java is 25, too new; do not use it). UE's Gradle is 8.13 / AGP 8.13.
+- Android SDK at `~/Android/Sdk`: platform android-36, build-tools 36.0.0 + 36.1.0, cmake 3.22.1,
+  NDK r27c (`27.2.12479018`), the versions in `$UE_ROOT/Engine/Config/Android/Android_SDK.json`.
+  `NDKROOT`/`NDK_ROOT`/`UE_ROOT` are exported in `~/.bashrc`; `tools/env.sh` sets everything itself.
+- Gradle for UE runs with `GRADLE_USER_HOME=~/.gradle-unreal` (set in `tools/env.sh`, pinned to JDK 17):
+  the global `~/.gradle/gradle.properties` pins Java 11 for the user's RuneLite projects; don't touch it.
+- UBT: Unreal Build Accelerator is disabled in `~/.config/Unreal Engine/UnrealBuildTool/BuildConfiguration.xml`
+  (it hung the first build and listens on 0.0.0.0:1345).
+- git-lfs in `~/.local/bin`.
+- GPU: RTX 4050 (NVIDIA driver, Vulkan) + Intel iGPU; `tools/editor.sh` forces the NVIDIA GPU (PRIME offload).
+
+## Conventions
+- C++ with Unreal style (`F`/`U`/`A` prefixes, PascalCase); tabs. Keep gameplay logic testable in plain C++
+  or UObjects so automation tests can cover it without a rendering device.
+- Touch first: design for touch input, keep tap targets >= 96px at 1080 wide.
+- Never commit `Binaries/`, `Intermediate/`, `Saved/`, `DerivedDataCache/`, `build/`, APKs or keystores.

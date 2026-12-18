@@ -1,0 +1,129 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "World/LakeTerrain.h"
+#include "LakeWorld.generated.h"
+
+class UProceduralMeshComponent;
+class UHierarchicalInstancedStaticMeshComponent;
+class UInstancedStaticMeshComponent;
+class UMaterialInterface;
+class UStaticMesh;
+
+/**
+ * Builds the whole lake map procedurally from FLakeTerrain: terrain, water, forest, rocks, the yard from the
+ * reference video (IBC tank, hydrangeas, wooden tripod, planks, stone bank), the two-storey dark red brick house,
+ * a small pier and the invisible boundary inside the forest.
+ *
+ * Generated at load (PostInitializeComponents) in game worlds and in OnConstruction for the editor preview.
+ * Nothing generated is saved, so the map file stays tiny and the layout can be changed in code.
+ */
+UCLASS()
+class ANDROIDGAME2_API ALakeWorld : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ALakeWorld();
+
+	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void PostInitializeComponents() override;
+
+	const FLakeTerrain& GetTerrain() const { return Terrain; }
+
+	/** Water surface height in world units (cm). */
+	float GetWaterZ() const { return GetActorLocation().Z; }
+	/** Ground height (cm, world) at a world XY position. */
+	float GetGroundZ(const FVector2D& WorldXY) const;
+	/** True if a world XY position is over the lake (ground below the water surface). */
+	bool IsOverWater(const FVector2D& WorldXY) const;
+	FTransform GetPlayerSpawnTransform() const;
+
+	/** Finds the lake world in a world (nullptr if the level has none). */
+	static ALakeWorld* Find(const UWorld* World);
+
+	/** Rebuild everything (also callable from the editor details panel). */
+	UFUNCTION(CallInEditor, Category = "Lake")
+	void Rebuild();
+
+	/** Random seed for tree/rock placement. */
+	UPROPERTY(EditAnywhere, Category = "Lake")
+	int32 Seed = 1337;
+
+	/** Terrain grid spacing in metres. */
+	UPROPERTY(EditAnywhere, Category = "Lake", meta = (ClampMin = "1.0"))
+	float GridSpacing = 3.f;
+
+	/** Build in the editor viewport too (slower editing, but you see the map). */
+	UPROPERTY(EditAnywhere, Category = "Lake")
+	bool bPreviewInEditor = true;
+
+	/** Forest density multiplier (lower = faster on weak phones). */
+	UPROPERTY(EditAnywhere, Category = "Lake", meta = (ClampMin = "0.2", ClampMax = "2.0"))
+	float ForestDensity = 1.f;
+
+private:
+	void Build();
+	void ClearGenerated();
+	void LoadAssets();
+	void BuildTerrain();
+	void BuildWater();
+	void BuildVegetation();
+	void BuildShoreStones();
+	void BuildYard();
+	void BuildHouse();
+	void BuildPier();
+	void BuildBoundary();
+
+	/** World-space (cm) point on the ground at a metre-space XY. */
+	FVector GroundPoint(const FVector2D& MetresXY, float ZOffsetMetres = 0.f) const;
+
+	UHierarchicalInstancedStaticMeshComponent* MakeFoliage(UStaticMesh* Mesh, UMaterialInterface* Material, bool bCollide, bool bShadows, float CullStartMetres);
+	/** Box from the engine cube: Center/Size in world cm, rotation in world space. Batched per material. */
+	void AddBox(UMaterialInterface* Material, const FVector& Center, const FVector& Size, const FQuat& Rotation = FQuat::Identity);
+	/** Cylinder from the engine cylinder between two world-space points (cm). */
+	void AddCylinder(UMaterialInterface* Material, const FVector& A, const FVector& B, float Radius);
+	UInstancedStaticMeshComponent* GetBatch(UStaticMesh* Mesh, UMaterialInterface* Material);
+
+	FLakeTerrain Terrain;
+
+	UPROPERTY(VisibleAnywhere, Category = "Lake")
+	TObjectPtr<USceneComponent> Root;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UActorComponent>> Generated;
+
+	UPROPERTY(Transient)
+	TMap<FString, TObjectPtr<UInstancedStaticMeshComponent>> Batches;
+
+	// Assets (resolved by path at build time; see LoadAssets).
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CubeMesh;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CylinderMesh;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> PlaneMesh;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> TrunkMesh;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CanopyRoundMesh;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CanopyTallMesh;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CanopyFarMesh;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> BushMesh;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> RockMeshes;
+
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatTerrain;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatWater;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatBark;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLeaves;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLeavesFar;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatHydrangea;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatRock;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatBrick;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatRoof;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatWood;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatPlaster;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatConcrete;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatPlastic;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatMetal;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatGlass;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatWhitePaint;
+
+	bool bBuilt = false;
+};

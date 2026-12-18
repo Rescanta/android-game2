@@ -1,0 +1,180 @@
+#include "Game/LakeShotDirector.h"
+
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Engine/DamageEvents.h"
+#include "Enemy/EnemyCreature.h"
+#include "Game/LakeGameMode.h"
+#include "HighResScreenshot.h"
+#include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
+#include "World/LakeWorld.h"
+
+bool ALakeShotDirector::bHideHud = true;
+
+namespace
+{
+	FTransform Look(const FVector& From, const FVector& At)
+	{
+		return FTransform((At - From).Rotation(), From);
+	}
+}
+
+ALakeShotDirector::ALakeShotDirector()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickGroup = TG_PostUpdateWork;
+}
+
+bool ALakeShotDirector::IsRequested()
+{
+	return FParse::Param(FCommandLine::Get(), TEXT("lakeshots"));
+}
+
+void ALakeShotDirector::BeginPlay()
+{
+	Super::BeginPlay();
+	Setup();
+}
+
+void ALakeShotDirector::Setup()
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake)
+	{
+		return;
+	}
+	const FLakeTerrain& T = Lake->GetTerrain();
+	const FVector O = Lake->GetActorLocation();
+	auto W = [&](const FVector2D& XY, float ZAboveGround) { return FVector(O.X + XY.X * 100.f, O.Y + XY.Y * 100.f, Lake->GetGroundZ(FVector2D(O) + XY * 100.f) + ZAboveGround * 100.f); };
+	const FLakeTerrain::FFrame Yard = T.YardFrame();
+	const FVector2D H = FLakeTerrain::HouseLocal();
+
+	const FTransform Spawn = Lake->GetPlayerSpawnTransform();
+	Shots.Add({ TEXT("01_yard_view"), FTransform(Spawn.Rotator(), Spawn.GetLocation() + FVector(0, 0, 60)) });
+	Shots.Add({ TEXT("02_yard_props"), Look(W(Yard.ToWorld(-2.f, 3.f), 1.7f), W(Yard.ToWorld(-9.f, 9.f), 0.8f)) });
+	Shots.Add({ TEXT("03_house"), Look(W(Yard.ToWorld(H.X + 9.f, H.Y - 16.f), 2.f), W(Yard.ToWorld(H.X, H.Y + 3.f), 4.f)) });
+	Shots.Add({ TEXT("04_house_inside"), Look(W(Yard.ToWorld(H.X - 1.f, H.Y + 1.2f), 1.9f), W(Yard.ToWorld(H.X + 3.5f, H.Y + 6.f), 2.f)) });
+	Shots.Add({ TEXT("05_overview"), Look(W(Yard.ToWorld(0.f, 60.f), 130.f), W(FVector2D(0.f, 40.f), 0.f)) });
+	Shots.Add({ TEXT("06_far_shore"), Look(W(T.ShorePoint(UE_HALF_PI) + FVector2D(0.f, 14.f), 1.7f), W(T.ShorePoint(UE_HALF_PI + 0.5f) + FVector2D(0.f, 30.f), 3.f)) });
+	{
+		const FVector2D PierShore = T.ShorePoint(T.YardAngle + 0.75f);
+		const FVector2D In = T.InlandNormal(PierShore.X, PierShore.Y);
+		const FVector2D Side(In.Y, -In.X);
+		Shots.Add({ TEXT("07_pier"), Look(W(PierShore + In * 9.f + Side * 5.f, 1.7f), W(PierShore - In * 10.f, 0.f)) });
+	}
+
+	// Creature model shots: stand it on the lawn and frame it.
+	const FVector2D CreatureXY = Yard.ToWorld(6.f, 16.f);
+	const FVector Feet = W(CreatureXY, 0.f);
+	const FVector Face = Feet + FVector(0, 0, 168.f);
+	const FVector Front = (W(Yard.ToWorld(6.f, 12.f), 0.f) - Feet).GetSafeNormal2D();
+	FShot Full{ TEXT("08_creature"), Look(Feet + Front * 360.f + FVector(0, 0, 140.f), Feet + FVector(0, 0, 100.f)), true, false };
+	FShot Close{ TEXT("09_creature_face"), Look(Face + Front * 85.f + FVector(0, 0, 5.f), Face), true, false };
+	FShot Surprised{ TEXT("10_creature_surprised"), Close.View, true, true };
+	Shots.Add(Full);
+	Shots.Add(Close);
+	Shots.Add(Surprised);
+	FShot Menu{ TEXT("11_menu"), Spawn };
+	Menu.HudMode = 1;
+	Shots.Add(Menu);
+	FShot Hud{ TEXT("12_hud"), Spawn };
+	Hud.HudMode = 2;
+	Shots.Add(Hud);
+
+	FActorSpawnParameters P;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	Camera = GetWorld()->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), Spawn, P);
+	Camera->GetCameraComponent()->bConstrainAspectRatio = false;
+	Camera->GetCameraComponent()->SetFieldOfView(80.f);
+	Model = GetWorld()->SpawnActor<AEnemyCreature>(AEnemyCreature::StaticClass(), Feet + FVector(0, 0, 92.f), Front.Rotation(), P);
+	if (Model)
+	{
+		Model->SetActorTickEnabled(true);
+		Model->SetActorHiddenInGame(true);
+	}
+}
+
+void ALakeShotDirector::ApplyShot(const FShot& Shot)
+{
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (!PC || !Camera)
+	{
+		return;
+	}
+	bHideHud = Shot.HudMode == 0;
+	if (Shot.HudMode == 2)
+	{
+		// Start a real game so the in-game HUD + touch controls are drawn.
+		if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>())
+		{
+			GM->StartNewGame();
+		}
+		if (Model)
+		{
+			Model->SetActorHiddenInGame(true);
+		}
+		return;
+	}
+	Camera->SetActorTransform(Shot.View);
+	PC->SetViewTarget(Camera);
+	if (Model)
+	{
+		FHitResult Hit;
+		const FVector L = Model->GetActorLocation();
+		const bool bGround = GetWorld()->LineTraceSingleByChannel(Hit, L + FVector(0, 0, 500), L - FVector(0, 0, 5000), ECC_WorldStatic);
+		UE_LOG(LogTemp, Log, TEXT("[shots] %s: creature at %s, ground trace %d at %s (%s)"), *Shot.Name, *L.ToString(), bGround, *Hit.Location.ToString(), *GetNameSafe(Hit.GetComponent()));
+		Model->SetActorHiddenInGame(!Shot.bCreature);
+		if (Shot.bSurprised)
+		{
+			Model->TakeDamage(1.f, FDamageEvent(), nullptr, this);
+		}
+	}
+}
+
+void ALakeShotDirector::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (Shots.Num() == 0)
+	{
+		return;
+	}
+	Timer -= DeltaSeconds;
+	if (Index < 0)
+	{
+		// Let the world settle (sky capture, shaders) before the first shot.
+		if (Timer < -4.f)
+		{
+			Index = 0;
+			ApplyShot(Shots[0]);
+			Timer = 1.2f;
+			bCaptured = false;
+		}
+		return;
+	}
+	if (Timer > 0.f)
+	{
+		return;
+	}
+	if (!bCaptured)
+	{
+		const FString File = FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir() / (Shots[Index].Name + TEXT(".png")));
+		FScreenshotRequest::RequestScreenshot(File, false, false);
+		bCaptured = true;
+		Timer = 0.4f;
+		return;
+	}
+	++Index;
+	if (Index >= Shots.Num())
+	{
+		UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
+		Shots.Reset();
+		return;
+	}
+	ApplyShot(Shots[Index]);
+	Timer = Shots[Index].bSurprised ? 0.25f : 1.2f;
+	bCaptured = false;
+}

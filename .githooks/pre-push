@@ -1,0 +1,8 @@
+#!/bin/sh
+# Global pre-push guard (t3code/* branches), then upload Git LFS objects.
+INPUT="$(cat)"
+if [ -x "$HOME/.git-hooks/pre-push" ]; then
+	printf '%s\n' "$INPUT" | "$HOME/.git-hooks/pre-push" "$@" || exit $?
+fi
+command -v git-lfs >/dev/null 2>&1 || { echo "pre-push: git-lfs not found (needed for this repo)" >&2; exit 2; }
+printf '%s\n' "$INPUT" | git lfs pre-push "$@"
