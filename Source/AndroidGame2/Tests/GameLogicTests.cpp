@@ -277,9 +277,9 @@ bool FSpawnRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Spawn points are found"), Found > 30);
 
 	TestEqual(TEXT("Spawns when below the cap"), SpawnRules::HowManyToSpawn(3, SpawnRules::Interval), 1);
-	TestEqual(TEXT("Never more than 8 alive"), SpawnRules::HowManyToSpawn(SpawnRules::MaxAlive, 100.f), 0);
+	TestEqual(TEXT("Never more than 16 alive"), SpawnRules::HowManyToSpawn(SpawnRules::MaxAlive, 100.f), 0);
 	TestEqual(TEXT("Waits for the interval"), SpawnRules::HowManyToSpawn(0, SpawnRules::Interval - 0.1f), 0);
-	TestEqual(TEXT("Cap is 8"), SpawnRules::MaxAlive, 8);
+	TestEqual(TEXT("Cap is 16"), SpawnRules::MaxAlive, 16);
 	return true;
 }
 

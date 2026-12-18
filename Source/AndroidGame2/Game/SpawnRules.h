@@ -7,7 +7,7 @@
 namespace SpawnRules
 {
 	/** Never more than this many enemies alive at the same time. */
-	constexpr int32 MaxAlive = 8;
+	constexpr int32 MaxAlive = 16;
 	/** Enemies placed when a new game starts. */
 	constexpr int32 InitialCount = 3;
 	/** Seconds between reinforcements while below MaxAlive. */

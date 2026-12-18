@@ -16,7 +16,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`SourceArt/Reference/creature_face.jpg`, cut out by `gen_art.py` -> `T_Face`, warped copy `T_FaceSurprised`) on a
   curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (can't swim).
 - **Menu**: NEW GAME -> straight into the map; creatures spawn on the far side of the lake inside the forest
-  edge, out of the player's view; 3 at start, reinforcements every 7 s, max 8 alive at once. Death -> menu.
+  edge, out of the player's view; 3 at start, reinforcements every 7 s, max 16 alive at once. Death -> menu.
 - Controls: floating left stick, drag to look, FIRE (drag also aims) / JUMP / R buttons; WASD+mouse and gamepad
   work too. No art assets were provided: all art is procedural (see Content pipeline).
 
