@@ -85,6 +85,8 @@ void ALakeShotDirector::Setup()
 	Shots.Add(Full);
 	Shots.Add(Close);
 	Shots.Add(Surprised);
+	// From 35 m away (over the water): the dark outline should keep it easy to spot against the yard.
+	Shots.Add({ TEXT("10b_creature_far"), Look(Feet + Front * 3500.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
 	FShot Menu{ TEXT("11_menu"), Spawn };
 	Menu.HudMode = 1;
 	Shots.Add(Menu);

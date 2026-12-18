@@ -12,7 +12,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (enterable, stairs), pier, footpath round the lake. Player can swim.
 - **Enemy: spear creature** (user's concept picture: olive scaly skin, huge eyes, big ears, toothy grin; body
   made 2x thicker than the original slim build, oval feet with toes). Runs at the player at 770 cm/s. Throws one spear, draws a second from its back and fights in melee. Pulls a
-  surprised wide-eyed face when hit. Headshots x2. The face IS the user's picture
+  surprised wide-eyed face when hit. Headshots x2. Dark outline round body and face (`M_Outline` inverted hulls + `M_FaceOutline`, ~2 px wide at any distance) so it is easy to spot far away. The face IS the user's picture
   (`SourceArt/Reference/creature_face.jpg`, cut out by `gen_art.py` -> `T_Face`, warped copy `T_FaceSurprised`) on a
   curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (can't swim).
 - **Menu**: NEW GAME -> straight into the map; creatures spawn on the far side of the lake inside the forest

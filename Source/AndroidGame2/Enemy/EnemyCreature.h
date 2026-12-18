@@ -23,6 +23,10 @@ class ANDROIDGAME2_API AEnemyCreature : public ACharacter
 public:
 	AEnemyCreature();
 
+	/** Body parts this big (cm) get a dark outline shell; small bits (fingers, hems, teeth) don't. */
+	static bool WantsOutline(const FVector& SizeCm) { return SizeCm.GetMin() >= 4.f; }
+	int32 NumOutlines() const { return Outlines.Num(); }
+
 	virtual void Tick(float DeltaSeconds) override;
 	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
@@ -99,4 +103,12 @@ private:
 	bool bShowingSurprised = false;
 	UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> HeadHitboxes;
 	UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> Hitboxes;
+	/** Dark contour round head and body so the creature stands out from far away (see M_Outline). */
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> OutlineMaterial;
+	/** Parts in these materials (skin, clothes) form the silhouette and get outlined. */
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInterface>> OutlinedMaterials;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Outlines;
+	UPROPERTY(Transient) TObjectPtr<UPrimitiveComponent> FaceOutline;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> FaceOutlineNormal;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> FaceOutlineSurprised;
 };

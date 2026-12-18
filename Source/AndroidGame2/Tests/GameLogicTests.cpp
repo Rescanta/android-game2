@@ -5,6 +5,7 @@
 #include "Enemy/CreatureBrain.h"
 #include "Enemy/EnemyCreature.h"
 #include "Enemy/EnemyNav.h"
+#include "Materials/MaterialInterface.h"
 #include "Game/BuildInfo.h"
 #include "Game/SpawnRules.h"
 #include "Player/FPSCharacter.h"
@@ -281,6 +282,19 @@ bool FSpawnRulesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Never more than 16 alive"), SpawnRules::HowManyToSpawn(SpawnRules::MaxAlive, 100.f), 0);
 	TestEqual(TEXT("Waits for the interval"), SpawnRules::HowManyToSpawn(0, SpawnRules::Interval - 0.1f), 0);
 	TestEqual(TEXT("Cap is 16"), SpawnRules::MaxAlive, 16);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCreatureOutlineTest, "AndroidGame2.Enemy.Outline", TestFlags)
+bool FCreatureOutlineTest::RunTest(const FString& Parameters)
+{
+	// Head, torso and limbs get the dark contour; fingers, hems and the like are too small for it.
+	TestTrue(TEXT("Cranium outlined"), AEnemyCreature::WantsOutline(FVector(30, 33, 31)));
+	TestTrue(TEXT("Thin forearm outlined"), AEnemyCreature::WantsOutline(FVector(4.6f, 4.6f, 28)));
+	TestFalse(TEXT("Finger not outlined"), AEnemyCreature::WantsOutline(FVector(1.4f, 1.4f, 8)));
+	TestFalse(TEXT("Cloth hem not outlined"), AEnemyCreature::WantsOutline(FVector(3.4f, 15.4f, 3)));
+	TestNotNull(TEXT("Outline material exists (tools/build-content.sh)"),
+		LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Outline.M_Outline")));
 	return true;
 }
 

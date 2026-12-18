@@ -391,6 +391,88 @@ def material_emissive():
 	return m
 
 
+def material_outline():
+	"""Dark contour round the creature: an inflated copy of each body part showing only its back faces
+	("inverted hull"; the component reverses culling, so the material stays opaque). The vertex shader pushes the copy out by Thickness cm along the part's own axes (so cubes,
+	spheres and cylinders all grow evenly, without tearing at hard edges), and further with camera distance
+	(WidthPerCm), so the line stays a couple of pixels wide far away and the creature stays easy to spot."""
+	m = new_asset("M_Outline", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+	color = vector(m, "Color", (0.0, 0.0, 0.0, 1.0), -400, 0)
+	mel.connect_material_property(color, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	# World position offset.
+	lp = expr(m, unreal.MaterialExpressionLocalPosition, -1100, 400)
+	axes = []
+	for i, v in enumerate(((1, 0, 0), (0, 1, 0), (0, 0, 1))):
+		c = expr(m, unreal.MaterialExpressionConstant3Vector, -1300, 520 + i * 120, constant=unreal.LinearColor(v[0], v[1], v[2], 0))
+		t = expr(m, unreal.MaterialExpressionTransform, -1100, 520 + i * 120,
+			transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL,
+			transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+		connect(c, "", t, "")
+		axes.append(t)
+	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1300, 900)
+	cam = expr(m, unreal.MaterialExpressionCameraPositionWS, -1300, 1000)
+	dist = expr(m, unreal.MaterialExpressionDistance, -1100, 950)
+	connect(wp, "", dist, "A")
+	connect(cam, "", dist, "B")
+	thick = scalar(m, "Thickness", 1.5, -1100, 1100)
+	px = scalar(m, "WidthPerCm", 0.002, -1100, 1200)
+	code = ("float T = max(Thick, PerCm * D);\n"
+		"float3 L = LP / 50.0;\n"  # engine basic shapes span -50..50 on each axis
+		"return (L.x * normalize(AX) + L.y * normalize(AY) + L.z * normalize(AZ)) * T;")
+	off = custom(m, code, ["LP", "AX", "AY", "AZ", "D", "Thick", "PerCm"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -700, 700)
+	connect(lp, "", off, "LP")
+	for n, t in zip(("AX", "AY", "AZ"), axes):
+		connect(t, "", off, n)
+	connect(dist, "", off, "D")
+	connect(thick, "", off, "Thick")
+	connect(px, "", off, "PerCm")
+	mel.connect_material_property(off, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+	mel.recompile_material(m)
+	return m
+
+
+def material_face_outline(textures):
+	"""Dark contour round the face picture: the picture's alpha cut-out on a copy of the mask just behind it, with
+	its vertices pushed out across the face from its centre (component origin) by the same width as M_Outline."""
+	m = new_asset("M_FaceOutline", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+	m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+	m.set_editor_property("opacity_mask_clip_value", 0.5)
+	tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -900, 0)
+	tex = tex_param(m, "Tex", textures["T_Face"], -700, 0)
+	connect(tc, "", tex, "UVs")
+	mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+	color = vector(m, "Color", (0.0, 0.0, 0.0, 1.0), -400, -150)
+	mel.connect_material_property(color, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	lp = expr(m, unreal.MaterialExpressionLocalPosition, -1500, 400)
+	# Only out across the face (local Y/Z): pushing along the depth axis would bring it in front of the picture.
+	flat = expr(m, unreal.MaterialExpressionMultiply, -1300, 400)
+	mask = expr(m, unreal.MaterialExpressionConstant3Vector, -1500, 500, constant=unreal.LinearColor(0, 1, 1, 0))
+	connect(lp, "", flat, "A")
+	connect(mask, "", flat, "B")
+	lw = expr(m, unreal.MaterialExpressionTransform, -1100, 400,
+		transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL,
+		transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+	connect(flat, "", lw, "")
+	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1300, 600)
+	cam = expr(m, unreal.MaterialExpressionCameraPositionWS, -1300, 700)
+	dist = expr(m, unreal.MaterialExpressionDistance, -1100, 650)
+	connect(wp, "", dist, "A")
+	connect(cam, "", dist, "B")
+	thick = scalar(m, "Thickness", 1.5, -1100, 800)
+	px = scalar(m, "WidthPerCm", 0.002, -1100, 900)
+	off = custom(m, "return normalize(Dir) * max(Thick, PerCm * D);", ["Dir", "D", "Thick", "PerCm"],
+		unreal.CustomMaterialOutputType.CMOT_FLOAT3, -700, 600)
+	connect(lw, "", off, "Dir")
+	connect(dist, "", off, "D")
+	connect(thick, "", off, "Thick")
+	connect(px, "", off, "PerCm")
+	mel.connect_material_property(off, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+	mel.recompile_material(m)
+	return m
+
+
 def instance(name, parent, textures=None, scalars=None, vectors=None):
 	mi = new_asset(name, MAT_DIR, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
 	mel.set_material_instance_parent(mi, parent)
@@ -412,6 +494,8 @@ def build_materials(tx):
 	material_grass()
 	material_water(tx)
 	emissive = material_emissive()
+	material_outline()
+	face_outline = material_face_outline(tx)
 
 	def w(name, tex, tile, rough=0.85, a=(1, 1, 1, 1), b=None, metallic=0.0):
 		instance(name, world, {"Tex": tx[tex]}, {"TileSize": tile, "Roughness": rough, "Metallic": metallic},
@@ -456,6 +540,8 @@ def build_materials(tx):
 	mt("MI_GunWood", "T_Wood", 1.0, 0.6, (0.9, 0.75, 0.6, 1))
 	instance("MI_Face", face, {"Tex": tx["T_Face"]})
 	instance("MI_FaceSurprised", face, {"Tex": tx["T_FaceSurprised"]})
+	instance("MI_FaceOutline", face_outline, {"Tex": tx["T_Face"]})
+	instance("MI_FaceOutlineSurprised", face_outline, {"Tex": tx["T_FaceSurprised"]})
 	# The thrown spear glows so it can be seen in flight (black bands use MI_Pupil).
 	instance("MI_SpearGlow", emissive, vectors={"Color": (6.0, 3.6, 0.9, 1.0)})
 	instance("MI_MuzzleFlash", emissive, vectors={"Color": (9.0, 6.0, 1.8, 1.0)})

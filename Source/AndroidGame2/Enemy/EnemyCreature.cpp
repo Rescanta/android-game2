@@ -96,6 +96,26 @@ UStaticMeshComponent* AEnemyCreature::Part(USceneComponent* Parent, UStaticMesh*
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
 	C->RegisterComponent();
+
+	if (OutlineMaterial && Material && OutlinedMaterials.Contains(Material) && WantsOutline(SizeCm))
+	{
+		// Same shape and transform; M_Outline inflates it in the vertex shader, and reversed culling draws only its
+		// back faces, so it shows only as a rim round the part (and round the parts in front of others).
+		UStaticMeshComponent* O = NewObject<UStaticMeshComponent>(this);
+		O->bReverseCulling = true;
+		O->SetupAttachment(Parent);
+		O->SetStaticMesh(Mesh);
+		O->SetMaterial(0, OutlineMaterial);
+		O->SetRelativeLocation(Loc);
+		O->SetRelativeRotation(Rot);
+		O->SetRelativeScale3D(SizeCm / 100.f);
+		O->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		O->SetCastShadow(false);
+		// The vertex shader pushes it out by up to tens of cm when far away: keep it from being culled early.
+		O->SetBoundsScale(3.f);
+		O->RegisterComponent();
+		Outlines.Add(O);
+	}
 	return C;
 }
 
@@ -121,6 +141,8 @@ void AEnemyCreature::BuildBody()
 	UMaterialInterface* Brow = Mat(TEXT("MI_Brow"));
 	UMaterialInterface* Cloth = Mat(TEXT("MI_Cloth"));
 	UMaterialInterface* ClothWhite = Mat(TEXT("MI_ClothWhite"));
+	OutlineMaterial = Mat(TEXT("M_Outline"));
+	OutlinedMaterials = { Skin, Cloth, ClothWhite };
 
 	const float Half = GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
 	BodyRoot = Pivot(GetCapsuleComponent(), FVector(0, 0, -Half)); // at the feet (pivot for falling over)
@@ -250,6 +272,7 @@ void AEnemyCreature::BuildBody()
 	{
 		Hitboxes.AddUnique(P);
 	}
+	UE_LOG(LogCreature, Log, TEXT("Creature body: %d outline shells (%s)"), Outlines.Num(), *GetNameSafe(OutlineMaterial));
 }
 
 void AEnemyCreature::BuildFaceMask(USceneComponent* Parent)
@@ -304,6 +327,31 @@ void AEnemyCreature::BuildFaceMask(USceneComponent* Parent)
 	Mesh->SetMaterial(0, FaceNormal);
 	Mesh->RegisterComponent();
 	FaceMask = Mesh;
+
+	// Dark contour round the picture (the head shapes' outlines are hidden behind it): a copy just behind it, cut
+	// out by the same alpha, whose vertices M_FaceOutline pushes out from its centre (the middle of the face).
+	FaceOutlineNormal = Mat(TEXT("MI_FaceOutline"));
+	FaceOutlineSurprised = Mat(TEXT("MI_FaceOutlineSurprised"));
+	if (FaceOutlineNormal && FaceOutlineSurprised)
+	{
+		const FVector Centre(0.f, 0.f, Top - H * 0.5f);
+		const FVector Back(-1.5f, 0.f, 0.f);
+		TArray<FVector> OutlineVerts;
+		for (const FVector& V : Verts)
+		{
+			OutlineVerts.Add(V - Centre + Back);
+		}
+		UProceduralMeshComponent* O = NewObject<UProceduralMeshComponent>(this);
+		O->SetupAttachment(Parent);
+		O->SetRelativeLocation(Centre);
+		O->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		O->SetCastShadow(false);
+		O->CreateMeshSection(0, OutlineVerts, Tris, Normals, UVs, TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+		O->SetMaterial(0, FaceOutlineNormal);
+		O->SetBoundsScale(1.5f);
+		O->RegisterComponent();
+		FaceOutline = O;
+	}
 }
 
 // ------------------------------------------------------------------ behaviour
@@ -513,6 +561,10 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 	{
 		bShowingSurprised = Sp > 0.5f;
 		FaceMask->SetMaterial(0, bShowingSurprised ? FaceSurprised : FaceNormal);
+		if (FaceOutline)
+		{
+			FaceOutline->SetMaterial(0, bShowingSurprised ? FaceOutlineSurprised : FaceOutlineNormal);
+		}
 	}
 	if (Mouth)
 	{
