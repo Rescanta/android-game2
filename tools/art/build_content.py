@@ -295,10 +295,9 @@ def material_terrain(textures):
 
 
 def material_water(textures):
-	"""Translucent lake surface with two panning normal layers (mobile friendly, forward-lit)."""
+	"""Opaque lake surface with two panning normal layers. (It was 90 % opaque translucent; a translucent plane
+	over half the screen cost too much on the phone's GPU.)"""
 	m = new_asset("M_Water", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
-	m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
-	m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE)
 	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1600, 0)
 	xy = expr(m, unreal.MaterialExpressionComponentMask, -1400, 0, r=True, g=True, b=False, a=False)
 	connect(wp, "", xy, "")
@@ -323,8 +322,6 @@ def material_water(textures):
 	mel.connect_material_property(flat, "", unreal.MaterialProperty.MP_NORMAL)
 	color = vector(m, "WaterColor", (0.015, 0.05, 0.10, 1.0), -250, -150)
 	mel.connect_material_property(color, "", unreal.MaterialProperty.MP_BASE_COLOR)
-	opacity = scalar(m, "Opacity", 0.9, -250, 400)
-	mel.connect_material_property(opacity, "", unreal.MaterialProperty.MP_OPACITY)
 	rough = scalar(m, "Roughness", 0.05, -250, 500)
 	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
 	spec = expr(m, unreal.MaterialExpressionConstant, -250, 600, r=0.6)

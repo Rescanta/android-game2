@@ -7,6 +7,10 @@
 #include "Game/SpawnRules.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
+#include "Engine/GameViewportClient.h"
+#include "RHI.h"
+#include "RenderCore.h"
+#include "UnrealClient.h"
 #include "Player/FPSCharacter.h"
 #include "Player/FPSPlayerController.h"
 #include "UI/FPSHUD.h"
@@ -169,7 +173,14 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	PerfWorst = FMath::Max(PerfWorst, float(FApp::GetDeltaTime()));
 	if (PerfTime >= 5.f)
 	{
-		UE_LOG(LogLakeGame, Log, TEXT("[perf] %.1f fps average, worst frame %.0f ms"), PerfFrames / PerfTime, PerfWorst * 1000.f);
+		FIntPoint Res(0, 0);
+		if (GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport)
+		{
+			Res = GEngine->GameViewport->Viewport->GetSizeXY();
+		}
+		UE_LOG(LogLakeGame, Log, TEXT("[perf] %.1f fps average, worst frame %.0f ms | game %.1f ms, render %.1f ms, gpu %.1f ms | %dx%d"),
+			PerfFrames / PerfTime, PerfWorst * 1000.f, FPlatformTime::ToMilliseconds(GGameThreadTime),
+			FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles(0)), Res.X, Res.Y);
 		PerfFrames = 0;
 		PerfTime = 0.f;
 		PerfWorst = 0.f;

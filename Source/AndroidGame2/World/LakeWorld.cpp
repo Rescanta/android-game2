@@ -8,6 +8,8 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
@@ -126,6 +128,31 @@ ALakeWorld* ALakeWorld::Find(const UWorld* World)
 	return It ? *It : nullptr;
 }
 
+bool ALakeWorld::UseLowEndRendering()
+{
+#if PLATFORM_ANDROID || PLATFORM_IOS
+	return true;
+#else
+	return FParse::Param(FCommandLine::Get(), TEXT("mobileperf"));
+#endif
+}
+
+void ALakeWorld::ApplyLowEndRenderingSettings()
+{
+	// SetByCode beats the device profile, but -ExecCmds / the console still win (handy for tuning on the phone).
+	auto Set = [](const TCHAR* Name, const TCHAR* Value)
+	{
+		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Name))
+		{
+			Var->Set(Value, ECVF_SetByCode);
+		}
+	};
+	Set(TEXT("r.MobileContentScaleFactor"), TEXT("0.7"));
+	Set(TEXT("r.Shadow.CSM.MaxMobileCascades"), TEXT("1"));
+	Set(TEXT("r.Shadow.MaxCSMResolution"), TEXT("1024"));
+	Set(TEXT("r.Shadow.DistanceScale"), TEXT("0.6"));
+}
+
 void ALakeWorld::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
@@ -143,7 +170,24 @@ void ALakeWorld::PostInitializeComponents()
 	// Build before players spawn so the ground has collision when the pawn appears.
 	if (World && World->IsGameWorld() && !bBuilt)
 	{
+		if (UseLowEndRendering())
+		{
+			ApplyLowEndRenderingSettings();
+			if (USkyLightComponent* Sky = FindComponentByClass<USkyLightComponent>())
+			{
+				// Capture the sky once (after the world is built) instead of re-rendering it every frame.
+				Sky->bRealTimeCapture = false;
+				Sky->SourceType = SLS_CapturedScene;
+			}
+		}
 		Build();
+		if (UseLowEndRendering())
+		{
+			if (USkyLightComponent* Sky = FindComponentByClass<USkyLightComponent>())
+			{
+				Sky->RecaptureSky();
+			}
+		}
 	}
 }
 

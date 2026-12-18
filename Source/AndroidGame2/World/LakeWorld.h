@@ -40,6 +40,14 @@ public:
 	bool IsOverWater(const FVector2D& WorldXY) const;
 	FTransform GetPlayerSpawnTransform() const;
 
+	/**
+	 * Cheaper rendering for phones (on Android, or with -mobileperf to preview it on the PC): lower resolution,
+	 * one shadow cascade, sky lighting captured once instead of every frame. Measured on a Redmi Note 11
+	 * (Adreno 610): GPU-bound by pixels, 14 fps at 1536x720 -> ~30 fps at 70 % resolution.
+	 */
+	static bool UseLowEndRendering();
+	static void ApplyLowEndRenderingSettings();
+
 	/** Finds the lake world in a world (nullptr if the level has none). */
 	static ALakeWorld* Find(const UWorld* World);
 
