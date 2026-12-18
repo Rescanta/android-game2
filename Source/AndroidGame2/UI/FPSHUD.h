@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "UI/FpsCounter.h"
 #include "FPSHUD.generated.h"
 
 enum class EMenuButton : uint8
@@ -28,6 +29,7 @@ private:
 	void DrawGame();
 	void DrawTouchControls();
 	void DrawMenu();
+	void DrawBuildInfo(bool bInMenu);
 
 	void Circle(const FVector2D& Center, float Radius, const FLinearColor& Color, int32 Sides = 40);
 	void Ring(const FVector2D& Center, float Radius, const FLinearColor& Color, float Thickness = 3.f);
@@ -38,4 +40,5 @@ private:
 	FBox2D NewGameRect = FBox2D(ForceInit);
 	FBox2D QuitRect = FBox2D(ForceInit);
 	float UIScale = 1.f;
+	FFpsCounter FpsCounter;
 };

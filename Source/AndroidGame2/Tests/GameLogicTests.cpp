@@ -4,14 +4,51 @@
 
 #include "Enemy/CreatureBrain.h"
 #include "Enemy/EnemyNav.h"
+#include "Game/BuildInfo.h"
 #include "Game/SpawnRules.h"
 #include "Player/FPSCharacter.h"
 #include "Player/TouchControls.h"
+#include "UI/FpsCounter.h"
 #include "World/LakeTerrain.h"
 
 namespace
 {
 	constexpr EAutomationTestFlags TestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
+}
+
+// ------------------------------------------------------------------ build info + fps
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBuildInfoTest, "AndroidGame2.UI.BuildInfo", TestFlags)
+bool FBuildInfoTest::RunTest(const FString& Parameters)
+{
+	TestFalse(TEXT("Version tag is set"), FBuildInfo::VersionTag().IsEmpty());
+	TestTrue(TEXT("At least one feature name"), FBuildInfo::Features().Num() >= 1 && !FBuildInfo::Features()[0].IsEmpty());
+	const FString Line = FBuildInfo::HudLine(60);
+	TestTrue(TEXT("HUD line fits"), Line.Len() <= 60);
+	TestTrue(TEXT("HUD line starts with the version"), Line.StartsWith(FBuildInfo::VersionTag().Left(7)));
+	TestEqual(TEXT("Short text is kept"), FBuildInfo::Shorten(TEXT("Pier"), 10), FString(TEXT("Pier")));
+	TestEqual(TEXT("Long text is cut with dots"), FBuildInfo::Shorten(TEXT("Egg-shaped lake outline"), 13), FString(TEXT("Egg-shaped...")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFpsCounterTest, "AndroidGame2.UI.FpsCounter", TestFlags)
+bool FFpsCounterTest::RunTest(const FString& Parameters)
+{
+	FFpsCounter F;
+	TestEqual(TEXT("Nothing before the first window"), F.Get(), 0.f);
+	for (int32 i = 0; i < 40; ++i)
+	{
+		F.Tick(1.f / 60.f);
+	}
+	TestTrue(TEXT("60 fps measured"), FMath::IsNearlyEqual(F.Get(), 60.f, 0.5f));
+	for (int32 i = 0; i < 50; ++i)
+	{
+		F.Tick(1.f / 25.f);
+	}
+	TestTrue(TEXT("Drops to 25 fps"), FMath::IsNearlyEqual(F.Get(), 25.f, 0.5f));
+	F.Tick(0.f);
+	TestTrue(TEXT("Zero delta ignored"), FMath::IsNearlyEqual(F.Get(), 25.f, 0.5f));
+	return true;
 }
 
 // ------------------------------------------------------------------ terrain

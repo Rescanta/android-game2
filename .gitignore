@@ -40,5 +40,5 @@ build/
 # Generated source art (tools/art/gen_art.py)
 SourceArt/Generated/
 
-# Generated source art (tools/art/gen_art.py)
-SourceArt/Generated/
+# Build stamp (tools/stamp-build.sh)
+Source/AndroidGame2/Game/BuildStamp.h

@@ -23,7 +23,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 ## Workflow (user's preferences)
 1. Make the change; `tools/test.sh` must pass (add/adjust automation tests for new behavior).
 2. Commit (pre-commit hook runs tests when Source/Config/uproject changed), then `git push` (once a
-   remote exists; there is none yet, ask before creating a GitHub repo).
+   remote exists; there is none yet, ask before creating a GitHub repo). The commit SUBJECT is shown in
+   the game as the build's feature name (menu: last 3, HUD: latest), so write it as a short feature name.
 3. At the END of a task, push the finished build to the real phone ONCE: `tools/run-on-phone.sh`.
    Don't screenshot/tap the phone otherwise.
 
@@ -57,6 +58,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - `tools/phone-logs.sh` – follow `UE` logcat output; `tools/phone-screenshot.sh OUT.png` (only when asked)
 - `tools/editor.sh` – opens the editor for the user (window!)
 - `tools/play-pc.sh [-touchui]` – plays the game in a desktop window for the user (window! never run it yourself)
+- `tools/stamp-build.sh` – writes git-ignored `Game/BuildStamp.h` (hash, commit time, last 3 commit subjects,
+  `+` = uncommitted changes); run by `build-editor.sh` and `build-apk.sh`, read via `FBuildInfo`
 - `tools/build-content.sh` – regenerate procedural art + rebuild `/Game/Lake` and `/Game/Maps/Lake` (headless)
 - `tools/shots.sh [-touchui] [-mobileperf]` – offscreen screenshot set (mobile renderer; `-mobileperf` = phone render settings) into `Saved/Screenshots/LinuxEditor/`
 - Source: `World/` (FLakeTerrain = pure map math; ALakeWorld builds terrain/forest/yard/house/boundary at load,
@@ -64,7 +67,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   hills, 8 sectors for culling), only meadow trees/bushes/rocks are instances: 26k instances lagged badly on the
   phone, `Lake.GroundCollision` asserts < 5000), `Player/` (character, rifle, touch controls, controller),
   `Enemy/` (FCreatureBrain state machine, EnemyNav around the lake, creature body/animation, spear),
-  `Game/` (game mode + menu flow, SpawnRules, LakeShotDirector for `-lakeshots`), `UI/` (Canvas HUD + menu).
+  `Game/` (game mode + menu flow, SpawnRules, LakeShotDirector for `-lakeshots`), `UI/` (Canvas HUD + menu, FPS counter + build/feature line).
 
 ## Content pipeline (procedural, no hand-made assets)
 1. `tools/art/gen_art.py` (system Python, numpy+Pillow) writes tileable PNG textures and low-poly glTF meshes

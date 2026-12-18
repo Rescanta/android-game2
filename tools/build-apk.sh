@@ -4,6 +4,7 @@
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 CONFIG="${1:-Development}"
+"$PROJECT_DIR/tools/stamp-build.sh"
 "$RUNUAT" BuildCookRun -project="$UPROJECT" -platform=Android -cookflavor=ASTC \
 	-clientconfig="$CONFIG" -build -cook -stage -pak -package -archive \
 	-archivedirectory="$PROJECT_DIR/build" -nop4 -unattended -utf8output -nocompileeditor

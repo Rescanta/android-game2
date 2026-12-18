@@ -4,7 +4,9 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
+#include "Game/BuildInfo.h"
 #include "Game/LakeGameMode.h"
+#include "Misc/App.h"
 #include "Game/LakeShotDirector.h"
 #include "Player/FPSCharacter.h"
 #include "Player/FPSPlayerController.h"
@@ -63,6 +65,7 @@ void AFPSHUD::Button(const FBox2D& Rect, const FString& Label, bool bPrimary)
 void AFPSHUD::DrawHUD()
 {
 	Super::DrawHUD();
+	FpsCounter.Tick(FApp::GetDeltaTime());
 	if (!Canvas || ALakeShotDirector::IsHudHidden())
 	{
 		return;
@@ -82,6 +85,38 @@ void AFPSHUD::DrawHUD()
 	else if (GM && GM->GetMatchState() == ELakeMatchState::Playing)
 	{
 		DrawTouchControls();
+	}
+	DrawBuildInfo(bMenuVisible);
+}
+
+void AFPSHUD::DrawBuildInfo(bool bInMenu)
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const FLinearColor Dim(1.f, 1.f, 1.f, 0.65f);
+
+	// FPS (top-left, under the health bar). Green >= 50, yellow >= 30, red below.
+	const float Fps = FpsCounter.Get();
+	if (Fps > 0.f)
+	{
+		const FLinearColor FpsCol = Fps >= 50.f ? FLinearColor(0.5f, 1.f, 0.5f, 0.85f)
+			: Fps >= 30.f ? FLinearColor(1.f, 0.85f, 0.3f, 0.85f) : FLinearColor(1.f, 0.35f, 0.25f, 0.9f);
+		Text(FString::Printf(TEXT("%.0f FPS"), Fps), FVector2D(40.f * UIScale, 84.f * UIScale), 0.95f, FpsCol, false);
+	}
+
+	if (!bInMenu)
+	{
+		// One small line at the bottom centre (between the stick and the fire button).
+		Text(FBuildInfo::HudLine(100), FVector2D(W * 0.5f, H - 22.f * UIScale), 0.75f, Dim);
+		return;
+	}
+	// Menu: the build plus the latest features, newest first, under the buttons.
+	const TArray<FString>& Features = FBuildInfo::Features();
+	float Y = H * 0.83f;
+	Text(TEXT("Build ") + FBuildInfo::VersionTag() + TEXT("   -   latest:"), FVector2D(W * 0.5f, Y), 0.8f, Dim);
+	for (int32 i = 0; i < Features.Num(); ++i)
+	{
+		Y += 44.f * UIScale;
+		Text(FBuildInfo::Shorten(Features[i], 110), FVector2D(W * 0.5f, Y), i == 0 ? 0.95f : 0.75f, i == 0 ? Accent : Dim);
 	}
 }
 
@@ -156,7 +191,7 @@ void AFPSHUD::DrawGame()
 	}
 	if (C->IsSwimming())
 	{
-		Text(TEXT("swimming"), FVector2D(W * 0.5f, H - 40.f * UIScale), 0.9f, FLinearColor(0.6f, 0.85f, 1.f, 0.8f));
+		Text(TEXT("swimming"), FVector2D(W * 0.5f, H - 80.f * UIScale), 0.9f, FLinearColor(0.6f, 0.85f, 1.f, 0.8f));
 	}
 }
 
