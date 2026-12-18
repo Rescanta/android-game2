@@ -2,32 +2,17 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "Player/Weapons.h"
 #include "FPSCharacter.generated.h"
 
 class UCameraComponent;
 class USceneComponent;
 class UStaticMeshComponent;
+class UMaterialInterface;
+class UStaticMesh;
+class AWeaponPickup;
 
-/** Ammo/fire-rate/reload rules of the player's gun (a pistol), as plain data + logic (unit tested). */
-struct ANDROIDGAME2_API FRifleState
-{
-	int32 MagazineSize = 12;
-	int32 Ammo = 12;
-	float FireInterval = 0.22f;
-	float ReloadTime = 1.2f;
-	float Cooldown = 0.f;
-	float ReloadLeft = 0.f;
-
-	bool IsReloading() const { return ReloadLeft > 0.f; }
-	/** Advance time; finishes a reload when its timer runs out. */
-	void Tick(float DeltaSeconds);
-	/** Try to fire one shot now. Starts a reload automatically when the magazine runs dry. */
-	bool TryFire();
-	/** Start reloading (ignored when full or already reloading). */
-	bool StartReload();
-};
-
-/** The player: first-person camera, pistol, health, walking and swimming in the lake. */
+/** The player: first-person camera, 4 weapons (pistol, shock gun, shotgun, knife), health, walking and swimming. */
 UCLASS()
 class ANDROIDGAME2_API AFPSCharacter : public ACharacter
 {
@@ -44,13 +29,30 @@ public:
 	void StartJump();
 	void StopJump();
 	void SetFiring(bool bInFiring) { bWantsFire = bInFiring; }
-	void Reload() { Rifle.StartReload(); }
+	void Reload() { Arsenal.State().StartReload(); }
+	void SwitchWeapon();
+	void SelectSlot(int32 Slot);
+	/** Aim down the sights (zoom; the sniper looks through its scope). Ignored for the knife. */
+	void SetAiming(bool bAim);
+	void ToggleAim() { SetAiming(!bAiming); }
+	bool IsAiming() const { return bAiming; }
+	/** Looking through the sniper scope right now (HUD draws the scope, the gun model is hidden). */
+	bool IsScoped() const;
+	/** A weapon on the ground close enough to take (HUD shows the TAKE button), or null. */
+	AWeaponPickup* GetPickupInReach() const;
+	/** Take the weapon in reach: it replaces the one in hand, which is left on the ground. */
+	bool TakePickup();
+
+	/** Top walking speed (cm/s): 1.5x the original 480. */
+	static constexpr float WalkSpeed = 720.f;
 
 	float GetHealth() const { return Health; }
 	float GetMaxHealth() const { return MaxHealth; }
 	bool IsDead() const { return Health <= 0.f; }
 	bool IsSwimming() const { return bSwimming; }
-	const FRifleState& GetRifle() const { return Rifle; }
+	/** Ammo state of the weapon in hand. */
+	const FRifleState& GetRifle() const { return Arsenal.State(); }
+	const FArsenal& GetArsenal() const { return Arsenal; }
 	/** 0..1, fades after being hit (HUD red flash). */
 	float GetHurtFlash() const { return HurtFlash; }
 	/** 0..1, fades after a shot hits an enemy (HUD hit marker). */
@@ -59,19 +61,23 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Player")
 	float MaxHealth = 100.f;
 
-	UPROPERTY(EditAnywhere, Category = "Player")
-	float ShotDamage = 40.f;
-
-	UPROPERTY(EditAnywhere, Category = "Player")
-	float ShotRange = 15000.f;
-
 protected:
 	virtual void BeginPlay() override;
 
 private:
 	void FireShot();
+	void FireTraces(const FWeaponSpec& Spec);
+	void FireShock(const FWeaponSpec& Spec);
+	void FireBlast(const FWeaponSpec& Spec);
+	/** Bolts use the blue lightning or the red blaster beam material. */
+	void SetBoltStyle(bool bRed);
+	bool DealPointDamage(const FHitResult& Hit, float Damage, const FVector& Dir);
 	void UpdateSwimming(float DeltaSeconds);
 	void BuildViewModel();
+	void OnWeaponChanged();
+	void ShowWeapon();
+	FVector MuzzleWorld() const;
+	void UpdateBolts(float DeltaSeconds);
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UCameraComponent> Camera;
@@ -82,7 +88,35 @@ private:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UStaticMeshComponent> MuzzleFlash;
 
-	FRifleState Rifle;
+	/** One root per weapon kind (EWeapon) under GunRoot; only the one in hand is visible. */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<USceneComponent>> WeaponRoots;
+
+	/** Pool of thin glowing boxes (world space) that draw the shock gun's lightning. */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> BoltSegments;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> BlueBoltMat;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> RedBoltMat;
+
+	/** Red fireball where a blaster shot lands. */
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> ImpactFlash;
+
+	FArsenal Arsenal;
+	bool bRedBolts = false;
+	float ImpactTime = 0.f;
+	/** Shock bolts: end points in world space (they start at the muzzle); re-jagged every frame while shown. */
+	TArray<FVector> BoltEnds;
+	float BoltTime = 0.f;
+	float KnifeSwing = 0.f;
+	float SwitchDip = 0.f;
+	bool bAiming = false;
+	float AimBlend = 0.f;
+	TWeakObjectPtr<AWeaponPickup> NearbyPickup;
 	float Health = 100.f;
 	bool bWantsFire = false;
 	bool bSwimming = false;

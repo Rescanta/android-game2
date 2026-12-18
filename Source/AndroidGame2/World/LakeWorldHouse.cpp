@@ -7,7 +7,10 @@
 
 namespace
 {
+#ifndef ANDROIDGAME2_LAKE_METRES
+#define ANDROIDGAME2_LAKE_METRES // both World/*.cpp define it; unity builds may put them in one file
 	constexpr float M = 100.f;
+#endif
 
 	/** An opening in a wall, in house-local metres (along-wall range A0..A1, height Z0..Z1). */
 	struct FOpening

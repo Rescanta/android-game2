@@ -1,0 +1,179 @@
+#include "Player/WeaponModels.h"
+
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "GameFramework/Actor.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+
+FWeaponModelKit FWeaponModelKit::Load(UObject* Outer)
+{
+	FWeaponModelKit K;
+	K.Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	K.Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	K.Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	K.Metal = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_GunMetal.MI_GunMetal"));
+	K.Wood = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_GunWood.MI_GunWood"));
+	K.Flash = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_MuzzleFlash.MI_MuzzleFlash"));
+	K.Glow = K.Red = K.RedGlow = K.Flash;
+	if (UMaterialInterface* Emissive = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Emissive.M_Emissive")))
+	{
+		auto Make = [&](const FLinearColor& Color)
+		{
+			UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Emissive, Outer);
+			MID->SetVectorParameterValue(TEXT("Color"), Color);
+			return MID;
+		};
+		K.Glow = Make(FLinearColor(2.5f, 6.f, 18.f, 1.f));
+		K.Red = Make(FLinearColor(0.55f, 0.02f, 0.015f, 1.f));
+		K.RedGlow = Make(FLinearColor(16.f, 1.2f, 0.5f, 1.f));
+	}
+	return K;
+}
+
+namespace WeaponModels
+{
+UStaticMeshComponent* AddPart(AActor* Owner, USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& Loc, const FVector& SizeCm, const FRotator& Rot)
+{
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Owner);
+	C->SetupAttachment(Parent);
+	C->SetStaticMesh(Mesh);
+	if (Mat)
+	{
+		C->SetMaterial(0, Mat);
+	}
+	C->SetRelativeLocation(Loc);
+	C->SetRelativeRotation(Rot);
+	C->SetRelativeScale3D(SizeCm / 100.f);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetCastShadow(false);
+	C->RegisterComponent();
+	return C;
+}
+
+FVector MuzzleOffset(EWeapon Weapon)
+{
+	switch (Weapon)
+	{
+	case EWeapon::Shock: return FVector(27, 0, 1.5f);
+	case EWeapon::Shotgun: return FVector(37, 0, 2.f);
+	case EWeapon::Knife: return FVector(28, 0, 0.5f);
+	case EWeapon::Sniper: return FVector(66, 0, 2.f);
+	case EWeapon::Blaster: return FVector(15, 0, 2.f);
+	default: return FVector(19, 0, 2.3f);
+	}
+}
+
+FVector ViewOffset(EWeapon Weapon)
+{
+	switch (Weapon)
+	{
+	case EWeapon::Shock: return FVector(-2, 0, -1);
+	case EWeapon::Shotgun: return FVector(-9, 0, -1.5f);
+	case EWeapon::Knife: return FVector(-6, -2, -3);
+	case EWeapon::Sniper: return FVector(-16, 0, -2.5f);
+	case EWeapon::Blaster: return FVector(2, 0, 0);
+	default: return FVector::ZeroVector;
+	}
+}
+
+void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit& K)
+{
+	if (!K.IsValid())
+	{
+		return;
+	}
+	UMaterialInterface* Metal = K.Metal;
+	UMaterialInterface* Wood = K.Wood;
+	const FRotator AlongX(-90, 0, 0); // cylinders point along +X
+	switch (Weapon)
+	{
+	case EWeapon::Pistol:
+		// A semi-automatic pistol: slide on a frame, angled grip, sights.
+		AddPart(O, R, K.Cube, Metal, FVector(7, 0, 2.2f), FVector(19, 3.0f, 3.2f));                       // slide
+		AddPart(O, R, K.Cube, Metal, FVector(9, 0, 3.9f), FVector(14, 1.2f, 0.3f));                       // slide top rib
+		AddPart(O, R, K.Cube, Metal, FVector(6, 0, -0.2f), FVector(15, 2.6f, 2.0f));                      // frame
+		AddPart(O, R, K.Cyl, Metal, FVector(16.8f, 0, 2.3f), FVector(1.3f, 1.3f, 1.4f), AlongX);          // muzzle
+		AddPart(O, R, K.Cube, Wood, FVector(-1.5f, 0, -5.5f), FVector(4.2f, 2.9f, 10), FRotator(-14, 0, 0)); // grip
+		AddPart(O, R, K.Cube, Metal, FVector(3.2f, 0, -2.6f), FVector(4.5f, 1.0f, 0.7f));                 // trigger guard
+		AddPart(O, R, K.Cube, Metal, FVector(3.0f, 0, -1.6f), FVector(0.6f, 0.6f, 1.6f), FRotator(10, 0, 0)); // trigger
+		AddPart(O, R, K.Cube, Metal, FVector(15.5f, 0, 4.1f), FVector(0.8f, 0.6f, 0.9f));                 // front sight
+		AddPart(O, R, K.Cube, Metal, FVector(-1.5f, 0, 4.1f), FVector(0.8f, 2.2f, 0.9f));                 // rear sight
+		break;
+	case EWeapon::Shock:
+		// Chunky body, a glowing core showing through three coil rings, two prongs the lightning jumps from.
+		AddPart(O, R, K.Cube, Metal, FVector(5, 0, 1), FVector(20, 6, 6));                                // body
+		AddPart(O, R, K.Cyl, K.Glow, FVector(14, 0, 1.5f), FVector(2.6f, 2.6f, 14), AlongX);              // glowing core
+		for (int32 i = 0; i < 3; ++i)
+		{
+			AddPart(O, R, K.Cyl, Metal, FVector(9 + i * 4.5f, 0, 1.5f), FVector(5.2f, 5.2f, 1.2f), AlongX); // coil rings
+		}
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			AddPart(O, R, K.Cube, Metal, FVector(23, Side * 2.2f, 1.5f), FVector(7, 0.9f, 0.9f), FRotator(0, -Side * 8.f, 0)); // prong
+			AddPart(O, R, K.Sphere, K.Glow, FVector(26.5f, Side * 2.7f, 1.5f), FVector(1.6f, 1.6f, 1.6f));               // prong tip
+		}
+		AddPart(O, R, K.Cube, Wood, FVector(-1.5f, 0, -5.5f), FVector(4.2f, 3.2f, 10), FRotator(-14, 0, 0)); // grip
+		AddPart(O, R, K.Cube, Metal, FVector(-6, 0, 2), FVector(5, 5, 5));                                // battery pack
+		AddPart(O, R, K.Cube, K.Glow, FVector(-6, 2.6f, 2), FVector(3, 0.3f, 1.2f));                      // charge light
+		break;
+	case EWeapon::Shotgun:
+		// Side-by-side double barrel: long barrels, wooden fore-end and stock.
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			AddPart(O, R, K.Cyl, Metal, FVector(19, Side * 1.45f, 2.2f), FVector(2.8f, 2.8f, 36), AlongX);
+		}
+		AddPart(O, R, K.Cube, Metal, FVector(19, 0, 3.6f), FVector(36, 1.2f, 0.6f));                      // rib
+		AddPart(O, R, K.Cube, Wood, FVector(12, 0, 0), FVector(14, 5, 3));                                // fore-end
+		AddPart(O, R, K.Cube, Metal, FVector(-1, 0, 1.2f), FVector(10, 5, 5.5f));                         // receiver
+		AddPart(O, R, K.Cube, Metal, FVector(-1, 0, -2.6f), FVector(5, 1, 0.8f));                         // trigger guard
+		AddPart(O, R, K.Cube, Wood, FVector(-6, 0, -4), FVector(4.5f, 4, 9), FRotator(-25, 0, 0));        // grip
+		AddPart(O, R, K.Cube, Wood, FVector(-16, 0, -4.5f), FVector(16, 4.4f, 6), FRotator(-10, 0, 0));   // stock
+		break;
+	case EWeapon::Knife:
+		// Combat knife held blade forward: wooden handle, cross guard, long blade with a slanted tip.
+		AddPart(O, R, K.Cube, Wood, FVector(0, 0, 0), FVector(10, 2.6f, 3));                              // handle
+		AddPart(O, R, K.Cube, Metal, FVector(5.6f, 0, 0), FVector(1, 2.4f, 5.5f));                        // guard
+		AddPart(O, R, K.Cube, Metal, FVector(15, 0, 0.4f), FVector(18, 0.5f, 3.4f));                      // blade
+		AddPart(O, R, K.Cube, Metal, FVector(25.2f, 0, 0.9f), FVector(4, 0.45f, 2.4f), FRotator(-28, 0, 0)); // tip
+		AddPart(O, R, K.Cube, Metal, FVector(-5.5f, 0, 0), FVector(1.2f, 3, 3.4f));                       // pommel
+		break;
+	case EWeapon::Sniper:
+		// Bolt-action sniper rifle: long thin barrel with a muzzle brake, big scope, wooden stock, bipod.
+		AddPart(O, R, K.Cyl, Metal, FVector(36, 0, 2), FVector(2.2f, 2.2f, 56), AlongX);                  // barrel
+		AddPart(O, R, K.Cube, Metal, FVector(64, 0, 2), FVector(4, 3.2f, 3.2f));                          // muzzle brake
+		AddPart(O, R, K.Cube, Metal, FVector(2, 0, 1.5f), FVector(18, 4.4f, 5));                          // receiver
+		AddPart(O, R, K.Cyl, Metal, FVector(3, 0, 7.5f), FVector(4, 4, 24), AlongX);                      // scope tube
+		AddPart(O, R, K.Cyl, Metal, FVector(15.5f, 0, 7.5f), FVector(5.6f, 5.6f, 4), AlongX);             // objective bell
+		AddPart(O, R, K.Cyl, Metal, FVector(-9.5f, 0, 7.5f), FVector(5, 5, 3), AlongX);                   // eyepiece
+		AddPart(O, R, K.Cyl, K.Glow, FVector(17.6f, 0, 7.5f), FVector(4.6f, 4.6f, 0.3f), AlongX);         // lens glint
+		AddPart(O, R, K.Cube, Metal, FVector(3, 0, 4.6f), FVector(3, 2, 1.6f));                           // scope mount
+		AddPart(O, R, K.Cube, Metal, FVector(-1, 3.2f, 2.5f), FVector(1, 4, 1), FRotator(0, 0, 20));      // bolt handle
+		AddPart(O, R, K.Sphere, Metal, FVector(-1, 5.2f, 2.0f), FVector(1.8f, 1.8f, 1.8f));               // bolt knob
+		AddPart(O, R, K.Cube, Wood, FVector(18, 0, -0.5f), FVector(26, 4.6f, 3.6f));                      // fore-stock
+		AddPart(O, R, K.Cube, Wood, FVector(-6, 0, -4), FVector(4.5f, 4, 9), FRotator(-22, 0, 0));        // grip
+		AddPart(O, R, K.Cube, Wood, FVector(-20, 0, -2.5f), FVector(22, 4.6f, 7), FRotator(-6, 0, 0));    // stock
+		AddPart(O, R, K.Cube, Metal, FVector(0, 0, -2.6f), FVector(5, 1, 0.8f));                          // trigger guard
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			AddPart(O, R, K.Cube, Metal, FVector(30, Side * 1.6f, -2), FVector(1, 1, 9), FRotator(-30, 0, Side * 10.f)); // bipod legs (folded)
+		}
+		break;
+	case EWeapon::Blaster:
+		// Small red handgun: stubby body, fat glowing muzzle ring, red core showing through vents.
+		AddPart(O, R, K.Cube, K.Red, FVector(5, 0, 2), FVector(13, 3.4f, 3.6f));                         // body
+		AddPart(O, R, K.Cyl, K.Red, FVector(12, 0, 2), FVector(3.6f, 3.6f, 3), AlongX);                  // muzzle block
+		AddPart(O, R, K.Cyl, K.RedGlow, FVector(13.6f, 0, 2), FVector(2.4f, 2.4f, 0.4f), AlongX);        // glowing bore
+		for (int32 i = 0; i < 3; ++i)
+		{
+			AddPart(O, R, K.Cube, K.RedGlow, FVector(2.5f + i * 2.6f, 0, 3.9f), FVector(1.2f, 2.2f, 0.3f)); // vents
+		}
+		AddPart(O, R, K.Cube, Metal, FVector(5, 0, -0.2f), FVector(11, 2.8f, 1.2f));                     // dark frame
+		AddPart(O, R, K.Cube, K.Red, FVector(-1, 0, -4.8f), FVector(4, 3, 8.5f), FRotator(-14, 0, 0));   // grip
+		AddPart(O, R, K.Cube, Metal, FVector(2.8f, 0, -2.4f), FVector(4, 1, 0.7f));                      // trigger guard
+		break;
+	default:
+		break;
+	}
+}
+}

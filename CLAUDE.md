@@ -10,15 +10,20 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   walkable all the way round (forest kept >= 30 m from the water, unlike the video's far shore), dense forest
   + invisible boundary at the edge, forested hills behind. Made-up extras: 2-storey dark red brick house
   (enterable, stairs), pier, footpath round the lake. Player can swim.
-- **Enemy: spear creature** (user's concept picture: olive scaly skin, huge eyes, big ears, toothy grin; body
-  made 2x thicker than the original slim build, oval feet with toes). Runs at the player at 770 cm/s. Throws one spear, draws a second from its back and fights in melee. Pulls a
+- **Enemy: spear creature** (user's concept picture: olive scaly skin, huge eyes, big ears, toothy grin; brown-tinted
+  body (`MI_Skin` tint) for contrast with the grass, made 2x thicker than the original slim build, oval feet with toes). Runs at the player at 770 cm/s. Throws one spear, draws a second from its back and fights in melee. Pulls a
   surprised wide-eyed face when hit. Headshots x2. Dark outline round body and face (`M_Outline` inverted hulls + `M_FaceOutline`, ~2 px wide at any distance) so it is easy to spot far away. The face IS the user's picture
   (`SourceArt/Reference/creature_face.jpg`, cut out by `gen_art.py` -> `T_Face`, warped copy `T_FaceSurprised`) on a
   curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (can't swim).
 - **Menu**: NEW GAME -> straight into the map; creatures spawn on the far side of the lake inside the forest
   edge, out of the player's view; 3 at start, reinforcements every 7 s, max 16 alive at once. Death -> menu.
-- Controls: floating left stick, drag to look, FIRE (drag also aims) / JUMP / R buttons; WASD+mouse and gamepad
-  work too. No art assets were provided: all art is procedural (see Content pipeline).
+  $100 per kill (`Game/Rewards.h`). Menu lists the last 3 features; the newest in red, twice as big.
+- **Weapons** (`Player/Weapons.h`, plain C++ + tests): carry 4 (start: pistol, SHOCK electricity gun = wide cone
+  zapping every creature in it, shotgun, knife). Near the spawn lie a sniper rifle (scope) and a red BLASTER
+  (explosive, knocks the shooter ~5 m back / up when aiming down): walk up -> big TAKE button -> it replaces the
+  weapon in hand, the old one is left there (`AWeaponPickup`). AIM toggles zoom. Player walks 720 cm/s (1.5x).
+- Controls: floating left stick, drag to look, FIRE (drag also aims) / JUMP / R / SWAP / AIM buttons, TAKE when near a
+  weapon; WASD+mouse (Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: all art is procedural (see Content pipeline).
 
 ## Workflow (user's preferences)
 1. Make the change; `tools/test.sh` must pass (add/adjust automation tests for new behavior).
@@ -65,7 +70,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - Source: `World/` (FLakeTerrain = pure map math; ALakeWorld builds terrain/forest/yard/house/boundary at load,
   nothing generated is saved in the map; the dense forest is ONE procedural mesh (wall of crowns + canopy over the
   hills, 8 sectors for culling), only meadow trees/bushes/rocks are instances: 26k instances lagged badly on the
-  phone, `Lake.GroundCollision` asserts < 5000), `Player/` (character, rifle, touch controls, controller),
+  phone, `Lake.GroundCollision` asserts < 5000), `Player/` (character, Weapons rules, WeaponModels (primitives,
+  shared by view model + pickups), WeaponPickup, touch controls, controller),
   `Enemy/` (FCreatureBrain state machine, EnemyNav around the lake, creature body/animation, spear),
   `Game/` (game mode + menu flow, SpawnRules, LakeShotDirector for `-lakeshots`), `UI/` (Canvas HUD + menu, FPS counter + build/feature line).
 
@@ -79,6 +85,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 3. Gotchas found: Interchange imports glTF into `<name>/StaticMeshes/` (script moves them); one big
    ProceduralMesh trimesh silently lost collision in Chaos, so the terrain is one PMC per 32x32 chunk
    (`AndroidGame2.Lake.GroundCollision` test guards this); PMC winding `A,C,B / B,C,D` faces up.
+- Unity builds merge .cpp files (grouping changes when files are added): file-local names in anonymous namespaces
+  can collide (`M` in World/*.cpp is guarded by `ANDROIDGAME2_LAKE_METRES`).
 - `.githooks/` (`core.hooksPath`) – pre-commit tests; commit-msg/pre-push chain to `~/.git-hooks`;
   pre-push + post-* run Git LFS
 

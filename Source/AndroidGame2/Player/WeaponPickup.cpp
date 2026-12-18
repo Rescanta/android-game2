@@ -1,0 +1,90 @@
+#include "Player/WeaponPickup.h"
+
+#include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "EngineUtils.h"
+#include "Player/WeaponModels.h"
+
+AWeaponPickup::AWeaponPickup()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	SetRootComponent(Root);
+}
+
+void AWeaponPickup::BeginPlay()
+{
+	Super::BeginPlay();
+	Rebuild();
+}
+
+void AWeaponPickup::SetWeapon(EWeapon InWeapon)
+{
+	Weapon = InWeapon;
+	if (HasActorBegunPlay())
+	{
+		Rebuild();
+	}
+}
+
+void AWeaponPickup::Rebuild()
+{
+	if (ModelRoot)
+	{
+		TArray<USceneComponent*> Children;
+		ModelRoot->GetChildrenComponents(true, Children);
+		for (USceneComponent* C : Children)
+		{
+			C->DestroyComponent();
+		}
+		ModelRoot->DestroyComponent();
+	}
+	ModelRoot = NewObject<USceneComponent>(this);
+	ModelRoot->SetupAttachment(Root);
+	ModelRoot->RegisterComponent();
+	const FWeaponModelKit Kit = FWeaponModelKit::Load(this);
+	// Centre the model over the pivot (models have the grip at the origin, muzzle forward) and lay it on its side.
+	USceneComponent* Model = NewObject<USceneComponent>(this);
+	Model->SetupAttachment(ModelRoot);
+	Model->SetRelativeLocation(FVector(-WeaponModels::MuzzleOffset(Weapon).X * 0.4f, 0.f, 0.f));
+	Model->RegisterComponent();
+	WeaponModels::Build(this, Model, Weapon, Kit);
+	// A faint glowing disc under it, so it can be spotted in the grass.
+	if (!Disc && Kit.Cyl && Kit.Glow)
+	{
+		Disc = WeaponModels::AddPart(this, Root, Kit.Cyl, Kit.Glow, FVector(0, 0, 3.f), FVector(70, 70, 0.6f));
+	}
+}
+
+void AWeaponPickup::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	Age += DeltaSeconds;
+	if (ModelRoot)
+	{
+		// Hover a little above the grass, lying on its side, turning slowly.
+		ModelRoot->SetRelativeLocation(FVector(0, 0, 18.f + FMath::Sin(Age * 2.f) * 3.f));
+		ModelRoot->SetRelativeRotation(FRotator(0.f, Age * 40.f, 90.f));
+	}
+}
+
+AWeaponPickup* AWeaponPickup::FindInReach(const UWorld* World, const FVector& Location)
+{
+	AWeaponPickup* Best = nullptr;
+	float BestDist = TNumericLimits<float>::Max();
+	if (!World)
+	{
+		return nullptr;
+	}
+	for (TActorIterator<AWeaponPickup> It(World); It; ++It)
+	{
+		const FVector P = It->GetActorLocation();
+		const float D = FVector::DistSquared2D(P, Location);
+		if (PickupRules::InReach(Location, P) && D < BestDist)
+		{
+			Best = *It;
+			BestDist = D;
+		}
+	}
+	return Best;
+}

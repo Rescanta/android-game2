@@ -40,6 +40,11 @@ private:
 	void OnFireStarted();
 	void OnFireCompleted();
 	void OnReload();
+	void OnSwitchWeapon();
+	void OnAimStarted();
+	void OnAimCompleted();
+	void OnTake();
+	void OnSelectWeapon(int32 Slot);
 	void OnClick();
 	void PollTouches();
 	void HandleMenuTap(const FVector2D& ScreenPos);
@@ -51,6 +56,10 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> JumpAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> FireAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> ReloadAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> SwitchAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> AimAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> TakeAction;
+	UPROPERTY(Transient) TArray<TObjectPtr<UInputAction>> SlotActions;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> ClickAction;
 
 	FTouchControls Touch;

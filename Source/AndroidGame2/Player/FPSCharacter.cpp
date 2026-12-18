@@ -5,79 +5,24 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/StaticMesh.h"
+#include "EngineUtils.h"
+#include "Enemy/EnemyCreature.h"
+#include "Player/WeaponModels.h"
+#include "Player/WeaponPickup.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
 #include "World/LakeWorld.h"
 #include "Game/LakeGameMode.h"
 
-// ------------------------------------------------------------------ rifle rules
-
-void FRifleState::Tick(float DeltaSeconds)
-{
-	Cooldown = FMath::Max(0.f, Cooldown - DeltaSeconds);
-	if (ReloadLeft > 0.f)
-	{
-		ReloadLeft -= DeltaSeconds;
-		if (ReloadLeft <= 0.f)
-		{
-			ReloadLeft = 0.f;
-			Ammo = MagazineSize;
-		}
-	}
-}
-
-bool FRifleState::TryFire()
-{
-	if (IsReloading() || Cooldown > 0.f)
-	{
-		return false;
-	}
-	if (Ammo <= 0)
-	{
-		StartReload();
-		return false;
-	}
-	--Ammo;
-	Cooldown = FireInterval;
-	if (Ammo == 0)
-	{
-		StartReload();
-	}
-	return true;
-}
-
-bool FRifleState::StartReload()
-{
-	if (IsReloading() || Ammo >= MagazineSize)
-	{
-		return false;
-	}
-	ReloadLeft = ReloadTime;
-	return true;
-}
-
-// ------------------------------------------------------------------ character
-
 namespace
 {
-	UStaticMeshComponent* AddPart(AActor* Owner, USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& Loc, const FVector& SizeCm, const FRotator& Rot = FRotator::ZeroRotator)
-	{
-		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Owner);
-		C->SetupAttachment(Parent);
-		C->SetStaticMesh(Mesh);
-		if (Mat)
-		{
-			C->SetMaterial(0, Mat);
-		}
-		C->SetRelativeLocation(Loc);
-		C->SetRelativeRotation(Rot);
-		C->SetRelativeScale3D(SizeCm / 100.f);
-		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		C->SetCastShadow(false);
-		C->RegisterComponent();
-		return C;
-	}
+	const FVector HipPos(34.f, 13.f, -15.f);  // gun anchor in camera space when not aiming
+	const FVector AimPos(28.f, 0.f, -5.f);    // ... and when aiming down the sights (sights on the eye line)
+	constexpr float HipFov = 85.f;
+	constexpr int32 BoltPieces = 7;  // segments per lightning bolt
+	constexpr int32 MaxBolts = 9;
+	constexpr float BoltShowTime = 0.16f;
 }
 
 AFPSCharacter::AFPSCharacter()
@@ -90,17 +35,17 @@ AFPSCharacter::AFPSCharacter()
 	Camera->SetupAttachment(GetCapsuleComponent());
 	Camera->SetRelativeLocation(FVector(0.f, 0.f, BaseEyeHeight));
 	Camera->bUsePawnControlRotation = true;
-	Camera->SetFieldOfView(85.f);
+	Camera->SetFieldOfView(HipFov);
 
 	GunRoot = CreateDefaultSubobject<USceneComponent>(TEXT("GunRoot"));
 	GunRoot->SetupAttachment(Camera);
-	GunRoot->SetRelativeLocation(FVector(34.f, 13.f, -15.f));
+	GunRoot->SetRelativeLocation(HipPos);
 
 	bUseControllerRotationYaw = true;
 	bUseControllerRotationPitch = false;
 
 	UCharacterMovementComponent* Move = GetCharacterMovement();
-	Move->MaxWalkSpeed = 480.f;
+	Move->MaxWalkSpeed = WalkSpeed;
 	Move->JumpZVelocity = 470.f;
 	Move->AirControl = 0.35f;
 	Move->MaxFlySpeed = 300.f;               // swimming (see UpdateSwimming)
@@ -119,31 +64,123 @@ void AFPSCharacter::BeginPlay()
 
 void AFPSCharacter::BuildViewModel()
 {
-	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-	UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-	UMaterialInterface* Metal = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_GunMetal.MI_GunMetal"));
-	UMaterialInterface* Wood = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_GunWood.MI_GunWood"));
-	UMaterialInterface* Flash = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_MuzzleFlash.MI_MuzzleFlash"));
-	if (!Cube || !Cyl)
+	const FWeaponModelKit Kit = FWeaponModelKit::Load(this);
+	if (!Kit.IsValid())
 	{
 		return;
 	}
-	// A semi-automatic pistol made of primitives (X forward, cm): slide on a frame, angled grip, sights.
-	AddPart(this, GunRoot, Cube, Metal, FVector(7, 0, 2.2f), FVector(19, 3.0f, 3.2f));                       // slide
-	AddPart(this, GunRoot, Cube, Metal, FVector(9, 0, 3.9f), FVector(14, 1.2f, 0.3f));                       // slide top rib
-	AddPart(this, GunRoot, Cube, Metal, FVector(6, 0, -0.2f), FVector(15, 2.6f, 2.0f));                      // frame
-	AddPart(this, GunRoot, Cyl, Metal, FVector(16.8f, 0, 2.3f), FVector(1.3f, 1.3f, 1.4f), FRotator(-90, 0, 0)); // muzzle
-	AddPart(this, GunRoot, Cube, Wood, FVector(-1.5f, 0, -5.5f), FVector(4.2f, 2.9f, 10), FRotator(-14, 0, 0)); // grip
-	AddPart(this, GunRoot, Cube, Metal, FVector(3.2f, 0, -2.6f), FVector(4.5f, 1.0f, 0.7f));                 // trigger guard
-	AddPart(this, GunRoot, Cube, Metal, FVector(3.0f, 0, -1.6f), FVector(0.6f, 0.6f, 1.6f), FRotator(10, 0, 0)); // trigger
-	AddPart(this, GunRoot, Cube, Metal, FVector(15.5f, 0, 4.1f), FVector(0.8f, 0.6f, 0.9f));                 // front sight
-	AddPart(this, GunRoot, Cube, Metal, FVector(-1.5f, 0, 4.1f), FVector(0.8f, 2.2f, 0.9f));                 // rear sight
-	if (Sphere)
+	// Every weapon there is gets a model (any of them can end up in hand via pick-ups); one is visible.
+	WeaponRoots.Reset();
+	for (int32 i = 0; i < int32(EWeapon::Count); ++i)
 	{
-		MuzzleFlash = AddPart(this, GunRoot, Sphere, Flash, FVector(19, 0, 2.3f), FVector(6, 6, 6));
-		MuzzleFlash->SetVisibility(false);
+		USceneComponent* Root = NewObject<USceneComponent>(this);
+		Root->SetupAttachment(GunRoot);
+		Root->SetRelativeLocation(WeaponModels::ViewOffset(EWeapon(i)));
+		Root->RegisterComponent();
+		WeaponModels::Build(this, Root, EWeapon(i), Kit);
+		WeaponRoots.Add(Root);
 	}
+
+	MuzzleFlash = WeaponModels::AddPart(this, GunRoot, Kit.Sphere, Kit.Flash, FVector(19, 0, 2.3f), FVector(6, 6, 6));
+	MuzzleFlash->SetVisibility(false);
+	BlueBoltMat = Kit.Glow;
+	RedBoltMat = Kit.RedGlow;
+	ImpactFlash = WeaponModels::AddPart(this, GetRootComponent(), Kit.Sphere, Kit.RedGlow, FVector::ZeroVector, FVector(1, 1, 1));
+	ImpactFlash->SetUsingAbsoluteLocation(true);
+	ImpactFlash->SetUsingAbsoluteScale(true);
+	ImpactFlash->SetVisibility(false);
+
+	// Lightning pool: world-space boxes, re-placed every frame while a bolt is shown.
+	BoltSegments.Reset();
+	for (int32 i = 0; i < BoltPieces * MaxBolts; ++i)
+	{
+		UStaticMeshComponent* Seg = WeaponModels::AddPart(this, GetRootComponent(), Kit.Cube, Kit.Glow, FVector::ZeroVector, FVector(1, 1, 1));
+		Seg->SetUsingAbsoluteLocation(true);
+		Seg->SetUsingAbsoluteRotation(true);
+		Seg->SetUsingAbsoluteScale(true);
+		Seg->SetVisibility(false);
+		BoltSegments.Add(Seg);
+	}
+	ShowWeapon();
+}
+
+void AFPSCharacter::ShowWeapon()
+{
+	const EWeapon Cur = Arsenal.GetCurrent();
+	const bool bHideForScope = IsScoped();
+	for (int32 i = 0; i < WeaponRoots.Num(); ++i)
+	{
+		const bool bShow = i == int32(Cur) && !bHideForScope;
+		if (WeaponRoots[i]->IsVisible() != bShow)
+		{
+			WeaponRoots[i]->SetVisibility(bShow, true);
+		}
+	}
+	if (MuzzleFlash)
+	{
+		MuzzleFlash->SetRelativeLocation(WeaponModels::ViewOffset(Cur) + WeaponModels::MuzzleOffset(Cur));
+	}
+}
+
+FVector AFPSCharacter::MuzzleWorld() const
+{
+	const EWeapon Cur = Arsenal.GetCurrent();
+	return GunRoot ? GunRoot->GetComponentTransform().TransformPosition(WeaponModels::ViewOffset(Cur) + WeaponModels::MuzzleOffset(Cur)) : GetActorLocation();
+}
+
+void AFPSCharacter::SwitchWeapon()
+{
+	SelectSlot((Arsenal.GetSlot() + 1) % FArsenal::MaxWeapons);
+}
+
+void AFPSCharacter::SelectSlot(int32 Slot)
+{
+	if (IsDead() || Slot == Arsenal.GetSlot())
+	{
+		return;
+	}
+	Arsenal.SelectSlot(Slot);
+	OnWeaponChanged();
+}
+
+void AFPSCharacter::OnWeaponChanged()
+{
+	SwitchDip = 1.f;
+	KnifeSwing = 0.f;
+	if (!Arsenal.GetSpec().CanAim())
+	{
+		bAiming = false;
+	}
+	ShowWeapon();
+}
+
+void AFPSCharacter::SetAiming(bool bAim)
+{
+	bAiming = bAim && !IsDead() && Arsenal.GetSpec().CanAim();
+}
+
+bool AFPSCharacter::IsScoped() const
+{
+	return Arsenal.GetSpec().bScope && AimBlend > 0.85f;
+}
+
+AWeaponPickup* AFPSCharacter::GetPickupInReach() const
+{
+	return NearbyPickup.Get();
+}
+
+bool AFPSCharacter::TakePickup()
+{
+	AWeaponPickup* P = NearbyPickup.Get();
+	if (!P || IsDead())
+	{
+		return false;
+	}
+	// The pick-up replaces the weapon in hand; the old one is left lying in its place.
+	const EWeapon Dropped = Arsenal.TakeWeapon(P->GetWeapon());
+	P->SetWeapon(Dropped);
+	OnWeaponChanged();
+	return true;
 }
 
 void AFPSCharacter::Move(const FVector2D& Input)
@@ -172,9 +209,11 @@ void AFPSCharacter::Look(const FVector2D& DegreesYawPitch)
 	{
 		return;
 	}
+	// Slower turning when zoomed in, so aiming stays steady.
+	const float Zoom = Camera ? Camera->FieldOfView / HipFov : 1.f;
 	FRotator R = Controller->GetControlRotation();
-	R.Yaw += DegreesYawPitch.X;
-	R.Pitch = FMath::Clamp(FRotator::NormalizeAxis(R.Pitch + DegreesYawPitch.Y), -85.f, 85.f);
+	R.Yaw += DegreesYawPitch.X * Zoom;
+	R.Pitch = FMath::Clamp(FRotator::NormalizeAxis(R.Pitch + DegreesYawPitch.Y * Zoom), -85.f, 85.f);
 	Controller->SetControlRotation(R);
 }
 
@@ -196,11 +235,23 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	UpdateSwimming(DeltaSeconds);
 
-	Rifle.Tick(DeltaSeconds);
-	if (bWantsFire && !IsDead() && Rifle.TryFire())
+	Arsenal.Tick(DeltaSeconds);
+	if (bWantsFire && !IsDead() && Arsenal.State().TryFire())
 	{
 		FireShot();
 	}
+	UpdateBolts(DeltaSeconds);
+	NearbyPickup = IsDead() ? nullptr : AWeaponPickup::FindInReach(GetWorld(), GetActorLocation());
+
+	// Aiming: zoom in and bring the sights to the eye; the sniper hides its model behind the scope view.
+	AimBlend = FMath::FInterpConstantTo(AimBlend, bAiming ? 1.f : 0.f, DeltaSeconds, 6.f);
+	const float Ease = AimBlend * AimBlend * (3.f - 2.f * AimBlend);
+	if (Camera)
+	{
+		const float AimFov = Arsenal.GetSpec().CanAim() ? Arsenal.GetSpec().AimFov : HipFov;
+		Camera->SetFieldOfView(FMath::Lerp(HipFov, AimFov, Ease));
+	}
+	ShowWeapon();
 
 	HurtFlash = FMath::Max(0.f, HurtFlash - DeltaSeconds * 1.5f);
 	HitMarker = FMath::Max(0.f, HitMarker - DeltaSeconds * 4.f);
@@ -210,39 +261,275 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 		MuzzleFlash->SetVisibility(FlashTime > 0.f);
 	}
 
-	// View model: recoil kick, reload dip, walk bob.
+	// View model: recoil kick, reload dip, switch dip, knife thrust, walk bob.
 	Recoil = FMath::FInterpTo(Recoil, 0.f, DeltaSeconds, 12.f);
+	KnifeSwing = FMath::Max(0.f, KnifeSwing - DeltaSeconds / 0.3f);
+	SwitchDip = FMath::Max(0.f, SwitchDip - DeltaSeconds / FArsenal::SwitchTime);
 	const float Speed = GetVelocity().Size2D();
 	if (GetCharacterMovement()->IsMovingOnGround() && Speed > 50.f)
 	{
 		BobPhase += DeltaSeconds * Speed / 60.f;
 	}
-	const float Bob = FMath::Sin(BobPhase) * FMath::Min(Speed / 480.f, 1.f);
-	const float ReloadDip = Rifle.IsReloading() ? FMath::Sin(UE_PI * (1.f - Rifle.ReloadLeft / Rifle.ReloadTime)) : 0.f;
+	const float Bob = FMath::Sin(BobPhase) * FMath::Min(Speed / WalkSpeed, 1.f);
+	const FRifleState& W = Arsenal.State();
+	const float ReloadDip = W.IsReloading() ? FMath::Sin(UE_PI * (1.f - W.ReloadLeft / FMath::Max(W.ReloadTime, 0.01f))) : 0.f;
+	const float Dip = FMath::Max(ReloadDip, SwitchDip);
+	// Knife: quick stab forward and to the centre, then back.
+	const float Stab = FMath::Sin(UE_PI * (1.f - KnifeSwing)) * (KnifeSwing > 0.f ? 1.f : 0.f);
+	const float Kick = Arsenal.GetCurrent() == EWeapon::Shotgun ? 2.f : 1.f;
 	if (GunRoot)
 	{
-		// Pistol: short kick back and a sharp muzzle flip.
-		GunRoot->SetRelativeLocation(FVector(34.f - Recoil * 4.f, 13.f + Bob * 0.5f, -15.f - FMath::Abs(Bob) * 0.6f - ReloadDip * 12.f));
-		GunRoot->SetRelativeRotation(FRotator(Recoil * 12.f - ReloadDip * 30.f, 0.f, ReloadDip * 35.f));
+		// Short kick back and a sharp muzzle flip (bigger for the shotgun).
+		const FVector Base = FMath::Lerp(HipPos, AimPos, Ease);
+		const float Steady = 1.f - 0.7f * Ease; // less bob and kick while aiming
+		GunRoot->SetRelativeLocation(Base + FVector(-Recoil * 4.f * Kick * Steady + Stab * 22.f, Bob * 0.5f * Steady - Stab * 9.f, -FMath::Abs(Bob) * 0.6f * Steady - Dip * 12.f + Stab * 4.f));
+		GunRoot->SetRelativeRotation(FRotator(Recoil * 12.f * Kick * Steady - Dip * 30.f - Stab * 10.f, -Stab * 20.f, ReloadDip * 35.f));
 	}
 }
 
 void AFPSCharacter::FireShot()
 {
-	Recoil = 1.f;
-	FlashTime = 0.05f;
-	Look(FVector2D(FMath::FRandRange(-0.15f, 0.15f), 0.35f));
-
-	const FVector Start = Camera->GetComponentLocation();
-	const FVector Dir = Camera->GetForwardVector();
-	FHitResult Hit;
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerShot), true, this);
-	if (GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + Dir * ShotRange, ECC_Visibility, Params) && Hit.GetActor())
+	const FWeaponSpec& Spec = Arsenal.GetSpec();
+	switch (Arsenal.GetCurrent())
 	{
-		const float Dealt = UGameplayStatics::ApplyPointDamage(Hit.GetActor(), ShotDamage, Dir, Hit, Controller, this, UDamageType::StaticClass());
-		if (Dealt > 0.f)
+	case EWeapon::Shock:
+		Recoil = 0.6f;
+		FireShock(Spec);
+		break;
+	case EWeapon::Blaster:
+		Recoil = 1.f;
+		FlashTime = 0.08f;
+		FireBlast(Spec);
+		break;
+	case EWeapon::Knife:
+		KnifeSwing = 1.f;
+		FireTraces(Spec);
+		break;
+	case EWeapon::Sniper:
+		Recoil = 1.f;
+		FlashTime = 0.06f;
+		Look(FVector2D(FMath::FRandRange(-0.2f, 0.2f), IsScoped() ? 0.6f : 1.6f));
+		FireTraces(Spec);
+		break;
+	case EWeapon::Shotgun:
+		Recoil = 1.f;
+		FlashTime = 0.07f;
+		Look(FVector2D(FMath::FRandRange(-0.3f, 0.3f), 1.1f));
+		FireTraces(Spec);
+		break;
+	default:
+		Recoil = 1.f;
+		FlashTime = 0.05f;
+		Look(FVector2D(FMath::FRandRange(-0.15f, 0.15f), 0.35f));
+		FireTraces(Spec);
+		break;
+	}
+}
+
+bool AFPSCharacter::DealPointDamage(const FHitResult& Hit, float Damage, const FVector& Dir)
+{
+	if (!Hit.GetActor())
+	{
+		return false;
+	}
+	const float Dealt = UGameplayStatics::ApplyPointDamage(Hit.GetActor(), Damage, Dir, Hit, Controller, this, UDamageType::StaticClass());
+	if (Dealt > 0.f)
+	{
+		HitMarker = 1.f;
+		return true;
+	}
+	return false;
+}
+
+void AFPSCharacter::FireTraces(const FWeaponSpec& Spec)
+{
+	const FVector Start = Camera->GetComponentLocation();
+	const FVector Aim = Camera->GetForwardVector();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerShot), true, this);
+	if (Spec.IsMelee())
+	{
+		// Knife: a short fat sweep, so a stab near the crosshair connects.
+		FHitResult Hit;
+		if (GetWorld()->SweepSingleByChannel(Hit, Start, Start + Aim * Spec.RangeCm, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(22.f), Params))
+		{
+			DealPointDamage(Hit, Spec.Damage, Aim);
+		}
+		return;
+	}
+	// Aiming tightens the shotgun's spread; the sniper is only accurate through the scope.
+	float SpreadDeg = Spec.SpreadDegrees * (bAiming ? 0.6f : 1.f);
+	if (Spec.bScope && !IsScoped())
+	{
+		SpreadDeg += 4.f;
+	}
+	const float Spread = FMath::DegreesToRadians(SpreadDeg);
+	for (int32 i = 0; i < Spec.Pellets; ++i)
+	{
+		const FVector Dir = Spread > 0.f ? FMath::VRandCone(Aim, Spread) : Aim;
+		FHitResult Hit;
+		if (GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + Dir * Spec.RangeCm, ECC_Visibility, Params))
+		{
+			DealPointDamage(Hit, Spec.Damage, Dir);
+		}
+	}
+}
+
+void AFPSCharacter::FireShock(const FWeaponSpec& Spec)
+{
+	// Everything inside the cone (and in sight) gets zapped; extra bolts fan out so the width shows.
+	const FVector Start = Camera->GetComponentLocation();
+	const FVector Aim = Camera->GetForwardVector();
+	const float CosCone = FMath::Cos(FMath::DegreesToRadians(Spec.ConeHalfAngleDegrees));
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerShock), true, this);
+	SetBoltStyle(false);
+	BoltEnds.Reset();
+	for (TActorIterator<AEnemyCreature> It(GetWorld()); It; ++It)
+	{
+		AEnemyCreature* Creature = *It;
+		if (Creature->IsDead())
+		{
+			continue;
+		}
+		const FVector Target = Creature->GetActorLocation() + FVector(0, 0, 25.f);
+		const FVector To = Target - Start;
+		const float Dist = To.Size();
+		if (Dist > Spec.RangeCm || FVector::DotProduct(To / FMath::Max(Dist, 1.f), Aim) < CosCone)
+		{
+			continue;
+		}
+		// Blocked by a wall/tree/terrain? (The creature's own hitboxes count as clear.)
+		FHitResult Block;
+		if (GetWorld()->LineTraceSingleByChannel(Block, Start, Target, ECC_Visibility, Params) && Block.GetActor() != Creature)
+		{
+			continue;
+		}
+		if (UGameplayStatics::ApplyDamage(Creature, Spec.Damage, Controller, this, UDamageType::StaticClass()) > 0.f)
 		{
 			HitMarker = 1.f;
+		}
+		if (BoltEnds.Num() < MaxBolts)
+		{
+			BoltEnds.Add(Target);
+		}
+	}
+	const float Cone = FMath::DegreesToRadians(Spec.ConeHalfAngleDegrees);
+	while (BoltEnds.Num() < 5)
+	{
+		const FVector Dir = FMath::VRandCone(Aim, Cone);
+		const float Reach = Spec.RangeCm * FMath::FRandRange(0.45f, 1.f);
+		FHitResult Hit;
+		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + Dir * Reach, ECC_Visibility, Params);
+		BoltEnds.Add(bHit ? Hit.ImpactPoint : Start + Dir * Reach);
+	}
+	BoltTime = BoltShowTime;
+}
+
+void AFPSCharacter::SetBoltStyle(bool bRed)
+{
+	if (bRed == bRedBolts)
+	{
+		return;
+	}
+	bRedBolts = bRed;
+	for (UStaticMeshComponent* Seg : BoltSegments)
+	{
+		Seg->SetMaterial(0, bRed ? RedBoltMat : BlueBoltMat);
+	}
+}
+
+void AFPSCharacter::FireBlast(const FWeaponSpec& Spec)
+{
+	// A straight red beam to where the crosshair points, a direct hit, and an explosion there.
+	const FVector Start = Camera->GetComponentLocation();
+	const FVector Aim = Camera->GetForwardVector();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerBlast), true, this);
+	FHitResult Hit;
+	FVector End = Start + Aim * Spec.RangeCm;
+	if (GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params))
+	{
+		End = Hit.ImpactPoint;
+		DealPointDamage(Hit, Spec.Damage, Aim);
+	}
+	if (Spec.BlastRadiusCm > 0.f)
+	{
+		TArray<AActor*> Ignore = { this };
+		if (UGameplayStatics::ApplyRadialDamage(this, Spec.BlastDamage, End, Spec.BlastRadiusCm, UDamageType::StaticClass(), Ignore, this, Controller, true))
+		{
+			HitMarker = 1.f;
+		}
+	}
+	SetBoltStyle(true);
+	BoltEnds.Reset();
+	BoltEnds.Add(End);
+	BoltTime = BoltShowTime * 1.5f;
+	ImpactTime = 0.35f;
+	if (ImpactFlash)
+	{
+		ImpactFlash->SetWorldLocation(End);
+	}
+	// The kick: thrown ~5 m away from where you aim (straight up when aiming at your feet).
+	LaunchCharacter(Spec.KnockbackVelocity(Aim), true, true);
+	Look(FVector2D(FMath::FRandRange(-0.4f, 0.4f), 2.5f));
+}
+
+void AFPSCharacter::UpdateBolts(float DeltaSeconds)
+{
+	ImpactTime -= DeltaSeconds;
+	if (ImpactFlash)
+	{
+		const bool bBoom = ImpactTime > 0.f;
+		if (bBoom)
+		{
+			// Fireball grows to the blast radius' size and shrinks away.
+			const float T = 1.f - ImpactTime / 0.35f;
+			const float Size = FMath::Sin(UE_PI * FMath::Sqrt(T)) * FWeaponSpec::Get(EWeapon::Blaster).BlastRadiusCm * 0.9f + 20.f;
+			ImpactFlash->SetWorldScale3D(FVector(Size / 100.f));
+		}
+		if (ImpactFlash->IsVisible() != bBoom)
+		{
+			ImpactFlash->SetVisibility(bBoom);
+		}
+	}
+	BoltTime -= DeltaSeconds;
+	const bool bShow = BoltTime > 0.f && BoltSegments.Num() > 0;
+	int32 Used = 0;
+	if (bShow)
+	{
+		// Each bolt: a jagged line of thin boxes from the muzzle, re-randomised every frame so it crackles.
+		const FVector From = MuzzleWorld();
+		for (const FVector& End : BoltEnds)
+		{
+			const FVector Span = End - From;
+			const float Len = Span.Size();
+			const FVector Dir = Span / FMath::Max(Len, 1.f);
+			const FVector Side = FVector::CrossProduct(Dir, FVector::UpVector).GetSafeNormal();
+			const FVector Up = FVector::CrossProduct(Side, Dir);
+			FVector Prev = From;
+			for (int32 k = 1; k <= BoltPieces && Used < BoltSegments.Num(); ++k)
+			{
+				const float T = float(k) / BoltPieces;
+				FVector P = From + Span * T;
+				if (k < BoltPieces)
+				{
+					const float Jag = Len * (bRedBolts ? 0.004f : 0.045f) * FMath::Sin(UE_PI * T);
+					P += Side * FMath::FRandRange(-Jag, Jag) + Up * FMath::FRandRange(-Jag, Jag);
+				}
+				const FVector Seg = P - Prev;
+				const float SegLen = Seg.Size();
+				UStaticMeshComponent* C = BoltSegments[Used++];
+				const float Thick = FMath::Lerp(1.6f, 4.5f, T) * (bRedBolts ? 2.5f : 1.f) * FMath::Clamp(0.6f + 0.4f * BoltTime / BoltShowTime, 0.f, 1.2f);
+				C->SetWorldLocationAndRotation((Prev + P) * 0.5f, Seg.Rotation());
+				C->SetWorldScale3D(FVector(SegLen, Thick, Thick) / 100.f);
+				C->SetVisibility(true);
+				Prev = P;
+			}
+		}
+	}
+	for (int32 i = Used; i < BoltSegments.Num(); ++i)
+	{
+		if (BoltSegments[i]->IsVisible())
+		{
+			BoltSegments[i]->SetVisibility(false);
 		}
 	}
 }
@@ -259,6 +546,7 @@ float AFPSCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEv
 	if (IsDead())
 	{
 		bWantsFire = false;
+		bAiming = false;
 		GetCharacterMovement()->DisableMovement();
 		if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>())
 		{

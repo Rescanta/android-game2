@@ -7,9 +7,11 @@
 #include "Game/BuildInfo.h"
 #include "Game/LakeGameMode.h"
 #include "Misc/App.h"
+#include "RenderUtils.h"
 #include "Game/LakeShotDirector.h"
 #include "Player/FPSCharacter.h"
 #include "Player/FPSPlayerController.h"
+#include "Player/WeaponPickup.h"
 
 namespace
 {
@@ -111,12 +113,14 @@ void AFPSHUD::DrawBuildInfo(bool bInMenu)
 	}
 	// Menu: the build plus the latest features, newest first, under the buttons.
 	const TArray<FString>& Features = FBuildInfo::Features();
-	float Y = H * 0.83f;
+	float Y = H * 0.8f;
 	Text(TEXT("Build ") + FBuildInfo::VersionTag() + TEXT("   -   latest:"), FVector2D(W * 0.5f, Y), 0.8f, Dim);
+	const FLinearColor Newest(1.f, 0.12f, 0.08f, 1.f);
 	for (int32 i = 0; i < Features.Num(); ++i)
 	{
-		Y += 44.f * UIScale;
-		Text(FBuildInfo::Shorten(Features[i], 110), FVector2D(W * 0.5f, Y), i == 0 ? 0.95f : 0.75f, i == 0 ? Accent : Dim);
+		// The newest feature in red, twice the size of the older ones.
+		Y += (i <= 1 ? 62.f : 44.f) * UIScale;
+		Text(FBuildInfo::Shorten(Features[i], i == 0 ? 55 : 110), FVector2D(W * 0.5f, Y), i == 0 ? 1.5f : 0.75f, i == 0 ? Newest : Dim);
 	}
 }
 
@@ -146,12 +150,47 @@ void AFPSHUD::DrawGame()
 		return;
 	}
 
-	// Crosshair + hit marker.
+	// Sniper scope: black all round a round view, with fine cross-hairs.
 	const FVector2D Mid(W * 0.5f, H * 0.5f);
+	if (C->IsScoped())
+	{
+		const float Rad = H * 0.46f;
+		const FLinearColor Black(0.f, 0.f, 0.f, 1.f);
+		FCanvasTileItem L(FVector2D::ZeroVector, FVector2D(Mid.X - Rad, H), Black), Rt(FVector2D(Mid.X + Rad, 0.f), FVector2D(W - Mid.X - Rad, H), Black);
+		Canvas->DrawItem(L);
+		Canvas->DrawItem(Rt);
+		// Corners of the square round the circle: an annulus from the circle outwards, as quads.
+		const int32 Sides = 48;
+		for (int32 i = 0; i < Sides; ++i)
+		{
+			const FVector2D D0(FMath::Cos(UE_TWO_PI * i / Sides), FMath::Sin(UE_TWO_PI * i / Sides));
+			const FVector2D D1(FMath::Cos(UE_TWO_PI * (i + 1) / Sides), FMath::Sin(UE_TWO_PI * (i + 1) / Sides));
+			const FVector2D A = Mid + D0 * Rad, B = Mid + D1 * Rad, Af = Mid + D0 * Rad * 2.f, Bf = Mid + D1 * Rad * 2.f;
+			FCanvasTriangleItem T1(A, B, Bf, GWhiteTexture), T2(A, Bf, Af, GWhiteTexture);
+			T1.SetColor(Black);
+			T2.SetColor(Black);
+			Canvas->DrawItem(T1);
+			Canvas->DrawItem(T2);
+		}
+		for (const FVector2D& D : { FVector2D(1, 0), FVector2D(0, 1) })
+		{
+			FCanvasLineItem Line(Mid - D * Rad, Mid + D * Rad);
+			Line.SetColor(FLinearColor(0.f, 0.f, 0.f, 0.85f));
+			Line.LineThickness = 2.f;
+			Canvas->DrawItem(Line);
+		}
+		Circle(Mid, 3.f * UIScale, FLinearColor(1.f, 0.1f, 0.05f, 0.9f), 12);
+	}
+
+	// Crosshair + hit marker.
 	const float Gap = 7.f * UIScale, Len = 12.f * UIScale;
 	const FVector2D Dirs[] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
 	for (const FVector2D& D : Dirs)
 	{
+		if (C->IsScoped())
+		{
+			break; // the scope has its own cross-hairs
+		}
 		FCanvasLineItem L(Mid + D * Gap, Mid + D * (Gap + Len));
 		L.SetColor(White);
 		L.LineThickness = 2.f;
@@ -180,14 +219,35 @@ void AFPSHUD::DrawGame()
 	Canvas->DrawItem(Fill);
 	Text(FString::Printf(TEXT("%d"), FMath::CeilToInt(C->GetHealth())), BarPos + FVector2D(BarSize.X + 60.f * UIScale, BarSize.Y * 0.5f), 1.1f, White);
 
-	// Ammo (top-right).
-	const FRifleState& R = C->GetRifle();
-	const FString Ammo = R.IsReloading() ? FString(TEXT("RELOADING")) : FString::Printf(TEXT("%d / %d"), R.Ammo, R.MagazineSize);
-	Text(Ammo, FVector2D(W - 200.f * UIScale, 55.f * UIScale), 1.4f, R.Ammo <= 5 ? Accent : White);
+	// Weapon + ammo (top-right), with the 4 weapon slots under it (the one in hand highlighted).
+	const FArsenal& Arsenal = C->GetArsenal();
+	const FRifleState& R = Arsenal.State();
+	const FString Ammo = R.IsMelee() ? FString()
+		: R.IsReloading() ? FString(TEXT("  RELOADING")) : FString::Printf(TEXT("  %d / %d"), R.Ammo, R.MagazineSize);
+	Text(FString(Arsenal.GetSpec().Name) + Ammo, FVector2D(W - 260.f * UIScale, 55.f * UIScale), 1.3f, (!R.IsMelee() && R.Ammo <= R.MagazineSize / 3) ? Accent : White);
+	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
+	{
+		const bool bCur = Arsenal.GetSlot() == i;
+		const FVector2D P(W - (510.f - i * 120.f) * UIScale, 110.f * UIScale);
+		FCanvasTileItem Slot(P, FVector2D(110.f, 34.f) * UIScale, bCur ? FLinearColor(0.85f, 0.55f, 0.1f, 0.75f) : FLinearColor(0.f, 0.f, 0.f, 0.4f));
+		Slot.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Slot);
+		Text(FString::Printf(TEXT("%d %s"), i + 1, FWeaponSpec::Get(Arsenal.GetWeaponInSlot(i)).Name).Left(9), P + FVector2D(55.f, 17.f) * UIScale, 0.6f, bCur ? FLinearColor::White : White);
+	}
 
 	if (GM)
 	{
 		Text(FString::Printf(TEXT("Creatures: %d    Defeated: %d"), GM->GetAliveEnemies(), GM->GetKills()), FVector2D(W * 0.5f, 40.f * UIScale), 1.1f, White);
+		// Money: $100 per creature.
+		Text(FString::Printf(TEXT("$ %d"), GM->GetDollars()), FVector2D(W * 0.5f, 92.f * UIScale), 1.4f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
+	}
+	if (const AWeaponPickup* Pickup = C->GetPickupInReach())
+	{
+		const AFPSPlayerController* PC = Cast<AFPSPlayerController>(PlayerOwner);
+		if (!PC || !PC->UsesTouchUI())
+		{
+			Text(FString::Printf(TEXT("E: TAKE %s"), FWeaponSpec::Get(Pickup->GetWeapon()).Name), FVector2D(W * 0.5f, H * 0.66f), 1.4f, Accent);
+		}
 	}
 	if (C->IsSwimming())
 	{
@@ -224,6 +284,32 @@ void AFPSHUD::DrawTouchControls()
 	Circle(T.ReloadCenter(), T.SmallButtonRadius(), FLinearColor(0.f, 0.f, 0.f, 0.28f));
 	Ring(T.ReloadCenter(), T.SmallButtonRadius(), FLinearColor(1.f, 1.f, 1.f, 0.5f));
 	Text(TEXT("R"), T.ReloadCenter(), 1.1f, White);
+
+	Circle(T.SwitchCenter(), T.SmallButtonRadius(), FLinearColor(0.85f, 0.55f, 0.1f, T.HasRole(FTouchControls::ERole::Switch) ? 0.6f : 0.35f));
+	Ring(T.SwitchCenter(), T.SmallButtonRadius(), FLinearColor(1.f, 1.f, 1.f, 0.55f));
+	Text(TEXT("SWAP"), T.SwitchCenter(), 0.85f, White);
+
+	const AFPSCharacter* C = Cast<AFPSCharacter>(GetOwningPawn());
+	const bool bAiming = C && C->IsAiming();
+	Circle(T.AimCenter(), T.SmallButtonRadius(), bAiming ? FLinearColor(0.2f, 0.6f, 0.95f, 0.6f) : FLinearColor(0.f, 0.f, 0.f, 0.28f));
+	Ring(T.AimCenter(), T.SmallButtonRadius(), FLinearColor(1.f, 1.f, 1.f, 0.55f));
+	Text(TEXT("AIM"), T.AimCenter(), 0.9f, White);
+
+	// Big TAKE button while a weapon on the ground is in reach.
+	if (const AWeaponPickup* Pickup = C ? C->GetPickupInReach() : nullptr)
+	{
+		const FBox2D R = T.TakeRect();
+		const bool bDown = T.HasRole(FTouchControls::ERole::Take);
+		FCanvasTileItem Tile(R.Min, R.GetSize(), bDown ? FLinearColor(1.f, 0.7f, 0.15f, 0.9f) : FLinearColor(0.85f, 0.55f, 0.1f, 0.8f));
+		Tile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tile);
+		FCanvasBoxItem Border(R.Min, R.GetSize());
+		Border.SetColor(FLinearColor::White);
+		Border.LineThickness = 4.f;
+		Canvas->DrawItem(Border);
+		Text(TEXT("TAKE"), R.GetCenter() - FVector2D(0.f, R.GetSize().Y * 0.17f), 2.2f, FLinearColor::White);
+		Text(FWeaponSpec::Get(Pickup->GetWeapon()).Name, R.GetCenter() + FVector2D(0.f, R.GetSize().Y * 0.28f), 0.9f, FLinearColor::White);
+	}
 }
 
 void AFPSHUD::DrawMenu()

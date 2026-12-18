@@ -60,6 +60,9 @@ void AFPSPlayerController::SetupInputComponent()
 	JumpAction = MakeAction(this, TEXT("Jump"), EInputActionValueType::Boolean);
 	FireAction = MakeAction(this, TEXT("Fire"), EInputActionValueType::Boolean);
 	ReloadAction = MakeAction(this, TEXT("Reload"), EInputActionValueType::Boolean);
+	SwitchAction = MakeAction(this, TEXT("SwitchWeapon"), EInputActionValueType::Boolean);
+	AimAction = MakeAction(this, TEXT("Aim"), EInputActionValueType::Boolean);
+	TakeAction = MakeAction(this, TEXT("Take"), EInputActionValueType::Boolean);
 	ClickAction = MakeAction(this, TEXT("Click"), EInputActionValueType::Boolean);
 
 	// WASD -> Axis2D (X = right, Y = forward).
@@ -82,6 +85,24 @@ void AFPSPlayerController::SetupInputComponent()
 	Mapping->MapKey(FireAction, EKeys::Gamepad_RightTrigger);
 	Mapping->MapKey(ReloadAction, EKeys::R);
 	Mapping->MapKey(ReloadAction, EKeys::Gamepad_FaceButton_Left);
+	// Weapons: Q / mouse wheel / gamepad Y cycle; 1-4 pick directly.
+	Mapping->MapKey(SwitchAction, EKeys::Q);
+	Mapping->MapKey(SwitchAction, EKeys::MouseScrollDown);
+	Mapping->MapKey(SwitchAction, EKeys::MouseScrollUp);
+	Mapping->MapKey(SwitchAction, EKeys::Gamepad_FaceButton_Top);
+	// Aim: hold right mouse / left trigger. Take a weapon off the ground: E / gamepad B.
+	Mapping->MapKey(AimAction, EKeys::RightMouseButton);
+	Mapping->MapKey(AimAction, EKeys::Gamepad_LeftTrigger);
+	Mapping->MapKey(TakeAction, EKeys::E);
+	Mapping->MapKey(TakeAction, EKeys::Gamepad_FaceButton_Right);
+	const FKey SlotKeys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four };
+	SlotActions.Reset();
+	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
+	{
+		UInputAction* A = MakeAction(this, *FString::Printf(TEXT("Weapon%d"), i + 1), EInputActionValueType::Boolean);
+		Mapping->MapKey(A, SlotKeys[i]);
+		SlotActions.Add(A);
+	}
 	Mapping->MapKey(ClickAction, EKeys::LeftMouseButton);
 	Mapping->MapKey(ClickAction, EKeys::Gamepad_Special_Right);
 	Mapping->MapKey(ClickAction, EKeys::Enter);
@@ -101,6 +122,14 @@ void AFPSPlayerController::SetupInputComponent()
 	EIC->BindAction(FireAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnFireStarted);
 	EIC->BindAction(FireAction, ETriggerEvent::Completed, this, &AFPSPlayerController::OnFireCompleted);
 	EIC->BindAction(ReloadAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnReload);
+	EIC->BindAction(SwitchAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnSwitchWeapon);
+	EIC->BindAction(AimAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnAimStarted);
+	EIC->BindAction(AimAction, ETriggerEvent::Completed, this, &AFPSPlayerController::OnAimCompleted);
+	EIC->BindAction(TakeAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnTake);
+	for (int32 i = 0; i < SlotActions.Num(); ++i)
+	{
+		EIC->BindAction(SlotActions[i], ETriggerEvent::Started, this, &AFPSPlayerController::OnSelectWeapon, i);
+	}
 	EIC->BindAction(ClickAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnClick);
 }
 
@@ -172,6 +201,46 @@ void AFPSPlayerController::OnReload()
 	if (AFPSCharacter* C = GetPawn<AFPSCharacter>(); C && !bMenu)
 	{
 		C->Reload();
+	}
+}
+
+void AFPSPlayerController::OnSwitchWeapon()
+{
+	if (AFPSCharacter* C = GetPawn<AFPSCharacter>(); C && !bMenu)
+	{
+		C->SwitchWeapon();
+	}
+}
+
+void AFPSPlayerController::OnSelectWeapon(int32 Slot)
+{
+	if (AFPSCharacter* C = GetPawn<AFPSCharacter>(); C && !bMenu)
+	{
+		C->SelectSlot(Slot);
+	}
+}
+
+void AFPSPlayerController::OnAimStarted()
+{
+	if (AFPSCharacter* C = GetPawn<AFPSCharacter>(); C && !bMenu)
+	{
+		C->SetAiming(true);
+	}
+}
+
+void AFPSPlayerController::OnAimCompleted()
+{
+	if (AFPSCharacter* C = GetPawn<AFPSCharacter>())
+	{
+		C->SetAiming(false);
+	}
+}
+
+void AFPSPlayerController::OnTake()
+{
+	if (AFPSCharacter* C = GetPawn<AFPSCharacter>(); C && !bMenu)
+	{
+		C->TakePickup();
 	}
 }
 
@@ -278,6 +347,19 @@ void AFPSPlayerController::PlayerTick(float DeltaTime)
 	if (Touch.ConsumeReload())
 	{
 		C->Reload();
+	}
+	if (Touch.ConsumeSwitch())
+	{
+		C->SwitchWeapon();
+	}
+	if (Touch.ConsumeAim())
+	{
+		C->ToggleAim();
+	}
+	Touch.SetTakeAvailable(C->GetPickupInReach() != nullptr);
+	if (Touch.ConsumeTake())
+	{
+		C->TakePickup();
 	}
 	bTouchFire = Touch.IsFireHeld();
 	C->SetFiring(bMouseFire || bTouchFire);

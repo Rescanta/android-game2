@@ -6,7 +6,12 @@ void FTouchControls::TouchBegin(int32 Id, const FVector2D& Pos)
 	T.Start = Pos;
 	T.Last = Pos;
 	// Buttons first (generous hit areas: 1.25x the drawn radius), then the stick zone, then look.
-	if (FVector2D::Distance(Pos, FireCenter()) < FireRadius() * 1.25f)
+	if (bTakeAvailable && TakeRect().ExpandBy(Viewport.Y * 0.02f).IsInsideOrOn(Pos))
+	{
+		T.Role = ERole::Take;
+		bTakePending = true;
+	}
+	else if (FVector2D::Distance(Pos, FireCenter()) < FireRadius() * 1.25f)
 	{
 		T.Role = ERole::Fire;
 	}
@@ -19,6 +24,16 @@ void FTouchControls::TouchBegin(int32 Id, const FVector2D& Pos)
 	{
 		T.Role = ERole::Reload;
 		bReloadPending = true;
+	}
+	else if (FVector2D::Distance(Pos, SwitchCenter()) < SmallButtonRadius() * 1.3f)
+	{
+		T.Role = ERole::Switch;
+		bSwitchPending = true;
+	}
+	else if (FVector2D::Distance(Pos, AimCenter()) < SmallButtonRadius() * 1.3f)
+	{
+		T.Role = ERole::Aim;
+		bAimPending = true;
 	}
 	else if (Pos.X < StickZoneMaxX() && !IsStickActive())
 	{
@@ -144,5 +159,26 @@ bool FTouchControls::ConsumeReload()
 {
 	const bool b = bReloadPending;
 	bReloadPending = false;
+	return b;
+}
+
+bool FTouchControls::ConsumeSwitch()
+{
+	const bool b = bSwitchPending;
+	bSwitchPending = false;
+	return b;
+}
+
+bool FTouchControls::ConsumeAim()
+{
+	const bool b = bAimPending;
+	bAimPending = false;
+	return b;
+}
+
+bool FTouchControls::ConsumeTake()
+{
+	const bool b = bTakePending;
+	bTakePending = false;
 	return b;
 }

@@ -1,0 +1,42 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Player/Weapons.h"
+
+class AActor;
+class UMaterialInterface;
+class USceneComponent;
+class UStaticMesh;
+class UStaticMeshComponent;
+
+/** Meshes + materials the weapon models are made of (engine primitives, procedural materials). */
+struct ANDROIDGAME2_API FWeaponModelKit
+{
+	UStaticMesh* Cube = nullptr;
+	UStaticMesh* Cyl = nullptr;
+	UStaticMesh* Sphere = nullptr;
+	UMaterialInterface* Metal = nullptr;
+	UMaterialInterface* Wood = nullptr;
+	UMaterialInterface* Flash = nullptr;
+	UMaterialInterface* Glow = nullptr;  // electric blue-white (shock gun)
+	UMaterialInterface* Red = nullptr;   // flat red paint (blaster)
+	UMaterialInterface* RedGlow = nullptr; // bright red glow (blaster core, its blast)
+
+	/** Loads the assets; Glow is a dynamic instance owned by Outer. */
+	static FWeaponModelKit Load(UObject* Outer);
+	bool IsValid() const { return Cube && Cyl && Sphere; }
+};
+
+/** Weapon models made of primitives, shared by the first-person view and the pick-ups on the ground. */
+namespace WeaponModels
+{
+	/** One part: Mesh scaled to SizeCm, no collision, no shadow. */
+	ANDROIDGAME2_API UStaticMeshComponent* AddPart(AActor* Owner, USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Mat,
+		const FVector& Loc, const FVector& SizeCm, const FRotator& Rot = FRotator::ZeroRotator);
+	/** Builds the weapon under Root (X forward, cm, grip at the origin). */
+	ANDROIDGAME2_API void Build(AActor* Owner, USceneComponent* Root, EWeapon Weapon, const FWeaponModelKit& Kit);
+	/** Muzzle position in the model's space. */
+	ANDROIDGAME2_API FVector MuzzleOffset(EWeapon Weapon);
+	/** Where the model sits relative to the first-person gun anchor (long guns further back). */
+	ANDROIDGAME2_API FVector ViewOffset(EWeapon Weapon);
+}

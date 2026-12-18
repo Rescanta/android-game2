@@ -39,6 +39,8 @@ public:
 
 	ELakeMatchState GetMatchState() const { return MatchState; }
 	int32 GetKills() const { return Kills; }
+	/** Dollars earned this game (Rewards::DollarsPerKill per creature). */
+	int32 GetDollars() const { return Dollars; }
 	int32 GetAliveEnemies() const;
 	/** Seconds since the player died (menu appears after a short pause). */
 	float GetTimeDead() const { return MatchState == ELakeMatchState::Dead ? GetWorld()->GetTimeSeconds() - DeathTime : 0.f; }
@@ -46,6 +48,8 @@ public:
 
 private:
 	bool SpawnEnemy();
+	/** The sniper rifle and the red blaster lying on the grass near the player spawn. */
+	void SpawnPickups();
 	void ShowMenuCamera(APlayerController* PC);
 
 	UPROPERTY(Transient)
@@ -57,6 +61,7 @@ private:
 	ELakeMatchState MatchState = ELakeMatchState::Menu;
 	bool bAutoStart = false;
 	int32 Kills = 0;
+	int32 Dollars = 0;
 	float SinceSpawn = 0.f;
 	float DeathTime = 0.f;
 	float MenuPan = 0.f;

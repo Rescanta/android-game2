@@ -4,6 +4,7 @@
 #include "Camera/CameraComponent.h"
 #include "Enemy/EnemyCreature.h"
 #include "Game/LakeShotDirector.h"
+#include "Game/Rewards.h"
 #include "Game/SpawnRules.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
@@ -13,6 +14,7 @@
 #include "UnrealClient.h"
 #include "Player/FPSCharacter.h"
 #include "Player/FPSPlayerController.h"
+#include "Player/WeaponPickup.h"
 #include "UI/FPSHUD.h"
 #include "World/LakeWorld.h"
 
@@ -103,6 +105,8 @@ void ALakeGameMode::StartNewGame()
 	}
 	MatchState = ELakeMatchState::Playing;
 	Kills = 0;
+	Dollars = 0;
+	SpawnPickups();
 	SinceSpawn = 0.f;
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
@@ -209,9 +213,40 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	}
 }
 
+void ALakeGameMode::SpawnPickups()
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake)
+	{
+		return;
+	}
+	// On the grass a few steps ahead of where the player starts: sniper rifle to the right, red blaster to the left.
+	const FTransform Spawn = Lake->GetPlayerSpawnTransform();
+	const FVector Ahead = Spawn.GetRotation().GetForwardVector(), Right = Spawn.GetRotation().GetRightVector();
+	const TPair<EWeapon, float> Pickups[] = { { EWeapon::Sniper, 150.f }, { EWeapon::Blaster, -150.f } };
+	for (const TPair<EWeapon, float>& Item : Pickups)
+	{
+		FVector P = Spawn.GetLocation() + Ahead * 380.f + Right * Item.Value;
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(PickupGround), false);
+		if (GetWorld()->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 400.f), P - FVector(0, 0, 1500.f), ECC_WorldStatic, Params))
+		{
+			P = Hit.ImpactPoint;
+		}
+		FActorSpawnParameters SP;
+		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (AWeaponPickup* Pickup = GetWorld()->SpawnActor<AWeaponPickup>(AWeaponPickup::StaticClass(), P, Spawn.Rotator(), SP))
+		{
+			Pickup->SetWeapon(Item.Key);
+			UE_LOG(LogLakeGame, Log, TEXT("%s lies at %s"), FWeaponSpec::Get(Item.Key).Name, *P.ToString());
+		}
+	}
+}
+
 void ALakeGameMode::OnEnemyKilled(AEnemyCreature* Enemy)
 {
 	++Kills;
+	Dollars += Rewards::DollarsPerKill;
 }
 
 void ALakeGameMode::OnPlayerDied()

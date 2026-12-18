@@ -7,9 +7,11 @@
 #include "Enemy/EnemyNav.h"
 #include "Materials/MaterialInterface.h"
 #include "Game/BuildInfo.h"
+#include "Game/Rewards.h"
 #include "Game/SpawnRules.h"
 #include "Player/FPSCharacter.h"
 #include "Player/TouchControls.h"
+#include "Player/Weapons.h"
 #include "UI/FpsCounter.h"
 #include "World/LakeTerrain.h"
 
@@ -221,6 +223,30 @@ bool FTouchControlsTest::RunTest(const FString& Parameters)
 	T.TouchEnd(0);
 	TestEqual(TEXT("Stick released = no move"), T.GetMove(), FVector2D::ZeroVector);
 
+	// SWAP (weapon) button: one switch per press, and it doesn't overlap the fire button.
+	T.TouchBegin(4, T.SwitchCenter());
+	TestTrue(TEXT("Swap press"), T.ConsumeSwitch());
+	TestFalse(TEXT("Swap consumed"), T.ConsumeSwitch());
+	TestFalse(TEXT("Swap is not fire"), T.IsFireHeld());
+	T.TouchEnd(4);
+	T.TouchBegin(5, T.AimCenter());
+	TestTrue(TEXT("Aim press"), T.ConsumeAim());
+	TestFalse(TEXT("Aim is not fire"), T.IsFireHeld());
+	T.TouchEnd(5);
+	TestTrue(TEXT("Aim clear of fire"), FVector2D::Distance(T.AimCenter(), T.FireCenter()) > T.FireRadius() * 1.25f + T.SmallButtonRadius() * 1.3f);
+	// TAKE only while a pick-up is in reach; it's big.
+	T.TouchBegin(6, T.TakeRect().GetCenter());
+	TestFalse(TEXT("No TAKE without a pick-up"), T.ConsumeTake());
+	T.TouchEnd(6);
+	T.SetTakeAvailable(true);
+	T.TouchBegin(6, T.TakeRect().GetCenter());
+	TestTrue(TEXT("TAKE press"), T.ConsumeTake());
+	T.TouchEnd(6);
+	TestTrue(TEXT("TAKE is very big"), T.TakeRect().GetSize().Y >= 2.f * T.SmallButtonRadius() && T.TakeRect().GetSize().X >= 400.f);
+	TestFalse(TEXT("TAKE clear of fire"), T.TakeRect().ExpandBy(T.FireRadius() * 1.25f).IsInsideOrOn(T.FireCenter()));
+	T.SetTakeAvailable(false);
+	TestTrue(TEXT("Swap clear of fire"), FVector2D::Distance(T.SwitchCenter(), T.FireCenter()) > T.FireRadius() * 1.25f + T.SmallButtonRadius() * 1.3f);
+
 	// Buttons are big enough for thumbs (>= 96 px at 1080 px tall).
 	TestTrue(TEXT("Fire button size"), T.FireRadius() * 2.f >= 96.f);
 	TestTrue(TEXT("Small button size"), T.SmallButtonRadius() * 2.f >= 96.f);
@@ -248,6 +274,92 @@ bool FRifleTest::RunTest(const FString& Parameters)
 	R.Tick(R.ReloadTime + 0.01f);
 	TestEqual(TEXT("Reload refills"), R.Ammo, R.MagazineSize);
 	TestFalse(TEXT("No reload when full"), R.StartReload());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWeaponsTest, "AndroidGame2.Player.Weapons", TestFlags)
+bool FWeaponsTest::RunTest(const FString& Parameters)
+{
+	TestEqual(TEXT("At most 4 weapons carried"), FArsenal::MaxWeapons, 4);
+	TestEqual(TEXT("Player walks 1.5x the old 480"), AFPSCharacter::WalkSpeed, 480.f * 1.5f);
+
+	FArsenal A;
+	TestTrue(TEXT("Starts with the pistol"), A.GetCurrent() == EWeapon::Pistol);
+	TestFalse(TEXT("Sniper not carried at the start"), A.Has(EWeapon::Sniper));
+	TestEqual(TEXT("Pistol magazine from its spec"), A.State().MagazineSize, 12);
+	A.State().TryFire();
+	A.SwitchNext();
+	TestTrue(TEXT("Second weapon: shock gun"), A.GetCurrent() == EWeapon::Shock);
+	TestFalse(TEXT("Can't fire while bringing it up"), A.State().TryFire());
+	A.Tick(FArsenal::SwitchTime + 0.01f);
+	TestTrue(TEXT("Fires after the switch"), A.State().TryFire());
+	A.SwitchNext();
+	TestTrue(TEXT("Third: shotgun"), A.GetCurrent() == EWeapon::Shotgun);
+	A.SwitchNext();
+	TestTrue(TEXT("Fourth: knife"), A.GetCurrent() == EWeapon::Knife);
+	A.SwitchNext();
+	TestTrue(TEXT("Wraps to the pistol"), A.GetCurrent() == EWeapon::Pistol);
+	TestEqual(TEXT("Each weapon keeps its own ammo"), A.State().Ammo, 11);
+
+	// Shock gun hits a wide cone; shotgun fires a spread of pellets; knife is short-range melee without ammo.
+	const FWeaponSpec& Shock = FWeaponSpec::Get(EWeapon::Shock);
+	TestTrue(TEXT("Shock is a wide cone"), Shock.IsCone() && Shock.ConeHalfAngleDegrees >= 10.f);
+	const FWeaponSpec& Shotgun = FWeaponSpec::Get(EWeapon::Shotgun);
+	TestTrue(TEXT("Shotgun pellets spread"), Shotgun.Pellets > 1 && Shotgun.SpreadDegrees > 0.f);
+	TestTrue(TEXT("Shotgun out-damages a pistol shot up close"), Shotgun.Pellets * Shotgun.Damage > FWeaponSpec::Get(EWeapon::Pistol).Damage * 2.f);
+	const FWeaponSpec& Knife = FWeaponSpec::Get(EWeapon::Knife);
+	TestTrue(TEXT("Knife is melee"), Knife.IsMelee() && Knife.RangeCm < 400.f);
+	TestFalse(TEXT("Knife can't aim"), Knife.CanAim());
+	const FWeaponSpec& Sniper = FWeaponSpec::Get(EWeapon::Sniper);
+	TestTrue(TEXT("Sniper aims through a scope with strong zoom"), Sniper.bScope && Sniper.AimFov <= 25.f);
+	TestTrue(TEXT("Sniper one-shots a creature (100 hp)"), Sniper.Damage >= 100.f);
+	TestTrue(TEXT("Guns can aim"), FWeaponSpec::Get(EWeapon::Pistol).CanAim() && Shotgun.CanAim() && Shock.CanAim());
+
+	A.SelectSlot(3);
+	A.Tick(1.f);
+	for (int32 i = 0; i < 50; ++i)
+	{
+		A.Tick(Knife.FireInterval);
+		TestTrue(TEXT("Knife never runs dry"), A.State().TryFire());
+	}
+	TestFalse(TEXT("Knife has no reload"), A.State().StartReload());
+
+	// Switching away cancels a reload.
+	A.SelectSlot(2);
+	A.Tick(1.f);
+	A.State().TryFire();
+	TestTrue(TEXT("Shotgun reloads"), A.State().StartReload());
+	A.SelectSlot(0);
+	TestFalse(TEXT("Reload cancelled by switching"), A.StateOfSlot(2).IsReloading());
+
+	// Taking the sniper off the ground replaces the weapon in hand (still 4 carried) and returns the dropped one.
+	A.SelectSlot(1);
+	const EWeapon Dropped = A.TakeWeapon(EWeapon::Sniper);
+	TestTrue(TEXT("Shock gun dropped"), Dropped == EWeapon::Shock);
+	TestTrue(TEXT("Sniper now in hand"), A.GetCurrent() == EWeapon::Sniper && A.GetSlot() == 1);
+	TestFalse(TEXT("Shock gun no longer carried"), A.Has(EWeapon::Shock));
+	TestEqual(TEXT("Sniper fully loaded"), A.State().Ammo, Sniper.MagazineSize);
+	TestTrue(TEXT("Other slots untouched"), A.GetWeaponInSlot(0) == EWeapon::Pistol && A.GetWeaponInSlot(2) == EWeapon::Shotgun && A.GetWeaponInSlot(3) == EWeapon::Knife);
+
+	// Blaster: explosive, and throws the shooter ~5 m away from the aim (straight up when aiming down).
+	const FWeaponSpec& Blaster = FWeaponSpec::Get(EWeapon::Blaster);
+	TestTrue(TEXT("Blaster explodes"), Blaster.BlastRadiusCm > 200.f && Blaster.BlastDamage > 0.f && Blaster.Damage >= 100.f);
+	const FVector Up = Blaster.KnockbackVelocity(FVector(0, 0, -1));
+	const float Height = FMath::Square(Up.Z) / (2.f * 980.f);
+	TestTrue(TEXT("Aiming down launches ~5 m up"), Up.Z > 0.f && Height > 400.f && Height < 650.f);
+	const FVector Back = Blaster.KnockbackVelocity(FVector(1, 0, 0));
+	TestTrue(TEXT("Aiming ahead throws backwards and a bit up"), Back.X < -800.f && Back.Z > 0.f);
+	const float Flight = 2.f * Back.Z / 980.f;
+	TestTrue(TEXT("... about 5 m back"), -Back.X * Flight > 400.f && -Back.X * Flight < 800.f);
+	TestTrue(TEXT("Other guns don't kick you around"), FWeaponSpec::Get(EWeapon::Pistol).KnockbackVelocity(FVector(1, 0, 0)).IsZero());
+
+	// The TAKE button appears only close to the weapon.
+	TestTrue(TEXT("In reach next to it"), PickupRules::InReach(FVector(100, 0, 90), FVector::ZeroVector));
+	TestFalse(TEXT("Out of reach 5 m away"), PickupRules::InReach(FVector(500, 0, 90), FVector::ZeroVector));
+
+	// Money.
+	TestEqual(TEXT("$100 per creature"), Rewards::DollarsPerKill, 100);
+	TestEqual(TEXT("3 kills = $300"), Rewards::DollarsForKills(3), 300);
 	return true;
 }
 

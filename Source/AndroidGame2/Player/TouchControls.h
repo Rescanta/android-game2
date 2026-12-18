@@ -6,13 +6,14 @@
  * Touch-screen FPS controls as plain C++ (no engine objects, so it is unit tested):
  *  - left part of the screen: a floating move stick that appears where the thumb lands,
  *  - anywhere else: drag to look,
- *  - FIRE button (bottom right; dragging on it also aims), JUMP button, RELOAD button.
+ *  - FIRE button (bottom right; dragging on it also aims), JUMP button, RELOAD button, SWAP (weapon) button above FIRE,
+ *    AIM toggle left of FIRE, and a big TAKE button (only while a weapon on the ground is in reach).
  * Positions are in viewport pixels, origin top-left.
  */
 class ANDROIDGAME2_API FTouchControls
 {
 public:
-	enum class ERole : uint8 { None, Stick, Look, Fire, Jump, Reload };
+	enum class ERole : uint8 { None, Stick, Look, Fire, Jump, Reload, Switch, Aim, Take };
 
 	void SetViewport(const FVector2D& InSize) { Viewport = InSize; }
 	const FVector2D& GetViewport() const { return Viewport; }
@@ -32,6 +33,15 @@ public:
 	/** True once per jump press. */
 	bool ConsumeJump();
 	bool ConsumeReload();
+	/** True once per SWAP press. */
+	bool ConsumeSwitch();
+	/** True once per AIM press (it toggles aiming). */
+	bool ConsumeAim();
+	/** True once per TAKE press. */
+	bool ConsumeTake();
+	/** The TAKE button only exists while a pick-up is in reach (set every frame by the controller). */
+	void SetTakeAvailable(bool bAvailable) { bTakeAvailable = bAvailable; }
+	bool IsTakeAvailable() const { return bTakeAvailable; }
 
 	// Layout (pixels), also used by the HUD to draw the controls.
 	float StickRadius() const { return Viewport.Y * 0.13f; }
@@ -40,6 +50,14 @@ public:
 	float FireRadius() const { return Viewport.Y * 0.115f; }
 	FVector2D JumpCenter() const { return FVector2D(Viewport.X - Viewport.Y * 0.12f, Viewport.Y * 0.9f); }
 	FVector2D ReloadCenter() const { return FVector2D(Viewport.X - Viewport.Y * 0.42f, Viewport.Y * 0.88f); }
+	FVector2D SwitchCenter() const { return FVector2D(Viewport.X - Viewport.Y * 0.14f, Viewport.Y * 0.4f); }
+	FVector2D AimCenter() const { return FVector2D(Viewport.X - Viewport.Y * 0.45f, Viewport.Y * 0.58f); }
+	/** Big TAKE button in the lower middle of the screen. */
+	FBox2D TakeRect() const
+	{
+		const FVector2D C(Viewport.X * 0.5f, Viewport.Y * 0.66f), Half(Viewport.Y * 0.26f, Viewport.Y * 0.1f);
+		return FBox2D(C - Half, C + Half);
+	}
 	float SmallButtonRadius() const { return Viewport.Y * 0.075f; }
 	/** Where the stick base is drawn when the left thumb is not down. */
 	FVector2D StickRestCenter() const { return FVector2D(Viewport.Y * 0.26f, Viewport.Y * 0.72f); }
@@ -63,4 +81,8 @@ private:
 	FVector2D PendingLook = FVector2D::ZeroVector;
 	bool bJumpPending = false;
 	bool bReloadPending = false;
+	bool bSwitchPending = false;
+	bool bAimPending = false;
+	bool bTakePending = false;
+	bool bTakeAvailable = false;
 };

@@ -18,7 +18,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogLakeWorld, Log, All);
 
 namespace
 {
+#ifndef ANDROIDGAME2_LAKE_METRES
+#define ANDROIDGAME2_LAKE_METRES // both World/*.cpp define it; unity builds may put them in one file
 	constexpr float M = 100.f; // metres -> cm
+#endif
 
 	template <typename T>
 	T* LoadAsset(const TCHAR* Path)
