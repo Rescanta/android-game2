@@ -99,6 +99,19 @@ def import_meshes():
 			sm_sub.add_simple_collisions(mesh, unreal.ScriptCollisionShapeType.BOX)
 		elif name.startswith("SM_Rock"):
 			sm_sub.add_simple_collisions(mesh, unreal.ScriptCollisionShapeType.NDOP18)
+		if name.startswith("SM_QT_"):
+			# Downloaded trees: simpler versions further away (LOD1 half, LOD2 a fifth, LOD3 a fifteenth of the
+			# triangles), switched by how big the tree is on screen.
+			opts = unreal.StaticMeshReductionOptions()
+			opts.set_editor_property("auto_compute_lod_screen_size", False)
+			levels = []
+			for pct, screen in ((1.0, 1.0), (0.5, 0.45), (0.2, 0.2), (0.07, 0.08)):
+				r = unreal.StaticMeshReductionSettings()
+				r.set_editor_property("percent_triangles", pct)
+				r.set_editor_property("screen_size", screen)
+				levels.append(r)
+			opts.set_editor_property("reduction_settings", levels)
+			sm_sub.set_lods(mesh, opts)
 		meshes[name] = mesh
 	# Interchange may create placeholder materials for the glTF files; they are unused (components override).
 	log("meshes: %d" % len(meshes))
@@ -321,6 +334,43 @@ return float3(dir * sway * Wind * k, -f * Sink - k * Wind * 0.25 * sway * gust);
 	return m
 
 
+def material_foliage():
+	"""Leaves of the downloaded trees: alpha-masked leaf cards, two-sided, Tex x Tint, with a gentle flutter in the
+	wind (vertex shader, travelling phase so neighbouring leaves don't move in step)."""
+	m = new_asset("M_Foliage", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+	m.set_editor_property("two_sided", True)
+	m.set_editor_property("used_with_instanced_static_meshes", True)
+	m.set_editor_property("opacity_mask_clip_value", 0.45)
+	tex = expr(m, unreal.MaterialExpressionTextureSampleParameter2D, -900, 0, parameter_name="Tex")
+	tint = vector(m, "Tint", (1, 1, 1, 1), -900, 250)
+	rnd = expr(m, unreal.MaterialExpressionPerInstanceRandom, -900, 400)
+	var = custom(m, "return T.rgb * (0.85 + 0.3 * R);", ["T", "R"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -600, 300)
+	connect(tint, "", var, "T")
+	connect(rnd, "", var, "R")
+	mul = expr(m, unreal.MaterialExpressionMultiply, -350, 100)
+	connect(tex, "RGB", mul, "A")
+	connect(var, "", mul, "B")
+	mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
+	mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+	rough = expr(m, unreal.MaterialExpressionConstant, -350, 300, r=0.8)
+	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+	# No specular: leaf cards seen edge-on picked up a white sky sheen.
+	spec = expr(m, unreal.MaterialExpressionConstant, -350, 400, r=0.0)
+	mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+	wp = expr(m, unreal.MaterialExpressionWorldPosition, -900, 600)
+	wp.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+	t = expr(m, unreal.MaterialExpressionTime, -900, 700)
+	off = custom(m, """float ph = dot(P.xyz, float3(0.011, 0.007, 0.013));
+float s = sin(T * 2.1 + ph) * 0.6 + sin(T * 3.3 + ph * 1.7) * 0.4;
+return float3(s * 4.0, s * 3.0, s * 1.5);""", ["P", "T"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -600, 650)
+	connect(wp, "", off, "P")
+	connect(t, "", off, "T")
+	mel.connect_material_property(off, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+	mel.recompile_material(m)
+	return m
+
+
 def material_mesh_tex(textures):
 	"""Opaque lit using the mesh UVs (for moving things: creature, gun, spears)."""
 	m = new_asset("M_MeshTex", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
@@ -346,6 +396,8 @@ def material_mesh_tex(textures):
 	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
 	metal = scalar(m, "Metallic", 0.0, -400, 450)
 	mel.connect_material_property(metal, "", unreal.MaterialProperty.MP_METALLIC)
+	spec = scalar(m, "Specular", 0.5, -400, 550)
+	mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
 	mel.recompile_material(m)
 	return m
 
@@ -584,6 +636,7 @@ def build_materials(tx):
 	emissive = material_emissive()
 	material_outline()
 	face_outline = material_face_outline(tx)
+	foliage = material_foliage()
 
 	def w(name, tex, tile, rough=0.85, a=(1, 1, 1, 1), b=None, metallic=0.0):
 		instance(name, world, {"Tex": tx[tex]}, {"TileSize": tile, "Roughness": rough, "Metallic": metallic},
@@ -637,6 +690,16 @@ def build_materials(tx):
 	# The thrown spear glows so it can be seen in flight (black bands use MI_Pupil).
 	instance("MI_SpearGlow", emissive, vectors={"Color": (6.0, 3.6, 0.9, 1.0)})
 	instance("MI_MuzzleFlash", emissive, vectors={"Color": (9.0, 6.0, 1.8, 1.0)})
+
+	# Downloaded trees (Quaternius Stylized Nature MegaKit): bark uses the mesh UVs, leaves are masked cards.
+	if "T_QT_Bark" in tx:
+		mesh_mi = lambda name, tex, tint: instance(name, mesh, {"Tex": tx[tex]}, {"Tiling": 1.0, "Roughness": 0.9, "Specular": 0.1}, {"Tint": tint})
+		mesh_mi("MI_QT_Bark", "T_QT_Bark", (1.05, 1.0, 0.95, 1))
+		mesh_mi("MI_QT_BarkTwisted", "T_QT_BarkTwisted", (1.1, 1.05, 1.0, 1))
+		instance("MI_QT_Leaves", foliage, {"Tex": tx["T_QT_Leaves"]}, vectors={"Tint": (1.0, 1.05, 0.9, 1)})
+		instance("MI_QT_Pine", foliage, {"Tex": tx["T_QT_Pine"]}, vectors={"Tint": (0.9, 1.0, 0.9, 1)})
+		# The twisted trees' grey leaves tinted as a pink blossom tree.
+		instance("MI_QT_Blossom", foliage, {"Tex": tx["T_QT_LeavesTwisted"]}, vectors={"Tint": (1.0, 0.48, 0.68, 1)})
 	log("materials done")
 
 

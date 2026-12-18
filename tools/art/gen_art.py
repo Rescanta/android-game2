@@ -498,6 +498,9 @@ def main():
 		tris["SM_Rock%d" % i] = mesh_rock(rng).write("SM_Rock%d" % i)
 	for k, v in tris.items():
 		print("%-16s %5d tris" % (k, v))
+	# Downloaded trees (Quaternius, CC0): lighter copies of the .glb files in SourceArt/ThirdParty/quaternius.
+	import thirdparty_trees
+	thirdparty_trees.main()
 	print("Wrote", OUT)
 
 

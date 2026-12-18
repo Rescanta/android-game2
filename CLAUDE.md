@@ -25,7 +25,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (explosive, knocks the shooter ~5 m back / up when aiming down): walk up -> big TAKE button -> it replaces the
   weapon in hand, the old one is left there (`AWeaponPickup`). AIM toggles zoom. Player walks 720 cm/s (1.5x).
 - Controls: floating left stick, drag to look, FIRE (drag also aims) / JUMP / R / SWAP / AIM buttons, TAKE when near a
-  weapon; WASD+mouse (Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: all art is procedural (see Content pipeline).
+  weapon; WASD+mouse (Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
+  Quaternius "Stylized Nature MegaKit" (CC0, `SourceArt/ThirdParty/quaternius/*.glb` in LFS -> `tools/art/thirdparty_trees.py`:
+  one mesh per tree, 512 px textures, LODs on import; leafy + pink blossom on the meadow, pines in front of the forest).
 
 ## Workflow (user's preferences)
 1. Make the change; `tools/test.sh` must pass (add/adjust automation tests for new behavior).

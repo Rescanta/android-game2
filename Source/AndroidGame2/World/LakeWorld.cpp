@@ -232,6 +232,20 @@ void ALakeWorld::LoadAssets()
 	CanopyTallMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_CanopyTall.SM_CanopyTall"));
 	CanopyFarMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_CanopyFar.SM_CanopyFar"));
 	BushMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_Bush.SM_Bush"));
+	auto LoadOptional = [](const FString& Name) -> UStaticMesh*
+	{
+		const FString Path = FString::Printf(TEXT("/Game/Lake/Meshes/%s.%s"), *Name, *Name);
+		return LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	};
+	NiceLeafy.Reset();
+	NicePine.Reset();
+	NiceTwisted.Reset();
+	for (int32 i = 1; i <= 5; ++i)
+	{
+		if (UStaticMesh* T = LoadOptional(FString::Printf(TEXT("SM_QT_Tree_%d"), i))) { NiceLeafy.Add(T); }
+		if (UStaticMesh* T = LoadOptional(FString::Printf(TEXT("SM_QT_Pine_%d"), i))) { NicePine.Add(T); }
+		if (UStaticMesh* T = LoadOptional(FString::Printf(TEXT("SM_QT_TwistedTree_%d"), i))) { NiceTwisted.Add(T); }
+	}
 	GrassMeshes.Reset();
 	for (int32 i = 0; i < 3; ++i)
 	{
@@ -258,6 +272,15 @@ void ALakeWorld::LoadAssets()
 	};
 	MatTerrain = Mat(TEXT("M_Terrain"));
 	MatWater = Mat(TEXT("M_Water"));
+	auto MatOptional = [](const TCHAR* Name)
+	{
+		return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Lake/Materials/%s.%s"), Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	};
+	MatNiceBark = MatOptional(TEXT("MI_QT_Bark"));
+	MatNiceBarkTwisted = MatOptional(TEXT("MI_QT_BarkTwisted"));
+	MatNiceLeaves = MatOptional(TEXT("MI_QT_Leaves"));
+	MatNicePine = MatOptional(TEXT("MI_QT_Pine"));
+	MatNiceBlossom = MatOptional(TEXT("MI_QT_Blossom"));
 	MatBark = Mat(TEXT("MI_Bark"));
 	MatLeaves = Mat(TEXT("MI_Leaves"));
 	MatLeavesFar = Mat(TEXT("MI_LeavesFar"));
@@ -556,6 +579,25 @@ void ALakeWorld::BuildVegetation()
 	FRandomStream Rng(Seed);
 	const FLakeTerrain::FFrame Yard = Terrain.YardFrame();
 
+	// Downloaded trees (each tree one mesh: bark + leaves, LODs further away), one instanced component per model.
+	// Kinds: 0 leafy meadow tree, 1 pink blossom (twisted tree), 2 pine (in front of the forest wall).
+	const bool bNice = NiceLeafy.Num() > 0 && NicePine.Num() > 0 && NiceTwisted.Num() > 0 && MatNiceBark && MatNiceLeaves;
+	TMap<UStaticMesh*, TArray<FTransform>> NiceT;
+	TArray<FTransform> TrunkCollideT; // invisible trunks so the player and creatures bump into the trees
+	int32 NiceCount = 0;
+	auto AddNiceTree = [&](const FVector2D& P, int32 Kind)
+	{
+		const TArray<TObjectPtr<UStaticMesh>>& Pool = Kind == 0 ? NiceLeafy : (Kind == 1 ? NiceTwisted : NicePine);
+		UStaticMesh* Mesh = Pool[Rng.RandRange(0, Pool.Num() - 1)];
+		// Models are ~7-9 m (leafy, pine) and ~16-19 m (twisted) tall.
+		const float Scale = Kind == 0 ? Rng.FRandRange(1.0f, 1.45f) : (Kind == 1 ? Rng.FRandRange(0.5f, 0.65f) : Rng.FRandRange(1.3f, 1.8f));
+		const FQuat Yaw = YawQuat(Rng.FRandRange(0.f, 360.f));
+		const FVector Base = GroundPoint(P, -0.1f);
+		NiceT.FindOrAdd(Mesh).Add(FTransform(Yaw, Base, FVector(Scale)));
+		TrunkCollideT.Add(FTransform(Yaw, Base, FVector(0.35f * Scale, 0.35f * Scale, 3.f)));
+		++NiceCount;
+	};
+
 	// Broadleaf tree: short visible trunk, big canopy; forest trees get extra lower foliage so the forest reads as
 	// a solid leafy wall (like the far shore in the video) instead of canopies on poles.
 	auto AddTree = [&](const FVector2D& P, float Height, float CanopyRadius, bool bLowFoliage = false)
@@ -651,7 +693,14 @@ void ALakeWorld::BuildVegetation()
 				const float R = Rng.FRand();
 				if (S > 7.f && R < 0.035f)
 				{
-					AddTree(P, Rng.FRandRange(8.f, 13.f), Rng.FRandRange(2.8f, 4.f));
+					if (bNice)
+					{
+						AddNiceTree(P, Rng.FRand() < 0.25f ? 1 : 0);
+					}
+					else
+					{
+						AddTree(P, Rng.FRandRange(8.f, 13.f), Rng.FRandRange(2.8f, 4.f));
+					}
 				}
 				else if (R < 0.065f)
 				{
@@ -669,7 +718,14 @@ void ALakeWorld::BuildVegetation()
 				const float R = Rng.FRand();
 				if (R < 0.3f)
 				{
-					AddTree(P, Rng.FRandRange(10.f, 16.f), Rng.FRandRange(2.8f, 4.f), true);
+					if (bNice)
+					{
+						AddNiceTree(P, 2);
+					}
+					else
+					{
+						AddTree(P, Rng.FRandRange(10.f, 16.f), Rng.FRandRange(2.8f, 4.f), true);
+					}
 				}
 				else if (Bushes && R < 0.65f)
 				{
@@ -681,9 +737,34 @@ void ALakeWorld::BuildVegetation()
 
 	// Yard trees from the video (behind and beside the camera position).
 	const FVector2D YardTrees[] = { { -3.f, 22.f }, { 8.f, 27.f }, { -15.f, 19.f }, { 13.f, 15.f }, { -19.f, 30.f } };
-	for (const FVector2D& L : YardTrees)
+	for (int32 i = 0; i < UE_ARRAY_COUNT(YardTrees); ++i)
 	{
-		AddTree(Yard.ToWorld(L.X, L.Y), Rng.FRandRange(8.f, 11.f), Rng.FRandRange(2.8f, 3.6f));
+		const FVector2D P = Yard.ToWorld(YardTrees[i].X, YardTrees[i].Y);
+		if (bNice)
+		{
+			AddNiceTree(P, i == 1 ? 1 : 0); // one blossom tree in the yard
+		}
+		else
+		{
+			AddTree(P, Rng.FRandRange(8.f, 11.f), Rng.FRandRange(2.8f, 3.6f));
+		}
+	}
+
+	for (TPair<UStaticMesh*, TArray<FTransform>>& Pair : NiceT)
+	{
+		const bool bPine = NicePine.Contains(Pair.Key);
+		const bool bTwisted = NiceTwisted.Contains(Pair.Key);
+		UHierarchicalInstancedStaticMeshComponent* Trees = MakeFoliage(Pair.Key, bTwisted && MatNiceBarkTwisted ? MatNiceBarkTwisted.Get() : MatNiceBark.Get(), false, true, 0.f);
+		UMaterialInterface* Leaves = bPine ? MatNicePine.Get() : (bTwisted ? MatNiceBlossom.Get() : MatNiceLeaves.Get());
+		Trees->SetMaterial(1, Leaves ? Leaves : MatNiceLeaves.Get());
+		Trees->AddInstances(Pair.Value, false, true, false);
+	}
+	if (TrunkCollideT.Num() > 0)
+	{
+		UHierarchicalInstancedStaticMeshComponent* Collide = MakeFoliage(TrunkMesh, MatBark, true, false, 0.f);
+		Collide->SetVisibility(false);
+		Collide->SetHiddenInGame(true);
+		Collide->AddInstances(TrunkCollideT, false, true, false);
 	}
 
 	Trunks->AddInstances(TrunkT, false, true, false);
@@ -702,7 +783,8 @@ void ALakeWorld::BuildVegetation()
 	{
 		Rocks[i]->AddInstances(RockT[i], false, true, false);
 	}
-	UE_LOG(LogLakeWorld, Log, TEXT("Vegetation: %d separate trees, %d bushes"), TrunkT.Num(), BushT.Num());
+	UE_LOG(LogLakeWorld, Log, TEXT("Vegetation: %d separate trees (%d downloaded models, %d kinds), %d bushes"),
+		TrunkT.Num() + NiceCount, NiceCount, NiceT.Num(), BushT.Num());
 }
 
 void ALakeWorld::BuildForest()

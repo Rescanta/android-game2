@@ -143,6 +143,15 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatForest;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatGrass;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> GrassMeshes;
+	/** Downloaded trees (Quaternius MegaKit, SM_QT_*; slot 0 bark, 1 leaves): leafy, pine, twisted (blossom). */
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> NiceLeafy;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> NicePine;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> NiceTwisted;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatNiceBark;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatNiceBarkTwisted;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatNiceLeaves;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatNicePine;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatNiceBlossom;
 	UPROPERTY(Transient) TObjectPtr<UGrassRingComponent> GrassRing;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatHydrangea;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatRock;

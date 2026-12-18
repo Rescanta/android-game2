@@ -7,6 +7,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "ProceduralMeshComponent.h"
 #include "World/GrassRing.h"
+#include "Engine/StaticMesh.h"
 #include "World/LakeWorld.h"
 
 namespace
@@ -76,6 +77,7 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 	int32 Instances = 0;
 	int32 NearInstances = 0;
 	int32 RingInstances = 0;
+	int32 NiceTrees = 0;
 	for (const UInstancedStaticMeshComponent* ISM : ISMs)
 	{
 		if (ISM->ComponentHasTag(UGrassRingComponent::LayerTag))
@@ -83,12 +85,17 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 			RingInstances += ISM->GetInstanceCount(); // the grass patch round the camera, budgeted below
 			continue;
 		}
+		if (ISM->GetStaticMesh() && ISM->GetStaticMesh()->GetName().StartsWith(TEXT("SM_QT_")))
+		{
+			NiceTrees += ISM->GetInstanceCount(); // downloaded (Quaternius) trees: one mesh each, with LODs
+		}
 		const bool bNearOnly = ISM->InstanceEndCullDistance > 0 && ISM->InstanceEndCullDistance <= ALakeWorld::NearDetailMetres * 100.f + 1.f;
 		(bNearOnly ? NearInstances : Instances) += ISM->GetInstanceCount();
 	}
 	AddInfo(FString::Printf(TEXT("%d instances always drawn, %d close-up only, %d grass round the camera"), Instances, NearInstances, RingInstances));
 	TestTrue(TEXT("Instance count stays within the phone budget"), Instances < 5000);
 	TestTrue(TEXT("There is close-up detail"), NearInstances > 1000);
+	TestTrue(TEXT("Meadow and forest-edge trees are the downloaded models"), NiceTrees > 50);
 	// Grass: only a patch round the camera (here: the player spawn) exists, within its budget.
 	TestNotNull(TEXT("Grass patch exists (tools/build-content.sh)"), Lake->GetGrassRing());
 	TestTrue(TEXT("Dense grass round the spawn"), RingInstances > 4000);
