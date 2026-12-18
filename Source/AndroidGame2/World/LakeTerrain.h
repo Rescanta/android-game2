@@ -43,6 +43,28 @@ struct ANDROIDGAME2_API FLakeTerrain
 	/** Distance (metres) from (X, Y) to the boundary along the inland direction; < 0 means outside. */
 	float DistanceInsideBoundary(float X, float Y) const;
 
+	/** Lake radius of the base ellipse in direction Theta (metres). */
+	float LocalRadius(float Theta) const;
+	/**
+	 * Point at shore distance S along the ray at angle Theta. ShoreDistance() is linear along these rays, so a
+	 * grid of (Theta, S) never folds over itself (used for the forest shell mesh).
+	 */
+	FVector2D PointAt(float Theta, float S) const;
+	/** Largest S along Theta that is still inside the terrain rectangle. */
+	float MaxShoreDistance(float Theta) const;
+
+	/**
+	 * Shore distance of the solid forest wall (one mesh all round the lake), just behind the invisible boundary
+	 * so the player can never walk into it.
+	 */
+	float ForestWallDistance(float Theta) const { return ShoreWidth(Theta) + BoundaryInset + ForestWallGap; }
+	static constexpr float ForestWallGap = 0.9f;
+	/**
+	 * Height (metres above the ground) of the forest canopy at (X, Y): a field of round tree crowns.
+	 * OutShade (optional) is 0 in the gaps between crowns and 1 on their tops.
+	 */
+	static float CanopyHeight(float X, float Y, float* OutShade = nullptr);
+
 	/**
 	 * Ground material weights: R = gravel/sand (shore), G = rock (unused for now),
 	 * B = dirt (path, forest floor, lake bed). Grass where all are 0.

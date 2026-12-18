@@ -33,6 +33,51 @@ namespace
 	{
 		return FQuat(FVector::UpVector, FMath::DegreesToRadians(Degrees));
 	}
+
+	float Hash01(int32 A, int32 B, int32 C)
+	{
+		uint32 H = uint32(A) * 73856093u ^ uint32(B) * 19349663u ^ uint32(C) * 83492791u;
+		H ^= H >> 13;
+		H *= 0x5bd1e995u;
+		H ^= H >> 15;
+		return float(H & 0xFFFFu) / 65535.f;
+	}
+
+	/**
+	 * Tree crowns on the forest wall seen from the side: U = metres along the wall, Z = metres above the ground.
+	 * Returns how far a crown bulges out (0..1); OutDome is 1 at a crown's centre and 0 in the gaps.
+	 * Wraps at Perimeter so the ring has no seam.
+	 */
+	float WallCrown(float U, float Z, float Perimeter, float* OutDome)
+	{
+		constexpr float CellU = 6.f;
+		constexpr float CellZ = 4.5f;
+		const int32 NU = FMath::Max(1, FMath::RoundToInt(Perimeter / CellU));
+		const float SU = Perimeter / NU;
+		const int32 CI = FMath::FloorToInt(U / SU);
+		const int32 CJ = FMath::FloorToInt(Z / CellZ);
+		float Best = 0.f;
+		for (int32 J = CJ - 1; J <= CJ + 1; ++J)
+		{
+			for (int32 I = CI - 1; I <= CI + 1; ++I)
+			{
+				const int32 Wrapped = ((I % NU) + NU) % NU;
+				const float CU = (I + 0.2f + 0.6f * Hash01(Wrapped, J, 7)) * SU;
+				const float CZ = (J + 0.2f + 0.6f * Hash01(Wrapped, J, 8)) * CellZ;
+				const float R = 3.f + 1.4f * Hash01(Wrapped, J, 9);
+				const float D2 = (FMath::Square(U - CU) + FMath::Square(Z - CZ)) / FMath::Square(R);
+				if (D2 < 1.f)
+				{
+					Best = FMath::Max(Best, FMath::Sqrt(1.f - D2));
+				}
+			}
+		}
+		if (OutDome)
+		{
+			*OutDome = Best;
+		}
+		return Best;
+	}
 }
 
 ALakeWorld::ALakeWorld()
@@ -160,6 +205,7 @@ void ALakeWorld::LoadAssets()
 	MatBark = Mat(TEXT("MI_Bark"));
 	MatLeaves = Mat(TEXT("MI_Leaves"));
 	MatLeavesFar = Mat(TEXT("MI_LeavesFar"));
+	MatForest = Mat(TEXT("M_Forest"));
 	MatHydrangea = Mat(TEXT("MI_Hydrangea"));
 	MatRock = Mat(TEXT("MI_Rock"));
 	MatBrick = Mat(TEXT("MI_Brick"));
@@ -194,6 +240,7 @@ void ALakeWorld::Build()
 	BuildTerrain();
 	BuildWater();
 	BuildVegetation();
+	BuildForest();
 	BuildShoreStones();
 	BuildYard();
 	BuildHouse();
@@ -378,14 +425,13 @@ void ALakeWorld::AddCylinder(UMaterialInterface* Material, const FVector& A, con
 
 void ALakeWorld::BuildVegetation()
 {
-	if (!TrunkMesh || !CanopyRoundMesh || !CanopyTallMesh || !CanopyFarMesh)
+	if (!TrunkMesh || !CanopyRoundMesh || !CanopyTallMesh)
 	{
 		return;
 	}
 	UHierarchicalInstancedStaticMeshComponent* Trunks = MakeFoliage(TrunkMesh, MatBark, true, true, 0.f);
 	UHierarchicalInstancedStaticMeshComponent* Round = MakeFoliage(CanopyRoundMesh, MatLeaves, false, true, 0.f);
 	UHierarchicalInstancedStaticMeshComponent* Tall = MakeFoliage(CanopyTallMesh, MatLeaves, false, true, 0.f);
-	UHierarchicalInstancedStaticMeshComponent* Far = MakeFoliage(CanopyFarMesh, MatLeavesFar, false, false, 0.f);
 	UHierarchicalInstancedStaticMeshComponent* Bushes = BushMesh ? MakeFoliage(BushMesh, MatLeaves, false, true, 140.f) : nullptr;
 	TArray<UHierarchicalInstancedStaticMeshComponent*> Rocks;
 	for (UStaticMesh* Rock : RockMeshes)
@@ -393,7 +439,7 @@ void ALakeWorld::BuildVegetation()
 		Rocks.Add(MakeFoliage(Rock, MatRock, true, true, 160.f));
 	}
 
-	TArray<FTransform> TrunkT, RoundT, TallT, FarT, BushT;
+	TArray<FTransform> TrunkT, RoundT, TallT, BushT;
 	TArray<TArray<FTransform>> RockT;
 	RockT.SetNum(Rocks.Num());
 
@@ -485,34 +531,19 @@ void ALakeWorld::BuildVegetation()
 					BushT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P, -0.1f), FVector(Rng.FRandRange(1.f, 1.8f))));
 				}
 			}
-			else if (Beyond < 75.f)
+			else if (Beyond < Terrain.BoundaryInset - 1.f && S < Width + Terrain.BoundaryInset - 0.5f)
 			{
-				// Dense forest band: trees too close together to walk between, with undergrowth at the edge.
-				AddTree(P, Rng.FRandRange(13.f, 20.f), Rng.FRandRange(3.6f, 5.2f), true);
-				if (Beyond < 12.f)
+				// Strip between the meadow and the forest wall: a loose row of separate trees and bushes in front of
+				// the wall gives it depth (and cover for creatures arriving from the forest).
+				const float R = Rng.FRand();
+				if (R < 0.3f)
 				{
-					// Leafy skirt along the forest edge, down to the ground.
-					const float R2 = Rng.FRandRange(2.4f, 3.6f);
-					RoundT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P + FVector2D(Rng.FRandRange(-2.f, 2.f), Rng.FRandRange(-2.f, 2.f)), R2 * 0.45f), FVector(R2 / 1.5f)));
+					AddTree(P, Rng.FRandRange(10.f, 16.f), Rng.FRandRange(2.8f, 4.f), true);
 				}
-				if (Beyond < 18.f)
+				else if (Bushes && R < 0.65f)
 				{
-					const FVector2D Q = P + FVector2D(Rng.FRandRange(-2.f, 2.f), Rng.FRandRange(-2.f, 2.f));
-					if (Bushes)
-					{
-						BushT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(Q, -0.1f), FVector(Rng.FRandRange(1.4f, 2.4f))));
-					}
-					if (Rng.FRand() < 0.5f)
-					{
-						AddTree(P + FVector2D(Cell * 0.5f, Cell * 0.5f), Rng.FRandRange(9.f, 15.f), Rng.FRandRange(2.6f, 3.6f));
-					}
+					BushT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P, -0.1f), FVector(Rng.FRandRange(1.4f, 2.4f))));
 				}
-			}
-			else if (Rng.FRand() < 0.3f)
-			{
-				// Distant hills: canopy blobs only (never seen up close, no trunks or shadows).
-				const float CR = Rng.FRandRange(5.5f, 8.f);
-				FarT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P, CR * 0.55f), FVector(CR / 1.5f)));
 			}
 		}
 	}
@@ -527,7 +558,6 @@ void ALakeWorld::BuildVegetation()
 	Trunks->AddInstances(TrunkT, false, true, false);
 	Round->AddInstances(RoundT, false, true, false);
 	Tall->AddInstances(TallT, false, true, false);
-	Far->AddInstances(FarT, false, true, false);
 	if (Bushes)
 	{
 		Bushes->AddInstances(BushT, false, true, false);
@@ -536,7 +566,164 @@ void ALakeWorld::BuildVegetation()
 	{
 		Rocks[i]->AddInstances(RockT[i], false, true, false);
 	}
-	UE_LOG(LogLakeWorld, Log, TEXT("Vegetation: %d trees, %d far canopies, %d bushes"), TrunkT.Num(), FarT.Num(), BushT.Num());
+	UE_LOG(LogLakeWorld, Log, TEXT("Vegetation: %d separate trees, %d bushes"), TrunkT.Num(), BushT.Num());
+}
+
+void ALakeWorld::BuildForest()
+{
+	// The whole dense forest is ONE mesh (in a few sectors so the renderer can skip the ones behind the camera):
+	// a leafy wall just behind the invisible boundary, then a bumpy canopy of tree crowns over the hills out to
+	// the edge of the map. Thousands of separate trees were far too slow on the phone.
+	const int32 Columns = FMath::Max(ForestColumns, 64);
+	constexpr int32 Sectors = 8;
+
+	// Rows: the wall face (ground up to the canopy), then the canopy out to the edge of the map (metres behind
+	// the top of the wall).
+	constexpr int32 NWall = 13;
+	const float Canopy[] = { 1.5f, 3.f, 4.5f, 6.f, 8.f, 10.f, 12.f, 14.5f, 17.f, 20.f, 23.5f, 27.5f, 32.f, 37.f, 43.f, 50.f, 58.f,
+		67.f, 77.f, 88.f, 100.f, 115.f, 132.f, 152.f, 175.f, 200.f, 230.f, 265.f, 305.f, 350.f, 400.f, 460.f };
+	const int32 Rows = NWall + UE_ARRAY_COUNT(Canopy);
+	// The wall line sits WallBack metres behind S0; tree crowns bulge forward from it by up to CrownBulge (< WallBack,
+	// so nothing ever comes closer than S0, which is already behind the invisible boundary).
+	constexpr float WallBack = 2.6f;
+	constexpr float CrownBulge = 2.4f;
+
+	// Shared grid: [Column][Row], one extra column so the last sector closes the ring.
+	const int32 NC = Columns + 1;
+	TArray<float> Thetas, S0s, Arc;
+	Thetas.SetNumUninitialized(NC);
+	S0s.SetNumUninitialized(NC);
+	Arc.SetNumUninitialized(NC);
+	FVector2D PrevXY;
+	for (int32 C = 0; C < NC; ++C)
+	{
+		Thetas[C] = UE_TWO_PI * (C % Columns) / Columns - UE_PI;
+		// Ragged edge: the wall line wanders a little (only ever further from the boundary).
+		S0s[C] = Terrain.ForestWallDistance(Thetas[C]) + 0.8f * (0.5f + 0.5f * FMath::PerlinNoise1D(Thetas[C] * 37.f));
+		const FVector2D XY = Terrain.PointAt(Thetas[C], S0s[C]);
+		Arc[C] = C == 0 ? 0.f : Arc[C - 1] + FVector2D::Distance(XY, PrevXY);
+		PrevXY = XY;
+	}
+	// Distance along the wall wraps at the seam so the crowns there match up.
+	const float Perimeter = Arc[Columns];
+
+	TArray<FVector> Pos;
+	TArray<FColor> Col;
+	Pos.SetNumUninitialized(NC * Rows);
+	Col.SetNumUninitialized(NC * Rows);
+	for (int32 C = 0; C < NC; ++C)
+	{
+		const float Theta = Thetas[C];
+		const float S0 = S0s[C];
+		const float U = C == Columns ? 0.f : Arc[C];
+		const float STop = S0 + WallBack + 1.f;
+		const FVector2D TopXY = Terrain.PointAt(Theta, STop);
+		float TopShade = 0.f;
+		const float TopHeight = FLakeTerrain::CanopyHeight(TopXY.X, TopXY.Y, &TopShade);
+		const float SMax = Terrain.MaxShoreDistance(Theta) + 4.f;
+		for (int32 R = 0; R < Rows; ++R)
+		{
+			float S, Height, Shade;
+			if (R < NWall - 1)
+			{
+				// Wall face: a field of tree crowns seen from the side, dark in the gaps and near the ground.
+				Height = -1.f + (TopHeight + 1.f) * 0.96f * R / float(NWall - 2);
+				float Dome = 0.f;
+				const float Crown = WallCrown(FMath::Fmod(U, Perimeter), Height, Perimeter, &Dome);
+				const float Low = FMath::SmoothStep(0.5f, 3.5f, Height);
+				S = S0 + WallBack - CrownBulge * Crown * Low;
+				Shade = (0.2f + 0.8f * Dome) * (0.4f + 0.6f * FMath::Clamp(Height / TopHeight, 0.f, 1.f));
+			}
+			else if (R == NWall - 1)
+			{
+				S = STop;
+				Height = TopHeight;
+				Shade = 0.5f + 0.5f * TopShade;
+			}
+			else
+			{
+				S = FMath::Min(STop + Canopy[R - NWall], SMax);
+				const FVector2D P = Terrain.PointAt(Theta, S);
+				float CrownShade = 0.f;
+				Height = FLakeTerrain::CanopyHeight(P.X, P.Y, &CrownShade);
+				Shade = FMath::Sqrt(CrownShade);
+			}
+			const FVector2D P = Terrain.PointAt(Theta, S);
+			Pos[C * Rows + R] = FVector(P.X * M, P.Y * M, (Terrain.Height(P.X, P.Y) + Height) * M);
+			const float Variation = 0.5f + 0.5f * FMath::PerlinNoise2D(P / 31.f);
+			Col[C * Rows + R] = FColor(uint8(FMath::Clamp(Shade, 0.f, 1.f) * 255.f), uint8(FMath::Clamp(Variation, 0.f, 1.f) * 255.f), 0, 255);
+		}
+	}
+
+	// Triangle (A, A + next column, A + next row) faces the lake on the wall and up on the canopy (same winding
+	// rule as the terrain). Unreal's front-face normal for a list (I0, I1, I2) is (P2 - P0) x (P1 - P0).
+	auto Index = [&](int32 C, int32 R) { return C * Rows + R; };
+	TArray<FVector> Normals;
+	Normals.Init(FVector::ZeroVector, Pos.Num());
+	auto AddFace = [&](int32 I0, int32 I1, int32 I2)
+	{
+		const FVector N = FVector::CrossProduct(Pos[I2] - Pos[I0], Pos[I1] - Pos[I0]);
+		Normals[I0] += N;
+		Normals[I1] += N;
+		Normals[I2] += N;
+	};
+	for (int32 C = 0; C < Columns; ++C)
+	{
+		for (int32 R = 0; R + 1 < Rows; ++R)
+		{
+			const int32 A = Index(C, R), B = Index(C, R + 1), Cc = Index(C + 1, R), D = Index(C + 1, R + 1);
+			AddFace(A, Cc, B);
+			AddFace(B, Cc, D);
+		}
+	}
+	for (int32 R = 0; R < Rows; ++R)
+	{
+		// Seam: the first and the extra last column are the same place.
+		const FVector N = Normals[Index(0, R)] + Normals[Index(Columns, R)];
+		Normals[Index(0, R)] = Normals[Index(Columns, R)] = N;
+	}
+	for (FVector& N : Normals)
+	{
+		N = N.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+	}
+
+	int32 Triangles = 0;
+	for (int32 Sec = 0; Sec < Sectors; ++Sec)
+	{
+		const int32 C0 = Columns * Sec / Sectors;
+		const int32 C1 = Columns * (Sec + 1) / Sectors;
+		TArray<FVector> V, Nrm;
+		TArray<FColor> VC;
+		TArray<int32> Tris;
+		for (int32 C = C0; C <= C1; ++C)
+		{
+			for (int32 R = 0; R < Rows; ++R)
+			{
+				V.Add(Pos[Index(C, R)]);
+				Nrm.Add(Normals[Index(C, R)]);
+				VC.Add(Col[Index(C, R)]);
+			}
+		}
+		for (int32 C = 0; C < C1 - C0; ++C)
+		{
+			for (int32 R = 0; R + 1 < Rows; ++R)
+			{
+				const int32 A = C * Rows + R, B = A + 1, Cc = A + Rows, D = Cc + 1;
+				Tris.Append({ A, Cc, B, B, Cc, D });
+			}
+		}
+		Triangles += Tris.Num() / 3;
+		UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this, NAME_None, RF_Transient);
+		Mesh->SetupAttachment(Root);
+		Mesh->SetMobility(EComponentMobility::Static);
+		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Mesh->SetCastShadow(false);
+		Mesh->CreateMeshSection(0, V, Tris, Nrm, TArray<FVector2D>(), VC, TArray<FProcMeshTangent>(), false);
+		Mesh->SetMaterial(0, MatForest ? MatForest.Get() : MatLeavesFar.Get());
+		Mesh->RegisterComponent();
+		Generated.Add(Mesh);
+	}
+	UE_LOG(LogLakeWorld, Log, TEXT("Forest: one mesh, %d sectors, %d triangles"), Sectors, Triangles);
 }
 
 void ALakeWorld::BuildShoreStones()

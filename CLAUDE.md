@@ -58,7 +58,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - `tools/build-content.sh` – regenerate procedural art + rebuild `/Game/Lake` and `/Game/Maps/Lake` (headless)
 - `tools/shots.sh [-touchui]` – offscreen screenshot set (mobile renderer) into `Saved/Screenshots/LinuxEditor/`
 - Source: `World/` (FLakeTerrain = pure map math; ALakeWorld builds terrain/forest/yard/house/boundary at load,
-  nothing generated is saved in the map), `Player/` (character, rifle, touch controls, controller),
+  nothing generated is saved in the map; the dense forest is ONE procedural mesh (wall of crowns + canopy over the
+  hills, 8 sectors for culling), only meadow trees/bushes/rocks are instances: 26k instances lagged badly on the
+  phone, `Lake.GroundCollision` asserts < 5000), `Player/` (character, rifle, touch controls, controller),
   `Enemy/` (FCreatureBrain state machine, EnemyNav around the lake, creature body/animation, spear),
   `Game/` (game mode + menu flow, SpawnRules, LakeShotDirector for `-lakeshots`), `UI/` (Canvas HUD + menu).
 

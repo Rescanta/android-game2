@@ -72,6 +72,77 @@ float FLakeTerrain::DistanceInsideBoundary(float X, float Y) const
 	return ShoreWidth(Theta) + BoundaryInset - S;
 }
 
+float FLakeTerrain::LocalRadius(float Theta) const
+{
+	return FMath::Sqrt(FMath::Square(LakeRadiusX * FMath::Cos(Theta)) + FMath::Square(LakeRadiusY * FMath::Sin(Theta)));
+}
+
+FVector2D FLakeTerrain::PointAt(float Theta, float S) const
+{
+	// ShoreDistance = (K - EdgeFactor) * LocalRadius along the ray (Rx cos, Ry sin) * K.
+	const float K = EdgeFactor(Theta) + S / LocalRadius(Theta);
+	return FVector2D(LakeRadiusX * FMath::Cos(Theta) * K, LakeRadiusY * FMath::Sin(Theta) * K);
+}
+
+float FLakeTerrain::MaxShoreDistance(float Theta) const
+{
+	const float CX = FMath::Abs(LakeRadiusX * FMath::Cos(Theta));
+	const float CY = FMath::Abs(LakeRadiusY * FMath::Sin(Theta));
+	const float KMax = FMath::Min(CX > 1e-3f ? HalfX / CX : 1e6f, CY > 1e-3f ? HalfY / CY : 1e6f);
+	return (KMax - EdgeFactor(Theta)) * LocalRadius(Theta);
+}
+
+float FLakeTerrain::CanopyHeight(float X, float Y, float* OutShade)
+{
+	// Jittered grid of crowns (one per cell); each crown is a dome, the canopy is the highest dome at (X, Y).
+	constexpr float Cell = 9.f;
+	auto Hash = [](int32 A, int32 B, int32 C)
+	{
+		uint32 H = uint32(A) * 73856093u ^ uint32(B) * 19349663u ^ uint32(C) * 83492791u;
+		H ^= H >> 13;
+		H *= 0x5bd1e995u;
+		H ^= H >> 15;
+		return float(H & 0xFFFFu) / 65535.f;
+	};
+	const int32 CI = FMath::FloorToInt(X / Cell);
+	const int32 CJ = FMath::FloorToInt(Y / Cell);
+	float Best = 0.f;
+	float BestShade = 0.f;
+	for (int32 J = CJ - 1; J <= CJ + 1; ++J)
+	{
+		for (int32 I = CI - 1; I <= CI + 1; ++I)
+		{
+			const float CX = (I + 0.15f + 0.7f * Hash(I, J, 1)) * Cell;
+			const float CY = (J + 0.15f + 0.7f * Hash(I, J, 2)) * Cell;
+			const float R = Cell * (0.6f + 0.25f * Hash(I, J, 3));
+			const float Top = 13.f + 6.f * Hash(I, J, 4);
+			const float D2 = (FMath::Square(X - CX) + FMath::Square(Y - CY)) / FMath::Square(R);
+			if (D2 < 1.f)
+			{
+				const float Dome = FMath::Sqrt(1.f - D2);
+				const float H = Top - R * 1.2f * (1.f - Dome);
+				if (H > Best)
+				{
+					Best = H;
+					BestShade = Dome;
+				}
+			}
+		}
+	}
+	// Gaps between crowns sink to a lower layer of foliage.
+	const float Floor = 7.5f + 1.f * Noise2(X / 23.f, Y / 23.f);
+	if (Best < Floor)
+	{
+		Best = Floor;
+		BestShade = 0.f;
+	}
+	if (OutShade)
+	{
+		*OutShade = BestShade;
+	}
+	return Best;
+}
+
 bool FLakeTerrain::IsWalkable(float X, float Y) const
 {
 	return !IsUnderWater(X, Y) && DistanceInsideBoundary(X, Y) > 0.f;

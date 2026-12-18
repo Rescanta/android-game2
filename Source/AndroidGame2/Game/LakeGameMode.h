@@ -60,5 +60,8 @@ private:
 	float SinceSpawn = 0.f;
 	float DeathTime = 0.f;
 	float MenuPan = 0.f;
+	int32 PerfFrames = 0;
+	float PerfTime = 0.f;
+	float PerfWorst = 0.f;
 	FRandomStream Rng;
 };

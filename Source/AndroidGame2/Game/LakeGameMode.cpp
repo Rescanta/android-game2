@@ -6,6 +6,7 @@
 #include "Game/LakeShotDirector.h"
 #include "Game/SpawnRules.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/App.h"
 #include "Player/FPSCharacter.h"
 #include "Player/FPSPlayerController.h"
 #include "UI/FPSHUD.h"
@@ -161,6 +162,19 @@ bool ALakeGameMode::SpawnEnemy()
 void ALakeGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+
+	// Frame-rate log (read with tools/phone-logs.sh, no need to look at the phone).
+	PerfFrames++;
+	PerfTime += FApp::GetDeltaTime();
+	PerfWorst = FMath::Max(PerfWorst, float(FApp::GetDeltaTime()));
+	if (PerfTime >= 5.f)
+	{
+		UE_LOG(LogLakeGame, Log, TEXT("[perf] %.1f fps average, worst frame %.0f ms"), PerfFrames / PerfTime, PerfWorst * 1000.f);
+		PerfFrames = 0;
+		PerfTime = 0.f;
+		PerfWorst = 0.f;
+	}
+
 	Enemies.RemoveAll([](const TObjectPtr<AEnemyCreature>& E) { return !IsValid(E); });
 
 	if (MatchState == ELakeMatchState::Menu && MenuCamera)

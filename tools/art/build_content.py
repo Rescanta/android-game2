@@ -184,6 +184,42 @@ def material_world_tex(textures):
 	return m
 
 
+def material_forest(textures):
+	"""The one-mesh forest: box-mapped leaves, vertex colour R = shade (dark between crowns and low on the wall),
+	G = colour variation (yellow-green .. deep green)."""
+	m = new_asset("M_Forest", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1400, 0)
+	nrm = expr(m, unreal.MaterialExpressionVertexNormalWS, -1400, 150)
+	uv = custom(m, "float3 n = abs(N);\n"
+		"float2 uv = (n.z >= n.x && n.z >= n.y) ? P.xy : ((n.x >= n.y) ? P.yz : P.xz);\n"
+		"return uv / 260.0;",
+		["P", "N"], unreal.CustomMaterialOutputType.CMOT_FLOAT2, -1100, 100)
+	connect(wp, "", uv, "P")
+	connect(nrm, "", uv, "N")
+	tex = tex_param(m, "Tex", textures["T_Leaves"], -800, 0)
+	connect(uv, "", tex, "UVs")
+	vc = expr(m, unreal.MaterialExpressionVertexColor, -1100, 500)
+	ta = vector(m, "TintA", (0.17, 0.32, 0.07, 1), -800, 300)
+	tb = vector(m, "TintB", (0.07, 0.17, 0.04, 1), -800, 450)
+	lerp = expr(m, unreal.MaterialExpressionLinearInterpolate, -500, 350)
+	connect(ta, "", lerp, "A")
+	connect(tb, "", lerp, "B")
+	connect(vc, "G", lerp, "Alpha")
+	shade = custom(m, "return 0.15 + 0.85 * S;", ["S"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, -800, 600)
+	connect(vc, "R", shade, "S")
+	mul = expr(m, unreal.MaterialExpressionMultiply, -300, 100)
+	connect(tex, "RGB", mul, "A")
+	connect(lerp, "", mul, "B")
+	mul2 = expr(m, unreal.MaterialExpressionMultiply, -150, 200)
+	connect(mul, "", mul2, "A")
+	connect(shade, "", mul2, "B")
+	mel.connect_material_property(mul2, "", unreal.MaterialProperty.MP_BASE_COLOR)
+	rough = expr(m, unreal.MaterialExpressionConstant, -150, 400, r=0.9)
+	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+	mel.recompile_material(m)
+	return m
+
+
 def material_mesh_tex(textures):
 	"""Opaque lit using the mesh UVs (for moving things: creature, gun, spears)."""
 	m = new_asset("M_MeshTex", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
@@ -322,6 +358,7 @@ def build_materials(tx):
 	world = material_world_tex(tx)
 	mesh = material_mesh_tex(tx)
 	material_terrain(tx)
+	material_forest(tx)
 	material_water(tx)
 	emissive = material_emissive()
 

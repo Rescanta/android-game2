@@ -46,6 +46,36 @@ bool FLakeTerrainLayoutTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLakeForestTest, "AndroidGame2.Lake.Forest", TestFlags)
+bool FLakeForestTest::RunTest(const FString& Parameters)
+{
+	const FLakeTerrain T;
+	for (int32 i = 0; i < 180; ++i)
+	{
+		const float Theta = UE_TWO_PI * i / 180.f - UE_PI;
+		const float Wall = T.ForestWallDistance(Theta);
+		const FVector2D P = T.PointAt(Theta, Wall);
+		TestNearlyEqual(TEXT("PointAt lands at the asked shore distance"), T.ShoreDistance(P.X, P.Y), Wall, 0.05f);
+		TestTrue(TEXT("Forest wall is behind the invisible boundary"), T.DistanceInsideBoundary(P.X, P.Y) < -0.5f);
+		TestTrue(TEXT("Forest wall is >= 30 m from the water"), Wall >= 30.f);
+		const FVector2D Far = T.PointAt(Theta, T.MaxShoreDistance(Theta));
+		TestTrue(TEXT("Max shore distance ends on the terrain edge"),
+			FMath::IsNearlyEqual(FMath::Max(FMath::Abs(Far.X) / T.HalfX, FMath::Abs(Far.Y) / T.HalfY), 1.f, 0.01f));
+	}
+	float MinH = 1e9f, MaxH = -1e9f;
+	for (int32 i = 0; i < 2000; ++i)
+	{
+		float Shade = -1.f;
+		const float H = FLakeTerrain::CanopyHeight(i * 0.73f - 300.f, i * 0.41f + 17.f, &Shade);
+		MinH = FMath::Min(MinH, H);
+		MaxH = FMath::Max(MaxH, H);
+		TestTrue(TEXT("Crown shade is 0..1"), Shade >= 0.f && Shade <= 1.f);
+	}
+	TestTrue(TEXT("Canopy is tree height (6..20 m)"), MinH >= 6.f && MaxH <= 20.f);
+	TestTrue(TEXT("Canopy is bumpy (separate crowns)"), MaxH - MinH > 4.f);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLakeYardTest, "AndroidGame2.Lake.YardAndHouse", TestFlags)
 bool FLakeYardTest::RunTest(const FString& Parameters)
 {

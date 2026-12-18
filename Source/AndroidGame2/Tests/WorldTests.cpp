@@ -4,6 +4,7 @@
 
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "ProceduralMeshComponent.h"
 #include "World/LakeWorld.h"
 
@@ -65,6 +66,17 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 		const bool bSweep = Test.World->SweepSingleByChannel(Sweep, Top, Bottom, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(34.f, 90.f));
 		TestTrue(FString::Printf(TEXT("Capsule sweep lands on the ground at %s"), *P.ToString()), bSweep && Sweep.Location.Z > Expected);
 	}
+
+	// Phone performance budget: the dense forest is one mesh, not thousands of tree instances.
+	TArray<UInstancedStaticMeshComponent*> ISMs;
+	Lake->GetComponents(ISMs);
+	int32 Instances = 0;
+	for (const UInstancedStaticMeshComponent* ISM : ISMs)
+	{
+		Instances += ISM->GetInstanceCount();
+	}
+	AddInfo(FString::Printf(TEXT("%d instances"), Instances));
+	TestTrue(TEXT("Instance count stays within the phone budget"), Instances < 5000);
 	Lake->Destroy();
 	return true;
 }

@@ -59,9 +59,13 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Lake")
 	bool bPreviewInEditor = true;
 
-	/** Forest density multiplier (lower = faster on weak phones). */
+	/** Density multiplier for the separate trees, rocks and bushes in the meadow (the dense forest is one mesh). */
 	UPROPERTY(EditAnywhere, Category = "Lake", meta = (ClampMin = "0.2", ClampMax = "2.0"))
 	float ForestDensity = 1.f;
+
+	/** Around-the-lake resolution of the forest mesh (columns). */
+	UPROPERTY(EditAnywhere, Category = "Lake", meta = (ClampMin = "64"))
+	int32 ForestColumns = 960;
 
 private:
 	void Build();
@@ -70,6 +74,7 @@ private:
 	void BuildTerrain();
 	void BuildWater();
 	void BuildVegetation();
+	void BuildForest();
 	void BuildShoreStones();
 	void BuildYard();
 	void BuildHouse();
@@ -113,6 +118,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatBark;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLeaves;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLeavesFar;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatForest;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatHydrangea;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatRock;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatBrick;

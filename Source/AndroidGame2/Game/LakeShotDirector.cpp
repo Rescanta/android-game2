@@ -61,6 +61,13 @@ void ALakeShotDirector::Setup()
 	Shots.Add({ TEXT("05_overview"), Look(W(Yard.ToWorld(0.f, 60.f), 130.f), W(FVector2D(0.f, 40.f), 0.f)) });
 	Shots.Add({ TEXT("06_far_shore"), Look(W(T.ShorePoint(UE_HALF_PI) + FVector2D(0.f, 14.f), 1.7f), W(T.ShorePoint(UE_HALF_PI + 0.5f) + FVector2D(0.f, 30.f), 3.f)) });
 	{
+		// Standing at the invisible boundary, looking along the forest wall.
+		const float Th = UE_HALF_PI + 0.25f;
+		const FVector2D At = T.PointAt(Th, T.ShoreWidth(Th) + T.BoundaryInset - 6.f);
+		const FVector2D Along = T.PointAt(Th + 0.12f, T.ShoreWidth(Th + 0.12f) + T.BoundaryInset);
+		Shots.Add({ TEXT("06b_forest_wall"), Look(W(At, 1.7f), W(Along, 6.f)) });
+	}
+	{
 		const FVector2D PierShore = T.ShorePoint(T.YardAngle + 0.75f);
 		const FVector2D In = T.InlandNormal(PierShore.X, PierShore.Y);
 		const FVector2D Side(In.Y, -In.X);
