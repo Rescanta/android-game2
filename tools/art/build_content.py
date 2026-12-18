@@ -220,6 +220,28 @@ def material_forest(textures):
 	return m
 
 
+def material_face(textures):
+	"""The creature's face: the user's picture on a mask, alpha-tested (cut-out background)."""
+	m = new_asset("M_Face", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+	m.set_editor_property("opacity_mask_clip_value", 0.5)
+	tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -900, 0)
+	tex = tex_param(m, "Tex", textures["T_Face"], -700, 0)
+	connect(tc, "", tex, "UVs")
+	mel.connect_material_property(tex, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+	mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+	# A little self-light keeps the picture's colours readable when the face is turned away from the sun.
+	glow = expr(m, unreal.MaterialExpressionMultiply, -400, 250)
+	k = expr(m, unreal.MaterialExpressionConstant, -600, 350, r=0.12)
+	connect(tex, "RGB", glow, "A")
+	connect(k, "", glow, "B")
+	mel.connect_material_property(glow, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	rough = expr(m, unreal.MaterialExpressionConstant, -400, 450, r=0.6)
+	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+	mel.recompile_material(m)
+	return m
+
+
 def material_mesh_tex(textures):
 	"""Opaque lit using the mesh UVs (for moving things: creature, gun, spears)."""
 	m = new_asset("M_MeshTex", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
@@ -356,6 +378,7 @@ def build_materials(tx):
 	mesh = material_mesh_tex(tx)
 	material_terrain(tx)
 	material_forest(tx)
+	face = material_face(tx)
 	material_water(tx)
 	emissive = material_emissive()
 
@@ -384,7 +407,7 @@ def build_materials(tx):
 	w("MI_Rock", "T_Rock", 150.0, 0.85, (0.72, 0.68, 0.64, 1), (0.5, 0.48, 0.46, 1))
 
 	# Mesh-UV materials for things that move.
-	mt("MI_Skin", "T_Skin", 3.0, 0.55, (1.0, 1.05, 0.9, 1))
+	mt("MI_Skin", "T_Skin", 3.0, 0.6, (1.0, 1.0, 1.0, 1))
 	mt("MI_EarInner", "T_Skin", 2.0, 0.5, (1.6, 0.7, 0.35, 1))
 	mt("MI_EyeWhite", "T_Plaster", 1.0, 0.15, (1.25, 1.2, 1.15, 1))
 	mt("MI_EyeRim", "T_Plastic", 1.0, 0.4, (0.55, 0.12, 0.08, 1))
@@ -399,6 +422,8 @@ def build_materials(tx):
 	mt("MI_SpearTip", "T_Rock", 1.0, 0.6, (0.7, 0.7, 0.72, 1))
 	mt("MI_GunMetal", "T_Metal", 1.0, 0.35, (0.12, 0.12, 0.13, 1), metallic=0.9)
 	mt("MI_GunWood", "T_Wood", 1.0, 0.6, (0.9, 0.75, 0.6, 1))
+	instance("MI_Face", face, {"Tex": tx["T_Face"]})
+	instance("MI_FaceSurprised", face, {"Tex": tx["T_FaceSurprised"]})
 	instance("MI_MuzzleFlash", emissive, vectors={"Color": (9.0, 6.0, 1.8, 1.0)})
 	log("materials done")
 

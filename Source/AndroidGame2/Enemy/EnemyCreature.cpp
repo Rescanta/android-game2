@@ -11,6 +11,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
+#include "ProceduralMeshComponent.h"
 #include "Player/FPSCharacter.h"
 #include "World/LakeWorld.h"
 
@@ -178,51 +179,116 @@ void AEnemyCreature::BuildBody()
 	HeadHitboxes.Add(Part(Head, Sphere, Skin, FVector(0, 0, 25), FVector(30, 33, 31), FRotator::ZeroRotator, true));  // cranium
 	HeadHitboxes.Add(Part(Head, Sphere, Skin, FVector(4, 0, 9), FVector(32, 41, 25), FRotator::ZeroRotator, true));   // jowls
 	Part(Head, Sphere, Skin, FVector(5, 0, 2), FVector(24, 30, 14));                                                  // chin/throat
-	for (int32 Side = 0; Side < 2; ++Side)
+	FaceNormal = Mat(TEXT("MI_Face"));
+	FaceSurprised = Mat(TEXT("MI_FaceSurprised"));
+	if (FaceNormal && FaceSurprised)
 	{
-		const float S = Side == 0 ? -1.f : 1.f;
-		Part(Head, Sphere, Skin, FVector(-2, S * 21, 21), FVector(6, 16, 21), FRotator(0, S * 25.f, 0));
-		Part(Head, Sphere, EarIn, FVector(0.5f, S * 21.5f, 21), FVector(3, 11, 15), FRotator(0, S * 25.f, 0));
-		// Eye: red rim behind a big white eyeball, orange-brown iris, black pupil.
-		Part(Head, Sphere, EyeRim, FVector(10.5f, S * 8.2f, 27), FVector(15.5f, 15.5f, 15.5f));
-		USceneComponent* Eye = Pivot(Head, FVector(12.5f, S * 8.2f, 27));
-		Part(Eye, Sphere, EyeWhite, FVector::ZeroVector, FVector(14, 14, 14));
-		Part(Eye, Sphere, Iris, FVector(6.4f, 0, 0), FVector(2.2f, 7.2f, 7.2f));
-		USceneComponent* PupilPivot = Pivot(Eye, FVector(7.3f, 0, 0));
-		Part(PupilPivot, Sphere, Pupil, FVector::ZeroVector, FVector(1.2f, 3.2f, 3.2f));
-		Eyes.Add(Eye);
-		Pupils.Add(PupilPivot);
-		// Sparse furrowed brow.
-		USceneComponent* BrowPivot = Pivot(Head, FVector(13.5f, S * 8.5f, 35.5f));
-		Part(BrowPivot, Cube, Brow, FVector::ZeroVector, FVector(3, 12, 2.2f));
-		Brows.Add(BrowPivot);
+		// The face IS the user's picture (cut out, on a curved mask in front of the head shapes above).
+		BuildFaceMask(Head);
 	}
-	// Flat nose with two nostrils.
-	Part(Head, Sphere, Skin, FVector(17, 0, 18), FVector(7, 10, 6));
-	Part(Head, Sphere, MouthDark, FVector(20, -2.4f, 16.6f), FVector(2, 2.6f, 2));
-	Part(Head, Sphere, MouthDark, FVector(20, 2.4f, 16.6f), FVector(2, 2.6f, 2));
-	// Mouth: lips, dark inside, tongue, pointed teeth (scaled as one for expressions).
-	Mouth = Pivot(Head, FVector(15.5f, 0, 8));
-	Part(Mouth, Sphere, Lips, FVector(0, 0, 0), FVector(6, 30, 15));
-	Part(Mouth, Sphere, MouthDark, FVector(1.3f, 0, 0), FVector(6, 27, 12.5f));
-	Part(Mouth, Sphere, Lips, FVector(2, 0, -2.5f), FVector(4, 11, 3.5f)); // tongue
-	for (int32 i = 0; i < 7; ++i)
+	else
 	{
-		const float Y = -10.f + i * (20.f / 6.f);
-		const float Curve = FMath::Square(Y / 12.f) * 3.f;
-		const float Len = (i % 2 == 0) ? 8.f : 5.5f; // big fangs alternate with smaller teeth
-		Part(Mouth, Cone, Teeth, FVector(3.4f - Curve, Y, 4.2f - Len * 0.5f), FVector(3.4f, 3.4f, Len), FRotator(180, 0, 0));
-	}
-	for (int32 i = 0; i < 5; ++i)
-	{
-		const float Y = -8.f + i * 4.f;
-		const float Curve = FMath::Square(Y / 12.f) * 3.f;
-		Part(Mouth, Cone, Teeth, FVector(3.2f - Curve, Y, -4.2f + 2.6f), FVector(2.8f, 2.8f, 5.2f));
+		// Fallback when the face textures are missing: the face built from primitives.
+		for (int32 Side = 0; Side < 2; ++Side)
+		{
+			const float S = Side == 0 ? -1.f : 1.f;
+			Part(Head, Sphere, Skin, FVector(-2, S * 21, 21), FVector(6, 16, 21), FRotator(0, S * 25.f, 0));
+			Part(Head, Sphere, EarIn, FVector(0.5f, S * 21.5f, 21), FVector(3, 11, 15), FRotator(0, S * 25.f, 0));
+			// Eye: red rim behind a big white eyeball, orange-brown iris, black pupil.
+			Part(Head, Sphere, EyeRim, FVector(10.5f, S * 8.2f, 27), FVector(15.5f, 15.5f, 15.5f));
+			USceneComponent* Eye = Pivot(Head, FVector(12.5f, S * 8.2f, 27));
+			Part(Eye, Sphere, EyeWhite, FVector::ZeroVector, FVector(14, 14, 14));
+			Part(Eye, Sphere, Iris, FVector(6.4f, 0, 0), FVector(2.2f, 7.2f, 7.2f));
+			USceneComponent* PupilPivot = Pivot(Eye, FVector(7.3f, 0, 0));
+			Part(PupilPivot, Sphere, Pupil, FVector::ZeroVector, FVector(1.2f, 3.2f, 3.2f));
+			Eyes.Add(Eye);
+			Pupils.Add(PupilPivot);
+			// Sparse furrowed brow.
+			USceneComponent* BrowPivot = Pivot(Head, FVector(13.5f, S * 8.5f, 35.5f));
+			Part(BrowPivot, Cube, Brow, FVector::ZeroVector, FVector(3, 12, 2.2f));
+			Brows.Add(BrowPivot);
+		}
+		// Flat nose with two nostrils.
+		Part(Head, Sphere, Skin, FVector(17, 0, 18), FVector(7, 10, 6));
+		Part(Head, Sphere, MouthDark, FVector(20, -2.4f, 16.6f), FVector(2, 2.6f, 2));
+		Part(Head, Sphere, MouthDark, FVector(20, 2.4f, 16.6f), FVector(2, 2.6f, 2));
+		// Mouth: lips, dark inside, tongue, pointed teeth (scaled as one for expressions).
+		Mouth = Pivot(Head, FVector(15.5f, 0, 8));
+		Part(Mouth, Sphere, Lips, FVector(0, 0, 0), FVector(6, 30, 15));
+		Part(Mouth, Sphere, MouthDark, FVector(1.3f, 0, 0), FVector(6, 27, 12.5f));
+		Part(Mouth, Sphere, Lips, FVector(2, 0, -2.5f), FVector(4, 11, 3.5f)); // tongue
+		for (int32 i = 0; i < 7; ++i)
+		{
+			const float Y = -10.f + i * (20.f / 6.f);
+			const float Curve = FMath::Square(Y / 12.f) * 3.f;
+			const float Len = (i % 2 == 0) ? 8.f : 5.5f; // big fangs alternate with smaller teeth
+			Part(Mouth, Cone, Teeth, FVector(3.4f - Curve, Y, 4.2f - Len * 0.5f), FVector(3.4f, 3.4f, Len), FRotator(180, 0, 0));
+		}
+		for (int32 i = 0; i < 5; ++i)
+		{
+			const float Y = -8.f + i * 4.f;
+			const float Curve = FMath::Square(Y / 12.f) * 3.f;
+			Part(Mouth, Cone, Teeth, FVector(3.2f - Curve, Y, -4.2f + 2.6f), FVector(2.8f, 2.8f, 5.2f));
+		}
 	}
 	for (UPrimitiveComponent* P : HeadHitboxes)
 	{
 		Hitboxes.AddUnique(P);
 	}
+}
+
+void AEnemyCreature::BuildFaceMask(USceneComponent* Parent)
+{
+	// The picture (2000 px square) covers W x H cm, eyes at the height the primitive eyes used to be. The mask
+	// wraps round the sides (ears) and curves back a little at the top and bottom.
+	constexpr float W = 64.f;
+	constexpr float H = 64.f;
+	constexpr float Top = 45.f;
+	constexpr float Front = 22.f;
+	constexpr float Wrap = 16.f;
+	constexpr int32 NU = 24;
+	constexpr int32 NV = 24;
+	auto Pos = [&](float U, float V)
+	{
+		const float X = 2.f * U - 1.f;
+		const float Y = 2.f * V - 1.f;
+		const float Depth = Front - Wrap * (1.f - FMath::Sqrt(FMath::Max(0.f, 1.f - X * X * 0.85f))) - 4.f * Y * Y;
+		// Image right is the creature's left (-Y) when you look at it from the front.
+		return FVector(Depth, (0.5f - U) * W, Top - V * H);
+	};
+	TArray<FVector> Verts, Normals;
+	TArray<FVector2D> UVs;
+	TArray<int32> Tris;
+	for (int32 J = 0; J <= NV; ++J)
+	{
+		for (int32 I = 0; I <= NU; ++I)
+		{
+			const float U = float(I) / NU;
+			const float V = float(J) / NV;
+			Verts.Add(Pos(U, V));
+			UVs.Add(FVector2D(U, V));
+			const float E = 0.01f;
+			const FVector DU = Pos(U + E, V) - Pos(U - E, V);
+			const FVector DV = Pos(U, V + E) - Pos(U, V - E);
+			Normals.Add(FVector::CrossProduct(DU, DV).GetSafeNormal());
+		}
+	}
+	for (int32 J = 0; J < NV; ++J)
+	{
+		for (int32 I = 0; I < NU; ++I)
+		{
+			// Unreal's front face for (I0, I1, I2) is (P2 - P0) x (P1 - P0): (A, A + row, A + 1) faces +X here.
+			const int32 A = J * (NU + 1) + I, B = A + 1, C = A + NU + 1, D = C + 1;
+			Tris.Append({ A, C, B, B, C, D });
+		}
+	}
+	UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this);
+	Mesh->SetupAttachment(Parent);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision); // shots pass through to the head hitboxes behind
+	Mesh->CreateMeshSection(0, Verts, Tris, Normals, UVs, TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+	Mesh->SetMaterial(0, FaceNormal);
+	Mesh->RegisterComponent();
+	FaceMask = Mesh;
 }
 
 // ------------------------------------------------------------------ behaviour
@@ -427,6 +493,11 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 		const float Angle = FMath::DegreesToRadians(FMath::Lerp(22.f, -14.f, Sp)) * Side;
 		Brows[i]->SetRelativeRotation(FQuat(FVector::ForwardVector, Angle));
 		Brows[i]->SetRelativeLocation(FVector(13.5f + Sp * 1.5f, Side * 8.5f, 35.5f + Sp * 5.f));
+	}
+	if (FaceMask && (Sp > 0.5f) != bShowingSurprised)
+	{
+		bShowingSurprised = Sp > 0.5f;
+		FaceMask->SetMaterial(0, bShowingSurprised ? FaceSurprised : FaceNormal);
 	}
 	if (Mouth)
 	{

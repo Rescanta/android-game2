@@ -201,6 +201,87 @@ def tex_water_normal(rng):
 	save_rgb("T_WaterN", nrm * 0.5 + 0.5)
 
 
+# ---------------------------------------------------------------- creature face (from the user's picture)
+
+FACE_SRC = os.path.join(ROOT, "SourceArt", "Reference", "creature_face.jpg")
+FACE_N = 1024
+
+
+def _sample(img, sx, sy):
+	"""Bilinear sample img (H, W, C) at float pixel coords sx, sy (H, W)."""
+	h, w = img.shape[:2]
+	sx = np.clip(sx, 0, w - 1.001)
+	sy = np.clip(sy, 0, h - 1.001)
+	x0 = sx.astype(np.int32)
+	y0 = sy.astype(np.int32)
+	fx = (sx - x0)[..., None]
+	fy = (sy - y0)[..., None]
+	a = img[y0, x0] * (1 - fx) + img[y0, x0 + 1] * fx
+	b = img[y0 + 1, x0] * (1 - fx) + img[y0 + 1, x0 + 1] * fx
+	return a * (1 - fy) + b * fy
+
+
+def _magnify(px, py, cx, cy, rx, ry, k):
+	"""Inverse map for magnifying an elliptical region by k at its centre, fading to 1 at the edge."""
+	dx = (px - cx) / rx
+	dy = (py - cy) / ry
+	d = np.sqrt(dx * dx + dy * dy)
+	t = np.clip(1.0 - d, 0.0, 1.0)
+	m = 1.0 + (k - 1.0) * t * t * (3 - 2 * t)
+	return cx + (px - cx) / m, cy + (py - cy) / m
+
+
+def face_textures():
+	"""T_Face / T_FaceSurprised: the user's concept picture with the white background cut away (alpha).
+	The surprised copy is the same picture warped: bigger eyes, smaller pupils, raised brows, mouth open wider."""
+	from PIL import ImageDraw, ImageFilter
+	if not os.path.exists(FACE_SRC):
+		print("no face reference at", FACE_SRC)
+		return
+	src = Image.open(FACE_SRC).convert("RGB")
+	w, h = src.size
+	rgb = np.asarray(src).astype(np.float32) / 255.0
+	# Background = near-white pixels connected to the border (the eye whites are enclosed by skin, so they stay).
+	near_white = (rgb.min(axis=2) > 0.86) & (rgb.max(axis=2) - rgb.min(axis=2) < 0.08)
+	mask = Image.fromarray((near_white * 255).astype(np.uint8), "L").copy()  # (floodfill does nothing on a numpy-backed image)
+	# (Seeds a few pixels in: the picture has a thin grey frame line.)
+	for seed in [(10, 10), (w - 10, 10), (10, h // 2), (w - 10, h // 2), (10, h - 10), (w - 10, h - 10)]:
+		if mask.getpixel(seed) == 255:
+			ImageDraw.floodfill(mask, seed, 128)
+	bg = np.asarray(mask) == 128
+	bg[:6, :] = bg[-6:, :] = True
+	bg[:, :6] = bg[:, -6:] = True
+	# The generator's watermark in the top-right corner sits on the background.
+	bg[: int(h * 0.075), int(w * 0.78):] = True
+	alpha = Image.fromarray(((~bg) * 255).astype(np.uint8), "L").filter(ImageFilter.MinFilter(5)).filter(ImageFilter.GaussianBlur(2.5))
+	rgba = np.dstack([rgb, np.asarray(alpha).astype(np.float32) / 255.0])
+
+	def save(name, img):
+		out = Image.fromarray((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA").resize((FACE_N, FACE_N), Image.LANCZOS)
+		out.save(os.path.join(TEX, name + ".png"))
+
+	save("T_Face", rgba)
+
+	# Feature positions in the 2000 px source (measured on the picture).
+	s = w / 2000.0
+	py, px = np.mgrid[0:h, 0:w].astype(np.float32)
+	sx, sy = px.copy(), py.copy()
+	# Brows up (inverse map: sample from lower down), strongest over the eyes.
+	for bx, by in [(830, 270), (1380, 300)]:
+		g = np.exp(-(((px - bx * s) / (260 * s)) ** 2) - ((py - by * s) / (150 * s)) ** 2)
+		sy = sy + 70 * s * g
+	# Mouth open wider (vertical stretch about its centre).
+	mx, my = 1050 * s, 1150 * s
+	g = np.exp(-(((px - mx) / (520 * s)) ** 2) - ((py - my) / (260 * s)) ** 2)
+	sy = sy - (sy - my) * 0.22 * g
+	# Eyes bigger, then irises/pupils smaller (pinch = magnify with k < 1).
+	for (ex, ey, rx, ry), (ix, iy, ir) in [((858, 530, 250, 170), (874, 577, 82)), ((1396, 559, 165, 168), (1334, 586, 80))]:
+		ix2, iy2 = ex + (ix - ex) * 1.35, ey + (iy - ey) * 1.35  # where the iris lands after the eye grows
+		sx, sy = _magnify(sx, sy, ix2 * s, iy2 * s, ir * 1.9 * s, ir * 1.9 * s, 0.62)
+		sx, sy = _magnify(sx, sy, ex * s, ey * s, rx * 1.6 * s, ry * 1.6 * s, 1.35)
+	save("T_FaceSurprised", _sample(rgba, sx, sy))
+
+
 # ---------------------------------------------------------------- meshes
 
 def icosphere(sub):
@@ -370,9 +451,10 @@ def main():
 	tex_plain(rng, "T_Concrete", [0.48, 0.47, 0.45], 0.35)
 	tex_plain(rng, "T_Plastic", [0.88, 0.89, 0.88], 0.08)
 	tex_plain(rng, "T_Metal", [0.55, 0.56, 0.57], 0.25)
-	tex_plain(rng, "T_Skin", [0.42, 0.45, 0.22], 0.6)
+	tex_plain(rng, "T_Skin", [0.50, 0.47, 0.30], 0.6)  # matches the skin in the face picture
 	tex_macro(rng)
 	tex_water_normal(rng)
+	face_textures()
 
 	tris = {}
 	tris["SM_Trunk"] = mesh_trunk(rng).write("SM_Trunk")

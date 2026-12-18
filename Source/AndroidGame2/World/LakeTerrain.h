@@ -12,13 +12,14 @@
  */
 struct ANDROIDGAME2_API FLakeTerrain
 {
-	float LakeRadiusX = 230.f;
-	float LakeRadiusY = 150.f;
+	// Nearly round, about half the area of the first version (230 x 150 m).
+	float LakeRadiusX = 140.f;
+	float LakeRadiusY = 124.f;
 	/** Direction (radians, lake-centred) of the yard seen in the reference video: the south shore. */
 	float YardAngle = -UE_HALF_PI;
 	/** Half extents of the generated terrain rectangle. */
-	float HalfX = 480.f;
-	float HalfY = 430.f;
+	float HalfX = 310.f;
+	float HalfY = 330.f;
 	/** How far past the walkable edge the invisible boundary sits (metres into the forest). */
 	float BoundaryInset = 6.f;
 

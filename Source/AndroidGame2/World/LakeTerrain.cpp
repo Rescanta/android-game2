@@ -23,7 +23,7 @@ float FLakeTerrain::AngleNoise(float Theta, float Frequency, float Seed)
 
 float FLakeTerrain::EdgeFactor(float Theta) const
 {
-	return 1.f + 0.11f * AngleNoise(Theta, 1.3f, 11.f) + 0.05f * AngleNoise(Theta, 3.1f, 3.f);
+	return 1.f + 0.06f * AngleNoise(Theta, 1.3f, 11.f) + 0.03f * AngleNoise(Theta, 3.1f, 3.f);
 }
 
 float FLakeTerrain::ShoreWidth(float Theta) const

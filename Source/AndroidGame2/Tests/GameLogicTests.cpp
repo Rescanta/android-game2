@@ -40,6 +40,19 @@ bool FLakeTerrainLayoutTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("Footpath around the lake is walkable everywhere"), Blocked, 0);
 
+	// Round-ish lake about half the size of the first version (230 x 150 m), on a much smaller map (960 x 860 m).
+	const float FirstLakeArea = UE_PI * 230.f * 150.f;
+	TestTrue(TEXT("Lake is about half the first version's area"),
+		FMath::IsNearlyEqual(UE_PI * T.LakeRadiusX * T.LakeRadiusY / FirstLakeArea, 0.5f, 0.05f));
+	TestTrue(TEXT("Lake is nearly round"), T.LakeRadiusX / T.LakeRadiusY < 1.2f);
+	TestTrue(TEXT("Map is much smaller"), (2.f * T.HalfX) * (2.f * T.HalfY) < 0.55f * 960.f * 860.f);
+	for (int32 i = 0; i < 72; ++i)
+	{
+		const float Theta = UE_TWO_PI * i / 72.f - UE_PI;
+		TestTrue(FString::Printf(TEXT("At least 40 m of forest/hills behind the boundary at angle %d"), i),
+			T.MaxShoreDistance(Theta) - (T.ShoreWidth(Theta) + T.BoundaryInset) >= 40.f);
+	}
+
 	// Map corners are outside the boundary (dense forest / hills).
 	TestFalse(TEXT("Corner is not walkable"), T.IsWalkable(T.HalfX - 5.f, T.HalfY - 5.f));
 	TestFalse(TEXT("Opposite corner is not walkable"), T.IsWalkable(-T.HalfX + 5.f, -T.HalfY + 5.f));

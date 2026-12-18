@@ -52,6 +52,7 @@ private:
 	void UpdateSense(float DeltaSeconds);
 
 	USceneComponent* Pivot(USceneComponent* Parent, const FVector& Loc, const FRotator& Rot = FRotator::ZeroRotator);
+	void BuildFaceMask(USceneComponent* Parent);
 	UStaticMeshComponent* Part(USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& Loc, const FVector& SizeCm, const FRotator& Rot = FRotator::ZeroRotator, bool bHitbox = false);
 
 	FCreatureBrain Brain;
@@ -88,6 +89,11 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> Pupils;
 	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> Brows;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Mouth;
+	/** The user's concept picture on a curved mask (normal / surprised copies of the picture). */
+	UPROPERTY(Transient) TObjectPtr<UPrimitiveComponent> FaceMask;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> FaceNormal;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> FaceSurprised;
+	bool bShowingSurprised = false;
 	UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> HeadHitboxes;
 	UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> Hitboxes;
 };

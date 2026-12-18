@@ -6,13 +6,15 @@ Never published to a store. Same phone and workflow as `~/Code/android-game` (Re
 ## Game
 Single-player first-person shooter, landscape, touch first. Size budget: ideally < 400 MB (more is OK).
 - **Map `Lake`** (only map so far): built from the user's reference video (sunny yard on a lake shore: IBC tank
-  in a cage, white hydrangeas, wooden tripod, planks, stone-lined bank) + the whole lake around it. Grass ring
+  in a cage, white hydrangeas, wooden tripod, planks, stone-lined bank) + the whole lake around it (nearly round, 140 x 124 m radii = half the first version; map 620 x 660 m). Grass ring
   walkable all the way round (forest kept >= 30 m from the water, unlike the video's far shore), dense forest
   + invisible boundary at the edge, forested hills behind. Made-up extras: 2-storey dark red brick house
   (enterable, stairs), pier, footpath round the lake. Player can swim.
 - **Enemy: spear creature** (user's concept picture: olive scaly skin, huge eyes, big ears, toothy grin; slim
   body with very little muscle). Throws one spear, draws a second from its back and fights in melee. Pulls a
-  surprised wide-eyed face when hit. Headshots x2. Walks around the lake (can't swim).
+  surprised wide-eyed face when hit. Headshots x2. The face IS the user's picture
+  (`SourceArt/Reference/creature_face.jpg`, cut out by `gen_art.py` -> `T_Face`, warped copy `T_FaceSurprised`) on a
+  curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (can't swim).
 - **Menu**: NEW GAME -> straight into the map; creatures spawn on the far side of the lake inside the forest
   edge, out of the player's view; 3 at start, reinforcements every 7 s, max 8 alive at once. Death -> menu.
 - Controls: floating left stick, drag to look, FIRE (drag also aims) / JUMP / R buttons; WASD+mouse and gamepad
