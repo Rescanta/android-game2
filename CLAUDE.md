@@ -8,7 +8,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Map `Lake`** (only map so far): built from the user's reference video (sunny yard on a lake shore: IBC tank
   in a cage, white hydrangeas, wooden tripod, planks, stone-lined bank) + the whole lake around it (natural egg shape, ~111 x 85 m radii with bays; map 564 x 600 m). Grass ring
   walkable all the way round (forest kept >= 30 m from the water, unlike the video's far shore), dense forest
-  + invisible boundary at the edge, forested hills behind. Made-up extras: 2-storey dark red brick house
+  + invisible boundary at the edge, forested hills behind. Grass: very dense coded tufts only in an 18 m patch round the camera
+  (`World/GrassRing`: dense near / sparse far, sinks into the ground at the edge, unlit, wind sway in the vertex
+  shader; through the sniper scope the patch jumps to where it points). Made-up extras: 2-storey dark red brick house
   (enterable, stairs), pier, footpath round the lake. Player can swim.
 - **Enemy: spear creature** (user's concept picture: olive scaly skin, huge eyes, big ears, toothy grin; brown-tinted
   body (`MI_Skin` tint) for contrast with the grass, made 2x thicker than the original slim build, oval feet with toes). Runs at the player at 770 cm/s. Throws one spear, draws a second from its back and fights in melee; keeps running while it attacks, attacks 3x as often as the original timings (wind-ups cut the most: stab 0.05 s, throw 0.1 s). Pulls a

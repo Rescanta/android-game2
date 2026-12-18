@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "ProceduralMeshComponent.h"
+#include "World/GrassRing.h"
 #include "World/LakeWorld.h"
 
 namespace
@@ -74,15 +75,47 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 	// budgeted separately: it must have a cull distance of at most that.
 	int32 Instances = 0;
 	int32 NearInstances = 0;
+	int32 RingInstances = 0;
 	for (const UInstancedStaticMeshComponent* ISM : ISMs)
 	{
+		if (ISM->ComponentHasTag(UGrassRingComponent::LayerTag))
+		{
+			RingInstances += ISM->GetInstanceCount(); // the grass patch round the camera, budgeted below
+			continue;
+		}
 		const bool bNearOnly = ISM->InstanceEndCullDistance > 0 && ISM->InstanceEndCullDistance <= ALakeWorld::NearDetailMetres * 100.f + 1.f;
 		(bNearOnly ? NearInstances : Instances) += ISM->GetInstanceCount();
 	}
-	AddInfo(FString::Printf(TEXT("%d instances always drawn, %d close-up only"), Instances, NearInstances));
+	AddInfo(FString::Printf(TEXT("%d instances always drawn, %d close-up only, %d grass round the camera"), Instances, NearInstances, RingInstances));
 	TestTrue(TEXT("Instance count stays within the phone budget"), Instances < 5000);
-	TestTrue(TEXT("There is close-up grass/detail"), NearInstances > 10000);
+	TestTrue(TEXT("There is close-up detail"), NearInstances > 1000);
+	// Grass: only a patch round the camera (here: the player spawn) exists, within its budget.
+	TestNotNull(TEXT("Grass patch exists (tools/build-content.sh)"), Lake->GetGrassRing());
+	TestTrue(TEXT("Dense grass round the spawn"), RingInstances > 4000);
+	TestTrue(TEXT("Grass patch within budget"), RingInstances <= FGrassRingRules::ExpectedCount() * 1.1f);
 	Lake->Destroy();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGrassRingRulesTest, "AndroidGame2.Lake.GrassRing", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FGrassRingRulesTest::RunTest(const FString& Parameters)
+{
+	using R = FGrassRingRules;
+	// 2: dense near, sparse far (but bigger tufts far away).
+	TestEqual(TEXT("Full density close"), R::Density(2.f), R::NearDensity);
+	TestTrue(TEXT("Thinner further out"), R::Density(15.f) < R::Density(8.f) && R::Density(8.f) < R::Density(3.f));
+	TestTrue(TEXT("Still some grass near the edge"), R::Density(R::RadiusM - 0.5f) > 0.f);
+	TestTrue(TEXT("Tufts grow with distance"), R::ScaleAt(16.f) > R::ScaleAt(3.f));
+	// 3: the edge sinks away over FadeM (the material does it; the ring must leave room for it).
+	TestTrue(TEXT("Fade band inside the patch"), R::FadeM > 0.f && R::FadeStartM > R::NearM && R::FadeEndM < R::RadiusM);
+	// 4: nothing beyond the radius; a small patch instead of grass over the whole map.
+	TestEqual(TEXT("No grass beyond the radius"), R::Density(R::RadiusM + 1.f), 0.f);
+	const float Budget = R::ExpectedCount();
+	AddInfo(FString::Printf(TEXT("Grass patch: ~%.0f tufts at most"), Budget));
+	TestTrue(TEXT("Very dense, but bounded"), Budget > 8000.f && Budget < 20000.f);
+	TestTrue(TEXT("Patch re-placed often enough to never reach the fade"), R::RebuildMoveM < R::FadeM);
+	TestEqual(TEXT("Cells"), R::CellOf(FVector2D(-0.5f, 13.f)), FIntPoint(-1, 2));
+	TestTrue(TEXT("Sniper scope: grass where it points, far away"), R::ScopeReachM >= 200.f);
 	return true;
 }
 

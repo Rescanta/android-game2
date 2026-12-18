@@ -315,8 +315,10 @@ def icosphere(sub):
 class MeshBuilder:
 	"""Flat-shaded triangle soup in Z-up metres; written as Y-up glTF."""
 
-	def __init__(self):
+	def __init__(self, up_normals=False):
 		self.tris = []
+		# Grass: every normal points up, so blades shade like the ground under them (soft, no dark back faces).
+		self.up_normals = up_normals
 
 	def add(self, verts, faces):
 		for a, b, c in faces:
@@ -336,6 +338,8 @@ class MeshBuilder:
 			if ln < 1e-12:
 				continue
 			n = n / ln
+			if self.up_normals:
+				n = np.array([0.0, 0.0, 1.0])
 			for p in (a, b, c):
 				# Z-up (x, y, z) -> glTF Y-up (x, z, -y)
 				pos.append((p[0], p[2], -p[1]))
@@ -421,20 +425,28 @@ def mesh_canopy(rng, kind, sub):
 	return m
 
 
-def mesh_grass_tuft(rng):
-	"""A tuft of ~9 thin leaning blades (single triangles, the material is two-sided). Height ~0.3-0.45 m.
-	The material shades by height using the UV V (= -z, see MeshBuilder.write)."""
-	m = MeshBuilder()
-	for i in range(9):
+def mesh_grass_tuft(rng, blades, h_min, h_max, spread, width):
+	"""A tuft of thin leaning blades (single triangles, the material is two-sided; up-facing normals).
+	The material shades by height and bends blades in the wind using the UV V (= -z metres, see MeshBuilder.write)."""
+	m = MeshBuilder(up_normals=True)
+	for i in range(blades):
 		a = rng.random() * 2 * math.pi
-		r = rng.random() * 0.12
+		r = math.sqrt(rng.random()) * spread
 		base = np.array([math.cos(a) * r, math.sin(a) * r, 0.0])
 		face = rng.random() * 2 * math.pi
-		side = np.array([math.cos(face), math.sin(face), 0.0]) * (0.012 + rng.random() * 0.01)
-		lean = np.array([math.cos(a), math.sin(a), 0.0]) * (0.05 + rng.random() * 0.12)
-		tip = base + lean + np.array([0, 0, 0.28 + rng.random() * 0.17])
+		side = np.array([math.cos(face), math.sin(face), 0.0]) * width * (0.8 + rng.random() * 0.5)
+		lean = np.array([math.cos(a), math.sin(a), 0.0]) * (0.04 + rng.random() * 0.14)
+		tip = base + lean + np.array([0, 0, h_min + rng.random() * (h_max - h_min)])
 		m.add([base - side, base + side, tip], [(0, 1, 2)])
 	return m
+
+
+# Grass tuft variants (index = SM_GrassTuft_<i>): 0 thick short carpet, 1 medium, 2 tall stalks.
+GRASS_TUFTS = [
+	dict(blades=26, h_min=0.16, h_max=0.30, spread=0.16, width=0.020),
+	dict(blades=18, h_min=0.26, h_max=0.44, spread=0.14, width=0.017),
+	dict(blades=11, h_min=0.40, h_max=0.62, spread=0.11, width=0.014),
+]
 
 
 def mesh_rock(rng):
@@ -480,7 +492,8 @@ def main():
 	tris["SM_CanopyTall"] = mesh_canopy(rng, "tall", 1).write("SM_CanopyTall")
 	tris["SM_CanopyFar"] = mesh_canopy(rng, "round", 0).write("SM_CanopyFar")
 	tris["SM_Bush"] = mesh_canopy(rng, "bush", 1).write("SM_Bush")
-	tris["SM_GrassTuft"] = mesh_grass_tuft(rng).write("SM_GrassTuft")
+	for i, kw in enumerate(GRASS_TUFTS):
+		tris["SM_GrassTuft_%d" % i] = mesh_grass_tuft(rng, **kw).write("SM_GrassTuft_%d" % i)
 	for i in range(3):
 		tris["SM_Rock%d" % i] = mesh_rock(rng).write("SM_Rock%d" % i)
 	for k, v in tris.items():

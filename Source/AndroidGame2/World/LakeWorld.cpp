@@ -1,4 +1,5 @@
 #include "World/LakeWorld.h"
+#include "World/GrassRing.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -232,7 +233,15 @@ void ALakeWorld::LoadAssets()
 	CanopyTallMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_CanopyTall.SM_CanopyTall"));
 	CanopyFarMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_CanopyFar.SM_CanopyFar"));
 	BushMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_Bush.SM_Bush"));
-	GrassMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_GrassTuft.SM_GrassTuft"));
+	GrassMeshes.Reset();
+	for (int32 i = 0; i < 3; ++i)
+	{
+		const FString Path = FString::Printf(TEXT("/Game/Lake/Meshes/SM_GrassTuft_%d.SM_GrassTuft_%d"), i, i);
+		if (UStaticMesh* Tuft = LoadAsset<UStaticMesh>(*Path))
+		{
+			GrassMeshes.Add(Tuft);
+		}
+	}
 	RockMeshes.Reset();
 	for (int32 i = 0; i < 3; ++i)
 	{
@@ -290,7 +299,7 @@ void ALakeWorld::Build()
 	BuildWater();
 	BuildVegetation();
 	BuildForest();
-	BuildGrass();
+	BuildGrassRing();
 	BuildShoreStones();
 	BuildYard();
 	BuildHouse();
@@ -849,47 +858,82 @@ void ALakeWorld::BuildForest()
 	}
 }
 
-void ALakeWorld::BuildGrass()
+bool ALakeWorld::IsGrassSpot(const FVector2D& P) const
 {
-	// Grass tufts on the meadow, drawn only within NearDetailMetres of the camera (a cluster-culled HISM, so the
-	// many tufts far away cost nothing to draw).
-	if (!GrassMesh)
+	float Theta = 0.f;
+	const float S = Terrain.ShoreDistance(P.X, P.Y, &Theta);
+	// Cheap rejects first: water/shore gravel, and beyond the forest wall.
+	if (S < 3.f || S > Terrain.ForestWallDistance(Theta))
+	{
+		return false;
+	}
+	const FLinearColor W = Terrain.SurfaceWeights(P.X, P.Y);
+	if (W.R > 0.3f || W.B > 0.5f)
+	{
+		return false; // gravel, footpaths, forest floor
+	}
+	const FLakeTerrain::FFrame Yard = Terrain.YardFrame();
+	const FVector2D House = FLakeTerrain::HouseLocal();
+	const FVector2D L = Yard.ToLocal(P);
+	return !(FMath::Abs(L.X - House.X) < FLakeTerrain::HouseWidth * 0.5f + 0.6f && L.Y > House.Y - 0.6f && L.Y < House.Y + FLakeTerrain::HouseDepth + 0.6f);
+}
+
+void ALakeWorld::GenerateGrassCell(const FIntPoint& Cell, TArray<FGrassCandidate>& Out) const
+{
+	// Deterministic per cell: walking away and back regenerates exactly the same tufts.
+	FRandomStream Rng(HashCombine(GetTypeHash(Cell), uint32(Seed + 29)));
+	const float CellM = FGrassRingRules::CellM;
+	const FVector Origin = GetActorLocation() / M; // world metres of the terrain origin
+	const int32 Count = FMath::RoundToInt(CellM * CellM * FGrassRingRules::NearDensity);
+	const int32 Variants = FMath::Max(GrassMeshes.Num(), 1);
+	Out.Reserve(Count);
+	for (int32 i = 0; i < Count; ++i)
+	{
+		const FVector2D World((Cell.X + Rng.FRand()) * CellM, (Cell.Y + Rng.FRand()) * CellM);
+		const FVector2D P = World - FVector2D(Origin.X, Origin.Y);
+		const float Yaw = Rng.FRandRange(0.f, 360.f);
+		const float Scale = Rng.FRandRange(0.8f, 1.3f);
+		const float Keep = Rng.FRand();
+		const uint8 Variant = uint8(Rng.RandHelper(Variants));
+		if (!IsGrassSpot(P))
+		{
+			continue;
+		}
+		FGrassCandidate G;
+		G.Location = GroundPoint(P, -0.02f);
+		G.Yaw = Yaw;
+		G.Scale = Scale;
+		G.Keep = Keep;
+		G.Variant = Variant;
+		Out.Add(G);
+	}
+}
+
+void ALakeWorld::BuildGrassRing()
+{
+	GrassRing = nullptr;
+	if (GrassMeshes.Num() == 0)
 	{
 		return;
 	}
-	UHierarchicalInstancedStaticMeshComponent* Grass = MakeFoliage(GrassMesh, MatGrass, false, false, NearDetailMetres * 0.8f);
-	const FLakeTerrain::FFrame Yard = Terrain.YardFrame();
-	const FVector2D House = FLakeTerrain::HouseLocal();
-	FRandomStream Rng(Seed + 11);
-	TArray<FTransform> T;
-	const float Cell = 1.f / FMath::Sqrt(FMath::Max(GrassDensity, 0.1f));
-	for (float GY = -Terrain.HalfY; GY < Terrain.HalfY; GY += Cell)
+	UGrassRingComponent* Ring = NewObject<UGrassRingComponent>(this, NAME_None, RF_Transient);
+	Ring->RegisterComponent();
+	TArray<UStaticMesh*> Meshes;
+	for (UStaticMesh* Mesh : GrassMeshes)
 	{
-		for (float GX = -Terrain.HalfX; GX < Terrain.HalfX; GX += Cell)
-		{
-			const FVector2D P(GX + Rng.FRandRange(0.f, Cell), GY + Rng.FRandRange(0.f, Cell));
-			float Theta = 0.f;
-			const float S = Terrain.ShoreDistance(P.X, P.Y, &Theta);
-			// Cheap rejects first: water/shore gravel, and beyond the forest wall.
-			if (S < 3.f || S > Terrain.ForestWallDistance(Theta))
-			{
-				continue;
-			}
-			const FLinearColor W = Terrain.SurfaceWeights(P.X, P.Y);
-			if (W.R > 0.3f || W.B > 0.5f)
-			{
-				continue; // gravel, footpaths, forest floor
-			}
-			const FVector2D L = Yard.ToLocal(P);
-			if (FMath::Abs(L.X - House.X) < FLakeTerrain::HouseWidth * 0.5f + 0.6f && L.Y > House.Y - 0.6f && L.Y < House.Y + FLakeTerrain::HouseDepth + 0.6f)
-			{
-				continue; // inside the house
-			}
-			T.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P, -0.03f), FVector(Rng.FRandRange(0.8f, 1.5f))));
-		}
+		Meshes.Add(Mesh);
 	}
-	Grass->AddInstances(T, false, true, false);
-	UE_LOG(LogLakeWorld, Log, TEXT("Grass: %d tufts (drawn within %.0f m)"), T.Num(), NearDetailMetres);
+	Ring->Init(Root, Meshes, MatGrass, [this](const FIntPoint& Cell, TArray<FGrassCandidate>& Out) { GenerateGrassCell(Cell, Out); });
+	Generated.Add(Ring);
+	for (UInstancedStaticMeshComponent* L : Ring->GetLayers())
+	{
+		Generated.Add(L);
+	}
+	GrassRing = Ring;
+	// Start around the player's spawn (the ring then follows the camera every frame in game).
+	Ring->Refresh(GetPlayerSpawnTransform().GetLocation(), true);
+	UE_LOG(LogLakeWorld, Log, TEXT("Grass: %d tuft kinds around the camera, %d now (budget ~%.0f within %.0f m)"),
+		Meshes.Num(), Ring->GetVisibleCount(), FGrassRingRules::ExpectedCount(), FGrassRingRules::RadiusM);
 }
 
 void ALakeWorld::BuildShoreStones()

@@ -261,28 +261,62 @@ def material_face(textures):
 
 
 def material_grass():
-	"""Grass tufts near the player: two-sided, dark at the root -> light tips (height from UV V = -z metres)."""
+	"""Grass tufts round the player (UGrassRingComponent): UNLIT (no sun/sky lighting: the colour is exactly what is
+	set here, and cheaper on the phone), dark at the root -> light tips (height from UV V = -z metres). World position
+	offset does two things in the vertex shader (no CPU cost):
+	 - wind: blades sway with travelling gusts, more at the tip (height squared), roots stay put,
+	 - fade: tufts sink into the ground between FadeStart and FadeEnd from the patch centre (FadeCenter), so the edge
+	   of the grass patch melts away instead of popping. C++ sets these to match the patch."""
 	m = new_asset("M_Grass", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
 	m.set_editor_property("two_sided", True)
+	m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
 	m.set_editor_property("used_with_instanced_static_meshes", True)
 	tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -1100, 0)
-	h = custom(m, "return saturate(-UV.y / 0.4);", ["UV"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, -900, 0)
+	h = custom(m, "return saturate(-UV.y / 0.45);", ["UV"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, -900, 0)
 	connect(tc, "", h, "UV")
-	root = vector(m, "Root", (0.015, 0.07, 0.01, 1), -900, 200)
-	tip = vector(m, "Tip", (0.05, 0.30, 0.03, 1), -900, 350)
+	# Tips match the sunlit meadow ground (T_Grass), so the edge of the patch blends into the terrain.
+	root = vector(m, "Root", (0.012, 0.04, 0.005, 1), -900, 200)
+	tip = vector(m, "Tip", (0.045, 0.13, 0.018, 1), -900, 350)
 	lerp = expr(m, unreal.MaterialExpressionLinearInterpolate, -600, 200)
 	connect(root, "", lerp, "A")
 	connect(tip, "", lerp, "B")
 	connect(h, "", lerp, "Alpha")
 	rnd = expr(m, unreal.MaterialExpressionPerInstanceRandom, -900, 550)
-	var = custom(m, "return 0.8 + 0.4 * R;", ["R"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, -600, 500)
+	# Per-tuft brightness and a slight yellow/blue-green shift, so the carpet isn't one flat green.
+	var = custom(m, "return float3(0.78 + 0.44 * R, 0.8 + 0.4 * R, 0.7 + 0.5 * frac(R * 7.31));", ["R"],
+		unreal.CustomMaterialOutputType.CMOT_FLOAT3, -600, 500)
 	connect(rnd, "", var, "R")
 	mul = expr(m, unreal.MaterialExpressionMultiply, -350, 300)
 	connect(lerp, "", mul, "A")
 	connect(var, "", mul, "B")
-	mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
-	rough = expr(m, unreal.MaterialExpressionConstant, -350, 500, r=0.9)
-	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+	mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	# The patch centre (camera, or where the sniper scope points), set by UGrassRingComponent.
+	cam = vector(m, "FadeCenter", (0, 0, 0, 0), -1100, 900)
+	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1100, 1000)
+	wp.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+	t = expr(m, unreal.MaterialExpressionTime, -1100, 1100)
+	fs = scalar(m, "FadeStart", 1300.0, -1100, 1200)
+	fe = scalar(m, "FadeEnd", 1800.0, -1100, 1300)
+	sink = scalar(m, "Sink", 70.0, -1100, 1400)
+	wind = scalar(m, "Wind", 14.0, -1100, 1500)
+	off = custom(m, """float d = length(Cam.xy - Pos.xy);
+float f = saturate((d - FadeStart) / max(FadeEnd - FadeStart, 1.0));
+float k = H * H;
+float ph = dot(Pos.xy, float2(0.0045, 0.0021));
+float gust = 0.55 + 0.45 * sin(T * 0.9 - ph * 0.6);
+float sway = (sin(T * 2.3 - ph) * 0.6 + sin(T * 3.7 - ph * 1.7 + 1.3) * 0.25 + 0.45) * gust;
+float2 dir = float2(0.8, 0.6);
+return float3(dir * sway * Wind * k, -f * Sink - k * Wind * 0.25 * sway * gust);""",
+		["Cam", "Pos", "T", "H", "FadeStart", "FadeEnd", "Sink", "Wind"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -700, 1000)
+	connect(cam, "", off, "Cam")
+	connect(wp, "", off, "Pos")
+	connect(t, "", off, "T")
+	connect(h, "", off, "H")
+	connect(fs, "", off, "FadeStart")
+	connect(fe, "", off, "FadeEnd")
+	connect(sink, "", off, "Sink")
+	connect(wind, "", off, "Wind")
+	mel.connect_material_property(off, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
 	mel.recompile_material(m)
 	return m
 

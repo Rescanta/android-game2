@@ -5,6 +5,7 @@
 #include "World/LakeTerrain.h"
 #include "LakeWorld.generated.h"
 
+class UGrassRingComponent;
 class UProceduralMeshComponent;
 class UHierarchicalInstancedStaticMeshComponent;
 class UInstancedStaticMeshComponent;
@@ -77,9 +78,8 @@ public:
 	 */
 	static constexpr float NearDetailMetres = 30.f;
 
-	/** Grass tufts per square metre on the meadow (only drawn within NearDetailMetres). */
-	UPROPERTY(EditAnywhere, Category = "Lake", meta = (ClampMin = "0.1", ClampMax = "6.0"))
-	float GrassDensity = 1.6f;
+	/** The grass: procedural tufts (SM_GrassTuft_<n>, M_Grass with wind) in a dense patch that follows the camera. */
+	UGrassRingComponent* GetGrassRing() const { return GrassRing; }
 
 	/** Around-the-lake resolution of the forest mesh (columns). */
 	UPROPERTY(EditAnywhere, Category = "Lake", meta = (ClampMin = "64"))
@@ -93,7 +93,11 @@ private:
 	void BuildWater();
 	void BuildVegetation();
 	void BuildForest();
-	void BuildGrass();
+	/** The camera-following patch of grass (UGrassRingComponent): dense near, sparse further, sinking at the edge. */
+	void BuildGrassRing();
+	/** Grass may grow here (terrain metres): meadow, not water/gravel/paths/forest floor/inside the house. */
+	bool IsGrassSpot(const FVector2D& P) const;
+	void GenerateGrassCell(const FIntPoint& Cell, TArray<struct FGrassCandidate>& Out) const;
 	void BuildShoreStones();
 	void BuildYard();
 	void BuildHouse();
@@ -130,7 +134,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CanopyTallMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CanopyFarMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> BushMesh;
-	UPROPERTY(Transient) TObjectPtr<UStaticMesh> GrassMesh;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> RockMeshes;
 
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatTerrain;
@@ -140,6 +143,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLeavesFar;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatForest;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatGrass;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> GrassMeshes;
+	UPROPERTY(Transient) TObjectPtr<UGrassRingComponent> GrassRing;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatHydrangea;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatRock;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatBrick;
