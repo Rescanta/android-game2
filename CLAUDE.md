@@ -10,8 +10,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   walkable all the way round (forest kept >= 30 m from the water, unlike the video's far shore), dense forest
   + invisible boundary at the edge, forested hills behind. Made-up extras: 2-storey dark red brick house
   (enterable, stairs), pier, footpath round the lake. Player can swim.
-- **Enemy: spear creature** (user's concept picture: olive scaly skin, huge eyes, big ears, toothy grin; slim
-  body with very little muscle). Throws one spear, draws a second from its back and fights in melee. Pulls a
+- **Enemy: spear creature** (user's concept picture: olive scaly skin, huge eyes, big ears, toothy grin; body
+  made 2x thicker than the original slim build, oval feet with toes). Runs at the player at 770 cm/s. Throws one spear, draws a second from its back and fights in melee. Pulls a
   surprised wide-eyed face when hit. Headshots x2. The face IS the user's picture
   (`SourceArt/Reference/creature_face.jpg`, cut out by `gen_art.py` -> `T_Face`, warped copy `T_FaceSurprised`) on a
   curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (can't swim).

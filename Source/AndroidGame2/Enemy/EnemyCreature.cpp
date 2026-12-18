@@ -41,7 +41,7 @@ AEnemyCreature::AEnemyCreature()
 	AIControllerClass = AAIController::StaticClass();
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 
-	GetCapsuleComponent()->InitCapsuleSize(28.f, 90.f);
+	GetCapsuleComponent()->InitCapsuleSize(36.f, 90.f); // wide enough for the thick body
 	// Shots hit the body parts (accurate hitboxes, head = double damage), not the capsule.
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
@@ -125,61 +125,69 @@ void AEnemyCreature::BuildBody()
 	const float Half = GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
 	BodyRoot = Pivot(GetCapsuleComponent(), FVector(0, 0, -Half)); // at the feet (pivot for falling over)
 	USceneComponent* Pelvis = Pivot(BodyRoot, FVector(0, 0, 92));
+	// Body parts (not the head) are BodyThickness times as wide and deep as the original slim build; heights stay.
+	const float Th = BodyThickness;
 
-	// Legs: skinny thighs and shins.
+	// Legs: thick thighs and shins.
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
-		const float Y = Side == 0 ? -9.f : 9.f;
+		const float Y = (Side == 0 ? -9.f : 9.f) * Th;
 		USceneComponent* Hip = Pivot(Pelvis, FVector(0, Y, 0));
-		Part(Hip, Cyl, Skin, FVector(0, 0, -22), FVector(8, 8, 46), FRotator::ZeroRotator, true);
+		Part(Hip, Cyl, Skin, FVector(0, 0, -22), FVector(8 * Th, 8 * Th, 46), FRotator::ZeroRotator, true);
 		USceneComponent* Knee = Pivot(Hip, FVector(0, 0, -44));
-		Part(Knee, Sphere, Skin, FVector(1, 0, 0), FVector(9, 9, 9));
-		Part(Knee, Cyl, Skin, FVector(0, 0, -22), FVector(6.5f, 6.5f, 44), FRotator::ZeroRotator, true);
-		Part(Knee, Cube, Skin, FVector(6, 0, -45.5f), FVector(21, 8, 5));
+		Part(Knee, Sphere, Skin, FVector(1, 0, 0), FVector(9 * Th, 9 * Th, 9));
+		Part(Knee, Cyl, Skin, FVector(0, 0, -22), FVector(6.5f * Th, 6.5f * Th, 44), FRotator::ZeroRotator, true);
+		// Foot: long oval with a round heel and three stubby toes, flat on the ground (knee is 48 cm up).
+		Part(Knee, Sphere, Skin, FVector(6, 0, -44.5f), FVector(26, 6 * Th, 8));
+		Part(Knee, Sphere, Skin, FVector(-3, 0, -44), FVector(10, 5 * Th, 9));
+		for (int32 T = -1; T <= 1; ++T)
+		{
+			Part(Knee, Sphere, Skin, FVector(18 - FMath::Abs(T) * 1.5f, T * 1.8f * Th, -46), FVector(7, 1.9f * Th, 4));
+		}
 		(Side == 0 ? HipL : HipR) = Hip;
 		(Side == 0 ? KneeL : KneeR) = Knee;
 	}
 	// Ragged loincloth.
-	Part(Pelvis, Cube, Cloth, FVector(0, 0, -4), FVector(17, 24, 19), FRotator::ZeroRotator, true);
-	Part(Pelvis, Cube, ClothWhite, FVector(0, 0, 4.5f), FVector(18, 25, 2.6f)); // white waistband
+	Part(Pelvis, Cube, Cloth, FVector(0, 0, -4), FVector(17 * Th, 24 * Th, 19), FRotator::ZeroRotator, true);
+	Part(Pelvis, Cube, ClothWhite, FVector(0, 0, 4.5f), FVector(18 * Th, 25 * Th, 2.6f)); // white waistband
 	// Front and back flaps: blue with a white hem.
-	USceneComponent* FrontFlap = Pivot(Pelvis, FVector(9, 0, -15), FRotator(8, 0, 0));
-	Part(FrontFlap, Cube, Cloth, FVector::ZeroVector, FVector(3, 15, 22));
-	Part(FrontFlap, Cube, ClothWhite, FVector(0, 0, -9.8f), FVector(3.4f, 15.4f, 3));
-	USceneComponent* BackFlap = Pivot(Pelvis, FVector(-9, 0, -14), FRotator(-8, 0, 0));
-	Part(BackFlap, Cube, Cloth, FVector::ZeroVector, FVector(3, 17, 20));
-	Part(BackFlap, Cube, ClothWhite, FVector(0, 0, -8.8f), FVector(3.4f, 17.4f, 3));
+	USceneComponent* FrontFlap = Pivot(Pelvis, FVector(9 * Th, 0, -15), FRotator(8, 0, 0));
+	Part(FrontFlap, Cube, Cloth, FVector::ZeroVector, FVector(3, 15 * Th, 22));
+	Part(FrontFlap, Cube, ClothWhite, FVector(0, 0, -9.8f), FVector(3.4f, 15.4f * Th, 3));
+	USceneComponent* BackFlap = Pivot(Pelvis, FVector(-9 * Th, 0, -14), FRotator(-8, 0, 0));
+	Part(BackFlap, Cube, Cloth, FVector::ZeroVector, FVector(3, 17 * Th, 20));
+	Part(BackFlap, Cube, ClothWhite, FVector(0, 0, -8.8f), FVector(3.4f, 17.4f * Th, 3));
 
-	// Thin torso, a little pot belly, visible ribs-ish chest.
+	// Stocky torso with a pot belly.
 	Spine = Pivot(Pelvis, FVector(0, 0, 4));
-	Part(Spine, Sphere, Skin, FVector(0, 0, 27), FVector(20, 26, 56), FRotator::ZeroRotator, true);
-	Part(Spine, Sphere, Skin, FVector(3, 0, 11), FVector(20, 21, 22));
-	Part(Spine, Cyl, Skin, FVector(0, 0, 57), FVector(8.5f, 8.5f, 16));
+	Part(Spine, Sphere, Skin, FVector(0, 0, 27), FVector(20 * Th, 26 * Th, 56), FRotator::ZeroRotator, true);
+	Part(Spine, Sphere, Skin, FVector(3 * Th, 0, 11), FVector(20 * Th, 21 * Th, 22));
+	Part(Spine, Cyl, Skin, FVector(0, 0, 57), FVector(8.5f * Th, 8.5f * Th, 16));
 
-	// Arms: very thin.
+	// Arms: thick.
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
-		const float Y = Side == 0 ? -15.f : 15.f;
+		const float Y = (Side == 0 ? -15.f : 15.f) * Th;
 		USceneComponent* Shoulder = Pivot(Spine, FVector(0, Y, 47));
-		Part(Shoulder, Sphere, Skin, FVector::ZeroVector, FVector(9, 9, 9));
-		Part(Shoulder, Cyl, Skin, FVector(0, 0, -15), FVector(5.5f, 5.5f, 30), FRotator::ZeroRotator, true);
+		Part(Shoulder, Sphere, Skin, FVector::ZeroVector, FVector(9 * Th, 9 * Th, 9 * Th));
+		Part(Shoulder, Cyl, Skin, FVector(0, 0, -15), FVector(5.5f * Th, 5.5f * Th, 30), FRotator::ZeroRotator, true);
 		USceneComponent* Elbow = Pivot(Shoulder, FVector(0, 0, -30));
-		Part(Elbow, Cyl, Skin, FVector(0, 0, -14), FVector(4.6f, 4.6f, 28), FRotator::ZeroRotator, true);
-		Part(Elbow, Sphere, Skin, FVector(0, 0, -30), FVector(7, 6, 9));
+		Part(Elbow, Cyl, Skin, FVector(0, 0, -14), FVector(4.6f * Th, 4.6f * Th, 28), FRotator::ZeroRotator, true);
+		Part(Elbow, Sphere, Skin, FVector(0, 0, -30), FVector(7 * Th, 6 * Th, 9));
 		// Long bony fingers.
 		for (int32 F = -1; F <= 1; ++F)
 		{
-			Part(Elbow, Cyl, Skin, FVector(1.5f, F * 1.8f, -36), FVector(1.4f, 1.4f, 8), FRotator(10, 0, F * 8.f));
+			Part(Elbow, Cyl, Skin, FVector(1.5f * Th, F * 1.8f * Th, -36), FVector(1.4f * Th, 1.4f * Th, 8), FRotator(10, 0, F * 8.f));
 		}
 		(Side == 0 ? ShoulderL : ShoulderR) = Shoulder;
 		(Side == 0 ? ElbowL : ElbowR) = Elbow;
 	}
 	// Spear in the right hand (thrown first) and one strapped on the back (drawn for melee).
-	HandSpear = Pivot(ElbowR, FVector(1, 0, -31));
+	HandSpear = Pivot(ElbowR, FVector(1 * Th, 0, -31));
 	ASpearProjectile::BuildSpearMesh(this, HandSpear, FVector::ZeroVector, false);
-	BackSpear = Pivot(Spine, FVector(-13, 0, 30), FRotator(0, 0, 25));
+	BackSpear = Pivot(Spine, FVector(-13 * Th, 0, 30), FRotator(0, 0, 25));
 	ASpearProjectile::BuildSpearMesh(this, BackSpear, FVector::ZeroVector, false);
-	Part(Spine, Cube, ClothWhite, FVector(-1, 0, 32), FVector(24, 30, 3), FRotator(0, 0, -35)); // white strap
+	Part(Spine, Cube, ClothWhite, FVector(-1, 0, 32), FVector(24 * Th, 30 * Th, 3), FRotator(0, 0, -35)); // white strap
 
 	// ----- Head (the concept picture): wide bulbous lower face, big ears, huge eyes, toothy grin.
 	Head = Pivot(Spine, FVector(0, 0, 63));

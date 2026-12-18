@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Enemy/CreatureBrain.h"
+#include "Enemy/EnemyCreature.h"
 #include "Enemy/EnemyNav.h"
 #include "Game/BuildInfo.h"
 #include "Game/SpawnRules.h"
@@ -294,6 +295,7 @@ bool FCreatureBrainTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Far away: approach"), B.Update(0.1f, In).bMove);
 	TestEqual(TEXT("Chase run is 1.75x the old 440"), FCreatureBrain::ChaseSpeed, 440.f * 1.75f);
 	TestTrue(TEXT("Runs faster than it walks"), FCreatureBrain::ChaseSpeed > FCreatureBrain::WalkSpeed);
+	TestEqual(TEXT("Body twice as thick as the slim original"), AEnemyCreature::BodyThickness, 2.f);
 
 	// In range and visible: wind up, then throw exactly once.
 	In.DistanceToPlayer = 1500.f;

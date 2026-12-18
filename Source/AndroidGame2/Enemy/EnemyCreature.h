@@ -41,6 +41,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Creature")
 	float ThrowSpeed = 2300.f;
 
+	/** Width/depth multiplier of torso, limbs and clothes over the original slim build (head unchanged). */
+	static constexpr float BodyThickness = 2.f;
+
 protected:
 	virtual void BeginPlay() override;
 
