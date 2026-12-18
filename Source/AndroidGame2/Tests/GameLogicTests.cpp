@@ -81,8 +81,8 @@ bool FLakeTerrainLayoutTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("Footpath around the lake is walkable everywhere"), Blocked, 0);
 
-	// Egg-shaped lake with 2.3x less area than the previous one (150 x 115 m radii, same shape), on a map smaller
-	// than the previous 640 x 660 m one. Measure the real shorelines (polygons of shore points).
+	// Egg-shaped lake with 25% more area than the previous one (99 x 76 m radii, same shape), on a map smaller
+	// than the 640 x 660 m one before that. Measure the real shorelines (polygons of shore points).
 	auto LakeArea = [](const FLakeTerrain& L)
 	{
 		float A = 0.f;
@@ -96,17 +96,17 @@ bool FLakeTerrainLayoutTest::RunTest(const FString& Parameters)
 		return A;
 	};
 	FLakeTerrain Prev;
-	Prev.LakeRadiusX = 150.f;
-	Prev.LakeRadiusY = 115.f;
+	Prev.LakeRadiusX = 99.f;
+	Prev.LakeRadiusY = 76.f;
 	const float Area = LakeArea(T);
-	TestTrue(FString::Printf(TEXT("Lake has about 2.3x less area than the previous one (%.0f vs %.0f m2)"), Area, LakeArea(Prev)),
-		FMath::IsNearlyEqual(LakeArea(Prev) / Area, 2.3f, 0.05f));
+	TestTrue(FString::Printf(TEXT("Lake has about 25%% more area than the previous one (%.0f vs %.0f m2)"), Area, LakeArea(Prev)),
+		FMath::IsNearlyEqual(Area / LakeArea(Prev), 1.25f, 0.03f));
 	const float East = T.ShorePoint(0.f).X;
 	const float West = -T.ShorePoint(UE_PI).X;
 	const float NorthSouth = T.ShorePoint(UE_HALF_PI).Y - T.ShorePoint(-UE_HALF_PI).Y;
 	TestTrue(TEXT("Lake is egg-shaped: longer than wide"), (East + West) / NorthSouth > 1.2f && (East + West) / NorthSouth < 1.7f);
 	TestTrue(TEXT("Lake is egg-shaped: one end broader"), FMath::Abs(East - West) / FMath::Max(East, West) > 0.1f);
-	TestTrue(TEXT("Map is smaller than the previous one"), (2.f * T.HalfX) * (2.f * T.HalfY) < 0.8f * 640.f * 660.f);
+	TestTrue(TEXT("Map is smaller than the 640 x 660 m one"), (2.f * T.HalfX) * (2.f * T.HalfY) < 0.85f * 640.f * 660.f);
 	for (int32 i = 0; i < 72; ++i)
 	{
 		const float Theta = UE_TWO_PI * i / 72.f - UE_PI;
@@ -428,6 +428,7 @@ bool FCreatureBrainTest::RunTest(const FString& Parameters)
 	In.bLineOfSight = true;
 	B.Update(0.1f, In);
 	TestEqual(TEXT("Winds up the throw"), B.State, EState::ThrowWindup);
+	TestTrue(TEXT("Keeps running while winding up the throw"), B.Update(0.01f, In).bMove && B.IsRunning());
 	int32 Throws = 0;
 	for (int32 i = 0; i < 40; ++i)
 	{
@@ -437,15 +438,22 @@ bool FCreatureBrainTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Throw spear is gone"), B.bHasThrowSpear);
 	TestEqual(TEXT("Then charges with the second spear"), B.State, EState::Chase);
 
-	// Close in: stab.
+	// Close in: stab, 3x as often as the original 1.4 s cycle (about 2 stabs a second), never stopping.
 	In.DistanceToPlayer = 150.f;
 	int32 Hits = 0;
-	for (int32 i = 0; i < 30; ++i)
+	bool bAlwaysMoving = true;
+	for (int32 i = 0; i < 300; ++i)
 	{
-		Hits += B.Update(0.1f, In).bStabHit ? 1 : 0;
+		const FCreatureBrain::FOutput Out = B.Update(0.01f, In);
+		Hits += Out.bStabHit ? 1 : 0;
+		bAlwaysMoving &= Out.bMove && B.IsRunning();
 	}
-	TestTrue(TEXT("Stabs in melee"), Hits >= 1);
-	TestTrue(TEXT("Stabs are spaced out"), Hits <= 3);
+	TestTrue(FString::Printf(TEXT("Stabs 3x as often as before (%d stabs in 3 s)"), Hits), Hits >= 6 && Hits <= 7);
+	TestTrue(TEXT("Keeps running while it stabs"), bAlwaysMoving);
+	TestNearlyEqual(TEXT("Stab cycle is a third of the original 1.4 s"), B.StabWindup + B.StabTime + B.RecoverTime, 1.4f / 3.f, 0.001f);
+	TestNearlyEqual(TEXT("Throw + draw take a third of the original 1.65 s"), B.ThrowWindup + B.DrawTime, 1.65f / 3.f, 0.001f);
+	TestTrue(TEXT("Wind-ups shrank the most (8x stab, 7.5x throw)"), B.StabWindup <= 0.4f / 8.f + 1e-4f && B.ThrowWindup <= 0.75f / 7.5f + 1e-4f
+		&& B.RecoverTime > 0.85f / 3.f);
 
 	In.bPlayerAlive = false;
 	B.Update(0.1f, In);

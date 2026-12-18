@@ -6,13 +6,13 @@ Never published to a store. Same phone and workflow as `~/Code/android-game` (Re
 ## Game
 Single-player first-person shooter, landscape, touch first. Size budget: ideally < 400 MB (more is OK).
 - **Map `Lake`** (only map so far): built from the user's reference video (sunny yard on a lake shore: IBC tank
-  in a cage, white hydrangeas, wooden tripod, planks, stone-lined bank) + the whole lake around it (natural egg shape, ~99 x 76 m radii with bays, 2.3x less area than the 150 x 115 m one before; map 540 x 580 m). Grass ring
+  in a cage, white hydrangeas, wooden tripod, planks, stone-lined bank) + the whole lake around it (natural egg shape, ~111 x 85 m radii with bays; map 564 x 600 m). Grass ring
   walkable all the way round (forest kept >= 30 m from the water, unlike the video's far shore), dense forest
   + invisible boundary at the edge, forested hills behind. Made-up extras: 2-storey dark red brick house
   (enterable, stairs), pier, footpath round the lake. Player can swim.
 - **Enemy: spear creature** (user's concept picture: olive scaly skin, huge eyes, big ears, toothy grin; brown-tinted
-  body (`MI_Skin` tint) for contrast with the grass, made 2x thicker than the original slim build, oval feet with toes). Runs at the player at 770 cm/s. Throws one spear, draws a second from its back and fights in melee. Pulls a
-  surprised wide-eyed face when hit. Headshots x2. Dark outline round body and face (`M_Outline` inverted hulls + `M_FaceOutline`, ~2 px wide at any distance) so it is easy to spot far away. The face IS the user's picture
+  body (`MI_Skin` tint) for contrast with the grass, made 2x thicker than the original slim build, oval feet with toes). Runs at the player at 770 cm/s. Throws one spear, draws a second from its back and fights in melee; keeps running while it attacks, attacks 3x as often as the original timings (wind-ups cut the most: stab 0.05 s, throw 0.1 s). Pulls a
+  surprised wide-eyed face when hit. Headshots x2. Dark outline round body and face (`M_Outline` inverted hulls + `M_FaceOutline`, ~2 px wide at any distance) so it is easy to spot far away; its skin/clothes glow (`CREATURE_GLOW`) and the face picture is shown punchier and self-lit, so colours stay bright whatever the lighting. The face IS the user's picture
   (`SourceArt/Reference/creature_face.jpg`, cut out by `gen_art.py` -> `T_Face`, warped copy `T_FaceSurprised`) on a
   curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (can't swim).
 - **Menu**: NEW GAME -> straight into the map; creatures spawn on the far side of the lake inside the forest

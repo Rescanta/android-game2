@@ -5,8 +5,8 @@
 /**
  * Behaviour of the spear creature as a plain state machine (unit tested):
  * approach -> throw the spear once the player is in range and visible -> draw the second spear from the back
- * -> chase and stab in melee (wind-up, stab, recover) for the rest of its life.
- * Distances in cm.
+ * -> chase and stab in melee (wind-up, stab, recover) for the rest of its life. It keeps running at the player
+ * while it throws, draws and stabs (attacks never stop it). Distances in cm.
  */
 struct ANDROIDGAME2_API FCreatureBrain
 {
@@ -33,12 +33,18 @@ struct ANDROIDGAME2_API FCreatureBrain
 
 	float ThrowMinRange = 350.f;
 	float ThrowMaxRange = 2600.f;
-	float ThrowWindup = 0.75f;
-	float DrawTime = 0.9f;
+	/**
+	 * Attacks per second relative to the original timings: a stab cycle (wind-up + stab + recover, 1.4 s) and the
+	 * throw (wind-up + draw, 1.65 s) take a third of the time. Most of the cut is in the wind-ups, so attacks come
+	 * almost without warning.
+	 */
+	static constexpr float AttackRate = 3.f;
+	float ThrowWindup = 0.1f;                                     // was 0.75
+	float DrawTime = 1.65f / AttackRate - 0.1f;                   // was 0.9
 	float StabRange = 200.f;
-	float StabWindup = 0.4f;
-	float StabTime = 0.15f;
-	float RecoverTime = 0.85f;
+	float StabWindup = 0.05f;                                     // was 0.4
+	float StabTime = 0.05f;                                       // was 0.15
+	float RecoverTime = 1.4f / AttackRate - 0.05f - 0.05f;        // was 0.85
 
 	FOutput Update(float DeltaSeconds, const FInput& In);
 	/** Getting shot staggers wind-ups a little. */
@@ -46,7 +52,8 @@ struct ANDROIDGAME2_API FCreatureBrain
 	/** 0..1 progress through the current timed state. */
 	float Progress() const;
 
-	bool IsRunning() const { return State == EState::Chase; }
+	/** Running at the player: everything except wandering up (Approach) and Idle, attacks included. */
+	bool IsRunning() const { return State != EState::Approach && State != EState::Idle; }
 
 	/** Ground speeds (cm/s): wandering vs. running at the player. */
 	static constexpr float WalkSpeed = 340.f;

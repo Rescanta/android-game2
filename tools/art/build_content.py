@@ -57,6 +57,9 @@ def import_textures():
 			tex.set_editor_property("srgb", False)
 		if name == "T_Macro":
 			tex.set_editor_property("srgb", False)
+		if name.startswith("T_Face"):
+			# Keep the creature's eyes and teeth crisp at a distance (smaller mips are sharpened, not just blurred).
+			tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN6)
 		textures[name] = tex
 	log("textures: %d" % len(textures))
 	return textures
@@ -103,6 +106,9 @@ def import_meshes():
 
 
 # ---------------------------------------------------------------- materials
+
+# Self-light of the creature's materials (x their colour), see build_materials.
+CREATURE_GLOW = 0.2
 
 def new_asset(name, folder, cls, factory):
 	path = folder + "/" + name
@@ -228,12 +234,24 @@ def material_face(textures):
 	tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -900, 0)
 	tex = tex_param(m, "Tex", textures["T_Face"], -700, 0)
 	connect(tc, "", tex, "UVs")
-	mel.connect_material_property(tex, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
 	mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
-	# A little self-light keeps the picture's colours readable when the face is turned away from the sun.
-	glow = expr(m, unreal.MaterialExpressionMultiply, -400, 250)
-	k = expr(m, unreal.MaterialExpressionConstant, -600, 350, r=0.12)
-	connect(tex, "RGB", glow, "A")
+	# Punchier than the picture (more saturation and contrast) so eyes, brows and teeth read from far away.
+	sat = scalar(m, "Saturation", 1.1, -700, 250)
+	con = scalar(m, "Contrast", 1.25, -700, 350)
+	bright = scalar(m, "Brightness", 1.0, -700, 450)
+	col = custom(m, "float L = dot(C, float3(0.3, 0.59, 0.11));\n"
+		"float3 S = lerp(L.xxx, C, Sat);\n"
+		"return saturate((S - 0.45) * Con + 0.45) * Bright;",
+		["C", "Sat", "Con", "Bright"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -450, 150)
+	connect(tex, "RGB", col, "C")
+	connect(sat, "", col, "Sat")
+	connect(con, "", col, "Con")
+	connect(bright, "", col, "Bright")
+	mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+	# Strong self-light: the face stays bright and readable whatever the sun does (even facing away from it).
+	glow = expr(m, unreal.MaterialExpressionMultiply, -200, 250)
+	k = scalar(m, "Glow", 0.25, -450, 350)
+	connect(col, "", glow, "A")
 	connect(k, "", glow, "B")
 	mel.connect_material_property(glow, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 	rough = expr(m, unreal.MaterialExpressionConstant, -400, 450, r=0.6)
@@ -284,6 +302,12 @@ def material_mesh_tex(textures):
 	connect(tex, "RGB", mul, "A")
 	connect(tint, "", mul, "B")
 	mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
+	# Self-light (0 = none): the creature uses it to stay bright and readable whatever the sun does.
+	glow = scalar(m, "Glow", 0.0, -400, 220)
+	gmul = expr(m, unreal.MaterialExpressionMultiply, -200, 180)
+	connect(mul, "", gmul, "A")
+	connect(glow, "", gmul, "B")
+	mel.connect_material_property(gmul, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 	rough = scalar(m, "Roughness", 0.7, -400, 350)
 	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
 	metal = scalar(m, "Metallic", 0.0, -400, 450)
@@ -501,8 +525,12 @@ def build_materials(tx):
 		instance(name, world, {"Tex": tx[tex]}, {"TileSize": tile, "Roughness": rough, "Metallic": metallic},
 			{"TintA": a, "TintB": b or a})
 
-	def mt(name, tex, tiling=1.0, rough=0.7, tint=(1, 1, 1, 1), metallic=0.0):
-		instance(name, mesh, {"Tex": tx[tex]}, {"Tiling": tiling, "Roughness": rough, "Metallic": metallic}, {"Tint": tint})
+	def mt(name, tex, tiling=1.0, rough=0.7, tint=(1, 1, 1, 1), metallic=0.0, glow=0.0):
+		instance(name, mesh, {"Tex": tx[tex]}, {"Tiling": tiling, "Roughness": rough, "Metallic": metallic, "Glow": glow}, {"Tint": tint})
+
+	# The creature's skin, face parts and clothes glow (CREATURE_GLOW x their colour) so they stay bright and clearly
+	# visible from far away, even in shade or against the sun.
+	G = CREATURE_GLOW
 
 	# World (box-mapped) materials for the map. Tile sizes in cm.
 	w("MI_Brick", "T_Brick", 90.0, 0.9)
@@ -522,18 +550,18 @@ def build_materials(tx):
 	w("MI_Rock", "T_Rock", 150.0, 0.85, (0.72, 0.68, 0.64, 1), (0.5, 0.48, 0.46, 1))
 
 	# Mesh-UV materials for things that move.
-	mt("MI_Skin", "T_Skin", 3.0, 0.6, (0.95, 0.52, 0.30, 1))  # olive skin tinted brown: stands out from grass
-	mt("MI_EarInner", "T_Skin", 2.0, 0.5, (1.6, 0.7, 0.35, 1))
-	mt("MI_EyeWhite", "T_Plaster", 1.0, 0.15, (1.25, 1.2, 1.15, 1))
-	mt("MI_EyeRim", "T_Plastic", 1.0, 0.4, (0.55, 0.12, 0.08, 1))
-	mt("MI_Iris", "T_Plastic", 1.0, 0.2, (0.55, 0.22, 0.04, 1))
+	mt("MI_Skin", "T_Skin", 3.0, 0.6, (0.95, 0.52, 0.30, 1), glow=G)  # olive skin tinted brown: stands out from grass
+	mt("MI_EarInner", "T_Skin", 2.0, 0.5, (1.6, 0.7, 0.35, 1), glow=G)
+	mt("MI_EyeWhite", "T_Plaster", 1.0, 0.15, (1.25, 1.2, 1.15, 1), glow=G)
+	mt("MI_EyeRim", "T_Plastic", 1.0, 0.4, (0.55, 0.12, 0.08, 1), glow=G)
+	mt("MI_Iris", "T_Plastic", 1.0, 0.2, (0.55, 0.22, 0.04, 1), glow=G)
 	mt("MI_Pupil", "T_Plastic", 1.0, 0.1, (0.01, 0.01, 0.01, 1))
-	mt("MI_Lips", "T_Plastic", 1.0, 0.4, (0.62, 0.22, 0.18, 1))
+	mt("MI_Lips", "T_Plastic", 1.0, 0.4, (0.62, 0.22, 0.18, 1), glow=G)
 	mt("MI_MouthDark", "T_Plastic", 1.0, 0.6, (0.05, 0.01, 0.01, 1))
-	mt("MI_Teeth", "T_Plaster", 1.0, 0.3, (1.15, 1.08, 0.85, 1))
-	mt("MI_Brow", "T_Bark", 1.0, 0.9, (0.6, 0.45, 0.35, 1))
-	mt("MI_Cloth", "T_Plaster", 2.0, 0.85, (0.02, 0.09, 0.62, 1))  # bright, slightly dark blue clothing
-	mt("MI_ClothWhite", "T_Plaster", 2.0, 0.85, (1.15, 1.15, 1.15, 1))  # white trim on it
+	mt("MI_Teeth", "T_Plaster", 1.0, 0.3, (1.15, 1.08, 0.85, 1), glow=G)
+	mt("MI_Brow", "T_Bark", 1.0, 0.9, (0.6, 0.45, 0.35, 1), glow=G)
+	mt("MI_Cloth", "T_Plaster", 2.0, 0.85, (0.03, 0.2, 1.1, 1), glow=G)  # vivid blue clothing
+	mt("MI_ClothWhite", "T_Plaster", 2.0, 0.85, (1.15, 1.15, 1.15, 1), glow=G)  # white trim on it
 	mt("MI_SpearWood", "T_Wood", 1.0, 0.8, (1.1, 1.0, 0.9, 1))
 	mt("MI_SpearTip", "T_Rock", 1.0, 0.6, (0.7, 0.7, 0.72, 1))
 	mt("MI_GunMetal", "T_Metal", 1.0, 0.35, (0.12, 0.12, 0.13, 1), metallic=0.9)

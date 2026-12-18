@@ -12,15 +12,15 @@
  */
 struct ANDROIDGAME2_API FLakeTerrain
 {
-	// Egg-shaped (see EdgeFactor); 2.3x less area than the previous 150 x 115 m lake (radii / sqrt(2.3)).
-	float LakeRadiusX = 99.f;
-	float LakeRadiusY = 76.f;
+	// Egg-shaped (see EdgeFactor); 25% more area than the previous 99 x 76 m lake (radii x sqrt(1.25)).
+	float LakeRadiusX = 111.f;
+	float LakeRadiusY = 85.f;
 	/** Direction (radians, lake-centred) of the yard seen in the reference video: the south shore. */
 	float YardAngle = -UE_HALF_PI;
 	/** Half extents of the generated terrain rectangle. */
 	// Shrunk by as much as the lake, so the grass ring, forest and hills around it keep their widths.
-	float HalfX = 270.f;
-	float HalfY = 290.f;
+	float HalfX = 282.f;
+	float HalfY = 300.f;
 	/** How far past the walkable edge the invisible boundary sits (metres into the forest). */
 	float BoundaryInset = 6.f;
 

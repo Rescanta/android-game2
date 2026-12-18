@@ -8,6 +8,8 @@ FCreatureBrain::FOutput FCreatureBrain::Update(float DeltaSeconds, const FInput&
 		State = EState::Idle;
 	}
 	Timer -= DeltaSeconds;
+	// Moves in every active state: it attacks on the run.
+	Out.bMove = State != EState::Idle;
 
 	switch (State)
 	{
@@ -15,7 +17,6 @@ FCreatureBrain::FOutput FCreatureBrain::Update(float DeltaSeconds, const FInput&
 		break;
 
 	case EState::Approach:
-		Out.bMove = true;
 		if (!bHasThrowSpear)
 		{
 			State = EState::Chase;
@@ -24,7 +25,6 @@ FCreatureBrain::FOutput FCreatureBrain::Update(float DeltaSeconds, const FInput&
 		{
 			State = EState::ThrowWindup;
 			Timer = ThrowWindup;
-			Out.bMove = false;
 		}
 		else if (In.DistanceToPlayer < ThrowMinRange)
 		{
@@ -54,12 +54,10 @@ FCreatureBrain::FOutput FCreatureBrain::Update(float DeltaSeconds, const FInput&
 		break;
 
 	case EState::Chase:
-		Out.bMove = true;
 		if (In.DistanceToPlayer < StabRange)
 		{
 			State = EState::StabWindup;
 			Timer = StabWindup;
-			Out.bMove = false;
 		}
 		break;
 
