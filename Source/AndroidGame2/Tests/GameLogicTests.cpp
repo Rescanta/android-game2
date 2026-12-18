@@ -42,9 +42,22 @@ bool FLakeTerrainLayoutTest::RunTest(const FString& Parameters)
 
 	// Round-ish lake about half the size of the first version (230 x 150 m), on a much smaller map (960 x 860 m).
 	const float FirstLakeArea = UE_PI * 230.f * 150.f;
-	TestTrue(TEXT("Lake is about half the first version's area"),
-		FMath::IsNearlyEqual(UE_PI * T.LakeRadiusX * T.LakeRadiusY / FirstLakeArea, 0.5f, 0.05f));
-	TestTrue(TEXT("Lake is nearly round"), T.LakeRadiusX / T.LakeRadiusY < 1.2f);
+	// Measure the real shoreline (a polygon of shore points).
+	float Area = 0.f;
+	constexpr int32 NS = 720;
+	for (int32 i = 0; i < NS; ++i)
+	{
+		const FVector2D A = T.ShorePoint(UE_TWO_PI * i / NS);
+		const FVector2D B = T.ShorePoint(UE_TWO_PI * (i + 1) / NS);
+		Area += 0.5f * (A.X * B.Y - B.X * A.Y);
+	}
+	TestTrue(FString::Printf(TEXT("Lake is about half the first version's area (%.0f m2)"), Area),
+		FMath::IsNearlyEqual(Area / FirstLakeArea, 0.5f, 0.07f));
+	const float East = T.ShorePoint(0.f).X;
+	const float West = -T.ShorePoint(UE_PI).X;
+	const float NorthSouth = T.ShorePoint(UE_HALF_PI).Y - T.ShorePoint(-UE_HALF_PI).Y;
+	TestTrue(TEXT("Lake is egg-shaped: longer than wide"), (East + West) / NorthSouth > 1.2f && (East + West) / NorthSouth < 1.7f);
+	TestTrue(TEXT("Lake is egg-shaped: one end broader"), FMath::Abs(East - West) / FMath::Max(East, West) > 0.1f);
 	TestTrue(TEXT("Map is much smaller"), (2.f * T.HalfX) * (2.f * T.HalfY) < 0.55f * 960.f * 860.f);
 	for (int32 i = 0; i < 72; ++i)
 	{

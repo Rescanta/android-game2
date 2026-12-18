@@ -6,7 +6,7 @@ Never published to a store. Same phone and workflow as `~/Code/android-game` (Re
 ## Game
 Single-player first-person shooter, landscape, touch first. Size budget: ideally < 400 MB (more is OK).
 - **Map `Lake`** (only map so far): built from the user's reference video (sunny yard on a lake shore: IBC tank
-  in a cage, white hydrangeas, wooden tripod, planks, stone-lined bank) + the whole lake around it (nearly round, 140 x 124 m radii = half the first version; map 620 x 660 m). Grass ring
+  in a cage, white hydrangeas, wooden tripod, planks, stone-lined bank) + the whole lake around it (natural egg shape, ~150 x 115 m radii with bays, half the first version's area; map 640 x 660 m). Grass ring
   walkable all the way round (forest kept >= 30 m from the water, unlike the video's far shore), dense forest
   + invisible boundary at the edge, forested hills behind. Made-up extras: 2-storey dark red brick house
   (enterable, stairs), pier, footpath round the lake. Player can swim.

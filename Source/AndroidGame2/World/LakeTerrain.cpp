@@ -23,7 +23,9 @@ float FLakeTerrain::AngleNoise(float Theta, float Frequency, float Seed)
 
 float FLakeTerrain::EdgeFactor(float Theta) const
 {
-	return 1.f + 0.06f * AngleNoise(Theta, 1.3f, 11.f) + 0.03f * AngleNoise(Theta, 3.1f, 3.f);
+	// Egg: broad at the east end, narrower at the west (slightly turned), plus bays and points of several sizes.
+	const float Egg = 0.11f * FMath::Cos(Theta - 0.35f);
+	return 1.f + Egg + 0.05f * AngleNoise(Theta, 1.3f, 11.f) + 0.03f * AngleNoise(Theta, 3.1f, 3.f) + 0.015f * AngleNoise(Theta, 7.f, 5.f);
 }
 
 float FLakeTerrain::ShoreWidth(float Theta) const
