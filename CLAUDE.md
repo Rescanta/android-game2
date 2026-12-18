@@ -83,7 +83,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 2. `tools/art/build_content.py` runs in the FULL editor (`-ExecutePythonScript`, under `xvfb-run` +
    `-RenderOffscreen`; `-run=pythonscript` lacks editor subsystems and `-nullrhi` can't compile materials):
    imports them, builds materials (`M_WorldTex` box-mapped world-space + MIs, `M_MeshTex` for moving things,
-   `M_Terrain` vertex-colour blend, `M_Water` translucent, `M_Emissive`), creates the map with one `LakeWorld`.
+   `M_Terrain` vertex-colour blend, `M_Water` opaque (depth in the water mesh's vertex colour: shallows -> deep, shore foam), `M_Emissive`), creates the map with one `LakeWorld`.
 3. Gotchas found: Interchange imports glTF into `<name>/StaticMeshes/` (script moves them); one big
    ProceduralMesh trimesh silently lost collision in Chaos, so the terrain is one PMC per 32x32 chunk
    (`AndroidGame2.Lake.GroundCollision` test guards this); PMC winding `A,C,B / B,C,D` faces up.

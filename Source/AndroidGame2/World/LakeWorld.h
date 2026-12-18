@@ -128,7 +128,6 @@ private:
 	// Assets (resolved by path at build time; see LoadAssets).
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CubeMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CylinderMesh;
-	UPROPERTY(Transient) TObjectPtr<UStaticMesh> PlaneMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> TrunkMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CanopyRoundMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CanopyTallMesh;

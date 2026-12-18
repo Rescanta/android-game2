@@ -405,14 +405,19 @@ def material_terrain(textures):
 
 
 def material_water(textures):
-	"""Opaque lake surface with two panning normal layers. (It was 90 % opaque translucent; a translucent plane
-	over half the screen cost too much on the phone's GPU.)"""
+	"""Opaque lake surface (a translucent plane over half the screen cost too much on the phone's GPU), made to look
+	clear and deep anyway. The water mesh (ALakeWorld::BuildWater) carries the depth in vertex colour R
+	(0 at the shore line .. 1 deep):
+	 - colour: sandy, see-through-looking shallows -> turquoise -> deep blue-green,
+	 - a soft animated foam line along the shore, broken up by the wave texture,
+	 - two panning wave normal layers (calmer in the shallows) for sun glints,
+	 - low specular, so the sky reflection doesn't wash it out (the engine's fresnel still brightens the far water)."""
 	m = new_asset("M_Water", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
 	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1600, 0)
 	xy = expr(m, unreal.MaterialExpressionComponentMask, -1400, 0, r=True, g=True, b=False, a=False)
 	connect(wp, "", xy, "")
 	layers = []
-	for i, (scale, sx, sy) in enumerate([(900.0, 0.012, 0.007), (1500.0, -0.008, 0.01)]):
+	for i, (scale, sx, sy) in enumerate([(900.0, 0.012, 0.007), (1500.0, -0.008, 0.01), (300.0, 0.02, -0.015)]):
 		d = expr(m, unreal.MaterialExpressionDivide, -1200, i * 300)
 		c = expr(m, unreal.MaterialExpressionConstant, -1400, i * 300 + 100, r=scale)
 		connect(xy, "", d, "A")
@@ -422,19 +427,44 @@ def material_water(textures):
 		t = tex_param(m, "Normal%d" % i, textures["T_WaterN"], -750, i * 300, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
 		connect(p, "", t, "UVs")
 		layers.append(t)
-	add = expr(m, unreal.MaterialExpressionAdd, -450, 150)
-	connect(layers[0], "RGB", add, "A")
-	connect(layers[1], "RGB", add, "B")
-	flat = expr(m, unreal.MaterialExpressionMultiply, -250, 150)
-	k = expr(m, unreal.MaterialExpressionConstant3Vector, -450, 300, constant=unreal.LinearColor(0.35, 0.35, 1.0, 1.0))
-	connect(add, "", flat, "A")
-	connect(k, "", flat, "B")
-	mel.connect_material_property(flat, "", unreal.MaterialProperty.MP_NORMAL)
-	color = vector(m, "WaterColor", (0.015, 0.05, 0.10, 1.0), -250, -150)
-	mel.connect_material_property(color, "", unreal.MaterialProperty.MP_BASE_COLOR)
-	rough = scalar(m, "Roughness", 0.05, -250, 500)
+	vc = expr(m, unreal.MaterialExpressionVertexColor, -750, 1000)
+	time = expr(m, unreal.MaterialExpressionTime, -750, 1100)
+	# Normal: waves calmer in the shallows.
+	nrm = custom(m, "float k = lerp(0.12, 0.45, saturate(D * 3.0)); return normalize(float3((A.xy + B.xy) * k, 1.0));",
+		["A", "B", "D"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -400, 100)
+	connect(layers[0], "RGB", nrm, "A")
+	connect(layers[1], "RGB", nrm, "B")
+	connect(vc, "R", nrm, "D")
+	mel.connect_material_property(nrm, "", unreal.MaterialProperty.MP_NORMAL)
+	shallow = vector(m, "Shallow", (0.09, 0.15, 0.10, 1), -750, 1300)
+	mid = vector(m, "Mid", (0.015, 0.12, 0.12, 1), -750, 1400)
+	deep = vector(m, "Deep", (0.006, 0.035, 0.065, 1), -750, 1500)
+	# Foam mask (0..1) from depth + a wobble in time + the fine wave layer breaking it up.
+	foam = custom(m, """float wob = 0.012 * sin(T * 1.3 + N.x * 6.0) + 0.01 * N.y;
+float band = 1.0 - smoothstep(0.0, 0.025, D + wob);
+float edge = 1.0 - smoothstep(0.025, 0.06, D + wob * 2.0);
+float breakup = saturate(N.x * 2.5 + 0.55);
+return saturate(band * 0.85 + edge * breakup * 0.45);""",
+		["D", "T", "N"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, -400, 1000)
+	connect(vc, "R", foam, "D")
+	connect(time, "", foam, "T")
+	connect(layers[2], "RGB", foam, "N")
+	col = custom(m, """float3 c = lerp(Shallow.rgb, Mid.rgb, smoothstep(0.0, 0.25, D));
+c = lerp(c, Deep.rgb, smoothstep(0.3, 1.0, D));
+return lerp(c, float3(0.85, 0.9, 0.9), F);""",
+		["D", "F", "Shallow", "Mid", "Deep"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -150, 1100)
+	connect(vc, "R", col, "D")
+	connect(foam, "", col, "F")
+	connect(shallow, "", col, "Shallow")
+	connect(mid, "", col, "Mid")
+	connect(deep, "", col, "Deep")
+	mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+	rough = custom(m, "return lerp(0.04, 0.7, F);", ["F"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, -150, 1450)
+	connect(foam, "", rough, "F")
 	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
-	spec = expr(m, unreal.MaterialExpressionConstant, -250, 600, r=0.6)
+	# Low specular: the sky reflection (sky light) washed everything out to white-blue; this keeps the water's own
+	# colours, with sun glints still on the waves.
+	spec = expr(m, unreal.MaterialExpressionConstant, -150, 1550, r=0.22)
 	mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
 	mel.recompile_material(m)
 	return m

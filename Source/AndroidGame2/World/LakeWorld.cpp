@@ -227,7 +227,6 @@ void ALakeWorld::LoadAssets()
 {
 	CubeMesh = LoadAsset<UStaticMesh>(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	CylinderMesh = LoadAsset<UStaticMesh>(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	PlaneMesh = LoadAsset<UStaticMesh>(TEXT("/Engine/BasicShapes/Plane.Plane"));
 	TrunkMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_Trunk.SM_Trunk"));
 	CanopyRoundMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_CanopyRound.SM_CanopyRound"));
 	CanopyTallMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_CanopyTall.SM_CanopyTall"));
@@ -395,21 +394,69 @@ void ALakeWorld::BuildTerrain()
 
 void ALakeWorld::BuildWater()
 {
-	if (!PlaneMesh)
+	// The lake surface: a flat grid (water level = 0) only where there is water, with the depth below each vertex
+	// in its vertex colour (R: 0 at the shore line .. 1 at WaterDepthFullM). M_Water uses it for clear sandy
+	// shallows -> turquoise -> deep blue and a foam line along the shore; still opaque (cheap on the phone).
+	constexpr float CellM = 2.5f;
+	constexpr float WaterDepthFullM = 4.f;
+	const float HX = Terrain.LakeRadiusX * 1.35f;
+	const float HY = Terrain.LakeRadiusY * 1.35f;
+	const int32 NX = FMath::CeilToInt(2.f * HX / CellM) + 1;
+	const int32 NY = FMath::CeilToInt(2.f * HY / CellM) + 1;
+	TArray<float> H;
+	H.SetNumUninitialized(NX * NY);
+	for (int32 J = 0; J < NY; ++J)
 	{
-		return;
+		for (int32 I = 0; I < NX; ++I)
+		{
+			H[J * NX + I] = Terrain.Height(-HX + I * CellM, -HY + J * CellM);
+		}
 	}
-	UStaticMeshComponent* Water = NewObject<UStaticMeshComponent>(this, TEXT("Water"), RF_Transient);
+	TArray<FVector> Verts;
+	TArray<FVector> Normals;
+	TArray<FColor> Colors;
+	TArray<int32> Tris;
+	TMap<int32, int32> Remap; // grid index -> vertex index (only cells touching water get vertices)
+	auto Vertex = [&](int32 G)
+	{
+		if (const int32* Found = Remap.Find(G))
+		{
+			return *Found;
+		}
+		const int32 I = G % NX, J = G / NX;
+		const float Depth = FMath::Clamp(-H[G] / WaterDepthFullM, 0.f, 1.f);
+		Verts.Add(FVector(-HX + I * CellM, -HY + J * CellM, 0.f) * M);
+		Normals.Add(FVector::UpVector);
+		Colors.Add(FColor(uint8(FMath::RoundToInt(Depth * 255.f)), 0, 0, 255));
+		return Remap.Add(G, Verts.Num() - 1);
+	};
+	for (int32 J = 0; J + 1 < NY; ++J)
+	{
+		for (int32 I = 0; I + 1 < NX; ++I)
+		{
+			const int32 GA = J * NX + I, GB = GA + 1, GC = GA + NX, GD = GC + 1;
+			// Skip cells well above the water (the terrain hides the surface there anyway).
+			if (FMath::Min(FMath::Min(H[GA], H[GB]), FMath::Min(H[GC], H[GD])) > 0.4f)
+			{
+				continue;
+			}
+			const int32 A = Vertex(GA), B = Vertex(GB), C = Vertex(GC), D = Vertex(GD);
+			Tris.Append({ A, C, B, B, C, D }); // faces up (see BuildTerrain)
+		}
+	}
+	UProceduralMeshComponent* Water = NewObject<UProceduralMeshComponent>(this, TEXT("Water"), RF_Transient);
 	Water->SetupAttachment(Root);
-	Water->SetStaticMesh(PlaneMesh);
+	Water->bUseAsyncCooking = false;
+	TArray<FProcMeshTangent> Tangents;
+	Tangents.Init(FProcMeshTangent(1.f, 0.f, 0.f), Verts.Num()); // wave normal maps need a tangent basis
+	Water->CreateMeshSection(0, Verts, Tris, Normals, TArray<FVector2D>(), Colors, Tangents, false);
 	Water->SetMaterial(0, MatWater);
 	Water->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Water->SetCastShadow(false);
-	// The engine plane is 1 m square; cover the lake with margin (land hides the rest).
-	Water->SetRelativeScale3D(FVector(Terrain.LakeRadiusX * 2.7f, Terrain.LakeRadiusY * 2.7f, 1.f));
 	Water->SetMobility(EComponentMobility::Static);
 	Water->RegisterComponent();
 	Generated.Add(Water);
+	UE_LOG(LogLakeWorld, Log, TEXT("Water: %d vertices, %d triangles"), Verts.Num(), Tris.Num() / 3);
 }
 
 // ------------------------------------------------------------------ helpers
