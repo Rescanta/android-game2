@@ -65,11 +65,12 @@ def tex_grass(rng):
 def tex_dirt(rng):
 	base = fnoise(rng, beta=2.0)
 	fine = fnoise(rng, beta=0.5)
-	col = mix([0.23, 0.17, 0.11], [0.38, 0.29, 0.19], base)
+	# Darker, richer (more saturated) brown than before, so footpaths stand out against the green.
+	col = mix([0.17, 0.085, 0.03], [0.32, 0.17, 0.065], base)
 	col *= (0.8 + 0.4 * fine)[..., None]
 	# twigs / leaf litter specks
 	specks = fnoise(rng, beta=0.3)
-	col = mix(col, [0.16, 0.12, 0.07], np.clip((specks - 0.7) * 5, 0, 1))
+	col = mix(col, [0.10, 0.05, 0.02], np.clip((specks - 0.7) * 5, 0, 1))
 	save_rgb("T_Dirt", col)
 
 

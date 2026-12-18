@@ -514,7 +514,7 @@ def build_materials(tx):
 	w("MI_Metal", "T_Metal", 60.0, 0.5, (0.55, 0.55, 0.55, 1), metallic=0.8)
 	w("MI_Glass", "T_Plastic", 100.0, 0.05, (0.05, 0.07, 0.09, 1), metallic=0.6)
 	w("MI_WhitePaint", "T_Plastic", 100.0, 0.6, (0.95, 0.95, 0.93, 1))
-	w("MI_Bark", "T_Bark", 90.0, 0.95, (0.95, 0.95, 0.95, 1), (0.75, 0.72, 0.68, 1))
+	w("MI_Bark", "T_Bark", 90.0, 0.95, (1.75, 1.45, 1.1, 1), (1.45, 1.2, 0.92, 1))  # brighter, warmer brown trunks
 	# Summer deciduous greens with per-tree variation (yellow-green .. deep green).
 	w("MI_Leaves", "T_Leaves", 160.0, 0.8, (0.30, 0.48, 0.12, 1), (0.13, 0.30, 0.07, 1))
 	w("MI_LeavesFar", "T_Leaves", 400.0, 0.9, (0.14, 0.26, 0.07, 1), (0.08, 0.18, 0.05, 1))
@@ -522,7 +522,7 @@ def build_materials(tx):
 	w("MI_Rock", "T_Rock", 150.0, 0.85, (0.72, 0.68, 0.64, 1), (0.5, 0.48, 0.46, 1))
 
 	# Mesh-UV materials for things that move.
-	mt("MI_Skin", "T_Skin", 3.0, 0.6, (1.0, 1.0, 1.0, 1))
+	mt("MI_Skin", "T_Skin", 3.0, 0.6, (0.95, 0.52, 0.30, 1))  # olive skin tinted brown: stands out from grass
 	mt("MI_EarInner", "T_Skin", 2.0, 0.5, (1.6, 0.7, 0.35, 1))
 	mt("MI_EyeWhite", "T_Plaster", 1.0, 0.15, (1.25, 1.2, 1.15, 1))
 	mt("MI_EyeRim", "T_Plastic", 1.0, 0.4, (0.55, 0.12, 0.08, 1))
