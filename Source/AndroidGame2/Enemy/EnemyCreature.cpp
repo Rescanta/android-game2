@@ -120,6 +120,7 @@ void AEnemyCreature::BuildBody()
 	UMaterialInterface* Teeth = Mat(TEXT("MI_Teeth"));
 	UMaterialInterface* Brow = Mat(TEXT("MI_Brow"));
 	UMaterialInterface* Cloth = Mat(TEXT("MI_Cloth"));
+	UMaterialInterface* ClothWhite = Mat(TEXT("MI_ClothWhite"));
 
 	const float Half = GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
 	BodyRoot = Pivot(GetCapsuleComponent(), FVector(0, 0, -Half)); // at the feet (pivot for falling over)
@@ -140,8 +141,14 @@ void AEnemyCreature::BuildBody()
 	}
 	// Ragged loincloth.
 	Part(Pelvis, Cube, Cloth, FVector(0, 0, -4), FVector(17, 24, 19), FRotator::ZeroRotator, true);
-	Part(Pelvis, Cube, Cloth, FVector(9, 0, -15), FVector(3, 15, 22), FRotator(8, 0, 0));
-	Part(Pelvis, Cube, Cloth, FVector(-9, 0, -14), FVector(3, 17, 20), FRotator(-8, 0, 0));
+	Part(Pelvis, Cube, ClothWhite, FVector(0, 0, 4.5f), FVector(18, 25, 2.6f)); // white waistband
+	// Front and back flaps: blue with a white hem.
+	USceneComponent* FrontFlap = Pivot(Pelvis, FVector(9, 0, -15), FRotator(8, 0, 0));
+	Part(FrontFlap, Cube, Cloth, FVector::ZeroVector, FVector(3, 15, 22));
+	Part(FrontFlap, Cube, ClothWhite, FVector(0, 0, -9.8f), FVector(3.4f, 15.4f, 3));
+	USceneComponent* BackFlap = Pivot(Pelvis, FVector(-9, 0, -14), FRotator(-8, 0, 0));
+	Part(BackFlap, Cube, Cloth, FVector::ZeroVector, FVector(3, 17, 20));
+	Part(BackFlap, Cube, ClothWhite, FVector(0, 0, -8.8f), FVector(3.4f, 17.4f, 3));
 
 	// Thin torso, a little pot belly, visible ribs-ish chest.
 	Spine = Pivot(Pelvis, FVector(0, 0, 4));
@@ -172,7 +179,7 @@ void AEnemyCreature::BuildBody()
 	ASpearProjectile::BuildSpearMesh(this, HandSpear, FVector::ZeroVector, false);
 	BackSpear = Pivot(Spine, FVector(-13, 0, 30), FRotator(0, 0, 25));
 	ASpearProjectile::BuildSpearMesh(this, BackSpear, FVector::ZeroVector, false);
-	Part(Spine, Cube, Cloth, FVector(-1, 0, 32), FVector(24, 30, 3), FRotator(0, 0, -35)); // strap
+	Part(Spine, Cube, ClothWhite, FVector(-1, 0, 32), FVector(24, 30, 3), FRotator(0, 0, -35)); // white strap
 
 	// ----- Head (the concept picture): wide bulbous lower face, big ears, huge eyes, toothy grin.
 	Head = Pivot(Spine, FVector(0, 0, 63));

@@ -55,8 +55,9 @@ def tex_grass(rng):
 	base = fnoise(rng, beta=2.2)
 	fine = fnoise(rng, beta=0.6)
 	blades = fnoise(rng, beta=1.0)
-	col = mix([0.15, 0.28, 0.07], [0.30, 0.44, 0.12], base)
-	col = mix(col, [0.42, 0.47, 0.20], np.clip((blades - 0.66) * 3, 0, 1))  # dry tips
+	# Bright, deep green (the user asked for "bright dark green" instead of lime).
+	col = mix([0.03, 0.15, 0.025], [0.07, 0.27, 0.045], base)
+	col = mix(col, [0.10, 0.32, 0.05], np.clip((blades - 0.66) * 3, 0, 1))  # lighter blade tips
 	col *= (0.82 + 0.36 * fine)[..., None]
 	save_rgb("T_Grass", col)
 

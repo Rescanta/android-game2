@@ -250,8 +250,8 @@ def material_grass():
 	tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -1100, 0)
 	h = custom(m, "return saturate(-UV.y / 0.4);", ["UV"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, -900, 0)
 	connect(tc, "", h, "UV")
-	root = vector(m, "Root", (0.07, 0.15, 0.025, 1), -900, 200)
-	tip = vector(m, "Tip", (0.30, 0.50, 0.09, 1), -900, 350)
+	root = vector(m, "Root", (0.015, 0.07, 0.01, 1), -900, 200)
+	tip = vector(m, "Tip", (0.05, 0.30, 0.03, 1), -900, 350)
 	lerp = expr(m, unreal.MaterialExpressionLinearInterpolate, -600, 200)
 	connect(root, "", lerp, "A")
 	connect(tip, "", lerp, "B")
@@ -339,6 +339,9 @@ def material_terrain(textures):
 	mel.connect_material_property(final, "", unreal.MaterialProperty.MP_BASE_COLOR)
 	rough = expr(m, unreal.MaterialExpressionConstant, -100, 500, r=0.92)
 	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+	# Low specular: otherwise the sky's reflection washes the grass out to a pale mint at low angles.
+	spec = expr(m, unreal.MaterialExpressionConstant, -100, 600, r=0.12)
+	mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
 	mel.recompile_material(m)
 	return m
 
@@ -445,7 +448,8 @@ def build_materials(tx):
 	mt("MI_MouthDark", "T_Plastic", 1.0, 0.6, (0.05, 0.01, 0.01, 1))
 	mt("MI_Teeth", "T_Plaster", 1.0, 0.3, (1.15, 1.08, 0.85, 1))
 	mt("MI_Brow", "T_Bark", 1.0, 0.9, (0.6, 0.45, 0.35, 1))
-	mt("MI_Cloth", "T_Dirt", 2.0, 0.9, (0.25, 0.45, 1.5, 1))  # blue clothing
+	mt("MI_Cloth", "T_Plaster", 2.0, 0.85, (0.02, 0.09, 0.62, 1))  # bright, slightly dark blue clothing
+	mt("MI_ClothWhite", "T_Plaster", 2.0, 0.85, (1.15, 1.15, 1.15, 1))  # white trim on it
 	mt("MI_SpearWood", "T_Wood", 1.0, 0.8, (1.1, 1.0, 0.9, 1))
 	mt("MI_SpearTip", "T_Rock", 1.0, 0.6, (0.7, 0.7, 0.72, 1))
 	mt("MI_GunMetal", "T_Metal", 1.0, 0.35, (0.12, 0.12, 0.13, 1), metallic=0.9)
