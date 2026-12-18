@@ -54,6 +54,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - `tools/run-on-phone.sh` – build APK, install, launch on the real phone
 - `tools/phone-logs.sh` – follow `UE` logcat output; `tools/phone-screenshot.sh OUT.png` (only when asked)
 - `tools/editor.sh` – opens the editor for the user (window!)
+- `tools/play-pc.sh [-touchui]` – plays the game in a desktop window for the user (window! never run it yourself)
 - `tools/build-content.sh` – regenerate procedural art + rebuild `/Game/Lake` and `/Game/Maps/Lake` (headless)
 - `tools/shots.sh [-touchui]` – offscreen screenshot set (mobile renderer) into `Saved/Screenshots/LinuxEditor/`
 - Source: `World/` (FLakeTerrain = pure map math; ALakeWorld builds terrain/forest/yard/house/boundary at load,
