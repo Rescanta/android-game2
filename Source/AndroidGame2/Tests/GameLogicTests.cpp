@@ -77,25 +77,32 @@ bool FLakeTerrainLayoutTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("Footpath around the lake is walkable everywhere"), Blocked, 0);
 
-	// Round-ish lake about half the size of the first version (230 x 150 m), on a much smaller map (960 x 860 m).
-	const float FirstLakeArea = UE_PI * 230.f * 150.f;
-	// Measure the real shoreline (a polygon of shore points).
-	float Area = 0.f;
-	constexpr int32 NS = 720;
-	for (int32 i = 0; i < NS; ++i)
+	// Egg-shaped lake with 2.3x less area than the previous one (150 x 115 m radii, same shape), on a map smaller
+	// than the previous 640 x 660 m one. Measure the real shorelines (polygons of shore points).
+	auto LakeArea = [](const FLakeTerrain& L)
 	{
-		const FVector2D A = T.ShorePoint(UE_TWO_PI * i / NS);
-		const FVector2D B = T.ShorePoint(UE_TWO_PI * (i + 1) / NS);
-		Area += 0.5f * (A.X * B.Y - B.X * A.Y);
-	}
-	TestTrue(FString::Printf(TEXT("Lake is about half the first version's area (%.0f m2)"), Area),
-		FMath::IsNearlyEqual(Area / FirstLakeArea, 0.5f, 0.07f));
+		float A = 0.f;
+		constexpr int32 NS = 720;
+		for (int32 i = 0; i < NS; ++i)
+		{
+			const FVector2D P = L.ShorePoint(UE_TWO_PI * i / NS);
+			const FVector2D Q = L.ShorePoint(UE_TWO_PI * (i + 1) / NS);
+			A += 0.5f * (P.X * Q.Y - Q.X * P.Y);
+		}
+		return A;
+	};
+	FLakeTerrain Prev;
+	Prev.LakeRadiusX = 150.f;
+	Prev.LakeRadiusY = 115.f;
+	const float Area = LakeArea(T);
+	TestTrue(FString::Printf(TEXT("Lake has about 2.3x less area than the previous one (%.0f vs %.0f m2)"), Area, LakeArea(Prev)),
+		FMath::IsNearlyEqual(LakeArea(Prev) / Area, 2.3f, 0.05f));
 	const float East = T.ShorePoint(0.f).X;
 	const float West = -T.ShorePoint(UE_PI).X;
 	const float NorthSouth = T.ShorePoint(UE_HALF_PI).Y - T.ShorePoint(-UE_HALF_PI).Y;
 	TestTrue(TEXT("Lake is egg-shaped: longer than wide"), (East + West) / NorthSouth > 1.2f && (East + West) / NorthSouth < 1.7f);
 	TestTrue(TEXT("Lake is egg-shaped: one end broader"), FMath::Abs(East - West) / FMath::Max(East, West) > 0.1f);
-	TestTrue(TEXT("Map is much smaller"), (2.f * T.HalfX) * (2.f * T.HalfY) < 0.55f * 960.f * 860.f);
+	TestTrue(TEXT("Map is smaller than the previous one"), (2.f * T.HalfX) * (2.f * T.HalfY) < 0.8f * 640.f * 660.f);
 	for (int32 i = 0; i < 72; ++i)
 	{
 		const float Theta = UE_TWO_PI * i / 72.f - UE_PI;
@@ -144,7 +151,7 @@ bool FLakeYardTest::RunTest(const FString& Parameters)
 {
 	const FLakeTerrain T;
 	const FLakeTerrain::FFrame Yard = T.YardFrame();
-	TestTrue(TEXT("Yard is on the south shore"), Yard.Origin.Y < -100.f);
+	TestTrue(TEXT("Yard is on the south shore"), Yard.Origin.Y < -0.8f * T.LakeRadiusY && FMath::Abs(Yard.Origin.X) < 0.3f * T.LakeRadiusX);
 	TestTrue(TEXT("Yard inland axis points away from the lake"), T.ShoreDistance(Yard.ToWorld(0, 10).X, Yard.ToWorld(0, 10).Y) > 5.f);
 	// Frame is a rotation, not a mirror image.
 	TestTrue(TEXT("Yard frame is right-handed"), FVector2D::CrossProduct(Yard.AxisX, Yard.AxisY) > 0.99f);
