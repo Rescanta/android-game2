@@ -8,13 +8,13 @@ class UCameraComponent;
 class USceneComponent;
 class UStaticMeshComponent;
 
-/** Ammo/fire-rate/reload rules of the player's rifle, as plain data + logic (unit tested). */
+/** Ammo/fire-rate/reload rules of the player's gun (a pistol), as plain data + logic (unit tested). */
 struct ANDROIDGAME2_API FRifleState
 {
-	int32 MagazineSize = 24;
-	int32 Ammo = 24;
-	float FireInterval = 0.12f;
-	float ReloadTime = 1.6f;
+	int32 MagazineSize = 12;
+	int32 Ammo = 12;
+	float FireInterval = 0.22f;
+	float ReloadTime = 1.2f;
 	float Cooldown = 0.f;
 	float ReloadLeft = 0.f;
 
@@ -27,7 +27,7 @@ struct ANDROIDGAME2_API FRifleState
 	bool StartReload();
 };
 
-/** The player: first-person camera, rifle, health, walking and swimming in the lake. */
+/** The player: first-person camera, pistol, health, walking and swimming in the lake. */
 UCLASS()
 class ANDROIDGAME2_API AFPSCharacter : public ACharacter
 {
@@ -60,7 +60,7 @@ public:
 	float MaxHealth = 100.f;
 
 	UPROPERTY(EditAnywhere, Category = "Player")
-	float ShotDamage = 34.f;
+	float ShotDamage = 40.f;
 
 	UPROPERTY(EditAnywhere, Category = "Player")
 	float ShotRange = 15000.f;

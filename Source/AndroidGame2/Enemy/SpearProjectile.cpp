@@ -8,12 +8,22 @@
 #include "Materials/MaterialInterface.h"
 #include "Player/FPSCharacter.h"
 
-void ASpearProjectile::BuildSpearMesh(AActor* Owner, USceneComponent* Parent, const FVector& Offset, bool bAlongX)
+void ASpearProjectile::BuildSpearMesh(AActor* Owner, USceneComponent* Parent, const FVector& Offset, bool bAlongX, bool bThrown)
 {
 	UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	UStaticMesh* Cone = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
 	UMaterialInterface* Wood = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_SpearWood.MI_SpearWood"));
 	UMaterialInterface* Stone = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_SpearTip.MI_SpearTip"));
+	UMaterialInterface* Black = nullptr;
+	if (bThrown)
+	{
+		if (UMaterialInterface* Glow = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_SpearGlow.MI_SpearGlow")))
+		{
+			Wood = Glow;
+			Stone = Glow;
+		}
+		Black = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_Pupil.MI_Pupil"));
+	}
 	if (!Cyl || !Cone)
 	{
 		return;
@@ -39,6 +49,14 @@ void ASpearProjectile::BuildSpearMesh(AActor* Owner, USceneComponent* Parent, co
 	Part(Cyl, Wood, 15.f, FVector(0.032f, 0.032f, 1.7f));   // shaft, -70..+100 cm
 	Part(Cone, Stone, 108.f, FVector(0.06f, 0.06f, 0.18f)); // stone tip
 	Part(Cyl, Stone, 96.f, FVector(0.045f, 0.045f, 0.06f));  // binding
+	if (Black)
+	{
+		// Black bands along the glowing shaft: high contrast against both sky and grass.
+		for (float Along : { -55.f, -25.f, 5.f, 35.f, 65.f })
+		{
+			Part(Cyl, Black, Along, FVector(0.042f, 0.042f, 0.07f));
+		}
+	}
 }
 
 ASpearProjectile::ASpearProjectile()
@@ -67,7 +85,7 @@ void ASpearProjectile::Launch(const FVector& Velocity, AActor* Thrower)
 	}
 	Collision->OnComponentHit.AddDynamic(this, &ASpearProjectile::OnHit);
 	// Tip at the actor's front so it sticks into whatever it hits.
-	BuildSpearMesh(this, Collision, FVector(-100.f, 0.f, 0.f), true);
+	BuildSpearMesh(this, Collision, FVector(-100.f, 0.f, 0.f), true, true);
 	Movement->Velocity = Velocity;
 	Movement->Activate();
 }

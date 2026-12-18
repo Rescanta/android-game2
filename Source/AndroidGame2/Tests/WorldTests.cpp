@@ -70,13 +70,18 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 	// Phone performance budget: the dense forest is one mesh, not thousands of tree instances.
 	TArray<UInstancedStaticMeshComponent*> ISMs;
 	Lake->GetComponents(ISMs);
+	// Close-up detail (grass, tree/forest-edge detail) is only drawn within ALakeWorld::NearDetailMetres, so it's
+	// budgeted separately: it must have a cull distance of at most that.
 	int32 Instances = 0;
+	int32 NearInstances = 0;
 	for (const UInstancedStaticMeshComponent* ISM : ISMs)
 	{
-		Instances += ISM->GetInstanceCount();
+		const bool bNearOnly = ISM->InstanceEndCullDistance > 0 && ISM->InstanceEndCullDistance <= ALakeWorld::NearDetailMetres * 100.f + 1.f;
+		(bNearOnly ? NearInstances : Instances) += ISM->GetInstanceCount();
 	}
-	AddInfo(FString::Printf(TEXT("%d instances"), Instances));
+	AddInfo(FString::Printf(TEXT("%d instances always drawn, %d close-up only"), Instances, NearInstances));
 	TestTrue(TEXT("Instance count stays within the phone budget"), Instances < 5000);
+	TestTrue(TEXT("There is close-up grass/detail"), NearInstances > 10000);
 	Lake->Destroy();
 	return true;
 }

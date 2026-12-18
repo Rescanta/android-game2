@@ -419,6 +419,22 @@ def mesh_canopy(rng, kind, sub):
 	return m
 
 
+def mesh_grass_tuft(rng):
+	"""A tuft of ~9 thin leaning blades (single triangles, the material is two-sided). Height ~0.3-0.45 m.
+	The material shades by height using the UV V (= -z, see MeshBuilder.write)."""
+	m = MeshBuilder()
+	for i in range(9):
+		a = rng.random() * 2 * math.pi
+		r = rng.random() * 0.12
+		base = np.array([math.cos(a) * r, math.sin(a) * r, 0.0])
+		face = rng.random() * 2 * math.pi
+		side = np.array([math.cos(face), math.sin(face), 0.0]) * (0.012 + rng.random() * 0.01)
+		lean = np.array([math.cos(a), math.sin(a), 0.0]) * (0.05 + rng.random() * 0.12)
+		tip = base + lean + np.array([0, 0, 0.28 + rng.random() * 0.17])
+		m.add([base - side, base + side, tip], [(0, 1, 2)])
+	return m
+
+
 def mesh_rock(rng):
 	m = MeshBuilder()
 	v, f = icosphere(2)
@@ -462,6 +478,7 @@ def main():
 	tris["SM_CanopyTall"] = mesh_canopy(rng, "tall", 1).write("SM_CanopyTall")
 	tris["SM_CanopyFar"] = mesh_canopy(rng, "round", 0).write("SM_CanopyFar")
 	tris["SM_Bush"] = mesh_canopy(rng, "bush", 1).write("SM_Bush")
+	tris["SM_GrassTuft"] = mesh_grass_tuft(rng).write("SM_GrassTuft")
 	for i in range(3):
 		tris["SM_Rock%d" % i] = mesh_rock(rng).write("SM_Rock%d" % i)
 	for k, v in tris.items():

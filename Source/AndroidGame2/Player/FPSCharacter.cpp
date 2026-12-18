@@ -94,8 +94,7 @@ AFPSCharacter::AFPSCharacter()
 
 	GunRoot = CreateDefaultSubobject<USceneComponent>(TEXT("GunRoot"));
 	GunRoot->SetupAttachment(Camera);
-	GunRoot->SetRelativeLocation(FVector(40.f, 17.f, -21.f));
-	GunRoot->SetRelativeScale3D(FVector(0.8f));
+	GunRoot->SetRelativeLocation(FVector(34.f, 13.f, -15.f));
 
 	bUseControllerRotationYaw = true;
 	bUseControllerRotationPitch = false;
@@ -130,17 +129,19 @@ void AFPSCharacter::BuildViewModel()
 	{
 		return;
 	}
-	// A simple bolt-action-ish rifle made of primitives (X forward).
-	AddPart(this, GunRoot, Cube, Metal, FVector(6, 0, 0), FVector(34, 5, 7));                 // receiver
-	AddPart(this, GunRoot, Cyl, Metal, FVector(36, 0, 1.5f), FVector(2.6f, 2.6f, 40), FRotator(-90, 0, 0)); // barrel
-	AddPart(this, GunRoot, Cube, Wood, FVector(14, 0, -3.5f), FVector(30, 5.4f, 5));         // fore-end
-	AddPart(this, GunRoot, Cube, Wood, FVector(-17, 0, -4), FVector(20, 4.6f, 9), FRotator(-8, 0, 0)); // stock
-	AddPart(this, GunRoot, Cube, Metal, FVector(4, 0, -8), FVector(6, 3.6f, 12), FRotator(10, 0, 0));   // magazine
-	AddPart(this, GunRoot, Cube, Metal, FVector(-6, 0, -7), FVector(4, 3, 8), FRotator(-15, 0, 0));     // grip
-	AddPart(this, GunRoot, Cyl, Metal, FVector(8, 0, 6), FVector(3, 3, 16), FRotator(-90, 0, 0));       // scope
+	// A semi-automatic pistol made of primitives (X forward, cm): slide on a frame, angled grip, sights.
+	AddPart(this, GunRoot, Cube, Metal, FVector(7, 0, 2.2f), FVector(19, 3.0f, 3.2f));                       // slide
+	AddPart(this, GunRoot, Cube, Metal, FVector(9, 0, 3.9f), FVector(14, 1.2f, 0.3f));                       // slide top rib
+	AddPart(this, GunRoot, Cube, Metal, FVector(6, 0, -0.2f), FVector(15, 2.6f, 2.0f));                      // frame
+	AddPart(this, GunRoot, Cyl, Metal, FVector(16.8f, 0, 2.3f), FVector(1.3f, 1.3f, 1.4f), FRotator(-90, 0, 0)); // muzzle
+	AddPart(this, GunRoot, Cube, Wood, FVector(-1.5f, 0, -5.5f), FVector(4.2f, 2.9f, 10), FRotator(-14, 0, 0)); // grip
+	AddPart(this, GunRoot, Cube, Metal, FVector(3.2f, 0, -2.6f), FVector(4.5f, 1.0f, 0.7f));                 // trigger guard
+	AddPart(this, GunRoot, Cube, Metal, FVector(3.0f, 0, -1.6f), FVector(0.6f, 0.6f, 1.6f), FRotator(10, 0, 0)); // trigger
+	AddPart(this, GunRoot, Cube, Metal, FVector(15.5f, 0, 4.1f), FVector(0.8f, 0.6f, 0.9f));                 // front sight
+	AddPart(this, GunRoot, Cube, Metal, FVector(-1.5f, 0, 4.1f), FVector(0.8f, 2.2f, 0.9f));                 // rear sight
 	if (Sphere)
 	{
-		MuzzleFlash = AddPart(this, GunRoot, Sphere, Flash, FVector(58, 0, 1.5f), FVector(9, 9, 9));
+		MuzzleFlash = AddPart(this, GunRoot, Sphere, Flash, FVector(19, 0, 2.3f), FVector(6, 6, 6));
 		MuzzleFlash->SetVisibility(false);
 	}
 }
@@ -220,8 +221,9 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	const float ReloadDip = Rifle.IsReloading() ? FMath::Sin(UE_PI * (1.f - Rifle.ReloadLeft / Rifle.ReloadTime)) : 0.f;
 	if (GunRoot)
 	{
-		GunRoot->SetRelativeLocation(FVector(40.f - Recoil * 6.f, 17.f + Bob * 0.6f, -21.f - FMath::Abs(Bob) * 0.8f - ReloadDip * 14.f));
-		GunRoot->SetRelativeRotation(FRotator(Recoil * 4.f - ReloadDip * 25.f, 0.f, ReloadDip * 30.f));
+		// Pistol: short kick back and a sharp muzzle flip.
+		GunRoot->SetRelativeLocation(FVector(34.f - Recoil * 4.f, 13.f + Bob * 0.5f, -15.f - FMath::Abs(Bob) * 0.6f - ReloadDip * 12.f));
+		GunRoot->SetRelativeRotation(FRotator(Recoil * 12.f - ReloadDip * 30.f, 0.f, ReloadDip * 35.f));
 	}
 }
 

@@ -224,6 +224,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRifleTest, "AndroidGame2.Player.Rifle", TestFl
 bool FRifleTest::RunTest(const FString& Parameters)
 {
 	FRifleState R;
+	TestEqual(TEXT("Pistol magazine holds 12"), R.MagazineSize, 12);
+	TestTrue(TEXT("Pistol fires slower than the old rifle"), R.FireInterval >= 0.2f);
 	TestTrue(TEXT("First shot fires"), R.TryFire());
 	TestFalse(TEXT("Fire rate limited"), R.TryFire());
 	R.Tick(R.FireInterval);

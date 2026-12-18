@@ -242,6 +242,33 @@ def material_face(textures):
 	return m
 
 
+def material_grass():
+	"""Grass tufts near the player: two-sided, dark at the root -> light tips (height from UV V = -z metres)."""
+	m = new_asset("M_Grass", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("two_sided", True)
+	m.set_editor_property("used_with_instanced_static_meshes", True)
+	tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -1100, 0)
+	h = custom(m, "return saturate(-UV.y / 0.4);", ["UV"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, -900, 0)
+	connect(tc, "", h, "UV")
+	root = vector(m, "Root", (0.07, 0.15, 0.025, 1), -900, 200)
+	tip = vector(m, "Tip", (0.30, 0.50, 0.09, 1), -900, 350)
+	lerp = expr(m, unreal.MaterialExpressionLinearInterpolate, -600, 200)
+	connect(root, "", lerp, "A")
+	connect(tip, "", lerp, "B")
+	connect(h, "", lerp, "Alpha")
+	rnd = expr(m, unreal.MaterialExpressionPerInstanceRandom, -900, 550)
+	var = custom(m, "return 0.8 + 0.4 * R;", ["R"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, -600, 500)
+	connect(rnd, "", var, "R")
+	mul = expr(m, unreal.MaterialExpressionMultiply, -350, 300)
+	connect(lerp, "", mul, "A")
+	connect(var, "", mul, "B")
+	mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
+	rough = expr(m, unreal.MaterialExpressionConstant, -350, 500, r=0.9)
+	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+	mel.recompile_material(m)
+	return m
+
+
 def material_mesh_tex(textures):
 	"""Opaque lit using the mesh UVs (for moving things: creature, gun, spears)."""
 	m = new_asset("M_MeshTex", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
@@ -379,6 +406,7 @@ def build_materials(tx):
 	material_terrain(tx)
 	material_forest(tx)
 	face = material_face(tx)
+	material_grass()
 	material_water(tx)
 	emissive = material_emissive()
 
@@ -417,13 +445,15 @@ def build_materials(tx):
 	mt("MI_MouthDark", "T_Plastic", 1.0, 0.6, (0.05, 0.01, 0.01, 1))
 	mt("MI_Teeth", "T_Plaster", 1.0, 0.3, (1.15, 1.08, 0.85, 1))
 	mt("MI_Brow", "T_Bark", 1.0, 0.9, (0.6, 0.45, 0.35, 1))
-	mt("MI_Cloth", "T_Dirt", 2.0, 0.95, (1.3, 1.1, 0.9, 1))
+	mt("MI_Cloth", "T_Dirt", 2.0, 0.9, (0.25, 0.45, 1.5, 1))  # blue clothing
 	mt("MI_SpearWood", "T_Wood", 1.0, 0.8, (1.1, 1.0, 0.9, 1))
 	mt("MI_SpearTip", "T_Rock", 1.0, 0.6, (0.7, 0.7, 0.72, 1))
 	mt("MI_GunMetal", "T_Metal", 1.0, 0.35, (0.12, 0.12, 0.13, 1), metallic=0.9)
 	mt("MI_GunWood", "T_Wood", 1.0, 0.6, (0.9, 0.75, 0.6, 1))
 	instance("MI_Face", face, {"Tex": tx["T_Face"]})
 	instance("MI_FaceSurprised", face, {"Tex": tx["T_FaceSurprised"]})
+	# The thrown spear glows so it can be seen in flight (black bands use MI_Pupil).
+	instance("MI_SpearGlow", emissive, vectors={"Color": (6.0, 3.6, 0.9, 1.0)})
 	instance("MI_MuzzleFlash", emissive, vectors={"Color": (9.0, 6.0, 1.8, 1.0)})
 	log("materials done")
 

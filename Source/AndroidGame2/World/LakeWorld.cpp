@@ -229,6 +229,7 @@ void ALakeWorld::LoadAssets()
 	CanopyTallMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_CanopyTall.SM_CanopyTall"));
 	CanopyFarMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_CanopyFar.SM_CanopyFar"));
 	BushMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_Bush.SM_Bush"));
+	GrassMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_GrassTuft.SM_GrassTuft"));
 	RockMeshes.Reset();
 	for (int32 i = 0; i < 3; ++i)
 	{
@@ -250,6 +251,7 @@ void ALakeWorld::LoadAssets()
 	MatLeaves = Mat(TEXT("MI_Leaves"));
 	MatLeavesFar = Mat(TEXT("MI_LeavesFar"));
 	MatForest = Mat(TEXT("M_Forest"));
+	MatGrass = Mat(TEXT("M_Grass"));
 	MatHydrangea = Mat(TEXT("MI_Hydrangea"));
 	MatRock = Mat(TEXT("MI_Rock"));
 	MatBrick = Mat(TEXT("MI_Brick"));
@@ -285,6 +287,7 @@ void ALakeWorld::Build()
 	BuildWater();
 	BuildVegetation();
 	BuildForest();
+	BuildGrass();
 	BuildShoreStones();
 	BuildYard();
 	BuildHouse();
@@ -483,7 +486,11 @@ void ALakeWorld::BuildVegetation()
 		Rocks.Add(MakeFoliage(Rock, MatRock, true, true, 160.f));
 	}
 
-	TArray<FTransform> TrunkT, RoundT, TallT, BushT;
+	// Close-up only: extra leaf clumps and branches that make each tree richer within NearDetailMetres.
+	const float NearCull = NearDetailMetres * 0.8f; // MakeFoliage fades out between 0.8x and 1.0x of this
+	UHierarchicalInstancedStaticMeshComponent* NearClumps = MakeFoliage(CanopyRoundMesh, MatLeaves, false, false, NearCull);
+	UHierarchicalInstancedStaticMeshComponent* NearBranches = CylinderMesh ? MakeFoliage(CylinderMesh, MatBark, false, false, NearCull) : nullptr;
+	TArray<FTransform> TrunkT, RoundT, TallT, BushT, ClumpT, BranchT;
 	TArray<TArray<FTransform>> RockT;
 	RockT.SetNum(Rocks.Num());
 
@@ -507,6 +514,27 @@ void ALakeWorld::BuildVegetation()
 		else
 		{
 			RoundT.Add(FTransform(Yaw, Top, FVector(CanopyRadius / 1.5f)));
+		}
+		// Near detail: branches from the upper trunk into the crown, and small leaf clumps all over the crown.
+		for (int32 B = 0; B < 3; ++B)
+		{
+			const float A = Rng.FRandRange(0.f, UE_TWO_PI);
+			const FVector From = Base + FVector(0, 0, TrunkHeight * Rng.FRandRange(0.6f, 0.9f) * M);
+			const FVector To = Top + FVector(FMath::Cos(A), FMath::Sin(A), Rng.FRandRange(0.1f, 0.5f)) * CanopyRadius * 0.65f * M;
+			const FVector Axis = To - From;
+			const float Len = Axis.Size();
+			const float R = TrunkRadius * 0.35f * M;
+			BranchT.Add(FTransform(FQuat::FindBetweenNormals(FVector::UpVector, Axis / FMath::Max(Len, 1.f)), (From + To) * 0.5f,
+				FVector(2.f * R / 100.f, 2.f * R / 100.f, Len / 100.f)));
+		}
+		for (int32 K = 0; K < 8; ++K)
+		{
+			const float A = Rng.FRandRange(0.f, UE_TWO_PI);
+			const float Z = Rng.FRandRange(-0.45f, 0.95f);
+			const float XY = FMath::Sqrt(1.f - Z * Z);
+			const FVector Dir(FMath::Cos(A) * XY, FMath::Sin(A) * XY, Z);
+			ClumpT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), Top + Dir * CanopyRadius * 0.85f * M,
+				FVector(CanopyRadius * Rng.FRandRange(0.2f, 0.3f) / 1.5f)));
 		}
 		if (bLowFoliage)
 		{
@@ -600,6 +628,11 @@ void ALakeWorld::BuildVegetation()
 	}
 
 	Trunks->AddInstances(TrunkT, false, true, false);
+	NearClumps->AddInstances(ClumpT, false, true, false);
+	if (NearBranches)
+	{
+		NearBranches->AddInstances(BranchT, false, true, false);
+	}
 	Round->AddInstances(RoundT, false, true, false);
 	Tall->AddInstances(TallT, false, true, false);
 	if (Bushes)
@@ -768,6 +801,92 @@ void ALakeWorld::BuildForest()
 		Generated.Add(Mesh);
 	}
 	UE_LOG(LogLakeWorld, Log, TEXT("Forest: one mesh, %d sectors, %d triangles"), Sectors, Triangles);
+
+	// Close-up only (within NearDetailMetres): trunks standing in front of the foliage, leaf clumps sticking out
+	// of the wall and bushes at its foot, so the forest edge looks dense and leafy when you walk up to it.
+	// Everything stays behind S0, which is already behind the invisible boundary.
+	if (!TrunkMesh || !CanopyRoundMesh)
+	{
+		return;
+	}
+	const float NearCull = NearDetailMetres * 0.8f;
+	UHierarchicalInstancedStaticMeshComponent* EdgeTrunks = MakeFoliage(TrunkMesh, MatBark, false, false, NearCull);
+	UHierarchicalInstancedStaticMeshComponent* EdgeClumps = MakeFoliage(CanopyRoundMesh, MatLeaves, false, false, NearCull);
+	UHierarchicalInstancedStaticMeshComponent* EdgeBushes = BushMesh ? MakeFoliage(BushMesh, MatLeaves, false, false, NearCull) : nullptr;
+	TArray<FTransform> TrunkT, ClumpT, BushT;
+	FRandomStream Rng(Seed + 7);
+	for (int32 C = 0; C < Columns; C += 2)
+	{
+		const float Theta = Thetas[C];
+		const float S0 = S0s[C];
+		if (Rng.FRand() < 0.55f)
+		{
+			const FVector2D P = Terrain.PointAt(Theta, S0 + Rng.FRandRange(0.4f, 1.4f));
+			const float R = Rng.FRandRange(0.16f, 0.3f);
+			TrunkT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P, -0.2f), FVector(R, R, Rng.FRandRange(5.f, 9.f))));
+		}
+		for (int32 K = 0; K < 2; ++K)
+		{
+			const float R = Rng.FRandRange(1.2f, 2.3f);
+			const float Th = Theta + Rng.FRandRange(-0.5f, 0.5f) * UE_TWO_PI / Columns * 2.f;
+			const FVector2D P = Terrain.PointAt(Th, S0 + FMath::Max(1.f, R - 0.4f));
+			ClumpT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P, Rng.FRandRange(1.5f, 11.f)), FVector(R / 1.5f)));
+		}
+		if (EdgeBushes && Rng.FRand() < 0.5f)
+		{
+			const FVector2D P = Terrain.PointAt(Theta, S0 + 0.7f);
+			BushT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P, -0.1f), FVector(Rng.FRandRange(1.3f, 2.1f))));
+		}
+	}
+	EdgeTrunks->AddInstances(TrunkT, false, true, false);
+	EdgeClumps->AddInstances(ClumpT, false, true, false);
+	if (EdgeBushes)
+	{
+		EdgeBushes->AddInstances(BushT, false, true, false);
+	}
+}
+
+void ALakeWorld::BuildGrass()
+{
+	// Grass tufts on the meadow, drawn only within NearDetailMetres of the camera (a cluster-culled HISM, so the
+	// many tufts far away cost nothing to draw).
+	if (!GrassMesh)
+	{
+		return;
+	}
+	UHierarchicalInstancedStaticMeshComponent* Grass = MakeFoliage(GrassMesh, MatGrass, false, false, NearDetailMetres * 0.8f);
+	const FLakeTerrain::FFrame Yard = Terrain.YardFrame();
+	const FVector2D House = FLakeTerrain::HouseLocal();
+	FRandomStream Rng(Seed + 11);
+	TArray<FTransform> T;
+	const float Cell = 1.f / FMath::Sqrt(FMath::Max(GrassDensity, 0.1f));
+	for (float GY = -Terrain.HalfY; GY < Terrain.HalfY; GY += Cell)
+	{
+		for (float GX = -Terrain.HalfX; GX < Terrain.HalfX; GX += Cell)
+		{
+			const FVector2D P(GX + Rng.FRandRange(0.f, Cell), GY + Rng.FRandRange(0.f, Cell));
+			float Theta = 0.f;
+			const float S = Terrain.ShoreDistance(P.X, P.Y, &Theta);
+			// Cheap rejects first: water/shore gravel, and beyond the forest wall.
+			if (S < 3.f || S > Terrain.ForestWallDistance(Theta))
+			{
+				continue;
+			}
+			const FLinearColor W = Terrain.SurfaceWeights(P.X, P.Y);
+			if (W.R > 0.3f || W.B > 0.5f)
+			{
+				continue; // gravel, footpaths, forest floor
+			}
+			const FVector2D L = Yard.ToLocal(P);
+			if (FMath::Abs(L.X - House.X) < FLakeTerrain::HouseWidth * 0.5f + 0.6f && L.Y > House.Y - 0.6f && L.Y < House.Y + FLakeTerrain::HouseDepth + 0.6f)
+			{
+				continue; // inside the house
+			}
+			T.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P, -0.03f), FVector(Rng.FRandRange(0.8f, 1.5f))));
+		}
+	}
+	Grass->AddInstances(T, false, true, false);
+	UE_LOG(LogLakeWorld, Log, TEXT("Grass: %d tufts (drawn within %.0f m)"), T.Num(), NearDetailMetres);
 }
 
 void ALakeWorld::BuildShoreStones()

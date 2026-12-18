@@ -71,6 +71,16 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Lake", meta = (ClampMin = "0.2", ClampMax = "2.0"))
 	float ForestDensity = 1.f;
 
+	/**
+	 * Close-up detail (grass tufts, extra leaf clumps and branches on trees, trunks and foliage on the forest edge)
+	 * is only drawn within this distance of the camera; further away the map looks as before.
+	 */
+	static constexpr float NearDetailMetres = 30.f;
+
+	/** Grass tufts per square metre on the meadow (only drawn within NearDetailMetres). */
+	UPROPERTY(EditAnywhere, Category = "Lake", meta = (ClampMin = "0.1", ClampMax = "6.0"))
+	float GrassDensity = 1.6f;
+
 	/** Around-the-lake resolution of the forest mesh (columns). */
 	UPROPERTY(EditAnywhere, Category = "Lake", meta = (ClampMin = "64"))
 	int32 ForestColumns = 960;
@@ -83,6 +93,7 @@ private:
 	void BuildWater();
 	void BuildVegetation();
 	void BuildForest();
+	void BuildGrass();
 	void BuildShoreStones();
 	void BuildYard();
 	void BuildHouse();
@@ -119,6 +130,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CanopyTallMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CanopyFarMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> BushMesh;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> GrassMesh;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> RockMeshes;
 
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatTerrain;
@@ -127,6 +139,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLeaves;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLeavesFar;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatForest;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatGrass;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatHydrangea;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatRock;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatBrick;
