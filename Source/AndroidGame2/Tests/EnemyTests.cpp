@@ -240,6 +240,7 @@ bool FEnemyBodiesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Claws about hand size (15-25 cm)"), AEnemyCreature::ClawLength >= 15.f && AEnemyCreature::ClawLength <= 25.f);
 	TestEqual(TEXT("Player walks as fast as the spear creature runs"), AFPSCharacter::WalkSpeed, FCreatureBrain::ChaseSpeed);
 	TestEqual(TEXT("Player has 240 health points"), GetDefault<AFPSCharacter>()->GetMaxHealth(), 240.f);
+	TestEqual(TEXT("Giant club head 1.5x the original"), AEnemyCreature::ClubHeadScale, 1.5f);
 	{
 		// The models are loaded by name, so the packager must be told to include their folder (it was not, and the
 		// phone build silently fell back to the primitive bodies).
