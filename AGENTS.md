@@ -49,7 +49,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   after each swoop, the middle one stays down and keeps attacking), giant with a
   spiked club (random 4-8 m tall, health 20x-55x the spear creature's by height) - all `AEnemyCreature::SetKind`;
   giant snake (`ASnakeEnemy`, random 4-9 m long, body segments follow the head's path, rears and lunges to bite).
-  100 € per kill (`Game/Rewards.h`; money is euros everywhere). Menu lists the last 3 features; the newest in red, twice as big.
+  100 € per kill (`Game/Rewards.h`; money is euros everywhere). Menu lists the last 3 features; the newest in red, twice as big; left of the buttons the APK size on the phone (`FBuildInfo::InstallSizeBytes`, red, twice the newest feature; hidden on desktop), right of them the codes list (small white, red outline).
 - **Weapons** (`Player/Weapons.h`, plain C++ + tests): carry 4 (start: pistol, SHOCK electricity gun = wide cone
   zapping every creature in it, shotgun, knife). Near the spawn lie a sniper rifle (scope) and a red BLASTER
   (explosive, knocks the shooter ~5 m back / up when aiming down): walk up -> big TAKE button -> it replaces the

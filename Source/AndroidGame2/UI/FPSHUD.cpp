@@ -577,6 +577,31 @@ void AFPSHUD::DrawMenu()
 	Column(H * 0.34f, 96.f, { { EMenuButton::NewGame, TEXT("NEW GAME") }, { EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Settings, TEXT("SETTINGS") },
 		{ EMenuButton::Quit, TEXT("QUIT") } });
 	DrawNotice(H * 0.76f);
+	// How much space the game takes on the phone: red, twice the size of the newest-feature line (1.5),
+	// in the free space left of the buttons.
+	const FString Size = FBuildInfo::FormatSize(FBuildInfo::InstallSizeBytes());
+	if (!Size.IsEmpty())
+	{
+		const float X = (W * 0.5f - 310.f * UIScale) * 0.5f;
+		Text(Size, FVector2D(X, H * 0.5f), 3.f, FLinearColor(1.f, 0.12f, 0.08f, 1.f));
+		Text(TEXT("space on phone"), FVector2D(X, H * 0.5f + 95.f * UIScale), 0.8f, White);
+	}
+	// The cheat codes (typed in CODES, in the pause / day-end menu), small white with a thin red outline,
+	// right of the buttons.
+	static const TCHAR* const CodeLines[] = {
+		TEXT("CODES"),
+		TEXT("invincibility10 - invincible 10 min (again = off)"),
+		TEXT("skipTime5 - day clock jumps 5 min ahead"),
+		TEXT("skipTime8 - day clock jumps 8 min ahead"),
+		TEXT("addHealth10<N> - +N health for 10 min"),
+		TEXT("moneyadd10000 - +10000 \u20AC"),
+	};
+	const float CodesX = W - (W * 0.5f - 310.f * UIScale) * 0.5f;
+	const FLinearColor CodeOutline(0.85f, 0.05f, 0.03f, 0.9f);
+	for (int32 i = 0; i < UE_ARRAY_COUNT(CodeLines); ++i)
+	{
+		OutlinedText(CodeLines[i], FVector2D(CodesX, H * 0.4f + i * 40.f * UIScale), i == 0 ? 0.6f : 0.45f, FLinearColor::White, CodeOutline);
+	}
 }
 
 void AFPSHUD::DrawShop()

@@ -27,6 +27,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBuildInfoTest, "AndroidGame2.UI.BuildInfo", Te
 bool FBuildInfoTest::RunTest(const FString& Parameters)
 {
 	TestFalse(TEXT("Version tag is set"), FBuildInfo::VersionTag().IsEmpty());
+	TestEqual(TEXT("Size in MB"), FBuildInfo::FormatSize(312400000), FString(TEXT("312 MB")));
+	TestEqual(TEXT("Small size"), FBuildInfo::FormatSize(5300000), FString(TEXT("5.3 MB")));
+	TestEqual(TEXT("Size in GB"), FBuildInfo::FormatSize(1240000000), FString(TEXT("1.24 GB")));
+	TestTrue(TEXT("Unknown size hidden"), FBuildInfo::FormatSize(-1).IsEmpty());
 	TestTrue(TEXT("At least one feature name"), FBuildInfo::Features().Num() >= 1 && !FBuildInfo::Features()[0].IsEmpty());
 	const FString Line = FBuildInfo::HudLine(60);
 	TestTrue(TEXT("HUD line fits"), Line.Len() <= 60);
