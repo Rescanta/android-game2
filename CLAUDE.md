@@ -11,7 +11,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   at the edge, past it a FOG bank (`FLakeTerrain::FogLayer*`: see-through unlit sheets one behind the other, the last
   solid 7 m past the boundary): a close row of real 3D trees in its first 0.4-3.6 m, behind them overlapping pictures of
   dense 5-tree clumps (`T_TreeClumps`: 8 pictures, repeated, never one picture per tree; Blender `tools/art/tree_clumps.py`,
-  `FLakeTerrain::ClumpRows`); no hills. Bumpy ground (`FLakeTerrain::BumpMetres`, yard flat; no extra triangles). Trees are 3D only within 50 m or
+  `FLakeTerrain::ClumpRows`); no hills. Bumpy ground (`FLakeTerrain::BumpMetres`, yard flat; no extra triangles). Big ~1 m stones by the house, across the
+  lake and in 3 spots of 3 (`FLakeTerrain::BigStones`). Sky dome `M_Sky` (IsSky: mobile draws the SkyAtmosphere only on one). Trees are 3D only within 50 m or
   where the sniper rifle points (`World/TreeImpostors`), crossed pictures (`SM_TreeCard_<n>`) elsewhere. Grass: very dense coded tufts only in an 18 m patch round the camera
   (`World/GrassRing`: dense near / sparse far, sinks into the ground at the edge, unlit, wind sway in the vertex
   shader); a second dense patch where the sniper rifle points whenever it is in hand (ready before aiming); flat 2D
@@ -46,8 +47,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   zapping every creature in it, shotgun, knife). Near the spawn lie a sniper rifle (scope) and a red BLASTER
   (explosive, knocks the shooter ~5 m back / up when aiming down): walk up -> big TAKE button -> it replaces the
   weapon in hand, the old one is left there (`AWeaponPickup`). AIM toggles zoom. Player walks 770 cm/s (as fast as the spear creature runs), 240 health.
-- Controls: floating left stick, drag to look, FIRE (drag also aims) / JUMP / R / SWAP / AIM buttons, TAKE when near a
-  weapon; WASD+mouse (Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
+  ENERGY bar (`Player/Stamina.h`): RUN toggles running at 2x speed; a full bar = 10 s of running or 10 high jumps
+  (jumps 2x the old height; with no energy a jump is the old low one, free); refills after 1 s rest (12 s from empty).
+- Controls: floating left stick, drag to look, FIRE (drag also aims) / JUMP / R / SWAP / AIM buttons, RUN above the
+  stick, TAKE when near a weapon; WASD+mouse (Shift run, Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
   Quaternius "Stylized Nature MegaKit" (CC0, `SourceArt/ThirdParty/quaternius/*.glb` in LFS -> `tools/art/thirdparty_trees.py`:
   one mesh per tree, 512 px textures, LODs on import; leafy + pink blossom on the meadow, pines in front of the forest).
 

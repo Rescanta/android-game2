@@ -106,6 +106,8 @@ private:
 	void BuildHouse();
 	void BuildPier();
 	void BuildBoundary();
+	/** Sky dome with M_Sky (IsSky): the mobile renderer draws the SkyAtmosphere only on such a mesh. */
+	void BuildSky();
 
 	/** World-space (cm) point on the ground at a metre-space XY. */
 	FVector GroundPoint(const FVector2D& MetresXY, float ZOffsetMetres = 0.f) const;

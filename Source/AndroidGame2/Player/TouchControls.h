@@ -7,13 +7,14 @@
  *  - left part of the screen: a floating move stick that appears where the thumb lands,
  *  - anywhere else: drag to look,
  *  - FIRE button (bottom right; dragging on it also aims), JUMP button, RELOAD button, SWAP (weapon) button above FIRE,
- *    AIM toggle left of FIRE, and a big TAKE button (only while a weapon on the ground is in reach).
+ *    AIM toggle left of FIRE, RUN toggle above the move stick, and a big TAKE button (only while a weapon on the
+ *    ground is in reach).
  * Positions are in viewport pixels, origin top-left.
  */
 class ANDROIDGAME2_API FTouchControls
 {
 public:
-	enum class ERole : uint8 { None, Stick, Look, Fire, Jump, Reload, Switch, Aim, Take };
+	enum class ERole : uint8 { None, Stick, Look, Fire, Jump, Reload, Switch, Aim, Take, Run };
 
 	void SetViewport(const FVector2D& InSize) { Viewport = InSize; }
 	const FVector2D& GetViewport() const { return Viewport; }
@@ -37,6 +38,8 @@ public:
 	bool ConsumeSwitch();
 	/** True once per AIM press (it toggles aiming). */
 	bool ConsumeAim();
+	/** True once per RUN press (it toggles running). */
+	bool ConsumeRun();
 	/** True once per TAKE press. */
 	bool ConsumeTake();
 	/** The TAKE button only exists while a pick-up is in reach (set every frame by the controller). */
@@ -52,6 +55,8 @@ public:
 	FVector2D ReloadCenter() const { return FVector2D(Viewport.X - Viewport.Y * 0.42f, Viewport.Y * 0.88f); }
 	FVector2D SwitchCenter() const { return FVector2D(Viewport.X - Viewport.Y * 0.14f, Viewport.Y * 0.4f); }
 	FVector2D AimCenter() const { return FVector2D(Viewport.X - Viewport.Y * 0.45f, Viewport.Y * 0.58f); }
+	/** Left side, above the move stick, under the health / energy bars. */
+	FVector2D RunCenter() const { return FVector2D(Viewport.Y * 0.17f, Viewport.Y * 0.34f); }
 	/** Big TAKE button in the lower middle of the screen. */
 	FBox2D TakeRect() const
 	{
@@ -84,5 +89,6 @@ private:
 	bool bSwitchPending = false;
 	bool bAimPending = false;
 	bool bTakePending = false;
+	bool bRunPending = false;
 	bool bTakeAvailable = false;
 };

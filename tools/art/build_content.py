@@ -614,6 +614,19 @@ def material_emissive():
 	return m
 
 
+def material_sky():
+	"""Sky dome (ALakeWorld::BuildSky): the mobile renderer only draws the SkyAtmosphere on a mesh whose material is
+	tagged IsSky and shows the atmosphere's sky colour (without it, a debug warning is printed on screen)."""
+	m = new_asset("M_Sky", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+	m.set_editor_property("is_sky", True)
+	m.set_editor_property("two_sided", True)
+	lum = expr(m, unreal.MaterialExpressionSkyAtmosphereViewLuminance, -400, 0)
+	mel.connect_material_property(lum, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	mel.recompile_material(m)
+	return m
+
+
 def material_outline():
 	"""Dark contour round the creature: an inflated copy of each body part showing only its back faces
 	("inverted hull"; the component reverses culling, so the material stays opaque). The vertex shader pushes the copy out by Thickness cm along the part's own axes (so cubes,
@@ -720,6 +733,7 @@ def build_materials(tx):
 	material_grass_far(tx)
 	material_water(tx)
 	emissive = material_emissive()
+	material_sky()
 	material_outline()
 	face_outline = material_face_outline(tx)
 	foliage = material_foliage()

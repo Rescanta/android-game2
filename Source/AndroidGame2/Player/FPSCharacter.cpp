@@ -46,7 +46,7 @@ AFPSCharacter::AFPSCharacter()
 
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	Move->MaxWalkSpeed = WalkSpeed;
-	Move->JumpZVelocity = 470.f;
+	Move->JumpZVelocity = HighJumpSpeed;
 	Move->AirControl = 0.35f;
 	Move->MaxFlySpeed = 300.f;               // swimming (see UpdateSwimming)
 	Move->BrakingDecelerationFlying = 700.f;
@@ -219,10 +219,16 @@ void AFPSCharacter::Look(const FVector2D& DegreesYawPitch)
 
 void AFPSCharacter::StartJump()
 {
-	if (!IsDead())
+	if (IsDead())
 	{
-		Jump();
+		return;
 	}
+	// A real jump off the ground (not swimming up): high with energy, low (and free) without.
+	if (!bSwimming && CanJump())
+	{
+		GetCharacterMovement()->JumpZVelocity = Stamina.TryHighJump() ? HighJumpSpeed : HighJumpSpeed * FMath::Sqrt(FStamina::LowJumpFactor);
+	}
+	Jump();
 }
 
 void AFPSCharacter::StopJump()
@@ -234,6 +240,12 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	UpdateSwimming(DeltaSeconds);
+	{
+		UCharacterMovementComponent* Move = GetCharacterMovement();
+		const bool bRunningNow = !bSwimming && !IsDead() && Move->IsMovingOnGround() && GetVelocity().Size2D() > WalkSpeed * 0.5f;
+		Stamina.Tick(DeltaSeconds, bRunningNow);
+		Move->MaxWalkSpeed = WalkSpeed * Stamina.SpeedFactor();
+	}
 
 	Arsenal.Tick(DeltaSeconds);
 	if (bWantsFire && !IsDead() && Arsenal.State().TryFire())

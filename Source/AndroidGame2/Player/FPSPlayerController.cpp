@@ -63,6 +63,7 @@ void AFPSPlayerController::SetupInputComponent()
 	SwitchAction = MakeAction(this, TEXT("SwitchWeapon"), EInputActionValueType::Boolean);
 	AimAction = MakeAction(this, TEXT("Aim"), EInputActionValueType::Boolean);
 	TakeAction = MakeAction(this, TEXT("Take"), EInputActionValueType::Boolean);
+	RunAction = MakeAction(this, TEXT("Run"), EInputActionValueType::Boolean);
 	ClickAction = MakeAction(this, TEXT("Click"), EInputActionValueType::Boolean);
 
 	// WASD -> Axis2D (X = right, Y = forward).
@@ -95,6 +96,9 @@ void AFPSPlayerController::SetupInputComponent()
 	Mapping->MapKey(AimAction, EKeys::Gamepad_LeftTrigger);
 	Mapping->MapKey(TakeAction, EKeys::E);
 	Mapping->MapKey(TakeAction, EKeys::Gamepad_FaceButton_Right);
+	// Run on/off: Shift / left stick click.
+	Mapping->MapKey(RunAction, EKeys::LeftShift);
+	Mapping->MapKey(RunAction, EKeys::Gamepad_LeftThumbstick);
 	const FKey SlotKeys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four };
 	SlotActions.Reset();
 	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
@@ -126,6 +130,7 @@ void AFPSPlayerController::SetupInputComponent()
 	EIC->BindAction(AimAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnAimStarted);
 	EIC->BindAction(AimAction, ETriggerEvent::Completed, this, &AFPSPlayerController::OnAimCompleted);
 	EIC->BindAction(TakeAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnTake);
+	EIC->BindAction(RunAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnRun);
 	for (int32 i = 0; i < SlotActions.Num(); ++i)
 	{
 		EIC->BindAction(SlotActions[i], ETriggerEvent::Started, this, &AFPSPlayerController::OnSelectWeapon, i);
@@ -183,6 +188,14 @@ void AFPSPlayerController::OnJumpCompleted()
 	if (AFPSCharacter* C = GetPawn<AFPSCharacter>())
 	{
 		C->StopJump();
+	}
+}
+
+void AFPSPlayerController::OnRun()
+{
+	if (AFPSCharacter* C = GetPawn<AFPSCharacter>(); C && !bMenu)
+	{
+		C->ToggleRun();
 	}
 }
 
@@ -355,6 +368,10 @@ void AFPSPlayerController::PlayerTick(float DeltaTime)
 	if (Touch.ConsumeAim())
 	{
 		C->ToggleAim();
+	}
+	if (Touch.ConsumeRun())
+	{
+		C->ToggleRun();
 	}
 	Touch.SetTakeAvailable(C->GetPickupInReach() != nullptr);
 	if (Touch.ConsumeTake())

@@ -109,6 +109,36 @@ FLakeTerrain::FFrame FLakeTerrain::YardFrame() const
 	return F;
 }
 
+TArray<FVector2D> FLakeTerrain::BigStones() const
+{
+	TArray<FVector2D> Out;
+	// Round the house (yard frame: house front-centre at HouseLocal, the house 10 x 8 m behind it).
+	const FFrame F = YardFrame();
+	const FVector2D H = HouseLocal();
+	for (const FVector2D& L : { FVector2D(-9.f, -3.f), FVector2D(9.5f, -4.f), FVector2D(-8.5f, 5.f), FVector2D(8.f, 9.f), FVector2D(7.f, -6.5f) })
+	{
+		Out.Add(F.ToWorld(H.X + L.X, H.Y + L.Y));
+	}
+	// Groups on the meadow: the far side of the lake (4 stones), then 3 spots of 3 (angles from the yard).
+	struct FGroup { float Angle; int32 Count; };
+	const FGroup Groups[] = { { UE_PI, 4 }, { 1.25f, 3 }, { -1.45f, 3 }, { 2.35f, 3 } };
+	const FVector2D Offsets[] = { { 0.f, 0.f }, { 2.2f, 0.8f }, { -0.6f, 2.4f }, { 1.4f, -2.1f } };
+	for (const FGroup& G : Groups)
+	{
+		const float Theta = YardAngle + G.Angle;
+		// Halfway between the footpath and the forest edge.
+		const float S = (PathOffset(Theta) + ShoreWidth(Theta)) * 0.5f;
+		const FVector2D C = PointAt(Theta, S);
+		const FVector2D In = InlandNormal(C.X, C.Y);
+		const FVector2D Along(-In.Y, In.X);
+		for (int32 i = 0; i < G.Count; ++i)
+		{
+			Out.Add(C + Along * Offsets[i].X + In * Offsets[i].Y);
+		}
+	}
+	return Out;
+}
+
 float FLakeTerrain::YardFlatten(float X, float Y, float& OutFlatHeight) const
 {
 	const FFrame F = YardFrame();
