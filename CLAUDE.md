@@ -55,6 +55,12 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   wall / water / glass), dying yells (giants much deeper), hurt grunts (giants only below 40% health or >10% in one hit),
   snake hiss. A snake also climbs out of the lake every 2 min while the player is on the ground (`FLakeSnakeClock`);
   giants 7 m+ wade across the lake; flyers climb over trees they bump into.
+- **Music**: Mozart, Requiem - Lacrimosa (Karajan, Wiener Philharmoniker, 1960; Wikimedia Commons, PD-EU-audio =
+  public domain in the EU, NOT safe for a worldwide/US Play Store release) in `SourceArt/Music/*.ogg` ->
+  `tools/build-music.sh` -> `/Game/Audio` (in `DirectoriesToAlwaysCook`); loops in menu, game and pause (`AGameAudio`).
+- **Pause + settings**: || button top-left (Esc/P) -> CONTINUE / SAVE / LOAD (no-ops for now) / SETTINGS / EXIT (main menu).
+  SETTINGS (main or pause menu): sounds on/off + volume, music on/off + volume, look sensitivity 0.2-3.0
+  (`FGameSettings`, saved in GameUserSettings.ini).
 - Controls: floating left stick, drag to look, FIRE (drag also aims) / JUMP / R / SWAP / AIM buttons, TAKE when near a
   weapon; WASD+mouse (Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
   Quaternius "Stylized Nature MegaKit" (CC0, `SourceArt/ThirdParty/quaternius/*.glb` in LFS -> `tools/art/thirdparty_trees.py`:

@@ -46,7 +46,15 @@ public:
 	int32 GetAlive(EEnemyKind Kind) const;
 	/** Seconds since the player died (menu appears after a short pause). */
 	float GetTimeDead() const { return MatchState == ELakeMatchState::Dead ? GetWorld()->GetTimeSeconds() - DeathTime : 0.f; }
-	bool IsMenuVisible() const { return MatchState == ELakeMatchState::Menu || (MatchState == ELakeMatchState::Dead && GetTimeDead() > 1.5f); }
+	bool IsMenuVisible() const { return bPaused || MatchState == ELakeMatchState::Menu || (MatchState == ELakeMatchState::Dead && GetTimeDead() > 1.5f); }
+
+	/** Pause (the || button): the world stops, the pause menu shows (CONTINUE / SAVE / LOAD / SETTINGS / EXIT). */
+	void SetPaused(bool bPause);
+	bool IsPaused() const { return bPaused; }
+	/** EXIT in the pause menu: back to the main menu (the map reloads, nothing kept). */
+	void ExitToMainMenu();
+
+	virtual void BeginPlay() override;
 
 private:
 	bool SpawnEnemy(EEnemyKind Kind, float FlyHeightMetres = 0.f, bool bFlyerClimbsBack = true);
@@ -70,6 +78,7 @@ private:
 	int32 Dollars = 0;
 	SpawnRules::FClock Clocks[int32(EEnemyKind::Count)];
 	SpawnRules::FLakeSnakeClock LakeSnakeClock;
+	bool bPaused = false;
 	float DeathTime = 0.f;
 	float MenuPan = 0.f;
 	int32 PerfFrames = 0;

@@ -8,6 +8,7 @@
 #include "Enemy/SnakeEnemy.h"
 #include "Game/LakeGameMode.h"
 #include "Player/FPSCharacter.h"
+#include "UI/FPSHUD.h"
 #include "HighResScreenshot.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -30,6 +31,7 @@ ALakeShotDirector::ALakeShotDirector()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.TickGroup = TG_PostUpdateWork;
+	PrimaryActorTick.bTickEvenWhenPaused = true; // the pause/settings shots
 }
 
 bool ALakeShotDirector::IsRequested()
@@ -135,6 +137,14 @@ void ALakeShotDirector::Setup()
 	Firing(TEXT("15_tracers"), EWeapon::Pistol, -4.f, 0.07f);
 	Firing(TEXT("16_impact_wall"), EWeapon::Shotgun, -3.f, 0.3f);
 	Firing(TEXT("17_impact_ground"), EWeapon::Pistol, -12.f, 0.3f);
+	for (int32 Screen = 1; Screen <= 2; ++Screen)
+	{
+		FShot M{ Screen == 1 ? TEXT("18_pause") : TEXT("19_settings"), Spawn };
+		M.HudMode = 2;
+		M.MenuScreen = Screen;
+		M.Delay = 0.6f;
+		Shots.Add(M);
+	}
 
 	FActorSpawnParameters P;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -181,6 +191,18 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 	if (Shot.HudMode == 2)
 	{
 		AFPSCharacter* Player = Cast<AFPSCharacter>(PC->GetPawn());
+		if (Shot.MenuScreen > 0)
+		{
+			if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); GM && !GM->IsPaused())
+			{
+				GM->SetPaused(true);
+			}
+			if (AFPSHUD* HUD = PC->GetHUD<AFPSHUD>())
+			{
+				HUD->SetSettingsOpen(Shot.MenuScreen == 2);
+			}
+			return;
+		}
 		if (Shot.FireWeapon >= 0 && Player)
 		{
 			FRotator R = PC->GetControlRotation();

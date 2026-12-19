@@ -46,8 +46,16 @@ public:
 	void PlayImpact(SoundSynth::EImpactSound Sound, const FVector& Where);
 
 	virtual void Tick(float DeltaSeconds) override;
+	/** Music on/off and loudness from FGameSettings (call after the settings change). */
+	void ApplyMusicVolume();
+
+protected:
+	virtual void BeginPlay() override;
 
 private:
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> MusicComp;
+
 	/** bSpatial: at Where, quieter far away; otherwise straight into both ears. */
 	void Play(const TArray<int16>& Pcm, float Volume, bool bSpatial, const FVector& Where = FVector::ZeroVector);
 	void EnsureSounds();

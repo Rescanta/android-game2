@@ -41,6 +41,36 @@ void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 	Rng.Initialize(int32(FPlatformTime::Cycles()));
 }
 
+void ALakeGameMode::BeginPlay()
+{
+	Super::BeginPlay();
+	AGameAudio::Get(GetWorld()); // starts the music
+}
+
+void ALakeGameMode::SetPaused(bool bPause)
+{
+	if (bPause && MatchState != ELakeMatchState::Playing)
+	{
+		return;
+	}
+	bPaused = bPause;
+	UGameplayStatics::SetGamePaused(this, bPause);
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (AFPSPlayerController* PC = Cast<AFPSPlayerController>(It->Get()))
+		{
+			PC->SetMenuMode(bPause);
+		}
+	}
+}
+
+void ALakeGameMode::ExitToMainMenu()
+{
+	UGameplayStatics::SetGamePaused(this, false);
+	bPaused = false;
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true);
+}
+
 void ALakeGameMode::HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer)
 {
 	if (bAutoStart)

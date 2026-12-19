@@ -4,7 +4,9 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
+#include "Audio/GameAudio.h"
 #include "Game/BuildInfo.h"
+#include "Game/GameSettings.h"
 #include "Game/LakeGameMode.h"
 #include "Misc/App.h"
 #include "RenderUtils.h"
@@ -75,6 +77,12 @@ void AFPSHUD::DrawHUD()
 	UIScale = Canvas->ClipY / 1080.f;
 	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
 	bMenuVisible = GM && GM->IsMenuVisible();
+	if (!bMenuVisible)
+	{
+		bSettingsOpen = false;
+	}
+	MenuButtons.Reset();
+	PauseRect = FBox2D(ForceInit);
 
 	if (GM && GM->GetMatchState() != ELakeMatchState::Menu)
 	{
@@ -88,7 +96,7 @@ void AFPSHUD::DrawHUD()
 	{
 		DrawTouchControls();
 	}
-	DrawBuildInfo(bMenuVisible);
+	DrawBuildInfo(bMenuVisible && !bSettingsOpen && !(GM && GM->IsPaused()));
 }
 
 void AFPSHUD::DrawBuildInfo(bool bInMenu)
@@ -102,7 +110,7 @@ void AFPSHUD::DrawBuildInfo(bool bInMenu)
 	{
 		const FLinearColor FpsCol = Fps >= 50.f ? FLinearColor(0.5f, 1.f, 0.5f, 0.85f)
 			: Fps >= 30.f ? FLinearColor(1.f, 0.85f, 0.3f, 0.85f) : FLinearColor(1.f, 0.35f, 0.25f, 0.9f);
-		Text(FString::Printf(TEXT("%.0f FPS"), Fps), FVector2D(40.f * UIScale, 84.f * UIScale), 0.95f, FpsCol, false);
+		Text(FString::Printf(TEXT("%.0f FPS"), Fps), FVector2D(150.f * UIScale, 84.f * UIScale), 0.95f, FpsCol, false);
 	}
 
 	if (!bInMenu)
@@ -208,8 +216,24 @@ void AFPSHUD::DrawGame()
 		}
 	}
 
-	// Health bar (top-left; bottom-left belongs to the touch stick).
-	const FVector2D BarPos(40.f * UIScale, 36.f * UIScale);
+	// Pause button || in the very corner.
+	if (GM && GM->GetMatchState() == ELakeMatchState::Playing && !bMenuVisible)
+	{
+		const FVector2D P(22.f * UIScale, 22.f * UIScale), S(104.f * UIScale, 104.f * UIScale);
+		PauseRect = FBox2D(P, P + S);
+		FCanvasTileItem Back(P, S, FLinearColor(0.f, 0.f, 0.f, 0.45f));
+		Back.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Back);
+		for (int32 i = 0; i < 2; ++i)
+		{
+			FCanvasTileItem Bar(P + FVector2D((30.f + i * 28.f) * UIScale, 24.f * UIScale), FVector2D(16.f, 56.f) * UIScale, FLinearColor(1.f, 1.f, 1.f, 0.9f));
+			Bar.BlendMode = SE_BLEND_Translucent;
+			Canvas->DrawItem(Bar);
+		}
+	}
+
+	// Health bar (top-left, right of the pause button; bottom-left belongs to the touch stick).
+	const FVector2D BarPos(150.f * UIScale, 36.f * UIScale);
 	const FVector2D BarSize(360.f * UIScale, 26.f * UIScale);
 	const float Frac = C->GetHealth() / FMath::Max(C->GetMaxHealth(), 1.f);
 	FCanvasTileItem Back(BarPos, BarSize, FLinearColor(0.f, 0.f, 0.f, 0.5f));
@@ -317,25 +341,148 @@ void AFPSHUD::DrawMenu()
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
 	const bool bDead = GM && GM->GetMatchState() == ELakeMatchState::Dead;
+	const bool bPaused = GM && GM->IsPaused();
 
-	FCanvasTileItem Dim(FVector2D::ZeroVector, FVector2D(W, H), FLinearColor(0.f, 0.f, 0.f, bDead ? 0.5f : 0.25f));
+	FCanvasTileItem Dim(FVector2D::ZeroVector, FVector2D(W, H), FLinearColor(0.f, 0.f, 0.f, bDead || bPaused || bSettingsOpen ? 0.55f : 0.25f));
 	Dim.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(Dim);
-
-	if (!bDead)
+	if (bSettingsOpen)
 	{
-		Text(TEXT("THE LAKE"), FVector2D(W * 0.5f, H * 0.24f), 4.f, FLinearColor(0.95f, 0.92f, 0.8f));
-		Text(TEXT("Spear creatures lurk in the forest across the water"), FVector2D(W * 0.5f, H * 0.35f), 1.1f, White);
+		DrawSettings();
+		return;
 	}
 
 	// Buttons: >= 96 px tall at 1080p for thumbs.
-	const FVector2D Size(620.f * UIScale, 140.f * UIScale);
-	const FVector2D NewGamePos(W * 0.5f - Size.X * 0.5f, H * 0.5f);
-	NewGameRect = FBox2D(NewGamePos, NewGamePos + Size);
-	const FVector2D QuitPos(W * 0.5f - Size.X * 0.5f, H * 0.5f + Size.Y + 30.f * UIScale);
-	QuitRect = FBox2D(QuitPos, QuitPos + Size);
-	Button(NewGameRect, TEXT("NEW GAME"), true);
-	Button(QuitRect, TEXT("QUIT"), false);
+	const FVector2D Size(620.f * UIScale, 112.f * UIScale);
+	const float Gap = 22.f * UIScale;
+	auto Column = [&](float Top, std::initializer_list<TPair<EMenuButton, const TCHAR*>> Items)
+	{
+		float Y = Top;
+		bool bFirst = true;
+		for (const TPair<EMenuButton, const TCHAR*>& It : Items)
+		{
+			const FVector2D Pos(W * 0.5f - Size.X * 0.5f, Y);
+			const FBox2D R(Pos, Pos + Size);
+			Button(R, It.Value, bFirst);
+			MenuButtons.Add({ R, It.Key });
+			if (It.Key == EMenuButton::NewGame || It.Key == EMenuButton::Continue)
+			{
+				NewGameRect = R;
+			}
+			bFirst = false;
+			Y += Size.Y + Gap;
+		}
+	};
+	if (bPaused)
+	{
+		Text(TEXT("PAUSED"), FVector2D(W * 0.5f, H * 0.13f), 3.f, FLinearColor(0.95f, 0.92f, 0.8f));
+		Column(H * 0.22f, { { EMenuButton::Continue, TEXT("CONTINUE") }, { EMenuButton::Save, TEXT("SAVE") }, { EMenuButton::Load, TEXT("LOAD") },
+			{ EMenuButton::Settings, TEXT("SETTINGS") }, { EMenuButton::Exit, TEXT("EXIT") } });
+		return;
+	}
+	if (!bDead)
+	{
+		Text(TEXT("THE LAKE"), FVector2D(W * 0.5f, H * 0.2f), 4.f, FLinearColor(0.95f, 0.92f, 0.8f));
+		Text(TEXT("Spear creatures lurk in the forest across the water"), FVector2D(W * 0.5f, H * 0.31f), 1.1f, White);
+	}
+	Column(H * 0.4f, { { EMenuButton::NewGame, TEXT("NEW GAME") }, { EMenuButton::Settings, TEXT("SETTINGS") }, { EMenuButton::Quit, TEXT("QUIT") } });
+}
+
+void AFPSHUD::Slider(const FBox2D& Track, float Value, bool bEnabled)
+{
+	const FVector2D Size = Track.GetSize();
+	FCanvasTileItem Back(Track.Min, Size, FLinearColor(1.f, 1.f, 1.f, 0.25f));
+	Back.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Back);
+	const FLinearColor On = bEnabled ? FLinearColor(0.95f, 0.6f, 0.12f, 0.95f) : FLinearColor(0.5f, 0.5f, 0.5f, 0.7f);
+	FCanvasTileItem Fill(Track.Min, FVector2D(Size.X * FMath::Clamp(Value, 0.f, 1.f), Size.Y), On);
+	Fill.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Fill);
+	// Knob: a big circle easy to grab with a thumb.
+	Circle(FVector2D(Track.Min.X + Size.X * FMath::Clamp(Value, 0.f, 1.f), Track.GetCenter().Y), 30.f * UIScale, bEnabled ? FLinearColor::White : FLinearColor(0.7f, 0.7f, 0.7f, 1.f));
+}
+
+void AFPSHUD::DrawSettings()
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const FGameSettings& S = FGameSettings::Get();
+	Text(TEXT("SETTINGS"), FVector2D(W * 0.5f, H * 0.12f), 3.f, FLinearColor(0.95f, 0.92f, 0.8f));
+	const float LabelX = W * 0.5f - 640.f * UIScale;
+	const FVector2D ToggleSize(190.f * UIScale, 104.f * UIScale);
+	const float TrackX0 = W * 0.5f - 120.f * UIScale, TrackX1 = W * 0.5f + 430.f * UIScale;
+	const float TrackH = 22.f * UIScale;
+	auto Row = [&](float Y, const TCHAR* Label, ESlider Which, float Value, const FString& ValueText, bool bEnabled, EMenuButton Toggle, bool bOn)
+	{
+		Text(Label, FVector2D(LabelX, Y - 26.f * UIScale), 1.5f, White, false);
+		if (Toggle != EMenuButton::None)
+		{
+			const FVector2D P(W * 0.5f - 360.f * UIScale, Y - ToggleSize.Y * 0.5f);
+			const FBox2D R(P, P + ToggleSize);
+			Button(R, bOn ? TEXT("ON") : TEXT("OFF"), bOn);
+			MenuButtons.Add({ R, Toggle });
+		}
+		const FBox2D Track(FVector2D(TrackX0, Y - TrackH * 0.5f), FVector2D(TrackX1, Y + TrackH * 0.5f));
+		SliderTracks[int32(Which)] = Track;
+		Slider(Track, Value, bEnabled);
+		Text(ValueText, FVector2D(TrackX1 + 110.f * UIScale, Y), 1.5f, bEnabled ? White : FLinearColor(0.7f, 0.7f, 0.7f, 1.f));
+	};
+	Row(H * 0.3f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
+	Row(H * 0.45f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
+	Row(H * 0.6f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
+
+	const FVector2D Size(620.f * UIScale, 112.f * UIScale);
+	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.74f);
+	const FBox2D BackRect(Pos, Pos + Size);
+	Button(BackRect, TEXT("BACK"), true);
+	MenuButtons.Add({ BackRect, EMenuButton::Back });
+	NewGameRect = BackRect;
+}
+
+bool AFPSHUD::DragSlider(const FVector2D& ScreenPos)
+{
+	if (!bMenuVisible || !bSettingsOpen)
+	{
+		return false;
+	}
+	FGameSettings& S = FGameSettings::Get();
+	for (int32 i = 0; i < int32(ESlider::Count); ++i)
+	{
+		const FBox2D& T = SliderTracks[i];
+		if (!T.bIsValid)
+		{
+			continue;
+		}
+		// Generous grab area: the whole row height round the thin track, and a bit past the ends.
+		const FBox2D Grab(T.Min - FVector2D(40.f, 60.f) * UIScale, T.Max + FVector2D(40.f, 60.f) * UIScale);
+		if (!Grab.IsInsideOrOn(ScreenPos))
+		{
+			continue;
+		}
+		const float V = FMath::Clamp((ScreenPos.X - T.Min.X) / FMath::Max(T.GetSize().X, 1.f), 0.f, 1.f);
+		switch (ESlider(i))
+		{
+		case ESlider::Sound: S.SoundVolume = V; break;
+		case ESlider::Music: S.MusicVolume = V; break;
+		default: S.SetSensitivityFromSlider(V); break;
+		}
+		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		{
+			Audio->ApplyMusicVolume();
+		}
+		return true;
+	}
+	return false;
+}
+
+bool AFPSHUD::IsPauseButtonAt(const FVector2D& ScreenPos) const
+{
+	// A little bigger than drawn, so a thumb in the corner always gets it.
+	return PauseRect.bIsValid && PauseRect.ExpandBy(20.f * UIScale).IsInsideOrOn(ScreenPos);
+}
+
+FVector2D AFPSHUD::GetPrimaryButtonCenter() const
+{
+	return NewGameRect.GetCenter();
 }
 
 EMenuButton AFPSHUD::MenuButtonAt(const FVector2D& ScreenPos) const
@@ -344,13 +491,12 @@ EMenuButton AFPSHUD::MenuButtonAt(const FVector2D& ScreenPos) const
 	{
 		return EMenuButton::None;
 	}
-	if (NewGameRect.bIsValid && NewGameRect.IsInsideOrOn(ScreenPos))
+	for (const TPair<FBox2D, EMenuButton>& B : MenuButtons)
 	{
-		return EMenuButton::NewGame;
-	}
-	if (QuitRect.bIsValid && QuitRect.IsInsideOrOn(ScreenPos))
-	{
-		return EMenuButton::Quit;
+		if (B.Key.IsInsideOrOn(ScreenPos))
+		{
+			return B.Value;
+		}
 	}
 	return EMenuButton::None;
 }

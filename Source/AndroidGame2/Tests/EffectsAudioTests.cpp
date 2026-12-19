@@ -128,3 +128,27 @@ bool FEnemySoundRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("... near the player"), FVector2D::Distance(Up, Player) < 40.f);
 	return true;
 }
+
+#include "Game/GameSettings.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGameSettingsTest, "AndroidGame2.UI.Settings", FxTestFlags)
+bool FGameSettingsTest::RunTest(const FString& Parameters)
+{
+	FGameSettings S;
+	TestEqual(TEXT("Sounds on by default"), S.EffectiveSoundVolume(), S.SoundVolume);
+	S.bSounds = false;
+	TestEqual(TEXT("Sounds off = silent"), S.EffectiveSoundVolume(), 0.f);
+	S.bMusic = false;
+	TestEqual(TEXT("Music off = silent"), S.EffectiveMusicVolume(), 0.f);
+	S.SetSensitivityFromSlider(0.f);
+	TestEqual(TEXT("Slider left = slowest look"), S.Sensitivity, FGameSettings::MinSensitivity);
+	S.SetSensitivityFromSlider(1.f);
+	TestEqual(TEXT("Slider right = fastest look"), S.Sensitivity, FGameSettings::MaxSensitivity);
+	S.SetSensitivityFromSlider(0.2857f);
+	TestEqual(TEXT("Middle-ish lands on a round number"), S.SensitivityLabel(), FString(TEXT("1.0")));
+	TestTrue(TEXT("Slider position round-trips"), FMath::IsNearlyEqual(S.SensitivityToSlider(), (1.f - 0.2f) / 2.8f, 0.01f));
+	S.SoundVolume = 3.f;
+	S.Clamp();
+	TestEqual(TEXT("Volume clamped"), S.SoundVolume, 1.f);
+	return true;
+}

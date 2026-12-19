@@ -61,9 +61,12 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> TakeAction;
 	UPROPERTY(Transient) TArray<TObjectPtr<UInputAction>> SlotActions;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> ClickAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> PauseAction;
+	void OnPause();
 
 	FTouchControls Touch;
 	bool bTouchDown[10] = {};
+	bool bPauseTouch[10] = {}; // fingers that pressed the pause button
 	bool bTouchUI = false;
 	bool bMenu = true;
 	bool bMouseFire = false;

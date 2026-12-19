@@ -1,5 +1,8 @@
 #include "Player/FPSPlayerController.h"
 
+#include "Audio/GameAudio.h"
+#include "Game/GameSettings.h"
+
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
@@ -64,6 +67,9 @@ void AFPSPlayerController::SetupInputComponent()
 	AimAction = MakeAction(this, TEXT("Aim"), EInputActionValueType::Boolean);
 	TakeAction = MakeAction(this, TEXT("Take"), EInputActionValueType::Boolean);
 	ClickAction = MakeAction(this, TEXT("Click"), EInputActionValueType::Boolean);
+	PauseAction = MakeAction(this, TEXT("Pause"), EInputActionValueType::Boolean);
+	ClickAction->bTriggerWhenPaused = true; // menus work while the game is paused
+	PauseAction->bTriggerWhenPaused = true;
 
 	// WASD -> Axis2D (X = right, Y = forward).
 	AddModifier<UInputModifierSwizzleAxis>(Mapping, Mapping->MapKey(MoveAction, EKeys::W));
@@ -106,6 +112,9 @@ void AFPSPlayerController::SetupInputComponent()
 	Mapping->MapKey(ClickAction, EKeys::LeftMouseButton);
 	Mapping->MapKey(ClickAction, EKeys::Gamepad_Special_Right);
 	Mapping->MapKey(ClickAction, EKeys::Enter);
+	Mapping->MapKey(PauseAction, EKeys::Escape);
+	Mapping->MapKey(PauseAction, EKeys::P);
+	Mapping->MapKey(PauseAction, EKeys::Gamepad_Special_Left);
 
 	UEnhancedInputComponent* EIC = Cast<UEnhancedInputComponent>(InputComponent);
 	if (!EIC)
@@ -126,6 +135,7 @@ void AFPSPlayerController::SetupInputComponent()
 	EIC->BindAction(AimAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnAimStarted);
 	EIC->BindAction(AimAction, ETriggerEvent::Completed, this, &AFPSPlayerController::OnAimCompleted);
 	EIC->BindAction(TakeAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnTake);
+	EIC->BindAction(PauseAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnPause);
 	for (int32 i = 0; i < SlotActions.Num(); ++i)
 	{
 		EIC->BindAction(SlotActions[i], ETriggerEvent::Started, this, &AFPSPlayerController::OnSelectWeapon, i);
@@ -161,7 +171,7 @@ void AFPSPlayerController::OnLookMouse(const FInputActionValue& Value)
 	if (AFPSCharacter* C = GetPawn<AFPSCharacter>(); C && !bMenu)
 	{
 		const FVector2D V = Value.Get<FVector2D>();
-		C->Look(FVector2D(V.X, V.Y) * 0.12f);
+		C->Look(FVector2D(V.X, V.Y) * 0.12f * FGameSettings::Get().Sensitivity);
 	}
 }
 
@@ -269,6 +279,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	{
 		return;
 	}
+	FGameSettings& Settings = FGameSettings::Get();
 	switch (HUD->MenuButtonAt(ScreenPos))
 	{
 	case EMenuButton::NewGame:
@@ -277,7 +288,36 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::Quit:
 		ConsoleCommand(TEXT("quit"));
 		break;
+	case EMenuButton::Settings:
+		HUD->SetSettingsOpen(true);
+		break;
+	case EMenuButton::Back:
+		Settings.Save();
+		HUD->SetSettingsOpen(false);
+		break;
+	case EMenuButton::Continue:
+		GM->SetPaused(false);
+		break;
+	case EMenuButton::Save:
+	case EMenuButton::Load:
+		break; // not there yet
+	case EMenuButton::Exit:
+		GM->ExitToMainMenu();
+		break;
+	case EMenuButton::SoundToggle:
+		Settings.bSounds = !Settings.bSounds;
+		Settings.Save();
+		break;
+	case EMenuButton::MusicToggle:
+		Settings.bMusic = !Settings.bMusic;
+		Settings.Save();
+		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		{
+			Audio->ApplyMusicVolume();
+		}
+		break;
 	default:
+		HUD->DragSlider(ScreenPos);
 		break;
 	}
 }
@@ -298,9 +338,15 @@ void AFPSPlayerController::PollTouches()
 		const FVector2D Pos(X, Y);
 		if (bDown && !bTouchDown[i])
 		{
+			AFPSHUD* HUD = GetHUD<AFPSHUD>();
 			if (bMenu)
 			{
 				HandleMenuTap(Pos);
+			}
+			else if (HUD && HUD->IsPauseButtonAt(Pos))
+			{
+				bPauseTouch[i] = true; // this finger pressed ||: not a stick / look touch
+				OnPause();
 			}
 			else
 			{
@@ -309,13 +355,43 @@ void AFPSPlayerController::PollTouches()
 		}
 		else if (bDown)
 		{
-			Touch.TouchMove(i, Pos);
+			if (bMenu)
+			{
+				if (AFPSHUD* HUD = GetHUD<AFPSHUD>())
+				{
+					HUD->DragSlider(Pos); // dragging a settings slider
+				}
+			}
+			else if (!bPauseTouch[i])
+			{
+				Touch.TouchMove(i, Pos);
+			}
 		}
 		else if (bTouchDown[i])
 		{
 			Touch.TouchEnd(i);
 		}
 		bTouchDown[i] = bDown;
+		if (!bDown)
+		{
+			bPauseTouch[i] = false;
+		}
+	}
+}
+
+void AFPSPlayerController::OnPause()
+{
+	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>())
+	{
+		if (GM->IsPaused())
+		{
+			if (AFPSHUD* HUD = GetHUD<AFPSHUD>())
+			{
+				HUD->SetSettingsOpen(false);
+			}
+			FGameSettings::Get().Save();
+		}
+		GM->SetPaused(!GM->IsPaused());
 	}
 }
 
@@ -323,6 +399,15 @@ void AFPSPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
 	PollTouches();
+	// Mouse: drag the settings sliders with the left button held.
+	float MX = 0.f, MY = 0.f;
+	if (bMenu && IsInputKeyDown(EKeys::LeftMouseButton) && GetMousePosition(MX, MY))
+	{
+		if (AFPSHUD* HUD = GetHUD<AFPSHUD>())
+		{
+			HUD->DragSlider(FVector2D(MX, MY));
+		}
+	}
 
 	AFPSCharacter* C = GetPawn<AFPSCharacter>();
 	if (!C || bMenu)
@@ -331,7 +416,7 @@ void AFPSPlayerController::PlayerTick(float DeltaTime)
 	}
 	const FVector2D Move = (KeyMove + Touch.GetMove()).GetClampedToMaxSize(1.f);
 	C->Move(Move);
-	C->Look(Touch.ConsumeLook() + StickLook * 160.f * DeltaTime);
+	C->Look((Touch.ConsumeLook() + StickLook * 160.f * DeltaTime) * FGameSettings::Get().Sensitivity);
 	// Touch jump: pressed while the finger is on the button (held = swim up in the lake).
 	const bool bJumpHeld = Touch.IsJumpHeld();
 	Touch.ConsumeJump();

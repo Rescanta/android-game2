@@ -1,6 +1,8 @@
 #include "Audio/GameAudio.h"
 
 #include "Audio/SoundSynth.h"
+#include "Game/GameSettings.h"
+#include "Sound/SoundWave.h"
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -95,7 +97,8 @@ void AGameAudio::EnsureSounds()
 
 void AGameAudio::Play(const TArray<int16>& Pcm, float Volume, bool bSpatial, const FVector& Where)
 {
-	if (Pcm.Num() == 0 || !GetWorld())
+	Volume *= FGameSettings::Get().EffectiveSoundVolume();
+	if (Pcm.Num() == 0 || !GetWorld() || Volume <= 0.f)
 	{
 		return;
 	}
@@ -153,6 +156,42 @@ void AGameAudio::Play(const TArray<int16>& Pcm, float Volume, bool bSpatial, con
 	C->SetSound(Wave);
 	C->Play();
 	Slots[Index].EndTime = Now + Pcm.Num() / double(SoundSynth::SampleRate) + 0.05;
+}
+
+void AGameAudio::BeginPlay()
+{
+	Super::BeginPlay();
+	// Background music (a public-domain recording, see CLAUDE.md), looping quietly under everything, menu included.
+	if (USoundWave* Music = LoadObject<USoundWave>(nullptr, TEXT("/Game/Audio/S_Lacrimosa_Karajan_1960.S_Lacrimosa_Karajan_1960")))
+	{
+		MusicComp = NewObject<UAudioComponent>(this);
+		MusicComp->SetupAttachment(GetRootComponent());
+		MusicComp->bAutoActivate = false;
+		MusicComp->bAllowSpatialization = false;
+		MusicComp->bIsUISound = true; // keeps playing while the game is paused
+		MusicComp->SetSound(Music);
+		MusicComp->RegisterComponent();
+	}
+	ApplyMusicVolume();
+}
+
+void AGameAudio::ApplyMusicVolume()
+{
+	if (!MusicComp)
+	{
+		return;
+	}
+	const float V = FGameSettings::Get().EffectiveMusicVolume() * 0.7f;
+	if (V <= 0.f)
+	{
+		MusicComp->Stop();
+		return;
+	}
+	MusicComp->SetVolumeMultiplier(V);
+	if (!MusicComp->IsPlaying())
+	{
+		MusicComp->Play();
+	}
 }
 
 void AGameAudio::Tick(float DeltaSeconds)
