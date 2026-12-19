@@ -5,6 +5,7 @@
 #include "Game/Shop.h"
 #include "Game/SpawnRules.h"
 #include "Player/Explosives.h"
+#include "Player/FPSPlayerController.h"
 #include "Player/TouchControls.h"
 #include "Player/Weapons.h"
 
@@ -292,5 +293,13 @@ bool FDayOneSpawnsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("giant at 5:00"), ScheduledGroups(EEnemyKind::Giant, 1, 299.9f, 300.1f), 1);
 	TestEqual(TEXT("skipping 8 min from the start brings one giant + the flyers"), ScheduledGroups(EEnemyKind::Giant, 1, 0.f, 480.f) + ScheduledGroups(EEnemyKind::Flyer, 1, 0.f, 480.f), 2);
 	TestEqual(TEXT("day 2: nothing timed"), ScheduledGroups(EEnemyKind::Giant, 2, 0.f, 600.f), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPausedMenuTouchTest, "AndroidGame2.Game.PausedMenuTouch", DayTestFlags)
+bool FPausedMenuTouchTest::RunTest(const FString& Parameters)
+{
+	// Touches are read in PlayerTick: it must keep running while the game is paused (pause, day end, codes menus).
+	TestTrue(TEXT("controller ticks fully while paused"), GetDefault<AFPSPlayerController>()->ShouldPerformFullTickWhenPaused());
 	return true;
 }
