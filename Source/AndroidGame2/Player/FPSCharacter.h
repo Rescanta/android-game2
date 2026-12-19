@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Player/Weapons.h"
+#include "Player/Stamina.h"
 #include "FPSCharacter.generated.h"
 
 class UCameraComponent;
@@ -29,6 +30,10 @@ public:
 	void Look(const FVector2D& DegreesYawPitch);
 	void StartJump();
 	void StopJump();
+	/** RUN button: toggles running at FStamina::RunSpeedFactor x the walk speed while there is energy. */
+	void ToggleRun() { Stamina.ToggleRun(); }
+	bool IsRunning() const { return Stamina.bRunning; }
+	const FStamina& GetStamina() const { return Stamina; }
 	void SetFiring(bool bInFiring) { bWantsFire = bInFiring; }
 	void Reload() { Arsenal.State().StartReload(); }
 	void SwitchWeapon();
@@ -48,6 +53,8 @@ public:
 
 	/** Top walking speed (cm/s): as fast as the spear creature runs (FCreatureBrain::ChaseSpeed). */
 	static constexpr float WalkSpeed = 770.f;
+	/** Jump speed of a high (energy) jump: twice the old 470 cm/s jump's height (height ~ speed squared). */
+	static constexpr float HighJumpSpeed = 665.f;
 
 	float GetHealth() const { return Health; }
 	float GetMaxHealth() const { return MaxHealth; }
@@ -127,6 +134,7 @@ private:
 	TObjectPtr<UStaticMeshComponent> ImpactFlash;
 
 	FArsenal Arsenal;
+	FStamina Stamina;
 	bool bRedBolts = false;
 	float ImpactTime = 0.f;
 	/** Shock bolts: end points in world space (they start at the muzzle); re-jagged every frame while shown. */

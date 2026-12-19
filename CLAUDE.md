@@ -11,7 +11,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   at the edge, past it a FOG bank (`FLakeTerrain::FogLayer*`: see-through unlit sheets one behind the other, the last
   solid 7 m past the boundary): a close row of real 3D trees in its first 0.4-3.6 m, behind them overlapping pictures of
   dense 5-tree clumps (`T_TreeClumps`: 8 pictures, repeated, never one picture per tree; Blender `tools/art/tree_clumps.py`,
-  `FLakeTerrain::ClumpRows`); no hills. Bumpy ground (`FLakeTerrain::BumpMetres`, yard flat; no extra triangles). Trees are 3D only within 50 m or
+  `FLakeTerrain::ClumpRows`); no hills. Bumpy ground (`FLakeTerrain::BumpMetres`, yard flat; no extra triangles). Big ~1 m stones by the house, across the
+  lake and in 3 spots of 3 (`FLakeTerrain::BigStones`). Sky dome `M_Sky` (IsSky: mobile draws the SkyAtmosphere only on one). Trees are 3D only within 50 m or
   where the sniper rifle points (`World/TreeImpostors`), crossed pictures (`SM_TreeCard_<n>`) elsewhere. Grass: very dense coded tufts only in an 18 m patch round the camera
   (`World/GrassRing`: dense near / sparse far, sinks into the ground at the edge, unlit, wind sway in the vertex
   shader); a second dense patch where the sniper rifle points whenever it is in hand (ready before aiming); flat 2D
@@ -50,6 +51,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   brick wall (5.5 x 3 m, `AWallBlock`, brick texture drawn at run time) rises there; max 10, the oldest crumbles.
   Shots: glowing tracers fly muzzle -> impact, then a splash by surface (dirt / water / blood / sparks / dust in the
   wall's colour; `AShotEffects`, pooled primitives, no particle assets); muzzle fire = cone flames. AIM toggles zoom. Player walks 770 cm/s (as fast as the spear creature runs), 240 health.
+  ENERGY bar (`Player/Stamina.h`): RUN toggles running at 2x speed; a full bar = 10 s of running or 10 high jumps
+  (jumps 2x the old height; with no energy a jump is the old low one, free); refills after 1 s rest (12 s from empty).
 - **Sound**: all synthesised in code, no sound assets (`Audio/SoundSynth`, `Player/Footsteps`, played by `AGameAudio`
   through procedural sound waves): cartoon gun shots, footsteps (grass / floor / dirt), bullet impacts (flesh / dirt /
   wall / water / glass), dying yells (giants much deeper), hurt grunts (giants only below 40% health or >10% in one hit),
@@ -61,8 +64,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Pause + settings**: || button top-left (Esc/P) -> CONTINUE / SAVE / LOAD (no-ops for now) / SETTINGS / EXIT (main menu).
   SETTINGS (main or pause menu): sounds on/off + volume, music on/off + volume, look sensitivity 0.2-3.0
   (`FGameSettings`, saved in GameUserSettings.ini).
-- Controls: floating left stick, drag to look, FIRE (drag also aims) / JUMP / R / SWAP / AIM buttons, TAKE when near a
-  weapon; WASD+mouse (Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
+- Controls: floating left stick, drag to look, FIRE (drag also aims) / JUMP / R / SWAP / AIM buttons, RUN above the
+  stick, TAKE when near a weapon; WASD+mouse (Shift run, Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
   Quaternius "Stylized Nature MegaKit" (CC0, `SourceArt/ThirdParty/quaternius/*.glb` in LFS -> `tools/art/thirdparty_trees.py`:
   one mesh per tree, 512 px textures, LODs on import; leafy + pink blossom on the meadow, pines in front of the forest).
 

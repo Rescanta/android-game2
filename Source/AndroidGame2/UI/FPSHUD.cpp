@@ -110,7 +110,7 @@ void AFPSHUD::DrawBuildInfo(bool bInMenu)
 	{
 		const FLinearColor FpsCol = Fps >= 50.f ? FLinearColor(0.5f, 1.f, 0.5f, 0.85f)
 			: Fps >= 30.f ? FLinearColor(1.f, 0.85f, 0.3f, 0.85f) : FLinearColor(1.f, 0.35f, 0.25f, 0.9f);
-		Text(FString::Printf(TEXT("%.0f FPS"), Fps), FVector2D(150.f * UIScale, 84.f * UIScale), 0.95f, FpsCol, false);
+		Text(FString::Printf(TEXT("%.0f FPS"), Fps), FVector2D(150.f * UIScale, 112.f * UIScale), 0.95f, FpsCol, false);
 	}
 
 	if (!bInMenu)
@@ -242,6 +242,20 @@ void AFPSHUD::DrawGame()
 	FCanvasTileItem Fill(BarPos, FVector2D(BarSize.X * Frac, BarSize.Y), FLinearColor::LerpUsingHSV(FLinearColor(0.85f, 0.1f, 0.05f), FLinearColor(0.2f, 0.85f, 0.25f), Frac));
 	Canvas->DrawItem(Fill);
 	Text(FString::Printf(TEXT("%d"), FMath::CeilToInt(C->GetHealth())), BarPos + FVector2D(BarSize.X + 60.f * UIScale, BarSize.Y * 0.5f), 1.1f, White);
+	// Energy bar under it (running / high jumps); brighter while running.
+	{
+		const FStamina& St = C->GetStamina();
+		const FVector2D EPos(BarPos.X, BarPos.Y + BarSize.Y + 10.f * UIScale);
+		const FVector2D ESize(BarSize.X, 16.f * UIScale);
+		FCanvasTileItem EBack(EPos, ESize, FLinearColor(0.f, 0.f, 0.f, 0.5f));
+		EBack.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(EBack);
+		const FLinearColor ECol = St.Energy < FStamina::JumpCost ? FLinearColor(0.6f, 0.45f, 0.2f)
+			: St.bRunning ? FLinearColor(1.f, 0.9f, 0.2f) : FLinearColor(0.25f, 0.7f, 1.f);
+		FCanvasTileItem EFill(EPos, FVector2D(ESize.X * St.Energy, ESize.Y), ECol);
+		Canvas->DrawItem(EFill);
+		Text(TEXT("ENERGY"), EPos + FVector2D(ESize.X + 60.f * UIScale, ESize.Y * 0.5f), 0.6f, White);
+	}
 
 	// Weapon + ammo (top-right), with the 4 weapon slots under it (the one in hand highlighted).
 	const FArsenal& Arsenal = C->GetArsenal();
@@ -318,6 +332,12 @@ void AFPSHUD::DrawTouchControls()
 	Circle(T.AimCenter(), T.SmallButtonRadius(), bAiming ? FLinearColor(0.2f, 0.6f, 0.95f, 0.6f) : FLinearColor(0.f, 0.f, 0.f, 0.28f));
 	Ring(T.AimCenter(), T.SmallButtonRadius(), FLinearColor(1.f, 1.f, 1.f, 0.55f));
 	Text(TEXT("AIM"), T.AimCenter(), 0.9f, White);
+
+	// RUN toggle (lit while running).
+	const bool bRunning = C && C->IsRunning();
+	Circle(T.RunCenter(), T.SmallButtonRadius(), bRunning ? FLinearColor(1.f, 0.8f, 0.1f, 0.6f) : FLinearColor(0.f, 0.f, 0.f, 0.28f));
+	Ring(T.RunCenter(), T.SmallButtonRadius(), FLinearColor(1.f, 1.f, 1.f, 0.55f));
+	Text(TEXT("RUN"), T.RunCenter(), 0.9f, White);
 
 	// Big TAKE button while a weapon on the ground is in reach.
 	if (const AWeaponPickup* Pickup = C ? C->GetPickupInReach() : nullptr)

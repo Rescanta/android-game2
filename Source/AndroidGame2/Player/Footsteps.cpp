@@ -46,7 +46,7 @@ TArray<int16> Footsteps::Synthesize(ESurface Surface, int32 Variant)
 	{
 		const float T = float(i) / SampleRate;
 		const float Noise = Rng.FRandRange(-1.f, 1.f);
-		const float Hit = Env(T, 0.004f, 0.03f) + 0.7f * (T > Toe ? Env(T - Toe, 0.004f, 0.035f) : 0.f);
+		const float Hit = FootstepsLocal::Env(T, 0.004f, 0.03f) + 0.7f * (T > Toe ? FootstepsLocal::Env(T - Toe, 0.004f, 0.035f) : 0.f);
 		float S = 0.f;
 		switch (Surface)
 		{
@@ -54,7 +54,7 @@ TArray<int16> Footsteps::Synthesize(ESurface Surface, int32 Variant)
 		{
 			// Swishing blades: bright noise (band between the two low-passes) with a softer, longer envelope.
 			const float Band = LowA.Low(Noise) - LowB.Low(Noise);
-			const float Swish = Env(T, 0.02f, 0.05f) + 0.8f * (T > Toe ? Env(T - Toe, 0.025f, 0.06f) : 0.f);
+			const float Swish = FootstepsLocal::Env(T, 0.02f, 0.05f) + 0.8f * (T > Toe ? FootstepsLocal::Env(T - Toe, 0.025f, 0.06f) : 0.f);
 			S = Band * Swish * 2.2f;
 			break;
 		}
@@ -64,7 +64,7 @@ TArray<int16> Footsteps::Synthesize(ESurface Surface, int32 Variant)
 			Phase += 2.f * UE_PI * (110.f * Pitch) / SampleRate;
 			const float Thump = FMath::Sin(Phase) * Hit;
 			const float Ring = FMath::Sin(Phase * 2.7f) * 0.45f * Hit;
-			const float Click = LowA.Low(Noise) * Env(T, 0.001f, 0.006f) * 1.5f;
+			const float Click = LowA.Low(Noise) * FootstepsLocal::Env(T, 0.001f, 0.006f) * 1.5f;
 			S = Thump + Ring + Click;
 			break;
 		}

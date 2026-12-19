@@ -284,6 +284,7 @@ void ALakeWorld::Build()
 	BuildHouse();
 	BuildPier();
 	BuildBoundary();
+	BuildSky();
 	bBuilt = true;
 
 	int32 Instances = 0;
@@ -722,6 +723,19 @@ void ALakeWorld::BuildVegetation()
 			// Metres -> radians along the ring (its local radius here).
 			const float Radius = FMath::Max(Terrain.PointAt(Theta, SBound + D).Size(), 10.f);
 			Theta += Rng.FRandRange(FLakeTerrain::FogTreeSpacingMin, FLakeTerrain::FogTreeSpacingMax) / Radius;
+		}
+	}
+
+	// Big (~1 m) stones (FLakeTerrain::BigStones), with collision like the other rocks: own random stream, so
+	// they don't move everything else around.
+	if (RockT.Num() > 0)
+	{
+		FRandomStream StoneRng(Seed + 31);
+		for (const FVector2D& P : Terrain.BigStones())
+		{
+			const float Size = StoneRng.FRandRange(1.1f, 1.4f);
+			const FVector Scale(Size * StoneRng.FRandRange(0.9f, 1.15f), Size * StoneRng.FRandRange(0.9f, 1.1f), Size * StoneRng.FRandRange(0.85f, 1.f));
+			RockT[StoneRng.RandRange(0, RockT.Num() - 1)].Add(FTransform(YawQuat(StoneRng.FRandRange(0.f, 360.f)), GroundPoint(P, -0.06f * Size), Scale));
 		}
 	}
 
@@ -1282,6 +1296,50 @@ void ALakeWorld::BuildPier()
 		const FVector2D P = Shore + In * (Start - D);
 		AddBox(MatWood, GetActorLocation() + FVector(P.X * M, P.Y * M, (DeckZ - 0.1f) * M), FVector(200, 12, 12), Rot);
 	}
+}
+
+void ALakeWorld::BuildSky()
+{
+	UMaterialInterface* SkyMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Sky.M_Sky"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!SkyMat)
+	{
+		UE_LOG(LogLakeWorld, Warning, TEXT("Missing M_Sky (run tools/build-content.sh)"));
+		return;
+	}
+	// A big low-poly sphere round the map (2 km radius), seen from inside.
+	constexpr int32 Rings = 16, Segs = 24;
+	constexpr float Radius = 200000.f;
+	TArray<FVector> V, N;
+	TArray<int32> Tris;
+	for (int32 R = 0; R <= Rings; ++R)
+	{
+		const float Phi = UE_PI * R / Rings;
+		for (int32 S = 0; S <= Segs; ++S)
+		{
+			const float Th = UE_TWO_PI * S / Segs;
+			const FVector D(FMath::Sin(Phi) * FMath::Cos(Th), FMath::Sin(Phi) * FMath::Sin(Th), FMath::Cos(Phi));
+			V.Add(D * Radius);
+			N.Add(-D);
+		}
+	}
+	for (int32 R = 0; R < Rings; ++R)
+	{
+		for (int32 S = 0; S < Segs; ++S)
+		{
+			const int32 A = R * (Segs + 1) + S, B = A + 1, C = A + Segs + 1, D = C + 1;
+			Tris.Append({ A, B, C, B, D, C }); // the material is two-sided, so the winding doesn't matter
+		}
+	}
+	UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this, TEXT("SkyDome"), RF_Transient);
+	Mesh->SetupAttachment(Root);
+	Mesh->SetMobility(EComponentMobility::Static);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetCastShadow(false);
+	Mesh->bVisibleInRealTimeSkyCaptures = true;
+	Mesh->CreateMeshSection(0, V, Tris, N, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+	Mesh->SetMaterial(0, SkyMat);
+	Mesh->RegisterComponent();
+	Generated.Add(Mesh);
 }
 
 void ALakeWorld::BuildBoundary()

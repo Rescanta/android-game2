@@ -117,6 +117,12 @@ struct ANDROIDGAME2_API FLakeTerrain
 	static constexpr float HouseWidth = 10.f;
 	static constexpr float HouseDepth = 8.f;
 
+	/**
+	 * Big (~1 m) stones: a few round the brick house, a group on the far side of the lake and 3 more spots of
+	 * 3 here and there on the meadow (all on walkable land, off the footpath, clear of the house).
+	 */
+	TArray<FVector2D> BigStones() const;
+
 	/** Player spawn: in the yard, looking out over the lake like the reference video. */
 	FVector2D PlayerSpawnXY() const;
 	float PlayerSpawnYawDegrees() const;

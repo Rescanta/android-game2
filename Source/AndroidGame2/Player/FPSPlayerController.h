@@ -37,6 +37,7 @@ private:
 	void OnLookStick(const FInputActionValue& Value);
 	void OnJumpStarted();
 	void OnJumpCompleted();
+	void OnRun();
 	void OnFireStarted();
 	void OnFireCompleted();
 	void OnReload();
@@ -54,6 +55,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> LookMouseAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> LookStickAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> JumpAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> RunAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> FireAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> ReloadAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> SwitchAction;

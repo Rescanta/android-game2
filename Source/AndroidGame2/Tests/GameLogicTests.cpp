@@ -10,6 +10,7 @@
 #include "Game/Rewards.h"
 #include "Game/SpawnRules.h"
 #include "Player/FPSCharacter.h"
+#include "Player/Stamina.h"
 #include "Player/TouchControls.h"
 #include "Player/Weapons.h"
 #include "UI/FpsCounter.h"
@@ -165,6 +166,34 @@ bool FLakeForestTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLakeBigStonesTest, "AndroidGame2.Lake.BigStones", TestFlags)
+bool FLakeBigStonesTest::RunTest(const FString& Parameters)
+{
+	const FLakeTerrain T;
+	const TArray<FVector2D> Stones = T.BigStones();
+	TestTrue(TEXT("Stones near the house, across the lake and in a few spots"), Stones.Num() >= 5 + 4 + 9);
+	const FLakeTerrain::FFrame Yard = T.YardFrame();
+	const FVector2D H = FLakeTerrain::HouseLocal();
+	int32 NearHouse = 0, FarSide = 0;
+	const FVector2D Spawn = T.PlayerSpawnXY();
+	for (const FVector2D& P : Stones)
+	{
+		TestTrue(TEXT("Stone on walkable land"), T.IsWalkable(P.X, P.Y) && T.DistanceInsideBoundary(P.X, P.Y) > 1.5f);
+		float Theta = 0.f;
+		const float S = T.ShoreDistance(P.X, P.Y, &Theta);
+		TestTrue(TEXT("Stone off the footpath"), FMath::Abs(S - T.PathOffset(Theta)) > 2.5f);
+		const FVector2D L = Yard.ToLocal(P);
+		const bool bInHouse = FMath::Abs(L.X - H.X) < FLakeTerrain::HouseWidth * 0.5f + 1.5f && L.Y > H.Y - 1.5f && L.Y < H.Y + FLakeTerrain::HouseDepth + 1.5f;
+		TestFalse(TEXT("Stone clear of the house"), bInHouse);
+		TestFalse(TEXT("Stone clear of the door path"), FMath::Abs(L.X - H.X) < 2.f && L.Y < H.Y && L.Y > 0.f);
+		NearHouse += FVector2D::Distance(L, FVector2D(H.X, H.Y + 4.f)) < 16.f ? 1 : 0;
+		FarSide += FVector2D::Distance(P, Spawn) > 150.f ? 1 : 0;
+	}
+	TestTrue(TEXT("Some by the house"), NearHouse >= 4);
+	TestTrue(TEXT("A group on the far side of the lake"), FarSide >= 4);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLakeBumpsTest, "AndroidGame2.Lake.BumpyGround", TestFlags)
 bool FLakeBumpsTest::RunTest(const FString& Parameters)
 {
@@ -233,6 +262,44 @@ bool FLakeYardTest::RunTest(const FString& Parameters)
 
 // ------------------------------------------------------------------ touch controls
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FStaminaTest, "AndroidGame2.Player.Energy", TestFlags)
+bool FStaminaTest::RunTest(const FString& Parameters)
+{
+	TestEqual(TEXT("Running is twice the walk speed"), FStamina::RunSpeedFactor, 2.f);
+	TestTrue(TEXT("High jump is twice the old jump's height (height ~ speed^2)"),
+		FMath::IsNearlyEqual(FMath::Square(AFPSCharacter::HighJumpSpeed / 470.f), 2.f, 0.01f));
+	{
+		FStamina S;
+		S.ToggleRun();
+		TestTrue(TEXT("RUN turns running on"), S.bRunning);
+		TestEqual(TEXT("Running speed"), S.SpeedFactor(), 2.f);
+		for (int32 i = 0; i < 95; ++i) { S.Tick(0.1f, true); }
+		TestTrue(TEXT("Still running after 9.5 s"), S.bRunning && S.Energy > 0.f);
+		for (int32 i = 0; i < 10; ++i) { S.Tick(0.1f, true); }
+		TestFalse(TEXT("A full bar lasts 10 s of running, then running stops"), S.bRunning);
+		TestEqual(TEXT("Back to walking"), S.SpeedFactor(), 1.f);
+		S.ToggleRun();
+		TestFalse(TEXT("Can't run with an empty bar"), S.bRunning);
+		for (int32 i = 0; i < 200; ++i) { S.Tick(0.1f, false); }
+		TestTrue(TEXT("Refills when resting"), S.Energy >= 1.f);
+		S.ToggleRun();
+		S.Tick(5.f, false);
+		TestTrue(TEXT("Standing still while RUN is on costs nothing"), S.Energy >= 1.f && S.bRunning);
+		S.ToggleRun();
+		TestFalse(TEXT("RUN again turns it off"), S.bRunning);
+	}
+	{
+		FStamina S;
+		int32 High = 0;
+		for (int32 i = 0; i < 12; ++i) { High += S.TryHighJump() ? 1 : 0; }
+		TestEqual(TEXT("A full bar = 10 high jumps"), High, FStamina::JumpsPerBar);
+		TestFalse(TEXT("Then only low jumps"), S.TryHighJump());
+		S.Tick(0.5f, false);
+		TestTrue(TEXT("No refill right after using energy"), S.Energy < 0.01f);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTouchControlsTest, "AndroidGame2.Input.Touch", TestFlags)
 bool FTouchControlsTest::RunTest(const FString& Parameters)
 {
@@ -293,6 +360,15 @@ bool FTouchControlsTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("TAKE clear of fire"), T.TakeRect().ExpandBy(T.FireRadius() * 1.25f).IsInsideOrOn(T.FireCenter()));
 	T.SetTakeAvailable(false);
 	TestTrue(TEXT("Swap clear of fire"), FVector2D::Distance(T.SwitchCenter(), T.FireCenter()) > T.FireRadius() * 1.25f + T.SmallButtonRadius() * 1.3f);
+
+	// RUN toggle (left side, above the stick): one toggle per press, not a stick touch.
+	T.TouchBegin(7, T.RunCenter());
+	TestTrue(TEXT("Run press"), T.ConsumeRun());
+	TestFalse(TEXT("Run consumed"), T.ConsumeRun());
+	TestFalse(TEXT("Run is not the stick"), T.IsStickActive());
+	T.TouchEnd(7);
+	TestTrue(TEXT("Run clear of the resting stick"), FVector2D::Distance(T.RunCenter(), T.StickRestCenter()) > T.StickRadius() + T.SmallButtonRadius());
+	TestTrue(TEXT("Run below the health / energy bars"), T.RunCenter().Y - T.SmallButtonRadius() * 1.3f > 150.f);
 
 	// Buttons are big enough for thumbs (>= 96 px at 1080 px tall).
 	TestTrue(TEXT("Fire button size"), T.FireRadius() * 2.f >= 96.f);

@@ -35,6 +35,11 @@ void FTouchControls::TouchBegin(int32 Id, const FVector2D& Pos)
 		T.Role = ERole::Aim;
 		bAimPending = true;
 	}
+	else if (FVector2D::Distance(Pos, RunCenter()) < SmallButtonRadius() * 1.3f)
+	{
+		T.Role = ERole::Run;
+		bRunPending = true;
+	}
 	else if (Pos.X < StickZoneMaxX() && !IsStickActive())
 	{
 		T.Role = ERole::Stick;
@@ -173,6 +178,13 @@ bool FTouchControls::ConsumeAim()
 {
 	const bool b = bAimPending;
 	bAimPending = false;
+	return b;
+}
+
+bool FTouchControls::ConsumeRun()
+{
+	const bool b = bRunPending;
+	bRunPending = false;
 	return b;
 }
 
