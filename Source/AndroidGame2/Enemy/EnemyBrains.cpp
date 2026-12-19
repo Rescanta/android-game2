@@ -177,19 +177,34 @@ FFlyerBrain::FOutput FFlyerBrain::Update(float DeltaSeconds, const FEnemySense& 
 			Timer = SlashTime;
 			Out.bSlashHit = true;
 		}
-		else if (Timer <= 0.f)
+		else if (Timer <= 0.f || (!bClimbsBack && In.HorizontalDistance > LoseRange))
 		{
-			// Missed (player dodged or hid): back up and try again.
-			State = EState::Climb;
-			Timer = ClimbTime;
+			if (bClimbsBack || In.HorizontalDistance > LoseRange || !In.bLineOfSight)
+			{
+				// Missed (player dodged or hid): back up and try again.
+				State = EState::Climb;
+				Timer = ClimbTime;
+			}
+			else
+			{
+				Timer = MaxDiveTime; // stays down and keeps after the player
+			}
 		}
 		break;
 	case EState::Slash:
 		Out.bFacePlayer = true;
 		if (Timer <= 0.f)
 		{
-			State = EState::Climb;
-			Timer = ClimbTime;
+			if (bClimbsBack)
+			{
+				State = EState::Climb;
+				Timer = ClimbTime;
+			}
+			else
+			{
+				State = EState::Dive; // straight into the next attack, no climb
+				Timer = MaxDiveTime;
+			}
 		}
 		break;
 	case EState::Climb:

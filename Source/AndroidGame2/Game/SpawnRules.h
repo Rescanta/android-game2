@@ -56,8 +56,13 @@ namespace SpawnRules
 		const float A = FMath::Clamp((HeightMetres - GiantMinHeight) / (GiantMaxHeight - GiantMinHeight), 0.f, 1.f);
 		return SpearCreatureHealth * FMath::Lerp(20.f, 55.f, A);
 	}
-	/** Flyers keep about this high above the ground / water (metres). */
-	constexpr float FlyHeight = 5.f;
+	/** Each flyer keeps its own height above the ground / water: random, 4 to 22 m. */
+	constexpr float FlyMinHeight = 4.f;
+	constexpr float FlyMaxHeight = 22.f;
+	inline float RandomFlyHeight(FRandomStream& Rng) { return Rng.FRandRange(FlyMinHeight, FlyMaxHeight); }
+	/** 1 in 3 flyers climb back up after each swoop; the others stay down and keep attacking. */
+	constexpr int32 FlyClimberOneIn = 3;
+	inline bool RandomFlyClimbsBack(FRandomStream& Rng) { return Rng.RandRange(1, FlyClimberOneIn) == 1; }
 
 	/**
 	 * Reinforcement clock of one kind. Advance it every frame with how many of the kind are alive; true means

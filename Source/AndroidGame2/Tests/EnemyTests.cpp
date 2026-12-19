@@ -103,8 +103,21 @@ bool FEnemyKindsSpawnTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("4 m giant: 20x a spear creature's health"), GiantHealth(4.f), 20.f * AEnemyCreature::MaxHealthFor(EEnemyKind::Spear));
 	TestEqual(TEXT("8 m giant: 55x"), GiantHealth(8.f), 55.f * AEnemyCreature::MaxHealthFor(EEnemyKind::Spear));
 	TestTrue(TEXT("Health grows with height"), GiantHealth(6.f) > GiantHealth(5.f));
-	TestEqual(TEXT("Flyers 5 m up"), FlyHeight, 5.f);
-	TestEqual(TEXT("Flyer brain keeps 5 m"), FFlyerBrain().FlyHeightCm, FlyHeight * 100.f);
+	TestEqual(TEXT("Flyers fly 4-22 m up"), FVector2D(FlyMinHeight, FlyMaxHeight), FVector2D(4.f, 22.f));
+	{
+		FRandomStream FlyRng(5);
+		float Lo = 1e9f, Hi = -1e9f;
+		int32 Climbers = 0;
+		for (int32 i = 0; i < 3000; ++i)
+		{
+			const float H = RandomFlyHeight(FlyRng);
+			Lo = FMath::Min(Lo, H);
+			Hi = FMath::Max(Hi, H);
+			Climbers += RandomFlyClimbsBack(FlyRng);
+		}
+		TestTrue(TEXT("Flying heights spread over 4-22 m"), Lo >= 4.f && Lo < 5.f && Hi <= 22.f && Hi > 21.f);
+		TestTrue(TEXT("About 1 in 3 flyers climb back up"), Climbers > 850 && Climbers < 1150);
+	}
 	return true;
 }
 
@@ -182,6 +195,23 @@ bool FFlyerBrainTest::RunTest(const FString& Parameters)
 	H.Update(0.01f, Sense(600.f, true, 400.f));
 	H.OnHurt();
 	TestEqual(TEXT("Shot during the dive: pulls up"), H.State, FFlyerBrain::EState::Climb);
+	// Non-climbers (2 in 3) stay down after a slash and go straight into the next attack.
+	FFlyerBrain Low;
+	Low.bClimbsBack = false;
+	Low.Update(0.1f, Sense(580.f, true, 300.f));
+	Low.Update(0.01f, Sense(150.f, true, 100.f));
+	TestEqual(TEXT("Non-climber slashes"), Low.State, FFlyerBrain::EState::Slash);
+	Run(Low, Sense(400.f, true, 300.f), Low.SlashTime + 0.05f, [](const FFlyerBrain::FOutput&) { return false; });
+	TestEqual(TEXT("Non-climber keeps attacking (no climb)"), Low.State, FFlyerBrain::EState::Dive);
+	Run(Low, Sense(400.f, true, 300.f), Low.MaxDiveTime + 0.05f, [](const FFlyerBrain::FOutput&) { return false; });
+	TestEqual(TEXT("Non-climber stays down while the player is near"), Low.State, FFlyerBrain::EState::Dive);
+	Low.Update(0.01f, Sense(2500.f, true, 2400.f));
+	TestEqual(TEXT("Non-climber climbs once the player gets away"), Low.State, FFlyerBrain::EState::Climb);
+	// A high flyer starts its swoop further out and dives for longer.
+	FFlyerBrain High;
+	High.SetHeight(2200.f);
+	TestTrue(TEXT("22 m flyer: longer, earlier dive"), High.DiveStartRange > Low.DiveStartRange && High.MaxDiveTime > Low.MaxDiveTime);
+	TestTrue(TEXT("22 m flyer can reach the ground in one dive"), High.MaxDiveTime * FFlyerBrain::DiveSpeed > 2200.f);
 	return true;
 }
 

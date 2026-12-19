@@ -34,7 +34,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   assets the creatures fall back to the primitive bodies below.
 - **Other enemies** (`AEnemyBase`: health, headshots, hitboxes, outlines, lake route; brains in `Enemy/EnemyBrains`):
   archer (spear creature with bow + quiver at its side, stands and shoots arrows), flyer (spear creature with bat wings
-  as long as itself + hand-sized curved claws, flies ~5 m up straight over the lake, swoops down to claw), giant with a
+  as long as itself + hand-sized curved claws, flies at its own random 4-22 m height straight over the lake, swoops down to claw; 1 in 3 climb back up after
+  each swoop, the rest stay down and keep attacking), giant with a
   spiked club (random 4-8 m tall, health 20x-55x the spear creature's by height) - all `AEnemyCreature::SetKind`;
   giant snake (`ASnakeEnemy`, random 4-9 m long, body segments follow the head's path, rears and lunges to bite).
   $100 per kill (`Game/Rewards.h`). Menu lists the last 3 features; the newest in red, twice as big.

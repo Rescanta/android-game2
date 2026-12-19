@@ -194,6 +194,10 @@ bool ALakeGameMode::SpawnEnemy(EEnemyKind Kind)
 		if (Creature)
 		{
 			Creature->SetKind(Kind, SpawnRules::RandomGiantHeight(Rng));
+			if (Kind == EEnemyKind::Flyer)
+			{
+				Creature->SetFlyerStyle(SpawnRules::RandomFlyHeight(Rng), SpawnRules::RandomFlyClimbsBack(Rng));
+			}
 		}
 		Enemy = Creature;
 	}
@@ -202,7 +206,7 @@ bool ALakeGameMode::SpawnEnemy(EEnemyKind Kind)
 		return false;
 	}
 	// Stand on the ground (capsule sized by the kind / length), flyers up in the air.
-	Location.Z += Enemy->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 30.f + (Kind == EEnemyKind::Flyer ? SpawnRules::FlyHeight * 100.f : 0.f);
+	Location.Z += Enemy->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 30.f + (Kind == EEnemyKind::Flyer ? Cast<AEnemyCreature>(Enemy)->GetFlyerBrain().FlyHeightCm : 0.f);
 	Enemy->FinishSpawning(FTransform(Facing, Location));
 	Enemies.Add(Enemy);
 	UE_LOG(LogLakeGame, Log, TEXT("Spawned %s (%d alive of that kind)"), SpawnRules::Spec(Kind).Name, GetAlive(Kind));

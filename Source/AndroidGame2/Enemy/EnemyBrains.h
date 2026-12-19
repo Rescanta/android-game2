@@ -73,8 +73,9 @@ struct ANDROIDGAME2_API FGiantBrain
 };
 
 /**
- * Winged creature: flies towards the player about FlyHeight above the ground (straight over the lake too),
- * then swoops down, slashes with its claws and climbs back up.
+ * Winged creature: flies towards the player at its own height above the ground (straight over the lake too),
+ * then swoops down and slashes with its claws. Climbers (bClimbsBack, 1 in 3) climb back up after each swoop;
+ * the others stay down and keep swooping at the player (they only climb again if the player gets away).
  */
 struct ANDROIDGAME2_API FFlyerBrain
 {
@@ -92,9 +93,19 @@ struct ANDROIDGAME2_API FFlyerBrain
 	float Timer = 0.f;
 
 	float FlyHeightCm = 500.f;
+	bool bClimbsBack = true;
 	float DiveStartRange = 750.f; // horizontal
 	float SlashRange = 210.f;     // 3D
 	float MaxDiveTime = 1.4f;
+	/** Flying height; higher flyers start their dive further out and may dive for longer. */
+	void SetHeight(float HeightCm)
+	{
+		FlyHeightCm = HeightCm;
+		DiveStartRange = 750.f + 0.5f * FMath::Max(HeightCm - 500.f, 0.f);
+		MaxDiveTime = 1.4f + FMath::Max(HeightCm - 500.f, 0.f) / DiveSpeed * 1.3f;
+	}
+	/** A non-climber that loses the player (this far, horizontally) climbs back to its height. */
+	float LoseRange = 1500.f;
 	float SlashTime = 0.2f;
 	float ClimbTime = 1.1f;
 	static constexpr float FlySpeed = 900.f;

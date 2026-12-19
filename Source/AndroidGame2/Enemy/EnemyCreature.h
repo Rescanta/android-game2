@@ -21,7 +21,7 @@ class UCreatureAnimInstance;
  *  - Spear: throws a spear, draws a second from its back and stabs (FCreatureBrain).
  *  - Archer: bow in the left hand, quiver of arrows at its side; stands and shoots (FArcherBrain).
  *  - Giant: 4-8 m tall (random), grey, with a spiked club it smashes down (FGiantBrain).
- *  - Flyer: big bat wings as long as itself and hand-sized curved claws; flies ~5 m up and swoops (FFlyerBrain).
+ *  - Flyer: big bat wings as long as itself and hand-sized curved claws; flies 4-22 m up and swoops (FFlyerBrain).
  */
 UCLASS()
 class ANDROIDGAME2_API AEnemyCreature : public AEnemyBase
@@ -47,6 +47,8 @@ public:
 	float GetSurprise() const { return Surprise; }
 	const FCreatureBrain& GetBrain() const { return Brain; }
 	const FFlyerBrain& GetFlyerBrain() const { return FlyerBrain; }
+	/** Flyer: its own flying height (metres, 4-22) and whether it climbs back up after each swoop. */
+	void SetFlyerStyle(float HeightMetres, bool bClimbsBack);
 	/** True if it wears the user's Meshy model (spear creature, archer, flyer) instead of the primitive body. */
 	bool UsesModel() const { return Model != nullptr; }
 	bool HasModelOutline() const { return ModelOutline != nullptr; }

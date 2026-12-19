@@ -76,6 +76,12 @@ void AEnemyCreature::SetKind(EEnemyKind NewKind, float GiantHeightMetres)
 	}
 }
 
+void AEnemyCreature::SetFlyerStyle(float HeightMetres, bool bClimbsBack)
+{
+	FlyerBrain.SetHeight(FMath::Clamp(HeightMetres, SpawnRules::FlyMinHeight, SpawnRules::FlyMaxHeight) * 100.f);
+	FlyerBrain.bClimbsBack = bClimbsBack;
+}
+
 void AEnemyCreature::BeginPlay()
 {
 	Super::BeginPlay();
