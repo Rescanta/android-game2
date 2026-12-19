@@ -334,6 +334,63 @@ return float3(dir * sway * Wind * k, -f * Sink - k * Wind * 0.25 * sway * gust);
 	return m
 
 
+def material_grass_far(textures):
+	"""Flat 2D grass in the wide ring past the dense tufts (SM_GrassCard, UGrassRingComponent in Far mode):
+	alpha-masked blade picture, UNLIT, coloured like M_Grass (dark root -> light tip by UV V, per-clump
+	variation), gentle wind. World position offset sinks the cards into the ground near the camera (where the dense
+	3D grass is: InStart..InEnd fades them in) and at the outer edge (FadeStart..FadeEnd), so neither edge pops."""
+	m = new_asset("M_GrassFar", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+	m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+	m.set_editor_property("two_sided", True)
+	m.set_editor_property("used_with_instanced_static_meshes", True)
+	m.set_editor_property("opacity_mask_clip_value", 0.4)
+	tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -1200, 0)
+	tex = tex_param(m, "Tex", textures["T_GrassCard"], -900, -200)
+	connect(tc, "", tex, "UVs")
+	root = vector(m, "Root", (0.012, 0.04, 0.005, 1), -900, 100)
+	tip = vector(m, "Tip", (0.045, 0.13, 0.018, 1), -900, 250)
+	rnd = expr(m, unreal.MaterialExpressionPerInstanceRandom, -900, 400)
+	col = custom(m, """float h = saturate(1.0 - UV.y);
+float3 c = lerp(Root.rgb, Tip.rgb, h) * (0.55 + 0.6 * T.r);
+return c * float3(0.8 + 0.4 * R, 0.82 + 0.36 * R, 0.72 + 0.5 * frac(R * 7.31));""",
+		["UV", "Root", "Tip", "T", "R"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -550, 100)
+	connect(tc, "", col, "UV")
+	connect(root, "", col, "Root")
+	connect(tip, "", col, "Tip")
+	connect(tex, "RGB", col, "T")
+	connect(rnd, "", col, "R")
+	mel.connect_material_property(col, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+	cam = vector(m, "FadeCenter", (0, 0, 0, 0), -1200, 700)
+	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1200, 800)
+	wp.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+	t = expr(m, unreal.MaterialExpressionTime, -1200, 900)
+	ins = scalar(m, "InStart", 1300.0, -1200, 1000)
+	ine = scalar(m, "InEnd", 1750.0, -1200, 1100)
+	fs = scalar(m, "FadeStart", 3900.0, -1200, 1200)
+	fe = scalar(m, "FadeEnd", 4450.0, -1200, 1300)
+	off = custom(m, """float d = length(Cam.xy - Pos.xy);
+float fin = 1.0 - saturate((d - InStart) / max(InEnd - InStart, 1.0));
+float fout = saturate((d - FadeStart) / max(FadeEnd - FadeStart, 1.0));
+float h = saturate(1.0 - UV.y);
+float ph = dot(Pos.xy, float2(0.0045, 0.0021));
+float sway = (sin(T * 2.3 - ph) * 0.6 + sin(T * 3.7 - ph * 1.7 + 1.3) * 0.25) * h * h * 8.0;
+return float3(sway * 0.8, sway * 0.6, -max(fin, fout) * 60.0);""",
+		["Cam", "Pos", "T", "UV", "InStart", "InEnd", "FadeStart", "FadeEnd"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -800, 900)
+	connect(cam, "", off, "Cam")
+	connect(wp, "", off, "Pos")
+	connect(t, "", off, "T")
+	connect(tc, "", off, "UV")
+	connect(ins, "", off, "InStart")
+	connect(ine, "", off, "InEnd")
+	connect(fs, "", off, "FadeStart")
+	connect(fe, "", off, "FadeEnd")
+	mel.connect_material_property(off, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+	mel.recompile_material(m)
+	return m
+
+
 def material_foliage():
 	"""Leaves of the downloaded trees: alpha-masked leaf cards, two-sided, Tex x Tint, with a gentle flutter in the
 	wind (vertex shader, travelling phase so neighbouring leaves don't move in step)."""
@@ -633,6 +690,7 @@ def build_materials(tx):
 	material_tree_card(tx)
 	face = material_face(tx)
 	material_grass()
+	material_grass_far(tx)
 	material_water(tx)
 	emissive = material_emissive()
 	material_outline()

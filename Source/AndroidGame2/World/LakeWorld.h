@@ -80,6 +80,8 @@ public:
 
 	/** The grass: procedural tufts (SM_GrassTuft_<n>, M_Grass with wind) in a dense patch that follows the camera. */
 	UGrassRingComponent* GetGrassRing() const { return GrassRing; }
+	UGrassRingComponent* GetAimGrass() const { return AimGrass; }
+	UGrassRingComponent* GetFarGrass() const { return FarGrass; }
 
 	/** Around-the-lake resolution of the fog sheets round the map (columns). */
 	UPROPERTY(EditAnywhere, Category = "Lake", meta = (ClampMin = "64"))
@@ -97,7 +99,7 @@ private:
 	void BuildGrassRing();
 	/** Grass may grow here (terrain metres): meadow, not water/gravel/paths/forest floor/inside the house. */
 	bool IsGrassSpot(const FVector2D& P) const;
-	void GenerateGrassCell(const FIntPoint& Cell, TArray<struct FGrassCandidate>& Out) const;
+	void GenerateGrassCell(const FIntPoint& Cell, const struct FGrassPatchSpec& Spec, int32 Variants, uint32 Salt, TArray<struct FGrassCandidate>& Out) const;
 	void BuildShoreStones();
 	void BuildYard();
 	void BuildHouse();
@@ -152,6 +154,12 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatNicePine;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatNiceBlossom;
 	UPROPERTY(Transient) TObjectPtr<UGrassRingComponent> GrassRing;
+	/** The same dense grass where the sniper rifle points (while it is in hand). */
+	UPROPERTY(Transient) TObjectPtr<UGrassRingComponent> AimGrass;
+	/** Flat 2D grass in a wide ring past the dense tufts. */
+	UPROPERTY(Transient) TObjectPtr<UGrassRingComponent> FarGrass;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> GrassCardMesh;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatGrassFar;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatHydrangea;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatRock;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatBrick;

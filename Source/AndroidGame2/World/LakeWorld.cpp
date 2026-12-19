@@ -201,6 +201,7 @@ void ALakeWorld::LoadAssets()
 		if (UStaticMesh* T = LoadOptional(FString::Printf(TEXT("SM_QT_Pine_%d"), i))) { NicePine.Add(T); }
 		if (UStaticMesh* T = LoadOptional(FString::Printf(TEXT("SM_QT_TwistedTree_%d"), i))) { NiceTwisted.Add(T); }
 	}
+	GrassCardMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_GrassCard.SM_GrassCard"));
 	GrassMeshes.Reset();
 	for (int32 i = 0; i < 3; ++i)
 	{
@@ -240,6 +241,7 @@ void ALakeWorld::LoadAssets()
 	MatLeaves = Mat(TEXT("MI_Leaves"));
 	MatLeavesFar = Mat(TEXT("MI_LeavesFar"));
 	MatGrass = Mat(TEXT("M_Grass"));
+	MatGrassFar = Mat(TEXT("M_GrassFar"));
 	MatHydrangea = Mat(TEXT("MI_Hydrangea"));
 	MatRock = Mat(TEXT("MI_Rock"));
 	MatBrick = Mat(TEXT("MI_Brick"));
@@ -937,14 +939,14 @@ bool ALakeWorld::IsGrassSpot(const FVector2D& P) const
 	return !(FMath::Abs(L.X - House.X) < FLakeTerrain::HouseWidth * 0.5f + 0.6f && L.Y > House.Y - 0.6f && L.Y < House.Y + FLakeTerrain::HouseDepth + 0.6f);
 }
 
-void ALakeWorld::GenerateGrassCell(const FIntPoint& Cell, TArray<FGrassCandidate>& Out) const
+void ALakeWorld::GenerateGrassCell(const FIntPoint& Cell, const FGrassPatchSpec& Spec, int32 Variants, uint32 Salt, TArray<FGrassCandidate>& Out) const
 {
 	// Deterministic per cell: walking away and back regenerates exactly the same tufts.
-	FRandomStream Rng(HashCombine(GetTypeHash(Cell), uint32(Seed + 29)));
-	const float CellM = FGrassRingRules::CellM;
+	FRandomStream Rng(HashCombine(GetTypeHash(Cell), uint32(Seed + 29) + Salt));
+	const float CellM = Spec.CellM;
 	const FVector Origin = GetActorLocation() / M; // world metres of the terrain origin
-	const int32 Count = FMath::RoundToInt(CellM * CellM * FGrassRingRules::NearDensity);
-	const int32 Variants = FMath::Max(GrassMeshes.Num(), 1);
+	const int32 Count = FMath::RoundToInt(CellM * CellM * Spec.NearDensity);
+	Variants = FMath::Max(Variants, 1);
 	Out.Reserve(Count);
 	for (int32 i = 0; i < Count; ++i)
 	{
@@ -971,28 +973,47 @@ void ALakeWorld::GenerateGrassCell(const FIntPoint& Cell, TArray<FGrassCandidate
 void ALakeWorld::BuildGrassRing()
 {
 	GrassRing = nullptr;
+	AimGrass = nullptr;
+	FarGrass = nullptr;
 	if (GrassMeshes.Num() == 0)
 	{
 		return;
 	}
-	UGrassRingComponent* Ring = NewObject<UGrassRingComponent>(this, NAME_None, RF_Transient);
-	Ring->RegisterComponent();
 	TArray<UStaticMesh*> Meshes;
 	for (UStaticMesh* Mesh : GrassMeshes)
 	{
 		Meshes.Add(Mesh);
 	}
-	Ring->Init(Root, Meshes, MatGrass, [this](const FIntPoint& Cell, TArray<FGrassCandidate>& Out) { GenerateGrassCell(Cell, Out); });
-	Generated.Add(Ring);
-	for (UInstancedStaticMeshComponent* L : Ring->GetLayers())
+	auto Make = [this](const TArray<UStaticMesh*>& InMeshes, UMaterialInterface* Mat, const FGrassPatchSpec& Spec, EGrassPatchMode Mode, uint32 Salt)
 	{
-		Generated.Add(L);
+		UGrassRingComponent* Ring = NewObject<UGrassRingComponent>(this, NAME_None, RF_Transient);
+		Ring->RegisterComponent();
+		const int32 Variants = InMeshes.Num();
+		Ring->Init(Root, InMeshes, Mat, [this, Spec, Variants, Salt](const FIntPoint& Cell, TArray<FGrassCandidate>& Out) { GenerateGrassCell(Cell, Spec, Variants, Salt, Out); }, Spec, Mode);
+		Generated.Add(Ring);
+		for (UInstancedStaticMeshComponent* L : Ring->GetLayers())
+		{
+			Generated.Add(L);
+		}
+		return Ring;
+	};
+	// Dense 3D tufts round the camera, the same where the sniper rifle points, flat 2D grass in a wide ring further out.
+	GrassRing = Make(Meshes, MatGrass, FGrassRingRules::Spec(), EGrassPatchMode::Camera, 0);
+	AimGrass = Make(Meshes, MatGrass, FGrassRingRules::Spec(), EGrassPatchMode::Aim, 0);
+	if (GrassCardMesh && MatGrassFar)
+	{
+		FarGrass = Make({ GrassCardMesh.Get() }, MatGrassFar, FGrassFarRules::Spec(), EGrassPatchMode::Camera, 101);
 	}
-	GrassRing = Ring;
-	// Start around the player's spawn (the ring then follows the camera every frame in game).
-	Ring->Refresh(GetPlayerSpawnTransform().GetLocation(), true);
-	UE_LOG(LogLakeWorld, Log, TEXT("Grass: %d tuft kinds around the camera, %d now (budget ~%.0f within %.0f m)"),
-		Meshes.Num(), Ring->GetVisibleCount(), FGrassRingRules::ExpectedCount(), FGrassRingRules::RadiusM);
+	// Start around the player's spawn (the patches then follow the camera in game).
+	const FVector Spawn = GetPlayerSpawnTransform().GetLocation();
+	GrassRing->Refresh(Spawn, true);
+	if (FarGrass)
+	{
+		FarGrass->Refresh(Spawn, true);
+	}
+	UE_LOG(LogLakeWorld, Log, TEXT("Grass: %d tuft kinds around the camera, %d now (budget ~%.0f within %.0f m); 2D grass %d now (budget ~%.0f within %.0f m)"),
+		Meshes.Num(), GrassRing->GetVisibleCount(), FGrassRingRules::ExpectedCount(), FGrassRingRules::RadiusM,
+		FarGrass ? FarGrass->GetVisibleCount() : 0, FGrassFarRules::Spec().ExpectedCount(), FGrassFarRules::RadiusM);
 }
 
 void ALakeWorld::BuildShoreStones()

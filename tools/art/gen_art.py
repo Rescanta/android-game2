@@ -14,7 +14,7 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = os.path.join(ROOT, "SourceArt", "Generated")
@@ -317,12 +317,14 @@ class MeshBuilder:
 
 	def __init__(self, up_normals=False):
 		self.tris = []
+		self.uvs = []  # per triangle: None (UV from position) or three explicit (u, v)
 		# Grass: every normal points up, so blades shade like the ground under them (soft, no dark back faces).
 		self.up_normals = up_normals
 
-	def add(self, verts, faces):
+	def add(self, verts, faces, uvs=None):
 		for a, b, c in faces:
 			self.tris.append((verts[a], verts[b], verts[c]))
+			self.uvs.append(None if uvs is None else (uvs[a], uvs[b], uvs[c]))
 
 	def blob(self, rng, center, radius, sub, squash=(1, 1, 1), jitter=0.18):
 		v, f = icosphere(sub)
@@ -332,7 +334,7 @@ class MeshBuilder:
 
 	def write(self, name):
 		pos, nrm, uv = [], [], []
-		for a, b, c in self.tris:
+		for (a, b, c), tuv in zip(self.tris, self.uvs):
 			n = np.cross(b - a, c - a)
 			ln = np.linalg.norm(n)
 			if ln < 1e-12:
@@ -340,11 +342,11 @@ class MeshBuilder:
 			n = n / ln
 			if self.up_normals:
 				n = np.array([0.0, 0.0, 1.0])
-			for p in (a, b, c):
+			for k, p in enumerate((a, b, c)):
 				# Z-up (x, y, z) -> glTF Y-up (x, z, -y)
 				pos.append((p[0], p[2], -p[1]))
 				nrm.append((n[0], n[2], -n[1]))
-				uv.append((p[0] + p[1] * 0.5, -p[2]))
+				uv.append((p[0] + p[1] * 0.5, -p[2]) if tuv is None else tuv[k])
 		pos = np.asarray(pos, np.float32)
 		nrm = np.asarray(nrm, np.float32)
 		uv = np.asarray(uv, np.float32)
@@ -441,6 +443,34 @@ def mesh_grass_tuft(rng, blades, h_min, h_max, spread, width):
 	return m
 
 
+def mesh_grass_card():
+	"""Flat 2D grass for the wide ring past the dense tufts: two crossed pictures of blades (T_GrassCard),
+	1 m wide, 0.45 m tall, base at z = 0; UV V = 1 at the root, 0 at the top (both sides drawn by the material)."""
+	m = MeshBuilder(up_normals=True)
+	w, h = 0.5, 0.45
+	for ax in (np.array([1.0, 0, 0]), np.array([0, 1.0, 0])):
+		v = [-ax * w, ax * w, -ax * w + np.array([0, 0, h]), ax * w + np.array([0, 0, h])]
+		uvs = [(0, 1), (1, 1), (0, 0), (1, 0)]
+		m.add(v, [(0, 2, 1), (1, 2, 3)], uvs)
+	return m
+
+
+def tex_grass_card(rng):
+	"""Picture of grass blades for mesh_grass_card: alpha = blade shapes, grey = per-blade brightness (the
+	material colours it dark at the root -> light at the tip, like the 3D tufts)."""
+	W, H = 256, 128
+	img = Image.new("RGBA", (W, H), (200, 200, 200, 0))
+	d = ImageDraw.Draw(img)
+	for _ in range(70):
+		x = rng.random() * W
+		hgt = H * (0.45 + 0.55 * rng.random())
+		lean = (rng.random() - 0.5) * 40
+		wid = 2.5 + rng.random() * 3.5
+		g = int(150 + rng.random() * 105)
+		d.polygon([(x - wid, H), (x + wid, H), (x + lean, H - hgt)], fill=(g, g, g, 255))
+	img.save(os.path.join(TEX, "T_GrassCard.png"))
+
+
 # Grass tuft variants (index = SM_GrassTuft_<i>): 0 thick short carpet, 1 medium, 2 tall stalks.
 GRASS_TUFTS = [
 	dict(blades=26, h_min=0.16, h_max=0.30, spread=0.16, width=0.020),
@@ -469,6 +499,7 @@ def main():
 	os.makedirs(MESH, exist_ok=True)
 	rng = np.random.default_rng(20261218)
 	tex_grass(rng)
+	tex_grass_card(np.random.default_rng(7))  # own stream: the other textures stay as they were
 	tex_dirt(rng)
 	tex_gravel(rng)
 	tex_rock(rng)
@@ -494,6 +525,7 @@ def main():
 	tris["SM_Bush"] = mesh_canopy(rng, "bush", 1).write("SM_Bush")
 	for i, kw in enumerate(GRASS_TUFTS):
 		tris["SM_GrassTuft_%d" % i] = mesh_grass_tuft(rng, **kw).write("SM_GrassTuft_%d" % i)
+	tris["SM_GrassCard"] = mesh_grass_card().write("SM_GrassCard")
 	for i in range(3):
 		tris["SM_Rock%d" % i] = mesh_rock(rng).write("SM_Rock%d" % i)
 	for k, v in tris.items():

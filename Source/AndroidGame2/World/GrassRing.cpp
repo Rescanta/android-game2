@@ -10,9 +10,9 @@
 
 // ------------------------------------------------------------------ rules
 
-float FGrassRingRules::Density(float DistM)
+float FGrassPatchSpec::Density(float DistM) const
 {
-	if (DistM >= RadiusM)
+	if (DistM >= RadiusM || DistM < InnerM)
 	{
 		return 0.f;
 	}
@@ -23,17 +23,17 @@ float FGrassRingRules::Density(float DistM)
 	return FMath::Lerp(NearDensity, FarDensity, (DistM - NearM) / (RadiusM - NearM));
 }
 
-float FGrassRingRules::ScaleAt(float DistM)
+float FGrassPatchSpec::ScaleAt(float DistM) const
 {
-	return FMath::Lerp(1.f, 1.6f, FMath::Clamp((DistM - NearM) / (RadiusM - NearM), 0.f, 1.f));
+	return FMath::Lerp(ScaleNear, ScaleFar, FMath::Clamp((DistM - NearM) / (RadiusM - NearM), 0.f, 1.f));
 }
 
-FIntPoint FGrassRingRules::CellOf(const FVector2D& WorldMetres)
+FIntPoint FGrassPatchSpec::CellOf(const FVector2D& WorldMetres) const
 {
 	return FIntPoint(FMath::FloorToInt(WorldMetres.X / CellM), FMath::FloorToInt(WorldMetres.Y / CellM));
 }
 
-float FGrassRingRules::ExpectedCount()
+float FGrassPatchSpec::ExpectedCount() const
 {
 	// Integrate density over the disc in 0.25 m rings.
 	float Sum = 0.f;
@@ -42,6 +42,36 @@ float FGrassRingRules::ExpectedCount()
 		Sum += Density(R) * UE_TWO_PI * R * 0.25f;
 	}
 	return Sum;
+}
+
+FGrassPatchSpec FGrassRingRules::Spec()
+{
+	FGrassPatchSpec S;
+	S.RadiusM = RadiusM;
+	S.FadeM = FadeM;
+	S.CellM = CellM;
+	S.NearM = NearM;
+	S.NearDensity = NearDensity;
+	S.FarDensity = FarDensity;
+	S.HeavyVariantM = HeavyVariantM;
+	S.RebuildMoveM = RebuildMoveM;
+	return S;
+}
+
+FGrassPatchSpec FGrassFarRules::Spec()
+{
+	FGrassPatchSpec S;
+	S.RadiusM = RadiusM;
+	S.InnerM = InnerM;
+	S.FadeM = FadeM;
+	S.CellM = CellM;
+	S.NearM = InnerM;
+	S.NearDensity = NearDensity;
+	S.FarDensity = FarDensity;
+	S.ScaleNear = 1.f;
+	S.ScaleFar = 1.7f;
+	S.RebuildMoveM = RebuildMoveM;
+	return S;
 }
 
 // ------------------------------------------------------------------ component
@@ -55,16 +85,21 @@ UGrassRingComponent::UGrassRingComponent()
 	bTickInEditor = false;
 }
 
-void UGrassRingComponent::Init(USceneComponent* AttachTo, const TArray<UStaticMesh*>& Meshes, UMaterialInterface* InMaterial, FGrassCellGenerator InGenerator)
+void UGrassRingComponent::Init(USceneComponent* AttachTo, const TArray<UStaticMesh*>& Meshes, UMaterialInterface* InMaterial, FGrassCellGenerator InGenerator,
+	const FGrassPatchSpec& InSpec, EGrassPatchMode InMode)
 {
 	Generator = MoveTemp(InGenerator);
+	Spec = InSpec;
+	Mode = InMode;
 	UMaterialInterface* Mat = InMaterial;
 	if (InMaterial)
 	{
-		// Sink the tufts near the edge of the patch (see M_Grass; FadeCenter follows the patch in Refresh).
+		// Sink the clumps near the edge of the patch (see M_Grass / M_GrassFar; FadeCenter follows the patch in Refresh).
 		Material = UMaterialInstanceDynamic::Create(InMaterial, this);
-		Material->SetScalarParameterValue(TEXT("FadeStart"), FGrassRingRules::FadeStartM * 100.f);
-		Material->SetScalarParameterValue(TEXT("FadeEnd"), FGrassRingRules::FadeEndM * 100.f);
+		Material->SetScalarParameterValue(TEXT("FadeStart"), Spec.FadeStartM() * 100.f);
+		Material->SetScalarParameterValue(TEXT("FadeEnd"), Spec.FadeEndM() * 100.f);
+		Material->SetScalarParameterValue(TEXT("InStart"), FGrassFarRules::InStartM * 100.f);
+		Material->SetScalarParameterValue(TEXT("InEnd"), FGrassFarRules::InEndM * 100.f);
 		Mat = Material;
 	}
 	for (UStaticMesh* Mesh : Meshes)
@@ -101,26 +136,44 @@ const TArray<FGrassCandidate>& UGrassRingComponent::GetCell(const FIntPoint& Cel
 	return Out;
 }
 
-void UGrassRingComponent::Refresh(const FVector& Center, bool bForce)
+void UGrassRingComponent::Clear()
+{
+	if (bHasCenter || Visible > 0)
+	{
+		for (UInstancedStaticMeshComponent* L : Layers)
+		{
+			L->ClearInstances();
+		}
+	}
+	bHasCenter = false;
+	Visible = 0;
+}
+
+void UGrassRingComponent::Refresh(const FVector& Center, bool bForce, const FVector& SkipNear, float SkipRadiusM)
 {
 	if (Layers.Num() == 0)
 	{
 		return;
 	}
-	if (!bForce && bHasCenter && FVector::DistSquared2D(Center, LastCenter) < FMath::Square(FGrassRingRules::RebuildMoveM * 100.f))
+	const float Move = Spec.RebuildMoveM * 100.f;
+	if (!bForce && bHasCenter && FVector::DistSquared2D(Center, LastCenter) < FMath::Square(Move)
+		&& (SkipRadiusM <= 0.f || FVector::DistSquared2D(SkipNear, LastSkip) < FMath::Square(Move)))
 	{
 		return;
 	}
 	bHasCenter = true;
 	LastCenter = Center;
+	LastSkip = SkipNear;
 	for (TArray<FTransform>& T : Scratch)
 	{
 		T.Reset();
 	}
 	const FVector2D C(Center.X / 100.f, Center.Y / 100.f);
-	const float R = FGrassRingRules::RadiusM;
-	const FIntPoint Min = FGrassRingRules::CellOf(C - FVector2D(R, R));
-	const FIntPoint Max = FGrassRingRules::CellOf(C + FVector2D(R, R));
+	const FVector2D Skip(SkipNear.X / 100.f, SkipNear.Y / 100.f);
+	const float SkipSq = FMath::Square(SkipRadiusM);
+	const float R = Spec.RadiusM;
+	const FIntPoint Min = Spec.CellOf(C - FVector2D(R, R));
+	const FIntPoint Max = Spec.CellOf(C + FVector2D(R, R));
 	Visible = 0;
 	for (int32 CY = Min.Y; CY <= Max.Y; ++CY)
 	{
@@ -128,16 +181,21 @@ void UGrassRingComponent::Refresh(const FVector& Center, bool bForce)
 		{
 			for (const FGrassCandidate& G : GetCell(FIntPoint(CX, CY)))
 			{
-				const float Dist = FVector2D::Distance(C, FVector2D(G.Location.X, G.Location.Y) / 100.f);
-				if (G.Keep >= FGrassRingRules::KeepChance(Dist) || G.Variant >= Scratch.Num())
+				const FVector2D P(G.Location.X / 100.f, G.Location.Y / 100.f);
+				const float Dist = FVector2D::Distance(C, P);
+				if (G.Keep >= Spec.KeepChance(Dist) || G.Variant >= Scratch.Num())
 				{
 					continue;
 				}
-				if (G.Variant == 0 && Dist > FGrassRingRules::HeavyVariantM)
+				if (G.Variant == 0 && Dist > Spec.HeavyVariantM)
 				{
 					continue;
 				}
-				Scratch[G.Variant].Add(FTransform(FRotator(0.f, G.Yaw, 0.f), G.Location, FVector(G.Scale * FGrassRingRules::ScaleAt(Dist))));
+				if (SkipSq > 0.f && FVector2D::DistSquared(P, Skip) < SkipSq)
+				{
+					continue;
+				}
+				Scratch[G.Variant].Add(FTransform(FRotator(0.f, G.Yaw, 0.f), G.Location, FVector(G.Scale * Spec.ScaleAt(Dist))));
 				++Visible;
 			}
 		}
@@ -153,36 +211,35 @@ void UGrassRingComponent::Refresh(const FVector& Center, bool bForce)
 	}
 }
 
-FVector UGrassRingComponent::PickCenter(bool& bOutScoped) const
-{
-	bOutScoped = false;
-	const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
-	if (!Cam)
-	{
-		return LastCenter;
-	}
-	const FVector Eye = Cam->GetCameraLocation();
-	const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
-	if (Player && Player->IsScoped())
-	{
-		FHitResult Hit;
-		FCollisionQueryParams Params(SCENE_QUERY_STAT(GrassScope), false, Player);
-		const FVector End = Eye + Cam->GetCameraRotation().Vector() * FGrassRingRules::ScopeReachM * 100.f;
-		if (GetWorld()->LineTraceSingleByChannel(Hit, Eye, End, ECC_Visibility, Params))
-		{
-			bOutScoped = true;
-			return Hit.ImpactPoint;
-		}
-	}
-	return Eye;
-}
-
 void UGrassRingComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-	bool bScoped = false;
-	const FVector Center = PickCenter(bScoped);
-	// Entering/leaving the scope moves the patch at once (one rebuild), not after the usual distance.
-	Refresh(Center, bScoped != bWasScoped);
-	bWasScoped = bScoped;
+	const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
+	if (!Cam)
+	{
+		return;
+	}
+	const FVector Eye = Cam->GetCameraLocation();
+	if (Mode == EGrassPatchMode::Camera)
+	{
+		Refresh(Eye);
+		return;
+	}
+	// Sniper patch: only while a scoped rifle is in hand, on the ground it points at (before and while aiming).
+	const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (!Player || !Player->GetArsenal().GetSpec().bScope)
+	{
+		Clear();
+		return;
+	}
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(GrassScope), false, Player);
+	const FVector End = Eye + Cam->GetCameraRotation().Vector() * FGrassRingRules::ScopeReachM * 100.f;
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, End, ECC_Visibility, Params)
+		|| FVector::Dist2D(Hit.ImpactPoint, Eye) < FGrassRingRules::AimSkipNearCameraM * 100.f)
+	{
+		Clear(); // sky, or close enough that the camera's own patch covers it
+		return;
+	}
+	Refresh(Hit.ImpactPoint, false, Eye, FGrassRingRules::AimSkipNearCameraM);
 }

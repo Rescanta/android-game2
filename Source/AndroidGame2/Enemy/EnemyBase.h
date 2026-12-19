@@ -24,6 +24,8 @@ public:
 	AEnemyBase();
 
 	/** Body parts this big (cm) get a dark outline shell; small bits (fingers, hems, teeth) don't. */
+	/** Dark contours round the enemies: switched off (the user asked for them to go, Dec 2026). */
+	static constexpr bool bDrawOutlines = false;
 	static bool WantsOutline(const FVector& SizeCm) { return SizeCm.GetMin() >= 4.f; }
 	int32 NumOutlines() const { return Outlines.Num(); }
 

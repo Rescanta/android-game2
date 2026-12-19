@@ -363,8 +363,13 @@ bool AEnemyCreature::BuildModelBody()
 		}
 		return T.GetLocation();
 	};
-	// The head juts forward of the hips (and the wings sit behind): the model's forward, snapped to 90 degrees.
-	const FVector Forward = (BindPos(TEXT("Head")) - BindPos(TEXT("Hips"))).GetSafeNormal2D();
+	// The toes point forward (heel -> toe); the head jutting forward of the hips is the fallback (it got the
+	// upright Titan backwards). Snapped to 90 degrees.
+	FVector Forward = (BindPos(TEXT("LeftToeBase")) - BindPos(TEXT("LeftFoot")) + BindPos(TEXT("RightToeBase")) - BindPos(TEXT("RightFoot"))).GetSafeNormal2D();
+	if (Forward.IsNearlyZero() || Ref.FindBoneIndex(TEXT("LeftToeBase")) == INDEX_NONE)
+	{
+		Forward = (BindPos(TEXT("Head")) - BindPos(TEXT("Hips"))).GetSafeNormal2D();
+	}
 	const float Yaw = Forward.IsNearlyZero() ? 0.f : -90.f * FMath::RoundToFloat(FMath::RadiansToDegrees(FMath::Atan2(Forward.Y, Forward.X)) / 90.f);
 
 	Model = NewObject<USkeletalMeshComponent>(this);
@@ -392,7 +397,8 @@ bool AEnemyCreature::BuildModelBody()
 	}
 
 	// Dark outline: the same mesh following the model's pose, pushed out along the normals, back faces only.
-	if (UMaterialInterface* OutlineMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Models/M_SkinOutline.M_SkinOutline")))
+	UMaterialInterface* OutlineMat = bDrawOutlines ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Models/M_SkinOutline.M_SkinOutline")) : nullptr;
+	if (OutlineMat)
 	{
 		ModelOutline = NewObject<USkeletalMeshComponent>(this);
 		ModelOutline->SetupAttachment(Model);
@@ -432,6 +438,20 @@ bool AEnemyCreature::BuildModelBody()
 	{
 		USceneComponent* C = NewObject<USceneComponent>(this);
 		C->SetupAttachment(Model, Bone);
+		// In the fist, not at the wrist: halfway from the hand bone to the middle finger's knuckle (bind pose,
+		// in the hand bone's own space, so it follows the hand).
+		const FString Side = FString(Bone).StartsWith(TEXT("Left")) ? TEXT("Left") : TEXT("Right");
+		const FString Knuckle = Side + TEXT("HandMiddle1");
+		if (Ref.FindBoneIndex(*Knuckle) != INDEX_NONE)
+		{
+			FTransform HandCS = FTransform::Identity;
+			for (int32 i = Ref.FindBoneIndex(Bone); i != INDEX_NONE; i = Ref.GetParentIndex(i))
+			{
+				HandCS = HandCS * Ref.GetRefBonePose()[i];
+			}
+			const FVector Fist = (HandCS.GetLocation() + BindPos(*Knuckle)) * 0.5f;
+			C->SetRelativeLocation(HandCS.InverseTransformPosition(Fist));
+		}
 		C->SetUsingAbsoluteRotation(true);
 		C->SetUsingAbsoluteScale(true); // the skeleton carries the FBX unit scale; gear keeps its own size
 		C->SetRelativeScale3D(FVector(BodyScale));
@@ -535,24 +555,29 @@ void AEnemyCreature::BuildBow(USceneComponent* Hand, UMaterialInterface* Wood)
 
 void AEnemyCreature::BuildClub(USceneComponent* Hand, UMaterialInterface* Wood, UMaterialInterface* Stone)
 {
-	// Along +Z of the hand pivot (like the spear): handle in the fist, a thick knobbly head with stone spikes.
+	// Along +Z of the hand pivot (like the spear): handle through the fist, a big knobbly head with stone spikes
+	// (the head is HeadScale times the original size, growing up from the top of the handle).
 	UStaticMesh* Cyl = Shape(TEXT("Cylinder"));
 	UStaticMesh* Sphere = Shape(TEXT("Sphere"));
 	UStaticMesh* Cone = Shape(TEXT("Cone"));
 	Part(Hand, Cyl, Wood, FVector(0, 0, 8), FVector(7, 7, 56), FRotator::ZeroRotator, true);
-	Part(Hand, Cone, Wood, FVector(0, 0, 50), FVector(22, 22, 44), FRotator(180, 0, 0), true);
-	Part(Hand, Sphere, Wood, FVector(0, 0, 76), FVector(24, 24, 26), FRotator::ZeroRotator, true);
+	constexpr float HeadBase = 30.f;
+	USceneComponent* ClubHead = Pivot(Hand, FVector(0, 0, HeadBase));
+	ClubHead->SetRelativeScale3D(FVector(ClubHeadScale));
+	auto H = [](float Z) { return Z - HeadBase; };
+	Part(ClubHead, Cone, Wood, FVector(0, 0, H(50)), FVector(22, 22, 44), FRotator(180, 0, 0), true);
+	Part(ClubHead, Sphere, Wood, FVector(0, 0, H(76)), FVector(24, 24, 26), FRotator::ZeroRotator, true);
 	for (int32 Ring = 0; Ring < 2; ++Ring)
 	{
 		for (int32 i = 0; i < 6; ++i)
 		{
 			const float A = UE_TWO_PI * (i + Ring * 0.5f) / 6.f;
 			const FVector Dir(FMath::Cos(A), FMath::Sin(A), 0.25f);
-			const FVector Base = FVector(0, 0, 62.f + Ring * 16.f) + FVector(Dir.X, Dir.Y, 0) * (9.f + Ring * 2.f);
-			Part(Hand, Cone, Stone, Base + Dir * 4.f, FVector(5, 5, 10), CreatureAnim::AlongZ(FVector::ZeroVector, Dir));
+			const FVector Base = FVector(0, 0, H(62.f + Ring * 16.f)) + FVector(Dir.X, Dir.Y, 0) * (9.f + Ring * 2.f);
+			Part(ClubHead, Cone, Stone, Base + Dir * 4.f, FVector(5, 5, 10), CreatureAnim::AlongZ(FVector::ZeroVector, Dir));
 		}
 	}
-	Part(Hand, Cone, Stone, FVector(0, 0, 92), FVector(6, 6, 12));
+	Part(ClubHead, Cone, Stone, FVector(0, 0, H(92)), FVector(6, 6, 12));
 }
 
 void AEnemyCreature::BuildClaws(USceneComponent* Hand, UMaterialInterface* Claw)
@@ -699,7 +724,7 @@ void AEnemyCreature::BuildFaceMask(USceneComponent* Parent)
 	// out by the same alpha, whose vertices M_FaceOutline pushes out from its centre (the middle of the face).
 	FaceOutlineNormal = LakeMaterial(TEXT("MI_FaceOutline"));
 	FaceOutlineSurprised = LakeMaterial(TEXT("MI_FaceOutlineSurprised"));
-	if (FaceOutlineNormal && FaceOutlineSurprised)
+	if (bDrawOutlines && FaceOutlineNormal && FaceOutlineSurprised)
 	{
 		const FVector Centre(0.f, 0.f, Top - H * 0.5f);
 		const FVector Back(-1.5f, 0.f, 0.f);

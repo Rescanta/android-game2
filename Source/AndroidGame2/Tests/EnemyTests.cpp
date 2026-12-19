@@ -245,11 +245,15 @@ bool FEnemyBodiesTest::RunTest(const FString& Parameters)
 			const USkeletalMeshComponent* M = C->GetModel();
 			const float Tall = M->GetSkeletalMeshAsset()->GetImportedBounds().GetBox().GetSize().Z * M->GetComponentScale().Z;
 			TestNearlyEqual(FString::Printf(TEXT("%s model as tall as the creature"), Name), Tall, AEnemyCreature::HeightCm * C->GetBodyScale(), 0.02f * Tall);
-			TestTrue(FString::Printf(TEXT("%s model outlined"), Name), C->HasModelOutline());
+			TestFalse(FString::Printf(TEXT("%s model has no dark outline"), Name), C->HasModelOutline());
+			// Faces where it walks (the Titan once ran backwards): toes point along the actor's forward.
+			const FVector Toes = M->GetSocketLocation(TEXT("LeftToeBase")) - M->GetSocketLocation(TEXT("LeftFoot"))
+				+ M->GetSocketLocation(TEXT("RightToeBase")) - M->GetSocketLocation(TEXT("RightFoot"));
+			TestTrue(FString::Printf(TEXT("%s model faces forward (toes %s)"), Name, *Toes.ToString()), FVector::DotProduct(Toes.GetSafeNormal2D(), C->GetActorForwardVector()) > 0.7f);
 		}
 		else
 		{
-			TestTrue(FString::Printf(TEXT("%s has outlines"), Name), C->NumOutlines() > 20);
+			TestEqual(FString::Printf(TEXT("%s has no dark outlines"), Name), C->NumOutlines(), 0);
 		}
 		if (K == EEnemyKind::Giant)
 		{

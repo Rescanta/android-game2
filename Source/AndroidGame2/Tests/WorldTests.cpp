@@ -109,8 +109,20 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Meadow and forest-edge trees are the downloaded models"), NiceTrees > 50);
 	// Grass: only a patch round the camera (here: the player spawn) exists, within its budget.
 	TestNotNull(TEXT("Grass patch exists (tools/build-content.sh)"), Lake->GetGrassRing());
-	TestTrue(TEXT("Dense grass round the spawn"), RingInstances > 4000);
-	TestTrue(TEXT("Grass patch within budget"), RingInstances <= FGrassRingRules::ExpectedCount() * 1.1f);
+	if (UGrassRingComponent* Near = Lake->GetGrassRing())
+	{
+		TestTrue(TEXT("Dense grass round the spawn"), Near->GetVisibleCount() > 4000);
+		TestTrue(TEXT("Grass patch within budget"), Near->GetVisibleCount() <= FGrassRingRules::ExpectedCount() * 1.1f);
+	}
+	TestTrue(TEXT("Sniper grass patch exists"), Lake->GetAimGrass() && Lake->GetAimGrass()->GetMode() == EGrassPatchMode::Aim);
+	TestEqual(TEXT("No sniper grass without the sniper in hand"), Lake->GetAimGrass() ? Lake->GetAimGrass()->GetVisibleCount() : -1, 0);
+	if (TestNotNull(TEXT("2D grass ring exists (tools/build-content.sh)"), Lake->GetFarGrass()))
+	{
+		const int32 Far = Lake->GetFarGrass()->GetVisibleCount();
+		AddInfo(FString::Printf(TEXT("2D grass round the spawn: %d"), Far));
+		TestTrue(TEXT("2D grass round the spawn, within budget"), Far > 1000 && Far <= FGrassFarRules::Spec().ExpectedCount() * 1.1f);
+	}
+	TestTrue(TEXT("All grass within the phone budget"), RingInstances < 25000);
 	Lake->Destroy();
 	return true;
 }
@@ -133,6 +145,16 @@ bool FGrassRingRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Very dense, but bounded"), Budget > 8000.f && Budget < 20000.f);
 	TestTrue(TEXT("Patch re-placed often enough to never reach the fade"), R::RebuildMoveM < R::FadeM);
 	TestEqual(TEXT("Cells"), R::CellOf(FVector2D(-0.5f, 13.f)), FIntPoint(-1, 2));
+	// 5: flat 2D grass further out: none where the dense tufts are, rising in where they sink away, wide but bounded.
+	const FGrassPatchSpec F = FGrassFarRules::Spec();
+	TestEqual(TEXT("No 2D grass in the middle"), F.Density(5.f), 0.f);
+	TestTrue(TEXT("2D grass fades in where the tufts fade out"), FGrassFarRules::InStartM >= R::FadeStartM && FGrassFarRules::InEndM <= R::FadeEndM + 0.01f);
+	TestTrue(TEXT("2D grass reaches much further"), F.RadiusM >= 2.f * R::RadiusM && F.Density(F.RadiusM - 1.f) > 0.f);
+	const float FarBudget = F.ExpectedCount();
+	AddInfo(FString::Printf(TEXT("2D grass ring: ~%.0f cards at most"), FarBudget));
+	TestTrue(TEXT("2D grass bounded"), FarBudget > 3000.f && FarBudget < 10000.f);
+	// 6: the sniper patch leaves out what the camera's own patch covers.
+	TestTrue(TEXT("Sniper patch skips the camera's patch"), R::AimSkipNearCameraM > R::FadeStartM && R::AimSkipNearCameraM < R::RadiusM);
 	TestTrue(TEXT("Sniper scope: grass where it points, far away"), R::ScopeReachM >= 200.f);
 	return true;
 }

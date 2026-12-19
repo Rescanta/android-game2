@@ -12,11 +12,12 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   solid 7 m past the boundary): a few real trees in its first metres, then flat tree pictures (`T_TreeCards`, the
   downloaded trees rendered by Blender `tools/art/tree_cards.py`); no hills. Grass: very dense coded tufts only in an 18 m patch round the camera
   (`World/GrassRing`: dense near / sparse far, sinks into the ground at the edge, unlit, wind sway in the vertex
-  shader; through the sniper scope the patch jumps to where it points). Made-up extras: 2-storey dark red brick house
+  shader); a second dense patch where the sniper rifle points whenever it is in hand (ready before aiming); flat 2D
+  grass cards (`SM_GrassCard`, `M_GrassFar`) in a ring out to 45 m, rising where the tufts sink away. Made-up extras: 2-storey dark red brick house
   (enterable, stairs), pier, footpath round the lake. Player can swim.
 - **Enemy: spear creature** (user's concept picture: olive scaly skin, huge eyes, big ears, toothy grin; brown-tinted
   body (`MI_Skin` tint) for contrast with the grass, made 2x thicker than the original slim build, oval feet with toes). Runs at the player at 770 cm/s. Throws one spear, draws a second from its back and fights in melee; keeps running while it attacks, attacks 3x as often as the original timings (wind-ups cut the most: stab 0.05 s, throw 0.1 s). Pulls a
-  surprised wide-eyed face when hit. Headshots x2. Dark outline round body and face (`M_Outline` inverted hulls + `M_FaceOutline`, ~2 px wide at any distance) so it is easy to spot far away; its skin/clothes glow (`CREATURE_GLOW`) and the face picture is shown punchier and self-lit, so colours stay bright whatever the lighting. The face IS the user's picture
+  surprised wide-eyed face when hit. Headshots x2. No dark outlines any more (user removed them; `AEnemyBase::bDrawOutlines`, the `M_Outline` code stays); its skin/clothes glow (`CREATURE_GLOW`) and the face picture is shown punchier and self-lit, so colours stay bright whatever the lighting. The face IS the user's picture
   (`SourceArt/Reference/creature_face.jpg`, cut out by `gen_art.py` -> `T_Face`, warped copy `T_FaceSurprised`) on a
   curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (can't swim).
 - **Menu**: NEW GAME -> straight into the map; creatures spawn on the far side of the lake inside the forest
@@ -24,7 +25,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   only runs below the max): spear creature 3/8/7 s, archer 3/3/30 s, snake 1/2/60 s, giant 1/1/300 s, flyer 1/10/30 s. Death -> menu.
 - **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Grimwing` (winged goblin in denim shorts:
   flyer as is; spear creature + archer use it with wings hidden, arms shortened and nails 0.4x via bone edits) and
-  `SourceArt/Meshy/Titan` (wooden titan = the giant, scaled to its height, club in its right hand). `tools/build-models.sh`
+  `SourceArt/Meshy/Titan` (wooden titan = the giant, scaled to its height, club in its right fist, club head 2.5x).
+  Facing comes from the bind pose heel -> toe. `tools/build-models.sh`
   re-exports each FBX through Blender (`meshy_prep.py`: Interchange rejects Meshy's clip timing) then imports headless
   (`import_models.py` -> `/Game/Models/<Name>/SK_/MI_/A_<Name>_Run`; loaded by name, so `/Game/Models` must stay in
   `DirectoriesToAlwaysCook`, DefaultGame.ini). Posed in C++ by `UCreatureAnimInstance` (clip +
@@ -75,7 +77,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   default) and SDK/NDK/JDK paths
 - `Content/` – assets (.uasset/.umap are Git LFS, see `.gitattributes`)
 - `tools/env.sh` – sourced helper: toolchain env, project vars, `pick_phone` (real phone only: USB
-  preferred, else Wi-Fi via mDNS; sets `ANDROID_SERIAL`), `emulator_serial`, `game_in_focus`
+  preferred, else Wi-Fi: `adb connect` to the IP saved in `Saved/phone-wifi-ip` (on USB it runs
+  `adb tcpip 5555` so the cable can go; lasts until the phone reboots), else mDNS; sets `ANDROID_SERIAL`), `emulator_serial`, `game_in_focus`
 - `tools/build-editor.sh` – compile the editor module (Linux)
 - `tools/test.sh [filter]` – build + run automation tests headless (default filter `AndroidGame2.`)
 - `tools/build-apk.sh [Development|Shipping]` – BuildCookRun -> `build/game.apk`

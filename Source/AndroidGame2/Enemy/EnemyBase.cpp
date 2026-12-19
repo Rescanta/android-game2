@@ -95,7 +95,7 @@ UStaticMeshComponent* AEnemyBase::Part(USceneComponent* Parent, UStaticMesh* Mes
 	}
 	C->RegisterComponent();
 
-	if (OutlineMaterial && Material && OutlinedMaterials.Contains(Material) && WantsOutline(SizeCm))
+	if (bDrawOutlines && OutlineMaterial && Material && OutlinedMaterials.Contains(Material) && WantsOutline(SizeCm))
 	{
 		// Same shape and transform; M_Outline inflates it in the vertex shader, and reversed culling draws only its
 		// back faces, so it shows only as a rim round the part (and round the parts in front of others).

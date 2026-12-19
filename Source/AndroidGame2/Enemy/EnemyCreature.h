@@ -63,6 +63,8 @@ public:
 		return FString::Printf(TEXT("/Game/Models/%s/%s.%s"), ModelName(K), *N, *N);
 	}
 	/** Spear creature and archer: arms this long compared with the model's, fingers and nails this big. */
+	/** The giant's club head, times its original size (user: 2.5x bigger). */
+	static constexpr float ClubHeadScale = 2.5f;
 	static constexpr float ShortArmReach = 0.72f;
 	static constexpr float SmallNailScale = 0.4f;
 	/** Height of the feet above the ground or water below (cm). */
