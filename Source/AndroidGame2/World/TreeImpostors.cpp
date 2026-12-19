@@ -58,47 +58,74 @@ int32 UTreeImpostorComponent::Num3D() const
 
 void UTreeImpostorComponent::Update(const FVector& EyeCm, bool bSniperInHand, const FVector& AimDir)
 {
+	auto Hidden = [](const FTransform& T)
+	{
+		FTransform H = T;
+		H.SetScale3D(T.GetScale3D() * HiddenScale);
+		return H;
+	};
+	if (bFirst)
+	{
+		// Every tree gets its own instance in both layers once; from then on only their sizes change.
+		bFirst = false;
+		TArray<TArray<FTransform>> ModelT, PictureT;
+		ModelT.SetNum(Models.Num());
+		PictureT.SetNum(Pictures.Num());
+		for (FTree& T : Trees)
+		{
+			T.b3D = FTreeImpostorRules::Wants3D(T.Transform.GetLocation() + FVector(0, 0, FTreeImpostorRules::TreeMiddleCm), EyeCm, bSniperInHand, AimDir);
+			if (Models.IsValidIndex(T.Model) && Models[T.Model])
+			{
+				T.ModelInstance = Models[T.Model]->GetInstanceCount() + ModelT[T.Model].Num();
+				ModelT[T.Model].Add(T.b3D ? T.Transform : Hidden(T.Transform));
+			}
+			if (Pictures.IsValidIndex(T.Picture) && Pictures[T.Picture])
+			{
+				T.PictureInstance = Pictures[T.Picture]->GetInstanceCount() + PictureT[T.Picture].Num();
+				PictureT[T.Picture].Add(T.b3D ? Hidden(T.CardTransform) : T.CardTransform);
+			}
+		}
+		for (int32 i = 0; i < Models.Num(); ++i)
+		{
+			if (Models[i] && ModelT[i].Num() > 0) { Models[i]->AddInstances(ModelT[i], false, true, false); }
+		}
+		for (int32 i = 0; i < Pictures.Num(); ++i)
+		{
+			if (Pictures[i] && PictureT[i].Num() > 0) { Pictures[i]->AddInstances(PictureT[i], false, true, false); }
+		}
+		Switched = Trees.Num();
+		return;
+	}
 	TBitArray<> DirtyModel(false, Models.Num());
 	TBitArray<> DirtyPicture(false, Pictures.Num());
+	Switched = 0;
 	for (FTree& T : Trees)
 	{
 		const bool b3D = FTreeImpostorRules::Wants3D(T.Transform.GetLocation() + FVector(0, 0, FTreeImpostorRules::TreeMiddleCm), EyeCm, bSniperInHand, AimDir);
-		if (b3D != T.b3D || bFirst)
+		if (b3D == T.b3D)
 		{
-			T.b3D = b3D;
+			continue;
+		}
+		T.b3D = b3D;
+		++Switched;
+		if (T.ModelInstance != INDEX_NONE)
+		{
+			Models[T.Model]->UpdateInstanceTransform(T.ModelInstance, b3D ? T.Transform : Hidden(T.Transform), true, false, true);
 			DirtyModel[T.Model] = true;
+		}
+		if (T.PictureInstance != INDEX_NONE)
+		{
+			Pictures[T.Picture]->UpdateInstanceTransform(T.PictureInstance, b3D ? Hidden(T.CardTransform) : T.CardTransform, true, false, true);
 			DirtyPicture[T.Picture] = true;
 		}
 	}
-	bFirst = false;
-	TArray<FTransform> Scratch;
 	for (int32 i = 0; i < Models.Num(); ++i)
 	{
-		if (!DirtyModel[i] || !Models[i])
-		{
-			continue;
-		}
-		Scratch.Reset();
-		for (const FTree& T : Trees)
-		{
-			if (T.Model == i && T.b3D) { Scratch.Add(T.Transform); }
-		}
-		Models[i]->ClearInstances();
-		Models[i]->AddInstances(Scratch, false, true, false);
+		if (DirtyModel[i]) { Models[i]->MarkRenderStateDirty(); }
 	}
 	for (int32 i = 0; i < Pictures.Num(); ++i)
 	{
-		if (!DirtyPicture[i] || !Pictures[i])
-		{
-			continue;
-		}
-		Scratch.Reset();
-		for (const FTree& T : Trees)
-		{
-			if (T.Picture == i && !T.b3D) { Scratch.Add(T.CardTransform); }
-		}
-		Pictures[i]->ClearInstances();
-		Pictures[i]->AddInstances(Scratch, false, true, false);
+		if (DirtyPicture[i]) { Pictures[i]->MarkRenderStateDirty(); }
 	}
 }
 

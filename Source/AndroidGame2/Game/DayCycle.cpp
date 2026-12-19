@@ -67,6 +67,11 @@ Codes::FCode Codes::Parse(const FString& Typed)
 		C.Kind = EKind::SkipTime;
 		C.Value = (S.EndsWith(TEXT("5")) ? 5.f : 8.f) * 60.f;
 	}
+	else if (S == TEXT("moneyadd10000"))
+	{
+		C.Kind = EKind::AddMoney;
+		C.Value = 10000.f;
+	}
 	else if (S.StartsWith(TEXT("addhealth10")) && S.Len() > 11)
 	{
 		const FString Num = S.Mid(11);
