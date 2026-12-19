@@ -713,7 +713,7 @@ def build_materials(tx):
 	mesh = material_mesh_tex(tx)
 	material_terrain(tx)
 	material_fog_sheet()
-	material_tree_card(tx)
+	tree_card = material_tree_card(tx)
 	material_sprite(tx)
 	face = material_face(tx)
 	material_grass()
@@ -769,6 +769,8 @@ def build_materials(tx):
 	mt("MI_SpearTip", "T_Rock", 1.0, 0.6, (0.7, 0.7, 0.72, 1))
 	mt("MI_GunMetal", "T_Metal", 1.0, 0.35, (0.12, 0.12, 0.13, 1), metallic=0.9)
 	mt("MI_GunWood", "T_Wood", 1.0, 0.6, (0.9, 0.75, 0.6, 1))
+	# Pictures of dense 5-tree clumps deep in the fog (tools/art/tree_clumps.py), same material as the tree pictures.
+	instance("MI_TreeClumps", tree_card, {"Tex": tx["T_TreeClumps"]})
 	instance("MI_Face", face, {"Tex": tx["T_Face"]})
 	instance("MI_FaceSurprised", face, {"Tex": tx["T_FaceSurprised"]})
 	instance("MI_FaceOutline", face_outline, {"Tex": tx["T_Face"]})

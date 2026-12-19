@@ -137,6 +137,17 @@ bool FLakeForestTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("Trees 4.5 m into the fog are mostly hidden but still show"), Seen > 0.15f && Seen < 0.5f);
 	TestTrue(TEXT("Fog bank is taller than the trees"), FLakeTerrain::FogSolidMetres >= 15.f && FLakeTerrain::FogTopMetres > FLakeTerrain::FogSolidMetres);
+	// Real 3D trees in the first metres of the fog, behind the first sheet's start but clear of the boundary;
+	// the clump pictures stand behind them and in front of the solid sheet.
+	TestTrue(TEXT("3D fog trees stand past the boundary"), FLakeTerrain::FogTreesFrom > 0.f && FLakeTerrain::FogTreesTo > FLakeTerrain::FogTreesFrom);
+	TestTrue(TEXT("3D fog trees stand close together"), FLakeTerrain::FogTreeSpacingMax <= 3.5f);
+	for (const float Row : FLakeTerrain::ClumpRows)
+	{
+		TestTrue(TEXT("Clump pictures stand behind the 3D trees"), Row > FLakeTerrain::FogTreesTo + 0.5f);
+		TestTrue(TEXT("Clump pictures stand in front of the solid fog"), Row < FLakeTerrain::FogDepth - 0.3f);
+	}
+	TestTrue(TEXT("Clump pictures overlap along a row (their trees fill the middle half)"),
+		FLakeTerrain::ClumpSpacingMax < FLakeTerrain::ClumpCardWidth * 0.5f);
 	for (int32 i = 0; i < 180; ++i)
 	{
 		const float Theta = UE_TWO_PI * i / 180.f - UE_PI;
@@ -151,6 +162,38 @@ bool FLakeForestTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Max shore distance ends on the terrain edge"),
 			FMath::IsNearlyEqual(FMath::Max(FMath::Abs(Far.X) / T.HalfX, FMath::Abs(Far.Y) / T.HalfY), 1.f, 0.01f));
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLakeBumpsTest, "AndroidGame2.Lake.BumpyGround", TestFlags)
+bool FLakeBumpsTest::RunTest(const FString& Parameters)
+{
+	// The meadow is bumpy (height changes a few dm within a few metres), but gently enough to walk anywhere;
+	// the yard stays flat.
+	const FLakeTerrain T;
+	float MaxBump = 0.f, MaxSlope = 0.f;
+	for (int32 i = 0; i < 360; ++i)
+	{
+		const float Theta = UE_TWO_PI * i / 360.f - UE_PI;
+		const float S = FMath::Min(T.ShoreWidth(Theta) * 0.6f, 25.f);
+		const FVector2D P = T.PointAt(Theta, S);
+		const FVector2D In = T.InlandNormal(P.X, P.Y);
+		const FVector2D Along(-In.Y, In.X);
+		// Height changes along the shore (no slope from the lake there): bumps.
+		for (const float Step : { 1.5f, 3.f, 6.f })
+		{
+			const FVector2D Q = P + Along * Step;
+			const float D = FMath::Abs(T.Height(Q.X, Q.Y) - T.Height(P.X, P.Y));
+			MaxBump = FMath::Max(MaxBump, D);
+			MaxSlope = FMath::Max(MaxSlope, D / Step);
+		}
+	}
+	AddInfo(FString::Printf(TEXT("Biggest bump %.2f m, steepest %.0f%%"), MaxBump, MaxSlope * 100.f));
+	TestTrue(TEXT("Meadow has bumps"), MaxBump > 0.25f);
+	TestTrue(TEXT("Bumps stay walkable (< 30% slope)"), MaxSlope < 0.3f);
+	const FLakeTerrain::FFrame Yard = T.YardFrame();
+	const FVector2D A = Yard.ToWorld(0.f, 20.f), B = Yard.ToWorld(3.f, 20.f);
+	TestTrue(TEXT("Yard stays flat"), FMath::Abs(T.Height(A.X, A.Y) - T.Height(B.X, B.Y)) < 0.05f);
 	return true;
 }
 

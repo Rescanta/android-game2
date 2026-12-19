@@ -9,11 +9,16 @@ Q="$PROJECT_DIR/SourceArt/ThirdParty/quaternius"
 CARDS="$PROJECT_DIR/SourceArt/Generated/TreeCards"
 blender -b --factory-startup -P "$PROJECT_DIR/tools/art/tree_cards.py" -- "$CARDS" 512 \
 	"$Q"/Pine_{1,2,3,4,5}.glb "$Q"/Tree_{1,2,3,4,5}.glb "$Q"/TwistedTree_{1,2,3,4,5}.glb 2>&1 | grep "\[tree_cards\]" || { echo "tree_cards FAILED"; exit 1; }
+# Pictures of dense clumps of 5 trees for deep in the fog (a few repeated clump pictures, T_TreeClumps).
+CLUMPS="$PROJECT_DIR/SourceArt/Generated/TreeClumps"
+blender -b --factory-startup -P "$PROJECT_DIR/tools/art/tree_clumps.py" -- "$CLUMPS" 512 "$Q" 2>&1 \
+	| grep "\[tree_clumps\]" || { echo "tree_clumps FAILED"; exit 1; }
 # The spear creature (the user's Meshy model) as a flat running picture for far away.
 blender -b --factory-startup -P "$PROJECT_DIR/tools/art/creature_sprite.py" -- "$PROJECT_DIR/SourceArt/Meshy/Grimwing/Grimwing.fbx" \
 	"$PROJECT_DIR/SourceArt/Meshy/Grimwing/T_Grimwing.png" "$PROJECT_DIR/SourceArt/Generated/Textures/T_SpearSprite.png" 256 2>&1 \
 	| grep "\[creature_sprite\]" || { echo "creature_sprite FAILED"; exit 1; }
 python3 "$PROJECT_DIR/tools/art/tree_atlas.py" "$CARDS" "$PROJECT_DIR/SourceArt/Generated/Textures/T_TreeCards.png"
+python3 "$PROJECT_DIR/tools/art/tree_atlas.py" --clumps "$CLUMPS" "$PROJECT_DIR/SourceArt/Generated/Textures/T_TreeClumps.png"
 "$PROJECT_DIR/tools/build-editor.sh" >/dev/null
 LOG="$PROJECT_DIR/Saved/Logs/build-content.log"
 mkdir -p "$(dirname "$LOG")"

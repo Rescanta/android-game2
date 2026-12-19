@@ -129,6 +129,10 @@ float FLakeTerrain::RawHeight(float X, float Y, float S, float Theta) const
 	float H = 0.35f + 0.9f * FMath::SmoothStep(0.f, 14.f, S);
 	// Gentle rolling meadow, never below the shore lip.
 	H += 1.6f * (0.5f + 0.5f * Noise2(X / 70.f, Y / 70.f)) * FMath::SmoothStep(8.f, 30.f, S);
+	// Small bumps all over the land (the yard and house stay flat, YardFlatten); none at the waterline. Bumps are
+	// several grid cells wide (ALakeWorld::GridSpacing 3 m), so they cost no extra terrain triangles.
+	H += BumpMetres * (0.7f * Noise2(X / 13.f + 31.7f, Y / 13.f - 8.3f) + 0.3f * Noise2(X / 7.5f - 4.1f, Y / 7.5f + 17.9f))
+		* FMath::SmoothStep(2.f, 9.f, S);
 	const float Beyond = S - ShoreWidth(Theta);
 	// Beyond the walkable ring the forest floor rises only a little: it is hidden in the fog, and hills would
 	// show through the fading top of the fog bank.

@@ -1,6 +1,6 @@
 #include "Audio/SoundSynth.h"
 
-namespace
+namespace SoundSynthLocal
 {
 	constexpr float Fs = float(SoundSynth::SampleRate);
 
@@ -80,6 +80,7 @@ namespace
 		return B;
 	}
 }
+using namespace SoundSynthLocal;
 
 TArray<int16> SoundSynth::GunShot(EWeapon Weapon)
 {

@@ -556,7 +556,7 @@ void ALakeWorld::BuildVegetation()
 	TMap<UStaticMesh*, TArray<FTransform>> NiceT;
 	TArray<FTransform> TrunkCollideT; // invisible trunks so the player and creatures bump into the trees
 	int32 NiceCount = 0;
-	auto AddNiceTree = [&](const FVector2D& P, int32 Kind)
+	auto AddNiceTree = [&](const FVector2D& P, int32 Kind, bool bCollide = true)
 	{
 		const TArray<TObjectPtr<UStaticMesh>>& Pool = Kind == 0 ? NiceLeafy : (Kind == 1 ? NiceTwisted : NicePine);
 		UStaticMesh* Mesh = Pool[Rng.RandRange(0, Pool.Num() - 1)];
@@ -565,7 +565,10 @@ void ALakeWorld::BuildVegetation()
 		const FQuat Yaw = YawQuat(Rng.FRandRange(0.f, 360.f));
 		const FVector Base = GroundPoint(P, -0.1f);
 		NiceT.FindOrAdd(Mesh).Add(FTransform(Yaw, Base, FVector(Scale)));
-		TrunkCollideT.Add(FTransform(Yaw, Base, FVector(0.35f * Scale, 0.35f * Scale, 3.f)));
+		if (bCollide)
+		{
+			TrunkCollideT.Add(FTransform(Yaw, Base, FVector(0.35f * Scale, 0.35f * Scale, 3.f)));
+		}
 		++NiceCount;
 	};
 
@@ -682,14 +685,6 @@ void ALakeWorld::BuildVegetation()
 					BushT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P, -0.1f), FVector(Rng.FRandRange(1.f, 1.8f))));
 				}
 			}
-			else if (S > Terrain.BoundaryDistance(Theta) + 0.3f && S < Terrain.BoundaryDistance(Theta) + 2.8f)
-			{
-				// A few real trees standing in the first metres of the fog, right by the walkable edge.
-				if (bNice && Rng.FRand() < 0.16f)
-				{
-					AddNiceTree(P, Rng.FRand() < 0.7f ? 2 : 0);
-				}
-			}
 			else if (Beyond < Terrain.BoundaryInset - 1.f && S < Width + Terrain.BoundaryInset - 0.5f)
 			{
 				// Strip between the meadow and the forest wall: a loose row of separate trees and bushes in front of
@@ -711,6 +706,22 @@ void ALakeWorld::BuildVegetation()
 					BushT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P, -0.1f), FVector(Rng.FRandRange(1.4f, 2.4f))));
 				}
 			}
+		}
+	}
+
+	// Real 3D trees in the first metres of the fog, close together all the way round (pictures of tree clumps
+	// stand behind them, BuildForest). Past the boundary nobody reaches them: no trunk collision.
+	if (bNice)
+	{
+		float Theta = -UE_PI + Rng.FRandRange(0.f, 0.02f);
+		while (Theta < UE_PI)
+		{
+			const float SBound = Terrain.BoundaryDistance(Theta);
+			const float D = Rng.FRandRange(FLakeTerrain::FogTreesFrom, FLakeTerrain::FogTreesTo);
+			AddNiceTree(Terrain.PointAt(Theta, SBound + D), Rng.FRand() < 0.72f ? 2 : 0, false);
+			// Metres -> radians along the ring (its local radius here).
+			const float Radius = FMath::Max(Terrain.PointAt(Theta, SBound + D).Size(), 10.f);
+			Theta += Rng.FRandRange(FLakeTerrain::FogTreeSpacingMin, FLakeTerrain::FogTreeSpacingMax) / Radius;
 		}
 	}
 
@@ -820,9 +831,9 @@ void ALakeWorld::BuildForest()
 {
 	// Fog round the map (instead of the old wall of forest + hills): see-through fog sheets standing one behind
 	// the other past the invisible boundary (FLakeTerrain::FogLayerDistance), the last one solid, so things fade
-	// the deeper they stand in the fog and nothing past FogDepth shows. Between the sheets stand flat pictures of
-	// trees (T_TreeCards, rendered from the downloaded tree models by tools/art/tree_cards.py) facing the lake;
-	// a few real trees close to the walkable edge are placed in BuildVegetation.
+	// the deeper they stand in the fog and nothing past FogDepth shows. Real 3D trees stand in the first metres
+	// (BuildVegetation); behind them, between the sheets, flat pictures of dense clumps of 5 trees facing the lake
+	// (T_TreeClumps: 8 pictures rendered from the downloaded tree models by tools/art/tree_clumps.py, repeated).
 	// Sheets and cards are procedural meshes in a few sectors round the lake (the renderer skips the ones behind
 	// the camera). All the fog sheets share one colour, so the order they are drawn in doesn't matter.
 	const int32 Columns = FMath::Max(ForestColumns, 64);
@@ -842,30 +853,34 @@ void ALakeWorld::BuildForest()
 	}
 
 	UMaterialInterface* FogMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_FogSheet.M_FogSheet"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	UMaterialInterface* CardMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_TreeCard.M_TreeCard"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UMaterialInterface* CardMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_TreeClumps.MI_TreeClumps"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!FogMat || !CardMat)
 	{
-		UE_LOG(LogLakeWorld, Warning, TEXT("Missing M_FogSheet / M_TreeCard (run tools/build-content.sh)"));
+		UE_LOG(LogLakeWorld, Warning, TEXT("Missing M_FogSheet / MI_TreeClumps (run tools/build-content.sh)"));
 	}
 
-	// Tree cards: rows between the sheets, trees 2.5-4.5 m apart along each row, random picture from the atlas
-	// (4 x 4 cells: 5 pines, 5 leafy, 5 pink blossom trees; each picture square, the tree's base at the bottom edge).
-	constexpr int32 AtlasX = 4, AtlasY = 4;
-	const float CardRows[] = { 1.7f, 3.2f, 4.7f, 6.2f };
-	struct FCard { float Theta; float D; float Size; int32 Picture; };
+	// Clump pictures: rows between the sheets, overlapping (each picture's trees fill its middle half), a random
+	// picture from the atlas (2 x 4 cells, each 2:1, the trees' base at the bottom edge), never the same one twice
+	// in a row.
+	constexpr int32 AtlasX = 2, AtlasY = 4;
+	static_assert(AtlasX * AtlasY == FLakeTerrain::NumClumpPictures, "T_TreeClumps layout");
+	struct FCard { float Theta; float D; float Scale; int32 Picture; };
 	TArray<FCard> Cards;
 	FRandomStream Rng(Seed + 7);
-	for (const float D : CardRows)
+	for (const float D : FLakeTerrain::ClumpRows)
 	{
-		float Theta = -UE_PI + Rng.FRandRange(0.f, 0.02f);
+		float Theta = -UE_PI + Rng.FRandRange(0.f, 0.05f);
+		int32 Last = INDEX_NONE;
 		while (Theta < UE_PI)
 		{
 			const float SBound = Terrain.BoundaryDistance(Theta);
-			const float Step = Rng.FRandRange(2.5f, 4.5f);
 			// Metres -> radians along this ring (local radius of the ring at this angle).
 			const float Radius = FMath::Max(Terrain.PointAt(Theta, SBound + D).Size(), 10.f);
-			Cards.Add({ Theta, D + Rng.FRandRange(-0.3f, 0.3f), Rng.FRandRange(10.f, 16.f), Rng.FRand() < 0.65f ? Rng.RandRange(0, 4) : Rng.RandRange(5, 9) });
-			Theta += Step / Radius;
+			int32 Picture = Rng.RandRange(0, FLakeTerrain::NumClumpPictures - 2);
+			Picture += Picture >= Last && Last != INDEX_NONE ? 1 : 0;
+			Last = Picture;
+			Cards.Add({ Theta, D + Rng.FRandRange(-0.25f, 0.25f), Rng.FRandRange(0.85f, 1.1f), Picture });
+			Theta += Rng.FRandRange(FLakeTerrain::ClumpSpacingMin, FLakeTerrain::ClumpSpacingMax) / Radius;
 		}
 	}
 
@@ -922,7 +937,7 @@ void ALakeWorld::BuildForest()
 			Generated.Add(Mesh);
 		}
 
-		// Tree cards in this sector.
+		// Clump pictures in this sector.
 		const float Th0 = Thetas[C0];
 		const float Th1 = C1 == Columns ? UE_PI + 1e-3f : Thetas[C1];
 		TArray<FVector> CV, CN;
@@ -938,19 +953,26 @@ void ALakeWorld::BuildForest()
 			const FVector2D P = Terrain.PointAt(Card.Theta, Terrain.BoundaryDistance(Card.Theta) + Card.D);
 			const FVector2D In = Terrain.InlandNormal(P.X, P.Y);
 			const FVector2D Along(-In.Y, In.X);
-			const float G = Terrain.Height(P.X, P.Y) - 0.3f;
-			const float Half = Card.Size * 0.5f;
+			const float Half = FLakeTerrain::ClumpCardWidth * Card.Scale * 0.5f;
+			const float Tall = FLakeTerrain::ClumpCardHeight * Card.Scale;
 			const FVector2D L = P - Along * Half, R = P + Along * Half;
+			// Base on the lowest ground under the picture (bumpy forest floor), so no end floats.
+			float G = Terrain.Height(P.X, P.Y);
+			for (const FVector2D& Q : { L, R, (P + L) * 0.5f, (P + R) * 0.5f })
+			{
+				G = FMath::Min(G, Terrain.Height(Q.X, Q.Y));
+			}
+			G -= 0.3f;
 			const float U0 = float(Card.Picture % AtlasX) / AtlasX, V0 = float(Card.Picture / AtlasX) / AtlasY;
 			const float U1 = U0 + 1.f / AtlasX, V1 = V0 + 1.f / AtlasY;
 			const int32 I = CV.Num();
 			CV.Append({ FVector(L.X * M, L.Y * M, G * M), FVector(R.X * M, R.Y * M, G * M),
-				FVector(L.X * M, L.Y * M, (G + Card.Size) * M), FVector(R.X * M, R.Y * M, (G + Card.Size) * M) });
+				FVector(L.X * M, L.Y * M, (G + Tall) * M), FVector(R.X * M, R.Y * M, (G + Tall) * M) });
 			const FVector N(-In.X, -In.Y, 0.f);
 			CN.Append({ N, N, N, N });
 			// Picture's left edge on the viewer's left (viewer looks inland, so its left is -Along... see shots).
 			CUV.Append({ FVector2D(U0, V1), FVector2D(U1, V1), FVector2D(U0, V0), FVector2D(U1, V0) });
-			// Slight per-tree brightness variation.
+			// Slight per-picture brightness variation.
 			const uint8 Shade = uint8(200 + Rng.RandRange(0, 55));
 			CC.Append({ FColor(Shade, Shade, Shade, 255), FColor(Shade, Shade, Shade, 255), FColor(Shade, Shade, Shade, 255), FColor(Shade, Shade, Shade, 255) });
 			CT.Append({ I, I + 1, I + 2, I + 2, I + 1, I + 3 });
@@ -968,7 +990,7 @@ void ALakeWorld::BuildForest()
 			Generated.Add(Mesh);
 		}
 	}
-	UE_LOG(LogLakeWorld, Log, TEXT("Fog forest: %d fog layers (%d triangles), %d tree pictures"), FLakeTerrain::NumFogLayers, SheetTris, Cards.Num());
+	UE_LOG(LogLakeWorld, Log, TEXT("Fog forest: %d fog layers (%d triangles), %d tree-clump pictures"), FLakeTerrain::NumFogLayers, SheetTris, Cards.Num());
 }
 
 bool ALakeWorld::IsGrassSpot(const FVector2D& P) const

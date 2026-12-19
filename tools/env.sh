@@ -9,13 +9,16 @@ export GRADLE_USER_HOME="$HOME/.gradle-unreal"
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The main checkout (on branch main). Differs from PROJECT_DIR inside a thread's git worktree; per-machine
+# state shared by all worktrees (phone Wi-Fi IP, phone lock) lives in its Saved/.
+MAIN_DIR="$(cd "$(dirname "$(git -C "$PROJECT_DIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || echo "$PROJECT_DIR/.git")")" && pwd)"
 PROJECT_NAME=AndroidGame2
 UPROJECT="$PROJECT_DIR/$PROJECT_NAME.uproject"
 PACKAGE=com.tom.androidgame2
 UBT_BUILD="$UE_ROOT/Engine/Build/BatchFiles/Linux/Build.sh"
 RUNUAT="$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh"
 EDITOR_CMD="$UE_ROOT/Engine/Binaries/Linux/UnrealEditor-Cmd"
-export PROJECT_DIR PROJECT_NAME UPROJECT PACKAGE UBT_BUILD RUNUAT EDITOR_CMD
+export PROJECT_DIR MAIN_DIR PROJECT_NAME UPROJECT PACKAGE UBT_BUILD RUNUAT EDITOR_CMD
 
 # Real phones only (the emulator shows up as emulator-NNNN and is never picked).
 _list_phones() { adb devices | awk 'NR>1 && $2=="device" && $1 !~ /^emulator-/ {print $1}'; }
@@ -32,7 +35,7 @@ pick_phone() {
 	adb start-server >/dev/null 2>&1
 	local phones
 	phones=$(_list_phones)
-	local ipfile="$PROJECT_DIR/Saved/phone-wifi-ip"
+	local ipfile="$MAIN_DIR/Saved/phone-wifi-ip"
 	if [ -z "$phones" ] && [ -s "$ipfile" ]; then
 		# Plain ADB over Wi-Fi (adb tcpip 5555, set up below while on USB; lasts until the phone reboots).
 		timeout 5 adb connect "$(cat "$ipfile"):5555" >/dev/null 2>&1

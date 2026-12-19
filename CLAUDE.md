@@ -9,8 +9,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   in a cage, white hydrangeas, wooden tripod, planks, stone-lined bank) + the whole lake around it (natural egg shape, ~111 x 85 m radii with bays; map 564 x 600 m). Grass ring
   walkable all the way round (forest kept >= 30 m from the water, unlike the video's far shore), invisible boundary
   at the edge, past it a FOG bank (`FLakeTerrain::FogLayer*`: see-through unlit sheets one behind the other, the last
-  solid 7 m past the boundary): a few real trees in its first metres, then flat tree pictures (`T_TreeCards`, the
-  downloaded trees rendered by Blender `tools/art/tree_cards.py`); no hills. Meadow trees too are 3D only within 50 m or
+  solid 7 m past the boundary): a close row of real 3D trees in its first 0.4-3.6 m, behind them overlapping pictures of
+  dense 5-tree clumps (`T_TreeClumps`: 8 pictures, repeated, never one picture per tree; Blender `tools/art/tree_clumps.py`,
+  `FLakeTerrain::ClumpRows`); no hills. Bumpy ground (`FLakeTerrain::BumpMetres`, yard flat; no extra triangles). Trees are 3D only within 50 m or
   where the sniper rifle points (`World/TreeImpostors`), crossed pictures (`SM_TreeCard_<n>`) elsewhere. Grass: very dense coded tufts only in an 18 m patch round the camera
   (`World/GrassRing`: dense near / sparse far, sinks into the ground at the edge, unlit, wind sway in the vertex
   shader); a second dense patch where the sniper rifle points whenever it is in hand (ready before aiming); flat 2D
@@ -60,16 +61,26 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   one mesh per tree, 512 px textures, LODs on import; leafy + pink blossom on the meadow, pines in front of the forest).
 
 ## Workflow (user's preferences)
-Branches: `main` = always the runnable game (what is on the phone); `dev` = work in progress. Work and commit
-on `dev`; never commit directly to `main`.
-1. Make the change; `tools/test.sh` must pass (add/adjust automation tests for new behavior).
-2. Commit on `dev` (pre-commit hook runs tests when Source/Config/uproject changed), then `git push`
-   (remote `origin` = GitHub). The commit SUBJECT is shown in the game as the build's feature name
-   (menu: last 3, HUD: latest), so write it as a short feature name.
-3. At the END of a task, push the finished build to the real phone ONCE: `tools/run-on-phone.sh`.
-   Don't screenshot/tap the phone otherwise. Once it runs on the phone, merge `dev` into `main` (about as
-   often as the phone is updated) and push both. `tools/stamp-build.sh` ignores merge commits and commits that
-   don't touch the game when picking the in-game feature names, so a normal merge is fine.
+Branches: `main` = always the runnable game (what is on the phone; the main checkout
+`~/Code/android-game2` stays on it); `dev` = finished work landed but maybe not yet on the phone; every thread
+works on its own branch in its own git worktree (T3 Code: project default "worktree", branch `t3code/...`
+under `~/.t3/worktrees/`; set up by `tools/worktree-setup.sh`). Never commit directly to `main` or `dev`.
+Thread branches are never pushed (a global hook refuses `t3code/*`); only `dev` and `main` go to GitHub.
+1. Make the change; `tools/test.sh` must pass (add/adjust automation tests for new behavior). A new worktree
+   compiles the game module from scratch on its first build.
+2. Commit on the thread branch (pre-commit hook runs tests when Source/Config/uproject changed). The commit
+   SUBJECT is shown in the game as the build's feature name (menu: last 3, HUD: latest), so write it as a
+   short feature name. `tools/stamp-build.sh` skips merge commits and commits that don't touch the game.
+3. At the END of a task, ONCE: `tools/ship.sh`. It merges the latest `dev` in (other threads' work; on a
+   conflict: resolve, `git commit --no-edit`, rerun), re-runs the tests if that brought code, moves `dev`
+   to it and pushes, builds + installs on the real phone (`tools/run-on-phone.sh`, one phone install at a time),
+   then moves `main` and pushes. `--no-phone` stops after `dev`. Don't screenshot/tap the phone otherwise.
+4. Clean-up is automatic: `tools/cleanup-worktrees.sh` (systemd user timer every 3 h, installed by
+   `tools/install-cleanup-timer.sh`, and after each ship) removes worktrees merged into `dev` once idle 6 h,
+   and unmerged clean ones idle 14 days (branch kept); never dirty or in-use ones. Merged leftover branches
+   are deleted.
+- If a thread runs in the main checkout instead (local mode), it is on `main`: create a branch first
+  (`git switch -c work/<name>`), then the same steps.
 
 ## Testing without disturbing the user
 - NEVER open a visible window yourself: no plain `UnrealEditor`, no `tools/editor.sh` (that one is for the
@@ -92,13 +103,15 @@ on `dev`; never commit directly to `main`.
   `com.tom.androidgame2`, min SDK 26, target 36, arm64, Vulkan + GLES, data inside the APK, landscape by
   default) and SDK/NDK/JDK paths
 - `Content/` – assets (.uasset/.umap are Git LFS, see `.gitattributes`)
-- `tools/env.sh` – sourced helper: toolchain env, project vars, `pick_phone` (real phone only: USB
+- `tools/env.sh` – sourced helper: toolchain env, project vars, `MAIN_DIR` (main checkout, shared `Saved/` state), `pick_phone` (real phone only: USB
   preferred, else Wi-Fi: `adb connect` to the IP saved in `Saved/phone-wifi-ip` (on USB it runs
   `adb tcpip 5555` so the cable can go; lasts until the phone reboots), else mDNS; sets `ANDROID_SERIAL`), `emulator_serial`, `game_in_focus`
 - `tools/build-editor.sh` – compile the editor module (Linux)
 - `tools/test.sh [filter]` – build + run automation tests headless (default filter `AndroidGame2.`)
 - `tools/build-apk.sh [Development|Shipping]` – BuildCookRun -> `build/game.apk`
 - `tools/run-on-phone.sh` – build APK, install, launch on the real phone
+- `tools/ship.sh [--no-phone]`, `tools/worktree-setup.sh`, `tools/cleanup-worktrees.sh [--dry-run]`,
+  `tools/install-cleanup-timer.sh` – parallel-thread workflow (see Workflow)
 - `tools/phone-logs.sh` – follow `UE` logcat output; `tools/phone-screenshot.sh OUT.png` (only when asked)
 - `tools/editor.sh` – opens the editor for the user (window!)
 - `tools/play-pc.sh [-touchui]` – plays the game in a desktop window for the user (window! never run it yourself)

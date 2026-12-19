@@ -41,7 +41,7 @@ void UTreeImpostorComponent::Init(const TArray<UInstancedStaticMeshComponent*>& 
 	Models.Reset();
 	Pictures.Reset();
 	for (UInstancedStaticMeshComponent* Model : InModels) { Models.Add(Model); }
-	for (UInstancedStaticMeshComponent* P : InPictures) { Pictures.Add(P); }
+	for (UInstancedStaticMeshComponent* Picture : InPictures) { Pictures.Add(Picture); }
 	Trees = MoveTemp(InTrees);
 	bFirst = true;
 }

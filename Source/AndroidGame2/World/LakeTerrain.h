@@ -68,6 +68,25 @@ struct ANDROIDGAME2_API FLakeTerrain
 	/** Fog sheets are solid up to this height above the ground, then fade out up to FogTopMetres. */
 	static constexpr float FogSolidMetres = 16.f;
 	static constexpr float FogTopMetres = 30.f;
+	/**
+	 * Trees in the fog: real 3D trees (downloaded models, drawn as pictures only when far away) stand between
+	 * FogTreesFrom and FogTreesTo metres past the boundary, every FogTreeSpacing* metres along it; behind them,
+	 * rows of pictures of dense 5-tree clumps (T_TreeClumps, tools/art/tree_clumps.py: 8 pictures, each framing
+	 * ClumpCardWidth x ClumpCardHeight metres) at ClumpRows metres, ClumpSpacing* metres apart (they overlap).
+	 */
+	static constexpr float FogTreesFrom = 0.4f;
+	static constexpr float FogTreesTo = 3.6f;
+	static constexpr float FogTreeSpacingMin = 1.8f;
+	static constexpr float FogTreeSpacingMax = 3.f;
+	static constexpr int32 NumClumpRows = 2;
+	static constexpr float ClumpRows[NumClumpRows] = { 4.6f, 6.2f };
+	static constexpr int32 NumClumpPictures = 8;
+	static constexpr float ClumpCardWidth = 32.f;
+	static constexpr float ClumpCardHeight = 16.f;
+	static constexpr float ClumpSpacingMin = 8.f;
+	static constexpr float ClumpSpacingMax = 12.f;
+	/** Height of the small bumps on the land (metres, roughly +-; Perlin noise peaks near 1). */
+	static constexpr float BumpMetres = 0.55f;
 	/** Shore distance of the boundary (the walkable edge) at angle Theta. */
 	float BoundaryDistance(float Theta) const { return ShoreWidth(Theta) + BoundaryInset; }
 

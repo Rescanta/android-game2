@@ -100,7 +100,7 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 	}
 	AddInfo(FString::Printf(TEXT("%d instances always drawn, %d close-up only, %d grass round the camera"), Instances, NearInstances, RingInstances));
 	TestTrue(TEXT("Instance count stays within the phone budget"), Instances < 5000);
-	// Fog round the map: see-through sheets + flat tree pictures (procedural meshes), no forest wall.
+	// Fog round the map: see-through sheets + pictures of tree clumps (procedural meshes), no forest wall.
 	int32 FogMeshes = 0, CardMeshes = 0;
 	TArray<UProceduralMeshComponent*> PMCs;
 	Lake->GetComponents(PMCs);
@@ -108,10 +108,10 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 	{
 		const FString Mat = GetNameSafe(PMC->GetMaterial(0));
 		FogMeshes += Mat == TEXT("M_FogSheet");
-		CardMeshes += Mat == TEXT("M_TreeCard");
+		CardMeshes += Mat == TEXT("MI_TreeClumps");
 	}
 	TestTrue(TEXT("Fog sheets all round the map (tools/build-content.sh)"), FogMeshes >= 8);
-	TestTrue(TEXT("Tree pictures in the fog"), CardMeshes >= 8);
+	TestTrue(TEXT("Tree-clump pictures in the fog"), CardMeshes >= 8);
 	// Far trees are pictures (the 3D models only near the camera, here the spawn, or where the sniper points).
 	if (TestNotNull(TEXT("Tree 3D/2D swapper exists"), Lake->GetTreeSwap()))
 	{

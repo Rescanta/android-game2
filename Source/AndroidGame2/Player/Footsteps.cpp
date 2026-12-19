@@ -1,6 +1,6 @@
 #include "Player/Footsteps.h"
 
-namespace
+namespace FootstepsLocal
 {
 	/** Simple one-pole filters and envelopes for the step synthesis. */
 	struct FOnePole
@@ -18,6 +18,7 @@ namespace
 
 TArray<int16> Footsteps::Synthesize(ESurface Surface, int32 Variant)
 {
+	using namespace FootstepsLocal;
 	FRandomStream Rng(1000 * int32(Surface) + Variant + 7);
 	const float Pitch = Rng.FRandRange(0.88f, 1.12f);
 	float Seconds = 0.2f;
