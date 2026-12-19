@@ -41,7 +41,9 @@ struct ANDROIDGAME2_API FGrassPatchSpec
 /**
  * "Looks like a meadow everywhere, but grass only exists round the camera": the rules of the dense 3D grass patch
  * that follows the camera (plain C++, unit tested).
- *  - grass only exists within RadiusM of the camera, generated in CellM cells as you walk (and cached),
+ *  - grass only exists within RadiusM of a point AheadM in front of the camera (so it reaches further ahead
+ *    than behind: the tufts sink away 18-23 m in front, 8-13 m behind), generated in CellM cells as you walk
+ *    or turn (and cached),
  *  - dense up close, thinner further out (tufts there are bigger, so it still reads as full),
  *  - over the last FadeM the material sinks tufts into the ground, so the edge melts away instead of popping,
  *  - with the sniper rifle in hand a second patch lies where it points (even before aiming), so the zoomed-in
@@ -50,9 +52,17 @@ struct ANDROIDGAME2_API FGrassPatchSpec
  */
 struct ANDROIDGAME2_API FGrassRingRules
 {
-	static constexpr float RadiusM = 18.f;
+	static constexpr float RadiusM = 18.5f;
 	static constexpr float FadeM = 5.f;
 	static constexpr float CellM = 6.f;
+	/** The patch (and the 2D ring round it) is centred this far in front of the camera, along the ground. */
+	static constexpr float AheadM = 5.f;
+	/** Centre of the camera's patches (world cm) for this eye position and view direction. */
+	static FVector PatchCenter(const FVector& EyeCm, const FVector& ViewDir)
+	{
+		const FVector Fwd = FVector(ViewDir.X, ViewDir.Y, 0.f).GetSafeNormal();
+		return EyeCm + Fwd * AheadM * 100.f;
+	}
 	/** Full density within this distance. */
 	static constexpr float NearM = 6.f;
 	/** Tufts per square metre up close, and at the edge of the patch. */
@@ -67,7 +77,7 @@ struct ANDROIDGAME2_API FGrassRingRules
 	static constexpr float FadeStartM = FadeEndM - FadeM;
 	/** The sniper's patch lies where the rifle points (up to this far). */
 	static constexpr float ScopeReachM = 400.f;
-	/** The sniper's patch leaves out what the camera's own patch already covers (it fades out from FadeStartM). */
+	/** The sniper's patch leaves out what the camera's own patch (round PatchCenter) already covers (it fades out from FadeStartM). */
 	static constexpr float AimSkipNearCameraM = FadeStartM + FadeM * 0.5f;
 
 	static FGrassPatchSpec Spec();
