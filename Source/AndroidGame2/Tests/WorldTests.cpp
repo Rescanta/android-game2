@@ -94,7 +94,18 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 	}
 	AddInfo(FString::Printf(TEXT("%d instances always drawn, %d close-up only, %d grass round the camera"), Instances, NearInstances, RingInstances));
 	TestTrue(TEXT("Instance count stays within the phone budget"), Instances < 5000);
-	TestTrue(TEXT("There is close-up detail"), NearInstances > 1000);
+	// Fog round the map: see-through sheets + flat tree pictures (procedural meshes), no forest wall.
+	int32 FogMeshes = 0, CardMeshes = 0;
+	TArray<UProceduralMeshComponent*> PMCs;
+	Lake->GetComponents(PMCs);
+	for (const UProceduralMeshComponent* PMC : PMCs)
+	{
+		const FString Mat = GetNameSafe(PMC->GetMaterial(0));
+		FogMeshes += Mat == TEXT("M_FogSheet");
+		CardMeshes += Mat == TEXT("M_TreeCard");
+	}
+	TestTrue(TEXT("Fog sheets all round the map (tools/build-content.sh)"), FogMeshes >= 8);
+	TestTrue(TEXT("Tree pictures in the fog"), CardMeshes >= 8);
 	TestTrue(TEXT("Meadow and forest-edge trees are the downloaded models"), NiceTrees > 50);
 	// Grass: only a patch round the camera (here: the player spawn) exists, within its budget.
 	TestNotNull(TEXT("Grass patch exists (tools/build-content.sh)"), Lake->GetGrassRing());

@@ -7,8 +7,10 @@ Never published to a store. Same phone and workflow as `~/Code/android-game` (Re
 Single-player first-person shooter, landscape, touch first. Size budget: ideally < 400 MB (more is OK).
 - **Map `Lake`** (only map so far): built from the user's reference video (sunny yard on a lake shore: IBC tank
   in a cage, white hydrangeas, wooden tripod, planks, stone-lined bank) + the whole lake around it (natural egg shape, ~111 x 85 m radii with bays; map 564 x 600 m). Grass ring
-  walkable all the way round (forest kept >= 30 m from the water, unlike the video's far shore), dense forest
-  + invisible boundary at the edge, forested hills behind. Grass: very dense coded tufts only in an 18 m patch round the camera
+  walkable all the way round (forest kept >= 30 m from the water, unlike the video's far shore), invisible boundary
+  at the edge, past it a FOG bank (`FLakeTerrain::FogLayer*`: see-through unlit sheets one behind the other, the last
+  solid 7 m past the boundary): a few real trees in its first metres, then flat tree pictures (`T_TreeCards`, the
+  downloaded trees rendered by Blender `tools/art/tree_cards.py`); no hills. Grass: very dense coded tufts only in an 18 m patch round the camera
   (`World/GrassRing`: dense near / sparse far, sinks into the ground at the edge, unlit, wind sway in the vertex
   shader; through the sniper scope the patch jumps to where it points). Made-up extras: 2-storey dark red brick house
   (enterable, stairs), pier, footpath round the lake. Player can swim.
@@ -24,7 +26,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   flyer as is; spear creature + archer use it with wings hidden, arms shortened and nails 0.4x via bone edits) and
   `SourceArt/Meshy/Titan` (wooden titan = the giant, scaled to its height, club in its right hand). `tools/build-models.sh`
   re-exports each FBX through Blender (`meshy_prep.py`: Interchange rejects Meshy's clip timing) then imports headless
-  (`import_models.py` -> `/Game/Models/<Name>/SK_/MI_/A_<Name>_Run`). Posed in C++ by `UCreatureAnimInstance` (clip +
+  (`import_models.py` -> `/Game/Models/<Name>/SK_/MI_/A_<Name>_Run`; loaded by name, so `/Game/Models` must stay in
+  `DirectoriesToAlwaysCook`, DefaultGame.ini). Posed in C++ by `UCreatureAnimInstance` (clip +
   per-bone edits, no AnimBP); outline = follower mesh with `M_SkinOutline`; hitboxes = physics asset. Without the
   assets the creatures fall back to the primitive bodies below.
 - **Other enemies** (`AEnemyBase`: health, headshots, hitboxes, outlines, lake route; brains in `Enemy/EnemyBrains`):
@@ -36,7 +39,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Weapons** (`Player/Weapons.h`, plain C++ + tests): carry 4 (start: pistol, SHOCK electricity gun = wide cone
   zapping every creature in it, shotgun, knife). Near the spawn lie a sniper rifle (scope) and a red BLASTER
   (explosive, knocks the shooter ~5 m back / up when aiming down): walk up -> big TAKE button -> it replaces the
-  weapon in hand, the old one is left there (`AWeaponPickup`). AIM toggles zoom. Player walks 770 cm/s (as fast as the spear creature runs).
+  weapon in hand, the old one is left there (`AWeaponPickup`). AIM toggles zoom. Player walks 770 cm/s (as fast as the spear creature runs), 240 health.
 - Controls: floating left stick, drag to look, FIRE (drag also aims) / JUMP / R / SWAP / AIM buttons, TAKE when near a
   weapon; WASD+mouse (Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
   Quaternius "Stylized Nature MegaKit" (CC0, `SourceArt/ThirdParty/quaternius/*.glb` in LFS -> `tools/art/thirdparty_trees.py`:
@@ -86,8 +89,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - `tools/build-content.sh` – regenerate procedural art + rebuild `/Game/Lake` and `/Game/Maps/Lake` (headless)
 - `tools/shots.sh [-touchui] [-mobileperf]` – offscreen screenshot set (mobile renderer; `-mobileperf` = phone render settings) into `Saved/Screenshots/LinuxEditor/`
 - Source: `World/` (FLakeTerrain = pure map math; ALakeWorld builds terrain/forest/yard/house/boundary at load,
-  nothing generated is saved in the map; the dense forest is ONE procedural mesh (wall of crowns + canopy over the
-  hills, 8 sectors for culling), only meadow trees/bushes/rocks are instances: 26k instances lagged badly on the
+  nothing generated is saved in the map; the fog sheets and tree pictures are procedural meshes (8 sectors for
+  culling; terrain chunks hidden in the fog aren't built), only meadow trees/bushes/rocks are instances: 26k instances lagged badly on the
   phone, `Lake.GroundCollision` asserts < 5000), `Player/` (character, Weapons rules, WeaponModels (primitives,
   shared by view model + pickups), WeaponPickup, touch controls, controller),
   `Enemy/` (FCreatureBrain state machine, EnemyNav around the lake, creature body/animation, spear),

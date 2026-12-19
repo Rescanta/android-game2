@@ -56,16 +56,20 @@ struct ANDROIDGAME2_API FLakeTerrain
 	float MaxShoreDistance(float Theta) const;
 
 	/**
-	 * Shore distance of the solid forest wall (one mesh all round the lake), just behind the invisible boundary
-	 * so the player can never walk into it.
+	 * Fog round the map: the forest past the invisible boundary stands in a fog bank that hides everything
+	 * FogDepth metres past the boundary (a few real trees close to the walkable area, flat tree pictures further
+	 * in). FogLayers = metres past the boundary of the see-through fog sheets and how much each hides; the last
+	 * one (at FogDepth) is solid.
 	 */
-	float ForestWallDistance(float Theta) const { return ShoreWidth(Theta) + BoundaryInset + ForestWallGap; }
-	static constexpr float ForestWallGap = 0.9f;
-	/**
-	 * Height (metres above the ground) of the forest canopy at (X, Y): a field of round tree crowns.
-	 * OutShade (optional) is 0 in the gaps between crowns and 1 on their tops.
-	 */
-	static float CanopyHeight(float X, float Y, float* OutShade = nullptr);
+	static constexpr float FogDepth = 7.f;
+	static constexpr int32 NumFogLayers = 5;
+	static constexpr float FogLayerDistance[NumFogLayers] = { 1.f, 2.5f, 4.f, 5.5f, FogDepth };
+	static constexpr float FogLayerOpacity[NumFogLayers] = { 0.3f, 0.35f, 0.45f, 0.6f, 1.f };
+	/** Fog sheets are solid up to this height above the ground, then fade out up to FogTopMetres. */
+	static constexpr float FogSolidMetres = 16.f;
+	static constexpr float FogTopMetres = 30.f;
+	/** Shore distance of the boundary (the walkable edge) at angle Theta. */
+	float BoundaryDistance(float Theta) const { return ShoreWidth(Theta) + BoundaryInset; }
 
 	/**
 	 * Ground material weights: R = gravel/sand (shore), G = rock (unused for now),

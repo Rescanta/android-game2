@@ -203,38 +203,38 @@ def material_world_tex(textures):
 	return m
 
 
-def material_forest(textures):
-	"""The one-mesh forest: box-mapped leaves, vertex colour R = shade (dark between crowns and low on the wall),
-	G = colour variation (yellow-green .. deep green)."""
-	m = new_asset("M_Forest", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
-	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1400, 0)
-	nrm = expr(m, unreal.MaterialExpressionVertexNormalWS, -1400, 150)
-	uv = custom(m, "float3 n = abs(N);\n"
-		"float2 uv = (n.z >= n.x && n.z >= n.y) ? P.xy : ((n.x >= n.y) ? P.yz : P.xz);\n"
-		"return uv / 260.0;",
-		["P", "N"], unreal.CustomMaterialOutputType.CMOT_FLOAT2, -1100, 100)
-	connect(wp, "", uv, "P")
-	connect(nrm, "", uv, "N")
-	tex = tex_param(m, "Tex", textures["T_Leaves"], -800, 0)
-	connect(uv, "", tex, "UVs")
-	vc = expr(m, unreal.MaterialExpressionVertexColor, -1100, 500)
-	ta = vector(m, "TintA", (0.17, 0.32, 0.07, 1), -800, 300)
-	tb = vector(m, "TintB", (0.07, 0.17, 0.04, 1), -800, 450)
-	lerp = expr(m, unreal.MaterialExpressionLinearInterpolate, -500, 350)
-	connect(ta, "", lerp, "A")
-	connect(tb, "", lerp, "B")
-	connect(vc, "G", lerp, "Alpha")
-	shade = custom(m, "return 0.15 + 0.85 * S;", ["S"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, -800, 600)
-	connect(vc, "R", shade, "S")
-	mul = expr(m, unreal.MaterialExpressionMultiply, -300, 100)
-	connect(tex, "RGB", mul, "A")
-	connect(lerp, "", mul, "B")
-	mul2 = expr(m, unreal.MaterialExpressionMultiply, -150, 200)
-	connect(mul, "", mul2, "A")
-	connect(shade, "", mul2, "B")
-	mel.connect_material_property(mul2, "", unreal.MaterialProperty.MP_BASE_COLOR)
-	rough = expr(m, unreal.MaterialExpressionConstant, -150, 400, r=0.9)
-	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+def material_fog_sheet():
+	"""Fog round the map: see-through sheets standing one behind the other (C++ BuildForest). UNLIT, one flat
+	colour (the hazy sky at the horizon), how much each part hides = vertex colour alpha (fades out at the top)."""
+	m = new_asset("M_FogSheet", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+	m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+	m.set_editor_property("two_sided", True)
+	color = vector(m, "FogColor", (0.16, 0.18, 0.2, 1), -500, 0)
+	mel.connect_material_property(color, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	vc = expr(m, unreal.MaterialExpressionVertexColor, -500, 200)
+	mel.connect_material_property(vc, "A", unreal.MaterialProperty.MP_OPACITY)
+	mel.recompile_material(m)
+	return m
+
+
+def material_tree_card(textures):
+	"""Flat tree pictures in the fog (T_TreeCards atlas): alpha-masked, UNLIT (the picture already has its light),
+	x Bright x vertex colour (per-tree brightness)."""
+	m = new_asset("M_TreeCard", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+	m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+	m.set_editor_property("two_sided", True)
+	m.set_editor_property("opacity_mask_clip_value", 0.4)
+	tex = tex_param(m, "Tex", textures["T_TreeCards"], -900, 0)
+	bright = scalar(m, "Bright", 0.25, -900, 250)
+	vc = expr(m, unreal.MaterialExpressionVertexColor, -900, 400)
+	mul = custom(m, "return T * B * V;", ["T", "B", "V"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -500, 100)
+	connect(tex, "RGB", mul, "T")
+	connect(bright, "", mul, "B")
+	connect(vc, "RGB", mul, "V")
+	mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
 	mel.recompile_material(m)
 	return m
 
@@ -629,7 +629,8 @@ def build_materials(tx):
 	world = material_world_tex(tx)
 	mesh = material_mesh_tex(tx)
 	material_terrain(tx)
-	material_forest(tx)
+	material_fog_sheet()
+	material_tree_card(tx)
 	face = material_face(tx)
 	material_grass()
 	material_water(tx)

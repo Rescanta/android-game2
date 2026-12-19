@@ -124,29 +124,33 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLakeForestTest, "AndroidGame2.Lake.Forest", Te
 bool FLakeForestTest::RunTest(const FString& Parameters)
 {
 	const FLakeTerrain T;
+	TestEqual(TEXT("Fog hides everything 7 m past the boundary"), FLakeTerrain::FogLayerDistance[FLakeTerrain::NumFogLayers - 1], 7.f);
+	TestEqual(TEXT("Last fog sheet is solid"), FLakeTerrain::FogLayerOpacity[FLakeTerrain::NumFogLayers - 1], 1.f);
+	float Seen = 1.f;
+	for (int32 L = 0; L < FLakeTerrain::NumFogLayers; ++L)
+	{
+		TestTrue(TEXT("Fog sheets stand one behind the other"), L == 0 || FLakeTerrain::FogLayerDistance[L] > FLakeTerrain::FogLayerDistance[L - 1]);
+		if (FLakeTerrain::FogLayerDistance[L] < 4.5f)
+		{
+			Seen *= 1.f - FLakeTerrain::FogLayerOpacity[L];
+		}
+	}
+	TestTrue(TEXT("Trees 4.5 m into the fog are mostly hidden but still show"), Seen > 0.15f && Seen < 0.5f);
+	TestTrue(TEXT("Fog bank is taller than the trees"), FLakeTerrain::FogSolidMetres >= 15.f && FLakeTerrain::FogTopMetres > FLakeTerrain::FogSolidMetres);
 	for (int32 i = 0; i < 180; ++i)
 	{
 		const float Theta = UE_TWO_PI * i / 180.f - UE_PI;
-		const float Wall = T.ForestWallDistance(Theta);
-		const FVector2D P = T.PointAt(Theta, Wall);
-		TestNearlyEqual(TEXT("PointAt lands at the asked shore distance"), T.ShoreDistance(P.X, P.Y), Wall, 0.05f);
-		TestTrue(TEXT("Forest wall is behind the invisible boundary"), T.DistanceInsideBoundary(P.X, P.Y) < -0.5f);
-		TestTrue(TEXT("Forest wall is >= 30 m from the water"), Wall >= 30.f);
+		const float Fog = T.BoundaryDistance(Theta) + FLakeTerrain::FogLayerDistance[0];
+		const FVector2D P = T.PointAt(Theta, Fog);
+		TestNearlyEqual(TEXT("PointAt lands at the asked shore distance"), T.ShoreDistance(P.X, P.Y), Fog, 0.05f);
+		TestTrue(TEXT("Fog starts behind the invisible boundary"), T.DistanceInsideBoundary(P.X, P.Y) < -0.5f);
+		TestTrue(TEXT("Fog is >= 30 m from the water"), Fog >= 30.f);
+		const FVector2D Deep = T.PointAt(Theta, T.BoundaryDistance(Theta) + FLakeTerrain::FogDepth);
+		TestTrue(TEXT("No hills poking out of the fog"), T.Height(Deep.X, Deep.Y) < 6.f);
 		const FVector2D Far = T.PointAt(Theta, T.MaxShoreDistance(Theta));
 		TestTrue(TEXT("Max shore distance ends on the terrain edge"),
 			FMath::IsNearlyEqual(FMath::Max(FMath::Abs(Far.X) / T.HalfX, FMath::Abs(Far.Y) / T.HalfY), 1.f, 0.01f));
 	}
-	float MinH = 1e9f, MaxH = -1e9f;
-	for (int32 i = 0; i < 2000; ++i)
-	{
-		float Shade = -1.f;
-		const float H = FLakeTerrain::CanopyHeight(i * 0.73f - 300.f, i * 0.41f + 17.f, &Shade);
-		MinH = FMath::Min(MinH, H);
-		MaxH = FMath::Max(MaxH, H);
-		TestTrue(TEXT("Crown shade is 0..1"), Shade >= 0.f && Shade <= 1.f);
-	}
-	TestTrue(TEXT("Canopy is tree height (6..20 m)"), MinH >= 6.f && MaxH <= 20.f);
-	TestTrue(TEXT("Canopy is bumpy (separate crowns)"), MaxH - MinH > 4.f);
 	return true;
 }
 

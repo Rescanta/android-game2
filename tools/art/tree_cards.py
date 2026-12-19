@@ -1,0 +1,61 @@
+"""Blender (headless): render the downloaded trees (Quaternius MegaKit .glb) as flat pictures for the far trees in
+the fog round the map ("tree cards"). Each tree is rendered from the front with an orthographic camera, lit from
+the lake side, on a transparent background, its height filling the square picture (base at the bottom edge).
+  blender -b --factory-startup -P tree_cards.py -- OUT_DIR SIZE TREE.glb...
+Writes OUT_DIR/card_<n>.png in the order given.
+"""
+import math
+import os
+import sys
+
+import bpy
+from mathutils import Vector
+
+args = sys.argv[sys.argv.index("--") + 1:]
+out_dir, size, trees = args[0], int(args[1]), args[2:]
+os.makedirs(out_dir, exist_ok=True)
+
+for n, path in enumerate(trees):
+	bpy.ops.wm.read_factory_settings(use_empty=True)
+	bpy.ops.import_scene.gltf(filepath=path)
+	meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+	pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+	lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+	hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+	height = hi.z - lo.z
+	width = max(hi.x - lo.x, hi.y - lo.y)
+	extent = max(height, width) * 1.02
+	cx, cy = (lo.x + hi.x) / 2, (lo.y + hi.y) / 2
+	scene = bpy.context.scene
+	cam_data = bpy.data.cameras.new("Cam")
+	cam_data.type = "ORTHO"
+	cam_data.ortho_scale = extent
+	cam = bpy.data.objects.new("Cam", cam_data)
+	scene.collection.objects.link(cam)
+	# Looking along +Y (front view), picture bottom = tree base.
+	cam.location = (cx, cy - 100.0, lo.z + extent / 2)
+	cam.rotation_euler = (math.radians(90), 0, 0)
+	cam_data.clip_end = 400.0
+	scene.camera = cam
+	sun_data = bpy.data.lights.new("Sun", "SUN")
+	sun_data.energy = 4.0
+	sun = bpy.data.objects.new("Sun", sun_data)
+	sun.rotation_euler = (math.radians(50), 0, math.radians(-30))
+	scene.collection.objects.link(sun)
+	world = bpy.data.worlds.new("W")
+	world.use_nodes = True
+	world.node_tree.nodes["Background"].inputs[0].default_value = (0.55, 0.62, 0.7, 1)
+	world.node_tree.nodes["Background"].inputs[1].default_value = 1.0
+	scene.world = world
+	scene.render.engine = "CYCLES"
+	scene.cycles.device = "CPU"
+	scene.cycles.samples = 24
+	scene.cycles.use_denoising = False
+	scene.render.film_transparent = True
+	scene.render.resolution_x = scene.render.resolution_y = size
+	scene.render.image_settings.file_format = "PNG"
+	scene.render.image_settings.color_mode = "RGBA"
+	scene.view_settings.view_transform = "Standard"
+	scene.render.filepath = os.path.join(out_dir, "card_%d.png" % n)
+	bpy.ops.render.render(write_still=True)
+	print("[tree_cards] %s -> card_%d.png (%.1f m tall, %.1f m wide)" % (os.path.basename(path), n, height, width))

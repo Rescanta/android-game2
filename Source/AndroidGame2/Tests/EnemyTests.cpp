@@ -1,4 +1,5 @@
 #include "Misc/AutomationTest.h"
+#include "Misc/ConfigCacheIni.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -208,6 +209,16 @@ bool FEnemyBodiesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Wings about the creature's size"), FMath::Abs(AEnemyCreature::WingLength - AEnemyCreature::HeightCm) <= 0.15f * AEnemyCreature::HeightCm);
 	TestTrue(TEXT("Claws about hand size (15-25 cm)"), AEnemyCreature::ClawLength >= 15.f && AEnemyCreature::ClawLength <= 25.f);
 	TestEqual(TEXT("Player walks as fast as the spear creature runs"), AFPSCharacter::WalkSpeed, FCreatureBrain::ChaseSpeed);
+	TestEqual(TEXT("Player has 240 health points"), GetDefault<AFPSCharacter>()->GetMaxHealth(), 240.f);
+	{
+		// The models are loaded by name, so the packager must be told to include their folder (it was not, and the
+		// phone build silently fell back to the primitive bodies).
+		TArray<FString> Cooked;
+		GConfig->GetArray(TEXT("/Script/UnrealEd.ProjectPackagingSettings"), TEXT("DirectoriesToAlwaysCook"), Cooked, GGameIni);
+		const FString All = FString::Join(Cooked, TEXT(" "));
+		TestTrue(TEXT("Packaged builds include /Game/Models"), All.Contains(TEXT("\"/Game/Models\"")));
+		TestTrue(TEXT("Packaged builds include /Game/Lake"), All.Contains(TEXT("\"/Game/Lake\"")));
+	}
 
 	// Spawn one of every kind in a throwaway world: bodies build, sizes and health follow the rules.
 	EnemyTestsLocal::FEnemyTestWorld Test;

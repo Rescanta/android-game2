@@ -59,7 +59,7 @@ public:
 	float GetHitMarker() const { return HitMarker; }
 
 	UPROPERTY(EditAnywhere, Category = "Player")
-	float MaxHealth = 100.f;
+	float MaxHealth = 240.f;
 
 protected:
 	virtual void BeginPlay() override;
@@ -117,7 +117,7 @@ private:
 	bool bAiming = false;
 	float AimBlend = 0.f;
 	TWeakObjectPtr<AWeaponPickup> NearbyPickup;
-	float Health = 100.f;
+	float Health = 240.f;
 	bool bWantsFire = false;
 	bool bSwimming = false;
 	float Recoil = 0.f;

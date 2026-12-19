@@ -94,57 +94,6 @@ float FLakeTerrain::MaxShoreDistance(float Theta) const
 	return (KMax - EdgeFactor(Theta)) * LocalRadius(Theta);
 }
 
-float FLakeTerrain::CanopyHeight(float X, float Y, float* OutShade)
-{
-	// Jittered grid of crowns (one per cell); each crown is a dome, the canopy is the highest dome at (X, Y).
-	constexpr float Cell = 9.f;
-	auto Hash = [](int32 A, int32 B, int32 C)
-	{
-		uint32 H = uint32(A) * 73856093u ^ uint32(B) * 19349663u ^ uint32(C) * 83492791u;
-		H ^= H >> 13;
-		H *= 0x5bd1e995u;
-		H ^= H >> 15;
-		return float(H & 0xFFFFu) / 65535.f;
-	};
-	const int32 CI = FMath::FloorToInt(X / Cell);
-	const int32 CJ = FMath::FloorToInt(Y / Cell);
-	float Best = 0.f;
-	float BestShade = 0.f;
-	for (int32 J = CJ - 1; J <= CJ + 1; ++J)
-	{
-		for (int32 I = CI - 1; I <= CI + 1; ++I)
-		{
-			const float CX = (I + 0.15f + 0.7f * Hash(I, J, 1)) * Cell;
-			const float CY = (J + 0.15f + 0.7f * Hash(I, J, 2)) * Cell;
-			const float R = Cell * (0.6f + 0.25f * Hash(I, J, 3));
-			const float Top = 13.f + 6.f * Hash(I, J, 4);
-			const float D2 = (FMath::Square(X - CX) + FMath::Square(Y - CY)) / FMath::Square(R);
-			if (D2 < 1.f)
-			{
-				const float Dome = FMath::Sqrt(1.f - D2);
-				const float H = Top - R * 1.2f * (1.f - Dome);
-				if (H > Best)
-				{
-					Best = H;
-					BestShade = Dome;
-				}
-			}
-		}
-	}
-	// Gaps between crowns sink to a lower layer of foliage.
-	const float Floor = 7.5f + 1.f * Noise2(X / 23.f, Y / 23.f);
-	if (Best < Floor)
-	{
-		Best = Floor;
-		BestShade = 0.f;
-	}
-	if (OutShade)
-	{
-		*OutShade = BestShade;
-	}
-	return Best;
-}
-
 bool FLakeTerrain::IsWalkable(float X, float Y) const
 {
 	return !IsUnderWater(X, Y) && DistanceInsideBoundary(X, Y) > 0.f;
@@ -180,11 +129,12 @@ float FLakeTerrain::RawHeight(float X, float Y, float S, float Theta) const
 	float H = 0.35f + 0.9f * FMath::SmoothStep(0.f, 14.f, S);
 	// Gentle rolling meadow, never below the shore lip.
 	H += 1.6f * (0.5f + 0.5f * Noise2(X / 70.f, Y / 70.f)) * FMath::SmoothStep(8.f, 30.f, S);
-	// Beyond the walkable ring the ground climbs into forested hills (seen across the lake in the video).
 	const float Beyond = S - ShoreWidth(Theta);
+	// Beyond the walkable ring the forest floor rises only a little: it is hidden in the fog, and hills would
+	// show through the fading top of the fog bank.
 	if (Beyond > 0.f)
 	{
-		H += FMath::SmoothStep(0.f, 90.f, Beyond) * (12.f + 10.f * Noise2(X / 120.f + 5.f, Y / 120.f + 9.f));
+		H += FMath::SmoothStep(0.f, 40.f, Beyond) * 2.f;
 	}
 	return H;
 }

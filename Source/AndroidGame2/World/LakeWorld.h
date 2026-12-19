@@ -81,7 +81,7 @@ public:
 	/** The grass: procedural tufts (SM_GrassTuft_<n>, M_Grass with wind) in a dense patch that follows the camera. */
 	UGrassRingComponent* GetGrassRing() const { return GrassRing; }
 
-	/** Around-the-lake resolution of the forest mesh (columns). */
+	/** Around-the-lake resolution of the fog sheets round the map (columns). */
 	UPROPERTY(EditAnywhere, Category = "Lake", meta = (ClampMin = "64"))
 	int32 ForestColumns = 960;
 
@@ -140,7 +140,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatBark;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLeaves;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLeavesFar;
-	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatForest;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatGrass;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> GrassMeshes;
 	/** Downloaded trees (Quaternius MegaKit, SM_QT_*; slot 0 bark, 1 leaves): leafy, pine, twisted (blossom). */

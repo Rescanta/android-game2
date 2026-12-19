@@ -4,6 +4,12 @@
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 python3 "$PROJECT_DIR/tools/art/gen_art.py"
+# Flat pictures of the downloaded trees for the fog round the map (Blender, headless).
+Q="$PROJECT_DIR/SourceArt/ThirdParty/quaternius"
+CARDS="$PROJECT_DIR/SourceArt/Generated/TreeCards"
+blender -b --factory-startup -P "$PROJECT_DIR/tools/art/tree_cards.py" -- "$CARDS" 512 \
+	"$Q"/Pine_{1,2,3,4,5}.glb "$Q"/Tree_{1,2,3}.glb 2>&1 | grep "\[tree_cards\]" || { echo "tree_cards FAILED"; exit 1; }
+python3 "$PROJECT_DIR/tools/art/tree_atlas.py" "$CARDS" "$PROJECT_DIR/SourceArt/Generated/Textures/T_TreeCards.png"
 "$PROJECT_DIR/tools/build-editor.sh" >/dev/null
 LOG="$PROJECT_DIR/Saved/Logs/build-content.log"
 mkdir -p "$(dirname "$LOG")"
