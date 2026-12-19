@@ -38,7 +38,12 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   point, guns refilled (rockets / explosives are not), a fresh wave. Giants roar across the map on first seeing the player (a very low, muffled, far-away roar with echoes off the forest and lake).
 - **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Grimwing` (winged goblin in denim shorts:
   flyer as is; spear creature + archer use it with wings hidden, arms shortened and nails 0.4x via bone edits) and
-  `SourceArt/Meshy/Titan` (wooden titan = the giant, scaled to its height, club in its right fist, club head 1.5x).
+  `SourceArt/Meshy/Titan` (wooden titan = the giant, scaled to its height, club in its right fist, club head 1.5x;
+  `Titan_anims2.fbx` = "Jump Over Obstacle" -> `A_Titan_Jump`, made IN PLACE by `meshy_prep.py` (`IN_PLACE`: the hips'
+  forward travel is cancelled, their rise kept); the giant plays it when a big stone lies on his path, `FGiantJump`)
+  and `SourceArt/Meshy/Shadow` ("Hunger's Shadow" = the ALLY; its slash / thrust clips are dropped at import,
+  `meshy_prep.py` `SKIP`, the user never wants them used). `MODELS="Shadow" tools/build-models.sh` re-imports only
+  the named models.
   Facing comes from the bind pose heel -> toe. Extra Meshy clips: `SourceArt/Meshy/<Name>/<Name>_anims*.fbx` (the
   same model re-exported from Meshy with more animations): only their MOTION is used (`meshy_prep.py` puts the clips
   on the original skeleton, drops their mesh; same bone names required) -> `A_<Name>_Attack / _Shoot / _Death / _Walk`.
@@ -51,6 +56,12 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   `DirectoriesToAlwaysCook`, DefaultGame.ini). Posed in C++ by `UCreatureAnimInstance` (clip +
   per-bone edits, no AnimBP); outline = follower mesh with `M_SkinOutline`; hitboxes = physics asset. Without the
   assets the creatures fall back to the primitive bodies below.
+- **Ally** (`Ally/AllyRules.h` plain C++ + tests, `AAllyCharacter`): from day 2 (`AllyRules::FirstDay`) a fresh one
+  each day on the grass across the lake (`AllyRules::SpawnXY`), comes over to the player (lake route like the
+  creatures), 1020 health; shotgun (9 pellets, 1 shot/s, tracers, spatial shot sound) at the nearest enemy he can
+  see, an AXE (on his back otherwise; Meshy "Attack" clip + chop) within 2.4 m. Tagged `Friendly::Tag` (green
+  crosshair); the player's shots / blasts never hurt him (`IsFromEnemy`: only enemies, their spears and arrows do).
+  Enemies go for whoever is nearer, player or ally (`AEnemyBase::GetTarget`). Green health bar "ALLY N" over his head.
 - **Other enemies** (`AEnemyBase`: health, headshots, hitboxes, outlines, lake route; brains in `Enemy/EnemyBrains`):
   archer (spear creature with bow + quiver at its side, stands and shoots arrows), flyer (spear creature with bat wings
   as long as itself + hand-sized curved claws, flies at its own random 4-22 m height straight over the lake, swoops down to claw; they come in groups of 3 spawned together: the highest and lowest of a group climb back up
@@ -59,7 +70,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   giants place their feet on the ground / stones under them (`FFootPlacement`, `AEnemyCreature::UpdateFootPlacement`:
   body lowered to the lower foot when the capsule rides up on a stone, the other knee bent up onto it);
   giant snake (`ASnakeEnemy`, random 4-9 m long, body segments follow the head's path, rears and lunges to bite).
-  100 € per kill (`Game/Rewards.h`; money is euros everywhere). Menu lists the last 3 features; the newest in red, twice as big; left of the buttons the APK size on the phone (`FBuildInfo::InstallSizeBytes`, red, twice the newest feature; hidden on desktop), right of them the codes list (small white, red outline).
+  100 € per kill (`Game/Rewards.h`; money is euros everywhere). Menu lists the last 3 features; the newest in red, twice as big; left of the buttons the APK size on the phone (`FBuildInfo::InstallSizeBytes`, red, twice the newest feature; hidden on desktop), right of them the codes list (white, red outline; each code with its explanation under it, both 0.9 scale).
 - **Weapons** (`Player/Weapons.h`, plain C++ + tests): carry 4. A new game starts with NONE (`FArsenal::Empty`): the
   only free ones are a PISTOL and a SNIPER rifle (scope) lying near the spawn (never sold in the shop); everything
   else costs 2000 € in the shop (`Shop::WeaponPrice`: SHOCK electricity gun = wide cone zapping every creature in it,
@@ -102,7 +113,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`FGameSettings`, saved in GameUserSettings.ini).
 - Controls: floating left stick, drag to look (a finger slot reused by another finger within one frame restarts the
   touch, `AFPSPlayerController::InputTouch`; a look step > 35% of the screen height in one frame is ignored), FIRE (drag also aims) / JUMP / R / SWAP / AIM buttons, RUN above the
-  stick, TAKE when near a weapon; WASD+mouse (Shift run, Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
+  stick, TAKE when near a weapon; SWAP skips empty slots (`FArsenal::NextCarriedSlot`); WASD+mouse (Shift run, Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
   Quaternius "Stylized Nature MegaKit" (CC0, `SourceArt/ThirdParty/quaternius/*.glb` in LFS -> `tools/art/thirdparty_trees.py`:
   one mesh per tree, 512 px textures, LODs on import; leafy + pink blossom on the meadow, pines in front of the forest).
 

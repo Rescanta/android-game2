@@ -163,7 +163,7 @@ FVector AFPSCharacter::MuzzleWorld() const
 
 void AFPSCharacter::SwitchWeapon()
 {
-	SelectSlot((Arsenal.GetSlot() + 1) % FArsenal::MaxWeapons);
+	SelectSlot(Arsenal.NextCarriedSlot()); // skips empty slots (sold / never filled)
 }
 
 void AFPSCharacter::SelectSlot(int32 Slot)

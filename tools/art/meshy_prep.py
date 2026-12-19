@@ -15,10 +15,17 @@ import math
 import sys
 
 import bpy
+from mathutils import Vector
 
 args = sys.argv[sys.argv.index("--") + 1:]
 src, dst, extras = args[0], args[1], args[2:]
-RENAME = {"Running": "Run", "Walking": "Walk", "ArcheryShot1": "Shoot", "ShotandSlowFallBackward": "Death"}
+RENAME = {"Running": "Run", "Walking": "Walk", "ArcheryShot1": "Shoot", "ShotandSlowFallBackward": "Death",
+	"ShotandFallBackward": "Death", "RunandShoot": "RunShoot", "JumpOverObstacle2": "Jump"}
+# Clips that travel (the hips move forward through the clip): made in place (hips keep only their up / down
+# motion), since the game moves the creature itself.
+IN_PLACE = {"Jump"}
+# Clips never used, dropped so they can't be: the user asked for no slash / thrust moves (Dec 2026); jumps unused.
+SKIP = {"LeftSlash", "RightHandSwordSlash", "ThrustSlash", "BasicJump", "RegularJump", "JumpOverObstacle2inplace"}
 
 
 def clip_name(action):
@@ -39,6 +46,10 @@ scene = bpy.context.scene
 arm = armature_of(scene.objects)
 actions = {}
 for action in list(bpy.data.actions):
+	if clip_name(action) in SKIP:
+		print("[meshy_prep] %s: dropped clip %s" % (src, clip_name(action)))
+		bpy.data.actions.remove(action)
+		continue
 	action.name = clip_name(action)
 	action.use_fake_user = True
 	actions[action.name] = action
@@ -52,6 +63,9 @@ for extra in extras:
 		raise SystemExit("[meshy_prep] %s: bones not in %s: %s" % (extra, src, sorted(missing)[:8]))
 	for action in [a for a in bpy.data.actions if a not in before_actions]:
 		name = clip_name(action)
+		if name in SKIP:
+			bpy.data.actions.remove(action)
+			continue
 		if name in actions:
 			print("[meshy_prep] %s: skip %s (already have %s)" % (extra, action.name, name))
 			bpy.data.actions.remove(action)
@@ -62,6 +76,38 @@ for extra in extras:
 		print("[meshy_prep] %s: took clip %s" % (extra, name))
 	for o in new_objects:
 		bpy.data.objects.remove(o, do_unlink=True)
+def assign(action):
+	arm.animation_data.action = action
+	if hasattr(arm.animation_data, "action_suitable_slots") and arm.animation_data.action_suitable_slots:
+		arm.animation_data.action_slot = arm.animation_data.action_suitable_slots[0]
+
+
+def make_in_place(action):
+	"""Cancel the root bone's horizontal travel (world X/Y) on every frame; its height is kept."""
+	assign(action)
+	root = next(b for b in arm.pose.bones if b.parent is None)
+	first, last = (int(round(x)) for x in action.frame_range)
+	frames = list(range(first, last + 1))
+	orig, world = [], []
+	for f in frames:
+		scene.frame_set(f)
+		orig.append(root.location.copy())
+		world.append((arm.matrix_world @ root.matrix).translation.copy())
+	# A pose location lives in the bone's rest frame: world delta -> local via (armature world x rest) inverse.
+	to_local = (arm.matrix_world @ root.bone.matrix_local).to_3x3().inverted()
+	start = world[0]
+	for f, loc, w in zip(frames, orig, world):
+		delta = Vector((start.x - w.x, start.y - w.y, 0.0))
+		root.location = loc + to_local @ delta
+		root.keyframe_insert("location", frame=f)
+	print("[meshy_prep] %s: in place (root travelled %.2f m)" % (action.name, (world[-1] - world[0]).length))
+
+
+if arm is not None:
+	arm.animation_data_create()
+	for name in IN_PLACE:
+		if name in actions:
+			make_in_place(actions[name])
 # The exporter bakes each action on the armature; give the armature one of them so it has animation data.
 if arm is not None and actions:
 	arm.animation_data_create()

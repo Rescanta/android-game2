@@ -17,6 +17,7 @@
 #include "RenderCore.h"
 #include "UnrealClient.h"
 #include "Audio/GameAudio.h"
+#include "Ally/AllyCharacter.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Player/FPSCharacter.h"
 #include "Player/ShotEffects.h"
@@ -227,6 +228,7 @@ void ALakeGameMode::StartDay(int32 Day)
 	}
 	LastElapsed = 0.f;
 	LakeSnakeClock = SpawnRules::FLakeSnakeClock();
+	SpawnAlly(Day);
 	UpdateSun();
 	SpawnInitialWave();
 	UE_LOG(LogLakeGame, Log, TEXT("Day %d starts: %d enemies"), Day, GetAliveEnemies());
@@ -238,6 +240,29 @@ void ALakeGameMode::UpdateSun()
 	{
 		Lake->SetSunProgress(DayClock.Progress());
 	}
+}
+
+void ALakeGameMode::SpawnAlly(int32 Day)
+{
+	if (IsValid(Ally))
+	{
+		Ally->Destroy();
+	}
+	Ally = nullptr;
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!AllyRules::PresentOnDay(Day) || !Lake)
+	{
+		return;
+	}
+	const FVector Origin = Lake->GetActorLocation();
+	const FVector2D XY = FVector2D(Origin) + AllyRules::SpawnXY(Lake->GetTerrain()) * 100.f;
+	const FVector Location(XY.X, XY.Y, Lake->GetGroundZ(XY) + AllyRules::HeightCm * 0.5f + 30.f);
+	// Facing over the lake towards the player's side.
+	const FRotator Facing = (Lake->GetPlayerSpawnTransform().GetLocation() - Location).GetSafeNormal2D().Rotation();
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	Ally = GetWorld()->SpawnActor<AAllyCharacter>(AAllyCharacter::StaticClass(), Location, Facing, Params);
+	UE_LOG(LogLakeGame, Log, TEXT("Ally joins on day %d at %s"), Day, *Location.ToString());
 }
 
 void ALakeGameMode::ClearField()

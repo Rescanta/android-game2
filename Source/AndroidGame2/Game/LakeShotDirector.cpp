@@ -1,5 +1,7 @@
 #include "Game/LakeShotDirector.h"
 
+#include "Ally/AllyCharacter.h"
+
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/DamageEvents.h"
@@ -123,6 +125,15 @@ void ALakeShotDirector::Setup()
 			A.Extra = Hold.Extra;
 			Shots.Add(A);
 		}
+		// The ally (user's Meshy "Hunger's Shadow"): shotgun in hand, axe on his back.
+		const FVector AllyFeet = Feet - Side * 600.f; // his own spot, clear of the creatures' capsules
+		FShot Ally{ TEXT("10i_ally"), Look(AllyFeet + Front * 330.f + Side * 120.f + FVector(0, 0, 150.f), AllyFeet + FVector(0, 0, 100.f)) };
+		Ally.Extra = 9;
+		Shots.Add(Ally);
+		// A giant mid-jump (the user's Meshy jump clip, as when he hops over a big stone).
+		FShot GJ{ TEXT("10d5_giant_jump"), Look(Feet + Front * 1100.f + Side * 900.f + FVector(0, 0, 250.f), Feet + FVector(0, 0, 300.f)) };
+		GJ.Extra = 10;
+		Shots.Add(GJ);
 		FShot AD{ TEXT("10c2_archer_draw"), Look(Feet + Front * 350.f + Side * 120.f + FVector(0, 0, 150.f), Feet + FVector(0, 0, 100.f)) };
 		AD.Extra = 7;
 		Shots.Add(AD);
@@ -283,6 +294,29 @@ void ALakeShotDirector::Setup()
 		}
 		Extras.Add(C);
 	}
+	// Extra 9: the ally, standing (ignores the creatures around him).
+	{
+		AAllyCharacter* A = GetWorld()->SpawnActor<AAllyCharacter>(AAllyCharacter::StaticClass(), Feet - Side * 600.f + FVector(0, 0, AllyRules::HeightCm * 0.5f + 2.f), Front.Rotation(), P);
+		if (A)
+		{
+			A->bShowcase = true;
+			UE_LOG(LogTemp, Log, TEXT("[shots] ally spawned at %s (feet %s)"), *A->GetActorLocation().ToString(), *Feet.ToString());
+			A->SetActorHiddenInGame(true);
+		}
+		Extras.Add(A);
+	}
+	// Extra 10: a 6 m giant held in the air in his jump.
+	{
+		AEnemyCreature* C = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Side.Rotation(), Feet), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (C)
+		{
+			C->SetKind(EEnemyKind::Giant, 6.f);
+			C->FinishSpawning(FTransform(Side.Rotation(), Feet + FVector(0, 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f)));
+			C->HoldJumpForShots(0.36f);
+			C->SetActorHiddenInGame(true);
+		}
+		Extras.Add(C);
+	}
 	// Several of them share the spot (hidden ones still collide): they must not stand on each other's heads.
 	for (AActor* E : Extras)
 	{
@@ -401,6 +435,12 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		const bool bGround = GetWorld()->LineTraceSingleByChannel(Hit, L + FVector(0, 0, 500), L - FVector(0, 0, 5000), ECC_WorldStatic);
 		UE_LOG(LogTemp, Log, TEXT("[shots] %s: creature at %s, ground trace %d at %s (%s)"), *Shot.Name, *L.ToString(), bGround, *Hit.Location.ToString(), *GetNameSafe(Hit.GetComponent()));
 		Model->SetActorHiddenInGame(!Shot.bCreature);
+		if (Extras.IsValidIndex(Shot.Extra) && Extras[Shot.Extra])
+		{
+			const AAllyCharacter* A = Cast<AAllyCharacter>(Extras[Shot.Extra]);
+			UE_LOG(LogTemp, Log, TEXT("[shots] %s: extra %s at %s, velocity %s, health %.0f"), *Shot.Name, *Extras[Shot.Extra]->GetName(), *Extras[Shot.Extra]->GetActorLocation().ToString(),
+				*Extras[Shot.Extra]->GetVelocity().ToString(), A ? A->GetHealth() : -1.f);
+		}
 		for (int32 i = 0; i < Extras.Num(); ++i)
 		{
 			if (Extras[i])

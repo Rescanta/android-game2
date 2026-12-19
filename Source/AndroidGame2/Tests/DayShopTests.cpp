@@ -210,6 +210,12 @@ bool FShopTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("1000 left"), Money, 1000);
 	TestTrue(TEXT("Can't afford a third"), Shop::Buy(New, EWeapon::Knife, Money, Slot) == Shop::EResult::NotEnoughMoney);
 	TestEqual(TEXT("Two slots left for the pistol and sniper"), FArsenal::MaxWeapons - New.NumCarried(), 2);
+	// SWAP with slots 3 and 4 still empty: 1 -> 2 -> back to 1 (it used to get stuck on the empty slot 3).
+	TestEqual(TEXT("Swap from slot 1 goes to slot 2"), New.NextCarriedSlot(), 1);
+	New.SelectSlot(New.NextCarriedSlot());
+	TestEqual(TEXT("Swap again skips the empty slots back to 1"), New.NextCarriedSlot(), 0);
+	New.SelectSlot(New.NextCarriedSlot());
+	TestTrue(TEXT("Back on the shotgun"), New.GetCurrent() == EWeapon::Shotgun);
 	return true;
 }
 

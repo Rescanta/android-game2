@@ -228,6 +228,15 @@ void AGameAudio::PlayGunShot(EWeapon Weapon)
 	}
 }
 
+void AGameAudio::PlayGunShotAt(EWeapon Weapon, const FVector& Where)
+{
+	EnsureSounds();
+	if (GunSounds.IsValidIndex(int32(Weapon)))
+	{
+		Play(GunSounds[int32(Weapon)], 0.7f, true, Where, 8000.f);
+	}
+}
+
 void AGameAudio::PlayFootstep(int32 Surface)
 {
 	EnsureSounds();

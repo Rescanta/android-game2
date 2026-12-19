@@ -56,7 +56,12 @@ protected:
 	/** A copy of a mesh-texture material (M_MeshTex "Tint") in another colour; it keeps its outline if the base had one. */
 	UMaterialInterface* Tinted(UMaterialInterface* Base, const FLinearColor& Tint);
 
-	/** Line of sight to the player and the next waypoint, refreshed 4x a second. bDirect: fly straight (no lake detour). */
+	/** Who it goes for: the player, or the ally (AAllyCharacter) when he is nearer and alive. Picked in UpdateSense. */
+	APawn* GetTarget() const;
+	/** The target is alive (player not dead / ally not fallen). */
+	static bool IsTargetAlive(const APawn* Target);
+
+	/** Line of sight to the target and the next waypoint, refreshed 4x a second. bDirect: fly straight (no lake detour). */
 	void UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect = false);
 	FEnemySense SensePlayer() const;
 	/** Walk towards the waypoint, sidestepping for a moment when stuck on a trunk or wall. TurnDegrees: weave off the line. */
@@ -73,6 +78,7 @@ protected:
 	float FlinchTime = 0.f;
 	bool bLineOfSight = false;
 	FVector2D Waypoint = FVector2D::ZeroVector;
+	TWeakObjectPtr<APawn> Target;
 
 	UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> HeadHitboxes;
 	UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> Hitboxes;
