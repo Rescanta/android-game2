@@ -239,7 +239,7 @@ float AEnemyBase::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent
 	if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))
 	{
 		const FPointDamageEvent& Point = static_cast<const FPointDamageEvent&>(DamageEvent);
-		if (HeadHitboxes.Contains(Point.HitInfo.GetComponent()))
+		if (IsHeadHit(Point.HitInfo))
 		{
 			Amount *= 2.f; // headshot
 		}

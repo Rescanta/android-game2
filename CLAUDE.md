@@ -20,6 +20,13 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Menu**: NEW GAME -> straight into the map; creatures spawn on the far side of the lake inside the forest
   edge, out of the player's view. Per kind (`SpawnRules::Spec`: at start / max alive / one more every N s, the clock
   only runs below the max): spear creature 3/8/7 s, archer 3/3/30 s, snake 1/2/60 s, giant 1/1/300 s, flyer 1/10/30 s. Death -> menu.
+- **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Grimwing` (winged goblin in denim shorts:
+  flyer as is; spear creature + archer use it with wings hidden, arms shortened and nails 0.4x via bone edits) and
+  `SourceArt/Meshy/Titan` (wooden titan = the giant, scaled to its height, club in its right hand). `tools/build-models.sh`
+  re-exports each FBX through Blender (`meshy_prep.py`: Interchange rejects Meshy's clip timing) then imports headless
+  (`import_models.py` -> `/Game/Models/<Name>/SK_/MI_/A_<Name>_Run`). Posed in C++ by `UCreatureAnimInstance` (clip +
+  per-bone edits, no AnimBP); outline = follower mesh with `M_SkinOutline`; hitboxes = physics asset. Without the
+  assets the creatures fall back to the primitive bodies below.
 - **Other enemies** (`AEnemyBase`: health, headshots, hitboxes, outlines, lake route; brains in `Enemy/EnemyBrains`):
   archer (spear creature with bow + quiver at its side, stands and shoots arrows), flyer (spear creature with bat wings
   as long as itself + hand-sized curved claws, flies ~5 m up straight over the lake, swoops down to claw), giant with a
@@ -75,6 +82,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - `tools/play-pc.sh [-touchui]` – plays the game in a desktop window for the user (window! never run it yourself)
 - `tools/stamp-build.sh` – writes git-ignored `Game/BuildStamp.h` (hash, commit time, last 3 commit subjects,
   `+` = uncommitted changes); run by `build-editor.sh` and `build-apk.sh`, read via `FBuildInfo`
+- `tools/build-models.sh` – Blender clean-up + headless import of the Meshy models (`SourceArt/Meshy/*`)
 - `tools/build-content.sh` – regenerate procedural art + rebuild `/Game/Lake` and `/Game/Maps/Lake` (headless)
 - `tools/shots.sh [-touchui] [-mobileperf]` – offscreen screenshot set (mobile renderer; `-mobileperf` = phone render settings) into `Saved/Screenshots/LinuxEditor/`
 - Source: `World/` (FLakeTerrain = pure map math; ALakeWorld builds terrain/forest/yard/house/boundary at load,

@@ -3,7 +3,9 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/Engine.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "Enemy/EnemyBrains.h"
 #include "Enemy/EnemyCreature.h"
@@ -226,7 +228,18 @@ bool FEnemyBodiesTest::RunTest(const FString& Parameters)
 		}
 		const TCHAR* Name = SpawnRules::Spec(K).Name;
 		TestEqual(FString::Printf(TEXT("%s has the right kind"), Name), C->GetKind(), K);
-		TestTrue(FString::Printf(TEXT("%s has outlines"), Name), C->NumOutlines() > 20);
+		// The user's Meshy models (Grimwing; Titan for the giant), sized to the creature's height.
+		if (TestTrue(FString::Printf(TEXT("%s uses its Meshy model"), Name), C->UsesModel()))
+		{
+			const USkeletalMeshComponent* M = C->GetModel();
+			const float Tall = M->GetSkeletalMeshAsset()->GetImportedBounds().GetBox().GetSize().Z * M->GetComponentScale().Z;
+			TestNearlyEqual(FString::Printf(TEXT("%s model as tall as the creature"), Name), Tall, AEnemyCreature::HeightCm * C->GetBodyScale(), 0.02f * Tall);
+			TestTrue(FString::Printf(TEXT("%s model outlined"), Name), C->HasModelOutline());
+		}
+		else
+		{
+			TestTrue(FString::Printf(TEXT("%s has outlines"), Name), C->NumOutlines() > 20);
+		}
 		if (K == EEnemyKind::Giant)
 		{
 			TestEqual(TEXT("8 m giant has 55x health"), C->GetHealth(), 5500.f);

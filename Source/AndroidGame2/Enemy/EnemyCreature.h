@@ -9,6 +9,9 @@
 class UStaticMeshComponent;
 class UMaterialInterface;
 class UStaticMesh;
+class USkeletalMeshComponent;
+class UAnimSequence;
+class UCreatureAnimInstance;
 
 /**
  * The creature (from the user's concept picture): olive-green scaly skin, huge round eyes, big ears, a wide
@@ -44,6 +47,24 @@ public:
 	float GetSurprise() const { return Surprise; }
 	const FCreatureBrain& GetBrain() const { return Brain; }
 	const FFlyerBrain& GetFlyerBrain() const { return FlyerBrain; }
+	/** True if it wears the user's Meshy model (spear creature, archer, flyer) instead of the primitive body. */
+	bool UsesModel() const { return Model != nullptr; }
+	bool HasModelOutline() const { return ModelOutline != nullptr; }
+	USkeletalMeshComponent* GetModel() const { return Model; }
+	/**
+	 * The user's Meshy model for a kind (SourceArt/Meshy/<Name>, imported by tools/build-models.sh into
+	 * /Game/Models/<Name>/SK_<Name>, MI_<Name>, A_<Name>_Run): "Grimwing" for the spear creature, archer and
+	 * flyer, "Titan" for the giant.
+	 */
+	static const TCHAR* ModelName(EEnemyKind K) { return K == EEnemyKind::Giant ? TEXT("Titan") : TEXT("Grimwing"); }
+	static FString ModelAsset(EEnemyKind K, const TCHAR* Prefix, const TCHAR* Suffix = TEXT(""))
+	{
+		const FString N = FString(Prefix) + ModelName(K) + Suffix;
+		return FString::Printf(TEXT("/Game/Models/%s/%s.%s"), ModelName(K), *N, *N);
+	}
+	/** Spear creature and archer: arms this long compared with the model's, fingers and nails this big. */
+	static constexpr float ShortArmReach = 0.72f;
+	static constexpr float SmallNailScale = 0.4f;
 	/** Height of the feet above the ground or water below (cm). */
 	float GetHeightAboveGround() const;
 
@@ -66,9 +87,21 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void OnHurt(float Amount) override;
+	virtual bool IsHeadHit(const FHitResult& Hit) const override;
 
 private:
 	void BuildBody();
+	/** The Meshy model with the kind's tweaks and weapons; false if the model asset is missing. */
+	bool BuildModelBody();
+	struct FPose
+	{
+		float SpineLean = 0.f, HeadPitch = 0.f;
+		float ShL = 0.f, ElL = 0.f, ShR = 0.f, ElR = 0.f;
+		float HipL = 0.f, HipR = 0.f, KneeL = 0.f, KneeR = 0.f;
+		float WingFlap = 0.f, WingSweep = 0.f; // flyer: tips out / swept back (degrees)
+		bool bLegsFromClip = false;
+	};
+	void PoseModel(const FPose& P, float DeltaSeconds);
 	void BuildFaceMask(USceneComponent* Parent);
 	void BuildBow(USceneComponent* Hand, UMaterialInterface* Wood);
 	void BuildClub(USceneComponent* Hand, UMaterialInterface* Wood, UMaterialInterface* Stone);
@@ -95,6 +128,12 @@ private:
 	float BodyScale = 1.f;
 	float GiantSpeed = FGiantBrain::Speed;
 
+	// Skinned model.
+	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> Model;
+	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> ModelOutline;
+	UPROPERTY(Transient) TObjectPtr<UCreatureAnimInstance> ModelAnim;
+	UPROPERTY(Transient) TObjectPtr<UAnimSequence> RunClip;
+	float RunClipTime = 0.f;
 	// Skeleton pivots.
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> BodyRoot;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Spine;

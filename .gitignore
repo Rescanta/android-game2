@@ -43,3 +43,4 @@ SourceArt/Generated/
 # Build stamp (tools/stamp-build.sh)
 Source/AndroidGame2/Game/BuildStamp.h
 __pycache__/
+SourceArt/Meshy/*/*.fbm/

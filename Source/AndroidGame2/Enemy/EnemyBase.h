@@ -42,6 +42,8 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	/** True if a shot that hit this is a headshot (x2 damage). */
+	virtual bool IsHeadHit(const FHitResult& Hit) const { return HeadHitboxes.Contains(Hit.GetComponent()); }
 	/** Called on every hit that hurts (before death is checked). */
 	virtual void OnHurt(float Amount) {}
 	/** Called once when health reaches zero (after collision is off and the game mode was told). */

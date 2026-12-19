@@ -3,6 +3,10 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Animation/AnimSequence.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Enemy/CreatureAnimInstance.h"
 #include "Enemy/SpearProjectile.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -106,6 +110,10 @@ float AEnemyCreature::GetHeightAboveGround() const
 
 void AEnemyCreature::BuildBody()
 {
+	if (BuildModelBody())
+	{
+		return;
+	}
 	UStaticMesh* Sphere = Shape(TEXT("Sphere"));
 	UStaticMesh* Cyl = Shape(TEXT("Cylinder"));
 	UStaticMesh* Cube = Shape(TEXT("Cube"));
@@ -318,6 +326,182 @@ void AEnemyCreature::BuildBody()
 		Hitboxes.AddUnique(P);
 	}
 	UE_LOG(LogCreature, Log, TEXT("%s body (%s): %d outline shells"), *GetName(), SpawnRules::Spec(Kind).Name, Outlines.Num());
+}
+
+bool AEnemyCreature::IsHeadHit(const FHitResult& Hit) const
+{
+	if (Model && Hit.GetComponent() == Model)
+	{
+		const FString Bone = Hit.BoneName.ToString();
+		return Bone.Contains(TEXT("Head")) || Bone.Contains(TEXT("Neck")) || Hit.BoneName == TEXT("Bone_083");
+	}
+	return Super::IsHeadHit(Hit);
+}
+
+bool AEnemyCreature::BuildModelBody()
+{
+	USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, *ModelAsset(Kind, TEXT("SK_")));
+	if (!Mesh)
+	{
+		return false;
+	}
+	RunClip = LoadObject<UAnimSequence>(nullptr, *ModelAsset(Kind, TEXT("A_"), TEXT("_Run")));
+	const float Half = GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
+	BodyRoot = Pivot(GetCapsuleComponent(), FVector(0, 0, -Half)); // at the feet (pivot for falling over)
+	// Model height -> HeightCm x BodyScale (a giant is 4-8 m tall).
+	const float ModelHeight = FMath::Max(Mesh->GetImportedBounds().GetBox().GetSize().Z, 50.f);
+	BodyRoot->SetRelativeScale3D(FVector(BodyScale));
+
+	// Turn the model's forward (heel -> toe in the bind pose) to the actor's +X.
+	const FReferenceSkeleton& Ref = Mesh->GetRefSkeleton();
+	auto BindPos = [&](const TCHAR* Name)
+	{
+		FTransform T = FTransform::Identity;
+		for (int32 i = Ref.FindBoneIndex(Name); i != INDEX_NONE; i = Ref.GetParentIndex(i))
+		{
+			T = T * Ref.GetRefBonePose()[i];
+		}
+		return T.GetLocation();
+	};
+	// The head juts forward of the hips (and the wings sit behind): the model's forward, snapped to 90 degrees.
+	const FVector Forward = (BindPos(TEXT("Head")) - BindPos(TEXT("Hips"))).GetSafeNormal2D();
+	const float Yaw = Forward.IsNearlyZero() ? 0.f : -90.f * FMath::RoundToFloat(FMath::RadiansToDegrees(FMath::Atan2(Forward.Y, Forward.X)) / 90.f);
+
+	Model = NewObject<USkeletalMeshComponent>(this);
+	Model->SetupAttachment(BodyRoot);
+	Model->SetSkeletalMeshAsset(Mesh);
+	if (UMaterialInterface* Skin = LoadObject<UMaterialInterface>(nullptr, *ModelAsset(Kind, TEXT("MI_"))))
+	{
+		Model->SetMaterial(0, Skin);
+	}
+	Model->SetRelativeRotation(FRotator(0.f, Yaw, 0.f));
+	Model->SetRelativeScale3D(FVector(HeightCm / ModelHeight));
+	Model->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+	Model->SetAnimInstanceClass(UCreatureAnimInstance::StaticClass());
+	// Shots hit the physics-asset bodies (head bone = headshot); nothing else collides with it.
+	Model->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Model->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Model->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	Model->SetGenerateOverlapEvents(false);
+	Model->RegisterComponent();
+	Hitboxes.Add(Model);
+	ModelAnim = Cast<UCreatureAnimInstance>(Model->GetAnimInstance());
+	if (ModelAnim)
+	{
+		ModelAnim->SetMeshYaw(Yaw);
+	}
+
+	// Dark outline: the same mesh following the model's pose, pushed out along the normals, back faces only.
+	if (UMaterialInterface* OutlineMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Models/M_SkinOutline.M_SkinOutline")))
+	{
+		ModelOutline = NewObject<USkeletalMeshComponent>(this);
+		ModelOutline->SetupAttachment(Model);
+		ModelOutline->SetSkeletalMeshAsset(Mesh);
+		ModelOutline->SetLeaderPoseComponent(Model);
+		for (int32 i = 0; i < ModelOutline->GetNumMaterials(); ++i)
+		{
+			ModelOutline->SetMaterial(i, OutlineMat);
+		}
+		ModelOutline->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		ModelOutline->SetCastShadow(false);
+		ModelOutline->SetBoundsScale(3.f);
+		ModelOutline->RegisterComponent();
+	}
+
+	if (ModelAnim && (Kind == EEnemyKind::Spear || Kind == EEnemyKind::Archer))
+	{
+		// Spear creature and archer: no wings, shorter arms, much shorter nails.
+		ModelAnim->SetScale(TEXT("Bone_026"), FVector(0.01f));
+		ModelAnim->SetScale(TEXT("Bone_029"), FVector(0.01f));
+		for (const TCHAR* Side : { TEXT("Left"), TEXT("Right") })
+		{
+			ModelAnim->SetReach(*FString::Printf(TEXT("%sForeArm"), Side), ShortArmReach);
+			ModelAnim->SetReach(*FString::Printf(TEXT("%sHand"), Side), ShortArmReach);
+			for (const TCHAR* Finger : { TEXT("Index1"), TEXT("Middle1"), TEXT("Ring1"), TEXT("Thumb1") })
+			{
+				ModelAnim->SetScale(*FString::Printf(TEXT("%sHand%s"), Side, Finger), FVector(SmallNailScale));
+			}
+		}
+	}
+
+	// Weapons and gear, held at the hand bones (their rotation is set in world space every frame).
+	UMaterialInterface* ClothWhite = LakeMaterial(TEXT("MI_ClothWhite"));
+	UMaterialInterface* Wood = LakeMaterial(TEXT("MI_SpearWood"));
+	UStaticMesh* Cyl = Shape(TEXT("Cylinder"));
+	auto HandPivot = [&](const TCHAR* Bone)
+	{
+		USceneComponent* C = NewObject<USceneComponent>(this);
+		C->SetupAttachment(Model, Bone);
+		C->SetUsingAbsoluteRotation(true);
+		C->SetUsingAbsoluteScale(true); // the skeleton carries the FBX unit scale; gear keeps its own size
+		C->SetRelativeScale3D(FVector(BodyScale));
+		C->RegisterComponent();
+		return C;
+	};
+	if (Kind == EEnemyKind::Archer)
+	{
+		Bow = HandPivot(TEXT("LeftHand"));
+		BuildBow(Bow, Tinted(Wood, FLinearColor(0.5f, 0.28f, 0.1f)));
+		UMaterialInterface* Leather = Tinted(LakeMaterial(TEXT("MI_Cloth")), FLinearColor(0.16f, 0.06f, 0.015f));
+		USceneComponent* Quiver = Pivot(BodyRoot, FVector(-6.f, 26.f, 88.f), FRotator(-12, 0, -14));
+		Part(Quiver, Cyl, Leather, FVector::ZeroVector, FVector(13, 13, 60), FRotator::ZeroRotator, true);
+		Part(Quiver, Cyl, ClothWhite, FVector(0, 0, 28), FVector(14, 14, 3));
+		for (int32 i = 0; i < 5; ++i)
+		{
+			const FVector At(FMath::Cos(i * 1.3f) * 3.f, FMath::Sin(i * 1.3f) * 3.f, 28.f);
+			USceneComponent* A = Pivot(Quiver, At, FRotator(180.f + i * 4.f - 8.f, 0, i * 3.f - 6.f));
+			ASpearProjectile::BuildArrowMesh(this, A, FVector(0, 0, -20.f), false, false);
+		}
+	}
+	else if (Kind == EEnemyKind::Giant)
+	{
+		Club = HandPivot(TEXT("RightHand"));
+		BuildClub(Club, Wood, LakeMaterial(TEXT("MI_SpearTip")));
+	}
+	else if (Kind == EEnemyKind::Spear)
+	{
+		HandSpear = HandPivot(TEXT("RightHand"));
+		ASpearProjectile::BuildSpearMesh(this, HandSpear, FVector::ZeroVector, false);
+		BackSpear = Pivot(BodyRoot, FVector(-20.f, 0.f, 125.f), FRotator(0, 0, 25));
+		ASpearProjectile::BuildSpearMesh(this, BackSpear, FVector::ZeroVector, false);
+	}
+	UE_LOG(LogCreature, Log, TEXT("%s body (%s): Meshy model %s (%.0f cm), forward %s, yaw %.0f, run clip %s"), *GetName(), SpawnRules::Spec(Kind).Name, *GetNameSafe(Mesh), ModelHeight, *Forward.ToString(), Yaw, *GetNameSafe(RunClip));
+	return true;
+}
+
+void AEnemyCreature::PoseModel(const FPose& P, float DeltaSeconds)
+{
+	if (!ModelAnim)
+	{
+		return;
+	}
+	ModelAnim->SetClip(P.bLegsFromClip ? RunClip.Get() : nullptr, RunClipTime);
+	ModelAnim->BeginPose();
+	ModelAnim->SetRotation(TEXT("Spine"), FRotator(P.SpineLean, 0, 0));
+	ModelAnim->SetRotation(TEXT("Head"), FRotator(P.HeadPitch, 0, 0));
+	// Arms: always from the code (they hold the weapons), replacing the clip's arm swing.
+	ModelAnim->SetRotation(TEXT("LeftArm"), FRotator(P.ShL, 0, 0), true);
+	ModelAnim->SetRotation(TEXT("LeftForeArm"), FRotator(P.ElL, 0, 0), true);
+	ModelAnim->SetRotation(TEXT("RightArm"), FRotator(P.ShR, 0, 0), true);
+	ModelAnim->SetRotation(TEXT("RightForeArm"), FRotator(P.ElR, 0, 0), true);
+	if (!P.bLegsFromClip)
+	{
+		ModelAnim->SetRotation(TEXT("LeftUpLeg"), FRotator(P.HipL, 0, 0), true);
+		ModelAnim->SetRotation(TEXT("RightUpLeg"), FRotator(P.HipR, 0, 0), true);
+		ModelAnim->SetRotation(TEXT("LeftLeg"), FRotator(P.KneeL, 0, 0), true);
+		ModelAnim->SetRotation(TEXT("RightLeg"), FRotator(P.KneeR, 0, 0), true);
+	}
+	if (Kind == EEnemyKind::Flyer)
+	{
+		// Wings (Bone_026 left, Bone_029 right): tips swing out sideways (about the forward axis) and sweep back
+		// (about the vertical axis).
+		for (const float Side : { -1.f, 1.f })
+		{
+			const FQuat Out(FVector::ForwardVector, FMath::DegreesToRadians(-Side * (P.WingFlap + 20.f)));
+			const FQuat Back(FVector::UpVector, FMath::DegreesToRadians(Side * P.WingSweep));
+			ModelAnim->SetRotation(Side < 0.f ? TEXT("Bone_026") : TEXT("Bone_029"), Back * Out);
+		}
+	}
 }
 
 void AEnemyCreature::BuildBow(USceneComponent* Hand, UMaterialInterface* Wood)
@@ -824,6 +1008,7 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 	float ShL = -Swing * 28.f, ElL = 25.f;
 	float ShR = 15.f + Swing * 10.f, ElR = 30.f;
 	float HeldPitch = -15.f;                 // total pitch of the held spear/club (0 = upright, -90 = pointing forward)
+	float WingFlap = 0.f, WingSweep = 0.f;
 	switch (Kind)
 	{
 	case EEnemyKind::Archer:
@@ -867,7 +1052,15 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 		}
 		if (Bow)
 		{
-			Bow->SetRelativeRotation(FRotator(BowPitch, 0.f, 0.f));
+			if (Model)
+			{
+				// Held in the model's hand: upright, belly towards the player, whatever the hand bone does.
+				Bow->SetWorldRotation((GetActorQuat() * FRotator(90.f, 0.f, 0.f).Quaternion()).Rotator());
+			}
+			else
+			{
+				Bow->SetRelativeRotation(FRotator(BowPitch, 0.f, 0.f));
+			}
 			// String from both tips to the nocking point.
 			const FVector TipA(-72.f, 0.f, 18.f), TipB(72.f, 0.f, 18.f), Nock(0.f, 0.f, 18.f + Pull);
 			for (int32 i = 0; i < BowString.Num(); ++i)
@@ -958,6 +1151,8 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 		}
 		FlapPhase += DeltaSeconds * FlapRate;
 		Flap = FMath::Sin(FlapPhase) * (FlyerBrain.State == FFlyerBrain::EState::Dive ? 8.f : 40.f) + 8.f;
+		WingFlap = Flap;
+		WingSweep = Sweep;
 		for (int32 i = 0; i < Wings.Num(); ++i)
 		{
 			const float Side = i == 0 ? -1.f : 1.f;
@@ -1032,6 +1227,36 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 	}
 	// Flinch backwards when shot.
 	SpineLean += FlinchTime * 60.f;
+
+	if (Model)
+	{
+		FPose Pose;
+		Pose.SpineLean = SpineLean;
+		Pose.HeadPitch = -SpineLean * 0.6f;
+		Pose.ShL = ShL;
+		Pose.ElL = ElL;
+		Pose.ShR = ShR;
+		Pose.ElR = ElR;
+		Pose.HipL = HipLP;
+		Pose.HipR = HipRP;
+		Pose.KneeL = KneeLP;
+		Pose.KneeR = KneeRP;
+		Pose.WingFlap = WingFlap;
+		Pose.WingSweep = WingSweep;
+		// Running: the Meshy "Running" clip moves the legs (and its own bob), the code still does the arms.
+		Pose.bLegsFromClip = !bFlying && RunClip && Speed > 30.f;
+		if (Pose.bLegsFromClip)
+		{
+			BodyRoot->SetRelativeLocation(FVector(0, 0, -Half));
+			RunClipTime += DeltaSeconds * Speed / 650.f;
+		}
+		PoseModel(Pose, DeltaSeconds);
+		if (USceneComponent* Held = HandSpear ? HandSpear.Get() : Club.Get())
+		{
+			Held->SetWorldRotation((GetActorQuat() * FRotator(HeldPitch, 0.f, 0.f).Quaternion()).Rotator());
+		}
+		return;
+	}
 
 	HipL->SetRelativeRotation(FRotator(HipLP, 0, 0));
 	HipR->SetRelativeRotation(FRotator(HipRP, 0, 0));
