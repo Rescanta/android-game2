@@ -48,12 +48,16 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   one mesh per tree, 512 px textures, LODs on import; leafy + pink blossom on the meadow, pines in front of the forest).
 
 ## Workflow (user's preferences)
+Branches: `main` = always the runnable game (what is on the phone); `dev` = work in progress. Work and commit
+on `dev`; never commit directly to `main`.
 1. Make the change; `tools/test.sh` must pass (add/adjust automation tests for new behavior).
-2. Commit (pre-commit hook runs tests when Source/Config/uproject changed), then `git push` (once a
-   remote exists; there is none yet, ask before creating a GitHub repo). The commit SUBJECT is shown in
-   the game as the build's feature name (menu: last 3, HUD: latest), so write it as a short feature name.
+2. Commit on `dev` (pre-commit hook runs tests when Source/Config/uproject changed), then `git push`
+   (remote `origin` = GitHub). The commit SUBJECT is shown in the game as the build's feature name
+   (menu: last 3, HUD: latest), so write it as a short feature name.
 3. At the END of a task, push the finished build to the real phone ONCE: `tools/run-on-phone.sh`.
-   Don't screenshot/tap the phone otherwise.
+   Don't screenshot/tap the phone otherwise. Once it runs on the phone, merge to `main` (about as often as
+   the phone is updated): `git switch main && git merge --ff-only dev && git push origin main && git switch dev`.
+   Fast-forward only: a merge commit's subject ("Merge branch ...") would become the in-game feature name.
 
 ## Testing without disturbing the user
 - NEVER open a visible window yourself: no plain `UnrealEditor`, no `tools/editor.sh` (that one is for the
