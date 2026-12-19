@@ -9,8 +9,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   in a cage, white hydrangeas, wooden tripod, planks, stone-lined bank) + the whole lake around it (natural egg shape, ~111 x 85 m radii with bays; map 564 x 600 m). Grass ring
   walkable all the way round (forest kept >= 30 m from the water, unlike the video's far shore), invisible boundary
   at the edge, past it a FOG bank (`FLakeTerrain::FogLayer*`: see-through unlit sheets one behind the other, the last
-  solid 7 m past the boundary): a few real trees in its first metres, then flat tree pictures (`T_TreeCards`, the
-  downloaded trees rendered by Blender `tools/art/tree_cards.py`); no hills. Meadow trees too are 3D only within 50 m or
+  solid 7 m past the boundary): a close row of real 3D trees in its first 0.4-3.6 m, behind them overlapping pictures of
+  dense 5-tree clumps (`T_TreeClumps`: 8 pictures, repeated, never one picture per tree; Blender `tools/art/tree_clumps.py`,
+  `FLakeTerrain::ClumpRows`); no hills. Bumpy ground (`FLakeTerrain::BumpMetres`, yard flat; no extra triangles). Trees are 3D only within 50 m or
   where the sniper rifle points (`World/TreeImpostors`), crossed pictures (`SM_TreeCard_<n>`) elsewhere. Grass: very dense coded tufts only in an 18 m patch round the camera
   (`World/GrassRing`: dense near / sparse far, sinks into the ground at the edge, unlit, wind sway in the vertex
   shader); a second dense patch where the sniper rifle points whenever it is in hand (ready before aiming); flat 2D

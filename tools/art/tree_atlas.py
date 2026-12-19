@@ -2,18 +2,26 @@
 5 pines, 5 leafy trees, 5 pink blossom (twisted) trees; the last cell is empty). Transparent pixels get the colour of the nearest tree pixel, so the edges don't turn dark
 in the smaller mip levels.
   python3 tree_atlas.py CARD_DIR OUT.png
+With --clumps it packs the 8 tree-clump pictures (tree_clumps.py, 2:1) instead: T_TreeClumps, 2 x 4 cells.
+  python3 tree_atlas.py --clumps CLUMP_DIR OUT.png
 """
 import sys
 
 import numpy as np
 from PIL import Image, ImageFilter
 
-card_dir, out = sys.argv[1], sys.argv[2]
-cells = [Image.open("%s/card_%d.png" % (card_dir, i)).convert("RGBA") for i in range(15)]
-size = cells[0].width
-atlas = Image.new("RGBA", (size * 4, size * 4), (0, 0, 0, 0))
+clumps = sys.argv[1] == "--clumps"
+card_dir, out = sys.argv[1 + clumps], sys.argv[2 + clumps]
+if clumps:
+	cells = [Image.open("%s/clump_%d.png" % (card_dir, i)).convert("RGBA") for i in range(8)]
+	cols = 2
+else:
+	cells = [Image.open("%s/card_%d.png" % (card_dir, i)).convert("RGBA") for i in range(15)]
+	cols = 4
+cw, ch = cells[0].width, cells[0].height
+atlas = Image.new("RGBA", (cw * cols, ch * ((len(cells) + cols - 1) // cols)), (0, 0, 0, 0))
 for i, im in enumerate(cells):
-	if i >= 5:
+	if i >= 5 and not clumps:  # (the clump renders are brightened in Blender)
 		# The leafy and blossom renders come out darker than those trees look in game (dense self-shadowed leaves).
 		# Only the leaves (colourful pixels), not the pale bark.
 		px = np.asarray(im).astype(np.float32)
@@ -21,7 +29,7 @@ for i, im in enumerate(cells):
 		k = 1.0 + (0.5 if i < 10 else 0.8) * np.clip((sat - 20.0) / 40.0, 0, 1)
 		px[..., :3] = np.clip(px[..., :3] * k[..., None], 0, 255)
 		im = Image.fromarray(px.astype(np.uint8), "RGBA")
-	atlas.paste(im, ((i % 4) * size, (i // 4) * size))
+	atlas.paste(im, ((i % cols) * cw, (i // cols) * ch))
 a = np.asarray(atlas).astype(np.float32)
 rgb, alpha = a[..., :3], a[..., 3:] / 255.0
 # Bleed colour outwards: repeatedly blur premultiplied colour and coverage, fill only the empty pixels.
