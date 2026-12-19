@@ -1,0 +1,81 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Game/SpawnRules.h"
+
+struct FLakeTerrain;
+
+/**
+ * The allied fighter (the user's Meshy model "Hunger's Shadow"): joins from day 3, starts on the far side of the
+ * lake and comes over to the player, shotgun as his main weapon, an axe up close. Friendly fire never hurts him
+ * (only enemies can), he never hurts the player. Plain C++ (unit tested).
+ */
+namespace FighterRules
+{
+	constexpr float MaxHealth = 1020.f;
+	/** He fights from this day on (a fresh, fully healed one each new day). */
+	constexpr int32 FirstDay = SpawnRules::AllyFirstDay; // day 3 (the user moved him from day 2)
+	inline bool PresentOnDay(int32 Day) { return Day >= FirstDay; }
+
+	constexpr float HeightCm = 183.f;
+	constexpr float RunSpeed = 720.f;
+	constexpr float WalkSpeed = 260.f;
+	/** Following the player: stands within FollowNear, walks up to FollowFar, runs beyond. */
+	constexpr float FollowNear = 450.f;
+	constexpr float FollowFar = 900.f;
+	/** Never strays further than this from the player to chase an enemy he can't see. */
+	constexpr float LeashCm = 2000.f;
+
+	/** Enemies he notices (cm). */
+	constexpr float SightCm = 4500.f;
+	/** Shotgun: pellets per shot, damage per pellet, spread, range, seconds between shots. */
+	constexpr int32 Pellets = 9;
+	constexpr float PelletDamage = 18.f;
+	constexpr float SpreadDegrees = 3.5f;
+	constexpr float ShotgunRange = 3000.f;
+	constexpr float ShotInterval = 1.f;
+	/** Axe: used when an enemy is this close; one swing takes AxeSwingTime and lands at AxeHitFraction of it. */
+	constexpr float AxeRange = 240.f;
+	constexpr float AxeDamage = 130.f;
+	constexpr float AxeSwingTime = 0.9f;
+	constexpr float AxeHitFraction = 0.5f;
+
+	/** Friendly fire: only damage that comes from an enemy (its body or something it threw) hurts him. */
+	inline bool AcceptsDamage(bool bFromEnemy) { return bFromEnemy; }
+
+	/** Where he starts each day: on the grass across the lake from the player's spawn (terrain metres). */
+	ANDROIDGAME2_API FVector2D SpawnXY(const FLakeTerrain& Terrain);
+}
+
+/** What the ally does each frame. */
+struct ANDROIDGAME2_API FFighterBrain
+{
+	enum class EState : uint8 { Follow, Fight, Melee, Dead };
+
+	struct FInput
+	{
+		bool bAlive = true;
+		float DistanceToPlayer = 0.f;
+		bool bHasEnemy = false;
+		float DistanceToEnemy = 0.f;
+		bool bEnemyVisible = false;
+	};
+	struct FOutput
+	{
+		bool bMoveToPlayer = false;
+		bool bMoveToEnemy = false;
+		float Speed = 0.f;
+		bool bFaceEnemy = false;
+		bool bFire = false;       // one shotgun blast this frame
+		bool bSwingStart = false; // the axe swing begins
+		bool bSwingHit = false;   // the axe lands this frame
+	};
+
+	EState State = EState::Follow;
+	float ShotCooldown = 0.f;
+	float SwingLeft = 0.f;
+
+	FOutput Update(float DeltaSeconds, const FInput& In);
+	/** 0..1 through the current axe swing (0 when not swinging). */
+	float SwingProgress() const { return SwingLeft > 0.f ? 1.f - SwingLeft / FighterRules::AxeSwingTime : 0.f; }
+};

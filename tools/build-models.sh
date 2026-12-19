@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Import the user's Meshy models (SourceArt/Meshy/<Name>/) into /Game/Models, headless (no window).
-#   tools/build-models.sh
+#   tools/build-models.sh            (all models)
+#   MODELS="Shadow" tools/build-models.sh   (only those; the rest stay as they are)
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 "$PROJECT_DIR/tools/build-editor.sh" >/dev/null
@@ -9,6 +10,7 @@ mkdir -p "$PROJECT_DIR/SourceArt/Generated/Meshy"
 for dir in "$PROJECT_DIR"/SourceArt/Meshy/*/; do
 	name=$(basename "$dir")
 	[ -f "$dir/$name.fbx" ] || continue
+	if [ -n "${MODELS:-}" ] && [[ " $MODELS " != *" $name "* ]]; then continue; fi
 	# <Name>_anims*.fbx: more clips for the same skeleton (only their motion is used, see meshy_prep.py).
 	extras=()
 	for f in "$dir/${name}"_anims*.fbx; do [ -f "$f" ] && extras+=("$f"); done

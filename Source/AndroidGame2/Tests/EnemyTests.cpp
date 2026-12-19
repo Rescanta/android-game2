@@ -455,3 +455,22 @@ bool FC4BlastDamageTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("10 m away on the ground: big damage"), Full - C->GetHealth() >= S.BlastDamage * 0.4f);
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGiantJumpTest, "AndroidGame2.Enemy.GiantJump", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FGiantJumpTest::RunTest(const FString& Parameters)
+{
+	// A 6 m giant running along +X at 500 cm/s.
+	const FVector2D Pos(0.f, 0.f), Fwd(1.f, 0.f);
+	const float Speed = 500.f, Height = 600.f;
+	const float JustRight = FGiantJump::StoneRadiusCm + Speed * 0.3f; // reached 0.3 s from now
+	TestTrue(TEXT("Jumps a stone just ahead on his path"), FGiantJump::StoneAhead(Pos, Fwd, Speed, FVector2D(JustRight, 0.f), Height));
+	TestTrue(TEXT("... also one under a foot, off the centre line"), FGiantJump::StoneAhead(Pos, Fwd, Speed, FVector2D(JustRight, 120.f), Height));
+	TestFalse(TEXT("Not yet when it is far ahead"), FGiantJump::StoneAhead(Pos, Fwd, Speed, FVector2D(2000.f, 0.f), Height));
+	TestFalse(TEXT("Not for one behind him"), FGiantJump::StoneAhead(Pos, Fwd, Speed, FVector2D(-JustRight, 0.f), Height));
+	TestFalse(TEXT("Not for one well off to the side"), FGiantJump::StoneAhead(Pos, Fwd, Speed, FVector2D(JustRight, 600.f), Height));
+	TestFalse(TEXT("Not while standing still"), FGiantJump::StoneAhead(Pos, Fwd, 0.f, FVector2D(JustRight, 0.f), Height));
+	TestEqual(TEXT("Clip faded in at the start"), FGiantJump::Weight(0.f, 0.87f), 0.f);
+	TestEqual(TEXT("Full in the air"), FGiantJump::Weight(0.4f, 0.87f), 1.f);
+	TestEqual(TEXT("Off after the clip"), FGiantJump::Weight(1.f, 0.87f), 0.f);
+	return true;
+}

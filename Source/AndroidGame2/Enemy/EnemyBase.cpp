@@ -3,6 +3,7 @@
 #include "Audio/GameAudio.h"
 
 #include "AIController.h"
+#include "Ally/AllyFighter.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
@@ -123,6 +124,28 @@ UStaticMeshComponent* AEnemyBase::Part(USceneComponent* Parent, UStaticMesh* Mes
 
 // ------------------------------------------------------------------ senses and movement
 
+APawn* AEnemyBase::GetTarget() const
+{
+	if (APawn* T = Target.Get())
+	{
+		return T;
+	}
+	return UGameplayStatics::GetPlayerPawn(this, 0);
+}
+
+bool AEnemyBase::IsTargetAlive(const APawn* T)
+{
+	if (const AFPSCharacter* P = Cast<AFPSCharacter>(T))
+	{
+		return !P->IsDead();
+	}
+	if (const AAllyFighter* A = Cast<AAllyFighter>(T))
+	{
+		return !A->IsDead();
+	}
+	return T != nullptr;
+}
+
 void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 {
 	SenseTimer -= DeltaSeconds;
@@ -131,7 +154,19 @@ void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 		return;
 	}
 	SenseTimer = 0.25f;
-	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	// Go for whoever is nearer: the player or the living ally.
+	APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	APawn* Chosen = PlayerPawn;
+	if (AAllyFighter* Ally = AAllyFighter::Find(GetWorld()))
+	{
+		if (!Chosen || !IsTargetAlive(Chosen)
+			|| FVector::DistSquared(Ally->GetActorLocation(), GetActorLocation()) < FVector::DistSquared(Chosen->GetActorLocation(), GetActorLocation()))
+		{
+			Chosen = Ally;
+		}
+	}
+	Target = Chosen;
+	const APawn* Player = Chosen;
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	if (!Player)
 	{
@@ -150,8 +185,8 @@ void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 	{
 		const FVector2D Origin(Lake->GetActorLocation());
 		const FVector2D Me = (FVector2D(GetActorLocation()) - Origin) / 100.f;
-		const FVector2D Target = (FVector2D(Player->GetActorLocation()) - Origin) / 100.f;
-		Waypoint = Origin + EnemyNav::NextWaypoint(Lake->GetTerrain(), Me, Target) * 100.f;
+		const FVector2D Goal = (FVector2D(Player->GetActorLocation()) - Origin) / 100.f;
+		Waypoint = Origin + EnemyNav::NextWaypoint(Lake->GetTerrain(), Me, Goal) * 100.f;
 	}
 	else
 	{
@@ -161,9 +196,9 @@ void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 
 FEnemySense AEnemyBase::SensePlayer() const
 {
-	const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	const APawn* Player = GetTarget();
 	FEnemySense In;
-	In.bPlayerAlive = Player && !Player->IsDead();
+	In.bPlayerAlive = IsTargetAlive(Player);
 	if (Player)
 	{
 		In.DistanceToPlayer = FVector::Dist(Player->GetActorLocation(), GetActorLocation());
@@ -205,7 +240,7 @@ void AEnemyBase::WalkToWaypoint(float DeltaSeconds, float SidestepStrength, floa
 
 void AEnemyBase::TurnTowardsPlayer(float DeltaSeconds, float Speed)
 {
-	if (const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
+	if (const APawn* Player = GetTarget())
 	{
 		const FRotator Want = (Player->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation();
 		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Want, DeltaSeconds, Speed));
@@ -214,7 +249,7 @@ void AEnemyBase::TurnTowardsPlayer(float DeltaSeconds, float Speed)
 
 bool AEnemyBase::PlayerInFront(float MinDot) const
 {
-	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	const APawn* Player = GetTarget();
 	if (!Player)
 	{
 		return false;
@@ -225,7 +260,7 @@ bool AEnemyBase::PlayerInFront(float MinDot) const
 
 void AEnemyBase::HurtPlayer(float Damage)
 {
-	if (APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
+	if (APawn* Player = GetTarget())
 	{
 		UGameplayStatics::ApplyDamage(Player, Damage, GetController(), this, UDamageType::StaticClass());
 	}

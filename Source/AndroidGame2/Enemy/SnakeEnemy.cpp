@@ -221,7 +221,7 @@ void ASnakeEnemy::Tick(float DeltaSeconds)
 	{
 		// The whole body surges forward at the player (the segments follow the head's path).
 		Move->MaxWalkSpeed = Brain.LungeRange() / Brain.LungeTime * 0.7f;
-		if (const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
+		if (const APawn* Player = GetTarget())
 		{
 			AddMovementInput((Player->GetActorLocation() - GetActorLocation()).GetSafeNormal2D(), 1.f);
 		}

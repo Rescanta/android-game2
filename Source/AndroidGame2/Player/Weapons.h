@@ -133,8 +133,10 @@ struct ANDROIDGAME2_API FArsenal
 	const FRifleState& StateOfSlot(int32 Index) const { return States[FMath::Clamp(Index, 0, MaxWeapons - 1)]; }
 	bool Has(EWeapon Weapon) const;
 
-	/** Next slot, wrapping round. */
+	/** Next slot, wrapping round, skipping empty slots. */
 	void SwitchNext();
+	/** The slot SwitchNext would go to (the current one when nothing else is carried). */
+	int32 NextCarriedSlot() const;
 	/** Take this slot's weapon in hand (no-op if already holding it). A reload in progress is cancelled. */
 	void SelectSlot(int32 Index);
 	/** Pick up a weapon: it replaces the one in hand (fully loaded, after the switch delay). Returns the weapon

@@ -208,14 +208,24 @@ def import_model(name, skin_mat):
 
 
 def main():
-	if eal.does_directory_exist(DEST):
-		eal.delete_directory(DEST)
-	skin = material_skin_tex()
-	material_skin_outline()
+	# MODELS="Shadow" (env): (re)import only those models, keeping the others and the shared materials.
+	only = [n for n in os.environ.get("MODELS", "").split() if n]
+	if only and eal.does_asset_exist(DEST + "/M_SkinTex"):
+		skin = eal.load_asset(DEST + "/M_SkinTex")
+		for name in only:
+			if eal.does_directory_exist(DEST + "/" + name):
+				eal.delete_directory(DEST + "/" + name)
+	else:
+		only = []
+		if eal.does_directory_exist(DEST):
+			eal.delete_directory(DEST)
+		skin = material_skin_tex()
+		material_skin_outline()
 	for name in sorted(os.listdir(SRC)):
-		if os.path.isfile(os.path.join(PREP, name + ".fbx")):
+		if (not only or name in only) and os.path.isfile(os.path.join(PREP, name + ".fbx")):
 			import_model(name, skin)
-	eal.save_directory(DEST, only_if_is_dirty=False, recursive=True)
+	for folder in ([DEST + "/" + n for n in only] if only else [DEST]):
+		eal.save_directory(folder, only_if_is_dirty=False, recursive=True)
 	log("DONE")
 
 

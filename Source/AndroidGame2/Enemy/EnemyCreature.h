@@ -55,6 +55,43 @@ struct ANDROIDGAME2_API FFootPlacement
 };
 
 /**
+ * Giant jumping over a big stone (plain C++, unit tested): the user's Meshy clip A_Titan_Jump ("Jump Over Obstacle",
+ * made in place at import: the hips keep only their rise). It starts when a big stone lies on the giant's path so
+ * that he reaches it as he is in the air (TakeoffS..LandS seconds ahead at his speed), across about his feet's width.
+ */
+struct ANDROIDGAME2_API FGiantJump
+{
+	static constexpr float StoneRadiusCm = 70.f;  // big stones are ~1.1-1.4 m across
+	static constexpr float ReachMinS = 0.2f;      // the stone is reached this soon at the earliest...
+	static constexpr float ReachMaxS = 0.45f;     // ...and at the latest (the feet are up around then)
+	static constexpr float CooldownS = 1.2f;
+
+	/** Pos / Forward / Stone in world cm (2D); HeightCm = the giant's height. */
+	static bool StoneAhead(const FVector2D& Pos, const FVector2D& Forward, float SpeedCmS, const FVector2D& Stone, float HeightCm)
+	{
+		if (SpeedCmS < 100.f)
+		{
+			return false;
+		}
+		const FVector2D F = Forward.GetSafeNormal();
+		const FVector2D To = Stone - Pos;
+		const float Along = FVector2D::DotProduct(To, F) - StoneRadiusCm;
+		const float Side = FMath::Abs(FVector2D::CrossProduct(F, To));
+		const float Seconds = Along / SpeedCmS;
+		return Seconds >= ReachMinS && Seconds <= ReachMaxS && Side <= StoneRadiusCm + HeightCm * 0.12f;
+	}
+	/** The clip at Seconds into the jump, faded in / out at the ends. */
+	static float Weight(float Seconds, float ClipLength)
+	{
+		if (Seconds < 0.f || Seconds > ClipLength)
+		{
+			return 0.f;
+		}
+		return FMath::Min(FMath::SmoothStep(0.f, 0.08f, Seconds), 1.f - FMath::SmoothStep(ClipLength - 0.15f, ClipLength, Seconds));
+	}
+};
+
+/**
  * The user's Meshy action clips laid over the coded pose (plain C++, unit tested): which moment of the clip to show
  * and how strongly, from the brain's state and progress.
  *  - Giant (A_Titan_Attack, 2.8 s two-handed overhead smash): the club is up by RaisedS and lands at LandS; the
@@ -163,6 +200,8 @@ public:
 	void SetKind(EEnemyKind NewKind, float GiantHeightMetres = 6.f);
 	/** Screenshots (-lakeshots): freeze the giant / archer brain in a state (EState as uint8) at a progress 0..1. */
 	void HoldActionForShots(uint8 State, float Progress);
+	/** Giant held Seconds into a jump over a stone (screenshots). */
+	void HoldJumpForShots(float Seconds) { bHeldForShots = true; JumpTime = Seconds; }
 	static float MaxHealthFor(EEnemyKind K);
 	/** Size multiplier over the normal creature (1, or a giant's height / HeightCm). */
 	float GetBodyScale() const { return BodyScale; }
@@ -278,6 +317,11 @@ private:
 	float FlyerClimbOver = 0.f;
 	/** Giant foot placement (cm, smoothed): body lowered by Drop, each foot lifted by FootLift (0 left, 1 right). */
 	float FootDrop = 0.f;
+	/** Giant: seconds into a jump over a stone (< 0 = not jumping), and the wait before the next one. */
+	float JumpTime = -1.f;
+	float JumpCooldown = 0.f;
+	/** Big stones on the map (world cm), cached for the giant's jumps. */
+	TArray<FVector2D> StonesCm;
 	float FootLift[2] = { 0.f, 0.f };
 
 	// Skinned model.
@@ -288,6 +332,7 @@ private:
 	float RunClipTime = 0.f;
 	/** The kind's action clip (giant: A_Titan_Attack, archer: A_Grimwing_Shoot), null if not imported. */
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> ActionClip;
+	UPROPERTY(Transient) TObjectPtr<UAnimSequence> JumpClip;
 	/** Spear creature + archer: the death fall (A_Grimwing_Death), null if not imported. */
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> DeathClip;
 	float ModelYaw = 0.f;

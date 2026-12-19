@@ -292,18 +292,22 @@ bool FArsenal::Has(EWeapon Weapon) const
 	return false;
 }
 
-void FArsenal::SwitchNext()
+int32 FArsenal::NextCarriedSlot() const
 {
-	// Skip empty slots (sold weapons).
 	for (int32 k = 1; k < MaxWeapons; ++k)
 	{
 		const int32 Try = (Slot + k) % MaxWeapons;
 		if (Slots[Try] != NoWeapon)
 		{
-			SelectSlot(Try);
-			return;
+			return Try;
 		}
 	}
+	return Slot;
+}
+
+void FArsenal::SwitchNext()
+{
+	SelectSlot(NextCarriedSlot());
 }
 
 void FArsenal::SelectSlot(int32 Index)

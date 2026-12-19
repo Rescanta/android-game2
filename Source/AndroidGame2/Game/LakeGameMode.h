@@ -98,6 +98,8 @@ private:
 	int32 SpawnGroup(EEnemyKind Kind, int32 Count);
 	/** The sniper rifle and the red blaster lying on the grass near the player spawn. */
 	void SpawnPickups();
+	/** From day 3 (FighterRules::FirstDay): a fresh ally across the lake each day (the old one goes). */
+	void SpawnFighter(int32 Day);
 	/** A snake coming up out of the lake near the player (SpawnRules::FLakeSnakeClock). */
 	bool SpawnLakeSnake();
 	void ShowMenuCamera(APlayerController* PC);
@@ -114,6 +116,7 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AEnemyBase>> Enemies;
+	UPROPERTY(Transient) TObjectPtr<class AAllyFighter> Fighter;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> MenuCamera;

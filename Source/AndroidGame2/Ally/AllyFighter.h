@@ -1,0 +1,78 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "Ally/FighterRules.h"
+#include "AllyFighter.generated.h"
+
+class AEnemyBase;
+class UAnimSequence;
+class UCreatureAnimInstance;
+class USkeletalMeshComponent;
+
+/**
+ * The allied fighter (FighterRules): the user's Meshy model /Game/Models/Shadow (clips Run, Walk, RunShoot, Attack,
+ * Death; the slash / thrust clips are never imported). Follows the player round the lake, blasts the nearest enemy
+ * with his shotgun and swings an axe at anything that gets close. Tagged Friendly (green crosshair); only enemies
+ * can hurt him (1020 health). Enemies go for him too when he is nearer than the player.
+ */
+UCLASS()
+class ANDROIDGAME2_API AAllyFighter : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	AAllyFighter();
+
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
+
+	bool IsDead() const { return Health <= 0.f; }
+	float GetHealth() const { return Health; }
+	float GetMaxHealth() const { return FighterRules::MaxHealth; }
+	/** Top of his head (health bar). */
+	FVector GetHeadLocation() const { return GetActorLocation() + FVector(0, 0, FighterRules::HeightCm * 0.5f + 25.f); }
+
+	/** Screenshots (-lakeshots): ignores enemies and just stands there. */
+	bool bShowcase = false;
+
+	/** The living ally in the world, if any. */
+	static AAllyFighter* Find(const UWorld* World);
+	/** True if damage from this causer counts as coming from an enemy (its body or something it threw). */
+	static bool IsFromEnemy(const AActor* DamageCauser);
+
+private:
+	bool BuildModel();
+	void BuildGear();
+	void UpdateSense(float DeltaSeconds);
+	void FireShotgun();
+	void LandAxe();
+	void Animate(float DeltaSeconds, float Speed);
+	FVector MuzzleLocation() const;
+
+	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> Model;
+	UPROPERTY(Transient) TObjectPtr<UCreatureAnimInstance> ModelAnim;
+	UPROPERTY(Transient) TObjectPtr<UAnimSequence> RunClip;
+	UPROPERTY(Transient) TObjectPtr<UAnimSequence> WalkClip;
+	UPROPERTY(Transient) TObjectPtr<UAnimSequence> RunShootClip;
+	UPROPERTY(Transient) TObjectPtr<UAnimSequence> AttackClip;
+	UPROPERTY(Transient) TObjectPtr<UAnimSequence> DeathClip;
+	/** Gear in the right fist (world rotation set every frame): the shotgun, swapped for the axe up close. */
+	UPROPERTY(Transient) TObjectPtr<USceneComponent> GunPivot;
+	UPROPERTY(Transient) TObjectPtr<USceneComponent> AxePivot;
+	/** Where the axe hangs while the shotgun is out (on his back). */
+	UPROPERTY(Transient) TObjectPtr<USceneComponent> BackAxe;
+
+	TWeakObjectPtr<AEnemyBase> Enemy;
+	bool bEnemyVisible = false;
+	FVector2D Waypoint = FVector2D::ZeroVector;
+	float SenseTimer = 0.f;
+	FFighterBrain Brain;
+	float Health = FighterRules::MaxHealth;
+	float ClipTime = 0.f;
+	float DeathTime = -1.f;
+	float StuckTime = 0.f;
+	float SidestepTime = 0.f;
+	float SidestepSign = 1.f;
+};

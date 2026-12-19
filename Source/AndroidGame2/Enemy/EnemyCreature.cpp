@@ -129,6 +129,17 @@ void AEnemyCreature::BeginPlay()
 		GetCharacterMovement()->SetMovementMode(MOVE_Flying);
 	}
 	BuildBody();
+	if (Kind == EEnemyKind::Giant)
+	{
+		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+		{
+			const FVector2D Origin(Lake->GetActorLocation());
+			for (const FVector2D& P : Lake->GetTerrain().BigStones())
+			{
+				StonesCm.Add(Origin + P * 100.f);
+			}
+		}
+	}
 }
 
 FVector AEnemyCreature::GetAimPoint() const
@@ -399,6 +410,10 @@ bool AEnemyCreature::BuildModelBody()
 	{
 		ActionClip = LoadObject<UAnimSequence>(nullptr, *ModelAsset(Kind, TEXT("A_"), Kind == EEnemyKind::Giant ? TEXT("_Attack") : TEXT("_Shoot")));
 	}
+	if (Kind == EEnemyKind::Giant)
+	{
+		JumpClip = LoadObject<UAnimSequence>(nullptr, *ModelAsset(Kind, TEXT("A_"), TEXT("_Jump")));
+	}
 	const float Half = GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
 	BodyRoot = Pivot(GetCapsuleComponent(), FVector(0, 0, -Half)); // at the feet (pivot for falling over)
 	// Model height -> HeightCm x BodyScale (a giant is 4-8 m tall).
@@ -585,7 +600,14 @@ void AEnemyCreature::PoseModel(const FPose& P, float DeltaSeconds)
 		ModelAnim->SetRotation(TEXT("RightLeg"), FRotator(P.KneeR, 0, 0), true);
 	}
 	// The user's action clip (club swing, bow shot) over the coded pose; the archer turns side-on for its shot.
-	ModelAnim->SetOverlay(ActionClip, P.Action.Time, ActionClip ? P.Action.Weight : 0.f);
+	if (JumpTime >= 0.f && JumpClip)
+	{
+		ModelAnim->SetOverlay(JumpClip, JumpTime, FGiantJump::Weight(JumpTime, JumpClip->GetPlayLength())); // over a stone
+	}
+	else
+	{
+		ModelAnim->SetOverlay(ActionClip, P.Action.Time, ActionClip ? P.Action.Weight : 0.f);
+	}
 	const float Yaw = ModelYaw + (ActionClip ? P.Action.TurnDeg : 0.f);
 	if (!FMath::IsNearlyEqual(Model->GetRelativeRotation().Yaw, Yaw, 0.01f))
 	{
@@ -994,6 +1016,29 @@ void AEnemyCreature::TickGiant(float DeltaSeconds, const FEnemySense& In)
 	{
 		WalkToWaypoint(DeltaSeconds, 2.f);
 	}
+	// Jump over a big stone on the way (the Meshy jump clip), not while swinging the club.
+	JumpCooldown = FMath::Max(0.f, JumpCooldown - DeltaSeconds);
+	if (JumpTime >= 0.f)
+	{
+		JumpTime += DeltaSeconds;
+		if (!JumpClip || JumpTime > JumpClip->GetPlayLength())
+		{
+			JumpTime = -1.f;
+			JumpCooldown = FGiantJump::CooldownS;
+		}
+	}
+	else if (JumpClip && Out.bMove && JumpCooldown <= 0.f)
+	{
+		const FVector2D Pos(GetActorLocation()), Vel(GetVelocity());
+		for (const FVector2D& Stone : StonesCm)
+		{
+			if (FGiantJump::StoneAhead(Pos, Vel, Vel.Size(), Stone, HeightCm * BodyScale))
+			{
+				JumpTime = 0.f;
+				break;
+			}
+		}
+	}
 	if (Out.bFacePlayer)
 	{
 		TurnTowardsPlayer(DeltaSeconds, 3.f);
@@ -1008,7 +1053,7 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& In)
 {
 	const FFlyerBrain::FOutput Out = FlyerBrain.Update(DeltaSeconds, In);
 	UCharacterMovementComponent* Move = GetCharacterMovement();
-	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	const APawn* Player = GetTarget();
 	const float Height = GetHeightAboveGround();
 	// Hold about HeightCm above the ground or the water below.
 	const float Climb = FMath::Clamp((Out.HeightCm - Height) / 150.f, -1.f, 1.f);
@@ -1086,7 +1131,7 @@ void AEnemyCreature::OnHurt(float Amount)
 
 void AEnemyCreature::ThrowSpear()
 {
-	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	const APawn* Player = GetTarget();
 	if (!Player || !HandSpear)
 	{
 		return;
@@ -1113,7 +1158,7 @@ void AEnemyCreature::ThrowSpear()
 
 void AEnemyCreature::ShootArrow()
 {
-	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	const APawn* Player = GetTarget();
 	if (!Player)
 	{
 		return;
@@ -1470,11 +1515,11 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 				: FActionClip::Archer(ArcherBrain.State, ArcherBrain.Progress(), Length);
 		}
 		PoseModel(Pose, DeltaSeconds);
-		if (Kind == EEnemyKind::Giant)
+		if (Kind == EEnemyKind::Giant && JumpTime < 0.f)
 		{
-			UpdateFootPlacement(DeltaSeconds);
+			UpdateFootPlacement(DeltaSeconds); // (in the air while jumping: no feet to place)
 		}
-		if (Club && Pose.Action.Weight > 0.f)
+		if (Club && Pose.Action.Weight > 0.f && JumpTime < 0.f)
 		{
 			// The club follows the swing: tilted from the arm (shoulder -> hand, last frame's pose), see GiantClubPitch.
 			const FVector Arm = GetActorQuat().UnrotateVector(Model->GetSocketLocation(TEXT("RightHand")) - Model->GetSocketLocation(TEXT("RightArm")));

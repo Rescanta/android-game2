@@ -1,5 +1,7 @@
 #include "UI/FPSHUD.h"
 
+#include "Ally/AllyFighter.h"
+
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -258,6 +260,26 @@ void AFPSHUD::DrawGame()
 	if (GM && GM->GetMatchState() == ELakeMatchState::DayEnd)
 	{
 		return; // the end-of-day menu covers it
+	}
+
+	// The ally: a green health bar (and "ALLY") over his head while he is on screen.
+	if (const AAllyFighter* Ally = AAllyFighter::Find(GetWorld()); Ally && !C->IsScoped())
+	{
+		const FVector Head = Ally->GetHeadLocation();
+		const FVector OnScreen = Project(Head);
+		const float Dist = FVector::Dist(Head, C->GetActorLocation());
+		if (OnScreen.Z > 0.f && Dist < 6000.f && OnScreen.X > 0.f && OnScreen.X < W && OnScreen.Y > 0.f && OnScreen.Y < H)
+		{
+			const FVector2D BarSize(120.f * UIScale, 12.f * UIScale);
+			const FVector2D BarPos(OnScreen.X - BarSize.X * 0.5f, OnScreen.Y - BarSize.Y);
+			FCanvasTileItem Back(BarPos, BarSize, FLinearColor(0.f, 0.f, 0.f, 0.55f));
+			Back.BlendMode = SE_BLEND_Translucent;
+			Canvas->DrawItem(Back);
+			const float Frac = Ally->GetHealth() / Ally->GetMaxHealth();
+			FCanvasTileItem Fill(BarPos, FVector2D(BarSize.X * Frac, BarSize.Y), FLinearColor(0.15f, 1.f, 0.25f, 1.f));
+			Canvas->DrawItem(Fill);
+			Text(FString::Printf(TEXT("ALLY %d"), FMath::CeilToInt(Ally->GetHealth())), FVector2D(OnScreen.X, BarPos.Y - 18.f * UIScale), 0.6f, FLinearColor(0.15f, 1.f, 0.25f, 1.f));
+		}
 	}
 
 	// Sniper scope: black all round a round view, with fine cross-hairs.
@@ -602,22 +624,28 @@ void AFPSHUD::DrawMenu()
 		Text(Size, FVector2D(X, H * 0.5f), 3.f, FLinearColor(1.f, 0.12f, 0.08f, 1.f));
 		Text(TEXT("space on phone"), FVector2D(X, H * 0.5f + 95.f * UIScale), 0.8f, White);
 	}
-	// The cheat codes (typed in CODES, in the pause / day-end menu), small white with a thin red outline,
-	// right of the buttons.
-	static const TCHAR* const CodeLines[] = {
-		TEXT("CODES"),
-		TEXT("invincibility10 - invincible 10 min (again = off)"),
-		TEXT("skipTime5 - day clock jumps 5 min ahead"),
-		TEXT("skipTime8 - day clock jumps 8 min ahead"),
-		TEXT("addHealth10<N> - +N health for 10 min"),
-		TEXT("moneyadd10000 - +10000 \u20AC"),
-		TEXT("skipDay<N> - jump N days ahead"),
+	// The cheat codes (typed in CODES, in the pause / day-end menu), white with a thin red outline, right of the
+	// buttons: each code twice as big as before, its explanation under it in the same size.
+	struct FCodeLine { const TCHAR* Code; const TCHAR* What; };
+	static const FCodeLine CodeLines[] = {
+		{ TEXT("invincibility10"), TEXT("invincible 10 min (again = off)") },
+		{ TEXT("skipTime5"), TEXT("day clock jumps 5 min ahead") },
+		{ TEXT("skipTime8"), TEXT("day clock jumps 8 min ahead") },
+		{ TEXT("addHealth10<N>"), TEXT("+N health for 10 min") },
+		{ TEXT("moneyadd10000"), TEXT("+10000 \u20AC") },
+		{ TEXT("skipDay<N>"), TEXT("jump N days ahead") },
 	};
 	const float CodesX = W - (W * 0.5f - 310.f * UIScale) * 0.5f;
 	const FLinearColor CodeOutline(0.85f, 0.05f, 0.03f, 0.9f);
-	for (int32 i = 0; i < UE_ARRAY_COUNT(CodeLines); ++i)
+	const float CodeScale = 0.9f, LineH = 46.f * UIScale;
+	float CodeY = H * 0.17f;
+	OutlinedText(TEXT("CODES"), FVector2D(CodesX, CodeY), 1.2f, FLinearColor::White, CodeOutline);
+	CodeY += LineH * 1.4f;
+	for (const FCodeLine& L : CodeLines)
 	{
-		OutlinedText(CodeLines[i], FVector2D(CodesX, H * 0.4f + i * 40.f * UIScale), i == 0 ? 0.6f : 0.45f, FLinearColor::White, CodeOutline);
+		OutlinedText(L.Code, FVector2D(CodesX, CodeY), CodeScale, FLinearColor::White, CodeOutline);
+		OutlinedText(L.What, FVector2D(CodesX, CodeY + LineH), CodeScale, FLinearColor::White, CodeOutline);
+		CodeY += LineH * 2.2f;
 	}
 }
 
