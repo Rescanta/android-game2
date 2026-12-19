@@ -50,14 +50,24 @@ public:
 		FTransform Transform;   // the 3D model's
 		FTransform CardTransform;
 		bool b3D = false;
+		int32 ModelInstance = INDEX_NONE;   // this tree's own instance in its 3D layer / picture layer: both
+		int32 PictureInstance = INDEX_NONE; // always exist, the unused one is shrunk to nothing (HiddenScale)
 	};
+
+	/** Scale of the hidden copy (tiny, not 0: a zero scale breaks the normals). */
+	static constexpr float HiddenScale = 1e-3f;
 
 	/** Layers: one instanced component per 3D model (materials set by the caller) and per picture. */
 	void Init(const TArray<UInstancedStaticMeshComponent*>& InModels, const TArray<UInstancedStaticMeshComponent*>& InPictures, TArray<FTree>&& InTrees);
-	/** Re-sort every tree for this view (rebuilds only the layers whose trees changed). */
+	/**
+	 * Re-sort every tree for this view. Only the trees that switch change (their two instances swap sizes); the layers
+	 * are never rebuilt, so the other trees never blink.
+	 */
 	void Update(const FVector& EyeCm, bool bSniperInHand, const FVector& AimDir);
 	int32 Num3D() const;
 	int32 NumTrees() const { return Trees.Num(); }
+	/** Trees that switched in the last Update (for tests). */
+	int32 LastSwitched() const { return Switched; }
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
@@ -67,4 +77,5 @@ private:
 	TArray<FTree> Trees;
 	bool bFirst = true;
 	float Wait = 0.f;
+	int32 Switched = 0;
 };

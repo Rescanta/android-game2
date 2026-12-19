@@ -13,7 +13,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   dense 5-tree clumps (`T_TreeClumps`: 8 pictures, repeated, never one picture per tree; Blender `tools/art/tree_clumps.py`,
   `FLakeTerrain::ClumpRows`); no hills. Bumpy ground (`FLakeTerrain::BumpMetres`, yard flat; no extra triangles). Big ~1 m stones by the house, across the
   lake and in 3 spots of 3 (`FLakeTerrain::BigStones`). Sky dome `M_Sky` (IsSky: mobile draws the SkyAtmosphere only on one). Trees are 3D only within 50 m or
-  where the sniper rifle points (`World/TreeImpostors`), crossed pictures (`SM_TreeCard_<n>`) elsewhere. Grass: very dense coded tufts only in a patch centred 5 m ahead of the camera (`FGrassRingRules::AheadM`: they sink away 18-23 m in front, 8-13 m behind)
+  where the sniper rifle points (`World/TreeImpostors`), crossed pictures (`SM_TreeCard_<n>`) elsewhere (each tree has
+  its own instance in both layers, the unused one shrunk to nothing; only switching trees change, layers are never rebuilt, so nothing blinks). Grass: very dense coded tufts only in a patch centred 5 m ahead of the camera (`FGrassRingRules::AheadM`: they sink away 18-23 m in front, 8-13 m behind)
   (`World/GrassRing`: dense near / sparse far, sinks into the ground at the edge, unlit, wind sway in the vertex
   shader); a second dense patch where the sniper rifle points whenever it is in hand (ready before aiming); flat 2D
   grass cards (`SM_GrassCard`, `M_GrassFar`) in a ring out to 45 m, rising where the tufts sink away. Made-up extras: 2-storey dark red brick house
@@ -75,7 +76,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Save / load / codes** (`Game/LakeSave.h`, one USaveGame slot "LakeSaves", newest 6): SAVE asks for a name (on-screen
   keyboard, real keyboard too) and keeps day, health, euros, kills, weapons + ammo + upgrades; LOAD restarts that
   day at the spawn. CODES (`Codes::Parse`, case/spaces ignored): invincibility10 (toggle, 10 min), skipTime5 /
-  skipTime8, addHealth10<N> (+N health and max health for 10 min).
+  skipTime8, addHealth10<N> (+N health and max health for 10 min), moneyadd10000 (+10000 €).
 - **Explosives** (`Player/Explosives.h`, `AExplosive`): ROCKET launcher (6 rockets, 1 per reload, 8000 blast), C4 (10,
   sticks where it lands, even on a creature; DETONATE button / F sets off all), GRENADE and LONG GRENADE (10 each,
   bounce, fuse), DYNAMITE (8, shop only). C4 and both grenades lie on the ground near the spawn. Your own blasts never

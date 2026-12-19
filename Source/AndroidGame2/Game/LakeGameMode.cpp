@@ -312,6 +312,9 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 		}
 		Player->AddHealthBonus(Code.Value, Codes::Duration);
 		return FString::Printf(TEXT("+%d health for 10 minutes"), FMath::RoundToInt(Code.Value));
+	case Codes::EKind::AddMoney:
+		Euros += FMath::RoundToInt(Code.Value);
+		return FString::Printf(TEXT("+%d euros"), FMath::RoundToInt(Code.Value));
 	default:
 		break;
 	}

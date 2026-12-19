@@ -120,6 +120,28 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Downloaded trees all have pictures"), Swap->NumTrees() > 50);
 		TestTrue(TEXT("Only the near trees are 3D"), Swap->Num3D() > 0 && Swap->Num3D() < Swap->NumTrees() / 2);
 		TestTrue(TEXT("3D trees + pictures drawn = all trees"), NiceTrees + PictureInstances >= Swap->NumTrees());
+		// Walking away: only the trees that switch change; no layer is rebuilt (the other trees never blink).
+		UTreeImpostorComponent* Mut = Lake->GetTreeSwap();
+		const int32 Near3D = Mut->Num3D();
+		auto CountTrees = [&]()
+		{
+			int32 N = 0;
+			TArray<UInstancedStaticMeshComponent*> All;
+			Lake->GetComponents(All);
+			for (const UInstancedStaticMeshComponent* ISM : All)
+			{
+				const FString Name = ISM->GetStaticMesh() ? ISM->GetStaticMesh()->GetName() : FString();
+				N += (Name.StartsWith(TEXT("SM_QT_")) || Name.StartsWith(TEXT("SM_TreeCard_"))) ? ISM->GetInstanceCount() : 0;
+			}
+			return N;
+		};
+		const int32 Before = CountTrees();
+		Mut->Update(FVector(0, 0, 500000.f), false, FVector::ForwardVector);
+		TestEqual(TEXT("Far away: every tree is a picture"), Mut->Num3D(), 0);
+		TestEqual(TEXT("Only the trees that were 3D switched"), Mut->LastSwitched(), Near3D);
+		TestEqual(TEXT("No instances added or removed"), CountTrees(), Before);
+		Mut->Update(FVector(0, 0, 500000.f), false, FVector::ForwardVector);
+		TestEqual(TEXT("Nothing switches when nothing changes"), Mut->LastSwitched(), 0);
 	}
 	// Grass: only a patch round the camera (here: the player spawn) exists, within its budget.
 	TestNotNull(TEXT("Grass patch exists (tools/build-content.sh)"), Lake->GetGrassRing());

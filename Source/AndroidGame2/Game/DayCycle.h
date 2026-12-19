@@ -49,6 +49,7 @@ namespace Codes
 		Invincibility, // invincibility10: on/off; on lasts 10 minutes
 		SkipTime,      // skipTime5 / skipTime8: the clock and the sun jump ahead (Value = seconds)
 		AddHealth,     // addHealth10<N>: N more health (and max health) for 10 minutes (Value = N)
+		AddMoney,      // moneyadd10000: 10000 more euros (Value = euros)
 	};
 	struct FCode
 	{
