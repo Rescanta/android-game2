@@ -1,13 +1,9 @@
 #include "Enemy/EnemyCreature.h"
 
-#include "AIController.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/DamageEvents.h"
 #include "Engine/StaticMesh.h"
-#include "Enemy/EnemyNav.h"
 #include "Enemy/SpearProjectile.h"
-#include "Game/LakeGameMode.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
@@ -17,107 +13,96 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogCreature, Log, All);
 
-namespace
+namespace CreatureAnim
 {
-	UStaticMesh* Shape(const TCHAR* Name)
-	{
-		return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Engine/BasicShapes/%s.%s"), Name, Name));
-	}
-
-	UMaterialInterface* Mat(const TCHAR* Name)
-	{
-		return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Lake/Materials/%s.%s"), Name, Name));
-	}
-
-	float Ease(float A)
+	inline float Ease(float A)
 	{
 		return FMath::InterpEaseInOut(0.f, 1.f, FMath::Clamp(A, 0.f, 1.f), 2.f);
 	}
+
+	/** Rotation that turns a cylinder/cone (built along +Z) to point from A to B. */
+	inline FRotator AlongZ(const FVector& A, const FVector& B)
+	{
+		return FRotationMatrix::MakeFromZ((B - A).GetSafeNormal()).Rotator();
+	}
 }
+using CreatureAnim::Ease;
 
 AEnemyCreature::AEnemyCreature()
 {
-	PrimaryActorTick.bCanEverTick = true;
-	AIControllerClass = AAIController::StaticClass();
-	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
-
 	GetCapsuleComponent()->InitCapsuleSize(36.f, 90.f); // wide enough for the thick body
-	// Shots hit the body parts (accurate hitboxes, head = double damage), not the capsule.
-	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
-	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	GetCharacterMovement()->MaxWalkSpeed = 360.f;
+}
 
-	bUseControllerRotationYaw = false;
+float AEnemyCreature::MaxHealthFor(EEnemyKind K)
+{
+	switch (K)
+	{
+	case EEnemyKind::Giant: return SpawnRules::GiantHealth(6.f);
+	case EEnemyKind::Flyer: return 90.f;
+	default: return 100.f;
+	}
+}
+
+void AEnemyCreature::SetKind(EEnemyKind NewKind, float GiantHeightMetres)
+{
+	Kind = NewKind == EEnemyKind::Snake ? EEnemyKind::Spear : NewKind;
+	MaxHealth = Health = MaxHealthFor(Kind);
 	UCharacterMovementComponent* Move = GetCharacterMovement();
-	Move->bOrientRotationToMovement = true;
-	Move->RotationRate = FRotator(0.f, 420.f, 0.f);
-	Move->MaxWalkSpeed = 360.f;
-	Move->MaxStepHeight = 45.f;
-	Move->SetWalkableFloorAngle(50.f);
+	if (Kind == EEnemyKind::Giant)
+	{
+		const float Metres = FMath::Clamp(GiantHeightMetres, SpawnRules::GiantMinHeight, SpawnRules::GiantMaxHeight);
+		BodyScale = Metres * 100.f / HeightCm;
+		MaxHealth = Health = SpawnRules::GiantHealth(Metres);
+		GetCapsuleComponent()->SetCapsuleSize(36.f * BodyScale, 90.f * BodyScale, false);
+		Move->MaxStepHeight = 45.f * BodyScale;
+		Move->RotationRate = FRotator(0.f, 200.f, 0.f);
+		Move->Mass = 2000.f;
+		// Bigger giants reach further and stride faster.
+		GiantBrain.Reach = 210.f * BodyScale;
+		GiantSpeed = FGiantBrain::Speed * FMath::Sqrt(BodyScale / 2.5f);
+	}
+	else if (Kind == EEnemyKind::Flyer)
+	{
+		Move->DefaultLandMovementMode = MOVE_Flying;
+		Move->bOrientRotationToMovement = false;
+		Move->MaxFlySpeed = FFlyerBrain::FlySpeed;
+		Move->BrakingDecelerationFlying = 1600.f;
+		Move->MaxAcceleration = 3000.f;
+	}
 }
 
 void AEnemyCreature::BeginPlay()
 {
 	Super::BeginPlay();
-	Health = MaxHealth;
+	if (Kind == EEnemyKind::Flyer)
+	{
+		GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+	}
 	BuildBody();
 }
 
-USceneComponent* AEnemyCreature::Pivot(USceneComponent* Parent, const FVector& Loc, const FRotator& Rot)
+FVector AEnemyCreature::GetAimPoint() const
 {
-	USceneComponent* C = NewObject<USceneComponent>(this);
-	C->SetupAttachment(Parent);
-	C->SetRelativeLocation(Loc);
-	C->SetRelativeRotation(Rot);
-	C->RegisterComponent();
-	return C;
+	return GetActorLocation() + FVector(0, 0, 25.f * BodyScale);
 }
 
-UStaticMeshComponent* AEnemyCreature::Part(USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Material, const FVector& Loc, const FVector& SizeCm, const FRotator& Rot, bool bHitbox)
+float AEnemyCreature::GroundBelowZ() const
 {
-	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
-	C->SetupAttachment(Parent);
-	C->SetStaticMesh(Mesh);
-	if (Material)
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake)
 	{
-		C->SetMaterial(0, Material);
+		return 0.f;
 	}
-	C->SetRelativeLocation(Loc);
-	C->SetRelativeRotation(Rot);
-	C->SetRelativeScale3D(SizeCm / 100.f);
-	if (bHitbox)
-	{
-		C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-		C->SetCollisionResponseToAllChannels(ECR_Ignore);
-		C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
-		Hitboxes.Add(C);
-	}
-	else
-	{
-		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	}
-	C->RegisterComponent();
-
-	if (OutlineMaterial && Material && OutlinedMaterials.Contains(Material) && WantsOutline(SizeCm))
-	{
-		// Same shape and transform; M_Outline inflates it in the vertex shader, and reversed culling draws only its
-		// back faces, so it shows only as a rim round the part (and round the parts in front of others).
-		UStaticMeshComponent* O = NewObject<UStaticMeshComponent>(this);
-		O->bReverseCulling = true;
-		O->SetupAttachment(Parent);
-		O->SetStaticMesh(Mesh);
-		O->SetMaterial(0, OutlineMaterial);
-		O->SetRelativeLocation(Loc);
-		O->SetRelativeRotation(Rot);
-		O->SetRelativeScale3D(SizeCm / 100.f);
-		O->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		O->SetCastShadow(false);
-		// The vertex shader pushes it out by up to tens of cm when far away: keep it from being culled early.
-		O->SetBoundsScale(3.f);
-		O->RegisterComponent();
-		Outlines.Add(O);
-	}
-	return C;
+	return FMath::Max(Lake->GetGroundZ(FVector2D(GetActorLocation())), Lake->GetWaterZ());
 }
+
+float AEnemyCreature::GetHeightAboveGround() const
+{
+	return GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - GroundBelowZ();
+}
+
+// ------------------------------------------------------------------ body
 
 void AEnemyCreature::BuildBody()
 {
@@ -129,23 +114,35 @@ void AEnemyCreature::BuildBody()
 	{
 		return;
 	}
-	UMaterialInterface* Skin = Mat(TEXT("MI_Skin"));
-	UMaterialInterface* EarIn = Mat(TEXT("MI_EarInner"));
-	UMaterialInterface* EyeWhite = Mat(TEXT("MI_EyeWhite"));
-	UMaterialInterface* EyeRim = Mat(TEXT("MI_EyeRim"));
-	UMaterialInterface* Iris = Mat(TEXT("MI_Iris"));
-	UMaterialInterface* Pupil = Mat(TEXT("MI_Pupil"));
-	UMaterialInterface* Lips = Mat(TEXT("MI_Lips"));
-	UMaterialInterface* MouthDark = Mat(TEXT("MI_MouthDark"));
-	UMaterialInterface* Teeth = Mat(TEXT("MI_Teeth"));
-	UMaterialInterface* Brow = Mat(TEXT("MI_Brow"));
-	UMaterialInterface* Cloth = Mat(TEXT("MI_Cloth"));
-	UMaterialInterface* ClothWhite = Mat(TEXT("MI_ClothWhite"));
-	OutlineMaterial = Mat(TEXT("M_Outline"));
+	UMaterialInterface* Skin = LakeMaterial(TEXT("MI_Skin"));
+	UMaterialInterface* EarIn = LakeMaterial(TEXT("MI_EarInner"));
+	UMaterialInterface* EyeWhite = LakeMaterial(TEXT("MI_EyeWhite"));
+	UMaterialInterface* EyeRim = LakeMaterial(TEXT("MI_EyeRim"));
+	UMaterialInterface* Iris = LakeMaterial(TEXT("MI_Iris"));
+	UMaterialInterface* Pupil = LakeMaterial(TEXT("MI_Pupil"));
+	UMaterialInterface* Lips = LakeMaterial(TEXT("MI_Lips"));
+	UMaterialInterface* MouthDark = LakeMaterial(TEXT("MI_MouthDark"));
+	UMaterialInterface* Teeth = LakeMaterial(TEXT("MI_Teeth"));
+	UMaterialInterface* Brow = LakeMaterial(TEXT("MI_Brow"));
+	UMaterialInterface* Cloth = LakeMaterial(TEXT("MI_Cloth"));
+	UMaterialInterface* ClothWhite = LakeMaterial(TEXT("MI_ClothWhite"));
+	UMaterialInterface* Wood = LakeMaterial(TEXT("MI_SpearWood"));
+	UMaterialInterface* Stone = LakeMaterial(TEXT("MI_SpearTip"));
+	OutlineMaterial = LakeMaterial(TEXT("M_Outline"));
 	OutlinedMaterials = { Skin, Cloth, ClothWhite };
+	if (Kind == EEnemyKind::Giant)
+	{
+		// Grey-blue hide and a brown leather loincloth: clearly not one of the small ones.
+		Skin = Tinted(Skin, FLinearColor(0.62f, 0.64f, 0.78f));
+		Cloth = Tinted(Cloth, FLinearColor(0.5f, 0.26f, 0.08f));
+	}
 
 	const float Half = GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
 	BodyRoot = Pivot(GetCapsuleComponent(), FVector(0, 0, -Half)); // at the feet (pivot for falling over)
+	if (Kind == EEnemyKind::Giant)
+	{
+		BodyRoot->SetRelativeScale3D(FVector(BodyScale));
+	}
 	USceneComponent* Pelvis = Pivot(BodyRoot, FVector(0, 0, 92));
 	// Body parts (not the head) are BodyThickness times as wide and deep as the original slim build; heights stay.
 	const float Th = BodyThickness;
@@ -187,6 +184,7 @@ void AEnemyCreature::BuildBody()
 	Part(Spine, Cyl, Skin, FVector(0, 0, 57), FVector(8.5f * Th, 8.5f * Th, 16));
 
 	// Arms: thick.
+	UMaterialInterface* ClawMat = Kind == EEnemyKind::Flyer ? Tinted(Teeth, FLinearColor(1.1f, 1.0f, 0.75f)) : nullptr;
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		const float Y = (Side == 0 ? -15.f : 15.f) * Th;
@@ -196,28 +194,75 @@ void AEnemyCreature::BuildBody()
 		USceneComponent* Elbow = Pivot(Shoulder, FVector(0, 0, -30));
 		Part(Elbow, Cyl, Skin, FVector(0, 0, -14), FVector(4.6f * Th, 4.6f * Th, 28), FRotator::ZeroRotator, true);
 		Part(Elbow, Sphere, Skin, FVector(0, 0, -30), FVector(7 * Th, 6 * Th, 9));
-		// Long bony fingers.
-		for (int32 F = -1; F <= 1; ++F)
+		if (ClawMat)
 		{
-			Part(Elbow, Cyl, Skin, FVector(1.5f * Th, F * 1.8f * Th, -36), FVector(1.4f * Th, 1.4f * Th, 8), FRotator(10, 0, F * 8.f));
+			BuildClaws(Elbow, ClawMat);
+		}
+		else
+		{
+			// Long bony fingers.
+			for (int32 F = -1; F <= 1; ++F)
+			{
+				Part(Elbow, Cyl, Skin, FVector(1.5f * Th, F * 1.8f * Th, -36), FVector(1.4f * Th, 1.4f * Th, 8), FRotator(10, 0, F * 8.f));
+			}
 		}
 		(Side == 0 ? ShoulderL : ShoulderR) = Shoulder;
 		(Side == 0 ? ElbowL : ElbowR) = Elbow;
 	}
-	// Spear in the right hand (thrown first) and one strapped on the back (drawn for melee).
-	HandSpear = Pivot(ElbowR, FVector(1 * Th, 0, -31));
-	ASpearProjectile::BuildSpearMesh(this, HandSpear, FVector::ZeroVector, false);
-	BackSpear = Pivot(Spine, FVector(-13 * Th, 0, 30), FRotator(0, 0, 25));
-	ASpearProjectile::BuildSpearMesh(this, BackSpear, FVector::ZeroVector, false);
-	Part(Spine, Cube, ClothWhite, FVector(-1, 0, 32), FVector(24 * Th, 30 * Th, 3), FRotator(0, 0, -35)); // white strap
+
+	switch (Kind)
+	{
+	case EEnemyKind::Archer:
+	{
+		// Bow in the left hand; quiver full of arrows at the right side, hanging from the waistband.
+		Bow = Pivot(ElbowL, FVector(1 * Th, 0, -31));
+		BuildBow(Bow, Tinted(Wood, FLinearColor(0.5f, 0.28f, 0.1f)));
+		UMaterialInterface* Leather = Tinted(LakeMaterial(TEXT("MI_Cloth")), FLinearColor(0.16f, 0.06f, 0.015f));
+		USceneComponent* Quiver = Pivot(Pelvis, FVector(-3 * Th, 16 * Th, -6), FRotator(-12, 0, -14));
+		Part(Quiver, Cyl, Leather, FVector(0, 0, 0), FVector(13, 13, 60), FRotator::ZeroRotator, true);
+		Part(Quiver, Cyl, ClothWhite, FVector(0, 0, 28), FVector(14, 14, 3));
+		for (int32 i = 0; i < 5; ++i)
+		{
+			// Arrows tip down, red fletching sticking out of the top.
+			const FVector At(FMath::Cos(i * 1.3f) * 3.f, FMath::Sin(i * 1.3f) * 3.f, 28.f);
+			USceneComponent* A = Pivot(Quiver, At, FRotator(180.f + i * 4.f - 8.f, 0, i * 3.f - 6.f));
+			ASpearProjectile::BuildArrowMesh(this, A, FVector(0, 0, -20.f), false, false);
+		}
+		Part(Spine, Cube, Leather, FVector(-1, 0, 30), FVector(24 * Th, 30 * Th, 3), FRotator(0, 0, 35)); // strap
+		break;
+	}
+	case EEnemyKind::Giant:
+		Club = Pivot(ElbowR, FVector(1 * Th, 0, -31));
+		BuildClub(Club, Wood, Stone);
+		break;
+	case EEnemyKind::Flyer:
+	{
+		UMaterialInterface* Membrane = Tinted(LakeMaterial(TEXT("MI_Skin")), FLinearColor(0.32f, 0.03f, 0.07f));
+		for (const float Side : { -1.f, 1.f })
+		{
+			USceneComponent* WingRoot = Pivot(Spine, FVector(-8 * Th, Side * 7 * Th, 44));
+			BuildWing(WingRoot, Side, Skin, Membrane);
+			Wings.Add(WingRoot);
+		}
+		break;
+	}
+	default:
+		// Spear in the right hand (thrown first) and one strapped on the back (drawn for melee).
+		HandSpear = Pivot(ElbowR, FVector(1 * Th, 0, -31));
+		ASpearProjectile::BuildSpearMesh(this, HandSpear, FVector::ZeroVector, false);
+		BackSpear = Pivot(Spine, FVector(-13 * Th, 0, 30), FRotator(0, 0, 25));
+		ASpearProjectile::BuildSpearMesh(this, BackSpear, FVector::ZeroVector, false);
+		Part(Spine, Cube, ClothWhite, FVector(-1, 0, 32), FVector(24 * Th, 30 * Th, 3), FRotator(0, 0, -35)); // white strap
+		break;
+	}
 
 	// ----- Head (the concept picture): wide bulbous lower face, big ears, huge eyes, toothy grin.
 	Head = Pivot(Spine, FVector(0, 0, 63));
 	HeadHitboxes.Add(Part(Head, Sphere, Skin, FVector(0, 0, 25), FVector(30, 33, 31), FRotator::ZeroRotator, true));  // cranium
 	HeadHitboxes.Add(Part(Head, Sphere, Skin, FVector(4, 0, 9), FVector(32, 41, 25), FRotator::ZeroRotator, true));   // jowls
 	Part(Head, Sphere, Skin, FVector(5, 0, 2), FVector(24, 30, 14));                                                  // chin/throat
-	FaceNormal = Mat(TEXT("MI_Face"));
-	FaceSurprised = Mat(TEXT("MI_FaceSurprised"));
+	FaceNormal = LakeMaterial(TEXT("MI_Face"));
+	FaceSurprised = LakeMaterial(TEXT("MI_FaceSurprised"));
 	if (FaceNormal && FaceSurprised)
 	{
 		// The face IS the user's picture (cut out, on a curved mask in front of the head shapes above).
@@ -272,7 +317,145 @@ void AEnemyCreature::BuildBody()
 	{
 		Hitboxes.AddUnique(P);
 	}
-	UE_LOG(LogCreature, Log, TEXT("Creature body: %d outline shells (%s)"), Outlines.Num(), *GetNameSafe(OutlineMaterial));
+	UE_LOG(LogCreature, Log, TEXT("%s body (%s): %d outline shells"), *GetName(), SpawnRules::Spec(Kind).Name, Outlines.Num());
+}
+
+void AEnemyCreature::BuildBow(USceneComponent* Hand, UMaterialInterface* Wood)
+{
+	// A recurve-ish longbow along the hand's local X (vertical when the arm points forward), grip in the fist,
+	// limbs bending back towards the archer (+Z of the hand) where the string runs.
+	UStaticMesh* Cyl = Shape(TEXT("Cylinder"));
+	constexpr int32 N = 8;
+	constexpr float HalfLen = 72.f, Bend = 18.f;
+	auto P = [&](float T) { return FVector(T * HalfLen, 0.f, Bend * T * T); };
+	for (int32 i = 0; i < N; ++i)
+	{
+		const float T0 = -1.f + 2.f * i / N, T1 = -1.f + 2.f * (i + 1) / N;
+		const FVector A = P(T0), B = P(T1);
+		const float Thick = FMath::Lerp(7.f, 4.f, FMath::Abs(T0 + T1) * 0.5f);
+		Part(Hand, Cyl, Wood, (A + B) * 0.5f, FVector(Thick, Thick, FVector::Dist(A, B) + 1.f), CreatureAnim::AlongZ(A, B));
+	}
+	// The string: two straight pieces from the tips to the nocking point (pulled back while drawing).
+	UMaterialInterface* StringMat = LakeMaterial(TEXT("MI_ClothWhite"));
+	for (int32 i = 0; i < 2; ++i)
+	{
+		USceneComponent* S = Pivot(Hand, FVector::ZeroVector);
+		Part(S, Cyl, StringMat, FVector(0, 0, 50.f), FVector(1.2f, 1.2f, 100.f));
+		BowString.Add(S);
+	}
+	// The arrow on the string, pointing away from the archer (-Z of the hand); shown only while drawing.
+	NockedArrow = Pivot(Hand, FVector(0, 0, Bend), FRotator(180.f, 0.f, 0.f));
+	ASpearProjectile::BuildArrowMesh(this, NockedArrow, FVector::ZeroVector, false, false);
+	NockedArrow->SetVisibility(false, true);
+}
+
+void AEnemyCreature::BuildClub(USceneComponent* Hand, UMaterialInterface* Wood, UMaterialInterface* Stone)
+{
+	// Along +Z of the hand pivot (like the spear): handle in the fist, a thick knobbly head with stone spikes.
+	UStaticMesh* Cyl = Shape(TEXT("Cylinder"));
+	UStaticMesh* Sphere = Shape(TEXT("Sphere"));
+	UStaticMesh* Cone = Shape(TEXT("Cone"));
+	Part(Hand, Cyl, Wood, FVector(0, 0, 8), FVector(7, 7, 56), FRotator::ZeroRotator, true);
+	Part(Hand, Cone, Wood, FVector(0, 0, 50), FVector(22, 22, 44), FRotator(180, 0, 0), true);
+	Part(Hand, Sphere, Wood, FVector(0, 0, 76), FVector(24, 24, 26), FRotator::ZeroRotator, true);
+	for (int32 Ring = 0; Ring < 2; ++Ring)
+	{
+		for (int32 i = 0; i < 6; ++i)
+		{
+			const float A = UE_TWO_PI * (i + Ring * 0.5f) / 6.f;
+			const FVector Dir(FMath::Cos(A), FMath::Sin(A), 0.25f);
+			const FVector Base = FVector(0, 0, 62.f + Ring * 16.f) + FVector(Dir.X, Dir.Y, 0) * (9.f + Ring * 2.f);
+			Part(Hand, Cone, Stone, Base + Dir * 4.f, FVector(5, 5, 10), CreatureAnim::AlongZ(FVector::ZeroVector, Dir));
+		}
+	}
+	Part(Hand, Cone, Stone, FVector(0, 0, 92), FVector(6, 6, 12));
+}
+
+void AEnemyCreature::BuildClaws(USceneComponent* Hand, UMaterialInterface* Claw)
+{
+	// Three big curved nails per hand, each about as long as the hand: three tapering segments curling
+	// forward, then a sharp point.
+	UStaticMesh* Cyl = Shape(TEXT("Cylinder"));
+	UStaticMesh* Cone = Shape(TEXT("Cone"));
+	const float Th = BodyThickness;
+	constexpr float Seg = (ClawLength - 3.f) / 3.f;
+	const float Thick[3] = { 3.4f, 2.7f, 2.0f };
+	for (int32 F = -1; F <= 1; ++F)
+	{
+		USceneComponent* P = Pivot(Hand, FVector(2.f * Th, F * 2.f * Th, -33.f), FRotator(14.f, 0.f, F * 10.f));
+		for (int32 S = 0; S < 3; ++S)
+		{
+			Part(P, Cyl, Claw, FVector(0, 0, -Seg * 0.5f), FVector(Thick[S], Thick[S], Seg + 0.6f));
+			P = Pivot(P, FVector(0, 0, -Seg), FRotator(26.f, 0.f, 0.f));
+		}
+		Part(P, Cone, Claw, FVector(0, 0, -1.5f), FVector(2.f, 2.f, 3.5f), FRotator(180.f, 0.f, 0.f));
+	}
+}
+
+void AEnemyCreature::BuildWing(USceneComponent* Parent, float Side, UMaterialInterface* Bone, UMaterialInterface* Membrane)
+{
+	// Bat wing about as long as the creature is tall: an arm bone to the wrist, three long finger bones fanning
+	// out, and a leathery membrane between them (scalloped trailing edge) down to the lower back.
+	UStaticMesh* Cyl = Shape(TEXT("Cylinder"));
+	UStaticMesh* Cone = Shape(TEXT("Cone"));
+	const float S = Side;
+	const FVector Root(0, 0, 0);
+	const FVector Wrist(-6, S * 72.f, 32);
+	const FVector Tips[3] = { FVector(-14, S * WingLength, 50), FVector(-24, S * 178.f, -30), FVector(-24, S * 118.f, -92) };
+	const FVector Scallops[3] = { FVector(-18, S * 150.f, 6), FVector(-22, S * 128.f, -42), FVector(-16, S * 58.f, -62) };
+	const FVector Bottom(-8, S * 8.f, -66);
+
+	auto BoneBetween = [&](const FVector& A, const FVector& B, float Thick)
+	{
+		Part(Parent, Cyl, Bone, (A + B) * 0.5f, FVector(Thick, Thick, FVector::Dist(A, B)), CreatureAnim::AlongZ(A, B), true);
+	};
+	BoneBetween(Root, Wrist, 8.f);
+	for (const FVector& Tip : Tips)
+	{
+		BoneBetween(Wrist, Tip, 4.5f);
+	}
+	// A small hooked thumb claw at the wrist.
+	Part(Parent, Cone, Bone, Wrist + FVector(6, 0, 6), FVector(4, 4, 10), FRotator(-60.f, 0.f, 0.f));
+
+	// Membrane: fan from the root round the outline; both faces (it is seen from above and below).
+	const TArray<FVector> Rim = { Wrist, Tips[0], Scallops[0], Tips[1], Scallops[1], Tips[2], Scallops[2], Bottom };
+	TArray<FVector> V, N;
+	TArray<FVector2D> UV;
+	TArray<int32> Tri;
+	for (int32 Face = 0; Face < 2; ++Face)
+	{
+		const int32 Base = V.Num();
+		const FVector Normal = FVector(Face == 0 ? -1.f : 1.f, 0.f, 0.f);
+		V.Add(Root);
+		for (const FVector& P : Rim)
+		{
+			V.Add(P);
+		}
+		for (int32 i = Base; i < V.Num(); ++i)
+		{
+			N.Add(Normal);
+			UV.Add(FVector2D(FMath::Abs(V[i].Y) / 100.f, V[i].Z / 100.f));
+		}
+		for (int32 i = 0; i + 1 < Rim.Num(); ++i)
+		{
+			const int32 A = Base, B = Base + 1 + i, C = Base + 2 + i;
+			// Winding flips with the side (mirror) and with the face.
+			if ((Face == 0) == (S > 0.f))
+			{
+				Tri.Append({ A, B, C });
+			}
+			else
+			{
+				Tri.Append({ A, C, B });
+			}
+		}
+	}
+	UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this);
+	Mesh->SetupAttachment(Parent);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->CreateMeshSection(0, V, Tri, N, UV, TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+	Mesh->SetMaterial(0, Membrane);
+	Mesh->RegisterComponent();
 }
 
 void AEnemyCreature::BuildFaceMask(USceneComponent* Parent)
@@ -330,8 +513,8 @@ void AEnemyCreature::BuildFaceMask(USceneComponent* Parent)
 
 	// Dark contour round the picture (the head shapes' outlines are hidden behind it): a copy just behind it, cut
 	// out by the same alpha, whose vertices M_FaceOutline pushes out from its centre (the middle of the face).
-	FaceOutlineNormal = Mat(TEXT("MI_FaceOutline"));
-	FaceOutlineSurprised = Mat(TEXT("MI_FaceOutlineSurprised"));
+	FaceOutlineNormal = LakeMaterial(TEXT("MI_FaceOutline"));
+	FaceOutlineSurprised = LakeMaterial(TEXT("MI_FaceOutlineSurprised"));
 	if (FaceOutlineNormal && FaceOutlineSurprised)
 	{
 		const FVector Centre(0.f, 0.f, Top - H * 0.5f);
@@ -356,42 +539,6 @@ void AEnemyCreature::BuildFaceMask(USceneComponent* Parent)
 
 // ------------------------------------------------------------------ behaviour
 
-void AEnemyCreature::UpdateSense(float DeltaSeconds)
-{
-	SenseTimer -= DeltaSeconds;
-	if (SenseTimer > 0.f)
-	{
-		return;
-	}
-	SenseTimer = 0.25f;
-	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
-	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	if (!Player)
-	{
-		bLineOfSight = false;
-		return;
-	}
-	// Line of sight from the eyes to the player's eyes (trees and the house block it).
-	const FVector From = GetActorLocation() + FVector(0, 0, 75.f);
-	const FVector To = Player->GetPawnViewLocation();
-	FHitResult Hit;
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(CreatureSight), false, this);
-	bLineOfSight = !GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Params) || Hit.GetActor() == Player;
-
-	// Route: around the lake when the straight line crosses water.
-	if (Lake)
-	{
-		const FVector2D Origin(Lake->GetActorLocation());
-		const FVector2D Me = (FVector2D(GetActorLocation()) - Origin) / 100.f;
-		const FVector2D Target = (FVector2D(Player->GetActorLocation()) - Origin) / 100.f;
-		Waypoint = Origin + EnemyNav::NextWaypoint(Lake->GetTerrain(), Me, Target) * 100.f;
-	}
-	else
-	{
-		Waypoint = FVector2D(Player->GetActorLocation());
-	}
-}
-
 void AEnemyCreature::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -401,67 +548,150 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 		Animate(DeltaSeconds);
 		return;
 	}
-	UpdateSense(DeltaSeconds);
+	UpdateSense(DeltaSeconds, 75.f * BodyScale, Kind == EEnemyKind::Flyer);
+	FlinchTime = FMath::Max(0.f, FlinchTime - DeltaSeconds);
+	const FEnemySense In = SensePlayer();
+	switch (Kind)
+	{
+	case EEnemyKind::Archer: TickArcher(DeltaSeconds, In); break;
+	case EEnemyKind::Giant: TickGiant(DeltaSeconds, In); break;
+	case EEnemyKind::Flyer: TickFlyer(DeltaSeconds, In); break;
+	default: TickSpear(DeltaSeconds, In); break;
+	}
+	Animate(DeltaSeconds);
+}
 
-	AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+void AEnemyCreature::TickSpear(float DeltaSeconds, const FEnemySense& Sense)
+{
 	FCreatureBrain::FInput In;
-	In.bPlayerAlive = Player && !Player->IsDead();
-	In.DistanceToPlayer = Player ? FVector::Dist(Player->GetActorLocation(), GetActorLocation()) : 1e9f;
-	In.bLineOfSight = bLineOfSight;
+	In.bPlayerAlive = Sense.bPlayerAlive;
+	In.DistanceToPlayer = Sense.DistanceToPlayer;
+	In.bLineOfSight = Sense.bLineOfSight;
 	const FCreatureBrain::EState Before = Brain.State;
 	const FCreatureBrain::FOutput Out = Brain.Update(DeltaSeconds, In);
 	if (Brain.State != Before)
 	{
-		UE_LOG(LogCreature, Log, TEXT("%s: state %d -> %d (dist %.0f m, sight %d)"), *GetName(), int32(Before), int32(Brain.State), In.DistanceToPlayer / 100.f, In.bLineOfSight);
+		UE_LOG(LogCreature, Verbose, TEXT("%s: state %d -> %d (dist %.0f m, sight %d)"), *GetName(), int32(Before), int32(Brain.State), In.DistanceToPlayer / 100.f, In.bLineOfSight);
 	}
-
-	UCharacterMovementComponent* Move = GetCharacterMovement();
-	Move->MaxWalkSpeed = Brain.MoveSpeed();
-	FlinchTime = FMath::Max(0.f, FlinchTime - DeltaSeconds);
-
-	if (Out.bMove && FlinchTime <= 0.f)
+	GetCharacterMovement()->MaxWalkSpeed = Brain.MoveSpeed();
+	if (Out.bMove)
 	{
-		FVector Dir = FVector(Waypoint - FVector2D(GetActorLocation()), 0.f).GetSafeNormal();
-		// Unstick: if walking into a tree trunk or wall, sidestep for a moment.
-		if (SidestepTime > 0.f)
-		{
-			SidestepTime -= DeltaSeconds;
-			Dir = (Dir + FVector::CrossProduct(FVector::UpVector, Dir) * SidestepSign * 1.5f).GetSafeNormal();
-		}
-		else if (GetVelocity().Size2D() < 40.f)
-		{
-			StuckTime += DeltaSeconds;
-			if (StuckTime > 0.6f)
-			{
-				StuckTime = 0.f;
-				SidestepTime = 0.9f;
-				SidestepSign = FMath::RandBool() ? 1.f : -1.f;
-			}
-		}
-		else
-		{
-			StuckTime = 0.f;
-		}
-		AddMovementInput(Dir, 1.f);
+		WalkToWaypoint(DeltaSeconds);
 	}
-	if (Out.bFacePlayer && Player)
+	if (Out.bFacePlayer)
 	{
-		const FRotator Want = (Player->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation();
-		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Want, DeltaSeconds, 8.f));
+		TurnTowardsPlayer(DeltaSeconds);
 	}
 	if (Out.bReleaseThrow)
 	{
 		ThrowSpear();
 	}
-	if (Out.bStabHit && Player)
+	if (Out.bStabHit && PlayerInFront())
 	{
-		const FVector ToPlayer = (Player->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
-		if (FVector::DotProduct(GetActorForwardVector(), ToPlayer) > 0.4f)
-		{
-			UGameplayStatics::ApplyDamage(Player, StabDamage, GetController(), this, UDamageType::StaticClass());
-		}
+		HurtPlayer(StabDamage);
 	}
-	Animate(DeltaSeconds);
+}
+
+void AEnemyCreature::TickArcher(float DeltaSeconds, const FEnemySense& In)
+{
+	const FArcherBrain::FOutput Out = ArcherBrain.Update(DeltaSeconds, In);
+	GetCharacterMovement()->MaxWalkSpeed = FArcherBrain::RunSpeed;
+	if (Out.bMove)
+	{
+		WalkToWaypoint(DeltaSeconds);
+	}
+	if (Out.bFacePlayer)
+	{
+		TurnTowardsPlayer(DeltaSeconds, 10.f);
+	}
+	if (Out.bLoose)
+	{
+		ShootArrow();
+	}
+	if (Out.bBashHit && PlayerInFront())
+	{
+		HurtPlayer(BashDamage);
+	}
+}
+
+void AEnemyCreature::TickGiant(float DeltaSeconds, const FEnemySense& In)
+{
+	const FGiantBrain::FOutput Out = GiantBrain.Update(DeltaSeconds, In);
+	GetCharacterMovement()->MaxWalkSpeed = GiantSpeed;
+	if (Out.bMove)
+	{
+		WalkToWaypoint(DeltaSeconds, 2.f);
+	}
+	if (Out.bFacePlayer)
+	{
+		TurnTowardsPlayer(DeltaSeconds, 3.f);
+	}
+	if (Out.bSmashHit && PlayerInFront(0.2f))
+	{
+		HurtPlayer(ClubDamage);
+	}
+}
+
+void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& In)
+{
+	const FFlyerBrain::FOutput Out = FlyerBrain.Update(DeltaSeconds, In);
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	const float Height = GetHeightAboveGround();
+	// Hold about HeightCm above the ground or the water below.
+	const float Climb = FMath::Clamp((Out.HeightCm - Height) / 150.f, -1.f, 1.f);
+	FVector Dir(0.f, 0.f, Climb);
+	if (Out.bDive && Player)
+	{
+		Move->MaxFlySpeed = FFlyerBrain::DiveSpeed;
+		Dir = (Player->GetActorLocation() + FVector(0, 0, 20.f) - GetActorLocation()).GetSafeNormal();
+	}
+	else if (Out.bMove)
+	{
+		Move->MaxFlySpeed = FFlyerBrain::FlySpeed;
+		FVector Across = FVector(Waypoint - FVector2D(GetActorLocation()), 0.f).GetSafeNormal();
+		if (FlyerBrain.State == FFlyerBrain::EState::Climb)
+		{
+			// Pull up and away after a swoop, then turn back for the next one.
+			Across *= -0.6f;
+			Dir.Z = FMath::Max(Dir.Z, 0.f) * 1.5f;
+		}
+		Dir += Across;
+	}
+	if (FlinchTime <= 0.f && !Dir.IsNearlyZero())
+	{
+		AddMovementInput(Dir.GetClampedToMaxSize(1.f), 1.f);
+	}
+	// Face where it flies (or the player while attacking); stays upright.
+	if (Out.bFacePlayer)
+	{
+		TurnTowardsPlayer(DeltaSeconds, 10.f);
+	}
+	else if (GetVelocity().Size2D() > 50.f)
+	{
+		SetActorRotation(FMath::RInterpTo(GetActorRotation(), GetVelocity().GetSafeNormal2D().Rotation(), DeltaSeconds, 5.f));
+	}
+	if (Out.bSlashHit)
+	{
+		HurtPlayer(ClawDamage);
+	}
+}
+
+void AEnemyCreature::OnHurt(float Amount)
+{
+	// The surprised wide-eyed look.
+	SurpriseHold = 0.9f;
+	Brain.OnHurt();
+	ArcherBrain.OnHurt();
+	FlyerBrain.OnHurt();
+	if (Kind == EEnemyKind::Giant)
+	{
+		FlinchTime = 0.f; // too big to be pushed around
+	}
+	if (IsDead())
+	{
+		DeathZ = GetActorLocation().Z;
+	}
 }
 
 void AEnemyCreature::ThrowSpear()
@@ -491,46 +721,30 @@ void AEnemyCreature::ThrowSpear()
 	HandSpear->SetVisibility(false, true);
 }
 
-float AEnemyCreature::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
+void AEnemyCreature::ShootArrow()
 {
-	if (IsDead() || DamageAmount <= 0.f)
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Player)
 	{
-		return 0.f;
+		return;
 	}
-	float Amount = DamageAmount;
-	if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))
+	const FVector Start = GetActorLocation() + GetActorForwardVector() * 70.f + FVector(0, 0, 70.f);
+	const float Dist = FVector::Dist(Start, Player->GetActorLocation());
+	FVector Target = Player->GetActorLocation() + Player->GetVelocity() * (Dist / ArrowSpeed) * 0.8f;
+	// Less accurate the further away.
+	const float Miss = 40.f + Dist * 0.025f;
+	Target += FVector(FMath::FRandRange(-Miss, Miss), FMath::FRandRange(-Miss, Miss), FMath::FRandRange(-20.f, 40.f));
+	FVector Velocity;
+	if (!UGameplayStatics::SuggestProjectileVelocity(this, Velocity, Start, Target, ArrowSpeed, false, 0.f, 0.f, ESuggestProjVelocityTraceOption::DoNotTrace))
 	{
-		const FPointDamageEvent& Point = static_cast<const FPointDamageEvent&>(DamageEvent);
-		if (HeadHitboxes.Contains(Point.HitInfo.GetComponent()))
-		{
-			Amount *= 2.f; // headshot
-		}
+		Velocity = (Target - Start).GetSafeNormal() * ArrowSpeed + FVector(0, 0, 200.f);
 	}
-	Health = FMath::Max(0.f, Health - Amount);
-	// The surprised wide-eyed look.
-	SurpriseHold = 0.9f;
-	FlinchTime = 0.2f;
-	Brain.OnHurt();
-	if (IsDead())
+	FActorSpawnParameters Params;
+	Params.Instigator = this;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (ASpearProjectile* Arrow = GetWorld()->SpawnActor<ASpearProjectile>(ASpearProjectile::StaticClass(), Start, Velocity.Rotation(), Params))
 	{
-		Die();
-	}
-	return Amount;
-}
-
-void AEnemyCreature::Die()
-{
-	DeathTime = GetWorld()->GetTimeSeconds();
-	GetCharacterMovement()->DisableMovement();
-	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	for (UPrimitiveComponent* P : Hitboxes)
-	{
-		P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	}
-	SetLifeSpan(8.f);
-	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>())
-	{
-		GM->OnEnemyKilled(this);
+		Arrow->Launch(Velocity, this, true);
 	}
 }
 
@@ -572,95 +786,266 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 		Mouth->SetRelativeScale3D(FVector(1.f, FMath::Lerp(1.f, 0.62f, Sp), FMath::Lerp(1.f, 1.75f, Sp)));
 	}
 
+	const float Half = GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
 	if (IsDead())
 	{
+		const float T = GetWorld()->GetTimeSeconds() - DeathTime;
+		if (Kind == EEnemyKind::Flyer)
+		{
+			// Drops out of the sky onto the ground (its capsule no longer collides, so placed by hand).
+			const float GroundZ = GroundBelowZ() + Half;
+			const float Fall = FMath::Clamp(T / 0.9f, 0.f, 1.f);
+			SetActorLocation(FVector(GetActorLocation().X, GetActorLocation().Y, FMath::Lerp(DeathZ, GroundZ, Fall * Fall)));
+			for (int32 i = 0; i < Wings.Num(); ++i)
+			{
+				Wings[i]->SetRelativeRotation(FRotator(0.f, (i == 0 ? -1.f : 1.f) * 10.f, (i == 0 ? 1.f : -1.f) * 50.f));
+			}
+		}
 		// Topple over backwards.
-		const float A = Ease((GetWorld()->GetTimeSeconds() - DeathTime) / 0.7f);
+		const float A = Ease(T / (Kind == EEnemyKind::Giant ? 1.4f : 0.7f));
 		BodyRoot->SetRelativeRotation(FRotator(A * 88.f, 0.f, A * 10.f));
 		return;
 	}
 
-	// Walk cycle.
-	const float Speed = GetVelocity().Size2D();
-	WalkPhase += DeltaSeconds * Speed / 38.f;
-	const float Amount = FMath::Min(Speed / 300.f, 1.f);
+	// Walk cycle (a giant's stride is longer).
+	const float Scale = BodyScale;
+	const bool bFlying = Kind == EEnemyKind::Flyer;
+	const float Speed = bFlying ? 0.f : GetVelocity().Size2D();
+	WalkPhase += DeltaSeconds * Speed / (38.f * Scale);
+	const float Amount = FMath::Min(Speed / (300.f * Scale), 1.f);
 	const float Swing = FMath::Sin(WalkPhase) * Amount;
-	HipL->SetRelativeRotation(FRotator(Swing * 32.f, 0, 0));
-	HipR->SetRelativeRotation(FRotator(-Swing * 32.f, 0, 0));
-	KneeL->SetRelativeRotation(FRotator(-FMath::Max(0.f, FMath::Cos(WalkPhase)) * 45.f * Amount, 0, 0));
-	KneeR->SetRelativeRotation(FRotator(-FMath::Max(0.f, -FMath::Cos(WalkPhase)) * 45.f * Amount, 0, 0));
-	BodyRoot->SetRelativeLocation(FVector(0, 0, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() + FMath::Abs(FMath::Cos(WalkPhase)) * 3.f * Amount));
+	float HipLP = Swing * 32.f, HipRP = -Swing * 32.f;
+	float KneeLP = -FMath::Max(0.f, FMath::Cos(WalkPhase)) * 45.f * Amount;
+	float KneeRP = -FMath::Max(0.f, -FMath::Cos(WalkPhase)) * 45.f * Amount;
+	BodyRoot->SetRelativeLocation(FVector(0, 0, -Half + FMath::Abs(FMath::Cos(WalkPhase)) * 3.f * Amount * Scale));
 
 	// Upper body by state. Angles: shoulder pitch > 0 swings the arm forward/up.
 	float SpineLean = -6.f * Amount;         // hunched forward when moving
 	float ShL = -Swing * 28.f, ElL = 25.f;
 	float ShR = 15.f + Swing * 10.f, ElR = 30.f;
-	float SpearPitch = -15.f;                // total pitch of the held spear (0 = upright, -90 = pointing forward)
-	const float P = Brain.Progress();
-	switch (Brain.State)
+	float HeldPitch = -15.f;                 // total pitch of the held spear/club (0 = upright, -90 = pointing forward)
+	switch (Kind)
 	{
-	case FCreatureBrain::EState::ThrowWindup:
-		ShR = FMath::Lerp(15.f, 205.f, Ease(P));
-		ElR = FMath::Lerp(30.f, -20.f, Ease(P));
-		SpineLean = FMath::Lerp(0.f, 14.f, Ease(P));
-		ShL = FMath::Lerp(0.f, 70.f, Ease(P)); // aiming arm
-		SpearPitch = -90.f;
-		break;
-	case FCreatureBrain::EState::Drawing:
-		// Follow-through of the throw, then reach over the shoulder for the back spear.
-		if (P < 0.25f)
+	case EEnemyKind::Archer:
+	{
+		const float P = ArcherBrain.Progress();
+		float BowPitch = 90.f; // bow upright along the hanging arm
+		float Pull = 0.f;
+		bool bArrow = false;
+		switch (ArcherBrain.State)
 		{
-			ShR = FMath::Lerp(205.f, 60.f, Ease(P / 0.25f));
-			SpineLean = FMath::Lerp(14.f, -14.f, Ease(P / 0.25f));
+		case FArcherBrain::EState::Draw:
+			// Bow arm straight out at the player, string hand pulls back to the cheek.
+			ShL = FMath::Lerp(10.f, 88.f, Ease(P * 2.5f));
+			ElL = FMath::Lerp(25.f, 0.f, Ease(P * 2.5f));
+			BowPitch = FMath::Lerp(90.f, 0.f, Ease(P * 2.5f));
+			ShR = FMath::Lerp(20.f, 82.f, Ease(P * 2.5f));
+			ElR = FMath::Lerp(30.f, 150.f, Ease(P));
+			Pull = 52.f * Ease(P);
+			SpineLean = 4.f;
+			bArrow = true;
+			break;
+		case FArcherBrain::EState::Nock:
+			// Lower the bow, reach down to the quiver at the side for the next arrow.
+			ShL = FMath::Lerp(88.f, 20.f, Ease(P));
+			ElL = FMath::Lerp(0.f, 25.f, Ease(P));
+			BowPitch = FMath::Lerp(0.f, 90.f, Ease(P));
+			ShR = P < 0.5f ? FMath::Lerp(82.f, -25.f, Ease(P * 2.f)) : FMath::Lerp(-25.f, 20.f, Ease(P * 2.f - 1.f));
+			ElR = P < 0.5f ? FMath::Lerp(150.f, 20.f, Ease(P * 2.f)) : 30.f;
+			break;
+		case FArcherBrain::EState::BashWindup:
+			ShL = FMath::Lerp(20.f, 150.f, Ease(P));
+			ElL = 10.f;
+			break;
+		case FArcherBrain::EState::BashRecover:
+			ShL = FMath::Lerp(150.f, 15.f, Ease(P * 3.f));
+			ElL = 15.f;
+			break;
+		default:
+			ShR = 10.f + Swing * 25.f;
+			break;
 		}
-		else
+		if (Bow)
 		{
-			const float Q = (P - 0.25f) / 0.75f;
-			ShR = Q < 0.5f ? FMath::Lerp(60.f, 195.f, Ease(Q * 2.f)) : FMath::Lerp(195.f, 20.f, Ease(Q * 2.f - 1.f));
-			ElR = Q < 0.5f ? 60.f : 30.f;
-			if (Q >= 0.5f && BackSpear && BackSpear->IsVisible())
+			Bow->SetRelativeRotation(FRotator(BowPitch, 0.f, 0.f));
+			// String from both tips to the nocking point.
+			const FVector TipA(-72.f, 0.f, 18.f), TipB(72.f, 0.f, 18.f), Nock(0.f, 0.f, 18.f + Pull);
+			for (int32 i = 0; i < BowString.Num(); ++i)
 			{
-				BackSpear->SetVisibility(false, true);
-				HandSpear->SetVisibility(true, true);
+				const FVector& Tip = i == 0 ? TipA : TipB;
+				BowString[i]->SetRelativeLocation(Tip);
+				BowString[i]->SetRelativeRotation(CreatureAnim::AlongZ(Tip, Nock));
+				BowString[i]->SetRelativeScale3D(FVector(1.f, 1.f, FVector::Dist(Tip, Nock) / 100.f));
+			}
+			if (NockedArrow)
+			{
+				NockedArrow->SetRelativeLocation(Nock);
+				if (NockedArrow->IsVisible() != bArrow)
+				{
+					NockedArrow->SetVisibility(bArrow, true);
+				}
 			}
 		}
-		SpearPitch = 0.f;
 		break;
-	case FCreatureBrain::EState::Chase:
-		SpineLean = -14.f * Amount;
-		ShR = 35.f + Swing * 8.f;
-		ElR = 50.f;
-		SpearPitch = -80.f; // spear levelled while charging
+	}
+	case EEnemyKind::Giant:
+	{
+		const float P = GiantBrain.Progress();
+		ShR = 25.f + Swing * 12.f;
+		ElR = 45.f;
+		HeldPitch = -35.f; // club carried forward, head up
+		switch (GiantBrain.State)
+		{
+		case FGiantBrain::EState::Windup:
+			ShR = FMath::Lerp(25.f, 205.f, Ease(P));
+			ElR = FMath::Lerp(45.f, -5.f, Ease(P));
+			HeldPitch = FMath::Lerp(-35.f, 60.f, Ease(P));
+			SpineLean = FMath::Lerp(0.f, 14.f, Ease(P));
+			ShL = FMath::Lerp(0.f, 60.f, Ease(P));
+			break;
+		case FGiantBrain::EState::Smash:
+			ShR = FMath::Lerp(205.f, 50.f, Ease(P));
+			ElR = FMath::Lerp(-5.f, 0.f, Ease(P));
+			HeldPitch = FMath::Lerp(60.f, -110.f, Ease(P));
+			SpineLean = FMath::Lerp(14.f, -24.f, Ease(P));
+			ShL = 40.f;
+			break;
+		case FGiantBrain::EState::Recover:
+			ShR = FMath::Lerp(50.f, 25.f, Ease(P));
+			ElR = FMath::Lerp(0.f, 45.f, Ease(P));
+			HeldPitch = FMath::Lerp(-110.f, -35.f, Ease(P));
+			SpineLean = FMath::Lerp(-24.f, 0.f, Ease(P));
+			break;
+		default:
+			break;
+		}
 		break;
-	case FCreatureBrain::EState::StabWindup:
-		ShR = FMath::Lerp(35.f, -25.f, Ease(P));
-		ElR = FMath::Lerp(50.f, 95.f, Ease(P));
-		SpineLean = FMath::Lerp(-6.f, 8.f, Ease(P));
-		SpearPitch = -90.f;
+	}
+	case EEnemyKind::Flyer:
+	{
+		// Legs dangle back, body tilted forward like it is swimming through the air; arms out, claws ready.
+		const float P = FlyerBrain.Progress();
+		const float T = GetWorld()->GetTimeSeconds();
+		float Flap = 0.f, Sweep = 12.f, FlapRate = 7.f;
+		HipLP = -24.f + FMath::Sin(T * 3.f) * 6.f;
+		HipRP = -24.f - FMath::Sin(T * 3.f) * 6.f;
+		KneeLP = KneeRP = -38.f;
+		SpineLean = -22.f;
+		ShL = ShR = 45.f;
+		ElL = ElR = 55.f;
+		switch (FlyerBrain.State)
+		{
+		case FFlyerBrain::EState::Dive:
+			// Wings half folded back, claws thrust forward.
+			FlapRate = 2.f;
+			Sweep = 38.f;
+			SpineLean = -38.f;
+			ShL = ShR = 150.f;
+			ElL = ElR = 5.f;
+			break;
+		case FFlyerBrain::EState::Slash:
+			ShL = ShR = FMath::Lerp(160.f, 10.f, Ease(P));
+			ElL = ElR = FMath::Lerp(0.f, 40.f, Ease(P));
+			SpineLean = -10.f;
+			FlapRate = 12.f;
+			break;
+		case FFlyerBrain::EState::Climb:
+			FlapRate = 11.f;
+			SpineLean = -10.f;
+			break;
+		default:
+			break;
+		}
+		FlapPhase += DeltaSeconds * FlapRate;
+		Flap = FMath::Sin(FlapPhase) * (FlyerBrain.State == FFlyerBrain::EState::Dive ? 8.f : 40.f) + 8.f;
+		for (int32 i = 0; i < Wings.Num(); ++i)
+		{
+			const float Side = i == 0 ? -1.f : 1.f;
+			// Positive "Flap" raises the tips; positive "Sweep" folds them backwards.
+			Wings[i]->SetRelativeRotation(FRotator(0.f, Side * Sweep, -Side * Flap));
+		}
+		// Bob up and down with the wing beats.
+		BodyRoot->SetRelativeLocation(FVector(0, 0, -Half - FMath::Cos(FlapPhase) * 6.f));
 		break;
-	case FCreatureBrain::EState::Stab:
-		ShR = FMath::Lerp(-25.f, 88.f, Ease(P));
-		ElR = FMath::Lerp(95.f, 0.f, Ease(P));
-		SpineLean = FMath::Lerp(8.f, -18.f, Ease(P));
-		SpearPitch = -90.f;
-		break;
-	case FCreatureBrain::EState::Recover:
-		ShR = FMath::Lerp(88.f, 35.f, Ease(P));
-		ElR = FMath::Lerp(0.f, 50.f, Ease(P));
-		SpineLean = FMath::Lerp(-18.f, -6.f, Ease(P));
-		SpearPitch = -85.f;
-		break;
+	}
 	default:
+	{
+		const float P = Brain.Progress();
+		switch (Brain.State)
+		{
+		case FCreatureBrain::EState::ThrowWindup:
+			ShR = FMath::Lerp(15.f, 205.f, Ease(P));
+			ElR = FMath::Lerp(30.f, -20.f, Ease(P));
+			SpineLean = FMath::Lerp(0.f, 14.f, Ease(P));
+			ShL = FMath::Lerp(0.f, 70.f, Ease(P)); // aiming arm
+			HeldPitch = -90.f;
+			break;
+		case FCreatureBrain::EState::Drawing:
+			// Follow-through of the throw, then reach over the shoulder for the back spear.
+			if (P < 0.25f)
+			{
+				ShR = FMath::Lerp(205.f, 60.f, Ease(P / 0.25f));
+				SpineLean = FMath::Lerp(14.f, -14.f, Ease(P / 0.25f));
+			}
+			else
+			{
+				const float Q = (P - 0.25f) / 0.75f;
+				ShR = Q < 0.5f ? FMath::Lerp(60.f, 195.f, Ease(Q * 2.f)) : FMath::Lerp(195.f, 20.f, Ease(Q * 2.f - 1.f));
+				ElR = Q < 0.5f ? 60.f : 30.f;
+				if (Q >= 0.5f && BackSpear && BackSpear->IsVisible())
+				{
+					BackSpear->SetVisibility(false, true);
+					HandSpear->SetVisibility(true, true);
+				}
+			}
+			HeldPitch = 0.f;
+			break;
+		case FCreatureBrain::EState::Chase:
+			SpineLean = -14.f * Amount;
+			ShR = 35.f + Swing * 8.f;
+			ElR = 50.f;
+			HeldPitch = -80.f; // spear levelled while charging
+			break;
+		case FCreatureBrain::EState::StabWindup:
+			ShR = FMath::Lerp(35.f, -25.f, Ease(P));
+			ElR = FMath::Lerp(50.f, 95.f, Ease(P));
+			SpineLean = FMath::Lerp(-6.f, 8.f, Ease(P));
+			HeldPitch = -90.f;
+			break;
+		case FCreatureBrain::EState::Stab:
+			ShR = FMath::Lerp(-25.f, 88.f, Ease(P));
+			ElR = FMath::Lerp(95.f, 0.f, Ease(P));
+			SpineLean = FMath::Lerp(8.f, -18.f, Ease(P));
+			HeldPitch = -90.f;
+			break;
+		case FCreatureBrain::EState::Recover:
+			ShR = FMath::Lerp(88.f, 35.f, Ease(P));
+			ElR = FMath::Lerp(0.f, 50.f, Ease(P));
+			SpineLean = FMath::Lerp(-18.f, -6.f, Ease(P));
+			HeldPitch = -85.f;
+			break;
+		default:
+			break;
+		}
 		break;
+	}
 	}
 	// Flinch backwards when shot.
 	SpineLean += FlinchTime * 60.f;
 
+	HipL->SetRelativeRotation(FRotator(HipLP, 0, 0));
+	HipR->SetRelativeRotation(FRotator(HipRP, 0, 0));
+	KneeL->SetRelativeRotation(FRotator(KneeLP, 0, 0));
+	KneeR->SetRelativeRotation(FRotator(KneeRP, 0, 0));
 	Spine->SetRelativeRotation(FRotator(SpineLean, 0, 0));
 	Head->SetRelativeRotation(FRotator(-SpineLean * 0.6f - Sp * 8.f, 0, 0));
 	ShoulderL->SetRelativeRotation(FRotator(ShL, 0, -8.f));
 	ElbowL->SetRelativeRotation(FRotator(ElL, 0, 0));
 	ShoulderR->SetRelativeRotation(FRotator(ShR, 0, 8.f));
 	ElbowR->SetRelativeRotation(FRotator(ElR, 0, 0));
-	HandSpear->SetRelativeRotation(FRotator(SpearPitch - SpineLean - ShR - ElR, 0, 0));
+	USceneComponent* Held = HandSpear ? HandSpear.Get() : Club.Get();
+	if (Held)
+	{
+		Held->SetRelativeRotation(FRotator(HeldPitch - SpineLean - ShR - ElR, 0, 0));
+	}
 }

@@ -281,7 +281,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWeaponsTest, "AndroidGame2.Player.Weapons", Te
 bool FWeaponsTest::RunTest(const FString& Parameters)
 {
 	TestEqual(TEXT("At most 4 weapons carried"), FArsenal::MaxWeapons, 4);
-	TestEqual(TEXT("Player walks 1.5x the old 480"), AFPSCharacter::WalkSpeed, 480.f * 1.5f);
+	TestEqual(TEXT("Player walks as fast as the spear creature runs"), AFPSCharacter::WalkSpeed, FCreatureBrain::ChaseSpeed);
 
 	FArsenal A;
 	TestTrue(TEXT("Starts with the pistol"), A.GetCurrent() == EWeapon::Pistol);
@@ -390,10 +390,6 @@ bool FSpawnRulesTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("Spawn points are found"), Found > 30);
 
-	TestEqual(TEXT("Spawns when below the cap"), SpawnRules::HowManyToSpawn(3, SpawnRules::Interval), 1);
-	TestEqual(TEXT("Never more than 16 alive"), SpawnRules::HowManyToSpawn(SpawnRules::MaxAlive, 100.f), 0);
-	TestEqual(TEXT("Waits for the interval"), SpawnRules::HowManyToSpawn(0, SpawnRules::Interval - 0.1f), 0);
-	TestEqual(TEXT("Cap is 16"), SpawnRules::MaxAlive, 16);
 	return true;
 }
 

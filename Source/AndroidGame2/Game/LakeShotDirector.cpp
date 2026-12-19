@@ -3,7 +3,9 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/DamageEvents.h"
+#include "Components/CapsuleComponent.h"
 #include "Enemy/EnemyCreature.h"
+#include "Enemy/SnakeEnemy.h"
 #include "Game/LakeGameMode.h"
 #include "HighResScreenshot.h"
 #include "Kismet/GameplayStatics.h"
@@ -87,6 +89,28 @@ void ALakeShotDirector::Setup()
 	Shots.Add(Surprised);
 	// From 35 m away (over the water): the dark outline should keep it easy to spot against the yard.
 	Shots.Add({ TEXT("10b_creature_far"), Look(Feet + Front * 3500.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
+	// The other enemy kinds, one at a time on the same spot.
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, Front);
+	{
+		FShot S{ TEXT("10c_archer"), Look(Feet + Front * 300.f + Side * 150.f + FVector(0, 0, 150.f), Feet + FVector(0, 0, 100.f)) };
+		S.Extra = 0;
+		Shots.Add(S);
+		FShot G{ TEXT("10d_giant"), Look(Feet + Front * 1300.f + FVector(0, 0, 250.f), Feet + FVector(0, 0, 330.f)) };
+		G.Extra = 1;
+		Shots.Add(G);
+		FShot F{ TEXT("10e_flyer"), Look(Feet + Front * 550.f + Side * 200.f + FVector(0, 0, 350.f), Feet + FVector(0, 0, 590.f)) };
+		F.Extra = 2;
+		Shots.Add(F);
+		FShot F2{ TEXT("10f_flyer_close"), Look(Feet + Front * 230.f + FVector(0, 0, 640.f), Feet + FVector(0, 0, 600.f)) };
+		F2.Extra = 2;
+		Shots.Add(F2);
+		FShot Sn{ TEXT("10g_snake"), Look(Feet + Front * 650.f + Side * 300.f + FVector(0, 0, 380.f), Feet + Side * 300.f) };
+		Sn.Extra = 3;
+		Shots.Add(Sn);
+		FShot Sh{ TEXT("10h_snake_head"), Look(Feet + Front * 170.f - Side * 90.f + FVector(0, 0, 70.f), Feet + FVector(0, 0, 25.f)) };
+		Sh.Extra = 3;
+		Shots.Add(Sh);
+	}
 	FShot Menu{ TEXT("11_menu"), Spawn };
 	Menu.HudMode = 1;
 	Shots.Add(Menu);
@@ -105,6 +129,27 @@ void ALakeShotDirector::Setup()
 		Model->SetActorTickEnabled(true);
 		Model->SetActorHiddenInGame(true);
 	}
+	for (const EEnemyKind K : { EEnemyKind::Archer, EEnemyKind::Giant, EEnemyKind::Flyer })
+	{
+		AEnemyCreature* C = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Front.Rotation(), Feet), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (C)
+		{
+			C->SetKind(K, 6.f);
+			const float Up = C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + (K == EEnemyKind::Flyer ? 500.f : 2.f);
+			C->FinishSpawning(FTransform(Front.Rotation(), Feet + FVector(0, 0, Up)));
+			C->SetActorHiddenInGame(true);
+		}
+		Extras.Add(C);
+	}
+	// The snake lies across the view: head on the spot, body stretching off to one side.
+	ASnakeEnemy* Snake = GetWorld()->SpawnActorDeferred<ASnakeEnemy>(ASnakeEnemy::StaticClass(), FTransform(Side.Rotation(), Feet), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (Snake)
+	{
+		Snake->SetLength(7.f);
+		Snake->FinishSpawning(FTransform((-Side).Rotation(), Feet + FVector(0, 0, Snake->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f)));
+		Snake->SetActorHiddenInGame(true);
+	}
+	Extras.Add(Snake);
 }
 
 void ALakeShotDirector::ApplyShot(const FShot& Shot)
@@ -137,6 +182,13 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		const bool bGround = GetWorld()->LineTraceSingleByChannel(Hit, L + FVector(0, 0, 500), L - FVector(0, 0, 5000), ECC_WorldStatic);
 		UE_LOG(LogTemp, Log, TEXT("[shots] %s: creature at %s, ground trace %d at %s (%s)"), *Shot.Name, *L.ToString(), bGround, *Hit.Location.ToString(), *GetNameSafe(Hit.GetComponent()));
 		Model->SetActorHiddenInGame(!Shot.bCreature);
+		for (int32 i = 0; i < Extras.Num(); ++i)
+		{
+			if (Extras[i])
+			{
+				Extras[i]->SetActorHiddenInGame(i != Shot.Extra);
+			}
+		}
 		if (Shot.bSurprised)
 		{
 			Model->TakeDamage(1.f, FDamageEvent(), nullptr, this);

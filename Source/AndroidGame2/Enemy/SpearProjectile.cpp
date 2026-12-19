@@ -59,6 +59,44 @@ void ASpearProjectile::BuildSpearMesh(AActor* Owner, USceneComponent* Parent, co
 	}
 }
 
+void ASpearProjectile::BuildArrowMesh(AActor* Owner, USceneComponent* Parent, const FVector& Offset, bool bAlongX, bool bFlying)
+{
+	UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	UStaticMesh* Cone = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UMaterialInterface* Shaft = LoadObject<UMaterialInterface>(nullptr, bFlying ? TEXT("/Game/Lake/Materials/MI_SpearGlow.MI_SpearGlow") : TEXT("/Game/Lake/Materials/MI_SpearWood.MI_SpearWood"));
+	UMaterialInterface* Tip = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_SpearTip.MI_SpearTip"));
+	UMaterialInterface* Feather = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_EyeRim.MI_EyeRim"));
+	if (!Cyl || !Cone || !Cube)
+	{
+		return;
+	}
+	const FRotator Rot = bAlongX ? FRotator(-90.f, 0.f, 0.f) : FRotator::ZeroRotator;
+	const FVector Axis = bAlongX ? FVector::ForwardVector : FVector::UpVector;
+	auto Part = [&](UStaticMesh* Mesh, UMaterialInterface* Mat, float Along, const FVector& Scale, const FRotator& Extra = FRotator::ZeroRotator)
+	{
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Owner);
+		C->SetupAttachment(Parent);
+		C->SetStaticMesh(Mesh);
+		if (Mat)
+		{
+			C->SetMaterial(0, Mat);
+		}
+		C->SetRelativeLocation(Offset + Axis * Along);
+		C->SetRelativeRotation((FQuat(Rot) * FQuat(Extra)).Rotator());
+		C->SetRelativeScale3D(Scale);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCastShadow(false);
+		C->RegisterComponent();
+	};
+	const float Thick = bFlying ? 0.022f : 0.014f; // the flying one a bit fatter so it can be seen coming
+	Part(Cyl, Shaft, ArrowLength * 0.45f, FVector(Thick, Thick, ArrowLength * 0.9f / 100.f));
+	Part(Cone, Tip, ArrowLength - 3.f, FVector(0.035f, 0.035f, 0.07f));
+	// Two crossed red feathers at the back.
+	Part(Cube, Feather, 7.f, FVector(0.005f, 0.06f, 0.12f));
+	Part(Cube, Feather, 7.f, FVector(0.06f, 0.005f, 0.12f));
+}
+
 ASpearProjectile::ASpearProjectile()
 {
 	Collision = CreateDefaultSubobject<USphereComponent>(TEXT("Collision"));
@@ -76,7 +114,7 @@ ASpearProjectile::ASpearProjectile()
 	InitialLifeSpan = 10.f;
 }
 
-void ASpearProjectile::Launch(const FVector& Velocity, AActor* Thrower)
+void ASpearProjectile::Launch(const FVector& Velocity, AActor* Thrower, bool bArrow)
 {
 	SetInstigator(Cast<APawn>(Thrower));
 	if (Thrower)
@@ -85,7 +123,16 @@ void ASpearProjectile::Launch(const FVector& Velocity, AActor* Thrower)
 	}
 	Collision->OnComponentHit.AddDynamic(this, &ASpearProjectile::OnHit);
 	// Tip at the actor's front so it sticks into whatever it hits.
-	BuildSpearMesh(this, Collision, FVector(-100.f, 0.f, 0.f), true, true);
+	if (bArrow)
+	{
+		Damage = ArrowDamage;
+		Collision->SetSphereRadius(5.f);
+		BuildArrowMesh(this, Collision, FVector(-ArrowLength, 0.f, 0.f), true, true);
+	}
+	else
+	{
+		BuildSpearMesh(this, Collision, FVector(-100.f, 0.f, 0.f), true, true);
+	}
 	Movement->Velocity = Velocity;
 	Movement->Activate();
 }

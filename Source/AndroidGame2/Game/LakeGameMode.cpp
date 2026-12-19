@@ -2,7 +2,9 @@
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Enemy/EnemyCreature.h"
+#include "Enemy/SnakeEnemy.h"
 #include "Game/LakeShotDirector.h"
 #include "Game/Rewards.h"
 #include "Game/SpawnRules.h"
@@ -107,7 +109,10 @@ void ALakeGameMode::StartNewGame()
 	Kills = 0;
 	Dollars = 0;
 	SpawnPickups();
-	SinceSpawn = 0.f;
+	for (SpawnRules::FClock& Clock : Clocks)
+	{
+		Clock = SpawnRules::FClock();
+	}
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		APlayerController* PC = It->Get();
@@ -117,9 +122,12 @@ void ALakeGameMode::StartNewGame()
 			FPC->SetMenuMode(false);
 		}
 	}
-	for (int32 i = 0; i < SpawnRules::InitialCount; ++i)
+	for (int32 K = 0; K < int32(EEnemyKind::Count); ++K)
 	{
-		SpawnEnemy();
+		for (int32 i = 0; i < SpawnRules::Spec(EEnemyKind(K)).Initial; ++i)
+		{
+			SpawnEnemy(EEnemyKind(K));
+		}
 	}
 	UE_LOG(LogLakeGame, Log, TEXT("New game: %d enemies"), GetAliveEnemies());
 }
@@ -127,7 +135,7 @@ void ALakeGameMode::StartNewGame()
 int32 ALakeGameMode::GetAliveEnemies() const
 {
 	int32 N = 0;
-	for (const AEnemyCreature* E : Enemies)
+	for (const AEnemyBase* E : Enemies)
 	{
 		if (IsValid(E) && !E->IsDead())
 		{
@@ -137,7 +145,20 @@ int32 ALakeGameMode::GetAliveEnemies() const
 	return N;
 }
 
-bool ALakeGameMode::SpawnEnemy()
+int32 ALakeGameMode::GetAlive(EEnemyKind Kind) const
+{
+	int32 N = 0;
+	for (const AEnemyBase* E : Enemies)
+	{
+		if (IsValid(E) && !E->IsDead() && E->GetKind() == Kind)
+		{
+			++N;
+		}
+	}
+	return N;
+}
+
+bool ALakeGameMode::SpawnEnemy(EEnemyKind Kind)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
@@ -154,16 +175,37 @@ bool ALakeGameMode::SpawnEnemy()
 	{
 		return false;
 	}
-	const FVector Location(Origin.X + XY.X * 100.f, Origin.Y + XY.Y * 100.f, Lake->GetGroundZ(FVector2D(Origin) + XY * 100.f) + 120.f);
+	const float GroundZ = Lake->GetGroundZ(FVector2D(Origin) + XY * 100.f);
+	FVector Location(Origin.X + XY.X * 100.f, Origin.Y + XY.Y * 100.f, GroundZ);
 	const FRotator Facing = (Player->GetActorLocation() - Location).GetSafeNormal2D().Rotation();
-	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-	AEnemyCreature* Enemy = GetWorld()->SpawnActor<AEnemyCreature>(AEnemyCreature::StaticClass(), Location, Facing, Params);
+	AEnemyBase* Enemy = nullptr;
+	if (Kind == EEnemyKind::Snake)
+	{
+		ASnakeEnemy* Snake = GetWorld()->SpawnActorDeferred<ASnakeEnemy>(ASnakeEnemy::StaticClass(), FTransform(Facing, Location), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+		if (Snake)
+		{
+			Snake->SetLength(SpawnRules::RandomSnakeLength(Rng));
+		}
+		Enemy = Snake;
+	}
+	else
+	{
+		AEnemyCreature* Creature = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Facing, Location), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+		if (Creature)
+		{
+			Creature->SetKind(Kind, SpawnRules::RandomGiantHeight(Rng));
+		}
+		Enemy = Creature;
+	}
 	if (!Enemy)
 	{
 		return false;
 	}
+	// Stand on the ground (capsule sized by the kind / length), flyers up in the air.
+	Location.Z += Enemy->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 30.f + (Kind == EEnemyKind::Flyer ? SpawnRules::FlyHeight * 100.f : 0.f);
+	Enemy->FinishSpawning(FTransform(Facing, Location));
 	Enemies.Add(Enemy);
+	UE_LOG(LogLakeGame, Log, TEXT("Spawned %s (%d alive of that kind)"), SpawnRules::Spec(Kind).Name, GetAlive(Kind));
 	return true;
 }
 
@@ -190,7 +232,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		PerfWorst = 0.f;
 	}
 
-	Enemies.RemoveAll([](const TObjectPtr<AEnemyCreature>& E) { return !IsValid(E); });
+	Enemies.RemoveAll([](const TObjectPtr<AEnemyBase>& E) { return !IsValid(E); });
 
 	if (MatchState == ELakeMatchState::Menu && MenuCamera)
 	{
@@ -205,11 +247,14 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	{
 		return;
 	}
-	SinceSpawn += DeltaSeconds;
-	if (SpawnRules::HowManyToSpawn(GetAliveEnemies(), SinceSpawn) > 0)
+	for (int32 K = 0; K < int32(EEnemyKind::Count); ++K)
 	{
-		// On failure (no hidden spot right now) try again shortly instead of waiting a full interval.
-		SinceSpawn = SpawnEnemy() ? 0.f : SpawnRules::Interval - 1.f;
+		const EEnemyKind Kind = EEnemyKind(K);
+		if (Clocks[K].Tick(Kind, GetAlive(Kind), DeltaSeconds) && !SpawnEnemy(Kind))
+		{
+			// No hidden spot right now: try again in a second instead of waiting a full interval.
+			Clocks[K].Time = SpawnRules::Spec(Kind).Interval - 1.f;
+		}
 	}
 }
 
@@ -243,7 +288,7 @@ void ALakeGameMode::SpawnPickups()
 	}
 }
 
-void ALakeGameMode::OnEnemyKilled(AEnemyCreature* Enemy)
+void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 {
 	++Kills;
 	Dollars += Rewards::DollarsPerKill;

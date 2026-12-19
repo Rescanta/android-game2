@@ -1,0 +1,272 @@
+#include "Enemy/EnemyBase.h"
+
+#include "AIController.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/DamageEvents.h"
+#include "Engine/StaticMesh.h"
+#include "Enemy/EnemyNav.h"
+#include "Game/LakeGameMode.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Player/FPSCharacter.h"
+#include "World/LakeWorld.h"
+
+AEnemyBase::AEnemyBase()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	AIControllerClass = AAIController::StaticClass();
+	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
+	// Shots hit the body parts (accurate hitboxes, head = double damage), not the capsule.
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	bUseControllerRotationYaw = false;
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->bOrientRotationToMovement = true;
+	Move->RotationRate = FRotator(0.f, 420.f, 0.f);
+	Move->MaxStepHeight = 45.f;
+	Move->SetWalkableFloorAngle(50.f);
+}
+
+void AEnemyBase::BeginPlay()
+{
+	Super::BeginPlay();
+	Health = MaxHealth;
+}
+
+UStaticMesh* AEnemyBase::Shape(const TCHAR* Name)
+{
+	return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Engine/BasicShapes/%s.%s"), Name, Name));
+}
+
+UMaterialInterface* AEnemyBase::LakeMaterial(const TCHAR* Name)
+{
+	return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Lake/Materials/%s.%s"), Name, Name));
+}
+
+UMaterialInterface* AEnemyBase::Tinted(UMaterialInterface* Base, const FLinearColor& Tint)
+{
+	if (!Base)
+	{
+		return nullptr;
+	}
+	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this);
+	M->SetVectorParameterValue(TEXT("Tint"), Tint);
+	if (OutlinedMaterials.Contains(Base))
+	{
+		OutlinedMaterials.Add(M);
+	}
+	return M;
+}
+
+USceneComponent* AEnemyBase::Pivot(USceneComponent* Parent, const FVector& Loc, const FRotator& Rot)
+{
+	USceneComponent* C = NewObject<USceneComponent>(this);
+	C->SetupAttachment(Parent);
+	C->SetRelativeLocation(Loc);
+	C->SetRelativeRotation(Rot);
+	C->RegisterComponent();
+	return C;
+}
+
+UStaticMeshComponent* AEnemyBase::Part(USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Material, const FVector& Loc, const FVector& SizeCm, const FRotator& Rot, bool bHitbox)
+{
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+	C->SetupAttachment(Parent);
+	C->SetStaticMesh(Mesh);
+	if (Material)
+	{
+		C->SetMaterial(0, Material);
+	}
+	C->SetRelativeLocation(Loc);
+	C->SetRelativeRotation(Rot);
+	C->SetRelativeScale3D(SizeCm / 100.f);
+	if (bHitbox)
+	{
+		C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		C->SetCollisionResponseToAllChannels(ECR_Ignore);
+		C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		Hitboxes.Add(C);
+	}
+	else
+	{
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	C->RegisterComponent();
+
+	if (OutlineMaterial && Material && OutlinedMaterials.Contains(Material) && WantsOutline(SizeCm))
+	{
+		// Same shape and transform; M_Outline inflates it in the vertex shader, and reversed culling draws only its
+		// back faces, so it shows only as a rim round the part (and round the parts in front of others).
+		UStaticMeshComponent* O = NewObject<UStaticMeshComponent>(this);
+		O->bReverseCulling = true;
+		O->SetupAttachment(Parent);
+		O->SetStaticMesh(Mesh);
+		O->SetMaterial(0, OutlineMaterial);
+		O->SetRelativeLocation(Loc);
+		O->SetRelativeRotation(Rot);
+		O->SetRelativeScale3D(SizeCm / 100.f);
+		O->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		O->SetCastShadow(false);
+		// The vertex shader pushes it out by up to tens of cm when far away: keep it from being culled early.
+		O->SetBoundsScale(3.f);
+		O->RegisterComponent();
+		Outlines.Add(O);
+	}
+	return C;
+}
+
+// ------------------------------------------------------------------ senses and movement
+
+void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
+{
+	SenseTimer -= DeltaSeconds;
+	if (SenseTimer > 0.f)
+	{
+		return;
+	}
+	SenseTimer = 0.25f;
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Player)
+	{
+		bLineOfSight = false;
+		return;
+	}
+	// Line of sight from the eyes to the player's eyes (trees and the house block it).
+	const FVector From = GetActorLocation() + FVector(0, 0, EyeHeight);
+	const FVector To = Player->GetPawnViewLocation();
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(EnemySight), false, this);
+	bLineOfSight = !GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Params) || Hit.GetActor() == Player;
+
+	// Route: around the lake when the straight line crosses water (unless flying).
+	if (Lake && !bDirect)
+	{
+		const FVector2D Origin(Lake->GetActorLocation());
+		const FVector2D Me = (FVector2D(GetActorLocation()) - Origin) / 100.f;
+		const FVector2D Target = (FVector2D(Player->GetActorLocation()) - Origin) / 100.f;
+		Waypoint = Origin + EnemyNav::NextWaypoint(Lake->GetTerrain(), Me, Target) * 100.f;
+	}
+	else
+	{
+		Waypoint = FVector2D(Player->GetActorLocation());
+	}
+}
+
+FEnemySense AEnemyBase::SensePlayer() const
+{
+	const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	FEnemySense In;
+	In.bPlayerAlive = Player && !Player->IsDead();
+	if (Player)
+	{
+		In.DistanceToPlayer = FVector::Dist(Player->GetActorLocation(), GetActorLocation());
+		In.HorizontalDistance = FVector::Dist2D(Player->GetActorLocation(), GetActorLocation());
+	}
+	In.bLineOfSight = bLineOfSight;
+	return In;
+}
+
+void AEnemyBase::WalkToWaypoint(float DeltaSeconds, float SidestepStrength, float TurnDegrees)
+{
+	if (FlinchTime > 0.f)
+	{
+		return;
+	}
+	FVector Dir = FVector(Waypoint - FVector2D(GetActorLocation()), 0.f).GetSafeNormal().RotateAngleAxis(TurnDegrees, FVector::UpVector);
+	// Unstick: if walking into a tree trunk or wall, sidestep for a moment.
+	if (SidestepTime > 0.f)
+	{
+		SidestepTime -= DeltaSeconds;
+		Dir = (Dir + FVector::CrossProduct(FVector::UpVector, Dir) * SidestepSign * SidestepStrength).GetSafeNormal();
+	}
+	else if (GetVelocity().Size2D() < 40.f)
+	{
+		StuckTime += DeltaSeconds;
+		if (StuckTime > 0.6f)
+		{
+			StuckTime = 0.f;
+			SidestepTime = 0.9f;
+			SidestepSign = FMath::RandBool() ? 1.f : -1.f;
+		}
+	}
+	else
+	{
+		StuckTime = 0.f;
+	}
+	AddMovementInput(Dir, 1.f);
+}
+
+void AEnemyBase::TurnTowardsPlayer(float DeltaSeconds, float Speed)
+{
+	if (const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
+	{
+		const FRotator Want = (Player->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation();
+		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Want, DeltaSeconds, Speed));
+	}
+}
+
+bool AEnemyBase::PlayerInFront(float MinDot) const
+{
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Player)
+	{
+		return false;
+	}
+	const FVector ToPlayer = (Player->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+	return FVector::DotProduct(GetActorForwardVector(), ToPlayer) > MinDot;
+}
+
+void AEnemyBase::HurtPlayer(float Damage)
+{
+	if (APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
+	{
+		UGameplayStatics::ApplyDamage(Player, Damage, GetController(), this, UDamageType::StaticClass());
+	}
+}
+
+// ------------------------------------------------------------------ damage
+
+float AEnemyBase::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
+{
+	if (IsDead() || DamageAmount <= 0.f)
+	{
+		return 0.f;
+	}
+	float Amount = DamageAmount;
+	if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))
+	{
+		const FPointDamageEvent& Point = static_cast<const FPointDamageEvent&>(DamageEvent);
+		if (HeadHitboxes.Contains(Point.HitInfo.GetComponent()))
+		{
+			Amount *= 2.f; // headshot
+		}
+	}
+	Health = FMath::Max(0.f, Health - Amount);
+	FlinchTime = 0.2f;
+	OnHurt(Amount);
+	if (IsDead())
+	{
+		Die();
+	}
+	return Amount;
+}
+
+void AEnemyBase::Die()
+{
+	DeathTime = GetWorld()->GetTimeSeconds();
+	GetCharacterMovement()->DisableMovement();
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	for (UPrimitiveComponent* P : Hitboxes)
+	{
+		P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	SetLifeSpan(8.f);
+	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>())
+	{
+		GM->OnEnemyKilled(this);
+	}
+	OnDeath();
+}

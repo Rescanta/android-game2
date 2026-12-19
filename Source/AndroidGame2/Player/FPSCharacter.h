@@ -43,8 +43,8 @@ public:
 	/** Take the weapon in reach: it replaces the one in hand, which is left on the ground. */
 	bool TakePickup();
 
-	/** Top walking speed (cm/s): 1.5x the original 480. */
-	static constexpr float WalkSpeed = 720.f;
+	/** Top walking speed (cm/s): as fast as the spear creature runs (FCreatureBrain::ChaseSpeed). */
+	static constexpr float WalkSpeed = 770.f;
 
 	float GetHealth() const { return Health; }
 	float GetMaxHealth() const { return MaxHealth; }

@@ -7,7 +7,10 @@
 class UProjectileMovementComponent;
 class USphereComponent;
 
-/** A thrown spear: flies in an arc, hurts the player on impact, then sticks where it landed for a while. */
+/**
+ * A thrown spear (or an archer's arrow): flies in an arc, hurts the player on impact, then sticks where it
+ * landed for a while.
+ */
 UCLASS()
 class ANDROIDGAME2_API ASpearProjectile : public AActor
 {
@@ -16,14 +19,21 @@ class ANDROIDGAME2_API ASpearProjectile : public AActor
 public:
 	ASpearProjectile();
 
-	void Launch(const FVector& Velocity, AActor* Thrower);
+	/** bArrow: a lighter, faster arrow (ArrowDamage) instead of a spear. */
+	void Launch(const FVector& Velocity, AActor* Thrower, bool bArrow = false);
 
 	UPROPERTY(EditAnywhere, Category = "Spear")
 	float Damage = 30.f;
 
+	static constexpr float ArrowDamage = 14.f;
+	/** Arrow length (cm): nock at 0, tip at +ArrowLength. */
+	static constexpr float ArrowLength = 78.f;
+
 	/** Spear meshes on any actor: shaft along local +X, tip at +X. Used by the creature too. */
 	/** bThrown: the flying spear glows with black bands so it can be seen in the air. */
 	static void BuildSpearMesh(AActor* Owner, USceneComponent* Parent, const FVector& Offset, bool bAlongX, bool bThrown = false);
+	/** Arrow along local +X (bAlongX) or +Z: nock at Offset, tip ArrowLength further. bFlying: glowing shaft. */
+	static void BuildArrowMesh(AActor* Owner, USceneComponent* Parent, const FVector& Offset, bool bAlongX, bool bFlying);
 
 private:
 	UFUNCTION()

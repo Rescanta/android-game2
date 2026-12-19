@@ -1,0 +1,263 @@
+#include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "Components/CapsuleComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "Enemy/EnemyBrains.h"
+#include "Enemy/EnemyCreature.h"
+#include "Enemy/SnakeEnemy.h"
+#include "Game/SpawnRules.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Player/FPSCharacter.h"
+
+namespace EnemyTestsLocal
+{
+	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
+
+	/** Runs a brain for Seconds in small steps with a fixed sense; counts how often Pred(output) was true. */
+	template <typename TBrain, typename TPred>
+	int32 Run(TBrain& Brain, const FEnemySense& In, float Seconds, TPred Pred)
+	{
+		int32 N = 0;
+		for (float T = 0.f; T < Seconds; T += 0.01f)
+		{
+			N += Pred(Brain.Update(0.01f, In)) ? 1 : 0;
+		}
+		return N;
+	}
+
+	FEnemySense Sense(float Dist, bool bSight = true, float Horizontal = -1.f)
+	{
+		FEnemySense S;
+		S.DistanceToPlayer = Dist;
+		S.HorizontalDistance = Horizontal < 0.f ? Dist : Horizontal;
+		S.bLineOfSight = bSight;
+		return S;
+	}
+
+	struct FEnemyTestWorld
+	{
+		UWorld* World = nullptr;
+		FEnemyTestWorld()
+		{
+			World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("EnemyTestWorld"));
+			FWorldContext& Ctx = GEngine->CreateNewWorldContext(EWorldType::Game);
+			Ctx.SetCurrentWorld(World);
+			World->InitializeActorsForPlay(FURL());
+			World->BeginPlay();
+		}
+		~FEnemyTestWorld()
+		{
+			GEngine->DestroyWorldContext(World);
+			World->DestroyWorld(false);
+		}
+	};
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyKindsSpawnTest, "AndroidGame2.Enemy.KindsSpawning", EnemyTestsLocal::Flags)
+bool FEnemyKindsSpawnTest::RunTest(const FString& Parameters)
+{
+	using namespace SpawnRules;
+	auto Check = [&](EEnemyKind K, int32 Initial, int32 Max, float Interval)
+	{
+		const FKindSpec& S = Spec(K);
+		TestEqual(FString::Printf(TEXT("%s: %d at first"), S.Name, Initial), S.Initial, Initial);
+		TestEqual(FString::Printf(TEXT("%s: at most %d"), S.Name, Max), S.MaxAlive, Max);
+		TestEqual(FString::Printf(TEXT("%s: one every %.0f s"), S.Name, Interval), S.Interval, Interval);
+	};
+	Check(EEnemyKind::Spear, 3, 8, 7.f);
+	Check(EEnemyKind::Archer, 3, 3, 30.f);
+	Check(EEnemyKind::Snake, 1, 2, 60.f);
+	Check(EEnemyKind::Giant, 1, 1, 300.f);
+	Check(EEnemyKind::Flyer, 1, 10, 30.f);
+
+	// The clock: waits a full interval, holds at the cap, and a replacement comes one interval after a kill.
+	FClock Clock;
+	TestFalse(TEXT("Not before 30 s"), Clock.Tick(EEnemyKind::Flyer, 1, 29.9f));
+	TestTrue(TEXT("At 30 s"), Clock.Tick(EEnemyKind::Flyer, 1, 0.2f));
+	TestFalse(TEXT("Restarts after a spawn"), Clock.Tick(EEnemyKind::Flyer, 2, 1.f));
+	FClock Giant;
+	TestFalse(TEXT("Giant alive: no second one, even after an hour"), Giant.Tick(EEnemyKind::Giant, 1, 3600.f));
+	TestFalse(TEXT("Giant killed: none straight away"), Giant.Tick(EEnemyKind::Giant, 0, 1.f));
+	TestTrue(TEXT("Giant killed: next one 5 minutes later"), Giant.Tick(EEnemyKind::Giant, 0, 299.f));
+
+	// Random sizes.
+	FRandomStream Rng(7);
+	float MinS = 100.f, MaxS = 0.f, MinG = 100.f, MaxG = 0.f;
+	for (int32 i = 0; i < 500; ++i)
+	{
+		const float L = RandomSnakeLength(Rng);
+		MinS = FMath::Min(MinS, L);
+		MaxS = FMath::Max(MaxS, L);
+		const float H = RandomGiantHeight(Rng);
+		MinG = FMath::Min(MinG, H);
+		MaxG = FMath::Max(MaxG, H);
+	}
+	TestTrue(FString::Printf(TEXT("Snakes 4-9 m long (%.2f..%.2f)"), MinS, MaxS), MinS >= 4.f && MaxS <= 9.f && MinS < 4.3f && MaxS > 8.7f);
+	TestTrue(FString::Printf(TEXT("Giants 4-8 m tall (%.2f..%.2f)"), MinG, MaxG), MinG >= 4.f && MaxG <= 8.f && MinG < 4.3f && MaxG > 7.7f);
+	TestEqual(TEXT("4 m giant: 20x a spear creature's health"), GiantHealth(4.f), 20.f * AEnemyCreature::MaxHealthFor(EEnemyKind::Spear));
+	TestEqual(TEXT("8 m giant: 55x"), GiantHealth(8.f), 55.f * AEnemyCreature::MaxHealthFor(EEnemyKind::Spear));
+	TestTrue(TEXT("Health grows with height"), GiantHealth(6.f) > GiantHealth(5.f));
+	TestEqual(TEXT("Flyers 5 m up"), FlyHeight, 5.f);
+	TestEqual(TEXT("Flyer brain keeps 5 m"), FFlyerBrain().FlyHeightCm, FlyHeight * 100.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArcherBrainTest, "AndroidGame2.Enemy.ArcherBehaviour", EnemyTestsLocal::Flags)
+bool FArcherBrainTest::RunTest(const FString& Parameters)
+{
+	using namespace EnemyTestsLocal;
+	FArcherBrain B;
+	TestTrue(TEXT("Out of sight: runs up"), B.Update(0.1f, Sense(3000.f, false)).bMove);
+	// In sight and range: stands still and shoots every draw + nock.
+	int32 Shots = 0;
+	bool bStood = true;
+	for (float T = 0.f; T < 8.f; T += 0.01f)
+	{
+		const FArcherBrain::FOutput Out = B.Update(0.01f, Sense(2000.f));
+		Shots += Out.bLoose ? 1 : 0;
+		bStood &= !Out.bMove || B.State == FArcherBrain::EState::Approach;
+	}
+	const int32 Expected = FMath::FloorToInt(8.f / (B.DrawTime + B.NockTime));
+	TestTrue(FString::Printf(TEXT("Shoots an arrow every %.1f s (%d in 8 s)"), B.DrawTime + B.NockTime, Shots), FMath::Abs(Shots - Expected) <= 1);
+	TestTrue(TEXT("Stands while shooting"), bStood);
+	// Up close: hits with the bow instead.
+	FArcherBrain C;
+	const int32 Bashes = Run(C, Sense(120.f), 3.f, [](const FArcherBrain::FOutput& O) { return O.bBashHit; });
+	const int32 Arrows = Run(C, Sense(120.f), 3.f, [](const FArcherBrain::FOutput& O) { return O.bLoose; });
+	TestTrue(TEXT("Bashes in melee"), Bashes >= 3);
+	TestEqual(TEXT("No arrows point blank"), Arrows, 0);
+	FEnemySense Dead = Sense(500.f);
+	Dead.bPlayerAlive = false;
+	C.Update(0.1f, Dead);
+	TestEqual(TEXT("Stops when the player is dead"), C.State, FArcherBrain::EState::Idle);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGiantBrainTest, "AndroidGame2.Enemy.GiantBehaviour", EnemyTestsLocal::Flags)
+bool FGiantBrainTest::RunTest(const FString& Parameters)
+{
+	using namespace EnemyTestsLocal;
+	FGiantBrain B;
+	TestTrue(TEXT("Far: walks up"), B.Update(0.1f, Sense(3000.f)).bMove);
+	const int32 Smashes = Run(B, Sense(300.f), 5.f, [](const FGiantBrain::FOutput& O) { return O.bSmashHit; });
+	const float Cycle = B.WindupTime + B.SmashTime + B.RecoverTime;
+	TestTrue(FString::Printf(TEXT("Smashes every %.2f s (%d in 5 s)"), Cycle, Smashes), FMath::Abs(Smashes - FMath::FloorToInt(5.f / Cycle)) <= 1);
+	FGiantBrain Miss;
+	Miss.Update(0.01f, Sense(300.f));
+	TestEqual(TEXT("Raises the club when in reach"), Miss.State, FGiantBrain::EState::Windup);
+	const int32 Hits = Run(Miss, Sense(Miss.Reach + 200.f), 1.2f, [](const FGiantBrain::FOutput& O) { return O.bSmashHit; });
+	TestEqual(TEXT("Stepping out of reach dodges the smash"), Hits, 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFlyerBrainTest, "AndroidGame2.Enemy.FlyerBehaviour", EnemyTestsLocal::Flags)
+bool FFlyerBrainTest::RunTest(const FString& Parameters)
+{
+	using namespace EnemyTestsLocal;
+	FFlyerBrain B;
+	const FFlyerBrain::FOutput Far = B.Update(0.1f, Sense(3000.f));
+	TestTrue(TEXT("Far: flies towards the player"), Far.bMove && !Far.bDive);
+	TestEqual(TEXT("Keeps 5 m up"), Far.HeightCm, 500.f);
+	// Overhead (5 m up, 3 m across): swoops.
+	B.Update(0.1f, Sense(580.f, true, 300.f));
+	TestEqual(TEXT("Dives when close"), B.State, FFlyerBrain::EState::Dive);
+	const FFlyerBrain::FOutput Close = B.Update(0.01f, Sense(150.f, true, 100.f));
+	TestTrue(TEXT("Claws connect at the bottom of the dive"), Close.bSlashHit);
+	Run(B, Sense(400.f, true, 300.f), B.SlashTime + 0.05f, [](const FFlyerBrain::FOutput&) { return false; });
+	TestEqual(TEXT("Climbs back up after the slash"), B.State, FFlyerBrain::EState::Climb);
+	const int32 Slashes = Run(B, Sense(150.f, true, 100.f), 0.5f, [](const FFlyerBrain::FOutput& O) { return O.bSlashHit; });
+	TestEqual(TEXT("No slashing while climbing"), Slashes, 0);
+	// A dive that never reaches the player gives up.
+	FFlyerBrain M;
+	M.Update(0.01f, Sense(600.f, true, 400.f));
+	Run(M, Sense(600.f, true, 400.f), M.MaxDiveTime + 0.05f, [](const FFlyerBrain::FOutput&) { return false; });
+	TestEqual(TEXT("Missed dive: climbs"), M.State, FFlyerBrain::EState::Climb);
+	FFlyerBrain H;
+	H.Update(0.01f, Sense(600.f, true, 400.f));
+	H.OnHurt();
+	TestEqual(TEXT("Shot during the dive: pulls up"), H.State, FFlyerBrain::EState::Climb);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSnakeBrainTest, "AndroidGame2.Enemy.SnakeBehaviour", EnemyTestsLocal::Flags)
+bool FSnakeBrainTest::RunTest(const FString& Parameters)
+{
+	using namespace EnemyTestsLocal;
+	FSnakeBrain Short, Long;
+	Short.LengthCm = 400.f;
+	Long.LengthCm = 900.f;
+	TestTrue(TEXT("Longer snake reaches further"), Long.LungeRange() > Short.LungeRange());
+	TestTrue(TEXT("Longer snake bites harder"), Long.BiteDamage() > Short.BiteDamage());
+	TestNearlyEqual(TEXT("4 m snake bites for 25"), Short.BiteDamage(), 25.f, 0.01f);
+	TestNearlyEqual(TEXT("9 m snake bites for 40"), Long.BiteDamage(), 40.f, 0.01f);
+	TestTrue(TEXT("Far: slithers up"), Short.Update(0.1f, Sense(3000.f)).bMove);
+	const int32 Bites = Run(Short, Sense(200.f), 3.f, [](const FSnakeBrain::FOutput& O) { return O.bBiteHit; });
+	TestTrue(FString::Printf(TEXT("Bites repeatedly up close (%d in 3 s)"), Bites), Bites >= 2);
+	TestTrue(TEXT("Snake thickness grows with length"), ASnakeEnemy::RadiusForLength(900.f) > ASnakeEnemy::RadiusForLength(400.f) * 1.5f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyBodiesTest, "AndroidGame2.Enemy.Bodies", EnemyTestsLocal::Flags)
+bool FEnemyBodiesTest::RunTest(const FString& Parameters)
+{
+	TestTrue(TEXT("Wings about the creature's size"), FMath::Abs(AEnemyCreature::WingLength - AEnemyCreature::HeightCm) <= 0.15f * AEnemyCreature::HeightCm);
+	TestTrue(TEXT("Claws about hand size (15-25 cm)"), AEnemyCreature::ClawLength >= 15.f && AEnemyCreature::ClawLength <= 25.f);
+	TestEqual(TEXT("Player walks as fast as the spear creature runs"), AFPSCharacter::WalkSpeed, FCreatureBrain::ChaseSpeed);
+
+	// Spawn one of every kind in a throwaway world: bodies build, sizes and health follow the rules.
+	EnemyTestsLocal::FEnemyTestWorld Test;
+	UWorld* W = Test.World;
+	const FTransform At(FRotator::ZeroRotator, FVector(0, 0, 500.f));
+	for (const EEnemyKind K : { EEnemyKind::Spear, EEnemyKind::Archer, EEnemyKind::Giant, EEnemyKind::Flyer })
+	{
+		AEnemyCreature* C = W->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!TestNotNull(TEXT("Creature spawned"), C))
+		{
+			return false;
+		}
+		C->SetKind(K, 8.f);
+		C->FinishSpawning(At);
+		if (!C->HasActorBegunPlay())
+		{
+			C->DispatchBeginPlay(); // the throwaway world has no game mode to start play
+		}
+		const TCHAR* Name = SpawnRules::Spec(K).Name;
+		TestEqual(FString::Printf(TEXT("%s has the right kind"), Name), C->GetKind(), K);
+		TestTrue(FString::Printf(TEXT("%s has outlines"), Name), C->NumOutlines() > 20);
+		if (K == EEnemyKind::Giant)
+		{
+			TestEqual(TEXT("8 m giant has 55x health"), C->GetHealth(), 5500.f);
+			TestNearlyEqual(TEXT("8 m giant is 8 m tall"), C->GetBodyScale() * AEnemyCreature::HeightCm, 800.f, 1.f);
+			TestNearlyEqual(TEXT("Giant capsule scaled"), C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), 90.f * C->GetBodyScale(), 1.f);
+		}
+		if (K == EEnemyKind::Flyer)
+		{
+			TestEqual(TEXT("Flyer flies"), C->GetCharacterMovement()->MovementMode.GetValue(), MOVE_Flying);
+		}
+		C->Destroy();
+	}
+	for (const float Len : { 4.f, 9.f })
+	{
+		ASnakeEnemy* S = W->SpawnActorDeferred<ASnakeEnemy>(ASnakeEnemy::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!TestNotNull(TEXT("Snake spawned"), S))
+		{
+			return false;
+		}
+		S->SetLength(Len);
+		S->FinishSpawning(At);
+		if (!S->HasActorBegunPlay())
+		{
+			S->DispatchBeginPlay();
+		}
+		TestEqual(TEXT("Snake length"), S->GetLengthCm(), Len * 100.f);
+		TestTrue(TEXT("Snake has a body of segments"), S->NumSegments() >= 12);
+		TestEqual(TEXT("Snake kind"), S->GetKind(), EEnemyKind::Snake);
+		S->Destroy();
+	}
+	return true;
+}
+
+#endif

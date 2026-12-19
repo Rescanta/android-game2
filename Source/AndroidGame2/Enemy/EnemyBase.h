@@ -1,0 +1,88 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "Enemy/EnemyBrains.h"
+#include "Game/SpawnRules.h"
+#include "EnemyBase.generated.h"
+
+class UStaticMeshComponent;
+class UMaterialInterface;
+class UStaticMesh;
+
+/**
+ * What all enemies share: health with headshots (x2 on head hitboxes), shots hit accurate body-part hitboxes
+ * instead of the capsule, primitive body parts with the dark outline shell, sensing the player and walking
+ * the route round the lake with a sidestep when stuck. Subclasses build the body and drive a brain.
+ */
+UCLASS(Abstract)
+class ANDROIDGAME2_API AEnemyBase : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	AEnemyBase();
+
+	/** Body parts this big (cm) get a dark outline shell; small bits (fingers, hems, teeth) don't. */
+	static bool WantsOutline(const FVector& SizeCm) { return SizeCm.GetMin() >= 4.f; }
+	int32 NumOutlines() const { return Outlines.Num(); }
+
+	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
+
+	EEnemyKind GetKind() const { return Kind; }
+	bool IsDead() const { return Health <= 0.f; }
+	float GetHealth() const { return Health; }
+	float GetMaxHealth() const { return MaxHealth; }
+	/** Where shock bolts and the like aim at (middle of the body). */
+	virtual FVector GetAimPoint() const { return GetActorLocation() + FVector(0, 0, 25.f); }
+
+	/** Engine basic shape (Sphere, Cylinder, Cube, Cone) and /Game/Lake/Materials material by name. */
+	static UStaticMesh* Shape(const TCHAR* Name);
+	static UMaterialInterface* LakeMaterial(const TCHAR* Name);
+
+protected:
+	virtual void BeginPlay() override;
+	/** Called on every hit that hurts (before death is checked). */
+	virtual void OnHurt(float Amount) {}
+	/** Called once when health reaches zero (after collision is off and the game mode was told). */
+	virtual void OnDeath() {}
+
+	USceneComponent* Pivot(USceneComponent* Parent, const FVector& Loc, const FRotator& Rot = FRotator::ZeroRotator);
+	UStaticMeshComponent* Part(USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& Loc, const FVector& SizeCm, const FRotator& Rot = FRotator::ZeroRotator, bool bHitbox = false);
+	/** A copy of a mesh-texture material (M_MeshTex "Tint") in another colour; it keeps its outline if the base had one. */
+	UMaterialInterface* Tinted(UMaterialInterface* Base, const FLinearColor& Tint);
+
+	/** Line of sight to the player and the next waypoint, refreshed 4x a second. bDirect: fly straight (no lake detour). */
+	void UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect = false);
+	FEnemySense SensePlayer() const;
+	/** Walk towards the waypoint, sidestepping for a moment when stuck on a trunk or wall. TurnDegrees: weave off the line. */
+	void WalkToWaypoint(float DeltaSeconds, float SidestepStrength = 1.5f, float TurnDegrees = 0.f);
+	void TurnTowardsPlayer(float DeltaSeconds, float Speed = 8.f);
+	void HurtPlayer(float Damage);
+	/** True if the player is in front (within ~65 degrees). */
+	bool PlayerInFront(float MinDot = 0.4f) const;
+
+	EEnemyKind Kind = EEnemyKind::Spear;
+	float MaxHealth = 100.f;
+	float Health = 100.f;
+	float DeathTime = -1.f;
+	float FlinchTime = 0.f;
+	bool bLineOfSight = false;
+	FVector2D Waypoint = FVector2D::ZeroVector;
+
+	UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> HeadHitboxes;
+	UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> Hitboxes;
+	/** Dark contour round head and body so the enemy stands out from far away (see M_Outline). */
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> OutlineMaterial;
+	/** Parts in these materials (skin, clothes) form the silhouette and get outlined. */
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInterface>> OutlinedMaterials;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Outlines;
+
+private:
+	void Die();
+
+	float SenseTimer = 0.f;
+	float StuckTime = 0.f;
+	float SidestepTime = 0.f;
+	float SidestepSign = 1.f;
+};

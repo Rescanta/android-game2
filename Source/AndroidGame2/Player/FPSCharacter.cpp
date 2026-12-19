@@ -6,7 +6,7 @@
 #include "Engine/DamageEvents.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
-#include "Enemy/EnemyCreature.h"
+#include "Enemy/EnemyBase.h"
 #include "Player/WeaponModels.h"
 #include "Player/WeaponPickup.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -383,14 +383,14 @@ void AFPSCharacter::FireShock(const FWeaponSpec& Spec)
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerShock), true, this);
 	SetBoltStyle(false);
 	BoltEnds.Reset();
-	for (TActorIterator<AEnemyCreature> It(GetWorld()); It; ++It)
+	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
 	{
-		AEnemyCreature* Creature = *It;
+		AEnemyBase* Creature = *It;
 		if (Creature->IsDead())
 		{
 			continue;
 		}
-		const FVector Target = Creature->GetActorLocation() + FVector(0, 0, 25.f);
+		const FVector Target = Creature->GetAimPoint();
 		const FVector To = Target - Start;
 		const float Dist = To.Size();
 		if (Dist > Spec.RangeCm || FVector::DotProduct(To / FMath::Max(Dist, 1.f), Aim) < CosCone)

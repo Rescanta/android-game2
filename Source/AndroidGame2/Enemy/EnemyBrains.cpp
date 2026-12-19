@@ -1,0 +1,284 @@
+#include "Enemy/EnemyBrains.h"
+
+namespace EnemyBrainsUtil
+{
+	inline float Progress01(float Timer, float Total)
+	{
+		return Total > 0.f ? FMath::Clamp(1.f - Timer / Total, 0.f, 1.f) : 0.f;
+	}
+}
+
+// ------------------------------------------------------------------ archer
+
+FArcherBrain::FOutput FArcherBrain::Update(float DeltaSeconds, const FEnemySense& In)
+{
+	FOutput Out;
+	if (!In.bPlayerAlive)
+	{
+		State = EState::Idle;
+	}
+	Timer -= DeltaSeconds;
+	switch (State)
+	{
+	case EState::Idle:
+		break;
+	case EState::Approach:
+		Out.bMove = true;
+		if (In.DistanceToPlayer < BashRange)
+		{
+			State = EState::BashWindup;
+			Timer = BashWindup;
+		}
+		else if (In.bLineOfSight && In.DistanceToPlayer >= ShootMinRange && In.DistanceToPlayer <= ShootMaxRange)
+		{
+			Out.bMove = false; // stop and shoot
+			State = EState::Draw;
+			Timer = DrawTime;
+		}
+		break;
+	case EState::Draw:
+		Out.bFacePlayer = true;
+		if (Timer <= 0.f)
+		{
+			Out.bLoose = true;
+			State = EState::Nock;
+			Timer = NockTime;
+		}
+		break;
+	case EState::Nock:
+		Out.bFacePlayer = true;
+		if (Timer <= 0.f)
+		{
+			State = EState::Approach;
+		}
+		break;
+	case EState::BashWindup:
+		Out.bMove = true;
+		Out.bFacePlayer = true;
+		if (Timer <= 0.f)
+		{
+			Out.bBashHit = In.DistanceToPlayer < BashRange * 1.3f;
+			State = EState::BashRecover;
+			Timer = BashRecover;
+		}
+		break;
+	case EState::BashRecover:
+		Out.bMove = true;
+		if (Timer <= 0.f)
+		{
+			State = EState::Approach;
+		}
+		break;
+	}
+	return Out;
+}
+
+float FArcherBrain::Progress() const
+{
+	switch (State)
+	{
+	case EState::Draw: return EnemyBrainsUtil::Progress01(Timer, DrawTime);
+	case EState::Nock: return EnemyBrainsUtil::Progress01(Timer, NockTime);
+	case EState::BashWindup: return EnemyBrainsUtil::Progress01(Timer, BashWindup);
+	case EState::BashRecover: return EnemyBrainsUtil::Progress01(Timer, BashRecover);
+	default: return 0.f;
+	}
+}
+
+// ------------------------------------------------------------------ giant
+
+FGiantBrain::FOutput FGiantBrain::Update(float DeltaSeconds, const FEnemySense& In)
+{
+	FOutput Out;
+	if (!In.bPlayerAlive)
+	{
+		State = EState::Idle;
+	}
+	Timer -= DeltaSeconds;
+	switch (State)
+	{
+	case EState::Idle:
+		break;
+	case EState::Approach:
+		Out.bMove = true;
+		if (In.DistanceToPlayer < Reach * 0.85f)
+		{
+			State = EState::Windup;
+			Timer = WindupTime;
+		}
+		break;
+	case EState::Windup:
+		Out.bFacePlayer = true;
+		if (Timer <= 0.f)
+		{
+			State = EState::Smash;
+			Timer = SmashTime;
+		}
+		break;
+	case EState::Smash:
+		Out.bFacePlayer = true;
+		if (Timer <= 0.f)
+		{
+			Out.bSmashHit = In.DistanceToPlayer < Reach;
+			State = EState::Recover;
+			Timer = RecoverTime;
+		}
+		break;
+	case EState::Recover:
+		if (Timer <= 0.f)
+		{
+			State = EState::Approach;
+		}
+		break;
+	}
+	return Out;
+}
+
+float FGiantBrain::Progress() const
+{
+	switch (State)
+	{
+	case EState::Windup: return EnemyBrainsUtil::Progress01(Timer, WindupTime);
+	case EState::Smash: return EnemyBrainsUtil::Progress01(Timer, SmashTime);
+	case EState::Recover: return EnemyBrainsUtil::Progress01(Timer, RecoverTime);
+	default: return 0.f;
+	}
+}
+
+// ------------------------------------------------------------------ flyer
+
+FFlyerBrain::FOutput FFlyerBrain::Update(float DeltaSeconds, const FEnemySense& In)
+{
+	FOutput Out;
+	Out.HeightCm = FlyHeightCm;
+	if (!In.bPlayerAlive)
+	{
+		State = EState::Idle;
+	}
+	Timer -= DeltaSeconds;
+	switch (State)
+	{
+	case EState::Idle:
+		break;
+	case EState::Fly:
+		Out.bMove = true;
+		if (In.bLineOfSight && In.HorizontalDistance < DiveStartRange)
+		{
+			State = EState::Dive;
+			Timer = MaxDiveTime;
+		}
+		break;
+	case EState::Dive:
+		Out.bDive = true;
+		Out.bFacePlayer = true;
+		if (In.DistanceToPlayer < SlashRange)
+		{
+			State = EState::Slash;
+			Timer = SlashTime;
+			Out.bSlashHit = true;
+		}
+		else if (Timer <= 0.f)
+		{
+			// Missed (player dodged or hid): back up and try again.
+			State = EState::Climb;
+			Timer = ClimbTime;
+		}
+		break;
+	case EState::Slash:
+		Out.bFacePlayer = true;
+		if (Timer <= 0.f)
+		{
+			State = EState::Climb;
+			Timer = ClimbTime;
+		}
+		break;
+	case EState::Climb:
+		Out.bMove = true;
+		if (Timer <= 0.f)
+		{
+			State = EState::Fly;
+		}
+		break;
+	}
+	return Out;
+}
+
+float FFlyerBrain::Progress() const
+{
+	switch (State)
+	{
+	case EState::Dive: return EnemyBrainsUtil::Progress01(Timer, MaxDiveTime);
+	case EState::Slash: return EnemyBrainsUtil::Progress01(Timer, SlashTime);
+	case EState::Climb: return EnemyBrainsUtil::Progress01(Timer, ClimbTime);
+	default: return 0.f;
+	}
+}
+
+void FFlyerBrain::OnHurt()
+{
+	if (State == EState::Dive)
+	{
+		State = EState::Climb;
+		Timer = ClimbTime;
+	}
+}
+
+// ------------------------------------------------------------------ snake
+
+FSnakeBrain::FOutput FSnakeBrain::Update(float DeltaSeconds, const FEnemySense& In)
+{
+	FOutput Out;
+	if (!In.bPlayerAlive)
+	{
+		State = EState::Idle;
+	}
+	Timer -= DeltaSeconds;
+	switch (State)
+	{
+	case EState::Idle:
+		break;
+	case EState::Approach:
+		Out.bMove = true;
+		if (In.DistanceToPlayer < LungeRange() * 0.9f)
+		{
+			State = EState::Coil;
+			Timer = CoilTime;
+		}
+		break;
+	case EState::Coil:
+		Out.bFacePlayer = true;
+		if (Timer <= 0.f)
+		{
+			State = EState::Lunge;
+			Timer = LungeTime;
+		}
+		break;
+	case EState::Lunge:
+		Out.bFacePlayer = true;
+		if (Timer <= 0.f)
+		{
+			Out.bBiteHit = In.DistanceToPlayer < LungeRange();
+			State = EState::Recover;
+			Timer = RecoverTime;
+		}
+		break;
+	case EState::Recover:
+		if (Timer <= 0.f)
+		{
+			State = EState::Approach;
+		}
+		break;
+	}
+	return Out;
+}
+
+float FSnakeBrain::Progress() const
+{
+	switch (State)
+	{
+	case EState::Coil: return EnemyBrainsUtil::Progress01(Timer, CoilTime);
+	case EState::Lunge: return EnemyBrainsUtil::Progress01(Timer, LungeTime);
+	case EState::Recover: return EnemyBrainsUtil::Progress01(Timer, RecoverTime);
+	default: return 0.f;
+	}
+}

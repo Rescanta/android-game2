@@ -2,9 +2,10 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
+#include "Game/SpawnRules.h"
 #include "LakeGameMode.generated.h"
 
-class AEnemyCreature;
+class AEnemyBase;
 class ACameraActor;
 
 UENUM()
@@ -17,8 +18,8 @@ enum class ELakeMatchState : uint8
 
 /**
  * Menu -> New Game -> fight. The map loads behind the menu (slow pan over the lake); New Game spawns the
- * player in the yard and the first creatures on the far side of the lake, then reinforcements arrive
- * (never more than SpawnRules::MaxAlive at once). On death the menu offers a new game.
+ * player in the yard and the first enemies of every kind on the far side of the lake, then reinforcements
+ * arrive per kind (SpawnRules::Spec: initial count, cap, interval). On death the menu offers a new game.
  */
 UCLASS()
 class ANDROIDGAME2_API ALakeGameMode : public AGameModeBase
@@ -35,25 +36,26 @@ public:
 
 	void StartNewGame();
 	void OnPlayerDied();
-	void OnEnemyKilled(AEnemyCreature* Enemy);
+	void OnEnemyKilled(AEnemyBase* Enemy);
 
 	ELakeMatchState GetMatchState() const { return MatchState; }
 	int32 GetKills() const { return Kills; }
 	/** Dollars earned this game (Rewards::DollarsPerKill per creature). */
 	int32 GetDollars() const { return Dollars; }
 	int32 GetAliveEnemies() const;
+	int32 GetAlive(EEnemyKind Kind) const;
 	/** Seconds since the player died (menu appears after a short pause). */
 	float GetTimeDead() const { return MatchState == ELakeMatchState::Dead ? GetWorld()->GetTimeSeconds() - DeathTime : 0.f; }
 	bool IsMenuVisible() const { return MatchState == ELakeMatchState::Menu || (MatchState == ELakeMatchState::Dead && GetTimeDead() > 1.5f); }
 
 private:
-	bool SpawnEnemy();
+	bool SpawnEnemy(EEnemyKind Kind);
 	/** The sniper rifle and the red blaster lying on the grass near the player spawn. */
 	void SpawnPickups();
 	void ShowMenuCamera(APlayerController* PC);
 
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<AEnemyCreature>> Enemies;
+	TArray<TObjectPtr<AEnemyBase>> Enemies;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> MenuCamera;
@@ -62,7 +64,7 @@ private:
 	bool bAutoStart = false;
 	int32 Kills = 0;
 	int32 Dollars = 0;
-	float SinceSpawn = 0.f;
+	SpawnRules::FClock Clocks[int32(EEnemyKind::Count)];
 	float DeathTime = 0.f;
 	float MenuPan = 0.f;
 	int32 PerfFrames = 0;

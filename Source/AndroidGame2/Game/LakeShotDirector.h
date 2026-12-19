@@ -33,6 +33,7 @@ private:
 		FTransform View;
 		bool bCreature = false;
 		bool bSurprised = false;
+		int32 Extra = -1; // index into Extras: another enemy kind shown in this shot
 		int32 HudMode = 0; // 0 = none, 1 = menu, 2 = playing (touch HUD)
 	};
 	void Setup();
@@ -46,4 +47,6 @@ private:
 
 	UPROPERTY(Transient) TObjectPtr<ACameraActor> Camera;
 	UPROPERTY(Transient) TObjectPtr<AEnemyCreature> Model;
+	/** Archer, giant, flyer, snake: one shot each. */
+	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> Extras;
 };

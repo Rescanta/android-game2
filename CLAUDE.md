@@ -18,12 +18,18 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`SourceArt/Reference/creature_face.jpg`, cut out by `gen_art.py` -> `T_Face`, warped copy `T_FaceSurprised`) on a
   curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (can't swim).
 - **Menu**: NEW GAME -> straight into the map; creatures spawn on the far side of the lake inside the forest
-  edge, out of the player's view; 3 at start, reinforcements every 7 s, max 16 alive at once. Death -> menu.
+  edge, out of the player's view. Per kind (`SpawnRules::Spec`: at start / max alive / one more every N s, the clock
+  only runs below the max): spear creature 3/8/7 s, archer 3/3/30 s, snake 1/2/60 s, giant 1/1/300 s, flyer 1/10/30 s. Death -> menu.
+- **Other enemies** (`AEnemyBase`: health, headshots, hitboxes, outlines, lake route; brains in `Enemy/EnemyBrains`):
+  archer (spear creature with bow + quiver at its side, stands and shoots arrows), flyer (spear creature with bat wings
+  as long as itself + hand-sized curved claws, flies ~5 m up straight over the lake, swoops down to claw), giant with a
+  spiked club (random 4-8 m tall, health 20x-55x the spear creature's by height) - all `AEnemyCreature::SetKind`;
+  giant snake (`ASnakeEnemy`, random 4-9 m long, body segments follow the head's path, rears and lunges to bite).
   $100 per kill (`Game/Rewards.h`). Menu lists the last 3 features; the newest in red, twice as big.
 - **Weapons** (`Player/Weapons.h`, plain C++ + tests): carry 4 (start: pistol, SHOCK electricity gun = wide cone
   zapping every creature in it, shotgun, knife). Near the spawn lie a sniper rifle (scope) and a red BLASTER
   (explosive, knocks the shooter ~5 m back / up when aiming down): walk up -> big TAKE button -> it replaces the
-  weapon in hand, the old one is left there (`AWeaponPickup`). AIM toggles zoom. Player walks 720 cm/s (1.5x).
+  weapon in hand, the old one is left there (`AWeaponPickup`). AIM toggles zoom. Player walks 770 cm/s (as fast as the spear creature runs).
 - Controls: floating left stick, drag to look, FIRE (drag also aims) / JUMP / R / SWAP / AIM buttons, TAKE when near a
   weapon; WASD+mouse (Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
   Quaternius "Stylized Nature MegaKit" (CC0, `SourceArt/ThirdParty/quaternius/*.glb` in LFS -> `tools/art/thirdparty_trees.py`:
