@@ -3,6 +3,7 @@
 #include "Game/DayCycle.h"
 #include "Game/LakeSave.h"
 #include "Game/Shop.h"
+#include "Game/SpawnRules.h"
 #include "Player/Explosives.h"
 #include "Player/TouchControls.h"
 #include "Player/Weapons.h"
@@ -270,5 +271,26 @@ bool FShopSoundsTest::RunTest(const FString& Parameters)
 	{
 		TestTrue(TEXT("New weapons have a sound"), SoundSynth::GunShot(EWeapon(W)).Num() > 1000);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDayOneSpawnsTest, "AndroidGame2.Game.Day1Spawns", DayTestFlags)
+bool FDayOneSpawnsTest::RunTest(const FString& Parameters)
+{
+	using namespace SpawnRules;
+	TestEqual(TEXT("day 1: no flyers at the start"), InitialCount(EEnemyKind::Flyer, 1), 0);
+	TestEqual(TEXT("day 1: one giant at the start"), InitialCount(EEnemyKind::Giant, 1), 1);
+	TestEqual(TEXT("day 1: spear creatures as usual"), InitialCount(EEnemyKind::Spear, 1), 3);
+	TestEqual(TEXT("day 2: flyers as usual"), InitialCount(EEnemyKind::Flyer, 2), 3);
+	TestFalse(TEXT("day 1: no flyer clock before 3 min"), UsesNormalClock(EEnemyKind::Flyer, 1, 179.f));
+	TestTrue(TEXT("day 1: flyer clock after 3 min"), UsesNormalClock(EEnemyKind::Flyer, 1, 181.f));
+	TestFalse(TEXT("day 1: giants only on the 5-min schedule"), UsesNormalClock(EEnemyKind::Giant, 1, 400.f));
+	TestTrue(TEXT("day 2: giants on the normal clock"), UsesNormalClock(EEnemyKind::Giant, 2, 10.f));
+	TestEqual(TEXT("first flyers at 3:00"), ScheduledGroups(EEnemyKind::Flyer, 1, 179.9f, 180.1f), 1);
+	TestEqual(TEXT("flyers only once"), ScheduledGroups(EEnemyKind::Flyer, 1, 180.1f, 360.f), 0);
+	TestEqual(TEXT("no giant before 5:00"), ScheduledGroups(EEnemyKind::Giant, 1, 0.f, 299.f), 0);
+	TestEqual(TEXT("giant at 5:00"), ScheduledGroups(EEnemyKind::Giant, 1, 299.9f, 300.1f), 1);
+	TestEqual(TEXT("skipping 8 min from the start brings one giant + the flyers"), ScheduledGroups(EEnemyKind::Giant, 1, 0.f, 480.f) + ScheduledGroups(EEnemyKind::Flyer, 1, 0.f, 480.f), 2);
+	TestEqual(TEXT("day 2: nothing timed"), ScheduledGroups(EEnemyKind::Giant, 2, 0.f, 600.f), 0);
 	return true;
 }

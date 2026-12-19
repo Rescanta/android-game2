@@ -181,7 +181,7 @@ void ALakeGameMode::SpawnInitialWave()
 	for (int32 K = 0; K < int32(EEnemyKind::Count); ++K)
 	{
 		const SpawnRules::FKindSpec& S = SpawnRules::Spec(EEnemyKind(K));
-		for (int32 Left = S.Initial; Left > 0; Left -= S.GroupSize)
+		for (int32 Left = SpawnRules::InitialCount(EEnemyKind(K), DayClock.Day); Left > 0; Left -= S.GroupSize)
 		{
 			SpawnGroup(EEnemyKind(K), FMath::Min(Left, S.GroupSize));
 		}
@@ -196,6 +196,11 @@ void ALakeGameMode::StartDay(int32 Day)
 	{
 		Clock = SpawnRules::FClock();
 	}
+	for (int32& Pending : PendingGroups)
+	{
+		Pending = 0;
+	}
+	LastElapsed = 0.f;
 	LakeSnakeClock = SpawnRules::FLakeSnakeClock();
 	UpdateSun();
 	SpawnInitialWave();
@@ -543,15 +548,28 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		}
 		return;
 	}
+	const float Elapsed = FDayClock::DayLength - DayClock.TimeLeft;
 	for (int32 K = 0; K < int32(EEnemyKind::Count); ++K)
 	{
 		const EEnemyKind Kind = EEnemyKind(K);
+		// Timed arrivals (day 1: first flyers at 3 min, a giant every 5 min), past the alive cap; retried until placed.
+		PendingGroups[K] += SpawnRules::ScheduledGroups(Kind, DayClock.Day, LastElapsed, Elapsed);
+		if (PendingGroups[K] > 0 && SpawnGroup(Kind, SpawnRules::Spec(Kind).GroupSize) > 0)
+		{
+			--PendingGroups[K];
+			Clocks[K] = SpawnRules::FClock();
+		}
+		if (!SpawnRules::UsesNormalClock(Kind, DayClock.Day, Elapsed))
+		{
+			continue;
+		}
 		if (Clocks[K].Tick(Kind, GetAlive(Kind), DeltaSeconds) && SpawnGroup(Kind, SpawnRules::GroupToSpawn(Kind, GetAlive(Kind))) == 0)
 		{
 			// No hidden spot right now: try again in a second instead of waiting a full interval.
 			Clocks[K].Time = SpawnRules::Spec(Kind).Interval - 1.f;
 		}
 	}
+	LastElapsed = Elapsed;
 	const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	const bool bOnGround = Player && !Player->IsDead() && !Player->IsSwimming() && Player->GetCharacterMovement()->IsMovingOnGround();
 	if (LakeSnakeClock.Tick(DeltaSeconds, bOnGround))

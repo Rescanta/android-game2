@@ -42,6 +42,50 @@ namespace SpawnRules
 		return Specs[FMath::Clamp(int32(Kind), 0, int32(EEnemyKind::Count) - 1)];
 	}
 
+	/**
+	 * Day 1 is gentler at the start: no flyers in the first wave, the first group of 3 comes 3 minutes in (then the
+	 * normal flyer clock takes over), and a giant arrives every 5 minutes whether the last one is still alive or not
+	 * (one at the start as on every day). Other days use Spec() as is.
+	 */
+	constexpr float Day1FirstFlyers = 180.f;
+	constexpr float Day1GiantEvery = 300.f;
+	inline int32 InitialCount(EEnemyKind Kind, int32 Day)
+	{
+		return Day == 1 && Kind == EEnemyKind::Flyer ? 0 : Spec(Kind).Initial;
+	}
+	/** Whether the kind's normal clock (Spec().Interval, only below MaxAlive) runs at this many seconds into the day. */
+	inline bool UsesNormalClock(EEnemyKind Kind, int32 Day, float Elapsed)
+	{
+		if (Day != 1)
+		{
+			return true;
+		}
+		if (Kind == EEnemyKind::Giant)
+		{
+			return false;
+		}
+		return Kind != EEnemyKind::Flyer || Elapsed >= Day1FirstFlyers;
+	}
+	/** Timed arrivals (groups) whose moment falls in (ElapsedBefore, ElapsedAfter] seconds into the day. */
+	inline int32 ScheduledGroups(EEnemyKind Kind, int32 Day, float ElapsedBefore, float ElapsedAfter)
+	{
+		if (Day != 1 || ElapsedAfter <= ElapsedBefore)
+		{
+			return 0;
+		}
+		if (Kind == EEnemyKind::Flyer)
+		{
+			return ElapsedBefore < Day1FirstFlyers && ElapsedAfter >= Day1FirstFlyers ? 1 : 0;
+		}
+		if (Kind == EEnemyKind::Giant)
+		{
+			const int32 Before = ElapsedBefore < 0.f ? -1 : FMath::FloorToInt(ElapsedBefore / Day1GiantEvery);
+			const int32 After = FMath::FloorToInt(ElapsedAfter / Day1GiantEvery);
+			return FMath::Max(0, After - FMath::Max(Before, 0));
+		}
+		return 0;
+	}
+
 	/** Minimum distance from the player for a spawn point. */
 	constexpr float MinDistance = 110.f;
 	/** Snakes come in random lengths (metres). */

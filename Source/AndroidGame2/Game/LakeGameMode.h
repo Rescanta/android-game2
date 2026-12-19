@@ -118,6 +118,9 @@ private:
 	/** A save to load once the new game has started (LOAD from the death / main menu reloads the map). */
 	int32 PendingLoad = INDEX_NONE;
 	SpawnRules::FClock Clocks[int32(EEnemyKind::Count)];
+	/** Timed groups (SpawnRules::ScheduledGroups) not placed yet, and the day time they were last checked at. */
+	int32 PendingGroups[int32(EEnemyKind::Count)] = {};
+	float LastElapsed = 0.f;
 	SpawnRules::FLakeSnakeClock LakeSnakeClock;
 	bool bPaused = false;
 	float DeathTime = 0.f;

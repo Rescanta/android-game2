@@ -26,7 +26,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (can't swim).
 - **Menu**: NEW GAME -> straight into the map; creatures spawn on the far side of the lake inside the forest
   edge, out of the player's view. Per kind (`SpawnRules::Spec`: at start / max alive / one more every N s, the clock
-  only runs below the max): spear creature 3/8/7 s, archer 3/3/30 s, snake 1/2/60 s, giant 1/1/300 s, flyer 3/10/30 s (3 at a time). Death -> menu.
+  only runs below the max): spear creature 3/8/7 s, archer 3/3/30 s, snake 1/2/60 s, giant 1/1/300 s, flyer 3/10/30 s (3 at a time). Day 1 only (`SpawnRules::InitialCount` / `ScheduledGroups`): no flyers at the start, the first 3 at 3:00 (then the normal clock), a giant at the start and one every 5 min even if the last is alive. Death -> menu.
 - **Days** (`Game/DayCycle.h`, `FDayClock`): a day = 10 min counting down ("Day N" in big black letters + timer at the
   top); the sun makes one full circle in it (`DayRules`: up to 70 deg, down to a 4 deg evening sun, never under the
   horizon because the unlit grass / fog would glow) and ends where it started. With 2 min left no more spawns:
