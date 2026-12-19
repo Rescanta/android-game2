@@ -9,7 +9,7 @@ void FLakeSaveEntry::StoreArsenal(const FArsenal& Arsenal)
 	Reserve.Reset();
 	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
 	{
-		Slots.Add(uint8(Arsenal.GetWeaponInSlot(i)));
+		Slots.Add(Arsenal.IsSlotEmpty(i) ? EmptySlot : uint8(Arsenal.GetWeaponInSlot(i)));
 		Ammo.Add(Arsenal.StateOfSlot(i).Ammo);
 		Reserve.Add(Arsenal.StateOfSlot(i).Reserve);
 	}
@@ -23,6 +23,14 @@ void FLakeSaveEntry::StoreArsenal(const FArsenal& Arsenal)
 			Upgrades.Add(U.Level[k]);
 		}
 	}
+}
+
+bool FLakeSaveEntry::IsSlotFilled(int32 Index) const
+{
+	// Saves from before a new weapon was added marked empty slots with that day's weapon count (12 when the laser
+	// gun came): only weapons that existed when the game was saved count (one set of upgrades was saved per weapon).
+	const int32 Known = Upgrades.Num() >= int32(EUpgrade::Count) ? Upgrades.Num() / int32(EUpgrade::Count) : int32(EWeapon::Count);
+	return Slots.IsValidIndex(Index) && Slots[Index] < FMath::Min(Known, int32(EWeapon::Count));
 }
 
 void FLakeSaveEntry::RestoreArsenal(FArsenal& Arsenal) const
@@ -46,7 +54,7 @@ void FLakeSaveEntry::RestoreArsenal(FArsenal& Arsenal) const
 	int32 Carried = 0;
 	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
 	{
-		Carried += Slots[i] < uint8(EWeapon::Count);
+		Carried += IsSlotFilled(i);
 	}
 	if (Carried == 0)
 	{
@@ -55,7 +63,7 @@ void FLakeSaveEntry::RestoreArsenal(FArsenal& Arsenal) const
 	}
 	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
 	{
-		const EWeapon W = Slots[i] < uint8(EWeapon::Count) ? EWeapon(Slots[i]) : NoWeapon;
+		const EWeapon W = IsSlotFilled(i) ? EWeapon(Slots[i]) : NoWeapon;
 		if (W == NoWeapon)
 		{
 			// Never empty the slot in hand first (the hand would move); empty slots are set at the end.
@@ -71,7 +79,7 @@ void FLakeSaveEntry::RestoreArsenal(FArsenal& Arsenal) const
 		Arsenal.SetSlotState(i, S);
 	}
 	const int32 Hand = FMath::Clamp(HandSlot, 0, FArsenal::MaxWeapons - 1);
-	if (Slots[Hand] < uint8(EWeapon::Count))
+	if (IsSlotFilled(Hand))
 	{
 		Arsenal.SelectSlot(Hand);
 	}
@@ -79,7 +87,7 @@ void FLakeSaveEntry::RestoreArsenal(FArsenal& Arsenal) const
 	{
 		for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
 		{
-			if (Slots[i] < uint8(EWeapon::Count))
+			if (IsSlotFilled(i))
 			{
 				Arsenal.SelectSlot(i);
 				break;
@@ -88,7 +96,7 @@ void FLakeSaveEntry::RestoreArsenal(FArsenal& Arsenal) const
 	}
 	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
 	{
-		if (Slots[i] >= uint8(EWeapon::Count) && Arsenal.GetWeaponInSlot(i) != NoWeapon)
+		if (!IsSlotFilled(i) && Arsenal.GetWeaponInSlot(i) != NoWeapon)
 		{
 			const FWeaponUpgrades Keep = Arsenal.GetUpgrades(Arsenal.GetWeaponInSlot(i));
 			const EWeapon Old = Arsenal.ClearSlot(i);

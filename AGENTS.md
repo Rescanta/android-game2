@@ -19,7 +19,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`World/GrassRing`: dense near / sparse far, sinks into the ground at the edge, unlit, wind sway in the vertex
   shader); a second dense patch where the sniper rifle points whenever it is in hand (ready before aiming); flat 2D
   grass cards (`SM_GrassCard`, `M_GrassFar`) in a ring out to 45 m, rising where the tufts sink away. Made-up extras: 2-storey dark red brick house
-  (enterable, stairs), pier, footpath round the lake. Player can swim.
+  (enterable, stairs), pier, footpath round the lake. Player can swim, but JELLYFISH (`World/Jellyfish`, deliberately
+  simple: 40 pink glowing domes with tentacles under the surface, the nearest 5 close in) sting anyone deeper than knee
+  height in the lake to death in ~5 s (`JellyfishRules::FSting`, max health / 5 per second).
 - **Enemy: spear creature** (user's concept picture: olive scaly skin, huge eyes, big ears, toothy grin; brown-tinted
   body (`MI_Skin` tint) for contrast with the grass, made 2x thicker than the original slim build, oval feet with toes). Runs at the player at 770 cm/s. Throws one spear, draws a second from its back and fights in melee; keeps running while it attacks, attacks 3x as often as the original timings (wind-ups cut the most: stab 0.05 s, throw 0.1 s). Pulls a
   surprised wide-eyed face when hit. 60 m+ away (and not where the sniper points) it is a flat running picture of the
@@ -63,12 +65,14 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   giants place their feet on the ground / stones under them (`FFootPlacement`, `AEnemyCreature::UpdateFootPlacement`:
   body lowered to the lower foot when the capsule rides up on a stone, the other knee bent up onto it);
   giant snake (`ASnakeEnemy`, random 4-9 m long, body segments follow the head's path, rears and lunges to bite).
-  100 € per kill (`Game/Rewards.h`; money is euros everywhere). Menu lists the last 3 features; the newest in red, twice as big; left of the buttons the APK size on the phone (`FBuildInfo::InstallSizeBytes`, red, twice the newest feature; hidden on desktop), right of them the codes list (small white, red outline).
+  100 € per kill (`Game/Rewards.h`; money is euros everywhere; a yellow "+100 €" rises over each kill, `Rewards::FKillPopup`). Menu lists the last 3 features; the newest in red, twice as big; left of the buttons the APK size on the phone (`FBuildInfo::InstallSizeBytes`, red, twice the newest feature; hidden on desktop), right of them the codes list (small white, red outline).
 - **Weapons** (`Player/Weapons.h`, plain C++ + tests): carry 4. A new game starts with NONE (`FArsenal::Empty`): the
   only free ones are a PISTOL and a SNIPER rifle (scope) lying near the spawn (never sold in the shop); everything
   else costs 2000 € in the shop (`Shop::WeaponPrice`: SHOCK electricity gun = wide cone zapping every creature in it,
   shotgun, knife, red BLASTER (explosive, knocks the shooter ~5 m back / up when aiming down), wall gun, C4, both
-  grenades). On the ground: walk up -> big TAKE button -> into a free slot, else it replaces the weapon in hand, the
+  grenades, LASER gun (`EWeapon::Laser`, 240 damage, red beam `AShotEffects::FireLaser`, the old cartoon "pew")).
+  Shop BUY rows shrink to fit 6 per column. Saves mark empty slots 255 (`FLakeSaveEntry::IsSlotFilled`: older saves
+  used the weapon count of their day, so adding a weapon at the end of `EWeapon` stays safe). On the ground: walk up -> big TAKE button -> into a free slot, else it replaces the weapon in hand, the
   old one is left there (`AWeaponPickup`; each always shines a column of light topped by a round sign with a black
   silhouette pictogram of the item, facing the player and growing with distance, `PickupRules::SignScale`).
   The WALL GUN (`EWeapon::WallGun`, `WallRules`): each shot flies a white brick to where it lands and a white
@@ -78,7 +82,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   ENERGY bar (`Player/Stamina.h`): RUN toggles running at 2x speed; a full bar = 10 s of running or 10 high jumps
   (jumps 2x the old height; with no energy a jump is the old low one, free); refills after 1 s rest (12 s from empty).
 - **Sound**: all synthesised in code, no sound assets (`Audio/SoundSynth`, `Player/Footsteps`, played by `AGameAudio`
-  through procedural sound waves): cartoon gun shots, footsteps (grass / floor / dirt), bullet impacts (flesh / dirt /
+  through procedural sound waves): cartoon gun shots (the pistol a serious, realistic report), footsteps (grass / floor / dirt), bullet impacts (flesh / dirt /
   wall / water / glass), dying yells (giants much deeper), hurt grunts (giants only below 40% health or >10% in one hit),
   snake hiss. A snake also climbs out of the lake every 2 min while the player is on the ground (`FLakeSnakeClock`);
   giants 7 m+ wade across the lake; flyers climb over trees they bump into.

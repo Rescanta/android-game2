@@ -71,6 +71,7 @@ FVector MuzzleOffset(EWeapon Weapon)
 	case EWeapon::Knife: return FVector(28, 0, 0.5f);
 	case EWeapon::Sniper: return FVector(66, 0, 2.f);
 	case EWeapon::Blaster: return FVector(15, 0, 2.f);
+	case EWeapon::Laser: return FVector(29, 0, 2.f);
 	case EWeapon::WallGun: return FVector(43, 0, 2.f);
 	case EWeapon::Rocket: return FVector(41, 0, 3.f);
 	case EWeapon::C4: case EWeapon::Grenade: case EWeapon::LongGrenade: case EWeapon::Dynamite: return FVector(6, 0, 0);
@@ -87,6 +88,7 @@ FVector ViewOffset(EWeapon Weapon)
 	case EWeapon::Knife: return FVector(-6, -2, -3);
 	case EWeapon::Sniper: return FVector(-16, 0, -2.5f);
 	case EWeapon::Blaster: return FVector(2, 0, 0);
+	case EWeapon::Laser: return FVector(-4, 0, -1);
 	case EWeapon::WallGun: return FVector(-14, 1, -4);
 	case EWeapon::Rocket: return FVector(-4, 3, -1.5f);
 	// Thrown things are held up higher, so they show above the bottom of the screen.
@@ -192,6 +194,28 @@ void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit&
 		AddPart(O, R, K.Cube, Metal, FVector(5, 0, -0.2f), FVector(11, 2.8f, 1.2f));                     // dark frame
 		AddPart(O, R, K.Cube, K.Red, FVector(-1, 0, -4.8f), FVector(4, 3, 8.5f), FRotator(-14, 0, 0));   // grip
 		AddPart(O, R, K.Cube, Metal, FVector(2.8f, 0, -2.4f), FVector(4, 1, 0.7f));                      // trigger guard
+		break;
+	case EWeapon::Laser:
+		// Sleek laser gun: white body over a dark frame, a long thin emitter barrel ending in a glowing red lens, red
+		// light strips along the sides, a glowing power cell at the back.
+		AddPart(O, R, K.Cube, K.White, FVector(6, 0, 2), FVector(20, 4, 4.4f));                           // body
+		AddPart(O, R, K.Cube, Metal, FVector(6, 0, -0.5f), FVector(18, 3.4f, 1.6f));                      // frame
+		AddPart(O, R, K.Cyl, Metal, FVector(21, 0, 2), FVector(2.4f, 2.4f, 14), AlongX);                  // emitter barrel
+		for (int32 i = 0; i < 3; ++i)
+		{
+			AddPart(O, R, K.Cyl, K.White, FVector(17 + i * 3.5f, 0, 2), FVector(3.6f, 3.6f, 1.0f), AlongX); // cooling rings
+		}
+		AddPart(O, R, K.Cyl, Metal, FVector(28, 0, 2), FVector(3.4f, 3.4f, 1.6f), AlongX);                // lens housing
+		AddPart(O, R, K.Cyl, K.RedGlow, FVector(28.9f, 0, 2), FVector(2.4f, 2.4f, 0.4f), AlongX);         // red lens
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			AddPart(O, R, K.Cube, K.RedGlow, FVector(6, Side * 2.05f, 2.4f), FVector(16, 0.2f, 0.6f));    // light strips
+		}
+		AddPart(O, R, K.Cube, K.White, FVector(4, 0, 4.6f), FVector(10, 1.6f, 1.0f));                     // top rail
+		AddPart(O, R, K.Cube, Metal, FVector(-5.5f, 0, 2.5f), FVector(4, 4.4f, 4.4f));                    // power cell
+		AddPart(O, R, K.Cube, K.RedGlow, FVector(-5.5f, 2.3f, 2.5f), FVector(2.4f, 0.2f, 2.4f));          // cell light
+		AddPart(O, R, K.Cube, Metal, FVector(-1.5f, 0, -5.5f), FVector(4.2f, 3.0f, 10), FRotator(-14, 0, 0)); // grip
+		AddPart(O, R, K.Cube, Metal, FVector(3.2f, 0, -2.6f), FVector(4.5f, 1.0f, 0.7f));                 // trigger guard
 		break;
 	case EWeapon::WallGun:
 		// Big chunky launcher: boxy body, wide square barrel, a stack of white bricks loaded on top, orange stripes.

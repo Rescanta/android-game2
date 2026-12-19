@@ -49,6 +49,13 @@ namespace ShotFx
 	ANDROIDGAME2_API SoundSynth::EImpactSound SoundFor(EImpactKind Kind);
 	/** Seconds a tracer takes to fly Distance cm: fast, but never so fast the eye misses it. */
 	ANDROIDGAME2_API float TracerFlightTime(float DistanceCm);
+	/** How long a laser beam stays visible (it thins away). */
+	constexpr float LaserBeamLife = 0.18f;
+	/** Its thickness (cm) Age seconds after the shot: full at once, then shrinking to nothing. */
+	inline float LaserBeamThickness(float Age, float Full = 7.f)
+	{
+		return Age < 0.f || Age >= LaserBeamLife ? 0.f : Full * (1.f - Age / LaserBeamLife);
+	}
 	/** Colour of the wall gun's white bricks and their mortar (the dust it throws up is this colour). */
 	inline FLinearColor WhiteBrickColor() { return FLinearColor(0.93f, 0.92f, 0.9f); }
 	/** A shrapnel piece's arc: thrown from the blast so it lands Distance cm away (same height) after Seconds. */
@@ -85,6 +92,9 @@ public:
 
 	/** A tracer from From to To; the impact (if any) bursts when it arrives. bBrick: the wall gun's white brick. */
 	void FireTracer(const FVector& From, const FVector& To, const FImpactInfo& Impact, bool bBrick = false);
+	/** The laser gun: a straight glowing red beam from From to To at once, fading in ShotFx::LaserBeamLife s; the splash
+	 *  bursts straight away. */
+	void FireLaser(const FVector& From, const FVector& To, const FImpactInfo& Impact);
 	/** A splash right now. */
 	void SpawnImpact(const FImpactInfo& Impact);
 	/** A ball of fire the size of the blast, dirt and smoke flying, sparks. */
@@ -144,6 +154,8 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> DashComps;
 	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> BeamComps;
+	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> FireballComps;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> SphereComps;
@@ -162,6 +174,15 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> WhiteBrickTex;
 
+	struct FBeam
+	{
+		FVector From, To;
+		float Age = 0.f;
+		bool bActive = false;
+	};
+	TArray<FBeam> Beams;
+	int32 NextBeam = 0;
+	void TickBeams(float DeltaSeconds, const FVector& Cam);
 	TArray<FTracer> Tracers;
 	TArray<FDash> Dashes;
 	TArray<FFireball> Fireballs;

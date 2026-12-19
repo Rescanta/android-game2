@@ -17,6 +17,7 @@ enum class EWeapon : uint8
 	Grenade, // round hand grenade (on the ground): bounces, goes off after a fuse
 	LongGrenade, // stick grenade (on the ground): thrown further, a bigger bang
 	Dynamite,    // bundle of sticks with a burning fuse (shop only)
+	Laser,       // laser gun (shop): a straight red beam that hits at once, very powerful
 	Count
 };
 

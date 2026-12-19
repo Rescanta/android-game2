@@ -84,7 +84,7 @@ int32 Shop::SellPrice(EWeapon Weapon, const FWeaponUpgrades& Levels)
 const TArray<EWeapon>& Shop::BuyList()
 {
 	static const TArray<EWeapon> List = { EWeapon::Shock, EWeapon::Shotgun, EWeapon::Knife, EWeapon::Blaster, EWeapon::WallGun,
-		EWeapon::C4, EWeapon::Grenade, EWeapon::LongGrenade, EWeapon::Rocket, EWeapon::Dynamite };
+		EWeapon::Laser, EWeapon::C4, EWeapon::Grenade, EWeapon::LongGrenade, EWeapon::Rocket, EWeapon::Dynamite };
 	return List;
 }
 

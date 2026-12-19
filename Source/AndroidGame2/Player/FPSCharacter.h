@@ -4,6 +4,7 @@
 #include "GameFramework/Character.h"
 #include "Player/Weapons.h"
 #include "Player/Stamina.h"
+#include "World/Jellyfish.h"
 #include "FPSCharacter.generated.h"
 
 class UCameraComponent;
@@ -102,6 +103,8 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Player")
 	float MaxHealth = 240.f;
+	/** Jellyfish stings while in the lake (JellyfishRules). */
+	JellyfishRules::FSting Jelly;
 
 	static constexpr float BaseMaxHealth = 240.f;
 

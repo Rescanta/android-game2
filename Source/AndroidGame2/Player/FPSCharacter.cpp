@@ -1,4 +1,5 @@
 #include "Player/FPSCharacter.h"
+#include "World/Jellyfish.h"
 #include "Game/Friendly.h"
 
 #include "Camera/CameraComponent.h"
@@ -486,6 +487,12 @@ void AFPSCharacter::FireShot()
 		Look(FVector2D(FMath::FRandRange(-0.2f, 0.2f), IsScoped() ? 0.6f : 1.6f));
 		FireTraces(Spec);
 		break;
+	case EWeapon::Laser:
+		// No flames, no kick to speak of: a beam.
+		Recoil = 0.4f;
+		Look(FVector2D(FMath::FRandRange(-0.05f, 0.05f), 0.15f));
+		FireTraces(Spec);
+		break;
 	case EWeapon::Shotgun:
 		Recoil = 1.f;
 		StartMuzzleFire(0.12f, 2.1f);
@@ -572,7 +579,15 @@ void AFPSCharacter::FireTraces(const FWeaponSpec& Spec)
 			FVector End;
 			FImpactInfo Impact = AShotEffects::Classify(GetWorld(), Hit, bHit, Start, TraceEnd, End);
 			Impact.Scale = Spec.Pellets > 1 ? 0.7f : (Spec.bScope ? 1.4f : 1.f);
-			Fx->FireTracer(Muzzle, bHit ? End : FMath::Lerp(Start, End, 0.35f), Impact);
+			if (Arsenal.GetCurrent() == EWeapon::Laser)
+			{
+				Impact.Scale = 1.3f;
+				Fx->FireLaser(Muzzle, End, Impact);
+			}
+			else
+			{
+				Fx->FireTracer(Muzzle, bHit ? End : FMath::Lerp(Start, End, 0.35f), Impact);
+			}
 		}
 	}
 }
@@ -1002,6 +1017,15 @@ void AFPSCharacter::UpdateSwimming(float DeltaSeconds)
 	const float WaterZ = Lake->GetWaterZ();
 	const float Depth = WaterZ - Feet;
 	const bool bOver = Lake->IsOverWater(FVector2D(L));
+	// Jellyfish: deeper than knee-high in the lake, stung to death in ~5 s.
+	if (const float Sting = Jelly.Tick(DeltaSeconds, bOver && Depth > JellyfishRules::StingDepthCm, MaxHealth))
+	{
+		TakeDamage(Sting, FDamageEvent(), nullptr, nullptr);
+		if (IsDead())
+		{
+			return;
+		}
+	}
 
 	if (!bSwimming && bOver && Depth > 135.f)
 	{

@@ -17,13 +17,17 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	UPROPERTY() int32 Money = 0;
 	UPROPERTY() int32 Kills = 0;
 	UPROPERTY() FDateTime SavedAt;
-	/** Per carry slot: weapon (EWeapon, Count = empty), bullets in the magazine and in reserve. */
+	/** Per carry slot: weapon (EWeapon; EmptySlot = empty), bullets in the magazine and in reserve. */
 	UPROPERTY() TArray<uint8> Slots;
 	UPROPERTY() TArray<int32> Ammo;
 	UPROPERTY() TArray<int32> Reserve;
 	UPROPERTY() int32 HandSlot = 0;
 	/** Upgrade levels, EUpgrade::Count per weapon kind, in EWeapon order. */
 	UPROPERTY() TArray<int32> Upgrades;
+
+	static constexpr uint8 EmptySlot = 255;
+	/** Slot Index holds a weapon (old saves marked empty slots with their weapon count). */
+	bool IsSlotFilled(int32 Index) const;
 
 	void StoreArsenal(const FArsenal& Arsenal);
 	/** Rebuilds the weapons; unknown/missing data leaves the defaults. */

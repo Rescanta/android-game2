@@ -84,13 +84,34 @@ using namespace SoundSynthLocal;
 
 TArray<int16> SoundSynth::GunShot(EWeapon Weapon)
 {
-	FRandomStream Rng(31 + int32(Weapon));
+	FRandomStream Rng(31 + int32(Weapon == EWeapon::Laser ? EWeapon::Pistol : Weapon)); // the laser keeps the pistol's old sound exactly
 	FOsc O1, O2;
 	switch (Weapon)
 	{
 	case EWeapon::Pistol:
 	{
-		// "Pew!": a square chirp diving from high to low, with a click on top.
+		// A real handgun report: a hard supersonic crack, the low punch of the blast, a short ringing slap of the
+		// slide and a noisy tail dying away (like an echo off the trees).
+		TArray<float> B = Blank(0.6f);
+		FLowPass Body(1800.f), Tail(900.f), Sub(140.f);
+		FResonator Ring;
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			const float N = Rng.FRandRange(-1.f, 1.f);
+			const float Crack = N * Env(T, 0.0002f, 0.0035f) * 2.4f;
+			Body.Set(Sweep(T, 5000.f, 700.f, 0.06f));
+			const float Blast = Body.Run(N) * Env(T, 0.0008f, 0.035f) * 3.2f;
+			const float Punch = (O1.Sine(Sweep(T, 150.f, 48.f, 0.09f)) + Sub.Run(N) * 3.f) * Env(T, 0.001f, 0.06f) * 1.5f;
+			const float Slap = Ring.Run(N, 2300.f, 260.f) * Env(T, 0.001f, 0.02f) * 4.f;
+			const float Echo = Tail.Run(N) * (Env(T, 0.02f, 0.18f) * 0.45f + Env(FMath::Max(T - 0.13f, 0.f), 0.01f, 0.12f) * 0.25f * (T > 0.13f));
+			B[i] = Crack + Blast + Punch + Slap + Echo;
+		}
+		return Finish(B, 0.85f);
+	}
+	case EWeapon::Laser:
+	{
+		// "Pew!": a square chirp diving from high to low, with a click on top (the pistol's old cartoon sound).
 		TArray<float> B = Blank(0.2f);
 		FLowPass Lp(4000.f);
 		for (int32 i = 0; i < B.Num(); ++i)

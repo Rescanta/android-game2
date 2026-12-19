@@ -5,6 +5,7 @@
 #include "Game/SpawnRules.h"
 #include "Game/DayCycle.h"
 #include "Game/LakeSave.h"
+#include "Game/Rewards.h"
 #include "LakeGameMode.generated.h"
 
 class AEnemyBase;
@@ -74,6 +75,8 @@ public:
 	int32 GetAliveEnemies() const;
 	int32 GetAlive(EEnemyKind Kind) const;
 	AAllySoldier* GetAlly() const { return Ally; }
+	/** "+100 €" texts over the creatures just killed (drawn by the HUD). */
+	const TArray<Rewards::FKillPopup>& GetKillPopups() const { return KillPopups; }
 	/** Seconds since the player died (menu appears after a short pause). */
 	float GetTimeDead() const { return MatchState == ELakeMatchState::Dead ? GetWorld()->GetTimeSeconds() - DeathTime : 0.f; }
 	bool IsMenuVisible() const
@@ -120,6 +123,7 @@ private:
 	TObjectPtr<AAllySoldier> Ally;
 	void SpawnAlly();
 
+	TArray<Rewards::FKillPopup> KillPopups;
 	ELakeMatchState MatchState = ELakeMatchState::Menu;
 	bool bAutoStart = false;
 	int32 Kills = 0;

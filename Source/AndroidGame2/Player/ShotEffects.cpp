@@ -17,6 +17,7 @@
 namespace
 {
 	constexpr int32 NumTracers = 28;
+	constexpr int32 NumBeams = 8;
 	constexpr int32 NumSpheres = 110;
 	constexpr int32 NumCubes = 60;
 	constexpr int32 NumDashes = 420; // bullets + blast shrapnel
@@ -183,6 +184,12 @@ void AShotEffects::EnsurePools()
 		TracerComps.Add(MakePart(Cube, TracerMat));
 	}
 	Tracers.SetNum(NumTracers);
+	UMaterialInterface* BeamMat = Make(FLinearColor(30.f, 1.2f, 1.f)); // blazing red
+	for (int32 i = 0; i < NumBeams; ++i)
+	{
+		BeamComps.Add(MakePart(Cube, BeamMat));
+	}
+	Beams.SetNum(NumBeams);
 	UMaterialInterface* DashMat = Make(FLinearColor(6.f, 5.f, 3.f)); // pale warm white, a little dimmer than the tracer
 	for (int32 i = 0; i < NumDashes; ++i)
 	{
@@ -393,6 +400,51 @@ void AShotEffects::FireTracer(const FVector& From, const FVector& To, const FImp
 	if (!bBrick)
 	{
 		AddTrail(From, To, T.Duration);
+	}
+}
+
+void AShotEffects::FireLaser(const FVector& From, const FVector& To, const FImpactInfo& Impact)
+{
+	EnsurePools();
+	SpawnImpact(Impact);
+	if (BeamComps.Num() == 0)
+	{
+		return;
+	}
+	FBeam& B = Beams[NextBeam];
+	NextBeam = (NextBeam + 1) % Beams.Num();
+	B.From = From;
+	B.To = To;
+	B.Age = 0.f;
+	B.bActive = true;
+}
+
+void AShotEffects::TickBeams(float DeltaSeconds, const FVector& Cam)
+{
+	for (int32 i = 0; i < Beams.Num(); ++i)
+	{
+		FBeam& B = Beams[i];
+		UStaticMeshComponent* C = BeamComps[i];
+		if (!B.bActive)
+		{
+			continue;
+		}
+		B.Age += DeltaSeconds;
+		// Thicker the further the camera is from the beam's middle, so a far beam still shows.
+		const float Thick = ShotFx::LaserBeamThickness(B.Age) * FMath::Clamp(FVector::Dist(Cam, (B.From + B.To) * 0.5f) / 1500.f, 1.f, 4.f);
+		if (Thick <= 0.f)
+		{
+			B.bActive = false;
+			C->SetVisibility(false);
+			continue;
+		}
+		const FVector Span = B.To - B.From;
+		C->SetWorldLocationAndRotation(B.From + Span * 0.5f, Span.Rotation());
+		C->SetWorldScale3D(FVector(Span.Size(), Thick, Thick) / 100.f);
+		if (!C->IsVisible())
+		{
+			C->SetVisibility(true);
+		}
 	}
 }
 
@@ -756,4 +808,5 @@ void AShotEffects::Tick(float DeltaSeconds)
 	Clock += DeltaSeconds;
 	TickDashes(Cam);
 	TickFireballs(DeltaSeconds);
+	TickBeams(DeltaSeconds, Cam);
 }

@@ -16,6 +16,7 @@ const FWeaponSpec& FWeaponSpec::Get(EWeapon Weapon)
 		{ TEXT("GRENADE"),  1, 0.6f,  0.45f,  0.f, 1, 0.f,      0.f, 0.f,   0.f, false, 500.f, 1500.f, 0.f, false, 10, 1800.f, 2.5f },
 		{ TEXT("LONG GRENADE"), 1, 0.6f, 0.5f, 0.f, 1, 0.f,     0.f, 0.f,   0.f, false, 560.f, 1800.f, 0.f, false, 10, 2300.f, 3.f },
 		{ TEXT("DYNAMITE"), 1, 0.6f,  0.5f,   0.f, 1, 0.f,      0.f, 0.f,   0.f, false, 750.f, 2500.f, 0.f, false, 8, 1500.f, 3.f },
+		{ TEXT("LASER"),   10, 0.3f,  1.6f, 240.f, 1, 0.f,  30000.f, 0.f,  50.f, false },
 	};
 	static const FWeaponSpec Empty = { TEXT("-"), 0, 0.3f, 0.f, 0.f, 1, 0.f, 0.f, 0.f, 0.f, false, 0.f, 0.f, 0.f, false, 0 };
 	if (Weapon == NoWeapon)

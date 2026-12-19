@@ -292,6 +292,20 @@ void AFPSHUD::DrawGame()
 		Circle(Mid, 6.f * UIScale, FLinearColor(1.f, 0.1f, 0.05f, 0.9f), 12);
 	}
 
+	// "+100 €" rising over each creature just killed.
+	if (const ALakeGameMode* KillGM = GetWorld()->GetAuthGameMode<ALakeGameMode>())
+	{
+		for (const Rewards::FKillPopup& Popup : KillGM->GetKillPopups())
+		{
+			const FVector S = Canvas->Project(Popup.Where + FVector(0, 0, Popup.Rise()));
+			if (S.Z <= 0.f)
+			{
+				continue; // behind the camera
+			}
+			OutlinedText(Popup.Label(), FVector2D(S.X, S.Y), 1.f, FLinearColor(1.f, 0.85f, 0.1f, Popup.Alpha()), FLinearColor(0.f, 0.f, 0.f, 0.8f * Popup.Alpha()));
+		}
+	}
+
 	// Crosshair + hit marker (twice the original size, easy to see on a phone).
 	const float Gap = 14.f * UIScale, Len = 24.f * UIScale;
 	const FVector2D Dirs[] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
@@ -691,11 +705,13 @@ void AFPSHUD::DrawShop()
 	}
 	else
 	{
-		// Two columns of 5.
+		// Two columns; the rows get a little shorter when a column holds more than 5.
 		const TArray<EWeapon>& List = Shop::BuyList();
 		const bool bFree = Arsenal.FirstEmptySlot() != INDEX_NONE;
-		const int32 PerColumn = 5;
-		const float ColW = (X1 - X0) * 0.5f, BuyW = 330.f * S, Pitch = RowH + RowGap * 1.4f;
+		const int32 PerColumn = FMath::Max(1, (List.Num() + 1) / 2);
+		const float ColW = (X1 - X0) * 0.5f, BuyW = 330.f * S;
+		const float Pitch = FMath::Min(RowH + RowGap * 1.4f, H * 0.52f / PerColumn);
+		const float BuyH = FMath::Min(RowH, Pitch - 8.f * S);
 		for (int32 i = 0; i < List.Num(); ++i)
 		{
 			const EWeapon Wp = List[i];
@@ -703,7 +719,7 @@ void AFPSHUD::DrawShop()
 			const int32 Price = Shop::BuyPrice(Wp);
 			const bool bHave = Arsenal.FindSlot(Wp) != INDEX_NONE;
 			const float CX = X0 + (i / PerColumn) * ColW, Y = H * 0.25f + (i % PerColumn) * Pitch;
-			Text(Spec.Name, FVector2D(CX + 20.f * S, Y + RowH * 0.32f), 1.2f, White, false);
+			Text(Spec.Name, FVector2D(CX + 20.f * S, Y + BuyH * 0.32f), 1.2f, White, false);
 			FString Desc;
 			if (Wp == EWeapon::Rocket)
 			{
@@ -716,6 +732,10 @@ void AFPSHUD::DrawShop()
 			else if (Spec.IsMelee())
 			{
 				Desc = FString::Printf(TEXT("Melee, %.0f damage"), Spec.Damage);
+			}
+			else if (Wp == EWeapon::Laser)
+			{
+				Desc = FString::Printf(TEXT("Laser beam, %.0f damage"), Spec.Damage);
 			}
 			else if (Spec.bBuildsWall)
 			{
@@ -733,10 +753,10 @@ void AFPSHUD::DrawShop()
 			{
 				Desc = FString::Printf(TEXT("%d bullets, %.0f damage%s"), Spec.TotalAmmo, Spec.Damage, Spec.Pellets > 1 ? TEXT(" per pellet") : TEXT(""));
 			}
-			Text(Desc, FVector2D(CX + 20.f * S, Y + RowH * 0.78f), 0.75f, FLinearColor(0.8f, 0.8f, 0.8f, 0.9f), false);
+			Text(Desc, FVector2D(CX + 20.f * S, Y + BuyH * 0.78f), 0.75f, FLinearColor(0.8f, 0.8f, 0.8f, 0.9f), false);
 			const FVector2D P(CX + ColW - BuyW - 20.f * S, Y);
 			const FString Label = bHave ? FString::Printf(TEXT("REFILL %d \u20AC"), Price) : bFree ? FString::Printf(TEXT("BUY %d \u20AC"), Price) : FString(TEXT("NO SLOT"));
-			AddButton(FBox2D(P, P + FVector2D(BuyW, RowH)), Label, EMenuButton::ShopBuy, i, false, (bHave || bFree) && GM->GetEuros() >= Price, 1.05f);
+			AddButton(FBox2D(P, P + FVector2D(BuyW, BuyH)), Label, EMenuButton::ShopBuy, i, false, (bHave || bFree) && GM->GetEuros() >= Price, 1.05f);
 		}
 		if (!bFree)
 		{

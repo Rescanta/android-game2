@@ -1,5 +1,6 @@
 #include "Game/LakeGameMode.h"
 #include "Player/AllySoldier.h"
+#include "World/Jellyfish.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -54,6 +55,7 @@ void ALakeGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 	AGameAudio::Get(GetWorld()); // starts the music
+	GetWorld()->SpawnActor<AJellyfishSwarm>(); // the lake's jellyfish (stings: AFPSCharacter::UpdateSwimming)
 }
 
 void ALakeGameMode::SetPaused(bool bPause)
@@ -583,6 +585,11 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	}
 
 	Enemies.RemoveAll([](const TObjectPtr<AEnemyBase>& E) { return !IsValid(E); });
+	for (Rewards::FKillPopup& Popup : KillPopups)
+	{
+		Popup.Age += DeltaSeconds;
+	}
+	KillPopups.RemoveAll([](const Rewards::FKillPopup& P) { return P.IsDone(); });
 
 	if (MatchState == ELakeMatchState::Menu && MenuCamera)
 	{
@@ -725,6 +732,14 @@ void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 {
 	++Kills;
 	Euros += Rewards::EurosPerKill;
+	if (Enemy)
+	{
+		Rewards::FKillPopup Popup;
+		Popup.Euros = Rewards::EurosPerKill;
+		const UCapsuleComponent* Capsule = Enemy->GetCapsuleComponent();
+		Popup.Where = Enemy->GetActorLocation() + FVector(0, 0, Capsule ? Capsule->GetScaledCapsuleHalfHeight() + 40.f : 120.f);
+		KillPopups.Add(Popup);
+	}
 }
 
 void ALakeGameMode::OnPlayerDied()
