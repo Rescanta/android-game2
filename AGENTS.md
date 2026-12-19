@@ -36,8 +36,11 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   day 3 flyers instead of archers (+ the ally), day 4 + giants, day 5 only giants (one every 30 s, max 7 alive), flyers
   and snakes, day 6+ everything. Snakes from the lake every day. Giants (other days): one at the start and one every
   5 min even if the last is alive (`ScheduledGroups`). Death -> menu.
-- **Days** (`Game/DayCycle.h`, `FDayClock`): a day = 10 min counting down ("Day N" in big black letters + timer at the
-  top); the sun makes one full circle in it (`DayRules`: up to 70 deg, down to a 4 deg evening sun, never under the
+- **Levels** (shown as "Level N" everywhere; the code still says day: `Game/DayCycle.h`, `FDayClock`): level 1 = 7 min
+  counting down, each next level 3 min longer (`FDayClock::LengthOf`: 7, 10, 13...) ("Level N" in big black letters +
+  timer at the top). HIGHSCORE (`FHighscore`: highest level beaten, more kills break a tie) is recorded only when a level
+  is beaten (`ALakeGameMode::EndDay`, kept in the "LakeSaves" slot as BestLevel / BestKills), shown big in the main
+  menu, "NEW HIGHSCORE!" on the level-end screen. A level: the sun makes one full circle in it (`DayRules`: up to 70 deg, down to a 4 deg evening sun, never under the
   horizon because the unlit grass / fog would glow) and ends where it started. With 2 min left no more spawns:
   "Kill all X remaining enemies in m:ss"; all dead -> day won at once, time up with any left -> DEFEAT. End of day
   (world paused): NEXT DAY / SHOP / SAVE / LOAD / CODES / EXIT; a new day (and a load) puts the player back at the spawn
@@ -109,8 +112,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Save / load / codes** (`Game/LakeSave.h`, one USaveGame slot "LakeSaves", newest 6): SAVE asks for a name (on-screen
   keyboard, real keyboard too) and keeps day, health, euros, kills, weapons + ammo + upgrades; LOAD restarts that
   day at the spawn. CODES (`Codes::Parse`, case/spaces ignored): invincibility10 (toggle, 10 min), skipTime5 /
-  skipTime8, addHealth10<N> (+N health and max health for 10 min), moneyadd10000 (+10000 €), skipDay<N> (whole N > 0:
-  day + N starts at once like NEXT DAY, `ALakeGameMode::GoToDay`).
+  skipTime8, addHealth10<N> (+N health and max health for 10 min), moneyadd10000 (+10000 €), skipLevel<N> / skipDay<N> (whole N > 0:
+  level + N starts at once like NEXT DAY, `ALakeGameMode::GoToDay`).
 - **Ally** (`Player/AllySoldier`, rules `Player/AllyRules.h`): from day 3 on a soldier (primitives: blue uniform, green
   helmet, sniper-rifle model, green diamond overhead, tag `Friendly::Tag` -> green crosshair) is placed next to the
   player each day; follows 2.5 m behind-right (round the lake, jumps to the player when 60 m+ behind or in the water),

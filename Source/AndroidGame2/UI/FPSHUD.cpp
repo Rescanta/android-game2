@@ -251,8 +251,8 @@ void AFPSHUD::DrawGame()
 		Text(bDefeat ? TEXT("DEFEAT") : TEXT("YOU DIED"), FVector2D(W * 0.5f, H * 0.2f), 3.f, FLinearColor(0.9f, 0.1f, 0.05f));
 		if (GM)
 		{
-			const FString Why = bDefeat ? FString::Printf(TEXT("%d creatures were still alive when the day ended"), GM->GetDefeatLeft())
-				: FString::Printf(TEXT("Day %d   -   creatures defeated: %d"), GM->GetDayClock().Day, GM->GetKills());
+			const FString Why = bDefeat ? FString::Printf(TEXT("%d creatures were still alive when the level ended"), GM->GetDefeatLeft())
+				: FString::Printf(TEXT("Level %d   -   creatures defeated: %d"), GM->GetDayClock().Day, GM->GetKills());
 			Text(Why, FVector2D(W * 0.5f, H * 0.3f), 1.3f, White);
 		}
 		return;
@@ -554,7 +554,7 @@ void AFPSHUD::DrawMenu()
 	case EMenuScreen::Shop: DrawShop(); return;
 	case EMenuScreen::Load: DrawLoad(); return;
 	case EMenuScreen::Save:
-		DrawTextEntry(FString::Printf(TEXT("SAVE GAME  -  DAY %d"), GM ? (bDayEnd ? GM->GetDayClock().Day + 1 : GM->GetDayClock().Day) : 1),
+		DrawTextEntry(FString::Printf(TEXT("SAVE GAME  -  LEVEL %d"), GM ? (bDayEnd ? GM->GetDayClock().Day + 1 : GM->GetDayClock().Day) : 1),
 			TEXT("Type a name for this save"));
 		return;
 	case EMenuScreen::Codes:
@@ -595,10 +595,14 @@ void AFPSHUD::DrawMenu()
 	if (bDayEnd)
 	{
 		const AFPSCharacter* C = Cast<AFPSCharacter>(GetOwningPawn());
-		Text(FString::Printf(TEXT("DAY %d SURVIVED"), GM->GetDayClock().Day), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
+		Text(FString::Printf(TEXT("LEVEL %d BEATEN"), GM->GetDayClock().Day), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
+		if (GM->IsNewHighscore())
+		{
+			OutlinedText(TEXT("NEW HIGHSCORE!"), FVector2D(W * 0.82f, H * 0.08f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
+		}
 		Text(FString::Printf(TEXT("%d \u20AC     -     %d health     -     %d creatures defeated"), GM->GetEuros(), C ? FMath::CeilToInt(C->GetHealth()) : 0, GM->GetKills()),
 			FVector2D(W * 0.5f, H * 0.16f), 1.1f, White);
-		Column(H * 0.22f, 96.f, { { EMenuButton::NextDay, TEXT("NEXT DAY") }, { EMenuButton::Shop, TEXT("SHOP") }, { EMenuButton::Save, TEXT("SAVE") },
+		Column(H * 0.22f, 96.f, { { EMenuButton::NextDay, TEXT("NEXT LEVEL") }, { EMenuButton::Shop, TEXT("SHOP") }, { EMenuButton::Save, TEXT("SAVE") },
 			{ EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Codes, TEXT("CODES") }, { EMenuButton::Exit, TEXT("EXIT") } });
 		DrawNotice(H * 0.93f);
 		return;
@@ -610,8 +614,15 @@ void AFPSHUD::DrawMenu()
 		DrawNotice(H * 0.93f);
 		return;
 	}
-	Text(TEXT("THE LAKE"), FVector2D(W * 0.5f, H * 0.17f), 4.f, FLinearColor(0.95f, 0.92f, 0.8f));
-	Text(TEXT("Spear creatures lurk in the forest across the water"), FVector2D(W * 0.5f, H * 0.27f), 1.1f, White);
+	Text(TEXT("THE LAKE"), FVector2D(W * 0.5f, H * 0.11f), 4.f, FLinearColor(0.95f, 0.92f, 0.8f));
+	// The highscore in big letters (highest level beaten, recorded only when a level is beaten).
+	const FHighscore Best = GM ? GM->GetHighscore() : FHighscore();
+	OutlinedText(Best.IsSet() ? FString::Printf(TEXT("HIGHSCORE: LEVEL %d"), Best.Level) : FString(TEXT("HIGHSCORE: -")),
+		FVector2D(W * 0.5f, H * 0.215f), 1.9f, FLinearColor(1.f, 0.85f, 0.15f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
+	if (Best.IsSet())
+	{
+		Text(FString::Printf(TEXT("%d creatures defeated"), Best.Kills), FVector2D(W * 0.5f, H * 0.29f), 1.f, White);
+	}
 	Column(H * 0.34f, 96.f, { { EMenuButton::NewGame, TEXT("NEW GAME") }, { EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Settings, TEXT("SETTINGS") },
 		{ EMenuButton::Quit, TEXT("QUIT") } });
 	DrawNotice(H * 0.76f);
@@ -629,11 +640,11 @@ void AFPSHUD::DrawMenu()
 	struct FCodeLine { const TCHAR* Code; const TCHAR* What; };
 	static const FCodeLine CodeLines[] = {
 		{ TEXT("invincibility10"), TEXT("invincible 10 min (again = off)") },
-		{ TEXT("skipTime5"), TEXT("day clock jumps 5 min ahead") },
-		{ TEXT("skipTime8"), TEXT("day clock jumps 8 min ahead") },
+		{ TEXT("skipTime5"), TEXT("level clock jumps 5 min ahead") },
+		{ TEXT("skipTime8"), TEXT("level clock jumps 8 min ahead") },
 		{ TEXT("addHealth10<N>"), TEXT("+N health for 10 min") },
 		{ TEXT("moneyadd10000"), TEXT("+10000 \u20AC") },
-		{ TEXT("skipDay<N>"), TEXT("jump N days ahead") },
+		{ TEXT("skipLevel<N>"), TEXT("jump N levels ahead") },
 	};
 	const float CodesX = W - (W * 0.5f - 310.f * UIScale) * 0.5f;
 	const FLinearColor CodeOutline(0.85f, 0.05f, 0.03f, 0.9f);
@@ -897,7 +908,7 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const FDayClock& Day = GM->GetDayClock();
 	// "Day 1" in big black letters at the top, the 10-minute countdown under it.
-	OutlinedText(FString::Printf(TEXT("Day %d"), Day.Day), FVector2D(W * 0.5f, 50.f * UIScale), 2.4f, FLinearColor(0.f, 0.f, 0.f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.55f));
+	OutlinedText(FString::Printf(TEXT("Level %d"), Day.Day), FVector2D(W * 0.5f, 50.f * UIScale), 2.4f, FLinearColor(0.f, 0.f, 0.f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.55f));
 	const bool bFinal = Day.IsFinalPhase();
 	Text(FDayClock::Format(Day.TimeLeft), FVector2D(W * 0.5f, 118.f * UIScale), 1.6f, bFinal ? FLinearColor(1.f, 0.3f, 0.2f, 1.f) : White);
 	if (bFinal && GM->GetMatchState() == ELakeMatchState::Playing)

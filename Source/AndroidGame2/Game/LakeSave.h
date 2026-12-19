@@ -44,6 +44,9 @@ class ANDROIDGAME2_API ULakeSaveGame : public USaveGame
 
 public:
 	UPROPERTY() TArray<FLakeSaveEntry> Entries;
+	/** The highscore (FHighscore): highest level beaten and the kills at that moment. */
+	UPROPERTY() int32 BestLevel = 0;
+	UPROPERTY() int32 BestKills = 0;
 
 	static constexpr int32 MaxEntries = 12;
 	static const TCHAR* SlotName() { return TEXT("LakeSaves"); }

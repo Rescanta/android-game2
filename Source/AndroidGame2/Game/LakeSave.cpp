@@ -110,7 +110,7 @@ void FLakeSaveEntry::RestoreArsenal(FArsenal& Arsenal) const
 
 FString FLakeSaveEntry::Describe() const
 {
-	return FString::Printf(TEXT("%s  -  Day %d  -  %d HP  -  %d \u20AC"), *Name, Day, FMath::CeilToInt(Health), Money);
+	return FString::Printf(TEXT("%s  -  Level %d  -  %d HP  -  %d \u20AC"), *Name, Day, FMath::CeilToInt(Health), Money);
 }
 
 ULakeSaveGame* ULakeSaveGame::LoadOrCreate()

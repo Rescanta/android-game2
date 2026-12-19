@@ -18,17 +18,19 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDayClockTest, "AndroidGame2.Game.DayClock", Da
 bool FDayClockTest::RunTest(const FString& Parameters)
 {
 	FDayClock C;
-	TestEqual(TEXT("A day is 10 minutes"), FDayClock::DayLength, 600.f);
-	TestEqual(TEXT("Day 1 first"), C.Day, 1);
-	TestEqual(TEXT("Shown as 10:00"), FDayClock::Format(C.TimeLeft), FString(TEXT("10:00")));
+	TestEqual(TEXT("Level 1 first"), C.Day, 1);
+	TestEqual(TEXT("Level 1 is 7 minutes"), FDayClock::Format(C.TimeLeft), FString(TEXT("7:00")));
+	TestEqual(TEXT("Level 2: 10 minutes"), FDayClock::LengthOf(2), 600.f);
+	TestEqual(TEXT("Level 3: 13 minutes"), FDayClock::LengthOf(3), 780.f);
+	TestEqual(TEXT("Level 10: 34 minutes"), FDayClock::LengthOf(10), 2040.f);
 	TestFalse(TEXT("Not the final phase yet"), C.IsFinalPhase());
-	TestFalse(TEXT("Ticking"), C.Tick(481.f));
+	TestFalse(TEXT("Ticking"), C.Tick(301.f));
 	TestTrue(TEXT("2 minutes left: final phase (no more spawns)"), C.IsFinalPhase());
 	TestEqual(TEXT("Shown as 1:59"), FDayClock::Format(C.TimeLeft), FString(TEXT("1:59")));
 	TestTrue(TEXT("Runs out once"), C.Tick(200.f));
 	TestFalse(TEXT("...only once"), C.Tick(1.f));
 	C.StartDay(2);
-	TestTrue(TEXT("Next day starts full"), C.Day == 2 && C.TimeLeft == FDayClock::DayLength);
+	TestTrue(TEXT("Next level starts full (10 min)"), C.Day == 2 && C.TimeLeft == 600.f && C.Progress() == 0.f);
 	C.Skip(300.f);
 	TestEqual(TEXT("skipTime5 skips 5 minutes"), C.TimeLeft, 300.f);
 	C.Skip(480.f);
@@ -70,6 +72,8 @@ bool FCodesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Money Add 10000 (case, spaces)"), Parse(TEXT("Money Add 10000")).Kind == EKind::AddMoney);
 	TestTrue(TEXT("Rubbish is unknown"), Parse(TEXT("hello")).Kind == EKind::Unknown);
 	TestTrue(TEXT("skipTime6 doesn't exist"), Parse(TEXT("skipTime6")).Kind == EKind::Unknown);
+	TestTrue(TEXT("skipLevel3 skips 3 levels"), Parse(TEXT("skipLevel3")).Kind == EKind::SkipDays && Parse(TEXT("skipLevel3")).Value == 3.f);
+	TestTrue(TEXT("skipLevel alone is nothing"), Parse(TEXT("skipLevel")).Kind == EKind::Unknown);
 	TestTrue(TEXT("skipDay1 skips 1 day"), Parse(TEXT("skipDay1")).Kind == EKind::SkipDays && Parse(TEXT("skipDay1")).Value == 1.f);
 	TestTrue(TEXT("Skip Day 12 skips 12 days"), Parse(TEXT("Skip Day 12")).Kind == EKind::SkipDays && Parse(TEXT("Skip Day 12")).Value == 12.f);
 	TestTrue(TEXT("skipDay alone is nothing"), Parse(TEXT("skipDay")).Kind == EKind::Unknown);

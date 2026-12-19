@@ -56,6 +56,11 @@ void ALakeGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 	AGameAudio::Get(GetWorld()); // starts the music
+	if (const ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
+	{
+		Highscore.Level = Saves->BestLevel;
+		Highscore.Kills = Saves->BestKills;
+	}
 	GetWorld()->SpawnActor<AJellyfishSwarm>(); // the lake's jellyfish (stings: AFPSCharacter::UpdateSwimming)
 }
 
@@ -314,7 +319,19 @@ void ALakeGameMode::EndDay()
 		return;
 	}
 	MatchState = ELakeMatchState::DayEnd;
-	UE_LOG(LogLakeGame, Log, TEXT("Day %d survived (%d EUR)"), DayClock.Day, Euros);
+	UE_LOG(LogLakeGame, Log, TEXT("Level %d beaten (%d EUR)"), DayClock.Day, Euros);
+	// Highscore: only ever recorded here, when a level is beaten.
+	bNewHighscore = Highscore.Offer(DayClock.Day, Kills);
+	if (bNewHighscore)
+	{
+		if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
+		{
+			Saves->BestLevel = Highscore.Level;
+			Saves->BestKills = Highscore.Kills;
+			Saves->Write();
+		}
+		UE_LOG(LogLakeGame, Log, TEXT("New highscore: level %d, %d kills"), Highscore.Level, Highscore.Kills);
+	}
 	UGameplayStatics::SetGamePaused(this, true);
 	SetMenuModeAll(true);
 }
@@ -383,7 +400,7 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 	case Codes::EKind::SkipTime:
 		if (MatchState != ELakeMatchState::Playing)
 		{
-			return TEXT("Time can only be skipped during a day");
+			return TEXT("Time can only be skipped during a level");
 		}
 		DayClock.Skip(Code.Value);
 		UpdateSun();
@@ -399,11 +416,11 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 	{
 		if (MatchState != ELakeMatchState::Playing && MatchState != ELakeMatchState::DayEnd)
 		{
-			return TEXT("Days can only be skipped in a game");
+			return TEXT("Levels can only be skipped in a game");
 		}
 		const int32 Day = Codes::DayAfterSkip(DayClock.Day, FMath::RoundToInt(Code.Value));
 		GoToDay(Day);
-		return FString::Printf(TEXT("Day %d"), Day);
+		return FString::Printf(TEXT("Level %d"), Day);
 	}
 	case Codes::EKind::AddMoney:
 		Euros += FMath::RoundToInt(Code.Value);
@@ -429,7 +446,7 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 		return false;
 	}
 	FLakeSaveEntry E;
-	E.Name = Name.TrimStartAndEnd().IsEmpty() ? FString::Printf(TEXT("Day %d"), DayClock.Day) : Name.TrimStartAndEnd();
+	E.Name = Name.TrimStartAndEnd().IsEmpty() ? FString::Printf(TEXT("Level %d"), DayClock.Day) : Name.TrimStartAndEnd();
 	// Saved at the end of a day: the next load starts the following day.
 	E.Day = MatchState == ELakeMatchState::DayEnd ? DayClock.Day + 1 : DayClock.Day;
 	E.Health = Player->GetHealthToSave();
@@ -650,7 +667,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		}
 		return;
 	}
-	const float Elapsed = FDayClock::DayLength - DayClock.TimeLeft;
+	const float Elapsed = DayClock.Elapsed();
 	const int32 Day = DayClock.Day;
 	for (int32 K = 0; K < int32(EEnemyKind::Count); ++K)
 	{

@@ -3,18 +3,24 @@
 #include "CoreMinimal.h"
 
 /**
- * One day = 10 minutes counting down. The sun makes a full circle in that time and ends where it started. With 2
+ * One LEVEL (called "day" in the code) counts down: level 1 lasts 7 minutes, each next one 3 minutes more (10, 13,
+ * 16...). The sun makes a full circle in that time and ends where it started. With 2
  * minutes left no more creatures come: every one left must be killed before the clock runs out, or it is a defeat.
  * Plain C++, unit tested.
  */
 struct ANDROIDGAME2_API FDayClock
 {
-	static constexpr float DayLength = 600.f;
+	/** Level 1 lasts FirstLength seconds, every later level ExtraPerLevel more. */
+	static constexpr float FirstLength = 420.f;
+	static constexpr float ExtraPerLevel = 180.f;
+	static float LengthOf(int32 InDay) { return FirstLength + ExtraPerLevel * float(FMath::Max(1, InDay) - 1); }
 	/** Seconds left when the spawning stops (the "kill them all" part). */
 	static constexpr float FinalPhase = 120.f;
 
 	int32 Day = 1;
-	float TimeLeft = DayLength;
+	float TimeLeft = FirstLength;
+	/** This level's whole length (LengthOf(Day)). */
+	float Length = FirstLength;
 
 	/** Count down; true once when the day runs out. */
 	bool Tick(float DeltaSeconds);
@@ -24,7 +30,8 @@ struct ANDROIDGAME2_API FDayClock
 	bool IsOver() const { return TimeLeft <= 0.f; }
 	bool IsFinalPhase() const { return TimeLeft <= FinalPhase; }
 	/** 0 at the start of the day .. 1 at its end. */
-	float Progress() const { return FMath::Clamp(1.f - TimeLeft / DayLength, 0.f, 1.f); }
+	float Progress() const { return FMath::Clamp(1.f - TimeLeft / Length, 0.f, 1.f); }
+	float Elapsed() const { return Length - TimeLeft; }
 	/** "9:59". */
 	static FString Format(float Seconds);
 };
@@ -40,6 +47,28 @@ namespace DayRules
 	ANDROIDGAME2_API float SunBrightness(float Elevation);
 }
 
+/**
+ * The highscore: the highest level beaten (more kills win a tie). Only recorded when a level is beaten; shown big in the
+ * main menu. Plain C++, unit tested.
+ */
+struct ANDROIDGAME2_API FHighscore
+{
+	int32 Level = 0; // 0 = none yet
+	int32 Kills = 0;
+	bool IsSet() const { return Level > 0; }
+	/** Level LevelBeaten was just beaten with Kills kills so far: true if that is a new highscore (then it is kept). */
+	bool Offer(int32 LevelBeaten, int32 InKills)
+	{
+		if (LevelBeaten > Level || (LevelBeaten == Level && InKills > Kills))
+		{
+			Level = LevelBeaten;
+			Kills = InKills;
+			return true;
+		}
+		return false;
+	}
+};
+
 /** Cheat codes typed in the CODES menu (plain C++, unit tested). Case and spaces don't matter. */
 namespace Codes
 {
@@ -50,7 +79,7 @@ namespace Codes
 		SkipTime,      // skipTime5 / skipTime8: the clock and the sun jump ahead (Value = seconds)
 		AddHealth,     // addHealth10<N>: N more health (and max health) for 10 minutes (Value = N)
 		AddMoney,      // moneyadd10000: 10000 more euros (Value = euros)
-		SkipDays,      // skipDay<N>: N (whole number > 0) days later, that day starts at once (Value = N)
+		SkipDays,      // skipLevel<N> / skipDay<N>: N (whole number > 0) levels later, that level starts at once (Value = N)
 	};
 	struct FCode
 	{

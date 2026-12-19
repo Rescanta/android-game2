@@ -1,5 +1,6 @@
 #include "Misc/AutomationTest.h"
 #include "Audio/SoundSynth.h"
+#include "Game/DayCycle.h"
 #include "Game/LakeSave.h"
 #include "Game/Rewards.h"
 #include "Game/Shop.h"
@@ -90,5 +91,18 @@ bool FKillPopupTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("rises and fades"), P.Rise() > 100.f && P.Alpha() < 0.5f && !P.IsDone());
 	P.Age = Rewards::FKillPopup::Life;
 	TestTrue(TEXT("then gone"), P.IsDone());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHighscoreTest, "AndroidGame2.Game.Highscore", LaserJellyTestsLocal::Flags)
+bool FHighscoreTest::RunTest(const FString& Parameters)
+{
+	FHighscore H;
+	TestFalse(TEXT("none at first"), H.IsSet());
+	TestTrue(TEXT("beating level 1 sets it"), H.Offer(1, 10) && H.Level == 1);
+	TestTrue(TEXT("a higher level beats it"), H.Offer(3, 5) && H.Level == 3 && H.Kills == 5);
+	TestFalse(TEXT("a lower level doesn't, whatever the kills"), H.Offer(2, 999));
+	TestTrue(TEXT("same level, more kills: new highscore"), H.Offer(3, 6) && H.Kills == 6);
+	TestFalse(TEXT("same level, fewer kills: no"), H.Offer(3, 4));
 	return true;
 }

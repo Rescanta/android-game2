@@ -19,7 +19,8 @@ void FDayClock::Skip(float Seconds)
 void FDayClock::StartDay(int32 InDay)
 {
 	Day = FMath::Max(1, InDay);
-	TimeLeft = DayLength;
+	Length = LengthOf(Day);
+	TimeLeft = Length;
 }
 
 FString FDayClock::Format(float Seconds)
@@ -72,9 +73,9 @@ Codes::FCode Codes::Parse(const FString& Typed)
 		C.Kind = EKind::AddMoney;
 		C.Value = 10000.f;
 	}
-	else if (S.StartsWith(TEXT("skipday")) && S.Len() > 7)
+	else if ((S.StartsWith(TEXT("skipday")) && S.Len() > 7) || (S.StartsWith(TEXT("skiplevel")) && S.Len() > 9))
 	{
-		const FString Num = S.Mid(7);
+		const FString Num = S.Mid(S.StartsWith(TEXT("skiplevel")) ? 9 : 7);
 		bool bDigits = Num.Len() <= 9;
 		for (const TCHAR Ch : Num)
 		{

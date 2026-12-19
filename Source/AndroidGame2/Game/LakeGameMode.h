@@ -75,6 +75,10 @@ public:
 	int32 GetAliveEnemies() const;
 	int32 GetAlive(EEnemyKind Kind) const;
 	AAllySoldier* GetAlly() const { return Ally; }
+	/** Highest level beaten so far (all games, kept with the saves); shown big in the main menu. */
+	const FHighscore& GetHighscore() const { return Highscore; }
+	/** The level just beaten set a new highscore (the end-of-level screen says so). */
+	bool IsNewHighscore() const { return bNewHighscore; }
 	/** "+100 €" texts over the creatures just killed (drawn by the HUD). */
 	const TArray<Rewards::FKillPopup>& GetKillPopups() const { return KillPopups; }
 	/** Seconds since the player died (menu appears after a short pause). */
@@ -127,6 +131,8 @@ private:
 	void SpawnAlly();
 
 	TArray<Rewards::FKillPopup> KillPopups;
+	FHighscore Highscore;
+	bool bNewHighscore = false;
 	ELakeMatchState MatchState = ELakeMatchState::Menu;
 	bool bAutoStart = false;
 	int32 Kills = 0;
