@@ -1,0 +1,373 @@
+#include "Player/AllySoldier.h"
+#include "AIController.h"
+#include "Audio/GameAudio.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/DamageEvents.h"
+#include "Engine/StaticMesh.h"
+#include "Enemy/EnemyBase.h"
+#include "Enemy/EnemyNav.h"
+#include "EngineUtils.h"
+#include "Game/Friendly.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Player/AllyRules.h"
+#include "Player/FPSCharacter.h"
+#include "Player/ShotEffects.h"
+#include "Player/WeaponModels.h"
+#include "World/LakeWorld.h"
+
+namespace AllySoldierLocal
+{
+	constexpr float HalfHeight = 90.f;
+	/** The rifle is the sniper rifle's model, a bit bigger than life so it reads from afar. */
+	constexpr float GunScale = 1.6f;
+	const FVector GunAt(34.f, 12.f, 128.f); // from the feet
+	const FVector Eye(0.f, 0.f, 75.f);       // from the capsule centre
+}
+
+AAllySoldier::AAllySoldier()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	AIControllerClass = AAIController::StaticClass();
+	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
+	Tags.Add(Friendly::Tag);
+	GetCapsuleComponent()->InitCapsuleSize(35.f, AllySoldierLocal::HalfHeight);
+	// The capsule blocks Visibility: the player's bullets stop on him (friendly fire does nothing) and the crosshair
+	// turns green on him.
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	bUseControllerRotationYaw = false;
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->bOrientRotationToMovement = false; // he turns himself: to his target while shooting, else where he walks
+	Move->MaxWalkSpeed = AllyRules::WalkCmS;
+	Move->MaxAcceleration = 4000.f;
+	Move->MaxStepHeight = 45.f;
+	Move->SetWalkableFloorAngle(50.f);
+}
+
+void AAllySoldier::BeginPlay()
+{
+	Super::BeginPlay();
+	BuildBody();
+	FireTimer = AllyRules::FireInterval;
+}
+
+float AAllySoldier::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
+{
+	return 0.f; // nothing hurts him
+}
+
+UStaticMeshComponent* AAllySoldier::Part(USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& Loc, const FVector& SizeCm, const FRotator& Rot)
+{
+	UStaticMeshComponent* C = WeaponModels::AddPart(this, Parent, Mesh, Mat, Loc, SizeCm, Rot);
+	C->SetCastShadow(true);
+	return C;
+}
+
+USceneComponent* AAllySoldier::Pivot(USceneComponent* Parent, const FVector& Loc)
+{
+	USceneComponent* P = NewObject<USceneComponent>(this);
+	P->SetupAttachment(Parent);
+	P->SetRelativeLocation(Loc);
+	P->RegisterComponent();
+	return P;
+}
+
+UMaterialInterface* AAllySoldier::Tinted(const TCHAR* Base, const FLinearColor& Tint)
+{
+	UMaterialInterface* M = AEnemyBase::LakeMaterial(Base);
+	if (!M)
+	{
+		return nullptr;
+	}
+	UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, this);
+	D->SetVectorParameterValue(TEXT("Tint"), Tint);
+	return D;
+}
+
+void AAllySoldier::BuildBody()
+{
+	using namespace AllySoldierLocal;
+	UStaticMesh* Cube = AEnemyBase::Shape(TEXT("Cube"));
+	UStaticMesh* Cyl = AEnemyBase::Shape(TEXT("Cylinder"));
+	UStaticMesh* Sphere = AEnemyBase::Shape(TEXT("Sphere"));
+	UMaterialInterface* Uniform = Tinted(TEXT("MI_Cloth"), FLinearColor(0.08f, 0.2f, 0.75f));
+	UMaterialInterface* Trousers = Tinted(TEXT("MI_Cloth"), FLinearColor(0.05f, 0.09f, 0.32f));
+	UMaterialInterface* Helmet = Tinted(TEXT("MI_Cloth"), FLinearColor(0.16f, 0.32f, 0.1f));
+	UMaterialInterface* Boots = Tinted(TEXT("MI_Cloth"), FLinearColor(0.05f, 0.035f, 0.02f));
+	UMaterialInterface* Skin = Tinted(TEXT("MI_ClothWhite"), FLinearColor(0.95f, 0.68f, 0.52f));
+	UMaterialInterface* Dark = AEnemyBase::LakeMaterial(TEXT("MI_Pupil"));
+
+	// Everything hangs off Body, whose origin is between the feet.
+	Body = Pivot(GetCapsuleComponent(), FVector(0, 0, -HalfHeight));
+	for (int32 Side = -1; Side <= 1; Side += 2)
+	{
+		USceneComponent* Hip = Pivot(Body, FVector(0, Side * 11.f, 95.f));
+		Part(Hip, Cyl, Trousers, FVector(0, 0, -44.f), FVector(17, 17, 88));
+		Part(Hip, Cube, Boots, FVector(6, 0, -89.f), FVector(30, 16, 12));
+		(Side < 0 ? LegL : LegR) = Hip;
+	}
+	Part(Body, Cube, Uniform, FVector(0, 0, 124.f), FVector(28, 42, 56));          // jacket
+	Part(Body, Cube, Boots, FVector(0, 0, 98.f), FVector(30, 44, 7));              // belt
+	Part(Body, Cube, Trousers, FVector(-18, 0, 128.f), FVector(10, 30, 34));       // backpack
+	Part(Body, Cyl, Skin, FVector(0, 0, 155.f), FVector(12, 12, 10));              // neck
+	Part(Body, Sphere, Skin, FVector(0, 0, 168.f), FVector(25, 23, 27));           // head
+	Part(Body, Sphere, Dark, FVector(11.f, -5.f, 170.f), FVector(4, 4, 4));        // eyes
+	Part(Body, Sphere, Dark, FVector(11.f, 5.f, 170.f), FVector(4, 4, 4));
+	Part(Body, Sphere, Helmet, FVector(0, 0, 176.f), FVector(31, 29, 20));         // helmet
+	Part(Body, Cyl, Helmet, FVector(1, 0, 173.f), FVector(35, 33, 3));             // its rim
+
+	// Arms reach forward to the rifle (the left one swings a little as he walks).
+	USceneComponent* ArmR = Pivot(Body, FVector(0, 24.f, 146.f));
+	ArmR->SetRelativeRotation(FRotator(62.f, -12.f, 0.f));
+	Part(ArmR, Cyl, Uniform, FVector(0, 0, -25.f), FVector(12, 12, 50));
+	Part(ArmR, Sphere, Skin, FVector(0, 0, -52.f), FVector(10, 10, 10));
+	ArmL = Pivot(Body, FVector(0, -24.f, 146.f));
+	ArmL->SetRelativeRotation(FRotator(72.f, 28.f, 0.f));
+	Part(ArmL, Cyl, Uniform, FVector(0, 0, -28.f), FVector(12, 12, 56));
+	Part(ArmL, Sphere, Skin, FVector(0, 0, -57.f), FVector(10, 10, 10));
+
+	Gun = Pivot(Body, GunAt);
+	Gun->SetRelativeScale3D(FVector(GunScale));
+	const FWeaponModelKit Kit = FWeaponModelKit::Load(this);
+	if (Kit.IsValid())
+	{
+		WeaponModels::Build(this, Gun, EWeapon::Sniper, Kit);
+		Flash = WeaponModels::AddPart(this, Gun, Kit.Sphere, Kit.Flash, WeaponModels::MuzzleOffset(EWeapon::Sniper) + FVector(4, 0, 0), FVector(12, 9, 9));
+		Flash->SetVisibility(false);
+	}
+
+	// A green diamond over his head: a friend, even far away.
+	Marker = Pivot(Body, FVector(0, 0, 222.f));
+	if (UMaterialInterface* Emissive = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Emissive.M_Emissive")))
+	{
+		UMaterialInstanceDynamic* Green = UMaterialInstanceDynamic::Create(Emissive, this);
+		Green->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.3f, 4.f, 0.6f, 1.f));
+		Part(Marker, Cube, Green, FVector::ZeroVector, FVector(13, 13, 13), FRotator(45.f, 0.f, 45.f))->SetCastShadow(false);
+	}
+}
+
+void AAllySoldier::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (!Player || Player->IsDead())
+	{
+		Animate(DeltaSeconds);
+		return;
+	}
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const bool bInWater = Lake && GetActorLocation().Z - AllySoldierLocal::HalfHeight < Lake->GetWaterZ() - 40.f;
+	const float ToPlayerM = FVector::Dist2D(GetActorLocation(), Player->GetActorLocation()) / 100.f;
+	if (AllyRules::ShouldCatchUp(ToPlayerM, bInWater) && !Player->IsSwimming())
+	{
+		CatchUp();
+	}
+
+	SenseTimer -= DeltaSeconds;
+	if (SenseTimer <= 0.f)
+	{
+		SenseTimer = 0.25f;
+		Sense();
+	}
+
+	// Follow: to the spot behind and right of the player, round the lake.
+	const FVector2D Spot = AllyRules::FollowSpot(FVector2D(Player->GetActorLocation()) / 100.f, FVector2D(Player->GetActorForwardVector()));
+	const float ToSpotM = FVector2D::Distance(Spot, FVector2D(GetActorLocation()) / 100.f);
+	bMoving = AllyRules::KeepsMoving(bMoving, ToSpotM);
+	GetCharacterMovement()->MaxWalkSpeed = AllyRules::Speed(ToSpotM);
+	FVector MoveDir = FVector::ZeroVector;
+	if (bMoving)
+	{
+		MoveDir = FVector(Waypoint - FVector2D(GetActorLocation()), 0.f).GetSafeNormal();
+		if (SidestepTime > 0.f)
+		{
+			SidestepTime -= DeltaSeconds;
+			MoveDir = (MoveDir + FVector::CrossProduct(FVector::UpVector, MoveDir) * SidestepSign * 1.5f).GetSafeNormal();
+		}
+		else if (GetVelocity().Size2D() < 40.f)
+		{
+			StuckTime += DeltaSeconds;
+			if (StuckTime > 0.6f)
+			{
+				StuckTime = 0.f;
+				SidestepTime = 0.9f;
+				SidestepSign = FMath::RandBool() ? 1.f : -1.f;
+			}
+		}
+		else
+		{
+			StuckTime = 0.f;
+		}
+		AddMovementInput(MoveDir, 1.f);
+	}
+
+	// Face the target, else where he walks, else the way the player looks.
+	AEnemyBase* Enemy = Target.Get();
+	if (Enemy && Enemy->IsDead())
+	{
+		Target.Reset();
+		Enemy = nullptr;
+	}
+	FVector Face = Enemy ? Enemy->GetAimPoint() - GetActorLocation() : (bMoving ? MoveDir : Player->GetActorForwardVector());
+	Face.Z = 0.f;
+	if (!Face.IsNearlyZero())
+	{
+		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Face.Rotation(), DeltaSeconds, Enemy ? 10.f : 6.f));
+	}
+
+	FireTimer -= DeltaSeconds;
+	if (Enemy && FireTimer <= 0.f)
+	{
+		const float Off = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(GetActorForwardVector(), Face.GetSafeNormal()), -1.f, 1.f)));
+		if (Off <= AllyRules::AimToleranceDeg)
+		{
+			FireTimer = AllyRules::FireInterval;
+			Shoot();
+		}
+	}
+	Animate(DeltaSeconds);
+}
+
+void AAllySoldier::Sense()
+{
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Player)
+	{
+		return;
+	}
+	// Route to the follow spot (round the lake when the straight line crosses water).
+	const FVector2D SpotM = AllyRules::FollowSpot(FVector2D(Player->GetActorLocation()) / 100.f, FVector2D(Player->GetActorForwardVector()));
+	Waypoint = SpotM * 100.f;
+	if (Lake)
+	{
+		const FVector2D Origin(Lake->GetActorLocation());
+		const FVector2D Me = (FVector2D(GetActorLocation()) - Origin) / 100.f;
+		Waypoint = Origin + EnemyNav::NextWaypoint(Lake->GetTerrain(), Me, SpotM - Origin / 100.f) * 100.f;
+	}
+
+	// The nearest enemy he can see.
+	const FVector Eye = GetActorLocation() + AllySoldierLocal::Eye;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(AllySight), false, this);
+	Params.AddIgnoredActor(Player);
+	TArray<AEnemyBase*> Enemies;
+	TArray<AllyRules::FTarget> Targets;
+	int32 Current = INDEX_NONE;
+	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
+	{
+		AEnemyBase* E = *It;
+		if (!IsValid(E) || E->IsDead())
+		{
+			continue;
+		}
+		AllyRules::FTarget T;
+		T.DistM = FVector::Dist(Eye, E->GetAimPoint()) / 100.f;
+		if (T.DistM <= AllyRules::RangeM)
+		{
+			FHitResult Hit;
+			T.bVisible = !GetWorld()->LineTraceSingleByChannel(Hit, Eye, E->GetAimPoint(), ECC_Visibility, Params) || Hit.GetActor() == E;
+		}
+		if (E == Target.Get())
+		{
+			Current = Enemies.Num();
+		}
+		Enemies.Add(E);
+		Targets.Add(T);
+	}
+	const int32 Pick = AllyRules::PickTarget(Targets, Current);
+	Target = Enemies.IsValidIndex(Pick) ? Enemies[Pick] : nullptr;
+}
+
+void AAllySoldier::Shoot()
+{
+	AEnemyBase* Enemy = Target.Get();
+	if (!Enemy || !Gun)
+	{
+		return;
+	}
+	const FVector Muzzle = Gun->GetComponentTransform().TransformPosition(WeaponModels::MuzzleOffset(EWeapon::Sniper));
+	// A little spread: most shots land, some miss.
+	const FVector Aim = Enemy->GetAimPoint() + FMath::VRand() * 25.f;
+	const FVector Dir = (Aim - Muzzle).GetSafeNormal();
+	const FVector End = Muzzle + Dir * (AllyRules::RangeM + 10.f) * 100.f;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(AllyShot), true, this);
+	if (const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
+	{
+		Params.AddIgnoredActor(Player);
+	}
+	FHitResult Hit;
+	const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Muzzle, End, ECC_Visibility, Params);
+	if (bHit && Cast<AEnemyBase>(Hit.GetActor()))
+	{
+		UGameplayStatics::ApplyPointDamage(Hit.GetActor(), AllyRules::Damage, Dir, Hit, GetController(), this, UDamageType::StaticClass());
+	}
+	if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))
+	{
+		FVector TracerEnd;
+		FImpactInfo Impact = AShotEffects::Classify(GetWorld(), Hit, bHit, Muzzle, End, TracerEnd);
+		Fx->FireTracer(Muzzle, bHit ? TracerEnd : FMath::Lerp(Muzzle, TracerEnd, 0.35f), Impact);
+	}
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+	{
+		Audio->PlayGunShotAt(EWeapon::Sniper, Muzzle);
+	}
+	if (Flash)
+	{
+		Flash->SetVisibility(true);
+		FlashTime = 0.06f;
+	}
+}
+
+void AAllySoldier::CatchUp()
+{
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Player || !Lake)
+	{
+		return;
+	}
+	const FVector2D Spot = AllyRules::FollowSpot(FVector2D(Player->GetActorLocation()) / 100.f, FVector2D(Player->GetActorForwardVector())) * 100.f;
+	const float GroundZ = Lake->GetGroundZ(Spot);
+	if (GroundZ < Lake->GetWaterZ())
+	{
+		return; // that spot is in the lake: wait for a dry one
+	}
+	SetActorLocation(FVector(Spot.X, Spot.Y, GroundZ + AllySoldierLocal::HalfHeight + 20.f), false, nullptr, ETeleportType::TeleportPhysics);
+	GetCharacterMovement()->Velocity = FVector::ZeroVector;
+	bMoving = false;
+}
+
+void AAllySoldier::Animate(float DeltaSeconds)
+{
+	const float Speed = GetVelocity().Size2D();
+	const float Amount = FMath::Clamp(Speed / AllyRules::WalkCmS, 0.f, 1.f);
+	WalkPhase += DeltaSeconds * (4.f + 5.f * FMath::Clamp(Speed / AllyRules::RunCmS, 0.f, 1.f)) * (Amount > 0.05f ? 1.f : 0.f);
+	const float Swing = FMath::Sin(WalkPhase * 2.f) * 32.f * Amount;
+	if (LegL && LegR)
+	{
+		LegL->SetRelativeRotation(FRotator(Swing, 0.f, 0.f));
+		LegR->SetRelativeRotation(FRotator(-Swing, 0.f, 0.f));
+	}
+	if (ArmL)
+	{
+		ArmL->SetRelativeRotation(FRotator(72.f - Swing * 0.15f, 28.f, 0.f));
+	}
+	if (Body)
+	{
+		Body->SetRelativeLocation(FVector(0, 0, -AllySoldierLocal::HalfHeight + FMath::Abs(FMath::Cos(WalkPhase * 2.f)) * 3.f * Amount));
+	}
+	if (Marker)
+	{
+		Marker->AddRelativeRotation(FRotator(0.f, 120.f * DeltaSeconds, 0.f));
+	}
+	if (Flash && FlashTime > 0.f)
+	{
+		FlashTime -= DeltaSeconds;
+		if (FlashTime <= 0.f)
+		{
+			Flash->SetVisibility(false);
+		}
+	}
+}

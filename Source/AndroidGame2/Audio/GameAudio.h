@@ -38,6 +38,8 @@ public:
 	static AGameAudio* Get(UWorld* World);
 
 	void PlayGunShot(EWeapon Weapon);
+	/** Someone else's shot (the ally): at Where, quieter with distance. */
+	void PlayGunShotAt(EWeapon Weapon, const FVector& Where);
 	void PlayFootstep(int32 Surface);
 	void PlayWallRise(const FVector& Where);
 	void PlayDeathYell(EVoiceKind Kind, const FVector& Where);

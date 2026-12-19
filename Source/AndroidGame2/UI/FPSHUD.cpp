@@ -597,6 +597,7 @@ void AFPSHUD::DrawMenu()
 		TEXT("skipTime8 - day clock jumps 8 min ahead"),
 		TEXT("addHealth10<N> - +N health for 10 min"),
 		TEXT("moneyadd10000 - +10000 \u20AC"),
+		TEXT("skipDay<N> - jump N days ahead"),
 	};
 	const float CodesX = W - (W * 0.5f - 310.f * UIScale) * 0.5f;
 	const FLinearColor CodeOutline(0.85f, 0.05f, 0.03f, 0.9f);

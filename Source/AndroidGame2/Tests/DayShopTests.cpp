@@ -70,6 +70,14 @@ bool FCodesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Money Add 10000 (case, spaces)"), Parse(TEXT("Money Add 10000")).Kind == EKind::AddMoney);
 	TestTrue(TEXT("Rubbish is unknown"), Parse(TEXT("hello")).Kind == EKind::Unknown);
 	TestTrue(TEXT("skipTime6 doesn't exist"), Parse(TEXT("skipTime6")).Kind == EKind::Unknown);
+	TestTrue(TEXT("skipDay1 skips 1 day"), Parse(TEXT("skipDay1")).Kind == EKind::SkipDays && Parse(TEXT("skipDay1")).Value == 1.f);
+	TestTrue(TEXT("Skip Day 12 skips 12 days"), Parse(TEXT("Skip Day 12")).Kind == EKind::SkipDays && Parse(TEXT("Skip Day 12")).Value == 12.f);
+	TestTrue(TEXT("skipDay alone is nothing"), Parse(TEXT("skipDay")).Kind == EKind::Unknown);
+	TestTrue(TEXT("skipDay0 is nothing"), Parse(TEXT("skipDay0")).Kind == EKind::Unknown);
+	TestTrue(TEXT("skipDay1.5: no decimals"), Parse(TEXT("skipDay1.5")).Kind == EKind::Unknown);
+	TestTrue(TEXT("skipDay-2 is nothing"), Parse(TEXT("skipDay-2")).Kind == EKind::Unknown);
+	TestEqual(TEXT("skipDay2 from day 3 -> day 5"), Codes::DayAfterSkip(3, 2), 5);
+	TestEqual(TEXT("huge skips stop at the last day"), Codes::DayAfterSkip(3, 9999999), Codes::MaxDay);
 	return true;
 }
 
@@ -312,24 +320,53 @@ bool FShopSoundsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDayOneSpawnsTest, "AndroidGame2.Game.Day1Spawns", DayTestFlags)
-bool FDayOneSpawnsTest::RunTest(const FString& Parameters)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDaySpawnsTest, "AndroidGame2.Game.DaySpawns", DayTestFlags)
+bool FDaySpawnsTest::RunTest(const FString& Parameters)
 {
 	using namespace SpawnRules;
-	TestEqual(TEXT("day 1: no flyers at the start"), InitialCount(EEnemyKind::Flyer, 1), 0);
-	TestEqual(TEXT("day 1: one giant at the start"), InitialCount(EEnemyKind::Giant, 1), 1);
-	TestEqual(TEXT("day 1: spear creatures as usual"), InitialCount(EEnemyKind::Spear, 1), 3);
-	TestEqual(TEXT("day 2: flyers as usual"), InitialCount(EEnemyKind::Flyer, 2), 3);
-	TestFalse(TEXT("day 1: no flyer clock before 3 min"), UsesNormalClock(EEnemyKind::Flyer, 1, 179.f));
-	TestTrue(TEXT("day 1: flyer clock after 3 min"), UsesNormalClock(EEnemyKind::Flyer, 1, 181.f));
-	TestFalse(TEXT("day 1: giants only on the 5-min schedule"), UsesNormalClock(EEnemyKind::Giant, 1, 400.f));
-	TestTrue(TEXT("day 2: giants on the normal clock"), UsesNormalClock(EEnemyKind::Giant, 2, 10.f));
-	TestEqual(TEXT("first flyers at 3:00"), ScheduledGroups(EEnemyKind::Flyer, 1, 179.9f, 180.1f), 1);
-	TestEqual(TEXT("flyers only once"), ScheduledGroups(EEnemyKind::Flyer, 1, 180.1f, 360.f), 0);
-	TestEqual(TEXT("no giant before 5:00"), ScheduledGroups(EEnemyKind::Giant, 1, 0.f, 299.f), 0);
-	TestEqual(TEXT("giant at 5:00"), ScheduledGroups(EEnemyKind::Giant, 1, 299.9f, 300.1f), 1);
-	TestEqual(TEXT("skipping 8 min from the start brings one giant + the flyers"), ScheduledGroups(EEnemyKind::Giant, 1, 0.f, 480.f) + ScheduledGroups(EEnemyKind::Flyer, 1, 0.f, 480.f), 2);
-	TestEqual(TEXT("day 2: nothing timed"), ScheduledGroups(EEnemyKind::Giant, 2, 0.f, 600.f), 0);
+	auto Kinds = [](int32 Day)
+	{
+		FString Out;
+		for (int32 K = 0; K < int32(EEnemyKind::Count); ++K)
+		{
+			if (AppearsOn(EEnemyKind(K), Day))
+			{
+				Out += Out.IsEmpty() ? TEXT("") : TEXT(",");
+				Out += Spec(EEnemyKind(K)).Name;
+			}
+		}
+		return Out;
+	};
+	TestEqual(TEXT("day 1: spear creatures + snakes"), Kinds(1), FString(TEXT("Spear creature,Snake")));
+	TestEqual(TEXT("day 2: + archers"), Kinds(2), FString(TEXT("Spear creature,Archer,Snake")));
+	TestEqual(TEXT("day 3: flyers instead of archers"), Kinds(3), FString(TEXT("Spear creature,Snake,Flyer")));
+	TestEqual(TEXT("day 4: + giants"), Kinds(4), FString(TEXT("Spear creature,Snake,Giant,Flyer")));
+	TestEqual(TEXT("day 5: giants, flyers, snakes"), Kinds(5), FString(TEXT("Snake,Giant,Flyer")));
+	TestEqual(TEXT("day 6: everything"), Kinds(6), FString(TEXT("Spear creature,Archer,Snake,Giant,Flyer")));
+	TestFalse(TEXT("no ally on day 2"), AllyOn(2));
+	TestTrue(TEXT("ally from day 3"), AllyOn(3) && AllyOn(9));
+
+	TestEqual(TEXT("day 1: no flyers at all"), InitialCount(EEnemyKind::Flyer, 1), 0);
+	TestEqual(TEXT("day 1: no flyer spawns"), GroupToSpawn(EEnemyKind::Flyer, 1, 0), 0);
+	FClock Archer;
+	TestFalse(TEXT("day 3: no archers even after an hour"), Archer.Tick(EEnemyKind::Archer, 3, 0, 3600.f));
+	TestEqual(TEXT("day 1: 3 spear creatures at the start"), InitialCount(EEnemyKind::Spear, 1), 3);
+	TestEqual(TEXT("day 5: no spear creatures"), InitialCount(EEnemyKind::Spear, 5), 0);
+	TestEqual(TEXT("day 3: 3 flyers at the start"), InitialCount(EEnemyKind::Flyer, 3), 3);
+
+	// Giants: one at the start and one every 5 minutes (alive or not) - except day 5: one every 30 s, up to 7.
+	TestEqual(TEXT("day 3: no giant"), InitialCount(EEnemyKind::Giant, 3) + ScheduledGroups(EEnemyKind::Giant, 3, 0.f, 600.f), 0);
+	TestEqual(TEXT("day 4: one giant at the start"), InitialCount(EEnemyKind::Giant, 4), 1);
+	TestFalse(TEXT("day 4: giants only on the 5-min schedule"), UsesNormalClock(EEnemyKind::Giant, 4));
+	TestEqual(TEXT("no giant before 5:00"), ScheduledGroups(EEnemyKind::Giant, 4, 0.f, 299.f), 0);
+	TestEqual(TEXT("giant at 5:00"), ScheduledGroups(EEnemyKind::Giant, 4, 299.9f, 300.1f), 1);
+	TestEqual(TEXT("skipping 8 min from the start brings one giant"), ScheduledGroups(EEnemyKind::Giant, 7, 0.f, 480.f), 1);
+	TestTrue(TEXT("day 5: giants on the 30 s clock"), UsesNormalClock(EEnemyKind::Giant, 5) && DaySpec(EEnemyKind::Giant, 5).Interval == 30.f);
+	TestEqual(TEXT("day 5: up to 7 giants"), DaySpec(EEnemyKind::Giant, 5).MaxAlive, 7);
+	TestEqual(TEXT("day 5: nothing on the 5-min schedule"), ScheduledGroups(EEnemyKind::Giant, 5, 0.f, 600.f), 0);
+	FClock Giant;
+	TestTrue(TEXT("day 5: a giant 30 s in"), Giant.Tick(EEnemyKind::Giant, 5, 1, 30.f));
+	TestTrue(TEXT("day 5: and another 30 s later"), Giant.Tick(EEnemyKind::Giant, 5, 2, 30.f));
 	return true;
 }
 

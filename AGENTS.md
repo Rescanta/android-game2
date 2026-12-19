@@ -29,7 +29,11 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Menu**: NEW GAME -> the START SHOP (world paused, 5000 € (`Shop::StartingEuros`), empty hands; its back button says
   START) -> the map; creatures spawn on the far side of the lake inside the forest
   edge, out of the player's view. Per kind (`SpawnRules::Spec`: at start / max alive / one more every N s, the clock
-  only runs below the max): spear creature 3/8/7 s, archer 3/3/30 s, snake 1/2/60 s, giant 1/1/300 s, flyer 3/10/30 s (3 at a time). Day 1 only (`SpawnRules::InitialCount` / `ScheduledGroups`): no flyers at the start, the first 3 at 3:00 (then the normal clock), a giant at the start and one every 5 min even if the last is alive. Death -> menu.
+  only runs below the max): spear creature 3/8/7 s, archer 3/3/30 s, snake 1/2/60 s, flyer 3/10/30 s (3 at a time).
+  Which kinds come on which day (`SpawnRules::AppearsOn` / `DaySpec`): day 1 spear creatures + snakes, day 2 + archers,
+  day 3 flyers instead of archers (+ the ally), day 4 + giants, day 5 only giants (one every 30 s, max 7 alive), flyers
+  and snakes, day 6+ everything. Snakes from the lake every day. Giants (other days): one at the start and one every
+  5 min even if the last is alive (`ScheduledGroups`). Death -> menu.
 - **Days** (`Game/DayCycle.h`, `FDayClock`): a day = 10 min counting down ("Day N" in big black letters + timer at the
   top); the sun makes one full circle in it (`DayRules`: up to 70 deg, down to a 4 deg evening sun, never under the
   horizon because the unlit grass / fog would glow) and ends where it started. With 2 min left no more spawns:
@@ -89,7 +93,12 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Save / load / codes** (`Game/LakeSave.h`, one USaveGame slot "LakeSaves", newest 6): SAVE asks for a name (on-screen
   keyboard, real keyboard too) and keeps day, health, euros, kills, weapons + ammo + upgrades; LOAD restarts that
   day at the spawn. CODES (`Codes::Parse`, case/spaces ignored): invincibility10 (toggle, 10 min), skipTime5 /
-  skipTime8, addHealth10<N> (+N health and max health for 10 min), moneyadd10000 (+10000 €).
+  skipTime8, addHealth10<N> (+N health and max health for 10 min), moneyadd10000 (+10000 €), skipDay<N> (whole N > 0:
+  day + N starts at once like NEXT DAY, `ALakeGameMode::GoToDay`).
+- **Ally** (`Player/AllySoldier`, rules `Player/AllyRules.h`): from day 3 on a soldier (primitives: blue uniform, green
+  helmet, sniper-rifle model, green diamond overhead, tag `Friendly::Tag` -> green crosshair) is placed next to the
+  player each day; follows 2.5 m behind-right (round the lake, jumps to the player when 60 m+ behind or in the water),
+  shoots the nearest visible enemy within 45 m (34 per shot, every 0.45 s). Enemies ignore him, nothing hurts him.
 - **Explosives** (`Player/Explosives.h`, `AExplosive`): ROCKET launcher (6 rockets, 1 per reload, 8000 blast), C4 (10,
   sticks where it lands, even on a creature; DETONATE button / F sets off all), GRENADE and LONG GRENADE (10 each,
   bounce, fuse), DYNAMITE (8). All bought in the shop. Your own blasts never

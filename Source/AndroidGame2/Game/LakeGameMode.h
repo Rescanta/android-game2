@@ -8,6 +8,7 @@
 #include "LakeGameMode.generated.h"
 
 class AEnemyBase;
+class AAllySoldier;
 class ACameraActor;
 
 UENUM()
@@ -59,6 +60,8 @@ public:
 
 	/** NEXT DAY: day + 1, back at the spawn point, guns refilled, a fresh wave of creatures. */
 	void NextDay();
+	/** That day starts now (NEXT DAY, code skipDay<N>): back at the spawn point, guns refilled, a fresh wave. */
+	void GoToDay(int32 Day);
 	/** A code typed in the CODES menu. Returns what happened, for the screen. */
 	FString ApplyCode(const FString& Typed);
 	/** SAVE: health, money, day and weapons under the typed name. */
@@ -70,6 +73,7 @@ public:
 	void EndDayForShots(int32 Bonus) { Euros += Bonus; EndDay(); }
 	int32 GetAliveEnemies() const;
 	int32 GetAlive(EEnemyKind Kind) const;
+	AAllySoldier* GetAlly() const { return Ally; }
 	/** Seconds since the player died (menu appears after a short pause). */
 	float GetTimeDead() const { return MatchState == ELakeMatchState::Dead ? GetWorld()->GetTimeSeconds() - DeathTime : 0.f; }
 	bool IsMenuVisible() const
@@ -110,6 +114,11 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> MenuCamera;
+
+	/** The allied soldier (from day 3 on, SpawnRules::AllyOn): placed next to the player at the start of each day. */
+	UPROPERTY(Transient)
+	TObjectPtr<AAllySoldier> Ally;
+	void SpawnAlly();
 
 	ELakeMatchState MatchState = ELakeMatchState::Menu;
 	bool bAutoStart = false;

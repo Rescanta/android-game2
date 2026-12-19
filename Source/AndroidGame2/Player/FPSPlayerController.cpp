@@ -459,6 +459,10 @@ void AFPSPlayerController::SubmitTyped()
 		const FString Result = GM->ApplyCode(Typed);
 		HUD->SetNotice(Result, Result != TEXT("Unknown code"));
 		HUD->GetTyped().Reset();
+		if (!GM->IsMenuVisible())
+		{
+			HUD->SetScreen(EMenuScreen::None); // skipDay: the new day is already running
+		}
 	}
 }
 
