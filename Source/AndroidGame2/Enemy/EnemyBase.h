@@ -85,6 +85,10 @@ protected:
 private:
 	void Die();
 
+	/** Cries of pain and the dying yell (AGameAudio). */
+	void PlayHurtSound(float Damage);
+
+	double LastGruntTime = -100.0;
 	float SenseTimer = 0.f;
 	float StuckTime = 0.f;
 	float SidestepTime = 0.f;

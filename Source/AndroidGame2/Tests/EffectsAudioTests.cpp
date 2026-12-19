@@ -1,0 +1,130 @@
+#include "Misc/AutomationTest.h"
+#include "Audio/GameAudio.h"
+#include "Audio/SoundSynth.h"
+#include "Game/SpawnRules.h"
+#include "Player/Footsteps.h"
+#include "Player/ShotEffects.h"
+#include "Player/Weapons.h"
+#include "World/LakeTerrain.h"
+
+namespace
+{
+	constexpr EAutomationTestFlags FxTestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWallGunTest, "AndroidGame2.Player.WallGun", FxTestFlags)
+bool FWallGunTest::RunTest(const FString& Parameters)
+{
+	const FWeaponSpec& Wall = FWeaponSpec::Get(EWeapon::WallGun);
+	TestTrue(TEXT("Wall gun builds walls, does no damage"), Wall.bBuildsWall && Wall.Damage == 0.f && Wall.MagazineSize > 0);
+	TestFalse(TEXT("Other guns don't"), FWeaponSpec::Get(EWeapon::Pistol).bBuildsWall);
+	TestEqual(TEXT("Wall 5.5 m wide"), WallRules::WidthCm, 550.f);
+	TestEqual(TEXT("Wall 3 m tall"), WallRules::HeightCm, 300.f);
+
+	float Yaw = 0.f;
+	const FVector Base = WallRules::Placement(FVector(0, 0, 100), FVector(2000, 0, 30), Yaw);
+	TestTrue(TEXT("Stands where the shot landed"), Base.Equals(FVector(2000, 0, 30), 0.1f));
+	// Shooting along +X: the wall runs along Y (its local X turned 90 degrees), facing the shooter.
+	TestTrue(TEXT("Across the line of fire"), FMath::IsNearlyEqual(FMath::Abs(FMath::Fmod(Yaw, 180.f)), 90.f, 0.1f));
+	const FVector Near = WallRules::Placement(FVector(0, 0, 100), FVector(50, 0, 30), Yaw);
+	TestTrue(TEXT("Never right on top of the player"), FVector::Dist2D(Near, FVector::ZeroVector) >= WallRules::MinDistanceCm - 0.1f);
+	TestTrue(TEXT("Pick-up light shows from 15 m away"), PickupRules::ShowBeacon(FVector(1600, 0, 0), FVector::ZeroVector));
+	TestFalse(TEXT("... not when close"), PickupRules::ShowBeacon(FVector(800, 0, 0), FVector::ZeroVector));
+	TestTrue(TEXT("Min distance clears the wall's thickness and the capsule"), WallRules::MinDistanceCm > WallRules::ThicknessCm + 34.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShotFxTest, "AndroidGame2.Player.ShotEffects", FxTestFlags)
+bool FShotFxTest::RunTest(const FString& Parameters)
+{
+	using namespace ShotFx;
+	TestTrue(TEXT("Ground -> dirt"), SurfaceForMaterialName(TEXT("M_Terrain")).Kind == EImpactKind::Dirt);
+	TestTrue(TEXT("House brick -> dust"), SurfaceForMaterialName(TEXT("MI_Brick M_WorldTex")).Kind == EImpactKind::Dust);
+	TestTrue(TEXT("... in brick red"), SurfaceForMaterialName(TEXT("MI_Brick M_WorldTex")).Color.R > 2.f * SurfaceForMaterialName(TEXT("MI_Brick M_WorldTex")).Color.B);
+	TestTrue(TEXT("White plaster -> white dust"), SurfaceForMaterialName(TEXT("MI_Plaster")).Color.G > 0.8f);
+	TestTrue(TEXT("Metal -> sparks"), SurfaceForMaterialName(TEXT("MI_Metal")).Kind == EImpactKind::Sparks);
+	TestTrue(TEXT("Glass -> glass"), SurfaceForMaterialName(TEXT("MI_Glass M_WorldTex")).Kind == EImpactKind::Glass);
+	TestTrue(TEXT("Tree bark -> brown"), SurfaceForMaterialName(TEXT("MI_QT_Bark")).Color.R > SurfaceForMaterialName(TEXT("MI_QT_Bark")).Color.B);
+
+	FVector P;
+	TestTrue(TEXT("Shot down into the lake crosses the surface"), WaterCrossing(FVector(0, 0, 200), FVector(400, 0, -200), 0.f, P));
+	TestTrue(TEXT("... half way"), P.Equals(FVector(200, 0, 0), 0.1f));
+	TestFalse(TEXT("Shot above the water doesn't"), WaterCrossing(FVector(0, 0, 200), FVector(400, 0, 50), 0.f, P));
+
+	TestTrue(TEXT("Tracer visible even point blank"), TracerFlightTime(100.f) >= 0.1f);
+	TestTrue(TEXT("Tracer not sluggish far away"), TracerFlightTime(40000.f) <= 0.35f);
+
+	// The five landing sounds.
+	TestTrue(TEXT("Flesh"), SoundFor(EImpactKind::Blood) == SoundSynth::EImpactSound::Flesh);
+	TestTrue(TEXT("Dirt"), SoundFor(EImpactKind::Dirt) == SoundSynth::EImpactSound::Dirt);
+	TestTrue(TEXT("Wall"), SoundFor(EImpactKind::Dust) == SoundSynth::EImpactSound::Wall);
+	TestTrue(TEXT("Water"), SoundFor(EImpactKind::Water) == SoundSynth::EImpactSound::Water);
+	TestTrue(TEXT("Glass"), SoundFor(EImpactKind::Glass) == SoundSynth::EImpactSound::Glass);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSoundSynthTest, "AndroidGame2.Audio.Synth", FxTestFlags)
+bool FSoundSynthTest::RunTest(const FString& Parameters)
+{
+	auto Audible = [this](const TCHAR* What, const TArray<int16>& Pcm, float MaxSeconds)
+	{
+		TestTrue(FString(What) + TEXT(": audible"), SoundSynth::Peak(Pcm) > 8000);
+		TestTrue(FString(What) + TEXT(": short"), Pcm.Num() > 0 && Pcm.Num() <= int32(MaxSeconds * SoundSynth::SampleRate));
+	};
+	for (int32 W = 0; W < int32(EWeapon::Count); ++W)
+	{
+		Audible(FWeaponSpec::Get(EWeapon(W)).Name, SoundSynth::GunShot(EWeapon(W)), 0.6f);
+	}
+	TestNotEqual(TEXT("Each gun sounds different"), SoundSynth::GunShot(EWeapon::Pistol).Num(), SoundSynth::GunShot(EWeapon::Shotgun).Num());
+	for (int32 S = 0; S < int32(SoundSynth::EImpactSound::Count); ++S)
+	{
+		Audible(TEXT("Impact"), SoundSynth::Impact(SoundSynth::EImpactSound(S), 0), 0.6f);
+	}
+	for (int32 S = 0; S < int32(Footsteps::ESurface::Count); ++S)
+	{
+		Audible(TEXT("Step"), Footsteps::Synthesize(Footsteps::ESurface(S), 1), 0.3f);
+	}
+	Audible(TEXT("Hiss"), SoundSynth::Hiss(0), 1.1f);
+	Audible(TEXT("Wall rising"), SoundSynth::WallRise(), 0.6f);
+
+	const TArray<int16> Small = SoundSynth::DeathYell(SoundSynth::CreatureVoice(0), 0);
+	const TArray<int16> Giant = SoundSynth::DeathYell(SoundSynth::GiantVoice(0), 0);
+	Audible(TEXT("Creature yell"), Small, 1.f);
+	Audible(TEXT("Giant yell"), Giant, 1.6f);
+	Audible(TEXT("Snake yell"), SoundSynth::DeathYell(SoundSynth::SnakeVoice(0), 0), 1.2f);
+	Audible(TEXT("Grunt"), SoundSynth::HurtGrunt(SoundSynth::CreatureVoice(1), 1), 0.6f);
+	TestTrue(TEXT("Giant's voice far deeper"), SoundSynth::GiantVoice(2).PitchHz < 0.4f * SoundSynth::CreatureVoice(2).PitchHz);
+	TestTrue(TEXT("... and it sounds lower"), SoundSynth::ZeroCrossingRate(Giant) < SoundSynth::ZeroCrossingRate(Small));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemySoundRulesTest, "AndroidGame2.Audio.EnemySounds", FxTestFlags)
+bool FEnemySoundRulesTest::RunTest(const FString& Parameters)
+{
+	using namespace EnemySounds;
+	TestTrue(TEXT("Small creatures cry out on any hit"), ShouldGrunt(EVoiceKind::Creature, 5.f, 90.f, 100.f));
+	TestTrue(TEXT("Snakes too"), ShouldGrunt(EVoiceKind::Snake, 5.f, 90.f, 100.f));
+	TestFalse(TEXT("Healthy giant shrugs off a small hit"), ShouldGrunt(EVoiceKind::Giant, 40.f, 3000.f, 4000.f));
+	TestTrue(TEXT("Giant grunts at a big hit (>10%)"), ShouldGrunt(EVoiceKind::Giant, 500.f, 3000.f, 4000.f));
+	TestTrue(TEXT("Giant grunts when below 40%"), ShouldGrunt(EVoiceKind::Giant, 40.f, 1500.f, 4000.f));
+	TestFalse(TEXT("The dead yell instead"), ShouldGrunt(EVoiceKind::Creature, 50.f, 0.f, 100.f));
+
+	TestTrue(TEXT("Footsteps: grass on plain ground"), Footsteps::SurfaceFor(true, FLinearColor(0, 0, 0, 1)) == Footsteps::ESurface::Grass);
+	TestTrue(TEXT("Footsteps: dirt on paths"), Footsteps::SurfaceFor(true, FLinearColor(0, 0, 0.85f, 1)) == Footsteps::ESurface::Dirt);
+	TestTrue(TEXT("Footsteps: floor off the ground"), Footsteps::SurfaceFor(false, FLinearColor(0, 0, 0, 1)) == Footsteps::ESurface::Floor);
+
+	TestTrue(TEXT("7 m giants wade the lake"), SpawnRules::GiantWadesLake(7.f) && SpawnRules::GiantWadesLake(8.f));
+	TestFalse(TEXT("Smaller ones walk round"), SpawnRules::GiantWadesLake(6.9f));
+
+	SpawnRules::FLakeSnakeClock Clock;
+	TestFalse(TEXT("No lake snake before 2 minutes"), Clock.Tick(119.f, true));
+	TestFalse(TEXT("Waits while the player is off the ground"), Clock.Tick(5.f, false));
+	TestTrue(TEXT("... and comes once they stand on it"), Clock.Tick(0.1f, true));
+	TestFalse(TEXT("Then another 2 minutes"), Clock.Tick(60.f, true));
+	const FLakeTerrain Terrain;
+	const FVector2D Player = Terrain.PlayerSpawnXY();
+	const FVector2D Up = SpawnRules::LakeSnakeSpawn(Terrain, Player);
+	TestTrue(TEXT("Lake snake comes up in the water"), Terrain.ShoreDistance(Up.X, Up.Y) < -3.f);
+	TestTrue(TEXT("... near the player"), FVector2D::Distance(Up, Player) < 40.f);
+	return true;
+}

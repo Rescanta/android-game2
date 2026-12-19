@@ -1,0 +1,49 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Player/Weapons.h"
+
+/**
+ * Every sound in the game is synthesised in code (no sound assets): cartoonish gun shots, the creatures' dying yells,
+ * the snake's hiss. 16-bit mono PCM at SoundSynth::SampleRate. Plain C++, unit tested. Footsteps: Player/Footsteps.h.
+ */
+namespace SoundSynth
+{
+	constexpr int32 SampleRate = 22050;
+
+	/** A goofy cartoon shot: "pew" (pistol), "ka-bloof" (shotgun), "pt-cheww" (sniper), "bwaamp" (blaster),
+	 *  "bzzzt" (shock gun), "whoosh" (knife), "bloop-thunk" (wall gun). */
+	ANDROIDGAME2_API TArray<int16> GunShot(EWeapon Weapon);
+	/** What a bullet sounds like where it lands. */
+	enum class EImpactSound : uint8 { Flesh, Dirt, Wall, Water, Glass, Count };
+	/** "Thwap-squish", "thup", "tchak", "plip-bloop", "tink-tinkle". */
+	ANDROIDGAME2_API TArray<int16> Impact(EImpactSound Sound, int32 Variant);
+
+	/** Deep thud + rumble of a brick wall rising. */
+	ANDROIDGAME2_API TArray<int16> WallRise();
+
+	/** Voice of a dying creature. Giants: far deeper (lower pitch and a bigger "throat"). */
+	struct FVoice
+	{
+		float PitchHz = 230.f;    // where the yell starts
+		float ThroatScale = 1.f;  // formant frequencies x this (lower = bigger creature)
+		float Seconds = 0.85f;
+		float Rasp = 0.25f;       // breathy noise mixed in (snakes: lots)
+	};
+	ANDROIDGAME2_API FVoice CreatureVoice(int32 Variant);
+	ANDROIDGAME2_API FVoice GiantVoice(int32 Variant);
+	ANDROIDGAME2_API FVoice SnakeVoice(int32 Variant);
+	/** "Aaaahgh": an open "aa" that chokes off into a raspy "gh", the pitch cracking up then falling. */
+	ANDROIDGAME2_API TArray<int16> DeathYell(const FVoice& Voice, int32 Variant);
+
+	/** A short pained "Ugh!" when hit. */
+	ANDROIDGAME2_API TArray<int16> HurtGrunt(const FVoice& Voice, int32 Variant);
+
+	/** A snake's "ssssss". */
+	ANDROIDGAME2_API TArray<int16> Hiss(int32 Variant);
+
+	/** Loudest sample (0..32767), for tests. */
+	ANDROIDGAME2_API int32 Peak(const TArray<int16>& Pcm);
+	/** Rough pitch from zero crossings per second (tests compare voices). */
+	ANDROIDGAME2_API float ZeroCrossingRate(const TArray<int16>& Pcm);
+}

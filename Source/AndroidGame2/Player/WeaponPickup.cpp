@@ -3,6 +3,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
+#include "Kismet/GameplayStatics.h"
 #include "Player/WeaponModels.h"
 
 AWeaponPickup::AWeaponPickup()
@@ -54,12 +55,42 @@ void AWeaponPickup::Rebuild()
 	{
 		Disc = WeaponModels::AddPart(this, Root, Kit.Cyl, Kit.Glow, FVector(0, 0, 3.f), FVector(70, 70, 0.6f));
 	}
+	if (!Beacon && Kit.Cyl)
+	{
+		Beacon = NewObject<USceneComponent>(this);
+		Beacon->SetupAttachment(Root);
+		Beacon->RegisterComponent();
+		const float H = PickupRules::BeaconHeight, R = PickupRules::BeaconDiameter * 0.5f;
+		WeaponModels::AddPart(this, Beacon, Kit.Cyl, Kit.FireCore, FVector(0, 0, H * 0.5f), FVector(6, 6, H));           // centre beam
+		WeaponModels::AddPart(this, Beacon, Kit.Cyl, Kit.Glow, FVector(0, 0, 2.f), FVector(2 * R, 2 * R, 1.f));         // bright foot
+		for (int32 i = 0; i < 10; ++i)
+		{
+			const float A = UE_TWO_PI * i / 10.f;
+			const float Tall = H * (i % 2 ? 0.8f : 1.f);
+			WeaponModels::AddPart(this, Beacon, Kit.Cyl, i % 2 ? Kit.Glow : Kit.FireCore,
+				FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, Tall * 0.5f), FVector(2.5f, 2.5f, Tall));                     // rays round the edge
+		}
+		Beacon->SetVisibility(false, true);
+	}
 }
 
 void AWeaponPickup::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	Age += DeltaSeconds;
+	if (Beacon)
+	{
+		const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+		const bool bShow = Player && PickupRules::ShowBeacon(Player->GetActorLocation(), GetActorLocation());
+		if (Beacon->IsVisible() != bShow)
+		{
+			Beacon->SetVisibility(bShow, true);
+		}
+		if (bShow)
+		{
+			Beacon->SetRelativeRotation(FRotator(0.f, Age * 30.f, 0.f));
+		}
+	}
 	if (ModelRoot)
 	{
 		// Hover a little above the grass, lying on its side, turning slowly.

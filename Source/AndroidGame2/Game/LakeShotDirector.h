@@ -35,6 +35,9 @@ private:
 		bool bSurprised = false;
 		int32 Extra = -1; // index into Extras: another enemy kind shown in this shot
 		int32 HudMode = 0; // 0 = none, 1 = menu, 2 = playing (touch HUD)
+		int32 FireWeapon = -1; // playing: the player takes this weapon (EWeapon) and fires it once
+		float Pitch = 0.f;     // ... looking this far up (+) / down (-)
+		float Delay = 1.2f;    // seconds from the shot's set-up to the screenshot
 	};
 	void Setup();
 	void ApplyShot(const FShot& Shot);

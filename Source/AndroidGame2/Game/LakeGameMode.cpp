@@ -14,7 +14,10 @@
 #include "RHI.h"
 #include "RenderCore.h"
 #include "UnrealClient.h"
+#include "Audio/GameAudio.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Player/FPSCharacter.h"
+#include "Player/ShotEffects.h"
 #include "Player/FPSPlayerController.h"
 #include "Player/WeaponPickup.h"
 #include "UI/FPSHUD.h"
@@ -113,6 +116,7 @@ void ALakeGameMode::StartNewGame()
 	{
 		Clock = SpawnRules::FClock();
 	}
+	LakeSnakeClock = SpawnRules::FLakeSnakeClock();
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		APlayerController* PC = It->Get();
@@ -277,6 +281,51 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 			Clocks[K].Time = SpawnRules::Spec(Kind).Interval - 1.f;
 		}
 	}
+	const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	const bool bOnGround = Player && !Player->IsDead() && !Player->IsSwimming() && Player->GetCharacterMovement()->IsMovingOnGround();
+	if (LakeSnakeClock.Tick(DeltaSeconds, bOnGround))
+	{
+		SpawnLakeSnake();
+	}
+}
+
+bool ALakeGameMode::SpawnLakeSnake()
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Lake || !Player)
+	{
+		return false;
+	}
+	const FVector Origin = Lake->GetActorLocation();
+	const FVector2D XY = SpawnRules::LakeSnakeSpawn(Lake->GetTerrain(), FVector2D(Player->GetActorLocation() - Origin) / 100.f);
+	FVector Location(Origin.X + XY.X * 100.f, Origin.Y + XY.Y * 100.f, Lake->GetGroundZ(FVector2D(Origin) + XY * 100.f));
+	const FRotator Facing = (Player->GetActorLocation() - Location).GetSafeNormal2D().Rotation();
+	ASnakeEnemy* Snake = GetWorld()->SpawnActorDeferred<ASnakeEnemy>(ASnakeEnemy::StaticClass(), FTransform(Facing, Location), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+	if (!Snake)
+	{
+		return false;
+	}
+	Snake->SetLength(SpawnRules::RandomSnakeLength(Rng));
+	// On the lake bed in the shallows: it rises out of the water and slithers up the bank.
+	Location.Z += Snake->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 10.f;
+	Snake->FinishSpawning(FTransform(Facing, Location));
+	Enemies.Add(Snake);
+	if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))
+	{
+		FImpactInfo Splash;
+		Splash.Kind = EImpactKind::Water;
+		Splash.Point = FVector(Location.X, Location.Y, Lake->GetWaterZ());
+		Splash.Color = FLinearColor(0.85f, 0.93f, 1.f);
+		Splash.Scale = 2.5f;
+		Fx->SpawnImpact(Splash);
+	}
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+	{
+		Audio->PlayHiss(Location);
+	}
+	UE_LOG(LogLakeGame, Log, TEXT("A snake comes out of the lake at %s"), *Location.ToString());
+	return true;
 }
 
 void ALakeGameMode::SpawnPickups()
@@ -286,13 +335,15 @@ void ALakeGameMode::SpawnPickups()
 	{
 		return;
 	}
-	// On the grass a few steps ahead of where the player starts: sniper rifle to the right, red blaster to the left.
+	// On the grass a few steps ahead of where the player starts: sniper rifle to the right, red blaster to the left,
+	// the wall gun further ahead in the middle.
 	const FTransform Spawn = Lake->GetPlayerSpawnTransform();
 	const FVector Ahead = Spawn.GetRotation().GetForwardVector(), Right = Spawn.GetRotation().GetRightVector();
-	const TPair<EWeapon, float> Pickups[] = { { EWeapon::Sniper, 150.f }, { EWeapon::Blaster, -150.f } };
-	for (const TPair<EWeapon, float>& Item : Pickups)
+	const FVector Pickups[] = { { 380.f, 150.f, float(EWeapon::Sniper) }, { 380.f, -150.f, float(EWeapon::Blaster) }, { 620.f, 0.f, float(EWeapon::WallGun) } };
+	for (const FVector& Item : Pickups)
 	{
-		FVector P = Spawn.GetLocation() + Ahead * 380.f + Right * Item.Value;
+		const EWeapon Weapon = EWeapon(int32(Item.Z));
+		FVector P = Spawn.GetLocation() + Ahead * Item.X + Right * Item.Y;
 		FHitResult Hit;
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(PickupGround), false);
 		if (GetWorld()->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 400.f), P - FVector(0, 0, 1500.f), ECC_WorldStatic, Params))
@@ -303,8 +354,8 @@ void ALakeGameMode::SpawnPickups()
 		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		if (AWeaponPickup* Pickup = GetWorld()->SpawnActor<AWeaponPickup>(AWeaponPickup::StaticClass(), P, Spawn.Rotator(), SP))
 		{
-			Pickup->SetWeapon(Item.Key);
-			UE_LOG(LogLakeGame, Log, TEXT("%s lies at %s"), FWeaponSpec::Get(Item.Key).Name, *P.ToString());
+			Pickup->SetWeapon(Weapon);
+			UE_LOG(LogLakeGame, Log, TEXT("%s lies at %s"), FWeaponSpec::Get(Weapon).Name, *P.ToString());
 		}
 	}
 }

@@ -1,5 +1,7 @@
 #include "Enemy/EnemyBase.h"
 
+#include "Audio/GameAudio.h"
+
 #include "AIController.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -246,12 +248,35 @@ float AEnemyBase::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent
 	}
 	Health = FMath::Max(0.f, Health - Amount);
 	FlinchTime = 0.2f;
+	PlayHurtSound(Amount);
 	OnHurt(Amount);
 	if (IsDead())
 	{
 		Die();
 	}
 	return Amount;
+}
+
+void AEnemyBase::PlayHurtSound(float Damage)
+{
+	AGameAudio* Audio = AGameAudio::Get(GetWorld());
+	if (!Audio)
+	{
+		return;
+	}
+	const EVoiceKind Voice = Kind == EEnemyKind::Giant ? EVoiceKind::Giant : Kind == EEnemyKind::Snake ? EVoiceKind::Snake : EVoiceKind::Creature;
+	const FVector Mouth = GetAimPoint();
+	if (IsDead())
+	{
+		Audio->PlayDeathYell(Voice, Mouth); // "Aaaahgh!"
+		return;
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now - LastGruntTime >= EnemySounds::GruntCooldown && EnemySounds::ShouldGrunt(Voice, Damage, Health, MaxHealth))
+	{
+		LastGruntTime = Now;
+		Audio->PlayHurt(Voice, Mouth);
+	}
 }
 
 void AEnemyBase::Die()

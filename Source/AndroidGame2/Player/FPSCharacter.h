@@ -11,6 +11,7 @@ class UStaticMeshComponent;
 class UMaterialInterface;
 class UStaticMesh;
 class AWeaponPickup;
+class AShotEffects;
 
 /** The player: first-person camera, 4 weapons (pistol, shock gun, shotgun, knife), health, walking and swimming. */
 UCLASS()
@@ -42,6 +43,8 @@ public:
 	AWeaponPickup* GetPickupInReach() const;
 	/** Take the weapon in reach: it replaces the one in hand, which is left on the ground. */
 	bool TakePickup();
+	/** Screenshot tool (-lakeshots): take Weapon in hand and fire it once right now. */
+	void FireForShots(EWeapon Weapon);
 
 	/** Top walking speed (cm/s): as fast as the spear creature runs (FCreatureBrain::ChaseSpeed). */
 	static constexpr float WalkSpeed = 770.f;
@@ -69,6 +72,13 @@ private:
 	void FireTraces(const FWeaponSpec& Spec);
 	void FireShock(const FWeaponSpec& Spec);
 	void FireBlast(const FWeaponSpec& Spec);
+	void FireWall(const FWeaponSpec& Spec);
+	/** Muzzle fire for this many seconds, Size x the pistol's (bigger guns, bigger flames). */
+	void StartMuzzleFire(float Seconds, float Size);
+	void UpdateMuzzleFire(float DeltaSeconds);
+	AShotEffects* Effects();
+	void UpdateFootsteps(float DeltaSeconds);
+	void PlayFootstep();
 	/** Bolts use the blue lightning or the red blaster beam material. */
 	void SetBoltStyle(bool bRed);
 	bool DealPointDamage(const FHitResult& Hit, float Damage, const FVector& Dir);
@@ -85,8 +95,18 @@ private:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USceneComponent> GunRoot;
 
-	UPROPERTY(VisibleAnywhere)
-	TObjectPtr<UStaticMeshComponent> MuzzleFlash;
+	/** Muzzle fire: a bright core, a long forward flame and side petals (all under one root at the muzzle). */
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> FireRoot;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> FireParts;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> FireCoreMat;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> FireOuterMat;
+
+	float StepDistance = 0.f;
+	bool bWasOnGround = true;
 
 	/** One root per weapon kind (EWeapon) under GunRoot; only the one in hand is visible. */
 	UPROPERTY(Transient)
@@ -122,6 +142,10 @@ private:
 	bool bSwimming = false;
 	float Recoil = 0.f;
 	float FlashTime = 0.f;
+	float FlashDuration = 0.1f;
+	float FlashSize = 1.f;
+	TArray<FVector> FireJitter; // per part, re-rolled every shot
+	TWeakObjectPtr<AShotEffects> ShotFxActor;
 	float HurtFlash = 0.f;
 	float HitMarker = 0.f;
 	float BobPhase = 0.f;

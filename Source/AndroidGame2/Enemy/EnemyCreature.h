@@ -140,6 +140,10 @@ private:
 	float DeathZ = 0.f;
 	float BodyScale = 1.f;
 	float GiantSpeed = FGiantBrain::Speed;
+	float GiantMetres = 0.f;
+	/** Flyer: time spent stuck against something (trees, the house) while trying to fly on; it then climbs over. */
+	float FlyerBlocked = 0.f;
+	float FlyerClimbOver = 0.f;
 
 	// Skinned model.
 	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> Model;

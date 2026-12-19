@@ -1,0 +1,37 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "WallBlock.generated.h"
+
+class UStaticMeshComponent;
+
+/** A white brick wall raised by the wall gun (WallRules: 5.5 m wide, 3 m tall). Rises out of the ground, blocks
+ *  creatures and shots; the oldest of more than WallRules::MaxWalls crumbles away. */
+UCLASS()
+class ANDROIDGAME2_API AWallBlock : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AWallBlock();
+
+	/** Raise a wall standing on BaseLocation (bottom centre), turned by Yaw, after Delay seconds (the brick's flight). */
+	static AWallBlock* Raise(UWorld* World, const FVector& BaseLocation, float YawDegrees, float Delay);
+
+	virtual void Tick(float DeltaSeconds) override;
+
+private:
+	void ApplyRise(float Fraction);
+	void Crumble();
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UStaticMeshComponent> Mesh;
+
+	FVector Base = FVector::ZeroVector;
+	float Delay = 0.f;
+	float Age = 0.f;
+	float Rise = 0.f;
+	bool bCrumbling = false;
+	double BornTime = 0.0;
+};

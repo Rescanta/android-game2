@@ -7,6 +7,7 @@
 #include "Enemy/EnemyCreature.h"
 #include "Enemy/SnakeEnemy.h"
 #include "Game/LakeGameMode.h"
+#include "Player/FPSCharacter.h"
 #include "HighResScreenshot.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -119,6 +120,21 @@ void ALakeShotDirector::Setup()
 	FShot Hud{ TEXT("12_hud"), Spawn };
 	Hud.HudMode = 2;
 	Shots.Add(Hud);
+	// Weapons in use (the game is running from the HUD shot on): a wall going up, then shots in flight and landing.
+	auto Firing = [&](const TCHAR* Name, EWeapon W, float Pitch, float Delay)
+	{
+		FShot F{ Name, Spawn };
+		F.HudMode = 2;
+		F.FireWeapon = int32(W);
+		F.Pitch = Pitch;
+		F.Delay = Delay;
+		Shots.Add(F);
+	};
+	Firing(TEXT("13_wall_gun"), EWeapon::WallGun, -6.f, 1.5f);
+	Firing(TEXT("14_muzzle_fire"), EWeapon::Shotgun, -3.f, 0.03f);
+	Firing(TEXT("15_tracers"), EWeapon::Pistol, -4.f, 0.07f);
+	Firing(TEXT("16_impact_wall"), EWeapon::Shotgun, -3.f, 0.3f);
+	Firing(TEXT("17_impact_ground"), EWeapon::Pistol, -12.f, 0.3f);
 
 	FActorSpawnParameters P;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -164,6 +180,15 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 	bHideHud = Shot.HudMode == 0;
 	if (Shot.HudMode == 2)
 	{
+		AFPSCharacter* Player = Cast<AFPSCharacter>(PC->GetPawn());
+		if (Shot.FireWeapon >= 0 && Player)
+		{
+			FRotator R = PC->GetControlRotation();
+			R.Pitch = Shot.Pitch;
+			PC->SetControlRotation(R);
+			Player->FireForShots(EWeapon(Shot.FireWeapon));
+			return;
+		}
 		// Start a real game so the in-game HUD + touch controls are drawn.
 		if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>())
 		{
@@ -238,6 +263,6 @@ void ALakeShotDirector::Tick(float DeltaSeconds)
 		return;
 	}
 	ApplyShot(Shots[Index]);
-	Timer = Shots[Index].bSurprised ? 0.25f : 1.2f;
+	Timer = Shots[Index].bSurprised ? 0.25f : Shots[Index].Delay;
 	bCaptured = false;
 }

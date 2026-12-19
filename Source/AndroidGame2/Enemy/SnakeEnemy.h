@@ -42,6 +42,9 @@ private:
 	void Animate(float DeltaSeconds);
 
 	FSnakeBrain Brain;
+	/** Hisses when it rears up to strike, and now and then while closing in. */
+	float HissTimer = 2.f;
+	FSnakeBrain::EState LastState = FSnakeBrain::EState::Approach;
 	float LengthCm = 600.f;
 	float Radius = 26.f;
 	float Spacing = 25.f;

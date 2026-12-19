@@ -10,6 +10,7 @@ const FWeaponSpec& FWeaponSpec::Get(EWeapon Weapon)
 		{ TEXT("KNIFE"),    0, 0.45f, 0.f,   75.f, 1, 0.f,    230.f, 0.f,   0.f, false },
 		{ TEXT("SNIPER"),   5, 1.2f,  2.6f, 160.f, 1, 0.f,  40000.f, 0.f,  16.f, true },
 		{ TEXT("BLASTER"),  3, 0.9f,  2.0f, 150.f, 1, 0.f,  20000.f, 0.f,  55.f, false, 380.f, 90.f, 1000.f },
+		{ TEXT("WALL GUN"), 4, 0.8f,  2.4f,   0.f, 1, 0.f,   6000.f, 0.f,  60.f, false, 0.f, 0.f, 0.f, true },
 	};
 	return Specs[FMath::Clamp(int32(Weapon), 0, int32(EWeapon::Count) - 1)];
 }
@@ -130,4 +131,16 @@ EWeapon FArsenal::TakeWeapon(EWeapon Weapon)
 	States[Slot] = FRifleState::FromSpec(FWeaponSpec::Get(Weapon));
 	States[Slot].Cooldown = SwitchTime;
 	return Dropped;
+}
+
+FVector WallRules::Placement(const FVector& Shooter, const FVector& Target, float& OutYawDegrees)
+{
+	FVector2D Away = FVector2D(Target - Shooter);
+	float Dist = Away.Size();
+	Away = Dist > 1.f ? Away / Dist : FVector2D(1.f, 0.f);
+	Dist = FMath::Max(Dist, MinDistanceCm);
+	// The wall's local X runs along its width; its face (local Y) looks back at the shooter.
+	OutYawDegrees = FMath::RadiansToDegrees(FMath::Atan2(Away.Y, Away.X)) + 90.f;
+	const FVector2D P = FVector2D(Shooter) + Away * Dist;
+	return FVector(P.X, P.Y, Target.Z);
 }

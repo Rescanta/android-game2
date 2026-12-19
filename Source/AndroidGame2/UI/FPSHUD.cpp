@@ -179,11 +179,11 @@ void AFPSHUD::DrawGame()
 			Line.LineThickness = 2.f;
 			Canvas->DrawItem(Line);
 		}
-		Circle(Mid, 3.f * UIScale, FLinearColor(1.f, 0.1f, 0.05f, 0.9f), 12);
+		Circle(Mid, 6.f * UIScale, FLinearColor(1.f, 0.1f, 0.05f, 0.9f), 12);
 	}
 
-	// Crosshair + hit marker.
-	const float Gap = 7.f * UIScale, Len = 12.f * UIScale;
+	// Crosshair + hit marker (twice the original size, easy to see on a phone).
+	const float Gap = 14.f * UIScale, Len = 24.f * UIScale;
 	const FVector2D Dirs[] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
 	for (const FVector2D& D : Dirs)
 	{
@@ -193,7 +193,7 @@ void AFPSHUD::DrawGame()
 		}
 		FCanvasLineItem L(Mid + D * Gap, Mid + D * (Gap + Len));
 		L.SetColor(White);
-		L.LineThickness = 2.f;
+		L.LineThickness = 4.f;
 		Canvas->DrawItem(L);
 	}
 	if (C->GetHitMarker() > 0.f)
@@ -203,7 +203,7 @@ void AFPSHUD::DrawGame()
 		{
 			FCanvasLineItem L(Mid + D * Gap, Mid + D * (Gap + Len));
 			L.SetColor(HitCol);
-			L.LineThickness = 3.f;
+			L.LineThickness = 6.f;
 			Canvas->DrawItem(L);
 		}
 	}
@@ -232,7 +232,7 @@ void AFPSHUD::DrawGame()
 		FCanvasTileItem Slot(P, FVector2D(110.f, 34.f) * UIScale, bCur ? FLinearColor(0.85f, 0.55f, 0.1f, 0.75f) : FLinearColor(0.f, 0.f, 0.f, 0.4f));
 		Slot.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(Slot);
-		Text(FString::Printf(TEXT("%d %s"), i + 1, FWeaponSpec::Get(Arsenal.GetWeaponInSlot(i)).Name).Left(9), P + FVector2D(55.f, 17.f) * UIScale, 0.6f, bCur ? FLinearColor::White : White);
+		Text(FString::Printf(TEXT("%d %s"), i + 1, FWeaponSpec::Get(Arsenal.GetWeaponInSlot(i)).Name).Left(10), P + FVector2D(55.f, 17.f) * UIScale, 0.6f, bCur ? FLinearColor::White : White);
 	}
 
 	if (GM)

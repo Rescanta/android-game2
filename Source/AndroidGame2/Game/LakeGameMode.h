@@ -54,6 +54,8 @@ private:
 	int32 SpawnGroup(EEnemyKind Kind, int32 Count);
 	/** The sniper rifle and the red blaster lying on the grass near the player spawn. */
 	void SpawnPickups();
+	/** A snake coming up out of the lake near the player (SpawnRules::FLakeSnakeClock). */
+	bool SpawnLakeSnake();
 	void ShowMenuCamera(APlayerController* PC);
 
 	UPROPERTY(Transient)
@@ -67,6 +69,7 @@ private:
 	int32 Kills = 0;
 	int32 Dollars = 0;
 	SpawnRules::FClock Clocks[int32(EEnemyKind::Count)];
+	SpawnRules::FLakeSnakeClock LakeSnakeClock;
 	float DeathTime = 0.f;
 	float MenuPan = 0.f;
 	int32 PerfFrames = 0;

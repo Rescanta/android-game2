@@ -1,0 +1,448 @@
+#include "Audio/SoundSynth.h"
+
+namespace
+{
+	constexpr float Fs = float(SoundSynth::SampleRate);
+
+	struct FLowPass
+	{
+		float A = 0.f, Y = 0.f;
+		explicit FLowPass(float CutoffHz) { Set(CutoffHz); }
+		void Set(float CutoffHz) { A = FMath::Exp(-2.f * UE_PI * FMath::Max(CutoffHz, 10.f) / Fs); }
+		float Run(float X) { Y = (1.f - A) * X + A * Y; return Y; }
+	};
+
+	/** Two-pole resonator (a formant / a ringing body), centre frequency may change every sample. */
+	struct FResonator
+	{
+		float Y1 = 0.f, Y2 = 0.f;
+		float Run(float X, float Hz, float BandwidthHz)
+		{
+			const float R = FMath::Exp(-UE_PI * BandwidthHz / Fs);
+			const float A1 = 2.f * R * FMath::Cos(2.f * UE_PI * Hz / Fs);
+			const float A2 = -R * R;
+			const float Y = (1.f - R) * X + A1 * Y1 + A2 * Y2;
+			Y2 = Y1;
+			Y1 = Y;
+			return Y;
+		}
+	};
+
+	/** Oscillator with a running phase (so pitch sweeps stay smooth). */
+	struct FOsc
+	{
+		float Phase = 0.f; // 0..1
+		float Step(float Hz) { Phase += Hz / Fs; Phase -= FMath::FloorToFloat(Phase); return Phase; }
+		float Sine(float Hz) { return FMath::Sin(2.f * UE_PI * Step(Hz)); }
+		float Square(float Hz) { return Step(Hz) < 0.5f ? 1.f : -1.f; }
+		float Saw(float Hz) { return 2.f * Step(Hz) - 1.f; }
+	};
+
+	float Env(float T, float Attack, float Decay)
+	{
+		return T < Attack ? T / Attack : FMath::Exp(-(T - Attack) / Decay);
+	}
+
+	/** Exponential sweep From -> To over Seconds (then holds). */
+	float Sweep(float T, float From, float To, float Seconds)
+	{
+		const float A = FMath::Clamp(T / Seconds, 0.f, 1.f);
+		return From * FMath::Pow(To / From, A);
+	}
+
+	/** Normalise to Gain (0..1 of full scale), fade the last 8 ms, convert to 16 bit. */
+	TArray<int16> Finish(TArray<float>& Buf, float Gain)
+	{
+		const int32 Fade = int32(0.008f * Fs);
+		for (int32 i = 0; i < Fade && i < Buf.Num(); ++i)
+		{
+			Buf[Buf.Num() - 1 - i] *= float(i) / Fade;
+		}
+		float Peak = 0.f;
+		for (const float V : Buf)
+		{
+			Peak = FMath::Max(Peak, FMath::Abs(V));
+		}
+		const float K = Gain / FMath::Max(Peak, 1e-5f);
+		TArray<int16> Out;
+		Out.SetNumUninitialized(Buf.Num());
+		for (int32 i = 0; i < Buf.Num(); ++i)
+		{
+			Out[i] = int16(FMath::Clamp(Buf[i] * K, -1.f, 1.f) * 32767.f);
+		}
+		return Out;
+	}
+
+	TArray<float> Blank(float Seconds)
+	{
+		TArray<float> B;
+		B.SetNumZeroed(FMath::Max(1, int32(Seconds * Fs)));
+		return B;
+	}
+}
+
+TArray<int16> SoundSynth::GunShot(EWeapon Weapon)
+{
+	FRandomStream Rng(31 + int32(Weapon));
+	FOsc O1, O2;
+	switch (Weapon)
+	{
+	case EWeapon::Pistol:
+	{
+		// "Pew!": a square chirp diving from high to low, with a click on top.
+		TArray<float> B = Blank(0.2f);
+		FLowPass Lp(4000.f);
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			const float F = Sweep(T, 1500.f, 260.f, 0.18f);
+			B[i] = Lp.Run(O1.Square(F)) * Env(T, 0.002f, 0.07f) + Rng.FRandRange(-1.f, 1.f) * Env(T, 0.001f, 0.006f) * 0.8f;
+		}
+		return Finish(B, 0.55f);
+	}
+	case EWeapon::Shotgun:
+	{
+		// "Ka-BLOOF": a fat noise burst, then a big rubbery boing dropping down.
+		TArray<float> B = Blank(0.42f);
+		FLowPass Lp(2500.f);
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			Lp.Set(Sweep(T, 3500.f, 300.f, 0.2f));
+			const float Burst = Lp.Run(Rng.FRandRange(-1.f, 1.f)) * Env(T, 0.002f, 0.09f) * 2.2f;
+			const float Boing = O1.Sine(Sweep(T, 240.f, 70.f, 0.35f) * (1.f + 0.06f * FMath::Sin(T * 2.f * UE_PI * 18.f))) * Env(T, 0.01f, 0.14f);
+			B[i] = Burst + Boing;
+		}
+		return Finish(B, 0.7f);
+	}
+	case EWeapon::Sniper:
+	{
+		// "Pt-CHEWWW": a sharp crack and a long laser-y whistle sliding down.
+		TArray<float> B = Blank(0.5f);
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			const float F = Sweep(T, 3200.f, 180.f, 0.45f);
+			const float Tone = (O1.Sine(F) * 0.7f + O2.Square(F * 0.5f) * 0.3f) * Env(T, 0.003f, 0.16f);
+			B[i] = Tone + Rng.FRandRange(-1.f, 1.f) * Env(T, 0.0005f, 0.012f) * 1.3f;
+		}
+		return Finish(B, 0.65f);
+	}
+	case EWeapon::Blaster:
+	{
+		// "BWAAAMP": a buzzy wobbling sawtooth sliding down, with a whoosh of noise.
+		TArray<float> B = Blank(0.48f);
+		FLowPass Lp(1800.f);
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			const float Wobble = 1.f + 0.12f * FMath::Sin(T * 2.f * UE_PI * 22.f);
+			const float F = Sweep(T, 220.f, 55.f, 0.42f) * Wobble;
+			B[i] = Lp.Run(O1.Saw(F) + O2.Saw(F * 1.01f) + Rng.FRandRange(-0.4f, 0.4f)) * Env(T, 0.005f, 0.18f);
+		}
+		return Finish(B, 0.7f);
+	}
+	case EWeapon::Shock:
+	{
+		// "Bzzzzt-zap": a harsh buzzing square, chopped and crackling.
+		TArray<float> B = Blank(0.34f);
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			const float Chop = O2.Square(38.f) > 0.f ? 1.f : 0.45f;
+			const float Crackle = Rng.FRand() < 0.04f ? Rng.FRandRange(-1.f, 1.f) : 0.f;
+			B[i] = (O1.Square(Sweep(T, 140.f, 95.f, 0.3f)) * 0.6f * Chop + Crackle) * Env(T, 0.003f, 0.12f);
+		}
+		return Finish(B, 0.5f);
+	}
+	case EWeapon::Knife:
+	{
+		// "Fwoosh": a breathy swish rising and falling.
+		TArray<float> B = Blank(0.22f);
+		FLowPass Lo(600.f), Hi(600.f);
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			Hi.Set(Sweep(T, 1200.f, 5000.f, 0.1f));
+			const float N = Rng.FRandRange(-1.f, 1.f);
+			B[i] = (Hi.Run(N) - Lo.Run(N)) * FMath::Sin(UE_PI * FMath::Clamp(T / 0.2f, 0.f, 1.f));
+		}
+		return Finish(B, 0.4f);
+	}
+	case EWeapon::WallGun:
+	default:
+	{
+		// "BLOOP... thunk": a rising cartoon bloop as the brick launches.
+		TArray<float> B = Blank(0.36f);
+		FLowPass Lp(900.f);
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			const float Bloop = O1.Sine(Sweep(T, 120.f, 700.f, 0.16f)) * Env(T, 0.01f, 0.1f);
+			const float Thunk = Lp.Run(Rng.FRandRange(-1.f, 1.f)) * Env(T, 0.001f, 0.03f) * 2.f + O2.Sine(65.f) * Env(T, 0.001f, 0.06f);
+			B[i] = Bloop + Thunk;
+		}
+		return Finish(B, 0.7f);
+	}
+	}
+}
+
+TArray<int16> SoundSynth::Impact(EImpactSound Sound, int32 Variant)
+{
+	FRandomStream Rng(9100 + int32(Sound) * 31 + Variant);
+	const float Pitch = Rng.FRandRange(0.88f, 1.14f);
+	FOsc O1, O2, O3;
+	switch (Sound)
+	{
+	case EImpactSound::Flesh:
+	{
+		// "Thwap-squish": a meaty slap, then a wet squelch sliding down.
+		TArray<float> B = Blank(0.2f);
+		FLowPass Lp(900.f);
+		FResonator Wet;
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			const float N = Rng.FRandRange(-1.f, 1.f);
+			const float Slap = Lp.Run(N) * Env(T, 0.001f, 0.025f) * 2.f + O1.Sine(110.f * Pitch) * Env(T, 0.001f, 0.04f);
+			const float Squish = Wet.Run(N, Sweep(T, 700.f, 280.f, 0.15f) * Pitch, 120.f) * Env(T - 0.02f, 0.02f, 0.05f) * (T > 0.02f ? 1.f : 0.f) * 4.f;
+			B[i] = Slap + Squish;
+		}
+		return Finish(B, 0.6f);
+	}
+	case EImpactSound::Dirt:
+	{
+		// "Thup": a dull thud with a spray of grit.
+		TArray<float> B = Blank(0.2f);
+		FLowPass Lp(500.f * Pitch);
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			const float N = Rng.FRandRange(-1.f, 1.f);
+			const float Grit = Rng.FRand() < 0.03f * Env(T, 0.01f, 0.06f) ? Rng.FRandRange(-0.6f, 0.6f) : 0.f;
+			B[i] = Lp.Run(N) * Env(T, 0.002f, 0.045f) * 2.5f + O1.Sine(75.f * Pitch) * Env(T, 0.002f, 0.05f) + Grit;
+		}
+		return Finish(B, 0.55f);
+	}
+	case EImpactSound::Wall:
+	{
+		// "Tchak": a hard crack ringing briefly, then a little crumble.
+		TArray<float> B = Blank(0.26f);
+		FLowPass Lp(2200.f);
+		FResonator R1, R2;
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			const float N = Rng.FRandRange(-1.f, 1.f);
+			const float Click = N * Env(T, 0.0003f, 0.004f) * 1.5f;
+			const float Knock = (R1.Run(N, 950.f * Pitch, 60.f) + R2.Run(N, 1900.f * Pitch, 90.f) * 0.6f) * Env(T, 0.001f, 0.03f) * 6.f;
+			const float Crumble = Lp.Run(N) * (Rng.FRand() < 0.25f ? 1.f : 0.2f) * Env(T - 0.03f, 0.02f, 0.06f) * (T > 0.03f ? 0.6f : 0.f);
+			B[i] = Click + Knock + Crumble;
+		}
+		return Finish(B, 0.55f);
+	}
+	case EImpactSound::Water:
+	{
+		// "Plip-bloop": a splash of spray and the classic rising bubble plop.
+		TArray<float> B = Blank(0.32f);
+		FLowPass Lo(1500.f), Hi(7000.f);
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			const float N = Rng.FRandRange(-1.f, 1.f);
+			const float Spray = (Hi.Run(N) - Lo.Run(N)) * Env(T, 0.003f, 0.07f) * 1.2f;
+			const float Pt = T - 0.025f;
+			const float Plop = Pt > 0.f ? O1.Sine(Sweep(Pt, 380.f * Pitch, 1500.f * Pitch, 0.07f)) * Env(Pt, 0.004f, 0.05f) : 0.f;
+			const float Pt2 = T - 0.12f;
+			const float Drip = Pt2 > 0.f ? O2.Sine(Sweep(Pt2, 700.f * Pitch, 1900.f * Pitch, 0.04f)) * Env(Pt2, 0.003f, 0.03f) * 0.4f : 0.f;
+			B[i] = Spray + Plop + Drip;
+		}
+		return Finish(B, 0.55f);
+	}
+	case EImpactSound::Glass:
+	default:
+	{
+		// "Tink-tinkle": a sharp crack and bright inharmonic rings from falling shards.
+		TArray<float> B = Blank(0.55f);
+		TArray<float> Onsets = { 0.f };
+		for (int32 k = 0; k < 4; ++k)
+		{
+			Onsets.Add(Rng.FRandRange(0.04f, 0.3f));
+		}
+		TArray<float> Freqs;
+		for (int32 k = 0; k < Onsets.Num(); ++k)
+		{
+			Freqs.Add(Rng.FRandRange(2600.f, 6200.f));
+		}
+		TArray<FOsc> Oscs;
+		Oscs.SetNum(Onsets.Num() * 2);
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			float S = Rng.FRandRange(-1.f, 1.f) * Env(T, 0.0003f, 0.006f) * 1.2f;
+			for (int32 k = 0; k < Onsets.Num(); ++k)
+			{
+				const float D = T - Onsets[k];
+				if (D >= 0.f)
+				{
+					const float Gain = k == 0 ? 1.f : 0.45f;
+					S += (Oscs[2 * k].Sine(Freqs[k]) + 0.5f * Oscs[2 * k + 1].Sine(Freqs[k] * 2.76f)) * Env(D, 0.001f, k == 0 ? 0.09f : 0.05f) * Gain;
+				}
+			}
+			B[i] = S;
+		}
+		return Finish(B, 0.45f);
+	}
+	}
+}
+
+TArray<int16> SoundSynth::WallRise()
+{
+	FRandomStream Rng(5150);
+	FOsc O;
+	FLowPass Lp(400.f);
+	TArray<float> B = Blank(0.5f);
+	for (int32 i = 0; i < B.Num(); ++i)
+	{
+		const float T = i / Fs;
+		const float Rumble = Lp.Run(Rng.FRandRange(-1.f, 1.f)) * 3.f * FMath::Sin(UE_PI * FMath::Clamp(T / 0.45f, 0.f, 1.f));
+		const float Thud = O.Sine(Sweep(T, 90.f, 45.f, 0.2f)) * Env(T, 0.002f, 0.08f);
+		B[i] = Rumble + Thud;
+	}
+	return Finish(B, 0.75f);
+}
+
+SoundSynth::FVoice SoundSynth::CreatureVoice(int32 Variant)
+{
+	FRandomStream Rng(700 + Variant);
+	FVoice V;
+	V.PitchHz = Rng.FRandRange(200.f, 290.f); // goblin-ish, a bit squeaky
+	V.ThroatScale = Rng.FRandRange(1.0f, 1.15f);
+	V.Seconds = Rng.FRandRange(0.7f, 0.95f);
+	V.Rasp = 0.25f;
+	return V;
+}
+
+SoundSynth::FVoice SoundSynth::GiantVoice(int32 Variant)
+{
+	FRandomStream Rng(800 + Variant);
+	FVoice V;
+	V.PitchHz = Rng.FRandRange(55.f, 75.f); // much deeper
+	V.ThroatScale = 0.62f;
+	V.Seconds = Rng.FRandRange(1.2f, 1.5f);
+	V.Rasp = 0.35f;
+	return V;
+}
+
+SoundSynth::FVoice SoundSynth::SnakeVoice(int32 Variant)
+{
+	FRandomStream Rng(900 + Variant);
+	FVoice V;
+	V.PitchHz = Rng.FRandRange(150.f, 190.f);
+	V.ThroatScale = 0.9f;
+	V.Seconds = Rng.FRandRange(0.9f, 1.1f);
+	V.Rasp = 0.8f; // half hiss
+	return V;
+}
+
+TArray<int16> SoundSynth::DeathYell(const FVoice& Voice, int32 Variant)
+{
+	FRandomStream Rng(4242 + Variant * 13 + int32(Voice.PitchHz));
+	TArray<float> B = Blank(Voice.Seconds);
+	FOsc Glottis, Vibrato;
+	FResonator F1, F2, F3;
+	FLowPass Breath(3000.f * Voice.ThroatScale);
+	const float Dur = Voice.Seconds;
+	const float Crack = Rng.FRandRange(1.12f, 1.3f); // pitch jumps up as it starts screaming
+	for (int32 i = 0; i < B.Num(); ++i)
+	{
+		const float T = i / Fs;
+		const float A = T / Dur; // 0..1 through the yell
+		// Pitch: quick rise to the scream, then falling away as it dies; a little wobble and roughness.
+		const float Contour = A < 0.15f ? FMath::Lerp(1.f, Crack, A / 0.15f) : FMath::Lerp(Crack, 0.55f, FMath::Pow((A - 0.15f) / 0.85f, 1.4f));
+		const float F0 = Voice.PitchHz * Contour * (1.f + 0.025f * Vibrato.Sine(6.5f) + Rng.FRandRange(-0.015f, 0.015f));
+		// Glottal pulse: a sawtooth (bright and buzzy), plus breath noise growing into the "gh".
+		const float Src = Glottis.Saw(F0);
+		const float Gh = FMath::SmoothStep(0.55f, 0.85f, A);
+		const float Noise = Breath.Run(Rng.FRandRange(-1.f, 1.f));
+		const float Voiced = Src * (1.f - 0.7f * Gh);
+		const float Rasp = Noise * (Voice.Rasp + 1.2f * Gh);
+		// Formants: "aa" (open mouth) closing towards "gh" (back of the throat).
+		const float S = Voice.ThroatScale;
+		const float Fm1 = FMath::Lerp(780.f, 380.f, Gh) * S;
+		const float Fm2 = FMath::Lerp(1200.f, 950.f, Gh) * S;
+		const float Fm3 = 2550.f * S;
+		const float X = Voiced + Rasp;
+		const float Y = F1.Run(X, Fm1, 90.f) * 1.f + F2.Run(X, Fm2, 110.f) * 0.6f + F3.Run(X, Fm3, 160.f) * 0.25f;
+		// Loudness: hits hard, holds, fades out with the breath.
+		const float Amp = FMath::Min(T / 0.03f, 1.f) * (A < 0.6f ? 1.f : FMath::Lerp(1.f, 0.f, (A - 0.6f) / 0.4f));
+		B[i] = Y * Amp;
+	}
+	return Finish(B, 0.8f);
+}
+
+TArray<int16> SoundSynth::HurtGrunt(const FVoice& Voice, int32 Variant)
+{
+	FRandomStream Rng(5353 + Variant * 7 + int32(Voice.PitchHz));
+	const float Dur = FMath::Clamp(Voice.Seconds * 0.38f, 0.22f, 0.55f);
+	TArray<float> B = Blank(Dur);
+	FOsc Glottis;
+	FResonator F1, F2, F3;
+	FLowPass Breath(2500.f * Voice.ThroatScale);
+	const float Start = Rng.FRandRange(1.05f, 1.25f);
+	for (int32 i = 0; i < B.Num(); ++i)
+	{
+		const float T = i / Fs;
+		const float A = T / Dur;
+		// "Uh!" pushed out hard, pitch dropping, closing to a grunt.
+		const float F0 = Voice.PitchHz * FMath::Lerp(Start, 0.75f, A) * (1.f + Rng.FRandRange(-0.02f, 0.02f));
+		const float Close = FMath::SmoothStep(0.4f, 0.9f, A);
+		const float X = Glottis.Saw(F0) * (1.f - 0.5f * Close) + Breath.Run(Rng.FRandRange(-1.f, 1.f)) * (Voice.Rasp + 0.6f * Close);
+		const float S = Voice.ThroatScale;
+		const float Y = F1.Run(X, FMath::Lerp(620.f, 400.f, Close) * S, 100.f) + F2.Run(X, FMath::Lerp(1050.f, 850.f, Close) * S, 120.f) * 0.55f
+			+ F3.Run(X, 2450.f * S, 170.f) * 0.2f;
+		B[i] = Y * FMath::Min(T / 0.012f, 1.f) * FMath::Exp(-FMath::Max(0.f, A - 0.3f) * 3.5f);
+	}
+	return Finish(B, 0.7f);
+}
+
+TArray<int16> SoundSynth::Hiss(int32 Variant)
+{
+	FRandomStream Rng(6000 + Variant);
+	const float Seconds = Rng.FRandRange(0.7f, 1.0f);
+	TArray<float> B = Blank(Seconds);
+	FLowPass Lo(Rng.FRandRange(2800.f, 3600.f)), Top(9000.f);
+	FResonator Sibilant;
+	const float Centre = Rng.FRandRange(5200.f, 6400.f);
+	for (int32 i = 0; i < B.Num(); ++i)
+	{
+		const float T = i / Fs;
+		const float N = Rng.FRandRange(-1.f, 1.f);
+		const float High = Top.Run(N) - Lo.Run(N); // "sss" band
+		const float Ss = High + Sibilant.Run(N, Centre, 1800.f) * 2.f;
+		// Swells in, wavers, tails off.
+		const float Amp = FMath::Min(T / 0.1f, 1.f) * FMath::Clamp((Seconds - T) / 0.25f, 0.f, 1.f) * (1.f + 0.15f * FMath::Sin(T * 2.f * UE_PI * 7.f));
+		B[i] = Ss * Amp;
+	}
+	return Finish(B, 0.5f);
+}
+
+int32 SoundSynth::Peak(const TArray<int16>& Pcm)
+{
+	int32 P = 0;
+	for (const int16 S : Pcm)
+	{
+		P = FMath::Max(P, FMath::Abs(int32(S)));
+	}
+	return P;
+}
+
+float SoundSynth::ZeroCrossingRate(const TArray<int16>& Pcm)
+{
+	int32 Crossings = 0;
+	for (int32 i = 1; i < Pcm.Num(); ++i)
+	{
+		Crossings += (Pcm[i - 1] < 0) != (Pcm[i] < 0) ? 1 : 0;
+	}
+	return Pcm.Num() > 0 ? Crossings * float(SampleRate) / Pcm.Num() : 0.f;
+}

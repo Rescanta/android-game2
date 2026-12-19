@@ -1,0 +1,137 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Audio/SoundSynth.h"
+#include "ShotEffects.generated.h"
+
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class UStaticMesh;
+class UStaticMeshComponent;
+class UTexture2D;
+struct FHitResult;
+
+/** What a shot hit, which decides the splash it throws up. */
+enum class EImpactKind : uint8
+{
+	None,   // flew off into the sky
+	Dirt,   // the ground: brown clods and a dust puff
+	Dust,   // walls, trees, rocks...: puffs and chips in the surface's own colour
+	Water,  // a splash column and droplets
+	Blood,  // a creature
+	Sparks, // metal
+	Glass,  // windows: pale glittering shards
+};
+
+struct FImpactInfo
+{
+	EImpactKind Kind = EImpactKind::None;
+	FVector Point = FVector::ZeroVector;
+	FVector Normal = FVector::UpVector;
+	FLinearColor Color = FLinearColor::White;
+	float Scale = 1.f; // bigger guns, bigger splashes
+};
+
+/** Pure rules behind the shot effects (unit tested). */
+namespace ShotFx
+{
+	struct FSurfaceLook
+	{
+		EImpactKind Kind = EImpactKind::Dust;
+		FLinearColor Color = FLinearColor(0.55f, 0.53f, 0.5f);
+	};
+	/** The splash a surface makes, from its material's name (MI_Brick, M_Terrain, MI_QT_Bark, ...). */
+	ANDROIDGAME2_API FSurfaceLook SurfaceForMaterialName(const FString& Name);
+	/** Where the segment Start->End goes down through the water surface (if it does). */
+	ANDROIDGAME2_API bool WaterCrossing(const FVector& Start, const FVector& End, float WaterZ, FVector& OutPoint);
+	/** The sound a bullet makes landing there: flesh, dirt, wall, water or glass. */
+	ANDROIDGAME2_API SoundSynth::EImpactSound SoundFor(EImpactKind Kind);
+	/** Seconds a tracer takes to fly Distance cm: fast, but never so fast the eye misses it. */
+	ANDROIDGAME2_API float TracerFlightTime(float DistanceCm);
+	/** Colour of the wall gun's white bricks and their mortar (the dust it throws up is this colour). */
+	inline FLinearColor WhiteBrickColor() { return FLinearColor(0.93f, 0.92f, 0.9f); }
+}
+
+/**
+ * One per world: everything a shot leaves in the air that is not the gun itself - glowing tracers flying from the
+ * muzzle to where the bullet landed, then the splash there (dirt clods, water, blood, sparks, or dust in the colour of
+ * the wall that was hit). Pools of primitives moved in C++ (no particle assets in this project).
+ */
+UCLASS()
+class ANDROIDGAME2_API AShotEffects : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AShotEffects();
+
+	/** The world's effects actor (spawned on first use). */
+	static AShotEffects* Get(UWorld* World);
+
+	/** Works out what the shot from TraceStart hit (Hit valid when bHit), including going into the lake on the way.
+	 *  OutEnd = where the tracer should stop. */
+	static FImpactInfo Classify(const UWorld* World, const FHitResult& Hit, bool bHit, const FVector& TraceStart, const FVector& TraceEnd, FVector& OutEnd);
+
+	/** A tracer from From to To; the impact (if any) bursts when it arrives. bBrick: the wall gun's white brick. */
+	void FireTracer(const FVector& From, const FVector& To, const FImpactInfo& Impact, bool bBrick = false);
+	/** A splash right now. */
+	void SpawnImpact(const FImpactInfo& Impact);
+
+	/** Box-mapped white brick material (texture made at run time), shared by all walls. */
+	UMaterialInterface* GetWhiteBrickMaterial();
+
+	virtual void Tick(float DeltaSeconds) override;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	struct FTracer
+	{
+		FVector From, To;
+		float Age = 0.f, Duration = 0.f;
+		bool bBrick = false;
+		FImpactInfo Impact;
+	};
+	struct FBit
+	{
+		FVector Pos, Vel;
+		float Age = 0.f, Life = 0.f, Size = 1.f, Gravity = 980.f, Drag = 0.f;
+		float Grow = 0.f;      // puffs swell as they fade
+		float Stretch = 1.f;   // droplets/sparks drawn long along their velocity
+		bool bActive = false;
+	};
+
+	void EnsurePools();
+	void TickBits(TArray<FBit>& Pool, TArray<TObjectPtr<UStaticMeshComponent>>& Comps, float DeltaSeconds, const FVector& Cam);
+	UStaticMeshComponent* MakePart(UStaticMesh* Mesh, UMaterialInterface* Mat);
+	void Emit(const FVector& Pos, const FVector& Vel, const FLinearColor& Color, float Size, float Life, float Gravity, bool bCube,
+		float Stretch = 1.f, float Grow = 0.f, float Drag = 0.f);
+	FVector CameraLocation() const;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> TracerComps;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> SphereComps;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> CubeComps;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> SphereMats;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> CubeMats;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> TracerMat;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> BrickTracerMat;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> WhiteBrickMat;
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> WhiteBrickTex;
+
+	TArray<FTracer> Tracers;
+	/** One bit per pooled component (same index). */
+	TArray<FBit> SphereBits, CubeBits;
+	int32 NextSphere = 0, NextCube = 0;
+	int32 NextTracer = 0;
+};

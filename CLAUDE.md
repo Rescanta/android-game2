@@ -44,7 +44,16 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Weapons** (`Player/Weapons.h`, plain C++ + tests): carry 4 (start: pistol, SHOCK electricity gun = wide cone
   zapping every creature in it, shotgun, knife). Near the spawn lie a sniper rifle (scope) and a red BLASTER
   (explosive, knocks the shooter ~5 m back / up when aiming down): walk up -> big TAKE button -> it replaces the
-  weapon in hand, the old one is left there (`AWeaponPickup`). AIM toggles zoom. Player walks 770 cm/s (as fast as the spear creature runs), 240 health.
+  weapon in hand, the old one is left there (`AWeaponPickup`; each shines a column of light while the player is 15 m+ away).
+  Also there: the WALL GUN (`EWeapon::WallGun`, `WallRules`): each shot flies a white brick to where it lands and a white
+  brick wall (5.5 x 3 m, `AWallBlock`, brick texture drawn at run time) rises there; max 10, the oldest crumbles.
+  Shots: glowing tracers fly muzzle -> impact, then a splash by surface (dirt / water / blood / sparks / dust in the
+  wall's colour; `AShotEffects`, pooled primitives, no particle assets); muzzle fire = cone flames. AIM toggles zoom. Player walks 770 cm/s (as fast as the spear creature runs), 240 health.
+- **Sound**: all synthesised in code, no sound assets (`Audio/SoundSynth`, `Player/Footsteps`, played by `AGameAudio`
+  through procedural sound waves): cartoon gun shots, footsteps (grass / floor / dirt), bullet impacts (flesh / dirt /
+  wall / water / glass), dying yells (giants much deeper), hurt grunts (giants only below 40% health or >10% in one hit),
+  snake hiss. A snake also climbs out of the lake every 2 min while the player is on the ground (`FLakeSnakeClock`);
+  giants 7 m+ wade across the lake; flyers climb over trees they bump into.
 - Controls: floating left stick, drag to look, FIRE (drag also aims) / JUMP / R / SWAP / AIM buttons, TAKE when near a
   weapon; WASD+mouse (Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
   Quaternius "Stylized Nature MegaKit" (CC0, `SourceArt/ThirdParty/quaternius/*.glb` in LFS -> `tools/art/thirdparty_trees.py`:

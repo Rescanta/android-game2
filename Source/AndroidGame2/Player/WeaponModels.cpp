@@ -12,10 +12,11 @@ FWeaponModelKit FWeaponModelKit::Load(UObject* Outer)
 	K.Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 	K.Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	K.Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	K.Cone = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
 	K.Metal = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_GunMetal.MI_GunMetal"));
 	K.Wood = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_GunWood.MI_GunWood"));
 	K.Flash = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_MuzzleFlash.MI_MuzzleFlash"));
-	K.Glow = K.Red = K.RedGlow = K.Flash;
+	K.Glow = K.Red = K.RedGlow = K.FireCore = K.FireOuter = K.White = K.Orange = K.Flash;
 	if (UMaterialInterface* Emissive = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Emissive.M_Emissive")))
 	{
 		auto Make = [&](const FLinearColor& Color)
@@ -27,6 +28,10 @@ FWeaponModelKit FWeaponModelKit::Load(UObject* Outer)
 		K.Glow = Make(FLinearColor(2.5f, 6.f, 18.f, 1.f));
 		K.Red = Make(FLinearColor(0.55f, 0.02f, 0.015f, 1.f));
 		K.RedGlow = Make(FLinearColor(16.f, 1.2f, 0.5f, 1.f));
+		K.FireCore = Make(FLinearColor(20.f, 15.f, 6.f, 1.f));
+		K.FireOuter = Make(FLinearColor(14.f, 4.5f, 0.6f, 1.f));
+		K.White = Make(FLinearColor(0.95f, 0.94f, 0.92f, 1.f));
+		K.Orange = Make(FLinearColor(1.1f, 0.38f, 0.04f, 1.f));
 	}
 	return K;
 }
@@ -60,6 +65,7 @@ FVector MuzzleOffset(EWeapon Weapon)
 	case EWeapon::Knife: return FVector(28, 0, 0.5f);
 	case EWeapon::Sniper: return FVector(66, 0, 2.f);
 	case EWeapon::Blaster: return FVector(15, 0, 2.f);
+	case EWeapon::WallGun: return FVector(43, 0, 2.f);
 	default: return FVector(19, 0, 2.3f);
 	}
 }
@@ -73,6 +79,7 @@ FVector ViewOffset(EWeapon Weapon)
 	case EWeapon::Knife: return FVector(-6, -2, -3);
 	case EWeapon::Sniper: return FVector(-16, 0, -2.5f);
 	case EWeapon::Blaster: return FVector(2, 0, 0);
+	case EWeapon::WallGun: return FVector(-14, 1, -4);
 	default: return FVector::ZeroVector;
 	}
 }
@@ -171,6 +178,26 @@ void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit&
 		AddPart(O, R, K.Cube, Metal, FVector(5, 0, -0.2f), FVector(11, 2.8f, 1.2f));                     // dark frame
 		AddPart(O, R, K.Cube, K.Red, FVector(-1, 0, -4.8f), FVector(4, 3, 8.5f), FRotator(-14, 0, 0));   // grip
 		AddPart(O, R, K.Cube, Metal, FVector(2.8f, 0, -2.4f), FVector(4, 1, 0.7f));                      // trigger guard
+		break;
+	case EWeapon::WallGun:
+		// Big chunky launcher: boxy body, wide square barrel, a stack of white bricks loaded on top, orange stripes.
+		AddPart(O, R, K.Cube, Metal, FVector(8, 0, 2), FVector(34, 10, 10));                               // body
+		AddPart(O, R, K.Cube, Metal, FVector(33, 0, 2), FVector(18, 8, 8));                                // barrel
+		AddPart(O, R, K.Cube, Metal, FVector(42, 0, 2), FVector(3, 11, 11));                               // muzzle frame
+		AddPart(O, R, K.Cube, K.White, FVector(41, 0, 2), FVector(2, 6.5f, 4));                            // brick in the bore
+		for (int32 i = 0; i < 3; ++i)
+		{
+			AddPart(O, R, K.Cube, K.White, FVector(2 + i * 8.5f, 0, 8.6f), FVector(8, 5, 3.2f));         // loaded bricks
+		}
+		AddPart(O, R, K.Cube, Metal, FVector(10, 0, 7), FVector(30, 7, 0.6f));                             // brick rail
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			AddPart(O, R, K.Cube, K.Orange, FVector(8, Side * 5.1f, 2), FVector(26, 0.3f, 2.2f));         // stripes
+		}
+		AddPart(O, R, K.Cube, Wood, FVector(-1, 0, -6.5f), FVector(4.6f, 3.6f, 10), FRotator(-14, 0, 0)); // grip
+		AddPart(O, R, K.Cube, Wood, FVector(24, 0, -5.5f), FVector(4, 3.4f, 8), FRotator(8, 0, 0));       // front grip
+		AddPart(O, R, K.Cube, Metal, FVector(3, 0, -3.8f), FVector(6, 1.2f, 0.8f));                       // trigger guard
+		AddPart(O, R, K.Cube, Metal, FVector(-13, 0, 1), FVector(10, 6, 8));                               // back end
 		break;
 	default:
 		break;

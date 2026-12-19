@@ -60,6 +60,7 @@ void AEnemyCreature::SetKind(EEnemyKind NewKind, float GiantHeightMetres)
 	{
 		const float Metres = FMath::Clamp(GiantHeightMetres, SpawnRules::GiantMinHeight, SpawnRules::GiantMaxHeight);
 		BodyScale = Metres * 100.f / HeightCm;
+		GiantMetres = Metres;
 		MaxHealth = Health = SpawnRules::GiantHealth(Metres);
 		GetCapsuleComponent()->SetCapsuleSize(36.f * BodyScale, 90.f * BodyScale, false);
 		Move->MaxStepHeight = 45.f * BodyScale;
@@ -822,7 +823,9 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 		Animate(DeltaSeconds);
 		return;
 	}
-	UpdateSense(DeltaSeconds, 75.f * BodyScale, Kind == EEnemyKind::Flyer);
+	// Flyers go straight over the lake; giants of 7 m+ wade straight through it; the rest walk round.
+	const bool bStraight = Kind == EEnemyKind::Flyer || (Kind == EEnemyKind::Giant && SpawnRules::GiantWadesLake(GiantMetres));
+	UpdateSense(DeltaSeconds, 75.f * BodyScale, bStraight);
 	FlinchTime = FMath::Max(0.f, FlinchTime - DeltaSeconds);
 	const FEnemySense In = SensePlayer();
 	switch (Kind)
@@ -940,6 +943,24 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& In)
 			Dir.Z = FMath::Max(Dir.Z, 0.f) * 1.5f;
 		}
 		Dir += Across;
+		// Flying into trees or the house (it heads straight for the player)? Climb up and over them.
+		if (FlinchTime <= 0.f && GetVelocity().Size2D() < FFlyerBrain::FlySpeed * 0.3f)
+		{
+			FlyerBlocked += DeltaSeconds;
+			if (FlyerBlocked > 0.3f)
+			{
+				FlyerClimbOver = 1.2f;
+			}
+		}
+		else
+		{
+			FlyerBlocked = 0.f;
+		}
+	}
+	FlyerClimbOver = FMath::Max(0.f, FlyerClimbOver - DeltaSeconds);
+	if (FlyerClimbOver > 0.f && !Out.bDive)
+	{
+		Dir.Z = 1.f;
 	}
 	if (FlinchTime <= 0.f && !Dir.IsNearlyZero())
 	{

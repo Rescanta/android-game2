@@ -58,6 +58,9 @@ namespace SpawnRules
 		const float A = FMath::Clamp((HeightMetres - GiantMinHeight) / (GiantMaxHeight - GiantMinHeight), 0.f, 1.f);
 		return SpearCreatureHealth * FMath::Lerp(20.f, 55.f, A);
 	}
+	/** Giants this tall (metres) or taller wade straight across the lake (it is ~4 m deep) instead of walking round. */
+	constexpr float GiantWadeMinHeight = 7.f;
+	inline bool GiantWadesLake(float HeightMetres) { return HeightMetres >= GiantWadeMinHeight; }
 	/** Each flyer keeps its own height above the ground / water: random, 4 to 22 m. */
 	constexpr float FlyMinHeight = 4.f;
 	constexpr float FlyMaxHeight = 22.f;
@@ -122,4 +125,30 @@ namespace SpawnRules
 
 	/** True if P is a valid spawn: inside the boundary but in the forest band, far enough and not in view. */
 	ANDROIDGAME2_API bool IsValidSpawn(const FLakeTerrain& Terrain, const FVector2D& P, const FVector2D& PlayerXY, const FVector2D& PlayerForward);
+
+	/** Besides the forest spawns, a snake climbs out of the lake every 2 minutes - but only while the player stands on
+	 *  the ground (not swimming, jumping or falling); otherwise it waits for that. */
+	struct FLakeSnakeClock
+	{
+		static constexpr float Interval = 120.f;
+		float Time = 0.f;
+		bool Tick(float DeltaSeconds, bool bPlayerOnGround)
+		{
+			Time = FMath::Min(Time + DeltaSeconds, Interval);
+			if (Time >= Interval && bPlayerOnGround)
+			{
+				Time = 0.f;
+				return true;
+			}
+			return false;
+		}
+	};
+	/** Where it comes up: this far out in the water (metres) from the shore point nearest the player (map metres). */
+	constexpr float LakeSnakeOffshore = 6.f;
+	inline FVector2D LakeSnakeSpawn(const FLakeTerrain& Terrain, const FVector2D& PlayerXY)
+	{
+		float Theta = 0.f;
+		Terrain.ShoreDistance(PlayerXY.X, PlayerXY.Y, &Theta);
+		return Terrain.PointAt(Theta, -LakeSnakeOffshore);
+	}
 }

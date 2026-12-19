@@ -15,12 +15,17 @@ struct ANDROIDGAME2_API FWeaponModelKit
 	UStaticMesh* Cube = nullptr;
 	UStaticMesh* Cyl = nullptr;
 	UStaticMesh* Sphere = nullptr;
+	UStaticMesh* Cone = nullptr;
 	UMaterialInterface* Metal = nullptr;
 	UMaterialInterface* Wood = nullptr;
 	UMaterialInterface* Flash = nullptr;
 	UMaterialInterface* Glow = nullptr;  // electric blue-white (shock gun)
 	UMaterialInterface* Red = nullptr;   // flat red paint (blaster)
 	UMaterialInterface* RedGlow = nullptr; // bright red glow (blaster core, its blast)
+	UMaterialInterface* FireCore = nullptr;  // muzzle fire: white-hot centre...
+	UMaterialInterface* FireOuter = nullptr; // ...orange flames round it
+	UMaterialInterface* White = nullptr;     // wall gun: the white bricks it is loaded with
+	UMaterialInterface* Orange = nullptr;    // wall gun: hazard stripes
 
 	/** Loads the assets; Glow is a dynamic instance owned by Outer. */
 	static FWeaponModelKit Load(UObject* Outer);

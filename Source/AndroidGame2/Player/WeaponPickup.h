@@ -43,6 +43,11 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> Disc;
 
+	/** Light shining up from the spot (1 m across, 1.5 m tall) so it can be found from afar: thin glowing rays round
+	 *  a brighter centre beam. Shown while the player is further than PickupRules::BeaconDistance away. */
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> Beacon;
+
 	EWeapon Weapon = EWeapon::Sniper;
 	float Age = 0.f;
 };

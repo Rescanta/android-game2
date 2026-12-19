@@ -11,6 +11,7 @@ enum class EWeapon : uint8
 	Knife,
 	Sniper,  // not carried at the start: lies on the ground near the spawn point
 	Blaster, // small red handgun (also near the spawn): explosive blast that knocks the shooter back ~5 m
+	WallGun, // big gun (also near the spawn): each shot raises a white brick wall where it lands (WallRules)
 	Count
 };
 
@@ -31,6 +32,7 @@ struct ANDROIDGAME2_API FWeaponSpec
 	float BlastRadiusCm = 0.f;  // blaster: explosion at the impact point...
 	float BlastDamage = 0.f;    // ...hurting every creature within the radius
 	float KnockbackSpeed = 0.f; // blaster: launches the shooter opposite to the aim (cm/s)
+	bool bBuildsWall = false;   // wall gun: no damage, raises a brick wall where the shot lands
 
 	/** Launch velocity that pushes the shooter away from where they aim (straight up when aiming down). Horizontal
 	 *  shots get a little lift so the player leaves the ground and actually flies back. */
@@ -104,8 +106,35 @@ namespace PickupRules
 {
 	/** How close (cm, 2D) the player must be for the TAKE button to appear. */
 	constexpr float TakeRadius = 260.f;
+	/** A pick-up shines a column of light (BeaconHeight tall, BeaconDiameter across) while the player is further away
+	 *  than this (cm), so it can be found again. */
+	constexpr float BeaconDistance = 1500.f;
+	constexpr float BeaconHeight = 150.f;
+	constexpr float BeaconDiameter = 100.f;
+	inline bool ShowBeacon(const FVector& Player, const FVector& Pickup)
+	{
+		return FVector::DistSquared2D(Player, Pickup) > BeaconDistance * BeaconDistance;
+	}
 	inline bool InReach(const FVector& Player, const FVector& Pickup)
 	{
 		return FVector::DistSquared2D(Player, Pickup) <= TakeRadius * TakeRadius && FMath::Abs(Player.Z - Pickup.Z) < 250.f;
 	}
+}
+
+/** Wall gun: where its brick wall goes (plain C++, unit tested). */
+namespace WallRules
+{
+	constexpr float WidthCm = 550.f;
+	constexpr float HeightCm = 300.f;
+	constexpr float ThicknessCm = 40.f;
+	/** Walls standing at once; the oldest crumbles when a new one goes up. */
+	constexpr int32 MaxWalls = 10;
+	/** Never closer than this to the shooter (2D, cm), so the wall can't box the player in. */
+	constexpr float MinDistanceCm = 220.f;
+	/** Seconds the wall takes to rise out of the ground. */
+	constexpr float RiseTime = 0.3f;
+
+	/** Where the wall stands (its bottom centre, Z = Target.Z) and its yaw (degrees): across the line from the shooter,
+	 *  its face towards them. Target = where the shot landed. */
+	ANDROIDGAME2_API FVector Placement(const FVector& Shooter, const FVector& Target, float& OutYawDegrees);
 }

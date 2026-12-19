@@ -1,5 +1,7 @@
 #include "Enemy/SnakeEnemy.h"
 
+#include "Audio/GameAudio.h"
+
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -203,6 +205,18 @@ void ASnakeEnemy::Tick(float DeltaSeconds)
 	const FEnemySense In = SensePlayer();
 	const FSnakeBrain::FOutput Out = Brain.Update(DeltaSeconds, In);
 	UCharacterMovementComponent* Move = GetCharacterMovement();
+	HissTimer -= DeltaSeconds;
+	const bool bRearing = Brain.State == FSnakeBrain::EState::Coil && LastState != FSnakeBrain::EState::Coil;
+	const bool bNear = In.bPlayerAlive && In.DistanceToPlayer < 2500.f && HissTimer <= 0.f;
+	if (bRearing || bNear)
+	{
+		HissTimer = FMath::FRandRange(4.f, 7.f);
+		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		{
+			Audio->PlayHiss(GetAimPoint());
+		}
+	}
+	LastState = Brain.State;
 	if (Brain.State == FSnakeBrain::EState::Lunge)
 	{
 		// The whole body surges forward at the player (the segments follow the head's path).

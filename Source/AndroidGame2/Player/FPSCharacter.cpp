@@ -1,6 +1,10 @@
 #include "Player/FPSCharacter.h"
 
 #include "Camera/CameraComponent.h"
+#include "Audio/GameAudio.h"
+#include "Player/Footsteps.h"
+#include "Player/ShotEffects.h"
+#include "Player/WallBlock.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
@@ -81,8 +85,26 @@ void AFPSCharacter::BuildViewModel()
 		WeaponRoots.Add(Root);
 	}
 
-	MuzzleFlash = WeaponModels::AddPart(this, GunRoot, Kit.Sphere, Kit.Flash, FVector(19, 0, 2.3f), FVector(6, 6, 6));
-	MuzzleFlash->SetVisibility(false);
+	// Muzzle fire: white-hot core, a long flame forward and four petals flaring out (sized/animated per shot).
+	FireRoot = NewObject<USceneComponent>(this);
+	FireRoot->SetupAttachment(GunRoot);
+	FireRoot->RegisterComponent();
+	FireCoreMat = Kit.FireCore;
+	FireOuterMat = Kit.FireOuter;
+	FireParts.Reset();
+	UStaticMesh* FlameMesh = Kit.Cone ? Kit.Cone : Kit.Sphere;
+	FireParts.Add(WeaponModels::AddPart(this, FireRoot, Kit.Sphere, Kit.FireCore, FVector::ZeroVector, FVector(1, 1, 1)));
+	FireParts.Add(WeaponModels::AddPart(this, FireRoot, FlameMesh, Kit.FireOuter, FVector::ZeroVector, FVector(1, 1, 1)));
+	FireParts.Add(WeaponModels::AddPart(this, FireRoot, FlameMesh, Kit.FireCore, FVector::ZeroVector, FVector(1, 1, 1)));
+	for (int32 i = 0; i < 4; ++i)
+	{
+		FireParts.Add(WeaponModels::AddPart(this, FireRoot, FlameMesh, Kit.FireOuter, FVector::ZeroVector, FVector(1, 1, 1)));
+	}
+	FireJitter.SetNum(FireParts.Num());
+	for (UStaticMeshComponent* P : FireParts)
+	{
+		P->SetVisibility(false);
+	}
 	BlueBoltMat = Kit.Glow;
 	RedBoltMat = Kit.RedGlow;
 	ImpactFlash = WeaponModels::AddPart(this, GetRootComponent(), Kit.Sphere, Kit.RedGlow, FVector::ZeroVector, FVector(1, 1, 1));
@@ -116,9 +138,9 @@ void AFPSCharacter::ShowWeapon()
 			WeaponRoots[i]->SetVisibility(bShow, true);
 		}
 	}
-	if (MuzzleFlash)
+	if (FireRoot)
 	{
-		MuzzleFlash->SetRelativeLocation(WeaponModels::ViewOffset(Cur) + WeaponModels::MuzzleOffset(Cur));
+		FireRoot->SetRelativeLocation(WeaponModels::ViewOffset(Cur) + WeaponModels::MuzzleOffset(Cur));
 	}
 }
 
@@ -181,6 +203,21 @@ bool AFPSCharacter::TakePickup()
 	P->SetWeapon(Dropped);
 	OnWeaponChanged();
 	return true;
+}
+
+void AFPSCharacter::FireForShots(EWeapon Weapon)
+{
+	if (Arsenal.GetCurrent() != Weapon)
+	{
+		Arsenal.TakeWeapon(Weapon);
+		OnWeaponChanged();
+		SwitchDip = 0.f;
+	}
+	if (Controller && Camera)
+	{
+		Camera->SetWorldRotation(Controller->GetControlRotation()); // the view was just turned: aim with it now
+	}
+	FireShot();
 }
 
 void AFPSCharacter::Move(const FVector2D& Input)
@@ -255,11 +292,8 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 
 	HurtFlash = FMath::Max(0.f, HurtFlash - DeltaSeconds * 1.5f);
 	HitMarker = FMath::Max(0.f, HitMarker - DeltaSeconds * 4.f);
-	FlashTime -= DeltaSeconds;
-	if (MuzzleFlash)
-	{
-		MuzzleFlash->SetVisibility(FlashTime > 0.f);
-	}
+	UpdateMuzzleFire(DeltaSeconds);
+	UpdateFootsteps(DeltaSeconds);
 
 	// View model: recoil kick, reload dip, switch dip, knife thrust, walk bob.
 	Recoil = FMath::FInterpTo(Recoil, 0.f, DeltaSeconds, 12.f);
@@ -290,6 +324,10 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 void AFPSCharacter::FireShot()
 {
 	const FWeaponSpec& Spec = Arsenal.GetSpec();
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+	{
+		Audio->PlayGunShot(Arsenal.GetCurrent());
+	}
 	switch (Arsenal.GetCurrent())
 	{
 	case EWeapon::Shock:
@@ -298,8 +336,14 @@ void AFPSCharacter::FireShot()
 		break;
 	case EWeapon::Blaster:
 		Recoil = 1.f;
-		FlashTime = 0.08f;
+		StartMuzzleFire(0.12f, 1.5f);
 		FireBlast(Spec);
+		break;
+	case EWeapon::WallGun:
+		Recoil = 1.f;
+		StartMuzzleFire(0.14f, 2.2f);
+		Look(FVector2D(FMath::FRandRange(-0.3f, 0.3f), 1.4f));
+		FireWall(Spec);
 		break;
 	case EWeapon::Knife:
 		KnifeSwing = 1.f;
@@ -307,19 +351,19 @@ void AFPSCharacter::FireShot()
 		break;
 	case EWeapon::Sniper:
 		Recoil = 1.f;
-		FlashTime = 0.06f;
+		StartMuzzleFire(0.11f, 1.9f);
 		Look(FVector2D(FMath::FRandRange(-0.2f, 0.2f), IsScoped() ? 0.6f : 1.6f));
 		FireTraces(Spec);
 		break;
 	case EWeapon::Shotgun:
 		Recoil = 1.f;
-		FlashTime = 0.07f;
+		StartMuzzleFire(0.12f, 2.1f);
 		Look(FVector2D(FMath::FRandRange(-0.3f, 0.3f), 1.1f));
 		FireTraces(Spec);
 		break;
 	default:
 		Recoil = 1.f;
-		FlashTime = 0.05f;
+		StartMuzzleFire(0.09f, 1.f);
 		Look(FVector2D(FMath::FRandRange(-0.15f, 0.15f), 0.35f));
 		FireTraces(Spec);
 		break;
@@ -353,6 +397,13 @@ void AFPSCharacter::FireTraces(const FWeaponSpec& Spec)
 		if (GetWorld()->SweepSingleByChannel(Hit, Start, Start + Aim * Spec.RangeCm, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(22.f), Params))
 		{
 			DealPointDamage(Hit, Spec.Damage, Aim);
+			if (AShotEffects* Fx = Effects())
+			{
+				FVector End;
+				FImpactInfo Impact = AShotEffects::Classify(GetWorld(), Hit, true, Start, Hit.ImpactPoint, End);
+				Impact.Scale = 0.7f;
+				Fx->SpawnImpact(Impact);
+			}
 		}
 		return;
 	}
@@ -363,13 +414,25 @@ void AFPSCharacter::FireTraces(const FWeaponSpec& Spec)
 		SpreadDeg += 4.f;
 	}
 	const float Spread = FMath::DegreesToRadians(SpreadDeg);
+	AShotEffects* Fx = Effects();
+	const FVector Muzzle = MuzzleWorld();
 	for (int32 i = 0; i < Spec.Pellets; ++i)
 	{
 		const FVector Dir = Spread > 0.f ? FMath::VRandCone(Aim, Spread) : Aim;
+		const FVector TraceEnd = Start + Dir * Spec.RangeCm;
 		FHitResult Hit;
-		if (GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + Dir * Spec.RangeCm, ECC_Visibility, Params))
+		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, TraceEnd, ECC_Visibility, Params);
+		if (bHit)
 		{
 			DealPointDamage(Hit, Spec.Damage, Dir);
+		}
+		// A visible bullet flying to where it landed (the damage is already done), then the splash there.
+		if (Fx)
+		{
+			FVector End;
+			FImpactInfo Impact = AShotEffects::Classify(GetWorld(), Hit, bHit, Start, TraceEnd, End);
+			Impact.Scale = Spec.Pellets > 1 ? 0.7f : (Spec.bScope ? 1.4f : 1.f);
+			Fx->FireTracer(Muzzle, bHit ? End : FMath::Lerp(Start, End, 0.35f), Impact);
 		}
 	}
 }
@@ -411,6 +474,18 @@ void AFPSCharacter::FireShock(const FWeaponSpec& Spec)
 		{
 			BoltEnds.Add(Target);
 		}
+		if (AShotEffects* Fx = Effects())
+		{
+			FImpactInfo Zap;
+			Zap.Kind = EImpactKind::Blood;
+			Zap.Color = FLinearColor(0.45f, 0.01f, 0.01f);
+			Zap.Point = Target;
+			Zap.Normal = -Aim;
+			Fx->SpawnImpact(Zap);
+			Zap.Kind = EImpactKind::Sparks;
+			Zap.Color = FLinearColor(2.5f, 6.f, 18.f);
+			Fx->SpawnImpact(Zap);
+		}
 	}
 	const float Cone = FMath::DegreesToRadians(Spec.ConeHalfAngleDegrees);
 	while (BoltEnds.Num() < 5)
@@ -420,6 +495,16 @@ void AFPSCharacter::FireShock(const FWeaponSpec& Spec)
 		FHitResult Hit;
 		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + Dir * Reach, ECC_Visibility, Params);
 		BoltEnds.Add(bHit ? Hit.ImpactPoint : Start + Dir * Reach);
+		if (bHit)
+		{
+			if (AShotEffects* Fx = Effects())
+			{
+				FVector End;
+				FImpactInfo Impact = AShotEffects::Classify(GetWorld(), Hit, true, Start, Hit.ImpactPoint, End);
+				Impact.Scale = 0.6f;
+				Fx->SpawnImpact(Impact);
+			}
+		}
 	}
 	BoltTime = BoltShowTime;
 }
@@ -445,10 +530,19 @@ void AFPSCharacter::FireBlast(const FWeaponSpec& Spec)
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerBlast), true, this);
 	FHitResult Hit;
 	FVector End = Start + Aim * Spec.RangeCm;
-	if (GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params))
+	const FVector TraceEnd = End;
+	const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
+	if (bHit)
 	{
 		End = Hit.ImpactPoint;
 		DealPointDamage(Hit, Spec.Damage, Aim);
+	}
+	if (AShotEffects* Fx = Effects())
+	{
+		FVector FxEnd;
+		FImpactInfo Impact = AShotEffects::Classify(GetWorld(), Hit, bHit, Start, TraceEnd, FxEnd);
+		Impact.Scale = 2.f;
+		Fx->SpawnImpact(Impact);
 	}
 	if (Spec.BlastRadiusCm > 0.f)
 	{
@@ -531,6 +625,170 @@ void AFPSCharacter::UpdateBolts(float DeltaSeconds)
 		{
 			BoltSegments[i]->SetVisibility(false);
 		}
+	}
+}
+
+AShotEffects* AFPSCharacter::Effects()
+{
+	if (!ShotFxActor.IsValid())
+	{
+		ShotFxActor = AShotEffects::Get(GetWorld());
+	}
+	return ShotFxActor.Get();
+}
+
+void AFPSCharacter::FireWall(const FWeaponSpec& Spec)
+{
+	// The shot flies to where the crosshair points (at most Range away); a white brick wall rises there, across the
+	// line of fire, facing the player.
+	const FVector Start = Camera->GetComponentLocation();
+	const FVector Aim = Camera->GetForwardVector();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerWall), true, this);
+	FHitResult Hit;
+	const FVector TraceEnd = Start + Aim * Spec.RangeCm;
+	const FVector Target = GetWorld()->LineTraceSingleByChannel(Hit, Start, TraceEnd, ECC_Visibility, Params) ? FVector(Hit.ImpactPoint) : TraceEnd;
+	float Yaw = 0.f;
+	FVector Base = WallRules::Placement(GetActorLocation(), Target, Yaw);
+	// Stand it on whatever is below (ground, floor, pier); in the lake it pokes out of the water.
+	FHitResult Floor;
+	FCollisionObjectQueryParams Statics(ECC_WorldStatic);
+	FCollisionQueryParams FloorParams(SCENE_QUERY_STAT(WallFloor), false, this);
+	const float TopZ = FMath::Max(Target.Z, GetActorLocation().Z) + 150.f;
+	if (GetWorld()->LineTraceSingleByObjectType(Floor, FVector(Base.X, Base.Y, TopZ), FVector(Base.X, Base.Y, TopZ - 6000.f), Statics, FloorParams))
+	{
+		Base.Z = Floor.ImpactPoint.Z;
+	}
+	else if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+	{
+		Base.Z = Lake->GetGroundZ(FVector2D(Base));
+	}
+	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+	{
+		if (Lake->IsOverWater(FVector2D(Base)))
+		{
+			Base.Z = FMath::Max(Base.Z, Lake->GetWaterZ() - 60.f);
+		}
+	}
+	const FVector Muzzle = MuzzleWorld();
+	const FVector Landing = Base + FVector(0, 0, 40.f);
+	float Delay = ShotFx::TracerFlightTime(FVector::Dist(Muzzle, Landing)) * 1.6f;
+	if (AShotEffects* Fx = Effects())
+	{
+		Fx->FireTracer(Muzzle, Landing, FImpactInfo(), true);
+	}
+	else
+	{
+		Delay = 0.f;
+	}
+	AWallBlock::Raise(GetWorld(), Base, Yaw, Delay);
+}
+
+void AFPSCharacter::StartMuzzleFire(float Seconds, float Size)
+{
+	FlashTime = FlashDuration = Seconds;
+	FlashSize = Size;
+	// New flicker for every shot: random flame lengths and a random turn of the petals.
+	for (FVector& J : FireJitter)
+	{
+		J = FVector(FMath::FRandRange(0.75f, 1.3f), FMath::FRandRange(0.8f, 1.2f), FMath::FRandRange(0.f, 360.f));
+	}
+	if (FireRoot)
+	{
+		FireRoot->SetRelativeRotation(FRotator(0.f, 0.f, FMath::FRandRange(0.f, 90.f)));
+	}
+}
+
+void AFPSCharacter::UpdateMuzzleFire(float DeltaSeconds)
+{
+	FlashTime -= DeltaSeconds;
+	const bool bShow = FlashTime > 0.f && !IsScoped() && FireParts.Num() == 7;
+	if (bShow)
+	{
+		// Bursts out at full size, then shrinks and flickers away.
+		const float T = 1.f - FlashTime / FMath::Max(FlashDuration, 0.01f);
+		const float F = (T < 0.2f ? 0.8f + T : 1.f - (T - 0.2f) * 0.9f) * FlashSize * FMath::FRandRange(0.9f, 1.1f);
+		auto Flame = [&](int32 Index, const FVector& Dir, float Length, float Width)
+		{
+			const float L = Length * F * FireJitter[Index].X;
+			const float W = Width * F * FireJitter[Index].Y;
+			UStaticMeshComponent* P = FireParts[Index];
+			// Cones point along +Z: turn them to Dir, base at the muzzle.
+			P->SetRelativeRotation(FRotationMatrix::MakeFromZ(Dir).Rotator());
+			P->SetRelativeLocation(Dir * L * 0.5f);
+			P->SetRelativeScale3D(FVector(W, W, L) / 100.f);
+		};
+		FireParts[0]->SetRelativeLocation(FVector(2.f * F, 0, 0));
+		// Close to the eye, so small in cm (a pistol flame is ~16 cm long), but bright and spiky.
+		FireParts[0]->SetRelativeScale3D(FVector(3.2f * F * FireJitter[0].X) / 100.f);
+		Flame(1, FVector::ForwardVector, 16.f, 4.5f);
+		Flame(2, FVector::ForwardVector, 10.f, 2.2f);
+		for (int32 i = 0; i < 4; ++i)
+		{
+			const float A = FMath::DegreesToRadians(90.f * i + 45.f);
+			const FVector Dir = FVector(1.f, 0.9f * FMath::Cos(A), 0.9f * FMath::Sin(A)).GetSafeNormal();
+			Flame(3 + i, Dir, 7.f, 2.2f);
+		}
+	}
+	for (UStaticMeshComponent* P : FireParts)
+	{
+		if (P->IsVisible() != bShow)
+		{
+			P->SetVisibility(bShow);
+		}
+	}
+}
+
+void AFPSCharacter::UpdateFootsteps(float DeltaSeconds)
+{
+	const bool bOnGround = !IsDead() && !bSwimming && GetCharacterMovement()->IsMovingOnGround();
+	if (bOnGround && !bWasOnGround && GetVelocity().Z < -250.f)
+	{
+		PlayFootstep(); // landing from a jump or a fall
+	}
+	if (!bOnGround && bWasOnGround)
+	{
+		StepDistance = 0.f;
+	}
+	bWasOnGround = bOnGround;
+	const float Speed = GetVelocity().Size2D();
+	if (!bOnGround || Speed < 60.f)
+	{
+		StepDistance = FMath::Min(StepDistance, Footsteps::StrideCm * 0.6f); // first step comes soon after starting off
+		return;
+	}
+	StepDistance += Speed * DeltaSeconds;
+	if (StepDistance >= Footsteps::StrideCm)
+	{
+		StepDistance -= Footsteps::StrideCm;
+		PlayFootstep();
+	}
+}
+
+void AFPSCharacter::PlayFootstep()
+{
+	// What is underfoot: the ground mesh (grass, or dirt on paths, the shore and the forest floor) or a hard floor.
+	const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(Footstep), false, this);
+	bool bTerrain = true;
+	FLinearColor Weights(0.f, 0.f, 0.f, 1.f);
+	if (GetWorld()->LineTraceSingleByChannel(Hit, GetActorLocation(), GetActorLocation() - FVector(0, 0, Half + 60.f), ECC_Visibility, Params))
+	{
+		const UPrimitiveComponent* Comp = Hit.GetComponent();
+		const UMaterialInterface* Mat = Comp ? Comp->GetMaterial(0) : nullptr;
+		bTerrain = Mat && Mat->GetName().Contains(TEXT("Terrain"));
+	}
+	if (bTerrain)
+	{
+		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+		{
+			const FVector2D Local = (FVector2D(GetActorLocation()) - FVector2D(Lake->GetActorLocation())) / 100.f;
+			Weights = Lake->GetTerrain().SurfaceWeights(Local.X, Local.Y);
+		}
+	}
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+	{
+		Audio->PlayFootstep(int32(Footsteps::SurfaceFor(bTerrain, Weights)));
 	}
 }
 
