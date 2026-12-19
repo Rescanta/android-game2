@@ -5,6 +5,7 @@
 #include "Player/Footsteps.h"
 #include "Player/ShotEffects.h"
 #include "Player/WallBlock.h"
+#include "Player/Explosives.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
@@ -21,8 +22,12 @@
 
 namespace
 {
-	const FVector HipPos(34.f, 13.f, -15.f);  // gun anchor in camera space when not aiming
-	const FVector AimPos(28.f, 0.f, -5.f);    // ... and when aiming down the sights (sights on the eye line)
+	// Gun anchor in camera space when not aiming, and when aiming down the sights (sights just under the eye line).
+	// The models are shown at WeaponModels::DisplayScale (2x), so they sit lower and further right than before.
+	const FVector HipPos(36.f, 17.f, -21.f);
+	const FVector AimPos(30.f, 0.f, -9.5f);
+	constexpr int32 MaxDamageArrows = 6;
+	constexpr float DamageArrowTime = 1.6f; // seconds a red arrow stays
 	constexpr float HipFov = 85.f;
 	constexpr int32 BoltPieces = 7;  // segments per lightning bolt
 	constexpr int32 MaxBolts = 9;
@@ -44,6 +49,7 @@ AFPSCharacter::AFPSCharacter()
 	GunRoot = CreateDefaultSubobject<USceneComponent>(TEXT("GunRoot"));
 	GunRoot->SetupAttachment(Camera);
 	GunRoot->SetRelativeLocation(HipPos);
+	GunRoot->SetRelativeScale3D(FVector(WeaponModels::DisplayScale));
 
 	bUseControllerRotationYaw = true;
 	bUseControllerRotationPitch = false;
@@ -80,6 +86,10 @@ void AFPSCharacter::BuildViewModel()
 		USceneComponent* Root = NewObject<USceneComponent>(this);
 		Root->SetupAttachment(GunRoot);
 		Root->SetRelativeLocation(WeaponModels::ViewOffset(EWeapon(i)));
+		if (FWeaponSpec::Get(EWeapon(i)).IsThrown())
+		{
+			Root->SetRelativeScale3D(FVector(0.6f)); // grenades / C4 / dynamite: hand-sized, not doubled like the guns
+		}
 		Root->RegisterComponent();
 		WeaponModels::Build(this, Root, EWeapon(i), Kit);
 		WeaponRoots.Add(Root);
@@ -129,7 +139,7 @@ void AFPSCharacter::BuildViewModel()
 void AFPSCharacter::ShowWeapon()
 {
 	const EWeapon Cur = Arsenal.GetCurrent();
-	const bool bHideForScope = IsScoped();
+	const bool bHideForScope = IsScoped() || (Arsenal.State().IsEmpty() && Arsenal.GetSpec().IsThrown());
 	for (int32 i = 0; i < WeaponRoots.Num(); ++i)
 	{
 		const bool bShow = i == int32(Cur) && !bHideForScope;
@@ -198,8 +208,26 @@ bool AFPSCharacter::TakePickup()
 	{
 		return false;
 	}
+	const EWeapon Weapon = P->GetWeapon();
+	if (const int32 Have = Arsenal.FindSlot(Weapon); Have != INDEX_NONE)
+	{
+		// Already carried: its ammo is filled up and the one on the ground is used up.
+		Arsenal.SetSlot(Have, Weapon);
+		P->Destroy();
+		OnWeaponChanged();
+		return true;
+	}
+	if (const int32 Free = Arsenal.FirstEmptySlot(); Free != INDEX_NONE)
+	{
+		// A free slot (a weapon was sold): it goes there and into the hand.
+		Arsenal.SetSlot(Free, Weapon);
+		Arsenal.SelectSlot(Free);
+		P->Destroy();
+		OnWeaponChanged();
+		return true;
+	}
 	// The pick-up replaces the weapon in hand; the old one is left lying in its place.
-	const EWeapon Dropped = Arsenal.TakeWeapon(P->GetWeapon());
+	const EWeapon Dropped = Arsenal.TakeWeapon(Weapon);
 	P->SetWeapon(Dropped);
 	OnWeaponChanged();
 	return true;
@@ -218,6 +246,76 @@ void AFPSCharacter::FireForShots(EWeapon Weapon)
 		Camera->SetWorldRotation(Controller->GetControlRotation()); // the view was just turned: aim with it now
 	}
 	FireShot();
+}
+
+void AFPSCharacter::DetonateC4()
+{
+	if (!IsDead())
+	{
+		AExplosive::DetonateAll(GetWorld());
+	}
+}
+
+void AFPSCharacter::ResetToSpawn(const FTransform& Spawn)
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	bSwimming = false;
+	Move->StopMovementImmediately();
+	Move->SetMovementMode(MOVE_Walking);
+	TeleportTo(Spawn.GetLocation(), Spawn.Rotator(), false, true);
+	if (Controller)
+	{
+		Controller->SetControlRotation(FRotator(0.f, Spawn.Rotator().Yaw, 0.f));
+	}
+	bWantsFire = false;
+	bAiming = false;
+	DamageArrows.Reset();
+}
+
+void AFPSCharacter::AddHealthBonus(float Amount, float Seconds)
+{
+	if (Amount <= 0.f)
+	{
+		return;
+	}
+	HealthBonuses.Add({ Amount, Seconds });
+	MaxHealth += Amount;
+	Health += Amount;
+}
+
+float AFPSCharacter::GetHealthBonusLeft() const
+{
+	float Left = 0.f;
+	for (const FHealthBonus& B : HealthBonuses)
+	{
+		Left = FMath::Max(Left, B.Left);
+	}
+	return Left;
+}
+
+void AFPSCharacter::UpdateCodes(float DeltaSeconds)
+{
+	InvincibleLeft = FMath::Max(0.f, InvincibleLeft - DeltaSeconds);
+	for (int32 i = HealthBonuses.Num() - 1; i >= 0; --i)
+	{
+		FHealthBonus& B = HealthBonuses[i];
+		B.Left -= DeltaSeconds;
+		if (B.Left <= 0.f)
+		{
+			// The bonus wears off: the max goes back down (health only drops if it is now over the max).
+			MaxHealth = FMath::Max(BaseMaxHealth, MaxHealth - B.Amount);
+			Health = FMath::Min(Health, MaxHealth);
+			HealthBonuses.RemoveAt(i);
+		}
+	}
+	for (int32 i = DamageArrows.Num() - 1; i >= 0; --i)
+	{
+		DamageArrows[i].Fresh -= DeltaSeconds / DamageArrowTime;
+		if (DamageArrows[i].Fresh <= 0.f)
+		{
+			DamageArrows.RemoveAt(i);
+		}
+	}
 }
 
 void AFPSCharacter::Move(const FVector2D& Input)
@@ -284,10 +382,17 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 		Move->MaxWalkSpeed = WalkSpeed * Stamina.SpeedFactor();
 	}
 
+	UpdateCodes(DeltaSeconds);
 	Arsenal.Tick(DeltaSeconds);
-	if (bWantsFire && !IsDead() && Arsenal.State().TryFire())
+	if (bWantsFire && !IsDead() && Arsenal.GetCurrent() != NoWeapon && Arsenal.State().TryFire())
 	{
 		FireShot();
+	}
+	// A thrown weapon used up (last grenade gone): the slot frees up, unless it was the only weapon.
+	if (Arsenal.GetSpec().IsThrown() && Arsenal.State().IsEmpty() && Arsenal.NumCarried() > 1)
+	{
+		Arsenal.ClearSlot(Arsenal.GetSlot());
+		OnWeaponChanged();
 	}
 	UpdateBolts(DeltaSeconds);
 	NearbyPickup = IsDead() ? nullptr : AWeaponPickup::FindInReach(GetWorld(), GetActorLocation());
@@ -351,6 +456,19 @@ void AFPSCharacter::FireShot()
 		StartMuzzleFire(0.12f, 1.5f);
 		FireBlast(Spec);
 		break;
+	case EWeapon::Rocket:
+		Recoil = 1.f;
+		StartMuzzleFire(0.16f, 2.4f);
+		Look(FVector2D(FMath::FRandRange(-0.4f, 0.4f), 2.2f));
+		FireExplosive(Spec);
+		break;
+	case EWeapon::C4:
+	case EWeapon::Grenade:
+	case EWeapon::LongGrenade:
+	case EWeapon::Dynamite:
+		SwitchDip = 1.f; // the arm swings down and brings the next one up
+		FireExplosive(Spec);
+		break;
 	case EWeapon::WallGun:
 		Recoil = 1.f;
 		StartMuzzleFire(0.14f, 2.2f);
@@ -408,7 +526,7 @@ void AFPSCharacter::FireTraces(const FWeaponSpec& Spec)
 		FHitResult Hit;
 		if (GetWorld()->SweepSingleByChannel(Hit, Start, Start + Aim * Spec.RangeCm, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(22.f), Params))
 		{
-			DealPointDamage(Hit, Spec.Damage, Aim);
+			DealPointDamage(Hit, Arsenal.Damage(), Aim);
 			if (AShotEffects* Fx = Effects())
 			{
 				FVector End;
@@ -436,7 +554,7 @@ void AFPSCharacter::FireTraces(const FWeaponSpec& Spec)
 		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, TraceEnd, ECC_Visibility, Params);
 		if (bHit)
 		{
-			DealPointDamage(Hit, Spec.Damage, Dir);
+			DealPointDamage(Hit, Arsenal.Damage(), Dir);
 		}
 		// A visible bullet flying to where it landed (the damage is already done), then the splash there.
 		if (Fx)
@@ -478,7 +596,7 @@ void AFPSCharacter::FireShock(const FWeaponSpec& Spec)
 		{
 			continue;
 		}
-		if (UGameplayStatics::ApplyDamage(Creature, Spec.Damage, Controller, this, UDamageType::StaticClass()) > 0.f)
+		if (UGameplayStatics::ApplyDamage(Creature, Arsenal.Damage(), Controller, this, UDamageType::StaticClass()) > 0.f)
 		{
 			HitMarker = 1.f;
 		}
@@ -547,7 +665,7 @@ void AFPSCharacter::FireBlast(const FWeaponSpec& Spec)
 	if (bHit)
 	{
 		End = Hit.ImpactPoint;
-		DealPointDamage(Hit, Spec.Damage, Aim);
+		DealPointDamage(Hit, Arsenal.Damage(), Aim);
 	}
 	if (AShotEffects* Fx = Effects())
 	{
@@ -559,7 +677,7 @@ void AFPSCharacter::FireBlast(const FWeaponSpec& Spec)
 	if (Spec.BlastRadiusCm > 0.f)
 	{
 		TArray<AActor*> Ignore = { this };
-		if (UGameplayStatics::ApplyRadialDamage(this, Spec.BlastDamage, End, Spec.BlastRadiusCm, UDamageType::StaticClass(), Ignore, this, Controller, true))
+		if (UGameplayStatics::ApplyRadialDamage(this, Arsenal.BlastDamage(), End, Spec.BlastRadiusCm, UDamageType::StaticClass(), Ignore, this, Controller, true))
 		{
 			HitMarker = 1.f;
 		}
@@ -695,6 +813,22 @@ void AFPSCharacter::FireWall(const FWeaponSpec& Spec)
 	AWallBlock::Raise(GetWorld(), Base, Yaw, Delay);
 }
 
+void AFPSCharacter::FireExplosive(const FWeaponSpec& Spec)
+{
+	// Rockets leave from the muzzle; everything else is thrown from the hand, a little to the right and below the eye.
+	const FVector Aim = Camera->GetForwardVector();
+	const FWeaponSpec& S = Arsenal.GetSpec();
+	const FVector From = S.IsThrown()
+		? Camera->GetComponentLocation() + Aim * 40.f + Camera->GetRightVector() * 12.f - FVector(0, 0, 8.f)
+		: MuzzleWorld() + Aim * 20.f;
+	FVector Velocity = ExplosiveRules::LaunchVelocity(Arsenal.GetCurrent(), Aim);
+	if (S.IsThrown())
+	{
+		Velocity += GetVelocity() * 0.6f; // running throws further
+	}
+	AExplosive::Launch(GetWorld(), Arsenal.GetCurrent(), From, Velocity, Arsenal.BlastDamage(), this);
+}
+
 void AFPSCharacter::StartMuzzleFire(float Seconds, float Size)
 {
 	FlashTime = FlashDuration = Seconds;
@@ -807,6 +941,25 @@ void AFPSCharacter::PlayFootstep()
 float AFPSCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
 	if (IsDead() || DamageAmount <= 0.f)
+	{
+		return 0.f;
+	}
+	// Red arrow on the HUD pointing where it came from (the thrown spear / arrow, or the creature itself).
+	const AActor* Source = DamageCauser ? DamageCauser : (EventInstigator ? EventInstigator->GetPawn() : nullptr);
+	if (Source && Source != this)
+	{
+		FVector From = Source->GetActorLocation();
+		if (const APawn* By = EventInstigator ? EventInstigator->GetPawn() : nullptr)
+		{
+			From = By->GetActorLocation(); // the shooter rather than the projectile
+		}
+		if (DamageArrows.Num() >= MaxDamageArrows)
+		{
+			DamageArrows.RemoveAt(0);
+		}
+		DamageArrows.Add({ From, 1.f });
+	}
+	if (IsInvincible())
 	{
 		return 0.f;
 	}

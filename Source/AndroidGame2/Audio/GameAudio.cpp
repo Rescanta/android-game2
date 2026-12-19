@@ -33,6 +33,7 @@ AGameAudio::AGameAudio()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.TickInterval = 0.05f;
+	PrimaryActorTick.bTickEvenWhenPaused = true; // menu sounds play while paused
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 }
 
@@ -93,9 +94,17 @@ void AGameAudio::EnsureSounds()
 	}
 	LastImpactTime.Init(-1.0, ImpactSounds.Num());
 	WallRiseSound = SoundSynth::WallRise();
+	for (int32 V = 0; V < 2; ++V)
+	{
+		RoarSounds.Add(SoundSynth::GiantRoar(V));
+		ExplosionSounds.Add(SoundSynth::Explosion(V));
+	}
+	ShopSounds.Add(SoundSynth::CoinsSell());
+	ShopSounds.Add(SoundSynth::CoinsPour());
+	ShopSounds.Add(SoundSynth::UpgradeDone());
 }
 
-void AGameAudio::Play(const TArray<int16>& Pcm, float Volume, bool bSpatial, const FVector& Where)
+void AGameAudio::Play(const TArray<int16>& Pcm, float Volume, bool bSpatial, const FVector& Where, float FalloffCm, bool bUi)
 {
 	Volume *= FGameSettings::Get().EffectiveSoundVolume();
 	if (Pcm.Num() == 0 || !GetWorld() || Volume <= 0.f)
@@ -115,7 +124,7 @@ void AGameAudio::Play(const TArray<int16>& Pcm, float Volume, bool bSpatial, con
 		}
 		Slots.SetNum(NumVoices);
 	}
-	const double Now = GetWorld()->GetTimeSeconds();
+	const double Now = GetWorld()->GetRealTimeSeconds();
 	// A free voice, or else the one that started longest ago.
 	int32 Index = NextVoice;
 	for (int32 k = 0; k < Voices.Num(); ++k)
@@ -139,6 +148,7 @@ void AGameAudio::Play(const TArray<int16>& Pcm, float Volume, bool bSpatial, con
 
 	UAudioComponent* C = Voices[Index];
 	C->Stop();
+	C->bIsUISound = bUi;
 	C->bAllowSpatialization = bSpatial;
 	C->bOverrideAttenuation = bSpatial;
 	if (bSpatial)
@@ -149,7 +159,7 @@ void AGameAudio::Play(const TArray<int16>& Pcm, float Volume, bool bSpatial, con
 		A.bSpatialize = true;
 		A.AttenuationShape = EAttenuationShape::Sphere;
 		A.AttenuationShapeExtents = FVector(600.f, 0.f, 0.f);
-		A.FalloffDistance = 6000.f;
+		A.FalloffDistance = FalloffCm;
 		C->SetWorldLocation(Where);
 	}
 	C->SetVolumeMultiplier(Volume);
@@ -198,7 +208,7 @@ void AGameAudio::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	// Procedural waves would play silence for ever: stop each voice once its sound is over.
-	const double Now = GetWorld()->GetTimeSeconds();
+	const double Now = GetWorld()->GetRealTimeSeconds();
 	for (int32 i = 0; i < Voices.Num(); ++i)
 	{
 		if (Slots[i].EndTime > 0.0 && Slots[i].EndTime <= Now)
@@ -273,4 +283,26 @@ void AGameAudio::PlayHiss(const FVector& Where)
 {
 	EnsureSounds();
 	Play(HissSounds[FMath::RandRange(0, HissSounds.Num() - 1)], 0.8f, true, Where);
+}
+
+void AGameAudio::PlayRoar(const FVector& Where)
+{
+	EnsureSounds();
+	// Falls off over 700 m: the map is ~600 m across, so it is heard everywhere, louder near the giant.
+	Play(RoarSounds[FMath::RandRange(0, RoarSounds.Num() - 1)], 1.6f, true, Where, 70000.f);
+}
+
+void AGameAudio::PlayExplosion(const FVector& Where, float RadiusCm)
+{
+	EnsureSounds();
+	Play(ExplosionSounds[FMath::RandRange(0, ExplosionSounds.Num() - 1)], FMath::Clamp(RadiusCm / 500.f, 0.8f, 1.5f), true, Where, 25000.f);
+}
+
+void AGameAudio::PlayShop(EShopSound Sound)
+{
+	EnsureSounds();
+	if (ShopSounds.IsValidIndex(int32(Sound)))
+	{
+		Play(ShopSounds[int32(Sound)], 0.9f, false, FVector::ZeroVector, 6000.f, true);
+	}
 }

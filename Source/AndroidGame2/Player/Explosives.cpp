@@ -1,0 +1,303 @@
+#include "Player/Explosives.h"
+
+#include "Audio/GameAudio.h"
+#include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
+#include "Player/FPSCharacter.h"
+#include "Player/ShotEffects.h"
+#include "Player/WeaponModels.h"
+#include "World/LakeWorld.h"
+
+FVector ExplosiveRules::LaunchVelocity(EWeapon Kind, const FVector& Aim)
+{
+	const FWeaponSpec& S = FWeaponSpec::Get(Kind);
+	const FVector Dir = Aim.GetSafeNormal();
+	if (!S.IsThrown())
+	{
+		return Dir * S.ProjectileSpeed;
+	}
+	// Thrown by hand: along the aim plus a little lift, so a level throw lobs forward.
+	return Dir * S.ProjectileSpeed + FVector(0, 0, S.ProjectileSpeed * 0.22f);
+}
+
+FVector ExplosiveRules::Bounce(const FVector& Velocity, const FVector& N)
+{
+	const FVector Normal = N.GetSafeNormal();
+	const float Into = FVector::DotProduct(Velocity, Normal);
+	const FVector Along = Velocity - Into * Normal;
+	return Along * BounceKeep - Into * Normal * BounceKeep * 0.6f;
+}
+
+float ExplosiveRules::DamageAt(float Damage, float Radius, float Distance)
+{
+	if (Distance > Radius)
+	{
+		return 0.f;
+	}
+	const float T = FMath::Clamp((Distance / FMath::Max(Radius, 1.f) - 0.5f) / 0.5f, 0.f, 1.f);
+	return Damage * FMath::Lerp(1.f, 0.4f, T);
+}
+
+AExplosive::AExplosive()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
+}
+
+AExplosive* AExplosive::Launch(UWorld* World, EWeapon Kind, const FVector& From, const FVector& Velocity, float Damage, AActor* Thrower)
+{
+	if (!World)
+	{
+		return nullptr;
+	}
+	FActorSpawnParameters P;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AExplosive* E = World->SpawnActor<AExplosive>(AExplosive::StaticClass(), FTransform(Velocity.Rotation(), From), P);
+	if (!E)
+	{
+		return nullptr;
+	}
+	const FWeaponSpec& S = FWeaponSpec::Get(Kind);
+	E->Kind = Kind;
+	E->Velocity = Velocity;
+	E->Damage = Damage;
+	E->Radius = S.BlastRadiusCm;
+	E->Fuse = S.FuseSeconds;
+	E->Thrower = Thrower;
+	E->Spin = FRotator(FMath::FRandRange(-500.f, -300.f), FMath::FRandRange(-90.f, 90.f), FMath::FRandRange(-200.f, 200.f));
+	E->Build();
+	return E;
+}
+
+void AExplosive::Build()
+{
+	const FWeaponModelKit Kit = FWeaponModelKit::Load(this);
+	Model = NewObject<USceneComponent>(this);
+	Model->SetupAttachment(GetRootComponent());
+	Model->RegisterComponent();
+	if (Kind == EWeapon::Rocket)
+	{
+		WeaponModels::BuildRocket(this, Model, Kit);
+		Model->SetRelativeScale3D(FVector(1.6f));
+	}
+	else
+	{
+		// The thing itself, as seen in the hand (and as big).
+		USceneComponent* Inner = NewObject<USceneComponent>(this);
+		Inner->SetupAttachment(Model);
+		Inner->SetRelativeLocation(-WeaponModels::MuzzleOffset(Kind) * 0.5f);
+		Inner->RegisterComponent();
+		WeaponModels::Build(this, Inner, Kind, Kit);
+		Model->SetRelativeScale3D(FVector(WeaponModels::DisplayScale));
+	}
+}
+
+int32 AExplosive::CountC4(const UWorld* World)
+{
+	int32 N = 0;
+	if (World)
+	{
+		for (TActorIterator<AExplosive> It(World); It; ++It)
+		{
+			N += It->Kind == EWeapon::C4 && !It->bExploded && It->DetonateDelay < 0.f;
+		}
+	}
+	return N;
+}
+
+int32 AExplosive::DetonateAll(UWorld* World)
+{
+	int32 N = 0;
+	if (!World)
+	{
+		return 0;
+	}
+	for (TActorIterator<AExplosive> It(World); It; ++It)
+	{
+		if (It->Kind == EWeapon::C4 && !It->bExploded && It->DetonateDelay < 0.f)
+		{
+			It->DetonateDelay = 0.05f + 0.09f * N++; // a quick ripple of bangs
+		}
+	}
+	return N;
+}
+
+void AExplosive::Blast(UWorld* World, const FVector& Center, float BlastRadius, float BlastDamage, AActor* Causer, AController* Instigator)
+{
+	if (!World)
+	{
+		return;
+	}
+	TArray<AActor*> Ignore;
+	if (APawn* Player = UGameplayStatics::GetPlayerPawn(World, 0))
+	{
+		Ignore.Add(Player); // your own explosives never hurt you
+	}
+	const bool bHurt = UGameplayStatics::ApplyRadialDamageWithFalloff(World, BlastDamage, BlastDamage * 0.4f, Center, BlastRadius * 0.5f, BlastRadius, 1.f,
+		UDamageType::StaticClass(), Ignore, Causer, Instigator, ECC_Visibility);
+	if (bHurt)
+	{
+		if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(World, 0)))
+		{
+			Player->ShowHitMarker();
+		}
+	}
+	if (AShotEffects* Fx = AShotEffects::Get(World))
+	{
+		Fx->SpawnExplosion(Center, BlastRadius);
+	}
+	if (AGameAudio* Audio = AGameAudio::Get(World))
+	{
+		Audio->PlayExplosion(Center, BlastRadius);
+	}
+}
+
+void AExplosive::Explode()
+{
+	if (bExploded)
+	{
+		return;
+	}
+	bExploded = true;
+	AActor* By = Thrower.Get();
+	APawn* Pawn = Cast<APawn>(By);
+	Blast(GetWorld(), GetActorLocation(), Radius, Damage, By ? By : this, Pawn ? Pawn->GetController() : nullptr);
+	Destroy();
+}
+
+void AExplosive::Rest(const FHitResult& Hit)
+{
+	bResting = true;
+	Velocity = FVector::ZeroVector;
+	SetActorLocation(Hit.ImpactPoint + Hit.ImpactNormal * 4.f);
+	// C4 sticks flat on what it hit, and rides along if that moves (a creature).
+	if (Kind == EWeapon::C4)
+	{
+		SetActorRotation(FRotationMatrix::MakeFromZ(Hit.ImpactNormal).Rotator());
+		if (AActor* On = Hit.GetActor(); On && On->IsRootComponentMovable())
+		{
+			AttachToActor(On, FAttachmentTransformRules::KeepWorldTransform);
+		}
+	}
+	else
+	{
+		const FRotator R = GetActorRotation();
+		SetActorRotation(FRotator(0.f, R.Yaw, 90.f)); // lying on its side
+	}
+}
+
+void AExplosive::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	Age += DeltaSeconds;
+	if (DetonateDelay >= 0.f)
+	{
+		DetonateDelay -= DeltaSeconds;
+		if (DetonateDelay < 0.f)
+		{
+			Explode();
+		}
+		return;
+	}
+	if (Fuse > 0.f)
+	{
+		Fuse -= DeltaSeconds;
+		if (Fuse <= 0.f)
+		{
+			Explode();
+			return;
+		}
+	}
+	if (Kind == EWeapon::Rocket && Age > ExplosiveRules::RocketLife)
+	{
+		Explode();
+		return;
+	}
+	AShotEffects* Fx = AShotEffects::Get(GetWorld());
+	// Smoke behind a rocket, sparks off a burning fuse.
+	SmokeTime -= DeltaSeconds;
+	if (Fx && SmokeTime <= 0.f && (Kind == EWeapon::Rocket || Kind == EWeapon::Dynamite || (Kind != EWeapon::C4 && !bResting)))
+	{
+		SmokeTime = Kind == EWeapon::Rocket ? 0.025f : 0.08f;
+		if (Kind == EWeapon::Rocket && Age > 0.08f)
+		{
+			// Not right at the muzzle: puffs next to the eye would fill the screen.
+			Fx->SpawnPuff(GetActorLocation() - Velocity.GetSafeNormal() * 45.f, FLinearColor(0.75f, 0.73f, 0.7f), 14.f, 0.7f);
+		}
+		else if (Kind == EWeapon::Dynamite)
+		{
+			Fx->SpawnPuff(GetActorLocation() + FVector(0, 0, 12.f), FLinearColor(9.f, 4.f, 0.8f), 5.f, 0.25f);
+		}
+	}
+	if (bResting)
+	{
+		return;
+	}
+
+	const bool bRocket = Kind == EWeapon::Rocket;
+	FVector V = Velocity;
+	if (!bRocket)
+	{
+		V.Z -= ExplosiveRules::Gravity * DeltaSeconds;
+	}
+	// In the lake: slowed right down, sinks slowly.
+	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+	{
+		if (Lake->IsOverWater(FVector2D(GetActorLocation())) && GetActorLocation().Z < Lake->GetWaterZ())
+		{
+			if (bRocket)
+			{
+				Explode();
+				return;
+			}
+			V *= FMath::Exp(-4.f * DeltaSeconds);
+			V.Z = FMath::Max(V.Z, -120.f);
+		}
+	}
+	const FVector From = GetActorLocation();
+	const FVector To = From + V * DeltaSeconds;
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(Explosive), false, this);
+	if (AActor* By = Thrower.Get())
+	{
+		Params.AddIgnoredActor(By);
+	}
+	if (GetWorld()->SweepSingleByChannel(Hit, From, To, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(bRocket ? 10.f : 6.f), Params))
+	{
+		if (bRocket || Fuse == 0.f)
+		{
+			SetActorLocation(Hit.Location);
+			Explode();
+			return;
+		}
+		if (Kind == EWeapon::C4)
+		{
+			Rest(Hit);
+			return;
+		}
+		V = ExplosiveRules::Bounce(V, Hit.ImpactNormal);
+		SetActorLocation(Hit.Location + Hit.ImpactNormal * 2.f);
+		if (V.Size() < 90.f && Hit.ImpactNormal.Z > 0.6f)
+		{
+			Rest(Hit);
+			return;
+		}
+	}
+	else
+	{
+		SetActorLocation(To);
+	}
+	Velocity = V;
+	if (bRocket)
+	{
+		SetActorRotation(V.Rotation());
+	}
+	else
+	{
+		AddActorLocalRotation(Spin * DeltaSeconds);
+	}
+}

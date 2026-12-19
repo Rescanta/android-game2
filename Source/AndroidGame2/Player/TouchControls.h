@@ -14,7 +14,7 @@
 class ANDROIDGAME2_API FTouchControls
 {
 public:
-	enum class ERole : uint8 { None, Stick, Look, Fire, Jump, Reload, Switch, Aim, Take, Run };
+	enum class ERole : uint8 { None, Stick, Look, Fire, Jump, Reload, Switch, Aim, Take, Run, Detonate };
 
 	void SetViewport(const FVector2D& InSize) { Viewport = InSize; }
 	const FVector2D& GetViewport() const { return Viewport; }
@@ -45,6 +45,11 @@ public:
 	/** The TAKE button only exists while a pick-up is in reach (set every frame by the controller). */
 	void SetTakeAvailable(bool bAvailable) { bTakeAvailable = bAvailable; }
 	bool IsTakeAvailable() const { return bTakeAvailable; }
+	/** DETONATE only exists while C4 charges are lying around. */
+	void SetDetonateAvailable(bool bAvailable) { bDetonateAvailable = bAvailable; }
+	bool IsDetonateAvailable() const { return bDetonateAvailable; }
+	/** True once per DETONATE press. */
+	bool ConsumeDetonate();
 
 	// Layout (pixels), also used by the HUD to draw the controls.
 	float StickRadius() const { return Viewport.Y * 0.13f; }
@@ -55,6 +60,8 @@ public:
 	FVector2D ReloadCenter() const { return FVector2D(Viewport.X - Viewport.Y * 0.42f, Viewport.Y * 0.88f); }
 	FVector2D SwitchCenter() const { return FVector2D(Viewport.X - Viewport.Y * 0.14f, Viewport.Y * 0.4f); }
 	FVector2D AimCenter() const { return FVector2D(Viewport.X - Viewport.Y * 0.45f, Viewport.Y * 0.58f); }
+	/** Above AIM, left of SWAP. */
+	FVector2D DetonateCenter() const { return FVector2D(Viewport.X - Viewport.Y * 0.4f, Viewport.Y * 0.36f); }
 	/** Left side, above the move stick, under the health / energy bars. */
 	FVector2D RunCenter() const { return FVector2D(Viewport.Y * 0.17f, Viewport.Y * 0.34f); }
 	/** Big TAKE button in the lower middle of the screen. */
@@ -91,4 +98,6 @@ private:
 	bool bTakePending = false;
 	bool bRunPending = false;
 	bool bTakeAvailable = false;
+	bool bDetonatePending = false;
+	bool bDetonateAvailable = false;
 };

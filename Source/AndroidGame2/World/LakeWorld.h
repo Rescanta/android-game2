@@ -51,6 +51,8 @@ public:
 
 	/** Finds the lake world in a world (nullptr if the level has none). */
 	static ALakeWorld* Find(const UWorld* World);
+	/** Moves the sun along its daily circle (DayRules): 0 = start of the day, 1 = back where it started. */
+	void SetSunProgress(float Progress);
 
 	/** Rebuild everything (also callable from the editor details panel). */
 	UFUNCTION(CallInEditor, Category = "Lake")

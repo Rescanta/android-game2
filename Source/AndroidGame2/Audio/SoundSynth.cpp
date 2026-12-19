@@ -170,6 +170,42 @@ TArray<int16> SoundSynth::GunShot(EWeapon Weapon)
 		}
 		return Finish(B, 0.4f);
 	}
+	case EWeapon::Rocket:
+	{
+		// "FWOOOSH-thump": a launch thump and a roaring hiss rushing away.
+		TArray<float> B = Blank(0.55f);
+		FLowPass Lp(3000.f), Lo(200.f);
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			Lp.Set(Sweep(T, 4500.f, 700.f, 0.6f));
+			const float N = Rng.FRandRange(-1.f, 1.f);
+			const float Roar = (Lp.Run(N) - Lo.Run(N)) * FMath::Min(T / 0.03f, 1.f) * FMath::Exp(-T / 0.3f) * 1.6f;
+			const float Thump = O1.Sine(Sweep(T, 110.f, 45.f, 0.15f)) * Env(T, 0.002f, 0.07f) * 1.4f;
+			B[i] = Roar + Thump;
+		}
+		return Finish(B, 0.8f);
+	}
+	case EWeapon::C4:
+	case EWeapon::Grenade:
+	case EWeapon::LongGrenade:
+	case EWeapon::Dynamite:
+	{
+		// A throw: a quick airy "fwip" (plus a pin "tink" for the grenades).
+		TArray<float> B = Blank(0.25f);
+		FLowPass Lo(500.f), Hi(500.f);
+		const bool bPin = Weapon == EWeapon::Grenade || Weapon == EWeapon::LongGrenade;
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			Hi.Set(Sweep(T, 900.f, 3500.f, 0.12f));
+			const float N = Rng.FRandRange(-1.f, 1.f);
+			const float Swish = (Hi.Run(N) - Lo.Run(N)) * FMath::Sin(UE_PI * FMath::Clamp((T - 0.03f) / 0.2f, 0.f, 1.f));
+			const float Tink = bPin ? O1.Sine(3100.f) * Env(T, 0.001f, 0.03f) * 0.5f : 0.f;
+			B[i] = Swish + Tink;
+		}
+		return Finish(B, 0.45f);
+	}
 	case EWeapon::WallGun:
 	default:
 	{
@@ -446,4 +482,133 @@ float SoundSynth::ZeroCrossingRate(const TArray<int16>& Pcm)
 		Crossings += (Pcm[i - 1] < 0) != (Pcm[i] < 0) ? 1 : 0;
 	}
 	return Pcm.Num() > 0 ? Crossings * float(SampleRate) / Pcm.Num() : 0.f;
+}
+
+TArray<int16> SoundSynth::GiantRoar(int32 Variant)
+{
+	// The dying-yell voice, much longer and lower, rising into a scream and rolling off: "AAAAAGGHHAA".
+	FRandomStream Rng(6100 + Variant);
+	const float Dur = 2.4f;
+	TArray<float> B = Blank(Dur);
+	FOsc Glottis, Wobble, Sub;
+	FResonator F1, F2, F3;
+	FLowPass Breath(1800.f);
+	const float Pitch = Rng.FRandRange(52.f, 64.f);
+	for (int32 i = 0; i < B.Num(); ++i)
+	{
+		const float T = i / Fs;
+		const float A = T / Dur;
+		// Pitch: swells up over the first half, a growly dip ("GGHH"), then up again for the final "AA" falling away.
+		const float Contour = A < 0.45f ? FMath::Lerp(0.85f, 1.35f, A / 0.45f) : A < 0.62f ? FMath::Lerp(1.35f, 0.9f, (A - 0.45f) / 0.17f)
+			: FMath::Lerp(1.15f, 0.7f, (A - 0.62f) / 0.38f);
+		const float F0 = Pitch * Contour * (1.f + 0.04f * Wobble.Sine(5.5f) + Rng.FRandRange(-0.03f, 0.03f));
+		const float Gh = FMath::Clamp(1.f - FMath::Abs(A - 0.53f) / 0.1f, 0.f, 1.f); // the throaty middle
+		const float X = Glottis.Saw(F0) * (1.f - 0.4f * Gh) + Breath.Run(Rng.FRandRange(-1.f, 1.f)) * (0.45f + 1.2f * Gh);
+		const float S = 0.55f; // a huge throat
+		const float Y = F1.Run(X, FMath::Lerp(800.f, 420.f, Gh) * S, 110.f) + F2.Run(X, FMath::Lerp(1250.f, 950.f, Gh) * S, 130.f) * 0.6f
+			+ F3.Run(X, 2500.f * S, 180.f) * 0.25f;
+		const float Rumble = Sub.Sine(F0 * 0.5f) * 0.35f; // chest rumble under it
+		const float Amp = FMath::Min(T / 0.12f, 1.f) * (A < 0.75f ? 1.f : FMath::Lerp(1.f, 0.f, (A - 0.75f) / 0.25f));
+		B[i] = (Y + Rumble) * Amp;
+	}
+	return Finish(B, 0.95f);
+}
+
+TArray<int16> SoundSynth::Explosion(int32 Variant)
+{
+	// "KA-BOOM": a sharp crack, a huge low thump and a long rumbling tail of noise.
+	FRandomStream Rng(7300 + Variant);
+	const float Dur = 1.6f;
+	TArray<float> B = Blank(Dur);
+	FOsc Thump;
+	FLowPass Lp(3000.f), Rumble(180.f);
+	for (int32 i = 0; i < B.Num(); ++i)
+	{
+		const float T = i / Fs;
+		Lp.Set(Sweep(T, 5000.f, 250.f, 0.5f));
+		const float N = Rng.FRandRange(-1.f, 1.f);
+		const float Crack = Lp.Run(N) * Env(T, 0.001f, 0.12f) * 2.f;
+		const float Boom = Thump.Sine(Sweep(T, 85.f, 28.f, 0.6f)) * Env(T, 0.004f, 0.35f) * 1.6f;
+		const float Tail = Rumble.Run(N) * 4.f * Env(T, 0.05f, 0.5f);
+		B[i] = Crack + Boom + Tail;
+	}
+	return Finish(B, 0.95f);
+}
+
+namespace SoundSynthLocal
+{
+	/** One gold coin hitting the others: two bright inharmonic rings with a tiny click. */
+	void AddCoin(TArray<float>& B, float At, float Pitch, float Gain, FRandomStream& Rng)
+	{
+		const int32 Start = int32(At * Fs);
+		const int32 Len = int32(0.35f * Fs);
+		const float P2 = Pitch * Rng.FRandRange(2.6f, 2.9f);
+		for (int32 k = 0; k < Len && Start + k < B.Num(); ++k)
+		{
+			const float T = k / Fs;
+			const float Ring = FMath::Sin(2.f * UE_PI * Pitch * T) * FMath::Exp(-T / 0.09f) + 0.6f * FMath::Sin(2.f * UE_PI * P2 * T) * FMath::Exp(-T / 0.05f);
+			const float Click = T < 0.002f ? Rng.FRandRange(-1.f, 1.f) : 0.f;
+			B[Start + k] += (Ring + Click) * Gain;
+		}
+	}
+}
+
+TArray<int16> SoundSynth::CoinsSell()
+{
+	FRandomStream Rng(8101);
+	TArray<float> B = Blank(0.75f);
+	const float Times[] = { 0.f, 0.13f, 0.24f, 0.33f };
+	for (int32 i = 0; i < 4; ++i)
+	{
+		AddCoin(B, Times[i], Rng.FRandRange(2300.f, 3300.f), 1.f - i * 0.12f, Rng);
+	}
+	return Finish(B, 0.6f);
+}
+
+TArray<int16> SoundSynth::CoinsPour()
+{
+	// A rush of many coins: dense at first, thinning out as the bag empties, with a cloth rustle under it.
+	FRandomStream Rng(8202);
+	const float Dur = 1.3f;
+	TArray<float> B = Blank(Dur);
+	FLowPass Lo(900.f), Hi(900.f);
+	for (int32 i = 0; i < B.Num(); ++i)
+	{
+		const float T = i / Fs;
+		const float N = Rng.FRandRange(-1.f, 1.f);
+		B[i] += (Hi.Run(N) - Lo.Run(N) * 0.5f) * 0.12f * FMath::Exp(-T / 0.5f);
+	}
+	float T = 0.02f;
+	while (T < Dur - 0.3f)
+	{
+		AddCoin(B, T, Rng.FRandRange(1900.f, 3600.f), Rng.FRandRange(0.35f, 0.8f) * FMath::Exp(-T / 0.7f), Rng);
+		T += Rng.FRandRange(0.012f, 0.03f) + T * 0.05f;
+	}
+	return Finish(B, 0.65f);
+}
+
+TArray<int16> SoundSynth::UpgradeDone()
+{
+	// "Clank!" then a rising three-note sparkle.
+	FRandomStream Rng(8303);
+	TArray<float> B = Blank(0.8f);
+	FLowPass Lp(2500.f);
+	for (int32 i = 0; i < B.Num(); ++i)
+	{
+		const float T = i / Fs;
+		const float Clank = (FMath::Sin(2.f * UE_PI * 420.f * T) + 0.7f * FMath::Sin(2.f * UE_PI * 1130.f * T) + Lp.Run(Rng.FRandRange(-1.f, 1.f)) * 2.f)
+			* Env(T, 0.001f, 0.06f);
+		float Sparkle = 0.f;
+		const float Notes[] = { 1046.5f, 1318.5f, 1568.f };
+		for (int32 n = 0; n < 3; ++n)
+		{
+			const float Tn = T - 0.12f - n * 0.1f;
+			if (Tn > 0.f)
+			{
+				Sparkle += (FMath::Sin(2.f * UE_PI * Notes[n] * Tn) + 0.3f * FMath::Sin(4.f * UE_PI * Notes[n] * Tn)) * Env(Tn, 0.004f, 0.18f) * 0.5f;
+			}
+		}
+		B[i] = Clank + Sparkle;
+	}
+	return Finish(B, 0.6f);
 }

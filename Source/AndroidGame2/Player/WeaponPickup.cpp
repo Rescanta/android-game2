@@ -42,6 +42,7 @@ void AWeaponPickup::Rebuild()
 	}
 	ModelRoot = NewObject<USceneComponent>(this);
 	ModelRoot->SetupAttachment(Root);
+	ModelRoot->SetRelativeScale3D(FVector(WeaponModels::DisplayScale));
 	ModelRoot->RegisterComponent();
 	const FWeaponModelKit Kit = FWeaponModelKit::Load(this);
 	// Centre the model over the pivot (models have the grip at the origin, muzzle forward) and lay it on its side.
@@ -94,7 +95,7 @@ void AWeaponPickup::Tick(float DeltaSeconds)
 	if (ModelRoot)
 	{
 		// Hover a little above the grass, lying on its side, turning slowly.
-		ModelRoot->SetRelativeLocation(FVector(0, 0, 18.f + FMath::Sin(Age * 2.f) * 3.f));
+		ModelRoot->SetRelativeLocation(FVector(0, 0, 30.f + FMath::Sin(Age * 2.f) * 4.f));
 		ModelRoot->SetRelativeRotation(FRotator(0.f, Age * 40.f, 90.f));
 	}
 }

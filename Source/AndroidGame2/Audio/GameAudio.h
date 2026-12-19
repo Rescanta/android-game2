@@ -44,6 +44,12 @@ public:
 	void PlayHurt(EVoiceKind Kind, const FVector& Where);
 	void PlayHiss(const FVector& Where);
 	void PlayImpact(SoundSynth::EImpactSound Sound, const FVector& Where);
+	/** A giant's roar on first seeing the player: loud enough to carry across the whole map. */
+	void PlayRoar(const FVector& Where);
+	void PlayExplosion(const FVector& Where, float RadiusCm);
+	enum class EShopSound : uint8 { Sell, Buy, Upgrade };
+	/** Shop sounds (play while the game is paused). */
+	void PlayShop(EShopSound Sound);
 
 	virtual void Tick(float DeltaSeconds) override;
 	/** Music on/off and loudness from FGameSettings (call after the settings change). */
@@ -56,8 +62,9 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> MusicComp;
 
-	/** bSpatial: at Where, quieter far away; otherwise straight into both ears. */
-	void Play(const TArray<int16>& Pcm, float Volume, bool bSpatial, const FVector& Where = FVector::ZeroVector);
+	/** bSpatial: at Where, quieter far away (silent past FalloffCm); otherwise straight into both ears. bUi: plays
+	 *  while the game is paused (menus). */
+	void Play(const TArray<int16>& Pcm, float Volume, bool bSpatial, const FVector& Where = FVector::ZeroVector, float FalloffCm = 6000.f, bool bUi = false);
 	void EnsureSounds();
 
 	struct FVoiceSlot
@@ -79,4 +86,7 @@ private:
 	TArray<TArray<TArray<int16>>> ImpactSounds;   // [EImpactSound][variant]
 	TArray<double> LastImpactTime;
 	TArray<int16> WallRiseSound;
+	TArray<TArray<int16>> RoarSounds;
+	TArray<TArray<int16>> ExplosionSounds;
+	TArray<TArray<int16>> ShopSounds;          // [EShopSound]
 };

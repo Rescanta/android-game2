@@ -141,6 +141,8 @@ private:
 	float BodyScale = 1.f;
 	float GiantSpeed = FGiantBrain::Speed;
 	float GiantMetres = 0.f;
+	/** Giants roar (heard across the map) the first time they see the player. */
+	bool bRoared = false;
 	/** Flyer: time spent stuck against something (trees, the house) while trying to fly on; it then climbs over. */
 	float FlyerBlocked = 0.f;
 	float FlyerClimbOver = 0.f;

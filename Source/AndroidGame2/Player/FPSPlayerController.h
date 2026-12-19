@@ -24,6 +24,8 @@ public:
 	virtual void BeginPlay() override;
 	virtual void SetupInputComponent() override;
 	virtual void PlayerTick(float DeltaTime) override;
+	/** While a name / code is being typed, the real keyboard types into it. */
+	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 
 	FTouchControls& GetTouch() { return Touch; }
 	/** Show the on-screen touch controls (phones, or -touchui on desktop). */
@@ -64,7 +66,11 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UInputAction>> SlotActions;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> ClickAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> PauseAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> DetonateAction;
 	void OnPause();
+	void OnDetonate();
+	/** OK on the on-screen keyboard: save under the typed name, or try the typed code. */
+	void SubmitTyped();
 
 	FTouchControls Touch;
 	bool bTouchDown[10] = {};

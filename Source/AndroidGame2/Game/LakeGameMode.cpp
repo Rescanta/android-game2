@@ -9,6 +9,7 @@
 #include "Game/Rewards.h"
 #include "Game/SpawnRules.h"
 #include "Kismet/GameplayStatics.h"
+#include "EngineUtils.h"
 #include "Misc/App.h"
 #include "Engine/GameViewportClient.h"
 #include "RHI.h"
@@ -20,6 +21,7 @@
 #include "Player/ShotEffects.h"
 #include "Player/FPSPlayerController.h"
 #include "Player/WeaponPickup.h"
+#include "Player/Explosives.h"
 #include "UI/FPSHUD.h"
 #include "World/LakeWorld.h"
 
@@ -38,6 +40,11 @@ void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 	Super::InitGame(MapName, Options, ErrorMessage);
 	// "?NewGame" (used when restarting after death) skips the menu.
 	bAutoStart = UGameplayStatics::HasOption(Options, TEXT("NewGame"));
+	// "?Load=N": LOAD chosen from the death / main menu; the save is applied once the game has started.
+	if (UGameplayStatics::HasOption(Options, TEXT("Load")))
+	{
+		PendingLoad = UGameplayStatics::GetIntOption(Options, TEXT("Load"), INDEX_NONE);
+	}
 	Rng.Initialize(int32(FPlatformTime::Cycles()));
 }
 
@@ -77,6 +84,12 @@ void ALakeGameMode::HandleStartingNewPlayer_Implementation(APlayerController* Ne
 	{
 		MatchState = ELakeMatchState::Menu;
 		StartNewGame();
+		if (PendingLoad != INDEX_NONE)
+		{
+			const int32 Index = PendingLoad;
+			PendingLoad = INDEX_NONE;
+			LoadGame(Index);
+		}
 		return;
 	}
 	// Stay in the menu: no pawn yet, a camera looking over the lake.
@@ -140,22 +153,31 @@ void ALakeGameMode::StartNewGame()
 	}
 	MatchState = ELakeMatchState::Playing;
 	Kills = 0;
-	Dollars = 0;
+	Euros = 0;
+	bDefeat = false;
 	SpawnPickups();
-	for (SpawnRules::FClock& Clock : Clocks)
-	{
-		Clock = SpawnRules::FClock();
-	}
-	LakeSnakeClock = SpawnRules::FLakeSnakeClock();
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
-		APlayerController* PC = It->Get();
-		RestartPlayer(PC);
-		if (AFPSPlayerController* FPC = Cast<AFPSPlayerController>(PC))
+		RestartPlayer(It->Get());
+	}
+	SetMenuModeAll(false);
+	StartDay(1);
+	UE_LOG(LogLakeGame, Log, TEXT("New game: %d enemies"), GetAliveEnemies());
+}
+
+void ALakeGameMode::SetMenuModeAll(bool bMenu)
+{
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (AFPSPlayerController* PC = Cast<AFPSPlayerController>(It->Get()))
 		{
-			FPC->SetMenuMode(false);
+			PC->SetMenuMode(bMenu);
 		}
 	}
+}
+
+void ALakeGameMode::SpawnInitialWave()
+{
 	for (int32 K = 0; K < int32(EEnemyKind::Count); ++K)
 	{
 		const SpawnRules::FKindSpec& S = SpawnRules::Spec(EEnemyKind(K));
@@ -164,7 +186,205 @@ void ALakeGameMode::StartNewGame()
 			SpawnGroup(EEnemyKind(K), FMath::Min(Left, S.GroupSize));
 		}
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("New game: %d enemies"), GetAliveEnemies());
+}
+
+void ALakeGameMode::StartDay(int32 Day)
+{
+	DayClock.StartDay(Day);
+	AllKilledTime = -1.f;
+	for (SpawnRules::FClock& Clock : Clocks)
+	{
+		Clock = SpawnRules::FClock();
+	}
+	LakeSnakeClock = SpawnRules::FLakeSnakeClock();
+	UpdateSun();
+	SpawnInitialWave();
+	UE_LOG(LogLakeGame, Log, TEXT("Day %d starts: %d enemies"), Day, GetAliveEnemies());
+}
+
+void ALakeGameMode::UpdateSun()
+{
+	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+	{
+		Lake->SetSunProgress(DayClock.Progress());
+	}
+}
+
+void ALakeGameMode::ClearField()
+{
+	for (AEnemyBase* E : Enemies)
+	{
+		if (IsValid(E))
+		{
+			E->Destroy();
+		}
+	}
+	Enemies.Reset();
+	for (TActorIterator<AExplosive> It(GetWorld()); It; ++It)
+	{
+		It->Destroy();
+	}
+}
+
+void ALakeGameMode::EndDay()
+{
+	if (MatchState != ELakeMatchState::Playing)
+	{
+		return;
+	}
+	MatchState = ELakeMatchState::DayEnd;
+	UE_LOG(LogLakeGame, Log, TEXT("Day %d survived (%d EUR)"), DayClock.Day, Euros);
+	UGameplayStatics::SetGamePaused(this, true);
+	SetMenuModeAll(true);
+}
+
+void ALakeGameMode::Defeat(int32 Left)
+{
+	if (MatchState != ELakeMatchState::Playing)
+	{
+		return;
+	}
+	bDefeat = true;
+	DefeatLeft = Left;
+	UE_LOG(LogLakeGame, Log, TEXT("Defeat: %d creatures left when day %d ran out"), Left, DayClock.Day);
+	MatchState = ELakeMatchState::Dead;
+	DeathTime = GetWorld()->GetTimeSeconds();
+	SetMenuModeAll(true);
+}
+
+void ALakeGameMode::NextDay()
+{
+	if (MatchState != ELakeMatchState::DayEnd)
+	{
+		return;
+	}
+	UGameplayStatics::SetGamePaused(this, false);
+	ClearField();
+	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+	{
+		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+		{
+			Player->ResetToSpawn(Lake->GetPlayerSpawnTransform());
+		}
+		Player->GetArsenalMutable().RefillGuns();
+		Player->WeaponsChanged();
+	}
+	MatchState = ELakeMatchState::Playing;
+	SetMenuModeAll(false);
+	StartDay(DayClock.Day + 1);
+}
+
+FString ALakeGameMode::ApplyCode(const FString& Typed)
+{
+	const Codes::FCode Code = Codes::Parse(Typed);
+	AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	switch (Code.Kind)
+	{
+	case Codes::EKind::Invincibility:
+		if (!Player)
+		{
+			break;
+		}
+		if (Player->IsInvincible())
+		{
+			Player->SetInvincible(0.f);
+			return TEXT("Invincibility OFF");
+		}
+		Player->SetInvincible(Code.Value);
+		return TEXT("Invincibility ON for 10 minutes");
+	case Codes::EKind::SkipTime:
+		if (MatchState != ELakeMatchState::Playing)
+		{
+			return TEXT("Time can only be skipped during a day");
+		}
+		DayClock.Skip(Code.Value);
+		UpdateSun();
+		return FString::Printf(TEXT("Skipped %d minutes"), FMath::RoundToInt(Code.Value / 60.f));
+	case Codes::EKind::AddHealth:
+		if (!Player)
+		{
+			break;
+		}
+		Player->AddHealthBonus(Code.Value, Codes::Duration);
+		return FString::Printf(TEXT("+%d health for 10 minutes"), FMath::RoundToInt(Code.Value));
+	default:
+		break;
+	}
+	return TEXT("Unknown code");
+}
+
+TArray<FLakeSaveEntry> ALakeGameMode::GetSaves() const
+{
+	const ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate();
+	return Saves ? Saves->Entries : TArray<FLakeSaveEntry>();
+}
+
+bool ALakeGameMode::SaveGame(const FString& Name)
+{
+	const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate();
+	if (!Player || !Saves || MatchState == ELakeMatchState::Menu || MatchState == ELakeMatchState::Dead)
+	{
+		return false;
+	}
+	FLakeSaveEntry E;
+	E.Name = Name.TrimStartAndEnd().IsEmpty() ? FString::Printf(TEXT("Day %d"), DayClock.Day) : Name.TrimStartAndEnd();
+	// Saved at the end of a day: the next load starts the following day.
+	E.Day = MatchState == ELakeMatchState::DayEnd ? DayClock.Day + 1 : DayClock.Day;
+	E.Health = Player->GetHealthToSave();
+	E.Money = Euros;
+	E.Kills = Kills;
+	E.SavedAt = FDateTime::Now();
+	E.StoreArsenal(Player->GetArsenal());
+	const bool bOk = Saves->Add(E);
+	UE_LOG(LogLakeGame, Log, TEXT("Saved '%s' (day %d): %s"), *E.Name, E.Day, bOk ? TEXT("ok") : TEXT("FAILED"));
+	return bOk;
+}
+
+bool ALakeGameMode::LoadGame(int32 Index)
+{
+	const TArray<FLakeSaveEntry> Saves = GetSaves();
+	if (!Saves.IsValidIndex(Index))
+	{
+		return false;
+	}
+	if (MatchState == ELakeMatchState::Dead)
+	{
+		// Clean slate: reload the map, then load (InitGame picks the option up).
+		UGameplayStatics::SetGamePaused(this, false);
+		UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, FString::Printf(TEXT("NewGame?Load=%d"), Index));
+		return true;
+	}
+	if (MatchState == ELakeMatchState::Menu)
+	{
+		StartNewGame();
+	}
+	ApplySave(Saves[Index]);
+	return true;
+}
+
+void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
+{
+	UGameplayStatics::SetGamePaused(this, false);
+	bPaused = false;
+	ClearField();
+	Euros = Entry.Money;
+	Kills = Entry.Kills;
+	bDefeat = false;
+	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+	{
+		Entry.RestoreArsenal(Player->GetArsenalMutable());
+		Player->WeaponsChanged();
+		Player->SetHealth(Entry.Health);
+		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+		{
+			Player->ResetToSpawn(Lake->GetPlayerSpawnTransform());
+		}
+	}
+	MatchState = ELakeMatchState::Playing;
+	SetMenuModeAll(false);
+	StartDay(Entry.Day);
+	UE_LOG(LogLakeGame, Log, TEXT("Loaded '%s' (day %d, %.0f health, %d EUR)"), *Entry.Name, Entry.Day, Entry.Health, Entry.Money);
 }
 
 int32 ALakeGameMode::GetAliveEnemies() const
@@ -302,6 +522,27 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	// The day: the clock runs down and the sun goes round. With 2 minutes left no more creatures come; every one left
+	// must die before the end, or it is a defeat.
+	const bool bOver = DayClock.Tick(DeltaSeconds);
+	UpdateSun();
+	const int32 Alive = GetAliveEnemies();
+	if (DayClock.IsFinalPhase())
+	{
+		if (Alive == 0)
+		{
+			AllKilledTime = AllKilledTime < 0.f ? 0.f : AllKilledTime + DeltaSeconds;
+			if (AllKilledTime > 3.f || bOver)
+			{
+				EndDay(); // all killed: the day is won (after a moment to read it)
+			}
+		}
+		else if (bOver)
+		{
+			Defeat(Alive);
+		}
+		return;
+	}
 	for (int32 K = 0; K < int32(EEnemyKind::Count); ++K)
 	{
 		const EEnemyKind Kind = EEnemyKind(K);
@@ -369,7 +610,9 @@ void ALakeGameMode::SpawnPickups()
 	// the wall gun further ahead in the middle.
 	const FTransform Spawn = Lake->GetPlayerSpawnTransform();
 	const FVector Ahead = Spawn.GetRotation().GetForwardVector(), Right = Spawn.GetRotation().GetRightVector();
-	const FVector Pickups[] = { { 380.f, 150.f, float(EWeapon::Sniper) }, { 380.f, -150.f, float(EWeapon::Blaster) }, { 620.f, 0.f, float(EWeapon::WallGun) } };
+	// C4 and the two grenades lie in a row behind those.
+	const FVector Pickups[] = { { 380.f, 150.f, float(EWeapon::Sniper) }, { 380.f, -150.f, float(EWeapon::Blaster) }, { 620.f, 0.f, float(EWeapon::WallGun) },
+		{ 860.f, -220.f, float(EWeapon::C4) }, { 860.f, 0.f, float(EWeapon::Grenade) }, { 860.f, 220.f, float(EWeapon::LongGrenade) } };
 	for (const FVector& Item : Pickups)
 	{
 		const EWeapon Weapon = EWeapon(int32(Item.Z));
@@ -393,7 +636,7 @@ void ALakeGameMode::SpawnPickups()
 void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 {
 	++Kills;
-	Dollars += Rewards::DollarsPerKill;
+	Euros += Rewards::EurosPerKill;
 }
 
 void ALakeGameMode::OnPlayerDied()

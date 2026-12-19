@@ -1,0 +1,53 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/SaveGame.h"
+#include "Player/Weapons.h"
+#include "LakeSave.generated.h"
+
+/** One saved game: the player's name for it, the day, health, money and weapons (with their upgrades). */
+USTRUCT()
+struct ANDROIDGAME2_API FLakeSaveEntry
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FString Name;
+	UPROPERTY() int32 Day = 1;
+	UPROPERTY() float Health = 240.f;
+	UPROPERTY() int32 Money = 0;
+	UPROPERTY() int32 Kills = 0;
+	UPROPERTY() FDateTime SavedAt;
+	/** Per carry slot: weapon (EWeapon, Count = empty), bullets in the magazine and in reserve. */
+	UPROPERTY() TArray<uint8> Slots;
+	UPROPERTY() TArray<int32> Ammo;
+	UPROPERTY() TArray<int32> Reserve;
+	UPROPERTY() int32 HandSlot = 0;
+	/** Upgrade levels, EUpgrade::Count per weapon kind, in EWeapon order. */
+	UPROPERTY() TArray<int32> Upgrades;
+
+	void StoreArsenal(const FArsenal& Arsenal);
+	/** Rebuilds the weapons; unknown/missing data leaves the defaults. */
+	void RestoreArsenal(FArsenal& Arsenal) const;
+	/** "Lake house - Day 3 - 1200 EUR" style line for the LOAD list. */
+	FString Describe() const;
+};
+
+/** All saved games, newest first, in one save slot. */
+UCLASS()
+class ANDROIDGAME2_API ULakeSaveGame : public USaveGame
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY() TArray<FLakeSaveEntry> Entries;
+
+	static constexpr int32 MaxEntries = 12;
+	static const TCHAR* SlotName() { return TEXT("LakeSaves"); }
+
+	/** Loads the saves from disk (an empty list when there are none). */
+	static ULakeSaveGame* LoadOrCreate();
+	/** Adds a save at the top (a save with the same name is replaced) and writes the file. */
+	bool Add(const FLakeSaveEntry& Entry);
+	/** Writes the file. */
+	bool Write();
+};

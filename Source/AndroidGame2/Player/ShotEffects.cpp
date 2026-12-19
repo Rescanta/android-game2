@@ -19,6 +19,10 @@ namespace
 	constexpr int32 NumTracers = 28;
 	constexpr int32 NumSpheres = 110;
 	constexpr int32 NumCubes = 60;
+	constexpr int32 NumDashes = 240;
+	constexpr int32 NumFireballs = 6;
+	/** How long the dashed bullet line stays after the bullet has landed (seconds). */
+	constexpr float TrailLinger = 0.7f;
 }
 
 // ------------------------------------------------------------------ rules
@@ -179,6 +183,18 @@ void AShotEffects::EnsurePools()
 		TracerComps.Add(MakePart(Cube, TracerMat));
 	}
 	Tracers.SetNum(NumTracers);
+	UMaterialInterface* DashMat = Make(FLinearColor(6.f, 5.f, 3.f)); // pale warm white, a little dimmer than the tracer
+	for (int32 i = 0; i < NumDashes; ++i)
+	{
+		DashComps.Add(MakePart(Cube, DashMat));
+	}
+	Dashes.SetNum(NumDashes);
+	UMaterialInterface* FireMat = Make(FLinearColor(2.2f, 0.55f, 0.06f)); // orange, not blinding white
+	for (int32 i = 0; i < NumFireballs; ++i)
+	{
+		FireballComps.Add(MakePart(Sphere, FireMat));
+	}
+	Fireballs.SetNum(NumFireballs);
 	// Splash bits: each has its own colour (dirt, blood, the wall's colour...).
 	for (int32 i = 0; i < NumSpheres; ++i)
 	{
@@ -374,6 +390,144 @@ void AShotEffects::FireTracer(const FVector& From, const FVector& To, const FImp
 	T.bBrick = bBrick;
 	T.Impact = Impact;
 	TracerComps[Index]->SetMaterial(0, bBrick ? BrickTracerMat.Get() : TracerMat.Get());
+	if (!bBrick)
+	{
+		AddTrail(From, To, T.Duration);
+	}
+}
+
+void AShotEffects::AddTrail(const FVector& From, const FVector& To, float FlightTime)
+{
+	if (Dashes.Num() == 0)
+	{
+		return;
+	}
+	// "- - - - - -" along the bullet's path, starting a little way out of the muzzle.
+	const FVector Span = To - From;
+	const float Dist = Span.Size();
+	const float Start = FMath::Min(150.f, Dist * 0.3f);
+	if (Dist - Start < 60.f)
+	{
+		return;
+	}
+	const int32 N = FMath::Clamp(FMath::RoundToInt((Dist - Start) / 140.f), 3, 26);
+	const float Step = (Dist - Start) / N;
+	const FVector Dir = Span / Dist;
+	for (int32 k = 0; k < N; ++k)
+	{
+		const float D0 = Start + Step * k;
+		FDash& D = Dashes[NextDash];
+		DashComps[NextDash]->SetVisibility(false);
+		NextDash = (NextDash + 1) % Dashes.Num();
+		D.A = From + Dir * D0;
+		D.B = From + Dir * (D0 + Step * 0.55f);
+		D.Appear = Clock + FlightTime * (D0 + Step * 0.55f) / Dist;
+		D.Die = Clock + FlightTime + TrailLinger + 0.15f * float(k) / N;
+		D.bActive = true;
+	}
+}
+
+void AShotEffects::TickDashes(const FVector& Cam)
+{
+	for (int32 i = 0; i < Dashes.Num(); ++i)
+	{
+		FDash& D = Dashes[i];
+		if (!D.bActive)
+		{
+			continue;
+		}
+		UStaticMeshComponent* C = DashComps[i];
+		if (Clock >= D.Die)
+		{
+			D.bActive = false;
+			C->SetVisibility(false);
+			continue;
+		}
+		if (Clock < D.Appear)
+		{
+			continue; // the bullet hasn't got here yet
+		}
+		// Thins away over its last part (opaque unlit: shrinking is the fade).
+		const float Left = FMath::Clamp((D.Die - Clock) / TrailLinger, 0.f, 1.f);
+		const FVector Mid = (D.A + D.B) * 0.5f;
+		const float Thick = FMath::Clamp(FVector::Dist(Cam, Mid) * 0.006f, 2.5f, 30.f) * FMath::Sqrt(Left);
+		const FVector Seg = D.B - D.A;
+		C->SetWorldLocationAndRotation(Mid, Seg.Rotation());
+		C->SetWorldScale3D(FVector(Seg.Size(), Thick, Thick) / 100.f);
+		if (!C->IsVisible())
+		{
+			C->SetVisibility(true);
+		}
+	}
+}
+
+void AShotEffects::SpawnPuff(const FVector& Pos, const FLinearColor& Color, float Size, float Life)
+{
+	EnsurePools();
+	Emit(Pos, FMath::VRand() * 30.f + FVector(0, 0, 40.f), Color, Size, Life, -30.f, false, 1.f, 1.8f, 2.f);
+}
+
+void AShotEffects::SpawnExplosion(const FVector& Center, float Radius)
+{
+	EnsurePools();
+	if (Fireballs.Num() > 0)
+	{
+		FFireball& F = Fireballs[NextFireball];
+		NextFireball = (NextFireball + 1) % Fireballs.Num();
+		F.Pos = Center;
+		F.Age = 0.f;
+		F.Life = 0.5f;
+		F.Radius = Radius * 0.55f;
+		F.bActive = true;
+	}
+	auto Rand = [](float A, float B) { return FMath::FRandRange(A, B); };
+	const float S = FMath::Clamp(Radius / 400.f, 0.6f, 2.5f);
+	for (int32 i = 0; i < 16; ++i)
+	{
+		// Dirt clods thrown high.
+		Emit(Center + FVector(0, 0, 20.f), FVector(Rand(-500, 500), Rand(-500, 500), Rand(500, 1100)) * S, FLinearColor(0.3f, 0.22f, 0.13f) * Rand(0.7f, 1.2f),
+			Rand(10.f, 22.f) * S, Rand(0.9f, 1.5f), 980.f, true);
+	}
+	for (int32 i = 0; i < 10; ++i)
+	{
+		// Sparks / burning bits.
+		Emit(Center, FMath::VRand() * Rand(600.f, 1200.f) * S + FVector(0, 0, 300.f), FLinearColor(14.f, 5.f, 0.8f), Rand(3.f, 6.f) * S, Rand(0.3f, 0.7f), 980.f, false, 4.f);
+	}
+	for (int32 i = 0; i < 8; ++i)
+	{
+		// Dark smoke rolling up.
+		Emit(Center + FMath::VRand() * Radius * 0.3f, FVector(Rand(-60, 60), Rand(-60, 60), Rand(80, 220)), FLinearColor(0.12f, 0.11f, 0.1f) * Rand(0.8f, 1.5f),
+			Rand(70.f, 120.f) * S, Rand(1.4f, 2.2f), -40.f, false, 1.f, 1.5f, 0.8f);
+	}
+}
+
+void AShotEffects::TickFireballs(float DeltaSeconds)
+{
+	for (int32 i = 0; i < Fireballs.Num(); ++i)
+	{
+		FFireball& F = Fireballs[i];
+		UStaticMeshComponent* C = FireballComps[i];
+		if (!F.bActive)
+		{
+			continue;
+		}
+		F.Age += DeltaSeconds;
+		if (F.Age >= F.Life)
+		{
+			F.bActive = false;
+			C->SetVisibility(false);
+			continue;
+		}
+		// Bursts out to full size fast, then collapses.
+		const float T = F.Age / F.Life;
+		const float Size = F.Radius * 2.f * FMath::Sin(UE_PI * FMath::Pow(T, 0.45f)) + 30.f;
+		C->SetWorldLocationAndRotation(F.Pos + FVector(0, 0, Size * 0.25f), FRotator(0.f, F.Age * 200.f, 0.f));
+		C->SetWorldScale3D(FVector(Size / 100.f));
+		if (!C->IsVisible())
+		{
+			C->SetVisibility(true);
+		}
+	}
 }
 
 void AShotEffects::Emit(const FVector& Pos, const FVector& Vel, const FLinearColor& Color, float Size, float Life, float Gravity, bool bCube,
@@ -574,4 +728,7 @@ void AShotEffects::Tick(float DeltaSeconds)
 	}
 	TickBits(SphereBits, SphereComps, DeltaSeconds, Cam);
 	TickBits(CubeBits, CubeComps, DeltaSeconds, Cam);
+	Clock += DeltaSeconds;
+	TickDashes(Cam);
+	TickFireballs(DeltaSeconds);
 }

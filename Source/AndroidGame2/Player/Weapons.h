@@ -12,7 +12,29 @@ enum class EWeapon : uint8
 	Sniper,  // not carried at the start: lies on the ground near the spawn point
 	Blaster, // small red handgun (also near the spawn): explosive blast that knocks the shooter back ~5 m
 	WallGun, // big gun (also near the spawn): each shot raises a white brick wall where it lands (WallRules)
+	Rocket,  // rocket launcher (shop only): a slow rocket that explodes for 8000
+	C4,      // sticky charges (on the ground near the spawn): thrown, then all set off with DETONATE
+	Grenade, // round hand grenade (on the ground): bounces, goes off after a fuse
+	LongGrenade, // stick grenade (on the ground): thrown further, a bigger bang
+	Dynamite,    // bundle of sticks with a burning fuse (shop only)
 	Count
+};
+
+/** An empty carry slot (after selling its weapon). */
+constexpr EWeapon NoWeapon = EWeapon::Count;
+
+/** What the shop can raise on each weapon (Shop.h has the prices). */
+enum class EUpgrade : uint8 { Damage, ReloadSpeed, FireRate, MaxAmmo, Count };
+
+/** Upgrade levels of one kind of weapon. Each level adds 10% of the current value (so x1.1 per level). */
+struct ANDROIDGAME2_API FWeaponUpgrades
+{
+	int32 Level[int32(EUpgrade::Count)] = {};
+
+	int32 Get(EUpgrade U) const { return Level[int32(U)]; }
+	/** x1.1 per level: damage and max ammo multiply by it, reload time and time between shots divide by it. */
+	float Factor(EUpgrade U) const { return FMath::Pow(1.1f, float(Get(U))); }
+	bool IsZero() const;
 };
 
 /** Fixed stats of one weapon (plain data, unit tested). */
@@ -33,6 +55,9 @@ struct ANDROIDGAME2_API FWeaponSpec
 	float BlastDamage = 0.f;    // ...hurting every creature within the radius
 	float KnockbackSpeed = 0.f; // blaster: launches the shooter opposite to the aim (cm/s)
 	bool bBuildsWall = false;   // wall gun: no damage, raises a brick wall where the shot lands
+	int32 TotalAmmo = 240;      // bullets carried in all (magazine included); 0 for melee
+	float ProjectileSpeed = 0.f; // rocket / thrown explosives: launch speed (cm/s); 0 = hitscan
+	float FuseSeconds = 0.f;    // thrown: seconds to the bang; 0 = on impact; < 0 = waits for DETONATE (C4)
 
 	/** Launch velocity that pushes the shooter away from where they aim (straight up when aiming down). Horizontal
 	 *  shots get a little lift so the player leaves the ground and actually flies back. */
@@ -41,6 +66,9 @@ struct ANDROIDGAME2_API FWeaponSpec
 	bool IsMelee() const { return MagazineSize <= 0; }
 	bool IsCone() const { return ConeHalfAngleDegrees > 0.f; }
 	bool CanAim() const { return AimFov > 0.f; }
+	bool IsProjectile() const { return ProjectileSpeed > 0.f; }
+	/** Thrown by hand (grenades, C4, dynamite): falls under gravity, no gun model recoil. */
+	bool IsThrown() const { return IsProjectile() && FuseSeconds != 0.f; }
 
 	static const FWeaponSpec& Get(EWeapon Weapon);
 };
@@ -54,8 +82,19 @@ struct ANDROIDGAME2_API FRifleState
 	float ReloadTime = 1.2f;
 	float Cooldown = 0.f;
 	float ReloadLeft = 0.f;
+	/** Bullets carried besides the magazine; reloading takes from here. */
+	int32 Reserve = 228;
+	/** Most bullets that can be carried (magazine + reserve). */
+	int32 MaxTotal = 240;
 
-	static FRifleState FromSpec(const FWeaponSpec& Spec);
+	static FRifleState FromSpec(const FWeaponSpec& Spec, const FWeaponUpgrades& Upgrades = FWeaponUpgrades());
+
+	int32 TotalAmmo() const { return Ammo + Reserve; }
+	bool IsEmpty() const { return !IsMelee() && Ammo + Reserve <= 0; }
+	/** Full magazine and full reserve. */
+	void Refill();
+	/** New upgrade levels: faster shots / reloads now; a bigger max ammo comes filled up. */
+	void ApplyUpgrades(const FWeaponSpec& Spec, const FWeaponUpgrades& Upgrades);
 
 	bool IsMelee() const { return MagazineSize <= 0; }
 	bool IsReloading() const { return ReloadLeft > 0.f; }
@@ -63,7 +102,7 @@ struct ANDROIDGAME2_API FRifleState
 	void Tick(float DeltaSeconds);
 	/** Try to fire one shot (or swing) now. Starts a reload automatically when the magazine runs dry. */
 	bool TryFire();
-	/** Start reloading (ignored when full, already reloading or melee). */
+	/** Start reloading (ignored when full, already reloading, melee or out of reserve bullets). */
 	bool StartReload();
 };
 
@@ -80,6 +119,11 @@ struct ANDROIDGAME2_API FArsenal
 	int32 GetSlot() const { return Slot; }
 	EWeapon GetCurrent() const { return Slots[Slot]; }
 	EWeapon GetWeaponInSlot(int32 Index) const { return Slots[FMath::Clamp(Index, 0, MaxWeapons - 1)]; }
+	bool IsSlotEmpty(int32 Index) const { return GetWeaponInSlot(Index) == NoWeapon; }
+	int32 NumCarried() const;
+	/** First empty slot, or INDEX_NONE. */
+	int32 FirstEmptySlot() const;
+	int32 FindSlot(EWeapon Weapon) const;
 	const FWeaponSpec& GetSpec() const { return FWeaponSpec::Get(GetCurrent()); }
 	FRifleState& State() { return States[Slot]; }
 	const FRifleState& State() const { return States[Slot]; }
@@ -93,11 +137,29 @@ struct ANDROIDGAME2_API FArsenal
 	/** Pick up a weapon: it replaces the one in hand (fully loaded, after the switch delay). Returns the weapon
 	 *  that was dropped. */
 	EWeapon TakeWeapon(EWeapon Weapon);
+	/** Put a weapon (fully loaded) into a given slot, e.g. one bought in the shop. */
+	void SetSlot(int32 Index, EWeapon Weapon);
+	/** Empty a slot (weapon sold). Returns what was there. The hand moves to a carried weapon. */
+	EWeapon ClearSlot(int32 Index);
+	void SetSlotState(int32 Index, const FRifleState& State) { States[FMath::Clamp(Index, 0, MaxWeapons - 1)] = State; }
+	/** Guns get full ammo again (a new day); rockets and explosives only come back by buying or picking them up. */
+	void RefillGuns();
 	void Tick(float DeltaSeconds) { State().Tick(DeltaSeconds); }
+
+	/** Upgrades per kind of weapon (kept while it is carried; selling it resets them). */
+	const FWeaponUpgrades& GetUpgrades(EWeapon Weapon) const;
+	void SetUpgrades(EWeapon Weapon, const FWeaponUpgrades& Upgrades);
+	/** Damage of the weapon in hand (per pellet / per hit), upgrades included. */
+	float Damage() const;
+	float BlastDamage() const;
+
+	/** Weapons that refill every day (not rockets / explosives). */
+	static bool RefillsDaily(EWeapon Weapon);
 
 private:
 	EWeapon Slots[MaxWeapons];
 	FRifleState States[MaxWeapons];
+	FWeaponUpgrades Upgrades[int32(EWeapon::Count)];
 	int32 Slot = 0;
 };
 

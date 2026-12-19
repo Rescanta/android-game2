@@ -14,6 +14,9 @@
 #include "Misc/CommandLine.h"
 #include "Player/FPSCharacter.h"
 #include "UI/FPSHUD.h"
+#include "InputKeyEventArgs.h"
+#include "Game/Shop.h"
+#include "Player/Explosives.h"
 
 namespace
 {
@@ -69,6 +72,7 @@ void AFPSPlayerController::SetupInputComponent()
 	RunAction = MakeAction(this, TEXT("Run"), EInputActionValueType::Boolean);
 	ClickAction = MakeAction(this, TEXT("Click"), EInputActionValueType::Boolean);
 	PauseAction = MakeAction(this, TEXT("Pause"), EInputActionValueType::Boolean);
+	DetonateAction = MakeAction(this, TEXT("Detonate"), EInputActionValueType::Boolean);
 	ClickAction->bTriggerWhenPaused = true; // menus work while the game is paused
 	PauseAction->bTriggerWhenPaused = true;
 
@@ -116,6 +120,8 @@ void AFPSPlayerController::SetupInputComponent()
 	Mapping->MapKey(ClickAction, EKeys::LeftMouseButton);
 	Mapping->MapKey(ClickAction, EKeys::Gamepad_Special_Right);
 	Mapping->MapKey(ClickAction, EKeys::Enter);
+	Mapping->MapKey(DetonateAction, EKeys::F);
+	Mapping->MapKey(DetonateAction, EKeys::Gamepad_FaceButton_Top);
 	Mapping->MapKey(PauseAction, EKeys::Escape);
 	Mapping->MapKey(PauseAction, EKeys::P);
 	Mapping->MapKey(PauseAction, EKeys::Gamepad_Special_Left);
@@ -140,6 +146,7 @@ void AFPSPlayerController::SetupInputComponent()
 	EIC->BindAction(AimAction, ETriggerEvent::Completed, this, &AFPSPlayerController::OnAimCompleted);
 	EIC->BindAction(TakeAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnTake);
 	EIC->BindAction(PauseAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnPause);
+	EIC->BindAction(DetonateAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnDetonate);
 	EIC->BindAction(RunAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnRun);
 	for (int32 i = 0; i < SlotActions.Num(); ++i)
 	{
@@ -293,7 +300,29 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		return;
 	}
 	FGameSettings& Settings = FGameSettings::Get();
-	switch (HUD->MenuButtonAt(ScreenPos))
+	AFPSCharacter* C = GetPawn<AFPSCharacter>();
+	AGameAudio* Audio = AGameAudio::Get(GetWorld());
+	auto Report = [&](Shop::EResult R, AGameAudio::EShopSound Sound, const FString& Done)
+	{
+		if (R == Shop::EResult::Ok)
+		{
+			if (Audio)
+			{
+				Audio->PlayShop(Sound);
+			}
+			if (C)
+			{
+				C->WeaponsChanged();
+			}
+			HUD->SetNotice(Done, true);
+		}
+		else
+		{
+			HUD->SetNotice(Shop::ResultText(R), false);
+		}
+	};
+	int32 Index = 0;
+	switch (HUD->MenuButtonAt(ScreenPos, &Index))
 	{
 	case EMenuButton::NewGame:
 		GM->StartNewGame();
@@ -302,20 +331,84 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		ConsoleCommand(TEXT("quit"));
 		break;
 	case EMenuButton::Settings:
-		HUD->SetSettingsOpen(true);
+		HUD->SetScreen(EMenuScreen::Settings);
 		break;
 	case EMenuButton::Back:
 		Settings.Save();
-		HUD->SetSettingsOpen(false);
+		HUD->SetScreen(EMenuScreen::None);
 		break;
 	case EMenuButton::Continue:
 		GM->SetPaused(false);
 		break;
 	case EMenuButton::Save:
+		HUD->SetScreen(EMenuScreen::Save);
+		break;
 	case EMenuButton::Load:
-		break; // not there yet
+		HUD->SetScreen(EMenuScreen::Load);
+		break;
+	case EMenuButton::Codes:
+		HUD->SetScreen(EMenuScreen::Codes);
+		break;
+	case EMenuButton::Shop:
+		HUD->SetScreen(EMenuScreen::Shop);
+		break;
+	case EMenuButton::NextDay:
+		GM->NextDay();
+		break;
 	case EMenuButton::Exit:
 		GM->ExitToMainMenu();
+		break;
+	case EMenuButton::LoadEntry:
+		HUD->SetScreen(EMenuScreen::None);
+		if (!GM->LoadGame(Index))
+		{
+			HUD->SetNotice(TEXT("Could not load that game"), false);
+		}
+		break;
+	case EMenuButton::ShopTab:
+		HUD->ShopTab = EShopTab(FMath::Clamp(Index, 0, 2));
+		break;
+	case EMenuButton::ShopSlot:
+		HUD->ShopSlot = Index;
+		break;
+	case EMenuButton::ShopUpgrade:
+		if (C)
+		{
+			const EWeapon W = C->GetArsenal().GetWeaponInSlot(HUD->ShopSlot);
+			const EUpgrade U = EUpgrade(FMath::Clamp(Index, 0, int32(EUpgrade::Count) - 1));
+			const Shop::EResult R = Shop::Upgrade(C->GetArsenalMutable(), HUD->ShopSlot, U, GM->GetEurosMutable());
+			Report(R, AGameAudio::EShopSound::Upgrade, FString::Printf(TEXT("%s: %s upgraded"), FWeaponSpec::Get(W).Name, Shop::UpgradeName(U)));
+		}
+		break;
+	case EMenuButton::ShopSell:
+		if (C)
+		{
+			const EWeapon W = C->GetArsenal().GetWeaponInSlot(HUD->ShopSlot);
+			const int32 Before = GM->GetEuros();
+			const Shop::EResult R = Shop::Sell(C->GetArsenalMutable(), HUD->ShopSlot, GM->GetEurosMutable());
+			Report(R, AGameAudio::EShopSound::Sell, FString::Printf(TEXT("Sold %s for %d \u20AC"), FWeaponSpec::Get(W).Name, GM->GetEuros() - Before));
+		}
+		break;
+	case EMenuButton::ShopBuy:
+		if (C && Shop::BuyList().IsValidIndex(Index))
+		{
+			const EWeapon W = Shop::BuyList()[Index];
+			int32 Slot = INDEX_NONE;
+			const Shop::EResult R = Shop::Buy(C->GetArsenalMutable(), W, GM->GetEurosMutable(), Slot);
+			Report(R, AGameAudio::EShopSound::Buy, FString::Printf(TEXT("Bought %s (slot %d)"), FWeaponSpec::Get(W).Name, Slot + 1));
+		}
+		break;
+	case EMenuButton::Key:
+		HUD->TypeChar(TCHAR(Index));
+		break;
+	case EMenuButton::KeyBackspace:
+		HUD->Backspace();
+		break;
+	case EMenuButton::KeyShift:
+		HUD->ToggleShift();
+		break;
+	case EMenuButton::KeyOk:
+		SubmitTyped();
 		break;
 	case EMenuButton::SoundToggle:
 		Settings.bSounds = !Settings.bSounds;
@@ -324,7 +417,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::MusicToggle:
 		Settings.bMusic = !Settings.bMusic;
 		Settings.Save();
-		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		if (Audio)
 		{
 			Audio->ApplyMusicVolume();
 		}
@@ -333,6 +426,82 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		HUD->DragSlider(ScreenPos);
 		break;
 	}
+}
+
+void AFPSPlayerController::SubmitTyped()
+{
+	AFPSHUD* HUD = GetHUD<AFPSHUD>();
+	ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	if (!HUD || !GM)
+	{
+		return;
+	}
+	const FString Typed = HUD->GetTyped().TrimStartAndEnd();
+	if (HUD->GetScreen() == EMenuScreen::Save)
+	{
+		const bool bOk = GM->SaveGame(Typed);
+		HUD->SetScreen(EMenuScreen::None);
+		HUD->SetNotice(bOk ? FString::Printf(TEXT("Saved \"%s\""), Typed.IsEmpty() ? TEXT("game") : *Typed) : FString(TEXT("Could not save")), bOk);
+	}
+	else if (HUD->GetScreen() == EMenuScreen::Codes)
+	{
+		if (Typed.IsEmpty())
+		{
+			return;
+		}
+		const FString Result = GM->ApplyCode(Typed);
+		HUD->SetNotice(Result, Result != TEXT("Unknown code"));
+		HUD->GetTyped().Reset();
+	}
+}
+
+bool AFPSPlayerController::InputKey(const FInputKeyEventArgs& Params)
+{
+	AFPSHUD* HUD = GetHUD<AFPSHUD>();
+	if (!bMenu || !HUD || !HUD->IsTyping() || Params.Key.IsMouseButton() || Params.Key.IsGamepadKey() || Params.Key.IsTouch())
+	{
+		return Super::InputKey(Params);
+	}
+	// Typing: every keyboard key goes to the text (and nothing else: P must not pause, Enter must not click).
+	if (Params.Event == IE_Pressed || Params.Event == IE_Repeat)
+	{
+		const FKey& K = Params.Key;
+		const FString Name = K.GetFName().ToString();
+		if (K == EKeys::BackSpace)
+		{
+			HUD->Backspace();
+		}
+		else if (K == EKeys::Enter)
+		{
+			SubmitTyped();
+		}
+		else if (K == EKeys::Escape)
+		{
+			HUD->SetScreen(EMenuScreen::None);
+		}
+		else if (K == EKeys::SpaceBar)
+		{
+			HUD->TypeRaw(TEXT(' '));
+		}
+		else if (Name.Len() == 1 && FChar::IsAlpha(Name[0]))
+		{
+			const bool bShiftHeld = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+			HUD->TypeRaw(bShiftHeld ? FChar::ToUpper(Name[0]) : FChar::ToLower(Name[0]));
+		}
+		else
+		{
+			static const TCHAR* Digits[] = { TEXT("Zero"), TEXT("One"), TEXT("Two"), TEXT("Three"), TEXT("Four"), TEXT("Five"), TEXT("Six"), TEXT("Seven"), TEXT("Eight"), TEXT("Nine") };
+			for (int32 d = 0; d < 10; ++d)
+			{
+				if (Name == Digits[d] || Name == FString(TEXT("NumPad")) + Digits[d])
+				{
+					HUD->TypeRaw(TCHAR('0' + d));
+					break;
+				}
+			}
+		}
+	}
+	return true;
 }
 
 void AFPSPlayerController::PollTouches()
@@ -396,15 +565,28 @@ void AFPSPlayerController::OnPause()
 {
 	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>())
 	{
+		AFPSHUD* HUD = GetHUD<AFPSHUD>();
+		if (HUD && HUD->IsTyping())
+		{
+			return; // P is a letter while typing
+		}
 		if (GM->IsPaused())
 		{
-			if (AFPSHUD* HUD = GetHUD<AFPSHUD>())
+			if (HUD)
 			{
-				HUD->SetSettingsOpen(false);
+				HUD->SetScreen(EMenuScreen::None);
 			}
 			FGameSettings::Get().Save();
 		}
 		GM->SetPaused(!GM->IsPaused());
+	}
+}
+
+void AFPSPlayerController::OnDetonate()
+{
+	if (AFPSCharacter* C = GetPawn<AFPSCharacter>(); C && !bMenu)
+	{
+		C->DetonateC4();
 	}
 }
 
@@ -457,6 +639,11 @@ void AFPSPlayerController::PlayerTick(float DeltaTime)
 	if (Touch.ConsumeRun())
 	{
 		C->ToggleRun();
+	}
+	Touch.SetDetonateAvailable(AExplosive::CountC4(GetWorld()) > 0);
+	if (Touch.ConsumeDetonate())
+	{
+		C->DetonateC4();
 	}
 	Touch.SetTakeAvailable(C->GetPickupInReach() != nullptr);
 	if (Touch.ConsumeTake())

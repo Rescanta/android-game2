@@ -1,4 +1,5 @@
 #include "Enemy/EnemyCreature.h"
+#include "Audio/GameAudio.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
@@ -826,6 +827,14 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 	// Flyers go straight over the lake; giants of 7 m+ wade straight through it; the rest walk round.
 	const bool bStraight = Kind == EEnemyKind::Flyer || (Kind == EEnemyKind::Giant && SpawnRules::GiantWadesLake(GiantMetres));
 	UpdateSense(DeltaSeconds, 75.f * BodyScale, bStraight);
+	if (Kind == EEnemyKind::Giant && !bRoared && bLineOfSight)
+	{
+		bRoared = true;
+		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		{
+			Audio->PlayRoar(GetActorLocation() + FVector(0, 0, GiantMetres * 80.f));
+		}
+	}
 	FlinchTime = FMath::Max(0.f, FlinchTime - DeltaSeconds);
 	const FEnemySense In = SensePlayer();
 	switch (Kind)

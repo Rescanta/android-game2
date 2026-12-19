@@ -77,6 +77,10 @@ public:
 	void FireTracer(const FVector& From, const FVector& To, const FImpactInfo& Impact, bool bBrick = false);
 	/** A splash right now. */
 	void SpawnImpact(const FImpactInfo& Impact);
+	/** A ball of fire the size of the blast, dirt and smoke flying, sparks. */
+	void SpawnExplosion(const FVector& Center, float Radius);
+	/** One soft puff (smoke behind a rocket, sparks off a fuse). */
+	void SpawnPuff(const FVector& Pos, const FLinearColor& Color, float Size, float Life);
 
 	/** Box-mapped white brick material (texture made at run time), shared by all walls. */
 	UMaterialInterface* GetWhiteBrickMaterial();
@@ -93,6 +97,19 @@ private:
 		float Age = 0.f, Duration = 0.f;
 		bool bBrick = false;
 		FImpactInfo Impact;
+	};
+	/** One dash of the "- - - - -" line a bullet leaves behind: appears as the bullet passes, lingers, thins away. */
+	struct FDash
+	{
+		FVector A, B;
+		float Appear = 0.f, Die = 0.f; // seconds (effect clock)
+		bool bActive = false;
+	};
+	struct FFireball
+	{
+		FVector Pos;
+		float Age = 0.f, Life = 0.f, Radius = 0.f;
+		bool bActive = false;
 	};
 	struct FBit
 	{
@@ -113,6 +130,10 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> TracerComps;
 	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> DashComps;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> FireballComps;
+	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> SphereComps;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> CubeComps;
@@ -130,6 +151,13 @@ private:
 	TObjectPtr<UTexture2D> WhiteBrickTex;
 
 	TArray<FTracer> Tracers;
+	TArray<FDash> Dashes;
+	TArray<FFireball> Fireballs;
+	int32 NextDash = 0, NextFireball = 0;
+	float Clock = 0.f;
+	void AddTrail(const FVector& From, const FVector& To, float FlightTime);
+	void TickDashes(const FVector& Cam);
+	void TickFireballs(float DeltaSeconds);
 	/** One bit per pooled component (same index). */
 	TArray<FBit> SphereBits, CubeBits;
 	int32 NextSphere = 0, NextCube = 0;

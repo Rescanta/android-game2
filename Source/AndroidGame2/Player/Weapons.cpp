@@ -3,7 +3,7 @@
 const FWeaponSpec& FWeaponSpec::Get(EWeapon Weapon)
 {
 	static const FWeaponSpec Specs[int32(EWeapon::Count)] = {
-		// Name        Mag  Interval Reload Damage Pellets Spread Range    Cone  AimFov Scope
+		// Name        Mag  Interval Reload Damage Pellets Spread Range    Cone  AimFov Scope Blast r/dmg Kick Wall Total Speed Fuse
 		{ TEXT("PISTOL"),  12, 0.22f, 1.2f,  40.f, 1, 0.f,  15000.f, 0.f,  60.f, false },
 		{ TEXT("SHOCK"),    8, 0.55f, 1.8f,  34.f, 1, 0.f,   2600.f, 17.f, 65.f, false },
 		{ TEXT("SHOTGUN"),  6, 0.85f, 2.2f,  16.f, 9, 6.5f,  4000.f, 0.f,  65.f, false },
@@ -11,7 +11,17 @@ const FWeaponSpec& FWeaponSpec::Get(EWeapon Weapon)
 		{ TEXT("SNIPER"),   5, 1.2f,  2.6f, 160.f, 1, 0.f,  40000.f, 0.f,  16.f, true },
 		{ TEXT("BLASTER"),  3, 0.9f,  2.0f, 150.f, 1, 0.f,  20000.f, 0.f,  55.f, false, 380.f, 90.f, 1000.f },
 		{ TEXT("WALL GUN"), 4, 0.8f,  2.4f,   0.f, 1, 0.f,   6000.f, 0.f,  60.f, false, 0.f, 0.f, 0.f, true },
+		{ TEXT("ROCKET"),   1, 0.5f,  2.2f, 8000.f, 1, 0.f, 30000.f, 0.f,  50.f, false, 420.f, 8000.f, 0.f, false, 6, 5200.f, 0.f },
+		{ TEXT("C4"),       1, 0.45f, 0.4f,   0.f, 1, 0.f,      0.f, 0.f,   0.f, false, 600.f, 3000.f, 0.f, false, 10, 1100.f, -1.f },
+		{ TEXT("GRENADE"),  1, 0.6f,  0.45f,  0.f, 1, 0.f,      0.f, 0.f,   0.f, false, 500.f, 1500.f, 0.f, false, 10, 1800.f, 2.5f },
+		{ TEXT("LONG GRENADE"), 1, 0.6f, 0.5f, 0.f, 1, 0.f,     0.f, 0.f,   0.f, false, 560.f, 1800.f, 0.f, false, 10, 2300.f, 3.f },
+		{ TEXT("DYNAMITE"), 1, 0.6f,  0.5f,   0.f, 1, 0.f,      0.f, 0.f,   0.f, false, 750.f, 2500.f, 0.f, false, 8, 1500.f, 3.f },
 	};
+	static const FWeaponSpec Empty = { TEXT("-"), 0, 0.3f, 0.f, 0.f, 1, 0.f, 0.f, 0.f, 0.f, false, 0.f, 0.f, 0.f, false, 0 };
+	if (Weapon == NoWeapon)
+	{
+		return Empty;
+	}
 	return Specs[FMath::Clamp(int32(Weapon), 0, int32(EWeapon::Count) - 1)];
 }
 
@@ -27,14 +37,50 @@ FVector FWeaponSpec::KnockbackVelocity(const FVector& AimDir) const
 	return V;
 }
 
-FRifleState FRifleState::FromSpec(const FWeaponSpec& Spec)
+bool FWeaponUpgrades::IsZero() const
+{
+	for (const int32 L : Level)
+	{
+		if (L != 0)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+FRifleState FRifleState::FromSpec(const FWeaponSpec& Spec, const FWeaponUpgrades& Upgrades)
 {
 	FRifleState S;
 	S.MagazineSize = Spec.MagazineSize;
-	S.Ammo = Spec.MagazineSize;
-	S.FireInterval = Spec.FireInterval;
-	S.ReloadTime = Spec.ReloadTime;
+	S.ApplyUpgrades(Spec, Upgrades);
+	S.Refill();
 	return S;
+}
+
+void FRifleState::ApplyUpgrades(const FWeaponSpec& Spec, const FWeaponUpgrades& Upgrades)
+{
+	FireInterval = Spec.FireInterval / Upgrades.Factor(EUpgrade::FireRate);
+	ReloadTime = Spec.ReloadTime / Upgrades.Factor(EUpgrade::ReloadSpeed);
+	const int32 NewMax = Spec.MagazineSize <= 0 ? 0 : FMath::Max(Spec.MagazineSize, FMath::RoundToInt(Spec.TotalAmmo * Upgrades.Factor(EUpgrade::MaxAmmo)));
+	if (NewMax > MaxTotal)
+	{
+		Reserve += NewMax - MaxTotal; // the extra room comes filled
+	}
+	MaxTotal = NewMax;
+	Reserve = FMath::Clamp(Reserve, 0, FMath::Max(0, MaxTotal - Ammo));
+}
+
+void FRifleState::Refill()
+{
+	if (IsMelee())
+	{
+		Ammo = Reserve = MaxTotal = 0;
+		return;
+	}
+	Ammo = FMath::Min(MagazineSize, MaxTotal);
+	Reserve = MaxTotal - Ammo;
+	ReloadLeft = 0.f;
 }
 
 void FRifleState::Tick(float DeltaSeconds)
@@ -46,7 +92,9 @@ void FRifleState::Tick(float DeltaSeconds)
 		if (ReloadLeft <= 0.f)
 		{
 			ReloadLeft = 0.f;
-			Ammo = MagazineSize;
+			const int32 Take = FMath::Min(MagazineSize - Ammo, Reserve);
+			Ammo += Take;
+			Reserve -= Take;
 		}
 	}
 }
@@ -78,7 +126,7 @@ bool FRifleState::TryFire()
 
 bool FRifleState::StartReload()
 {
-	if (IsMelee() || IsReloading() || Ammo >= MagazineSize)
+	if (IsMelee() || IsReloading() || Ammo >= MagazineSize || Reserve <= 0)
 	{
 		return false;
 	}
@@ -96,6 +144,125 @@ FArsenal::FArsenal()
 	}
 }
 
+int32 FArsenal::NumCarried() const
+{
+	int32 N = 0;
+	for (const EWeapon W : Slots)
+	{
+		N += W != NoWeapon;
+	}
+	return N;
+}
+
+int32 FArsenal::FirstEmptySlot() const
+{
+	return FindSlot(NoWeapon);
+}
+
+int32 FArsenal::FindSlot(EWeapon Weapon) const
+{
+	for (int32 i = 0; i < MaxWeapons; ++i)
+	{
+		if (Slots[i] == Weapon)
+		{
+			return i;
+		}
+	}
+	return INDEX_NONE;
+}
+
+void FArsenal::SetSlot(int32 Index, EWeapon Weapon)
+{
+	if (Index < 0 || Index >= MaxWeapons)
+	{
+		return;
+	}
+	Slots[Index] = Weapon;
+	States[Index] = FRifleState::FromSpec(FWeaponSpec::Get(Weapon), GetUpgrades(Weapon));
+	if (Index == Slot)
+	{
+		States[Index].Cooldown = SwitchTime;
+	}
+}
+
+EWeapon FArsenal::ClearSlot(int32 Index)
+{
+	if (Index < 0 || Index >= MaxWeapons)
+	{
+		return NoWeapon;
+	}
+	const EWeapon Old = Slots[Index];
+	Slots[Index] = NoWeapon;
+	States[Index] = FRifleState::FromSpec(FWeaponSpec::Get(NoWeapon));
+	if (Old != NoWeapon)
+	{
+		Upgrades[int32(Old)] = FWeaponUpgrades();
+	}
+	if (Index == Slot)
+	{
+		// Hold something that is still carried.
+		for (int32 k = 1; k < MaxWeapons; ++k)
+		{
+			const int32 Try = (Slot + k) % MaxWeapons;
+			if (Slots[Try] != NoWeapon)
+			{
+				Slot = Try;
+				State().Cooldown = FMath::Max(State().Cooldown, SwitchTime);
+				break;
+			}
+		}
+	}
+	return Old;
+}
+
+bool FArsenal::RefillsDaily(EWeapon Weapon)
+{
+	return Weapon != NoWeapon && !FWeaponSpec::Get(Weapon).IsProjectile();
+}
+
+void FArsenal::RefillGuns()
+{
+	for (int32 i = 0; i < MaxWeapons; ++i)
+	{
+		if (RefillsDaily(Slots[i]))
+		{
+			States[i].Refill();
+		}
+	}
+}
+
+const FWeaponUpgrades& FArsenal::GetUpgrades(EWeapon Weapon) const
+{
+	static const FWeaponUpgrades None;
+	return Weapon == NoWeapon ? None : Upgrades[int32(Weapon)];
+}
+
+void FArsenal::SetUpgrades(EWeapon Weapon, const FWeaponUpgrades& InUpgrades)
+{
+	if (Weapon == NoWeapon)
+	{
+		return;
+	}
+	Upgrades[int32(Weapon)] = InUpgrades;
+	for (int32 i = 0; i < MaxWeapons; ++i)
+	{
+		if (Slots[i] == Weapon)
+		{
+			States[i].ApplyUpgrades(FWeaponSpec::Get(Weapon), InUpgrades);
+		}
+	}
+}
+
+float FArsenal::Damage() const
+{
+	return GetSpec().Damage * GetUpgrades(GetCurrent()).Factor(EUpgrade::Damage);
+}
+
+float FArsenal::BlastDamage() const
+{
+	return GetSpec().BlastDamage * GetUpgrades(GetCurrent()).Factor(EUpgrade::Damage);
+}
+
 bool FArsenal::Has(EWeapon Weapon) const
 {
 	for (const EWeapon W : Slots)
@@ -110,12 +277,21 @@ bool FArsenal::Has(EWeapon Weapon) const
 
 void FArsenal::SwitchNext()
 {
-	SelectSlot((Slot + 1) % MaxWeapons);
+	// Skip empty slots (sold weapons).
+	for (int32 k = 1; k < MaxWeapons; ++k)
+	{
+		const int32 Try = (Slot + k) % MaxWeapons;
+		if (Slots[Try] != NoWeapon)
+		{
+			SelectSlot(Try);
+			return;
+		}
+	}
 }
 
 void FArsenal::SelectSlot(int32 Index)
 {
-	if (Index == Slot || Index < 0 || Index >= MaxWeapons)
+	if (Index == Slot || Index < 0 || Index >= MaxWeapons || Slots[Index] == NoWeapon)
 	{
 		return;
 	}
@@ -128,7 +304,7 @@ EWeapon FArsenal::TakeWeapon(EWeapon Weapon)
 {
 	const EWeapon Dropped = Slots[Slot];
 	Slots[Slot] = Weapon;
-	States[Slot] = FRifleState::FromSpec(FWeaponSpec::Get(Weapon));
+	States[Slot] = FRifleState::FromSpec(FWeaponSpec::Get(Weapon), GetUpgrades(Weapon));
 	States[Slot].Cooldown = SwitchTime;
 	return Dropped;
 }

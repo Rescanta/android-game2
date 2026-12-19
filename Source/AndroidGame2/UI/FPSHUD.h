@@ -11,16 +11,33 @@ enum class EMenuButton : uint8
 	NewGame,
 	Quit,
 	Settings,     // opens the SETTINGS screen
-	Back,         // closes it
+	Back,         // closes a sub-screen
 	Continue,     // pause menu
-	Save,         // pause menu (does nothing yet)
-	Load,         // pause menu (does nothing yet)
-	Exit,         // pause menu: back to the main menu
+	Save,         // opens SAVE (name entry)
+	Load,         // opens LOAD (list of saves)
+	Exit,         // back to the main menu
 	SoundToggle,  // settings: sounds on/off
 	MusicToggle,  // settings: music on/off
+	NextDay,      // end of day: next day
+	Shop,         // end of day: the shop
+	Codes,        // opens CODES (code entry)
+	ShopTab,      // Index = EShopTab
+	ShopSlot,     // Index = carry slot
+	ShopUpgrade,  // Index = EUpgrade
+	ShopSell,
+	ShopBuy,      // Index = position in Shop::BuyList()
+	LoadEntry,    // Index = save
+	Key,          // on-screen keyboard: Index = the character
+	KeyBackspace,
+	KeyShift,
+	KeyOk,
 };
 
-/** Everything on screen, drawn with Canvas (no widget assets): game HUD, touch controls and the menu. */
+/** Screens drawn over the base menu (main / pause / end of day / death). */
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes };
+enum class EShopTab : uint8 { Upgrade, Sell, Buy };
+
+/** Everything on screen, drawn with Canvas (no widget assets): game HUD, touch controls and the menus. */
 UCLASS()
 class ANDROIDGAME2_API AFPSHUD : public AHUD
 {
@@ -29,38 +46,76 @@ class ANDROIDGAME2_API AFPSHUD : public AHUD
 public:
 	virtual void DrawHUD() override;
 
-	/** Which menu button is at a screen position (None when the menu is hidden). */
-	EMenuButton MenuButtonAt(const FVector2D& ScreenPos) const;
+	/** Which menu button is at a screen position (None when the menu is hidden); OutIndex = its item. */
+	EMenuButton MenuButtonAt(const FVector2D& ScreenPos, int32* OutIndex = nullptr) const;
 	FVector2D GetPrimaryButtonCenter() const;
 	/** Settings sliders: set the one under ScreenPos (tap or drag). Returns true if one was hit. */
 	bool DragSlider(const FVector2D& ScreenPos);
 	/** The || button in the top-left corner while playing. */
 	bool IsPauseButtonAt(const FVector2D& ScreenPos) const;
-	void SetSettingsOpen(bool bOpen) { bSettingsOpen = bOpen; }
-	bool IsSettingsOpen() const { return bSettingsOpen; }
+
+	void SetScreen(EMenuScreen InScreen);
+	EMenuScreen GetScreen() const { return Screen; }
+	bool IsSettingsOpen() const { return Screen == EMenuScreen::Settings; }
+	/** Typing a save name or a code (taps and the real keyboard go to the text). */
+	bool IsTyping() const { return Screen == EMenuScreen::Save || Screen == EMenuScreen::Codes; }
+	FString& GetTyped() { return Typed; }
+	/** A key of the on-screen keyboard (SHIFT decides the case). */
+	void TypeChar(TCHAR Ch);
+	/** A character exactly as given (the real keyboard). */
+	void TypeRaw(TCHAR Ch);
+	void Backspace();
+	void ToggleShift() { bShift = !bShift; }
+	bool IsShift() const { return bShift; }
+
+	EShopTab ShopTab = EShopTab::Upgrade;
+	int32 ShopSlot = 0;
+	/** A line of feedback under the menu ("Saved", "Not enough money", "Invincibility ON"...). */
+	void SetNotice(const FString& Text, bool bGood = true);
 
 private:
 	void DrawGame();
 	void DrawTouchControls();
 	void DrawMenu();
 	void DrawSettings();
+	void DrawShop();
+	void DrawTextEntry(const FString& Title, const FString& Hint);
+	void DrawLoad();
+	void DrawNotice(float Y);
+	void DrawDayInfo(const class ALakeGameMode* GM);
+	void DrawDamageArrows(const class AFPSCharacter* C, const FVector2D& Mid);
 	void Slider(const FBox2D& Track, float Value, bool bEnabled);
 	void DrawBuildInfo(bool bInMenu);
+	void AddButton(const FBox2D& Rect, const FString& Label, EMenuButton Button, int32 Index = 0, bool bPrimary = false, bool bEnabled = true, float TextScale = 1.6f);
 
 	void Circle(const FVector2D& Center, float Radius, const FLinearColor& Color, int32 Sides = 40);
 	void Ring(const FVector2D& Center, float Radius, const FLinearColor& Color, float Thickness = 3.f);
 	void Text(const FString& S, const FVector2D& Pos, float Scale, const FLinearColor& Color, bool bCentered = true);
-	void Button(const FBox2D& Rect, const FString& Label, bool bPrimary);
+	/** Text without the drop shadow, with a thin light outline (the big black "Day 1"). */
+	void OutlinedText(const FString& S, const FVector2D& Pos, float Scale, const FLinearColor& Color, const FLinearColor& Outline);
+	void Button(const FBox2D& Rect, const FString& Label, bool bPrimary, bool bEnabled = true, float TextScale = 1.6f);
+	void Line(const FVector2D& A, const FVector2D& B, const FLinearColor& Color, float Thickness);
+
+	struct FMenuHit
+	{
+		FBox2D Rect;
+		EMenuButton Button = EMenuButton::None;
+		int32 Index = 0;
+	};
 
 	bool bMenuVisible = false;
 	FBox2D NewGameRect = FBox2D(ForceInit);
-	FBox2D QuitRect = FBox2D(ForceInit);
 	/** Every menu button drawn this frame (tap targets). */
-	TArray<TPair<FBox2D, EMenuButton>> MenuButtons;
+	TArray<FMenuHit> MenuButtons;
 	enum class ESlider : uint8 { Sound, Music, Sensitivity, Count };
 	FBox2D SliderTracks[int32(ESlider::Count)];
 	FBox2D PauseRect = FBox2D(ForceInit);
-	bool bSettingsOpen = false;
+	EMenuScreen Screen = EMenuScreen::None;
+	FString Typed;
+	bool bShift = true;
+	FString Notice;
+	bool bNoticeGood = true;
+	double NoticeTime = -100.0;
 	float UIScale = 1.f;
 	FFpsCounter FpsCounter;
 };

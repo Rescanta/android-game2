@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "Game/SpawnRules.h"
+#include "Game/DayCycle.h"
+#include "Game/LakeSave.h"
 #include "LakeGameMode.generated.h"
 
 class AEnemyBase;
@@ -13,7 +15,8 @@ enum class ELakeMatchState : uint8
 {
 	Menu,
 	Playing,
-	Dead
+	DayEnd,  // the 10 minutes are up: SHOP / SAVE / LOAD / CODES / NEXT DAY
+	Dead     // killed, or a defeat (creatures left when the day ran out)
 };
 
 /**
@@ -40,13 +43,35 @@ public:
 
 	ELakeMatchState GetMatchState() const { return MatchState; }
 	int32 GetKills() const { return Kills; }
-	/** Dollars earned this game (Rewards::DollarsPerKill per creature). */
-	int32 GetDollars() const { return Dollars; }
+	/** Euros earned this game (Rewards::EurosPerKill per creature), minus what was spent in the shop. */
+	int32 GetEuros() const { return Euros; }
+	int32& GetEurosMutable() { return Euros; }
+	const FDayClock& GetDayClock() const { return DayClock; }
+	/** Lost because creatures were still alive when the day ran out. */
+	bool IsDefeat() const { return bDefeat; }
+	int32 GetDefeatLeft() const { return DefeatLeft; }
+	/** Seconds since every creature of the final 2 minutes was killed (< 0: not yet). */
+	float GetAllKilledTime() const { return AllKilledTime; }
+
+	/** NEXT DAY: day + 1, back at the spawn point, guns refilled, a fresh wave of creatures. */
+	void NextDay();
+	/** A code typed in the CODES menu. Returns what happened, for the screen. */
+	FString ApplyCode(const FString& Typed);
+	/** SAVE: health, money, day and weapons under the typed name. */
+	bool SaveGame(const FString& Name);
+	/** LOAD: that saved game, starting its day from the beginning at the spawn point. */
+	bool LoadGame(int32 Index);
+	TArray<FLakeSaveEntry> GetSaves() const;
+	/** Screenshot tool: end the day now with some money to spend. */
+	void EndDayForShots(int32 Bonus) { Euros += Bonus; EndDay(); }
 	int32 GetAliveEnemies() const;
 	int32 GetAlive(EEnemyKind Kind) const;
 	/** Seconds since the player died (menu appears after a short pause). */
 	float GetTimeDead() const { return MatchState == ELakeMatchState::Dead ? GetWorld()->GetTimeSeconds() - DeathTime : 0.f; }
-	bool IsMenuVisible() const { return bPaused || MatchState == ELakeMatchState::Menu || (MatchState == ELakeMatchState::Dead && GetTimeDead() > 1.5f); }
+	bool IsMenuVisible() const
+	{
+		return bPaused || MatchState == ELakeMatchState::Menu || MatchState == ELakeMatchState::DayEnd || (MatchState == ELakeMatchState::Dead && GetTimeDead() > 1.5f);
+	}
 
 	/** Pause (the || button): the world stops, the pause menu shows (CONTINUE / SAVE / LOAD / SETTINGS / EXIT). */
 	void SetPaused(bool bPause);
@@ -65,6 +90,16 @@ private:
 	/** A snake coming up out of the lake near the player (SpawnRules::FLakeSnakeClock). */
 	bool SpawnLakeSnake();
 	void ShowMenuCamera(APlayerController* PC);
+	/** Fresh day: clock, spawn timers, the first creatures of every kind. */
+	void StartDay(int32 Day);
+	void EndDay();
+	void Defeat(int32 Left);
+	/** Removes all creatures and explosives (new day / loaded game). */
+	void ClearField();
+	void SpawnInitialWave();
+	void SetMenuModeAll(bool bMenu);
+	void ApplySave(const FLakeSaveEntry& Entry);
+	void UpdateSun();
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AEnemyBase>> Enemies;
@@ -75,7 +110,13 @@ private:
 	ELakeMatchState MatchState = ELakeMatchState::Menu;
 	bool bAutoStart = false;
 	int32 Kills = 0;
-	int32 Dollars = 0;
+	int32 Euros = 0;
+	FDayClock DayClock;
+	bool bDefeat = false;
+	int32 DefeatLeft = 0;
+	float AllKilledTime = -1.f;
+	/** A save to load once the new game has started (LOAD from the death / main menu reloads the map). */
+	int32 PendingLoad = INDEX_NONE;
 	SpawnRules::FClock Clocks[int32(EEnemyKind::Count)];
 	SpawnRules::FLakeSnakeClock LakeSnakeClock;
 	bool bPaused = false;

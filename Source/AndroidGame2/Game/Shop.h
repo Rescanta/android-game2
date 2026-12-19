@@ -1,0 +1,42 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Player/Weapons.h"
+
+/** Shop rules between days: prices, upgrades, selling (plain C++, unit tested). Money is in euros. */
+namespace Shop
+{
+	/** The first level of any upgrade costs this; each further level 10% more (100, 110, 121, ...). */
+	constexpr int32 FirstUpgradeCost = 100;
+	/** Reload speed and fire rate stop at this level; damage and max ammo go on for ever. */
+	constexpr int32 MaxCappedLevel = 5;
+
+	ANDROIDGAME2_API int32 UpgradeCost(int32 CurrentLevel);
+	/** False when the upgrade does not apply to the weapon (the knife has no ammo, the wall gun no damage...). */
+	ANDROIDGAME2_API bool HasUpgrade(EWeapon Weapon, EUpgrade Upgrade);
+	ANDROIDGAME2_API bool IsMaxed(EUpgrade Upgrade, int32 Level);
+	ANDROIDGAME2_API const TCHAR* UpgradeName(EUpgrade Upgrade);
+	/** The stat as shown in the shop, upgrades included ("44", "1.09 s", "264"). */
+	ANDROIDGAME2_API FString UpgradeValueText(EWeapon Weapon, EUpgrade Upgrade, const FWeaponUpgrades& Levels);
+
+	/** What a weapon is worth new (euros). */
+	ANDROIDGAME2_API int32 BaseValue(EWeapon Weapon);
+	/** Selling gives half its value back, plus half of what its upgrades cost. */
+	ANDROIDGAME2_API int32 SellPrice(EWeapon Weapon, const FWeaponUpgrades& Levels);
+
+	/** What can be bought, in shop order: rocket launcher 5000, dynamite and both grenades 1000 each. */
+	ANDROIDGAME2_API const TArray<EWeapon>& BuyList();
+	/** 0 = not for sale. */
+	ANDROIDGAME2_API int32 BuyPrice(EWeapon Weapon);
+
+	enum class EResult : uint8 { Ok, NotEnoughMoney, Maxed, NotAvailable, NoFreeSlot, LastWeapon };
+	ANDROIDGAME2_API const TCHAR* ResultText(EResult Result);
+
+	/** Raise one stat of the weapon in Slot one level, paying from Money. */
+	ANDROIDGAME2_API EResult Upgrade(FArsenal& Arsenal, int32 Slot, EUpgrade Upgrade, int32& Money);
+	/** Sell the weapon in Slot (never the last one carried). */
+	ANDROIDGAME2_API EResult Sell(FArsenal& Arsenal, int32 Slot, int32& Money);
+	/** Buy a weapon: it goes into the first free slot; buying one already carried fills its ammo up again instead.
+	 *  OutSlot = where it went. */
+	ANDROIDGAME2_API EResult Buy(FArsenal& Arsenal, EWeapon Weapon, int32& Money, int32& OutSlot);
+}

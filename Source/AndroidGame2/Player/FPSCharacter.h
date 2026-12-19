@@ -50,6 +50,36 @@ public:
 	bool TakePickup();
 	/** Screenshot tool (-lakeshots): take Weapon in hand and fire it once right now. */
 	void FireForShots(EWeapon Weapon);
+	/** DETONATE: sets off every C4 charge lying around. */
+	void DetonateC4();
+
+	/** The shop and loading change the weapons directly; call WeaponsChanged() afterwards. */
+	FArsenal& GetArsenalMutable() { return Arsenal; }
+	void WeaponsChanged() { OnWeaponChanged(); }
+	/** A new day / a loaded game: back to the spawn point, standing still. */
+	void ResetToSpawn(const FTransform& Spawn);
+	void SetHealth(float InHealth) { Health = FMath::Clamp(InHealth, 1.f, MaxHealth); }
+	/** Health without the timed bonuses (what a save keeps). */
+	float GetBaseMaxHealth() const { return BaseMaxHealth; }
+	float GetHealthToSave() const { return FMath::Min(Health, BaseMaxHealth); }
+	/** Code invincibility10: on for Seconds (0 = off). */
+	void SetInvincible(float Seconds) { InvincibleLeft = FMath::Max(0.f, Seconds); }
+	bool IsInvincible() const { return InvincibleLeft > 0.f; }
+	float GetInvincibleLeft() const { return InvincibleLeft; }
+	/** Code addHealth10<N>: N more health and max health for Seconds, then the max goes back down. */
+	void AddHealthBonus(float Amount, float Seconds);
+	/** Seconds until the last timed health bonus runs out (0 = none). */
+	float GetHealthBonusLeft() const;
+	/** A shot / blast of ours hurt something (HUD hit marker). */
+	void ShowHitMarker() { HitMarker = 1.f; }
+
+	/** Where recent hits came from (world positions) and how fresh they are (1 = just now): the HUD's red arrows. */
+	struct FDamageArrow
+	{
+		FVector From = FVector::ZeroVector;
+		float Fresh = 0.f;
+	};
+	const TArray<FDamageArrow>& GetDamageArrows() const { return DamageArrows; }
 
 	/** Top walking speed (cm/s): as fast as the spear creature runs (FCreatureBrain::ChaseSpeed). */
 	static constexpr float WalkSpeed = 770.f;
@@ -71,6 +101,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Player")
 	float MaxHealth = 240.f;
 
+	static constexpr float BaseMaxHealth = 240.f;
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -80,6 +112,8 @@ private:
 	void FireShock(const FWeaponSpec& Spec);
 	void FireBlast(const FWeaponSpec& Spec);
 	void FireWall(const FWeaponSpec& Spec);
+	void FireExplosive(const FWeaponSpec& Spec);
+	void UpdateCodes(float DeltaSeconds);
 	/** Muzzle fire for this many seconds, Size x the pistol's (bigger guns, bigger flames). */
 	void StartMuzzleFire(float Seconds, float Size);
 	void UpdateMuzzleFire(float DeltaSeconds);
@@ -156,5 +190,13 @@ private:
 	TWeakObjectPtr<AShotEffects> ShotFxActor;
 	float HurtFlash = 0.f;
 	float HitMarker = 0.f;
+	float InvincibleLeft = 0.f;
+	struct FHealthBonus
+	{
+		float Amount = 0.f;
+		float Left = 0.f;
+	};
+	TArray<FHealthBonus> HealthBonuses;
+	TArray<FDamageArrow> DamageArrows;
 	float BobPhase = 0.f;
 };

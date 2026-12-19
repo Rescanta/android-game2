@@ -1,0 +1,71 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Player/Weapons.h"
+#include "Explosives.generated.h"
+
+class AController;
+class USceneComponent;
+
+/** Pure flight rules of thrown / fired explosives (unit tested). */
+namespace ExplosiveRules
+{
+	constexpr float Gravity = 980.f;
+	/** Rockets that hit nothing go off after this long. */
+	constexpr float RocketLife = 8.f;
+	/** Bounce: velocity kept along the surface / straight off it. */
+	constexpr float BounceKeep = 0.45f;
+	/** Launch velocity for a throw along Aim: a bit of lift so it arcs. Rockets fly dead straight. */
+	ANDROIDGAME2_API FVector LaunchVelocity(EWeapon Kind, const FVector& Aim);
+	/** Velocity after bouncing off a surface with normal N. */
+	ANDROIDGAME2_API FVector Bounce(const FVector& Velocity, const FVector& N);
+	/** Damage at Distance from the centre of a blast: full in the inner half, falling to 40% at the edge. */
+	ANDROIDGAME2_API float DamageAt(float Damage, float Radius, float Distance);
+}
+
+/**
+ * A rocket in flight, or a thrown grenade / long grenade / dynamite / C4 charge. Flies under its own simple physics
+ * (sweeps, bounces, sinks in the lake), then explodes: on impact (rocket), when its fuse burns down (grenades,
+ * dynamite), or when DETONATE is pressed (C4, which sticks where it lands, even on a creature).
+ */
+UCLASS()
+class ANDROIDGAME2_API AExplosive : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AExplosive();
+
+	static AExplosive* Launch(UWorld* World, EWeapon Kind, const FVector& From, const FVector& Velocity, float Damage, AActor* Thrower);
+	/** Sets off every C4 charge in the world (one after another, quickly). Returns how many. */
+	static int32 DetonateAll(UWorld* World);
+	static int32 CountC4(const UWorld* World);
+	/** A blast: hurts every creature within Radius (not the player), throws dirt and fire, booms. */
+	static void Blast(UWorld* World, const FVector& Center, float Radius, float Damage, AActor* Causer, AController* Instigator);
+
+	virtual void Tick(float DeltaSeconds) override;
+	EWeapon GetKind() const { return Kind; }
+
+private:
+	void Build();
+	void Explode();
+	void Rest(const FHitResult& Hit);
+
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> Model;
+	UPROPERTY(Transient)
+	TWeakObjectPtr<AActor> Thrower;
+
+	EWeapon Kind = EWeapon::Grenade;
+	FVector Velocity = FVector::ZeroVector;
+	float Damage = 0.f;
+	float Radius = 0.f;
+	float Fuse = 0.f;      // seconds left (< 0: waits for DETONATE)
+	float Age = 0.f;
+	float DetonateDelay = -1.f;
+	float SmokeTime = 0.f;
+	bool bResting = false;
+	bool bExploded = false;
+	FRotator Spin = FRotator::ZeroRotator;
+};

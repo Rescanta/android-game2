@@ -481,8 +481,8 @@ bool FWeaponsTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Out of reach 5 m away"), PickupRules::InReach(FVector(500, 0, 90), FVector::ZeroVector));
 
 	// Money.
-	TestEqual(TEXT("$100 per creature"), Rewards::DollarsPerKill, 100);
-	TestEqual(TEXT("3 kills = $300"), Rewards::DollarsForKills(3), 300);
+	TestEqual(TEXT("100 EUR per creature"), Rewards::EurosPerKill, 100);
+	TestEqual(TEXT("3 kills = 300 EUR"), Rewards::EurosForKills(3), 300);
 	return true;
 }
 

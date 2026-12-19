@@ -27,6 +27,12 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Menu**: NEW GAME -> straight into the map; creatures spawn on the far side of the lake inside the forest
   edge, out of the player's view. Per kind (`SpawnRules::Spec`: at start / max alive / one more every N s, the clock
   only runs below the max): spear creature 3/8/7 s, archer 3/3/30 s, snake 1/2/60 s, giant 1/1/300 s, flyer 3/10/30 s (3 at a time). Death -> menu.
+- **Days** (`Game/DayCycle.h`, `FDayClock`): a day = 10 min counting down ("Day N" in big black letters + timer at the
+  top); the sun makes one full circle in it (`DayRules`: up to 70 deg, down to a 4 deg evening sun, never under the
+  horizon because the unlit grass / fog would glow) and ends where it started. With 2 min left no more spawns:
+  "Kill all X remaining enemies in m:ss"; all dead -> day won at once, time up with any left -> DEFEAT. End of day
+  (world paused): NEXT DAY / SHOP / SAVE / LOAD / CODES / EXIT; a new day (and a load) puts the player back at the spawn
+  point, guns refilled (rockets / explosives are not), a fresh wave. Giants roar across the map on first seeing the player.
 - **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Grimwing` (winged goblin in denim shorts:
   flyer as is; spear creature + archer use it with wings hidden, arms shortened and nails 0.4x via bone edits) and
   `SourceArt/Meshy/Titan` (wooden titan = the giant, scaled to its height, club in its right fist, club head 1.5x).
@@ -42,7 +48,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   after each swoop, the middle one stays down and keeps attacking), giant with a
   spiked club (random 4-8 m tall, health 20x-55x the spear creature's by height) - all `AEnemyCreature::SetKind`;
   giant snake (`ASnakeEnemy`, random 4-9 m long, body segments follow the head's path, rears and lunges to bite).
-  $100 per kill (`Game/Rewards.h`). Menu lists the last 3 features; the newest in red, twice as big.
+  100 € per kill (`Game/Rewards.h`; money is euros everywhere). Menu lists the last 3 features; the newest in red, twice as big.
 - **Weapons** (`Player/Weapons.h`, plain C++ + tests): carry 4 (start: pistol, SHOCK electricity gun = wide cone
   zapping every creature in it, shotgun, knife). Near the spawn lie a sniper rifle (scope) and a red BLASTER
   (explosive, knocks the shooter ~5 m back / up when aiming down): walk up -> big TAKE button -> it replaces the
@@ -61,7 +67,21 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Music**: Mozart, Requiem - Lacrimosa (Karajan, Wiener Philharmoniker, 1960; Wikimedia Commons, PD-EU-audio =
   public domain in the EU, NOT safe for a worldwide/US Play Store release) in `SourceArt/Music/*.ogg` ->
   `tools/build-music.sh` -> `/Game/Audio` (in `DirectoriesToAlwaysCook`); loops in menu, game and pause (`AGameAudio`).
-- **Pause + settings**: || button top-left (Esc/P) -> CONTINUE / SAVE / LOAD (no-ops for now) / SETTINGS / EXIT (main menu).
+- **Shop** (`Game/Shop.h`): UPGRADE (per weapon kind: damage, reload speed, firing speed, total bullets; each level +10%
+  of the current value, costs 100, 110, 121...; reload / firing speed max level 5, damage / bullets unlimited), SELL
+  (half the value + half the upgrade spend; never the last weapon; the slot empties), BUY (rocket launcher 5000 €,
+  dynamite / grenade / long grenade 1000 € each, into a free slot; buying one carried refills it). Sounds: coins
+  (sell), bag of gold pouring (buy), clank + sparkle (upgrade). Every weapon carries ~240 bullets in all (mag / reserve).
+- **Save / load / codes** (`Game/LakeSave.h`, one USaveGame slot "LakeSaves", newest 6): SAVE asks for a name (on-screen
+  keyboard, real keyboard too) and keeps day, health, euros, kills, weapons + ammo + upgrades; LOAD restarts that
+  day at the spawn. CODES (`Codes::Parse`, case/spaces ignored): invincibility10 (toggle, 10 min), skipTime5 /
+  skipTime8, addHealth10<N> (+N health and max health for 10 min).
+- **Explosives** (`Player/Explosives.h`, `AExplosive`): ROCKET launcher (6 rockets, 1 per reload, 8000 blast), C4 (10,
+  sticks where it lands, even on a creature; DETONATE button / F sets off all), GRENADE and LONG GRENADE (10 each,
+  bounce, fuse), DYNAMITE (8, shop only). C4 and both grenades lie on the ground near the spawn. Your own blasts never
+  hurt you. Red "\/" arrows round the crosshair show where hits come from. All weapon models are shown 2x
+  (`WeaponModels::DisplayScale`); bullets leave a "- - - -" line that lingers ~0.7 s.
+- **Pause + settings**: || button top-left (Esc/P) -> CONTINUE / SAVE / LOAD / CODES / SETTINGS / EXIT (main menu).
   SETTINGS (main or pause menu): sounds on/off + volume, music on/off + volume, look sensitivity 0.2-3.0
   (`FGameSettings`, saved in GameUserSettings.ini).
 - Controls: floating left stick, drag to look, FIRE (drag also aims) / JUMP / R / SWAP / AIM buttons, RUN above the

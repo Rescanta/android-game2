@@ -26,6 +26,11 @@ struct ANDROIDGAME2_API FWeaponModelKit
 	UMaterialInterface* FireOuter = nullptr; // ...orange flames round it
 	UMaterialInterface* White = nullptr;     // wall gun: the white bricks it is loaded with
 	UMaterialInterface* Orange = nullptr;    // wall gun: hazard stripes
+	UMaterialInterface* Olive = nullptr;     // rocket launcher, grenades: army green
+	UMaterialInterface* Putty = nullptr;     // C4: pale plastic explosive
+	UMaterialInterface* Dynamite = nullptr;  // dynamite sticks: red paper
+	UMaterialInterface* Black = nullptr;     // tape, caps
+	UMaterialInterface* Spark = nullptr;     // burning fuse / blinking light
 
 	/** Loads the assets; Glow is a dynamic instance owned by Outer. */
 	static FWeaponModelKit Load(UObject* Outer);
@@ -35,6 +40,9 @@ struct ANDROIDGAME2_API FWeaponModelKit
 /** Weapon models made of primitives, shared by the first-person view and the pick-ups on the ground. */
 namespace WeaponModels
 {
+	/** Every weapon model is shown at twice its modelled size (in hand and on the ground). */
+	constexpr float DisplayScale = 2.f;
+
 	/** One part: Mesh scaled to SizeCm, no collision, no shadow. */
 	ANDROIDGAME2_API UStaticMeshComponent* AddPart(AActor* Owner, USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Mat,
 		const FVector& Loc, const FVector& SizeCm, const FRotator& Rot = FRotator::ZeroRotator);
@@ -44,4 +52,6 @@ namespace WeaponModels
 	ANDROIDGAME2_API FVector MuzzleOffset(EWeapon Weapon);
 	/** Where the model sits relative to the first-person gun anchor (long guns further back). */
 	ANDROIDGAME2_API FVector ViewOffset(EWeapon Weapon);
+	/** The rocket in flight (X forward, centred). */
+	ANDROIDGAME2_API void BuildRocket(AActor* Owner, USceneComponent* Root, const FWeaponModelKit& Kit);
 }

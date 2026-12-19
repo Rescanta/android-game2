@@ -38,7 +38,9 @@ private:
 		int32 FireWeapon = -1; // playing: the player takes this weapon (EWeapon) and fires it once
 		float Pitch = 0.f;     // ... looking this far up (+) / down (-)
 		float Delay = 1.2f;    // seconds from the shot's set-up to the screenshot
-		int32 MenuScreen = 0;  // playing: 1 = pause menu, 2 = settings
+		// playing: 1 = pause menu, 2 = settings, 3 = codes, 4 = save, 5 = end of day, 6 = shop (upgrade), 7 = shop (buy), 8 = load
+		int32 MenuScreen = 0;
+		int32 Special = 0;     // playing: 1 = get hit by two creatures (damage arrows), 2 = skip to the last 2 minutes
 	};
 	void Setup();
 	void ApplyShot(const FShot& Shot);

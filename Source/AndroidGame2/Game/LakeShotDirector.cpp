@@ -6,6 +6,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Enemy/EnemyCreature.h"
 #include "Enemy/SnakeEnemy.h"
+#include "EngineUtils.h"
 #include "Game/LakeGameMode.h"
 #include "Player/FPSCharacter.h"
 #include "UI/FPSHUD.h"
@@ -137,9 +138,28 @@ void ALakeShotDirector::Setup()
 	Firing(TEXT("15_tracers"), EWeapon::Pistol, -4.f, 0.07f);
 	Firing(TEXT("16_impact_wall"), EWeapon::Shotgun, -3.f, 0.3f);
 	Firing(TEXT("17_impact_ground"), EWeapon::Pistol, -12.f, 0.3f);
-	for (int32 Screen = 1; Screen <= 2; ++Screen)
+	Firing(TEXT("17b_bullet_line"), EWeapon::Sniper, -1.f, 0.35f);
+	Firing(TEXT("17c_rocket_flying"), EWeapon::Rocket, 0.f, 0.25f);
+	Firing(TEXT("17d_rocket_boom"), EWeapon::Rocket, -9.f, 0.4f);
+	Firing(TEXT("17e_grenade"), EWeapon::LongGrenade, 8.f, 0.3f);
+	Firing(TEXT("17f_dynamite_hand"), EWeapon::Dynamite, 8.f, 1.2f);
 	{
-		FShot M{ Screen == 1 ? TEXT("18_pause") : TEXT("19_settings"), Spawn };
+		FShot D{ TEXT("17g_damage_arrows"), Spawn };
+		D.HudMode = 2;
+		D.Special = 1;
+		D.Delay = 0.3f;
+		Shots.Add(D);
+		FShot F{ TEXT("17h_last_two_minutes"), Spawn };
+		F.HudMode = 2;
+		F.Special = 2;
+		F.Delay = 0.8f;
+		Shots.Add(F);
+	}
+	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
+		TEXT("19f_shop_buy"), TEXT("19g_load") };
+	for (int32 Screen = 1; Screen <= 8; ++Screen)
+	{
+		FShot M{ MenuNames[Screen - 1], Spawn };
 		M.HudMode = 2;
 		M.MenuScreen = Screen;
 		M.Delay = 0.6f;
@@ -191,16 +211,56 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 	if (Shot.HudMode == 2)
 	{
 		AFPSCharacter* Player = Cast<AFPSCharacter>(PC->GetPawn());
-		if (Shot.MenuScreen > 0)
+		ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+		AFPSHUD* HUD = PC->GetHUD<AFPSHUD>();
+		if (Shot.Special == 1 && Player)
 		{
-			if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); GM && !GM->IsPaused())
+			// Hit by two creatures (wherever they are): two red arrows.
+			int32 N = 0;
+			for (TActorIterator<AEnemyBase> It(GetWorld()); It && N < 2; ++It)
 			{
-				GM->SetPaused(true);
+				if (!It->IsHidden())
+				{
+					Player->TakeDamage(3.f, FDamageEvent(), nullptr, *It);
+					++N;
+				}
 			}
-			if (AFPSHUD* HUD = PC->GetHUD<AFPSHUD>())
+			return;
+		}
+		if (Shot.Special == 2 && GM)
+		{
+			GM->ApplyCode(TEXT("skipTime8"));
+			return;
+		}
+		if (Shot.MenuScreen > 0 && GM && HUD)
+		{
+			const int32 M = Shot.MenuScreen;
+			if (M <= 4)
 			{
-				HUD->SetSettingsOpen(Shot.MenuScreen == 2);
+				if (!GM->IsPaused())
+				{
+					GM->SetPaused(true);
+				}
+				const EMenuScreen Screens[] = { EMenuScreen::None, EMenuScreen::Settings, EMenuScreen::Codes, EMenuScreen::Save };
+				HUD->SetScreen(Screens[M - 1]);
+				if (M == 3)
+				{
+					HUD->GetTyped() = TEXT("invincibility10");
+				}
+				if (M == 4)
+				{
+					HUD->GetTyped() = TEXT("Lake house");
+					GM->SaveGame(TEXT("Lake house")); // so the LOAD screen has something in it
+				}
+				return;
 			}
+			if (GM->GetMatchState() != ELakeMatchState::DayEnd)
+			{
+				GM->SetPaused(false);
+				GM->EndDayForShots(5200);
+			}
+			HUD->ShopTab = M == 7 ? EShopTab::Buy : EShopTab::Upgrade;
+			HUD->SetScreen(M == 5 ? EMenuScreen::None : M == 8 ? EMenuScreen::Load : EMenuScreen::Shop);
 			return;
 		}
 		if (Shot.FireWeapon >= 0 && Player)
@@ -212,7 +272,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			return;
 		}
 		// Start a real game so the in-game HUD + touch controls are drawn.
-		if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>())
+		if (GM)
 		{
 			GM->StartNewGame();
 		}

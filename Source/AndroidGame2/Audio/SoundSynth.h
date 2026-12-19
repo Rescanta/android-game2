@@ -42,6 +42,18 @@ namespace SoundSynth
 	/** A snake's "ssssss". */
 	ANDROIDGAME2_API TArray<int16> Hiss(int32 Variant);
 
+	/** A giant spotting the player: a long, very deep "AAAAAGGHHAA" roar, heard across the map. */
+	ANDROIDGAME2_API TArray<int16> GiantRoar(int32 Variant);
+	/** A big cartoon "KA-BOOM" (rocket, grenades, dynamite, C4). */
+	ANDROIDGAME2_API TArray<int16> Explosion(int32 Variant);
+
+	/** Shop: selling - a few gold coins dropped one by one, "ching ching ching". */
+	ANDROIDGAME2_API TArray<int16> CoinsSell();
+	/** Shop: buying - a bag of gold emptied out, a rush of coins pouring and settling. */
+	ANDROIDGAME2_API TArray<int16> CoinsPour();
+	/** Shop: upgrading - a hammer "clank" on metal and a rising sparkle. */
+	ANDROIDGAME2_API TArray<int16> UpgradeDone();
+
 	/** Loudest sample (0..32767), for tests. */
 	ANDROIDGAME2_API int32 Peak(const TArray<int16>& Pcm);
 	/** Rough pitch from zero crossings per second (tests compare voices). */

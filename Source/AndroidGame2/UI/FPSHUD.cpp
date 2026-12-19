@@ -14,6 +14,9 @@
 #include "Player/FPSCharacter.h"
 #include "Player/FPSPlayerController.h"
 #include "Player/WeaponPickup.h"
+#include "Player/Explosives.h"
+#include "Game/Shop.h"
+#include "Game/DayCycle.h"
 
 namespace
 {
@@ -53,17 +56,103 @@ void AFPSHUD::Text(const FString& S, const FVector2D& Pos, float Scale, const FL
 	Canvas->DrawItem(Item);
 }
 
-void AFPSHUD::Button(const FBox2D& Rect, const FString& Label, bool bPrimary)
+void AFPSHUD::OutlinedText(const FString& S, const FVector2D& Pos, float Scale, const FLinearColor& Color, const FLinearColor& Outline)
 {
-	const FLinearColor Fill = bPrimary ? FLinearColor(0.85f, 0.55f, 0.1f, 0.9f) : FLinearColor(0.1f, 0.12f, 0.1f, 0.75f);
+	UFont* Font = GEngine->GetLargeFont();
+	FCanvasTextItem Item(Pos, FText::FromString(S), Font, Color);
+	Item.Scale = FVector2D(Scale * UIScale * 2.2f);
+	Item.bCentreX = true;
+	Item.bCentreY = true;
+	Item.bOutlined = true;
+	Item.OutlineColor = Outline;
+	Canvas->DrawItem(Item);
+}
+
+void AFPSHUD::Line(const FVector2D& A, const FVector2D& B, const FLinearColor& Color, float Thickness)
+{
+	FCanvasLineItem L(A, B);
+	L.SetColor(Color);
+	L.LineThickness = Thickness;
+	Canvas->DrawItem(L);
+}
+
+void AFPSHUD::AddButton(const FBox2D& Rect, const FString& Label, EMenuButton Which, int32 Index, bool bPrimary, bool bEnabled, float TextScale)
+{
+	Button(Rect, Label, bPrimary, bEnabled, TextScale);
+	if (bEnabled)
+	{
+		MenuButtons.Add({ Rect, Which, Index });
+	}
+}
+
+void AFPSHUD::SetScreen(EMenuScreen InScreen)
+{
+	if (InScreen != Screen && (InScreen == EMenuScreen::Save || InScreen == EMenuScreen::Codes))
+	{
+		Typed.Reset();
+		bShift = InScreen == EMenuScreen::Save; // names start with a capital; codes are typed in lower case
+	}
+	Screen = InScreen;
+}
+
+void AFPSHUD::TypeChar(TCHAR Ch)
+{
+	if (Typed.Len() >= 24)
+	{
+		return;
+	}
+	Typed.AppendChar(bShift ? FChar::ToUpper(Ch) : FChar::ToLower(Ch));
+	if (Screen == EMenuScreen::Save && bShift && FChar::IsAlpha(Ch))
+	{
+		bShift = false; // like a phone keyboard: one capital, then small letters
+	}
+}
+
+void AFPSHUD::TypeRaw(TCHAR Ch)
+{
+	if (Typed.Len() < 24)
+	{
+		Typed.AppendChar(Ch);
+	}
+}
+
+void AFPSHUD::Backspace()
+{
+	if (!Typed.IsEmpty())
+	{
+		Typed.LeftChopInline(1);
+	}
+}
+
+void AFPSHUD::SetNotice(const FString& InText, bool bGood)
+{
+	Notice = InText;
+	bNoticeGood = bGood;
+	NoticeTime = FPlatformTime::Seconds();
+}
+
+void AFPSHUD::DrawNotice(float Y)
+{
+	const double Age = FPlatformTime::Seconds() - NoticeTime;
+	if (Notice.IsEmpty() || Age > 4.0)
+	{
+		return;
+	}
+	const float A = FMath::Clamp(float(4.0 - Age), 0.f, 1.f);
+	Text(Notice, FVector2D(Canvas->ClipX * 0.5f, Y), 1.3f, bNoticeGood ? FLinearColor(0.5f, 1.f, 0.45f, A) : FLinearColor(1.f, 0.4f, 0.3f, A));
+}
+
+void AFPSHUD::Button(const FBox2D& Rect, const FString& Label, bool bPrimary, bool bEnabled, float TextScale)
+{
+	const FLinearColor Fill = !bEnabled ? FLinearColor(0.1f, 0.1f, 0.1f, 0.45f) : bPrimary ? FLinearColor(0.85f, 0.55f, 0.1f, 0.9f) : FLinearColor(0.1f, 0.12f, 0.1f, 0.75f);
 	FCanvasTileItem Tile(Rect.Min, Rect.GetSize(), Fill);
 	Tile.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(Tile);
 	FCanvasBoxItem Border(Rect.Min, Rect.GetSize());
-	Border.SetColor(FLinearColor(1.f, 1.f, 1.f, 0.8f));
+	Border.SetColor(FLinearColor(1.f, 1.f, 1.f, bEnabled ? 0.8f : 0.3f));
 	Border.LineThickness = 3.f;
 	Canvas->DrawItem(Border);
-	Text(Label, Rect.GetCenter(), 1.6f, FLinearColor::White);
+	Text(Label, Rect.GetCenter(), TextScale, bEnabled ? FLinearColor::White : FLinearColor(0.6f, 0.6f, 0.6f, 0.8f));
 }
 
 void AFPSHUD::DrawHUD()
@@ -79,12 +168,14 @@ void AFPSHUD::DrawHUD()
 	bMenuVisible = GM && GM->IsMenuVisible();
 	if (!bMenuVisible)
 	{
-		bSettingsOpen = false;
+		Screen = EMenuScreen::None;
 	}
 	MenuButtons.Reset();
 	PauseRect = FBox2D(ForceInit);
 
-	if (GM && GM->GetMatchState() != ELakeMatchState::Menu)
+	// The game HUD under the menus, except where a menu needs the whole screen (paused, sub-screens).
+	const bool bMenuCovers = bMenuVisible && (GM->IsPaused() || Screen != EMenuScreen::None);
+	if (GM && GM->GetMatchState() != ELakeMatchState::Menu && !bMenuCovers)
 	{
 		DrawGame();
 	}
@@ -96,7 +187,7 @@ void AFPSHUD::DrawHUD()
 	{
 		DrawTouchControls();
 	}
-	DrawBuildInfo(bMenuVisible && !bSettingsOpen && !(GM && GM->IsPaused()));
+	DrawBuildInfo(bMenuVisible && Screen == EMenuScreen::None && GM && GM->GetMatchState() == ELakeMatchState::Menu);
 }
 
 void AFPSHUD::DrawBuildInfo(bool bInMenu)
@@ -113,6 +204,10 @@ void AFPSHUD::DrawBuildInfo(bool bInMenu)
 		Text(FString::Printf(TEXT("%.0f FPS"), Fps), FVector2D(150.f * UIScale, 112.f * UIScale), 0.95f, FpsCol, false);
 	}
 
+	if (bMenuVisible && !bInMenu)
+	{
+		return; // sub-menus need the space
+	}
 	if (!bInMenu)
 	{
 		// One small line at the bottom centre (between the stick and the fire button).
@@ -148,14 +243,21 @@ void AFPSHUD::DrawGame()
 		Flash.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(Flash);
 	}
-	if (C->IsDead())
+	if (C->IsDead() || (GM && GM->IsDefeat()))
 	{
-		Text(TEXT("YOU DIED"), FVector2D(W * 0.5f, H * 0.3f), 3.f, FLinearColor(0.9f, 0.1f, 0.05f));
+		const bool bDefeat = GM && GM->IsDefeat() && !C->IsDead();
+		Text(bDefeat ? TEXT("DEFEAT") : TEXT("YOU DIED"), FVector2D(W * 0.5f, H * 0.2f), 3.f, FLinearColor(0.9f, 0.1f, 0.05f));
 		if (GM)
 		{
-			Text(FString::Printf(TEXT("Creatures defeated: %d"), GM->GetKills()), FVector2D(W * 0.5f, H * 0.4f), 1.4f, White);
+			const FString Why = bDefeat ? FString::Printf(TEXT("%d creatures were still alive when the day ended"), GM->GetDefeatLeft())
+				: FString::Printf(TEXT("Day %d   -   creatures defeated: %d"), GM->GetDayClock().Day, GM->GetKills());
+			Text(Why, FVector2D(W * 0.5f, H * 0.3f), 1.3f, White);
 		}
 		return;
+	}
+	if (GM && GM->GetMatchState() == ELakeMatchState::DayEnd)
+	{
+		return; // the end-of-day menu covers it
 	}
 
 	// Sniper scope: black all round a round view, with fine cross-hairs.
@@ -216,6 +318,8 @@ void AFPSHUD::DrawGame()
 		}
 	}
 
+	DrawDamageArrows(C, Mid);
+
 	// Pause button || in the very corner.
 	if (GM && GM->GetMatchState() == ELakeMatchState::Playing && !bMenuVisible)
 	{
@@ -260,9 +364,15 @@ void AFPSHUD::DrawGame()
 	// Weapon + ammo (top-right), with the 4 weapon slots under it (the one in hand highlighted).
 	const FArsenal& Arsenal = C->GetArsenal();
 	const FRifleState& R = Arsenal.State();
+	// Ammo: magazine / bullets left besides it; thrown things and rockets just count what is left.
+	const bool bCount = Arsenal.GetSpec().IsProjectile();
 	const FString Ammo = R.IsMelee() ? FString()
-		: R.IsReloading() ? FString(TEXT("  RELOADING")) : FString::Printf(TEXT("  %d / %d"), R.Ammo, R.MagazineSize);
-	Text(FString(Arsenal.GetSpec().Name) + Ammo, FVector2D(W - 260.f * UIScale, 55.f * UIScale), 1.3f, (!R.IsMelee() && R.Ammo <= R.MagazineSize / 3) ? Accent : White);
+		: R.IsEmpty() ? FString(TEXT("  EMPTY"))
+		: R.IsReloading() && !bCount ? FString(TEXT("  RELOADING"))
+		: bCount ? FString::Printf(TEXT("  x%d"), R.TotalAmmo())
+		: FString::Printf(TEXT("  %d / %d"), R.Ammo, R.Reserve);
+	const bool bLow = !R.IsMelee() && (R.IsEmpty() || (!bCount && R.Ammo <= R.MagazineSize / 3));
+	Text(FString(Arsenal.GetSpec().Name) + Ammo, FVector2D(W - 270.f * UIScale, 55.f * UIScale), 1.2f, bLow ? Accent : White);
 	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
 	{
 		const bool bCur = Arsenal.GetSlot() == i;
@@ -270,14 +380,29 @@ void AFPSHUD::DrawGame()
 		FCanvasTileItem Slot(P, FVector2D(110.f, 34.f) * UIScale, bCur ? FLinearColor(0.85f, 0.55f, 0.1f, 0.75f) : FLinearColor(0.f, 0.f, 0.f, 0.4f));
 		Slot.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(Slot);
-		Text(FString::Printf(TEXT("%d %s"), i + 1, FWeaponSpec::Get(Arsenal.GetWeaponInSlot(i)).Name).Left(10), P + FVector2D(55.f, 17.f) * UIScale, 0.6f, bCur ? FLinearColor::White : White);
+		Text(FString::Printf(TEXT("%d %s"), i + 1, FWeaponSpec::Get(Arsenal.GetWeaponInSlot(i)).Name).Left(11), P + FVector2D(55.f, 17.f) * UIScale, 0.55f, bCur ? FLinearColor::White : White);
 	}
 
 	if (GM)
 	{
-		Text(FString::Printf(TEXT("Creatures: %d    Defeated: %d"), GM->GetAliveEnemies(), GM->GetKills()), FVector2D(W * 0.5f, 40.f * UIScale), 1.1f, White);
-		// Money: $100 per creature.
-		Text(FString::Printf(TEXT("$ %d"), GM->GetDollars()), FVector2D(W * 0.5f, 92.f * UIScale), 1.4f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
+		DrawDayInfo(GM);
+		// Money (top right, under the weapon slots): 100 EUR per creature.
+		Text(FString::Printf(TEXT("%d \u20AC"), GM->GetEuros()), FVector2D(W - 270.f * UIScale, 180.f * UIScale), 1.4f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
+		Text(FString::Printf(TEXT("Creatures: %d    Defeated: %d"), GM->GetAliveEnemies(), GM->GetKills()), FVector2D(W - 270.f * UIScale, 232.f * UIScale), 0.75f, White);
+	}
+	// Code effects running (under the energy bar).
+	{
+		float Y = 160.f * UIScale;
+		const FLinearColor CodeCol(1.f, 0.85f, 0.2f, 0.95f);
+		if (C->IsInvincible())
+		{
+			Text(FString::Printf(TEXT("INVINCIBLE %s"), *FDayClock::Format(C->GetInvincibleLeft())), FVector2D(150.f * UIScale, Y), 0.85f, CodeCol, false);
+			Y += 40.f * UIScale;
+		}
+		if (C->GetHealthBonusLeft() > 0.f)
+		{
+			Text(FString::Printf(TEXT("+%.0f HEALTH %s"), C->GetMaxHealth() - C->GetBaseMaxHealth(), *FDayClock::Format(C->GetHealthBonusLeft())), FVector2D(150.f * UIScale, Y), 0.85f, CodeCol, false);
+		}
 	}
 	if (const AWeaponPickup* Pickup = C->GetPickupInReach())
 	{
@@ -285,6 +410,14 @@ void AFPSHUD::DrawGame()
 		if (!PC || !PC->UsesTouchUI())
 		{
 			Text(FString::Printf(TEXT("E: TAKE %s"), FWeaponSpec::Get(Pickup->GetWeapon()).Name), FVector2D(W * 0.5f, H * 0.66f), 1.4f, Accent);
+		}
+	}
+	if (const int32 Charges = AExplosive::CountC4(GetWorld()))
+	{
+		const AFPSPlayerController* PC = Cast<AFPSPlayerController>(PlayerOwner);
+		if (!PC || !PC->UsesTouchUI())
+		{
+			Text(FString::Printf(TEXT("F: DETONATE %d C4"), Charges), FVector2D(W * 0.5f, H * 0.74f), 1.2f, FLinearColor(1.f, 0.3f, 0.2f, 1.f));
 		}
 	}
 	if (C->IsSwimming())
@@ -339,6 +472,15 @@ void AFPSHUD::DrawTouchControls()
 	Ring(T.RunCenter(), T.SmallButtonRadius(), FLinearColor(1.f, 1.f, 1.f, 0.55f));
 	Text(TEXT("RUN"), T.RunCenter(), 0.9f, White);
 
+	// DETONATE while C4 charges are lying around.
+	if (T.IsDetonateAvailable())
+	{
+		const bool bDown = T.HasRole(FTouchControls::ERole::Detonate);
+		Circle(T.DetonateCenter(), T.SmallButtonRadius(), FLinearColor(0.85f, 0.08f, 0.05f, bDown ? 0.85f : 0.6f));
+		Ring(T.DetonateCenter(), T.SmallButtonRadius(), FLinearColor(1.f, 1.f, 1.f, 0.7f));
+		Text(TEXT("DETONATE"), T.DetonateCenter(), 0.6f, FLinearColor::White);
+	}
+
 	// Big TAKE button while a weapon on the ground is in reach.
 	if (const AWeaponPickup* Pickup = C ? C->GetPickupInReach() : nullptr)
 	{
@@ -360,32 +502,43 @@ void AFPSHUD::DrawMenu()
 {
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
-	const bool bDead = GM && GM->GetMatchState() == ELakeMatchState::Dead;
+	const ELakeMatchState State = GM ? GM->GetMatchState() : ELakeMatchState::Menu;
+	const bool bDead = State == ELakeMatchState::Dead;
+	const bool bDayEnd = State == ELakeMatchState::DayEnd;
 	const bool bPaused = GM && GM->IsPaused();
 
-	FCanvasTileItem Dim(FVector2D::ZeroVector, FVector2D(W, H), FLinearColor(0.f, 0.f, 0.f, bDead || bPaused || bSettingsOpen ? 0.55f : 0.25f));
+	FCanvasTileItem Dim(FVector2D::ZeroVector, FVector2D(W, H), FLinearColor(0.f, 0.f, 0.f, bDead || bPaused || bDayEnd || Screen != EMenuScreen::None ? 0.6f : 0.25f));
 	Dim.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(Dim);
-	if (bSettingsOpen)
+	switch (Screen)
 	{
-		DrawSettings();
+	case EMenuScreen::Settings: DrawSettings(); return;
+	case EMenuScreen::Shop: DrawShop(); return;
+	case EMenuScreen::Load: DrawLoad(); return;
+	case EMenuScreen::Save:
+		DrawTextEntry(FString::Printf(TEXT("SAVE GAME  -  DAY %d"), GM ? (bDayEnd ? GM->GetDayClock().Day + 1 : GM->GetDayClock().Day) : 1),
+			TEXT("Type a name for this save"));
 		return;
+	case EMenuScreen::Codes:
+		DrawTextEntry(TEXT("CODES"), TEXT("Type a code"));
+		return;
+	default:
+		break;
 	}
 
 	// Buttons: >= 96 px tall at 1080p for thumbs.
-	const FVector2D Size(620.f * UIScale, 112.f * UIScale);
-	const float Gap = 22.f * UIScale;
-	auto Column = [&](float Top, std::initializer_list<TPair<EMenuButton, const TCHAR*>> Items)
+	auto Column = [&](float Top, float Height, std::initializer_list<TPair<EMenuButton, const TCHAR*>> Items)
 	{
+		const FVector2D Size(620.f * UIScale, Height * UIScale);
+		const float Gap = 14.f * UIScale;
 		float Y = Top;
 		bool bFirst = true;
 		for (const TPair<EMenuButton, const TCHAR*>& It : Items)
 		{
 			const FVector2D Pos(W * 0.5f - Size.X * 0.5f, Y);
 			const FBox2D R(Pos, Pos + Size);
-			Button(R, It.Value, bFirst);
-			MenuButtons.Add({ R, It.Key });
-			if (It.Key == EMenuButton::NewGame || It.Key == EMenuButton::Continue)
+			AddButton(R, It.Value, It.Key, 0, bFirst);
+			if (bFirst)
 			{
 				NewGameRect = R;
 			}
@@ -395,17 +548,289 @@ void AFPSHUD::DrawMenu()
 	};
 	if (bPaused)
 	{
-		Text(TEXT("PAUSED"), FVector2D(W * 0.5f, H * 0.13f), 3.f, FLinearColor(0.95f, 0.92f, 0.8f));
-		Column(H * 0.22f, { { EMenuButton::Continue, TEXT("CONTINUE") }, { EMenuButton::Save, TEXT("SAVE") }, { EMenuButton::Load, TEXT("LOAD") },
-			{ EMenuButton::Settings, TEXT("SETTINGS") }, { EMenuButton::Exit, TEXT("EXIT") } });
+		Text(TEXT("PAUSED"), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(0.95f, 0.92f, 0.8f));
+		Column(H * 0.19f, 100.f, { { EMenuButton::Continue, TEXT("CONTINUE") }, { EMenuButton::Save, TEXT("SAVE") }, { EMenuButton::Load, TEXT("LOAD") },
+			{ EMenuButton::Codes, TEXT("CODES") }, { EMenuButton::Settings, TEXT("SETTINGS") }, { EMenuButton::Exit, TEXT("EXIT") } });
+		DrawNotice(H * 0.93f);
 		return;
 	}
-	if (!bDead)
+	if (bDayEnd)
 	{
-		Text(TEXT("THE LAKE"), FVector2D(W * 0.5f, H * 0.2f), 4.f, FLinearColor(0.95f, 0.92f, 0.8f));
-		Text(TEXT("Spear creatures lurk in the forest across the water"), FVector2D(W * 0.5f, H * 0.31f), 1.1f, White);
+		const AFPSCharacter* C = Cast<AFPSCharacter>(GetOwningPawn());
+		Text(FString::Printf(TEXT("DAY %d SURVIVED"), GM->GetDayClock().Day), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
+		Text(FString::Printf(TEXT("%d \u20AC     -     %d health     -     %d creatures defeated"), GM->GetEuros(), C ? FMath::CeilToInt(C->GetHealth()) : 0, GM->GetKills()),
+			FVector2D(W * 0.5f, H * 0.16f), 1.1f, White);
+		Column(H * 0.22f, 96.f, { { EMenuButton::NextDay, TEXT("NEXT DAY") }, { EMenuButton::Shop, TEXT("SHOP") }, { EMenuButton::Save, TEXT("SAVE") },
+			{ EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Codes, TEXT("CODES") }, { EMenuButton::Exit, TEXT("EXIT") } });
+		DrawNotice(H * 0.93f);
+		return;
 	}
-	Column(H * 0.4f, { { EMenuButton::NewGame, TEXT("NEW GAME") }, { EMenuButton::Settings, TEXT("SETTINGS") }, { EMenuButton::Quit, TEXT("QUIT") } });
+	if (bDead)
+	{
+		Column(H * 0.42f, 96.f, { { EMenuButton::NewGame, TEXT("NEW GAME") }, { EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Settings, TEXT("SETTINGS") },
+			{ EMenuButton::Quit, TEXT("QUIT") } });
+		DrawNotice(H * 0.93f);
+		return;
+	}
+	Text(TEXT("THE LAKE"), FVector2D(W * 0.5f, H * 0.17f), 4.f, FLinearColor(0.95f, 0.92f, 0.8f));
+	Text(TEXT("Spear creatures lurk in the forest across the water"), FVector2D(W * 0.5f, H * 0.27f), 1.1f, White);
+	Column(H * 0.34f, 96.f, { { EMenuButton::NewGame, TEXT("NEW GAME") }, { EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Settings, TEXT("SETTINGS") },
+		{ EMenuButton::Quit, TEXT("QUIT") } });
+	DrawNotice(H * 0.76f);
+}
+
+void AFPSHUD::DrawShop()
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	AFPSCharacter* C = Cast<AFPSCharacter>(GetOwningPawn());
+	if (!GM || !C)
+	{
+		return;
+	}
+	const FArsenal& Arsenal = C->GetArsenal();
+	const float S = UIScale;
+	const float X0 = W * 0.5f - 840.f * S, X1 = W * 0.5f + 840.f * S;
+	Text(TEXT("SHOP"), FVector2D(W * 0.5f, H * 0.06f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
+	Text(FString::Printf(TEXT("%d \u20AC"), GM->GetEuros()), FVector2D(X1 - 160.f * S, H * 0.06f), 1.8f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
+
+	// Tabs.
+	const TCHAR* Tabs[] = { TEXT("UPGRADE"), TEXT("SELL"), TEXT("BUY") };
+	for (int32 t = 0; t < 3; ++t)
+	{
+		const FVector2D P(W * 0.5f - 570.f * S + t * 390.f * S, H * 0.12f);
+		AddButton(FBox2D(P, P + FVector2D(360.f, 96.f) * S), Tabs[t], EMenuButton::ShopTab, t, int32(ShopTab) == t);
+	}
+	ShopSlot = FMath::Clamp(ShopSlot, 0, FArsenal::MaxWeapons - 1);
+	if (ShopTab != EShopTab::Buy)
+	{
+		// The 4 carried weapons: pick one.
+		const float SlotW = 400.f * S, Gap = 26.f * S;
+		for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
+		{
+			const FVector2D P(X0 + i * (SlotW + Gap) + 25.f * S, H * 0.25f);
+			const EWeapon Wp = Arsenal.GetWeaponInSlot(i);
+			AddButton(FBox2D(P, P + FVector2D(SlotW, 96.f * S)), Wp == NoWeapon ? FString(TEXT("(empty)")) : FString(FWeaponSpec::Get(Wp).Name),
+				EMenuButton::ShopSlot, i, ShopSlot == i, true, 1.2f);
+		}
+	}
+	const EWeapon Sel = Arsenal.GetWeaponInSlot(ShopSlot);
+	const float RowH = 96.f * S, RowGap = 16.f * S;
+	if (ShopTab == EShopTab::Upgrade)
+	{
+		if (Sel == NoWeapon)
+		{
+			Text(TEXT("Empty slot"), FVector2D(W * 0.5f, H * 0.5f), 1.4f, White);
+		}
+		const FWeaponUpgrades& Levels = Arsenal.GetUpgrades(Sel);
+		float Y = H * 0.37f;
+		for (int32 u = 0; u < int32(EUpgrade::Count) && Sel != NoWeapon; ++u)
+		{
+			const EUpgrade Up = EUpgrade(u);
+			const bool bHas = Shop::HasUpgrade(Sel, Up);
+			const int32 Level = Levels.Get(Up);
+			const bool bCapped = Up == EUpgrade::ReloadSpeed || Up == EUpgrade::FireRate;
+			const FLinearColor Col = bHas ? White : FLinearColor(0.6f, 0.6f, 0.6f, 0.7f);
+			Text(Shop::UpgradeName(Up), FVector2D(X0 + 30.f * S, Y + RowH * 0.5f - 24.f * S), 1.3f, Col, false);
+			Text(bHas ? Shop::UpgradeValueText(Sel, Up, Levels) : FString(TEXT("-")), FVector2D(W * 0.5f - 80.f * S, Y + RowH * 0.5f), 1.3f, Col);
+			Text(bHas ? (bCapped ? FString::Printf(TEXT("Lv %d / %d"), Level, Shop::MaxCappedLevel) : FString::Printf(TEXT("Lv %d"), Level)) : FString(),
+				FVector2D(W * 0.5f + 210.f * S, Y + RowH * 0.5f), 1.1f, Col);
+			const bool bMax = Shop::IsMaxed(Up, Level);
+			const int32 Cost = Shop::UpgradeCost(Level);
+			const FVector2D P(X1 - 470.f * S, Y);
+			const FString Label = !bHas ? FString(TEXT("-")) : bMax ? FString(TEXT("MAX")) : FString::Printf(TEXT("UPGRADE  %d \u20AC"), Cost);
+			AddButton(FBox2D(P, P + FVector2D(440.f * S, RowH)), Label, EMenuButton::ShopUpgrade, u, false, bHas && !bMax && GM->GetEuros() >= Cost, 1.2f);
+			Y += RowH + RowGap;
+		}
+	}
+	else if (ShopTab == EShopTab::Sell)
+	{
+		if (Sel == NoWeapon)
+		{
+			Text(TEXT("Empty slot"), FVector2D(W * 0.5f, H * 0.5f), 1.4f, White);
+		}
+		else
+		{
+			const int32 Price = Shop::SellPrice(Sel, Arsenal.GetUpgrades(Sel));
+			Text(FString::Printf(TEXT("%s sells for %d \u20AC"), FWeaponSpec::Get(Sel).Name, Price), FVector2D(W * 0.5f, H * 0.45f), 1.6f, White);
+			Text(TEXT("Half its price back, plus half of what its upgrades cost (the upgrades go with it)"), FVector2D(W * 0.5f, H * 0.52f), 0.9f,
+				FLinearColor(0.8f, 0.8f, 0.8f, 0.9f));
+			const FVector2D P(W * 0.5f - 300.f * S, H * 0.6f);
+			const bool bCan = Arsenal.NumCarried() > 1;
+			AddButton(FBox2D(P, P + FVector2D(600.f * S, 110.f * S)), bCan ? FString::Printf(TEXT("SELL  +%d \u20AC"), Price) : FString(TEXT("LAST WEAPON")),
+				EMenuButton::ShopSell, ShopSlot, true, bCan);
+		}
+	}
+	else
+	{
+		const TArray<EWeapon>& List = Shop::BuyList();
+		float Y = H * 0.26f;
+		const bool bFree = Arsenal.FirstEmptySlot() != INDEX_NONE;
+		for (int32 i = 0; i < List.Num(); ++i)
+		{
+			const EWeapon Wp = List[i];
+			const FWeaponSpec& Spec = FWeaponSpec::Get(Wp);
+			const int32 Price = Shop::BuyPrice(Wp);
+			const bool bHave = Arsenal.FindSlot(Wp) != INDEX_NONE;
+			Text(Spec.Name, FVector2D(X0 + 30.f * S, Y + RowH * 0.32f), 1.3f, White, false);
+			const FString Desc = Wp == EWeapon::Rocket ? FString::Printf(TEXT("%d rockets, %.0f damage each"), Spec.TotalAmmo, Spec.BlastDamage)
+				: FString::Printf(TEXT("%d of them, %.0f damage, %.0f m blast"), Spec.TotalAmmo, Spec.BlastDamage, Spec.BlastRadiusCm / 100.f);
+			Text(Desc, FVector2D(X0 + 30.f * S, Y + RowH * 0.78f), 0.8f, FLinearColor(0.8f, 0.8f, 0.8f, 0.9f), false);
+			const FVector2D P(X1 - 520.f * S, Y);
+			const FString Label = bHave ? FString::Printf(TEXT("REFILL  %d \u20AC"), Price) : bFree ? FString::Printf(TEXT("BUY  %d \u20AC"), Price) : FString(TEXT("NO FREE SLOT"));
+			AddButton(FBox2D(P, P + FVector2D(490.f * S, RowH)), Label, EMenuButton::ShopBuy, i, false, (bHave || bFree) && GM->GetEuros() >= Price, 1.2f);
+			Y += RowH + RowGap * 1.5f;
+		}
+		if (!bFree)
+		{
+			Text(TEXT("All 4 slots are full: sell a weapon to make room"), FVector2D(W * 0.5f, H * 0.78f), 0.95f, Accent);
+		}
+	}
+	DrawNotice(H * 0.83f);
+	const FVector2D Size(560.f * S, 96.f * S);
+	const FVector2D P(W * 0.5f - Size.X * 0.5f, H * 0.87f);
+	AddButton(FBox2D(P, P + Size), TEXT("BACK"), EMenuButton::Back, 0, true);
+	NewGameRect = FBox2D(P, P + Size);
+}
+
+void AFPSHUD::DrawTextEntry(const FString& Title, const FString& Hint)
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const float S = UIScale;
+	Text(Title, FVector2D(W * 0.5f, H * 0.07f), 2.2f, FLinearColor(1.f, 0.85f, 0.35f));
+	// The text being typed, with a blinking cursor.
+	const FVector2D FieldPos(W * 0.5f - 700.f * S, H * 0.14f), FieldSize(1400.f * S, 100.f * S);
+	FCanvasTileItem Field(FieldPos, FieldSize, FLinearColor(1.f, 1.f, 1.f, 0.92f));
+	Field.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Field);
+	const bool bBlink = FMath::Fmod(float(FPlatformTime::Seconds()), 1.f) < 0.55f;
+	if (Typed.IsEmpty())
+	{
+		Text(Hint, FieldPos + FieldSize * 0.5f, 1.2f, FLinearColor(0.45f, 0.45f, 0.45f, 1.f));
+	}
+	else
+	{
+		OutlinedText(Typed + (bBlink ? TEXT("|") : TEXT(" ")), FieldPos + FieldSize * 0.5f, 1.6f, FLinearColor(0.05f, 0.05f, 0.05f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.f));
+	}
+
+	// On-screen keyboard (the real keyboard works too).
+	const TCHAR* Rows[] = { TEXT("1234567890"), TEXT("qwertyuiop"), TEXT("asdfghjkl"), TEXT("zxcvbnm") };
+	const float KeyW = 150.f * S, KeyH = 100.f * S, Gap = 10.f * S;
+	float Y = H * 0.27f;
+	for (int32 r = 0; r < 4; ++r)
+	{
+		const int32 N = FCString::Strlen(Rows[r]);
+		float X = W * 0.5f - (N * KeyW + (N - 1) * Gap) * 0.5f;
+		for (int32 k = 0; k < N; ++k)
+		{
+			const TCHAR Ch = Rows[r][k];
+			const TCHAR Shown = bShift ? FChar::ToUpper(Ch) : Ch;
+			AddButton(FBox2D(FVector2D(X, Y), FVector2D(X + KeyW, Y + KeyH)), FString::Chr(Shown), EMenuButton::Key, int32(Ch), false, true, 1.5f);
+			X += KeyW + Gap;
+		}
+		Y += KeyH + Gap;
+	}
+	// Bottom row: shift, space, delete, OK, back.
+	struct FWide { const TCHAR* Label; EMenuButton Button; int32 Index; float Width; bool bPrimary; };
+	const FWide Bottom[] = {
+		{ TEXT("SHIFT"), EMenuButton::KeyShift, 0, 230.f, bShift },
+		{ TEXT("SPACE"), EMenuButton::Key, int32(TEXT(' ')), 440.f, false },
+		{ TEXT("DELETE"), EMenuButton::KeyBackspace, 0, 260.f, false },
+		{ TEXT("OK"), EMenuButton::KeyOk, 0, 230.f, true },
+		{ TEXT("BACK"), EMenuButton::Back, 0, 230.f, false },
+	};
+	float Total = 0.f;
+	for (const FWide& B : Bottom)
+	{
+		Total += B.Width * S + Gap;
+	}
+	float X = W * 0.5f - (Total - Gap) * 0.5f;
+	for (const FWide& B : Bottom)
+	{
+		const FBox2D R(FVector2D(X, Y), FVector2D(X + B.Width * S, Y + KeyH));
+		AddButton(R, B.Label, B.Button, B.Index, B.bPrimary, true, 1.2f);
+		if (B.Button == EMenuButton::KeyOk)
+		{
+			NewGameRect = R;
+		}
+		X += B.Width * S + Gap;
+	}
+	DrawNotice(Y + KeyH + 50.f * S);
+}
+
+void AFPSHUD::DrawLoad()
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const float S = UIScale;
+	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	Text(TEXT("LOAD GAME"), FVector2D(W * 0.5f, H * 0.07f), 2.4f, FLinearColor(1.f, 0.85f, 0.35f));
+	const TArray<FLakeSaveEntry> Saves = GM ? GM->GetSaves() : TArray<FLakeSaveEntry>();
+	if (Saves.Num() == 0)
+	{
+		Text(TEXT("No saved games yet"), FVector2D(W * 0.5f, H * 0.4f), 1.4f, White);
+	}
+	float Y = H * 0.15f;
+	for (int32 i = 0; i < Saves.Num() && i < ULakeSaveGame::MaxEntries; ++i)
+	{
+		const FVector2D P(W * 0.5f - 800.f * S, Y);
+		AddButton(FBox2D(P, P + FVector2D(1600.f * S, 96.f * S)), Saves[i].Describe(), EMenuButton::LoadEntry, i, i == 0, true, 1.15f);
+		Y += 108.f * S;
+	}
+	DrawNotice(H * 0.82f);
+	const FVector2D Size(560.f * S, 96.f * S);
+	const FVector2D P(W * 0.5f - Size.X * 0.5f, H * 0.87f);
+	AddButton(FBox2D(P, P + Size), TEXT("BACK"), EMenuButton::Back, 0, Saves.Num() == 0);
+	NewGameRect = FBox2D(P, P + Size);
+}
+
+void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const FDayClock& Day = GM->GetDayClock();
+	// "Day 1" in big black letters at the top, the 10-minute countdown under it.
+	OutlinedText(FString::Printf(TEXT("Day %d"), Day.Day), FVector2D(W * 0.5f, 50.f * UIScale), 2.4f, FLinearColor(0.f, 0.f, 0.f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.55f));
+	const bool bFinal = Day.IsFinalPhase();
+	Text(FDayClock::Format(Day.TimeLeft), FVector2D(W * 0.5f, 118.f * UIScale), 1.6f, bFinal ? FLinearColor(1.f, 0.3f, 0.2f, 1.f) : White);
+	if (bFinal && GM->GetMatchState() == ELakeMatchState::Playing)
+	{
+		const int32 Left = GM->GetAliveEnemies();
+		if (Left > 0)
+		{
+			const float Pulse = 0.75f + 0.25f * FMath::Sin(float(FPlatformTime::Seconds()) * 6.f);
+			Text(FString::Printf(TEXT("Kill all %d remaining %s in %s"), Left, Left == 1 ? TEXT("enemy") : TEXT("enemies"), *FDayClock::Format(Day.TimeLeft)),
+				FVector2D(W * 0.5f, H * 0.24f), 1.7f, FLinearColor(1.f, 0.15f, 0.1f, Pulse));
+		}
+		else
+		{
+			Text(TEXT("ALL ENEMIES KILLED!"), FVector2D(W * 0.5f, H * 0.24f), 2.f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
+		}
+	}
+}
+
+void AFPSHUD::DrawDamageArrows(const AFPSCharacter* C, const FVector2D& Mid)
+{
+	// A red "\/" round the crosshair for every recent hit, on the side it came from (top = in front, right = right...),
+	// its point towards the middle.
+	const APlayerController* PC = PlayerOwner;
+	if (!PC)
+	{
+		return;
+	}
+	const float ViewYaw = PC->GetControlRotation().Yaw;
+	const float Radius = Canvas->ClipY * 0.2f;
+	const float Size = 46.f * UIScale;
+	for (const AFPSCharacter::FDamageArrow& A : C->GetDamageArrows())
+	{
+		const FVector To = A.From - C->GetActorLocation();
+		const float Yaw = FMath::DegreesToRadians(FRotator::NormalizeAxis(To.Rotation().Yaw - ViewYaw));
+		const FVector2D Out(FMath::Sin(Yaw), -FMath::Cos(Yaw)); // screen direction to the attacker
+		const FVector2D Side(-Out.Y, Out.X);
+		const FVector2D Tip = Mid + Out * Radius;
+		const FLinearColor Red(1.f, 0.05f, 0.02f, FMath::Clamp(A.Fresh * 1.5f, 0.f, 1.f));
+		const FVector2D L = Tip + Out * Size + Side * Size * 0.9f, R = Tip + Out * Size - Side * Size * 0.9f;
+		Line(L, Tip, Red, 9.f * UIScale);
+		Line(R, Tip, Red, 9.f * UIScale);
+	}
 }
 
 void AFPSHUD::Slider(const FBox2D& Track, float Value, bool bEnabled)
@@ -438,8 +863,7 @@ void AFPSHUD::DrawSettings()
 		{
 			const FVector2D P(W * 0.5f - 360.f * UIScale, Y - ToggleSize.Y * 0.5f);
 			const FBox2D R(P, P + ToggleSize);
-			Button(R, bOn ? TEXT("ON") : TEXT("OFF"), bOn);
-			MenuButtons.Add({ R, Toggle });
+			AddButton(R, bOn ? TEXT("ON") : TEXT("OFF"), Toggle, 0, bOn);
 		}
 		const FBox2D Track(FVector2D(TrackX0, Y - TrackH * 0.5f), FVector2D(TrackX1, Y + TrackH * 0.5f));
 		SliderTracks[int32(Which)] = Track;
@@ -453,14 +877,13 @@ void AFPSHUD::DrawSettings()
 	const FVector2D Size(620.f * UIScale, 112.f * UIScale);
 	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.74f);
 	const FBox2D BackRect(Pos, Pos + Size);
-	Button(BackRect, TEXT("BACK"), true);
-	MenuButtons.Add({ BackRect, EMenuButton::Back });
+	AddButton(BackRect, TEXT("BACK"), EMenuButton::Back, 0, true);
 	NewGameRect = BackRect;
 }
 
 bool AFPSHUD::DragSlider(const FVector2D& ScreenPos)
 {
-	if (!bMenuVisible || !bSettingsOpen)
+	if (!bMenuVisible || Screen != EMenuScreen::Settings)
 	{
 		return false;
 	}
@@ -505,17 +928,21 @@ FVector2D AFPSHUD::GetPrimaryButtonCenter() const
 	return NewGameRect.GetCenter();
 }
 
-EMenuButton AFPSHUD::MenuButtonAt(const FVector2D& ScreenPos) const
+EMenuButton AFPSHUD::MenuButtonAt(const FVector2D& ScreenPos, int32* OutIndex) const
 {
 	if (!bMenuVisible)
 	{
 		return EMenuButton::None;
 	}
-	for (const TPair<FBox2D, EMenuButton>& B : MenuButtons)
+	for (const FMenuHit& B : MenuButtons)
 	{
-		if (B.Key.IsInsideOrOn(ScreenPos))
+		if (B.Rect.IsInsideOrOn(ScreenPos))
 		{
-			return B.Value;
+			if (OutIndex)
+			{
+				*OutIndex = B.Index;
+			}
+			return B.Button;
 		}
 	}
 	return EMenuButton::None;

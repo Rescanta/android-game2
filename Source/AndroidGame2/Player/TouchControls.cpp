@@ -6,7 +6,12 @@ void FTouchControls::TouchBegin(int32 Id, const FVector2D& Pos)
 	T.Start = Pos;
 	T.Last = Pos;
 	// Buttons first (generous hit areas: 1.25x the drawn radius), then the stick zone, then look.
-	if (bTakeAvailable && TakeRect().ExpandBy(Viewport.Y * 0.02f).IsInsideOrOn(Pos))
+	if (bDetonateAvailable && FVector2D::Distance(Pos, DetonateCenter()) <= SmallButtonRadius() * 1.15f)
+	{
+		T.Role = ERole::Detonate;
+		bDetonatePending = true;
+	}
+	else if (bTakeAvailable && TakeRect().ExpandBy(Viewport.Y * 0.02f).IsInsideOrOn(Pos))
 	{
 		T.Role = ERole::Take;
 		bTakePending = true;
@@ -192,5 +197,12 @@ bool FTouchControls::ConsumeTake()
 {
 	const bool b = bTakePending;
 	bTakePending = false;
+	return b;
+}
+
+bool FTouchControls::ConsumeDetonate()
+{
+	const bool b = bDetonatePending;
+	bDetonatePending = false;
 	return b;
 }

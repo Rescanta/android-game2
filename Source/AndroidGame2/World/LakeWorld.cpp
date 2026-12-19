@@ -3,6 +3,7 @@
 #include "World/TreeImpostors.h"
 
 #include "Components/DirectionalLightComponent.h"
+#include "Game/DayCycle.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -148,6 +149,27 @@ void ALakeWorld::PostInitializeComponents()
 				Sky->RecaptureSky();
 			}
 		}
+	}
+}
+
+void ALakeWorld::SetSunProgress(float Progress)
+{
+	UDirectionalLightComponent* Sun = FindComponentByClass<UDirectionalLightComponent>();
+	if (!Sun)
+	{
+		return;
+	}
+	const float Elevation = DayRules::SunElevation(Progress);
+	const float Yaw = Terrain.PlayerSpawnYawDegrees() - 35.f + DayRules::SunAzimuth(Progress);
+	Sun->SetWorldRotation(FRotator(-Elevation, Yaw, 0.f));
+	const float Bright = DayRules::SunBrightness(Elevation);
+	Sun->SetIntensity(9.f * Bright);
+	// Low sun: warmer light.
+	const float Warm = 1.f - FMath::Clamp((Elevation - 4.f) / 26.f, 0.f, 1.f);
+	Sun->SetLightColor(FLinearColor::LerpUsingHSV(FLinearColor::White, FLinearColor(1.f, 0.72f, 0.45f), Warm));
+	if (USkyLightComponent* Sky = FindComponentByClass<USkyLightComponent>())
+	{
+		Sky->SetIntensity(FMath::Lerp(0.7f, 1.f, Bright));
 	}
 }
 
