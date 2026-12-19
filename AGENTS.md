@@ -1,0 +1,193 @@
+# Android game 2 (Unreal Engine 5.9, C++)
+
+Personal mobile game, sideloaded to my phone over USB or Wi-Fi (wireless debugging, already paired).
+Never published to a store. Same phone and workflow as `~/Code/android-game` (Red Ball, Godot).
+
+## Game
+Single-player first-person shooter, landscape, touch first. Size budget: ideally < 400 MB (more is OK).
+- **Map `Lake`** (only map so far): built from the user's reference video (sunny yard on a lake shore: IBC tank
+  in a cage, white hydrangeas, wooden tripod, planks, stone-lined bank) + the whole lake around it (natural egg shape, ~111 x 85 m radii with bays; map 564 x 600 m). Grass ring
+  walkable all the way round (forest kept >= 30 m from the water, unlike the video's far shore), invisible boundary
+  at the edge, past it a FOG bank (`FLakeTerrain::FogLayer*`: see-through unlit sheets one behind the other, the last
+  solid 7 m past the boundary): a close row of real 3D trees in its first 0.4-3.6 m, behind them overlapping pictures of
+  dense 5-tree clumps (`T_TreeClumps`: 8 pictures, repeated, never one picture per tree; Blender `tools/art/tree_clumps.py`,
+  `FLakeTerrain::ClumpRows`); no hills. Bumpy ground (`FLakeTerrain::BumpMetres`, yard flat; no extra triangles). Big ~1 m stones by the house, across the
+  lake and in 3 spots of 3 (`FLakeTerrain::BigStones`). Sky dome `M_Sky` (IsSky: mobile draws the SkyAtmosphere only on one). Trees are 3D only within 50 m or
+  where the sniper rifle points (`World/TreeImpostors`), crossed pictures (`SM_TreeCard_<n>`) elsewhere. Grass: very dense coded tufts only in a patch centred 5 m ahead of the camera (`FGrassRingRules::AheadM`: they sink away 18-23 m in front, 8-13 m behind)
+  (`World/GrassRing`: dense near / sparse far, sinks into the ground at the edge, unlit, wind sway in the vertex
+  shader); a second dense patch where the sniper rifle points whenever it is in hand (ready before aiming); flat 2D
+  grass cards (`SM_GrassCard`, `M_GrassFar`) in a ring out to 45 m, rising where the tufts sink away. Made-up extras: 2-storey dark red brick house
+  (enterable, stairs), pier, footpath round the lake. Player can swim.
+- **Enemy: spear creature** (user's concept picture: olive scaly skin, huge eyes, big ears, toothy grin; brown-tinted
+  body (`MI_Skin` tint) for contrast with the grass, made 2x thicker than the original slim build, oval feet with toes). Runs at the player at 770 cm/s. Throws one spear, draws a second from its back and fights in melee; keeps running while it attacks, attacks 3x as often as the original timings (wind-ups cut the most: stab 0.05 s, throw 0.1 s). Pulls a
+  surprised wide-eyed face when hit. 60 m+ away (and not where the sniper points) it is a flat running picture of the
+  model (`T_SpearSprite`, Blender `tools/art/creature_sprite.py`, `AEnemyCreature::UpdateFlat`). Headshots x2. No dark outlines any more (user removed them; `AEnemyBase::bDrawOutlines`, the `M_Outline` code stays); its skin/clothes glow (`CREATURE_GLOW`) and the face picture is shown punchier and self-lit, so colours stay bright whatever the lighting. The face IS the user's picture
+  (`SourceArt/Reference/creature_face.jpg`, cut out by `gen_art.py` -> `T_Face`, warped copy `T_FaceSurprised`) on a
+  curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (can't swim).
+- **Menu**: NEW GAME -> straight into the map; creatures spawn on the far side of the lake inside the forest
+  edge, out of the player's view. Per kind (`SpawnRules::Spec`: at start / max alive / one more every N s, the clock
+  only runs below the max): spear creature 3/8/7 s, archer 3/3/30 s, snake 1/2/60 s, giant 1/1/300 s, flyer 3/10/30 s (3 at a time). Death -> menu.
+- **Days** (`Game/DayCycle.h`, `FDayClock`): a day = 10 min counting down ("Day N" in big black letters + timer at the
+  top); the sun makes one full circle in it (`DayRules`: up to 70 deg, down to a 4 deg evening sun, never under the
+  horizon because the unlit grass / fog would glow) and ends where it started. With 2 min left no more spawns:
+  "Kill all X remaining enemies in m:ss"; all dead -> day won at once, time up with any left -> DEFEAT. End of day
+  (world paused): NEXT DAY / SHOP / SAVE / LOAD / CODES / EXIT; a new day (and a load) puts the player back at the spawn
+  point, guns refilled (rockets / explosives are not), a fresh wave. Giants roar across the map on first seeing the player.
+- **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Grimwing` (winged goblin in denim shorts:
+  flyer as is; spear creature + archer use it with wings hidden, arms shortened and nails 0.4x via bone edits) and
+  `SourceArt/Meshy/Titan` (wooden titan = the giant, scaled to its height, club in its right fist, club head 1.5x).
+  Facing comes from the bind pose heel -> toe. `tools/build-models.sh`
+  re-exports each FBX through Blender (`meshy_prep.py`: Interchange rejects Meshy's clip timing) then imports headless
+  (`import_models.py` -> `/Game/Models/<Name>/SK_/MI_/A_<Name>_Run`; loaded by name, so `/Game/Models` must stay in
+  `DirectoriesToAlwaysCook`, DefaultGame.ini). Posed in C++ by `UCreatureAnimInstance` (clip +
+  per-bone edits, no AnimBP); outline = follower mesh with `M_SkinOutline`; hitboxes = physics asset. Without the
+  assets the creatures fall back to the primitive bodies below.
+- **Other enemies** (`AEnemyBase`: health, headshots, hitboxes, outlines, lake route; brains in `Enemy/EnemyBrains`):
+  archer (spear creature with bow + quiver at its side, stands and shoots arrows), flyer (spear creature with bat wings
+  as long as itself + hand-sized curved claws, flies at its own random 4-22 m height straight over the lake, swoops down to claw; they come in groups of 3 spawned together: the highest and lowest of a group climb back up
+  after each swoop, the middle one stays down and keeps attacking), giant with a
+  spiked club (random 4-8 m tall, health 20x-55x the spear creature's by height) - all `AEnemyCreature::SetKind`;
+  giant snake (`ASnakeEnemy`, random 4-9 m long, body segments follow the head's path, rears and lunges to bite).
+  100 € per kill (`Game/Rewards.h`; money is euros everywhere). Menu lists the last 3 features; the newest in red, twice as big.
+- **Weapons** (`Player/Weapons.h`, plain C++ + tests): carry 4 (start: pistol, SHOCK electricity gun = wide cone
+  zapping every creature in it, shotgun, knife). Near the spawn lie a sniper rifle (scope) and a red BLASTER
+  (explosive, knocks the shooter ~5 m back / up when aiming down): walk up -> big TAKE button -> it replaces the
+  weapon in hand, the old one is left there (`AWeaponPickup`; each shines a column of light while the player is 15 m+ away).
+  Also there: the WALL GUN (`EWeapon::WallGun`, `WallRules`): each shot flies a white brick to where it lands and a white
+  brick wall (5.5 x 3 m, `AWallBlock`, brick texture drawn at run time) rises there; max 10, the oldest crumbles.
+  Shots: glowing tracers fly muzzle -> impact, then a splash by surface (dirt / water / blood / sparks / dust in the
+  wall's colour; `AShotEffects`, pooled primitives, no particle assets); muzzle fire = cone flames. AIM toggles zoom. Player walks 770 cm/s (as fast as the spear creature runs), 240 health.
+  ENERGY bar (`Player/Stamina.h`): RUN toggles running at 2x speed; a full bar = 10 s of running or 10 high jumps
+  (jumps 2x the old height; with no energy a jump is the old low one, free); refills after 1 s rest (12 s from empty).
+- **Sound**: all synthesised in code, no sound assets (`Audio/SoundSynth`, `Player/Footsteps`, played by `AGameAudio`
+  through procedural sound waves): cartoon gun shots, footsteps (grass / floor / dirt), bullet impacts (flesh / dirt /
+  wall / water / glass), dying yells (giants much deeper), hurt grunts (giants only below 40% health or >10% in one hit),
+  snake hiss. A snake also climbs out of the lake every 2 min while the player is on the ground (`FLakeSnakeClock`);
+  giants 7 m+ wade across the lake; flyers climb over trees they bump into.
+- **Music**: Mozart, Requiem - Lacrimosa (Karajan, Wiener Philharmoniker, 1960; Wikimedia Commons, PD-EU-audio =
+  public domain in the EU, NOT safe for a worldwide/US Play Store release) in `SourceArt/Music/*.ogg` ->
+  `tools/build-music.sh` -> `/Game/Audio` (in `DirectoriesToAlwaysCook`); loops in menu, game and pause (`AGameAudio`).
+- **Shop** (`Game/Shop.h`): UPGRADE (per weapon kind: damage, reload speed, firing speed, total bullets; each level +10%
+  of the current value, costs 100, 110, 121...; reload / firing speed max level 5, damage / bullets unlimited), SELL
+  (half the value + half the upgrade spend; never the last weapon; the slot empties), BUY (rocket launcher 5000 €,
+  dynamite / grenade / long grenade 1000 € each, into a free slot; buying one carried refills it). Sounds: coins
+  (sell), bag of gold pouring (buy), clank + sparkle (upgrade). Every weapon carries ~240 bullets in all (mag / reserve).
+- **Save / load / codes** (`Game/LakeSave.h`, one USaveGame slot "LakeSaves", newest 6): SAVE asks for a name (on-screen
+  keyboard, real keyboard too) and keeps day, health, euros, kills, weapons + ammo + upgrades; LOAD restarts that
+  day at the spawn. CODES (`Codes::Parse`, case/spaces ignored): invincibility10 (toggle, 10 min), skipTime5 /
+  skipTime8, addHealth10<N> (+N health and max health for 10 min).
+- **Explosives** (`Player/Explosives.h`, `AExplosive`): ROCKET launcher (6 rockets, 1 per reload, 8000 blast), C4 (10,
+  sticks where it lands, even on a creature; DETONATE button / F sets off all), GRENADE and LONG GRENADE (10 each,
+  bounce, fuse), DYNAMITE (8, shop only). C4 and both grenades lie on the ground near the spawn. Your own blasts never
+  hurt you. Red "\/" arrows round the crosshair show where hits come from. All weapon models are shown 2x
+  (`WeaponModels::DisplayScale`); bullets leave a "- - - -" line that lingers ~0.7 s.
+- **Pause + settings**: || button top-left (Esc/P) -> CONTINUE / SAVE / LOAD / CODES / SETTINGS / EXIT (main menu).
+  SETTINGS (main or pause menu): sounds on/off + volume, music on/off + volume, look sensitivity 0.2-3.0
+  (`FGameSettings`, saved in GameUserSettings.ini).
+- Controls: floating left stick, drag to look, FIRE (drag also aims) / JUMP / R / SWAP / AIM buttons, RUN above the
+  stick, TAKE when near a weapon; WASD+mouse (Shift run, Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
+  Quaternius "Stylized Nature MegaKit" (CC0, `SourceArt/ThirdParty/quaternius/*.glb` in LFS -> `tools/art/thirdparty_trees.py`:
+  one mesh per tree, 512 px textures, LODs on import; leafy + pink blossom on the meadow, pines in front of the forest).
+
+## Workflow (user's preferences)
+Branches: `main` = always the runnable game (what is on the phone; the main checkout
+`~/Code/android-game2` stays on it); `dev` = finished work landed but maybe not yet on the phone; every thread
+works on its own branch in its own git worktree (T3 Code: project default "worktree", branch `t3code/...`
+under `~/.t3/worktrees/`; set up by `tools/worktree-setup.sh`). Never commit directly to `main` or `dev`.
+Thread branches are never pushed (a global hook refuses `t3code/*`); only `dev` and `main` go to GitHub.
+1. Make the change; `tools/test.sh` must pass (add/adjust automation tests for new behavior). A new worktree
+   compiles the game module from scratch on its first build.
+2. Commit on the thread branch (pre-commit hook runs tests when Source/Config/uproject changed). The commit
+   SUBJECT is shown in the game as the build's feature name (menu: last 3, HUD: latest), so write it as a
+   short feature name. `tools/stamp-build.sh` skips merge commits and commits that don't touch the game.
+3. At the END of a task, ONCE: `tools/ship.sh`. It merges the latest `dev` in (other threads' work; on a
+   conflict: resolve, `git commit --no-edit`, rerun), re-runs the tests if that brought code, moves `dev`
+   to it and pushes, builds + installs on the real phone (`tools/run-on-phone.sh`, one phone install at a time),
+   then moves `main` and pushes. `--no-phone` stops after `dev`. Don't screenshot/tap the phone otherwise.
+4. Clean-up is automatic: `tools/cleanup-worktrees.sh` (systemd user timer every 3 h, installed by
+   `tools/install-cleanup-timer.sh`, and after each ship) removes worktrees merged into `dev` once idle 6 h,
+   and unmerged clean ones idle 14 days (branch kept); never dirty or in-use ones. Merged leftover branches
+   are deleted.
+- If a thread runs in the main checkout instead (local mode), it is on `main`: create a branch first
+  (`git switch -c work/<name>`), then the same steps.
+
+## Testing without disturbing the user
+- NEVER open a visible window yourself: no plain `UnrealEditor`, no `tools/editor.sh` (that one is for the
+  user), no windowed `-game` run, no windowed emulator. The user sees it pop up on their desktop.
+- Headless: `UnrealEditor-Cmd ... -nullrhi -unattended` (what `tools/test.sh` does), or `xvfb-run` + `-RenderOffscreen`
+  when rendering is needed (`tools/build-content.sh`, `tools/shots.sh`). Cooking and packaging
+  (`tools/build-apk.sh`) are headless too.
+- Visual checks: render offscreen (`-RenderOffscreen`, or under Xvfb), never on the real display.
+- Real phone: no taps/screenshots unless the user asks; never without `game_in_focus`.
+- The Android emulator (AVD `RedBall`, x86_64) segfaulted on start in Dec 2026, and this project builds arm64
+  only (`bBuildForX8664=False`); enabling the emulator would mean adding x86_64 and checking it starts headless.
+
+## Layout
+- `AndroidGame2.uproject` – project file; `EngineAssociation: "UE_5.9"` (registered in
+  `~/.config/Epic/UnrealEngine/Install.ini` -> `~/UnrealEngine/UE_5.9`)
+- `Source/AndroidGame2/` – game module (`AndroidGame2.Build.cs`); `Source/AndroidGame2/Tests/` – automation
+  tests (`IMPLEMENT_SIMPLE_AUTOMATION_TEST`, names start with `AndroidGame2.`)
+- `Source/*.Target.cs` – Game and Editor targets
+- `Config/DefaultEngine.ini` – mobile/scalable hardware target, Android settings (package
+  `com.tom.androidgame2`, min SDK 26, target 36, arm64, Vulkan + GLES, data inside the APK, landscape by
+  default) and SDK/NDK/JDK paths
+- `Content/` – assets (.uasset/.umap are Git LFS, see `.gitattributes`)
+- `tools/env.sh` – sourced helper: toolchain env, project vars, `MAIN_DIR` (main checkout, shared `Saved/` state), `pick_phone` (real phone only: USB
+  preferred, else Wi-Fi: `adb connect` to the IP saved in `Saved/phone-wifi-ip` (on USB it runs
+  `adb tcpip 5555` so the cable can go; lasts until the phone reboots), else mDNS; sets `ANDROID_SERIAL`), `emulator_serial`, `game_in_focus`
+- `tools/build-editor.sh` – compile the editor module (Linux)
+- `tools/test.sh [filter]` – build + run automation tests headless (default filter `AndroidGame2.`)
+- `tools/build-apk.sh [Development|Shipping]` – BuildCookRun -> `build/game.apk`
+- `tools/run-on-phone.sh` – build APK, install, launch on the real phone
+- `tools/ship.sh [--no-phone]`, `tools/worktree-setup.sh`, `tools/cleanup-worktrees.sh [--dry-run]`,
+  `tools/install-cleanup-timer.sh` – parallel-thread workflow (see Workflow)
+- `tools/phone-logs.sh` – follow `UE` logcat output; `tools/phone-screenshot.sh OUT.png` (only when asked)
+- `tools/editor.sh` – opens the editor for the user (window!)
+- `tools/play-pc.sh [-touchui]` – plays the game in a desktop window for the user (window! never run it yourself)
+- `tools/stamp-build.sh` – writes git-ignored `Game/BuildStamp.h` (hash, commit time, last 3 commit subjects,
+  `+` = uncommitted changes); run by `build-editor.sh` and `build-apk.sh`, read via `FBuildInfo`
+- `tools/build-models.sh` – Blender clean-up + headless import of the Meshy models (`SourceArt/Meshy/*`)
+- `tools/build-content.sh` – regenerate procedural art + rebuild `/Game/Lake` and `/Game/Maps/Lake` (headless)
+- `tools/shots.sh [-touchui] [-mobileperf]` – offscreen screenshot set (mobile renderer; `-mobileperf` = phone render settings) into `Saved/Screenshots/LinuxEditor/`
+- Source: `World/` (FLakeTerrain = pure map math; ALakeWorld builds terrain/forest/yard/house/boundary at load,
+  nothing generated is saved in the map; the fog sheets and tree pictures are procedural meshes (8 sectors for
+  culling; terrain chunks hidden in the fog aren't built), only meadow trees/bushes/rocks are instances: 26k instances lagged badly on the
+  phone, `Lake.GroundCollision` asserts < 5000), `Player/` (character, Weapons rules, WeaponModels (primitives,
+  shared by view model + pickups), WeaponPickup, touch controls, controller),
+  `Enemy/` (FCreatureBrain state machine, EnemyNav around the lake, creature body/animation, spear),
+  `Game/` (game mode + menu flow, SpawnRules, LakeShotDirector for `-lakeshots`), `UI/` (Canvas HUD + menu, FPS counter + build/feature line).
+
+## Content pipeline (procedural, no hand-made assets)
+1. `tools/art/gen_art.py` (system Python, numpy+Pillow) writes tileable PNG textures and low-poly glTF meshes
+   to `SourceArt/Generated/` (git-ignored, seeded = reproducible).
+2. `tools/art/build_content.py` runs in the FULL editor (`-ExecutePythonScript`, under `xvfb-run` +
+   `-RenderOffscreen`; `-run=pythonscript` lacks editor subsystems and `-nullrhi` can't compile materials):
+   imports them, builds materials (`M_WorldTex` box-mapped world-space + MIs, `M_MeshTex` for moving things,
+   `M_Terrain` vertex-colour blend, `M_Water` opaque (depth in the water mesh's vertex colour: shallows -> deep, shore foam), `M_Emissive`), creates the map with one `LakeWorld`.
+3. Gotchas found: Interchange imports glTF into `<name>/StaticMeshes/` (script moves them); one big
+   ProceduralMesh trimesh silently lost collision in Chaos, so the terrain is one PMC per 32x32 chunk
+   (`AndroidGame2.Lake.GroundCollision` test guards this); PMC winding `A,C,B / B,C,D` faces up.
+- Unity builds merge .cpp files (grouping changes when files are added): file-local names in anonymous namespaces
+  can collide (`M` in World/*.cpp is guarded by `ANDROIDGAME2_LAKE_METRES`).
+- `.githooks/` (`core.hooksPath`) – pre-commit tests; commit-msg/pre-push chain to `~/.git-hooks`;
+  pre-push + post-* run Git LFS
+
+## Toolchain (user-local, not system)
+- Unreal Engine 5.9.0 prebuilt at `~/UnrealEngine/UE_5.9` (bundles its own clang and .NET).
+  Desktop entry `~/.local/share/applications/unreal-engine-5.9.desktop`.
+- JDK 17 at `~/.local/jdk/17` (system Java is 25, too new; do not use it). UE's Gradle is 8.13 / AGP 8.13.
+- Android SDK at `~/Android/Sdk`: platform android-36, build-tools 36.0.0 + 36.1.0, cmake 3.22.1,
+  NDK r27c (`27.2.12479018`), the versions in `$UE_ROOT/Engine/Config/Android/Android_SDK.json`.
+  `NDKROOT`/`NDK_ROOT`/`UE_ROOT` are exported in `~/.bashrc`; `tools/env.sh` sets everything itself.
+- Gradle for UE runs with `GRADLE_USER_HOME=~/.gradle-unreal` (set in `tools/env.sh`, pinned to JDK 17):
+  the global `~/.gradle/gradle.properties` pins Java 11 for the user's RuneLite projects; don't touch it.
+- UBT: Unreal Build Accelerator is disabled in `~/.config/Unreal Engine/UnrealBuildTool/BuildConfiguration.xml`
+  (it hung the first build and listens on 0.0.0.0:1345).
+- git-lfs in `~/.local/bin`.
+- GPU: RTX 4050 (NVIDIA driver, Vulkan) + Intel iGPU; `tools/editor.sh` forces the NVIDIA GPU (PRIME offload).
+
+## Conventions
+- C++ with Unreal style (`F`/`U`/`A` prefixes, PascalCase); tabs. Keep gameplay logic testable in plain C++
+  or UObjects so automation tests can cover it without a rendering device.
+- Touch first: design for touch input, keep tap targets >= 96px at 1080 wide.
+- Never commit `Binaries/`, `Intermediate/`, `Saved/`, `DerivedDataCache/`, `build/`, APKs or keystores.
