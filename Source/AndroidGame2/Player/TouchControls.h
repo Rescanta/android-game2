@@ -78,6 +78,9 @@ public:
 	FVector2D GetStickBase() const;
 	FVector2D GetStickThumb() const;
 
+	/** A look drag step longer than this (px, one frame) is treated as a glitch and ignored. */
+	float MaxLookStep() const { return Viewport.Y * 0.35f; }
+
 	/** Degrees of rotation per pixel of drag at 1080 px screen height. */
 	float LookSensitivity = 0.16f;
 

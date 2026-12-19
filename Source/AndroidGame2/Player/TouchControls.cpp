@@ -63,10 +63,12 @@ void FTouchControls::TouchMove(int32 Id, const FVector2D& Pos)
 	{
 		return;
 	}
-	if (T->Role == ERole::Look || T->Role == ERole::Fire)
+	const FVector2D Delta = Pos - T->Last;
+	if ((T->Role == ERole::Look || T->Role == ERole::Fire) && Delta.Size() <= MaxLookStep())
 	{
+		// (A longer step in one frame is a glitch - e.g. a finger slot taken over by another finger -
+		// not a real drag: skip it rather than whip the camera round.)
 		const float Scale = LookSensitivity * 1080.f / FMath::Max(Viewport.Y, 1.f);
-		const FVector2D Delta = Pos - T->Last;
 		PendingLook += FVector2D(Delta.X * Scale, -Delta.Y * Scale);
 	}
 	T->Last = Pos;

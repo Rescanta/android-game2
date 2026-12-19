@@ -7,6 +7,7 @@
 #include "Enemy/SnakeEnemy.h"
 #include "Game/LakeShotDirector.h"
 #include "Game/Rewards.h"
+#include "Game/Shop.h"
 #include "Game/SpawnRules.h"
 #include "Kismet/GameplayStatics.h"
 #include "EngineUtils.h"
@@ -61,6 +62,10 @@ void ALakeGameMode::SetPaused(bool bPause)
 		return;
 	}
 	bPaused = bPause;
+	if (!bPause)
+	{
+		bInStartShop = false;
+	}
 	UGameplayStatics::SetGamePaused(this, bPause);
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
@@ -83,7 +88,7 @@ void ALakeGameMode::HandleStartingNewPlayer_Implementation(APlayerController* Ne
 	if (bAutoStart)
 	{
 		MatchState = ELakeMatchState::Menu;
-		StartNewGame();
+		StartNewGame(PendingLoad == INDEX_NONE);
 		if (PendingLoad != INDEX_NONE)
 		{
 			const int32 Index = PendingLoad;
@@ -139,7 +144,7 @@ void ALakeGameMode::RestartPlayer(AController* NewPlayer)
 	Super::RestartPlayer(NewPlayer);
 }
 
-void ALakeGameMode::StartNewGame()
+void ALakeGameMode::StartNewGame(bool bStartShop)
 {
 	if (MatchState == ELakeMatchState::Dead)
 	{
@@ -153,15 +158,35 @@ void ALakeGameMode::StartNewGame()
 	}
 	MatchState = ELakeMatchState::Playing;
 	Kills = 0;
-	Euros = 0;
+	Euros = Shop::StartingEuros;
 	bDefeat = false;
 	SpawnPickups();
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		RestartPlayer(It->Get());
+		if (AFPSCharacter* Player = Cast<AFPSCharacter>(It->Get()->GetPawn()))
+		{
+			// Empty hands: the pistol and sniper rifle lie at the spawn, everything else is bought in the start shop.
+			Player->GetArsenalMutable() = FArsenal::Empty();
+			Player->WeaponsChanged();
+		}
 	}
 	SetMenuModeAll(false);
 	StartDay(1);
+	if (bStartShop)
+	{
+		// The start shop: world paused (the day clock waits) until START.
+		SetPaused(true);
+		bInStartShop = true;
+		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			if (AFPSHUD* HUD = It->Get()->GetHUD<AFPSHUD>())
+			{
+				HUD->ShopTab = EShopTab::Buy;
+				HUD->SetScreen(EMenuScreen::Shop);
+			}
+		}
+	}
 	UE_LOG(LogLakeGame, Log, TEXT("New game: %d enemies"), GetAliveEnemies());
 }
 
@@ -365,7 +390,7 @@ bool ALakeGameMode::LoadGame(int32 Index)
 	}
 	if (MatchState == ELakeMatchState::Menu)
 	{
-		StartNewGame();
+		StartNewGame(false);
 	}
 	ApplySave(Saves[Index]);
 	return true;
@@ -375,6 +400,7 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 {
 	UGameplayStatics::SetGamePaused(this, false);
 	bPaused = false;
+	bInStartShop = false;
 	ClearField();
 	Euros = Entry.Money;
 	Kills = Entry.Kills;
@@ -627,13 +653,11 @@ void ALakeGameMode::SpawnPickups()
 	{
 		return;
 	}
-	// On the grass a few steps ahead of where the player starts: sniper rifle to the right, red blaster to the left,
-	// the wall gun further ahead in the middle.
+	// On the grass a few steps ahead of where the player starts: sniper rifle to the right, pistol to the left (the only
+	// free weapons; everything else is bought in the shop).
 	const FTransform Spawn = Lake->GetPlayerSpawnTransform();
 	const FVector Ahead = Spawn.GetRotation().GetForwardVector(), Right = Spawn.GetRotation().GetRightVector();
-	// C4 and the two grenades lie in a row behind those.
-	const FVector Pickups[] = { { 380.f, 150.f, float(EWeapon::Sniper) }, { 380.f, -150.f, float(EWeapon::Blaster) }, { 620.f, 0.f, float(EWeapon::WallGun) },
-		{ 860.f, -220.f, float(EWeapon::C4) }, { 860.f, 0.f, float(EWeapon::Grenade) }, { 860.f, 220.f, float(EWeapon::LongGrenade) } };
+	const FVector Pickups[] = { { 380.f, 150.f, float(EWeapon::Sniper) }, { 380.f, -150.f, float(EWeapon::Pistol) } };
 	for (const FVector& Item : Pickups)
 	{
 		const EWeapon Weapon = EWeapon(int32(Item.Z));

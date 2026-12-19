@@ -3,6 +3,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/WeaponModels.h"
 
@@ -28,18 +29,27 @@ void AWeaponPickup::SetWeapon(EWeapon InWeapon)
 	}
 }
 
-void AWeaponPickup::Rebuild()
+namespace
 {
-	if (ModelRoot)
+	void DestroyPickupTree(USceneComponent* Top)
 	{
+		if (!Top)
+		{
+			return;
+		}
 		TArray<USceneComponent*> Children;
-		ModelRoot->GetChildrenComponents(true, Children);
+		Top->GetChildrenComponents(true, Children);
 		for (USceneComponent* C : Children)
 		{
 			C->DestroyComponent();
 		}
-		ModelRoot->DestroyComponent();
+		Top->DestroyComponent();
 	}
+}
+
+void AWeaponPickup::Rebuild()
+{
+	DestroyPickupTree(ModelRoot);
 	ModelRoot = NewObject<USceneComponent>(this);
 	ModelRoot->SetupAttachment(Root);
 	ModelRoot->SetRelativeScale3D(FVector(WeaponModels::DisplayScale));
@@ -71,8 +81,63 @@ void AWeaponPickup::Rebuild()
 			WeaponModels::AddPart(this, Beacon, Kit.Cyl, i % 2 ? Kit.Glow : Kit.FireCore,
 				FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, Tall * 0.5f), FVector(2.5f, 2.5f, Tall));                     // rays round the edge
 		}
-		Beacon->SetVisibility(false, true);
 	}
+	if (!Sign && Kit.Cyl)
+	{
+		// Plate facing the player along the sign's X: a white disc in a glowing blue rim.
+		Sign = NewObject<USceneComponent>(this);
+		Sign->SetupAttachment(Root);
+		Sign->RegisterComponent();
+		const float D = PickupRules::SignDiameter;
+		const FRotator Facing(90.f, 0.f, 0.f); // cylinder axis (Z) -> X
+		WeaponModels::AddPart(this, Sign, Kit.Cyl, Kit.Glow, FVector(-1.5f, 0, 0), FVector(D * 1.14f, D * 1.14f, 1.f), Facing);
+		WeaponModels::AddPart(this, Sign, Kit.Cyl, Kit.White, FVector::ZeroVector, FVector(D, D, 2.f), Facing);
+	}
+	BuildPictogram(Kit);
+}
+
+void AWeaponPickup::BuildPictogram(const FWeaponModelKit& Kit)
+{
+	DestroyPickupTree(Pictogram);
+	Pictogram = nullptr;
+	if (!Sign || !Kit.Black)
+	{
+		return;
+	}
+	// The item's own model, all black and seen from the side = its silhouette, fitted into the plate.
+	FWeaponModelKit Ink = Kit;
+	Ink.Metal = Ink.Wood = Ink.Flash = Ink.Glow = Ink.Red = Ink.RedGlow = Ink.FireCore = Ink.FireOuter = Ink.White = Ink.Orange =
+		Ink.Olive = Ink.Putty = Ink.Dynamite = Ink.Spark = Kit.Black;
+	Pictogram = NewObject<USceneComponent>(this);
+	Pictogram->SetupAttachment(Sign);
+	Pictogram->SetRelativeRotation(FRotator(0.f, 90.f, 0.f)); // model X (muzzle) -> along the plate, model Y -> towards the viewer
+	Pictogram->RegisterComponent();
+	USceneComponent* Model = NewObject<USceneComponent>(this);
+	Model->SetupAttachment(Pictogram);
+	Model->RegisterComponent();
+	WeaponModels::Build(this, Model, Weapon, Ink);
+
+	FBox Box(ForceInit);
+	TArray<USceneComponent*> Parts;
+	Model->GetChildrenComponents(true, Parts);
+	const FTransform ModelXf = Model->GetComponentTransform();
+	for (USceneComponent* C : Parts)
+	{
+		if (const UPrimitiveComponent* P = Cast<UPrimitiveComponent>(C))
+		{
+			Box += P->CalcBounds(P->GetComponentTransform().GetRelativeTransform(ModelXf)).GetBox();
+		}
+	}
+	if (!Box.IsValid)
+	{
+		return;
+	}
+	const FVector Size = Box.GetSize();
+	const float Fit = PickupRules::SignDiameter * 0.72f / FMath::Max(1.f, FMath::Max(Size.X, Size.Z));
+	Pictogram->SetRelativeScale3D(FVector(Fit));
+	Model->SetRelativeLocation(-Box.GetCenter());
+	// Just in front of the plate (the model's depth is model Y, which now points along the sign's X).
+	Pictogram->SetRelativeLocation(FVector(Size.Y * 0.5f * Fit + 1.5f, 0.f, 0.f));
 }
 
 void AWeaponPickup::Tick(float DeltaSeconds)
@@ -81,16 +146,22 @@ void AWeaponPickup::Tick(float DeltaSeconds)
 	Age += DeltaSeconds;
 	if (Beacon)
 	{
-		const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
-		const bool bShow = Player && PickupRules::ShowBeacon(Player->GetActorLocation(), GetActorLocation());
-		if (Beacon->IsVisible() != bShow)
-		{
-			Beacon->SetVisibility(bShow, true);
-		}
-		if (bShow)
-		{
-			Beacon->SetRelativeRotation(FRotator(0.f, Age * 30.f, 0.f));
-		}
+		Beacon->SetRelativeRotation(FRotator(0.f, Age * 30.f, 0.f));
+	}
+	if (Sign)
+	{
+		// Face the camera (yaw only) and grow with distance; the sign's bottom stays just above the beam.
+		const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
+		const FVector Here = GetActorLocation();
+		const FVector Eye = Cam ? Cam->GetCameraLocation() : Here + FVector(500.f, 0, 0);
+		const float Scale = PickupRules::SignScale(Eye, Here);
+		const float Z = PickupRules::BeaconHeight + PickupRules::SignGap + PickupRules::SignDiameter * 0.57f * Scale;
+		const FVector Centre = Here + FVector(0, 0, Z);
+		FVector ToEye = Eye - Centre;
+		ToEye.Z = 0.f;
+		const float Yaw = ToEye.IsNearlyZero() ? Sign->GetComponentRotation().Yaw : ToEye.Rotation().Yaw;
+		Sign->SetWorldLocationAndRotation(Centre, FRotator(0.f, Yaw, 0.f));
+		Sign->SetWorldScale3D(FVector(Scale));
 	}
 	if (ModelRoot)
 	{

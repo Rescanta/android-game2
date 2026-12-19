@@ -32,6 +32,7 @@ public:
 
 private:
 	void Rebuild();
+	void BuildPictogram(const struct FWeaponModelKit& Kit);
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USceneComponent> Root;
@@ -43,10 +44,19 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> Disc;
 
-	/** Light shining up from the spot (1 m across, 1.5 m tall) so it can be found from afar: thin glowing rays round
-	 *  a brighter centre beam. Shown while the player is further than PickupRules::BeaconDistance away. */
+	/** Light shining up from the spot (1 m across, 1.5 m tall) so it can be found, near or far: thin glowing rays
+	 *  round a brighter centre beam. */
 	UPROPERTY(Transient)
 	TObjectPtr<USceneComponent> Beacon;
+
+	/** Round sign on top of the beam with a black pictogram (silhouette) of the item; faces the player, grows with
+	 *  distance (PickupRules::SignScale). */
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> Sign;
+
+	/** The pictogram under Sign (rebuilt when the item changes). */
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> Pictogram;
 
 	EWeapon Weapon = EWeapon::Sniper;
 	float Age = 0.f;

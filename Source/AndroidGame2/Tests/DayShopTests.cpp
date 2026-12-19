@@ -170,12 +170,17 @@ bool FShopTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Hand moved to the knife"), A.GetCurrent() == EWeapon::Knife);
 	TestTrue(TEXT("Selling reset the pistol's upgrades"), A.GetUpgrades(EWeapon::Pistol).IsZero());
 
-	// Buying: rocket launcher 5000, grenades / dynamite 1000, into a free slot.
+	// Buying: rocket launcher 5000, dynamite 1000, every other weapon 2000, into a free slot.
 	TestEqual(TEXT("Rocket costs 5000"), Shop::BuyPrice(EWeapon::Rocket), 5000);
 	TestEqual(TEXT("Dynamite costs 1000"), Shop::BuyPrice(EWeapon::Dynamite), 1000);
-	TestEqual(TEXT("Grenade costs 1000"), Shop::BuyPrice(EWeapon::Grenade), 1000);
-	TestEqual(TEXT("Long grenade costs 1000"), Shop::BuyPrice(EWeapon::LongGrenade), 1000);
+	for (const EWeapon W : { EWeapon::Shock, EWeapon::Shotgun, EWeapon::Knife, EWeapon::Blaster, EWeapon::WallGun, EWeapon::C4, EWeapon::Grenade, EWeapon::LongGrenade })
+	{
+		TestEqual(TEXT("Formerly free weapons cost 2000"), Shop::BuyPrice(W), 2000);
+		TestTrue(TEXT("... and are in the shop"), Shop::BuyList().Contains(W));
+	}
 	TestEqual(TEXT("Pistol not for sale"), Shop::BuyPrice(EWeapon::Pistol), 0);
+	TestEqual(TEXT("Sniper not for sale"), Shop::BuyPrice(EWeapon::Sniper), 0);
+	TestFalse(TEXT("Neither is listed"), Shop::BuyList().Contains(EWeapon::Pistol) || Shop::BuyList().Contains(EWeapon::Sniper));
 	Money = 4999;
 	int32 Slot = INDEX_NONE;
 	TestTrue(TEXT("Can't afford the rocket"), Shop::Buy(A, EWeapon::Rocket, Money, Slot) == Shop::EResult::NotEnoughMoney);
@@ -183,12 +188,28 @@ bool FShopTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Buy the rocket"), Shop::Buy(A, EWeapon::Rocket, Money, Slot) == Shop::EResult::Ok);
 	TestEqual(TEXT("Paid 5000"), Money, 2000);
 	TestTrue(TEXT("In the first free slot, with 6 rockets"), Slot == 0 && A.GetWeaponInSlot(0) == EWeapon::Rocket && A.StateOfSlot(0).TotalAmmo() == 6);
+	Money = 10000;
 	Shop::Buy(A, EWeapon::Dynamite, Money, Slot);
 	Shop::Buy(A, EWeapon::Grenade, Money, Slot);
 	TestTrue(TEXT("All slots full"), A.FirstEmptySlot() == INDEX_NONE);
 	Money = 5000;
 	TestTrue(TEXT("No room for more"), Shop::Buy(A, EWeapon::LongGrenade, Money, Slot) == Shop::EResult::NoFreeSlot);
 	TestTrue(TEXT("Buying one already carried refills it"), Shop::Buy(A, EWeapon::Grenade, Money, Slot) == Shop::EResult::Ok && Slot == 2);
+
+	// New game: empty hands, 5000 euros = two weapons, plus the free pistol and sniper rifle from the ground = 4 slots.
+	FArsenal New = FArsenal::Empty();
+	TestEqual(TEXT("New game carries nothing"), New.NumCarried(), 0);
+	TestTrue(TEXT("Nothing in hand"), New.GetCurrent() == NoWeapon);
+	Money = Shop::StartingEuros;
+	TestEqual(TEXT("Starts with 5000"), Money, 5000);
+	New.SelectSlot(0);
+	TestTrue(TEXT("Buy a shotgun"), Shop::Buy(New, EWeapon::Shotgun, Money, Slot) == Shop::EResult::Ok && Slot == 0);
+	TestTrue(TEXT("It goes into the empty hand"), New.GetCurrent() == EWeapon::Shotgun);
+	TestTrue(TEXT("Buy a blaster"), Shop::Buy(New, EWeapon::Blaster, Money, Slot) == Shop::EResult::Ok && Slot == 1);
+	TestTrue(TEXT("Hand stays on the shotgun"), New.GetCurrent() == EWeapon::Shotgun);
+	TestEqual(TEXT("1000 left"), Money, 1000);
+	TestTrue(TEXT("Can't afford a third"), Shop::Buy(New, EWeapon::Knife, Money, Slot) == Shop::EResult::NotEnoughMoney);
+	TestEqual(TEXT("Two slots left for the pistol and sniper"), FArsenal::MaxWeapons - New.NumCarried(), 2);
 	return true;
 }
 
@@ -227,6 +248,13 @@ bool FSaveEntryTest::RunTest(const FString& Parameters)
 	E2.RestoreArsenal(C);
 	TestTrue(TEXT("Sold slot stays empty"), C.IsSlotEmpty(0));
 	TestTrue(TEXT("Hand on a carried weapon"), C.GetCurrent() != NoWeapon);
+
+	// Saved before buying anything: loads with empty hands (not the old default weapons).
+	FLakeSaveEntry E3;
+	E3.StoreArsenal(FArsenal::Empty());
+	FArsenal D;
+	E3.RestoreArsenal(D);
+	TestEqual(TEXT("Empty save stays empty"), D.NumCarried(), 0);
 	return true;
 }
 

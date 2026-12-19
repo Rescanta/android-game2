@@ -26,7 +26,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   model (`T_SpearSprite`, Blender `tools/art/creature_sprite.py`, `AEnemyCreature::UpdateFlat`). Headshots x2. No dark outlines any more (user removed them; `AEnemyBase::bDrawOutlines`, the `M_Outline` code stays); its skin/clothes glow (`CREATURE_GLOW`) and the face picture is shown punchier and self-lit, so colours stay bright whatever the lighting. The face IS the user's picture
   (`SourceArt/Reference/creature_face.jpg`, cut out by `gen_art.py` -> `T_Face`, warped copy `T_FaceSurprised`) on a
   curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (can't swim).
-- **Menu**: NEW GAME -> straight into the map; creatures spawn on the far side of the lake inside the forest
+- **Menu**: NEW GAME -> the START SHOP (world paused, 5000 € (`Shop::StartingEuros`), empty hands; its back button says
+  START) -> the map; creatures spawn on the far side of the lake inside the forest
   edge, out of the player's view. Per kind (`SpawnRules::Spec`: at start / max alive / one more every N s, the clock
   only runs below the max): spear creature 3/8/7 s, archer 3/3/30 s, snake 1/2/60 s, giant 1/1/300 s, flyer 3/10/30 s (3 at a time). Day 1 only (`SpawnRules::InitialCount` / `ScheduledGroups`): no flyers at the start, the first 3 at 3:00 (then the normal clock), a giant at the start and one every 5 min even if the last is alive. Death -> menu.
 - **Days** (`Game/DayCycle.h`, `FDayClock`): a day = 10 min counting down ("Day N" in big black letters + timer at the
@@ -53,11 +54,14 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   body lowered to the lower foot when the capsule rides up on a stone, the other knee bent up onto it);
   giant snake (`ASnakeEnemy`, random 4-9 m long, body segments follow the head's path, rears and lunges to bite).
   100 € per kill (`Game/Rewards.h`; money is euros everywhere). Menu lists the last 3 features; the newest in red, twice as big; left of the buttons the APK size on the phone (`FBuildInfo::InstallSizeBytes`, red, twice the newest feature; hidden on desktop), right of them the codes list (small white, red outline).
-- **Weapons** (`Player/Weapons.h`, plain C++ + tests): carry 4 (start: pistol, SHOCK electricity gun = wide cone
-  zapping every creature in it, shotgun, knife). Near the spawn lie a sniper rifle (scope) and a red BLASTER
-  (explosive, knocks the shooter ~5 m back / up when aiming down): walk up -> big TAKE button -> it replaces the
-  weapon in hand, the old one is left there (`AWeaponPickup`; each shines a column of light while the player is 15 m+ away).
-  Also there: the WALL GUN (`EWeapon::WallGun`, `WallRules`): each shot flies a white brick to where it lands and a white
+- **Weapons** (`Player/Weapons.h`, plain C++ + tests): carry 4. A new game starts with NONE (`FArsenal::Empty`): the
+  only free ones are a PISTOL and a SNIPER rifle (scope) lying near the spawn (never sold in the shop); everything
+  else costs 2000 € in the shop (`Shop::WeaponPrice`: SHOCK electricity gun = wide cone zapping every creature in it,
+  shotgun, knife, red BLASTER (explosive, knocks the shooter ~5 m back / up when aiming down), wall gun, C4, both
+  grenades). On the ground: walk up -> big TAKE button -> into a free slot, else it replaces the weapon in hand, the
+  old one is left there (`AWeaponPickup`; each always shines a column of light topped by a round sign with a black
+  silhouette pictogram of the item, facing the player and growing with distance, `PickupRules::SignScale`).
+  The WALL GUN (`EWeapon::WallGun`, `WallRules`): each shot flies a white brick to where it lands and a white
   brick wall (5.5 x 3 m, `AWallBlock`, brick texture drawn at run time) rises there; max 10, the oldest crumbles.
   Shots: glowing tracers fly muzzle -> impact, then a splash by surface (dirt / water / blood / sparks / dust in the
   wall's colour; `AShotEffects`, pooled primitives, no particle assets); muzzle fire = cone flames. AIM toggles zoom. Crosshair white, GREEN on a friendly (non-enemy) creature (actor tag `Friendly::Tag`, `Game/Friendly.h`; none in the game yet). Player walks 770 cm/s (as fast as the spear creature runs), 240 health.
@@ -73,8 +77,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   `tools/build-music.sh` -> `/Game/Audio` (in `DirectoriesToAlwaysCook`); loops in menu, game and pause (`AGameAudio`).
 - **Shop** (`Game/Shop.h`): UPGRADE (per weapon kind: damage, reload speed, firing speed, total bullets; each level +10%
   of the current value, costs 100, 110, 121...; reload / firing speed max level 5, damage / bullets unlimited), SELL
-  (half the value + half the upgrade spend; never the last weapon; the slot empties), BUY (rocket launcher 5000 €,
-  dynamite / grenade / long grenade 1000 € each, into a free slot; buying one carried refills it). Sounds: coins
+  (half the value + half the upgrade spend; never the last weapon; the slot empties), BUY (two columns: the 2000 € weapons above, rocket
+  launcher 5000 €, dynamite 1000 €, into a free slot; buying one carried refills it; an empty hand takes it). Sounds: coins
   (sell), bag of gold pouring (buy), clank + sparkle (upgrade). Every weapon carries ~240 bullets in all (mag / reserve).
 - **Save / load / codes** (`Game/LakeSave.h`, one USaveGame slot "LakeSaves", newest 6): SAVE asks for a name (on-screen
   keyboard, real keyboard too) and keeps day, health, euros, kills, weapons + ammo + upgrades; LOAD restarts that
@@ -82,13 +86,14 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   skipTime8, addHealth10<N> (+N health and max health for 10 min), moneyadd10000 (+10000 €).
 - **Explosives** (`Player/Explosives.h`, `AExplosive`): ROCKET launcher (6 rockets, 1 per reload, 8000 blast), C4 (10,
   sticks where it lands, even on a creature; DETONATE button / F sets off all), GRENADE and LONG GRENADE (10 each,
-  bounce, fuse), DYNAMITE (8, shop only). C4 and both grenades lie on the ground near the spawn. Your own blasts never
+  bounce, fuse), DYNAMITE (8). All bought in the shop. Your own blasts never
   hurt you. Red "\/" arrows round the crosshair show where hits come from. All weapon models are shown 2x
   (`WeaponModels::DisplayScale`); bullets leave a "- - - -" line that lingers ~0.7 s.
 - **Pause + settings**: || button top-left (Esc/P) -> CONTINUE / SAVE / LOAD / CODES / SETTINGS / EXIT (main menu).
   SETTINGS (main or pause menu): sounds on/off + volume, music on/off + volume, look sensitivity 0.2-3.0
   (`FGameSettings`, saved in GameUserSettings.ini).
-- Controls: floating left stick, drag to look, FIRE (drag also aims) / JUMP / R / SWAP / AIM buttons, RUN above the
+- Controls: floating left stick, drag to look (a finger slot reused by another finger within one frame restarts the
+  touch, `AFPSPlayerController::InputTouch`; a look step > 35% of the screen height in one frame is ignored), FIRE (drag also aims) / JUMP / R / SWAP / AIM buttons, RUN above the
   stick, TAKE when near a weapon; WASD+mouse (Shift run, Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
   Quaternius "Stylized Nature MegaKit" (CC0, `SourceArt/ThirdParty/quaternius/*.glb` in LFS -> `tools/art/thirdparty_trees.py`:
   one mesh per tree, 512 px textures, LODs on import; leafy + pink blossom on the meadow, pines in front of the forest).

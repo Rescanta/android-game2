@@ -115,6 +115,8 @@ struct ANDROIDGAME2_API FArsenal
 
 	/** Starts with pistol, shock gun, shotgun and knife. */
 	FArsenal();
+	/** A new game: empty hands (weapons are bought in the start shop or picked up). */
+	static FArsenal Empty();
 
 	int32 GetSlot() const { return Slot; }
 	EWeapon GetCurrent() const { return Slots[Slot]; }
@@ -137,7 +139,7 @@ struct ANDROIDGAME2_API FArsenal
 	/** Pick up a weapon: it replaces the one in hand (fully loaded, after the switch delay). Returns the weapon
 	 *  that was dropped. */
 	EWeapon TakeWeapon(EWeapon Weapon);
-	/** Put a weapon (fully loaded) into a given slot, e.g. one bought in the shop. */
+	/** Put a weapon (fully loaded) into a given slot, e.g. one bought in the shop. An empty hand takes it. */
 	void SetSlot(int32 Index, EWeapon Weapon);
 	/** Empty a slot (weapon sold). Returns what was there. The hand moves to a carried weapon. */
 	EWeapon ClearSlot(int32 Index);
@@ -168,14 +170,20 @@ namespace PickupRules
 {
 	/** How close (cm, 2D) the player must be for the TAKE button to appear. */
 	constexpr float TakeRadius = 260.f;
-	/** A pick-up shines a column of light (BeaconHeight tall, BeaconDiameter across) while the player is further away
-	 *  than this (cm), so it can be found again. */
-	constexpr float BeaconDistance = 1500.f;
+	/** A pick-up always shines a column of light (BeaconHeight tall, BeaconDiameter across), near or far, topped by a
+	 *  round sign with a pictogram (silhouette) of the item that turns to face the player. */
 	constexpr float BeaconHeight = 150.f;
 	constexpr float BeaconDiameter = 100.f;
-	inline bool ShowBeacon(const FVector& Player, const FVector& Pickup)
+	/** Sign plate diameter (cm) up close, gap between the beam top and the sign. */
+	constexpr float SignDiameter = 60.f;
+	constexpr float SignGap = 10.f;
+	/** The sign keeps its size up to SignGrowFrom (cm away), then grows with distance (up to MaxSignScale) so the
+	 *  pictogram stays readable from across the map. */
+	constexpr float SignGrowFrom = 1500.f;
+	constexpr float MaxSignScale = 8.f;
+	inline float SignScale(const FVector& Viewer, const FVector& Pickup)
 	{
-		return FVector::DistSquared2D(Player, Pickup) > BeaconDistance * BeaconDistance;
+		return FMath::Clamp(FVector::Dist(Viewer, Pickup) / SignGrowFrom, 1.f, MaxSignScale);
 	}
 	inline bool InReach(const FVector& Player, const FVector& Pickup)
 	{

@@ -50,7 +50,8 @@ void FLakeSaveEntry::RestoreArsenal(FArsenal& Arsenal) const
 	}
 	if (Carried == 0)
 	{
-		return; // broken save: keep the default weapons
+		Arsenal = FArsenal::Empty(); // saved before buying / picking anything up
+		return;
 	}
 	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
 	{

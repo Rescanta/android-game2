@@ -347,6 +347,10 @@ bool FTouchControlsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Drag right = yaw right"), Look.X > 0.f);
 	TestTrue(TEXT("Drag up = pitch up"), Look.Y > 0.f);
 	TestEqual(TEXT("Look is consumed"), T.ConsumeLook(), FVector2D::ZeroVector);
+	T.TouchMove(1, FVector2D(1600.f - T.MaxLookStep() - 50.f, 350.f));
+	TestEqual(TEXT("A jump across the screen in one frame doesn't turn the camera"), T.ConsumeLook(), FVector2D::ZeroVector);
+	T.TouchMove(1, FVector2D(1600.f - T.MaxLookStep() - 30.f, 350.f));
+	TestTrue(TEXT("... dragging on from there does"), T.ConsumeLook().X > 0.f);
 
 	// Fire button (dragging it aims too), jump button.
 	T.TouchBegin(2, T.FireCenter());

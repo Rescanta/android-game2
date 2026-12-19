@@ -26,6 +26,8 @@ public:
 	virtual void PlayerTick(float DeltaTime) override;
 	/** While a name / code is being typed, the real keyboard types into it. */
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+	virtual bool InputTouch(const FTouchId TouchId, const ETouchType::Type Type, const FVector2D& TouchLocation, const float Force,
+		const uint64 Timestamp) override;
 
 	FTouchControls& GetTouch() { return Touch; }
 	/** Show the on-screen touch controls (phones, or -touchui on desktop). */
@@ -75,6 +77,10 @@ private:
 	FTouchControls Touch;
 	bool bTouchDown[10] = {};
 	bool bPauseTouch[10] = {}; // fingers that pressed the pause button
+	/** Presses seen per finger slot (InputTouch) and the count PollTouches last handled: a finger lifted and another
+	 *  put down in the same frame reuses the slot, which polling alone would read as one huge drag (camera jump). */
+	uint32 TouchBegins[10] = {};
+	uint32 TouchBeginsSeen[10] = {};
 	bool bTouchUI = false;
 	bool bMenu = true;
 	bool bMouseFire = false;

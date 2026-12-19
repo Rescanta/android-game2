@@ -37,7 +37,11 @@ public:
 	virtual void RestartPlayer(AController* NewPlayer) override;
 	virtual void Tick(float DeltaSeconds) override;
 
-	void StartNewGame();
+	/** NEW GAME: day 1 starts with the world paused in the start shop (Shop::StartingEuros, empty hands) unless
+	 *  bStartShop is false (a game being loaded). */
+	void StartNewGame(bool bStartShop = true);
+	/** True while the start-of-game shop is open (its button says START). */
+	bool IsInStartShop() const { return bInStartShop; }
 	void OnPlayerDied();
 	void OnEnemyKilled(AEnemyBase* Enemy);
 
@@ -123,6 +127,7 @@ private:
 	float LastElapsed = 0.f;
 	SpawnRules::FLakeSnakeClock LakeSnakeClock;
 	bool bPaused = false;
+	bool bInStartShop = false;
 	float DeathTime = 0.f;
 	float MenuPan = 0.f;
 	int32 PerfFrames = 0;

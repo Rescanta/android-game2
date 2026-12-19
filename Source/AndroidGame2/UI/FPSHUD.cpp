@@ -690,33 +690,66 @@ void AFPSHUD::DrawShop()
 	}
 	else
 	{
+		// Two columns of 5.
 		const TArray<EWeapon>& List = Shop::BuyList();
-		float Y = H * 0.26f;
 		const bool bFree = Arsenal.FirstEmptySlot() != INDEX_NONE;
+		const int32 PerColumn = 5;
+		const float ColW = (X1 - X0) * 0.5f, BuyW = 330.f * S, Pitch = RowH + RowGap * 1.4f;
 		for (int32 i = 0; i < List.Num(); ++i)
 		{
 			const EWeapon Wp = List[i];
 			const FWeaponSpec& Spec = FWeaponSpec::Get(Wp);
 			const int32 Price = Shop::BuyPrice(Wp);
 			const bool bHave = Arsenal.FindSlot(Wp) != INDEX_NONE;
-			Text(Spec.Name, FVector2D(X0 + 30.f * S, Y + RowH * 0.32f), 1.3f, White, false);
-			const FString Desc = Wp == EWeapon::Rocket ? FString::Printf(TEXT("%d rockets, %.0f damage each"), Spec.TotalAmmo, Spec.BlastDamage)
-				: FString::Printf(TEXT("%d of them, %.0f damage, %.0f m blast"), Spec.TotalAmmo, Spec.BlastDamage, Spec.BlastRadiusCm / 100.f);
-			Text(Desc, FVector2D(X0 + 30.f * S, Y + RowH * 0.78f), 0.8f, FLinearColor(0.8f, 0.8f, 0.8f, 0.9f), false);
-			const FVector2D P(X1 - 520.f * S, Y);
-			const FString Label = bHave ? FString::Printf(TEXT("REFILL  %d \u20AC"), Price) : bFree ? FString::Printf(TEXT("BUY  %d \u20AC"), Price) : FString(TEXT("NO FREE SLOT"));
-			AddButton(FBox2D(P, P + FVector2D(490.f * S, RowH)), Label, EMenuButton::ShopBuy, i, false, (bHave || bFree) && GM->GetEuros() >= Price, 1.2f);
-			Y += RowH + RowGap * 1.5f;
+			const float CX = X0 + (i / PerColumn) * ColW, Y = H * 0.25f + (i % PerColumn) * Pitch;
+			Text(Spec.Name, FVector2D(CX + 20.f * S, Y + RowH * 0.32f), 1.2f, White, false);
+			FString Desc;
+			if (Wp == EWeapon::Rocket)
+			{
+				Desc = FString::Printf(TEXT("%d rockets, %.0f damage each"), Spec.TotalAmmo, Spec.BlastDamage);
+			}
+			else if (Spec.IsThrown())
+			{
+				Desc = FString::Printf(TEXT("%d of them, %.0f damage, %.0f m blast"), Spec.TotalAmmo, Spec.BlastDamage, Spec.BlastRadiusCm / 100.f);
+			}
+			else if (Spec.IsMelee())
+			{
+				Desc = FString::Printf(TEXT("Melee, %.0f damage"), Spec.Damage);
+			}
+			else if (Spec.bBuildsWall)
+			{
+				Desc = TEXT("Raises a brick wall where it hits");
+			}
+			else if (Spec.IsCone())
+			{
+				Desc = FString::Printf(TEXT("Zaps all in a cone, %.0f damage"), Spec.Damage);
+			}
+			else if (Spec.BlastRadiusCm > 0.f)
+			{
+				Desc = FString::Printf(TEXT("Explosive shots, %.0f damage"), Spec.BlastDamage);
+			}
+			else
+			{
+				Desc = FString::Printf(TEXT("%d bullets, %.0f damage%s"), Spec.TotalAmmo, Spec.Damage, Spec.Pellets > 1 ? TEXT(" per pellet") : TEXT(""));
+			}
+			Text(Desc, FVector2D(CX + 20.f * S, Y + RowH * 0.78f), 0.75f, FLinearColor(0.8f, 0.8f, 0.8f, 0.9f), false);
+			const FVector2D P(CX + ColW - BuyW - 20.f * S, Y);
+			const FString Label = bHave ? FString::Printf(TEXT("REFILL %d \u20AC"), Price) : bFree ? FString::Printf(TEXT("BUY %d \u20AC"), Price) : FString(TEXT("NO SLOT"));
+			AddButton(FBox2D(P, P + FVector2D(BuyW, RowH)), Label, EMenuButton::ShopBuy, i, false, (bHave || bFree) && GM->GetEuros() >= Price, 1.05f);
 		}
 		if (!bFree)
 		{
-			Text(TEXT("All 4 slots are full: sell a weapon to make room"), FVector2D(W * 0.5f, H * 0.78f), 0.95f, Accent);
+			Text(TEXT("All 4 slots are full: sell a weapon to make room"), FVector2D(W * 0.5f, H * 0.79f), 0.95f, Accent);
+		}
+		else if (GM->IsInStartShop())
+		{
+			Text(TEXT("The pistol and sniper rifle are free: they lie on the ground ahead of you"), FVector2D(W * 0.5f, H * 0.79f), 0.95f, Accent);
 		}
 	}
 	DrawNotice(H * 0.83f);
 	const FVector2D Size(560.f * S, 96.f * S);
 	const FVector2D P(W * 0.5f - Size.X * 0.5f, H * 0.87f);
-	AddButton(FBox2D(P, P + Size), TEXT("BACK"), EMenuButton::Back, 0, true);
+	AddButton(FBox2D(P, P + Size), GM->IsInStartShop() ? TEXT("START") : TEXT("BACK"), EMenuButton::Back, 0, true);
 	NewGameRect = FBox2D(P, P + Size);
 }
 

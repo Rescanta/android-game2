@@ -339,6 +339,10 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::Back:
 		Settings.Save();
 		HUD->SetScreen(EMenuScreen::None);
+		if (GM->IsInStartShop())
+		{
+			GM->SetPaused(false); // START: leave the start shop, day 1 begins
+		}
 		break;
 	case EMenuButton::Continue:
 		GM->SetPaused(false);
@@ -507,6 +511,17 @@ bool AFPSPlayerController::InputKey(const FInputKeyEventArgs& Params)
 	return true;
 }
 
+bool AFPSPlayerController::InputTouch(const FTouchId TouchId, const ETouchType::Type Type, const FVector2D& TouchLocation, const float Force,
+	const uint64 Timestamp)
+{
+	const int32 Index = int32(TouchId.GetIndex());
+	if (Type == ETouchType::Began && Index >= 0 && Index < UE_ARRAY_COUNT(TouchBegins))
+	{
+		++TouchBegins[Index];
+	}
+	return Super::InputTouch(TouchId, Type, TouchLocation, Force, Timestamp);
+}
+
 void AFPSPlayerController::PollTouches()
 {
 	if (GEngine && GEngine->GameViewport)
@@ -521,6 +536,15 @@ void AFPSPlayerController::PollTouches()
 		bool bDown = false;
 		GetInputTouchState(ETouchIndex::Type(i), X, Y, bDown);
 		const FVector2D Pos(X, Y);
+		// Lifted and pressed again (another finger) since the last poll: end the old touch, start a new one.
+		const bool bNewPress = TouchBegins[i] != TouchBeginsSeen[i];
+		TouchBeginsSeen[i] = TouchBegins[i];
+		if (bDown && bTouchDown[i] && bNewPress)
+		{
+			Touch.TouchEnd(i);
+			bTouchDown[i] = false;
+			bPauseTouch[i] = false;
+		}
 		if (bDown && !bTouchDown[i])
 		{
 			AFPSHUD* HUD = GetHUD<AFPSHUD>();

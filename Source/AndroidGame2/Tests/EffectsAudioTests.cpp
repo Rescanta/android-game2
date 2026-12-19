@@ -28,8 +28,9 @@ bool FWallGunTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Across the line of fire"), FMath::IsNearlyEqual(FMath::Abs(FMath::Fmod(Yaw, 180.f)), 90.f, 0.1f));
 	const FVector Near = WallRules::Placement(FVector(0, 0, 100), FVector(50, 0, 30), Yaw);
 	TestTrue(TEXT("Never right on top of the player"), FVector::Dist2D(Near, FVector::ZeroVector) >= WallRules::MinDistanceCm - 0.1f);
-	TestTrue(TEXT("Pick-up light shows from 15 m away"), PickupRules::ShowBeacon(FVector(1600, 0, 0), FVector::ZeroVector));
-	TestFalse(TEXT("... not when close"), PickupRules::ShowBeacon(FVector(800, 0, 0), FVector::ZeroVector));
+	TestEqual(TEXT("Pick-up sign normal size up close"), PickupRules::SignScale(FVector(200, 0, 0), FVector::ZeroVector), 1.f);
+	TestEqual(TEXT("... 2x at 30 m"), PickupRules::SignScale(FVector(3000, 0, 0), FVector::ZeroVector), 2.f);
+	TestEqual(TEXT("... capped far away"), PickupRules::SignScale(FVector(100000, 0, 0), FVector::ZeroVector), PickupRules::MaxSignScale);
 	TestTrue(TEXT("Min distance clears the wall's thickness and the capsule"), WallRules::MinDistanceCm > WallRules::ThicknessCm + 34.f);
 	return true;
 }

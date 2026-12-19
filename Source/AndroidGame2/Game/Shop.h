@@ -24,7 +24,13 @@ namespace Shop
 	/** Selling gives half its value back, plus half of what its upgrades cost. */
 	ANDROIDGAME2_API int32 SellPrice(EWeapon Weapon, const FWeaponUpgrades& Levels);
 
-	/** What can be bought, in shop order: rocket launcher 5000, dynamite and both grenades 1000 each. */
+	/** A new game opens the shop first with this much money. */
+	constexpr int32 StartingEuros = 5000;
+	/** Every weapon that used to be free costs this (shock gun, shotgun, knife, blaster, wall gun, C4, both grenades). */
+	constexpr int32 WeaponPrice = 2000;
+
+	/** What can be bought, in shop order: the weapons above for WeaponPrice each, rocket launcher 5000, dynamite 1000.
+	 *  Never the pistol or the sniper rifle (they lie on the ground at the spawn). */
 	ANDROIDGAME2_API const TArray<EWeapon>& BuyList();
 	/** 0 = not for sale. */
 	ANDROIDGAME2_API int32 BuyPrice(EWeapon Weapon);

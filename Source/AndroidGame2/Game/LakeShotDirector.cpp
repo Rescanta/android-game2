@@ -296,7 +296,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		// Start a real game so the in-game HUD + touch controls are drawn.
 		if (GM)
 		{
-			GM->StartNewGame();
+			GM->StartNewGame(false);
 		}
 		if (Model)
 		{

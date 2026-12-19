@@ -144,6 +144,18 @@ FArsenal::FArsenal()
 	}
 }
 
+FArsenal FArsenal::Empty()
+{
+	FArsenal A;
+	for (int32 i = 0; i < MaxWeapons; ++i)
+	{
+		A.Slots[i] = NoWeapon;
+		A.States[i] = FRifleState::FromSpec(FWeaponSpec::Get(NoWeapon));
+	}
+	A.Slot = 0;
+	return A;
+}
+
 int32 FArsenal::NumCarried() const
 {
 	int32 N = 0;
@@ -179,6 +191,10 @@ void FArsenal::SetSlot(int32 Index, EWeapon Weapon)
 	}
 	Slots[Index] = Weapon;
 	States[Index] = FRifleState::FromSpec(FWeaponSpec::Get(Weapon), GetUpgrades(Weapon));
+	if (Slots[Slot] == NoWeapon && Weapon != NoWeapon)
+	{
+		Slot = Index; // nothing in hand: hold the new one
+	}
 	if (Index == Slot)
 	{
 		States[Index].Cooldown = SwitchTime;

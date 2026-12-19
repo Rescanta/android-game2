@@ -58,19 +58,9 @@ int32 Shop::BaseValue(EWeapon Weapon)
 {
 	switch (Weapon)
 	{
-	case EWeapon::Pistol: return 200;
-	case EWeapon::Shock: return 600;
-	case EWeapon::Shotgun: return 500;
-	case EWeapon::Knife: return 100;
-	case EWeapon::Sniper: return 1500;
-	case EWeapon::Blaster: return 1200;
-	case EWeapon::WallGun: return 1500;
-	case EWeapon::Rocket: return 5000;
-	case EWeapon::C4: return 1500;
-	case EWeapon::Grenade: return 1000;
-	case EWeapon::LongGrenade: return 1000;
-	case EWeapon::Dynamite: return 1000;
-	default: return 0;
+	case EWeapon::Pistol: return 200;  // found on the ground, never sold in the shop
+	case EWeapon::Sniper: return 1500; // ditto
+	default: return BuyPrice(Weapon);
 	}
 }
 
@@ -93,7 +83,8 @@ int32 Shop::SellPrice(EWeapon Weapon, const FWeaponUpgrades& Levels)
 
 const TArray<EWeapon>& Shop::BuyList()
 {
-	static const TArray<EWeapon> List = { EWeapon::Rocket, EWeapon::Dynamite, EWeapon::Grenade, EWeapon::LongGrenade };
+	static const TArray<EWeapon> List = { EWeapon::Shock, EWeapon::Shotgun, EWeapon::Knife, EWeapon::Blaster, EWeapon::WallGun,
+		EWeapon::C4, EWeapon::Grenade, EWeapon::LongGrenade, EWeapon::Rocket, EWeapon::Dynamite };
 	return List;
 }
 
@@ -101,11 +92,13 @@ int32 Shop::BuyPrice(EWeapon Weapon)
 {
 	switch (Weapon)
 	{
+	case EWeapon::Pistol:
+	case EWeapon::Sniper:
+	case NoWeapon:
+		return 0; // the pistol and sniper rifle lie on the ground at the start, they can't be bought
 	case EWeapon::Rocket: return 5000;
 	case EWeapon::Dynamite: return 1000;
-	case EWeapon::Grenade: return 1000;
-	case EWeapon::LongGrenade: return 1000;
-	default: return 0;
+	default: return WeaponPrice;
 	}
 }
 
