@@ -6,40 +6,38 @@
 #include "Game/Shop.h"
 #include "Player/ShotEffects.h"
 #include "Player/Weapons.h"
-#include "World/Jellyfish.h"
+#include "World/Crocodile.h"
 
-namespace LaserJellyTestsLocal
+namespace LaserCrocTestsLocal
 {
 	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJellyfishTest, "AndroidGame2.World.Jellyfish", LaserJellyTestsLocal::Flags)
-bool FJellyfishTest::RunTest(const FString& Parameters)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCrocodileTest, "AndroidGame2.World.Crocodile", LaserCrocTestsLocal::Flags)
+bool FCrocodileTest::RunTest(const FString& Parameters)
 {
-	using namespace JellyfishRules;
-	// Simulate a player standing in the lake at 60 fps: dead in about 5 seconds, whatever the max health.
-	for (const float MaxHealth : { 240.f, 740.f })
-	{
-		FSting Sting;
-		float Health = MaxHealth, Seconds = 0.f;
-		while (Health > 0.f && Seconds < 60.f)
-		{
-			Health -= Sting.Tick(1.f / 60.f, true, MaxHealth);
-			Seconds += 1.f / 60.f;
-		}
-		TestTrue(FString::Printf(TEXT("%.0f health: dead in ~5 s (%.2f s)"), MaxHealth, Seconds), Seconds > 4.8f && Seconds < 5.2f);
-	}
-	FSting Out;
-	TestEqual(TEXT("out of the water: no stings"), Out.Tick(10.f, false, 240.f), 0.f);
-	FSting Dip;
-	Dip.Tick(0.2f, true, 240.f);
-	Dip.Tick(0.1f, false, 240.f);
-	TestEqual(TEXT("stepping out resets the clock"), Dip.Tick(0.2f, true, 240.f), 0.f);
-	TestTrue(TEXT("a swimmer (feet 1.35 m deep) is stung"), 135.f > StingDepthCm);
+	using namespace CrocodileRules;
+	TestFalse(TEXT("ankle deep (20 cm): safe"), InReach(true, 20.f));
+	TestFalse(TEXT("34 cm: safe"), InReach(true, 34.f));
+	TestTrue(TEXT("35 cm: it strikes"), InReach(true, 35.f));
+	TestTrue(TEXT("swimming (1.35 m): it strikes"), InReach(true, 135.f));
+	TestFalse(TEXT("not over the lake (a puddle, the house): never"), InReach(false, 200.f));
+	// It strikes on the very first frame in reach: no warning, nothing to dodge.
+	FWatch Watch;
+	TestFalse(TEXT("dry: nothing"), Watch.Tick(1.f / 60.f, false));
+	TestTrue(TEXT("first frame deep enough: strike"), Watch.Tick(1.f / 60.f, true));
+	TestFalse(TEXT("not twice in a row"), Watch.Tick(1.f / 60.f, true));
+	TestTrue(TEXT("again after the re-arm time (invincible players only)"), Watch.Tick(RearmSeconds, true));
+	// The strike: jaws open while it bursts out, shut at the kill; out of the water at the snap, gone at the end.
+	TestTrue(TEXT("jaws open while bursting out"), JawDeg(0.f) > 30.f);
+	TestEqual(TEXT("jaws shut at the snap"), JawDeg(SnapSeconds), 0.f);
+	TestEqual(TEXT("fully out at the snap"), Rise(SnapSeconds), 1.f);
+	TestEqual(TEXT("back under at the end"), Rise(LifeSeconds), 0.f);
+	TestTrue(TEXT("the kill comes fast"), SnapSeconds < 0.5f);
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLaserGunTest, "AndroidGame2.Weapons.LaserGun", LaserJellyTestsLocal::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLaserGunTest, "AndroidGame2.Weapons.LaserGun", LaserCrocTestsLocal::Flags)
 bool FLaserGunTest::RunTest(const FString& Parameters)
 {
 	const FWeaponSpec& Laser = FWeaponSpec::Get(EWeapon::Laser);
@@ -56,7 +54,7 @@ bool FLaserGunTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOldSaveSlotsTest, "AndroidGame2.Game.OldSaveSlots", LaserJellyTestsLocal::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOldSaveSlotsTest, "AndroidGame2.Game.OldSaveSlots", LaserCrocTestsLocal::Flags)
 bool FOldSaveSlotsTest::RunTest(const FString& Parameters)
 {
 	// A save from before the laser gun: 12 weapons, an empty slot written as 12 (the old weapon count).
@@ -80,7 +78,7 @@ bool FOldSaveSlotsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKillPopupTest, "AndroidGame2.Game.KillPopup", LaserJellyTestsLocal::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKillPopupTest, "AndroidGame2.Game.KillPopup", LaserCrocTestsLocal::Flags)
 bool FKillPopupTest::RunTest(const FString& Parameters)
 {
 	Rewards::FKillPopup P;
@@ -94,7 +92,7 @@ bool FKillPopupTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHighscoreTest, "AndroidGame2.Game.Highscore", LaserJellyTestsLocal::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHighscoreTest, "AndroidGame2.Game.Highscore", LaserCrocTestsLocal::Flags)
 bool FHighscoreTest::RunTest(const FString& Parameters)
 {
 	FHighscore H;

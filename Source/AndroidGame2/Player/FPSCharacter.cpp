@@ -1,5 +1,4 @@
 #include "Player/FPSCharacter.h"
-#include "World/Jellyfish.h"
 #include "Game/Friendly.h"
 
 #include "Camera/CameraComponent.h"
@@ -262,6 +261,9 @@ void AFPSCharacter::ResetToSpawn(const FTransform& Spawn)
 {
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	bSwimming = false;
+	bCrocHolding = false;
+	bEatenByCroc = false;
+	CrocWatch = CrocodileRules::FWatch();
 	Move->StopMovementImmediately();
 	Move->SetMovementMode(MOVE_Walking);
 	TeleportTo(Spawn.GetLocation(), Spawn.Rotator(), false, true);
@@ -1004,6 +1006,20 @@ float AFPSCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEv
 	return DamageAmount;
 }
 
+void AFPSCharacter::EatenByCrocodile(AActor* Croc)
+{
+	bCrocHolding = false;
+	bEatenByCroc = true;
+	TakeDamage(FMath::Max(Health, MaxHealth) * 100.f, FDamageEvent(), nullptr, Croc);
+	if (!IsDead())
+	{
+		// Invincible: it lets go again.
+		bEatenByCroc = false;
+		bSwimming = false;
+		GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+	}
+}
+
 void AFPSCharacter::UpdateSwimming(float DeltaSeconds)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
@@ -1017,14 +1033,19 @@ void AFPSCharacter::UpdateSwimming(float DeltaSeconds)
 	const float WaterZ = Lake->GetWaterZ();
 	const float Depth = WaterZ - Feet;
 	const bool bOver = Lake->IsOverWater(FVector2D(L));
-	// Jellyfish: deeper than knee-high in the lake, stung to death in ~5 s.
-	if (const float Sting = Jelly.Tick(DeltaSeconds, bOver && Depth > JellyfishRules::StingDepthCm, MaxHealth))
+	// The crocodile: 35 cm+ deep in the lake and it bursts out and snaps, no warning, no escape.
+	if (bCrocHolding)
 	{
-		TakeDamage(Sting, FDamageEvent(), nullptr, nullptr);
-		if (IsDead())
+		return; // frozen in its jaws
+	}
+	if (CrocWatch.Tick(DeltaSeconds, CrocodileRules::InReach(bOver, Depth)))
+	{
+		bCrocHolding = true;
+		if (!ACrocodileAttack::Strike(this, WaterZ))
 		{
-			return;
+			bCrocHolding = false;
 		}
+		return;
 	}
 
 	if (!bSwimming && bOver && Depth > 135.f)

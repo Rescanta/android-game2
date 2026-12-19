@@ -255,6 +255,10 @@ void AFPSHUD::DrawGame()
 				: FString::Printf(TEXT("Level %d   -   creatures defeated: %d"), GM->GetDayClock().Day, GM->GetKills());
 			Text(Why, FVector2D(W * 0.5f, H * 0.3f), 1.3f, White);
 		}
+		if (C->IsDead() && C->WasEatenByCrocodile())
+		{
+			Text(TEXT("Eaten by a crocodile"), FVector2D(W * 0.5f, H * 0.36f), 1.3f, FLinearColor(0.55f, 0.85f, 0.3f));
+		}
 		return;
 	}
 	if (GM && GM->GetMatchState() == ELakeMatchState::DayEnd)

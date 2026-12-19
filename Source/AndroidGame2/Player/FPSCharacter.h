@@ -4,7 +4,7 @@
 #include "GameFramework/Character.h"
 #include "Player/Weapons.h"
 #include "Player/Stamina.h"
-#include "World/Jellyfish.h"
+#include "World/Crocodile.h"
 #include "FPSCharacter.generated.h"
 
 class UCameraComponent;
@@ -103,8 +103,12 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Player")
 	float MaxHealth = 240.f;
-	/** Jellyfish stings while in the lake (JellyfishRules). */
-	JellyfishRules::FSting Jelly;
+	/** The lake's crocodile: strikes the moment the feet are 35 cm+ deep in the lake (CrocodileRules). */
+	CrocodileRules::FWatch CrocWatch;
+	/** Called by the crocodile when its jaws shut: dead at once (unless invincible: then let go again). */
+	void EatenByCrocodile(AActor* Croc);
+	/** True once the crocodile got the player (the death screen says so). */
+	bool WasEatenByCrocodile() const { return bEatenByCroc; }
 
 	static constexpr float BaseMaxHealth = 240.f;
 
@@ -187,6 +191,9 @@ private:
 	float Health = 240.f;
 	bool bWantsFire = false;
 	bool bSwimming = false;
+	/** Held by the crocodile: from its strike until its jaws shut. */
+	bool bCrocHolding = false;
+	bool bEatenByCroc = false;
 	float Recoil = 0.f;
 	float FlashTime = 0.f;
 	float FlashDuration = 0.1f;

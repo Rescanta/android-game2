@@ -19,9 +19,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`World/GrassRing`: dense near / sparse far, sinks into the ground at the edge, unlit, wind sway in the vertex
   shader); a second dense patch where the sniper rifle points whenever it is in hand (ready before aiming); flat 2D
   grass cards (`SM_GrassCard`, `M_GrassFar`) in a ring out to 45 m, rising where the tufts sink away. Made-up extras: 2-storey dark red brick house
-  (enterable, stairs), pier, footpath round the lake. Player can swim, but JELLYFISH (`World/Jellyfish`, deliberately
-  simple: 40 pink glowing domes with tentacles under the surface, the nearest 5 close in) sting anyone deeper than knee
-  height in the lake to death in ~5 s (`JellyfishRules::FSting`, max health / 5 per second).
+  (enterable, stairs), pier, footpath round the lake. Player can swim, but a CROCODILE (`World/Crocodile`, primitives) strikes the instant the feet are 35 cm+
+  deep in the lake (`CrocodileRules::AttackDepthCm`, `FWatch`): no warning, never seen before, the player is frozen
+  as it bursts out of the water in front of the camera and its jaws shut 0.35 s later = dead ("Eaten by a crocodile"
+  on the death screen; invincibility survives it). The jellyfish it replaced are gone.
 - **Enemy: spear creature** (user's concept picture: olive scaly skin, huge eyes, big ears, toothy grin; brown-tinted
   body (`MI_Skin` tint) for contrast with the grass, made 2x thicker than the original slim build, oval feet with toes). Runs at the player at 770 cm/s. Throws one spear, draws a second from its back and fights in melee; keeps running while it attacks, attacks 3x as often as the original timings (wind-ups cut the most: stab 0.05 s, throw 0.1 s). Pulls a
   surprised wide-eyed face when hit. 60 m+ away (and not where the sniper points) it is a flat running picture of the

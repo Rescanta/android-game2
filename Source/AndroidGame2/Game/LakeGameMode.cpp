@@ -1,6 +1,5 @@
 #include "Game/LakeGameMode.h"
 #include "Player/AllySoldier.h"
-#include "World/Jellyfish.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -61,7 +60,6 @@ void ALakeGameMode::BeginPlay()
 		Highscore.Level = Saves->BestLevel;
 		Highscore.Kills = Saves->BestKills;
 	}
-	GetWorld()->SpawnActor<AJellyfishSwarm>(); // the lake's jellyfish (stings: AFPSCharacter::UpdateSwimming)
 }
 
 void ALakeGameMode::SetPaused(bool bPause)
