@@ -8,6 +8,7 @@
 #include "Enemy/SnakeEnemy.h"
 #include "EngineUtils.h"
 #include "Game/LakeGameMode.h"
+#include "Player/Explosives.h"
 #include "Player/FPSCharacter.h"
 #include "UI/FPSHUD.h"
 #include "HighResScreenshot.h"
@@ -160,6 +161,12 @@ void ALakeShotDirector::Setup()
 		F.Special = 2;
 		F.Delay = 0.8f;
 		Shots.Add(F);
+		FShot C4{ TEXT("17i_c4_shrapnel"), Spawn };
+		C4.HudMode = 2;
+		C4.Special = 3;
+		C4.Pitch = -6.f;
+		C4.Delay = 0.45f;
+		Shots.Add(C4);
 	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
 		TEXT("19f_shop_buy"), TEXT("19g_load") };
@@ -247,6 +254,23 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					++N;
 				}
 			}
+			return;
+		}
+		if (Shot.Special == 3 && Player)
+		{
+			// A C4 charge going off on the ground 20 m ahead: fireball + shrapnel arcs out to its 14 m reach.
+			FRotator R = PC->GetControlRotation();
+			R.Pitch = Shot.Pitch;
+			PC->SetControlRotation(R);
+			const FVector Fwd = FVector(R.Vector().GetSafeNormal2D());
+			FVector At = Player->GetActorLocation() + Fwd * 2000.f;
+			FHitResult Ground;
+			if (GetWorld()->LineTraceSingleByChannel(Ground, At + FVector(0, 0, 2000.f), At - FVector(0, 0, 4000.f), ECC_Visibility))
+			{
+				At = Ground.ImpactPoint + FVector(0, 0, 4.f);
+			}
+			const FWeaponSpec& C4Spec = FWeaponSpec::Get(EWeapon::C4);
+			AExplosive::Blast(GetWorld(), At, C4Spec.BlastRadiusCm, C4Spec.BlastDamage, Player, PC);
 			return;
 		}
 		if (Shot.Special == 2 && GM)

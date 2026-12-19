@@ -13,6 +13,7 @@
 #include "Enemy/SnakeEnemy.h"
 #include "Game/SpawnRules.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Player/Explosives.h"
 #include "Player/FPSCharacter.h"
 
 namespace EnemyTestsLocal
@@ -364,3 +365,33 @@ bool FEnemyBodiesTest::RunTest(const FString& Parameters)
 }
 
 #endif
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FC4BlastDamageTest, "AndroidGame2.Enemy.C4BlastDamage", EnemyTestsLocal::Flags)
+bool FC4BlastDamageTest::RunTest(const FString& Parameters)
+{
+	// A C4 charge lying on the ground hurts a creature 10 m away (it used to do nothing: the line-of-sight test of
+	// the engine's radial damage was blocked by the bumpy ground), and nothing past the radius.
+	EnemyTestsLocal::FEnemyTestWorld Test;
+	UWorld* W = Test.World;
+	const FTransform At(FRotator::ZeroRotator, FVector(0, 0, 500.f));
+	AEnemyCreature* C = W->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!TestNotNull(TEXT("Creature spawned"), C))
+	{
+		return false;
+	}
+	C->SetKind(EEnemyKind::Giant, 8.f);
+	C->FinishSpawning(At);
+	if (!C->HasActorBegunPlay())
+	{
+		C->DispatchBeginPlay();
+	}
+	const FWeaponSpec& S = FWeaponSpec::Get(EWeapon::C4);
+	TestTrue(TEXT("C4 reaches 14 m"), S.BlastRadiusCm >= 1400.f);
+	const float Full = C->GetHealth();
+	const float Feet = 500.f - C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	AExplosive::Blast(W, FVector(S.BlastRadiusCm + 900.f, 0, Feet + 4.f), S.BlastRadiusCm, S.BlastDamage, nullptr, nullptr);
+	TestEqual(TEXT("Out of range: no damage"), C->GetHealth(), Full);
+	AExplosive::Blast(W, FVector(1000.f, 0, Feet + 4.f), S.BlastRadiusCm, S.BlastDamage, nullptr, nullptr);
+	TestTrue(TEXT("10 m away on the ground: big damage"), Full - C->GetHealth() >= S.BlastDamage * 0.4f);
+	return true;
+}

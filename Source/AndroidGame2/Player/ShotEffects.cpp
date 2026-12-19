@@ -19,7 +19,7 @@ namespace
 	constexpr int32 NumTracers = 28;
 	constexpr int32 NumSpheres = 110;
 	constexpr int32 NumCubes = 60;
-	constexpr int32 NumDashes = 240;
+	constexpr int32 NumDashes = 420; // bullets + blast shrapnel
 	constexpr int32 NumFireballs = 6;
 	/** How long the dashed bullet line stays after the bullet has landed (seconds). */
 	constexpr float TrailLinger = 0.7f;
@@ -396,7 +396,7 @@ void AShotEffects::FireTracer(const FVector& From, const FVector& To, const FImp
 	}
 }
 
-void AShotEffects::AddTrail(const FVector& From, const FVector& To, float FlightTime)
+void AShotEffects::AddTrail(const FVector& From, const FVector& To, float FlightTime, float Delay)
 {
 	if (Dashes.Num() == 0)
 	{
@@ -405,12 +405,12 @@ void AShotEffects::AddTrail(const FVector& From, const FVector& To, float Flight
 	// "- - - - - -" along the bullet's path, starting a little way out of the muzzle.
 	const FVector Span = To - From;
 	const float Dist = Span.Size();
-	const float Start = FMath::Min(150.f, Dist * 0.3f);
-	if (Dist - Start < 60.f)
+	const float Start = Delay > 0.f ? 0.f : FMath::Min(150.f, Dist * 0.3f);
+	if (Dist - Start < (Delay > 0.f ? 20.f : 60.f))
 	{
 		return;
 	}
-	const int32 N = FMath::Clamp(FMath::RoundToInt((Dist - Start) / 140.f), 3, 26);
+	const int32 N = FMath::Clamp(FMath::RoundToInt((Dist - Start) / 140.f), Delay > 0.f ? 1 : 3, 26);
 	const float Step = (Dist - Start) / N;
 	const FVector Dir = Span / Dist;
 	for (int32 k = 0; k < N; ++k)
@@ -421,8 +421,8 @@ void AShotEffects::AddTrail(const FVector& From, const FVector& To, float Flight
 		NextDash = (NextDash + 1) % Dashes.Num();
 		D.A = From + Dir * D0;
 		D.B = From + Dir * (D0 + Step * 0.55f);
-		D.Appear = Clock + FlightTime * (D0 + Step * 0.55f) / Dist;
-		D.Die = Clock + FlightTime + TrailLinger + 0.15f * float(k) / N;
+		D.Appear = Clock + Delay + FlightTime * (D0 + Step * 0.55f) / Dist;
+		D.Die = Clock + Delay + FlightTime + TrailLinger + 0.15f * float(k) / N;
 		D.bActive = true;
 	}
 }
@@ -498,6 +498,31 @@ void AShotEffects::SpawnExplosion(const FVector& Center, float Radius)
 		// Dark smoke rolling up.
 		Emit(Center + FMath::VRand() * Radius * 0.3f, FVector(Rand(-60, 60), Rand(-60, 60), Rand(80, 220)), FLinearColor(0.12f, 0.11f, 0.1f) * Rand(0.8f, 1.5f),
 			Rand(70.f, 120.f) * S, Rand(1.4f, 2.2f), -40.f, false, 1.f, 1.5f, 0.8f);
+	}
+}
+
+void AShotEffects::SpawnShrapnel(const FVector& Center, float Radius)
+{
+	EnsurePools();
+	auto Rand = [](float A, float B) { return FMath::FRandRange(A, B); };
+	const int32 Pieces = FMath::Clamp(FMath::RoundToInt(Radius / 90.f), 6, 16);
+	const FVector Start = Center + FVector(0, 0, 30.f);
+	for (int32 i = 0; i < Pieces; ++i)
+	{
+		const float Yaw = (float(i) + Rand(-0.35f, 0.35f)) / Pieces * 2.f * UE_PI;
+		const FVector Dir(FMath::Cos(Yaw), FMath::Sin(Yaw), 0.f);
+		const float Distance = Radius * Rand(0.85f, 1.25f);
+		const float Seconds = Rand(0.8f, 1.3f);
+		const FVector Vel = ShotFx::ShrapnelVelocity(Dir, Distance, Seconds);
+		// A glowing hot fragment flying the arc (same gravity as the bits) ...
+		Emit(Start, Vel, FLinearColor(12.f, 4.5f, 0.7f), Rand(4.f, 7.f), Seconds, 980.f, false, 3.f);
+		// ... with a dashed line drawn behind it along the arc, a few straight pieces.
+		constexpr int32 Segments = 5;
+		for (int32 k = 0; k < Segments; ++k)
+		{
+			const float T0 = Seconds * k / Segments, T1 = Seconds * (k + 1) / Segments;
+			AddTrail(ShotFx::ArcPoint(Start, Vel, T0), ShotFx::ArcPoint(Start, Vel, T1), T1 - T0, FMath::Max(T0, 0.001f));
+		}
 	}
 }
 
