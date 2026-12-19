@@ -39,7 +39,13 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Grimwing` (winged goblin in denim shorts:
   flyer as is; spear creature + archer use it with wings hidden, arms shortened and nails 0.4x via bone edits) and
   `SourceArt/Meshy/Titan` (wooden titan = the giant, scaled to its height, club in its right fist, club head 1.5x).
-  Facing comes from the bind pose heel -> toe. `tools/build-models.sh`
+  Facing comes from the bind pose heel -> toe. Extra Meshy clips: `SourceArt/Meshy/<Name>/<Name>_anims*.fbx` (the
+  same model re-exported from Meshy with more animations): only their MOTION is used (`meshy_prep.py` puts the clips
+  on the original skeleton, drops their mesh; same bone names required) -> `A_<Name>_Attack / _Shoot / _Death / _Walk`.
+  Played over the coded pose by `FActionClip` (`UCreatureAnimInstance::SetOverlay`): giant club swing (A_Titan_Attack,
+  timed so the club lands on the hit; the club follows the arm, `GiantClubPitch`), archer shot (A_Grimwing_Shoot,
+  side-on: the body turns 90 deg while drawing), spear creature + archer death fall (A_Grimwing_Death).
+  `tools/build-models.sh`
   re-exports each FBX through Blender (`meshy_prep.py`: Interchange rejects Meshy's clip timing) then imports headless
   (`import_models.py` -> `/Game/Models/<Name>/SK_/MI_/A_<Name>_Run`; loaded by name, so `/Game/Models` must stay in
   `DirectoriesToAlwaysCook`, DefaultGame.ini). Posed in C++ by `UCreatureAnimInstance` (clip +
@@ -87,7 +93,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Explosives** (`Player/Explosives.h`, `AExplosive`): ROCKET launcher (6 rockets, 1 per reload, 8000 blast), C4 (10,
   sticks where it lands, even on a creature; DETONATE button / F sets off all), GRENADE and LONG GRENADE (10 each,
   bounce, fuse), DYNAMITE (8). All bought in the shop. Your own blasts never
-  hurt you. Red "\/" arrows round the crosshair show where hits come from. All weapon models are shown 2x
+  hurt you. Blast damage (`AExplosive::Blast`) goes by the distance to the nearest part of each creature's body, NO line-of-sight test
+  (the engine's radial damage did nothing from a C4 lying on the bumpy ground); C4 reaches 14 m. Every blast flings burning
+  shrapnel out to its radius, each piece leaving a "- - - -" line (`AShotEffects::SpawnShrapnel`). Red "\/" arrows round the crosshair show where hits come from. All weapon models are shown 2x
   (`WeaponModels::DisplayScale`); bullets leave a "- - - -" line that lingers ~0.7 s.
 - **Pause + settings**: || button top-left (Esc/P) -> CONTINUE / SAVE / LOAD / CODES / SETTINGS / EXIT (main menu).
   SETTINGS (main or pause menu): sounds on/off + volume, music on/off + volume, look sensitivity 0.2-3.0

@@ -391,6 +391,14 @@ bool AEnemyCreature::BuildModelBody()
 		return false;
 	}
 	RunClip = LoadObject<UAnimSequence>(nullptr, *ModelAsset(Kind, TEXT("A_"), TEXT("_Run")));
+	if (Kind == EEnemyKind::Spear || Kind == EEnemyKind::Archer)
+	{
+		DeathClip = LoadObject<UAnimSequence>(nullptr, *ModelAsset(Kind, TEXT("A_"), TEXT("_Death")));
+	}
+	if (Kind == EEnemyKind::Giant || Kind == EEnemyKind::Archer)
+	{
+		ActionClip = LoadObject<UAnimSequence>(nullptr, *ModelAsset(Kind, TEXT("A_"), Kind == EEnemyKind::Giant ? TEXT("_Attack") : TEXT("_Shoot")));
+	}
 	const float Half = GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
 	BodyRoot = Pivot(GetCapsuleComponent(), FVector(0, 0, -Half)); // at the feet (pivot for falling over)
 	// Model height -> HeightCm x BodyScale (a giant is 4-8 m tall).
@@ -424,12 +432,14 @@ bool AEnemyCreature::BuildModelBody()
 	{
 		Model->SetMaterial(0, Skin);
 	}
+	ModelYaw = Yaw;
 	Model->SetRelativeRotation(FRotator(0.f, Yaw, 0.f));
 	Model->SetRelativeScale3D(FVector(HeightCm / ModelHeight));
 	Model->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 	Model->SetAnimInstanceClass(UCreatureAnimInstance::StaticClass());
 	// Shots hit the physics-asset bodies (head bone = headshot); nothing else collides with it.
 	Model->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Model->SetCollisionObjectType(ECC_WorldDynamic); // not ground: a giant's feet must not stand on another creature
 	Model->SetCollisionResponseToAllChannels(ECR_Ignore);
 	Model->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 	Model->SetGenerateOverlapEvents(false);
@@ -548,7 +558,7 @@ bool AEnemyCreature::BuildModelBody()
 			Sprite->RegisterComponent();
 		}
 	}
-	UE_LOG(LogCreature, Log, TEXT("%s body (%s): Meshy model %s (%.0f cm), forward %s, yaw %.0f, run clip %s"), *GetName(), SpawnRules::Spec(Kind).Name, *GetNameSafe(Mesh), ModelHeight, *Forward.ToString(), Yaw, *GetNameSafe(RunClip));
+	UE_LOG(LogCreature, Log, TEXT("%s body (%s): Meshy model %s (%.0f cm), forward %s, yaw %.0f, run clip %s, action clip %s, death clip %s"), *GetName(), SpawnRules::Spec(Kind).Name, *GetNameSafe(Mesh), ModelHeight, *Forward.ToString(), Yaw, *GetNameSafe(RunClip), *GetNameSafe(ActionClip), *GetNameSafe(DeathClip));
 	return true;
 }
 
@@ -573,6 +583,13 @@ void AEnemyCreature::PoseModel(const FPose& P, float DeltaSeconds)
 		ModelAnim->SetRotation(TEXT("RightUpLeg"), FRotator(P.HipR, 0, 0), true);
 		ModelAnim->SetRotation(TEXT("LeftLeg"), FRotator(P.KneeL, 0, 0), true);
 		ModelAnim->SetRotation(TEXT("RightLeg"), FRotator(P.KneeR, 0, 0), true);
+	}
+	// The user's action clip (club swing, bow shot) over the coded pose; the archer turns side-on for its shot.
+	ModelAnim->SetOverlay(ActionClip, P.Action.Time, ActionClip ? P.Action.Weight : 0.f);
+	const float Yaw = ModelYaw + (ActionClip ? P.Action.TurnDeg : 0.f);
+	if (!FMath::IsNearlyEqual(Model->GetRelativeRotation().Yaw, Yaw, 0.01f))
+	{
+		Model->SetRelativeRotation(FRotator(0.f, Yaw, 0.f));
 	}
 	if (Kind == EEnemyKind::Flyer)
 	{
@@ -621,8 +638,8 @@ void AEnemyCreature::UpdateFootPlacement(float DeltaSeconds)
 		if (Bend > 0.5f)
 		{
 			// Thigh forward and up, shin back: the knee comes up, the foot stays under the hip, raised by the lift.
-			ModelAnim->SetRotation(Thighs[i], FRotator(Bend, 0.f, 0.f));
-			ModelAnim->SetRotation(Shins[i], FRotator(-2.f * Bend, 0.f, 0.f));
+			ModelAnim->SetPostRotation(Thighs[i], FRotator(Bend, 0.f, 0.f));
+			ModelAnim->SetPostRotation(Shins[i], FRotator(-2.f * Bend, 0.f, 0.f));
 		}
 	}
 }
@@ -877,12 +894,15 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 	}
 	FlinchTime = FMath::Max(0.f, FlinchTime - DeltaSeconds);
 	const FEnemySense In = SensePlayer();
-	switch (Kind)
+	if (!bHeldForShots) // held for a screenshot: the brain stays where it was put
 	{
-	case EEnemyKind::Archer: TickArcher(DeltaSeconds, In); break;
-	case EEnemyKind::Giant: TickGiant(DeltaSeconds, In); break;
-	case EEnemyKind::Flyer: TickFlyer(DeltaSeconds, In); break;
-	default: TickSpear(DeltaSeconds, In); break;
+		switch (Kind)
+		{
+		case EEnemyKind::Archer: TickArcher(DeltaSeconds, In); break;
+		case EEnemyKind::Giant: TickGiant(DeltaSeconds, In); break;
+		case EEnemyKind::Flyer: TickFlyer(DeltaSeconds, In); break;
+		default: TickSpear(DeltaSeconds, In); break;
+		}
 	}
 	if (Sprite)
 	{
@@ -924,6 +944,23 @@ void AEnemyCreature::TickSpear(float DeltaSeconds, const FEnemySense& Sense)
 	if (Out.bStabHit && PlayerInFront())
 	{
 		HurtPlayer(StabDamage);
+	}
+}
+
+void AEnemyCreature::HoldActionForShots(uint8 State, float Progress)
+{
+	bHeldForShots = true;
+	const float Left = 1.f - FMath::Clamp(Progress, 0.f, 1.f);
+	if (Kind == EEnemyKind::Giant)
+	{
+		GiantBrain.State = FGiantBrain::EState(State);
+		const FGiantBrain::EState S = GiantBrain.State;
+		GiantBrain.Timer = Left * (S == FGiantBrain::EState::Windup ? GiantBrain.WindupTime : S == FGiantBrain::EState::Smash ? GiantBrain.SmashTime : GiantBrain.RecoverTime);
+	}
+	else if (Kind == EEnemyKind::Archer)
+	{
+		ArcherBrain.State = FArcherBrain::EState(State);
+		ArcherBrain.Timer = Left * (ArcherBrain.State == FArcherBrain::EState::Draw ? ArcherBrain.DrawTime : ArcherBrain.NockTime);
 	}
 }
 
@@ -1153,6 +1190,13 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 			{
 				Wings[i]->SetRelativeRotation(FRotator(0.f, (i == 0 ? -1.f : 1.f) * 10.f, (i == 0 ? 1.f : -1.f) * 50.f));
 			}
+		}
+		if (Model && ModelAnim && DeathClip)
+		{
+			// The user's death fall (it brings the body down to the ground itself).
+			const FActionClip Fall = FActionClip::Death(T, DeathClip->GetPlayLength());
+			ModelAnim->SetOverlay(DeathClip, Fall.Time, Fall.Weight);
+			return;
 		}
 		// Topple over backwards.
 		const float A = Ease(T / (Kind == EEnemyKind::Giant ? 1.4f : 0.7f));
@@ -1419,10 +1463,23 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 			BodyRoot->SetRelativeLocation(FVector(0, 0, -Half));
 			RunClipTime += DeltaSeconds * Speed / 650.f;
 		}
+		if (ActionClip)
+		{
+			const float Length = ActionClip->GetPlayLength();
+			Pose.Action = Kind == EEnemyKind::Giant ? FActionClip::Giant(GiantBrain.State, GiantBrain.Progress(), Length)
+				: FActionClip::Archer(ArcherBrain.State, ArcherBrain.Progress(), Length);
+		}
 		PoseModel(Pose, DeltaSeconds);
 		if (Kind == EEnemyKind::Giant)
 		{
 			UpdateFootPlacement(DeltaSeconds);
+		}
+		if (Club && Pose.Action.Weight > 0.f)
+		{
+			// The club follows the swing: tilted from the arm (shoulder -> hand, last frame's pose), see GiantClubPitch.
+			const FVector Arm = GetActorQuat().UnrotateVector(Model->GetSocketLocation(TEXT("RightHand")) - Model->GetSocketLocation(TEXT("RightArm")));
+			const float ArmPitch = FMath::RadiansToDegrees(FMath::Atan2(Arm.Z, Arm.X));
+			HeldPitch = FMath::Lerp(HeldPitch, FActionClip::GiantClubPitch(ArmPitch, Pose.Action.Time), Pose.Action.Weight);
 		}
 		if (USceneComponent* Held = HandSpear ? HandSpear.Get() : Club.Get())
 		{

@@ -1,6 +1,8 @@
 #include "Player/Explosives.h"
 
 #include "Audio/GameAudio.h"
+#include "Components/PrimitiveComponent.h"
+#include "Enemy/EnemyBase.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
@@ -132,13 +134,35 @@ void AExplosive::Blast(UWorld* World, const FVector& Center, float BlastRadius, 
 	{
 		return;
 	}
-	TArray<AActor*> Ignore;
-	if (APawn* Player = UGameplayStatics::GetPlayerPawn(World, 0))
+	// Every creature whose body (any part with collision: capsule, hitboxes, snake segments) is within the radius.
+	// No line-of-sight test: a charge lying on the bumpy ground "saw" almost nothing and did no damage at all.
+	// Your own explosives never hurt you (the player is not an enemy).
+	bool bHurt = false;
+	for (TActorIterator<AEnemyBase> It(World); It; ++It)
 	{
-		Ignore.Add(Player); // your own explosives never hurt you
+		AEnemyBase* Enemy = *It;
+		if (Enemy->IsDead())
+		{
+			continue;
+		}
+		float Best = TNumericLimits<float>::Max();
+		Enemy->ForEachComponent<UPrimitiveComponent>(false, [&](UPrimitiveComponent* P)
+		{
+			if (P->IsRegistered() && P->IsCollisionEnabled())
+			{
+				Best = FMath::Min(Best, FMath::Sqrt(P->Bounds.GetBox().ComputeSquaredDistanceToPoint(Center)));
+			}
+		});
+		if (Best == TNumericLimits<float>::Max())
+		{
+			Best = FVector::Dist(Enemy->GetActorLocation(), Center);
+		}
+		const float Amount = ExplosiveRules::DamageAt(BlastDamage, BlastRadius, Best);
+		if (Amount > 0.f)
+		{
+			bHurt |= UGameplayStatics::ApplyDamage(Enemy, Amount, Instigator, Causer, UDamageType::StaticClass()) > 0.f;
+		}
 	}
-	const bool bHurt = UGameplayStatics::ApplyRadialDamageWithFalloff(World, BlastDamage, BlastDamage * 0.4f, Center, BlastRadius * 0.5f, BlastRadius, 1.f,
-		UDamageType::StaticClass(), Ignore, Causer, Instigator, ECC_Visibility);
 	if (bHurt)
 	{
 		if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(World, 0)))
@@ -148,7 +172,9 @@ void AExplosive::Blast(UWorld* World, const FVector& Center, float BlastRadius, 
 	}
 	if (AShotEffects* Fx = AShotEffects::Get(World))
 	{
-		Fx->SpawnExplosion(Center, BlastRadius);
+		// The fireball stays a sane size; the shrapnel shows how far the blast really reaches.
+		Fx->SpawnExplosion(Center, FMath::Min(BlastRadius, 900.f));
+		Fx->SpawnShrapnel(Center, BlastRadius);
 	}
 	if (AGameAudio* Audio = AGameAudio::Get(World))
 	{

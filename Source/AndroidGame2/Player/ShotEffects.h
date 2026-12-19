@@ -51,6 +51,16 @@ namespace ShotFx
 	ANDROIDGAME2_API float TracerFlightTime(float DistanceCm);
 	/** Colour of the wall gun's white bricks and their mortar (the dust it throws up is this colour). */
 	inline FLinearColor WhiteBrickColor() { return FLinearColor(0.93f, 0.92f, 0.9f); }
+	/** A shrapnel piece's arc: thrown from the blast so it lands Distance cm away (same height) after Seconds. */
+	inline FVector ShrapnelVelocity(const FVector& HorizontalDir, float Distance, float Seconds, float Gravity = 980.f)
+	{
+		const FVector H = FVector(HorizontalDir.X, HorizontalDir.Y, 0.f).GetSafeNormal();
+		return H * (Distance / Seconds) + FVector(0, 0, 0.5f * Gravity * Seconds);
+	}
+	inline FVector ArcPoint(const FVector& Start, const FVector& Vel, float T, float Gravity = 980.f)
+	{
+		return Start + Vel * T - FVector(0, 0, 0.5f * Gravity * T * T);
+	}
 }
 
 /**
@@ -79,6 +89,8 @@ public:
 	void SpawnImpact(const FImpactInfo& Impact);
 	/** A ball of fire the size of the blast, dirt and smoke flying, sparks. */
 	void SpawnExplosion(const FVector& Center, float Radius);
+	/** Burning shrapnel flung out in arcs to about the blast's edge, each leaving a "- - - -" line, then raining down. */
+	void SpawnShrapnel(const FVector& Center, float Radius);
 	/** One soft puff (smoke behind a rocket, sparks off a fuse). */
 	void SpawnPuff(const FVector& Pos, const FLinearColor& Color, float Size, float Life);
 
@@ -155,7 +167,7 @@ private:
 	TArray<FFireball> Fireballs;
 	int32 NextDash = 0, NextFireball = 0;
 	float Clock = 0.f;
-	void AddTrail(const FVector& From, const FVector& To, float FlightTime);
+	void AddTrail(const FVector& From, const FVector& To, float FlightTime, float Delay = 0.f);
 	void TickDashes(const FVector& Cam);
 	void TickFireballs(float DeltaSeconds);
 	/** One bit per pooled component (same index). */

@@ -1,4 +1,5 @@
 #include "Misc/AutomationTest.h"
+#include "Animation/AnimSequence.h"
 #include "Misc/ConfigCacheIni.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -13,6 +14,7 @@
 #include "Enemy/SnakeEnemy.h"
 #include "Game/SpawnRules.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Player/Explosives.h"
 #include "Player/FPSCharacter.h"
 
 namespace EnemyTestsLocal
@@ -179,6 +181,65 @@ bool FFootPlacementTest::RunTest(const FString& Parameters)
 	const float A = FFootPlacement::KneeBendDegrees(50.f, 100.f);
 	TestNearlyEqual(TEXT("Knee bend lifts the foot by the asked height"), 200.f * (1.f - FMath::Cos(FMath::DegreesToRadians(A))), 50.f, 0.5f);
 	TestEqual(TEXT("No lift, no bend"), FFootPlacement::KneeBendDegrees(0.f, 100.f), 0.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FActionClipTest, "AndroidGame2.Enemy.ActionClips", EnemyTestsLocal::Flags)
+bool FActionClipTest::RunTest(const FString& Parameters)
+{
+	using EG = FGiantBrain::EState;
+	using EA = FArcherBrain::EState;
+	// The user's clips are imported (tools/build-models.sh from SourceArt/Meshy/<Name>/<Name>_anims.fbx).
+	const UAnimSequence* Attack = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Models/Titan/A_Titan_Attack.A_Titan_Attack"));
+	const UAnimSequence* Shoot = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Models/Grimwing/A_Grimwing_Shoot.A_Grimwing_Shoot"));
+	TestNotNull(TEXT("Giant attack clip imported"), Attack);
+	TestNotNull(TEXT("Archer shot clip imported"), Shoot);
+	const float GiantLen = Attack ? Attack->GetPlayLength() : 2.8f;
+	const float ShootLen = Shoot ? Shoot->GetPlayLength() : 1.f;
+	TestTrue(FString::Printf(TEXT("Attack clip is the 2.8 s smash (%.2f s)"), GiantLen), GiantLen > FActionClip::GiantLandS + 1.f);
+
+	// Giant: the clip's club lands exactly when the smash hits (end of the Smash state), runs once per attack.
+	TestEqual(TEXT("Approach: coded pose only"), FActionClip::Giant(EG::Approach, 0.5f, GiantLen).Weight, 0.f);
+	TestEqual(TEXT("Windup starts at the clip's start, faded out"), FActionClip::Giant(EG::Windup, 0.f, GiantLen).Weight, 0.f);
+	TestNearlyEqual(TEXT("Windup ends with the club up"), FActionClip::Giant(EG::Windup, 1.f, GiantLen).Time, FActionClip::GiantRaisedS);
+	TestNearlyEqual(TEXT("Smash starts where the windup ended"), FActionClip::Giant(EG::Smash, 0.f, GiantLen).Time, FActionClip::GiantRaisedS);
+	TestNearlyEqual(TEXT("Club lands as the hit is dealt"), FActionClip::Giant(EG::Smash, 1.f, GiantLen).Time, FActionClip::GiantLandS);
+	TestEqual(TEXT("Full clip during the smash"), FActionClip::Giant(EG::Smash, 0.5f, GiantLen).Weight, 1.f);
+	TestNearlyEqual(TEXT("Recovery plays to the clip's end"), FActionClip::Giant(EG::Recover, 1.f, GiantLen).Time, GiantLen);
+	TestEqual(TEXT("Faded out at the end of the recovery"), FActionClip::Giant(EG::Recover, 1.f, GiantLen).Weight, 0.f);
+	float Last = -1.f;
+	bool bForward = true;
+	for (const EG S : { EG::Windup, EG::Smash, EG::Recover })
+	{
+		for (int32 i = 0; i <= 10; ++i)
+		{
+			const float T = FActionClip::Giant(S, i / 10.f, GiantLen).Time;
+			bForward &= T >= Last - KINDA_SMALL_NUMBER;
+			Last = T;
+		}
+	}
+	TestTrue(TEXT("The clip only ever plays forward"), bForward);
+	// Club: back over the shoulder with the arm raised, swung out in front onto the ground as it lands.
+	TestTrue(TEXT("Arm up in the windup: club tilted back"), FActionClip::GiantClubPitch(85.f, 0.8f) > 60.f);
+	TestNearlyEqual(TEXT("Landing: club head on the ground in front, whatever the arms do"), FActionClip::GiantClubPitch(-80.f, FActionClip::GiantLandS + 0.05f), FActionClip::GiantLandPitch, 1.f);
+	TestNearlyEqual(TEXT("Clip start: carried forward like the coded pose"), FActionClip::GiantClubPitch(-55.f, 0.f), -40.f, 1.f);
+
+	// Archer: the whole clip in the draw (looses at full draw), held, then faded out while nocking.
+	TestEqual(TEXT("Archer approach: coded pose"), FActionClip::Archer(EA::Approach, 0.5f, ShootLen).Weight, 0.f);
+	TestNearlyEqual(TEXT("Full draw when the arrow flies"), FActionClip::Archer(EA::Draw, 1.f, ShootLen).Time, ShootLen);
+	TestEqual(TEXT("Side-on at full draw"), FActionClip::Archer(EA::Draw, 1.f, ShootLen).TurnDeg, FActionClip::ArcherTurnDeg);
+	TestEqual(TEXT("Nock starts from the drawn pose"), FActionClip::Archer(EA::Nock, 0.f, ShootLen).Weight, 1.f);
+	const FActionClip Back = FActionClip::Archer(EA::Nock, 1.f, ShootLen);
+	TestTrue(TEXT("Back to the coded pose, facing forward, after the nock"), Back.Weight == 0.f && Back.TurnDeg == 0.f);
+
+	// Death fall (spear creature + archer): once, from the moment of death, then lying still on the last frame.
+	const UAnimSequence* Death = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Models/Grimwing/A_Grimwing_Death.A_Grimwing_Death"));
+	TestNotNull(TEXT("Death fall clip imported"), Death);
+	const float DeathLen = Death ? Death->GetPlayLength() : 4.4f;
+	TestEqual(TEXT("Death starts from the pose it died in"), FActionClip::Death(0.f, DeathLen).Weight, 0.f);
+	TestEqual(TEXT("Death fall fully playing"), FActionClip::Death(0.5f, DeathLen).Weight, 1.f);
+	TestNearlyEqual(TEXT("Lies still at the end"), FActionClip::Death(DeathLen + 3.f, DeathLen).Time, DeathLen);
+	TestTrue(TEXT("Fall ends before the body is removed (8 s)"), DeathLen < 8.f);
 	return true;
 }
 
@@ -364,3 +425,33 @@ bool FEnemyBodiesTest::RunTest(const FString& Parameters)
 }
 
 #endif
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FC4BlastDamageTest, "AndroidGame2.Enemy.C4BlastDamage", EnemyTestsLocal::Flags)
+bool FC4BlastDamageTest::RunTest(const FString& Parameters)
+{
+	// A C4 charge lying on the ground hurts a creature 10 m away (it used to do nothing: the line-of-sight test of
+	// the engine's radial damage was blocked by the bumpy ground), and nothing past the radius.
+	EnemyTestsLocal::FEnemyTestWorld Test;
+	UWorld* W = Test.World;
+	const FTransform At(FRotator::ZeroRotator, FVector(0, 0, 500.f));
+	AEnemyCreature* C = W->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!TestNotNull(TEXT("Creature spawned"), C))
+	{
+		return false;
+	}
+	C->SetKind(EEnemyKind::Giant, 8.f);
+	C->FinishSpawning(At);
+	if (!C->HasActorBegunPlay())
+	{
+		C->DispatchBeginPlay();
+	}
+	const FWeaponSpec& S = FWeaponSpec::Get(EWeapon::C4);
+	TestTrue(TEXT("C4 reaches 14 m"), S.BlastRadiusCm >= 1400.f);
+	const float Full = C->GetHealth();
+	const float Feet = 500.f - C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	AExplosive::Blast(W, FVector(S.BlastRadiusCm + 900.f, 0, Feet + 4.f), S.BlastRadiusCm, S.BlastDamage, nullptr, nullptr);
+	TestEqual(TEXT("Out of range: no damage"), C->GetHealth(), Full);
+	AExplosive::Blast(W, FVector(1000.f, 0, Feet + 4.f), S.BlastRadiusCm, S.BlastDamage, nullptr, nullptr);
+	TestTrue(TEXT("10 m away on the ground: big damage"), Full - C->GetHealth() >= S.BlastDamage * 0.4f);
+	return true;
+}

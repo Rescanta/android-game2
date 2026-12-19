@@ -3,7 +3,7 @@
 Run headless via tools/build-models.sh (never opens a window). Idempotent: re-running replaces /Game/Models.
 Per model folder: <Name>.fbx (Mixamo-style skeleton, optional animations), T_<Name>.png (colour),
 T_<Name>_N.png (normal map). Writes /Game/Models/<Name>/: SK_<Name> (+ skeleton, physics asset),
-A_<Name>_<Clip> animations, MI_<Name> (M_SkinTex), and the shared M_SkinTex / M_SkinOutline materials.
+A_<Name>_<Clip> animations (Run, + Walk / Attack from <Name>_anims*.fbx), MI_<Name> (M_SkinTex), and the shared M_SkinTex / M_SkinOutline materials.
 """
 import os
 
@@ -156,10 +156,12 @@ def import_model(name, skin_mat):
 		elif isinstance(asset, unreal.PhysicsAsset):
 			eal.rename_asset(package, dest + "/PHYS_" + name)
 		elif isinstance(asset, unreal.AnimSequence):
-			clip = short.split("|")[-2] if "|" in short else short
+			# meshy_prep names the clips Run / Walk / Attack ("...|Attack" or "<Name>_Attack"); a file with one
+			# clip comes in as "<Name>_Anim" (Meshy's only clip then is Running).
+			clip = short.split("|")[-1] if "|" in short else short
 			clip = "".join(ch for ch in clip.split("_")[-1] if ch.isalnum()) or "Clip"
 			if clip == "Anim":
-				clip = "Run"  # the Blender re-export loses the clip name; Meshy's only clip so far is Running
+				clip = "Run"
 			eal.rename_asset(package, dest + "/A_" + name + "_" + clip)
 	mesh = eal.load_asset(dest + "/SK_" + name)
 	if eal.does_directory_exist(raw):

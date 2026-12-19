@@ -87,6 +87,8 @@ UStaticMeshComponent* AEnemyBase::Part(USceneComponent* Parent, UStaticMesh* Mes
 	if (bHitbox)
 	{
 		C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		// Moving parts, not ground: traces for the ground (a giant's feet, footsteps) must not land on them.
+		C->SetCollisionObjectType(ECC_WorldDynamic);
 		C->SetCollisionResponseToAllChannels(ECR_Ignore);
 		C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 		Hitboxes.Add(C);
