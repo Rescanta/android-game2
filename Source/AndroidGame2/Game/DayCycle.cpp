@@ -72,6 +72,21 @@ Codes::FCode Codes::Parse(const FString& Typed)
 		C.Kind = EKind::AddMoney;
 		C.Value = 10000.f;
 	}
+	else if (S.StartsWith(TEXT("skipday")) && S.Len() > 7)
+	{
+		const FString Num = S.Mid(7);
+		bool bDigits = Num.Len() <= 9;
+		for (const TCHAR Ch : Num)
+		{
+			bDigits &= FChar::IsDigit(Ch);
+		}
+		const int32 N = bDigits ? FCString::Atoi(*Num) : 0;
+		if (N > 0)
+		{
+			C.Kind = EKind::SkipDays;
+			C.Value = float(N);
+		}
+	}
 	else if (S.StartsWith(TEXT("addhealth10")) && S.Len() > 11)
 	{
 		const FString Num = S.Mid(11);

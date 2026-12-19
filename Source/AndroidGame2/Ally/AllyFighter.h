@@ -2,8 +2,8 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
-#include "Ally/AllyRules.h"
-#include "AllyCharacter.generated.h"
+#include "Ally/FighterRules.h"
+#include "AllyFighter.generated.h"
 
 class AEnemyBase;
 class UAnimSequence;
@@ -11,18 +11,18 @@ class UCreatureAnimInstance;
 class USkeletalMeshComponent;
 
 /**
- * The allied fighter (AllyRules): the user's Meshy model /Game/Models/Shadow (clips Run, Walk, RunShoot, Attack,
+ * The allied fighter (FighterRules): the user's Meshy model /Game/Models/Shadow (clips Run, Walk, RunShoot, Attack,
  * Death; the slash / thrust clips are never imported). Follows the player round the lake, blasts the nearest enemy
  * with his shotgun and swings an axe at anything that gets close. Tagged Friendly (green crosshair); only enemies
  * can hurt him (1020 health). Enemies go for him too when he is nearer than the player.
  */
 UCLASS()
-class ANDROIDGAME2_API AAllyCharacter : public ACharacter
+class ANDROIDGAME2_API AAllyFighter : public ACharacter
 {
 	GENERATED_BODY()
 
 public:
-	AAllyCharacter();
+	AAllyFighter();
 
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
@@ -30,15 +30,15 @@ public:
 
 	bool IsDead() const { return Health <= 0.f; }
 	float GetHealth() const { return Health; }
-	float GetMaxHealth() const { return AllyRules::MaxHealth; }
+	float GetMaxHealth() const { return FighterRules::MaxHealth; }
 	/** Top of his head (health bar). */
-	FVector GetHeadLocation() const { return GetActorLocation() + FVector(0, 0, AllyRules::HeightCm * 0.5f + 25.f); }
+	FVector GetHeadLocation() const { return GetActorLocation() + FVector(0, 0, FighterRules::HeightCm * 0.5f + 25.f); }
 
 	/** Screenshots (-lakeshots): ignores enemies and just stands there. */
 	bool bShowcase = false;
 
 	/** The living ally in the world, if any. */
-	static AAllyCharacter* Find(const UWorld* World);
+	static AAllyFighter* Find(const UWorld* World);
 	/** True if damage from this causer counts as coming from an enemy (its body or something it threw). */
 	static bool IsFromEnemy(const AActor* DamageCauser);
 
@@ -68,8 +68,8 @@ private:
 	bool bEnemyVisible = false;
 	FVector2D Waypoint = FVector2D::ZeroVector;
 	float SenseTimer = 0.f;
-	FAllyBrain Brain;
-	float Health = AllyRules::MaxHealth;
+	FFighterBrain Brain;
+	float Health = FighterRules::MaxHealth;
 	float ClipTime = 0.f;
 	float DeathTime = -1.f;
 	float StuckTime = 0.f;

@@ -43,47 +43,69 @@ namespace SpawnRules
 	}
 
 	/**
-	 * Day 1 is gentler at the start: no flyers in the first wave, the first group of 3 comes 3 minutes in (then the
-	 * normal flyer clock takes over), and a giant arrives every 5 minutes whether the last one is still alive or not
-	 * (one at the start as on every day). Other days use Spec() as is.
+	 * Which enemies come on which day (snakes, also the ones climbing out of the lake, come every day):
+	 * day 1 spear creatures, day 2 + archers, day 3 flyers instead of archers (and the ally joins the player),
+	 * day 4 + giants, day 5 only giants, flyers and snakes; day 6 on everything.
 	 */
-	constexpr float Day1FirstFlyers = 180.f;
-	constexpr float Day1GiantEvery = 300.f;
-	inline int32 InitialCount(EEnemyKind Kind, int32 Day)
+	inline bool AppearsOn(EEnemyKind Kind, int32 Day)
 	{
-		return Day == 1 && Kind == EEnemyKind::Flyer ? 0 : Spec(Kind).Initial;
+		switch (Kind)
+		{
+		case EEnemyKind::Spear: return Day != 5;
+		case EEnemyKind::Archer: return Day == 2 || Day >= 6;
+		case EEnemyKind::Flyer: return Day >= 3;
+		case EEnemyKind::Giant: return Day >= 4;
+		default: return true;
+		}
 	}
-	/** Whether the kind's normal clock (Spec().Interval, only below MaxAlive) runs at this many seconds into the day. */
-	inline bool UsesNormalClock(EEnemyKind Kind, int32 Day, float Elapsed)
+	/** The allied soldier fights at the player's side from day 3 on. */
+	constexpr int32 AllyFirstDay = 3;
+	inline bool AllyOn(int32 Day) { return Day >= AllyFirstDay; }
+
+	/** Giants: one every 5 minutes whether the last one is still alive or not (one at the start). Day 5 is the giants'
+	 *  day: one every 30 s instead, up to 7 at the same time. */
+	constexpr float GiantEvery = 300.f;
+	constexpr int32 GiantDay = 5;
+	/**
+	 * The spec of a kind on a day: Spec() with nothing at all on days it doesn't appear (MaxAlive 0) and the day-5
+	 * giants. Day 0 = the plain Spec().
+	 */
+	inline FKindSpec DaySpec(EEnemyKind Kind, int32 Day)
 	{
-		if (Day != 1)
+		FKindSpec S = Spec(Kind);
+		if (Day <= 0)
 		{
-			return true;
+			return S;
 		}
-		if (Kind == EEnemyKind::Giant)
+		if (!AppearsOn(Kind, Day))
 		{
-			return false;
+			S.Initial = 0;
+			S.MaxAlive = 0;
 		}
-		return Kind != EEnemyKind::Flyer || Elapsed >= Day1FirstFlyers;
+		else if (Kind == EEnemyKind::Giant && Day == GiantDay)
+		{
+			S.MaxAlive = 7;
+			S.Interval = 30.f;
+		}
+		return S;
+	}
+	inline int32 InitialCount(EEnemyKind Kind, int32 Day) { return DaySpec(Kind, Day).Initial; }
+	/** Whether the kind's normal clock (Interval, only below MaxAlive) runs on that day. Giants are on the 5-minute
+	 *  schedule instead (ScheduledGroups), except on day 5. */
+	inline bool UsesNormalClock(EEnemyKind Kind, int32 Day)
+	{
+		return AppearsOn(Kind, Day) && (Kind != EEnemyKind::Giant || Day == GiantDay);
 	}
 	/** Timed arrivals (groups) whose moment falls in (ElapsedBefore, ElapsedAfter] seconds into the day. */
 	inline int32 ScheduledGroups(EEnemyKind Kind, int32 Day, float ElapsedBefore, float ElapsedAfter)
 	{
-		if (Day != 1 || ElapsedAfter <= ElapsedBefore)
+		if (Kind != EEnemyKind::Giant || UsesNormalClock(Kind, Day) || !AppearsOn(Kind, Day) || ElapsedAfter <= ElapsedBefore)
 		{
 			return 0;
 		}
-		if (Kind == EEnemyKind::Flyer)
-		{
-			return ElapsedBefore < Day1FirstFlyers && ElapsedAfter >= Day1FirstFlyers ? 1 : 0;
-		}
-		if (Kind == EEnemyKind::Giant)
-		{
-			const int32 Before = ElapsedBefore < 0.f ? -1 : FMath::FloorToInt(ElapsedBefore / Day1GiantEvery);
-			const int32 After = FMath::FloorToInt(ElapsedAfter / Day1GiantEvery);
-			return FMath::Max(0, After - FMath::Max(Before, 0));
-		}
-		return 0;
+		const int32 Before = ElapsedBefore < 0.f ? 0 : FMath::FloorToInt(ElapsedBefore / GiantEvery);
+		const int32 After = FMath::FloorToInt(ElapsedAfter / GiantEvery);
+		return FMath::Max(0, After - Before);
 	}
 
 	/** Minimum distance from the player for a spawn point. */
@@ -110,9 +132,9 @@ namespace SpawnRules
 	constexpr float FlyMaxHeight = 22.f;
 	inline float RandomFlyHeight(FRandomStream& Rng) { return Rng.FRandRange(FlyMinHeight, FlyMaxHeight); }
 	/** How many of a kind to spawn when its clock fires (a group, but never past MaxAlive). */
-	inline int32 GroupToSpawn(EEnemyKind Kind, int32 Alive)
+	inline int32 GroupToSpawn(EEnemyKind Kind, int32 Day, int32 Alive)
 	{
-		const FKindSpec& S = Spec(Kind);
+		const FKindSpec S = DaySpec(Kind, Day);
 		return FMath::Clamp(S.MaxAlive - Alive, 0, S.GroupSize);
 	}
 	/**
@@ -143,9 +165,9 @@ namespace SpawnRules
 	struct FClock
 	{
 		float Time = 0.f;
-		bool Tick(EEnemyKind Kind, int32 Alive, float DeltaSeconds)
+		bool Tick(EEnemyKind Kind, int32 Day, int32 Alive, float DeltaSeconds)
 		{
-			const FKindSpec& S = Spec(Kind);
+			const FKindSpec S = DaySpec(Kind, Day);
 			if (Alive >= S.MaxAlive)
 			{
 				Time = 0.f;

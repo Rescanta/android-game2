@@ -3,7 +3,7 @@
 #include "Audio/GameAudio.h"
 
 #include "AIController.h"
-#include "Ally/AllyCharacter.h"
+#include "Ally/AllyFighter.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
@@ -139,7 +139,7 @@ bool AEnemyBase::IsTargetAlive(const APawn* T)
 	{
 		return !P->IsDead();
 	}
-	if (const AAllyCharacter* A = Cast<AAllyCharacter>(T))
+	if (const AAllyFighter* A = Cast<AAllyFighter>(T))
 	{
 		return !A->IsDead();
 	}
@@ -157,7 +157,7 @@ void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 	// Go for whoever is nearer: the player or the living ally.
 	APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
 	APawn* Chosen = PlayerPawn;
-	if (AAllyCharacter* Ally = AAllyCharacter::Find(GetWorld()))
+	if (AAllyFighter* Ally = AAllyFighter::Find(GetWorld()))
 	{
 		if (!Chosen || !IsTargetAlive(Chosen)
 			|| FVector::DistSquared(Ally->GetActorLocation(), GetActorLocation()) < FVector::DistSquared(Chosen->GetActorLocation(), GetActorLocation()))

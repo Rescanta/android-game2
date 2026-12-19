@@ -1,8 +1,8 @@
-#include "Ally/AllyRules.h"
+#include "Ally/FighterRules.h"
 
 #include "World/LakeTerrain.h"
 
-FVector2D AllyRules::SpawnXY(const FLakeTerrain& Terrain)
+FVector2D FighterRules::SpawnXY(const FLakeTerrain& Terrain)
 {
 	const FVector2D Player = Terrain.PlayerSpawnXY();
 	float Theta = 0.f;
@@ -21,7 +21,7 @@ FVector2D AllyRules::SpawnXY(const FLakeTerrain& Terrain)
 	return Shore;
 }
 
-FAllyBrain::FOutput FAllyBrain::Update(float DeltaSeconds, const FInput& In)
+FFighterBrain::FOutput FFighterBrain::Update(float DeltaSeconds, const FInput& In)
 {
 	FOutput Out;
 	ShotCooldown = FMath::Max(0.f, ShotCooldown - DeltaSeconds);
@@ -31,7 +31,7 @@ FAllyBrain::FOutput FAllyBrain::Update(float DeltaSeconds, const FInput& In)
 		SwingLeft = 0.f;
 		return Out;
 	}
-	using namespace AllyRules;
+	using namespace FighterRules;
 	// An axe swing in progress plays out (standing, facing the enemy).
 	if (SwingLeft > 0.f)
 	{

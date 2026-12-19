@@ -1,6 +1,6 @@
 #include "UI/FPSHUD.h"
 
-#include "Ally/AllyCharacter.h"
+#include "Ally/AllyFighter.h"
 
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
@@ -263,7 +263,7 @@ void AFPSHUD::DrawGame()
 	}
 
 	// The ally: a green health bar (and "ALLY") over his head while he is on screen.
-	if (const AAllyCharacter* Ally = AAllyCharacter::Find(GetWorld()); Ally && !C->IsScoped())
+	if (const AAllyFighter* Ally = AAllyFighter::Find(GetWorld()); Ally && !C->IsScoped())
 	{
 		const FVector Head = Ally->GetHeadLocation();
 		const FVector OnScreen = Project(Head);
@@ -619,18 +619,19 @@ void AFPSHUD::DrawMenu()
 		{ TEXT("skipTime8"), TEXT("day clock jumps 8 min ahead") },
 		{ TEXT("addHealth10<N>"), TEXT("+N health for 10 min") },
 		{ TEXT("moneyadd10000"), TEXT("+10000 \u20AC") },
+		{ TEXT("skipDay<N>"), TEXT("jump N days ahead") },
 	};
 	const float CodesX = W - (W * 0.5f - 310.f * UIScale) * 0.5f;
 	const FLinearColor CodeOutline(0.85f, 0.05f, 0.03f, 0.9f);
 	const float CodeScale = 0.9f, LineH = 46.f * UIScale;
-	float CodeY = H * 0.2f;
+	float CodeY = H * 0.17f;
 	OutlinedText(TEXT("CODES"), FVector2D(CodesX, CodeY), 1.2f, FLinearColor::White, CodeOutline);
 	CodeY += LineH * 1.4f;
 	for (const FCodeLine& L : CodeLines)
 	{
 		OutlinedText(L.Code, FVector2D(CodesX, CodeY), CodeScale, FLinearColor::White, CodeOutline);
 		OutlinedText(L.What, FVector2D(CodesX, CodeY + LineH), CodeScale, FLinearColor::White, CodeOutline);
-		CodeY += LineH * 2.4f;
+		CodeY += LineH * 2.2f;
 	}
 }
 

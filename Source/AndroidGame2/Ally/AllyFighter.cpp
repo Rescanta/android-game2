@@ -1,4 +1,4 @@
-#include "Ally/AllyCharacter.h"
+#include "Ally/AllyFighter.h"
 
 #include "AIController.h"
 #include "Animation/AnimSequence.h"
@@ -18,7 +18,7 @@
 #include "Player/WeaponModels.h"
 #include "World/LakeWorld.h"
 
-DEFINE_LOG_CATEGORY_STATIC(LogAlly, Log, All);
+DEFINE_LOG_CATEGORY_STATIC(LogAllyFighter, Log, All);
 
 namespace AllyModel
 {
@@ -56,13 +56,13 @@ namespace AllyModel
 	}
 }
 
-AAllyCharacter::AAllyCharacter()
+AAllyFighter::AAllyFighter()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	AIControllerClass = AAIController::StaticClass();
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 	Tags.Add(Friendly::Tag);
-	GetCapsuleComponent()->InitCapsuleSize(34.f, AllyRules::HeightCm * 0.5f);
+	GetCapsuleComponent()->InitCapsuleSize(34.f, FighterRules::HeightCm * 0.5f);
 	// Shots (and the crosshair check) hit the model's physics bodies, not the capsule.
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
@@ -72,27 +72,27 @@ AAllyCharacter::AAllyCharacter()
 	Move->RotationRate = FRotator(0.f, 540.f, 0.f);
 	Move->MaxStepHeight = 45.f;
 	Move->SetWalkableFloorAngle(50.f);
-	Move->MaxWalkSpeed = AllyRules::RunSpeed;
+	Move->MaxWalkSpeed = FighterRules::RunSpeed;
 }
 
-void AAllyCharacter::BeginPlay()
+void AAllyFighter::BeginPlay()
 {
 	Super::BeginPlay();
-	Health = AllyRules::MaxHealth;
+	Health = FighterRules::MaxHealth;
 	if (!BuildModel())
 	{
-		UE_LOG(LogAlly, Warning, TEXT("Ally model /Game/Models/Shadow missing"));
+		UE_LOG(LogAllyFighter, Warning, TEXT("Ally model /Game/Models/Shadow missing"));
 	}
 	BuildGear();
 }
 
-AAllyCharacter* AAllyCharacter::Find(const UWorld* World)
+AAllyFighter* AAllyFighter::Find(const UWorld* World)
 {
 	if (!World)
 	{
 		return nullptr;
 	}
-	for (TActorIterator<AAllyCharacter> It(const_cast<UWorld*>(World)); It; ++It)
+	for (TActorIterator<AAllyFighter> It(const_cast<UWorld*>(World)); It; ++It)
 	{
 		if (!It->IsDead())
 		{
@@ -102,7 +102,7 @@ AAllyCharacter* AAllyCharacter::Find(const UWorld* World)
 	return nullptr;
 }
 
-bool AAllyCharacter::IsFromEnemy(const AActor* Causer)
+bool AAllyFighter::IsFromEnemy(const AActor* Causer)
 {
 	if (!Causer)
 	{
@@ -112,7 +112,7 @@ bool AAllyCharacter::IsFromEnemy(const AActor* Causer)
 		|| (Causer->GetOwner() && Causer->GetOwner()->IsA<AEnemyBase>());
 }
 
-bool AAllyCharacter::BuildModel()
+bool AAllyFighter::BuildModel()
 {
 	USkeletalMesh* Mesh = AllyModel::Load<USkeletalMesh>(TEXT("SK_Shadow"));
 	if (!Mesh)
@@ -142,7 +142,7 @@ bool AAllyCharacter::BuildModel()
 	}
 	Model->SetRelativeLocation(FVector(0, 0, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
 	Model->SetRelativeRotation(FRotator(0.f, Yaw, 0.f));
-	Model->SetRelativeScale3D(FVector(AllyRules::HeightCm / ModelHeight));
+	Model->SetRelativeScale3D(FVector(FighterRules::HeightCm / ModelHeight));
 	Model->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 	Model->SetAnimInstanceClass(UCreatureAnimInstance::StaticClass());
 	// Visibility only: the player's shots and the crosshair check find him (green crosshair, no damage).
@@ -157,11 +157,11 @@ bool AAllyCharacter::BuildModel()
 	{
 		ModelAnim->SetMeshYaw(Yaw);
 	}
-	UE_LOG(LogAlly, Log, TEXT("Ally model: %d bones, yaw %.0f, height %.0f cm (model %.0f)"), Ref.GetNum(), Yaw, AllyRules::HeightCm, ModelHeight);
+	UE_LOG(LogAllyFighter, Log, TEXT("Ally model: %d bones, yaw %.0f, height %.0f cm (model %.0f)"), Ref.GetNum(), Yaw, FighterRules::HeightCm, ModelHeight);
 	return true;
 }
 
-void AAllyCharacter::BuildGear()
+void AAllyFighter::BuildGear()
 {
 	const FWeaponModelKit Kit = FWeaponModelKit::Load(this);
 	FName Hand = NAME_None, Spine = NAME_None;
@@ -224,10 +224,10 @@ void AAllyCharacter::BuildGear()
 
 // ------------------------------------------------------------------ damage
 
-float AAllyCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
+float AAllyFighter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
 	// Friendly fire never hurts him: only enemies (their bodies, spears and arrows) do.
-	if (IsDead() || DamageAmount <= 0.f || bShowcase || !AllyRules::AcceptsDamage(IsFromEnemy(DamageCauser)))
+	if (IsDead() || DamageAmount <= 0.f || bShowcase || !FighterRules::AcceptsDamage(IsFromEnemy(DamageCauser)))
 	{
 		return 0.f;
 	}
@@ -245,14 +245,14 @@ float AAllyCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageE
 		{
 			Audio->PlayDeathYell(EVoiceKind::Creature, GetActorLocation() + FVector(0, 0, 60.f));
 		}
-		UE_LOG(LogAlly, Log, TEXT("Ally fell"));
+		UE_LOG(LogAllyFighter, Log, TEXT("Ally fell"));
 	}
 	return DamageAmount;
 }
 
 // ------------------------------------------------------------------ brain
 
-void AAllyCharacter::UpdateSense(float DeltaSeconds)
+void AAllyFighter::UpdateSense(float DeltaSeconds)
 {
 	SenseTimer -= DeltaSeconds;
 	if (SenseTimer > 0.f)
@@ -262,7 +262,7 @@ void AAllyCharacter::UpdateSense(float DeltaSeconds)
 	SenseTimer = 0.25f;
 	// The nearest living enemy he can notice.
 	AEnemyBase* Best = nullptr;
-	float BestDist = AllyRules::SightCm;
+	float BestDist = FighterRules::SightCm;
 	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
 	{
 		if (It->IsDead())
@@ -286,7 +286,7 @@ void AAllyCharacter::UpdateSense(float DeltaSeconds)
 	}
 	// Route to whatever he is heading for (round the lake: he can't swim).
 	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
-	const AActor* Goal = Best && (!Player || FVector::Dist(Player->GetActorLocation(), GetActorLocation()) < AllyRules::LeashCm) ? static_cast<const AActor*>(Best) : Player;
+	const AActor* Goal = Best && (!Player || FVector::Dist(Player->GetActorLocation(), GetActorLocation()) < FighterRules::LeashCm) ? static_cast<const AActor*>(Best) : Player;
 	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Goal)
 	{
 		const FVector2D Origin(Lake->GetActorLocation());
@@ -300,7 +300,7 @@ void AAllyCharacter::UpdateSense(float DeltaSeconds)
 	}
 }
 
-void AAllyCharacter::Tick(float DeltaSeconds)
+void AAllyFighter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	if (!IsDead() && !bShowcase)
@@ -313,13 +313,13 @@ void AAllyCharacter::Tick(float DeltaSeconds)
 	{
 		Target = nullptr;
 	}
-	FAllyBrain::FInput In;
+	FFighterBrain::FInput In;
 	In.bAlive = !IsDead();
 	In.DistanceToPlayer = Player && !bShowcase ? FVector::Dist2D(Player->GetActorLocation(), GetActorLocation()) : 0.f;
 	In.bHasEnemy = Target != nullptr;
 	In.DistanceToEnemy = Target ? FVector::Dist(Target->GetActorLocation(), GetActorLocation()) - Target->GetCapsuleComponent()->GetScaledCapsuleRadius() : 0.f;
 	In.bEnemyVisible = bEnemyVisible;
-	const FAllyBrain::FOutput Out = Brain.Update(DeltaSeconds, In);
+	const FFighterBrain::FOutput Out = Brain.Update(DeltaSeconds, In);
 
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	if (!IsDead())
@@ -360,12 +360,12 @@ void AAllyCharacter::Tick(float DeltaSeconds)
 	Animate(DeltaSeconds, GetVelocity().Size2D());
 }
 
-FVector AAllyCharacter::MuzzleLocation() const
+FVector AAllyFighter::MuzzleLocation() const
 {
 	return GetActorLocation() + GetActorForwardVector() * 60.f + FVector(0, 0, 35.f);
 }
 
-void AAllyCharacter::FireShotgun()
+void AAllyFighter::FireShotgun()
 {
 	const AEnemyBase* Target = Enemy.Get();
 	if (!Target)
@@ -380,16 +380,16 @@ void AAllyCharacter::FireShotgun()
 	{
 		Params.AddIgnoredActor(Player); // never in the way of his own side
 	}
-	const float Cone = FMath::DegreesToRadians(AllyRules::SpreadDegrees);
-	for (int32 i = 0; i < AllyRules::Pellets; ++i)
+	const float Cone = FMath::DegreesToRadians(FighterRules::SpreadDegrees);
+	for (int32 i = 0; i < FighterRules::Pellets; ++i)
 	{
 		const FVector Dir = FMath::VRandCone(Aim, Cone);
-		const FVector End = Start + Dir * AllyRules::ShotgunRange;
+		const FVector End = Start + Dir * FighterRules::ShotgunRange;
 		FHitResult Hit;
 		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
 		if (bHit && Cast<AEnemyBase>(Hit.GetActor()))
 		{
-			UGameplayStatics::ApplyPointDamage(Hit.GetActor(), AllyRules::PelletDamage, Dir, Hit, GetController(), this, UDamageType::StaticClass());
+			UGameplayStatics::ApplyPointDamage(Hit.GetActor(), FighterRules::PelletDamage, Dir, Hit, GetController(), this, UDamageType::StaticClass());
 		}
 		if (Fx && i % 3 == 0) // a few tracers are enough to read
 		{
@@ -404,21 +404,21 @@ void AAllyCharacter::FireShotgun()
 	}
 }
 
-void AAllyCharacter::LandAxe()
+void AAllyFighter::LandAxe()
 {
 	AEnemyBase* Target = Enemy.Get();
 	if (Target && !Target->IsDead()
-		&& FVector::Dist(Target->GetActorLocation(), GetActorLocation()) - Target->GetCapsuleComponent()->GetScaledCapsuleRadius() <= AllyRules::AxeRange * 1.4f)
+		&& FVector::Dist(Target->GetActorLocation(), GetActorLocation()) - Target->GetCapsuleComponent()->GetScaledCapsuleRadius() <= FighterRules::AxeRange * 1.4f)
 	{
-		UGameplayStatics::ApplyDamage(Target, AllyRules::AxeDamage, GetController(), this, UDamageType::StaticClass());
+		UGameplayStatics::ApplyDamage(Target, FighterRules::AxeDamage, GetController(), this, UDamageType::StaticClass());
 	}
 }
 
 // ------------------------------------------------------------------ pose
 
-void AAllyCharacter::Animate(float DeltaSeconds, float Speed)
+void AAllyFighter::Animate(float DeltaSeconds, float Speed)
 {
-	const bool bSwing = Brain.State == FAllyBrain::EState::Melee && Brain.SwingLeft > 0.f;
+	const bool bSwing = Brain.State == FFighterBrain::EState::Melee && Brain.SwingLeft > 0.f;
 	// Gear: shotgun in the fist (axe on his back), the axe instead while swinging; pointed by the actor's facing.
 	if (GunPivot && AxePivot && BackAxe)
 	{
@@ -434,15 +434,15 @@ void AAllyCharacter::Animate(float DeltaSeconds, float Speed)
 		}
 		const FRotator Facing = GetActorRotation();
 		float GunPitch = 0.f;
-		if (const AEnemyBase* Target = Enemy.Get(); Target && Brain.State == FAllyBrain::EState::Fight)
+		if (const AEnemyBase* Target = Enemy.Get(); Target && Brain.State == FFighterBrain::EState::Fight)
 		{
 			GunPitch = FMath::Clamp((Target->GetAimPoint() - MuzzleLocation()).Rotation().Pitch, -40.f, 60.f);
 		}
 		GunPivot->SetWorldRotation(FRotator(GunPitch, Facing.Yaw, 0.f));
 		// Axe: raised over the shoulder, then chopped down through the swing.
 		const float P = Brain.SwingProgress();
-		const float Chop = P < AllyRules::AxeHitFraction ? FMath::Lerp(70.f, 100.f, P / AllyRules::AxeHitFraction)
-			: FMath::Lerp(-40.f, -60.f, (P - AllyRules::AxeHitFraction) / (1.f - AllyRules::AxeHitFraction));
+		const float Chop = P < FighterRules::AxeHitFraction ? FMath::Lerp(70.f, 100.f, P / FighterRules::AxeHitFraction)
+			: FMath::Lerp(-40.f, -60.f, (P - FighterRules::AxeHitFraction) / (1.f - FighterRules::AxeHitFraction));
 		AxePivot->SetWorldRotation(FRotator(Chop, Facing.Yaw, 0.f));
 		// On the back: head up behind the shoulder, haft slanting down.
 		BackAxe->SetWorldRotation(FRotator(-70.f, Facing.Yaw + 180.f, 20.f));
@@ -462,16 +462,16 @@ void AAllyCharacter::Animate(float DeltaSeconds, float Speed)
 	// Legs: run / walk clips paced by the speed; standing = the walk clip held still.
 	UAnimSequence* Legs = WalkClip;
 	float Rate = 0.f;
-	const bool bShooting = Brain.State == FAllyBrain::EState::Fight;
+	const bool bShooting = Brain.State == FFighterBrain::EState::Fight;
 	if (Speed > 420.f)
 	{
 		Legs = bShooting && RunShootClip ? RunShootClip.Get() : RunClip.Get();
-		Rate = Speed / AllyRules::RunSpeed;
+		Rate = Speed / FighterRules::RunSpeed;
 	}
 	else if (Speed > 30.f)
 	{
 		Legs = WalkClip;
-		Rate = Speed / AllyRules::WalkSpeed;
+		Rate = Speed / FighterRules::WalkSpeed;
 	}
 	ClipTime += DeltaSeconds * Rate;
 	ModelAnim->SetClip(Legs, ClipTime);

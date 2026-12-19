@@ -1,70 +1,47 @@
 #include "Misc/AutomationTest.h"
-#include "Ally/AllyRules.h"
-#include "World/LakeTerrain.h"
+#include "Engine/DamageEvents.h"
+#include "Game/Friendly.h"
+#include "Player/AllyRules.h"
+#include "Player/AllySoldier.h"
 
-namespace
+namespace AllyTestsLocal
 {
-	constexpr EAutomationTestFlags AllyTestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
+	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAllyRulesTest, "AndroidGame2.Ally.Rules", AllyTestFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAllyRulesTest, "AndroidGame2.Ally.Rules", AllyTestsLocal::Flags)
 bool FAllyRulesTest::RunTest(const FString& Parameters)
 {
-	TestEqual(TEXT("1020 health"), AllyRules::MaxHealth, 1020.f);
-	TestFalse(TEXT("Not on day 1"), AllyRules::PresentOnDay(1));
-	TestTrue(TEXT("From day 2"), AllyRules::PresentOnDay(2) && AllyRules::PresentOnDay(7));
-	TestFalse(TEXT("Friendly fire never hurts him"), AllyRules::AcceptsDamage(false));
-	TestTrue(TEXT("Enemies do"), AllyRules::AcceptsDamage(true));
+	using namespace AllyRules;
+	// Stands behind and to the right of the player (UE: X forward, Y right).
+	const FVector2D Spot = FollowSpot(FVector2D(10.f, 20.f), FVector2D(1.f, 0.f));
+	TestTrue(TEXT("follow spot behind + right"), Spot.Equals(FVector2D(7.5f, 22.5f), 0.01f));
 
-	// He starts on dry, walkable grass across the lake from the player.
-	const FLakeTerrain T;
-	const FVector2D P = AllyRules::SpawnXY(T), Player = T.PlayerSpawnXY();
-	TestTrue(TEXT("Spawn on walkable land"), T.IsWalkable(P.X, P.Y) && !T.IsUnderWater(P.X, P.Y));
-	TestTrue(TEXT("Across the lake (far from the player's spawn)"), FVector2D::Distance(P, Player) > 120.f);
+	TestFalse(TEXT("standing, 5 m away: stays"), KeepsMoving(false, 5.f));
+	TestTrue(TEXT("standing, 7 m away: sets off"), KeepsMoving(false, 7.f));
+	TestTrue(TEXT("walking, 5 m away: keeps going"), KeepsMoving(true, 5.f));
+	TestFalse(TEXT("walking, 3 m away: stops"), KeepsMoving(true, 3.f));
+	TestEqual(TEXT("walks near"), Speed(8.f), WalkCmS);
+	TestEqual(TEXT("runs when far behind"), Speed(20.f), RunCmS);
+	TestTrue(TEXT("catches up from 70 m"), ShouldCatchUp(70.f, false));
+	TestTrue(TEXT("catches up out of the lake"), ShouldCatchUp(5.f, true));
+	TestFalse(TEXT("not from 30 m on dry land"), ShouldCatchUp(30.f, false));
+
+	TestEqual(TEXT("nobody: no target"), PickTarget({}, INDEX_NONE), int32(INDEX_NONE));
+	TestEqual(TEXT("nearest visible"), PickTarget({ { 30.f, true }, { 10.f, false }, { 20.f, true } }, INDEX_NONE), 2);
+	TestEqual(TEXT("out of range: none"), PickTarget({ { 60.f, true } }, INDEX_NONE), int32(INDEX_NONE));
+	TestEqual(TEXT("keeps his target unless another is clearly nearer"), PickTarget({ { 22.f, true }, { 20.f, true } }, 0), 0);
+	TestEqual(TEXT("switches to a much nearer one"), PickTarget({ { 30.f, true }, { 10.f, true } }, 0), 1);
+	TestEqual(TEXT("drops a target he can't see"), PickTarget({ { 20.f, false }, { 25.f, true } }, 0), 1);
+	TestTrue(TEXT("a spear creature (100) falls to 3 shots"), 3.f * Damage >= 100.f && 2.f * Damage < 100.f);
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAllyBrainTest, "AndroidGame2.Ally.Brain", AllyTestFlags)
-bool FAllyBrainTest::RunTest(const FString& Parameters)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAllySoldierTest, "AndroidGame2.Ally.Soldier", AllyTestsLocal::Flags)
+bool FAllySoldierTest::RunTest(const FString& Parameters)
 {
-	FAllyBrain B;
-	FAllyBrain::FInput In;
-	// No enemy: follow the player (run when far, stand when close).
-	In.DistanceToPlayer = 3000.f;
-	FAllyBrain::FOutput Out = B.Update(0.1f, In);
-	TestTrue(TEXT("Runs to a far player"), Out.bMoveToPlayer && Out.Speed == AllyRules::RunSpeed);
-	In.DistanceToPlayer = 300.f;
-	Out = B.Update(0.1f, In);
-	TestFalse(TEXT("Stands next to the player"), Out.bMoveToPlayer || Out.bMoveToEnemy);
-
-	// A visible enemy in shotgun range: fire, then wait for the next shot.
-	In.bHasEnemy = true;
-	In.bEnemyVisible = true;
-	In.DistanceToEnemy = 1200.f;
-	Out = B.Update(0.1f, In);
-	TestTrue(TEXT("Shoots"), Out.bFire && Out.bFaceEnemy);
-	Out = B.Update(0.1f, In);
-	TestFalse(TEXT("Shotgun reloads between shots"), Out.bFire);
-	Out = B.Update(AllyRules::ShotInterval, In);
-	TestTrue(TEXT("Shoots again after the interval"), Out.bFire);
-
-	// Up close: the axe, landing once partway through the swing.
-	In.DistanceToEnemy = 150.f;
-	Out = B.Update(0.1f, In);
-	TestTrue(TEXT("Axe swing starts"), Out.bSwingStart && B.State == FAllyBrain::EState::Melee);
-	int32 Hits = 0;
-	bool bFired = false;
-	for (float T = 0.f; T < AllyRules::AxeSwingTime + 0.05f; T += 0.05f)
-	{
-		Out = B.Update(0.05f, In);
-		Hits += Out.bSwingHit;
-		bFired |= Out.bFire;
-	}
-	TestEqual(TEXT("The axe lands once per swing"), Hits, 1);
-	TestFalse(TEXT("No shotgun while swinging"), bFired);
-
-	In.bAlive = false;
-	Out = B.Update(0.1f, In);
-	TestTrue(TEXT("Dead: does nothing"), B.State == FAllyBrain::EState::Dead && !Out.bFire && !Out.bMoveToPlayer);
+	const AAllySoldier* Ally = GetDefault<AAllySoldier>();
+	TestTrue(TEXT("tagged friendly (green crosshair)"), Friendly::IsFriendly(Ally));
+	TestEqual(TEXT("nothing hurts him"), const_cast<AAllySoldier*>(Ally)->TakeDamage(50.f, FDamageEvent(), nullptr, nullptr), 0.f);
 	return true;
 }

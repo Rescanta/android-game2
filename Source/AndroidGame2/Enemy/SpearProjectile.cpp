@@ -1,6 +1,6 @@
 #include "Enemy/SpearProjectile.h"
 
-#include "Ally/AllyCharacter.h"
+#include "Ally/AllyFighter.h"
 
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -146,7 +146,7 @@ void ASpearProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, U
 		return;
 	}
 	bHasHit = true;
-	if (OtherActor && (OtherActor->IsA<AFPSCharacter>() || OtherActor->IsA<AAllyCharacter>()))
+	if (OtherActor && (OtherActor->IsA<AFPSCharacter>() || OtherActor->IsA<AAllyFighter>()))
 	{
 		APawn* Player = Cast<APawn>(OtherActor);
 		UGameplayStatics::ApplyDamage(Player, Damage, GetInstigatorController(), this, UDamageType::StaticClass());

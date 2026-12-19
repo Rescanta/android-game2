@@ -56,7 +56,7 @@ protected:
 	/** A copy of a mesh-texture material (M_MeshTex "Tint") in another colour; it keeps its outline if the base had one. */
 	UMaterialInterface* Tinted(UMaterialInterface* Base, const FLinearColor& Tint);
 
-	/** Who it goes for: the player, or the ally (AAllyCharacter) when he is nearer and alive. Picked in UpdateSense. */
+	/** Who it goes for: the player, or the ally (AAllyFighter) when he is nearer and alive. Picked in UpdateSense. */
 	APawn* GetTarget() const;
 	/** The target is alive (player not dead / ally not fallen). */
 	static bool IsTargetAlive(const APawn* Target);

@@ -9,7 +9,7 @@ struct FLakeTerrain;
  * lake and comes over to the player, shotgun as his main weapon, an axe up close. Friendly fire never hurts him
  * (only enemies can), he never hurts the player. Plain C++ (unit tested).
  */
-namespace AllyRules
+namespace FighterRules
 {
 	constexpr float MaxHealth = 1020.f;
 	/** He fights from this day on (a fresh, fully healed one each new day). */
@@ -47,7 +47,7 @@ namespace AllyRules
 }
 
 /** What the ally does each frame. */
-struct ANDROIDGAME2_API FAllyBrain
+struct ANDROIDGAME2_API FFighterBrain
 {
 	enum class EState : uint8 { Follow, Fight, Melee, Dead };
 
@@ -76,5 +76,5 @@ struct ANDROIDGAME2_API FAllyBrain
 
 	FOutput Update(float DeltaSeconds, const FInput& In);
 	/** 0..1 through the current axe swing (0 when not swinging). */
-	float SwingProgress() const { return SwingLeft > 0.f ? 1.f - SwingLeft / AllyRules::AxeSwingTime : 0.f; }
+	float SwingProgress() const { return SwingLeft > 0.f ? 1.f - SwingLeft / FighterRules::AxeSwingTime : 0.f; }
 };

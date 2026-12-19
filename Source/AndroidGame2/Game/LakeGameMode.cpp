@@ -1,4 +1,5 @@
 #include "Game/LakeGameMode.h"
+#include "Player/AllySoldier.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -17,7 +18,7 @@
 #include "RenderCore.h"
 #include "UnrealClient.h"
 #include "Audio/GameAudio.h"
-#include "Ally/AllyCharacter.h"
+#include "Ally/AllyFighter.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Player/FPSCharacter.h"
 #include "Player/ShotEffects.h"
@@ -206,7 +207,7 @@ void ALakeGameMode::SpawnInitialWave()
 {
 	for (int32 K = 0; K < int32(EEnemyKind::Count); ++K)
 	{
-		const SpawnRules::FKindSpec& S = SpawnRules::Spec(EEnemyKind(K));
+		const SpawnRules::FKindSpec S = SpawnRules::DaySpec(EEnemyKind(K), DayClock.Day);
 		for (int32 Left = SpawnRules::InitialCount(EEnemyKind(K), DayClock.Day); Left > 0; Left -= S.GroupSize)
 		{
 			SpawnGroup(EEnemyKind(K), FMath::Min(Left, S.GroupSize));
@@ -228,10 +229,33 @@ void ALakeGameMode::StartDay(int32 Day)
 	}
 	LastElapsed = 0.f;
 	LakeSnakeClock = SpawnRules::FLakeSnakeClock();
-	SpawnAlly(Day);
+	SpawnFighter(Day);
 	UpdateSun();
 	SpawnInitialWave();
+	SpawnAlly();
 	UE_LOG(LogLakeGame, Log, TEXT("Day %d starts: %d enemies"), Day, GetAliveEnemies());
+}
+
+void ALakeGameMode::SpawnAlly()
+{
+	if (IsValid(Ally))
+	{
+		Ally->Destroy();
+	}
+	Ally = nullptr;
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!SpawnRules::AllyOn(DayClock.Day) || !Lake)
+	{
+		return;
+	}
+	// Next to the player's spawn point, a little behind and to the right.
+	const FTransform Spawn = Lake->GetPlayerSpawnTransform();
+	const FVector P = Spawn.GetLocation() - Spawn.GetRotation().GetForwardVector() * 150.f + Spawn.GetRotation().GetRightVector() * 200.f;
+	const float GroundZ = Lake->GetGroundZ(FVector2D(P));
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	Ally = GetWorld()->SpawnActor<AAllySoldier>(AAllySoldier::StaticClass(), FVector(P.X, P.Y, FMath::Max(GroundZ, P.Z - 200.f) + 120.f), Spawn.Rotator(), SP);
+	UE_LOG(LogLakeGame, Log, TEXT("The ally joins on day %d"), DayClock.Day);
 }
 
 void ALakeGameMode::UpdateSun()
@@ -242,27 +266,27 @@ void ALakeGameMode::UpdateSun()
 	}
 }
 
-void ALakeGameMode::SpawnAlly(int32 Day)
+void ALakeGameMode::SpawnFighter(int32 Day)
 {
-	if (IsValid(Ally))
+	if (IsValid(Fighter))
 	{
-		Ally->Destroy();
+		Fighter->Destroy();
 	}
-	Ally = nullptr;
+	Fighter = nullptr;
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	if (!AllyRules::PresentOnDay(Day) || !Lake)
+	if (!FighterRules::PresentOnDay(Day) || !Lake)
 	{
 		return;
 	}
 	const FVector Origin = Lake->GetActorLocation();
-	const FVector2D XY = FVector2D(Origin) + AllyRules::SpawnXY(Lake->GetTerrain()) * 100.f;
-	const FVector Location(XY.X, XY.Y, Lake->GetGroundZ(XY) + AllyRules::HeightCm * 0.5f + 30.f);
+	const FVector2D XY = FVector2D(Origin) + FighterRules::SpawnXY(Lake->GetTerrain()) * 100.f;
+	const FVector Location(XY.X, XY.Y, Lake->GetGroundZ(XY) + FighterRules::HeightCm * 0.5f + 30.f);
 	// Facing over the lake towards the player's side.
 	const FRotator Facing = (Lake->GetPlayerSpawnTransform().GetLocation() - Location).GetSafeNormal2D().Rotation();
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-	Ally = GetWorld()->SpawnActor<AAllyCharacter>(AAllyCharacter::StaticClass(), Location, Facing, Params);
-	UE_LOG(LogLakeGame, Log, TEXT("Ally joins on day %d at %s"), Day, *Location.ToString());
+	Fighter = GetWorld()->SpawnActor<AAllyFighter>(AAllyFighter::StaticClass(), Location, Facing, Params);
+	UE_LOG(LogLakeGame, Log, TEXT("Fighter (Meshy ally) joins on day %d at %s"), Day, *Location.ToString());
 }
 
 void ALakeGameMode::ClearField()
@@ -313,7 +337,14 @@ void ALakeGameMode::NextDay()
 	{
 		return;
 	}
+	GoToDay(DayClock.Day + 1);
+}
+
+void ALakeGameMode::GoToDay(int32 Day)
+{
 	UGameplayStatics::SetGamePaused(this, false);
+	bPaused = false;
+	bInStartShop = false;
 	ClearField();
 	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
@@ -326,7 +357,7 @@ void ALakeGameMode::NextDay()
 	}
 	MatchState = ELakeMatchState::Playing;
 	SetMenuModeAll(false);
-	StartDay(DayClock.Day + 1);
+	StartDay(Day);
 }
 
 FString ALakeGameMode::ApplyCode(const FString& Typed)
@@ -362,6 +393,16 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 		}
 		Player->AddHealthBonus(Code.Value, Codes::Duration);
 		return FString::Printf(TEXT("+%d health for 10 minutes"), FMath::RoundToInt(Code.Value));
+	case Codes::EKind::SkipDays:
+	{
+		if (MatchState != ELakeMatchState::Playing && MatchState != ELakeMatchState::DayEnd)
+		{
+			return TEXT("Days can only be skipped in a game");
+		}
+		const int32 Day = Codes::DayAfterSkip(DayClock.Day, FMath::RoundToInt(Code.Value));
+		GoToDay(Day);
+		return FString::Printf(TEXT("Day %d"), Day);
+	}
 	case Codes::EKind::AddMoney:
 		Euros += FMath::RoundToInt(Code.Value);
 		return FString::Printf(TEXT("+%d euros"), FMath::RoundToInt(Code.Value));
@@ -603,24 +644,26 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		return;
 	}
 	const float Elapsed = FDayClock::DayLength - DayClock.TimeLeft;
+	const int32 Day = DayClock.Day;
 	for (int32 K = 0; K < int32(EEnemyKind::Count); ++K)
 	{
 		const EEnemyKind Kind = EEnemyKind(K);
-		// Timed arrivals (day 1: first flyers at 3 min, a giant every 5 min), past the alive cap; retried until placed.
-		PendingGroups[K] += SpawnRules::ScheduledGroups(Kind, DayClock.Day, LastElapsed, Elapsed);
-		if (PendingGroups[K] > 0 && SpawnGroup(Kind, SpawnRules::Spec(Kind).GroupSize) > 0)
+		const SpawnRules::FKindSpec Spec = SpawnRules::DaySpec(Kind, Day);
+		// Timed arrivals (a giant every 5 min), past the alive cap; retried until placed.
+		PendingGroups[K] += SpawnRules::ScheduledGroups(Kind, Day, LastElapsed, Elapsed);
+		if (PendingGroups[K] > 0 && SpawnGroup(Kind, Spec.GroupSize) > 0)
 		{
 			--PendingGroups[K];
 			Clocks[K] = SpawnRules::FClock();
 		}
-		if (!SpawnRules::UsesNormalClock(Kind, DayClock.Day, Elapsed))
+		if (!SpawnRules::UsesNormalClock(Kind, Day))
 		{
 			continue;
 		}
-		if (Clocks[K].Tick(Kind, GetAlive(Kind), DeltaSeconds) && SpawnGroup(Kind, SpawnRules::GroupToSpawn(Kind, GetAlive(Kind))) == 0)
+		if (Clocks[K].Tick(Kind, Day, GetAlive(Kind), DeltaSeconds) && SpawnGroup(Kind, SpawnRules::GroupToSpawn(Kind, Day, GetAlive(Kind))) == 0)
 		{
 			// No hidden spot right now: try again in a second instead of waiting a full interval.
-			Clocks[K].Time = SpawnRules::Spec(Kind).Interval - 1.f;
+			Clocks[K].Time = Spec.Interval - 1.f;
 		}
 	}
 	LastElapsed = Elapsed;

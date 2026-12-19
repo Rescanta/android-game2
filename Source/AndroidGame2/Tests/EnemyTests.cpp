@@ -80,13 +80,13 @@ bool FEnemyKindsSpawnTest::RunTest(const FString& Parameters)
 
 	// The clock: waits a full interval, holds at the cap, and a replacement comes one interval after a kill.
 	FClock Clock;
-	TestFalse(TEXT("Not before 30 s"), Clock.Tick(EEnemyKind::Flyer, 1, 29.9f));
-	TestTrue(TEXT("At 30 s"), Clock.Tick(EEnemyKind::Flyer, 1, 0.2f));
-	TestFalse(TEXT("Restarts after a spawn"), Clock.Tick(EEnemyKind::Flyer, 2, 1.f));
+	TestFalse(TEXT("Not before 30 s"), Clock.Tick(EEnemyKind::Flyer, 0, 1, 29.9f));
+	TestTrue(TEXT("At 30 s"), Clock.Tick(EEnemyKind::Flyer, 0, 1, 0.2f));
+	TestFalse(TEXT("Restarts after a spawn"), Clock.Tick(EEnemyKind::Flyer, 0, 2, 1.f));
 	FClock Giant;
-	TestFalse(TEXT("Giant alive: no second one, even after an hour"), Giant.Tick(EEnemyKind::Giant, 1, 3600.f));
-	TestFalse(TEXT("Giant killed: none straight away"), Giant.Tick(EEnemyKind::Giant, 0, 1.f));
-	TestTrue(TEXT("Giant killed: next one 5 minutes later"), Giant.Tick(EEnemyKind::Giant, 0, 299.f));
+	TestFalse(TEXT("Day 5: 7 giants alive, no 8th even after an hour"), Giant.Tick(EEnemyKind::Giant, 5, 7, 3600.f));
+	TestFalse(TEXT("Giant killed: none straight away"), Giant.Tick(EEnemyKind::Giant, 5, 0, 1.f));
+	TestTrue(TEXT("Day 5 giants: next one 30 s later"), Giant.Tick(EEnemyKind::Giant, 5, 0, 29.f));
 
 	// Random sizes.
 	FRandomStream Rng(7);
@@ -118,10 +118,10 @@ bool FEnemyKindsSpawnTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Flying heights spread over 4-22 m"), Lo >= 4.f && Lo < 5.f && Hi <= 22.f && Hi > 21.f);
 		// Flyers come in threes (3 at the start, 3 more every 30 s while under 10).
 		TestEqual(TEXT("3 flyers at the start"), Spec(EEnemyKind::Flyer).Initial, 3);
-		TestEqual(TEXT("3 flyers at a time"), GroupToSpawn(EEnemyKind::Flyer, 0), 3);
-		TestEqual(TEXT("...but never past 10"), GroupToSpawn(EEnemyKind::Flyer, 8), 2);
-		TestEqual(TEXT("None at the cap"), GroupToSpawn(EEnemyKind::Flyer, 10), 0);
-		TestEqual(TEXT("Spear creatures still one at a time"), GroupToSpawn(EEnemyKind::Spear, 0), 1);
+		TestEqual(TEXT("3 flyers at a time"), GroupToSpawn(EEnemyKind::Flyer, 0, 0), 3);
+		TestEqual(TEXT("...but never past 10"), GroupToSpawn(EEnemyKind::Flyer, 0, 8), 2);
+		TestEqual(TEXT("None at the cap"), GroupToSpawn(EEnemyKind::Flyer, 0, 10), 0);
+		TestEqual(TEXT("Spear creatures still one at a time"), GroupToSpawn(EEnemyKind::Spear, 0, 0), 1);
 		// Highest and lowest of a group climb back up, the middle one keeps attacking.
 		const TArray<bool> Roles = FlyersClimbBack({ 12.f, 20.f, 5.f });
 		TestTrue(TEXT("Middle flyer keeps attacking, highest and lowest climb"), Roles[1] && Roles[2] && !Roles[0]);

@@ -1,6 +1,6 @@
 #include "Game/LakeShotDirector.h"
 
-#include "Ally/AllyCharacter.h"
+#include "Ally/AllyFighter.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -296,7 +296,7 @@ void ALakeShotDirector::Setup()
 	}
 	// Extra 9: the ally, standing (ignores the creatures around him).
 	{
-		AAllyCharacter* A = GetWorld()->SpawnActor<AAllyCharacter>(AAllyCharacter::StaticClass(), Feet - Side * 600.f + FVector(0, 0, AllyRules::HeightCm * 0.5f + 2.f), Front.Rotation(), P);
+		AAllyFighter* A = GetWorld()->SpawnActor<AAllyFighter>(AAllyFighter::StaticClass(), Feet - Side * 600.f + FVector(0, 0, FighterRules::HeightCm * 0.5f + 2.f), Front.Rotation(), P);
 		if (A)
 		{
 			A->bShowcase = true;
@@ -437,7 +437,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		Model->SetActorHiddenInGame(!Shot.bCreature);
 		if (Extras.IsValidIndex(Shot.Extra) && Extras[Shot.Extra])
 		{
-			const AAllyCharacter* A = Cast<AAllyCharacter>(Extras[Shot.Extra]);
+			const AAllyFighter* A = Cast<AAllyFighter>(Extras[Shot.Extra]);
 			UE_LOG(LogTemp, Log, TEXT("[shots] %s: extra %s at %s, velocity %s, health %.0f"), *Shot.Name, *Extras[Shot.Extra]->GetName(), *Extras[Shot.Extra]->GetActorLocation().ToString(),
 				*Extras[Shot.Extra]->GetVelocity().ToString(), A ? A->GetHealth() : -1.f);
 		}

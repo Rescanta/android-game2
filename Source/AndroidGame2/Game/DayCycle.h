@@ -50,6 +50,7 @@ namespace Codes
 		SkipTime,      // skipTime5 / skipTime8: the clock and the sun jump ahead (Value = seconds)
 		AddHealth,     // addHealth10<N>: N more health (and max health) for 10 minutes (Value = N)
 		AddMoney,      // moneyadd10000: 10000 more euros (Value = euros)
+		SkipDays,      // skipDay<N>: N (whole number > 0) days later, that day starts at once (Value = N)
 	};
 	struct FCode
 	{
@@ -59,4 +60,7 @@ namespace Codes
 	/** How long timed codes last (seconds). */
 	constexpr float Duration = 600.f;
 	ANDROIDGAME2_API FCode Parse(const FString& Typed);
+	/** skipDay never goes past this day. */
+	constexpr int32 MaxDay = 99999;
+	inline int32 DayAfterSkip(int32 Day, int32 Skip) { return int32(FMath::Clamp(int64(Day) + int64(Skip), int64(1), int64(MaxDay))); }
 }
