@@ -587,6 +587,46 @@ void AEnemyCreature::PoseModel(const FPose& P, float DeltaSeconds)
 	}
 }
 
+void AEnemyCreature::UpdateFootPlacement(float DeltaSeconds)
+{
+	if (!Model || !ModelAnim || !BodyRoot)
+	{
+		return;
+	}
+	// Ground under each foot (the terrain and rocks: world-static only, never the creature's own hitboxes).
+	const float Floor = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const float MaxStep = GetCharacterMovement()->MaxStepHeight;
+	FCollisionObjectQueryParams Objects(ECC_WorldStatic);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(GiantFeet), false, this);
+	float Ground[2];
+	const TCHAR* Feet[2] = { TEXT("LeftFoot"), TEXT("RightFoot") };
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const FVector Foot = Model->GetSocketLocation(Feet[i]);
+		FHitResult Hit;
+		const FVector From(Foot.X, Foot.Y, Floor + MaxStep + 50.f), To(Foot.X, Foot.Y, Floor - MaxStep - 50.f);
+		Ground[i] = GetWorld()->LineTraceSingleByObjectType(Hit, From, To, Objects, Params) ? Hit.ImpactPoint.Z : Floor;
+	}
+	const FFootPlacement Want = FFootPlacement::Solve(Ground[0], Ground[1], Floor, MaxStep);
+	FootDrop = FMath::FInterpTo(FootDrop, Want.Drop, DeltaSeconds, 10.f);
+	const float Scale = FMath::Max(BodyRoot->GetComponentScale().Z, 0.01f);
+	Model->SetRelativeLocation(FVector(0.f, 0.f, FootDrop / Scale));
+	const TCHAR* Thighs[2] = { TEXT("LeftUpLeg"), TEXT("RightUpLeg") };
+	const TCHAR* Shins[2] = { TEXT("LeftLeg"), TEXT("RightLeg") };
+	for (int32 i = 0; i < 2; ++i)
+	{
+		FootLift[i] = FMath::FInterpTo(FootLift[i], Want.Lift[i], DeltaSeconds, 12.f);
+		const float Segment = FVector::Dist(Model->GetSocketLocation(Thighs[i]), Model->GetSocketLocation(Shins[i]));
+		const float Bend = FFootPlacement::KneeBendDegrees(FootLift[i], Segment);
+		if (Bend > 0.5f)
+		{
+			// Thigh forward and up, shin back: the knee comes up, the foot stays under the hip, raised by the lift.
+			ModelAnim->SetRotation(Thighs[i], FRotator(Bend, 0.f, 0.f));
+			ModelAnim->SetRotation(Shins[i], FRotator(-2.f * Bend, 0.f, 0.f));
+		}
+	}
+}
+
 void AEnemyCreature::BuildBow(USceneComponent* Hand, UMaterialInterface* Wood)
 {
 	// A recurve-ish longbow along the hand's local X (vertical when the arm points forward), grip in the fist,
@@ -1380,6 +1420,10 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 			RunClipTime += DeltaSeconds * Speed / 650.f;
 		}
 		PoseModel(Pose, DeltaSeconds);
+		if (Kind == EEnemyKind::Giant)
+		{
+			UpdateFootPlacement(DeltaSeconds);
+		}
 		if (USceneComponent* Held = HandSpear ? HandSpear.Get() : Club.Get())
 		{
 			Held->SetWorldRotation((GetActorQuat() * FRotator(HeldPitch, 0.f, 0.f).Quaternion()).Rotator());

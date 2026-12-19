@@ -160,6 +160,28 @@ bool FArcherBrainTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFootPlacementTest, "AndroidGame2.Enemy.FootPlacement", EnemyTestsLocal::Flags)
+bool FFootPlacementTest::RunTest(const FString& Parameters)
+{
+	// Flat ground: nothing changes.
+	const FFootPlacement Flat = FFootPlacement::Solve(0.f, 0.f, 0.f, 200.f);
+	TestTrue(TEXT("Flat: no drop, no lift"), Flat.Drop == 0.f && Flat.Lift[0] == 0.f && Flat.Lift[1] == 0.f);
+	// Right foot over a 90 cm stone, the capsule not lifted: the right foot goes up onto it.
+	const FFootPlacement Step = FFootPlacement::Solve(0.f, 90.f, 0.f, 200.f);
+	TestTrue(TEXT("Foot on the stone is lifted onto it"), Step.Drop == 0.f && Step.Lift[0] == 0.f && FMath::IsNearlyEqual(Step.Lift[1], 90.f));
+	// The capsule rode up 60 cm onto the stone, both feet beside it: the body comes back down to the ground.
+	const FFootPlacement Ride = FFootPlacement::Solve(0.f, 0.f, 60.f, 200.f);
+	TestTrue(TEXT("Body lowered to the ground beside the stone"), FMath::IsNearlyEqual(Ride.Drop, -60.f) && Ride.Lift[0] == 0.f && Ride.Lift[1] == 0.f);
+	// Capsule up 60 cm, right foot on the 90 cm stone.
+	const FFootPlacement Both = FFootPlacement::Solve(0.f, 90.f, 60.f, 200.f);
+	TestTrue(TEXT("Lower foot on the ground, the other on the stone"), FMath::IsNearlyEqual(Both.Drop, -60.f) && FMath::IsNearlyEqual(Both.Lift[1], 90.f));
+	// Knee bend: thigh + shin of 100 cm each, foot under the hip 2*100*cos(a) below it.
+	const float A = FFootPlacement::KneeBendDegrees(50.f, 100.f);
+	TestNearlyEqual(TEXT("Knee bend lifts the foot by the asked height"), 200.f * (1.f - FMath::Cos(FMath::DegreesToRadians(A))), 50.f, 0.5f);
+	TestEqual(TEXT("No lift, no bend"), FFootPlacement::KneeBendDegrees(0.f, 100.f), 0.f);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGiantBrainTest, "AndroidGame2.Enemy.GiantBehaviour", EnemyTestsLocal::Flags)
 bool FGiantBrainTest::RunTest(const FString& Parameters)
 {

@@ -104,6 +104,12 @@ void ALakeShotDirector::Setup()
 		FShot G{ TEXT("10d_giant"), Look(Feet + Front * 1300.f + FVector(0, 0, 250.f), Feet + FVector(0, 0, 330.f)) };
 		G.Extra = 1;
 		Shots.Add(G);
+		// A giant with one foot up on a big stone (the other foot on the ground, the knee bent).
+		const FVector2D Stone = T.BigStones()[1];
+		const FVector2D StoneIn = T.InlandNormal(Stone.X, Stone.Y);
+		FShot GS{ TEXT("10d2_giant_on_stone"), Look(W(Stone + StoneIn * 9.f, 1.2f), W(Stone, 1.5f)) };
+		GS.Extra = 4;
+		Shots.Add(GS);
 		FShot F{ TEXT("10e_flyer"), Look(Feet + Front * 550.f + Side * 200.f + FVector(0, 0, 350.f), Feet + FVector(0, 0, 590.f)) };
 		F.Extra = 2;
 		Shots.Add(F);
@@ -198,6 +204,22 @@ void ALakeShotDirector::Setup()
 		Snake->SetActorHiddenInGame(true);
 	}
 	Extras.Add(Snake);
+	{
+		// Extra 4: a 6 m giant standing beside a big stone, facing the camera, its right foot over the stone.
+		const FVector2D Stone = T.BigStones()[1];
+		const FVector2D In = T.InlandNormal(Stone.X, Stone.Y);
+		const FVector2D Right(-In.Y, In.X); // the giant faces +In (towards the camera); its right is this way
+		const FVector2D At = Stone - Right * 0.6f;
+		AEnemyCreature* G = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(FVector(In, 0.f).Rotation(), W(At, 0.f)), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (G)
+		{
+			G->SetKind(EEnemyKind::Giant, 6.f);
+			// Dropped from above, so the capsule settles on the stone's edge instead of being pushed out of it.
+			G->FinishSpawning(FTransform(FVector(In, 0.f).Rotation(), W(At, 1.5f) + FVector(0, 0, G->GetCapsuleComponent()->GetScaledCapsuleHalfHeight())));
+			G->SetActorHiddenInGame(true);
+		}
+		Extras.Add(G);
+	}
 }
 
 void ALakeShotDirector::ApplyShot(const FShot& Shot)

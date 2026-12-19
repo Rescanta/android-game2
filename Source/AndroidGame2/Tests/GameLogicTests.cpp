@@ -137,6 +137,11 @@ bool FLakeForestTest::RunTest(const FString& Parameters)
 		}
 	}
 	TestTrue(TEXT("Trees 4.5 m into the fog are mostly hidden but still show"), Seen > 0.15f && Seen < 0.5f);
+	TestTrue(TEXT("Thin fog first, getting thicker"), FLakeTerrain::FogLayerOpacity[0] <= 0.1f);
+	for (int32 L = 1; L < FLakeTerrain::NumFogLayers; ++L)
+	{
+		TestTrue(TEXT("Each sheet hides more than the one before"), FLakeTerrain::FogLayerOpacity[L] > FLakeTerrain::FogLayerOpacity[L - 1]);
+	}
 	TestTrue(TEXT("Fog bank is taller than the trees"), FLakeTerrain::FogSolidMetres >= 15.f && FLakeTerrain::FogTopMetres > FLakeTerrain::FogSolidMetres);
 	// Real 3D trees in the first metres of the fog, behind the first sheet's start but clear of the boundary;
 	// the clump pictures stand behind them and in front of the solid sheet.
@@ -155,7 +160,8 @@ bool FLakeForestTest::RunTest(const FString& Parameters)
 		const float Fog = T.BoundaryDistance(Theta) + FLakeTerrain::FogLayerDistance[0];
 		const FVector2D P = T.PointAt(Theta, Fog);
 		TestNearlyEqual(TEXT("PointAt lands at the asked shore distance"), T.ShoreDistance(P.X, P.Y), Fog, 0.05f);
-		TestTrue(TEXT("Fog starts behind the invisible boundary"), T.DistanceInsideBoundary(P.X, P.Y) < -0.5f);
+		TestTrue(TEXT("Fog starts gradually a couple of metres before the invisible boundary"),
+			T.DistanceInsideBoundary(P.X, P.Y) > 1.f && T.DistanceInsideBoundary(P.X, P.Y) < 3.f);
 		TestTrue(TEXT("Fog is >= 30 m from the water"), Fog >= 30.f);
 		const FVector2D Deep = T.PointAt(Theta, T.BoundaryDistance(Theta) + FLakeTerrain::FogDepth);
 		TestTrue(TEXT("No hills poking out of the fog"), T.Height(Deep.X, Deep.Y) < 6.f);
