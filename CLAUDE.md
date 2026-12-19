@@ -56,9 +56,9 @@ on `dev`; never commit directly to `main`.
    (remote `origin` = GitHub). The commit SUBJECT is shown in the game as the build's feature name
    (menu: last 3, HUD: latest), so write it as a short feature name.
 3. At the END of a task, push the finished build to the real phone ONCE: `tools/run-on-phone.sh`.
-   Don't screenshot/tap the phone otherwise. Once it runs on the phone, merge to `main` (about as often as
-   the phone is updated): `git switch main && git merge --ff-only dev && git push origin main && git switch dev`.
-   Fast-forward only: a merge commit's subject ("Merge branch ...") would become the in-game feature name.
+   Don't screenshot/tap the phone otherwise. Once it runs on the phone, merge `dev` into `main` (about as
+   often as the phone is updated) and push both. `tools/stamp-build.sh` ignores merge commits and commits that
+   don't touch the game when picking the in-game feature names, so a normal merge is fine.
 
 ## Testing without disturbing the user
 - NEVER open a visible window yourself: no plain `UnrealEditor`, no `tools/editor.sh` (that one is for the
