@@ -1093,7 +1093,8 @@ void ALakeWorld::BuildGrassRing()
 		FarGrass = Make({ GrassCardMesh.Get() }, MatGrassFar, FGrassFarRules::Spec(), EGrassPatchMode::Camera, 101);
 	}
 	// Start around the player's spawn (the patches then follow the camera in game).
-	const FVector Spawn = GetPlayerSpawnTransform().GetLocation();
+	const FTransform SpawnT = GetPlayerSpawnTransform();
+	const FVector Spawn = FGrassRingRules::PatchCenter(SpawnT.GetLocation(), SpawnT.GetRotation().GetForwardVector());
 	GrassRing->Refresh(Spawn, true);
 	if (FarGrass)
 	{

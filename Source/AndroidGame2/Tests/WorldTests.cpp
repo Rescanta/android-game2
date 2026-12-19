@@ -167,6 +167,18 @@ bool FGrassRingRulesTest::RunTest(const FString& Parameters)
 	const float FarBudget = F.ExpectedCount();
 	AddInfo(FString::Printf(TEXT("2D grass ring: ~%.0f cards at most"), FarBudget));
 	TestTrue(TEXT("2D grass bounded"), FarBudget > 3000.f && FarBudget < 10000.f);
+	// Further ahead than behind: tufts sink away 18-23 m in front of the player, 8-13 m behind.
+	{
+		const FVector Eye0(1000.f, 2000.f, 170.f);
+		const FVector C = R::PatchCenter(Eye0, FVector(0.6f, 0.8f, -0.4f));
+		const float Ahead = R::AheadM, Behind = -R::AheadM;
+		TestNearlyEqual(TEXT("Patch centre ahead along the ground"), float(FVector::Dist2D(C, Eye0)), R::AheadM * 100.f, 1.f);
+		TestNearlyEqual(TEXT("Fade starts 18 m in front"), R::FadeStartM + Ahead, 18.f, 0.01f);
+		TestNearlyEqual(TEXT("Fade ends 23 m in front"), R::FadeEndM + Ahead, 23.f, 0.01f);
+		TestNearlyEqual(TEXT("Fade starts 8 m behind"), R::FadeStartM + Behind, 8.f, 0.01f);
+		TestNearlyEqual(TEXT("Fade ends 13 m behind"), R::FadeEndM + Behind, 13.f, 0.01f);
+		TestTrue(TEXT("Full density round the player even looking away"), R::NearM >= R::AheadM);
+	}
 	// 6: the sniper patch leaves out what the camera's own patch covers.
 	// 7: far trees are pictures, except near the camera and where the sniper points.
 	using TR = FTreeImpostorRules;

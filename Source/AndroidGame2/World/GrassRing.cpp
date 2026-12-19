@@ -220,9 +220,11 @@ void UGrassRingComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		return;
 	}
 	const FVector Eye = Cam->GetCameraLocation();
+	// Further ahead of the player than behind (both the 3D patch and the 2D ring round it).
+	const FVector Center = FGrassRingRules::PatchCenter(Eye, Cam->GetCameraRotation().Vector());
 	if (Mode == EGrassPatchMode::Camera)
 	{
-		Refresh(Eye);
+		Refresh(Center);
 		return;
 	}
 	// Sniper patch: only while a scoped rifle is in hand, on the ground it points at (before and while aiming).
@@ -236,10 +238,10 @@ void UGrassRingComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(GrassScope), false, Player);
 	const FVector End = Eye + Cam->GetCameraRotation().Vector() * FGrassRingRules::ScopeReachM * 100.f;
 	if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, End, ECC_Visibility, Params)
-		|| FVector::Dist2D(Hit.ImpactPoint, Eye) < FGrassRingRules::AimSkipNearCameraM * 100.f)
+		|| FVector::Dist2D(Hit.ImpactPoint, Center) < FGrassRingRules::AimSkipNearCameraM * 100.f)
 	{
 		Clear(); // sky, or close enough that the camera's own patch covers it
 		return;
 	}
-	Refresh(Hit.ImpactPoint, false, Eye, FGrassRingRules::AimSkipNearCameraM);
+	Refresh(Hit.ImpactPoint, false, Center, FGrassRingRules::AimSkipNearCameraM);
 }
