@@ -1,4 +1,5 @@
 #include "Player/FPSCharacter.h"
+#include "Game/Friendly.h"
 
 #include "Camera/CameraComponent.h"
 #include "Audio/GameAudio.h"
@@ -513,6 +514,15 @@ bool AFPSCharacter::DealPointDamage(const FHitResult& Hit, float Damage, const F
 		return true;
 	}
 	return false;
+}
+
+bool AFPSCharacter::IsAimingAtFriendly() const
+{
+	const FVector Start = Camera->GetComponentLocation();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(FriendlyAim), true, this);
+	FHitResult Hit;
+	return GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + Camera->GetForwardVector() * 500.f * 100.f, ECC_Visibility, Params)
+		&& Friendly::IsFriendly(Hit.GetActor());
 }
 
 void AFPSCharacter::FireTraces(const FWeaponSpec& Spec)

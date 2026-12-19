@@ -295,6 +295,8 @@ void AFPSHUD::DrawGame()
 	// Crosshair + hit marker (twice the original size, easy to see on a phone).
 	const float Gap = 14.f * UIScale, Len = 24.f * UIScale;
 	const FVector2D Dirs[] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+	// Friendly fire warning: green while the crosshair is on a creature that isn't an enemy.
+	const FLinearColor CrossCol = C->IsAimingAtFriendly() ? FLinearColor(0.15f, 1.f, 0.25f, 1.f) : White;
 	for (const FVector2D& D : Dirs)
 	{
 		if (C->IsScoped())
@@ -302,7 +304,7 @@ void AFPSHUD::DrawGame()
 			break; // the scope has its own cross-hairs
 		}
 		FCanvasLineItem L(Mid + D * Gap, Mid + D * (Gap + Len));
-		L.SetColor(White);
+		L.SetColor(CrossCol);
 		L.LineThickness = 4.f;
 		Canvas->DrawItem(L);
 	}

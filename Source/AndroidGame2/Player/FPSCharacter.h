@@ -97,6 +97,8 @@ public:
 	float GetHurtFlash() const { return HurtFlash; }
 	/** 0..1, fades after a shot hits an enemy (HUD hit marker). */
 	float GetHitMarker() const { return HitMarker; }
+	/** True while the crosshair is on a friendly (non-enemy) creature: the HUD draws it green. */
+	bool IsAimingAtFriendly() const;
 
 	UPROPERTY(EditAnywhere, Category = "Player")
 	float MaxHealth = 240.f;

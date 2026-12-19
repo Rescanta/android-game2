@@ -7,6 +7,7 @@
 #include "Enemy/EnemyNav.h"
 #include "Materials/MaterialInterface.h"
 #include "Game/BuildInfo.h"
+#include "Game/Friendly.h"
 #include "Game/Rewards.h"
 #include "Game/SpawnRules.h"
 #include "Player/FPSCharacter.h"
@@ -19,6 +20,19 @@
 namespace
 {
 	constexpr EAutomationTestFlags TestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
+}
+
+// ------------------------------------------------------------------ friendly fire crosshair
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFriendlyTest, "AndroidGame2.UI.FriendlyCrosshair", TestFlags)
+bool FFriendlyTest::RunTest(const FString& Parameters)
+{
+	TestFalse(TEXT("Nothing hit"), Friendly::IsFriendly(nullptr));
+	AActor* A = NewObject<AActor>(GetTransientPackage());
+	TestFalse(TEXT("Untagged actor (enemies) is not friendly"), Friendly::IsFriendly(A));
+	A->Tags.Add(Friendly::Tag);
+	TestTrue(TEXT("Tagged creature is friendly"), Friendly::IsFriendly(A));
+	return true;
 }
 
 // ------------------------------------------------------------------ build info + fps
