@@ -89,7 +89,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Explosives** (`Player/Explosives.h`, `AExplosive`): ROCKET launcher (6 rockets, 1 per reload, 8000 blast), C4 (10,
   sticks where it lands, even on a creature; DETONATE button / F sets off all), GRENADE and LONG GRENADE (10 each,
   bounce, fuse), DYNAMITE (8, shop only). C4 and both grenades lie on the ground near the spawn. Your own blasts never
-  hurt you. Red "\/" arrows round the crosshair show where hits come from. All weapon models are shown 2x
+  hurt you. Blast damage (`AExplosive::Blast`) goes by the distance to the nearest part of each creature's body, NO line-of-sight test
+  (the engine's radial damage did nothing from a C4 lying on the bumpy ground); C4 reaches 14 m. Every blast flings burning
+  shrapnel out to its radius, each piece leaving a "- - - -" line (`AShotEffects::SpawnShrapnel`). Red "\/" arrows round the crosshair show where hits come from. All weapon models are shown 2x
   (`WeaponModels::DisplayScale`); bullets leave a "- - - -" line that lingers ~0.7 s.
 - **Pause + settings**: || button top-left (Esc/P) -> CONTINUE / SAVE / LOAD / CODES / SETTINGS / EXIT (main menu).
   SETTINGS (main or pause menu): sounds on/off + volume, music on/off + volume, look sensitivity 0.2-3.0
