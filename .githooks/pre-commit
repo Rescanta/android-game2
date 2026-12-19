@@ -4,9 +4,11 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 changed=$(git diff --cached --name-only --diff-filter=ACMR -- Source Config Plugins '*.uproject' || true)
 [ -z "$changed" ] && exit 0
-tools/test.sh >/tmp/androidgame2-precommit-tests.log 2>&1 || {
-	cat /tmp/androidgame2-precommit-tests.log
+log=Saved/Logs/precommit-tests.log   # per worktree: parallel threads don't share it
+mkdir -p Saved/Logs
+tools/test.sh >"$log" 2>&1 || {
+	cat "$log"
 	echo "pre-commit: tests failed"
 	exit 1
 }
-tail -1 /tmp/androidgame2-precommit-tests.log
+tail -1 "$log"
