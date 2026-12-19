@@ -32,7 +32,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   horizon because the unlit grass / fog would glow) and ends where it started. With 2 min left no more spawns:
   "Kill all X remaining enemies in m:ss"; all dead -> day won at once, time up with any left -> DEFEAT. End of day
   (world paused): NEXT DAY / SHOP / SAVE / LOAD / CODES / EXIT; a new day (and a load) puts the player back at the spawn
-  point, guns refilled (rockets / explosives are not), a fresh wave. Giants roar across the map on first seeing the player.
+  point, guns refilled (rockets / explosives are not), a fresh wave. Giants roar across the map on first seeing the player (a very low, muffled, far-away roar with echoes off the forest and lake).
 - **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Grimwing` (winged goblin in denim shorts:
   flyer as is; spear creature + archer use it with wings hidden, arms shortened and nails 0.4x via bone edits) and
   `SourceArt/Meshy/Titan` (wooden titan = the giant, scaled to its height, club in its right fist, club head 1.5x).

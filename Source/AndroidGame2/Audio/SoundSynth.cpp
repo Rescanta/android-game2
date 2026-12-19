@@ -486,30 +486,64 @@ float SoundSynth::ZeroCrossingRate(const TArray<int16>& Pcm)
 
 TArray<int16> SoundSynth::GiantRoar(int32 Variant)
 {
-	// The dying-yell voice, much longer and lower, rising into a scream and rolling off: "AAAAAGGHHAA".
+	// A colossal creature far away: a very low, slow "AAAAAGGHHAA" from a huge throat, its highs muffled by the
+	// distance (air eats them), then echoes rolling back off the forest and the lake and a long hazy tail.
 	FRandomStream Rng(6100 + Variant);
-	const float Dur = 2.4f;
-	TArray<float> B = Blank(Dur);
-	FOsc Glottis, Wobble, Sub;
+	const float Voice = 3.0f;
+	const float Tail = 2.2f;
+	TArray<float> Dry = Blank(Voice);
+	FOsc Glottis, Wobble, Sub, Flutter;
 	FResonator F1, F2, F3;
-	FLowPass Breath(1800.f);
-	const float Pitch = Rng.FRandRange(52.f, 64.f);
-	for (int32 i = 0; i < B.Num(); ++i)
+	FLowPass Breath(900.f), Air(700.f), Air2(700.f);
+	const float Pitch = Rng.FRandRange(34.f, 42.f);
+	for (int32 i = 0; i < Dry.Num(); ++i)
 	{
 		const float T = i / Fs;
-		const float A = T / Dur;
-		// Pitch: swells up over the first half, a growly dip ("GGHH"), then up again for the final "AA" falling away.
-		const float Contour = A < 0.45f ? FMath::Lerp(0.85f, 1.35f, A / 0.45f) : A < 0.62f ? FMath::Lerp(1.35f, 0.9f, (A - 0.45f) / 0.17f)
-			: FMath::Lerp(1.15f, 0.7f, (A - 0.62f) / 0.38f);
-		const float F0 = Pitch * Contour * (1.f + 0.04f * Wobble.Sine(5.5f) + Rng.FRandRange(-0.03f, 0.03f));
+		const float A = T / Voice;
+		// Pitch: a slow swell, a growly dip ("GGHH"), up again for the final "AA" sinking away.
+		const float Contour = A < 0.45f ? FMath::Lerp(0.8f, 1.3f, A / 0.45f) : A < 0.62f ? FMath::Lerp(1.3f, 0.85f, (A - 0.45f) / 0.17f)
+			: FMath::Lerp(1.1f, 0.65f, (A - 0.62f) / 0.38f);
+		const float F0 = Pitch * Contour * (1.f + 0.05f * Wobble.Sine(3.2f) + Rng.FRandRange(-0.04f, 0.04f));
 		const float Gh = FMath::Clamp(1.f - FMath::Abs(A - 0.53f) / 0.1f, 0.f, 1.f); // the throaty middle
-		const float X = Glottis.Saw(F0) * (1.f - 0.4f * Gh) + Breath.Run(Rng.FRandRange(-1.f, 1.f)) * (0.45f + 1.2f * Gh);
-		const float S = 0.55f; // a huge throat
-		const float Y = F1.Run(X, FMath::Lerp(800.f, 420.f, Gh) * S, 110.f) + F2.Run(X, FMath::Lerp(1250.f, 950.f, Gh) * S, 130.f) * 0.6f
-			+ F3.Run(X, 2500.f * S, 180.f) * 0.25f;
-		const float Rumble = Sub.Sine(F0 * 0.5f) * 0.35f; // chest rumble under it
-		const float Amp = FMath::Min(T / 0.12f, 1.f) * (A < 0.75f ? 1.f : FMath::Lerp(1.f, 0.f, (A - 0.75f) / 0.25f));
-		B[i] = (Y + Rumble) * Amp;
+		// Rough, rattling vocal folds the size of sails: a slow flutter in the loudness.
+		const float Rattle = 1.f + 0.3f * Flutter.Sine(F0 * 0.25f);
+		const float X = Glottis.Saw(F0) * Rattle * (1.f - 0.4f * Gh) + Breath.Run(Rng.FRandRange(-1.f, 1.f)) * (0.5f + 1.4f * Gh);
+		const float S = 0.38f; // a vast throat: every formant low
+		const float Y = F1.Run(X, FMath::Lerp(800.f, 420.f, Gh) * S, 90.f) + F2.Run(X, FMath::Lerp(1250.f, 950.f, Gh) * S, 110.f) * 0.6f
+			+ F3.Run(X, 2500.f * S, 160.f) * 0.2f;
+		const float Rumble = Sub.Sine(F0 * 0.5f) * 0.5f; // chest rumble under it
+		const float Amp = FMath::Min(T / 0.35f, 1.f) * (A < 0.7f ? 1.f : FMath::Lerp(1.f, 0.f, (A - 0.7f) / 0.3f));
+		// Far away: the highs are gone (two gentle low-passes).
+		Dry[i] = Air2.Run(Air.Run(Y + Rumble)) * Amp;
+	}
+	// Echoes off the treeline / far shore, each later one fainter and duller, then a diffuse tail.
+	TArray<float> B = Blank(Voice + Tail);
+	static const float Delays[] = { 0.f, 0.29f, 0.53f, 0.84f, 1.21f, 1.67f };
+	static const float Gains[] = { 1.f, 0.45f, 0.33f, 0.24f, 0.16f, 0.1f };
+	for (int32 e = 0; e < 6; ++e)
+	{
+		const int32 Off = int32((Delays[e] + Rng.FRandRange(0.f, 0.03f)) * Fs);
+		FLowPass Dull(FMath::Max(700.f - 90.f * e, 220.f));
+		for (int32 i = 0; i < Dry.Num() && Off + i < B.Num(); ++i)
+		{
+			const float V = e == 0 ? Dry[i] : Dull.Run(Dry[i]);
+			B[Off + i] += V * Gains[e];
+		}
+	}
+	// Diffuse haze: two feedback combs at prime-ish lengths.
+	const int32 L1 = int32(0.113f * Fs), L2 = int32(0.171f * Fs);
+	TArray<float> C1, C2;
+	C1.SetNumZeroed(B.Num());
+	C2.SetNumZeroed(B.Num());
+	for (int32 i = 0; i < B.Num(); ++i)
+	{
+		C1[i] = B[i] + (i >= L1 ? C1[i - L1] * 0.62f : 0.f);
+		C2[i] = B[i] + (i >= L2 ? C2[i - L2] * 0.58f : 0.f);
+	}
+	FLowPass Haze(450.f);
+	for (int32 i = 0; i < B.Num(); ++i)
+	{
+		B[i] = B[i] + Haze.Run(C1[i] + C2[i]) * 0.18f;
 	}
 	return Finish(B, 0.95f);
 }

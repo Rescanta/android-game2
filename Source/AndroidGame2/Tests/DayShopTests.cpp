@@ -267,6 +267,13 @@ bool FShopSoundsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Giant roar is long"), Roar.Num() > SoundSynth::SampleRate * 2);
 	TestTrue(TEXT("...and loud"), SoundSynth::Peak(Roar) > 25000);
 	TestTrue(TEXT("...and deep"), SoundSynth::ZeroCrossingRate(Roar) < SoundSynth::ZeroCrossingRate(SoundSynth::DeathYell(SoundSynth::CreatureVoice(0), 0)));
+	TestTrue(TEXT("...far away: muffled, no highs"), SoundSynth::ZeroCrossingRate(Roar) < 400.f);
+	{
+		// Echoes keep rolling after the voice has stopped (the voice is 3 s).
+		const TArray<int16> Echo(Roar.GetData() + SoundSynth::SampleRate * 3 + SoundSynth::SampleRate / 4, SoundSynth::SampleRate);
+		TestTrue(TEXT("...with echoes after the voice"), SoundSynth::Peak(Echo) > 3000);
+		TestTrue(TEXT("...that are quieter than the roar"), SoundSynth::Peak(Echo) < SoundSynth::Peak(Roar));
+	}
 	TestTrue(TEXT("Explosion booms"), SoundSynth::Peak(SoundSynth::Explosion(0)) > 25000);
 	for (int32 W = int32(EWeapon::Rocket); W < int32(EWeapon::Count); ++W)
 	{
