@@ -3,17 +3,18 @@
 #include "CoreMinimal.h"
 
 /**
- * One LEVEL (called "day" in the code) counts down: level 1 lasts 7 minutes, each next one 3 minutes more (10, 13,
- * 16...). The sun makes a full circle in that time and ends where it started. With 2
+ * One LEVEL (called "day" in the code) counts down: levels 1-3 last 7 minutes, level 4 and every one after it 10
+ * minutes. The sun makes a full circle in that time and ends where it started. With 2
  * minutes left no more creatures come: every one left must be killed before the clock runs out, or it is a defeat.
  * Plain C++, unit tested.
  */
 struct ANDROIDGAME2_API FDayClock
 {
-	/** Level 1 lasts FirstLength seconds, every later level ExtraPerLevel more. */
+	/** Levels before LongFrom last FirstLength seconds, from LongFrom on LongLength (never more). */
 	static constexpr float FirstLength = 420.f;
-	static constexpr float ExtraPerLevel = 180.f;
-	static float LengthOf(int32 InDay) { return FirstLength + ExtraPerLevel * float(FMath::Max(1, InDay) - 1); }
+	static constexpr float LongLength = 600.f;
+	static constexpr int32 LongFrom = 4;
+	static float LengthOf(int32 InDay) { return InDay >= LongFrom ? LongLength : FirstLength; }
 	/** Seconds left when the spawning stops (the "kill them all" part). */
 	static constexpr float FinalPhase = 120.f;
 

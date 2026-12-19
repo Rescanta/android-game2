@@ -36,8 +36,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   day 3 flyers instead of archers (+ the ally), day 4 + giants, day 5 only giants (one every 30 s, max 7 alive), flyers
   and snakes, day 6+ everything. Snakes from the lake every day. Giants (other days): one at the start and one every
   5 min even if the last is alive (`ScheduledGroups`). Death -> menu.
-- **Levels** (shown as "Level N" everywhere; the code still says day: `Game/DayCycle.h`, `FDayClock`): level 1 = 7 min
-  counting down, each next level 3 min longer (`FDayClock::LengthOf`: 7, 10, 13...) ("Level N" in big black letters +
+- **Levels** (shown as "Level N" everywhere; the code still says day: `Game/DayCycle.h`, `FDayClock`): levels 1-3 = 7 min
+  counting down, level 4 and every later one 10 min, never longer (`FDayClock::LengthOf`) ("Level N" in big black letters +
   timer at the top). HIGHSCORE (`FHighscore`: highest level beaten, more kills break a tie) is recorded only when a level
   is beaten (`ALakeGameMode::EndDay`, kept in the "LakeSaves" slot as BestLevel / BestKills), shown big in the main
   menu, "NEW HIGHSCORE!" on the level-end screen. A level: the sun makes one full circle in it (`DayRules`: up to 70 deg, down to a 4 deg evening sun, never under the
