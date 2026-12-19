@@ -23,6 +23,37 @@ class UCreatureAnimInstance;
  *  - Giant: 4-8 m tall (random), grey, with a spiked club it smashes down (FGiantBrain).
  *  - Flyer: big bat wings as long as itself and hand-sized curved claws; flies 4-22 m up and swoops (FFlyerBrain).
  */
+/**
+ * Foot placement on uneven ground (plain C++, unit tested): given the ground height under each foot and the floor the
+ * capsule stands on (all world cm), how far to lower the body (Drop <= 0, so the lower foot reaches its ground even
+ * when the capsule rides up on a stone) and how far to lift each foot (>= 0). A lift is made by bending the knee:
+ * thigh forward by KneeBend, shin back by twice that, which keeps the foot under the hip.
+ */
+struct ANDROIDGAME2_API FFootPlacement
+{
+	float Drop = 0.f;
+	float Lift[2] = { 0.f, 0.f };
+
+	static FFootPlacement Solve(float GroundL, float GroundR, float CapsuleFloor, float MaxStep)
+	{
+		FFootPlacement F;
+		F.Drop = FMath::Clamp(FMath::Min(GroundL, GroundR) - CapsuleFloor, -MaxStep, 0.f);
+		const float Feet = CapsuleFloor + F.Drop;
+		F.Lift[0] = FMath::Clamp(GroundL - Feet, 0.f, MaxStep);
+		F.Lift[1] = FMath::Clamp(GroundR - Feet, 0.f, MaxStep);
+		return F;
+	}
+	/** Thigh angle (degrees) that lifts the foot by Lift with thigh and shin both SegmentLength long. */
+	static float KneeBendDegrees(float Lift, float SegmentLength)
+	{
+		if (SegmentLength <= 1.f || Lift <= 0.f)
+		{
+			return 0.f;
+		}
+		return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(1.f - Lift / (2.f * SegmentLength), 0.f, 1.f)));
+	}
+};
+
 UCLASS()
 class ANDROIDGAME2_API AEnemyCreature : public AEnemyBase
 {
@@ -115,6 +146,8 @@ private:
 		bool bLegsFromClip = false;
 	};
 	void PoseModel(const FPose& P, float DeltaSeconds);
+	/** Giant: feet on the ground under them (stones): lower the body to the lower foot, bend the other knee up. */
+	void UpdateFootPlacement(float DeltaSeconds);
 	void BuildFaceMask(USceneComponent* Parent);
 	void BuildBow(USceneComponent* Hand, UMaterialInterface* Wood);
 	void BuildClub(USceneComponent* Hand, UMaterialInterface* Wood, UMaterialInterface* Stone);
@@ -146,6 +179,9 @@ private:
 	/** Flyer: time spent stuck against something (trees, the house) while trying to fly on; it then climbs over. */
 	float FlyerBlocked = 0.f;
 	float FlyerClimbOver = 0.f;
+	/** Giant foot placement (cm, smoothed): body lowered by Drop, each foot lifted by FootLift (0 left, 1 right). */
+	float FootDrop = 0.f;
+	float FootLift[2] = { 0.f, 0.f };
 
 	// Skinned model.
 	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> Model;

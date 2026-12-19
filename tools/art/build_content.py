@@ -205,7 +205,9 @@ def material_world_tex(textures):
 
 def material_fog_sheet():
 	"""Fog round the map: see-through sheets standing one behind the other (C++ BuildForest). UNLIT, one flat
-	colour (the hazy sky at the horizon), how much each part hides = vertex colour alpha (fades out at the top)."""
+	colour (the hazy sky at the horizon), how much each part hides = vertex colour alpha (fades out at the top).
+	The thin first sheets stand inside the walkable area: within a few metres of the camera a sheet fades away, so
+	walking through one never shows an edge and looking back at the lake from the boundary isn't hazed."""
 	m = new_asset("M_FogSheet", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
 	m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
 	m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
@@ -213,7 +215,14 @@ def material_fog_sheet():
 	color = vector(m, "FogColor", (0.16, 0.18, 0.2, 1), -500, 0)
 	mel.connect_material_property(color, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 	vc = expr(m, unreal.MaterialExpressionVertexColor, -500, 200)
-	mel.connect_material_property(vc, "A", unreal.MaterialProperty.MP_OPACITY)
+	wp = expr(m, unreal.MaterialExpressionWorldPosition, -500, 350)
+	cam = expr(m, unreal.MaterialExpressionCameraPositionWS, -500, 450)
+	near = custom(m, "return A * saturate((distance(W, C) - 100.0) / 300.0);", ["A", "W", "C"],
+		unreal.CustomMaterialOutputType.CMOT_FLOAT1, -250, 250)
+	connect(vc, "A", near, "A")
+	connect(wp, "", near, "W")
+	connect(cam, "", near, "C")
+	mel.connect_material_property(near, "", unreal.MaterialProperty.MP_OPACITY)
 	mel.recompile_material(m)
 	return m
 

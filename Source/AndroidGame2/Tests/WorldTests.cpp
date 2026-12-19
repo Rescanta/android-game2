@@ -10,6 +10,9 @@
 #include "World/TreeImpostors.h"
 #include "Engine/StaticMesh.h"
 #include "World/LakeWorld.h"
+#include "Enemy/EnemyCreature.h"
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 
 namespace
 {
@@ -218,4 +221,62 @@ bool FGrassRingRulesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+#endif
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGiantStoneTest, "AndroidGame2.Lake.GiantOverStones",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FGiantStoneTest::RunTest(const FString& Parameters)
+{
+	// A giant walking at a big stone climbs over it (its body rides up onto the stone; the feet are then placed on the
+	// ground / stone under them by AEnemyCreature::UpdateFootPlacement), it doesn't pass through.
+	FTestGameWorld Test;
+	ALakeWorld* Lake = Test.World->SpawnActor<ALakeWorld>();
+	if (!TestNotNull(TEXT("Lake world spawned"), Lake))
+	{
+		return false;
+	}
+	const FLakeTerrain& T = Lake->GetTerrain();
+	for (int32 i = 0; i < 3; ++i)
+	{
+		Test.World->Tick(LEVELTICK_All, 1.f / 30.f);
+	}
+	const FVector2D Stone = T.BigStones()[1]; // one beside the house
+	for (const float Metres : { 4.f, 8.f })
+	{
+		const FVector2D Dir2 = T.InlandNormal(Stone.X, Stone.Y).GetRotated(90.f);
+		const FVector2D Start2 = Stone - Dir2 * (Metres * 0.6f + 3.f);
+		const FVector Start(Start2.X * 100.f, Start2.Y * 100.f, T.Height(Start2.X, Start2.Y) * 100.f + Metres * 60.f);
+		const FTransform At(FVector(Dir2, 0.f).Rotation(), Start);
+		AEnemyCreature* G = Test.World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		G->SetKind(EEnemyKind::Giant, Metres);
+		G->FinishSpawning(At);
+		if (!G->HasActorBegunPlay())
+		{
+			G->DispatchBeginPlay();
+		}
+		G->SpawnDefaultController();
+		float MaxLift = -1e9f, MinDist = 1e9f, Lift0 = 0.f;
+		for (int32 i = 0; i < 150; ++i)
+		{
+			// (Driving the movement directly: the throwaway world doesn't tick pawn movement on its own.)
+			G->GetCharacterMovement()->AddInputVector(FVector(Dir2, 0.f), true);
+			G->GetCharacterMovement()->TickComponent(1.f / 30.f, LEVELTICK_All, nullptr);
+			const FVector L = G->GetActorLocation();
+			const float Feet = L.Z - G->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+			const float Ground = T.Height(L.X / 100.f, L.Y / 100.f) * 100.f;
+			const float D = FVector2D::Distance(FVector2D(L.X, L.Y) / 100.f, Stone);
+			if (i == 10) { Lift0 = Feet - Ground; }
+			if (D < 0.7f) { MaxLift = FMath::Max(MaxLift, Feet - Ground); }
+			MinDist = FMath::Min(MinDist, D);
+		}
+		const FVector End = G->GetActorLocation();
+		AddInfo(FString::Printf(TEXT("Giant %.0f m: closest %.2f m to the stone centre, lift over it %.0f cm (on flat ground %.0f cm), went %.1f m, mode %d"),
+			Metres, MinDist, MaxLift, Lift0, FVector2D::Distance(FVector2D(End.X, End.Y) / 100.f, Start2), int32(G->GetCharacterMovement()->MovementMode)));
+		TestTrue(FString::Printf(TEXT("Giant %.0f m walks across the stone (not round or stuck)"), Metres), MinDist < 0.5f);
+		TestTrue(FString::Printf(TEXT("Giant %.0f m is lifted onto the stone, not through it"), Metres), MaxLift > 50.f);
+		G->Destroy();
+	}
+	return true;
+}
 #endif
