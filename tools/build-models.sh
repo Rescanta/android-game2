@@ -9,8 +9,11 @@ mkdir -p "$PROJECT_DIR/SourceArt/Generated/Meshy"
 for dir in "$PROJECT_DIR"/SourceArt/Meshy/*/; do
 	name=$(basename "$dir")
 	[ -f "$dir/$name.fbx" ] || continue
+	# <Name>_anims*.fbx: more clips for the same skeleton (only their motion is used, see meshy_prep.py).
+	extras=()
+	for f in "$dir/${name}"_anims*.fbx; do [ -f "$f" ] && extras+=("$f"); done
 	blender -b --factory-startup -P "$PROJECT_DIR/tools/art/meshy_prep.py" -- "$dir/$name.fbx" \
-		"$PROJECT_DIR/SourceArt/Generated/Meshy/$name.fbx" 2>&1 | grep "\[meshy_prep\]" || { echo "meshy_prep failed: $name"; exit 1; }
+		"$PROJECT_DIR/SourceArt/Generated/Meshy/$name.fbx" "${extras[@]}" 2>&1 | grep "\[meshy_prep\]" || { echo "meshy_prep failed: $name"; exit 1; }
 done
 LOG="$PROJECT_DIR/Saved/Logs/build-models.log"
 mkdir -p "$(dirname "$LOG")"

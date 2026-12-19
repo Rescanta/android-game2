@@ -110,6 +110,32 @@ void ALakeShotDirector::Setup()
 		FShot GS{ TEXT("10d2_giant_on_stone"), Look(W(Stone + StoneIn * 9.f, 1.2f), W(Stone, 1.5f)) };
 		GS.Extra = 4;
 		Shots.Add(GS);
+		// The user's Meshy action clips: the giant's club swing (up, landing) and the archer at full draw.
+		const FTransform GiantView = Look(Feet + Front * 1100.f + Side * 700.f + FVector(0, 0, 250.f), Feet + FVector(0, 0, 300.f));
+		const struct { const TCHAR* Name; int32 Extra; uint8 State; float Progress; } Holds[] = {
+			{ TEXT("10d3_giant_club_up"), 5, uint8(FGiantBrain::EState::Windup), 1.f },
+			{ TEXT("10d4_giant_club_lands"), 6, uint8(FGiantBrain::EState::Smash), 1.f },
+		};
+		for (const auto& Hold : Holds)
+		{
+			FShot A{ Hold.Name, GiantView };
+			A.Extra = Hold.Extra;
+			Shots.Add(A);
+		}
+		FShot AD{ TEXT("10c2_archer_draw"), Look(Feet + Front * 350.f + Side * 120.f + FVector(0, 0, 150.f), Feet + FVector(0, 0, 100.f)) };
+		AD.Extra = 7;
+		Shots.Add(AD);
+		// A spear creature shot dead: falling backwards (the user's death clip), then lying on the ground.
+		const FTransform DeathView = Look(Feet + Front * 260.f + Side * 380.f + FVector(0, 0, 140.f), Feet + FVector(0, 0, 50.f));
+		FShot D1{ TEXT("10i_spear_dying"), DeathView };
+		D1.Extra = 8;
+		D1.bKillExtra = true;
+		D1.Delay = 1.3f;
+		Shots.Add(D1);
+		FShot D2{ TEXT("10j_spear_dead"), DeathView };
+		D2.Extra = 8;
+		D2.Delay = 3.4f;
+		Shots.Add(D2);
 		FShot F{ TEXT("10e_flyer"), Look(Feet + Front * 550.f + Side * 200.f + FVector(0, 0, 350.f), Feet + FVector(0, 0, 590.f)) };
 		F.Extra = 2;
 		Shots.Add(F);
@@ -220,6 +246,44 @@ void ALakeShotDirector::Setup()
 		}
 		Extras.Add(G);
 	}
+	// Extras 5-7: two giants held mid-swing (club up, club landing) and an archer held at full draw.
+	const struct { EEnemyKind Kind; uint8 State; float Progress; } Held[] = {
+		{ EEnemyKind::Giant, uint8(FGiantBrain::EState::Windup), 1.f },
+		{ EEnemyKind::Giant, uint8(FGiantBrain::EState::Smash), 1.f },
+		{ EEnemyKind::Archer, uint8(FArcherBrain::EState::Draw), 1.f },
+	};
+	for (const auto& Pose : Held)
+	{
+		AEnemyCreature* C = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Front.Rotation(), Feet), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (C)
+		{
+			C->SetKind(Pose.Kind, 6.f);
+			C->FinishSpawning(FTransform(Front.Rotation(), Feet + FVector(0, 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f)));
+			C->HoldActionForShots(Pose.State, Pose.Progress);
+			C->SetActorHiddenInGame(true);
+		}
+		Extras.Add(C);
+	}
+	// Extra 8: a spear creature to shoot dead.
+	{
+		AEnemyCreature* C = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Front.Rotation(), Feet), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (C)
+		{
+			C->SetKind(EEnemyKind::Spear);
+			C->FinishSpawning(FTransform(Front.Rotation(), Feet + FVector(0, 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f)));
+			C->HoldActionForShots(0, 0.f);
+			C->SetActorHiddenInGame(true);
+		}
+		Extras.Add(C);
+	}
+	// Several of them share the spot (hidden ones still collide): they must not stand on each other's heads.
+	for (AActor* E : Extras)
+	{
+		if (const ACharacter* Ch = Cast<ACharacter>(E))
+		{
+			Ch->GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+		}
+	}
 }
 
 void ALakeShotDirector::ApplyShot(const FShot& Shot)
@@ -319,6 +383,10 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			{
 				Extras[i]->SetActorHiddenInGame(i != Shot.Extra);
 			}
+		}
+		if (Shot.bKillExtra && Extras.IsValidIndex(Shot.Extra) && Extras[Shot.Extra])
+		{
+			Extras[Shot.Extra]->TakeDamage(1.e6f, FDamageEvent(), nullptr, this);
 		}
 		if (Shot.bSurprised)
 		{

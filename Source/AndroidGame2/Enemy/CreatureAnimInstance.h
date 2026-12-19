@@ -14,6 +14,9 @@ class UAnimSequence;
  *    on top of the clip pose or replacing it (bReplace: start from the bind pose),
  *  - scale a bone (hide the wings, shrink fingers and nails),
  *  - move a bone closer to its parent (shorter arms).
+ * An action clip (the giant's club swing, the archer's shot) can be laid over all of that with a weight (fading
+ * in / out). Scales and reaches stay on top (the
+ * wings stay hidden); SetPostRotation edits (feet on stones) go on after the overlay.
  */
 UCLASS(Transient, NotBlueprintable)
 class ANDROIDGAME2_API UCreatureAnimInstance : public UAnimInstance
@@ -37,6 +40,15 @@ public:
 	/** Rotate Bone by ActorRot (actor frame). bReplace: ignore the clip for this bone. */
 	void SetRotation(FName Bone, const FRotator& ActorRot, bool bReplace = false);
 	void SetRotation(FName Bone, const FQuat& ActorRot, bool bReplace = false);
+	/** Rotation applied after the overlay (e.g. foot placement), actor frame. */
+	void SetPostRotation(FName Bone, const FRotator& ActorRot);
+	/** Lay Clip at Time (seconds, clamped) over the pose with Weight (0 = off). */
+	void SetOverlay(UAnimSequence* InClip, float Time, float Weight)
+	{
+		Overlay = Weight > 0.f ? InClip : nullptr;
+		OverlayTime = Time;
+		OverlayWeight = FMath::Clamp(Weight, 0.f, 1.f);
+	}
 	void SetScale(FName Bone, const FVector& Scale);
 	void SetReach(FName Bone, float Reach);
 
@@ -47,12 +59,16 @@ public:
 	TObjectPtr<UAnimSequence> Clip;
 	float ClipTime = 0.f;
 	TArray<FEdit> Edits;
+	TObjectPtr<UAnimSequence> Overlay;
+	float OverlayTime = 0.f, OverlayWeight = 0.f;
+	TArray<FEdit> PostEdits;
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
 
 private:
-	FEdit& EditFor(FName Bone);
+	FEdit& EditFor(FName Bone, TArray<FEdit>& List);
+	FQuat ToParentFrame(int32 Bone, const FQuat& ActorRot);
 	/** Bind-pose component-space rotation of each bone's parent (cached once). */
 	void CacheBindPose();
 	TArray<FQuat> ParentBind;
@@ -71,4 +87,7 @@ struct FCreatureAnimProxy : public FAnimInstanceProxy
 	TObjectPtr<UAnimSequence> Clip;
 	float ClipTime = 0.f;
 	TArray<UCreatureAnimInstance::FEdit> Edits;
+	TObjectPtr<UAnimSequence> Overlay;
+	float OverlayTime = 0.f, OverlayWeight = 0.f;
+	TArray<UCreatureAnimInstance::FEdit> PostEdits;
 };

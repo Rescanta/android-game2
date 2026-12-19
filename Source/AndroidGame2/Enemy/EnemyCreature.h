@@ -54,6 +54,100 @@ struct ANDROIDGAME2_API FFootPlacement
 	}
 };
 
+/**
+ * The user's Meshy action clips laid over the coded pose (plain C++, unit tested): which moment of the clip to show
+ * and how strongly, from the brain's state and progress.
+ *  - Giant (A_Titan_Attack, 2.8 s two-handed overhead smash): the club is up by RaisedS and lands at LandS; the
+ *    windup plays 0..RaisedS, the smash RaisedS..LandS (so the club lands as the hit is dealt), the recovery the
+ *    rest, sped up to fit. Fades in at the start of the windup and out at the end of the recovery.
+ *  - Archer (A_Grimwing_Shoot, 1 s: reach back for an arrow, nock, raise the bow to the left, draw): the draw plays
+ *    the whole clip (it looses at full draw), then the nock fades back to the coded pose. The shot is side-on (bow
+ *    arm to the creature's left), so the body turns ArcherTurnDeg while it shoots.
+ *  - Spear creature + archer dying (A_Grimwing_Death) instead of toppling over stiffly.
+ */
+struct ANDROIDGAME2_API FActionClip
+{
+	float Time = 0.f;   // seconds into the clip
+	float Weight = 0.f; // 0 = coded pose only, 1 = clip only
+	float TurnDeg = 0.f; // extra model yaw (archer side-on)
+
+	static constexpr float GiantRaisedS = 57.f / 60.f;
+	static constexpr float GiantLandS = 67.f / 60.f;
+	static constexpr float ArcherTurnDeg = 90.f;
+
+	static FActionClip Giant(FGiantBrain::EState State, float Progress, float ClipLength)
+	{
+		FActionClip A;
+		const float P = FMath::Clamp(Progress, 0.f, 1.f);
+		switch (State)
+		{
+		case FGiantBrain::EState::Windup:
+			A.Time = P * GiantRaisedS;
+			A.Weight = FMath::SmoothStep(0.f, 0.25f, P);
+			break;
+		case FGiantBrain::EState::Smash:
+			A.Time = FMath::Lerp(GiantRaisedS, GiantLandS, P);
+			A.Weight = 1.f;
+			break;
+		case FGiantBrain::EState::Recover:
+			A.Time = FMath::Lerp(GiantLandS, FMath::Max(ClipLength, GiantLandS), P);
+			A.Weight = 1.f - FMath::SmoothStep(0.8f, 1.f, P);
+			break;
+		default:
+			break;
+		}
+		return A;
+	}
+
+	/**
+	 * Giant: the club's tilt (pitch about the actor's right axis, degrees; 0 = straight up, + = back, -90 = pointing
+	 * forward) from the arm's pitch (shoulder -> hand, degrees above the forward horizontal) at clip time Time: while
+	 * raised the wrist is cocked (club across the forearm, head back over the shoulder); as the swing comes down the
+	 * club swings out to LandPitch (head on the ground in front, the arms hang straight down then) and stays there
+	 * while it is down; cocked again as it recovers.
+	 */
+	static constexpr float GiantLandPitch = -110.f;
+	static float GiantClubPitch(float ArmPitchDeg, float Time)
+	{
+		constexpr float Cocked = 105.f;
+		const float F = Time * 60.f; // clip frame
+		const float Down = F < 105.f ? FMath::SmoothStep(57.f, 66.f, F) : 1.f - FMath::SmoothStep(105.f, 150.f, F);
+		return FMath::Lerp(ArmPitchDeg + Cocked - 90.f, GiantLandPitch, Down);
+	}
+
+	/** Death (A_Grimwing_Death, 4.4 s: hit, staggers and slowly falls backwards): plays once from the moment of
+	 * death and stays on its last frame (lying on the ground), faded in quickly from the pose it died in. */
+	static FActionClip Death(float SecondsDead, float ClipLength)
+	{
+		FActionClip A;
+		A.Time = FMath::Clamp(SecondsDead, 0.f, ClipLength);
+		A.Weight = FMath::SmoothStep(0.f, 0.2f, SecondsDead);
+		return A;
+	}
+
+	static FActionClip Archer(FArcherBrain::EState State, float Progress, float ClipLength)
+	{
+		FActionClip A;
+		const float P = FMath::Clamp(Progress, 0.f, 1.f);
+		switch (State)
+		{
+		case FArcherBrain::EState::Draw:
+			A.Time = P * ClipLength;
+			A.Weight = FMath::SmoothStep(0.f, 0.15f, P);
+			A.TurnDeg = ArcherTurnDeg * FMath::SmoothStep(0.f, 0.3f, P);
+			break;
+		case FArcherBrain::EState::Nock:
+			A.Time = ClipLength;
+			A.Weight = 1.f - FMath::SmoothStep(0.f, 0.6f, P);
+			A.TurnDeg = ArcherTurnDeg * A.Weight;
+			break;
+		default:
+			break;
+		}
+		return A;
+	}
+};
+
 UCLASS()
 class ANDROIDGAME2_API AEnemyCreature : public AEnemyBase
 {
@@ -67,6 +161,8 @@ public:
 	 * GiantHeightMetres: how tall a giant is (SpawnRules::GiantMinHeight..GiantMaxHeight); health follows it.
 	 */
 	void SetKind(EEnemyKind NewKind, float GiantHeightMetres = 6.f);
+	/** Screenshots (-lakeshots): freeze the giant / archer brain in a state (EState as uint8) at a progress 0..1. */
+	void HoldActionForShots(uint8 State, float Progress);
 	static float MaxHealthFor(EEnemyKind K);
 	/** Size multiplier over the normal creature (1, or a giant's height / HeightCm). */
 	float GetBodyScale() const { return BodyScale; }
@@ -144,6 +240,7 @@ private:
 		float HipL = 0.f, HipR = 0.f, KneeL = 0.f, KneeR = 0.f;
 		float WingFlap = 0.f, WingSweep = 0.f; // flyer: tips out / swept back (degrees)
 		bool bLegsFromClip = false;
+		FActionClip Action; // the kind's action clip over all of the above
 	};
 	void PoseModel(const FPose& P, float DeltaSeconds);
 	/** Giant: feet on the ground under them (stones): lower the body to the lower foot, bend the other knee up. */
@@ -189,6 +286,12 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UCreatureAnimInstance> ModelAnim;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> RunClip;
 	float RunClipTime = 0.f;
+	/** The kind's action clip (giant: A_Titan_Attack, archer: A_Grimwing_Shoot), null if not imported. */
+	UPROPERTY(Transient) TObjectPtr<UAnimSequence> ActionClip;
+	/** Spear creature + archer: the death fall (A_Grimwing_Death), null if not imported. */
+	UPROPERTY(Transient) TObjectPtr<UAnimSequence> DeathClip;
+	float ModelYaw = 0.f;
+	bool bHeldForShots = false;
 	/** Spear creature far away: a flat running picture instead of the 3D model (see UpdateFlat). */
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Sprite;
 	UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> SpriteMaterial;

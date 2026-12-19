@@ -38,7 +38,13 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Grimwing` (winged goblin in denim shorts:
   flyer as is; spear creature + archer use it with wings hidden, arms shortened and nails 0.4x via bone edits) and
   `SourceArt/Meshy/Titan` (wooden titan = the giant, scaled to its height, club in its right fist, club head 1.5x).
-  Facing comes from the bind pose heel -> toe. `tools/build-models.sh`
+  Facing comes from the bind pose heel -> toe. Extra Meshy clips: `SourceArt/Meshy/<Name>/<Name>_anims*.fbx` (the
+  same model re-exported from Meshy with more animations): only their MOTION is used (`meshy_prep.py` puts the clips
+  on the original skeleton, drops their mesh; same bone names required) -> `A_<Name>_Attack / _Shoot / _Death / _Walk`.
+  Played over the coded pose by `FActionClip` (`UCreatureAnimInstance::SetOverlay`): giant club swing (A_Titan_Attack,
+  timed so the club lands on the hit; the club follows the arm, `GiantClubPitch`), archer shot (A_Grimwing_Shoot,
+  side-on: the body turns 90 deg while drawing), spear creature + archer death fall (A_Grimwing_Death).
+  `tools/build-models.sh`
   re-exports each FBX through Blender (`meshy_prep.py`: Interchange rejects Meshy's clip timing) then imports headless
   (`import_models.py` -> `/Game/Models/<Name>/SK_/MI_/A_<Name>_Run`; loaded by name, so `/Game/Models` must stay in
   `DirectoriesToAlwaysCook`, DefaultGame.ini). Posed in C++ by `UCreatureAnimInstance` (clip +

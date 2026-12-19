@@ -32,7 +32,7 @@ void UCreatureAnimInstance::CacheBindPose()
 	}
 }
 
-UCreatureAnimInstance::FEdit& UCreatureAnimInstance::EditFor(FName Bone)
+UCreatureAnimInstance::FEdit& UCreatureAnimInstance::EditFor(FName Bone, TArray<FEdit>& List)
 {
 	static FEdit Dummy;
 	const USkeletalMeshComponent* Comp = GetSkelMeshComponent();
@@ -43,14 +43,14 @@ UCreatureAnimInstance::FEdit& UCreatureAnimInstance::EditFor(FName Bone)
 		Dummy = FEdit();
 		return Dummy;
 	}
-	for (FEdit& E : Edits)
+	for (FEdit& E : List)
 	{
 		if (E.Bone == Index)
 		{
 			return E;
 		}
 	}
-	FEdit& E = Edits.AddDefaulted_GetRef();
+	FEdit& E = List.AddDefaulted_GetRef();
 	E.Bone = Index;
 	return E;
 }
@@ -62,11 +62,20 @@ void UCreatureAnimInstance::BeginPose()
 		E.Rotation = FQuat::Identity;
 		E.bReplace = false;
 	}
+	PostEdits.Reset();
 }
 
 void UCreatureAnimInstance::SetRotation(FName Bone, const FRotator& ActorRot, bool bReplace)
 {
 	SetRotation(Bone, ActorRot.Quaternion(), bReplace);
+}
+
+FQuat UCreatureAnimInstance::ToParentFrame(int32 Bone, const FQuat& ActorRot)
+{
+	// Actor frame -> mesh component frame -> the parent's bind-pose frame (where the bone's local rotation lives).
+	const FQuat InMesh = MeshToActor.Inverse() * ActorRot * MeshToActor;
+	const FQuat& P = ParentBind[Bone];
+	return P.Inverse() * InMesh * P;
 }
 
 void UCreatureAnimInstance::SetRotation(FName Bone, const FQuat& ActorRot, bool bReplace)
@@ -75,26 +84,37 @@ void UCreatureAnimInstance::SetRotation(FName Bone, const FQuat& ActorRot, bool 
 	{
 		CacheBindPose();
 	}
-	FEdit& E = EditFor(Bone);
+	FEdit& E = EditFor(Bone, Edits);
 	if (E.Bone == INDEX_NONE || !ParentBind.IsValidIndex(E.Bone))
 	{
 		return;
 	}
-	// Actor frame -> mesh component frame -> the parent's bind-pose frame (where the bone's local rotation lives).
-	const FQuat InMesh = MeshToActor.Inverse() * ActorRot * MeshToActor;
-	const FQuat& P = ParentBind[E.Bone];
-	E.Rotation = (P.Inverse() * InMesh * P) * E.Rotation;
+	E.Rotation = ToParentFrame(E.Bone, ActorRot) * E.Rotation;
 	E.bReplace |= bReplace;
+}
+
+void UCreatureAnimInstance::SetPostRotation(FName Bone, const FRotator& ActorRot)
+{
+	if (ParentBind.Num() == 0)
+	{
+		CacheBindPose();
+	}
+	FEdit& E = EditFor(Bone, PostEdits);
+	if (E.Bone == INDEX_NONE || !ParentBind.IsValidIndex(E.Bone))
+	{
+		return;
+	}
+	E.Rotation = ToParentFrame(E.Bone, ActorRot.Quaternion()) * E.Rotation;
 }
 
 void UCreatureAnimInstance::SetScale(FName Bone, const FVector& Scale)
 {
-	EditFor(Bone).Scale = Scale;
+	EditFor(Bone, Edits).Scale = Scale;
 }
 
 void UCreatureAnimInstance::SetReach(FName Bone, float Reach)
 {
-	EditFor(Bone).Reach = Reach;
+	EditFor(Bone, Edits).Reach = Reach;
 }
 
 // ------------------------------------------------------------------ proxy
@@ -107,6 +127,29 @@ void FCreatureAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSec
 		Clip = A->Clip;
 		ClipTime = A->ClipTime;
 		Edits = A->Edits;
+		Overlay = A->Overlay;
+		OverlayTime = A->OverlayTime;
+		OverlayWeight = A->OverlayWeight;
+		PostEdits = A->PostEdits;
+	}
+}
+
+namespace CreatureAnimPose
+{
+	/** Clip pose at Time (clamped to the clip, not looped) into Pose. */
+	static void Sample(UAnimSequence* Clip, float Time, FPoseContext& Pose)
+	{
+		Pose.ResetToRefPose();
+		FAnimationPoseData Data(Pose);
+		Clip->GetAnimationPose(Data, FAnimExtractContext(double(FMath::Clamp(Time, 0.f, Clip->GetPlayLength())), false));
+	}
+
+	static void Blend(FCompactPose& Into, const FCompactPose& Other, float Alpha)
+	{
+		for (const FCompactPoseBoneIndex I : Into.ForEachBoneIndex())
+		{
+			Into[I].BlendWith(Other[I], Alpha);
+		}
 	}
 }
 
@@ -119,13 +162,10 @@ bool FCreatureAnimProxy::Evaluate(FPoseContext& Output)
 		Clip->GetAnimationPose(Data, FAnimExtractContext(double(FMath::Fmod(ClipTime, Clip->GetPlayLength())), false));
 	}
 	const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
+	auto Compact = [&](int32 Bone) { return Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Bone)); };
 	for (const UCreatureAnimInstance::FEdit& E : Edits)
 	{
-		if (E.Bone == INDEX_NONE)
-		{
-			continue;
-		}
-		const FCompactPoseBoneIndex C = Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(E.Bone));
+		const FCompactPoseBoneIndex C = E.Bone == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Compact(E.Bone);
 		if (!C.IsValid())
 		{
 			continue;
@@ -136,8 +176,32 @@ bool FCreatureAnimProxy::Evaluate(FPoseContext& Output)
 			T = Output.Pose.GetRefPose(C);
 		}
 		T.SetRotation((E.Rotation * T.GetRotation()).GetNormalized());
-		T.SetScale3D(T.GetScale3D() * E.Scale);
-		T.SetTranslation(T.GetTranslation() * E.Reach);
+	}
+	if (Overlay && OverlayWeight > 0.f && Overlay->GetPlayLength() > 0.f)
+	{
+		FPoseContext Action(Output);
+		CreatureAnimPose::Sample(Overlay, OverlayTime, Action);
+		CreatureAnimPose::Blend(Output.Pose, Action.Pose, OverlayWeight);
+	}
+	for (const UCreatureAnimInstance::FEdit& E : PostEdits)
+	{
+		const FCompactPoseBoneIndex C = E.Bone == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Compact(E.Bone);
+		if (C.IsValid())
+		{
+			FTransform& T = Output.Pose[C];
+			T.SetRotation((E.Rotation * T.GetRotation()).GetNormalized());
+		}
+	}
+	// Scales and reaches last: they hold under any clip (hidden wings, short arms).
+	for (const UCreatureAnimInstance::FEdit& E : Edits)
+	{
+		const FCompactPoseBoneIndex C = E.Bone == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Compact(E.Bone);
+		if (C.IsValid())
+		{
+			FTransform& T = Output.Pose[C];
+			T.SetScale3D(T.GetScale3D() * E.Scale);
+			T.SetTranslation(T.GetTranslation() * E.Reach);
+		}
 	}
 	return true;
 }
