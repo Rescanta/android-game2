@@ -7,6 +7,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "ProceduralMeshComponent.h"
 #include "World/GrassRing.h"
+#include "World/TreeImpostors.h"
 #include "Engine/StaticMesh.h"
 #include "World/LakeWorld.h"
 
@@ -78,12 +79,17 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 	int32 NearInstances = 0;
 	int32 RingInstances = 0;
 	int32 NiceTrees = 0;
+	int32 PictureInstances = 0;
 	for (const UInstancedStaticMeshComponent* ISM : ISMs)
 	{
 		if (ISM->ComponentHasTag(UGrassRingComponent::LayerTag))
 		{
 			RingInstances += ISM->GetInstanceCount(); // the grass patch round the camera, budgeted below
 			continue;
+		}
+		if (ISM->GetStaticMesh() && ISM->GetStaticMesh()->GetName().StartsWith(TEXT("SM_TreeCard_")))
+		{
+			PictureInstances += ISM->GetInstanceCount();
 		}
 		if (ISM->GetStaticMesh() && ISM->GetStaticMesh()->GetName().StartsWith(TEXT("SM_QT_")))
 		{
@@ -106,7 +112,15 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("Fog sheets all round the map (tools/build-content.sh)"), FogMeshes >= 8);
 	TestTrue(TEXT("Tree pictures in the fog"), CardMeshes >= 8);
-	TestTrue(TEXT("Meadow and forest-edge trees are the downloaded models"), NiceTrees > 50);
+	// Far trees are pictures (the 3D models only near the camera, here the spawn, or where the sniper points).
+	if (TestNotNull(TEXT("Tree 3D/2D swapper exists"), Lake->GetTreeSwap()))
+	{
+		const UTreeImpostorComponent* Swap = Lake->GetTreeSwap();
+		AddInfo(FString::Printf(TEXT("Trees: %d, %d as 3D models round the spawn"), Swap->NumTrees(), Swap->Num3D()));
+		TestTrue(TEXT("Downloaded trees all have pictures"), Swap->NumTrees() > 50);
+		TestTrue(TEXT("Only the near trees are 3D"), Swap->Num3D() > 0 && Swap->Num3D() < Swap->NumTrees() / 2);
+		TestTrue(TEXT("3D trees + pictures drawn = all trees"), NiceTrees + PictureInstances >= Swap->NumTrees());
+	}
 	// Grass: only a patch round the camera (here: the player spawn) exists, within its budget.
 	TestNotNull(TEXT("Grass patch exists (tools/build-content.sh)"), Lake->GetGrassRing());
 	if (UGrassRingComponent* Near = Lake->GetGrassRing())
@@ -154,6 +168,17 @@ bool FGrassRingRulesTest::RunTest(const FString& Parameters)
 	AddInfo(FString::Printf(TEXT("2D grass ring: ~%.0f cards at most"), FarBudget));
 	TestTrue(TEXT("2D grass bounded"), FarBudget > 3000.f && FarBudget < 10000.f);
 	// 6: the sniper patch leaves out what the camera's own patch covers.
+	// 7: far trees are pictures, except near the camera and where the sniper points.
+	using TR = FTreeImpostorRules;
+	const FVector Eye(0, 0, 170.f);
+	TestTrue(TEXT("Tree 30 m away: 3D"), TR::Wants3D(FVector(0, 0, 0) + FVector(3000, 0, 0), Eye, false, FVector::ForwardVector));
+	TestFalse(TEXT("Tree 80 m away: picture"), TR::Wants3D(FVector(0, 0, 0) + FVector(0, 8000, 0), Eye, false, FVector::ForwardVector));
+	TestTrue(TEXT("Tree 80 m away where the sniper points: 3D"), TR::Wants3D(FVector(0, 0, 0) + FVector(0, 8000, 0), Eye, true, FVector(0, 1, 0)));
+	TestFalse(TEXT("Tree 80 m away beside where the sniper points: picture"), TR::Wants3D(FVector(0, 0, 0) + FVector(8000, 8000, 0), Eye, true, FVector(0, 1, 0)));
+	TestFalse(TEXT("Sniper not in hand: picture"), TR::Wants3D(FVector(0, 0, 0) + FVector(0, 8000, 0), Eye, false, FVector(0, 1, 0)));
+	TestEqual(TEXT("Pine 3 picture"), TR::PictureFor(TEXT("SM_QT_Pine_3")), 2);
+	TestEqual(TEXT("Twisted 5 picture"), TR::PictureFor(TEXT("SM_QT_TwistedTree_5")), 14);
+	TestEqual(TEXT("Unknown mesh: no picture"), TR::PictureFor(TEXT("SM_Rock0")), INDEX_NONE);
 	TestTrue(TEXT("Sniper patch skips the camera's patch"), R::AimSkipNearCameraM > R::FadeStartM && R::AimSkipNearCameraM < R::RadiusM);
 	TestTrue(TEXT("Sniper scope: grass where it points, far away"), R::ScopeReachM >= 200.f);
 	return true;

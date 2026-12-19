@@ -49,7 +49,9 @@ public:
 	bool IsMenuVisible() const { return MatchState == ELakeMatchState::Menu || (MatchState == ELakeMatchState::Dead && GetTimeDead() > 1.5f); }
 
 private:
-	bool SpawnEnemy(EEnemyKind Kind);
+	bool SpawnEnemy(EEnemyKind Kind, float FlyHeightMetres = 0.f, bool bFlyerClimbsBack = true);
+	/** Spawn a group of the kind (SpawnRules GroupSize, up to MaxAlive); flyers get their heights and roles. Returns how many. */
+	int32 SpawnGroup(EEnemyKind Kind, int32 Count);
 	/** The sniper rifle and the red blaster lying on the grass near the player spawn. */
 	void SpawnPickups();
 	void ShowMenuCamera(APlayerController* PC);

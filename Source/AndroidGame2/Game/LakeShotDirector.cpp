@@ -87,8 +87,10 @@ void ALakeShotDirector::Setup()
 	Shots.Add(Full);
 	Shots.Add(Close);
 	Shots.Add(Surprised);
-	// From 35 m away (over the water): the dark outline should keep it easy to spot against the yard.
+	// From 35 m away (over the water).
 	Shots.Add({ TEXT("10b_creature_far"), Look(Feet + Front * 3500.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
+	// From 80 m: a flat running picture of itself (spear creatures 60 m+ away, see AEnemyCreature::UpdateFlat).
+	Shots.Add({ TEXT("10b2_creature_flat"), Look(Feet + Front * 8000.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
 	// The other enemy kinds, one at a time on the same spot.
 	const FVector Side = FVector::CrossProduct(FVector::UpVector, Front);
 	{

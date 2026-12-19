@@ -74,7 +74,7 @@ bool FEnemyKindsSpawnTest::RunTest(const FString& Parameters)
 	Check(EEnemyKind::Archer, 3, 3, 30.f);
 	Check(EEnemyKind::Snake, 1, 2, 60.f);
 	Check(EEnemyKind::Giant, 1, 1, 300.f);
-	Check(EEnemyKind::Flyer, 1, 10, 30.f);
+	Check(EEnemyKind::Flyer, 3, 10, 30.f);
 
 	// The clock: waits a full interval, holds at the cap, and a replacement comes one interval after a kill.
 	FClock Clock;
@@ -107,16 +107,24 @@ bool FEnemyKindsSpawnTest::RunTest(const FString& Parameters)
 	{
 		FRandomStream FlyRng(5);
 		float Lo = 1e9f, Hi = -1e9f;
-		int32 Climbers = 0;
 		for (int32 i = 0; i < 3000; ++i)
 		{
 			const float H = RandomFlyHeight(FlyRng);
 			Lo = FMath::Min(Lo, H);
 			Hi = FMath::Max(Hi, H);
-			Climbers += RandomFlyClimbsBack(FlyRng);
 		}
 		TestTrue(TEXT("Flying heights spread over 4-22 m"), Lo >= 4.f && Lo < 5.f && Hi <= 22.f && Hi > 21.f);
-		TestTrue(TEXT("About 1 in 3 flyers climb back up"), Climbers > 850 && Climbers < 1150);
+		// Flyers come in threes (3 at the start, 3 more every 30 s while under 10).
+		TestEqual(TEXT("3 flyers at the start"), Spec(EEnemyKind::Flyer).Initial, 3);
+		TestEqual(TEXT("3 flyers at a time"), GroupToSpawn(EEnemyKind::Flyer, 0), 3);
+		TestEqual(TEXT("...but never past 10"), GroupToSpawn(EEnemyKind::Flyer, 8), 2);
+		TestEqual(TEXT("None at the cap"), GroupToSpawn(EEnemyKind::Flyer, 10), 0);
+		TestEqual(TEXT("Spear creatures still one at a time"), GroupToSpawn(EEnemyKind::Spear, 0), 1);
+		// Highest and lowest of a group climb back up, the middle one keeps attacking.
+		const TArray<bool> Roles = FlyersClimbBack({ 12.f, 20.f, 5.f });
+		TestTrue(TEXT("Middle flyer keeps attacking, highest and lowest climb"), Roles[1] && Roles[2] && !Roles[0]);
+		const TArray<bool> Two = FlyersClimbBack({ 9.f, 15.f });
+		TestTrue(TEXT("Group of two: both climb"), Two[0] && Two[1]);
 	}
 	return true;
 }
@@ -203,6 +211,8 @@ bool FFlyerBrainTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Non-climber slashes"), Low.State, FFlyerBrain::EState::Slash);
 	Run(Low, Sense(400.f, true, 300.f), Low.SlashTime + 0.05f, [](const FFlyerBrain::FOutput&) { return false; });
 	TestEqual(TEXT("Non-climber keeps attacking (no climb)"), Low.State, FFlyerBrain::EState::Dive);
+	Low.OnHurt();
+	TestEqual(TEXT("Non-climber shot mid-dive keeps diving"), Low.State, FFlyerBrain::EState::Dive);
 	Run(Low, Sense(400.f, true, 300.f), Low.MaxDiveTime + 0.05f, [](const FFlyerBrain::FOutput&) { return false; });
 	TestEqual(TEXT("Non-climber stays down while the player is near"), Low.State, FFlyerBrain::EState::Dive);
 	Low.Update(0.01f, Sense(2500.f, true, 2400.f));
@@ -291,6 +301,18 @@ bool FEnemyBodiesTest::RunTest(const FString& Parameters)
 			TestEqual(TEXT("8 m giant has 55x health"), C->GetHealth(), 5500.f);
 			TestNearlyEqual(TEXT("8 m giant is 8 m tall"), C->GetBodyScale() * AEnemyCreature::HeightCm, 800.f, 1.f);
 			TestNearlyEqual(TEXT("Giant capsule scaled"), C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), 90.f * C->GetBodyScale(), 1.f);
+		}
+		if (K == EEnemyKind::Spear && TestTrue(TEXT("Spear creature has its far-away picture (tools/build-content.sh)"), C->HasSprite()))
+		{
+			// Flat picture 60 m or further away, unless the sniper rifle points at it; 3D close up.
+			const FVector Pos = C->GetActorLocation();
+			const FVector FarEye = Pos + FVector(0, 9000.f, 0);
+			TestTrue(TEXT("90 m away: flat picture"), C->UpdateFlat(FarEye, false, FVector(1, 0, 0), 0.1f));
+			TestFalse(TEXT("90 m away, sniper pointing at it: 3D"), C->UpdateFlat(FarEye, true, (Pos - FarEye).GetSafeNormal(), 0.1f));
+			TestTrue(TEXT("90 m away, sniper pointing elsewhere: flat"), C->UpdateFlat(FarEye, true, FVector(1, 0, 0), 0.1f));
+			TestFalse(TEXT("model hidden while flat"), C->GetModel()->IsVisible());
+			TestFalse(TEXT("30 m away: 3D"), C->UpdateFlat(Pos + FVector(0, 3000.f, 0), false, FVector(1, 0, 0), 0.1f));
+			TestTrue(TEXT("model shown again"), C->GetModel()->IsVisible());
 		}
 		if (K == EEnemyKind::Flyer)
 		{

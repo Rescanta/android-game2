@@ -52,6 +52,15 @@ public:
 	/** True if it wears the user's Meshy model (spear creature, archer, flyer) instead of the primitive body. */
 	bool UsesModel() const { return Model != nullptr; }
 	bool HasModelOutline() const { return ModelOutline != nullptr; }
+	/**
+	 * Spear creatures 60 m or further away (and not where the sniper rifle points, aimed or not) are drawn as a flat
+	 * picture of themselves running (T_SpearSprite, two frames, always facing the camera) instead of the 3D model.
+	 * Called every frame with the camera; returns true while flat.
+	 */
+	bool UpdateFlat(const FVector& EyeCm, bool bSniperInHand, const FVector& AimDir, float DeltaSeconds);
+	bool IsFlat() const { return bFlat; }
+	bool HasSprite() const { return Sprite != nullptr; }
+	static constexpr float FlatFromMetres = 60.f;
 	USkeletalMeshComponent* GetModel() const { return Model; }
 	/**
 	 * The user's Meshy model for a kind (SourceArt/Meshy/<Name>, imported by tools/build-models.sh into
@@ -138,6 +147,11 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UCreatureAnimInstance> ModelAnim;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> RunClip;
 	float RunClipTime = 0.f;
+	/** Spear creature far away: a flat running picture instead of the 3D model (see UpdateFlat). */
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Sprite;
+	UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> SpriteMaterial;
+	bool bFlat = false;
+	float SpriteStride = 0.f;
 	// Skeleton pivots.
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> BodyRoot;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Spine;

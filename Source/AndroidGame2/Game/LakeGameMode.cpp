@@ -124,9 +124,10 @@ void ALakeGameMode::StartNewGame()
 	}
 	for (int32 K = 0; K < int32(EEnemyKind::Count); ++K)
 	{
-		for (int32 i = 0; i < SpawnRules::Spec(EEnemyKind(K)).Initial; ++i)
+		const SpawnRules::FKindSpec& S = SpawnRules::Spec(EEnemyKind(K));
+		for (int32 Left = S.Initial; Left > 0; Left -= S.GroupSize)
 		{
-			SpawnEnemy(EEnemyKind(K));
+			SpawnGroup(EEnemyKind(K), FMath::Min(Left, S.GroupSize));
 		}
 	}
 	UE_LOG(LogLakeGame, Log, TEXT("New game: %d enemies"), GetAliveEnemies());
@@ -158,7 +159,23 @@ int32 ALakeGameMode::GetAlive(EEnemyKind Kind) const
 	return N;
 }
 
-bool ALakeGameMode::SpawnEnemy(EEnemyKind Kind)
+int32 ALakeGameMode::SpawnGroup(EEnemyKind Kind, int32 Count)
+{
+	TArray<float> Heights;
+	for (int32 i = 0; i < Count; ++i)
+	{
+		Heights.Add(Kind == EEnemyKind::Flyer ? SpawnRules::RandomFlyHeight(Rng) : 0.f);
+	}
+	const TArray<bool> Climbs = SpawnRules::FlyersClimbBack(Heights);
+	int32 Spawned = 0;
+	for (int32 i = 0; i < Count; ++i)
+	{
+		Spawned += SpawnEnemy(Kind, Heights[i], Climbs[i]);
+	}
+	return Spawned;
+}
+
+bool ALakeGameMode::SpawnEnemy(EEnemyKind Kind, float FlyHeightMetres, bool bFlyerClimbsBack)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
@@ -196,7 +213,7 @@ bool ALakeGameMode::SpawnEnemy(EEnemyKind Kind)
 			Creature->SetKind(Kind, SpawnRules::RandomGiantHeight(Rng));
 			if (Kind == EEnemyKind::Flyer)
 			{
-				Creature->SetFlyerStyle(SpawnRules::RandomFlyHeight(Rng), SpawnRules::RandomFlyClimbsBack(Rng));
+				Creature->SetFlyerStyle(FlyHeightMetres > 0.f ? FlyHeightMetres : SpawnRules::RandomFlyHeight(Rng), bFlyerClimbsBack);
 			}
 		}
 		Enemy = Creature;
@@ -254,7 +271,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	for (int32 K = 0; K < int32(EEnemyKind::Count); ++K)
 	{
 		const EEnemyKind Kind = EEnemyKind(K);
-		if (Clocks[K].Tick(Kind, GetAlive(Kind), DeltaSeconds) && !SpawnEnemy(Kind))
+		if (Clocks[K].Tick(Kind, GetAlive(Kind), DeltaSeconds) && SpawnGroup(Kind, SpawnRules::GroupToSpawn(Kind, GetAlive(Kind))) == 0)
 		{
 			// No hidden spot right now: try again in a second instead of waiting a full interval.
 			Clocks[K].Time = SpawnRules::Spec(Kind).Interval - 1.f;

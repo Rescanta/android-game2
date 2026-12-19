@@ -219,10 +219,11 @@ def material_fog_sheet():
 
 
 def material_tree_card(textures):
-	"""Flat tree pictures in the fog (T_TreeCards atlas): alpha-masked, UNLIT (the picture already has its light),
-	x Bright x vertex colour (per-tree brightness)."""
+	"""Flat tree pictures (T_TreeCards atlas) in the fog and for trees far away (SM_TreeCard_<n>): alpha-masked,
+	UNLIT (the picture already has its light), x Bright x vertex colour (per-tree brightness; white on the meshes)."""
 	m = new_asset("M_TreeCard", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
 	m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+	m.set_editor_property("used_with_instanced_static_meshes", True)
 	m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
 	m.set_editor_property("two_sided", True)
 	m.set_editor_property("opacity_mask_clip_value", 0.4)
@@ -387,6 +388,31 @@ return float3(sway * 0.8, sway * 0.6, -max(fin, fout) * 60.0);""",
 	connect(fs, "", off, "FadeStart")
 	connect(fe, "", off, "FadeEnd")
 	mel.connect_material_property(off, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+	mel.recompile_material(m)
+	return m
+
+
+def material_sprite(textures):
+	"""Far-away spear creature: its picture (T_SpearSprite, two running frames side by side; Frame 0/1 picks one),
+	alpha-masked, UNLIT, x Bright, two-sided."""
+	m = new_asset("M_Sprite", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+	m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+	m.set_editor_property("two_sided", True)
+	m.set_editor_property("opacity_mask_clip_value", 0.4)
+	tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -1200, 0)
+	frame = scalar(m, "Frame", 0.0, -1200, 150)
+	uv = custom(m, "return float2((UV.x + Frame) * 0.5, UV.y);", ["UV", "Frame"], unreal.CustomMaterialOutputType.CMOT_FLOAT2, -950, 50)
+	connect(tc, "", uv, "UV")
+	connect(frame, "", uv, "Frame")
+	tex = tex_param(m, "Tex", textures["T_SpearSprite"], -700, 0)
+	connect(uv, "", tex, "UVs")
+	bright = scalar(m, "Bright", 0.3, -700, 250)
+	mul = expr(m, unreal.MaterialExpressionMultiply, -400, 100)
+	connect(tex, "RGB", mul, "A")
+	connect(bright, "", mul, "B")
+	mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
 	mel.recompile_material(m)
 	return m
 
@@ -688,6 +714,7 @@ def build_materials(tx):
 	material_terrain(tx)
 	material_fog_sheet()
 	material_tree_card(tx)
+	material_sprite(tx)
 	face = material_face(tx)
 	material_grass()
 	material_grass_far(tx)

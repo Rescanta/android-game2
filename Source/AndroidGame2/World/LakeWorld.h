@@ -80,6 +80,7 @@ public:
 
 	/** The grass: procedural tufts (SM_GrassTuft_<n>, M_Grass with wind) in a dense patch that follows the camera. */
 	UGrassRingComponent* GetGrassRing() const { return GrassRing; }
+	class UTreeImpostorComponent* GetTreeSwap() const { return TreeSwap; }
 	UGrassRingComponent* GetAimGrass() const { return AimGrass; }
 	UGrassRingComponent* GetFarGrass() const { return FarGrass; }
 
@@ -154,6 +155,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatNicePine;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatNiceBlossom;
 	UPROPERTY(Transient) TObjectPtr<UGrassRingComponent> GrassRing;
+	/** Downloaded trees: 3D near the camera / where the sniper points, pictures elsewhere. */
+	UPROPERTY(Transient) TObjectPtr<class UTreeImpostorComponent> TreeSwap;
 	/** The same dense grass where the sniper rifle points (while it is in hand). */
 	UPROPERTY(Transient) TObjectPtr<UGrassRingComponent> AimGrass;
 	/** Flat 2D grass in a wide ring past the dense tufts. */

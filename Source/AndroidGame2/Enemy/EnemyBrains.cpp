@@ -231,7 +231,8 @@ float FFlyerBrain::Progress() const
 
 void FFlyerBrain::OnHurt()
 {
-	if (State == EState::Dive)
+	// Only climbers (highest + lowest of a group) pull up; the others keep diving at the player even when hit.
+	if (bClimbsBack && State == EState::Dive)
 	{
 		State = EState::Climb;
 		Timer = ClimbTime;

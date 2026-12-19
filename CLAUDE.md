@@ -10,19 +10,21 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   walkable all the way round (forest kept >= 30 m from the water, unlike the video's far shore), invisible boundary
   at the edge, past it a FOG bank (`FLakeTerrain::FogLayer*`: see-through unlit sheets one behind the other, the last
   solid 7 m past the boundary): a few real trees in its first metres, then flat tree pictures (`T_TreeCards`, the
-  downloaded trees rendered by Blender `tools/art/tree_cards.py`); no hills. Grass: very dense coded tufts only in an 18 m patch round the camera
+  downloaded trees rendered by Blender `tools/art/tree_cards.py`); no hills. Meadow trees too are 3D only within 50 m or
+  where the sniper rifle points (`World/TreeImpostors`), crossed pictures (`SM_TreeCard_<n>`) elsewhere. Grass: very dense coded tufts only in an 18 m patch round the camera
   (`World/GrassRing`: dense near / sparse far, sinks into the ground at the edge, unlit, wind sway in the vertex
   shader); a second dense patch where the sniper rifle points whenever it is in hand (ready before aiming); flat 2D
   grass cards (`SM_GrassCard`, `M_GrassFar`) in a ring out to 45 m, rising where the tufts sink away. Made-up extras: 2-storey dark red brick house
   (enterable, stairs), pier, footpath round the lake. Player can swim.
 - **Enemy: spear creature** (user's concept picture: olive scaly skin, huge eyes, big ears, toothy grin; brown-tinted
   body (`MI_Skin` tint) for contrast with the grass, made 2x thicker than the original slim build, oval feet with toes). Runs at the player at 770 cm/s. Throws one spear, draws a second from its back and fights in melee; keeps running while it attacks, attacks 3x as often as the original timings (wind-ups cut the most: stab 0.05 s, throw 0.1 s). Pulls a
-  surprised wide-eyed face when hit. Headshots x2. No dark outlines any more (user removed them; `AEnemyBase::bDrawOutlines`, the `M_Outline` code stays); its skin/clothes glow (`CREATURE_GLOW`) and the face picture is shown punchier and self-lit, so colours stay bright whatever the lighting. The face IS the user's picture
+  surprised wide-eyed face when hit. 60 m+ away (and not where the sniper points) it is a flat running picture of the
+  model (`T_SpearSprite`, Blender `tools/art/creature_sprite.py`, `AEnemyCreature::UpdateFlat`). Headshots x2. No dark outlines any more (user removed them; `AEnemyBase::bDrawOutlines`, the `M_Outline` code stays); its skin/clothes glow (`CREATURE_GLOW`) and the face picture is shown punchier and self-lit, so colours stay bright whatever the lighting. The face IS the user's picture
   (`SourceArt/Reference/creature_face.jpg`, cut out by `gen_art.py` -> `T_Face`, warped copy `T_FaceSurprised`) on a
   curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (can't swim).
 - **Menu**: NEW GAME -> straight into the map; creatures spawn on the far side of the lake inside the forest
   edge, out of the player's view. Per kind (`SpawnRules::Spec`: at start / max alive / one more every N s, the clock
-  only runs below the max): spear creature 3/8/7 s, archer 3/3/30 s, snake 1/2/60 s, giant 1/1/300 s, flyer 1/10/30 s. Death -> menu.
+  only runs below the max): spear creature 3/8/7 s, archer 3/3/30 s, snake 1/2/60 s, giant 1/1/300 s, flyer 3/10/30 s (3 at a time). Death -> menu.
 - **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Grimwing` (winged goblin in denim shorts:
   flyer as is; spear creature + archer use it with wings hidden, arms shortened and nails 0.4x via bone edits) and
   `SourceArt/Meshy/Titan` (wooden titan = the giant, scaled to its height, club in its right fist, club head 1.5x).
@@ -34,8 +36,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   assets the creatures fall back to the primitive bodies below.
 - **Other enemies** (`AEnemyBase`: health, headshots, hitboxes, outlines, lake route; brains in `Enemy/EnemyBrains`):
   archer (spear creature with bow + quiver at its side, stands and shoots arrows), flyer (spear creature with bat wings
-  as long as itself + hand-sized curved claws, flies at its own random 4-22 m height straight over the lake, swoops down to claw; 1 in 3 climb back up after
-  each swoop, the rest stay down and keep attacking), giant with a
+  as long as itself + hand-sized curved claws, flies at its own random 4-22 m height straight over the lake, swoops down to claw; they come in groups of 3 spawned together: the highest and lowest of a group climb back up
+  after each swoop, the middle one stays down and keeps attacking), giant with a
   spiked club (random 4-8 m tall, health 20x-55x the spear creature's by height) - all `AEnemyCreature::SetKind`;
   giant snake (`ASnakeEnemy`, random 4-9 m long, body segments follow the head's path, rears and lunges to bite).
   $100 per kill (`Game/Rewards.h`). Menu lists the last 3 features; the newest in red, twice as big.

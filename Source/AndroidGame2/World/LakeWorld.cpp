@@ -1,5 +1,6 @@
 #include "World/LakeWorld.h"
 #include "World/GrassRing.h"
+#include "World/TreeImpostors.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -523,6 +524,7 @@ void ALakeWorld::AddCylinder(UMaterialInterface* Material, const FVector& A, con
 
 void ALakeWorld::BuildVegetation()
 {
+	TreeSwap = nullptr;
 	if (!TrunkMesh || !CanopyRoundMesh || !CanopyTallMesh)
 	{
 		return;
@@ -727,14 +729,64 @@ void ALakeWorld::BuildVegetation()
 		}
 	}
 
+	// Each downloaded tree is its real 3D model near the camera (and where the sniper points), a picture elsewhere.
+	TArray<UInstancedStaticMeshComponent*> ModelLayers, PictureLayers;
+	TArray<UTreeImpostorComponent::FTree> Trees;
+	TArray<UStaticMesh*> PictureMeshes;
+	for (int32 i = 0; i < FTreeImpostorRules::NumPictures; ++i)
+	{
+		const FString Path = FString::Printf(TEXT("/Game/Lake/Meshes/SM_TreeCard_%d.SM_TreeCard_%d"), i, i);
+		PictureMeshes.Add(LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet));
+	}
+	UMaterialInterface* CardMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_TreeCard.M_TreeCard"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	for (int32 i = 0; i < PictureMeshes.Num(); ++i)
+	{
+		UInstancedStaticMeshComponent* Layer = nullptr;
+		if (PictureMeshes[i] && CardMat)
+		{
+			Layer = MakeFoliage(PictureMeshes[i], CardMat, false, false, 0.f);
+		}
+		PictureLayers.Add(Layer);
+	}
 	for (TPair<UStaticMesh*, TArray<FTransform>>& Pair : NiceT)
 	{
 		const bool bPine = NicePine.Contains(Pair.Key);
 		const bool bTwisted = NiceTwisted.Contains(Pair.Key);
-		UHierarchicalInstancedStaticMeshComponent* Trees = MakeFoliage(Pair.Key, bTwisted && MatNiceBarkTwisted ? MatNiceBarkTwisted.Get() : MatNiceBark.Get(), false, true, 0.f);
+		UHierarchicalInstancedStaticMeshComponent* Layer = MakeFoliage(Pair.Key, bTwisted && MatNiceBarkTwisted ? MatNiceBarkTwisted.Get() : MatNiceBark.Get(), false, true, 0.f);
 		UMaterialInterface* Leaves = bPine ? MatNicePine.Get() : (bTwisted ? MatNiceBlossom.Get() : MatNiceLeaves.Get());
-		Trees->SetMaterial(1, Leaves ? Leaves : MatNiceLeaves.Get());
-		Trees->AddInstances(Pair.Value, false, true, false);
+		Layer->SetMaterial(1, Leaves ? Leaves : MatNiceLeaves.Get());
+		const int32 Model = ModelLayers.Add(Layer);
+		const int32 Picture = FTreeImpostorRules::PictureFor(Pair.Key->GetName());
+		// The picture: square, as big as the tree's larger side (like tools/art/tree_cards.py frames it), base at
+		// the bottom of the model's bounds.
+		const FBox Box = Pair.Key->GetBoundingBox();
+		const FVector Size = Box.GetSize();
+		const float Extent = FMath::Max(Size.Z, FMath::Max(Size.X, Size.Y)) * 1.02f;
+		for (const FTransform& T : Pair.Value)
+		{
+			const bool bHasPicture = PictureLayers.IsValidIndex(Picture) && PictureLayers[Picture];
+			if (!bHasPicture)
+			{
+				Layer->AddInstance(T); // no picture of this one: always 3D
+				continue;
+			}
+			UTreeImpostorComponent::FTree Tree;
+			Tree.Model = Model;
+			Tree.Picture = Picture;
+			Tree.Transform = T;
+			const float S = T.GetScale3D().Z;
+			Tree.CardTransform = FTransform(T.GetRotation(), T.GetLocation() + FVector(0, 0, Box.Min.Z * S), FVector(Extent * S / 100.f));
+			Trees.Add(Tree);
+		}
+	}
+	if (Trees.Num() > 0)
+	{
+		UTreeImpostorComponent* Swap = NewObject<UTreeImpostorComponent>(this, NAME_None, RF_Transient);
+		Swap->RegisterComponent();
+		Generated.Add(Swap);
+		Swap->Init(ModelLayers, PictureLayers, MoveTemp(Trees));
+		Swap->Update(GetPlayerSpawnTransform().GetLocation() + FVector(0, 0, 170.f), false, FVector::ForwardVector);
+		TreeSwap = Swap;
 	}
 	if (TrunkCollideT.Num() > 0)
 	{
@@ -797,8 +849,8 @@ void ALakeWorld::BuildForest()
 	}
 
 	// Tree cards: rows between the sheets, trees 2.5-4.5 m apart along each row, random picture from the atlas
-	// (4 x 2 cells: 5 pines, 3 leafy trees; each picture square with the tree's base at the bottom edge).
-	constexpr int32 AtlasX = 4, AtlasY = 2, Pictures = AtlasX * AtlasY;
+	// (4 x 4 cells: 5 pines, 5 leafy, 5 pink blossom trees; each picture square, the tree's base at the bottom edge).
+	constexpr int32 AtlasX = 4, AtlasY = 4;
 	const float CardRows[] = { 1.7f, 3.2f, 4.7f, 6.2f };
 	struct FCard { float Theta; float D; float Size; int32 Picture; };
 	TArray<FCard> Cards;
@@ -812,7 +864,7 @@ void ALakeWorld::BuildForest()
 			const float Step = Rng.FRandRange(2.5f, 4.5f);
 			// Metres -> radians along this ring (local radius of the ring at this angle).
 			const float Radius = FMath::Max(Terrain.PointAt(Theta, SBound + D).Size(), 10.f);
-			Cards.Add({ Theta, D + Rng.FRandRange(-0.3f, 0.3f), Rng.FRandRange(10.f, 16.f), Rng.FRand() < 0.65f ? Rng.RandRange(0, 4) : Rng.RandRange(5, 7) });
+			Cards.Add({ Theta, D + Rng.FRandRange(-0.3f, 0.3f), Rng.FRandRange(10.f, 16.f), Rng.FRand() < 0.65f ? Rng.RandRange(0, 4) : Rng.RandRange(5, 9) });
 			Theta += Step / Radius;
 		}
 	}

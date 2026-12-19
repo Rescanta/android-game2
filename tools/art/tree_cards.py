@@ -19,6 +19,21 @@ for n, path in enumerate(trees):
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	bpy.ops.import_scene.gltf(filepath=path)
 	meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+	if "Twisted" in os.path.basename(path):
+		# In game the twisted trees' grey leaves are tinted pink (MI_QT_Blossom): same here.
+		for mat in bpy.data.materials:
+			if not mat.use_nodes or not any(n.type == "TEX_IMAGE" and n.image and "Leaves" in n.image.name for n in mat.node_tree.nodes):
+				continue
+			nt = mat.node_tree
+			bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+			link = bsdf.inputs["Base Color"].links[0]
+			mix = nt.nodes.new("ShaderNodeMix")
+			mix.data_type = "RGBA"
+			mix.blend_type = "MULTIPLY"
+			mix.inputs["Factor"].default_value = 1.0
+			mix.inputs[7].default_value = (1.0, 0.6, 0.78, 1.0)
+			nt.links.new(link.from_socket, mix.inputs[6])
+			nt.links.new(mix.outputs[2], bsdf.inputs["Base Color"])
 	pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
 	lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
 	hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))

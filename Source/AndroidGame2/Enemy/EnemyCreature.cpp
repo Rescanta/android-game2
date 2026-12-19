@@ -1,5 +1,6 @@
 #include "Enemy/EnemyCreature.h"
 
+#include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -14,6 +15,8 @@
 #include "ProceduralMeshComponent.h"
 #include "Player/FPSCharacter.h"
 #include "World/LakeWorld.h"
+#include "World/TreeImpostors.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogCreature, Log, All);
 
@@ -74,6 +77,40 @@ void AEnemyCreature::SetKind(EEnemyKind NewKind, float GiantHeightMetres)
 		Move->BrakingDecelerationFlying = 1600.f;
 		Move->MaxAcceleration = 3000.f;
 	}
+}
+
+bool AEnemyCreature::UpdateFlat(const FVector& EyeCm, bool bSniperInHand, const FVector& AimDir, float DeltaSeconds)
+{
+	if (!Sprite || !Model)
+	{
+		return false;
+	}
+	const FVector Chest = GetActorLocation() + FVector(0, 0, 40.f);
+	const bool bWantFlat = !IsDead() && !FTreeImpostorRules::Wants3D(Chest, EyeCm, bSniperInHand, AimDir, FlatFromMetres);
+	if (bWantFlat != bFlat)
+	{
+		bFlat = bWantFlat;
+		Model->SetVisibility(!bFlat, false);
+		for (USceneComponent* Gear : { static_cast<USceneComponent*>(HandSpear.Get()), static_cast<USceneComponent*>(BackSpear.Get()) })
+		{
+			if (Gear)
+			{
+				Gear->SetVisibility(!bFlat, true);
+			}
+		}
+		Sprite->SetVisibility(bFlat);
+	}
+	if (bFlat)
+	{
+		// Face the camera (turning about the vertical only); flip between the two running frames as it runs.
+		const FVector To = EyeCm - Sprite->GetComponentLocation();
+		Sprite->SetWorldRotation(FRotator(0.f, To.Rotation().Yaw, 0.f));
+		const float Speed = GetVelocity().Size2D();
+		SpriteStride += Speed * DeltaSeconds;
+		const float Frame = Speed > 30.f ? float(FMath::FloorToInt(SpriteStride / 70.f) % 2) : 0.f;
+		SpriteMaterial->SetScalarParameterValue(TEXT("Frame"), Frame);
+	}
+	return bFlat;
 }
 
 void AEnemyCreature::SetFlyerStyle(float HeightMetres, bool bClimbsBack)
@@ -490,6 +527,24 @@ bool AEnemyCreature::BuildModelBody()
 		ASpearProjectile::BuildSpearMesh(this, HandSpear, FVector::ZeroVector, false);
 		BackSpear = Pivot(BodyRoot, FVector(-20.f, 0.f, 125.f), FRotator(0, 0, 25));
 		ASpearProjectile::BuildSpearMesh(this, BackSpear, FVector::ZeroVector, false);
+		// Far away: a flat picture of itself (hidden until UpdateFlat switches to it).
+		UStaticMesh* Quad = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Lake/Meshes/SM_Sprite.SM_Sprite"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		UMaterialInterface* SpriteMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Sprite.M_Sprite"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (Quad && SpriteMat)
+		{
+			Sprite = NewObject<UStaticMeshComponent>(this);
+			Sprite->SetupAttachment(BodyRoot);
+			Sprite->SetUsingAbsoluteRotation(true);
+			Sprite->SetStaticMesh(Quad);
+			SpriteMaterial = UMaterialInstanceDynamic::Create(SpriteMat, this);
+			Sprite->SetMaterial(0, SpriteMaterial);
+			// The picture is square with the creature's height filling 1/1.02 of it (tools/art/creature_sprite.py).
+			Sprite->SetRelativeScale3D(FVector(HeightCm * 1.02f / 100.f));
+			Sprite->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Sprite->SetCastShadow(false);
+			Sprite->SetVisibility(false);
+			Sprite->RegisterComponent();
+		}
 	}
 	UE_LOG(LogCreature, Log, TEXT("%s body (%s): Meshy model %s (%.0f cm), forward %s, yaw %.0f, run clip %s"), *GetName(), SpawnRules::Spec(Kind).Name, *GetNameSafe(Mesh), ModelHeight, *Forward.ToString(), Yaw, *GetNameSafe(RunClip));
 	return true;
@@ -760,6 +815,10 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 
 	if (IsDead())
 	{
+		if (bFlat)
+		{
+			UpdateFlat(FVector::ZeroVector, false, FVector::ForwardVector, DeltaSeconds); // dead: back to 3D to fall over
+		}
 		Animate(DeltaSeconds);
 		return;
 	}
@@ -772,6 +831,15 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 	case EEnemyKind::Giant: TickGiant(DeltaSeconds, In); break;
 	case EEnemyKind::Flyer: TickFlyer(DeltaSeconds, In); break;
 	default: TickSpear(DeltaSeconds, In); break;
+	}
+	if (Sprite)
+	{
+		const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
+		const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+		if (Cam && UpdateFlat(Cam->GetCameraLocation(), Player && Player->GetArsenal().GetSpec().bScope, Cam->GetCameraRotation().Vector(), DeltaSeconds))
+		{
+			return; // flat picture: no 3D pose to work out
+		}
 	}
 	Animate(DeltaSeconds);
 }

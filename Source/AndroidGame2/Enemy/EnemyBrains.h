@@ -74,7 +74,7 @@ struct ANDROIDGAME2_API FGiantBrain
 
 /**
  * Winged creature: flies towards the player at its own height above the ground (straight over the lake too),
- * then swoops down and slashes with its claws. Climbers (bClimbsBack, 1 in 3) climb back up after each swoop;
+ * then swoops down and slashes with its claws. Climbers (bClimbsBack: the highest and lowest of each group of 3) climb back up after each swoop;
  * the others stay down and keep swooping at the player (they only climb again if the player gets away).
  */
 struct ANDROIDGAME2_API FFlyerBrain
@@ -113,7 +113,7 @@ struct ANDROIDGAME2_API FFlyerBrain
 
 	FOutput Update(float DeltaSeconds, const FEnemySense& In);
 	float Progress() const;
-	/** A hit knocks it out of a dive. */
+	/** A hit knocks a climber out of its dive (the others keep coming). */
 	void OnHurt();
 };
 

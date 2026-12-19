@@ -26,6 +26,8 @@ namespace SpawnRules
 		int32 MaxAlive;
 		/** Seconds between reinforcements; the clock only runs while the kind is below MaxAlive. */
 		float Interval;
+		/** They arrive this many at a time (never past MaxAlive). */
+		int32 GroupSize = 1;
 	};
 
 	inline const FKindSpec& Spec(EEnemyKind Kind)
@@ -35,7 +37,7 @@ namespace SpawnRules
 			{ TEXT("Archer"), 3, 3, 30.f },
 			{ TEXT("Snake"), 1, 2, 60.f },
 			{ TEXT("Giant"), 1, 1, 300.f },
-			{ TEXT("Flyer"), 1, 10, 30.f },
+			{ TEXT("Flyer"), 3, 10, 30.f, 3 },
 		};
 		return Specs[FMath::Clamp(int32(Kind), 0, int32(EEnemyKind::Count) - 1)];
 	}
@@ -60,9 +62,31 @@ namespace SpawnRules
 	constexpr float FlyMinHeight = 4.f;
 	constexpr float FlyMaxHeight = 22.f;
 	inline float RandomFlyHeight(FRandomStream& Rng) { return Rng.FRandRange(FlyMinHeight, FlyMaxHeight); }
-	/** 1 in 3 flyers climb back up after each swoop; the others stay down and keep attacking. */
-	constexpr int32 FlyClimberOneIn = 3;
-	inline bool RandomFlyClimbsBack(FRandomStream& Rng) { return Rng.RandRange(1, FlyClimberOneIn) == 1; }
+	/** How many of a kind to spawn when its clock fires (a group, but never past MaxAlive). */
+	inline int32 GroupToSpawn(EEnemyKind Kind, int32 Alive)
+	{
+		const FKindSpec& S = Spec(Kind);
+		return FMath::Clamp(S.MaxAlive - Alive, 0, S.GroupSize);
+	}
+	/**
+	 * Flyers come in threes, each at its own height: the highest and the lowest of a group climb back up after
+	 * each swoop, the one in between stays down and keeps attacking. (A group cut short by the cap: its highest
+	 * and lowest still climb.)
+	 */
+	inline TArray<bool> FlyersClimbBack(const TArray<float>& Heights)
+	{
+		TArray<bool> Climbs;
+		Climbs.Init(false, Heights.Num());
+		int32 Hi = INDEX_NONE, Lo = INDEX_NONE;
+		for (int32 i = 0; i < Heights.Num(); ++i)
+		{
+			if (Hi == INDEX_NONE || Heights[i] > Heights[Hi]) { Hi = i; }
+			if (Lo == INDEX_NONE || Heights[i] < Heights[Lo]) { Lo = i; }
+		}
+		if (Hi != INDEX_NONE) { Climbs[Hi] = true; }
+		if (Lo != INDEX_NONE) { Climbs[Lo] = true; }
+		return Climbs;
+	}
 
 	/**
 	 * Reinforcement clock of one kind. Advance it every frame with how many of the kind are alive; true means

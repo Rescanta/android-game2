@@ -1,5 +1,5 @@
-"""Pack the rendered tree pictures (tree_cards.py) into one atlas texture: T_TreeCards (4 x 2 cells; 5 pines,
-then 3 leafy trees). Transparent pixels get the colour of the nearest tree pixel, so the edges don't turn dark
+"""Pack the rendered tree pictures (tree_cards.py) into one atlas texture: T_TreeCards (4 x 4 cells, row by row:
+5 pines, 5 leafy trees, 5 pink blossom (twisted) trees; the last cell is empty). Transparent pixels get the colour of the nearest tree pixel, so the edges don't turn dark
 in the smaller mip levels.
   python3 tree_atlas.py CARD_DIR OUT.png
 """
@@ -9,10 +9,18 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 card_dir, out = sys.argv[1], sys.argv[2]
-cells = [Image.open("%s/card_%d.png" % (card_dir, i)).convert("RGBA") for i in range(8)]
+cells = [Image.open("%s/card_%d.png" % (card_dir, i)).convert("RGBA") for i in range(15)]
 size = cells[0].width
-atlas = Image.new("RGBA", (size * 4, size * 2), (0, 0, 0, 0))
+atlas = Image.new("RGBA", (size * 4, size * 4), (0, 0, 0, 0))
 for i, im in enumerate(cells):
+	if i >= 5:
+		# The leafy and blossom renders come out darker than those trees look in game (dense self-shadowed leaves).
+		# Only the leaves (colourful pixels), not the pale bark.
+		px = np.asarray(im).astype(np.float32)
+		sat = px[..., :3].max(-1) - px[..., :3].min(-1)
+		k = 1.0 + (0.5 if i < 10 else 0.8) * np.clip((sat - 20.0) / 40.0, 0, 1)
+		px[..., :3] = np.clip(px[..., :3] * k[..., None], 0, 255)
+		im = Image.fromarray(px.astype(np.uint8), "RGBA")
 	atlas.paste(im, ((i % 4) * size, (i // 4) * size))
 a = np.asarray(atlas).astype(np.float32)
 rgb, alpha = a[..., :3], a[..., 3:] / 255.0
