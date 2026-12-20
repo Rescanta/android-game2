@@ -27,6 +27,7 @@
 #include "Game/MultiRules.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Net/UnrealNetwork.h"
+#include "Game/GameSettings.h"
 
 namespace
 {
@@ -702,7 +703,13 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	{
 		MultiRules::KeepUnlimitedFull(Arsenal); // the pistol never runs out (the HUD shows only its magazine)
 	}
-	if (bWantsFire && !IsDead() && Arsenal.GetCurrent() != NoWeapon && Arsenal.State().TryFire())
+	// AUTO FIRE (settings): the gun fires by itself while the crosshair is on an enemy. (Networked: only for the
+	// player we play; the other player's copy here never fires by itself.)
+	const FWeaponSpec& HeldSpec = Arsenal.GetSpec();
+	const bool bAutoFire = !bWantsFire && !IsDead() && Arsenal.GetCurrent() != NoWeapon && FGameSettings::Get().bAutoFire
+		&& (!bNetworked || IsLocallyControlled())
+		&& HeldSpec.CanAutoFire() && Arsenal.State().CanFireNow() && IsAimingAtEnemy(HeldSpec.AutoFireRangeCm());
+	if ((bWantsFire || bAutoFire) && !IsDead() && Arsenal.GetCurrent() != NoWeapon && Arsenal.State().TryFire())
 	{
 		FireShot();
 	}
@@ -764,7 +771,13 @@ void AFPSCharacter::FireShot()
 	const FWeaponSpec& Spec = Arsenal.GetSpec();
 	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
 	{
-		Audio->PlayGunShot(Arsenal.GetCurrent());
+		// The shock stream zaps 10x a second; its crackle (0.34 s) restarts only when the last one is nearly over.
+		const double Now = GetWorld()->GetTimeSeconds();
+		if (Arsenal.GetCurrent() != EWeapon::Shock || Now - LastShockSound >= 0.3)
+		{
+			LastShockSound = Now;
+			Audio->PlayGunShot(Arsenal.GetCurrent());
+		}
 	}
 	switch (Arsenal.GetCurrent())
 	{
@@ -901,6 +914,24 @@ void AFPSCharacter::TurnAround()
 	}
 }
 
+bool AFPSCharacter::IsAimingAtEnemy(float RangeCm) const
+{
+	if (!Camera || RangeCm <= 0.f)
+	{
+		return false;
+	}
+	// A fat ray (30 cm) so "almost exactly on it" counts too; walls, trees and allies in the way block it.
+	const FVector Start = Camera->GetComponentLocation();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(AutoFireAim), true, this);
+	FHitResult Hit;
+	if (!GetWorld()->SweepSingleByChannel(Hit, Start, Start + Camera->GetForwardVector() * RangeCm, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(30.f), Params))
+	{
+		return false;
+	}
+	const AEnemyBase* Enemy = Cast<AEnemyBase>(Hit.GetActor());
+	return Enemy && !Enemy->IsDead();
+}
+
 bool AFPSCharacter::IsAimingAtFriendly() const
 {
 	const FVector Start = Camera->GetComponentLocation();
@@ -992,6 +1023,7 @@ void AFPSCharacter::FireShock(const FWeaponSpec& Spec)
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerShock), true, this);
 	SetBoltStyle(false);
 	BoltEnds.Reset();
+	const bool bSplash = (ShockZaps++ % 3) == 0; // the stream zaps 10x a second: splashes on every 3rd
 	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
 	{
 		AEnemyBase* Creature = *It;
@@ -1020,7 +1052,8 @@ void AFPSCharacter::FireShock(const FWeaponSpec& Spec)
 		{
 			BoltEnds.Add(Target);
 		}
-		if (AShotEffects* Fx = Effects())
+		AShotEffects* Fx = bSplash ? Effects() : nullptr;
+		if (Fx)
 		{
 			FImpactInfo Zap;
 			Zap.Kind = EImpactKind::Blood;
@@ -1041,7 +1074,7 @@ void AFPSCharacter::FireShock(const FWeaponSpec& Spec)
 		FHitResult Hit;
 		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + Dir * Reach, ECC_Visibility, Params);
 		BoltEnds.Add(bHit ? Hit.ImpactPoint : Start + Dir * Reach);
-		if (bHit)
+		if (bHit && bSplash)
 		{
 			if (AShotEffects* Fx = Effects())
 			{

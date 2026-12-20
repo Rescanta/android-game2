@@ -13,7 +13,7 @@
 namespace GameInfo
 {
 	/** Distinct level templates in normal mode (levels 8+ share level 8's enemy composition). */
-	constexpr int32 NumDistinctLevels = 8;
+	constexpr int32 NumDistinctLevels = 9;
 
 	struct FWaveInfoRow
 	{

@@ -670,8 +670,8 @@ void ALakeWorld::Build()
 	}
 	if (Terrain.bArena)
 	{
+		// Survival: no grass at all, the field is a plain grey floor (BuildTerrain picks the material).
 		BuildTerrain();
-		BuildGrassRing();
 		BuildArena();
 		bBuilt = true;
 		if (CurrentStage != INDEX_NONE)
@@ -715,6 +715,21 @@ void ALakeWorld::Build()
 }
 
 // ------------------------------------------------------------------ terrain & water
+
+UMaterialInterface* ALakeWorld::ArenaFloorMaterial()
+{
+	// Plain lit grey, like an empty editor floor: the engine's basic shape material (cooked with the basic shapes).
+	if (!ArenaFloorMat)
+	{
+		if (UMaterialInterface* Basic = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+		{
+			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Basic, this);
+			D->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.32f, 0.32f, 0.32f));
+			ArenaFloorMat = D;
+		}
+	}
+	return ArenaFloorMat ? ArenaFloorMat.Get() : MatTerrain.Get();
+}
 
 void ALakeWorld::BuildTerrain()
 {
@@ -806,7 +821,7 @@ void ALakeWorld::BuildTerrain()
 			Mesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
 			Mesh->SetMobility(EComponentMobility::Static);
 			Mesh->CreateMeshSection(0, Verts, Tris, Normals, UVs, VColors, TArray<FProcMeshTangent>(), true);
-			Mesh->SetMaterial(0, MatTerrain);
+			Mesh->SetMaterial(0, Terrain.bArena ? ArenaFloorMaterial() : MatTerrain.Get());
 			Mesh->RegisterComponent();
 			Generated.Add(Mesh);
 		}

@@ -45,3 +45,52 @@ bool FAllySoldierTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("no friendly-fire guard: the player can hurt him"), const_cast<AAllySoldier*>(Ally)->TakeDamage(50.f, FDamageEvent(), nullptr, nullptr), 50.f);
 	return true;
 }
+
+#include "Ally/AllyLook.h"
+#include "Engine/SkeletalMesh.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAllyLookTest, "AndroidGame2.Ally.Look", AllyTestsLocal::Flags)
+bool FAllyLookTest::RunTest(const FString& Parameters)
+{
+	// The Meshy allies hardly take the sun's light; their colour is self-lit, dimmed at night like the unlit grass.
+	TestTrue(TEXT("little of the colour is sunlit"), AllyLook::LitShare <= 0.2f);
+	TestTrue(TEXT("no shiny highlight"), AllyLook::Roughness >= 1.f);
+	const float DayLight = AllyLook::GlowFor(1.f) * AllyLook::LitShare;
+	TestTrue(TEXT("by day the self-light gives most of the colour, not overbright"), DayLight > 0.6f && DayLight <= 1.f);
+	TestTrue(TEXT("dark at night"), AllyLook::GlowFor(0.07f) < AllyLook::GlowFor(1.f) * 0.1f);
+	// The machine gunner is the user's Meshy model (tools/build-models.sh).
+	TestNotNull(TEXT("SK_Gunner imported"), LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Models/Gunner/SK_Gunner.SK_Gunner")));
+	TestNotNull(TEXT("MI_Gunner imported"), LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Models/Gunner/MI_Gunner.MI_Gunner")));
+	return true;
+}
+
+#include "Ally/FighterRules.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFighterIdleTest, "AndroidGame2.Ally.FighterIdle", AllyTestsLocal::Flags)
+bool FFighterIdleTest::RunTest(const FString& Parameters)
+{
+	// Standing about he is never frozen: he breathes, glances round and now and then turns to look elsewhere.
+	FFighterIdle I;
+	int32 Turns = 0;
+	float MinHead = 0.f, MaxHead = 0.f, MinBreath = 0.f, MaxBreath = 0.f;
+	for (float T = 0.f; T < 60.f; T += 0.05f)
+	{
+		I.Tick(0.05f, true);
+		const float Turn = I.TakeTurn();
+		if (Turn != 0.f)
+		{
+			++Turns;
+			TestTrue(TEXT("turns are moderate"), FMath::Abs(Turn) <= FFighterIdle::MaxBodyTurn);
+		}
+		MinHead = FMath::Min(MinHead, I.HeadYaw);
+		MaxHead = FMath::Max(MaxHead, I.HeadYaw);
+		MinBreath = FMath::Min(MinBreath, I.Breath());
+		MaxBreath = FMath::Max(MaxBreath, I.Breath());
+	}
+	TestTrue(TEXT("turns round a few times a minute"), Turns >= 2 && Turns <= 10);
+	TestTrue(TEXT("glances with the head"), MaxHead - MinHead > 15.f && FMath::Abs(MinHead) <= FFighterIdle::MaxHeadYaw && MaxHead <= FFighterIdle::MaxHeadYaw);
+	TestTrue(TEXT("breathes"), MaxBreath > 0.9f && MinBreath < -0.9f);
+	I.Tick(0.05f, false);
+	TestEqual(TEXT("no turns while busy"), I.TakeTurn(), 0.f);
+	return true;
+}

@@ -18,7 +18,7 @@ namespace AllyRules
 	constexpr float RunBeyondM = 14.f;
 	/** Left this far behind (or fallen in the lake) he catches up in one jump, to a spot next to the player. */
 	constexpr float CatchUpM = 60.f;
-	/** Shooting: enemies he can see within this range, one shot every FireInterval s, Damage each (headshots x2). */
+	/** Shooting: enemies he can see within this range, one shot every FireInterval s, Damage each (headshots x2.5). */
 	constexpr float RangeM = 45.f;
 	constexpr float FireInterval = 0.45f;
 	constexpr float Damage = 34.f;

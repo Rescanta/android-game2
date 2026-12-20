@@ -3,6 +3,8 @@
 #include "World/RuinsLayout.h"
 #include "Game/GameInfo.h"
 #include "Game/SurvivalRules.h"
+#include "Game/SurvivalMaps.h"
+#include "Engine/Texture2D.h"
 #include "Enemy/EnemyBase.h"
 #include "Enemy/EnemyCreature.h"
 #include "World/LakeWorld.h"
@@ -318,8 +320,8 @@ void AFPSHUD::DrawGame()
 			const int32 Level = GM ? GM->GetDayClock().Day : (GS ? GS->Level : 1);
 			const int32 Kills = GM ? GM->GetKills() : (GS ? GS->Kills : 0);
 			const int32 Best = GM ? GM->GetMultiBest() : (GS ? GS->BestKills : 0);
-			Text(FString::Printf(TEXT("Level %d   -   kills together: %d   -   record: %d"), Level, Kills, FMath::Max(Best, Kills)), FVector2D(W * 0.5f, H * 0.25f), 1.3f, White);
-			Text(bOver ? FString(TEXT("GAME OVER - both of you fell")) : FString(TEXT("Your partner fights on: you come back at the next level")),
+			Text(FString::Printf(TEXT("Wave %d   -   kills together: %d   -   record: %d"), Level, Kills, FMath::Max(Best, Kills)), FVector2D(W * 0.5f, H * 0.25f), 1.3f, White);
+			Text(bOver ? FString(TEXT("GAME OVER - both of you fell")) : FString(TEXT("Your partner fights on: you come back at the next wave")),
 				FVector2D(W * 0.5f, H * 0.32f), 1.2f, bOver ? FLinearColor(1.f, 0.4f, 0.3f) : FLinearColor(0.6f, 0.85f, 1.f));
 			if (!bOver)
 			{
@@ -375,7 +377,7 @@ void AFPSHUD::DrawGame()
 			}
 			else
 			{
-				Text(FString::Printf(TEXT("Level %d   -   score %d   -   creatures defeated: %d"), GM->GetDayClock().Day, GM->GetScore(), GM->GetKills()),
+				Text(FString::Printf(TEXT("%s %d   -   score %d   -   creatures defeated: %d"), GM->IsSurvival() ? TEXT("Wave") : TEXT("Level"), GM->GetDayClock().Day, GM->GetScore(), GM->GetKills()),
 					FVector2D(W * 0.5f, H * 0.25f), 1.3f, White);
 			}
 			if (GM->IsNewHighscore())
@@ -459,6 +461,10 @@ void AFPSHUD::DrawGame()
 				continue; // behind the camera
 			}
 			OutlinedText(Popup.Label(), FVector2D(S.X, S.Y), 1.f, FLinearColor(1.f, 0.85f, 0.1f, Popup.Alpha()), FLinearColor(0.f, 0.f, 0.f, 0.8f * Popup.Alpha()));
+			if (Popup.bHeadshot)
+			{
+				OutlinedText(Rewards::FKillPopup::HeadshotLabel(), FVector2D(S.X, S.Y - 38.f * UIScale), 1.3f, FLinearColor(1.f, 0.15f, 0.1f, Popup.Alpha()), FLinearColor(0.f, 0.f, 0.f, 0.8f * Popup.Alpha()));
+			}
 		}
 	}
 
@@ -725,7 +731,7 @@ void AFPSHUD::DrawMenu()
 	case EMenuScreen::Shop: DrawShop(); return;
 	case EMenuScreen::Load: DrawLoad(); return;
 	case EMenuScreen::Save:
-		DrawTextEntry(FString::Printf(TEXT("SAVE GAME  -  LEVEL %d"), GM ? (bDayEnd ? GM->GetDayClock().Day + 1 : GM->GetDayClock().Day) : 1),
+		DrawTextEntry(FString::Printf(TEXT("SAVE GAME  -  %s %d"), GM && GM->IsSurvival() ? TEXT("WAVE") : TEXT("LEVEL"), GM ? (bDayEnd ? GM->GetDayClock().Day + 1 : GM->GetDayClock().Day) : 1),
 			TEXT("Type a name for this save"));
 		return;
 	case EMenuScreen::Codes:
@@ -738,6 +744,7 @@ void AFPSHUD::DrawMenu()
 	case EMenuScreen::JoinIp:
 		DrawTextEntry(TEXT("JOIN A GAME"), TEXT("The host's IP address, like 192.168.1.23"));
 		return;
+	case EMenuScreen::SurvivalMaps: DrawSurvivalMaps(); return;
 	default:
 		break;
 	}
@@ -777,7 +784,7 @@ void AFPSHUD::DrawMenu()
 		if (GS->bGameOver)
 		{
 			Text(TEXT("GAME OVER"), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(0.9f, 0.1f, 0.05f));
-			Text(FString::Printf(TEXT("Level %d   -   kills together: %d"), GS->Level, GS->Kills), FVector2D(W * 0.5f, H * 0.2f), 1.4f, White);
+			Text(FString::Printf(TEXT("Wave %d   -   kills together: %d"), GS->Level, GS->Kills), FVector2D(W * 0.5f, H * 0.2f), 1.4f, White);
 			Text(TEXT("The host can start another game: join it again from the main menu"), FVector2D(W * 0.5f, H * 0.27f), 0.9f, White);
 			Column(H * 0.42f, 96.f, { { EMenuButton::Exit, TEXT("MAIN MENU") }, { EMenuButton::Quit, TEXT("QUIT") } });
 		}
@@ -867,14 +874,14 @@ void AFPSHUD::DrawMenu()
 	if (bDayEnd)
 	{
 		const AFPSCharacter* C = Cast<AFPSCharacter>(GetOwningPawn());
-		Text(FString::Printf(TEXT("LEVEL %d BEATEN"), GM->GetDayClock().Day), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
+		Text((GM->IsSurvival() ? FString::Printf(TEXT("WAVE %d CLEARED"), GM->GetDayClock().Day) : FString::Printf(TEXT("LEVEL %d BEATEN"), GM->GetDayClock().Day)), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
 		if (GM->IsNewHighscore())
 		{
 			OutlinedText(TEXT("NEW HIGHSCORE!"), FVector2D(W * 0.82f, H * 0.08f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
 		}
-		Text(FString::Printf(TEXT("%d \u20AC   -   score %d   -   %d health (+40%% healed)   -   %d creatures defeated"), GM->GetEuros(), GM->GetScore(),
-			C ? FMath::CeilToInt(C->GetHealth()) : 0, GM->GetKills()), FVector2D(W * 0.5f, H * 0.16f), 1.05f, White);
-		Column(H * 0.24f, 96.f, { { EMenuButton::NextDay, TEXT("NEXT LEVEL") }, { EMenuButton::Shop, TEXT("SHOP") }, { EMenuButton::Save, TEXT("SAVE") },
+		Text(FString::Printf(TEXT("%d \u20AC   -   score %d   -   %d health (+%d%% healed)   -   %d creatures defeated"), GM->GetEuros(), GM->GetScore(),
+			C ? FMath::CeilToInt(C->GetHealth()) : 0, GM->IsSurvival() ? FMath::RoundToInt(SurvivalRules::HealAfterWave * 100.f) : 40, GM->GetKills()), FVector2D(W * 0.5f, H * 0.16f), 1.05f, White);
+		Column(H * 0.24f, 96.f, { { EMenuButton::NextDay, GM->IsSurvival() ? TEXT("NEXT WAVE") : TEXT("NEXT LEVEL") }, { EMenuButton::Shop, TEXT("SHOP") }, { EMenuButton::Save, TEXT("SAVE") },
 			{ EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Codes, TEXT("CODES") }, { EMenuButton::Exit, TEXT("EXIT") } });
 		DrawNotice(H * 0.93f);
 		return;
@@ -919,7 +926,7 @@ void AFPSHUD::DrawMenu()
 	const FHighscore Best = GM ? GM->GetHighscore() : FHighscore();
 	OutlinedText(Best.IsSet() ? FString::Printf(TEXT("HIGHSCORE: %d"), Best.Score) : FString(TEXT("HIGHSCORE: -")),
 		FVector2D(W * 0.5f, H * 0.17f), 1.9f, FLinearColor(1.f, 0.85f, 0.15f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
-	Text(FString::Printf(TEXT("SURVIVAL: %d   |   MULTI: %d   |   SURVIVAL 2: %d   |   CASTLE: %d kills / W%d"),
+	Text(FString::Printf(TEXT("SURVIVAL FOG: %d   |   MULTI: %d   |   SURVIVAL RUINS: %d   |   CASTLE: %d kills / W%d"),
 			GM ? GM->GetSurvivalBest() : 0,
 			GM ? GM->GetMultiBest() : 0,
 			GM ? GM->GetSurvival2Best() : 0,
@@ -939,10 +946,12 @@ void AFPSHUD::DrawMenu()
 		AddButton(First, TEXT("NEW GAME"), EMenuButton::NewGame, 0, true);
 		AddButton(FBox2D(FVector2D(X0 + HalfW + Gap, Top), FVector2D(X0 + Size.X, Top + Size.Y)), TEXT("MULTIPLAYER"), EMenuButton::Multi, 0, false, true, 1.2f);
 		NewGameRect = First;
-		SplitRow(Top + Step, RowH, EMenuButton::Survival, TEXT("SURVIVAL"), EMenuButton::Survival2, TEXT("SURVIVAL 2"));
-		SplitRow(Top + 2.f * Step, RowH, EMenuButton::CastleSurvival, TEXT("CASTLE SURVIVAL"), EMenuButton::TestMode, TEXT("TEST"), 1.05f, 1.5f);
-		SplitRow(Top + 3.f * Step, RowH, EMenuButton::Load, TEXT("LOAD"), EMenuButton::Info, TEXT("INFO"));
-		SplitRow(Top + 4.f * Step, RowH, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Quit, TEXT("QUIT"));
+		// SURVIVAL opens the map choice (FOG field / RUINS arena), so there is no separate SURVIVAL 2 button.
+		SplitRow(Top + Step, RowH, EMenuButton::SurvivalMaps, TEXT("SURVIVAL"), EMenuButton::CastleSurvival, TEXT("CASTLE SURVIVAL"), 1.5f, 1.05f);
+		SplitRow(Top + 2.f * Step, RowH, EMenuButton::TestMode, TEXT("TEST"), EMenuButton::Load, TEXT("LOAD"));
+		SplitRow(Top + 3.f * Step, RowH, EMenuButton::Info, TEXT("INFO"), EMenuButton::Settings, TEXT("SETTINGS"));
+		const FBox2D QuitRect(FVector2D(X0, Top + 4.f * Step), FVector2D(X0 + Size.X, Top + 4.f * Step + Size.Y));
+		AddButton(QuitRect, TEXT("QUIT"), EMenuButton::Quit, 0, false, true, 1.5f);
 	}
 	DrawNotice(H * 0.92f);
 	// How much space the game takes on the phone: red, twice the size of the newest-feature line (1.5),
@@ -977,6 +986,65 @@ void AFPSHUD::DrawMenu()
 		OutlinedText(L.What, FVector2D(CodesX, CodeY + LineH), CodeScale, FLinearColor::White, CodeOutline);
 		CodeY += LineH * 2.2f;
 	}
+}
+
+void AFPSHUD::DrawSurvivalMaps()
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	const float S = UIScale;
+	Text(TEXT("SURVIVAL"), FVector2D(W * 0.5f, H * 0.07f), 2.6f, FLinearColor(0.95f, 0.92f, 0.8f));
+	Text(TEXT("Choose a map"), FVector2D(W * 0.5f, H * 0.14f), 1.1f, FLinearColor(1.f, 1.f, 1.f, 0.85f));
+	if (MapPictures.Num() != SurvivalMaps::Num)
+	{
+		MapPictures.SetNum(SurvivalMaps::Num);
+		for (int32 i = 0; i < SurvivalMaps::Num; ++i)
+		{
+			MapPictures[i] = LoadObject<UTexture2D>(nullptr, SurvivalMaps::Get(SurvivalMaps::EMap(i)).Texture, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		}
+	}
+	// Two cards side by side: the picture (16:9) with the name and the record under it; the whole card is the button.
+	const float Gap = 60.f * S;
+	const float CardW = FMath::Min(760.f * S, (W - 3.f * Gap) * 0.5f);
+	const float PicH = CardW * 9.f / 16.f;
+	const float TextH = 190.f * S;
+	const float CardH = PicH + TextH;
+	const float Top = FMath::Max(H * 0.19f, (H - CardH) * 0.5f - 40.f * S);
+	for (int32 i = 0; i < SurvivalMaps::Num; ++i)
+	{
+		const SurvivalMaps::EMap Map = SurvivalMaps::EMap(i);
+		const float X = W * 0.5f + (i == 0 ? -Gap * 0.5f - CardW : Gap * 0.5f);
+		const FBox2D Card(FVector2D(X, Top), FVector2D(X + CardW, Top + CardH));
+		MenuButtons.Add({ Card, EMenuButton::Survival, i });
+		FCanvasTileItem Back(Card.Min, Card.GetSize(), FLinearColor(0.08f, 0.09f, 0.08f, 0.85f));
+		Back.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Back);
+		const FVector2D PicPos(X + 12.f * S, Top + 12.f * S);
+		const FVector2D PicSize(CardW - 24.f * S, PicH - 24.f * S);
+		if (UTexture2D* Pic = MapPictures[i]; Pic && Pic->GetResource())
+		{
+			FCanvasTileItem Tile(PicPos, Pic->GetResource(), PicSize, FLinearColor::White);
+			Tile.BlendMode = SE_BLEND_Opaque;
+			Canvas->DrawItem(Tile);
+		}
+		else
+		{
+			FCanvasTileItem Tile(PicPos, PicSize, FLinearColor(0.25f, 0.27f, 0.28f, 1.f));
+			Canvas->DrawItem(Tile);
+		}
+		const int32 Best = !GM ? 0 : Map == SurvivalMaps::EMap::Fog ? GM->GetSurvivalBest() : GM->GetSurvival2Best();
+		const SurvivalMaps::FInfo& Info = SurvivalMaps::Get(Map);
+		Text(Info.Name, FVector2D(X + CardW * 0.5f, Top + PicH + 55.f * S), 2.2f, FLinearColor(1.f, 0.85f, 0.35f));
+		OutlinedText(SurvivalMaps::RecordLine(Best), FVector2D(X + CardW * 0.5f, Top + PicH + 140.f * S), 1.25f,
+			FLinearColor::White, FLinearColor(0.f, 0.f, 0.f, 0.9f));
+		FCanvasBoxItem Border(Card.Min, Card.GetSize());
+		Border.SetColor(FLinearColor(1.f, 1.f, 1.f, 0.8f));
+		Border.LineThickness = 3.f;
+		Canvas->DrawItem(Border);
+	}
+	const FVector2D Size(420.f * S, 100.f * S);
+	const FVector2D P(W * 0.5f - Size.X * 0.5f, FMath::Min(Top + CardH + 40.f * S, H - Size.Y - 20.f * S));
+	AddButton(FBox2D(P, P + Size), TEXT("BACK"), EMenuButton::Back, 0, false);
 }
 
 void AFPSHUD::DrawShop()
@@ -1318,14 +1386,14 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 		return;
 	}
 	// "Level 1" in big black letters at the top, how many of its enemies are killed under it (no timer).
-	OutlinedText(FString::Printf(TEXT("Level %d"), Day.Day), FVector2D(W * 0.5f, 50.f * UIScale), 2.4f, FLinearColor(0.f, 0.f, 0.f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.55f));
+	OutlinedText(FString::Printf(TEXT("%s %d"), GM->IsSurvival() ? TEXT("Wave") : TEXT("Level"), Day.Day), FVector2D(W * 0.5f, 50.f * UIScale), 2.4f, FLinearColor(0.f, 0.f, 0.f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.55f));
 	if (GM->IsSurvival())
 	{
 		// No clock: the kills so far (the survival highscore) instead.
 		OutlinedText(FString::Printf(TEXT("KILLS: %d"), GM->GetKills()), FVector2D(W * 0.5f, 122.f * UIScale), 1.7f, FLinearColor(1.f, 0.85f, 0.15f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 		if (GM->IsWaveCleared())
 		{
-			Text(SurvivalRules::ShopAfter(Day.Day) && !GM->IsMulti() ? FString::Printf(TEXT("LEVEL %d CLEARED - SHOP!"), Day.Day) : FString::Printf(TEXT("LEVEL %d CLEARED"), Day.Day),
+			Text(SurvivalRules::ShopAfter(Day.Day) && !GM->IsMulti() ? FString::Printf(TEXT("WAVE %d CLEARED - SHOP!"), Day.Day) : FString::Printf(TEXT("WAVE %d CLEARED"), Day.Day),
 				FVector2D(W * 0.5f, H * 0.24f), 2.f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
 		}
 		return;
@@ -1369,7 +1437,7 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 	}
 	else if (LevelPlans::GunnerHelps(Plan.Level))
 	{
-		Text(TEXT("A machine gunner fights with you (this level only)"), FVector2D(W * 0.5f, H * 0.71f), 0.85f, FLinearColor(0.15f, 1.f, 0.25f, 1.f));
+		Text(TEXT("A machine gunner ally covers your back all level"), FVector2D(W * 0.5f, H * 0.71f), 0.85f, FLinearColor(0.15f, 1.f, 0.25f, 1.f));
 	}
 	else if (Plan.bFighter)
 	{
@@ -1571,12 +1639,21 @@ void AFPSHUD::DrawSettings()
 		Slider(Track, Value, bEnabled);
 		Text(ValueText, FVector2D(TrackX1 + 110.f * UIScale, Y), 1.5f, bEnabled ? White : FLinearColor(0.7f, 0.7f, 0.7f, 1.f));
 	};
-	Row(H * 0.3f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
-	Row(H * 0.45f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
-	Row(H * 0.6f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
+	Row(H * 0.27f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
+	Row(H * 0.4f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
+	Row(H * 0.53f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
+	{
+		// Auto fire: no slider, the toggle and what it means.
+		const float Y = H * 0.66f;
+		Text(TEXT("AUTO FIRE"), FVector2D(LabelX, Y - 26.f * UIScale), 1.5f, White, false);
+		const FVector2D P(W * 0.5f - 360.f * UIScale, Y - ToggleSize.Y * 0.5f);
+		AddButton(FBox2D(P, P + ToggleSize), S.bAutoFire ? TEXT("ON") : TEXT("OFF"), EMenuButton::AutoFireToggle, 0, S.bAutoFire);
+		Text(S.bAutoFire ? TEXT("fires by itself when the aim is on an enemy") : TEXT("fires only when you press FIRE"),
+			FVector2D(TrackX0, Y - 18.f * UIScale), 1.2f, White, false);
+	}
 
 	const FVector2D Size(620.f * UIScale, 112.f * UIScale);
-	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.74f);
+	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.78f);
 	const FBox2D BackRect(Pos, Pos + Size);
 	AddButton(BackRect, TEXT("BACK"), EMenuButton::Back, 0, true);
 	NewGameRect = BackRect;
@@ -2003,15 +2080,16 @@ void AFPSHUD::DrawInfo()
 	if (InfoTab == EInfoTab::Waves)
 	{
 		InfoLevel = FMath::Clamp(InfoLevel, 1, GameInfo::NumDistinctLevels);
-		// Level selector buttons: L1 .. L8+.
+		// Level selector buttons: L1 .. L9+.
 		const float LBtnGap = 12.f * S;
-		const float LBtnW = (TableW - 7.f * LBtnGap) / 8.f;
+		const float NBtn = float(GameInfo::NumDistinctLevels);
+		const float LBtnW = (TableW - (NBtn - 1.f) * LBtnGap) / NBtn;
 		const float LBtnY = H * 0.19f;
 		const float LBtnH = 96.f * S;
 		for (int32 L = 1; L <= GameInfo::NumDistinctLevels; ++L)
 		{
 			const float LX = X0 + (L - 1) * (LBtnW + LBtnGap);
-			const FString Lbl = L == GameInfo::NumDistinctLevels ? FString(TEXT("L8+")) : FString::Printf(TEXT("L%d"), L);
+			const FString Lbl = L == GameInfo::NumDistinctLevels ? FString::Printf(TEXT("L%d+"), L) : FString::Printf(TEXT("L%d"), L);
 			AddButton(FBox2D(FVector2D(LX, LBtnY), FVector2D(LX + LBtnW, LBtnY + LBtnH)), Lbl, EMenuButton::InfoLevel, L, InfoLevel == L, true, 1.3f);
 		}
 
@@ -2212,7 +2290,7 @@ void AFPSHUD::DrawMultiScreen()
 	Text(TEXT("SURVIVAL MULTIPLAYER"), FVector2D(W * 0.5f, H * 0.08f), 2.4f, FLinearColor(1.f, 0.85f, 0.35f));
 	Text(TEXT("Two phones on the same Wi-Fi: one HOSTS, the other JOINS with the host's IP address."), FVector2D(W * 0.5f, H * 0.16f), 1.f, White);
 	Text(TEXT("Survival waves on a plain square. Both have a pistol (never runs out), a knife and a shotgun."), FVector2D(W * 0.5f, H * 0.21f), 0.85f, White);
-	Text(TEXT("No shop. A fallen player comes back at the next level; when both fall, it is over."), FVector2D(W * 0.5f, H * 0.25f), 0.85f, White);
+	Text(TEXT("No shop. A fallen player comes back at the next wave; when both fall, it is over."), FVector2D(W * 0.5f, H * 0.25f), 0.85f, White);
 	const FString Ip = GetLocalIp();
 	OutlinedText(Ip.IsEmpty() ? FString(TEXT("This phone's IP: (no Wi-Fi?)")) : FString::Printf(TEXT("This phone's IP:  %s"), *Ip),
 		FVector2D(W * 0.5f, H * 0.32f), 1.5f, FLinearColor(0.45f, 1.f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
@@ -2240,11 +2318,11 @@ void AFPSHUD::DrawMultiInfo(const ALakeGameMode* GM, const AFPSCharacter* C)
 	if (!GM && !C->IsDead())
 	{
 		// The host's HUD draws these in DrawDayInfo.
-		OutlinedText(FString::Printf(TEXT("Level %d"), Level), FVector2D(W * 0.5f, 50.f * UIScale), 2.4f, FLinearColor(0.f, 0.f, 0.f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.55f));
+		OutlinedText(FString::Printf(TEXT("Wave %d"), Level), FVector2D(W * 0.5f, 50.f * UIScale), 2.4f, FLinearColor(0.f, 0.f, 0.f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.55f));
 		OutlinedText(FString::Printf(TEXT("KILLS: %d"), Kills), FVector2D(W * 0.5f, 122.f * UIScale), 1.7f, FLinearColor(1.f, 0.85f, 0.15f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 		if (GS && GS->bWaveCleared)
 		{
-			Text(FString::Printf(TEXT("LEVEL %d CLEARED"), Level), FVector2D(W * 0.5f, H * 0.24f), 2.f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
+			Text(FString::Printf(TEXT("WAVE %d CLEARED"), Level), FVector2D(W * 0.5f, H * 0.24f), 2.f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
 		}
 	}
 	if (bWaiting)
@@ -2278,7 +2356,7 @@ void AFPSHUD::DrawMultiInfo(const ALakeGameMode* GM, const AFPSCharacter* C)
 		{
 			DrawAllyBar(Other->GetActorLocation() + FVector(0, 0, 115.f), Other->GetHealth(), Other->GetMaxHealth(), TEXT("PARTNER"), Orange);
 		}
-		Text(Other->IsDead() ? FString(TEXT("PARTNER DOWN: back next level")) : FString::Printf(TEXT("PARTNER %d"), FMath::CeilToInt(Other->GetHealth())),
+		Text(Other->IsDead() ? FString(TEXT("PARTNER DOWN: back next wave")) : FString::Printf(TEXT("PARTNER %d"), FMath::CeilToInt(Other->GetHealth())),
 			FVector2D(150.f * UIScale, 240.f * UIScale), 0.85f, Other->IsDead() ? FLinearColor(1.f, 0.3f, 0.2f, 1.f) : Orange, false);
 	}
 }

@@ -1,4 +1,5 @@
 #include "Ally/AllyFighter.h"
+#include "Ally/AllyLook.h"
 #include "Ally/AllyGunner.h"
 #include "World/CinematicShadows.h"
 
@@ -126,6 +127,23 @@ bool AAllyFighter::BuildModel()
 	RunShootClip = AllyModel::Load<UAnimSequence>(TEXT("A_Shadow_RunShoot"));
 	AttackClip = AllyModel::Load<UAnimSequence>(TEXT("A_Shadow_Attack"));
 	DeathClip = AllyModel::Load<UAnimSequence>(TEXT("A_Shadow_Death"));
+	// Bones the idle look-about moves (names differ a little between rigs: first one found).
+	auto First = [&Ref = Mesh->GetRefSkeleton()](std::initializer_list<const TCHAR*> Names)
+	{
+		for (const TCHAR* N : Names)
+		{
+			const FName B = AllyModel::FindBone(Ref, N);
+			if (B != NAME_None)
+			{
+				return B;
+			}
+		}
+		return FName(NAME_None);
+	};
+	BoneHips = First({ TEXT("Hips"), TEXT("Pelvis") });
+	BoneSpine = First({ TEXT("Spine"), TEXT("Spine01"), TEXT("Spine1") });
+	BoneChest = First({ TEXT("Spine02"), TEXT("Spine2"), TEXT("Chest") });
+	BoneHead = First({ TEXT("Head") });
 
 	const FReferenceSkeleton& Ref = Mesh->GetRefSkeleton();
 	// Facing: heel -> toe in the bind pose, snapped to 90 degrees (as the creatures do).
@@ -140,7 +158,9 @@ bool AAllyFighter::BuildModel()
 	Model->SetSkeletalMeshAsset(Mesh);
 	if (UMaterialInterface* Skin = AllyModel::Load<UMaterialInterface>(TEXT("MI_Shadow")))
 	{
-		Model->SetMaterial(0, Skin);
+		// Hardly lit by the sun (no shine), self-lit instead; still casts its sun shadow.
+		UMaterialInterface* Look = AllyLook::SunProofSkin(this, Skin, GetWorld());
+		Model->SetMaterial(0, Look ? Look : Skin);
 	}
 	Model->SetRelativeLocation(FVector(0, 0, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
 	Model->SetRelativeRotation(FRotator(0.f, Yaw, 0.f));
@@ -368,6 +388,29 @@ void AAllyFighter::Tick(float DeltaSeconds)
 			}
 			AddMovementInput(Dir, 1.f);
 		}
+		// Nothing to do: look about (FFighterIdle) instead of standing frozen.
+		const bool bIdle = Brain.State == FFighterBrain::EState::Follow && !Out.bMoveToPlayer && !Out.bMoveToEnemy && GetVelocity().Size2D() < 30.f;
+		Idle.Tick(DeltaSeconds, bIdle);
+		if (!bIdle)
+		{
+			IdleFacing = NAN;
+		}
+		else
+		{
+			if (const float Turn = Idle.TakeTurn(); Turn != 0.f)
+			{
+				IdleFacing = GetActorRotation().Yaw + Turn;
+			}
+			if (!FMath::IsNaN(IdleFacing))
+			{
+				const FRotator Want(0.f, IdleFacing, 0.f);
+				SetActorRotation(FMath::RInterpConstantTo(GetActorRotation(), Want, DeltaSeconds, 70.f));
+				if (FMath::Abs(FRotator::NormalizeAxis(GetActorRotation().Yaw - IdleFacing)) < 1.f)
+				{
+					IdleFacing = NAN;
+				}
+			}
+		}
 		if (Out.bFaceEnemy && Target)
 		{
 			const FRotator Want = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation();
@@ -509,8 +552,29 @@ void AAllyFighter::Animate(float DeltaSeconds, float Speed)
 		Legs = WalkClip;
 		Rate = Speed / FighterRules::WalkSpeed;
 	}
+	const bool bTurning = !FMath::IsNaN(IdleFacing);
+	if (Speed <= 30.f && bTurning)
+	{
+		Rate = 0.45f; // turning on the spot: slow steps
+	}
 	ClipTime += DeltaSeconds * Rate;
 	ModelAnim->SetClip(Legs, ClipTime);
+	if (Speed <= 30.f && !bSwing)
+	{
+		// Standing: breathing, a slow weight shift and glances with the head (never a frozen statue).
+		const float Breath = Idle.Breath(), Sway = Idle.Sway();
+		auto Turn = [this](FName Bone, const FRotator& R)
+		{
+			if (Bone != NAME_None)
+			{
+				ModelAnim->SetRotation(Bone, R);
+			}
+		};
+		Turn(BoneSpine, FRotator(-1.8f * Breath, 0.f, 1.5f * Sway));
+		Turn(BoneChest, FRotator(-1.2f * Breath, Idle.HeadYaw * 0.25f, 0.f));
+		Turn(BoneHead, FRotator(2.f * Breath, Idle.HeadYaw * 0.75f, -1.f * Sway));
+		Turn(BoneHips, FRotator(0.f, 0.f, -2.f * Sway));
+	}
 	if (bSwing && AttackClip)
 	{
 		// The axe blow (Meshy "Attack" clip), stretched over the swing, faded in and out.

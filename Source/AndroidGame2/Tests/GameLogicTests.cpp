@@ -455,6 +455,17 @@ bool FWeaponsTest::RunTest(const FString& Parameters)
 	// Shock gun hits a wide cone; shotgun fires a spread of pellets; knife is short-range melee without ammo.
 	const FWeaponSpec& Shock = FWeaponSpec::Get(EWeapon::Shock);
 	TestTrue(TEXT("Shock is a wide cone"), Shock.IsCone() && Shock.ConeHalfAngleDegrees >= 10.f);
+	TestTrue(TEXT("Shock streams while FIRE is held"), Shock.FireInterval <= 0.12f && Shock.MagazineSize >= 40);
+	TestTrue(TEXT("Shock stream does about the old damage per second"), FMath::IsNearlyEqual(Shock.Damage / Shock.FireInterval, 34.f / 0.55f, 15.f));
+	for (const EWeapon W : { EWeapon::Pistol, EWeapon::Shock, EWeapon::Shotgun, EWeapon::Knife, EWeapon::Sniper, EWeapon::Laser, EWeapon::MachineGun })
+	{
+		TestTrue(FString::Printf(TEXT("%s can auto fire"), FWeaponSpec::Get(W).Name), FWeaponSpec::Get(W).CanAutoFire());
+	}
+	for (const EWeapon W : { EWeapon::Blaster, EWeapon::WallGun, EWeapon::Rocket, EWeapon::C4, EWeapon::Grenade, EWeapon::Dynamite })
+	{
+		TestFalse(FString::Printf(TEXT("%s never auto fires"), FWeaponSpec::Get(W).Name), FWeaponSpec::Get(W).CanAutoFire());
+	}
+	TestEqual(TEXT("Knife auto fires only within reach"), FWeaponSpec::Get(EWeapon::Knife).AutoFireRangeCm(), FWeaponSpec::Get(EWeapon::Knife).RangeCm);
 	const FWeaponSpec& Shotgun = FWeaponSpec::Get(EWeapon::Shotgun);
 	TestTrue(TEXT("Shotgun pellets spread"), Shotgun.Pellets > 1 && Shotgun.SpreadDegrees > 0.f);
 	TestTrue(TEXT("Shotgun out-damages a pistol shot up close"), Shotgun.Pellets * Shotgun.Damage > FWeaponSpec::Get(EWeapon::Pistol).Damage * 2.f);

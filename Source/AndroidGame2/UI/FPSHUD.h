@@ -19,6 +19,7 @@ enum class EMenuButton : uint8
 	Exit,         // back to the main menu
 	SoundToggle,  // settings: sounds on/off
 	MusicToggle,  // settings: music on/off
+	AutoFireToggle, // settings: auto fire on the aim / only with the FIRE button
 	NextDay,      // end of day: next day
 	Shop,         // end of day: the shop
 	Codes,        // opens CODES (code entry)
@@ -35,8 +36,8 @@ enum class EMenuButton : uint8
 	BriefingContinue, // before a level: CONTINUE starts it
 	HireAlly,     // shop: the soldier for the next level
 	ShopMagazine, // shop: one magazine for the selected gun
-	Survival,     // main menu: a survival game
-	Survival2,    // main menu: Survival 2 (shattered ruined arena from reference video)
+	Survival,     // survival map screen: Index = SurvivalMaps::EMap (FOG field / RUINS arena)
+	SurvivalMaps, // main menu: SURVIVAL opens the map choice
 	CastleSurvival, // main menu: 3D castle survival map
 	TestMode,     // main menu / pause / end: open Test enemy setup
 	TestMinus10,  // Test setup: Index = enemy option (-10)
@@ -57,7 +58,7 @@ enum class EMenuButton : uint8
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, Multi, JoinIp };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
 
@@ -117,6 +118,8 @@ private:
 	void DrawTestCount();
 	void DrawInfo();
 	void DrawLoad();
+	/** SURVIVAL: choose the map (picture + record per map). */
+	void DrawSurvivalMaps();
 	void DrawNotice(float Y);
 	void DrawDayInfo(const class ALakeGameMode* GM);
 	/** SURVIVAL MULTIPLAYER: level / kills on the joined phone, waiting for player 2, the partner's health bar. */
@@ -173,4 +176,6 @@ private:
 	double NoticeTime = -100.0;
 	float UIScale = 1.f;
 	FFpsCounter FpsCounter;
+	/** The survival map pictures (loaded on first use; null if missing = a plain dark card). */
+	UPROPERTY(Transient) TArray<TObjectPtr<class UTexture2D>> MapPictures;
 };

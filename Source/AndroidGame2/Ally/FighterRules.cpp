@@ -94,3 +94,28 @@ FFighterBrain::FOutput FFighterBrain::Update(float DeltaSeconds, const FInput& I
 	}
 	return Out;
 }
+
+void FFighterIdle::Tick(float DeltaSeconds, bool bIdle)
+{
+	Time += DeltaSeconds;
+	if (!bIdle)
+	{
+		NextLook = FMath::Max(NextLook, 1.5f);
+		HeadTarget = 0.f;
+	}
+	else if ((NextLook -= DeltaSeconds) <= 0.f)
+	{
+		NextLook = Rng.FRandRange(MinLookGap, MaxLookGap);
+		// Mostly a glance with the head; now and then he turns round to look elsewhere.
+		if (Rng.FRand() < 0.35f)
+		{
+			TurnRequest = Rng.FRandRange(25.f, MaxBodyTurn) * (Rng.FRand() < 0.5f ? -1.f : 1.f);
+			HeadTarget = 0.f;
+		}
+		else
+		{
+			HeadTarget = Rng.FRandRange(-MaxHeadYaw, MaxHeadYaw);
+		}
+	}
+	HeadYaw = FMath::FInterpTo(HeadYaw, HeadTarget, DeltaSeconds, 2.5f);
+}

@@ -5,7 +5,7 @@ const FWeaponSpec& FWeaponSpec::Get(EWeapon Weapon)
 	static const FWeaponSpec Specs[int32(EWeapon::Count)] = {
 		// Name        Mag  Interval Reload Damage Pellets Spread Range    Cone  AimFov Scope Blast r/dmg Kick Wall Total Speed Fuse
 		{ TEXT("PISTOL"),  12, 0.22f, 1.2f,  40.f, 1, 0.f,  15000.f, 0.f,  60.f, false },
-		{ TEXT("SHOCK"),    8, 0.55f, 1.8f,  34.f, 1, 0.f,   2600.f, 17.f, 65.f, false },
+		{ TEXT("SHOCK"),   60, 0.1f,  1.8f,   7.f, 1, 0.f,   2600.f, 17.f, 65.f, false, 0.f, 0.f, 0.f, false, 600 },
 		{ TEXT("SHOTGUN"),  6, 0.85f, 2.2f,  16.f, 9, 6.5f,  4000.f, 0.f,  65.f, false, 0.f, 0.f, 0.f, false, 120 },
 		{ TEXT("KNIFE"),    0, 0.45f, 0.f,   75.f, 1, 0.f,    230.f, 0.f,   0.f, false },
 		{ TEXT("SNIPER"),   5, 1.2f,  2.6f, 160.f, 1, 0.f,  40000.f, 0.f,  16.f, true, 0.f, 0.f, 0.f, false, 120 },

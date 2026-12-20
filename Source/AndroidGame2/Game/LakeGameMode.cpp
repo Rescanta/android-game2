@@ -736,10 +736,10 @@ void ALakeGameMode::EndDay()
 	MatchState = ELakeMatchState::DayEnd;
 	SpawnQueue.Reset();
 	SetGunner(false);
-	// A level beaten: 40% of the max health back.
+	// A level beaten: 40% of the max health back (a survival wave: 5%).
 	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
-		Player->Heal(Player->GetMaxHealth() * 0.4f);
+		Player->Heal(Player->GetMaxHealth() * (bSurvival ? SurvivalRules::HealAfterWave : 0.4f));
 	}
 	UE_LOG(LogLakeGame, Log, TEXT("Level %d beaten (%d EUR, score %d)"), DayClock.Day, Euros, Score);
 	if (bSurvival)
@@ -1196,6 +1196,8 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	{
 		SpawnQueue.Append(Waves.Current()->Units);
 		SpawnDelay = 0.f;
+		// The machine gunner helps all level on every 3rd level (back again for the next wave if he fell).
+		SetGunner(LevelPlans::GunnerHelps(DayClock.Day));
 		UE_LOG(LogLakeGame, Log, TEXT("Level %d wave %d/%d%s: %d enemies"), DayClock.Day, Waves.Wave + 1, Waves.Plan.Waves.Num(),
 			Waves.IsBigWave() ? TEXT(" (BIG)") : TEXT(""), Waves.Current()->Enemies());
 	}
@@ -1344,6 +1346,7 @@ void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 	{
 		Rewards::FKillPopup Popup;
 		Popup.Euros = Rewards::EurosPerKill;
+		Popup.bHeadshot = Enemy->bKilledByHeadshot;
 		const UCapsuleComponent* Capsule = Enemy->GetCapsuleComponent();
 		Popup.Where = Enemy->GetActorLocation() + FVector(0, 0, Capsule ? Capsule->GetScaledCapsuleHalfHeight() + 40.f : 120.f);
 		KillPopups.Add(Popup);
@@ -1428,7 +1431,15 @@ void ALakeGameMode::TickSurvival(float DeltaSeconds)
 	}
 	if (SurvivalRules::ShopAfter(DayClock.Day))
 	{
-		EndDay(); // NEXT LEVEL / SHOP / SAVE / LOAD / CODES / EXIT
+		EndDay(); // NEXT WAVE / SHOP / SAVE / LOAD / CODES / EXIT, with the shop open on top
+		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			if (AFPSHUD* HUD = It->Get()->GetHUD<AFPSHUD>())
+			{
+				HUD->ShopTab = EShopTab::Buy;
+				HUD->SetScreen(EMenuScreen::Shop);
+			}
+		}
 		return;
 	}
 	DayClock.StartDay(DayClock.Day + 1);
@@ -1462,7 +1473,8 @@ void ALakeGameMode::SpawnSurvivalGroup(int32 Level)
 		Centre = N > 0 ? Sum / N : Centre;
 	}
 	const FVector Origin = Lake->GetActorLocation();
-	for (const FVector2D& XY : SurvivalRules::GroupSpawn(FVector2D(Centre - Origin) / 100.f, Rng))
+	const FVector2D Forward(Player->GetControlRotation().Vector());
+	for (const FVector2D& XY : SurvivalRules::GroupSpawn(FVector2D(Centre - Origin) / 100.f, Forward, Rng))
 	{
 		FVector Location(Origin.X + XY.X * 100.f, Origin.Y + XY.Y * 100.f, Lake->GetGroundZ(FVector2D(Origin) + XY * 100.f));
 		const FRotator Facing = (Centre - Location).GetSafeNormal2D().Rotation();
@@ -1509,7 +1521,7 @@ void ALakeGameMode::TickMulti(float DeltaSeconds)
 		}
 		bMultiWaiting = false;
 		SpawnSurvivalGroup(DayClock.Day);
-		UE_LOG(LogLakeGame, Log, TEXT("Multiplayer level %d: %d enemies, %d players"), DayClock.Day, GetAliveEnemies(), GetNumPlayers());
+		UE_LOG(LogLakeGame, Log, TEXT("Multiplayer wave %d: %d enemies, %d players"), DayClock.Day, GetAliveEnemies(), GetNumPlayers());
 		return;
 	}
 	if (GetAliveEnemies() > 0)
@@ -1526,7 +1538,6 @@ void ALakeGameMode::TickMulti(float DeltaSeconds)
 
 void ALakeGameMode::MultiNextLevel()
 {
-	const bool bHeal = SurvivalRules::ShopAfter(DayClock.Day); // where the shop would open: 40% health back instead
 	DayClock.StartDay(DayClock.Day + 1);
 	AllKilledTime = -1.f;
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
@@ -1546,14 +1557,14 @@ void ALakeGameMode::MultiNextLevel()
 			C->Revive(Spawn);
 			UE_LOG(LogLakeGame, Log, TEXT("Multiplayer: %s is back (%s)"), *GetNameSafe(It->Get()), It->Get()->IsLocalController() ? TEXT("host") : TEXT("player 2"));
 		}
-		else if (bHeal)
+		else
 		{
-			C->Heal(C->GetMaxHealth() * 0.4f);
+			C->Heal(C->GetMaxHealth() * SurvivalRules::HealAfterWave); // like single-player survival after a wave
 		}
 		C->NewLevelRefill();
 	}
 	SpawnSurvivalGroup(DayClock.Day);
-	UE_LOG(LogLakeGame, Log, TEXT("Multiplayer level %d: %d enemies, %d kills so far"), DayClock.Day, GetAliveEnemies(), Kills);
+	UE_LOG(LogLakeGame, Log, TEXT("Multiplayer wave %d: %d enemies, %d kills so far"), DayClock.Day, GetAliveEnemies(), Kills);
 }
 
 void ALakeGameMode::OfferMultiBest()

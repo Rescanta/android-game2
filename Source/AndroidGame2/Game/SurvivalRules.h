@@ -3,22 +3,25 @@
 #include "CoreMinimal.h"
 
 /**
- * SURVIVAL mode (main menu): a flat square field in fog, the player in the middle, waves ("levels") of 6 spear
- * creatures that only fight up close. Each level's group has 10% more health and 1% more damage (at least +1) than
- * the one before. The shop opens after every 6th level. Highscore = creatures killed. Plain C++ (tests).
+ * SURVIVAL mode (main menu): a flat square field in fog, the player in the middle, WAVES of 6 spear creatures that
+ * only fight up close, coming from in front of the player, spread out. Each wave has 10% more health and 1% more damage
+ * (at least +1) than the one before. After every wave: +5% health and the shop. Highscore = creatures killed. Plain
+ * C++ (tests). (The code counts waves in the level number, FDayClock::Day.)
  */
 namespace SurvivalRules
 {
 	/** Half the side of the square field (metres); the invisible wall stands there. */
 	constexpr float ArenaHalfMetres = 60.f;
 	constexpr int32 GroupSize = 6;
-	/** The shop opens after levels 6, 12, 18... */
-	constexpr int32 ShopEvery = 6;
+	/** The shop opens after every wave. */
+	constexpr int32 ShopEvery = 1;
+	/** Health back after each wave (fraction of max health). */
+	constexpr float HealAfterWave = 0.05f;
 	/** A new survival game: a knife in hand and this much money in the start shop. */
 	constexpr int32 StartingEuros = 20000;
 	/** Saved survival games kept (separate from the lake's). */
 	constexpr int32 MaxSaves = 2;
-	/** Seconds between two creature waves (after the last one died, when no shop comes). */
+	/** Seconds from the last creature of a wave dying to the shop ("WAVE N CLEARED"). */
 	constexpr float NextWaveDelay = 3.f;
 	/** Base melee hit damages of a survival spear creature at level 1 (matches AEnemyCreature defaults). */
 	constexpr float BaseStabDamage = 18.f;
@@ -28,15 +31,18 @@ namespace SurvivalRules
 	float HealthScale(int32 Level);
 	/** A hit's damage at that level: +1% per level, at least +1 each level. */
 	float Damage(float Base, int32 Level);
-	/** The shop opens after this level. */
+	/** The shop opens after this wave. */
 	inline bool ShopAfter(int32 Level) { return Level > 0 && Level % ShopEvery == 0; }
 
 	/**
-	 * The fog: thinnest in the middle of the field (nothing seen past VisibleCentreMetres), thicker towards the edges
-	 * (VisibleEdgeMetres). Clear for the first ClearFraction of that distance.
+	 * The fog: thin where the player starts (VisibleCentreMetres, 4x the old 20 m) within ClearRadiusMetres of the
+	 * middle; moving away it thickens fast (by DenseFromMetres) to a fog where nothing can be seen (VisibleEdgeMetres).
+	 * Clear for the first ClearFraction of the view distance.
 	 */
-	constexpr float VisibleCentreMetres = 20.f;
-	constexpr float VisibleEdgeMetres = 9.f;
+	constexpr float VisibleCentreMetres = 80.f;
+	constexpr float VisibleEdgeMetres = 3.f;
+	constexpr float ClearRadiusMetres = 6.f;
+	constexpr float DenseFromMetres = 16.f;
 	constexpr float ClearFraction = 0.25f;
 	/** How far one sees at (X, Y) metres from the centre. */
 	float VisibleMetres(const FVector2D& XY);
@@ -44,8 +50,9 @@ namespace SurvivalRules
 	float FogStartCm(float VisibleM);
 	float FogDensity(float VisibleM);
 
-	/** Where the 6 of a group appear: together, 22-28 m from the player in a random direction, inside the field. */
-	TArray<FVector2D> GroupSpawn(const FVector2D& PlayerXY, FRandomStream& Rng);
+	/** Where the 6 of a wave appear: in front of the player (Forward = where they look), spread out in a wide arc
+	 *  (~7 m apart: some to the left, some to the right, one further ahead), 21-31 m away, inside the field. */
+	TArray<FVector2D> GroupSpawn(const FVector2D& PlayerXY, const FVector2D& Forward, FRandomStream& Rng);
 
 	/**
 	 * The minimap shows the creatures blinking: they light up for BlinkOnSeconds every BlinkSeconds (the player's own

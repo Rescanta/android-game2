@@ -14,6 +14,26 @@ import sys
 import bpy
 from mathutils import Vector
 
+
+def grey_twisted_leaves():
+	"""The twisted trees' leaves are RED in the download; in game they are turned light grey (thirdparty_trees.py,
+	same formula) and tinted pink by MI_QT_Blossom. Do the same here, or the pictures come out red."""
+	import numpy as np
+	for img in bpy.data.images:
+		if "Twisted" not in img.name or "Leaves" not in img.name or img.get("greyed") or not img.size[0]:
+			continue
+		a = np.array(img.pixels[:], dtype=np.float32).reshape(-1, 4)
+		lum = a[:, :3].max(axis=1)
+		solid = lum[a[:, 3] > 0.5]
+		lum = lum / max(float(np.percentile(solid, 90)) if solid.size else 1.0, 1e-3) * 0.9
+		a[:, :3] = np.clip(lum, 0, 1)[:, None]
+		img.pixels[:] = a.ravel().tolist()
+		img["greyed"] = True
+
+
+# MI_QT_Blossom's Tint (build_content.py): keep in step.
+BLOSSOM_TINT = (1.0, 0.48, 0.68)
+
 WIDTH, HEIGHT = 32.0, 16.0  # metres, keep in step with FLakeTerrain::ClumpCardWidth / ClumpCardHeight
 # Kinds per clump: P = pine, L = leafy, B = pink blossom (twisted). Mostly pines, like the forest edge in front.
 CLUMPS = ["PPPPP", "PPPPP", "PPLPP", "LLLLL", "PLPLP", "PPPLB", "LLPLL", "PPBPP"]
@@ -65,7 +85,8 @@ def add_tree(kind, rng, x, y):
 	if kind == "L":
 		tint_leaves(meshes, (2.6, 2.6, 2.6))
 	elif kind == "B":
-		tint_leaves(meshes, (1.9, 1.05, 1.4))  # pink, like MI_QT_Blossom
+		grey_twisted_leaves()
+		tint_leaves(meshes, tuple(1.9 * c for c in BLOSSOM_TINT))  # pink like MI_QT_Blossom, brighter (see above)
 	return meshes
 
 

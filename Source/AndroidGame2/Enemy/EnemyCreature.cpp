@@ -14,6 +14,7 @@
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "Enemy/CreatureAnimInstance.h"
 #include "Enemy/SpearProjectile.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -534,6 +535,8 @@ bool AEnemyCreature::BuildModelBody()
 		return false;
 	}
 	RunClip = LoadObject<UAnimSequence>(nullptr, *ModelAsset(Kind, TEXT("A_"), TEXT("_Run")));
+	// Walking pace (before it has seen the player): the model's own walk, not the run played slowly.
+	WalkClip = Kind == EEnemyKind::Giant ? nullptr : LoadObject<UAnimSequence>(nullptr, *ModelAsset(Kind, TEXT("A_"), TEXT("_Walk")), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (Kind == EEnemyKind::Spear || Kind == EEnemyKind::Archer)
 	{
 		DeathClip = LoadObject<UAnimSequence>(nullptr, *ModelAsset(Kind, TEXT("A_"), TEXT("_Death")));
@@ -599,6 +602,28 @@ bool AEnemyCreature::BuildModelBody()
 	Model->SetGenerateOverlapEvents(false);
 	Model->RegisterComponent();
 	Hitboxes.Add(Model);
+	// No hitboxes on the wings (Bone_026 / Bone_029 and everything under them): the physics asset's rough shapes there
+	// filled the air round the thin wings (and the spear creature's hidden ones), so near misses counted as hits.
+	{
+		const FReferenceSkeleton& Skel = Mesh->GetRefSkeleton();
+		const int32 WingL = Skel.FindBoneIndex(TEXT("Bone_026")), WingR = Skel.FindBoneIndex(TEXT("Bone_029"));
+		for (FBodyInstance* Body : Model->Bodies)
+		{
+			if (!Body || !Body->BodySetup.IsValid())
+			{
+				continue;
+			}
+			for (int32 i = Skel.FindBoneIndex(Body->BodySetup->BoneName); i != INDEX_NONE; i = Skel.GetParentIndex(i))
+			{
+				if (i == WingL || i == WingR)
+				{
+					Body->SetResponseToAllChannels(ECR_Ignore);
+					++WingBodiesOff;
+					break;
+				}
+			}
+		}
+	}
 	ModelAnim = Cast<UCreatureAnimInstance>(Model->GetAnimInstance());
 	if (ModelAnim)
 	{
@@ -728,7 +753,7 @@ void AEnemyCreature::PoseModel(const FPose& P, float DeltaSeconds)
 	{
 		return;
 	}
-	ModelAnim->SetClip(P.bLegsFromClip ? RunClip.Get() : nullptr, RunClipTime);
+	ModelAnim->SetClip(P.bLegsFromClip ? (bWalkingClip ? WalkClip.Get() : RunClip.Get()) : nullptr, RunClipTime);
 	ModelAnim->BeginPose();
 	ModelAnim->SetRotation(TEXT("Spine"), FRotator(P.SpineLean, 0, 0));
 	ModelAnim->SetRotation(TEXT("Head"), FRotator(P.HeadPitch, 0, 0));
@@ -1483,10 +1508,7 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 		const float T = GetWorld()->GetTimeSeconds() - DeathTime;
 		if (Kind == EEnemyKind::Flyer)
 		{
-			// Drops out of the sky onto the ground (its capsule no longer collides, so placed by hand).
-			const float GroundZ = GroundBelowZ() + Half;
-			const float Fall = FMath::Clamp(T / 0.9f, 0.f, 1.f);
-			SetActorLocation(FVector(GetActorLocation().X, GetActorLocation().Y, FMath::Lerp(DeathZ, GroundZ, Fall * Fall)));
+			// Drops out of the sky onto the ground (AEnemyBase::Tick, under gravity), wings folded.
 			for (int32 i = 0; i < Wings.Num(); ++i)
 			{
 				Wings[i]->SetRelativeRotation(FRotator(0.f, (i == 0 ? -1.f : 1.f) * 10.f, (i == 0 ? 1.f : -1.f) * 50.f));
@@ -1807,7 +1829,9 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 		if (Pose.bLegsFromClip)
 		{
 			BodyRoot->SetRelativeLocation(FVector(0, 0, -Half));
-			RunClipTime += DeltaSeconds * Speed / 650.f;
+			// Slow (walking about) -> the walk clip at its own pace; fast -> the run clip.
+			bWalkingClip = WalkClip && Speed < CreatureAnimRules::WalkClipBelow;
+			RunClipTime += DeltaSeconds * Speed / (bWalkingClip ? CreatureAnimRules::WalkClipSpeed : CreatureAnimRules::RunClipSpeed);
 		}
 		if (ActionClip)
 		{

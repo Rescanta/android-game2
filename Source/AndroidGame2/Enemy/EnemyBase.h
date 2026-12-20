@@ -11,7 +11,7 @@ class UMaterialInterface;
 class UStaticMesh;
 
 /**
- * What all enemies share: health with headshots (x2 on head hitboxes), shots hit accurate body-part hitboxes
+ * What all enemies share: health with headshots (x2.5 on head hitboxes), shots hit accurate body-part hitboxes
  * instead of the capsule, primitive body parts with the dark outline shell, sensing the player and walking
  * the route round the lake with a sidestep when stuck. Subclasses build the body and drive a brain.
  */
@@ -40,6 +40,8 @@ public:
 
 	/** Part of the level's waves (FWaveRun): must be killed for the level to be won. The forest / lake snakes aren't. */
 	bool bCountsForLevel = false;
+	/** The hit that killed it was a headshot ("HEADSHOT!" over the kill). */
+	bool bKilledByHeadshot = false;
 
 	/** Carried by a flyer (a spear creature or a snake): no moving or attacking of its own; it can still be shot. The
 	 *  carrier places it every frame. */
@@ -64,7 +66,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
-	/** True if a shot that hit this is a headshot (x2 damage). */
+	/** True if a shot that hit this is a headshot (Rewards::HeadshotMultiplier damage). */
 	virtual bool IsHeadHit(const FHitResult& Hit) const { return HeadHitboxes.Contains(Hit.GetComponent()); }
 	/** Called on every hit that hurts (before death is checked). */
 	virtual void OnHurt(float Amount) {}
@@ -72,6 +74,12 @@ protected:
 	virtual void OnDeath() {}
 	/** Just let go by its carrier, alive (Release). */
 	virtual void OnReleased() {}
+	/** Killed in mid-air (flyers): the body falls under gravity to the ground (Tick). */
+	virtual bool FallsWhenKilled() const { return false; }
+public:
+	/** The body is still dropping to the ground. */
+	bool IsCorpseFalling() const { return bCorpseFalling; }
+protected:
 
 	USceneComponent* Pivot(USceneComponent* Parent, const FVector& Loc, const FRotator& Rot = FRotator::ZeroRotator);
 	UStaticMeshComponent* Part(USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& Loc, const FVector& SizeCm, const FRotator& Rot = FRotator::ZeroRotator, bool bHitbox = false);

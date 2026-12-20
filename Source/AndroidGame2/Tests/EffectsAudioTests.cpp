@@ -148,6 +148,7 @@ bool FGameSettingsTest::RunTest(const FString& Parameters)
 	S.SetSensitivityFromSlider(0.2857f);
 	TestEqual(TEXT("Middle-ish lands on a round number"), S.SensitivityLabel(), FString(TEXT("1.0")));
 	TestTrue(TEXT("Slider position round-trips"), FMath::IsNearlyEqual(S.SensitivityToSlider(), (1.f - 0.2f) / 2.8f, 0.01f));
+	TestTrue(TEXT("Auto fire on by default"), FGameSettings().bAutoFire);
 	S.SoundVolume = 3.f;
 	S.Clamp();
 	TestEqual(TEXT("Volume clamped"), S.SoundVolume, 1.f);

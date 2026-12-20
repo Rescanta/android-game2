@@ -21,16 +21,17 @@ bool FSurvivalRulesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("small damage: at least +1 per level"), Damage(18.f, 2), 19.f);
 	TestEqual(TEXT("+1 again"), Damage(18.f, 3), 20.f);
 	TestTrue(TEXT("big damage: +1%"), FMath::IsNearlyEqual(Damage(300.f, 2), 303.f, 1e-3f));
-	TestFalse(TEXT("no shop after level 5"), ShopAfter(5));
-	TestTrue(TEXT("shop after level 6"), ShopAfter(6));
-	TestTrue(TEXT("shop after level 12"), ShopAfter(12));
-	TestFalse(TEXT("no shop after level 7"), ShopAfter(7));
+	TestTrue(TEXT("shop after every wave"), ShopAfter(1) && ShopAfter(2) && ShopAfter(7));
+	TestEqual(TEXT("+5% health after each wave"), HealAfterWave, 0.05f);
 
-	// Fog: 20 m in the middle, less towards the edge; nothing left (< 2%) at that distance.
-	TestEqual(TEXT("20 m in the middle"), VisibleMetres(FVector2D::ZeroVector), 20.f);
-	TestTrue(TEXT("thicker further out"), VisibleMetres(FVector2D(40.f, 0.f)) < VisibleMetres(FVector2D(10.f, 0.f)));
+	// Fog: 80 m (4x the old 20 m) where the player starts, nothing seen once they leave the middle.
+	TestEqual(TEXT("80 m in the middle"), VisibleMetres(FVector2D::ZeroVector), 80.f);
+	TestEqual(TEXT("still clear a few steps out"), VisibleMetres(FVector2D(4.f, -3.f)), 80.f);
+	TestTrue(TEXT("thicker further out"), VisibleMetres(FVector2D(12.f, 0.f)) < VisibleMetres(FVector2D(8.f, 0.f)));
+	TestEqual(TEXT("away from the middle: thick fog"), VisibleMetres(FVector2D(20.f, 0.f)), VisibleEdgeMetres);
 	TestEqual(TEXT("thickest at the edge"), VisibleMetres(FVector2D(0.f, -ArenaHalfMetres)), VisibleEdgeMetres);
-	for (const float V : { VisibleCentreMetres, VisibleEdgeMetres })
+	TestTrue(TEXT("can't see a thing in it"), VisibleEdgeMetres <= 3.f);
+	for (const float V : { VisibleCentreMetres, 20.f })
 	{
 		const float FogCm = V * 100.f - FogStartCm(V);
 		const float Left = FMath::Exp2(-FogDensity(V) / 1000.f * FogCm);
@@ -39,19 +40,31 @@ bool FSurvivalRulesTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("still something seen at half of it"), Half > 0.05f);
 	}
 
-	// Groups: 6 together, away from the player, inside the field.
+	// Waves: 6 in front of the player, spread out, away from the player, inside the field.
 	FRandomStream Rng(5);
 	for (const FVector2D Player : { FVector2D::ZeroVector, FVector2D(55.f, -55.f), FVector2D(-58.f, 10.f) })
 	{
-		for (int32 Try = 0; Try < 20; ++Try)
+		for (const FVector2D Forward : { FVector2D(1.f, 0.f), FVector2D(0.f, -1.f), FVector2D(-0.7f, 0.7f) })
 		{
-			const TArray<FVector2D> Spots = GroupSpawn(Player, Rng);
+			const TArray<FVector2D> Spots = GroupSpawn(Player, Forward, Rng);
 			TestEqual(TEXT("6 spots"), Spots.Num(), 6);
-			for (const FVector2D& P : Spots)
+			float MinGap = 1e9f;
+			int32 InFront = 0;
+			for (int32 i = 0; i < Spots.Num(); ++i)
 			{
+				const FVector2D& P = Spots[i];
 				TestTrue(TEXT("inside the field"), FMath::Abs(P.X) < ArenaHalfMetres && FMath::Abs(P.Y) < ArenaHalfMetres);
-				TestTrue(TEXT("not on top of the player"), FVector2D::Distance(P, Player) > 12.f);
-				TestTrue(TEXT("close to the group"), FVector2D::Distance(P, Spots[0]) < 6.f);
+				TestTrue(TEXT("not on top of the player"), FVector2D::Distance(P, Player) > 10.f);
+				InFront += FVector2D::DotProduct(P - Player, Forward) > 0.f ? 1 : 0;
+				for (int32 j = i + 1; j < Spots.Num(); ++j)
+				{
+					MinGap = FMath::Min(MinGap, FVector2D::Distance(P, Spots[j]));
+				}
+			}
+			if (Player.IsZero())
+			{
+				TestEqual(TEXT("from the middle: all in front"), InFront, 6);
+				TestTrue(TEXT("spread out (not a tight bunch)"), MinGap > 4.f);
 			}
 		}
 	}

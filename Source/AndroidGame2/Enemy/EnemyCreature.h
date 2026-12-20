@@ -8,6 +8,16 @@
 #include "Game/LevelPlan.h"
 #include "EnemyCreature.generated.h"
 
+/** Which Meshy clip moves the legs, and how fast it plays (plain numbers, unit tested). */
+namespace CreatureAnimRules
+{
+	/** Ground speed (cm/s) at which each clip plays at 1x. */
+	constexpr float RunClipSpeed = 650.f;
+	constexpr float WalkClipSpeed = 300.f;
+	/** Slower than this the walk clip is used (walking about at FCreatureBrain::WalkSpeed); faster, the run. */
+	constexpr float WalkClipBelow = 550.f;
+}
+
 class UStaticMeshComponent;
 class UMaterialInterface;
 class UStaticMesh;
@@ -253,6 +263,7 @@ public:
 	void SetFlyerStyle(float HeightMetres, bool bClimbsBack);
 	/** True if it wears the user's Meshy model (spear creature, archer, flyer) instead of the primitive body. */
 	bool UsesModel() const { return Model != nullptr; }
+	int32 GetWingBodiesOff() const { return WingBodiesOff; }
 	bool HasModelOutline() const { return ModelOutline != nullptr; }
 	/**
 	 * Spear creatures 60 m or further away (and not where the sniper rifle points, aimed or not) are drawn as a flat
@@ -303,6 +314,7 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void OnHurt(float Amount) override;
 	virtual bool IsHeadHit(const FHitResult& Hit) const override;
+	virtual bool FallsWhenKilled() const override { return Kind == EEnemyKind::Flyer; }
 
 private:
 	void BuildBody();
@@ -387,6 +399,10 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UCreatureAnimInstance> ModelAnim;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> RunClip;
 	float RunClipTime = 0.f;
+	UPROPERTY(Transient) TObjectPtr<UAnimSequence> WalkClip;
+	/** Physics-asset bodies on the wings switched off for shots (see BuildModelBody). */
+	int32 WingBodiesOff = 0;
+	bool bWalkingClip = false;
 	/** The kind's action clip (giant: A_Titan_Attack, archer: A_Grimwing_Shoot), null if not imported. */
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> ActionClip;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> JumpClip;

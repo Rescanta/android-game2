@@ -1,5 +1,6 @@
 #include "Ally/AllyGunner.h"
 
+#include "Ally/AllyLook.h"
 #include "AIController.h"
 #include "Ally/AllyFighter.h"
 #include "Animation/AnimSequence.h"
@@ -172,7 +173,9 @@ bool AAllyGunner::BuildModel()
 	Model->SetSkeletalMeshAsset(Mesh);
 	if (UMaterialInterface* Skin = GunnerModel::Load<UMaterialInterface>(TEXT("MI_Gunner")))
 	{
-		Model->SetMaterial(0, Skin);
+		// Hardly lit by the sun (no shine), self-lit instead; still casts its sun shadow.
+		UMaterialInterface* Look = AllyLook::SunProofSkin(this, Skin, GetWorld());
+		Model->SetMaterial(0, Look ? Look : Skin);
 	}
 	Model->SetRelativeLocation(FVector(0, 0, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
 	Model->SetRelativeRotation(FRotator(0.f, Yaw, 0.f));

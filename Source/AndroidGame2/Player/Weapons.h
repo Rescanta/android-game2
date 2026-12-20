@@ -71,6 +71,10 @@ struct ANDROIDGAME2_API FWeaponSpec
 	bool IsProjectile() const { return ProjectileSpeed > 0.f; }
 	/** Thrown by hand (grenades, C4, dynamite): falls under gravity, no gun model recoil. */
 	bool IsThrown() const { return IsProjectile() && FuseSeconds != 0.f; }
+	/** AUTO FIRE (settings) may pull the trigger: hitscan guns and the knife, not explosives / blaster / wall gun. */
+	bool CanAutoFire() const { return !IsProjectile() && BlastRadiusCm <= 0.f && !bBuildsWall; }
+	/** How far ahead AUTO FIRE looks for an enemy under the crosshair (cm). */
+	float AutoFireRangeCm() const { return FMath::Min(RangeCm, 15000.f); }
 
 	static const FWeaponSpec& Get(EWeapon Weapon);
 };
@@ -104,6 +108,8 @@ struct ANDROIDGAME2_API FRifleState
 	void Tick(float DeltaSeconds);
 	/** Try to fire one shot (or swing) now. Starts a reload automatically when the magazine runs dry. */
 	bool TryFire();
+	/** TryFire would fire now (no reload / cooldown, ammo in the magazine). */
+	bool CanFireNow() const { return !IsReloading() && Cooldown <= 0.f && (IsMelee() || Ammo > 0); }
 	/** Start reloading (ignored when full, already reloading, melee or out of reserve bullets). */
 	bool StartReload();
 };

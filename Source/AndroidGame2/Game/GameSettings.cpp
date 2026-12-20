@@ -45,6 +45,7 @@ void FGameSettings::Load()
 	GConfig->GetBool(Section, TEXT("bMusic"), bMusic, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
+	GConfig->GetBool(Section, TEXT("bAutoFire"), bAutoFire, GGameUserSettingsIni);
 	Clamp();
 }
 
@@ -59,5 +60,6 @@ void FGameSettings::Save() const
 	GConfig->SetBool(Section, TEXT("bMusic"), bMusic, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
+	GConfig->SetBool(Section, TEXT("bAutoFire"), bAutoFire, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }

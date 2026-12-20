@@ -151,6 +151,8 @@ private:
 	void BuildSky();
 	/** SURVIVAL: invisible walls round the square field, the fog and a dome for it to cover. */
 	void BuildArena();
+	/** Survival floor: plain grey (no grass texture). */
+	UMaterialInterface* ArenaFloorMaterial();
 	/** TEST: totally plain flat square floor with invisible walls at its edge, no fog or grass. */
 	void BuildPlainArena();
 	/** SURVIVAL MULTIPLAYER: see-through fog sheets round the square's edges (MultiRules::FogLayer*), the last solid. */
@@ -209,6 +211,7 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> RockMeshes;
 
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatTerrain;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> ArenaFloorMat;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatWater;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatBark;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLeaves;

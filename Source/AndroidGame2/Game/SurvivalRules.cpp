@@ -17,9 +17,10 @@ float SurvivalRules::Damage(float Base, int32 Level)
 
 float SurvivalRules::VisibleMetres(const FVector2D& XY)
 {
-	// Distance to the middle measured like the square field: 0 in the middle, 1 at the wall.
-	const float Out = FMath::Clamp(FMath::Max(FMath::Abs(XY.X), FMath::Abs(XY.Y)) / ArenaHalfMetres, 0.f, 1.f);
-	return FMath::Lerp(VisibleCentreMetres, VisibleEdgeMetres, Out);
+	// Distance to the middle measured like the square field.
+	const float Out = FMath::Max(FMath::Abs(XY.X), FMath::Abs(XY.Y));
+	const float T = FMath::Clamp((Out - ClearRadiusMetres) / (DenseFromMetres - ClearRadiusMetres), 0.f, 1.f);
+	return FMath::Lerp(VisibleCentreMetres, VisibleEdgeMetres, FMath::SmoothStep(0.f, 1.f, T));
 }
 
 float SurvivalRules::FogStartCm(float VisibleM)
@@ -34,27 +35,39 @@ float SurvivalRules::FogDensity(float VisibleM)
 	return FMath::Clamp(6.644f / FogCm * 1000.f, 0.f, 10.f);
 }
 
-TArray<FVector2D> SurvivalRules::GroupSpawn(const FVector2D& PlayerXY, FRandomStream& Rng)
+TArray<FVector2D> SurvivalRules::GroupSpawn(const FVector2D& PlayerXY, const FVector2D& Forward, FRandomStream& Rng)
 {
 	const float Limit = ArenaHalfMetres - 3.f;
-	FVector2D Centre = PlayerXY;
-	for (int32 Try = 0; Try < 24; ++Try)
-	{
-		const float A = Rng.FRandRange(0.f, UE_TWO_PI);
-		const FVector2D C = PlayerXY + FVector2D(FMath::Cos(A), FMath::Sin(A)) * Rng.FRandRange(22.f, 28.f);
-		Centre = FVector2D(FMath::Clamp(C.X, -Limit + 3.f, Limit - 3.f), FMath::Clamp(C.Y, -Limit + 3.f, Limit - 3.f));
-		if (FVector2D::Distance(Centre, PlayerXY) >= 18.f)
-		{
-			break;
-		}
-	}
+	const FVector2D Fwd = Forward.IsNearlyZero() ? FVector2D(1.f, 0.f) : Forward.GetSafeNormal();
+	const float Base = FMath::Atan2(Fwd.Y, Fwd.X) + FMath::DegreesToRadians(Rng.FRandRange(-10.f, 10.f));
+	// A wide arc in front: far left, left, middle, right, far right, and one more further ahead in the middle.
+	static const float Angles[GroupSize] = { -38.f, -19.f, 0.f, 19.f, 38.f, 4.f };
+	static const float Dists[GroupSize] = { 23.f, 22.f, 22.f, 22.f, 23.f, 30.f };
 	TArray<FVector2D> Out;
 	for (int32 i = 0; i < GroupSize; ++i)
 	{
-		// A loose ring of 6, ~2.5 m apart.
-		const float A = UE_TWO_PI * i / GroupSize;
-		const FVector2D P = Centre + FVector2D(FMath::Cos(A), FMath::Sin(A)) * 2.5f;
-		Out.Add(FVector2D(FMath::Clamp(P.X, -Limit, Limit), FMath::Clamp(P.Y, -Limit, Limit)));
+		const float A = Base + FMath::DegreesToRadians(Angles[i] + Rng.FRandRange(-3.f, 3.f));
+		const FVector2D D(FMath::Cos(A), FMath::Sin(A));
+		const float Dist = Dists[i] + Rng.FRandRange(-1.f, 1.f);
+		// In front; against a wall come from behind the player instead (mirrored), else from a side.
+		FVector2D P;
+		float Best = -1.f;
+		for (const FVector2D& Dir : { D, -D, FVector2D(-D.Y, D.X), FVector2D(D.Y, -D.X) })
+		{
+			FVector2D Q = PlayerXY + Dir * Dist;
+			Q = FVector2D(FMath::Clamp(Q.X, -Limit, Limit), FMath::Clamp(Q.Y, -Limit, Limit));
+			const float Away = FVector2D::Distance(Q, PlayerXY);
+			if (Away > Best)
+			{
+				Best = Away;
+				P = Q;
+			}
+			if (Away >= 12.f)
+			{
+				break;
+			}
+		}
+		Out.Add(P);
 	}
 	return Out;
 }

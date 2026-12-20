@@ -86,17 +86,21 @@ GameInfo::FLevelWaveTable GameInfo::WaveTableForLevel(int32 Level)
 	{
 		Table.Note = TEXT("Hard waves (20/wave). No allies on this level (unless soldier bought in shop).");
 	}
-	else if (LevelPlans::GunnerHelps(L))
+	else if (L == LevelPlans::GunnerLevel)
 	{
-		Table.Note = TEXT("Hard waves (20/wave) + 1 giant. Machine gunner fights with you (this level only).");
+		Table.Note = TEXT("Hard waves (20/wave) + 1 giant. Machine gunner covers your back all level.");
 	}
-	else if (L == 7)
+	else if (L == LevelPlans::GunnerCopyLevel)
+	{
+		Table.Note = TEXT("Same enemies as level 7. Machine gunner covers your back all level.");
+	}
+	else if (L == 8)
 	{
 		Table.Note = TEXT("Giants level (flyers & giants). Forest & lake snakes spawn separately.");
 	}
 	else if (L >= NumDistinctLevels)
 	{
-		Table.Note = TEXT("Levels 8+ use this composition (all enemy types). Forest & lake snakes spawn separately.");
+		Table.Note = TEXT("Levels 9+ use this composition (all enemy types); machine gunner on levels 9, 12, 15...");
 	}
 	else
 	{

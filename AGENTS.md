@@ -27,6 +27,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`LakeFloorDepth`, steep, so the crocodile comes soon); further out one flat water sheet with nothing under it but an
   invisible floor ("LakeFloor" box, giants wade on it); shots still splash on it (`ShotFx::WaterCrossing`).
   Trees just inside the fog are half as many as before (forest strip `R < 0.09`).
+  Tree pictures (cards, clumps) render the twisted trees' leaves GREY then pink-tinted exactly like `MI_QT_Blossom`
+  (`grey_twisted_leaves` in `tree_cards.py` / `tree_clumps.py`; the download's red leaves made far trees red that
+  turned purple up close).
 - **Sun stages + drawn shadows**: the sun NEVER moves during a level; each level has one of 8 fixed stages in turn
   (`DayRules::Stage`, `StageForLevel` = (level-1) % 8): noon overhead, +3 h, +3 h, +3 h, sunset (8 deg), NIGHT
   (moonlight, darker exposure held by `ALakeWorld::PostProcess`, unlit grass/fog/pictures dimmed via MPC `Unlit`),
@@ -38,12 +41,21 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   the lake; flickering light, drawn tree shadows away from the fires, unlit grass glows near them via MPC FireA/B) and
   the player's TORCH (`TorchRules`, spotlight on the camera, casts real shadows; `r.Mobile.EnableMovableSpotlightsShadow`).
   Offscreen check: `tools/shots.sh -sunstage=N [-shots=01,30] [-dumpshadows]` (`Saved/shadows_N.pgm`).
-- **SURVIVAL mode** (main menu button; `Game/SurvivalRules.h` + tests): the map reloads with "?Survival" and the same
+- **SURVIVAL map choice** (main menu SURVIVAL -> `EMenuScreen::SurvivalMaps`, `AFPSHUD::DrawSurvivalMaps`,
+  `Game/SurvivalMaps.h` + tests): two cards, each a picture of the map + its name + its record (most kills):
+  FOG (= SURVIVAL below) and RUINS (= SURVIVAL 2 below; placeholder name). No separate SURVIVAL 2 button any more.
+  Pictures = offscreen renders cropped to 768x432 in `SourceArt/MapPreviews/T_Map*.jpg` -> `tools/build-previews.sh`
+  -> `/Game/UI/T_MapFog`, `T_MapRuins` (`/Game/UI` in `DirectoriesToAlwaysCook`).
+- **SURVIVAL mode** (FOG card; `Game/SurvivalRules.h` + tests): the map reloads with "?Survival" and the same
   `ALakeWorld` builds a flat square field instead (`FLakeTerrain::MakeArena`, 120 x 120 m, `bArena`; no lake, trees,
-  house) in grey height fog: thinnest in the middle (nothing seen past 20 m) and thicker towards the edge (9 m),
-  `ALakeWorld::UpdateArenaFog`. Start shop with the KNIFE and 20000 € (no briefing); player in the middle. Each level = one group of
-  6 spear creatures that never throw (melee only, `AEnemyCreature::MakeSurvivor`), each level +10% health and +1%
-  damage (at least +1). Next group 3 s after the last dies; after every 6th level the end-of-level menu (SHOP etc.).
+  house, NO grass at all: the floor is plain lit grey, `ALakeWorld::ArenaFloorMaterial` = the engine's
+  BasicShapeMaterial) in grey height fog: thin where the player starts (80 m seen within 6 m of the middle), thickening fast
+  away from it to 3 m (can't see a thing) from 16 m out (`SurvivalRules::VisibleMetres`), `ALakeWorld::UpdateArenaFog`.
+  Start shop with the KNIFE and 20000 € (no briefing); player in the middle. Called WAVES on screen (the code counts
+  them as levels): each wave = 6 spear creatures that never throw (melee only, `AEnemyCreature::MakeSurvivor`),
+  coming from IN FRONT of the player, spread out in a wide arc ~7 m apart, one further ahead (`GroupSpawn`); each
+  wave +10% health and +1% damage (at least +1). 3 s after the last dies ("WAVE N CLEARED - SHOP!"): +5% max health
+  (`HealAfterWave`) and the SHOP opens (end-of-wave menu under it: NEXT WAVE / SHOP / SAVE ...).
   Square minimap where the lake one is: the player always, the creatures blink (on 0.6 s every 2 s). "KILLS: N" on screen; highscore = most
   kills (`BestSurvivalKills`, main menu "SURVIVAL BEST"). Saves keep their mode (`FLakeSaveEntry::bSurvival`, newest 2
   survival saves kept, `ULakeSaveGame::Trim`); loading one from the other mode reloads the right map. Offscreen:
@@ -58,7 +70,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   walkable to 60 m, fog ONLY as a band of see-through sheets at the edges (`ALakeWorld::BuildEdgeFog`, the first ones
   inside the wall, the last solid) past an invisible wall. Both have PISTOL (unlimited: reserve kept full,
   `MultiRules::KeepUnlimitedFull`; the HUD shows only the magazine count), KNIFE, SHOTGUN (refilled every level).
-  A fallen player comes back at the next level (`AFPSCharacter::Revive`); both down = game over (host: PLAY AGAIN =
+  +5% health after each wave like survival; a fallen player comes back at the next wave (`AFPSCharacter::Revive`); both down = game over (host: PLAY AGAIN =
   `ServerTravel`, player 2 follows). Players never hurt each other (shots pass through). Networking: the host runs all
   creature AI; enemies replicate movement, Health (`OnRep_Health`: flinch / yell / fall) and the spear brain state
   (`RepSpearState`); a joining phone's hit goes `ServerHitEnemy` (headshot flag) and its shots `ServerShot` ->
@@ -69,11 +81,11 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   -game -nullrhi` processes, host `"/Game/Maps/Lake?listen?NewGame?Survival?Multi"`, client `"127.0.0.1?Survival?Multi"
   -mpbot` (that player turns to the nearest creature and fires, `AFPSPlayerController::TickBot`; works on the host too; rendered offscreen under Xvfb it saves `Saved/Screenshots/mp_<client|host>_N.png`).
 - **CASTLE SURVIVAL mode** (main menu button "CASTLE SURVIVAL"; `World/CastleLayout.h/cpp` + `World/LakeWorldCastle.cpp` + `Game/CastleSurvivalRules.h/cpp` + `Tests/CastleTests.cpp`): reloads the map with `?Castle` and `ALakeWorld` builds a hilltop 3D medieval citadel (warm honeyed ashlar limestone, pale alabaster Gothic arches/columns/quoins, charcoal crag foundations, royal slate-blue flared spires + golden finials, billowing crimson & cobalt banners, shadowed cobblestone courtyard, central octagonal turquoise fountain, 4 pink-blossom/leafy garden parterres with 3D grass, 6 glowing fire braziers, enterable vaulted Great Hall with iron portcullis, sweeping stone staircases, 360° walkable ramparts, twin NW/NE high sniper lookout watchtowers, and a wide-open North Sky-Terrace overlooking an alpine valley lake, forest, and distant 3D snow-capped mountain range; invisible cliff barrier `CastleBoundary` blocks pawns while ignoring `ECC_Visibility` and flyers so shots and flying enemies pass cleanly over the battlements). Gameplay: ONLY flying creatures coming over the North 3D mountains, spread randomly left-to-right; 45 s prep before wave 1, then waves of 3, 5, 6, 7, 8, and always 8; subsequent waves start immediately on clear, or after 40 s if <= 3 enemies remain; once waves are 8 (scaling from wave 6 onward) each wave gains +10% HP and +1% damage (min +1). Random mix of small-winged flyers (1x wings, 200 HP = 2.5x normal, 15 dmg) and big-winged flyers (2x wings, 375 HP = 2.5x normal, 18 dmg = +20% damage, improved multi-bone wingbeat animation `FBigWingFlightPose`). All 14 weapons lie on the courtyard floor (each pickup gives full level-0 ammo; replenished between waves); no shop. Two permanent allies (`AAllyFighter` shotgun + `AAllyGunner` machine gun, both 240 HP = same as player) fight beside the player for as long as they survive. Two separate records (`BestCastleKills` — player killing blows only, ally kills excluded — and `BestCastleWave`), shown on HUD, death screen, and main menu. Castle minimap (`AFPSHUD::DrawCastleMap`) is kept in code but hidden in-game (`bShowCastleMinimap = false`). Offscreen: `SHOTS_MAP="/Game/Maps/Lake?Castle" tools/shots.sh`.
-- **SURVIVAL 2 mode** (main menu button "SURVIVAL 2"; `World/RuinsLayout.h/cpp` + `World/LakeWorldRuins.cpp` + `Game/Survival2Rules.h/cpp` + `Tests/RuinsTests.cpp`): built from the user's reference video (`?Survival2` on `/Game/Maps/Lake`): a shattered circular concrete colosseum / ruined stadium combat pit (35 m walkable cracked concrete floor, 8 tilted broken concrete cover slabs, rising jagged rubble banks, 26 broken vertical stadium pillars + fractured curved horizontal ring-beams + 18 outer monolith silhouettes, brooding overcast storm-cloud sky dome `M_StormSky` with silver cloud break, and low drifting battle-dust wisps `M_DustWisp`). Gameplay: 6 spear enemies (`AEnemyCreature::MakeSurvival2`, wave-scaled +10% HP & +1% min +1 dmg per wave) spawn each wave; starting money = **0 €** with **Handgun (Pistol) + Knife** (`Survival2Rules::StartingArsenal`); soft ear-pleasing arena footsteps (`Footsteps::ESurface::Ruins`); shop opens **before Wave 1** and **after every wave** (with direct `NEXT WAVE` button in shop); **no allies**; record = enemies killed (`BestSurvival2Kills`), circular ruined-arena minimap (`DrawSurvival2Map`). Offscreen: `SHOTS_MAP="/Game/Maps/Lake?Survival2" tools/shots.sh`.
+- **SURVIVAL 2 mode** (RUINS card of the SURVIVAL map choice; `World/RuinsLayout.h/cpp` + `World/LakeWorldRuins.cpp` + `Game/Survival2Rules.h/cpp` + `Tests/RuinsTests.cpp`): built from the user's reference video (`?Survival2` on `/Game/Maps/Lake`): a shattered circular concrete colosseum / ruined stadium combat pit (35 m walkable cracked concrete floor, 8 tilted broken concrete cover slabs, rising jagged rubble banks, 26 broken vertical stadium pillars + fractured curved horizontal ring-beams + 18 outer monolith silhouettes, brooding overcast storm-cloud sky dome `M_StormSky` with silver cloud break, and low drifting battle-dust wisps `M_DustWisp`). Gameplay: 6 spear enemies (`AEnemyCreature::MakeSurvival2`, wave-scaled +10% HP & +1% min +1 dmg per wave) spawn each wave; starting money = **0 €** with **Handgun (Pistol) + Knife** (`Survival2Rules::StartingArsenal`); soft ear-pleasing arena footsteps (`Footsteps::ESurface::Ruins`); shop opens **before Wave 1** and **after every wave** (with direct `NEXT WAVE` button in shop); **no allies**; record = enemies killed (`BestSurvival2Kills`), circular ruined-arena minimap (`DrawSurvival2Map`). Offscreen: `SHOTS_MAP="/Game/Maps/Lake?Survival2" tools/shots.sh`.
 - **Enemy: spear creature** (user's concept picture: olive scaly skin, huge eyes, big ears, toothy grin; brown-tinted
   body (`MI_Skin` tint) for contrast with the grass, made 2x thicker than the original slim build, oval feet with toes). Runs at the player at 770 cm/s. Throws one spear, draws a second from its back and fights in melee; keeps running while it attacks, attacks 3x as often as the original timings (wind-ups cut the most: stab 0.05 s, throw 0.1 s). Pulls a
   surprised wide-eyed face when hit. 60 m+ away (and not where the sniper points) it is a flat running picture of the
-  model (`T_SpearSprite`, Blender `tools/art/creature_sprite.py`, `AEnemyCreature::UpdateFlat`). Headshots x2. No dark outlines any more (user removed them; `AEnemyBase::bDrawOutlines`, the `M_Outline` code stays); its skin/clothes glow (`CREATURE_GLOW`) and the face picture is shown punchier and self-lit, so colours stay bright whatever the lighting. The face IS the user's picture
+  model (`T_SpearSprite`, Blender `tools/art/creature_sprite.py`, `AEnemyCreature::UpdateFlat`). Headshots x2.5 (`Rewards::HeadshotMultiplier`; a kill by headshot shows a red "HEADSHOT!" over the "+100 €"). Walking about (before it has seen the player, 340 cm/s) it plays the model's WALK clip, the run clip only when running (`CreatureAnimRules`: the run played at half speed looked like slow motion). No dark outlines any more (user removed them; `AEnemyBase::bDrawOutlines`, the `M_Outline` code stays); its skin/clothes glow (`CREATURE_GLOW`) and the face picture is shown punchier and self-lit, so colours stay bright whatever the lighting. The face IS the user's picture
   (`SourceArt/Reference/creature_face.jpg`, cut out by `gen_art.py` -> `T_Face`, warped copy `T_FaceSurprised`) on a
   curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (can't swim).
 - **Menu**: NEW GAME -> the START SHOP (world paused, 5000 € (`Shop::StartingEuros`), only the KNIFE; its back button
@@ -86,12 +98,12 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   wrote down are `LevelPlans::Custom` (level 1 = 40 spear creatures, waves of 10); the rest are computed
   (`LevelPlans::Make`): what the old 7-minute day spawned (`SevenMinuteCount`, the old `SpawnRules` clocks over 5 min)
   in waves of 10, groups interleaved; old day -> level: 1->1, 2->2, old day 3 = levels 3, 4 AND 5, old 4 =
-  level 6... (`LevelPlans::OldDay`). Levels 3-5 are the harder take (`LevelPlans::IsHard`): waves of 20 ("2x spawn
+  levels 6 AND 7 (`GunnerCopyLevel`: level 6 = level 7 + the machine gunner), old 5 = level 8... (`LevelPlans::OldDay`). Levels 3-5 are the harder take (`LevelPlans::IsHard`): waves of 20 ("2x spawn
   speed") + one extra giant; level 4 also has the fighter ally; level 5 (`NoAllyLevel`) has NO allies unless bought
-  (no fighter, no machine gunner in its big waves, `LevelPlans::GunnerHelps`).
+  (no fighter, no machine gunner). The machine GUNNER ally is there ALL level on every 3rd level: 3, 6, 9, 12...
+  (`LevelPlans::GunnerHelps`; back for the next wave if he fell), on no other level.
   Every 3rd wave of a computed level is a BIG WAVE (`LevelPlans::BigWave`: 3 flyer trios, 4 RUNNERS (small, yellow,
-  fast, weak), 2 BRUTES (big, dark red, 15x health), 2 WALKING TREES (`Enemy/TreeEnemy`)) and the machine GUNNER ally
-  comes for it. Flyers always come in 3s; the lowest of each trio CARRIES a spear creature or a snake (counted
+  fast, weak), 2 BRUTES (big, dark red, 15x health), 2 WALKING TREES (`Enemy/TreeEnemy`)). Flyers always come in 3s; the lowest of each trio CARRIES a spear creature or a snake (counted
   enemies, shootable while carried, `AEnemyBase::PickUp/Release`, `AEnemyCreature::CarryPassenger`) and drops it
   ~3.5 m short of the player once within 13 m. Snakes from the forest (old clock) and the lake come as always and
   don't count. Spawns always on the far side of the lake from wherever the player is (`SpawnRules::ChooseSpawn`).
@@ -125,7 +137,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   re-exports each FBX through Blender (`meshy_prep.py`: Interchange rejects Meshy's clip timing) then imports headless
   (`import_models.py` -> `/Game/Models/<Name>/SK_/MI_/A_<Name>_Run`; loaded by name, so `/Game/Models` must stay in
   `DirectoriesToAlwaysCook`, DefaultGame.ini). Posed in C++ by `UCreatureAnimInstance` (clip +
-  per-bone edits, no AnimBP); outline = follower mesh with `M_SkinOutline`; hitboxes = physics asset. Without the
+  per-bone edits, no AnimBP); outline = follower mesh with `M_SkinOutline`; hitboxes = physics asset, minus the wing bones (`Bone_026` / `Bone_029` and below: their rough
+  shapes filled the air round the wings, and the spear creature's hidden ones, so near misses counted as hits). Without the
   assets the creatures fall back to the primitive bodies below.
 - **Fighter ally** (the Meshy one; `Ally/FighterRules.h` plain C++ + tests, `AAllyFighter`; a second ally next to
   the primitive soldier below): on level 4 ONLY (`FighterRules::Level` = `LevelPlans::FighterLevel`), gone after it, on the grass across the
@@ -134,15 +147,20 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   see, an AXE (on his back otherwise; Meshy "Attack" clip + chop) within 2.4 m. Tagged `Friendly::Tag` (green
   crosshair); the player's shots / blasts never hurt him (`IsFromEnemy`: only enemies, their spears and arrows do).
   Enemies go for whoever is nearer, player, fighter or gunner (`AEnemyBase::GetTarget`; they ignore the soldier). Green health bar "ALLY N" over his head.
+  Standing about he is never frozen (`FFighterIdle`): breathing, weight shift, head glances, every few s a turn on
+  the spot to look elsewhere (slow steps).
+  Both Meshy allies (fighter, gunner) hardly take the sun's light (`Ally/AllyLook.h`: skin Tint 0.15, self-lit Glow
+  dimmed by stage like the unlit grass, Roughness 1 = no shine) but still cast real sun shadows.
 - **Machine gunner ally** (`Ally/AllyGunner`, rules `Ally/GunnerRules.h` + tests; Meshy model `Gunner`, primitive
-  machine gun + knife): only in BIG waves (comes behind the player, leaves when the wave ends). Covers the player's
+  machine gun + knife): all level on levels 3, 6, 9... (comes behind the player, leaves when the level is won). Covers the player's
   BACK: shoots the nearest visible enemy behind the player, the front only if none is behind (`PickTarget`); bursts
   (14 per bullet), a knife stab or a kick (alternating) up close. 900 health, friendly tag, only enemies hurt him.
 - Melee hits need a clear reach (`AEnemyBase::HurtPlayer` -> `HasClearReach`: 2 visibility traces), so stabs / clubs /
   claws never hurt through house walls, floors, trees or rocks; thrown spears and arrows are stopped by collision.
 - **Other enemies** (`AEnemyBase`: health, headshots, hitboxes, outlines, lake route; brains in `Enemy/EnemyBrains`):
   archer (spear creature with bow + quiver at its side, stands and shoots arrows), flyer (spear creature with bat wings
-  as long as itself + hand-sized curved claws, flies at its own random 4-22 m height straight over the lake, swoops down to claw; they come in groups of 3 spawned together: the highest and lowest of a group climb back up
+  as long as itself + hand-sized curved claws, flies at its own random 4-22 m height straight over the lake, swoops down to claw; killed in the air it drops under
+  gravity to the ground (`FallsWhenKilled` -> `AEnemyBase` corpse fall) and lies there; they come in groups of 3 spawned together: the highest and lowest of a group climb back up
   after each swoop, the middle one stays down and keeps attacking), giant with a
   spiked club (random 4-8 m tall, health 20x-55x the spear creature's by height) - all `AEnemyCreature::SetKind`;
   giants place their feet on the ground / stones under them (`FFootPlacement`, `AEnemyCreature::UpdateFootPlacement`:
@@ -154,7 +172,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   ONE magazine (`PickupRules::GivesOneMagazine`; both max 120 rounds), more magazines in the shop (pistol 50 €,
   shotgun / sniper 100 €, `Shop::MagazinePrice`). Shop prices: PISTOL 4000 €, every other weapon 12000 €
   (`Shop::WeaponPrice`): MACHINE GUN (`EWeapon::MachineGun`, 60-round belt, automatic while FIRE is held), SHOCK
-  electricity gun = wide cone zapping every creature in it, shotgun, sniper, knife, red BLASTER (explosive, knocks
+  electricity gun = wide cone zapping every creature in it, a continuous stream while FIRE is held (10 zaps/s, 7 each,
+  60 per charge, 600 in all; its crackle restarts every 0.3 s, splashes on every 3rd zap), shotgun, sniper, knife, red BLASTER (explosive, knocks
   the shooter ~5 m back / up when aiming down), wall gun, C4, both grenades, rocket launcher, dynamite, LASER gun
   (`EWeapon::Laser`, 240 damage, red beam `AShotEffects::FireLaser`, the old cartoon "pew").
   Shop BUY rows shrink to fit 6 per column. Saves mark empty slots 255 (`FLakeSaveEntry::IsSlotFilled`: older saves
@@ -202,7 +221,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   shrapnel out to its radius, each piece leaving a "- - - -" line (`AShotEffects::SpawnShrapnel`). Red crescents round the crosshair (thick in the middle, an arrow-head pointing out, turning with the view) show where hits come from. All weapon models are shown 2x
   (`WeaponModels::DisplayScale`); bullets leave a "- - - -" line that lingers ~0.7 s.
 - **Pause + settings**: || button top-left (Esc/P) -> CONTINUE / SAVE / LOAD / CODES / SETTINGS / EXIT (main menu).
-  SETTINGS (main or pause menu): sounds on/off + volume, music on/off + volume, look sensitivity 0.2-3.0
+  SETTINGS (main or pause menu): sounds on/off + volume, music on/off + volume, look sensitivity 0.2-3.0,
+  AUTO FIRE on/off (`FGameSettings::bAutoFire`, default ON: guns fire by themselves while the crosshair is on or right
+  next to a living enemy, a 30 cm sweep, `AFPSCharacter::IsAimingAtEnemy`; only hitscan guns + knife, never
+  explosives / blaster / wall gun, `FWeaponSpec::CanAutoFire`; OFF = fire only with the FIRE button)
   (`FGameSettings`, saved in GameUserSettings.ini).
 - Controls: floating left stick, drag to look (a finger slot reused by another finger within one frame restarts the
   touch, `AFPSPlayerController::InputTouch`; a look step > 35% of the screen height in one frame is ignored), FIRE (drag also aims) / JUMP / R / SWAP / AIM buttons, RUN above the

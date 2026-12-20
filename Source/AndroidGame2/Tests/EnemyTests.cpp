@@ -6,6 +6,7 @@
 
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/DamageEvents.h"
 #include "Engine/Engine.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
@@ -370,6 +371,12 @@ bool FEnemyBodiesTest::RunTest(const FString& Parameters)
 			const float Tall = M->GetSkeletalMeshAsset()->GetImportedBounds().GetBox().GetSize().Z * M->GetComponentScale().Z;
 			TestNearlyEqual(FString::Printf(TEXT("%s model as tall as the creature"), Name), Tall, AEnemyCreature::HeightCm * C->GetBodyScale(), 0.02f * Tall);
 			TestFalse(FString::Printf(TEXT("%s model has no dark outline"), Name), C->HasModelOutline());
+			if (K != EEnemyKind::Giant)
+			{
+				// Grimwing: shots through the air round the wings must not count (no wing hitboxes).
+				AddInfo(FString::Printf(TEXT("%s: %d wing hitboxes off"), Name, C->GetWingBodiesOff()));
+				TestTrue(FString::Printf(TEXT("%s wing hitboxes off"), Name), C->GetWingBodiesOff() > 0);
+			}
 			// Faces where it walks (the Titan once ran backwards): toes point along the actor's forward.
 			const FVector Toes = M->GetSocketLocation(TEXT("LeftToeBase")) - M->GetSocketLocation(TEXT("LeftFoot"))
 				+ M->GetSocketLocation(TEXT("RightToeBase")) - M->GetSocketLocation(TEXT("RightFoot"));
@@ -400,6 +407,15 @@ bool FEnemyBodiesTest::RunTest(const FString& Parameters)
 		if (K == EEnemyKind::Flyer)
 		{
 			TestEqual(TEXT("Flyer flies"), C->GetCharacterMovement()->MovementMode.GetValue(), MOVE_Flying);
+			// Killed in the air it falls to the ground (it once lay there in mid-air).
+			const float Z0 = C->GetActorLocation().Z;
+			C->TakeDamage(1.e7f, FDamageEvent(), nullptr, nullptr);
+			TestTrue(TEXT("Dead flyer drops"), C->IsDead() && C->IsCorpseFalling());
+			for (int32 i = 0; i < 5; ++i)
+			{
+				C->Tick(0.1f);
+			}
+			TestTrue(TEXT("Dead flyer falls"), C->GetActorLocation().Z < Z0 - 50.f);
 		}
 		C->Destroy();
 	}
@@ -472,5 +488,17 @@ bool FGiantJumpTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Clip faded in at the start"), FGiantJump::Weight(0.f, 0.87f), 0.f);
 	TestEqual(TEXT("Full in the air"), FGiantJump::Weight(0.4f, 0.87f), 1.f);
 	TestEqual(TEXT("Off after the clip"), FGiantJump::Weight(1.f, 0.87f), 0.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCreatureWalkClipTest, "AndroidGame2.Enemy.WalkClip", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FCreatureWalkClipTest::RunTest(const FString& Parameters)
+{
+	// Walking about (before seeing the player) uses the walk clip at about 1x, not the run clip in slow motion.
+	TestTrue(TEXT("walk speed uses the walk clip"), FCreatureBrain::WalkSpeed < CreatureAnimRules::WalkClipBelow);
+	TestTrue(TEXT("chase speed uses the run clip"), FCreatureBrain::ChaseSpeed >= CreatureAnimRules::WalkClipBelow);
+	const float WalkRate = FCreatureBrain::WalkSpeed / CreatureAnimRules::WalkClipSpeed;
+	TestTrue(TEXT("walk clip plays near 1x"), WalkRate > 0.8f && WalkRate < 1.4f);
+	TestNotNull(TEXT("A_Grimwing_Walk exists (tools/build-models.sh)"), LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Models/Grimwing/A_Grimwing_Walk.A_Grimwing_Walk")));
 	return true;
 }
