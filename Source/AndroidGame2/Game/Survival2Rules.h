@@ -2,12 +2,13 @@
 
 #include "CoreMinimal.h"
 #include "Game/SurvivalRules.h"
+#include "Player/Weapons.h"
 
 /**
  * Pure-C++ gameplay rules for SURVIVAL 2 (the shattered ruined arena from the user's video):
  *  - 6 spear enemies spawn each wave.
  *  - Shop opens BEFORE wave 1 AND AFTER EVERY wave.
- *  - Starting money is 0 EUR (start with knife, earn 100 EUR per kill).
+ *  - Starting money is 0 EUR (start with Handgun/Pistol + Knife, earn 100 EUR per kill).
  *  - No allies allowed (cannot hire soldier, no fighter or gunner).
  *  - Record = most enemies killed in one run (BestSurvival2Kills).
  */
@@ -19,6 +20,16 @@ namespace Survival2Rules
 	constexpr int32 StartingEuros = 0;
 	/** Short beat after killing the 6th enemy before the shop opens. */
 	constexpr float WaveClearDelay = 2.0f;
+
+	/** Starting loadout: Handgun (Pistol, in hand) + Knife, two free slots for shop weapons. */
+	inline FArsenal StartingArsenal()
+	{
+		FArsenal A = FArsenal::Empty();
+		A.SetSlot(0, EWeapon::Pistol);
+		A.SetSlot(1, EWeapon::Knife);
+		A.SelectSlot(0);
+		return A;
+	}
 
 	/** Shop opens before Wave 1 AND after EVERY wave (Wave 1, 2, 3...). */
 	inline bool ShopBeforeWave1() { return true; }

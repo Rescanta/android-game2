@@ -27,11 +27,14 @@ namespace CastleSurvivalRules
 	constexpr float SmallWingScale = 1.0f;
 	constexpr float BigWingScale = 2.0f;
 
-	/** Base stats (waves 1..5): big-winged flyers are stronger, more durable, and deal +20% damage (18 vs 15). */
-	constexpr float SmallBaseHealth = 80.f;
-	constexpr float BigBaseHealth = 150.f;
+	/** Base stats (waves 1..5): 2.5x normal health so wave scaling ramps hard early; big-winged flyers deal +20% damage (18 vs 15). */
+	constexpr float BaseHealthMultiplier = 2.5f;
+	constexpr float SmallBaseHealth = 80.f * BaseHealthMultiplier;  // 200 HP
+	constexpr float BigBaseHealth = 150.f * BaseHealthMultiplier;   // 375 HP
 	constexpr float SmallBaseDamage = 15.f;
 	constexpr float BigBaseDamage = 18.f; // exact +20% over SmallBaseDamage
+	/** Permanent Castle allies share the player's base max health (240 HP). */
+	constexpr float AllyHealth = 240.f;
 
 	/** Independent per-flyer chance to spawn as a big-winged variant (50% mix so waves naturally vary in difficulty). */
 	constexpr float BigWingChance = 0.50f;

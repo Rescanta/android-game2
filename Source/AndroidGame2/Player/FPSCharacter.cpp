@@ -1047,6 +1047,14 @@ void AFPSCharacter::UpdateFootsteps(float DeltaSeconds)
 
 void AFPSCharacter::PlayFootstep()
 {
+	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->IsRuins())
+	{
+		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		{
+			Audio->PlayFootstep(int32(Footsteps::ESurface::Ruins));
+		}
+		return;
+	}
 	// What is underfoot: the ground mesh (grass, or dirt on paths, the shore and the forest floor) or a hard floor.
 	const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	FHitResult Hit;

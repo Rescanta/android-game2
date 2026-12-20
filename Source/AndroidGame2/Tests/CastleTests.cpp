@@ -204,7 +204,11 @@ bool FCastleSurvivalRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("40.0s with 3 remaining: next wave appears"), ShouldStartNextWave(1, 45.f, 40.0f, 3));
 	TestTrue(TEXT("45.0s with 1 remaining: next wave appears"), ShouldStartNextWave(2, 45.f, 45.0f, 1));
 
-	// 3. Big-winged vs small-winged base stats (2x wings, ~20% more damage, stronger & more durable).
+	// 3. Big-winged vs small-winged base stats (2.5x normal HP, 2x wings, ~20% more damage, stronger & more durable).
+	TestEqual(TEXT("Base health starts at 2.5x normal"), BaseHealthMultiplier, 2.5f);
+	TestEqual(TEXT("Small-winged base HP is 200 (80 * 2.5)"), SmallBaseHealth, 200.f);
+	TestEqual(TEXT("Big-winged base HP is 375 (150 * 2.5)"), BigBaseHealth, 375.f);
+	TestEqual(TEXT("Castle ally health matches player (240 HP)"), AllyHealth, 240.f);
 	TestEqual(TEXT("Big wings are twice normal wings"), BigWingScale, 2.f);
 	TestEqual(TEXT("Small wings are 1x"), SmallWingScale, 1.f);
 	TestNearlyEqual(TEXT("Big-winged flyer deals +20% more damage"), BigBaseDamage / SmallBaseDamage, 1.2f, 0.02f);
@@ -323,9 +327,19 @@ bool FCastleGameplayTest::RunTest(const FString& Parameters)
 	const bool bMovedIn = Big->SetActorLocation(FVector(29.f * 100.f, 0.f, 8.f * 100.f), true, &FlyHit);
 	TestTrue(TEXT("Flyer sweeps cleanly over North Sky-Terrace through CastleBoundary"), bMovedIn && !FlyHit.bBlockingHit);
 
-	// Player-only kill attribution: ally killing blow -> WasKilledByPlayer() == false; player killing blow -> true!
+	// Player-only kill attribution & Castle allies health matching player (240 HP).
 	AAllyFighter* Ally = Test.World->SpawnActor<AAllyFighter>(AAllyFighter::StaticClass(), FVector(-1000.f, -200.f, 200.f), FRotator::ZeroRotator);
+	AAllyGunner* Gunner = Test.World->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), FVector(-1000.f, 200.f, 200.f), FRotator::ZeroRotator);
 	AFPSCharacter* Player = Test.World->SpawnActor<AFPSCharacter>(AFPSCharacter::StaticClass(), FVector(-1600.f, 0.f, 200.f), FRotator::ZeroRotator);
+	if (Ally && Gunner && Player)
+	{
+		Ally->SetCastleAlly(true, CastleSurvivalRules::AllyHealth);
+		Gunner->SetCastleAlly(true, CastleSurvivalRules::AllyHealth);
+		TestEqual(TEXT("Castle Fighter ally health matches player"), Ally->GetHealth(), Player->GetMaxHealth());
+		TestEqual(TEXT("Castle Fighter ally max health matches player"), Ally->GetMaxHealth(), Player->GetMaxHealth());
+		TestEqual(TEXT("Castle Gunner ally health matches player"), Gunner->GetHealth(), Player->GetMaxHealth());
+		TestEqual(TEXT("Castle Gunner ally max health matches player"), Gunner->GetMaxHealth(), Player->GetMaxHealth());
+	}
 	Small->TakeDamage(9999.f, FDamageEvent(), Ally ? Ally->GetController() : nullptr, Ally);
 	TestTrue(TEXT("Small flyer died to ally"), Small->IsDead());
 	TestFalse(TEXT("Ally kill does NOT count as player kill"), Small->WasKilledByPlayer());

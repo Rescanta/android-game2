@@ -30,15 +30,20 @@ public:
 
 	bool IsDead() const { return Health <= 0.f; }
 	float GetHealth() const { return Health; }
-	float GetMaxHealth() const { return FighterRules::MaxHealth; }
+	float GetMaxHealth() const { return MaxHealth; }
 	int32 GetShells() const { return Shells; }
 	/** Top of his head (health bar). */
 	FVector GetHeadLocation() const { return GetActorLocation() + FVector(0, 0, FighterRules::HeightCm * 0.5f + 25.f); }
 
 	/** Screenshots (-lakeshots): ignores enemies and just stands there. */
 	bool bShowcase = false;
-	/** CASTLE SURVIVAL: stays with the player across waves for as long as he survives (unlimited shells, wide anti-air range). */
-	void SetCastleAlly(bool bEnable) { bCastleAlly = bEnable; }
+	/** CASTLE SURVIVAL: stays with the player across waves for as long as he survives (unlimited shells, wide anti-air range, custom health). */
+	void SetCastleAlly(bool bEnable, float InMaxHealth = FighterRules::MaxHealth)
+	{
+		bCastleAlly = bEnable;
+		MaxHealth = InMaxHealth;
+		Health = InMaxHealth;
+	}
 	bool IsCastleAlly() const { return bCastleAlly; }
 
 	/** The living ally in the world, if any. */
@@ -73,6 +78,7 @@ private:
 	FVector2D Waypoint = FVector2D::ZeroVector;
 	float SenseTimer = 0.f;
 	FFighterBrain Brain;
+	float MaxHealth = FighterRules::MaxHealth;
 	float Health = FighterRules::MaxHealth;
 	int32 Shells = FighterRules::Shells;
 	bool bCastleAlly = false;

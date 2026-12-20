@@ -281,9 +281,8 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 		RestartPlayer(It->Get());
 		if (AFPSCharacter* Player = Cast<AFPSCharacter>(It->Get()->GetPawn()))
 		{
-			// Only the knife: the shotgun and sniper rifle lie at the spawn, everything else is bought in the shop.
-			// (Survival: the same, the knife in hand.)
-			Player->GetArsenalMutable() = FArsenal::Starting();
+			// Survival 2 starts with Handgun (Pistol) + Knife; other modes start with Knife only.
+			Player->GetArsenalMutable() = bSurvival2 ? Survival2Rules::StartingArsenal() : FArsenal::Starting();
 			Player->WeaponsChanged();
 		}
 	}
@@ -1551,24 +1550,24 @@ void ALakeGameMode::SpawnCastleAllies()
 	FActorSpawnParameters SP;
 	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 
-	// Permanent Shotgun Fighter ally (stays for as long as he survives).
+	// Permanent Shotgun Fighter ally (stays for as long as he survives; same health as player).
 	{
 		const FVector2D XY = CastleSurvivalRules::FighterSpawnXY();
 		const FVector Loc = Origin + FVector(XY.X * 100.f, XY.Y * 100.f, CastleLayout::GroundZ * 100.f + FighterRules::HeightCm * 0.5f + 20.f);
 		Fighter = GetWorld()->SpawnActor<AAllyFighter>(AAllyFighter::StaticClass(), Loc, FaceNorth, SP);
 		if (Fighter)
 		{
-			Fighter->SetCastleAlly(true);
+			Fighter->SetCastleAlly(true, CastleSurvivalRules::AllyHealth);
 		}
 	}
-	// Permanent Machine Gunner ally (stays for as long as he survives).
+	// Permanent Machine Gunner ally (stays for as long as he survives; same health as player).
 	{
 		const FVector2D XY = CastleSurvivalRules::GunnerSpawnXY();
 		const FVector Loc = Origin + FVector(XY.X * 100.f, XY.Y * 100.f, CastleLayout::GroundZ * 100.f + GunnerRules::HeightCm * 0.5f + 20.f);
 		Gunner = GetWorld()->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), Loc, FaceNorth, SP);
 		if (Gunner)
 		{
-			Gunner->SetCastleAlly(true);
+			Gunner->SetCastleAlly(true, CastleSurvivalRules::AllyHealth);
 		}
 	}
 	UE_LOG(LogLakeGame, Log, TEXT("Castle Survival allies spawned: Fighter=%s, Gunner=%s"), *GetNameSafe(Fighter), *GetNameSafe(Gunner));

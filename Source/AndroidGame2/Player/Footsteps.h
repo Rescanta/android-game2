@@ -10,6 +10,7 @@ namespace Footsteps
 		Grass, // soft swish of blades
 		Floor, // hard knock: house floors, the pier, planks, stones, walls
 		Dirt,  // gritty crunch: footpath, shore gravel, forest floor
+		Ruins, // Survival 2 dusty stone pit: warm soft cushioned boot step + gentle sandy brush
 		Count
 	};
 

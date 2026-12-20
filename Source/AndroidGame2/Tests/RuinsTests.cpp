@@ -8,6 +8,7 @@
 #include "Enemy/EnemyNav.h"
 #include "Game/Survival2Rules.h"
 #include "GameFramework/WorldSettings.h"
+#include "Player/Footsteps.h"
 #include "World/LakeTerrain.h"
 #include "World/LakeWorld.h"
 #include "World/RuinsLayout.h"
@@ -47,6 +48,22 @@ bool FSurvival2RulesTest::RunTest(const FString& Parameters)
 	using namespace Survival2Rules;
 	TestEqual(TEXT("6 spear enemies per wave"), GroupSize, 6);
 	TestEqual(TEXT("Starting money is 0 EUR"), StartingEuros, 0);
+	const FArsenal Start = StartingArsenal();
+	TestEqual(TEXT("Starts holding Handgun (Pistol)"), Start.GetCurrent(), EWeapon::Pistol);
+	TestTrue(TEXT("Also carries Knife"), Start.FindSlot(EWeapon::Knife) != INDEX_NONE);
+	TestEqual(TEXT("Starting Pistol has full level-0 ammo"), Start.State().TotalAmmo(), FWeaponSpec::Get(EWeapon::Pistol).TotalAmmo);
+	// Soft, ear-pleasing Survival 2 arena footsteps synthesize cleanly across all variants.
+	for (int32 v = 0; v < Footsteps::Variants; ++v)
+	{
+		const TArray<int16> Pcm = Footsteps::Synthesize(Footsteps::ESurface::Ruins, v);
+		TestTrue(TEXT("Ruins footstep has samples"), Pcm.Num() > 1000);
+		int32 Peak = 0;
+		for (const int16 Sample : Pcm)
+		{
+			Peak = FMath::Max(Peak, FMath::Abs(int32(Sample)));
+		}
+		TestTrue(TEXT("Ruins footstep is audible yet gentle"), Peak > 2000 && Peak < 14000);
+	}
 	TestTrue(TEXT("Shop opens before Wave 1"), ShopBeforeWave1());
 	TestFalse(TEXT("No allies allowed"), AllowsAllies());
 	for (int32 w = 1; w <= 10; ++w)
