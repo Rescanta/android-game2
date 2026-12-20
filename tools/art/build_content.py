@@ -95,7 +95,7 @@ def import_meshes():
 		nanite.set_editor_property("enabled", False)
 		mesh.set_editor_property("nanite_settings", nanite)
 		sm_sub.remove_collisions(mesh)
-		if name == "SM_Trunk":
+		if name in ("SM_Trunk", "SM_CastleColumn", "SM_CastleCrenel", "SM_CastleBrazier"):
 			sm_sub.add_simple_collisions(mesh, unreal.ScriptCollisionShapeType.BOX)
 		elif name.startswith("SM_Rock"):
 			sm_sub.add_simple_collisions(mesh, unreal.ScriptCollisionShapeType.NDOP18)
@@ -562,8 +562,9 @@ return float3(s * 4.0, s * 3.0, s * 1.5);""", ["P", "T"], unreal.CustomMaterialO
 
 
 def material_mesh_tex(textures):
-	"""Opaque lit using the mesh UVs (for moving things: creature, gun, spears)."""
+	"""Opaque lit using the mesh UVs (for moving things: creature, gun, spears; also instanced castle spires/finials)."""
 	m = new_asset("M_MeshTex", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("used_with_instanced_static_meshes", True)
 	tiling = scalar(m, "Tiling", 1.0, -1100, 100)
 	tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -1100, 0)
 	uvmul = expr(m, unreal.MaterialExpressionMultiply, -900, 50)
@@ -722,6 +723,7 @@ return lerp(c, float3(0.85, 0.9, 0.9), F);""",
 def material_emissive():
 	m = new_asset("M_Emissive", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
 	m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+	m.set_editor_property("used_with_instanced_static_meshes", True)
 	color = vector(m, "Color", (8.0, 5.0, 1.5, 1.0), -400, 0)
 	mel.connect_material_property(color, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 	mel.recompile_material(m)
@@ -838,6 +840,113 @@ def instance(name, parent, textures=None, scalars=None, vectors=None):
 TEXTURES = {}
 
 
+def material_castle_floor(textures):
+	"""Sunlit castle courtyard flagstones: world-space cobblestone + subtle macro variation x drawn shadows
+	(ShadowTex, painted at high resolution over the castle by ALakeWorld::PaintShadows)."""
+	m = new_asset("M_CastleFloor", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("used_with_instanced_static_meshes", True)
+	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1500, 0)
+	xy = expr(m, unreal.MaterialExpressionComponentMask, -1300, 0, r=True, g=True, b=False, a=False)
+	connect(wp, "", xy, "")
+	uv = expr(m, unreal.MaterialExpressionDivide, -1100, 0)
+	tile = scalar(m, "TileSize", 260.0, -1300, 140)
+	connect(xy, "", uv, "A")
+	connect(tile, "", uv, "B")
+	uv_macro = expr(m, unreal.MaterialExpressionDivide, -1100, 300)
+	mc = expr(m, unreal.MaterialExpressionConstant, -1300, 380, r=2400.0)
+	connect(xy, "", uv_macro, "A")
+	connect(mc, "", uv_macro, "B")
+	tex = tex_param(m, "Tex", textures["T_CastleCobble"], -850, 0)
+	macro = tex_param(m, "Macro", textures["T_Macro"], -850, 300, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+	connect(uv, "", tex, "UVs")
+	connect(uv_macro, "", macro, "UVs")
+	tint = vector(m, "Tint", (1.05, 1.02, 0.96, 1), -850, 560)
+	lit = custom(m, "return C * T.rgb * (0.86 + 0.28 * M);", ["C", "T", "M"],
+		unreal.CustomMaterialOutputType.CMOT_FLOAT3, -500, 160)
+	connect(tex, "RGB", lit, "C")
+	connect(tint, "", lit, "T")
+	connect(macro, "R", lit, "M")
+	shade = expr(m, unreal.MaterialExpressionMultiply, -180, 160)
+	connect(lit, "", shade, "A")
+	connect(drawn_shadow(m, textures, -240, 620), "R", shade, "B")
+	mel.connect_material_property(shade, "", unreal.MaterialProperty.MP_BASE_COLOR)
+	rough = expr(m, unreal.MaterialExpressionConstant, -180, 360, r=0.84)
+	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+	spec = expr(m, unreal.MaterialExpressionConstant, -180, 460, r=0.28)
+	mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+	mel.recompile_material(m)
+	return m
+
+
+def material_castle_banner(textures):
+	"""Two-sided woven royal castle banner with live wind ripple pinned at the top crossbar (UV.y = 0)."""
+	m = new_asset("M_CastleBanner", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("two_sided", True)
+	m.set_editor_property("used_with_instanced_static_meshes", True)
+	tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -1100, 0)
+	tex = tex_param(m, "Tex", textures["T_CastleBannerRed"], -850, 0)
+	connect(tc, "", tex, "UVs")
+	mel.connect_material_property(tex, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+	# Faint warm bounce so rich red/blue banners stay vivid even on the shaded side of a tower.
+	glow = expr(m, unreal.MaterialExpressionMultiply, -500, 180)
+	gk = expr(m, unreal.MaterialExpressionConstant, -750, 260, r=0.06)
+	connect(tex, "RGB", glow, "A")
+	connect(gk, "", glow, "B")
+	mel.connect_material_property(glow, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	rough = expr(m, unreal.MaterialExpressionConstant, -500, 360, r=0.72)
+	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+	# Gentle wind wave along world X/Y, anchored at the top crossbar (UV.y == 0).
+	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1100, 560)
+	wp.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+	t = expr(m, unreal.MaterialExpressionTime, -1100, 680)
+	wpo = custom(m, """float k = saturate(UV.y);
+float ph = dot(P.xy, float2(0.003, 0.002)) + k * 4.5;
+float w = (sin(T * 2.6 - ph) * 0.65 + sin(T * 4.1 - ph * 1.6) * 0.35) * k * k;
+return float3(w * 14.0, w * 9.0, 0.0);""", ["UV", "P", "T"],
+		unreal.CustomMaterialOutputType.CMOT_FLOAT3, -680, 600)
+	connect(tc, "", wpo, "UV")
+	connect(wp, "", wpo, "P")
+	connect(t, "", wpo, "T")
+	mel.connect_material_property(wpo, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+	mel.recompile_material(m)
+	return m
+
+
+def material_mountain(textures):
+	"""Distant 3D alpine peaks surrounding the castle valley: UV.y encodes height (0 base .. 1 summit),
+	blending deep alpine forest -> cool sunlit granite rock -> jagged snow-capped summit."""
+	m = new_asset("M_Mountain", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("used_with_instanced_static_meshes", True)
+	tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -1200, 0)
+	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1200, 180)
+	xy = expr(m, unreal.MaterialExpressionComponentMask, -1000, 180, r=True, g=True, b=False, a=False)
+	connect(wp, "", xy, "")
+	uv_r = expr(m, unreal.MaterialExpressionDivide, -850, 180)
+	rc = expr(m, unreal.MaterialExpressionConstant, -1000, 280, r=1800.0)
+	connect(xy, "", uv_r, "A")
+	connect(rc, "", uv_r, "B")
+	rock = tex_param(m, "Rock", textures["T_Rock"], -650, 180)
+	connect(uv_r, "", rock, "UVs")
+	col = custom(m, """float h = saturate(UV.y);
+float n = dot(R, float3(0.33, 0.33, 0.34));
+float3 forest = float3(0.055, 0.13, 0.065) * (0.72 + 0.52 * n);
+float3 granite = float3(0.18, 0.22, 0.29) * (0.68 + 0.64 * R);
+float3 snow = float3(0.76, 0.82, 0.90) * (0.88 + 0.18 * n);
+float t_rock = smoothstep(0.28, 0.56, h + (n - 0.5) * 0.22);
+float t_snow = smoothstep(0.72, 0.90, h + (n - 0.5) * 0.24);
+return lerp(lerp(forest, granite, t_rock), snow, t_snow);""",
+		["UV", "R"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -320, 100)
+	connect(tc, "", col, "UV")
+	connect(rock, "RGB", col, "R")
+	mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+	rough = expr(m, unreal.MaterialExpressionConstant, -320, 320, r=0.92)
+	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+	spec = expr(m, unreal.MaterialExpressionConstant, -320, 420, r=0.12)
+	mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+	mel.recompile_material(m)
+	return m
+
+
 def build_materials(tx):
 	TEXTURES.update(tx)
 	make_mpc()
@@ -856,6 +965,9 @@ def build_materials(tx):
 	material_outline()
 	face_outline = material_face_outline(tx)
 	foliage = material_foliage()
+	material_castle_floor(tx)
+	banner = material_castle_banner(tx)
+	material_mountain(tx)
 
 	def w(name, tex, tile, rough=0.85, a=(1, 1, 1, 1), b=None, metallic=0.0):
 		instance(name, world, {"Tex": tx[tex]}, {"TileSize": tile, "Roughness": rough, "Metallic": metallic},
@@ -884,6 +996,22 @@ def build_materials(tx):
 	w("MI_LeavesFar", "T_Leaves", 400.0, 0.9, (0.14, 0.26, 0.07, 1), (0.08, 0.18, 0.05, 1))
 	w("MI_Hydrangea", "T_Leaves", 25.0, 0.8, (1.3, 1.3, 1.25, 1), (1.15, 1.2, 1.1, 1))
 	w("MI_Rock", "T_Rock", 150.0, 0.85, (0.72, 0.68, 0.64, 1), (0.5, 0.48, 0.46, 1))
+
+	# Castle Survival materials: warm sunlit honeyed limestone, pale carved trim, dark granite plinths,
+	# royal slate-blue roofs, dark oak timber, burnished gold & wrought iron, billowing heraldic banners.
+	if "T_CastleStone" in tx:
+		w("MI_CastleStone", "T_CastleStone", 220.0, 0.84, (1.06, 1.02, 0.94, 1), (0.98, 0.94, 0.87, 1))
+		w("MI_CastleStoneTrim", "T_CastleStoneTrim", 170.0, 0.78, (1.08, 1.06, 1.00, 1), (1.02, 1.00, 0.95, 1))
+		w("MI_CastleStoneDark", "T_CastleStoneDark", 210.0, 0.88, (0.95, 0.97, 1.02, 1), (0.85, 0.87, 0.92, 1))
+		w("MI_CastleCobbleStone", "T_CastleCobble", 250.0, 0.84, (1.06, 1.02, 0.95, 1), (0.98, 0.95, 0.89, 1))
+		w("MI_CastleSlateRoof", "T_CastleSlate", 160.0, 0.46, (1.05, 1.10, 1.22, 1), (0.95, 1.00, 1.12, 1))
+		mt("MI_CastleSlateCone", "T_CastleSlate", 1.0, 0.44, (1.05, 1.10, 1.22, 1))
+		w("MI_CastleWood", "T_CastleTimber", 140.0, 0.78, (1.05, 0.98, 0.90, 1), (0.95, 0.88, 0.80, 1))
+		w("MI_CastleGoldMetal", "T_CastleGold", 90.0, 0.26, (1.15, 1.05, 0.85, 1), metallic=0.88)
+		w("MI_CastleIronMetal", "T_Metal", 70.0, 0.42, (0.14, 0.15, 0.18, 1), metallic=0.86)
+		w("MI_CastleGlass", "T_Plastic", 100.0, 0.06, (0.04, 0.08, 0.16, 1), metallic=0.65)
+		instance("MI_CastleBannerRed", banner, {"Tex": tx["T_CastleBannerRed"]})
+		instance("MI_CastleBannerBlue", banner, {"Tex": tx["T_CastleBannerBlue"]})
 
 	# Mesh-UV materials for things that move.
 	mt("MI_Skin", "T_Skin", 3.0, 0.6, (0.95, 0.52, 0.30, 1), glow=G)  # olive skin tinted brown: stands out from grass

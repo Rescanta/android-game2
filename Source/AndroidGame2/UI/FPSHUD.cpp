@@ -1,4 +1,5 @@
 #include "UI/FPSHUD.h"
+#include "World/CastleLayout.h"
 #include "Game/GameInfo.h"
 #include "Game/SurvivalRules.h"
 #include "Enemy/EnemyBase.h"
@@ -283,7 +284,12 @@ void AFPSHUD::DrawGame()
 		Text(TEXT("YOU DIED"), FVector2D(W * 0.5f, H * 0.16f), 3.f, FLinearColor(0.9f, 0.1f, 0.05f));
 		if (GM)
 		{
-			if (GM->IsTest())
+			if (GM->IsCastle())
+	{
+		OutlinedText(TEXT("CASTLE SURVIVAL"), FVector2D(W * 0.5f, 50.f * UIScale), 2.0f, FLinearColor(0.98f, 0.92f, 0.72f, 1.f), FLinearColor(0.08f, 0.14f, 0.28f, 0.9f));
+		return;
+	}
+	if (GM->IsTest())
 			{
 				Text(FString::Printf(TEXT("Test mode   -   creatures defeated: %d"), GM->GetKills()),
 					FVector2D(W * 0.5f, H * 0.25f), 1.3f, White);
@@ -674,6 +680,17 @@ void AFPSHUD::DrawMenu()
 		Text(TEXT("PAUSED"), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(0.95f, 0.92f, 0.8f));
 		const float Step = (100.f + 14.f) * UIScale;
 		const float Top = H * 0.19f;
+		if (GM && GM->IsCastle())
+		{
+			Column(Top, 100.f, { { EMenuButton::Continue, TEXT("CONTINUE") }, { EMenuButton::Shop, TEXT("SHOP") },
+				{ EMenuButton::Codes, TEXT("CODES") } });
+			SplitRow(Top + 3.f * Step, 100.f, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Info, TEXT("INFO"));
+			const FVector2D Size(620.f * UIScale, 100.f * UIScale);
+			const FVector2D Pos(W * 0.5f - Size.X * 0.5f, Top + 4.f * Step);
+			AddButton(FBox2D(Pos, Pos + Size), TEXT("EXIT"), EMenuButton::Exit, 0, false);
+			DrawNotice(H * 0.93f);
+			return;
+		}
 		if (GM && GM->IsTest())
 		{
 			Column(Top, 100.f, { { EMenuButton::Continue, TEXT("CONTINUE") }, { EMenuButton::Shop, TEXT("SHOP") },
@@ -763,10 +780,10 @@ void AFPSHUD::DrawMenu()
 		const FBox2D First(FVector2D(X0, Top), FVector2D(X0 + Size.X, Top + Size.Y));
 		AddButton(First, TEXT("NEW GAME"), EMenuButton::NewGame, 0, true);
 		NewGameRect = First;
-		SplitRow(Top + Step, RowH, EMenuButton::Survival, TEXT("SURVIVAL"), EMenuButton::TestMode, TEXT("TEST"));
-		SplitRow(Top + 2.f * Step, RowH, EMenuButton::Load, TEXT("LOAD"), EMenuButton::Info, TEXT("INFO"));
-		AddButton(FBox2D(FVector2D(X0, Top + 3.f * Step), FVector2D(X0 + Size.X, Top + 3.f * Step + Size.Y)), TEXT("SETTINGS"), EMenuButton::Settings, 0, false);
-		AddButton(FBox2D(FVector2D(X0, Top + 4.f * Step), FVector2D(X0 + Size.X, Top + 4.f * Step + Size.Y)), TEXT("QUIT"), EMenuButton::Quit, 0, false);
+		AddButton(FBox2D(FVector2D(X0, Top + Step), FVector2D(X0 + Size.X, Top + Step + Size.Y)), TEXT("CASTLE SURVIVAL"), EMenuButton::CastleSurvival, 0, false);
+		SplitRow(Top + 2.f * Step, RowH, EMenuButton::Survival, TEXT("SURVIVAL"), EMenuButton::TestMode, TEXT("TEST"));
+		SplitRow(Top + 3.f * Step, RowH, EMenuButton::Load, TEXT("LOAD"), EMenuButton::Info, TEXT("INFO"));
+		SplitRow(Top + 4.f * Step, RowH, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Quit, TEXT("QUIT"));
 	}
 	DrawNotice(H * 0.92f);
 	// How much space the game takes on the phone: red, twice the size of the newest-feature line (1.5),
@@ -951,8 +968,8 @@ void AFPSHUD::DrawShop()
 			const FString Label = bHave ? FString::Printf(TEXT("REFILL %d \u20AC"), Price) : bFree ? FString::Printf(TEXT("BUY %d \u20AC"), Price) : FString(TEXT("NO SLOT"));
 			AddButton(FBox2D(P, P + FVector2D(BuyW, BuyH)), Label, EMenuButton::ShopBuy, i, false, (bHave || bFree) && GM->GetEuros() >= Price, 1.05f);
 		}
-		// The soldier (one level; he can turn on you). Hidden in Test mode (only chosen enemies).
-		if (!GM->IsTest())
+		// The soldier (one level; he can turn on you). Hidden in Test and Castle exploration mode.
+		if (!GM->IsTest() && !GM->IsCastle())
 		{
 			const float Y = H * 0.25f + PerColumn * Pitch;
 			Text(TEXT("SOLDIER ALLY"), FVector2D(X0 + 20.f * S, Y + BuyH * 0.32f), 1.2f, FLinearColor(0.4f, 0.7f, 1.f, 1.f), false);
@@ -1072,6 +1089,11 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const FDayClock& Day = GM->GetDayClock();
 	const FWaveRun& Waves = GM->GetWaves();
+	if (GM->IsCastle())
+	{
+		OutlinedText(TEXT("CASTLE SURVIVAL"), FVector2D(W * 0.5f, 50.f * UIScale), 2.0f, FLinearColor(0.98f, 0.92f, 0.72f, 1.f), FLinearColor(0.08f, 0.14f, 0.28f, 0.9f));
+		return;
+	}
 	if (GM->IsTest())
 	{
 		OutlinedText(TEXT("TEST"), FVector2D(W * 0.5f, 50.f * UIScale), 2.4f, FLinearColor(0.f, 0.f, 0.f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.55f));
@@ -1176,6 +1198,11 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	if (!Lake || C->IsScoped())
 	{
+		return;
+	}
+	if (GM->IsCastle())
+	{
+		DrawCastleMap(GM, C);
 		return;
 	}
 	if (GM->IsSurvival() || GM->IsTest())
@@ -1446,6 +1473,73 @@ void AFPSHUD::DrawSurvivalMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	const FVector Look = C->GetControlRotation().Vector();
 	Line(Me, Me + FVector2D(Look.Y, -Look.X).GetSafeNormal() * 22.f * UIScale, FLinearColor(1.f, 1.f, 1.f, 1.f), 3.f);
 	Circle(Me, 8.f * UIScale, FLinearColor(0.3f, 1.f, 0.35f, 1.f), 12);
+}
+
+void AFPSHUD::DrawCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake || !C)
+	{
+		return;
+	}
+	const float Size = 204.f * UIScale;
+	const FVector2D P(Canvas->ClipX * 0.5f - 380.f * UIScale - Size * 0.5f, 215.f * UIScale - Size * 0.5f);
+	const float HalfM = 48.f; // covers the entire castle keep-to-terrace + corner towers comfortably
+	auto ToMapXY = [&](const FVector2D& Metres)
+	{
+		// North (+X) up, East (+Y) right.
+		return P + FVector2D(0.5f + Metres.Y / (2.f * HalfM), 0.5f - Metres.X / (2.f * HalfM)) * Size;
+	};
+	auto Rect = [&](float X0, float X1, float Y0, float Y1, const FLinearColor& Col)
+	{
+		const FVector2D A = ToMapXY(FVector2D(X1, Y0)); // top-left (max X, min Y)
+		const FVector2D B = ToMapXY(FVector2D(X0, Y1)); // bottom-right (min X, max Y)
+		FCanvasTileItem Tile(A, B - A, Col);
+		Tile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tile);
+	};
+	// Translucent alpine-valley backing + cyan North open-sky defense indicator band.
+	FCanvasTileItem Back(P, FVector2D(Size, Size), FLinearColor(0.08f, 0.16f, 0.12f, 0.62f));
+	Back.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Back);
+	Rect(CastleLayout::WallNorthX, HalfM, -HalfM, HalfM, FLinearColor(0.20f, 0.52f, 0.88f, 0.35f));
+
+	// Castle courtyard flagstones, North Sky-Terrace, and South Royal Keep.
+	Rect(CastleLayout::WallSouthX, CastleLayout::TerraceInnerX, CastleLayout::WallWestY, CastleLayout::WallEastY, FLinearColor(0.68f, 0.62f, 0.50f, 0.82f));
+	Rect(CastleLayout::TerraceInnerX, CastleLayout::TerraceOuterX, -CastleLayout::TerraceHalfY, CastleLayout::TerraceHalfY, FLinearColor(0.84f, 0.78f, 0.65f, 0.88f));
+	Rect(CastleLayout::KeepBackX, CastleLayout::KeepFrontX, -CastleLayout::KeepHalfY, CastleLayout::KeepHalfY, FLinearColor(0.18f, 0.32f, 0.56f, 0.92f));
+
+	// Lush green garden parterres & turquoise central fountain.
+	for (const CastleLayout::FGardenBed& Bed : CastleLayout::GardenBeds())
+	{
+		Rect(Bed.X0, Bed.X1, Bed.Y0, Bed.Y1, FLinearColor(0.18f, 0.52f, 0.18f, 0.85f));
+	}
+	Circle(ToMapXY(CastleLayout::FountainCenter()), CastleLayout::FountainBasinRadius / (2.f * HalfM) * Size, FLinearColor(0.2f, 0.72f, 0.95f, 0.95f), 16);
+
+	// Four corner bastion towers (royal blue spires).
+	for (const CastleLayout::FTower& T : CastleLayout::CornerTowers())
+	{
+		Circle(ToMapXY(T.Center), T.Radius / (2.f * HalfM) * Size, FLinearColor(0.16f, 0.34f, 0.68f, 0.95f), 16);
+	}
+
+	// Crisp border frame + "N" sky-front marker.
+	const FLinearColor Edge(1.f, 0.94f, 0.78f, 0.8f);
+	Line(P, P + FVector2D(Size, 0.f), Edge, 2.f);
+	Line(P + FVector2D(Size, 0.f), P + FVector2D(Size, Size), Edge, 2.f);
+	Line(P + FVector2D(Size, Size), P + FVector2D(0.f, Size), Edge, 2.f);
+	Line(P + FVector2D(0.f, Size), P, Edge, 2.f);
+	Text(TEXT("N"), P + FVector2D(Size * 0.5f, -14.f * UIScale), 0.6f, White);
+
+	// Player arrow + big blue dot.
+	const FVector2D MeM = FVector2D(C->GetActorLocation() - Lake->GetActorLocation()) / 100.f;
+	const FVector2D Me = ToMapXY(MeM);
+	const float Yaw = FMath::DegreesToRadians(PlayerOwner ? PlayerOwner->GetControlRotation().Yaw : C->GetActorRotation().Yaw);
+	const FVector2D Fwd(FMath::Sin(Yaw), -FMath::Cos(Yaw));
+	const FVector2D Side(-Fwd.Y, Fwd.X);
+	const float Dot = 8.5f * UIScale;
+	Triangle(Me + Fwd * Dot * 2.2f, Me + Side * Dot * 0.85f, Me - Side * Dot * 0.85f, FLinearColor(0.2f, 0.55f, 1.f, 1.f));
+	Circle(Me, Dot + 2.f * UIScale, FLinearColor(1.f, 1.f, 1.f, 0.95f), 18);
+	Circle(Me, Dot, FLinearColor(0.1f, 0.38f, 1.f, 1.f), 18);
 }
 
 void AFPSHUD::DrawTestSetup()

@@ -345,6 +345,9 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::Survival:
 		GM->StartSurvival();
 		break;
+	case EMenuButton::CastleSurvival:
+		GM->StartCastleSurvival();
+		break;
 	case EMenuButton::TestMode:
 		if (GM->IsTest())
 		{

@@ -1,4 +1,5 @@
 #include "Game/LakeShotDirector.h"
+#include "World/CastleLayout.h"
 
 #include "Ally/AllyFighter.h"
 
@@ -59,6 +60,44 @@ void ALakeShotDirector::Setup()
 	const FLakeTerrain& T = Lake->GetTerrain();
 	const FVector O = Lake->GetActorLocation();
 	auto W = [&](const FVector2D& XY, float ZAboveGround) { return FVector(O.X + XY.X * 100.f, O.Y + XY.Y * 100.f, Lake->GetGroundZ(FVector2D(O) + XY * 100.f) + ZAboveGround * 100.f); };
+	if (Lake->IsCastle())
+	{
+		// CASTLE SURVIVAL (map URL "?Castle"): showcase the sunlit castle architecture, open North Sky-Terrace & valley,
+		// towers, ramparts, cloister arches, vaulted Great Hall, aerial overview and live HUD with Castle minimap.
+		FActorSpawnParameters SP;
+		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const FTransform Start = Lake->GetPlayerSpawnTransform();
+		Camera = GetWorld()->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), Start, SP);
+		Camera->GetCameraComponent()->bConstrainAspectRatio = false;
+		Camera->GetCameraComponent()->SetFieldOfView(82.f);
+		int32 Stage = 7; // golden morning sun by default (or -sunstage=N to preview sunset/night)
+		FParse::Value(FCommandLine::Get(), TEXT("sunstage="), Stage);
+		if (ALakeWorld* LakeW = ALakeWorld::Find(GetWorld()))
+		{
+			LakeW->SetSunStage(Stage);
+		}
+		auto Pt = [&](float X, float Y, float Z) { return O + FVector(X, Y, Z) * 100.f; };
+		Shots.Add({ TEXT("50_castle_spawn"), Look(Pt(-16.f, 0.f, 2.3f), Pt(28.f, 0.f, 3.8f)) });
+		Shots.Add({ TEXT("51_castle_keep"), Look(Pt(14.f, 4.f, 3.0f), Pt(-34.f, 0.f, 13.5f)) });
+		Shots.Add({ TEXT("52_castle_terrace_valley"), Look(Pt(31.8f, 0.f, 3.9f), Pt(115.f, 0.f, -10.f)) });
+		Shots.Add({ TEXT("53_castle_tower_snipe"), Look(Pt(33.f, -30.f, 12.1f), Pt(22.f, 12.f, 3.0f)) });
+		Shots.Add({ TEXT("54_castle_rampart_cloister"), Look(Pt(8.f, -27.f, 7.8f), Pt(-26.f, 10.f, 7.5f)) });
+		Shots.Add({ TEXT("55_castle_hall_inside"), Look(Pt(-37.f, 0.f, 2.3f), Pt(4.f, 0.f, 2.5f)) });
+		Shots.Add({ TEXT("56_castle_overview"), Look(Pt(-68.f, -54.f, 52.f), Pt(8.f, 0.f, 3.f)) });
+		Shots.Add({ TEXT("57_castle_north_exterior"), Look(Pt(74.f, 42.f, 18.f), Pt(0.f, 0.f, 8.f)) });
+		FShot Hud{ TEXT("58_castle_hud"), Start };
+		Hud.HudMode = 2;
+		Hud.Delay = 1.6f;
+		Shots.Add(Hud);
+		FString Only;
+		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
+		{
+			TArray<FString> Prefixes;
+			Only.ParseIntoArray(Prefixes, TEXT(","));
+			Shots.RemoveAll([&](const FShot& S) { return !Prefixes.ContainsByPredicate([&](const FString& P) { return S.Name.StartsWith(P); }); });
+		}
+		return;
+	}
 	if (Lake->IsPlainArena())
 	{
 		// TEST plain square (map URL "?Test?TestCounts=..."): verify the square is totally plain and chosen enemies spawn.

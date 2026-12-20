@@ -35,7 +35,7 @@ public:
 	const FLakeTerrain& GetTerrain() const { return Terrain; }
 
 	/** Water surface height in world units (cm). */
-	float GetWaterZ() const { return GetActorLocation().Z; }
+	float GetWaterZ() const;
 	/** Ground height (cm, world) at a world XY position. */
 	float GetGroundZ(const FVector2D& WorldXY) const;
 	/** True if a world XY position is over the lake (ground below the water surface). */
@@ -80,6 +80,8 @@ public:
 	bool IsArena() const { return Terrain.bArena; }
 	/** TEST: totally plain flat square floor (no grass, no fog, nothing else at all). */
 	bool IsPlainArena() const { return Terrain.bPlainArena; }
+	/** CASTLE SURVIVAL: open 3D hilltop castle courtyard overlooking an alpine valley. */
+	bool IsCastle() const { return Terrain.bCastle; }
 	/** SURVIVAL: the fog for a viewer there (thinnest in the middle of the field, SurvivalRules::VisibleMetres). */
 	void UpdateArenaFog(const FVector& ViewLocation);
 	/** The colour of the survival fog. */
@@ -145,6 +147,18 @@ private:
 	void BuildArena();
 	/** TEST: totally plain flat square floor with invisible walls at its edge, no fog or grass. */
 	void BuildPlainArena();
+	/** CASTLE SURVIVAL: full 3D hilltop castle courtyard, keep, towers, battlements and outside valley panorama (World/LakeWorldCastle.cpp). */
+	void BuildCastle();
+	void BuildCastleOutsideTerrain();
+	void BuildCastleValleyWater();
+	void BuildCastleOutsideScenery();
+	void BuildCastleCourtyard();
+	void BuildCastleNorthTerrace();
+	void BuildCastleCurtainWalls();
+	void BuildCastleTowers();
+	void BuildCastleKeep();
+	void BuildCastleStairs();
+	void BuildCastleBoundary();
 
 	/** World-space (cm) point on the ground at a metre-space XY. */
 	FVector GroundPoint(const FVector2D& MetresXY, float ZOffsetMetres = 0.f) const;
@@ -154,7 +168,9 @@ private:
 	void AddBox(UMaterialInterface* Material, const FVector& Center, const FVector& Size, const FQuat& Rotation = FQuat::Identity);
 	/** Cylinder from the engine cylinder between two world-space points (cm). */
 	void AddCylinder(UMaterialInterface* Material, const FVector& A, const FVector& B, float Radius);
-	UInstancedStaticMeshComponent* GetBatch(UStaticMesh* Mesh, UMaterialInterface* Material);
+	/** Adds one instance of an arbitrary static mesh (batched by mesh+material, optional collision). */
+	void AddMeshInstance(UStaticMesh* Mesh, UMaterialInterface* Material, const FTransform& WorldTransform, bool bCollide = true);
+	UInstancedStaticMeshComponent* GetBatch(UStaticMesh* Mesh, UMaterialInterface* Material, bool bCollide = true);
 
 	FLakeTerrain Terrain;
 
@@ -213,6 +229,30 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatMetal;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatGlass;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatWhitePaint;
+	// Castle Survival meshes & materials (World/LakeWorldCastle.cpp).
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CastleRoofConeMesh;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CastleDomeMesh;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CastleArchMesh;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CastleColumnMesh;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CastleCrenelMesh;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CastleBrazierMesh;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CastleFinialMesh;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CastleBannerMesh;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> MountainMeshes;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleFloor;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleStone;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleStoneTrim;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleStoneDark;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleCobble;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleSlateRoof;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleSlateCone;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleWood;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleGold;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleIron;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleGlass;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleBannerRed;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleBannerBlue;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatMountain;
 
 	bool bBuilt = false;
 

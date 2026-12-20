@@ -517,6 +517,382 @@ def mesh_rock(rng):
 	return m
 
 
+# ---------------------------------------------------------------- castle textures & meshes
+
+def _ashlar(rng, rows, cols, mortar, col_a, col_b, mortar_col, bevel=6.0, grain=0.22):
+	"""Tileable dressed ashlar stonework with running-bond offset, beveled block edges and warm variation."""
+	bh = N / rows
+	bw = N / cols
+	yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+	row = np.floor(yy / bh).astype(int)
+	# Irregular staggered bond per row so masonry reads natural rather than checkerboard.
+	shifts = rng.random(rows)
+	shift = shifts[row % rows] * bw
+	xs = (xx + shift) % N
+	colx = np.floor(xs / bw).astype(int)
+	ly = yy - row * bh
+	lx = xs - colx * bw
+	dy = np.minimum(ly, bh - ly)
+	dx = np.minimum(lx, bw - lx)
+	edge = np.minimum(dx, dy)
+	is_mortar = (ly < mortar) | (lx < mortar)
+	block_id = (row * 31 + colx * 17) % 127
+	tone = rng.random(127)[block_id]
+	warm = rng.random(127)[(block_id * 3 + 7) % 127]
+	col = mix(col_a, col_b, tone)
+	# Subtle warm/cool mineral shift per stone block.
+	col[..., 0] *= 0.94 + 0.12 * warm
+	col[..., 2] *= 1.05 - 0.10 * warm
+	# Chiseled bevel lighting: slightly brighter upper edge, darker lower crease.
+	bevel_shade = 0.80 + 0.20 * np.clip((edge - mortar) / bevel, 0.0, 1.0)
+	top_hi = 1.0 + 0.07 * np.clip(1.0 - (ly - mortar) / (bevel * 1.4), 0.0, 1.0)
+	bot_sh = 1.0 - 0.10 * np.clip(1.0 - (bh - ly) / (bevel * 1.4), 0.0, 1.0)
+	col *= (bevel_shade * top_hi * bot_sh)[..., None]
+	fine = fnoise(rng, beta=0.7)
+	macro = fnoise(rng, beta=2.1)
+	col *= (1.0 - grain * 0.5 + grain * fine)[..., None]
+	col *= (0.90 + 0.20 * macro)[..., None]
+	m_col = np.asarray(mortar_col) * (0.82 + 0.36 * fine)[..., None]
+	return np.where(is_mortar[..., None], m_col, col)
+
+
+def tex_castle_all(rng):
+	"""Dedicated rich medieval castle textures: warm honeyed limestone, pale carved trim, dark granite plinths,
+	courtyard flagstones, royal slate-blue scalloped turret roofs, woven gold-trimmed heraldic banners, dark oak, gold."""
+	# 1. Main honeyed limestone ashlar walls (warm cream-gold to sunlit limestone buff).
+	save_rgb("T_CastleStone", _ashlar(rng, rows=8, cols=4, mortar=4.5,
+		col_a=[0.66, 0.59, 0.47], col_b=[0.84, 0.77, 0.63], mortar_col=[0.34, 0.30, 0.25], bevel=7.0, grain=0.22))
+	# 2. Pale carved alabaster/travertine trim for arches, quoins, columns, cornices, battlements.
+	save_rgb("T_CastleStoneTrim", _ashlar(rng, rows=4, cols=3, mortar=3.0,
+		col_a=[0.82, 0.78, 0.70], col_b=[0.93, 0.90, 0.82], mortar_col=[0.48, 0.44, 0.38], bevel=6.0, grain=0.14))
+	# 3. Deep weathered slate-granite for foundation crags, battered plinths and stair bases.
+	save_rgb("T_CastleStoneDark", _ashlar(rng, rows=6, cols=3, mortar=5.5,
+		col_a=[0.24, 0.25, 0.28], col_b=[0.39, 0.38, 0.37], mortar_col=[0.13, 0.13, 0.14], bevel=8.0, grain=0.28))
+	# 4. Sun-warmed courtyard flagstones / cobbles (varied limestone, dove-grey, sandy ochre, subtle warm rose).
+	cob = _ashlar(rng, rows=6, cols=5, mortar=5.0,
+		col_a=[0.54, 0.50, 0.44], col_b=[0.74, 0.68, 0.57], mortar_col=[0.25, 0.23, 0.19], bevel=7.0, grain=0.24)
+	# Faint mossy crevice warmth on occasional stones.
+	moss = fnoise(rng, beta=2.4)
+	cob = mix(cob, [0.46, 0.49, 0.38], np.clip((moss - 0.72) * 1.4, 0.0, 0.35))
+	save_rgb("T_CastleCobble", cob)
+
+	# 5. Royal slate-blue scalloped turret roof shingles (overlapping fish-scale tiles).
+	rows, cols = 12, 10
+	bh, bw = N / rows, N / cols
+	yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+	row = np.floor(yy / bh)
+	ly = (yy - row * bh) / bh
+	xs = (xx + (row % 2) * (bw * 0.5)) % N
+	colx = np.floor(xs / bw)
+	lx = (xs - colx * bw) / bw
+	# Scalloped bottom shadow curve + per-shingle blue-teal variation.
+	curve = np.sqrt(np.maximum(0.0, 1.0 - ((lx - 0.5) * 2.0) ** 2))
+	scallop = np.clip((ly - 0.15 * (1.0 - curve)) / 0.85, 0.0, 1.0)
+	tid = ((row.astype(int) * 19 + colx.astype(int) * 11) % 89)
+	tvar = rng.random(89)[tid]
+	slate = mix([0.09, 0.18, 0.33], [0.18, 0.33, 0.52], tvar)
+	shade = (0.58 + 0.42 * scallop) * np.where((lx < 0.04) | (lx > 0.96), 0.72, 1.0)
+	# Crisp lighter chamfer rim at the bottom edge of each tile.
+	rim = np.where((ly > 0.90), 1.15, 1.0)
+	slate *= (shade * rim)[..., None] * (0.86 + 0.28 * fnoise(rng, beta=0.9))[..., None]
+	save_rgb("T_CastleSlate", slate)
+
+	# 6. Woven royal crimson & royal cobalt heraldic banners with crisp gilded border trim (pure geometric fabric).
+	yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+	u, v = xx / N, yy / N
+	weave = 0.92 + 0.08 * np.sin(xx * 0.9) * np.sin(yy * 0.9) + 0.08 * (fnoise(rng, beta=0.8) - 0.5)
+	fold = 0.90 + 0.10 * np.sin(u * math.pi * 6.0)
+	border = (u < 0.11) | (u > 0.89) | (v < 0.06) | (v > 0.93)
+	inner_line = ((u > 0.14) & (u < 0.175)) | ((u > 0.825) & (u < 0.86))
+	# Central geometric diamond & vertical stripe ornament (clean heraldic fabric, no figurative painting).
+	du = np.abs(u - 0.5)
+	dv = np.abs(v - 0.42)
+	diamond = (du / 0.18 + dv / 0.14 < 1.0) & (du / 0.12 + dv / 0.09 > 1.0)
+	gold_mask = border | inner_line | diamond
+	gold_col = np.array([0.86, 0.67, 0.20])
+	for name, base_a, base_b in [
+		("T_CastleBannerRed", [0.46, 0.05, 0.06], [0.64, 0.09, 0.09]),
+		("T_CastleBannerBlue", [0.06, 0.16, 0.44], [0.11, 0.26, 0.62]),
+	]:
+		fab = mix(base_a, base_b, fnoise(rng, beta=1.8))
+		col = np.where(gold_mask[..., None], gold_col, fab) * (weave * fold)[..., None]
+		save_rgb(name, col)
+
+	# 7. Rich dark medieval oak planks with subtle iron strap bands.
+	board = np.floor(yy / (N / 5))
+	ly = (yy % (N / 5)) / (N / 5)
+	grain_n = fnoise(rng, beta=2.0)
+	grain = 0.5 + 0.5 * np.sin(yy * 0.42 + grain_n * 35.0 + board * 2.5)
+	tone = rng.random(5)[board.astype(int) % 5]
+	timber = mix([0.16, 0.10, 0.055], [0.29, 0.18, 0.095], 0.5 * tone[..., None] + 0.5 * grain[..., None] * 0.6)
+	timber *= np.where((ly < 0.03) | (ly > 0.97), 0.4, 1.0)[..., None]
+	timber *= (0.86 + 0.28 * fnoise(rng, beta=0.6))[..., None]
+	save_rgb("T_CastleTimber", timber)
+
+	# 8. Burnished brass/gold metal.
+	gn = fnoise(rng, beta=1.2)
+	gold = mix([0.78, 0.58, 0.16], [0.98, 0.82, 0.34], gn)
+	save_rgb("T_CastleGold", gold)
+
+
+def mesh_castle_roof_cone(sides=16, rings=8):
+	"""Graceful concave-flared medieval turret spire roof: radius 1.0 m at z=0 tapering to tip at z=1.0 m,
+	with closed underside eaves so looking up from the courtyard shows solid stonework."""
+	m = MeshBuilder()
+	verts, uvs = [], []
+	for r in range(rings + 1):
+		t = r / rings
+		# Concave fairy-tale spire curve (flared wide eaves, slender high point).
+		rad = (1.0 - t) ** 1.28
+		z = t
+		for s in range(sides + 1):
+			a = 2.0 * math.pi * s / sides
+			verts.append(np.array([math.cos(a) * rad, math.sin(a) * rad, z]))
+			uvs.append((s / sides * 4.0, (1.0 - t) * 3.0))
+	stride = sides + 1
+	faces = []
+	for r in range(rings):
+		for s in range(sides):
+			i0 = r * stride + s
+			i1 = i0 + 1
+			i2 = i0 + stride
+			i3 = i2 + 1
+			faces.append((i0, i1, i3))
+			if r < rings - 1:
+				faces.append((i0, i3, i2))
+	# Bottom eaves cap facing -Z.
+	center_idx = len(verts)
+	verts.append(np.array([0.0, 0.0, 0.0]))
+	uvs.append((0.5, 0.5))
+	for s in range(sides):
+		faces.append((s + 1, s, center_idx))
+	m.add(verts, faces, uvs)
+	return m
+
+
+def mesh_castle_dome(sides=12, rings=7):
+	"""Ribbed hexagonal/dodecagonal medieval cupola dome (radius 1 m at z=0, apex at z=1 m)."""
+	m = MeshBuilder()
+	verts, uvs = [], []
+	for r in range(rings + 1):
+		t = r / rings
+		# Bell-curved ogee dome profile.
+		rad = math.cos(t * math.pi * 0.5) ** 0.78
+		z = math.sin(t * math.pi * 0.5) ** 0.9
+		for s in range(sides + 1):
+			a = 2.0 * math.pi * s / sides
+			verts.append(np.array([math.cos(a) * rad, math.sin(a) * rad, z]))
+			uvs.append((s / sides * 3.0, (1.0 - t) * 2.0))
+	stride = sides + 1
+	faces = []
+	for r in range(rings):
+		for s in range(sides):
+			i0 = r * stride + s
+			i1 = i0 + 1
+			i2 = i0 + stride
+			i3 = i2 + 1
+			faces.append((i0, i1, i3))
+			if r < rings - 1:
+				faces.append((i0, i3, i2))
+	m.add(verts, faces, uvs)
+	return m
+
+
+def mesh_castle_arch(segs=14):
+	"""Pointed Gothic stone archway spanning X:-0.5..0.5 (depth), Y:-0.5..0.5 (width), Z:0..1.0 (height).
+	Arch curves cleanly up to apex Z=0.82 with solid spandrels above and thick soffit underneath."""
+	m = MeshBuilder()
+	# Profile along Y from -0.5 to +0.5: solid piers at |y|>=0.44, pointed Gothic curve inside.
+	pts_y, pts_z = [], []
+	for i in range(segs + 1):
+		t = i / segs  # 0..1 across width
+		y = -0.44 + 0.88 * t
+		# Pointed arch: two circular arcs meeting cleanly at y=0, z=0.82.
+		s = abs(y) / 0.44  # 0 at apex, 1 at springings
+		# Circle centred at (+/-0.22, 0), radius 0.66 -> at y=0, z=sqrt(0.66^2 - 0.22^2)=0.622 -> scaled to 0.82.
+		u = (s * 0.44 + 0.22) / 0.66
+		arc = math.sqrt(max(0.0, 1.0 - u * u))
+		arc0 = math.sqrt(max(0.0, 1.0 - (0.22 / 0.66) ** 2))
+		z = 0.82 * (arc / arc0)
+		pts_y.append(y)
+		pts_z.append(z)
+	# Include outer corner piers at y=-0.5 and y=+0.5, z=0.
+	prof_y = [-0.5] + pts_y + [0.5]
+	prof_z = [0.0] + pts_z + [0.0]
+	n = len(prof_y)
+	verts, faces = [], []
+	# Front face (x=+0.5) and back face (x=-0.5): vertical strips from arch curve up to z=1.0.
+	def add_quad(a, b, c, d):
+		base = len(verts)
+		verts.extend([np.array(a), np.array(b), np.array(c), np.array(d)])
+		faces.extend([(base, base + 1, base + 2), (base, base + 2, base + 3)])
+
+	for i in range(n - 1):
+		y0, y1 = prof_y[i], prof_y[i + 1]
+		z0, z1 = prof_z[i], prof_z[i + 1]
+		# Front spandrel (+X normal)
+		add_quad((0.5, y0, z0), (0.5, y1, z1), (0.5, y1, 1.0), (0.5, y0, 1.0))
+		# Back spandrel (-X normal)
+		add_quad((-0.5, y1, z1), (-0.5, y0, z0), (-0.5, y0, 1.0), (-0.5, y1, 1.0))
+		# Top cap (+Z normal)
+		add_quad((-0.5, y0, 1.0), (0.5, y0, 1.0), (0.5, y1, 1.0), (-0.5, y1, 1.0))
+		# Underside arch soffit (faces inward/downward into the opening)
+		if z0 > 1e-4 or z1 > 1e-4:
+			add_quad((-0.5, y0, z0), (-0.5, y1, z1), (0.5, y1, z1), (0.5, y0, z0))
+	# Outer left (-Y) and right (+Y) end caps.
+	add_quad((-0.5, -0.5, 0.0), (0.5, -0.5, 0.0), (0.5, -0.5, 1.0), (-0.5, -0.5, 1.0))
+	add_quad((0.5, 0.5, 0.0), (-0.5, 0.5, 0.0), (-0.5, 0.5, 1.0), (0.5, 0.5, 1.0))
+	m.add(verts, faces)
+	return m
+
+
+def _lathe(m, profile, sides=12):
+	"""Revolve a (radius, z) profile around +Z into MeshBuilder."""
+	verts = []
+	for rad, z in profile:
+		for s in range(sides):
+			a = 2.0 * math.pi * s / sides + math.pi / sides
+			verts.append(np.array([math.cos(a) * rad, math.sin(a) * rad, z]))
+	faces = []
+	for r in range(len(profile) - 1):
+		for s in range(sides):
+			s1 = (s + 1) % sides
+			i0 = r * sides + s
+			i1 = r * sides + s1
+			i2 = (r + 1) * sides + s
+			i3 = (r + 1) * sides + s1
+			faces.extend([(i0, i1, i3), (i0, i3, i2)])
+	# Top cap
+	top_c = len(verts)
+	verts.append(np.array([0.0, 0.0, profile[-1][1]]))
+	base_top = (len(profile) - 1) * sides
+	for s in range(sides):
+		faces.append((base_top + s, base_top + (s + 1) % sides, top_c))
+	m.add(verts, faces)
+
+
+def mesh_castle_column():
+	"""Octagonal medieval stone column (1 m wide at plinth/capital, height Z=0..1 m) with carved base & flared capital."""
+	m = MeshBuilder()
+	_lathe(m, [
+		(0.56, 0.00), (0.56, 0.09), (0.46, 0.13), (0.42, 0.16),
+		(0.39, 0.18), (0.35, 0.80), (0.40, 0.83), (0.48, 0.88),
+		(0.56, 0.93), (0.56, 1.00),
+	], sides=8)
+	return m
+
+
+def mesh_castle_crenel():
+	"""Sculpted beveled castle merlon (1x1x1 m, base z=0..1) with overhanging sloped stone capstone."""
+	m = MeshBuilder()
+	# 4-sided lathe rotated by 45 deg produces crisp axis-aligned square prisms with beveled cap!
+	_lathe(m, [
+		(0.66, 0.00), (0.66, 0.78), (0.76, 0.82), (0.76, 0.90), (0.54, 1.00),
+	], sides=4)
+	return m
+
+
+def mesh_castle_brazier():
+	"""Octagonal medieval fire brazier pedestal with flared shallow bowl at top (Z=0..1 m)."""
+	m = MeshBuilder()
+	_lathe(m, [
+		(0.48, 0.00), (0.44, 0.12), (0.28, 0.20), (0.22, 0.62),
+		(0.34, 0.72), (0.54, 0.90), (0.58, 1.00), (0.46, 0.98), (0.36, 0.84),
+	], sides=8)
+	return m
+
+
+def mesh_castle_finial():
+	"""Ornate golden castle spire finial (Z=0..1 m): molded sphere collar, slender spire and royal orb."""
+	m = MeshBuilder()
+	_lathe(m, [
+		(0.36, 0.00), (0.42, 0.10), (0.32, 0.22), (0.14, 0.30),
+		(0.28, 0.44), (0.28, 0.54), (0.12, 0.64), (0.08, 0.82), (0.01, 1.00),
+	], sides=8)
+	return m
+
+
+def mesh_castle_banner(rows=8):
+	"""Billowing vertical swallowtail medieval banner hanging from Z=0 down to Z=-1 m, width Y=-0.5..0.5 m.
+	UV (u=0..1 across width, v=0 at top .. 1 at bottom) matches T_CastleBannerRed/Blue."""
+	m = MeshBuilder()
+	cols = 6
+	verts, uvs = [], []
+	for r in range(rows + 1):
+		v = r / rows  # 0 at top crossbar .. 1 at bottom tips
+		for c in range(cols + 1):
+			u = c / cols
+			y = (u - 0.5) * (1.0 - 0.08 * v)
+			# Swallowtail notch at the bottom centre.
+			notch = max(0.0, 1.0 - abs(u - 0.5) * 2.0) * 0.22 * (v ** 3)
+			z = -(v - notch)
+			# Gentle frozen wave (vertex shader adds subtle live ripple).
+			x = 0.05 * math.sin(v * math.pi * 2.2) * (v ** 0.7) + 0.025 * math.cos((u - 0.5) * math.pi * 2.0) * v
+			verts.append(np.array([x, y, z]))
+			uvs.append((u, v))
+	stride = cols + 1
+	faces = []
+	for r in range(rows):
+		for c in range(cols):
+			i0 = r * stride + c
+			i1 = i0 + 1
+			i2 = i0 + stride
+			i3 = i2 + 1
+			faces.extend([(i0, i2, i1), (i1, i2, i3)])
+	m.add(verts, faces, uvs)
+	return m
+
+
+def mesh_mountain_peak(rng, ridges=6, rings=10):
+	"""Sculpted craggy 3D alpine mountain massif (unit radius ~1 m at base z=0, summit at z=1 m).
+	Multiple gentler alpine shoulders and ridged slopes rather than sharp cones; UV V encodes normalized height."""
+	m = MeshBuilder()
+	sides = 24
+	p1 = rng.random() * 2.0 * math.pi
+	p2 = rng.random() * 2.0 * math.pi
+	p3 = rng.random() * 2.0 * math.pi
+	lean_x = rng.uniform(-0.18, 0.18)
+	lean_y = rng.uniform(-0.18, 0.18)
+	# Secondary shoulder peak offset to break up single-cone symmetry.
+	sh_ang = rng.random() * 2.0 * math.pi
+	sh_x, sh_y = math.cos(sh_ang) * 0.42, math.sin(sh_ang) * 0.42
+	sh_h = rng.uniform(0.55, 0.72)
+	verts, uvs = [], []
+	for r in range(rings + 1):
+		t = r / rings  # 0 base .. 1 peak
+		# Broad organic alpine slope profile (flatter foothills, rugged rocky mid-slope, rounded alpine ridge crest).
+		base_rad = (1.0 - t) ** 0.78
+		for s in range(sides + 1):
+			si = s % sides
+			a = 2.0 * math.pi * si / sides
+			ridge = (1.0
+				+ 0.18 * math.cos(a * ridges + p1 + t * 0.8) * (1.0 - 0.35 * t)
+				+ 0.11 * math.cos(a * 3 + p2 - t * 0.5)
+				+ 0.07 * math.sin(a * 2 + p3))
+			rad = base_rad * ridge
+			x = math.cos(a) * rad + lean_x * (t ** 1.4)
+			y = math.sin(a) * rad + lean_y * (t ** 1.4)
+			# Raise shoulder bulge on one flank for realistic multi-peak mountain range silhouettes.
+			d_sh = math.hypot(x - sh_x, y - sh_y)
+			shoulder = max(0.0, 1.0 - d_sh / 0.58) ** 1.6 * sh_h * (1.0 - t)
+			z = min(1.0, t + shoulder * 0.55 + (0.025 * math.sin(a * 5 + t * 7) if 0 < r < rings else 0.0))
+			verts.append(np.array([x, y, max(0.0, z)]))
+			uvs.append((s / sides * 4.0, max(0.0, min(1.0, z))))
+	stride = sides + 1
+	faces = []
+	for r in range(rings):
+		for s in range(sides):
+			i0 = r * stride + s
+			i1 = i0 + 1
+			i2 = i0 + stride
+			i3 = i2 + 1
+			faces.append((i0, i1, i3))
+			if r < rings - 1:
+				faces.append((i0, i3, i2))
+	m.add(verts, faces, uvs)
+	return m
+
+
 def main():
 	os.makedirs(TEX, exist_ok=True)
 	os.makedirs(MESH, exist_ok=True)
@@ -554,8 +930,21 @@ def main():
 		tris["SM_TreeCard_%d" % i] = mesh_tree_card(i).write("SM_TreeCard_%d" % i)
 	for i in range(3):
 		tris["SM_Rock%d" % i] = mesh_rock(rng).write("SM_Rock%d" % i)
+	# Castle Survival textures & architectural meshes (own RNG stream so Lake art stays bit-identical).
+	crng = np.random.default_rng(20261220)
+	tex_castle_all(crng)
+	tris["SM_CastleRoofCone"] = mesh_castle_roof_cone().write("SM_CastleRoofCone")
+	tris["SM_CastleDome"] = mesh_castle_dome().write("SM_CastleDome")
+	tris["SM_CastleArch"] = mesh_castle_arch().write("SM_CastleArch")
+	tris["SM_CastleColumn"] = mesh_castle_column().write("SM_CastleColumn")
+	tris["SM_CastleCrenel"] = mesh_castle_crenel().write("SM_CastleCrenel")
+	tris["SM_CastleBrazier"] = mesh_castle_brazier().write("SM_CastleBrazier")
+	tris["SM_CastleFinial"] = mesh_castle_finial().write("SM_CastleFinial")
+	tris["SM_CastleBanner"] = mesh_castle_banner().write("SM_CastleBanner")
+	for i in range(3):
+		tris["SM_MountainPeak_%d" % i] = mesh_mountain_peak(crng, ridges=5 + i).write("SM_MountainPeak_%d" % i)
 	for k, v in tris.items():
-		print("%-16s %5d tris" % (k, v))
+		print("%-18s %5d tris" % (k, v))
 	# Downloaded trees (Quaternius, CC0): lighter copies of the .glb files in SourceArt/ThirdParty/quaternius.
 	import thirdparty_trees
 	thirdparty_trees.main()

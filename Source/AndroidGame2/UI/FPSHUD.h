@@ -36,6 +36,7 @@ enum class EMenuButton : uint8
 	HireAlly,     // shop: the soldier for the next level
 	ShopMagazine, // shop: one magazine for the selected gun
 	Survival,     // main menu: a survival game
+	CastleSurvival, // main menu: 3D castle survival map
 	TestMode,     // main menu / pause / end: open Test enemy setup
 	TestMinus10,  // Test setup: Index = enemy option (-10)
 	TestMinus,    // Test setup: Index = enemy option (-1)
@@ -114,6 +115,8 @@ private:
 	void DrawDayInfo(const class ALakeGameMode* GM);
 	/** SURVIVAL: the square field instead of the lake map, the player's dot and the creatures blinking on it. */
 	void DrawSurvivalMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
+	/** CASTLE SURVIVAL: architectural castle minimap (courtyard, towers, keep, fountain, open North sky front). */
+	void DrawCastleMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	void DrawDamageArrows(const class AFPSCharacter* C, const FVector2D& Mid);
 	void DrawMinimap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	void DrawBriefing(const class ALakeGameMode* GM);

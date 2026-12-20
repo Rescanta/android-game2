@@ -48,7 +48,13 @@ void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 	bAutoStart = UGameplayStatics::HasOption(Options, TEXT("NewGame"));
 	bSurvival = UGameplayStatics::HasOption(Options, TEXT("Survival"));
 	bTest = UGameplayStatics::HasOption(Options, TEXT("Test"));
-	if (bTest)
+	bCastle = UGameplayStatics::HasOption(Options, TEXT("Castle"));
+	if (bCastle)
+	{
+		bSurvival = false;
+		bTest = false;
+	}
+	else if (bTest)
 	{
 		bSurvival = false;
 		TestConfig = TestRules::FTestConfig::FromOptionString(UGameplayStatics::ParseOption(Options, TEXT("TestCounts")));
@@ -173,6 +179,12 @@ void ALakeGameMode::StartSurvival()
 	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, TEXT("NewGame?Survival"));
 }
 
+void ALakeGameMode::StartCastleSurvival()
+{
+	UGameplayStatics::SetGamePaused(this, false);
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, TEXT("NewGame?Castle"));
+}
+
 void ALakeGameMode::StartTest(const TestRules::FTestConfig& Config)
 {
 	if (bTest && MatchState != ELakeMatchState::Dead && MatchState != ELakeMatchState::Menu)
@@ -198,6 +210,11 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 			StartTest(TestConfig);
 			return;
 		}
+		if (bCastle)
+		{
+			StartCastleSurvival();
+			return;
+		}
 		// Clean slate: reload the map and skip the menu (the same mode again).
 		UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, bSurvival ? TEXT("NewGame?Survival") : TEXT("NewGame"));
 		return;
@@ -209,7 +226,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	MatchState = ELakeMatchState::Playing;
 	Kills = 0;
 	TestKilled = 0;
-	Euros = bTest ? TestRules::StartingEuros : bSurvival ? SurvivalRules::StartingEuros : Shop::StartingEuros;
+	Euros = bTest ? TestRules::StartingEuros : (bSurvival || bCastle) ? SurvivalRules::StartingEuros : Shop::StartingEuros;
 	Score = 0;
 	bNewHighscore = false;
 	bAllyHired = false;
@@ -229,9 +246,9 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 		}
 	}
 	SetMenuModeAll(false);
-	// The start shop first (then the level 1 briefing); a game being loaded gets its own level's briefing.
+	// The start shop first (then the level 1 briefing); Castle Survival drops straight into the courtyard (SHOP is in pause menu).
 	StartDay(1, false);
-	if (bStartShop)
+	if (bStartShop && !bCastle)
 	{
 		// The start shop: world paused until START.
 		SetPaused(true);
@@ -245,11 +262,11 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 			}
 		}
 	}
-	else if (!ALakeShotDirector::IsRequested() && !bSurvival && !bTest)
+	else if (!ALakeShotDirector::IsRequested() && !bSurvival && !bTest && !bCastle)
 	{
 		BeginBriefing();
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("New game%s"), bTest ? TEXT(" (test)") : bSurvival ? TEXT(" (survival)") : TEXT(""));
+	UE_LOG(LogLakeGame, Log, TEXT("New game%s"), bCastle ? TEXT(" (castle survival)") : bTest ? TEXT(" (test)") : bSurvival ? TEXT(" (survival)") : TEXT(""));
 }
 
 void ALakeGameMode::LeaveStartShop()
@@ -318,6 +335,25 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 {
 	DayClock.StartDay(Day);
 	AllKilledTime = -1.f;
+	if (bCastle)
+	{
+		// Castle Survival: for now no enemies, no snakes, no allies — free exploration of the 3D hilltop castle.
+		SpawnQueue.Reset();
+		UpdateSun();
+		if (IsValid(Ally))
+		{
+			Ally->Destroy();
+		}
+		Ally = nullptr;
+		if (IsValid(Fighter))
+		{
+			Fighter->Destroy();
+		}
+		Fighter = nullptr;
+		SetGunner(false);
+		UE_LOG(LogLakeGame, Log, TEXT("Castle survival started (no enemies yet)"));
+		return;
+	}
 	if (bTest)
 	{
 		// Plain square arena: ONLY the chosen enemies, zero allies / snakes / pickups.
@@ -427,7 +463,7 @@ void ALakeGameMode::SpawnAlly()
 
 Shop::EResult ALakeGameMode::HireAlly()
 {
-	if (bAllyHired || bTest)
+	if (bAllyHired || bTest || bCastle)
 	{
 		return Shop::EResult::NotAvailable;
 	}
@@ -477,8 +513,9 @@ void ALakeGameMode::UpdateSun()
 {
 	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 	{
-		// Stays put all level (only changes with the level); survival and test are always at noon.
-		Lake->SetSunStage((bSurvival || bTest) ? 0 : DayRules::StageForLevel(DayClock.Day));
+		// Stays put all level; survival and test are at noon, castle uses golden morning sun (stage 7, 42 deg elevation)
+		// for dramatic architectural shadows across the courtyard & towers.
+		Lake->SetSunStage(bCastle ? 7 : (bSurvival || bTest) ? 0 : DayRules::StageForLevel(DayClock.Day));
 	}
 }
 
@@ -547,8 +584,8 @@ void ALakeGameMode::EndDay()
 
 void ALakeGameMode::RecordScore()
 {
-	// Survival has its own highscore (kills, OfferSurvivalBest); test mode does not record highscores.
-	if (bSurvival || bTest || MatchState == ELakeMatchState::Menu || !Highscore.Offer(Score, DayClock.Day))
+	// Survival has its own highscore (kills, OfferSurvivalBest); test and castle exploration do not record highscores.
+	if (bSurvival || bTest || bCastle || MatchState == ELakeMatchState::Menu || !Highscore.Offer(Score, DayClock.Day))
 	{
 		return;
 	}
@@ -659,7 +696,7 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 {
 	const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate();
-	if (bTest || !Player || !Saves || MatchState == ELakeMatchState::Menu || MatchState == ELakeMatchState::Dead)
+	if (bTest || bCastle || !Player || !Saves || MatchState == ELakeMatchState::Menu || MatchState == ELakeMatchState::Dead)
 	{
 		return false;
 	}
@@ -686,7 +723,7 @@ bool ALakeGameMode::LoadGame(int32 Index)
 	{
 		return false;
 	}
-	if (MatchState == ELakeMatchState::Dead || bTest || Saves[Index].bSurvival != bSurvival)
+	if (MatchState == ELakeMatchState::Dead || bTest || bCastle || Saves[Index].bSurvival != bSurvival)
 	{
 		// Clean slate (or the other mode's map): reload the map, then load (InitGame picks the options up).
 		UGameplayStatics::SetGamePaused(this, false);
@@ -934,6 +971,10 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	if (MatchState != ELakeMatchState::Playing)
 	{
 		return;
+	}
+	if (bCastle)
+	{
+		return; // Castle Survival: no enemies yet
 	}
 	if (bTest)
 	{

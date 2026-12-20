@@ -52,10 +52,14 @@ public:
 	void StartSurvival();
 	/** TEST (main menu): plain square arena with ONLY the chosen enemies and counts. */
 	void StartTest(const TestRules::FTestConfig& Config);
+	/** CASTLE SURVIVAL (main menu): 3D hilltop castle courtyard overlooking an alpine valley (no enemies for now). */
+	void StartCastleSurvival();
 	/** This is a survival game (waves of 6 melee spear creatures, shop every 6 levels, highscore = kills). */
 	bool IsSurvival() const { return bSurvival; }
 	/** This is a Test sandbox (plain square arena with only the chosen enemies). */
 	bool IsTest() const { return bTest; }
+	/** This is Castle Survival (open 3D hilltop castle map, currently exploration/sandbox with no enemies). */
+	bool IsCastle() const { return bCastle; }
 	const TestRules::FTestConfig& GetTestConfig() const { return TestConfig; }
 	int32 GetTestTotal() const { return TestConfig.Total(); }
 	int32 GetTestKilled() const { return TestKilled; }
@@ -187,6 +191,7 @@ private:
 	bool bAutoStart = false;
 	bool bSurvival = false;
 	bool bTest = false;
+	bool bCastle = false;
 	TestRules::FTestConfig TestConfig;
 	TArray<TestRules::FTestSpawn> TestSpawnQueue;
 	float TestSpawnDelay = 0.f;
