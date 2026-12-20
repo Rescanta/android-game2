@@ -16,6 +16,8 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	UPROPERTY() float Health = 240.f;
 	UPROPERTY() int32 Money = 0;
 	UPROPERTY() int32 Kills = 0;
+	/** Euros earned by killing so far (the score; spending never lowers it). */
+	UPROPERTY() int32 Score = 0;
 	UPROPERTY() FDateTime SavedAt;
 	/** Per carry slot: weapon (EWeapon; EmptySlot = empty), bullets in the magazine and in reserve. */
 	UPROPERTY() TArray<uint8> Slots;
@@ -44,9 +46,12 @@ class ANDROIDGAME2_API ULakeSaveGame : public USaveGame
 
 public:
 	UPROPERTY() TArray<FLakeSaveEntry> Entries;
-	/** The highscore (FHighscore): highest level beaten and the kills at that moment. */
+	/** Old highscore (highest level beaten), no longer used. */
 	UPROPERTY() int32 BestLevel = 0;
 	UPROPERTY() int32 BestKills = 0;
+	/** The highscore (FHighscore): best score (euros earned) and the level it reached. */
+	UPROPERTY() int32 BestScore = 0;
+	UPROPERTY() int32 BestScoreLevel = 0;
 
 	static constexpr int32 MaxEntries = 12;
 	static const TCHAR* SlotName() { return TEXT("LakeSaves"); }

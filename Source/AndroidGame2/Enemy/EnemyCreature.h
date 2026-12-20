@@ -4,6 +4,7 @@
 #include "Enemy/EnemyBase.h"
 #include "Enemy/CreatureBrain.h"
 #include "Enemy/EnemyBrains.h"
+#include "Game/LevelPlan.h"
 #include "EnemyCreature.generated.h"
 
 class UStaticMeshComponent;
@@ -198,6 +199,18 @@ public:
 	 * GiantHeightMetres: how tall a giant is (SpawnRules::GiantMinHeight..GiantMaxHeight); health follows it.
 	 */
 	void SetKind(EEnemyKind NewKind, float GiantHeightMetres = 6.f);
+	/** Spear creature only (after SetKind, before FinishSpawning): a brute or a runner (VariantRules). */
+	void SetVariant(EEnemyVariant NewVariant);
+	EEnemyVariant GetVariant() const { return Variant; }
+	/** Flyer: carries this enemy under it and drops it near the player (PassengerDropRange). */
+	void CarryPassenger(AEnemyBase* InPassenger);
+	AEnemyBase* GetPassenger() const { return Passenger.Get(); }
+	/** A carrier lets its passenger go this close to its target (cm, horizontally). */
+	static constexpr float PassengerDropRange = 1300.f;
+	/** ...throwing it so it lands this far short of the target (cm). */
+	static constexpr float PassengerLandShort = 350.f;
+	/** Where a thrown passenger is let go at (velocity, cm/s): lands LandShort short of Target from FallHeight above the ground. */
+	static FVector PassengerThrow(const FVector& From, const FVector& Target, float FallHeightCm);
 	/** Screenshots (-lakeshots): freeze the giant / archer brain in a state (EState as uint8) at a progress 0..1. */
 	void HoldActionForShots(uint8 State, float Progress);
 	/** Giant held Seconds into a jump over a stone (screenshots). */
@@ -314,6 +327,12 @@ private:
 	bool bRoared = false;
 	/** Flyer: time spent stuck against something (trees, the house) while trying to fly on; it then climbs over. */
 	float FlyerBlocked = 0.f;
+	EEnemyVariant Variant = EEnemyVariant::Normal;
+	/** Walk / run speed x this (runners are faster, brutes slower). */
+	float SpeedFactor = 1.f;
+	TWeakObjectPtr<AEnemyBase> Passenger;
+	/** Holds the passenger under it; lets it go (thrown towards the target) once close. */
+	void UpdatePassenger(const FEnemySense& In);
 	float FlyerClimbOver = 0.f;
 	/** Giant foot placement (cm, smoothed): body lowered by Drop, each foot lifted by FootLift (0 left, 1 right). */
 	float FootDrop = 0.f;

@@ -71,8 +71,16 @@ public:
 	void AddHealthBonus(float Amount, float Seconds);
 	/** Seconds until the last timed health bonus runs out (0 = none). */
 	float GetHealthBonusLeft() const;
-	/** A shot / blast of ours hurt something (HUD hit marker). */
-	void ShowHitMarker() { HitMarker = 1.f; }
+	/** A shot / blast of ours hurt an enemy (HUD hit marker; the hired soldier may see it, AAllySoldier). */
+	void ShowHitMarker() { OnHitEnemy(); }
+	/** The hired soldier turned on the player and shot them: dead (unless invincible). */
+	void ShotByTraitor(AActor* Soldier);
+	bool WasShotByAlly() const { return bShotByAlly; }
+	/** End of a level: Amount more health (never past the max). */
+	void Heal(float Amount);
+	/** 180 degree turn (the 180 button / T key): the view swings round in TurnTime seconds. */
+	void TurnAround();
+	static constexpr float TurnTime = 0.18f;
 
 	/** Where recent hits came from (world positions) and how fresh they are (1 = just now): the HUD's red arrows. */
 	struct FDamageArrow
@@ -132,6 +140,8 @@ private:
 	/** Bolts use the blue lightning or the red blaster beam material. */
 	void SetBoltStyle(bool bRed);
 	bool DealPointDamage(const FHitResult& Hit, float Damage, const FVector& Dir);
+	/** Our weapon hurt an enemy: hit marker, and the hired soldier notices what it was. */
+	void OnHitEnemy();
 	void UpdateSwimming(float DeltaSeconds);
 	void BuildViewModel();
 	void OnWeaponChanged();
@@ -194,6 +204,9 @@ private:
 	/** Held by the crocodile: from its strike until its jaws shut. */
 	bool bCrocHolding = false;
 	bool bEatenByCroc = false;
+	bool bShotByAlly = false;
+	/** Degrees of the 180 turn still to go. */
+	float TurnLeft = 0.f;
 	float Recoil = 0.f;
 	float FlashTime = 0.f;
 	float FlashDuration = 0.1f;

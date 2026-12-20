@@ -43,7 +43,7 @@ bool FLaserGunTest::RunTest(const FString& Parameters)
 	const FWeaponSpec& Laser = FWeaponSpec::Get(EWeapon::Laser);
 	TestEqual(TEXT("laser gun: 240 damage"), Laser.Damage, 240.f);
 	TestTrue(TEXT("laser gun: a gun that aims, hitscan, no blast"), !Laser.IsMelee() && Laser.CanAim() && !Laser.IsProjectile() && Laser.BlastRadiusCm == 0.f);
-	TestTrue(TEXT("laser gun: in the shop for 2000"), Shop::BuyList().Contains(EWeapon::Laser) && Shop::BuyPrice(EWeapon::Laser) == 2000);
+	TestTrue(TEXT("laser gun: in the shop for 12000"), Shop::BuyList().Contains(EWeapon::Laser) && Shop::BuyPrice(EWeapon::Laser) == 12000);
 	TestTrue(TEXT("beam: full at once, gone after its life"), ShotFx::LaserBeamThickness(0.f) > 0.f && ShotFx::LaserBeamThickness(ShotFx::LaserBeamLife) == 0.f);
 	// Sounds: the laser has the pistol's old cartoon "pew", the pistol a serious, longer, punchier report.
 	const TArray<int16> Pew = SoundSynth::GunShot(EWeapon::Laser);
@@ -97,10 +97,10 @@ bool FHighscoreTest::RunTest(const FString& Parameters)
 {
 	FHighscore H;
 	TestFalse(TEXT("none at first"), H.IsSet());
-	TestTrue(TEXT("beating level 1 sets it"), H.Offer(1, 10) && H.Level == 1);
-	TestTrue(TEXT("a higher level beats it"), H.Offer(3, 5) && H.Level == 3 && H.Kills == 5);
-	TestFalse(TEXT("a lower level doesn't, whatever the kills"), H.Offer(2, 999));
-	TestTrue(TEXT("same level, more kills: new highscore"), H.Offer(3, 6) && H.Kills == 6);
-	TestFalse(TEXT("same level, fewer kills: no"), H.Offer(3, 4));
+	TestTrue(TEXT("the first euros earned set it"), H.Offer(800, 1) && H.Score == 800 && H.Level == 1);
+	TestTrue(TEXT("a higher score beats it (even if that game died early)"), H.Offer(2500, 3) && H.Score == 2500 && H.Level == 3);
+	TestFalse(TEXT("a lower score doesn't, whatever the level"), H.Offer(2000, 9));
+	TestFalse(TEXT("an equal score doesn't"), H.Offer(2500, 4));
+	TestTrue(TEXT("kept"), H.Score == 2500 && H.Level == 3);
 	return true;
 }

@@ -11,6 +11,7 @@ enum class EEnemyKind : uint8
 	Snake,  // very big snake, 4-9 m long
 	Giant,  // giant with a club
 	Flyer,  // same creature with big wings and big curved nails, flies ~5 m up and swoops down to claw
+	Tree,   // walking tree (big waves only): slow, very tough, smashes with its branches
 	Count
 };
 
@@ -38,6 +39,7 @@ namespace SpawnRules
 			{ TEXT("Snake"), 1, 2, 60.f },
 			{ TEXT("Giant"), 1, 1, 300.f },
 			{ TEXT("Flyer"), 3, 10, 30.f, 3 },
+			{ TEXT("Walking tree"), 0, 0, 1e9f },
 		};
 		return Specs[FMath::Clamp(int32(Kind), 0, int32(EEnemyKind::Count) - 1)];
 	}
@@ -55,13 +57,10 @@ namespace SpawnRules
 		case EEnemyKind::Archer: return Day == 2 || Day >= 6;
 		case EEnemyKind::Flyer: return Day >= 3;
 		case EEnemyKind::Giant: return Day >= 4;
+		case EEnemyKind::Tree: return false; // only in the big waves (LevelPlans::BigWave)
 		default: return true;
 		}
 	}
-	/** The allied soldier fights at the player's side from day 3 on. */
-	constexpr int32 AllyFirstDay = 3;
-	inline bool AllyOn(int32 Day) { return Day >= AllyFirstDay; }
-
 	/** Giants: one every 5 minutes whether the last one is still alive or not (one at the start). Day 5 is the giants'
 	 *  day: one every 30 s instead, up to 7 at the same time. */
 	constexpr float GiantEvery = 300.f;
@@ -184,13 +183,16 @@ namespace SpawnRules
 	};
 
 	/**
-	 * A spawn point inside the dense forest edge on the far side of the lake from the player, out of the
-	 * player's view (not within ~55 degrees of where they look). Returns false if nothing suitable was found.
+	 * A spawn point inside the dense forest edge on the other side of the lake from where the player is now (within
+	 * ~35 degrees of straight across), preferably out of the player's view (not within ~55 degrees of where they
+	 * look). Returns false if nothing suitable was found.
 	 */
 	ANDROIDGAME2_API bool ChooseSpawn(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, const FVector2D& PlayerForward, FRandomStream& Rng, FVector2D& OutXY);
 
-	/** True if P is a valid spawn: inside the boundary but in the forest band, far enough and not in view. */
-	ANDROIDGAME2_API bool IsValidSpawn(const FLakeTerrain& Terrain, const FVector2D& P, const FVector2D& PlayerXY, const FVector2D& PlayerForward);
+	/** True if P is a valid spawn: inside the boundary but in the forest band, far enough and (bNeedHidden) not in view. */
+	ANDROIDGAME2_API bool IsValidSpawn(const FLakeTerrain& Terrain, const FVector2D& P, const FVector2D& PlayerXY, const FVector2D& PlayerForward, bool bNeedHidden = true);
+	/** How far either side of straight across the lake a spawn may be (radians, round the lake). */
+	constexpr float AcrossSpread = 0.6f;
 
 	/** Besides the forest spawns, a snake climbs out of the lake every 2 minutes - but only while the player stands on
 	 *  the ground (not swimming, jumping or falling); otherwise it waits for that. */

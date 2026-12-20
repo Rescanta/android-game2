@@ -1,6 +1,11 @@
 #include "UI/FPSHUD.h"
 
 #include "Ally/AllyFighter.h"
+#include "Ally/AllyGunner.h"
+#include "Player/AllySoldier.h"
+#include "Player/AllyRules.h"
+#include "Enemy/EnemyBase.h"
+#include "World/LakeWorld.h"
 
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
@@ -68,6 +73,14 @@ void AFPSHUD::OutlinedText(const FString& S, const FVector2D& Pos, float Scale, 
 	Item.bOutlined = true;
 	Item.OutlineColor = Outline;
 	Canvas->DrawItem(Item);
+}
+
+void AFPSHUD::Triangle(const FVector2D& A, const FVector2D& B, const FVector2D& C, const FLinearColor& Color)
+{
+	FCanvasTriangleItem T(A, B, C, GWhiteTexture);
+	T.SetColor(Color);
+	T.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(T);
 }
 
 void AFPSHUD::Line(const FVector2D& A, const FVector2D& B, const FLinearColor& Color, float Thickness)
@@ -245,44 +258,48 @@ void AFPSHUD::DrawGame()
 		Flash.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(Flash);
 	}
-	if (C->IsDead() || (GM && GM->IsDefeat()))
+	if (C->IsDead())
 	{
-		const bool bDefeat = GM && GM->IsDefeat() && !C->IsDead();
-		Text(bDefeat ? TEXT("DEFEAT") : TEXT("YOU DIED"), FVector2D(W * 0.5f, H * 0.2f), 3.f, FLinearColor(0.9f, 0.1f, 0.05f));
+		Text(TEXT("YOU DIED"), FVector2D(W * 0.5f, H * 0.16f), 3.f, FLinearColor(0.9f, 0.1f, 0.05f));
 		if (GM)
 		{
-			const FString Why = bDefeat ? FString::Printf(TEXT("%d creatures were still alive when the level ended"), GM->GetDefeatLeft())
-				: FString::Printf(TEXT("Level %d   -   creatures defeated: %d"), GM->GetDayClock().Day, GM->GetKills());
-			Text(Why, FVector2D(W * 0.5f, H * 0.3f), 1.3f, White);
+			Text(FString::Printf(TEXT("Level %d   -   score %d   -   creatures defeated: %d"), GM->GetDayClock().Day, GM->GetScore(), GM->GetKills()),
+				FVector2D(W * 0.5f, H * 0.25f), 1.3f, White);
+			if (GM->IsNewHighscore())
+			{
+				OutlinedText(TEXT("NEW HIGHSCORE!"), FVector2D(W * 0.5f, H * 0.075f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
+			}
 		}
-		if (C->IsDead() && C->WasEatenByCrocodile())
+		if (C->WasEatenByCrocodile())
 		{
-			Text(TEXT("Eaten by a crocodile"), FVector2D(W * 0.5f, H * 0.36f), 1.3f, FLinearColor(0.55f, 0.85f, 0.3f));
+			Text(TEXT("Eaten by a crocodile"), FVector2D(W * 0.5f, H * 0.32f), 1.3f, FLinearColor(0.55f, 0.85f, 0.3f));
+		}
+		else if (C->WasShotByAlly())
+		{
+			Text(TEXT("Shot by your own soldier"), FVector2D(W * 0.5f, H * 0.32f), 1.3f, FLinearColor(0.4f, 0.6f, 1.f));
 		}
 		return;
 	}
-	if (GM && GM->GetMatchState() == ELakeMatchState::DayEnd)
+	if (GM && (GM->GetMatchState() == ELakeMatchState::DayEnd || GM->GetMatchState() == ELakeMatchState::Briefing))
 	{
-		return; // the end-of-day menu covers it
+		return; // the end-of-level / briefing screen covers it
 	}
 
-	// The ally: a green health bar (and "ALLY") over his head while he is on screen.
-	if (const AAllyFighter* Ally = AAllyFighter::Find(GetWorld()); Ally && !C->IsScoped())
+	// The allies: a health bar (and a name) over their heads while they are on screen.
+	if (!C->IsScoped())
 	{
-		const FVector Head = Ally->GetHeadLocation();
-		const FVector OnScreen = Project(Head);
-		const float Dist = FVector::Dist(Head, C->GetActorLocation());
-		if (OnScreen.Z > 0.f && Dist < 6000.f && OnScreen.X > 0.f && OnScreen.X < W && OnScreen.Y > 0.f && OnScreen.Y < H)
+		const FLinearColor Green(0.15f, 1.f, 0.25f, 1.f);
+		if (const AAllyFighter* Ally = AAllyFighter::Find(GetWorld()))
 		{
-			const FVector2D BarSize(120.f * UIScale, 12.f * UIScale);
-			const FVector2D BarPos(OnScreen.X - BarSize.X * 0.5f, OnScreen.Y - BarSize.Y);
-			FCanvasTileItem Back(BarPos, BarSize, FLinearColor(0.f, 0.f, 0.f, 0.55f));
-			Back.BlendMode = SE_BLEND_Translucent;
-			Canvas->DrawItem(Back);
-			const float Frac = Ally->GetHealth() / Ally->GetMaxHealth();
-			FCanvasTileItem Fill(BarPos, FVector2D(BarSize.X * Frac, BarSize.Y), FLinearColor(0.15f, 1.f, 0.25f, 1.f));
-			Canvas->DrawItem(Fill);
-			Text(FString::Printf(TEXT("ALLY %d"), FMath::CeilToInt(Ally->GetHealth())), FVector2D(OnScreen.X, BarPos.Y - 18.f * UIScale), 0.6f, FLinearColor(0.15f, 1.f, 0.25f, 1.f));
+			DrawAllyBar(Ally->GetHeadLocation(), Ally->GetHealth(), Ally->GetMaxHealth(), TEXT("ALLY"), Green);
+		}
+		if (const AAllyGunner* Gunner = AAllyGunner::Find(GetWorld()); Gunner && !Gunner->IsDead())
+		{
+			DrawAllyBar(Gunner->GetHeadLocation(), Gunner->GetHealth(), Gunner->GetMaxHealth(), TEXT("GUNNER"), Green);
+		}
+		if (const AAllySoldier* Soldier = AAllySoldier::Find(GetWorld()); Soldier && !Soldier->IsDead() && !Soldier->HasTurned())
+		{
+			DrawAllyBar(Soldier->GetActorLocation() + FVector(0, 0, 130.f), Soldier->GetHealth(), AllyRules::MaxHealth, TEXT("SOLDIER"), FLinearColor(0.4f, 0.7f, 1.f, 1.f));
 		}
 	}
 
@@ -361,6 +378,10 @@ void AFPSHUD::DrawGame()
 	}
 
 	DrawDamageArrows(C, Mid);
+	if (GM)
+	{
+		DrawMinimap(GM, C);
+	}
 
 	// Pause button || in the very corner.
 	if (GM && GM->GetMatchState() == ELakeMatchState::Playing && !bMenuVisible)
@@ -430,7 +451,7 @@ void AFPSHUD::DrawGame()
 		DrawDayInfo(GM);
 		// Money (top right, under the weapon slots): 100 EUR per creature.
 		Text(FString::Printf(TEXT("%d \u20AC"), GM->GetEuros()), FVector2D(W - 270.f * UIScale, 180.f * UIScale), 1.4f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
-		Text(FString::Printf(TEXT("Creatures: %d    Defeated: %d"), GM->GetAliveEnemies(), GM->GetKills()), FVector2D(W - 270.f * UIScale, 232.f * UIScale), 0.75f, White);
+		Text(FString::Printf(TEXT("Score: %d    Defeated: %d"), GM->GetScore(), GM->GetKills()), FVector2D(W - 270.f * UIScale, 232.f * UIScale), 0.75f, White);
 	}
 	// Code effects running (under the energy bar).
 	{
@@ -514,6 +535,25 @@ void AFPSHUD::DrawTouchControls()
 	Ring(T.RunCenter(), T.SmallButtonRadius(), FLinearColor(1.f, 1.f, 1.f, 0.55f));
 	Text(TEXT("RUN"), T.RunCenter(), 0.9f, White);
 
+	// 180: turn round on the spot.
+	Circle(T.TurnCenter(), T.SmallButtonRadius(), FLinearColor(0.f, 0.f, 0.f, T.HasRole(FTouchControls::ERole::Turn) ? 0.45f : 0.28f));
+	Ring(T.TurnCenter(), T.SmallButtonRadius(), FLinearColor(1.f, 1.f, 1.f, 0.55f));
+	Text(TEXT("180°"), T.TurnCenter() - FVector2D(0.f, 10.f * UIScale), 0.85f, White);
+	{
+		// A curved arrow under the label.
+		const FVector2D TC = T.TurnCenter() + FVector2D(0.f, 6.f * UIScale);
+		const float Rr = T.SmallButtonRadius() * 0.55f;
+		FVector2D Prev = TC + FVector2D(-Rr, 0.f);
+		for (int32 i = 1; i <= 10; ++i)
+		{
+			const float A = UE_PI * (1.f - i / 10.f);
+			const FVector2D P = TC + FVector2D(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr * 0.6f);
+			Line(Prev, P, White, 3.f * UIScale);
+			Prev = P;
+		}
+		Triangle(Prev + FVector2D(-9.f, -6.f) * UIScale, Prev + FVector2D(9.f, -6.f) * UIScale, Prev + FVector2D(0.f, -18.f) * UIScale, White);
+	}
+
 	// DETONATE while C4 charges are lying around.
 	if (T.IsDetonateAvailable())
 	{
@@ -549,7 +589,8 @@ void AFPSHUD::DrawMenu()
 	const bool bDayEnd = State == ELakeMatchState::DayEnd;
 	const bool bPaused = GM && GM->IsPaused();
 
-	FCanvasTileItem Dim(FVector2D::ZeroVector, FVector2D(W, H), FLinearColor(0.f, 0.f, 0.f, bDead || bPaused || bDayEnd || Screen != EMenuScreen::None ? 0.6f : 0.25f));
+	const bool bBriefing = State == ELakeMatchState::Briefing;
+	FCanvasTileItem Dim(FVector2D::ZeroVector, FVector2D(W, H), FLinearColor(0.f, 0.f, 0.f, bDead || bPaused || bDayEnd || bBriefing || Screen != EMenuScreen::None ? 0.6f : 0.25f));
 	Dim.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(Dim);
 	switch (Screen)
@@ -596,6 +637,11 @@ void AFPSHUD::DrawMenu()
 		DrawNotice(H * 0.93f);
 		return;
 	}
+	if (bBriefing)
+	{
+		DrawBriefing(GM);
+		return;
+	}
 	if (bDayEnd)
 	{
 		const AFPSCharacter* C = Cast<AFPSCharacter>(GetOwningPawn());
@@ -604,9 +650,9 @@ void AFPSHUD::DrawMenu()
 		{
 			OutlinedText(TEXT("NEW HIGHSCORE!"), FVector2D(W * 0.82f, H * 0.08f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
 		}
-		Text(FString::Printf(TEXT("%d \u20AC     -     %d health     -     %d creatures defeated"), GM->GetEuros(), C ? FMath::CeilToInt(C->GetHealth()) : 0, GM->GetKills()),
-			FVector2D(W * 0.5f, H * 0.16f), 1.1f, White);
-		Column(H * 0.22f, 96.f, { { EMenuButton::NextDay, TEXT("NEXT LEVEL") }, { EMenuButton::Shop, TEXT("SHOP") }, { EMenuButton::Save, TEXT("SAVE") },
+		Text(FString::Printf(TEXT("%d \u20AC   -   score %d   -   %d health (+40%% healed)   -   %d creatures defeated"), GM->GetEuros(), GM->GetScore(),
+			C ? FMath::CeilToInt(C->GetHealth()) : 0, GM->GetKills()), FVector2D(W * 0.5f, H * 0.16f), 1.05f, White);
+		Column(H * 0.24f, 96.f, { { EMenuButton::NextDay, TEXT("NEXT LEVEL") }, { EMenuButton::Shop, TEXT("SHOP") }, { EMenuButton::Save, TEXT("SAVE") },
 			{ EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Codes, TEXT("CODES") }, { EMenuButton::Exit, TEXT("EXIT") } });
 		DrawNotice(H * 0.93f);
 		return;
@@ -619,13 +665,14 @@ void AFPSHUD::DrawMenu()
 		return;
 	}
 	Text(TEXT("THE LAKE"), FVector2D(W * 0.5f, H * 0.11f), 4.f, FLinearColor(0.95f, 0.92f, 0.8f));
-	// The highscore in big letters (highest level beaten, recorded only when a level is beaten).
+	// The highscore in big letters: the most euros earned by killing in one game (spending doesn't lower it; kept
+	// even when the game ended in death).
 	const FHighscore Best = GM ? GM->GetHighscore() : FHighscore();
-	OutlinedText(Best.IsSet() ? FString::Printf(TEXT("HIGHSCORE: LEVEL %d"), Best.Level) : FString(TEXT("HIGHSCORE: -")),
+	OutlinedText(Best.IsSet() ? FString::Printf(TEXT("HIGHSCORE: %d"), Best.Score) : FString(TEXT("HIGHSCORE: -")),
 		FVector2D(W * 0.5f, H * 0.215f), 1.9f, FLinearColor(1.f, 0.85f, 0.15f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	if (Best.IsSet())
 	{
-		Text(FString::Printf(TEXT("%d creatures defeated"), Best.Kills), FVector2D(W * 0.5f, H * 0.29f), 1.f, White);
+		Text(FString::Printf(TEXT("reached level %d"), Best.Level), FVector2D(W * 0.5f, H * 0.29f), 1.f, White);
 	}
 	Column(H * 0.34f, 96.f, { { EMenuButton::NewGame, TEXT("NEW GAME") }, { EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Settings, TEXT("SETTINGS") },
 		{ EMenuButton::Quit, TEXT("QUIT") } });
@@ -644,8 +691,8 @@ void AFPSHUD::DrawMenu()
 	struct FCodeLine { const TCHAR* Code; const TCHAR* What; };
 	static const FCodeLine CodeLines[] = {
 		{ TEXT("invincibility10"), TEXT("invincible 10 min (again = off)") },
-		{ TEXT("skipTime5"), TEXT("level clock jumps 5 min ahead") },
-		{ TEXT("skipTime8"), TEXT("level clock jumps 8 min ahead") },
+		{ TEXT("skipTime5"), TEXT("the sun jumps 5 min ahead") },
+		{ TEXT("skipTime8"), TEXT("the sun jumps 8 min ahead") },
 		{ TEXT("addHealth10<N>"), TEXT("+N health for 10 min") },
 		{ TEXT("moneyadd10000"), TEXT("+10000 \u20AC") },
 		{ TEXT("skipLevel<N>"), TEXT("jump N levels ahead") },
@@ -727,6 +774,17 @@ void AFPSHUD::DrawShop()
 			AddButton(FBox2D(P, P + FVector2D(440.f * S, RowH)), Label, EMenuButton::ShopUpgrade, u, false, bHas && !bMax && GM->GetEuros() >= Cost, 1.2f);
 			Y += RowH + RowGap;
 		}
+		// Magazines (pistol, shotgun, sniper rifle): bought one at a time.
+		if (const int32 MagPrice = Shop::MagazinePrice(Sel))
+		{
+			const FRifleState& St = Arsenal.StateOfSlot(ShopSlot);
+			Text(FString::Printf(TEXT("MAGAZINE (%d bullets)"), St.MagazineSize), FVector2D(X0 + 30.f * S, Y + RowH * 0.5f - 24.f * S), 1.3f, White, false);
+			Text(FString::Printf(TEXT("%d / %d"), St.TotalAmmo(), St.MaxTotal), FVector2D(W * 0.5f - 80.f * S, Y + RowH * 0.5f), 1.3f, White);
+			const bool bFull = St.TotalAmmo() >= St.MaxTotal;
+			const FVector2D P(X1 - 470.f * S, Y);
+			AddButton(FBox2D(P, P + FVector2D(440.f * S, RowH)), bFull ? FString(TEXT("FULL")) : FString::Printf(TEXT("BUY  %d \u20AC"), MagPrice),
+				EMenuButton::ShopMagazine, ShopSlot, false, !bFull && GM->GetEuros() >= MagPrice, 1.2f);
+		}
 	}
 	else if (ShopTab == EShopTab::Sell)
 	{
@@ -801,13 +859,22 @@ void AFPSHUD::DrawShop()
 			const FString Label = bHave ? FString::Printf(TEXT("REFILL %d \u20AC"), Price) : bFree ? FString::Printf(TEXT("BUY %d \u20AC"), Price) : FString(TEXT("NO SLOT"));
 			AddButton(FBox2D(P, P + FVector2D(BuyW, BuyH)), Label, EMenuButton::ShopBuy, i, false, (bHave || bFree) && GM->GetEuros() >= Price, 1.05f);
 		}
-		if (!bFree)
+		// The soldier (one level; he can turn on you).
 		{
-			Text(TEXT("All 4 slots are full: sell a weapon to make room"), FVector2D(W * 0.5f, H * 0.79f), 0.95f, Accent);
+			const float Y = H * 0.25f + PerColumn * Pitch;
+			Text(TEXT("SOLDIER ALLY"), FVector2D(X0 + 20.f * S, Y + BuyH * 0.32f), 1.2f, FLinearColor(0.4f, 0.7f, 1.f, 1.f), false);
+			Text(TEXT("Fights with you for one level. Don't let him see a stronger gun, don't turn your back on him for long..."),
+				FVector2D(X0 + 20.f * S, Y + BuyH * 0.78f), 0.75f, FLinearColor(0.8f, 0.8f, 0.8f, 0.9f), false);
+			const FVector2D P(X1 - BuyW - 20.f * S, Y);
+			const bool bHired = GM->IsAllyHired();
+			AddButton(FBox2D(P, P + FVector2D(BuyW, BuyH)), bHired ? FString(TEXT("HIRED")) : FString::Printf(TEXT("HIRE %d \u20AC"), AllyRules::HirePrice),
+				EMenuButton::HireAlly, 0, false, !bHired && GM->GetEuros() >= AllyRules::HirePrice, 1.05f);
 		}
-		else if (GM->IsInStartShop())
+		const FString Hint = !bFree ? FString(TEXT("All 4 slots are full: sell a weapon to make room"))
+			: GM->IsInStartShop() ? FString(TEXT("The shotgun and sniper rifle are free: they lie on the ground ahead of you")) : FString();
+		if (!Hint.IsEmpty())
 		{
-			Text(TEXT("The pistol and sniper rifle are free: they lie on the ground ahead of you"), FVector2D(W * 0.5f, H * 0.79f), 0.95f, Accent);
+			Text(Hint, FVector2D(W * 0.5f, H * 0.228f), 0.85f, Accent);
 		}
 	}
 	DrawNotice(H * 0.83f);
@@ -911,49 +978,184 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 {
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const FDayClock& Day = GM->GetDayClock();
-	// "Day 1" in big black letters at the top, the 10-minute countdown under it.
+	const FWaveRun& Waves = GM->GetWaves();
+	// "Level 1" in big black letters at the top, how many of its enemies are killed under it (no timer).
 	OutlinedText(FString::Printf(TEXT("Level %d"), Day.Day), FVector2D(W * 0.5f, 50.f * UIScale), 2.4f, FLinearColor(0.f, 0.f, 0.f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.55f));
-	const bool bFinal = Day.IsFinalPhase();
-	Text(FDayClock::Format(Day.TimeLeft), FVector2D(W * 0.5f, 118.f * UIScale), 1.6f, bFinal ? FLinearColor(1.f, 0.3f, 0.2f, 1.f) : White);
-	if (bFinal && GM->GetMatchState() == ELakeMatchState::Playing)
+	Text(FString::Printf(TEXT("Killed %d / %d"), FMath::Min(Waves.Killed, Waves.Total()), Waves.Total()), FVector2D(W * 0.5f, 112.f * UIScale), 1.4f, White);
+	if (Waves.Current())
 	{
-		const int32 Left = GM->GetAliveEnemies();
-		if (Left > 0)
+		const bool bBig = Waves.IsBigWave();
+		Text(FString::Printf(TEXT("Wave %d / %d%s"), Waves.Wave + 1, Waves.Plan.Waves.Num(), bBig ? TEXT("  -  BIG WAVE") : TEXT("")), FVector2D(W * 0.5f, 158.f * UIScale), 0.85f,
+			bBig ? FLinearColor(1.f, 0.35f, 0.2f, 1.f) : FLinearColor(1.f, 1.f, 1.f, 0.75f));
+	}
+	if (GM->GetAllKilledTime() >= 0.f)
+	{
+		Text(TEXT("ALL ENEMIES KILLED!"), FVector2D(W * 0.5f, H * 0.24f), 2.f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
+	}
+}
+
+void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const FLevelPlan& Plan = GM->GetWaves().Plan;
+	Text(FString::Printf(TEXT("LEVEL %d"), Plan.Level), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(1.f, 0.85f, 0.35f));
+	Text(TEXT("To reach the next level, kill:"), FVector2D(W * 0.5f, H * 0.2f), 1.3f, White);
+	const TArray<FString> Lines = Plan.ObjectiveLines();
+	float Y = H * 0.28f;
+	const float Step = FMath::Min(70.f * UIScale, H * 0.34f / FMath::Max(1, Lines.Num()));
+	for (const FString& L : Lines)
+	{
+		OutlinedText(L, FVector2D(W * 0.5f, Y), Lines.Num() > 5 ? 1.2f : 1.6f, FLinearColor::White, FLinearColor(0.75f, 0.05f, 0.03f, 0.9f));
+		Y += Step;
+	}
+	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: the next wave comes when the last one is dead"), Plan.Total(), Plan.Waves.Num());
+	if (const int32 Big = Plan.NumBigWaves())
+	{
+		Extra += FString::Printf(TEXT("  -  %d big wave%s (a machine gunner helps)"), Big, Big == 1 ? TEXT("") : TEXT("s"));
+	}
+	Text(Extra, FVector2D(W * 0.5f, H * 0.66f), 0.85f, FLinearColor(0.85f, 0.85f, 0.85f, 0.95f));
+	if (Plan.bFighter)
+	{
+		Text(TEXT("An ally fighter waits for you across the lake (this level only)"), FVector2D(W * 0.5f, H * 0.71f), 0.85f, FLinearColor(0.15f, 1.f, 0.25f, 1.f));
+	}
+	const FVector2D Size(620.f * UIScale, 110.f * UIScale);
+	const FVector2D P(W * 0.5f - Size.X * 0.5f, H * 0.78f);
+	AddButton(FBox2D(P, P + Size), TEXT("CONTINUE"), EMenuButton::BriefingContinue, 0, true, true, 1.8f);
+	NewGameRect = FBox2D(P, P + Size);
+}
+
+void AFPSHUD::DrawAllyBar(const FVector& Head, float Health, float MaxHealth, const FString& Label, const FLinearColor& Color)
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const FVector OnScreen = Project(Head);
+	const APawn* Pawn = GetOwningPawn();
+	const float Dist = Pawn ? FVector::Dist(Head, Pawn->GetActorLocation()) : 0.f;
+	if (OnScreen.Z <= 0.f || Dist > 6000.f || OnScreen.X < 0.f || OnScreen.X > W || OnScreen.Y < 0.f || OnScreen.Y > H)
+	{
+		return;
+	}
+	const FVector2D BarSize(120.f * UIScale, 12.f * UIScale);
+	const FVector2D BarPos(OnScreen.X - BarSize.X * 0.5f, OnScreen.Y - BarSize.Y);
+	FCanvasTileItem Back(BarPos, BarSize, FLinearColor(0.f, 0.f, 0.f, 0.55f));
+	Back.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Back);
+	const float Frac = FMath::Clamp(Health / FMath::Max(MaxHealth, 1.f), 0.f, 1.f);
+	FCanvasTileItem Fill(BarPos, FVector2D(BarSize.X * Frac, BarSize.Y), Color);
+	Canvas->DrawItem(Fill);
+	Text(FString::Printf(TEXT("%s %d"), *Label, FMath::CeilToInt(Health)), FVector2D(OnScreen.X, BarPos.Y - 18.f * UIScale), 0.6f, Color);
+}
+
+void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake || C->IsScoped())
+	{
+		return;
+	}
+	// The whole walkable map, north (+X) up: the lake, the player as a big blue dot with a pointer the way they face,
+	// the allies green, and the enemies of the level as red dots once fewer than 4 are left (FWaveRun::RevealsEnemies).
+	const float W = Canvas->ClipX;
+	const float R = 100.f * UIScale;
+	const FVector2D Centre(W * 0.5f - 380.f * UIScale, 215.f * UIScale);
+	const FLakeTerrain& T = Lake->GetTerrain();
+	const float ShowMetres = 200.f;
+	const FVector Origin = Lake->GetActorLocation();
+	auto ToMap = [&](const FVector& World)
+	{
+		const FVector2D M = FVector2D(World - Origin) / 100.f / ShowMetres * R;
+		FVector2D P(M.Y, -M.X);
+		if (P.Size() > R * 0.96f)
 		{
-			const float Pulse = 0.75f + 0.25f * FMath::Sin(float(FPlatformTime::Seconds()) * 6.f);
-			Text(FString::Printf(TEXT("Kill all %d remaining %s in %s"), Left, Left == 1 ? TEXT("enemy") : TEXT("enemies"), *FDayClock::Format(Day.TimeLeft)),
-				FVector2D(W * 0.5f, H * 0.24f), 1.7f, FLinearColor(1.f, 0.15f, 0.1f, Pulse));
+			P = P.GetSafeNormal() * R * 0.96f; // off the map: pinned to the edge
 		}
-		else
+		return Centre + P;
+	};
+	Circle(Centre, R, FLinearColor(0.12f, 0.3f, 0.1f, 0.6f), 48);
+	const int32 N = 48;
+	for (int32 i = 0; i < N; ++i)
+	{
+		const FVector2D A = T.ShorePoint(UE_TWO_PI * i / N), B = T.ShorePoint(UE_TWO_PI * (i + 1) / N);
+		Triangle(Centre, Centre + FVector2D(A.Y, -A.X) / ShowMetres * R, Centre + FVector2D(B.Y, -B.X) / ShowMetres * R, FLinearColor(0.2f, 0.45f, 0.9f, 0.75f));
+	}
+	Ring(Centre, R, FLinearColor(1.f, 1.f, 1.f, 0.7f), 3.f);
+	Text(TEXT("N"), Centre + FVector2D(0.f, -R - 16.f * UIScale), 0.6f, White);
+	// Allies.
+	const FLinearColor Green(0.15f, 1.f, 0.25f, 1.f);
+	if (const AAllyFighter* F = AAllyFighter::Find(GetWorld()))
+	{
+		Circle(ToMap(F->GetActorLocation()), 5.f * UIScale, Green, 12);
+	}
+	if (const AAllyGunner* G = AAllyGunner::Find(GetWorld()); G && !G->IsDead())
+	{
+		Circle(ToMap(G->GetActorLocation()), 5.f * UIScale, Green, 12);
+	}
+	if (const AAllySoldier* Sd = AAllySoldier::Find(GetWorld()); Sd && !Sd->IsDead())
+	{
+		Circle(ToMap(Sd->GetActorLocation()), 5.f * UIScale, Sd->HasTurned() ? FLinearColor(1.f, 0.1f, 0.05f, 1.f) : Green, 12);
+	}
+	// Enemies, only when fewer than 4 of the level are left.
+	if (GM->GetWaves().RevealsEnemies())
+	{
+		for (const AEnemyBase* E : GM->GetEnemies())
 		{
-			Text(TEXT("ALL ENEMIES KILLED!"), FVector2D(W * 0.5f, H * 0.24f), 2.f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
+			if (IsValid(E) && !E->IsDead() && E->bCountsForLevel)
+			{
+				const FVector2D P = ToMap(E->GetActorLocation());
+				Circle(P, 7.f * UIScale, FLinearColor(0.f, 0.f, 0.f, 0.8f), 12);
+				Circle(P, 5.5f * UIScale, FLinearColor(1.f, 0.08f, 0.05f, 1.f), 12);
+			}
 		}
 	}
+	// The player: big blue dot and a pointer the way they look.
+	const FVector2D Me = ToMap(C->GetActorLocation());
+	const float Yaw = FMath::DegreesToRadians(PlayerOwner ? PlayerOwner->GetControlRotation().Yaw : C->GetActorRotation().Yaw);
+	const FVector2D Fwd(FMath::Sin(Yaw), -FMath::Cos(Yaw));
+	const FVector2D Side(-Fwd.Y, Fwd.X);
+	const float Dot = 10.f * UIScale;
+	Triangle(Me + Fwd * Dot * 2.3f, Me + Side * Dot * 0.85f, Me - Side * Dot * 0.85f, FLinearColor(0.2f, 0.5f, 1.f, 1.f));
+	Circle(Me, Dot + 2.f * UIScale, FLinearColor(1.f, 1.f, 1.f, 0.95f), 20);
+	Circle(Me, Dot, FLinearColor(0.1f, 0.35f, 1.f, 1.f), 20);
 }
 
 void AFPSHUD::DrawDamageArrows(const AFPSCharacter* C, const FVector2D& Mid)
 {
-	// A red "\/" round the crosshair for every recent hit, on the side it came from (top = in front, right = right...),
-	// its point towards the middle.
+	// For every recent hit, a thick red crescent round the crosshair on the side the attacker is (top = in front,
+	// bottom = behind, left / right), thickest in the middle, with an arrow-head pointing out at the attacker. Turns
+	// with the view while it fades, so it keeps pointing at where the hit came from.
 	const APlayerController* PC = PlayerOwner;
 	if (!PC)
 	{
 		return;
 	}
 	const float ViewYaw = PC->GetControlRotation().Yaw;
-	const float Radius = Canvas->ClipY * 0.2f;
-	const float Size = 46.f * UIScale;
+	const float Radius = Canvas->ClipY * 0.27f;
+	const float Thick = 22.f * UIScale;
+	const float HalfSpan = FMath::DegreesToRadians(26.f);
+	const int32 Steps = 14;
 	for (const AFPSCharacter::FDamageArrow& A : C->GetDamageArrows())
 	{
 		const FVector To = A.From - C->GetActorLocation();
 		const float Yaw = FMath::DegreesToRadians(FRotator::NormalizeAxis(To.Rotation().Yaw - ViewYaw));
-		const FVector2D Out(FMath::Sin(Yaw), -FMath::Cos(Yaw)); // screen direction to the attacker
-		const FVector2D Side(-Out.Y, Out.X);
-		const FVector2D Tip = Mid + Out * Radius;
-		const FLinearColor Red(1.f, 0.05f, 0.02f, FMath::Clamp(A.Fresh * 1.5f, 0.f, 1.f));
-		const FVector2D L = Tip + Out * Size + Side * Size * 0.9f, R = Tip + Out * Size - Side * Size * 0.9f;
-		Line(L, Tip, Red, 9.f * UIScale);
-		Line(R, Tip, Red, 9.f * UIScale);
+		const float Alpha = FMath::Clamp(A.Fresh * 1.6f, 0.f, 0.95f);
+		const FLinearColor Red(1.f, 0.06f, 0.02f, Alpha), Dark(0.25f, 0.f, 0.f, Alpha * 0.6f);
+		auto Dir = [](float Angle) { return FVector2D(FMath::Sin(Angle), -FMath::Cos(Angle)); };
+		for (int32 i = 0; i < Steps; ++i)
+		{
+			const float T0 = float(i) / Steps, T1 = float(i + 1) / Steps;
+			const float A0 = Yaw - HalfSpan + 2.f * HalfSpan * T0, A1 = Yaw - HalfSpan + 2.f * HalfSpan * T1;
+			// Thickest in the middle, tapering to a point at both ends.
+			const float W0 = Thick * FMath::Sin(UE_PI * T0), W1 = Thick * FMath::Sin(UE_PI * T1);
+			const FVector2D I0 = Mid + Dir(A0) * Radius, I1 = Mid + Dir(A1) * Radius;
+			const FVector2D O0 = Mid + Dir(A0) * (Radius + W0), O1 = Mid + Dir(A1) * (Radius + W1);
+			const FVector2D D0 = Mid + Dir(A0) * (Radius - 3.f * UIScale), D1 = Mid + Dir(A1) * (Radius - 3.f * UIScale);
+			Triangle(D0, D1, I1, Dark);
+			Triangle(D0, I1, I0, Dark);
+			Triangle(I0, I1, O1, Red);
+			Triangle(I0, O1, O0, Red);
+		}
+		const FVector2D Out = Dir(Yaw), Side(-Out.Y, Out.X);
+		const FVector2D Base = Mid + Out * (Radius + Thick + 4.f * UIScale);
+		Triangle(Base + Side * 16.f * UIScale, Base - Side * 16.f * UIScale, Base + Out * 22.f * UIScale, Red);
 	}
 }
 

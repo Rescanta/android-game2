@@ -31,6 +31,7 @@ public:
 	bool IsDead() const { return Health <= 0.f; }
 	float GetHealth() const { return Health; }
 	float GetMaxHealth() const { return FighterRules::MaxHealth; }
+	int32 GetShells() const { return Shells; }
 	/** Top of his head (health bar). */
 	FVector GetHeadLocation() const { return GetActorLocation() + FVector(0, 0, FighterRules::HeightCm * 0.5f + 25.f); }
 
@@ -70,6 +71,7 @@ private:
 	float SenseTimer = 0.f;
 	FFighterBrain Brain;
 	float Health = FighterRules::MaxHealth;
+	int32 Shells = FighterRules::Shells;
 	float ClipTime = 0.f;
 	float DeathTime = -1.f;
 	float StuckTime = 0.f;

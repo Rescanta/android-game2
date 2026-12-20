@@ -1,21 +1,24 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Game/SpawnRules.h"
+#include "Game/LevelPlan.h"
 
 struct FLakeTerrain;
 
 /**
- * The allied fighter (the user's Meshy model "Hunger's Shadow"): joins from day 3, starts on the far side of the
- * lake and comes over to the player, shotgun as his main weapon, an axe up close. Friendly fire never hurts him
+ * The allied fighter (the user's Meshy model "Hunger's Shadow"): only on level 4 (the old level 3), starts on the far
+ * side of the lake and comes over to the player, shotgun as his main weapon (58 shells in all, then only the axe), an
+ * axe up close. Friendly fire never hurts him
  * (only enemies can), he never hurts the player. Plain C++ (unit tested).
  */
 namespace FighterRules
 {
 	constexpr float MaxHealth = 1020.f;
-	/** He fights from this day on (a fresh, fully healed one each new day). */
-	constexpr int32 FirstDay = SpawnRules::AllyFirstDay; // day 3 (the user moved him from day 2)
-	inline bool PresentOnDay(int32 Day) { return Day >= FirstDay; }
+	/** He fights on this level only (the old level 3, now 4) and is gone after it. */
+	constexpr int32 Level = LevelPlans::FighterLevel;
+	inline bool PresentOnDay(int32 Day) { return Day == Level; }
+	/** Shotgun shells he has in all; then he fights with the axe only. */
+	constexpr int32 Shells = LevelPlans::FighterShells;
 
 	constexpr float HeightCm = 183.f;
 	constexpr float RunSpeed = 720.f;
@@ -59,6 +62,8 @@ struct ANDROIDGAME2_API FFighterBrain
 		bool bHasEnemy = false;
 		float DistanceToEnemy = 0.f;
 		bool bEnemyVisible = false;
+		/** Shotgun shells left (none: he closes in for the axe). */
+		bool bHasAmmo = true;
 	};
 	struct FOutput
 	{

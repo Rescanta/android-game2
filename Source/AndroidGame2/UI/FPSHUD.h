@@ -31,6 +31,9 @@ enum class EMenuButton : uint8
 	KeyBackspace,
 	KeyShift,
 	KeyOk,
+	BriefingContinue, // before a level: CONTINUE starts it
+	HireAlly,     // shop: the soldier for the next level
+	ShopMagazine, // shop: one magazine for the selected gun
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
@@ -84,6 +87,10 @@ private:
 	void DrawNotice(float Y);
 	void DrawDayInfo(const class ALakeGameMode* GM);
 	void DrawDamageArrows(const class AFPSCharacter* C, const FVector2D& Mid);
+	void DrawMinimap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
+	void DrawBriefing(const class ALakeGameMode* GM);
+	void DrawAllyBar(const FVector& Head, float Health, float MaxHealth, const FString& Label, const FLinearColor& Color);
+	void Triangle(const FVector2D& A, const FVector2D& B, const FVector2D& C, const FLinearColor& Color);
 	void Slider(const FBox2D& Track, float Value, bool bEnabled);
 	void DrawBuildInfo(bool bInMenu);
 	void AddButton(const FBox2D& Rect, const FString& Label, EMenuButton Button, int32 Index = 0, bool bPrimary = false, bool bEnabled = true, float TextScale = 1.6f);

@@ -1,26 +1,9 @@
 #include "Game/DayCycle.h"
 
-bool FDayClock::Tick(float DeltaSeconds)
-{
-	if (TimeLeft <= 0.f)
-	{
-		return false;
-	}
-	TimeLeft = FMath::Max(0.f, TimeLeft - DeltaSeconds);
-	return TimeLeft <= 0.f;
-}
-
-void FDayClock::Skip(float Seconds)
-{
-	// Stop just short of the end, so the normal end-of-day check (all killed?) runs on the next tick.
-	TimeLeft = FMath::Max(TimeLeft > 0.01f ? 0.01f : 0.f, TimeLeft - FMath::Max(0.f, Seconds));
-}
-
 void FDayClock::StartDay(int32 InDay)
 {
 	Day = FMath::Max(1, InDay);
-	Length = LengthOf(Day);
-	TimeLeft = Length;
+	Time = 0.f;
 }
 
 FString FDayClock::Format(float Seconds)

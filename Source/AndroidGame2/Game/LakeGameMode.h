@@ -5,26 +5,31 @@
 #include "Game/SpawnRules.h"
 #include "Game/DayCycle.h"
 #include "Game/LakeSave.h"
+#include "Game/LevelPlan.h"
+#include "Game/Shop.h"
 #include "Game/Rewards.h"
 #include "LakeGameMode.generated.h"
 
 class AEnemyBase;
 class AAllySoldier;
+class AAllyGunner;
 class ACameraActor;
 
 UENUM()
 enum class ELakeMatchState : uint8
 {
 	Menu,
+	Briefing, // before a level: what must be killed, CONTINUE starts it (world paused)
 	Playing,
-	DayEnd,  // the 10 minutes are up: SHOP / SAVE / LOAD / CODES / NEXT DAY
-	Dead     // killed, or a defeat (creatures left when the day ran out)
+	DayEnd,   // every enemy of the level killed: SHOP / SAVE / LOAD / CODES / NEXT LEVEL
+	Dead
 };
 
 /**
- * Menu -> New Game -> fight. The map loads behind the menu (slow pan over the lake); New Game spawns the
- * player in the yard and the first enemies of every kind on the far side of the lake, then reinforcements
- * arrive per kind (SpawnRules::Spec: initial count, cap, interval). On death the menu offers a new game.
+ * Menu -> New Game -> start shop -> briefing -> the level. A level is a list of waves (FLevelPlan, FWaveRun): each wave
+ * comes (on the other side of the lake from the player) once the last one is all killed; the level is won when the
+ * last wave is. Snakes from the forest and the lake come on their own as always and don't count. On death the menu
+ * offers a new game.
  */
 UCLASS()
 class ANDROIDGAME2_API ALakeGameMode : public AGameModeBase
@@ -39,11 +44,15 @@ public:
 	virtual void RestartPlayer(AController* NewPlayer) override;
 	virtual void Tick(float DeltaSeconds) override;
 
-	/** NEW GAME: day 1 starts with the world paused in the start shop (Shop::StartingEuros, empty hands) unless
+	/** NEW GAME: level 1 starts with the world paused in the start shop (Shop::StartingEuros, empty hands) unless
 	 *  bStartShop is false (a game being loaded). */
 	void StartNewGame(bool bStartShop = true);
 	/** True while the start-of-game shop is open (its button says START). */
 	bool IsInStartShop() const { return bInStartShop; }
+	/** START in the start shop: on to the level 1 briefing. */
+	void LeaveStartShop();
+	/** CONTINUE on the briefing: the level starts. */
+	void ContinueFromBriefing();
 	void OnPlayerDied();
 	void OnEnemyKilled(AEnemyBase* Enemy);
 
@@ -52,12 +61,18 @@ public:
 	/** Euros earned this game (Rewards::EurosPerKill per creature), minus what was spent in the shop. */
 	int32 GetEuros() const { return Euros; }
 	int32& GetEurosMutable() { return Euros; }
+	/** The score: euros earned by killing this game (spending never lowers it). */
+	int32 GetScore() const { return Score; }
 	const FDayClock& GetDayClock() const { return DayClock; }
-	/** Lost because creatures were still alive when the day ran out. */
-	bool IsDefeat() const { return bDefeat; }
-	int32 GetDefeatLeft() const { return DefeatLeft; }
-	/** Seconds since every creature of the final 2 minutes was killed (< 0: not yet). */
+	/** The level's waves and how far through them the player is. */
+	const FWaveRun& GetWaves() const { return Waves; }
+	/** Seconds since the last enemy of the level was killed (< 0: not yet). */
 	float GetAllKilledTime() const { return AllKilledTime; }
+	/** Levels beaten in this game (the one on the end-of-level screen counts). */
+	int32 LevelsBeaten() const { return MatchState == ELakeMatchState::DayEnd ? DayClock.Day : DayClock.Day - 1; }
+	/** Shop: the soldier for the next level (AllyRules::HirePrice; in the start shop: for level 1). */
+	Shop::EResult HireAlly();
+	bool IsAllyHired() const { return bAllyHired; }
 
 	/** NEXT DAY: day + 1, back at the spawn point, guns refilled, a fresh wave of creatures. */
 	void NextDay();
@@ -74,10 +89,14 @@ public:
 	void EndDayForShots(int32 Bonus) { Euros += Bonus; EndDay(); }
 	int32 GetAliveEnemies() const;
 	int32 GetAlive(EEnemyKind Kind) const;
+	/** Living enemies of the level's waves (bCountsForLevel). */
+	int32 GetAliveCounted() const;
+	/** Every living enemy (for the minimap). */
+	const TArray<TObjectPtr<AEnemyBase>>& GetEnemies() const { return Enemies; }
 	AAllySoldier* GetAlly() const { return Ally; }
-	/** Highest level beaten so far (all games, kept with the saves); shown big in the main menu. */
+	/** Best score so far (all games, kept with the saves); shown big in the main menu. */
 	const FHighscore& GetHighscore() const { return Highscore; }
-	/** The level just beaten set a new highscore (the end-of-level screen says so). */
+	/** This game just set a new highscore (the end-of-level and death screens say so). */
 	bool IsNewHighscore() const { return bNewHighscore; }
 	/** "+100 €" texts over the creatures just killed (drawn by the HUD). */
 	const TArray<Rewards::FKillPopup>& GetKillPopups() const { return KillPopups; }
@@ -85,7 +104,8 @@ public:
 	float GetTimeDead() const { return MatchState == ELakeMatchState::Dead ? GetWorld()->GetTimeSeconds() - DeathTime : 0.f; }
 	bool IsMenuVisible() const
 	{
-		return bPaused || MatchState == ELakeMatchState::Menu || MatchState == ELakeMatchState::DayEnd || (MatchState == ELakeMatchState::Dead && GetTimeDead() > 1.5f);
+		return bPaused || MatchState == ELakeMatchState::Menu || MatchState == ELakeMatchState::Briefing || MatchState == ELakeMatchState::DayEnd
+			|| (MatchState == ELakeMatchState::Dead && GetTimeDead() > 1.5f);
 	}
 
 	/** Pause (the || button): the world stops, the pause menu shows (CONTINUE / SAVE / LOAD / SETTINGS / EXIT). */
@@ -97,23 +117,28 @@ public:
 	virtual void BeginPlay() override;
 
 private:
-	bool SpawnEnemy(EEnemyKind Kind, float FlyHeightMetres = 0.f, bool bFlyerClimbsBack = true);
-	/** Spawn a group of the kind (SpawnRules GroupSize, up to MaxAlive); flyers get their heights and roles. Returns how many. */
-	int32 SpawnGroup(EEnemyKind Kind, int32 Count);
-	/** The sniper rifle and the red blaster lying on the grass near the player spawn. */
+	/** One enemy: at a spawn point across the lake from the player, or At (a flyer's passenger). */
+	AEnemyBase* SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant = EEnemyVariant::Normal, bool bCounted = false, float FlyHeightMetres = 0.f,
+		bool bFlyerClimbsBack = true, const FVector* At = nullptr);
+	/** One unit of a wave (a single enemy, or 3 flyers whose lowest carries a passenger). Returns how many were placed. */
+	int32 SpawnUnit(const FSpawnUnit& Unit);
+	/** The sniper rifle and the pistol lying on the grass near the player spawn. */
 	void SpawnPickups();
-	/** From day 3 (FighterRules::FirstDay): a fresh ally across the lake each day (the old one goes). */
+	/** Level 4 only (FighterRules): the fighter across the lake (any old one goes). */
 	void SpawnFighter(int32 Day);
+	/** The machine gunner behind the player (a big wave starts), or gone (bOn false). */
+	void SetGunner(bool bOn);
 	/** A snake coming up out of the lake near the player (SpawnRules::FLakeSnakeClock). */
 	bool SpawnLakeSnake();
 	void ShowMenuCamera(APlayerController* PC);
-	/** Fresh day: clock, spawn timers, the first creatures of every kind. */
-	void StartDay(int32 Day);
+	/** Fresh level: its waves, the snake clocks, the fighter (level 4), the hired soldier; then its briefing. */
+	void StartDay(int32 Day, bool bBriefing = true);
+	void BeginBriefing();
 	void EndDay();
-	void Defeat(int32 Left);
+	/** The score so far against the highscore (a level beaten, death, leaving the game). */
+	void RecordScore();
 	/** Removes all creatures and explosives (new day / loaded game). */
 	void ClearField();
-	void SpawnInitialWave();
 	void SetMenuModeAll(bool bMenu);
 	void ApplySave(const FLakeSaveEntry& Entry);
 	void UpdateSun();
@@ -121,11 +146,12 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AEnemyBase>> Enemies;
 	UPROPERTY(Transient) TObjectPtr<class AAllyFighter> Fighter;
+	UPROPERTY(Transient) TObjectPtr<AAllyGunner> Gunner;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> MenuCamera;
 
-	/** The allied soldier (from day 3 on, SpawnRules::AllyOn): placed next to the player at the start of each day. */
+	/** The soldier, when hired in the shop (AllyRules::HirePrice): placed next to the player for one level. */
 	UPROPERTY(Transient)
 	TObjectPtr<AAllySoldier> Ally;
 	void SpawnAlly();
@@ -137,16 +163,19 @@ private:
 	bool bAutoStart = false;
 	int32 Kills = 0;
 	int32 Euros = 0;
+	int32 Score = 0;
 	FDayClock DayClock;
-	bool bDefeat = false;
-	int32 DefeatLeft = 0;
+	FWaveRun Waves;
+	/** Units of the current wave still to be placed (a few at a time). */
+	TArray<FSpawnUnit> SpawnQueue;
+	float SpawnDelay = 0.f;
 	float AllKilledTime = -1.f;
+	/** The soldier bought in the shop: joins at the start of the next level (in the start shop: level 1). */
+	bool bAllyHired = false;
 	/** A save to load once the new game has started (LOAD from the death / main menu reloads the map). */
 	int32 PendingLoad = INDEX_NONE;
-	SpawnRules::FClock Clocks[int32(EEnemyKind::Count)];
-	/** Timed groups (SpawnRules::ScheduledGroups) not placed yet, and the day time they were last checked at. */
-	int32 PendingGroups[int32(EEnemyKind::Count)] = {};
-	float LastElapsed = 0.f;
+	/** Forest snakes (not part of the waves): the old clock, as always. */
+	SpawnRules::FClock SnakeClock;
 	SpawnRules::FLakeSnakeClock LakeSnakeClock;
 	bool bPaused = false;
 	bool bInStartShop = false;

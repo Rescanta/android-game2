@@ -3,8 +3,9 @@
 #include "CoreMinimal.h"
 
 /**
- * The allied soldier (AAllySoldier, from day 3 on, SpawnRules::AllyOn): keeps close to the player and shoots the
- * nearest enemy he can see. Plain C++, unit tested. Distances in metres.
+ * The allied soldier (AAllySoldier): bought in the shop (HirePrice) for one level; keeps close to the player and shoots
+ * the nearest enemy he can see. Not to be trusted: once he sees the player hit an enemy with a weapon that does more
+ * damage than his rifle, he turns (FBetrayal). Plain C++, unit tested. Distances in metres.
  */
 namespace AllyRules
 {
@@ -23,6 +24,51 @@ namespace AllyRules
 	constexpr float Damage = 34.f;
 	/** Only fires once turned to within this many degrees of the target. */
 	constexpr float AimToleranceDeg = 20.f;
+	/** Shop price for one level of his help (euros). */
+	constexpr int32 HirePrice = 30000;
+	/** The player's shots hurt him (no friendly-fire protection); this much health. */
+	constexpr float MaxHealth = 600.f;
+	/** A weapon "stronger than his" does more than his rifle's Damage per shot (per trigger pull: all pellets, or the blast). */
+	inline bool IsStrongerWeapon(float ShotDamage) { return ShotDamage > Damage; }
+	/** He notices the player's hits within this distance, if he can see the player. */
+	constexpr float NoticeM = 90.f;
+	/** Once turned: when the player has not looked at him for this long (s), he shoots the player dead. */
+	constexpr float BetrayAfterUnwatched = 20.f;
+	/** The player "looks at him" while he is within this many degrees of the middle of the view. */
+	constexpr float WatchConeDeg = 35.f;
+
+	/** Jealousy (plain C++, unit tested). */
+	struct FBetrayal
+	{
+		bool bTurned = false;
+		bool bFired = false;
+		float Unwatched = 0.f;
+
+		/** The player just hit an enemy with a weapon doing ShotDamage per shot; bSeesPlayer = he saw it. */
+		void OnPlayerHit(float ShotDamage, bool bSeesPlayer)
+		{
+			if (!bTurned && bSeesPlayer && IsStrongerWeapon(ShotDamage))
+			{
+				bTurned = true;
+				Unwatched = 0.f;
+			}
+		}
+		/** True once, when he fires at the player. */
+		bool Tick(float DeltaSeconds, bool bWatched)
+		{
+			if (!bTurned || bFired)
+			{
+				return false;
+			}
+			Unwatched = bWatched ? 0.f : Unwatched + DeltaSeconds;
+			if (Unwatched >= BetrayAfterUnwatched)
+			{
+				bFired = true;
+				return true;
+			}
+			return false;
+		}
+	};
 
 	/** Where he wants to stand: 2.5 m behind and 2.5 m to the right of the player. */
 	inline FVector2D FollowSpot(const FVector2D& PlayerXY, const FVector2D& PlayerForward)

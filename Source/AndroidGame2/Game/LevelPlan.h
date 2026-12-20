@@ -1,0 +1,131 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Game/SpawnRules.h"
+
+/**
+ * Stronger / faster takes on the spear creature, for the big waves (plain data, unit tested):
+ *  - Brute ("very strong"): 1.45x as big, 15x the health, hits 2.5x as hard, a little slower.
+ *  - Runner ("very fast and weak"): 0.75x as big, 30 health, 1.8x as fast.
+ */
+enum class EEnemyVariant : uint8 { Normal, Brute, Runner };
+
+namespace VariantRules
+{
+	inline float Scale(EEnemyVariant V) { return V == EEnemyVariant::Brute ? 1.45f : V == EEnemyVariant::Runner ? 0.75f : 1.f; }
+	inline float HealthFactor(EEnemyVariant V) { return V == EEnemyVariant::Brute ? 15.f : V == EEnemyVariant::Runner ? 0.3f : 1.f; }
+	inline float SpeedFactor(EEnemyVariant V) { return V == EEnemyVariant::Brute ? 0.8f : V == EEnemyVariant::Runner ? 1.8f : 1.f; }
+	inline float DamageFactor(EEnemyVariant V) { return V == EEnemyVariant::Brute ? 2.5f : 1.f; }
+}
+
+/** One thing to spawn: a single enemy, or a group of 3 flyers whose lowest carries a passenger (spear creature or snake). */
+struct FSpawnUnit
+{
+	EEnemyKind Kind = EEnemyKind::Spear;
+	EEnemyVariant Variant = EEnemyVariant::Normal;
+	int32 Count = 1;
+	/** Flyers: what the lowest of the group carries (EEnemyKind::Count = nothing). */
+	EEnemyKind Passenger = EEnemyKind::Count;
+
+	bool HasPassenger() const { return Passenger != EEnemyKind::Count; }
+	/** Enemies to kill in it, passenger included. */
+	int32 Enemies() const { return Count + (HasPassenger() ? 1 : 0); }
+};
+
+struct FWave
+{
+	TArray<FSpawnUnit> Units;
+	/** Every 3rd wave of a computed level: many more and much harder enemies, and the machine gunner comes to help. */
+	bool bBig = false;
+	int32 Enemies() const
+	{
+		int32 N = 0;
+		for (const FSpawnUnit& U : Units)
+		{
+			N += U.Enemies();
+		}
+		return N;
+	}
+};
+
+/** What a level holds: its waves in order (each comes once the last one is all killed). Snakes from the forest and the
+ *  lake come on their own as always and are not part of it. */
+struct ANDROIDGAME2_API FLevelPlan
+{
+	int32 Level = 1;
+	TArray<FWave> Waves;
+	/** The Meshy fighter fights on the far side of the lake this level (level 4). */
+	bool bFighter = false;
+	/** True for levels the user wrote down (an exact order of groups); false = computed from the old 7-minute spawns. */
+	bool bCustom = false;
+
+	int32 Total() const;
+	/** How many of a kind (and variant) are to be killed, passengers included. */
+	int32 CountOf(EEnemyKind Kind, EEnemyVariant Variant = EEnemyVariant::Normal) const;
+	/** "40 enemies with spears", "12 flying enemies", ... (only what the level holds, biggest first). */
+	TArray<FString> ObjectiveLines() const;
+	/** The whole objective in one line: "Kill 40 enemies with spears" / "Kill 45 enemies with spears, 13 archers". */
+	FString ObjectiveText() const;
+	int32 NumBigWaves() const;
+};
+
+/** How levels are made (plain C++, unit tested). */
+namespace LevelPlans
+{
+	/** Computed levels come in waves of this many (a level with "2x spawn speed" in waves twice as big). */
+	constexpr int32 WaveSize = 10;
+	/** Every 3rd wave of a computed level is a big one (BigWave). */
+	constexpr int32 BigWaveEvery = 3;
+	/** A computed level holds what used to come in a 7-minute level: spawns stopped 2 minutes before its end. */
+	constexpr float SpawnWindowSeconds = 420.f - 120.f;
+	/** The old level 3 (now level 4): the fighter ally (58 shotgun shells), waves twice as big ("2x spawn speed"),
+	 *  and one giant. */
+	constexpr int32 FighterLevel = 4;
+	constexpr int32 FighterShells = 58;
+
+	/** The old day whose enemies a level has: levels 1-2 as before, a new level 3 (like level 2), then the old day 3 is
+	 *  level 4, old day 4 level 5 and so on. */
+	inline int32 OldDay(int32 Level) { return Level <= 2 ? FMath::Max(1, Level) : Level == 3 ? 2 : Level - 1; }
+	inline int32 WaveSizeFor(int32 Level) { return Level == FighterLevel ? WaveSize * 2 : WaveSize; }
+
+	/** How many of a kind came (at most) in the old 7-minute level: the ones placed at the start plus every reinforcement
+	 *  in SpawnWindowSeconds (the old SpawnRules clocks, as if each was killed at once). Never snakes (they come on their
+	 *  own). */
+	ANDROIDGAME2_API int32 SevenMinuteCount(EEnemyKind Kind, int32 OldDay);
+	/** The big wave: lots of flyers (carrying spear creatures and snakes), brutes, runners and walking trees. */
+	ANDROIDGAME2_API FWave BigWave();
+	/** Groups in exactly this order, cut into waves of WaveSize (a flyer group is never split). */
+	ANDROIDGAME2_API TArray<FWave> InOrder(const TArray<FSpawnUnit>& Groups, int32 Size = WaveSize);
+	/** The user's own levels (exact groups in order); false when the level is not one of them. */
+	ANDROIDGAME2_API bool Custom(int32 Level, FLevelPlan& Out);
+	ANDROIDGAME2_API FLevelPlan Make(int32 Level);
+	/** "enemy with a spear" / "enemies with spears" etc. */
+	ANDROIDGAME2_API FString Name(EEnemyKind Kind, EEnemyVariant Variant, int32 Count);
+}
+
+/**
+ * A level being played (plain C++, unit tested): which wave is on, how many of its enemies were killed. The next wave
+ * comes once every enemy of this one is dead (and all of it has been placed); the level is won when the last wave is.
+ */
+struct ANDROIDGAME2_API FWaveRun
+{
+	FLevelPlan Plan;
+	/** Index into Plan.Waves (-1 = not started). */
+	int32 Wave = -1;
+	int32 Killed = 0;
+
+	void Start(const FLevelPlan& InPlan);
+	/** True when the next wave should be placed now (Wave moves on to it). AliveCounted = living enemies of the plan,
+	 *  bQueueEmpty = nothing of the current wave still waiting to be placed. */
+	bool Advance(int32 AliveCounted, bool bQueueEmpty);
+	bool IsComplete(int32 AliveCounted, bool bQueueEmpty) const;
+	const FWave* Current() const { return Plan.Waves.IsValidIndex(Wave) ? &Plan.Waves[Wave] : nullptr; }
+	bool IsBigWave() const { return Current() && Current()->bBig; }
+	int32 Total() const { return Plan.Total(); }
+	/** Enemies of the level still to kill (placed or not). */
+	int32 Remaining() const { return FMath::Max(0, Total() - Killed); }
+	void OnKilled() { Killed = FMath::Min(Killed + 1, Total()); }
+	/** The minimap shows the enemies once fewer than this are left to kill. */
+	static constexpr int32 RevealBelow = 4;
+	bool RevealsEnemies() const { return Wave >= 0 && Remaining() < RevealBelow; }
+};

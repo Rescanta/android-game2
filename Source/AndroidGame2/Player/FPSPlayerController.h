@@ -69,6 +69,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> ClickAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> PauseAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> DetonateAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> TurnAction;
+	void OnTurn();
 	void OnPause();
 	void OnDetonate();
 	/** OK on the on-screen keyboard: save under the typed name, or try the typed code. */

@@ -34,8 +34,8 @@ AAllySoldier::AAllySoldier()
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 	Tags.Add(Friendly::Tag);
 	GetCapsuleComponent()->InitCapsuleSize(35.f, AllySoldierLocal::HalfHeight);
-	// The capsule blocks Visibility: the player's bullets stop on him (friendly fire does nothing) and the crosshair
-	// turns green on him.
+	// The capsule blocks Visibility: the player's bullets hit him (and hurt him) and the crosshair turns green on him
+	// (until he turns).
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 	bUseControllerRotationYaw = false;
 	UCharacterMovementComponent* Move = GetCharacterMovement();
@@ -53,9 +53,118 @@ void AAllySoldier::BeginPlay()
 	FireTimer = AllyRules::FireInterval;
 }
 
+AAllySoldier* AAllySoldier::Find(const UWorld* World)
+{
+	if (!World)
+	{
+		return nullptr;
+	}
+	for (TActorIterator<AAllySoldier> It(const_cast<UWorld*>(World)); It; ++It)
+	{
+		if (!It->IsDead())
+		{
+			return *It;
+		}
+	}
+	return nullptr;
+}
+
 float AAllySoldier::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
-	return 0.f; // nothing hurts him
+	// No friendly-fire protection: the player's shots (and anything else) hurt him.
+	if (IsDead() || DamageAmount <= 0.f || DamageCauser == this)
+	{
+		return 0.f;
+	}
+	Health = FMath::Max(0.f, Health - DamageAmount);
+	if (IsDead())
+	{
+		DeathTime = GetWorld()->GetTimeSeconds();
+		Tags.Remove(Friendly::Tag);
+		GetCharacterMovement()->DisableMovement();
+		GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		if (Marker)
+		{
+			Marker->SetVisibility(false, true);
+		}
+		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		{
+			Audio->PlayDeathYell(EVoiceKind::Creature, GetActorLocation() + FVector(0, 0, 60.f));
+		}
+		SetLifeSpan(6.f);
+	}
+	return DamageAmount;
+}
+
+bool AAllySoldier::CanSeePlayer() const
+{
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Player || FVector::Dist(Player->GetActorLocation(), GetActorLocation()) > AllyRules::NoticeM * 100.f)
+	{
+		return false;
+	}
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(AllySeesPlayer), false, this);
+	Params.AddIgnoredActor(Player);
+	FHitResult Hit;
+	return !GetWorld()->LineTraceSingleByChannel(Hit, GetActorLocation() + AllySoldierLocal::Eye, Player->GetPawnViewLocation(), ECC_Visibility, Params);
+}
+
+bool AAllySoldier::IsWatched() const
+{
+	const APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+	const APawn* Player = PC ? PC->GetPawn() : nullptr;
+	if (!Player)
+	{
+		return false;
+	}
+	const FVector Eye = Player->GetPawnViewLocation();
+	const FVector To = (GetActorLocation() + FVector(0, 0, 40.f) - Eye).GetSafeNormal();
+	return FVector::DotProduct(PC->GetControlRotation().Vector(), To) >= FMath::Cos(FMath::DegreesToRadians(AllyRules::WatchConeDeg));
+}
+
+void AAllySoldier::OnPlayerHitEnemy(float ShotDamage)
+{
+	if (IsDead() || Betrayal.bTurned)
+	{
+		return;
+	}
+	Betrayal.OnPlayerHit(ShotDamage, CanSeePlayer());
+	if (Betrayal.bTurned)
+	{
+		// No longer a friend: the crosshair stays white on him.
+		Tags.Remove(Friendly::Tag);
+		UE_LOG(LogTemp, Log, TEXT("The soldier saw a weapon stronger than his (%.0f per shot): he turns"), ShotDamage);
+	}
+}
+
+void AAllySoldier::ShootPlayer()
+{
+	AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (!Player || Player->IsDead() || !Gun)
+	{
+		return;
+	}
+	SetActorRotation((Player->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation());
+	const FVector Muzzle = Gun->GetComponentTransform().TransformPosition(WeaponModels::MuzzleOffset(EWeapon::Sniper));
+	if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))
+	{
+		FImpactInfo Impact;
+		Impact.Kind = EImpactKind::Blood;
+		Impact.Color = FLinearColor(0.6f, 0.02f, 0.02f);
+		Impact.Point = Player->GetPawnViewLocation();
+		Fx->FireTracer(Muzzle, Impact.Point, Impact);
+	}
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+	{
+		Audio->PlayGunShotAt(EWeapon::Sniper, Muzzle);
+	}
+	if (Flash)
+	{
+		Flash->SetVisibility(true);
+		FlashTime = 0.06f;
+	}
+	UE_LOG(LogTemp, Log, TEXT("The soldier shoots the player in the back"));
+	Player->ShotByTraitor(this);
 }
 
 UStaticMeshComponent* AAllySoldier::Part(USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& Loc, const FVector& SizeCm, const FRotator& Rot)
@@ -152,8 +261,25 @@ void AAllySoldier::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (IsDead())
+	{
+		// Falls over backwards.
+		const float T = FMath::Clamp((GetWorld()->GetTimeSeconds() - DeathTime) / 0.7f, 0.f, 1.f);
+		if (Body)
+		{
+			Body->SetRelativeRotation(FRotator(-88.f * T * T, 0.f, 0.f));
+		}
+		return;
+	}
 	if (!Player || Player->IsDead())
 	{
+		Animate(DeltaSeconds);
+		return;
+	}
+	// Turned on the player: unwatched long enough, he shoots.
+	if (Betrayal.Tick(DeltaSeconds, IsWatched()))
+	{
+		ShootPlayer();
 		Animate(DeltaSeconds);
 		return;
 	}

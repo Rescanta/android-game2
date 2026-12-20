@@ -45,6 +45,11 @@ void FTouchControls::TouchBegin(int32 Id, const FVector2D& Pos)
 		T.Role = ERole::Run;
 		bRunPending = true;
 	}
+	else if (FVector2D::Distance(Pos, TurnCenter()) < SmallButtonRadius() * 1.15f)
+	{
+		T.Role = ERole::Turn;
+		bTurnPending = true;
+	}
 	else if (Pos.X < StickZoneMaxX() && !IsStickActive())
 	{
 		T.Role = ERole::Stick;
@@ -206,5 +211,12 @@ bool FTouchControls::ConsumeDetonate()
 {
 	const bool b = bDetonatePending;
 	bDetonatePending = false;
+	return b;
+}
+
+bool FTouchControls::ConsumeTurn()
+{
+	const bool b = bTurnPending;
+	bTurnPending = false;
 	return b;
 }

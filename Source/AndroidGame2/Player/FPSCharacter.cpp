@@ -1,5 +1,6 @@
 #include "Player/FPSCharacter.h"
 #include "Game/Friendly.h"
+#include "Player/AllySoldier.h"
 
 #include "Camera/CameraComponent.h"
 #include "Audio/GameAudio.h"
@@ -212,8 +213,16 @@ bool AFPSCharacter::TakePickup()
 	const EWeapon Weapon = P->GetWeapon();
 	if (const int32 Have = Arsenal.FindSlot(Weapon); Have != INDEX_NONE)
 	{
-		// Already carried: its ammo is filled up and the one on the ground is used up.
-		Arsenal.SetSlot(Have, Weapon);
+		// Already carried: its ammo is filled up (one more magazine for those sold by the magazine) and the one on the
+		// ground is used up.
+		if (PickupRules::GivesOneMagazine(Weapon))
+		{
+			Arsenal.AddMagazine(Have);
+		}
+		else
+		{
+			Arsenal.SetSlot(Have, Weapon);
+		}
 		P->Destroy();
 		OnWeaponChanged();
 		return true;
@@ -222,6 +231,10 @@ bool AFPSCharacter::TakePickup()
 	{
 		// A free slot (a weapon was sold): it goes there and into the hand.
 		Arsenal.SetSlot(Free, Weapon);
+		if (PickupRules::GivesOneMagazine(Weapon))
+		{
+			Arsenal.LoadOneMagazine(Free);
+		}
 		Arsenal.SelectSlot(Free);
 		P->Destroy();
 		OnWeaponChanged();
@@ -229,6 +242,10 @@ bool AFPSCharacter::TakePickup()
 	}
 	// The pick-up replaces the weapon in hand; the old one is left lying in its place.
 	const EWeapon Dropped = Arsenal.TakeWeapon(Weapon);
+	if (PickupRules::GivesOneMagazine(Weapon))
+	{
+		Arsenal.LoadOneMagazine(Arsenal.GetSlot());
+	}
 	P->SetWeapon(Dropped);
 	OnWeaponChanged();
 	return true;
@@ -386,6 +403,15 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 		Move->MaxWalkSpeed = WalkSpeed * Stamina.SpeedFactor();
 	}
 
+	if (TurnLeft > 0.f && Controller)
+	{
+		// The 180 turn: swing round quickly (not a jump cut, so it is clear what happened).
+		const float Step = FMath::Min(TurnLeft, 180.f * DeltaSeconds / TurnTime);
+		TurnLeft -= Step;
+		FRotator R = Controller->GetControlRotation();
+		R.Yaw += Step;
+		Controller->SetControlRotation(R);
+	}
 	UpdateCodes(DeltaSeconds);
 	Arsenal.Tick(DeltaSeconds);
 	if (bWantsFire && !IsDead() && Arsenal.GetCurrent() != NoWeapon && Arsenal.State().TryFire())
@@ -495,6 +521,12 @@ void AFPSCharacter::FireShot()
 		Look(FVector2D(FMath::FRandRange(-0.05f, 0.05f), 0.15f));
 		FireTraces(Spec);
 		break;
+	case EWeapon::MachineGun:
+		Recoil = 0.45f;
+		StartMuzzleFire(0.05f, 1.3f);
+		Look(FVector2D(FMath::FRandRange(-0.12f, 0.12f), 0.22f));
+		FireTraces(Spec);
+		break;
 	case EWeapon::Shotgun:
 		Recoil = 1.f;
 		StartMuzzleFire(0.12f, 2.1f);
@@ -519,10 +551,52 @@ bool AFPSCharacter::DealPointDamage(const FHitResult& Hit, float Damage, const F
 	const float Dealt = UGameplayStatics::ApplyPointDamage(Hit.GetActor(), Damage, Dir, Hit, Controller, this, UDamageType::StaticClass());
 	if (Dealt > 0.f)
 	{
-		HitMarker = 1.f;
+		if (Hit.GetActor()->IsA<AEnemyBase>())
+		{
+			OnHitEnemy();
+		}
+		else
+		{
+			HitMarker = 1.f;
+		}
 		return true;
 	}
 	return false;
+}
+
+void AFPSCharacter::OnHitEnemy()
+{
+	HitMarker = 1.f;
+	if (AAllySoldier* Soldier = AAllySoldier::Find(GetWorld()))
+	{
+		Soldier->OnPlayerHitEnemy(Arsenal.ShotDamage());
+	}
+}
+
+void AFPSCharacter::ShotByTraitor(AActor* Soldier)
+{
+	bShotByAlly = true;
+	TakeDamage(FMath::Max(Health, MaxHealth) * 100.f, FDamageEvent(), nullptr, Soldier);
+	if (!IsDead())
+	{
+		bShotByAlly = false; // invincible
+	}
+}
+
+void AFPSCharacter::Heal(float Amount)
+{
+	if (!IsDead())
+	{
+		Health = FMath::Min(MaxHealth, Health + FMath::Max(0.f, Amount));
+	}
+}
+
+void AFPSCharacter::TurnAround()
+{
+	if (!IsDead() && TurnLeft <= 0.f)
+	{
+		TurnLeft = 180.f;
+	}
 }
 
 bool AFPSCharacter::IsAimingAtFriendly() const
@@ -625,7 +699,7 @@ void AFPSCharacter::FireShock(const FWeaponSpec& Spec)
 		}
 		if (UGameplayStatics::ApplyDamage(Creature, Arsenal.Damage(), Controller, this, UDamageType::StaticClass()) > 0.f)
 		{
-			HitMarker = 1.f;
+			OnHitEnemy();
 		}
 		if (BoltEnds.Num() < MaxBolts)
 		{
@@ -706,7 +780,7 @@ void AFPSCharacter::FireBlast(const FWeaponSpec& Spec)
 		TArray<AActor*> Ignore = { this };
 		if (UGameplayStatics::ApplyRadialDamage(this, Arsenal.BlastDamage(), End, Spec.BlastRadiusCm, UDamageType::StaticClass(), Ignore, this, Controller, true))
 		{
-			HitMarker = 1.f;
+			OnHitEnemy();
 		}
 	}
 	SetBoltStyle(true);

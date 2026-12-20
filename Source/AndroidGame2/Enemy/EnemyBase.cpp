@@ -4,6 +4,7 @@
 
 #include "AIController.h"
 #include "Ally/AllyFighter.h"
+#include "Ally/AllyGunner.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
@@ -122,6 +123,64 @@ UStaticMeshComponent* AEnemyBase::Part(USceneComponent* Parent, UStaticMesh* Mes
 	return C;
 }
 
+// ------------------------------------------------------------------ carried by a flyer
+
+void AEnemyBase::PickUp(AActor* InCarrier)
+{
+	Carrier = InCarrier;
+	GetCharacterMovement()->DisableMovement();
+	GetCharacterMovement()->Velocity = FVector::ZeroVector;
+	// Its carrier flies with it held close: they must not push each other.
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+}
+
+void AEnemyBase::Release(const FVector& Velocity)
+{
+	if (!Carrier.IsValid() && !IsDead())
+	{
+		return;
+	}
+	Carrier.Reset();
+	if (IsDead())
+	{
+		bCorpseFalling = true;
+		CorpseVelocity = Velocity;
+		return;
+	}
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->SetMovementMode(MOVE_Falling);
+	Move->Velocity = Velocity;
+	OnReleased();
+}
+
+void AEnemyBase::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!bCorpseFalling)
+	{
+		return;
+	}
+	// A body dropped from the air: falls under gravity until it lies on the ground (or floats on the water).
+	CorpseVelocity.Z -= 980.f * DeltaSeconds;
+	FVector P = GetActorLocation() + CorpseVelocity * DeltaSeconds;
+	const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+	{
+		const float Floor = FMath::Max(Lake->GetGroundZ(FVector2D(P)), Lake->GetWaterZ()) + Half;
+		if (P.Z <= Floor)
+		{
+			P.Z = Floor;
+			bCorpseFalling = false;
+		}
+	}
+	else if (P.Z < -100000.f)
+	{
+		bCorpseFalling = false;
+	}
+	SetActorLocation(P);
+}
+
 // ------------------------------------------------------------------ senses and movement
 
 APawn* AEnemyBase::GetTarget() const
@@ -143,6 +202,10 @@ bool AEnemyBase::IsTargetAlive(const APawn* T)
 	{
 		return !A->IsDead();
 	}
+	if (const AAllyGunner* G = Cast<AAllyGunner>(T))
+	{
+		return !G->IsDead();
+	}
 	return T != nullptr;
 }
 
@@ -154,13 +217,15 @@ void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 		return;
 	}
 	SenseTimer = 0.25f;
-	// Go for whoever is nearer: the player or the living ally.
+	// Go for whoever is nearest: the player or a living ally (the fighter, the machine gunner; the hired soldier is left
+	// alone).
 	APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
 	APawn* Chosen = PlayerPawn;
-	if (AAllyFighter* Ally = AAllyFighter::Find(GetWorld()))
+	APawn* const Allies[] = { AAllyFighter::Find(GetWorld()), AAllyGunner::Find(GetWorld()) };
+	for (APawn* Ally : Allies)
 	{
-		if (!Chosen || !IsTargetAlive(Chosen)
-			|| FVector::DistSquared(Ally->GetActorLocation(), GetActorLocation()) < FVector::DistSquared(Chosen->GetActorLocation(), GetActorLocation()))
+		if (Ally && (!Chosen || !IsTargetAlive(Chosen)
+			|| FVector::DistSquared(Ally->GetActorLocation(), GetActorLocation()) < FVector::DistSquared(Chosen->GetActorLocation(), GetActorLocation())))
 		{
 			Chosen = Ally;
 		}
@@ -301,7 +366,7 @@ void AEnemyBase::PlayHurtSound(float Damage)
 	{
 		return;
 	}
-	const EVoiceKind Voice = Kind == EEnemyKind::Giant ? EVoiceKind::Giant : Kind == EEnemyKind::Snake ? EVoiceKind::Snake : EVoiceKind::Creature;
+	const EVoiceKind Voice = Kind == EEnemyKind::Giant || Kind == EEnemyKind::Tree ? EVoiceKind::Giant : Kind == EEnemyKind::Snake ? EVoiceKind::Snake : EVoiceKind::Creature;
 	const FVector Mouth = GetAimPoint();
 	if (IsDead())
 	{
@@ -326,6 +391,13 @@ void AEnemyBase::Die()
 		P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
 	SetLifeSpan(8.f);
+	if (Carrier.IsValid())
+	{
+		// Shot while being carried: the body drops.
+		Carrier.Reset();
+		bCorpseFalling = true;
+		CorpseVelocity = FVector::ZeroVector;
+	}
 	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>())
 	{
 		GM->OnEnemyKilled(this);

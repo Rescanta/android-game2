@@ -37,6 +37,9 @@ protected:
 
 private:
 	void BuildBody();
+	/** The trail laid out straight from the head: Dir (unit) away from it. */
+	void LayTrail(const FVector& Dir);
+	virtual void OnReleased() override { bDropped = true; }
 	void RecordTrail();
 	void PlaceSegments();
 	void Animate(float DeltaSeconds);
@@ -50,6 +53,10 @@ private:
 	float Spacing = 25.f;
 	float WeaveTime = 0.f;
 	float TongueTime = 0.f;
+	/** Dropped by a flyer and not yet landed: stretches out on the ground when it does. */
+	bool bDropped = false;
+	/** Was carried and has not landed alive since (its trail is laid by hand). */
+	bool bHung = false;
 	/** Where the head (capsule centre) has been, newest first, ~8 cm apart. */
 	TArray<FVector> Trail;
 

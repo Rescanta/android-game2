@@ -59,13 +59,18 @@ void ASnakeEnemy::BeginPlay()
 {
 	Super::BeginPlay();
 	// Start stretched out straight behind the head.
-	const FVector Back = -GetActorForwardVector().GetSafeNormal2D();
-	for (float D = SnakeLocal::TrailStep; D < LengthCm + 200.f; D += SnakeLocal::TrailStep)
-	{
-		Trail.Add(GetActorLocation() + Back * D);
-	}
+	LayTrail(-GetActorForwardVector().GetSafeNormal2D());
 	BuildBody();
 	PlaceSegments();
+}
+
+void ASnakeEnemy::LayTrail(const FVector& Dir)
+{
+	Trail.Reset();
+	for (float D = SnakeLocal::TrailStep; D < LengthCm + 200.f; D += SnakeLocal::TrailStep)
+	{
+		Trail.Add(GetActorLocation() + Dir * D);
+	}
 }
 
 FVector ASnakeEnemy::GetAimPoint() const
@@ -198,7 +203,36 @@ void ASnakeEnemy::Tick(float DeltaSeconds)
 	if (IsDead())
 	{
 		Animate(DeltaSeconds);
+		if (bHung)
+		{
+			// Killed in the air: the body lies out straight behind the head as it drops.
+			LayTrail(-GetActorForwardVector().GetSafeNormal2D());
+			PlaceSegments();
+		}
 		return;
+	}
+	if (IsCarried())
+	{
+		// Held by the head under a flyer, the body hanging straight down.
+		bHung = true;
+		LayTrail(FVector::DownVector);
+		Animate(DeltaSeconds);
+		PlaceSegments();
+		return;
+	}
+	if (bDropped)
+	{
+		if (!GetCharacterMovement()->IsMovingOnGround())
+		{
+			LayTrail(FVector::UpVector); // falling head first, the tail above
+			Animate(DeltaSeconds);
+			PlaceSegments();
+			return;
+		}
+		// Landed: stretched out behind the head, then off it goes.
+		bDropped = false;
+		bHung = false;
+		LayTrail(-GetActorForwardVector().GetSafeNormal2D());
 	}
 	UpdateSense(DeltaSeconds, Radius * 1.5f);
 	FlinchTime = FMath::Max(0.f, FlinchTime - DeltaSeconds);
