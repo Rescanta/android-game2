@@ -35,7 +35,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLevelComputedTest, "AndroidGame2.Level.Compute
 bool FLevelComputedTest::RunTest(const FString& Parameters)
 {
 	TestEqual(TEXT("level 2 = old day 2"), LevelPlans::OldDay(2), 2);
-	TestEqual(TEXT("new level 3 like level 2"), LevelPlans::OldDay(3), 2);
+	TestEqual(TEXT("new level 3 = old day 3 (harder)"), LevelPlans::OldDay(3), 3);
 	TestEqual(TEXT("old day 3 is now level 4"), LevelPlans::OldDay(4), 3);
 	TestEqual(TEXT("old day 4 is now level 5"), LevelPlans::OldDay(5), 4);
 	TestEqual(TEXT("no snakes in the 7-minute count (they come on their own)"), LevelPlans::SevenMinuteCount(EEnemyKind::Snake, 1), 0);
@@ -83,6 +83,12 @@ bool FLevelComputedTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a giant on level 4"), L4.CountOf(EEnemyKind::Giant) >= 1);
 	TestEqual(TEXT("level 4 waves of 20"), LevelPlans::WaveSizeFor(4), 20);
 	TestEqual(TEXT("other levels waves of 10"), LevelPlans::WaveSizeFor(5), 10);
+	// Level 3: the same harder old day 3, without the fighter.
+	const FLevelPlan L3 = LevelPlans::Make(3);
+	TestFalse(TEXT("no fighter on level 3"), L3.bFighter);
+	TestEqual(TEXT("level 3 waves of 20"), LevelPlans::WaveSizeFor(3), 20);
+	TestEqual(TEXT("level 3 has the same enemies as level 4"), L3.Total(), L4.Total());
+	TestTrue(TEXT("a giant and flyers on level 3"), L3.CountOf(EEnemyKind::Giant) >= 1 && L3.CountOf(EEnemyKind::Flyer) >= 3);
 	TestEqual(TEXT("FighterRules on level 4 only"), int32(FighterRules::PresentOnDay(4)) + int32(FighterRules::PresentOnDay(3)) + int32(FighterRules::PresentOnDay(5)), 1);
 	TestEqual(TEXT("fighter has 58 shells"), FighterRules::Shells, 58);
 

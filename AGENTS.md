@@ -38,8 +38,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   KILLED!", 3 s, then the level-end screen). No timer: the HUD shows "Killed X / Y" + "Wave a / b". Levels the user
   wrote down are `LevelPlans::Custom` (level 1 = 40 spear creatures, waves of 10); the rest are computed
   (`LevelPlans::Make`): what the old 7-minute day spawned (`SevenMinuteCount`, the old `SpawnRules` clocks over 5 min)
-  in waves of 10, groups interleaved; old day -> level: 1->1, 2->2, new level 3 like 2, old day 3 = level 4, old 4 =
-  level 5... (`LevelPlans::OldDay`). Level 4: the fighter ally, waves of 20 ("2x spawn speed") + one extra giant.
+  in waves of 10, groups interleaved; old day -> level: 1->1, 2->2, old day 3 = levels 3 AND 4, old 4 =
+  level 5... (`LevelPlans::OldDay`). Levels 3 and 4 are the harder take (`LevelPlans::IsHard`): waves of 20 ("2x spawn
+  speed") + one extra giant; level 4 also has the fighter ally.
   Every 3rd wave of a computed level is a BIG WAVE (`LevelPlans::BigWave`: 3 flyer trios, 4 RUNNERS (small, yellow,
   fast, weak), 2 BRUTES (big, dark red, 15x health), 2 WALKING TREES (`Enemy/TreeEnemy`)) and the machine GUNNER ally
   comes for it. Flyers always come in 3s; the lowest of each trio CARRIES a spear creature or a snake (counted

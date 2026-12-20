@@ -242,7 +242,7 @@ FLevelPlan LevelPlans::Make(int32 Level)
 	int32 Spears = SevenMinuteCount(EEnemyKind::Spear, Day);
 	const int32 Archers = SevenMinuteCount(EEnemyKind::Archer, Day);
 	const int32 Flyers = SevenMinuteCount(EEnemyKind::Flyer, Day);
-	const int32 Giants = SevenMinuteCount(EEnemyKind::Giant, Day) + (Level == FighterLevel ? 1 : 0);
+	const int32 Giants = SevenMinuteCount(EEnemyKind::Giant, Day) + (IsHard(Level) ? 1 : 0);
 
 	// Each three flyers carry one: every other group a snake (an extra enemy), the rest a spear creature (one of the
 	// level's own, while there are any).
