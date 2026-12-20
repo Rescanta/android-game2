@@ -50,6 +50,36 @@ namespace FighterRules
 	ANDROIDGAME2_API FVector2D SpawnXY(const FLakeTerrain& Terrain);
 }
 
+/**
+ * Standing about with nothing to shoot: never frozen. He breathes, shifts his weight, glances round with his head and
+ * every few seconds turns to look somewhere else (a few slow steps on the spot). Plain C++ (unit tested).
+ */
+struct ANDROIDGAME2_API FFighterIdle
+{
+	static constexpr float BreathSeconds = 3.6f;
+	static constexpr float MinLookGap = 3.f, MaxLookGap = 7.f;
+	/** Head glance (degrees either side) and how far he turns his whole body to look elsewhere. */
+	static constexpr float MaxHeadYaw = 40.f;
+	static constexpr float MaxBodyTurn = 75.f;
+
+	float Time = 0.f;
+	float NextLook = 2.f;
+	/** Head yaw it eases to / is at (degrees, actor frame). */
+	float HeadTarget = 0.f, HeadYaw = 0.f;
+	/** Body yaw offset he wants (added to his facing once, then 0 again: SetActorRotation does the turn). */
+	float TurnRequest = 0.f;
+	FRandomStream Rng = FRandomStream(17);
+
+	/** bIdle false (moving, fighting): resets the glances so the next idle starts calm. */
+	void Tick(float DeltaSeconds, bool bIdle);
+	/** -1..1 breathing (chest up and down). */
+	float Breath() const { return FMath::Sin(Time * 2.f * UE_PI / BreathSeconds); }
+	/** -1..1 slow weight shift from one leg to the other. */
+	float Sway() const { return FMath::Sin(Time * 2.f * UE_PI / (BreathSeconds * 2.7f)); }
+	/** Takes the turn wanted this frame (degrees); 0 once taken. */
+	float TakeTurn() { const float T = TurnRequest; TurnRequest = 0.f; return T; }
+};
+
 /** What the ally does each frame. */
 struct ANDROIDGAME2_API FFighterBrain
 {

@@ -117,6 +117,8 @@ public:
 	float GetHitMarker() const { return HitMarker; }
 	/** True while the crosshair is on a friendly (non-enemy) creature: the HUD draws it green. */
 	bool IsAimingAtFriendly() const;
+	/** The crosshair is on (or just next to) a living enemy within the weapon's AUTO FIRE range. */
+	bool IsAimingAtEnemy(float RangeCm) const;
 
 	UPROPERTY(EditAnywhere, Category = "Player")
 	float MaxHealth = 240.f;
@@ -214,6 +216,9 @@ private:
 	TWeakObjectPtr<AWeaponPickup> NearbyPickup;
 	float Health = 240.f;
 	bool bWantsFire = false;
+	/** Shock stream: its crackle starts at most this often (the zaps come every 0.1 s). */
+	double LastShockSound = -10.0;
+	int32 ShockZaps = 0;
 	bool bSwimming = false;
 	/** Held by the crocodile: from its strike until its jaws shut. */
 	bool bCrocHolding = false;

@@ -11,6 +11,7 @@
 #include "Engine/StaticMesh.h"
 #include "Enemy/EnemyNav.h"
 #include "Game/LakeGameMode.h"
+#include "Game/Rewards.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -367,15 +368,18 @@ float AEnemyBase::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent
 		return 0.f;
 	}
 	float Amount = DamageAmount;
+	bool bHeadshot = false;
 	if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))
 	{
 		const FPointDamageEvent& Point = static_cast<const FPointDamageEvent&>(DamageEvent);
 		if (IsHeadHit(Point.HitInfo))
 		{
-			Amount *= 2.f; // headshot
+			bHeadshot = true;
+			Amount *= Rewards::HeadshotMultiplier;
 		}
 	}
 	Health = FMath::Max(0.f, Health - Amount);
+	bKilledByHeadshot = bHeadshot && IsDead();
 	FlinchTime = 0.2f;
 	PlayHurtSound(Amount);
 	OnHurt(Amount);
@@ -411,6 +415,7 @@ void AEnemyBase::PlayHurtSound(float Damage)
 void AEnemyBase::Die()
 {
 	DeathTime = GetWorld()->GetTimeSeconds();
+	const FVector Moving = GetVelocity();
 	GetCharacterMovement()->DisableMovement();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	for (UPrimitiveComponent* P : Hitboxes)
@@ -424,6 +429,12 @@ void AEnemyBase::Die()
 		Carrier.Reset();
 		bCorpseFalling = true;
 		CorpseVelocity = FVector::ZeroVector;
+	}
+	else if (FallsWhenKilled())
+	{
+		// Killed in the air (a flyer): drops out of the sky under gravity until it lies on the ground / water.
+		bCorpseFalling = true;
+		CorpseVelocity = FVector(Moving.X * 0.4f, Moving.Y * 0.4f, FMath::Min(Moving.Z, 0.f));
 	}
 	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>())
 	{

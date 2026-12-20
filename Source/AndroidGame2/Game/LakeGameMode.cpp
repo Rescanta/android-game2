@@ -407,7 +407,7 @@ void ALakeGameMode::SetGunner(bool bOn)
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 	Gunner = GetWorld()->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), Location, FRotator(0.f, Player->GetControlRotation().Yaw + 180.f, 0.f), Params);
-	UE_LOG(LogLakeGame, Log, TEXT("The machine gunner comes for the big wave"));
+	UE_LOG(LogLakeGame, Log, TEXT("The machine gunner comes to cover the player's back"));
 }
 
 void ALakeGameMode::UpdateSun()
@@ -467,10 +467,10 @@ void ALakeGameMode::EndDay()
 	MatchState = ELakeMatchState::DayEnd;
 	SpawnQueue.Reset();
 	SetGunner(false);
-	// A level beaten: 40% of the max health back.
+	// A level beaten: 40% of the max health back (a survival wave: 5%).
 	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
-		Player->Heal(Player->GetMaxHealth() * 0.4f);
+		Player->Heal(Player->GetMaxHealth() * (bSurvival ? SurvivalRules::HealAfterWave : 0.4f));
 	}
 	UE_LOG(LogLakeGame, Log, TEXT("Level %d beaten (%d EUR, score %d)"), DayClock.Day, Euros, Score);
 	if (bSurvival)
@@ -877,8 +877,8 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	{
 		SpawnQueue.Append(Waves.Current()->Units);
 		SpawnDelay = 0.f;
-		// The machine gunner helps in the big waves only.
-		SetGunner(Waves.IsBigWave() && LevelPlans::GunnerHelps(DayClock.Day));
+		// The machine gunner helps all level on every 3rd level (back again for the next wave if he fell).
+		SetGunner(LevelPlans::GunnerHelps(DayClock.Day));
 		UE_LOG(LogLakeGame, Log, TEXT("Level %d wave %d/%d%s: %d enemies"), DayClock.Day, Waves.Wave + 1, Waves.Plan.Waves.Num(),
 			Waves.IsBigWave() ? TEXT(" (BIG)") : TEXT(""), Waves.Current()->Enemies());
 	}
@@ -1009,6 +1009,7 @@ void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 	{
 		Rewards::FKillPopup Popup;
 		Popup.Euros = Rewards::EurosPerKill;
+		Popup.bHeadshot = Enemy->bKilledByHeadshot;
 		const UCapsuleComponent* Capsule = Enemy->GetCapsuleComponent();
 		Popup.Where = Enemy->GetActorLocation() + FVector(0, 0, Capsule ? Capsule->GetScaledCapsuleHalfHeight() + 40.f : 120.f);
 		KillPopups.Add(Popup);
@@ -1059,7 +1060,15 @@ void ALakeGameMode::TickSurvival(float DeltaSeconds)
 	}
 	if (SurvivalRules::ShopAfter(DayClock.Day))
 	{
-		EndDay(); // NEXT LEVEL / SHOP / SAVE / LOAD / CODES / EXIT
+		EndDay(); // NEXT WAVE / SHOP / SAVE / LOAD / CODES / EXIT, with the shop open on top
+		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			if (AFPSHUD* HUD = It->Get()->GetHUD<AFPSHUD>())
+			{
+				HUD->ShopTab = EShopTab::Buy;
+				HUD->SetScreen(EMenuScreen::Shop);
+			}
+		}
 		return;
 	}
 	DayClock.StartDay(DayClock.Day + 1);
@@ -1077,7 +1086,8 @@ void ALakeGameMode::SpawnSurvivalGroup(int32 Level)
 		return;
 	}
 	const FVector Origin = Lake->GetActorLocation();
-	for (const FVector2D& XY : SurvivalRules::GroupSpawn(FVector2D(Player->GetActorLocation() - Origin) / 100.f, Rng))
+	const FVector2D Forward(Player->GetControlRotation().Vector());
+	for (const FVector2D& XY : SurvivalRules::GroupSpawn(FVector2D(Player->GetActorLocation() - Origin) / 100.f, Forward, Rng))
 	{
 		FVector Location(Origin.X + XY.X * 100.f, Origin.Y + XY.Y * 100.f, Lake->GetGroundZ(FVector2D(Origin) + XY * 100.f));
 		const FRotator Facing = (Player->GetActorLocation() - Location).GetSafeNormal2D().Rotation();

@@ -141,6 +141,8 @@ private:
 	void BuildSky();
 	/** SURVIVAL: invisible walls round the square field, the fog and a dome for it to cover. */
 	void BuildArena();
+	/** Survival floor: plain grey (no grass texture). */
+	UMaterialInterface* ArenaFloorMaterial();
 
 	/** World-space (cm) point on the ground at a metre-space XY. */
 	FVector GroundPoint(const FVector2D& MetresXY, float ZOffsetMetres = 0.f) const;
@@ -174,6 +176,7 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> RockMeshes;
 
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatTerrain;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> ArenaFloorMat;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatWater;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatBark;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLeaves;

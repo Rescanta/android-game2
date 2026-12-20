@@ -83,15 +83,21 @@ namespace LevelPlans
 	constexpr int32 FighterLevel = 4;
 	constexpr int32 FighterShells = 58;
 
-	/** A copy of level 4 with no allies (unless bought): no fighter, no machine gunner in its big waves. */
+	/** A copy of level 4 with no allies (unless bought): no fighter, no machine gunner. */
 	constexpr int32 NoAllyLevel = 5;
+	/** Level 6 is level 7 again (the old day 4) with the machine gunner all level. */
+	constexpr int32 GunnerCopyLevel = 6;
 	/** The old day whose enemies a level has: levels 1-2 as before, then the old day 3 three times (levels 3, 4 and 5,
-	 *  all the harder take: IsHard), old day 4 = level 6 and so on. */
-	inline int32 OldDay(int32 Level) { return Level <= 2 ? FMath::Max(1, Level) : Level <= NoAllyLevel ? 3 : Level - 2; }
+	 *  all the harder take: IsHard), the old day 4 twice (levels 6 and 7), old day 5 = level 8 and so on. */
+	inline int32 OldDay(int32 Level)
+	{
+		return Level <= 2 ? FMath::Max(1, Level) : Level <= NoAllyLevel ? 3 : Level <= GunnerCopyLevel + 1 ? 4 : Level - 3;
+	}
 	/** Levels 3-5: the old day 3 made harder (waves twice as big, one extra giant); the fighter only on level 4. */
 	inline bool IsHard(int32 Level) { return Level >= 3 && Level <= NoAllyLevel; }
-	/** The machine gunner comes to the big waves (not on the no-ally level). */
-	inline bool GunnerHelps(int32 Level) { return Level != NoAllyLevel; }
+	/** The machine gunner (watching the player's back) is there all level on every 3rd level: 3, 6, 9, 12... */
+	constexpr int32 GunnerEvery = 3;
+	inline bool GunnerHelps(int32 Level) { return Level > 0 && Level % GunnerEvery == 0; }
 	inline int32 WaveSizeFor(int32 Level) { return IsHard(Level) ? WaveSize * 2 : WaveSize; }
 
 	/** How many of a kind came (at most) in the old 7-minute level: the ones placed at the start plus every reinforcement

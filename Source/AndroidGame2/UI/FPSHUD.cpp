@@ -266,7 +266,7 @@ void AFPSHUD::DrawGame()
 		Text(TEXT("YOU DIED"), FVector2D(W * 0.5f, H * 0.16f), 3.f, FLinearColor(0.9f, 0.1f, 0.05f));
 		if (GM)
 		{
-			Text(FString::Printf(TEXT("Level %d   -   score %d   -   creatures defeated: %d"), GM->GetDayClock().Day, GM->GetScore(), GM->GetKills()),
+			Text(FString::Printf(TEXT("%s %d   -   score %d   -   creatures defeated: %d"), GM->IsSurvival() ? TEXT("Wave") : TEXT("Level"), GM->GetDayClock().Day, GM->GetScore(), GM->GetKills()),
 				FVector2D(W * 0.5f, H * 0.25f), 1.3f, White);
 			if (GM->IsNewHighscore())
 			{
@@ -349,6 +349,10 @@ void AFPSHUD::DrawGame()
 				continue; // behind the camera
 			}
 			OutlinedText(Popup.Label(), FVector2D(S.X, S.Y), 1.f, FLinearColor(1.f, 0.85f, 0.1f, Popup.Alpha()), FLinearColor(0.f, 0.f, 0.f, 0.8f * Popup.Alpha()));
+			if (Popup.bHeadshot)
+			{
+				OutlinedText(Rewards::FKillPopup::HeadshotLabel(), FVector2D(S.X, S.Y - 38.f * UIScale), 1.3f, FLinearColor(1.f, 0.15f, 0.1f, Popup.Alpha()), FLinearColor(0.f, 0.f, 0.f, 0.8f * Popup.Alpha()));
+			}
 		}
 	}
 
@@ -602,7 +606,7 @@ void AFPSHUD::DrawMenu()
 	case EMenuScreen::Shop: DrawShop(); return;
 	case EMenuScreen::Load: DrawLoad(); return;
 	case EMenuScreen::Save:
-		DrawTextEntry(FString::Printf(TEXT("SAVE GAME  -  LEVEL %d"), GM ? (bDayEnd ? GM->GetDayClock().Day + 1 : GM->GetDayClock().Day) : 1),
+		DrawTextEntry(FString::Printf(TEXT("SAVE GAME  -  %s %d"), GM && GM->IsSurvival() ? TEXT("WAVE") : TEXT("LEVEL"), GM ? (bDayEnd ? GM->GetDayClock().Day + 1 : GM->GetDayClock().Day) : 1),
 			TEXT("Type a name for this save"));
 		return;
 	case EMenuScreen::Codes:
@@ -648,14 +652,14 @@ void AFPSHUD::DrawMenu()
 	if (bDayEnd)
 	{
 		const AFPSCharacter* C = Cast<AFPSCharacter>(GetOwningPawn());
-		Text(FString::Printf(TEXT("LEVEL %d BEATEN"), GM->GetDayClock().Day), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
+		Text((GM->IsSurvival() ? FString::Printf(TEXT("WAVE %d CLEARED"), GM->GetDayClock().Day) : FString::Printf(TEXT("LEVEL %d BEATEN"), GM->GetDayClock().Day)), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
 		if (GM->IsNewHighscore())
 		{
 			OutlinedText(TEXT("NEW HIGHSCORE!"), FVector2D(W * 0.82f, H * 0.08f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
 		}
-		Text(FString::Printf(TEXT("%d \u20AC   -   score %d   -   %d health (+40%% healed)   -   %d creatures defeated"), GM->GetEuros(), GM->GetScore(),
-			C ? FMath::CeilToInt(C->GetHealth()) : 0, GM->GetKills()), FVector2D(W * 0.5f, H * 0.16f), 1.05f, White);
-		Column(H * 0.24f, 96.f, { { EMenuButton::NextDay, TEXT("NEXT LEVEL") }, { EMenuButton::Shop, TEXT("SHOP") }, { EMenuButton::Save, TEXT("SAVE") },
+		Text(FString::Printf(TEXT("%d \u20AC   -   score %d   -   %d health (+%d%% healed)   -   %d creatures defeated"), GM->GetEuros(), GM->GetScore(),
+			C ? FMath::CeilToInt(C->GetHealth()) : 0, GM->IsSurvival() ? FMath::RoundToInt(SurvivalRules::HealAfterWave * 100.f) : 40, GM->GetKills()), FVector2D(W * 0.5f, H * 0.16f), 1.05f, White);
+		Column(H * 0.24f, 96.f, { { EMenuButton::NextDay, GM->IsSurvival() ? TEXT("NEXT WAVE") : TEXT("NEXT LEVEL") }, { EMenuButton::Shop, TEXT("SHOP") }, { EMenuButton::Save, TEXT("SAVE") },
 			{ EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Codes, TEXT("CODES") }, { EMenuButton::Exit, TEXT("EXIT") } });
 		DrawNotice(H * 0.93f);
 		return;
@@ -989,14 +993,14 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 	const FDayClock& Day = GM->GetDayClock();
 	const FWaveRun& Waves = GM->GetWaves();
 	// "Level 1" in big black letters at the top, how many of its enemies are killed under it (no timer).
-	OutlinedText(FString::Printf(TEXT("Level %d"), Day.Day), FVector2D(W * 0.5f, 50.f * UIScale), 2.4f, FLinearColor(0.f, 0.f, 0.f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.55f));
+	OutlinedText(FString::Printf(TEXT("%s %d"), GM->IsSurvival() ? TEXT("Wave") : TEXT("Level"), Day.Day), FVector2D(W * 0.5f, 50.f * UIScale), 2.4f, FLinearColor(0.f, 0.f, 0.f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.55f));
 	if (GM->IsSurvival())
 	{
 		// No clock: the kills so far (the survival highscore) instead.
 		OutlinedText(FString::Printf(TEXT("KILLS: %d"), GM->GetKills()), FVector2D(W * 0.5f, 122.f * UIScale), 1.7f, FLinearColor(1.f, 0.85f, 0.15f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 		if (GM->IsWaveCleared())
 		{
-			Text(SurvivalRules::ShopAfter(Day.Day) ? FString::Printf(TEXT("LEVEL %d CLEARED - SHOP!"), Day.Day) : FString::Printf(TEXT("LEVEL %d CLEARED"), Day.Day),
+			Text(SurvivalRules::ShopAfter(Day.Day) ? FString::Printf(TEXT("WAVE %d CLEARED - SHOP!"), Day.Day) : FString::Printf(TEXT("WAVE %d CLEARED"), Day.Day),
 				FVector2D(W * 0.5f, H * 0.24f), 2.f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
 		}
 		return;
@@ -1031,10 +1035,14 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: the next wave comes when the last one is dead"), Plan.Total(), Plan.Waves.Num());
 	if (const int32 Big = Plan.NumBigWaves())
 	{
-		Extra += FString::Printf(TEXT("  -  %d big wave%s%s"), Big, Big == 1 ? TEXT("") : TEXT("s"), LevelPlans::GunnerHelps(Plan.Level) ? TEXT(" (a machine gunner helps)") : TEXT(""));
+		Extra += FString::Printf(TEXT("  -  %d big wave%s"), Big, Big == 1 ? TEXT("") : TEXT("s"));
 	}
 	Text(Extra, FVector2D(W * 0.5f, H * 0.66f), 0.85f, FLinearColor(0.85f, 0.85f, 0.85f, 0.95f));
-	if (!LevelPlans::GunnerHelps(Plan.Level))
+	if (LevelPlans::GunnerHelps(Plan.Level))
+	{
+		Text(TEXT("A machine gunner ally covers your back all level"), FVector2D(W * 0.5f, H * 0.71f), 0.85f, FLinearColor(0.15f, 1.f, 0.25f, 1.f));
+	}
+	else if (!Plan.bFighter)
 	{
 		Text(TEXT("No allies on this level (unless you bought one)"), FVector2D(W * 0.5f, H * 0.71f), 0.85f, FLinearColor(1.f, 0.4f, 0.3f, 1.f));
 	}
@@ -1225,12 +1233,21 @@ void AFPSHUD::DrawSettings()
 		Slider(Track, Value, bEnabled);
 		Text(ValueText, FVector2D(TrackX1 + 110.f * UIScale, Y), 1.5f, bEnabled ? White : FLinearColor(0.7f, 0.7f, 0.7f, 1.f));
 	};
-	Row(H * 0.3f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
-	Row(H * 0.45f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
-	Row(H * 0.6f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
+	Row(H * 0.27f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
+	Row(H * 0.4f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
+	Row(H * 0.53f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
+	{
+		// Auto fire: no slider, the toggle and what it means.
+		const float Y = H * 0.66f;
+		Text(TEXT("AUTO FIRE"), FVector2D(LabelX, Y - 26.f * UIScale), 1.5f, White, false);
+		const FVector2D P(W * 0.5f - 360.f * UIScale, Y - ToggleSize.Y * 0.5f);
+		AddButton(FBox2D(P, P + ToggleSize), S.bAutoFire ? TEXT("ON") : TEXT("OFF"), EMenuButton::AutoFireToggle, 0, S.bAutoFire);
+		Text(S.bAutoFire ? TEXT("fires by itself when the aim is on an enemy") : TEXT("fires only when you press FIRE"),
+			FVector2D(TrackX0, Y - 18.f * UIScale), 1.2f, White, false);
+	}
 
 	const FVector2D Size(620.f * UIScale, 112.f * UIScale);
-	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.74f);
+	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.78f);
 	const FBox2D BackRect(Pos, Pos + Size);
 	AddButton(BackRect, TEXT("BACK"), EMenuButton::Back, 0, true);
 	NewGameRect = BackRect;

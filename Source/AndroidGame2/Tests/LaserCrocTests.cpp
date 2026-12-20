@@ -89,6 +89,9 @@ bool FKillPopupTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("rises and fades"), P.Rise() > 100.f && P.Alpha() < 0.5f && !P.IsDone());
 	P.Age = Rewards::FKillPopup::Life;
 	TestTrue(TEXT("then gone"), P.IsDone());
+	TestFalse(TEXT("no HEADSHOT by default"), P.bHeadshot);
+	TestEqual(TEXT("headshots do 2.5x damage"), Rewards::HeadshotMultiplier, 2.5f);
+	TestEqual(TEXT("headshot kills say so"), FString(Rewards::FKillPopup::HeadshotLabel()), FString(TEXT("HEADSHOT!")));
 	return true;
 }
 

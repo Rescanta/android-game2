@@ -11,6 +11,26 @@ import sys
 import bpy
 from mathutils import Vector
 
+
+def grey_twisted_leaves():
+	"""The twisted trees' leaves are RED in the download; in game they are turned light grey (thirdparty_trees.py,
+	same formula) and tinted pink by MI_QT_Blossom. Do the same here, or the pictures come out red."""
+	import numpy as np
+	for img in bpy.data.images:
+		if "Twisted" not in img.name or "Leaves" not in img.name or img.get("greyed") or not img.size[0]:
+			continue
+		a = np.array(img.pixels[:], dtype=np.float32).reshape(-1, 4)
+		lum = a[:, :3].max(axis=1)
+		solid = lum[a[:, 3] > 0.5]
+		lum = lum / max(float(np.percentile(solid, 90)) if solid.size else 1.0, 1e-3) * 0.9
+		a[:, :3] = np.clip(lum, 0, 1)[:, None]
+		img.pixels[:] = a.ravel().tolist()
+		img["greyed"] = True
+
+
+# MI_QT_Blossom's Tint (build_content.py): keep in step.
+BLOSSOM_TINT = (1.0, 0.48, 0.68)
+
 args = sys.argv[sys.argv.index("--") + 1:]
 out_dir, size, trees = args[0], int(args[1]), args[2:]
 os.makedirs(out_dir, exist_ok=True)
@@ -21,6 +41,7 @@ for n, path in enumerate(trees):
 	meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
 	if "Twisted" in os.path.basename(path):
 		# In game the twisted trees' grey leaves are tinted pink (MI_QT_Blossom): same here.
+		grey_twisted_leaves()
 		for mat in bpy.data.materials:
 			if not mat.use_nodes or not any(n.type == "TEX_IMAGE" and n.image and "Leaves" in n.image.name for n in mat.node_tree.nodes):
 				continue
@@ -31,7 +52,7 @@ for n, path in enumerate(trees):
 			mix.data_type = "RGBA"
 			mix.blend_type = "MULTIPLY"
 			mix.inputs["Factor"].default_value = 1.0
-			mix.inputs[7].default_value = (1.0, 0.6, 0.78, 1.0)
+			mix.inputs[7].default_value = (*BLOSSOM_TINT, 1.0)
 			nt.links.new(link.from_socket, mix.inputs[6])
 			nt.links.new(mix.outputs[2], bsdf.inputs["Base Color"])
 	pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]

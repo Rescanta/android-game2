@@ -70,6 +70,10 @@ private:
 	FVector2D Waypoint = FVector2D::ZeroVector;
 	float SenseTimer = 0.f;
 	FFighterBrain Brain;
+	FFighterIdle Idle;
+	FName BoneHips, BoneSpine, BoneChest, BoneHead;
+	/** Facing he is turning to while standing about (FFighterIdle); NAN = none. */
+	float IdleFacing = NAN;
 	float Health = FighterRules::MaxHealth;
 	int32 Shells = FighterRules::Shells;
 	float ClipTime = 0.f;

@@ -453,6 +453,10 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		Settings.bSounds = !Settings.bSounds;
 		Settings.Save();
 		break;
+	case EMenuButton::AutoFireToggle:
+		Settings.bAutoFire = !Settings.bAutoFire;
+		Settings.Save();
+		break;
 	case EMenuButton::MusicToggle:
 		Settings.bMusic = !Settings.bMusic;
 		Settings.Save();

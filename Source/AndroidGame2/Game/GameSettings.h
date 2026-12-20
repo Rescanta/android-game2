@@ -3,7 +3,8 @@
 #include "CoreMinimal.h"
 
 /**
- * Player settings from the SETTINGS screen: sounds on/off + volume, music on/off + volume, look sensitivity.
+ * Player settings from the SETTINGS screen: sounds on/off + volume, music on/off + volume, look sensitivity,
+ * auto fire on/off.
  * Plain data + rules (unit tested); saved in the user settings ini so they survive restarts.
  */
 struct ANDROIDGAME2_API FGameSettings
@@ -13,6 +14,7 @@ struct ANDROIDGAME2_API FGameSettings
 	bool bMusic = true;
 	float MusicVolume = 0.5f;  // 0..1
 	float Sensitivity = 1.f;   // x the default look speed
+	bool bAutoFire = true;     // guns fire by themselves while the aim is on an enemy; off = only with FIRE
 
 	static constexpr float MinSensitivity = 0.2f;
 	static constexpr float MaxSensitivity = 3.f;
