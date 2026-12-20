@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Install (or refresh) a systemd user timer that runs tools/phone-wifi-watch.sh every 30 s: plugging the phone in
+# over USB switches ADB over Wi-Fi on by itself. Remove with: systemctl --user disable --now android-game2-phone-wifi.timer
+set -euo pipefail
+DIR="$(cd "$(dirname "$0")/.." && pwd)"
+MAIN_DIR="$(dirname "$(git -C "$DIR" rev-parse --path-format=absolute --git-common-dir)")"
+UNIT="$HOME/.config/systemd/user"
+mkdir -p "$UNIT"
+cat >"$UNIT/android-game2-phone-wifi.service" <<UNIT
+[Unit]
+Description=Switch the phone to ADB over Wi-Fi when it is plugged in over USB
+
+[Service]
+Type=oneshot
+Environment=PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=$MAIN_DIR/tools/phone-wifi-watch.sh
+UNIT
+cat >"$UNIT/android-game2-phone-wifi.timer" <<UNIT
+[Unit]
+Description=Check every 30 s for the phone on USB (android-game2)
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=30s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl --user daemon-reload
+systemctl --user enable --now android-game2-phone-wifi.timer
+systemctl --user list-timers android-game2-phone-wifi.timer --no-pager
