@@ -7,14 +7,14 @@
  *  - left part of the screen: a floating move stick that appears where the thumb lands,
  *  - anywhere else: drag to look,
  *  - FIRE button (bottom right; dragging on it also aims), JUMP button, RELOAD button, SWAP (weapon) button above FIRE,
- *    AIM toggle left of FIRE, RUN toggle above the move stick, and a big TAKE button (only while a weapon on the
+ *    AIM toggle left of FIRE, RUN toggle above the move stick, 180 (turn round) between RUN and the stick, and a big TAKE button (only while a weapon on the
  *    ground is in reach).
  * Positions are in viewport pixels, origin top-left.
  */
 class ANDROIDGAME2_API FTouchControls
 {
 public:
-	enum class ERole : uint8 { None, Stick, Look, Fire, Jump, Reload, Switch, Aim, Take, Run, Detonate };
+	enum class ERole : uint8 { None, Stick, Look, Fire, Jump, Reload, Switch, Aim, Take, Run, Detonate, Turn };
 
 	void SetViewport(const FVector2D& InSize) { Viewport = InSize; }
 	const FVector2D& GetViewport() const { return Viewport; }
@@ -50,6 +50,8 @@ public:
 	bool IsDetonateAvailable() const { return bDetonateAvailable; }
 	/** True once per DETONATE press. */
 	bool ConsumeDetonate();
+	/** True once per 180 press (turn round). */
+	bool ConsumeTurn();
 
 	// Layout (pixels), also used by the HUD to draw the controls.
 	float StickRadius() const { return Viewport.Y * 0.13f; }
@@ -64,6 +66,8 @@ public:
 	FVector2D DetonateCenter() const { return FVector2D(Viewport.X - Viewport.Y * 0.4f, Viewport.Y * 0.36f); }
 	/** Left side, above the move stick, under the health / energy bars. */
 	FVector2D RunCenter() const { return FVector2D(Viewport.Y * 0.17f, Viewport.Y * 0.34f); }
+	/** 180 (turn round): under RUN, left of where the move stick rests. */
+	FVector2D TurnCenter() const { return FVector2D(Viewport.Y * 0.11f, Viewport.Y * 0.52f); }
 	/** Big TAKE button in the lower middle of the screen. */
 	FBox2D TakeRect() const
 	{
@@ -103,4 +107,5 @@ private:
 	bool bTakeAvailable = false;
 	bool bDetonatePending = false;
 	bool bDetonateAvailable = false;
+	bool bTurnPending = false;
 };

@@ -3,36 +3,21 @@
 #include "CoreMinimal.h"
 
 /**
- * One LEVEL (called "day" in the code) counts down: levels 1-3 last 7 minutes, level 4 and every one after it 10
- * minutes. The sun stands still for the whole level (DayRules::StageForLevel). With 2
- * minutes left no more creatures come: every one left must be killed before the clock runs out, or it is a defeat.
+ * One LEVEL (called "day" in the code). No countdown: a level lasts until every enemy of its waves is killed
+ * (FWaveRun). The sun stands still for the whole level (DayRules::StageForLevel); Time only counts the seconds played.
  * Plain C++, unit tested.
  */
 struct ANDROIDGAME2_API FDayClock
 {
-	/** Levels before LongFrom last FirstLength seconds, from LongFrom on LongLength (never more). */
-	static constexpr float FirstLength = 420.f;
-	static constexpr float LongLength = 600.f;
-	static constexpr int32 LongFrom = 4;
-	static float LengthOf(int32 InDay) { return InDay >= LongFrom ? LongLength : FirstLength; }
-	/** Seconds left when the spawning stops (the "kill them all" part). */
-	static constexpr float FinalPhase = 120.f;
-
 	int32 Day = 1;
-	float TimeLeft = FirstLength;
-	/** This level's whole length (LengthOf(Day)). */
-	float Length = FirstLength;
+	/** Seconds since the level started. */
+	float Time = 0.f;
 
-	/** Count down; true once when the day runs out. */
-	bool Tick(float DeltaSeconds);
-	/** Jump ahead (codes skipTime5 / skipTime8). Never past the end. */
-	void Skip(float Seconds);
+	void Tick(float DeltaSeconds) { Time += FMath::Max(0.f, DeltaSeconds); }
+	/** Jump ahead (codes skipTime5 / skipTime8). */
+	void Skip(float Seconds) { Time += FMath::Max(0.f, Seconds); }
 	void StartDay(int32 InDay);
-	bool IsOver() const { return TimeLeft <= 0.f; }
-	bool IsFinalPhase() const { return TimeLeft <= FinalPhase; }
-	/** 0 at the start of the day .. 1 at its end. */
-	float Progress() const { return FMath::Clamp(1.f - TimeLeft / Length, 0.f, 1.f); }
-	float Elapsed() const { return Length - TimeLeft; }
+	float Elapsed() const { return Time; }
 	/** "9:59". */
 	static FString Format(float Seconds);
 };
@@ -62,21 +47,22 @@ namespace DayRules
 }
 
 /**
- * The highscore: the highest level beaten (more kills win a tie). Only recorded when a level is beaten; shown big in the
- * main menu. Plain C++, unit tested.
+ * The highscore: the SCORE = euros earned by killing (spending never lowers it; starting money and codes don't count).
+ * Recorded whenever a game ends or a level is beaten, dying included; shown big in the main menu with the level it
+ * reached. Plain C++, unit tested.
  */
 struct ANDROIDGAME2_API FHighscore
 {
-	int32 Level = 0; // 0 = none yet
-	int32 Kills = 0;
-	bool IsSet() const { return Level > 0; }
-	/** Level LevelBeaten was just beaten with Kills kills so far: true if that is a new highscore (then it is kept). */
-	bool Offer(int32 LevelBeaten, int32 InKills)
+	int32 Score = 0;
+	int32 Level = 0; // the level being played when it was set
+	bool IsSet() const { return Score > 0; }
+	/** A game reached InScore at InLevel: true if that is a new highscore (then it is kept). */
+	bool Offer(int32 InScore, int32 InLevel)
 	{
-		if (LevelBeaten > Level || (LevelBeaten == Level && InKills > Kills))
+		if (InScore > Score)
 		{
-			Level = LevelBeaten;
-			Kills = InKills;
+			Score = InScore;
+			Level = InLevel;
 			return true;
 		}
 		return false;
@@ -90,7 +76,7 @@ namespace Codes
 	{
 		Unknown,
 		Invincibility, // invincibility10: on/off; on lasts 10 minutes
-		SkipTime,      // skipTime5 / skipTime8: the clock and the sun jump ahead (Value = seconds)
+		SkipTime,      // skipTime5 / skipTime8: the sun jumps ahead (Value = seconds)
 		AddHealth,     // addHealth10<N>: N more health (and max health) for 10 minutes (Value = N)
 		AddMoney,      // moneyadd10000: 10000 more euros (Value = euros)
 		SkipDays,      // skipLevel<N> / skipDay<N>: N (whole number > 0) levels later, that level starts at once (Value = N)

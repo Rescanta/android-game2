@@ -6,9 +6,9 @@ const FWeaponSpec& FWeaponSpec::Get(EWeapon Weapon)
 		// Name        Mag  Interval Reload Damage Pellets Spread Range    Cone  AimFov Scope Blast r/dmg Kick Wall Total Speed Fuse
 		{ TEXT("PISTOL"),  12, 0.22f, 1.2f,  40.f, 1, 0.f,  15000.f, 0.f,  60.f, false },
 		{ TEXT("SHOCK"),    8, 0.55f, 1.8f,  34.f, 1, 0.f,   2600.f, 17.f, 65.f, false },
-		{ TEXT("SHOTGUN"),  6, 0.85f, 2.2f,  16.f, 9, 6.5f,  4000.f, 0.f,  65.f, false },
+		{ TEXT("SHOTGUN"),  6, 0.85f, 2.2f,  16.f, 9, 6.5f,  4000.f, 0.f,  65.f, false, 0.f, 0.f, 0.f, false, 120 },
 		{ TEXT("KNIFE"),    0, 0.45f, 0.f,   75.f, 1, 0.f,    230.f, 0.f,   0.f, false },
-		{ TEXT("SNIPER"),   5, 1.2f,  2.6f, 160.f, 1, 0.f,  40000.f, 0.f,  16.f, true },
+		{ TEXT("SNIPER"),   5, 1.2f,  2.6f, 160.f, 1, 0.f,  40000.f, 0.f,  16.f, true, 0.f, 0.f, 0.f, false, 120 },
 		{ TEXT("BLASTER"),  3, 0.9f,  2.0f, 150.f, 1, 0.f,  20000.f, 0.f,  55.f, false, 380.f, 90.f, 1000.f },
 		{ TEXT("WALL GUN"), 1, 0.8f,  2.4f,   0.f, 1, 0.f,   6000.f, 0.f,  60.f, false, 0.f, 0.f, 0.f, true, 1 },
 		{ TEXT("ROCKET"),   1, 0.5f,  2.2f, 8000.f, 1, 0.f, 30000.f, 0.f,  50.f, false, 420.f, 8000.f, 0.f, false, 6, 5200.f, 0.f },
@@ -17,6 +17,7 @@ const FWeaponSpec& FWeaponSpec::Get(EWeapon Weapon)
 		{ TEXT("LONG GRENADE"), 1, 0.6f, 0.5f, 0.f, 1, 0.f,     0.f, 0.f,   0.f, false, 560.f, 1800.f, 0.f, false, 10, 2300.f, 3.f },
 		{ TEXT("DYNAMITE"), 1, 0.6f,  0.5f,   0.f, 1, 0.f,      0.f, 0.f,   0.f, false, 750.f, 2500.f, 0.f, false, 8, 1500.f, 3.f },
 		{ TEXT("LASER"),   10, 0.3f,  1.6f, 240.f, 1, 0.f,  30000.f, 0.f,  50.f, false },
+		{ TEXT("MACHINE GUN"), 60, 0.09f, 2.8f, 24.f, 1, 1.8f, 15000.f, 0.f, 55.f, false, 0.f, 0.f, 0.f, false, 360 },
 	};
 	static const FWeaponSpec Empty = { TEXT("-"), 0, 0.3f, 0.f, 0.f, 1, 0.f, 0.f, 0.f, 0.f, false, 0.f, 0.f, 0.f, false, 0 };
 	if (Weapon == NoWeapon)
@@ -157,6 +158,40 @@ FArsenal FArsenal::Empty()
 	return A;
 }
 
+FArsenal FArsenal::Starting()
+{
+	FArsenal A = Empty();
+	A.SetSlot(0, EWeapon::Knife);
+	return A;
+}
+
+void FArsenal::LoadOneMagazine(int32 Index)
+{
+	if (Index < 0 || Index >= MaxWeapons || States[Index].IsMelee())
+	{
+		return;
+	}
+	FRifleState& S = States[Index];
+	S.Ammo = FMath::Min(S.MagazineSize, S.MaxTotal);
+	S.Reserve = 0;
+}
+
+bool FArsenal::AddMagazine(int32 Index)
+{
+	if (Index < 0 || Index >= MaxWeapons || Slots[Index] == NoWeapon || States[Index].IsMelee())
+	{
+		return false;
+	}
+	FRifleState& S = States[Index];
+	const int32 Room = S.MaxTotal - S.TotalAmmo();
+	if (Room <= 0)
+	{
+		return false;
+	}
+	S.Reserve += FMath::Min(S.MagazineSize, Room);
+	return true;
+}
+
 int32 FArsenal::NumCarried() const
 {
 	int32 N = 0;
@@ -234,7 +269,7 @@ EWeapon FArsenal::ClearSlot(int32 Index)
 
 bool FArsenal::RefillsDaily(EWeapon Weapon)
 {
-	return Weapon != NoWeapon && !FWeaponSpec::Get(Weapon).IsProjectile();
+	return Weapon != NoWeapon && !FWeaponSpec::Get(Weapon).IsProjectile() && !PickupRules::GivesOneMagazine(Weapon) && Weapon != EWeapon::Pistol;
 }
 
 void FArsenal::RefillGuns()

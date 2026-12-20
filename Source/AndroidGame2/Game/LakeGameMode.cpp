@@ -1,5 +1,7 @@
 #include "Game/LakeGameMode.h"
 #include "Player/AllySoldier.h"
+#include "Ally/AllyGunner.h"
+#include "Enemy/TreeEnemy.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -59,8 +61,8 @@ void ALakeGameMode::BeginPlay()
 	AGameAudio::Get(GetWorld()); // starts the music
 	if (const ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
 	{
-		Highscore.Level = Saves->BestLevel;
-		Highscore.Kills = Saves->BestKills;
+		Highscore.Score = Saves->BestScore;
+		Highscore.Level = Saves->BestScoreLevel;
 		SurvivalBest = Saves->BestSurvivalKills;
 	}
 }
@@ -88,6 +90,11 @@ void ALakeGameMode::SetPaused(bool bPause)
 
 void ALakeGameMode::ExitToMainMenu()
 {
+	RecordScore();
+	if (bSurvival && MatchState != ELakeMatchState::Menu)
+	{
+		OfferSurvivalBest();
+	}
 	UGameplayStatics::SetGamePaused(this, false);
 	bPaused = false;
 	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true);
@@ -175,8 +182,9 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	MatchState = ELakeMatchState::Playing;
 	Kills = 0;
 	Euros = bSurvival ? SurvivalRules::StartingEuros : Shop::StartingEuros;
-	bDefeat = false;
+	Score = 0;
 	bNewHighscore = false;
+	bAllyHired = false;
 	if (!bSurvival)
 	{
 		SpawnPickups();
@@ -186,20 +194,18 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 		RestartPlayer(It->Get());
 		if (AFPSCharacter* Player = Cast<AFPSCharacter>(It->Get()->GetPawn()))
 		{
-			// Empty hands: the pistol and sniper rifle lie at the spawn, everything else is bought in the start shop.
-			Player->GetArsenalMutable() = FArsenal::Empty();
-			if (bSurvival)
-			{
-				Player->GetArsenalMutable().SetSlot(0, EWeapon::Knife); // survival: a knife in hand to start with
-			}
+			// Only the knife: the shotgun and sniper rifle lie at the spawn, everything else is bought in the shop.
+			// (Survival: the same, the knife in hand.)
+			Player->GetArsenalMutable() = FArsenal::Starting();
 			Player->WeaponsChanged();
 		}
 	}
 	SetMenuModeAll(false);
-	StartDay(1);
+	// The start shop first (then the level 1 briefing); a game being loaded gets its own level's briefing.
+	StartDay(1, false);
 	if (bStartShop)
 	{
-		// The start shop: world paused (the day clock waits) until START.
+		// The start shop: world paused until START.
 		SetPaused(true);
 		bInStartShop = true;
 		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
@@ -211,7 +217,62 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 			}
 		}
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("New game: %d enemies"), GetAliveEnemies());
+	else if (!ALakeShotDirector::IsRequested() && !bSurvival)
+	{
+		BeginBriefing();
+	}
+	UE_LOG(LogLakeGame, Log, TEXT("New game%s"), bSurvival ? TEXT(" (survival)") : TEXT(""));
+}
+
+void ALakeGameMode::LeaveStartShop()
+{
+	if (!bInStartShop)
+	{
+		return;
+	}
+	bInStartShop = false;
+	bPaused = false;
+	if (bAllyHired)
+	{
+		bAllyHired = false;
+		SpawnAlly();
+	}
+	if (bSurvival)
+	{
+		// No briefing in survival: straight into the first group.
+		MatchState = ELakeMatchState::Playing;
+		UGameplayStatics::SetGamePaused(this, false);
+		SetMenuModeAll(false);
+		return;
+	}
+	BeginBriefing();
+}
+
+void ALakeGameMode::BeginBriefing()
+{
+	MatchState = ELakeMatchState::Briefing;
+	bPaused = false;
+	UGameplayStatics::SetGamePaused(this, true);
+	SetMenuModeAll(true);
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (AFPSHUD* HUD = It->Get()->GetHUD<AFPSHUD>())
+		{
+			HUD->SetScreen(EMenuScreen::None);
+		}
+	}
+	UE_LOG(LogLakeGame, Log, TEXT("Level %d briefing: %s (%d waves, %d big)"), DayClock.Day, *Waves.Plan.ObjectiveText(), Waves.Plan.Waves.Num(), Waves.Plan.NumBigWaves());
+}
+
+void ALakeGameMode::ContinueFromBriefing()
+{
+	if (MatchState != ELakeMatchState::Briefing)
+	{
+		return;
+	}
+	MatchState = ELakeMatchState::Playing;
+	UGameplayStatics::SetGamePaused(this, false);
+	SetMenuModeAll(false);
 }
 
 void ALakeGameMode::SetMenuModeAll(bool bMenu)
@@ -225,45 +286,58 @@ void ALakeGameMode::SetMenuModeAll(bool bMenu)
 	}
 }
 
-void ALakeGameMode::SpawnInitialWave()
-{
-	for (int32 K = 0; K < int32(EEnemyKind::Count); ++K)
-	{
-		const SpawnRules::FKindSpec S = SpawnRules::DaySpec(EEnemyKind(K), DayClock.Day);
-		for (int32 Left = SpawnRules::InitialCount(EEnemyKind(K), DayClock.Day); Left > 0; Left -= S.GroupSize)
-		{
-			SpawnGroup(EEnemyKind(K), FMath::Min(Left, S.GroupSize));
-		}
-	}
-}
-
-void ALakeGameMode::StartDay(int32 Day)
+void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 {
 	DayClock.StartDay(Day);
 	AllKilledTime = -1.f;
 	if (bSurvival)
 	{
-		// No clock, no allies, no lake: one group of 6 for this level.
+		// No plan of waves, allies, snakes or lake: one group of 6 for this level.
+		SpawnQueue.Reset();
 		UpdateSun();
+		if (IsValid(Ally))
+		{
+			Ally->Destroy();
+		}
+		Ally = nullptr;
+		if (bAllyHired && !bInStartShop)
+		{
+			bAllyHired = false;
+			SpawnAlly();
+		}
 		SpawnSurvivalGroup(Day);
 		UE_LOG(LogLakeGame, Log, TEXT("Survival level %d: %d enemies"), Day, GetAliveEnemies());
 		return;
 	}
-	for (SpawnRules::FClock& Clock : Clocks)
-	{
-		Clock = SpawnRules::FClock();
-	}
-	for (int32& Pending : PendingGroups)
-	{
-		Pending = 0;
-	}
-	LastElapsed = 0.f;
+	Waves.Start(LevelPlans::Make(Day));
+	SpawnQueue.Reset();
+	SpawnDelay = 0.f;
+	SnakeClock = SpawnRules::FClock();
 	LakeSnakeClock = SpawnRules::FLakeSnakeClock();
 	SpawnFighter(Day);
+	SetGunner(false);
 	UpdateSun();
-	SpawnInitialWave();
-	SpawnAlly();
-	UE_LOG(LogLakeGame, Log, TEXT("Day %d starts: %d enemies"), Day, GetAliveEnemies());
+	// The forest snake that was always there at the start (not part of the waves).
+	for (int32 i = 0; i < SpawnRules::Spec(EEnemyKind::Snake).Initial; ++i)
+	{
+		SpawnEnemy(EEnemyKind::Snake);
+	}
+	// The soldier stays one level only; a new one if he was bought for this one.
+	if (IsValid(Ally))
+	{
+		Ally->Destroy();
+	}
+	Ally = nullptr;
+	if (bAllyHired && !bInStartShop)
+	{
+		bAllyHired = false;
+		SpawnAlly();
+	}
+	UE_LOG(LogLakeGame, Log, TEXT("Level %d: %d enemies in %d waves"), Day, Waves.Total(), Waves.Plan.Waves.Num());
+	if (bBriefing && !ALakeShotDirector::IsRequested())
+	{
+		BeginBriefing();
+	}
 }
 
 void ALakeGameMode::SpawnAlly()
@@ -274,7 +348,7 @@ void ALakeGameMode::SpawnAlly()
 	}
 	Ally = nullptr;
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	if (!SpawnRules::AllyOn(DayClock.Day) || !Lake)
+	if (!Lake)
 	{
 		return;
 	}
@@ -285,7 +359,55 @@ void ALakeGameMode::SpawnAlly()
 	FActorSpawnParameters SP;
 	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 	Ally = GetWorld()->SpawnActor<AAllySoldier>(AAllySoldier::StaticClass(), FVector(P.X, P.Y, FMath::Max(GroundZ, P.Z - 200.f) + 120.f), Spawn.Rotator(), SP);
-	UE_LOG(LogLakeGame, Log, TEXT("The ally joins on day %d"), DayClock.Day);
+	UE_LOG(LogLakeGame, Log, TEXT("The hired soldier joins on level %d"), DayClock.Day);
+}
+
+Shop::EResult ALakeGameMode::HireAlly()
+{
+	if (bAllyHired)
+	{
+		return Shop::EResult::NotAvailable;
+	}
+	if (Euros < AllyRules::HirePrice)
+	{
+		return Shop::EResult::NotEnoughMoney;
+	}
+	Euros -= AllyRules::HirePrice;
+	bAllyHired = true;
+	UE_LOG(LogLakeGame, Log, TEXT("Soldier hired for the next level"));
+	return Shop::EResult::Ok;
+}
+
+void ALakeGameMode::SetGunner(bool bOn)
+{
+	if (IsValid(Gunner))
+	{
+		if (bOn && !Gunner->IsDead())
+		{
+			return; // already here
+		}
+		Gunner->Destroy();
+	}
+	Gunner = nullptr;
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!bOn || !Lake || !Player)
+	{
+		return;
+	}
+	// Behind the player, covering their back (beside them if that spot is in the lake).
+	const FVector2D PlayerXY(Player->GetActorLocation());
+	const FVector2D Forward(Player->GetControlRotation().Vector());
+	FVector2D XY = GunnerRules::CoverSpot(PlayerXY, Forward.IsNearlyZero() ? FVector2D(1.f, 0.f) : Forward);
+	if (Lake->GetGroundZ(XY) < Lake->GetWaterZ())
+	{
+		XY = PlayerXY + FVector2D(-Forward.Y, Forward.X).GetSafeNormal() * 200.f;
+	}
+	const FVector Location(XY.X, XY.Y, FMath::Max(Lake->GetGroundZ(XY), Player->GetActorLocation().Z - 200.f) + GunnerRules::HeightCm * 0.5f + 30.f);
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	Gunner = GetWorld()->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), Location, FRotator(0.f, Player->GetControlRotation().Yaw + 180.f, 0.f), Params);
+	UE_LOG(LogLakeGame, Log, TEXT("The machine gunner comes for the big wave"));
 }
 
 void ALakeGameMode::UpdateSun()
@@ -343,42 +465,38 @@ void ALakeGameMode::EndDay()
 		return;
 	}
 	MatchState = ELakeMatchState::DayEnd;
-	UE_LOG(LogLakeGame, Log, TEXT("Level %d beaten (%d EUR)"), DayClock.Day, Euros);
+	SpawnQueue.Reset();
+	SetGunner(false);
+	// A level beaten: 40% of the max health back.
+	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+	{
+		Player->Heal(Player->GetMaxHealth() * 0.4f);
+	}
+	UE_LOG(LogLakeGame, Log, TEXT("Level %d beaten (%d EUR, score %d)"), DayClock.Day, Euros, Score);
 	if (bSurvival)
 	{
 		OfferSurvivalBest();
-		UGameplayStatics::SetGamePaused(this, true);
-		SetMenuModeAll(true);
-		return;
 	}
-	// Highscore: only ever recorded here, when a level is beaten.
-	bNewHighscore = Highscore.Offer(DayClock.Day, Kills);
-	if (bNewHighscore)
-	{
-		if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
-		{
-			Saves->BestLevel = Highscore.Level;
-			Saves->BestKills = Highscore.Kills;
-			Saves->Write();
-		}
-		UE_LOG(LogLakeGame, Log, TEXT("New highscore: level %d, %d kills"), Highscore.Level, Highscore.Kills);
-	}
+	RecordScore();
 	UGameplayStatics::SetGamePaused(this, true);
 	SetMenuModeAll(true);
 }
 
-void ALakeGameMode::Defeat(int32 Left)
+void ALakeGameMode::RecordScore()
 {
-	if (MatchState != ELakeMatchState::Playing)
+	// Survival has its own highscore (kills, OfferSurvivalBest).
+	if (bSurvival || MatchState == ELakeMatchState::Menu || !Highscore.Offer(Score, DayClock.Day))
 	{
 		return;
 	}
-	bDefeat = true;
-	DefeatLeft = Left;
-	UE_LOG(LogLakeGame, Log, TEXT("Defeat: %d creatures left when day %d ran out"), Left, DayClock.Day);
-	MatchState = ELakeMatchState::Dead;
-	DeathTime = GetWorld()->GetTimeSeconds();
-	SetMenuModeAll(true);
+	bNewHighscore = true;
+	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
+	{
+		Saves->BestScore = Highscore.Score;
+		Saves->BestScoreLevel = Highscore.Level;
+		Saves->Write();
+	}
+	UE_LOG(LogLakeGame, Log, TEXT("New highscore: %d (level %d)"), Highscore.Score, Highscore.Level);
 }
 
 void ALakeGameMode::NextDay()
@@ -429,17 +547,12 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 		Player->SetInvincible(Code.Value);
 		return TEXT("Invincibility ON for 10 minutes");
 	case Codes::EKind::SkipTime:
-		if (bSurvival)
-		{
-			return TEXT("Survival has no clock");
-		}
 		if (MatchState != ELakeMatchState::Playing)
 		{
 			return TEXT("Time can only be skipped during a level");
 		}
 		DayClock.Skip(Code.Value);
-		UpdateSun();
-		return FString::Printf(TEXT("Skipped %d minutes"), FMath::RoundToInt(Code.Value / 60.f));
+		return TEXT("The sun stays put now: nothing to skip");
 	case Codes::EKind::AddHealth:
 		if (!Player)
 		{
@@ -449,7 +562,7 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 		return FString::Printf(TEXT("+%d health for 10 minutes"), FMath::RoundToInt(Code.Value));
 	case Codes::EKind::SkipDays:
 	{
-		if (MatchState != ELakeMatchState::Playing && MatchState != ELakeMatchState::DayEnd)
+		if (MatchState != ELakeMatchState::Playing && MatchState != ELakeMatchState::DayEnd && MatchState != ELakeMatchState::Briefing)
 		{
 			return TEXT("Levels can only be skipped in a game");
 		}
@@ -487,6 +600,7 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 	E.Health = Player->GetHealthToSave();
 	E.Money = Euros;
 	E.Kills = Kills;
+	E.Score = Score;
 	E.bSurvival = bSurvival;
 	E.SavedAt = FDateTime::Now();
 	E.StoreArsenal(Player->GetArsenal());
@@ -526,7 +640,7 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 	ClearField();
 	Euros = Entry.Money;
 	Kills = Entry.Kills;
-	bDefeat = false;
+	Score = FMath::Max(Entry.Score, 0);
 	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
 		Entry.RestoreArsenal(Player->GetArsenalMutable());
@@ -569,58 +683,120 @@ int32 ALakeGameMode::GetAlive(EEnemyKind Kind) const
 	return N;
 }
 
-int32 ALakeGameMode::SpawnGroup(EEnemyKind Kind, int32 Count)
+int32 ALakeGameMode::GetAliveCounted() const
 {
-	TArray<float> Heights;
-	for (int32 i = 0; i < Count; ++i)
+	int32 N = 0;
+	for (const AEnemyBase* E : Enemies)
 	{
-		Heights.Add(Kind == EEnemyKind::Flyer ? SpawnRules::RandomFlyHeight(Rng) : 0.f);
+		if (IsValid(E) && !E->IsDead() && E->bCountsForLevel)
+		{
+			++N;
+		}
+	}
+	return N;
+}
+
+int32 ALakeGameMode::SpawnUnit(const FSpawnUnit& Unit)
+{
+	if (Unit.Kind != EEnemyKind::Flyer)
+	{
+		int32 Spawned = 0;
+		for (int32 i = 0; i < Unit.Count; ++i)
+		{
+			Spawned += SpawnEnemy(Unit.Kind, Unit.Variant, true) ? 1 : 0;
+		}
+		return Spawned;
+	}
+	// Flyers in threes, each at its own height; the highest and lowest climb back after each swoop. The lowest carries
+	// the passenger, high enough (9 m+) for a snake to hang under it.
+	TArray<float> Heights;
+	for (int32 i = 0; i < Unit.Count; ++i)
+	{
+		Heights.Add(SpawnRules::RandomFlyHeight(Rng));
+		if (Unit.HasPassenger())
+		{
+			Heights.Last() = FMath::Max(Heights.Last(), 9.f + i * 0.5f);
+		}
 	}
 	const TArray<bool> Climbs = SpawnRules::FlyersClimbBack(Heights);
-	int32 Spawned = 0;
-	for (int32 i = 0; i < Count; ++i)
+	int32 Lowest = 0;
+	for (int32 i = 1; i < Heights.Num(); ++i)
 	{
-		Spawned += SpawnEnemy(Kind, Heights[i], Climbs[i]);
+		Lowest = Heights[i] < Heights[Lowest] ? i : Lowest;
+	}
+	int32 Spawned = 0;
+	for (int32 i = 0; i < Unit.Count; ++i)
+	{
+		AEnemyCreature* Flyer = Cast<AEnemyCreature>(SpawnEnemy(EEnemyKind::Flyer, EEnemyVariant::Normal, true, Heights[i], Climbs[i]));
+		if (!Flyer)
+		{
+			continue;
+		}
+		++Spawned;
+		if (i == Lowest && Unit.HasPassenger())
+		{
+			const FVector Below = Flyer->GetActorLocation() - FVector(0.f, 0.f, Flyer->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 150.f);
+			if (AEnemyBase* Passenger = SpawnEnemy(Unit.Passenger, EEnemyVariant::Normal, true, 0.f, true, &Below))
+			{
+				Flyer->CarryPassenger(Passenger);
+				++Spawned;
+			}
+		}
 	}
 	return Spawned;
 }
 
-bool ALakeGameMode::SpawnEnemy(EEnemyKind Kind, float FlyHeightMetres, bool bFlyerClimbsBack)
+AEnemyBase* ALakeGameMode::SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant, bool bCounted, float FlyHeightMetres, bool bFlyerClimbsBack, const FVector* At)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	APawn* Player = PC ? PC->GetPawn() : nullptr;
 	if (!Lake || !Player)
 	{
-		return false;
+		return nullptr;
 	}
 	const FVector Origin = Lake->GetActorLocation();
-	const FVector2D PlayerXY = FVector2D(Player->GetActorLocation() - Origin) / 100.f;
-	const FVector2D Forward = FVector2D(PC->GetControlRotation().Vector());
-	FVector2D XY;
-	if (!SpawnRules::ChooseSpawn(Lake->GetTerrain(), PlayerXY, Forward, Rng, XY))
+	FVector Location;
+	if (At)
 	{
-		return false;
-	}
-	const float GroundZ = Lake->GetGroundZ(FVector2D(Origin) + XY * 100.f);
-	FVector Location(Origin.X + XY.X * 100.f, Origin.Y + XY.Y * 100.f, GroundZ);
-	const FRotator Facing = (Player->GetActorLocation() - Location).GetSafeNormal2D().Rotation();
-	AEnemyBase* Enemy = nullptr;
-	if (Kind == EEnemyKind::Snake)
-	{
-		ASnakeEnemy* Snake = GetWorld()->SpawnActorDeferred<ASnakeEnemy>(ASnakeEnemy::StaticClass(), FTransform(Facing, Location), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
-		if (Snake)
-		{
-			Snake->SetLength(SpawnRules::RandomSnakeLength(Rng));
-		}
-		Enemy = Snake;
+		Location = *At;
 	}
 	else
 	{
-		AEnemyCreature* Creature = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Facing, Location), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+		const FVector2D PlayerXY = FVector2D(Player->GetActorLocation() - Origin) / 100.f;
+		const FVector2D Forward = FVector2D(PC->GetControlRotation().Vector());
+		FVector2D XY;
+		if (!SpawnRules::ChooseSpawn(Lake->GetTerrain(), PlayerXY, Forward, Rng, XY))
+		{
+			return nullptr;
+		}
+		const float GroundZ = Lake->GetGroundZ(FVector2D(Origin) + XY * 100.f);
+		Location = FVector(Origin.X + XY.X * 100.f, Origin.Y + XY.Y * 100.f, GroundZ);
+	}
+	const FRotator Facing = (Player->GetActorLocation() - Location).GetSafeNormal2D().Rotation();
+	const ESpawnActorCollisionHandlingMethod Handling = At ? ESpawnActorCollisionHandlingMethod::AlwaysSpawn : ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	AEnemyBase* Enemy = nullptr;
+	if (Kind == EEnemyKind::Snake)
+	{
+		ASnakeEnemy* Snake = GetWorld()->SpawnActorDeferred<ASnakeEnemy>(ASnakeEnemy::StaticClass(), FTransform(Facing, Location), nullptr, nullptr, Handling);
+		if (Snake)
+		{
+			// Carried snakes are the short ones (they hang under a flyer).
+			Snake->SetLength(At ? SpawnRules::SnakeMinLength : SpawnRules::RandomSnakeLength(Rng));
+		}
+		Enemy = Snake;
+	}
+	else if (Kind == EEnemyKind::Tree)
+	{
+		Enemy = GetWorld()->SpawnActorDeferred<ATreeEnemy>(ATreeEnemy::StaticClass(), FTransform(Facing, Location), nullptr, nullptr, Handling);
+	}
+	else
+	{
+		AEnemyCreature* Creature = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Facing, Location), nullptr, nullptr, Handling);
 		if (Creature)
 		{
 			Creature->SetKind(Kind, SpawnRules::RandomGiantHeight(Rng));
+			Creature->SetVariant(Variant);
 			if (Kind == EEnemyKind::Flyer)
 			{
 				Creature->SetFlyerStyle(FlyHeightMetres > 0.f ? FlyHeightMetres : SpawnRules::RandomFlyHeight(Rng), bFlyerClimbsBack);
@@ -630,14 +806,20 @@ bool ALakeGameMode::SpawnEnemy(EEnemyKind Kind, float FlyHeightMetres, bool bFly
 	}
 	if (!Enemy)
 	{
-		return false;
+		return nullptr;
 	}
-	// Stand on the ground (capsule sized by the kind / length), flyers up in the air.
-	Location.Z += Enemy->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 30.f + (Kind == EEnemyKind::Flyer ? Cast<AEnemyCreature>(Enemy)->GetFlyerBrain().FlyHeightCm : 0.f);
+	Enemy->bCountsForLevel = bCounted;
+	// Stand on the ground (capsule sized by the kind / length), flyers up in the air; a passenger right where it is
+	// held.
+	if (!At)
+	{
+		Location.Z += Enemy->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 30.f + (Kind == EEnemyKind::Flyer ? Cast<AEnemyCreature>(Enemy)->GetFlyerBrain().FlyHeightCm : 0.f);
+	}
 	Enemy->FinishSpawning(FTransform(Facing, Location));
 	Enemies.Add(Enemy);
-	UE_LOG(LogLakeGame, Log, TEXT("Spawned %s (%d alive of that kind)"), SpawnRules::Spec(Kind).Name, GetAlive(Kind));
-	return true;
+	UE_LOG(LogLakeGame, Log, TEXT("Spawned %s%s%s (%d alive of that kind)"), SpawnRules::Spec(Kind).Name,
+		Variant == EEnemyVariant::Brute ? TEXT(" (brute)") : Variant == EEnemyVariant::Runner ? TEXT(" (runner)") : TEXT(""), At ? TEXT(", carried") : TEXT(""), GetAlive(Kind));
+	return Enemy;
 }
 
 void ALakeGameMode::Tick(float DeltaSeconds)
@@ -688,51 +870,53 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		TickSurvival(DeltaSeconds);
 		return;
 	}
-	// The day: the clock runs down and the sun goes round. With 2 minutes left no more creatures come; every one left
-	// must die before the end, or it is a defeat.
-	const bool bOver = DayClock.Tick(DeltaSeconds);
-	UpdateSun();
-	const int32 Alive = GetAliveEnemies();
-	if (DayClock.IsFinalPhase())
+	// The sun stands still; the waves come one after another, each once the last one is all killed.
+	DayClock.Tick(DeltaSeconds);
+	const int32 AliveCounted = GetAliveCounted();
+	if (Waves.Advance(AliveCounted, SpawnQueue.Num() == 0))
 	{
-		if (Alive == 0)
-		{
-			AllKilledTime = AllKilledTime < 0.f ? 0.f : AllKilledTime + DeltaSeconds;
-			if (AllKilledTime > 3.f || bOver)
-			{
-				EndDay(); // all killed: the day is won (after a moment to read it)
-			}
-		}
-		else if (bOver)
-		{
-			Defeat(Alive);
-		}
-		return;
+		SpawnQueue.Append(Waves.Current()->Units);
+		SpawnDelay = 0.f;
+		// The machine gunner helps in the big waves only.
+		SetGunner(Waves.IsBigWave());
+		UE_LOG(LogLakeGame, Log, TEXT("Level %d wave %d/%d%s: %d enemies"), DayClock.Day, Waves.Wave + 1, Waves.Plan.Waves.Num(),
+			Waves.IsBigWave() ? TEXT(" (BIG)") : TEXT(""), Waves.Current()->Enemies());
 	}
-	const float Elapsed = DayClock.Elapsed();
-	const int32 Day = DayClock.Day;
-	for (int32 K = 0; K < int32(EEnemyKind::Count); ++K)
+	// A few at a time (spawning many in one frame stutters on the phone).
+	SpawnDelay -= DeltaSeconds;
+	if (SpawnQueue.Num() > 0 && SpawnDelay <= 0.f)
 	{
-		const EEnemyKind Kind = EEnemyKind(K);
-		const SpawnRules::FKindSpec Spec = SpawnRules::DaySpec(Kind, Day);
-		// Timed arrivals (a giant every 5 min), past the alive cap; retried until placed.
-		PendingGroups[K] += SpawnRules::ScheduledGroups(Kind, Day, LastElapsed, Elapsed);
-		if (PendingGroups[K] > 0 && SpawnGroup(Kind, Spec.GroupSize) > 0)
+		if (SpawnUnit(SpawnQueue[0]) > 0)
 		{
-			--PendingGroups[K];
-			Clocks[K] = SpawnRules::FClock();
+			SpawnQueue.RemoveAt(0);
+			SpawnDelay = 0.2f;
 		}
-		if (!SpawnRules::UsesNormalClock(Kind, Day))
+		else
 		{
-			continue;
-		}
-		if (Clocks[K].Tick(Kind, Day, GetAlive(Kind), DeltaSeconds) && SpawnGroup(Kind, SpawnRules::GroupToSpawn(Kind, Day, GetAlive(Kind))) == 0)
-		{
-			// No hidden spot right now: try again in a second instead of waiting a full interval.
-			Clocks[K].Time = Spec.Interval - 1.f;
+			SpawnDelay = 1.f; // no spot right now: try again in a second
 		}
 	}
-	LastElapsed = Elapsed;
+	if (Waves.IsComplete(AliveCounted, SpawnQueue.Num() == 0))
+	{
+		Waves.Killed = Waves.Total(); // (any that got lost count as killed)
+		SetGunner(false);
+		AllKilledTime = AllKilledTime < 0.f ? 0.f : AllKilledTime + DeltaSeconds;
+		if (AllKilledTime > 3.f)
+		{
+			EndDay(); // all killed: the level is won (after a moment to read it)
+			return;
+		}
+	}
+	// Snakes come as they always did: from the forest on their clock, and out of the lake.
+	int32 ForestSnakes = 0;
+	for (const AEnemyBase* E : Enemies)
+	{
+		ForestSnakes += IsValid(E) && !E->IsDead() && !E->bCountsForLevel && E->GetKind() == EEnemyKind::Snake ? 1 : 0;
+	}
+	if (SnakeClock.Tick(EEnemyKind::Snake, 0, ForestSnakes, DeltaSeconds) && !SpawnEnemy(EEnemyKind::Snake))
+	{
+		SnakeClock.Time = SpawnRules::Spec(EEnemyKind::Snake).Interval - 1.f;
+	}
 	const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	const bool bOnGround = Player && !Player->IsDead() && !Player->IsSwimming() && Player->GetCharacterMovement()->IsMovingOnGround();
 	if (LakeSnakeClock.Tick(DeltaSeconds, bOnGround))
@@ -787,11 +971,11 @@ void ALakeGameMode::SpawnPickups()
 	{
 		return;
 	}
-	// On the grass a few steps ahead of where the player starts: sniper rifle to the right, pistol to the left (the only
-	// free weapons; everything else is bought in the shop).
+	// On the grass a few steps ahead of where the player starts: sniper rifle to the right, shotgun to the left (the only
+	// free weapons, one magazine each; everything else is bought in the shop).
 	const FTransform Spawn = Lake->GetPlayerSpawnTransform();
 	const FVector Ahead = Spawn.GetRotation().GetForwardVector(), Right = Spawn.GetRotation().GetRightVector();
-	const FVector Pickups[] = { { 380.f, 150.f, float(EWeapon::Sniper) }, { 380.f, -150.f, float(EWeapon::Pistol) } };
+	const FVector Pickups[] = { { 380.f, 150.f, float(EWeapon::Sniper) }, { 380.f, -150.f, float(EWeapon::Shotgun) } };
 	for (const FVector& Item : Pickups)
 	{
 		const EWeapon Weapon = EWeapon(int32(Item.Z));
@@ -816,6 +1000,11 @@ void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 {
 	++Kills;
 	Euros += Rewards::EurosPerKill;
+	Score += Rewards::EurosPerKill;
+	if (Enemy && Enemy->bCountsForLevel)
+	{
+		Waves.OnKilled();
+	}
 	if (Enemy)
 	{
 		Rewards::FKillPopup Popup;
@@ -836,6 +1025,7 @@ void ALakeGameMode::OnPlayerDied()
 	{
 		OfferSurvivalBest();
 	}
+	RecordScore();
 	MatchState = ELakeMatchState::Dead;
 	DeathTime = GetWorld()->GetTimeSeconds();
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)

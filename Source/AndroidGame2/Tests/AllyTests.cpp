@@ -42,6 +42,6 @@ bool FAllySoldierTest::RunTest(const FString& Parameters)
 {
 	const AAllySoldier* Ally = GetDefault<AAllySoldier>();
 	TestTrue(TEXT("tagged friendly (green crosshair)"), Friendly::IsFriendly(Ally));
-	TestEqual(TEXT("nothing hurts him"), const_cast<AAllySoldier*>(Ally)->TakeDamage(50.f, FDamageEvent(), nullptr, nullptr), 0.f);
+	TestEqual(TEXT("no friendly-fire guard: the player can hurt him"), const_cast<AAllySoldier*>(Ally)->TakeDamage(50.f, FDamageEvent(), nullptr, nullptr), 50.f);
 	return true;
 }

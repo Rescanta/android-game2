@@ -1,0 +1,229 @@
+#include "Misc/AutomationTest.h"
+#include "Ally/GunnerRules.h"
+#include "Ally/FighterRules.h"
+#include "Game/LevelPlan.h"
+#include "Game/Shop.h"
+#include "Player/AllyRules.h"
+#include "Player/TouchControls.h"
+#include "Player/Weapons.h"
+#include "Enemy/EnemyCreature.h"
+
+namespace LevelTestsLocal
+{
+	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLevelOneTest, "AndroidGame2.Level.One", LevelTestsLocal::Flags)
+bool FLevelOneTest::RunTest(const FString& Parameters)
+{
+	const FLevelPlan P = LevelPlans::Make(1);
+	TestTrue(TEXT("level 1 is the user's own"), P.bCustom);
+	TestEqual(TEXT("40 enemies"), P.Total(), 40);
+	TestEqual(TEXT("all spear creatures"), P.CountOf(EEnemyKind::Spear), 40);
+	TestEqual(TEXT("briefing text"), P.ObjectiveText(), FString(TEXT("Kill 40 enemies with spears")));
+	TestEqual(TEXT("in waves of 10"), P.Waves.Num(), 4);
+	for (const FWave& W : P.Waves)
+	{
+		TestEqual(TEXT("10 per wave"), W.Enemies(), 10);
+		TestFalse(TEXT("no big waves on level 1"), W.bBig);
+	}
+	TestFalse(TEXT("no fighter on level 1"), P.bFighter);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLevelComputedTest, "AndroidGame2.Level.Computed", LevelTestsLocal::Flags)
+bool FLevelComputedTest::RunTest(const FString& Parameters)
+{
+	TestEqual(TEXT("level 2 = old day 2"), LevelPlans::OldDay(2), 2);
+	TestEqual(TEXT("new level 3 like level 2"), LevelPlans::OldDay(3), 2);
+	TestEqual(TEXT("old day 3 is now level 4"), LevelPlans::OldDay(4), 3);
+	TestEqual(TEXT("old day 4 is now level 5"), LevelPlans::OldDay(5), 4);
+	TestEqual(TEXT("no snakes in the 7-minute count (they come on their own)"), LevelPlans::SevenMinuteCount(EEnemyKind::Snake, 1), 0);
+	TestTrue(TEXT("day 1 had spear creatures"), LevelPlans::SevenMinuteCount(EEnemyKind::Spear, 1) > 10);
+
+	for (int32 Level = 2; Level <= 8; ++Level)
+	{
+		const FLevelPlan P = LevelPlans::Make(Level);
+		TestTrue(FString::Printf(TEXT("level %d has enemies"), Level), P.Total() > 0);
+		TestFalse(FString::Printf(TEXT("level %d computed"), Level), P.bCustom);
+		int32 Sum = 0;
+		for (int32 i = 0; i < P.Waves.Num(); ++i)
+		{
+			const FWave& W = P.Waves[i];
+			Sum += W.Enemies();
+			// Every 3rd wave is big (after two normal ones); big waves have flyers, brutes, runners and trees.
+			TestEqual(FString::Printf(TEXT("level %d wave %d big every 3rd"), Level, i + 1), W.bBig, (i + 1) % LevelPlans::BigWaveEvery == 0);
+			for (const FSpawnUnit& U : W.Units)
+			{
+				if (U.Kind == EEnemyKind::Flyer)
+				{
+					TestEqual(TEXT("flyers always in threes"), U.Count, 3);
+					TestTrue(TEXT("each flyer group carries a spear creature or a snake"), U.Passenger == EEnemyKind::Spear || U.Passenger == EEnemyKind::Snake);
+				}
+			}
+		}
+		TestEqual(FString::Printf(TEXT("level %d waves add up"), Level), Sum, P.Total());
+		TestTrue(TEXT("objective names something"), P.ObjectiveText().StartsWith(TEXT("Kill ")));
+	}
+	const FWave Big = LevelPlans::BigWave();
+	TestTrue(TEXT("big wave is bigger"), Big.bBig && Big.Enemies() > LevelPlans::WaveSize);
+	int32 Flyers = 0, Brutes = 0, Runners = 0, Trees = 0;
+	for (const FSpawnUnit& U : Big.Units)
+	{
+		Flyers += U.Kind == EEnemyKind::Flyer ? U.Count : 0;
+		Brutes += U.Variant == EEnemyVariant::Brute ? U.Count : 0;
+		Runners += U.Variant == EEnemyVariant::Runner ? U.Count : 0;
+		Trees += U.Kind == EEnemyKind::Tree ? U.Count : 0;
+	}
+	TestTrue(TEXT("big wave: many flyers, brutes, runners, walking trees"), Flyers >= 9 && Brutes > 0 && Runners > 0 && Trees > 0);
+
+	// Level 4 (the old day 3): the fighter, waves twice as big, one more giant.
+	const FLevelPlan L4 = LevelPlans::Make(4);
+	TestTrue(TEXT("fighter on level 4"), L4.bFighter);
+	TestTrue(TEXT("a giant on level 4"), L4.CountOf(EEnemyKind::Giant) >= 1);
+	TestEqual(TEXT("level 4 waves of 20"), LevelPlans::WaveSizeFor(4), 20);
+	TestEqual(TEXT("other levels waves of 10"), LevelPlans::WaveSizeFor(5), 10);
+	TestEqual(TEXT("FighterRules on level 4 only"), int32(FighterRules::PresentOnDay(4)) + int32(FighterRules::PresentOnDay(3)) + int32(FighterRules::PresentOnDay(5)), 1);
+	TestEqual(TEXT("fighter has 58 shells"), FighterRules::Shells, 58);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaveRunTest, "AndroidGame2.Level.WaveRun", LevelTestsLocal::Flags)
+bool FWaveRunTest::RunTest(const FString& Parameters)
+{
+	FWaveRun R;
+	R.Start(LevelPlans::Make(1));
+	TestFalse(TEXT("not complete before it starts"), R.IsComplete(0, true));
+	TestTrue(TEXT("first wave comes at once"), R.Advance(0, true) && R.Wave == 0);
+	TestFalse(TEXT("no second wave while the first is still being placed"), R.Advance(0, false));
+	TestFalse(TEXT("no second wave while some of the first live"), R.Advance(3, true));
+	for (int32 i = 0; i < 10; ++i)
+	{
+		R.OnKilled();
+	}
+	TestEqual(TEXT("remaining"), R.Remaining(), 30);
+	TestFalse(TEXT("minimap hides enemies with 30 left"), R.RevealsEnemies());
+	TestTrue(TEXT("next wave once all are dead"), R.Advance(0, true) && R.Wave == 1);
+	R.Advance(0, true);
+	R.Advance(0, true);
+	TestEqual(TEXT("on the last wave"), R.Wave, 3);
+	for (int32 i = 0; i < 27; ++i)
+	{
+		R.OnKilled();
+	}
+	TestEqual(TEXT("3 left"), R.Remaining(), 3);
+	TestTrue(TEXT("minimap shows enemies with fewer than 4 left"), R.RevealsEnemies());
+	TestFalse(TEXT("not won while some live"), R.IsComplete(3, true));
+	TestFalse(TEXT("no wave after the last"), R.Advance(0, true));
+	TestTrue(TEXT("won when the last wave is dead"), R.IsComplete(0, true));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSoldierBetrayalTest, "AndroidGame2.Level.SoldierBetrayal", LevelTestsLocal::Flags)
+bool FSoldierBetrayalTest::RunTest(const FString& Parameters)
+{
+	using namespace AllyRules;
+	TestEqual(TEXT("hired for 30000"), HirePrice, 30000);
+	FBetrayal B;
+	B.OnPlayerHit(30.f, true);
+	TestFalse(TEXT("a weaker gun doesn't bother him"), B.bTurned);
+	B.OnPlayerHit(160.f, false);
+	TestFalse(TEXT("a stronger gun he doesn't see doesn't either"), B.bTurned);
+	B.OnPlayerHit(160.f, true);
+	TestTrue(TEXT("seeing a stronger gun hit an enemy turns him"), B.bTurned);
+	TestFalse(TEXT("watched: he waits"), B.Tick(25.f, true));
+	TestFalse(TEXT("19 s unwatched: not yet"), B.Tick(19.f, false));
+	TestFalse(TEXT("looking at him again resets it"), B.Tick(0.1f, true));
+	TestFalse(TEXT("19.9 s"), B.Tick(19.9f, false));
+	TestTrue(TEXT("20 s unwatched: he shoots"), B.Tick(0.2f, false));
+	TestFalse(TEXT("only once"), B.Tick(30.f, false));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGunnerTargetTest, "AndroidGame2.Level.GunnerTarget", LevelTestsLocal::Flags)
+bool FGunnerTargetTest::RunTest(const FString& Parameters)
+{
+	using namespace GunnerRules;
+	const FVector2D Player(0, 0), Forward(1, 0);
+	TArray<FSeen> Seen;
+	Seen.Add({ FVector2D(500, 0), 500.f, true });    // in front, near
+	Seen.Add({ FVector2D(-2000, 0), 2000.f, true }); // behind, far
+	TestEqual(TEXT("behind the player first, even if further"), PickTarget(Seen, Player, Forward), 1);
+	Seen[1].bVisible = false;
+	TestEqual(TEXT("nothing visible behind: the front"), PickTarget(Seen, Player, Forward), 0);
+	Seen[0].Distance = RangeCm + 1.f;
+	TestEqual(TEXT("out of range: nobody"), PickTarget(Seen, Player, Forward), int32(INDEX_NONE));
+	TestTrue(TEXT("he stands behind the player"), IsBehind(Player, Forward, CoverSpot(Player, Forward)));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWeaponEconomyTest, "AndroidGame2.Level.WeaponEconomy", LevelTestsLocal::Flags)
+bool FWeaponEconomyTest::RunTest(const FString& Parameters)
+{
+	const FArsenal Start = FArsenal::Starting();
+	TestTrue(TEXT("a new game: only the knife"), Start.NumCarried() == 1 && Start.GetCurrent() == EWeapon::Knife);
+	TestEqual(TEXT("pistol 4000"), Shop::BuyPrice(EWeapon::Pistol), 4000);
+	TestEqual(TEXT("machine gun 12000"), Shop::BuyPrice(EWeapon::MachineGun), 12000);
+	TestEqual(TEXT("rocket launcher 12000"), Shop::BuyPrice(EWeapon::Rocket), 12000);
+	TestTrue(TEXT("machine gun in the shop"), Shop::BuyList().Contains(EWeapon::MachineGun));
+	TestEqual(TEXT("magazine: pistol 50"), Shop::MagazinePrice(EWeapon::Pistol), 50);
+	TestEqual(TEXT("magazine: shotgun 100"), Shop::MagazinePrice(EWeapon::Shotgun), 100);
+	TestEqual(TEXT("magazine: sniper 100"), Shop::MagazinePrice(EWeapon::Sniper), 100);
+	TestEqual(TEXT("sniper max 120"), FWeaponSpec::Get(EWeapon::Sniper).TotalAmmo, 120);
+	TestEqual(TEXT("shotgun max 120"), FWeaponSpec::Get(EWeapon::Shotgun).TotalAmmo, 120);
+
+	// Picked up from the ground: one magazine only; then magazines bought one by one up to the max.
+	FArsenal A = FArsenal::Starting();
+	A.SetSlot(1, EWeapon::Sniper);
+	A.LoadOneMagazine(1);
+	TestTrue(TEXT("one magazine"), A.StateOfSlot(1).Ammo == 5 && A.StateOfSlot(1).Reserve == 0);
+	int32 Money = 150;
+	TestTrue(TEXT("buy a magazine"), Shop::BuyMagazine(A, 1, Money) == Shop::EResult::Ok && Money == 50 && A.StateOfSlot(1).TotalAmmo() == 10);
+	TestTrue(TEXT("not enough money"), Shop::BuyMagazine(A, 1, Money) == Shop::EResult::NotEnoughMoney);
+	Money = 100000;
+	while (Shop::BuyMagazine(A, 1, Money) == Shop::EResult::Ok) {}
+	TestEqual(TEXT("up to 120"), A.StateOfSlot(1).TotalAmmo(), 120);
+	TestTrue(TEXT("then full"), Shop::BuyMagazine(A, 1, Money) == Shop::EResult::Maxed);
+	TestTrue(TEXT("no magazines for the knife"), Shop::BuyMagazine(A, 0, Money) == Shop::EResult::NotAvailable);
+	A.SetSlot(2, EWeapon::Shotgun);
+	A.LoadOneMagazine(2);
+	A.RefillGuns();
+	TestEqual(TEXT("shotgun is not refilled by a new level (magazines are bought)"), A.StateOfSlot(2).TotalAmmo(), 6);
+	A.SetSlot(3, EWeapon::MachineGun);
+	A.State();
+	TestTrue(TEXT("machine gun comes full"), A.StateOfSlot(3).TotalAmmo() == FWeaponSpec::Get(EWeapon::MachineGun).TotalAmmo);
+	TestTrue(TEXT("one trigger pull's damage counts all pellets"), FMath::IsNearlyEqual(
+		[&] { FArsenal S = FArsenal::Starting(); S.SetSlot(0, EWeapon::Shotgun); S.SelectSlot(0); return S.ShotDamage(); }(),
+		FWeaponSpec::Get(EWeapon::Shotgun).Damage * FWeaponSpec::Get(EWeapon::Shotgun).Pellets));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPassengerAndVariantTest, "AndroidGame2.Level.PassengerVariant", LevelTestsLocal::Flags)
+bool FPassengerAndVariantTest::RunTest(const FString& Parameters)
+{
+	TestTrue(TEXT("brutes are big and tough"), VariantRules::Scale(EEnemyVariant::Brute) > 1.f && VariantRules::HealthFactor(EEnemyVariant::Brute) >= 10.f);
+	TestTrue(TEXT("runners are fast and weak"), VariantRules::SpeedFactor(EEnemyVariant::Runner) > 1.5f && VariantRules::HealthFactor(EEnemyVariant::Runner) < 1.f);
+	// A passenger thrown from 10 m up lands near (just short of) the player.
+	const FVector From(0, 0, 1000.f), Target(1000.f, 0, 0);
+	const FVector V = AEnemyCreature::PassengerThrow(From, Target, 1000.f);
+	TestTrue(TEXT("thrown towards the player"), V.X > 0.f && FMath::Abs(V.Y) < 1.f);
+	const float G = 980.f;
+	// Time to fall 10 m with the throw's vertical speed, then where it lands.
+	const float T = (V.Z + FMath::Sqrt(V.Z * V.Z + 2.f * G * 1000.f)) / G;
+	const float Land = V.X * T;
+	TestTrue(FString::Printf(TEXT("lands near the player (%.0f cm)"), Land), Land > 300.f && Land < 1000.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTurnButtonTest, "AndroidGame2.Level.TurnButton", LevelTestsLocal::Flags)
+bool FTurnButtonTest::RunTest(const FString& Parameters)
+{
+	FTouchControls T;
+	T.SetViewport(FVector2D(2400.f, 1080.f));
+	T.TouchBegin(0, T.TurnCenter());
+	T.TouchEnd(0);
+	TestTrue(TEXT("tapping 180 turns once"), T.ConsumeTurn());
+	TestFalse(TEXT("...only once"), T.ConsumeTurn());
+	return true;
+}

@@ -83,6 +83,66 @@ void AEnemyCreature::SetKind(EEnemyKind NewKind, float GiantHeightMetres)
 	}
 }
 
+void AEnemyCreature::SetVariant(EEnemyVariant NewVariant)
+{
+	if (Kind != EEnemyKind::Spear || NewVariant == EEnemyVariant::Normal)
+	{
+		return;
+	}
+	Variant = NewVariant;
+	BodyScale = VariantRules::Scale(Variant);
+	MaxHealth = Health = MaxHealthFor(Kind) * VariantRules::HealthFactor(Variant);
+	SpeedFactor = VariantRules::SpeedFactor(Variant);
+	StabDamage *= VariantRules::DamageFactor(Variant);
+	BashDamage *= VariantRules::DamageFactor(Variant);
+	GetCapsuleComponent()->SetCapsuleSize(36.f * BodyScale, 90.f * BodyScale, false);
+	GetCharacterMovement()->MaxStepHeight = 45.f * FMath::Max(1.f, BodyScale);
+}
+
+void AEnemyCreature::CarryPassenger(AEnemyBase* InPassenger)
+{
+	if (Kind != EEnemyKind::Flyer || !InPassenger)
+	{
+		return;
+	}
+	Passenger = InPassenger;
+	InPassenger->PickUp(this);
+}
+
+FVector AEnemyCreature::PassengerThrow(const FVector& From, const FVector& Target, float FallHeightCm)
+{
+	const FVector2D To = FVector2D(Target - From);
+	const float Dist = To.Size();
+	const float Seconds = FMath::Sqrt(2.f * FMath::Max(FallHeightCm, 50.f) / 980.f);
+	const float Speed = FMath::Min(FMath::Max(Dist - PassengerLandShort, 0.f) / Seconds, 2500.f);
+	const FVector2D Dir = Dist > 1.f ? To / Dist : FVector2D::ZeroVector;
+	return FVector(Dir * Speed, 0.f);
+}
+
+void AEnemyCreature::UpdatePassenger(const FEnemySense& In)
+{
+	AEnemyBase* P = Passenger.Get();
+	if (!P || P->GetCarrier() != this)
+	{
+		Passenger.Reset();
+		return;
+	}
+	const APawn* Target = GetTarget();
+	if (!IsDead() && Target && In.bPlayerAlive && In.HorizontalDistance > PassengerDropRange)
+	{
+		// Hanging under it.
+		const float Below = GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + P->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 10.f;
+		P->SetActorLocationAndRotation(GetActorLocation() - FVector(0.f, 0.f, Below), FRotator(0.f, GetActorRotation().Yaw, 0.f));
+		return;
+	}
+	// Close to its target (or dying): thrown down near it.
+	const float Height = P->GetActorLocation().Z - FMath::Max(GroundBelowZ(), 0.f);
+	const FVector Velocity = IsDead() || !Target ? GetVelocity() : PassengerThrow(P->GetActorLocation(), Target->GetActorLocation(), Height);
+	Passenger.Reset();
+	P->Release(Velocity);
+	UE_LOG(LogCreature, Log, TEXT("%s drops %s"), *GetName(), *P->GetName());
+}
+
 bool AEnemyCreature::UpdateFlat(const FVector& EyeCm, bool bSniperInHand, const FVector& AimDir, float DeltaSeconds)
 {
 	if (!Sprite || !Model)
@@ -460,6 +520,13 @@ bool AEnemyCreature::BuildModelBody()
 	Model->SetSkeletalMeshAsset(Mesh);
 	if (UMaterialInterface* Skin = LoadObject<UMaterialInterface>(nullptr, *ModelAsset(Kind, TEXT("MI_"))))
 	{
+		if (Variant != EEnemyVariant::Normal)
+		{
+			// Brutes dark red, runners yellow: told apart at a glance.
+			UMaterialInstanceDynamic* Tint = UMaterialInstanceDynamic::Create(Skin, this);
+			Tint->SetVectorParameterValue(TEXT("Tint"), Variant == EEnemyVariant::Brute ? FLinearColor(1.25f, 0.35f, 0.3f) : FLinearColor(1.4f, 1.25f, 0.35f));
+			Skin = Tint;
+		}
 		Model->SetMaterial(0, Skin);
 	}
 	ModelYaw = Yaw;
@@ -916,6 +983,16 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 		{
 			UpdateFlat(FVector::ZeroVector, false, FVector::ForwardVector, DeltaSeconds); // dead: back to 3D to fall over
 		}
+		if (Passenger.IsValid())
+		{
+			UpdatePassenger(FEnemySense()); // a dead carrier lets go
+		}
+		Animate(DeltaSeconds);
+		return;
+	}
+	if (IsCarried())
+	{
+		// Hanging under a flyer: its carrier moves it; nothing to decide until it is dropped.
 		Animate(DeltaSeconds);
 		return;
 	}
@@ -966,7 +1043,7 @@ void AEnemyCreature::TickSpear(float DeltaSeconds, const FEnemySense& Sense)
 	{
 		UE_LOG(LogCreature, Verbose, TEXT("%s: state %d -> %d (dist %.0f m, sight %d)"), *GetName(), int32(Before), int32(Brain.State), In.DistanceToPlayer / 100.f, In.bLineOfSight);
 	}
-	GetCharacterMovement()->MaxWalkSpeed = Brain.MoveSpeed();
+	GetCharacterMovement()->MaxWalkSpeed = Brain.MoveSpeed() * SpeedFactor;
 	if (Out.bMove)
 	{
 		WalkToWaypoint(DeltaSeconds);
@@ -1065,8 +1142,15 @@ void AEnemyCreature::TickGiant(float DeltaSeconds, const FEnemySense& In)
 	}
 }
 
-void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& In)
+void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 {
+	// Carrying: no swooping until the passenger has been dropped.
+	FEnemySense In = Sensed;
+	if (Passenger.IsValid())
+	{
+		In.HorizontalDistance = FMath::Max(In.HorizontalDistance, FlyerBrain.DiveStartRange + 200.f);
+		In.DistanceToPlayer = FMath::Max(In.DistanceToPlayer, In.HorizontalDistance);
+	}
 	const FFlyerBrain::FOutput Out = FlyerBrain.Update(DeltaSeconds, In);
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	const APawn* Player = GetTarget();
@@ -1125,6 +1209,10 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& In)
 	if (Out.bSlashHit)
 	{
 		HurtPlayer(ClawDamage);
+	}
+	if (Passenger.IsValid())
+	{
+		UpdatePassenger(Sensed);
 	}
 }
 

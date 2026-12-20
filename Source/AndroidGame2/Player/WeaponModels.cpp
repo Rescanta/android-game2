@@ -72,6 +72,7 @@ FVector MuzzleOffset(EWeapon Weapon)
 	case EWeapon::Sniper: return FVector(66, 0, 2.f);
 	case EWeapon::Blaster: return FVector(15, 0, 2.f);
 	case EWeapon::Laser: return FVector(29, 0, 2.f);
+	case EWeapon::MachineGun: return FVector(50, 0, 2.f);
 	case EWeapon::WallGun: return FVector(43, 0, 2.f);
 	case EWeapon::Rocket: return FVector(41, 0, 3.f);
 	case EWeapon::C4: case EWeapon::Grenade: case EWeapon::LongGrenade: case EWeapon::Dynamite: return FVector(6, 0, 0);
@@ -89,6 +90,7 @@ FVector ViewOffset(EWeapon Weapon)
 	case EWeapon::Sniper: return FVector(-16, 0, -2.5f);
 	case EWeapon::Blaster: return FVector(2, 0, 0);
 	case EWeapon::Laser: return FVector(-4, 0, -1);
+	case EWeapon::MachineGun: return FVector(-12, 0, -2.5f);
 	case EWeapon::WallGun: return FVector(-14, 1, -4);
 	case EWeapon::Rocket: return FVector(-4, 3, -1.5f);
 	// Thrown things are held up higher, so they show above the bottom of the screen.
@@ -194,6 +196,29 @@ void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit&
 		AddPart(O, R, K.Cube, Metal, FVector(5, 0, -0.2f), FVector(11, 2.8f, 1.2f));                     // dark frame
 		AddPart(O, R, K.Cube, K.Red, FVector(-1, 0, -4.8f), FVector(4, 3, 8.5f), FRotator(-14, 0, 0));   // grip
 		AddPart(O, R, K.Cube, Metal, FVector(2.8f, 0, -2.4f), FVector(4, 1, 0.7f));                      // trigger guard
+		break;
+	case EWeapon::MachineGun:
+		// Belt-fed machine gun: perforated barrel shroud, box receiver, ammo box under it with a belt, carry handle,
+		// folded bipod, skeleton stock.
+		AddPart(O, R, K.Cyl, Metal, FVector(30, 0, 2), FVector(2, 2, 38), AlongX);                        // barrel
+		AddPart(O, R, K.Cyl, Metal, FVector(22, 0, 2), FVector(4, 4, 20), AlongX);                        // shroud
+		for (int32 i = 0; i < 4; ++i)
+		{
+			AddPart(O, R, K.Cyl, Wood, FVector(15 + i * 4.5f, 0, 2), FVector(4.3f, 4.3f, 0.8f), AlongX); // cooling rings
+		}
+		AddPart(O, R, K.Cube, Metal, FVector(48, 0, 2), FVector(4, 3, 3));                                // flash hider
+		AddPart(O, R, K.Cube, Metal, FVector(2, 0, 1.5f), FVector(22, 6, 6.5f));                          // receiver
+		AddPart(O, R, K.Cube, Metal, FVector(2, 0, 5.5f), FVector(16, 5, 1.2f));                          // feed cover
+		AddPart(O, R, K.Cube, Wood, FVector(4, 0, -5.5f), FVector(10, 6.5f, 7));                          // ammo box
+		AddPart(O, R, K.Cube, K.Glow, FVector(4, -3.4f, -2.5f), FVector(7, 0.4f, 1.0f));                  // belt
+		AddPart(O, R, K.Cube, Metal, FVector(6, 0, 8.5f), FVector(8, 1.2f, 1.2f));                        // carry handle
+		AddPart(O, R, K.Cube, Metal, FVector(-6, 0, -5), FVector(4.5f, 3.6f, 9), FRotator(-22, 0, 0));    // grip
+		AddPart(O, R, K.Cube, Metal, FVector(-18, 0, 0), FVector(18, 2, 2));                              // stock bar
+		AddPart(O, R, K.Cube, Metal, FVector(-26, 0, -2), FVector(2.5f, 4, 8));                           // butt plate
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			AddPart(O, R, K.Cube, Metal, FVector(36, Side * 1.6f, -1.5f), FVector(1, 1, 8), FRotator(-60, 0, Side * 8.f)); // bipod legs
+		}
 		break;
 	case EWeapon::Laser:
 		// Sleek laser gun: white body over a dark frame, a long thin emitter barrel ending in a glowing red lens, red

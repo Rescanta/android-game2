@@ -30,6 +30,18 @@ public:
 	int32 NumOutlines() const { return Outlines.Num(); }
 
 	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** Part of the level's waves (FWaveRun): must be killed for the level to be won. The forest / lake snakes aren't. */
+	bool bCountsForLevel = false;
+
+	/** Carried by a flyer (a spear creature or a snake): no moving or attacking of its own; it can still be shot. The
+	 *  carrier places it every frame. */
+	void PickUp(AActor* InCarrier);
+	/** Dropped / thrown by the carrier with this velocity (falls, lands and fights; a dead one just drops). */
+	void Release(const FVector& Velocity);
+	bool IsCarried() const { return Carrier.IsValid(); }
+	AActor* GetCarrier() const { return Carrier.Get(); }
 
 	EEnemyKind GetKind() const { return Kind; }
 	bool IsDead() const { return Health <= 0.f; }
@@ -50,6 +62,8 @@ protected:
 	virtual void OnHurt(float Amount) {}
 	/** Called once when health reaches zero (after collision is off and the game mode was told). */
 	virtual void OnDeath() {}
+	/** Just let go by its carrier, alive (Release). */
+	virtual void OnReleased() {}
 
 	USceneComponent* Pivot(USceneComponent* Parent, const FVector& Loc, const FRotator& Rot = FRotator::ZeroRotator);
 	UStaticMeshComponent* Part(USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& Loc, const FVector& SizeCm, const FRotator& Rot = FRotator::ZeroRotator, bool bHitbox = false);
@@ -95,6 +109,11 @@ private:
 
 	/** Cries of pain and the dying yell (AGameAudio). */
 	void PlayHurtSound(float Damage);
+
+	TWeakObjectPtr<AActor> Carrier;
+	/** Killed while carried (or let go dead): the body drops to the ground by hand (its capsule no longer collides). */
+	bool bCorpseFalling = false;
+	FVector CorpseVelocity = FVector::ZeroVector;
 
 	double LastGruntTime = -100.0;
 	float SenseTimer = 0.f;

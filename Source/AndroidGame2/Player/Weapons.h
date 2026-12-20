@@ -18,6 +18,7 @@ enum class EWeapon : uint8
 	LongGrenade, // stick grenade (on the ground): thrown further, a bigger bang
 	Dynamite,    // bundle of sticks with a burning fuse (shop only)
 	Laser,       // laser gun (shop): a straight red beam that hits at once, very powerful
+	MachineGun,  // machine gun (shop): fires as long as FIRE is held (like the gunner ally's)
 	Count
 };
 
@@ -116,8 +117,10 @@ struct ANDROIDGAME2_API FArsenal
 
 	/** Starts with pistol, shock gun, shotgun and knife. */
 	FArsenal();
-	/** A new game: empty hands (weapons are bought in the start shop or picked up). */
+	/** No weapons at all (every slot empty). */
 	static FArsenal Empty();
+	/** A new game: only the knife (more is bought in the start shop or picked up). */
+	static FArsenal Starting();
 
 	int32 GetSlot() const { return Slot; }
 	EWeapon GetCurrent() const { return Slots[Slot]; }
@@ -147,8 +150,13 @@ struct ANDROIDGAME2_API FArsenal
 	/** Empty a slot (weapon sold). Returns what was there. The hand moves to a carried weapon. */
 	EWeapon ClearSlot(int32 Index);
 	void SetSlotState(int32 Index, const FRifleState& State) { States[FMath::Clamp(Index, 0, MaxWeapons - 1)] = State; }
-	/** Guns get full ammo again (a new day); rockets and explosives only come back by buying or picking them up. */
+	/** Guns get full ammo again (a new day); rockets, explosives and the guns whose magazines are bought
+	 *  (Shop::MagazinePrice) only get more by buying or picking them up. */
 	void RefillGuns();
+	/** Picked up from the ground: only what fits in one magazine (PickupRules::GivesOneMagazine). */
+	void LoadOneMagazine(int32 Index);
+	/** One more magazine of bullets into the reserve of this slot (up to its max). False if full / no gun. */
+	bool AddMagazine(int32 Index);
 	void Tick(float DeltaSeconds) { State().Tick(DeltaSeconds); }
 
 	/** Upgrades per kind of weapon (kept while it is carried; selling it resets them). */
@@ -157,8 +165,10 @@ struct ANDROIDGAME2_API FArsenal
 	/** Damage of the weapon in hand (per pellet / per hit), upgrades included. */
 	float Damage() const;
 	float BlastDamage() const;
+	/** Damage of one trigger pull of the weapon in hand: all pellets together, or its blast if bigger (upgrades included). */
+	float ShotDamage() const { return FMath::Max(Damage() * GetSpec().Pellets, BlastDamage()); }
 
-	/** Weapons that refill every day (not rockets / explosives). */
+	/** Weapons that refill every day (not rockets / explosives, not the guns whose magazines are bought). */
 	static bool RefillsDaily(EWeapon Weapon);
 
 private:
@@ -188,6 +198,8 @@ namespace PickupRules
 	{
 		return FMath::Clamp(FVector::Dist(Viewer, Pickup) / SignGrowFrom, 1.f, MaxSignScale);
 	}
+	/** These come with only one magazine when picked up (the rest is bought in the shop, Shop::MagazinePrice). */
+	inline bool GivesOneMagazine(EWeapon Weapon) { return Weapon == EWeapon::Sniper || Weapon == EWeapon::Shotgun; }
 	inline bool InReach(const FVector& Player, const FVector& Pickup)
 	{
 		return FVector::DistSquared2D(Player, Pickup) <= TakeRadius * TakeRadius && FMath::Abs(Player.Z - Pickup.Z) < 250.f;

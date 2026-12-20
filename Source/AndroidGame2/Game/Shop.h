@@ -29,14 +29,17 @@ namespace Shop
 
 	/** A new game opens the shop first with this much money. */
 	constexpr int32 StartingEuros = 5000;
-	/** Every weapon that used to be free costs this (shock gun, shotgun, knife, blaster, wall gun, C4, both grenades). */
-	constexpr int32 WeaponPrice = 2000;
+	/** Every weapon costs this, except the pistol (PistolPrice). */
+	constexpr int32 WeaponPrice = 12000;
+	constexpr int32 PistolPrice = 4000;
 
-	/** What can be bought, in shop order: the weapons above for WeaponPrice each, rocket launcher 5000, dynamite 1000.
-	 *  Never the pistol or the sniper rifle (they lie on the ground at the spawn). */
+	/** What can be bought, in shop order (every weapon; the knife is carried from the start). */
 	ANDROIDGAME2_API const TArray<EWeapon>& BuyList();
 	/** 0 = not for sale. */
 	ANDROIDGAME2_API int32 BuyPrice(EWeapon Weapon);
+
+	/** One magazine of bullets (pistol 50, shotgun 100, sniper rifle 100); 0 = its ammo is not sold. */
+	ANDROIDGAME2_API int32 MagazinePrice(EWeapon Weapon);
 
 	enum class EResult : uint8 { Ok, NotEnoughMoney, Maxed, NotAvailable, NoFreeSlot, LastWeapon, AlreadyOwned };
 	/** Only one of these can be carried, and it can't be bought again to refill it (the wall gun). */
@@ -51,4 +54,6 @@ namespace Shop
 	 *  (not the wall gun: AlreadyOwned).
 	 *  OutSlot = where it went. */
 	ANDROIDGAME2_API EResult Buy(FArsenal& Arsenal, EWeapon Weapon, int32& Money, int32& OutSlot);
+	/** One magazine for the gun in Slot (Maxed when it can't carry more). */
+	ANDROIDGAME2_API EResult BuyMagazine(FArsenal& Arsenal, int32 Slot, int32& Money);
 }

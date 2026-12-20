@@ -12,6 +12,7 @@ Shot_and_Slow_Fall_Backward -> Death.
   blender -b --factory-startup -P meshy_prep.py -- IN.fbx OUT.fbx [EXTRA_ANIMS.fbx ...]
 """
 import math
+import os
 import sys
 
 import bpy
@@ -26,6 +27,25 @@ RENAME = {"Running": "Run", "Walking": "Walk", "ArcheryShot1": "Shoot", "Shotand
 IN_PLACE = {"Jump"}
 # Clips never used, dropped so they can't be: the user asked for no slash / thrust moves (Dec 2026); jumps unused.
 SKIP = {"LeftSlash", "RightHandSwordSlash", "ThrustSlash", "BasicJump", "RegularJump", "JumpOverObstacle2inplace"}
+# Per model (by file name): its own clip names, and if KEEP is given only those clips are kept (the global SKIP
+# doesn't apply then). Gunner = the machine-gun ally (Mixamo clips from Meshy): the sword slash is his knife stab.
+MODEL = os.path.splitext(os.path.basename(src))[0]
+PER_MODEL = {
+	"Gunner": {
+		"rename": {"WalkForwardWhileShooting": "ShootWalk", "WalkBackwardWhileShootinginplace": "ShootBack",
+			"RightHandSwordSlash": "Knife", "SpartanKick": "Kick", "RoundhouseKick": "Kick2", "HighKick": "Kick3"},
+		"keep": {"Run", "Walk", "ShootWalk", "ShootBack", "Knife", "Kick", "Kick2", "Kick3"},
+		"in_place": {"Run", "Walk", "ShootWalk", "ShootBack"},
+	},
+}
+CONFIG = PER_MODEL.get(MODEL, {})
+RENAME = dict(RENAME, **CONFIG.get("rename", {}))
+IN_PLACE = IN_PLACE | CONFIG.get("in_place", set())
+KEEP = CONFIG.get("keep")
+
+
+def dropped(name):
+	return name not in KEEP if KEEP is not None else name in SKIP
 
 
 def clip_name(action):
@@ -46,7 +66,7 @@ scene = bpy.context.scene
 arm = armature_of(scene.objects)
 actions = {}
 for action in list(bpy.data.actions):
-	if clip_name(action) in SKIP:
+	if dropped(clip_name(action)):
 		print("[meshy_prep] %s: dropped clip %s" % (src, clip_name(action)))
 		bpy.data.actions.remove(action)
 		continue
@@ -63,7 +83,7 @@ for extra in extras:
 		raise SystemExit("[meshy_prep] %s: bones not in %s: %s" % (extra, src, sorted(missing)[:8]))
 	for action in [a for a in bpy.data.actions if a not in before_actions]:
 		name = clip_name(action)
-		if name in SKIP:
+		if dropped(name):
 			bpy.data.actions.remove(action)
 			continue
 		if name in actions:

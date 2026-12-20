@@ -137,6 +137,21 @@ TArray<int16> SoundSynth::GunShot(EWeapon Weapon)
 		}
 		return Finish(B, 0.7f);
 	}
+	case EWeapon::MachineGun:
+	{
+		// A short hard "tak": a crack, a low thump and a quick tail (it repeats ~11 times a second).
+		TArray<float> B = Blank(0.16f);
+		FLowPass Body(1500.f), Sub(160.f);
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			const float N = Rng.FRandRange(-1.f, 1.f);
+			Body.Set(Sweep(T, 4200.f, 600.f, 0.05f));
+			B[i] = N * Env(T, 0.0002f, 0.003f) * 1.8f + Body.Run(N) * Env(T, 0.0006f, 0.025f) * 2.6f
+				+ (O1.Sine(Sweep(T, 130.f, 55.f, 0.06f)) + Sub.Run(N) * 2.f) * Env(T, 0.001f, 0.035f) * 1.2f;
+		}
+		return Finish(B, 0.6f);
+	}
 	case EWeapon::Sniper:
 	{
 		// "Pt-CHEWWW": a sharp crack and a long laser-y whistle sliding down.

@@ -12,8 +12,8 @@ bool FFighterRulesTest::RunTest(const FString& Parameters)
 {
 	TestEqual(TEXT("1020 health"), FighterRules::MaxHealth, 1020.f);
 	TestFalse(TEXT("Not on day 1"), FighterRules::PresentOnDay(1));
-	TestFalse(TEXT("Not on day 2 (moved to day 3)"), FighterRules::PresentOnDay(2));
-	TestTrue(TEXT("From day 3"), FighterRules::PresentOnDay(3) && FighterRules::PresentOnDay(7));
+	TestFalse(TEXT("Not on level 3"), FighterRules::PresentOnDay(3));
+	TestTrue(TEXT("Level 4 only (the old day 3)"), FighterRules::PresentOnDay(4) && !FighterRules::PresentOnDay(5));
 	TestFalse(TEXT("Friendly fire never hurts him"), FighterRules::AcceptsDamage(false));
 	TestTrue(TEXT("Enemies do"), FighterRules::AcceptsDamage(true));
 

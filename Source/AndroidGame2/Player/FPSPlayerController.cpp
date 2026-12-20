@@ -76,6 +76,7 @@ void AFPSPlayerController::SetupInputComponent()
 	ClickAction = MakeAction(this, TEXT("Click"), EInputActionValueType::Boolean);
 	PauseAction = MakeAction(this, TEXT("Pause"), EInputActionValueType::Boolean);
 	DetonateAction = MakeAction(this, TEXT("Detonate"), EInputActionValueType::Boolean);
+	TurnAction = MakeAction(this, TEXT("TurnAround"), EInputActionValueType::Boolean);
 	ClickAction->bTriggerWhenPaused = true; // menus work while the game is paused
 	PauseAction->bTriggerWhenPaused = true;
 
@@ -125,6 +126,8 @@ void AFPSPlayerController::SetupInputComponent()
 	Mapping->MapKey(ClickAction, EKeys::Enter);
 	Mapping->MapKey(DetonateAction, EKeys::F);
 	Mapping->MapKey(DetonateAction, EKeys::Gamepad_FaceButton_Top);
+	Mapping->MapKey(TurnAction, EKeys::T);
+	Mapping->MapKey(TurnAction, EKeys::Gamepad_RightThumbstick);
 	Mapping->MapKey(PauseAction, EKeys::Escape);
 	Mapping->MapKey(PauseAction, EKeys::P);
 	Mapping->MapKey(PauseAction, EKeys::Gamepad_Special_Left);
@@ -151,6 +154,7 @@ void AFPSPlayerController::SetupInputComponent()
 	EIC->BindAction(PauseAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnPause);
 	EIC->BindAction(DetonateAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnDetonate);
 	EIC->BindAction(RunAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnRun);
+	EIC->BindAction(TurnAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnTurn);
 	for (int32 i = 0; i < SlotActions.Num(); ++i)
 	{
 		EIC->BindAction(SlotActions[i], ETriggerEvent::Started, this, &AFPSPlayerController::OnSelectWeapon, i);
@@ -216,6 +220,14 @@ void AFPSPlayerController::OnRun()
 	if (AFPSCharacter* C = GetPawn<AFPSCharacter>(); C && !bMenu)
 	{
 		C->ToggleRun();
+	}
+}
+
+void AFPSPlayerController::OnTurn()
+{
+	if (AFPSCharacter* C = GetPawn<AFPSCharacter>(); C && !bMenu)
+	{
+		C->TurnAround();
 	}
 }
 
@@ -344,7 +356,24 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		HUD->SetScreen(EMenuScreen::None);
 		if (GM->IsInStartShop())
 		{
-			GM->SetPaused(false); // START: leave the start shop, day 1 begins
+			GM->LeaveStartShop(); // START: on to the level 1 briefing
+		}
+		break;
+	case EMenuButton::BriefingContinue:
+		GM->ContinueFromBriefing();
+		break;
+	case EMenuButton::HireAlly:
+	{
+		const Shop::EResult R = GM->HireAlly();
+		Report(R, AGameAudio::EShopSound::Buy, GM->IsInStartShop() ? TEXT("The soldier joins you for level 1") : TEXT("The soldier joins you for the next level"));
+		break;
+	}
+	case EMenuButton::ShopMagazine:
+		if (C)
+		{
+			const EWeapon W = C->GetArsenal().GetWeaponInSlot(HUD->ShopSlot);
+			const Shop::EResult R = Shop::BuyMagazine(C->GetArsenalMutable(), HUD->ShopSlot, GM->GetEurosMutable());
+			Report(R, AGameAudio::EShopSound::Buy, FString::Printf(TEXT("%s: one more magazine"), FWeaponSpec::Get(W).Name));
 		}
 		break;
 	case EMenuButton::Continue:
@@ -604,6 +633,15 @@ void AFPSPlayerController::OnPause()
 		{
 			return; // P is a letter while typing
 		}
+		if (GM->IsInStartShop())
+		{
+			if (HUD)
+			{
+				HUD->SetScreen(EMenuScreen::None);
+			}
+			GM->LeaveStartShop(); // like START
+			return;
+		}
 		if (GM->IsPaused())
 		{
 			if (HUD)
@@ -673,6 +711,10 @@ void AFPSPlayerController::PlayerTick(float DeltaTime)
 	if (Touch.ConsumeRun())
 	{
 		C->ToggleRun();
+	}
+	if (Touch.ConsumeTurn())
+	{
+		C->TurnAround();
 	}
 	Touch.SetDetonateAvailable(AExplosive::CountC4(GetWorld()) > 0);
 	if (Touch.ConsumeDetonate())

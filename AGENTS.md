@@ -41,10 +41,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **SURVIVAL mode** (main menu button; `Game/SurvivalRules.h` + tests): the map reloads with "?Survival" and the same
   `ALakeWorld` builds a flat square field instead (`FLakeTerrain::MakeArena`, 120 x 120 m, `bArena`; no lake, trees,
   house) in grey height fog: thinnest in the middle (nothing seen past 20 m) and thicker towards the edge (9 m),
-  `ALakeWorld::UpdateArenaFog`. Start shop with a KNIFE and 20000 €; player in the middle. Each level = one group of
+  `ALakeWorld::UpdateArenaFog`. Start shop with the KNIFE and 20000 € (no briefing); player in the middle. Each level = one group of
   6 spear creatures that never throw (melee only, `AEnemyCreature::MakeSurvivor`), each level +10% health and +1%
   damage (at least +1). Next group 3 s after the last dies; after every 6th level the end-of-level menu (SHOP etc.).
-  Minimap top-left: the player always, the creatures blink (on 0.6 s every 2 s). "KILLS: N" on screen; highscore = most
+  Square minimap where the lake one is: the player always, the creatures blink (on 0.6 s every 2 s). "KILLS: N" on screen; highscore = most
   kills (`BestSurvivalKills`, main menu "SURVIVAL BEST"). Saves keep their mode (`FLakeSaveEntry::bSurvival`, newest 2
   survival saves kept, `ULakeSaveGame::Trim`); loading one from the other mode reloads the right map. Offscreen:
   `SHOTS_MAP="/Game/Maps/Lake?Survival" tools/shots.sh`.
@@ -54,24 +54,37 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   model (`T_SpearSprite`, Blender `tools/art/creature_sprite.py`, `AEnemyCreature::UpdateFlat`). Headshots x2. No dark outlines any more (user removed them; `AEnemyBase::bDrawOutlines`, the `M_Outline` code stays); its skin/clothes glow (`CREATURE_GLOW`) and the face picture is shown punchier and self-lit, so colours stay bright whatever the lighting. The face IS the user's picture
   (`SourceArt/Reference/creature_face.jpg`, cut out by `gen_art.py` -> `T_Face`, warped copy `T_FaceSurprised`) on a
   curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (can't swim).
-- **Menu**: NEW GAME -> the START SHOP (world paused, 5000 € (`Shop::StartingEuros`), empty hands; its back button says
-  START) -> the map; creatures spawn on the far side of the lake inside the forest
-  edge, out of the player's view. Per kind (`SpawnRules::Spec`: at start / max alive / one more every N s, the clock
-  only runs below the max): spear creature 3/8/7 s, archer 3/3/30 s, snake 1/2/60 s, flyer 3/10/30 s (3 at a time).
-  Which kinds come on which day (`SpawnRules::AppearsOn` / `DaySpec`): day 1 spear creatures + snakes, day 2 + archers,
-  day 3 flyers instead of archers (+ the ally), day 4 + giants, day 5 only giants (one every 30 s, max 7 alive), flyers
-  and snakes, day 6+ everything. Snakes from the lake every day. Giants (other days): one at the start and one every
-  5 min even if the last is alive (`ScheduledGroups`). Death -> menu.
-- **Levels** (shown as "Level N" everywhere; the code still says day: `Game/DayCycle.h`, `FDayClock`): levels 1-3 = 7 min
-  counting down, level 4 and every later one 10 min, never longer (`FDayClock::LengthOf`) ("Level N" in big black letters +
-  timer at the top). HIGHSCORE (`FHighscore`: highest level beaten, more kills break a tie) is recorded only when a level
-  is beaten (`ALakeGameMode::EndDay`, kept in the "LakeSaves" slot as BestLevel / BestKills), shown big in the main
-  menu, "NEW HIGHSCORE!" on the level-end screen. A level has one fixed sun stage (see Sun stages). With 2 min left no more spawns:
-  "Kill all X remaining enemies in m:ss"; all dead -> day won at once, time up with any left -> DEFEAT. End of day
-  (world paused): NEXT DAY / SHOP / SAVE / LOAD / CODES / EXIT; a new day (and a load) puts the player back at the spawn
-  point, guns refilled (rockets / explosives are not), a fresh wave. Giants roar across the map on first seeing the player (a very low, muffled, far-away roar with echoes off the forest and lake).
+- **Menu**: NEW GAME -> the START SHOP (world paused, 5000 € (`Shop::StartingEuros`), only the KNIFE; its back button
+  says START) -> the level BRIEFING -> the map. Death -> menu.
+- **Levels = waves** (shown as "Level N"; the code still says day: `Game/LevelPlan.h` plain C++ + tests, `FLevelPlan`,
+  `FWaveRun`, `ALakeGameMode`): before each level a BRIEFING lists what must be killed ("40 enemies with spears",
+  "12 flying enemies, 5 giants..."; `FLevelPlan::ObjectiveLines`), world paused, CONTINUE starts it. A level is a list of
+  waves: the next wave comes once every enemy of the last one is dead; all waves dead -> level won ("ALL ENEMIES
+  KILLED!", 3 s, then the level-end screen). No timer: the HUD shows "Killed X / Y" + "Wave a / b". Levels the user
+  wrote down are `LevelPlans::Custom` (level 1 = 40 spear creatures, waves of 10); the rest are computed
+  (`LevelPlans::Make`): what the old 7-minute day spawned (`SevenMinuteCount`, the old `SpawnRules` clocks over 5 min)
+  in waves of 10, groups interleaved; old day -> level: 1->1, 2->2, new level 3 like 2, old day 3 = level 4, old 4 =
+  level 5... (`LevelPlans::OldDay`). Level 4: the fighter ally, waves of 20 ("2x spawn speed") + one extra giant.
+  Every 3rd wave of a computed level is a BIG WAVE (`LevelPlans::BigWave`: 3 flyer trios, 4 RUNNERS (small, yellow,
+  fast, weak), 2 BRUTES (big, dark red, 15x health), 2 WALKING TREES (`Enemy/TreeEnemy`)) and the machine GUNNER ally
+  comes for it. Flyers always come in 3s; the lowest of each trio CARRIES a spear creature or a snake (counted
+  enemies, shootable while carried, `AEnemyBase::PickUp/Release`, `AEnemyCreature::CarryPassenger`) and drops it
+  ~3.5 m short of the player once within 13 m. Snakes from the forest (old clock) and the lake come as always and
+  don't count. Spawns always on the far side of the lake from wherever the player is (`SpawnRules::ChooseSpawn`).
+  SCORE = euros earned by killing (spending doesn't lower it); HIGHSCORE (`FHighscore`: best score + the level it
+  reached) is recorded on level end, death and exit (kept in "LakeSaves" as BestScore / BestScoreLevel), shown big
+  in the main menu, "NEW HIGHSCORE!" on the level-end / death screens. Level won: +40% of max health. A level has one fixed sun stage (see Sun
+  stages). End of level (world paused): NEXT LEVEL / SHOP / SAVE / LOAD / CODES / EXIT; a new level (and a load) puts
+  the player back at the spawn point, guns refilled (not rockets / explosives / pistol / shotgun / sniper: their
+  magazines are bought). Giants roar across the map on first seeing the player (a very low, muffled, far-away roar
+  with echoes off the forest and lake).
+- **Minimap** (`AFPSHUD::DrawMinimap`, top, left of centre): the whole map north up, the lake, the player as a BIG
+  BLUE dot with a pointer the way they face, allies green; the level's enemies as red dots only once fewer than 4
+  are left (`FWaveRun::RevealsEnemies`). In SURVIVAL a square map of the field instead (`DrawSurvivalMap`).
 - **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Grimwing` (winged goblin in denim shorts:
   flyer as is; spear creature + archer use it with wings hidden, arms shortened and nails 0.4x via bone edits) and
+  `SourceArt/Meshy/Gunner` (the machine-gun ally, Mixamo clips: `meshy_prep.py` `PER_MODEL` keeps Run / Walk /
+  ShootWalk / ShootBack / Knife (the sword slash) / Kick / Kick2 / Kick3) and
   `SourceArt/Meshy/Titan` (wooden titan = the giant, scaled to its height, club in its right fist, club head 1.5x;
   `Titan_anims2.fbx` = "Jump Over Obstacle" -> `A_Titan_Jump`, made IN PLACE by `meshy_prep.py` (`IN_PLACE`: the hips'
   forward travel is cancelled, their rise kept); the giant plays it when a big stone lies on his path, `FGiantJump`)
@@ -91,12 +104,16 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   per-bone edits, no AnimBP); outline = follower mesh with `M_SkinOutline`; hitboxes = physics asset. Without the
   assets the creatures fall back to the primitive bodies below.
 - **Fighter ally** (the Meshy one; `Ally/FighterRules.h` plain C++ + tests, `AAllyFighter`; a second ally next to
-  the primitive soldier below): from day 3 (`FighterRules::FirstDay` = `SpawnRules::AllyFirstDay`; the user moved him from day 2) a fresh one each day on the grass across the
+  the primitive soldier below): on level 4 ONLY (`FighterRules::Level` = `LevelPlans::FighterLevel`), gone after it, on the grass across the
   lake (`FighterRules::SpawnXY`), comes over to the player (lake route like the
-  creatures), 1020 health; shotgun (9 pellets, 1 shot/s, tracers, spatial shot sound) at the nearest enemy he can
+  creatures), 1020 health; shotgun (9 pellets, 1 shot/s, only 58 shells in all, then axe only; tracers, spatial shot sound) at the nearest enemy he can
   see, an AXE (on his back otherwise; Meshy "Attack" clip + chop) within 2.4 m. Tagged `Friendly::Tag` (green
   crosshair); the player's shots / blasts never hurt him (`IsFromEnemy`: only enemies, their spears and arrows do).
-  Enemies go for whoever is nearer, player or fighter (`AEnemyBase::GetTarget`; they ignore the soldier). Green health bar "ALLY N" over his head.
+  Enemies go for whoever is nearer, player, fighter or gunner (`AEnemyBase::GetTarget`; they ignore the soldier). Green health bar "ALLY N" over his head.
+- **Machine gunner ally** (`Ally/AllyGunner`, rules `Ally/GunnerRules.h` + tests; Meshy model `Gunner`, primitive
+  machine gun + knife): only in BIG waves (comes behind the player, leaves when the wave ends). Covers the player's
+  BACK: shoots the nearest visible enemy behind the player, the front only if none is behind (`PickTarget`); bursts
+  (14 per bullet), a knife stab or a kick (alternating) up close. 900 health, friendly tag, only enemies hurt him.
 - Melee hits need a clear reach (`AEnemyBase::HurtPlayer` -> `HasClearReach`: 2 visibility traces), so stabs / clubs /
   claws never hurt through house walls, floors, trees or rocks; thrown spears and arrows are stopped by collision.
 - **Other enemies** (`AEnemyBase`: health, headshots, hitboxes, outlines, lake route; brains in `Enemy/EnemyBrains`):
@@ -108,11 +125,14 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   body lowered to the lower foot when the capsule rides up on a stone, the other knee bent up onto it);
   giant snake (`ASnakeEnemy`, random 4-9 m long, body segments follow the head's path, rears and lunges to bite).
   100 € per kill (`Game/Rewards.h`; money is euros everywhere; a yellow "+100 €" rises over each kill, `Rewards::FKillPopup`). Menu lists the last 3 features; the newest in red, twice as big; left of the buttons the APK size on the phone (`FBuildInfo::InstallSizeBytes`, red, twice the newest feature; hidden on desktop), right of them the codes list (white, red outline; each code with its explanation under it, both 0.9 scale).
-- **Weapons** (`Player/Weapons.h`, plain C++ + tests): carry 4. A new game starts with NONE (`FArsenal::Empty`): the
-  only free ones are a PISTOL and a SNIPER rifle (scope) lying near the spawn (never sold in the shop); everything
-  else costs 2000 € in the shop (`Shop::WeaponPrice`: SHOCK electricity gun = wide cone zapping every creature in it,
-  shotgun, knife, red BLASTER (explosive, knocks the shooter ~5 m back / up when aiming down), wall gun, C4, both
-  grenades, LASER gun (`EWeapon::Laser`, 240 damage, red beam `AShotEffects::FireLaser`, the old cartoon "pew")).
+- **Weapons** (`Player/Weapons.h`, plain C++ + tests): carry 4. A new game starts with only the KNIFE
+  (`FArsenal::Starting`); a SHOTGUN and a SNIPER rifle (scope) lie near the spawn (level 1); picked up they come with
+  ONE magazine (`PickupRules::GivesOneMagazine`; both max 120 rounds), more magazines in the shop (pistol 50 €,
+  shotgun / sniper 100 €, `Shop::MagazinePrice`). Shop prices: PISTOL 4000 €, every other weapon 12000 €
+  (`Shop::WeaponPrice`): MACHINE GUN (`EWeapon::MachineGun`, 60-round belt, automatic while FIRE is held), SHOCK
+  electricity gun = wide cone zapping every creature in it, shotgun, sniper, knife, red BLASTER (explosive, knocks
+  the shooter ~5 m back / up when aiming down), wall gun, C4, both grenades, rocket launcher, dynamite, LASER gun
+  (`EWeapon::Laser`, 240 damage, red beam `AShotEffects::FireLaser`, the old cartoon "pew").
   Shop BUY rows shrink to fit 6 per column. Saves mark empty slots 255 (`FLakeSaveEntry::IsSlotFilled`: older saves
   used the weapon count of their day, so adding a weapon at the end of `EWeapon` stays safe). On the ground: walk up -> big TAKE button -> into a free slot, else it replaces the weapon in hand, the
   old one is left there (`AWeaponPickup`; each always shines a column of light topped by a round sign with a black
@@ -134,31 +154,35 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   `tools/build-music.sh` -> `/Game/Audio` (in `DirectoriesToAlwaysCook`); loops in menu, game and pause (`AGameAudio`).
 - **Shop** (`Game/Shop.h`): UPGRADE (per weapon kind: damage, reload speed, firing speed, total bullets; each level +10%
   of the current value, costs 400, 440, 484...; reload / firing speed max level 5, damage / bullets unlimited), SELL
-  (half the value + half the upgrade spend; never the last weapon; the slot empties), BUY (two columns: the 2000 € weapons above, rocket
-  launcher 5000 €, dynamite 1000 €, into a free slot; buying one carried refills it; an empty hand takes it). Sounds: coins
+  (half the value + half the upgrade spend; never the last weapon; the slot empties), BUY (two columns: the weapons above,
+  into a free slot; buying one carried refills it; an empty hand takes it; under them HIRE the SOLDIER 30000 €), magazines
+  in the UPGRADE tab. Sounds: coins
   (sell), bag of gold pouring (buy), clank + sparkle (upgrade). Every weapon carries ~240 bullets in all (mag / reserve).
 - **Save / load / codes** (`Game/LakeSave.h`, one USaveGame slot "LakeSaves", newest 6): SAVE asks for a name (on-screen
   keyboard, real keyboard too) and keeps day, health, euros, kills, weapons + ammo + upgrades; LOAD restarts that
-  day at the spawn. CODES (`Codes::Parse`, case/spaces ignored): invincibility10 (toggle, 10 min), skipTime5 /
-  skipTime8, addHealth10<N> (+N health and max health for 10 min), moneyadd10000 (+10000 €), skipLevel<N> / skipDay<N> (whole N > 0:
+  day at the spawn. CODES (`Codes::Parse`, case/spaces ignored): invincibility10 (toggle, 10 min), skipTime5 / skipTime8 (the sun jumps on),
+  addHealth10<N> (+N health and max health for 10 min), moneyadd10000 (+10000 €), skipLevel<N> / skipDay<N> (whole N > 0:
   level + N starts at once like NEXT DAY, `ALakeGameMode::GoToDay`).
-- **Ally** (`Player/AllySoldier`, rules `Player/AllyRules.h`): from day 3 on a soldier (primitives: blue uniform, green
-  helmet, sniper-rifle model, green diamond overhead, tag `Friendly::Tag` -> green crosshair) is placed next to the
-  player each day; follows 2.5 m behind-right (round the lake, jumps to the player when 60 m+ behind or in the water),
-  shoots the nearest visible enemy within 45 m (34 per shot, every 0.45 s). Enemies ignore him, nothing hurts him.
+- **Soldier ally** (`Player/AllySoldier`, rules `Player/AllyRules.h` + tests): BOUGHT in the shop (30000 €,
+  `AllyRules::HirePrice`) for the next level only (in the start shop: level 1); never comes on his own. Primitives:
+  blue uniform, green helmet, sniper-rifle model; follows 2.5 m behind-right, shoots the nearest visible enemy within
+  45 m (34 per shot, every 0.45 s). The player can hurt / kill him (600 health; no friendly-fire guard). If he SEES the
+  player hit an enemy with a stronger weapon (one trigger pull > 34, `FArsenal::ShotDamage`), he turns
+  (`FBetrayal`): no longer friendly (crosshair not green), and after 20 s without the player looking at him he shoots
+  the player dead ("Shot by your own soldier").
 - **Explosives** (`Player/Explosives.h`, `AExplosive`): ROCKET launcher (6 rockets, 1 per reload, 8000 blast), C4 (10,
   sticks where it lands, even on a creature; DETONATE button / F sets off all), GRENADE and LONG GRENADE (10 each,
   bounce, fuse), DYNAMITE (8). All bought in the shop. Your own blasts never
   hurt you. Blast damage (`AExplosive::Blast`) goes by the distance to the nearest part of each creature's body, NO line-of-sight test
   (the engine's radial damage did nothing from a C4 lying on the bumpy ground); C4 reaches 14 m. Every blast flings burning
-  shrapnel out to its radius, each piece leaving a "- - - -" line (`AShotEffects::SpawnShrapnel`). Red "\/" arrows round the crosshair show where hits come from. All weapon models are shown 2x
+  shrapnel out to its radius, each piece leaving a "- - - -" line (`AShotEffects::SpawnShrapnel`). Red crescents round the crosshair (thick in the middle, an arrow-head pointing out, turning with the view) show where hits come from. All weapon models are shown 2x
   (`WeaponModels::DisplayScale`); bullets leave a "- - - -" line that lingers ~0.7 s.
 - **Pause + settings**: || button top-left (Esc/P) -> CONTINUE / SAVE / LOAD / CODES / SETTINGS / EXIT (main menu).
   SETTINGS (main or pause menu): sounds on/off + volume, music on/off + volume, look sensitivity 0.2-3.0
   (`FGameSettings`, saved in GameUserSettings.ini).
 - Controls: floating left stick, drag to look (a finger slot reused by another finger within one frame restarts the
   touch, `AFPSPlayerController::InputTouch`; a look step > 35% of the screen height in one frame is ignored), FIRE (drag also aims) / JUMP / R / SWAP / AIM buttons, RUN above the
-  stick, TAKE when near a weapon; SWAP skips empty slots (`FArsenal::NextCarriedSlot`); WASD+mouse (Shift run, Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
+  stick, 180° (turn round, left edge; T key / right stick click), TAKE when near a weapon; SWAP skips empty slots (`FArsenal::NextCarriedSlot`); WASD+mouse (Shift run, Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
   Quaternius "Stylized Nature MegaKit" (CC0, `SourceArt/ThirdParty/quaternius/*.glb` in LFS -> `tools/art/thirdparty_trees.py`:
   one mesh per tree, 512 px textures, LODs on import; leafy + pink blossom on the meadow, pines in front of the forest).
 

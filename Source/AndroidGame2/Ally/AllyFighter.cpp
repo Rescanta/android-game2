@@ -321,6 +321,7 @@ void AAllyFighter::Tick(float DeltaSeconds)
 	In.bHasEnemy = Target != nullptr;
 	In.DistanceToEnemy = Target ? FVector::Dist(Target->GetActorLocation(), GetActorLocation()) - Target->GetCapsuleComponent()->GetScaledCapsuleRadius() : 0.f;
 	In.bEnemyVisible = bEnemyVisible;
+	In.bHasAmmo = Shells > 0;
 	const FFighterBrain::FOutput Out = Brain.Update(DeltaSeconds, In);
 
 	UCharacterMovementComponent* Move = GetCharacterMovement();
@@ -370,10 +371,11 @@ FVector AAllyFighter::MuzzleLocation() const
 void AAllyFighter::FireShotgun()
 {
 	const AEnemyBase* Target = Enemy.Get();
-	if (!Target)
+	if (!Target || Shells <= 0)
 	{
 		return;
 	}
+	--Shells;
 	const FVector Start = MuzzleLocation();
 	const FVector Aim = (Target->GetAimPoint() - Start).GetSafeNormal();
 	AShotEffects* Fx = AShotEffects::Get(GetWorld());
@@ -424,15 +426,17 @@ void AAllyFighter::Animate(float DeltaSeconds, float Speed)
 	// Gear: shotgun in the fist (axe on his back), the axe instead while swinging; pointed by the actor's facing.
 	if (GunPivot && AxePivot && BackAxe)
 	{
-		const bool bShowGun = !IsDead() && !bSwing;
+		const bool bShowGun = !IsDead() && !bSwing && Shells > 0;
 		if (GunPivot->IsVisible() != bShowGun)
 		{
 			GunPivot->SetVisibility(bShowGun, true);
 		}
-		if (AxePivot->IsVisible() != bSwing)
+		// Out of shells: the axe stays in his hand.
+		const bool bAxeOut = !IsDead() && (bSwing || Shells <= 0);
+		if (AxePivot->IsVisible() != bAxeOut)
 		{
-			AxePivot->SetVisibility(bSwing, true);
-			BackAxe->SetVisibility(!bSwing, true);
+			AxePivot->SetVisibility(bAxeOut, true);
+			BackAxe->SetVisibility(!bAxeOut, true);
 		}
 		const FRotator Facing = GetActorRotation();
 		float GunPitch = 0.f;

@@ -19,23 +19,13 @@ bool FDayClockTest::RunTest(const FString& Parameters)
 {
 	FDayClock C;
 	TestEqual(TEXT("Level 1 first"), C.Day, 1);
-	TestEqual(TEXT("Level 1 is 7 minutes"), FDayClock::Format(C.TimeLeft), FString(TEXT("7:00")));
-	TestEqual(TEXT("Level 3: still 7 minutes"), FDayClock::LengthOf(3), 420.f);
-	TestEqual(TEXT("Level 4: 10 minutes"), FDayClock::LengthOf(4), 600.f);
-	TestEqual(TEXT("Level 50: still 10 minutes"), FDayClock::LengthOf(50), 600.f);
-	TestFalse(TEXT("Not the final phase yet"), C.IsFinalPhase());
-	TestFalse(TEXT("Ticking"), C.Tick(301.f));
-	TestTrue(TEXT("2 minutes left: final phase (no more spawns)"), C.IsFinalPhase());
-	TestEqual(TEXT("Shown as 1:59"), FDayClock::Format(C.TimeLeft), FString(TEXT("1:59")));
-	TestTrue(TEXT("Runs out once"), C.Tick(200.f));
-	TestFalse(TEXT("...only once"), C.Tick(1.f));
+	C.Tick(210.f);
+	TestEqual(TEXT("No timer: it only counts the time played"), C.Elapsed(), 210.f);
 	C.StartDay(4);
-	TestTrue(TEXT("Level 4 starts full (10 min)"), C.Day == 4 && C.TimeLeft == 600.f && C.Progress() == 0.f);
+	TestTrue(TEXT("A new level starts from 0"), C.Day == 4 && C.Elapsed() == 0.f);
 	C.Skip(300.f);
-	TestEqual(TEXT("skipTime5 skips 5 minutes"), C.TimeLeft, 300.f);
-	C.Skip(480.f);
-	TestTrue(TEXT("Skipping never passes the end (the end check still runs)"), C.TimeLeft > 0.f && C.TimeLeft < 0.1f);
-	TestTrue(TEXT("...and the next tick ends the day"), C.Tick(0.05f));
+	TestEqual(TEXT("skipTime5 moves the clock 5 minutes on"), C.Elapsed(), 300.f);
+	TestEqual(TEXT("Format"), FDayClock::Format(119.f), FString(TEXT("1:59")));
 
 	// The sun stands still in a level: one of 8 stages per level, in the user's order, then round again.
 	using namespace DayRules;
@@ -127,7 +117,8 @@ bool FAmmoTest::RunTest(const FString& Parameters)
 	A.SelectSlot(1);
 	A.State().Reserve = 0;
 	A.RefillGuns();
-	TestEqual(TEXT("A new day refills the guns"), A.StateOfSlot(0).TotalAmmo(), 240);
+	TestEqual(TEXT("A new level refills the guns"), A.StateOfSlot(1).TotalAmmo(), FWeaponSpec::Get(EWeapon::Shock).TotalAmmo);
+	TestEqual(TEXT("...but not the pistol (its magazines are bought)"), A.StateOfSlot(0).TotalAmmo(), A.StateOfSlot(0).Ammo + 3);
 	A.SetSlot(2, EWeapon::Rocket);
 	A.SetSlotState(2, [&] { FRifleState S = A.StateOfSlot(2); S.Ammo = 0; S.Reserve = 1; return S; }());
 	A.RefillGuns();
@@ -188,52 +179,45 @@ bool FShopTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Hand moved to the knife"), A.GetCurrent() == EWeapon::Knife);
 	TestTrue(TEXT("Selling reset the pistol's upgrades"), A.GetUpgrades(EWeapon::Pistol).IsZero());
 
-	// Buying: rocket launcher 5000, dynamite 1000, every other weapon 2000, into a free slot.
-	TestEqual(TEXT("Rocket costs 5000"), Shop::BuyPrice(EWeapon::Rocket), 5000);
-	TestEqual(TEXT("Dynamite costs 1000"), Shop::BuyPrice(EWeapon::Dynamite), 1000);
-	for (const EWeapon W : { EWeapon::Shock, EWeapon::Shotgun, EWeapon::Knife, EWeapon::Blaster, EWeapon::WallGun, EWeapon::C4, EWeapon::Grenade, EWeapon::LongGrenade })
+	// Buying: the pistol 4000, every other weapon 12000, into a free slot.
+	for (const EWeapon W : { EWeapon::Shock, EWeapon::Shotgun, EWeapon::Knife, EWeapon::Blaster, EWeapon::WallGun, EWeapon::C4, EWeapon::Grenade,
+		EWeapon::LongGrenade, EWeapon::Rocket, EWeapon::Dynamite, EWeapon::Sniper, EWeapon::Laser, EWeapon::MachineGun })
 	{
-		TestEqual(TEXT("Formerly free weapons cost 2000"), Shop::BuyPrice(W), 2000);
+		TestEqual(TEXT("Weapons cost 12000"), Shop::BuyPrice(W), 12000);
 		TestTrue(TEXT("... and are in the shop"), Shop::BuyList().Contains(W));
 	}
-	TestEqual(TEXT("Pistol not for sale"), Shop::BuyPrice(EWeapon::Pistol), 0);
-	TestEqual(TEXT("Sniper not for sale"), Shop::BuyPrice(EWeapon::Sniper), 0);
-	TestFalse(TEXT("Neither is listed"), Shop::BuyList().Contains(EWeapon::Pistol) || Shop::BuyList().Contains(EWeapon::Sniper));
-	Money = 4999;
+	TestEqual(TEXT("Pistol 4000"), Shop::BuyPrice(EWeapon::Pistol), 4000);
+	Money = 11999;
 	int32 Slot = INDEX_NONE;
 	TestTrue(TEXT("Can't afford the rocket"), Shop::Buy(A, EWeapon::Rocket, Money, Slot) == Shop::EResult::NotEnoughMoney);
-	Money = 7000;
+	Money = 14000;
 	TestTrue(TEXT("Buy the rocket"), Shop::Buy(A, EWeapon::Rocket, Money, Slot) == Shop::EResult::Ok);
-	TestEqual(TEXT("Paid 5000"), Money, 2000);
+	TestEqual(TEXT("Paid 12000"), Money, 2000);
 	TestTrue(TEXT("In the first free slot, with 6 rockets"), Slot == 0 && A.GetWeaponInSlot(0) == EWeapon::Rocket && A.StateOfSlot(0).TotalAmmo() == 6);
-	Money = 10000;
+	Money = 100000;
 	Shop::Buy(A, EWeapon::Dynamite, Money, Slot);
 	Shop::Buy(A, EWeapon::Grenade, Money, Slot);
 	TestTrue(TEXT("All slots full"), A.FirstEmptySlot() == INDEX_NONE);
-	Money = 5000;
 	TestTrue(TEXT("No room for more"), Shop::Buy(A, EWeapon::LongGrenade, Money, Slot) == Shop::EResult::NoFreeSlot);
 	TestTrue(TEXT("Buying one already carried refills it"), Shop::Buy(A, EWeapon::Grenade, Money, Slot) == Shop::EResult::Ok && Slot == 2);
 
-	// New game: empty hands, 5000 euros = two weapons, plus the free pistol and sniper rifle from the ground = 4 slots.
-	FArsenal New = FArsenal::Empty();
-	TestEqual(TEXT("New game carries nothing"), New.NumCarried(), 0);
-	TestTrue(TEXT("Nothing in hand"), New.GetCurrent() == NoWeapon);
+	// New game: only the knife and 5000 euros (the pistol, 4000, is all that is affordable); shotgun and sniper rifle
+	// lie on the ground.
+	FArsenal New = FArsenal::Starting();
+	TestTrue(TEXT("New game carries the knife"), New.NumCarried() == 1 && New.GetCurrent() == EWeapon::Knife);
 	Money = Shop::StartingEuros;
 	TestEqual(TEXT("Starts with 5000"), Money, 5000);
-	New.SelectSlot(0);
-	TestTrue(TEXT("Buy a shotgun"), Shop::Buy(New, EWeapon::Shotgun, Money, Slot) == Shop::EResult::Ok && Slot == 0);
-	TestTrue(TEXT("It goes into the empty hand"), New.GetCurrent() == EWeapon::Shotgun);
-	TestTrue(TEXT("Buy a blaster"), Shop::Buy(New, EWeapon::Blaster, Money, Slot) == Shop::EResult::Ok && Slot == 1);
-	TestTrue(TEXT("Hand stays on the shotgun"), New.GetCurrent() == EWeapon::Shotgun);
+	TestTrue(TEXT("Buy the pistol"), Shop::Buy(New, EWeapon::Pistol, Money, Slot) == Shop::EResult::Ok && Slot == 1);
+	TestTrue(TEXT("Hand stays on the knife"), New.GetCurrent() == EWeapon::Knife);
 	TestEqual(TEXT("1000 left"), Money, 1000);
-	TestTrue(TEXT("Can't afford a third"), Shop::Buy(New, EWeapon::Knife, Money, Slot) == Shop::EResult::NotEnoughMoney);
-	TestEqual(TEXT("Two slots left for the pistol and sniper"), FArsenal::MaxWeapons - New.NumCarried(), 2);
+	TestTrue(TEXT("Can't afford another"), Shop::Buy(New, EWeapon::Shotgun, Money, Slot) == Shop::EResult::NotEnoughMoney);
+	TestEqual(TEXT("Two slots left for the shotgun and sniper"), FArsenal::MaxWeapons - New.NumCarried(), 2);
 	// SWAP with slots 3 and 4 still empty: 1 -> 2 -> back to 1 (it used to get stuck on the empty slot 3).
 	TestEqual(TEXT("Swap from slot 1 goes to slot 2"), New.NextCarriedSlot(), 1);
 	New.SelectSlot(New.NextCarriedSlot());
 	TestEqual(TEXT("Swap again skips the empty slots back to 1"), New.NextCarriedSlot(), 0);
 	New.SelectSlot(New.NextCarriedSlot());
-	TestTrue(TEXT("Back on the shotgun"), New.GetCurrent() == EWeapon::Shotgun);
+	TestTrue(TEXT("Back on the knife"), New.GetCurrent() == EWeapon::Knife);
 	return true;
 }
 
@@ -359,8 +343,6 @@ bool FDaySpawnsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("day 4: + giants"), Kinds(4), FString(TEXT("Spear creature,Snake,Giant,Flyer")));
 	TestEqual(TEXT("day 5: giants, flyers, snakes"), Kinds(5), FString(TEXT("Snake,Giant,Flyer")));
 	TestEqual(TEXT("day 6: everything"), Kinds(6), FString(TEXT("Spear creature,Archer,Snake,Giant,Flyer")));
-	TestFalse(TEXT("no ally on day 2"), AllyOn(2));
-	TestTrue(TEXT("ally from day 3"), AllyOn(3) && AllyOn(9));
 
 	TestEqual(TEXT("day 1: no flyers at all"), InitialCount(EEnemyKind::Flyer, 1), 0);
 	TestEqual(TEXT("day 1: no flyer spawns"), GroupToSpawn(EEnemyKind::Flyer, 1, 0), 0);

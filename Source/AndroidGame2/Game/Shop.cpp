@@ -73,12 +73,7 @@ FString Shop::UpgradeValueText(EWeapon Weapon, EUpgrade Upgrade, const FWeaponUp
 
 int32 Shop::BaseValue(EWeapon Weapon)
 {
-	switch (Weapon)
-	{
-	case EWeapon::Pistol: return 200;  // found on the ground, never sold in the shop
-	case EWeapon::Sniper: return 1500; // ditto
-	default: return BuyPrice(Weapon);
-	}
+	return BuyPrice(Weapon);
 }
 
 int32 Shop::SellPrice(EWeapon Weapon, const FWeaponUpgrades& Levels)
@@ -100,8 +95,9 @@ int32 Shop::SellPrice(EWeapon Weapon, const FWeaponUpgrades& Levels)
 
 const TArray<EWeapon>& Shop::BuyList()
 {
-	static const TArray<EWeapon> List = { EWeapon::Shock, EWeapon::Shotgun, EWeapon::Knife, EWeapon::Blaster, EWeapon::WallGun,
-		EWeapon::Laser, EWeapon::C4, EWeapon::Grenade, EWeapon::LongGrenade, EWeapon::Rocket, EWeapon::Dynamite };
+	static const TArray<EWeapon> List = { EWeapon::Pistol, EWeapon::Shotgun, EWeapon::Sniper, EWeapon::MachineGun, EWeapon::Shock,
+		EWeapon::Laser, EWeapon::Blaster, EWeapon::WallGun, EWeapon::Knife, EWeapon::C4, EWeapon::Grenade, EWeapon::LongGrenade,
+		EWeapon::Rocket, EWeapon::Dynamite };
 	return List;
 }
 
@@ -109,14 +105,42 @@ int32 Shop::BuyPrice(EWeapon Weapon)
 {
 	switch (Weapon)
 	{
-	case EWeapon::Pistol:
-	case EWeapon::Sniper:
-	case NoWeapon:
-		return 0; // the pistol and sniper rifle lie on the ground at the start, they can't be bought
-	case EWeapon::Rocket: return 5000;
-	case EWeapon::Dynamite: return 1000;
+	case NoWeapon: return 0;
+	case EWeapon::Pistol: return PistolPrice;
 	default: return WeaponPrice;
 	}
+}
+
+int32 Shop::MagazinePrice(EWeapon Weapon)
+{
+	switch (Weapon)
+	{
+	case EWeapon::Pistol: return 50;
+	case EWeapon::Shotgun: return 100;
+	case EWeapon::Sniper: return 100;
+	default: return 0;
+	}
+}
+
+Shop::EResult Shop::BuyMagazine(FArsenal& Arsenal, int32 Slot, int32& Money)
+{
+	const int32 Price = MagazinePrice(Arsenal.GetWeaponInSlot(Slot));
+	if (Price <= 0)
+	{
+		return EResult::NotAvailable;
+	}
+	const FRifleState& S = Arsenal.StateOfSlot(Slot);
+	if (S.TotalAmmo() >= S.MaxTotal)
+	{
+		return EResult::Maxed;
+	}
+	if (Money < Price)
+	{
+		return EResult::NotEnoughMoney;
+	}
+	Money -= Price;
+	Arsenal.AddMagazine(Slot);
+	return EResult::Ok;
 }
 
 const TCHAR* Shop::ResultText(EResult Result)
@@ -125,7 +149,7 @@ const TCHAR* Shop::ResultText(EResult Result)
 	{
 	case EResult::Ok: return TEXT("");
 	case EResult::NotEnoughMoney: return TEXT("Not enough money");
-	case EResult::Maxed: return TEXT("Already at the top level");
+	case EResult::Maxed: return TEXT("Already full");
 	case EResult::NotAvailable: return TEXT("Not available");
 	case EResult::NoFreeSlot: return TEXT("No free slot: sell a weapon first");
 	case EResult::LastWeapon: return TEXT("Can't sell your last weapon");

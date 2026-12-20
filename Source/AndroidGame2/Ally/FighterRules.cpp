@@ -51,7 +51,7 @@ FFighterBrain::FOutput FFighterBrain::Update(float DeltaSeconds, const FInput& I
 		Out.bFaceEnemy = true;
 		return Out;
 	}
-	if (In.bHasEnemy && In.bEnemyVisible && In.DistanceToEnemy <= ShotgunRange)
+	if (In.bHasEnemy && In.bEnemyVisible && In.DistanceToEnemy <= ShotgunRange && In.bHasAmmo)
 	{
 		State = EState::Fight;
 		Out.bFaceEnemy = true;
