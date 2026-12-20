@@ -294,17 +294,31 @@ void AAllyGunner::Sense()
 	const FVector2D PlayerXY(Player->GetActorLocation());
 	const FVector2D PlayerFwd(Player->GetControlRotation().Vector());
 	Spot = GunnerRules::CoverSpot(PlayerXY, PlayerFwd.IsNearlyZero() ? FVector2D(Player->GetActorForwardVector()) : PlayerFwd);
-	// Route round the lake to the spot.
+	// Route round the lake to the spot (or stay safely inside the castle battlements).
 	Waypoint = Spot;
 	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 	{
 		const FVector2D Origin(Lake->GetActorLocation());
-		Waypoint = Origin + EnemyNav::NextWaypoint(Lake->GetTerrain(), (FVector2D(GetActorLocation()) - Origin) / 100.f, (Spot - Origin) / 100.f) * 100.f;
+		if (Lake->IsCastle())
+		{
+			const FVector2D LocalM = (Spot - Origin) / 100.f;
+			Spot = Origin + FVector2D(FMath::Clamp(LocalM.X, -25.f, 30.5f), FMath::Clamp(LocalM.Y, -26.f, 26.f)) * 100.f;
+			Waypoint = Spot;
+		}
+		else
+		{
+			Waypoint = Origin + EnemyNav::NextWaypoint(Lake->GetTerrain(), (FVector2D(GetActorLocation()) - Origin) / 100.f, (Spot - Origin) / 100.f) * 100.f;
+		}
 	}
 	// Who to shoot: behind the player first.
 	const FVector Eye = GetActorLocation() + FVector(0, 0, 60.f);
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(GunnerSight), false, this);
 	Params.AddIgnoredActor(Player);
+	if (AAllyFighter* F = AAllyFighter::Find(GetWorld()))
+	{
+		Params.AddIgnoredActor(F);
+	}
+	const float MaxRange = bCastleAlly ? 8500.f : GunnerRules::RangeCm;
 	TArray<AEnemyBase*> Candidates;
 	TArray<GunnerRules::FSeen> Seen;
 	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
@@ -316,8 +330,9 @@ void AAllyGunner::Sense()
 		}
 		GunnerRules::FSeen S;
 		S.XY = FVector2D(E->GetActorLocation());
-		S.Distance = FVector::Dist(Eye, E->GetAimPoint());
-		if (S.Distance <= GunnerRules::RangeCm)
+		const float RealDist = FVector::Dist(Eye, E->GetAimPoint());
+		S.Distance = bCastleAlly ? FMath::Min(RealDist, GunnerRules::RangeCm) : RealDist;
+		if (RealDist <= MaxRange)
 		{
 			FHitResult Hit;
 			S.bVisible = !GetWorld()->LineTraceSingleByChannel(Hit, Eye, E->GetAimPoint(), ECC_Visibility, Params) || Hit.GetActor() == E;
@@ -336,12 +351,19 @@ void AAllyGunner::CatchUp(const FVector2D& To)
 	{
 		return;
 	}
-	const float GroundZ = Lake->GetGroundZ(To);
+	FVector2D SafeTo = To;
+	if (Lake->IsCastle())
+	{
+		const FVector2D Origin(Lake->GetActorLocation());
+		const FVector2D LocalM = (To - Origin) / 100.f;
+		SafeTo = Origin + FVector2D(FMath::Clamp(LocalM.X, -25.f, 30.5f), FMath::Clamp(LocalM.Y, -26.f, 26.f)) * 100.f;
+	}
+	const float GroundZ = Lake->GetGroundZ(SafeTo);
 	if (GroundZ < Lake->GetWaterZ())
 	{
 		return; // that spot is in the lake: wait for a dry one
 	}
-	SetActorLocation(FVector(To.X, To.Y, GroundZ + GunnerRules::HeightCm * 0.5f + 20.f), false, nullptr, ETeleportType::TeleportPhysics);
+	SetActorLocation(FVector(SafeTo.X, SafeTo.Y, GroundZ + GunnerRules::HeightCm * 0.5f + 20.f), false, nullptr, ETeleportType::TeleportPhysics);
 	GetCharacterMovement()->Velocity = FVector::ZeroVector;
 }
 
@@ -435,11 +457,15 @@ void AAllyGunner::Fire()
 	}
 	const FVector Start = MuzzleLocation();
 	const FVector Dir = FMath::VRandCone((Enemy->GetAimPoint() - Start).GetSafeNormal(), FMath::DegreesToRadians(GunnerRules::SpreadDegrees));
-	const FVector End = Start + Dir * GunnerRules::RangeCm;
+	const FVector End = Start + Dir * (bCastleAlly ? 9000.f : GunnerRules::RangeCm);
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(GunnerShot), true, this);
 	if (APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
 	{
 		Params.AddIgnoredActor(Player); // never in the way of his own side
+	}
+	if (AAllyFighter* F = AAllyFighter::Find(GetWorld()))
+	{
+		Params.AddIgnoredActor(F);
 	}
 	FHitResult Hit;
 	const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);

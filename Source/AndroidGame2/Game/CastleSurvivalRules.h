@@ -1,0 +1,127 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Enemy/EnemyBrains.h"
+#include "Player/Weapons.h"
+
+/**
+ * Pure-C++ gameplay rules for CASTLE SURVIVAL (no engine objects, unit tested):
+ *  - Only flying creatures approach over the North 3D mountains, spread randomly from left to right.
+ *  - Wave sizes: 3, 5, 6, 7, 8, and then always 8.
+ *  - Prep time: 45 s before wave 1; subsequent waves spawn immediately on clear, or after 40 s if <= 3 enemies remain.
+ *  - Once waves are 8 (wave 5 base, scaling from wave 6 onward): +10% HP and +1% damage (min +1) each wave.
+ *  - Two flyer sizes mixed randomly: small-winged (weaker/less durable) and big-winged (2x wings, ~20% more damage,
+ *    stronger/more durable, improved multi-bone wingbeat animation).
+ *  - All 14 weapons laid out on the courtyard floor (each pickup grants full level-0 ammo); no shop.
+ *  - Two separate records: BestCastleKills (player kills only) and BestCastleWave.
+ */
+namespace CastleSurvivalRules
+{
+	/** Seconds of preparation before Wave 1 arrives (pick up weapons, take position). */
+	constexpr float FirstWaveDelay = 45.f;
+	/** If a wave is not cleared within this many seconds AND <= EarlyNextWaveMaxRemaining remain, start next wave. */
+	constexpr float EarlyNextWaveSeconds = 40.f;
+	constexpr int32 EarlyNextWaveMaxRemaining = 3;
+
+	/** Wing scale multiplier for normal vs big-winged flyers. */
+	constexpr float SmallWingScale = 1.0f;
+	constexpr float BigWingScale = 2.0f;
+
+	/** Base stats (waves 1..5): 2.5x normal health so wave scaling ramps hard early; big-winged flyers deal +20% damage (18 vs 15). */
+	constexpr float BaseHealthMultiplier = 2.5f;
+	constexpr float SmallBaseHealth = 80.f * BaseHealthMultiplier;  // 200 HP
+	constexpr float BigBaseHealth = 150.f * BaseHealthMultiplier;   // 375 HP
+	constexpr float SmallBaseDamage = 15.f;
+	constexpr float BigBaseDamage = 18.f; // exact +20% over SmallBaseDamage
+	/** Permanent Castle allies share the player's base max health (240 HP). */
+	constexpr float AllyHealth = 240.f;
+
+	/** Independent per-flyer chance to spawn as a big-winged variant (50% mix so waves naturally vary in difficulty). */
+	constexpr float BigWingChance = 0.50f;
+
+	/** Faster cruise speed while crossing the wide valley from the North mountains (cm/s); normal FlySpeed near castle. */
+	constexpr float FarApproachSpeedCmS = 1350.f;
+	constexpr float FarApproachThresholdM = 65.f;
+
+	/** Enemies per wave: 3, 5, 6, 7, 8, 8, 8... */
+	ANDROIDGAME2_API int32 WaveCount(int32 Wave);
+
+	/**
+	 * Scaling step passed into SurvivalRules::HealthScale / Damage:
+	 * Waves 1..4 (3,5,6,7) and Wave 5 (first 8-flyer wave) = step 1 (base stats);
+	 * Wave 6 = step 2 (+10% HP, +1% min +1 dmg), Wave 7 = step 3, etc.
+	 */
+	inline int32 ScaleLevel(int32 Wave) { return FMath::Max(1, Wave - 4); }
+
+	/** Health of a Castle Survival flyer (small-winged or big-winged) at Wave. */
+	ANDROIDGAME2_API float WaveHealth(bool bBigWings, int32 Wave);
+	/** Claw damage of a Castle Survival flyer (small-winged or big-winged) at Wave. */
+	ANDROIDGAME2_API float WaveDamage(bool bBigWings, int32 Wave);
+
+	/**
+	 * True when the next wave should start right now:
+	 *  - CurrentWave == 0: after FirstWaveDelay (45 s).
+	 *  - CurrentWave >= 1: immediately when Remaining == 0, OR when WaveElapsed >= 40 s and Remaining <= 3.
+	 */
+	ANDROIDGAME2_API bool ShouldStartNextWave(int32 CurrentWave, float PrepElapsed, float WaveElapsed, int32 Remaining);
+
+	/**
+	 * Minimum flight floor Z (metres) as a function of North coordinate X (metres):
+	 * keeps incoming flyers soaring OVER the North 3D mountain peaks (X >= 225 m -> 36 m),
+	 * gliding smoothly across the alpine valley down toward the castle Sky-Terrace (TerraceZ = 2 m).
+	 */
+	ANDROIDGAME2_API float MountainApproachFloorZ(float XMetres);
+
+	/** One flying creature scheduled to arrive over the North mountains. */
+	struct ANDROIDGAME2_API FCastleFlyerSpawn
+	{
+		FVector PositionM = FVector::ZeroVector; // start position behind/over the North 3D mountains (metres)
+		bool bBigWings = false;
+		float FlyHeightM = 9.f;
+		bool bClimbsBack = true;
+		float ApproachOffsetY = 0.f;             // lateral lane bias while crossing the valley (metres)
+	};
+
+	/** Generates a full wave of flyers spread randomly left-to-right across the North mountain range. */
+	ANDROIDGAME2_API TArray<FCastleFlyerSpawn> RollWave(int32 Wave, FRandomStream& Rng);
+
+	/** One weapon lying on the castle courtyard floor. */
+	struct ANDROIDGAME2_API FWeaponPedestal
+	{
+		EWeapon Weapon = EWeapon::Pistol;
+		FVector2D XYMetres = FVector2D::ZeroVector;
+	};
+
+	/** All EWeapon::Count (14) weapons neatly laid out in two sunlit courtyard rows, clear of spawn/fountain/gardens. */
+	ANDROIDGAME2_API TArray<FWeaponPedestal> WeaponPedestals();
+
+	/** Starting courtyard positions (metres) for the two permanent allies (Shotgun Fighter & Machine Gunner). */
+	inline FVector2D FighterSpawnXY() { return FVector2D(-11.5f, -2.8f); }
+	inline FVector2D GunnerSpawnXY() { return FVector2D(-11.5f,  2.8f); }
+
+	/**
+	 * Improved multi-bone flight pose for the big-winged flying creature (plain C++, unit tested):
+	 *  - Asymmetric wingbeat: slower sweeping recovery upstroke where elbows & wrists fold cleanly back,
+	 *    followed by a powerful, crisp downstroke at full 2x wingspan extension.
+	 *  - Phase-lagged wave propagation from shoulder -> elbow -> wrist -> outer wing fingers.
+	 *  - Vertical lift heave coupled to the downstroke, aerodynamic pitch & turn banking roll.
+	 */
+	struct ANDROIDGAME2_API FBigWingFlightPose
+	{
+		float ShoulderFlapDeg = 0.f;  // + raises wing tips, - drives them down
+		float ShoulderSweepDeg = 0.f; // + sweeps wings back, - sweeps forward
+		float ShoulderTwistDeg = 0.f; // pronation/supination pitch twist along the wing span
+		float ElbowFoldDeg = 0.f;     // phase-lagged mid-wing fold (Bone_025 / Bone_028)
+		float WristFlexDeg = 0.f;     // phase-lagged outer-wing flex (Bone_024 / Bone_027)
+		float FingerWhipDeg = 0.f;    // trailing wingtip whip (Bone_061/065/069 & Bone_073/077/081)
+		float BodyHeaveCm = 0.f;      // vertical lift oscillation synced to the power stroke
+		float SpinePitchDeg = -22.f;  // aerodynamic body pitch
+		float BodyRollDeg = 0.f;      // banking roll into turns
+		float HipPitchDeg = -28.f;    // tucked trailing legs
+		float KneePitchDeg = -46.f;
+		float FlapRate = 5.6f;        // radians/s for this state (deep majestic beats for huge 2x wings)
+
+		/** Evaluates the articulated pose at cyclic phase PhaseRad (radians). */
+		static FBigWingFlightPose Evaluate(float PhaseRad, FFlyerBrain::EState State, float StateProgress, float BankDeg);
+	};
+}

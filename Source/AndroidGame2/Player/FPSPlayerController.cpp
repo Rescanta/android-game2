@@ -1,4 +1,5 @@
 #include "Player/FPSPlayerController.h"
+#include "Game/SurvivalMaps.h"
 
 #include "Audio/GameAudio.h"
 #include "Game/GameSettings.h"
@@ -342,8 +343,90 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::NewGame:
 		GM->StartNewGame();
 		break;
+	case EMenuButton::SurvivalMaps:
+		HUD->SetScreen(EMenuScreen::SurvivalMaps);
+		break;
 	case EMenuButton::Survival:
-		GM->StartSurvival();
+		HUD->SetScreen(EMenuScreen::None);
+		if (SurvivalMaps::FromIndex(Index) == SurvivalMaps::EMap::Ruins)
+		{
+			GM->StartSurvival2();
+		}
+		else
+		{
+			GM->StartSurvival();
+		}
+		break;
+	case EMenuButton::CastleSurvival:
+		GM->StartCastleSurvival();
+		break;
+	case EMenuButton::TestMode:
+		if (GM->IsTest())
+		{
+			HUD->TestConfig = GM->GetTestConfig();
+		}
+		HUD->SetScreen(EMenuScreen::TestSetup);
+		break;
+	case EMenuButton::TestMinus10:
+		HUD->TestConfig.Adjust(Index, -10);
+		break;
+	case EMenuButton::TestMinus:
+		HUD->TestConfig.Adjust(Index, -1);
+		break;
+	case EMenuButton::TestPlus:
+		HUD->TestConfig.Adjust(Index, 1);
+		break;
+	case EMenuButton::TestPlus10:
+		HUD->TestConfig.Adjust(Index, 10);
+		break;
+	case EMenuButton::TestEditCount:
+		HUD->TestEditIndex = Index;
+		HUD->SetScreen(EMenuScreen::TestCount);
+		break;
+	case EMenuButton::TestClear:
+		HUD->TestConfig.Clear();
+		break;
+	case EMenuButton::TestStart:
+		HUD->SetScreen(EMenuScreen::None);
+		GM->StartTest(HUD->TestConfig);
+		break;
+	case EMenuButton::Info:
+		HUD->SetScreen(EMenuScreen::Info);
+		break;
+	case EMenuButton::InfoTab:
+		HUD->InfoTab = EInfoTab(FMath::Clamp(Index, 0, 2));
+		break;
+	case EMenuButton::InfoLevel:
+		HUD->InfoLevel = Index;
+		HUD->InfoWavesPage = 0;
+		break;
+	case EMenuButton::InfoPrev:
+		if (HUD->InfoTab == EInfoTab::Waves)
+		{
+			HUD->InfoWavesPage = FMath::Max(0, HUD->InfoWavesPage - 1);
+		}
+		else if (HUD->InfoTab == EInfoTab::Survival)
+		{
+			HUD->InfoSurvivalStart = FMath::Max(1, HUD->InfoSurvivalStart - 10);
+		}
+		else
+		{
+			HUD->InfoDpsStartLevel = FMath::Max(0, HUD->InfoDpsStartLevel - 5);
+		}
+		break;
+	case EMenuButton::InfoNext:
+		if (HUD->InfoTab == EInfoTab::Waves)
+		{
+			++HUD->InfoWavesPage;
+		}
+		else if (HUD->InfoTab == EInfoTab::Survival)
+		{
+			HUD->InfoSurvivalStart = FMath::Min(991, HUD->InfoSurvivalStart + 10);
+		}
+		else
+		{
+			HUD->InfoDpsStartLevel = FMath::Min(95, HUD->InfoDpsStartLevel + 5);
+		}
 		break;
 	case EMenuButton::Quit:
 		ConsoleCommand(TEXT("quit"));
@@ -352,6 +435,11 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		HUD->SetScreen(EMenuScreen::Settings);
 		break;
 	case EMenuButton::Back:
+		if (HUD->GetScreen() == EMenuScreen::TestCount)
+		{
+			HUD->SetScreen(EMenuScreen::TestSetup);
+			break;
+		}
 		Settings.Save();
 		HUD->SetScreen(EMenuScreen::None);
 		if (GM->IsInStartShop())
@@ -486,6 +574,14 @@ void AFPSPlayerController::SubmitTyped()
 		HUD->SetScreen(EMenuScreen::None);
 		HUD->SetNotice(bOk ? FString::Printf(TEXT("Saved \"%s\""), Typed.IsEmpty() ? TEXT("game") : *Typed) : FString(TEXT("Could not save")), bOk);
 	}
+	else if (HUD->GetScreen() == EMenuScreen::TestCount)
+	{
+		if (!Typed.IsEmpty())
+		{
+			HUD->TestConfig.Set(HUD->TestEditIndex, FCString::Atoi(*Typed));
+		}
+		HUD->SetScreen(EMenuScreen::TestSetup);
+	}
 	else if (HUD->GetScreen() == EMenuScreen::Codes)
 	{
 		if (Typed.IsEmpty())
@@ -524,7 +620,7 @@ bool AFPSPlayerController::InputKey(const FInputKeyEventArgs& Params)
 		}
 		else if (K == EKeys::Escape)
 		{
-			HUD->SetScreen(EMenuScreen::None);
+			HUD->SetScreen(HUD->GetScreen() == EMenuScreen::TestCount ? EMenuScreen::TestSetup : EMenuScreen::None);
 		}
 		else if (K == EKeys::SpaceBar)
 		{

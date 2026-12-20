@@ -230,11 +230,18 @@ bool AFPSCharacter::TakePickup()
 		return false;
 	}
 	const EWeapon Weapon = P->GetWeapon();
+	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	// In Castle Survival (no shop), every floor weapon grants exact full level-0 ammo.
+	const bool bCastleFullAmmo = GM && GM->IsCastle();
 	if (const int32 Have = Arsenal.FindSlot(Weapon); Have != INDEX_NONE)
 	{
 		// Already carried: its ammo is filled up (one more magazine for those sold by the magazine) and the one on the
 		// ground is used up.
-		if (PickupRules::GivesOneMagazine(Weapon))
+		if (bCastleFullAmmo)
+		{
+			Arsenal.SetSlotState(Have, FRifleState::FromSpec(FWeaponSpec::Get(Weapon)));
+		}
+		else if (PickupRules::GivesOneMagazine(Weapon))
 		{
 			Arsenal.AddMagazine(Have);
 		}
@@ -250,7 +257,11 @@ bool AFPSCharacter::TakePickup()
 	{
 		// A free slot (a weapon was sold): it goes there and into the hand.
 		Arsenal.SetSlot(Free, Weapon);
-		if (PickupRules::GivesOneMagazine(Weapon))
+		if (bCastleFullAmmo)
+		{
+			Arsenal.SetSlotState(Free, FRifleState::FromSpec(FWeaponSpec::Get(Weapon)));
+		}
+		else if (PickupRules::GivesOneMagazine(Weapon))
 		{
 			Arsenal.LoadOneMagazine(Free);
 		}
@@ -261,7 +272,11 @@ bool AFPSCharacter::TakePickup()
 	}
 	// The pick-up replaces the weapon in hand; the old one is left lying in its place.
 	const EWeapon Dropped = Arsenal.TakeWeapon(Weapon);
-	if (PickupRules::GivesOneMagazine(Weapon))
+	if (bCastleFullAmmo)
+	{
+		Arsenal.SetSlotState(Arsenal.GetSlot(), FRifleState::FromSpec(FWeaponSpec::Get(Weapon)));
+	}
+	else if (PickupRules::GivesOneMagazine(Weapon))
 	{
 		Arsenal.LoadOneMagazine(Arsenal.GetSlot());
 	}
@@ -1063,6 +1078,14 @@ void AFPSCharacter::UpdateFootsteps(float DeltaSeconds)
 
 void AFPSCharacter::PlayFootstep()
 {
+	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->IsRuins())
+	{
+		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		{
+			Audio->PlayFootstep(int32(Footsteps::ESurface::Ruins));
+		}
+		return;
+	}
 	// What is underfoot: the ground mesh (grass, or dirt on paths, the shore and the forest floor) or a hard floor.
 	const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	FHitResult Hit;

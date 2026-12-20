@@ -145,6 +145,51 @@ float FGiantBrain::Progress() const
 	}
 }
 
+bool FGiantRoar::Tick(float DeltaSeconds, bool bLineOfSight, float HealthFraction, float RandomUnit01)
+{
+	const float Interval = FMath::Lerp(MinInterval, MaxInterval, FMath::Clamp(RandomUnit01, 0.f, 1.f));
+	if (!bSpotted)
+	{
+		if (!bLineOfSight)
+		{
+			return false;
+		}
+		bSpotted = true;
+		SinceLast = 0.f;
+		NextInterval = Interval;
+		return true;
+	}
+	SinceLast += FMath::Max(DeltaSeconds, 0.f);
+	// Enraged roars as the giant gets worn down (wait for MinGap so roars never overlap).
+	if (SinceLast >= MinGap)
+	{
+		bool bTriggered = false;
+		for (int32 i = 0; i < UE_ARRAY_COUNT(EnrageThresholds); ++i)
+		{
+			const uint8 Bit = uint8(1u << i);
+			if (!(EnrageMask & Bit) && HealthFraction <= EnrageThresholds[i])
+			{
+				EnrageMask |= Bit;
+				bTriggered = true;
+			}
+		}
+		if (bTriggered)
+		{
+			SinceLast = 0.f;
+			NextInterval = Interval;
+			return true;
+		}
+	}
+	// Periodic roar so slow fights have many roars.
+	if (SinceLast >= NextInterval)
+	{
+		SinceLast = 0.f;
+		NextInterval = Interval;
+		return true;
+	}
+	return false;
+}
+
 // ------------------------------------------------------------------ flyer
 
 FFlyerBrain::FOutput FFlyerBrain::Update(float DeltaSeconds, const FEnemySense& In)

@@ -78,6 +78,8 @@ namespace LevelPlans
 	constexpr int32 BigWaveEvery = 3;
 	/** A computed level holds what used to come in a 7-minute level: spawns stopped 2 minutes before its end. */
 	constexpr float SpawnWindowSeconds = 420.f - 120.f;
+	/** The machine gunner joins from the start of level 3 (and is gone at the start of level 4). */
+	constexpr int32 GunnerLevel = 3;
 	/** The old level 3 (now level 4): the fighter ally (58 shotgun shells), waves twice as big ("2x spawn speed"),
 	 *  and one giant. */
 	constexpr int32 FighterLevel = 4;

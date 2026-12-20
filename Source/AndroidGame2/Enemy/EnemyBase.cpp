@@ -13,6 +13,7 @@
 #include "Game/LakeGameMode.h"
 #include "Game/Rewards.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Player/FPSCharacter.h"
@@ -367,6 +368,9 @@ float AEnemyBase::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent
 	{
 		return 0.f;
 	}
+	bLastHitByPlayer = Cast<APlayerController>(EventInstigator) != nullptr
+		|| Cast<AFPSCharacter>(DamageCauser) != nullptr
+		|| (DamageCauser && Cast<AFPSCharacter>(DamageCauser->GetInstigator()) != nullptr);
 	float Amount = DamageAmount;
 	bool bHeadshot = false;
 	if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))

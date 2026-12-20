@@ -23,6 +23,9 @@ namespace SurvivalRules
 	constexpr int32 MaxSaves = 2;
 	/** Seconds from the last creature of a wave dying to the shop ("WAVE N CLEARED"). */
 	constexpr float NextWaveDelay = 3.f;
+	/** Base melee hit damages of a survival spear creature at level 1 (matches AEnemyCreature defaults). */
+	constexpr float BaseStabDamage = 18.f;
+	constexpr float BaseBashDamage = 10.f;
 
 	/** Health multiplier of a level's group: x1.1 per level (level 1 = 1). */
 	float HealthScale(int32 Level);

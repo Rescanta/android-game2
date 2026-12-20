@@ -30,9 +30,18 @@ public:
 
 	bool IsDead() const { return Health <= 0.f; }
 	float GetHealth() const { return Health; }
-	float GetMaxHealth() const { return GunnerRules::MaxHealth; }
+	float GetMaxHealth() const { return MaxHealth; }
 	FVector GetHeadLocation() const { return GetActorLocation() + FVector(0, 0, GunnerRules::HeightCm * 0.5f + 25.f); }
 	const FGunnerBrain& GetBrain() const { return Brain; }
+
+	/** CASTLE SURVIVAL: stays across waves as long as he survives, longer anti-air range, clamped inside castle, custom health. */
+	void SetCastleAlly(bool bEnable, float InMaxHealth = GunnerRules::MaxHealth)
+	{
+		bCastleAlly = bEnable;
+		MaxHealth = InMaxHealth;
+		Health = InMaxHealth;
+	}
+	bool IsCastleAlly() const { return bCastleAlly; }
 
 	/** The living gunner in the world, if any. */
 	static AAllyGunner* Find(const UWorld* World);
@@ -66,7 +75,9 @@ private:
 	FVector2D Spot = FVector2D::ZeroVector;
 	float SenseTimer = 0.f;
 	FGunnerBrain Brain;
+	float MaxHealth = GunnerRules::MaxHealth;
 	float Health = GunnerRules::MaxHealth;
+	bool bCastleAlly = false;
 	float LegTime = 0.f;
 	float DeathTime = -1.f;
 	float FlashTime = 0.f;

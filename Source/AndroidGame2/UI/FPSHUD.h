@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "Game/TestRules.h"
 #include "UI/FpsCounter.h"
 #include "FPSHUD.generated.h"
 
@@ -35,12 +36,28 @@ enum class EMenuButton : uint8
 	BriefingContinue, // before a level: CONTINUE starts it
 	HireAlly,     // shop: the soldier for the next level
 	ShopMagazine, // shop: one magazine for the selected gun
-	Survival,     // main menu: a survival game
+	Survival,     // survival map screen: Index = SurvivalMaps::EMap (FOG field / RUINS arena)
+	SurvivalMaps, // main menu: SURVIVAL opens the map choice
+	CastleSurvival, // main menu: 3D castle survival map
+	TestMode,     // main menu / pause / end: open Test enemy setup
+	TestMinus10,  // Test setup: Index = enemy option (-10)
+	TestMinus,    // Test setup: Index = enemy option (-1)
+	TestPlus,     // Test setup: Index = enemy option (+1)
+	TestPlus10,   // Test setup: Index = enemy option (+10)
+	TestEditCount,// Test setup: Index = enemy option (type exact count)
+	TestClear,    // Test setup: reset all counts to 0
+	TestStart,    // Test setup: launch Test mode
+	Info,         // main menu / pause: open Info tables
+	InfoTab,      // Info: Index = EInfoTab
+	InfoLevel,    // Info Waves tab: Index = level (1..8)
+	InfoPrev,     // Info: previous page / level range
+	InfoNext,     // Info: next page / level range
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
+enum class EInfoTab : uint8 { Waves, Survival, GunDps };
 
 /** Everything on screen, drawn with Canvas (no widget assets): game HUD, touch controls and the menus. */
 UCLASS()
@@ -62,8 +79,8 @@ public:
 	void SetScreen(EMenuScreen InScreen);
 	EMenuScreen GetScreen() const { return Screen; }
 	bool IsSettingsOpen() const { return Screen == EMenuScreen::Settings; }
-	/** Typing a save name or a code (taps and the real keyboard go to the text). */
-	bool IsTyping() const { return Screen == EMenuScreen::Save || Screen == EMenuScreen::Codes; }
+	/** Typing a save name, a code or a Test enemy count (taps and the real keyboard go to the text). */
+	bool IsTyping() const { return Screen == EMenuScreen::Save || Screen == EMenuScreen::Codes || Screen == EMenuScreen::TestCount; }
 	FString& GetTyped() { return Typed; }
 	/** A key of the on-screen keyboard (SHIFT decides the case). */
 	void TypeChar(TCHAR Ch);
@@ -75,6 +92,13 @@ public:
 
 	EShopTab ShopTab = EShopTab::Upgrade;
 	int32 ShopSlot = 0;
+	TestRules::FTestConfig TestConfig;
+	int32 TestEditIndex = 0;
+	EInfoTab InfoTab = EInfoTab::Waves;
+	int32 InfoLevel = 1;
+	int32 InfoWavesPage = 0;
+	int32 InfoSurvivalStart = 1;
+	int32 InfoDpsStartLevel = 0;
 	/** A line of feedback under the menu ("Saved", "Not enough money", "Invincibility ON"...). */
 	void SetNotice(const FString& Text, bool bGood = true);
 
@@ -85,11 +109,21 @@ private:
 	void DrawSettings();
 	void DrawShop();
 	void DrawTextEntry(const FString& Title, const FString& Hint);
+	void DrawTestSetup();
+	void DrawTestCount();
+	void DrawInfo();
 	void DrawLoad();
+	/** SURVIVAL: choose the map (picture + record per map). */
+	void DrawSurvivalMaps();
 	void DrawNotice(float Y);
 	void DrawDayInfo(const class ALakeGameMode* GM);
 	/** SURVIVAL: the square field instead of the lake map, the player's dot and the creatures blinking on it. */
 	void DrawSurvivalMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
+	/** SURVIVAL 2: circular shattered ruined-arena minimap (pit, cover slabs, player & spear enemies). */
+	void DrawSurvival2Map(const class ALakeGameMode* GM, const class AFPSCharacter* C);
+	/** CASTLE SURVIVAL: architectural castle minimap (kept in code; currently hidden in-game via bShowCastleMinimap). */
+	static constexpr bool bShowCastleMinimap = false;
+	void DrawCastleMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	void DrawDamageArrows(const class AFPSCharacter* C, const FVector2D& Mid);
 	void DrawMinimap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	void DrawBriefing(const class ALakeGameMode* GM);
@@ -129,4 +163,6 @@ private:
 	double NoticeTime = -100.0;
 	float UIScale = 1.f;
 	FFpsCounter FpsCounter;
+	/** The survival map pictures (loaded on first use; null if missing = a plain dark card). */
+	UPROPERTY(Transient) TArray<TObjectPtr<class UTexture2D>> MapPictures;
 };

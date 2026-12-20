@@ -1,5 +1,6 @@
 #include "Ally/AllyFighter.h"
 #include "Ally/AllyLook.h"
+#include "Ally/AllyGunner.h"
 #include "World/CinematicShadows.h"
 
 #include "AIController.h"
@@ -283,7 +284,7 @@ void AAllyFighter::UpdateSense(float DeltaSeconds)
 	SenseTimer = 0.25f;
 	// The nearest living enemy he can notice.
 	AEnemyBase* Best = nullptr;
-	float BestDist = FighterRules::SightCm;
+	float BestDist = bCastleAlly ? 7500.f : FighterRules::SightCm;
 	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
 	{
 		if (It->IsDead())
@@ -303,6 +304,14 @@ void AAllyFighter::UpdateSense(float DeltaSeconds)
 	{
 		FHitResult Hit;
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(AllySight), false, this);
+		if (APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
+		{
+			Params.AddIgnoredActor(Player);
+		}
+		if (AAllyGunner* G = AAllyGunner::Find(GetWorld()))
+		{
+			Params.AddIgnoredActor(G);
+		}
 		bEnemyVisible = !GetWorld()->LineTraceSingleByChannel(Hit, MuzzleLocation(), Best->GetAimPoint(), ECC_Visibility, Params) || Hit.GetActor() == Best;
 	}
 	// Route to whatever he is heading for (round the lake: he can't swim).
@@ -311,9 +320,19 @@ void AAllyFighter::UpdateSense(float DeltaSeconds)
 	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Goal)
 	{
 		const FVector2D Origin(Lake->GetActorLocation());
-		const FVector2D Me = (FVector2D(GetActorLocation()) - Origin) / 100.f;
-		const FVector2D To = (FVector2D(Goal->GetActorLocation()) - Origin) / 100.f;
-		Waypoint = Origin + EnemyNav::NextWaypoint(Lake->GetTerrain(), Me, To) * 100.f;
+		if (Lake->IsCastle())
+		{
+			// Keep inside the castle battlements so he never runs endlessly into the cliff parapet chasing far flyers.
+			const FVector2D LocalM = (FVector2D(Goal->GetActorLocation()) - Origin) / 100.f;
+			const FVector2D Clamped(FMath::Clamp(LocalM.X, -25.f, 30.5f), FMath::Clamp(LocalM.Y, -26.f, 26.f));
+			Waypoint = Origin + Clamped * 100.f;
+		}
+		else
+		{
+			const FVector2D Me = (FVector2D(GetActorLocation()) - Origin) / 100.f;
+			const FVector2D To = (FVector2D(Goal->GetActorLocation()) - Origin) / 100.f;
+			Waypoint = Origin + EnemyNav::NextWaypoint(Lake->GetTerrain(), Me, To) * 100.f;
+		}
 	}
 	else if (Goal)
 	{
@@ -339,9 +358,12 @@ void AAllyFighter::Tick(float DeltaSeconds)
 	In.bAlive = !IsDead();
 	In.DistanceToPlayer = Player && !bShowcase ? FVector::Dist2D(Player->GetActorLocation(), GetActorLocation()) : 0.f;
 	In.bHasEnemy = Target != nullptr;
-	In.DistanceToEnemy = Target ? FVector::Dist(Target->GetActorLocation(), GetActorLocation()) - Target->GetCapsuleComponent()->GetScaledCapsuleRadius() : 0.f;
+	const float RawEnemyDist = Target ? FVector::Dist(Target->GetActorLocation(), GetActorLocation()) - Target->GetCapsuleComponent()->GetScaledCapsuleRadius() : 0.f;
+	// In Castle Survival, let the shotgun ally open fire on approaching airborne flyers up to 50 m out!
+	In.DistanceToEnemy = (bCastleAlly && RawEnemyDist > FighterRules::AxeRange && RawEnemyDist <= 5000.f)
+		? FMath::Min(RawEnemyDist, FighterRules::ShotgunRange) : RawEnemyDist;
 	In.bEnemyVisible = bEnemyVisible;
-	In.bHasAmmo = Shells > 0;
+	In.bHasAmmo = bCastleAlly || Shells > 0;
 	const FFighterBrain::FOutput Out = Brain.Update(DeltaSeconds, In);
 
 	UCharacterMovementComponent* Move = GetCharacterMovement();
@@ -414,11 +436,14 @@ FVector AAllyFighter::MuzzleLocation() const
 void AAllyFighter::FireShotgun()
 {
 	const AEnemyBase* Target = Enemy.Get();
-	if (!Target || Shells <= 0)
+	if (!Target || (!bCastleAlly && Shells <= 0))
 	{
 		return;
 	}
-	--Shells;
+	if (!bCastleAlly)
+	{
+		--Shells;
+	}
 	const FVector Start = MuzzleLocation();
 	const FVector Aim = (Target->GetAimPoint() - Start).GetSafeNormal();
 	AShotEffects* Fx = AShotEffects::Get(GetWorld());
@@ -427,11 +452,16 @@ void AAllyFighter::FireShotgun()
 	{
 		Params.AddIgnoredActor(Player); // never in the way of his own side
 	}
+	if (AAllyGunner* G = AAllyGunner::Find(GetWorld()))
+	{
+		Params.AddIgnoredActor(G);
+	}
 	const float Cone = FMath::DegreesToRadians(FighterRules::SpreadDegrees);
+	const float Range = bCastleAlly ? 5500.f : FighterRules::ShotgunRange;
 	for (int32 i = 0; i < FighterRules::Pellets; ++i)
 	{
 		const FVector Dir = FMath::VRandCone(Aim, Cone);
-		const FVector End = Start + Dir * FighterRules::ShotgunRange;
+		const FVector End = Start + Dir * Range;
 		FHitResult Hit;
 		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
 		if (bHit && Cast<AEnemyBase>(Hit.GetActor()))

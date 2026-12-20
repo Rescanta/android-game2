@@ -27,12 +27,15 @@ TArray<int16> Footsteps::Synthesize(ESurface Surface, int32 Variant)
 	{
 	case ESurface::Grass: Seconds = 0.24f; Gain = 0.32f; break;
 	case ESurface::Floor: Seconds = 0.18f; Gain = 0.55f; break;
+	case ESurface::Ruins: Seconds = 0.22f; Gain = 0.28f; break;
 	default: Seconds = 0.22f; Gain = 0.5f; break;
 	}
 	const int32 N = int32(Seconds * SampleRate);
 	TArray<float> Out;
 	Out.SetNumZeroed(N);
-	FOnePole LowA(Surface == ESurface::Grass ? 5500.f : 1600.f * Pitch), LowB(Surface == ESurface::Grass ? 1400.f : 300.f);
+	FOnePole LowA(Surface == ESurface::Grass ? 5500.f : Surface == ESurface::Ruins ? 1450.f * Pitch : 1600.f * Pitch);
+	FOnePole LowB(Surface == ESurface::Grass ? 1400.f : Surface == ESurface::Ruins ? 380.f : 300.f);
+	FOnePole SmoothDust(1800.f);
 	// Heel then toe: two hits a few tens of ms apart.
 	const float Toe = Rng.FRandRange(0.045f, 0.07f);
 	// Dirt: random grit grains over the step.
@@ -66,6 +69,19 @@ TArray<int16> Footsteps::Synthesize(ESurface Surface, int32 Variant)
 			const float Ring = FMath::Sin(Phase * 2.7f) * 0.45f * Hit;
 			const float Click = LowA.Low(Noise) * FootstepsLocal::Env(T, 0.001f, 0.006f) * 1.5f;
 			S = Thump + Ring + Click;
+			break;
+		}
+		case ESurface::Ruins:
+		{
+			// Survival 2 arena: warm, smooth, ear-pleasing dusty-stone step — soft low boot cushion settling gently
+			// (no harsh woody knock or sharp click) blended with a silky band-limited sand/dust brush.
+			const float Freq = FMath::Lerp(72.f, 48.f, FMath::Min(T / 0.09f, 1.f)) * Pitch;
+			Phase += 2.f * UE_PI * Freq / SampleRate;
+			const float SoftPad = FootstepsLocal::Env(T, 0.012f, 0.042f) + 0.55f * (T > Toe ? FootstepsLocal::Env(T - Toe, 0.014f, 0.046f) : 0.f);
+			const float Cushion = FMath::Sin(Phase) * SoftPad * 0.85f;
+			const float DustBand = SmoothDust.Low(LowA.Low(Noise) - LowB.Low(Noise));
+			const float Brush = FootstepsLocal::Env(T, 0.018f, 0.050f) + 0.65f * (T > Toe ? FootstepsLocal::Env(T - Toe, 0.020f, 0.055f) : 0.f);
+			S = Cushion + DustBand * Brush * 1.15f;
 			break;
 		}
 		default:

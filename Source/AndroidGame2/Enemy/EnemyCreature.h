@@ -4,6 +4,7 @@
 #include "Enemy/EnemyBase.h"
 #include "Enemy/CreatureBrain.h"
 #include "Enemy/EnemyBrains.h"
+#include "Game/CastleSurvivalRules.h"
 #include "Game/LevelPlan.h"
 #include "EnemyCreature.generated.h"
 
@@ -225,6 +226,8 @@ public:
 	void HoldActionForShots(uint8 State, float Progress);
 	/** Giant held Seconds into a jump over a stone (screenshots). */
 	void HoldJumpForShots(float Seconds) { bHeldForShots = true; JumpTime = Seconds; }
+	/** Flyer held at a specific wingbeat phase & bank angle (screenshots). */
+	void HoldFlyerPhaseForShots(float PhaseRad, FFlyerBrain::EState State = FFlyerBrain::EState::Fly, float BankDeg = 0.f);
 	static float MaxHealthFor(EEnemyKind K);
 	/** Size multiplier over the normal creature (1, or a giant's height / HeightCm). */
 	float GetBodyScale() const { return BodyScale; }
@@ -241,8 +244,20 @@ public:
 	 * (SurvivalRules::HealthScale / Damage). Call before FinishSpawning, after SetKind.
 	 */
 	void MakeSurvivor(int32 Level);
+	/** SURVIVAL 2: full spear creature (throws spear + melee) scaled by wave (+10% HP, +1% min +1 dmg). */
+	void MakeSurvival2(int32 Wave);
 	bool IsMeleeOnly() const { return bMeleeOnly; }
 	float GetStabDamage() const { return StabDamage; }
+	/**
+	 * CASTLE SURVIVAL: a flying creature coming over the North mountains.
+	 * bInBigWings = true creates the big-winged variant (2x wings, ~20% more damage, more durable, improved multi-bone
+	 * wingbeat animation). Call before FinishSpawning, after SetKind(EEnemyKind::Flyer).
+	 */
+	void MakeCastleFlyer(bool bInBigWings, int32 Wave, float InApproachOffsetY = 0.f);
+	bool IsBigWings() const { return bBigWings; }
+	bool IsCastleFlyer() const { return bCastleFlyer; }
+	float GetWingScale() const { return WingScale; }
+	float GetClawDamage() const { return ClawDamage; }
 	/** Flyer: its own flying height (metres, 4-22) and whether it climbs back up after each swoop. */
 	void SetFlyerStyle(float HeightMetres, bool bClimbsBack);
 	/** True if it wears the user's Meshy model (spear creature, archer, flyer) instead of the primitive body. */
@@ -310,6 +325,8 @@ private:
 		float ShL = 0.f, ElL = 0.f, ShR = 0.f, ElR = 0.f;
 		float HipL = 0.f, HipR = 0.f, KneeL = 0.f, KneeR = 0.f;
 		float WingFlap = 0.f, WingSweep = 0.f; // flyer: tips out / swept back (degrees)
+		bool bBigWingPose = false;
+		CastleSurvivalRules::FBigWingFlightPose BigWing;
 		bool bLegsFromClip = false;
 		FActionClip Action; // the kind's action clip over all of the above
 	};
@@ -332,6 +349,12 @@ private:
 
 	FCreatureBrain Brain;
 	bool bMeleeOnly = false;
+	bool bCastleFlyer = false;
+	bool bBigWings = false;
+	float WingScale = 1.f;
+	float CastleApproachOffsetY = 0.f;
+	float FlyerBankDeg = 0.f;
+	float PrevFlyerYaw = 0.f;
 	FArcherBrain ArcherBrain;
 	FGiantBrain GiantBrain;
 	FFlyerBrain FlyerBrain;
@@ -343,8 +366,8 @@ private:
 	float BodyScale = 1.f;
 	float GiantSpeed = FGiantBrain::Speed;
 	float GiantMetres = 0.f;
-	/** Giants roar (heard across the map) the first time they see the player. */
-	bool bRoared = false;
+	/** Giants roar on first sight, when hurt past thresholds, and periodically while alive. */
+	FGiantRoar GiantRoar;
 	/** Flyer: time spent stuck against something (trees, the house) while trying to fly on; it then climbs over. */
 	float FlyerBlocked = 0.f;
 	EEnemyVariant Variant = EEnemyVariant::Normal;
