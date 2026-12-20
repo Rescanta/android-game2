@@ -1,4 +1,6 @@
 #include "Enemy/EnemyCreature.h"
+#include "Game/SurvivalRules.h"
+#include "World/CinematicShadows.h"
 #include "Audio/GameAudio.h"
 
 #include "Camera/PlayerCameraManager.h"
@@ -129,6 +131,10 @@ void AEnemyCreature::BeginPlay()
 		GetCharacterMovement()->SetMovementMode(MOVE_Flying);
 	}
 	BuildBody();
+	if (bMeleeOnly && BackSpear)
+	{
+		BackSpear->SetVisibility(false, true); // nothing to throw: only the spear in its hand
+	}
 	if (Kind == EEnemyKind::Giant)
 	{
 		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
@@ -140,6 +146,15 @@ void AEnemyCreature::BeginPlay()
 			}
 		}
 	}
+}
+
+void AEnemyCreature::MakeSurvivor(int32 Level)
+{
+	bMeleeOnly = true;
+	Brain.bHasThrowSpear = false;
+	MaxHealth = Health = MaxHealthFor(Kind) * SurvivalRules::HealthScale(Level);
+	StabDamage = SurvivalRules::Damage(StabDamage, Level);
+	BashDamage = SurvivalRules::Damage(BashDamage, Level);
 }
 
 FVector AEnemyCreature::GetAimPoint() const
@@ -892,6 +907,7 @@ void AEnemyCreature::BuildFaceMask(USceneComponent* Parent)
 
 void AEnemyCreature::Tick(float DeltaSeconds)
 {
+	CinematicShadows::Mark(this); // the sun's real shadows: creatures and allies only
 	Super::Tick(DeltaSeconds);
 
 	if (IsDead())

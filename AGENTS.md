@@ -23,6 +23,31 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   deep in the lake (`CrocodileRules::AttackDepthCm`, `FWatch`): no warning, never seen before, the player is frozen
   as it bursts out of the water in front of the camera and its jaws shut 0.35 s later = dead ("Eaten by a crocodile"
   on the death screen; invincibility survives it). The jellyfish it replaced are gone.
+  LAKE: real water + lake bed only in a 5 m band from the shore (`FLakeTerrain::ShoreBandMetres`), 3 m deep by then
+  (`LakeFloorDepth`, steep, so the crocodile comes soon); further out one flat water sheet with nothing under it but an
+  invisible floor ("LakeFloor" box, giants wade on it); shots still splash on it (`ShotFx::WaterCrossing`).
+  Trees just inside the fog are half as many as before (forest strip `R < 0.09`).
+- **Sun stages + drawn shadows**: the sun NEVER moves during a level; each level has one of 8 fixed stages in turn
+  (`DayRules::Stage`, `StageForLevel` = (level-1) % 8): noon overhead, +3 h, +3 h, +3 h, sunset (8 deg), NIGHT
+  (moonlight, darker exposure held by `ALakeWorld::PostProcess`, unlit grass/fog/pictures dimmed via MPC `Unlit`),
+  sunrise, morning. The sun casts real shadows ONLY from enemies and allies (`bCastShadowsFromCinematicObjectsOnly`
+  + `World/CinematicShadows.h` marks their parts); trees, bushes, rocks and the house get DRAWN shadows: painted on the
+  CPU per stage (`World/ShadowPainter`, casters collected in `BuildVegetation` / the house) into a 2048² texture over the
+  map, kept per stage, shown by terrain / water / grass materials (`ShadowTex` + MPC `ShadowRect`, `build_content.py`
+  `drawn_shadow`). At night: 2 FIREPLACES (`World/Fireplace`, `FLakeTerrain::FirePlaces`: yard near the spawn + across
+  the lake; flickering light, drawn tree shadows away from the fires, unlit grass glows near them via MPC FireA/B) and
+  the player's TORCH (`TorchRules`, spotlight on the camera, casts real shadows; `r.Mobile.EnableMovableSpotlightsShadow`).
+  Offscreen check: `tools/shots.sh -sunstage=N [-shots=01,30] [-dumpshadows]` (`Saved/shadows_N.pgm`).
+- **SURVIVAL mode** (main menu button; `Game/SurvivalRules.h` + tests): the map reloads with "?Survival" and the same
+  `ALakeWorld` builds a flat square field instead (`FLakeTerrain::MakeArena`, 120 x 120 m, `bArena`; no lake, trees,
+  house) in grey height fog: thinnest in the middle (nothing seen past 20 m) and thicker towards the edge (9 m),
+  `ALakeWorld::UpdateArenaFog`. Start shop with a KNIFE and 20000 €; player in the middle. Each level = one group of
+  6 spear creatures that never throw (melee only, `AEnemyCreature::MakeSurvivor`), each level +10% health and +1%
+  damage (at least +1). Next group 3 s after the last dies; after every 6th level the end-of-level menu (SHOP etc.).
+  Minimap top-left: the player always, the creatures blink (on 0.6 s every 2 s). "KILLS: N" on screen; highscore = most
+  kills (`BestSurvivalKills`, main menu "SURVIVAL BEST"). Saves keep their mode (`FLakeSaveEntry::bSurvival`, newest 2
+  survival saves kept, `ULakeSaveGame::Trim`); loading one from the other mode reloads the right map. Offscreen:
+  `SHOTS_MAP="/Game/Maps/Lake?Survival" tools/shots.sh`.
 - **Enemy: spear creature** (user's concept picture: olive scaly skin, huge eyes, big ears, toothy grin; brown-tinted
   body (`MI_Skin` tint) for contrast with the grass, made 2x thicker than the original slim build, oval feet with toes). Runs at the player at 770 cm/s. Throws one spear, draws a second from its back and fights in melee; keeps running while it attacks, attacks 3x as often as the original timings (wind-ups cut the most: stab 0.05 s, throw 0.1 s). Pulls a
   surprised wide-eyed face when hit. 60 m+ away (and not where the sniper points) it is a flat running picture of the
@@ -41,8 +66,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   counting down, level 4 and every later one 10 min, never longer (`FDayClock::LengthOf`) ("Level N" in big black letters +
   timer at the top). HIGHSCORE (`FHighscore`: highest level beaten, more kills break a tie) is recorded only when a level
   is beaten (`ALakeGameMode::EndDay`, kept in the "LakeSaves" slot as BestLevel / BestKills), shown big in the main
-  menu, "NEW HIGHSCORE!" on the level-end screen. A level: the sun makes one full circle in it (`DayRules`: up to 70 deg, down to a 4 deg evening sun, never under the
-  horizon because the unlit grass / fog would glow) and ends where it started. With 2 min left no more spawns:
+  menu, "NEW HIGHSCORE!" on the level-end screen. A level has one fixed sun stage (see Sun stages). With 2 min left no more spawns:
   "Kill all X remaining enemies in m:ss"; all dead -> day won at once, time up with any left -> DEFEAT. End of day
   (world paused): NEXT DAY / SHOP / SAVE / LOAD / CODES / EXIT; a new day (and a load) puts the player back at the spawn
   point, guns refilled (rockets / explosives are not), a fresh wave. Giants roar across the map on first seeing the player (a very low, muffled, far-away roar with echoes off the forest and lake).
@@ -73,6 +97,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   see, an AXE (on his back otherwise; Meshy "Attack" clip + chop) within 2.4 m. Tagged `Friendly::Tag` (green
   crosshair); the player's shots / blasts never hurt him (`IsFromEnemy`: only enemies, their spears and arrows do).
   Enemies go for whoever is nearer, player or fighter (`AEnemyBase::GetTarget`; they ignore the soldier). Green health bar "ALLY N" over his head.
+- Melee hits need a clear reach (`AEnemyBase::HurtPlayer` -> `HasClearReach`: 2 visibility traces), so stabs / clubs /
+  claws never hurt through house walls, floors, trees or rocks; thrown spears and arrows are stopped by collision.
 - **Other enemies** (`AEnemyBase`: health, headshots, hitboxes, outlines, lake route; brains in `Enemy/EnemyBrains`):
   archer (spear creature with bow + quiver at its side, stands and shoots arrows), flyer (spear creature with bat wings
   as long as itself + hand-sized curved claws, flies at its own random 4-22 m height straight over the lake, swoops down to claw; they come in groups of 3 spawned together: the highest and lowest of a group climb back up
@@ -92,7 +118,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   old one is left there (`AWeaponPickup`; each always shines a column of light topped by a round sign with a black
   silhouette pictogram of the item, facing the player and growing with distance, `PickupRules::SignScale`).
   The WALL GUN (`EWeapon::WallGun`, `WallRules`): each shot flies a white brick to where it lands and a white
-  brick wall (5.5 x 3 m, `AWallBlock`, brick texture drawn at run time) rises there; max 10, the oldest crumbles.
+  brick wall (5.5 x 3 m, `AWallBlock`, brick texture drawn at run time) rises there; only ONE wall gun, 1 shot, max 1
+  wall (the old one crumbles); can't be bought twice; its only upgrade is WALL LENGTH (`WallRules::WidthWith`).
   Shots: glowing tracers fly muzzle -> impact, then a splash by surface (dirt / water / blood / sparks / dust in the
   wall's colour; `AShotEffects`, pooled primitives, no particle assets); muzzle fire = cone flames. AIM toggles zoom. Crosshair white, GREEN on a friendly (non-enemy) creature (actor tag `Friendly::Tag`, `Game/Friendly.h`; none in the game yet). Player walks 770 cm/s (as fast as the spear creature runs), 240 health.
   ENERGY bar (`Player/Stamina.h`): RUN toggles running at 2x speed; a full bar = 10 s of running or 10 high jumps
@@ -106,7 +133,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   public domain in the EU, NOT safe for a worldwide/US Play Store release) in `SourceArt/Music/*.ogg` ->
   `tools/build-music.sh` -> `/Game/Audio` (in `DirectoriesToAlwaysCook`); loops in menu, game and pause (`AGameAudio`).
 - **Shop** (`Game/Shop.h`): UPGRADE (per weapon kind: damage, reload speed, firing speed, total bullets; each level +10%
-  of the current value, costs 100, 110, 121...; reload / firing speed max level 5, damage / bullets unlimited), SELL
+  of the current value, costs 400, 440, 484...; reload / firing speed max level 5, damage / bullets unlimited), SELL
   (half the value + half the upgrade spend; never the last weapon; the slot empties), BUY (two columns: the 2000 € weapons above, rocket
   launcher 5000 €, dynamite 1000 €, into a free slot; buying one carried refills it; an empty hand takes it). Sounds: coins
   (sell), bag of gold pouring (buy), clank + sparkle (upgrade). Every weapon carries ~240 bullets in all (mag / reserve).

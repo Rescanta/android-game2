@@ -191,6 +191,8 @@ def tex_plain(rng, name, rgb, amount):
 def tex_macro(rng):
 	n = fnoise(rng, beta=2.6)
 	save_rgb("T_Macro", np.stack([n, n, n], -1))
+	# Plain white (linear): the default of the drawn-shadow slot (ShadowTex) = no shadow.
+	save_rgb("T_White", np.ones((8, 8, 3)))
 
 
 def tex_water_normal(rng):

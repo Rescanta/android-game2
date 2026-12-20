@@ -37,6 +37,15 @@ float FLakeTerrain::ShoreWidth(float Theta) const
 
 float FLakeTerrain::ShoreDistance(float X, float Y, float* OutTheta) const
 {
+	if (bArena)
+	{
+		// No lake: "far from any water" everywhere.
+		if (OutTheta)
+		{
+			*OutTheta = FMath::Atan2(Y, X);
+		}
+		return 1000.f;
+	}
 	const float NX = X / LakeRadiusX;
 	const float NY = Y / LakeRadiusY;
 	const float Theta = FMath::Atan2(NY, NX);
@@ -69,6 +78,10 @@ float FLakeTerrain::PathOffset(float Theta) const
 
 float FLakeTerrain::DistanceInsideBoundary(float X, float Y) const
 {
+	if (bArena)
+	{
+		return ArenaHalf - FMath::Max(FMath::Abs(X), FMath::Abs(Y));
+	}
 	float Theta = 0.f;
 	const float S = ShoreDistance(X, Y, &Theta);
 	return ShoreWidth(Theta) + BoundaryInset - S;
@@ -111,6 +124,10 @@ FLakeTerrain::FFrame FLakeTerrain::YardFrame() const
 
 TArray<FVector2D> FLakeTerrain::BigStones() const
 {
+	if (bArena)
+	{
+		return {};
+	}
 	TArray<FVector2D> Out;
 	// Round the house (yard frame: house front-centre at HouseLocal, the house 10 x 8 m behind it).
 	const FFrame F = YardFrame();
@@ -152,9 +169,9 @@ float FLakeTerrain::RawHeight(float X, float Y, float S, float Theta) const
 {
 	if (S < 0.f)
 	{
+		// Steep: the water's edge ~1 m out, 35 cm deep (the crocodile's reach) ~0.5 m further, the flat floor at 5 m.
 		const float Out = -S;
-		return 0.35f * (1.f - FMath::SmoothStep(0.f, 4.f, Out)) - 0.3f * FMath::SmoothStep(0.f, 4.f, Out)
-			- 3.8f * FMath::SmoothStep(0.f, 35.f, Out) + 0.25f * Noise2(X / 18.f, Y / 18.f) * FMath::SmoothStep(6.f, 20.f, Out);
+		return 0.35f - (0.35f + LakeFloorDepth) * FMath::SmoothStep(0.f, ShoreBandMetres, Out);
 	}
 	float H = 0.35f + 0.9f * FMath::SmoothStep(0.f, 14.f, S);
 	// Gentle rolling meadow, never below the shore lip.
@@ -175,6 +192,10 @@ float FLakeTerrain::RawHeight(float X, float Y, float S, float Theta) const
 
 float FLakeTerrain::Height(float X, float Y) const
 {
+	if (bArena)
+	{
+		return ArenaGround; // perfectly flat, above the (absent) water level
+	}
 	float Theta = 0.f;
 	const float S = ShoreDistance(X, Y, &Theta);
 	float H = RawHeight(X, Y, S, Theta);
@@ -185,6 +206,10 @@ float FLakeTerrain::Height(float X, float Y) const
 
 FLinearColor FLakeTerrain::SurfaceWeights(float X, float Y) const
 {
+	if (bArena)
+	{
+		return FLinearColor(0.f, 0.f, 0.f, 0.f); // all grass
+	}
 	float Theta = 0.f;
 	const float S = ShoreDistance(X, Y, &Theta);
 	const float Width = ShoreWidth(Theta);
@@ -216,13 +241,49 @@ FLinearColor FLakeTerrain::SurfaceWeights(float X, float Y) const
 	return FLinearColor(FMath::Clamp(R, 0.f, 1.f), 0.f, FMath::Clamp(B, 0.f, 1.f), 1.f);
 }
 
+TArray<FVector2D> FLakeTerrain::FirePlaces() const
+{
+	if (bArena)
+	{
+		return {};
+	}
+	TArray<FVector2D> Out;
+	// Yard: to the side of the spawn, clear of the tank / tripod / boards / stones (BuildYard), near a yard tree.
+	Out.Add(YardFrame().ToWorld(9.5f, 12.f));
+	// Across the lake: on the grass 9 m up from the water, a little along the shore from the fighter's spot.
+	float Theta = 0.f;
+	const FVector2D Spawn = PlayerSpawnXY();
+	ShoreDistance(Spawn.X, Spawn.Y, &Theta);
+	const float Across = Theta + UE_PI + 0.06f;
+	Out.Add(PointAt(Across, 9.f));
+	return Out;
+}
+
 FVector2D FLakeTerrain::PlayerSpawnXY() const
 {
+	if (bArena)
+	{
+		return FVector2D::ZeroVector; // the middle of the field
+	}
 	return YardFrame().ToWorld(2.f, 10.f);
 }
 
 float FLakeTerrain::PlayerSpawnYawDegrees() const
 {
+	if (bArena)
+	{
+		return 0.f;
+	}
 	const FVector2D Look = -YardFrame().AxisY;
 	return FMath::RadiansToDegrees(FMath::Atan2(Look.Y, Look.X));
+}
+
+FLakeTerrain FLakeTerrain::MakeArena(float HalfMetres)
+{
+	FLakeTerrain T;
+	T.bArena = true;
+	T.ArenaHalf = HalfMetres;
+	// The ground (and the drawn-shadow texture) covers the field and a margin round it.
+	T.HalfX = T.HalfY = HalfMetres + 30.f;
+	return T;
 }

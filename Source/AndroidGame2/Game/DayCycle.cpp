@@ -29,23 +29,28 @@ FString FDayClock::Format(float Seconds)
 	return FString::Printf(TEXT("%d:%02d"), S / 60, S % 60);
 }
 
-namespace DayCycleLocal
+const DayRules::FSunStage& DayRules::Stage(int32 Index)
 {
-	// Elevation = Mid + Amp * sin(2 pi p + Phase): 48 at p = 0 and rising, 70 at the top, 4 at the bottom.
-	constexpr float SunMid = 37.f;
-	constexpr float SunAmp = 33.f;
-	const float SunPhase = FMath::Asin((48.f - SunMid) / SunAmp);
+	static const FSunStage Stages[NumStages] = {
+		{ TEXT("Noon"), 82.f, 0.f },
+		{ TEXT("Afternoon"), 58.f, 45.f },
+		{ TEXT("Late afternoon"), 34.f, 75.f },
+		{ TEXT("Evening"), 16.f, 95.f },
+		{ TEXT("Sunset"), 8.f, 110.f },
+		{ TEXT("Night"), 38.f, -150.f, true },
+		{ TEXT("Sunrise"), 9.f, -105.f },
+		{ TEXT("Morning"), 42.f, -60.f },
+	};
+	return Stages[((Index % NumStages) + NumStages) % NumStages];
 }
-using namespace DayCycleLocal;
 
-float DayRules::SunElevation(float Progress)
+float DayRules::UnlitBrightness(const FSunStage& S)
 {
-	return SunMid + SunAmp * FMath::Sin(2.f * UE_PI * Progress + SunPhase);
-}
-
-float DayRules::SunAzimuth(float Progress)
-{
-	return 360.f * FMath::Clamp(Progress, 0.f, 1.f);
+	if (S.bNight)
+	{
+		return 0.07f;
+	}
+	return FMath::Lerp(0.55f, 1.f, FMath::Clamp((S.Elevation - 6.f) / 30.f, 0.f, 1.f));
 }
 
 float DayRules::SunBrightness(float Elevation)

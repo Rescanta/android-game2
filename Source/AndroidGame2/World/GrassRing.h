@@ -148,6 +148,8 @@ public:
 	const FGrassPatchSpec& GetSpec() const { return Spec; }
 	EGrassPatchMode GetMode() const { return Mode; }
 	const TArray<TObjectPtr<UInstancedStaticMeshComponent>>& GetLayers() const { return Layers; }
+	/** Its own material instance (the drawn shadows are set on it, ALakeWorld::SetSunStage). */
+	class UMaterialInstanceDynamic* GetMaterialInstance() const { return Material; }
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 

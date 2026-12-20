@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "World/LakeTerrain.h"
+#include "World/ShadowPainter.h"
 #include "LakeWorld.generated.h"
 
 class UGrassRingComponent;
@@ -51,8 +52,36 @@ public:
 
 	/** Finds the lake world in a world (nullptr if the level has none). */
 	static ALakeWorld* Find(const UWorld* World);
-	/** Moves the sun along its daily circle (DayRules): 0 = start of the day, 1 = back where it started. */
-	void SetSunProgress(float Progress);
+	/**
+	 * Sets the time of day for a level (DayRules::Stage; the sun then stays put): the sun (or the moon), the drawn
+	 * shadows for it (World/ShadowPainter, drawn once per stage and kept), how bright the unlit grass / fog / tree
+	 * pictures are, and at night the two fires (AFireplace) and a darker exposure.
+	 */
+	void SetSunStage(int32 StageIndex);
+	int32 GetSunStage() const { return CurrentStage; }
+	bool IsNight() const { return bNight; }
+	/** The shared material parameters (MPC_Lake: Unlit, Night, ShadowRect, fires, the torch); nullptr without content. */
+	static class UMaterialParameterCollection* GetLakeParameters();
+	/** The drawn-shadow picture of a stage (made on first use). */
+	class UTexture2D* GetShadowTexture(int32 StageIndex);
+	/** Pixels of the drawn-shadow picture (Size x Size, see ShadowMapSize), for tests. */
+	TArray<uint8> PaintShadows(int32 StageIndex) const;
+	static constexpr int32 ShadowMapSize = 2048;
+	/** Moonlight (the night stage's directional light). */
+	static constexpr float MoonIntensity = 0.35f;
+	/** The exposure held at night (EV100; see NightExposure). */
+	static constexpr float NightExposureEV100 = 2.5f;
+	static float NightExposure();
+	/** The compass direction the sunlight travels in for a stage (degrees, world). */
+	float SunYawFor(int32 StageIndex) const;
+	const TArray<struct FShadowCaster>& GetShadowCasters() const { return ShadowCasters; }
+
+	/** SURVIVAL: the flat square field in fog (FLakeTerrain::bArena) instead of the lake. */
+	bool IsArena() const { return Terrain.bArena; }
+	/** SURVIVAL: the fog for a viewer there (thinnest in the middle of the field, SurvivalRules::VisibleMetres). */
+	void UpdateArenaFog(const FVector& ViewLocation);
+	/** The colour of the survival fog. */
+	static inline const FLinearColor ArenaFogColor = FLinearColor(0.62f, 0.66f, 0.7f);
 
 	/** Rebuild everything (also callable from the editor details panel). */
 	UFUNCTION(CallInEditor, Category = "Lake")
@@ -110,6 +139,8 @@ private:
 	void BuildBoundary();
 	/** Sky dome with M_Sky (IsSky): the mobile renderer draws the SkyAtmosphere only on such a mesh. */
 	void BuildSky();
+	/** SURVIVAL: invisible walls round the square field, the fog and a dome for it to cover. */
+	void BuildArena();
 
 	/** World-space (cm) point on the ground at a metre-space XY. */
 	FVector GroundPoint(const FVector2D& MetresXY, float ZOffsetMetres = 0.f) const;
@@ -180,4 +211,13 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatWhitePaint;
 
 	bool bBuilt = false;
+
+	TArray<struct FShadowCaster> ShadowCasters;
+	UPROPERTY(Transient) TMap<int32, TObjectPtr<class UTexture2D>> ShadowTextures;
+	/** SURVIVAL: the view distance the fog is set for now (metres). */
+	float ArenaVisible = -1.f;
+	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> Fires;
+	UPROPERTY(VisibleAnywhere, Category = "Lake") TObjectPtr<class UPostProcessComponent> PostProcess;
+	int32 CurrentStage = INDEX_NONE;
+	bool bNight = false;
 };

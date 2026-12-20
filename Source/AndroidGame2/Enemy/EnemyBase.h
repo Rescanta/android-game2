@@ -68,6 +68,8 @@ protected:
 	void WalkToWaypoint(float DeltaSeconds, float SidestepStrength = 1.5f, float TurnDegrees = 0.f);
 	void TurnTowardsPlayer(float DeltaSeconds, float Speed = 8.f);
 	void HurtPlayer(float Damage);
+	/** True when nothing solid (walls, floors, trunks, rocks) stands between this creature and Victim. */
+	bool HasClearReach(const AActor* Victim) const;
 	/** True if the player is in front (within ~65 degrees). */
 	bool PlayerInFront(float MinDot = 0.4f) const;
 

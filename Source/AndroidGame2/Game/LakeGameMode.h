@@ -42,6 +42,14 @@ public:
 	/** NEW GAME: day 1 starts with the world paused in the start shop (Shop::StartingEuros, empty hands) unless
 	 *  bStartShop is false (a game being loaded). */
 	void StartNewGame(bool bStartShop = true);
+	/** SURVIVAL (main menu): the map reloads as the flat field in fog ("?Survival") and a survival game starts. */
+	void StartSurvival();
+	/** This is a survival game (waves of 6 melee spear creatures, shop every 6 levels, highscore = kills). */
+	bool IsSurvival() const { return bSurvival; }
+	/** Most creatures killed in one survival game (kept with the saves). */
+	int32 GetSurvivalBest() const { return SurvivalBest; }
+	/** Survival: the last wave is dead and the next one (or the shop) comes in a moment. */
+	bool IsWaveCleared() const { return bSurvival && AllKilledTime >= 0.f; }
 	/** True while the start-of-game shop is open (its button says START). */
 	bool IsInStartShop() const { return bInStartShop; }
 	void OnPlayerDied();
@@ -75,6 +83,7 @@ public:
 	int32 GetAliveEnemies() const;
 	int32 GetAlive(EEnemyKind Kind) const;
 	AAllySoldier* GetAlly() const { return Ally; }
+	const TArray<TObjectPtr<AEnemyBase>>& GetEnemies() const { return Enemies; }
 	/** Highest level beaten so far (all games, kept with the saves); shown big in the main menu. */
 	const FHighscore& GetHighscore() const { return Highscore; }
 	/** The level just beaten set a new highscore (the end-of-level screen says so). */
@@ -117,6 +126,11 @@ private:
 	void SetMenuModeAll(bool bMenu);
 	void ApplySave(const FLakeSaveEntry& Entry);
 	void UpdateSun();
+	/** Survival: the level's group of 6 melee spear creatures round the field. */
+	void SpawnSurvivalGroup(int32 Level);
+	void TickSurvival(float DeltaSeconds);
+	/** Survival: records the kills as the best if they beat it. */
+	void OfferSurvivalBest();
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AEnemyBase>> Enemies;
@@ -135,6 +149,8 @@ private:
 	bool bNewHighscore = false;
 	ELakeMatchState MatchState = ELakeMatchState::Menu;
 	bool bAutoStart = false;
+	bool bSurvival = false;
+	int32 SurvivalBest = 0;
 	int32 Kills = 0;
 	int32 Euros = 0;
 	FDayClock DayClock;

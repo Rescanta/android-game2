@@ -16,6 +16,8 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	UPROPERTY() float Health = 240.f;
 	UPROPERTY() int32 Money = 0;
 	UPROPERTY() int32 Kills = 0;
+	/** A SURVIVAL game (loads into the survival field; at most SurvivalRules::MaxSaves are kept). */
+	UPROPERTY() bool bSurvival = false;
 	UPROPERTY() FDateTime SavedAt;
 	/** Per carry slot: weapon (EWeapon; EmptySlot = empty), bullets in the magazine and in reserve. */
 	UPROPERTY() TArray<uint8> Slots;
@@ -47,14 +49,19 @@ public:
 	/** The highscore (FHighscore): highest level beaten and the kills at that moment. */
 	UPROPERTY() int32 BestLevel = 0;
 	UPROPERTY() int32 BestKills = 0;
+	/** Survival highscore: most creatures killed in one survival game. */
+	UPROPERTY() int32 BestSurvivalKills = 0;
 
 	static constexpr int32 MaxEntries = 12;
 	static const TCHAR* SlotName() { return TEXT("LakeSaves"); }
 
 	/** Loads the saves from disk (an empty list when there are none). */
 	static ULakeSaveGame* LoadOrCreate();
-	/** Adds a save at the top (a save with the same name is replaced) and writes the file. */
+	/** Adds a save at the top (a save with the same name and mode is replaced; only the newest MaxEntries lake saves
+	 *  and SurvivalRules::MaxSaves survival saves are kept) and writes the file. */
 	bool Add(const FLakeSaveEntry& Entry);
+	/** Keeps the newest MaxEntries lake saves and SurvivalRules::MaxSaves survival saves (list newest first). */
+	static void Trim(TArray<FLakeSaveEntry>& InOut);
 	/** Writes the file. */
 	bool Write();
 };

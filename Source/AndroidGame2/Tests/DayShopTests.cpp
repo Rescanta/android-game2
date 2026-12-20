@@ -37,20 +37,26 @@ bool FDayClockTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Skipping never passes the end (the end check still runs)"), C.TimeLeft > 0.f && C.TimeLeft < 0.1f);
 	TestTrue(TEXT("...and the next tick ends the day"), C.Tick(0.05f));
 
-	// The sun: full circle back to where it started, up first, never below the horizon.
-	TestTrue(TEXT("Sun starts where it was (48 deg)"), FMath::IsNearlyEqual(DayRules::SunElevation(0.f), 48.f, 0.1f));
-	TestTrue(TEXT("Sun ends where it started"), FMath::IsNearlyEqual(DayRules::SunElevation(1.f), DayRules::SunElevation(0.f), 0.1f));
-	TestTrue(TEXT("Sun goes up first"), DayRules::SunElevation(0.05f) > 48.f);
-	float Lo = 90.f, Hi = -90.f;
-	for (int32 i = 0; i <= 100; ++i)
+	// The sun stands still in a level: one of 8 stages per level, in the user's order, then round again.
+	using namespace DayRules;
+	TestEqual(TEXT("level 1: noon"), StageForLevel(1), 0);
+	TestEqual(TEXT("level 6: night"), StageForLevel(6), 5);
+	TestEqual(TEXT("level 9: noon again"), StageForLevel(9), 0);
+	TestTrue(TEXT("noon: nearly overhead"), Stage(0).Elevation > 75.f);
+	TestTrue(TEXT("then lower every 3 hours"), Stage(1).Elevation < Stage(0).Elevation && Stage(2).Elevation < Stage(1).Elevation && Stage(3).Elevation < Stage(2).Elevation);
+	TestTrue(TEXT("about to set: just above the horizon"), Stage(4).Elevation > 0.f && Stage(4).Elevation <= 10.f && Stage(4).Elevation < Stage(3).Elevation && !Stage(4).bNight);
+	TestTrue(TEXT("then night"), Stage(5).bNight);
+	TestTrue(TEXT("sunrise: a little above the ground, the other side of the sky"), Stage(6).Elevation < 10.f && Stage(6).Azimuth < 0.f && Stage(4).Azimuth > 0.f);
+	TestTrue(TEXT("morning: between sunrise and noon"), Stage(7).Elevation > Stage(6).Elevation && Stage(7).Elevation < Stage(0).Elevation);
+	int32 Nights = 0;
+	for (int32 i = 0; i < NumStages; ++i)
 	{
-		Lo = FMath::Min(Lo, DayRules::SunElevation(i / 100.f));
-		Hi = FMath::Max(Hi, DayRules::SunElevation(i / 100.f));
+		Nights += Stage(i).bNight;
+		TestTrue(TEXT("never under the horizon"), Stage(i).Elevation > 0.f);
 	}
-	TestTrue(TEXT("Sun goes up and down"), Hi > 65.f && Lo < 10.f);
-	TestTrue(TEXT("Never under the horizon"), Lo > 0.f);
-	TestTrue(TEXT("Full turn round the sky"), FMath::IsNearlyEqual(DayRules::SunAzimuth(1.f), 360.f));
-	TestTrue(TEXT("Low sun is dimmer"), DayRules::SunBrightness(5.f) < DayRules::SunBrightness(60.f));
+	TestEqual(TEXT("one night"), Nights, 1);
+	TestTrue(TEXT("night: unlit things dark"), UnlitBrightness(Stage(5)) < 0.15f && UnlitBrightness(Stage(0)) == 1.f);
+	TestTrue(TEXT("Low sun is dimmer"), SunBrightness(5.f) < SunBrightness(60.f));
 	return true;
 }
 
@@ -132,19 +138,19 @@ bool FAmmoTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShopTest, "AndroidGame2.Game.Shop", DayTestFlags)
 bool FShopTest::RunTest(const FString& Parameters)
 {
-	TestEqual(TEXT("First upgrade 100"), Shop::UpgradeCost(0), 100);
-	TestEqual(TEXT("Then 110"), Shop::UpgradeCost(1), 110);
-	TestEqual(TEXT("Then 121"), Shop::UpgradeCost(2), 121);
+	TestEqual(TEXT("First upgrade 400"), Shop::UpgradeCost(0), 400);
+	TestEqual(TEXT("Then 440"), Shop::UpgradeCost(1), 440);
+	TestEqual(TEXT("Then 484"), Shop::UpgradeCost(2), 484);
 
 	FArsenal A;
 	int32 Money = 1000;
 	const float Base = FWeaponSpec::Get(EWeapon::Pistol).Damage;
 	TestTrue(TEXT("Upgrade pistol damage"), Shop::Upgrade(A, 0, EUpgrade::Damage, Money) == Shop::EResult::Ok);
-	TestEqual(TEXT("Paid 100"), Money, 900);
+	TestEqual(TEXT("Paid 400"), Money, 600);
 	A.SelectSlot(0);
 	TestTrue(TEXT("Damage +10%"), FMath::IsNearlyEqual(A.Damage(), Base * 1.1f, 0.01f));
 	Shop::Upgrade(A, 0, EUpgrade::Damage, Money);
-	TestEqual(TEXT("Second level cost 110"), Money, 790);
+	TestEqual(TEXT("Second level cost 440"), Money, 160);
 	TestTrue(TEXT("+10% of the current value again"), FMath::IsNearlyEqual(A.Damage(), Base * 1.21f, 0.01f));
 
 	// Fire rate stops at level 5; damage and max ammo go on.

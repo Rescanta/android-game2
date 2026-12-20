@@ -31,6 +31,7 @@ enum class EMenuButton : uint8
 	KeyBackspace,
 	KeyShift,
 	KeyOk,
+	Survival,     // main menu: a survival game
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
@@ -83,6 +84,8 @@ private:
 	void DrawLoad();
 	void DrawNotice(float Y);
 	void DrawDayInfo(const class ALakeGameMode* GM);
+	/** SURVIVAL: the square field in a corner, the player's dot and the creatures blinking on it. */
+	void DrawMinimap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	void DrawDamageArrows(const class AFPSCharacter* C, const FVector2D& Mid);
 	void Slider(const FBox2D& Track, float Value, bool bEnabled);
 	void DrawBuildInfo(bool bInMenu);

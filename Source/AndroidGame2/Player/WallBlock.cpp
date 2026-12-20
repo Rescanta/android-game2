@@ -23,7 +23,7 @@ AWallBlock::AWallBlock()
 	Mesh->SetVisibility(false);
 }
 
-AWallBlock* AWallBlock::Raise(UWorld* World, const FVector& BaseLocation, float YawDegrees, float Delay)
+AWallBlock* AWallBlock::Raise(UWorld* World, const FVector& BaseLocation, float YawDegrees, float Delay, float WidthCm)
 {
 	if (!World)
 	{
@@ -49,6 +49,7 @@ AWallBlock* AWallBlock::Raise(UWorld* World, const FVector& BaseLocation, float 
 	if (Wall)
 	{
 		Wall->Base = BaseLocation;
+		Wall->Width = WidthCm;
 		Wall->Delay = Delay;
 		Wall->BornTime = World->GetTimeSeconds();
 		if (AShotEffects* Fx = AShotEffects::Get(World))
@@ -66,7 +67,7 @@ void AWallBlock::ApplyRise(float Fraction)
 	constexpr float Sink = 25.f;
 	const float H = FMath::Max(WallRules::HeightCm * Fraction, 1.f) + Sink;
 	SetActorLocation(Base + FVector(0, 0, H * 0.5f - Sink));
-	SetActorScale3D(FVector(WallRules::WidthCm, WallRules::ThicknessCm, H) / 100.f);
+	SetActorScale3D(FVector(Width, WallRules::ThicknessCm, H) / 100.f);
 }
 
 void AWallBlock::Crumble()
@@ -84,7 +85,7 @@ void AWallBlock::Crumble()
 			FImpactInfo I;
 			I.Kind = EImpactKind::Dust;
 			I.Color = ShotFx::WhiteBrickColor();
-			I.Point = Base + Right * (i * WallRules::WidthCm * 0.2f) + FVector(0, 0, 60.f);
+			I.Point = Base + Right * (i * Width * 0.2f) + FVector(0, 0, 60.f);
 			I.Scale = 1.8f;
 			Fx->SpawnImpact(I);
 		}
@@ -127,7 +128,7 @@ void AWallBlock::Tick(float DeltaSeconds)
 				FImpactInfo I;
 				I.Kind = EImpactKind::Dirt;
 				I.Color = FLinearColor(0.32f, 0.21f, 0.11f);
-				I.Point = Base + Right * (i * WallRules::WidthCm * 0.35f);
+				I.Point = Base + Right * (i * Width * 0.35f);
 				I.Scale = 1.6f;
 				Fx->SpawnImpact(I);
 			}

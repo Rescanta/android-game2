@@ -17,6 +17,15 @@ struct ANDROIDGAME2_API FLakeTerrain
 	float LakeRadiusY = 85.f;
 	/** Direction (radians, lake-centred) of the yard seen in the reference video: the south shore. */
 	float YardAngle = -UE_HALF_PI;
+	/**
+	 * SURVIVAL: a flat square field (ArenaHalf metres each way from the origin) with no lake, no yard, no stones.
+	 * The map functions answer for it: flat ground at ArenaGround, walkable inside the square, spawn in the middle.
+	 */
+	bool bArena = false;
+	float ArenaHalf = 60.f;
+	static constexpr float ArenaGround = 0.5f;
+	static FLakeTerrain MakeArena(float HalfMetres);
+
 	/** Half extents of the generated terrain rectangle. */
 	// Shrunk by as much as the lake, so the grass ring, forest and hills around it keep their widths.
 	float HalfX = 282.f;
@@ -87,6 +96,13 @@ struct ANDROIDGAME2_API FLakeTerrain
 	static constexpr float ClumpCardHeight = 16.f;
 	static constexpr float ClumpSpacingMin = 8.f;
 	static constexpr float ClumpSpacingMax = 12.f;
+	/**
+	 * The lake drops off steeply: from the shore lip it reaches LakeFloorDepth within ShoreBandMetres of the shoreline
+	 * and stays there (flat). Only that band has a real lake bed and detailed water; further out the water is one flat
+	 * surface with nothing under it but an invisible floor (ALakeWorld::BuildWater / BuildTerrain).
+	 */
+	static constexpr float ShoreBandMetres = 5.f;
+	static constexpr float LakeFloorDepth = 3.f;
 	/** Height of the small bumps on the land (metres, roughly +-; Perlin noise peaks near 1). */
 	static constexpr float BumpMetres = 0.55f;
 	/** Shore distance of the boundary (the walkable edge) at angle Theta. */
@@ -124,6 +140,9 @@ struct ANDROIDGAME2_API FLakeTerrain
 	 * 3 here and there on the meadow (all on walkable land, off the footpath, clear of the house).
 	 */
 	TArray<FVector2D> BigStones() const;
+
+	/** The two night fires: one in the yard near the spawn, one on the grass across the lake. */
+	TArray<FVector2D> FirePlaces() const;
 
 	/** Player spawn: in the yard, looking out over the lake like the reference video. */
 	FVector2D PlayerSpawnXY() const;

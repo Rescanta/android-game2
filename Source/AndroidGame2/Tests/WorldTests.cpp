@@ -55,13 +55,15 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 	const FVector2D Points[] = { T.PlayerSpawnXY(), T.ShorePoint(UE_HALF_PI) + FVector2D(0.f, 15.f), FVector2D(0.f, 0.f) };
 	for (const FVector2D& P : Points)
 	{
+		// The lake centre has no lake bed (only flat water over an invisible floor): checked below.
+		const bool bDeepLake = P.IsNearlyZero();
 		const FVector Top(P.X * 100.f, P.Y * 100.f, 5000.f);
 		const FVector Bottom(P.X * 100.f, P.Y * 100.f, -5000.f);
 		const float Expected = Lake->GetGroundZ(FVector2D(Top));
 
 		FHitResult Hit;
 		const bool bLine = Test.World->LineTraceSingleByChannel(Hit, Top, Bottom, ECC_WorldStatic);
-		TestTrue(FString::Printf(TEXT("Line trace hits the ground at %s"), *P.ToString()), bLine && Cast<UProceduralMeshComponent>(Hit.GetComponent()) != nullptr);
+		TestTrue(FString::Printf(TEXT("Line trace hits the ground at %s"), *P.ToString()), bLine && (bDeepLake || Cast<UProceduralMeshComponent>(Hit.GetComponent()) != nullptr));
 		if (bLine)
 		{
 			TestNearlyEqual(TEXT("Trace hits at the terrain height"), float(Hit.Location.Z), Expected, 60.f);

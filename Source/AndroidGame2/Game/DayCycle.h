@@ -4,7 +4,7 @@
 
 /**
  * One LEVEL (called "day" in the code) counts down: levels 1-3 last 7 minutes, level 4 and every one after it 10
- * minutes. The sun makes a full circle in that time and ends where it started. With 2
+ * minutes. The sun stands still for the whole level (DayRules::StageForLevel). With 2
  * minutes left no more creatures come: every one left must be killed before the clock runs out, or it is a defeat.
  * Plain C++, unit tested.
  */
@@ -39,13 +39,26 @@ struct ANDROIDGAME2_API FDayClock
 
 namespace DayRules
 {
-	/** Sun height above the horizon (degrees) through the day: starts at 48 going up to 70, down to a low 4-degree
-	 *  evening sun, and back to 48. Never under the horizon (the grass and fog are unlit and would glow at night). */
-	ANDROIDGAME2_API float SunElevation(float Progress);
-	/** Sun compass direction (degrees) relative to where it starts: one full turn per day. */
-	ANDROIDGAME2_API float SunAzimuth(float Progress);
+	/**
+	 * The sun never moves during a level: each level shows one of NumStages fixed times of day, in this order, then
+	 * round again: overhead, 3 h later, 3 h later, 3 h later, about to set, NIGHT (moonlight, the fires and the
+	 * player's torch), just above the ground in the morning, halfway up. Tree / house / rock shadows for each stage
+	 * are drawn onto the ground once (World/ShadowPainter); the real sun shadows come only from creatures and allies.
+	 */
+	constexpr int32 NumStages = 8;
+	struct FSunStage
+	{
+		const TCHAR* Name = TEXT("");
+		float Elevation = 45.f; // degrees above the horizon (the moon's at night)
+		float Azimuth = 0.f;    // compass degrees relative to the noon direction (+ = afternoon side)
+		bool bNight = false;
+	};
+	ANDROIDGAME2_API const FSunStage& Stage(int32 Index);
+	inline int32 StageForLevel(int32 Level) { return ((FMath::Max(Level, 1) - 1) % NumStages); }
 	/** How bright the sun is (x the noon brightness): dimmer and warmer when low. */
 	ANDROIDGAME2_API float SunBrightness(float Elevation);
+	/** Brightness of everything that ignores lighting (grass, fog, tree pictures): 1 by day, dark at night. */
+	ANDROIDGAME2_API float UnlitBrightness(const FSunStage& Stage);
 }
 
 /**

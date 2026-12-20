@@ -59,6 +59,30 @@ void ALakeShotDirector::Setup()
 	const FLakeTerrain& T = Lake->GetTerrain();
 	const FVector O = Lake->GetActorLocation();
 	auto W = [&](const FVector2D& XY, float ZAboveGround) { return FVector(O.X + XY.X * 100.f, O.Y + XY.Y * 100.f, Lake->GetGroundZ(FVector2D(O) + XY * 100.f) + ZAboveGround * 100.f); };
+	if (Lake->IsArena())
+	{
+		// SURVIVAL field (map URL "?Survival"): the fog from the middle and from near the edge with a creature 8 m and
+		// 16 m away, then the game running (HUD, kills, minimap).
+		FActorSpawnParameters SP;
+		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const FTransform Start = Lake->GetPlayerSpawnTransform();
+		Camera = GetWorld()->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), Start, SP);
+		Camera->GetCameraComponent()->bConstrainAspectRatio = false;
+		Camera->GetCameraComponent()->SetFieldOfView(80.f);
+		Model = GetWorld()->SpawnActor<AEnemyCreature>(AEnemyCreature::StaticClass(), W(FVector2D(8.f, 0.f), 0.f) + FVector(0, 0, 92.f), FRotator(0, 180.f, 0), SP);
+		if (Model)
+		{
+			Model->SetActorHiddenInGame(true);
+		}
+		Shots.Add({ TEXT("40_survival_centre"), Look(W(FVector2D(0.f, 0.f), 1.7f), W(FVector2D(20.f, 0.f), 1.2f)), true, false });
+		Shots.Add({ TEXT("41_survival_far"), Look(W(FVector2D(-8.f, 0.f), 1.7f), W(FVector2D(20.f, 0.f), 1.2f)), true, false });
+		Shots.Add({ TEXT("42_survival_edge"), Look(W(FVector2D(44.f, -6.f), 1.7f), W(FVector2D(60.f, 0.f), 1.2f)) });
+		FShot Hud{ TEXT("43_survival_hud"), Start };
+		Hud.HudMode = 2;
+		Hud.Delay = 2.f;
+		Shots.Add(Hud);
+		return;
+	}
 	const FLakeTerrain::FFrame Yard = T.YardFrame();
 	const FVector2D H = FLakeTerrain::HouseLocal();
 
@@ -324,6 +348,27 @@ void ALakeShotDirector::Setup()
 		{
 			Ch->GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
 		}
+	}
+
+	// -sunstage=N: that time of day (DayRules::Stage; 5 = night with the fires). Adds views of the yard fire and the
+	// drawn shadows. -shots=01,05,...: only the shots whose names start with these.
+	int32 Stage = INDEX_NONE;
+	if (FParse::Value(FCommandLine::Get(), TEXT("sunstage="), Stage))
+	{
+		if (ALakeWorld* LakeW = ALakeWorld::Find(GetWorld()))
+		{
+			LakeW->SetSunStage(Stage);
+			const TArray<FVector2D> Fires = T.FirePlaces();
+			Shots.Add({ TEXT("30_fire"), Look(W(Fires[0] + FVector2D(-7.f, -6.f), 1.8f), W(Fires[0], 0.5f)) });
+			Shots.Add({ TEXT("31_shadows_meadow"), Look(W(Yard.ToWorld(10.f, 22.f), 6.f), W(Yard.ToWorld(25.f, 45.f), 0.f)) });
+		}
+	}
+	FString Only;
+	if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
+	{
+		TArray<FString> Prefixes;
+		Only.ParseIntoArray(Prefixes, TEXT(","));
+		Shots.RemoveAll([&](const FShot& S) { return !Prefixes.ContainsByPredicate([&](const FString& P) { return S.Name.StartsWith(P); }); });
 	}
 }
 

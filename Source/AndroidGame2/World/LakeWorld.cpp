@@ -1,7 +1,15 @@
 #include "World/LakeWorld.h"
+#include "Game/SurvivalRules.h"
 #include "World/GrassRing.h"
 #include "World/TreeImpostors.h"
 
+#include "Components/BoxComponent.h"
+#include "Components/PostProcessComponent.h"
+#include "Engine/Texture2D.h"
+#include "Kismet/KismetMaterialLibrary.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "World/Fireplace.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Game/DayCycle.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -13,6 +21,8 @@
 #include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
@@ -60,6 +70,9 @@ ALakeWorld::ALakeWorld()
 	Sun->SetIntensity(9.f);
 	Sun->SetAtmosphereSunLight(true);
 	Sun->DynamicShadowDistanceMovableLight = 6000.f;
+	// Real sun shadows only from creatures and allies (their parts are marked bCastCinematicShadow,
+	// World/CinematicShadows.h); trees, the house and rocks have theirs drawn on the ground (SetSunStage).
+	Sun->bCastShadowsFromCinematicObjectsOnly = true;
 	Sun->DynamicShadowCascades = 2;
 
 	USkyLightComponent* Sky = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));
@@ -72,6 +85,11 @@ ALakeWorld::ALakeWorld()
 	Atmosphere->SetupAttachment(Root);
 	// Brighter, lighter-blue summer sky (the mobile renderer otherwise shows a deep navy zenith).
 	Atmosphere->SkyLuminanceFactor = FLinearColor(1.7f, 1.7f, 1.7f);
+
+	// Unbound post process: at night it holds the exposure (SetSunStage); by day it changes nothing.
+	PostProcess = CreateDefaultSubobject<UPostProcessComponent>(TEXT("PostProcess"));
+	PostProcess->SetupAttachment(Root);
+	PostProcess->bUnbound = true;
 
 	UExponentialHeightFogComponent* Fog = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("Fog"));
 	Fog->SetupAttachment(Root);
@@ -131,6 +149,11 @@ void ALakeWorld::PostInitializeComponents()
 	// Build before players spawn so the ground has collision when the pawn appears.
 	if (World && World->IsGameWorld() && !bBuilt)
 	{
+		// SURVIVAL ("?Survival" on the map URL): the same actor builds the flat square field in fog instead.
+		if (World->URL.HasOption(TEXT("Survival")))
+		{
+			Terrain = FLakeTerrain::MakeArena(SurvivalRules::ArenaHalfMetres);
+		}
 		if (UseLowEndRendering())
 		{
 			ApplyLowEndRenderingSettings();
@@ -152,25 +175,194 @@ void ALakeWorld::PostInitializeComponents()
 	}
 }
 
-void ALakeWorld::SetSunProgress(float Progress)
+float ALakeWorld::SunYawFor(int32 StageIndex) const
 {
-	UDirectionalLightComponent* Sun = FindComponentByClass<UDirectionalLightComponent>();
-	if (!Sun)
+	// Noon light comes from behind the player's left shoulder at the spawn (like the reference video).
+	return Terrain.PlayerSpawnYawDegrees() - 35.f + DayRules::Stage(StageIndex).Azimuth;
+}
+
+UMaterialParameterCollection* ALakeWorld::GetLakeParameters()
+{
+	static TWeakObjectPtr<UMaterialParameterCollection> Cached;
+	if (!Cached.IsValid())
+	{
+		Cached = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Lake/Materials/MPC_Lake.MPC_Lake"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+	return Cached.Get();
+}
+
+TArray<uint8> ALakeWorld::PaintShadows(int32 StageIndex) const
+{
+	const DayRules::FSunStage& S = DayRules::Stage(StageIndex);
+	FShadowPainter Painter(FVector2D(-Terrain.HalfX, -Terrain.HalfY), FVector2D(Terrain.HalfX, Terrain.HalfY), ShadowMapSize);
+	if (S.bNight)
+	{
+		// No moon shadows; the fires throw them (their light and the torch light the rest).
+		for (const FVector2D& Fire : Terrain.FirePlaces())
+		{
+			Painter.PaintPoint(ShadowCasters, Fire, FireRules::LightHeightM, FireRules::LightRadiusM);
+		}
+	}
+	else
+	{
+		Painter.PaintSun(ShadowCasters, S.Elevation, SunYawFor(StageIndex));
+	}
+	Painter.Blur(1);
+	return Painter.GetPixels();
+}
+
+UTexture2D* ALakeWorld::GetShadowTexture(int32 StageIndex)
+{
+	if (TObjectPtr<UTexture2D>* Found = ShadowTextures.Find(StageIndex))
+	{
+		return *Found;
+	}
+	const double Start = FPlatformTime::Seconds();
+	const TArray<uint8> Pixels = PaintShadows(StageIndex);
+	if (FParse::Param(FCommandLine::Get(), TEXT("dumpshadows")))
+	{
+		// Debug: the picture as a greyscale PGM in Saved/.
+		TArray<uint8> File;
+		const FString Header = FString::Printf(TEXT("P5\n%d %d\n255\n"), ShadowMapSize, ShadowMapSize);
+		File.Append((const uint8*)TCHAR_TO_ANSI(*Header), Header.Len());
+		File.Append(Pixels);
+		FFileHelper::SaveArrayToFile(File, *(FPaths::ProjectSavedDir() / FString::Printf(TEXT("shadows_%d.pgm"), StageIndex)));
+	}
+	UTexture2D* Tex = UTexture2D::CreateTransient(ShadowMapSize, ShadowMapSize, PF_G8, *FString::Printf(TEXT("T_DrawnShadows_%d"), StageIndex));
+	if (!Tex)
+	{
+		return nullptr;
+	}
+	Tex->SRGB = false;
+	Tex->Filter = TF_Bilinear;
+	Tex->AddressX = TA_Clamp;
+	Tex->AddressY = TA_Clamp;
+	Tex->NeverStream = true;
+	FTexture2DMipMap& Mip = Tex->GetPlatformData()->Mips[0];
+	void* Data = Mip.BulkData.Lock(LOCK_READ_WRITE);
+	FMemory::Memcpy(Data, Pixels.GetData(), Pixels.Num());
+	Mip.BulkData.Unlock();
+	Tex->UpdateResource();
+	ShadowTextures.Add(StageIndex, Tex);
+	UE_LOG(LogLakeWorld, Log, TEXT("Drawn shadows for stage %d (%s): %d casters, %.0f ms"), StageIndex, DayRules::Stage(StageIndex).Name,
+		ShadowCasters.Num(), (FPlatformTime::Seconds() - Start) * 1000.0);
+	return Tex;
+}
+
+void ALakeWorld::SetSunStage(int32 StageIndex)
+{
+	StageIndex = ((StageIndex % DayRules::NumStages) + DayRules::NumStages) % DayRules::NumStages;
+	if (StageIndex == CurrentStage)
 	{
 		return;
 	}
-	const float Elevation = DayRules::SunElevation(Progress);
-	const float Yaw = Terrain.PlayerSpawnYawDegrees() - 35.f + DayRules::SunAzimuth(Progress);
-	Sun->SetWorldRotation(FRotator(-Elevation, Yaw, 0.f));
-	const float Bright = DayRules::SunBrightness(Elevation);
-	Sun->SetIntensity(9.f * Bright);
-	// Low sun: warmer light.
-	const float Warm = 1.f - FMath::Clamp((Elevation - 4.f) / 26.f, 0.f, 1.f);
-	Sun->SetLightColor(FLinearColor::LerpUsingHSV(FLinearColor::White, FLinearColor(1.f, 0.72f, 0.45f), Warm));
-	if (USkyLightComponent* Sky = FindComponentByClass<USkyLightComponent>())
+	CurrentStage = StageIndex;
+	const DayRules::FSunStage& S = DayRules::Stage(StageIndex);
+	bNight = S.bNight;
+	UDirectionalLightComponent* Sun = FindComponentByClass<UDirectionalLightComponent>();
+	USkyLightComponent* Sky = FindComponentByClass<USkyLightComponent>();
+	if (Sun)
 	{
-		Sky->SetIntensity(FMath::Lerp(0.7f, 1.f, Bright));
+		Sun->SetWorldRotation(FRotator(-S.Elevation, SunYawFor(StageIndex), 0.f));
+		if (S.bNight)
+		{
+			// Moonlight: faint and blue (the sky atmosphere follows it, so the sky goes dark too).
+			Sun->SetIntensity(MoonIntensity);
+			Sun->SetLightColor(FLinearColor(0.55f, 0.65f, 1.f));
+		}
+		else
+		{
+			Sun->SetIntensity(9.f * DayRules::SunBrightness(S.Elevation));
+			const float Warm = 1.f - FMath::Clamp((S.Elevation - 4.f) / 26.f, 0.f, 1.f);
+			Sun->SetLightColor(FLinearColor::LerpUsingHSV(FLinearColor::White, FLinearColor(1.f, 0.72f, 0.45f), Warm));
+		}
 	}
+	if (Sky)
+	{
+		// A low sun barely lights the flat ground, while the unlit grass stays bright: more sky light then, so the ground
+		// between the grass blades doesn't go black.
+		const float LowSun = 1.f - FMath::Clamp((S.Elevation - 6.f) / 30.f, 0.f, 1.f);
+		Sky->SetIntensity(S.bNight ? 0.25f : 1.f + 2.5f * LowSun);
+		if (!Sky->bRealTimeCapture)
+		{
+			Sky->RecaptureSky();
+		}
+	}
+	// Night: hold the exposure where the day has it, so the dark actually looks dark (auto exposure would brighten
+	// the scene back up).
+	if (PostProcess)
+	{
+		FPostProcessSettings& PP = PostProcess->Settings;
+		PP.bOverride_AutoExposureMinBrightness = S.bNight;
+		PP.bOverride_AutoExposureMaxBrightness = S.bNight;
+		PP.AutoExposureMinBrightness = NightExposure();
+		PP.AutoExposureMaxBrightness = NightExposure();
+	}
+
+	// The drawn shadows on the ground, grass and water.
+	UTexture2D* Shadows = GetShadowTexture(StageIndex);
+	auto ApplyTex = [Shadows](UMaterialInterface* Mat)
+	{
+		if (UMaterialInstanceDynamic* D = Cast<UMaterialInstanceDynamic>(Mat))
+		{
+			D->SetTextureParameterValue(TEXT("ShadowTex"), Shadows);
+		}
+	};
+	ApplyTex(MatTerrain);
+	ApplyTex(MatWater);
+	for (UGrassRingComponent* G : { GrassRing.Get(), AimGrass.Get(), FarGrass.Get() })
+	{
+		if (G)
+		{
+			ApplyTex(G->GetMaterialInstance());
+		}
+	}
+	if (UMaterialParameterCollection* MPC = GetLakeParameters(); MPC && GetWorld())
+	{
+		const FVector O = GetActorLocation();
+		UKismetMaterialLibrary::SetVectorParameterValue(this, MPC, TEXT("ShadowRect"),
+			FLinearColor(O.X - Terrain.HalfX * M, O.Y - Terrain.HalfY * M, 1.f / (2.f * Terrain.HalfX * M), 1.f / (2.f * Terrain.HalfY * M)));
+		UKismetMaterialLibrary::SetScalarParameterValue(this, MPC, TEXT("Unlit"), DayRules::UnlitBrightness(S));
+		UKismetMaterialLibrary::SetScalarParameterValue(this, MPC, TEXT("Night"), S.bNight ? 1.f : 0.f);
+		if (!S.bNight)
+		{
+			UKismetMaterialLibrary::SetScalarParameterValue(this, MPC, TEXT("TorchPower"), 0.f);
+		}
+	}
+
+	// The fires: lit at night only.
+	for (AActor* Fire : Fires)
+	{
+		if (IsValid(Fire))
+		{
+			Fire->Destroy();
+		}
+	}
+	Fires.Reset();
+	if (S.bNight && GetWorld() && GetWorld()->IsGameWorld())
+	{
+		const TArray<FVector2D> Places = Terrain.FirePlaces();
+		for (int32 i = 0; i < Places.Num(); ++i)
+		{
+			FActorSpawnParameters P;
+			P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			if (AFireplace* Fire = GetWorld()->SpawnActor<AFireplace>(AFireplace::StaticClass(), GroundPoint(Places[i]), FRotator::ZeroRotator, P))
+			{
+				Fire->SetIndex(i);
+				Fires.Add(Fire);
+			}
+		}
+	}
+	UE_LOG(LogLakeWorld, Log, TEXT("Sun stage %d: %s"), StageIndex, S.Name);
+}
+
+float ALakeWorld::NightExposure()
+{
+	// Auto exposure brightness is in EV100 with the extended luminance range (UE5 default for new projects),
+	// otherwise a scene luminance: lock it at a typical sunny-day value.
+	const IConsoleVariable* Extended = IConsoleManager::Get().FindConsoleVariable(TEXT("r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange"));
+	const bool bEV = !Extended || Extended->GetInt() != 0;
+	return bEV ? NightExposureEV100 : FMath::Pow(2.f, NightExposureEV100) * 0.125f;
 }
 
 void ALakeWorld::Rebuild()
@@ -249,8 +441,18 @@ void ALakeWorld::LoadAssets()
 		const FString Path = FString::Printf(TEXT("/Game/Lake/Materials/%s.%s"), Name, Name);
 		return LoadAsset<UMaterialInterface>(*Path);
 	};
+	// Own instances: the drawn shadows (ShadowTex) are set on them for each sun stage. Named after the material, so
+	// the shot effects still tell the ground and the water by name.
 	MatTerrain = Mat(TEXT("M_Terrain"));
 	MatWater = Mat(TEXT("M_Water"));
+	if (MatTerrain)
+	{
+		MatTerrain = UMaterialInstanceDynamic::Create(MatTerrain, this, TEXT("M_Terrain_Shadowed"));
+	}
+	if (MatWater)
+	{
+		MatWater = UMaterialInstanceDynamic::Create(MatWater, this, TEXT("M_Water_Shadowed"));
+	}
 	auto MatOptional = [](const TCHAR* Name)
 	{
 		return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Lake/Materials/%s.%s"), Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -295,7 +497,24 @@ void ALakeWorld::Build()
 {
 	const double Start = FPlatformTime::Seconds();
 	ClearGenerated();
+	ShadowCasters.Reset();
+	ShadowTextures.Reset();
 	LoadAssets();
+	if (Terrain.bArena)
+	{
+		BuildTerrain();
+		BuildGrassRing();
+		BuildArena();
+		bBuilt = true;
+		if (CurrentStage != INDEX_NONE)
+		{
+			const int32 Stage = CurrentStage;
+			CurrentStage = INDEX_NONE;
+			SetSunStage(Stage);
+		}
+		UE_LOG(LogLakeWorld, Log, TEXT("Survival field built in %.2fs"), FPlatformTime::Seconds() - Start);
+		return;
+	}
 	BuildTerrain();
 	BuildWater();
 	BuildVegetation();
@@ -308,6 +527,12 @@ void ALakeWorld::Build()
 	BuildBoundary();
 	BuildSky();
 	bBuilt = true;
+	if (CurrentStage != INDEX_NONE)
+	{
+		const int32 Stage = CurrentStage;
+		CurrentStage = INDEX_NONE;
+		SetSunStage(Stage);
+	}
 
 	int32 Instances = 0;
 	for (UActorComponent* Comp : Generated)
@@ -334,6 +559,8 @@ void ALakeWorld::BuildTerrain()
 
 	TArray<float> Heights;
 	TArray<FColor> Colors;
+	TArray<bool> Deep; // out in the lake past the shore band: no lake bed there (an invisible floor instead)
+	Deep.SetNumUninitialized(VX * (NY + 1));
 	Heights.SetNumUninitialized(VX * (NY + 1));
 	Colors.SetNumUninitialized(VX * (NY + 1));
 	for (int32 J = 0; J <= NY; ++J)
@@ -341,6 +568,7 @@ void ALakeWorld::BuildTerrain()
 		for (int32 I = 0; I <= NX; ++I)
 		{
 			Heights[J * VX + I] = Terrain.Height(X(I), Y(J));
+			Deep[J * VX + I] = Terrain.ShoreDistance(X(I), Y(J)) < -(FLakeTerrain::ShoreBandMetres + Sp);
 			const FLinearColor W = Terrain.SurfaceWeights(X(I), Y(J));
 			Colors[J * VX + I] = FColor(uint8(W.R * 255.f), uint8(W.G * 255.f), uint8(W.B * 255.f), 255);
 		}
@@ -390,10 +618,19 @@ void ALakeWorld::BuildTerrain()
 			{
 				for (int32 I = 0; I < I1 - CI; ++I)
 				{
+					const int32 GI = CI + I, GJ = CJ + J;
+					if (Deep[GJ * VX + GI] && Deep[GJ * VX + GI + 1] && Deep[(GJ + 1) * VX + GI] && Deep[(GJ + 1) * VX + GI + 1])
+					{
+						continue;
+					}
 					const int32 A = J * W + I, B = A + 1, C = A + W, D = C + 1;
 					// Winding verified by screenshot: this order faces up (+Z) in Unreal.
 					Tris.Append({ A, C, B, B, C, D });
 				}
+			}
+			if (Tris.Num() == 0)
+			{
+				continue; // all deep lake
 			}
 			UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this, NAME_None, RF_Transient);
 			Mesh->SetupAttachment(Root);
@@ -410,55 +647,50 @@ void ALakeWorld::BuildTerrain()
 
 void ALakeWorld::BuildWater()
 {
-	// The lake surface: a flat grid (water level = 0) only where there is water, with the depth below each vertex
-	// in its vertex colour (R: 0 at the shore line .. 1 at WaterDepthFullM). M_Water uses it for clear sandy
-	// shallows -> turquoise -> deep blue and a foam line along the shore; still opaque (cheap on the phone).
-	constexpr float CellM = 2.5f;
-	constexpr float WaterDepthFullM = 4.f;
-	const float HX = Terrain.LakeRadiusX * 1.35f;
-	const float HY = Terrain.LakeRadiusY * 1.35f;
-	const int32 NX = FMath::CeilToInt(2.f * HX / CellM) + 1;
-	const int32 NY = FMath::CeilToInt(2.f * HY / CellM) + 1;
-	TArray<float> H;
-	H.SetNumUninitialized(NX * NY);
-	for (int32 J = 0; J < NY; ++J)
-	{
-		for (int32 I = 0; I < NX; ++I)
-		{
-			H[J * NX + I] = Terrain.Height(-HX + I * CellM, -HY + J * CellM);
-		}
-	}
+	// The lake surface (water level = 0), built along rays from the lake centre (FLakeTerrain::PointAt never folds):
+	//  - a detailed band from just inland of the shoreline out to ShoreBandMetres + 1 m, with the depth below each
+	//    vertex in its vertex colour (R: 0 at the water's edge .. 1 at the floor) for M_Water's sandy shallows ->
+	//    deep colour and the foam line,
+	//  - inside that, one flat fan of "deep" water with nothing under it (no lake bed is built there; an invisible
+	//    floor at the lake-floor depth keeps wading giants and anything else from falling for ever).
+	constexpr int32 Rays = 480;
+	const float Rings[] = { 1.5f, 0.8f, 0.3f, -0.2f, -0.7f, -1.2f, -1.8f, -2.5f, -3.3f, -4.2f, -5.f, -(FLakeTerrain::ShoreBandMetres + 1.f) };
+	constexpr int32 NumRings = UE_ARRAY_COUNT(Rings);
 	TArray<FVector> Verts;
 	TArray<FVector> Normals;
 	TArray<FColor> Colors;
 	TArray<int32> Tris;
-	TMap<int32, int32> Remap; // grid index -> vertex index (only cells touching water get vertices)
-	auto Vertex = [&](int32 G)
+	auto DepthColor = [](float Height)
 	{
-		if (const int32* Found = Remap.Find(G))
-		{
-			return *Found;
-		}
-		const int32 I = G % NX, J = G / NX;
-		const float Depth = FMath::Clamp(-H[G] / WaterDepthFullM, 0.f, 1.f);
-		Verts.Add(FVector(-HX + I * CellM, -HY + J * CellM, 0.f) * M);
-		Normals.Add(FVector::UpVector);
-		Colors.Add(FColor(uint8(FMath::RoundToInt(Depth * 255.f)), 0, 0, 255));
-		return Remap.Add(G, Verts.Num() - 1);
+		const float D = FMath::Clamp(-Height / FLakeTerrain::LakeFloorDepth, 0.f, 1.f);
+		return FColor(uint8(FMath::RoundToInt(D * 255.f)), 0, 0, 255);
 	};
-	for (int32 J = 0; J + 1 < NY; ++J)
+	for (int32 R = 0; R < Rays; ++R)
 	{
-		for (int32 I = 0; I + 1 < NX; ++I)
+		const float Theta = -UE_PI + UE_TWO_PI * R / Rays;
+		for (int32 K = 0; K < NumRings; ++K)
 		{
-			const int32 GA = J * NX + I, GB = GA + 1, GC = GA + NX, GD = GC + 1;
-			// Skip cells well above the water (the terrain hides the surface there anyway).
-			if (FMath::Min(FMath::Min(H[GA], H[GB]), FMath::Min(H[GC], H[GD])) > 0.4f)
-			{
-				continue;
-			}
-			const int32 A = Vertex(GA), B = Vertex(GB), C = Vertex(GC), D = Vertex(GD);
-			Tris.Append({ A, C, B, B, C, D }); // faces up (see BuildTerrain)
+			const FVector2D P = Terrain.PointAt(Theta, Rings[K]);
+			Verts.Add(FVector(P.X, P.Y, 0.f) * M);
+			Normals.Add(FVector::UpVector);
+			Colors.Add(DepthColor(Terrain.Height(P.X, P.Y)));
 		}
+	}
+	const int32 Centre = Verts.Num();
+	Verts.Add(FVector::ZeroVector);
+	Normals.Add(FVector::UpVector);
+	Colors.Add(FColor(255, 0, 0, 255));
+	for (int32 R = 0; R < Rays; ++R)
+	{
+		const int32 Next = (R + 1) % Rays;
+		for (int32 K = 0; K + 1 < NumRings; ++K)
+		{
+			// Ring K is further out (inland) than K + 1; same up-facing winding as the terrain (A, C, B / B, C, D
+			// with A..D laid out like a grid whose rows run inwards).
+			const int32 A = R * NumRings + K, B = Next * NumRings + K, C = R * NumRings + K + 1, D = Next * NumRings + K + 1;
+			Tris.Append({ A, C, B, B, C, D }); // faces up (checked in the offscreen shots)
+		}
+		Tris.Append({ R * NumRings + NumRings - 1, Centre, Next * NumRings + NumRings - 1 });
 	}
 	UProceduralMeshComponent* Water = NewObject<UProceduralMeshComponent>(this, TEXT("Water"), RF_Transient);
 	Water->SetupAttachment(Root);
@@ -473,6 +705,18 @@ void ALakeWorld::BuildWater()
 	Water->RegisterComponent();
 	Generated.Add(Water);
 	UE_LOG(LogLakeWorld, Log, TEXT("Water: %d vertices, %d triangles"), Verts.Num(), Tris.Num() / 3);
+
+	// The invisible lake floor (flat, at the floor depth) under the deep water.
+	UBoxComponent* Floor = NewObject<UBoxComponent>(this, TEXT("LakeFloor"), RF_Transient);
+	Floor->SetupAttachment(Root);
+	const FVector Extent(Terrain.LakeRadiusX * 1.4f * M, Terrain.LakeRadiusY * 1.4f * M, 50.f);
+	Floor->SetBoxExtent(Extent, false);
+	Floor->SetRelativeLocation(FVector(0.f, 0.f, -FLakeTerrain::LakeFloorDepth * M - Extent.Z));
+	Floor->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+	Floor->SetHiddenInGame(true);
+	Floor->SetMobility(EComponentMobility::Static);
+	Floor->RegisterComponent();
+	Generated.Add(Floor);
 }
 
 // ------------------------------------------------------------------ helpers
@@ -712,8 +956,9 @@ void ALakeWorld::BuildVegetation()
 			{
 				// Strip between the meadow and the forest wall: a loose row of separate trees and bushes in front of
 				// the wall gives it depth (and cover for creatures arriving from the forest).
+				// Half as many trees here as before (user: 0.18 -> 0.09); the gap is left open, not filled with bushes.
 				const float R = Rng.FRand();
-				if (R < 0.18f)
+				if (R < 0.09f)
 				{
 					if (bNice)
 					{
@@ -724,7 +969,7 @@ void ALakeWorld::BuildVegetation()
 						AddTree(P, Rng.FRandRange(10.f, 16.f), Rng.FRandRange(2.8f, 4.f), true);
 					}
 				}
-				else if (Bushes && R < 0.65f)
+				else if (Bushes && R >= 0.18f && R < 0.65f)
 				{
 					BushT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P, -0.1f), FVector(Rng.FRandRange(1.4f, 2.4f))));
 				}
@@ -855,6 +1100,55 @@ void ALakeWorld::BuildVegetation()
 	{
 		Bushes->AddInstances(BushT, false, true, false);
 	}
+	// Drawn shadows (World/ShadowPainter): what each tree, bush and rock would throw on the ground.
+	{
+		const FVector Origin = GetActorLocation();
+		auto Local = [&](const FVector& W) { return FVector2D(W - Origin) / M; };
+		auto AboveGround = [&](const FVector& W) { const FVector2D P = Local(W); return (W.Z - Origin.Z) / M - Terrain.Height(P.X, P.Y); };
+		for (const TPair<UStaticMesh*, TArray<FTransform>>& Pair : NiceT)
+		{
+			const FBox Box = Pair.Key->GetBoundingBox();
+			const bool bPine = NicePine.Contains(Pair.Key);
+			for (const FTransform& T : Pair.Value)
+			{
+				const float S = T.GetScale3D().Z;
+				const float Top = Box.Max.Z * S / M + AboveGround(T.GetLocation());
+				const float Radius = FMath::Max(Box.GetSize().X, Box.GetSize().Y) * 0.5f * S / M * (bPine ? 0.7f : 0.8f);
+				const float Centre = FMath::Max(Top - Radius, Radius * 0.9f);
+				const FVector2D P = Local(T.GetLocation());
+				ShadowCasters.Add(FShadowCaster::MakeBlob(P, Radius, Centre - Radius, Centre + Radius * (bPine ? 1.2f : 1.f), bPine ? 0.5f : 0.45f));
+				ShadowCasters.Add(FShadowCaster::MakeTrunk(P, 0.22f * S, Centre, 0.5f));
+			}
+		}
+		for (const FTransform& T : TrunkT)
+		{
+			ShadowCasters.Add(FShadowCaster::MakeTrunk(Local(T.GetLocation()), T.GetScale3D().X, T.GetScale3D().Z, 0.5f));
+		}
+		for (const FTransform& T : RoundT)
+		{
+			const float R = T.GetScale3D().X * 1.5f, H = AboveGround(T.GetLocation());
+			ShadowCasters.Add(FShadowCaster::MakeBlob(Local(T.GetLocation()), R, H - R, H + R, 0.45f));
+		}
+		for (const FTransform& T : TallT)
+		{
+			const float R = T.GetScale3D().X, H = AboveGround(T.GetLocation());
+			ShadowCasters.Add(FShadowCaster::MakeBlob(Local(T.GetLocation()), R * 0.8f, H - R * 1.3f, H + R * 1.3f, 0.45f));
+		}
+		for (const FTransform& T : BushT)
+		{
+			const float S = T.GetScale3D().X;
+			ShadowCasters.Add(FShadowCaster::MakeBlob(Local(T.GetLocation()), 0.5f * S, 0.f, 0.75f * S, 0.4f));
+		}
+		for (const TArray<FTransform>& Set : RockT)
+		{
+			for (const FTransform& T : Set)
+			{
+				const FVector Sc = T.GetScale3D();
+				ShadowCasters.Add(FShadowCaster::MakeBlob(Local(T.GetLocation()), 0.5f * FMath::Max(Sc.X, Sc.Y), 0.f, 0.6f * Sc.Z, 0.55f));
+			}
+		}
+	}
+
 	for (int32 i = 0; i < Rocks.Num(); ++i)
 	{
 		Rocks[i]->AddInstances(RockT[i], false, true, false);
@@ -1031,6 +1325,10 @@ void ALakeWorld::BuildForest()
 
 bool ALakeWorld::IsGrassSpot(const FVector2D& P) const
 {
+	if (Terrain.bArena)
+	{
+		return Terrain.DistanceInsideBoundary(P.X, P.Y) > -2.f; // grass everywhere on the field
+	}
 	float Theta = 0.f;
 	const float S = Terrain.ShoreDistance(P.X, P.Y, &Theta);
 	// Cheap rejects first: water/shore gravel, and beyond the forest wall.
@@ -1411,4 +1709,88 @@ void ALakeWorld::BuildBoundary()
 		Prev = Next;
 	}
 	Wall->AddInstances(T, false, true, false);
+}
+
+// ------------------------------------------------------------------ survival field
+
+void ALakeWorld::BuildArena()
+{
+	const float Half = Terrain.ArenaHalf;
+	// Invisible walls round the square.
+	if (CubeMesh)
+	{
+		UInstancedStaticMeshComponent* Wall = NewObject<UInstancedStaticMeshComponent>(this, TEXT("ArenaBoundary"), RF_Transient);
+		Wall->SetupAttachment(Root);
+		Wall->SetStaticMesh(CubeMesh);
+		Wall->SetMobility(EComponentMobility::Static);
+		Wall->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+		Wall->SetVisibility(false);
+		Wall->SetHiddenInGame(true);
+		Wall->SetCastShadow(false);
+		Wall->RegisterComponent();
+		Generated.Add(Wall);
+		const float Len = (Half * 2.f + 4.f) * M / 100.f; // the cube is 1 m
+		for (int32 Side = 0; Side < 4; ++Side)
+		{
+			const float Yaw = Side * 90.f;
+			const FVector2D Out(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw)));
+			const FVector Center = GroundPoint(Out * (Half + 0.5f), 15.f);
+			Wall->AddInstance(FTransform(YawQuat(Yaw + 90.f), Center, FVector(Len, 1.f, 40.f)));
+		}
+	}
+	// A big inside-out ball round the field: the fog needs something to cover (there is no sky here).
+	if (UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")))
+	{
+		UStaticMeshComponent* Dome = NewObject<UStaticMeshComponent>(this, TEXT("ArenaFogDome"), RF_Transient);
+		Dome->SetupAttachment(Root);
+		Dome->SetStaticMesh(Sphere);
+		Dome->SetMobility(EComponentMobility::Static);
+		Dome->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Dome->SetCastShadow(false);
+		Dome->SetRelativeScale3D(FVector(-600.f, 600.f, 600.f)); // 300 m radius; negative X turns it inside out
+		if (UMaterialInterface* Emissive = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Emissive.M_Emissive"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+		{
+			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Emissive, this);
+			D->SetVectorParameterValue(TEXT("Color"), ArenaFogColor);
+			Dome->SetMaterial(0, D);
+		}
+		Dome->RegisterComponent();
+		Generated.Add(Dome);
+	}
+	if (UExponentialHeightFogComponent* Fog = FindComponentByClass<UExponentialHeightFogComponent>())
+	{
+		Fog->SetFogInscatteringColor(ArenaFogColor);
+		Fog->SetDirectionalInscatteringColor(FLinearColor::Black);
+		Fog->SkyAtmosphereAmbientContributionColorScale = FLinearColor::Black;
+		Fog->SetFogHeightFalloff(0.01f);
+		Fog->SetFogMaxOpacity(1.f);
+		Fog->MarkRenderStateDirty();
+	}
+	if (USkyAtmosphereComponent* Atmosphere = FindComponentByClass<USkyAtmosphereComponent>())
+	{
+		Atmosphere->SetVisibility(false);
+	}
+	UpdateArenaFog(GetActorLocation());
+}
+
+void ALakeWorld::UpdateArenaFog(const FVector& ViewLocation)
+{
+	if (!Terrain.bArena)
+	{
+		return;
+	}
+	UExponentialHeightFogComponent* Fog = FindComponentByClass<UExponentialHeightFogComponent>();
+	if (!Fog)
+	{
+		return;
+	}
+	// Rounded to 0.25 m so the fog isn't re-sent to the renderer every frame.
+	const float Visible = FMath::RoundToFloat(SurvivalRules::VisibleMetres(FVector2D(ViewLocation - GetActorLocation()) / M) * 4.f) / 4.f;
+	if (Visible == ArenaVisible)
+	{
+		return;
+	}
+	ArenaVisible = Visible;
+	Fog->SetStartDistance(SurvivalRules::FogStartCm(Visible));
+	Fog->SetFogDensity(SurvivalRules::FogDensity(Visible));
 }

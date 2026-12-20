@@ -1,4 +1,7 @@
 #include "UI/FPSHUD.h"
+#include "Game/SurvivalRules.h"
+#include "Enemy/EnemyBase.h"
+#include "World/LakeWorld.h"
 
 #include "Ally/AllyFighter.h"
 
@@ -255,7 +258,11 @@ void AFPSHUD::DrawGame()
 				: FString::Printf(TEXT("Level %d   -   creatures defeated: %d"), GM->GetDayClock().Day, GM->GetKills());
 			Text(Why, FVector2D(W * 0.5f, H * 0.3f), 1.3f, White);
 		}
-		if (C->IsDead() && C->WasEatenByCrocodile())
+		if (GM && GM->IsSurvival() && GM->IsNewHighscore())
+	{
+		OutlinedText(FString::Printf(TEXT("NEW HIGHSCORE: %d KILLS!"), GM->GetKills()), FVector2D(W * 0.5f, H * 0.36f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
+	}
+	if (C->IsDead() && C->WasEatenByCrocodile())
 		{
 			Text(TEXT("Eaten by a crocodile"), FVector2D(W * 0.5f, H * 0.36f), 1.3f, FLinearColor(0.55f, 0.85f, 0.3f));
 		}
@@ -431,6 +438,10 @@ void AFPSHUD::DrawGame()
 		// Money (top right, under the weapon slots): 100 EUR per creature.
 		Text(FString::Printf(TEXT("%d \u20AC"), GM->GetEuros()), FVector2D(W - 270.f * UIScale, 180.f * UIScale), 1.4f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
 		Text(FString::Printf(TEXT("Creatures: %d    Defeated: %d"), GM->GetAliveEnemies(), GM->GetKills()), FVector2D(W - 270.f * UIScale, 232.f * UIScale), 0.75f, White);
+		if (GM->IsSurvival())
+		{
+			DrawMinimap(GM, C);
+		}
 	}
 	// Code effects running (under the energy bar).
 	{
@@ -611,6 +622,13 @@ void AFPSHUD::DrawMenu()
 		DrawNotice(H * 0.93f);
 		return;
 	}
+	if (bDead && GM && GM->IsSurvival())
+	{
+		Column(H * 0.42f, 96.f, { { EMenuButton::NewGame, TEXT("PLAY AGAIN") }, { EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Exit, TEXT("MAIN MENU") },
+			{ EMenuButton::Quit, TEXT("QUIT") } });
+		DrawNotice(H * 0.93f);
+		return;
+	}
 	if (bDead)
 	{
 		Column(H * 0.42f, 96.f, { { EMenuButton::NewGame, TEXT("NEW GAME") }, { EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Settings, TEXT("SETTINGS") },
@@ -618,18 +636,17 @@ void AFPSHUD::DrawMenu()
 		DrawNotice(H * 0.93f);
 		return;
 	}
-	Text(TEXT("THE LAKE"), FVector2D(W * 0.5f, H * 0.11f), 4.f, FLinearColor(0.95f, 0.92f, 0.8f));
+	Text(TEXT("THE LAKE"), FVector2D(W * 0.5f, H * 0.08f), 4.f, FLinearColor(0.95f, 0.92f, 0.8f));
 	// The highscore in big letters (highest level beaten, recorded only when a level is beaten).
 	const FHighscore Best = GM ? GM->GetHighscore() : FHighscore();
 	OutlinedText(Best.IsSet() ? FString::Printf(TEXT("HIGHSCORE: LEVEL %d"), Best.Level) : FString(TEXT("HIGHSCORE: -")),
-		FVector2D(W * 0.5f, H * 0.215f), 1.9f, FLinearColor(1.f, 0.85f, 0.15f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
-	if (Best.IsSet())
-	{
-		Text(FString::Printf(TEXT("%d creatures defeated"), Best.Kills), FVector2D(W * 0.5f, H * 0.29f), 1.f, White);
-	}
-	Column(H * 0.34f, 96.f, { { EMenuButton::NewGame, TEXT("NEW GAME") }, { EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Settings, TEXT("SETTINGS") },
-		{ EMenuButton::Quit, TEXT("QUIT") } });
-	DrawNotice(H * 0.76f);
+		FVector2D(W * 0.5f, H * 0.17f), 1.9f, FLinearColor(1.f, 0.85f, 0.15f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
+	Text(FString::Printf(TEXT("%s%sSURVIVAL BEST: %d kills"), Best.IsSet() ? *FString::Printf(TEXT("%d creatures defeated"), Best.Kills) : TEXT(""),
+			Best.IsSet() ? TEXT("     -     ") : TEXT(""), GM ? GM->GetSurvivalBest() : 0),
+		FVector2D(W * 0.5f, H * 0.235f), 1.f, White);
+	Column(H * 0.27f, 96.f, { { EMenuButton::NewGame, TEXT("NEW GAME") }, { EMenuButton::Survival, TEXT("SURVIVAL") }, { EMenuButton::Load, TEXT("LOAD") },
+		{ EMenuButton::Settings, TEXT("SETTINGS") }, { EMenuButton::Quit, TEXT("QUIT") } });
+	DrawNotice(H * 0.92f);
 	// How much space the game takes on the phone: red, twice the size of the newest-feature line (1.5),
 	// in the free space left of the buttons.
 	const FString Size = FBuildInfo::FormatSize(FBuildInfo::InstallSizeBytes());
@@ -716,7 +733,7 @@ void AFPSHUD::DrawShop()
 			const int32 Level = Levels.Get(Up);
 			const bool bCapped = Up == EUpgrade::ReloadSpeed || Up == EUpgrade::FireRate;
 			const FLinearColor Col = bHas ? White : FLinearColor(0.6f, 0.6f, 0.6f, 0.7f);
-			Text(Shop::UpgradeName(Up), FVector2D(X0 + 30.f * S, Y + RowH * 0.5f - 24.f * S), 1.3f, Col, false);
+			Text(Shop::UpgradeName(Sel, Up), FVector2D(X0 + 30.f * S, Y + RowH * 0.5f - 24.f * S), 1.3f, Col, false);
 			Text(bHas ? Shop::UpgradeValueText(Sel, Up, Levels) : FString(TEXT("-")), FVector2D(W * 0.5f - 80.f * S, Y + RowH * 0.5f), 1.3f, Col);
 			Text(bHas ? (bCapped ? FString::Printf(TEXT("Lv %d / %d"), Level, Shop::MaxCappedLevel) : FString::Printf(TEXT("Lv %d"), Level)) : FString(),
 				FVector2D(W * 0.5f + 210.f * S, Y + RowH * 0.5f), 1.1f, Col);
@@ -913,6 +930,17 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 	const FDayClock& Day = GM->GetDayClock();
 	// "Day 1" in big black letters at the top, the 10-minute countdown under it.
 	OutlinedText(FString::Printf(TEXT("Level %d"), Day.Day), FVector2D(W * 0.5f, 50.f * UIScale), 2.4f, FLinearColor(0.f, 0.f, 0.f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.55f));
+	if (GM->IsSurvival())
+	{
+		// No clock: the kills so far (the survival highscore) instead.
+		OutlinedText(FString::Printf(TEXT("KILLS: %d"), GM->GetKills()), FVector2D(W * 0.5f, 122.f * UIScale), 1.7f, FLinearColor(1.f, 0.85f, 0.15f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
+		if (GM->IsWaveCleared())
+		{
+			Text(SurvivalRules::ShopAfter(Day.Day) ? FString::Printf(TEXT("LEVEL %d CLEARED - SHOP!"), Day.Day) : FString::Printf(TEXT("LEVEL %d CLEARED"), Day.Day),
+				FVector2D(W * 0.5f, H * 0.24f), 2.f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
+		}
+		return;
+	}
 	const bool bFinal = Day.IsFinalPhase();
 	Text(FDayClock::Format(Day.TimeLeft), FVector2D(W * 0.5f, 118.f * UIScale), 1.6f, bFinal ? FLinearColor(1.f, 0.3f, 0.2f, 1.f) : White);
 	if (bFinal && GM->GetMatchState() == ELakeMatchState::Playing)
@@ -1070,4 +1098,47 @@ EMenuButton AFPSHUD::MenuButtonAt(const FVector2D& ScreenPos, int32* OutIndex) c
 		}
 	}
 	return EMenuButton::None;
+}
+
+void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake || !C)
+	{
+		return;
+	}
+	// Left side under the health / energy bars, clear of the touch stick at the bottom.
+	const float Size = 300.f * UIScale;
+	const FVector2D P(30.f * UIScale, 250.f * UIScale);
+	const float Half = Lake->GetTerrain().ArenaHalf;
+	auto ToMap = [&](const FVector& World)
+	{
+		const FVector2D M = FVector2D(World - Lake->GetActorLocation()) / 100.f;
+		// North (+X) up, east (+Y) right, like looking down at the field.
+		return P + FVector2D(0.5f + M.Y / (2.f * Half), 0.5f - M.X / (2.f * Half)) * Size;
+	};
+	FCanvasTileItem Back(P, FVector2D(Size, Size), FLinearColor(0.05f, 0.12f, 0.05f, 0.6f));
+	Back.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Back);
+	const FLinearColor Edge(1.f, 1.f, 1.f, 0.7f);
+	Line(P, P + FVector2D(Size, 0.f), Edge, 2.f);
+	Line(P + FVector2D(Size, 0.f), P + FVector2D(Size, Size), Edge, 2.f);
+	Line(P + FVector2D(Size, Size), P + FVector2D(0.f, Size), Edge, 2.f);
+	Line(P + FVector2D(0.f, Size), P, Edge, 2.f);
+	// The creatures blink: shown for a moment every couple of seconds.
+	if (SurvivalRules::EnemiesBlinkOn(GetWorld()->GetRealTimeSeconds()))
+	{
+		for (const AEnemyBase* E : GM->GetEnemies())
+		{
+			if (IsValid(E) && !E->IsDead())
+			{
+				Circle(ToMap(E->GetActorLocation()), 7.f * UIScale, FLinearColor(1.f, 0.12f, 0.08f, 1.f), 12);
+			}
+		}
+	}
+	// The player: always shown, with a line for where they look.
+	const FVector2D Me = ToMap(C->GetActorLocation());
+	const FVector Look = C->GetControlRotation().Vector();
+	Line(Me, Me + FVector2D(Look.Y, -Look.X).GetSafeNormal() * 22.f * UIScale, FLinearColor(1.f, 1.f, 1.f, 1.f), 3.f);
+	Circle(Me, 8.f * UIScale, FLinearColor(0.3f, 1.f, 0.35f, 1.f), 12);
 }

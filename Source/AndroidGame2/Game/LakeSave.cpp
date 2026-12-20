@@ -1,4 +1,5 @@
 #include "Game/LakeSave.h"
+#include "Game/SurvivalRules.h"
 
 #include "Kismet/GameplayStatics.h"
 
@@ -110,7 +111,7 @@ void FLakeSaveEntry::RestoreArsenal(FArsenal& Arsenal) const
 
 FString FLakeSaveEntry::Describe() const
 {
-	return FString::Printf(TEXT("%s  -  Level %d  -  %d HP  -  %d \u20AC"), *Name, Day, FMath::CeilToInt(Health), Money);
+	return FString::Printf(TEXT("%s%s  -  Level %d  -  %d HP  -  %d \u20AC"), bSurvival ? TEXT("SURVIVAL: ") : TEXT(""), *Name, Day, FMath::CeilToInt(Health), Money);
 }
 
 ULakeSaveGame* ULakeSaveGame::LoadOrCreate()
@@ -127,13 +128,25 @@ ULakeSaveGame* ULakeSaveGame::LoadOrCreate()
 
 bool ULakeSaveGame::Add(const FLakeSaveEntry& Entry)
 {
-	Entries.RemoveAll([&](const FLakeSaveEntry& E) { return E.Name.Equals(Entry.Name, ESearchCase::IgnoreCase); });
+	Entries.RemoveAll([&](const FLakeSaveEntry& E) { return E.bSurvival == Entry.bSurvival && E.Name.Equals(Entry.Name, ESearchCase::IgnoreCase); });
 	Entries.Insert(Entry, 0);
-	if (Entries.Num() > MaxEntries)
-	{
-		Entries.SetNum(MaxEntries);
-	}
+	Trim(Entries);
 	return Write();
+}
+
+void ULakeSaveGame::Trim(TArray<FLakeSaveEntry>& InOut)
+{
+	// Newest first: drop the oldest of each mode past its limit.
+	int32 Count[2] = { 0, 0 };
+	TArray<FLakeSaveEntry> Kept;
+	for (const FLakeSaveEntry& E : InOut)
+	{
+		if (++Count[E.bSurvival ? 1 : 0] <= (E.bSurvival ? SurvivalRules::MaxSaves : MaxEntries))
+		{
+			Kept.Add(E);
+		}
+	}
+	InOut = MoveTemp(Kept);
 }
 
 bool ULakeSaveGame::Write()

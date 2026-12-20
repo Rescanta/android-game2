@@ -260,10 +260,37 @@ bool AEnemyBase::PlayerInFront(float MinDot) const
 
 void AEnemyBase::HurtPlayer(float Damage)
 {
-	if (APawn* Player = GetTarget())
+	APawn* Player = GetTarget();
+	if (Player && HasClearReach(Player))
 	{
 		UGameplayStatics::ApplyDamage(Player, Damage, GetController(), this, UDamageType::StaticClass());
 	}
+}
+
+bool AEnemyBase::HasClearReach(const AActor* Victim) const
+{
+	// Melee (stab, bash, club, claw, bite) only lands when nothing solid is in between: no hits through the house
+	// walls or floor, a wall-gun wall, a tree trunk or a rock. Two lines (body centre to centre, eyes to eyes) so a
+	// low stone between them doesn't stop a hit that clearly reaches over it. Other creatures don't block.
+	if (!Victim)
+	{
+		return false;
+	}
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(EnemyReach), false, this);
+	const FVector Pairs[2][2] = {
+		{ GetActorLocation(), Victim->GetActorLocation() },
+		{ GetActorLocation() + FVector(0, 0, GetSimpleCollisionHalfHeight() * 0.8f), Cast<APawn>(Victim) ? Cast<APawn>(Victim)->GetPawnViewLocation() : Victim->GetActorLocation() },
+	};
+	for (const auto& Pair : Pairs)
+	{
+		FHitResult Hit;
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, Pair[0], Pair[1], ECC_Visibility, Params)
+			|| Hit.GetActor() == Victim || Cast<APawn>(Hit.GetActor()))
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 // ------------------------------------------------------------------ damage
