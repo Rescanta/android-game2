@@ -80,27 +80,27 @@ GameInfo::FLevelWaveTable GameInfo::WaveTableForLevel(int32 Level)
 	}
 	else if (L == LevelPlans::FighterLevel)
 	{
-		Table.Note = TEXT("Hard waves (20/wave). Ally fighter waits across the lake; gunner helps in BIG waves.");
+		Table.Note = TEXT("Hard waves (20/wave). Ally fighter waits across the lake (this level only).");
 	}
 	else if (L == LevelPlans::NoAllyLevel)
 	{
 		Table.Note = TEXT("Hard waves (20/wave). No allies on this level (unless soldier bought in shop).");
 	}
-	else if (LevelPlans::IsHard(L))
+	else if (LevelPlans::GunnerHelps(L))
 	{
-		Table.Note = TEXT("Hard waves (20/wave) + 1 giant. Machine gunner helps in BIG waves.");
+		Table.Note = TEXT("Hard waves (20/wave) + 1 giant. Machine gunner fights with you (this level only).");
 	}
 	else if (L == 7)
 	{
-		Table.Note = TEXT("Giants level (flyers & giants). Machine gunner helps in BIG waves.");
+		Table.Note = TEXT("Giants level (flyers & giants). Forest & lake snakes spawn separately.");
 	}
 	else if (L >= NumDistinctLevels)
 	{
-		Table.Note = TEXT("Levels 8+ use this composition (all enemy types). Gunner helps in BIG waves.");
+		Table.Note = TEXT("Levels 8+ use this composition (all enemy types). Forest & lake snakes spawn separately.");
 	}
 	else
 	{
-		Table.Note = TEXT("Every 3rd wave is a BIG wave (machine gunner helps). Forest & lake snakes spawn separately.");
+		Table.Note = TEXT("Every 3rd wave is a BIG wave. Forest & lake snakes spawn separately.");
 	}
 	return Table;
 }

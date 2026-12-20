@@ -378,7 +378,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	SnakeClock = SpawnRules::FClock();
 	LakeSnakeClock = SpawnRules::FLakeSnakeClock();
 	SpawnFighter(Day);
-	SetGunner(false);
+	SetGunner(LevelPlans::GunnerHelps(Day));
 	UpdateSun();
 	// The forest snake that was always there at the start (not part of the waves).
 	for (int32 i = 0; i < SpawnRules::Spec(EEnemyKind::Snake).Initial; ++i)
@@ -470,7 +470,7 @@ void ALakeGameMode::SetGunner(bool bOn)
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 	Gunner = GetWorld()->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), Location, FRotator(0.f, Player->GetControlRotation().Yaw + 180.f, 0.f), Params);
-	UE_LOG(LogLakeGame, Log, TEXT("The machine gunner comes for the big wave"));
+	UE_LOG(LogLakeGame, Log, TEXT("The machine gunner joins on level %d"), DayClock.Day);
 }
 
 void ALakeGameMode::UpdateSun()
@@ -952,8 +952,6 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	{
 		SpawnQueue.Append(Waves.Current()->Units);
 		SpawnDelay = 0.f;
-		// The machine gunner helps in the big waves only.
-		SetGunner(Waves.IsBigWave() && LevelPlans::GunnerHelps(DayClock.Day));
 		UE_LOG(LogLakeGame, Log, TEXT("Level %d wave %d/%d%s: %d enemies"), DayClock.Day, Waves.Wave + 1, Waves.Plan.Waves.Num(),
 			Waves.IsBigWave() ? TEXT(" (BIG)") : TEXT(""), Waves.Current()->Enemies());
 	}

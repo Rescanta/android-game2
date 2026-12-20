@@ -78,20 +78,22 @@ namespace LevelPlans
 	constexpr int32 BigWaveEvery = 3;
 	/** A computed level holds what used to come in a 7-minute level: spawns stopped 2 minutes before its end. */
 	constexpr float SpawnWindowSeconds = 420.f - 120.f;
+	/** The machine gunner joins from the start of level 3 (and is gone at the start of level 4). */
+	constexpr int32 GunnerLevel = 3;
 	/** The old level 3 (now level 4): the fighter ally (58 shotgun shells), waves twice as big ("2x spawn speed"),
 	 *  and one giant. */
 	constexpr int32 FighterLevel = 4;
 	constexpr int32 FighterShells = 58;
 
-	/** A copy of level 4 with no allies (unless bought): no fighter, no machine gunner in its big waves. */
+	/** A copy of level 4 with no allies (unless bought): no fighter, no machine gunner. */
 	constexpr int32 NoAllyLevel = 5;
 	/** The old day whose enemies a level has: levels 1-2 as before, then the old day 3 three times (levels 3, 4 and 5,
 	 *  all the harder take: IsHard), old day 4 = level 6 and so on. */
 	inline int32 OldDay(int32 Level) { return Level <= 2 ? FMath::Max(1, Level) : Level <= NoAllyLevel ? 3 : Level - 2; }
-	/** Levels 3-5: the old day 3 made harder (waves twice as big, one extra giant); the fighter only on level 4. */
+	/** Levels 3-5: the old day 3 made harder (waves twice as big, one extra giant); gunner on 3, fighter on 4. */
 	inline bool IsHard(int32 Level) { return Level >= 3 && Level <= NoAllyLevel; }
-	/** The machine gunner comes to the big waves (not on the no-ally level). */
-	inline bool GunnerHelps(int32 Level) { return Level != NoAllyLevel; }
+	/** The machine gunner fights from the start of level 3 only (gone at level 4; no longer spawns for big waves). */
+	inline bool GunnerHelps(int32 Level) { return Level == GunnerLevel; }
 	inline int32 WaveSizeFor(int32 Level) { return IsHard(Level) ? WaveSize * 2 : WaveSize; }
 
 	/** How many of a kind came (at most) in the old 7-minute level: the ones placed at the start plus every reinforcement
