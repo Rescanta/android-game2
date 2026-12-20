@@ -5,6 +5,15 @@
 #include "Player/Weapons.h"
 #include "Player/Stamina.h"
 #include "World/Crocodile.h"
+
+/** The night torch (AFPSCharacter::Torch). */
+namespace TorchRules
+{
+	constexpr float IntensityCd = 600.f;
+	constexpr float RangeM = 32.f;
+	constexpr float InnerConeDeg = 11.f;
+	constexpr float OuterConeDeg = 24.f;
+}
 #include "FPSCharacter.generated.h"
 
 class UCameraComponent;
@@ -151,6 +160,11 @@ private:
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UCameraComponent> Camera;
+
+	/** The torch: at night a beam lights (and throws real shadows) where the player looks. */
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<class USpotLightComponent> Torch;
+	void UpdateTorch();
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USceneComponent> GunRoot;

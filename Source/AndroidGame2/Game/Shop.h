@@ -6,16 +6,19 @@
 /** Shop rules between days: prices, upgrades, selling (plain C++, unit tested). Money is in euros. */
 namespace Shop
 {
-	/** The first level of any upgrade costs this; each further level 10% more (100, 110, 121, ...). */
-	constexpr int32 FirstUpgradeCost = 100;
+	/** The first level of any upgrade costs this; each further level 10% more (400, 440, 484, ...). */
+	constexpr int32 FirstUpgradeCost = 400;
 	/** Reload speed and fire rate stop at this level; damage and max ammo go on for ever. */
 	constexpr int32 MaxCappedLevel = 5;
 
 	ANDROIDGAME2_API int32 UpgradeCost(int32 CurrentLevel);
-	/** False when the upgrade does not apply to the weapon (the knife has no ammo, the wall gun no damage...). */
+	/** False when the upgrade does not apply to the weapon (the knife has no ammo...). The wall gun has only one:
+	 *  WALL LENGTH, kept in the Damage slot (WallRules::WidthWith). */
 	ANDROIDGAME2_API bool HasUpgrade(EWeapon Weapon, EUpgrade Upgrade);
 	ANDROIDGAME2_API bool IsMaxed(EUpgrade Upgrade, int32 Level);
 	ANDROIDGAME2_API const TCHAR* UpgradeName(EUpgrade Upgrade);
+	/** The name shown for this weapon (the wall gun's Damage slot is "WALL LENGTH"). */
+	ANDROIDGAME2_API const TCHAR* UpgradeName(EWeapon Weapon, EUpgrade Upgrade);
 	/** The stat as shown in the shop, upgrades included ("44", "1.09 s", "264"). */
 	ANDROIDGAME2_API FString UpgradeValueText(EWeapon Weapon, EUpgrade Upgrade, const FWeaponUpgrades& Levels);
 
@@ -38,14 +41,17 @@ namespace Shop
 	/** One magazine of bullets (pistol 50, shotgun 100, sniper rifle 100); 0 = its ammo is not sold. */
 	ANDROIDGAME2_API int32 MagazinePrice(EWeapon Weapon);
 
-	enum class EResult : uint8 { Ok, NotEnoughMoney, Maxed, NotAvailable, NoFreeSlot, LastWeapon };
+	enum class EResult : uint8 { Ok, NotEnoughMoney, Maxed, NotAvailable, NoFreeSlot, LastWeapon, AlreadyOwned };
+	/** Only one of these can be carried, and it can't be bought again to refill it (the wall gun). */
+	inline bool IsOneOnly(EWeapon Weapon) { return Weapon == EWeapon::WallGun; }
 	ANDROIDGAME2_API const TCHAR* ResultText(EResult Result);
 
 	/** Raise one stat of the weapon in Slot one level, paying from Money. */
 	ANDROIDGAME2_API EResult Upgrade(FArsenal& Arsenal, int32 Slot, EUpgrade Upgrade, int32& Money);
 	/** Sell the weapon in Slot (never the last one carried). */
 	ANDROIDGAME2_API EResult Sell(FArsenal& Arsenal, int32 Slot, int32& Money);
-	/** Buy a weapon: it goes into the first free slot; buying one already carried fills its ammo up again instead.
+	/** Buy a weapon: it goes into the first free slot; buying one already carried fills its ammo up again instead
+	 *  (not the wall gun: AlreadyOwned).
 	 *  OutSlot = where it went. */
 	ANDROIDGAME2_API EResult Buy(FArsenal& Arsenal, EWeapon Weapon, int32& Money, int32& OutSlot);
 	/** One magazine for the gun in Slot (Maxed when it can't carry more). */

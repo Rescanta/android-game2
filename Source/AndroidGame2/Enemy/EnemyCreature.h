@@ -226,6 +226,13 @@ public:
 	float GetSurprise() const { return Surprise; }
 	const FCreatureBrain& GetBrain() const { return Brain; }
 	const FFlyerBrain& GetFlyerBrain() const { return FlyerBrain; }
+	/**
+	 * SURVIVAL: a spear creature of that level's group: no spear to throw (melee only), health and damage scaled
+	 * (SurvivalRules::HealthScale / Damage). Call before FinishSpawning, after SetKind.
+	 */
+	void MakeSurvivor(int32 Level);
+	bool IsMeleeOnly() const { return bMeleeOnly; }
+	float GetStabDamage() const { return StabDamage; }
 	/** Flyer: its own flying height (metres, 4-22) and whether it climbs back up after each swoop. */
 	void SetFlyerStyle(float HeightMetres, bool bClimbsBack);
 	/** True if it wears the user's Meshy model (spear creature, archer, flyer) instead of the primitive body. */
@@ -312,6 +319,7 @@ private:
 	float GroundBelowZ() const;
 
 	FCreatureBrain Brain;
+	bool bMeleeOnly = false;
 	FArcherBrain ArcherBrain;
 	FGiantBrain GiantBrain;
 	FFlyerBrain FlyerBrain;

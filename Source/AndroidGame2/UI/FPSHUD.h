@@ -34,6 +34,7 @@ enum class EMenuButton : uint8
 	BriefingContinue, // before a level: CONTINUE starts it
 	HireAlly,     // shop: the soldier for the next level
 	ShopMagazine, // shop: one magazine for the selected gun
+	Survival,     // main menu: a survival game
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
@@ -86,6 +87,8 @@ private:
 	void DrawLoad();
 	void DrawNotice(float Y);
 	void DrawDayInfo(const class ALakeGameMode* GM);
+	/** SURVIVAL: the square field instead of the lake map, the player's dot and the creatures blinking on it. */
+	void DrawSurvivalMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	void DrawDamageArrows(const class AFPSCharacter* C, const FVector2D& Mid);
 	void DrawMinimap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	void DrawBriefing(const class ALakeGameMode* GM);

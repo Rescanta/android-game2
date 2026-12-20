@@ -172,6 +172,9 @@ void ALakeWorld::BuildHouse()
 	const float EaveZ = Top - Over * FMath::Tan(Pitch);
 	const float RidgeZ = Top + D * 0.5f * FMath::Tan(Pitch);
 	const float SlabLen = HalfRun / FMath::Cos(Pitch) + 0.12f;
+	// Its drawn shadow (World/ShadowPainter): a box as tall as halfway up the roof.
+	ShadowCasters.Add(FShadowCaster::MakeBox(Yard.ToWorld(HouseL.X, HouseL.Y + D * 0.5f), FVector2D(HalfW + Over, D * 0.5f + Over),
+		Yard.YawDegrees(), (Top + RidgeZ) * 0.5f, 0.6f));
 	const float Thick = 0.2f;
 	for (int32 Side = 0; Side < 2; ++Side)
 	{

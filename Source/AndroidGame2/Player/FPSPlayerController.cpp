@@ -342,6 +342,9 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::NewGame:
 		GM->StartNewGame();
 		break;
+	case EMenuButton::Survival:
+		GM->StartSurvival();
+		break;
 	case EMenuButton::Quit:
 		ConsoleCommand(TEXT("quit"));
 		break;
@@ -413,7 +416,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 			const EWeapon W = C->GetArsenal().GetWeaponInSlot(HUD->ShopSlot);
 			const EUpgrade U = EUpgrade(FMath::Clamp(Index, 0, int32(EUpgrade::Count) - 1));
 			const Shop::EResult R = Shop::Upgrade(C->GetArsenalMutable(), HUD->ShopSlot, U, GM->GetEurosMutable());
-			Report(R, AGameAudio::EShopSound::Upgrade, FString::Printf(TEXT("%s: %s upgraded"), FWeaponSpec::Get(W).Name, Shop::UpgradeName(U)));
+			Report(R, AGameAudio::EShopSound::Upgrade, FString::Printf(TEXT("%s: %s upgraded"), FWeaponSpec::Get(W).Name, Shop::UpgradeName(W, U)));
 		}
 		break;
 	case EMenuButton::ShopSell:

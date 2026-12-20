@@ -55,7 +55,7 @@ def import_textures():
 		if name == "T_WaterN":
 			tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
 			tex.set_editor_property("srgb", False)
-		if name == "T_Macro":
+		if name in ("T_Macro", "T_White"):
 			tex.set_editor_property("srgb", False)
 		if name.startswith("T_Face"):
 			# Keep the creature's eyes and teeth crisp at a distance (smaller mips are sharpened, not just blurred).
@@ -167,6 +167,104 @@ def custom(mat, code, inputs, out_type, x, y):
 	return e
 
 
+# ---------------------------------------------------------------- shared lake parameters (MPC_Lake)
+#
+# Set from C++ (ALakeWorld::SetSunStage, AFireplace, AFPSCharacter::UpdateTorch):
+#   Unlit       brightness of everything unlit (grass, fog, tree pictures): 1 by day, dark at night
+#   Night       0 / 1
+#   ShadowRect  drawn-shadow picture placement: (min x, min y, 1 / width, 1 / height) in world cm
+#   FireA/B     a night fire: (x, y, z, radius) cm; FireAPower / FireBPower its flickering brightness (0 = out)
+#   TorchPos    the player's torch: (x, y, z, range) cm; TorchDir (direction, cos of the cone); TorchPower 0 / 1
+MPC = None
+MPC_SCALARS = [("Unlit", 1.0), ("Night", 0.0), ("FireAPower", 0.0), ("FireBPower", 0.0), ("TorchPower", 0.0)]
+MPC_VECTORS = [("ShadowRect", (0, 0, 0, 0)), ("FireA", (0, 0, -1.0e6, 1)), ("FireB", (0, 0, -1.0e6, 1)),
+	("TorchPos", (0, 0, -1.0e6, 1)), ("TorchDir", (0, 0, -1, 1))]
+
+
+def make_mpc():
+	global MPC
+	path = MAT_DIR + "/MPC_Lake"
+	mpc = eal.load_asset(path) if eal.does_asset_exist(path) else None
+	if not mpc:
+		mpc = asset_tools.create_asset("MPC_Lake", MAT_DIR, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+	have_s = {str(p.get_editor_property("parameter_name")): p for p in mpc.get_editor_property("scalar_parameters")}
+	have_v = {str(p.get_editor_property("parameter_name")): p for p in mpc.get_editor_property("vector_parameters")}
+	scalars = []
+	for name, value in MPC_SCALARS:
+		p = have_s.get(name) or unreal.CollectionScalarParameter()
+		p.set_editor_property("parameter_name", name)
+		p.set_editor_property("default_value", value)
+		scalars.append(p)
+	vectors = []
+	for name, value in MPC_VECTORS:
+		p = have_v.get(name) or unreal.CollectionVectorParameter()
+		p.set_editor_property("parameter_name", name)
+		p.set_editor_property("default_value", unreal.LinearColor(*value))
+		vectors.append(p)
+	mpc.set_editor_property("scalar_parameters", scalars)
+	mpc.set_editor_property("vector_parameters", vectors)
+	eal.save_loaded_asset(mpc)
+	MPC = mpc
+	log("MPC_Lake: %d scalars, %d vectors" % (len(scalars), len(vectors)))
+	return mpc
+
+
+def mpc_param(mat, name, x, y):
+	return expr(mat, unreal.MaterialExpressionCollectionParameter, x, y, collection=MPC, parameter_name=name)
+
+
+def drawn_shadow(mat, textures, x, y):
+	"""The drawn shadows (C++ paints them per sun stage into ShadowTex): 1 = lit .. darker = in shadow, at this
+	pixel's world position. Returns the texture sample (use output "R")."""
+	wp = expr(mat, unreal.MaterialExpressionWorldPosition, x - 400, y)
+	rect = mpc_param(mat, "ShadowRect", x - 400, y + 120)
+	uv = custom(mat, "return (W.xy - R.xy) * R.zw;", ["W", "R"], unreal.CustomMaterialOutputType.CMOT_FLOAT2, x - 200, y)
+	connect(wp, "", uv, "W")
+	connect(rect, "", uv, "R")
+	tex = tex_param(mat, "ShadowTex", textures["T_White"], x, y, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+	connect(uv, "", tex, "UVs")
+	return tex
+
+
+LAKE_LIGHT_HLSL = """float fa = FAP * pow(saturate(1.0 - distance(P, FA.xyz) / max(FA.w, 1.0)), 3.0);
+float fb = FBP * pow(saturate(1.0 - distance(P, FB.xyz) / max(FB.w, 1.0)), 3.0);
+float3 v = P - TP.xyz;
+float d = max(length(v), 1.0);
+float cone = smoothstep(TD.w, lerp(TD.w, 1.0, 0.4), dot(v / d, TD.xyz));
+float torch = TPW * cone * pow(saturate(1.0 - d / max(TP.w, 1.0)), 1.5);
+return U * S + N * ((fa + fb) * float3(1.0, 0.5, 0.18) * 1.4 * S + torch * float3(1.0, 0.95, 0.85) * 1.8);"""
+
+
+def lake_light(mat, color, color_out, shadow, x, y):
+	"""Unlit materials: colour x (sun-stage brightness x drawn shadow + at night the fires' and the torch's glow),
+	into emissive. shadow = a drawn_shadow() sample, or None (no shadows: tree pictures)."""
+	names = ["P", "S", "U", "N", "FA", "FB", "FAP", "FBP", "TP", "TD", "TPW"]
+	light = custom(mat, LAKE_LIGHT_HLSL, names, unreal.CustomMaterialOutputType.CMOT_FLOAT3, x, y)
+	wp = expr(mat, unreal.MaterialExpressionWorldPosition, x - 300, y - 100)
+	connect(wp, "", light, "P")
+	if shadow is not None:
+		connect(shadow, "R", light, "S")
+	else:
+		connect(expr(mat, unreal.MaterialExpressionConstant, x - 300, y - 50, r=1.0), "", light, "S")
+	for i, (pin, pname) in enumerate([("U", "Unlit"), ("N", "Night"), ("FA", "FireA"), ("FB", "FireB"), ("FAP", "FireAPower"),
+			("FBP", "FireBPower"), ("TP", "TorchPos"), ("TD", "TorchDir"), ("TPW", "TorchPower")]):
+		connect(mpc_param(mat, pname, x - 300, y + i * 60), "", light, pin)
+	out = expr(mat, unreal.MaterialExpressionMultiply, x + 250, y)
+	connect(color, color_out, out, "A")
+	connect(light, "", out, "B")
+	mel.connect_material_property(out, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	return out
+
+
+def unlit_dim(mat, color, color_out, x, y):
+	"""Unlit materials that just go dark at night (fog, far creature pictures): colour x Unlit, into emissive."""
+	out = expr(mat, unreal.MaterialExpressionMultiply, x, y)
+	connect(color, color_out, out, "A")
+	connect(mpc_param(mat, "Unlit", x - 250, y + 80), "", out, "B")
+	mel.connect_material_property(out, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	return out
+
+
 def material_world_tex(textures):
 	"""Opaque lit, texture box-projected in world space (no stretching on scaled boxes / instances).
 	Base colour = Tex * lerp(TintA, TintB, PerInstanceRandom)."""
@@ -213,7 +311,7 @@ def material_fog_sheet():
 	m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
 	m.set_editor_property("two_sided", True)
 	color = vector(m, "FogColor", (0.16, 0.18, 0.2, 1), -500, 0)
-	mel.connect_material_property(color, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	unlit_dim(m, color, "", -250, 0)
 	vc = expr(m, unreal.MaterialExpressionVertexColor, -500, 200)
 	wp = expr(m, unreal.MaterialExpressionWorldPosition, -500, 350)
 	cam = expr(m, unreal.MaterialExpressionCameraPositionWS, -500, 450)
@@ -243,7 +341,7 @@ def material_tree_card(textures):
 	connect(tex, "RGB", mul, "T")
 	connect(bright, "", mul, "B")
 	connect(vc, "RGB", mul, "V")
-	mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	lake_light(m, mul, "", None, -250, 400)
 	mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
 	mel.recompile_material(m)
 	return m
@@ -312,7 +410,7 @@ def material_grass():
 	mul = expr(m, unreal.MaterialExpressionMultiply, -350, 300)
 	connect(lerp, "", mul, "A")
 	connect(var, "", mul, "B")
-	mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	lake_light(m, mul, "", drawn_shadow(m, TEXTURES, -400, -500), -100, -300)
 	# The patch centre (camera, or where the sniper scope points), set by UGrassRingComponent.
 	cam = vector(m, "FadeCenter", (0, 0, 0, 0), -1100, 900)
 	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1100, 1000)
@@ -370,7 +468,7 @@ return c * float3(0.8 + 0.4 * R, 0.82 + 0.36 * R, 0.72 + 0.5 * frac(R * 7.31));"
 	connect(tip, "", col, "Tip")
 	connect(tex, "RGB", col, "T")
 	connect(rnd, "", col, "R")
-	mel.connect_material_property(col, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	lake_light(m, col, "", drawn_shadow(m, textures, -500, -600), -200, -400)
 	mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
 	cam = vector(m, "FadeCenter", (0, 0, 0, 0), -1200, 700)
 	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1200, 800)
@@ -420,7 +518,7 @@ def material_sprite(textures):
 	mul = expr(m, unreal.MaterialExpressionMultiply, -400, 100)
 	connect(tex, "RGB", mul, "A")
 	connect(bright, "", mul, "B")
-	mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	unlit_dim(m, mul, "", -200, 100)
 	mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
 	mel.recompile_material(m)
 	return m
@@ -538,7 +636,11 @@ def material_terrain(textures):
 	final = expr(m, unreal.MaterialExpressionMultiply, -100, 300)
 	connect(l2, "", final, "A")
 	connect(madd, "", final, "B")
-	mel.connect_material_property(final, "", unreal.MaterialProperty.MP_BASE_COLOR)
+	# Drawn shadows of trees / the house / rocks (the sun casts none from them).
+	shade = expr(m, unreal.MaterialExpressionMultiply, 100, 300)
+	connect(final, "", shade, "A")
+	connect(drawn_shadow(m, textures, -100, 1300), "R", shade, "B")
+	mel.connect_material_property(shade, "", unreal.MaterialProperty.MP_BASE_COLOR)
 	rough = expr(m, unreal.MaterialExpressionConstant, -100, 500, r=0.92)
 	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
 	# Low specular: otherwise the sky's reflection washes the grass out to a pale mint at low angles.
@@ -602,7 +704,10 @@ return lerp(c, float3(0.85, 0.9, 0.9), F);""",
 	connect(shallow, "", col, "Shallow")
 	connect(mid, "", col, "Mid")
 	connect(deep, "", col, "Deep")
-	mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+	shade = expr(m, unreal.MaterialExpressionMultiply, 100, 1100)
+	connect(col, "", shade, "A")
+	connect(drawn_shadow(m, textures, -150, 1800), "R", shade, "B")
+	mel.connect_material_property(shade, "", unreal.MaterialProperty.MP_BASE_COLOR)
 	rough = custom(m, "return lerp(0.04, 0.7, F);", ["F"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, -150, 1450)
 	connect(foam, "", rough, "F")
 	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
@@ -730,7 +835,12 @@ def instance(name, parent, textures=None, scalars=None, vectors=None):
 	return mi
 
 
+TEXTURES = {}
+
+
 def build_materials(tx):
+	TEXTURES.update(tx)
+	make_mpc()
 	world = material_world_tex(tx)
 	mesh = material_mesh_tex(tx)
 	material_terrain(tx)

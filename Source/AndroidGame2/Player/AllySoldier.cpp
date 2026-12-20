@@ -1,4 +1,5 @@
 #include "Player/AllySoldier.h"
+#include "World/CinematicShadows.h"
 #include "AIController.h"
 #include "Audio/GameAudio.h"
 #include "Components/CapsuleComponent.h"
@@ -259,6 +260,7 @@ void AAllySoldier::BuildBody()
 
 void AAllySoldier::Tick(float DeltaSeconds)
 {
+	CinematicShadows::Mark(this); // the sun's real shadows: creatures and allies only
 	Super::Tick(DeltaSeconds);
 	const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	if (IsDead())

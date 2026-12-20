@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Player/Weapons.h"
 #include "WallBlock.generated.h"
 
 class UStaticMeshComponent;
@@ -16,8 +17,9 @@ class ANDROIDGAME2_API AWallBlock : public AActor
 public:
 	AWallBlock();
 
-	/** Raise a wall standing on BaseLocation (bottom centre), turned by Yaw, after Delay seconds (the brick's flight). */
-	static AWallBlock* Raise(UWorld* World, const FVector& BaseLocation, float YawDegrees, float Delay);
+	/** Raise a wall standing on BaseLocation (bottom centre), turned by Yaw, after Delay seconds (the brick's flight),
+	 *  WidthCm wide (WallRules::WidthWith: longer with the WALL LENGTH upgrade). */
+	static AWallBlock* Raise(UWorld* World, const FVector& BaseLocation, float YawDegrees, float Delay, float WidthCm = WallRules::WidthCm);
 
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -29,6 +31,7 @@ private:
 	TObjectPtr<UStaticMeshComponent> Mesh;
 
 	FVector Base = FVector::ZeroVector;
+	float Width = WallRules::WidthCm;
 	float Delay = 0.f;
 	float Age = 0.f;
 	float Rise = 0.f;

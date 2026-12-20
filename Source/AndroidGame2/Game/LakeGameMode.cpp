@@ -12,6 +12,7 @@
 #include "Game/Rewards.h"
 #include "Game/Shop.h"
 #include "Game/SpawnRules.h"
+#include "Game/SurvivalRules.h"
 #include "Kismet/GameplayStatics.h"
 #include "EngineUtils.h"
 #include "Misc/App.h"
@@ -45,6 +46,7 @@ void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 	Super::InitGame(MapName, Options, ErrorMessage);
 	// "?NewGame" (used when restarting after death) skips the menu.
 	bAutoStart = UGameplayStatics::HasOption(Options, TEXT("NewGame"));
+	bSurvival = UGameplayStatics::HasOption(Options, TEXT("Survival"));
 	// "?Load=N": LOAD chosen from the death / main menu; the save is applied once the game has started.
 	if (UGameplayStatics::HasOption(Options, TEXT("Load")))
 	{
@@ -61,6 +63,7 @@ void ALakeGameMode::BeginPlay()
 	{
 		Highscore.Score = Saves->BestScore;
 		Highscore.Level = Saves->BestScoreLevel;
+		SurvivalBest = Saves->BestSurvivalKills;
 	}
 }
 
@@ -88,6 +91,10 @@ void ALakeGameMode::SetPaused(bool bPause)
 void ALakeGameMode::ExitToMainMenu()
 {
 	RecordScore();
+	if (bSurvival && MatchState != ELakeMatchState::Menu)
+	{
+		OfferSurvivalBest();
+	}
 	UGameplayStatics::SetGamePaused(this, false);
 	bPaused = false;
 	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true);
@@ -154,12 +161,18 @@ void ALakeGameMode::RestartPlayer(AController* NewPlayer)
 	Super::RestartPlayer(NewPlayer);
 }
 
+void ALakeGameMode::StartSurvival()
+{
+	UGameplayStatics::SetGamePaused(this, false);
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, TEXT("NewGame?Survival"));
+}
+
 void ALakeGameMode::StartNewGame(bool bStartShop)
 {
 	if (MatchState == ELakeMatchState::Dead)
 	{
-		// Clean slate: reload the map and skip the menu.
-		UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, TEXT("NewGame"));
+		// Clean slate: reload the map and skip the menu (the same mode again).
+		UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, bSurvival ? TEXT("NewGame?Survival") : TEXT("NewGame"));
 		return;
 	}
 	if (MatchState == ELakeMatchState::Playing)
@@ -168,17 +181,21 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	}
 	MatchState = ELakeMatchState::Playing;
 	Kills = 0;
-	Euros = Shop::StartingEuros;
+	Euros = bSurvival ? SurvivalRules::StartingEuros : Shop::StartingEuros;
 	Score = 0;
 	bNewHighscore = false;
 	bAllyHired = false;
-	SpawnPickups();
+	if (!bSurvival)
+	{
+		SpawnPickups();
+	}
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		RestartPlayer(It->Get());
 		if (AFPSCharacter* Player = Cast<AFPSCharacter>(It->Get()->GetPawn()))
 		{
 			// Only the knife: the shotgun and sniper rifle lie at the spawn, everything else is bought in the shop.
+			// (Survival: the same, the knife in hand.)
 			Player->GetArsenalMutable() = FArsenal::Starting();
 			Player->WeaponsChanged();
 		}
@@ -200,11 +217,11 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 			}
 		}
 	}
-	else if (!ALakeShotDirector::IsRequested())
+	else if (!ALakeShotDirector::IsRequested() && !bSurvival)
 	{
 		BeginBriefing();
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("New game"));
+	UE_LOG(LogLakeGame, Log, TEXT("New game%s"), bSurvival ? TEXT(" (survival)") : TEXT(""));
 }
 
 void ALakeGameMode::LeaveStartShop()
@@ -219,6 +236,14 @@ void ALakeGameMode::LeaveStartShop()
 	{
 		bAllyHired = false;
 		SpawnAlly();
+	}
+	if (bSurvival)
+	{
+		// No briefing in survival: straight into the first group.
+		MatchState = ELakeMatchState::Playing;
+		UGameplayStatics::SetGamePaused(this, false);
+		SetMenuModeAll(false);
+		return;
 	}
 	BeginBriefing();
 }
@@ -265,6 +290,25 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 {
 	DayClock.StartDay(Day);
 	AllKilledTime = -1.f;
+	if (bSurvival)
+	{
+		// No plan of waves, allies, snakes or lake: one group of 6 for this level.
+		SpawnQueue.Reset();
+		UpdateSun();
+		if (IsValid(Ally))
+		{
+			Ally->Destroy();
+		}
+		Ally = nullptr;
+		if (bAllyHired && !bInStartShop)
+		{
+			bAllyHired = false;
+			SpawnAlly();
+		}
+		SpawnSurvivalGroup(Day);
+		UE_LOG(LogLakeGame, Log, TEXT("Survival level %d: %d enemies"), Day, GetAliveEnemies());
+		return;
+	}
 	Waves.Start(LevelPlans::Make(Day));
 	SpawnQueue.Reset();
 	SpawnDelay = 0.f;
@@ -370,7 +414,8 @@ void ALakeGameMode::UpdateSun()
 {
 	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 	{
-		Lake->SetSunProgress(DayClock.Progress());
+		// Stays put all level (only changes with the level); survival is always at noon (the fog hides the sky anyway).
+		Lake->SetSunStage(bSurvival ? 0 : DayRules::StageForLevel(DayClock.Day));
 	}
 }
 
@@ -428,6 +473,10 @@ void ALakeGameMode::EndDay()
 		Player->Heal(Player->GetMaxHealth() * 0.4f);
 	}
 	UE_LOG(LogLakeGame, Log, TEXT("Level %d beaten (%d EUR, score %d)"), DayClock.Day, Euros, Score);
+	if (bSurvival)
+	{
+		OfferSurvivalBest();
+	}
 	RecordScore();
 	UGameplayStatics::SetGamePaused(this, true);
 	SetMenuModeAll(true);
@@ -435,7 +484,8 @@ void ALakeGameMode::EndDay()
 
 void ALakeGameMode::RecordScore()
 {
-	if (MatchState == ELakeMatchState::Menu || !Highscore.Offer(Score, DayClock.Day))
+	// Survival has its own highscore (kills, OfferSurvivalBest).
+	if (bSurvival || MatchState == ELakeMatchState::Menu || !Highscore.Offer(Score, DayClock.Day))
 	{
 		return;
 	}
@@ -502,8 +552,7 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 			return TEXT("Time can only be skipped during a level");
 		}
 		DayClock.Skip(Code.Value);
-		UpdateSun();
-		return FString::Printf(TEXT("The sun jumps %d minutes ahead"), FMath::RoundToInt(Code.Value / 60.f));
+		return TEXT("The sun stays put now: nothing to skip");
 	case Codes::EKind::AddHealth:
 		if (!Player)
 		{
@@ -552,6 +601,7 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 	E.Money = Euros;
 	E.Kills = Kills;
 	E.Score = Score;
+	E.bSurvival = bSurvival;
 	E.SavedAt = FDateTime::Now();
 	E.StoreArsenal(Player->GetArsenal());
 	const bool bOk = Saves->Add(E);
@@ -566,11 +616,12 @@ bool ALakeGameMode::LoadGame(int32 Index)
 	{
 		return false;
 	}
-	if (MatchState == ELakeMatchState::Dead)
+	if (MatchState == ELakeMatchState::Dead || Saves[Index].bSurvival != bSurvival)
 	{
-		// Clean slate: reload the map, then load (InitGame picks the option up).
+		// Clean slate (or the other mode's map): reload the map, then load (InitGame picks the options up).
 		UGameplayStatics::SetGamePaused(this, false);
-		UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, FString::Printf(TEXT("NewGame?Load=%d"), Index));
+		UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true,
+			FString::Printf(TEXT("NewGame?Load=%d%s"), Index, Saves[Index].bSurvival ? TEXT("?Survival") : TEXT("")));
 		return true;
 	}
 	if (MatchState == ELakeMatchState::Menu)
@@ -814,9 +865,13 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	{
 		return;
 	}
-	// The sun goes round; the waves come one after another, each once the last one is all killed.
+	if (bSurvival)
+	{
+		TickSurvival(DeltaSeconds);
+		return;
+	}
+	// The sun stands still; the waves come one after another, each once the last one is all killed.
 	DayClock.Tick(DeltaSeconds);
-	UpdateSun();
 	const int32 AliveCounted = GetAliveCounted();
 	if (Waves.Advance(AliveCounted, SpawnQueue.Num() == 0))
 	{
@@ -966,6 +1021,10 @@ void ALakeGameMode::OnPlayerDied()
 	{
 		return;
 	}
+	if (bSurvival)
+	{
+		OfferSurvivalBest();
+	}
 	RecordScore();
 	MatchState = ELakeMatchState::Dead;
 	DeathTime = GetWorld()->GetTimeSeconds();
@@ -976,4 +1035,77 @@ void ALakeGameMode::OnPlayerDied()
 			PC->SetMenuMode(true);
 		}
 	}
+}
+
+// ------------------------------------------------------------------ survival
+
+void ALakeGameMode::TickSurvival(float DeltaSeconds)
+{
+	ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (const APlayerController* PC = GetWorld()->GetFirstPlayerController(); PC && Lake && PC->PlayerCameraManager)
+	{
+		Lake->UpdateArenaFog(PC->PlayerCameraManager->GetCameraLocation());
+	}
+	if (GetAliveEnemies() > 0)
+	{
+		AllKilledTime = -1.f;
+		return;
+	}
+	// The whole group is dead: after a moment the next level's group comes, or the shop after every 6th level.
+	AllKilledTime = AllKilledTime < 0.f ? 0.f : AllKilledTime + DeltaSeconds;
+	if (AllKilledTime < SurvivalRules::NextWaveDelay)
+	{
+		return;
+	}
+	if (SurvivalRules::ShopAfter(DayClock.Day))
+	{
+		EndDay(); // NEXT LEVEL / SHOP / SAVE / LOAD / CODES / EXIT
+		return;
+	}
+	DayClock.StartDay(DayClock.Day + 1);
+	AllKilledTime = -1.f;
+	SpawnSurvivalGroup(DayClock.Day);
+	UE_LOG(LogLakeGame, Log, TEXT("Survival level %d: %d enemies"), DayClock.Day, GetAliveEnemies());
+}
+
+void ALakeGameMode::SpawnSurvivalGroup(int32 Level)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Lake || !Player)
+	{
+		return;
+	}
+	const FVector Origin = Lake->GetActorLocation();
+	for (const FVector2D& XY : SurvivalRules::GroupSpawn(FVector2D(Player->GetActorLocation() - Origin) / 100.f, Rng))
+	{
+		FVector Location(Origin.X + XY.X * 100.f, Origin.Y + XY.Y * 100.f, Lake->GetGroundZ(FVector2D(Origin) + XY * 100.f));
+		const FRotator Facing = (Player->GetActorLocation() - Location).GetSafeNormal2D().Rotation();
+		AEnemyCreature* Creature = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Facing, Location), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+		if (!Creature)
+		{
+			continue;
+		}
+		Creature->SetKind(EEnemyKind::Spear);
+		Creature->MakeSurvivor(Level);
+		Location.Z += Creature->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 30.f;
+		Creature->FinishSpawning(FTransform(Facing, Location));
+		Enemies.Add(Creature);
+	}
+}
+
+void ALakeGameMode::OfferSurvivalBest()
+{
+	if (Kills <= SurvivalBest)
+	{
+		return;
+	}
+	SurvivalBest = Kills;
+	bNewHighscore = true;
+	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
+	{
+		Saves->BestSurvivalKills = SurvivalBest;
+		Saves->Write();
+	}
+	UE_LOG(LogLakeGame, Log, TEXT("New survival highscore: %d kills"), SurvivalBest);
 }

@@ -3,24 +3,20 @@
 #include "CoreMinimal.h"
 
 /**
- * One LEVEL (called "day" in the code). No countdown any more: a level lasts until every enemy of its waves is killed
- * (FWaveRun). The sun makes a full circle every SunPeriod seconds and ends where it started. Plain C++, unit tested.
+ * One LEVEL (called "day" in the code). No countdown: a level lasts until every enemy of its waves is killed
+ * (FWaveRun). The sun stands still for the whole level (DayRules::StageForLevel); Time only counts the seconds played.
+ * Plain C++, unit tested.
  */
 struct ANDROIDGAME2_API FDayClock
 {
-	/** The sun goes round once in this many seconds (the old 7-minute level). */
-	static constexpr float SunPeriod = 420.f;
-
 	int32 Day = 1;
 	/** Seconds since the level started. */
 	float Time = 0.f;
 
 	void Tick(float DeltaSeconds) { Time += FMath::Max(0.f, DeltaSeconds); }
-	/** Jump ahead (codes skipTime5 / skipTime8: the sun moves on). */
+	/** Jump ahead (codes skipTime5 / skipTime8). */
 	void Skip(float Seconds) { Time += FMath::Max(0.f, Seconds); }
 	void StartDay(int32 InDay);
-	/** 0 at the start of the sun's circle .. 1 at its end (then round again). */
-	float Progress() const { return FMath::Fmod(Time / SunPeriod, 1.f); }
 	float Elapsed() const { return Time; }
 	/** "9:59". */
 	static FString Format(float Seconds);
@@ -28,13 +24,26 @@ struct ANDROIDGAME2_API FDayClock
 
 namespace DayRules
 {
-	/** Sun height above the horizon (degrees) through the day: starts at 48 going up to 70, down to a low 4-degree
-	 *  evening sun, and back to 48. Never under the horizon (the grass and fog are unlit and would glow at night). */
-	ANDROIDGAME2_API float SunElevation(float Progress);
-	/** Sun compass direction (degrees) relative to where it starts: one full turn per day. */
-	ANDROIDGAME2_API float SunAzimuth(float Progress);
+	/**
+	 * The sun never moves during a level: each level shows one of NumStages fixed times of day, in this order, then
+	 * round again: overhead, 3 h later, 3 h later, 3 h later, about to set, NIGHT (moonlight, the fires and the
+	 * player's torch), just above the ground in the morning, halfway up. Tree / house / rock shadows for each stage
+	 * are drawn onto the ground once (World/ShadowPainter); the real sun shadows come only from creatures and allies.
+	 */
+	constexpr int32 NumStages = 8;
+	struct FSunStage
+	{
+		const TCHAR* Name = TEXT("");
+		float Elevation = 45.f; // degrees above the horizon (the moon's at night)
+		float Azimuth = 0.f;    // compass degrees relative to the noon direction (+ = afternoon side)
+		bool bNight = false;
+	};
+	ANDROIDGAME2_API const FSunStage& Stage(int32 Index);
+	inline int32 StageForLevel(int32 Level) { return ((FMath::Max(Level, 1) - 1) % NumStages); }
 	/** How bright the sun is (x the noon brightness): dimmer and warmer when low. */
 	ANDROIDGAME2_API float SunBrightness(float Elevation);
+	/** Brightness of everything that ignores lighting (grass, fog, tree pictures): 1 by day, dark at night. */
+	ANDROIDGAME2_API float UnlitBrightness(const FSunStage& Stage);
 }
 
 /**

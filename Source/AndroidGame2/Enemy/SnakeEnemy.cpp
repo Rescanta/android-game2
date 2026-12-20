@@ -1,4 +1,5 @@
 #include "Enemy/SnakeEnemy.h"
+#include "World/CinematicShadows.h"
 
 #include "Audio/GameAudio.h"
 
@@ -199,6 +200,7 @@ void ASnakeEnemy::PlaceSegments()
 
 void ASnakeEnemy::Tick(float DeltaSeconds)
 {
+	CinematicShadows::Mark(this); // the sun's real shadows: creatures and allies only
 	Super::Tick(DeltaSeconds);
 	if (IsDead())
 	{

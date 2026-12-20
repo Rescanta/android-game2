@@ -1,4 +1,7 @@
 #include "Player/FPSCharacter.h"
+#include "Components/SpotLightComponent.h"
+#include "Kismet/KismetMaterialLibrary.h"
+#include "Materials/MaterialParameterCollection.h"
 #include "Game/Friendly.h"
 #include "Player/AllySoldier.h"
 
@@ -47,6 +50,21 @@ AFPSCharacter::AFPSCharacter()
 	Camera->SetRelativeLocation(FVector(0.f, 0.f, BaseEyeHeight));
 	Camera->bUsePawnControlRotation = true;
 	Camera->SetFieldOfView(HipFov);
+
+	// The torch, carried at the camera (on only at night, UpdateTorch). The one light on the phone with real shadows:
+	// trees, the house and rocks near the player throw them in its beam.
+	Torch = CreateDefaultSubobject<USpotLightComponent>(TEXT("Torch"));
+	Torch->SetupAttachment(Camera);
+	Torch->SetRelativeLocation(FVector(10.f, 18.f, -14.f));
+	Torch->SetMobility(EComponentMobility::Movable);
+	Torch->SetIntensityUnits(ELightUnits::Candelas);
+	Torch->SetIntensity(TorchRules::IntensityCd);
+	Torch->SetLightColor(FLinearColor(1.f, 0.93f, 0.8f));
+	Torch->SetAttenuationRadius(TorchRules::RangeM * 100.f);
+	Torch->SetInnerConeAngle(TorchRules::InnerConeDeg);
+	Torch->SetOuterConeAngle(TorchRules::OuterConeDeg);
+	Torch->SetCastShadows(true);
+	Torch->SetVisibility(false);
 
 	GunRoot = CreateDefaultSubobject<USceneComponent>(TEXT("GunRoot"));
 	GunRoot->SetupAttachment(Camera);
@@ -396,6 +414,7 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	UpdateSwimming(DeltaSeconds);
+	UpdateTorch();
 	{
 		UCharacterMovementComponent* Move = GetCharacterMovement();
 		const bool bRunningNow = !bSwimming && !IsDead() && Move->IsMovingOnGround() && GetVelocity().Size2D() > WalkSpeed * 0.5f;
@@ -911,7 +930,7 @@ void AFPSCharacter::FireWall(const FWeaponSpec& Spec)
 	{
 		Delay = 0.f;
 	}
-	AWallBlock::Raise(GetWorld(), Base, Yaw, Delay);
+	AWallBlock::Raise(GetWorld(), Base, Yaw, Delay, WallRules::WidthWith(Arsenal.GetUpgrades(EWeapon::WallGun)));
 }
 
 void AFPSCharacter::FireExplosive(const FWeaponSpec& Spec)
@@ -1078,6 +1097,27 @@ float AFPSCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEv
 		}
 	}
 	return DamageAmount;
+}
+
+void AFPSCharacter::UpdateTorch()
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const bool bOn = Lake && Lake->IsNight() && !IsDead();
+	if (Torch->IsVisible() != bOn)
+	{
+		Torch->SetVisibility(bOn);
+	}
+	// The grass is unlit, so it is told where the beam is (MPC_Lake Torch*) and lights itself in it.
+	UMaterialParameterCollection* MPC = ALakeWorld::GetLakeParameters();
+	if (!MPC)
+	{
+		return;
+	}
+	const FVector P = Torch->GetComponentLocation();
+	const FVector D = Torch->GetForwardVector();
+	UKismetMaterialLibrary::SetVectorParameterValue(this, MPC, TEXT("TorchPos"), FLinearColor(P.X, P.Y, P.Z, TorchRules::RangeM * 100.f));
+	UKismetMaterialLibrary::SetVectorParameterValue(this, MPC, TEXT("TorchDir"), FLinearColor(D.X, D.Y, D.Z, FMath::Cos(FMath::DegreesToRadians(TorchRules::OuterConeDeg))));
+	UKismetMaterialLibrary::SetScalarParameterValue(this, MPC, TEXT("TorchPower"), bOn ? 1.f : 0.f);
 }
 
 void AFPSCharacter::EatenByCrocodile(AActor* Croc)

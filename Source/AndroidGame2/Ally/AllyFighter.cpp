@@ -1,4 +1,5 @@
 #include "Ally/AllyFighter.h"
+#include "World/CinematicShadows.h"
 
 #include "AIController.h"
 #include "Animation/AnimSequence.h"
@@ -302,6 +303,7 @@ void AAllyFighter::UpdateSense(float DeltaSeconds)
 
 void AAllyFighter::Tick(float DeltaSeconds)
 {
+	CinematicShadows::Mark(this); // the sun's real shadows: creatures and allies only
 	Super::Tick(DeltaSeconds);
 	if (!IsDead() && !bShowcase)
 	{

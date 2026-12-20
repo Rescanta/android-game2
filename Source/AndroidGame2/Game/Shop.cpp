@@ -12,6 +12,10 @@ bool Shop::HasUpgrade(EWeapon Weapon, EUpgrade Upgrade)
 		return false;
 	}
 	const FWeaponSpec& S = FWeaponSpec::Get(Weapon);
+	if (S.bBuildsWall)
+	{
+		return Upgrade == EUpgrade::Damage; // WALL LENGTH only
+	}
 	switch (Upgrade)
 	{
 	case EUpgrade::Damage: return S.Damage > 0.f || S.BlastDamage > 0.f;
@@ -40,10 +44,23 @@ const TCHAR* Shop::UpgradeName(EUpgrade Upgrade)
 	}
 }
 
+const TCHAR* Shop::UpgradeName(EWeapon Weapon, EUpgrade Upgrade)
+{
+	if (Weapon != NoWeapon && FWeaponSpec::Get(Weapon).bBuildsWall && Upgrade == EUpgrade::Damage)
+	{
+		return TEXT("WALL LENGTH");
+	}
+	return UpgradeName(Upgrade);
+}
+
 FString Shop::UpgradeValueText(EWeapon Weapon, EUpgrade Upgrade, const FWeaponUpgrades& Levels)
 {
 	const FWeaponSpec& S = FWeaponSpec::Get(Weapon);
 	const float F = Levels.Factor(Upgrade);
+	if (S.bBuildsWall && Upgrade == EUpgrade::Damage)
+	{
+		return FString::Printf(TEXT("%.1f m"), WallRules::WidthWith(Levels) / 100.f);
+	}
 	switch (Upgrade)
 	{
 	case EUpgrade::Damage: return FString::Printf(TEXT("%.0f"), (S.Damage > 0.f ? S.Damage : S.BlastDamage) * F);
@@ -136,6 +153,7 @@ const TCHAR* Shop::ResultText(EResult Result)
 	case EResult::NotAvailable: return TEXT("Not available");
 	case EResult::NoFreeSlot: return TEXT("No free slot: sell a weapon first");
 	case EResult::LastWeapon: return TEXT("Can't sell your last weapon");
+	case EResult::AlreadyOwned: return TEXT("You already have one (max 1)");
 	default: return TEXT("");
 	}
 }
@@ -189,6 +207,10 @@ Shop::EResult Shop::Buy(FArsenal& Arsenal, EWeapon Weapon, int32& Money, int32& 
 		return EResult::NotAvailable;
 	}
 	int32 Slot = Arsenal.FindSlot(Weapon);
+	if (Slot != INDEX_NONE && IsOneOnly(Weapon))
+	{
+		return EResult::AlreadyOwned;
+	}
 	if (Slot == INDEX_NONE)
 	{
 		Slot = Arsenal.FirstEmptySlot();
