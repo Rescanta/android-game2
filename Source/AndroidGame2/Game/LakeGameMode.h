@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "Game/SpawnRules.h"
+#include "Game/CastleSurvivalRules.h"
 #include "Game/DayCycle.h"
 #include "Game/LakeSave.h"
 #include "Game/LevelPlan.h"
@@ -65,6 +66,15 @@ public:
 	int32 GetTestKilled() const { return TestKilled; }
 	/** Most creatures killed in one survival game (kept with the saves). */
 	int32 GetSurvivalBest() const { return SurvivalBest; }
+	/** Castle Survival: current wave (0 during the initial 45 s prep), prep seconds left, and the two separate records. */
+	int32 GetCastleWave() const { return CastleWave; }
+	float GetCastlePrepLeft() const { return bCastle && CastleWave == 0 ? FMath::Max(0.f, CastleSurvivalRules::FirstWaveDelay - CastlePrepElapsed) : 0.f; }
+	int32 GetCastleBestKills() const { return CastleBestKills; }
+	int32 GetCastleBestWave() const { return CastleBestWave; }
+	bool IsNewCastleKillsRecord() const { return bNewCastleKillsRecord; }
+	bool IsNewCastleWaveRecord() const { return bNewCastleWaveRecord; }
+	/** Screenshot tool: jump straight into Castle Survival Wave N (skips the 45 s prep timer). */
+	void ForceCastleWaveForShots(int32 Wave);
 	/** Survival: the last wave is dead and the next one (or the shop) comes in a moment. */
 	bool IsWaveCleared() const { return bSurvival && AllKilledTime >= 0.f; }
 	/** True while the start-of-game shop is open (its button says START). */
@@ -170,6 +180,13 @@ private:
 	/** Test: spawns one chosen enemy at its plain-square spot (no passengers, no extras). */
 	AEnemyBase* SpawnTestEnemy(const TestRules::FTestSpawn& Spawn);
 	void TickTest(float DeltaSeconds);
+	/** Castle Survival: floor weapons, two permanent allies (Machine Gunner + Shotgun Fighter), mountain flyer waves & dual records. */
+	void SpawnCastlePickups();
+	void SpawnCastleAllies();
+	void StartCastleWave(int32 Wave);
+	class AEnemyCreature* SpawnCastleFlyer(const CastleSurvivalRules::FCastleFlyerSpawn& Spec, int32 Wave);
+	void TickCastle(float DeltaSeconds);
+	void OfferCastleRecords();
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AEnemyBase>> Enemies;
@@ -197,6 +214,15 @@ private:
 	float TestSpawnDelay = 0.f;
 	int32 TestKilled = 0;
 	int32 SurvivalBest = 0;
+	int32 CastleWave = 0;
+	int32 CastleBestKills = 0;
+	int32 CastleBestWave = 0;
+	bool bNewCastleKillsRecord = false;
+	bool bNewCastleWaveRecord = false;
+	float CastlePrepElapsed = 0.f;
+	float CastleWaveElapsed = 0.f;
+	TArray<CastleSurvivalRules::FCastleFlyerSpawn> CastleSpawnQueue;
+	float CastleSpawnDelay = 0.f;
 	int32 Kills = 0;
 	int32 Euros = 0;
 	int32 Score = 0;

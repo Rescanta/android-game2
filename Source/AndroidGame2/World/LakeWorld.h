@@ -82,6 +82,8 @@ public:
 	bool IsPlainArena() const { return Terrain.bPlainArena; }
 	/** CASTLE SURVIVAL: open 3D hilltop castle courtyard overlooking an alpine valley. */
 	bool IsCastle() const { return Terrain.bCastle; }
+	/** CASTLE SURVIVAL: invisible outer cliff rail (blocks player/ground allies; flyers ignore it). */
+	UInstancedStaticMeshComponent* GetCastleBoundary() const { return CastleBoundary; }
 	/** SURVIVAL: the fog for a viewer there (thinnest in the middle of the field, SurvivalRules::VisibleMetres). */
 	void UpdateArenaFog(const FVector& ViewLocation);
 	/** The colour of the survival fog. */
@@ -253,6 +255,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleBannerRed;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleBannerBlue;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatMountain;
+	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> CastleBoundary;
 
 	bool bBuilt = false;
 

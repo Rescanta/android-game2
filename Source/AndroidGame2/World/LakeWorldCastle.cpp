@@ -1401,6 +1401,7 @@ void ALakeWorld::BuildCastleBoundary()
 	Wall->SetCastShadow(false);
 	Wall->RegisterComponent();
 	Generated.Add(Wall);
+	CastleBoundary = Wall;
 
 	const FVector O = GetActorLocation();
 	auto Rail = [&](float X0, float X1, float Y0, float Y1, float Z0, float Z1)

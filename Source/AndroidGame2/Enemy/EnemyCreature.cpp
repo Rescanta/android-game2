@@ -1,10 +1,12 @@
 #include "Enemy/EnemyCreature.h"
+#include "Game/CastleSurvivalRules.h"
 #include "Game/SurvivalRules.h"
 #include "World/CinematicShadows.h"
 #include "Audio/GameAudio.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Animation/AnimSequence.h"
@@ -189,6 +191,20 @@ void AEnemyCreature::BeginPlay()
 	if (Kind == EEnemyKind::Flyer)
 	{
 		GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+		if (!bHeldForShots)
+		{
+			FlapPhase = FMath::FRandRange(0.f, UE_TWO_PI);
+		}
+		PrevFlyerYaw = GetActorRotation().Yaw;
+		if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->IsCastle())
+		{
+			if (UInstancedStaticMeshComponent* Boundary = Lake->GetCastleBoundary())
+			{
+				// Flyers swoop right over the battlements into the castle while ground pawns stay fenced inside.
+				GetCapsuleComponent()->IgnoreComponentWhenMoving(Boundary, true);
+				Boundary->IgnoreActorWhenMoving(this, true);
+			}
+		}
 	}
 	BuildBody();
 	if (bMeleeOnly && BackSpear)
@@ -217,6 +233,24 @@ void AEnemyCreature::MakeSurvivor(int32 Level)
 	BashDamage = SurvivalRules::Damage(BashDamage, Level);
 }
 
+void AEnemyCreature::MakeCastleFlyer(bool bInBigWings, int32 Wave, float InApproachOffsetY)
+{
+	bCastleFlyer = true;
+	bBigWings = bInBigWings;
+	WingScale = bInBigWings ? CastleSurvivalRules::BigWingScale : CastleSurvivalRules::SmallWingScale;
+	MaxHealth = Health = CastleSurvivalRules::WaveHealth(bInBigWings, Wave);
+	ClawDamage = CastleSurvivalRules::WaveDamage(bInBigWings, Wave);
+	CastleApproachOffsetY = InApproachOffsetY;
+}
+
+void AEnemyCreature::HoldFlyerPhaseForShots(float PhaseRad, FFlyerBrain::EState State, float BankDeg)
+{
+	bHeldForShots = true;
+	FlapPhase = PhaseRad;
+	FlyerBrain.State = State;
+	FlyerBankDeg = BankDeg;
+}
+
 FVector AEnemyCreature::GetAimPoint() const
 {
 	return GetActorLocation() + FVector(0, 0, 25.f * BodyScale);
@@ -229,7 +263,15 @@ float AEnemyCreature::GroundBelowZ() const
 	{
 		return 0.f;
 	}
-	return FMath::Max(Lake->GetGroundZ(FVector2D(GetActorLocation())), Lake->GetWaterZ());
+	float FloorZ = FMath::Max(Lake->GetGroundZ(FVector2D(GetActorLocation())), Lake->GetWaterZ());
+	if (Kind == EEnemyKind::Flyer && !IsDead() && Lake->IsCastle())
+	{
+		// Keep incoming flyers soaring OVER the North 3D mountain peaks and gliding down over the Sky-Terrace.
+		const float LocalX = (GetActorLocation().X - Lake->GetActorLocation().X) / 100.f;
+		const float ApproachZ = Lake->GetActorLocation().Z + CastleSurvivalRules::MountainApproachFloorZ(LocalX) * 100.f;
+		FloorZ = FMath::Max(FloorZ, ApproachZ);
+	}
+	return FloorZ;
 }
 
 float AEnemyCreature::GetHeightAboveGround() const
@@ -381,6 +423,10 @@ void AEnemyCreature::BuildBody()
 		{
 			USceneComponent* WingRoot = Pivot(Spine, FVector(-8 * Th, Side * 7 * Th, 44));
 			BuildWing(WingRoot, Side, Skin, Membrane);
+			if (WingScale != 1.f)
+			{
+				WingRoot->SetRelativeScale3D(FVector(WingScale));
+			}
 			Wings.Add(WingRoot);
 		}
 		break;
@@ -566,6 +612,12 @@ bool AEnemyCreature::BuildModelBody()
 		ModelOutline->RegisterComponent();
 	}
 
+	if (ModelAnim && Kind == EEnemyKind::Flyer && WingScale != 1.f)
+	{
+		// Big-winged flying variant: twice bigger wings on the exact same Grimwing skeleton.
+		ModelAnim->SetScale(TEXT("Bone_026"), FVector(WingScale));
+		ModelAnim->SetScale(TEXT("Bone_029"), FVector(WingScale));
+	}
 	if (ModelAnim && (Kind == EEnemyKind::Spear || Kind == EEnemyKind::Archer))
 	{
 		// Spear creature and archer: no wings, shorter arms, much shorter nails.
@@ -697,13 +749,50 @@ void AEnemyCreature::PoseModel(const FPose& P, float DeltaSeconds)
 	}
 	if (Kind == EEnemyKind::Flyer)
 	{
-		// Wings (Bone_026 left, Bone_029 right): tips swing out sideways (about the forward axis) and sweep back
-		// (about the vertical axis).
-		for (const float Side : { -1.f, 1.f })
+		if (P.bBigWingPose)
 		{
-			const FQuat Out(FVector::ForwardVector, FMath::DegreesToRadians(-Side * (P.WingFlap + 20.f)));
-			const FQuat Back(FVector::UpVector, FMath::DegreesToRadians(Side * P.WingSweep));
-			ModelAnim->SetRotation(Side < 0.f ? TEXT("Bone_026") : TEXT("Bone_029"), Back * Out);
+			// Improved multi-bone articulated wingbeat for the big-winged flyer:
+			// Shoulder -> Elbow -> Wrist -> 3 outer wing finger chains with progressive phase lag & feathering twist.
+			const auto& BW = P.BigWing;
+			for (const float Side : { -1.f, 1.f })
+			{
+				const bool bLeft = Side < 0.f;
+				// Shoulder (Bone_026 / Bone_029): deep asymmetric flap + forward/back sweep + pitch pronation/supination.
+				const FQuat Out(FVector::ForwardVector, FMath::DegreesToRadians(-Side * (BW.ShoulderFlapDeg + 20.f)));
+				const FQuat Back(FVector::UpVector, FMath::DegreesToRadians(Side * BW.ShoulderSweepDeg));
+				const FQuat Twist(FVector::RightVector, FMath::DegreesToRadians(BW.ShoulderTwistDeg));
+				ModelAnim->SetRotation(bLeft ? TEXT("Bone_026") : TEXT("Bone_029"), Back * Out * Twist);
+
+				// Mid-wing / elbow (Bone_025 / Bone_028): folds inward on upstroke, snaps wide on downstroke.
+				const FQuat ElbowFlap(FVector::ForwardVector, FMath::DegreesToRadians(Side * BW.ElbowFoldDeg));
+				const FQuat ElbowSweep(FVector::UpVector, FMath::DegreesToRadians(Side * (BW.ElbowFoldDeg * 0.35f)));
+				ModelAnim->SetRotation(bLeft ? TEXT("Bone_025") : TEXT("Bone_028"), ElbowSweep * ElbowFlap);
+
+				// Wrist (Bone_024 / Bone_027): smooth lagging camber wave along the 2x wingspan.
+				const FQuat WristFlap(FVector::ForwardVector, FMath::DegreesToRadians(Side * BW.WristFlexDeg));
+				const FQuat WristSweep(FVector::UpVector, FMath::DegreesToRadians(Side * (BW.WristFlexDeg * 0.28f)));
+				ModelAnim->SetRotation(bLeft ? TEXT("Bone_024") : TEXT("Bone_027"), WristSweep * WristFlap);
+
+				// Three outer wing finger chains (leading, middle, inner membrane): trailing tip whip!
+				const TCHAR* LeftFingers[3] = { TEXT("Bone_061"), TEXT("Bone_065"), TEXT("Bone_069") };
+				const TCHAR* RightFingers[3] = { TEXT("Bone_073"), TEXT("Bone_077"), TEXT("Bone_081") };
+				const float Scales[3] = { 0.85f, 1.0f, 1.15f };
+				for (int32 f = 0; f < 3; ++f)
+				{
+					const FQuat Whip(FVector::ForwardVector, FMath::DegreesToRadians(Side * BW.FingerWhipDeg * Scales[f]));
+					ModelAnim->SetRotation(bLeft ? LeftFingers[f] : RightFingers[f], Whip);
+				}
+			}
+		}
+		else
+		{
+			// Original small-winged flyer wingbeat (Bone_026 left, Bone_029 right).
+			for (const float Side : { -1.f, 1.f })
+			{
+				const FQuat Out(FVector::ForwardVector, FMath::DegreesToRadians(-Side * (P.WingFlap + 20.f)));
+				const FQuat Back(FVector::UpVector, FMath::DegreesToRadians(Side * P.WingSweep));
+				ModelAnim->SetRotation(Side < 0.f ? TEXT("Bone_026") : TEXT("Bone_029"), Back * Out);
+			}
 		}
 	}
 }
@@ -1164,8 +1253,24 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 	}
 	else if (Out.bMove)
 	{
-		Move->MaxFlySpeed = FFlyerBrain::FlySpeed;
-		FVector Across = FVector(Waypoint - FVector2D(GetActorLocation()), 0.f).GetSafeNormal();
+		float CruiseSpeed = FFlyerBrain::FlySpeed;
+		FVector2D GoalXY = Waypoint;
+		if (bCastleFlyer)
+		{
+			if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+			{
+				const float LocalX = (GetActorLocation().X - Lake->GetActorLocation().X) / 100.f;
+				if (LocalX > CastleSurvivalRules::FarApproachThresholdM)
+				{
+					// Sweeping in over the North 3D mountains and alpine lake: cruise briskly along its own left/right lane.
+					CruiseSpeed = CastleSurvivalRules::FarApproachSpeedCmS;
+					const float LaneWeight = FMath::SmoothStep(CastleSurvivalRules::FarApproachThresholdM, 180.f, LocalX);
+					GoalXY.Y += CastleApproachOffsetY * 100.f * LaneWeight;
+				}
+			}
+		}
+		Move->MaxFlySpeed = CruiseSpeed;
+		FVector Across = FVector(GoalXY - FVector2D(GetActorLocation()), 0.f).GetSafeNormal();
 		if (FlyerBrain.State == FFlyerBrain::EState::Climb)
 		{
 			// Pull up and away after a swoop, then turn back for the next one.
@@ -1174,7 +1279,7 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 		}
 		Dir += Across;
 		// Flying into trees or the house (it heads straight for the player)? Climb up and over them.
-		if (FlinchTime <= 0.f && GetVelocity().Size2D() < FFlyerBrain::FlySpeed * 0.3f)
+		if (FlinchTime <= 0.f && GetVelocity().Size2D() < CruiseSpeed * 0.3f)
 		{
 			FlyerBlocked += DeltaSeconds;
 			if (FlyerBlocked > 0.3f)
@@ -1196,7 +1301,7 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 	{
 		AddMovementInput(Dir.GetClampedToMaxSize(1.f), 1.f);
 	}
-	// Face where it flies (or the player while attacking); stays upright.
+	// Face where it flies (or the player while attacking); compute smooth banking roll from turn rate.
 	if (Out.bFacePlayer)
 	{
 		TurnTowardsPlayer(DeltaSeconds, 10.f);
@@ -1204,6 +1309,14 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 	else if (GetVelocity().Size2D() > 50.f)
 	{
 		SetActorRotation(FMath::RInterpTo(GetActorRotation(), GetVelocity().GetSafeNormal2D().Rotation(), DeltaSeconds, 5.f));
+	}
+	if (DeltaSeconds > 1e-4f)
+	{
+		const float YawNow = GetActorRotation().Yaw;
+		const float YawRate = FRotator::NormalizeAxis(YawNow - PrevFlyerYaw) / DeltaSeconds;
+		PrevFlyerYaw = YawNow;
+		const float TargetBank = FMath::Clamp(YawRate * 0.32f, -26.f, 26.f);
+		FlyerBankDeg = FMath::FInterpTo(FlyerBankDeg, TargetBank, DeltaSeconds, 6.f);
 	}
 	if (Out.bSlashHit)
 	{
@@ -1370,6 +1483,8 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 	float ShR = 15.f + Swing * 10.f, ElR = 30.f;
 	float HeldPitch = -15.f;                 // total pitch of the held spear/club (0 = upright, -90 = pointing forward)
 	float WingFlap = 0.f, WingSweep = 0.f;
+	bool bUseBigWingPose = false;
+	CastleSurvivalRules::FBigWingFlightPose BigWingPose;
 	switch (Kind)
 	{
 	case EEnemyKind::Archer:
@@ -1477,8 +1592,46 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 	}
 	case EEnemyKind::Flyer:
 	{
-		// Legs dangle back, body tilted forward like it is swimming through the air; arms out, claws ready.
 		const float P = FlyerBrain.Progress();
+		if (bBigWings)
+		{
+			// Improved multi-bone flight animation for the big-winged variant:
+			// asymmetric sweeping upstroke + powerful downstroke, deep lift heave, dynamic pitch & banking roll.
+			bUseBigWingPose = true;
+			BigWingPose = CastleSurvivalRules::FBigWingFlightPose::Evaluate(FlapPhase, FlyerBrain.State, P, FlyerBankDeg);
+			if (!bHeldForShots)
+			{
+				FlapPhase += DeltaSeconds * BigWingPose.FlapRate;
+				BigWingPose = CastleSurvivalRules::FBigWingFlightPose::Evaluate(FlapPhase, FlyerBrain.State, P, FlyerBankDeg);
+			}
+			SpineLean = BigWingPose.SpinePitchDeg;
+			HipLP = BigWingPose.HipPitchDeg + FMath::Sin(FlapPhase * 0.5f) * 4.f;
+			HipRP = BigWingPose.HipPitchDeg - FMath::Sin(FlapPhase * 0.5f) * 4.f;
+			KneeLP = KneeRP = BigWingPose.KneePitchDeg;
+			ShL = ShR = 50.f;
+			ElL = ElR = 60.f;
+			if (FlyerBrain.State == FFlyerBrain::EState::Dive)
+			{
+				ShL = ShR = 155.f;
+				ElL = ElR = 5.f;
+			}
+			else if (FlyerBrain.State == FFlyerBrain::EState::Slash)
+			{
+				ShL = ShR = FMath::Lerp(165.f, 5.f, Ease(P));
+				ElL = ElR = FMath::Lerp(0.f, 45.f, Ease(P));
+			}
+			WingFlap = BigWingPose.ShoulderFlapDeg;
+			WingSweep = BigWingPose.ShoulderSweepDeg;
+			for (int32 i = 0; i < Wings.Num(); ++i)
+			{
+				const float Side = i == 0 ? -1.f : 1.f;
+				Wings[i]->SetRelativeRotation(FRotator(BigWingPose.ShoulderTwistDeg, Side * WingSweep, -Side * WingFlap));
+			}
+			BodyRoot->SetRelativeLocation(FVector(0, 0, -Half + BigWingPose.BodyHeaveCm));
+			BodyRoot->SetRelativeRotation(FRotator(0.f, 0.f, BigWingPose.BodyRollDeg));
+			break;
+		}
+		// Original small-winged flyer animation: legs dangle back, body tilted forward, claws ready.
 		const float T = GetWorld()->GetTimeSeconds();
 		float Flap = 0.f, Sweep = 12.f, FlapRate = 7.f;
 		HipLP = -24.f + FMath::Sin(T * 3.f) * 6.f;
@@ -1510,7 +1663,10 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 		default:
 			break;
 		}
-		FlapPhase += DeltaSeconds * FlapRate;
+		if (!bHeldForShots)
+		{
+			FlapPhase += DeltaSeconds * FlapRate;
+		}
 		Flap = FMath::Sin(FlapPhase) * (FlyerBrain.State == FFlyerBrain::EState::Dive ? 8.f : 40.f) + 8.f;
 		WingFlap = Flap;
 		WingSweep = Sweep;
@@ -1604,6 +1760,8 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 		Pose.KneeR = KneeRP;
 		Pose.WingFlap = WingFlap;
 		Pose.WingSweep = WingSweep;
+		Pose.bBigWingPose = bUseBigWingPose;
+		Pose.BigWing = BigWingPose;
 		// Running: the Meshy "Running" clip moves the legs (and its own bob), the code still does the arms.
 		Pose.bLegsFromClip = !bFlying && RunClip && Speed > 30.f;
 		if (Pose.bLegsFromClip)

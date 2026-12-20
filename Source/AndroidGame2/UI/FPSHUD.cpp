@@ -3,6 +3,7 @@
 #include "Game/GameInfo.h"
 #include "Game/SurvivalRules.h"
 #include "Enemy/EnemyBase.h"
+#include "Enemy/EnemyCreature.h"
 #include "World/LakeWorld.h"
 
 #include "Ally/AllyFighter.h"
@@ -285,11 +286,20 @@ void AFPSHUD::DrawGame()
 		if (GM)
 		{
 			if (GM->IsCastle())
-	{
-		OutlinedText(TEXT("CASTLE SURVIVAL"), FVector2D(W * 0.5f, 50.f * UIScale), 2.0f, FLinearColor(0.98f, 0.92f, 0.72f, 1.f), FLinearColor(0.08f, 0.14f, 0.28f, 0.9f));
-		return;
-	}
-	if (GM->IsTest())
+			{
+				Text(FString::Printf(TEXT("Wave %d   -   Kills: %d"), GM->GetCastleWave(), GM->GetKills()),
+					FVector2D(W * 0.5f, H * 0.25f), 1.4f, White);
+				Text(FString::Printf(TEXT("Record Kills: %d   -   Record Wave: %d"), GM->GetCastleBestKills(), GM->GetCastleBestWave()),
+					FVector2D(W * 0.5f, H * 0.315f), 1.15f, FLinearColor(1.f, 0.88f, 0.35f, 1.f));
+				if (GM->IsNewCastleKillsRecord() || GM->IsNewCastleWaveRecord())
+				{
+					const TCHAR* Banner = (GM->IsNewCastleKillsRecord() && GM->IsNewCastleWaveRecord()) ? TEXT("NEW KILLS & WAVE RECORDS!")
+						: GM->IsNewCastleKillsRecord() ? TEXT("NEW KILLS RECORD!") : TEXT("NEW WAVE RECORD!");
+					OutlinedText(Banner, FVector2D(W * 0.5f, H * 0.075f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
+				}
+				return;
+			}
+			if (GM->IsTest())
 			{
 				Text(FString::Printf(TEXT("Test mode   -   creatures defeated: %d"), GM->GetKills()),
 					FVector2D(W * 0.5f, H * 0.25f), 1.3f, White);
@@ -483,9 +493,12 @@ void AFPSHUD::DrawGame()
 	if (GM)
 	{
 		DrawDayInfo(GM);
-		// Money (top right, under the weapon slots): 100 EUR per creature.
-		Text(FString::Printf(TEXT("%d \u20AC"), GM->GetEuros()), FVector2D(W - 270.f * UIScale, 180.f * UIScale), 1.4f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
-		Text(FString::Printf(TEXT("Score: %d    Defeated: %d"), GM->GetScore(), GM->GetKills()), FVector2D(W - 270.f * UIScale, 232.f * UIScale), 0.75f, White);
+		// Money & score (top right, under the weapon slots): hidden in Castle Survival (no shop).
+		if (!GM->IsCastle())
+		{
+			Text(FString::Printf(TEXT("%d \u20AC"), GM->GetEuros()), FVector2D(W - 270.f * UIScale, 180.f * UIScale), 1.4f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
+			Text(FString::Printf(TEXT("Score: %d    Defeated: %d"), GM->GetScore(), GM->GetKills()), FVector2D(W - 270.f * UIScale, 232.f * UIScale), 0.75f, White);
+		}
 	}
 	// Code effects running (under the energy bar).
 	{
@@ -682,11 +695,11 @@ void AFPSHUD::DrawMenu()
 		const float Top = H * 0.19f;
 		if (GM && GM->IsCastle())
 		{
-			Column(Top, 100.f, { { EMenuButton::Continue, TEXT("CONTINUE") }, { EMenuButton::Shop, TEXT("SHOP") },
-				{ EMenuButton::Codes, TEXT("CODES") } });
-			SplitRow(Top + 3.f * Step, 100.f, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Info, TEXT("INFO"));
+			// No shop in Castle Survival.
+			Column(Top, 100.f, { { EMenuButton::Continue, TEXT("CONTINUE") }, { EMenuButton::Codes, TEXT("CODES") } });
+			SplitRow(Top + 2.f * Step, 100.f, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Info, TEXT("INFO"));
 			const FVector2D Size(620.f * UIScale, 100.f * UIScale);
-			const FVector2D Pos(W * 0.5f - Size.X * 0.5f, Top + 4.f * Step);
+			const FVector2D Pos(W * 0.5f - Size.X * 0.5f, Top + 3.f * Step);
 			AddButton(FBox2D(Pos, Pos + Size), TEXT("EXIT"), EMenuButton::Exit, 0, false);
 			DrawNotice(H * 0.93f);
 			return;
@@ -748,6 +761,13 @@ void AFPSHUD::DrawMenu()
 		DrawNotice(H * 0.93f);
 		return;
 	}
+	if (bDead && GM && GM->IsCastle())
+	{
+		Column(H * 0.42f, 96.f, { { EMenuButton::NewGame, TEXT("PLAY AGAIN") }, { EMenuButton::Exit, TEXT("MAIN MENU") },
+			{ EMenuButton::Quit, TEXT("QUIT") } });
+		DrawNotice(H * 0.93f);
+		return;
+	}
 	if (bDead && GM && GM->IsSurvival())
 	{
 		Column(H * 0.42f, 96.f, { { EMenuButton::NewGame, TEXT("PLAY AGAIN") }, { EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Exit, TEXT("MAIN MENU") },
@@ -768,9 +788,13 @@ void AFPSHUD::DrawMenu()
 	const FHighscore Best = GM ? GM->GetHighscore() : FHighscore();
 	OutlinedText(Best.IsSet() ? FString::Printf(TEXT("HIGHSCORE: %d"), Best.Score) : FString(TEXT("HIGHSCORE: -")),
 		FVector2D(W * 0.5f, H * 0.17f), 1.9f, FLinearColor(1.f, 0.85f, 0.15f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
-	Text(FString::Printf(TEXT("%s%sSURVIVAL BEST: %d kills"), Best.IsSet() ? *FString::Printf(TEXT("reached level %d"), Best.Level) : TEXT(""),
-			Best.IsSet() ? TEXT("     -     ") : TEXT(""), GM ? GM->GetSurvivalBest() : 0),
-		FVector2D(W * 0.5f, H * 0.235f), 1.f, White);
+	Text(FString::Printf(TEXT("%s%sSURVIVAL BEST: %d kills   -   CASTLE BEST: %d kills  |  Wave %d"),
+			Best.IsSet() ? *FString::Printf(TEXT("reached level %d"), Best.Level) : TEXT(""),
+			Best.IsSet() ? TEXT("   -   ") : TEXT(""),
+			GM ? GM->GetSurvivalBest() : 0,
+			GM ? GM->GetCastleBestKills() : 0,
+			GM ? GM->GetCastleBestWave() : 0),
+		FVector2D(W * 0.5f, H * 0.235f), 0.92f, White);
 	{
 		const float Top = H * 0.27f;
 		const float RowH = 96.f;
@@ -1091,7 +1115,17 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 	const FWaveRun& Waves = GM->GetWaves();
 	if (GM->IsCastle())
 	{
-		OutlinedText(TEXT("CASTLE SURVIVAL"), FVector2D(W * 0.5f, 50.f * UIScale), 2.0f, FLinearColor(0.98f, 0.92f, 0.72f, 1.f), FLinearColor(0.08f, 0.14f, 0.28f, 0.9f));
+		const int32 Wave = GM->GetCastleWave();
+		const FString Line1 = Wave == 0
+			? FString::Printf(TEXT("WAVE 1 IN %ds   |   KILLS: %d"), FMath::CeilToInt(GM->GetCastlePrepLeft()), GM->GetKills())
+			: FString::Printf(TEXT("WAVE %d   |   KILLS: %d"), Wave, GM->GetKills());
+		OutlinedText(Line1, FVector2D(W * 0.5f, 44.f * UIScale), 1.9f, FLinearColor(1.f, 0.90f, 0.35f, 1.f), FLinearColor(0.06f, 0.10f, 0.22f, 0.92f));
+		const FString Line2 = FString::Printf(TEXT("RECORD KILLS: %d   |   RECORD WAVE: %d"), GM->GetCastleBestKills(), GM->GetCastleBestWave());
+		OutlinedText(Line2, FVector2D(W * 0.5f, 102.f * UIScale), 1.05f, FLinearColor(0.96f, 0.96f, 0.94f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.88f));
+		if (Wave == 0)
+		{
+			OutlinedText(TEXT("Pick up weapons from the courtyard floor"), FVector2D(W * 0.5f, 148.f * UIScale), 0.85f, FLinearColor(0.75f, 0.95f, 1.f, 0.95f), FLinearColor(0.f, 0.f, 0.f, 0.8f));
+		}
 		return;
 	}
 	if (GM->IsTest())
@@ -1533,6 +1567,39 @@ void AFPSHUD::DrawCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	Line(P + FVector2D(Size, Size), P + FVector2D(0.f, Size), Edge, 2.f);
 	Line(P + FVector2D(0.f, Size), P, Edge, 2.f);
 	Text(TEXT("N"), P + FVector2D(Size * 0.5f, -14.f * UIScale), 0.6f, White);
+
+	// Clamped map point helper (incoming mountain flyers pin cleanly to the North/side edges so you see where they arrive from!).
+	auto ToMapClamped = [&](const FVector& WorldPos)
+	{
+		const FVector2D M = FVector2D(WorldPos - Lake->GetActorLocation()) / 100.f;
+		const float Lim = HalfM * 0.94f;
+		return ToMapXY(FVector2D(FMath::Clamp(M.X, -Lim, Lim), FMath::Clamp(M.Y, -Lim, Lim)));
+	};
+
+	// Living allies (Shotgun Fighter & Machine Gunner) in bright green.
+	const FLinearColor Green(0.15f, 1.f, 0.25f, 1.f);
+	if (const AAllyFighter* F = AAllyFighter::Find(GetWorld()); F && !F->IsDead())
+	{
+		Circle(ToMapClamped(F->GetActorLocation()), 5.5f * UIScale, Green, 12);
+	}
+	if (const AAllyGunner* G = AAllyGunner::Find(GetWorld()); G && !G->IsDead())
+	{
+		Circle(ToMapClamped(G->GetActorLocation()), 5.5f * UIScale, Green, 12);
+	}
+
+	// Living flying enemies (big-winged flyers shown slightly larger so you can spot heavy threats).
+	for (const AEnemyBase* E : GM->GetEnemies())
+	{
+		if (IsValid(E) && !E->IsDead())
+		{
+			const AEnemyCreature* Cr = Cast<AEnemyCreature>(E);
+			const bool bBig = Cr && Cr->IsBigWings();
+			const FVector2D Ep = ToMapClamped(E->GetActorLocation());
+			const float Rad = (bBig ? 6.8f : 4.8f) * UIScale;
+			Circle(Ep, Rad + 1.5f * UIScale, FLinearColor(0.f, 0.f, 0.f, 0.85f), 12);
+			Circle(Ep, Rad, bBig ? FLinearColor(1.f, 0.22f, 0.05f, 1.f) : FLinearColor(1.f, 0.08f, 0.12f, 1.f), 12);
+		}
+	}
 
 	// Player arrow + big blue dot.
 	const FVector2D MeM = FVector2D(C->GetActorLocation() - Lake->GetActorLocation()) / 100.f;

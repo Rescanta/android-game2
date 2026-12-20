@@ -37,6 +37,9 @@ public:
 
 	/** Screenshots (-lakeshots): ignores enemies and just stands there. */
 	bool bShowcase = false;
+	/** CASTLE SURVIVAL: stays with the player across waves for as long as he survives (unlimited shells, wide anti-air range). */
+	void SetCastleAlly(bool bEnable) { bCastleAlly = bEnable; }
+	bool IsCastleAlly() const { return bCastleAlly; }
 
 	/** The living ally in the world, if any. */
 	static AAllyFighter* Find(const UWorld* World);
@@ -72,6 +75,7 @@ private:
 	FFighterBrain Brain;
 	float Health = FighterRules::MaxHealth;
 	int32 Shells = FighterRules::Shells;
+	bool bCastleAlly = false;
 	float ClipTime = 0.f;
 	float DeathTime = -1.f;
 	float StuckTime = 0.f;

@@ -553,6 +553,7 @@ void ALakeWorld::ClearGenerated()
 	}
 	Generated.Reset();
 	Batches.Reset();
+	CastleBoundary = nullptr;
 }
 
 void ALakeWorld::Build()

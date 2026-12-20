@@ -53,6 +53,9 @@ public:
 	UPROPERTY() int32 BestKills = 0;
 	/** Survival highscore: most creatures killed in one survival game. */
 	UPROPERTY() int32 BestSurvivalKills = 0;
+	/** Castle Survival separate records: most player kills and highest wave reached. */
+	UPROPERTY() int32 BestCastleKills = 0;
+	UPROPERTY() int32 BestCastleWave = 0;
 	/** The highscore (FHighscore): best score (euros earned) and the level it reached. */
 	UPROPERTY() int32 BestScore = 0;
 	UPROPERTY() int32 BestScoreLevel = 0;

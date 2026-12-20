@@ -2,10 +2,19 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Components/CapsuleComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/DamageEvents.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "GameFramework/WorldSettings.h"
+#include "Ally/AllyFighter.h"
+#include "Ally/AllyGunner.h"
+#include "Enemy/EnemyCreature.h"
 #include "Enemy/EnemyNav.h"
+#include "Game/CastleSurvivalRules.h"
+#include "Game/SurvivalRules.h"
+#include "Player/FPSCharacter.h"
 #include "World/CastleLayout.h"
 #include "World/GrassRing.h"
 #include "World/LakeTerrain.h"
@@ -27,6 +36,10 @@ namespace CastleTestsLocal
 			URL.AddOption(TEXT("Castle"));
 			World->InitializeActorsForPlay(URL);
 			World->BeginPlay();
+			if (AWorldSettings* WS = World->GetWorldSettings())
+			{
+				WS->NotifyBeginPlay();
+			}
 		}
 		~FCastleTestWorld()
 		{
@@ -163,6 +176,163 @@ bool FCastleWorldBuildTest::RunTest(const FString& Parameters)
 	}
 	AddInfo(FString::Printf(TEXT("Castle total static instances: %d"), Instances));
 	TestTrue(TEXT("Castle stays well within mobile phone instance budget"), Instances > 100 && Instances < 5000);
+
+	Castle->Destroy();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCastleSurvivalRulesTest, "AndroidGame2.Game.CastleSurvivalRules", CastleTestsLocal::Flags)
+bool FCastleSurvivalRulesTest::RunTest(const FString& Parameters)
+{
+	using namespace CastleSurvivalRules;
+
+	// 1. Wave counts: 3, 5, 6, 7, 8, and then always 8.
+	TestEqual(TEXT("Wave 1 has 3 flyers"), WaveCount(1), 3);
+	TestEqual(TEXT("Wave 2 has 5 flyers"), WaveCount(2), 5);
+	TestEqual(TEXT("Wave 3 has 6 flyers"), WaveCount(3), 6);
+	TestEqual(TEXT("Wave 4 has 7 flyers"), WaveCount(4), 7);
+	TestEqual(TEXT("Wave 5 has 8 flyers"), WaveCount(5), 8);
+	TestEqual(TEXT("Wave 6 has 8 flyers"), WaveCount(6), 8);
+	TestEqual(TEXT("Wave 20 has 8 flyers"), WaveCount(20), 8);
+
+	// 2. Wave timing: 45 s before wave 1, immediate on clear, or after 40 s if <= 3 remain.
+	TestFalse(TEXT("Prep 44.9s: wave 1 not yet"), ShouldStartNextWave(0, 44.9f, 0.f, 0));
+	TestTrue(TEXT("Prep 45.0s: wave 1 starts"), ShouldStartNextWave(0, 45.0f, 0.f, 0));
+	TestTrue(TEXT("Wave cleared (0 remaining): next wave immediately"), ShouldStartNextWave(1, 45.f, 5.f, 0));
+	TestFalse(TEXT("39.9s with 2 remaining: waits"), ShouldStartNextWave(1, 45.f, 39.9f, 2));
+	TestFalse(TEXT("40.0s with 4 remaining: waits (> 3 left)"), ShouldStartNextWave(1, 45.f, 40.0f, 4));
+	TestTrue(TEXT("40.0s with 3 remaining: next wave appears"), ShouldStartNextWave(1, 45.f, 40.0f, 3));
+	TestTrue(TEXT("45.0s with 1 remaining: next wave appears"), ShouldStartNextWave(2, 45.f, 45.0f, 1));
+
+	// 3. Big-winged vs small-winged base stats (2x wings, ~20% more damage, stronger & more durable).
+	TestEqual(TEXT("Big wings are twice normal wings"), BigWingScale, 2.f);
+	TestEqual(TEXT("Small wings are 1x"), SmallWingScale, 1.f);
+	TestNearlyEqual(TEXT("Big-winged flyer deals +20% more damage"), BigBaseDamage / SmallBaseDamage, 1.2f, 0.02f);
+	TestTrue(TEXT("Big-winged flyer is noticeably more durable"), BigBaseHealth >= SmallBaseHealth * 1.5f);
+
+	// 4. Scaling once waves are always 8 (wave 5 base, wave 6+ = +10% HP, +1% min +1 dmg).
+	TestNearlyEqual(TEXT("Wave 1..5 share base HP"), WaveHealth(true, 1), WaveHealth(true, 5), 0.01f);
+	TestNearlyEqual(TEXT("Wave 6 HP is +10% over Wave 5 (big)"), WaveHealth(true, 6), WaveHealth(true, 5) * 1.1f, 0.01f);
+	TestNearlyEqual(TEXT("Wave 6 HP is +10% over Wave 5 (small)"), WaveHealth(false, 6), WaveHealth(false, 5) * 1.1f, 0.01f);
+	TestNearlyEqual(TEXT("Wave 7 HP compounds +10%"), WaveHealth(true, 7), WaveHealth(true, 5) * 1.21f, 0.01f);
+	TestEqual(TEXT("Wave 6 dmg increases by min +1 over Wave 5"), WaveDamage(true, 6), WaveDamage(true, 5) + 1.f);
+	TestEqual(TEXT("Wave 6 small dmg increases by min +1"), WaveDamage(false, 6), WaveDamage(false, 5) + 1.f);
+
+	// Verify random mix allows wave 6 (e.g. 2 big + 6 small) to be easier in total HP than wave 5 (6 big + 2 small)!
+	const float HardWave5Hp = 6.f * WaveHealth(true, 5) + 2.f * WaveHealth(false, 5);
+	const float EasyWave6Hp = 2.f * WaveHealth(true, 6) + 6.f * WaveHealth(false, 6);
+	TestTrue(TEXT("A wave with more small-winged flyers can be easier than previous wave"), EasyWave6Hp < HardWave5Hp);
+
+	// 5. Mountain wave spawns: spread randomly left-to-right over the North 3D mountains, mix of big & small wings.
+	FRandomStream Rng(4242);
+	int32 TotalBig = 0, TotalSmall = 0;
+	bool bSawLeft = false, bSawRight = false;
+	for (int32 w = 1; w <= 8; ++w)
+	{
+		const TArray<FCastleFlyerSpawn> Spawns = RollWave(w, Rng);
+		TestEqual(FString::Printf(TEXT("RollWave(%d) count"), w), Spawns.Num(), WaveCount(w));
+		float MinY = 1e6f, MaxY = -1e6f;
+		for (const FCastleFlyerSpawn& S : Spawns)
+		{
+			TestTrue(TEXT("Spawns behind/over North 3D mountains (X >= 230 m)"), S.PositionM.X >= 230.f);
+			TestTrue(TEXT("Spawns high over mountain crests (Z >= 42 m)"), S.PositionM.Z >= 42.f);
+			MinY = FMath::Min(MinY, S.PositionM.Y);
+			MaxY = FMath::Max(MaxY, S.PositionM.Y);
+			bSawLeft |= S.PositionM.Y < -50.f;
+			bSawRight |= S.PositionM.Y > 50.f;
+			(S.bBigWings ? TotalBig : TotalSmall)++;
+		}
+		if (w >= 5)
+		{
+			TestTrue(TEXT("8-flyer wave spans widely left-to-right (>= 140 m spread)"), (MaxY - MinY) >= 140.f);
+		}
+	}
+	TestTrue(TEXT("Waves mix big-winged and small-winged flyers"), TotalBig > 5 && TotalSmall > 5);
+	TestTrue(TEXT("Flyers arrive from both left and right sides of the mountain range"), bSawLeft && bSawRight);
+
+	// 6. Mountain approach flight floor clears the 3D peaks and glides down to the Sky-Terrace.
+	TestTrue(TEXT("Approach floor over mountains >= 35 m"), MountainApproachFloorZ(240.f) >= 35.f);
+	TestTrue(TEXT("Approach floor descends across valley"), MountainApproachFloorZ(140.f) > CastleLayout::TerraceZ && MountainApproachFloorZ(140.f) < 35.f);
+	TestEqual(TEXT("Approach floor at castle courtyard is GroundZ"), MountainApproachFloorZ(10.f), CastleLayout::GroundZ);
+
+	// 7. Improved multi-bone big-wing flight animation: upstroke folds elbows more than downstroke, dive sweeps back, banking works.
+	const FBigWingFlightPose Upstroke = FBigWingFlightPose::Evaluate(0.0f, FFlyerBrain::EState::Fly, 0.f, 0.f);
+	const FBigWingFlightPose Downstroke = FBigWingFlightPose::Evaluate(UE_PI, FFlyerBrain::EState::Fly, 0.f, 0.f);
+	const FBigWingFlightPose DivePose = FBigWingFlightPose::Evaluate(0.5f, FFlyerBrain::EState::Dive, 0.5f, 15.f);
+	const FBigWingFlightPose SlashPose = FBigWingFlightPose::Evaluate(0.5f, FFlyerBrain::EState::Slash, 0.5f, 0.f);
+	TestTrue(TEXT("Upstroke folds elbow more than power downstroke"), Upstroke.ElbowFoldDeg > Downstroke.ElbowFoldDeg + 15.f);
+	TestTrue(TEXT("Dive sweeps wings far back and pitches down"), DivePose.ShoulderSweepDeg > 40.f && DivePose.SpinePitchDeg < -35.f);
+	TestTrue(TEXT("Slash flares body upright"), SlashPose.SpinePitchDeg > 0.f);
+	TestEqual(TEXT("Banking roll reflects turn rate"), DivePose.BodyRollDeg, 15.f);
+
+	// 8. All 14 weapons laid out on courtyard floor, inside castle, clear of obstacles, well spaced.
+	const TArray<FWeaponPedestal> Peds = WeaponPedestals();
+	TestEqual(TEXT("All EWeapon::Count (14) weapons on floor"), Peds.Num(), int32(EWeapon::Count));
+	TSet<EWeapon> SeenWeapons;
+	for (int32 i = 0; i < Peds.Num(); ++i)
+	{
+		const FWeaponPedestal& A = Peds[i];
+		TestFalse(TEXT("No duplicate weapon pedestal"), SeenWeapons.Contains(A.Weapon));
+		SeenWeapons.Add(A.Weapon);
+		TestTrue(TEXT("Pedestal inside castle"), CastleLayout::IsInsideCastle(A.XYMetres.X, A.XYMetres.Y));
+		TestFalse(TEXT("Pedestal clear of garden beds"), CastleLayout::IsGardenBed(A.XYMetres.X, A.XYMetres.Y));
+		TestTrue(TEXT("Pedestal clear of fountain dais"), FVector2D::Distance(A.XYMetres, CastleLayout::FountainCenter()) > CastleLayout::FountainDaisRadius);
+		TestTrue(TEXT("Pedestal clear of player spawn"), FVector2D::Distance(A.XYMetres, CastleLayout::PlayerSpawnXY()) >= 3.f);
+		for (int32 j = i + 1; j < Peds.Num(); ++j)
+		{
+			TestTrue(TEXT("Pedestals spaced >= 3.0 m apart"), FVector2D::Distance(A.XYMetres, Peds[j].XYMetres) >= 3.0f);
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCastleGameplayTest, "AndroidGame2.World.CastleGameplay", CastleTestsLocal::Flags)
+bool FCastleGameplayTest::RunTest(const FString& Parameters)
+{
+	CastleTestsLocal::FCastleTestWorld Test;
+	ALakeWorld* Castle = Test.World->SpawnActor<ALakeWorld>();
+	if (!TestNotNull(TEXT("Castle world spawned"), Castle))
+	{
+		return false;
+	}
+	TestNotNull(TEXT("CastleBoundary exposed for flyers to ignore"), Castle->GetCastleBoundary());
+
+	// Spawn a big-winged flyer and a small-winged flyer at wave 6.
+	auto SpawnFlyer = [&](bool bBig, const FVector& Loc)
+	{
+		AEnemyCreature* F = Test.World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(FRotator::ZeroRotator, Loc));
+		F->SetKind(EEnemyKind::Flyer);
+		F->MakeCastleFlyer(bBig, 6, 15.f);
+		F->FinishSpawning(FTransform(FRotator::ZeroRotator, Loc));
+		return F;
+	};
+	AEnemyCreature* Big = SpawnFlyer(true, FVector(1000.f, -500.f, 800.f));
+	AEnemyCreature* Small = SpawnFlyer(false, FVector(1000.f, 500.f, 800.f));
+	TestTrue(TEXT("Big flyer flagged big-wings"), Big->IsBigWings());
+	TestFalse(TEXT("Small flyer not big-wings"), Small->IsBigWings());
+	TestEqual(TEXT("Big flyer has 2x wings"), Big->GetWingScale(), 2.f);
+	TestEqual(TEXT("Small flyer has 1x wings"), Small->GetWingScale(), 1.f);
+	TestTrue(TEXT("Big flyer has more health than small"), Big->GetMaxHealth() > Small->GetMaxHealth() * 1.5f);
+	TestTrue(TEXT("Big flyer deals more claw damage than small"), Big->GetClawDamage() > Small->GetClawDamage() * 1.15f);
+
+	// Flyer ignores CastleBoundary so it can fly straight over the North Sky-Terrace battlements!
+	const TArray<UPrimitiveComponent*>& Ignored = Big->GetCapsuleComponent()->MoveIgnoreComponents;
+	TestTrue(TEXT("Flyer capsule ignores CastleBoundary"), Ignored.Contains(Castle->GetCastleBoundary()));
+	Big->SetActorLocation(FVector(38.f * 100.f, 0.f, 8.f * 100.f), false, nullptr, ETeleportType::TeleportPhysics);
+	FHitResult FlyHit;
+	const bool bMovedIn = Big->SetActorLocation(FVector(29.f * 100.f, 0.f, 8.f * 100.f), true, &FlyHit);
+	TestTrue(TEXT("Flyer sweeps cleanly over North Sky-Terrace through CastleBoundary"), bMovedIn && !FlyHit.bBlockingHit);
+
+	// Player-only kill attribution: ally killing blow -> WasKilledByPlayer() == false; player killing blow -> true!
+	AAllyFighter* Ally = Test.World->SpawnActor<AAllyFighter>(AAllyFighter::StaticClass(), FVector(-1000.f, -200.f, 200.f), FRotator::ZeroRotator);
+	AFPSCharacter* Player = Test.World->SpawnActor<AFPSCharacter>(AFPSCharacter::StaticClass(), FVector(-1600.f, 0.f, 200.f), FRotator::ZeroRotator);
+	Small->TakeDamage(9999.f, FDamageEvent(), Ally ? Ally->GetController() : nullptr, Ally);
+	TestTrue(TEXT("Small flyer died to ally"), Small->IsDead());
+	TestFalse(TEXT("Ally kill does NOT count as player kill"), Small->WasKilledByPlayer());
+
+	Big->TakeDamage(9999.f, FDamageEvent(), Player ? Player->GetController() : nullptr, Player);
+	TestTrue(TEXT("Big flyer died to player"), Big->IsDead());
+	TestTrue(TEXT("Player kill counts as player kill"), Big->WasKilledByPlayer());
 
 	Castle->Destroy();
 	return true;

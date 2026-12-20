@@ -45,6 +45,8 @@ public:
 
 	EEnemyKind GetKind() const { return Kind; }
 	bool IsDead() const { return Health <= 0.f; }
+	/** True if the last damage dealt to this enemy came from the player (not an ally). */
+	bool WasKilledByPlayer() const { return bLastHitByPlayer; }
 	float GetHealth() const { return Health; }
 	float GetMaxHealth() const { return MaxHealth; }
 	/** Where shock bolts and the like aim at (middle of the body). */
@@ -116,6 +118,7 @@ private:
 	FVector CorpseVelocity = FVector::ZeroVector;
 
 	double LastGruntTime = -100.0;
+	bool bLastHitByPlayer = false;
 	float SenseTimer = 0.f;
 	float StuckTime = 0.f;
 	float SidestepTime = 0.f;

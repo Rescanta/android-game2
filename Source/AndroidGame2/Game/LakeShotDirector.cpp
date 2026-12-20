@@ -77,6 +77,27 @@ void ALakeShotDirector::Setup()
 			LakeW->SetSunStage(Stage);
 		}
 		auto Pt = [&](float X, float Y, float Z) { return O + FVector(X, Y, Z) * 100.f; };
+		// Showcase the new Big-Winged Flyer (2x wings, improved articulated flight pose) next to the Small-Winged Flyer!
+		auto SpawnShowcaseFlyer = [&](bool bBig, const FVector& Loc, float Yaw, float Phase, FFlyerBrain::EState State, float Bank)
+		{
+			AEnemyCreature* F = GetWorld()->SpawnActorDeferred<AEnemyCreature>(
+				AEnemyCreature::StaticClass(), FTransform(FRotator(0.f, Yaw, 0.f), Loc), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			if (F)
+			{
+				F->SetKind(EEnemyKind::Flyer);
+				F->MakeCastleFlyer(bBig, 1, 0.f);
+				F->HoldFlyerPhaseForShots(Phase, State, Bank);
+				F->FinishSpawning(FTransform(FRotator(0.f, Yaw, 0.f), Loc));
+				F->SetActorHiddenInGame(true);
+				Extras.Add(F);
+			}
+			return F;
+		};
+		// Pair hovering in sunlit air above the courtyard: Big-Winged on the left (huge sweeping wings), Small-Winged on the right.
+		const int32 BigIdx = Extras.Num();
+		SpawnShowcaseFlyer(true, Pt(12.f, -3.2f, 8.2f), 170.f, 0.4f, FFlyerBrain::EState::Fly, -14.f);
+		SpawnShowcaseFlyer(false, Pt(12.f, 3.8f, 7.6f), 190.f, 0.4f, FFlyerBrain::EState::Fly, 0.f);
+
 		Shots.Add({ TEXT("50_castle_spawn"), Look(Pt(-16.f, 0.f, 2.3f), Pt(28.f, 0.f, 3.8f)) });
 		Shots.Add({ TEXT("51_castle_keep"), Look(Pt(14.f, 4.f, 3.0f), Pt(-34.f, 0.f, 13.5f)) });
 		Shots.Add({ TEXT("52_castle_terrace_valley"), Look(Pt(31.8f, 0.f, 3.9f), Pt(115.f, 0.f, -10.f)) });
@@ -85,10 +106,18 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("55_castle_hall_inside"), Look(Pt(-37.f, 0.f, 2.3f), Pt(4.f, 0.f, 2.5f)) });
 		Shots.Add({ TEXT("56_castle_overview"), Look(Pt(-68.f, -54.f, 52.f), Pt(8.f, 0.f, 3.f)) });
 		Shots.Add({ TEXT("57_castle_north_exterior"), Look(Pt(74.f, 42.f, 18.f), Pt(0.f, 0.f, 8.f)) });
-		FShot Hud{ TEXT("58_castle_hud"), Start };
+		// Big-winged (2x wings) vs small-winged flyer comparison in crisp sunlight.
+		Shots.Add({ TEXT("58_castle_big_flyer"), Look(Pt(-1.f, 0.f, 6.2f), Pt(12.f, 0.f, 8.2f)), false, false, BigIdx, 0, 0.f, 0, -1, 0.f, false, 3 });
+		// Live Castle Survival HUD: floor weapons, Shotgun Fighter + Machine Gunner allies, Wave 1 flyers over mountains, dual records!
+		FShot Hud{ TEXT("59_castle_hud"), Start };
 		Hud.HudMode = 2;
-		Hud.Delay = 1.6f;
+		Hud.Special = 4; // starts Wave 1 immediately so flyers + HUD + minimap show live!
+		Hud.Delay = 1.8f;
 		Shots.Add(Hud);
+		// North Sky-Terrace view looking at incoming Wave 1 flyers soaring over the 3D mountains (left-to-right spread)!
+		FShot MountainWave{ TEXT("60_castle_mountain_wave"), Look(Pt(30.f, 0.f, 4.2f), Pt(220.f, 0.f, 42.f)) };
+		MountainWave.Delay = 1.5f;
+		Shots.Add(MountainWave);
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
 		{
@@ -547,6 +576,18 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		if (GM)
 		{
 			GM->StartNewGame(false);
+			if (Shot.Special == 4)
+			{
+				// Castle Survival live shot: hide showcase pair and launch Wave 1 immediately!
+				for (AActor* E : Extras)
+				{
+					if (E)
+					{
+						E->SetActorHiddenInGame(true);
+					}
+				}
+				GM->ForceCastleWaveForShots(1);
+			}
 		}
 		if (Model)
 		{
@@ -556,6 +597,18 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 	}
 	Camera->SetActorTransform(Shot.View);
 	PC->SetViewTarget(Camera);
+	if (Shot.Special == 3)
+	{
+		// Show both side-by-side showcase flyers (Big-Winged + Small-Winged).
+		for (int32 i = 0; i < Extras.Num(); ++i)
+		{
+			if (Extras[i])
+			{
+				Extras[i]->SetActorHiddenInGame(i != Shot.Extra && i != Shot.Extra + 1);
+			}
+		}
+		return;
+	}
 	if (Model)
 	{
 		FHitResult Hit;

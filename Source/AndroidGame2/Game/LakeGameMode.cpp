@@ -29,6 +29,7 @@
 #include "Player/WeaponPickup.h"
 #include "Player/Explosives.h"
 #include "UI/FPSHUD.h"
+#include "World/CastleLayout.h"
 #include "World/LakeWorld.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogLakeGame, Log, All);
@@ -76,6 +77,8 @@ void ALakeGameMode::BeginPlay()
 		Highscore.Score = Saves->BestScore;
 		Highscore.Level = Saves->BestScoreLevel;
 		SurvivalBest = Saves->BestSurvivalKills;
+		CastleBestKills = Saves->BestCastleKills;
+		CastleBestWave = Saves->BestCastleWave;
 	}
 }
 
@@ -106,6 +109,10 @@ void ALakeGameMode::ExitToMainMenu()
 	if (bSurvival && MatchState != ELakeMatchState::Menu)
 	{
 		OfferSurvivalBest();
+	}
+	if (bCastle && MatchState != ELakeMatchState::Menu)
+	{
+		OfferCastleRecords();
 	}
 	UGameplayStatics::SetGamePaused(this, false);
 	bPaused = false;
@@ -226,11 +233,22 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	MatchState = ELakeMatchState::Playing;
 	Kills = 0;
 	TestKilled = 0;
-	Euros = bTest ? TestRules::StartingEuros : (bSurvival || bCastle) ? SurvivalRules::StartingEuros : Shop::StartingEuros;
+	CastleWave = 0;
+	CastlePrepElapsed = 0.f;
+	CastleWaveElapsed = 0.f;
+	CastleSpawnQueue.Reset();
+	CastleSpawnDelay = 0.f;
+	bNewCastleKillsRecord = false;
+	bNewCastleWaveRecord = false;
+	Euros = bCastle ? 0 : bTest ? TestRules::StartingEuros : bSurvival ? SurvivalRules::StartingEuros : Shop::StartingEuros;
 	Score = 0;
 	bNewHighscore = false;
 	bAllyHired = false;
-	if (!bSurvival && !bTest)
+	if (bCastle)
+	{
+		SpawnCastlePickups();
+	}
+	else if (!bSurvival && !bTest)
 	{
 		SpawnPickups();
 	}
@@ -337,21 +355,22 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	AllKilledTime = -1.f;
 	if (bCastle)
 	{
-		// Castle Survival: for now no enemies, no snakes, no allies — free exploration of the 3D hilltop castle.
+		// Castle Survival: 45 s prep window, then flying-creature waves over the North 3D mountains,
+		// with all weapons on the courtyard floor and two permanent allies (Machine Gunner + Shotgun Fighter).
 		SpawnQueue.Reset();
+		CastleSpawnQueue.Reset();
+		CastleWave = 0;
+		CastlePrepElapsed = 0.f;
+		CastleWaveElapsed = 0.f;
+		CastleSpawnDelay = 0.f;
 		UpdateSun();
 		if (IsValid(Ally))
 		{
 			Ally->Destroy();
 		}
 		Ally = nullptr;
-		if (IsValid(Fighter))
-		{
-			Fighter->Destroy();
-		}
-		Fighter = nullptr;
-		SetGunner(false);
-		UE_LOG(LogLakeGame, Log, TEXT("Castle survival started (no enemies yet)"));
+		SpawnCastleAllies();
+		UE_LOG(LogLakeGame, Log, TEXT("Castle survival started: 45s prep, 2 permanent allies, all weapons on floor"));
 		return;
 	}
 	if (bTest)
@@ -576,6 +595,10 @@ void ALakeGameMode::EndDay()
 	if (bSurvival)
 	{
 		OfferSurvivalBest();
+	}
+	if (bCastle)
+	{
+		OfferCastleRecords();
 	}
 	RecordScore();
 	UGameplayStatics::SetGamePaused(this, true);
@@ -974,7 +997,8 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	}
 	if (bCastle)
 	{
-		return; // Castle Survival: no enemies yet
+		TickCastle(DeltaSeconds);
+		return;
 	}
 	if (bTest)
 	{
@@ -1112,6 +1136,16 @@ void ALakeGameMode::SpawnPickups()
 
 void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 {
+	if (bCastle)
+	{
+		// Castle Survival: register ONLY kills where the player landed the killing blow (not ally kills); no shop/euros.
+		if (Enemy && Enemy->WasKilledByPlayer())
+		{
+			++Kills;
+			OfferCastleRecords();
+		}
+		return;
+	}
 	++Kills;
 	if (bTest)
 	{
@@ -1142,6 +1176,10 @@ void ALakeGameMode::OnPlayerDied()
 	if (bSurvival)
 	{
 		OfferSurvivalBest();
+	}
+	if (bCastle)
+	{
+		OfferCastleRecords();
 	}
 	RecordScore();
 	MatchState = ELakeMatchState::Dead;
@@ -1315,4 +1353,211 @@ void ALakeGameMode::TickTest(float DeltaSeconds)
 	{
 		AllKilledTime = -1.f;
 	}
+}
+
+// ------------------------------------------------------------------ castle survival
+
+void ALakeGameMode::SpawnCastlePickups()
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake)
+	{
+		return;
+	}
+	// Collect which weapons are already lying on the floor so replenishing between waves never stacks duplicates.
+	TSet<EWeapon> Existing;
+	for (TActorIterator<AWeaponPickup> It(GetWorld()); It; ++It)
+	{
+		if (IsValid(*It))
+		{
+			Existing.Add(It->GetWeapon());
+		}
+	}
+	const FVector Origin = Lake->GetActorLocation();
+	const FRotator Facing(0.f, 0.f, 0.f);
+	for (const CastleSurvivalRules::FWeaponPedestal& Ped : CastleSurvivalRules::WeaponPedestals())
+	{
+		if (Existing.Contains(Ped.Weapon))
+		{
+			continue;
+		}
+		FVector P = Origin + FVector(Ped.XYMetres.X, Ped.XYMetres.Y, CastleLayout::GroundZ) * 100.f;
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(CastlePickupGround), false);
+		if (GetWorld()->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 400.f), P - FVector(0, 0, 800.f), ECC_WorldStatic, Params))
+		{
+			P = Hit.ImpactPoint;
+		}
+		FActorSpawnParameters SP;
+		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (AWeaponPickup* Pickup = GetWorld()->SpawnActor<AWeaponPickup>(AWeaponPickup::StaticClass(), P, Facing, SP))
+		{
+			Pickup->SetWeapon(Ped.Weapon);
+		}
+	}
+}
+
+void ALakeGameMode::SpawnCastleAllies()
+{
+	if (IsValid(Fighter))
+	{
+		Fighter->Destroy();
+	}
+	Fighter = nullptr;
+	if (IsValid(Gunner))
+	{
+		Gunner->Destroy();
+	}
+	Gunner = nullptr;
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake)
+	{
+		return;
+	}
+	const FVector Origin = Lake->GetActorLocation();
+	const FRotator FaceNorth(0.f, 0.f, 0.f);
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+	// Permanent Shotgun Fighter ally (stays for as long as he survives).
+	{
+		const FVector2D XY = CastleSurvivalRules::FighterSpawnXY();
+		const FVector Loc = Origin + FVector(XY.X * 100.f, XY.Y * 100.f, CastleLayout::GroundZ * 100.f + FighterRules::HeightCm * 0.5f + 20.f);
+		Fighter = GetWorld()->SpawnActor<AAllyFighter>(AAllyFighter::StaticClass(), Loc, FaceNorth, SP);
+		if (Fighter)
+		{
+			Fighter->SetCastleAlly(true);
+		}
+	}
+	// Permanent Machine Gunner ally (stays for as long as he survives).
+	{
+		const FVector2D XY = CastleSurvivalRules::GunnerSpawnXY();
+		const FVector Loc = Origin + FVector(XY.X * 100.f, XY.Y * 100.f, CastleLayout::GroundZ * 100.f + GunnerRules::HeightCm * 0.5f + 20.f);
+		Gunner = GetWorld()->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), Loc, FaceNorth, SP);
+		if (Gunner)
+		{
+			Gunner->SetCastleAlly(true);
+		}
+	}
+	UE_LOG(LogLakeGame, Log, TEXT("Castle Survival allies spawned: Fighter=%s, Gunner=%s"), *GetNameSafe(Fighter), *GetNameSafe(Gunner));
+}
+
+AEnemyCreature* ALakeGameMode::SpawnCastleFlyer(const CastleSurvivalRules::FCastleFlyerSpawn& Spec, int32 Wave)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake)
+	{
+		return nullptr;
+	}
+	const FVector Origin = Lake->GetActorLocation();
+	const FVector Location = Origin + Spec.PositionM * 100.f;
+	const FVector CastleCenter = Origin + FVector(CastleLayout::FountainCenter().X, CastleLayout::FountainCenter().Y, CastleLayout::TerraceZ) * 100.f;
+	const FRotator Facing = (CastleCenter - Location).GetSafeNormal2D().Rotation();
+
+	AEnemyCreature* Flyer = GetWorld()->SpawnActorDeferred<AEnemyCreature>(
+		AEnemyCreature::StaticClass(), FTransform(Facing, Location), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!Flyer)
+	{
+		return nullptr;
+	}
+	Flyer->SetKind(EEnemyKind::Flyer);
+	Flyer->SetFlyerStyle(Spec.FlyHeightM, Spec.bClimbsBack);
+	Flyer->MakeCastleFlyer(Spec.bBigWings, Wave, Spec.ApproachOffsetY);
+	Flyer->bCountsForLevel = true;
+	Flyer->FinishSpawning(FTransform(Facing, Location));
+	Enemies.Add(Flyer);
+	return Flyer;
+}
+
+void ALakeGameMode::StartCastleWave(int32 Wave)
+{
+	CastleWave = FMath::Max(1, Wave);
+	CastleWaveElapsed = 0.f;
+	CastleSpawnDelay = 0.f;
+	TArray<CastleSurvivalRules::FCastleFlyerSpawn> NewSpawns = CastleSurvivalRules::RollWave(CastleWave, Rng);
+	int32 BigCount = 0;
+	for (const auto& S : NewSpawns)
+	{
+		BigCount += S.bBigWings ? 1 : 0;
+	}
+	CastleSpawnQueue.Append(MoveTemp(NewSpawns));
+	OfferCastleRecords();
+	SpawnCastlePickups(); // replenish any picked-up weapons on the courtyard floor
+	UE_LOG(LogLakeGame, Log, TEXT("Castle Survival Wave %d started: %d flyers (%d big-winged, %d small-winged)"),
+		CastleWave, CastleSurvivalRules::WaveCount(CastleWave), BigCount, CastleSurvivalRules::WaveCount(CastleWave) - BigCount);
+}
+
+void ALakeGameMode::ForceCastleWaveForShots(int32 Wave)
+{
+	if (!bCastle)
+	{
+		return;
+	}
+	CastlePrepElapsed = CastleSurvivalRules::FirstWaveDelay;
+	StartCastleWave(Wave);
+	while (CastleSpawnQueue.Num() > 0)
+	{
+		SpawnCastleFlyer(CastleSpawnQueue[0], CastleWave);
+		CastleSpawnQueue.RemoveAt(0);
+	}
+}
+
+void ALakeGameMode::TickCastle(float DeltaSeconds)
+{
+	if (CastleWave == 0)
+	{
+		CastlePrepElapsed += DeltaSeconds;
+		if (CastleSurvivalRules::ShouldStartNextWave(0, CastlePrepElapsed, 0.f, 0))
+		{
+			StartCastleWave(1);
+		}
+		return;
+	}
+
+	// Stream queued flyers over the North mountains smoothly (spread across left/center/right peaks).
+	if (CastleSpawnQueue.Num() > 0)
+	{
+		CastleSpawnDelay -= DeltaSeconds;
+		if (CastleSpawnDelay <= 0.f)
+		{
+			SpawnCastleFlyer(CastleSpawnQueue[0], CastleWave);
+			CastleSpawnQueue.RemoveAt(0);
+			CastleSpawnDelay = 0.35f;
+		}
+	}
+
+	CastleWaveElapsed += DeltaSeconds;
+	const int32 Remaining = GetAliveEnemies() + CastleSpawnQueue.Num();
+	if (CastleSurvivalRules::ShouldStartNextWave(CastleWave, CastlePrepElapsed, CastleWaveElapsed, Remaining))
+	{
+		StartCastleWave(CastleWave + 1);
+	}
+}
+
+void ALakeGameMode::OfferCastleRecords()
+{
+	bool bChanged = false;
+	if (Kills > CastleBestKills)
+	{
+		CastleBestKills = Kills;
+		bNewCastleKillsRecord = true;
+		bChanged = true;
+	}
+	if (CastleWave > CastleBestWave)
+	{
+		CastleBestWave = CastleWave;
+		bNewCastleWaveRecord = true;
+		bChanged = true;
+	}
+	if (!bChanged)
+	{
+		return;
+	}
+	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
+	{
+		Saves->BestCastleKills = CastleBestKills;
+		Saves->BestCastleWave = CastleBestWave;
+		Saves->Write();
+	}
+	UE_LOG(LogLakeGame, Log, TEXT("Castle Survival record updated: BestKills=%d, BestWave=%d"), CastleBestKills, CastleBestWave);
 }
