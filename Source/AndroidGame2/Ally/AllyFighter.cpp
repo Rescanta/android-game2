@@ -167,6 +167,8 @@ bool AAllyFighter::BuildModel()
 	Model->SetRelativeScale3D(FVector(FighterRules::HeightCm / ModelHeight));
 	Model->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 	Model->SetAnimInstanceClass(UCreatureAnimInstance::StaticClass());
+	Model->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	Model->bEnableUpdateRateOptimizations = true;
 	// Visibility only: the player's shots and the crosshair check find him (green crosshair, no damage).
 	Model->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	Model->SetCollisionObjectType(ECC_WorldDynamic);

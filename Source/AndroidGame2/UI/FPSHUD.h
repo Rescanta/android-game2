@@ -146,8 +146,8 @@ private:
 	void DrawBuildInfo(bool bInMenu);
 	void AddButton(const FBox2D& Rect, const FString& Label, EMenuButton Button, int32 Index = 0, bool bPrimary = false, bool bEnabled = true, float TextScale = 1.6f);
 
-	void Circle(const FVector2D& Center, float Radius, const FLinearColor& Color, int32 Sides = 40);
-	void Ring(const FVector2D& Center, float Radius, const FLinearColor& Color, float Thickness = 3.f);
+	void Circle(const FVector2D& Center, float Radius, const FLinearColor& Color, int32 Sides = 32);
+	void Ring(const FVector2D& Center, float Radius, const FLinearColor& Color, float Thickness = 3.f, int32 Sides = 24);
 	void Text(const FString& S, const FVector2D& Pos, float Scale, const FLinearColor& Color, bool bCentered = true);
 	/** Text without the drop shadow, with a thin light outline (the big black "Day 1"). */
 	void OutlinedText(const FString& S, const FVector2D& Pos, float Scale, const FLinearColor& Color, const FLinearColor& Outline);

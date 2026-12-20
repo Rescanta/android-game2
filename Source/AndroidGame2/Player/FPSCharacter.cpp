@@ -922,7 +922,7 @@ bool AFPSCharacter::IsAimingAtEnemy(float RangeCm) const
 	}
 	// A fat ray (30 cm) so "almost exactly on it" counts too; walls, trees and allies in the way block it.
 	const FVector Start = Camera->GetComponentLocation();
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(AutoFireAim), true, this);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(AutoFireAim), false, this);
 	FHitResult Hit;
 	if (!GetWorld()->SweepSingleByChannel(Hit, Start, Start + Camera->GetForwardVector() * RangeCm, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(30.f), Params))
 	{
@@ -934,11 +934,22 @@ bool AFPSCharacter::IsAimingAtEnemy(float RangeCm) const
 
 bool AFPSCharacter::IsAimingAtFriendly() const
 {
+	if (!Camera || !GetWorld())
+	{
+		return false;
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now - LastFriendlyAimTrace < 0.08)
+	{
+		return bCachedAimFriendly;
+	}
+	LastFriendlyAimTrace = Now;
 	const FVector Start = Camera->GetComponentLocation();
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(FriendlyAim), true, this);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(FriendlyAim), false, this);
 	FHitResult Hit;
-	return GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + Camera->GetForwardVector() * 500.f * 100.f, ECC_Visibility, Params)
+	bCachedAimFriendly = GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + Camera->GetForwardVector() * 500.f * 100.f, ECC_Visibility, Params)
 		&& Friendly::IsFriendly(Hit.GetActor());
+	return bCachedAimFriendly;
 }
 
 void AFPSCharacter::FireTraces(const FWeaponSpec& Spec)
@@ -1448,17 +1459,27 @@ void AFPSCharacter::UpdateTorch()
 	{
 		Torch->SetVisibility(bOn);
 	}
+	if (!bOn && !bTorchWasOn)
+	{
+		return; // daytime: avoid dirtying the shared MPC buffer every frame while the torch stays off
+	}
+	bTorchWasOn = bOn;
 	// The grass is unlit, so it is told where the beam is (MPC_Lake Torch*) and lights itself in it.
 	UMaterialParameterCollection* MPC = ALakeWorld::GetLakeParameters();
 	if (!MPC)
 	{
 		return;
 	}
+	if (!bOn)
+	{
+		UKismetMaterialLibrary::SetScalarParameterValue(this, MPC, TEXT("TorchPower"), 0.f);
+		return;
+	}
 	const FVector P = Torch->GetComponentLocation();
 	const FVector D = Torch->GetForwardVector();
 	UKismetMaterialLibrary::SetVectorParameterValue(this, MPC, TEXT("TorchPos"), FLinearColor(P.X, P.Y, P.Z, TorchRules::RangeM * 100.f));
 	UKismetMaterialLibrary::SetVectorParameterValue(this, MPC, TEXT("TorchDir"), FLinearColor(D.X, D.Y, D.Z, FMath::Cos(FMath::DegreesToRadians(TorchRules::OuterConeDeg))));
-	UKismetMaterialLibrary::SetScalarParameterValue(this, MPC, TEXT("TorchPower"), bOn ? 1.f : 0.f);
+	UKismetMaterialLibrary::SetScalarParameterValue(this, MPC, TEXT("TorchPower"), 1.f);
 }
 
 void AFPSCharacter::EatenByCrocodile(AActor* Croc)

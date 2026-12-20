@@ -160,6 +160,8 @@ bool AEnemyCreature::UpdateFlat(const FVector& EyeCm, bool bSniperInHand, const 
 	{
 		bFlat = bWantFlat;
 		Model->SetVisibility(!bFlat, false);
+		Model->bPauseAnims = bFlat;
+		Model->SetComponentTickEnabled(!bFlat);
 		for (USceneComponent* Gear : { static_cast<USceneComponent*>(HandSpear.Get()), static_cast<USceneComponent*>(BackSpear.Get()) })
 		{
 			if (Gear)
@@ -594,6 +596,8 @@ bool AEnemyCreature::BuildModelBody()
 	Model->SetRelativeScale3D(FVector(HeightCm / ModelHeight));
 	Model->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 	Model->SetAnimInstanceClass(UCreatureAnimInstance::StaticClass());
+	Model->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	Model->bEnableUpdateRateOptimizations = true;
 	// Shots hit the physics-asset bodies (head bone = headshot); nothing else collides with it.
 	Model->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	Model->SetCollisionObjectType(ECC_WorldDynamic); // not ground: a giant's feet must not stand on another creature

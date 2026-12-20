@@ -136,16 +136,18 @@ void ALakeWorld::BuildRuinsSkyAndFog()
 	}
 
 	// Moody dusty slate-grey battle haze hugging the arena floor & softening the outer shattered colonnade.
-	UExponentialHeightFogComponent* Fog = NewObject<UExponentialHeightFogComponent>(this, TEXT("RuinsDustFog"), RF_Transient);
-	Fog->SetupAttachment(Root);
-	Fog->SetRelativeLocation(FVector(0.f, 0.f, 400.f));
-	Fog->SetFogDensity(0.0055f);
-	Fog->SetFogHeightFalloff(0.28f);
-	Fog->SetFogMaxOpacity(0.72f);
-	Fog->SetStartDistance(1500.f);
-	Fog->SetFogInscatteringColor(FLinearColor(0.36f, 0.38f, 0.40f));
-	Fog->RegisterComponent();
-	Generated.Add(Fog);
+	// Reuse the existing height fog component instead of stacking a second one.
+	if (UExponentialHeightFogComponent* Fog = FindComponentByClass<UExponentialHeightFogComponent>())
+	{
+		Fog->SetVisibility(true);
+		Fog->SetRelativeLocation(FVector(0.f, 0.f, 400.f));
+		Fog->SetFogDensity(0.0055f);
+		Fog->SetFogHeightFalloff(0.28f);
+		Fog->SetFogMaxOpacity(0.72f);
+		Fog->SetStartDistance(1500.f);
+		Fog->SetFogInscatteringColor(FLinearColor(0.36f, 0.38f, 0.40f));
+		Fog->MarkRenderStateDirty();
+	}
 }
 
 // ------------------------------------------------------------------ Shattered Circular Stadium Colonnade & Ring Beams

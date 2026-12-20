@@ -182,6 +182,8 @@ bool AAllyGunner::BuildModel()
 	Model->SetRelativeScale3D(FVector(GunnerRules::HeightCm / ModelHeight));
 	Model->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 	Model->SetAnimInstanceClass(UCreatureAnimInstance::StaticClass());
+	Model->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	Model->bEnableUpdateRateOptimizations = true;
 	// Visibility only: the crosshair check finds him (green crosshair); friendly fire does nothing.
 	Model->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	Model->SetCollisionObjectType(ECC_WorldDynamic);

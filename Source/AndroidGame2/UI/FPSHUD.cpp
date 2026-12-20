@@ -53,9 +53,8 @@ void AFPSHUD::Circle(const FVector2D& Center, float Radius, const FLinearColor& 
 	Canvas->DrawItem(Item);
 }
 
-void AFPSHUD::Ring(const FVector2D& Center, float Radius, const FLinearColor& Color, float Thickness)
+void AFPSHUD::Ring(const FVector2D& Center, float Radius, const FLinearColor& Color, float Thickness, int32 Sides)
 {
-	const int32 Sides = 48;
 	for (int32 i = 0; i < Sides; ++i)
 	{
 		const float A0 = UE_TWO_PI * i / Sides, A1 = UE_TWO_PI * (i + 1) / Sides;
@@ -1520,7 +1519,7 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 		const FVector2D A = T.ShorePoint(UE_TWO_PI * i / N), B = T.ShorePoint(UE_TWO_PI * (i + 1) / N);
 		Triangle(Centre, Centre + FVector2D(A.Y, -A.X) / ShowMetres * R, Centre + FVector2D(B.Y, -B.X) / ShowMetres * R, FLinearColor(0.2f, 0.45f, 0.9f, 0.75f));
 	}
-	Ring(Centre, R, FLinearColor(1.f, 1.f, 1.f, 0.7f), 3.f);
+	Ring(Centre, R, FLinearColor(1.f, 1.f, 1.f, 0.7f), 3.f, 36);
 	Text(TEXT("N"), Centre + FVector2D(0.f, -R - 16.f * UIScale), 0.6f, White);
 	// Allies.
 	const FLinearColor Green(0.15f, 1.f, 0.25f, 1.f);

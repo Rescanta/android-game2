@@ -226,13 +226,17 @@ def drawn_shadow(mat, textures, x, y):
 	return tex
 
 
-LAKE_LIGHT_HLSL = """float fa = FAP * pow(saturate(1.0 - distance(P, FA.xyz) / max(FA.w, 1.0)), 3.0);
-float fb = FBP * pow(saturate(1.0 - distance(P, FB.xyz) / max(FB.w, 1.0)), 3.0);
+LAKE_LIGHT_HLSL = """if (N <= 0.0) { return U * S; }
+float da = saturate(1.0 - distance(P, FA.xyz) / max(FA.w, 1.0));
+float fa = FAP * da * da * da;
+float db = saturate(1.0 - distance(P, FB.xyz) / max(FB.w, 1.0));
+float fb = FBP * db * db * db;
 float3 v = P - TP.xyz;
 float d = max(length(v), 1.0);
 float cone = smoothstep(TD.w, lerp(TD.w, 1.0, 0.4), dot(v / d, TD.xyz));
-float torch = TPW * cone * pow(saturate(1.0 - d / max(TP.w, 1.0)), 1.5);
-return U * S + N * ((fa + fb) * float3(1.0, 0.5, 0.18) * 1.4 * S + torch * float3(1.0, 0.95, 0.85) * 1.8);"""
+float dt = saturate(1.0 - d / max(TP.w, 1.0));
+float torch = TPW * cone * dt * sqrt(dt);
+return U * S + (fa + fb) * float3(1.0, 0.5, 0.18) * 1.4 * S + torch * float3(1.0, 0.95, 0.85) * 1.8;"""
 
 
 def lake_light(mat, color, color_out, shadow, x, y):
