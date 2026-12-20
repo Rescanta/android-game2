@@ -947,6 +947,87 @@ return lerp(lerp(forest, granite, t_rock), snow, t_snow);""",
 	return m
 
 
+def material_ruins_floor(textures):
+	"""Survival 2 ruined arena combat floor: world-mapped cracked dusty grey concrete + drawn architectural shadows +
+	high-contrast rubble slope blend via vertex colour R (0 = arena concrete floor, 1 = steep jagged rubble banks)."""
+	m = new_asset("M_RuinsFloor", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1100, 0)
+	uv_fl = custom(m, "return P.xy / 360.0;", ["P"], unreal.CustomMaterialOutputType.CMOT_FLOAT2, -880, -80)
+	connect(wp, "", uv_fl, "P")
+	uv_rb = custom(m, "return P.xy / 280.0;", ["P"], unreal.CustomMaterialOutputType.CMOT_FLOAT2, -880, 120)
+	connect(wp, "", uv_rb, "P")
+	uv_mac = custom(m, "return P.xy / 1900.0;", ["P"], unreal.CustomMaterialOutputType.CMOT_FLOAT2, -880, 320)
+	connect(wp, "", uv_mac, "P")
+	fl = tex_param(m, "FloorTex", textures["T_RuinsFloor"], -640, -100)
+	rb = tex_param(m, "RubbleTex", textures["T_RuinsRubble"], -640, 120)
+	mac = tex_param(m, "MacroTex", textures["T_Macro"], -640, 320, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+	connect(uv_fl, "", fl, "UVs")
+	connect(uv_rb, "", rb, "UVs")
+	connect(uv_mac, "", mac, "UVs")
+	vc = expr(m, unreal.MaterialExpressionVertexColor, -640, 520)
+	sh = drawn_shadow(m, textures, -640, -340)
+	col = custom(m, """float3 base = lerp(F * float3(0.95, 0.96, 0.98), R * float3(0.68, 0.71, 0.76), saturate(VR));
+float macro = 0.78 + 0.44 * M;
+return base * macro * lerp(0.38, 1.0, Sh);""",
+		["F", "R", "M", "VR", "Sh"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -280, 120)
+	connect(fl, "RGB", col, "F")
+	connect(rb, "RGB", col, "R")
+	connect(mac, "R", col, "M")
+	connect(vc, "R", col, "VR")
+	connect(sh, "R", col, "Sh")
+	mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+	rough = expr(m, unreal.MaterialExpressionConstant, -280, 340, r=0.92)
+	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+	spec = expr(m, unreal.MaterialExpressionConstant, -280, 440, r=0.14)
+	mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+	mel.recompile_material(m)
+	return m
+
+
+def material_storm_sky(textures):
+	"""Survival 2 brooding overcast storm-cloud sky dome with dramatic silver cloud break (seamless hemisphere
+	projection: zero horizontal stretching and zero seam!)."""
+	m = new_asset("M_StormSky", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+	m.set_editor_property("two_sided", True)
+	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1000, 0)
+	uv = custom(m, """float3 d = normalize(P - float3(0.0, 0.0, -3500.0));
+float2 h = d.xy / (1.0 + max(d.z, 0.0));
+return saturate(h * 0.48 + 0.5);""", ["P"], unreal.CustomMaterialOutputType.CMOT_FLOAT2, -740, 0)
+	connect(wp, "", uv, "P")
+	tex = tex_param(m, "SkyTex", textures["T_StormSky"], -480, 0)
+	connect(uv, "", tex, "UVs")
+	mel.connect_material_property(tex, "RGB", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	mel.recompile_material(m)
+	return m
+
+
+def material_dust_wisp(textures):
+	"""Survival 2 translucent battle-dust wisps drifting low across the ruined pit floor (fades smoothly near camera)."""
+	m = new_asset("M_DustWisp", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+	m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+	m.set_editor_property("two_sided", True)
+	m.set_editor_property("used_with_instanced_static_meshes", True)
+	tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -1000, 0)
+	tex = tex_param(m, "Tex", textures["T_DustWisp"], -720, 0)
+	connect(tc, "", tex, "UVs")
+	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1000, 260)
+	cam = expr(m, unreal.MaterialExpressionCameraPositionWS, -1000, 380)
+	op = scalar(m, "Opacity", 0.34, -1000, 500)
+	fade = custom(m, """float d = length(P.xy - Cam.xy);
+return A * Op * smoothstep(450.0, 1400.0, d);""",
+		["P", "Cam", "A", "Op"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, -420, 280)
+	connect(wp, "", fade, "P")
+	connect(cam, "", fade, "Cam")
+	connect(tex, "A", fade, "A")
+	connect(op, "", fade, "Op")
+	mel.connect_material_property(tex, "RGB", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	mel.connect_material_property(fade, "", unreal.MaterialProperty.MP_OPACITY)
+	mel.recompile_material(m)
+	return m
+
+
 def build_materials(tx):
 	TEXTURES.update(tx)
 	make_mpc()
@@ -968,6 +1049,10 @@ def build_materials(tx):
 	material_castle_floor(tx)
 	banner = material_castle_banner(tx)
 	material_mountain(tx)
+	if "T_RuinsFloor" in tx:
+		material_ruins_floor(tx)
+		material_storm_sky(tx)
+		material_dust_wisp(tx)
 
 	def w(name, tex, tile, rough=0.85, a=(1, 1, 1, 1), b=None, metallic=0.0):
 		instance(name, world, {"Tex": tx[tex]}, {"TileSize": tile, "Roughness": rough, "Metallic": metallic},
@@ -1012,6 +1097,10 @@ def build_materials(tx):
 		w("MI_CastleGlass", "T_Plastic", 100.0, 0.06, (0.04, 0.08, 0.16, 1), metallic=0.65)
 		instance("MI_CastleBannerRed", banner, {"Tex": tx["T_CastleBannerRed"]})
 		instance("MI_CastleBannerBlue", banner, {"Tex": tx["T_CastleBannerBlue"]})
+	if "T_RuinsConcrete" in tx:
+		w("MI_RuinsConcrete", "T_RuinsConcrete", 220.0, 0.90, (1.02, 1.03, 1.06, 1), (0.86, 0.88, 0.92, 1))
+		w("MI_RuinsConcreteDark", "T_RuinsConcrete", 240.0, 0.93, (0.58, 0.61, 0.66, 1), (0.45, 0.48, 0.54, 1))
+		w("MI_RuinsRubble", "T_RuinsRubble", 180.0, 0.92, (0.96, 0.97, 0.99, 1), (0.72, 0.74, 0.78, 1))
 
 	# Mesh-UV materials for things that move.
 	mt("MI_Skin", "T_Skin", 3.0, 0.6, (0.95, 0.52, 0.30, 1), glow=G)  # olive skin tinted brown: stands out from grass

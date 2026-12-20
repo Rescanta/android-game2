@@ -1,5 +1,6 @@
 #include "Game/LakeShotDirector.h"
 #include "World/CastleLayout.h"
+#include "World/RuinsLayout.h"
 
 #include "Ally/AllyFighter.h"
 
@@ -60,6 +61,36 @@ void ALakeShotDirector::Setup()
 	const FLakeTerrain& T = Lake->GetTerrain();
 	const FVector O = Lake->GetActorLocation();
 	auto W = [&](const FVector2D& XY, float ZAboveGround) { return FVector(O.X + XY.X * 100.f, O.Y + XY.Y * 100.f, Lake->GetGroundZ(FVector2D(O) + XY * 100.f) + ZAboveGround * 100.f); };
+	if (Lake->IsRuins())
+	{
+		// SURVIVAL 2 (map URL "?Survival2"): showcase the shattered ruined concrete colosseum pit from the video.
+		FActorSpawnParameters SP;
+		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const FTransform Start = Lake->GetPlayerSpawnTransform();
+		Camera = GetWorld()->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), Start, SP);
+		Camera->GetCameraComponent()->bConstrainAspectRatio = false;
+		Camera->GetCameraComponent()->SetFieldOfView(84.f);
+		if (ALakeWorld* LakeW = ALakeWorld::Find(GetWorld()))
+		{
+			LakeW->SetSunStage(0);
+		}
+		auto Pt = [&](float X, float Y, float Z) { return O + FVector(X, Y, Z) * 100.f; };
+		Shots.Add({ TEXT("70_ruins_spawn"), Look(Pt(0.f, 0.f, 2.2f), Pt(42.f, 6.f, 9.f)) });
+		Shots.Add({ TEXT("71_ruins_low_hero"), Look(Pt(-12.f, -8.f, 1.4f), Pt(36.f, 14.f, 11.5f)) });
+		Shots.Add({ TEXT("72_ruins_overview"), Look(Pt(-52.f, -40.f, 38.f), Pt(4.f, 0.f, 3.f)) });
+		FShot Hud{ TEXT("73_ruins_hud"), Start };
+		Hud.HudMode = 2;
+		Hud.Delay = 1.6f;
+		Shots.Add(Hud);
+		FString Only;
+		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
+		{
+			TArray<FString> Prefixes;
+			Only.ParseIntoArray(Prefixes, TEXT(","));
+			Shots.RemoveAll([&](const FShot& S) { return !Prefixes.ContainsByPredicate([&](const FString& P) { return S.Name.StartsWith(P); }); });
+		}
+		return;
+	}
 	if (Lake->IsCastle())
 	{
 		// CASTLE SURVIVAL (map URL "?Castle"): showcase the sunlit castle architecture, open North Sky-Terrace & valley,

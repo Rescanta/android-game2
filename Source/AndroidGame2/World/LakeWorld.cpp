@@ -1,5 +1,6 @@
 #include "World/LakeWorld.h"
 #include "World/CastleLayout.h"
+#include "World/RuinsLayout.h"
 #include "Game/SurvivalRules.h"
 #include "Game/TestRules.h"
 #include "World/GrassRing.h"
@@ -154,7 +155,11 @@ void ALakeWorld::PostInitializeComponents()
 		// TEST ("?Test" on the map URL): a totally plain flat square floor (no grass, no fog, nothing else).
 		// SURVIVAL ("?Survival" on the map URL): the same actor builds the flat square field in fog instead.
 		// CASTLE SURVIVAL ("?Castle" on the map URL): open hilltop 3D castle courtyard overlooking an alpine valley.
-		if (World->URL.HasOption(TEXT("Castle")))
+		if (World->URL.HasOption(TEXT("Survival2")))
+		{
+			Terrain = FLakeTerrain::MakeRuins();
+		}
+		else if (World->URL.HasOption(TEXT("Castle")))
 		{
 			Terrain = FLakeTerrain::MakeCastle();
 		}
@@ -206,8 +211,8 @@ UMaterialParameterCollection* ALakeWorld::GetLakeParameters()
 TArray<uint8> ALakeWorld::PaintShadows(int32 StageIndex) const
 {
 	const DayRules::FSunStage& S = DayRules::Stage(StageIndex);
-	const float HalfX = Terrain.bCastle ? CastleLayout::ShadowHalfM : Terrain.HalfX;
-	const float HalfY = Terrain.bCastle ? CastleLayout::ShadowHalfM : Terrain.HalfY;
+	const float HalfX = Terrain.bRuins ? RuinsLayout::ShadowHalfM : Terrain.bCastle ? CastleLayout::ShadowHalfM : Terrain.HalfX;
+	const float HalfY = Terrain.bRuins ? RuinsLayout::ShadowHalfM : Terrain.bCastle ? CastleLayout::ShadowHalfM : Terrain.HalfY;
 	FShadowPainter Painter(FVector2D(-HalfX, -HalfY), FVector2D(HalfX, HalfY), ShadowMapSize);
 	if (S.bNight)
 	{
@@ -219,9 +224,9 @@ TArray<uint8> ALakeWorld::PaintShadows(int32 StageIndex) const
 	}
 	else
 	{
-		Painter.PaintSun(ShadowCasters, S.Elevation, SunYawFor(StageIndex));
+		Painter.PaintSun(ShadowCasters, Terrain.bRuins ? 34.f : S.Elevation, Terrain.bRuins ? 128.f : SunYawFor(StageIndex));
 	}
-	Painter.Blur(Terrain.bCastle ? 2 : 1);
+	Painter.Blur((Terrain.bCastle || Terrain.bRuins) ? 2 : 1);
 	return Painter.GetPixels();
 }
 
@@ -278,7 +283,14 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 	if (Sun)
 	{
 		Sun->SetWorldRotation(FRotator(-S.Elevation, SunYawFor(StageIndex), 0.f));
-		if (S.bNight)
+		if (Terrain.bRuins)
+		{
+			// Brooding overcast storm lighting with dramatic cool silver sunlight slicing from the cloud break!
+			Sun->SetWorldRotation(FRotator(-34.f, 128.f, 0.f));
+			Sun->SetIntensity(7.8f);
+			Sun->SetLightColor(FLinearColor(0.84f, 0.89f, 0.96f));
+		}
+		else if (S.bNight)
 		{
 			// Moonlight: faint and blue (the sky atmosphere follows it, so the sky goes dark too).
 			Sun->SetIntensity(MoonIntensity);
@@ -296,7 +308,7 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 		// A low sun barely lights the flat ground, while the unlit grass stays bright: more sky light then, so the ground
 		// between the grass blades doesn't go black.
 		const float LowSun = 1.f - FMath::Clamp((S.Elevation - 6.f) / 30.f, 0.f, 1.f);
-		Sky->SetIntensity(S.bNight ? 0.25f : 1.f + 2.5f * LowSun);
+		Sky->SetIntensity(Terrain.bRuins ? 1.25f : S.bNight ? 0.25f : 1.f + 2.5f * LowSun);
 		if (!Sky->bRealTimeCapture)
 		{
 			Sky->RecaptureSky();
@@ -325,6 +337,7 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 	ApplyTex(MatTerrain);
 	ApplyTex(MatWater);
 	ApplyTex(MatCastleFloor);
+	ApplyTex(MatRuinsFloor);
 	for (UGrassRingComponent* G : { GrassRing.Get(), AimGrass.Get(), FarGrass.Get() })
 	{
 		if (G)
@@ -335,8 +348,8 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 	if (UMaterialParameterCollection* MPC = GetLakeParameters(); MPC && GetWorld())
 	{
 		const FVector O = GetActorLocation();
-		const float SHX = Terrain.bCastle ? CastleLayout::ShadowHalfM : Terrain.HalfX;
-		const float SHY = Terrain.bCastle ? CastleLayout::ShadowHalfM : Terrain.HalfY;
+		const float SHX = Terrain.bRuins ? RuinsLayout::ShadowHalfM : Terrain.bCastle ? CastleLayout::ShadowHalfM : Terrain.HalfX;
+		const float SHY = Terrain.bRuins ? RuinsLayout::ShadowHalfM : Terrain.bCastle ? CastleLayout::ShadowHalfM : Terrain.HalfY;
 		UKismetMaterialLibrary::SetVectorParameterValue(this, MPC, TEXT("ShadowRect"),
 			FLinearColor(O.X - SHX * M, O.Y - SHY * M, 1.f / (2.f * SHX * M), 1.f / (2.f * SHY * M)));
 		UKismetMaterialLibrary::SetScalarParameterValue(this, MPC, TEXT("Unlit"), DayRules::UnlitBrightness(S));
@@ -540,6 +553,29 @@ void ALakeWorld::LoadAssets()
 	MatCastleBannerRed = MatOptional(TEXT("MI_CastleBannerRed"));
 	MatCastleBannerBlue = MatOptional(TEXT("MI_CastleBannerBlue"));
 	MatMountain = MatOptional(TEXT("M_Mountain"));
+
+	// Survival 2 (Ruined Arena) meshes & materials.
+	RuinsPillarMeshes.Reset();
+	RuinsSlabMeshes.Reset();
+	RuinsRubbleMeshes.Reset();
+	for (int32 i = 0; i < 2; ++i)
+	{
+		if (UStaticMesh* P = LoadOptional(FString::Printf(TEXT("SM_RuinsPillar_%d"), i))) { RuinsPillarMeshes.Add(P); }
+		if (UStaticMesh* S = LoadOptional(FString::Printf(TEXT("SM_RuinsSlab_%d"), i))) { RuinsSlabMeshes.Add(S); }
+		if (UStaticMesh* R = LoadOptional(FString::Printf(TEXT("SM_RuinsRubble_%d"), i))) { RuinsRubbleMeshes.Add(R); }
+	}
+	RuinsBeamMesh = LoadOptional(TEXT("SM_RuinsBeam"));
+	SpriteQuadMesh = LoadOptional(TEXT("SM_Sprite"));
+	MatRuinsFloor = MatOptional(TEXT("M_RuinsFloor"));
+	if (MatRuinsFloor)
+	{
+		MatRuinsFloor = UMaterialInstanceDynamic::Create(MatRuinsFloor, this, TEXT("M_RuinsFloor_Shadowed"));
+	}
+	MatRuinsConcrete = MatOptional(TEXT("MI_RuinsConcrete"));
+	MatRuinsConcreteDark = MatOptional(TEXT("MI_RuinsConcreteDark"));
+	MatRuinsRubble = MatOptional(TEXT("MI_RuinsRubble"));
+	MatStormSky = MatOptional(TEXT("M_StormSky"));
+	MatDustWisp = MatOptional(TEXT("M_DustWisp"));
 }
 
 void ALakeWorld::ClearGenerated()
@@ -563,6 +599,28 @@ void ALakeWorld::Build()
 	ShadowCasters.Reset();
 	ShadowTextures.Reset();
 	LoadAssets();
+	if (Terrain.bRuins)
+	{
+		BuildRuins();
+		bBuilt = true;
+		if (CurrentStage != INDEX_NONE)
+		{
+			const int32 Stage = CurrentStage;
+			CurrentStage = INDEX_NONE;
+			SetSunStage(Stage);
+		}
+		int32 Instances = 0;
+		for (UActorComponent* Comp : Generated)
+		{
+			if (const UInstancedStaticMeshComponent* ISM = Cast<UInstancedStaticMeshComponent>(Comp))
+			{
+				Instances += ISM->GetInstanceCount();
+			}
+		}
+		UE_LOG(LogLakeWorld, Log, TEXT("Survival 2 ruined arena built in %.2fs: %d components, %d instances"),
+			FPlatformTime::Seconds() - Start, Generated.Num(), Instances);
+		return;
+	}
 	if (Terrain.bCastle)
 	{
 		BuildCastle();

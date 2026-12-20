@@ -893,6 +893,244 @@ def mesh_mountain_peak(rng, ridges=6, rings=10):
 	return m
 
 
+# ---------------------------------------------------------------- survival 2 (ruined arena from reference video)
+
+def tex_ruins_all(rng):
+	"""Weathered grey shattered concrete, cracked combat pit floor, jagged concrete rubble, brooding storm-cloud
+	sky dome with bright silver sunbreak, and soft drifting battle dust wisps (matches reference video)."""
+	# 1. Weathered poured concrete with horizontal form seams, dark cracks & pale chalky wear.
+	base = mix([0.28, 0.30, 0.33], [0.58, 0.60, 0.63], fnoise(rng, beta=1.9))
+	fine = fnoise(rng, beta=0.7)
+	pitting = np.clip((fnoise(rng, beta=1.1) - 0.66) * 3.5, 0.0, 1.0)
+	base = mix(base, [0.14, 0.15, 0.17], pitting * 0.65)
+	# Subtle horizontal concrete pour seams & weathered streaks.
+	yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+	seam = (np.abs((yy % (N / 4.0)) - 2.0) < 2.2).astype(np.float32)
+	base *= (1.0 - 0.32 * seam)[..., None]
+	# Dark jagged fracture lines across the concrete.
+	cr = np.abs(fnoise(rng, beta=1.6) - 0.5)
+	crack = np.clip(1.0 - cr / 0.022, 0.0, 1.0)
+	base = mix(base, [0.09, 0.10, 0.12], crack * 0.75)
+	base *= (0.82 + 0.34 * fine)[..., None]
+	save_rgb("T_RuinsConcrete", base)
+
+	# 2. Cracked dusty combat pit floor: broken concrete slabs + warm-grey battle grit & dust.
+	fl = mix([0.33, 0.34, 0.35], [0.60, 0.59, 0.56], fnoise(rng, beta=1.7))
+	dust = np.clip((fnoise(rng, beta=2.2) - 0.48) * 2.2, 0.0, 1.0)
+	fl = mix(fl, [0.62, 0.60, 0.54], dust * 0.42)
+	# Network of jagged fracture cracks.
+	c1 = np.abs(fnoise(rng, beta=1.5) - 0.5)
+	c2 = np.abs(fnoise(rng, beta=1.7) - 0.5)
+	cracks = np.maximum(np.clip(1.0 - c1 / 0.018, 0.0, 1.0), np.clip(1.0 - c2 / 0.015, 0.0, 1.0))
+	fl = mix(fl, [0.10, 0.10, 0.11], cracks * 0.78)
+	# Scattered small light/dark concrete chips in the texture.
+	chips = fnoise(rng, beta=0.55)
+	fl *= (0.76 + 0.46 * chips)[..., None]
+	save_rgb("T_RuinsFloor", fl)
+
+	# 3. High-contrast rubble pile texture (sharp angular dark-grey / chalky-grey broken concrete fragments).
+	rub = mix([0.16, 0.17, 0.19], [0.64, 0.65, 0.67], fnoise(rng, beta=1.2))
+	sharp = (fnoise(rng, beta=0.8) > 0.52).astype(np.float32)
+	rub = mix(rub * 0.65, rub * 1.18, sharp)
+	rub *= (0.80 + 0.38 * fnoise(rng, beta=0.6))[..., None]
+	save_rgb("T_RuinsRubble", rub)
+
+	# 4. Brooding stormy overcast sky dome (equirectangular-like: V=0 zenith, V=1 horizon) with a dramatic
+	#    bright silver-white cloud break slicing through dark charcoal-slate storm clouds!
+	u = xx / N
+	v = yy / N
+	ang = u * 2.0 * math.pi
+	c_lo = fnoise(rng, beta=2.2)
+	c_hi = fnoise(rng, beta=1.3)
+	seam_w = np.clip(np.minimum(u, 1.0 - u) / 0.08, 0.0, 1.0)
+	cloud = c_lo * 0.65 + c_hi * 0.35
+	cloud = cloud * seam_w + (0.5 + 0.18 * np.sin(ang * 3.0) * np.cos(v * 6.0)) * (1.0 - seam_w)
+	sky_dark = mix([0.07, 0.09, 0.12], [0.22, 0.25, 0.29], np.clip(v * 1.15, 0.0, 1.0))
+	sky_mid = mix([0.18, 0.21, 0.25], [0.46, 0.49, 0.53], np.clip(v * 1.1, 0.0, 1.0))
+	sky = mix(sky_dark, sky_mid, np.clip((cloud - 0.28) * 1.8, 0.0, 1.0))
+	# Dramatic bright silver sunbreak in the upper-right storm clouds (around U=0.22, V=0.36).
+	du = np.minimum(np.abs(u - 0.22), 1.0 - np.abs(u - 0.22))
+	dv = (v - 0.36) * 1.6
+	break_r = np.sqrt((du * 3.2) ** 2 + (dv * 2.2) ** 2)
+	sunbreak = np.exp(-break_r * break_r * 2.4) * np.clip(0.45 + 0.85 * cloud, 0.0, 1.25)
+	sky = mix(sky, [0.88, 0.91, 0.94], np.clip(sunbreak * 0.95, 0.0, 0.96))
+	horiz = np.clip((v - 0.72) / 0.28, 0.0, 1.0) ** 1.4
+	sky = mix(sky, [0.42, 0.43, 0.44], horiz * 0.65)
+	save_rgb("T_StormSky", sky)
+
+	# 5. Soft alpha-feathered billowy battle dust cloud sprite (RGBA) for ground-level drifting dust haze.
+	r = np.hypot((u - 0.5) * 2.0, (v - 0.52) * 2.15)
+	puff = fnoise(rng, beta=2.1) * 0.65 + fnoise(rng, beta=1.2) * 0.35
+	alpha = np.clip((1.0 - r * 1.05 + (puff - 0.48) * 0.55), 0.0, 1.0) ** 1.5
+	alpha *= np.clip((1.0 - v) / 0.14, 0.0, 1.0) * np.clip(v / 0.18, 0.0, 1.0)
+	col = mix([0.48, 0.47, 0.44], [0.76, 0.74, 0.69], np.clip(puff * 1.15 - v * 0.25, 0.0, 1.0))
+	rgba = np.zeros((N, N, 4), dtype=np.uint8)
+	rgba[..., :3] = np.clip(col * 255.0, 0, 255).astype(np.uint8)
+	rgba[..., 3] = np.clip(alpha * 255.0, 0, 255).astype(np.uint8)
+	Image.fromarray(rgba, "RGBA").save(os.path.join(TEX, "T_DustWisp.png"))
+
+
+def _add_flat(m, verts, faces, uvs=None):
+	"""Adds faces with per-face duplicated vertices so sharp broken concrete edges render crisp and faceted
+	(zero Gouraud dark-triangle artifacts across hard 90-degree corners)."""
+	fv, ff, fu = [], [], []
+	for tri in faces:
+		base = len(fv)
+		for idx in tri:
+			fv.append(verts[idx])
+			if uvs is not None:
+				fu.append(uvs[idx])
+		ff.append((base, base + 1, base + 2))
+	m.add(fv, ff, fu if uvs is not None else None)
+
+
+def mesh_ruins_pillar(rng, variant=0):
+	"""Sturdy rectangular-chamfered concrete stadium pillar (1 x 1 m cross section, height 0..1 m)
+	with crisp flat-shaded concrete faces and an irregular snapped flat-ish broken concrete top."""
+	m = MeshBuilder(up_normals=False)
+	segs = 5
+	# Sturdy chamfered square column (thick architectural stadium pier, not a thin spike).
+	c = 0.48
+	k_ch = 0.38
+	prof = [
+		( c,  k_ch), ( k_ch,  c), (-k_ch,  c), (-c,  k_ch),
+		(-c, -k_ch), (-k_ch, -c), ( k_ch, -c), ( c, -k_ch),
+	]
+	slope_x = 0.10 if variant == 0 else -0.12
+	slope_y = -0.08 if variant == 0 else 0.09
+	top_chip = [rng.uniform(-0.04, 0.03) for _ in range(8)]
+	verts, uvs = [], []
+	for s in range(segs + 1):
+		t = s / segs
+		taper = 1.0 - 0.04 * t
+		for k in range(8):
+			bx, by = prof[k]
+			chip = 1.0 + (rng.uniform(-0.04, 0.03) if 0 < s < segs else 0.0)
+			x = bx * taper * chip
+			y = by * taper * chip
+			z_top = 1.0 + bx * slope_x + by * slope_y + top_chip[k]
+			z = t * max(0.82, z_top)
+			verts.append(np.array([x, y, z]))
+			uvs.append((k / 8.0 * 2.0, z * 3.0))
+	faces = []
+	for s in range(segs):
+		for k in range(8):
+			kn = (k + 1) % 8
+			i0 = s * 8 + k
+			i1 = s * 8 + kn
+			i2 = (s + 1) * 8 + k
+			i3 = (s + 1) * 8 + kn
+			faces.extend([(i0, i1, i3), (i0, i3, i2)])
+	# Irregular snapped flat-ish broken top cap.
+	top_start = segs * 8
+	center_idx = len(verts)
+	avg_z = sum(verts[top_start + k][2] for k in range(8)) / 8.0 + (0.015 if variant == 0 else -0.02)
+	verts.append(np.array([0.0, 0.0, avg_z]))
+	uvs.append((0.5, 0.5))
+	for k in range(8):
+		faces.append((top_start + k, top_start + (k + 1) % 8, center_idx))
+	_add_flat(m, verts, faces, uvs)
+	return m
+
+
+def mesh_ruins_slab(rng, variant=0):
+	"""Angular shattered concrete slab with crisp flat-shaded broken polygonal edges (1 x 1 x 0.26 m)."""
+	m = MeshBuilder(up_normals=False)
+	sides = 7 if variant == 0 else 9
+	pts = []
+	for k in range(sides):
+		a = 2.0 * math.pi * k / sides + rng.uniform(-0.16, 0.16)
+		r = rng.uniform(0.38, 0.60)
+		pts.append((math.cos(a) * r, math.sin(a) * r))
+	half_h = 0.13
+	verts, uvs, faces = [], [], []
+	for layer, zsign in enumerate((-1.0, 1.0)):
+		for x, y in pts:
+			dz = rng.uniform(-0.02, 0.02)
+			inset = 0.94 if layer == 1 else 1.0
+			verts.append(np.array([x * inset, y * inset, zsign * half_h + dz]))
+			uvs.append((x + 0.5, y + 0.5))
+	bc = len(verts)
+	verts.append(np.array([0.0, 0.0, -half_h]))
+	uvs.append((0.5, 0.5))
+	tc = len(verts)
+	verts.append(np.array([0.0, 0.0, half_h + 0.01]))
+	uvs.append((0.5, 0.5))
+	for k in range(sides):
+		kn = (k + 1) % sides
+		b0, b1 = k, kn
+		t0, t1 = sides + k, sides + kn
+		faces.extend([(b0, b1, t1), (b0, t1, t0)])
+		faces.append((b1, b0, bc))
+		faces.append((t0, t1, tc))
+	_add_flat(m, verts, faces, uvs)
+	return m
+
+
+def mesh_ruins_rubble(rng, variant=0):
+	"""Sharp, faceted broken concrete chunk (flat-shaded angular planes, NOT a smooth round rock)."""
+	m = MeshBuilder(up_normals=False)
+	v, f = icosphere(1)
+	v = v * (0.45 + 0.15 * variant)
+	for _ in range(7):
+		n = rng.standard_normal(3)
+		n /= np.linalg.norm(n)
+		cut = rng.uniform(0.24, 0.42)
+		proj = v @ n
+		over = np.maximum(0.0, proj - cut)
+		v = v - over[:, None] * n[None, :] * 0.92
+	v[:, 0] *= rng.uniform(1.0, 1.35)
+	v[:, 1] *= rng.uniform(0.85, 1.2)
+	v[:, 2] *= 0.72
+	v[:, 2] -= np.min(v[:, 2])
+	_add_flat(m, [p for p in v], f)
+	return m
+
+
+def mesh_ruins_beam(rng):
+	"""Crisp flat-shaded broken concrete ring-beam (spans X in [-0.5, +0.5], Y thickness 0.65 m, Z height 0.85 m)
+	with outward-facing normals and chipped broken ends like the collapsed circular stadium walkway in the video."""
+	m = MeshBuilder(up_normals=False)
+	segs = 6
+	# Counter-clockwise profile in YZ when looking from +X toward -X so outward normals point cleanly OUTWARD!
+	prof = [(-0.32, -0.42), (-0.34, 0.42), (0.34, 0.42), (0.32, -0.42)]
+	np_p = len(prof)
+	verts, uvs = [], []
+	for s in range(segs + 1):
+		u = s / segs
+		x_base = u - 0.5
+		end_jagged = (s == 0 or s == segs)
+		for k in range(np_p):
+			py, pz = prof[k]
+			jx = rng.uniform(-0.05, 0.05) if end_jagged else rng.uniform(-0.01, 0.01)
+			jy = rng.uniform(-0.03, 0.03)
+			jz = rng.uniform(-0.04, 0.04)
+			verts.append(np.array([x_base + jx, py + jy, pz + jz]))
+			uvs.append((u * 3.0, k / np_p * 2.0))
+	faces = []
+	for s in range(segs):
+		for k in range(np_p):
+			kn = (k + 1) % np_p
+			i0 = s * np_p + k
+			i1 = s * np_p + kn
+			i2 = (s + 1) * np_p + k
+			i3 = (s + 1) * np_p + kn
+			faces.extend([(i0, i1, i3), (i0, i3, i2)])
+	c0 = len(verts)
+	verts.append(np.array([-0.52, 0.0, 0.0]))
+	uvs.append((0.0, 0.5))
+	c1 = len(verts)
+	verts.append(np.array([0.52, 0.0, 0.0]))
+	uvs.append((1.0, 0.5))
+	last = segs * np_p
+	for k in range(np_p):
+		kn = (k + 1) % np_p
+		faces.append((kn, k, c0))
+		faces.append((last + k, last + kn, c1))
+	_add_flat(m, verts, faces, uvs)
+	return m
+
+
 def main():
 	os.makedirs(TEX, exist_ok=True)
 	os.makedirs(MESH, exist_ok=True)
@@ -943,6 +1181,14 @@ def main():
 	tris["SM_CastleBanner"] = mesh_castle_banner().write("SM_CastleBanner")
 	for i in range(3):
 		tris["SM_MountainPeak_%d" % i] = mesh_mountain_peak(crng, ridges=5 + i).write("SM_MountainPeak_%d" % i)
+	# Survival 2 (shattered ruined arena from reference video; own RNG stream so Lake & Castle stay bit-identical).
+	rrng = np.random.default_rng(20261221)
+	tex_ruins_all(rrng)
+	for i in range(2):
+		tris["SM_RuinsPillar_%d" % i] = mesh_ruins_pillar(rrng, variant=i).write("SM_RuinsPillar_%d" % i)
+		tris["SM_RuinsSlab_%d" % i] = mesh_ruins_slab(rrng, variant=i).write("SM_RuinsSlab_%d" % i)
+		tris["SM_RuinsRubble_%d" % i] = mesh_ruins_rubble(rrng, variant=i).write("SM_RuinsRubble_%d" % i)
+	tris["SM_RuinsBeam"] = mesh_ruins_beam(rrng).write("SM_RuinsBeam")
 	for k, v in tris.items():
 		print("%-18s %5d tris" % (k, v))
 	# Downloaded trees (Quaternius, CC0): lighter copies of the .glb files in SourceArt/ThirdParty/quaternius.

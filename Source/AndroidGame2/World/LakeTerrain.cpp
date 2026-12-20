@@ -1,5 +1,6 @@
 #include "World/LakeTerrain.h"
 #include "World/CastleLayout.h"
+#include "World/RuinsLayout.h"
 
 namespace
 {
@@ -38,7 +39,7 @@ float FLakeTerrain::ShoreWidth(float Theta) const
 
 float FLakeTerrain::ShoreDistance(float X, float Y, float* OutTheta) const
 {
-	if (bArena || bCastle)
+	if (bArena || bCastle || bRuins)
 	{
 		// No lake: "far from any water" everywhere.
 		if (OutTheta)
@@ -79,6 +80,10 @@ float FLakeTerrain::PathOffset(float Theta) const
 
 float FLakeTerrain::DistanceInsideBoundary(float X, float Y) const
 {
+	if (bRuins)
+	{
+		return RuinsLayout::ArenaRadius - FMath::Sqrt(X * X + Y * Y);
+	}
 	if (bCastle)
 	{
 		return CastleLayout::DistanceInsideCastle(X, Y);
@@ -129,7 +134,7 @@ FLakeTerrain::FFrame FLakeTerrain::YardFrame() const
 
 TArray<FVector2D> FLakeTerrain::BigStones() const
 {
-	if (bArena || bCastle)
+	if (bArena || bCastle || bRuins)
 	{
 		return {};
 	}
@@ -197,6 +202,10 @@ float FLakeTerrain::RawHeight(float X, float Y, float S, float Theta) const
 
 float FLakeTerrain::Height(float X, float Y) const
 {
+	if (bRuins)
+	{
+		return RuinsLayout::TerrainHeight(X, Y);
+	}
 	if (bCastle)
 	{
 		return CastleLayout::TerrainHeight(X, Y);
@@ -215,6 +224,10 @@ float FLakeTerrain::Height(float X, float Y) const
 
 FLinearColor FLakeTerrain::SurfaceWeights(float X, float Y) const
 {
+	if (bRuins)
+	{
+		return FLinearColor(RuinsLayout::TerrainRubbleWeight(X, Y), 0.f, 0.f, 1.f);
+	}
 	if (bCastle)
 	{
 		return CastleLayout::TerrainSurfaceWeights(X, Y);
@@ -260,7 +273,7 @@ TArray<FVector2D> FLakeTerrain::FirePlaces() const
 	{
 		return CastleLayout::PrimaryFirePlaces();
 	}
-	if (bArena)
+	if (bArena || bRuins)
 	{
 		return {};
 	}
@@ -278,6 +291,10 @@ TArray<FVector2D> FLakeTerrain::FirePlaces() const
 
 FVector2D FLakeTerrain::PlayerSpawnXY() const
 {
+	if (bRuins)
+	{
+		return RuinsLayout::PlayerSpawnXY();
+	}
 	if (bCastle)
 	{
 		return CastleLayout::PlayerSpawnXY();
@@ -291,6 +308,10 @@ FVector2D FLakeTerrain::PlayerSpawnXY() const
 
 float FLakeTerrain::PlayerSpawnYawDegrees() const
 {
+	if (bRuins)
+	{
+		return RuinsLayout::PlayerSpawnYawDeg;
+	}
 	if (bCastle)
 	{
 		return CastleLayout::PlayerSpawnYawDeg;
@@ -326,5 +347,13 @@ FLakeTerrain FLakeTerrain::MakeCastle()
 	FLakeTerrain T;
 	T.bCastle = true;
 	T.HalfX = T.HalfY = CastleLayout::WorldHalfM;
+	return T;
+}
+
+FLakeTerrain FLakeTerrain::MakeRuins()
+{
+	FLakeTerrain T;
+	T.bRuins = true;
+	T.HalfX = T.HalfY = RuinsLayout::WorldHalfM;
 	return T;
 }

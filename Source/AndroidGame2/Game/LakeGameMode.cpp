@@ -12,6 +12,7 @@
 #include "Game/Rewards.h"
 #include "Game/Shop.h"
 #include "Game/SpawnRules.h"
+#include "Game/Survival2Rules.h"
 #include "Game/SurvivalRules.h"
 #include "Kismet/GameplayStatics.h"
 #include "EngineUtils.h"
@@ -48,9 +49,16 @@ void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 	// "?NewGame" (used when restarting after death) skips the menu.
 	bAutoStart = UGameplayStatics::HasOption(Options, TEXT("NewGame"));
 	bSurvival = UGameplayStatics::HasOption(Options, TEXT("Survival"));
+	bSurvival2 = UGameplayStatics::HasOption(Options, TEXT("Survival2"));
 	bTest = UGameplayStatics::HasOption(Options, TEXT("Test"));
 	bCastle = UGameplayStatics::HasOption(Options, TEXT("Castle"));
-	if (bCastle)
+	if (bSurvival2)
+	{
+		bSurvival = false;
+		bTest = false;
+		bCastle = false;
+	}
+	else if (bCastle)
 	{
 		bSurvival = false;
 		bTest = false;
@@ -77,6 +85,7 @@ void ALakeGameMode::BeginPlay()
 		Highscore.Score = Saves->BestScore;
 		Highscore.Level = Saves->BestScoreLevel;
 		SurvivalBest = Saves->BestSurvivalKills;
+		Survival2Best = Saves->BestSurvival2Kills;
 		CastleBestKills = Saves->BestCastleKills;
 		CastleBestWave = Saves->BestCastleWave;
 	}
@@ -109,6 +118,10 @@ void ALakeGameMode::ExitToMainMenu()
 	if (bSurvival && MatchState != ELakeMatchState::Menu)
 	{
 		OfferSurvivalBest();
+	}
+	if (bSurvival2 && MatchState != ELakeMatchState::Menu)
+	{
+		OfferSurvival2Best();
 	}
 	if (bCastle && MatchState != ELakeMatchState::Menu)
 	{
@@ -186,6 +199,12 @@ void ALakeGameMode::StartSurvival()
 	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, TEXT("NewGame?Survival"));
 }
 
+void ALakeGameMode::StartSurvival2()
+{
+	UGameplayStatics::SetGamePaused(this, false);
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, TEXT("NewGame?Survival2"));
+}
+
 void ALakeGameMode::StartCastleSurvival()
 {
 	UGameplayStatics::SetGamePaused(this, false);
@@ -222,6 +241,11 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 			StartCastleSurvival();
 			return;
 		}
+		if (bSurvival2)
+		{
+			StartSurvival2();
+			return;
+		}
 		// Clean slate: reload the map and skip the menu (the same mode again).
 		UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, bSurvival ? TEXT("NewGame?Survival") : TEXT("NewGame"));
 		return;
@@ -240,7 +264,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	CastleSpawnDelay = 0.f;
 	bNewCastleKillsRecord = false;
 	bNewCastleWaveRecord = false;
-	Euros = bCastle ? 0 : bTest ? TestRules::StartingEuros : bSurvival ? SurvivalRules::StartingEuros : Shop::StartingEuros;
+	Euros = bCastle ? 0 : bSurvival2 ? Survival2Rules::StartingEuros : bTest ? TestRules::StartingEuros : bSurvival ? SurvivalRules::StartingEuros : Shop::StartingEuros;
 	Score = 0;
 	bNewHighscore = false;
 	bAllyHired = false;
@@ -248,7 +272,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	{
 		SpawnCastlePickups();
 	}
-	else if (!bSurvival && !bTest)
+	else if (!bSurvival && !bSurvival2 && !bTest)
 	{
 		SpawnPickups();
 	}
@@ -280,11 +304,11 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 			}
 		}
 	}
-	else if (!ALakeShotDirector::IsRequested() && !bSurvival && !bTest && !bCastle)
+	else if (!ALakeShotDirector::IsRequested() && !bSurvival && !bSurvival2 && !bTest && !bCastle)
 	{
 		BeginBriefing();
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("New game%s"), bCastle ? TEXT(" (castle survival)") : bTest ? TEXT(" (test)") : bSurvival ? TEXT(" (survival)") : TEXT(""));
+	UE_LOG(LogLakeGame, Log, TEXT("New game%s"), bSurvival2 ? TEXT(" (survival 2)") : bCastle ? TEXT(" (castle survival)") : bTest ? TEXT(" (test)") : bSurvival ? TEXT(" (survival)") : TEXT(""));
 }
 
 void ALakeGameMode::LeaveStartShop()
@@ -295,14 +319,14 @@ void ALakeGameMode::LeaveStartShop()
 	}
 	bInStartShop = false;
 	bPaused = false;
-	if (bAllyHired && !bTest)
+	if (bAllyHired && !bTest && !bSurvival2)
 	{
 		bAllyHired = false;
 		SpawnAlly();
 	}
-	if (bSurvival || bTest)
+	if (bSurvival || bSurvival2 || bTest)
 	{
-		// No briefing in survival or test: straight into the arena.
+		// No briefing in survival, survival 2, or test: straight into the arena.
 		MatchState = ELakeMatchState::Playing;
 		UGameplayStatics::SetGamePaused(this, false);
 		SetMenuModeAll(false);
@@ -408,6 +432,26 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 		UE_LOG(LogLakeGame, Log, TEXT("Test mode: %d chosen enemies (%d spawned, %d queued)"), TestConfig.Total(), GetAliveEnemies(), TestSpawnQueue.Num());
 		return;
 	}
+	if (bSurvival2)
+	{
+		// Survival 2 (ruined arena): 6 spear enemies per wave, zero allies, shop before wave 1 and after every wave.
+		SpawnQueue.Reset();
+		UpdateSun();
+		if (IsValid(Ally))
+		{
+			Ally->Destroy();
+		}
+		Ally = nullptr;
+		if (IsValid(Fighter))
+		{
+			Fighter->Destroy();
+		}
+		Fighter = nullptr;
+		SetGunner(false);
+		SpawnSurvival2Wave(Day);
+		UE_LOG(LogLakeGame, Log, TEXT("Survival 2 wave %d: %d spear enemies"), Day, GetAliveEnemies());
+		return;
+	}
 	if (bSurvival)
 	{
 		// No plan of waves, allies, snakes or lake: one group of 6 for this level.
@@ -482,7 +526,7 @@ void ALakeGameMode::SpawnAlly()
 
 Shop::EResult ALakeGameMode::HireAlly()
 {
-	if (bAllyHired || bTest || bCastle)
+	if (bAllyHired || bTest || bCastle || bSurvival2)
 	{
 		return Shop::EResult::NotAvailable;
 	}
@@ -532,9 +576,8 @@ void ALakeGameMode::UpdateSun()
 {
 	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 	{
-		// Stays put all level; survival and test are at noon, castle uses golden morning sun (stage 7, 42 deg elevation)
-		// for dramatic architectural shadows across the courtyard & towers.
-		Lake->SetSunStage(bCastle ? 7 : (bSurvival || bTest) ? 0 : DayRules::StageForLevel(DayClock.Day));
+		// Stays put all level; survival, survival 2 and test use fixed daylight/storm stage, castle uses golden morning sun (stage 7).
+		Lake->SetSunStage(bCastle ? 7 : (bSurvival || bSurvival2 || bTest) ? 0 : DayRules::StageForLevel(DayClock.Day));
 	}
 }
 
@@ -596,6 +639,10 @@ void ALakeGameMode::EndDay()
 	{
 		OfferSurvivalBest();
 	}
+	if (bSurvival2)
+	{
+		OfferSurvival2Best();
+	}
 	if (bCastle)
 	{
 		OfferCastleRecords();
@@ -603,12 +650,23 @@ void ALakeGameMode::EndDay()
 	RecordScore();
 	UGameplayStatics::SetGamePaused(this, true);
 	SetMenuModeAll(true);
+	if (bSurvival2)
+	{
+		// Survival 2: shop opens automatically after every single wave!
+		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			if (AFPSHUD* HUD = It->Get()->GetHUD<AFPSHUD>())
+			{
+				HUD->SetScreen(EMenuScreen::Shop);
+			}
+		}
+	}
 }
 
 void ALakeGameMode::RecordScore()
 {
-	// Survival has its own highscore (kills, OfferSurvivalBest); test and castle exploration do not record highscores.
-	if (bSurvival || bTest || bCastle || MatchState == ELakeMatchState::Menu || !Highscore.Offer(Score, DayClock.Day))
+	// Survival / Survival 2 / Castle have their own records; test does not record highscores.
+	if (bSurvival || bSurvival2 || bTest || bCastle || MatchState == ELakeMatchState::Menu || !Highscore.Offer(Score, DayClock.Day))
 	{
 		return;
 	}
@@ -719,7 +777,7 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 {
 	const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate();
-	if (bTest || bCastle || !Player || !Saves || MatchState == ELakeMatchState::Menu || MatchState == ELakeMatchState::Dead)
+	if (bTest || bCastle || bSurvival2 || !Player || !Saves || MatchState == ELakeMatchState::Menu || MatchState == ELakeMatchState::Dead)
 	{
 		return false;
 	}
@@ -746,7 +804,7 @@ bool ALakeGameMode::LoadGame(int32 Index)
 	{
 		return false;
 	}
-	if (MatchState == ELakeMatchState::Dead || bTest || bCastle || Saves[Index].bSurvival != bSurvival)
+	if (MatchState == ELakeMatchState::Dead || bTest || bCastle || bSurvival2 || Saves[Index].bSurvival != bSurvival)
 	{
 		// Clean slate (or the other mode's map): reload the map, then load (InitGame picks the options up).
 		UGameplayStatics::SetGamePaused(this, false);
@@ -1000,6 +1058,11 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		TickCastle(DeltaSeconds);
 		return;
 	}
+	if (bSurvival2)
+	{
+		TickSurvival2(DeltaSeconds);
+		return;
+	}
 	if (bTest)
 	{
 		TickTest(DeltaSeconds);
@@ -1147,6 +1210,10 @@ void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 		return;
 	}
 	++Kills;
+	if (bSurvival2)
+	{
+		OfferSurvival2Best();
+	}
 	if (bTest)
 	{
 		++TestKilled;
@@ -1176,6 +1243,10 @@ void ALakeGameMode::OnPlayerDied()
 	if (bSurvival)
 	{
 		OfferSurvivalBest();
+	}
+	if (bSurvival2)
+	{
+		OfferSurvival2Best();
 	}
 	if (bCastle)
 	{
@@ -1264,6 +1335,67 @@ void ALakeGameMode::OfferSurvivalBest()
 		Saves->Write();
 	}
 	UE_LOG(LogLakeGame, Log, TEXT("New survival highscore: %d kills"), SurvivalBest);
+}
+
+// ------------------------------------------------------------------ survival 2 (ruined arena)
+
+void ALakeGameMode::TickSurvival2(float DeltaSeconds)
+{
+	if (GetAliveEnemies() > 0)
+	{
+		AllKilledTime = -1.f;
+		return;
+	}
+	// All 6 spear enemies of this wave are dead: after a brief beat, open the shop!
+	AllKilledTime = AllKilledTime < 0.f ? 0.f : AllKilledTime + DeltaSeconds;
+	if (AllKilledTime >= Survival2Rules::WaveClearDelay)
+	{
+		EndDay();
+	}
+}
+
+void ALakeGameMode::SpawnSurvival2Wave(int32 Wave)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Lake || !Player)
+	{
+		return;
+	}
+	const FVector Origin = Lake->GetActorLocation();
+	const FVector2D PlayerXY = FVector2D(Player->GetActorLocation() - Origin) / 100.f;
+	for (const FVector2D& XY : Survival2Rules::WaveSpawns(PlayerXY, Rng))
+	{
+		FVector Location(Origin.X + XY.X * 100.f, Origin.Y + XY.Y * 100.f, Lake->GetGroundZ(FVector2D(Origin) + XY * 100.f));
+		const FRotator Facing = (Player->GetActorLocation() - Location).GetSafeNormal2D().Rotation();
+		AEnemyCreature* Creature = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Facing, Location), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+		if (!Creature)
+		{
+			continue;
+		}
+		Creature->SetKind(EEnemyKind::Spear);
+		Creature->MakeSurvival2(Wave);
+		Creature->bCountsForLevel = true;
+		Location.Z += Creature->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 30.f;
+		Creature->FinishSpawning(FTransform(Facing, Location));
+		Enemies.Add(Creature);
+	}
+}
+
+void ALakeGameMode::OfferSurvival2Best()
+{
+	if (Kills <= Survival2Best)
+	{
+		return;
+	}
+	Survival2Best = Kills;
+	bNewHighscore = true;
+	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
+	{
+		Saves->BestSurvival2Kills = Survival2Best;
+		Saves->Write();
+	}
+	UE_LOG(LogLakeGame, Log, TEXT("New Survival 2 highscore: %d kills"), Survival2Best);
 }
 
 // ------------------------------------------------------------------ test mode

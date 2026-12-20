@@ -53,6 +53,8 @@ public:
 	UPROPERTY() int32 BestKills = 0;
 	/** Survival highscore: most creatures killed in one survival game. */
 	UPROPERTY() int32 BestSurvivalKills = 0;
+	/** Survival 2 (ruined arena) highscore: most spear enemies killed in one run. */
+	UPROPERTY() int32 BestSurvival2Kills = 0;
 	/** Castle Survival separate records: most player kills and highest wave reached. */
 	UPROPERTY() int32 BestCastleKills = 0;
 	UPROPERTY() int32 BestCastleWave = 0;

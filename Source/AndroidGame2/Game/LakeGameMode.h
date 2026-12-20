@@ -51,12 +51,16 @@ public:
 	void StartNewGame(bool bStartShop = true);
 	/** SURVIVAL (main menu): the map reloads as the flat field in fog ("?Survival") and a survival game starts. */
 	void StartSurvival();
+	/** SURVIVAL 2 (main menu): shattered ruined arena ("?Survival2"), 6 spear enemies/wave, shop before wave 1 & after each wave, 0 EUR start, no allies. */
+	void StartSurvival2();
 	/** TEST (main menu): plain square arena with ONLY the chosen enemies and counts. */
 	void StartTest(const TestRules::FTestConfig& Config);
 	/** CASTLE SURVIVAL (main menu): 3D hilltop castle courtyard overlooking an alpine valley (no enemies for now). */
 	void StartCastleSurvival();
 	/** This is a survival game (waves of 6 melee spear creatures, shop every 6 levels, highscore = kills). */
 	bool IsSurvival() const { return bSurvival; }
+	/** This is Survival 2 (shattered ruined arena, 6 spear enemies/wave, shop before wave 1 & after each wave, 0 EUR start, no allies). */
+	bool IsSurvival2() const { return bSurvival2; }
 	/** This is a Test sandbox (plain square arena with only the chosen enemies). */
 	bool IsTest() const { return bTest; }
 	/** This is Castle Survival (open 3D hilltop castle map, currently exploration/sandbox with no enemies). */
@@ -66,6 +70,8 @@ public:
 	int32 GetTestKilled() const { return TestKilled; }
 	/** Most creatures killed in one survival game (kept with the saves). */
 	int32 GetSurvivalBest() const { return SurvivalBest; }
+	/** Most spear enemies killed in one Survival 2 run (kept with the saves). */
+	int32 GetSurvival2Best() const { return Survival2Best; }
 	/** Castle Survival: current wave (0 during the initial 45 s prep), prep seconds left, and the two separate records. */
 	int32 GetCastleWave() const { return CastleWave; }
 	float GetCastlePrepLeft() const { return bCastle && CastleWave == 0 ? FMath::Max(0.f, CastleSurvivalRules::FirstWaveDelay - CastlePrepElapsed) : 0.f; }
@@ -75,8 +81,8 @@ public:
 	bool IsNewCastleWaveRecord() const { return bNewCastleWaveRecord; }
 	/** Screenshot tool: jump straight into Castle Survival Wave N (skips the 45 s prep timer). */
 	void ForceCastleWaveForShots(int32 Wave);
-	/** Survival: the last wave is dead and the next one (or the shop) comes in a moment. */
-	bool IsWaveCleared() const { return bSurvival && AllKilledTime >= 0.f; }
+	/** Survival / Survival 2: the last wave is dead and the next one (or the shop) comes in a moment. */
+	bool IsWaveCleared() const { return (bSurvival || bSurvival2) && AllKilledTime >= 0.f; }
 	/** True while the start-of-game shop is open (its button says START). */
 	bool IsInStartShop() const { return bInStartShop; }
 	/** START in the start shop: on to the level 1 briefing. */
@@ -177,6 +183,10 @@ private:
 	void TickSurvival(float DeltaSeconds);
 	/** Survival: records the kills as the best if they beat it. */
 	void OfferSurvivalBest();
+	/** Survival 2: spawns 6 spear enemies in the ruined arena, ticks wave completion -> shop, records best kills. */
+	void SpawnSurvival2Wave(int32 Wave);
+	void TickSurvival2(float DeltaSeconds);
+	void OfferSurvival2Best();
 	/** Test: spawns one chosen enemy at its plain-square spot (no passengers, no extras). */
 	AEnemyBase* SpawnTestEnemy(const TestRules::FTestSpawn& Spawn);
 	void TickTest(float DeltaSeconds);
@@ -207,6 +217,7 @@ private:
 	ELakeMatchState MatchState = ELakeMatchState::Menu;
 	bool bAutoStart = false;
 	bool bSurvival = false;
+	bool bSurvival2 = false;
 	bool bTest = false;
 	bool bCastle = false;
 	TestRules::FTestConfig TestConfig;
@@ -214,6 +225,7 @@ private:
 	float TestSpawnDelay = 0.f;
 	int32 TestKilled = 0;
 	int32 SurvivalBest = 0;
+	int32 Survival2Best = 0;
 	int32 CastleWave = 0;
 	int32 CastleBestKills = 0;
 	int32 CastleBestWave = 0;

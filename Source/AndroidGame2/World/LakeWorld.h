@@ -82,6 +82,8 @@ public:
 	bool IsPlainArena() const { return Terrain.bPlainArena; }
 	/** CASTLE SURVIVAL: open 3D hilltop castle courtyard overlooking an alpine valley. */
 	bool IsCastle() const { return Terrain.bCastle; }
+	/** SURVIVAL 2: shattered circular concrete ruined arena from the reference video. */
+	bool IsRuins() const { return Terrain.bRuins; }
 	/** CASTLE SURVIVAL: invisible outer cliff rail (blocks player/ground allies; flyers ignore it). */
 	UInstancedStaticMeshComponent* GetCastleBoundary() const { return CastleBoundary; }
 	/** SURVIVAL: the fog for a viewer there (thinnest in the middle of the field, SurvivalRules::VisibleMetres). */
@@ -161,6 +163,13 @@ private:
 	void BuildCastleKeep();
 	void BuildCastleStairs();
 	void BuildCastleBoundary();
+	/** SURVIVAL 2: shattered concrete ruined colosseum pit from the reference video (World/LakeWorldRuins.cpp). */
+	void BuildRuins();
+	void BuildRuinsTerrain();
+	void BuildRuinsSkyAndFog();
+	void BuildRuinsArchitecture();
+	void BuildRuinsRubbleAndDust();
+	void BuildRuinsBoundary();
 
 	/** World-space (cm) point on the ground at a metre-space XY. */
 	FVector GroundPoint(const FVector2D& MetresXY, float ZOffsetMetres = 0.f) const;
@@ -256,6 +265,18 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleBannerBlue;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatMountain;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> CastleBoundary;
+	// Survival 2 (Ruined Arena) meshes & materials (World/LakeWorldRuins.cpp).
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> RuinsPillarMeshes;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> RuinsSlabMeshes;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> RuinsRubbleMeshes;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> RuinsBeamMesh;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> SpriteQuadMesh;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatRuinsFloor;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatRuinsConcrete;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatRuinsConcreteDark;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatRuinsRubble;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatStormSky;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatDustWisp;
 
 	bool bBuilt = false;
 

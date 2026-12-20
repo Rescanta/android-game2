@@ -234,6 +234,8 @@ public:
 	 * (SurvivalRules::HealthScale / Damage). Call before FinishSpawning, after SetKind.
 	 */
 	void MakeSurvivor(int32 Level);
+	/** SURVIVAL 2: full spear creature (throws spear + melee) scaled by wave (+10% HP, +1% min +1 dmg). */
+	void MakeSurvival2(int32 Wave);
 	bool IsMeleeOnly() const { return bMeleeOnly; }
 	float GetStabDamage() const { return StabDamage; }
 	/**

@@ -26,11 +26,14 @@ struct ANDROIDGAME2_API FLakeTerrain
 	bool bPlainArena = false;
 	/** CASTLE SURVIVAL: an open hilltop 3D castle courtyard overlooking an alpine valley (World/CastleLayout). */
 	bool bCastle = false;
+	/** SURVIVAL 2: shattered circular ruined concrete colosseum pit from the reference video (World/RuinsLayout). */
+	bool bRuins = false;
 	float ArenaHalf = 60.f;
 	static constexpr float ArenaGround = 0.5f;
 	static FLakeTerrain MakeArena(float HalfMetres);
 	static FLakeTerrain MakePlainArena(float HalfMetres);
 	static FLakeTerrain MakeCastle();
+	static FLakeTerrain MakeRuins();
 
 	/** Half extents of the generated terrain rectangle. */
 	// Shrunk by as much as the lake, so the grass ring, forest and hills around it keep their widths.
@@ -54,7 +57,7 @@ struct ANDROIDGAME2_API FLakeTerrain
 	/** Where the dirt footpath runs (ShoreDistance of its centre line) at angle Theta. */
 	float PathOffset(float Theta) const;
 
-	bool IsUnderWater(float X, float Y) const { return !bCastle && Height(X, Y) < 0.f; }
+	bool IsUnderWater(float X, float Y) const { return !bCastle && !bRuins && Height(X, Y) < 0.f; }
 	/** Inside the area the player may walk (on land, inside the boundary). */
 	bool IsWalkable(float X, float Y) const;
 	/** Distance (metres) from (X, Y) to the boundary along the inland direction; < 0 means outside. */

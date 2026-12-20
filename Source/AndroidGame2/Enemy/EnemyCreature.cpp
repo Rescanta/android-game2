@@ -1,5 +1,6 @@
 #include "Enemy/EnemyCreature.h"
 #include "Game/CastleSurvivalRules.h"
+#include "Game/Survival2Rules.h"
 #include "Game/SurvivalRules.h"
 #include "World/CinematicShadows.h"
 #include "Audio/GameAudio.h"
@@ -231,6 +232,15 @@ void AEnemyCreature::MakeSurvivor(int32 Level)
 	MaxHealth = Health = MaxHealthFor(Kind) * SurvivalRules::HealthScale(Level);
 	StabDamage = SurvivalRules::Damage(StabDamage, Level);
 	BashDamage = SurvivalRules::Damage(BashDamage, Level);
+}
+
+void AEnemyCreature::MakeSurvival2(int32 Wave)
+{
+	bMeleeOnly = false;
+	Brain.bHasThrowSpear = true;
+	MaxHealth = Health = MaxHealthFor(Kind) * Survival2Rules::HealthScale(Wave);
+	StabDamage = Survival2Rules::Damage(StabDamage, Wave);
+	BashDamage = Survival2Rules::Damage(BashDamage, Wave);
 }
 
 void AEnemyCreature::MakeCastleFlyer(bool bInBigWings, int32 Wave, float InApproachOffsetY)

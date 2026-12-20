@@ -1,5 +1,6 @@
 #include "UI/FPSHUD.h"
 #include "World/CastleLayout.h"
+#include "World/RuinsLayout.h"
 #include "Game/GameInfo.h"
 #include "Game/SurvivalRules.h"
 #include "Enemy/EnemyBase.h"
@@ -296,6 +297,16 @@ void AFPSHUD::DrawGame()
 					const TCHAR* Banner = (GM->IsNewCastleKillsRecord() && GM->IsNewCastleWaveRecord()) ? TEXT("NEW KILLS & WAVE RECORDS!")
 						: GM->IsNewCastleKillsRecord() ? TEXT("NEW KILLS RECORD!") : TEXT("NEW WAVE RECORD!");
 					OutlinedText(Banner, FVector2D(W * 0.5f, H * 0.075f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
+				}
+				return;
+			}
+			if (GM->IsSurvival2())
+			{
+				Text(FString::Printf(TEXT("Wave %d   -   Kills: %d   -   Record: %d"), GM->GetDayClock().Day, GM->GetKills(), GM->GetSurvival2Best()),
+					FVector2D(W * 0.5f, H * 0.25f), 1.35f, White);
+				if (GM->IsNewHighscore())
+				{
+					OutlinedText(TEXT("NEW RECORD!"), FVector2D(W * 0.5f, H * 0.075f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
 				}
 				return;
 			}
@@ -679,23 +690,23 @@ void AFPSHUD::DrawMenu()
 			Y += Size.Y + Gap;
 		}
 	};
-	auto SplitRow = [&](float Y, float Height, EMenuButton LeftBtn, const TCHAR* LeftLabel, EMenuButton RightBtn, const TCHAR* RightLabel)
+	auto SplitRow = [&](float Y, float Height, EMenuButton LeftBtn, const TCHAR* LeftLabel, EMenuButton RightBtn, const TCHAR* RightLabel, float LeftScale = 1.5f, float RightScale = 1.5f)
 	{
 		const float Gap = 14.f * UIScale;
 		const float HalfW = (620.f * UIScale - Gap) * 0.5f;
 		const float X0 = W * 0.5f - 310.f * UIScale;
 		const float Hpx = Height * UIScale;
-		AddButton(FBox2D(FVector2D(X0, Y), FVector2D(X0 + HalfW, Y + Hpx)), LeftLabel, LeftBtn, 0, false);
-		AddButton(FBox2D(FVector2D(X0 + HalfW + Gap, Y), FVector2D(X0 + 620.f * UIScale, Y + Hpx)), RightLabel, RightBtn, 0, false);
+		AddButton(FBox2D(FVector2D(X0, Y), FVector2D(X0 + HalfW, Y + Hpx)), LeftLabel, LeftBtn, 0, false, true, LeftScale);
+		AddButton(FBox2D(FVector2D(X0 + HalfW + Gap, Y), FVector2D(X0 + 620.f * UIScale, Y + Hpx)), RightLabel, RightBtn, 0, false, true, RightScale);
 	};
 	if (bPaused)
 	{
 		Text(TEXT("PAUSED"), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(0.95f, 0.92f, 0.8f));
 		const float Step = (100.f + 14.f) * UIScale;
 		const float Top = H * 0.19f;
-		if (GM && GM->IsCastle())
+		if (GM && (GM->IsCastle() || GM->IsSurvival2()))
 		{
-			// No shop in Castle Survival.
+			// Castle Survival & Survival 2: clean pause menu (no save/load; Survival 2 opens shop between waves).
 			Column(Top, 100.f, { { EMenuButton::Continue, TEXT("CONTINUE") }, { EMenuButton::Codes, TEXT("CODES") } });
 			SplitRow(Top + 2.f * Step, 100.f, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Info, TEXT("INFO"));
 			const FVector2D Size(620.f * UIScale, 100.f * UIScale);
@@ -739,6 +750,21 @@ void AFPSHUD::DrawMenu()
 		DrawNotice(H * 0.93f);
 		return;
 	}
+	if (bDayEnd && GM && GM->IsSurvival2())
+	{
+		const AFPSCharacter* C = Cast<AFPSCharacter>(GetOwningPawn());
+		Text(FString::Printf(TEXT("WAVE %d CLEARED"), GM->GetDayClock().Day), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
+		if (GM->IsNewHighscore())
+		{
+			OutlinedText(TEXT("NEW RECORD!"), FVector2D(W * 0.82f, H * 0.08f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
+		}
+		Text(FString::Printf(TEXT("%d \u20AC   -   Kills: %d   -   Record: %d   -   %d health (+40%% healed)"), GM->GetEuros(), GM->GetKills(),
+			GM->GetSurvival2Best(), C ? FMath::CeilToInt(C->GetHealth()) : 0), FVector2D(W * 0.5f, H * 0.16f), 1.05f, White);
+		Column(H * 0.24f, 96.f, { { EMenuButton::NextDay, TEXT("NEXT WAVE") }, { EMenuButton::Shop, TEXT("SHOP") },
+			{ EMenuButton::Codes, TEXT("CODES") }, { EMenuButton::Exit, TEXT("MAIN MENU") } });
+		DrawNotice(H * 0.93f);
+		return;
+	}
 	if (bDayEnd)
 	{
 		const AFPSCharacter* C = Cast<AFPSCharacter>(GetOwningPawn());
@@ -761,7 +787,7 @@ void AFPSHUD::DrawMenu()
 		DrawNotice(H * 0.93f);
 		return;
 	}
-	if (bDead && GM && GM->IsCastle())
+	if (bDead && GM && (GM->IsCastle() || GM->IsSurvival2()))
 	{
 		Column(H * 0.42f, 96.f, { { EMenuButton::NewGame, TEXT("PLAY AGAIN") }, { EMenuButton::Exit, TEXT("MAIN MENU") },
 			{ EMenuButton::Quit, TEXT("QUIT") } });
@@ -788,10 +814,9 @@ void AFPSHUD::DrawMenu()
 	const FHighscore Best = GM ? GM->GetHighscore() : FHighscore();
 	OutlinedText(Best.IsSet() ? FString::Printf(TEXT("HIGHSCORE: %d"), Best.Score) : FString(TEXT("HIGHSCORE: -")),
 		FVector2D(W * 0.5f, H * 0.17f), 1.9f, FLinearColor(1.f, 0.85f, 0.15f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
-	Text(FString::Printf(TEXT("%s%sSURVIVAL BEST: %d kills   -   CASTLE BEST: %d kills  |  Wave %d"),
-			Best.IsSet() ? *FString::Printf(TEXT("reached level %d"), Best.Level) : TEXT(""),
-			Best.IsSet() ? TEXT("   -   ") : TEXT(""),
+	Text(FString::Printf(TEXT("SURVIVAL: %d   |   SURVIVAL 2: %d   |   CASTLE: %d kills / W%d"),
 			GM ? GM->GetSurvivalBest() : 0,
+			GM ? GM->GetSurvival2Best() : 0,
 			GM ? GM->GetCastleBestKills() : 0,
 			GM ? GM->GetCastleBestWave() : 0),
 		FVector2D(W * 0.5f, H * 0.235f), 0.92f, White);
@@ -804,8 +829,8 @@ void AFPSHUD::DrawMenu()
 		const FBox2D First(FVector2D(X0, Top), FVector2D(X0 + Size.X, Top + Size.Y));
 		AddButton(First, TEXT("NEW GAME"), EMenuButton::NewGame, 0, true);
 		NewGameRect = First;
-		AddButton(FBox2D(FVector2D(X0, Top + Step), FVector2D(X0 + Size.X, Top + Step + Size.Y)), TEXT("CASTLE SURVIVAL"), EMenuButton::CastleSurvival, 0, false);
-		SplitRow(Top + 2.f * Step, RowH, EMenuButton::Survival, TEXT("SURVIVAL"), EMenuButton::TestMode, TEXT("TEST"));
+		SplitRow(Top + Step, RowH, EMenuButton::Survival, TEXT("SURVIVAL"), EMenuButton::Survival2, TEXT("SURVIVAL 2"));
+		SplitRow(Top + 2.f * Step, RowH, EMenuButton::CastleSurvival, TEXT("CASTLE SURVIVAL"), EMenuButton::TestMode, TEXT("TEST"), 1.05f, 1.5f);
 		SplitRow(Top + 3.f * Step, RowH, EMenuButton::Load, TEXT("LOAD"), EMenuButton::Info, TEXT("INFO"));
 		SplitRow(Top + 4.f * Step, RowH, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Quit, TEXT("QUIT"));
 	}
@@ -992,8 +1017,8 @@ void AFPSHUD::DrawShop()
 			const FString Label = bHave ? FString::Printf(TEXT("REFILL %d \u20AC"), Price) : bFree ? FString::Printf(TEXT("BUY %d \u20AC"), Price) : FString(TEXT("NO SLOT"));
 			AddButton(FBox2D(P, P + FVector2D(BuyW, BuyH)), Label, EMenuButton::ShopBuy, i, false, (bHave || bFree) && GM->GetEuros() >= Price, 1.05f);
 		}
-		// The soldier (one level; he can turn on you). Hidden in Test and Castle exploration mode.
-		if (!GM->IsTest() && !GM->IsCastle())
+		// The soldier (one level; he can turn on you). Hidden in Test, Castle, and Survival 2 (no allies).
+		if (!GM->IsTest() && !GM->IsCastle() && !GM->IsSurvival2())
 		{
 			const float Y = H * 0.25f + PerColumn * Pitch;
 			Text(TEXT("SOLDIER ALLY"), FVector2D(X0 + 20.f * S, Y + BuyH * 0.32f), 1.2f, FLinearColor(0.4f, 0.7f, 1.f, 1.f), false);
@@ -1005,13 +1030,26 @@ void AFPSHUD::DrawShop()
 				EMenuButton::HireAlly, 0, false, !bHired && GM->GetEuros() >= AllyRules::HirePrice, 1.05f);
 		}
 		const FString Hint = !bFree ? FString(TEXT("All 4 slots are full: sell a weapon to make room"))
-			: (GM->IsInStartShop() && !GM->IsSurvival() && !GM->IsTest()) ? FString(TEXT("The shotgun and sniper rifle are free: they lie on the ground ahead of you")) : FString();
+			: (GM->IsInStartShop() && !GM->IsSurvival() && !GM->IsSurvival2() && !GM->IsTest()) ? FString(TEXT("The shotgun and sniper rifle are free: they lie on the ground ahead of you")) : FString();
 		if (!Hint.IsEmpty())
 		{
 			Text(Hint, FVector2D(W * 0.5f, H * 0.228f), 0.85f, Accent);
 		}
 	}
 	DrawNotice(H * 0.83f);
+	if (GM->IsSurvival2() && GM->GetMatchState() == ELakeMatchState::DayEnd)
+	{
+		// Survival 2 between waves: jump straight into the next wave from the shop, or open the wave menu.
+		const float Gap = 20.f * S;
+		const float MenuW = 280.f * S, NextW = 540.f * S, BtnH = 96.f * S;
+		const float BX0 = W * 0.5f - (MenuW + Gap + NextW) * 0.5f;
+		const float BY = H * 0.87f;
+		AddButton(FBox2D(FVector2D(BX0, BY), FVector2D(BX0 + MenuW, BY + BtnH)), TEXT("MENU"), EMenuButton::Back, 0, false);
+		const FBox2D NextRect(FVector2D(BX0 + MenuW + Gap, BY), FVector2D(BX0 + MenuW + Gap + NextW, BY + BtnH));
+		AddButton(NextRect, TEXT("NEXT WAVE"), EMenuButton::NextDay, 0, true);
+		NewGameRect = NextRect;
+		return;
+	}
 	const FVector2D Size(560.f * S, 96.f * S);
 	const FVector2D P(W * 0.5f - Size.X * 0.5f, H * 0.87f);
 	AddButton(FBox2D(P, P + Size), GM->IsInStartShop() ? TEXT("START") : TEXT("BACK"), EMenuButton::Back, 0, true);
@@ -1128,6 +1166,18 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 		}
 		return;
 	}
+	if (GM->IsSurvival2())
+	{
+		OutlinedText(FString::Printf(TEXT("WAVE %d   |   KILLS: %d"), Day.Day, GM->GetKills()),
+			FVector2D(W * 0.5f, 44.f * UIScale), 1.9f, FLinearColor(1.f, 0.88f, 0.25f, 1.f), FLinearColor(0.06f, 0.07f, 0.09f, 0.92f));
+		OutlinedText(FString::Printf(TEXT("RECORD: %d KILLS"), GM->GetSurvival2Best()),
+			FVector2D(W * 0.5f, 102.f * UIScale), 1.05f, FLinearColor(0.95f, 0.95f, 0.95f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.88f));
+		if (GM->IsWaveCleared())
+		{
+			Text(FString::Printf(TEXT("WAVE %d CLEARED - SHOP!"), Day.Day), FVector2D(W * 0.5f, H * 0.24f), 2.f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
+		}
+		return;
+	}
 	if (GM->IsTest())
 	{
 		OutlinedText(TEXT("TEST"), FVector2D(W * 0.5f, 50.f * UIScale), 2.4f, FLinearColor(0.f, 0.f, 0.f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.55f));
@@ -1240,7 +1290,15 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	}
 	if (GM->IsCastle())
 	{
-		DrawCastleMap(GM, C);
+		if (bShowCastleMinimap)
+		{
+			DrawCastleMap(GM, C);
+		}
+		return;
+	}
+	if (GM->IsSurvival2())
+	{
+		DrawSurvival2Map(GM, C);
 		return;
 	}
 	if (GM->IsSurvival() || GM->IsTest())
@@ -1511,6 +1569,54 @@ void AFPSHUD::DrawSurvivalMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	const FVector Look = C->GetControlRotation().Vector();
 	Line(Me, Me + FVector2D(Look.Y, -Look.X).GetSafeNormal() * 22.f * UIScale, FLinearColor(1.f, 1.f, 1.f, 1.f), 3.f);
 	Circle(Me, 8.f * UIScale, FLinearColor(0.3f, 1.f, 0.35f, 1.f), 12);
+}
+
+void AFPSHUD::DrawSurvival2Map(const ALakeGameMode* GM, const AFPSCharacter* C)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake || !C)
+	{
+		return;
+	}
+	// Circular ruined colosseum pit minimap at the standard top-left-of-centre minimap slot.
+	const float R = 100.f * UIScale;
+	const FVector2D Centre(Canvas->ClipX * 0.5f - 380.f * UIScale, 215.f * UIScale);
+	const float ArenaR = RuinsLayout::ArenaRadius;
+	auto ToMapXY = [&](const FVector2D& Metres)
+	{
+		FVector2D P(Metres.Y / ArenaR * R, -Metres.X / ArenaR * R);
+		if (P.Size() > R * 0.94f)
+		{
+			P = P.GetSafeNormal() * R * 0.94f;
+		}
+		return Centre + P;
+	};
+	Circle(Centre, R, FLinearColor(0.16f, 0.17f, 0.19f, 0.72f), 48);
+	Ring(Centre, R, FLinearColor(0.75f, 0.78f, 0.82f, 0.85f), 3.f);
+	// Cover slabs inside the pit.
+	for (const RuinsLayout::FCoverSlab& S : RuinsLayout::CoverSlabs())
+	{
+		Circle(ToMapXY(S.XY), 4.5f * UIScale, FLinearColor(0.46f, 0.48f, 0.52f, 0.9f), 8);
+	}
+	// Living spear enemies in bright red.
+	for (const AEnemyBase* E : GM->GetEnemies())
+	{
+		if (IsValid(E) && !E->IsDead())
+		{
+			const FVector2D Ep = ToMapXY(FVector2D(E->GetActorLocation() - Lake->GetActorLocation()) / 100.f);
+			Circle(Ep, 7.f * UIScale, FLinearColor(0.f, 0.f, 0.f, 0.85f), 12);
+			Circle(Ep, 5.5f * UIScale, FLinearColor(1.f, 0.12f, 0.08f, 1.f), 12);
+		}
+	}
+	// Player blue arrow + dot.
+	const FVector2D Me = ToMapXY(FVector2D(C->GetActorLocation() - Lake->GetActorLocation()) / 100.f);
+	const float Yaw = FMath::DegreesToRadians(PlayerOwner ? PlayerOwner->GetControlRotation().Yaw : C->GetActorRotation().Yaw);
+	const FVector2D Fwd(FMath::Sin(Yaw), -FMath::Cos(Yaw));
+	const FVector2D Side(-Fwd.Y, Fwd.X);
+	const float Dot = 8.5f * UIScale;
+	Triangle(Me + Fwd * Dot * 2.2f, Me + Side * Dot * 0.85f, Me - Side * Dot * 0.85f, FLinearColor(0.2f, 0.55f, 1.f, 1.f));
+	Circle(Me, Dot + 2.f * UIScale, FLinearColor(1.f, 1.f, 1.f, 0.95f), 18);
+	Circle(Me, Dot, FLinearColor(0.1f, 0.38f, 1.f, 1.f), 18);
 }
 
 void AFPSHUD::DrawCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)
