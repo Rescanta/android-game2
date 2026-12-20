@@ -1,4 +1,5 @@
 #include "UI/FPSHUD.h"
+#include "Game/GameInfo.h"
 #include "Game/SurvivalRules.h"
 #include "Enemy/EnemyBase.h"
 #include "World/LakeWorld.h"
@@ -105,7 +106,7 @@ void AFPSHUD::AddButton(const FBox2D& Rect, const FString& Label, EMenuButton Wh
 
 void AFPSHUD::SetScreen(EMenuScreen InScreen)
 {
-	if (InScreen != Screen && (InScreen == EMenuScreen::Save || InScreen == EMenuScreen::Codes))
+	if (InScreen != Screen && (InScreen == EMenuScreen::Save || InScreen == EMenuScreen::Codes || InScreen == EMenuScreen::TestCount))
 	{
 		Typed.Reset();
 		bShift = InScreen == EMenuScreen::Save; // names start with a capital; codes are typed in lower case
@@ -115,6 +116,14 @@ void AFPSHUD::SetScreen(EMenuScreen InScreen)
 
 void AFPSHUD::TypeChar(TCHAR Ch)
 {
+	if (Screen == EMenuScreen::TestCount)
+	{
+		if (FChar::IsDigit(Ch) && Typed.Len() < 4)
+		{
+			Typed.AppendChar(Ch);
+		}
+		return;
+	}
 	if (Typed.Len() >= 24)
 	{
 		return;
@@ -128,6 +137,14 @@ void AFPSHUD::TypeChar(TCHAR Ch)
 
 void AFPSHUD::TypeRaw(TCHAR Ch)
 {
+	if (Screen == EMenuScreen::TestCount)
+	{
+		if (FChar::IsDigit(Ch) && Typed.Len() < 4)
+		{
+			Typed.AppendChar(Ch);
+		}
+		return;
+	}
 	if (Typed.Len() < 24)
 	{
 		Typed.AppendChar(Ch);
@@ -266,8 +283,16 @@ void AFPSHUD::DrawGame()
 		Text(TEXT("YOU DIED"), FVector2D(W * 0.5f, H * 0.16f), 3.f, FLinearColor(0.9f, 0.1f, 0.05f));
 		if (GM)
 		{
-			Text(FString::Printf(TEXT("Level %d   -   score %d   -   creatures defeated: %d"), GM->GetDayClock().Day, GM->GetScore(), GM->GetKills()),
-				FVector2D(W * 0.5f, H * 0.25f), 1.3f, White);
+			if (GM->IsTest())
+			{
+				Text(FString::Printf(TEXT("Test mode   -   creatures defeated: %d"), GM->GetKills()),
+					FVector2D(W * 0.5f, H * 0.25f), 1.3f, White);
+			}
+			else
+			{
+				Text(FString::Printf(TEXT("Level %d   -   score %d   -   creatures defeated: %d"), GM->GetDayClock().Day, GM->GetScore(), GM->GetKills()),
+					FVector2D(W * 0.5f, H * 0.25f), 1.3f, White);
+			}
 			if (GM->IsNewHighscore())
 			{
 				OutlinedText(TEXT("NEW HIGHSCORE!"), FVector2D(W * 0.5f, H * 0.075f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
@@ -608,6 +633,9 @@ void AFPSHUD::DrawMenu()
 	case EMenuScreen::Codes:
 		DrawTextEntry(TEXT("CODES"), TEXT("Type a code"));
 		return;
+	case EMenuScreen::TestSetup: DrawTestSetup(); return;
+	case EMenuScreen::TestCount: DrawTestCount(); return;
+	case EMenuScreen::Info: DrawInfo(); return;
 	default:
 		break;
 	}
@@ -632,17 +660,53 @@ void AFPSHUD::DrawMenu()
 			Y += Size.Y + Gap;
 		}
 	};
+	auto SplitRow = [&](float Y, float Height, EMenuButton LeftBtn, const TCHAR* LeftLabel, EMenuButton RightBtn, const TCHAR* RightLabel)
+	{
+		const float Gap = 14.f * UIScale;
+		const float HalfW = (620.f * UIScale - Gap) * 0.5f;
+		const float X0 = W * 0.5f - 310.f * UIScale;
+		const float Hpx = Height * UIScale;
+		AddButton(FBox2D(FVector2D(X0, Y), FVector2D(X0 + HalfW, Y + Hpx)), LeftLabel, LeftBtn, 0, false);
+		AddButton(FBox2D(FVector2D(X0 + HalfW + Gap, Y), FVector2D(X0 + 620.f * UIScale, Y + Hpx)), RightLabel, RightBtn, 0, false);
+	};
 	if (bPaused)
 	{
 		Text(TEXT("PAUSED"), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(0.95f, 0.92f, 0.8f));
-		Column(H * 0.19f, 100.f, { { EMenuButton::Continue, TEXT("CONTINUE") }, { EMenuButton::Save, TEXT("SAVE") }, { EMenuButton::Load, TEXT("LOAD") },
-			{ EMenuButton::Codes, TEXT("CODES") }, { EMenuButton::Settings, TEXT("SETTINGS") }, { EMenuButton::Exit, TEXT("EXIT") } });
+		const float Step = (100.f + 14.f) * UIScale;
+		const float Top = H * 0.19f;
+		if (GM && GM->IsTest())
+		{
+			Column(Top, 100.f, { { EMenuButton::Continue, TEXT("CONTINUE") }, { EMenuButton::Shop, TEXT("SHOP") },
+				{ EMenuButton::TestMode, TEXT("CHOOSE ENEMIES") }, { EMenuButton::Codes, TEXT("CODES") } });
+		}
+		else
+		{
+			Column(Top, 100.f, { { EMenuButton::Continue, TEXT("CONTINUE") }, { EMenuButton::Save, TEXT("SAVE") },
+				{ EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Codes, TEXT("CODES") } });
+		}
+		SplitRow(Top + 4.f * Step, 100.f, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Info, TEXT("INFO"));
+		{
+			const FVector2D Size(620.f * UIScale, 100.f * UIScale);
+			const FVector2D Pos(W * 0.5f - Size.X * 0.5f, Top + 5.f * Step);
+			AddButton(FBox2D(Pos, Pos + Size), TEXT("EXIT"), EMenuButton::Exit, 0, false);
+		}
 		DrawNotice(H * 0.93f);
 		return;
 	}
 	if (bBriefing)
 	{
 		DrawBriefing(GM);
+		return;
+	}
+	if (bDayEnd && GM && GM->IsTest())
+	{
+		const AFPSCharacter* C = Cast<AFPSCharacter>(GetOwningPawn());
+		Text(TEXT("TEST COMPLETE"), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(0.45f, 1.f, 0.35f));
+		Text(FString::Printf(TEXT("%d enemies defeated   -   %d health"), GM->GetTestKilled(), C ? FMath::CeilToInt(C->GetHealth()) : 0),
+			FVector2D(W * 0.5f, H * 0.16f), 1.15f, White);
+		Column(H * 0.24f, 96.f, { { EMenuButton::NextDay, TEXT("TEST AGAIN") }, { EMenuButton::TestMode, TEXT("CHOOSE ENEMIES") },
+			{ EMenuButton::Shop, TEXT("SHOP") }, { EMenuButton::Codes, TEXT("CODES") }, { EMenuButton::Exit, TEXT("MAIN MENU") } });
+		DrawNotice(H * 0.93f);
 		return;
 	}
 	if (bDayEnd)
@@ -657,6 +721,13 @@ void AFPSHUD::DrawMenu()
 			C ? FMath::CeilToInt(C->GetHealth()) : 0, GM->GetKills()), FVector2D(W * 0.5f, H * 0.16f), 1.05f, White);
 		Column(H * 0.24f, 96.f, { { EMenuButton::NextDay, TEXT("NEXT LEVEL") }, { EMenuButton::Shop, TEXT("SHOP") }, { EMenuButton::Save, TEXT("SAVE") },
 			{ EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Codes, TEXT("CODES") }, { EMenuButton::Exit, TEXT("EXIT") } });
+		DrawNotice(H * 0.93f);
+		return;
+	}
+	if (bDead && GM && GM->IsTest())
+	{
+		Column(H * 0.42f, 96.f, { { EMenuButton::NewGame, TEXT("TRY AGAIN") }, { EMenuButton::TestMode, TEXT("CHOOSE ENEMIES") },
+			{ EMenuButton::Exit, TEXT("MAIN MENU") }, { EMenuButton::Quit, TEXT("QUIT") } });
 		DrawNotice(H * 0.93f);
 		return;
 	}
@@ -683,8 +754,20 @@ void AFPSHUD::DrawMenu()
 	Text(FString::Printf(TEXT("%s%sSURVIVAL BEST: %d kills"), Best.IsSet() ? *FString::Printf(TEXT("reached level %d"), Best.Level) : TEXT(""),
 			Best.IsSet() ? TEXT("     -     ") : TEXT(""), GM ? GM->GetSurvivalBest() : 0),
 		FVector2D(W * 0.5f, H * 0.235f), 1.f, White);
-	Column(H * 0.27f, 96.f, { { EMenuButton::NewGame, TEXT("NEW GAME") }, { EMenuButton::Survival, TEXT("SURVIVAL") }, { EMenuButton::Load, TEXT("LOAD") },
-		{ EMenuButton::Settings, TEXT("SETTINGS") }, { EMenuButton::Quit, TEXT("QUIT") } });
+	{
+		const float Top = H * 0.27f;
+		const float RowH = 96.f;
+		const float Step = (RowH + 14.f) * UIScale;
+		const FVector2D Size(620.f * UIScale, RowH * UIScale);
+		const float X0 = W * 0.5f - Size.X * 0.5f;
+		const FBox2D First(FVector2D(X0, Top), FVector2D(X0 + Size.X, Top + Size.Y));
+		AddButton(First, TEXT("NEW GAME"), EMenuButton::NewGame, 0, true);
+		NewGameRect = First;
+		SplitRow(Top + Step, RowH, EMenuButton::Survival, TEXT("SURVIVAL"), EMenuButton::TestMode, TEXT("TEST"));
+		SplitRow(Top + 2.f * Step, RowH, EMenuButton::Load, TEXT("LOAD"), EMenuButton::Info, TEXT("INFO"));
+		AddButton(FBox2D(FVector2D(X0, Top + 3.f * Step), FVector2D(X0 + Size.X, Top + 3.f * Step + Size.Y)), TEXT("SETTINGS"), EMenuButton::Settings, 0, false);
+		AddButton(FBox2D(FVector2D(X0, Top + 4.f * Step), FVector2D(X0 + Size.X, Top + 4.f * Step + Size.Y)), TEXT("QUIT"), EMenuButton::Quit, 0, false);
+	}
 	DrawNotice(H * 0.92f);
 	// How much space the game takes on the phone: red, twice the size of the newest-feature line (1.5),
 	// in the free space left of the buttons.
@@ -868,7 +951,8 @@ void AFPSHUD::DrawShop()
 			const FString Label = bHave ? FString::Printf(TEXT("REFILL %d \u20AC"), Price) : bFree ? FString::Printf(TEXT("BUY %d \u20AC"), Price) : FString(TEXT("NO SLOT"));
 			AddButton(FBox2D(P, P + FVector2D(BuyW, BuyH)), Label, EMenuButton::ShopBuy, i, false, (bHave || bFree) && GM->GetEuros() >= Price, 1.05f);
 		}
-		// The soldier (one level; he can turn on you).
+		// The soldier (one level; he can turn on you). Hidden in Test mode (only chosen enemies).
+		if (!GM->IsTest())
 		{
 			const float Y = H * 0.25f + PerColumn * Pitch;
 			Text(TEXT("SOLDIER ALLY"), FVector2D(X0 + 20.f * S, Y + BuyH * 0.32f), 1.2f, FLinearColor(0.4f, 0.7f, 1.f, 1.f), false);
@@ -880,7 +964,7 @@ void AFPSHUD::DrawShop()
 				EMenuButton::HireAlly, 0, false, !bHired && GM->GetEuros() >= AllyRules::HirePrice, 1.05f);
 		}
 		const FString Hint = !bFree ? FString(TEXT("All 4 slots are full: sell a weapon to make room"))
-			: GM->IsInStartShop() ? FString(TEXT("The shotgun and sniper rifle are free: they lie on the ground ahead of you")) : FString();
+			: (GM->IsInStartShop() && !GM->IsSurvival() && !GM->IsTest()) ? FString(TEXT("The shotgun and sniper rifle are free: they lie on the ground ahead of you")) : FString();
 		if (!Hint.IsEmpty())
 		{
 			Text(Hint, FVector2D(W * 0.5f, H * 0.228f), 0.85f, Accent);
@@ -988,6 +1072,24 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const FDayClock& Day = GM->GetDayClock();
 	const FWaveRun& Waves = GM->GetWaves();
+	if (GM->IsTest())
+	{
+		OutlinedText(TEXT("TEST"), FVector2D(W * 0.5f, 50.f * UIScale), 2.4f, FLinearColor(0.f, 0.f, 0.f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.55f));
+		const int32 Total = GM->GetTestTotal();
+		if (Total > 0)
+		{
+			Text(FString::Printf(TEXT("Killed %d / %d"), FMath::Min(GM->GetTestKilled(), Total), Total), FVector2D(W * 0.5f, 112.f * UIScale), 1.4f, White);
+		}
+		else
+		{
+			Text(TEXT("0 enemies"), FVector2D(W * 0.5f, 112.f * UIScale), 1.2f, White);
+		}
+		if (GM->GetAllKilledTime() >= 0.f)
+		{
+			Text(TEXT("ALL ENEMIES KILLED!"), FVector2D(W * 0.5f, H * 0.24f), 2.f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
+		}
+		return;
+	}
 	// "Level 1" in big black letters at the top, how many of its enemies are killed under it (no timer).
 	OutlinedText(FString::Printf(TEXT("Level %d"), Day.Day), FVector2D(W * 0.5f, 50.f * UIScale), 2.4f, FLinearColor(0.f, 0.f, 0.f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.55f));
 	if (GM->IsSurvival())
@@ -1076,7 +1178,7 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	{
 		return;
 	}
-	if (GM->IsSurvival())
+	if (GM->IsSurvival() || GM->IsTest())
 	{
 		DrawSurvivalMap(GM, C);
 		return;
@@ -1328,8 +1430,8 @@ void AFPSHUD::DrawSurvivalMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	Line(P + FVector2D(Size, 0.f), P + FVector2D(Size, Size), Edge, 2.f);
 	Line(P + FVector2D(Size, Size), P + FVector2D(0.f, Size), Edge, 2.f);
 	Line(P + FVector2D(0.f, Size), P, Edge, 2.f);
-	// The creatures blink: shown for a moment every couple of seconds.
-	if (SurvivalRules::EnemiesBlinkOn(GetWorld()->GetRealTimeSeconds()))
+	// The creatures blink in survival; in test mode they stay visible so every enemy is easy to track.
+	if (GM->IsTest() || SurvivalRules::EnemiesBlinkOn(GetWorld()->GetRealTimeSeconds()))
 	{
 		for (const AEnemyBase* E : GM->GetEnemies())
 		{
@@ -1344,4 +1446,338 @@ void AFPSHUD::DrawSurvivalMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	const FVector Look = C->GetControlRotation().Vector();
 	Line(Me, Me + FVector2D(Look.Y, -Look.X).GetSafeNormal() * 22.f * UIScale, FLinearColor(1.f, 1.f, 1.f, 1.f), 3.f);
 	Circle(Me, 8.f * UIScale, FLinearColor(0.3f, 1.f, 0.35f, 1.f), 12);
+}
+
+void AFPSHUD::DrawTestSetup()
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const float S = UIScale;
+	Text(TEXT("TEST MODE"), FVector2D(W * 0.5f, H * 0.055f), 2.4f, FLinearColor(1.f, 0.85f, 0.35f));
+	Text(FString::Printf(TEXT("Plain square map   -   Choose enemies and counts   (Total: %d)"), TestConfig.Total()),
+		FVector2D(W * 0.5f, H * 0.118f), 1.05f, White);
+
+	const float X0 = W * 0.5f - 880.f * S;
+	const float ColGap = 50.f * S;
+	const float ColW = (1760.f * S - ColGap) * 0.5f;
+	const float RowH = 104.f * S;
+	const float RowGap = 18.f * S;
+	const float BtnW = 96.f * S;
+	const float NumW = 116.f * S;
+	const float BtnGap = 6.f * S;
+	const float ControlsW = 4.f * BtnW + NumW + 4.f * BtnGap;
+
+	for (int32 i = 0; i < TestRules::NumOptions; ++i)
+	{
+		const int32 Col = i / 4;
+		const int32 Row = i % 4;
+		const float CX = X0 + Col * (ColW + ColGap);
+		const float Y = H * 0.175f + Row * (RowH + RowGap);
+		const int32 Count = TestConfig.Get(i);
+
+		FCanvasTileItem RowBg(FVector2D(CX, Y), FVector2D(ColW, RowH),
+			Count > 0 ? FLinearColor(0.22f, 0.18f, 0.06f, 0.55f) : FLinearColor(0.06f, 0.07f, 0.08f, 0.48f));
+		RowBg.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(RowBg);
+
+		Text(TestRules::Option(i).Label, FVector2D(CX + 18.f * S, Y + RowH * 0.5f - 20.f * S), 1.05f,
+			Count > 0 ? Accent : White, false);
+
+		float BX = CX + ColW - ControlsW - 8.f * S;
+		const float BY = Y + 2.f * S;
+		const float BH = RowH - 4.f * S;
+		AddButton(FBox2D(FVector2D(BX, BY), FVector2D(BX + BtnW, BY + BH)), TEXT("-10"), EMenuButton::TestMinus10, i, false, Count > 0, 1.05f);
+		BX += BtnW + BtnGap;
+		AddButton(FBox2D(FVector2D(BX, BY), FVector2D(BX + BtnW, BY + BH)), TEXT("-"), EMenuButton::TestMinus, i, false, Count > 0, 1.5f);
+		BX += BtnW + BtnGap;
+		AddButton(FBox2D(FVector2D(BX, BY), FVector2D(BX + NumW, BY + BH)), FString::FromInt(Count), EMenuButton::TestEditCount, i, Count > 0, true, 1.35f);
+		BX += NumW + BtnGap;
+		AddButton(FBox2D(FVector2D(BX, BY), FVector2D(BX + BtnW, BY + BH)), TEXT("+"), EMenuButton::TestPlus, i, false, Count < TestRules::MaxCount, 1.5f);
+		BX += BtnW + BtnGap;
+		AddButton(FBox2D(FVector2D(BX, BY), FVector2D(BX + BtnW, BY + BH)), TEXT("+10"), EMenuButton::TestPlus10, i, false, Count < TestRules::MaxCount, 1.05f);
+	}
+
+	Text(TEXT("Tap any number box to type a custom count (0 - 9999)"), FVector2D(W * 0.5f, H * 0.775f), 0.9f, FLinearColor(0.85f, 0.85f, 0.85f, 0.9f));
+
+	const float BotY = H * 0.835f;
+	const float BotH = 100.f * S;
+	const float Gap = 26.f * S;
+	const float BackW = 360.f * S, ClearW = 360.f * S, StartW = 540.f * S;
+	float BX = W * 0.5f - (BackW + ClearW + StartW + 2.f * Gap) * 0.5f;
+	AddButton(FBox2D(FVector2D(BX, BotY), FVector2D(BX + BackW, BotY + BotH)), TEXT("BACK"), EMenuButton::Back, 0, false);
+	BX += BackW + Gap;
+	AddButton(FBox2D(FVector2D(BX, BotY), FVector2D(BX + ClearW, BotY + BotH)), TEXT("CLEAR ALL"), EMenuButton::TestClear, 0, false, TestConfig.Total() > 0, 1.35f);
+	BX += ClearW + Gap;
+	const FBox2D StartRect(FVector2D(BX, BotY), FVector2D(BX + StartW, BotY + BotH));
+	AddButton(StartRect, TEXT("START"), EMenuButton::TestStart, 0, true);
+	NewGameRect = StartRect;
+	DrawNotice(H * 0.96f);
+}
+
+void AFPSHUD::DrawTestCount()
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const float S = UIScale;
+	const TestRules::FEnemyOption& Opt = TestRules::Option(TestEditIndex);
+	Text(FString::Printf(TEXT("COUNT: %s"), Opt.Label), FVector2D(W * 0.5f, H * 0.08f), 2.2f, FLinearColor(1.f, 0.85f, 0.35f));
+
+	const FVector2D FieldPos(W * 0.5f - 480.f * S, H * 0.16f), FieldSize(960.f * S, 104.f * S);
+	FCanvasTileItem Field(FieldPos, FieldSize, FLinearColor(1.f, 1.f, 1.f, 0.92f));
+	Field.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Field);
+	const bool bBlink = FMath::Fmod(float(FPlatformTime::Seconds()), 1.f) < 0.55f;
+	if (Typed.IsEmpty())
+	{
+		Text(FString::Printf(TEXT("Type count (current: %d)"), TestConfig.Get(TestEditIndex)),
+			FieldPos + FieldSize * 0.5f, 1.2f, FLinearColor(0.45f, 0.45f, 0.45f, 1.f));
+	}
+	else
+	{
+		OutlinedText(Typed + (bBlink ? TEXT("|") : TEXT(" ")), FieldPos + FieldSize * 0.5f, 1.8f,
+			FLinearColor(0.05f, 0.05f, 0.05f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.f));
+	}
+
+	const TCHAR* Rows[] = { TEXT("12345"), TEXT("67890") };
+	const float KeyW = 180.f * S, KeyH = 114.f * S, Gap = 14.f * S;
+	float Y = H * 0.31f;
+	for (int32 r = 0; r < 2; ++r)
+	{
+		float X = W * 0.5f - (5.f * KeyW + 4.f * Gap) * 0.5f;
+		for (int32 k = 0; k < 5; ++k)
+		{
+			const TCHAR Ch = Rows[r][k];
+			AddButton(FBox2D(FVector2D(X, Y), FVector2D(X + KeyW, Y + KeyH)), FString::Chr(Ch), EMenuButton::Key, int32(Ch), false, true, 1.8f);
+			X += KeyW + Gap;
+		}
+		Y += KeyH + Gap;
+	}
+	Y += 16.f * S;
+	const float ActW = 300.f * S;
+	float X = W * 0.5f - (3.f * ActW + 2.f * Gap) * 0.5f;
+	AddButton(FBox2D(FVector2D(X, Y), FVector2D(X + ActW, Y + KeyH)), TEXT("DELETE"), EMenuButton::KeyBackspace, 0, false, true, 1.35f);
+	X += ActW + Gap;
+	const FBox2D OkRect(FVector2D(X, Y), FVector2D(X + ActW, Y + KeyH));
+	AddButton(OkRect, TEXT("OK"), EMenuButton::KeyOk, 0, true, true, 1.5f);
+	NewGameRect = OkRect;
+	X += ActW + Gap;
+	AddButton(FBox2D(FVector2D(X, Y), FVector2D(X + ActW, Y + KeyH)), TEXT("BACK"), EMenuButton::Back, 0, false, true, 1.35f);
+}
+
+void AFPSHUD::DrawInfo()
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const float S = UIScale;
+	Text(TEXT("INFO"), FVector2D(W * 0.5f, H * 0.045f), 2.2f, FLinearColor(1.f, 0.85f, 0.35f));
+
+	// 3 tabs for the 3 tables.
+	const TCHAR* Tabs[] = { TEXT("WAVES"), TEXT("SURVIVAL"), TEXT("GUN DPS") };
+	for (int32 t = 0; t < 3; ++t)
+	{
+		const FVector2D P(W * 0.5f - 570.f * S + t * 390.f * S, H * 0.088f);
+		AddButton(FBox2D(P, P + FVector2D(360.f, 96.f) * S), Tabs[t], EMenuButton::InfoTab, t, int32(InfoTab) == t, true, 1.4f);
+	}
+
+	const float X0 = W * 0.5f - 860.f * S;
+	const float TableW = 1720.f * S;
+	auto DrawRowBg = [&](float Y, float RowH, const FLinearColor& Col)
+	{
+		FCanvasTileItem Tile(FVector2D(X0, Y), FVector2D(TableW, RowH), Col);
+		Tile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tile);
+	};
+	auto FmtNum = [](float V) -> FString
+	{
+		return FMath::Abs(V - FMath::RoundToFloat(V)) < 0.05f ? FString::Printf(TEXT("%d"), FMath::RoundToInt(V)) : FString::Printf(TEXT("%.1f"), V);
+	};
+	const FLinearColor HeaderBg(0.18f, 0.14f, 0.05f, 0.82f);
+	const FLinearColor EvenBg(0.06f, 0.07f, 0.08f, 0.58f);
+	const FLinearColor OddBg(0.11f, 0.12f, 0.14f, 0.58f);
+	const FLinearColor DimCell(0.65f, 0.65f, 0.65f, 0.55f);
+
+	bool bShowPaging = false;
+	bool bCanPrev = false;
+	bool bCanNext = false;
+	FString PrevLabel = TEXT("< PREV");
+	FString NextLabel = TEXT("NEXT >");
+
+	if (InfoTab == EInfoTab::Waves)
+	{
+		InfoLevel = FMath::Clamp(InfoLevel, 1, GameInfo::NumDistinctLevels);
+		// Level selector buttons: L1 .. L8+.
+		const float LBtnGap = 12.f * S;
+		const float LBtnW = (TableW - 7.f * LBtnGap) / 8.f;
+		const float LBtnY = H * 0.19f;
+		const float LBtnH = 96.f * S;
+		for (int32 L = 1; L <= GameInfo::NumDistinctLevels; ++L)
+		{
+			const float LX = X0 + (L - 1) * (LBtnW + LBtnGap);
+			const FString Lbl = L == GameInfo::NumDistinctLevels ? FString(TEXT("L8+")) : FString::Printf(TEXT("L%d"), L);
+			AddButton(FBox2D(FVector2D(LX, LBtnY), FVector2D(LX + LBtnW, LBtnY + LBtnH)), Lbl, EMenuButton::InfoLevel, L, InfoLevel == L, true, 1.3f);
+		}
+
+		const GameInfo::FLevelWaveTable Table = GameInfo::WaveTableForLevel(InfoLevel);
+		constexpr int32 PerPage = 8;
+		const int32 NumPages = FMath::Max(1, (Table.Rows.Num() + PerPage - 1) / PerPage);
+		InfoWavesPage = FMath::Clamp(InfoWavesPage, 0, NumPages - 1);
+		bShowPaging = NumPages > 1;
+		bCanPrev = InfoWavesPage > 0;
+		bCanNext = InfoWavesPage + 1 < NumPages;
+
+		const FString NoteLine = NumPages > 1
+			? FString::Printf(TEXT("%s   (Page %d/%d)"), *Table.Note, InfoWavesPage + 1, NumPages)
+			: Table.Note;
+		Text(NoteLine, FVector2D(W * 0.5f, H * 0.302f), 0.78f, White);
+
+		// Columns: WAVE, SPEAR, ARCH, FLYER, GIANT, SNAKE, BRUTE, RUN, TREE, TOTAL.
+		const float ColW[] = { 325.f, 155.f, 155.f, 155.f, 155.f, 155.f, 155.f, 155.f, 155.f, 155.f };
+		const TCHAR* Headers[] = { TEXT("WAVE"), TEXT("SPEAR"), TEXT("ARCHER"), TEXT("FLYER"), TEXT("GIANT"), TEXT("SNAKE"), TEXT("BRUTE"), TEXT("RUNNER"), TEXT("TREE"), TEXT("TOTAL") };
+		float ColCenter[10];
+		float CX = X0;
+		for (int32 c = 0; c < 10; ++c)
+		{
+			ColCenter[c] = CX + ColW[c] * S * 0.5f;
+			CX += ColW[c] * S;
+		}
+		float Y = H * 0.33f;
+		const float HeadH = 44.f * S;
+		DrawRowBg(Y, HeadH, HeaderBg);
+		for (int32 c = 0; c < 10; ++c)
+		{
+			Text(Headers[c], FVector2D(ColCenter[c], Y + HeadH * 0.5f), 0.78f, Accent);
+		}
+		Y += HeadH + 2.f * S;
+
+		auto DrawWaveRow = [&](const FString& Label, const GameInfo::FWaveInfoRow& R, float RowH, const FLinearColor& Bg, const FLinearColor& LabelCol)
+		{
+			DrawRowBg(Y, RowH, Bg);
+			const float CY = Y + RowH * 0.5f;
+			Text(Label, FVector2D(ColCenter[0], CY), 0.82f, LabelCol);
+			const int32 Vals[9] = { R.Spear, R.Archer, R.Flyer, R.Giant, R.Snake, R.Brute, R.Runner, R.Tree, R.Total };
+			for (int32 k = 0; k < 9; ++k)
+			{
+				const bool bTotal = k == 8;
+				Text(Vals[k] > 0 ? FString::FromInt(Vals[k]) : FString(TEXT("-")),
+					FVector2D(ColCenter[k + 1], CY), 0.85f, Vals[k] > 0 ? (bTotal ? Accent : FLinearColor::White) : DimCell);
+			}
+			Y += RowH + 2.f * S;
+		};
+
+		const float RowH = 50.f * S;
+		const int32 StartIdx = InfoWavesPage * PerPage;
+		const int32 EndIdx = FMath::Min(Table.Rows.Num(), StartIdx + PerPage);
+		for (int32 i = StartIdx; i < EndIdx; ++i)
+		{
+			const GameInfo::FWaveInfoRow& R = Table.Rows[i];
+			const FString Lbl = R.bBig ? FString::Printf(TEXT("Wave %d (BIG)"), R.WaveNumber) : FString::Printf(TEXT("Wave %d"), R.WaveNumber);
+			const FLinearColor Bg = R.bBig ? FLinearColor(0.28f, 0.08f, 0.06f, 0.65f) : ((i - StartIdx) % 2 == 0 ? EvenBg : OddBg);
+			const FLinearColor Col = R.bBig ? FLinearColor(1.f, 0.42f, 0.25f, 1.f) : FLinearColor::White;
+			DrawWaveRow(Lbl, R, RowH, Bg, Col);
+		}
+		Y += 4.f * S;
+		DrawWaveRow(TEXT("LEVEL TOTAL"), Table.Totals, 48.f * S, HeaderBg, Accent);
+	}
+	else if (InfoTab == EInfoTab::Survival)
+	{
+		InfoSurvivalStart = FMath::Max(1, InfoSurvivalStart);
+		bShowPaging = true;
+		bCanPrev = InfoSurvivalStart > 1;
+		bCanNext = InfoSurvivalStart < 991;
+		PrevLabel = TEXT("< -10 WAVES");
+		NextLabel = TEXT("+10 WAVES >");
+
+		Text(TEXT("6 melee spear creatures / wave   |   HP x1.1 / wave   |   DMG +1% (min +1) / wave   |   Shop every 6 waves"),
+			FVector2D(W * 0.5f, H * 0.205f), 0.8f, White);
+
+		const float ColW[] = { 240.f, 240.f, 340.f, 310.f, 310.f, 280.f };
+		const TCHAR* Headers[] = { TEXT("WAVE"), TEXT("ENEMIES"), TEXT("HEALTH"), TEXT("STAB DMG"), TEXT("BASH DMG"), TEXT("SHOP") };
+		float ColCenter[6];
+		float CX = X0;
+		for (int32 c = 0; c < 6; ++c)
+		{
+			ColCenter[c] = CX + ColW[c] * S * 0.5f;
+			CX += ColW[c] * S;
+		}
+		float Y = H * 0.24f;
+		const float HeadH = 48.f * S;
+		DrawRowBg(Y, HeadH, HeaderBg);
+		for (int32 c = 0; c < 6; ++c)
+		{
+			Text(Headers[c], FVector2D(ColCenter[c], Y + HeadH * 0.5f), 0.9f, Accent);
+		}
+		Y += HeadH + 3.f * S;
+
+		const TArray<GameInfo::FSurvivalWaveRow> Rows = GameInfo::SurvivalTable(InfoSurvivalStart, 10);
+		const float RowH = 56.f * S;
+		for (int32 i = 0; i < Rows.Num(); ++i)
+		{
+			const GameInfo::FSurvivalWaveRow& R = Rows[i];
+			const FLinearColor Bg = R.bShopAfter ? FLinearColor(0.24f, 0.2f, 0.05f, 0.65f) : (i % 2 == 0 ? EvenBg : OddBg);
+			DrawRowBg(Y, RowH, Bg);
+			const float CY = Y + RowH * 0.5f;
+			Text(FString::Printf(TEXT("Wave %d"), R.Wave), FVector2D(ColCenter[0], CY), 0.95f, R.bShopAfter ? Accent : FLinearColor::White);
+			Text(FString::FromInt(R.Enemies), FVector2D(ColCenter[1], CY), 0.95f, White);
+			Text(FString::Printf(TEXT("%d HP"), FMath::RoundToInt(R.Health)), FVector2D(ColCenter[2], CY), 0.95f, FLinearColor(0.55f, 1.f, 0.5f, 1.f));
+			Text(FmtNum(R.StabDamage), FVector2D(ColCenter[3], CY), 0.95f, FLinearColor(1.f, 0.48f, 0.38f, 1.f));
+			Text(FmtNum(R.BashDamage), FVector2D(ColCenter[4], CY), 0.95f, FLinearColor(1.f, 0.72f, 0.45f, 1.f));
+			Text(R.bShopAfter ? TEXT("SHOP AFTER") : TEXT("-"), FVector2D(ColCenter[5], CY), 0.85f, R.bShopAfter ? Accent : DimCell);
+			Y += RowH + 3.f * S;
+		}
+	}
+	else
+	{
+		InfoDpsStartLevel = FMath::Max(0, InfoDpsStartLevel);
+		constexpr int32 NumCols = 8;
+		bShowPaging = true;
+		bCanPrev = InfoDpsStartLevel > 0;
+		bCanNext = InfoDpsStartLevel < 95;
+		PrevLabel = TEXT("< -5 LV");
+		NextLabel = TEXT("+5 LV >");
+
+		Text(TEXT("Sustained DPS (with reload) when ONLY Damage is leveled up  (x1.1 per level)"),
+			FVector2D(W * 0.5f, H * 0.205f), 0.82f, White);
+
+		const float NameW = 320.f;
+		const float ValW = (1720.f - NameW) / float(NumCols);
+		float Y = H * 0.238f;
+		const float HeadH = 44.f * S;
+		DrawRowBg(Y, HeadH, HeaderBg);
+		Text(TEXT("WEAPON"), FVector2D(X0 + NameW * 0.5f * S, Y + HeadH * 0.5f), 0.85f, Accent);
+		for (int32 c = 0; c < NumCols; ++c)
+		{
+			const float CX = X0 + (NameW + (c + 0.5f) * ValW) * S;
+			Text(FString::Printf(TEXT("Lv %d"), InfoDpsStartLevel + c), FVector2D(CX, Y + HeadH * 0.5f), 0.85f, Accent);
+		}
+		Y += HeadH + 2.f * S;
+
+		const TArray<EWeapon>& Weapons = GameInfo::DpsWeapons();
+		const float RowH = 45.f * S;
+		for (int32 i = 0; i < Weapons.Num(); ++i)
+		{
+			const EWeapon Wp = Weapons[i];
+			DrawRowBg(Y, RowH, i % 2 == 0 ? EvenBg : OddBg);
+			const float CY = Y + RowH * 0.5f;
+			Text(FWeaponSpec::Get(Wp).Name, FVector2D(X0 + 18.f * S, CY - 16.f * S), 0.8f, FLinearColor::White, false);
+			for (int32 c = 0; c < NumCols; ++c)
+			{
+				const float CX = X0 + (NameW + (c + 0.5f) * ValW) * S;
+				const float Dps = GameInfo::SustainedDps(Wp, InfoDpsStartLevel + c);
+				Text(FString::Printf(TEXT("%d"), FMath::RoundToInt(Dps)), FVector2D(CX, CY), 0.82f,
+					c == 0 ? White : FLinearColor(0.75f, 0.96f, 0.72f, 1.f));
+			}
+			Y += RowH + 2.f * S;
+		}
+	}
+
+	// Bottom bar: optional PREV/NEXT + BACK.
+	const float BotY = H * 0.875f;
+	const float BotH = 96.f * S;
+	const float BackW = 460.f * S;
+	const FBox2D BackRect(FVector2D(W * 0.5f - BackW * 0.5f, BotY), FVector2D(W * 0.5f + BackW * 0.5f, BotY + BotH));
+	AddButton(BackRect, TEXT("BACK"), EMenuButton::Back, 0, true);
+	NewGameRect = BackRect;
+	if (bShowPaging)
+	{
+		const float NavW = 340.f * S;
+		AddButton(FBox2D(FVector2D(X0, BotY), FVector2D(X0 + NavW, BotY + BotH)), PrevLabel, EMenuButton::InfoPrev, 0, false, bCanPrev, 1.25f);
+		AddButton(FBox2D(FVector2D(X0 + TableW - NavW, BotY), FVector2D(X0 + TableW, BotY + BotH)), NextLabel, EMenuButton::InfoNext, 0, false, bCanNext, 1.25f);
+	}
 }

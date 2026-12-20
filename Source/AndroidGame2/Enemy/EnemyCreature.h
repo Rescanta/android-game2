@@ -331,8 +331,8 @@ private:
 	float BodyScale = 1.f;
 	float GiantSpeed = FGiantBrain::Speed;
 	float GiantMetres = 0.f;
-	/** Giants roar (heard across the map) the first time they see the player. */
-	bool bRoared = false;
+	/** Giants roar on first sight, when hurt past thresholds, and periodically while alive. */
+	FGiantRoar GiantRoar;
 	/** Flyer: time spent stuck against something (trees, the house) while trying to fly on; it then climbs over. */
 	float FlyerBlocked = 0.f;
 	EEnemyVariant Variant = EEnemyVariant::Normal;

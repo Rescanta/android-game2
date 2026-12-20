@@ -47,6 +47,12 @@ void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 	// "?NewGame" (used when restarting after death) skips the menu.
 	bAutoStart = UGameplayStatics::HasOption(Options, TEXT("NewGame"));
 	bSurvival = UGameplayStatics::HasOption(Options, TEXT("Survival"));
+	bTest = UGameplayStatics::HasOption(Options, TEXT("Test"));
+	if (bTest)
+	{
+		bSurvival = false;
+		TestConfig = TestRules::FTestConfig::FromOptionString(UGameplayStatics::ParseOption(Options, TEXT("TestCounts")));
+	}
 	// "?Load=N": LOAD chosen from the death / main menu; the save is applied once the game has started.
 	if (UGameplayStatics::HasOption(Options, TEXT("Load")))
 	{
@@ -167,10 +173,31 @@ void ALakeGameMode::StartSurvival()
 	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, TEXT("NewGame?Survival"));
 }
 
+void ALakeGameMode::StartTest(const TestRules::FTestConfig& Config)
+{
+	if (bTest && MatchState != ELakeMatchState::Dead && MatchState != ELakeMatchState::Menu)
+	{
+		// Already on the plain square: swap enemies immediately and keep bought weapons.
+		TestConfig = Config;
+		Kills = 0;
+		TestKilled = 0;
+		GoToDay(1);
+		return;
+	}
+	UGameplayStatics::SetGamePaused(this, false);
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true,
+		FString::Printf(TEXT("NewGame?Test?TestCounts=%s"), *Config.ToOptionString()));
+}
+
 void ALakeGameMode::StartNewGame(bool bStartShop)
 {
 	if (MatchState == ELakeMatchState::Dead)
 	{
+		if (bTest)
+		{
+			StartTest(TestConfig);
+			return;
+		}
 		// Clean slate: reload the map and skip the menu (the same mode again).
 		UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, bSurvival ? TEXT("NewGame?Survival") : TEXT("NewGame"));
 		return;
@@ -181,11 +208,12 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	}
 	MatchState = ELakeMatchState::Playing;
 	Kills = 0;
-	Euros = bSurvival ? SurvivalRules::StartingEuros : Shop::StartingEuros;
+	TestKilled = 0;
+	Euros = bTest ? TestRules::StartingEuros : bSurvival ? SurvivalRules::StartingEuros : Shop::StartingEuros;
 	Score = 0;
 	bNewHighscore = false;
 	bAllyHired = false;
-	if (!bSurvival)
+	if (!bSurvival && !bTest)
 	{
 		SpawnPickups();
 	}
@@ -217,11 +245,11 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 			}
 		}
 	}
-	else if (!ALakeShotDirector::IsRequested() && !bSurvival)
+	else if (!ALakeShotDirector::IsRequested() && !bSurvival && !bTest)
 	{
 		BeginBriefing();
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("New game%s"), bSurvival ? TEXT(" (survival)") : TEXT(""));
+	UE_LOG(LogLakeGame, Log, TEXT("New game%s"), bTest ? TEXT(" (test)") : bSurvival ? TEXT(" (survival)") : TEXT(""));
 }
 
 void ALakeGameMode::LeaveStartShop()
@@ -232,14 +260,14 @@ void ALakeGameMode::LeaveStartShop()
 	}
 	bInStartShop = false;
 	bPaused = false;
-	if (bAllyHired)
+	if (bAllyHired && !bTest)
 	{
 		bAllyHired = false;
 		SpawnAlly();
 	}
-	if (bSurvival)
+	if (bSurvival || bTest)
 	{
-		// No briefing in survival: straight into the first group.
+		// No briefing in survival or test: straight into the arena.
 		MatchState = ELakeMatchState::Playing;
 		UGameplayStatics::SetGamePaused(this, false);
 		SetMenuModeAll(false);
@@ -290,6 +318,41 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 {
 	DayClock.StartDay(Day);
 	AllKilledTime = -1.f;
+	if (bTest)
+	{
+		// Plain square arena: ONLY the chosen enemies, zero allies / snakes / pickups.
+		SpawnQueue.Reset();
+		TestSpawnQueue.Reset();
+		TestSpawnDelay = 0.f;
+		TestKilled = 0;
+		UpdateSun();
+		if (IsValid(Ally))
+		{
+			Ally->Destroy();
+		}
+		Ally = nullptr;
+		if (IsValid(Fighter))
+		{
+			Fighter->Destroy();
+		}
+		Fighter = nullptr;
+		SetGunner(false);
+		const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+		const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+		const FVector Origin = Lake ? Lake->GetActorLocation() : FVector::ZeroVector;
+		const FVector2D PlayerXY = Player ? FVector2D(Player->GetActorLocation() - Origin) / 100.f : FVector2D::ZeroVector;
+		const float Yaw = Lake ? Lake->GetTerrain().PlayerSpawnYawDegrees() : 0.f;
+		TestSpawnQueue = TestRules::BuildSpawns(TestConfig, PlayerXY, Yaw, Rng);
+		// Spawn up to 8 right away so small tests appear on frame 1; larger counts stream in smoothly.
+		const int32 Immediate = FMath::Min(8, TestSpawnQueue.Num());
+		for (int32 i = 0; i < Immediate; ++i)
+		{
+			SpawnTestEnemy(TestSpawnQueue[0]);
+			TestSpawnQueue.RemoveAt(0);
+		}
+		UE_LOG(LogLakeGame, Log, TEXT("Test mode: %d chosen enemies (%d spawned, %d queued)"), TestConfig.Total(), GetAliveEnemies(), TestSpawnQueue.Num());
+		return;
+	}
 	if (bSurvival)
 	{
 		// No plan of waves, allies, snakes or lake: one group of 6 for this level.
@@ -364,7 +427,7 @@ void ALakeGameMode::SpawnAlly()
 
 Shop::EResult ALakeGameMode::HireAlly()
 {
-	if (bAllyHired)
+	if (bAllyHired || bTest)
 	{
 		return Shop::EResult::NotAvailable;
 	}
@@ -414,8 +477,8 @@ void ALakeGameMode::UpdateSun()
 {
 	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 	{
-		// Stays put all level (only changes with the level); survival is always at noon (the fog hides the sky anyway).
-		Lake->SetSunStage(bSurvival ? 0 : DayRules::StageForLevel(DayClock.Day));
+		// Stays put all level (only changes with the level); survival and test are always at noon.
+		Lake->SetSunStage((bSurvival || bTest) ? 0 : DayRules::StageForLevel(DayClock.Day));
 	}
 }
 
@@ -484,8 +547,8 @@ void ALakeGameMode::EndDay()
 
 void ALakeGameMode::RecordScore()
 {
-	// Survival has its own highscore (kills, OfferSurvivalBest).
-	if (bSurvival || MatchState == ELakeMatchState::Menu || !Highscore.Offer(Score, DayClock.Day))
+	// Survival has its own highscore (kills, OfferSurvivalBest); test mode does not record highscores.
+	if (bSurvival || bTest || MatchState == ELakeMatchState::Menu || !Highscore.Offer(Score, DayClock.Day))
 	{
 		return;
 	}
@@ -503,6 +566,13 @@ void ALakeGameMode::NextDay()
 {
 	if (MatchState != ELakeMatchState::DayEnd)
 	{
+		return;
+	}
+	if (bTest)
+	{
+		Kills = 0;
+		TestKilled = 0;
+		GoToDay(1);
 		return;
 	}
 	GoToDay(DayClock.Day + 1);
@@ -589,7 +659,7 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 {
 	const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate();
-	if (!Player || !Saves || MatchState == ELakeMatchState::Menu || MatchState == ELakeMatchState::Dead)
+	if (bTest || !Player || !Saves || MatchState == ELakeMatchState::Menu || MatchState == ELakeMatchState::Dead)
 	{
 		return false;
 	}
@@ -616,7 +686,7 @@ bool ALakeGameMode::LoadGame(int32 Index)
 	{
 		return false;
 	}
-	if (MatchState == ELakeMatchState::Dead || Saves[Index].bSurvival != bSurvival)
+	if (MatchState == ELakeMatchState::Dead || bTest || Saves[Index].bSurvival != bSurvival)
 	{
 		// Clean slate (or the other mode's map): reload the map, then load (InitGame picks the options up).
 		UGameplayStatics::SetGamePaused(this, false);
@@ -865,6 +935,11 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	if (bTest)
+	{
+		TickTest(DeltaSeconds);
+		return;
+	}
 	if (bSurvival)
 	{
 		TickSurvival(DeltaSeconds);
@@ -999,6 +1074,10 @@ void ALakeGameMode::SpawnPickups()
 void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 {
 	++Kills;
+	if (bTest)
+	{
+		++TestKilled;
+	}
 	Euros += Rewards::EurosPerKill;
 	Score += Rewards::EurosPerKill;
 	if (Enemy && Enemy->bCountsForLevel)
@@ -1108,4 +1187,93 @@ void ALakeGameMode::OfferSurvivalBest()
 		Saves->Write();
 	}
 	UE_LOG(LogLakeGame, Log, TEXT("New survival highscore: %d kills"), SurvivalBest);
+}
+
+// ------------------------------------------------------------------ test mode
+
+AEnemyBase* ALakeGameMode::SpawnTestEnemy(const TestRules::FTestSpawn& Spawn)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Lake || !Player)
+	{
+		return nullptr;
+	}
+	const FVector Origin = Lake->GetActorLocation();
+	FVector Location(Origin.X + Spawn.XY.X * 100.f, Origin.Y + Spawn.XY.Y * 100.f, Lake->GetGroundZ(FVector2D(Origin) + Spawn.XY * 100.f));
+	const FRotator Facing = (Player->GetActorLocation() - Location).GetSafeNormal2D().Rotation();
+	const ESpawnActorCollisionHandlingMethod Handling = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	AEnemyBase* Enemy = nullptr;
+	if (Spawn.Kind == EEnemyKind::Snake)
+	{
+		ASnakeEnemy* Snake = GetWorld()->SpawnActorDeferred<ASnakeEnemy>(ASnakeEnemy::StaticClass(), FTransform(Facing, Location), nullptr, nullptr, Handling);
+		if (Snake)
+		{
+			Snake->SetLength(SpawnRules::RandomSnakeLength(Rng));
+		}
+		Enemy = Snake;
+	}
+	else if (Spawn.Kind == EEnemyKind::Tree)
+	{
+		Enemy = GetWorld()->SpawnActorDeferred<ATreeEnemy>(ATreeEnemy::StaticClass(), FTransform(Facing, Location), nullptr, nullptr, Handling);
+	}
+	else
+	{
+		AEnemyCreature* Creature = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Facing, Location), nullptr, nullptr, Handling);
+		if (Creature)
+		{
+			Creature->SetKind(Spawn.Kind, SpawnRules::RandomGiantHeight(Rng));
+			Creature->SetVariant(Spawn.Variant);
+			if (Spawn.Kind == EEnemyKind::Flyer)
+			{
+				Creature->SetFlyerStyle(Spawn.FlyHeightMetres > 0.f ? Spawn.FlyHeightMetres : SpawnRules::RandomFlyHeight(Rng), Spawn.bFlyerClimbsBack);
+			}
+		}
+		Enemy = Creature;
+	}
+	if (!Enemy)
+	{
+		return nullptr;
+	}
+	Enemy->bCountsForLevel = true;
+	Location.Z += Enemy->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 30.f
+		+ (Spawn.Kind == EEnemyKind::Flyer ? Cast<AEnemyCreature>(Enemy)->GetFlyerBrain().FlyHeightCm : 0.f);
+	Enemy->FinishSpawning(FTransform(Facing, Location));
+	Enemies.Add(Enemy);
+	return Enemy;
+}
+
+void ALakeGameMode::TickTest(float DeltaSeconds)
+{
+	if (TestSpawnQueue.Num() > 0)
+	{
+		TestSpawnDelay -= DeltaSeconds;
+		if (TestSpawnDelay <= 0.f)
+		{
+			const int32 Batch = FMath::Min(4, TestSpawnQueue.Num());
+			for (int32 i = 0; i < Batch; ++i)
+			{
+				SpawnTestEnemy(TestSpawnQueue[0]);
+				TestSpawnQueue.RemoveAt(0);
+			}
+			TestSpawnDelay = 0.05f;
+		}
+	}
+	if (TestConfig.Total() == 0)
+	{
+		// Empty sandbox: never auto-ends.
+		return;
+	}
+	if (TestSpawnQueue.Num() == 0 && GetAliveEnemies() == 0)
+	{
+		AllKilledTime = AllKilledTime < 0.f ? 0.f : AllKilledTime + DeltaSeconds;
+		if (AllKilledTime > 2.5f)
+		{
+			EndDay();
+		}
+	}
+	else
+	{
+		AllKilledTime = -1.f;
+	}
 }

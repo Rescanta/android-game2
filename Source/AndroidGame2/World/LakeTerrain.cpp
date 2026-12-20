@@ -287,3 +287,11 @@ FLakeTerrain FLakeTerrain::MakeArena(float HalfMetres)
 	T.HalfX = T.HalfY = HalfMetres + 30.f;
 	return T;
 }
+
+FLakeTerrain FLakeTerrain::MakePlainArena(float HalfMetres)
+{
+	FLakeTerrain T = MakeArena(HalfMetres);
+	T.bPlainArena = true;
+	T.HalfX = T.HalfY = HalfMetres;
+	return T;
+}

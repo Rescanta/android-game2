@@ -73,6 +73,26 @@ struct ANDROIDGAME2_API FGiantBrain
 };
 
 /**
+ * Giant roaring schedule (plain C++, unit tested): roars immediately on first sight of the player, then again when
+ * health drops past enraged thresholds (65% and 30%) and periodically (every 10-18 s) for as long as the fight lasts,
+ * keeping at least MinGap seconds between roars so they never overlap.
+ */
+struct ANDROIDGAME2_API FGiantRoar
+{
+	static constexpr float MinInterval = 10.f;
+	static constexpr float MaxInterval = 18.f;
+	static constexpr float MinGap = 4.5f;
+	static constexpr float EnrageThresholds[2] = { 0.65f, 0.30f };
+
+	bool bSpotted = false;
+	float SinceLast = 1e6f;
+	float NextInterval = 14.f;
+	uint8 EnrageMask = 0;
+
+	bool Tick(float DeltaSeconds, bool bLineOfSight, float HealthFraction, float RandomUnit01);
+};
+
+/**
  * Winged creature: flies towards the player at its own height above the ground (straight over the lake too),
  * then swoops down and slashes with its claws. Climbers (bClimbsBack: the highest and lowest of each group of 3) climb back up after each swoop;
  * the others stay down and keep swooping at the player (they only climb again if the player gets away).

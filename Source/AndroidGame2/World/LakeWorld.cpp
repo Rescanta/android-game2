@@ -1,5 +1,6 @@
 #include "World/LakeWorld.h"
 #include "Game/SurvivalRules.h"
+#include "Game/TestRules.h"
 #include "World/GrassRing.h"
 #include "World/TreeImpostors.h"
 
@@ -149,8 +150,13 @@ void ALakeWorld::PostInitializeComponents()
 	// Build before players spawn so the ground has collision when the pawn appears.
 	if (World && World->IsGameWorld() && !bBuilt)
 	{
+		// TEST ("?Test" on the map URL): a totally plain flat square floor (no grass, no fog, nothing else).
 		// SURVIVAL ("?Survival" on the map URL): the same actor builds the flat square field in fog instead.
-		if (World->URL.HasOption(TEXT("Survival")))
+		if (World->URL.HasOption(TEXT("Test")))
+		{
+			Terrain = FLakeTerrain::MakePlainArena(TestRules::ArenaHalfMetres);
+		}
+		else if (World->URL.HasOption(TEXT("Survival")))
 		{
 			Terrain = FLakeTerrain::MakeArena(SurvivalRules::ArenaHalfMetres);
 		}
@@ -500,6 +506,20 @@ void ALakeWorld::Build()
 	ShadowCasters.Reset();
 	ShadowTextures.Reset();
 	LoadAssets();
+	if (Terrain.bPlainArena)
+	{
+		BuildPlainArena();
+		BuildSky();
+		bBuilt = true;
+		if (CurrentStage != INDEX_NONE)
+		{
+			const int32 Stage = CurrentStage;
+			CurrentStage = INDEX_NONE;
+			SetSunStage(Stage);
+		}
+		UE_LOG(LogLakeWorld, Log, TEXT("Plain test square built in %.2fs"), FPlatformTime::Seconds() - Start);
+		return;
+	}
 	if (Terrain.bArena)
 	{
 		BuildTerrain();
@@ -1325,6 +1345,10 @@ void ALakeWorld::BuildForest()
 
 bool ALakeWorld::IsGrassSpot(const FVector2D& P) const
 {
+	if (Terrain.bPlainArena)
+	{
+		return false; // no grass on the plain test square
+	}
 	if (Terrain.bArena)
 	{
 		return Terrain.DistanceInsideBoundary(P.X, P.Y) > -2.f; // grass everywhere on the field
@@ -1773,9 +1797,58 @@ void ALakeWorld::BuildArena()
 	UpdateArenaFog(GetActorLocation());
 }
 
+void ALakeWorld::BuildPlainArena()
+{
+	const float Half = Terrain.ArenaHalf;
+	if (CubeMesh)
+	{
+		// One totally plain flat square floor: top surface sits at ArenaGround * M (50 cm).
+		UStaticMeshComponent* Floor = NewObject<UStaticMeshComponent>(this, TEXT("PlainFloor"), RF_Transient);
+		Floor->SetupAttachment(Root);
+		Floor->SetStaticMesh(CubeMesh);
+		Floor->SetMobility(EComponentMobility::Static);
+		Floor->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+		Floor->SetCastShadow(false);
+		Floor->SetRelativeLocation(FVector(0.f, 0.f, (FLakeTerrain::ArenaGround - 0.5f) * M));
+		Floor->SetRelativeScale3D(FVector(Half * 2.f, Half * 2.f, 1.f));
+		if (MatConcrete)
+		{
+			Floor->SetMaterial(0, MatConcrete);
+		}
+		Floor->RegisterComponent();
+		Generated.Add(Floor);
+
+		// Invisible walls right at the square's edges so nothing walks off.
+		UInstancedStaticMeshComponent* Wall = NewObject<UInstancedStaticMeshComponent>(this, TEXT("ArenaBoundary"), RF_Transient);
+		Wall->SetupAttachment(Root);
+		Wall->SetStaticMesh(CubeMesh);
+		Wall->SetMobility(EComponentMobility::Static);
+		Wall->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+		Wall->SetVisibility(false);
+		Wall->SetHiddenInGame(true);
+		Wall->SetCastShadow(false);
+		Wall->RegisterComponent();
+		Generated.Add(Wall);
+		const float Len = (Half * 2.f + 4.f) * M / 100.f;
+		for (int32 Side = 0; Side < 4; ++Side)
+		{
+			const float Yaw = Side * 90.f;
+			const FVector2D Out(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw)));
+			const FVector Center = GroundPoint(Out * (Half + 0.5f), 15.f);
+			Wall->AddInstance(FTransform(YawQuat(Yaw + 90.f), Center, FVector(Len, 1.f, 40.f)));
+		}
+	}
+	if (UExponentialHeightFogComponent* Fog = FindComponentByClass<UExponentialHeightFogComponent>())
+	{
+		Fog->SetFogDensity(0.f);
+		Fog->SetVisibility(false);
+		Fog->MarkRenderStateDirty();
+	}
+}
+
 void ALakeWorld::UpdateArenaFog(const FVector& ViewLocation)
 {
-	if (!Terrain.bArena)
+	if (!Terrain.bArena || Terrain.bPlainArena)
 	{
 		return;
 	}

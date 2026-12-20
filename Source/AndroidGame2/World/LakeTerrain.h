@@ -22,9 +22,12 @@ struct ANDROIDGAME2_API FLakeTerrain
 	 * The map functions answer for it: flat ground at ArenaGround, walkable inside the square, spawn in the middle.
 	 */
 	bool bArena = false;
+	/** TEST mode: a totally plain flat square floor (no grass, no fog, no props at all). */
+	bool bPlainArena = false;
 	float ArenaHalf = 60.f;
 	static constexpr float ArenaGround = 0.5f;
 	static FLakeTerrain MakeArena(float HalfMetres);
+	static FLakeTerrain MakePlainArena(float HalfMetres);
 
 	/** Half extents of the generated terrain rectangle. */
 	// Shrunk by as much as the lake, so the grass ring, forest and hills around it keep their widths.

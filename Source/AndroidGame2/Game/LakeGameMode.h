@@ -8,6 +8,7 @@
 #include "Game/LevelPlan.h"
 #include "Game/Shop.h"
 #include "Game/Rewards.h"
+#include "Game/TestRules.h"
 #include "LakeGameMode.generated.h"
 
 class AEnemyBase;
@@ -49,8 +50,15 @@ public:
 	void StartNewGame(bool bStartShop = true);
 	/** SURVIVAL (main menu): the map reloads as the flat field in fog ("?Survival") and a survival game starts. */
 	void StartSurvival();
+	/** TEST (main menu): plain square arena with ONLY the chosen enemies and counts. */
+	void StartTest(const TestRules::FTestConfig& Config);
 	/** This is a survival game (waves of 6 melee spear creatures, shop every 6 levels, highscore = kills). */
 	bool IsSurvival() const { return bSurvival; }
+	/** This is a Test sandbox (plain square arena with only the chosen enemies). */
+	bool IsTest() const { return bTest; }
+	const TestRules::FTestConfig& GetTestConfig() const { return TestConfig; }
+	int32 GetTestTotal() const { return TestConfig.Total(); }
+	int32 GetTestKilled() const { return TestKilled; }
 	/** Most creatures killed in one survival game (kept with the saves). */
 	int32 GetSurvivalBest() const { return SurvivalBest; }
 	/** Survival: the last wave is dead and the next one (or the shop) comes in a moment. */
@@ -155,6 +163,9 @@ private:
 	void TickSurvival(float DeltaSeconds);
 	/** Survival: records the kills as the best if they beat it. */
 	void OfferSurvivalBest();
+	/** Test: spawns one chosen enemy at its plain-square spot (no passengers, no extras). */
+	AEnemyBase* SpawnTestEnemy(const TestRules::FTestSpawn& Spawn);
+	void TickTest(float DeltaSeconds);
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AEnemyBase>> Enemies;
@@ -175,6 +186,11 @@ private:
 	ELakeMatchState MatchState = ELakeMatchState::Menu;
 	bool bAutoStart = false;
 	bool bSurvival = false;
+	bool bTest = false;
+	TestRules::FTestConfig TestConfig;
+	TArray<TestRules::FTestSpawn> TestSpawnQueue;
+	float TestSpawnDelay = 0.f;
+	int32 TestKilled = 0;
 	int32 SurvivalBest = 0;
 	int32 Kills = 0;
 	int32 Euros = 0;

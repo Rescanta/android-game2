@@ -78,6 +78,8 @@ public:
 
 	/** SURVIVAL: the flat square field in fog (FLakeTerrain::bArena) instead of the lake. */
 	bool IsArena() const { return Terrain.bArena; }
+	/** TEST: totally plain flat square floor (no grass, no fog, nothing else at all). */
+	bool IsPlainArena() const { return Terrain.bPlainArena; }
 	/** SURVIVAL: the fog for a viewer there (thinnest in the middle of the field, SurvivalRules::VisibleMetres). */
 	void UpdateArenaFog(const FVector& ViewLocation);
 	/** The colour of the survival fog. */
@@ -141,6 +143,8 @@ private:
 	void BuildSky();
 	/** SURVIVAL: invisible walls round the square field, the fog and a dome for it to cover. */
 	void BuildArena();
+	/** TEST: totally plain flat square floor with invisible walls at its edge, no fog or grass. */
+	void BuildPlainArena();
 
 	/** World-space (cm) point on the ground at a metre-space XY. */
 	FVector GroundPoint(const FVector2D& MetresXY, float ZOffsetMetres = 0.f) const;

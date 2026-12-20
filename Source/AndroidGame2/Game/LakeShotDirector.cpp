@@ -59,6 +59,21 @@ void ALakeShotDirector::Setup()
 	const FLakeTerrain& T = Lake->GetTerrain();
 	const FVector O = Lake->GetActorLocation();
 	auto W = [&](const FVector2D& XY, float ZAboveGround) { return FVector(O.X + XY.X * 100.f, O.Y + XY.Y * 100.f, Lake->GetGroundZ(FVector2D(O) + XY * 100.f) + ZAboveGround * 100.f); };
+	if (Lake->IsPlainArena())
+	{
+		// TEST plain square (map URL "?Test?TestCounts=..."): verify the square is totally plain and chosen enemies spawn.
+		FActorSpawnParameters SP;
+		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const FTransform Start = Lake->GetPlayerSpawnTransform();
+		Camera = GetWorld()->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), Start, SP);
+		Camera->GetCameraComponent()->bConstrainAspectRatio = false;
+		Camera->GetCameraComponent()->SetFieldOfView(80.f);
+		FShot Hud{ TEXT("44_test_plain"), Start };
+		Hud.HudMode = 2;
+		Hud.Delay = 1.5f;
+		Shots.Add(Hud);
+		return;
+	}
 	if (Lake->IsArena())
 	{
 		// SURVIVAL field (map URL "?Survival"): the fog from the middle and from near the edge with a creature 8 m and
@@ -230,8 +245,8 @@ void ALakeShotDirector::Setup()
 		Shots.Add(C4);
 	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
-		TEXT("19f_shop_buy"), TEXT("19g_load") };
-	for (int32 Screen = 1; Screen <= 8; ++Screen)
+		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps") };
+	for (int32 Screen = 1; Screen <= 12; ++Screen)
 	{
 		FShot M{ MenuNames[Screen - 1], Spawn };
 		M.HudMode = 2;
@@ -424,6 +439,35 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		if (Shot.MenuScreen > 0 && GM && HUD)
 		{
 			const int32 M = Shot.MenuScreen;
+			if (M >= 9)
+			{
+				if (GM->GetMatchState() == ELakeMatchState::Menu)
+				{
+					// Already on the main menu (if filtered via -shots).
+				}
+				else if (!GM->IsPaused())
+				{
+					GM->SetPaused(true);
+				}
+				if (M == 9)
+				{
+					HUD->TestConfig.Clear();
+					HUD->TestConfig.Set(0, 5);
+					HUD->TestConfig.Set(3, 2);
+					HUD->TestConfig.Set(5, 1);
+					HUD->SetScreen(EMenuScreen::TestSetup);
+				}
+				else
+				{
+					HUD->InfoTab = M == 10 ? EInfoTab::Waves : M == 11 ? EInfoTab::Survival : EInfoTab::GunDps;
+					HUD->InfoLevel = 2;
+					HUD->InfoWavesPage = 0;
+					HUD->InfoSurvivalStart = 1;
+					HUD->InfoDpsStartLevel = 0;
+					HUD->SetScreen(EMenuScreen::Info);
+				}
+				return;
+			}
 			if (M <= 4)
 			{
 				if (!GM->IsPaused())
