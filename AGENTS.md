@@ -241,7 +241,7 @@ Thread branches are never pushed (a global hook refuses `t3code/*`); only `dev` 
 - `tools/ship.sh [--no-phone]`, `tools/worktree-setup.sh`, `tools/cleanup-worktrees.sh [--dry-run]`,
   `tools/install-cleanup-timer.sh` – parallel-thread workflow (see Workflow)
 - `tools/phone-wifi-watch.sh` (systemd user timer every 30 s, installed by `tools/install-phone-wifi-timer.sh`):
-  whenever the phone is plugged in over USB, switches ADB over Wi-Fi on (`adb tcpip 5555`, IP saved in
+  (runs a copy in `~/.local/share/android-game2/`, so it works whatever branch is checked out) whenever the phone is plugged in over USB, switches ADB over Wi-Fi on (`adb tcpip 5555`, IP saved in
   `Saved/phone-wifi-ip`) so everything works without the cable until the phone reboots; skips while an install holds
   `Saved/.phone.lock`
 - `tools/phone-logs.sh` – follow `UE` logcat output; `tools/phone-screenshot.sh OUT.png` (only when asked)

@@ -6,6 +6,10 @@ DIR="$(cd "$(dirname "$0")/.." && pwd)"
 MAIN_DIR="$(dirname "$(git -C "$DIR" rev-parse --path-format=absolute --git-common-dir)")"
 UNIT="$HOME/.config/systemd/user"
 mkdir -p "$UNIT"
+# A copy outside the repo, so the timer keeps working whatever branch / worktree is checked out.
+BIN="$HOME/.local/share/android-game2"
+mkdir -p "$BIN"
+install -m 755 "$DIR/tools/phone-wifi-watch.sh" "$BIN/phone-wifi-watch.sh"
 cat >"$UNIT/android-game2-phone-wifi.service" <<UNIT
 [Unit]
 Description=Switch the phone to ADB over Wi-Fi when it is plugged in over USB
@@ -13,7 +17,8 @@ Description=Switch the phone to ADB over Wi-Fi when it is plugged in over USB
 [Service]
 Type=oneshot
 Environment=PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=$MAIN_DIR/tools/phone-wifi-watch.sh
+Environment=MAIN_DIR=$MAIN_DIR
+ExecStart=$BIN/phone-wifi-watch.sh
 UNIT
 cat >"$UNIT/android-game2-phone-wifi.timer" <<UNIT
 [Unit]
