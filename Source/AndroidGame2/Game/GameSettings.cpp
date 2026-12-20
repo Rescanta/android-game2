@@ -15,11 +15,45 @@ void FGameSettings::SetSensitivityFromSlider(float T)
 	Clamp();
 }
 
+const TCHAR* FGameSettings::GrassLabel(EGrassQuality Quality)
+{
+	switch (Quality)
+	{
+	case EGrassQuality::Off: return TEXT("OFF");
+	case EGrassQuality::Low: return TEXT("LOW");
+	case EGrassQuality::Medium: return TEXT("MEDIUM");
+	default: return TEXT("HIGH");
+	}
+}
+
+float FGameSettings::GrassDensityScale(EGrassQuality Quality)
+{
+	switch (Quality)
+	{
+	case EGrassQuality::Off: return 0.f;
+	case EGrassQuality::Low: return 0.25f;
+	case EGrassQuality::Medium: return 0.5f;
+	default: return 1.f;
+	}
+}
+
+float FGameSettings::FarGrassDensityScale(EGrassQuality Quality)
+{
+	switch (Quality)
+	{
+	case EGrassQuality::Off:
+	case EGrassQuality::Low: return 0.f;
+	case EGrassQuality::Medium: return 0.5f;
+	default: return 1.f;
+	}
+}
+
 void FGameSettings::Clamp()
 {
 	SoundVolume = FMath::Clamp(SoundVolume, 0.f, 1.f);
 	MusicVolume = FMath::Clamp(MusicVolume, 0.f, 1.f);
 	Sensitivity = FMath::Clamp(Sensitivity, MinSensitivity, MaxSensitivity);
+	Grass = EGrassQuality(FMath::Clamp(int32(Grass), 0, int32(EGrassQuality::Count) - 1));
 }
 
 FGameSettings& FGameSettings::Get()
@@ -46,6 +80,11 @@ void FGameSettings::Load()
 	GConfig->GetFloat(Section, TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("bAutoFire"), bAutoFire, GGameUserSettingsIni);
+	int32 GrassInt = int32(Grass);
+	if (GConfig->GetInt(Section, TEXT("Grass"), GrassInt, GGameUserSettingsIni))
+	{
+		Grass = EGrassQuality(GrassInt);
+	}
 	Clamp();
 }
 
@@ -61,5 +100,6 @@ void FGameSettings::Save() const
 	GConfig->SetFloat(Section, TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("bAutoFire"), bAutoFire, GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("Grass"), int32(Grass), GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }

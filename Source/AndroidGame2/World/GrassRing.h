@@ -144,6 +144,9 @@ public:
 	void Refresh(const FVector& Center, bool bForce = false, const FVector& SkipNear = FVector::ZeroVector, float SkipRadiusM = 0.f);
 	/** Remove every clump (the sniper's patch while the rifle isn't in hand). */
 	void Clear();
+	/** Scale density in [0..1] (0 = grass off); updates the visible instances immediately. */
+	void SetDensityScale(float InScale);
+	float GetDensityScale() const { return DensityScale; }
 	int32 GetVisibleCount() const { return Visible; }
 	const FGrassPatchSpec& GetSpec() const { return Spec; }
 	EGrassPatchMode GetMode() const { return Mode; }
@@ -168,6 +171,8 @@ private:
 	TMap<FIntPoint, TArray<FGrassCandidate>> Cache;
 	FVector LastCenter = FVector::ZeroVector;
 	FVector LastSkip = FVector::ZeroVector;
+	float LastSkipRadiusM = 0.f;
+	float DensityScale = 1.f;
 	bool bHasCenter = false;
 	int32 Visible = 0;
 	TArray<TArray<FTransform>> Scratch;

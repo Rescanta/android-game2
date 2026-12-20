@@ -149,10 +149,39 @@ void UGrassRingComponent::Clear()
 	Visible = 0;
 }
 
+void UGrassRingComponent::SetDensityScale(float InScale)
+{
+	const float Clamped = FMath::Clamp(InScale, 0.f, 1.f);
+	if (FMath::IsNearlyEqual(DensityScale, Clamped))
+	{
+		return;
+	}
+	DensityScale = Clamped;
+	if (DensityScale <= 0.f)
+	{
+		const bool bHadCenter = bHasCenter;
+		Clear();
+		bHasCenter = bHadCenter; // remember the last centre so turning grass back on restores it immediately
+	}
+	else if (bHasCenter)
+	{
+		Refresh(LastCenter, true, LastSkip, LastSkipRadiusM);
+	}
+}
+
 void UGrassRingComponent::Refresh(const FVector& Center, bool bForce, const FVector& SkipNear, float SkipRadiusM)
 {
 	if (Layers.Num() == 0)
 	{
+		return;
+	}
+	if (DensityScale <= 0.f)
+	{
+		Clear();
+		LastCenter = Center;
+		LastSkip = SkipNear;
+		LastSkipRadiusM = SkipRadiusM;
+		bHasCenter = true;
 		return;
 	}
 	const float Move = Spec.RebuildMoveM * 100.f;
@@ -164,6 +193,7 @@ void UGrassRingComponent::Refresh(const FVector& Center, bool bForce, const FVec
 	bHasCenter = true;
 	LastCenter = Center;
 	LastSkip = SkipNear;
+	LastSkipRadiusM = SkipRadiusM;
 	for (TArray<FTransform>& T : Scratch)
 	{
 		T.Reset();
@@ -183,7 +213,7 @@ void UGrassRingComponent::Refresh(const FVector& Center, bool bForce, const FVec
 			{
 				const FVector2D P(G.Location.X / 100.f, G.Location.Y / 100.f);
 				const float Dist = FVector2D::Distance(C, P);
-				if (G.Keep >= Spec.KeepChance(Dist) || G.Variant >= Scratch.Num())
+				if (G.Keep >= Spec.KeepChance(Dist) * DensityScale || G.Variant >= Scratch.Num())
 				{
 					continue;
 				}
@@ -214,6 +244,10 @@ void UGrassRingComponent::Refresh(const FVector& Center, bool bForce, const FVec
 void UGrassRingComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (DensityScale <= 0.f)
+	{
+		return;
+	}
 	const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
 	if (!Cam)
 	{

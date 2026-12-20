@@ -124,6 +124,8 @@ public:
 	class UTreeImpostorComponent* GetTreeSwap() const { return TreeSwap; }
 	UGrassRingComponent* GetAimGrass() const { return AimGrass; }
 	UGrassRingComponent* GetFarGrass() const { return FarGrass; }
+	/** Applies FGameSettings::Get().Grass to the 3D/2D grass patches immediately (SETTINGS -> GRASS). */
+	void ApplyGrassQuality();
 
 	/** Around-the-lake resolution of the fog sheets round the map (columns). */
 	UPROPERTY(EditAnywhere, Category = "Lake", meta = (ClampMin = "64"))

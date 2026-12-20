@@ -2,9 +2,19 @@
 
 #include "CoreMinimal.h"
 
+/** Grass density / draw level on the Lake and Castle maps (SETTINGS -> GRASS). */
+enum class EGrassQuality : uint8
+{
+	Off = 0,
+	Low = 1,
+	Medium = 2,
+	High = 3,
+	Count
+};
+
 /**
  * Player settings from the SETTINGS screen: sounds on/off + volume, music on/off + volume, look sensitivity,
- * auto fire on/off.
+ * auto fire on/off, grass quality (high / medium / low / off).
  * Plain data + rules (unit tested); saved in the user settings ini so they survive restarts.
  */
 struct ANDROIDGAME2_API FGameSettings
@@ -15,6 +25,7 @@ struct ANDROIDGAME2_API FGameSettings
 	float MusicVolume = 0.5f;  // 0..1
 	float Sensitivity = 1.f;   // x the default look speed
 	bool bAutoFire = true;     // guns fire by themselves while the aim is on an enemy; off = only with FIRE
+	EGrassQuality Grass = EGrassQuality::High;
 
 	static constexpr float MinSensitivity = 0.2f;
 	static constexpr float MaxSensitivity = 3.f;
@@ -22,6 +33,11 @@ struct ANDROIDGAME2_API FGameSettings
 	/** What sounds / music actually play at (0 when switched off). */
 	float EffectiveSoundVolume() const { return bSounds ? FMath::Clamp(SoundVolume, 0.f, 1.f) : 0.f; }
 	float EffectiveMusicVolume() const { return bMusic ? FMath::Clamp(MusicVolume, 0.f, 1.f) : 0.f; }
+
+	/** Display name and density multipliers for 3D grass tufts and 2D far grass cards. */
+	static const TCHAR* GrassLabel(EGrassQuality Quality);
+	static float GrassDensityScale(EGrassQuality Quality);
+	static float FarGrassDensityScale(EGrassQuality Quality);
 
 	/** Sensitivity <-> slider position 0..1. */
 	float SensitivityToSlider() const { return (Sensitivity - MinSensitivity) / (MaxSensitivity - MinSensitivity); }

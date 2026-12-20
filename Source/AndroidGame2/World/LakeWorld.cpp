@@ -1,4 +1,5 @@
 #include "World/LakeWorld.h"
+#include "Game/GameSettings.h"
 #include "Game/MultiRules.h"
 #include "World/CastleLayout.h"
 #include "World/RuinsLayout.h"
@@ -1650,6 +1651,7 @@ void ALakeWorld::BuildGrassRing()
 		FarGrass = Make({ GrassCardMesh.Get() }, MatGrassFar, FGrassFarRules::Spec(), EGrassPatchMode::Camera, 101);
 	}
 	// Start around the player's spawn (the patches then follow the camera in game).
+	ApplyGrassQuality();
 	const FTransform SpawnT = GetPlayerSpawnTransform();
 	const FVector Spawn = FGrassRingRules::PatchCenter(SpawnT.GetLocation(), SpawnT.GetRotation().GetForwardVector());
 	GrassRing->Refresh(Spawn, true);
@@ -1660,6 +1662,25 @@ void ALakeWorld::BuildGrassRing()
 	UE_LOG(LogLakeWorld, Log, TEXT("Grass: %d tuft kinds around the camera, %d now (budget ~%.0f within %.0f m); 2D grass %d now (budget ~%.0f within %.0f m)"),
 		Meshes.Num(), GrassRing->GetVisibleCount(), FGrassRingRules::ExpectedCount(), FGrassRingRules::RadiusM,
 		FarGrass ? FarGrass->GetVisibleCount() : 0, FGrassFarRules::Spec().ExpectedCount(), FGrassFarRules::RadiusM);
+}
+
+void ALakeWorld::ApplyGrassQuality()
+{
+	const EGrassQuality Q = FGameSettings::Get().Grass;
+	const float NearScale = FGameSettings::GrassDensityScale(Q);
+	const float FarScale = FGameSettings::FarGrassDensityScale(Q);
+	if (GrassRing)
+	{
+		GrassRing->SetDensityScale(NearScale);
+	}
+	if (AimGrass)
+	{
+		AimGrass->SetDensityScale(NearScale);
+	}
+	if (FarGrass)
+	{
+		FarGrass->SetDensityScale(FarScale);
+	}
 }
 
 void ALakeWorld::BuildShoreStones()

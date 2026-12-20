@@ -1619,14 +1619,14 @@ void AFPSHUD::DrawSettings()
 {
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const FGameSettings& S = FGameSettings::Get();
-	Text(TEXT("SETTINGS"), FVector2D(W * 0.5f, H * 0.12f), 3.f, FLinearColor(0.95f, 0.92f, 0.8f));
+	Text(TEXT("SETTINGS"), FVector2D(W * 0.5f, H * 0.085f), 2.8f, FLinearColor(0.95f, 0.92f, 0.8f));
 	const float LabelX = W * 0.5f - 640.f * UIScale;
-	const FVector2D ToggleSize(190.f * UIScale, 104.f * UIScale);
+	const FVector2D ToggleSize(190.f * UIScale, 96.f * UIScale);
 	const float TrackX0 = W * 0.5f - 120.f * UIScale, TrackX1 = W * 0.5f + 430.f * UIScale;
 	const float TrackH = 22.f * UIScale;
 	auto Row = [&](float Y, const TCHAR* Label, ESlider Which, float Value, const FString& ValueText, bool bEnabled, EMenuButton Toggle, bool bOn)
 	{
-		Text(Label, FVector2D(LabelX, Y - 26.f * UIScale), 1.5f, White, false);
+		Text(Label, FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
 		if (Toggle != EMenuButton::None)
 		{
 			const FVector2D P(W * 0.5f - 360.f * UIScale, Y - ToggleSize.Y * 0.5f);
@@ -1636,23 +1636,40 @@ void AFPSHUD::DrawSettings()
 		const FBox2D Track(FVector2D(TrackX0, Y - TrackH * 0.5f), FVector2D(TrackX1, Y + TrackH * 0.5f));
 		SliderTracks[int32(Which)] = Track;
 		Slider(Track, Value, bEnabled);
-		Text(ValueText, FVector2D(TrackX1 + 110.f * UIScale, Y), 1.5f, bEnabled ? White : FLinearColor(0.7f, 0.7f, 0.7f, 1.f));
+		Text(ValueText, FVector2D(TrackX1 + 110.f * UIScale, Y), 1.45f, bEnabled ? White : FLinearColor(0.7f, 0.7f, 0.7f, 1.f));
 	};
-	Row(H * 0.27f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
-	Row(H * 0.4f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
-	Row(H * 0.53f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
+	Row(H * 0.21f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
+	Row(H * 0.33f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
+	Row(H * 0.45f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
 	{
 		// Auto fire: no slider, the toggle and what it means.
-		const float Y = H * 0.66f;
-		Text(TEXT("AUTO FIRE"), FVector2D(LabelX, Y - 26.f * UIScale), 1.5f, White, false);
+		const float Y = H * 0.57f;
+		Text(TEXT("AUTO FIRE"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
 		const FVector2D P(W * 0.5f - 360.f * UIScale, Y - ToggleSize.Y * 0.5f);
 		AddButton(FBox2D(P, P + ToggleSize), S.bAutoFire ? TEXT("ON") : TEXT("OFF"), EMenuButton::AutoFireToggle, 0, S.bAutoFire);
 		Text(S.bAutoFire ? TEXT("fires by itself when the aim is on an enemy") : TEXT("fires only when you press FIRE"),
-			FVector2D(TrackX0, Y - 18.f * UIScale), 1.2f, White, false);
+			FVector2D(TrackX0, Y - 18.f * UIScale), 1.15f, White, false);
+	}
+	{
+		// Grass quality: HIGH (full) / MEDIUM / LOW / OFF (no grass) — applies live.
+		const float Y = H * 0.695f;
+		Text(TEXT("GRASS"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
+		const EGrassQuality Order[] = { EGrassQuality::High, EGrassQuality::Medium, EGrassQuality::Low, EGrassQuality::Off };
+		const float Gap = 14.f * UIScale;
+		const float StartX = W * 0.5f - 360.f * UIScale;
+		const float TotalW = (TrackX1 + 190.f * UIScale) - StartX;
+		const float BtnW = (TotalW - 3.f * Gap) * 0.25f;
+		const float BtnH = 96.f * UIScale;
+		for (int32 i = 0; i < 4; ++i)
+		{
+			const EGrassQuality Q = Order[i];
+			const FVector2D P(StartX + i * (BtnW + Gap), Y - BtnH * 0.5f);
+			AddButton(FBox2D(P, P + FVector2D(BtnW, BtnH)), FGameSettings::GrassLabel(Q), EMenuButton::GrassQuality, int32(Q), S.Grass == Q, true, 1.35f);
+		}
 	}
 
-	const FVector2D Size(620.f * UIScale, 112.f * UIScale);
-	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.78f);
+	const FVector2D Size(620.f * UIScale, 104.f * UIScale);
+	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.82f);
 	const FBox2D BackRect(Pos, Pos + Size);
 	AddButton(BackRect, TEXT("BACK"), EMenuButton::Back, 0, true);
 	NewGameRect = BackRect;

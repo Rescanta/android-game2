@@ -3,6 +3,7 @@
 
 #include "Audio/GameAudio.h"
 #include "Game/GameSettings.h"
+#include "World/LakeWorld.h"
 
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -576,6 +577,15 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::AutoFireToggle:
 		Settings.bAutoFire = !Settings.bAutoFire;
 		Settings.Save();
+		break;
+	case EMenuButton::GrassQuality:
+		Settings.Grass = EGrassQuality(Index);
+		Settings.Clamp();
+		Settings.Save();
+		if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+		{
+			Lake->ApplyGrassQuality();
+		}
 		break;
 	case EMenuButton::MusicToggle:
 		Settings.bMusic = !Settings.bMusic;

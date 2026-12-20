@@ -10,6 +10,7 @@
 #include "World/GrassRing.h"
 #include "World/TreeImpostors.h"
 #include "Engine/StaticMesh.h"
+#include "Game/GameSettings.h"
 #include "World/LakeWorld.h"
 #include "Enemy/EnemyCreature.h"
 #include "Components/CapsuleComponent.h"
@@ -447,6 +448,51 @@ bool FMobilePerfSettingsTest::RunTest(const FString& Parameters)
 			TestFalse(TEXT("Visible 3D model resumes anims"), M->bPauseAnims);
 			TestTrue(TEXT("Visible 3D model re-enables tick"), M->IsComponentTickEnabled());
 		}
+	}
+
+	// 4. Grass quality setting (High / Medium / Low / Off) scales and clears live grass patches.
+	{
+		TestEqual(TEXT("Grass label High"), FString(FGameSettings::GrassLabel(EGrassQuality::High)), FString(TEXT("HIGH")));
+		TestEqual(TEXT("Grass label Off"), FString(FGameSettings::GrassLabel(EGrassQuality::Off)), FString(TEXT("OFF")));
+		TestNearlyEqual(TEXT("High density 1.0"), FGameSettings::GrassDensityScale(EGrassQuality::High), 1.f, 0.001f);
+		TestNearlyEqual(TEXT("Medium density 0.5"), FGameSettings::GrassDensityScale(EGrassQuality::Medium), 0.5f, 0.001f);
+		TestNearlyEqual(TEXT("Low density 0.25"), FGameSettings::GrassDensityScale(EGrassQuality::Low), 0.25f, 0.001f);
+		TestNearlyEqual(TEXT("Low far grass off"), FGameSettings::FarGrassDensityScale(EGrassQuality::Low), 0.f, 0.001f);
+		TestNearlyEqual(TEXT("Off density 0.0"), FGameSettings::GrassDensityScale(EGrassQuality::Off), 0.f, 0.001f);
+
+		FGameSettings& S = FGameSettings::Get();
+		const EGrassQuality SavedGrass = S.Grass;
+		S.Grass = EGrassQuality::High;
+		FTestGameWorld Test;
+		ALakeWorld* Lake = Test.World->SpawnActor<ALakeWorld>();
+		if (TestNotNull(TEXT("Lake spawned for grass quality"), Lake) && Lake->GetGrassRing() && Lake->GetFarGrass())
+		{
+			const int32 HighNear = Lake->GetGrassRing()->GetVisibleCount();
+			const int32 HighFar = Lake->GetFarGrass()->GetVisibleCount();
+			S.Grass = EGrassQuality::Medium;
+			Lake->ApplyGrassQuality();
+			const int32 MedNear = Lake->GetGrassRing()->GetVisibleCount();
+			const int32 MedFar = Lake->GetFarGrass()->GetVisibleCount();
+			TestTrue(TEXT("Medium halves near grass"), MedNear > 0 && MedNear < HighNear * 0.7f);
+			TestTrue(TEXT("Medium halves far grass"), MedFar > 0 && MedFar < HighFar * 0.7f);
+
+			S.Grass = EGrassQuality::Low;
+			Lake->ApplyGrassQuality();
+			const int32 LowNear = Lake->GetGrassRing()->GetVisibleCount();
+			TestTrue(TEXT("Low cuts near grass further"), LowNear > 0 && LowNear < MedNear * 0.75f);
+			TestEqual(TEXT("Low disables far 2D grass"), Lake->GetFarGrass()->GetVisibleCount(), 0);
+
+			S.Grass = EGrassQuality::Off;
+			Lake->ApplyGrassQuality();
+			TestEqual(TEXT("Off clears near grass"), Lake->GetGrassRing()->GetVisibleCount(), 0);
+			TestEqual(TEXT("Off clears far grass"), Lake->GetFarGrass()->GetVisibleCount(), 0);
+
+			S.Grass = EGrassQuality::High;
+			Lake->ApplyGrassQuality();
+			TestEqual(TEXT("High restores exact near grass count"), Lake->GetGrassRing()->GetVisibleCount(), HighNear);
+			TestEqual(TEXT("High restores exact far grass count"), Lake->GetFarGrass()->GetVisibleCount(), HighFar);
+		}
+		S.Grass = SavedGrass;
 	}
 	return true;
 }
