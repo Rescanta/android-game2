@@ -3,6 +3,8 @@
 #include "World/RuinsLayout.h"
 #include "Game/GameInfo.h"
 #include "Game/SurvivalRules.h"
+#include "Game/SurvivalMaps.h"
+#include "Engine/Texture2D.h"
 #include "Enemy/EnemyBase.h"
 #include "Enemy/EnemyCreature.h"
 #include "World/LakeWorld.h"
@@ -666,6 +668,7 @@ void AFPSHUD::DrawMenu()
 	case EMenuScreen::TestSetup: DrawTestSetup(); return;
 	case EMenuScreen::TestCount: DrawTestCount(); return;
 	case EMenuScreen::Info: DrawInfo(); return;
+	case EMenuScreen::SurvivalMaps: DrawSurvivalMaps(); return;
 	default:
 		break;
 	}
@@ -814,7 +817,7 @@ void AFPSHUD::DrawMenu()
 	const FHighscore Best = GM ? GM->GetHighscore() : FHighscore();
 	OutlinedText(Best.IsSet() ? FString::Printf(TEXT("HIGHSCORE: %d"), Best.Score) : FString(TEXT("HIGHSCORE: -")),
 		FVector2D(W * 0.5f, H * 0.17f), 1.9f, FLinearColor(1.f, 0.85f, 0.15f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
-	Text(FString::Printf(TEXT("SURVIVAL: %d   |   SURVIVAL 2: %d   |   CASTLE: %d kills / W%d"),
+	Text(FString::Printf(TEXT("SURVIVAL FOG: %d   |   SURVIVAL RUINS: %d   |   CASTLE: %d kills / W%d"),
 			GM ? GM->GetSurvivalBest() : 0,
 			GM ? GM->GetSurvival2Best() : 0,
 			GM ? GM->GetCastleBestKills() : 0,
@@ -829,10 +832,12 @@ void AFPSHUD::DrawMenu()
 		const FBox2D First(FVector2D(X0, Top), FVector2D(X0 + Size.X, Top + Size.Y));
 		AddButton(First, TEXT("NEW GAME"), EMenuButton::NewGame, 0, true);
 		NewGameRect = First;
-		SplitRow(Top + Step, RowH, EMenuButton::Survival, TEXT("SURVIVAL"), EMenuButton::Survival2, TEXT("SURVIVAL 2"));
-		SplitRow(Top + 2.f * Step, RowH, EMenuButton::CastleSurvival, TEXT("CASTLE SURVIVAL"), EMenuButton::TestMode, TEXT("TEST"), 1.05f, 1.5f);
-		SplitRow(Top + 3.f * Step, RowH, EMenuButton::Load, TEXT("LOAD"), EMenuButton::Info, TEXT("INFO"));
-		SplitRow(Top + 4.f * Step, RowH, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Quit, TEXT("QUIT"));
+		// SURVIVAL opens the map choice (FOG field / RUINS arena), so there is no separate SURVIVAL 2 button.
+		SplitRow(Top + Step, RowH, EMenuButton::SurvivalMaps, TEXT("SURVIVAL"), EMenuButton::CastleSurvival, TEXT("CASTLE SURVIVAL"), 1.5f, 1.05f);
+		SplitRow(Top + 2.f * Step, RowH, EMenuButton::TestMode, TEXT("TEST"), EMenuButton::Load, TEXT("LOAD"));
+		SplitRow(Top + 3.f * Step, RowH, EMenuButton::Info, TEXT("INFO"), EMenuButton::Settings, TEXT("SETTINGS"));
+		const FBox2D QuitRect(FVector2D(X0, Top + 4.f * Step), FVector2D(X0 + Size.X, Top + 4.f * Step + Size.Y));
+		AddButton(QuitRect, TEXT("QUIT"), EMenuButton::Quit, 0, false, true, 1.5f);
 	}
 	DrawNotice(H * 0.92f);
 	// How much space the game takes on the phone: red, twice the size of the newest-feature line (1.5),
@@ -867,6 +872,65 @@ void AFPSHUD::DrawMenu()
 		OutlinedText(L.What, FVector2D(CodesX, CodeY + LineH), CodeScale, FLinearColor::White, CodeOutline);
 		CodeY += LineH * 2.2f;
 	}
+}
+
+void AFPSHUD::DrawSurvivalMaps()
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	const float S = UIScale;
+	Text(TEXT("SURVIVAL"), FVector2D(W * 0.5f, H * 0.07f), 2.6f, FLinearColor(0.95f, 0.92f, 0.8f));
+	Text(TEXT("Choose a map"), FVector2D(W * 0.5f, H * 0.14f), 1.1f, FLinearColor(1.f, 1.f, 1.f, 0.85f));
+	if (MapPictures.Num() != SurvivalMaps::Num)
+	{
+		MapPictures.SetNum(SurvivalMaps::Num);
+		for (int32 i = 0; i < SurvivalMaps::Num; ++i)
+		{
+			MapPictures[i] = LoadObject<UTexture2D>(nullptr, SurvivalMaps::Get(SurvivalMaps::EMap(i)).Texture, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		}
+	}
+	// Two cards side by side: the picture (16:9) with the name and the record under it; the whole card is the button.
+	const float Gap = 60.f * S;
+	const float CardW = FMath::Min(760.f * S, (W - 3.f * Gap) * 0.5f);
+	const float PicH = CardW * 9.f / 16.f;
+	const float TextH = 190.f * S;
+	const float CardH = PicH + TextH;
+	const float Top = FMath::Max(H * 0.19f, (H - CardH) * 0.5f - 40.f * S);
+	for (int32 i = 0; i < SurvivalMaps::Num; ++i)
+	{
+		const SurvivalMaps::EMap Map = SurvivalMaps::EMap(i);
+		const float X = W * 0.5f + (i == 0 ? -Gap * 0.5f - CardW : Gap * 0.5f);
+		const FBox2D Card(FVector2D(X, Top), FVector2D(X + CardW, Top + CardH));
+		MenuButtons.Add({ Card, EMenuButton::Survival, i });
+		FCanvasTileItem Back(Card.Min, Card.GetSize(), FLinearColor(0.08f, 0.09f, 0.08f, 0.85f));
+		Back.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Back);
+		const FVector2D PicPos(X + 12.f * S, Top + 12.f * S);
+		const FVector2D PicSize(CardW - 24.f * S, PicH - 24.f * S);
+		if (UTexture2D* Pic = MapPictures[i]; Pic && Pic->GetResource())
+		{
+			FCanvasTileItem Tile(PicPos, Pic->GetResource(), PicSize, FLinearColor::White);
+			Tile.BlendMode = SE_BLEND_Opaque;
+			Canvas->DrawItem(Tile);
+		}
+		else
+		{
+			FCanvasTileItem Tile(PicPos, PicSize, FLinearColor(0.25f, 0.27f, 0.28f, 1.f));
+			Canvas->DrawItem(Tile);
+		}
+		const int32 Best = !GM ? 0 : Map == SurvivalMaps::EMap::Fog ? GM->GetSurvivalBest() : GM->GetSurvival2Best();
+		const SurvivalMaps::FInfo& Info = SurvivalMaps::Get(Map);
+		Text(Info.Name, FVector2D(X + CardW * 0.5f, Top + PicH + 55.f * S), 2.2f, FLinearColor(1.f, 0.85f, 0.35f));
+		OutlinedText(SurvivalMaps::RecordLine(Best), FVector2D(X + CardW * 0.5f, Top + PicH + 140.f * S), 1.25f,
+			FLinearColor::White, FLinearColor(0.f, 0.f, 0.f, 0.9f));
+		FCanvasBoxItem Border(Card.Min, Card.GetSize());
+		Border.SetColor(FLinearColor(1.f, 1.f, 1.f, 0.8f));
+		Border.LineThickness = 3.f;
+		Canvas->DrawItem(Border);
+	}
+	const FVector2D Size(420.f * S, 100.f * S);
+	const FVector2D P(W * 0.5f - Size.X * 0.5f, FMath::Min(Top + CardH + 40.f * S, H - Size.Y - 20.f * S));
+	AddButton(FBox2D(P, P + Size), TEXT("BACK"), EMenuButton::Back, 0, false);
 }
 
 void AFPSHUD::DrawShop()

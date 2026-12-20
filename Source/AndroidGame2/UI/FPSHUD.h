@@ -35,8 +35,8 @@ enum class EMenuButton : uint8
 	BriefingContinue, // before a level: CONTINUE starts it
 	HireAlly,     // shop: the soldier for the next level
 	ShopMagazine, // shop: one magazine for the selected gun
-	Survival,     // main menu: a survival game
-	Survival2,    // main menu: Survival 2 (shattered ruined arena from reference video)
+	Survival,     // survival map screen: Index = SurvivalMaps::EMap (FOG field / RUINS arena)
+	SurvivalMaps, // main menu: SURVIVAL opens the map choice
 	CastleSurvival, // main menu: 3D castle survival map
 	TestMode,     // main menu / pause / end: open Test enemy setup
 	TestMinus10,  // Test setup: Index = enemy option (-10)
@@ -54,7 +54,7 @@ enum class EMenuButton : uint8
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
 
@@ -112,6 +112,8 @@ private:
 	void DrawTestCount();
 	void DrawInfo();
 	void DrawLoad();
+	/** SURVIVAL: choose the map (picture + record per map). */
+	void DrawSurvivalMaps();
 	void DrawNotice(float Y);
 	void DrawDayInfo(const class ALakeGameMode* GM);
 	/** SURVIVAL: the square field instead of the lake map, the player's dot and the creatures blinking on it. */
@@ -160,4 +162,6 @@ private:
 	double NoticeTime = -100.0;
 	float UIScale = 1.f;
 	FFpsCounter FpsCounter;
+	/** The survival map pictures (loaded on first use; null if missing = a plain dark card). */
+	UPROPERTY(Transient) TArray<TObjectPtr<class UTexture2D>> MapPictures;
 };

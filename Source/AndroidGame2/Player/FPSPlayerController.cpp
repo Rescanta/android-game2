@@ -1,4 +1,5 @@
 #include "Player/FPSPlayerController.h"
+#include "Game/SurvivalMaps.h"
 
 #include "Audio/GameAudio.h"
 #include "Game/GameSettings.h"
@@ -342,11 +343,19 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::NewGame:
 		GM->StartNewGame();
 		break;
-	case EMenuButton::Survival:
-		GM->StartSurvival();
+	case EMenuButton::SurvivalMaps:
+		HUD->SetScreen(EMenuScreen::SurvivalMaps);
 		break;
-	case EMenuButton::Survival2:
-		GM->StartSurvival2();
+	case EMenuButton::Survival:
+		HUD->SetScreen(EMenuScreen::None);
+		if (SurvivalMaps::FromIndex(Index) == SurvivalMaps::EMap::Ruins)
+		{
+			GM->StartSurvival2();
+		}
+		else
+		{
+			GM->StartSurvival();
+		}
 		break;
 	case EMenuButton::CastleSurvival:
 		GM->StartCastleSurvival();

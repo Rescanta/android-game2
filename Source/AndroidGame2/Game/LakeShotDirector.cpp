@@ -344,8 +344,8 @@ void ALakeShotDirector::Setup()
 		Shots.Add(C4);
 	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
-		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps") };
-	for (int32 Screen = 1; Screen <= 12; ++Screen)
+		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps") };
+	for (int32 Screen = 1; Screen <= 13; ++Screen)
 	{
 		FShot M{ MenuNames[Screen - 1], Spawn };
 		M.HudMode = 2;
@@ -555,6 +555,10 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					HUD->TestConfig.Set(3, 2);
 					HUD->TestConfig.Set(5, 1);
 					HUD->SetScreen(EMenuScreen::TestSetup);
+				}
+				else if (M == 13)
+				{
+					HUD->SetScreen(EMenuScreen::SurvivalMaps);
 				}
 				else
 				{
