@@ -24,6 +24,8 @@ struct ANDROIDGAME2_API FLakeTerrain
 	bool bArena = false;
 	/** TEST mode: a totally plain flat square floor (no grass, no fog, no props at all). */
 	bool bPlainArena = false;
+	/** SURVIVAL MULTIPLAYER: the plain square (no grass) with a fog band only at its edges (MultiRules). */
+	bool bEdgeFog = false;
 	/** CASTLE SURVIVAL: an open hilltop 3D castle courtyard overlooking an alpine valley (World/CastleLayout). */
 	bool bCastle = false;
 	/** SURVIVAL 2: shattered circular ruined concrete colosseum pit from the reference video (World/RuinsLayout). */
@@ -32,6 +34,8 @@ struct ANDROIDGAME2_API FLakeTerrain
 	static constexpr float ArenaGround = 0.5f;
 	static FLakeTerrain MakeArena(float HalfMetres);
 	static FLakeTerrain MakePlainArena(float HalfMetres);
+	/** SURVIVAL MULTIPLAYER: plain grey square, walkable to MultiRules::WalkHalfMetres, fog band at the edges. */
+	static FLakeTerrain MakeMultiArena();
 	static FLakeTerrain MakeCastle();
 	static FLakeTerrain MakeRuins();
 

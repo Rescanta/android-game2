@@ -1,4 +1,5 @@
 #include "Enemy/EnemyCreature.h"
+#include "Net/UnrealNetwork.h"
 #include "Game/CastleSurvivalRules.h"
 #include "Game/Survival2Rules.h"
 #include "Game/SurvivalRules.h"
@@ -1071,6 +1072,18 @@ void AEnemyCreature::BuildFaceMask(USceneComponent* Parent)
 
 // ------------------------------------------------------------------ behaviour
 
+void AEnemyCreature::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AEnemyCreature, bMeleeOnly);
+	DOREPLIFETIME(AEnemyCreature, RepSpearState);
+}
+
+void AEnemyCreature::OnRep_SpearState()
+{
+	Brain.ShowState(FCreatureBrain::EState(RepSpearState));
+}
+
 void AEnemyCreature::Tick(float DeltaSeconds)
 {
 	CinematicShadows::Mark(this); // the sun's real shadows: creatures and allies only
@@ -1092,6 +1105,22 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 	if (IsCarried())
 	{
 		// Hanging under a flyer: its carrier moves it; nothing to decide until it is dropped.
+		Animate(DeltaSeconds);
+		return;
+	}
+	if (!HasAuthority())
+	{
+		// A joined phone's copy: the host moves it and decides; here it only plays what the host's one does.
+		FlinchTime = FMath::Max(0.f, FlinchTime - DeltaSeconds);
+		Brain.Timer = FMath::Max(0.f, Brain.Timer - DeltaSeconds);
+		if (Sprite)
+		{
+			const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
+			if (Cam && UpdateFlat(Cam->GetCameraLocation(), false, Cam->GetCameraRotation().Vector(), DeltaSeconds))
+			{
+				return;
+			}
+		}
 		Animate(DeltaSeconds);
 		return;
 	}
@@ -1158,6 +1187,7 @@ void AEnemyCreature::TickSpear(float DeltaSeconds, const FEnemySense& Sense)
 	{
 		HurtPlayer(StabDamage);
 	}
+	RepSpearState = uint8(Brain.State);
 }
 
 void AEnemyCreature::HoldActionForShots(uint8 State, float Progress)

@@ -605,6 +605,10 @@ bool FCreatureBrainTest::RunTest(const FString& Parameters)
 	In.bPlayerAlive = false;
 	B.Update(0.1f, In);
 	TestEqual(TEXT("Stops when the player is dead"), B.State, EState::Idle);
+	// Multiplayer: the target it was after fell, the other player still stands: back at them.
+	In.bPlayerAlive = true;
+	const FCreatureBrain::FOutput Again = B.Update(0.1f, In);
+	TestTrue(TEXT("Goes for a living target again"), B.State != EState::Idle && Again.bMove);
 	return true;
 }
 

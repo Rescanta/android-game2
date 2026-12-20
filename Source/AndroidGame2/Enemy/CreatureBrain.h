@@ -51,6 +51,10 @@ struct ANDROIDGAME2_API FCreatureBrain
 	void OnHurt();
 	/** 0..1 progress through the current timed state. */
 	float Progress() const;
+	/** How long a timed state lasts (0 for the untimed ones). */
+	float StateTime(EState S) const;
+	/** A joined phone's copy: shows the state the host's brain is in (its timer runs from the start of it). */
+	void ShowState(EState S) { if (S != State) { State = S; Timer = StateTime(S); } }
 
 	/** Running at the player: everything except wandering up (Approach) and Idle, attacks included. */
 	bool IsRunning() const { return State != EState::Approach && State != EState::Idle; }

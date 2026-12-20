@@ -8,6 +8,13 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/GameViewportClient.h"
 #include "Game/LakeGameMode.h"
+#include "Game/LakeGameState.h"
+#include "Game/MultiRules.h"
+#include "EngineUtils.h"
+#include "Enemy/EnemyBase.h"
+#include "Misc/ConfigCacheIni.h"
+#include "UnrealClient.h"
+#include "Kismet/GameplayStatics.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
@@ -310,6 +317,11 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 {
 	AFPSHUD* HUD = GetHUD<AFPSHUD>();
 	ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	if (HUD && !GM && GetNetMode() == NM_Client)
+	{
+		HandleClientMenuTap(ScreenPos);
+		return;
+	}
 	if (!HUD || !GM)
 	{
 		return;
@@ -345,6 +357,21 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::Survival:
 		GM->StartSurvival();
 		break;
+	case EMenuButton::Multi:
+		HUD->SetScreen(EMenuScreen::Multi);
+		break;
+	case EMenuButton::MultiHost:
+		HUD->SetScreen(EMenuScreen::None);
+		GM->StartMultiHost();
+		break;
+	case EMenuButton::MultiJoin:
+	{
+		FString Last;
+		GConfig->GetString(TEXT("Multiplayer"), TEXT("LastHostIp"), Last, GGameUserSettingsIni);
+		HUD->SetScreen(EMenuScreen::JoinIp);
+		HUD->GetTyped() = Last;
+		break;
+	}
 	case EMenuButton::Survival2:
 		GM->StartSurvival2();
 		break;
@@ -429,6 +456,11 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		if (HUD->GetScreen() == EMenuScreen::TestCount)
 		{
 			HUD->SetScreen(EMenuScreen::TestSetup);
+			break;
+		}
+		if (HUD->GetScreen() == EMenuScreen::JoinIp)
+		{
+			HUD->SetScreen(EMenuScreen::Multi);
 			break;
 		}
 		Settings.Save();
@@ -550,6 +582,20 @@ void AFPSPlayerController::SubmitTyped()
 {
 	AFPSHUD* HUD = GetHUD<AFPSHUD>();
 	ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	if (HUD && HUD->GetScreen() == EMenuScreen::JoinIp)
+	{
+		const FString Ip = HUD->GetTyped().TrimStartAndEnd();
+		if (!MultiRules::IsValidIPv4(Ip))
+		{
+			HUD->SetNotice(TEXT("Type the host's IP address, like 192.168.1.23 (it is shown on the host's screen)"), false);
+			return;
+		}
+		GConfig->SetString(TEXT("Multiplayer"), TEXT("LastHostIp"), *Ip, GGameUserSettingsIni);
+		GConfig->Flush(false, GGameUserSettingsIni);
+		HUD->SetNotice(FString::Printf(TEXT("Joining %s..."), *Ip), true);
+		ALakeGameMode::JoinMulti(this, Ip);
+		return;
+	}
 	if (!HUD || !GM)
 	{
 		return;
@@ -612,6 +658,10 @@ bool AFPSPlayerController::InputKey(const FInputKeyEventArgs& Params)
 		else if (K == EKeys::SpaceBar)
 		{
 			HUD->TypeRaw(TEXT(' '));
+		}
+		else if (K == EKeys::Period || K == EKeys::Decimal)
+		{
+			HUD->TypeRaw(TEXT('.'));
 		}
 		else if (Name.Len() == 1 && FChar::IsAlpha(Name[0]))
 		{
@@ -713,6 +763,16 @@ void AFPSPlayerController::PollTouches()
 
 void AFPSPlayerController::OnPause()
 {
+	if (GetNetMode() == NM_Client)
+	{
+		if (AFPSHUD* HUD = GetHUD<AFPSHUD>(); HUD && !HUD->IsTyping())
+		{
+			HUD->SetScreen(EMenuScreen::None);
+			HUD->bClientMenu = !HUD->bClientMenu;
+			FGameSettings::Get().Save();
+		}
+		return;
+	}
 	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>())
 	{
 		AFPSHUD* HUD = GetHUD<AFPSHUD>();
@@ -752,6 +812,15 @@ void AFPSPlayerController::OnDetonate()
 void AFPSPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	if (GetNetMode() == NM_Client)
+	{
+		TickNetClient();
+	}
+	static const bool bBot = FParse::Param(FCommandLine::Get(), TEXT("mpbot"));
+	if (bBot && !bMenu)
+	{
+		TickBot();
+	}
 	PollTouches();
 	// Mouse: drag the settings sliders with the left button held.
 	float MX = 0.f, MY = 0.f;
@@ -815,4 +884,123 @@ void AFPSPlayerController::PlayerTick(float DeltaTime)
 	}
 	bTouchFire = Touch.IsFireHeld();
 	C->SetFiring(bMouseFire || bTouchFire);
+}
+
+// ------------------------------------------------------------------ survival multiplayer: the joined phone
+
+void AFPSPlayerController::TickNetClient()
+{
+	AFPSHUD* HUD = GetHUD<AFPSHUD>();
+	const ALakeGameState* GS = ALakeGameState::Get(GetWorld());
+	const bool bOver = GS && GS->bGameOver;
+	// The menu (pause / game over) or the game: no game mode here to switch it.
+	const bool bWantMenu = !GetPawn() || bOver || (HUD && (HUD->bClientMenu || HUD->GetScreen() != EMenuScreen::None));
+	if (bWantMenu != bMenu)
+	{
+		SetMenuMode(bWantMenu);
+	}
+	// (log, read headless / with tools/phone-logs.sh)
+	if (GS && GS->Level != LoggedLevel)
+	{
+		LoggedLevel = GS->Level;
+		const AFPSCharacter* C = GetPawn<AFPSCharacter>();
+		UE_LOG(LogTemp, Log, TEXT("Multiplayer client: level %d, kills %d, health %.0f, %s %d / %d, %d creatures here"), GS->Level, GS->Kills,
+			C ? C->GetHealth() : -1.f, C ? FWeaponSpec::Get(C->GetArsenal().GetCurrent()).Name : TEXT("-"), C ? C->GetRifle().Ammo : 0,
+			C ? C->GetRifle().Reserve : 0, [this] { int32 N = 0; for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It) { N += It->IsDead() ? 0 : 1; } return N; }());
+	}
+	// Game over: the kills of both, as this phone's multiplayer record too.
+	if (bOver && !bMultiBestRecorded && GS)
+	{
+		bMultiBestRecorded = true;
+		if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate(); Saves && GS->Kills > Saves->BestMultiKills)
+		{
+			Saves->BestMultiKills = GS->Kills;
+			Saves->Write();
+		}
+	}
+}
+
+void AFPSPlayerController::TickBot()
+{
+	// Test hook (-mpbot, headless multiplayer check): turn to the nearest creature and keep firing the pistol. Run
+	// offscreen, it also takes a few screenshots (Saved/Screenshots/mp_*.png) of what this phone shows.
+	BotTime += GetWorld()->GetDeltaSeconds();
+	for (int32 i = 0; i < 3; ++i)
+	{
+		const float At = 10.f + i * 6.f;
+		if (BotShots == i && BotTime >= At)
+		{
+			++BotShots;
+			FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Screenshots/mp_%s_%d.png"), GetNetMode() == NM_Client ? TEXT("client") : TEXT("host"), i), true, false);
+		}
+	}
+	{
+		if (AFPSCharacter* C = GetPawn<AFPSCharacter>())
+		{
+			const AEnemyBase* Best = nullptr;
+			for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
+			{
+				if (!It->IsDead() && (!Best || FVector::DistSquared(It->GetActorLocation(), C->GetActorLocation()) < FVector::DistSquared(Best->GetActorLocation(), C->GetActorLocation())))
+				{
+					Best = *It;
+				}
+			}
+			if (Best)
+			{
+				SetControlRotation((Best->GetAimPoint() + FVector(0, 0, 20.f) - C->GetPawnViewLocation()).Rotation());
+			}
+			bMouseFire = Best != nullptr;
+		}
+	}
+}
+
+void AFPSPlayerController::LeaveNetGame()
+{
+	UGameplayStatics::SetGamePaused(this, false);
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true);
+}
+
+void AFPSPlayerController::HandleClientMenuTap(const FVector2D& ScreenPos)
+{
+	AFPSHUD* HUD = GetHUD<AFPSHUD>();
+	if (!HUD)
+	{
+		return;
+	}
+	FGameSettings& Settings = FGameSettings::Get();
+	int32 Index = 0;
+	switch (HUD->MenuButtonAt(ScreenPos, &Index))
+	{
+	case EMenuButton::Continue:
+		HUD->bClientMenu = false;
+		break;
+	case EMenuButton::Settings:
+		HUD->SetScreen(EMenuScreen::Settings);
+		break;
+	case EMenuButton::Back:
+		Settings.Save();
+		HUD->SetScreen(EMenuScreen::None);
+		break;
+	case EMenuButton::Exit:
+		LeaveNetGame();
+		break;
+	case EMenuButton::Quit:
+		ConsoleCommand(TEXT("quit"));
+		break;
+	case EMenuButton::SoundToggle:
+		Settings.bSounds = !Settings.bSounds;
+		Settings.Save();
+		break;
+	case EMenuButton::MusicToggle:
+		Settings.bMusic = !Settings.bMusic;
+		Settings.Save();
+		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		{
+			Audio->ApplyMusicVolume();
+		}
+		break;
+	default:
+		HUD->DragSlider(ScreenPos);
+		break;
+	}
 }

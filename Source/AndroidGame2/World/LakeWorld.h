@@ -80,6 +80,8 @@ public:
 	bool IsArena() const { return Terrain.bArena; }
 	/** TEST: totally plain flat square floor (no grass, no fog, nothing else at all). */
 	bool IsPlainArena() const { return Terrain.bPlainArena; }
+	/** SURVIVAL MULTIPLAYER: the plain square with the fog band only at its edges. */
+	bool IsMultiArena() const { return Terrain.bEdgeFog; }
 	/** CASTLE SURVIVAL: open 3D hilltop castle courtyard overlooking an alpine valley. */
 	bool IsCastle() const { return Terrain.bCastle; }
 	/** SURVIVAL 2: shattered circular concrete ruined arena from the reference video. */
@@ -151,6 +153,8 @@ private:
 	void BuildArena();
 	/** TEST: totally plain flat square floor with invisible walls at its edge, no fog or grass. */
 	void BuildPlainArena();
+	/** SURVIVAL MULTIPLAYER: see-through fog sheets round the square's edges (MultiRules::FogLayer*), the last solid. */
+	void BuildEdgeFog();
 	/** CASTLE SURVIVAL: full 3D hilltop castle courtyard, keep, towers, battlements and outside valley panorama (World/LakeWorldCastle.cpp). */
 	void BuildCastle();
 	void BuildCastleOutsideTerrain();

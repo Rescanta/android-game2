@@ -1,4 +1,5 @@
 #include "World/LakeTerrain.h"
+#include "Game/MultiRules.h"
 #include "World/CastleLayout.h"
 #include "World/RuinsLayout.h"
 
@@ -339,6 +340,14 @@ FLakeTerrain FLakeTerrain::MakePlainArena(float HalfMetres)
 	FLakeTerrain T = MakeArena(HalfMetres);
 	T.bPlainArena = true;
 	T.HalfX = T.HalfY = HalfMetres;
+	return T;
+}
+
+FLakeTerrain FLakeTerrain::MakeMultiArena()
+{
+	FLakeTerrain T = MakePlainArena(MultiRules::WalkHalfMetres);
+	T.bEdgeFog = true;
+	T.HalfX = T.HalfY = MultiRules::FloorHalfMetres;
 	return T;
 }
 

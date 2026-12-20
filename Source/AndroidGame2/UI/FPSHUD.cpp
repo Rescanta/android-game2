@@ -22,6 +22,11 @@
 #include "Game/BuildInfo.h"
 #include "Game/GameSettings.h"
 #include "Game/LakeGameMode.h"
+#include "Game/LakeGameState.h"
+#include "Game/MultiRules.h"
+#include "EngineUtils.h"
+#include "SocketSubsystem.h"
+#include "IPAddress.h"
 #include "Misc/App.h"
 #include "RenderUtils.h"
 #include "Game/LakeShotDirector.h"
@@ -203,6 +208,27 @@ void AFPSHUD::DrawHUD()
 	}
 	UIScale = Canvas->ClipY / 1080.f;
 	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	if (const ALakeGameState* GS = ALakeGameState::Get(GetWorld()); !GM && GS && GS->bMulti)
+	{
+		// SURVIVAL MULTIPLAYER on the joined phone: no game mode here, the host's state comes in ALakeGameState.
+		bMenuVisible = bClientMenu || GS->bGameOver || Screen != EMenuScreen::None;
+		MenuButtons.Reset();
+		PauseRect = FBox2D(ForceInit);
+		if (!bClientMenu && Screen == EMenuScreen::None)
+		{
+			DrawGame();
+		}
+		if (bMenuVisible)
+		{
+			DrawMenu();
+		}
+		else
+		{
+			DrawTouchControls();
+		}
+		DrawBuildInfo(false);
+		return;
+	}
 	bMenuVisible = GM && GM->IsMenuVisible();
 	if (!bMenuVisible)
 	{
@@ -281,9 +307,41 @@ void AFPSHUD::DrawGame()
 		Flash.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(Flash);
 	}
+	const ALakeGameState* GS = ALakeGameState::Get(GetWorld());
+	const bool bMultiGame = GM ? GM->IsMulti() : (GS && GS->bMulti);
 	if (C->IsDead())
 	{
 		Text(TEXT("YOU DIED"), FVector2D(W * 0.5f, H * 0.16f), 3.f, FLinearColor(0.9f, 0.1f, 0.05f));
+		if (bMultiGame)
+		{
+			const bool bOver = GM ? GM->GetMatchState() == ELakeMatchState::Dead : (GS && GS->bGameOver);
+			const int32 Level = GM ? GM->GetDayClock().Day : (GS ? GS->Level : 1);
+			const int32 Kills = GM ? GM->GetKills() : (GS ? GS->Kills : 0);
+			const int32 Best = GM ? GM->GetMultiBest() : (GS ? GS->BestKills : 0);
+			Text(FString::Printf(TEXT("Level %d   -   kills together: %d   -   record: %d"), Level, Kills, FMath::Max(Best, Kills)), FVector2D(W * 0.5f, H * 0.25f), 1.3f, White);
+			Text(bOver ? FString(TEXT("GAME OVER - both of you fell")) : FString(TEXT("Your partner fights on: you come back at the next level")),
+				FVector2D(W * 0.5f, H * 0.32f), 1.2f, bOver ? FLinearColor(1.f, 0.4f, 0.3f) : FLinearColor(0.6f, 0.85f, 1.f));
+			if (!bOver)
+			{
+				DrawMultiInfo(GM, C);
+				if (!bMenuVisible)
+				{
+					// The pause button stays while waiting to come back (LEAVE / END GAME is in there).
+					const FVector2D P(22.f * UIScale, 22.f * UIScale), S(104.f * UIScale, 104.f * UIScale);
+					PauseRect = FBox2D(P, P + S);
+					FCanvasTileItem Back(P, S, FLinearColor(0.f, 0.f, 0.f, 0.45f));
+					Back.BlendMode = SE_BLEND_Translucent;
+					Canvas->DrawItem(Back);
+					for (int32 i = 0; i < 2; ++i)
+					{
+						FCanvasTileItem Bar(P + FVector2D((30.f + i * 28.f) * UIScale, 24.f * UIScale), FVector2D(16.f, 56.f) * UIScale, FLinearColor(1.f, 1.f, 1.f, 0.9f));
+						Bar.BlendMode = SE_BLEND_Translucent;
+						Canvas->DrawItem(Bar);
+					}
+				}
+			}
+			return;
+		}
 		if (GM)
 		{
 			if (GM->IsCastle())
@@ -437,9 +495,13 @@ void AFPSHUD::DrawGame()
 	{
 		DrawMinimap(GM, C);
 	}
+	else if (bMultiGame && !C->IsScoped())
+	{
+		DrawSurvivalMap(nullptr, C);
+	}
 
 	// Pause button || in the very corner.
-	if (GM && GM->GetMatchState() == ELakeMatchState::Playing && !bMenuVisible)
+	if (((GM && GM->GetMatchState() == ELakeMatchState::Playing) || (!GM && bMultiGame)) && !bMenuVisible)
 	{
 		const FVector2D P(22.f * UIScale, 22.f * UIScale), S(104.f * UIScale, 104.f * UIScale);
 		PauseRect = FBox2D(P, P + S);
@@ -484,11 +546,13 @@ void AFPSHUD::DrawGame()
 	const FRifleState& R = Arsenal.State();
 	// Ammo: magazine / bullets left besides it; thrown things and rockets just count what is left.
 	const bool bCount = Arsenal.GetSpec().IsProjectile();
+	// The multiplayer pistol never runs out: only its magazine is shown ("12"), no total.
+	const bool bUnlimited = C->HasUnlimitedPistol() && MultiRules::IsUnlimited(Arsenal.GetCurrent());
 	const FString Ammo = R.IsMelee() ? FString()
 		: R.IsEmpty() ? FString(TEXT("  EMPTY"))
 		: R.IsReloading() && !bCount ? FString(TEXT("  RELOADING"))
 		: bCount ? FString::Printf(TEXT("  x%d"), R.TotalAmmo())
-		: FString::Printf(TEXT("  %d / %d"), R.Ammo, R.Reserve);
+		: TEXT("  ") + MultiRules::AmmoText(R, bUnlimited);
 	const bool bLow = !R.IsMelee() && (R.IsEmpty() || (!bCount && R.Ammo <= R.MagazineSize / 3));
 	Text(FString(Arsenal.GetSpec().Name) + Ammo, FVector2D(W - 270.f * UIScale, 55.f * UIScale), 1.2f, bLow ? Accent : White);
 	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
@@ -501,11 +565,15 @@ void AFPSHUD::DrawGame()
 		Text(FString::Printf(TEXT("%d %s"), i + 1, FWeaponSpec::Get(Arsenal.GetWeaponInSlot(i)).Name).Left(11), P + FVector2D(55.f, 17.f) * UIScale, 0.55f, bCur ? FLinearColor::White : White);
 	}
 
+	if (bMultiGame)
+	{
+		DrawMultiInfo(GM, C);
+	}
 	if (GM)
 	{
 		DrawDayInfo(GM);
-		// Money & score (top right, under the weapon slots): hidden in Castle Survival (no shop).
-		if (!GM->IsCastle())
+		// Money & score (top right, under the weapon slots): hidden in Castle Survival and multiplayer (no shop).
+		if (!GM->IsCastle() && !GM->IsMulti())
 		{
 			Text(FString::Printf(TEXT("%d \u20AC"), GM->GetEuros()), FVector2D(W - 270.f * UIScale, 180.f * UIScale), 1.4f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
 			Text(FString::Printf(TEXT("Score: %d    Defeated: %d"), GM->GetScore(), GM->GetKills()), FVector2D(W - 270.f * UIScale, 232.f * UIScale), 0.75f, White);
@@ -666,6 +734,10 @@ void AFPSHUD::DrawMenu()
 	case EMenuScreen::TestSetup: DrawTestSetup(); return;
 	case EMenuScreen::TestCount: DrawTestCount(); return;
 	case EMenuScreen::Info: DrawInfo(); return;
+	case EMenuScreen::Multi: DrawMultiScreen(); return;
+	case EMenuScreen::JoinIp:
+		DrawTextEntry(TEXT("JOIN A GAME"), TEXT("The host's IP address, like 192.168.1.23"));
+		return;
 	default:
 		break;
 	}
@@ -699,6 +771,33 @@ void AFPSHUD::DrawMenu()
 		AddButton(FBox2D(FVector2D(X0, Y), FVector2D(X0 + HalfW, Y + Hpx)), LeftLabel, LeftBtn, 0, false, true, LeftScale);
 		AddButton(FBox2D(FVector2D(X0 + HalfW + Gap, Y), FVector2D(X0 + 620.f * UIScale, Y + Hpx)), RightLabel, RightBtn, 0, false, true, RightScale);
 	};
+	if (const ALakeGameState* GS = ALakeGameState::Get(GetWorld()); !GM && GS && GS->bMulti)
+	{
+		// The joined phone: its pause menu (the game goes on) or the game-over screen.
+		if (GS->bGameOver)
+		{
+			Text(TEXT("GAME OVER"), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(0.9f, 0.1f, 0.05f));
+			Text(FString::Printf(TEXT("Level %d   -   kills together: %d"), GS->Level, GS->Kills), FVector2D(W * 0.5f, H * 0.2f), 1.4f, White);
+			Text(TEXT("The host can start another game: join it again from the main menu"), FVector2D(W * 0.5f, H * 0.27f), 0.9f, White);
+			Column(H * 0.42f, 96.f, { { EMenuButton::Exit, TEXT("MAIN MENU") }, { EMenuButton::Quit, TEXT("QUIT") } });
+		}
+		else
+		{
+			Text(TEXT("MENU"), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(0.95f, 0.92f, 0.8f));
+			Text(TEXT("The game goes on while this is open"), FVector2D(W * 0.5f, H * 0.17f), 0.9f, White);
+			Column(H * 0.24f, 100.f, { { EMenuButton::Continue, TEXT("CONTINUE") }, { EMenuButton::Settings, TEXT("SETTINGS") }, { EMenuButton::Exit, TEXT("LEAVE GAME") } });
+		}
+		DrawNotice(H * 0.93f);
+		return;
+	}
+	if (bPaused && GM && GM->IsMulti())
+	{
+		Text(TEXT("MENU"), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(0.95f, 0.92f, 0.8f));
+		Text(TEXT("The game goes on while this is open"), FVector2D(W * 0.5f, H * 0.17f), 0.9f, White);
+		Column(H * 0.24f, 100.f, { { EMenuButton::Continue, TEXT("CONTINUE") }, { EMenuButton::Settings, TEXT("SETTINGS") }, { EMenuButton::Exit, TEXT("END GAME") } });
+		DrawNotice(H * 0.93f);
+		return;
+	}
 	if (bPaused)
 	{
 		Text(TEXT("PAUSED"), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(0.95f, 0.92f, 0.8f));
@@ -794,6 +893,12 @@ void AFPSHUD::DrawMenu()
 		DrawNotice(H * 0.93f);
 		return;
 	}
+	if (bDead && GM && GM->IsMulti())
+	{
+		Column(H * 0.42f, 96.f, { { EMenuButton::NewGame, TEXT("PLAY AGAIN") }, { EMenuButton::Exit, TEXT("MAIN MENU") }, { EMenuButton::Quit, TEXT("QUIT") } });
+		DrawNotice(H * 0.93f);
+		return;
+	}
 	if (bDead && GM && GM->IsSurvival())
 	{
 		Column(H * 0.42f, 96.f, { { EMenuButton::NewGame, TEXT("PLAY AGAIN") }, { EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Exit, TEXT("MAIN MENU") },
@@ -814,8 +919,9 @@ void AFPSHUD::DrawMenu()
 	const FHighscore Best = GM ? GM->GetHighscore() : FHighscore();
 	OutlinedText(Best.IsSet() ? FString::Printf(TEXT("HIGHSCORE: %d"), Best.Score) : FString(TEXT("HIGHSCORE: -")),
 		FVector2D(W * 0.5f, H * 0.17f), 1.9f, FLinearColor(1.f, 0.85f, 0.15f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
-	Text(FString::Printf(TEXT("SURVIVAL: %d   |   SURVIVAL 2: %d   |   CASTLE: %d kills / W%d"),
+	Text(FString::Printf(TEXT("SURVIVAL: %d   |   MULTI: %d   |   SURVIVAL 2: %d   |   CASTLE: %d kills / W%d"),
 			GM ? GM->GetSurvivalBest() : 0,
+			GM ? GM->GetMultiBest() : 0,
 			GM ? GM->GetSurvival2Best() : 0,
 			GM ? GM->GetCastleBestKills() : 0,
 			GM ? GM->GetCastleBestWave() : 0),
@@ -826,8 +932,12 @@ void AFPSHUD::DrawMenu()
 		const float Step = (RowH + 14.f) * UIScale;
 		const FVector2D Size(620.f * UIScale, RowH * UIScale);
 		const float X0 = W * 0.5f - Size.X * 0.5f;
-		const FBox2D First(FVector2D(X0, Top), FVector2D(X0 + Size.X, Top + Size.Y));
+		// NEW GAME | MULTIPLAYER (two phones on one Wi-Fi).
+		const float Gap = 14.f * UIScale;
+		const float HalfW = (Size.X - Gap) * 0.5f;
+		const FBox2D First(FVector2D(X0, Top), FVector2D(X0 + HalfW, Top + Size.Y));
 		AddButton(First, TEXT("NEW GAME"), EMenuButton::NewGame, 0, true);
+		AddButton(FBox2D(FVector2D(X0 + HalfW + Gap, Top), FVector2D(X0 + Size.X, Top + Size.Y)), TEXT("MULTIPLAYER"), EMenuButton::Multi, 0, false, true, 1.2f);
 		NewGameRect = First;
 		SplitRow(Top + Step, RowH, EMenuButton::Survival, TEXT("SURVIVAL"), EMenuButton::Survival2, TEXT("SURVIVAL 2"));
 		SplitRow(Top + 2.f * Step, RowH, EMenuButton::CastleSurvival, TEXT("CASTLE SURVIVAL"), EMenuButton::TestMode, TEXT("TEST"), 1.05f, 1.5f);
@@ -1076,9 +1186,12 @@ void AFPSHUD::DrawTextEntry(const FString& Title, const FString& Hint)
 		OutlinedText(Typed + (bBlink ? TEXT("|") : TEXT(" ")), FieldPos + FieldSize * 0.5f, 1.6f, FLinearColor(0.05f, 0.05f, 0.05f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.f));
 	}
 
-	// On-screen keyboard (the real keyboard works too).
-	const TCHAR* Rows[] = { TEXT("1234567890"), TEXT("qwertyuiop"), TEXT("asdfghjkl"), TEXT("zxcvbnm") };
-	const float KeyW = 150.f * S, KeyH = 100.f * S, Gap = 10.f * S;
+	// On-screen keyboard (the real keyboard works too). An IP address only needs digits and dots: a keypad.
+	const bool bIp = Screen == EMenuScreen::JoinIp;
+	const TCHAR* Letters[] = { TEXT("1234567890"), TEXT("qwertyuiop"), TEXT("asdfghjkl"), TEXT("zxcvbnm") };
+	const TCHAR* Keypad[] = { TEXT("123"), TEXT("456"), TEXT("789"), TEXT(".0") };
+	const TCHAR* const* Rows = bIp ? Keypad : Letters;
+	const float KeyW = (bIp ? 200.f : 150.f) * S, KeyH = (bIp ? 96.f : 100.f) * S, Gap = 10.f * S;
 	float Y = H * 0.27f;
 	for (int32 r = 0; r < 4; ++r)
 	{
@@ -1105,11 +1218,19 @@ void AFPSHUD::DrawTextEntry(const FString& Title, const FString& Hint)
 	float Total = 0.f;
 	for (const FWide& B : Bottom)
 	{
+		if (bIp && (B.Button == EMenuButton::KeyShift || B.Button == EMenuButton::Key))
+		{
+			continue; // no shift / space in an address
+		}
 		Total += B.Width * S + Gap;
 	}
 	float X = W * 0.5f - (Total - Gap) * 0.5f;
 	for (const FWide& B : Bottom)
 	{
+		if (bIp && (B.Button == EMenuButton::KeyShift || B.Button == EMenuButton::Key))
+		{
+			continue;
+		}
 		const FBox2D R(FVector2D(X, Y), FVector2D(X + B.Width * S, Y + KeyH));
 		AddButton(R, B.Label, B.Button, B.Index, B.bPrimary, true, 1.2f);
 		if (B.Button == EMenuButton::KeyOk)
@@ -1204,7 +1325,7 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 		OutlinedText(FString::Printf(TEXT("KILLS: %d"), GM->GetKills()), FVector2D(W * 0.5f, 122.f * UIScale), 1.7f, FLinearColor(1.f, 0.85f, 0.15f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 		if (GM->IsWaveCleared())
 		{
-			Text(SurvivalRules::ShopAfter(Day.Day) ? FString::Printf(TEXT("LEVEL %d CLEARED - SHOP!"), Day.Day) : FString::Printf(TEXT("LEVEL %d CLEARED"), Day.Day),
+			Text(SurvivalRules::ShopAfter(Day.Day) && !GM->IsMulti() ? FString::Printf(TEXT("LEVEL %d CLEARED - SHOP!"), Day.Day) : FString::Printf(TEXT("LEVEL %d CLEARED"), Day.Day),
 				FVector2D(W * 0.5f, H * 0.24f), 2.f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
 		}
 		return;
@@ -1553,15 +1674,24 @@ void AFPSHUD::DrawSurvivalMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	Line(P + FVector2D(Size, 0.f), P + FVector2D(Size, Size), Edge, 2.f);
 	Line(P + FVector2D(Size, Size), P + FVector2D(0.f, Size), Edge, 2.f);
 	Line(P + FVector2D(0.f, Size), P, Edge, 2.f);
-	// The creatures blink in survival; in test mode they stay visible so every enemy is easy to track.
-	if (GM->IsTest() || SurvivalRules::EnemiesBlinkOn(GetWorld()->GetRealTimeSeconds()))
+	// The creatures blink in survival; in test mode they stay visible so every enemy is easy to track. (GM is null on
+	// the joined multiplayer phone: its copies of the creatures are on the map.)
+	if ((GM && GM->IsTest()) || SurvivalRules::EnemiesBlinkOn(GetWorld()->GetRealTimeSeconds()))
 	{
-		for (const AEnemyBase* E : GM->GetEnemies())
+		for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
 		{
-			if (IsValid(E) && !E->IsDead())
+			if (!It->IsDead())
 			{
-				Circle(ToMap(E->GetActorLocation()), 7.f * UIScale, FLinearColor(1.f, 0.12f, 0.08f, 1.f), 12);
+				Circle(ToMap(It->GetActorLocation()), 7.f * UIScale, FLinearColor(1.f, 0.12f, 0.08f, 1.f), 12);
 			}
+		}
+	}
+	// Multiplayer: the partner, orange like their shirt.
+	for (TActorIterator<AFPSCharacter> It(GetWorld()); It; ++It)
+	{
+		if (*It != C && !It->IsDead())
+		{
+			Circle(ToMap(It->GetActorLocation()), 8.f * UIScale, FLinearColor(1.f, 0.45f, 0.05f, 1.f), 12);
 		}
 	}
 	// The player: always shown, with a line for where they look.
@@ -2050,5 +2180,105 @@ void AFPSHUD::DrawInfo()
 		const float NavW = 340.f * S;
 		AddButton(FBox2D(FVector2D(X0, BotY), FVector2D(X0 + NavW, BotY + BotH)), PrevLabel, EMenuButton::InfoPrev, 0, false, bCanPrev, 1.25f);
 		AddButton(FBox2D(FVector2D(X0 + TableW - NavW, BotY), FVector2D(X0 + TableW, BotY + BotH)), NextLabel, EMenuButton::InfoNext, 0, false, bCanNext, 1.25f);
+	}
+}
+
+// ------------------------------------------------------------------ survival multiplayer
+
+FString AFPSHUD::GetLocalIp()
+{
+	const double Now = FPlatformTime::Seconds();
+	if (Now - CachedIpTime > 3.0)
+	{
+		CachedIpTime = Now;
+		CachedIp.Reset();
+		if (ISocketSubsystem* Sockets = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM))
+		{
+			bool bCanBindAll = false;
+			const TSharedRef<FInternetAddr> Addr = Sockets->GetLocalHostAddr(*GLog, bCanBindAll);
+			if (Addr->IsValid())
+			{
+				CachedIp = Addr->ToString(false);
+			}
+		}
+	}
+	return CachedIp;
+}
+
+void AFPSHUD::DrawMultiScreen()
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const float S = UIScale;
+	Text(TEXT("SURVIVAL MULTIPLAYER"), FVector2D(W * 0.5f, H * 0.08f), 2.4f, FLinearColor(1.f, 0.85f, 0.35f));
+	Text(TEXT("Two phones on the same Wi-Fi: one HOSTS, the other JOINS with the host's IP address."), FVector2D(W * 0.5f, H * 0.16f), 1.f, White);
+	Text(TEXT("Survival waves on a plain square. Both have a pistol (never runs out), a knife and a shotgun."), FVector2D(W * 0.5f, H * 0.21f), 0.85f, White);
+	Text(TEXT("No shop. A fallen player comes back at the next level; when both fall, it is over."), FVector2D(W * 0.5f, H * 0.25f), 0.85f, White);
+	const FString Ip = GetLocalIp();
+	OutlinedText(Ip.IsEmpty() ? FString(TEXT("This phone's IP: (no Wi-Fi?)")) : FString::Printf(TEXT("This phone's IP:  %s"), *Ip),
+		FVector2D(W * 0.5f, H * 0.32f), 1.5f, FLinearColor(0.45f, 1.f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
+	const FVector2D Size(620.f * S, 100.f * S);
+	const float Gap = 14.f * S;
+	float Y = H * 0.4f;
+	const FBox2D Host(FVector2D(W * 0.5f - Size.X * 0.5f, Y), FVector2D(W * 0.5f + Size.X * 0.5f, Y + Size.Y));
+	AddButton(Host, TEXT("HOST GAME"), EMenuButton::MultiHost, 0, true);
+	NewGameRect = Host;
+	Y += Size.Y + Gap;
+	AddButton(FBox2D(FVector2D(W * 0.5f - Size.X * 0.5f, Y), FVector2D(W * 0.5f + Size.X * 0.5f, Y + Size.Y)), TEXT("JOIN GAME"), EMenuButton::MultiJoin, 0, false);
+	Y += Size.Y + Gap;
+	AddButton(FBox2D(FVector2D(W * 0.5f - Size.X * 0.5f, Y), FVector2D(W * 0.5f + Size.X * 0.5f, Y + Size.Y)), TEXT("BACK"), EMenuButton::Back, 0, false);
+	DrawNotice(H * 0.9f);
+}
+
+void AFPSHUD::DrawMultiInfo(const ALakeGameMode* GM, const AFPSCharacter* C)
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const ALakeGameState* GS = ALakeGameState::Get(GetWorld());
+	const int32 Level = GM ? GM->GetDayClock().Day : (GS ? GS->Level : 1);
+	const int32 Kills = GM ? GM->GetKills() : (GS ? GS->Kills : 0);
+	const bool bWaiting = GM ? GM->IsWaitingForPlayer() : (GS && GS->bWaiting);
+	const int32 Players = GM ? const_cast<ALakeGameMode*>(GM)->GetNumPlayers() : (GS ? GS->Players : 2);
+	if (!GM && !C->IsDead())
+	{
+		// The host's HUD draws these in DrawDayInfo.
+		OutlinedText(FString::Printf(TEXT("Level %d"), Level), FVector2D(W * 0.5f, 50.f * UIScale), 2.4f, FLinearColor(0.f, 0.f, 0.f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.55f));
+		OutlinedText(FString::Printf(TEXT("KILLS: %d"), Kills), FVector2D(W * 0.5f, 122.f * UIScale), 1.7f, FLinearColor(1.f, 0.85f, 0.15f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
+		if (GS && GS->bWaveCleared)
+		{
+			Text(FString::Printf(TEXT("LEVEL %d CLEARED"), Level), FVector2D(W * 0.5f, H * 0.24f), 2.f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
+		}
+	}
+	if (bWaiting)
+	{
+		if (Players < MultiRules::MaxPlayers)
+		{
+			const FString Ip = GetLocalIp();
+			OutlinedText(TEXT("WAITING FOR PLAYER 2"), FVector2D(W * 0.5f, H * 0.4f), 2.f, FLinearColor(1.f, 0.85f, 0.2f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
+			OutlinedText(FString::Printf(TEXT("On the other phone: MULTIPLAYER > JOIN GAME, then type  %s"), Ip.IsEmpty() ? TEXT("this phone's IP") : *Ip),
+				FVector2D(W * 0.5f, H * 0.47f), 1.1f, FLinearColor::White, FLinearColor(0.f, 0.f, 0.f, 0.9f));
+		}
+		else
+		{
+			OutlinedText(TEXT("GET READY!"), FVector2D(W * 0.5f, H * 0.4f), 2.f, FLinearColor(1.f, 0.85f, 0.2f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
+		}
+	}
+	else if (Players < MultiRules::MaxPlayers && GM)
+	{
+		Text(TEXT("Player 2 left: you fight on alone"), FVector2D(W * 0.5f, H * 0.2f), 0.9f, FLinearColor(1.f, 0.6f, 0.3f, 1.f));
+	}
+	// The partner: a health bar over their head, and their state under the energy bar.
+	for (TActorIterator<AFPSCharacter> It(GetWorld()); It; ++It)
+	{
+		const AFPSCharacter* Other = *It;
+		if (Other == C)
+		{
+			continue;
+		}
+		const FLinearColor Orange(1.f, 0.45f, 0.05f, 1.f);
+		if (!Other->IsDead() && !C->IsScoped())
+		{
+			DrawAllyBar(Other->GetActorLocation() + FVector(0, 0, 115.f), Other->GetHealth(), Other->GetMaxHealth(), TEXT("PARTNER"), Orange);
+		}
+		Text(Other->IsDead() ? FString(TEXT("PARTNER DOWN: back next level")) : FString::Printf(TEXT("PARTNER %d"), FMath::CeilToInt(Other->GetHealth())),
+			FVector2D(150.f * UIScale, 240.f * UIScale), 0.85f, Other->IsDead() ? FLinearColor(1.f, 0.3f, 0.2f, 1.f) : Orange, false);
 	}
 }

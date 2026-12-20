@@ -75,6 +75,16 @@ private:
 	void OnDetonate();
 	/** OK on the on-screen keyboard: save under the typed name, or try the typed code. */
 	void SubmitTyped();
+	/** SURVIVAL MULTIPLAYER, the joined phone (no game mode here): its menu taps, the menu mode, the record. */
+	void HandleClientMenuTap(const FVector2D& ScreenPos);
+	void TickNetClient();
+	void TickBot();
+	/** The joined phone leaves (EXIT / MAIN MENU): back to its own main menu. */
+	void LeaveNetGame();
+	bool bMultiBestRecorded = false;
+	int32 LoggedLevel = 0;
+	float BotTime = 0.f;
+	int32 BotShots = 0;
 
 	FTouchControls Touch;
 	bool bTouchDown[10] = {};

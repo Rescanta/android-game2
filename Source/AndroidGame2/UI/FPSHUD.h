@@ -51,10 +51,13 @@ enum class EMenuButton : uint8
 	InfoLevel,    // Info Waves tab: Index = level (1..8)
 	InfoPrev,     // Info: previous page / level range
 	InfoNext,     // Info: next page / level range
+	Multi,        // main menu: SURVIVAL MULTIPLAYER (host / join)
+	MultiHost,    // multiplayer screen: host a game on this phone
+	MultiJoin,    // multiplayer screen: type the host's IP
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, Multi, JoinIp };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
 
@@ -79,7 +82,7 @@ public:
 	EMenuScreen GetScreen() const { return Screen; }
 	bool IsSettingsOpen() const { return Screen == EMenuScreen::Settings; }
 	/** Typing a save name, a code or a Test enemy count (taps and the real keyboard go to the text). */
-	bool IsTyping() const { return Screen == EMenuScreen::Save || Screen == EMenuScreen::Codes || Screen == EMenuScreen::TestCount; }
+	bool IsTyping() const { return Screen == EMenuScreen::Save || Screen == EMenuScreen::Codes || Screen == EMenuScreen::TestCount || Screen == EMenuScreen::JoinIp; }
 	FString& GetTyped() { return Typed; }
 	/** A key of the on-screen keyboard (SHIFT decides the case). */
 	void TypeChar(TCHAR Ch);
@@ -89,6 +92,8 @@ public:
 	void ToggleShift() { bShift = !bShift; }
 	bool IsShift() const { return bShift; }
 
+	/** SURVIVAL MULTIPLAYER, the joined phone: its pause menu is open (the game goes on). */
+	bool bClientMenu = false;
 	EShopTab ShopTab = EShopTab::Upgrade;
 	int32 ShopSlot = 0;
 	TestRules::FTestConfig TestConfig;
@@ -114,6 +119,14 @@ private:
 	void DrawLoad();
 	void DrawNotice(float Y);
 	void DrawDayInfo(const class ALakeGameMode* GM);
+	/** SURVIVAL MULTIPLAYER: level / kills on the joined phone, waiting for player 2, the partner's health bar. */
+	void DrawMultiInfo(const class ALakeGameMode* GM, const class AFPSCharacter* C);
+	/** The HOST / JOIN screen (this phone's IP on it). */
+	void DrawMultiScreen();
+	/** This phone's address on the Wi-Fi (looked up once a few seconds). */
+	FString GetLocalIp();
+	FString CachedIp;
+	double CachedIpTime = -100.0;
 	/** SURVIVAL: the square field instead of the lake map, the player's dot and the creatures blinking on it. */
 	void DrawSurvivalMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	/** SURVIVAL 2: circular shattered ruined-arena minimap (pit, cover slabs, player & spear enemies). */

@@ -1,0 +1,57 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Player/Weapons.h"
+
+/**
+ * SURVIVAL MULTIPLAYER (main menu "MULTIPLAYER"): two phones on the same Wi-Fi. One HOSTs (a listen server, "?listen"),
+ * the other JOINs by typing the host's IP. The same survival waves (SurvivalRules: groups of 6 melee spear creatures,
+ * +10% health / +1% damage per level), but on a plain grey square with no grass and no fog except a band at the very
+ * edges, past an invisible wall. Both players only have the PISTOL (unlimited bullets: only the magazine is shown),
+ * the KNIFE and the SHOTGUN; no shop, no saves. A dead player comes back at the next level; both dead = game over.
+ * Plain C++ (tests).
+ */
+namespace MultiRules
+{
+	/** The game's UDP port (UE's default). */
+	constexpr int32 Port = 7777;
+	constexpr int32 MaxPlayers = 2;
+	/** Seconds after both players are in before the first group comes. */
+	constexpr float FirstWaveDelay = 3.f;
+
+	/** Half the side of the walkable square (metres); the invisible wall stands there. */
+	constexpr float WalkHalfMetres = 60.f;
+	/**
+	 * The fog band at the edges: see-through sheets at these distances (metres) from the wall (negative = inside the
+	 * walkable square, so it thickens before the wall) and how much each hides; the last one is solid.
+	 */
+	constexpr int32 NumFogLayers = 7;
+	constexpr float FogLayerDistance[NumFogLayers] = { -4.f, -2.f, 0.f, 1.5f, 3.f, 5.f, 8.f };
+	constexpr float FogLayerOpacity[NumFogLayers] = { 0.1f, 0.16f, 0.26f, 0.36f, 0.48f, 0.65f, 1.f };
+	/** The floor reaches past the solid sheet. */
+	constexpr float FloorHalfMetres = WalkHalfMetres + 10.f;
+	/** True if a point (metres from the middle) is in the fog band (the middle of the square is clear). */
+	bool InFogBand(const FVector2D& XY);
+
+	/** The weapons both players have: pistol, knife, shotgun (pistol in hand). */
+	FArsenal StartingArsenal();
+	/** The pistol never runs out: its reserve is kept full. */
+	inline bool IsUnlimited(EWeapon Weapon) { return Weapon == EWeapon::Pistol; }
+	/** Tops the pistol's reserve back up (called every frame). */
+	void KeepUnlimitedFull(FArsenal& Arsenal);
+	/** The ammo text of the HUD: an unlimited gun shows only its magazine ("12"), the rest "12 / 228". */
+	FString AmmoText(const FRifleState& State, bool bUnlimited);
+
+	/** Where player N (0 = host) starts: side by side in the middle, 3 m apart. */
+	FVector2D SpawnXY(int32 PlayerIndex);
+
+	/** A dotted IPv4 address ("192.168.1.23"): what JOIN accepts. */
+	bool IsValidIPv4(const FString& Text);
+	/** The address to connect to (the default port is implied). */
+	inline FString ConnectAddress(const FString& Ip) { return Ip.TrimStartAndEnd(); }
+
+	/** What happens when a player dies: nothing while the other one lives (back at the next level); both dead = over. */
+	inline bool IsGameOver(int32 Alive, int32 Players) { return Players > 0 && Alive <= 0; }
+	/** The first group waits for player 2. */
+	inline bool CanStart(int32 Players) { return Players >= MaxPlayers; }
+}

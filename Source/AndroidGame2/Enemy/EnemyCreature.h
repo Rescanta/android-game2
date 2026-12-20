@@ -223,6 +223,7 @@ public:
 	float GetBodyScale() const { return BodyScale; }
 
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual FVector GetAimPoint() const override;
 
 	/** 0..1 how surprised the face currently looks. */
@@ -336,7 +337,13 @@ private:
 	float GroundBelowZ() const;
 
 	FCreatureBrain Brain;
+	UPROPERTY(Replicated)
 	bool bMeleeOnly = false;
+	/** Multiplayer: the host's spear brain state (FCreatureBrain::EState), shown by the joined phone's copy. */
+	UPROPERTY(ReplicatedUsing = OnRep_SpearState)
+	uint8 RepSpearState = 0;
+	UFUNCTION()
+	void OnRep_SpearState();
 	bool bCastleFlyer = false;
 	bool bBigWings = false;
 	float WingScale = 1.f;

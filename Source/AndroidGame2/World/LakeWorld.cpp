@@ -1,4 +1,5 @@
 #include "World/LakeWorld.h"
+#include "Game/MultiRules.h"
 #include "World/CastleLayout.h"
 #include "World/RuinsLayout.h"
 #include "Game/SurvivalRules.h"
@@ -162,6 +163,11 @@ void ALakeWorld::PostInitializeComponents()
 		else if (World->URL.HasOption(TEXT("Castle")))
 		{
 			Terrain = FLakeTerrain::MakeCastle();
+		}
+		else if (World->URL.HasOption(TEXT("Survival")) && World->URL.HasOption(TEXT("Multi")))
+		{
+			// SURVIVAL MULTIPLAYER (host "?listen?Survival?Multi", the joining phone "<ip>?Survival?Multi").
+			Terrain = FLakeTerrain::MakeMultiArena();
 		}
 		else if (World->URL.HasOption(TEXT("Test")))
 		{
@@ -648,6 +654,10 @@ void ALakeWorld::Build()
 	{
 		BuildPlainArena();
 		BuildSky();
+		if (Terrain.bEdgeFog)
+		{
+			BuildEdgeFog();
+		}
 		bBuilt = true;
 		if (CurrentStage != INDEX_NONE)
 		{
@@ -1969,7 +1979,9 @@ void ALakeWorld::BuildPlainArena()
 		Floor->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
 		Floor->SetCastShadow(false);
 		Floor->SetRelativeLocation(FVector(0.f, 0.f, (FLakeTerrain::ArenaGround - 0.5f) * M));
-		Floor->SetRelativeScale3D(FVector(Half * 2.f, Half * 2.f, 1.f));
+		// (Multiplayer: the floor runs on under the fog band past the wall.)
+		const float FloorHalf = Terrain.bEdgeFog ? MultiRules::FloorHalfMetres : Half;
+		Floor->SetRelativeScale3D(FVector(FloorHalf * 2.f, FloorHalf * 2.f, 1.f));
 		if (MatConcrete)
 		{
 			Floor->SetMaterial(0, MatConcrete);
@@ -2002,6 +2014,64 @@ void ALakeWorld::BuildPlainArena()
 		Fog->SetFogDensity(0.f);
 		Fog->SetVisibility(false);
 		Fog->MarkRenderStateDirty();
+	}
+}
+
+void ALakeWorld::BuildEdgeFog()
+{
+	UMaterialInterface* FogMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_FogSheet.M_FogSheet"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!FogMat)
+	{
+		UE_LOG(LogLakeWorld, Warning, TEXT("Missing M_FogSheet (run tools/build-content.sh)"));
+		return;
+	}
+	// Per side of the square one procedural mesh (so the renderer can skip the ones behind the camera): each layer a
+	// strip of 3 rows (below the floor, solid height, fully faded top), long enough to meet the next side's.
+	const float G = FLakeTerrain::ArenaGround;
+	const float Z[3] = { G - 2.f, G + FLakeTerrain::FogSolidMetres, G + FLakeTerrain::FogTopMetres };
+	constexpr int32 Pieces = 8;
+	for (int32 Side = 0; Side < 4; ++Side)
+	{
+		const float Yaw = FMath::DegreesToRadians(Side * 90.f);
+		const FVector2D Out(FMath::Cos(Yaw), FMath::Sin(Yaw));
+		const FVector2D Along(-Out.Y, Out.X);
+		TArray<FVector> V, Nrm;
+		TArray<FColor> VC;
+		TArray<int32> Tris;
+		for (int32 L = 0; L < MultiRules::NumFogLayers; ++L)
+		{
+			const float D = MultiRules::WalkHalfMetres + MultiRules::FogLayerDistance[L];
+			const uint8 A = uint8(FMath::Clamp(MultiRules::FogLayerOpacity[L], 0.f, 1.f) * 255.f);
+			const int32 Base = V.Num();
+			for (int32 C = 0; C <= Pieces; ++C)
+			{
+				const FVector2D P = Out * D + Along * FMath::Lerp(-D, D, float(C) / Pieces);
+				const uint8 Alpha[3] = { A, A, 0 };
+				for (int32 R = 0; R < 3; ++R)
+				{
+					V.Add(FVector(P.X * M, P.Y * M, Z[R] * M));
+					Nrm.Add(FVector(-Out.X, -Out.Y, 0.f));
+					VC.Add(FColor(255, 255, 255, Alpha[R]));
+				}
+			}
+			for (int32 C = 0; C < Pieces; ++C)
+			{
+				for (int32 R = 0; R < 2; ++R)
+				{
+					const int32 I = Base + C * 3 + R, Up = I + 1, Next = I + 3, NextUp = Next + 1;
+					Tris.Append({ I, Next, Up, Up, Next, NextUp });
+				}
+			}
+		}
+		UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this, NAME_None, RF_Transient);
+		Mesh->SetupAttachment(Root);
+		Mesh->SetMobility(EComponentMobility::Static);
+		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Mesh->SetCastShadow(false);
+		Mesh->CreateMeshSection(0, V, Tris, Nrm, TArray<FVector2D>(), VC, TArray<FProcMeshTangent>(), false);
+		Mesh->SetMaterial(0, FogMat);
+		Mesh->RegisterComponent();
+		Generated.Add(Mesh);
 	}
 }
 

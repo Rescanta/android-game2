@@ -9,6 +9,8 @@
 #include "Enemy/EnemyCreature.h"
 #include "Enemy/SnakeEnemy.h"
 #include "Game/LakeShotDirector.h"
+#include "Game/LakeGameState.h"
+#include "Game/MultiRules.h"
 #include "Game/Rewards.h"
 #include "Game/Shop.h"
 #include "Game/SpawnRules.h"
@@ -41,6 +43,7 @@ ALakeGameMode::ALakeGameMode()
 	DefaultPawnClass = AFPSCharacter::StaticClass();
 	PlayerControllerClass = AFPSPlayerController::StaticClass();
 	HUDClass = AFPSHUD::StaticClass();
+	GameStateClass = ALakeGameState::StaticClass();
 }
 
 void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
@@ -52,6 +55,7 @@ void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 	bSurvival2 = UGameplayStatics::HasOption(Options, TEXT("Survival2"));
 	bTest = UGameplayStatics::HasOption(Options, TEXT("Test"));
 	bCastle = UGameplayStatics::HasOption(Options, TEXT("Castle"));
+	bMulti = UGameplayStatics::HasOption(Options, TEXT("Multi"));
 	if (bSurvival2)
 	{
 		bSurvival = false;
@@ -68,6 +72,9 @@ void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 		bSurvival = false;
 		TestConfig = TestRules::FTestConfig::FromOptionString(UGameplayStatics::ParseOption(Options, TEXT("TestCounts")));
 	}
+	// SURVIVAL MULTIPLAYER: only with survival (the plain grey square, ALakeWorld reads the same options).
+	bMulti = bMulti && bSurvival;
+	bMultiWaiting = bMulti;
 	// "?Load=N": LOAD chosen from the death / main menu; the save is applied once the game has started.
 	if (UGameplayStatics::HasOption(Options, TEXT("Load")))
 	{
@@ -85,6 +92,7 @@ void ALakeGameMode::BeginPlay()
 		Highscore.Score = Saves->BestScore;
 		Highscore.Level = Saves->BestScoreLevel;
 		SurvivalBest = Saves->BestSurvivalKills;
+		MultiBest = Saves->BestMultiKills;
 		Survival2Best = Saves->BestSurvival2Kills;
 		CastleBestKills = Saves->BestCastleKills;
 		CastleBestWave = Saves->BestCastleWave;
@@ -102,6 +110,15 @@ void ALakeGameMode::SetPaused(bool bPause)
 	{
 		bInStartShop = false;
 	}
+	if (bMulti)
+	{
+		// The other player keeps playing: only the host's own menu opens, the world never stops.
+		if (AFPSPlayerController* PC = Cast<AFPSPlayerController>(GetWorld()->GetFirstPlayerController()))
+		{
+			PC->SetMenuMode(bPause);
+		}
+		return;
+	}
 	UGameplayStatics::SetGamePaused(this, bPause);
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
@@ -115,7 +132,11 @@ void ALakeGameMode::SetPaused(bool bPause)
 void ALakeGameMode::ExitToMainMenu()
 {
 	RecordScore();
-	if (bSurvival && MatchState != ELakeMatchState::Menu)
+	if (bMulti && MatchState != ELakeMatchState::Menu)
+	{
+		OfferMultiBest();
+	}
+	else if (bSurvival && MatchState != ELakeMatchState::Menu)
 	{
 		OfferSurvivalBest();
 	}
@@ -134,6 +155,14 @@ void ALakeGameMode::ExitToMainMenu()
 
 void ALakeGameMode::HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer)
 {
+	if (bMulti && MatchState != ELakeMatchState::Menu)
+	{
+		// Player 2 joined the host's game: their pawn next to the host's (its arsenal is set in its BeginPlay); the
+		// waves start soon (TickMulti).
+		RestartPlayer(NewPlayer);
+		UE_LOG(LogLakeGame, Log, TEXT("Multiplayer: %s joined (%d players)"), *GetNameSafe(NewPlayer), GetNumPlayers());
+		return;
+	}
 	if (bAutoStart)
 	{
 		MatchState = ELakeMatchState::Menu;
@@ -187,10 +216,78 @@ void ALakeGameMode::RestartPlayer(AController* NewPlayer)
 {
 	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 	{
-		RestartPlayerAtTransform(NewPlayer, Lake->GetPlayerSpawnTransform());
+		FTransform Spawn = Lake->GetPlayerSpawnTransform();
+		if (bMulti)
+		{
+			// Side by side: the host on the left, player 2 on the right.
+			const int32 Index = NewPlayer && NewPlayer->IsLocalController() ? 0 : 1;
+			const FVector2D XY = MultiRules::SpawnXY(Index) * 100.f;
+			Spawn.AddToTranslation(FVector(XY.X, XY.Y, 0.f));
+		}
+		RestartPlayerAtTransform(NewPlayer, Spawn);
 		return;
 	}
 	Super::RestartPlayer(NewPlayer);
+}
+
+void ALakeGameMode::PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
+{
+	Super::PreLogin(Options, Address, UniqueId, ErrorMessage);
+	if (!ErrorMessage.IsEmpty())
+	{
+		return;
+	}
+	if (!bMulti)
+	{
+		ErrorMessage = TEXT("That phone is not hosting a multiplayer game");
+	}
+	else if (GetNumPlayers() >= MultiRules::MaxPlayers)
+	{
+		ErrorMessage = TEXT("The game is full");
+	}
+	else if (MatchState == ELakeMatchState::Dead)
+	{
+		ErrorMessage = TEXT("That game is over");
+	}
+}
+
+void ALakeGameMode::Logout(AController* Exiting)
+{
+	Super::Logout(Exiting);
+	if (bMulti)
+	{
+		UE_LOG(LogLakeGame, Log, TEXT("Multiplayer: %s left"), *GetNameSafe(Exiting));
+		if (APawn* Pawn = Exiting ? Exiting->GetPawn() : nullptr)
+		{
+			Pawn->Destroy();
+		}
+	}
+}
+
+TArray<AFPSCharacter*> ALakeGameMode::GetPlayerCharacters() const
+{
+	TArray<AFPSCharacter*> Out;
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (AFPSCharacter* C = It->Get() ? Cast<AFPSCharacter>(It->Get()->GetPawn()) : nullptr)
+		{
+			Out.Add(C);
+		}
+	}
+	return Out;
+}
+
+void ALakeGameMode::StartMultiHost()
+{
+	UGameplayStatics::SetGamePaused(this, false);
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, TEXT("listen?NewGame?Survival?Multi"));
+}
+
+void ALakeGameMode::JoinMulti(UObject* WorldContext, const FString& Ip)
+{
+	UGameplayStatics::SetGamePaused(WorldContext, false);
+	// The options tell the joining phone's ALakeWorld to build the multiplayer square (the host sends only its map).
+	UGameplayStatics::OpenLevel(WorldContext, FName(*MultiRules::ConnectAddress(Ip)), true, TEXT("Survival?Multi"));
 }
 
 void ALakeGameMode::StartSurvival()
@@ -246,6 +343,12 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 			StartSurvival2();
 			return;
 		}
+		if (bMulti)
+		{
+			// PLAY AGAIN on the host: both phones go round again (player 2 follows the server travel).
+			GetWorld()->ServerTravel(FString::Printf(TEXT("/Game/Maps/%s?listen?NewGame?Survival?Multi"), *UGameplayStatics::GetCurrentLevelName(this)));
+			return;
+		}
 		// Clean slate: reload the map and skip the menu (the same mode again).
 		UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, bSurvival ? TEXT("NewGame?Survival") : TEXT("NewGame"));
 		return;
@@ -282,14 +385,14 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 		if (AFPSCharacter* Player = Cast<AFPSCharacter>(It->Get()->GetPawn()))
 		{
 			// Survival 2 starts with Handgun (Pistol) + Knife; other modes start with Knife only.
-			Player->GetArsenalMutable() = bSurvival2 ? Survival2Rules::StartingArsenal() : FArsenal::Starting();
+			Player->GetArsenalMutable() = bMulti ? MultiRules::StartingArsenal() : bSurvival2 ? Survival2Rules::StartingArsenal() : FArsenal::Starting();
 			Player->WeaponsChanged();
 		}
 	}
 	SetMenuModeAll(false);
 	// The start shop first (then the level 1 briefing); Castle Survival drops straight into the courtyard (SHOP is in pause menu).
 	StartDay(1, false);
-	if (bStartShop && !bCastle)
+	if (bStartShop && !bCastle && !bMulti)
 	{
 		// The start shop: world paused until START.
 		SetPaused(true);
@@ -465,6 +568,11 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 		{
 			bAllyHired = false;
 			SpawnAlly();
+		}
+		if (bMulti && bMultiWaiting)
+		{
+			UE_LOG(LogLakeGame, Log, TEXT("Multiplayer: waiting for player 2"));
+			return; // TickMulti spawns the first group once both are in
 		}
 		SpawnSurvivalGroup(Day);
 		UE_LOG(LogLakeGame, Log, TEXT("Survival level %d: %d enemies"), Day, GetAliveEnemies());
@@ -1048,6 +1156,10 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		MenuCamera->SetActorRotation(FRotator(-4.f, BaseYaw + 25.f * FMath::Sin(MenuPan * 0.12f), 0.f));
 	}
 
+	if (bMulti)
+	{
+		UpdateGameState();
+	}
 	if (MatchState != ELakeMatchState::Playing)
 	{
 		return;
@@ -1065,6 +1177,11 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	if (bTest)
 	{
 		TickTest(DeltaSeconds);
+		return;
+	}
+	if (bMulti)
+	{
+		TickMulti(DeltaSeconds);
 		return;
 	}
 	if (bSurvival)
@@ -1239,6 +1356,32 @@ void ALakeGameMode::OnPlayerDied()
 	{
 		return;
 	}
+	if (bMulti)
+	{
+		// One down: they come back at the next level while the other one fights on. Both down: game over.
+		int32 Alive = 0;
+		const TArray<AFPSCharacter*> Players = GetPlayerCharacters();
+		for (const AFPSCharacter* P : Players)
+		{
+			Alive += P->IsDead() ? 0 : 1;
+		}
+		UE_LOG(LogLakeGame, Log, TEXT("Multiplayer: a player died, %d of %d alive (host %s)"), Alive, Players.Num(),
+			Players.Num() > 0 && GetWorld()->GetFirstPlayerController() && Cast<AFPSCharacter>(GetWorld()->GetFirstPlayerController()->GetPawn())
+				&& Cast<AFPSCharacter>(GetWorld()->GetFirstPlayerController()->GetPawn())->IsDead() ? TEXT("down") : TEXT("up"));
+		if (!MultiRules::IsGameOver(Alive, Players.Num()))
+		{
+			return;
+		}
+		OfferMultiBest();
+		MatchState = ELakeMatchState::Dead;
+		DeathTime = GetWorld()->GetTimeSeconds();
+		if (AFPSPlayerController* PC = Cast<AFPSPlayerController>(GetWorld()->GetFirstPlayerController()))
+		{
+			PC->SetMenuMode(true);
+		}
+		UpdateGameState();
+		return;
+	}
 	if (bSurvival)
 	{
 		OfferSurvivalBest();
@@ -1302,11 +1445,27 @@ void ALakeGameMode::SpawnSurvivalGroup(int32 Level)
 	{
 		return;
 	}
+	// Multiplayer: round the middle of the living players.
+	FVector Centre = Player->GetActorLocation();
+	if (bMulti)
+	{
+		FVector Sum = FVector::ZeroVector;
+		int32 N = 0;
+		for (const AFPSCharacter* P : GetPlayerCharacters())
+		{
+			if (!P->IsDead())
+			{
+				Sum += P->GetActorLocation();
+				++N;
+			}
+		}
+		Centre = N > 0 ? Sum / N : Centre;
+	}
 	const FVector Origin = Lake->GetActorLocation();
-	for (const FVector2D& XY : SurvivalRules::GroupSpawn(FVector2D(Player->GetActorLocation() - Origin) / 100.f, Rng))
+	for (const FVector2D& XY : SurvivalRules::GroupSpawn(FVector2D(Centre - Origin) / 100.f, Rng))
 	{
 		FVector Location(Origin.X + XY.X * 100.f, Origin.Y + XY.Y * 100.f, Lake->GetGroundZ(FVector2D(Origin) + XY * 100.f));
-		const FRotator Facing = (Player->GetActorLocation() - Location).GetSafeNormal2D().Rotation();
+		const FRotator Facing = (Centre - Location).GetSafeNormal2D().Rotation();
 		AEnemyCreature* Creature = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Facing, Location), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
 		if (!Creature)
 		{
@@ -1334,6 +1493,100 @@ void ALakeGameMode::OfferSurvivalBest()
 		Saves->Write();
 	}
 	UE_LOG(LogLakeGame, Log, TEXT("New survival highscore: %d kills"), SurvivalBest);
+}
+
+// ------------------------------------------------------------------ survival multiplayer
+
+void ALakeGameMode::TickMulti(float DeltaSeconds)
+{
+	if (bMultiWaiting)
+	{
+		// The first group comes a moment after player 2 is in.
+		MultiWaitTime = MultiRules::CanStart(GetNumPlayers()) ? MultiWaitTime + DeltaSeconds : 0.f;
+		if (MultiWaitTime < MultiRules::FirstWaveDelay)
+		{
+			return;
+		}
+		bMultiWaiting = false;
+		SpawnSurvivalGroup(DayClock.Day);
+		UE_LOG(LogLakeGame, Log, TEXT("Multiplayer level %d: %d enemies, %d players"), DayClock.Day, GetAliveEnemies(), GetNumPlayers());
+		return;
+	}
+	if (GetAliveEnemies() > 0)
+	{
+		AllKilledTime = -1.f;
+		return;
+	}
+	AllKilledTime = AllKilledTime < 0.f ? 0.f : AllKilledTime + DeltaSeconds;
+	if (AllKilledTime >= SurvivalRules::NextWaveDelay)
+	{
+		MultiNextLevel();
+	}
+}
+
+void ALakeGameMode::MultiNextLevel()
+{
+	const bool bHeal = SurvivalRules::ShopAfter(DayClock.Day); // where the shop would open: 40% health back instead
+	DayClock.StartDay(DayClock.Day + 1);
+	AllKilledTime = -1.f;
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		AFPSCharacter* C = It->Get() ? Cast<AFPSCharacter>(It->Get()->GetPawn()) : nullptr;
+		if (!C)
+		{
+			continue;
+		}
+		if (C->IsDead() && Lake)
+		{
+			// Back in the game, at their start spot.
+			FTransform Spawn = Lake->GetPlayerSpawnTransform();
+			const FVector2D XY = MultiRules::SpawnXY(It->Get()->IsLocalController() ? 0 : 1) * 100.f;
+			Spawn.AddToTranslation(FVector(XY.X, XY.Y, 0.f));
+			C->Revive(Spawn);
+			UE_LOG(LogLakeGame, Log, TEXT("Multiplayer: %s is back (%s)"), *GetNameSafe(It->Get()), It->Get()->IsLocalController() ? TEXT("host") : TEXT("player 2"));
+		}
+		else if (bHeal)
+		{
+			C->Heal(C->GetMaxHealth() * 0.4f);
+		}
+		C->NewLevelRefill();
+	}
+	SpawnSurvivalGroup(DayClock.Day);
+	UE_LOG(LogLakeGame, Log, TEXT("Multiplayer level %d: %d enemies, %d kills so far"), DayClock.Day, GetAliveEnemies(), Kills);
+}
+
+void ALakeGameMode::OfferMultiBest()
+{
+	if (Kills <= MultiBest)
+	{
+		return;
+	}
+	MultiBest = Kills;
+	bNewHighscore = true;
+	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
+	{
+		Saves->BestMultiKills = MultiBest;
+		Saves->Write();
+	}
+	UE_LOG(LogLakeGame, Log, TEXT("New multiplayer highscore: %d kills"), MultiBest);
+}
+
+void ALakeGameMode::UpdateGameState()
+{
+	ALakeGameState* GS = GetGameState<ALakeGameState>();
+	if (!GS)
+	{
+		return;
+	}
+	GS->bMulti = true;
+	GS->bWaiting = bMultiWaiting;
+	GS->bGameOver = MatchState == ELakeMatchState::Dead;
+	GS->bWaveCleared = IsWaveCleared();
+	GS->Level = DayClock.Day;
+	GS->Kills = Kills;
+	GS->BestKills = MultiBest;
+	GS->Players = GetNumPlayers();
 }
 
 // ------------------------------------------------------------------ survival 2 (ruined arena)

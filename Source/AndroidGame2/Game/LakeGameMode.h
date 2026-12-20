@@ -44,6 +44,8 @@ public:
 	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 	virtual void HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer) override;
 	virtual void RestartPlayer(AController* NewPlayer) override;
+	virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
+	virtual void Logout(AController* Exiting) override;
 	virtual void Tick(float DeltaSeconds) override;
 
 	/** NEW GAME: level 1 starts with the world paused in the start shop (Shop::StartingEuros, empty hands) unless
@@ -57,6 +59,17 @@ public:
 	void StartTest(const TestRules::FTestConfig& Config);
 	/** CASTLE SURVIVAL (main menu): 3D hilltop castle courtyard overlooking an alpine valley (no enemies for now). */
 	void StartCastleSurvival();
+	/** SURVIVAL MULTIPLAYER, HOST: the map reloads as a listen server ("?listen?Survival?Multi"); the game starts once
+	 *  player 2 has joined. */
+	void StartMultiHost();
+	/** SURVIVAL MULTIPLAYER, JOIN: connect to the host's phone (its IP). */
+	static void JoinMulti(UObject* WorldContext, const FString& Ip);
+	/** This is a SURVIVAL MULTIPLAYER game (on the host; the joining phone reads ALakeGameState). */
+	bool IsMulti() const { return bMulti; }
+	/** Most creatures killed together in one multiplayer game (kept with the saves). */
+	int32 GetMultiBest() const { return MultiBest; }
+	/** Multiplayer: still waiting for player 2. */
+	bool IsWaitingForPlayer() const { return bMulti && bMultiWaiting; }
 	/** This is a survival game (waves of 6 melee spear creatures, shop every 6 levels, highscore = kills). */
 	bool IsSurvival() const { return bSurvival; }
 	/** This is Survival 2 (shattered ruined arena, 6 spear enemies/wave, shop before wave 1 & after each wave, 0 EUR start, no allies). */
@@ -183,6 +196,14 @@ private:
 	void TickSurvival(float DeltaSeconds);
 	/** Survival: records the kills as the best if they beat it. */
 	void OfferSurvivalBest();
+	/** Multiplayer: waits for player 2, then the survival waves; dead players come back at the next level. */
+	void TickMulti(float DeltaSeconds);
+	/** Multiplayer: the next level for both (the dead come back, guns refilled). */
+	void MultiNextLevel();
+	void OfferMultiBest();
+	/** Mirrors what the joining phone's HUD needs into ALakeGameState. */
+	void UpdateGameState();
+	TArray<class AFPSCharacter*> GetPlayerCharacters() const;
 	/** Survival 2: spawns 6 spear enemies in the ruined arena, ticks wave completion -> shop, records best kills. */
 	void SpawnSurvival2Wave(int32 Wave);
 	void TickSurvival2(float DeltaSeconds);
@@ -220,6 +241,10 @@ private:
 	bool bSurvival2 = false;
 	bool bTest = false;
 	bool bCastle = false;
+	bool bMulti = false;
+	bool bMultiWaiting = false;
+	float MultiWaitTime = 0.f;
+	int32 MultiBest = 0;
 	TestRules::FTestConfig TestConfig;
 	TArray<TestRules::FTestSpawn> TestSpawnQueue;
 	float TestSpawnDelay = 0.f;

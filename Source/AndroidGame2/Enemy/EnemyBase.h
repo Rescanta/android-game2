@@ -31,6 +31,12 @@ public:
 
 	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	/** Multiplayer: a hit from the joined phone, dealt on the host (bHead: a headshot, x2 like any other). */
+	float TakeNetHit(float Damage, const FVector& Dir, bool bHead, AController* By, AActor* Causer);
+	/** True if this hit would be a headshot (the joined phone tells the host). */
+	bool IsHeadshot(const FHitResult& Hit) const { return IsHeadHit(Hit); }
 
 	/** Part of the level's waves (FWaveRun): must be killed for the level to be won. The forest / lake snakes aren't. */
 	bool bCountsForLevel = false;
@@ -90,8 +96,13 @@ protected:
 	bool PlayerInFront(float MinDot = 0.4f) const;
 
 	EEnemyKind Kind = EEnemyKind::Spear;
+	UPROPERTY(Replicated)
 	float MaxHealth = 100.f;
+	/** Replicated: a joined phone's copy flinches, yells and falls over when the host's creature does. */
+	UPROPERTY(ReplicatedUsing = OnRep_Health)
 	float Health = 100.f;
+	UFUNCTION()
+	void OnRep_Health(float OldHealth);
 	float DeathTime = -1.f;
 	float FlinchTime = 0.f;
 	bool bLineOfSight = false;
@@ -119,6 +130,8 @@ private:
 
 	double LastGruntTime = -100.0;
 	bool bLastHitByPlayer = false;
+	/** TakeNetHit: the next hit is a headshot. */
+	bool bForceHeadshot = false;
 	float SenseTimer = 0.f;
 	float StuckTime = 0.f;
 	float SidestepTime = 0.f;

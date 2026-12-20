@@ -158,6 +158,26 @@ void ALakeShotDirector::Setup()
 		}
 		return;
 	}
+	if (Lake->IsMultiArena())
+	{
+		// SURVIVAL MULTIPLAYER square (map URL "?Survival?Multi"): plain floor, clear middle, the fog band at the edges,
+		// a creature for scale, then the host's HUD waiting for player 2.
+		FActorSpawnParameters SP;
+		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const FTransform Start = Lake->GetPlayerSpawnTransform();
+		Camera = GetWorld()->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), Start, SP);
+		Camera->GetCameraComponent()->bConstrainAspectRatio = false;
+		Camera->GetCameraComponent()->SetFieldOfView(80.f);
+		Model = GetWorld()->SpawnActor<AEnemyCreature>(AEnemyCreature::StaticClass(), W(FVector2D(12.f, 2.f), 0.f) + FVector(0, 0, 92.f), FRotator(0, 180.f, 0), SP);
+		Shots.Add({ TEXT("45_multi_centre"), Look(W(FVector2D(0.f, 0.f), 1.7f), W(FVector2D(60.f, 0.f), 1.2f)) });
+		Shots.Add({ TEXT("46_multi_edge"), Look(W(FVector2D(45.f, -10.f), 1.7f), W(FVector2D(60.f, 10.f), 1.5f)) });
+		Shots.Add({ TEXT("47_multi_corner"), Look(W(FVector2D(-20.f, -20.f), 6.f), W(FVector2D(-60.f, -60.f), 0.f)) });
+		FShot Hud{ TEXT("48_multi_hud"), Start };
+		Hud.HudMode = 2;
+		Hud.Delay = 1.5f;
+		Shots.Add(Hud);
+		return;
+	}
 	if (Lake->IsPlainArena())
 	{
 		// TEST plain square (map URL "?Test?TestCounts=..."): verify the square is totally plain and chosen enemies spawn.

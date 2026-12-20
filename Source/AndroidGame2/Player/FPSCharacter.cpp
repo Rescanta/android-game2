@@ -24,6 +24,9 @@
 #include "Materials/MaterialInterface.h"
 #include "World/LakeWorld.h"
 #include "Game/LakeGameMode.h"
+#include "Game/MultiRules.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Net/UnrealNetwork.h"
 
 namespace
 {
@@ -83,13 +86,257 @@ AFPSCharacter::AFPSCharacter()
 	Move->MaxStepHeight = 45.f;
 	Move->SetWalkableFloorAngle(50.f);
 	Move->bOrientRotationToMovement = false;
+	// Multiplayer: always seen by the other phone (the square's corners are > 150 m apart).
+	SetNetCullDistanceSquared(FMath::Square(1000.f * 100.f));
 }
 
 void AFPSCharacter::BeginPlay()
 {
 	Super::BeginPlay();
-	Health = MaxHealth;
+	if (HasAuthority())
+	{
+		Health = MaxHealth; // a joined phone gets it from the host
+	}
+	bNetworked = GetNetMode() != NM_Standalone;
+	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->IsMultiArena())
+	{
+		bMultiArena = true;
+		Arsenal = MultiRules::StartingArsenal();
+	}
 	BuildViewModel();
+	if (bNetworked)
+	{
+		// The gun in front of the camera is only for the one playing this character; the other player sees a figure.
+		TArray<USceneComponent*> Children;
+		GunRoot->GetChildrenComponents(true, Children);
+		for (USceneComponent* Child : Children)
+		{
+			if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(Child))
+			{
+				P->SetOnlyOwnerSee(true);
+			}
+		}
+		BuildThirdPersonBody();
+	}
+}
+
+void AFPSCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AFPSCharacter, Health);
+}
+
+void AFPSCharacter::BuildThirdPersonBody()
+{
+	UStaticMesh* Cube = AEnemyBase::Shape(TEXT("Cube"));
+	UStaticMesh* Sphere = AEnemyBase::Shape(TEXT("Sphere"));
+	if (!Cube || !Sphere)
+	{
+		return;
+	}
+	auto Tint = [this](const TCHAR* Base, const FLinearColor& Color) -> UMaterialInterface*
+	{
+		UMaterialInterface* M = AEnemyBase::LakeMaterial(Base);
+		if (!M)
+		{
+			return nullptr;
+		}
+		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, this);
+		D->SetVectorParameterValue(TEXT("Tint"), Color);
+		return D;
+	};
+	// Bright orange top, so the other player stands out against the grey floor and the creatures.
+	UMaterialInterface* Shirt = Tint(TEXT("MI_Cloth"), FLinearColor(1.f, 0.38f, 0.04f));
+	UMaterialInterface* Trousers = Tint(TEXT("MI_Cloth"), FLinearColor(0.06f, 0.08f, 0.2f));
+	UMaterialInterface* Skin = Tint(TEXT("MI_ClothWhite"), FLinearColor(0.95f, 0.68f, 0.52f));
+	UMaterialInterface* Dark = Tint(TEXT("MI_Cloth"), FLinearColor(0.03f, 0.03f, 0.03f));
+	BodyRoot = NewObject<USceneComponent>(this, TEXT("BodyRoot"));
+	BodyRoot->SetupAttachment(GetCapsuleComponent());
+	BodyRoot->SetRelativeLocation(FVector(0.f, 0.f, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
+	BodyRoot->RegisterComponent();
+	auto Part = [&](USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& Loc, const FVector& SizeCm)
+	{
+		UStaticMeshComponent* P = NewObject<UStaticMeshComponent>(this);
+		P->SetupAttachment(Parent);
+		P->SetStaticMesh(Mesh);
+		if (Mat)
+		{
+			P->SetMaterial(0, Mat);
+		}
+		P->SetRelativeLocation(Loc);
+		P->SetRelativeScale3D(SizeCm / 100.f);
+		P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		P->SetOwnerNoSee(true);
+		P->bCastCinematicShadow = true; // the sun's real shadows: creatures, allies and the other player
+		P->RegisterComponent();
+		return P;
+	};
+	Part(BodyRoot, Cube, Trousers, FVector(0.f, -11.f, 45.f), FVector(16.f, 15.f, 90.f));
+	Part(BodyRoot, Cube, Trousers, FVector(0.f, 11.f, 45.f), FVector(16.f, 15.f, 90.f));
+	Part(BodyRoot, Cube, Shirt, FVector(0.f, 0.f, 122.f), FVector(26.f, 46.f, 66.f));
+	Part(BodyRoot, Sphere, Skin, FVector(0.f, 0.f, 168.f), FVector(28.f, 26.f, 30.f));
+	// Both arms forward, holding the gun at chest height.
+	Part(BodyRoot, Cube, Shirt, FVector(22.f, -18.f, 138.f), FVector(44.f, 12.f, 12.f));
+	Part(BodyRoot, Cube, Shirt, FVector(22.f, 18.f, 138.f), FVector(44.f, 12.f, 12.f));
+	BodyGun = NewObject<USceneComponent>(this, TEXT("BodyGun"));
+	BodyGun->SetupAttachment(BodyRoot);
+	BodyGun->SetRelativeLocation(FVector(46.f, 0.f, 140.f));
+	BodyGun->RegisterComponent();
+	Part(BodyGun, Cube, Dark, FVector(14.f, 0.f, 0.f), FVector(46.f, 7.f, 10.f));
+}
+
+FVector AFPSCharacter::ThirdPersonMuzzle() const
+{
+	return BodyGun ? BodyGun->GetComponentTransform().TransformPosition(FVector(40.f, 0.f, 0.f)) : GetActorLocation() + FVector(0, 0, 50.f);
+}
+
+void AFPSCharacter::OnRep_Health(float OldHealth)
+{
+	if (Health < OldHealth)
+	{
+		HurtFlash = 1.f;
+	}
+	if (Health <= 0.f && OldHealth > 0.f)
+	{
+		bWantsFire = false;
+		bAiming = false;
+		GetCharacterMovement()->DisableMovement();
+	}
+	else if (Health > 0.f && OldHealth <= 0.f)
+	{
+		GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	}
+}
+
+void AFPSCharacter::Revive(const FTransform& Spawn)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	MaxHealth = BaseMaxHealth;
+	Health = MaxHealth;
+	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	ResetToSpawn(Spawn);
+	if (!IsLocallyControlled())
+	{
+		ClientRevive(Spawn.GetLocation(), Spawn.Rotator().Yaw);
+	}
+}
+
+void AFPSCharacter::ClientRevive_Implementation(FVector Location, float Yaw)
+{
+	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	ResetToSpawn(FTransform(FRotator(0.f, Yaw, 0.f), Location));
+}
+
+void AFPSCharacter::NewLevelRefill()
+{
+	if (IsLocallyControlled())
+	{
+		RefillAll();
+	}
+	else
+	{
+		ClientRefill();
+	}
+}
+
+void AFPSCharacter::ClientRefill_Implementation()
+{
+	RefillAll();
+}
+
+void AFPSCharacter::RefillAll()
+{
+	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
+	{
+		const EWeapon W = Arsenal.GetWeaponInSlot(i);
+		if (W != NoWeapon)
+		{
+			Arsenal.SetSlotState(i, FRifleState::FromSpec(FWeaponSpec::Get(W), Arsenal.GetUpgrades(W)));
+		}
+	}
+	OnWeaponChanged();
+}
+
+void AFPSCharacter::ServerHitEnemy_Implementation(AEnemyBase* Enemy, float Damage, FVector_NetQuantizeNormal Dir, bool bHead)
+{
+	// The host checks it is a living enemy and a sane amount (no gun here does more than a few hundred).
+	if (!IsValid(Enemy) || Enemy->IsDead() || IsDead() || Damage <= 0.f)
+	{
+		return;
+	}
+	Enemy->TakeNetHit(FMath::Min(Damage, 1000.f), Dir, bHead, Controller, this);
+}
+
+void AFPSCharacter::ShareShot(const TArray<FVector_NetQuantize>& Ends)
+{
+	if (!bNetworked)
+	{
+		return;
+	}
+	if (HasAuthority())
+	{
+		MulticastShot(uint8(Arsenal.GetCurrent()), Ends);
+	}
+	else
+	{
+		ServerShot(uint8(Arsenal.GetCurrent()), Ends);
+	}
+}
+
+void AFPSCharacter::ServerShot_Implementation(uint8 Weapon, const TArray<FVector_NetQuantize>& Ends)
+{
+	TArray<FVector_NetQuantize> Capped = Ends;
+	Capped.SetNum(FMath::Min(Capped.Num(), 16));
+	MulticastShot(Weapon, Capped);
+}
+
+void AFPSCharacter::MulticastShot_Implementation(uint8 Weapon, const TArray<FVector_NetQuantize>& Ends)
+{
+	if (IsLocallyControlled())
+	{
+		return; // the shooter drew it already
+	}
+	const FVector Muzzle = ThirdPersonMuzzle();
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+	{
+		Audio->PlayGunShotAt(EWeapon(FMath::Min<uint8>(Weapon, uint8(EWeapon::Count) - 1)), Muzzle);
+	}
+	AShotEffects* Fx = Effects();
+	if (!Fx)
+	{
+		return;
+	}
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(RemoteShot), true, this);
+	for (const FVector& End : Ends)
+	{
+		// Where it landed: the splash for what is there on this phone.
+		const FVector Dir = (End - Muzzle).GetSafeNormal();
+		const FVector TraceEnd = End + Dir * 30.f;
+		FHitResult Hit;
+		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Muzzle, TraceEnd, ECC_Visibility, Params);
+		FVector FxEnd;
+		FImpactInfo Impact = AShotEffects::Classify(GetWorld(), Hit, bHit, Muzzle, TraceEnd, FxEnd);
+		Impact.Scale = Ends.Num() > 1 ? 0.7f : 1.f;
+		Fx->FireTracer(Muzzle, bHit ? FxEnd : End, Impact);
+	}
+}
+
+void AFPSCharacter::ClientHurtFrom_Implementation(FVector From)
+{
+	AddDamageArrow(From);
+	HurtFlash = 1.f;
+}
+
+void AFPSCharacter::AddDamageArrow(const FVector& From)
+{
+	if (DamageArrows.Num() >= MaxDamageArrows)
+	{
+		DamageArrows.RemoveAt(0);
+	}
+	DamageArrows.Add({ From, 1.f });
 }
 
 void AFPSCharacter::BuildViewModel()
@@ -429,7 +676,10 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	UpdateSwimming(DeltaSeconds);
-	UpdateTorch();
+	if (!bNetworked || IsLocallyControlled())
+	{
+		UpdateTorch(); // the torch writes the shared material parameters: only the one we play
+	}
 	{
 		UCharacterMovementComponent* Move = GetCharacterMovement();
 		const bool bRunningNow = !bSwimming && !IsDead() && Move->IsMovingOnGround() && GetVelocity().Size2D() > WalkSpeed * 0.5f;
@@ -448,6 +698,10 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	}
 	UpdateCodes(DeltaSeconds);
 	Arsenal.Tick(DeltaSeconds);
+	if (bMultiArena)
+	{
+		MultiRules::KeepUnlimitedFull(Arsenal); // the pistol never runs out (the HUD shows only its magazine)
+	}
 	if (bWantsFire && !IsDead() && Arsenal.GetCurrent() != NoWeapon && Arsenal.State().TryFire())
 	{
 		FireShot();
@@ -474,7 +728,10 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	HurtFlash = FMath::Max(0.f, HurtFlash - DeltaSeconds * 1.5f);
 	HitMarker = FMath::Max(0.f, HitMarker - DeltaSeconds * 4.f);
 	UpdateMuzzleFire(DeltaSeconds);
-	UpdateFootsteps(DeltaSeconds);
+	if (!bNetworked || IsLocallyControlled())
+	{
+		UpdateFootsteps(DeltaSeconds); // (the other player's steps would sound like our own)
+	}
 
 	// View model: recoil kick, reload dip, switch dip, knife thrust, walk bob.
 	Recoil = FMath::FInterpTo(Recoil, 0.f, DeltaSeconds, 12.f);
@@ -578,8 +835,19 @@ void AFPSCharacter::FireShot()
 
 bool AFPSCharacter::DealPointDamage(const FHitResult& Hit, float Damage, const FVector& Dir)
 {
-	if (!Hit.GetActor())
+	if (!Hit.GetActor() || Hit.GetActor()->IsA<AFPSCharacter>())
 	{
+		return false; // never the other player
+	}
+	if (!HasAuthority())
+	{
+		// A joined phone: the host deals the damage to its creature (ours is only a copy).
+		if (AEnemyBase* Enemy = Cast<AEnemyBase>(Hit.GetActor()); Enemy && !Enemy->IsDead())
+		{
+			ServerHitEnemy(Enemy, Damage, Dir, Enemy->IsHeadshot(Hit));
+			OnHitEnemy();
+			return true;
+		}
 		return false;
 	}
 	const float Dealt = UGameplayStatics::ApplyPointDamage(Hit.GetActor(), Damage, Dir, Hit, Controller, this, UDamageType::StaticClass());
@@ -647,6 +915,13 @@ void AFPSCharacter::FireTraces(const FWeaponSpec& Spec)
 	const FVector Start = Camera->GetComponentLocation();
 	const FVector Aim = Camera->GetForwardVector();
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerShot), true, this);
+	if (bNetworked)
+	{
+		for (TActorIterator<AFPSCharacter> It(GetWorld()); It; ++It)
+		{
+			Params.AddIgnoredActor(*It); // shots go through the other player
+		}
+	}
 	if (Spec.IsMelee())
 	{
 		// Knife: a short fat sweep, so a stab near the crosshair connects.
@@ -673,6 +948,7 @@ void AFPSCharacter::FireTraces(const FWeaponSpec& Spec)
 	const float Spread = FMath::DegreesToRadians(SpreadDeg);
 	AShotEffects* Fx = Effects();
 	const FVector Muzzle = MuzzleWorld();
+	TArray<FVector_NetQuantize> Shared;
 	for (int32 i = 0; i < Spec.Pellets; ++i)
 	{
 		const FVector Dir = Spread > 0.f ? FMath::VRandCone(Aim, Spread) : Aim;
@@ -682,6 +958,10 @@ void AFPSCharacter::FireTraces(const FWeaponSpec& Spec)
 		if (bHit)
 		{
 			DealPointDamage(Hit, Arsenal.Damage(), Dir);
+		}
+		if (bNetworked)
+		{
+			Shared.Add(bHit ? FVector(Hit.ImpactPoint) : TraceEnd);
 		}
 		// A visible bullet flying to where it landed (the damage is already done), then the splash there.
 		if (Fx)
@@ -700,6 +980,7 @@ void AFPSCharacter::FireTraces(const FWeaponSpec& Spec)
 			}
 		}
 	}
+	ShareShot(Shared);
 }
 
 void AFPSCharacter::FireShock(const FWeaponSpec& Spec)
@@ -1083,9 +1364,13 @@ void AFPSCharacter::PlayFootstep()
 
 float AFPSCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
-	if (IsDead() || DamageAmount <= 0.f)
+	if (IsDead() || DamageAmount <= 0.f || !HasAuthority())
 	{
-		return 0.f;
+		return 0.f; // (a joined phone's health comes from the host)
+	}
+	if (Cast<AFPSCharacter>(DamageCauser) || (EventInstigator && Cast<AFPSCharacter>(EventInstigator->GetPawn())))
+	{
+		return 0.f; // players never hurt each other
 	}
 	// Red arrow on the HUD pointing where it came from (the thrown spear / arrow, or the creature itself).
 	const AActor* Source = DamageCauser ? DamageCauser : (EventInstigator ? EventInstigator->GetPawn() : nullptr);
@@ -1096,11 +1381,11 @@ float AFPSCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEv
 		{
 			From = By->GetActorLocation(); // the shooter rather than the projectile
 		}
-		if (DamageArrows.Num() >= MaxDamageArrows)
+		AddDamageArrow(From);
+		if (bNetworked && !IsLocallyControlled())
 		{
-			DamageArrows.RemoveAt(0);
+			ClientHurtFrom(From);
 		}
-		DamageArrows.Add({ From, 1.f });
 	}
 	if (IsInvincible())
 	{

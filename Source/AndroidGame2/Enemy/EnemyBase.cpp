@@ -17,6 +17,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Player/FPSCharacter.h"
 #include "World/LakeWorld.h"
+#include "Net/UnrealNetwork.h"
 
 AEnemyBase::AEnemyBase()
 {
@@ -32,12 +33,49 @@ AEnemyBase::AEnemyBase()
 	Move->RotationRate = FRotator(0.f, 420.f, 0.f);
 	Move->MaxStepHeight = 45.f;
 	Move->SetWalkableFloorAngle(50.f);
+	// Multiplayer: the joined phone sees every creature on the field (the square's corners are > 150 m apart).
+	SetNetCullDistanceSquared(FMath::Square(1000.f * 100.f));
 }
 
 void AEnemyBase::BeginPlay()
 {
 	Super::BeginPlay();
-	Health = MaxHealth;
+	if (HasAuthority())
+	{
+		Health = MaxHealth; // a joined phone's copy gets it from the host
+	}
+}
+
+void AEnemyBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AEnemyBase, MaxHealth);
+	DOREPLIFETIME(AEnemyBase, Health);
+}
+
+void AEnemyBase::OnRep_Health(float OldHealth)
+{
+	if (HasAuthority() || Health >= OldHealth || DeathTime >= 0.f)
+	{
+		return;
+	}
+	const float Amount = OldHealth - Health;
+	FlinchTime = 0.2f;
+	PlayHurtSound(Amount);
+	OnHurt(Amount);
+	if (IsDead())
+	{
+		Die();
+	}
+}
+
+float AEnemyBase::TakeNetHit(float Damage, const FVector& Dir, bool bHead, AController* By, AActor* Causer)
+{
+	bForceHeadshot = bHead;
+	const FPointDamageEvent Event(Damage, FHitResult(), Dir, UDamageType::StaticClass());
+	const float Dealt = TakeDamage(Damage, Event, By, Causer);
+	bForceHeadshot = false;
+	return Dealt;
 }
 
 UStaticMesh* AEnemyBase::Shape(const TCHAR* Name)
@@ -220,7 +258,17 @@ void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 	SenseTimer = 0.25f;
 	// Go for whoever is nearest: the player or a living ally (the fighter, the machine gunner; the hired soldier is left
 	// alone).
+	// Multiplayer: the nearest living player of the two.
 	APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		APawn* P = It->Get() ? It->Get()->GetPawn() : nullptr;
+		if (P && IsTargetAlive(P) && (!PlayerPawn || !IsTargetAlive(PlayerPawn)
+			|| FVector::DistSquared(P->GetActorLocation(), GetActorLocation()) < FVector::DistSquared(PlayerPawn->GetActorLocation(), GetActorLocation())))
+		{
+			PlayerPawn = P;
+		}
+	}
 	APawn* Chosen = PlayerPawn;
 	APawn* const Allies[] = { AAllyFighter::Find(GetWorld()), AAllyGunner::Find(GetWorld()) };
 	for (APawn* Ally : Allies)
@@ -363,9 +411,9 @@ bool AEnemyBase::HasClearReach(const AActor* Victim) const
 
 float AEnemyBase::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
-	if (IsDead() || DamageAmount <= 0.f)
+	if (IsDead() || DamageAmount <= 0.f || !HasAuthority())
 	{
-		return 0.f;
+		return 0.f; // (a joined phone's copy: the host deals the damage, see AFPSCharacter::ServerHitEnemy)
 	}
 	bLastHitByPlayer = Cast<APlayerController>(EventInstigator) != nullptr
 		|| Cast<AFPSCharacter>(DamageCauser) != nullptr
@@ -374,7 +422,7 @@ float AEnemyBase::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent
 	if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))
 	{
 		const FPointDamageEvent& Point = static_cast<const FPointDamageEvent&>(DamageEvent);
-		if (IsHeadHit(Point.HitInfo))
+		if (bForceHeadshot || IsHeadHit(Point.HitInfo))
 		{
 			Amount *= 2.f; // headshot
 		}
@@ -421,7 +469,10 @@ void AEnemyBase::Die()
 	{
 		P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
-	SetLifeSpan(8.f);
+	if (HasAuthority())
+	{
+		SetLifeSpan(8.f); // (a joined phone's copy goes when the host's does)
+	}
 	if (Carrier.IsValid())
 	{
 		// Shot while being carried: the body drops.

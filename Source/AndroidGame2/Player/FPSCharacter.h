@@ -5,6 +5,7 @@
 #include "Player/Weapons.h"
 #include "Player/Stamina.h"
 #include "World/Crocodile.h"
+#include "Engine/NetSerialization.h"
 
 /** The night torch (AFPSCharacter::Torch). */
 namespace TorchRules
@@ -23,6 +24,7 @@ class UMaterialInterface;
 class UStaticMesh;
 class AWeaponPickup;
 class AShotEffects;
+class AEnemyBase;
 
 /** The player: first-person camera, 4 weapons (pistol, shock gun, shotgun, knife), health, walking and swimming. */
 UCLASS()
@@ -35,6 +37,16 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	/** SURVIVAL MULTIPLAYER (server): a dead player is back at the next level, full health, at Spawn. */
+	void Revive(const FTransform& Spawn);
+	/** SURVIVAL MULTIPLAYER (server): a new level fills every gun up again (on the phone that owns this player). */
+	void NewLevelRefill();
+	/** Networked game (host or joined phone): shots / hits go through the host, the other player is drawn. */
+	bool IsNetworked() const { return bNetworked; }
+	/** SURVIVAL MULTIPLAYER square: the pistol never runs out (the HUD shows only its magazine). */
+	bool HasUnlimitedPistol() const { return bMultiArena; }
 
 	void Move(const FVector2D& Input);
 	void Look(const FVector2D& DegreesYawPitch);
@@ -212,7 +224,38 @@ private:
 	bool bAiming = false;
 	float AimBlend = 0.f;
 	TWeakObjectPtr<AWeaponPickup> NearbyPickup;
+	UPROPERTY(ReplicatedUsing = OnRep_Health)
 	float Health = 240.f;
+	UFUNCTION()
+	void OnRep_Health(float OldHealth);
+	/** Joined phone: our shot hit this enemy; the host deals the damage (bHead: a headshot, x2). */
+	UFUNCTION(Server, Reliable)
+	void ServerHitEnemy(AEnemyBase* Enemy, float Damage, FVector_NetQuantizeNormal Dir, bool bHead);
+	/** Our gun went off (where the bullets landed): the other phone draws the tracers and plays the shot. */
+	UFUNCTION(Server, Unreliable)
+	void ServerShot(uint8 Weapon, const TArray<FVector_NetQuantize>& Ends);
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastShot(uint8 Weapon, const TArray<FVector_NetQuantize>& Ends);
+	void ShareShot(const TArray<FVector_NetQuantize>& Ends);
+	/** The host hurt us: the red arrow pointing where it came from. */
+	UFUNCTION(Client, Reliable)
+	void ClientHurtFrom(FVector From);
+	UFUNCTION(Client, Reliable)
+	void ClientRevive(FVector Location, float Yaw);
+	UFUNCTION(Client, Reliable)
+	void ClientRefill();
+	void RefillAll();
+	void AddDamageArrow(const FVector& From);
+	/** What the other player sees of us: a simple figure holding a gun (never drawn for ourselves). */
+	void BuildThirdPersonBody();
+	FVector ThirdPersonMuzzle() const;
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> BodyRoot;
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> BodyGun;
+	bool bNetworked = false;
+	/** SURVIVAL MULTIPLAYER square: pistol + knife + shotgun, the pistol never runs out. */
+	bool bMultiArena = false;
 	bool bWantsFire = false;
 	bool bSwimming = false;
 	/** Held by the crocodile: from its strike until its jaws shut. */

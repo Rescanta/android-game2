@@ -7,6 +7,11 @@ FCreatureBrain::FOutput FCreatureBrain::Update(float DeltaSeconds, const FInput&
 	{
 		State = EState::Idle;
 	}
+	else if (State == EState::Idle)
+	{
+		// A living target again (multiplayer: the other player, once the one it was after fell).
+		State = bHasThrowSpear ? EState::Approach : EState::Chase;
+	}
 	Timer -= DeltaSeconds;
 	// Moves in every active state: it attacks on the run.
 	Out.bMove = State != EState::Idle;
@@ -95,6 +100,19 @@ void FCreatureBrain::OnHurt()
 	if (State == EState::ThrowWindup || State == EState::StabWindup)
 	{
 		Timer += 0.25f;
+	}
+}
+
+float FCreatureBrain::StateTime(EState S) const
+{
+	switch (S)
+	{
+	case EState::ThrowWindup: return ThrowWindup;
+	case EState::Drawing: return DrawTime;
+	case EState::StabWindup: return StabWindup;
+	case EState::Stab: return StabTime;
+	case EState::Recover: return RecoverTime;
+	default: return 0.f;
 	}
 }
 
