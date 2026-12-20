@@ -5,6 +5,7 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "ProceduralMeshComponent.h"
 #include "World/GrassRing.h"
 #include "World/TreeImpostors.h"
@@ -147,6 +148,26 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("No instances added or removed"), CountTrees(), Before);
 		Mut->Update(FVector(0, 0, 500000.f), false, FVector::ForwardVector);
 		TestEqual(TEXT("Nothing switches when nothing changes"), Mut->LastSwitched(), 0);
+		// The switched trees' layers must rebuild their culling tree: kept from the tiny hidden copies, it culled the
+		// grown trees as specks (they vanished).
+		TArray<UHierarchicalInstancedStaticMeshComponent*> Layers;
+		Lake->GetComponents(Layers);
+		auto AllBuilt = [&]()
+		{
+			for (const UHierarchicalInstancedStaticMeshComponent* H : Layers)
+			{
+				const FString Name = H->GetStaticMesh() ? H->GetStaticMesh()->GetName() : FString();
+				// Up to date, or rebuilding (async: the engine loop finishes it); never left with the stale tree.
+				if ((Name.StartsWith(TEXT("SM_QT_")) || Name.StartsWith(TEXT("SM_TreeCard_"))) && !H->IsTreeFullyBuilt() && !H->IsAsyncBuilding())
+				{
+					return false;
+				}
+			}
+			return true;
+		};
+		Mut->Update(Lake->GetPlayerSpawnTransform().GetLocation() + FVector(0, 0, 170.f), false, FVector::ForwardVector); // back at the spawn: trees switch again
+		TestTrue(TEXT("Some trees switched back"), Mut->LastSwitched() > 0);
+		TestTrue(TEXT("Tree layers rebuild their culling bounds after a switch"), AllBuilt());
 	}
 	// Grass: only a patch round the camera (here: the player spawn) exists, within its budget.
 	TestNotNull(TEXT("Grass patch exists (tools/build-content.sh)"), Lake->GetGrassRing());
@@ -279,6 +300,78 @@ bool FGiantStoneTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("Giant %.0f m is lifted onto the stone, not through it"), Metres), MaxLift > 50.f);
 		G->Destroy();
 	}
+	return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLakeTreesBlockTest, "AndroidGame2.Lake.TreesBlock",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLakeTreesBlockTest::RunTest(const FString& Parameters)
+{
+	// Every downloaded tree the player can reach must stop a walking player (a capsule swept sideways into its
+	// trunk), whether it is drawn in 3D or as a picture right now.
+	FTestGameWorld Test;
+	ALakeWorld* Lake = Test.World->SpawnActor<ALakeWorld>();
+	if (!TestNotNull(TEXT("Lake world spawned"), Lake))
+	{
+		return false;
+	}
+	for (int32 i = 0; i < 3; ++i)
+	{
+		Test.World->Tick(LEVELTICK_All, 1.f / 30.f);
+	}
+	const FLakeTerrain& T = Lake->GetTerrain();
+	TArray<UInstancedStaticMeshComponent*> ISMs;
+	Lake->GetComponents(ISMs);
+	int32 Checked = 0, Passed = 0, TwistedChecked = 0, TwistedTooClose = 0;
+	FString FirstMiss;
+	for (const UInstancedStaticMeshComponent* ISM : ISMs)
+	{
+		if (!ISM->GetStaticMesh() || !ISM->GetStaticMesh()->GetName().StartsWith(TEXT("SM_QT_")))
+		{
+			continue;
+		}
+		for (int32 i = 0; i < ISM->GetInstanceCount(); ++i)
+		{
+			FTransform X;
+			ISM->GetInstanceTransform(i, X, true);
+			const FVector Base = X.GetLocation();
+			if (!T.IsWalkable(Base.X / 100.f, Base.Y / 100.f))
+			{
+				continue; // fog trees past the boundary: nobody gets there
+			}
+			++Checked;
+			// A standing player (capsule just above the ground), from 3 m away on 4 sides; a side that starts inside a
+			// slope / the boundary wall or meets them first doesn't count, one clear side stopped at the trunk does.
+			const FVector Mid = Base + FVector(0, 0, 115.f);
+			const bool bTwisted = ISM->GetStaticMesh()->GetName().StartsWith(TEXT("SM_QT_TwistedTree_"));
+			const float RawScale = X.GetScale3D().Z;
+			const float Scale = RawScale < 0.01f ? RawScale / UTreeImpostorComponent::HiddenScale : RawScale;
+			bool bBlocked = false;
+			for (int32 Dir = 0; Dir < 4 && !bBlocked; ++Dir)
+			{
+				const FVector Off = FRotator(0.f, Dir * 90.f, 0.f).Vector() * 300.f;
+				FHitResult Hit;
+				bBlocked = Test.World->SweepSingleByChannel(Hit, Mid + Off, Mid, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(34.f, 90.f))
+					&& !Hit.bStartPenetrating && FVector::Dist2D(Hit.Location, Base) < 150.f;
+				if (bBlocked && bTwisted)
+				{
+					// The twisted (pink blossom) trunks are ~0.6-0.9 m in radius per unit of scale low down: stop at the
+					// bark, not inside (the old collider left the player ~0.3 m inside them).
+					TwistedTooClose += FVector::Dist2D(Hit.Location, Base) < 34.f + 60.f * Scale;
+					++TwistedChecked;
+				}
+			}
+			Passed += bBlocked;
+			if (!bBlocked && FirstMiss.IsEmpty())
+			{
+				FirstMiss = FString::Printf(TEXT("%s at %s"), *ISM->GetStaticMesh()->GetName(), *Base.ToString());
+			}
+		}
+	}
+	AddInfo(FString::Printf(TEXT("Walkable trees: %d, %d block the player"), Checked, Passed));
+	TestTrue(TEXT("There are trees to walk into"), Checked > 20);
+	TestEqual(FString::Printf(TEXT("Every reachable tree blocks the player (first miss: %s)"), *FirstMiss), Passed, Checked);
+	TestTrue(TEXT("Some twisted trees checked"), TwistedChecked > 0);
+	TestEqual(TEXT("Twisted trees stop the player at their bark"), TwistedTooClose, 0);
 	return true;
 }
 #endif

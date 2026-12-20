@@ -1033,7 +1033,11 @@ void ALakeWorld::BuildVegetation()
 		NiceT.FindOrAdd(Mesh).Add(FTransform(Yaw, Base, FVector(Scale)));
 		if (bCollide)
 		{
-			TrunkCollideT.Add(FTransform(Yaw, Base, FVector(0.35f * Scale, 0.35f * Scale, 3.f)));
+			// SM_Trunk (radius 1, tapering; its collision tapers too) widened per kind to the model's trunk where a
+			// player bumps into it (Quaternius: twisted trunks are ~2x as thick per unit of scale; one 0.35 for all
+			// left the pink twisted trees' colliders ~0.3 m inside the bark, Lake.TreesBlock).
+			const float Half = (Kind == 0 ? 0.4f : (Kind == 1 ? 0.95f : 0.3f)) * Scale;
+			TrunkCollideT.Add(FTransform(Yaw, Base, FVector(Half, Half, 3.f)));
 		}
 		++NiceCount;
 	};

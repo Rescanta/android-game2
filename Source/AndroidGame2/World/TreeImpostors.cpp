@@ -1,7 +1,7 @@
 #include "World/TreeImpostors.h"
 
 #include "Camera/PlayerCameraManager.h"
-#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/FPSCharacter.h"
 
@@ -119,13 +119,24 @@ void UTreeImpostorComponent::Update(const FVector& EyeCm, bool bSniperInHand, co
 			DirtyPicture[T.Picture] = true;
 		}
 	}
+	// A scale-only change is done "in place" by a HISM: its cluster tree keeps the old (tiny) bounds, so a tree grown
+	// back to full size was culled / LOD-ed as the speck it had been and vanished (user: "trees disappear, I walk
+	// straight through them"). Rebuild the tree of each changed layer (async: the old one draws until it is ready).
+	auto Refresh = [](UInstancedStaticMeshComponent* Layer)
+	{
+		if (UHierarchicalInstancedStaticMeshComponent* H = Cast<UHierarchicalInstancedStaticMeshComponent>(Layer))
+		{
+			H->BuildTreeIfOutdated(/*Async*/true, /*ForceUpdate*/true);
+		}
+		Layer->MarkRenderStateDirty();
+	};
 	for (int32 i = 0; i < Models.Num(); ++i)
 	{
-		if (DirtyModel[i]) { Models[i]->MarkRenderStateDirty(); }
+		if (DirtyModel[i]) { Refresh(Models[i]); }
 	}
 	for (int32 i = 0; i < Pictures.Num(); ++i)
 	{
-		if (DirtyPicture[i]) { Pictures[i]->MarkRenderStateDirty(); }
+		if (DirtyPicture[i]) { Refresh(Pictures[i]); }
 	}
 }
 
