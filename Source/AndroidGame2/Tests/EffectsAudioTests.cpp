@@ -1,4 +1,6 @@
 #include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
 #include "Audio/GameAudio.h"
 #include "Audio/SoundSynth.h"
 #include "Game/SpawnRules.h"
@@ -154,3 +156,5 @@ bool FGameSettingsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Volume clamped"), S.SoundVolume, 1.f);
 	return true;
 }
+
+#endif

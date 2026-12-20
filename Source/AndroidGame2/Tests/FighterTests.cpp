@@ -1,4 +1,6 @@
 #include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
 #include "Ally/FighterRules.h"
 #include "World/LakeTerrain.h"
 
@@ -69,3 +71,5 @@ bool FFighterBrainTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Dead: does nothing"), B.State == FFighterBrain::EState::Dead && !Out.bFire && !Out.bMoveToPlayer);
 	return true;
 }
+
+#endif

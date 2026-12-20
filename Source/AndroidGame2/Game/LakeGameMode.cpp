@@ -1121,7 +1121,8 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	// Frame-rate log (read with tools/phone-logs.sh, no need to look at the phone).
+#if !UE_BUILD_SHIPPING
+	// Frame-rate log (read with tools/phone-logs.sh in Development builds, no need to look at the phone).
 	PerfFrames++;
 	PerfTime += FApp::GetDeltaTime();
 	PerfWorst = FMath::Max(PerfWorst, float(FApp::GetDeltaTime()));
@@ -1139,6 +1140,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		PerfTime = 0.f;
 		PerfWorst = 0.f;
 	}
+#endif
 
 	Enemies.RemoveAll([](const TObjectPtr<AEnemyBase>& E) { return !IsValid(E); });
 	for (Rewards::FKillPopup& Popup : KillPopups)

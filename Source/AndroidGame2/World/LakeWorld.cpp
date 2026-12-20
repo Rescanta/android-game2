@@ -107,8 +107,20 @@ ALakeWorld* ALakeWorld::Find(const UWorld* World)
 	{
 		return nullptr;
 	}
+	static TWeakObjectPtr<const UWorld> CachedWorld;
+	static TWeakObjectPtr<ALakeWorld> CachedLake;
+	if (CachedWorld.Get() == World && CachedLake.IsValid() && CachedLake->GetWorld() == World)
+	{
+		return CachedLake.Get();
+	}
 	TActorIterator<ALakeWorld> It(const_cast<UWorld*>(World));
-	return It ? *It : nullptr;
+	ALakeWorld* Found = It ? *It : nullptr;
+	if (Found)
+	{
+		CachedWorld = World;
+		CachedLake = Found;
+	}
+	return Found;
 }
 
 bool ALakeWorld::UseLowEndRendering()
@@ -122,7 +134,8 @@ bool ALakeWorld::UseLowEndRendering()
 
 void ALakeWorld::ApplyLowEndRenderingSettings()
 {
-	// SetByCode beats the device profile, but -ExecCmds / the console still win (handy for tuning on the phone).
+	// Mirror Config/DefaultDeviceProfiles.ini so -mobileperf matches the phone and any unlisted Android profile
+	// gets the same settings. SetByCode beats the device profile, while -ExecCmds / the console still win.
 	auto Set = [](const TCHAR* Name, const TCHAR* Value)
 	{
 		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Name))
@@ -131,9 +144,21 @@ void ALakeWorld::ApplyLowEndRenderingSettings()
 		}
 	};
 	Set(TEXT("r.MobileContentScaleFactor"), TEXT("0.7"));
+	Set(TEXT("r.Mobile.AntiAliasing"), TEXT("0"));
+	Set(TEXT("r.BloomQuality"), TEXT("0"));
+	Set(TEXT("r.AmbientOcclusionLevels"), TEXT("0"));
+	Set(TEXT("r.DepthOfFieldQuality"), TEXT("0"));
+	Set(TEXT("r.LensFlareQuality"), TEXT("0"));
+	Set(TEXT("r.LightShaftQuality"), TEXT("0"));
+	Set(TEXT("r.RefractionQuality"), TEXT("0"));
+	Set(TEXT("r.Tonemapper.Quality"), TEXT("1"));
+	Set(TEXT("r.MaxAnisotropy"), TEXT("1"));
+	Set(TEXT("r.ShadowQuality"), TEXT("1"));
 	Set(TEXT("r.Shadow.CSM.MaxMobileCascades"), TEXT("1"));
-	Set(TEXT("r.Shadow.MaxCSMResolution"), TEXT("1024"));
-	Set(TEXT("r.Shadow.DistanceScale"), TEXT("0.6"));
+	Set(TEXT("r.Shadow.MaxCSMResolution"), TEXT("512"));
+	Set(TEXT("r.Shadow.DistanceScale"), TEXT("0.5"));
+	Set(TEXT("r.Mobile.SupportInsetShadows"), TEXT("0"));
+	Set(TEXT("r.SkeletalMeshLODBias"), TEXT("1"));
 }
 
 void ALakeWorld::OnConstruction(const FTransform& Transform)

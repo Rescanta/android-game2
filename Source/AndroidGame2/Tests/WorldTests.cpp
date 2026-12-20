@@ -13,7 +13,9 @@
 #include "World/LakeWorld.h"
 #include "Enemy/EnemyCreature.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "HAL/IConsoleManager.h"
 
 namespace
 {
@@ -372,6 +374,80 @@ bool FLakeTreesBlockTest::RunTest(const FString& Parameters)
 	TestEqual(FString::Printf(TEXT("Every reachable tree blocks the player (first miss: %s)"), *FirstMiss), Passed, Checked);
 	TestTrue(TEXT("Some twisted trees checked"), TwistedChecked > 0);
 	TestEqual(TEXT("Twisted trees stop the player at their bark"), TwistedTooClose, 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMobilePerfSettingsTest, "AndroidGame2.Perf.MobileRendering",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMobilePerfSettingsTest::RunTest(const FString& Parameters)
+{
+	// 1. ALakeWorld::Find cache: finds the lake in a world, handles a second world, and clears after destroy.
+	{
+		FTestGameWorld W1;
+		TestNull(TEXT("No lake before spawn"), ALakeWorld::Find(W1.World));
+		ALakeWorld* L1 = W1.World->SpawnActor<ALakeWorld>();
+		TestEqual(TEXT("Find locates lake"), ALakeWorld::Find(W1.World), L1);
+		TestEqual(TEXT("Cached Find returns same lake"), ALakeWorld::Find(W1.World), L1);
+		{
+			FTestGameWorld W2;
+			TestNull(TEXT("Other world has no lake"), ALakeWorld::Find(W2.World));
+		}
+		L1->Destroy();
+		TestNull(TEXT("Destroyed lake is not returned"), ALakeWorld::Find(W1.World));
+	}
+
+	// 2. ApplyLowEndRenderingSettings sets the mobile GPU-saving CVars (keeping real shadows at quality 1).
+	{
+		const TCHAR* Names[] = {
+			TEXT("r.MobileContentScaleFactor"), TEXT("r.Mobile.AntiAliasing"), TEXT("r.BloomQuality"),
+			TEXT("r.AmbientOcclusionLevels"), TEXT("r.DepthOfFieldQuality"), TEXT("r.LensFlareQuality"),
+			TEXT("r.LightShaftQuality"), TEXT("r.RefractionQuality"), TEXT("r.Tonemapper.Quality"),
+			TEXT("r.MaxAnisotropy"), TEXT("r.ShadowQuality"), TEXT("r.Shadow.CSM.MaxMobileCascades"),
+			TEXT("r.Shadow.MaxCSMResolution"), TEXT("r.Shadow.DistanceScale"), TEXT("r.Mobile.SupportInsetShadows"),
+			TEXT("r.SkeletalMeshLODBias"),
+		};
+		TArray<FString> Prev;
+		for (const TCHAR* N : Names)
+		{
+			IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(N);
+			Prev.Add(V ? V->GetString() : FString());
+		}
+		ALakeWorld::ApplyLowEndRenderingSettings();
+		auto GetF = [](const TCHAR* N) { IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(N); return V ? V->GetFloat() : -1.f; };
+		auto GetI = [](const TCHAR* N) { IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(N); return V ? V->GetInt() : -1; };
+		TestNearlyEqual(TEXT("70% mobile scale factor"), GetF(TEXT("r.MobileContentScaleFactor")), 0.7f, 0.01f);
+		TestEqual(TEXT("Mobile AA off"), GetI(TEXT("r.Mobile.AntiAliasing")), 0);
+		TestEqual(TEXT("Bloom off"), GetI(TEXT("r.BloomQuality")), 0);
+		TestEqual(TEXT("SSAO off"), GetI(TEXT("r.AmbientOcclusionLevels")), 0);
+		TestEqual(TEXT("Shadows stay on at low quality"), GetI(TEXT("r.ShadowQuality")), 1);
+		TestEqual(TEXT("512px CSM for enemies/allies"), GetI(TEXT("r.Shadow.MaxCSMResolution")), 512);
+		TestEqual(TEXT("Skeletal mesh LOD bias 1"), GetI(TEXT("r.SkeletalMeshLODBias")), 1);
+		for (int32 i = 0; i < UE_ARRAY_COUNT(Names); ++i)
+		{
+			if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Names[i]); V && !Prev[i].IsEmpty())
+			{
+				V->Set(*Prev[i], ECVF_SetByCode);
+			}
+		}
+	}
+
+	// 3. Distant flat-sprite enemies pause skeletal animation and ticking, and resume when close.
+	{
+		FTestGameWorld Test;
+		AEnemyCreature* C = Test.World->SpawnActor<AEnemyCreature>(AEnemyCreature::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+		if (TestNotNull(TEXT("Creature spawned"), C) && C->UsesModel() && C->HasSprite())
+		{
+			USkeletalMeshComponent* M = C->GetModel();
+			TestTrue(TEXT("URO enabled on creature model"), M->bEnableUpdateRateOptimizations);
+			TestEqual(TEXT("Only tick pose when rendered"), M->VisibilityBasedAnimTickOption, EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered);
+			TestTrue(TEXT("Far away switches to flat sprite"), C->UpdateFlat(FVector(10000.f, 0.f, 170.f), false, FVector::ForwardVector, 0.03f));
+			TestTrue(TEXT("Hidden 3D model pauses anims"), M->bPauseAnims);
+			TestFalse(TEXT("Hidden 3D model disables component tick"), M->IsComponentTickEnabled());
+			TestFalse(TEXT("Close up returns to 3D"), C->UpdateFlat(FVector(500.f, 0.f, 170.f), false, FVector::ForwardVector, 0.03f));
+			TestFalse(TEXT("Visible 3D model resumes anims"), M->bPauseAnims);
+			TestTrue(TEXT("Visible 3D model re-enables tick"), M->IsComponentTickEnabled());
+		}
+	}
 	return true;
 }
 #endif

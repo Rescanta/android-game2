@@ -179,6 +179,9 @@ private:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<class USpotLightComponent> Torch;
 	void UpdateTorch();
+	bool bTorchWasOn = true;
+	mutable bool bCachedAimFriendly = false;
+	mutable double LastFriendlyAimTrace = -10.0;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USceneComponent> GunRoot;
