@@ -1,4 +1,6 @@
 #include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
 #include "Audio/SoundSynth.h"
 #include "Game/DayCycle.h"
 #include "Game/LakeSave.h"
@@ -107,3 +109,5 @@ bool FHighscoreTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("kept"), H.Score == 2500 && H.Level == 3);
 	return true;
 }
+
+#endif

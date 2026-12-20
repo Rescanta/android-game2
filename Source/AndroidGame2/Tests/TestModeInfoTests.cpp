@@ -1,4 +1,6 @@
 #include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
 #include "Enemy/EnemyBrains.h"
 #include "Enemy/EnemyNav.h"
 #include "Game/GameInfo.h"
@@ -191,3 +193,5 @@ bool FGameInfoTablesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("rocket Lv0 DPS ~3636.4"), FMath::IsNearlyEqual(SustainedDps(EWeapon::Rocket, 0), 8000.f / 2.2f, 0.5f));
 	return true;
 }
+
+#endif

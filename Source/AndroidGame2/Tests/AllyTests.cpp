@@ -1,4 +1,6 @@
 #include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
 #include "Engine/DamageEvents.h"
 #include "Game/Friendly.h"
 #include "Player/AllyRules.h"
@@ -94,3 +96,5 @@ bool FFighterIdleTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("no turns while busy"), I.TakeTurn(), 0.f);
 	return true;
 }
+
+#endif

@@ -1,4 +1,6 @@
 #include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
 #include "Game/DayCycle.h"
 #include "Game/Shop.h"
 #include "Player/Weapons.h"
@@ -123,3 +125,5 @@ bool FWallGunOneTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("shown in metres"), Shop::UpgradeValueText(EWeapon::WallGun, EUpgrade::Damage, A.GetUpgrades(EWeapon::WallGun)), FString(TEXT("6.1 m")));
 	return true;
 }
+
+#endif

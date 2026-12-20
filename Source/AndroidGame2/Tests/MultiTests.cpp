@@ -1,4 +1,6 @@
 #include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
 #include "Game/MultiRules.h"
 #include "Game/SurvivalRules.h"
 #include "World/LakeTerrain.h"
@@ -103,3 +105,5 @@ bool FMultiFieldTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("single player survival keeps its fog field"), FLakeTerrain::MakeArena(SurvivalRules::ArenaHalfMetres).bEdgeFog, false);
 	return true;
 }
+
+#endif

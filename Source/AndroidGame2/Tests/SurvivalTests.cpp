@@ -1,4 +1,6 @@
 #include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
 #include "Enemy/EnemyNav.h"
 #include "Game/LakeSave.h"
 #include "Game/SurvivalRules.h"
@@ -125,3 +127,5 @@ bool FSurvivalSavesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("survival saves say so"), S.Describe().StartsWith(TEXT("SURVIVAL")));
 	return true;
 }
+
+#endif

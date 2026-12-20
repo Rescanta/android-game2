@@ -1,4 +1,6 @@
 #include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
 #include "Ally/GunnerRules.h"
 #include "Ally/FighterRules.h"
 #include "Game/LevelPlan.h"
@@ -246,3 +248,5 @@ bool FTurnButtonTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("...only once"), T.ConsumeTurn());
 	return true;
 }
+
+#endif

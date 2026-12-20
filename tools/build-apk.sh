@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Build + cook + package a self-contained arm64 APK (Development) into build/.
-#   tools/build-apk.sh [Development|Shipping]
+# Build + cook + package a self-contained arm64 APK (Shipping by default) into build/.
+#   tools/build-apk.sh [Shipping|Development]
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
-CONFIG="${1:-Development}"
+CONFIG="${1:-Shipping}"
 "$PROJECT_DIR/tools/stamp-build.sh"
 "$RUNUAT" BuildCookRun -project="$UPROJECT" -platform=Android -cookflavor=ASTC \
 	-clientconfig="$CONFIG" -build -cook -stage -pak -package -archive \
