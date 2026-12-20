@@ -1011,9 +1011,13 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: the next wave comes when the last one is dead"), Plan.Total(), Plan.Waves.Num());
 	if (const int32 Big = Plan.NumBigWaves())
 	{
-		Extra += FString::Printf(TEXT("  -  %d big wave%s (a machine gunner helps)"), Big, Big == 1 ? TEXT("") : TEXT("s"));
+		Extra += FString::Printf(TEXT("  -  %d big wave%s%s"), Big, Big == 1 ? TEXT("") : TEXT("s"), LevelPlans::GunnerHelps(Plan.Level) ? TEXT(" (a machine gunner helps)") : TEXT(""));
 	}
 	Text(Extra, FVector2D(W * 0.5f, H * 0.66f), 0.85f, FLinearColor(0.85f, 0.85f, 0.85f, 0.95f));
+	if (!LevelPlans::GunnerHelps(Plan.Level))
+	{
+		Text(TEXT("No allies on this level (unless you bought one)"), FVector2D(W * 0.5f, H * 0.71f), 0.85f, FLinearColor(1.f, 0.4f, 0.3f, 1.f));
+	}
 	if (Plan.bFighter)
 	{
 		Text(TEXT("An ally fighter waits for you across the lake (this level only)"), FVector2D(W * 0.5f, H * 0.71f), 0.85f, FLinearColor(0.15f, 1.f, 0.25f, 1.f));

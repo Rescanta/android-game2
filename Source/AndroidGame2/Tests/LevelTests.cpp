@@ -37,7 +37,9 @@ bool FLevelComputedTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("level 2 = old day 2"), LevelPlans::OldDay(2), 2);
 	TestEqual(TEXT("new level 3 = old day 3 (harder)"), LevelPlans::OldDay(3), 3);
 	TestEqual(TEXT("old day 3 is now level 4"), LevelPlans::OldDay(4), 3);
-	TestEqual(TEXT("old day 4 is now level 5"), LevelPlans::OldDay(5), 4);
+	TestEqual(TEXT("level 5 = level 4 again"), LevelPlans::OldDay(5), 3);
+	TestEqual(TEXT("old day 4 is now level 6"), LevelPlans::OldDay(6), 4);
+	TestEqual(TEXT("old day 5 is now level 7"), LevelPlans::OldDay(7), 5);
 	TestEqual(TEXT("no snakes in the 7-minute count (they come on their own)"), LevelPlans::SevenMinuteCount(EEnemyKind::Snake, 1), 0);
 	TestTrue(TEXT("day 1 had spear creatures"), LevelPlans::SevenMinuteCount(EEnemyKind::Spear, 1) > 10);
 
@@ -82,7 +84,12 @@ bool FLevelComputedTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("fighter on level 4"), L4.bFighter);
 	TestTrue(TEXT("a giant on level 4"), L4.CountOf(EEnemyKind::Giant) >= 1);
 	TestEqual(TEXT("level 4 waves of 20"), LevelPlans::WaveSizeFor(4), 20);
-	TestEqual(TEXT("other levels waves of 10"), LevelPlans::WaveSizeFor(5), 10);
+	TestEqual(TEXT("other levels waves of 10"), LevelPlans::WaveSizeFor(6), 10);
+	// Level 5: level 4 again with no allies.
+	const FLevelPlan L5 = LevelPlans::Make(5);
+	TestTrue(TEXT("level 5 = level 4's enemies"), L5.Total() == LevelPlans::Make(4).Total() && LevelPlans::WaveSizeFor(5) == 20);
+	TestFalse(TEXT("no fighter on level 5"), L5.bFighter);
+	TestTrue(TEXT("no gunner on level 5 only"), !LevelPlans::GunnerHelps(5) && LevelPlans::GunnerHelps(4) && LevelPlans::GunnerHelps(6));
 	// Level 3: the same harder old day 3, without the fighter.
 	const FLevelPlan L3 = LevelPlans::Make(3);
 	TestFalse(TEXT("no fighter on level 3"), L3.bFighter);

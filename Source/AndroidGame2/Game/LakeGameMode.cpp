@@ -823,7 +823,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		SpawnQueue.Append(Waves.Current()->Units);
 		SpawnDelay = 0.f;
 		// The machine gunner helps in the big waves only.
-		SetGunner(Waves.IsBigWave());
+		SetGunner(Waves.IsBigWave() && LevelPlans::GunnerHelps(DayClock.Day));
 		UE_LOG(LogLakeGame, Log, TEXT("Level %d wave %d/%d%s: %d enemies"), DayClock.Day, Waves.Wave + 1, Waves.Plan.Waves.Num(),
 			Waves.IsBigWave() ? TEXT(" (BIG)") : TEXT(""), Waves.Current()->Enemies());
 	}
