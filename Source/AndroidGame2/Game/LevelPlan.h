@@ -83,10 +83,12 @@ namespace LevelPlans
 	constexpr int32 FighterLevel = 4;
 	constexpr int32 FighterShells = 58;
 
-	/** The old day whose enemies a level has: levels 1-2 as before, a new level 3 (like level 2), then the old day 3 is
-	 *  level 4, old day 4 level 5 and so on. */
-	inline int32 OldDay(int32 Level) { return Level <= 2 ? FMath::Max(1, Level) : Level == 3 ? 2 : Level - 1; }
-	inline int32 WaveSizeFor(int32 Level) { return Level == FighterLevel ? WaveSize * 2 : WaveSize; }
+	/** The old day whose enemies a level has: levels 1-2 as before, then the old day 3 twice (levels 3 and 4, both the
+	 *  harder take: IsHard), old day 4 = level 5 and so on. */
+	inline int32 OldDay(int32 Level) { return Level <= 2 ? FMath::Max(1, Level) : Level == 3 ? 3 : Level - 1; }
+	/** Levels 3 and 4: the old day 3 made harder (waves twice as big, one extra giant); the fighter only on level 4. */
+	inline bool IsHard(int32 Level) { return Level == 3 || Level == FighterLevel; }
+	inline int32 WaveSizeFor(int32 Level) { return IsHard(Level) ? WaveSize * 2 : WaveSize; }
 
 	/** How many of a kind came (at most) in the old 7-minute level: the ones placed at the start plus every reinforcement
 	 *  in SpawnWindowSeconds (the old SpawnRules clocks, as if each was killed at once). Never snakes (they come on their
