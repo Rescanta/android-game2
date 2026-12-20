@@ -89,7 +89,7 @@ bool FLevelComputedTest::RunTest(const FString& Parameters)
 	const FLevelPlan L5 = LevelPlans::Make(5);
 	TestTrue(TEXT("level 5 = level 4's enemies"), L5.Total() == LevelPlans::Make(4).Total() && LevelPlans::WaveSizeFor(5) == 20);
 	TestFalse(TEXT("no fighter on level 5"), L5.bFighter);
-	TestTrue(TEXT("no gunner on level 5 only"), !LevelPlans::GunnerHelps(5) && LevelPlans::GunnerHelps(4) && LevelPlans::GunnerHelps(6));
+	TestTrue(TEXT("gunner on level 3 only"), LevelPlans::GunnerHelps(3) && !LevelPlans::GunnerHelps(2) && !LevelPlans::GunnerHelps(4) && !LevelPlans::GunnerHelps(5) && !LevelPlans::GunnerHelps(6));
 	// Level 3: the same harder old day 3, without the fighter.
 	const FLevelPlan L3 = LevelPlans::Make(3);
 	TestFalse(TEXT("no fighter on level 3"), L3.bFighter);
