@@ -14,6 +14,7 @@ enum class EMusicMode : uint8
 enum class EMusicTrack : uint8
 {
 	None,
+	Menu,
 	Lake,
 	LakeIntense,
 	Castle,
@@ -25,6 +26,8 @@ enum class EMusicTrack : uint8
 struct FMusicStateInput
 {
 	EMusicMode Mode = EMusicMode::Lake;
+	/** True while on the main menu screen (plays the dedicated Menu theme). */
+	bool bInMenu = false;
 	/** True while actively playing a level/wave (not in Main Menu, Briefing, DayEnd, or Dead). */
 	bool bPlaying = false;
 	bool bPlayerAlive = false;

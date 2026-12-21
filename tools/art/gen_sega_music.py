@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """
-Procedural Sega Genesis / Mega Drive (YM2612 FM + SN76489 PSG + 11 kHz DAC drums)
+Procedural Sega Genesis / Mega Drive (YM2612 FM + SN76489 PSG + DAC drums)
 instrumental music generator for AndroidGame2.
 
-No singing or lyrics. Produces 4 seamlessly looping 32 kHz mono 16-bit PCM WAV files:
-  - S_Sega_Lake.wav           (Lake map normal theme, upbeat 16-bit adventure)
-  - S_Sega_Lake_Intense.wav   (Lake map intense theme, <30% HP danger drive)
-  - S_Sega_Castle.wav         (Defend Castle normal theme, gothic heroic action)
-  - S_Sega_Castle_Intense.wav (Defend Castle intense theme, <30% HP siege boss)
+No singing or lyrics. Produces 5 distinct, seamlessly looping 32 kHz mono 16-bit PCM WAV files:
+  - S_Sega_Menu.wav           (Main Menu: classic upbeat 128 BPM D-major Sega adventure)
+  - S_Sega_Lake.wav           (Lake Map: fast 150 BPM A-minor action combat soundtrack)
+  - S_Sega_Lake_Intense.wav   (Lake Map Intense <30% HP: blistering 174 BPM hyper-action chase)
+  - S_Sega_Castle.wav         (Defend Castle: serious 112 BPM D-minor gothic war-march — organ, dark strings, timpani, bells)
+  - S_Sega_Castle_Intense.wav (Defend Castle Intense <30% HP: urgent 156 BPM dark gothic siege crisis)
 
 All tails wrap around the exact loop length so every track loops cleanly with zero clicks.
-Deterministic output (fixed RNG seed).
+Deterministic output (fixed RNG seeds).
 """
 
 import math
@@ -42,12 +43,10 @@ def add_wrapped(buf: np.ndarray, start: int, sig: np.ndarray, gain: float = 1.0)
 		if rem <= n:
 			buf[:rem] += sig[first:] * gain
 		else:
-			# Rare very long tail: wrap multiple times
-			pos = 0
 			off = first
 			while off < m:
 				chunk = min(n, m - off)
-				buf[pos:pos + chunk] += sig[off:off + chunk] * gain
+				buf[:chunk] += sig[off:off + chunk] * gain
 				off += chunk
 
 
@@ -59,16 +58,13 @@ def adsr_env(n: int, dur_samples: int, a: float, d: float, s: float, r: float) -
 	nr = max(1, int(r * SR))
 	gate = min(n, max(na, dur_samples))
 
-	# Attack
 	a_end = min(na, gate)
 	env[:a_end] = np.linspace(0.0, 1.0, a_end, endpoint=False)
 
-	# Decay + Sustain during gate
 	if gate > a_end:
 		k = np.arange(gate - a_end, dtype=np.float64)
 		env[a_end:gate] = s + (1.0 - s) * np.exp(-3.5 * k / nd)
 
-	# Release after gate
 	if n > gate:
 		rel_len = min(nr, n - gate)
 		start_lvl = env[gate - 1] if gate > 0 else 0.0
@@ -77,119 +73,216 @@ def adsr_env(n: int, dur_samples: int, a: float, d: float, s: float, r: float) -
 	return env
 
 
+def quantize_dac(sig: np.ndarray, hold: int = 3, bits: int = 8) -> np.ndarray:
+	"""Authentic Sega Mega Drive DAC grit."""
+	if hold > 1:
+		dec = sig[::hold]
+		sig = np.repeat(dec, hold)[:len(sig)]
+	levels = float(1 << (bits - 1))
+	return np.round(np.clip(sig, -1.0, 1.0) * levels) / levels
+
+
 # ---------------------------------------------------------------------------
-# YM2612 FM + SN76489 PSG + DAC Drum Voices
+# YM2612 FM + SN76489 PSG Voices (distinct palettes per gamemode!)
 # ---------------------------------------------------------------------------
 
 def fm_slap_bass(freq: float, dur_s: float, vel: float = 1.0, bright: float = 1.0) -> np.ndarray:
-	"""Iconic Sega Genesis YM2612 metallic slap / synth bass."""
+	"""Iconic upbeat Sega Genesis metallic slap bass (Main Menu)."""
 	rel = 0.055
 	n = int((dur_s + rel) * SR)
 	t = np.arange(n, dtype=np.float64) / SR
 	dur_n = int(dur_s * SR)
 
-	# Operator 2 (modulator @ 2x) with snappy slap decay + subtle feedback harmonic
-	mod_idx = (0.7 + 4.4 * bright * np.exp(-t / 0.048))
+	mod_idx = 0.7 + 4.4 * bright * np.exp(-t / 0.048)
 	phase_m = 2.0 * np.pi * (freq * 2.0) * t
 	mod = np.sin(phase_m + 0.55 * np.sin(phase_m))
-
-	# Operator 3 (brightness bite @ 3x) very short transient
 	mod3 = 1.4 * bright * np.exp(-t / 0.018) * np.sin(2.0 * np.pi * (freq * 3.0) * t)
 
-	# Carrier @ 1x + slight sub-weight
 	carrier = np.sin(2.0 * np.pi * freq * t + mod_idx * mod + mod3)
 	sub = 0.35 * np.sin(2.0 * np.pi * freq * t)
-
 	env = adsr_env(n, dur_n, 0.002, 0.09, 0.62, rel)
-	out = (carrier * 0.85 + sub) * env * vel
-	return np.tanh(out * 1.25) * 0.85
+	return np.tanh((carrier * 0.85 + sub) * env * vel * 1.25) * 0.85
 
 
-def fm_brass_lead(freq: float, dur_s: float, vel: float = 1.0, vib_depth: float = 0.007) -> np.ndarray:
-	"""Bright 16-bit Sega FM brass / synth lead (Sonic / OutRun vibe)."""
-	rel = 0.09
-	n = int((dur_s + rel) * SR)
-	t = np.arange(n, dtype=np.float64) / SR
-	dur_n = int(dur_s * SR)
-
-	# Delayed vibrato like Genesis tracker leads
-	vib_ramp = np.clip((t - 0.08) / 0.14, 0.0, 1.0)
-	vib = vib_depth * vib_ramp * np.sin(2.0 * np.pi * 5.6 * t)
-	inst_f = freq * (1.0 + vib)
-	ph1 = 2.0 * np.pi * np.cumsum(inst_f) / SR
-	ph2 = 2.0 * np.pi * np.cumsum(inst_f * 1.0045) / SR
-
-	mod_env = 1.35 + 2.6 * (1.0 - np.exp(-t / 0.025)) * np.exp(-t / 0.28)
-	v1 = np.sin(ph1 + mod_env * np.sin(ph1 * 1.0 + 0.45 * np.sin(ph1 * 2.0)))
-	v2 = np.sin(ph2 + (mod_env * 0.85) * np.sin(ph2 * 2.0))
-
-	env = adsr_env(n, dur_n, 0.008, 0.12, 0.72, rel)
-	return (0.58 * v1 + 0.42 * v2) * env * vel
-
-
-def fm_rock_lead(freq: float, dur_s: float, vel: float = 1.0) -> np.ndarray:
-	"""Aggressive high-index Sega FM rock/guitar lead (Thunder Force IV / Contra Hard Corps)."""
-	rel = 0.08
-	n = int((dur_s + rel) * SR)
-	t = np.arange(n, dtype=np.float64) / SR
-	dur_n = int(dur_s * SR)
-
-	vib_ramp = np.clip((t - 0.06) / 0.10, 0.0, 1.0)
-	inst_f = freq * (1.0 + 0.011 * vib_ramp * np.sin(2.0 * np.pi * 6.5 * t))
-	ph = 2.0 * np.pi * np.cumsum(inst_f) / SR
-	ph_det = 2.0 * np.pi * np.cumsum(inst_f * 1.006) / SR
-
-	m_env = 2.4 + 3.2 * np.exp(-t / 0.09)
-	m = np.sin(ph * 2.0 + 0.8 * np.sin(ph * 3.0))
-	raw = np.sin(ph + m_env * m) + 0.55 * np.sin(ph_det + 1.8 * np.sin(ph_det * 1.0))
-	dist = np.tanh(raw * 1.9) * 0.78
-
-	env = adsr_env(n, dur_n, 0.004, 0.09, 0.78, rel)
-	return dist * env * vel
-
-
-def fm_harpsichord(freq: float, dur_s: float, vel: float = 1.0) -> np.ndarray:
-	"""Crisp metallic YM2612 baroque harpsichord (Castlevania: Bloodlines style)."""
-	rel = 0.11
+def fm_action_bass(freq: float, dur_s: float, vel: float = 1.0, grit: float = 1.0) -> np.ndarray:
+	"""Tight, aggressive, punchy FM saw/synth action bass (Streets of Rage / Contra style for Lake)."""
+	rel = 0.035
 	n = int((dur_s + rel) * SR)
 	t = np.arange(n, dtype=np.float64) / SR
 	dur_n = int(dur_s * SR)
 
 	ph = 2.0 * np.pi * freq * t
-	mod_env = 0.9 + 3.8 * np.exp(-t / 0.065)
-	sig = np.sin(ph + mod_env * np.sin(ph * 3.0 + 0.5 * np.sin(ph * 4.0)))
-	sig += 0.32 * np.sin(ph * 2.0 + 1.5 * np.exp(-t / 0.04) * np.sin(ph * 5.0))
+	# Saw-like FM feedback + tight filter decay
+	m_idx = (1.3 + 2.6 * np.exp(-t / 0.035)) * grit
+	mod = np.sin(ph + 0.7 * np.sin(ph * 2.0))
+	sig = np.sin(ph + m_idx * mod) + 0.45 * np.sin(ph * 0.5)
+	env = adsr_env(n, dur_n, 0.001, 0.06, 0.72, rel)
+	return np.tanh(sig * env * vel * 1.45) * 0.85
 
-	env = adsr_env(n, dur_n, 0.0015, 0.14, 0.30, rel)
-	return sig * env * vel * 0.75
+
+def fm_brass_lead(freq: float, dur_s: float, vel: float = 1.0, vib_depth: float = 0.007) -> np.ndarray:
+	"""Bright 16-bit Sega FM brass / synth lead (Main Menu)."""
+	rel = 0.09
+	n = int((dur_s + rel) * SR)
+	t = np.arange(n, dtype=np.float64) / SR
+	dur_n = int(dur_s * SR)
+
+	vib_ramp = np.clip((t - 0.08) / 0.14, 0.0, 1.0)
+	inst_f = freq * (1.0 + vib_depth * vib_ramp * np.sin(2.0 * np.pi * 5.6 * t))
+	ph1 = 2.0 * np.pi * np.cumsum(inst_f) / SR
+	ph2 = 2.0 * np.pi * np.cumsum(inst_f * 1.0045) / SR
+
+	mod_env = 1.35 + 2.6 * (1.0 - np.exp(-t / 0.025)) * np.exp(-t / 0.28)
+	v1 = np.sin(ph1 + mod_env * np.sin(ph1 + 0.45 * np.sin(ph1 * 2.0)))
+	v2 = np.sin(ph2 + (mod_env * 0.85) * np.sin(ph2 * 2.0))
+	env = adsr_env(n, dur_n, 0.008, 0.12, 0.72, rel)
+	return (0.58 * v1 + 0.42 * v2) * env * vel
 
 
-def fm_organ_chord(notes, dur_s: float, vel: float = 1.0, gothic: bool = False) -> np.ndarray:
-	"""Sega FM poly brass / gothic pipe-organ chord stab."""
-	rel = 0.12
+def fm_action_lead(freq: float, dur_s: float, vel: float = 1.0, overdrive: float = 1.5) -> np.ndarray:
+	"""Razor-sharp Sega FM synth-guitar / action lead (Gunstar Heroes / Thunder Force IV)."""
+	rel = 0.06
+	n = int((dur_s + rel) * SR)
+	t = np.arange(n, dtype=np.float64) / SR
+	dur_n = int(dur_s * SR)
+
+	vib_ramp = np.clip((t - 0.05) / 0.09, 0.0, 1.0)
+	inst_f = freq * (1.0 + 0.011 * vib_ramp * np.sin(2.0 * np.pi * 6.8 * t))
+	ph = 2.0 * np.pi * np.cumsum(inst_f) / SR
+	ph2 = 2.0 * np.pi * np.cumsum(inst_f * 1.007) / SR
+
+	m_env = 2.2 + 3.4 * np.exp(-t / 0.075)
+	m = np.sin(ph * 2.0 + 0.9 * np.sin(ph * 3.0))
+	raw = np.sin(ph + m_env * m) + 0.52 * np.sin(ph2 + 1.9 * np.sin(ph2))
+	dist = np.tanh(raw * overdrive) * 0.80
+	env = adsr_env(n, dur_n, 0.003, 0.08, 0.80, rel)
+	return dist * env * vel
+
+
+def fm_power_chord(notes, dur_s: float, vel: float = 1.0) -> np.ndarray:
+	"""Crunchy 16-bit FM distorted power-chord stab for fast action."""
+	rel = 0.07
+	n = int((dur_s + rel) * SR)
+	t = np.arange(n, dtype=np.float64) / SR
+	dur_n = int(dur_s * SR)
+	mix = np.zeros(n, dtype=np.float64)
+	m_env = 1.8 + 2.2 * np.exp(-t / 0.05)
+	for midi in notes:
+		ph = 2.0 * np.pi * midi_hz(midi) * t
+		mix += np.sin(ph + m_env * np.sin(ph * 2.0))
+	mix /= max(1, len(notes))
+	env = adsr_env(n, dur_n, 0.003, 0.08, 0.65, rel)
+	return np.tanh(mix * 2.0) * env * vel * 0.72
+
+
+def fm_cathedral_organ(notes, dur_s: float, vel: float = 1.0, dark: bool = True) -> np.ndarray:
+	"""Deep, serious, solemn YM2612 gothic cathedral pipe organ (Defend Castle)."""
+	rel = 0.22
 	n = int((dur_s + rel) * SR)
 	t = np.arange(n, dtype=np.float64) / SR
 	dur_n = int(dur_s * SR)
 
 	mix = np.zeros(n, dtype=np.float64)
-	mod_env = (1.6 + 1.8 * np.exp(-t / 0.08)) if gothic else (1.1 + 1.4 * np.exp(-t / 0.12))
+	# Subtle pipe breath vibrato
+	breath = 1.0 + 0.0025 * np.sin(2.0 * np.pi * 4.4 * t)
 	for midi in notes:
 		f = midi_hz(midi)
-		ph = 2.0 * np.pi * f * t
-		if gothic:
-			# Pipe organ / gothic brass: 1x + 2x + 4x partials via FM
-			v = np.sin(ph + mod_env * np.sin(ph * 2.0)) + 0.35 * np.sin(ph * 2.0 + 0.7 * np.sin(ph * 4.0))
-		else:
-			# Warm Sega synth brass / e-piano poly
-			v = np.sin(ph + mod_env * np.sin(ph * 2.0)) + 0.25 * np.sin(ph * 1.003 + 0.8 * np.sin(ph * 3.0))
+		ph = 2.0 * np.pi * np.cumsum(np.full(n, f) * breath) / SR
+		# Pipe ranks: 16' sub + 8' principal + 4' octave + FM reed harmonic
+		v = (0.45 * np.sin(ph * 0.5)
+		     + 0.60 * np.sin(ph + (0.95 if dark else 1.45) * np.sin(ph * 2.0))
+		     + 0.28 * np.sin(ph * 2.0 + 0.6 * np.sin(ph * 3.0))
+		     + (0.12 if dark else 0.22) * np.sin(ph * 4.0))
 		mix += v
+	mix /= max(1, len(notes))
+	env = adsr_env(n, dur_n, 0.032 if dark else 0.014, 0.20, 0.85, rel)
+	return np.tanh(mix * 1.15) * env * vel * 0.75
+
+
+def fm_dark_strings(freq: float, dur_s: float, vel: float = 1.0, intense: bool = False) -> np.ndarray:
+	"""Serious bowed FM cello / gothic string section lead (Defend Castle)."""
+	rel = 0.16
+	n = int((dur_s + rel) * SR)
+	t = np.arange(n, dtype=np.float64) / SR
+	dur_n = int(dur_s * SR)
+
+	vib_delay = 0.05 if intense else 0.11
+	vib_ramp = np.clip((t - vib_delay) / 0.14, 0.0, 1.0)
+	inst_f = freq * (1.0 + (0.009 if intense else 0.0065) * vib_ramp * np.sin(2.0 * np.pi * 5.2 * t))
+	ph1 = 2.0 * np.pi * np.cumsum(inst_f) / SR
+	ph2 = 2.0 * np.pi * np.cumsum(inst_f * 1.004) / SR
+	ph3 = 2.0 * np.pi * np.cumsum(inst_f * 0.9965) / SR
+
+	# Bowed saw-like FM harmonic richness (darker when solemn, sharper when intense)
+	m_idx = (1.65 if intense else 1.15) + (1.1 if intense else 0.55) * (1.0 - np.exp(-t / 0.05))
+	v1 = np.sin(ph1 + m_idx * np.sin(ph1 + 0.45 * np.sin(ph1 * 2.0)))
+	v2 = np.sin(ph2 + (m_idx * 0.8) * np.sin(ph2))
+	v3 = np.sin(ph3 + (m_idx * 0.7) * np.sin(ph3))
+	raw = 0.44 * v1 + 0.30 * v2 + 0.26 * v3
+	if intense:
+		raw = np.tanh(raw * 1.65) * 0.82
+	env = adsr_env(n, dur_n, 0.012 if intense else 0.042, 0.15, 0.82, rel)
+	return raw * env * vel
+
+
+def fm_pedal_bass(freq: float, dur_s: float, vel: float = 1.0, heavy: bool = True) -> np.ndarray:
+	"""Deep, serious orchestral/organ pedal contrabass (zero slap-pop!)."""
+	rel = 0.14
+	n = int((dur_s + rel) * SR)
+	t = np.arange(n, dtype=np.float64) / SR
+	dur_n = int(dur_s * SR)
+
+	ph = 2.0 * np.pi * freq * t
+	m_idx = 0.75 + (0.95 if heavy else 1.55) * np.exp(-t / 0.12)
+	sig = 0.55 * np.sin(ph) + 0.55 * np.sin(ph + m_idx * np.sin(ph * 2.0))
+	env = adsr_env(n, dur_n, 0.014 if heavy else 0.005, 0.16, 0.78, rel)
+	return np.tanh(sig * 1.15) * env * vel * 0.85
+
+
+def fm_harpsichord(freq: float, dur_s: float, vel: float = 1.0) -> np.ndarray:
+	"""Dark baroque YM2612 harpsichord pluck (Defend Castle ostinato)."""
+	rel = 0.10
+	n = int((dur_s + rel) * SR)
+	t = np.arange(n, dtype=np.float64) / SR
+	dur_n = int(dur_s * SR)
+
+	ph = 2.0 * np.pi * freq * t
+	mod_env = 0.85 + 3.4 * np.exp(-t / 0.058)
+	sig = np.sin(ph + mod_env * np.sin(ph * 3.0 + 0.45 * np.sin(ph * 4.0)))
+	env = adsr_env(n, dur_n, 0.0015, 0.12, 0.25, rel)
+	return sig * env * vel * 0.72
+
+
+def fm_tubular_bell(freq: float, dur_s: float, vel: float = 1.0) -> np.ndarray:
+	"""Ominous gothic cathedral tubular bell / war-chime (FM inharmonic ratio 1 : 2.76)."""
+	rel = 0.65
+	n = int((dur_s + rel) * SR)
+	t = np.arange(n, dtype=np.float64) / SR
+	ph = 2.0 * np.pi * freq * t
+	m_idx = 2.8 * np.exp(-t / 0.22)
+	sig = np.sin(ph + m_idx * np.sin(ph * 2.756)) + 0.35 * np.sin(ph * 2.0 + 1.2 * np.exp(-t / 0.14) * np.sin(ph * 5.404))
+	env = np.exp(-t / 0.45) * np.minimum(1.0, t / 0.004)
+	return sig * env * vel * 0.58
+
+
+def fm_organ_chord(notes, dur_s: float, vel: float = 1.0) -> np.ndarray:
+	"""Warm Sega synth brass / e-piano poly chord (Main Menu)."""
+	rel = 0.12
+	n = int((dur_s + rel) * SR)
+	t = np.arange(n, dtype=np.float64) / SR
+	dur_n = int(dur_s * SR)
+	mix = np.zeros(n, dtype=np.float64)
+	mod_env = 1.1 + 1.4 * np.exp(-t / 0.12)
+	for midi in notes:
+		ph = 2.0 * np.pi * midi_hz(midi) * t
+		mix += np.sin(ph + mod_env * np.sin(ph * 2.0)) + 0.25 * np.sin(ph * 1.003 + 0.8 * np.sin(ph * 3.0))
 	mix /= max(1, len(notes))
 	env = adsr_env(n, dur_n, 0.008, 0.15, 0.58, rel)
 	return mix * env * vel
 
 
 def psg_square(freq: float, dur_s: float, vel: float = 1.0, duty: float = 0.25) -> np.ndarray:
-	"""SN76489-style crisp PSG pulse/square wave for fast Sega arpeggios and sparkles."""
+	"""SN76489-style crisp PSG pulse/square wave."""
 	rel = 0.025
 	n = int((dur_s + rel) * SR)
 	t = np.arange(n, dtype=np.float64) / SR
@@ -197,7 +290,6 @@ def psg_square(freq: float, dur_s: float, vel: float = 1.0, duty: float = 0.25) 
 
 	frac = (freq * t) % 1.0
 	wave_sq = np.where(frac < duty, 1.0, -1.0)
-	# Soft anti-harshness 1-pole lowpass so high PSG notes shine without ear fatigue
 	alpha = 0.42
 	out = np.empty_like(wave_sq)
 	y = 0.0
@@ -208,58 +300,40 @@ def psg_square(freq: float, dur_s: float, vel: float = 1.0, duty: float = 0.25) 
 	return out * env * vel
 
 
-def quantize_dac(sig: np.ndarray, hold: int = 3, bits: int = 8) -> np.ndarray:
-	"""Authentic Sega Mega Drive 11 kHz / 8-bit DAC grit on drum samples."""
-	# Sample-and-hold decimation
-	if hold > 1:
-		dec = sig[::hold]
-		sig = np.repeat(dec, hold)[:len(sig)]
-	levels = float(1 << (bits - 1))
-	return np.round(np.clip(sig, -1.0, 1.0) * levels) / levels
-
+# ---------------------------------------------------------------------------
+# Percussion Kits: Standard Sega Action Kit vs Serious War/Castle Timpani Kit
+# ---------------------------------------------------------------------------
 
 def make_drum_kit(rng: np.random.Generator, heavy: bool = False):
-	"""Pre-bake punchy Sega DAC + PSG drum samples."""
-	# 1. Kick: steep pitch sweep + click transient + DAC crunch
+	"""Punchy Sega DAC + PSG drum kit (Main Menu & Lake Action)."""
 	n_k = int(0.18 * SR)
 	t = np.arange(n_k, dtype=np.float64) / SR
-	f_k = (52.0 if heavy else 58.0) + 175.0 * np.exp(-t / 0.022)
+	f_k = (50.0 if heavy else 58.0) + (195.0 if heavy else 175.0) * np.exp(-t / 0.020)
 	ph_k = 2.0 * np.pi * np.cumsum(f_k) / SR
-	click = np.exp(-t / 0.004) * rng.uniform(-1.0, 1.0, n_k) * 0.45
-	kick = np.tanh((np.sin(ph_k) * np.exp(-t / (0.095 if heavy else 0.075)) + click) * 1.8) * 0.95
-	kick = quantize_dac(kick, hold=2, bits=9)
+	click = np.exp(-t / 0.004) * rng.uniform(-1.0, 1.0, n_k) * 0.48
+	kick = quantize_dac(np.tanh((np.sin(ph_k) * np.exp(-t / (0.095 if heavy else 0.075)) + click) * 1.9) * 0.95, hold=2, bits=9)
 
-	# 2. Snare: pitched FM body + snappy Genesis DAC noise burst
 	n_s = int(0.17 * SR)
 	t = np.arange(n_s, dtype=np.float64) / SR
-	f_s = 190.0 + 120.0 * np.exp(-t / 0.014)
+	f_s = 185.0 + 125.0 * np.exp(-t / 0.014)
 	body = np.sin(2.0 * np.pi * np.cumsum(f_s) / SR) * np.exp(-t / 0.042)
-	noise = rng.uniform(-1.0, 1.0, n_s)
-	# Bandpass-ish crispness: high-pass difference
-	hp = np.diff(noise, prepend=0.0)
-	snare = (0.58 * body + 0.72 * hp * np.exp(-t / (0.068 if heavy else 0.055)))
-	snare = quantize_dac(np.tanh(snare * 1.5), hold=3, bits=8)
+	hp = np.diff(rng.uniform(-1.0, 1.0, n_s), prepend=0.0)
+	snare = quantize_dac(np.tanh((0.58 * body + 0.75 * hp * np.exp(-t / (0.068 if heavy else 0.055))) * 1.55), hold=3, bits=8)
 
-	# 3. Closed hi-hat (PSG white noise crisp)
-	n_ch = int(0.045 * SR)
+	n_ch = int(0.042 * SR)
 	t = np.arange(n_ch, dtype=np.float64) / SR
-	nh = np.diff(rng.uniform(-1.0, 1.0, n_ch), prepend=0.0)
-	ch = quantize_dac(nh * np.exp(-t / 0.013) * 0.65, hold=2, bits=7)
+	ch = quantize_dac(np.diff(rng.uniform(-1.0, 1.0, n_ch), prepend=0.0) * np.exp(-t / 0.012) * 0.65, hold=2, bits=7)
 
-	# 4. Open hi-hat / crash accent
-	n_oh = int(0.20 * SR)
+	n_oh = int(0.19 * SR)
 	t = np.arange(n_oh, dtype=np.float64) / SR
-	no = np.diff(rng.uniform(-1.0, 1.0, n_oh), prepend=0.0)
-	oh = quantize_dac(no * np.exp(-t / 0.072) * 0.60, hold=2, bits=7)
+	oh = quantize_dac(np.diff(rng.uniform(-1.0, 1.0, n_oh), prepend=0.0) * np.exp(-t / 0.070) * 0.60, hold=2, bits=7)
 
-	# 5. Crash cymbal (start of 8-bar sections)
 	n_cr = int(0.55 * SR)
 	t = np.arange(n_cr, dtype=np.float64) / SR
 	nc = np.diff(rng.uniform(-1.0, 1.0, n_cr), prepend=0.0)
 	metal = (np.sin(2.0 * np.pi * 3140.0 * t) + np.sin(2.0 * np.pi * 4720.0 * t)) * 0.15
 	crash = quantize_dac((nc * 0.75 + metal) * np.exp(-t / 0.22) * 0.55, hold=2, bits=8)
 
-	# 6. FM Tom-toms (high, mid, low) for classic Genesis fills
 	toms = []
 	for base_f in (210.0, 155.0, 108.0):
 		n_tm = int(0.16 * SR)
@@ -269,20 +343,52 @@ def make_drum_kit(rng: np.random.Generator, heavy: bool = False):
 		tm = np.sin(ph + 1.1 * np.exp(-t / 0.03) * np.sin(ph * 1.5)) * np.exp(-t / 0.075)
 		toms.append(quantize_dac(np.tanh(tm * 1.3), hold=2, bits=8))
 
+	return {"K": kick, "S": snare, "H": ch, "O": oh, "C": crash, "T1": toms[0], "T2": toms[1], "T3": toms[2]}
+
+
+def make_war_drum_kit(rng: np.random.Generator):
+	"""Serious medieval fortress percussion: booming pitched timpani, war-taiko, military field snare, dark gong."""
+	def timpani(freq: float) -> np.ndarray:
+		n = int(0.38 * SR)
+		t = np.arange(n, dtype=np.float64) / SR
+		f = freq * (1.0 + 0.18 * np.exp(-t / 0.024))
+		ph = 2.0 * np.pi * np.cumsum(f) / SR
+		mallet = rng.uniform(-1.0, 1.0, n) * np.exp(-t / 0.008) * 0.22
+		sig = (np.sin(ph) + 0.35 * np.sin(ph * 1.50) * np.exp(-t / 0.14) + mallet) * np.exp(-t / 0.19)
+		return quantize_dac(np.tanh(sig * 1.6), hold=2, bits=9)
+
+	# Heavy low war-drum / siege kick
+	n_w = int(0.28 * SR)
+	t = np.arange(n_w, dtype=np.float64) / SR
+	fw = 46.0 + 95.0 * np.exp(-t / 0.030)
+	war = np.sin(2.0 * np.pi * np.cumsum(fw) / SR) * np.exp(-t / 0.14) + rng.uniform(-1.0, 1.0, n_w) * np.exp(-t / 0.010) * 0.25
+	war = quantize_dac(np.tanh(war * 1.8), hold=2, bits=9)
+
+	# Crisp military field snare (tight wire buzz)
+	n_ms = int(0.16 * SR)
+	t = np.arange(n_ms, dtype=np.float64) / SR
+	body = np.sin(2.0 * np.pi * 215.0 * t) * np.exp(-t / 0.032)
+	wires = np.diff(rng.uniform(-1.0, 1.0, n_ms), prepend=0.0) * np.exp(-t / 0.060)
+	msnare = quantize_dac(np.tanh((0.45 * body + 0.72 * wires) * 1.45), hold=2, bits=8)
+
+	# Dark iron cymbal / battle clash
+	n_cl = int(0.75 * SR)
+	t = np.arange(n_cl, dtype=np.float64) / SR
+	nc = np.diff(rng.uniform(-1.0, 1.0, n_cl), prepend=0.0)
+	gong = (np.sin(2.0 * np.pi * 240.0 * t) + 0.6 * np.sin(2.0 * np.pi * 381.0 * t) + 0.4 * np.sin(2.0 * np.pi * 612.0 * t)) * 0.28
+	clash = quantize_dac((nc * 0.55 + gong) * np.exp(-t / 0.32) * 0.60, hold=2, bits=9)
+
 	return {
-		"K": kick,
-		"S": snare,
-		"H": ch,
-		"O": oh,
-		"C": crash,
-		"T1": toms[0],
-		"T2": toms[1],
-		"T3": toms[2],
+		"W": war,
+		"TD": timpani(midi_hz(38)),  # D2 timpani
+		"TA": timpani(midi_hz(45)),  # A2 timpani
+		"TF": timpani(midi_hz(41)),  # F2 timpani
+		"MS": msnare,
+		"CL": clash,
 	}
 
 
 def render_melody(buf: np.ndarray, events, step_samples: int, voice_fn, gain: float = 1.0):
-	"""events: list of (step_idx, midi_note, len_steps, vel)."""
 	step_s = step_samples / SR
 	for step, note, length, vel in events:
 		if note is None or note <= 0:
@@ -292,18 +398,13 @@ def render_melody(buf: np.ndarray, events, step_samples: int, voice_fn, gain: fl
 
 
 def master_track(buf: np.ndarray, target_rms: float = 0.22) -> np.ndarray:
-	"""Normalize to consistent loudness, gentle Genesis warmth, zero clipping, exact loop continuity."""
-	# Remove DC offset
 	buf = buf - np.mean(buf)
-	# Subtle Sega stereo-chorus-free slap warmth + gentle glue compression
 	rms = float(np.sqrt(np.mean(buf * buf)) + 1e-9)
 	buf = buf * (target_rms / rms)
-	# Soft limiter so peaks never harshly clip
 	buf = np.tanh(buf * 0.92) / math.tanh(0.92)
 	peak = float(np.max(np.abs(buf)) + 1e-9)
 	if peak > 0.94:
 		buf = buf * (0.94 / peak)
-	# Tiny 2 ms circular cross-smooth at seam just in case of residual sample jump
 	seam = 32
 	if len(buf) > seam * 4:
 		jump = buf[0] - buf[-1]
@@ -324,85 +425,54 @@ def write_wav(path: str, samples: np.ndarray) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Track 1: Lake Map Music (Normal) — Upbeat 16-bit Sega Adventure (128 BPM, D Major)
+# Track 1: Main Menu Music (kept from original upbeat 128 BPM D-major Sega theme!)
 # ---------------------------------------------------------------------------
 
-def compose_lake_normal() -> np.ndarray:
-	rng = np.random.default_rng(19910623)  # Sonic 1 release date seed!
+def compose_menu_theme() -> np.ndarray:
+	rng = np.random.default_rng(19910623)
 	bpm = 128.0
-	step_samples = int(round(SR * 60.0 / bpm / 4.0))  # 16th note
+	step_samples = int(round(SR * 60.0 / bpm / 4.0))
 	bars = 32
-	total_steps = bars * 16
-	buf = np.zeros(total_steps * step_samples, dtype=np.float64)
+	buf = np.zeros(bars * 16 * step_samples, dtype=np.float64)
 	kit = make_drum_kit(rng, heavy=False)
 
-	# Chord progression (1 bar = 16 steps each, 32 bars total)
-	# A (0-7): D - A - Bm - G | D - A - G - A
-	# A'(8-15): D - A - Bm - G | Em - A - D - A7
-	# B (16-23): Bm - G - D - A | Bm - G - Em - A7
-	# C (24-31): G - A - F#m - Bm | Em - G - A - A7
 	chords = [
-		# A
 		(50, [62, 66, 69]), (45, [61, 64, 69]), (47, [62, 66, 71]), (43, [62, 67, 71]),
 		(50, [62, 66, 69]), (45, [61, 64, 69]), (43, [62, 67, 71]), (45, [61, 64, 69]),
-		# A'
 		(50, [62, 66, 69]), (45, [61, 64, 69]), (47, [62, 66, 71]), (43, [62, 67, 71]),
 		(40, [64, 67, 71]), (45, [61, 64, 69]), (50, [62, 66, 69]), (45, [61, 64, 67]),
-		# B (Soaring Chorus)
 		(47, [62, 66, 71]), (43, [62, 67, 71]), (50, [62, 66, 69]), (45, [61, 64, 69]),
 		(47, [62, 66, 71]), (43, [62, 67, 71]), (40, [64, 67, 71]), (45, [61, 64, 67]),
-		# C (Sunny Bridge / OutRun Lift)
 		(43, [62, 67, 71]), (45, [61, 64, 69]), (42, [61, 66, 69]), (47, [62, 66, 71]),
 		(40, [64, 67, 71]), (43, [62, 67, 71]), (45, [61, 64, 69]), (45, [61, 64, 67]),
 	]
 
-	# 1. Bouncy Sega FM Slap Bass
 	bass_events = []
 	for b, (root, triad) in enumerate(chords):
 		s = b * 16
-		oct_up = root + 12
-		fifth = root + 7
+		oct_up, fifth = root + 12, root + 7
 		if b < 16:
-			# Classic bouncy Sonic slap groove
-			pat = [(0, root, 2, 1.0), (3, root, 1, 0.8), (4, oct_up, 2, 0.95),
-			       (6, root, 2, 0.85), (8, fifth, 2, 0.9), (10, root, 2, 0.85),
-			       (12, oct_up, 2, 1.0), (14, fifth, 2, 0.9)]
+			pat = [(0, root, 2, 1.0), (3, root, 1, 0.8), (4, oct_up, 2, 0.95), (6, root, 2, 0.85),
+			       (8, fifth, 2, 0.9), (10, root, 2, 0.85), (12, oct_up, 2, 1.0), (14, fifth, 2, 0.9)]
 		elif b < 24:
-			# Driving chorus octave bounce
-			pat = [(0, root, 2, 1.0), (2, oct_up, 2, 0.9), (4, root, 2, 0.95),
-			       (6, oct_up, 2, 0.9), (8, root, 2, 1.0), (10, fifth, 2, 0.9),
-			       (12, oct_up, 2, 1.0), (14, oct_up - 2, 2, 0.85)]
+			pat = [(0, root, 2, 1.0), (2, oct_up, 2, 0.9), (4, root, 2, 0.95), (6, oct_up, 2, 0.9),
+			       (8, root, 2, 1.0), (10, fifth, 2, 0.9), (12, oct_up, 2, 1.0), (14, oct_up - 2, 2, 0.85)]
 		else:
-			# Syncopated bridge groove
-			pat = [(0, root, 3, 1.0), (3, oct_up, 1, 0.85), (4, root, 2, 0.9),
-			       (6, fifth, 2, 0.9), (8, oct_up, 2, 1.0), (10, fifth, 2, 0.85),
-			       (12, root, 2, 0.95), (14, root + 2, 2, 0.9)]
+			pat = [(0, root, 3, 1.0), (3, oct_up, 1, 0.85), (4, root, 2, 0.9), (6, fifth, 2, 0.9),
+			       (8, oct_up, 2, 1.0), (10, fifth, 2, 0.85), (12, root, 2, 0.95), (14, root + 2, 2, 0.9)]
 		for off, note, ln, vel in pat:
 			bass_events.append((s + off, note, ln, vel))
 	render_melody(buf, bass_events, step_samples, lambda f, d, v: fm_slap_bass(f, d, v, bright=1.0), gain=0.40)
 
-	# 2. Catchy FM Brass Lead Melody
-	# D major scale: D=62 E=64 F#=66 G=67 A=69 B=71 C#=73 D5=74 E5=76 F#5=78 G5=79 A5=81
-	mel_A1 = [
-		# Bar 0 (D)
+	mel = [
 		(0, 74, 3, 1.0), (3, 76, 1, 0.9), (4, 78, 3, 1.0), (7, 74, 1, 0.85), (8, 81, 4, 1.0), (12, 78, 2, 0.95), (14, 76, 2, 0.9),
-		# Bar 1 (A)
 		(16, 73, 3, 1.0), (19, 74, 1, 0.9), (20, 76, 4, 1.0), (24, 69, 4, 0.95), (28, 73, 2, 0.9), (30, 76, 2, 0.95),
-		# Bar 2 (Bm)
 		(32, 74, 3, 1.0), (35, 71, 1, 0.85), (36, 74, 2, 0.95), (38, 78, 2, 1.0), (40, 76, 3, 0.95), (43, 74, 1, 0.85), (44, 71, 4, 0.95),
-		# Bar 3 (G)
 		(48, 71, 2, 0.95), (50, 74, 2, 0.95), (52, 79, 4, 1.0), (56, 78, 2, 0.95), (58, 76, 2, 0.9), (60, 74, 4, 0.95),
-		# Bar 4 (D)
 		(64, 74, 3, 1.0), (67, 76, 1, 0.9), (68, 78, 3, 1.0), (71, 81, 1, 0.95), (72, 86, 4, 1.0), (76, 83, 2, 0.95), (78, 81, 2, 0.95),
-		# Bar 5 (A)
 		(80, 76, 3, 1.0), (83, 78, 1, 0.9), (84, 81, 4, 1.0), (88, 76, 4, 0.95), (92, 73, 4, 0.9),
-		# Bar 6 (G)
 		(96, 79, 3, 1.0), (99, 78, 1, 0.9), (100, 76, 2, 0.95), (102, 74, 2, 0.95), (104, 71, 4, 0.95), (108, 74, 4, 0.95),
-		# Bar 7 (A)
 		(112, 76, 6, 1.0), (118, 78, 2, 0.95), (120, 76, 2, 0.9), (122, 73, 2, 0.9), (124, 69, 4, 0.9),
-	]
-	# Section A' (bars 8-15): brighter variation resolving cleanly on D
-	mel_A2 = [
 		(128, 74, 3, 1.0), (131, 76, 1, 0.9), (132, 78, 3, 1.0), (135, 74, 1, 0.85), (136, 81, 4, 1.0), (140, 83, 2, 1.0), (142, 81, 2, 0.95),
 		(144, 76, 3, 1.0), (147, 78, 1, 0.9), (148, 81, 4, 1.0), (152, 76, 2, 0.95), (154, 73, 2, 0.9), (156, 76, 4, 0.95),
 		(160, 78, 3, 1.0), (163, 76, 1, 0.9), (164, 74, 2, 0.95), (166, 71, 2, 0.9), (168, 74, 4, 0.95), (172, 78, 4, 1.0),
@@ -411,9 +481,6 @@ def compose_lake_normal() -> np.ndarray:
 		(208, 81, 3, 1.0), (211, 79, 1, 0.9), (212, 76, 4, 0.95), (216, 73, 4, 0.95), (220, 76, 4, 0.95),
 		(224, 74, 6, 1.0), (230, 78, 2, 0.95), (232, 81, 4, 1.0), (236, 78, 4, 0.95),
 		(240, 76, 4, 0.95), (244, 74, 2, 0.9), (246, 73, 2, 0.9), (248, 76, 4, 1.0), (252, 73, 4, 0.9),
-	]
-	# Section B (bars 16-23): Heroic Chorus
-	mel_B = [
 		(256, 83, 4, 1.0), (260, 81, 2, 0.95), (262, 78, 2, 0.95), (264, 74, 4, 1.0), (268, 78, 4, 0.95),
 		(272, 79, 4, 1.0), (276, 78, 2, 0.95), (278, 74, 2, 0.9), (280, 71, 4, 0.95), (284, 74, 4, 0.95),
 		(288, 81, 4, 1.0), (292, 78, 2, 0.95), (294, 74, 2, 0.95), (296, 78, 4, 1.0), (300, 81, 4, 1.0),
@@ -422,9 +489,6 @@ def compose_lake_normal() -> np.ndarray:
 		(336, 79, 4, 1.0), (340, 83, 4, 1.0), (344, 81, 2, 0.95), (346, 79, 2, 0.95), (348, 74, 4, 0.95),
 		(352, 76, 3, 1.0), (355, 79, 1, 0.95), (356, 83, 4, 1.0), (360, 79, 4, 0.95), (364, 76, 4, 0.95),
 		(368, 81, 6, 1.0), (374, 79, 2, 0.95), (376, 76, 4, 0.95), (380, 73, 4, 0.95),
-	]
-	# Section C (bars 24-31): Playful OutRun Bridge -> Turnaround
-	mel_C = [
 		(384, 79, 2, 1.0), (386, 78, 2, 0.95), (388, 74, 2, 0.95), (390, 79, 2, 1.0), (392, 78, 4, 0.95), (396, 74, 4, 0.9),
 		(400, 81, 2, 1.0), (402, 78, 2, 0.95), (404, 76, 2, 0.95), (406, 81, 2, 1.0), (408, 76, 4, 0.95), (412, 73, 4, 0.9),
 		(416, 78, 2, 1.0), (418, 76, 2, 0.95), (420, 73, 2, 0.95), (422, 78, 2, 1.0), (424, 81, 4, 1.0), (428, 78, 4, 0.95),
@@ -434,31 +498,25 @@ def compose_lake_normal() -> np.ndarray:
 		(480, 76, 4, 1.0), (484, 78, 4, 1.0), (488, 81, 4, 1.0), (492, 76, 4, 0.95),
 		(496, 73, 2, 0.95), (498, 76, 2, 0.95), (500, 79, 2, 1.0), (502, 81, 2, 1.0), (504, 76, 4, 0.95), (508, 73, 4, 0.9),
 	]
-	render_melody(buf, mel_A1 + mel_A2 + mel_B + mel_C, step_samples, fm_brass_lead, gain=0.33)
+	render_melody(buf, mel, step_samples, fm_brass_lead, gain=0.33)
 
-	# 3. FM Synth Chords + PSG Sparkling Arpeggios
 	step_s = step_samples / SR
 	arp_events = []
 	for b, (root, triad) in enumerate(chords):
 		s = b * 16
-		# Syncopated FM chord stabs
 		for off, ln, vel in [(0, 3, 0.8), (6, 2, 0.65), (10, 3, 0.75)]:
-			sig = fm_organ_chord(triad, ln * step_s * 0.9, vel, gothic=False)
-			add_wrapped(buf, (s + off) * step_samples, sig, 0.16)
-		# Crisp PSG square arpeggio (stronger in A', B, C)
+			add_wrapped(buf, (s + off) * step_samples, fm_organ_chord(triad, ln * step_s * 0.9, vel), 0.16)
 		arp_vel = 0.45 if b < 8 else 0.72
 		arp_notes = [triad[0] + 12, triad[1] + 12, triad[2] + 12, triad[1] + 12]
 		for st in range(0, 16, 2):
 			arp_events.append((s + st, arp_notes[(st // 2) % 4], 1, arp_vel))
 	render_melody(buf, arp_events, step_samples, lambda f, d, v: psg_square(f, d, v, duty=0.25), gain=0.14)
 
-	# 4. Crisp Sega Groove Drums + Fills every 8 bars
 	for b in range(bars):
 		s = b * 16
 		if b % 8 == 0:
 			add_wrapped(buf, s * step_samples, kit["C"], 0.36)
 		if b % 8 == 7:
-			# Classic Genesis tom-tom fill!
 			for st, name, g in [(0, "K", 0.50), (4, "S", 0.45), (8, "T1", 0.42), (10, "T1", 0.42),
 			                    (12, "T2", 0.44), (13, "T2", 0.40), (14, "T3", 0.46), (15, "S", 0.48)]:
 				add_wrapped(buf, (s + st) * step_samples, kit[name], g)
@@ -478,386 +536,475 @@ def compose_lake_normal() -> np.ndarray:
 
 
 # ---------------------------------------------------------------------------
-# Track 2: Lake Map Intense (<30% HP) — Urgent 16-bit Danger Drive (158 BPM, D Minor)
+# Track 2: Lake Map — Fast Action Sega Soundtrack (150 BPM, A Minor — Gunstar / Contra / Shinobi!)
 # ---------------------------------------------------------------------------
 
-def compose_lake_intense() -> np.ndarray:
-	rng = np.random.default_rng(19921121)  # Sonic 2 seed
-	bpm = 158.0
+def compose_lake_action() -> np.ndarray:
+	rng = np.random.default_rng(19930910)  # Gunstar Heroes seed
+	bpm = 150.0
 	step_samples = int(round(SR * 60.0 / bpm / 4.0))
 	bars = 32
-	total_steps = bars * 16
-	buf = np.zeros(total_steps * step_samples, dtype=np.float64)
+	buf = np.zeros(bars * 16 * step_samples, dtype=np.float64)
 	kit = make_drum_kit(rng, heavy=True)
 
-	# Urgent minor / phrygian progression (32 bars)
-	# A (0-7): Dm - Dm - Bb - C | Dm - F - Gm - A7
-	# A'(8-15): Dm - C - Bb - A7 | Gm - Bb - C - A7
-	# B (16-23): Bb - C - Dm - Dm | Bb - C - Eb - A7 (Phrygian tension!)
-	# C (24-31): Dm - Eb - Dm - A7 | Gm - A7 - Bb - A7
+	# High-energy minor action progression (A minor: Am - G - F - E7 / C - G - Dm - E7)
 	chords = [
-		(50, [62, 65, 69]), (50, [62, 65, 69]), (46, [62, 65, 70]), (48, [64, 67, 72]),
-		(50, [62, 65, 69]), (41, [65, 69, 72]), (43, [62, 67, 70]), (45, [61, 64, 69]),
-		(50, [62, 65, 69]), (48, [64, 67, 72]), (46, [62, 65, 70]), (45, [61, 64, 69]),
-		(43, [62, 67, 70]), (46, [62, 65, 70]), (48, [64, 67, 72]), (45, [61, 64, 69]),
-		(46, [62, 65, 70]), (48, [64, 67, 72]), (50, [62, 65, 69]), (50, [62, 65, 69]),
-		(46, [62, 65, 70]), (48, [64, 67, 72]), (51, [63, 67, 70]), (45, [61, 64, 69]),
-		(50, [62, 65, 69]), (51, [63, 67, 70]), (50, [62, 65, 69]), (45, [61, 64, 69]),
-		(43, [62, 67, 70]), (45, [61, 64, 69]), (46, [62, 65, 70]), (45, [61, 64, 69]),
+		# A (0-7): Driving action riff
+		(45, [57, 60, 64]), (45, [57, 60, 64]), (43, [55, 59, 62]), (41, [53, 57, 60]),
+		(45, [57, 60, 64]), (48, [60, 64, 67]), (50, [62, 65, 69]), (40, [56, 59, 64]),
+		# A' (8-15)
+		(45, [57, 60, 64]), (43, [55, 59, 62]), (41, [53, 57, 60]), (43, [55, 59, 62]),
+		(41, [53, 57, 60]), (50, [62, 65, 69]), (40, [56, 59, 64]), (40, [56, 59, 62]),
+		# B (16-23): Heroic fast-action chorus
+		(41, [53, 57, 60]), (43, [55, 59, 62]), (45, [57, 60, 64]), (48, [60, 64, 67]),
+		(50, [62, 65, 69]), (45, [57, 60, 64]), (41, [53, 57, 60]), (40, [56, 59, 64]),
+		# C (24-31): Syncopated pursuit breakdown + climb back to A
+		(45, [57, 60, 64]), (41, [53, 57, 60]), (43, [55, 59, 62]), (45, [57, 60, 64]),
+		(50, [62, 65, 69]), (48, [60, 64, 67]), (43, [55, 59, 62]), (40, [56, 59, 64]),
 	]
 
-	# 1. Relentless 16th-note driving FM bass (octaves + pumping roots)
+	# 1. Driving 8th/16th FM action saw-bass (tight, pumping, zero lazy bounce)
 	bass_events = []
 	for b, (root, triad) in enumerate(chords):
 		s = b * 16
+		r = root if root >= 40 else root + 12
 		for st in range(0, 16, 2):
-			note = root + (12 if st in (2, 6, 10, 14) else 0)
-			if st == 14 and b % 4 == 3:
-				note = root + 7
-			vel = 1.0 if st % 4 == 0 else 0.82
-			bass_events.append((s + st, note, 1.7, vel))
-	render_melody(buf, bass_events, step_samples, lambda f, d, v: fm_slap_bass(f, d, v, bright=1.35), gain=0.40)
+			note = r + (12 if st in (6, 14) else (7 if st == 10 else 0))
+			bass_events.append((s + st, note, 1.65, 1.0 if st % 4 == 0 else 0.84))
+	render_melody(buf, bass_events, step_samples, lambda f, d, v: fm_action_bass(f, d, v, grit=1.15), gain=0.40)
 
-	# 2. Urgent Screaming Sega FM Rock Lead (Lake motif turned minor + frantic danger riffs)
-	# D minor: D=62 E=64 F=65 G=67 A=69 Bb=70 C=72 C#=73 D5=74 Eb5=75 E5=76 F5=77 G5=79 A5=81 Bb5=82
+	# 2. Punchy FM Synth-Guitar Action Lead (A minor: A=69 B=71 C=72 D=74 E=76 F=77 G=79 G#=80 A5=81 B5=83 C6=84)
 	mel = [
-		# A (bars 0-7): urgent staccato boss motif
-		(0, 74, 2, 1.0), (2, 74, 1, 0.9), (4, 77, 2, 1.0), (6, 76, 2, 0.95), (8, 81, 4, 1.0), (12, 77, 2, 0.95), (14, 76, 2, 0.9),
-		(16, 74, 2, 1.0), (18, 77, 2, 0.95), (20, 79, 2, 1.0), (22, 77, 2, 0.95), (24, 76, 4, 1.0), (28, 74, 2, 0.95), (30, 72, 2, 0.9),
-		(32, 70, 2, 1.0), (34, 74, 2, 0.95), (36, 77, 4, 1.0), (40, 74, 2, 0.95), (42, 70, 2, 0.9), (44, 74, 4, 0.95),
-		(48, 72, 2, 1.0), (50, 76, 2, 0.95), (52, 79, 4, 1.0), (56, 76, 2, 0.95), (58, 74, 2, 0.9), (60, 72, 4, 0.95),
-		(64, 74, 2, 1.0), (66, 77, 2, 1.0), (68, 81, 4, 1.0), (72, 82, 2, 1.0), (74, 81, 2, 0.95), (76, 79, 2, 0.95), (78, 77, 2, 0.95),
-		(80, 81, 4, 1.0), (84, 77, 2, 0.95), (86, 74, 2, 0.9), (88, 77, 4, 1.0), (92, 81, 4, 1.0),
-		(96, 79, 2, 1.0), (98, 77, 2, 0.95), (100, 74, 2, 0.95), (102, 79, 2, 1.0), (104, 82, 4, 1.0), (108, 79, 4, 0.95),
-		(112, 81, 2, 1.0), (114, 79, 2, 0.95), (116, 76, 2, 0.95), (118, 73, 2, 0.95), (120, 76, 4, 1.0), (124, 81, 4, 1.0),
+		# A (0-7): Snappy staccato Sega action hook
+		(0, 81, 2, 1.0), (2, 81, 1, 0.9), (4, 84, 2, 1.0), (6, 83, 2, 0.95), (8, 81, 2, 1.0), (10, 79, 2, 0.95), (12, 76, 4, 1.0),
+		(16, 76, 2, 0.95), (18, 79, 2, 1.0), (20, 81, 3, 1.0), (23, 83, 1, 0.95), (24, 84, 4, 1.0), (28, 81, 4, 0.95),
+		(32, 79, 2, 1.0), (34, 79, 1, 0.9), (36, 83, 2, 1.0), (38, 81, 2, 0.95), (40, 79, 4, 1.0), (44, 74, 4, 0.95),
+		(48, 77, 2, 1.0), (50, 76, 2, 0.95), (52, 72, 2, 0.95), (54, 77, 2, 1.0), (56, 81, 4, 1.0), (60, 77, 4, 0.95),
+		(64, 81, 2, 1.0), (66, 83, 2, 1.0), (68, 84, 4, 1.0), (72, 81, 2, 0.95), (74, 79, 2, 0.95), (76, 76, 4, 1.0),
+		(80, 84, 2, 1.0), (82, 83, 2, 0.95), (84, 79, 4, 1.0), (88, 84, 4, 1.0), (92, 88, 4, 1.0),
+		(96, 86, 3, 1.0), (99, 84, 1, 0.95), (100, 81, 4, 1.0), (104, 86, 4, 1.0), (108, 81, 4, 0.95),
+		(112, 83, 4, 1.0), (116, 80, 4, 1.0), (120, 76, 4, 1.0), (124, 80, 4, 0.95),
 
-		# A' (bars 8-15): higher octave intense drive
-		(128, 86, 2, 1.0), (130, 86, 1, 0.9), (132, 81, 2, 1.0), (134, 82, 2, 0.95), (136, 86, 4, 1.0), (140, 84, 2, 0.95), (142, 81, 2, 0.95),
-		(144, 84, 2, 1.0), (146, 81, 2, 0.95), (148, 79, 4, 1.0), (152, 84, 4, 1.0), (156, 79, 4, 0.95),
-		(160, 82, 2, 1.0), (162, 81, 2, 0.95), (164, 77, 4, 1.0), (168, 82, 4, 1.0), (172, 77, 4, 0.95),
-		(176, 81, 2, 1.0), (178, 79, 2, 0.95), (180, 76, 2, 0.95), (182, 73, 2, 0.95), (184, 76, 4, 1.0), (188, 73, 4, 0.95),
-		(192, 79, 2, 1.0), (194, 77, 2, 0.95), (196, 74, 2, 0.95), (198, 77, 2, 0.95), (200, 79, 4, 1.0), (204, 82, 4, 1.0),
-		(208, 82, 2, 1.0), (210, 81, 2, 0.95), (212, 77, 4, 1.0), (216, 82, 4, 1.0), (220, 86, 4, 1.0),
-		(224, 84, 2, 1.0), (226, 82, 2, 0.95), (228, 79, 4, 1.0), (232, 84, 4, 1.0), (236, 79, 4, 0.95),
-		(240, 81, 2, 1.0), (242, 82, 2, 0.95), (244, 81, 2, 1.0), (246, 79, 2, 0.95), (248, 76, 4, 1.0), (252, 73, 4, 1.0),
+		# A' (8-15): Tighter call-and-response
+		(128, 81, 2, 1.0), (130, 84, 2, 1.0), (132, 88, 4, 1.0), (136, 86, 2, 0.95), (138, 84, 2, 0.95), (140, 81, 4, 1.0),
+		(144, 83, 2, 1.0), (146, 86, 2, 1.0), (148, 83, 4, 1.0), (152, 79, 4, 0.95), (156, 83, 4, 1.0),
+		(160, 81, 2, 1.0), (162, 77, 2, 0.95), (164, 72, 2, 0.95), (166, 77, 2, 1.0), (168, 81, 4, 1.0), (172, 84, 4, 1.0),
+		(176, 83, 2, 1.0), (178, 81, 2, 0.95), (180, 79, 4, 1.0), (184, 83, 4, 1.0), (188, 86, 4, 1.0),
+		(192, 84, 2, 1.0), (194, 81, 2, 0.95), (196, 77, 4, 1.0), (200, 81, 4, 1.0), (204, 84, 4, 1.0),
+		(208, 86, 2, 1.0), (210, 84, 2, 0.95), (212, 81, 4, 1.0), (216, 86, 4, 1.0), (220, 89, 4, 1.0),
+		(224, 88, 4, 1.0), (228, 83, 4, 1.0), (232, 80, 4, 1.0), (236, 83, 4, 1.0),
+		(240, 88, 2, 1.0), (242, 86, 2, 0.95), (244, 83, 2, 0.95), (246, 80, 2, 0.95), (248, 76, 4, 1.0), (252, 80, 4, 0.95),
 
-		# B (bars 16-23): Panic / Phrygian climax
-		(256, 82, 4, 1.0), (260, 81, 2, 0.95), (262, 77, 2, 0.95), (264, 74, 4, 1.0), (268, 77, 4, 1.0),
-		(272, 84, 4, 1.0), (276, 82, 2, 0.95), (278, 79, 2, 0.95), (280, 76, 4, 1.0), (284, 79, 4, 1.0),
-		(288, 86, 6, 1.0), (294, 84, 2, 0.95), (296, 81, 4, 1.0), (300, 77, 4, 0.95),
-		(304, 74, 2, 1.0), (306, 77, 2, 0.95), (308, 81, 2, 1.0), (310, 86, 2, 1.0), (312, 81, 4, 1.0), (316, 77, 4, 0.95),
-		(320, 82, 4, 1.0), (324, 86, 4, 1.0), (328, 82, 4, 1.0), (332, 77, 4, 0.95),
-		(336, 84, 4, 1.0), (340, 88, 4, 1.0), (344, 84, 4, 1.0), (348, 79, 4, 0.95),
-		(352, 87, 4, 1.0), (356, 86, 2, 0.95), (358, 82, 2, 0.95), (360, 79, 4, 1.0), (364, 82, 4, 1.0),
-		(368, 85, 4, 1.0), (372, 81, 2, 0.95), (374, 79, 2, 0.95), (376, 76, 4, 1.0), (380, 73, 4, 1.0),
+		# B (16-23): Soaring Heroic Action Chorus
+		(256, 84, 4, 1.0), (260, 81, 2, 0.95), (262, 77, 2, 0.95), (264, 81, 4, 1.0), (268, 84, 4, 1.0),
+		(272, 86, 4, 1.0), (276, 83, 2, 0.95), (278, 79, 2, 0.95), (280, 83, 4, 1.0), (284, 86, 4, 1.0),
+		(288, 88, 6, 1.0), (294, 86, 2, 0.95), (296, 84, 4, 1.0), (300, 81, 4, 1.0),
+		(304, 84, 4, 1.0), (308, 88, 4, 1.0), (312, 91, 4, 1.0), (316, 88, 4, 1.0),
+		(320, 89, 4, 1.0), (324, 86, 2, 0.95), (326, 81, 2, 0.95), (328, 86, 4, 1.0), (332, 89, 4, 1.0),
+		(336, 88, 4, 1.0), (340, 84, 2, 0.95), (342, 81, 2, 0.95), (344, 84, 4, 1.0), (348, 81, 4, 0.95),
+		(352, 84, 4, 1.0), (356, 81, 2, 0.95), (358, 77, 2, 0.95), (360, 76, 4, 1.0), (364, 77, 4, 0.95),
+		(368, 83, 6, 1.0), (374, 80, 2, 0.95), (376, 76, 4, 1.0), (380, 80, 4, 1.0),
 
-		# C (bars 24-31): Alarm chase riff + chromatic climb turnaround
-		(384, 74, 2, 1.0), (386, 75, 2, 1.0), (388, 74, 2, 1.0), (390, 77, 2, 1.0), (392, 74, 2, 1.0), (394, 79, 2, 1.0), (396, 77, 4, 1.0),
-		(400, 75, 2, 1.0), (402, 79, 2, 1.0), (404, 82, 4, 1.0), (408, 79, 2, 0.95), (410, 75, 2, 0.95), (412, 79, 4, 1.0),
-		(416, 74, 2, 1.0), (418, 77, 2, 1.0), (420, 81, 4, 1.0), (424, 86, 4, 1.0), (428, 81, 4, 1.0),
-		(432, 85, 2, 1.0), (434, 81, 2, 1.0), (436, 79, 2, 0.95), (438, 76, 2, 0.95), (440, 73, 4, 1.0), (444, 76, 4, 1.0),
-		(448, 79, 2, 1.0), (450, 82, 2, 1.0), (452, 86, 4, 1.0), (456, 82, 4, 1.0), (460, 79, 4, 0.95),
-		(464, 81, 2, 1.0), (466, 85, 2, 1.0), (468, 88, 4, 1.0), (472, 85, 4, 1.0), (476, 81, 4, 0.95),
-		(480, 82, 2, 1.0), (482, 81, 2, 1.0), (484, 79, 2, 1.0), (486, 82, 2, 1.0), (488, 81, 2, 1.0), (490, 79, 2, 1.0), (492, 77, 4, 1.0),
-		(496, 76, 2, 1.0), (498, 77, 2, 1.0), (500, 79, 2, 1.0), (502, 81, 2, 1.0), (504, 82, 2, 1.0), (506, 84, 2, 1.0), (508, 85, 4, 1.0),
+		# C (24-31): Fast pursuit riff + turnaround
+		(384, 81, 2, 1.0), (386, 76, 2, 0.95), (388, 81, 2, 1.0), (390, 84, 2, 1.0), (392, 83, 2, 0.95), (394, 81, 2, 0.95), (396, 79, 4, 1.0),
+		(400, 77, 2, 1.0), (402, 72, 2, 0.95), (404, 77, 2, 1.0), (406, 81, 2, 1.0), (408, 79, 4, 1.0), (412, 77, 4, 0.95),
+		(416, 79, 2, 1.0), (418, 74, 2, 0.95), (420, 79, 2, 1.0), (422, 83, 2, 1.0), (424, 86, 4, 1.0), (428, 83, 4, 1.0),
+		(432, 81, 2, 1.0), (434, 83, 2, 1.0), (436, 84, 2, 1.0), (438, 88, 2, 1.0), (440, 84, 4, 1.0), (444, 81, 4, 1.0),
+		(448, 86, 3, 1.0), (451, 84, 1, 0.95), (452, 81, 4, 1.0), (456, 86, 4, 1.0), (460, 89, 4, 1.0),
+		(464, 88, 3, 1.0), (467, 84, 1, 0.95), (468, 79, 4, 1.0), (472, 84, 4, 1.0), (476, 88, 4, 1.0),
+		(480, 86, 2, 1.0), (482, 83, 2, 0.95), (484, 79, 2, 0.95), (486, 83, 2, 1.0), (488, 86, 4, 1.0), (492, 83, 4, 1.0),
+		(496, 80, 2, 1.0), (498, 83, 2, 1.0), (500, 86, 2, 1.0), (502, 88, 2, 1.0), (504, 83, 4, 1.0), (508, 80, 4, 1.0),
 	]
-	render_melody(buf, mel, step_samples, fm_rock_lead, gain=0.32)
+	render_melody(buf, mel, step_samples, lambda f, d, v: fm_action_lead(f, d, v, overdrive=1.55), gain=0.33)
 
-	# 3. Frantic 16th-note PSG danger arpeggios + aggressive FM power stabs
+	# 3. Crunchy FM Power-Chord Stabs + Energetic PSG 16th Arpeggios
 	step_s = step_samples / SR
 	arp_events = []
 	for b, (root, triad) in enumerate(chords):
 		s = b * 16
-		# Hard rhythmic stabs on beats 1 and 3.5
-		for off, ln, vel in [(0, 2, 0.9), (6, 2, 0.8), (12, 2, 0.85)]:
-			sig = fm_organ_chord(triad, ln * step_s * 0.85, vel, gothic=True)
-			add_wrapped(buf, (s + off) * step_samples, sig, 0.14)
-		# Rapid 16th-note PSG square arpeggio (classic Genesis boss pulse!)
+		for off, ln, vel in [(0, 2, 0.9), (6, 2, 0.8), (10, 2, 0.85), (14, 2, 0.75)]:
+			add_wrapped(buf, (s + off) * step_samples, fm_power_chord([triad[0], triad[2]], ln * step_s * 0.85, vel), 0.16)
 		seq = [triad[0] + 12, triad[2] + 12, triad[1] + 12, triad[0] + 24]
-		for st in range(16):
-			arp_events.append((s + st, seq[st % 4], 0.85, 0.65 if st % 4 == 0 else 0.48))
+		for st in range(0, 16, 2):
+			arp_events.append((s + st, seq[(st // 2) % 4], 1.0, 0.60 if st % 4 == 0 else 0.44))
 	render_melody(buf, arp_events, step_samples, lambda f, d, v: psg_square(f, d, v, duty=0.5), gain=0.13)
 
-	# 4. High-speed double-kick & frantic snare drums
+	# 4. Fast Action Sega Drums (driving kick + punchy snare + crisp 8th/16th hats + fills)
 	for b in range(bars):
 		s = b * 16
 		if b % 8 == 0:
 			add_wrapped(buf, s * step_samples, kit["C"], 0.40)
 		if b % 8 == 7:
-			# Blistering 16th snare/tom rush
-			for st, name, g in [(0, "K", 0.55), (2, "K", 0.48), (4, "S", 0.52), (6, "K", 0.48),
-			                    (8, "T1", 0.48), (9, "T1", 0.42), (10, "T2", 0.48), (11, "T2", 0.44),
-			                    (12, "T3", 0.50), (13, "S", 0.48), (14, "S", 0.52), (15, "S", 0.56)]:
+			for st, name, g in [(0, "K", 0.54), (2, "K", 0.44), (4, "S", 0.50), (6, "K", 0.46),
+			                    (8, "T1", 0.46), (10, "T2", 0.48), (12, "T3", 0.50), (14, "S", 0.52), (15, "S", 0.55)]:
 				add_wrapped(buf, (s + st) * step_samples, kit[name], g)
 			continue
 		for st in range(16):
 			pos = (s + st) * step_samples
-			if st in (0, 2, 6, 8, 10) or (st == 14 and b % 2 == 1):
-				add_wrapped(buf, pos, kit["K"], 0.52 if st in (0, 8) else 0.44)
+			if st in (0, 3, 6, 8, 10) or (b >= 16 and st == 14):
+				add_wrapped(buf, pos, kit["K"], 0.52 if st in (0, 8) else 0.42)
 			if st in (4, 12):
-				add_wrapped(buf, pos, kit["S"], 0.52)
-			if st % 2 == 1:
-				add_wrapped(buf, pos, kit["H"], 0.24)
-			elif st in (0, 8):
-				add_wrapped(buf, pos, kit["O"], 0.20)
-
-	return master_track(buf, target_rms=0.24)
-
-
-# ---------------------------------------------------------------------------
-# Track 3: Defend Castle (Normal) — Heroic Gothic 16-bit Fortress (136 BPM, E Minor)
-# ---------------------------------------------------------------------------
-
-def compose_castle_normal() -> np.ndarray:
-	rng = np.random.default_rng(19940317)  # Castlevania Bloodlines release date seed!
-	bpm = 136.0
-	step_samples = int(round(SR * 60.0 / bpm / 4.0))
-	bars = 32
-	total_steps = bars * 16
-	buf = np.zeros(total_steps * step_samples, dtype=np.float64)
-	kit = make_drum_kit(rng, heavy=True)
-
-	# Gothic heroic progression (E harmonic minor):
-	# A (0-7): Em - C - D - B7 | Em - G - Am - B7
-	# A'(8-15): Em - C - D - Em | C - Am - B7 - B7
-	# B (16-23): G - D - Em - Bm | C - G - Am - B7 (Noble Castle Battlements!)
-	# C (24-31): C - D - Em - G | Am - C - B7 - B7 (Baroque Harpsichord Duel!)
-	chords = [
-		# A
-		(40, [64, 67, 71]), (48, [60, 64, 67]), (50, [62, 66, 69]), (47, [63, 66, 71]),
-		(40, [64, 67, 71]), (43, [62, 67, 71]), (45, [60, 64, 69]), (47, [63, 66, 71]),
-		# A'
-		(40, [64, 67, 71]), (48, [60, 64, 67]), (50, [62, 66, 69]), (40, [64, 67, 71]),
-		(48, [60, 64, 67]), (45, [60, 64, 69]), (47, [63, 66, 71]), (47, [63, 66, 69]),
-		# B
-		(43, [62, 67, 71]), (50, [62, 66, 69]), (40, [64, 67, 71]), (47, [62, 66, 71]),
-		(48, [60, 64, 67]), (43, [62, 67, 71]), (45, [60, 64, 69]), (47, [63, 66, 71]),
-		# C
-		(48, [60, 64, 67]), (50, [62, 66, 69]), (40, [64, 67, 71]), (43, [62, 67, 71]),
-		(45, [60, 64, 69]), (48, [60, 64, 67]), (47, [63, 66, 71]), (47, [63, 66, 69]),
-	]
-
-	# 1. Galloping Martial FM Bass
-	bass_events = []
-	for b, (root, triad) in enumerate(chords):
-		s = b * 16
-		r = root if root >= 40 else root + 12
-		# Classic 16-bit castle gallop: dum-da-dum dum-da-dum
-		for off, note, ln, vel in [
-			(0, r, 2, 1.0), (2, r, 1, 0.8), (3, r + 12, 1, 0.85),
-			(4, r, 2, 0.95), (6, r + 7, 2, 0.9),
-			(8, r, 2, 1.0), (10, r, 1, 0.8), (11, r + 12, 1, 0.85),
-			(12, r + 7, 2, 0.95), (14, r + 12, 2, 0.9),
-		]:
-			bass_events.append((s + off, note, ln, vel))
-	render_melody(buf, bass_events, step_samples, lambda f, d, v: fm_slap_bass(f, d, v, bright=0.95), gain=0.38)
-
-	# 2. Soaring Heroic Gothic Lead (E harmonic minor: E=64 F#=66 G=67 A=69 B=71 C=72 D=74 D#=75 E5=76 F#5=78 G5=79 A5=81 B5=83)
-	mel = [
-		# A (bars 0-7)
-		(0, 76, 4, 1.0), (4, 79, 2, 0.95), (6, 78, 2, 0.95), (8, 76, 2, 0.95), (10, 71, 2, 0.9), (12, 76, 4, 1.0),
-		(16, 79, 4, 1.0), (20, 76, 2, 0.95), (22, 72, 2, 0.9), (24, 76, 4, 0.95), (28, 79, 4, 1.0),
-		(32, 78, 4, 1.0), (36, 81, 2, 1.0), (38, 79, 2, 0.95), (40, 78, 4, 0.95), (44, 74, 4, 0.95),
-		(48, 75, 4, 1.0), (52, 78, 4, 1.0), (56, 83, 4, 1.0), (60, 75, 4, 0.95),
-		(64, 76, 3, 1.0), (67, 78, 1, 0.9), (68, 79, 4, 1.0), (72, 83, 4, 1.0), (76, 79, 2, 0.95), (78, 76, 2, 0.95),
-		(80, 79, 3, 1.0), (83, 81, 1, 0.95), (84, 83, 4, 1.0), (88, 79, 4, 0.95), (92, 74, 4, 0.95),
-		(96, 81, 4, 1.0), (100, 79, 2, 0.95), (102, 76, 2, 0.95), (104, 72, 4, 0.95), (108, 76, 4, 0.95),
-		(112, 78, 4, 1.0), (116, 75, 4, 1.0), (120, 71, 4, 0.95), (124, 75, 4, 0.95),
-
-		# A' (bars 8-15)
-		(128, 76, 3, 1.0), (131, 78, 1, 0.9), (132, 79, 2, 0.95), (134, 83, 2, 1.0), (136, 88, 4, 1.0), (140, 86, 2, 0.95), (142, 83, 2, 0.95),
-		(144, 84, 4, 1.0), (148, 83, 2, 0.95), (150, 79, 2, 0.95), (152, 76, 4, 0.95), (156, 79, 4, 0.95),
-		(160, 81, 4, 1.0), (164, 78, 2, 0.95), (166, 74, 2, 0.9), (168, 78, 4, 0.95), (172, 81, 4, 1.0),
-		(176, 83, 6, 1.0), (182, 79, 2, 0.95), (184, 76, 4, 0.95), (188, 79, 4, 0.95),
-		(192, 84, 4, 1.0), (196, 79, 4, 0.95), (200, 76, 4, 0.95), (204, 79, 4, 0.95),
-		(208, 81, 4, 1.0), (212, 76, 4, 0.95), (216, 72, 4, 0.95), (220, 76, 4, 0.95),
-		(224, 78, 4, 1.0), (228, 75, 4, 1.0), (232, 78, 4, 1.0), (236, 83, 4, 1.0),
-		(240, 87, 4, 1.0), (244, 83, 4, 1.0), (248, 78, 4, 0.95), (252, 75, 4, 0.95),
-
-		# B (bars 16-23): Proud Noble Fanfare
-		(256, 83, 6, 1.0), (262, 81, 2, 0.95), (264, 79, 4, 1.0), (268, 74, 4, 0.95),
-		(272, 78, 6, 1.0), (278, 79, 2, 0.95), (280, 81, 4, 1.0), (284, 78, 4, 0.95),
-		(288, 79, 6, 1.0), (294, 78, 2, 0.95), (296, 76, 4, 1.0), (300, 71, 4, 0.95),
-		(304, 74, 4, 0.95), (308, 78, 4, 1.0), (312, 83, 4, 1.0), (316, 78, 4, 0.95),
-		(320, 84, 6, 1.0), (326, 83, 2, 0.95), (328, 79, 4, 1.0), (332, 76, 4, 0.95),
-		(336, 83, 4, 1.0), (340, 79, 4, 0.95), (344, 74, 4, 0.95), (348, 79, 4, 0.95),
-		(352, 81, 4, 1.0), (356, 79, 2, 0.95), (358, 76, 2, 0.95), (360, 72, 4, 0.95), (364, 76, 4, 0.95),
-		(368, 78, 6, 1.0), (374, 75, 2, 0.95), (376, 71, 4, 0.95), (380, 75, 4, 0.95),
-
-		# C (bars 24-31): Dramatic Baroque Climb
-		(384, 76, 2, 1.0), (386, 79, 2, 1.0), (388, 84, 4, 1.0), (392, 83, 2, 0.95), (394, 79, 2, 0.95), (396, 76, 4, 0.95),
-		(400, 78, 2, 1.0), (402, 81, 2, 1.0), (404, 86, 4, 1.0), (408, 84, 2, 0.95), (410, 81, 2, 0.95), (412, 78, 4, 0.95),
-		(416, 79, 2, 1.0), (418, 83, 2, 1.0), (420, 88, 4, 1.0), (424, 86, 2, 0.95), (426, 83, 2, 0.95), (428, 79, 4, 0.95),
-		(432, 83, 4, 1.0), (436, 86, 4, 1.0), (440, 83, 4, 1.0), (444, 79, 4, 0.95),
-		(448, 81, 2, 1.0), (450, 79, 2, 0.95), (452, 76, 2, 0.95), (454, 81, 2, 1.0), (456, 84, 4, 1.0), (460, 81, 4, 0.95),
-		(464, 79, 2, 1.0), (466, 76, 2, 0.95), (468, 72, 2, 0.95), (470, 76, 2, 0.95), (472, 79, 4, 1.0), (476, 84, 4, 1.0),
-		(480, 83, 4, 1.0), (484, 78, 4, 1.0), (488, 75, 4, 1.0), (492, 78, 4, 1.0),
-		(496, 83, 2, 1.0), (498, 81, 2, 0.95), (500, 78, 2, 0.95), (502, 75, 2, 0.95), (504, 78, 4, 1.0), (508, 75, 4, 0.95),
-	]
-	render_melody(buf, mel, step_samples, lambda f, d, v: fm_brass_lead(f, d, v, vib_depth=0.009), gain=0.31)
-
-	# 3. Baroque FM Harpsichord Arpeggios + Gothic Pipe Organ Chords
-	step_s = step_samples / SR
-	harp_events = []
-	for b, (root, triad) in enumerate(chords):
-		s = b * 16
-		# Noble gothic organ chords on beats 1 & 3
-		for off, ln, vel in [(0, 6, 0.85), (8, 6, 0.78)]:
-			sig = fm_organ_chord(triad, ln * step_s * 0.95, vel, gothic=True)
-			add_wrapped(buf, (s + off) * step_samples, sig, 0.16)
-		# Castlevania-style 16th-note baroque harpsichord figure
-		pat = [triad[0], triad[1], triad[2], triad[0] + 12, triad[2], triad[1], triad[0], triad[2]]
-		for st in range(0, 16, 2):
-			harp_events.append((s + st, pat[(st // 2) % len(pat)], 1.6, 0.75 if st % 4 == 0 else 0.58))
-	render_melody(buf, harp_events, step_samples, fm_harpsichord, gain=0.22)
-
-	# 4. Martial Castle War-Drums (Gallop kick + crisp military snare + tom rolls)
-	for b in range(bars):
-		s = b * 16
-		if b % 8 == 0:
-			add_wrapped(buf, s * step_samples, kit["C"], 0.38)
-		if b % 8 == 7:
-			for st, name, g in [(0, "K", 0.52), (4, "S", 0.50), (6, "S", 0.40),
-			                    (8, "T1", 0.45), (10, "T2", 0.46), (12, "T3", 0.48), (14, "S", 0.50), (15, "S", 0.52)]:
-				add_wrapped(buf, (s + st) * step_samples, kit[name], g)
-			continue
-		for st in range(16):
-			pos = (s + st) * step_samples
-			if st in (0, 3, 8, 11):
-				add_wrapped(buf, pos, kit["K"], 0.50 if st in (0, 8) else 0.40)
-			if st in (4, 12) or (b % 4 == 3 and st == 15):
-				add_wrapped(buf, pos, kit["S"], 0.48)
-			if st % 2 == 0:
-				add_wrapped(buf, pos, kit["H"], 0.20 if st % 4 == 0 else 0.15)
+				add_wrapped(buf, pos, kit["S"], 0.50)
 			if st == 14 and b % 2 == 1:
-				add_wrapped(buf, pos, kit["O"], 0.22)
+				add_wrapped(buf, pos, kit["O"], 0.24)
+			elif st % 2 == 0:
+				add_wrapped(buf, pos, kit["H"], 0.22 if st % 4 == 0 else 0.16)
 
-	return master_track(buf, target_rms=0.22)
+	return master_track(buf, target_rms=0.23)
 
 
 # ---------------------------------------------------------------------------
-# Track 4: Defend Castle Intense (<30% HP) — Final-Stand Siege Boss (166 BPM, E Minor)
+# Track 3: Lake Map Intense (<30% HP) — Blistering 174 BPM Hyper-Action Boss Rush!
 # ---------------------------------------------------------------------------
 
-def compose_castle_intense() -> np.ndarray:
-	rng = np.random.default_rng(19940808)  # Contra Hard Corps seed!
-	bpm = 166.0
+def compose_lake_intense() -> np.ndarray:
+	rng = np.random.default_rng(19921121)
+	bpm = 174.0
 	step_samples = int(round(SR * 60.0 / bpm / 4.0))
 	bars = 32
-	total_steps = bars * 16
-	buf = np.zeros(total_steps * step_samples, dtype=np.float64)
+	buf = np.zeros(bars * 16 * step_samples, dtype=np.float64)
 	kit = make_drum_kit(rng, heavy=True)
 
-	# Fierce gothic siege progression (E harmonic minor + Phrygian F!)
-	# A (0-7): Em - F - Em - B7 | C - D - Em - B7
-	# A'(8-15): Em - F - G - B7 | Am - F - B7 - B7
-	# B (16-23): C - D - Em - Em | C - Am - F - B7
-	# C (24-31): Em - B7 - Em - F | Am - B7 - C - B7
+	# Hyper-urgent A minor / Phrygian Bb drive (Am - Bb - Am - E7 / F - G - Am - E7)
 	chords = [
-		(40, [64, 67, 71]), (41, [65, 69, 72]), (40, [64, 67, 71]), (47, [63, 66, 71]),
-		(48, [60, 64, 67]), (50, [62, 66, 69]), (40, [64, 67, 71]), (47, [63, 66, 71]),
-		(40, [64, 67, 71]), (41, [65, 69, 72]), (43, [62, 67, 71]), (47, [63, 66, 71]),
-		(45, [60, 64, 69]), (41, [65, 69, 72]), (47, [63, 66, 71]), (47, [63, 66, 69]),
-		(48, [60, 64, 67]), (50, [62, 66, 69]), (40, [64, 67, 71]), (40, [64, 67, 71]),
-		(48, [60, 64, 67]), (45, [60, 64, 69]), (41, [65, 69, 72]), (47, [63, 66, 71]),
-		(40, [64, 67, 71]), (47, [63, 66, 71]), (40, [64, 67, 71]), (41, [65, 69, 72]),
-		(45, [60, 64, 69]), (47, [63, 66, 71]), (48, [60, 64, 67]), (47, [63, 66, 69]),
+		(45, [57, 60, 64]), (46, [58, 62, 65]), (45, [57, 60, 64]), (40, [56, 59, 64]),
+		(41, [53, 57, 60]), (43, [55, 59, 62]), (45, [57, 60, 64]), (40, [56, 59, 64]),
+		(45, [57, 60, 64]), (46, [58, 62, 65]), (48, [60, 64, 67]), (40, [56, 59, 64]),
+		(50, [62, 65, 69]), (46, [58, 62, 65]), (40, [56, 59, 64]), (40, [56, 59, 62]),
+		(41, [53, 57, 60]), (43, [55, 59, 62]), (45, [57, 60, 64]), (45, [57, 60, 64]),
+		(41, [53, 57, 60]), (43, [55, 59, 62]), (46, [58, 62, 65]), (40, [56, 59, 64]),
+		(45, [57, 60, 64]), (46, [58, 62, 65]), (45, [57, 60, 64]), (40, [56, 59, 64]),
+		(50, [62, 65, 69]), (41, [53, 57, 60]), (46, [58, 62, 65]), (40, [56, 59, 64]),
 	]
 
-	# 1. Blistering 16th-note galloping FM Metal Bass
+	# 1. Blistering 16th-note machine-gun FM action bass
 	bass_events = []
 	for b, (root, triad) in enumerate(chords):
 		s = b * 16
 		r = root if root >= 40 else root + 12
 		for st in range(0, 16, 2):
 			note = r + (12 if st in (2, 6, 10, 14) else 0)
-			bass_events.append((s + st, note, 1.6, 1.0 if st % 4 == 0 else 0.85))
-	render_melody(buf, bass_events, step_samples, lambda f, d, v: fm_slap_bass(f, d, v, bright=1.4), gain=0.39)
+			bass_events.append((s + st, note, 1.5, 1.0 if st % 4 == 0 else 0.86))
+	render_melody(buf, bass_events, step_samples, lambda f, d, v: fm_action_bass(f, d, v, grit=1.45), gain=0.40)
 
-	# 2. Ferocious Screaming Gothic Boss Lead
+	# 2. Screaming Overdriven Hyper-Action Shred Lead
 	mel = [
-		# A (bars 0-7): Razor-sharp siege riff (Em - F Phrygian bite!)
-		(0, 76, 2, 1.0), (2, 76, 1, 0.9), (4, 79, 2, 1.0), (6, 78, 2, 0.95), (8, 83, 4, 1.0), (12, 79, 2, 0.95), (14, 76, 2, 0.95),
-		(16, 77, 2, 1.0), (18, 76, 2, 0.95), (20, 77, 2, 1.0), (22, 81, 2, 1.0), (24, 84, 4, 1.0), (28, 81, 4, 0.95),
-		(32, 83, 2, 1.0), (34, 79, 2, 0.95), (36, 76, 2, 0.95), (38, 79, 2, 1.0), (40, 83, 4, 1.0), (44, 88, 4, 1.0),
-		(48, 87, 2, 1.0), (50, 83, 2, 0.95), (52, 78, 2, 0.95), (54, 75, 2, 0.95), (56, 78, 4, 1.0), (60, 83, 4, 1.0),
-		(64, 84, 4, 1.0), (68, 83, 2, 0.95), (70, 79, 2, 0.95), (72, 76, 4, 1.0), (76, 79, 4, 0.95),
-		(80, 86, 4, 1.0), (84, 84, 2, 0.95), (86, 81, 2, 0.95), (88, 78, 4, 1.0), (92, 81, 4, 0.95),
-		(96, 88, 6, 1.0), (102, 86, 2, 0.95), (104, 83, 4, 1.0), (108, 79, 4, 0.95),
-		(112, 87, 2, 1.0), (114, 83, 2, 0.95), (116, 87, 2, 1.0), (118, 83, 2, 0.95), (120, 78, 4, 1.0), (124, 75, 4, 1.0),
+		# A (0-7): Panic Phrygian riff
+		(0, 81, 2, 1.0), (2, 82, 2, 1.0), (4, 81, 2, 1.0), (6, 84, 2, 1.0), (8, 88, 4, 1.0), (12, 84, 2, 0.95), (14, 81, 2, 0.95),
+		(16, 82, 2, 1.0), (18, 86, 2, 1.0), (20, 89, 4, 1.0), (24, 86, 2, 0.95), (26, 82, 2, 0.95), (28, 86, 4, 1.0),
+		(32, 88, 2, 1.0), (34, 84, 2, 0.95), (36, 81, 2, 0.95), (38, 84, 2, 1.0), (40, 88, 4, 1.0), (44, 93, 4, 1.0),
+		(48, 92, 2, 1.0), (50, 88, 2, 0.95), (52, 83, 2, 0.95), (54, 80, 2, 0.95), (56, 83, 4, 1.0), (60, 88, 4, 1.0),
+		(64, 89, 2, 1.0), (66, 88, 2, 0.95), (68, 84, 4, 1.0), (72, 89, 4, 1.0), (76, 84, 4, 0.95),
+		(80, 91, 2, 1.0), (82, 89, 2, 0.95), (84, 86, 4, 1.0), (88, 91, 4, 1.0), (92, 86, 4, 0.95),
+		(96, 93, 6, 1.0), (102, 91, 2, 0.95), (104, 88, 4, 1.0), (108, 84, 4, 0.95),
+		(112, 92, 2, 1.0), (114, 88, 2, 0.95), (116, 92, 2, 1.0), (118, 88, 2, 0.95), (120, 83, 4, 1.0), (124, 80, 4, 1.0),
 
-		# A' (bars 8-15): Escalating assault
-		(128, 88, 2, 1.0), (130, 83, 2, 0.95), (132, 79, 2, 0.95), (134, 83, 2, 1.0), (136, 88, 4, 1.0), (140, 86, 2, 0.95), (142, 83, 2, 0.95),
-		(144, 89, 2, 1.0), (146, 88, 2, 0.95), (148, 84, 4, 1.0), (152, 81, 4, 1.0), (156, 84, 4, 1.0),
-		(160, 86, 2, 1.0), (162, 83, 2, 0.95), (164, 79, 4, 1.0), (168, 83, 4, 1.0), (172, 86, 4, 1.0),
-		(176, 87, 4, 1.0), (180, 83, 2, 0.95), (182, 78, 2, 0.95), (184, 83, 4, 1.0), (188, 87, 4, 1.0),
-		(192, 88, 4, 1.0), (196, 84, 2, 0.95), (198, 81, 2, 0.95), (200, 76, 4, 1.0), (204, 81, 4, 1.0),
-		(208, 84, 4, 1.0), (212, 81, 2, 0.95), (214, 77, 2, 0.95), (216, 81, 4, 1.0), (220, 84, 4, 1.0),
-		(224, 83, 2, 1.0), (226, 78, 2, 0.95), (228, 75, 2, 0.95), (230, 78, 2, 1.0), (232, 83, 4, 1.0), (236, 87, 4, 1.0),
-		(240, 83, 2, 1.0), (242, 81, 2, 0.95), (244, 78, 2, 0.95), (246, 75, 2, 0.95), (248, 71, 4, 1.0), (252, 75, 4, 1.0),
+		# A' (8-15)
+		(128, 93, 2, 1.0), (130, 88, 2, 0.95), (132, 84, 2, 0.95), (134, 88, 2, 1.0), (136, 93, 4, 1.0), (140, 91, 2, 0.95), (142, 88, 2, 0.95),
+		(144, 94, 2, 1.0), (146, 93, 2, 0.95), (148, 89, 4, 1.0), (152, 86, 4, 1.0), (156, 89, 4, 1.0),
+		(160, 91, 2, 1.0), (162, 88, 2, 0.95), (164, 84, 4, 1.0), (168, 88, 4, 1.0), (172, 91, 4, 1.0),
+		(176, 92, 4, 1.0), (180, 88, 2, 0.95), (182, 83, 2, 0.95), (184, 88, 4, 1.0), (188, 92, 4, 1.0),
+		(192, 93, 2, 1.0), (194, 89, 2, 0.95), (196, 86, 4, 1.0), (200, 89, 4, 1.0), (204, 93, 4, 1.0),
+		(208, 94, 2, 1.0), (210, 89, 2, 0.95), (212, 86, 4, 1.0), (216, 89, 4, 1.0), (220, 94, 4, 1.0),
+		(224, 92, 4, 1.0), (228, 88, 4, 1.0), (232, 83, 4, 1.0), (236, 88, 4, 1.0),
+		(240, 92, 2, 1.0), (242, 91, 2, 0.95), (244, 88, 2, 0.95), (246, 83, 2, 0.95), (248, 80, 4, 1.0), (252, 83, 4, 1.0),
 
-		# B (bars 16-23): Desperate Heroic Last Stand
-		(256, 84, 6, 1.0), (262, 83, 2, 0.95), (264, 79, 4, 1.0), (268, 76, 4, 1.0),
-		(272, 86, 6, 1.0), (278, 84, 2, 0.95), (280, 81, 4, 1.0), (284, 78, 4, 1.0),
-		(288, 88, 6, 1.0), (294, 86, 2, 0.95), (296, 83, 4, 1.0), (300, 79, 4, 1.0),
-		(304, 76, 2, 1.0), (306, 79, 2, 1.0), (308, 83, 2, 1.0), (310, 88, 2, 1.0), (312, 83, 4, 1.0), (316, 79, 4, 1.0),
-		(320, 84, 4, 1.0), (324, 88, 4, 1.0), (328, 84, 4, 1.0), (332, 79, 4, 1.0),
-		(336, 81, 4, 1.0), (340, 84, 4, 1.0), (344, 88, 4, 1.0), (348, 84, 4, 1.0),
-		(352, 89, 4, 1.0), (356, 88, 2, 0.95), (358, 84, 2, 0.95), (360, 81, 4, 1.0), (364, 77, 4, 1.0),
-		(368, 87, 4, 1.0), (372, 83, 4, 1.0), (376, 78, 4, 1.0), (380, 75, 4, 1.0),
+		# B (16-23): Desperate full-throttle chorus
+		(256, 89, 4, 1.0), (260, 88, 2, 0.95), (262, 84, 2, 0.95), (264, 81, 4, 1.0), (268, 84, 4, 1.0),
+		(272, 91, 4, 1.0), (276, 89, 2, 0.95), (278, 86, 2, 0.95), (280, 83, 4, 1.0), (284, 86, 4, 1.0),
+		(288, 93, 6, 1.0), (294, 91, 2, 0.95), (296, 88, 4, 1.0), (300, 84, 4, 1.0),
+		(304, 81, 2, 1.0), (306, 84, 2, 1.0), (308, 88, 2, 1.0), (310, 93, 2, 1.0), (312, 88, 4, 1.0), (316, 84, 4, 1.0),
+		(320, 89, 4, 1.0), (324, 93, 4, 1.0), (328, 89, 4, 1.0), (332, 84, 4, 1.0),
+		(336, 91, 4, 1.0), (340, 95, 4, 1.0), (344, 91, 4, 1.0), (348, 86, 4, 1.0),
+		(352, 94, 4, 1.0), (356, 93, 2, 0.95), (358, 89, 2, 0.95), (360, 86, 4, 1.0), (364, 89, 4, 1.0),
+		(368, 92, 4, 1.0), (372, 88, 4, 1.0), (376, 83, 4, 1.0), (380, 80, 4, 1.0),
 
-		# C (bars 24-31): Baroque Shred Climax -> Turnaround
-		(384, 76, 2, 1.0), (386, 79, 2, 1.0), (388, 83, 2, 1.0), (390, 79, 2, 1.0), (392, 88, 4, 1.0), (396, 83, 4, 1.0),
-		(400, 75, 2, 1.0), (402, 78, 2, 1.0), (404, 83, 2, 1.0), (406, 78, 2, 1.0), (408, 87, 4, 1.0), (412, 83, 4, 1.0),
-		(416, 76, 2, 1.0), (418, 79, 2, 1.0), (420, 83, 2, 1.0), (422, 88, 2, 1.0), (424, 86, 4, 1.0), (428, 83, 4, 1.0),
-		(432, 84, 2, 1.0), (434, 81, 2, 1.0), (436, 77, 2, 1.0), (438, 81, 2, 1.0), (440, 84, 4, 1.0), (444, 89, 4, 1.0),
-		(448, 88, 2, 1.0), (450, 84, 2, 1.0), (452, 81, 2, 1.0), (454, 84, 2, 1.0), (456, 88, 4, 1.0), (460, 84, 4, 1.0),
-		(464, 87, 2, 1.0), (466, 83, 2, 1.0), (468, 78, 2, 1.0), (470, 83, 2, 1.0), (472, 87, 4, 1.0), (476, 83, 4, 1.0),
-		(480, 84, 2, 1.0), (482, 83, 2, 1.0), (484, 81, 2, 1.0), (486, 79, 2, 1.0), (488, 78, 2, 1.0), (490, 79, 2, 1.0), (492, 81, 4, 1.0),
-		(496, 83, 2, 1.0), (498, 84, 2, 1.0), (500, 86, 2, 1.0), (502, 87, 2, 1.0), (504, 83, 2, 1.0), (506, 78, 2, 1.0), (508, 75, 4, 1.0),
+		# C (24-31): Frantic chase + chromatic climb
+		(384, 81, 2, 1.0), (386, 82, 2, 1.0), (388, 81, 2, 1.0), (390, 84, 2, 1.0), (392, 81, 2, 1.0), (394, 86, 2, 1.0), (396, 84, 4, 1.0),
+		(400, 82, 2, 1.0), (402, 86, 2, 1.0), (404, 89, 4, 1.0), (408, 86, 2, 0.95), (410, 82, 2, 0.95), (412, 86, 4, 1.0),
+		(416, 81, 2, 1.0), (418, 84, 2, 1.0), (420, 88, 4, 1.0), (424, 93, 4, 1.0), (428, 88, 4, 1.0),
+		(432, 92, 2, 1.0), (434, 88, 2, 1.0), (436, 86, 2, 0.95), (438, 83, 2, 0.95), (440, 80, 4, 1.0), (444, 83, 4, 1.0),
+		(448, 86, 2, 1.0), (450, 89, 2, 1.0), (452, 93, 4, 1.0), (456, 89, 4, 1.0), (460, 86, 4, 0.95),
+		(464, 84, 2, 1.0), (466, 88, 2, 1.0), (468, 93, 4, 1.0), (472, 89, 4, 1.0), (476, 84, 4, 0.95),
+		(480, 86, 2, 1.0), (482, 89, 2, 1.0), (484, 94, 4, 1.0), (488, 89, 4, 1.0), (492, 86, 4, 1.0),
+		(496, 83, 2, 1.0), (498, 84, 2, 1.0), (500, 86, 2, 1.0), (502, 88, 2, 1.0), (504, 89, 2, 1.0), (506, 91, 2, 1.0), (508, 92, 4, 1.0),
 	]
-	render_melody(buf, mel, step_samples, fm_rock_lead, gain=0.31)
+	render_melody(buf, mel, step_samples, lambda f, d, v: fm_action_lead(f, d, v, overdrive=2.1), gain=0.33)
 
-	# 3. Frantic 16th-note Baroque Harpsichord + Heavy Gothic Organ Stabs + PSG Counter-pulse
+	# 3. Urgent 16th-note PSG Alarm Arpeggios + Heavy Power Stabs
 	step_s = step_samples / SR
-	harp_events = []
-	psg_events = []
+	arp_events = []
 	for b, (root, triad) in enumerate(chords):
 		s = b * 16
-		for off, ln, vel in [(0, 3, 0.92), (6, 2, 0.82), (10, 3, 0.88)]:
-			sig = fm_organ_chord(triad, ln * step_s * 0.85, vel, gothic=True)
-			add_wrapped(buf, (s + off) * step_samples, sig, 0.15)
-		seq = [triad[0], triad[2], triad[1], triad[0] + 12]
+		for off, ln, vel in [(0, 2, 0.95), (4, 2, 0.85), (8, 2, 0.95), (12, 2, 0.88)]:
+			add_wrapped(buf, (s + off) * step_samples, fm_power_chord([triad[0], triad[2]], ln * step_s * 0.80, vel), 0.15)
+		seq = [triad[0] + 12, triad[2] + 12, triad[1] + 12, triad[0] + 24]
 		for st in range(16):
-			harp_events.append((s + st, seq[st % 4], 0.9, 0.70 if st % 4 == 0 else 0.52))
-			if st % 2 == 0:
-				psg_events.append((s + st, seq[(st // 2) % 4] + 12, 0.9, 0.50))
-	render_melody(buf, harp_events, step_samples, fm_harpsichord, gain=0.19)
-	render_melody(buf, psg_events, step_samples, lambda f, d, v: psg_square(f, d, v, duty=0.25), gain=0.10)
+			arp_events.append((s + st, seq[st % 4], 0.82, 0.68 if st % 4 == 0 else 0.50))
+	render_melody(buf, arp_events, step_samples, lambda f, d, v: psg_square(f, d, v, duty=0.5), gain=0.14)
 
-	# 4. Relentless Siege Double-Kick + Snare Assault
+	# 4. Relentless Double-Kick + Double-Time Snare Assault
 	for b in range(bars):
 		s = b * 16
 		if b % 8 == 0:
-			add_wrapped(buf, s * step_samples, kit["C"], 0.42)
+			add_wrapped(buf, s * step_samples, kit["C"], 0.44)
 		if b % 8 == 7:
 			for st, name, g in [(0, "K", 0.56), (2, "K", 0.50), (4, "S", 0.54), (6, "K", 0.50),
-			                    (8, "T1", 0.48), (9, "S", 0.46), (10, "T2", 0.48), (11, "S", 0.48),
-			                    (12, "T3", 0.50), (13, "T3", 0.48), (14, "S", 0.54), (15, "S", 0.58)]:
+			                    (8, "T1", 0.48), (9, "T1", 0.44), (10, "T2", 0.48), (11, "T2", 0.46),
+			                    (12, "T3", 0.50), (13, "S", 0.50), (14, "S", 0.54), (15, "S", 0.58)]:
 				add_wrapped(buf, (s + st) * step_samples, kit[name], g)
 			continue
 		for st in range(16):
 			pos = (s + st) * step_samples
-			if st in (0, 2, 3, 6, 8, 10, 11) or (st == 14 and b % 2 == 1):
-				add_wrapped(buf, pos, kit["K"], 0.52 if st in (0, 8) else 0.40)
+			if st in (0, 2, 3, 6, 8, 10, 11, 14):
+				add_wrapped(buf, pos, kit["K"], 0.54 if st in (0, 8) else 0.40)
 			if st in (4, 12):
 				add_wrapped(buf, pos, kit["S"], 0.54)
 			if st % 2 == 1:
-				add_wrapped(buf, pos, kit["H"], 0.24)
+				add_wrapped(buf, pos, kit["H"], 0.25)
 			elif st in (0, 8):
 				add_wrapped(buf, pos, kit["O"], 0.22)
 
-	return master_track(buf, target_rms=0.24)
+	return master_track(buf, target_rms=0.25)
+
+
+# ---------------------------------------------------------------------------
+# Track 4: Defend Castle — Serious Gothic Fortress War-March (112 BPM, D Harmonic Minor)
+# Completely different palette: Pipe Organ, Bowed Dark Strings, War Timpani, Field Snare, Cathedral Bells!
+# ---------------------------------------------------------------------------
+
+def compose_castle_serious() -> np.ndarray:
+	rng = np.random.default_rng(19940317)
+	bpm = 112.0
+	step_samples = int(round(SR * 60.0 / bpm / 4.0))
+	bars = 24  # ~51.4 s solemn serious seamless loop
+	buf = np.zeros(bars * 16 * step_samples, dtype=np.float64)
+	war = make_war_drum_kit(rng)
+
+	# Serious dark medieval progression (D harmonic minor):
+	# A (0-7): Dm - Bb - Gm - A7 | Dm - C - Bb - A7
+	# B (8-15): Gm - Dm - Bb - A7 | Gm - Eb - Dm - A7 (Grim Phrygian shadow!)
+	# C (16-23): Dm - F - Gm - A7 | Bb - Gm - A7 - A7 (Solemn Citadel Oath)
+	chords = [
+		(38, [50, 53, 57, 62]), (46, [50, 53, 58, 62]), (43, [50, 55, 58, 62]), (45, [49, 52, 57, 61]),
+		(38, [50, 53, 57, 62]), (48, [48, 52, 55, 60]), (46, [50, 53, 58, 62]), (45, [49, 52, 57, 61]),
+
+		(43, [50, 55, 58, 62]), (38, [50, 53, 57, 62]), (46, [50, 53, 58, 62]), (45, [49, 52, 57, 61]),
+		(43, [50, 55, 58, 62]), (39, [51, 55, 58, 63]), (38, [50, 53, 57, 62]), (45, [49, 52, 57, 61]),
+
+		(38, [50, 53, 57, 62]), (41, [53, 57, 60, 65]), (43, [50, 55, 58, 62]), (45, [49, 52, 57, 61]),
+		(46, [50, 53, 58, 62]), (43, [50, 55, 58, 62]), (45, [49, 52, 57, 61]), (45, [49, 52, 55, 61]),
+	]
+
+	step_s = step_samples / SR
+
+	# 1. Deep Solemn Organ Pedal Bass (long serious sustained roots, NO bouncy pop!)
+	bass_events = []
+	for b, (root, voicing) in enumerate(chords):
+		s = b * 16
+		r = root if root >= 36 else root + 12
+		bass_events.append((s + 0, r, 7.5, 1.0))
+		bass_events.append((s + 8, r, 5.5, 0.90))
+		bass_events.append((s + 14, r + 7 if b % 2 == 0 else r, 2.0, 0.85))
+	render_melody(buf, bass_events, step_samples, lambda f, d, v: fm_pedal_bass(f, d, v, heavy=True), gain=0.36)
+
+	# 2. Heavy Gothic Cathedral Pipe Organ Chords + Tolling Cathedral Bell on major pillars
+	for b, (root, voicing) in enumerate(chords):
+		s = b * 16
+		add_wrapped(buf, s * step_samples, fm_cathedral_organ(voicing, 15.2 * step_s, 0.85, dark=True), 0.25)
+		if b % 4 == 0:
+			# Deep ominous cathedral bell tolling every 4 bars
+			bell_note = voicing[-1] + 12
+			add_wrapped(buf, s * step_samples, fm_tubular_bell(midi_hz(bell_note), 1.4, 0.85), 0.20)
+
+	# 3. Serious Bowed Dark FM Strings Melody (D harmonic minor: D=62 E=64 F=65 G=67 A=69 Bb=70 C#=73 D5=74)
+	mel = [
+		# A (0-7): Grim, noble fortress theme
+		(0, 62, 6, 1.0), (6, 65, 2, 0.95), (8, 69, 6, 1.0), (14, 67, 2, 0.90),
+		(16, 65, 6, 1.0), (22, 62, 2, 0.90), (24, 70, 8, 1.0),
+		(32, 67, 6, 1.0), (38, 65, 2, 0.95), (40, 64, 4, 0.95), (44, 67, 4, 1.0),
+		(48, 69, 8, 1.0), (56, 61, 8, 0.95),
+		(64, 74, 6, 1.0), (70, 72, 2, 0.95), (72, 69, 6, 1.0), (78, 65, 2, 0.90),
+		(80, 67, 6, 1.0), (86, 64, 2, 0.90), (88, 60, 8, 0.95),
+		(96, 70, 6, 1.0), (102, 69, 2, 0.95), (104, 65, 4, 0.95), (108, 62, 4, 0.95),
+		(112, 64, 6, 1.0), (118, 65, 2, 0.95), (120, 69, 4, 1.0), (124, 61, 4, 0.95),
+
+		# B (8-15): Dark brooding ascent (with Eb Phrygian dread!)
+		(128, 70, 6, 1.0), (134, 67, 2, 0.95), (136, 74, 8, 1.0),
+		(144, 77, 6, 1.0), (150, 76, 2, 0.95), (152, 74, 4, 1.0), (156, 69, 4, 0.95),
+		(160, 70, 6, 1.0), (166, 74, 2, 0.95), (168, 77, 4, 1.0), (172, 74, 4, 0.95),
+		(176, 73, 8, 1.0), (184, 69, 8, 0.95),
+		(192, 79, 6, 1.0), (198, 77, 2, 0.95), (200, 74, 4, 1.0), (204, 70, 4, 0.95),
+		(208, 75, 6, 1.0), (214, 74, 2, 0.95), (216, 70, 4, 1.0), (220, 67, 4, 0.95),
+		(224, 74, 8, 1.0), (232, 69, 8, 0.95),
+		(240, 73, 6, 1.0), (246, 74, 2, 0.95), (248, 76, 4, 1.0), (252, 73, 4, 0.95),
+
+		# C (16-23): Solemn Citadel Oath (octave strength)
+		(256, 74, 6, 1.0), (262, 77, 2, 1.0), (264, 81, 6, 1.0), (270, 79, 2, 0.95),
+		(272, 77, 6, 1.0), (278, 76, 2, 0.95), (280, 72, 8, 1.0),
+		(288, 79, 6, 1.0), (294, 77, 2, 0.95), (296, 74, 4, 1.0), (300, 70, 4, 0.95),
+		(304, 73, 6, 1.0), (310, 69, 2, 0.95), (312, 76, 8, 1.0),
+		(320, 77, 6, 1.0), (326, 74, 2, 0.95), (328, 70, 8, 1.0),
+		(336, 74, 6, 1.0), (342, 70, 2, 0.95), (344, 67, 8, 1.0),
+		(352, 69, 6, 1.0), (358, 70, 2, 0.95), (360, 73, 8, 1.0),
+		(368, 76, 4, 1.0), (372, 73, 4, 1.0), (376, 69, 4, 0.95), (380, 61, 4, 0.95),
+	]
+	render_melody(buf, mel, step_samples, lambda f, d, v: fm_dark_strings(f, d, v, intense=False), gain=0.36)
+
+	# 4. Subtle Dark Baroque Harpsichord Ostinato (keeps serious medieval pulse without pop feel)
+	harp_events = []
+	for b, (root, voicing) in enumerate(chords):
+		s = b * 16
+		pat = [voicing[0] + 12, voicing[1] + 12, voicing[2] + 12, voicing[1] + 12]
+		for st in range(0, 16, 2):
+			harp_events.append((s + st, pat[(st // 2) % 4], 1.5, 0.55 if st % 4 == 0 else 0.38))
+	render_melody(buf, harp_events, step_samples, fm_harpsichord, gain=0.15)
+
+	# 5. Serious War Timpani & Military Field Snare March (NO pop hi-hats!)
+	for b in range(bars):
+		s = b * 16
+		if b % 8 == 0:
+			add_wrapped(buf, s * step_samples, war["CL"], 0.36)
+		# Heavy war-drum + timpani march
+		add_wrapped(buf, (s + 0) * step_samples, war["W"], 0.55)
+		add_wrapped(buf, (s + 0) * step_samples, war["TD"], 0.42)
+		add_wrapped(buf, (s + 8) * step_samples, war["W"], 0.48)
+		add_wrapped(buf, (s + 8) * step_samples, war["TA"] if b % 2 == 0 else war["TF"], 0.38)
+		# Military field-snare cadence
+		add_wrapped(buf, (s + 4) * step_samples, war["MS"], 0.40)
+		add_wrapped(buf, (s + 12) * step_samples, war["MS"], 0.42)
+		add_wrapped(buf, (s + 14) * step_samples, war["MS"], 0.28)
+		add_wrapped(buf, (s + 15) * step_samples, war["MS"], 0.34)
+		if b % 4 == 3:
+			# Dramatic timpani turnaround roll
+			for st, name, g in [(10, "TD", 0.40), (12, "TA", 0.44), (14, "TD", 0.48), (15, "W", 0.50)]:
+				add_wrapped(buf, (s + st) * step_samples, war[name], g)
+
+	return master_track(buf, target_rms=0.22)
+
+
+# ---------------------------------------------------------------------------
+# Track 5: Defend Castle Intense (<30% HP) — Serious Dark Siege Crisis (156 BPM, D Harmonic Minor)
+# Thundering double timpani, urgent cathedral organ, fierce dark strings, frantic baroque harpsichord!
+# ---------------------------------------------------------------------------
+
+def compose_castle_intense() -> np.ndarray:
+	rng = np.random.default_rng(19940808)
+	bpm = 156.0
+	step_samples = int(round(SR * 60.0 / bpm / 4.0))
+	bars = 32  # ~49.2 s intense gothic siege loop
+	buf = np.zeros(bars * 16 * step_samples, dtype=np.float64)
+	war = make_war_drum_kit(rng)
+
+	# Fierce dark siege progression (D harmonic minor + Phrygian Eb!)
+	chords = [
+		(38, [50, 53, 57, 62]), (39, [51, 55, 58, 63]), (38, [50, 53, 57, 62]), (45, [49, 52, 57, 61]),
+		(46, [50, 53, 58, 62]), (48, [48, 52, 55, 60]), (38, [50, 53, 57, 62]), (45, [49, 52, 57, 61]),
+
+		(38, [50, 53, 57, 62]), (39, [51, 55, 58, 63]), (43, [50, 55, 58, 62]), (45, [49, 52, 57, 61]),
+		(46, [50, 53, 58, 62]), (39, [51, 55, 58, 63]), (45, [49, 52, 57, 61]), (45, [49, 52, 55, 61]),
+
+		(46, [50, 53, 58, 62]), (48, [48, 52, 55, 60]), (38, [50, 53, 57, 62]), (38, [50, 53, 57, 62]),
+		(43, [50, 55, 58, 62]), (39, [51, 55, 58, 63]), (45, [49, 52, 57, 61]), (45, [49, 52, 57, 61]),
+
+		(38, [50, 53, 57, 62]), (45, [49, 52, 57, 61]), (38, [50, 53, 57, 62]), (39, [51, 55, 58, 63]),
+		(43, [50, 55, 58, 62]), (46, [50, 53, 58, 62]), (45, [49, 52, 57, 61]), (45, [49, 52, 55, 61]),
+	]
+
+	step_s = step_samples / SR
+
+	# 1. Urgent pounding dark contrabass / organ pedal (8th-note relentless march)
+	bass_events = []
+	for b, (root, voicing) in enumerate(chords):
+		s = b * 16
+		r = root if root >= 36 else root + 12
+		for st in range(0, 16, 2):
+			note = r + (12 if st in (6, 14) else 0)
+			bass_events.append((s + st, note, 1.7, 1.0 if st % 4 == 0 else 0.85))
+	render_melody(buf, bass_events, step_samples, lambda f, d, v: fm_pedal_bass(f, d, v, heavy=False), gain=0.38)
+
+	# 2. Urgent Cathedral Pipe Organ Chords + Ominous War Bell every 8 bars
+	for b, (root, voicing) in enumerate(chords):
+		s = b * 16
+		for off, ln, vel in [(0, 6, 0.92), (8, 6, 0.88)]:
+			add_wrapped(buf, (s + off) * step_samples, fm_cathedral_organ(voicing, ln * step_s * 0.92, vel, dark=False), 0.22)
+		if b % 8 == 0:
+			add_wrapped(buf, s * step_samples, fm_tubular_bell(midi_hz(voicing[-1] + 12), 1.2, 0.95), 0.22)
+
+	# 3. Fierce Urgent Bowed Gothic Strings Lead (D harmonic minor + Phrygian Eb)
+	mel = [
+		# A (0-7): Siege breach alarm
+		(0, 74, 2, 1.0), (2, 74, 1, 0.9), (4, 77, 2, 1.0), (6, 76, 2, 0.95), (8, 81, 4, 1.0), (12, 77, 2, 0.95), (14, 74, 2, 0.95),
+		(16, 75, 2, 1.0), (18, 74, 2, 0.95), (20, 75, 2, 1.0), (22, 79, 2, 1.0), (24, 82, 4, 1.0), (28, 79, 4, 0.95),
+		(32, 81, 2, 1.0), (34, 77, 2, 0.95), (36, 74, 2, 0.95), (38, 77, 2, 1.0), (40, 81, 4, 1.0), (44, 86, 4, 1.0),
+		(48, 85, 2, 1.0), (50, 81, 2, 0.95), (52, 76, 2, 0.95), (54, 73, 2, 0.95), (56, 76, 4, 1.0), (60, 81, 4, 1.0),
+		(64, 82, 4, 1.0), (68, 81, 2, 0.95), (70, 77, 2, 0.95), (72, 74, 4, 1.0), (76, 77, 4, 0.95),
+		(80, 84, 4, 1.0), (84, 82, 2, 0.95), (86, 79, 2, 0.95), (88, 76, 4, 1.0), (92, 79, 4, 0.95),
+		(96, 86, 6, 1.0), (102, 84, 2, 0.95), (104, 81, 4, 1.0), (108, 77, 4, 0.95),
+		(112, 85, 2, 1.0), (114, 81, 2, 0.95), (116, 85, 2, 1.0), (118, 81, 2, 0.95), (120, 76, 4, 1.0), (124, 73, 4, 1.0),
+
+		# A' (8-15)
+		(128, 86, 2, 1.0), (130, 81, 2, 0.95), (132, 77, 2, 0.95), (134, 81, 2, 1.0), (136, 86, 4, 1.0), (140, 84, 2, 0.95), (142, 81, 2, 0.95),
+		(144, 87, 2, 1.0), (146, 86, 2, 0.95), (148, 82, 4, 1.0), (152, 79, 4, 1.0), (156, 82, 4, 1.0),
+		(160, 86, 2, 1.0), (162, 82, 2, 0.95), (164, 79, 4, 1.0), (168, 82, 4, 1.0), (172, 86, 4, 1.0),
+		(176, 85, 4, 1.0), (180, 81, 2, 0.95), (182, 76, 2, 0.95), (184, 81, 4, 1.0), (188, 85, 4, 1.0),
+		(192, 86, 4, 1.0), (196, 82, 2, 0.95), (198, 77, 2, 0.95), (200, 74, 4, 1.0), (204, 77, 4, 1.0),
+		(208, 87, 4, 1.0), (212, 82, 2, 0.95), (214, 79, 2, 0.95), (216, 82, 4, 1.0), (220, 87, 4, 1.0),
+		(224, 85, 4, 1.0), (228, 81, 4, 1.0), (232, 76, 4, 1.0), (236, 81, 4, 1.0),
+		(240, 85, 2, 1.0), (242, 84, 2, 0.95), (244, 81, 2, 0.95), (246, 76, 2, 0.95), (248, 73, 4, 1.0), (252, 76, 4, 1.0),
+
+		# B (16-23): Desperate Last Stand on the Ramparts
+		(256, 82, 6, 1.0), (262, 81, 2, 0.95), (264, 77, 4, 1.0), (268, 74, 4, 1.0),
+		(272, 84, 6, 1.0), (278, 82, 2, 0.95), (280, 79, 4, 1.0), (284, 76, 4, 1.0),
+		(288, 86, 6, 1.0), (294, 84, 2, 0.95), (296, 81, 4, 1.0), (300, 77, 4, 1.0),
+		(304, 74, 2, 1.0), (306, 77, 2, 1.0), (308, 81, 2, 1.0), (310, 86, 2, 1.0), (312, 81, 4, 1.0), (316, 77, 4, 1.0),
+		(320, 86, 4, 1.0), (324, 82, 4, 1.0), (328, 79, 4, 1.0), (332, 82, 4, 1.0),
+		(336, 87, 4, 1.0), (340, 82, 4, 1.0), (344, 79, 4, 1.0), (348, 75, 4, 1.0),
+		(352, 85, 6, 1.0), (358, 81, 2, 0.95), (360, 76, 4, 1.0), (364, 81, 4, 1.0),
+		(368, 85, 4, 1.0), (372, 81, 4, 1.0), (376, 76, 4, 1.0), (380, 73, 4, 1.0),
+
+		# C (24-31): Gothic Crisis Climax -> Turnaround
+		(384, 74, 2, 1.0), (386, 77, 2, 1.0), (388, 81, 2, 1.0), (390, 77, 2, 1.0), (392, 86, 4, 1.0), (396, 81, 4, 1.0),
+		(400, 73, 2, 1.0), (402, 76, 2, 1.0), (404, 81, 2, 1.0), (406, 76, 2, 1.0), (408, 85, 4, 1.0), (412, 81, 4, 1.0),
+		(416, 74, 2, 1.0), (418, 77, 2, 1.0), (420, 81, 2, 1.0), (422, 86, 2, 1.0), (424, 84, 4, 1.0), (428, 81, 4, 1.0),
+		(432, 82, 2, 1.0), (434, 79, 2, 1.0), (436, 75, 2, 1.0), (438, 79, 2, 1.0), (440, 82, 4, 1.0), (444, 87, 4, 1.0),
+		(448, 86, 2, 1.0), (450, 82, 2, 1.0), (452, 79, 2, 1.0), (454, 82, 2, 1.0), (456, 86, 4, 1.0), (460, 82, 4, 1.0),
+		(464, 86, 2, 1.0), (466, 82, 2, 1.0), (468, 77, 2, 1.0), (470, 82, 2, 1.0), (472, 86, 4, 1.0), (476, 82, 4, 1.0),
+		(480, 85, 4, 1.0), (484, 81, 4, 1.0), (488, 76, 4, 1.0), (492, 81, 4, 1.0),
+		(496, 81, 2, 1.0), (498, 82, 2, 1.0), (500, 84, 2, 1.0), (502, 85, 2, 1.0), (504, 81, 4, 1.0), (508, 73, 4, 1.0),
+	]
+	render_melody(buf, mel, step_samples, lambda f, d, v: fm_dark_strings(f, d, v, intense=True), gain=0.35)
+
+	# 4. Frantic 16th-note Baroque Harpsichord Cascade
+	harp_events = []
+	for b, (root, voicing) in enumerate(chords):
+		s = b * 16
+		seq = [voicing[0] + 12, voicing[2] + 12, voicing[1] + 12, voicing[3] + 12]
+		for st in range(16):
+			harp_events.append((s + st, seq[st % 4], 0.88, 0.72 if st % 4 == 0 else 0.52))
+	render_melody(buf, harp_events, step_samples, fm_harpsichord, gain=0.18)
+
+	# 5. Thundering War-Drums, Double Timpani & Relentless Field Snare Assault
+	for b in range(bars):
+		s = b * 16
+		if b % 8 == 0:
+			add_wrapped(buf, s * step_samples, war["CL"], 0.42)
+		if b % 8 == 7:
+			for st, name, g in [(0, "W", 0.58), (2, "TD", 0.48), (4, "MS", 0.54), (6, "TA", 0.48),
+			                    (8, "TD", 0.50), (9, "MS", 0.46), (10, "TA", 0.50), (11, "MS", 0.48),
+			                    (12, "TF", 0.52), (13, "MS", 0.50), (14, "MS", 0.54), (15, "W", 0.58)]:
+				add_wrapped(buf, (s + st) * step_samples, war[name], g)
+			continue
+		for st in range(16):
+			pos = (s + st) * step_samples
+			if st in (0, 2, 6, 8, 10, 14):
+				add_wrapped(buf, pos, war["W"], 0.54 if st in (0, 8) else 0.42)
+			if st in (0, 3, 8, 11):
+				add_wrapped(buf, pos, war["TD"] if st < 8 else war["TA"], 0.36)
+			if st in (4, 12) or (st == 15 and b % 2 == 1):
+				add_wrapped(buf, pos, war["MS"], 0.52)
+
+	return master_track(buf, target_rms=0.25)
 
 
 def main() -> int:
@@ -866,9 +1013,10 @@ def main() -> int:
 	)
 	os.makedirs(out_dir, exist_ok=True)
 	tracks = [
-		("S_Sega_Lake.wav", compose_lake_normal),
+		("S_Sega_Menu.wav", compose_menu_theme),
+		("S_Sega_Lake.wav", compose_lake_action),
 		("S_Sega_Lake_Intense.wav", compose_lake_intense),
-		("S_Sega_Castle.wav", compose_castle_normal),
+		("S_Sega_Castle.wav", compose_castle_serious),
 		("S_Sega_Castle_Intense.wav", compose_castle_intense),
 	]
 	for name, fn in tracks:

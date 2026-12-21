@@ -76,9 +76,18 @@ namespace
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMusicRulesTest, "AndroidGame2.Audio.MusicRules", MusicTestFlags)
 bool FMusicRulesTest::RunTest(const FString& Parameters)
 {
+	// 0. Main menu plays the dedicated upbeat Sega Menu track (unless custom music is set)
+	FMusicStateInput MenuIn;
+	MenuIn.Mode = EMusicMode::Lake;
+	MenuIn.bInMenu = true;
+	TestTrue(TEXT("Main menu -> Menu track"), MusicRules::SelectTrack(MenuIn) == EMusicTrack::Menu);
+	MenuIn.bHasCustomMusic = true;
+	TestTrue(TEXT("Custom overrides Main menu too"), MusicRules::SelectTrack(MenuIn) == EMusicTrack::Custom);
+
 	// 1. Lake map: normal vs intense (<30% HP AND remaining enemies > 0)
 	FMusicStateInput In;
 	In.Mode = EMusicMode::Lake;
+	In.bInMenu = false;
 	In.bPlaying = true;
 	In.bPlayerAlive = true;
 	In.PlayerMaxHealth = 240.f;
@@ -141,6 +150,7 @@ bool FMusicRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Removing custom restores Castle intense"), MusicRules::SelectTrack(In) == EMusicTrack::CastleIntense);
 
 	// Asset paths + filename formatting
+	TestTrue(TEXT("Menu asset path set"), FCString::Strlen(MusicRules::AssetPath(EMusicTrack::Menu)) > 0);
 	TestTrue(TEXT("Lake asset path set"), FCString::Strlen(MusicRules::AssetPath(EMusicTrack::Lake)) > 0);
 	TestTrue(TEXT("Lake intense asset path set"), FCString::Strlen(MusicRules::AssetPath(EMusicTrack::LakeIntense)) > 0);
 	TestTrue(TEXT("Castle asset path set"), FCString::Strlen(MusicRules::AssetPath(EMusicTrack::Castle)) > 0);
@@ -211,6 +221,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSegaMusicAssetsTest, "AndroidGame2.Audio.SegaA
 bool FSegaMusicAssetsTest::RunTest(const FString& Parameters)
 {
 	const EMusicTrack Tracks[] = {
+		EMusicTrack::Menu,
 		EMusicTrack::Lake,
 		EMusicTrack::LakeIntense,
 		EMusicTrack::Castle,

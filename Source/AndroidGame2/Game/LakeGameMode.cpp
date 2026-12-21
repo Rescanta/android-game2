@@ -1073,6 +1073,7 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 		State.Mode = EMusicMode::Other;
 	}
 
+	State.bInMenu = (MatchState == ELakeMatchState::Menu);
 	State.bPlaying = (MatchState == ELakeMatchState::Playing);
 	if (const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{

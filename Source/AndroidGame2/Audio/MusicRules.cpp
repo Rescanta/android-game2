@@ -60,6 +60,10 @@ EMusicTrack MusicRules::SelectTrack(const FMusicStateInput& Input)
 	{
 		return EMusicTrack::Custom;
 	}
+	if (Input.bInMenu)
+	{
+		return EMusicTrack::Menu;
+	}
 	const bool bIntense = IsIntense(Input);
 	if (Input.Mode == EMusicMode::Castle)
 	{
@@ -72,6 +76,7 @@ const TCHAR* MusicRules::AssetPath(EMusicTrack Track)
 {
 	switch (Track)
 	{
+	case EMusicTrack::Menu:          return TEXT("/Game/Audio/S_Sega_Menu.S_Sega_Menu");
 	case EMusicTrack::Lake:          return TEXT("/Game/Audio/S_Sega_Lake.S_Sega_Lake");
 	case EMusicTrack::LakeIntense:   return TEXT("/Game/Audio/S_Sega_Lake_Intense.S_Sega_Lake_Intense");
 	case EMusicTrack::Castle:        return TEXT("/Game/Audio/S_Sega_Castle.S_Sega_Castle");
