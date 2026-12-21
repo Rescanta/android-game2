@@ -1,18 +1,24 @@
 #include "Audio/GameAudio.h"
 
+#include "Audio/CustomMusicPicker.h"
 #include "Audio/SoundSynth.h"
-#include "Game/GameSettings.h"
-#include "Sound/SoundWave.h"
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Game/GameSettings.h"
+#include "Game/LakeGameMode.h"
+#include "HAL/FileManager.h"
+#include "Kismet/GameplayStatics.h"
 #include "Player/Footsteps.h"
+#include "Sound/SoundWave.h"
 #include "Sound/SoundWaveProcedural.h"
+#include "UI/FPSHUD.h"
 
 namespace
 {
 	constexpr int32 NumVoices = 20;
 	constexpr int32 VoiceVariants = 4;
+	constexpr float MusicBaseGain = 0.7f;
 }
 
 bool EnemySounds::ShouldGrunt(EVoiceKind Kind, float Damage, float HealthAfter, float MaxHealth)
@@ -33,7 +39,7 @@ AGameAudio::AGameAudio()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.TickInterval = 0.05f;
-	PrimaryActorTick.bTickEvenWhenPaused = true; // menu sounds play while paused
+	PrimaryActorTick.bTickEvenWhenPaused = true; // menu & music streaming continue while paused
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 }
 
@@ -168,45 +174,362 @@ void AGameAudio::Play(const TArray<int16>& Pcm, float Volume, bool bSpatial, con
 	Slots[Index].EndTime = Now + Pcm.Num() / double(SoundSynth::SampleRate) + 0.05;
 }
 
-void AGameAudio::BeginPlay()
+void AGameAudio::EnsureMusicComponents()
 {
-	Super::BeginPlay();
-	// Background music (a public-domain recording, see CLAUDE.md), looping quietly under everything, menu included.
-	if (USoundWave* Music = LoadObject<USoundWave>(nullptr, TEXT("/Game/Audio/S_Lacrimosa_Karajan_1960.S_Lacrimosa_Karajan_1960")))
+	auto MakeComp = [this]() -> UAudioComponent*
 	{
-		MusicComp = NewObject<UAudioComponent>(this);
-		MusicComp->SetupAttachment(GetRootComponent());
-		MusicComp->bAutoActivate = false;
-		MusicComp->bAllowSpatialization = false;
-		MusicComp->bIsUISound = true; // keeps playing while the game is paused
-		MusicComp->SetSound(Music);
-		MusicComp->RegisterComponent();
+		UAudioComponent* C = NewObject<UAudioComponent>(this);
+		C->SetupAttachment(GetRootComponent());
+		C->bAutoActivate = false;
+		C->bAllowSpatialization = false;
+		C->bIsUISound = true; // keeps playing while the game is paused
+		C->RegisterComponent();
+		return C;
+	};
+	if (!MusicA)
+	{
+		MusicA = MakeComp();
+	}
+	if (!MusicB)
+	{
+		MusicB = MakeComp();
+	}
+}
+
+USoundWave* AGameAudio::GetBuiltInWave(EMusicTrack Track)
+{
+	if (const TObjectPtr<USoundWave>* Found = MusicWaves.Find(uint8(Track)))
+	{
+		return Found->Get();
+	}
+	const TCHAR* Path = MusicRules::AssetPath(Track);
+	if (!Path || !Path[0])
+	{
+		return nullptr;
+	}
+	USoundWave* Wave = LoadObject<USoundWave>(nullptr, Path);
+	if (Wave)
+	{
+		Wave->bLooping = true;
+		MusicWaves.Add(uint8(Track), Wave);
+	}
+	return Wave;
+}
+
+void AGameAudio::CloseCustomMusic()
+{
+	CustomFile.Reset();
+	CustomMusicWave = nullptr;
+	CustomWavInfo = FWavInfo();
+	CustomCursor = 0;
+}
+
+bool AGameAudio::OpenCustomMusic(const FString& WavPath)
+{
+	CloseCustomMusic();
+	if (WavPath.IsEmpty())
+	{
+		return false;
+	}
+	TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*WavPath));
+	if (!Reader)
+	{
+		return false;
+	}
+	const int64 FileSize = Reader->TotalSize();
+	if (FileSize < 44)
+	{
+		return false;
+	}
+	const int64 ProbeLen = FMath::Min<int64>(FileSize, 4096);
+	TArray<uint8> Probe;
+	Probe.SetNumUninitialized(int32(ProbeLen));
+	Reader->Serialize(Probe.GetData(), ProbeLen);
+
+	FWavInfo Info;
+	if (!MusicRules::ParseWavHeader(Probe.GetData(), Probe.Num(), Info, FileSize))
+	{
+		return false;
+	}
+
+	USoundWaveProcedural* Wave = NewObject<USoundWaveProcedural>(this);
+	Wave->SetSampleRate(Info.SampleRate);
+	Wave->NumChannels = Info.NumChannels;
+	Wave->Duration = INDEFINITELY_LOOPING_DURATION;
+	Wave->SoundGroup = SOUNDGROUP_Music;
+	Wave->bLooping = false; // we feed seamless wrapping chunks in PumpCustomMusic()
+
+	CustomFile = MoveTemp(Reader);
+	CustomWavInfo = Info;
+	CustomCursor = 0;
+	CustomMusicWave = Wave;
+	PumpCustomMusic();
+	return true;
+}
+
+void AGameAudio::PumpCustomMusic()
+{
+	if (!CustomFile || !CustomMusicWave || !CustomWavInfo.IsValid())
+	{
+		return;
+	}
+	const int32 FrameBytes = CustomWavInfo.FrameBytes();
+	const int32 BytesPerSec = CustomWavInfo.SampleRate * FrameBytes;
+	const int32 LowWaterBytes = BytesPerSec;          // keep >= 1.0 s buffered
+	const int32 ChunkBytes = FMath::Max(FrameBytes * 1024, (BytesPerSec / 2) - ((BytesPerSec / 2) % FrameBytes));
+
+	TArray<uint8> Buf;
+	int32 Safety = 4;
+	while (CustomMusicWave->GetAvailableAudioByteCount() < LowWaterBytes && Safety-- > 0)
+	{
+		Buf.SetNumUninitialized(ChunkBytes);
+		int64 Written = 0;
+		while (Written < ChunkBytes)
+		{
+			const int64 LeftInFile = CustomWavInfo.DataSize - CustomCursor;
+			if (LeftInFile <= 0)
+			{
+				CustomCursor = 0;
+				continue;
+			}
+			const int64 ToRead = FMath::Min<int64>(ChunkBytes - Written, LeftInFile);
+			CustomFile->Seek(CustomWavInfo.DataOffset + CustomCursor);
+			CustomFile->Serialize(Buf.GetData() + Written, ToRead);
+			Written += ToRead;
+			CustomCursor += ToRead;
+			if (CustomCursor >= CustomWavInfo.DataSize)
+			{
+				CustomCursor = 0;
+			}
+		}
+		CustomMusicWave->QueueAudio(Buf.GetData(), Buf.Num());
+	}
+}
+
+void AGameAudio::SwitchToTrack(EMusicTrack Desired, const FString& CustomPath)
+{
+	EnsureMusicComponents();
+	USoundBase* NewSound = nullptr;
+	if (Desired == EMusicTrack::Custom)
+	{
+		if (OpenCustomMusic(CustomPath))
+		{
+			NewSound = CustomMusicWave;
+			ActiveCustomPath = CustomPath;
+		}
+		else
+		{
+			bCustomLoadFailed = true;
+			ActiveCustomPath.Reset();
+			return;
+		}
+	}
+	else
+	{
+		CloseCustomMusic();
+		ActiveCustomPath.Reset();
+		NewSound = GetBuiltInWave(Desired);
+	}
+
+	const bool bFirstTrack = (ActiveTrack == EMusicTrack::None);
+	ActiveTrack = Desired;
+
+	// Swap active/fading slots so the previous track fades out smoothly while the new one fades in.
+	if (!bFirstTrack)
+	{
+		bMusicAIsActive = !bMusicAIsActive;
+		MusicFadeAlpha = 0.f;
+	}
+	else
+	{
+		MusicFadeAlpha = 1.f;
+	}
+
+	UAudioComponent* Active = ActiveMusicComp();
+	if (Active)
+	{
+		Active->Stop();
+		Active->SetSound(NewSound);
+		const float V = FGameSettings::Get().EffectiveMusicVolume() * MusicBaseGain;
+		if (NewSound && V > 0.f)
+		{
+			Active->SetVolumeMultiplier(FMath::Max(0.001f, V * MusicFadeAlpha));
+			Active->Play();
+		}
+	}
+}
+
+void AGameAudio::PollCustomMusicPicker()
+{
+	FCustomMusicPickResult Res;
+	if (!CustomMusicPicker::ConsumeResult(Res))
+	{
+		return;
+	}
+	AFPSHUD* HUD = nullptr;
+	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
+	{
+		HUD = PC->GetHUD<AFPSHUD>();
+	}
+	if (Res.bSuccess)
+	{
+		FGameSettings& Settings = FGameSettings::Get();
+		const FString OldPath = Settings.CustomMusicPath;
+		CloseCustomMusic();
+		Settings.SetCustomMusic(Res.WavPath, Res.DisplayName);
+		Settings.Save();
+		if (!OldPath.IsEmpty() && OldPath != Res.WavPath)
+		{
+			CustomMusicPicker::DeleteCustomMusicFile(OldPath);
+		}
+		bCustomLoadFailed = false;
+		RefreshMusic();
+		if (HUD)
+		{
+			HUD->SetNotice(FString::Printf(TEXT("Custom music set: %s"), *MusicRules::FormatDisplayName(Res.DisplayName, 24)), true);
+		}
+	}
+	else if (!Res.bCancelled && HUD)
+	{
+		HUD->SetNotice(Res.Error.IsEmpty() ? TEXT("Could not load audio file") : Res.Error, false);
+	}
+}
+
+void AGameAudio::UpdateMusic(float DeltaSeconds)
+{
+	PollCustomMusicPicker();
+
+	FMusicStateInput State;
+	if (const ALakeGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ALakeGameMode>() : nullptr)
+	{
+		State = GM->GetMusicState();
+	}
+	else
+	{
+		State.Mode = EMusicMode::Other;
+	}
+
+	const FGameSettings& Settings = FGameSettings::Get();
+	if (Settings.CustomMusicPath != ActiveCustomPath)
+	{
+		bCustomLoadFailed = false;
+	}
+	State.bHasCustomMusic = Settings.HasCustomMusic() && !bCustomLoadFailed;
+
+	EMusicTrack Desired = MusicRules::SelectTrack(State);
+	if (Desired != ActiveTrack || (Desired == EMusicTrack::Custom && Settings.CustomMusicPath != ActiveCustomPath))
+	{
+		SwitchToTrack(Desired, Settings.CustomMusicPath);
+		if (Desired == EMusicTrack::Custom && bCustomLoadFailed)
+		{
+			// Custom WAV was missing/invalid: fall back gracefully to the appropriate Sega track.
+			State.bHasCustomMusic = false;
+			Desired = MusicRules::SelectTrack(State);
+			if (Desired != ActiveTrack)
+			{
+				SwitchToTrack(Desired, FString());
+			}
+		}
+	}
+
+	if (ActiveTrack == EMusicTrack::Custom && CustomMusicWave && CustomFile)
+	{
+		PumpCustomMusic();
+	}
+
+	if (MusicFadeAlpha < 1.f)
+	{
+		MusicFadeAlpha = FMath::Min(1.f, MusicFadeAlpha + DeltaSeconds / FMath::Max(0.05f, MusicRules::CrossfadeSeconds));
 	}
 	ApplyMusicVolume();
 }
 
+void AGameAudio::BeginPlay()
+{
+	Super::BeginPlay();
+	EnsureMusicComponents();
+	RefreshMusic();
+}
+
+void AGameAudio::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	CloseCustomMusic();
+	Super::EndPlay(EndPlayReason);
+}
+
+void AGameAudio::RefreshMusic()
+{
+	bCustomLoadFailed = false;
+	UpdateMusic(0.f);
+}
+
+void AGameAudio::RemoveCustomMusic()
+{
+	FGameSettings& Settings = FGameSettings::Get();
+	const FString OldPath = Settings.CustomMusicPath;
+	if (UAudioComponent* Active = ActiveMusicComp(); Active && ActiveTrack == EMusicTrack::Custom)
+	{
+		Active->Stop();
+		Active->SetSound(nullptr);
+	}
+	CloseCustomMusic();
+	Settings.ClearCustomMusic();
+	Settings.Save();
+	CustomMusicPicker::DeleteCustomMusicFile(OldPath);
+	bCustomLoadFailed = false;
+	ActiveCustomPath.Reset();
+	if (ActiveTrack == EMusicTrack::Custom)
+	{
+		ActiveTrack = EMusicTrack::None;
+	}
+	RefreshMusic();
+}
+
 void AGameAudio::ApplyMusicVolume()
 {
-	if (!MusicComp)
-	{
-		return;
-	}
-	const float V = FGameSettings::Get().EffectiveMusicVolume() * 0.7f;
+	UAudioComponent* Active = ActiveMusicComp();
+	UAudioComponent* Fading = FadingMusicComp();
+	const float V = FGameSettings::Get().EffectiveMusicVolume() * MusicBaseGain;
 	if (V <= 0.f)
 	{
-		MusicComp->Stop();
+		if (Active && Active->IsPlaying())
+		{
+			Active->Stop();
+		}
+		if (Fading && Fading->IsPlaying())
+		{
+			Fading->Stop();
+		}
 		return;
 	}
-	MusicComp->SetVolumeMultiplier(V);
-	if (!MusicComp->IsPlaying())
+	if (Active && Active->Sound)
 	{
-		MusicComp->Play();
+		Active->SetVolumeMultiplier(FMath::Max(0.001f, V * MusicFadeAlpha));
+		if (!Active->IsPlaying())
+		{
+			Active->Play();
+		}
+	}
+	if (Fading)
+	{
+		if (MusicFadeAlpha >= 1.f)
+		{
+			if (Fading->IsPlaying())
+			{
+				Fading->Stop();
+			}
+		}
+		else if (Fading->IsPlaying())
+		{
+			Fading->SetVolumeMultiplier(FMath::Max(0.001f, V * (1.f - MusicFadeAlpha)));
+		}
 	}
 }
 
 void AGameAudio::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	UpdateMusic(DeltaSeconds);
 	// Procedural waves would play silence for ever: stop each voice once its sound is over.
 	const double Now = GetWorld()->GetRealTimeSeconds();
 	for (int32 i = 0; i < Voices.Num(); ++i)

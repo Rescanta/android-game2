@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root xmlns:android="http://schemas.android.com/apk/res/android">
+	<prebuildCopies>
+		<copyFile src="$S(PluginDir)/Android/CustomMusicHelper.java"
+		          dst="$S(BuildDir)/src/com/epicgames/unreal/CustomMusicHelper.java" />
+	</prebuildCopies>
+
+	<proguardAdditions>
+		<insert>
+-keep class com.epicgames.unreal.CustomMusicHelper {
+	public *;
+}
+		</insert>
+	</proguardAdditions>
+
+	<gameActivityClassAdditions>
+		<insert>
+	private static final int REQUEST_CODE_PICK_CUSTOM_MUSIC = 74913;
+	public native void nativeOnCustomMusicPicked(boolean success, boolean cancelled, String wavPath, String displayName, String error);
+
+	public void AndroidThunkJava_PickCustomMusic()
+	{
+		CustomMusicHelper.launchPicker(this, REQUEST_CODE_PICK_CUSTOM_MUSIC);
+	}
+		</insert>
+	</gameActivityClassAdditions>
+
+	<gameActivityOnActivityResultAdditions>
+		<insert>
+		if (requestCode == REQUEST_CODE_PICK_CUSTOM_MUSIC)
+		{
+			CustomMusicHelper.handleActivityResult(this, resultCode, data);
+		}
+		</insert>
+	</gameActivityOnActivityResultAdditions>
+</root>

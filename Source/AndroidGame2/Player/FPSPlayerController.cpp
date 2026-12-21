@@ -1,6 +1,7 @@
 #include "Player/FPSPlayerController.h"
 #include "Game/SurvivalMaps.h"
 
+#include "Audio/CustomMusicPicker.h"
 #include "Audio/GameAudio.h"
 #include "Game/GameSettings.h"
 #include "World/LakeWorld.h"
@@ -595,6 +596,26 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 			Audio->ApplyMusicVolume();
 		}
 		break;
+	case EMenuButton::AddCustomMusic:
+		if (CustomMusicPicker::LaunchPicker())
+		{
+			HUD->SetNotice(TEXT("Choose an audio file..."), true);
+		}
+		break;
+	case EMenuButton::RemoveCustomMusic:
+		if (Audio)
+		{
+			Audio->RemoveCustomMusic();
+		}
+		else
+		{
+			const FString OldPath = Settings.CustomMusicPath;
+			Settings.ClearCustomMusic();
+			Settings.Save();
+			CustomMusicPicker::DeleteCustomMusicFile(OldPath);
+		}
+		HUD->SetNotice(TEXT("Custom music removed"), true);
+		break;
 	default:
 		HUD->DragSlider(ScreenPos);
 		break;
@@ -1021,6 +1042,39 @@ void AFPSPlayerController::HandleClientMenuTap(const FVector2D& ScreenPos)
 		{
 			Audio->ApplyMusicVolume();
 		}
+		break;
+	case EMenuButton::AutoFireToggle:
+		Settings.bAutoFire = !Settings.bAutoFire;
+		Settings.Save();
+		break;
+	case EMenuButton::GrassQuality:
+		Settings.Grass = EGrassQuality(Index);
+		Settings.Clamp();
+		Settings.Save();
+		if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+		{
+			Lake->ApplyGrassQuality();
+		}
+		break;
+	case EMenuButton::AddCustomMusic:
+		if (CustomMusicPicker::LaunchPicker())
+		{
+			HUD->SetNotice(TEXT("Choose an audio file..."), true);
+		}
+		break;
+	case EMenuButton::RemoveCustomMusic:
+		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		{
+			Audio->RemoveCustomMusic();
+		}
+		else
+		{
+			const FString OldPath = Settings.CustomMusicPath;
+			Settings.ClearCustomMusic();
+			Settings.Save();
+			CustomMusicPicker::DeleteCustomMusicFile(OldPath);
+		}
+		HUD->SetNotice(TEXT("Custom music removed"), true);
 		break;
 	default:
 		HUD->DragSlider(ScreenPos);

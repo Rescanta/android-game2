@@ -20,7 +20,9 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
+#include "Audio/CustomMusicPicker.h"
 #include "Audio/GameAudio.h"
+#include "Audio/MusicRules.h"
 #include "Game/BuildInfo.h"
 #include "Game/GameSettings.h"
 #include "Game/LakeGameMode.h"
@@ -1619,7 +1621,7 @@ void AFPSHUD::DrawSettings()
 {
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const FGameSettings& S = FGameSettings::Get();
-	Text(TEXT("SETTINGS"), FVector2D(W * 0.5f, H * 0.085f), 2.8f, FLinearColor(0.95f, 0.92f, 0.8f));
+	Text(TEXT("SETTINGS"), FVector2D(W * 0.5f, H * 0.068f), 2.6f, FLinearColor(0.95f, 0.92f, 0.8f));
 	const float LabelX = W * 0.5f - 640.f * UIScale;
 	const FVector2D ToggleSize(190.f * UIScale, 96.f * UIScale);
 	const float TrackX0 = W * 0.5f - 120.f * UIScale, TrackX1 = W * 0.5f + 430.f * UIScale;
@@ -1638,12 +1640,55 @@ void AFPSHUD::DrawSettings()
 		Slider(Track, Value, bEnabled);
 		Text(ValueText, FVector2D(TrackX1 + 110.f * UIScale, Y), 1.45f, bEnabled ? White : FLinearColor(0.7f, 0.7f, 0.7f, 1.f));
 	};
-	Row(H * 0.21f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
-	Row(H * 0.33f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
-	Row(H * 0.45f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
+	Row(H * 0.175f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
+	Row(H * 0.28f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
+	{
+		// Custom music: ADD MUSIC button + active filename + X button to remove it.
+		const float Y = H * 0.385f;
+		const float BtnH = 96.f * UIScale;
+		const bool bPicking = CustomMusicPicker::IsPicking();
+		Text(TEXT("CUSTOM"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
+		const float AddX = W * 0.5f - 360.f * UIScale;
+		const float AddW = 240.f * UIScale;
+		const FBox2D AddRect(FVector2D(AddX, Y - BtnH * 0.5f), FVector2D(AddX + AddW, Y + BtnH * 0.5f));
+		AddButton(AddRect, bPicking ? TEXT("LOADING...") : TEXT("ADD MUSIC"), EMenuButton::AddCustomMusic, 0, !S.HasCustomMusic(), !bPicking, 1.3f);
+
+		const float RightEnd = TrackX1 + 190.f * UIScale;
+		const float InfoX = AddX + AddW + 20.f * UIScale;
+		if (S.HasCustomMusic())
+		{
+			const float RemoveW = 96.f * UIScale;
+			const FBox2D RemoveRect(FVector2D(RightEnd - RemoveW, Y - BtnH * 0.5f), FVector2D(RightEnd, Y + BtnH * 0.5f));
+			const FBox2D ChipRect(FVector2D(InfoX, Y - BtnH * 0.5f), FVector2D(RemoveRect.Min.X - 10.f * UIScale, Y + BtnH * 0.5f));
+
+			FCanvasTileItem ChipBg(ChipRect.Min, ChipRect.GetSize(), FLinearColor(0.10f, 0.14f, 0.20f, 0.85f));
+			ChipBg.BlendMode = SE_BLEND_Translucent;
+			Canvas->DrawItem(ChipBg);
+			const FString Label = MusicRules::FormatDisplayName(S.CustomMusicName, 24);
+			Text(Label, FVector2D(ChipRect.Min.X + 20.f * UIScale, Y - 18.f * UIScale), 1.25f, FLinearColor(0.98f, 0.88f, 0.45f, 1.f), false);
+
+			// Bold red X button to remove custom music and restore Sega music.
+			FCanvasTileItem XBg(RemoveRect.Min, RemoveRect.GetSize(), FLinearColor(0.72f, 0.16f, 0.14f, 0.94f));
+			XBg.BlendMode = SE_BLEND_Translucent;
+			Canvas->DrawItem(XBg);
+			const FLinearColor Border(1.f, 0.85f, 0.85f, 0.85f);
+			Line(RemoveRect.Min, FVector2D(RemoveRect.Max.X, RemoveRect.Min.Y), Border, 2.f * UIScale);
+			Line(FVector2D(RemoveRect.Max.X, RemoveRect.Min.Y), RemoveRect.Max, Border, 2.f * UIScale);
+			Line(RemoveRect.Max, FVector2D(RemoveRect.Min.X, RemoveRect.Max.Y), Border, 2.f * UIScale);
+			Line(FVector2D(RemoveRect.Min.X, RemoveRect.Max.Y), RemoveRect.Min, Border, 2.f * UIScale);
+			Text(TEXT("X"), RemoveRect.GetCenter(), 1.9f, White, true);
+			MenuButtons.Add({ RemoveRect, EMenuButton::RemoveCustomMusic, 0 });
+		}
+		else
+		{
+			Text(TEXT("Default Sega music (tap ADD MUSIC to use your own)"),
+				FVector2D(InfoX, Y - 18.f * UIScale), 1.15f, FLinearColor(0.82f, 0.82f, 0.82f, 1.f), false);
+		}
+	}
+	Row(H * 0.49f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
 	{
 		// Auto fire: no slider, the toggle and what it means.
-		const float Y = H * 0.57f;
+		const float Y = H * 0.595f;
 		Text(TEXT("AUTO FIRE"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
 		const FVector2D P(W * 0.5f - 360.f * UIScale, Y - ToggleSize.Y * 0.5f);
 		AddButton(FBox2D(P, P + ToggleSize), S.bAutoFire ? TEXT("ON") : TEXT("OFF"), EMenuButton::AutoFireToggle, 0, S.bAutoFire);
@@ -1652,7 +1697,7 @@ void AFPSHUD::DrawSettings()
 	}
 	{
 		// Grass quality: HIGH (full) / MEDIUM / LOW / OFF (no grass) — applies live.
-		const float Y = H * 0.695f;
+		const float Y = H * 0.70f;
 		Text(TEXT("GRASS"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
 		const EGrassQuality Order[] = { EGrassQuality::High, EGrassQuality::Medium, EGrassQuality::Low, EGrassQuality::Off };
 		const float Gap = 14.f * UIScale;
@@ -1668,11 +1713,12 @@ void AFPSHUD::DrawSettings()
 		}
 	}
 
-	const FVector2D Size(620.f * UIScale, 104.f * UIScale);
-	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.82f);
+	const FVector2D Size(620.f * UIScale, 98.f * UIScale);
+	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.805f);
 	const FBox2D BackRect(Pos, Pos + Size);
 	AddButton(BackRect, TEXT("BACK"), EMenuButton::Back, 0, true);
 	NewGameRect = BackRect;
+	DrawNotice(H * 0.945f);
 }
 
 bool AFPSHUD::DragSlider(const FVector2D& ScreenPos)
@@ -1689,8 +1735,8 @@ bool AFPSHUD::DragSlider(const FVector2D& ScreenPos)
 		{
 			continue;
 		}
-		// Generous grab area: the whole row height round the thin track, and a bit past the ends.
-		const FBox2D Grab(T.Min - FVector2D(40.f, 60.f) * UIScale, T.Max + FVector2D(40.f, 60.f) * UIScale);
+		// Generous grab area round the thin track without overlapping neighboring rows.
+		const FBox2D Grab(T.Min - FVector2D(40.f, 46.f) * UIScale, T.Max + FVector2D(40.f, 46.f) * UIScale);
 		if (!Grab.IsInsideOrOn(ScreenPos))
 		{
 			continue;

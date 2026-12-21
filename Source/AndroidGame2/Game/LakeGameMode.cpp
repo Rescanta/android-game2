@@ -991,6 +991,54 @@ int32 ALakeGameMode::GetAliveCounted() const
 	return N;
 }
 
+FMusicStateInput ALakeGameMode::GetMusicState() const
+{
+	FMusicStateInput State;
+	if (bCastle)
+	{
+		State.Mode = EMusicMode::Castle;
+	}
+	else if (!bSurvival && !bSurvival2 && !bTest && !bMulti)
+	{
+		State.Mode = EMusicMode::Lake;
+	}
+	else
+	{
+		State.Mode = EMusicMode::Other;
+	}
+
+	State.bPlaying = (MatchState == ELakeMatchState::Playing);
+	if (const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+	{
+		State.bPlayerAlive = !Player->IsDead();
+		State.PlayerHealth = Player->GetHealth();
+		State.PlayerMaxHealth = Player->GetMaxHealth();
+	}
+
+	if (bCastle)
+	{
+		State.RemainingEnemies = (CastleWave > 0) ? (GetAliveEnemies() + CastleSpawnQueue.Num()) : 0;
+	}
+	else if (State.Mode == EMusicMode::Lake)
+	{
+		const int32 AliveCounted = GetAliveCounted();
+		if (AllKilledTime >= 0.f || Waves.IsComplete(AliveCounted, SpawnQueue.Num() == 0))
+		{
+			State.RemainingEnemies = 0;
+		}
+		else
+		{
+			State.RemainingEnemies = FMath::Max(Waves.Remaining(), AliveCounted + SpawnQueue.Num());
+		}
+	}
+	else
+	{
+		State.RemainingEnemies = GetAliveEnemies();
+	}
+
+	return State;
+}
+
 int32 ALakeGameMode::SpawnUnit(const FSpawnUnit& Unit)
 {
 	if (Unit.Kind != EEnemyKind::Flyer)

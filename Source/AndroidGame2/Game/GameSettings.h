@@ -26,6 +26,10 @@ struct ANDROIDGAME2_API FGameSettings
 	float Sensitivity = 1.f;   // x the default look speed
 	bool bAutoFire = true;     // guns fire by themselves while the aim is on an enemy; off = only with FIRE
 	EGrassQuality Grass = EGrassQuality::High;
+	/** User-added custom music WAV path (replaces built-in Sega music when non-empty). */
+	FString CustomMusicPath;
+	/** Friendly display filename of the user-added track (shown in Settings). */
+	FString CustomMusicName;
 
 	static constexpr float MinSensitivity = 0.2f;
 	static constexpr float MaxSensitivity = 3.f;
@@ -33,6 +37,10 @@ struct ANDROIDGAME2_API FGameSettings
 	/** What sounds / music actually play at (0 when switched off). */
 	float EffectiveSoundVolume() const { return bSounds ? FMath::Clamp(SoundVolume, 0.f, 1.f) : 0.f; }
 	float EffectiveMusicVolume() const { return bMusic ? FMath::Clamp(MusicVolume, 0.f, 1.f) : 0.f; }
+
+	bool HasCustomMusic() const { return !CustomMusicPath.IsEmpty(); }
+	void SetCustomMusic(const FString& InPath, const FString& InName);
+	void ClearCustomMusic();
 
 	/** Display name and density multipliers for 3D grass tufts and 2D far grass cards. */
 	static const TCHAR* GrassLabel(EGrassQuality Quality);

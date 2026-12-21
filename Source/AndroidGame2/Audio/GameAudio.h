@@ -2,11 +2,13 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Audio/MusicRules.h"
 #include "Audio/SoundSynth.h"
 #include "Player/Weapons.h"
 #include "GameAudio.generated.h"
 
 class UAudioComponent;
+class USoundWave;
 class USoundWaveProcedural;
 class AEnemyBase;
 
@@ -24,8 +26,9 @@ namespace EnemySounds
 }
 
 /**
- * One per world: plays the synthesised sounds (SoundSynth, Footsteps) through a small pool of voices, each a
- * procedural sound wave fed with the samples. 2D for the player's own sounds, 3D (fading with distance) for creatures.
+ * One per world: plays the synthesised sounds (SoundSynth, Footsteps) through a small pool of voices, and
+ * manages looping Sega-style background music (Lake / Defend Castle + Intense variants when <30% HP with
+ * remaining enemies) as well as optional user-added custom WAV music from Settings.
  */
 UCLASS()
 class ANDROIDGAME2_API AGameAudio : public AActor
@@ -56,13 +59,47 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	/** Music on/off and loudness from FGameSettings (call after the settings change). */
 	void ApplyMusicVolume();
+	/** Re-evaluate active music track immediately (e.g. after adding or removing custom music). */
+	void RefreshMusic();
+	/** Stops and closes any active custom music file handle, deletes the file, and switches back to Sega music. */
+	void RemoveCustomMusic();
+	/** Currently active music track (for diagnostics & tests). */
+	EMusicTrack GetActiveMusicTrack() const { return ActiveTrack; }
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	/** Two alternating 2D UI audio components for smooth crossfades between tracks. */
 	UPROPERTY(Transient)
-	TObjectPtr<UAudioComponent> MusicComp;
+	TObjectPtr<UAudioComponent> MusicA;
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> MusicB;
+	UPROPERTY(Transient)
+	TMap<uint8, TObjectPtr<USoundWave>> MusicWaves;
+	UPROPERTY(Transient)
+	TObjectPtr<USoundWaveProcedural> CustomMusicWave;
+
+	bool bMusicAIsActive = true;
+	float MusicFadeAlpha = 1.f;
+	EMusicTrack ActiveTrack = EMusicTrack::None;
+	FString ActiveCustomPath;
+	bool bCustomLoadFailed = false;
+	TUniquePtr<FArchive> CustomFile;
+	FWavInfo CustomWavInfo;
+	int64 CustomCursor = 0;
+
+	UAudioComponent* ActiveMusicComp() const { return bMusicAIsActive ? MusicA : MusicB; }
+	UAudioComponent* FadingMusicComp() const { return bMusicAIsActive ? MusicB : MusicA; }
+	void EnsureMusicComponents();
+	USoundWave* GetBuiltInWave(EMusicTrack Track);
+	bool OpenCustomMusic(const FString& WavPath);
+	void CloseCustomMusic();
+	void PumpCustomMusic();
+	void PollCustomMusicPicker();
+	void UpdateMusic(float DeltaSeconds);
+	void SwitchToTrack(EMusicTrack Desired, const FString& CustomPath);
 
 	/** bSpatial: at Where, quieter far away (silent past FalloffCm); otherwise straight into both ears. bUi: plays
 	 *  while the game is paused (menus). */

@@ -9,7 +9,9 @@
 #include "Game/LevelPlan.h"
 #include "Game/Shop.h"
 #include "Game/Rewards.h"
+#include "Game/SurvivalRules.h"
 #include "Game/TestRules.h"
+#include "Audio/MusicRules.h"
 #include "LakeGameMode.generated.h"
 
 class AEnemyBase;
@@ -140,6 +142,8 @@ public:
 	int32 GetAlive(EEnemyKind Kind) const;
 	/** Living enemies of the level's waves (bCountsForLevel). */
 	int32 GetAliveCounted() const;
+	/** Snapshot of mode / player HP / remaining enemies for background music selection. */
+	FMusicStateInput GetMusicState() const;
 	/** Every living enemy (for the minimap). */
 	const TArray<TObjectPtr<AEnemyBase>>& GetEnemies() const { return Enemies; }
 	AAllySoldier* GetAlly() const { return Ally; }

@@ -1,0 +1,83 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+/** High-level music mode: Lake (standard map), Castle (Defend Castle), or Other (Survival/Test/Multi). */
+enum class EMusicMode : uint8
+{
+	Lake,
+	Castle,
+	Other
+};
+
+/** Which background music track should currently play on repeat. */
+enum class EMusicTrack : uint8
+{
+	None,
+	Lake,
+	LakeIntense,
+	Castle,
+	CastleIntense,
+	Custom
+};
+
+/** Snapshot of gameplay state used to pick the active music track (plain data, unit tested). */
+struct FMusicStateInput
+{
+	EMusicMode Mode = EMusicMode::Lake;
+	/** True while actively playing a level/wave (not in Main Menu, Briefing, DayEnd, or Dead). */
+	bool bPlaying = false;
+	bool bPlayerAlive = false;
+	float PlayerHealth = 0.f;
+	float PlayerMaxHealth = 0.f;
+	/** Living + still-to-spawn enemies remaining in the current level/wave. */
+	int32 RemainingEnemies = 0;
+	/** True when the player has added their own custom music in Settings. */
+	bool bHasCustomMusic = false;
+};
+
+/** Parsed metadata for an uncompressed 16-bit PCM WAV file (for custom music streaming). */
+struct ANDROIDGAME2_API FWavInfo
+{
+	int32 SampleRate = 0;
+	int32 NumChannels = 0;
+	int32 BitsPerSample = 0;
+	int64 DataOffset = 0;
+	int64 DataSize = 0;
+
+	bool IsValid() const;
+	int32 FrameBytes() const { return FMath::Max(1, NumChannels * (BitsPerSample / 8)); }
+	float DurationSeconds() const;
+};
+
+/**
+ * Pure music selection, display formatting, and WAV streaming rules (plain C++, unit tested).
+ *
+ * Rules:
+ *  - Custom music (if added in Settings) replaces all built-in musics on repeat.
+ *  - Otherwise, Lake map plays Sega Lake music, Defend Castle plays Sega Castle music.
+ *  - In Lake and Defend Castle modes, while playing & alive, if player HP < 30% of max HP
+ *    AND there are remaining enemies in the level, the intense version plays instead.
+ */
+namespace MusicRules
+{
+	/** Strictly below 30% HP triggers the intense track (when enemies remain). */
+	constexpr float IntenseHealthFraction = 0.30f;
+
+	/** Crossfade duration when transitioning between normal and intense tracks (seconds). */
+	constexpr float CrossfadeSeconds = 0.5f;
+
+	ANDROIDGAME2_API bool IsIntense(const FMusicStateInput& Input);
+	ANDROIDGAME2_API EMusicTrack SelectTrack(const FMusicStateInput& Input);
+	ANDROIDGAME2_API const TCHAR* AssetPath(EMusicTrack Track);
+
+	/** Clean, length-capped label for a custom music filename in Settings. */
+	ANDROIDGAME2_API FString FormatDisplayName(const FString& RawName, int32 MaxChars = 26);
+
+	/** Parse a standard RIFF/WAVE 16-bit PCM header (handles arbitrary extra chunks before `data`).
+	 *  TotalFileSize may be > BufferSize when only a header prefix was read from disk. */
+	ANDROIDGAME2_API bool ParseWavHeader(const uint8* Bytes, int64 BufferSize, FWavInfo& OutInfo, int64 TotalFileSize = -1);
+
+	/** Read WantBytes from a PCM byte buffer with seamless wrap-around at DataSize. */
+	ANDROIDGAME2_API void ReadLoopingPcm(const uint8* Data, int64 DataSize, int64& InOutCursor, int64 WantBytes, TArray<uint8>& OutBytes);
+}

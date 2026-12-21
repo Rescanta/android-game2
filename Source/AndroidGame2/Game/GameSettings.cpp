@@ -48,6 +48,22 @@ float FGameSettings::FarGrassDensityScale(EGrassQuality Quality)
 	}
 }
 
+void FGameSettings::SetCustomMusic(const FString& InPath, const FString& InName)
+{
+	CustomMusicPath = InPath.TrimStartAndEnd();
+	CustomMusicName = InName.TrimStartAndEnd();
+	if (CustomMusicPath.IsEmpty())
+	{
+		CustomMusicName.Reset();
+	}
+}
+
+void FGameSettings::ClearCustomMusic()
+{
+	CustomMusicPath.Reset();
+	CustomMusicName.Reset();
+}
+
 void FGameSettings::Clamp()
 {
 	SoundVolume = FMath::Clamp(SoundVolume, 0.f, 1.f);
@@ -85,6 +101,14 @@ void FGameSettings::Load()
 	{
 		Grass = EGrassQuality(GrassInt);
 	}
+	GConfig->GetString(Section, TEXT("CustomMusicPath"), CustomMusicPath, GGameUserSettingsIni);
+	GConfig->GetString(Section, TEXT("CustomMusicName"), CustomMusicName, GGameUserSettingsIni);
+	CustomMusicPath = CustomMusicPath.TrimStartAndEnd();
+	CustomMusicName = CustomMusicName.TrimStartAndEnd();
+	if (CustomMusicPath.IsEmpty())
+	{
+		CustomMusicName.Reset();
+	}
 	Clamp();
 }
 
@@ -101,5 +125,7 @@ void FGameSettings::Save() const
 	GConfig->SetFloat(Section, TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("bAutoFire"), bAutoFire, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Grass"), int32(Grass), GGameUserSettingsIni);
+	GConfig->SetString(Section, TEXT("CustomMusicPath"), *CustomMusicPath, GGameUserSettingsIni);
+	GConfig->SetString(Section, TEXT("CustomMusicName"), *CustomMusicName, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
