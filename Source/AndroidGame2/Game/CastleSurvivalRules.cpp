@@ -28,6 +28,16 @@ namespace CastleSurvivalRules
 		return SurvivalRules::Damage(Base, ScaleLevel(Wave));
 	}
 
+	float SwiftHealth(int32 Wave)
+	{
+		return WaveHealth(false, Wave) * SwiftHealthFactor;
+	}
+
+	float SwiftDamage(int32 Wave)
+	{
+		return WaveDamage(false, Wave) * SwiftDamageFactor;
+	}
+
 	bool ShouldStartNextWave(int32 CurrentWave, float PrepElapsed, float WaveElapsed, int32 Remaining)
 	{
 		if (CurrentWave <= 0)
@@ -62,7 +72,7 @@ namespace CastleSurvivalRules
 		return CastleLayout::GroundZ;
 	}
 
-	TArray<FCastleFlyerSpawn> RollWave(int32 Wave, FRandomStream& Rng)
+	TArray<FCastleFlyerSpawn> RollWave(int32 Wave, FRandomStream& Rng, bool bSwift)
 	{
 		const int32 Count = WaveCount(Wave);
 		TArray<FCastleFlyerSpawn> Out;
@@ -90,6 +100,11 @@ namespace CastleSurvivalRules
 		{
 			FCastleFlyerSpawn S;
 			S.bBigWings = Rng.FRand() < BigWingChance;
+			if (bSwift)
+			{
+				S.bBigWings = false; // weak fast swarm: all small wings
+				S.bSwift = true;
+			}
 
 			const float LaneBaseY = -SpanHalfY + (Lanes[i] + 0.5f) * LaneWidth;
 			const float LaneJitter = Rng.FRandRange(-LaneWidth * 0.45f, LaneWidth * 0.45f);

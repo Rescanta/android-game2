@@ -57,6 +57,8 @@ namespace
 	{
 		return FQuat(FVector::UpVector, FMath::DegreesToRadians(Degrees));
 	}
+	/** Rocks at least this big (scale, ~0.6 m across) get an invisible solid box; smaller ones are stepped over. */
+	constexpr float StoneColliderMinScale = 0.55f;
 }
 
 ALakeWorld::ALakeWorld()
@@ -623,6 +625,10 @@ void ALakeWorld::ClearGenerated()
 	Generated.Reset();
 	Batches.Reset();
 	CastleBoundary = nullptr;
+	BigStones.Reset();
+	CastleGateParts.Reset();
+	bCastleGateBroken = false;
+	FountainJets = nullptr;
 }
 
 void ALakeWorld::Build()
@@ -1228,8 +1234,9 @@ void ALakeWorld::BuildVegetation()
 		}
 	}
 
-	// Big (~1 m) stones (FLakeTerrain::BigStones), with collision like the other rocks: own random stream, so
-	// they don't move everything else around.
+	// Big (~1 m) stones (FLakeTerrain::BigStones): own random stream, so they don't move everything else around.
+	// Each is its own component (a hurt giant may pick it up and throw it: FGiantStoneThrow), solid by a box.
+	TArray<TPair<int32, FTransform>> BigStoneT;
 	if (RockT.Num() > 0)
 	{
 		FRandomStream StoneRng(Seed + 31);
@@ -1237,7 +1244,8 @@ void ALakeWorld::BuildVegetation()
 		{
 			const float Size = StoneRng.FRandRange(1.1f, 1.4f);
 			const FVector Scale(Size * StoneRng.FRandRange(0.9f, 1.15f), Size * StoneRng.FRandRange(0.9f, 1.1f), Size * StoneRng.FRandRange(0.85f, 1.f));
-			RockT[StoneRng.RandRange(0, RockT.Num() - 1)].Add(FTransform(YawQuat(StoneRng.FRandRange(0.f, 360.f)), GroundPoint(P, -0.06f * Size), Scale));
+			const int32 MeshIndex = StoneRng.RandRange(0, RockT.Num() - 1);
+			BigStoneT.Add({ MeshIndex, FTransform(YawQuat(StoneRng.FRandRange(0.f, 360.f)), GroundPoint(P, -0.06f * Size), Scale) });
 		}
 	}
 
@@ -1312,6 +1320,7 @@ void ALakeWorld::BuildVegetation()
 		Swap->RegisterComponent();
 		Generated.Add(Swap);
 		Swap->Init(ModelLayers, PictureLayers, MoveTemp(Trees));
+		Swap->SetNearMetres(FGameSettings::TreeNearMetres(FGameSettings::Get().Trees));
 		Swap->Update(GetPlayerSpawnTransform().GetLocation() + FVector(0, 0, 170.f), false, FVector::ForwardVector);
 		TreeSwap = Swap;
 	}
@@ -1382,11 +1391,47 @@ void ALakeWorld::BuildVegetation()
 				ShadowCasters.Add(FShadowCaster::MakeBlob(Local(T.GetLocation()), 0.5f * FMath::Max(Sc.X, Sc.Y), 0.f, 0.6f * Sc.Z, 0.55f));
 			}
 		}
+		for (const TPair<int32, FTransform>& Big : BigStoneT)
+		{
+			const FVector Sc = Big.Value.GetScale3D();
+			ShadowCasters.Add(FShadowCaster::MakeBlob(Local(Big.Value.GetLocation()), 0.5f * FMath::Max(Sc.X, Sc.Y), 0.f, 0.6f * Sc.Z, 0.55f));
+		}
 	}
 
 	for (int32 i = 0; i < Rocks.Num(); ++i)
 	{
 		Rocks[i]->AddInstances(RockT[i], false, true, false);
+		// The rock meshes' cooked hulls let the player walk through on the phone: every rock big enough to stand in
+		// the way also gets a plain invisible box (no cooking needed, like the hut's collision boxes).
+		for (const FTransform& T : RockT[i])
+		{
+			if (FMath::Max(T.GetScale3D().X, T.GetScale3D().Y) >= StoneColliderMinScale)
+			{
+				Generated.Add(MakeStoneCollider(this, Root, RockMeshes[i], T, false));
+			}
+		}
+	}
+	for (const TPair<int32, FTransform>& Big : BigStoneT)
+	{
+		UStaticMesh* Mesh = RockMeshes.IsValidIndex(Big.Key) ? RockMeshes[Big.Key].Get() : nullptr;
+		if (!Mesh)
+		{
+			continue;
+		}
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this, NAME_None, RF_Transient);
+		C->SetupAttachment(Root);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetStaticMesh(Mesh);
+		C->SetMaterial(0, MatRock);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision); // the box below is what's solid
+		C->SetWorldTransform(Big.Value);
+		C->SetCullDistance(160.f * M * 1.25f);
+		C->RegisterComponent();
+		Generated.Add(C);
+		UBoxComponent* Box = MakeStoneCollider(this, Root, Mesh, Big.Value, true);
+		Generated.Add(Box);
+		const FVector Sc = Big.Value.GetScale3D();
+		AddBigStone(C, Box, 0.5f * Mesh->GetBoundingBox().GetSize().GetMax() * FMath::Max(Sc.X, Sc.Y) * 0.85f);
 	}
 	UE_LOG(LogLakeWorld, Log, TEXT("Vegetation: %d separate trees (%d downloaded models, %d kinds), %d bushes"),
 		TrunkT.Num() + NiceCount, NiceCount, NiceT.Num(), BushT.Num());
@@ -1670,6 +1715,91 @@ void ALakeWorld::BuildGrassRing()
 		FarGrass ? FarGrass->GetVisibleCount() : 0, FGrassFarRules::Spec().ExpectedCount(), FGrassFarRules::RadiusM);
 }
 
+UBoxComponent* ALakeWorld::MakeStoneCollider(AActor* Owner, USceneComponent* Parent, UStaticMesh* Mesh, const FTransform& WorldT, bool bMovable)
+{
+	// The rock mesh's bounds, a little inside its rounded sides, turned and scaled like the rock.
+	const FBox Bounds = Mesh ? Mesh->GetBoundingBox() : FBox(FVector(-55.f, -55.f, -10.f), FVector(55.f, 55.f, 70.f));
+	const FVector Sc = WorldT.GetScale3D();
+	const FVector Extent = Bounds.GetExtent() * FVector(0.82f, 0.82f, 1.f) * Sc.GetAbs();
+	UBoxComponent* Box = NewObject<UBoxComponent>(Owner, NAME_None, RF_Transient);
+	Box->SetupAttachment(Parent);
+	Box->SetMobility(bMovable ? EComponentMobility::Movable : EComponentMobility::Static);
+	Box->SetBoxExtent(Extent, false);
+	Box->SetWorldLocationAndRotation(WorldT.TransformPosition(Bounds.GetCenter()), WorldT.GetRotation());
+	Box->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+	Box->SetHiddenInGame(true);
+	Box->SetCanEverAffectNavigation(false);
+	Box->RegisterComponent();
+	return Box;
+}
+
+int32 ALakeWorld::AddBigStone(UStaticMeshComponent* Mesh, UPrimitiveComponent* Collider, float RadiusCm)
+{
+	FBigStone S;
+	S.Mesh = Mesh;
+	S.Collider = Collider;
+	S.Location = Mesh ? Mesh->GetComponentLocation() : FVector::ZeroVector;
+	S.RadiusCm = FMath::Max(RadiusCm, 20.f);
+	return BigStones.Add(S);
+}
+
+float ALakeWorld::DistanceToBigStone(int32 Index, const FVector& Near) const
+{
+	if (!BigStones.IsValidIndex(Index) || BigStones[Index].bTaken || !BigStones[Index].Mesh.IsValid())
+	{
+		return -1.f;
+	}
+	const FBigStone& S = BigStones[Index];
+	return FMath::Max(0.f, FVector::Dist2D(S.Location, Near) - S.RadiusCm);
+}
+
+int32 ALakeWorld::FindFreeBigStone(const FVector& Near, float MaxDistCm, float* OutDistCm) const
+{
+	int32 Best = INDEX_NONE;
+	float BestDist = MaxDistCm;
+	for (int32 i = 0; i < BigStones.Num(); ++i)
+	{
+		const float D = DistanceToBigStone(i, Near);
+		if (D >= 0.f && D <= BestDist && FMath::Abs(BigStones[i].Location.Z - Near.Z) < 1500.f)
+		{
+			Best = i;
+			BestDist = D;
+		}
+	}
+	if (OutDistCm)
+	{
+		*OutDistCm = Best == INDEX_NONE ? -1.f : BestDist;
+	}
+	return Best;
+}
+
+bool ALakeWorld::TakeBigStone(int32 Index, UStaticMesh*& OutMesh, FTransform& OutTransform)
+{
+	if (DistanceToBigStone(Index, FVector::ZeroVector) < 0.f)
+	{
+		return false;
+	}
+	FBigStone& S = BigStones[Index];
+	S.bTaken = true;
+	UStaticMeshComponent* Mesh = S.Mesh.Get();
+	OutMesh = Mesh->GetStaticMesh();
+	OutTransform = Mesh->GetComponentTransform();
+	Mesh->SetVisibility(false);
+	if (UPrimitiveComponent* Box = S.Collider.Get())
+	{
+		Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	return true;
+}
+
+void ALakeWorld::ApplyTreeQuality()
+{
+	if (TreeSwap)
+	{
+		TreeSwap->SetNearMetres(FGameSettings::TreeNearMetres(FGameSettings::Get().Trees));
+	}
+}
+
 void ALakeWorld::ApplyGrassQuality()
 {
 	const EGrassQuality Q = FGameSettings::Get().Grass;
@@ -1848,6 +1978,10 @@ void ALakeWorld::BuildYard()
 			T.Add(FTransform(YawQuat(S.Y * 53.f), GroundPoint(XY, -0.12f), FVector(S.Z * 1.2f, S.Z, S.Z * 0.75f)));
 		}
 		Boulders->AddInstances(T, false, true, false);
+		for (const FTransform& BT : T)
+		{
+			Generated.Add(MakeStoneCollider(this, Root, RockMeshes.Last(), BT, false));
+		}
 	}
 }
 

@@ -187,8 +187,8 @@ bool FGameInfoTablesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("knife Lv0 DPS ~166.7"), FMath::IsNearlyEqual(SustainedDps(EWeapon::Knife, 0), 75.f / 0.45f, 0.05f));
 	// Shotgun: 6 * (16 * 9) / (5 * 0.85 + 2.2) = 864 / 6.45 = 133.95 DPS
 	TestTrue(TEXT("shotgun Lv0 DPS ~134.0"), FMath::IsNearlyEqual(SustainedDps(EWeapon::Shotgun, 0), 864.f / 6.45f, 0.05f));
-	// Blaster: 3 * (150 + 90) / (2 * 0.9 + 2.0) = 720 / 3.8 = 189.47 DPS
-	TestTrue(TEXT("blaster Lv0 DPS ~189.5"), FMath::IsNearlyEqual(SustainedDps(EWeapon::Blaster, 0), 720.f / 3.8f, 0.05f));
+	// Blaster (3x damage): 3 * (450 + 270) / (2 * 0.9 + 2.0) = 2160 / 3.8 = 568.42 DPS
+	TestTrue(TEXT("blaster Lv0 DPS ~568.4"), FMath::IsNearlyEqual(SustainedDps(EWeapon::Blaster, 0), 2160.f / 3.8f, 0.1f));
 	// Rocket: 8000 / 2.2 = 3636.36 DPS
 	TestTrue(TEXT("rocket Lv0 DPS ~3636.4"), FMath::IsNearlyEqual(SustainedDps(EWeapon::Rocket, 0), 8000.f / 2.2f, 0.5f));
 	return true;

@@ -1,5 +1,6 @@
 #include "Game/LakeShotDirector.h"
 #include "World/CastleLayout.h"
+#include "Game/CastleSurvivalRules.h"
 #include "World/ChickenHutRules.h"
 #include "World/ChickenHut.h"
 #include "World/ChickenHutWalk.h"
@@ -152,6 +153,13 @@ void ALakeShotDirector::Setup()
 		FShot MountainWave{ TEXT("60_castle_mountain_wave"), Look(Pt(30.f, 0.f, 4.2f), Pt(220.f, 0.f, 42.f)) };
 		MountainWave.Delay = 1.5f;
 		Shots.Add(MountainWave);
+		// Running water in the fountain (droplets pouring along the arcs) and the gate from outside (the day-4 giant's spot).
+		Shots.Add({ TEXT("61_castle_fountain"), Look(Pt(10.5f, 3.5f, 2.6f), Pt(4.f, 0.f, 2.6f)) });
+		Shots.Add({ TEXT("62_castle_gate_outside"), Look(Pt(-53.f, 5.f, 3.2f), Pt(-41.5f, 0.f, 2.6f)) });
+		FShot GateGiant{ TEXT("63_castle_gate_giant"), Look(Pt(-55.f, -9.f, 4.f), Pt(-43.f, 0.f, 3.f)) };
+		GateGiant.Special = 5;
+		GateGiant.Delay = 3.4f;
+		Shots.Add(GateGiant);
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
 		{
@@ -721,6 +729,12 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			Model->SetActorHiddenInGame(true);
 		}
 		return;
+	}
+	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); Shot.Special == 5 && GM)
+	{
+		// Defend Castle day 4, wave 4: the giant beats on the gate (seen from outside).
+		GM->StartNewGame(false);
+		GM->ForceCastleWaveForShots(CastleSurvivalRules::FirstWaveOfDay(CastleSurvivalRules::GiantDay) + CastleSurvivalRules::GiantArrivesWaveInDay - 1);
 	}
 	Camera->SetActorTransform(Shot.View);
 	PC->SetViewTarget(Camera);

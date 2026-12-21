@@ -254,7 +254,17 @@ public:
 	 * bInBigWings = true creates the big-winged variant (2x wings, ~20% more damage, more durable, improved multi-bone
 	 * wingbeat animation). Call before FinishSpawning, after SetKind(EEnemyKind::Flyer).
 	 */
-	void MakeCastleFlyer(bool bInBigWings, int32 Wave, float InApproachOffsetY = 0.f);
+	void MakeCastleFlyer(bool bInBigWings, int32 Wave, float InApproachOffsetY = 0.f, bool bSwift = false);
+	bool IsSwiftFlyer() const { return bSwiftFlyer; }
+	/** DEFEND CASTLE: the day-4 giant waits outside the Great Hall's back gate, roaring and clubbing it (FaceDir: at
+	 *  the gate); ReleaseFromGate (the gate gave way) roars louder and lets his brain go for the player. */
+	void HoldAtGate(const FVector& FaceDir);
+	void ReleaseFromGate();
+	bool IsHeldAtGate() const { return bAtGate; }
+	/** Giant: how many stones he has thrown / may throw (FGiantStoneThrow). */
+	const FGiantStoneThrow& GetStoneThrow() const { return StoneThrow; }
+	bool IsHoldingStone() const;
+	float GetFlySpeedFactor() const { return FlySpeedFactor; }
 	bool IsBigWings() const { return bBigWings; }
 	bool IsCastleFlyer() const { return bCastleFlyer; }
 	float GetWingScale() const { return WingScale; }
@@ -344,6 +354,11 @@ private:
 	void TickArcher(float DeltaSeconds, const FEnemySense& In);
 	void TickGiant(float DeltaSeconds, const FEnemySense& In);
 	void TickFlyer(float DeltaSeconds, const FEnemySense& In);
+	/** Giant: the stone throw (FGiantStoneThrow) while it runs; false = not busy, fight as usual. */
+	bool TickGiantStone(float DeltaSeconds, const FEnemySense& In);
+	void TickGiantAtGate(float DeltaSeconds);
+	/** Let go of the held stone: thrown at Target (bThrow) or just dropped (killed while holding it). */
+	void ReleaseHeldStone(bool bThrow);
 	void ThrowSpear();
 	void ShootArrow();
 	float GroundBelowZ() const;
@@ -380,6 +395,9 @@ private:
 	EEnemyVariant Variant = EEnemyVariant::Normal;
 	/** Walk / run speed x this (runners are faster, brutes slower). */
 	float SpeedFactor = 1.f;
+	/** Castle SWIFT wave: flies this much faster (cruise, approach and dive). */
+	float FlySpeedFactor = 1.f;
+	bool bSwiftFlyer = false;
 	TWeakObjectPtr<AEnemyBase> Passenger;
 	/** Holds the passenger under it; lets it go (thrown towards the target) once close. */
 	void UpdatePassenger(const FEnemySense& In);
@@ -389,8 +407,15 @@ private:
 	/** Giant: seconds into a jump over a stone (< 0 = not jumping), and the wait before the next one. */
 	float JumpTime = -1.f;
 	float JumpCooldown = 0.f;
-	/** Big stones on the map (world cm), cached for the giant's jumps. */
-	TArray<FVector2D> StonesCm;
+	/** Giant: picking up and hurling big stones once below half health. */
+	FGiantStoneThrow StoneThrow;
+	int32 StoneTarget = INDEX_NONE;
+	float StoneSeekTimer = 0.f;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> HeldStone;
+	/** DEFEND CASTLE gate giant. */
+	bool bAtGate = false;
+	FVector GateFaceDir = FVector::ForwardVector;
+	float GateRoarTimer = 0.f;
 	float FootLift[2] = { 0.f, 0.f };
 
 	// Skinned model.

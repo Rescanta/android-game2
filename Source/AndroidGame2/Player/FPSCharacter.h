@@ -123,6 +123,8 @@ public:
 	/** Ammo state of the weapon in hand. */
 	const FRifleState& GetRifle() const { return Arsenal.State(); }
 	const FArsenal& GetArsenal() const { return Arsenal; }
+	/** The blaster's heat (HUD bar) and smoke (can't fire while it smokes). */
+	const FBlasterHeat& GetBlasterHeat() const { return BlasterHeat; }
 	/** 0..1, fades after being hit (HUD red flash). */
 	float GetHurtFlash() const { return HurtFlash; }
 	/** 0..1, fades after a shot hits an enemy (HUD hit marker). */
@@ -219,6 +221,11 @@ private:
 
 	FArsenal Arsenal;
 	FStamina Stamina;
+	FBlasterHeat BlasterHeat;
+	/** Grey puffs rising from the blaster's muzzle while it smokes (world space). */
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> SmokePuffs;
+	float SmokeClock = 0.f;
+	void UpdateBlasterSmoke(float DeltaSeconds);
 	bool bRedBolts = false;
 	float ImpactTime = 0.f;
 	/** Shock bolts: end points in world space (they start at the muzzle); re-jagged every frame while shown. */

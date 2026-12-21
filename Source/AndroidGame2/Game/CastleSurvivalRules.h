@@ -5,20 +5,67 @@
 #include "Player/Weapons.h"
 
 /**
- * Pure-C++ gameplay rules for CASTLE SURVIVAL (no engine objects, unit tested):
+ * Pure-C++ gameplay rules for DEFEND CASTLE (shown as "Defend Castle"; the code keeps the old CastleSurvival name;
+ * no engine objects, unit tested):
  *  - Only flying creatures approach over the North 3D mountains, spread randomly from left to right.
- *  - Wave sizes: 3, 5, 6, 7, 8, and then always 8.
- *  - Prep time: 45 s before wave 1; subsequent waves spawn immediately on clear, or after 40 s if <= 3 enemies remain.
+ *  - 9 DAYS of 6 waves (54 waves): every day starts with the same 45 s calm before its first wave; the last wave of a
+ *    day must be cleared before the day ends. Wave sizes (counted over the whole game): 3, 5, 6, 7, 8, and then 8.
+ *  - Inside a day: the next wave comes at once on clear, or after 40 s if <= 3 enemies remain.
  *  - Once waves are 8 (wave 5 base, scaling from wave 6 onward): +10% HP and +1% damage (min +1) each wave.
  *  - Two flyer sizes mixed randomly: small-winged (weaker/less durable) and big-winged (2x wings, ~20% more damage,
  *    stronger/more durable, improved multi-bone wingbeat animation).
- *  - All 14 weapons laid out on the courtyard floor (each pickup grants full level-0 ammo); no shop.
+ *  - SWIFT wave: each day one random wave of its first 4 has only weak fast flyers (half the small-winged health and
+ *    damage, 1.5x speed).
+ *  - Day 4: a giant comes to the Great Hall's back gate when its 4th wave starts, beats on the gate and roars; in its
+ *    6th wave, once the first flyer of that wave is down, he breaks the gate with a louder roar and attacks.
+ *  - All 14 weapons laid out on the courtyard floor (each pickup grants full level-0 ammo). The SHOP opens after
+ *    day 3 and after day 5. Clearing day 9 = VICTORY.
  *  - Two separate records: BestCastleKills (player kills only) and BestCastleWave.
  */
 namespace CastleSurvivalRules
 {
-	/** Seconds of preparation before Wave 1 arrives (pick up weapons, take position). */
+	/** Seconds of calm before the first wave of every day (pick up weapons, take position). */
 	constexpr float FirstWaveDelay = 45.f;
+	constexpr float DayPrepSeconds = FirstWaveDelay;
+	constexpr int32 WavesPerDay = 6;
+	constexpr int32 Days = 9;
+	constexpr int32 TotalWaves = WavesPerDay * Days; // 54
+
+	/** Day (1..9) of a wave (1..54), and its place inside that day (1..6). */
+	inline int32 DayOfWave(int32 Wave) { return (FMath::Max(1, Wave) - 1) / WavesPerDay + 1; }
+	inline int32 WaveInDay(int32 Wave) { return (FMath::Max(1, Wave) - 1) % WavesPerDay + 1; }
+	/** The first wave (1, 7, 13...) of a day. */
+	inline int32 FirstWaveOfDay(int32 Day) { return (FMath::Max(1, Day) - 1) * WavesPerDay + 1; }
+	/** The shop opens once this day is cleared (after day 3 and after day 5). */
+	inline bool ShopAfterDay(int32 Day) { return Day == 3 || Day == 5; }
+	/** The day clearing which wins the game. */
+	inline bool IsLastDay(int32 Day) { return Day >= Days; }
+
+	/** SWIFT wave: each day one random wave (1..4 of that day) has only weak, fast flyers. */
+	constexpr int32 SwiftWaveMaxInDay = 4;
+	constexpr float SwiftHealthFactor = 0.5f;  // of a small-winged flyer's health at that wave
+	constexpr float SwiftDamageFactor = 0.5f;  // of a small-winged flyer's damage at that wave
+	constexpr float SwiftSpeedFactor = 1.5f;
+	/** Which wave of the day (1..4) is swift, from a random number 0..1. */
+	inline int32 RollSwiftWaveInDay(float Random01) { return FMath::Clamp(1 + int32(Random01 * SwiftWaveMaxInDay), 1, SwiftWaveMaxInDay); }
+
+	/** The gate giant: on this day, at the gate when this wave of the day starts, breaking in during this one. */
+	constexpr int32 GiantDay = 4;
+	constexpr int32 GiantArrivesWaveInDay = 4;
+	constexpr int32 GiantBreaksWaveInDay = 6;
+	/** 4.2 m tall: fits under the Great Hall's 4.4 m gate arch and its ceiling beams. */
+	constexpr float GiantHeightMetres = 4.2f;
+	/** Seconds between his blows on the gate. */
+	constexpr float GiantGateBlowSeconds = 2.4f;
+	inline bool GiantArrives(int32 Wave) { return DayOfWave(Wave) == GiantDay && WaveInDay(Wave) == GiantArrivesWaveInDay; }
+	/** The gate gives way: day 4's 6th wave, as soon as one of its flyers is down (Remaining = its living + still to
+	 *  come flyers, WaveSize = how many it brought). */
+	inline bool GiantBreaksIn(int32 Wave, int32 RemainingFlyers, int32 WaveSize)
+	{
+		return DayOfWave(Wave) == GiantDay && WaveInDay(Wave) == GiantBreaksWaveInDay && RemainingFlyers <= WaveSize - 1;
+	}
+	/** Just outside the gate (metres, castle frame), facing it (+X). */
+	inline FVector2D GiantGateSpotXY() { return FVector2D(-44.6f, 0.f); }
 	/** If a wave is not cleared within this many seconds AND <= EarlyNextWaveMaxRemaining remain, start next wave. */
 	constexpr float EarlyNextWaveSeconds = 40.f;
 	constexpr int32 EarlyNextWaveMaxRemaining = 3;
@@ -62,8 +109,14 @@ namespace CastleSurvivalRules
 	 * True when the next wave should start right now:
 	 *  - CurrentWave == 0: after FirstWaveDelay (45 s).
 	 *  - CurrentWave >= 1: immediately when Remaining == 0, OR when WaveElapsed >= 40 s and Remaining <= 3.
+	 * (The last wave of a day never hands over early: see DayCleared.)
 	 */
 	ANDROIDGAME2_API bool ShouldStartNextWave(int32 CurrentWave, float PrepElapsed, float WaveElapsed, int32 Remaining);
+	/** The current day is over: its 6th wave has come and every enemy (the gate giant too) is dead. */
+	inline bool DayCleared(int32 CurrentWave, int32 RemainingEnemies)
+	{
+		return CurrentWave >= 1 && WaveInDay(CurrentWave) == WavesPerDay && RemainingEnemies <= 0;
+	}
 
 	/**
 	 * Minimum flight floor Z (metres) as a function of North coordinate X (metres):
@@ -80,10 +133,16 @@ namespace CastleSurvivalRules
 		float FlyHeightM = 9.f;
 		bool bClimbsBack = true;
 		float ApproachOffsetY = 0.f;             // lateral lane bias while crossing the valley (metres)
+		bool bSwift = false;                     // SWIFT wave: half health / damage, 1.5x speed (small wings)
 	};
 
-	/** Generates a full wave of flyers spread randomly left-to-right across the North mountain range. */
-	ANDROIDGAME2_API TArray<FCastleFlyerSpawn> RollWave(int32 Wave, FRandomStream& Rng);
+	/** Health / damage of a SWIFT-wave flyer at Wave. */
+	ANDROIDGAME2_API float SwiftHealth(int32 Wave);
+	ANDROIDGAME2_API float SwiftDamage(int32 Wave);
+
+	/** Generates a full wave of flyers spread randomly left-to-right across the North mountain range (bSwift: all
+	 *  of them weak and fast, small-winged). */
+	ANDROIDGAME2_API TArray<FCastleFlyerSpawn> RollWave(int32 Wave, FRandomStream& Rng, bool bSwift = false);
 
 	/** One weapon lying on the castle courtyard floor. */
 	struct ANDROIDGAME2_API FWeaponPedestal

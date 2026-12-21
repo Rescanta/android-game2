@@ -131,19 +131,19 @@ bool FAmmoTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShopTest, "AndroidGame2.Game.Shop", DayTestFlags)
 bool FShopTest::RunTest(const FString& Parameters)
 {
-	TestEqual(TEXT("First upgrade 400"), Shop::UpgradeCost(0), 400);
-	TestEqual(TEXT("Then 440"), Shop::UpgradeCost(1), 440);
-	TestEqual(TEXT("Then 484"), Shop::UpgradeCost(2), 484);
+	TestEqual(TEXT("First upgrade 800"), Shop::UpgradeCost(0), 800);
+	TestEqual(TEXT("Then 880"), Shop::UpgradeCost(1), 880);
+	TestEqual(TEXT("Then 968"), Shop::UpgradeCost(2), 968);
 
 	FArsenal A;
-	int32 Money = 1000;
+	int32 Money = 2000;
 	const float Base = FWeaponSpec::Get(EWeapon::Pistol).Damage;
 	TestTrue(TEXT("Upgrade pistol damage"), Shop::Upgrade(A, 0, EUpgrade::Damage, Money) == Shop::EResult::Ok);
-	TestEqual(TEXT("Paid 400"), Money, 600);
+	TestEqual(TEXT("Paid 800"), Money, 1200);
 	A.SelectSlot(0);
 	TestTrue(TEXT("Damage +10%"), FMath::IsNearlyEqual(A.Damage(), Base * 1.1f, 0.01f));
 	Shop::Upgrade(A, 0, EUpgrade::Damage, Money);
-	TestEqual(TEXT("Second level cost 440"), Money, 160);
+	TestEqual(TEXT("Second level cost 880"), Money, 320);
 	TestTrue(TEXT("+10% of the current value again"), FMath::IsNearlyEqual(A.Damage(), Base * 1.21f, 0.01f));
 
 	// Fire rate stops at level 5; damage and max ammo go on.
@@ -181,9 +181,10 @@ bool FShopTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Hand moved to the knife"), A.GetCurrent() == EWeapon::Knife);
 	TestTrue(TEXT("Selling reset the pistol's upgrades"), A.GetUpgrades(EWeapon::Pistol).IsZero());
 
-	// Buying: the pistol 4000, every other weapon 12000, into a free slot.
+	// Buying: the pistol 4000, the laser 40000, every other weapon 12000, into a free slot.
+	TestEqual(TEXT("Laser 40000"), Shop::BuyPrice(EWeapon::Laser), 40000);
 	for (const EWeapon W : { EWeapon::Shock, EWeapon::Shotgun, EWeapon::Knife, EWeapon::Blaster, EWeapon::WallGun, EWeapon::C4, EWeapon::Grenade,
-		EWeapon::LongGrenade, EWeapon::Rocket, EWeapon::Dynamite, EWeapon::Sniper, EWeapon::Laser, EWeapon::MachineGun })
+		EWeapon::LongGrenade, EWeapon::Rocket, EWeapon::Dynamite, EWeapon::Sniper, EWeapon::MachineGun })
 	{
 		TestEqual(TEXT("Weapons cost 12000"), Shop::BuyPrice(W), 12000);
 		TestTrue(TEXT("... and are in the shop"), Shop::BuyList().Contains(W));

@@ -57,7 +57,7 @@ public:
 	void StartSurvival2();
 	/** TEST (main menu): plain square arena with ONLY the chosen enemies and counts. */
 	void StartTest(const TestRules::FTestConfig& Config);
-	/** CASTLE SURVIVAL (main menu): 3D hilltop castle courtyard overlooking an alpine valley (no enemies for now). */
+	/** DEFEND CASTLE (main menu): 3D hilltop castle, 9 days of flyer waves (CastleSurvivalRules). */
 	void StartCastleSurvival();
 	/** SURVIVAL MULTIPLAYER, HOST: the map reloads as a listen server ("?listen?Survival?Multi"); the game starts once
 	 *  player 2 has joined. */
@@ -85,9 +85,26 @@ public:
 	int32 GetSurvivalBest() const { return SurvivalBest; }
 	/** Most spear enemies killed in one Survival 2 run (kept with the saves). */
 	int32 GetSurvival2Best() const { return Survival2Best; }
-	/** Castle Survival: current wave (0 during the initial 45 s prep), prep seconds left, and the two separate records. */
+	/** Defend Castle: current wave (1..54, the last one started; 0 before the first), the day (1..9), seconds of the
+	 *  day's opening calm left (0 once its first wave came), and the two separate records. */
 	int32 GetCastleWave() const { return CastleWave; }
-	float GetCastlePrepLeft() const { return bCastle && CastleWave == 0 ? FMath::Max(0.f, CastleSurvivalRules::FirstWaveDelay - CastlePrepElapsed) : 0.f; }
+	int32 GetCastleDay() const { return CastleDay; }
+	/** The wave of the current day (1..6), 0 during the day's opening calm. */
+	int32 GetCastleWaveInDay() const { return bCastlePrep || CastleWave <= 0 ? 0 : CastleSurvivalRules::WaveInDay(CastleWave); }
+	bool IsCastlePrep() const { return bCastle && bCastlePrep; }
+	float GetCastlePrepLeft() const { return bCastle && bCastlePrep ? FMath::Max(0.f, CastleSurvivalRules::DayPrepSeconds - CastlePrepElapsed) : 0.f; }
+	/** The wave being fought is a SWIFT one (weak, fast flyers). */
+	bool IsCastleSwiftWave() const { return bCastle && !bCastlePrep && CastleWave > 0 && CastleSurvivalRules::WaveInDay(CastleWave) == CastleSwiftWaveInDay; }
+	int32 GetCastleSwiftWaveInDay() const { return CastleSwiftWaveInDay; }
+	/** Day 9 cleared: VICTORY (the end screen shows the kills). */
+	bool IsCastleVictory() const { return bCastleVictory; }
+	/** The day-4 giant: still beating on the gate / broken in. */
+	class AEnemyCreature* GetCastleGiant() const { return CastleGiant.Get(); }
+	/** Shop: the castle minimap (Shop::CastleMapPrice), kept for the rest of the game. */
+	bool HasCastleMap() const { return bCastleMap; }
+	Shop::EResult BuyCastleMap();
+	/** Shop: HEAL (Shop::HealPrice: 40% of the max health), in every mode. */
+	Shop::EResult BuyHeal();
 	int32 GetCastleBestKills() const { return CastleBestKills; }
 	int32 GetCastleBestWave() const { return CastleBestWave; }
 	bool IsNewCastleKillsRecord() const { return bNewCastleKillsRecord; }
@@ -107,7 +124,7 @@ public:
 
 	ELakeMatchState GetMatchState() const { return MatchState; }
 	int32 GetKills() const { return Kills; }
-	/** Euros earned this game (Rewards::EurosPerKill per creature), minus what was spent in the shop. */
+	/** Euros earned this game (Rewards::Payout per creature), minus what was spent in the shop. */
 	int32 GetEuros() const { return Euros; }
 	int32& GetEurosMutable() { return Euros; }
 	/** The score: euros earned by killing this game (spending never lowers it). */
@@ -215,6 +232,12 @@ private:
 	void SpawnCastlePickups();
 	void SpawnCastleAllies();
 	void StartCastleWave(int32 Wave);
+	/** A day's opening calm (DayPrepSeconds), then its 6 waves (also NEXT DAY after the shop, and the skip code). */
+	void StartCastleDay(int32 Day);
+	/** The day's last wave is all dead: the shop (after day 3 / 5), VICTORY (day 9) or straight on to the next day. */
+	void EndCastleDay();
+	/** Day 4: the giant at the Great Hall's back gate (CastleSurvivalRules::GiantGateSpotXY). */
+	void SpawnCastleGiant();
 	class AEnemyCreature* SpawnCastleFlyer(const CastleSurvivalRules::FCastleFlyerSpawn& Spec, int32 Wave);
 	void TickCastle(float DeltaSeconds);
 	void OfferCastleRecords();
@@ -257,6 +280,13 @@ private:
 	bool bNewCastleKillsRecord = false;
 	bool bNewCastleWaveRecord = false;
 	float CastlePrepElapsed = 0.f;
+	int32 CastleDay = 1;
+	bool bCastlePrep = true;
+	int32 CastleSwiftWaveInDay = 1;
+	int32 CastleWaveSize = 0;
+	bool bCastleVictory = false;
+	bool bCastleMap = false;
+	TWeakObjectPtr<class AEnemyCreature> CastleGiant;
 	float CastleWaveElapsed = 0.f;
 	TArray<CastleSurvivalRules::FCastleFlyerSpawn> CastleSpawnQueue;
 	float CastleSpawnDelay = 0.f;

@@ -45,7 +45,7 @@ bool FLaserGunTest::RunTest(const FString& Parameters)
 	const FWeaponSpec& Laser = FWeaponSpec::Get(EWeapon::Laser);
 	TestEqual(TEXT("laser gun: 240 damage"), Laser.Damage, 240.f);
 	TestTrue(TEXT("laser gun: a gun that aims, hitscan, no blast"), !Laser.IsMelee() && Laser.CanAim() && !Laser.IsProjectile() && Laser.BlastRadiusCm == 0.f);
-	TestTrue(TEXT("laser gun: in the shop for 12000"), Shop::BuyList().Contains(EWeapon::Laser) && Shop::BuyPrice(EWeapon::Laser) == 12000);
+	TestTrue(TEXT("laser gun: in the shop for 40000"), Shop::BuyList().Contains(EWeapon::Laser) && Shop::BuyPrice(EWeapon::Laser) == 40000);
 	TestTrue(TEXT("beam: full at once, gone after its life"), ShotFx::LaserBeamThickness(0.f) > 0.f && ShotFx::LaserBeamThickness(ShotFx::LaserBeamLife) == 0.f);
 	// Sounds: the laser has the pistol's old cartoon "pew", the pistol a serious, longer, punchier report.
 	const TArray<int16> Pew = SoundSynth::GunShot(EWeapon::Laser);

@@ -127,6 +127,39 @@ public:
 	/** Applies FGameSettings::Get().Grass to the 3D/2D grass patches immediately (SETTINGS -> GRASS). */
 	void ApplyGrassQuality();
 
+	/** Applies FGameSettings::Get().Trees to the downloaded trees (3D model distance). */
+	void ApplyTreeQuality();
+
+	/**
+	 * The big (~1 m) stones a hurt giant can pick up and throw (FGiantStoneThrow): the map's FLakeTerrain::BigStones
+	 * plus stones that were thrown and now lie where they landed. Each has an invisible box collider (as do all the
+	 * bigger rocks: their mesh hulls didn't stop the player on the phone).
+	 */
+	struct FBigStone
+	{
+		TWeakObjectPtr<UStaticMeshComponent> Mesh;
+		TWeakObjectPtr<UPrimitiveComponent> Collider;
+		FVector Location = FVector::ZeroVector; // world cm (its base)
+		float RadiusCm = 60.f;
+		bool bTaken = false;
+	};
+	const TArray<FBigStone>& GetBigStones() const { return BigStones; }
+	/** Nearest big stone not yet taken within MaxDistCm (to its edge, 2D) of Near; INDEX_NONE if none. */
+	int32 FindFreeBigStone(const FVector& Near, float MaxDistCm, float* OutDistCm = nullptr) const;
+	/** Distance (2D, to the edge) from Near to that stone; < 0 if it is gone. */
+	float DistanceToBigStone(int32 Index, const FVector& Near) const;
+	/** Picked up: hidden and no longer solid. Returns false if someone took it first. */
+	bool TakeBigStone(int32 Index, UStaticMesh*& OutMesh, FTransform& OutTransform);
+	/** A thrown stone has landed: it can be picked up again. */
+	int32 AddBigStone(UStaticMeshComponent* Mesh, UPrimitiveComponent* Collider, float RadiusCm);
+	UMaterialInterface* GetRockMaterial() const { return MatRock; }
+	/** An invisible solid box round a rock mesh instance (world transform); Owner = whose component it is. */
+	static class UBoxComponent* MakeStoneCollider(AActor* Owner, USceneComponent* Parent, UStaticMesh* Mesh, const FTransform& WorldT, bool bMovable);
+
+	/** DEFEND CASTLE: the Great Hall's back gate is smashed open by the day-4 giant (hidden, no longer solid). */
+	void BreakCastleGate();
+	bool IsCastleGateBroken() const { return bCastleGateBroken; }
+
 	/** Around-the-lake resolution of the fog sheets round the map (columns). */
 	UPROPERTY(EditAnywhere, Category = "Lake", meta = (ClampMin = "64"))
 	int32 ForestColumns = 960;
@@ -297,6 +330,12 @@ private:
 	float ArenaVisible = -1.f;
 	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> Fires;
 	UPROPERTY(Transient) TObjectPtr<class AChickenHut> ChickenHut;
+	TArray<FBigStone> BigStones;
+	/** DEFEND CASTLE: the back gate's oak doors + iron bars (own components so they can be smashed). */
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> CastleGateParts;
+	bool bCastleGateBroken = false;
+	/** The castle fountain's running water (droplets along the jets, moved every frame). */
+	UPROPERTY(Transient) TObjectPtr<class UFountainJetsComponent> FountainJets;
 	UPROPERTY(VisibleAnywhere, Category = "Lake") TObjectPtr<class UPostProcessComponent> PostProcess;
 	int32 CurrentStage = INDEX_NONE;
 	bool bNight = false;

@@ -419,6 +419,7 @@ float AEnemyBase::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent
 	bLastHitByPlayer = Cast<APlayerController>(EventInstigator) != nullptr
 		|| Cast<AFPSCharacter>(DamageCauser) != nullptr
 		|| (DamageCauser && Cast<AFPSCharacter>(DamageCauser->GetInstigator()) != nullptr);
+	bHurtByPlayer |= bLastHitByPlayer;
 	float Amount = DamageAmount;
 	bool bHeadshot = false;
 	if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))

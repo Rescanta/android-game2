@@ -1,0 +1,248 @@
+// Defend Castle days, swift wave, the day-4 gate giant; money (kill / assist), shop heal / map / prices; blaster
+// heat; graphics quality settings; giant stone throws and run speed; fountain droplets.
+#include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "Enemy/EnemyBrains.h"
+#include "Game/CastleSurvivalRules.h"
+#include "Game/GameSettings.h"
+#include "Game/Rewards.h"
+#include "Game/Shop.h"
+#include "Player/FPSCharacter.h"
+#include "Player/Stamina.h"
+#include "Player/Weapons.h"
+#include "World/FountainJets.h"
+
+namespace
+{
+	constexpr EAutomationTestFlags DefendFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDefendCastleDaysTest, "AndroidGame2.Castle.Days", DefendFlags)
+bool FDefendCastleDaysTest::RunTest(const FString& Parameters)
+{
+	using namespace CastleSurvivalRules;
+	TestEqual(TEXT("9 days of 6 waves = 54"), TotalWaves, 54);
+	TestEqual(TEXT("wave 1 = day 1"), DayOfWave(1), 1);
+	TestEqual(TEXT("wave 6 = day 1"), DayOfWave(6), 1);
+	TestEqual(TEXT("wave 7 = day 2, its 1st"), DayOfWave(7) * 10 + WaveInDay(7), 21);
+	TestEqual(TEXT("wave 54 = day 9, its 6th"), DayOfWave(54) * 10 + WaveInDay(54), 96);
+	TestEqual(TEXT("day 4 starts at wave 19"), FirstWaveOfDay(4), 19);
+	TestEqual(TEXT("each day starts with the same calm as day 1"), DayPrepSeconds, FirstWaveDelay);
+	// Waves keep their sizes over the whole game (3, 5, 6, 7, 8, 8...), counted across days.
+	TestEqual(TEXT("wave 1: 3"), WaveCount(1), 3);
+	TestEqual(TEXT("wave 7 (day 2): 8"), WaveCount(7), 8);
+	TestEqual(TEXT("wave 54: 8"), WaveCount(54), 8);
+	// Shop after day 3 and again after day 5; day 9 = the last one (victory).
+	for (int32 D = 1; D <= Days; ++D)
+	{
+		TestEqual(*FString::Printf(TEXT("shop after day %d"), D), ShopAfterDay(D), D == 3 || D == 5);
+	}
+	TestTrue(TEXT("day 9 is the last"), IsLastDay(9) && !IsLastDay(8));
+	// The day ends only after its 6th wave, when everything is dead.
+	TestFalse(TEXT("5th wave dead: day not over"), DayCleared(5, 0));
+	TestFalse(TEXT("6th wave, 1 left: not over"), DayCleared(6, 1));
+	TestTrue(TEXT("6th wave all dead: day over"), DayCleared(6, 0));
+	TestTrue(TEXT("day 2 too"), DayCleared(12, 0));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDefendCastleSwiftTest, "AndroidGame2.Castle.SwiftWave", DefendFlags)
+bool FDefendCastleSwiftTest::RunTest(const FString& Parameters)
+{
+	using namespace CastleSurvivalRules;
+	// One of the first 4 waves of every day.
+	TestEqual(TEXT("roll 0 -> wave 1"), RollSwiftWaveInDay(0.f), 1);
+	TestEqual(TEXT("roll 0.99 -> wave 4"), RollSwiftWaveInDay(0.999f), 4);
+	TestEqual(TEXT("roll 1 stays 4"), RollSwiftWaveInDay(1.f), 4);
+	for (const int32 W : { 2, 9, 30 })
+	{
+		TestNearlyEqual(TEXT("half a small flyer's health"), SwiftHealth(W), WaveHealth(false, W) * 0.5f, 0.01f);
+		TestNearlyEqual(TEXT("half its damage"), SwiftDamage(W), WaveDamage(false, W) * 0.5f, 0.01f);
+	}
+	TestEqual(TEXT("50% faster"), SwiftSpeedFactor, 1.5f);
+	FRandomStream Rng(7);
+	const TArray<FCastleFlyerSpawn> Swift = RollWave(9, Rng, true);
+	TestEqual(TEXT("same count as a normal wave"), Swift.Num(), WaveCount(9));
+	bool bAll = true;
+	for (const FCastleFlyerSpawn& S : Swift)
+	{
+		bAll &= S.bSwift && !S.bBigWings;
+	}
+	TestTrue(TEXT("all small-winged and swift"), bAll);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDefendCastleGiantTest, "AndroidGame2.Castle.GateGiant", DefendFlags)
+bool FDefendCastleGiantTest::RunTest(const FString& Parameters)
+{
+	using namespace CastleSurvivalRules;
+	TestTrue(TEXT("arrives at day 4's wave 4"), GiantArrives(FirstWaveOfDay(4) + 3));
+	TestFalse(TEXT("not on day 5"), GiantArrives(FirstWaveOfDay(5) + 3));
+	TestFalse(TEXT("not on day 4's wave 3"), GiantArrives(FirstWaveOfDay(4) + 2));
+	const int32 W6 = FirstWaveOfDay(4) + 5;
+	TestFalse(TEXT("wave 6, all 8 still alive: still at the gate"), GiantBreaksIn(W6, 8, 8));
+	TestTrue(TEXT("wave 6, 7 of 8 left: breaks in"), GiantBreaksIn(W6, 7, 8));
+	TestFalse(TEXT("wave 5 never"), GiantBreaksIn(W6 - 1, 0, 8));
+	TestTrue(TEXT("fits through the 4.4 m gate"), GiantHeightMetres < 4.4f);
+	// Giants run as fast as the player's RUN.
+	TestEqual(TEXT("giant run = player run"), FGiantBrain::RunSpeed, AFPSCharacter::WalkSpeed * FStamina::RunSpeedFactor);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGiantStoneThrowTest, "AndroidGame2.Enemy.GiantStoneThrow", DefendFlags)
+bool FGiantStoneThrowTest::RunTest(const FString& Parameters)
+{
+	FGiantStoneThrow T;
+	TestEqual(TEXT("roll 0 -> 1 throw"), FGiantStoneThrow::RollAllowed(0.f), 1);
+	TestEqual(TEXT("roll 0.5 -> 2 throws"), FGiantStoneThrow::RollAllowed(0.5f), 2);
+	TestEqual(TEXT("roll 1 -> 3 throws"), FGiantStoneThrow::RollAllowed(1.f), 3);
+	T.Allowed = 2;
+	TestFalse(TEXT("healthy: no"), T.WantsToStart(0.6f, 200.f, 2000.f, true));
+	TestFalse(TEXT("no stone near: no"), T.WantsToStart(0.4f, 700.f, 2000.f, true));
+	TestFalse(TEXT("no stone at all: no"), T.WantsToStart(0.4f, -1.f, 2000.f, true));
+	TestFalse(TEXT("player in club reach: no"), T.WantsToStart(0.4f, 200.f, 300.f, true));
+	TestTrue(TEXT("hurt, a stone within 5 m: yes"), T.WantsToStart(0.4f, 450.f, 2000.f, true));
+
+	int32 Released = 0;
+	for (int32 Throw = 0; Throw < 5; ++Throw)
+	{
+		if (!T.WantsToStart(0.3f, 100.f, 2000.f, true))
+		{
+			break;
+		}
+		T.Start();
+		TestTrue(TEXT("walks to the stone"), T.Update(0.1f, 300.f, 150.f, true).bMoveToStone);
+		TestTrue(TEXT("picks it up there"), T.Update(0.1f, 100.f, 150.f, true).bPickUp);
+		for (int32 i = 0; i < 100 && T.IsBusy(); ++i)
+		{
+			Released += T.Update(0.05f, 100.f, 150.f, true).bRelease ? 1 : 0;
+		}
+	}
+	TestEqual(TEXT("never more throws than rolled"), Released, 2);
+	TestFalse(TEXT("no throws left"), T.HasThrowsLeft());
+
+	// The stone lands on its target under gravity.
+	const FVector From(0, 0, 500), Target(3000, 1000, 100);
+	float Secs = 0.f;
+	const FVector V = FGiantStoneThrow::LaunchVelocity(From, Target, Secs);
+	const FVector Land = From + V * Secs + FVector(0, 0, -0.5f * 980.f * Secs * Secs);
+	TestTrue(TEXT("lands on target"), FVector::Dist(Land, Target) < 1.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoneyShopRulesTest, "AndroidGame2.Game.MoneyAndHeal", DefendFlags)
+bool FMoneyShopRulesTest::RunTest(const FString& Parameters)
+{
+	// 100 EUR x enemy health / the first wave's small-winged flyer (200 HP); an assist pays 50 less.
+	TestEqual(TEXT("reference flyer 100"), Rewards::EurosForKill(CastleSurvivalRules::SmallBaseHealth), 100);
+	TestEqual(TEXT("80 HP spear creature 40"), Rewards::EurosForKill(80.f), 40);
+	TestEqual(TEXT("giant 20x = 800"), Rewards::EurosForKill(1600.f), 800);
+	TestEqual(TEXT("assist on a giant 750"), Rewards::Payout(1600.f, false, true), 750);
+	TestEqual(TEXT("ally kill never touched: 0"), Rewards::Payout(1600.f, false, false), 0);
+
+	// Heal: 40% of max health for 1500.
+	float Health = 100.f;
+	int32 Money = 2000;
+	TestTrue(TEXT("heal bought"), Shop::BuyHeal(Health, 240.f, Money) == Shop::EResult::Ok);
+	TestNearlyEqual(TEXT("+96 (40% of 240)"), Health, 196.f, 0.01f);
+	TestEqual(TEXT("paid 1500"), Money, 500);
+	TestTrue(TEXT("can't afford a second"), Shop::BuyHeal(Health, 240.f, Money) == Shop::EResult::NotEnoughMoney);
+	Money = 5000;
+	TestTrue(TEXT("tops up to max only"), Shop::BuyHeal(Health, 240.f, Money) == Shop::EResult::Ok && FMath::IsNearlyEqual(Health, 240.f));
+	TestTrue(TEXT("full: nothing to heal"), Shop::BuyHeal(Health, 240.f, Money) == Shop::EResult::Maxed && Money == 3500);
+
+	TestEqual(TEXT("castle map 20000"), Shop::CastleMapPrice, 20000);
+	TestEqual(TEXT("upgrades start at 800"), Shop::UpgradeCost(0), 800);
+	TestEqual(TEXT("laser 40000"), Shop::BuyPrice(EWeapon::Laser), 40000);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBlasterHeatTest, "AndroidGame2.Weapons.BlasterHeat", DefendFlags)
+bool FBlasterHeatTest::RunTest(const FString& Parameters)
+{
+	const FWeaponSpec& B = FWeaponSpec::Get(EWeapon::Blaster);
+	TestEqual(TEXT("20 shots in all"), B.TotalAmmo, 20);
+	TestEqual(TEXT("3x damage"), B.Damage, 450.f);
+	TestEqual(TEXT("3x blast"), B.BlastDamage, 270.f);
+
+	FBlasterHeat H;
+	// 15 shots without stopping, with reloads in between (2 s each, not counted as stopping).
+	for (int32 i = 0; i < FBlasterHeat::ShotsToSmoke - 1; ++i)
+	{
+		H.OnShot();
+		H.Tick(2.0f, true);  // reloading
+		H.Tick(0.9f, false); // aiming / firing interval
+	}
+	TestFalse(TEXT("15 shots: not yet smoking"), H.IsSmoking());
+	TestTrue(TEXT("bar nearly full"), H.Heat > 0.9f);
+	H.OnShot();
+	TestTrue(TEXT("16th: smoking"), H.IsSmoking() && !H.CanFire());
+	H.Tick(FBlasterHeat::SmokeSeconds * 0.5f, false);
+	TestTrue(TEXT("still smoking halfway"), H.IsSmoking());
+	H.Tick(FBlasterHeat::SmokeSeconds, false);
+	TestTrue(TEXT("cooled: can fire again"), H.CanFire() && H.Heat <= 0.f);
+
+	// Stopping drains the bar.
+	FBlasterHeat S;
+	for (int32 i = 0; i < 8; ++i)
+	{
+		S.OnShot();
+		S.Tick(0.9f, false);
+	}
+	const float Mid = S.Heat;
+	S.Tick(5.f, false);
+	TestTrue(TEXT("stopping cools it"), S.Heat < Mid);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGraphicsQualityTest, "AndroidGame2.Game.GraphicsQuality", DefendFlags)
+bool FGraphicsQualityTest::RunTest(const FString& Parameters)
+{
+	using Q = EGraphicsQuality;
+	TestTrue(TEXT("enemies: flat pictures nearer on lower settings"),
+		FGameSettings::EnemyFlatMetres(Q::Low) < FGameSettings::EnemyFlatMetres(Q::Medium) && FGameSettings::EnemyFlatMetres(Q::Medium) < FGameSettings::EnemyFlatMetres(Q::Highest));
+	TestEqual(TEXT("highest = as before (60 m)"), FGameSettings::EnemyFlatMetres(Q::Highest), 60.f);
+	TestTrue(TEXT("low: no enemy shadows"), !FGameSettings::EnemyShadows(Q::Low) && FGameSettings::EnemyShadows(Q::Highest));
+	TestTrue(TEXT("highest: full-rate animation"), !FGameSettings::EnemyAnimThrottle(Q::Highest) && FGameSettings::EnemyAnimThrottle(Q::Low));
+	TestTrue(TEXT("trees: 3D closer on lower settings"),
+		FGameSettings::TreeNearMetres(Q::Low) < FGameSettings::TreeNearMetres(Q::Medium) && FGameSettings::TreeNearMetres(Q::Medium) < FGameSettings::TreeNearMetres(Q::Highest));
+	TestEqual(TEXT("labels"), FString(FGameSettings::GraphicsLabel(Q::Highest)), FString(TEXT("HIGHEST")));
+	FGameSettings S;
+	S.Enemies = EGraphicsQuality(9);
+	S.Trees = EGraphicsQuality(7);
+	S.Clamp();
+	TestTrue(TEXT("clamped into range"), int32(S.Enemies) < int32(Q::Count) && int32(S.Trees) < int32(Q::Count));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFountainJetsTest, "AndroidGame2.Castle.FountainJets", DefendFlags)
+bool FFountainJetsTest::RunTest(const FString& Parameters)
+{
+	using namespace FountainJetRules;
+	const float Z0 = 100.f, Z1 = 174.f;
+	for (int32 S = 0; S < Streams; ++S)
+	{
+		const FVector Top = PourPoint(S, 0.f, Z0, Z1);
+		const FVector Bottom = PourPoint(S, 1.f, Z0, Z1);
+		TestNearlyEqual(TEXT("starts at the bowl lip"), float(FVector2D(Top).Size()), 145.f, 1.f);
+		TestNearlyEqual(TEXT("starts at the bowl height"), float(Top.Z), Z0 + 255.f, 1.f);
+		TestNearlyEqual(TEXT("ends in the pool"), float(FVector2D(Bottom).Size()), 275.f, 1.f);
+		TestNearlyEqual(TEXT("at the water"), float(Bottom.Z), Z1 - 15.f, 1.f);
+		float LastZ = Top.Z;
+		bool bFalls = true;
+		for (int32 i = 1; i <= 10; ++i)
+		{
+			const float Z = PourPoint(S, i / 10.f, Z0, Z1).Z;
+			bFalls &= Z <= LastZ + 0.01f;
+			LastZ = Z;
+		}
+		TestTrue(TEXT("water only falls"), bFalls);
+	}
+	TestTrue(TEXT("top drops rise then fall"), TopPoint(0, 0.3f, Z0).Z > TopPoint(0, 0.f, Z0).Z && TopPoint(0, 1.f, Z0).Z < TopPoint(0, 0.f, Z0).Z);
+	TestTrue(TEXT("cheap: few droplets"), Total <= 48);
+	return true;
+}
+
+#endif

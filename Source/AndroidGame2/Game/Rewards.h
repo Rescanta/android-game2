@@ -2,14 +2,34 @@
 
 #include "CoreMinimal.h"
 
-/** Money the player earns, in euros (plain C++, unit tested). */
+/**
+ * Money the player earns, in euros (plain C++, unit tested). The same in every mode (user, Dec 2026):
+ *  - a kill pays 100 x the enemy's max health / ReferenceHealth (the health of Defend Castle's wave-1 small-winged
+ *    flyer, 200), so a 200-health enemy pays 100, a 40-health one 20, a 2000-health giant 1000;
+ *  - an ASSIST (the player hurt it, however little, but an ally or something else finished it) pays the same minus
+ *    AssistPenalty (50);
+ *  - an enemy the player never touched pays nothing.
+ */
 namespace Rewards
 {
+	/** Euros for a kill of an enemy with ReferenceHealth max health. */
 	constexpr int32 EurosPerKill = 100;
+	/** CastleSurvivalRules::SmallBaseHealth: the wave-1 small-winged flyer. */
+	constexpr float ReferenceHealth = 200.f;
+	constexpr int32 AssistPenalty = 50;
 	/** A hit on a head hitbox does this many times the damage. */
 	constexpr float HeadshotMultiplier = 2.5f;
 
-	inline int32 EurosForKills(int32 Kills) { return FMath::Max(0, Kills) * EurosPerKill; }
+	inline int32 EurosForKill(float MaxHealth)
+	{
+		return FMath::Max(0, FMath::RoundToInt(float(EurosPerKill) * FMath::Max(MaxHealth, 0.f) / ReferenceHealth));
+	}
+	inline int32 EurosForAssist(float MaxHealth) { return FMath::Max(0, EurosForKill(MaxHealth) - AssistPenalty); }
+	/** What a dead enemy pays: bKilledByPlayer = the player's blow finished it; bHurtByPlayer = the player hit it. */
+	inline int32 Payout(float MaxHealth, bool bKilledByPlayer, bool bHurtByPlayer)
+	{
+		return bKilledByPlayer ? EurosForKill(MaxHealth) : bHurtByPlayer ? EurosForAssist(MaxHealth) : 0;
+	}
 
 	/** "+100 €" floating up from a creature that was just killed. */
 	struct FKillPopup

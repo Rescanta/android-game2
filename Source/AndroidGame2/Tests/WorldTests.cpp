@@ -10,6 +10,7 @@
 #include "World/GrassRing.h"
 #include "World/TreeImpostors.h"
 #include "Engine/StaticMesh.h"
+#include "Components/BoxComponent.h"
 #include "Game/GameSettings.h"
 #include "World/LakeWorld.h"
 #include "Enemy/EnemyCreature.h"
@@ -493,6 +494,73 @@ bool FMobilePerfSettingsTest::RunTest(const FString& Parameters)
 			TestEqual(TEXT("High restores exact far grass count"), Lake->GetFarGrass()->GetVisibleCount(), HighFar);
 		}
 		S.Grass = SavedGrass;
+	}
+	return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLakeStonesBlockTest, "AndroidGame2.Lake.StonesBlock",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLakeStonesBlockTest::RunTest(const FString& Parameters)
+{
+	// The player walked through stones on the phone: each big stone (and bigger rock) now has its own invisible box,
+	// so a walking capsule is stopped before it reaches the stone's middle; a taken stone stops blocking.
+	FTestGameWorld Test;
+	ALakeWorld* Lake = Test.World->SpawnActor<ALakeWorld>();
+	if (!TestNotNull(TEXT("Lake world spawned"), Lake))
+	{
+		return false;
+	}
+	for (int32 i = 0; i < 3; ++i)
+	{
+		Test.World->Tick(LEVELTICK_All, 1.f / 30.f);
+	}
+	const TArray<ALakeWorld::FBigStone>& Stones = Lake->GetBigStones();
+	TestTrue(TEXT("Big stones registered"), Stones.Num() >= 9);
+	int32 Blocked = 0;
+	for (const ALakeWorld::FBigStone& St : Stones)
+	{
+		const FVector C = St.Location;
+		// Capsule (34 x 90) walking in from 4 m (4 sides: one may start inside a bush), its feet 20 cm over the higher
+		// of the ground there and the stone's base.
+		bool bStopped = false;
+		FHitResult Hit;
+		for (int32 Side = 0; Side < 4 && !bStopped; ++Side)
+		{
+			const FVector2D Dir = FVector2D(1.f, 0.f).GetRotated(90.f * Side);
+			const float Z = FMath::Max(C.Z, Lake->GetGroundZ(FVector2D(C) + Dir * 400.f)) + 110.f;
+			const FVector From(C.X + Dir.X * 400.f, C.Y + Dir.Y * 400.f, Z);
+			const FVector To(C.X, C.Y, Z);
+			const bool bHit = Test.World->SweepSingleByChannel(Hit, From, To, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(34.f, 90.f));
+			bStopped = bHit && !Hit.bStartPenetrating && Cast<UBoxComponent>(Hit.GetComponent()) && FVector::Dist2D(Hit.Location, C) > 30.f;
+		}
+		if (bStopped)
+		{
+			++Blocked;
+		}
+		else
+		{
+			AddInfo(FString::Printf(TEXT("Stone at %s r=%.0f: last hit %s"), *C.ToString(), St.RadiusCm, Hit.GetComponent() ? *Hit.GetComponent()->GetName() : TEXT("-")));
+		}
+	}
+	TestEqual(TEXT("Every big stone stops a walking capsule"), Blocked, Stones.Num());
+
+	TArray<UBoxComponent*> Boxes;
+	Lake->GetComponents(Boxes);
+	int32 RockBoxes = 0;
+	for (const UBoxComponent* B : Boxes)
+	{
+		RockBoxes += B->GetCollisionEnabled() != ECollisionEnabled::NoCollision ? 1 : 0;
+	}
+	TestTrue(TEXT("Rocks have their own colliders too"), RockBoxes > Stones.Num());
+
+	// Taking a stone (a giant picks it up) makes it hidden and walk-through; it can't be taken twice.
+	if (Stones.Num() > 0)
+	{
+		UStaticMesh* Mesh = nullptr;
+		FTransform Xf;
+		TestTrue(TEXT("Take a stone"), Lake->TakeBigStone(0, Mesh, Xf) && Mesh != nullptr);
+		TestFalse(TEXT("Not twice"), Lake->TakeBigStone(0, Mesh, Xf));
+		TestTrue(TEXT("Taken stone no longer collides"), !Stones[0].Collider.IsValid() || Stones[0].Collider->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
+		TestTrue(TEXT("Taken stone is not found as free"), Lake->FindFreeBigStone(Stones[0].Location, 50.f) != 0);
 	}
 	return true;
 }

@@ -326,6 +326,11 @@ void ALakeGameMode::StartTest(const TestRules::FTestConfig& Config)
 
 void ALakeGameMode::StartNewGame(bool bStartShop)
 {
+	if (bCastle && bCastleVictory)
+	{
+		StartCastleSurvival(); // PLAY AGAIN on the victory screen
+		return;
+	}
 	if (MatchState == ELakeMatchState::Dead)
 	{
 		if (bTest)
@@ -361,12 +366,16 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	Kills = 0;
 	TestKilled = 0;
 	CastleWave = 0;
+	CastleDay = 1;
+	bCastlePrep = true;
 	CastlePrepElapsed = 0.f;
 	CastleWaveElapsed = 0.f;
 	CastleSpawnQueue.Reset();
 	CastleSpawnDelay = 0.f;
 	bNewCastleKillsRecord = false;
 	bNewCastleWaveRecord = false;
+	bCastleVictory = false;
+	bCastleMap = false;
 	Euros = bCastle ? 0 : bSurvival2 ? Survival2Rules::StartingEuros : bTest ? TestRules::StartingEuros : bSurvival ? SurvivalRules::StartingEuros : Shop::StartingEuros;
 	Score = 0;
 	bNewHighscore = false;
@@ -481,22 +490,19 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	AllKilledTime = -1.f;
 	if (bCastle)
 	{
-		// Castle Survival: 45 s prep window, then flying-creature waves over the North 3D mountains,
-		// with all weapons on the courtyard floor and two permanent allies (Machine Gunner + Shotgun Fighter).
+		// Defend Castle: each day a 45 s calm, then 6 flying-creature waves over the North 3D mountains, with all
+		// weapons on the courtyard floor and two permanent allies (Machine Gunner + Shotgun Fighter) from day 1 on.
 		SpawnQueue.Reset();
-		CastleSpawnQueue.Reset();
-		CastleWave = 0;
-		CastlePrepElapsed = 0.f;
-		CastleWaveElapsed = 0.f;
-		CastleSpawnDelay = 0.f;
-		UpdateSun();
 		if (IsValid(Ally))
 		{
 			Ally->Destroy();
 		}
 		Ally = nullptr;
-		SpawnCastleAllies();
-		UE_LOG(LogLakeGame, Log, TEXT("Castle survival started: 45s prep, 2 permanent allies, all weapons on floor"));
+		if (Day <= 1)
+		{
+			SpawnCastleAllies();
+		}
+		StartCastleDay(Day);
 		return;
 	}
 	if (bTest)
@@ -789,7 +795,7 @@ void ALakeGameMode::RecordScore()
 
 void ALakeGameMode::NextDay()
 {
-	if (MatchState != ELakeMatchState::DayEnd)
+	if (MatchState != ELakeMatchState::DayEnd || bCastleVictory)
 	{
 		return;
 	}
@@ -811,7 +817,8 @@ void ALakeGameMode::GoToDay(int32 Day)
 	ClearField();
 	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
-		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+		const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+		if (Lake && !bCastle) // Defend Castle: the next day starts where the player stands
 		{
 			Player->ResetToSpawn(Lake->GetPlayerSpawnTransform());
 		}
@@ -820,7 +827,7 @@ void ALakeGameMode::GoToDay(int32 Day)
 	}
 	MatchState = ELakeMatchState::Playing;
 	SetMenuModeAll(false);
-	StartDay(Day);
+	StartDay(bCastle ? FMath::Clamp(Day, 2, CastleSurvivalRules::Days) : Day);
 }
 
 FString ALakeGameMode::ApplyCode(const FString& Typed)
@@ -844,7 +851,7 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 	case Codes::EKind::SkipTime:
 		if (MatchState != ELakeMatchState::Playing)
 		{
-			return TEXT("Time can only be skipped during a level");
+			return TEXT("Time can only be skipped during a day");
 		}
 		DayClock.Skip(Code.Value);
 		return TEXT("The sun stays put now: nothing to skip");
@@ -859,11 +866,16 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 	{
 		if (MatchState != ELakeMatchState::Playing && MatchState != ELakeMatchState::DayEnd && MatchState != ELakeMatchState::Briefing)
 		{
-			return TEXT("Levels can only be skipped in a game");
+			return TEXT("Days can only be skipped in a game");
 		}
-		const int32 Day = Codes::DayAfterSkip(DayClock.Day, FMath::RoundToInt(Code.Value));
+		if (bCastle && bCastleVictory)
+		{
+			return TEXT("The castle is already saved");
+		}
+		const int32 Day = bCastle ? FMath::Min(Codes::DayAfterSkip(CastleDay, FMath::RoundToInt(Code.Value)), CastleSurvivalRules::Days)
+			: Codes::DayAfterSkip(DayClock.Day, FMath::RoundToInt(Code.Value));
 		GoToDay(Day);
-		return FString::Printf(TEXT("Level %d"), Day);
+		return FString::Printf(TEXT("Day %d"), Day);
 	}
 	case Codes::EKind::AddMoney:
 		Euros += FMath::RoundToInt(Code.Value);
@@ -889,7 +901,7 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 		return false;
 	}
 	FLakeSaveEntry E;
-	E.Name = Name.TrimStartAndEnd().IsEmpty() ? FString::Printf(TEXT("Level %d"), DayClock.Day) : Name.TrimStartAndEnd();
+	E.Name = Name.TrimStartAndEnd().IsEmpty() ? FString::Printf(TEXT("%s %d"), bSurvival ? TEXT("Wave") : TEXT("Day"), DayClock.Day) : Name.TrimStartAndEnd();
 	// Saved at the end of a day: the next load starts the following day.
 	E.Day = MatchState == ELakeMatchState::DayEnd ? DayClock.Day + 1 : DayClock.Day;
 	E.Health = Player->GetHealthToSave();
@@ -1319,17 +1331,24 @@ void ALakeGameMode::SpawnPickups()
 
 void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 {
+	// Money, the same in every mode: 100 x its max health / 200 for a kill, 50 less for an assist, nothing for an
+	// enemy the player never hurt (Rewards::Payout).
+	const int32 Pay = Enemy ? Rewards::Payout(Enemy->GetMaxHealth(), Enemy->WasKilledByPlayer(), Enemy->WasHurtByPlayer()) : 0;
+	Euros += Pay;
+	Score += Pay;
 	if (bCastle)
 	{
-		// Castle Survival: register ONLY kills where the player landed the killing blow (not ally kills); no shop/euros.
+		// Defend Castle: the kill count is ONLY the player's own killing blows (not ally kills).
 		if (Enemy && Enemy->WasKilledByPlayer())
 		{
 			++Kills;
 			OfferCastleRecords();
 		}
-		return;
 	}
-	++Kills;
+	else
+	{
+		++Kills;
+	}
 	if (bSurvival2)
 	{
 		OfferSurvival2Best();
@@ -1338,16 +1357,14 @@ void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 	{
 		++TestKilled;
 	}
-	Euros += Rewards::EurosPerKill;
-	Score += Rewards::EurosPerKill;
-	if (Enemy && Enemy->bCountsForLevel)
+	if (Enemy && Enemy->bCountsForLevel && !bCastle)
 	{
 		Waves.OnKilled();
 	}
-	if (Enemy)
+	if (Enemy && Pay > 0)
 	{
 		Rewards::FKillPopup Popup;
-		Popup.Euros = Rewards::EurosPerKill;
+		Popup.Euros = Pay;
 		Popup.bHeadshot = Enemy->bKilledByHeadshot;
 		const UCapsuleComponent* Capsule = Enemy->GetCapsuleComponent();
 		Popup.Where = Enemy->GetActorLocation() + FVector(0, 0, Capsule ? Capsule->GetScaledCapsuleHalfHeight() + 40.f : 120.f);
@@ -1866,12 +1883,99 @@ AEnemyCreature* ALakeGameMode::SpawnCastleFlyer(const CastleSurvivalRules::FCast
 	return Flyer;
 }
 
+void ALakeGameMode::StartCastleDay(int32 Day)
+{
+	CastleDay = FMath::Clamp(Day, 1, CastleSurvivalRules::Days);
+	DayClock.StartDay(CastleDay);
+	AllKilledTime = -1.f;
+	CastleWave = CastleSurvivalRules::FirstWaveOfDay(CastleDay) - 1;
+	bCastlePrep = true;
+	CastlePrepElapsed = 0.f;
+	CastleWaveElapsed = 0.f;
+	CastleSpawnQueue.Reset();
+	CastleSpawnDelay = 0.f;
+	CastleSwiftWaveInDay = CastleSurvivalRules::RollSwiftWaveInDay(Rng.FRand());
+	UpdateSun();
+	SpawnCastlePickups();
+	UE_LOG(LogLakeGame, Log, TEXT("Defend Castle day %d: %.0f s calm, then waves %d-%d (swift: wave %d of the day)"), CastleDay,
+		CastleSurvivalRules::DayPrepSeconds, CastleWave + 1, CastleWave + CastleSurvivalRules::WavesPerDay, CastleSwiftWaveInDay);
+}
+
+void ALakeGameMode::EndCastleDay()
+{
+	OfferCastleRecords();
+	AllKilledTime = -1.f;
+	if (CastleSurvivalRules::IsLastDay(CastleDay))
+	{
+		// Day 9 cleared: the castle is saved.
+		bCastleVictory = true;
+		MatchState = ELakeMatchState::DayEnd;
+		UGameplayStatics::SetGamePaused(this, true);
+		SetMenuModeAll(true);
+		UE_LOG(LogLakeGame, Log, TEXT("Defend Castle: VICTORY after day %d (%d kills)"), CastleDay, Kills);
+		return;
+	}
+	if (CastleSurvivalRules::ShopAfterDay(CastleDay))
+	{
+		MatchState = ELakeMatchState::DayEnd;
+		UGameplayStatics::SetGamePaused(this, true);
+		SetMenuModeAll(true);
+		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			if (AFPSHUD* HUD = It->Get()->GetHUD<AFPSHUD>())
+			{
+				HUD->ShopTab = EShopTab::Buy;
+				HUD->SetScreen(EMenuScreen::Shop);
+			}
+		}
+		UE_LOG(LogLakeGame, Log, TEXT("Defend Castle: day %d survived, the shop opens"), CastleDay);
+		return;
+	}
+	StartCastleDay(CastleDay + 1);
+}
+
+void ALakeGameMode::SpawnCastleGiant()
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake || CastleGiant.IsValid())
+	{
+		return;
+	}
+	const FVector2D XY = CastleSurvivalRules::GiantGateSpotXY();
+	const float Scale = CastleSurvivalRules::GiantHeightMetres * 100.f / AEnemyCreature::HeightCm;
+	const FVector Origin = Lake->GetActorLocation();
+	const FVector Location = Origin + FVector(XY.X * 100.f, XY.Y * 100.f, 0.f);
+	const FVector At(Location.X, Location.Y, Lake->GetGroundZ(FVector2D(Location)) + 90.f * Scale + 15.f);
+	const FRotator Facing(0.f, 0.f, 0.f); // +X: at the gate
+	AEnemyCreature* Giant = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Facing, At), nullptr, nullptr,
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!Giant)
+	{
+		return;
+	}
+	Giant->SetKind(EEnemyKind::Giant, CastleSurvivalRules::GiantHeightMetres);
+	Giant->bCountsForLevel = true;
+	Giant->FinishSpawning(FTransform(Facing, At));
+	Giant->HoldAtGate(FVector::ForwardVector);
+	Enemies.Add(Giant);
+	CastleGiant = Giant;
+	UE_LOG(LogLakeGame, Log, TEXT("Defend Castle: a giant beats on the gate (%.0f health)"), Giant->GetMaxHealth());
+}
+
 void ALakeGameMode::StartCastleWave(int32 Wave)
 {
-	CastleWave = FMath::Max(1, Wave);
+	CastleWave = FMath::Clamp(Wave, 1, CastleSurvivalRules::TotalWaves);
+	CastleDay = CastleSurvivalRules::DayOfWave(CastleWave);
+	bCastlePrep = false;
 	CastleWaveElapsed = 0.f;
 	CastleSpawnDelay = 0.f;
-	TArray<CastleSurvivalRules::FCastleFlyerSpawn> NewSpawns = CastleSurvivalRules::RollWave(CastleWave, Rng);
+	const bool bSwift = CastleSurvivalRules::WaveInDay(CastleWave) == CastleSwiftWaveInDay;
+	TArray<CastleSurvivalRules::FCastleFlyerSpawn> NewSpawns = CastleSurvivalRules::RollWave(CastleWave, Rng, bSwift);
+	CastleWaveSize = NewSpawns.Num();
+	if (CastleSurvivalRules::GiantArrives(CastleWave))
+	{
+		SpawnCastleGiant();
+	}
 	int32 BigCount = 0;
 	for (const auto& S : NewSpawns)
 	{
@@ -1880,8 +1984,8 @@ void ALakeGameMode::StartCastleWave(int32 Wave)
 	CastleSpawnQueue.Append(MoveTemp(NewSpawns));
 	OfferCastleRecords();
 	SpawnCastlePickups(); // replenish any picked-up weapons on the courtyard floor
-	UE_LOG(LogLakeGame, Log, TEXT("Castle Survival Wave %d started: %d flyers (%d big-winged, %d small-winged)"),
-		CastleWave, CastleSurvivalRules::WaveCount(CastleWave), BigCount, CastleSurvivalRules::WaveCount(CastleWave) - BigCount);
+	UE_LOG(LogLakeGame, Log, TEXT("Defend Castle day %d wave %d/%d (wave %d) started: %d flyers (%d big-winged)%s"), CastleDay,
+		CastleSurvivalRules::WaveInDay(CastleWave), CastleSurvivalRules::WavesPerDay, CastleWave, CastleWaveSize, BigCount, bSwift ? TEXT(" SWIFT") : TEXT(""));
 }
 
 void ALakeGameMode::ForceCastleWaveForShots(int32 Wave)
@@ -1891,6 +1995,8 @@ void ALakeGameMode::ForceCastleWaveForShots(int32 Wave)
 		return;
 	}
 	CastlePrepElapsed = CastleSurvivalRules::FirstWaveDelay;
+	CastleDay = CastleSurvivalRules::DayOfWave(Wave);
+	DayClock.StartDay(CastleDay);
 	StartCastleWave(Wave);
 	while (CastleSpawnQueue.Num() > 0)
 	{
@@ -1901,12 +2007,13 @@ void ALakeGameMode::ForceCastleWaveForShots(int32 Wave)
 
 void ALakeGameMode::TickCastle(float DeltaSeconds)
 {
-	if (CastleWave == 0)
+	if (bCastlePrep)
 	{
+		// The day's opening calm: no enemies yet.
 		CastlePrepElapsed += DeltaSeconds;
-		if (CastleSurvivalRules::ShouldStartNextWave(0, CastlePrepElapsed, 0.f, 0))
+		if (CastlePrepElapsed >= CastleSurvivalRules::DayPrepSeconds)
 		{
-			StartCastleWave(1);
+			StartCastleWave(CastleWave + 1);
 		}
 		return;
 	}
@@ -1924,11 +2031,70 @@ void ALakeGameMode::TickCastle(float DeltaSeconds)
 	}
 
 	CastleWaveElapsed += DeltaSeconds;
-	const int32 Remaining = GetAliveEnemies() + CastleSpawnQueue.Num();
-	if (CastleSurvivalRules::ShouldStartNextWave(CastleWave, CastlePrepElapsed, CastleWaveElapsed, Remaining))
+	const int32 FlyersLeft = GetAlive(EEnemyKind::Flyer) + CastleSpawnQueue.Num();
+	// Day 4: the giant breaks the gate once the first flyer of its 6th wave is down.
+	if (AEnemyCreature* Giant = CastleGiant.Get(); Giant && !Giant->IsDead() && Giant->IsHeldAtGate()
+		&& CastleSurvivalRules::GiantBreaksIn(CastleWave, FlyersLeft, CastleWaveSize))
+	{
+		if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+		{
+			Lake->BreakCastleGate();
+		}
+		Giant->ReleaseFromGate();
+		UE_LOG(LogLakeGame, Log, TEXT("Defend Castle: the giant breaks the gate and attacks"));
+	}
+	if (CastleSurvivalRules::WaveInDay(CastleWave) == CastleSurvivalRules::WavesPerDay)
+	{
+		// The day's last wave: it ends once everything (the gate giant too) is dead, after a moment to read it.
+		if (CastleSurvivalRules::DayCleared(CastleWave, GetAliveEnemies() + CastleSpawnQueue.Num()))
+		{
+			AllKilledTime = AllKilledTime < 0.f ? 0.f : AllKilledTime + DeltaSeconds;
+			if (AllKilledTime > 3.f)
+			{
+				EndCastleDay();
+			}
+		}
+		return;
+	}
+	if (CastleSurvivalRules::ShouldStartNextWave(CastleWave, CastlePrepElapsed, CastleWaveElapsed, FlyersLeft))
 	{
 		StartCastleWave(CastleWave + 1);
 	}
+}
+
+Shop::EResult ALakeGameMode::BuyCastleMap()
+{
+	if (!bCastle)
+	{
+		return Shop::EResult::NotAvailable;
+	}
+	if (bCastleMap)
+	{
+		return Shop::EResult::AlreadyOwned;
+	}
+	if (Euros < Shop::CastleMapPrice)
+	{
+		return Shop::EResult::NotEnoughMoney;
+	}
+	Euros -= Shop::CastleMapPrice;
+	bCastleMap = true;
+	return Shop::EResult::Ok;
+}
+
+Shop::EResult ALakeGameMode::BuyHeal()
+{
+	AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (!Player || Player->IsDead())
+	{
+		return Shop::EResult::NotAvailable;
+	}
+	float Health = Player->GetHealth();
+	const Shop::EResult R = Shop::BuyHeal(Health, Player->GetMaxHealth(), Euros);
+	if (R == Shop::EResult::Ok)
+	{
+		Player->Heal(Health - Player->GetHealth());
+	}
+	return R;
 }
 
 void ALakeGameMode::OfferCastleRecords()

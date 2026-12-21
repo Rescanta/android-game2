@@ -65,6 +65,9 @@ public:
 	 */
 	void Update(const FVector& EyeCm, bool bSniperInHand, const FVector& AimDir);
 	int32 Num3D() const;
+	/** Graphics setting (SETTINGS -> TREES): real 3D trees within this many metres; re-sorted at the next update. */
+	void SetNearMetres(float InMetres) { NearMetres = FMath::Max(InMetres, 1.f); Wait = 0.f; }
+	float GetNearMetres() const { return NearMetres; }
 	int32 NumTrees() const { return Trees.Num(); }
 	/** Trees that switched in the last Update (for tests). */
 	int32 LastSwitched() const { return Switched; }
@@ -77,5 +80,6 @@ private:
 	TArray<FTree> Trees;
 	bool bFirst = true;
 	float Wait = 0.f;
+	float NearMetres = FTreeImpostorRules::Near3DMetres;
 	int32 Switched = 0;
 };

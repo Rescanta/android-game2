@@ -68,6 +68,11 @@ float CastleLayout::TerrainHeight(float X, float Y)
 	{
 		return GroundZ;
 	}
+	// A flat stone apron outside the Great Hall's back gate (DEFEND CASTLE: the day-4 giant stands there).
+	if (InGateApron(X, Y))
+	{
+		return GroundZ;
+	}
 
 	// Steep dramatic citadel crag plunging from -2.2 m right outside the foundation skirt down to the alpine valley (-17 m).
 	const float CliffStart = 2.6f * FMath::SmoothStep(0.f, 3.5f, OutDist);

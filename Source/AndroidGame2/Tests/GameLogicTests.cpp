@@ -521,7 +521,12 @@ bool FWeaponsTest::RunTest(const FString& Parameters)
 
 	// Money.
 	TestEqual(TEXT("100 EUR per creature"), Rewards::EurosPerKill, 100);
-	TestEqual(TEXT("3 kills = 300 EUR"), Rewards::EurosForKills(3), 300);
+	TestEqual(TEXT("Small-winged flyer (200 HP) = 100 EUR"), Rewards::EurosForKill(200.f), 100);
+	TestEqual(TEXT("Big-winged flyer (375 HP) = 188 EUR"), Rewards::EurosForKill(375.f), 188);
+	TestEqual(TEXT("Assist = kill - 50"), Rewards::Payout(375.f, false, true), 138);
+	TestEqual(TEXT("Not touched, not killed = 0"), Rewards::Payout(375.f, false, false), 0);
+	TestEqual(TEXT("Killing blow = full"), Rewards::Payout(200.f, true, true), 100);
+	TestEqual(TEXT("Assist never negative"), Rewards::Payout(40.f, false, true), 0);
 	return true;
 }
 

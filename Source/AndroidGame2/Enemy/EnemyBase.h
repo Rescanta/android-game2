@@ -55,6 +55,8 @@ public:
 	bool IsDead() const { return Health <= 0.f; }
 	/** True if the last damage dealt to this enemy came from the player (not an ally). */
 	bool WasKilledByPlayer() const { return bLastHitByPlayer; }
+	/** True once the player has hurt it at all (an assist when an ally finishes it: Rewards::Payout). */
+	bool WasHurtByPlayer() const { return bHurtByPlayer; }
 	float GetHealth() const { return Health; }
 	float GetMaxHealth() const { return MaxHealth; }
 	/** Where shock bolts and the like aim at (middle of the body). */
@@ -138,6 +140,7 @@ private:
 
 	double LastGruntTime = -100.0;
 	bool bLastHitByPlayer = false;
+	bool bHurtByPlayer = false;
 	/** TakeNetHit: the next hit is a headshot. */
 	bool bForceHeadshot = false;
 	float SenseTimer = 0.f;

@@ -486,9 +486,15 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::HireAlly:
 	{
 		const Shop::EResult R = GM->HireAlly();
-		Report(R, AGameAudio::EShopSound::Buy, GM->IsInStartShop() ? TEXT("The soldier joins you for level 1") : TEXT("The soldier joins you for the next level"));
+		Report(R, AGameAudio::EShopSound::Buy, GM->IsInStartShop() ? TEXT("The soldier joins you for day 1") : TEXT("The soldier joins you for the next day"));
 		break;
 	}
+	case EMenuButton::ShopHeal:
+		Report(GM->BuyHeal(), AGameAudio::EShopSound::Upgrade, TEXT("Healed +40%"));
+		break;
+	case EMenuButton::ShopCastleMap:
+		Report(GM->BuyCastleMap(), AGameAudio::EShopSound::Buy, TEXT("Castle map bought"));
+		break;
 	case EMenuButton::ShopMagazine:
 		if (C)
 		{
@@ -585,6 +591,20 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 		{
 			Lake->ApplyGrassQuality();
+		}
+		break;
+	case EMenuButton::EnemyQuality:
+		Settings.Enemies = EGraphicsQuality(Index);
+		Settings.Clamp();
+		Settings.Save();
+		break;
+	case EMenuButton::TreeQuality:
+		Settings.Trees = EGraphicsQuality(Index);
+		Settings.Clamp();
+		Settings.Save();
+		if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+		{
+			Lake->ApplyTreeQuality();
 		}
 		break;
 	case EMenuButton::MusicToggle:

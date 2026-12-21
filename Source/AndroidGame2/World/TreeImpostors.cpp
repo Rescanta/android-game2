@@ -73,7 +73,7 @@ void UTreeImpostorComponent::Update(const FVector& EyeCm, bool bSniperInHand, co
 		PictureT.SetNum(Pictures.Num());
 		for (FTree& T : Trees)
 		{
-			T.b3D = FTreeImpostorRules::Wants3D(T.Transform.GetLocation() + FVector(0, 0, FTreeImpostorRules::TreeMiddleCm), EyeCm, bSniperInHand, AimDir);
+			T.b3D = FTreeImpostorRules::Wants3D(T.Transform.GetLocation() + FVector(0, 0, FTreeImpostorRules::TreeMiddleCm), EyeCm, bSniperInHand, AimDir, NearMetres);
 			if (Models.IsValidIndex(T.Model) && Models[T.Model])
 			{
 				T.ModelInstance = Models[T.Model]->GetInstanceCount() + ModelT[T.Model].Num();
@@ -101,7 +101,7 @@ void UTreeImpostorComponent::Update(const FVector& EyeCm, bool bSniperInHand, co
 	Switched = 0;
 	for (FTree& T : Trees)
 	{
-		const bool b3D = FTreeImpostorRules::Wants3D(T.Transform.GetLocation() + FVector(0, 0, FTreeImpostorRules::TreeMiddleCm), EyeCm, bSniperInHand, AimDir);
+		const bool b3D = FTreeImpostorRules::Wants3D(T.Transform.GetLocation() + FVector(0, 0, FTreeImpostorRules::TreeMiddleCm), EyeCm, bSniperInHand, AimDir, NearMetres);
 		if (b3D == T.b3D)
 		{
 			continue;

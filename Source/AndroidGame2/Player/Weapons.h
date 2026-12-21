@@ -184,6 +184,53 @@ private:
 	int32 Slot = 0;
 };
 
+/**
+ * The blaster overheats (plain C++, unit tested): about ShotsToSmoke shots fired without stopping (reloads don't count
+ * as stopping: the "stopped" clock waits while it reloads) fill the heat bar; then it smokes from the muzzle and can't
+ * fire for SmokeSeconds. Stopping for longer than StopGapSeconds lets the bar drain.
+ */
+struct ANDROIDGAME2_API FBlasterHeat
+{
+	static constexpr int32 ShotsToSmoke = 16;
+	static constexpr float StopGapSeconds = 1.6f;  // the blaster fires every 0.9 s: a longer gap = the player stopped
+	static constexpr float CoolPerSecond = 0.2f;   // of the bar, once stopped (5 s from full)
+	static constexpr float SmokeSeconds = 6.f;
+
+	float Heat = 0.f;        // 0..1 (the HUD bar)
+	float SinceShot = 1e3f;  // seconds since the last shot, reload time not counted
+	float SmokeLeft = 0.f;
+
+	bool IsSmoking() const { return SmokeLeft > 0.f; }
+	bool CanFire() const { return !IsSmoking(); }
+	void OnShot()
+	{
+		SinceShot = 0.f;
+		Heat = FMath::Min(1.f, Heat + 1.f / ShotsToSmoke);
+		if (Heat >= 1.f - KINDA_SMALL_NUMBER)
+		{
+			Heat = 1.f;
+			SmokeLeft = SmokeSeconds;
+		}
+	}
+	void Tick(float DeltaSeconds, bool bReloading)
+	{
+		if (IsSmoking())
+		{
+			SmokeLeft = FMath::Max(0.f, SmokeLeft - DeltaSeconds);
+			Heat = SmokeLeft / SmokeSeconds; // the bar empties as it cools down
+			return;
+		}
+		if (!bReloading)
+		{
+			SinceShot += DeltaSeconds;
+		}
+		if (SinceShot > StopGapSeconds)
+		{
+			Heat = FMath::Max(0.f, Heat - CoolPerSecond * DeltaSeconds);
+		}
+	}
+};
+
 /** Pick-up rules (plain C++, unit tested). */
 namespace PickupRules
 {

@@ -8,6 +8,9 @@
 #include "World/LakeWorld.h"
 #include "World/CastleLayout.h"
 #include "World/TreeImpostors.h"
+#include "World/FountainJets.h"
+#include "Audio/GameAudio.h"
+#include "Player/ShotEffects.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -392,6 +395,24 @@ void ALakeWorld::BuildCastleCourtyard()
 				const FVector P2 = O + FVector(FC.X + Dir.X * 2.75f, FC.Y + Dir.Y * 2.75f, RimZ1 - 0.15f) * CM;
 				AddCylinder(JetMat, P0, P1, 5.f);
 				AddCylinder(JetMat, P1, P2, 5.5f);
+			}
+		}
+		// Running water: droplets pour along the 4 arcs and leap from the top (one instanced mesh, moved each frame).
+		if (UMaterialInterface* Emissive = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Emissive.M_Emissive"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+		{
+			UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+			if (Sphere)
+			{
+				UMaterialInstanceDynamic* DropMat = UMaterialInstanceDynamic::Create(Emissive, this);
+				DropMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.75f, 1.5f, 2.1f, 1.f));
+				UFountainJetsComponent* Jets = NewObject<UFountainJetsComponent>(this, TEXT("FountainJets"), RF_Transient);
+				Jets->SetupAttachment(Root);
+				Jets->SetStaticMesh(Sphere);
+				Jets->SetMaterial(0, DropMat);
+				Jets->Setup(O + FVector(FC.X, FC.Y, 0.f) * CM, RimZ0 * CM, RimZ1 * CM);
+				Jets->RegisterComponent();
+				Generated.Add(Jets);
+				FountainJets = Jets;
 			}
 		}
 		ShadowCasters.Add(FShadowCaster::MakeTrunk(FC, 2.4f, 4.8f, 0.58f));
@@ -909,16 +930,38 @@ void ALakeWorld::BuildCastleKeep()
 	BoxM(MatCastleStone, BX, FX, -HY - 0.4f, -HY + 1.4f, GZ, RZ);
 	BoxM(MatCastleStone, BX, FX,  HY - 1.4f,  HY + 0.4f, GZ, RZ);
 
-	// Massive Dark-Oak & Wrought-Iron Royal Portcullis Gate recessed in the South back wall!
-	BoxM(MatCastleWood, BX + 0.15f, BX + 0.65f, -3.5f, 3.5f, GZ, GZ + 4.45f);
+	// Massive Dark-Oak & Wrought-Iron Royal Portcullis Gate recessed in the South back wall! Its own components (not
+	// batched) so the day-4 giant of DEFEND CASTLE can smash it (BreakCastleGate).
+	auto GatePart = [&](UMaterialInterface* Mat, float X0, float X1, float Y0, float Y1, float Z0, float Z1)
+	{
+		if (!CubeMesh)
+		{
+			return;
+		}
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this, NAME_None, RF_Transient);
+		C->SetupAttachment(Root);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetStaticMesh(CubeMesh);
+		if (Mat)
+		{
+			C->SetMaterial(0, Mat);
+		}
+		C->SetWorldLocation(O + FVector((X0 + X1) * 0.5f, (Y0 + Y1) * 0.5f, (Z0 + Z1) * 0.5f) * CM);
+		C->SetWorldScale3D(FVector(X1 - X0, Y1 - Y0, Z1 - Z0));
+		C->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+		C->RegisterComponent();
+		Generated.Add(C);
+		CastleGateParts.Add(C);
+	};
+	GatePart(MatCastleWood, BX + 0.15f, BX + 0.65f, -3.5f, 3.5f, GZ, GZ + 4.45f);
 	// Vertical & horizontal wrought-iron portcullis grate bars in front of the heavy oak doors.
 	for (float GY = -3.1f; GY <= 3.15f; GY += 0.62f)
 	{
-		BoxM(MatCastleIron, BX + 0.80f, BX + 0.94f, GY - 0.07f, GY + 0.07f, GZ, GZ + 4.35f);
+		GatePart(MatCastleIron, BX + 0.80f, BX + 0.94f, GY - 0.07f, GY + 0.07f, GZ, GZ + 4.35f);
 	}
 	for (float GZBar = GZ + 0.65f; GZBar <= GZ + 3.95f; GZBar += 0.78f)
 	{
-		BoxM(MatCastleIron, BX + 0.78f, BX + 0.96f, -3.4f, 3.4f, GZBar - 0.06f, GZBar + 0.06f);
+		GatePart(MatCastleIron, BX + 0.78f, BX + 0.96f, -3.4f, 3.4f, GZBar - 0.06f, GZBar + 0.06f);
 	}
 	if (CastleArchMesh)
 	{
@@ -1436,5 +1479,43 @@ void ALakeWorld::BuildCastleBoundary()
 			const float Yaw = FMath::RadiansToDegrees(A) + 90.f;
 			Wall->AddInstance(FTransform(YawQ(Yaw), O + FVector(P.X, P.Y, 16.f) * CM, FVector((T.Radius + 0.5f) * UE_TWO_PI / 12.f + 0.4f, 0.8f, 16.f)), true);
 		}
+	}
+}
+
+void ALakeWorld::BreakCastleGate()
+{
+	if (bCastleGateBroken)
+	{
+		return;
+	}
+	bCastleGateBroken = true;
+	FVector Mid = FVector::ZeroVector;
+	for (UStaticMeshComponent* Part : CastleGateParts)
+	{
+		if (Part)
+		{
+			Mid += Part->GetComponentLocation() / FMath::Max(1, CastleGateParts.Num());
+			Part->SetVisibility(false);
+			Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		}
+	}
+	// Splinters and dust burst out of the gateway, with a crash.
+	if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))
+	{
+		for (int32 i = 0; i < 6; ++i)
+		{
+			FImpactInfo Burst;
+			Burst.Kind = EImpactKind::Dust;
+			Burst.Point = Mid + FVector(FMath::FRandRange(-60.f, 120.f), FMath::FRandRange(-300.f, 300.f), FMath::FRandRange(-150.f, 150.f));
+			Burst.Normal = FVector::ForwardVector;
+			Burst.Color = i % 2 ? FLinearColor(0.32f, 0.22f, 0.13f) : FLinearColor(0.45f, 0.45f, 0.47f);
+			Burst.Scale = 4.f;
+			Fx->SpawnImpact(Burst);
+		}
+	}
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+	{
+		Audio->PlayExplosion(Mid, 900.f);
+		Audio->PlayWallRise(Mid);
 	}
 }

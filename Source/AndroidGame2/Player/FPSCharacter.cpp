@@ -383,6 +383,24 @@ void AFPSCharacter::BuildViewModel()
 	{
 		P->SetVisibility(false);
 	}
+	// Blaster smoke: grey puffs (world space, placed every frame at the muzzle while it smokes).
+	SmokePuffs.Reset();
+	UMaterialInterface* SmokeMat = Kit.Metal;
+	if (UMaterialInterface* Emissive = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Emissive.M_Emissive"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		UMaterialInstanceDynamic* Grey = UMaterialInstanceDynamic::Create(Emissive, this);
+		Grey->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.32f, 0.32f, 0.33f, 1.f));
+		SmokeMat = Grey;
+	}
+	for (int32 i = 0; i < 7; ++i)
+	{
+		UStaticMeshComponent* Puff = WeaponModels::AddPart(this, GetRootComponent(), Kit.Sphere, SmokeMat, FVector::ZeroVector, FVector(1, 1, 1));
+		Puff->SetUsingAbsoluteLocation(true);
+		Puff->SetUsingAbsoluteScale(true);
+		Puff->SetCastShadow(false);
+		Puff->SetVisibility(false);
+		SmokePuffs.Add(Puff);
+	}
 	BlueBoltMat = Kit.Glow;
 	RedBoltMat = Kit.RedGlow;
 	ImpactFlash = WeaponModels::AddPart(this, GetRootComponent(), Kit.Sphere, Kit.RedGlow, FVector::ZeroVector, FVector(1, 1, 1));
@@ -709,10 +727,18 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	const bool bAutoFire = !bWantsFire && !IsDead() && Arsenal.GetCurrent() != NoWeapon && FGameSettings::Get().bAutoFire
 		&& (!bNetworked || IsLocallyControlled())
 		&& HeldSpec.CanAutoFire() && Arsenal.State().CanFireNow() && IsAimingAtEnemy(HeldSpec.AutoFireRangeCm());
-	if ((bWantsFire || bAutoFire) && !IsDead() && Arsenal.GetCurrent() != NoWeapon && Arsenal.State().TryFire())
+	const bool bBlasterInHand = Arsenal.GetCurrent() == EWeapon::Blaster;
+	BlasterHeat.Tick(DeltaSeconds, bBlasterInHand && Arsenal.State().IsReloading());
+	if ((bWantsFire || bAutoFire) && !IsDead() && Arsenal.GetCurrent() != NoWeapon && !(bBlasterInHand && !BlasterHeat.CanFire())
+		&& Arsenal.State().TryFire())
 	{
 		FireShot();
+		if (bBlasterInHand)
+		{
+			BlasterHeat.OnShot();
+		}
 	}
+	UpdateBlasterSmoke(DeltaSeconds);
 	// A thrown weapon used up (last grenade gone): the slot frees up, unless it was the only weapon.
 	if (Arsenal.GetSpec().IsThrown() && Arsenal.State().IsEmpty() && Arsenal.NumCarried() > 1)
 	{
@@ -1287,6 +1313,29 @@ void AFPSCharacter::FireExplosive(const FWeaponSpec& Spec)
 		Velocity += GetVelocity() * 0.6f; // running throws further
 	}
 	AExplosive::Launch(GetWorld(), Arsenal.GetCurrent(), From, Velocity, Arsenal.BlastDamage(), this);
+}
+
+void AFPSCharacter::UpdateBlasterSmoke(float DeltaSeconds)
+{
+	const bool bShow = BlasterHeat.IsSmoking() && Arsenal.GetCurrent() == EWeapon::Blaster && !IsScoped() && !IsDead();
+	SmokeClock += DeltaSeconds;
+	const FVector Muzzle = MuzzleWorld();
+	for (int32 i = 0; i < SmokePuffs.Num(); ++i)
+	{
+		UStaticMeshComponent* Puff = SmokePuffs[i];
+		if (bShow)
+		{
+			// Each puff rises from the muzzle, drifts and swells, then starts again (staggered).
+			const float T = FMath::Frac(SmokeClock * 0.7f + float(i) / SmokePuffs.Num());
+			const FVector Drift(FMath::Sin(i * 2.1f + SmokeClock) * 4.f * T, FMath::Cos(i * 1.7f + SmokeClock * 0.8f) * 4.f * T, 26.f * T);
+			Puff->SetWorldLocation(Muzzle + Drift);
+			Puff->SetWorldScale3D(FVector((2.f + 7.f * T) / 100.f));
+		}
+		if (Puff->IsVisible() != bShow)
+		{
+			Puff->SetVisibility(bShow);
+		}
+	}
 }
 
 void AFPSCharacter::StartMuzzleFire(float Seconds, float Size)

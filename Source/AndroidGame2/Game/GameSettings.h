@@ -12,6 +12,15 @@ enum class EGrassQuality : uint8
 	Count
 };
 
+/** Graphics level for the enemies and for the trees (SETTINGS -> ENEMIES / TREES). */
+enum class EGraphicsQuality : uint8
+{
+	Low = 0,
+	Medium = 1,
+	Highest = 2,
+	Count
+};
+
 /**
  * Player settings from the SETTINGS screen: sounds on/off + volume, music on/off + volume, look sensitivity,
  * auto fire on/off, grass quality (high / medium / low / off).
@@ -26,6 +35,8 @@ struct ANDROIDGAME2_API FGameSettings
 	float Sensitivity = 1.f;   // x the default look speed
 	bool bAutoFire = true;     // guns fire by themselves while the aim is on an enemy; off = only with FIRE
 	EGrassQuality Grass = EGrassQuality::High;
+	EGraphicsQuality Enemies = EGraphicsQuality::Highest;
+	EGraphicsQuality Trees = EGraphicsQuality::Highest;
 
 	static constexpr float MinSensitivity = 0.2f;
 	static constexpr float MaxSensitivity = 3.f;
@@ -38,6 +49,16 @@ struct ANDROIDGAME2_API FGameSettings
 	static const TCHAR* GrassLabel(EGrassQuality Quality);
 	static float GrassDensityScale(EGrassQuality Quality);
 	static float FarGrassDensityScale(EGrassQuality Quality);
+
+	static const TCHAR* GraphicsLabel(EGraphicsQuality Quality);
+	/** ENEMIES: spear creatures further than this are drawn as a flat running picture (60 / 35 / 20 m). */
+	static float EnemyFlatMetres(EGraphicsQuality Quality);
+	/** ENEMIES: creatures and allies cast real sun shadows (not on LOW). */
+	static bool EnemyShadows(EGraphicsQuality Quality) { return Quality != EGraphicsQuality::Low; }
+	/** ENEMIES: the 3D creature models animate every frame up close, less often further off on lower settings. */
+	static bool EnemyAnimThrottle(EGraphicsQuality Quality) { return Quality != EGraphicsQuality::Highest; }
+	/** TREES: downloaded trees are real 3D models within this many metres, pictures further (50 / 30 / 15 m). */
+	static float TreeNearMetres(EGraphicsQuality Quality);
 
 	/** Sensitivity <-> slider position 0..1. */
 	float SensitivityToSlider() const { return (Sensitivity - MinSensitivity) / (MaxSensitivity - MinSensitivity); }

@@ -146,6 +146,9 @@ namespace CastleLayout
 		};
 	}
 
+	/** Flat ground outside the Great Hall's back gate (the day-4 giant of DEFEND CASTLE beats on the gate there). */
+	inline bool InGateApron(float X, float Y) { return X >= KeepBackX - 7.5f && X <= KeepBackX && FMath::Abs(Y) <= 6.f; }
+
 	/** Player spawn: south-central courtyard looking North across the fountain toward the open Sky-Terrace & alpine valley. */
 	inline FVector2D PlayerSpawnXY() { return FVector2D(-16.f, 0.f); }
 	constexpr float PlayerSpawnYawDeg = 0.f; // +X (North)

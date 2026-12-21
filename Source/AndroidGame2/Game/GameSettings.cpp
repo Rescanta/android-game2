@@ -48,12 +48,44 @@ float FGameSettings::FarGrassDensityScale(EGrassQuality Quality)
 	}
 }
 
+const TCHAR* FGameSettings::GraphicsLabel(EGraphicsQuality Quality)
+{
+	switch (Quality)
+	{
+	case EGraphicsQuality::Low: return TEXT("LOW");
+	case EGraphicsQuality::Medium: return TEXT("MEDIUM");
+	default: return TEXT("HIGHEST");
+	}
+}
+
+float FGameSettings::EnemyFlatMetres(EGraphicsQuality Quality)
+{
+	switch (Quality)
+	{
+	case EGraphicsQuality::Low: return 20.f;
+	case EGraphicsQuality::Medium: return 35.f;
+	default: return 60.f;
+	}
+}
+
+float FGameSettings::TreeNearMetres(EGraphicsQuality Quality)
+{
+	switch (Quality)
+	{
+	case EGraphicsQuality::Low: return 15.f;
+	case EGraphicsQuality::Medium: return 30.f;
+	default: return 50.f;
+	}
+}
+
 void FGameSettings::Clamp()
 {
 	SoundVolume = FMath::Clamp(SoundVolume, 0.f, 1.f);
 	MusicVolume = FMath::Clamp(MusicVolume, 0.f, 1.f);
 	Sensitivity = FMath::Clamp(Sensitivity, MinSensitivity, MaxSensitivity);
 	Grass = EGrassQuality(FMath::Clamp(int32(Grass), 0, int32(EGrassQuality::Count) - 1));
+	Enemies = EGraphicsQuality(FMath::Clamp(int32(Enemies), 0, int32(EGraphicsQuality::Count) - 1));
+	Trees = EGraphicsQuality(FMath::Clamp(int32(Trees), 0, int32(EGraphicsQuality::Count) - 1));
 }
 
 FGameSettings& FGameSettings::Get()
@@ -85,6 +117,16 @@ void FGameSettings::Load()
 	{
 		Grass = EGrassQuality(GrassInt);
 	}
+	int32 EnemiesInt = int32(Enemies);
+	if (GConfig->GetInt(Section, TEXT("Enemies"), EnemiesInt, GGameUserSettingsIni))
+	{
+		Enemies = EGraphicsQuality(EnemiesInt);
+	}
+	int32 TreesInt = int32(Trees);
+	if (GConfig->GetInt(Section, TEXT("Trees"), TreesInt, GGameUserSettingsIni))
+	{
+		Trees = EGraphicsQuality(TreesInt);
+	}
 	Clamp();
 }
 
@@ -101,5 +143,7 @@ void FGameSettings::Save() const
 	GConfig->SetFloat(Section, TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("bAutoFire"), bAutoFire, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Grass"), int32(Grass), GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("Enemies"), int32(Enemies), GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("Trees"), int32(Trees), GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }

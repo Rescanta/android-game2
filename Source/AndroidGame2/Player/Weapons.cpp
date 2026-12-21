@@ -9,7 +9,8 @@ const FWeaponSpec& FWeaponSpec::Get(EWeapon Weapon)
 		{ TEXT("SHOTGUN"),  6, 0.85f, 2.2f,  16.f, 9, 6.5f,  4000.f, 0.f,  65.f, false, 0.f, 0.f, 0.f, false, 120 },
 		{ TEXT("KNIFE"),    0, 0.45f, 0.f,   75.f, 1, 0.f,    230.f, 0.f,   0.f, false },
 		{ TEXT("SNIPER"),   5, 1.2f,  2.6f, 160.f, 1, 0.f,  40000.f, 0.f,  16.f, true, 0.f, 0.f, 0.f, false, 120 },
-		{ TEXT("BLASTER"),  3, 0.9f,  2.0f, 150.f, 1, 0.f,  20000.f, 0.f,  55.f, false, 380.f, 90.f, 1000.f },
+		// Blaster: 20 shots in all, 3x the old 150 / 90 damage; overheats (FBlasterHeat).
+		{ TEXT("BLASTER"),  3, 0.9f,  2.0f, 450.f, 1, 0.f,  20000.f, 0.f,  55.f, false, 380.f, 270.f, 1000.f, false, 20 },
 		{ TEXT("WALL GUN"), 1, 0.8f,  2.4f,   0.f, 1, 0.f,   6000.f, 0.f,  60.f, false, 0.f, 0.f, 0.f, true, 1 },
 		{ TEXT("ROCKET"),   1, 0.5f,  2.2f, 8000.f, 1, 0.f, 30000.f, 0.f,  50.f, false, 420.f, 8000.f, 0.f, false, 6, 5200.f, 0.f },
 		{ TEXT("C4"),       1, 0.45f, 0.4f,   0.f, 1, 0.f,      0.f, 0.f,   0.f, false, 1400.f, 3000.f, 0.f, false, 10, 1100.f, -1.f },

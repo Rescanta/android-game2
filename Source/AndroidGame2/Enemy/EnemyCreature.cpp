@@ -1,6 +1,9 @@
 #include "Enemy/EnemyCreature.h"
 #include "Net/UnrealNetwork.h"
 #include "Game/CastleSurvivalRules.h"
+#include "Game/GameSettings.h"
+#include "Game/LakeGameMode.h"
+#include "Enemy/GiantStone.h"
 #include "Game/Survival2Rules.h"
 #include "Game/SurvivalRules.h"
 #include "World/CinematicShadows.h"
@@ -25,6 +28,7 @@
 #include "World/LakeWorld.h"
 #include "World/TreeImpostors.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Player/ShotEffects.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogCreature, Log, All);
 
@@ -76,7 +80,8 @@ void AEnemyCreature::SetKind(EEnemyKind NewKind, float GiantHeightMetres)
 		Move->Mass = 2000.f;
 		// Bigger giants reach further and stride faster.
 		GiantBrain.Reach = 210.f * BodyScale;
-		GiantSpeed = FGiantBrain::Speed * FMath::Sqrt(BodyScale / 2.5f);
+		// They run as fast as the player does in RUN mode (user, Dec 2026).
+		GiantSpeed = FGiantBrain::RunSpeed;
 	}
 	else if (Kind == EEnemyKind::Flyer)
 	{
@@ -155,7 +160,7 @@ bool AEnemyCreature::UpdateFlat(const FVector& EyeCm, bool bSniperInHand, const 
 		return false;
 	}
 	const FVector Chest = GetActorLocation() + FVector(0, 0, 40.f);
-	const bool bWantFlat = !IsDead() && !FTreeImpostorRules::Wants3D(Chest, EyeCm, bSniperInHand, AimDir, FlatFromMetres);
+	const bool bWantFlat = !IsDead() && !FTreeImpostorRules::Wants3D(Chest, EyeCm, bSniperInHand, AimDir, FGameSettings::EnemyFlatMetres(FGameSettings::Get().Enemies));
 	if (bWantFlat != bFlat)
 	{
 		bFlat = bWantFlat;
@@ -218,14 +223,7 @@ void AEnemyCreature::BeginPlay()
 	}
 	if (Kind == EEnemyKind::Giant)
 	{
-		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
-		{
-			const FVector2D Origin(Lake->GetActorLocation());
-			for (const FVector2D& P : Lake->GetTerrain().BigStones())
-			{
-				StonesCm.Add(Origin + P * 100.f);
-			}
-		}
+		StoneThrow.Allowed = FGiantStoneThrow::RollAllowed(FMath::FRand()); // 1, 2 or 3 stones in his life
 	}
 }
 
@@ -247,13 +245,15 @@ void AEnemyCreature::MakeSurvival2(int32 Wave)
 	BashDamage = Survival2Rules::Damage(BashDamage, Wave);
 }
 
-void AEnemyCreature::MakeCastleFlyer(bool bInBigWings, int32 Wave, float InApproachOffsetY)
+void AEnemyCreature::MakeCastleFlyer(bool bInBigWings, int32 Wave, float InApproachOffsetY, bool bSwift)
 {
 	bCastleFlyer = true;
-	bBigWings = bInBigWings;
-	WingScale = bInBigWings ? CastleSurvivalRules::BigWingScale : CastleSurvivalRules::SmallWingScale;
-	MaxHealth = Health = CastleSurvivalRules::WaveHealth(bInBigWings, Wave);
-	ClawDamage = CastleSurvivalRules::WaveDamage(bInBigWings, Wave);
+	bBigWings = bInBigWings && !bSwift;
+	WingScale = bBigWings ? CastleSurvivalRules::BigWingScale : CastleSurvivalRules::SmallWingScale;
+	MaxHealth = Health = bSwift ? CastleSurvivalRules::SwiftHealth(Wave) : CastleSurvivalRules::WaveHealth(bBigWings, Wave);
+	ClawDamage = bSwift ? CastleSurvivalRules::SwiftDamage(Wave) : CastleSurvivalRules::WaveDamage(bBigWings, Wave);
+	FlySpeedFactor = bSwift ? CastleSurvivalRules::SwiftSpeedFactor : 1.f;
+	bSwiftFlyer = bSwift;
 	CastleApproachOffsetY = InApproachOffsetY;
 }
 
@@ -1116,10 +1116,19 @@ void AEnemyCreature::OnRep_SpearState()
 void AEnemyCreature::Tick(float DeltaSeconds)
 {
 	CinematicShadows::Mark(this); // the sun's real shadows: creatures and allies only
+	if (Model && (GFrameCounter + GetUniqueID()) % 30 == 0)
+	{
+		// SETTINGS -> ENEMIES below HIGHEST: far / small models animate less often.
+		Model->bEnableUpdateRateOptimizations = FGameSettings::EnemyAnimThrottle(FGameSettings::Get().Enemies);
+	}
 	Super::Tick(DeltaSeconds);
 
 	if (IsDead())
 	{
+		if (IsHoldingStone() && HasAuthority())
+		{
+			ReleaseHeldStone(false); // killed holding a stone: it drops where he stood
+		}
 		if (bFlat)
 		{
 			UpdateFlat(FVector::ZeroVector, false, FVector::ForwardVector, DeltaSeconds); // dead: back to 3D to fall over
@@ -1258,10 +1267,234 @@ void AEnemyCreature::TickArcher(float DeltaSeconds, const FEnemySense& In)
 	}
 }
 
+void AEnemyCreature::HoldAtGate(const FVector& FaceDir)
+{
+	bAtGate = true;
+	GateFaceDir = FaceDir.GetSafeNormal2D().IsNearlyZero() ? FVector::ForwardVector : FaceDir.GetSafeNormal2D();
+	GateRoarTimer = 0.f; // roars as he arrives
+	SetActorRotation(GateFaceDir.Rotation());
+}
+
+void AEnemyCreature::ReleaseFromGate()
+{
+	if (!bAtGate)
+	{
+		return;
+	}
+	bAtGate = false;
+	GiantBrain.State = FGiantBrain::EState::Approach;
+	GiantBrain.Timer = 0.f;
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+	{
+		// The gate gives way: a much louder roar (two at once, heard all over the castle).
+		const FVector RoarAt = GetActorLocation() + FVector(0, 0, GiantMetres * 80.f);
+		Audio->PlayRoar(RoarAt, 3.2f);
+		Audio->PlayRoar(RoarAt, 2.4f);
+	}
+}
+
+void AEnemyCreature::TickGiantAtGate(float DeltaSeconds)
+{
+	// He clubs the gate over and over: the brain's own windup / smash / recover, with the "target" always in reach;
+	// each blow thuds on the gate instead of hurting anyone.
+	FEnemySense AtGate;
+	AtGate.DistanceToPlayer = 0.f;
+	AtGate.bLineOfSight = true;
+	AtGate.bPlayerAlive = true;
+	const FGiantBrain::FOutput Out = GiantBrain.Update(DeltaSeconds, AtGate);
+	SetActorRotation(FMath::RInterpTo(GetActorRotation(), GateFaceDir.Rotation(), DeltaSeconds, 4.f));
+	if (Out.bSmashHit)
+	{
+		// On the door itself (its outer face is ~3 m ahead of him), at club height: small wood chips, not a cloud
+		// that hides him.
+		const FVector Hit = GetActorLocation() + GateFaceDir * 260.f + FVector(0, 0, 60.f);
+		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		{
+			Audio->PlayWallRise(Hit);
+		}
+		if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))
+		{
+			FImpactInfo Chips;
+			Chips.Kind = EImpactKind::Dust;
+			Chips.Point = Hit;
+			Chips.Normal = -GateFaceDir;
+			Chips.Color = FLinearColor(0.35f, 0.24f, 0.15f);
+			Chips.Scale = 0.9f;
+			Fx->SpawnImpact(Chips);
+		}
+	}
+	GateRoarTimer -= DeltaSeconds;
+	if (GateRoarTimer <= 0.f)
+	{
+		GateRoarTimer = FMath::FRandRange(7.f, 11.f);
+		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		{
+			Audio->PlayRoar(GetActorLocation() + FVector(0, 0, GiantMetres * 80.f), 1.8f);
+		}
+	}
+}
+
+bool AEnemyCreature::IsHoldingStone() const
+{
+	return HeldStone && HeldStone->IsVisible();
+}
+
+void AEnemyCreature::ReleaseHeldStone(bool bThrow)
+{
+	if (!IsHoldingStone())
+	{
+		return;
+	}
+	const FTransform From = HeldStone->GetComponentTransform();
+	HeldStone->SetVisibility(false);
+	FVector Velocity = FVector::ZeroVector;
+	if (bThrow)
+	{
+		if (const APawn* Victim = GetTarget())
+		{
+			// Aimed at the chest, a little ahead of where they are running.
+			float Seconds = 1.f;
+			FGiantStoneThrow::LaunchVelocity(From.GetLocation(), Victim->GetActorLocation(), Seconds);
+			const FVector Lead = Victim->GetActorLocation() + Victim->GetVelocity() * Seconds * 0.5f;
+			Velocity = FGiantStoneThrow::LaunchVelocity(From.GetLocation(), Lead, Seconds);
+		}
+	}
+	FActorSpawnParameters P;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AGiantStone* Stone = GetWorld()->SpawnActor<AGiantStone>(AGiantStone::StaticClass(), From, P))
+	{
+		const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+		Stone->Launch(HeldStone->GetStaticMesh(), Lake ? Lake->GetRockMaterial() : nullptr, From, Velocity, this, FGiantStoneThrow::Damage);
+	}
+}
+
+bool AEnemyCreature::TickGiantStone(float DeltaSeconds, const FEnemySense& In)
+{
+	ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake)
+	{
+		return false;
+	}
+	const float Radius = GetCapsuleComponent()->GetScaledCapsuleRadius();
+	const float HealthFraction = Health / FMath::Max(MaxHealth, 1.f);
+	if (!StoneThrow.IsBusy())
+	{
+		if (!StoneThrow.HasThrowsLeft() || HealthFraction >= FGiantStoneThrow::HealthBelow || JumpTime >= 0.f
+			|| GiantBrain.State != FGiantBrain::EState::Approach)
+		{
+			return false;
+		}
+		StoneSeekTimer -= DeltaSeconds;
+		if (StoneSeekTimer > 0.f)
+		{
+			return false;
+		}
+		StoneSeekTimer = 0.5f;
+		float Dist = -1.f;
+		const int32 Index = Lake->FindFreeBigStone(GetActorLocation(), FGiantStoneThrow::SeekRadiusCm + Radius, &Dist);
+		Dist = Index == INDEX_NONE ? -1.f : FMath::Max(0.f, Dist - Radius);
+		if (!StoneThrow.WantsToStart(HealthFraction, Dist, In.DistanceToPlayer, In.bPlayerAlive))
+		{
+			return false;
+		}
+		StoneTarget = Index;
+		StoneThrow.Start();
+		UE_LOG(LogCreature, Log, TEXT("%s goes for a big stone %.0f cm away (throw %d of %d)"), *GetName(), Dist, StoneThrow.Thrown + 1, StoneThrow.Allowed);
+	}
+	float ToStone = 0.f;
+	if (StoneThrow.State == FGiantStoneThrow::EState::GoToStone)
+	{
+		const float D = Lake->DistanceToBigStone(StoneTarget, GetActorLocation());
+		ToStone = D < 0.f ? -1.f : FMath::Max(0.f, D - Radius);
+	}
+	const FGiantStoneThrow::FOutput Out = StoneThrow.Update(DeltaSeconds, ToStone, 70.f * BodyScale, In.bPlayerAlive);
+	if (Out.bMoveToStone && Lake->GetBigStones().IsValidIndex(StoneTarget))
+	{
+		const FVector Dir = (Lake->GetBigStones()[StoneTarget].Location - GetActorLocation()).GetSafeNormal2D();
+		AddMovementInput(Dir, 1.f);
+		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Dir.Rotation(), DeltaSeconds, 5.f));
+	}
+	if (Out.bPickUp)
+	{
+		UStaticMesh* StoneMesh = nullptr;
+		FTransform StoneT;
+		if (!Lake->TakeBigStone(StoneTarget, StoneMesh, StoneT))
+		{
+			StoneThrow.Abort(); // another giant got there first
+			GiantBrain.State = FGiantBrain::EState::Approach;
+			return false;
+		}
+		if (!HeldStone)
+		{
+			HeldStone = NewObject<UStaticMeshComponent>(this);
+			HeldStone->SetupAttachment(GetRootComponent());
+			HeldStone->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			HeldStone->RegisterComponent();
+		}
+		HeldStone->SetStaticMesh(StoneMesh);
+		HeldStone->SetMaterial(0, Lake->GetRockMaterial());
+		HeldStone->SetRelativeScale3D(StoneT.GetScale3D());
+		HeldStone->SetVisibility(true);
+	}
+	if (Out.bFacePlayer)
+	{
+		TurnTowardsPlayer(DeltaSeconds, 3.f);
+	}
+	// The body plays the club smash (lift = windup, throw = smash); the stone goes from the ground up over his head
+	// and forward as it leaves his hands.
+	const float P = StoneThrow.Progress();
+	const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const FVector Low(65.f * BodyScale, 0.f, -Half * 0.75f), High(5.f * BodyScale, 0.f, Half * 1.1f), Out2(70.f * BodyScale, 0.f, Half * 0.85f);
+	switch (StoneThrow.State)
+	{
+	case FGiantStoneThrow::EState::GoToStone:
+		GiantBrain.State = FGiantBrain::EState::Approach;
+		break;
+	case FGiantStoneThrow::EState::Lift:
+		GiantBrain.State = FGiantBrain::EState::Windup;
+		GiantBrain.Timer = (1.f - P) * GiantBrain.WindupTime;
+		if (HeldStone)
+		{
+			HeldStone->SetRelativeLocation(FMath::Lerp(Low, High, FMath::SmoothStep(0.f, 1.f, P)));
+		}
+		break;
+	case FGiantStoneThrow::EState::Throw:
+		GiantBrain.State = FGiantBrain::EState::Smash;
+		GiantBrain.Timer = (1.f - P) * GiantBrain.SmashTime;
+		if (HeldStone)
+		{
+			HeldStone->SetRelativeLocation(FMath::Lerp(High, Out2, P));
+		}
+		break;
+	case FGiantStoneThrow::EState::Recover:
+		GiantBrain.State = FGiantBrain::EState::Recover;
+		GiantBrain.Timer = (1.f - P) * GiantBrain.RecoverTime;
+		break;
+	default:
+		GiantBrain.State = FGiantBrain::EState::Approach;
+		break;
+	}
+	if (Out.bRelease)
+	{
+		ReleaseHeldStone(true);
+		UE_LOG(LogCreature, Log, TEXT("%s throws a stone (%d of %d)"), *GetName(), StoneThrow.Thrown, StoneThrow.Allowed);
+	}
+	return true;
+}
+
 void AEnemyCreature::TickGiant(float DeltaSeconds, const FEnemySense& In)
 {
-	const FGiantBrain::FOutput Out = GiantBrain.Update(DeltaSeconds, In);
 	GetCharacterMovement()->MaxWalkSpeed = GiantSpeed;
+	if (bAtGate)
+	{
+		TickGiantAtGate(DeltaSeconds);
+		return;
+	}
+	if (TickGiantStone(DeltaSeconds, In))
+	{
+		return;
+	}
+	const FGiantBrain::FOutput Out = GiantBrain.Update(DeltaSeconds, In);
 	if (Out.bMove)
 	{
 		WalkToWaypoint(DeltaSeconds, 2.f);
@@ -1280,12 +1513,15 @@ void AEnemyCreature::TickGiant(float DeltaSeconds, const FEnemySense& In)
 	else if (JumpClip && Out.bMove && JumpCooldown <= 0.f)
 	{
 		const FVector2D Pos(GetActorLocation()), Vel(GetVelocity());
-		for (const FVector2D& Stone : StonesCm)
+		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 		{
-			if (FGiantJump::StoneAhead(Pos, Vel, Vel.Size(), Stone, HeightCm * BodyScale))
+			for (const ALakeWorld::FBigStone& Stone : Lake->GetBigStones())
 			{
-				JumpTime = 0.f;
-				break;
+				if (!Stone.bTaken && FGiantJump::StoneAhead(Pos, Vel, Vel.Size(), FVector2D(Stone.Location), HeightCm * BodyScale))
+				{
+					JumpTime = 0.f;
+					break;
+				}
 			}
 		}
 	}
@@ -1317,7 +1553,7 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 	FVector Dir(0.f, 0.f, Climb);
 	if (Out.bDive && Player)
 	{
-		Move->MaxFlySpeed = FFlyerBrain::DiveSpeed;
+		Move->MaxFlySpeed = FFlyerBrain::DiveSpeed * FlySpeedFactor;
 		Dir = (Player->GetActorLocation() + FVector(0, 0, 20.f) - GetActorLocation()).GetSafeNormal();
 	}
 	else if (Out.bMove)
@@ -1338,7 +1574,7 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 				}
 			}
 		}
-		Move->MaxFlySpeed = CruiseSpeed;
+		Move->MaxFlySpeed = CruiseSpeed * FlySpeedFactor;
 		FVector Across = FVector(GoalXY - FVector2D(GetActorLocation()), 0.f).GetSafeNormal();
 		if (FlyerBrain.State == FFlyerBrain::EState::Climb)
 		{
@@ -1835,7 +2071,9 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 			BodyRoot->SetRelativeLocation(FVector(0, 0, -Half));
 			// Slow (walking about) -> the walk clip at its own pace; fast -> the run clip.
 			bWalkingClip = WalkClip && Speed < CreatureAnimRules::WalkClipBelow;
-			RunClipTime += DeltaSeconds * Speed / (bWalkingClip ? CreatureAnimRules::WalkClipSpeed : CreatureAnimRules::RunClipSpeed);
+			// A giant's stride is BodyScale times longer: the clip plays that much slower for the same speed.
+			const float StrideScale = Kind == EEnemyKind::Giant ? FMath::Max(BodyScale, 1.f) : 1.f;
+			RunClipTime += DeltaSeconds * Speed / ((bWalkingClip ? CreatureAnimRules::WalkClipSpeed : CreatureAnimRules::RunClipSpeed) * StrideScale);
 		}
 		if (ActionClip)
 		{

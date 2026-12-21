@@ -87,6 +87,87 @@ float FArcherBrain::Progress() const
 
 // ------------------------------------------------------------------ giant
 
+bool FGiantStoneThrow::WantsToStart(float HealthFraction, float DistToStoneCm, float DistToPlayerCm, bool bPlayerAlive) const
+{
+	return State == EState::None && bPlayerAlive && HasThrowsLeft() && HealthFraction < HealthBelow
+		&& DistToStoneCm >= 0.f && DistToStoneCm <= SeekRadiusCm
+		&& DistToPlayerCm >= MinPlayerCm && DistToPlayerCm <= MaxPlayerCm;
+}
+
+FGiantStoneThrow::FOutput FGiantStoneThrow::Update(float DeltaSeconds, float DistToStoneCm, float ReachCm, bool bPlayerAlive)
+{
+	FOutput Out;
+	Timer -= DeltaSeconds;
+	switch (State)
+	{
+	case EState::None:
+		break;
+	case EState::GoToStone:
+		if (!bPlayerAlive || Timer <= 0.f || DistToStoneCm < 0.f)
+		{
+			State = EState::None;
+			break;
+		}
+		if (DistToStoneCm <= ReachCm)
+		{
+			Out.bPickUp = true;
+			State = EState::Lift;
+			Timer = LiftTime;
+		}
+		else
+		{
+			Out.bMoveToStone = true;
+		}
+		break;
+	case EState::Lift:
+		Out.bFacePlayer = true;
+		if (Timer <= 0.f)
+		{
+			State = EState::Throw;
+			Timer = ThrowTime;
+		}
+		break;
+	case EState::Throw:
+		Out.bFacePlayer = true;
+		if (Timer <= 0.f)
+		{
+			Out.bRelease = true;
+			++Thrown;
+			State = EState::Recover;
+			Timer = RecoverTime;
+		}
+		break;
+	case EState::Recover:
+		if (Timer <= 0.f)
+		{
+			State = EState::None;
+		}
+		break;
+	}
+	return Out;
+}
+
+float FGiantStoneThrow::Progress() const
+{
+	switch (State)
+	{
+	case EState::Lift: return 1.f - FMath::Clamp(Timer / LiftTime, 0.f, 1.f);
+	case EState::Throw: return 1.f - FMath::Clamp(Timer / ThrowTime, 0.f, 1.f);
+	case EState::Recover: return 1.f - FMath::Clamp(Timer / RecoverTime, 0.f, 1.f);
+	default: return 0.f;
+	}
+}
+
+FVector FGiantStoneThrow::LaunchVelocity(const FVector& From, const FVector& Target, float& OutSeconds)
+{
+	constexpr float Gravity = 980.f;
+	const float Dist = FVector::Dist2D(From, Target);
+	OutSeconds = FMath::Clamp(Dist / 2200.f, 0.55f, 1.8f);
+	FVector V = (Target - From) / OutSeconds;
+	V.Z += 0.5f * Gravity * OutSeconds;
+	return V;
+}
+
 FGiantBrain::FOutput FGiantBrain::Update(float DeltaSeconds, const FEnemySense& In)
 {
 	FOutput Out;

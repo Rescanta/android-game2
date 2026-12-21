@@ -42,7 +42,7 @@ private:
 		// playing: 1 = pause menu, 2 = settings, 3 = codes, 4 = save, 5 = end of day, 6 = shop (upgrade), 7 = shop (buy), 8 = load
 		int32 MenuScreen = 0;
 		float HutSeconds = -1.f; // >= 0: the hut on chicken legs is shown frozen this far into its walk (AChickenHut::ShowAt)
-		int32 Special = 0;     // playing: 1 = get hit by two creatures (damage arrows), 2 = skip to the last 2 minutes
+		int32 Special = 0;     // playing: 1 = get hit by two creatures (damage arrows), 2 = skip to the last 2 minutes; 5 = Defend Castle gate giant (camera)
 	};
 	void Setup();
 	void ApplyShot(const FShot& Shot);

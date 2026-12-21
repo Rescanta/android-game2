@@ -120,7 +120,7 @@ bool FWallGunOneTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("named WALL LENGTH"), FString(Shop::UpgradeName(EWeapon::WallGun, EUpgrade::Damage)), FString(TEXT("WALL LENGTH")));
 	TestEqual(TEXT("other guns still say DAMAGE"), FString(Shop::UpgradeName(EWeapon::Pistol, EUpgrade::Damage)), FString(TEXT("DAMAGE")));
 	const int32 WallSlot = A.FindSlot(EWeapon::WallGun);
-	TestTrue(TEXT("upgrade it"), Shop::Upgrade(A, WallSlot, EUpgrade::Damage, Money) == Shop::EResult::Ok && Before - Money == 400);
+	TestTrue(TEXT("upgrade it"), Shop::Upgrade(A, WallSlot, EUpgrade::Damage, Money) == Shop::EResult::Ok && Before - Money == Shop::FirstUpgradeCost);
 	TestTrue(TEXT("longer wall"), WallRules::WidthWith(A.GetUpgrades(EWeapon::WallGun)) > WallRules::WidthCm * 1.09f);
 	TestEqual(TEXT("shown in metres"), Shop::UpgradeValueText(EWeapon::WallGun, EUpgrade::Damage, A.GetUpgrades(EWeapon::WallGun)), FString(TEXT("6.1 m")));
 	return true;

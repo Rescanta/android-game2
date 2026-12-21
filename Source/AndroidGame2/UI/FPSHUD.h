@@ -21,6 +21,8 @@ enum class EMenuButton : uint8
 	MusicToggle,  // settings: music on/off
 	AutoFireToggle, // settings: auto fire on the aim / only with the FIRE button
 	GrassQuality, // settings: Index = EGrassQuality (High / Medium / Low / Off)
+	EnemyQuality, // settings: Index = EGraphicsQuality (Low / Medium / Highest)
+	TreeQuality,  // settings: Index = EGraphicsQuality (Low / Medium / Highest)
 	NextDay,      // end of day: next day
 	Shop,         // end of day: the shop
 	Codes,        // opens CODES (code entry)
@@ -56,6 +58,8 @@ enum class EMenuButton : uint8
 	Multi,        // main menu: SURVIVAL MULTIPLAYER (host / join)
 	MultiHost,    // multiplayer screen: host a game on this phone
 	MultiJoin,    // multiplayer screen: type the host's IP
+	ShopHeal,     // shop: +40% health
+	ShopCastleMap,// Defend Castle shop: the minimap
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
@@ -135,8 +139,7 @@ private:
 	void DrawSurvivalMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	/** SURVIVAL 2: circular shattered ruined-arena minimap (pit, cover slabs, player & spear enemies). */
 	void DrawSurvival2Map(const class ALakeGameMode* GM, const class AFPSCharacter* C);
-	/** CASTLE SURVIVAL: architectural castle minimap (kept in code; currently hidden in-game via bShowCastleMinimap). */
-	static constexpr bool bShowCastleMinimap = false;
+	/** DEFEND CASTLE: architectural castle minimap (shown once bought in the shop, Shop::CastleMapPrice). */
 	void DrawCastleMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	void DrawDamageArrows(const class AFPSCharacter* C, const FVector2D& Mid);
 	void DrawMinimap(const class ALakeGameMode* GM, const class AFPSCharacter* C);

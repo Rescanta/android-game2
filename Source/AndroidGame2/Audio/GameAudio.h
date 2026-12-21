@@ -47,7 +47,7 @@ public:
 	void PlayHiss(const FVector& Where);
 	void PlayImpact(SoundSynth::EImpactSound Sound, const FVector& Where);
 	/** A giant's roar on first seeing the player: loud enough to carry across the whole map. */
-	void PlayRoar(const FVector& Where);
+	void PlayRoar(const FVector& Where, float Volume = 1.6f);
 	void PlayExplosion(const FVector& Where, float RadiusCm);
 	enum class EShopSound : uint8 { Sell, Buy, Upgrade };
 	/** Shop sounds (play while the game is paused). */

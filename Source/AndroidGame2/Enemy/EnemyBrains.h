@@ -67,9 +67,59 @@ struct ANDROIDGAME2_API FGiantBrain
 	float SmashTime = 0.18f;
 	float RecoverTime = 0.9f;
 	static constexpr float Speed = 460.f;
+	/** How fast every giant runs at the player: the player's own RUN speed (AFPSCharacter::WalkSpeed 770 x the
+	 *  energy bar's 2x run). */
+	static constexpr float RunSpeed = 1540.f;
 
 	FOutput Update(float DeltaSeconds, const FEnemySense& In);
 	float Progress() const;
+};
+
+/**
+ * A hurt giant throwing big stones (plain C++, unit tested): below half health, with a big stone within 5 m and the
+ * player out of club reach, he walks to the stone, lifts it over his head and hurls it at the player. Each giant
+ * throws 1, 2 or 3 times in all (rolled once), never more.
+ */
+struct ANDROIDGAME2_API FGiantStoneThrow
+{
+	enum class EState : uint8 { None, GoToStone, Lift, Throw, Recover };
+	static constexpr float HealthBelow = 0.5f;
+	static constexpr float SeekRadiusCm = 500.f;   // a big stone this close (to his body)
+	static constexpr float MinPlayerCm = 700.f;    // closer than this he just clubs
+	static constexpr float MaxPlayerCm = 6000.f;
+	static constexpr float GoToTimeout = 4.f;      // stuck on the way: give up on that stone
+	static constexpr float LiftTime = 1.0f;
+	static constexpr float ThrowTime = 0.3f;
+	static constexpr float RecoverTime = 0.8f;
+	static constexpr float Damage = 70.f;
+	static constexpr int32 MaxThrowsEver = 3;
+
+	struct FOutput
+	{
+		bool bMoveToStone = false;
+		bool bPickUp = false;   // reached it: take it now
+		bool bRelease = false;  // let it fly this frame
+		bool bFacePlayer = false;
+	};
+
+	EState State = EState::None;
+	float Timer = 0.f;
+	int32 Allowed = 1; // 1..3, rolled when the giant appears
+	int32 Thrown = 0;
+
+	static int32 RollAllowed(float Random01) { return FMath::Clamp(1 + int32(Random01 * MaxThrowsEver), 1, MaxThrowsEver); }
+	bool IsBusy() const { return State != EState::None; }
+	bool HasThrowsLeft() const { return Thrown < Allowed; }
+	/** Start now? DistToStone = to the nearest free big stone (<0: none). */
+	bool WantsToStart(float HealthFraction, float DistToStoneCm, float DistToPlayerCm, bool bPlayerAlive) const;
+	void Start() { State = EState::GoToStone; Timer = GoToTimeout; }
+	/** DistToStone: to the stone it is going for; Reach: close enough to pick it up. */
+	FOutput Update(float DeltaSeconds, float DistToStoneCm, float ReachCm, bool bPlayerAlive);
+	/** The stone was gone when he got there (another giant took it): back to fighting. */
+	void Abort() { State = EState::None; Timer = 0.f; }
+	float Progress() const;
+	/** Launch velocity (cm/s) of a stone thrown From -> Target under gravity (980 cm/s^2): flight time from distance. */
+	static FVector LaunchVelocity(const FVector& From, const FVector& Target, float& OutSeconds);
 };
 
 /**

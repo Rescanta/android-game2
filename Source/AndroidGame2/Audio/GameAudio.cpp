@@ -294,11 +294,11 @@ void AGameAudio::PlayHiss(const FVector& Where)
 	Play(HissSounds[FMath::RandRange(0, HissSounds.Num() - 1)], 0.8f, true, Where);
 }
 
-void AGameAudio::PlayRoar(const FVector& Where)
+void AGameAudio::PlayRoar(const FVector& Where, float Volume)
 {
 	EnsureSounds();
 	// Falls off over 700 m: the map is ~600 m across, so it is heard everywhere, louder near the giant.
-	Play(RoarSounds[FMath::RandRange(0, RoarSounds.Num() - 1)], 1.6f, true, Where, 70000.f);
+	Play(RoarSounds[FMath::RandRange(0, RoarSounds.Num() - 1)], Volume, true, Where, 70000.f);
 }
 
 void AGameAudio::PlayExplosion(const FVector& Where, float RadiusCm)

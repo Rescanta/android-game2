@@ -107,6 +107,7 @@ int32 Shop::BuyPrice(EWeapon Weapon)
 	{
 	case NoWeapon: return 0;
 	case EWeapon::Pistol: return PistolPrice;
+	case EWeapon::Laser: return LaserPrice;
 	default: return WeaponPrice;
 	}
 }
@@ -116,8 +117,9 @@ int32 Shop::MagazinePrice(EWeapon Weapon)
 	switch (Weapon)
 	{
 	case EWeapon::Pistol: return 50;
-	case EWeapon::Shotgun: return 100;
-	case EWeapon::Sniper: return 100;
+	case EWeapon::Shotgun: return 200;
+	case EWeapon::Sniper: return 200;
+	case EWeapon::MachineGun: return 200;
 	default: return 0;
 	}
 }
@@ -140,6 +142,22 @@ Shop::EResult Shop::BuyMagazine(FArsenal& Arsenal, int32 Slot, int32& Money)
 	}
 	Money -= Price;
 	Arsenal.AddMagazine(Slot);
+	return EResult::Ok;
+}
+
+Shop::EResult Shop::BuyHeal(float& Health, float MaxHealth, int32& Money)
+{
+	const float Amount = HealAmount(Health, MaxHealth);
+	if (Amount <= 0.f)
+	{
+		return EResult::Maxed;
+	}
+	if (Money < HealPrice)
+	{
+		return EResult::NotEnoughMoney;
+	}
+	Money -= HealPrice;
+	Health += Amount;
 	return EResult::Ok;
 }
 
