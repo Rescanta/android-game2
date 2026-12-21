@@ -175,7 +175,7 @@ void AChickenHut::Tick(float DeltaSeconds)
 
 void AChickenHut::FastForwardTo(float Seconds)
 {
-	for (int32 Guard = 0; bWalking && Route.GetTime() < Seconds && Guard < 100000; ++Guard)
+	for (int32 Guard = 0; bWalking && Route.GetTime() < Seconds - 0.25f / 30.f && Guard < 100000; ++Guard)
 	{
 		Step(1.f / 30.f);
 	}
@@ -188,7 +188,8 @@ void AChickenHut::ShowAt(float Seconds)
 		return;
 	}
 	// Later than now: just walk on (frame by frame for a video); earlier: from the start again.
-	if (Seconds < Route.GetTime())
+	// (Half a step of slack: the 1/30 s steps never land exactly on a frame's time in float.)
+	if (Seconds < Route.GetTime() - 0.5f / 30.f)
 	{
 		Route = ChickenHutWalk::FHutRoute::Make(Lake->GetTerrain());
 		Gait.Reset(Route.GetPos(), Route.GetYaw(), [this](const FVector2D& P) { return GroundAt(P); });

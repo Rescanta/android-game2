@@ -190,6 +190,7 @@ namespace ChickenHutWalk
 		LastPos = Pos;
 		Velocity = FVector2D::ZeroVector;
 		WalkBlend = 0.f;
+		NextFoot = 0; // the same walk replays the same steps after a Reset
 	}
 
 	void FHutGait::Update(float Dt, const FVector2D& Pos, float YawDeg, TFunctionRef<float(const FVector2D&)> Ground)

@@ -206,6 +206,44 @@ namespace
 	};
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FChickenHutReplayTest, "AndroidGame2.ChickenHut.Replay",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FChickenHutReplayTest::RunTest(const FString& Parameters)
+{
+	// A gait Reset after walking a while replays exactly like a fresh one (AChickenHut::ShowAt restarts the walk for
+	// screenshots / video frames; a leftover "next foot" made the feet swap every frame through the turn).
+	using namespace ChickenHutWalk;
+	const FLakeTerrain T;
+	auto Ground = [&T](const FVector2D& P) { return T.Height(P.X, P.Y); };
+	auto Run = [&](FHutGait& G, float Seconds, TArray<FVector>* Out)
+	{
+		FHutRoute R = FHutRoute::Make(T);
+		G.Reset(R.GetPos(), R.GetYaw(), Ground);
+		while (R.GetTime() < Seconds)
+		{
+			R.Advance(1.f / 30.f);
+			G.Update(1.f / 30.f, R.GetPos(), R.GetYaw(), Ground);
+			if (Out)
+			{
+				Out->Add(G.Foot(0).Pos);
+				Out->Add(G.Foot(1).Pos);
+			}
+		}
+	};
+	FHutGait Fresh, Used;
+	TArray<FVector> A, B;
+	Run(Fresh, FirstRestSeconds + 12.f, &A);
+	Run(Used, FirstRestSeconds + 3.3f, nullptr);
+	Run(Used, FirstRestSeconds + 12.f, &B);
+	bool bSame = A.Num() == B.Num();
+	for (int32 I = 0; bSame && I < A.Num(); ++I)
+	{
+		bSame = A[I].Equals(B[I], 1e-4f);
+	}
+	TestTrue(TEXT("Reset gait replays the same steps"), bSame);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FChickenHutWalkableTest, "AndroidGame2.ChickenHut.Walkable",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FChickenHutWalkableTest::RunTest(const FString& Parameters)
