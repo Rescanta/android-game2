@@ -62,10 +62,12 @@ private:
 	void RecordTrail();
 	void PlaceSegments();
 	void Animate(float DeltaSeconds);
-	/** The anaconda model: hide the primitive body (kept as hitboxes), find the bone chain. */
+	/** Build the anaconda model: hide the primitive body (kept as hitboxes), find the bone chain, add snout tongue. */
 	void BuildModel();
-	/** Lay the model's bones along the body's path (after PlaceSegments). */
+	/** Lay the model's bones along the serpentine ground-hugging path (after PlaceSegments). */
 	void PoseModel();
+	/** Sample a point along the recorded trail at distance AlongCm behind the head, with serpentine S-wave + ground Z. */
+	FVector SampleSpineWorld(float AlongCm, float BellyOffsetCm, float ProwlLiftCm, float StrikeLiftCm, const class ALakeWorld* Lake) const;
 
 	FSnakeBrain Brain;
 	/** Hisses when it rears up to strike, and now and then while closing in. */
@@ -75,6 +77,8 @@ private:
 	float Radius = 26.f;
 	float Spacing = 25.f;
 	float WeaveTime = 0.f;
+	float SlitherPhase = 0.f;
+	float SlitherActivity = 1.f;
 	float TongueTime = 0.f;
 	/** Dropped by a flyer and not yet landed: stretches out on the ground when it does. */
 	bool bDropped = false;
@@ -82,11 +86,15 @@ private:
 	bool bHung = false;
 	/** Where the head (capsule centre) has been, newest first, ~8 cm apart. */
 	TArray<FVector> Trail;
+	/** Last recorded actor position for distance-driven slither wave phase. */
+	FVector LastHeadPos = FVector::ZeroVector;
+	bool bHasLastHeadPos = false;
 
 	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> Segments;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Head;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Jaw;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Tongue;
+	UPROPERTY(Transient) TObjectPtr<USceneComponent> AnacondaTongue;
 	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> Model;
 	UPROPERTY(Transient) TObjectPtr<UCreatureAnimInstance> ModelAnim;
 	/** Root, B01, B02... head to tail, and how far behind the head tip each one is (cm, scaled). */

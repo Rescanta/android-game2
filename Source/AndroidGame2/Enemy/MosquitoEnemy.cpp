@@ -10,6 +10,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogMosquito, Log, All);
 
@@ -96,24 +97,99 @@ float AMosquitoEnemy::HeightAboveGround() const
 	return Brain.FlyHeightCm;
 }
 
+void AMosquitoEnemy::LatchOnto(APawn* Victim)
+{
+	if (!Victim || IsDead())
+	{
+		return;
+	}
+	bLatched = true;
+	LatchedTarget = Victim;
+	Drain.Reset();
+	// Cling from the side we approached on (world-space direction so turning the camera aims right at it).
+	FVector Dir = (GetActorLocation() - Victim->GetActorLocation()).GetSafeNormal2D();
+	if (Dir.IsNearlyZero())
+	{
+		Dir = Victim->GetActorForwardVector().GetSafeNormal2D();
+	}
+	LatchDir2D = Dir.IsNearlyZero() ? FVector::ForwardVector : Dir;
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->DisableMovement();
+	Move->Velocity = FVector::ZeroVector;
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+	// Initial sting: -10 HP.
+	UGameplayStatics::ApplyDamage(Victim, MosquitoRules::InitialStingDamage, GetController(), this, UDamageType::StaticClass());
+}
+
+void AMosquitoEnemy::Unlatch()
+{
+	if (!bLatched)
+	{
+		return;
+	}
+	bLatched = false;
+	LatchedTarget.Reset();
+	Drain.Reset();
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+	if (!IsDead())
+	{
+		GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+		Brain.State = FFlyerBrain::EState::Climb;
+		Brain.Timer = Brain.ClimbTime;
+	}
+}
+
 void AMosquitoEnemy::Tick(float DeltaSeconds)
 {
 	CinematicShadows::Mark(this);
+	if (IsDead() && bLatched)
+	{
+		Unlatch();
+	}
 	Super::Tick(DeltaSeconds);
 	if (!IsDead() && !IsCarried())
 	{
-		UpdateSense(DeltaSeconds, 0.f, true); // flies straight at the player, over the lake too
 		FlinchTime = FMath::Max(0.f, FlinchTime - DeltaSeconds);
-		Fly(DeltaSeconds, SensePlayer());
+		if (bLatched)
+		{
+			TickLatched(DeltaSeconds);
+		}
+		else
+		{
+			UpdateSense(DeltaSeconds, 0.f, true); // flies straight at the player, over the lake too
+			Fly(DeltaSeconds, SensePlayer());
+		}
 	}
 	Animate(DeltaSeconds);
+}
+
+void AMosquitoEnemy::TickLatched(float DeltaSeconds)
+{
+	APawn* Victim = LatchedTarget.Get();
+	if (!Victim || !IsTargetAlive(Victim))
+	{
+		Unlatch();
+		return;
+	}
+	// Stay glued to the victim at chest/shoulder height, proboscis pointed straight into them.
+	const FVector Pos = Victim->GetActorLocation()
+		+ LatchDir2D * MosquitoRules::LatchDistanceCm
+		+ FVector(0.f, 0.f, MosquitoRules::LatchHeightOffsetCm);
+	SetActorLocation(Pos);
+	SetActorRotation((-LatchDir2D).Rotation());
+	// Suck blood: -25 HP per second while latched.
+	const float Dmg = Drain.Tick(DeltaSeconds);
+	if (Dmg > 0.f)
+	{
+		UGameplayStatics::ApplyDamage(Victim, Dmg, GetController(), this, UDamageType::StaticClass());
+	}
 }
 
 void AMosquitoEnemy::Fly(float DeltaSeconds, const FEnemySense& In)
 {
 	const FFlyerBrain::FOutput Out = Brain.Update(DeltaSeconds, In);
 	UCharacterMovementComponent* Move = GetCharacterMovement();
-	const APawn* Player = GetTarget();
+	APawn* Player = GetTarget();
 	// Hold its height above the ground (or the water), climbing / sinking smoothly.
 	const float Climb = FMath::Clamp((Out.HeightCm - HeightAboveGround()) / 150.f, -1.f, 1.f);
 	FVector Dir(0.f, 0.f, Climb);
@@ -157,9 +233,9 @@ void AMosquitoEnemy::Fly(float DeltaSeconds, const FEnemySense& In)
 	{
 		SetActorRotation(FMath::RInterpTo(GetActorRotation(), GetVelocity().GetSafeNormal2D().Rotation(), DeltaSeconds, 5.f));
 	}
-	if (Out.bSlashHit)
+	if (Out.bSlashHit && Player && HasClearReach(Player))
 	{
-		HurtPlayer(MosquitoRules::StingDamage);
+		LatchOnto(Player);
 	}
 }
 
@@ -174,7 +250,14 @@ void AMosquitoEnemy::Animate(float DeltaSeconds)
 	float Roll = 0.f;
 	float WantPitch = 0.f;
 	FVector Bob = FVector::ZeroVector;
-	if (bAlive)
+	if (bAlive && bLatched)
+	{
+		// Clinging tight to the player, tilted nose-down as it sucks blood.
+		WantPitch = -18.f;
+		Bob.X = FMath::Sin(FlapTime * 16.f) * 2.5f;
+		Bob.Z = FMath::Sin(FlapTime * 10.f) * 2.f;
+	}
+	else if (bAlive)
 	{
 		// Nose down into a dive, up as it climbs away; a little hover bob.
 		const FVector V = GetVelocity();
@@ -195,7 +278,7 @@ void AMosquitoEnemy::Animate(float DeltaSeconds)
 		return;
 	}
 	ModelAnim->BeginPose();
-	const float Beat = MosquitoRules::WingAngle(FlapTime, bAlive);
+	const float Beat = MosquitoRules::WingAngle(FlapTime, bAlive) * (bLatched ? 0.55f : 1.f);
 	for (const TCHAR* Wing : { TEXT("WingL"), TEXT("WingR") })
 	{
 		// Which side the wing is on in the actor's frame decides which way "up" turns about the forward axis.
@@ -203,9 +286,11 @@ void AMosquitoEnemy::Animate(float DeltaSeconds)
 		const float Side = Bind.Y >= 0.f ? 1.f : -1.f;
 		ModelAnim->SetRotation(Wing, FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Side * Beat)));
 	}
-	// The abdomen sways; the head dips to stab with its proboscis.
+	// The abdomen pulses while sucking blood; the head stays plunged in while latched (or dips to stab).
 	const float P = Brain.Progress();
-	const float Stab = bAlive && Brain.State == FFlyerBrain::EState::Slash ? FMath::Sin(PI * P) * 25.f : 0.f;
-	ModelAnim->SetRotation(TEXT("Abdomen"), FRotator(FMath::Sin(FlapTime * 3.1f) * 6.f, 0.f, 0.f));
+	const float Stab = bAlive ? (bLatched ? 26.f : (Brain.State == FFlyerBrain::EState::Slash ? FMath::Sin(PI * P) * 25.f : 0.f)) : 0.f;
+	const float AbdPitch = bLatched ? FMath::Sin(FlapTime * 11.f) * 10.f : FMath::Sin(FlapTime * 3.1f) * 6.f;
+	ModelAnim->SetRotation(TEXT("Abdomen"), FRotator(AbdPitch, 0.f, 0.f));
+	ModelAnim->SetScale(TEXT("Abdomen"), bLatched ? FVector(1.f + 0.14f * FMath::Sin(FlapTime * 10.f)) : FVector::OneVector);
 	ModelAnim->SetRotation(TEXT("Head"), FRotator(-Stab, 0.f, 0.f));
 }

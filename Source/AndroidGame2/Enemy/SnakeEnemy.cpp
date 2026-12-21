@@ -1,7 +1,9 @@
 #include "Enemy/SnakeEnemy.h"
 #include "Enemy/CreatureAnimInstance.h"
 #include "Enemy/MeshyModel.h"
+#include "Enemy/SnakeMotion.h"
 #include "World/CinematicShadows.h"
+#include "World/LakeWorld.h"
 
 #include "Audio/GameAudio.h"
 
@@ -168,12 +170,12 @@ void ASnakeEnemy::BuildModel()
 	}
 	Model = M.Mesh;
 	ModelAnim = M.Anim;
-	// Its sunlit cream sides washed out white in the grass: a warm gold tint keeps it a golden anaconda.
-	Model->SetMaterial(0, Tinted(Model->GetMaterial(0), FLinearColor(0.95f, 0.72f, 0.32f)));
+	// Warm, vivid golden-amber tint so the yellow bands gleam against the green meadow instead of washing out pale.
+	Model->SetMaterial(0, Tinted(Model->GetMaterial(0), FLinearColor(1.08f, 0.78f, 0.24f)));
 	const float Scale = LengthCm / M.Size.Y;
 	Model->SetRelativeScale3D(FVector(Scale));
-	// The body bends far from its straight bind pose: bounds from the posed bones, kept generous.
-	Model->SetBoundsScale(1.5f);
+	// The 16 m sinuous body sweeps far outside its straight bind pose: keep bounds generous so it never culls early.
+	Model->SetBoundsScale(2.5f);
 	const FRotator Yaw(0.f, M.Yaw, 0.f);
 	const USkeletalMesh* Mesh = M.Mesh->GetSkeletalMeshAsset();
 	for (int32 i = 0;; ++i)
@@ -194,7 +196,78 @@ void ASnakeEnemy::BuildModel()
 		Seg->SetVisibility(false, true);
 	}
 	Head->SetVisibility(false, true);
+
+	// Sleek forked crimson tongue at the anaconda's snout, placed in world space by PoseModel().
+	if (UStaticMesh* Cyl = Shape(TEXT("Cylinder")))
+	{
+		if (UMaterialInterface* Red = LakeMaterial(TEXT("MI_Lips")))
+		{
+			UMaterialInterface* Crimson = Tinted(Red, FLinearColor(1.3f, 0.08f, 0.08f));
+			AnacondaTongue = Pivot(GetCapsuleComponent(), FVector::ZeroVector);
+			AnacondaTongue->SetUsingAbsoluteLocation(true);
+			AnacondaTongue->SetUsingAbsoluteRotation(true);
+			const float R = Radius;
+			Part(AnacondaTongue, Cyl, Crimson, FVector(R * 0.35f, 0.f, 0.f), FVector(R * 0.055f, R * 0.055f, R * 0.72f), FRotator(-90.f, 0.f, 0.f));
+			for (const float S : { -1.f, 1.f })
+			{
+				Part(AnacondaTongue, Cyl, Crimson, FVector(R * 0.82f, S * R * 0.11f, 0.f), FVector(R * 0.042f, R * 0.042f, R * 0.42f), FRotator(-90.f, S * 24.f, 0.f));
+			}
+		}
+	}
 	UE_LOG(LogSnake, Log, TEXT("%s: anaconda model, %d bones, scale %.2f"), *GetName(), ChainBones.Num(), Scale);
+}
+
+FVector ASnakeEnemy::SampleSpineWorld(float AlongCm, float BellyOffsetCm, float ProwlLiftCm, float StrikeLiftCm, const ALakeWorld* Lake) const
+{
+	const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	FVector Prev = GetActorLocation();
+	FVector P = Trail.Num() > 0 ? Trail.Last() : Prev;
+	FVector BackDir = -GetActorForwardVector().GetSafeNormal2D();
+	float Acc = 0.f;
+	for (int32 K = 0; K < Trail.Num(); ++K)
+	{
+		const float D = FVector::Dist(Prev, Trail[K]);
+		if (Acc + D >= AlongCm && D > KINDA_SMALL_NUMBER)
+		{
+			P = FMath::Lerp(Prev, Trail[K], FMath::Clamp((AlongCm - Acc) / D, 0.f, 1.f));
+			BackDir = (Trail[K] - Prev).GetSafeNormal2D();
+			break;
+		}
+		if (D > KINDA_SMALL_NUMBER)
+		{
+			BackDir = (Trail[K] - Prev).GetSafeNormal2D();
+		}
+		Acc += D;
+		Prev = Trail[K];
+	}
+	if (BackDir.IsNearlyZero())
+	{
+		BackDir = -GetActorForwardVector().GetSafeNormal2D();
+	}
+	const float T = FMath::Clamp(AlongCm / FMath::Max(LengthCm, 1.f), 0.f, 1.f);
+	// Superimpose graceful traveling S-waves perpendicular to the spine (skipped while hanging/falling).
+	if (!bHung && !bDropped)
+	{
+		const FVector Side(-BackDir.Y, BackDir.X, 0.f);
+		const float WaveScale = Kind == EEnemyKind::Anaconda ? 1.f : 0.45f;
+		const float Lat = SnakeMotion::LateralWaveCm(T, LengthCm, SlitherPhase, SlitherActivity) * WaveScale;
+		P.X += Side.X * Lat;
+		P.Y += Side.Y * Lat;
+	}
+	// Hug the terrain contour along the full body, then lift the prowling/striking neck cleanly above it.
+	const float Lift = (!bHung && !bDropped)
+		? SnakeMotion::NeckLiftCm(T, ProwlLiftCm, StrikeLiftCm, SlitherPhase * 0.5f)
+		: 0.f;
+	if (!bHung && !bDropped && Lake)
+	{
+		const float GroundZ = FMath::Max(Lake->GetGroundZ(FVector2D(P)), Lake->GetWaterZ());
+		P.Z = GroundZ + BellyOffsetCm + Lift;
+	}
+	else
+	{
+		P.Z = P.Z - Half + BellyOffsetCm + Lift;
+	}
+	return P;
 }
 
 void ASnakeEnemy::PoseModel()
@@ -203,61 +276,91 @@ void ASnakeEnemy::PoseModel()
 	{
 		return;
 	}
-	// The path of the body's centre line: the head tip, the back of the head, then where the head has been (on the
-	// ground at bone height; the neck rises with a reared head).
-	const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-	const float HeadRise = Head->GetRelativeLocation().Z - (-Half + Radius * 0.75f);
-	const FVector HeadBase = Head->GetComponentLocation() + FVector(0, 0, ChainZ - Radius * 0.75f);
-	TArray<FVector, TInlineAllocator<160>> Path;
-	Path.Add(HeadBase + Head->GetForwardVector() * Radius * 1.6f);
-	Path.Add(HeadBase);
-	float Dist = 0.f;
-	FVector Prev = GetActorLocation();
-	for (const FVector& T : Trail)
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const float P = Brain.Progress();
+	const bool bAlive = !IsDead();
+	// Prowling head glides ~44 cm above the grass; coiling rears the front ~4.5 m up to ~175 cm in an S-arch.
+	const float ProwlLift = bAlive && !bHung && !bDropped ? FMath::Min(Radius * 0.9f, 46.f) : 0.f;
+	float StrikeLift = 0.f;
+	float HeadBack = 0.f;
+	if (bAlive)
 	{
-		Dist += FVector::Dist(Prev, T);
-		Prev = T;
-		const float Lift = HeadRise * FMath::Max(0.f, 1.f - Dist / (4.f * Spacing + Radius));
-		Path.Add(FVector(T.X, T.Y, T.Z - Half + ChainZ + Lift));
-	}
-	// Each bone at its distance behind the head tip.
-	TArray<FVector, TInlineAllocator<32>> Points;
-	int32 K = 1;
-	float Acc = 0.f;
-	for (const float Along : ChainAlong)
-	{
-		FVector P = Path.Last();
-		while (K < Path.Num())
+		switch (Brain.State)
 		{
-			const float D = FVector::Dist(Path[K - 1], Path[K]);
-			if (Acc + D >= Along && D > KINDA_SMALL_NUMBER)
-			{
-				P = FMath::Lerp(Path[K - 1], Path[K], FMath::Clamp((Along - Acc) / D, 0.f, 1.f));
-				break;
-			}
-			Acc += D;
-			++K;
+		case FSnakeBrain::EState::Coil:
+			StrikeLift = SnakeLocal::SnakeEase(P) * 165.f;
+			HeadBack = SnakeLocal::SnakeEase(P) * Radius * 1.4f;
+			break;
+		case FSnakeBrain::EState::Lunge:
+			StrikeLift = FMath::Lerp(165.f, 55.f, P);
+			HeadBack = FMath::Lerp(Radius * 1.4f, -Radius * 0.8f, P);
+			break;
+		case FSnakeBrain::EState::Recover:
+			StrikeLift = (1.f - SnakeLocal::SnakeEase(P)) * 55.f;
+			break;
+		default:
+			break;
 		}
-		Points.Add(P);
 	}
-	// The model's origin sits under the head bone; each bone turns its part of the body from the straight bind pose
-	// (pointing back, actor -X) to the direction of the next bone, relative to the turn of the one before.
+	// Sample every bone's world position along the serpentine, ground-hugging spine, then convert to actor space.
 	const FTransform& Actor = GetActorTransform();
-	Model->SetRelativeLocation(Actor.InverseTransformPositionNoScale(Points[0]) - FVector(0, 0, ChainZ));
-	ModelAnim->BeginPose();
-	FQuat Before = FQuat::Identity;
-	FVector LastDir = -FVector::ForwardVector;
+	const FVector Fwd2D = GetActorForwardVector().GetSafeNormal2D();
+	const float NoseAhead = Radius * 1.4f - HeadBack;
+	TArray<FVector, TInlineAllocator<40>> PointsActor;
+	PointsActor.Reserve(ChainBones.Num());
+	FVector NoseWorld = FVector::ZeroVector;
+	FVector NeckWorld = FVector::ZeroVector;
 	for (int32 i = 0; i < ChainBones.Num(); ++i)
 	{
-		FVector Dir = i + 1 < Points.Num() ? Actor.InverseTransformVectorNoScale(Points[i + 1] - Points[i]).GetSafeNormal() : LastDir;
-		if (Dir.IsNearlyZero())
+		const float Along = ChainAlong[i];
+		FVector W;
+		if (Along <= NoseAhead && NoseAhead > KINDA_SMALL_NUMBER)
 		{
-			Dir = LastDir;
+			// Ahead of the capsule centre: project forward along the head's aim so the head stays level and locked on prey.
+			const FVector Base = SampleSpineWorld(0.f, ChainZ, ProwlLift, StrikeLift, Lake);
+			W = Base + Fwd2D * (NoseAhead - Along);
 		}
-		LastDir = Dir;
-		const FQuat Want = FQuat::FindBetweenNormals(-FVector::ForwardVector, Dir);
-		ModelAnim->SetRotation(ChainBones[i], Before.Inverse() * Want);
-		Before = Want;
+		else
+		{
+			W = SampleSpineWorld(FMath::Max(0.f, Along - NoseAhead), ChainZ, ProwlLift, StrikeLift, Lake);
+		}
+		if (i == 0)
+		{
+			NoseWorld = W;
+		}
+		else if (i == 1)
+		{
+			NeckWorld = W;
+		}
+		PointsActor.Add(Actor.InverseTransformPositionNoScale(W));
+	}
+	Model->SetRelativeLocation(PointsActor[0] - FVector(0.f, 0.f, ChainZ));
+
+	// Solve twist-free, up-stabilized bone rotations (never flips on U-turns; rolls smoothly onto its side when dead).
+	const float DeathRoll = IsDead()
+		? SnakeLocal::SnakeEase((GetWorld()->GetTimeSeconds() - DeathTime) / 0.7f)
+		: 0.f;
+	TArray<FQuat> Deltas;
+	SnakeMotion::SolveBoneRotations(PointsActor, Deltas, DeathRoll);
+	ModelAnim->BeginPose();
+	for (int32 i = 0; i < ChainBones.Num(); ++i)
+	{
+		ModelAnim->SetRotation(ChainBones[i], Deltas[i]);
+	}
+
+	// Position and flick the forked crimson tongue emerging right from the mouth.
+	if (AnacondaTongue)
+	{
+		const FVector HeadFwd = (NoseWorld - NeckWorld).GetSafeNormal();
+		const FVector Snout = NoseWorld - HeadFwd * (Radius * 0.18f) - FVector(0.f, 0.f, ChainZ * 0.32f);
+		const bool bStrike = Brain.State == FSnakeBrain::EState::Coil || Brain.State == FSnakeBrain::EState::Lunge;
+		const float Period = bStrike ? 0.65f : 1.7f;
+		const float Active = bStrike ? 0.45f : 0.6f;
+		const float Flick = bAlive ? FMath::Max(0.f, FMath::Sin(TongueTime * 14.f)) * (FMath::Fmod(TongueTime, Period) < Active ? 1.f : 0.f) : 0.f;
+		const float Wig = FMath::Sin(TongueTime * 36.f) * 14.f;
+		AnacondaTongue->SetVisibility(Flick > 0.08f, true);
+		AnacondaTongue->SetWorldLocationAndRotation(Snout, HeadFwd.Rotation() + FRotator(Wig, 0.f, 0.f));
+		AnacondaTongue->SetWorldScale3D(FVector(FMath::Max(0.05f, Flick), 1.f, 1.f));
 	}
 }
 
@@ -287,31 +390,18 @@ void ASnakeEnemy::PlaceSegments()
 	{
 		return;
 	}
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	const float HeadRise = Head->GetRelativeLocation().Z - (-Half + Radius * 0.75f);
-	FVector Prev = GetActorLocation();
+	const bool bAlive = !IsDead();
+	const float ProwlLift = (Kind == EEnemyKind::Anaconda && bAlive && !bHung && !bDropped) ? FMath::Min(Radius * 0.9f, 46.f) : 0.f;
 	FVector Ahead = Head->GetComponentLocation();
-	float Acc = 0.f;
-	int32 K = 0;
 	for (int32 i = 0; i < Segments.Num(); ++i)
 	{
 		const float Want = Radius * 0.9f + i * Spacing;
-		FVector P = Trail.Num() > 0 ? Trail.Last() : Prev;
-		while (K < Trail.Num())
-		{
-			const float D = FVector::Dist(Prev, Trail[K]);
-			if (Acc + D >= Want && D > KINDA_SMALL_NUMBER)
-			{
-				P = FMath::Lerp(Prev, Trail[K], (Want - Acc) / D);
-				break;
-			}
-			Acc += D;
-			Prev = Trail[K];
-			++K;
-		}
 		const float R = Radius * SnakeLocal::Profile((i + 0.5f) / Segments.Num());
-		// Rest on the ground (the trail is the head capsule's centre); the neck lifts with a raised head.
-		P.Z += -Half + R * 0.9f + HeadRise * FMath::Max(0.f, 1.f - i / 4.f);
+		const float ExtraLift = Kind == EEnemyKind::Anaconda ? FMath::Max(HeadRise, 0.f) : HeadRise * FMath::Max(0.f, 1.f - i / 4.f);
+		FVector P = SampleSpineWorld(Want, R * 0.9f, ProwlLift, ExtraLift, Lake);
 		const FVector Dir = (Ahead - P).GetSafeNormal();
 		Segments[i]->SetWorldLocationAndRotation(P, FRotationMatrix::MakeFromX(Dir.IsNearlyZero() ? GetActorForwardVector() : Dir).Rotator());
 		Ahead = P;
@@ -325,13 +415,14 @@ void ASnakeEnemy::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	if (IsDead())
 	{
+		SlitherActivity = FMath::FInterpTo(SlitherActivity, 0.f, DeltaSeconds, 3.f);
 		Animate(DeltaSeconds);
 		if (bHung)
 		{
 			// Killed in the air: the body lies out straight behind the head as it drops.
 			LayTrail(-GetActorForwardVector().GetSafeNormal2D());
-			PlaceSegments();
 		}
+		PlaceSegments();
 		return;
 	}
 	if (IsCarried())
@@ -385,10 +476,14 @@ void ASnakeEnemy::Tick(float DeltaSeconds)
 	}
 	else if (Out.bMove)
 	{
-		// Weave from side to side: the trail (and so the body) forms S-curves.
 		Move->MaxWalkSpeed = FSnakeBrain::Speed;
 		WeaveTime += DeltaSeconds;
-		WalkToWaypoint(DeltaSeconds, 1.5f, FMath::Sin(WeaveTime * 6.f) * 35.f);
+		// Anaconda glides with a broad, smooth predator sway (the lush S-curves travel down its 36-bone spine);
+		// the smaller primitive forest snakes keep their tighter weave.
+		const float Sway = Kind == EEnemyKind::Anaconda
+			? FMath::Sin(WeaveTime * 2.2f) * 14.f
+			: FMath::Sin(WeaveTime * 6.f) * 35.f;
+		WalkToWaypoint(DeltaSeconds, 1.5f, Sway);
 	}
 	if (Out.bFacePlayer)
 	{
@@ -398,6 +493,18 @@ void ASnakeEnemy::Tick(float DeltaSeconds)
 	{
 		HurtPlayer(Kind == EEnemyKind::Anaconda ? AnacondaBiteDamage : Brain.BiteDamage());
 	}
+	// Advance traveling S-wave phase from actual forward travel + a gentle living idle drift so it never freezes.
+	const FVector CurPos = GetActorLocation();
+	const float TravelCm = bHasLastHeadPos ? FVector::Dist2D(CurPos, LastHeadPos) : 0.f;
+	LastHeadPos = CurPos;
+	bHasLastHeadPos = true;
+	const float WaveLenCm = FMath::Max(LengthCm * 0.38f, 150.f);
+	const float PhaseFromMove = (TravelCm / WaveLenCm) * UE_TWO_PI;
+	const float LivingDrift = (Out.bMove ? 0.6f : 1.4f) * DeltaSeconds;
+	SlitherPhase += PhaseFromMove + LivingDrift;
+	const float TargetActivity = Out.bMove ? 1.f : (Brain.State == FSnakeBrain::EState::Coil ? 0.72f : 0.6f);
+	SlitherActivity = FMath::FInterpTo(SlitherActivity, TargetActivity, DeltaSeconds, 3.f);
+
 	RecordTrail();
 	Animate(DeltaSeconds);
 	PlaceSegments();

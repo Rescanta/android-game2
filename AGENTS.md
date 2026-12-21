@@ -185,9 +185,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`tools/art/meshy_rig.py`, called by `meshy_prep.py` when the FBX has no armature; every rig has Root + a weightless
   Front bone for facing, `Enemy/MeshyModel` spawns them; `Tests/MeshyEnemyTests.cpp`): SLIME (`ASlimeEnemy`, hops,
   squash/stretch; on death splits into 3 small slimes that don't split again and don't count for the level,
-  `SlimeRules`), GOLDEN ANACONDA (`ASnakeEnemy::MakeAnaconda`: always 16 m long, `AnacondaMetres`, bite 130 `AnacondaBiteDamage`, the snake brain, model straightened into a 24-bone
-  chain posed along the trail, gold tint), GIANT MOSQUITO (`AMosquitoEnemy`, flyer brain, beating wings, falls when
-  killed), TWISTED TREE (`ATreeEnemy::MakeSentinel`; a separate enemy: the old primitive WALKING TREE stays as it was, user wants both). `EEnemyKind::Slime..Sentinel`, `AppearsOn` false.
+  `SlimeRules`), GOLDEN ANACONDA (`ASnakeEnemy::MakeAnaconda`: always 16 m long, `AnacondaMetres`, bite 130 `AnacondaBiteDamage`, the snake brain, model smoothly straightened into a 36-bone
+  chain with denser head/neck bones and glossy gold scales, posed twist-free by `Enemy/SnakeMotion.h` with traveling S-waves, ground-hugging, raised prowling head, S-neck coil strike, and flicking forked tongue), GIANT MOSQUITO (`AMosquitoEnemy`, flyer brain, beating wings; on sting deals 10 HP `InitialStingDamage` and latches glued onto the player draining 25 HP/s `DrainPerSecond` while pulsing its abdomen until killed, then detaches and falls), TWISTED TREE (`ATreeEnemy::MakeSentinel`; a separate enemy: the old primitive WALKING TREE stays as it was, user wants both). `EEnemyKind::Slime..Sentinel`, `AppearsOn` false.
 - Melee hits need a clear reach (`AEnemyBase::HurtPlayer` -> `HasClearReach`: 2 visibility traces), so stabs / clubs /
   claws never hurt through house walls, floors, trees or rocks; thrown spears and arrows are stopped by collision.
 - **Other enemies** (`AEnemyBase`: health, headshots, hitboxes, outlines, lake route; brains in `Enemy/EnemyBrains`):

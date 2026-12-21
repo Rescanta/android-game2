@@ -22,7 +22,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-SNAKE_BONES = 24
+SNAKE_BONES = 36
 
 
 def log(msg):
@@ -199,6 +199,19 @@ def _resample(points, count):
 	return np.stack([np.interp(t, s, points[:, k]) for k in range(3)], axis=1), s[-1]
 
 
+def _gaussian_smooth(pts, passes=4):
+	"""Smooth a 3D polyline while keeping its endpoints pinned."""
+	out = pts.copy()
+	w = np.array([0.06, 0.24, 0.40, 0.24, 0.06])
+	for _ in range(passes):
+		pad = np.pad(out, ((2, 2), (0, 0)), mode="edge")
+		sm = np.stack([np.convolve(pad[:, k], w, mode="valid") for k in range(out.shape[1])], axis=1)
+		sm[0] = pts[0]
+		sm[-1] = pts[-1]
+		out = sm
+	return out
+
+
 def rig_anaconda(scene, obj):
 	co = _coords(obj)
 	# Head tip: the vertex furthest towards -Y (the head lies at the bottom of the picture); tail tip: the vertex
@@ -207,66 +220,112 @@ def rig_anaconda(scene, obj):
 	g = _geodesic(obj, head_tip)
 	tail_tip = int(np.argmax(np.where(np.isfinite(g), g, -1)))
 	g = np.where(np.isfinite(g), g, 0.0)
-	# Centre line: the mean of the vertices at the same distance along the surface, smoothed, then trimmed of the
-	# few metres of noise at the ends and resampled evenly.
-	bins = 160
-	edges = np.linspace(0, g.max() + 1e-6, bins + 1)
+	g_max = float(g.max())
+	# Centre line: the mean of the vertices at the same geodesic distance along the surface, paired with each bin's
+	# true geodesic distance so hairpin bends never mis-match vertices.
+	bins = 220
+	edges = np.linspace(0, g_max + 1e-6, bins + 1)
 	idx = np.clip(np.digitize(g, edges) - 1, 0, bins - 1)
-	centre = np.array([co[idx == b].mean(axis=0) if np.any(idx == b) else [np.nan] * 3 for b in range(bins)])
-	ok = ~np.isnan(centre[:, 0])
-	centre = centre[ok]
-	kernel = np.ones(7) / 7
-	pad = np.pad(centre, ((3, 3), (0, 0)), mode="edge")
-	centre = np.stack([np.convolve(pad[:, k], kernel, mode="valid") for k in range(3)], axis=1)
-	centre = np.vstack([co[head_tip], centre, co[tail_tip]])
-	line, length = _resample(centre, 400)
-	s_line = np.linspace(0, length, len(line))
+	centre_list, g_list = [], []
+	for b in range(bins):
+		m = idx == b
+		if np.any(m):
+			centre_list.append(co[m].mean(axis=0))
+			g_list.append(float(g[m].mean()))
+	centre = np.vstack([co[head_tip], np.array(centre_list), co[tail_tip]])
+	g_bins = np.concatenate([[0.0], np.array(g_list), [g_max]])
+	centre = _gaussian_smooth(centre, passes=6)
+	# Resample centre line AND true geodesic distance evenly by arc length.
+	seg = np.linalg.norm(np.diff(centre, axis=0), axis=1)
+	s_raw = np.concatenate([[0.0], np.cumsum(seg)])
+	length = float(s_raw[-1])
+	n_line = 600
+	s_line = np.linspace(0.0, length, n_line)
+	line = np.stack([np.interp(s_line, s_raw, centre[:, k]) for k in range(3)], axis=1)
+	line = _gaussian_smooth(line, passes=3)
+	g_line = np.interp(s_line, s_raw, g_bins)
 	tang = np.gradient(line, axis=0)
-	tang[:, 2] = 0
 	tang /= np.linalg.norm(tang, axis=1, keepdims=True) + 1e-9
-	side = np.stack([-tang[:, 1], tang[:, 0], np.zeros(len(tang))], axis=1)
-	# Each vertex: the nearest centre-line point among those about as far along the body as it is (so loops of the
-	# coil lying next to each other don't swap vertices).
-	g_line = np.interp(s_line, np.linspace(0, length, len(line)), np.linspace(0, g.max(), len(line)))
+	# Build a twist-free horizontal/vertical frame along the centre line: side is horizontal perpendicular to tang,
+	# up_v is orthogonal to both so the belly stays flat on Z=0 and never shears.
+	world_up = np.array([0.0, 0.0, 1.0])
+	side = np.cross(world_up, tang)
+	side_len = np.linalg.norm(side, axis=1, keepdims=True)
+	side = np.where(side_len > 1e-6, side / np.maximum(side_len, 1e-6), np.array([1.0, 0.0, 0.0]))
+	up_v = np.cross(tang, side)
+	# Project each vertex onto the continuous centre-line segment nearest it within its geodesic window.
 	out = np.empty_like(co)
-	along = np.empty(len(co))
 	for i, p in enumerate(co):
-		near = np.nonzero(np.abs(g_line - g[i]) < 0.25)[0]
+		near = np.nonzero(np.abs(g_line - g[i]) < 0.22)[0]
 		if len(near) == 0:
-			near = np.arange(len(line))
+			near = np.arange(n_line)
 		d = np.linalg.norm(line[near] - p, axis=1)
-		k = near[int(np.argmin(d))]
+		k = int(near[int(np.argmin(d))])
+		# Refine continuously along the local tangent.
 		off = p - line[k]
-		a = s_line[k] + off @ tang[k]
-		out[i] = (off @ side[k], a, off[2])
-		along[i] = a
+		da = float(off @ tang[k])
+		a = float(np.clip(s_line[k] + da, 0.0, length))
+		# Interpolate frame at continuous arc length a for silky-smooth straightening.
+		fk = a / length * (n_line - 1)
+		k0 = min(int(fk), n_line - 2)
+		frac = fk - k0
+		c_a = line[k0] * (1.0 - frac) + line[k0 + 1] * frac
+		s_a = side[k0] * (1.0 - frac) + side[k0 + 1] * frac
+		s_a /= np.linalg.norm(s_a) + 1e-9
+		u_a = up_v[k0] * (1.0 - frac) + up_v[k0 + 1] * frac
+		u_a /= np.linalg.norm(u_a) + 1e-9
+		rel = p - c_a
+		out[i] = (float(rel @ s_a), a, float(rel @ u_a))
 	# Straight along +Y from the head (y = 0) to the tail; belly on z = 0; head forward = -Y.
-	out[:, 2] -= out[:, 2].min()
 	out[:, 1] -= out[:, 1].min()
-	_set_coords(obj, out)
 	length = float(out[:, 1].max())
+	# Re-centre each slice along X so Gaussian smoothing of tight coil bends never leaves lateral wobbles.
+	n_slices = 120
+	slice_y = np.linspace(0.0, length, n_slices)
+	slice_x = np.zeros(n_slices)
+	half_win = length / n_slices * 1.5
+	for s_i, sy in enumerate(slice_y):
+		m = np.abs(out[:, 1] - sy) <= half_win
+		if np.any(m):
+			slice_x[s_i] = 0.5 * (float(out[m, 0].min()) + float(out[m, 0].max()))
+	slice_x = _gaussian_smooth(slice_x[:, None], passes=3)[:, 0]
+	out[:, 0] -= np.interp(out[:, 1], slice_y, slice_x)
+	out[:, 2] -= out[:, 2].min()
+	_set_coords(obj, out)
 	mid_z = float(np.median(out[:, 2]))
+	# Denser bones near the head/neck (power 1.25) so rearing S-curves bend smoothly without kinks.
 	n = SNAKE_BONES
-	ys = np.linspace(0, length, n)
+	u = np.linspace(0.0, 1.0, n)
+	ys = length * (u ** 1.2)
 	bones, weights = [], {}
 	y = out[:, 1]
 	for k in range(n):
 		name = "B%02d" % k
-		tail = ys[k + 1] if k + 1 < n else ys[k] + (ys[1] - ys[0])
-		bones.append((name, (0, ys[k], mid_z), (0, tail, mid_z), "B%02d" % (k - 1) if k else None))
-		# Linear between neighbouring bones.
-		step = ys[1] - ys[0]
-		w = np.clip(1.0 - np.abs(y - ys[k]) / step, 0.0, 1.0)
-		if k == 0:
-			w = np.where(y < ys[0], 1.0, w)
-		if k == n - 1:
-			w = np.where(y > ys[-1], 1.0, w)
+		tail = ys[k + 1] if k + 1 < n else ys[k] + (ys[-1] - ys[-2])
+		bones.append((name, (0, float(ys[k]), mid_z), (0, float(tail), mid_z), "B%02d" % (k - 1) if k else None))
+		# Smooth Hermite (3t^2 - 2t^3) weight falloff to neighbouring bones for crease-free bending.
+		w = np.zeros(len(y))
+		if k > 0:
+			span_l = max(ys[k] - ys[k - 1], 1e-6)
+			m_l = (y >= ys[k - 1]) & (y <= ys[k])
+			t_l = (y[m_l] - ys[k - 1]) / span_l
+			w[m_l] = t_l * t_l * (3.0 - 2.0 * t_l)
+		else:
+			w[y <= ys[0]] = 1.0
+		if k < n - 1:
+			span_r = max(ys[k + 1] - ys[k], 1e-6)
+			m_r = (y > ys[k]) & (y <= ys[k + 1])
+			t_r = 1.0 - (y[m_r] - ys[k]) / span_r
+			w[m_r] = t_r * t_r * (3.0 - 2.0 * t_r)
+		else:
+			w[y >= ys[-1]] = 1.0
 		weights[name] = w
 	bones[0] = ("Root", bones[0][1], bones[0][2], None)
 	weights["Root"] = weights.pop("B00")
 	bones[1] = (bones[1][0], bones[1][1], bones[1][2], "Root")
 	bones.append(("Front", (0, -0.3, mid_z), (0, -0.4, mid_z), "Root"))
-	log("anaconda: straightened, %.2f m long (coiled in %.2f m), head tip %d tail tip %d" % (length, float(np.ptp(co[:, 1])), head_tip, tail_tip))
+	log("anaconda: straightened, %.2f m long (coiled in %.2f m), %d bones, head tip %d tail tip %d"
+		% (length, float(np.ptp(co[:, 1])), n, head_tip, tail_tip))
 	return _build(scene, obj, bones, weights)
 
 
