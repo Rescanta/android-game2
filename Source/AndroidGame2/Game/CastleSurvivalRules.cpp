@@ -1,4 +1,5 @@
 #include "Game/CastleSurvivalRules.h"
+#include "Game/SpawnRules.h"
 #include "Game/SurvivalRules.h"
 #include "World/CastleLayout.h"
 
@@ -26,6 +27,49 @@ namespace CastleSurvivalRules
 	{
 		const float Base = bBigWings ? BigBaseDamage : SmallBaseDamage;
 		return SurvivalRules::Damage(Base, ScaleLevel(Wave));
+	}
+
+	float GiantHealth()
+	{
+		return SpawnRules::GiantHealth(GiantHeightMetres);
+	}
+
+	TArray<FBriefingLine> DayBriefing(int32 Day, int32 SwiftWaveInDay)
+	{
+		TArray<FBriefingLine> Out;
+		const int32 First = FirstWaveOfDay(FMath::Clamp(Day, 1, Days));
+		int32 FirstGrabWave = 0;
+		for (int32 i = 0; i < WavesPerDay; ++i)
+		{
+			const int32 Wave = First + i;
+			const int32 N = WaveCount(Wave);
+			if (i + 1 == SwiftWaveInDay)
+			{
+				Out.Add({ FString::Printf(TEXT("Wave %d:  %d SWIFT flyers  -  %d HP, %d damage, 1.5x faster"), i + 1, N,
+					FMath::RoundToInt(SwiftHealth(Wave)), FMath::RoundToInt(SwiftDamage(Wave))), true });
+			}
+			else
+			{
+				Out.Add({ FString::Printf(TEXT("Wave %d:  %d flyers  -  small wings %d HP (%d dmg)  /  big wings %d HP (%d dmg)"), i + 1, N,
+					FMath::RoundToInt(WaveHealth(false, Wave)), FMath::RoundToInt(WaveDamage(false, Wave)),
+					FMath::RoundToInt(WaveHealth(true, Wave)), FMath::RoundToInt(WaveDamage(true, Wave))), false });
+				if (!FirstGrabWave && WaveHealth(true, Wave) >= Grab::MinMaxHealth)
+				{
+					FirstGrabWave = i + 1;
+				}
+			}
+			if (Day == GiantDay && i + 1 == GiantArrivesWaveInDay)
+			{
+				Out.Add({ FString::Printf(TEXT("+ a GIANT at the gate  -  %d HP, breaks in during wave %d, one club hit kills"),
+					FMath::RoundToInt(GiantHealth()), GiantBreaksWaveInDay), true });
+			}
+		}
+		if (FirstGrabWave)
+		{
+			Out.Add({ FString::Printf(TEXT("From wave %d: big-winged flyers can GRAB you and throw you off the castle"),
+				FirstGrabWave), true });
+		}
+		return Out;
 	}
 
 	float SwiftHealth(int32 Wave)

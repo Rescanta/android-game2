@@ -549,6 +549,11 @@ void ALakeGameMode::BeginBriefing()
 			HUD->SetScreen(EMenuScreen::None);
 		}
 	}
+	if (bCastle)
+	{
+		UE_LOG(LogLakeGame, Log, TEXT("Defend Castle day %d briefing"), CastleDay);
+		return;
+	}
 	UE_LOG(LogLakeGame, Log, TEXT("Level %d briefing: %s (%d waves, %d big)"), DayClock.Day, *Waves.Plan.ObjectiveText(), Waves.Plan.Waves.Num(), Waves.Plan.NumBigWaves());
 }
 
@@ -994,12 +999,13 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 {
 	const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate();
-	if (bTest || bCastle || bSurvival2 || !Player || !Saves || MatchState == ELakeMatchState::Menu || MatchState == ELakeMatchState::Dead)
+	if (!CanSave() || !Player || !Saves)
 	{
 		return false;
 	}
 	FLakeSaveEntry E;
-	E.Name = Name.TrimStartAndEnd().IsEmpty() ? FString::Printf(TEXT("%s %d"), bSurvival ? TEXT("Wave") : TEXT("Day"), DayClock.Day) : Name.TrimStartAndEnd();
+	E.Name = Name.TrimStartAndEnd().IsEmpty() ? FString::Printf(TEXT("%s %d"), bSurvival ? TEXT("Wave") : TEXT("Day"),
+		MatchState == ELakeMatchState::DayEnd ? DayClock.Day + 1 : DayClock.Day) : Name.TrimStartAndEnd();
 	// Saved at the end of a day: the next load starts the following day.
 	E.Day = MatchState == ELakeMatchState::DayEnd ? DayClock.Day + 1 : DayClock.Day;
 	E.Health = Player->GetHealthToSave();
@@ -1007,6 +1013,14 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 	E.Kills = Kills;
 	E.Score = Score;
 	E.bSurvival = bSurvival;
+	E.bCastle = bCastle;
+	if (bCastle)
+	{
+		E.Day = FMath::Min(E.Day, CastleSurvivalRules::Days);
+		E.FighterHealth = IsValid(Fighter) && !Fighter->IsDead() ? Fighter->GetHealth() : 0.f;
+		E.GunnerHealth = IsValid(Gunner) && !Gunner->IsDead() ? Gunner->GetHealth() : 0.f;
+		E.bCastleMap = bCastleMap;
+	}
 	E.SavedAt = FDateTime::Now();
 	E.StoreArsenal(Player->GetArsenal());
 	const bool bOk = Saves->Add(E);
@@ -1021,12 +1035,16 @@ bool ALakeGameMode::LoadGame(int32 Index)
 	{
 		return false;
 	}
-	if (MatchState == ELakeMatchState::Dead || bTest || bCastle || bSurvival2 || Saves[Index].bSurvival != bSurvival)
+	const FLakeSaveEntry& S = Saves[Index];
+	// Defend Castle loads always come into a freshly built castle (the day-4 gate whole again, no leftovers), unless
+	// this is that fresh map already (still in the castle's first briefing / its menu).
+	const bool bFreshCastle = bCastle && (MatchState == ELakeMatchState::Menu || (MatchState == ELakeMatchState::Briefing && CastleDay == 1 && Kills == 0));
+	if (MatchState == ELakeMatchState::Dead || bTest || bSurvival2 || bMulti || S.bSurvival != bSurvival || S.bCastle != bCastle || (bCastle && !bFreshCastle))
 	{
 		// Clean slate (or the other mode's map): reload the map, then load (InitGame picks the options up).
 		UGameplayStatics::SetGamePaused(this, false);
 		UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true,
-			FString::Printf(TEXT("NewGame?Load=%d%s"), Index, Saves[Index].bSurvival ? TEXT("?Survival") : TEXT("")));
+			FString::Printf(TEXT("NewGame?Load=%d%s"), Index, S.bCastle ? TEXT("?Castle") : S.bSurvival ? TEXT("?Survival") : TEXT("")));
 		return true;
 	}
 	if (MatchState == ELakeMatchState::Menu)
@@ -1058,8 +1076,47 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 	}
 	MatchState = ELakeMatchState::Playing;
 	SetMenuModeAll(false);
-	StartDay(Entry.Day);
-	UE_LOG(LogLakeGame, Log, TEXT("Loaded '%s' (day %d, %.0f health, %d EUR)"), *Entry.Name, Entry.Day, Entry.Health, Entry.Money);
+	if (bCastle)
+	{
+		// Defend Castle: that day again from its briefing, with the allies as they were (a fallen one stays gone).
+		bCastleVictory = false;
+		bCastleMap = Entry.bCastleMap;
+		SpawnCastleAllies();
+		if (Entry.FighterHealth > 0.f && IsValid(Fighter))
+		{
+			Fighter->RestoreHealth(Entry.FighterHealth);
+		}
+		else if (IsValid(Fighter))
+		{
+			Fighter->Destroy();
+			Fighter = nullptr;
+		}
+		if (Entry.GunnerHealth > 0.f && IsValid(Gunner))
+		{
+			Gunner->RestoreHealth(Entry.GunnerHealth);
+		}
+		else if (IsValid(Gunner))
+		{
+			Gunner->Destroy();
+			Gunner = nullptr;
+		}
+		StartCastleDay(FMath::Clamp(Entry.Day, 1, CastleSurvivalRules::Days));
+	}
+	else
+	{
+		StartDay(Entry.Day);
+	}
+	UE_LOG(LogLakeGame, Log, TEXT("Loaded '%s' (%sday %d, %.0f health, %d EUR)"), *Entry.Name, bCastle ? TEXT("castle ") : TEXT(""), Entry.Day, Entry.Health, Entry.Money);
+}
+
+bool ALakeGameMode::CanSave() const
+{
+	if (bTest || bSurvival2 || bMulti || MatchState == ELakeMatchState::Menu || MatchState == ELakeMatchState::Dead)
+	{
+		return false;
+	}
+	// Defend Castle: between days only (the next load starts the following day), never after the victory.
+	return !bCastle || (MatchState == ELakeMatchState::DayEnd && !bCastleVictory);
 }
 
 int32 ALakeGameMode::GetAliveEnemies() const
@@ -2068,6 +2125,11 @@ void ALakeGameMode::StartCastleDay(int32 Day)
 	SpawnCastlePickups();
 	UE_LOG(LogLakeGame, Log, TEXT("Defend Castle day %d: %.0f s calm, then waves %d-%d (swift: wave %d of the day)"), CastleDay,
 		CastleSurvivalRules::DayPrepSeconds, CastleWave + 1, CastleWave + CastleSurvivalRules::WavesPerDay, CastleSwiftWaveInDay);
+	// Before every day (day 1 too): the BRIEFING lists its enemies and their health; CONTINUE starts the calm.
+	if (!ALakeShotDirector::IsRequested())
+	{
+		BeginBriefing();
+	}
 }
 
 void ALakeGameMode::EndCastleDay()
@@ -2085,23 +2147,26 @@ void ALakeGameMode::EndCastleDay()
 		UE_LOG(LogLakeGame, Log, TEXT("Defend Castle: VICTORY after day %d (%d kills)"), CastleDay, Kills);
 		return;
 	}
-	if (CastleSurvivalRules::ShopAfterDay(CastleDay))
+	// Every day ends on the DAY N SURVIVED menu (NEXT DAY / SAVE / LOAD ...); after days 3 and 5 the shop opens on top.
+	MatchState = ELakeMatchState::DayEnd;
+	UGameplayStatics::SetGamePaused(this, true);
+	SetMenuModeAll(true);
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
-		MatchState = ELakeMatchState::DayEnd;
-		UGameplayStatics::SetGamePaused(this, true);
-		SetMenuModeAll(true);
-		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		if (AFPSHUD* HUD = It->Get()->GetHUD<AFPSHUD>())
 		{
-			if (AFPSHUD* HUD = It->Get()->GetHUD<AFPSHUD>())
+			if (CastleSurvivalRules::ShopAfterDay(CastleDay))
 			{
 				HUD->ShopTab = EShopTab::Buy;
 				HUD->SetScreen(EMenuScreen::Shop);
 			}
+			else
+			{
+				HUD->SetScreen(EMenuScreen::None);
+			}
 		}
-		UE_LOG(LogLakeGame, Log, TEXT("Defend Castle: day %d survived, the shop opens"), CastleDay);
-		return;
 	}
-	StartCastleDay(CastleDay + 1);
+	UE_LOG(LogLakeGame, Log, TEXT("Defend Castle: day %d survived%s"), CastleDay, CastleSurvivalRules::ShopAfterDay(CastleDay) ? TEXT(", the shop opens") : TEXT(""));
 }
 
 void ALakeGameMode::SpawnCastleGiant()

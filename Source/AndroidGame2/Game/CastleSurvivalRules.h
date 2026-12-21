@@ -197,6 +197,21 @@ namespace CastleSurvivalRules
 		inline bool FellOff(float ZM, float SecondsSinceThrow) { return ZM < CastleLayout::GroundZ - DeadBelowGroundM || SecondsSinceThrow >= DeadAfterSeconds; }
 	}
 
+	/** Castle saves kept (newest first; SAVE on the DAY N SURVIVED screen, LOAD restarts that day). */
+	constexpr int32 MaxSaves = 6;
+	/** The day-4 gate giant's health (his height). */
+	ANDROIDGAME2_API float GiantHealth();
+
+	/** One line of a day's BRIEFING (shown before every day, CONTINUE starts its calm). */
+	struct ANDROIDGAME2_API FBriefingLine
+	{
+		FString Text;
+		bool bWarning = false; // red: the swift wave, the giant, grabbing flyers
+	};
+	/** What comes on Day: one line per wave (flyers, their health and claw damage), the gate giant on day 4, and a
+	 *  warning once big-winged flyers can grab. SwiftWaveInDay = the day's swift wave (RollSwiftWaveInDay). */
+	ANDROIDGAME2_API TArray<FBriefingLine> DayBriefing(int32 Day, int32 SwiftWaveInDay);
+
 	/** Starting courtyard positions (metres) for the two permanent allies (Shotgun Fighter & Machine Gunner). */
 	inline FVector2D FighterSpawnXY() { return FVector2D(-11.5f, -2.8f); }
 	inline FVector2D GunnerSpawnXY() { return FVector2D(-11.5f,  2.8f); }

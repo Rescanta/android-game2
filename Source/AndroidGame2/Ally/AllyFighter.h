@@ -45,6 +45,8 @@ public:
 		Health = InMaxHealth;
 	}
 	bool IsCastleAlly() const { return bCastleAlly; }
+	/** Castle LOAD: the health he had when the game was saved (living, so > 0). */
+	void RestoreHealth(float InHealth) { Health = FMath::Clamp(InHealth, 1.f, MaxHealth); }
 
 	/** The living ally in the world, if any. */
 	static AAllyFighter* Find(const UWorld* World);

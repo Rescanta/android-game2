@@ -832,9 +832,20 @@ void AFPSHUD::DrawMenu()
 		Text(TEXT("PAUSED"), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(0.95f, 0.92f, 0.8f));
 		const float Step = (100.f + 14.f) * UIScale;
 		const float Top = H * 0.19f;
-		if (GM && (GM->IsCastle() || GM->IsSurvival2()))
+		if (GM && GM->IsCastle())
 		{
-			// Castle Survival & Survival 2: clean pause menu (no save/load; Survival 2 opens shop between waves).
+			// Defend Castle: LOAD here (SAVE only between days, on the DAY N SURVIVED screen).
+			Column(Top, 100.f, { { EMenuButton::Continue, TEXT("CONTINUE") }, { EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Codes, TEXT("CODES") } });
+			SplitRow(Top + 3.f * Step, 100.f, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Info, TEXT("INFO"));
+			const FVector2D Size(620.f * UIScale, 100.f * UIScale);
+			const FVector2D Pos(W * 0.5f - Size.X * 0.5f, Top + 4.f * Step);
+			AddButton(FBox2D(Pos, Pos + Size), TEXT("EXIT"), EMenuButton::Exit, 0, false);
+			DrawNotice(H * 0.93f);
+			return;
+		}
+		if (GM && GM->IsSurvival2())
+		{
+			// Survival 2: clean pause menu (no save/load; it opens the shop between waves).
 			Column(Top, 100.f, { { EMenuButton::Continue, TEXT("CONTINUE") }, { EMenuButton::Codes, TEXT("CODES") } });
 			SplitRow(Top + 2.f * Step, 100.f, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Info, TEXT("INFO"));
 			const FVector2D Size(620.f * UIScale, 100.f * UIScale);
@@ -898,8 +909,18 @@ void AFPSHUD::DrawMenu()
 		Text(FString::Printf(TEXT("DAY %d SURVIVED"), GM->GetCastleDay()), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
 		Text(FString::Printf(TEXT("%d \u20AC   -   Kills: %d   -   %d health"), GM->GetEuros(), GM->GetKills(), C ? FMath::CeilToInt(C->GetHealth()) : 0),
 			FVector2D(W * 0.5f, H * 0.16f), 1.05f, White);
-		Column(H * 0.24f, 96.f, { { EMenuButton::NextDay, TEXT("NEXT DAY") }, { EMenuButton::Shop, TEXT("SHOP") },
-			{ EMenuButton::Codes, TEXT("CODES") }, { EMenuButton::Exit, TEXT("MAIN MENU") } });
+		Text(FString::Printf(TEXT("SAVE now to start again from day %d later"), FMath::Min(GM->GetCastleDay() + 1, CastleSurvivalRules::Days)),
+			FVector2D(W * 0.5f, H * 0.205f), 0.85f, FLinearColor(0.8f, 0.9f, 1.f, 0.95f));
+		if (GM->CanCastleShop())
+		{
+			Column(H * 0.24f, 96.f, { { EMenuButton::NextDay, TEXT("NEXT DAY") }, { EMenuButton::Shop, TEXT("SHOP") }, { EMenuButton::Save, TEXT("SAVE") },
+				{ EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Codes, TEXT("CODES") }, { EMenuButton::Exit, TEXT("MAIN MENU") } });
+		}
+		else
+		{
+			Column(H * 0.24f, 96.f, { { EMenuButton::NextDay, TEXT("NEXT DAY") }, { EMenuButton::Save, TEXT("SAVE") },
+				{ EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Codes, TEXT("CODES") }, { EMenuButton::Exit, TEXT("MAIN MENU") } });
+		}
 		DrawNotice(H * 0.93f);
 		return;
 	}
@@ -940,7 +961,14 @@ void AFPSHUD::DrawMenu()
 		DrawNotice(H * 0.93f);
 		return;
 	}
-	if (bDead && GM && (GM->IsCastle() || GM->IsSurvival2()))
+	if (bDead && GM && GM->IsCastle())
+	{
+		Column(H * 0.42f, 96.f, { { EMenuButton::NewGame, TEXT("PLAY AGAIN") }, { EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Exit, TEXT("MAIN MENU") },
+			{ EMenuButton::Quit, TEXT("QUIT") } });
+		DrawNotice(H * 0.93f);
+		return;
+	}
+	if (bDead && GM && GM->IsSurvival2())
 	{
 		Column(H * 0.42f, 96.f, { { EMenuButton::NewGame, TEXT("PLAY AGAIN") }, { EMenuButton::Exit, TEXT("MAIN MENU") },
 			{ EMenuButton::Quit, TEXT("QUIT") } });
@@ -1505,6 +1533,34 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 {
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	if (GM->IsCastle())
+	{
+		// Defend Castle: every wave of the day with its flyers' health (and the giant / grab warnings in red).
+		const int32 Day = GM->GetCastleDay();
+		Text(FString::Printf(TEXT("DAY %d OF %d"), Day, CastleSurvivalRules::Days), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
+		Text(TEXT("Flying enemies coming over the mountains today:"), FVector2D(W * 0.5f, H * 0.16f), 1.15f, White);
+		const TArray<CastleSurvivalRules::FBriefingLine> Lines = CastleSurvivalRules::DayBriefing(Day, GM->GetCastleSwiftWaveInDay());
+		float Y = H * 0.23f;
+		const float Step = FMath::Min(62.f * UIScale, H * 0.47f / FMath::Max(1, Lines.Num()));
+		for (const CastleSurvivalRules::FBriefingLine& L : Lines)
+		{
+			OutlinedText(L.Text, FVector2D(W * 0.5f, Y), 0.95f, L.bWarning ? FLinearColor(1.f, 0.45f, 0.35f, 1.f) : FLinearColor::White,
+				FLinearColor(0.f, 0.f, 0.f, 0.9f));
+			Y += Step;
+		}
+		FString Extra = FString::Printf(TEXT("%.0f s of calm first to pick up weapons  -  big or small wings is random for each flyer"),
+			CastleSurvivalRules::DayPrepSeconds);
+		if (CastleSurvivalRules::ShopAfterDay(Day))
+		{
+			Extra += TEXT("  -  the SHOP opens after this day");
+		}
+		Text(Extra, FVector2D(W * 0.5f, H * 0.73f), 0.8f, FLinearColor(0.85f, 0.85f, 0.85f, 0.95f));
+		const FVector2D Size(620.f * UIScale, 110.f * UIScale);
+		const FVector2D P(W * 0.5f - Size.X * 0.5f, H * 0.79f);
+		AddButton(FBox2D(P, P + Size), TEXT("CONTINUE"), EMenuButton::BriefingContinue, 0, true, true, 1.8f);
+		NewGameRect = FBox2D(P, P + Size);
+		return;
+	}
 	const FLevelPlan& Plan = GM->GetWaves().Plan;
 	Text(FString::Printf(TEXT("DAY %d"), Plan.Level), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(1.f, 0.85f, 0.35f));
 	Text(TEXT("To reach the next day, kill:"), FVector2D(W * 0.5f, H * 0.2f), 1.3f, White);

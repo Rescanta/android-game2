@@ -1,0 +1,80 @@
+#include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "Game/CastleSurvivalRules.h"
+#include "Game/LakeSave.h"
+#include "Game/SurvivalRules.h"
+
+namespace CastleBriefingTestsLocal
+{
+	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCastleBriefingTest, "AndroidGame2.Castle.DayBriefing", CastleBriefingTestsLocal::Flags)
+bool FCastleBriefingTest::RunTest(const FString& Parameters)
+{
+	using namespace CastleSurvivalRules;
+	// Day 1, swift wave 2: six wave lines, wave 1 = 3 flyers at base health, wave 2 swift.
+	const TArray<FBriefingLine> D1 = DayBriefing(1, 2);
+	TestTrue(TEXT("a line per wave"), D1.Num() >= WavesPerDay);
+	TestTrue(TEXT("wave 1: 3 flyers"), D1[0].Text.StartsWith(TEXT("Wave 1:  3 flyers")));
+	TestTrue(TEXT("wave 1 shows small 200 HP"), D1[0].Text.Contains(TEXT("small wings 200 HP")));
+	TestTrue(TEXT("wave 1 shows big 375 HP"), D1[0].Text.Contains(TEXT("big wings 375 HP")));
+	TestTrue(TEXT("wave 2 is swift"), D1[1].Text.Contains(TEXT("SWIFT")) && D1[1].bWarning);
+	TestTrue(TEXT("swift health is half"), D1[1].Text.Contains(TEXT("100 HP")));
+	// Wave 6 big flyers have 412 HP (>= 400): they can grab, so day 1 ends with the warning.
+	TestTrue(TEXT("grab warning on day 1"), D1.Last().Text.Contains(TEXT("GRAB")) && D1.Last().Text.Contains(TEXT("wave 6")));
+	// Day 4: the giant line after wave 4, with his health.
+	const TArray<FBriefingLine> D4 = DayBriefing(4, 3);
+	bool bGiant = false;
+	for (const FBriefingLine& L : D4)
+	{
+		bGiant |= L.Text.Contains(TEXT("GIANT")) && L.Text.Contains(FString::Printf(TEXT("%d HP"), FMath::RoundToInt(GiantHealth())));
+	}
+	TestTrue(TEXT("giant on day 4"), bGiant);
+	TestTrue(TEXT("day 4 grabs from wave 1"), D4.Last().Text.Contains(TEXT("From wave 1")));
+	for (const FBriefingLine& L : DayBriefing(2, 3))
+	{
+		TestFalse(TEXT("no giant on day 2"), L.Text.Contains(TEXT("GIANT")));
+	}
+	// Health shown matches the flyers spawned (wave 18 = day 3's last).
+	TestTrue(TEXT("day 3 wave 6 health"), DayBriefing(3, 1)[5].Text.Contains(FString::Printf(TEXT("big wings %d HP"), FMath::RoundToInt(WaveHealth(true, 18)))));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCastleSavesTest, "AndroidGame2.Castle.Saves", CastleBriefingTestsLocal::Flags)
+bool FCastleSavesTest::RunTest(const FString& Parameters)
+{
+	FLakeSaveEntry C;
+	C.Name = TEXT("Tower");
+	C.Day = 3;
+	C.bCastle = true;
+	TestTrue(TEXT("castle saves say so"), C.Describe().StartsWith(TEXT("CASTLE: Tower")) && C.Describe().Contains(TEXT("Day 3")));
+	// Castle saves have their own limit; lake and survival ones keep theirs.
+	TArray<FLakeSaveEntry> List;
+	for (int32 i = 0; i < 10; ++i)
+	{
+		FLakeSaveEntry E = C;
+		E.Name = FString::Printf(TEXT("C%d"), i);
+		List.Add(E);
+	}
+	for (int32 i = 0; i < 3; ++i)
+	{
+		FLakeSaveEntry E;
+		E.Name = FString::Printf(TEXT("L%d"), i);
+		List.Add(E);
+	}
+	ULakeSaveGame::Trim(List);
+	int32 Castle = 0, Lake = 0;
+	for (const FLakeSaveEntry& E : List)
+	{
+		(E.bCastle ? Castle : Lake)++;
+	}
+	TestEqual(TEXT("newest castle saves kept"), Castle, CastleSurvivalRules::MaxSaves);
+	TestEqual(TEXT("lake saves untouched"), Lake, 3);
+	TestEqual(TEXT("the newest castle save first"), List[0].Name, FString(TEXT("C0")));
+	return true;
+}
+
+#endif

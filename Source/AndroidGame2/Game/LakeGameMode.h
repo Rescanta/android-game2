@@ -101,6 +101,10 @@ public:
 	int32 GetCastleSwiftWaveInDay() const { return CastleSwiftWaveInDay; }
 	/** Day 9 cleared: VICTORY (the end screen shows the kills). */
 	bool IsCastleVictory() const { return bCastleVictory; }
+	/** Defend Castle: the swift wave of the current day (for the briefing) and whether the shop opens after this day. */
+	bool CanCastleShop() const { return bCastle && CastleSurvivalRules::ShopAfterDay(CastleDay); }
+	/** SAVE is offered: Lake / Survival anywhere in a game, Defend Castle only between days. */
+	bool CanSave() const;
 	/** The day-4 giant: still beating on the gate / broken in. */
 	class AEnemyCreature* GetCastleGiant() const { return CastleGiant.Get(); }
 	/** Shop: the castle minimap (Shop::CastleMapPrice), kept for the rest of the game. */

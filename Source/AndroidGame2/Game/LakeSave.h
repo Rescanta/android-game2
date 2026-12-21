@@ -18,6 +18,12 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	UPROPERTY() int32 Kills = 0;
 	/** A SURVIVAL game (loads into the survival field; at most SurvivalRules::MaxSaves are kept). */
 	UPROPERTY() bool bSurvival = false;
+	/** A DEFEND CASTLE game (loads into the castle at the start of Day; at most CastleSurvivalRules::MaxSaves). */
+	UPROPERTY() bool bCastle = false;
+	/** Castle only: the two allies' health (0 = fallen) and whether the castle map was bought. */
+	UPROPERTY() float FighterHealth = 0.f;
+	UPROPERTY() float GunnerHealth = 0.f;
+	UPROPERTY() bool bCastleMap = false;
 	/** Euros earned by killing so far (the score; spending never lowers it). */
 	UPROPERTY() int32 Score = 0;
 	UPROPERTY() FDateTime SavedAt;
@@ -76,7 +82,8 @@ public:
 	/** Adds a save at the top (a save with the same name and mode is replaced; only the newest MaxEntries lake saves
 	 *  and SurvivalRules::MaxSaves survival saves are kept) and writes the file. */
 	bool Add(const FLakeSaveEntry& Entry);
-	/** Keeps the newest MaxEntries lake saves and SurvivalRules::MaxSaves survival saves (list newest first). */
+	/** Keeps the newest MaxEntries lake saves, SurvivalRules::MaxSaves survival saves and CastleSurvivalRules::MaxSaves
+	 *  castle saves (list newest first). */
 	static void Trim(TArray<FLakeSaveEntry>& InOut);
 	/** Writes the file. */
 	bool Write();
