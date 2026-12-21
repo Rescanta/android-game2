@@ -396,7 +396,7 @@ void ASnakeEnemy::Tick(float DeltaSeconds)
 	}
 	if (Out.bBiteHit && PlayerInFront(0.3f))
 	{
-		HurtPlayer(Brain.BiteDamage());
+		HurtPlayer(Kind == EEnemyKind::Anaconda ? AnacondaBiteDamage : Brain.BiteDamage());
 	}
 	RecordTrail();
 	Animate(DeltaSeconds);

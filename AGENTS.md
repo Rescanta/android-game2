@@ -182,7 +182,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`tools/art/meshy_rig.py`, called by `meshy_prep.py` when the FBX has no armature; every rig has Root + a weightless
   Front bone for facing, `Enemy/MeshyModel` spawns them; `Tests/MeshyEnemyTests.cpp`): SLIME (`ASlimeEnemy`, hops,
   squash/stretch; on death splits into 3 small slimes that don't split again and don't count for the level,
-  `SlimeRules`), GOLDEN ANACONDA (`ASnakeEnemy::MakeAnaconda`: always 16 m long, `AnacondaMetres`, the snake brain, model straightened into a 24-bone
+  `SlimeRules`), GOLDEN ANACONDA (`ASnakeEnemy::MakeAnaconda`: always 16 m long, `AnacondaMetres`, bite 130 `AnacondaBiteDamage`, the snake brain, model straightened into a 24-bone
   chain posed along the trail, gold tint), GIANT MOSQUITO (`AMosquitoEnemy`, flyer brain, beating wings, falls when
   killed), TWISTED TREE (`ATreeEnemy::MakeSentinel`; a separate enemy: the old primitive WALKING TREE stays as it was, user wants both). `EEnemyKind::Slime..Sentinel`, `AppearsOn` false.
 - Melee hits need a clear reach (`AEnemyBase::HurtPlayer` -> `HasClearReach`: 2 visibility traces), so stabs / clubs /
@@ -192,7 +192,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   as long as itself + hand-sized curved claws, flies at its own random 4-22 m height straight over the lake, swoops down to claw; killed in the air it drops under
   gravity to the ground (`FallsWhenKilled` -> `AEnemyBase` corpse fall) and lies there; they come in groups of 3 spawned together: the highest and lowest of a group climb back up
   after each swoop, the middle one stays down and keeps attacking), giant with a
-  spiked club (random 4-8 m tall, health 20x-55x the spear creature's by height) - all `AEnemyCreature::SetKind`;
+  spiked club (ONE club hit kills the player whatever their health, `AEnemyCreature::ClubHitDamage`; allies take 55; random 4-8 m tall, health 20x-55x the spear creature's by height) - all `AEnemyCreature::SetKind`;
   giants place their feet on the ground / stones under them (`FFootPlacement`, `AEnemyCreature::UpdateFootPlacement`:
   body lowered to the lower foot when the capsule rides up on a stone, the other knee bent up onto it);
   giant snake (`ASnakeEnemy`, random 4-9 m long, body segments follow the head's path, rears and lunges to bite).

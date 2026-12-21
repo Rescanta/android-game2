@@ -9,6 +9,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Enemy/EnemyCreature.h"
 #include "Enemy/MeshyModel.h"
 #include "Enemy/MosquitoEnemy.h"
 #include "Enemy/SlimeEnemy.h"
@@ -70,6 +71,13 @@ namespace MeshyEnemyTestsLocal
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMeshyEnemyRulesTest, "AndroidGame2.Enemy.MeshyRules", MeshyEnemyTestsLocal::Flags)
 bool FMeshyEnemyRulesTest::RunTest(const FString& Parameters)
 {
+	// The giant's club kills the player in one hit whatever their health; allies only take the base damage.
+	for (const float Hp : { 1.f, 240.f, 500.f, 5000.f })
+	{
+		TestTrue(FString::Printf(TEXT("club one-shots a player with %.0f health"), Hp), AEnemyCreature::ClubHitDamage(55.f, Hp) > Hp);
+	}
+	TestEqual(TEXT("club on an ally: base damage"), AEnemyCreature::ClubHitDamage(55.f, -1.f), 55.f);
+
 	// Not in any level yet: the level plans never ask for them.
 	for (const EEnemyKind K : { EEnemyKind::Slime, EEnemyKind::Anaconda, EEnemyKind::Mosquito, EEnemyKind::Sentinel })
 	{
@@ -223,6 +231,7 @@ bool FMeshyEnemyModelsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("anaconda wears the model"), Anaconda->UsesModel());
 		TestEqual(TEXT("anaconda bone chain"), Anaconda->NumModelBones(), 24);
 		TestNearlyEqual(TEXT("anaconda 16 m"), Anaconda->GetLengthCm(), 1600.f, 1.f);
+		TestEqual(TEXT("anaconda bites for 130"), ASnakeEnemy::AnacondaBiteDamage, 130.f);
 		TestTrue(TEXT("anaconda keeps its segment hitboxes"), Anaconda->NumSegments() >= 12);
 		for (int32 i = 0; i < 10; ++i)
 		{

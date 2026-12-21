@@ -305,7 +305,11 @@ public:
 	float ThrowSpeed = 2300.f;
 	float ArrowSpeed = 4200.f;
 	float BashDamage = 10.f;
+	/** The giant's club against an ally; the PLAYER it always kills in one hit (ClubHitDamage). */
 	float ClubDamage = 55.f;
+	/** Club damage on a hit: enough to kill the player outright whatever their health (PlayerHealth < 0 = not the
+	 * player, e.g. an ally: just Base). Invincibility (code) still saves the player. */
+	static float ClubHitDamage(float Base, float PlayerHealth) { return PlayerHealth >= 0.f ? FMath::Max(Base, PlayerHealth + 1.f) : Base; }
 	float ClawDamage = 16.f;
 
 	/** Width/depth multiplier of torso, limbs and clothes over the original slim build (head unchanged). */

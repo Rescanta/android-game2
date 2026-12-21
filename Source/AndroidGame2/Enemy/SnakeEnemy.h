@@ -37,6 +37,8 @@ public:
 	int32 NumSegments() const { return Segments.Num(); }
 	/** The golden anaconda's length (m): always this long, much longer than the forest snakes. */
 	static constexpr float AnacondaMetres = 16.f;
+	/** One anaconda bite (fixed, not by length like the forest snakes). */
+	static constexpr float AnacondaBiteDamage = 130.f;
 	/** The golden anaconda (EEnemyKind::Anaconda), Metres long. Call before FinishSpawning. */
 	void MakeAnaconda(float Metres = AnacondaMetres);
 	/** Thickest body radius of the anaconda (cm): the model is ~26 cm wide for 4.14 m. */

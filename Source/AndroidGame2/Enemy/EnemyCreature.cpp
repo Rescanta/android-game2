@@ -1312,7 +1312,8 @@ void AEnemyCreature::TickGiant(float DeltaSeconds, const FEnemySense& In)
 	}
 	if (Out.bSmashHit && PlayerInFront(0.2f))
 	{
-		HurtPlayer(ClubDamage);
+		const AFPSCharacter* Player = Cast<AFPSCharacter>(GetTarget());
+		HurtPlayer(ClubHitDamage(ClubDamage, Player ? Player->GetHealth() : -1.f)); // one club hit kills the player
 	}
 }
 
