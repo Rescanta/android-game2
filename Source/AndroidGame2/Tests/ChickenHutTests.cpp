@@ -7,6 +7,7 @@
 #include "EngineUtils.h"
 #include "World/ChickenHut.h"
 #include "World/ChickenHutRules.h"
+#include "World/ChickenHutWalk.h"
 #include "World/Fireplace.h"
 #include "World/LakeTerrain.h"
 #include "World/LakeWorld.h"
@@ -79,6 +80,108 @@ bool FChickenHutPlaceTest::RunTest(const FString& Parameters)
 	}
 	const FVector2D Spawn = T.PlayerSpawnXY();
 	TestTrue(TEXT("Far from the spawn"), FVector2D::Distance(Spawn, F.Origin) > 80.f);
+	return true;
+}
+
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FChickenHutLegIKTest, "AndroidGame2.ChickenHut.LegIK",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FChickenHutLegIKTest::RunTest(const FString& Parameters)
+{
+	using namespace ChickenHutRules;
+	using namespace ChickenHutWalk;
+	// The modelled pose needs no turn at all.
+	const FLegPose Rest = SolveLeg(HipToKnee() + KneeToAnkle());
+	TestTrue(TEXT("Rest pose: hip unturned"), Rest.Hip.Equals(FQuat::Identity, 1e-3f));
+	TestTrue(TEXT("Rest pose: knee unturned"), Rest.Knee.Equals(FQuat::Identity, 1e-3f));
+	// Reachable targets ahead / behind / sideways / higher: the ankle lands on them, the knee bends backwards.
+	const FVector Targets[] = { FVector(0.f, 2.f, -11.f), FVector(0.f, -2.f, -11.f), FVector(0.6f, 0.5f, -11.2f), FVector(-0.5f, 1.f, -9.5f), FVector(0.f, 0.f, -8.f) };
+	for (const FVector& T : Targets)
+	{
+		const FLegPose P = SolveLeg(T);
+		const FVector Got = AnkleOf(P);
+		TestTrue(FString::Printf(TEXT("Ankle reaches %s (got %s)"), *T.ToString(), *Got.ToString()), P.bReached && Got.Equals(T, 0.002f));
+		const FVector Knee = P.Hip.RotateVector(HipToKnee());
+		// Behind the hip-ankle line (seen from the side): the knee points back (-Y).
+		const FVector2D A(T.Y, T.Z), K(Knee.Y, Knee.Z);
+		TestTrue(TEXT("Knee bends backwards"), A.X * K.Y - A.Y * K.X < 0.f);
+	}
+	TestFalse(TEXT("Too far is not reached"), SolveLeg(FVector(0.f, 0.f, -13.f)).bReached);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FChickenHutWalkTest, "AndroidGame2.ChickenHut.Walk",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FChickenHutWalkTest::RunTest(const FString& Parameters)
+{
+	using namespace ChickenHutRules;
+	using namespace ChickenHutWalk;
+	const FLakeTerrain T;
+	const FLakeTerrain::FFrame F = T.HutFrame();
+	FHutRoute Route = FHutRoute::Make(T);
+	TestTrue(TEXT("Starts docked at its stair"), Route.IsDocked() && Route.GetPos().Equals(F.Origin, 0.01f));
+	auto Ground = [&T](const FVector2D& P) { return T.Height(P.X, P.Y); };
+	FHutGait Gait;
+	Gait.Reset(Route.GetPos(), Route.GetYaw(), Ground);
+	const float Dt = 1.f / 30.f;
+	float MaxAway = 0.f, WorstReach = 0.f, MaxSlide = 0.f;
+	bool bLeft = false, bBack = false, bInBand = true, bOneFoot = true, bDockedFirst = true;
+	float DockedAt = -1.f;
+	FVector Planted[2] = { Gait.Foot(0).Planted, Gait.Foot(1).Planted };
+	bool WasPlanted[2] = { true, true };
+	const float Reach = ThighLength() + ShinLength();
+	for (int32 Tick = 0; Tick < 30 * 240 && !bBack; ++Tick)
+	{
+		Route.Advance(Dt);
+		Gait.Update(Dt, Route.GetPos(), Route.GetYaw(), Ground);
+		const FVector2D P = Route.GetPos();
+		if (Route.GetTime() < FirstRestSeconds - 0.1f)
+		{
+			bDockedFirst &= Route.IsDocked() && P.Equals(F.Origin, 0.001f);
+		}
+		const float Away = FVector2D::Distance(P, F.Origin);
+		MaxAway = FMath::Max(MaxAway, Away);
+		bLeft |= Away > 30.f;
+		if (bLeft && Route.IsDocked())
+		{
+			bBack = true;
+			DockedAt = Route.GetTime();
+		}
+		bInBand &= T.IsNearHut(P.X, P.Y) && T.IsWalkable(P.X, P.Y) && T.ShoreDistance(P.X, P.Y) > 8.f;
+		bOneFoot &= !(Gait.Foot(0).IsSwinging() && Gait.Foot(1).IsSwinging());
+		for (int32 I = 0; I < 2; ++I)
+		{
+			const FHutGait::FFoot& Foot = Gait.Foot(I);
+			const FVector2D HipXY = ToWorld(P, Route.GetYaw(), FVector2D(I == 0 ? -HipX : HipX, HipY));
+			const FVector HipW(HipXY.X, HipXY.Y, Gait.BodyZ() + HipHeight);
+			const FVector AnkleW = Foot.Pos + FVector(0.f, 0.f, AnkleHeight);
+			WorstReach = FMath::Max(WorstReach, FVector::Distance(HipW, AnkleW) - Reach);
+			if (!Foot.IsSwinging() && WasPlanted[I])
+			{
+				MaxSlide = FMath::Max(MaxSlide, float(FVector::Distance(Foot.Planted, Planted[I])));
+			}
+			WasPlanted[I] = !Foot.IsSwinging();
+			Planted[I] = Foot.Planted;
+		}
+	}
+	AddInfo(FString::Printf(TEXT("Walked %.1f m away, back docked after %.0f s; legs short by at most %.2f m; feet slid %.3f m"), MaxAway, DockedAt, WorstReach, MaxSlide));
+	TestTrue(TEXT("Rests at the stair first"), bDockedFirst);
+	TestTrue(TEXT("Walks off along the meadow"), bLeft);
+	TestTrue(TEXT("Comes back and docks"), bBack);
+	TestTrue(TEXT("Docks exactly at its stair"), Route.GetPos().Equals(F.Origin, 0.01f) && FMath::Abs(FMath::FindDeltaAngleDegrees(Route.GetYaw(), F.YawDegrees())) < 0.1f);
+	TestTrue(TEXT("Stays on its cleared band of meadow"), bInBand);
+	TestTrue(TEXT("One foot in the air at a time"), bOneFoot);
+	TestTrue(TEXT("Legs always reach the feet"), WorstReach < 0.05f);
+	TestTrue(TEXT("Planted feet don't slide"), MaxSlide < 0.001f);
+	// Nothing in its way: no big stone or fire on the band.
+	for (const FVector2D& S : T.BigStones())
+	{
+		TestFalse(TEXT("No big stone on the walk"), T.IsNearHut(S.X, S.Y, 3.f));
+	}
+	for (const FVector2D& Fire : T.FirePlaces())
+	{
+		TestFalse(TEXT("No fire on the walk"), T.IsNearHut(Fire.X, Fire.Y, 4.f));
+	}
 	return true;
 }
 
@@ -180,6 +283,17 @@ bool FChickenHutWalkableTest::RunTest(const FString& Parameters)
 		const bool bBlocked = Test.World->SweepSingleByChannel(Hit, At(0.f, 0.f, FloorHeight + 1.f), At(0.f, -5.f, FloorHeight + 1.f), FQuat::Identity, ECC_Pawn,
 			FCollisionShape::MakeCapsule(34.f, 88.f));
 		TestTrue(TEXT("Back wall blocks"), bBlocked);
+	}
+	// Walking: the cabin goes, the stair stays where it was on the ground.
+	const FVector StairAt = Hut->GetStairTransform().GetLocation();
+	Hut->FastForwardTo(ChickenHutWalk::FirstRestSeconds + 30.f);
+	AddInfo(FString::Printf(TEXT("After walking: hut %.1f m from where it stood, stair moved %.2f m"),
+		FVector::Dist2D(Hut->GetActorLocation(), Base) / 100.f, FVector::Dist(Hut->GetStairTransform().GetLocation(), StairAt) / 100.f));
+	TestTrue(TEXT("The hut walked off"), FVector::Dist2D(Hut->GetActorLocation(), Base) > 1000.f);
+	TestTrue(TEXT("The stair stayed"), Hut->GetStairTransform().Equals(FTransform(Hut->GetStairTransform().GetRotation(), StairAt), 1.f));
+	{
+		// ... with its collision: a capsule still stands on a step there.
+		TestTrue(TEXT("Stair still walkable"), StandZ(StairFootX - 10.5f * Tread, MidY, StepTopZ(10) + 2.5f, Z) && FMath::Abs(Z - StepTopZ(10)) < 0.3f);
 	}
 	return true;
 }

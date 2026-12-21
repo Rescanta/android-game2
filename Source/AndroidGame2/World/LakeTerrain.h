@@ -161,7 +161,7 @@ struct ANDROIDGAME2_API FLakeTerrain
 	 * the lake (its front), +X along the shore (the way its stair runs down).
 	 */
 	FFrame HutFrame() const;
-	/** Within Margin metres of the hut's cleared ground (legs, stair): no trees or stones there. */
+	/** Within Margin metres of the hut's cleared ground (legs, stair) or the band it walks along: no trees or stones. */
 	bool IsNearHut(float X, float Y, float Margin = 0.f) const;
 
 	/** The two night fires: one in the yard near the spawn, one on the grass across the lake. */

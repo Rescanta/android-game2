@@ -1,5 +1,6 @@
 #include "World/LakeTerrain.h"
 #include "World/ChickenHutRules.h"
+#include "World/ChickenHutWalk.h"
 #include "Game/MultiRules.h"
 #include "World/CastleLayout.h"
 #include "World/RuinsLayout.h"
@@ -139,12 +140,20 @@ bool FLakeTerrain::IsNearHut(float X, float Y, float Margin) const
 	{
 		return false;
 	}
-	const FVector2D Centre = PointAt(YardAngle + ChickenHutRules::AngleFromYard, ChickenHutRules::HutShoreMetres);
-	if (FVector2D::DistSquared(Centre, FVector2D(X, Y)) > FMath::Square(40.f + Margin))
+	const float Theta0 = YardAngle + ChickenHutRules::AngleFromYard;
+	const FVector2D Centre = PointAt(Theta0, ChickenHutRules::HutShoreMetres);
+	if (FVector2D::DistSquared(Centre, FVector2D(X, Y)) <= FMath::Square(40.f + Margin)
+		&& ChickenHutRules::OutsideClear(HutFrame().ToLocal(FVector2D(X, Y))) <= Margin)
 	{
-		return false;
+		return true;
 	}
-	return ChickenHutRules::OutsideClear(HutFrame().ToLocal(FVector2D(X, Y))) <= Margin;
+	// The band the hut walks along (ChickenHutWalk::FHutRoute): round the lake away from its stair.
+	float Theta = 0.f;
+	const float S = ShoreDistance(X, Y, &Theta);
+	const float Half = ChickenHutWalk::CorridorHalfWidth + Margin;
+	const float Ends = Half / FMath::Max(LocalRadius(Theta0), 1.f);
+	const float D = WrapAngle(Theta - Theta0);
+	return FMath::Abs(S - ChickenHutRules::HutShoreMetres) <= Half && D <= Ends && D >= -ChickenHutWalk::WalkAngle - Ends;
 }
 
 float FLakeTerrain::HutFlatten(float X, float Y, float& OutFlatHeight) const

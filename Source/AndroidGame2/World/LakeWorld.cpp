@@ -1865,6 +1865,10 @@ void ALakeWorld::BuildChickenHut()
 	FActorSpawnParameters P;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	ChickenHut = World->SpawnActor<AChickenHut>(AChickenHut::StaticClass(), GroundPoint(F.Origin), FRotator(0.f, F.YawDegrees(), 0.f), P);
+	if (ChickenHut)
+	{
+		ChickenHut->StartWalking(this);
+	}
 }
 
 void ALakeWorld::BuildPier()

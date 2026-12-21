@@ -6,10 +6,12 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
+#include "World/LakeWorld.h"
 
 AChickenHut::AChickenHut()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false; // StartWalking
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent->SetMobility(EComponentMobility::Movable); // it will walk one day
 }
@@ -57,6 +59,19 @@ void AChickenHut::AddBone(USceneComponent* Joint, const FVector& ToNextM, float 
 	C->RegisterComponent();
 }
 
+void AChickenHut::LeaveOnGround(USceneComponent* C)
+{
+	const FTransform World = C->GetComponentTransform();
+	C->SetMobility(EComponentMobility::Movable); // a Static one refuses to be placed
+	C->SetUsingAbsoluteLocation(true);
+	C->SetUsingAbsoluteRotation(true);
+	// Absolute: the relative transform IS the world one. Written directly: SetRelative/WorldLocation would measure
+	// the move from the (already right) world transform, find nothing to do and leave the relative one at the hip.
+	C->SetRelativeLocation_Direct(World.GetLocation());
+	C->SetRelativeRotation_Direct(World.Rotator());
+	C->UpdateComponentToWorld();
+}
+
 void AChickenHut::Build()
 {
 	if (bBuilt)
@@ -72,6 +87,7 @@ void AChickenHut::Build()
 		return;
 	}
 	Stair = AddPart(RootComponent, TEXT("SM_Hut_Stair"), FVector::ZeroVector, false);
+	StairParts.Add(Stair);
 	// Legs: hip -> knee -> ankle joints (scene components), one mesh hung on each, so a walk only turns the joints.
 	Joints.Reset();
 	for (const float Side : { -1.f, 1.f })
@@ -106,6 +122,10 @@ void AChickenHut::Build()
 		B->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
 		B->SetCanEverAffectNavigation(false);
 		B->RegisterComponent();
+		if (Box.bStair)
+		{
+			StairParts.Add(B);
+		}
 	}
 	// A warm glow inside (no shadows: cheap on the phone), like the lit windows.
 	InsideLight = NewObject<UPointLightComponent>(this);
@@ -118,4 +138,108 @@ void AChickenHut::Build()
 	InsideLight->SetAttenuationRadius(650.f);
 	InsideLight->SetCastShadows(false);
 	InsideLight->RegisterComponent();
+}
+
+// ------------------------------------------------------------------ walking
+
+void AChickenHut::StartWalking(ALakeWorld* InLake)
+{
+	if (!InLake || !Body)
+	{
+		return;
+	}
+	Lake = InLake;
+	// The stair stays on the ground where it was built (done now that the spawn transform is final).
+	for (USceneComponent* C : StairParts)
+	{
+		LeaveOnGround(C);
+	}
+	StairParts.Reset();
+	Route = ChickenHutWalk::FHutRoute::Make(InLake->GetTerrain());
+	Gait.Reset(Route.GetPos(), Route.GetYaw(), [this](const FVector2D& P) { return GroundAt(P); });
+	bWalking = true;
+	SetActorTickEnabled(true);
+}
+
+float AChickenHut::GroundAt(const FVector2D& LakeXY) const
+{
+	const ALakeWorld* L = Lake.Get();
+	return L ? L->GetGroundZ(FVector2D(L->GetActorLocation()) + LakeXY * 100.f) / 100.f : GetActorLocation().Z / 100.f;
+}
+
+void AChickenHut::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	Step(FMath::Min(DeltaSeconds, 0.1f));
+}
+
+void AChickenHut::FastForwardTo(float Seconds)
+{
+	for (int32 Guard = 0; bWalking && Route.GetTime() < Seconds && Guard < 100000; ++Guard)
+	{
+		Step(1.f / 30.f);
+	}
+}
+
+void AChickenHut::ShowAt(float Seconds)
+{
+	if (!Lake.IsValid())
+	{
+		return;
+	}
+	Route = ChickenHutWalk::FHutRoute::Make(Lake->GetTerrain());
+	Gait.Reset(Route.GetPos(), Route.GetYaw(), [this](const FVector2D& P) { return GroundAt(P); });
+	Step(1e-4f);
+	FastForwardTo(Seconds);
+	SetActorTickEnabled(false);
+}
+
+void AChickenHut::Step(float Dt)
+{
+	const ALakeWorld* L = Lake.Get();
+	if (!bWalking || !L || Dt <= 0.f)
+	{
+		return;
+	}
+	Route.Advance(Dt);
+	Gait.Update(Dt, Route.GetPos(), Route.GetYaw(), [this](const FVector2D& P) { return GroundAt(P); });
+	const FVector2D XY = FVector2D(L->GetActorLocation()) + Route.GetPos() * 100.f;
+	// Moved (not teleported): whoever stands on the floor or the porch is carried along.
+	SetActorLocationAndRotation(FVector(XY.X, XY.Y, Gait.BodyZ() * 100.f), FRotator(0.f, Route.GetYaw(), 0.f));
+	PoseLegs();
+}
+
+void AChickenHut::PoseLegs()
+{
+	using namespace ChickenHutRules;
+	if (Joints.Num() < 6)
+	{
+		return;
+	}
+	const ALakeWorld* L = Lake.Get();
+	const FTransform Root = GetActorTransform();
+	const FVector LakeOrigin = L ? FVector(L->GetActorLocation().X, L->GetActorLocation().Y, 0.f) : FVector::ZeroVector;
+	float Roll = 0.f;
+	for (int32 I = 0; I < 2; ++I)
+	{
+		const ChickenHutWalk::FHutGait::FFoot& F = Gait.Foot(I);
+		const FVector Hip(I == 0 ? -HipX : HipX, HipY, HipHeight);
+		// The ankle sits AnkleHeight over the toes.
+		const FVector FootWorld = LakeOrigin + FVector(F.Pos.X, F.Pos.Y, F.Pos.Z + AnkleHeight) * 100.f;
+		const FVector AnkleLocal = Root.InverseTransformPosition(FootWorld) / 100.f;
+		const ChickenHutWalk::FLegPose Pose = ChickenHutWalk::SolveLeg(AnkleLocal - Hip);
+		Joints[I * 3]->SetRelativeRotation(Pose.Hip);
+		Joints[I * 3 + 1]->SetRelativeRotation(Pose.Knee);
+		// Foot: flat, turned the way it was put down, toes curled while in the air.
+		const FQuat FootYaw(FVector::ZAxisVector, FMath::DegreesToRadians(FMath::FindDeltaAngleDegrees(GetActorRotation().Yaw, F.Yaw)));
+		const FQuat Curl(FVector::XAxisVector, -0.6f * F.Curl);
+		Joints[I * 3 + 2]->SetRelativeRotation(Pose.Shin.Inverse() * FootYaw * Curl);
+		// The cabin leans a little over the leg it stands on.
+		Roll += (I == 0 ? 1.f : -1.f) * F.Curl;
+	}
+	if (Body)
+	{
+		// Sideways = about the hut's Y axis (its front is +Y).
+		Body->SetRelativeRotation(FQuat(FVector::YAxisVector, FMath::DegreesToRadians(1.8f * Roll * Gait.Walking())));
+	}
 }

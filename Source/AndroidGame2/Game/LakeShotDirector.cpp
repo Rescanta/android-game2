@@ -1,6 +1,8 @@
 #include "Game/LakeShotDirector.h"
 #include "World/CastleLayout.h"
 #include "World/ChickenHutRules.h"
+#include "World/ChickenHut.h"
+#include "World/ChickenHutWalk.h"
 #include "World/RuinsLayout.h"
 
 #include "Ally/AllyFighter.h"
@@ -230,11 +232,33 @@ void ALakeShotDirector::Setup()
 		// The hut on chicken legs (World/ChickenHutRules.h): hut frame metres, +Y = its front (towards the lake).
 		const FLakeTerrain::FFrame F = T.HutFrame();
 		const float Floor = ChickenHutRules::FloorHeight;
+		const int32 FirstHut = Shots.Num();
 		Shots.Add({ TEXT("03b_hut"), Look(W(F.ToWorld(16.f, 30.f), 1.7f), W(F.ToWorld(3.f, 0.f), 8.f)) });
 		Shots.Add({ TEXT("03c_hut_stair_foot"), Look(W(F.ToWorld(21.5f, 3.95f), 1.7f), W(F.ToWorld(4.f, 3.95f), Floor + 1.f)) });
 		Shots.Add({ TEXT("03d_hut_porch"), Look(W(F.ToWorld(3.4f, 3.95f), Floor + 1.7f), W(F.ToWorld(1.1f, 2.6f), Floor + 1.2f)) });
 		Shots.Add({ TEXT("03e_hut_inside"), Look(W(F.ToWorld(1.2f, 2.f), Floor + 1.65f), W(F.ToWorld(-1.5f, -2.f), Floor + 1.f)) });
 		Shots.Add({ TEXT("03f_hut_far"), Look(W(Yard.ToWorld(0.f, 2.f), 1.7f), W(F.ToWorld(0.f, 0.f), 9.f)) });
+		for (int32 i = FirstHut; i < Shots.Num(); ++i)
+		{
+			Shots[i].HutSeconds = 0.f; // docked
+		}
+		// Walking (World/ChickenHutWalk.h): where the route has it then, seen from its side; the stair left behind.
+		const float WalkT = ChickenHutWalk::FirstRestSeconds + 32.f;
+		ChickenHutWalk::FHutRoute Route = ChickenHutWalk::FHutRoute::Make(T);
+		while (Route.GetTime() < WalkT)
+		{
+			Route.Advance(1.f / 30.f);
+		}
+		const FVector2D P = Route.GetPos();
+		// From the shore between it and the lake (the forest is on the other side).
+		const FVector2D ToLake = -T.InlandNormal(P.X, P.Y);
+		const FVector2D Along(-ToLake.Y, ToLake.X);
+		FShot Walk{ TEXT("03g_hut_walking"), Look(W(P + ToLake * 21.f + Along * 8.f, 2.f), W(P, 7.5f)) };
+		Walk.HutSeconds = WalkT;
+		Shots.Add(Walk);
+		FShot Alone{ TEXT("03h_hut_stair_alone"), Look(W(F.ToWorld(24.f, 14.f), 1.7f), W(F.ToWorld(2.f, 0.f), 6.f)) };
+		Alone.HutSeconds = WalkT;
+		Shots.Add(Alone);
 	}
 	Shots.Add({ TEXT("05_overview"), Look(W(Yard.ToWorld(0.f, 60.f), 130.f), W(FVector2D(0.f, 40.f), 0.f)) });
 	Shots.Add({ TEXT("06_far_shore"), Look(W(T.ShorePoint(UE_HALF_PI) + FVector2D(0.f, 14.f), 1.7f), W(T.ShorePoint(UE_HALF_PI + 0.5f) + FVector2D(0.f, 30.f), 3.f)) });
@@ -525,6 +549,13 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		return;
 	}
 	bHideHud = Shot.HudMode == 0;
+	if (Shot.HutSeconds >= 0.f)
+	{
+		for (TActorIterator<AChickenHut> It(GetWorld()); It; ++It)
+		{
+			It->ShowAt(Shot.HutSeconds);
+		}
+	}
 	if (Shot.HudMode == 2)
 	{
 		AFPSCharacter* Player = Cast<AFPSCharacter>(PC->GetPawn());

@@ -62,6 +62,8 @@ namespace ChickenHutRules
 		FVector Centre;
 		FVector Half;
 		float PitchDeg = 0.f;
+		/** Part of the stair: it stays on the ground when the hut walks off. */
+		bool bStair = false;
 	};
 	/** Roof underside height at x (metres from the ridge line). */
 	inline float RoofUnder(float X) { return WallTopZ + (WallHalfSpan - FMath::Abs(X)) * FMath::Tan(FMath::DegreesToRadians(RoofPitchDeg)); }
@@ -117,12 +119,12 @@ namespace ChickenHutRules
 		const float HalfLen = (High - Low).Size() * 0.5f;
 		FVector Mid = (Low + High) * 0.5f - Up * 0.15f;
 		Mid.Y = (StairY0 + StairY1) * 0.5f;
-		B.Add({ Mid, FVector(HalfLen, (StairY1 - StairY0) * 0.5f, 0.15f), Slope });
+		B.Add({ Mid, FVector(HalfLen, (StairY1 - StairY0) * 0.5f, 0.15f), Slope, true });
 		for (const float Y : { StairY0 - 0.1f, StairY1 + 0.1f })
 		{
 			FVector R = (Low + High) * 0.5f + Up * 0.5f;
 			R.Y = Y;
-			B.Add({ R, FVector(HalfLen, 0.06f, 0.55f), Slope });
+			B.Add({ R, FVector(HalfLen, 0.06f, 0.55f), Slope, true });
 		}
 		return B;
 	}

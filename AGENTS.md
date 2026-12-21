@@ -29,6 +29,13 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (ready to animate a walk later). The meshes don't collide; invisible boxes (`ChickenHutRules::CollisionBoxes`:
   walls, roof, ramp under the steps) and leg capsules do (per-triangle collision isn't built in the -nullrhi tests).
   Casts real sun shadows (cinematic flag) so the room is shaded; warm point light inside.
+  It WALKS (`World/ChickenHutWalk.h/.cpp` plain C++ + tests; `AChickenHut::Tick`): docked at its stair 30 s (later
+  40 s), turns, walks 1.6 m/s along the meadow away from the stair (`FHutRoute`, `WalkAngle` 0.4 rad round the lake at
+  the hut's shore distance), turns round, walks back and docks exactly where it was, forever. The STAIR (mesh + its
+  ramp / rail boxes, `FHutBox::bStair`) stays on the ground (absolute transform, `LeaveOnGround` in `StartWalking`).
+  Feet: `FHutGait` (planted feet never slide, one foot swings at a time in an arc, toes curl), legs posed by 2-bone IK
+  (`SolveLeg`, knee bends backwards); the player on the floor / porch rides along. Trees / stones kept off the walk band
+  (`IsNearHut` covers it). Shots `03g_hut_walking`, `03h_hut_stair_alone` (`FShot::HutSeconds`, `AChickenHut::ShowAt`).
   Player can swim, but a CROCODILE (`World/Crocodile`, primitives) strikes the instant the feet are 35 cm+
   deep in the lake (`CrocodileRules::AttackDepthCm`, `FWatch`): no warning, never seen before, the player is frozen
   as it bursts out of the water in front of the camera and its jaws shut 0.35 s later = dead ("Eaten by a crocodile"
