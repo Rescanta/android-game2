@@ -52,6 +52,10 @@ public:
 	/** A giant's roar on first seeing the player: loud enough to carry across the whole map. */
 	void PlayRoar(const FVector& Where, float Volume = 1.6f);
 	void PlayExplosion(const FVector& Where, float RadiusCm);
+	/** The giant mosquito's seamless buzz loop (SoundSynth::MosquitoBuzz, made once). */
+	const TArray<int16>& GetMosquitoBuzz();
+	/** Loudness for a looping effect the caller plays itself (the sound settings x Volume). */
+	static float EffectVolume(float Volume);
 	enum class EShopSound : uint8 { Sell, Buy, Upgrade };
 	/** Shop sounds (play while the game is paused). */
 	void PlayShop(EShopSound Sound);
@@ -128,4 +132,5 @@ private:
 	TArray<TArray<int16>> RoarSounds;
 	TArray<TArray<int16>> ExplosionSounds;
 	TArray<TArray<int16>> ShopSounds;          // [EShopSound]
+	TArray<int16> MosquitoBuzzSound;
 };

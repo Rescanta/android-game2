@@ -327,6 +327,7 @@ private:
 	/** Forest snakes (not part of the waves): the old clock, as always. */
 	SpawnRules::FClock SnakeClock;
 	SpawnRules::FLakeSnakeClock LakeSnakeClock;
+	SpawnRules::FNightMosquitoClock NightMosquitoClock;
 	bool bPaused = false;
 	bool bInStartShop = false;
 	float DeathTime = 0.f;

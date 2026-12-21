@@ -42,6 +42,12 @@ namespace SoundSynth
 	/** A snake's "ssssss". */
 	ANDROIDGAME2_API TArray<int16> Hiss(int32 Variant);
 
+	/** A giant mosquito's whining "nnnzzzz", exactly MosquitoBuzzSeconds long and SEAMLESS: played on a loop (every
+	 *  partial and wobble fits a whole number of cycles in it, so the end joins the start without a click). */
+	constexpr float MosquitoBuzzSeconds = 1.f;
+	constexpr float MosquitoBuzzHz = 440.f;
+	ANDROIDGAME2_API TArray<int16> MosquitoBuzz();
+
 	/** A giant spotting the player: a long, very deep "AAAAAGGHHAA" roar, heard across the map. */
 	ANDROIDGAME2_API TArray<int16> GiantRoar(int32 Variant);
 	/** A big cartoon "KA-BOOM" (rocket, grenades, dynamite, C4). */

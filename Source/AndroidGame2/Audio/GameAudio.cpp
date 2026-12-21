@@ -110,6 +110,20 @@ void AGameAudio::EnsureSounds()
 	ShopSounds.Add(SoundSynth::UpgradeDone());
 }
 
+const TArray<int16>& AGameAudio::GetMosquitoBuzz()
+{
+	if (MosquitoBuzzSound.Num() == 0)
+	{
+		MosquitoBuzzSound = SoundSynth::MosquitoBuzz();
+	}
+	return MosquitoBuzzSound;
+}
+
+float AGameAudio::EffectVolume(float Volume)
+{
+	return Volume * FGameSettings::Get().EffectiveSoundVolume();
+}
+
 void AGameAudio::Play(const TArray<int16>& Pcm, float Volume, bool bSpatial, const FVector& Where, float FalloffCm, bool bUi)
 {
 	Volume *= FGameSettings::Get().EffectiveSoundVolume();

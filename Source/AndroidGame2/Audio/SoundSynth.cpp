@@ -500,6 +500,52 @@ TArray<int16> SoundSynth::Hiss(int32 Variant)
 	return Finish(B, 0.5f);
 }
 
+TArray<int16> SoundSynth::MosquitoBuzz()
+{
+	// Two slightly detuned buzzing voices (they beat 7 times a second) with a nasal formant, a wavering pitch and the
+	// 13 Hz wingbeat throb (MosquitoRules::WingHz). All rates are whole Hz over a 1 s loop: it repeats seamlessly.
+	const int32 N = FMath::RoundToInt(MosquitoBuzzSeconds * Fs);
+	TArray<float> B;
+	B.SetNumZeroed(N);
+	const double F0[2] = { MosquitoBuzzHz, MosquitoBuzzHz + 7.0 };
+	double Phase[2] = { 0.0, 0.31 };
+	for (int32 i = 0; i < N; ++i)
+	{
+		const double T = double(i) / Fs;
+		// Pitch wavers (whole cycles per loop: the phase lands back where it started).
+		const double Wobble = 0.035 * FMath::Sin(2.0 * UE_DOUBLE_PI * 3.0 * T) + 0.015 * FMath::Sin(2.0 * UE_DOUBLE_PI * 1.0 * T);
+		float V = 0.f;
+		for (int32 k = 0; k < 2; ++k)
+		{
+			const double Hz = F0[k] * (1.0 + Wobble);
+			// Band-limited sawtooth: harmonics up to ~9 kHz, the 3rd-6th lifted (the thin, nasal whine).
+			const double P = 2.0 * UE_DOUBLE_PI * Phase[k];
+			for (int32 h = 1; h * Hz < 9000.0; ++h)
+			{
+				const float Formant = (h >= 3 && h <= 6) ? 1.8f : 1.f;
+				V += float(FMath::Sin(P * h) / h) * Formant;
+			}
+			Phase[k] += Hz / Fs;
+		}
+		const float Throb = 0.75f + 0.25f * float(FMath::Sin(2.0 * UE_DOUBLE_PI * 13.0 * T));
+		B[i] = V * Throb;
+	}
+	// Normalise (no fade: it loops).
+	float Peak = 0.f;
+	for (const float V : B)
+	{
+		Peak = FMath::Max(Peak, FMath::Abs(V));
+	}
+	const float K = 0.7f / FMath::Max(Peak, 1e-5f);
+	TArray<int16> Out;
+	Out.SetNumUninitialized(N);
+	for (int32 i = 0; i < N; ++i)
+	{
+		Out[i] = int16(FMath::Clamp(B[i] * K, -1.f, 1.f) * 32767.f);
+	}
+	return Out;
+}
+
 int32 SoundSynth::Peak(const TArray<int16>& Pcm)
 {
 	int32 P = 0;

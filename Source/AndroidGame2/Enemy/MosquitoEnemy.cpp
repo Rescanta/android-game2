@@ -1,16 +1,19 @@
 #include "Enemy/MosquitoEnemy.h"
 
+#include "Audio/GameAudio.h"
 #include "Enemy/CreatureAnimInstance.h"
 #include "Enemy/MeshyModel.h"
 #include "World/CinematicShadows.h"
 #include "World/LakeWorld.h"
 
+#include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "Sound/SoundWaveProcedural.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogMosquito, Log, All);
 
@@ -161,6 +164,66 @@ void AMosquitoEnemy::Tick(float DeltaSeconds)
 		}
 	}
 	Animate(DeltaSeconds);
+	UpdateBuzz();
+}
+
+void AMosquitoEnemy::UpdateBuzz()
+{
+	if (IsDead() || !GetWorld() || GetWorld()->GetNetMode() == NM_DedicatedServer)
+	{
+		if (Buzz)
+		{
+			Buzz->Stop();
+			Buzz->DestroyComponent();
+			Buzz = nullptr;
+			BuzzWave = nullptr;
+		}
+		return;
+	}
+	AGameAudio* Audio = AGameAudio::Get(GetWorld());
+	if (!Audio)
+	{
+		return;
+	}
+	const TArray<int16>& Pcm = Audio->GetMosquitoBuzz();
+	if (Pcm.Num() == 0)
+	{
+		return;
+	}
+	if (!Buzz)
+	{
+		BuzzWave = NewObject<USoundWaveProcedural>(this);
+		BuzzWave->SetSampleRate(SoundSynth::SampleRate);
+		BuzzWave->NumChannels = 1;
+		BuzzWave->Duration = INDEFINITELY_LOOPING_DURATION;
+		BuzzWave->SoundGroup = SOUNDGROUP_Default;
+		BuzzWave->bLooping = false; // fed one seamless loop after another below
+		Buzz = NewObject<UAudioComponent>(this);
+		Buzz->SetupAttachment(Body ? Body.Get() : GetRootComponent());
+		Buzz->bAutoActivate = false;
+		Buzz->bAllowSpatialization = true;
+		Buzz->bOverrideAttenuation = true;
+		FSoundAttenuationSettings& A = Buzz->AttenuationOverrides;
+		A.bAttenuate = true;
+		A.bSpatialize = true;
+		A.AttenuationShape = EAttenuationShape::Sphere;
+		A.AttenuationShapeExtents = FVector(MosquitoRules::BuzzNearCm, 0.f, 0.f);
+		A.FalloffDistance = MosquitoRules::BuzzFalloffCm;
+		Buzz->RegisterComponent();
+		Buzz->SetSound(BuzzWave);
+	}
+	// Keep at least half a second queued: a whole loop more whenever it runs low.
+	const int32 LoopBytes = Pcm.Num() * sizeof(int16);
+	for (int32 Safety = 0; Safety < 2 && BuzzWave->GetAvailableAudioByteCount() < LoopBytes / 2; ++Safety)
+	{
+		BuzzWave->QueueAudio(reinterpret_cast<const uint8*>(Pcm.GetData()), LoopBytes);
+	}
+	Buzz->SetVolumeMultiplier(FMath::Max(AGameAudio::EffectVolume(MosquitoRules::BuzzVolume), 0.001f));
+	Buzz->SetPitchMultiplier(MosquitoRules::BuzzPitch(GetVelocity().Size(), bLatched));
+	if (!Buzz->IsPlaying())
+	{
+		Buzz->Play();
+	}
 }
 
 void AMosquitoEnemy::TickLatched(float DeltaSeconds)

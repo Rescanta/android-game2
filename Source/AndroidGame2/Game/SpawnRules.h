@@ -224,6 +224,36 @@ namespace SpawnRules
 			return false;
 		}
 	};
+	/** At night on the Lake map a giant mosquito comes every 1.5-3 minutes (a fresh random wait each time), flying in
+	 *  from the forest across the lake like the other spawns. The clock only runs while it is night. */
+	struct FNightMosquitoClock
+	{
+		static constexpr float MinInterval = 90.f;
+		static constexpr float MaxInterval = 180.f;
+		float Time = 0.f;
+		/** Seconds until the next one (rolled by Tick on first use and after each mosquito). */
+		float Wait = -1.f;
+		bool Tick(float DeltaSeconds, bool bNight, FRandomStream& Rng)
+		{
+			if (Wait < 0.f)
+			{
+				Wait = Rng.FRandRange(MinInterval, MaxInterval);
+			}
+			if (!bNight)
+			{
+				return false;
+			}
+			Time += FMath::Max(DeltaSeconds, 0.f);
+			if (Time >= Wait)
+			{
+				Time = 0.f;
+				Wait = Rng.FRandRange(MinInterval, MaxInterval);
+				return true;
+			}
+			return false;
+		}
+	};
+
 	/** Where it comes up: this far out in the water (metres) from the shore point nearest the player (map metres). */
 	constexpr float LakeSnakeOffshore = 6.f;
 	inline FVector2D LakeSnakeSpawn(const FLakeTerrain& Terrain, const FVector2D& PlayerXY)

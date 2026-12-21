@@ -684,6 +684,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	SpawnDelay = 0.f;
 	SnakeClock = SpawnRules::FClock();
 	LakeSnakeClock = SpawnRules::FLakeSnakeClock();
+	NightMosquitoClock = SpawnRules::FNightMosquitoClock();
 	SpawnFighter(Day);
 	SetGunner(LevelPlans::GunnerHelps(Day));
 	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
@@ -1471,6 +1472,13 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	if (LakeSnakeClock.Tick(DeltaSeconds, bOnGround))
 	{
 		SpawnLakeSnake();
+	}
+	// Night: a giant mosquito every 1.5-3 minutes, buzzing in from across the lake (not counted for the level).
+	const ALakeWorld* LakeNow = ALakeWorld::Find(GetWorld());
+	const bool bNight = LakeNow && LakeNow->IsNight() && Player && !Player->IsDead();
+	if (NightMosquitoClock.Tick(DeltaSeconds, bNight, Rng) && !SpawnEnemy(EEnemyKind::Mosquito))
+	{
+		NightMosquitoClock.Time = NightMosquitoClock.Wait - 1.f; // no spot right now: try again in a second
 	}
 }
 

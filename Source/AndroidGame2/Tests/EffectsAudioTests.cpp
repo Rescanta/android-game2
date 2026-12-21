@@ -157,4 +157,52 @@ bool FGameSettingsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+#include "Enemy/MosquitoEnemy.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightMosquitoTest, "AndroidGame2.Lake.NightMosquito", FxTestFlags)
+bool FNightMosquitoTest::RunTest(const FString& Parameters)
+{
+	// Every 1.5-3 minutes at night, a fresh random wait each time; never by day.
+	FRandomStream Rng(7);
+	SpawnRules::FNightMosquitoClock Day;
+	TestFalse(TEXT("No mosquitoes by day"), Day.Tick(1000.f, false, Rng));
+	TestEqual(TEXT("... the clock doesn't run by day"), Day.Time, 0.f);
+	float MinGap = 1e9f, MaxGap = 0.f;
+	SpawnRules::FNightMosquitoClock Night;
+	float Since = 0.f;
+	int32 Count = 0;
+	for (int32 Step = 0; Step < 20 * 60 * 60; ++Step) // an hour of night in 1/20 s steps
+	{
+		Since += 0.05f;
+		if (Night.Tick(0.05f, true, Rng))
+		{
+			MinGap = FMath::Min(MinGap, Since);
+			MaxGap = FMath::Max(MaxGap, Since);
+			Since = 0.f;
+			++Count;
+		}
+	}
+	TestTrue(TEXT("Never sooner than 1.5 minutes"), MinGap >= 89.9f);
+	TestTrue(TEXT("Never later than 3 minutes"), MaxGap <= 180.1f);
+	TestTrue(TEXT("The wait varies"), MaxGap - MinGap > 20.f);
+	TestTrue(TEXT("20-40 an hour"), Count >= 20 && Count <= 40);
+
+	// The buzz: a seamless 1 s loop, a high whine.
+	const TArray<int16> Buzz = SoundSynth::MosquitoBuzz();
+	TestEqual(TEXT("Buzz is one loop long"), Buzz.Num(), FMath::RoundToInt(SoundSynth::MosquitoBuzzSeconds * SoundSynth::SampleRate));
+	TestTrue(TEXT("Buzz is loud enough"), SoundSynth::Peak(Buzz) > 15000);
+	TestTrue(TEXT("Buzz is a high whine"), SoundSynth::ZeroCrossingRate(Buzz) > 600.f);
+	// The end runs into the start like any two neighbouring samples do (no click when it loops).
+	int32 MaxStep = 0;
+	for (int32 i = 1; i < Buzz.Num(); ++i)
+	{
+		MaxStep = FMath::Max(MaxStep, FMath::Abs(int32(Buzz[i]) - int32(Buzz[i - 1])));
+	}
+	const int32 Join = FMath::Abs(int32(Buzz[0]) - int32(Buzz.Last()));
+	TestTrue(TEXT("Buzz loops seamlessly"), Join <= MaxStep);
+	TestTrue(TEXT("Heard from ~35 m"), MosquitoRules::BuzzNearCm + MosquitoRules::BuzzFalloffCm >= 3000.f);
+	TestTrue(TEXT("A dive whines higher"), MosquitoRules::BuzzPitch(1300.f, false) > MosquitoRules::BuzzPitch(700.f, false));
+	return true;
+}
+
 #endif

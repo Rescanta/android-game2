@@ -7,6 +7,8 @@
 
 class USkeletalMeshComponent;
 class UCreatureAnimInstance;
+class UAudioComponent;
+class USoundWaveProcedural;
 
 /** Giant mosquito numbers (plain C++, unit tested). Distances cm, times s, angles degrees. */
 namespace MosquitoRules
@@ -36,6 +38,16 @@ namespace MosquitoRules
 	inline float WingAngle(float Seconds, bool bAlive)
 	{
 		return bAlive ? WingBeatDeg * FMath::Sin(Seconds * WingHz * UE_TWO_PI) : -25.f;
+	}
+
+	/** Its buzz (SoundSynth::MosquitoBuzz, looped, at the mosquito): full loudness within BuzzNearCm, fading out to
+	 *  silence BuzzFalloffCm further (heard ~35 m away). The pitch rises with its speed (a dive whines higher). */
+	constexpr float BuzzVolume = 1.1f;
+	constexpr float BuzzNearCm = 400.f;
+	constexpr float BuzzFalloffCm = 3100.f;
+	inline float BuzzPitch(float SpeedCmPerS, bool bLatched)
+	{
+		return bLatched ? 1.08f : 0.92f + 0.3f * FMath::Clamp(SpeedCmPerS / 1300.f, 0.f, 1.f);
 	}
 
 	/** Accumulator for steady blood-sucking HP drain while latched (plain C++, unit tested). */
@@ -97,6 +109,8 @@ private:
 	void Fly(float DeltaSeconds, const FEnemySense& In);
 	void TickLatched(float DeltaSeconds);
 	void Animate(float DeltaSeconds);
+	/** Keeps the looping buzz fed and pitched; silent once dead. */
+	void UpdateBuzz();
 	float HeightAboveGround() const;
 
 	FFlyerBrain Brain;
@@ -113,4 +127,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Body;
 	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> Model;
 	UPROPERTY(Transient) TObjectPtr<UCreatureAnimInstance> ModelAnim;
+	UPROPERTY(Transient) TObjectPtr<UAudioComponent> Buzz;
+	UPROPERTY(Transient) TObjectPtr<USoundWaveProcedural> BuzzWave;
 };
