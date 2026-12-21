@@ -1,5 +1,4 @@
-"""Blender (headless): render the spear creature (the user's Meshy "Swampling" model; wings folded away on a winged
-model like the older "Grimwing") as a flat
+"""Blender (headless): render the spear creature (the user's Meshy "Swampling" model) as a flat
 picture for far away: two frames of its running clip side by side, front view, transparent background.
   blender -b --factory-startup -P creature_sprite.py -- MODEL.fbx TEXTURE.png OUT.png SIZE
 Each frame is a square SIZE x SIZE; the creature's height fills 1/1.02 of it, feet at the bottom edge.
@@ -37,7 +36,7 @@ def bone(name):
 	return next((b for b in arm.pose.bones if b.name == name or b.name.endswith(":" + name)), None)
 
 
-# Spear creature: no wings (like the game, which scales the wing roots to nothing).
+# Grimwing (the old spear creature model): no wings (like the game, which scaled the wing roots to nothing).
 for name in ("Bone_026", "Bone_029"):
 	b = bone(name)
 	if b:
@@ -48,14 +47,15 @@ for name in ("Bone_026", "Bone_029"):
 			setattr(c, "max_" + ax, 0.01)
 		c.owner_space = "LOCAL"
 
-# The running clip (a model with several clips: its "Running").
-running = next((a for a in bpy.data.actions if "|Running|" in a.name), None)
-if running is not None:
+# Its running clip ("...|Running|..."), else whatever the FBX left on the armature.
+action = next((a for a in bpy.data.actions if "|Running|" in a.name), None)
+if action is not None:
 	arm.animation_data_create()
-	arm.animation_data.action = running
+	arm.animation_data.action = action
 	if hasattr(arm.animation_data, "action_suitable_slots") and arm.animation_data.action_suitable_slots:
 		arm.animation_data.action_slot = arm.animation_data.action_suitable_slots[0]
-action = arm.animation_data.action if arm.animation_data else None
+else:
+	action = arm.animation_data.action if arm.animation_data else None
 start, end = (action.frame_range if action else (1, 1))
 frames = [start + (end - start) * 0.25, start + (end - start) * 0.75]
 

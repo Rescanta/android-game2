@@ -31,16 +31,17 @@ SKIP = {"LeftSlash", "RightHandSwordSlash", "ThrustSlash", "BasicJump", "Regular
 # doesn't apply then). Gunner = the machine-gun ally (Mixamo clips from Meshy): the sword slash is his knife stab.
 MODEL = os.path.splitext(os.path.basename(src))[0]
 PER_MODEL = {
-	# Spear creature / brute / runner (Dec 2026): Running for the spear creature and brute, RunFast for the runner.
-	"Swampling": {
-		"rename": {"ShotandFallBackward": "Death"},
-		"keep": {"Run", "RunFast", "Walk", "Death"},
-	},
 	"Gunner": {
 		"rename": {"WalkForwardWhileShooting": "ShootWalk", "WalkBackwardWhileShootinginplace": "ShootBack",
 			"RightHandSwordSlash": "Knife", "SpartanKick": "Kick", "RoundhouseKick": "Kick2", "HighKick": "Kick3"},
 		"keep": {"Run", "Walk", "ShootWalk", "ShootBack", "Knife", "Kick", "Kick2", "Kick3"},
 		"in_place": {"Run", "Walk", "ShootWalk", "ShootBack"},
+	},
+	# Swampling = the spear creature (+ brute, runner): two runs (the runner uses RunFast) and two death falls
+	# (one picked at random). Its second walk ("walking_2") travels, so it is dropped.
+	"Swampling": {
+		"rename": {"ShotandFallForward": "DeathForward"},
+		"keep": {"Run", "RunFast", "Walk", "Death", "DeathForward"},
 	},
 }
 CONFIG = PER_MODEL.get(MODEL, {})

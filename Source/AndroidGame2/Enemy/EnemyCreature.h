@@ -13,19 +13,11 @@ namespace CreatureAnimRules
 {
 	/** Ground speed (cm/s) at which each clip plays at 1x. */
 	constexpr float RunClipSpeed = 650.f;
+	/** The runner's own faster run (A_Swampling_RunFast: longer strides, quicker cycle, ~1.6x the run's pace). */
+	constexpr float RunFastClipSpeed = 1000.f;
 	constexpr float WalkClipSpeed = 300.f;
 	/** Slower than this the walk clip is used (walking about at FCreatureBrain::WalkSpeed); faster, the run. */
 	constexpr float WalkClipBelow = 550.f;
-	/**
-	 * The spear creature's "Swampling" clips (Dec 2026), for a 2 m creature: its Running (spear creature, brute), its
-	 * RunFast (the runner: longer, quicker strides) and its Walking. A smaller / bigger body (runner / brute) takes
-	 * shorter / longer strides, so the clip plays faster / slower in step with its size.
-	 */
-	constexpr float SwamplingRunClipSpeed = 750.f;
-	constexpr float SwamplingRunFastClipSpeed = 1250.f;
-	constexpr float SwamplingWalkClipSpeed = 340.f;
-	/** Clip play rate (clip seconds per second) at ground speed Speed for a body BodyScale times the normal size. */
-	inline float PlayRate(float Speed, float ClipSpeed, float BodyScale) { return Speed / (ClipSpeed * FMath::Max(BodyScale, 0.1f)); }
 }
 
 class UStaticMeshComponent;
@@ -122,7 +114,7 @@ struct ANDROIDGAME2_API FGiantJump
  *  - Archer (A_Grimwing_Shoot, 1 s: reach back for an arrow, nock, raise the bow to the left, draw): the draw plays
  *    the whole clip (it looses at full draw), then the nock fades back to the coded pose. The shot is side-on (bow
  *    arm to the creature's left), so the body turns ArcherTurnDeg while it shoots.
- *  - Spear creature + archer dying (A_Grimwing_Death) instead of toppling over stiffly.
+ *  - Spear creature + archer dying (A_Swampling_Death / _DeathForward, A_Grimwing_Death) instead of toppling over stiffly.
  */
 struct ANDROIDGAME2_API FActionClip
 {
@@ -174,7 +166,7 @@ struct ANDROIDGAME2_API FActionClip
 		return FMath::Lerp(ArmPitchDeg + Cocked - 90.f, GiantLandPitch, Down);
 	}
 
-	/** Death (A_Grimwing_Death, 4.4 s: hit, staggers and slowly falls backwards): plays once from the moment of
+	/** Death (A_Swampling_Death 3.5 s backwards / _DeathForward 2.2 s on its face, A_Grimwing_Death 4.4 s): plays once from the moment of
 	 * death and stays on its last frame (lying on the ground), faded in quickly from the pose it died in. */
 	static FActionClip Death(float SecondsDead, float ClipLength)
 	{
@@ -285,22 +277,23 @@ public:
 	bool HasSprite() const { return Sprite != nullptr; }
 	static constexpr float FlatFromMetres = 60.f;
 	USkeletalMeshComponent* GetModel() const { return Model; }
+	const UAnimSequence* GetRunClip() const { return RunClip; }
+	const UAnimSequence* GetDeathClip() const { return DeathClip; }
 	/**
 	 * The user's Meshy model for a kind (SourceArt/Meshy/<Name>, imported by tools/build-models.sh into
-	 * /Game/Models/<Name>/SK_<Name>, MI_<Name>, A_<Name>_Run): "Swampling" for the spear creature (+ brute, runner),
-	 * "Grimwing" for the archer and flyer, "Titan" for the giant.
+	 * /Game/Models/<Name>/SK_<Name>, MI_<Name>, A_<Name>_Run): "Swampling" for the spear creature (brutes and
+	 * runners too), "Grimwing" for the archer and flyer, "Titan" for the giant.
 	 */
-	static const TCHAR* ModelName(EEnemyKind K) { return K == EEnemyKind::Giant ? TEXT("Titan") : K == EEnemyKind::Spear ? TEXT("Swampling") : TEXT("Grimwing"); }
-	/** The spear creature (and its brute / runner variants) wears the Swampling (Dec 2026): no wings to hide, its own arms. */
-	static bool IsSwampling(EEnemyKind K) { return K == EEnemyKind::Spear; }
-	/** Which of the model's clips its legs run with: the runner uses the Swampling's RunFast. */
-	static const TCHAR* RunClipSuffix(EEnemyKind K, EEnemyVariant V) { return IsSwampling(K) && V == EEnemyVariant::Runner ? TEXT("_RunFast") : TEXT("_Run"); }
+	static const TCHAR* ModelName(EEnemyKind K)
+	{
+		return K == EEnemyKind::Giant ? TEXT("Titan") : K == EEnemyKind::Spear ? TEXT("Swampling") : TEXT("Grimwing");
+	}
 	static FString ModelAsset(EEnemyKind K, const TCHAR* Prefix, const TCHAR* Suffix = TEXT(""))
 	{
 		const FString N = FString(Prefix) + ModelName(K) + Suffix;
 		return FString::Printf(TEXT("/Game/Models/%s/%s.%s"), ModelName(K), *N, *N);
 	}
-	/** Spear creature and archer: arms this long compared with the model's, fingers and nails this big. */
+	/** Archer (Grimwing): arms this long compared with the model's, fingers and nails this big. */
 	/** The giant's club head, times its original size (user: 1.5x the original). */
 	static constexpr float ClubHeadScale = 1.5f;
 	static constexpr float ShortArmReach = 0.72f;
@@ -414,13 +407,15 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> RunClip;
 	float RunClipTime = 0.f;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> WalkClip;
+	/** Runner: RunClip is the model's fast run (A_Swampling_RunFast), played at RunFastClipSpeed. */
+	bool bFastRunClip = false;
 	/** Physics-asset bodies on the wings switched off for shots (see BuildModelBody). */
 	int32 WingBodiesOff = 0;
 	bool bWalkingClip = false;
 	/** The kind's action clip (giant: A_Titan_Attack, archer: A_Grimwing_Shoot), null if not imported. */
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> ActionClip;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> JumpClip;
-	/** Spear creature + archer: the death fall (A_Grimwing_Death), null if not imported. */
+	/** Spear creature + archer: the death fall (spear creature: one of its two, at random), null if not imported. */
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> DeathClip;
 	float ModelYaw = 0.f;
 	bool bHeldForShots = false;

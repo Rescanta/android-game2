@@ -375,6 +375,12 @@ void ALakeShotDirector::Setup()
 		D2.Extra = 8;
 		D2.Delay = 3.4f;
 		Shots.Add(D2);
+		FShot Br{ TEXT("10k_brute"), Look(Feet + Front * 480.f + Side * 120.f + FVector(0, 0, 180.f), Feet + FVector(0, 0, 140.f)) };
+		Br.Extra = 11;
+		Shots.Add(Br);
+		FShot Ru{ TEXT("10l_runner"), Look(Feet + Front * 300.f + Side * 90.f + FVector(0, 0, 120.f), Feet + FVector(0, 0, 75.f)) };
+		Ru.Extra = 12;
+		Shots.Add(Ru);
 		FShot F{ TEXT("10e_flyer"), Look(Feet + Front * 550.f + Side * 200.f + FVector(0, 0, 350.f), Feet + FVector(0, 0, 590.f)) };
 		F.Extra = 2;
 		Shots.Add(F);
@@ -387,15 +393,13 @@ void ALakeShotDirector::Setup()
 		FShot Sh{ TEXT("10h_snake_head"), Look(Feet + Front * 170.f - Side * 90.f + FVector(0, 0, 70.f), Feet + FVector(0, 0, 25.f)) };
 		Sh.Extra = 3;
 		Shots.Add(Sh);
-		// The user's Meshy enemies (Dec 2026) and the Swampling brute / runner.
+		// The user's Meshy enemies (Dec 2026).
 		const struct { const TCHAR* Name; int32 Extra; FVector Eye; FVector At; } Meshy[] = {
-			{ TEXT("10p_slime"), 11, Front * 380.f + Side * 120.f + FVector(0, 0, 170.f), FVector(0, 0, 50.f) },
-			{ TEXT("10q_anaconda"), 12, Front * 650.f + Side * 300.f + FVector(0, 0, 380.f), Side * 300.f },
-			{ TEXT("10q2_anaconda_head"), 12, Front * 200.f - Side * 80.f + FVector(0, 0, 90.f), FVector(0, 0, 20.f) },
-			{ TEXT("10r_mosquito"), 13, Front * 380.f + Side * 150.f + FVector(0, 0, 260.f), FVector(0, 0, 300.f) },
-			{ TEXT("10s_twisted_tree"), 14, Front * 850.f + Side * 200.f + FVector(0, 0, 260.f), FVector(0, 0, 230.f) },
-			{ TEXT("10t_brute"), 15, Front * 420.f + Side * 150.f + FVector(0, 0, 200.f), FVector(0, 0, 140.f) },
-			{ TEXT("10u_runner"), 16, Front * 300.f + Side * 120.f + FVector(0, 0, 150.f), FVector(0, 0, 80.f) },
+			{ TEXT("10p_slime"), 13, Front * 380.f + Side * 120.f + FVector(0, 0, 170.f), FVector(0, 0, 50.f) },
+			{ TEXT("10q_anaconda"), 14, Front * 650.f + Side * 300.f + FVector(0, 0, 380.f), Side * 300.f },
+			{ TEXT("10q2_anaconda_head"), 14, Front * 200.f - Side * 80.f + FVector(0, 0, 90.f), FVector(0, 0, 20.f) },
+			{ TEXT("10r_mosquito"), 15, Front * 380.f + Side * 150.f + FVector(0, 0, 260.f), FVector(0, 0, 300.f) },
+			{ TEXT("10s_twisted_tree"), 16, Front * 850.f + Side * 200.f + FVector(0, 0, 260.f), FVector(0, 0, 230.f) },
 		};
 		for (const auto& M : Meshy)
 		{
@@ -468,6 +472,7 @@ void ALakeShotDirector::Setup()
 	if (Model)
 	{
 		Model->SetActorTickEnabled(true);
+		Model->HoldActionForShots(0, 0.f); // stays on its spot (it used to walk off towards the ally's showcase spot)
 		Model->SetActorHiddenInGame(true);
 	}
 	for (const EEnemyKind K : { EEnemyKind::Archer, EEnemyKind::Giant, EEnemyKind::Flyer })
@@ -560,8 +565,21 @@ void ALakeShotDirector::Setup()
 		}
 		Extras.Add(C);
 	}
-	// Extras 11-14: the user's Meshy enemies of Dec 2026 (slime, anaconda, mosquito, twisted tree); 15-16: the
-	// Swampling brute and runner.
+	// Extras 11-12: a brute and a runner (the same model as the spear creature, sized and tinted).
+	for (const EEnemyVariant V : { EEnemyVariant::Brute, EEnemyVariant::Runner })
+	{
+		AEnemyCreature* C = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Front.Rotation(), Feet), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (C)
+		{
+			C->SetKind(EEnemyKind::Spear);
+			C->SetVariant(V);
+			C->FinishSpawning(FTransform(Front.Rotation(), Feet + FVector(0, 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f)));
+			C->HoldActionForShots(0, 0.f);
+			C->SetActorHiddenInGame(true);
+		}
+		Extras.Add(C);
+	}
+	// Extras 13-16: the user's Meshy enemies of Dec 2026 (slime, anaconda, mosquito, twisted tree).
 	{
 		auto Finish = [&](AEnemyBase* E, const FRotator& Facing, float Up)
 		{
@@ -594,16 +612,6 @@ void ALakeShotDirector::Setup()
 			Tree->MakeSentinel();
 		}
 		Finish(Tree, Front.Rotation(), 2.f);
-		for (const EEnemyVariant V : { EEnemyVariant::Brute, EEnemyVariant::Runner })
-		{
-			AEnemyCreature* C = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Front.Rotation(), Feet), nullptr, nullptr, Always);
-			if (C)
-			{
-				C->SetKind(EEnemyKind::Spear);
-				C->SetVariant(V);
-			}
-			Finish(C, Front.Rotation(), 2.f);
-		}
 	}
 	// Several of them share the spot (hidden ones still collide): they must not stand on each other's heads.
 	for (AActor* E : Extras)
