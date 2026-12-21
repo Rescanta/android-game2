@@ -561,3 +561,26 @@ bool FCreatureWalkClipTest::RunTest(const FString& Parameters)
 	TestTrue(FString::Printf(TEXT("runner's fast run plays near 1x (%.2f)"), RunnerRate), RunnerRate > 0.9f && RunnerRate < 1.6f);
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCreatureRelaxedArmsTest, "AndroidGame2.Enemy.RelaxedArms", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FCreatureRelaxedArmsTest::RunTest(const FString& Parameters)
+{
+	// Swampling (spear creature, brute, runner) has a ~39 deg A-pose bind; tuck inward so arms hang relaxed.
+	const float Tuck = CreatureAnimRules::ArmTuckDeg(EEnemyKind::Spear);
+	TestTrue(TEXT("Spear creature (Swampling) tucks its arms inward"), Tuck >= 25.f && Tuck <= 35.f);
+	TestEqual(TEXT("Other kinds keep their own bind pose"), CreatureAnimRules::ArmTuckDeg(EEnemyKind::Giant), 0.f);
+	TestEqual(TEXT("Archer keeps its own bind pose"), CreatureAnimRules::ArmTuckDeg(EEnemyKind::Archer), 0.f);
+
+	const float Rad = FMath::DegreesToRadians(39.f);
+	const FVector SplayedL(0.f, -FMath::Sin(Rad), -FMath::Cos(Rad));
+	const FVector SplayedR(0.f, FMath::Sin(Rad), -FMath::Cos(Rad));
+	const FVector RelaxedL = CreatureAnimRules::UpperArmRotation(0.f, -1.f, Tuck).RotateVector(SplayedL);
+	const FVector RelaxedR = CreatureAnimRules::UpperArmRotation(0.f, 1.f, Tuck).RotateVector(SplayedR);
+	TestTrue(TEXT("Left arm tucks close to the body"), FMath::Abs(RelaxedL.Y) < 0.22f && RelaxedL.Z < -0.95f);
+	TestTrue(TEXT("Right arm tucks close to the body"), FMath::Abs(RelaxedR.Y) < 0.22f && RelaxedR.Z < -0.95f);
+
+	// Swinging the arm forward while running keeps it tucked beside the torso instead of flaring outward.
+	const FVector SwingR = CreatureAnimRules::UpperArmRotation(45.f, 1.f, Tuck).RotateVector(SplayedR);
+	TestTrue(TEXT("Forward arm swing stays tucked beside the body"), SwingR.X > 0.5f && FMath::Abs(SwingR.Y) < 0.22f);
+	return true;
+}

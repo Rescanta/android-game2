@@ -779,9 +779,11 @@ void AEnemyCreature::PoseModel(const FPose& P, float DeltaSeconds)
 	ModelAnim->SetRotation(TEXT("Spine"), FRotator(P.SpineLean, 0, 0));
 	ModelAnim->SetRotation(TEXT("Head"), FRotator(P.HeadPitch, 0, 0));
 	// Arms: always from the code (they hold the weapons), replacing the clip's arm swing.
-	ModelAnim->SetRotation(TEXT("LeftArm"), FRotator(P.ShL, 0, 0), true);
+	// Swampling's bind pose spreads its arms ~39 deg out; tuck them in first so running and idle look relaxed.
+	const float ArmTuck = CreatureAnimRules::ArmTuckDeg(Kind);
+	ModelAnim->SetRotation(TEXT("LeftArm"), CreatureAnimRules::UpperArmRotation(P.ShL, -1.f, ArmTuck), true);
 	ModelAnim->SetRotation(TEXT("LeftForeArm"), FRotator(P.ElL, 0, 0), true);
-	ModelAnim->SetRotation(TEXT("RightArm"), FRotator(P.ShR, 0, 0), true);
+	ModelAnim->SetRotation(TEXT("RightArm"), CreatureAnimRules::UpperArmRotation(P.ShR, 1.f, ArmTuck), true);
 	ModelAnim->SetRotation(TEXT("RightForeArm"), FRotator(P.ElR, 0, 0), true);
 	if (!P.bLegsFromClip)
 	{

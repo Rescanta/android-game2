@@ -18,6 +18,15 @@ namespace CreatureAnimRules
 	constexpr float WalkClipSpeed = 300.f;
 	/** Slower than this the walk clip is used (walking about at FCreatureBrain::WalkSpeed); faster, the run. */
 	constexpr float WalkClipBelow = 550.f;
+	/** Swampling (spear creature, brute, runner) bind pose has arms splayed ~39 deg out; tuck inward to a relaxed hang. */
+	constexpr float SpearArmTuckDeg = 30.f;
+	inline float ArmTuckDeg(EEnemyKind Kind) { return Kind == EEnemyKind::Spear ? SpearArmTuckDeg : 0.f; }
+	/** Actor-space upper-arm rotation: tuck inward from bind pose first (Side -1 left, +1 right), then pitch forward/back. */
+	inline FQuat UpperArmRotation(float PitchDeg, float Side, float TuckDeg)
+	{
+		const FQuat Tuck(FVector::ForwardVector, FMath::DegreesToRadians(-Side * TuckDeg));
+		return FRotator(PitchDeg, 0.f, 0.f).Quaternion() * Tuck;
+	}
 }
 
 class UStaticMeshComponent;
