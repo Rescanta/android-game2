@@ -35,7 +35,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   ramp / rail boxes, `FHutBox::bStair`) stays on the ground (absolute transform, `LeaveOnGround` in `StartWalking`).
   Feet: `FHutGait` (planted feet never slide, one foot swings at a time in an arc, toes curl), legs posed by 2-bone IK
   (`SolveLeg`, knee bends backwards); the player on the floor / porch rides along. Trees / stones kept off the walk band
-  (`IsNearHut` covers it). Shots `03g_hut_walking`, `03h_hut_stair_alone` (`FShot::HutSeconds`, `AChickenHut::ShowAt`).
+  (`IsNearHut` covers it). Shots `03g_hut_walking`, `03h_hut_stair_alone` (`FShot::HutSeconds`, `AChickenHut::ShowAt`); video of it walking off
+  its stair: `tools/hut-video.sh` (offscreen, -hutvideo, 1/30 s of walk per frame -> `Saved/Videos/hut_walk.mp4`).
   Player can swim, but a CROCODILE (`World/Crocodile`, primitives) strikes the instant the feet are 35 cm+
   deep in the lake (`CrocodileRules::AttackDepthCm`, `FWatch`): no warning, never seen before, the player is frozen
   as it bursts out of the water in front of the camera and its jaws shut 0.35 s later = dead ("Eaten by a crocodile"

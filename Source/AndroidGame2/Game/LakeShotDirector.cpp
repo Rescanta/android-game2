@@ -256,6 +256,36 @@ void ALakeShotDirector::Setup()
 		FShot Walk{ TEXT("03g_hut_walking"), Look(W(P + ToLake * 21.f + Along * 8.f, 2.f), W(P, 7.5f)) };
 		Walk.HutSeconds = WalkT;
 		Shots.Add(Walk);
+		if (FParse::Param(FCommandLine::Get(), TEXT("hutvideo")))
+		{
+			// From 3 s before it leaves the stair to the far end of its walk; the camera stands out over the lake
+			// facing the middle of that stretch, far enough to keep the stair and the hut in view.
+			bHutVideo = true;
+			VideoStart = ChickenHutWalk::FirstRestSeconds - 3.f;
+			ChickenHutWalk::FHutRoute R = ChickenHutWalk::FHutRoute::Make(T);
+			const FVector2D Dock = R.GetPos();
+			float EndT = VideoStart;
+			while (R.GetTime() < 400.f && (R.GetTime() < ChickenHutWalk::FirstRestSeconds + 5.f || R.IsMoving()))
+			{
+				R.Advance(1.f / 30.f);
+				EndT = R.GetTime();
+			}
+			EndT += 2.f; // a moment standing at the far end
+			int32 FramesParam = 0;
+			VideoFrames = FParse::Value(FCommandLine::Get(), TEXT("hutvideoframes="), FramesParam) ? FramesParam : FMath::CeilToInt((EndT - VideoStart) * 30.f);
+			ChickenHutWalk::FHutRoute Mid = ChickenHutWalk::FHutRoute::Make(T);
+			while (Mid.GetTime() < (VideoStart + EndT) * 0.5f + 6.f)
+			{
+				Mid.Advance(1.f / 30.f);
+			}
+			const FVector2D Centre = (Dock + Mid.GetPos()) * 0.5f;
+			const FVector2D VideoToLake = -T.InlandNormal(Centre.X, Centre.Y);
+			const float GroundZ = W(Dock, 0.f).Z;
+			const FVector2D CamXY = Centre + VideoToLake * 46.f;
+			VideoCamera = FVector(O.X + CamXY.X * 100.f, O.Y + CamXY.Y * 100.f, GroundZ + 500.f);
+			VideoLookZ = GroundZ + 750.f;
+			UE_LOG(LogTemp, Log, TEXT("[hutvideo] %d frames from walk second %.1f"), VideoFrames, VideoStart);
+		}
 		FShot Alone{ TEXT("03h_hut_stair_alone"), Look(W(F.ToWorld(24.f, 14.f), 1.7f), W(F.ToWorld(2.f, 0.f), 6.f)) };
 		Alone.HutSeconds = WalkT;
 		Shots.Add(Alone);
@@ -737,9 +767,50 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 	}
 }
 
+void ALakeShotDirector::TickHutVideo(float DeltaSeconds)
+{
+	if (bVideoPending)
+	{
+		bVideoPending = false; // this frame's screenshot is being written
+		return;
+	}
+	AChickenHut* Hut = nullptr;
+	for (TActorIterator<AChickenHut> It(GetWorld()); It; ++It)
+	{
+		Hut = *It;
+	}
+	if (!Hut || VideoFrame >= VideoFrames)
+	{
+		UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
+		bHutVideo = false;
+		return;
+	}
+	const float WalkT = VideoStart + VideoFrame / 30.f;
+	Hut->ShowAt(WalkT);
+	const FVector At = Hut->GetActorLocation();
+	FShot Frame{ TEXT("hutvideo"), Look(VideoCamera, FVector(At.X, At.Y, VideoLookZ)) };
+	Frame.HutSeconds = WalkT;
+	ApplyShot(Frame);
+	// Frame 0 is held while the world settles (sky capture, shaders, grass round the camera).
+	VideoSettle += DeltaSeconds;
+	if (VideoSettle < 5.f)
+	{
+		return;
+	}
+	const FString File = FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir() / FString::Printf(TEXT("hutvideo/f_%05d.png"), VideoFrame));
+	FScreenshotRequest::RequestScreenshot(File, false, false);
+	bVideoPending = true;
+	++VideoFrame;
+}
+
 void ALakeShotDirector::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (bHutVideo)
+	{
+		TickHutVideo(DeltaSeconds);
+		return;
+	}
 	if (Shots.Num() == 0)
 	{
 		return;

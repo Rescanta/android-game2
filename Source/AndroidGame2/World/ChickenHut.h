@@ -37,7 +37,7 @@ public:
 	/** Where the stair is (it never moves). */
 	FTransform GetStairTransform() const { return Stair ? Stair->GetComponentTransform() : FTransform::Identity; }
 
-	/** Screenshots: the walk restarted and run to this time, then held still there. */
+	/** Screenshots: the walk run to this time (restarted if that is earlier than now), then held still there. */
 	void ShowAt(float Seconds);
 	virtual void Tick(float DeltaSeconds) override;
 

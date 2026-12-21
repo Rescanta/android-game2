@@ -53,6 +53,17 @@ private:
 	float Timer = 0.f;
 	bool bCaptured = false;
 
+	/** -hutvideo: frames of the hut on chicken legs walking off its stair, 1/30 s of its walk apart (tools/hut-video.sh). */
+	void TickHutVideo(float DeltaSeconds);
+	bool bHutVideo = false;
+	float VideoStart = 0.f;  // hut walk seconds at frame 0
+	int32 VideoFrames = 0;
+	int32 VideoFrame = 0;
+	float VideoSettle = 0.f;
+	bool bVideoPending = false;
+	FVector VideoCamera = FVector::ZeroVector;
+	float VideoLookZ = 0.f;
+
 	UPROPERTY(Transient) TObjectPtr<ACameraActor> Camera;
 	UPROPERTY(Transient) TObjectPtr<AEnemyCreature> Model;
 	/** Archer, giant, flyer, snake: one shot each. */

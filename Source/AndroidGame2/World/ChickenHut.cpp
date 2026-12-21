@@ -187,9 +187,13 @@ void AChickenHut::ShowAt(float Seconds)
 	{
 		return;
 	}
-	Route = ChickenHutWalk::FHutRoute::Make(Lake->GetTerrain());
-	Gait.Reset(Route.GetPos(), Route.GetYaw(), [this](const FVector2D& P) { return GroundAt(P); });
-	Step(1e-4f);
+	// Later than now: just walk on (frame by frame for a video); earlier: from the start again.
+	if (Seconds < Route.GetTime())
+	{
+		Route = ChickenHutWalk::FHutRoute::Make(Lake->GetTerrain());
+		Gait.Reset(Route.GetPos(), Route.GetYaw(), [this](const FVector2D& P) { return GroundAt(P); });
+		Step(1e-4f);
+	}
 	FastForwardTo(Seconds);
 	SetActorTickEnabled(false);
 }
