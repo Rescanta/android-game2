@@ -579,6 +579,7 @@ void AFPSCharacter::ResetToSpawn(const FTransform& Spawn)
 	bSwimming = false;
 	bCrocHolding = false;
 	bEatenByCroc = false;
+	bThrownOffCastle = false;
 	CrocWatch = CrocodileRules::FWatch();
 	Move->StopMovementImmediately();
 	Move->SetMovementMode(MOVE_Walking);
@@ -921,6 +922,20 @@ void AFPSCharacter::ShotByTraitor(AActor* Soldier)
 	if (!IsDead())
 	{
 		bShotByAlly = false; // invincible
+	}
+}
+
+void AFPSCharacter::ThrownOffCastle(AActor* Flyer)
+{
+	bThrownOffCastle = true;
+	TakeDamage(FMath::Max(Health, MaxHealth) * 100.f, FDamageEvent(), nullptr, Flyer);
+	if (!IsDead())
+	{
+		bThrownOffCastle = false; // invincible: back inside the walls
+		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+		{
+			ResetToSpawn(Lake->GetPlayerSpawnTransform());
+		}
 	}
 }
 

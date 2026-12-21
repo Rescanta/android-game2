@@ -185,7 +185,10 @@ def import_model(name, skin_mat):
 		mel.set_material_instance_texture_parameter_value(mi, "Tex", textures[False])
 	if True in textures:
 		mel.set_material_instance_texture_parameter_value(mi, "Normal", textures[True])
-	mel.set_material_instance_scalar_parameter_value(mi, "Glow", 0.25)
+	mel.set_material_instance_scalar_parameter_value(mi, "Glow", 0.28 if name == "Anaconda" else 0.25)
+	if name == "Anaconda":
+		# Reptilian scale sheen (less chalky than the default 0.8 roughness).
+		mel.set_material_instance_scalar_parameter_value(mi, "Roughness", 0.42)
 
 	if isinstance(mesh, unreal.SkeletalMesh):
 		mats = [unreal.SkeletalMaterial(material_interface=mi, material_slot_name=sm.get_editor_property("material_slot_name"))

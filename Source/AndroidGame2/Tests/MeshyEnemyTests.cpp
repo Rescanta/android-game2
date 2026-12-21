@@ -14,7 +14,9 @@
 #include "Enemy/MosquitoEnemy.h"
 #include "Enemy/SlimeEnemy.h"
 #include "Enemy/SnakeEnemy.h"
+#include "Enemy/SnakeMotion.h"
 #include "Enemy/TreeEnemy.h"
+#include "Player/FPSCharacter.h"
 #include "Game/LevelPlan.h"
 #include "Game/SpawnRules.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -120,13 +122,64 @@ bool FMeshyEnemyRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("splat on landing"), SlimeRules::Stretch(SlimeRules::SquashS + SlimeRules::AirS + SlimeRules::LandS * 0.5f) < 0.75f);
 	TestNearlyEqual(TEXT("cycle repeats"), SlimeRules::HopHeight(SlimeRules::CycleS + SlimeRules::SquashS + SlimeRules::AirS * 0.5f), 1.f, 0.001f);
 
-	// Mosquito wings beat within their range and droop when it is dead.
+	// Mosquito wings beat within their range, droop when dead, and latch/drain deals 10 sting + 25/s blood suck.
 	for (float T = 0.f; T < 1.f; T += 0.013f)
 	{
 		TestTrue(TEXT("wing beat in range"), FMath::Abs(MosquitoRules::WingAngle(T, true)) <= MosquitoRules::WingBeatDeg + 0.01f);
 	}
 	TestTrue(TEXT("wings droop when dead"), MosquitoRules::WingAngle(0.3f, false) < 0.f);
 	TestTrue(TEXT("mosquitoes fly low enough to be shot"), MosquitoRules::MaxFlyMetres <= 6.f && MosquitoRules::MinFlyMetres >= 2.f);
+	TestEqual(TEXT("mosquito initial sting 10 HP"), MosquitoRules::InitialStingDamage, 10.f);
+	TestEqual(TEXT("mosquito drain 25 HP/s"), MosquitoRules::DrainPerSecond, 25.f);
+	{
+		MosquitoRules::FMosquitoDrain Drain;
+		float Total1s = 0.f;
+		for (int32 i = 0; i < 20; ++i)
+		{
+			Total1s += Drain.Tick(0.05f);
+		}
+		TestNearlyEqual(TEXT("mosquito drains 25 HP in 1 second"), Total1s, 25.f, 0.01f);
+		float Total2s = Total1s;
+		for (int32 i = 0; i < 20; ++i)
+		{
+			Total2s += Drain.Tick(0.05f);
+		}
+		TestNearlyEqual(TEXT("mosquito drains 50 HP in 2 seconds"), Total2s, 50.f, 0.01f);
+	}
+
+	// Anaconda serpentine motion: head stays steady, mid-body sweeps wide S-curves, neck rears high, U-turn never flips.
+	TestNearlyEqual(TEXT("head tip has no lateral whip"), SnakeMotion::LateralEnvelope(0.f), 0.f, 0.001f);
+	TestTrue(TEXT("mid-body has full S-wave envelope"), SnakeMotion::LateralEnvelope(0.45f) > 0.95f);
+	TestTrue(TEXT("tail tapers wave"), SnakeMotion::LateralEnvelope(1.f) < 0.6f);
+	{
+		float MaxAbs = 0.f;
+		for (int32 i = 0; i <= 40; ++i)
+		{
+			MaxAbs = FMath::Max(MaxAbs, FMath::Abs(SnakeMotion::LateralWaveCm(i / 40.f, 1600.f, 0.f, 1.f)));
+		}
+		TestTrue(TEXT("16 m anaconda sweeps > 90 cm S-curves"), MaxAbs > 90.f);
+		TestEqual(TEXT("dead anaconda stops waving"), SnakeMotion::LateralWaveCm(0.4f, 1600.f, 1.f, 0.f), 0.f);
+		TestTrue(TEXT("rearing neck lifts head high"), SnakeMotion::NeckLiftCm(0.f, 44.f, 165.f, 0.f) > 190.f);
+		TestNearlyEqual(TEXT("rear body stays grounded"), SnakeMotion::NeckLiftCm(0.5f, 44.f, 165.f, 0.f), 0.f, 0.01f);
+
+		// 180-degree U-turn spine: cumulative orientation must keep belly down (+Z up), never twist upside-down.
+		TArray<FVector> UTurn;
+		for (int32 i = 0; i < 20; ++i)
+		{
+			const float Ang = UE_PI * float(i) / 19.f;
+			UTurn.Add(FVector(-FMath::Sin(Ang) * 300.f, (1.f - FMath::Cos(Ang)) * 300.f, 0.f));
+		}
+		TArray<FQuat> Deltas;
+		SnakeMotion::SolveBoneRotations(UTurn, Deltas, 0.f);
+		TestEqual(TEXT("delta per bone"), Deltas.Num(), UTurn.Num());
+		FQuat Cum = FQuat::Identity;
+		for (int32 i = 0; i < Deltas.Num(); ++i)
+		{
+			Cum = (Cum * Deltas[i]).GetNormalized();
+			const FVector Up = Cum.RotateVector(FVector::UpVector);
+			TestTrue(FString::Printf(TEXT("bone %d stays belly-down through U-turn"), i), Up.Z > 0.9f);
+		}
+	}
 	return true;
 }
 
@@ -143,7 +196,7 @@ bool FMeshyEnemyModelsTest::RunTest(const FString& Parameters)
 	const FRig Rigs[] = {
 		{ TEXT("Slime"), { TEXT("Root"), TEXT("Top"), TEXT("Front") } },
 		{ TEXT("Mosquito"), { TEXT("Root"), TEXT("Head"), TEXT("Abdomen"), TEXT("WingL"), TEXT("WingR"), TEXT("Front") } },
-		{ TEXT("Anaconda"), { TEXT("Root"), TEXT("B01"), TEXT("B23"), TEXT("Front") } },
+		{ TEXT("Anaconda"), { TEXT("Root"), TEXT("B01"), TEXT("B35"), TEXT("Front") } },
 		{ TEXT("Sentinel"), { TEXT("Root"), TEXT("Hips"), TEXT("LegL"), TEXT("LegR"), TEXT("Trunk"), TEXT("Crown"), TEXT("BranchL"), TEXT("BranchR"), TEXT("Front") } },
 	};
 	for (const auto& Rig : Rigs)
@@ -202,9 +255,10 @@ bool FMeshyEnemyModelsTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("small ones didn't split again"), All, 4);
 	}
 
-	// Mosquito: flies, its model, falls when killed.
+	// Mosquito: flies, its model, latches onto player (-10 sting, -25/s drain, follows player), unlatches & falls when killed.
 	AMosquitoEnemy* Mosquito = Spawn<AMosquitoEnemy>(W, At, [](AMosquitoEnemy* M) { M->SetFlyHeight(4.f); });
-	if (TestNotNull(TEXT("mosquito spawned"), Mosquito))
+	AFPSCharacter* Victim = Spawn<AFPSCharacter>(W, FTransform(FRotator::ZeroRotator, FVector(120.f, 0.f, 400.f)), [](AFPSCharacter*) {});
+	if (TestNotNull(TEXT("mosquito spawned"), Mosquito) && TestNotNull(TEXT("victim spawned"), Victim))
 	{
 		TestTrue(TEXT("mosquito wears the model"), Mosquito->UsesModel());
 		TestEqual(TEXT("mosquito flies"), Mosquito->GetCharacterMovement()->MovementMode.GetValue(), MOVE_Flying);
@@ -213,8 +267,27 @@ bool FMeshyEnemyModelsTest::RunTest(const FString& Parameters)
 		{
 			Mosquito->Tick(0.05f);
 		}
+		const float Hp0 = Victim->GetHealth();
+		Mosquito->LatchOnto(Victim);
+		TestTrue(TEXT("mosquito latched onto victim"), Mosquito->IsLatched());
+		TestNearlyEqual(TEXT("initial sting deals 10 HP"), Hp0 - Victim->GetHealth(), MosquitoRules::InitialStingDamage, 0.1f);
+		// Move the player far away: the mosquito stays glued to them and drains 25 HP over 1 second.
+		const FVector MovedPos(620.f, 300.f, 400.f);
+		Victim->SetActorLocation(MovedPos);
+		for (int32 i = 0; i < 20; ++i)
+		{
+			Mosquito->Tick(0.05f);
+		}
+		TestTrue(TEXT("mosquito stays glued to moving victim"), FVector::Dist2D(Mosquito->GetActorLocation(), MovedPos) < MosquitoRules::LatchDistanceCm + 10.f);
+		TestNearlyEqual(TEXT("1 s latched drains 25 HP (+10 sting = 35 total)"), Hp0 - Victim->GetHealth(), 35.f, 0.2f);
+		// Non-lethal hit does not shake it off.
+		Mosquito->TakeDamage(10.f, FDamageEvent(), nullptr, nullptr);
+		TestTrue(TEXT("mosquito stays latched until killed"), Mosquito->IsLatched());
+		// Killing it detaches and drops the corpse.
 		const float Z0 = Mosquito->GetActorLocation().Z;
 		Mosquito->TakeDamage(1.e6f, FDamageEvent(), nullptr, nullptr);
+		Mosquito->Tick(0.05f);
+		TestFalse(TEXT("dead mosquito unlatches"), Mosquito->IsLatched());
 		TestTrue(TEXT("dead mosquito drops"), Mosquito->IsDead() && Mosquito->IsCorpseFalling());
 		for (int32 i = 0; i < 5; ++i)
 		{
@@ -223,13 +296,13 @@ bool FMeshyEnemyModelsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("dead mosquito falls"), Mosquito->GetActorLocation().Z < Z0 - 50.f);
 	}
 
-	// Anaconda: the snake's brain with the model's bones laid along its body.
+	// Anaconda: the snake's brain with the 36-bone model laid along its serpentine body.
 	ASnakeEnemy* Anaconda = Spawn<ASnakeEnemy>(W, At, [](ASnakeEnemy* S) { S->MakeAnaconda(); });
 	if (TestNotNull(TEXT("anaconda spawned"), Anaconda))
 	{
 		TestEqual(TEXT("anaconda kind"), Anaconda->GetKind(), EEnemyKind::Anaconda);
 		TestTrue(TEXT("anaconda wears the model"), Anaconda->UsesModel());
-		TestEqual(TEXT("anaconda bone chain"), Anaconda->NumModelBones(), 24);
+		TestEqual(TEXT("anaconda bone chain"), Anaconda->NumModelBones(), 36);
 		TestNearlyEqual(TEXT("anaconda 16 m"), Anaconda->GetLengthCm(), 1600.f, 1.f);
 		TestEqual(TEXT("anaconda bites for 130"), ASnakeEnemy::AnacondaBiteDamage, 130.f);
 		TestTrue(TEXT("anaconda keeps its segment hitboxes"), Anaconda->NumSegments() >= 12);

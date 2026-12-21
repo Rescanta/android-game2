@@ -245,4 +245,56 @@ bool FFountainJetsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDefendCastleGrabTest, "AndroidGame2.Castle.FlyerGrab", DefendFlags)
+bool FDefendCastleGrabTest::RunTest(const FString& Parameters)
+{
+	using namespace CastleSurvivalRules;
+	namespace G = CastleSurvivalRules::Grab;
+	// Who grabs: big wings, 400+ max health, 85%+ of it left.
+	TestTrue(TEXT("big, 400, full"), G::CanGrab(true, true, 400.f, 400.f));
+	TestTrue(TEXT("big, 500, exactly 85%"), G::CanGrab(true, true, 500.f, 425.f));
+	TestFalse(TEXT("below 85%"), G::CanGrab(true, true, 500.f, 424.f));
+	TestFalse(TEXT("small wings never"), G::CanGrab(true, false, 1000.f, 1000.f));
+	TestFalse(TEXT("under 400 max health"), G::CanGrab(true, true, 399.f, 399.f));
+	TestFalse(TEXT("not a castle flyer"), G::CanGrab(false, true, 1000.f, 1000.f));
+	TestFalse(TEXT("wave 1 big flyer (375) can't"), G::CanGrab(true, true, WaveHealth(true, 1), WaveHealth(true, 1)));
+	TestTrue(TEXT("wave 6 big flyer (412) can"), G::CanGrab(true, true, WaveHealth(true, 6), WaveHealth(true, 6)));
+	// Lets go below 65%.
+	TestFalse(TEXT("holds at 65%"), G::LetsGo(400.f, 260.f));
+	TestTrue(TEXT("lets go below 65%"), G::LetsGo(400.f, 259.f));
+	// Carried out over the nearest North / East / West edge, never the keep.
+	TestTrue(TEXT("from the spawn: east or west"), FMath::Abs(G::ThrowDir(CastleLayout::PlayerSpawnXY()).Y) == 1.f);
+	TestEqual(TEXT("terrace: north"), G::ThrowDir(FVector2D(28.f, 0.f)), FVector2D(1.f, 0.f));
+	TestEqual(TEXT("west rampart: west"), G::ThrowDir(FVector2D(0.f, -28.f)), FVector2D(0.f, -1.f));
+	TestTrue(TEXT("great hall: not south"), G::ThrowDir(FVector2D(-35.f, 3.f)).X >= 0.f);
+	// From anywhere walkable it is thrown within a few seconds, high over the walls when it crosses them.
+	const FVector Starts[] = { FVector(CastleLayout::PlayerSpawnXY(), CastleLayout::GroundZ), FVector(4.f, 10.f, CastleLayout::GroundZ),
+		FVector(31.f, -10.f, CastleLayout::TerraceZ), FVector(-35.f, 0.f, CastleLayout::GroundZ), FVector(0.f, 28.f, CastleLayout::RampartZ) };
+	for (const FVector& S : Starts)
+	{
+		FVector P(S.X, S.Y, S.Z + 0.9f);
+		const FVector2D Dir = G::ThrowDir(FVector2D(S));
+		float T = 0.f;
+		bool bLowOverWall = false;
+		while (!G::ReadyToThrow(P) && T < 30.f)
+		{
+			const FVector Before = P;
+			P = G::Step(P, Dir, 1.f / 30.f);
+			T += 1.f / 30.f;
+			const float Inside = CastleLayout::DistanceInsideCastle(P.X, P.Y);
+			const bool bMovedOut = FVector2D::Distance(FVector2D(P), FVector2D(Before)) > 1e-4f;
+			bLowOverWall |= bMovedOut && Inside < 3.5f && Inside > -2.f && P.Z < CastleLayout::RampartZ + 2.f;
+		}
+		TestTrue(FString::Printf(TEXT("thrown from (%.0f, %.0f) within 12 s (%.1f)"), S.X, S.Y, T), T < 12.f);
+		TestTrue(TEXT("never skims the wall tops"), !bLowOverWall);
+		TestTrue(TEXT("ends outside"), CastleLayout::DistanceInsideCastle(P.X, P.Y) <= -G::ThrowOutsideM);
+		TestTrue(TEXT("no higher than the carry height"), P.Z <= G::CarryZ + 0.01f);
+	}
+	// A thrown victim is dead once it has fallen below the courtyard, or after a while anyway.
+	TestFalse(TEXT("still in the air"), G::FellOff(CastleLayout::GroundZ + 5.f, 0.5f));
+	TestTrue(TEXT("fell down the crag"), G::FellOff(CastleLayout::GroundZ - 5.f, 0.5f));
+	TestTrue(TEXT("timed out"), G::FellOff(CastleLayout::GroundZ + 5.f, G::DeadAfterSeconds));
+	return true;
+}
+
 #endif

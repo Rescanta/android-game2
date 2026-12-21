@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Enemy/EnemyBrains.h"
 #include "Player/Weapons.h"
+#include "World/CastleLayout.h"
 
 /**
  * Pure-C++ gameplay rules for DEFEND CASTLE (shown as "Defend Castle"; the code keeps the old CastleSurvival name;
@@ -153,6 +154,48 @@ namespace CastleSurvivalRules
 
 	/** All EWeapon::Count (14) weapons neatly laid out in two sunlit courtyard rows, clear of spawn/fountain/gardens. */
 	ANDROIDGAME2_API TArray<FWeaponPedestal> WeaponPedestals();
+
+	/**
+	 * GRAB AND THROW: a big-winged flyer with 400+ max health and 85%+ of it left whose claws would land on the
+	 * player or an ally grabs them instead, lifts them over the walls and throws them off the castle (dead). Hurt
+	 * below 65% while carrying, it lets go at once (the victim drops where it is) and fights on. All in METRES,
+	 * castle frame; the positions are the victim's capsule centre.
+	 */
+	namespace Grab
+	{
+		constexpr float MinMaxHealth = 400.f;
+		constexpr float MinHealthFraction = 0.85f;
+		constexpr float LetGoHealthFraction = 0.65f;
+		/** Victim's centre height while carried over the castle: above the ramparts and towers (13.8 m). */
+		constexpr float CarryZ = CastleLayout::GroundZ + 17.f;
+		/** Climb / cruise speeds (m/s); low over the walls it only drifts until it has climbed above the ramparts. */
+		constexpr float LiftSpeed = 5.f;
+		constexpr float LowCruiseSpeed = 1.5f;
+		constexpr float HighCruiseSpeed = 7.f;
+		/** How far past the outer castle edge it carries the victim before throwing. */
+		constexpr float ThrowOutsideM = 10.f;
+		/** Throw: outward and a little up (cm/s). */
+		constexpr float ThrowSpeedCmS = 800.f;
+		constexpr float ThrowUpCmS = 250.f;
+		/** A thrown victim is dead once this far below the courtyard, or this long after the throw. */
+		constexpr float DeadBelowGroundM = 4.f;
+		constexpr float DeadAfterSeconds = 2.2f;
+
+		inline bool CanGrab(bool bCastleFlyer, bool bBigWings, float MaxHealth, float Health)
+		{
+			return bCastleFlyer && bBigWings && MaxHealth >= MinMaxHealth && Health > 0.f && Health >= MinHealthFraction * MaxHealth;
+		}
+		inline bool LetsGo(float MaxHealth, float Health) { return Health < LetGoHealthFraction * MaxHealth; }
+		/** Which way it carries the victim: out over the nearest of the North, East and West edges (never over the
+		 *  tall keep in the South). Unit vector. */
+		ANDROIDGAME2_API FVector2D ThrowDir(const FVector2D& PosM);
+		/** One carry step: climbs to CarryZ, drifting outward slowly until above the ramparts, then fast. */
+		ANDROIDGAME2_API FVector Step(const FVector& PosM, const FVector2D& Dir, float DeltaSeconds);
+		/** Far enough outside the castle (and high enough) to let go. */
+		ANDROIDGAME2_API bool ReadyToThrow(const FVector& PosM);
+		/** A thrown victim has fallen off for good. */
+		inline bool FellOff(float ZM, float SecondsSinceThrow) { return ZM < CastleLayout::GroundZ - DeadBelowGroundM || SecondsSinceThrow >= DeadAfterSeconds; }
+	}
 
 	/** Starting courtyard positions (metres) for the two permanent allies (Shotgun Fighter & Machine Gunner). */
 	inline FVector2D FighterSpawnXY() { return FVector2D(-11.5f, -2.8f); }

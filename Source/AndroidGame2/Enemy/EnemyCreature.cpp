@@ -1154,6 +1154,11 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 		{
 			UpdatePassenger(FEnemySense()); // a dead carrier lets go
 		}
+		if (GrabbedVictim.IsValid())
+		{
+			LetGoOfVictim(false); // killed carrying the player / an ally off: they drop where they are
+		}
+		TickThrown(DeltaSeconds);
 		Animate(DeltaSeconds);
 		return;
 	}
@@ -1176,6 +1181,14 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 				return;
 			}
 		}
+		Animate(DeltaSeconds);
+		return;
+	}
+	TickThrown(DeltaSeconds);
+	if (GrabbedVictim.IsValid() || bCarryingVictim)
+	{
+		// Carrying the player / an ally off the castle: nothing else to decide until it throws or lets go.
+		TickGrab(DeltaSeconds);
 		Animate(DeltaSeconds);
 		return;
 	}
@@ -1643,12 +1656,158 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 	}
 	if (Out.bSlashHit)
 	{
-		HurtPlayer(ClawDamage);
+		// DEFEND CASTLE: a strong big-winged flyer grabs its victim instead of clawing (and carries it off the castle).
+		APawn* Victim = GetTarget();
+		if (!(Victim && HasClearReach(Victim) && TryGrab(Victim)))
+		{
+			HurtPlayer(ClawDamage);
+		}
 	}
 	if (Passenger.IsValid())
 	{
 		UpdatePassenger(Sensed);
 	}
+}
+
+bool AEnemyCreature::TryGrab(APawn* Victim)
+{
+	namespace G = CastleSurvivalRules::Grab;
+	if (!G::CanGrab(bCastleFlyer, bBigWings, MaxHealth, Health) || IsDead() || GrabbedVictim.IsValid() || Passenger.IsValid()
+		|| !Victim || !IsTargetAlive(Victim) || Victim->ActorHasTag(GrabbedTag()))
+	{
+		return false;
+	}
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	ACharacter* Char = Cast<ACharacter>(Victim);
+	if (!Lake || !Lake->IsCastle() || !Char)
+	{
+		return false;
+	}
+	const FVector LocalM = (Victim->GetActorLocation() - Lake->GetActorLocation()) / 100.f;
+	if (CastleLayout::DistanceInsideCastle(LocalM.X, LocalM.Y) <= 0.f)
+	{
+		return false;
+	}
+	GrabbedVictim = Victim;
+	bCarryingVictim = true;
+	Victim->Tags.AddUnique(GrabbedTag());
+	GrabDir = G::ThrowDir(FVector2D(LocalM));
+	UCharacterMovementComponent* VictimMove = Char->GetCharacterMovement();
+	VictimMove->StopMovementImmediately();
+	VictimMove->DisableMovement();
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->StopMovementImmediately();
+	Move->DisableMovement();
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+	FlyerBrain.State = FFlyerBrain::EState::Fly;
+	FlyerBrain.Timer = 0.f;
+	FlinchTime = 0.f;
+	UE_LOG(LogTemp, Log, TEXT("Castle flyer grabbed %s (health %.0f / %.0f)"), *Victim->GetName(), Health, MaxHealth);
+	return true;
+}
+
+void AEnemyCreature::TickGrab(float DeltaSeconds)
+{
+	namespace G = CastleSurvivalRules::Grab;
+	APawn* Victim = GrabbedVictim.Get();
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Victim || !IsTargetAlive(Victim) || !Lake || G::LetsGo(MaxHealth, Health))
+	{
+		LetGoOfVictim(false); // shot below 65%: lets go at once and fights on
+		return;
+	}
+	const FVector Origin = Lake->GetActorLocation();
+	const FVector NewM = G::Step((Victim->GetActorLocation() - Origin) / 100.f, GrabDir, DeltaSeconds);
+	const FVector VictimLoc = Origin + NewM * 100.f;
+	Victim->SetActorLocation(VictimLoc, false, nullptr, ETeleportType::TeleportPhysics);
+	// Holding it by the shoulders: its feet just above the victim's head, facing where it carries it.
+	const float Above = Victim->GetSimpleCollisionHalfHeight() + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() * 0.55f;
+	SetActorLocation(VictimLoc + FVector(0.f, 0.f, Above), false, nullptr, ETeleportType::TeleportPhysics);
+	SetActorRotation(FMath::RInterpTo(GetActorRotation(), FVector(GrabDir, 0.f).Rotation(), DeltaSeconds, 6.f));
+	FlyerBankDeg = FMath::FInterpTo(FlyerBankDeg, 0.f, DeltaSeconds, 4.f);
+	PrevFlyerYaw = GetActorRotation().Yaw;
+	if (G::ReadyToThrow(NewM))
+	{
+		LetGoOfVictim(true);
+	}
+}
+
+void AEnemyCreature::LetGoOfVictim(bool bThrow)
+{
+	namespace G = CastleSurvivalRules::Grab;
+	APawn* Victim = GrabbedVictim.Get();
+	GrabbedVictim.Reset();
+	bCarryingVictim = false;
+	if (Victim)
+	{
+		Victim->Tags.Remove(GrabbedTag());
+		if (ACharacter* Char = Cast<ACharacter>(Victim); Char && IsTargetAlive(Victim))
+		{
+			UCharacterMovementComponent* VictimMove = Char->GetCharacterMovement();
+			VictimMove->SetMovementMode(MOVE_Falling);
+			VictimMove->Velocity = bThrow ? FVector(GrabDir * G::ThrowSpeedCmS, G::ThrowUpCmS) : FVector::ZeroVector;
+		}
+		if (bThrow)
+		{
+			ThrownVictim = Victim;
+			ThrownSeconds = 0.f;
+			UE_LOG(LogTemp, Log, TEXT("Castle flyer threw %s off the castle"), *Victim->GetName());
+		}
+		else
+		{
+			UE_LOG(LogTemp, Log, TEXT("Castle flyer let go of %s (health %.0f / %.0f)"), *Victim->GetName(), Health, MaxHealth);
+		}
+	}
+	if (!IsDead())
+	{
+		GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+		GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+		// Back to the fight: pull up and come round again.
+		FlyerBrain.State = FFlyerBrain::EState::Climb;
+		FlyerBrain.Timer = FlyerBrain.ClimbTime;
+	}
+}
+
+void AEnemyCreature::TickThrown(float DeltaSeconds)
+{
+	APawn* Victim = ThrownVictim.Get();
+	if (!Victim)
+	{
+		return;
+	}
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!IsTargetAlive(Victim) || !Lake)
+	{
+		ThrownVictim.Reset();
+		return;
+	}
+	ThrownSeconds += DeltaSeconds;
+	const float FeetZM = (Victim->GetActorLocation().Z - Victim->GetSimpleCollisionHalfHeight() - Lake->GetActorLocation().Z) / 100.f;
+	if (CastleSurvivalRules::Grab::FellOff(FeetZM, ThrownSeconds))
+	{
+		ThrownVictim.Reset();
+		if (AFPSCharacter* Player = Cast<AFPSCharacter>(Victim))
+		{
+			Player->ThrownOffCastle(this);
+		}
+		else
+		{
+			UGameplayStatics::ApplyDamage(Victim, 1.0e6f, GetController(), this, UDamageType::StaticClass());
+		}
+	}
+}
+
+void AEnemyCreature::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (GrabbedVictim.IsValid())
+	{
+		LetGoOfVictim(false);
+	}
+	if (ThrownVictim.IsValid())
+	{
+		TickThrown(CastleSurvivalRules::Grab::DeadAfterSeconds); // gone before it landed: it falls all the same
+	}
+	Super::EndPlay(Reason);
 }
 
 void AEnemyCreature::OnHurt(float Amount)
