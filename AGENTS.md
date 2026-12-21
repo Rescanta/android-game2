@@ -85,7 +85,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   the map with `?listen?NewGame?Survival?Multi` and shows its IP (`AFPSHUD::GetLocalIp`); JOIN types it on a number pad
   (`EMenuScreen::JoinIp`, last IP kept in GameUserSettings `[Multiplayer] LastHostIp`) and opens `<ip>?Survival?Multi`
   (the options make the joining phone's `ALakeWorld` build the same square). The same survival waves (`SurvivalRules`),
-  first group 3 s after player 2 is in, around the middle of the living players; no shop, no saves, no world pause (the
+  first group 3 s after player 2 is in, around the middle of the living players but never within 20 m of either
+  (`MultiRules::KeepAwayFromPlayers`, `MinEnemySpawnMetres`); no shop, no saves, no world pause (the
   menu opens over the running game). Plain grey square (`FLakeTerrain::MakeMultiArena`: the plain test floor, no grass)
   walkable to 60 m, fog ONLY as a band of see-through sheets at the edges (`ALakeWorld::BuildEdgeFog`, the first ones
   inside the wall, the last solid) past an invisible wall. Both have PISTOL (unlimited: reserve kept full,
@@ -137,8 +138,12 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Minimap** (`AFPSHUD::DrawMinimap`, top, left of centre): the whole map north up, the lake, the player as a BIG
   BLUE dot with a pointer the way they face, allies green; the level's enemies as red dots only once fewer than 4
   are left (`FWaveRun::RevealsEnemies`). In SURVIVAL a square map of the field instead (`DrawSurvivalMap`).
-- **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Grimwing` (winged goblin in denim shorts:
-  flyer as is; spear creature + archer use it with wings hidden, arms shortened and nails 0.4x via bone edits) and
+- **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Swampling` ("Worried Swampling", Dec
+  2026 = the SPEAR CREATURE, its BRUTE + RUNNER variants too (same tint / size as before, `VariantRules`); clips Run,
+  RunFast (the RUNNER's run, `CreatureAnimRules::RunFastClipSpeed`), Walk, Death (backwards) + DeathForward, one of the
+  two deaths picked at random per creature; its travelling "walking_2" is dropped, `meshy_prep.py` `PER_MODEL`; the
+  far-away picture `T_SpearSprite` is rendered from it), `SourceArt/Meshy/Grimwing` (winged goblin in denim shorts:
+  flyer as is; the archer uses it with wings hidden, arms shortened and nails 0.4x via bone edits) and
   `SourceArt/Meshy/Gunner` (the machine-gun ally, Mixamo clips: `meshy_prep.py` `PER_MODEL` keeps Run / Walk /
   ShootWalk / ShootBack / Knife (the sword slash) / Kick / Kick2 / Kick3) and
   `SourceArt/Meshy/Titan` (wooden titan = the giant, scaled to its height, club in its right fist, club head 1.5x;
@@ -152,7 +157,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   on the original skeleton, drops their mesh; same bone names required) -> `A_<Name>_Attack / _Shoot / _Death / _Walk`.
   Played over the coded pose by `FActionClip` (`UCreatureAnimInstance::SetOverlay`): giant club swing (A_Titan_Attack,
   timed so the club lands on the hit; the club follows the arm, `GiantClubPitch`), archer shot (A_Grimwing_Shoot,
-  side-on: the body turns 90 deg while drawing), spear creature + archer death fall (A_Grimwing_Death).
+  side-on: the body turns 90 deg while drawing), death falls (spear creature A_Swampling_Death / _DeathForward, archer
+  A_Grimwing_Death).
   `tools/build-models.sh`
   re-exports each FBX through Blender (`meshy_prep.py`: Interchange rejects Meshy's clip timing) then imports headless
   (`import_models.py` -> `/Game/Models/<Name>/SK_/MI_/A_<Name>_Run`; loaded by name, so `/Game/Models` must stay in
@@ -175,6 +181,13 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   machine gun + knife): all level on levels 3, 6, 9... (comes behind the player, leaves when the level is won). Covers the player's
   BACK: shoots the nearest visible enemy behind the player, the front only if none is behind (`PickTarget`); bursts
   (14 per bullet), a knife stab or a kick (alternating) up close. 900 health, friendly tag, only enemies hurt him.
+- **New Meshy enemies, in NO level yet (only TEST mode options, `TestRules`)**: static Meshy models rigged from code
+  (`tools/art/meshy_rig.py`, called by `meshy_prep.py` when the FBX has no armature; every rig has Root + a weightless
+  Front bone for facing, `Enemy/MeshyModel` spawns them; `Tests/MeshyEnemyTests.cpp`): SLIME (`ASlimeEnemy`, hops,
+  squash/stretch; on death splits into 3 small slimes that don't split again and don't count for the level,
+  `SlimeRules`), GOLDEN ANACONDA (`ASnakeEnemy::MakeAnaconda`: always 16 m long, `AnacondaMetres`, bite 130 `AnacondaBiteDamage`, the snake brain, model straightened into a 24-bone
+  chain posed along the trail, gold tint), GIANT MOSQUITO (`AMosquitoEnemy`, flyer brain, beating wings, falls when
+  killed), TWISTED TREE (`ATreeEnemy::MakeSentinel`; a separate enemy: the old primitive WALKING TREE stays as it was, user wants both). `EEnemyKind::Slime..Sentinel`, `AppearsOn` false.
 - Melee hits need a clear reach (`AEnemyBase::HurtPlayer` -> `HasClearReach`: 2 visibility traces), so stabs / clubs /
   claws never hurt through house walls, floors, trees or rocks; thrown spears and arrows are stopped by collision.
 - **Other enemies** (`AEnemyBase`: health, headshots, hitboxes, outlines, lake route; brains in `Enemy/EnemyBrains`):
@@ -182,10 +195,11 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   as long as itself + hand-sized curved claws, flies at its own random 4-22 m height straight over the lake, swoops down to claw; killed in the air it drops under
   gravity to the ground (`FallsWhenKilled` -> `AEnemyBase` corpse fall) and lies there; they come in groups of 3 spawned together: the highest and lowest of a group climb back up
   after each swoop, the middle one stays down and keeps attacking), giant with a
-  spiked club (random 4-8 m tall, health 20x-55x the spear creature's by height; runs at the player's RUN speed 1540 cm/s,
-  `FGiantBrain::RunSpeed`; below 50% health with a big stone within 5 m it walks to it, lifts it and THROWS it at its target
-  (`FGiantStoneThrow`: 1-3 throws in all, rolled per giant; `Enemy/GiantStone` = the flying stone, 70 damage, lands as a new
-  pickable big stone)) - all `AEnemyCreature::SetKind`;
+  spiked club (ONE club hit kills the player whatever their health, `AEnemyCreature::ClubHitDamage`; allies take 55; random
+  4-8 m tall, health 20x-55x the spear creature's by height; runs at the player's RUN speed 1540 cm/s, `FGiantBrain::RunSpeed`;
+  below 50% health with a big stone within 5 m it walks to it, lifts it and THROWS it at its target (`FGiantStoneThrow`: 1-3
+  throws in all, rolled per giant; `Enemy/GiantStone` = the flying stone, 70 damage, lands as a new pickable big stone)) - all
+  `AEnemyCreature::SetKind`;
   giants place their feet on the ground / stones under them (`FFootPlacement`, `AEnemyCreature::UpdateFootPlacement`:
   body lowered to the lower foot when the capsule rides up on a stone, the other knee bent up onto it);
   giant snake (`ASnakeEnemy`, random 4-9 m long, body segments follow the head's path, rears and lunges to bite).
@@ -218,9 +232,15 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   wall / water / glass), dying yells (giants much deeper), hurt grunts (giants only below 40% health or >10% in one hit),
   snake hiss. A snake also climbs out of the lake every 2 min while the player is on the ground (`FLakeSnakeClock`);
   giants 7 m+ wade across the lake; flyers climb over trees they bump into.
-- **Music**: Mozart, Requiem - Lacrimosa (Karajan, Wiener Philharmoniker, 1960; Wikimedia Commons, PD-EU-audio =
-  public domain in the EU, NOT safe for a worldwide/US Play Store release) in `SourceArt/Music/*.ogg` ->
-  `tools/build-music.sh` -> `/Game/Audio` (in `DirectoriesToAlwaysCook`); loops in menu, game and pause (`AGameAudio`).
+- **Music**: 4 Sega Genesis / Mega Drive style instrumental (YM2612 FM + SN76489 PSG + DAC drums, no lyrics)
+  seamless looping tracks generated by `tools/art/gen_sega_music.py` -> `tools/build-music.sh` -> `/Game/Audio`
+  (in `DirectoriesToAlwaysCook`): `S_Sega_Lake` (Lake map), `S_Sega_Castle` (Defend Castle), and their intense variants
+  `S_Sega_Lake_Intense` / `S_Sega_Castle_Intense` when the player is below 30% HP with remaining enemies in the level
+  (`Audio/MusicRules.h/.cpp` + `Tests/MusicTests.cpp`, smooth crossfade in `AGameAudio`). Custom user music:
+  SETTINGS -> `ADD MUSIC` (`Audio/CustomMusicPicker`, Android `ACTION_OPEN_DOCUMENT` + `MediaExtractor`/`MediaCodec`
+  via `Audio/CustomMusic_UPL.xml` + `Audio/Android/CustomMusicHelper.java`, desktop Linux `zenity` + `ffmpeg`) decodes
+  any audio file into persistent 16-bit PCM WAV streamed on repeat instead of all built-in tracks; click `X` in
+  Settings to remove it and restore Sega music immediately.
 - **Shop** (`Game/Shop.h`): UPGRADE (per weapon kind: damage, reload speed, firing speed, total bullets; each level +10%
   of the current value, costs 800, 880, 968... (`Shop::FirstUpgradeCost`); reload / firing speed max level 5, damage / bullets unlimited), SELL
   (half the value + half the upgrade spend; never the last weapon; the slot empties), BUY (two columns: the weapons above,
@@ -248,13 +268,13 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   shrapnel out to its radius, each piece leaving a "- - - -" line (`AShotEffects::SpawnShrapnel`). Red crescents round the crosshair (thick in the middle, an arrow-head pointing out, turning with the view) show where hits come from. All weapon models are shown 2x
   (`WeaponModels::DisplayScale`); bullets leave a "- - - -" line that lingers ~0.7 s.
 - **Pause + settings**: || button top-left (Esc/P) -> CONTINUE / SAVE / LOAD / CODES / SETTINGS / EXIT (main menu).
-  SETTINGS (main or pause menu): sounds on/off + volume, music on/off + volume, look sensitivity 0.2-3.0,
-  AUTO FIRE on/off (`FGameSettings::bAutoFire`, default ON: guns fire by themselves while the crosshair is on or right
-  next to a living enemy, a 30 cm sweep, `AFPSCharacter::IsAimingAtEnemy`; only hitscan guns + knife, never
-  explosives / blaster / wall gun, `FWeaponSpec::CanAutoFire`; OFF = fire only with the FIRE button), GRASS (High / Medium /
-  Low / Off), ENEMIES and TREES graphics LOW / MEDIUM / HIGHEST (`EGraphicsQuality`; enemies: flat-picture distance
-  20 / 35 / 60 m, no real shadows on LOW, animation throttled below HIGHEST; trees: 3D within 15 / 30 / 50 m,
-  `ALakeWorld::ApplyTreeQuality`) (`FGameSettings`, saved in GameUserSettings.ini).
+  SETTINGS (main or pause menu): sounds on/off + volume, music on/off + volume, custom music (`ADD MUSIC` / `X` to
+  remove), look sensitivity 0.2-3.0, AUTO FIRE on/off (`FGameSettings::bAutoFire`, default ON: guns fire by themselves
+  while the crosshair is on or right next to a living enemy, a 30 cm sweep, `AFPSCharacter::IsAimingAtEnemy`; only
+  hitscan guns + knife, never explosives / blaster / wall gun, `FWeaponSpec::CanAutoFire`; OFF = fire only with the
+  FIRE button), grass quality (`High` / `Medium` / `Low` / `Off`), ENEMIES and TREES graphics LOW / MEDIUM / HIGHEST
+  (`EGraphicsQuality`; enemies: flat-picture distance 20 / 35 / 60 m, no real shadows on LOW, animation throttled below
+  HIGHEST; trees: 3D within 15 / 30 / 50 m, `ALakeWorld::ApplyTreeQuality`) (`FGameSettings`, saved in GameUserSettings.ini).
 - Controls: floating left stick, drag to look (a finger slot reused by another finger within one frame restarts the
   touch, `AFPSPlayerController::InputTouch`; a look step > 35% of the screen height in one frame is ignored), FIRE (drag also aims) / JUMP / R / SWAP / AIM buttons, RUN above the
   stick, 180° (turn round, left edge; T key / right stick click), TAKE when near a weapon; SWAP skips empty slots (`FArsenal::NextCarriedSlot`); WASD+mouse (Shift run, Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:

@@ -537,11 +537,28 @@ bool AEnemyCreature::BuildModelBody()
 		return false;
 	}
 	RunClip = LoadObject<UAnimSequence>(nullptr, *ModelAsset(Kind, TEXT("A_"), TEXT("_Run")));
+	if (Kind == EEnemyKind::Spear && Variant == EEnemyVariant::Runner)
+	{
+		// The runner sprints in the model's other, faster run.
+		if (UAnimSequence* Fast = LoadObject<UAnimSequence>(nullptr, *ModelAsset(Kind, TEXT("A_"), TEXT("_RunFast")), nullptr, LOAD_NoWarn | LOAD_Quiet))
+		{
+			RunClip = Fast;
+			bFastRunClip = true;
+		}
+	}
 	// Walking pace (before it has seen the player): the model's own walk, not the run played slowly.
 	WalkClip = Kind == EEnemyKind::Giant ? nullptr : LoadObject<UAnimSequence>(nullptr, *ModelAsset(Kind, TEXT("A_"), TEXT("_Walk")), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (Kind == EEnemyKind::Spear || Kind == EEnemyKind::Archer)
 	{
 		DeathClip = LoadObject<UAnimSequence>(nullptr, *ModelAsset(Kind, TEXT("A_"), TEXT("_Death")));
+		// The Swampling has two death falls (backwards, onto its face): each creature gets one of them.
+		if (Kind == EEnemyKind::Spear && FMath::RandBool())
+		{
+			if (UAnimSequence* Forward = LoadObject<UAnimSequence>(nullptr, *ModelAsset(Kind, TEXT("A_"), TEXT("_DeathForward")), nullptr, LOAD_NoWarn | LOAD_Quiet))
+			{
+				DeathClip = Forward;
+			}
+		}
 	}
 	if (Kind == EEnemyKind::Giant || Kind == EEnemyKind::Archer)
 	{
@@ -658,9 +675,9 @@ bool AEnemyCreature::BuildModelBody()
 		ModelAnim->SetScale(TEXT("Bone_026"), FVector(WingScale));
 		ModelAnim->SetScale(TEXT("Bone_029"), FVector(WingScale));
 	}
-	if (ModelAnim && (Kind == EEnemyKind::Spear || Kind == EEnemyKind::Archer))
+	if (ModelAnim && Kind == EEnemyKind::Archer)
 	{
-		// Spear creature and archer: no wings, shorter arms, much shorter nails.
+		// Archer (the winged Grimwing model): no wings, shorter arms, much shorter nails.
 		ModelAnim->SetScale(TEXT("Bone_026"), FVector(0.01f));
 		ModelAnim->SetScale(TEXT("Bone_029"), FVector(0.01f));
 		for (const TCHAR* Side : { TEXT("Left"), TEXT("Right") })
@@ -1531,7 +1548,8 @@ void AEnemyCreature::TickGiant(float DeltaSeconds, const FEnemySense& In)
 	}
 	if (Out.bSmashHit && PlayerInFront(0.2f))
 	{
-		HurtPlayer(ClubDamage);
+		const AFPSCharacter* Player = Cast<AFPSCharacter>(GetTarget());
+		HurtPlayer(ClubHitDamage(ClubDamage, Player ? Player->GetHealth() : -1.f)); // one club hit kills the player
 	}
 }
 
@@ -2073,7 +2091,8 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 			bWalkingClip = WalkClip && Speed < CreatureAnimRules::WalkClipBelow;
 			// A giant's stride is BodyScale times longer: the clip plays that much slower for the same speed.
 			const float StrideScale = Kind == EEnemyKind::Giant ? FMath::Max(BodyScale, 1.f) : 1.f;
-			RunClipTime += DeltaSeconds * Speed / ((bWalkingClip ? CreatureAnimRules::WalkClipSpeed : CreatureAnimRules::RunClipSpeed) * StrideScale);
+			RunClipTime += DeltaSeconds * Speed / ((bWalkingClip ? CreatureAnimRules::WalkClipSpeed
+				: bFastRunClip ? CreatureAnimRules::RunFastClipSpeed : CreatureAnimRules::RunClipSpeed) * StrideScale);
 		}
 		if (ActionClip)
 		{

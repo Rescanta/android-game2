@@ -17,7 +17,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTestRulesTest, "AndroidGame2.Game.TestRules", 
 bool FTestRulesTest::RunTest(const FString& Parameters)
 {
 	using namespace TestRules;
-	TestEqual(TEXT("all 8 enemy types listed"), NumOptions, 8);
+	TestEqual(TEXT("all 12 enemy types listed"), NumOptions, 12);
 
 	FTestConfig Cfg;
 	TestEqual(TEXT("starts empty"), Cfg.Total(), 0);
@@ -51,6 +51,10 @@ bool FTestRulesTest::RunTest(const FString& Parameters)
 	Mix.Set(5, 1); // Brute
 	Mix.Set(6, 2); // Runner
 	Mix.Set(7, 1); // Tree
+	Mix.Set(8, 1); // Slime
+	Mix.Set(9, 1); // Anaconda
+	Mix.Set(10, 2); // Mosquito
+	Mix.Set(11, 1); // Twisted tree
 	FRandomStream Rng(42);
 	const TArray<FTestSpawn> Spawns = BuildSpawns(Mix, FVector2D::ZeroVector, 0.f, Rng);
 	TestEqual(TEXT("exact total spawned"), Spawns.Num(), Mix.Total());

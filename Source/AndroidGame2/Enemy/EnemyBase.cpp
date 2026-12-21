@@ -450,7 +450,8 @@ void AEnemyBase::PlayHurtSound(float Damage)
 	{
 		return;
 	}
-	const EVoiceKind Voice = Kind == EEnemyKind::Giant || Kind == EEnemyKind::Tree ? EVoiceKind::Giant : Kind == EEnemyKind::Snake ? EVoiceKind::Snake : EVoiceKind::Creature;
+	const EVoiceKind Voice = Kind == EEnemyKind::Giant || Kind == EEnemyKind::Tree || Kind == EEnemyKind::Sentinel ? EVoiceKind::Giant
+		: Kind == EEnemyKind::Snake || Kind == EEnemyKind::Anaconda ? EVoiceKind::Snake : EVoiceKind::Creature;
 	const FVector Mouth = GetAimPoint();
 	if (IsDead())
 	{

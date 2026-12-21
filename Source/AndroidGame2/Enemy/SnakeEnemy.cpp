@@ -1,9 +1,12 @@
 #include "Enemy/SnakeEnemy.h"
+#include "Enemy/CreatureAnimInstance.h"
+#include "Enemy/MeshyModel.h"
 #include "World/CinematicShadows.h"
 
 #include "Audio/GameAudio.h"
 
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -53,6 +56,17 @@ void ASnakeEnemy::SetLength(float Metres)
 	Brain.LengthCm = LengthCm;
 	MaxHealth = Health = HealthForLength(LengthCm);
 	// The capsule is the head: a ball as thick as the body, resting on the ground.
+	GetCapsuleComponent()->SetCapsuleSize(Radius * 1.1f, Radius * 1.1f, false);
+}
+
+void ASnakeEnemy::MakeAnaconda(float Metres)
+{
+	Kind = EEnemyKind::Anaconda;
+	// Not held to the forest snakes' 4-9 m: the anaconda is far longer (AnacondaMetres).
+	LengthCm = FMath::Max(Metres, 1.f) * 100.f;
+	Brain.LengthCm = LengthCm;
+	MaxHealth = Health = HealthForLength(LengthCm);
+	Radius = AnacondaRadius(LengthCm);
 	GetCapsuleComponent()->SetCapsuleSize(Radius * 1.1f, Radius * 1.1f, false);
 }
 
@@ -139,6 +153,112 @@ void ASnakeEnemy::BuildBody()
 		Hitboxes.AddUnique(P);
 	}
 	UE_LOG(LogSnake, Log, TEXT("%s: %.1f m snake, %d segments, radius %.0f cm, %d outline shells"), *GetName(), LengthCm / 100.f, N, Radius, Outlines.Num());
+	if (Kind == EEnemyKind::Anaconda)
+	{
+		BuildModel();
+	}
+}
+
+void ASnakeEnemy::BuildModel()
+{
+	const MeshyModel::FSpawned M = MeshyModel::Spawn(this, GetCapsuleComponent(), TEXT("Anaconda"));
+	if (!M.Mesh)
+	{
+		return; // the primitive snake then
+	}
+	Model = M.Mesh;
+	ModelAnim = M.Anim;
+	// Its sunlit cream sides washed out white in the grass: a warm gold tint keeps it a golden anaconda.
+	Model->SetMaterial(0, Tinted(Model->GetMaterial(0), FLinearColor(0.95f, 0.72f, 0.32f)));
+	const float Scale = LengthCm / M.Size.Y;
+	Model->SetRelativeScale3D(FVector(Scale));
+	// The body bends far from its straight bind pose: bounds from the posed bones, kept generous.
+	Model->SetBoundsScale(1.5f);
+	const FRotator Yaw(0.f, M.Yaw, 0.f);
+	const USkeletalMesh* Mesh = M.Mesh->GetSkeletalMeshAsset();
+	for (int32 i = 0;; ++i)
+	{
+		const FName Bone = i == 0 ? FName(TEXT("Root")) : FName(*FString::Printf(TEXT("B%02d"), i));
+		if (Mesh->GetRefSkeleton().FindBoneIndex(Bone) == INDEX_NONE)
+		{
+			break;
+		}
+		const FVector Bind = Yaw.RotateVector(MeshyModel::BindLocation(Mesh, Bone)) * Scale;
+		ChainBones.Add(Bone);
+		ChainAlong.Add(-Bind.X); // behind the head tip (actor -X)
+		ChainZ = Bind.Z;
+	}
+	// The primitive body stays as the hitboxes, unseen.
+	for (USceneComponent* Seg : Segments)
+	{
+		Seg->SetVisibility(false, true);
+	}
+	Head->SetVisibility(false, true);
+	UE_LOG(LogSnake, Log, TEXT("%s: anaconda model, %d bones, scale %.2f"), *GetName(), ChainBones.Num(), Scale);
+}
+
+void ASnakeEnemy::PoseModel()
+{
+	if (!Model || !ModelAnim || ChainBones.Num() < 2 || !Head)
+	{
+		return;
+	}
+	// The path of the body's centre line: the head tip, the back of the head, then where the head has been (on the
+	// ground at bone height; the neck rises with a reared head).
+	const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const float HeadRise = Head->GetRelativeLocation().Z - (-Half + Radius * 0.75f);
+	const FVector HeadBase = Head->GetComponentLocation() + FVector(0, 0, ChainZ - Radius * 0.75f);
+	TArray<FVector, TInlineAllocator<160>> Path;
+	Path.Add(HeadBase + Head->GetForwardVector() * Radius * 1.6f);
+	Path.Add(HeadBase);
+	float Dist = 0.f;
+	FVector Prev = GetActorLocation();
+	for (const FVector& T : Trail)
+	{
+		Dist += FVector::Dist(Prev, T);
+		Prev = T;
+		const float Lift = HeadRise * FMath::Max(0.f, 1.f - Dist / (4.f * Spacing + Radius));
+		Path.Add(FVector(T.X, T.Y, T.Z - Half + ChainZ + Lift));
+	}
+	// Each bone at its distance behind the head tip.
+	TArray<FVector, TInlineAllocator<32>> Points;
+	int32 K = 1;
+	float Acc = 0.f;
+	for (const float Along : ChainAlong)
+	{
+		FVector P = Path.Last();
+		while (K < Path.Num())
+		{
+			const float D = FVector::Dist(Path[K - 1], Path[K]);
+			if (Acc + D >= Along && D > KINDA_SMALL_NUMBER)
+			{
+				P = FMath::Lerp(Path[K - 1], Path[K], FMath::Clamp((Along - Acc) / D, 0.f, 1.f));
+				break;
+			}
+			Acc += D;
+			++K;
+		}
+		Points.Add(P);
+	}
+	// The model's origin sits under the head bone; each bone turns its part of the body from the straight bind pose
+	// (pointing back, actor -X) to the direction of the next bone, relative to the turn of the one before.
+	const FTransform& Actor = GetActorTransform();
+	Model->SetRelativeLocation(Actor.InverseTransformPositionNoScale(Points[0]) - FVector(0, 0, ChainZ));
+	ModelAnim->BeginPose();
+	FQuat Before = FQuat::Identity;
+	FVector LastDir = -FVector::ForwardVector;
+	for (int32 i = 0; i < ChainBones.Num(); ++i)
+	{
+		FVector Dir = i + 1 < Points.Num() ? Actor.InverseTransformVectorNoScale(Points[i + 1] - Points[i]).GetSafeNormal() : LastDir;
+		if (Dir.IsNearlyZero())
+		{
+			Dir = LastDir;
+		}
+		LastDir = Dir;
+		const FQuat Want = FQuat::FindBetweenNormals(-FVector::ForwardVector, Dir);
+		ModelAnim->SetRotation(ChainBones[i], Before.Inverse() * Want);
+		Before = Want;
+	}
 }
 
 void ASnakeEnemy::RecordTrail()
@@ -196,6 +316,7 @@ void ASnakeEnemy::PlaceSegments()
 		Segments[i]->SetWorldLocationAndRotation(P, FRotationMatrix::MakeFromX(Dir.IsNearlyZero() ? GetActorForwardVector() : Dir).Rotator());
 		Ahead = P;
 	}
+	PoseModel();
 }
 
 void ASnakeEnemy::Tick(float DeltaSeconds)
@@ -275,7 +396,7 @@ void ASnakeEnemy::Tick(float DeltaSeconds)
 	}
 	if (Out.bBiteHit && PlayerInFront(0.3f))
 	{
-		HurtPlayer(Brain.BiteDamage());
+		HurtPlayer(Kind == EEnemyKind::Anaconda ? AnacondaBiteDamage : Brain.BiteDamage());
 	}
 	RecordTrail();
 	Animate(DeltaSeconds);

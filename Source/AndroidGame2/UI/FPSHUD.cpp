@@ -21,7 +21,9 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
+#include "Audio/CustomMusicPicker.h"
 #include "Audio/GameAudio.h"
+#include "Audio/MusicRules.h"
 #include "Game/BuildInfo.h"
 #include "Game/GameSettings.h"
 #include "Game/LakeGameMode.h"
@@ -1259,7 +1261,7 @@ void AFPSHUD::DrawShop()
 			else if (!GM->IsTest() && !GM->IsSurvival2())
 			{
 				Text(TEXT("SOLDIER ALLY"), FVector2D(CX + 20.f * S, Y + BuyH * 0.32f), 1.2f, FLinearColor(0.4f, 0.7f, 1.f, 1.f), false);
-				Text(TEXT("Fights with you for one day. Don't let him see a stronger gun..."), FVector2D(CX + 20.f * S, Y + BuyH * 0.78f), 0.75f, Grey, false);
+				Text(TEXT("Fights with you for one day; he may turn on you"), FVector2D(CX + 20.f * S, Y + BuyH * 0.78f), 0.75f, Grey, false);
 				const FVector2D P(CX + ColW - BuyW - 20.f * S, Y);
 				const bool bHired = GM->IsAllyHired();
 				AddButton(FBox2D(P, P + FVector2D(BuyW, BuyH)), bHired ? FString(TEXT("HIRED")) : FString::Printf(TEXT("HIRE %d \u20AC"), AllyRules::HirePrice),
@@ -1686,7 +1688,7 @@ void AFPSHUD::DrawSettings()
 {
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const FGameSettings& S = FGameSettings::Get();
-	Text(TEXT("SETTINGS"), FVector2D(W * 0.5f, H * 0.06f), 2.4f, FLinearColor(0.95f, 0.92f, 0.8f));
+	Text(TEXT("SETTINGS"), FVector2D(W * 0.5f, H * 0.055f), 2.2f, FLinearColor(0.95f, 0.92f, 0.8f));
 	const float LabelX = W * 0.5f - 640.f * UIScale;
 	const FVector2D ToggleSize(190.f * UIScale, 82.f * UIScale);
 	const float TrackX0 = W * 0.5f - 120.f * UIScale, TrackX1 = W * 0.5f + 430.f * UIScale;
@@ -1705,12 +1707,55 @@ void AFPSHUD::DrawSettings()
 		Slider(Track, Value, bEnabled);
 		Text(ValueText, FVector2D(TrackX1 + 110.f * UIScale, Y), 1.45f, bEnabled ? White : FLinearColor(0.7f, 0.7f, 0.7f, 1.f));
 	};
-	Row(H * 0.155f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
-	Row(H * 0.245f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
-	Row(H * 0.335f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
+	Row(H * 0.135f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
+	Row(H * 0.22f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
+	{
+		// Custom music: ADD MUSIC button + active filename + X button to remove it.
+		const float Y = H * 0.305f;
+		const float BtnH = 82.f * UIScale;
+		const bool bPicking = CustomMusicPicker::IsPicking();
+		Text(TEXT("CUSTOM"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
+		const float AddX = W * 0.5f - 360.f * UIScale;
+		const float AddW = 240.f * UIScale;
+		const FBox2D AddRect(FVector2D(AddX, Y - BtnH * 0.5f), FVector2D(AddX + AddW, Y + BtnH * 0.5f));
+		AddButton(AddRect, bPicking ? TEXT("LOADING...") : TEXT("ADD MUSIC"), EMenuButton::AddCustomMusic, 0, !S.HasCustomMusic(), !bPicking, 1.3f);
+
+		const float RightEnd = TrackX1 + 190.f * UIScale;
+		const float InfoX = AddX + AddW + 20.f * UIScale;
+		if (S.HasCustomMusic())
+		{
+			const float RemoveW = 96.f * UIScale;
+			const FBox2D RemoveRect(FVector2D(RightEnd - RemoveW, Y - BtnH * 0.5f), FVector2D(RightEnd, Y + BtnH * 0.5f));
+			const FBox2D ChipRect(FVector2D(InfoX, Y - BtnH * 0.5f), FVector2D(RemoveRect.Min.X - 10.f * UIScale, Y + BtnH * 0.5f));
+
+			FCanvasTileItem ChipBg(ChipRect.Min, ChipRect.GetSize(), FLinearColor(0.10f, 0.14f, 0.20f, 0.85f));
+			ChipBg.BlendMode = SE_BLEND_Translucent;
+			Canvas->DrawItem(ChipBg);
+			const FString Label = MusicRules::FormatDisplayName(S.CustomMusicName, 24);
+			Text(Label, FVector2D(ChipRect.Min.X + 20.f * UIScale, Y - 18.f * UIScale), 1.25f, FLinearColor(0.98f, 0.88f, 0.45f, 1.f), false);
+
+			// Bold red X button to remove custom music and restore Sega music.
+			FCanvasTileItem XBg(RemoveRect.Min, RemoveRect.GetSize(), FLinearColor(0.72f, 0.16f, 0.14f, 0.94f));
+			XBg.BlendMode = SE_BLEND_Translucent;
+			Canvas->DrawItem(XBg);
+			const FLinearColor Border(1.f, 0.85f, 0.85f, 0.85f);
+			Line(RemoveRect.Min, FVector2D(RemoveRect.Max.X, RemoveRect.Min.Y), Border, 2.f * UIScale);
+			Line(FVector2D(RemoveRect.Max.X, RemoveRect.Min.Y), RemoveRect.Max, Border, 2.f * UIScale);
+			Line(RemoveRect.Max, FVector2D(RemoveRect.Min.X, RemoveRect.Max.Y), Border, 2.f * UIScale);
+			Line(FVector2D(RemoveRect.Min.X, RemoveRect.Max.Y), RemoveRect.Min, Border, 2.f * UIScale);
+			Text(TEXT("X"), RemoveRect.GetCenter(), 1.9f, White, true);
+			MenuButtons.Add({ RemoveRect, EMenuButton::RemoveCustomMusic, 0 });
+		}
+		else
+		{
+			Text(TEXT("Default Sega music (tap ADD MUSIC to use your own)"),
+				FVector2D(InfoX, Y - 18.f * UIScale), 1.15f, FLinearColor(0.82f, 0.82f, 0.82f, 1.f), false);
+		}
+	}
+	Row(H * 0.39f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
 	{
 		// Auto fire: no slider, the toggle and what it means.
-		const float Y = H * 0.425f;
+		const float Y = H * 0.475f;
 		Text(TEXT("AUTO FIRE"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
 		const FVector2D P(W * 0.5f - 360.f * UIScale, Y - ToggleSize.Y * 0.5f);
 		AddButton(FBox2D(P, P + ToggleSize), S.bAutoFire ? TEXT("ON") : TEXT("OFF"), EMenuButton::AutoFireToggle, 0, S.bAutoFire);
@@ -1719,7 +1764,7 @@ void AFPSHUD::DrawSettings()
 	}
 	{
 		// Grass quality: HIGH (full) / MEDIUM / LOW / OFF (no grass) — applies live.
-		const float Y = H * 0.515f;
+		const float Y = H * 0.56f;
 		Text(TEXT("GRASS"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
 		const EGrassQuality Order[] = { EGrassQuality::High, EGrassQuality::Medium, EGrassQuality::Low, EGrassQuality::Off };
 		const float Gap = 14.f * UIScale;
@@ -1754,15 +1799,16 @@ void AFPSHUD::DrawSettings()
 				AddButton(FBox2D(P, P + FVector2D(BtnW, BtnH)), FGameSettings::GraphicsLabel(Q), Which, int32(Q), Current == Q, true, 1.35f);
 			}
 		};
-		QualityRow(H * 0.605f, TEXT("ENEMIES"), EMenuButton::EnemyQuality, S.Enemies);
-		QualityRow(H * 0.695f, TEXT("TREES"), EMenuButton::TreeQuality, S.Trees);
+		QualityRow(H * 0.645f, TEXT("ENEMIES"), EMenuButton::EnemyQuality, S.Enemies);
+		QualityRow(H * 0.73f, TEXT("TREES"), EMenuButton::TreeQuality, S.Trees);
 	}
 
-	const FVector2D Size(620.f * UIScale, 96.f * UIScale);
-	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.80f);
+	const FVector2D Size(620.f * UIScale, 90.f * UIScale);
+	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.805f);
 	const FBox2D BackRect(Pos, Pos + Size);
 	AddButton(BackRect, TEXT("BACK"), EMenuButton::Back, 0, true);
 	NewGameRect = BackRect;
+	DrawNotice(H * 0.945f);
 }
 
 bool AFPSHUD::DragSlider(const FVector2D& ScreenPos)
@@ -1779,8 +1825,8 @@ bool AFPSHUD::DragSlider(const FVector2D& ScreenPos)
 		{
 			continue;
 		}
-		// Generous grab area: the whole row height round the thin track, and a bit past the ends.
-		const FBox2D Grab(T.Min - FVector2D(40.f, 60.f) * UIScale, T.Max + FVector2D(40.f, 60.f) * UIScale);
+		// Generous grab area round the thin track without overlapping neighboring rows.
+		const FBox2D Grab(T.Min - FVector2D(40.f, 46.f) * UIScale, T.Max + FVector2D(40.f, 46.f) * UIScale);
 		if (!Grab.IsInsideOrOn(ScreenPos))
 		{
 			continue;
@@ -2043,8 +2089,10 @@ void AFPSHUD::DrawTestSetup()
 	const float X0 = W * 0.5f - 880.f * S;
 	const float ColGap = 50.f * S;
 	const float ColW = (1760.f * S - ColGap) * 0.5f;
-	const float RowH = 104.f * S;
-	const float RowGap = 18.f * S;
+	// Two columns of 6 rows (12 enemy kinds); rows as tall as a tap target.
+	constexpr int32 RowsPerCol = (TestRules::NumOptions + 1) / 2;
+	const float RowH = 96.f * S;
+	const float RowGap = 8.f * S;
 	const float BtnW = 96.f * S;
 	const float NumW = 116.f * S;
 	const float BtnGap = 6.f * S;
@@ -2052,10 +2100,10 @@ void AFPSHUD::DrawTestSetup()
 
 	for (int32 i = 0; i < TestRules::NumOptions; ++i)
 	{
-		const int32 Col = i / 4;
-		const int32 Row = i % 4;
+		const int32 Col = i / RowsPerCol;
+		const int32 Row = i % RowsPerCol;
 		const float CX = X0 + Col * (ColW + ColGap);
-		const float Y = H * 0.175f + Row * (RowH + RowGap);
+		const float Y = H * 0.16f + Row * (RowH + RowGap);
 		const int32 Count = TestConfig.Get(i);
 
 		FCanvasTileItem RowBg(FVector2D(CX, Y), FVector2D(ColW, RowH),

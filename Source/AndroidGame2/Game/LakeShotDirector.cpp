@@ -12,8 +12,12 @@
 #include "Camera/CameraComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Components/CapsuleComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Enemy/EnemyCreature.h"
 #include "Enemy/SnakeEnemy.h"
+#include "Enemy/SlimeEnemy.h"
+#include "Enemy/MosquitoEnemy.h"
+#include "Enemy/TreeEnemy.h"
 #include "EngineUtils.h"
 #include "Game/LakeGameMode.h"
 #include "Player/Explosives.h"
@@ -379,6 +383,12 @@ void ALakeShotDirector::Setup()
 		D2.Extra = 8;
 		D2.Delay = 3.4f;
 		Shots.Add(D2);
+		FShot Br{ TEXT("10k_brute"), Look(Feet + Front * 480.f + Side * 120.f + FVector(0, 0, 180.f), Feet + FVector(0, 0, 140.f)) };
+		Br.Extra = 11;
+		Shots.Add(Br);
+		FShot Ru{ TEXT("10l_runner"), Look(Feet + Front * 300.f + Side * 90.f + FVector(0, 0, 120.f), Feet + FVector(0, 0, 75.f)) };
+		Ru.Extra = 12;
+		Shots.Add(Ru);
 		FShot F{ TEXT("10e_flyer"), Look(Feet + Front * 550.f + Side * 200.f + FVector(0, 0, 350.f), Feet + FVector(0, 0, 590.f)) };
 		F.Extra = 2;
 		Shots.Add(F);
@@ -391,6 +401,20 @@ void ALakeShotDirector::Setup()
 		FShot Sh{ TEXT("10h_snake_head"), Look(Feet + Front * 170.f - Side * 90.f + FVector(0, 0, 70.f), Feet + FVector(0, 0, 25.f)) };
 		Sh.Extra = 3;
 		Shots.Add(Sh);
+		// The user's Meshy enemies (Dec 2026).
+		const struct { const TCHAR* Name; int32 Extra; FVector Eye; FVector At; } Meshy[] = {
+			{ TEXT("10p_slime"), 13, Front * 380.f + Side * 120.f + FVector(0, 0, 170.f), FVector(0, 0, 50.f) },
+			{ TEXT("10q_anaconda"), 14, Front * 1300.f + Side * 800.f + FVector(0, 0, 900.f), Side * 800.f },
+			{ TEXT("10q2_anaconda_head"), 14, Front * 300.f - Side * 150.f + FVector(0, 0, 160.f), FVector(0, 0, 40.f) },
+			{ TEXT("10r_mosquito"), 15, Front * 380.f + Side * 150.f + FVector(0, 0, 260.f), FVector(0, 0, 300.f) },
+			{ TEXT("10s_twisted_tree"), 16, Front * 850.f + Side * 200.f + FVector(0, 0, 260.f), FVector(0, 0, 230.f) },
+		};
+		for (const auto& M : Meshy)
+		{
+			FShot X{ M.Name, Look(Feet + M.Eye, Feet + M.At) };
+			X.Extra = M.Extra;
+			Shots.Add(X);
+		}
 	}
 	FShot Menu{ TEXT("11_menu"), Spawn };
 	Menu.HudMode = 1;
@@ -456,6 +480,7 @@ void ALakeShotDirector::Setup()
 	if (Model)
 	{
 		Model->SetActorTickEnabled(true);
+		Model->HoldActionForShots(0, 0.f); // stays on its spot (it used to walk off towards the ally's showcase spot)
 		Model->SetActorHiddenInGame(true);
 	}
 	for (const EEnemyKind K : { EEnemyKind::Archer, EEnemyKind::Giant, EEnemyKind::Flyer })
@@ -547,6 +572,54 @@ void ALakeShotDirector::Setup()
 			C->SetActorHiddenInGame(true);
 		}
 		Extras.Add(C);
+	}
+	// Extras 11-12: a brute and a runner (the same model as the spear creature, sized and tinted).
+	for (const EEnemyVariant V : { EEnemyVariant::Brute, EEnemyVariant::Runner })
+	{
+		AEnemyCreature* C = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Front.Rotation(), Feet), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (C)
+		{
+			C->SetKind(EEnemyKind::Spear);
+			C->SetVariant(V);
+			C->FinishSpawning(FTransform(Front.Rotation(), Feet + FVector(0, 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f)));
+			C->HoldActionForShots(0, 0.f);
+			C->SetActorHiddenInGame(true);
+		}
+		Extras.Add(C);
+	}
+	// Extras 13-16: the user's Meshy enemies of Dec 2026 (slime, anaconda, mosquito, twisted tree).
+	{
+		auto Finish = [&](AEnemyBase* E, const FRotator& Facing, float Up)
+		{
+			if (E)
+			{
+				E->FinishSpawning(FTransform(Facing, Feet + FVector(0, 0, E->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + Up)));
+				E->SetActorHiddenInGame(true);
+				E->GetCharacterMovement()->DisableMovement(); // posing on the spot (they still animate)
+			}
+			Extras.Add(E);
+		};
+		const ESpawnActorCollisionHandlingMethod Always = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		ASlimeEnemy* Slime = GetWorld()->SpawnActorDeferred<ASlimeEnemy>(ASlimeEnemy::StaticClass(), FTransform(Front.Rotation(), Feet), nullptr, nullptr, Always);
+		Finish(Slime, Front.Rotation(), 2.f);
+		ASnakeEnemy* Anaconda = GetWorld()->SpawnActorDeferred<ASnakeEnemy>(ASnakeEnemy::StaticClass(), FTransform((-Side).Rotation(), Feet), nullptr, nullptr, Always);
+		if (Anaconda)
+		{
+			Anaconda->MakeAnaconda();
+		}
+		Finish(Anaconda, (-Side).Rotation(), 2.f);
+		AMosquitoEnemy* Mosquito = GetWorld()->SpawnActorDeferred<AMosquitoEnemy>(AMosquitoEnemy::StaticClass(), FTransform(Front.Rotation(), Feet), nullptr, nullptr, Always);
+		if (Mosquito)
+		{
+			Mosquito->SetFlyHeight(2.5f);
+		}
+		Finish(Mosquito, Front.Rotation(), 250.f);
+		ATreeEnemy* Tree = GetWorld()->SpawnActorDeferred<ATreeEnemy>(ATreeEnemy::StaticClass(), FTransform(Front.Rotation(), Feet), nullptr, nullptr, Always);
+		if (Tree)
+		{
+			Tree->MakeSentinel();
+		}
+		Finish(Tree, Front.Rotation(), 2.f);
 	}
 	// Several of them share the spot (hidden ones still collide): they must not stand on each other's heads.
 	for (AActor* E : Extras)
