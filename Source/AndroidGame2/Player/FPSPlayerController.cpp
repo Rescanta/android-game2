@@ -358,7 +358,10 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		GM->StartNewGame();
 		break;
 	case EMenuButton::SurvivalMaps:
-		HUD->SetScreen(EMenuScreen::SurvivalMaps);
+		if (GM->IsSurvivalUnlocked()) // (locked buttons aren't tappable; guarded here too)
+		{
+			HUD->SetScreen(EMenuScreen::SurvivalMaps);
+		}
 		break;
 	case EMenuButton::Multi:
 		HUD->SetScreen(EMenuScreen::Multi);
@@ -387,7 +390,10 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		}
 		break;
 	case EMenuButton::CastleSurvival:
-		GM->StartCastleSurvival();
+		if (GM->IsCastleUnlocked())
+		{
+			GM->StartCastleSurvival();
+		}
 		break;
 	case EMenuButton::TestMode:
 		if (GM->IsTest())

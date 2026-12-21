@@ -150,7 +150,43 @@ void ALakeGameMode::BeginPlay()
 		Survival2Best = Saves->BestSurvival2Kills;
 		CastleBestKills = Saves->BestCastleKills;
 		CastleBestWave = Saves->BestCastleWave;
+		LakeLevelsBeaten = Saves->BestLakeLevelBeaten >= 0 ? Saves->BestLakeLevelBeaten
+			: UnlockRules::LakeLevelsFromOldRecord(Saves->BestScoreLevel);
+		CastleDaysBeaten = Saves->BestCastleDayBeaten >= 0 ? Saves->BestCastleDayBeaten
+			: UnlockRules::CastleDaysFromOldRecord(Saves->BestCastleWave > 0 ? CastleSurvivalRules::DayOfWave(Saves->BestCastleWave) : 0);
 	}
+}
+
+void ALakeGameMode::OfferLakeLevelBeaten(int32 Level)
+{
+	if (Level <= LakeLevelsBeaten)
+	{
+		return;
+	}
+	LakeLevelsBeaten = Level;
+	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
+	{
+		Saves->BestLakeLevelBeaten = LakeLevelsBeaten;
+		Saves->BestCastleDayBeaten = CastleDaysBeaten;
+		Saves->Write();
+	}
+	UE_LOG(LogLakeGame, Log, TEXT("Unlock chain: Lake level %d beaten (castle %s)"), Level, IsCastleUnlocked() ? TEXT("unlocked") : TEXT("locked"));
+}
+
+void ALakeGameMode::OfferCastleDayBeaten(int32 Day)
+{
+	if (Day <= CastleDaysBeaten)
+	{
+		return;
+	}
+	CastleDaysBeaten = Day;
+	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
+	{
+		Saves->BestLakeLevelBeaten = LakeLevelsBeaten;
+		Saves->BestCastleDayBeaten = CastleDaysBeaten;
+		Saves->Write();
+	}
+	UE_LOG(LogLakeGame, Log, TEXT("Unlock chain: castle day %d beaten (survival %s)"), Day, IsSurvivalUnlocked() ? TEXT("unlocked") : TEXT("locked"));
 }
 
 void ALakeGameMode::SetPaused(bool bPause)
@@ -817,6 +853,10 @@ void ALakeGameMode::EndDay()
 	if (bCastle)
 	{
 		OfferCastleRecords();
+	}
+	if (!bSurvival && !bSurvival2 && !bCastle && !bTest && !bMulti)
+	{
+		OfferLakeLevelBeaten(DayClock.Day);
 	}
 	RecordScore();
 	UGameplayStatics::SetGamePaused(this, true);
@@ -2033,6 +2073,7 @@ void ALakeGameMode::StartCastleDay(int32 Day)
 void ALakeGameMode::EndCastleDay()
 {
 	OfferCastleRecords();
+	OfferCastleDayBeaten(CastleDay);
 	AllKilledTime = -1.f;
 	if (CastleSurvivalRules::IsLastDay(CastleDay))
 	{

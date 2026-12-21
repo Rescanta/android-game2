@@ -11,6 +11,7 @@
 #include "Game/Rewards.h"
 #include "Game/SurvivalRules.h"
 #include "Game/TestRules.h"
+#include "Game/UnlockRules.h"
 #include "Audio/MusicRules.h"
 #include "LakeGameMode.generated.h"
 
@@ -109,6 +110,11 @@ public:
 	Shop::EResult BuyHeal();
 	int32 GetCastleBestKills() const { return CastleBestKills; }
 	int32 GetCastleBestWave() const { return CastleBestWave; }
+	/** Unlock chain (UnlockRules): Lake levels / castle days ever beaten, and what that opens in the main menu. */
+	int32 GetLakeLevelsBeaten() const { return LakeLevelsBeaten; }
+	int32 GetCastleDaysBeaten() const { return CastleDaysBeaten; }
+	bool IsCastleUnlocked() const { return UnlockRules::IsCastleUnlocked(LakeLevelsBeaten); }
+	bool IsSurvivalUnlocked() const { return UnlockRules::IsSurvivalUnlocked(CastleDaysBeaten); }
 	bool IsNewCastleKillsRecord() const { return bNewCastleKillsRecord; }
 	bool IsNewCastleWaveRecord() const { return bNewCastleWaveRecord; }
 	/** Screenshot tool: jump straight into Castle Survival Wave N (skips the 45 s prep timer). */
@@ -283,6 +289,11 @@ private:
 	int32 CastleWave = 0;
 	int32 CastleBestKills = 0;
 	int32 CastleBestWave = 0;
+	int32 LakeLevelsBeaten = 0;
+	int32 CastleDaysBeaten = 0;
+	/** Saves the unlock-chain progress when Level (Lake) / Day (castle) beats the best so far. */
+	void OfferLakeLevelBeaten(int32 Level);
+	void OfferCastleDayBeaten(int32 Day);
 	bool bNewCastleKillsRecord = false;
 	bool bNewCastleWaveRecord = false;
 	float CastlePrepElapsed = 0.f;

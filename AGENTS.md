@@ -109,6 +109,11 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   model (`T_SpearSprite`, Blender `tools/art/creature_sprite.py`, `AEnemyCreature::UpdateFlat`). Headshots x2.5 (`Rewards::HeadshotMultiplier`; a kill by headshot shows a red "HEADSHOT!" over the "+100 €"). Walking about (before it has seen the player, 340 cm/s) it plays the model's WALK clip, the run clip only when running (`CreatureAnimRules`: the run played at half speed looked like slow motion). No dark outlines any more (user removed them; `AEnemyBase::bDrawOutlines`, the `M_Outline` code stays); its skin/clothes glow (`CREATURE_GLOW`) and the face picture is shown punchier and self-lit, so colours stay bright whatever the lighting. The face IS the user's picture
   (`SourceArt/Reference/creature_face.jpg`, cut out by `gen_art.py` -> `T_Face`, warped copy `T_FaceSurprised`) on a
   curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (can't swim).
+- **UNLOCK CHAIN** (`Game/UnlockRules.h` + `Tests/UnlockTests.cpp`): DEFEND CASTLE opens once 4 Lake days have been
+  beaten, SURVIVAL (FOG / RUINS) once 3 Defend Castle days have been beaten; until then the main-menu button is greyed
+  out with "beat Lake day 4 (n/4)" / "beat castle day 3 (n/3)" under its name. Progress = `BestLakeLevelBeaten` /
+  `BestCastleDayBeaten` in "LakeSaves" (-1 in older saves: filled once from the highscore level / best castle wave
+  minus one). MULTIPLAYER and TEST stay open.
 - **Menu**: NEW GAME -> the START SHOP (world paused, 5000 € (`Shop::StartingEuros`), only the KNIFE; its back button
   says START) -> the level BRIEFING -> the map. Death -> menu.
 - **Levels = waves** (shown on screen as "DAY N" everywhere: HUD, briefing, end screen, saves; the code says level and day: `Game/LevelPlan.h` plain C++ + tests, `FLevelPlan`,

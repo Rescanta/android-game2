@@ -5,6 +5,7 @@
 #include "Game/SurvivalRules.h"
 #include "Game/CastleSurvivalRules.h"
 #include "Game/SurvivalMaps.h"
+#include "Game/UnlockRules.h"
 #include "Engine/Texture2D.h"
 #include "Enemy/EnemyBase.h"
 #include "Enemy/EnemyCreature.h"
@@ -789,14 +790,15 @@ void AFPSHUD::DrawMenu()
 			Y += Size.Y + Gap;
 		}
 	};
-	auto SplitRow = [&](float Y, float Height, EMenuButton LeftBtn, const TCHAR* LeftLabel, EMenuButton RightBtn, const TCHAR* RightLabel, float LeftScale = 1.5f, float RightScale = 1.5f)
+	auto SplitRow = [&](float Y, float Height, EMenuButton LeftBtn, const TCHAR* LeftLabel, EMenuButton RightBtn, const TCHAR* RightLabel, float LeftScale = 1.5f, float RightScale = 1.5f,
+		bool bLeftOn = true, bool bRightOn = true)
 	{
 		const float Gap = 14.f * UIScale;
 		const float HalfW = (620.f * UIScale - Gap) * 0.5f;
 		const float X0 = W * 0.5f - 310.f * UIScale;
 		const float Hpx = Height * UIScale;
-		AddButton(FBox2D(FVector2D(X0, Y), FVector2D(X0 + HalfW, Y + Hpx)), LeftLabel, LeftBtn, 0, false, true, LeftScale);
-		AddButton(FBox2D(FVector2D(X0 + HalfW + Gap, Y), FVector2D(X0 + 620.f * UIScale, Y + Hpx)), RightLabel, RightBtn, 0, false, true, RightScale);
+		AddButton(FBox2D(FVector2D(X0, Y), FVector2D(X0 + HalfW, Y + Hpx)), LeftLabel, LeftBtn, 0, false, bLeftOn, LeftScale);
+		AddButton(FBox2D(FVector2D(X0 + HalfW + Gap, Y), FVector2D(X0 + 620.f * UIScale, Y + Hpx)), RightLabel, RightBtn, 0, false, bRightOn, RightScale);
 	};
 	if (const ALakeGameState* GS = ALakeGameState::Get(GetWorld()); !GM && GS && GS->bMulti)
 	{
@@ -992,7 +994,24 @@ void AFPSHUD::DrawMenu()
 		AddButton(FBox2D(FVector2D(X0 + HalfW + Gap, Top), FVector2D(X0 + Size.X, Top + Size.Y)), TEXT("MULTIPLAYER"), EMenuButton::Multi, 0, false, true, 1.2f);
 		NewGameRect = First;
 		// SURVIVAL opens the map choice (FOG field / RUINS arena), so there is no separate SURVIVAL 2 button.
-		SplitRow(Top + Step, RowH, EMenuButton::SurvivalMaps, TEXT("SURVIVAL"), EMenuButton::CastleSurvival, TEXT("DEFEND CASTLE"), 1.5f, 1.1f);
+		// Unlock chain (UnlockRules): 4 Lake days open DEFEND CASTLE, 3 castle days open SURVIVAL; a locked one is
+		// greyed out (not tappable) with what is still needed written small near its bottom edge.
+		const bool bCastleOpen = GM && GM->IsCastleUnlocked();
+		const bool bSurvivalOpen = GM && GM->IsSurvivalUnlocked();
+		SplitRow(Top + Step, RowH, EMenuButton::SurvivalMaps, TEXT("SURVIVAL"), EMenuButton::CastleSurvival, TEXT("DEFEND CASTLE"), 1.5f, 1.1f,
+			bSurvivalOpen, bCastleOpen);
+		{
+			const float HintY = Top + Step + RowH * UIScale * 0.84f;
+			const FLinearColor HintColor(1.f, 0.75f, 0.3f, 1.f);
+			if (!bSurvivalOpen)
+			{
+				Text(UnlockRules::SurvivalHint(GM ? GM->GetCastleDaysBeaten() : 0), FVector2D(X0 + HalfW * 0.5f, HintY), 0.55f, HintColor);
+			}
+			if (!bCastleOpen)
+			{
+				Text(UnlockRules::CastleHint(GM ? GM->GetLakeLevelsBeaten() : 0), FVector2D(X0 + HalfW * 1.5f + Gap, HintY), 0.55f, HintColor);
+			}
+		}
 		SplitRow(Top + 2.f * Step, RowH, EMenuButton::TestMode, TEXT("TEST"), EMenuButton::Load, TEXT("LOAD"));
 		SplitRow(Top + 3.f * Step, RowH, EMenuButton::Info, TEXT("INFO"), EMenuButton::Settings, TEXT("SETTINGS"));
 		const FBox2D QuitRect(FVector2D(X0, Top + 4.f * Step), FVector2D(X0 + Size.X, Top + 4.f * Step + Size.Y));

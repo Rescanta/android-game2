@@ -63,6 +63,10 @@ public:
 	/** The highscore (FHighscore): best score (euros earned) and the level it reached. */
 	UPROPERTY() int32 BestScore = 0;
 	UPROPERTY() int32 BestScoreLevel = 0;
+	/** Unlock chain (UnlockRules): highest Lake level and Defend Castle day ever beaten. -1 = a save from before
+	 *  the chain (filled from the old records once, UnlockRules::*FromOldRecord). */
+	UPROPERTY() int32 BestLakeLevelBeaten = -1;
+	UPROPERTY() int32 BestCastleDayBeaten = -1;
 
 	static constexpr int32 MaxEntries = 12;
 	static const TCHAR* SlotName() { return TEXT("LakeSaves"); }
