@@ -238,8 +238,21 @@ void ALakeShotDirector::Setup()
 	const FTransform Spawn = Lake->GetPlayerSpawnTransform();
 	Shots.Add({ TEXT("01_yard_view"), FTransform(Spawn.Rotator(), Spawn.GetLocation() + FVector(0, 0, 60)) });
 	Shots.Add({ TEXT("02_yard_props"), Look(W(Yard.ToWorld(-2.f, 3.f), 1.7f), W(Yard.ToWorld(-9.f, 9.f), 0.8f)) });
-	Shots.Add({ TEXT("03_house"), Look(W(Yard.ToWorld(H.X + 9.f, H.Y - 16.f), 2.f), W(Yard.ToWorld(H.X, H.Y + 3.f), 4.f)) });
-	Shots.Add({ TEXT("04_house_inside"), Look(W(Yard.ToWorld(H.X - 1.f, H.Y + 1.2f), 1.9f), W(Yard.ToWorld(H.X + 3.5f, H.Y + 6.f), 2.f)) });
+	FShot HouseShot{ TEXT("03_house"), Look(W(Yard.ToWorld(H.X + 9.f, H.Y - 16.f), 2.2f), W(Yard.ToWorld(H.X, H.Y + 2.5f), 4.2f)) };
+	HouseShot.HouseRuined = 0;
+	Shots.Add(HouseShot);
+	FShot HouseFront{ TEXT("03a_house_front"), Look(W(Yard.ToWorld(H.X - 3.5f, H.Y - 16.5f), 2.2f), W(Yard.ToWorld(H.X, H.Y + 1.5f), 4.2f)) };
+	HouseFront.HouseRuined = 0;
+	Shots.Add(HouseFront);
+	FShot HouseInside{ TEXT("04_house_inside"), Look(W(Yard.ToWorld(H.X - 1.f, H.Y + 1.2f), 2.0f), W(Yard.ToWorld(H.X + 3.5f, H.Y + 6.f), 2.0f)) };
+	HouseInside.HouseRuined = 0;
+	Shots.Add(HouseInside);
+	FShot HouseRuins{ TEXT("04b_house_ruins"), Look(W(Yard.ToWorld(H.X + 9.f, H.Y - 16.f), 2.2f), W(Yard.ToWorld(H.X, H.Y + 2.5f), 2.8f)) };
+	HouseRuins.HouseRuined = 1;
+	Shots.Add(HouseRuins);
+	FShot HouseRuinsFront{ TEXT("04c_house_ruins_front"), Look(W(Yard.ToWorld(H.X - 4.5f, H.Y - 15.f), 2.2f), W(Yard.ToWorld(H.X, H.Y + 2.5f), 2.6f)) };
+	HouseRuinsFront.HouseRuined = 1;
+	Shots.Add(HouseRuinsFront);
 	{
 		// The hut on chicken legs (World/ChickenHutRules.h): hut frame metres, +Y = its front (towards the lake).
 		const FLakeTerrain::FFrame F = T.HutFrame();
@@ -665,6 +678,13 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		for (TActorIterator<AChickenHut> It(GetWorld()); It; ++It)
 		{
 			It->ShowAt(Shot.HutSeconds);
+		}
+	}
+	if (Shot.HouseRuined >= 0)
+	{
+		if (ALakeWorld* LakeW = ALakeWorld::Find(GetWorld()))
+		{
+			LakeW->SetHouseRuined(Shot.HouseRuined != 0);
 		}
 	}
 	if (Shot.HudMode == 2)

@@ -615,6 +615,7 @@ void ALakeWorld::LoadAssets()
 
 void ALakeWorld::ClearGenerated()
 {
+	ClearHouse();
 	for (UActorComponent* Comp : Generated)
 	{
 		if (IsValid(Comp))
@@ -629,6 +630,7 @@ void ALakeWorld::ClearGenerated()
 	CastleGateParts.Reset();
 	bCastleGateBroken = false;
 	FountainJets = nullptr;
+	HouseShadowCasterIndex = INDEX_NONE;
 }
 
 void ALakeWorld::Build()
@@ -1633,7 +1635,9 @@ bool ALakeWorld::IsGrassSpot(const FVector2D& P) const
 	const FLakeTerrain::FFrame Yard = Terrain.YardFrame();
 	const FVector2D House = FLakeTerrain::HouseLocal();
 	const FVector2D L = Yard.ToLocal(P);
-	return !(FMath::Abs(L.X - House.X) < FLakeTerrain::HouseWidth * 0.5f + 0.6f && L.Y > House.Y - 0.6f && L.Y < House.Y + FLakeTerrain::HouseDepth + 0.6f);
+	const bool bInHouseBody = FMath::Abs(L.X - House.X) < FLakeTerrain::HouseWidth * 0.5f + 0.6f && L.Y > House.Y - 0.6f && L.Y < House.Y + FLakeTerrain::HouseDepth + 0.6f;
+	const bool bInFrontPorch = FMath::Abs(L.X - House.X) < 3.0f && L.Y > House.Y - 3.6f && L.Y <= House.Y;
+	return !(bInHouseBody || bInFrontPorch);
 }
 
 void ALakeWorld::GenerateGrassCell(const FIntPoint& Cell, const FGrassPatchSpec& Spec, int32 Variants, uint32 Salt, TArray<FGrassCandidate>& Out) const

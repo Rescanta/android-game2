@@ -43,6 +43,7 @@ private:
 		int32 MenuScreen = 0;
 		float HutSeconds = -1.f; // >= 0: the hut on chicken legs is shown frozen this far into its walk (AChickenHut::ShowAt)
 		int32 Special = 0;     // playing: 1 = get hit by two creatures (damage arrows), 2 = skip to the last 2 minutes; 5 = Defend Castle gate giant (camera)
+		int32 HouseRuined = -1; // -1 = unchanged, 0 = intact 2-storey brick house, 1 = day-3+ giant-destroyed ruins
 	};
 	void Setup();
 	void ApplyShot(const FShot& Shot);

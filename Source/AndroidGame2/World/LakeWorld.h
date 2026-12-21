@@ -160,6 +160,11 @@ public:
 	void BreakCastleGate();
 	bool IsCastleGateBroken() const { return bCastleGateBroken; }
 
+	/** Lake map house: intact on days 1-2, smashed into giant-destroyed ruins from day 3 onward. */
+	static bool IsHouseRuinedOnDay(int32 Day) { return Day >= 3; }
+	void SetHouseRuined(bool bRuined);
+	bool IsHouseRuined() const { return bHouseRuined; }
+
 	/** Around-the-lake resolution of the fog sheets round the map (columns). */
 	UPROPERTY(EditAnywhere, Category = "Lake", meta = (ClampMin = "64"))
 	int32 ForestColumns = 960;
@@ -180,6 +185,13 @@ private:
 	void BuildShoreStones();
 	void BuildYard();
 	void BuildHouse();
+	void BuildHouseIntact();
+	void BuildHouseRuins();
+	void ClearHouse();
+	/** Box/cylinder helpers that batch into the house's own ISM map so the house can swap intact <-> ruins cleanly. */
+	void AddHouseBox(UMaterialInterface* Material, const FVector& Center, const FVector& Size, const FQuat& Rotation = FQuat::Identity);
+	void AddHouseCylinder(UMaterialInterface* Material, const FVector& A, const FVector& B, float Radius);
+	UInstancedStaticMeshComponent* GetHouseBatch(UStaticMesh* Mesh, UMaterialInterface* Material, bool bCollide = true);
 	/** The hut on chicken legs (AChickenHut, World/ChickenHutRules.h), spawned in game worlds only. */
 	void BuildChickenHut();
 	void BuildPier();
@@ -236,6 +248,16 @@ private:
 
 	UPROPERTY(Transient)
 	TMap<FString, TObjectPtr<UInstancedStaticMeshComponent>> Batches;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UActorComponent>> HouseComponents;
+
+	UPROPERTY(Transient)
+	TMap<FString, TObjectPtr<UInstancedStaticMeshComponent>> HouseBatches;
+
+	bool bHouseBuilt = false;
+	bool bHouseRuined = false;
+	int32 HouseShadowCasterIndex = INDEX_NONE;
 
 	// Assets (resolved by path at build time; see LoadAssets).
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CubeMesh;

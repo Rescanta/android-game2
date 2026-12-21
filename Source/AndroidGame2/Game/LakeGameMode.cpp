@@ -645,6 +645,10 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	LakeSnakeClock = SpawnRules::FLakeSnakeClock();
 	SpawnFighter(Day);
 	SetGunner(LevelPlans::GunnerHelps(Day));
+	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+	{
+		Lake->SetHouseRuined(ALakeWorld::IsHouseRuinedOnDay(Day));
+	}
 	UpdateSun();
 	// The forest snake that was always there at the start (not part of the waves).
 	for (int32 i = 0; i < SpawnRules::Spec(EEnemyKind::Snake).Initial; ++i)
