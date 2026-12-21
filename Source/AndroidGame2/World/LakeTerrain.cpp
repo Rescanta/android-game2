@@ -425,3 +425,18 @@ FLakeTerrain FLakeTerrain::MakeRuins()
 	T.HalfX = T.HalfY = RuinsLayout::WorldHalfM;
 	return T;
 }
+
+bool FLakeTerrain::IsOnPier(const FVector2D& MetresXY) const
+{
+	if (bArena || bPlainArena || bCastle || bRuins)
+	{
+		return false;
+	}
+	const FVector2D Shore = ShorePoint(YardAngle + PierAngleOffset);
+	const FVector2D In = InlandNormal(Shore.X, Shore.Y);
+	const FVector2D Along(In.Y, -In.X);
+	const FVector2D Delta = MetresXY - Shore;
+	const float DistAlongPier = PierInlandMetres - FVector2D::DotProduct(Delta, In);
+	const float Lateral = FMath::Abs(FVector2D::DotProduct(Delta, Along));
+	return DistAlongPier >= 0.5f && DistAlongPier <= PierLengthMetres + 0.3f && Lateral <= PierHalfWidthMetres;
+}

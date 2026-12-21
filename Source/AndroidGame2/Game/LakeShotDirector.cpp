@@ -244,15 +244,6 @@ void ALakeShotDirector::Setup()
 	FShot HouseFront{ TEXT("03a_house_front"), Look(W(Yard.ToWorld(H.X - 3.5f, H.Y - 16.5f), 2.2f), W(Yard.ToWorld(H.X, H.Y + 1.5f), 4.2f)) };
 	HouseFront.HouseRuined = 0;
 	Shots.Add(HouseFront);
-	FShot HouseInside{ TEXT("04_house_inside"), Look(W(Yard.ToWorld(H.X - 1.f, H.Y + 1.2f), 2.0f), W(Yard.ToWorld(H.X + 3.5f, H.Y + 6.f), 2.0f)) };
-	HouseInside.HouseRuined = 0;
-	Shots.Add(HouseInside);
-	FShot HouseRuins{ TEXT("04b_house_ruins"), Look(W(Yard.ToWorld(H.X + 9.f, H.Y - 16.f), 2.2f), W(Yard.ToWorld(H.X, H.Y + 2.5f), 2.8f)) };
-	HouseRuins.HouseRuined = 1;
-	Shots.Add(HouseRuins);
-	FShot HouseRuinsFront{ TEXT("04c_house_ruins_front"), Look(W(Yard.ToWorld(H.X - 4.5f, H.Y - 15.f), 2.2f), W(Yard.ToWorld(H.X, H.Y + 2.5f), 2.6f)) };
-	HouseRuinsFront.HouseRuined = 1;
-	Shots.Add(HouseRuinsFront);
 	{
 		// The hut on chicken legs (World/ChickenHutRules.h): hut frame metres, +Y = its front (towards the lake).
 		const FLakeTerrain::FFrame F = T.HutFrame();

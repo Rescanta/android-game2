@@ -582,12 +582,17 @@ void ALakeWorld::BuildHouseIntact()
 	Box(MatWhitePaint, -0.64f, -0.58f, -0.06f, 0.03f, F0 + 2.60f, F0 + 2.96f);
 	Box(MatWhitePaint, 0.58f, 0.64f, -0.06f, 0.03f, F0 + 2.60f, F0 + 2.96f);
 	Box(MatWhitePaint, -0.02f, 0.02f, -0.05f, 0.02f, F0 + 2.60f, F0 + 2.94f);
-	// Open timber front door swung wide open against the interior west wall (completely clear of the doorway).
-	const FQuat DoorRot(FVector::UpVector, FMath::DegreesToRadians(-14.f));
-	RotBox(DarkWood, FVector(-1.14f, T + 0.18f, F0 + 1.14f), FVector(1.06f, 0.06f, 2.26f), DoorRot);
-	RotBox(Brass, FVector(-1.52f, T + 0.30f, F0 + 1.02f), FVector(0.06f, 0.11f, 0.06f), DoorRot);
+	// Solid, permanently closed dark-timber paneled front door (cannot be opened or walked through).
+	Box(DarkWood, -0.62f, 0.62f, 0.06f, 0.24f, F0, F0 + 2.32f);
+	// Decorative raised door panels + central stile + brass handle & door knocker on the exterior face.
+	Box(MatWood, -0.48f, -0.06f, 0.03f, 0.07f, F0 + 1.24f, F0 + 2.12f);
+	Box(MatWood, 0.06f, 0.48f, 0.03f, 0.07f, F0 + 1.24f, F0 + 2.12f);
+	Box(MatWood, -0.48f, -0.06f, 0.03f, 0.07f, F0 + 0.24f, F0 + 1.06f);
+	Box(MatWood, 0.06f, 0.48f, 0.03f, 0.07f, F0 + 0.24f, F0 + 1.06f);
+	Box(Brass, 0.44f, 0.52f, 0.00f, 0.07f, F0 + 0.96f, F0 + 1.14f); // brass handle
+	Box(Brass, -0.06f, 0.06f, 0.00f, 0.07f, F0 + 1.56f, F0 + 1.70f); // brass knocker
 
-	// 2nd-floor Balcony French doorway surround + open glass-paned French doors swung inward.
+	// 2nd-floor Balcony French doorway surround + permanently closed glass-paned double French doors.
 	Box(StoneTrim, -0.88f, -0.72f, -0.06f, 0.04f, F1, F1 + 2.42f);
 	Box(StoneTrim, 0.72f, 0.88f, -0.06f, 0.04f, F1, F1 + 2.42f);
 	Box(StoneTrim, -0.94f, 0.94f, -0.09f, 0.04f, F1 + 2.38f, F1 + 2.54f);
@@ -595,12 +600,14 @@ void ALakeWorld::BuildHouseIntact()
 	Box(MatWhitePaint, -0.72f, -0.65f, 0.02f, T, F1, F1 + 2.34f);
 	Box(MatWhitePaint, 0.65f, 0.72f, 0.02f, T, F1, F1 + 2.34f);
 	Box(MatWhitePaint, -0.72f, 0.72f, 0.02f, T, F1 + 2.27f, F1 + 2.34f);
-	for (float Side : { -1.f, 1.f })
-	{
-		const float FX = Side * 0.74f;
-		Box(MatWhitePaint, FX - 0.03f, FX + 0.03f, T + 0.04f, T + 0.66f, F1 + 0.02f, F1 + 2.24f);
-		Box(WindowGlass, FX - 0.035f, FX + 0.035f, T + 0.12f, T + 0.58f, F1 + 0.55f, F1 + 2.12f);
-	}
+	// Closed solid double French doors (white frame, kickplate, muntins, reflective glass, brass handles).
+	Box(WindowGlass, -0.66f, 0.66f, 0.11f, 0.19f, F1 + 0.50f, F1 + 2.26f);
+	Box(MatWhitePaint, -0.66f, 0.66f, 0.08f, 0.22f, F1, F1 + 0.52f);         // bottom kickplate
+	Box(MatWhitePaint, -0.04f, 0.04f, 0.08f, 0.22f, F1, F1 + 2.28f);         // center meeting stile
+	Box(MatWhitePaint, -0.66f, 0.66f, 0.09f, 0.21f, F1 + 1.06f, F1 + 1.12f); // horizontal muntins
+	Box(MatWhitePaint, -0.66f, 0.66f, 0.09f, 0.21f, F1 + 1.66f, F1 + 1.72f);
+	Box(Brass, -0.12f, -0.06f, 0.04f, 0.10f, F1 + 0.96f, F1 + 1.10f);
+	Box(Brass, 0.06f, 0.12f, 0.04f, 0.10f, F1 + 0.96f, F1 + 1.10f);
 
 	// =========================================================================
 	// 5. PITCHED SLATE GABLE ROOF, CRISP TRIANGULAR GABLES, PORTICO & DORMERS

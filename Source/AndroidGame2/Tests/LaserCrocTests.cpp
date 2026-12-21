@@ -9,6 +9,7 @@
 #include "Player/ShotEffects.h"
 #include "Player/Weapons.h"
 #include "World/Crocodile.h"
+#include "World/LakeTerrain.h"
 
 namespace LaserCrocTestsLocal
 {
@@ -24,6 +25,18 @@ bool FCrocodileTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("35 cm: it strikes"), InReach(true, 35.f));
 	TestTrue(TEXT("swimming (1.35 m): it strikes"), InReach(true, 135.f));
 	TestFalse(TEXT("not over the lake (a puddle, the house): never"), InReach(false, 200.f));
+	TestTrue(TEXT("walking onto the wooden pier: strikes immediately even above water"), InReach(false, -45.f, true));
+	{
+		const FLakeTerrain T;
+		const FVector2D Shore = T.ShorePoint(T.YardAngle + FLakeTerrain::PierAngleOffset);
+		const FVector2D In = T.InlandNormal(Shore.X, Shore.Y);
+		const FVector2D Along(In.Y, -In.X);
+		TestFalse(TEXT("grass inland of the pier: safe"), T.IsOnPier(Shore + In * 4.5f));
+		TestFalse(TEXT("beside the pier: safe"), T.IsOnPier(Shore + Along * 3.f));
+		TestTrue(TEXT("stepping onto the start of the pier: crocodile triggers"), T.IsOnPier(Shore + In * 2.0f));
+		TestTrue(TEXT("middle of the pier over the lake: crocodile triggers"), T.IsOnPier(Shore - In * 6.f));
+		TestTrue(TEXT("far tip of the pier: crocodile triggers"), T.IsOnPier(Shore - In * 14.5f));
+	}
 	// It strikes on the very first frame in reach: no warning, nothing to dodge.
 	FWatch Watch;
 	TestFalse(TEXT("dry: nothing"), Watch.Tick(1.f / 60.f, false));
