@@ -396,8 +396,8 @@ void ALakeShotDirector::Setup()
 		// The user's Meshy enemies (Dec 2026).
 		const struct { const TCHAR* Name; int32 Extra; FVector Eye; FVector At; } Meshy[] = {
 			{ TEXT("10p_slime"), 13, Front * 380.f + Side * 120.f + FVector(0, 0, 170.f), FVector(0, 0, 50.f) },
-			{ TEXT("10q_anaconda"), 14, Front * 650.f + Side * 300.f + FVector(0, 0, 380.f), Side * 300.f },
-			{ TEXT("10q2_anaconda_head"), 14, Front * 200.f - Side * 80.f + FVector(0, 0, 90.f), FVector(0, 0, 20.f) },
+			{ TEXT("10q_anaconda"), 14, Front * 1300.f + Side * 800.f + FVector(0, 0, 900.f), Side * 800.f },
+			{ TEXT("10q2_anaconda_head"), 14, Front * 300.f - Side * 150.f + FVector(0, 0, 160.f), FVector(0, 0, 40.f) },
 			{ TEXT("10r_mosquito"), 15, Front * 380.f + Side * 150.f + FVector(0, 0, 260.f), FVector(0, 0, 300.f) },
 			{ TEXT("10s_twisted_tree"), 16, Front * 850.f + Side * 200.f + FVector(0, 0, 260.f), FVector(0, 0, 230.f) },
 		};
@@ -597,7 +597,7 @@ void ALakeShotDirector::Setup()
 		ASnakeEnemy* Anaconda = GetWorld()->SpawnActorDeferred<ASnakeEnemy>(ASnakeEnemy::StaticClass(), FTransform((-Side).Rotation(), Feet), nullptr, nullptr, Always);
 		if (Anaconda)
 		{
-			Anaconda->MakeAnaconda(7.f);
+			Anaconda->MakeAnaconda();
 		}
 		Finish(Anaconda, (-Side).Rotation(), 2.f);
 		AMosquitoEnemy* Mosquito = GetWorld()->SpawnActorDeferred<AMosquitoEnemy>(AMosquitoEnemy::StaticClass(), FTransform(Front.Rotation(), Feet), nullptr, nullptr, Always);

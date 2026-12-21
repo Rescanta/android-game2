@@ -216,13 +216,13 @@ bool FMeshyEnemyModelsTest::RunTest(const FString& Parameters)
 	}
 
 	// Anaconda: the snake's brain with the model's bones laid along its body.
-	ASnakeEnemy* Anaconda = Spawn<ASnakeEnemy>(W, At, [](ASnakeEnemy* S) { S->MakeAnaconda(6.f); });
+	ASnakeEnemy* Anaconda = Spawn<ASnakeEnemy>(W, At, [](ASnakeEnemy* S) { S->MakeAnaconda(); });
 	if (TestNotNull(TEXT("anaconda spawned"), Anaconda))
 	{
 		TestEqual(TEXT("anaconda kind"), Anaconda->GetKind(), EEnemyKind::Anaconda);
 		TestTrue(TEXT("anaconda wears the model"), Anaconda->UsesModel());
 		TestEqual(TEXT("anaconda bone chain"), Anaconda->NumModelBones(), 24);
-		TestNearlyEqual(TEXT("anaconda 6 m"), Anaconda->GetLengthCm(), 600.f, 1.f);
+		TestNearlyEqual(TEXT("anaconda 16 m"), Anaconda->GetLengthCm(), 1600.f, 1.f);
 		TestTrue(TEXT("anaconda keeps its segment hitboxes"), Anaconda->NumSegments() >= 12);
 		for (int32 i = 0; i < 10; ++i)
 		{
@@ -242,6 +242,15 @@ bool FMeshyEnemyModelsTest::RunTest(const FString& Parameters)
 		{
 			Tree->Tick(0.05f);
 		}
+	}
+
+	// The old primitive walking tree stays its own enemy next to the twisted tree.
+	ATreeEnemy* OldTree = Spawn<ATreeEnemy>(W, At, [](ATreeEnemy*) {});
+	if (TestNotNull(TEXT("walking tree spawned"), OldTree))
+	{
+		TestEqual(TEXT("walking tree kind"), OldTree->GetKind(), EEnemyKind::Tree);
+		TestFalse(TEXT("walking tree keeps its primitive body"), OldTree->UsesModel());
+		TestEqual(TEXT("walking tree health"), OldTree->GetHealth(), ATreeEnemy::MaxHealthValue);
 	}
 	return true;
 }

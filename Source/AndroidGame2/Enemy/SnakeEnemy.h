@@ -35,8 +35,10 @@ public:
 	static float RadiusForLength(float LengthCm) { return 9.f + LengthCm * 0.028f; }
 	static float HealthForLength(float LengthCm) { return 100.f + LengthCm * 0.33f; }
 	int32 NumSegments() const { return Segments.Num(); }
+	/** The golden anaconda's length (m): always this long, much longer than the forest snakes. */
+	static constexpr float AnacondaMetres = 16.f;
 	/** The golden anaconda (EEnemyKind::Anaconda), Metres long. Call before FinishSpawning. */
-	void MakeAnaconda(float Metres);
+	void MakeAnaconda(float Metres = AnacondaMetres);
 	/** Thickest body radius of the anaconda (cm): the model is ~26 cm wide for 4.14 m. */
 	static float AnacondaRadius(float LengthCm) { return LengthCm * 0.032f; }
 	bool UsesModel() const { return Model != nullptr; }

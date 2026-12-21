@@ -62,7 +62,10 @@ void ASnakeEnemy::SetLength(float Metres)
 void ASnakeEnemy::MakeAnaconda(float Metres)
 {
 	Kind = EEnemyKind::Anaconda;
-	SetLength(Metres);
+	// Not held to the forest snakes' 4-9 m: the anaconda is far longer (AnacondaMetres).
+	LengthCm = FMath::Max(Metres, 1.f) * 100.f;
+	Brain.LengthCm = LengthCm;
+	MaxHealth = Health = HealthForLength(LengthCm);
 	Radius = AnacondaRadius(LengthCm);
 	GetCapsuleComponent()->SetCapsuleSize(Radius * 1.1f, Radius * 1.1f, false);
 }

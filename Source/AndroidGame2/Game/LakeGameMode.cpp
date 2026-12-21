@@ -55,7 +55,7 @@ namespace LakeGameModeLocal
 		case EEnemyKind::Anaconda:
 			if (ASnakeEnemy* Snake = World->SpawnActorDeferred<ASnakeEnemy>(ASnakeEnemy::StaticClass(), At, nullptr, nullptr, Handling))
 			{
-				Snake->MakeAnaconda(SpawnRules::RandomSnakeLength(Rng));
+				Snake->MakeAnaconda();
 				return Snake;
 			}
 			return nullptr;
