@@ -31,6 +31,11 @@ SKIP = {"LeftSlash", "RightHandSwordSlash", "ThrustSlash", "BasicJump", "Regular
 # doesn't apply then). Gunner = the machine-gun ally (Mixamo clips from Meshy): the sword slash is his knife stab.
 MODEL = os.path.splitext(os.path.basename(src))[0]
 PER_MODEL = {
+	# Spear creature / brute / runner (Dec 2026): Running for the spear creature and brute, RunFast for the runner.
+	"Swampling": {
+		"rename": {"ShotandFallBackward": "Death"},
+		"keep": {"Run", "RunFast", "Walk", "Death"},
+	},
 	"Gunner": {
 		"rename": {"WalkForwardWhileShooting": "ShootWalk", "WalkBackwardWhileShootinginplace": "ShootBack",
 			"RightHandSwordSlash": "Knife", "SpartanKick": "Kick", "RoundhouseKick": "Kick2", "HighKick": "Kick3"},
@@ -64,6 +69,11 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.fbx(filepath=src)
 scene = bpy.context.scene
 arm = armature_of(scene.objects)
+if arm is None:
+	# A static Meshy model (no skeleton, no clips): rigged from code (meshy_rig.py), posed by the game.
+	sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+	import meshy_rig
+	arm = meshy_rig.rig(MODEL, scene)
 actions = {}
 for action in list(bpy.data.actions):
 	if dropped(clip_name(action)):
@@ -145,7 +155,7 @@ if start > end:
 	start, end = 1, 1
 scene.frame_start, scene.frame_end = int(start), int(end)
 print("[meshy_prep] %s: %d actions (%s), frames %d..%d" % (src, len(bpy.data.actions), ", ".join(sorted(actions)), start, end))
-bpy.ops.export_scene.fbx(filepath=dst, use_selection=False, add_leaf_bones=False, bake_anim=True,
+bpy.ops.export_scene.fbx(filepath=dst, use_selection=False, add_leaf_bones=False, bake_anim=bool(actions),
 	bake_anim_use_all_actions=True, bake_anim_use_nla_strips=False, bake_anim_force_startend_keying=True,
 	bake_anim_step=1.0, bake_anim_simplify_factor=0.0, path_mode="STRIP", embed_textures=False)
 print("[meshy_prep] wrote " + dst)

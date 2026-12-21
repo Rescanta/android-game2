@@ -126,6 +126,10 @@ FString LevelPlans::Name(EEnemyKind Kind, EEnemyVariant Variant, int32 Count)
 	case EEnemyKind::Giant: return bOne ? TEXT("giant") : TEXT("giants");
 	case EEnemyKind::Flyer: return bOne ? TEXT("flying enemy") : TEXT("flying enemies");
 	case EEnemyKind::Tree: return bOne ? TEXT("walking tree") : TEXT("walking trees");
+	case EEnemyKind::Slime: return bOne ? TEXT("slime") : TEXT("slimes");
+	case EEnemyKind::Anaconda: return bOne ? TEXT("anaconda") : TEXT("anacondas");
+	case EEnemyKind::Mosquito: return bOne ? TEXT("giant mosquito") : TEXT("giant mosquitoes");
+	case EEnemyKind::Sentinel: return bOne ? TEXT("twisted tree") : TEXT("twisted trees");
 	default: return bOne ? TEXT("enemy") : TEXT("enemies");
 	}
 }
@@ -133,7 +137,7 @@ FString LevelPlans::Name(EEnemyKind Kind, EEnemyVariant Variant, int32 Count)
 int32 LevelPlans::SevenMinuteCount(EEnemyKind Kind, int32 OldDay)
 {
 	using namespace SpawnRules;
-	if (Kind == EEnemyKind::Snake || Kind == EEnemyKind::Tree || !AppearsOn(Kind, OldDay))
+	if (Kind == EEnemyKind::Snake || Kind == EEnemyKind::Tree || Kind >= EEnemyKind::Slime || !AppearsOn(Kind, OldDay))
 	{
 		return 0;
 	}

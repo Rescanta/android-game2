@@ -2,6 +2,8 @@
 #include "Player/AllySoldier.h"
 #include "Ally/AllyGunner.h"
 #include "Enemy/TreeEnemy.h"
+#include "Enemy/SlimeEnemy.h"
+#include "Enemy/MosquitoEnemy.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -34,6 +36,58 @@
 #include "UI/FPSHUD.h"
 #include "World/CastleLayout.h"
 #include "World/LakeWorld.h"
+
+namespace LakeGameModeLocal
+{
+	/** The user's Meshy enemies of Dec 2026 (slime, anaconda, mosquito, twisted tree), deferred: FinishSpawning is
+	 *  the caller's. Null for the other kinds. */
+	AEnemyBase* SpawnMeshyKind(UWorld* World, EEnemyKind Kind, const FTransform& At, ESpawnActorCollisionHandlingMethod Handling, FRandomStream& Rng)
+	{
+		switch (Kind)
+		{
+		case EEnemyKind::Slime:
+			if (ASlimeEnemy* Slime = World->SpawnActorDeferred<ASlimeEnemy>(ASlimeEnemy::StaticClass(), At, nullptr, nullptr, Handling))
+			{
+				Slime->SetGeneration(0);
+				return Slime;
+			}
+			return nullptr;
+		case EEnemyKind::Anaconda:
+			if (ASnakeEnemy* Snake = World->SpawnActorDeferred<ASnakeEnemy>(ASnakeEnemy::StaticClass(), At, nullptr, nullptr, Handling))
+			{
+				Snake->MakeAnaconda(SpawnRules::RandomSnakeLength(Rng));
+				return Snake;
+			}
+			return nullptr;
+		case EEnemyKind::Mosquito:
+			if (AMosquitoEnemy* Mosquito = World->SpawnActorDeferred<AMosquitoEnemy>(AMosquitoEnemy::StaticClass(), At, nullptr, nullptr, Handling))
+			{
+				Mosquito->SetFlyHeight(Rng.FRandRange(MosquitoRules::MinFlyMetres, MosquitoRules::MaxFlyMetres));
+				return Mosquito;
+			}
+			return nullptr;
+		case EEnemyKind::Sentinel:
+			if (ATreeEnemy* Tree = World->SpawnActorDeferred<ATreeEnemy>(ATreeEnemy::StaticClass(), At, nullptr, nullptr, Handling))
+			{
+				Tree->MakeSentinel();
+				return Tree;
+			}
+			return nullptr;
+		default:
+			return nullptr;
+		}
+	}
+
+	/** How far above the ground a new enemy of this kind starts (flyers up at their height). */
+	float SpawnLift(const AEnemyBase* Enemy)
+	{
+		if (const AMosquitoEnemy* Mosquito = Cast<AMosquitoEnemy>(Enemy))
+		{
+			return Mosquito->GetFlyHeightCm();
+		}
+		return 0.f;
+	}
+}
 
 DEFINE_LOG_CATEGORY_STATIC(LogLakeGame, Log, All);
 
@@ -1081,6 +1135,10 @@ AEnemyBase* ALakeGameMode::SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant, bo
 		}
 		Enemy = Snake;
 	}
+	else if (Kind >= EEnemyKind::Slime)
+	{
+		Enemy = LakeGameModeLocal::SpawnMeshyKind(GetWorld(), Kind, FTransform(Facing, Location), Handling, Rng);
+	}
 	else if (Kind == EEnemyKind::Tree)
 	{
 		Enemy = GetWorld()->SpawnActorDeferred<ATreeEnemy>(ATreeEnemy::StaticClass(), FTransform(Facing, Location), nullptr, nullptr, Handling);
@@ -1108,7 +1166,7 @@ AEnemyBase* ALakeGameMode::SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant, bo
 	// held.
 	if (!At)
 	{
-		Location.Z += Enemy->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 30.f + (Kind == EEnemyKind::Flyer ? Cast<AEnemyCreature>(Enemy)->GetFlyerBrain().FlyHeightCm : 0.f);
+		Location.Z += Enemy->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 30.f + (Kind == EEnemyKind::Flyer ? Cast<AEnemyCreature>(Enemy)->GetFlyerBrain().FlyHeightCm : LakeGameModeLocal::SpawnLift(Enemy));
 	}
 	Enemy->FinishSpawning(FTransform(Facing, Location));
 	Enemies.Add(Enemy);
@@ -1687,6 +1745,10 @@ AEnemyBase* ALakeGameMode::SpawnTestEnemy(const TestRules::FTestSpawn& Spawn)
 		}
 		Enemy = Snake;
 	}
+	else if (Spawn.Kind >= EEnemyKind::Slime)
+	{
+		Enemy = LakeGameModeLocal::SpawnMeshyKind(GetWorld(), Spawn.Kind, FTransform(Facing, Location), Handling, Rng);
+	}
 	else if (Spawn.Kind == EEnemyKind::Tree)
 	{
 		Enemy = GetWorld()->SpawnActorDeferred<ATreeEnemy>(ATreeEnemy::StaticClass(), FTransform(Facing, Location), nullptr, nullptr, Handling);
@@ -1711,7 +1773,7 @@ AEnemyBase* ALakeGameMode::SpawnTestEnemy(const TestRules::FTestSpawn& Spawn)
 	}
 	Enemy->bCountsForLevel = true;
 	Location.Z += Enemy->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 30.f
-		+ (Spawn.Kind == EEnemyKind::Flyer ? Cast<AEnemyCreature>(Enemy)->GetFlyerBrain().FlyHeightCm : 0.f);
+		+ (Spawn.Kind == EEnemyKind::Flyer ? Cast<AEnemyCreature>(Enemy)->GetFlyerBrain().FlyHeightCm : LakeGameModeLocal::SpawnLift(Enemy));
 	Enemy->FinishSpawning(FTransform(Facing, Location));
 	Enemies.Add(Enemy);
 	return Enemy;

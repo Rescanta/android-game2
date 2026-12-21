@@ -11,6 +11,10 @@ namespace TestRulesLocal
 		{ TEXT("Brute"),  TEXT("Brute"),          EEnemyKind::Spear,  EEnemyVariant::Brute  },
 		{ TEXT("Runner"), TEXT("Runner"),         EEnemyKind::Spear,  EEnemyVariant::Runner },
 		{ TEXT("Tree"),   TEXT("Walking tree"),   EEnemyKind::Tree,   EEnemyVariant::Normal },
+		{ TEXT("Slime"),    TEXT("Slime (splits in 3)"), EEnemyKind::Slime,    EEnemyVariant::Normal },
+		{ TEXT("Anaconda"), TEXT("Golden anaconda"),     EEnemyKind::Anaconda, EEnemyVariant::Normal },
+		{ TEXT("Mosquito"), TEXT("Giant mosquito"),      EEnemyKind::Mosquito, EEnemyVariant::Normal },
+		{ TEXT("Sentinel"), TEXT("Twisted tree"),        EEnemyKind::Sentinel, EEnemyVariant::Normal },
 	};
 }
 

@@ -1,6 +1,11 @@
 #include "Enemy/TreeEnemy.h"
 
+#include "Enemy/CreatureAnimInstance.h"
+#include "Enemy/MeshyModel.h"
+#include "World/CinematicShadows.h"
+
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -29,16 +34,62 @@ ATreeEnemy::ATreeEnemy()
 	Brain.RecoverTime = 0.9f;
 }
 
+void ATreeEnemy::MakeSentinel()
+{
+	Kind = EEnemyKind::Sentinel;
+	MaxHealth = Health = SentinelHealth;
+	GetCapsuleComponent()->SetCapsuleSize(60.f, SentinelHeightCm * 0.5f, false);
+	GetCharacterMovement()->MaxWalkSpeed = SentinelSpeed;
+	Brain.Reach = 360.f;
+	Brain.WindupTime = 0.8f;
+	Brain.SmashTime = 0.22f;
+	Brain.RecoverTime = 0.9f;
+}
+
 void ATreeEnemy::BeginPlay()
 {
 	Super::BeginPlay();
-	MaxHealth = Health = MaxHealthValue;
+	MaxHealth = Health = IsSentinel() ? SentinelHealth : MaxHealthValue;
+	if (IsSentinel() && BuildSentinelBody())
+	{
+		return;
+	}
 	BuildBody();
+}
+
+bool ATreeEnemy::BuildSentinelBody()
+{
+	const float Half = GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
+	Body = Pivot(GetCapsuleComponent(), FVector(0, 0, -Half)); // between the feet
+	const MeshyModel::FSpawned M = MeshyModel::Spawn(this, Body, TEXT("Sentinel"));
+	if (!M.Mesh)
+	{
+		Body->DestroyComponent();
+		Body = nullptr;
+		return false;
+	}
+	Model = M.Mesh;
+	ModelAnim = M.Anim;
+	const float H = SentinelHeightCm;
+	Model->SetRelativeScale3D(FVector(H / M.Size.Z));
+	// Invisible hitboxes (shapes as in the model: feet ~0.18 H out to the sides, the fork at 0.45 H, the crown a bare
+	// tangle of twigs that shots pass through): the two crossed trunks, the trunk, and the fork (headshots).
+	UStaticMesh* Cyl = Shape(TEXT("Cylinder"));
+	for (const float Side : { -1.f, 1.f })
+	{
+		const FVector Hip(0.f, 0.f, 0.45f * H), Foot(0.f, Side * 0.18f * H, 0.03f * H);
+		Part(Body, Cyl, nullptr, (Hip + Foot) * 0.5f, FVector(0.09f * H, 0.09f * H, FVector::Dist(Hip, Foot)), FRotationMatrix::MakeFromZ(Hip - Foot).Rotator(), true)->SetVisibility(false);
+	}
+	Part(Body, Cyl, nullptr, FVector(0.f, 0.f, 0.52f * H), FVector(0.13f * H, 0.13f * H, 0.16f * H), FRotator::ZeroRotator, true)->SetVisibility(false);
+	UStaticMeshComponent* Fork = Part(Body, Cyl, nullptr, FVector(0.f, 0.f, 0.66f * H), FVector(0.12f * H, 0.16f * H, 0.14f * H), FRotator::ZeroRotator, true);
+	Fork->SetVisibility(false);
+	HeadHitboxes.Add(Fork);
+	return true;
 }
 
 FVector ATreeEnemy::GetAimPoint() const
 {
-	return GetActorLocation() + FVector(0, 0, 40.f);
+	return GetActorLocation() + FVector(0, 0, IsSentinel() ? 0.1f * SentinelHeightCm : 40.f);
 }
 
 void ATreeEnemy::BuildBody()
@@ -110,6 +161,10 @@ void ATreeEnemy::BuildBody()
 
 void ATreeEnemy::Tick(float DeltaSeconds)
 {
+	if (Model)
+	{
+		CinematicShadows::Mark(this);
+	}
 	Super::Tick(DeltaSeconds);
 	if (IsDead())
 	{
@@ -120,7 +175,7 @@ void ATreeEnemy::Tick(float DeltaSeconds)
 	FlinchTime = 0.f; // far too heavy to be pushed around
 	const FEnemySense In = SensePlayer();
 	const FGiantBrain::FOutput Out = Brain.Update(DeltaSeconds, In);
-	GetCharacterMovement()->MaxWalkSpeed = Speed;
+	GetCharacterMovement()->MaxWalkSpeed = IsSentinel() ? SentinelSpeed : Speed;
 	if (Out.bMove)
 	{
 		WalkToWaypoint(DeltaSeconds, 2.f);
@@ -131,7 +186,7 @@ void ATreeEnemy::Tick(float DeltaSeconds)
 	}
 	if (Out.bSmashHit && PlayerInFront(0.2f))
 	{
-		HurtPlayer(SmashDamage);
+		HurtPlayer(IsSentinel() ? SentinelSmashDamage : SmashDamage);
 	}
 	Animate(DeltaSeconds);
 }
@@ -151,8 +206,13 @@ void ATreeEnemy::Animate(float DeltaSeconds)
 	}
 	const float Speed2D = GetVelocity().Size2D();
 	const float Amount = FMath::Clamp(Speed2D / Speed, 0.f, 1.f);
-	WalkPhase += DeltaSeconds * Speed2D / 55.f;
+	WalkPhase += DeltaSeconds * Speed2D / (Model ? 75.f : 55.f);
 	const float Swing = FMath::Sin(WalkPhase) * 26.f * Amount;
+	if (Model)
+	{
+		AnimateSentinel(Amount, Swing);
+		return;
+	}
 	if (LegL && LegR)
 	{
 		LegL->SetRelativeRotation(FRotator(Swing, 0.f, 0.f));
@@ -174,4 +234,37 @@ void ATreeEnemy::Animate(float DeltaSeconds)
 		ArmR->SetRelativeRotation(FRotator(Brain.State == FGiantBrain::EState::Approach ? -ArmPitch : ArmPitch, 0.f, 0.f));
 	}
 	Body->SetRelativeLocation(FVector(0, 0, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() + FMath::Abs(FMath::Cos(WalkPhase)) * 6.f * Amount));
+}
+
+void ATreeEnemy::AnimateSentinel(float Amount, float Swing)
+{
+	// Each step rocks the whole tree onto the foot that is down; the body bobs at every step.
+	Sway = FMath::Sin(WalkPhase) * 4.f * Amount;
+	Body->SetRelativeLocation(FVector(0, 0, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() + FMath::Abs(FMath::Cos(WalkPhase)) * 8.f * Amount));
+	if (!ModelAnim)
+	{
+		return;
+	}
+	// Lean back with the branches raised, then slam the crown forward and down; straighten up again.
+	float Lean = 0.f, Raise = 0.f;
+	const float P = Brain.Progress();
+	switch (Brain.State)
+	{
+	case FGiantBrain::EState::Windup: Lean = 22.f * FMath::SmoothStep(0.f, 1.f, P); Raise = 35.f * FMath::SmoothStep(0.f, 1.f, P); break;
+	case FGiantBrain::EState::Smash: Lean = FMath::Lerp(22.f, -42.f, P); Raise = FMath::Lerp(35.f, -10.f, P); break;
+	case FGiantBrain::EState::Recover: Lean = FMath::Lerp(-42.f, 0.f, FMath::SmoothStep(0.f, 1.f, P)); Raise = FMath::Lerp(-10.f, 0.f, P); break;
+	default: break;
+	}
+	ModelAnim->BeginPose();
+	ModelAnim->SetRotation(TEXT("LegL"), FRotator(Swing, 0.f, 0.f));
+	ModelAnim->SetRotation(TEXT("LegR"), FRotator(-Swing, 0.f, 0.f));
+	ModelAnim->SetRotation(TEXT("Hips"), FRotator(0.f, 0.f, Sway));
+	ModelAnim->SetRotation(TEXT("Trunk"), FRotator(Lean, 0.f, -Sway * 0.6f));
+	ModelAnim->SetRotation(TEXT("Crown"), FRotator(Lean * 0.35f + FMath::Sin(WalkPhase * 0.5f) * 2.f * Amount, 0.f, 0.f));
+	const FRotator Yaw(0.f, Model->GetRelativeRotation().Yaw, 0.f);
+	for (const TCHAR* Branch : { TEXT("BranchL"), TEXT("BranchR") })
+	{
+		const float Side = Yaw.RotateVector(MeshyModel::BindLocation(Model->GetSkeletalMeshAsset(), Branch)).Y >= 0.f ? 1.f : -1.f;
+		ModelAnim->SetRotation(Branch, FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Side * Raise)));
+	}
 }

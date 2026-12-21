@@ -140,6 +140,8 @@ public:
 	int32 GetAlive(EEnemyKind Kind) const;
 	/** Living enemies of the level's waves (bCountsForLevel). */
 	int32 GetAliveCounted() const;
+	/** An enemy spawned by another one (a slime's split): tracked like the rest (minimap, TEST mode's end). */
+	void RegisterEnemy(AEnemyBase* Enemy) { if (Enemy) { Enemies.Add(Enemy); } }
 	/** Every living enemy (for the minimap). */
 	const TArray<TObjectPtr<AEnemyBase>>& GetEnemies() const { return Enemies; }
 	AAllySoldier* GetAlly() const { return Ally; }

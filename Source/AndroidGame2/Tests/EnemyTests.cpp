@@ -364,14 +364,15 @@ bool FEnemyBodiesTest::RunTest(const FString& Parameters)
 		}
 		const TCHAR* Name = SpawnRules::Spec(K).Name;
 		TestEqual(FString::Printf(TEXT("%s has the right kind"), Name), C->GetKind(), K);
-		// The user's Meshy models (Grimwing; Titan for the giant), sized to the creature's height.
+		// The user's Meshy models (Swampling for the spear creature, Grimwing for archer / flyer, Titan for the giant),
+		// sized to the creature's height.
 		if (TestTrue(FString::Printf(TEXT("%s uses its Meshy model"), Name), C->UsesModel()))
 		{
 			const USkeletalMeshComponent* M = C->GetModel();
 			const float Tall = M->GetSkeletalMeshAsset()->GetImportedBounds().GetBox().GetSize().Z * M->GetComponentScale().Z;
 			TestNearlyEqual(FString::Printf(TEXT("%s model as tall as the creature"), Name), Tall, AEnemyCreature::HeightCm * C->GetBodyScale(), 0.02f * Tall);
 			TestFalse(FString::Printf(TEXT("%s model has no dark outline"), Name), C->HasModelOutline());
-			if (K != EEnemyKind::Giant)
+			if (K == EEnemyKind::Archer || K == EEnemyKind::Flyer)
 			{
 				// Grimwing: shots through the air round the wings must not count (no wing hitboxes).
 				AddInfo(FString::Printf(TEXT("%s: %d wing hitboxes off"), Name, C->GetWingBodiesOff()));
@@ -500,5 +501,23 @@ bool FCreatureWalkClipTest::RunTest(const FString& Parameters)
 	const float WalkRate = FCreatureBrain::WalkSpeed / CreatureAnimRules::WalkClipSpeed;
 	TestTrue(TEXT("walk clip plays near 1x"), WalkRate > 0.8f && WalkRate < 1.4f);
 	TestNotNull(TEXT("A_Grimwing_Walk exists (tools/build-models.sh)"), LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Models/Grimwing/A_Grimwing_Walk.A_Grimwing_Walk")));
+	// The spear creature's Swampling: its own walk / run clips near 1x at the brain's speeds.
+	const float SwampWalk = CreatureAnimRules::PlayRate(FCreatureBrain::WalkSpeed, CreatureAnimRules::SwamplingWalkClipSpeed, 1.f);
+	const float SwampRun = CreatureAnimRules::PlayRate(FCreatureBrain::ChaseSpeed, CreatureAnimRules::SwamplingRunClipSpeed, 1.f);
+	TestTrue(TEXT("Swampling walk near 1x"), SwampWalk > 0.8f && SwampWalk < 1.4f);
+	TestTrue(TEXT("Swampling run near 1x"), SwampRun > 0.8f && SwampRun < 1.4f);
+	// The runner (1.8x speed, 0.75x size) runs with RunFast, which keeps its legs from spinning.
+	const float RunnerRate = CreatureAnimRules::PlayRate(FCreatureBrain::ChaseSpeed * VariantRules::SpeedFactor(EEnemyVariant::Runner),
+		CreatureAnimRules::SwamplingRunFastClipSpeed, VariantRules::Scale(EEnemyVariant::Runner));
+	TestTrue(FString::Printf(TEXT("Runner's RunFast plays at a sane rate (%.2f)"), RunnerRate), RunnerRate > 0.8f && RunnerRate < 1.8f);
+	TestEqual(TEXT("Runner uses RunFast"), FString(AEnemyCreature::RunClipSuffix(EEnemyKind::Spear, EEnemyVariant::Runner)), FString(TEXT("_RunFast")));
+	TestEqual(TEXT("Brute uses Run"), FString(AEnemyCreature::RunClipSuffix(EEnemyKind::Spear, EEnemyVariant::Brute)), FString(TEXT("_Run")));
+	TestEqual(TEXT("Spear creature wears the Swampling"), FString(AEnemyCreature::ModelName(EEnemyKind::Spear)), FString(TEXT("Swampling")));
+	TestEqual(TEXT("Archer keeps the Grimwing"), FString(AEnemyCreature::ModelName(EEnemyKind::Archer)), FString(TEXT("Grimwing")));
+	for (const TCHAR* Clip : { TEXT("Run"), TEXT("RunFast"), TEXT("Walk"), TEXT("Death") })
+	{
+		const FString Path = FString::Printf(TEXT("/Game/Models/Swampling/A_Swampling_%s.A_Swampling_%s"), Clip, Clip);
+		TestNotNull(*FString::Printf(TEXT("A_Swampling_%s exists"), Clip), LoadObject<UAnimSequence>(nullptr, *Path));
+	}
 	return true;
 }

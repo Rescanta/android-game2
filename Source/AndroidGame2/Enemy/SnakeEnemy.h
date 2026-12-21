@@ -11,6 +11,15 @@
  * the head took, so it slithers in S-curves. Dark scales with yellow bands, slit-pupil eyes, forked tongue.
  * Rears up and lunges to bite (FSnakeBrain). Every segment can be shot; the head takes double damage.
  */
+class USkeletalMeshComponent;
+class UCreatureAnimInstance;
+
+/**
+ * MakeAnaconda: the user's Meshy "Golden Anaconda" body instead (/Game/Models/Anaconda: tools/art/meshy_rig.py
+ * straightened the coiled model and gave it a chain of bones head -> tail, Root, B01..B23). Each bone is laid on the
+ * path the head took, so the skinned body slithers exactly like the segments; the segments stay as invisible
+ * hitboxes.
+ */
 UCLASS()
 class ANDROIDGAME2_API ASnakeEnemy : public AEnemyBase
 {
@@ -26,6 +35,12 @@ public:
 	static float RadiusForLength(float LengthCm) { return 9.f + LengthCm * 0.028f; }
 	static float HealthForLength(float LengthCm) { return 100.f + LengthCm * 0.33f; }
 	int32 NumSegments() const { return Segments.Num(); }
+	/** The golden anaconda (EEnemyKind::Anaconda), Metres long. Call before FinishSpawning. */
+	void MakeAnaconda(float Metres);
+	/** Thickest body radius of the anaconda (cm): the model is ~26 cm wide for 4.14 m. */
+	static float AnacondaRadius(float LengthCm) { return LengthCm * 0.032f; }
+	bool UsesModel() const { return Model != nullptr; }
+	int32 NumModelBones() const { return ChainBones.Num(); }
 	const FSnakeBrain& GetBrain() const { return Brain; }
 
 	virtual void Tick(float DeltaSeconds) override;
@@ -43,6 +58,10 @@ private:
 	void RecordTrail();
 	void PlaceSegments();
 	void Animate(float DeltaSeconds);
+	/** The anaconda model: hide the primitive body (kept as hitboxes), find the bone chain. */
+	void BuildModel();
+	/** Lay the model's bones along the body's path (after PlaceSegments). */
+	void PoseModel();
 
 	FSnakeBrain Brain;
 	/** Hisses when it rears up to strike, and now and then while closing in. */
@@ -64,4 +83,11 @@ private:
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Head;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Jaw;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Tongue;
+	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> Model;
+	UPROPERTY(Transient) TObjectPtr<UCreatureAnimInstance> ModelAnim;
+	/** Root, B01, B02... head to tail, and how far behind the head tip each one is (cm, scaled). */
+	TArray<FName> ChainBones;
+	TArray<float> ChainAlong;
+	/** Height of the bones above the belly (cm, scaled). */
+	float ChainZ = 0.f;
 };

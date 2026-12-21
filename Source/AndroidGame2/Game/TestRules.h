@@ -24,7 +24,8 @@ namespace TestRules
 		EEnemyVariant Variant;
 	};
 
-	constexpr int32 NumOptions = 8;
+	/** The 8 level enemies, then the user's Meshy enemies of Dec 2026 (slime, anaconda, mosquito, twisted tree). */
+	constexpr int32 NumOptions = 12;
 	ANDROIDGAME2_API const FEnemyOption& Option(int32 Index);
 
 	/** Chosen counts for each of the NumOptions enemy types (0 or more). */

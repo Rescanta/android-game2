@@ -136,7 +136,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   BLUE dot with a pointer the way they face, allies green; the level's enemies as red dots only once fewer than 4
   are left (`FWaveRun::RevealsEnemies`). In SURVIVAL a square map of the field instead (`DrawSurvivalMap`).
 - **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Grimwing` (winged goblin in denim shorts:
-  flyer as is; spear creature + archer use it with wings hidden, arms shortened and nails 0.4x via bone edits) and
+  flyer as is; the archer uses it with wings hidden, arms shortened and nails 0.4x via bone edits) and
+  `SourceArt/Meshy/Swampling` (Mixamo rig: the SPEAR CREATURE, BRUTE and RUNNER wear it, keeping their tints / sizes;
+  clips Run, Walk, Death and RunFast = the runner's run, `CreatureAnimRules::RunClipSuffix`; also the far sprite) and
   `SourceArt/Meshy/Gunner` (the machine-gun ally, Mixamo clips: `meshy_prep.py` `PER_MODEL` keeps Run / Walk /
   ShootWalk / ShootBack / Knife (the sword slash) / Kick / Kick2 / Kick3) and
   `SourceArt/Meshy/Titan` (wooden titan = the giant, scaled to its height, club in its right fist, club head 1.5x;
@@ -173,6 +175,13 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   machine gun + knife): all level on levels 3, 6, 9... (comes behind the player, leaves when the level is won). Covers the player's
   BACK: shoots the nearest visible enemy behind the player, the front only if none is behind (`PickTarget`); bursts
   (14 per bullet), a knife stab or a kick (alternating) up close. 900 health, friendly tag, only enemies hurt him.
+- **New Meshy enemies, in NO level yet (only TEST mode options, `TestRules`)**: static Meshy models rigged from code
+  (`tools/art/meshy_rig.py`, called by `meshy_prep.py` when the FBX has no armature; every rig has Root + a weightless
+  Front bone for facing, `Enemy/MeshyModel` spawns them; `Tests/MeshyEnemyTests.cpp`): SLIME (`ASlimeEnemy`, hops,
+  squash/stretch; on death splits into 3 small slimes that don't split again and don't count for the level,
+  `SlimeRules`), GOLDEN ANACONDA (`ASnakeEnemy::MakeAnaconda`: the snake brain, model straightened into a 24-bone
+  chain posed along the trail, gold tint), GIANT MOSQUITO (`AMosquitoEnemy`, flyer brain, beating wings, falls when
+  killed), TWISTED TREE (`ATreeEnemy::MakeSentinel`, walking tree). `EEnemyKind::Slime..Sentinel`, `AppearsOn` false.
 - Melee hits need a clear reach (`AEnemyBase::HurtPlayer` -> `HasClearReach`: 2 visibility traces), so stabs / clubs /
   claws never hurt through house walls, floors, trees or rocks; thrown spears and arrows are stopped by collision.
 - **Other enemies** (`AEnemyBase`: health, headshots, hitboxes, outlines, lake route; brains in `Enemy/EnemyBrains`):

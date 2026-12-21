@@ -1953,8 +1953,10 @@ void AFPSHUD::DrawTestSetup()
 	const float X0 = W * 0.5f - 880.f * S;
 	const float ColGap = 50.f * S;
 	const float ColW = (1760.f * S - ColGap) * 0.5f;
-	const float RowH = 104.f * S;
-	const float RowGap = 18.f * S;
+	// Two columns of 6 rows (12 enemy kinds); rows as tall as a tap target.
+	constexpr int32 RowsPerCol = (TestRules::NumOptions + 1) / 2;
+	const float RowH = 96.f * S;
+	const float RowGap = 8.f * S;
 	const float BtnW = 96.f * S;
 	const float NumW = 116.f * S;
 	const float BtnGap = 6.f * S;
@@ -1962,10 +1964,10 @@ void AFPSHUD::DrawTestSetup()
 
 	for (int32 i = 0; i < TestRules::NumOptions; ++i)
 	{
-		const int32 Col = i / 4;
-		const int32 Row = i % 4;
+		const int32 Col = i / RowsPerCol;
+		const int32 Row = i % RowsPerCol;
 		const float CX = X0 + Col * (ColW + ColGap);
-		const float Y = H * 0.175f + Row * (RowH + RowGap);
+		const float Y = H * 0.16f + Row * (RowH + RowGap);
 		const int32 Count = TestConfig.Get(i);
 
 		FCanvasTileItem RowBg(FVector2D(CX, Y), FVector2D(ColW, RowH),

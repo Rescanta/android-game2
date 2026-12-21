@@ -12,6 +12,11 @@ enum class EEnemyKind : uint8
 	Giant,  // giant with a club
 	Flyer,  // same creature with big wings and big curved nails, flies ~5 m up and swoops down to claw
 	Tree,   // walking tree (big waves only): slow, very tough, smashes with its branches
+	// The user's Meshy models (Dec 2026), not in any level yet (TEST mode only):
+	Slime,    // green slime blob: hops at the player, splits into 3 small slimes when killed (ASlimeEnemy)
+	Anaconda, // golden anaconda: the snake's brain with the Meshy body (ASnakeEnemy::MakeAnaconda)
+	Mosquito, // giant mosquito: flies, dives and stings (AMosquitoEnemy)
+	Sentinel, // twisted walking tree: two crossed trunks for legs (ATreeEnemy::MakeSentinel)
 	Count
 };
 
@@ -40,6 +45,10 @@ namespace SpawnRules
 			{ TEXT("Giant"), 1, 1, 300.f },
 			{ TEXT("Flyer"), 3, 10, 30.f, 3 },
 			{ TEXT("Walking tree"), 0, 0, 1e9f },
+			{ TEXT("Slime"), 0, 0, 1e9f },
+			{ TEXT("Anaconda"), 0, 0, 1e9f },
+			{ TEXT("Mosquito"), 0, 0, 1e9f },
+			{ TEXT("Twisted tree"), 0, 0, 1e9f },
 		};
 		return Specs[FMath::Clamp(int32(Kind), 0, int32(EEnemyKind::Count) - 1)];
 	}
@@ -58,6 +67,10 @@ namespace SpawnRules
 		case EEnemyKind::Flyer: return Day >= 3;
 		case EEnemyKind::Giant: return Day >= 4;
 		case EEnemyKind::Tree: return false; // only in the big waves (LevelPlans::BigWave)
+		case EEnemyKind::Slime:
+		case EEnemyKind::Anaconda:
+		case EEnemyKind::Mosquito:
+		case EEnemyKind::Sentinel: return false; // not in any level yet (TEST mode only)
 		default: return true;
 		}
 	}

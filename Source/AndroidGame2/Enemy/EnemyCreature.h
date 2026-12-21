@@ -16,6 +16,16 @@ namespace CreatureAnimRules
 	constexpr float WalkClipSpeed = 300.f;
 	/** Slower than this the walk clip is used (walking about at FCreatureBrain::WalkSpeed); faster, the run. */
 	constexpr float WalkClipBelow = 550.f;
+	/**
+	 * The spear creature's "Swampling" clips (Dec 2026), for a 2 m creature: its Running (spear creature, brute), its
+	 * RunFast (the runner: longer, quicker strides) and its Walking. A smaller / bigger body (runner / brute) takes
+	 * shorter / longer strides, so the clip plays faster / slower in step with its size.
+	 */
+	constexpr float SwamplingRunClipSpeed = 750.f;
+	constexpr float SwamplingRunFastClipSpeed = 1250.f;
+	constexpr float SwamplingWalkClipSpeed = 340.f;
+	/** Clip play rate (clip seconds per second) at ground speed Speed for a body BodyScale times the normal size. */
+	inline float PlayRate(float Speed, float ClipSpeed, float BodyScale) { return Speed / (ClipSpeed * FMath::Max(BodyScale, 0.1f)); }
 }
 
 class UStaticMeshComponent;
@@ -277,10 +287,14 @@ public:
 	USkeletalMeshComponent* GetModel() const { return Model; }
 	/**
 	 * The user's Meshy model for a kind (SourceArt/Meshy/<Name>, imported by tools/build-models.sh into
-	 * /Game/Models/<Name>/SK_<Name>, MI_<Name>, A_<Name>_Run): "Grimwing" for the spear creature, archer and
-	 * flyer, "Titan" for the giant.
+	 * /Game/Models/<Name>/SK_<Name>, MI_<Name>, A_<Name>_Run): "Swampling" for the spear creature (+ brute, runner),
+	 * "Grimwing" for the archer and flyer, "Titan" for the giant.
 	 */
-	static const TCHAR* ModelName(EEnemyKind K) { return K == EEnemyKind::Giant ? TEXT("Titan") : TEXT("Grimwing"); }
+	static const TCHAR* ModelName(EEnemyKind K) { return K == EEnemyKind::Giant ? TEXT("Titan") : K == EEnemyKind::Spear ? TEXT("Swampling") : TEXT("Grimwing"); }
+	/** The spear creature (and its brute / runner variants) wears the Swampling (Dec 2026): no wings to hide, its own arms. */
+	static bool IsSwampling(EEnemyKind K) { return K == EEnemyKind::Spear; }
+	/** Which of the model's clips its legs run with: the runner uses the Swampling's RunFast. */
+	static const TCHAR* RunClipSuffix(EEnemyKind K, EEnemyVariant V) { return IsSwampling(K) && V == EEnemyVariant::Runner ? TEXT("_RunFast") : TEXT("_Run"); }
 	static FString ModelAsset(EEnemyKind K, const TCHAR* Prefix, const TCHAR* Suffix = TEXT(""))
 	{
 		const FString N = FString(Prefix) + ModelName(K) + Suffix;
