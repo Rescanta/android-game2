@@ -19,7 +19,17 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`World/GrassRing`: dense near / sparse far, sinks into the ground at the edge, unlit, wind sway in the vertex
   shader); a second dense patch where the sniper rifle points whenever it is in hand (ready before aiming); flat 2D
   grass cards (`SM_GrassCard`, `M_GrassFar`) in a ring out to 45 m, rising where the tufts sink away. Made-up extras: 2-storey dark red brick house
-  (enterable, stairs), pier, footpath round the lake. Player can swim, but a CROCODILE (`World/Crocodile`, primitives) strikes the instant the feet are 35 cm+
+  (enterable, stairs), pier, footpath round the lake.
+  HUT ON CHICKEN LEGS (user's picture `SourceArt/Reference/chicken_hut.jpg`; `World/ChickenHut`, rules + layout in
+  `World/ChickenHutRules.h`, `Tests/ChickenHutTests.cpp`): log cabin on the meadow across the lake
+  (`FLakeTerrain::HutFrame`, ground flattened + kept free of trees/stones, `HutFlatten` / `IsNearHut`), legs ~2.2x
+  the picture's (floor 12.55 m up), walkable inside (stove, table, bench, cauldron) via a 57-step stair to the porch.
+  Modelled in BLENDER FROM CODE (`tools/art/chicken_hut.py`, procedural numpy textures) -> `tools/build-hut.sh
+  [--preview]` -> `/Game/Hut` (always cooked). Legs = thigh/shin/foot meshes on hip/knee/ankle joint components
+  (ready to animate a walk later). The meshes don't collide; invisible boxes (`ChickenHutRules::CollisionBoxes`:
+  walls, roof, ramp under the steps) and leg capsules do (per-triangle collision isn't built in the -nullrhi tests).
+  Casts real sun shadows (cinematic flag) so the room is shaded; warm point light inside.
+  Player can swim, but a CROCODILE (`World/Crocodile`, primitives) strikes the instant the feet are 35 cm+
   deep in the lake (`CrocodileRules::AttackDepthCm`, `FWatch`): no warning, never seen before, the player is frozen
   as it bursts out of the water in front of the camera and its jaws shut 0.35 s later = dead ("Eaten by a crocodile"
   on the death screen; invincibility survives it). The jellyfish it replaced are gone.
@@ -295,6 +305,7 @@ Thread branches are never pushed (a global hook refuses `t3code/*`); only `dev` 
   `+` = uncommitted changes); run by `build-editor.sh` and `build-apk.sh`, read via `FBuildInfo`
 - `tools/build-models.sh` – Blender clean-up + headless import of the Meshy models (`SourceArt/Meshy/*`)
 - `tools/build-content.sh` – regenerate procedural art + rebuild `/Game/Lake` and `/Game/Maps/Lake` (headless)
+- `tools/build-hut.sh [--preview]` – Blender (headless) models the chicken-leg hut, then imports it into `/Game/Hut`
 - `tools/shots.sh [-touchui] [-mobileperf]` – offscreen screenshot set (mobile renderer; `-mobileperf` = phone render settings) into `Saved/Screenshots/LinuxEditor/`
 - Source: `World/` (FLakeTerrain = pure map math; ALakeWorld builds terrain/forest/yard/house/boundary at load,
   nothing generated is saved in the map; the fog sheets and tree pictures are procedural meshes (8 sectors for

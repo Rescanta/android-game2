@@ -1,4 +1,5 @@
 #include "World/LakeWorld.h"
+#include "World/ChickenHut.h"
 #include "Game/GameSettings.h"
 #include "Game/MultiRules.h"
 #include "World/CastleLayout.h"
@@ -717,6 +718,7 @@ void ALakeWorld::Build()
 	BuildShoreStones();
 	BuildYard();
 	BuildHouse();
+	BuildChickenHut();
 	BuildPier();
 	BuildBoundary();
 	BuildSky();
@@ -1152,6 +1154,10 @@ void ALakeWorld::BuildVegetation()
 			if (S < 2.f)
 			{
 				continue; // lake and shoreline
+			}
+			if (Terrain.IsNearHut(P.X, P.Y, 2.f))
+			{
+				continue; // the hut on chicken legs and its stair
 			}
 			if (Beyond < -2.f)
 			{
@@ -1846,6 +1852,20 @@ void ALakeWorld::BuildYard()
 }
 
 // ------------------------------------------------------------------ pier & boundary
+
+void ALakeWorld::BuildChickenHut()
+{
+	// Its own actor (it may walk one day), only in the game: on the flattened meadow across the lake.
+	UWorld* World = GetWorld();
+	if (!Terrain.HasHut() || !World || !World->IsGameWorld() || IsValid(ChickenHut))
+	{
+		return;
+	}
+	const FLakeTerrain::FFrame F = Terrain.HutFrame();
+	FActorSpawnParameters P;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ChickenHut = World->SpawnActor<AChickenHut>(AChickenHut::StaticClass(), GroundPoint(F.Origin), FRotator(0.f, F.YawDegrees(), 0.f), P);
+}
 
 void ALakeWorld::BuildPier()
 {

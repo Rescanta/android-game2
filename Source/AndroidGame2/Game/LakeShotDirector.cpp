@@ -1,5 +1,6 @@
 #include "Game/LakeShotDirector.h"
 #include "World/CastleLayout.h"
+#include "World/ChickenHutRules.h"
 #include "World/RuinsLayout.h"
 
 #include "Ally/AllyFighter.h"
@@ -225,6 +226,16 @@ void ALakeShotDirector::Setup()
 	Shots.Add({ TEXT("02_yard_props"), Look(W(Yard.ToWorld(-2.f, 3.f), 1.7f), W(Yard.ToWorld(-9.f, 9.f), 0.8f)) });
 	Shots.Add({ TEXT("03_house"), Look(W(Yard.ToWorld(H.X + 9.f, H.Y - 16.f), 2.f), W(Yard.ToWorld(H.X, H.Y + 3.f), 4.f)) });
 	Shots.Add({ TEXT("04_house_inside"), Look(W(Yard.ToWorld(H.X - 1.f, H.Y + 1.2f), 1.9f), W(Yard.ToWorld(H.X + 3.5f, H.Y + 6.f), 2.f)) });
+	{
+		// The hut on chicken legs (World/ChickenHutRules.h): hut frame metres, +Y = its front (towards the lake).
+		const FLakeTerrain::FFrame F = T.HutFrame();
+		const float Floor = ChickenHutRules::FloorHeight;
+		Shots.Add({ TEXT("03b_hut"), Look(W(F.ToWorld(16.f, 30.f), 1.7f), W(F.ToWorld(3.f, 0.f), 8.f)) });
+		Shots.Add({ TEXT("03c_hut_stair_foot"), Look(W(F.ToWorld(21.5f, 3.95f), 1.7f), W(F.ToWorld(4.f, 3.95f), Floor + 1.f)) });
+		Shots.Add({ TEXT("03d_hut_porch"), Look(W(F.ToWorld(3.4f, 3.95f), Floor + 1.7f), W(F.ToWorld(1.1f, 2.6f), Floor + 1.2f)) });
+		Shots.Add({ TEXT("03e_hut_inside"), Look(W(F.ToWorld(1.2f, 2.f), Floor + 1.65f), W(F.ToWorld(-1.5f, -2.f), Floor + 1.f)) });
+		Shots.Add({ TEXT("03f_hut_far"), Look(W(Yard.ToWorld(0.f, 2.f), 1.7f), W(F.ToWorld(0.f, 0.f), 9.f)) });
+	}
 	Shots.Add({ TEXT("05_overview"), Look(W(Yard.ToWorld(0.f, 60.f), 130.f), W(FVector2D(0.f, 40.f), 0.f)) });
 	Shots.Add({ TEXT("06_far_shore"), Look(W(T.ShorePoint(UE_HALF_PI) + FVector2D(0.f, 14.f), 1.7f), W(T.ShorePoint(UE_HALF_PI + 0.5f) + FVector2D(0.f, 30.f), 3.f)) });
 	{

@@ -154,6 +154,16 @@ struct ANDROIDGAME2_API FLakeTerrain
 	 */
 	TArray<FVector2D> BigStones() const;
 
+	/** The Lake map has the hut on chicken legs (not the survival / castle / ruins maps). */
+	bool HasHut() const { return !bArena && !bCastle && !bRuins; }
+	/**
+	 * Frame of the hut on chicken legs (World/ChickenHutRules.h): origin on the ground under the cabin, +Y towards
+	 * the lake (its front), +X along the shore (the way its stair runs down).
+	 */
+	FFrame HutFrame() const;
+	/** Within Margin metres of the hut's cleared ground (legs, stair): no trees or stones there. */
+	bool IsNearHut(float X, float Y, float Margin = 0.f) const;
+
 	/** The two night fires: one in the yard near the spawn, one on the grass across the lake. */
 	TArray<FVector2D> FirePlaces() const;
 
@@ -165,6 +175,8 @@ private:
 	float RawHeight(float X, float Y, float S, float Theta) const;
 	/** 0..1 how strongly the yard/house flattening applies at (X, Y). */
 	float YardFlatten(float X, float Y, float& OutFlatHeight) const;
+	/** 0..1 how strongly the ground under the hut on chicken legs is flattened (to the height at its middle). */
+	float HutFlatten(float X, float Y, float& OutFlatHeight) const;
 	static float Noise2(float X, float Y);
 	/** Smooth periodic noise around the lake (angle in radians). */
 	static float AngleNoise(float Theta, float Frequency, float Seed);

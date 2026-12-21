@@ -1,4 +1,5 @@
 #include "World/LakeTerrain.h"
+#include "World/ChickenHutRules.h"
 #include "Game/MultiRules.h"
 #include "World/CastleLayout.h"
 #include "World/RuinsLayout.h"
@@ -123,6 +124,53 @@ bool FLakeTerrain::IsWalkable(float X, float Y) const
 	return !IsUnderWater(X, Y) && DistanceInsideBoundary(X, Y) > 0.f;
 }
 
+FLakeTerrain::FFrame FLakeTerrain::HutFrame() const
+{
+	FFrame F;
+	F.Origin = PointAt(YardAngle + ChickenHutRules::AngleFromYard, ChickenHutRules::HutShoreMetres);
+	F.AxisY = -InlandNormal(F.Origin.X, F.Origin.Y);
+	F.AxisX = FVector2D(F.AxisY.Y, -F.AxisY.X);
+	return F;
+}
+
+bool FLakeTerrain::IsNearHut(float X, float Y, float Margin) const
+{
+	if (!HasHut())
+	{
+		return false;
+	}
+	const FVector2D Centre = PointAt(YardAngle + ChickenHutRules::AngleFromYard, ChickenHutRules::HutShoreMetres);
+	if (FVector2D::DistSquared(Centre, FVector2D(X, Y)) > FMath::Square(40.f + Margin))
+	{
+		return false;
+	}
+	return ChickenHutRules::OutsideClear(HutFrame().ToLocal(FVector2D(X, Y))) <= Margin;
+}
+
+float FLakeTerrain::HutFlatten(float X, float Y, float& OutFlatHeight) const
+{
+	using namespace ChickenHutRules;
+	OutFlatHeight = 0.f;
+	if (!HasHut())
+	{
+		return 0.f;
+	}
+	const float Theta = YardAngle + AngleFromYard;
+	const FVector2D Centre = PointAt(Theta, ChickenHutRules::HutShoreMetres);
+	// Cheap test first: Height() is called for every terrain vertex and grass tuft.
+	if (FVector2D::DistSquared(Centre, FVector2D(X, Y)) > FMath::Square(40.f))
+	{
+		return 0.f;
+	}
+	const float Out = OutsideClear(HutFrame().ToLocal(FVector2D(X, Y)));
+	if (Out >= FlattenMargin)
+	{
+		return 0.f;
+	}
+	OutFlatHeight = RawHeight(Centre.X, Centre.Y, ChickenHutRules::HutShoreMetres, Theta);
+	return 1.f - FMath::SmoothStep(0.f, FlattenMargin, Out);
+}
+
 FLakeTerrain::FFrame FLakeTerrain::YardFrame() const
 {
 	FFrame F;
@@ -220,7 +268,9 @@ float FLakeTerrain::Height(float X, float Y) const
 	float H = RawHeight(X, Y, S, Theta);
 	float Flat = 0.f;
 	const float W = YardFlatten(X, Y, Flat);
-	return FMath::Lerp(H, Flat, W);
+	H = FMath::Lerp(H, Flat, W);
+	const float HW = HutFlatten(X, Y, Flat);
+	return HW > 0.f ? FMath::Lerp(H, Flat, HW) : H;
 }
 
 FLinearColor FLakeTerrain::SurfaceWeights(float X, float Y) const

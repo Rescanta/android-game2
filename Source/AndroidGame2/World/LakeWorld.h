@@ -147,6 +147,8 @@ private:
 	void BuildShoreStones();
 	void BuildYard();
 	void BuildHouse();
+	/** The hut on chicken legs (AChickenHut, World/ChickenHutRules.h), spawned in game worlds only. */
+	void BuildChickenHut();
 	void BuildPier();
 	void BuildBoundary();
 	/** Sky dome with M_Sky (IsSky): the mobile renderer draws the SkyAtmosphere only on such a mesh. */
@@ -294,6 +296,7 @@ private:
 	/** SURVIVAL: the view distance the fog is set for now (metres). */
 	float ArenaVisible = -1.f;
 	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> Fires;
+	UPROPERTY(Transient) TObjectPtr<class AChickenHut> ChickenHut;
 	UPROPERTY(VisibleAnywhere, Category = "Lake") TObjectPtr<class UPostProcessComponent> PostProcess;
 	int32 CurrentStage = INDEX_NONE;
 	bool bNight = false;
