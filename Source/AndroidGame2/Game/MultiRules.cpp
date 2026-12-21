@@ -49,6 +49,65 @@ FVector2D MultiRules::SpawnXY(int32 PlayerIndex)
 	return FVector2D(0.f, PlayerIndex <= 0 ? -1.5f : 1.5f);
 }
 
+float MultiRules::NearestPlayerMetres(const FVector2D& P, const TArray<FVector2D>& Players)
+{
+	float Best = TNumericLimits<float>::Max();
+	for (const FVector2D& Player : Players)
+	{
+		Best = FMath::Min(Best, FVector2D::Distance(P, Player));
+	}
+	return Best;
+}
+
+void MultiRules::KeepAwayFromPlayers(TArray<FVector2D>& Spawns, const TArray<FVector2D>& Players, float Limit)
+{
+	constexpr int32 Directions = 32;
+	for (FVector2D& Spawn : Spawns)
+	{
+		const FVector2D From(FMath::Clamp(Spawn.X, -Limit, Limit), FMath::Clamp(Spawn.Y, -Limit, Limit));
+		FVector2D Best = From;
+		float BestAway = NearestPlayerMetres(From, Players);
+		// Rings 1 m apart round the first place; on each, the first direction tried points away from the nearest player.
+		FVector2D Away = FVector2D(1.f, 0.f);
+		float Nearest = TNumericLimits<float>::Max();
+		for (const FVector2D& Player : Players)
+		{
+			if (FVector2D::Distance(From, Player) < Nearest)
+			{
+				Nearest = FVector2D::Distance(From, Player);
+				Away = (From - Player).GetSafeNormal();
+			}
+		}
+		if (Away.IsNearlyZero())
+		{
+			Away = FVector2D(1.f, 0.f);
+		}
+		const float Base = FMath::Atan2(Away.Y, Away.X);
+		for (float R = 1.f; BestAway < MinEnemySpawnMetres && R <= 4.f * Limit; R += 1.f)
+		{
+			for (int32 i = 0; i < Directions; ++i)
+			{
+				// 0, +1, -1, +2, -2 ... steps round from the "away" direction.
+				const int32 Step = (i + 1) / 2 * (i % 2 ? 1 : -1);
+				const float A = Base + Step * UE_TWO_PI / Directions;
+				FVector2D Q = From + FVector2D(FMath::Cos(A), FMath::Sin(A)) * R;
+				Q = FVector2D(FMath::Clamp(Q.X, -Limit, Limit), FMath::Clamp(Q.Y, -Limit, Limit));
+				const float D = NearestPlayerMetres(Q, Players);
+				if (D > BestAway)
+				{
+					BestAway = D;
+					Best = Q;
+					if (D >= MinEnemySpawnMetres)
+					{
+						break;
+					}
+				}
+			}
+		}
+		Spawn = Best;
+	}
+}
+
 bool MultiRules::IsValidIPv4(const FString& Text)
 {
 	TArray<FString> Parts;

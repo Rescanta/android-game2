@@ -83,7 +83,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   the map with `?listen?NewGame?Survival?Multi` and shows its IP (`AFPSHUD::GetLocalIp`); JOIN types it on a number pad
   (`EMenuScreen::JoinIp`, last IP kept in GameUserSettings `[Multiplayer] LastHostIp`) and opens `<ip>?Survival?Multi`
   (the options make the joining phone's `ALakeWorld` build the same square). The same survival waves (`SurvivalRules`),
-  first group 3 s after player 2 is in, around the middle of the living players; no shop, no saves, no world pause (the
+  first group 3 s after player 2 is in, around the middle of the living players but never within 20 m of either
+  (`MultiRules::KeepAwayFromPlayers`, `MinEnemySpawnMetres`); no shop, no saves, no world pause (the
   menu opens over the running game). Plain grey square (`FLakeTerrain::MakeMultiArena`: the plain test floor, no grass)
   walkable to 60 m, fog ONLY as a band of see-through sheets at the edges (`ALakeWorld::BuildEdgeFog`, the first ones
   inside the wall, the last solid) past an invisible wall. Both have PISTOL (unlimited: reserve kept full,

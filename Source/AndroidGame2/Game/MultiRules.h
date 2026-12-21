@@ -45,6 +45,17 @@ namespace MultiRules
 	/** Where player N (0 = host) starts: side by side in the middle, 3 m apart. */
 	FVector2D SpawnXY(int32 PlayerIndex);
 
+	/** No creature of a wave appears closer than this (metres) to any living player. */
+	constexpr float MinEnemySpawnMetres = 20.f;
+	/** Distance (metres) from P to the nearest of Players (a huge number if there are none). */
+	float NearestPlayerMetres(const FVector2D& P, const TArray<FVector2D>& Players);
+	/**
+	 * Moves each spawn point (metres from the middle) closer than MinEnemySpawnMetres to a living player to the nearest
+	 * spot that is far enough (searched on rings round where it was), kept within Limit of the middle. The wave is
+	 * placed round the middle of the players, so with them apart it could land right next to one of them.
+	 */
+	void KeepAwayFromPlayers(TArray<FVector2D>& Spawns, const TArray<FVector2D>& Players, float Limit);
+
 	/** A dotted IPv4 address ("192.168.1.23"): what JOIN accepts. */
 	bool IsValidIPv4(const FString& Text);
 	/** The address to connect to (the default port is implied). */

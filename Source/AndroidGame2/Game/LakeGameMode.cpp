@@ -1534,7 +1534,21 @@ void ALakeGameMode::SpawnSurvivalGroup(int32 Level)
 	}
 	const FVector Origin = Lake->GetActorLocation();
 	const FVector2D Forward(Player->GetControlRotation().Vector());
-	for (const FVector2D& XY : SurvivalRules::GroupSpawn(FVector2D(Centre - Origin) / 100.f, Forward, Rng))
+	TArray<FVector2D> Spots = SurvivalRules::GroupSpawn(FVector2D(Centre - Origin) / 100.f, Forward, Rng);
+	if (bMulti)
+	{
+		// Never right next to a player (the group is placed round the middle of the two).
+		TArray<FVector2D> PlayersXY;
+		for (const AFPSCharacter* P : GetPlayerCharacters())
+		{
+			if (!P->IsDead())
+			{
+				PlayersXY.Add(FVector2D(P->GetActorLocation() - Origin) / 100.f);
+			}
+		}
+		MultiRules::KeepAwayFromPlayers(Spots, PlayersXY, MultiRules::WalkHalfMetres - 2.f);
+	}
+	for (const FVector2D& XY : Spots)
 	{
 		FVector Location(Origin.X + XY.X * 100.f, Origin.Y + XY.Y * 100.f, Lake->GetGroundZ(FVector2D(Origin) + XY * 100.f));
 		const FRotator Facing = (Centre - Location).GetSafeNormal2D().Rotation();
