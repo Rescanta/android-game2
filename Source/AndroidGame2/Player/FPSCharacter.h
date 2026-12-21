@@ -142,6 +142,9 @@ public:
 	void EatenByCrocodile(AActor* Croc);
 	/** True once the crocodile got the player (the death screen says so). */
 	bool WasEatenByCrocodile() const { return bEatenByCroc; }
+	/** DEFEND CASTLE: a big-winged flyer threw the player off the castle (dead; invincible: back to the spawn). */
+	void ThrownOffCastle(AActor* Flyer);
+	bool WasThrownOffCastle() const { return bThrownOffCastle; }
 
 	static constexpr float BaseMaxHealth = 240.f;
 
@@ -277,6 +280,7 @@ private:
 	bool bCrocHolding = false;
 	bool bEatenByCroc = false;
 	bool bShotByAlly = false;
+	bool bThrownOffCastle = false;
 	/** Degrees of the 180 turn still to go. */
 	float TurnLeft = 0.f;
 	float Recoil = 0.f;

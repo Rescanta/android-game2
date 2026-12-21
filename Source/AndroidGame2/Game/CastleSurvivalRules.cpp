@@ -251,4 +251,38 @@ namespace CastleSurvivalRules
 		P.BodyHeaveCm = -StrokeWave(PhaseRad - 0.55f) * HeaveAmp;
 		return P;
 	}
+
+	namespace Grab
+	{
+		FVector2D ThrowDir(const FVector2D& PosM)
+		{
+			const float ToNorth = CastleLayout::WallNorthX - PosM.X;
+			const float ToEast = CastleLayout::WallEastY - PosM.Y;
+			const float ToWest = PosM.Y - CastleLayout::WallWestY;
+			if (ToNorth <= ToEast && ToNorth <= ToWest)
+			{
+				return FVector2D(1.f, 0.f);
+			}
+			return ToEast <= ToWest ? FVector2D(0.f, 1.f) : FVector2D(0.f, -1.f);
+		}
+
+		FVector Step(const FVector& PosM, const FVector2D& Dir, float DeltaSeconds)
+		{
+			FVector P = PosM;
+			P.Z = FMath::Min(CarryZ, P.Z + LiftSpeed * DeltaSeconds);
+			// Inside the walls it must clear the ramparts and the turrets first: only a slow drift outward until high,
+			// and straight up while close to the parapet.
+			const bool bHigh = P.Z >= CastleLayout::RampartZ + 4.f;
+			const float Inside = CastleLayout::DistanceInsideCastle(P.X, P.Y);
+			const float Speed = (bHigh || Inside <= -2.f) ? HighCruiseSpeed : (Inside > 4.5f ? LowCruiseSpeed : 0.f);
+			P.X += Dir.X * Speed * DeltaSeconds;
+			P.Y += Dir.Y * Speed * DeltaSeconds;
+			return P;
+		}
+
+		bool ReadyToThrow(const FVector& PosM)
+		{
+			return CastleLayout::DistanceInsideCastle(PosM.X, PosM.Y) <= -ThrowOutsideM && PosM.Z >= CastleLayout::RampartZ;
+		}
+	}
 }

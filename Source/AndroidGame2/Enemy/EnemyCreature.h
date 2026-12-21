@@ -269,6 +269,12 @@ public:
 	float GetFlySpeedFactor() const { return FlySpeedFactor; }
 	bool IsBigWings() const { return bBigWings; }
 	bool IsCastleFlyer() const { return bCastleFlyer; }
+	/** DEFEND CASTLE grab and throw (CastleSurvivalRules::Grab): the player / ally it is carrying off, if any. */
+	APawn* GetGrabbedVictim() const { return GrabbedVictim.Get(); }
+	/** Grab Victim now if the rules allow it (big wings, 400+ max health, 85%+ left, victim free); true if grabbed. */
+	bool TryGrab(APawn* Victim);
+	/** Actor tag on a pawn while a flyer carries it (allies stop walking / catching up). */
+	static const FName& GrabbedTag() { static const FName N(TEXT("GrabbedByFlyer")); return N; }
 	float GetWingScale() const { return WingScale; }
 	float GetClawDamage() const { return ClawDamage; }
 	/** Flyer: its own flying height (metres, 4-22) and whether it climbs back up after each swoop. */
@@ -413,6 +419,18 @@ private:
 	/** Holds the passenger under it; lets it go (thrown towards the target) once close. */
 	void UpdatePassenger(const FEnemySense& In);
 	float FlyerClimbOver = 0.f;
+	/** Grab and throw: who it carries (victim centre steered in castle metres by Grab::Step, the flyer above it),
+	 *  which way, and the one it threw (killed once it has fallen off: Grab::FellOff). */
+	TWeakObjectPtr<APawn> GrabbedVictim;
+	bool bCarryingVictim = false; // (the victim vanished mid-carry: TickGrab still lets go cleanly)
+	FVector2D GrabDir = FVector2D(1.f, 0.f);
+	TWeakObjectPtr<APawn> ThrownVictim;
+	float ThrownSeconds = 0.f;
+	void TickGrab(float DeltaSeconds);
+	/** Lets go of the carried victim: thrown outward (bThrow) or just dropped where it is. */
+	void LetGoOfVictim(bool bThrow);
+	void TickThrown(float DeltaSeconds);
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	/** Giant foot placement (cm, smoothed): body lowered by Drop, each foot lifted by FootLift (0 left, 1 right). */
 	float FootDrop = 0.f;
 	/** Giant: seconds into a jump over a stone (< 0 = not jumping), and the wait before the next one. */

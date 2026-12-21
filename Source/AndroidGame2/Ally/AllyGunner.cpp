@@ -13,6 +13,7 @@
 #include "EngineUtils.h"
 #include "Enemy/CreatureAnimInstance.h"
 #include "Enemy/EnemyBase.h"
+#include "Enemy/EnemyCreature.h"
 #include "Enemy/EnemyNav.h"
 #include "Game/Friendly.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -389,7 +390,7 @@ void AAllyGunner::Tick(float DeltaSeconds)
 		Enemy = nullptr;
 	}
 	const float ToSpot = FVector2D::Distance(Spot, FVector2D(GetActorLocation()));
-	if (!IsDead() && Player)
+	if (!IsDead() && Player && !ActorHasTag(AEnemyCreature::GrabbedTag())) // carried off by a flyer: no catching up
 	{
 		const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 		const bool bInWater = Lake && GetActorLocation().Z - GunnerRules::HeightCm * 0.5f < Lake->GetWaterZ() - 40.f;
