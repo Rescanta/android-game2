@@ -381,7 +381,7 @@ FSnakeBrain::FOutput FSnakeBrain::Update(float DeltaSeconds, const FEnemySense& 
 		break;
 	case EState::Approach:
 		Out.bMove = true;
-		if (In.DistanceToPlayer < LungeRange() * 0.9f)
+		if (In.bLineOfSight && In.DistanceToPlayer < LungeRange() * 0.9f && In.VerticalDistance <= MaxBiteHeight())
 		{
 			State = EState::Coil;
 			Timer = CoilTime;
@@ -399,7 +399,7 @@ FSnakeBrain::FOutput FSnakeBrain::Update(float DeltaSeconds, const FEnemySense& 
 		Out.bFacePlayer = true;
 		if (Timer <= 0.f)
 		{
-			Out.bBiteHit = In.DistanceToPlayer < LungeRange();
+			Out.bBiteHit = In.bLineOfSight && In.DistanceToPlayer < LungeRange() && In.VerticalDistance <= MaxBiteHeight();
 			State = EState::Recover;
 			Timer = RecoverTime;
 		}

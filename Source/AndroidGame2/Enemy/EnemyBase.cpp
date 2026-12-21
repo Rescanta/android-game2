@@ -318,6 +318,7 @@ FEnemySense AEnemyBase::SensePlayer() const
 	{
 		In.DistanceToPlayer = FVector::Dist(Player->GetActorLocation(), GetActorLocation());
 		In.HorizontalDistance = FVector::Dist2D(Player->GetActorLocation(), GetActorLocation());
+		In.VerticalDistance = FMath::Abs(Player->GetActorLocation().Z - GetActorLocation().Z);
 	}
 	In.bLineOfSight = bLineOfSight;
 	return In;
