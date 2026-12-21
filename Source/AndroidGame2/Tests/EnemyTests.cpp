@@ -333,6 +333,25 @@ bool FSnakeBrainTest::RunTest(const FString& Parameters)
 	const int32 Bites = Run(Short, Sense(200.f), 3.f, [](const FSnakeBrain::FOutput& O) { return O.bBiteHit; });
 	TestTrue(FString::Printf(TEXT("Bites repeatedly up close (%d in 3 s)"), Bites), Bites >= 2);
 	TestTrue(TEXT("Snake thickness grows with length"), ASnakeEnemy::RadiusForLength(900.f) > ASnakeEnemy::RadiusForLength(400.f) * 1.5f);
+
+	// A snake outside on the ground must never bite a player up on the house's 2nd storey (3.1 m+ up),
+	// even if horizontally close and within 3D lunge range, nor through a solid wall without line of sight.
+	{
+		FEnemySense SecondStorey = Sense(360.f, true, 120.f);
+		SecondStorey.VerticalDistance = 340.f;
+		const int32 HighBites = Run(Long, SecondStorey, 3.f, [](const FSnakeBrain::FOutput& O) { return O.bBiteHit; });
+		TestEqual(TEXT("9 m snake outside cannot bite player on 2nd storey"), HighBites, 0);
+
+		FSnakeBrain Anaconda;
+		Anaconda.LengthCm = ASnakeEnemy::AnacondaMetres * 100.f;
+		const int32 AnaHighBites = Run(Anaconda, SecondStorey, 3.f, [](const FSnakeBrain::FOutput& O) { return O.bBiteHit; });
+		TestEqual(TEXT("16 m anaconda outside cannot bite player on 2nd storey"), AnaHighBites, 0);
+
+		FSnakeBrain Blocked;
+		Blocked.LengthCm = 900.f;
+		const int32 WallBites = Run(Blocked, Sense(200.f, false), 3.f, [](const FSnakeBrain::FOutput& O) { return O.bBiteHit; });
+		TestEqual(TEXT("Snake cannot bite through a wall without line of sight"), WallBites, 0);
+	}
 	return true;
 }
 

@@ -12,6 +12,7 @@ struct FEnemySense
 {
 	float DistanceToPlayer = 1e9f;   // 3D, body to body
 	float HorizontalDistance = 1e9f; // ignoring height (flyers)
+	float VerticalDistance = 0.f;    // |Player.Z - Enemy.Z| (ground lunges cannot reach a 2nd floor)
 	bool bLineOfSight = false;
 	bool bPlayerAlive = true;
 };
@@ -209,6 +210,8 @@ struct ANDROIDGAME2_API FSnakeBrain
 
 	/** How far the lunge reaches: 1.6 m + a quarter of the body length. */
 	float LungeRange() const { return 160.f + LengthCm * 0.25f; }
+	/** Maximum vertical height difference (cm) a ground-crawling snake can bite across (never reaches a 2nd storey). */
+	float MaxBiteHeight() const { return FMath::Min(150.f + LengthCm * 0.05f, 220.f); }
 	/** Bite damage grows with length (25 for a 4 m snake, 40 for a 9 m one). */
 	float BiteDamage() const { return 13.f + LengthCm * 0.03f; }
 
