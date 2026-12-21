@@ -40,6 +40,8 @@ public:
 	float GetGroundZ(const FVector2D& WorldXY) const;
 	/** True if a world XY position is over the lake (ground below the water surface). */
 	bool IsOverWater(const FVector2D& WorldXY) const;
+	/** True if a world XY position is on the lake's wooden pier (triggers crocodile attack). */
+	bool IsOnPier(const FVector2D& WorldXY) const;
 	FTransform GetPlayerSpawnTransform() const;
 
 	/**
@@ -160,8 +162,8 @@ public:
 	void BreakCastleGate();
 	bool IsCastleGateBroken() const { return bCastleGateBroken; }
 
-	/** Lake map house: intact on days 1-2, smashed into giant-destroyed ruins from day 3 onward. */
-	static bool IsHouseRuinedOnDay(int32 Day) { return Day >= 3; }
+	/** Lake map house: always stands intact on every day (never turns into ruins). */
+	static bool IsHouseRuinedOnDay(int32 Day) { return false; }
 	void SetHouseRuined(bool bRuined);
 	bool IsHouseRuined() const { return bHouseRuined; }
 

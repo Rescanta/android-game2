@@ -455,6 +455,12 @@ bool ALakeWorld::IsOverWater(const FVector2D& WorldXY) const
 	return GetGroundZ(WorldXY) < GetWaterZ();
 }
 
+bool ALakeWorld::IsOnPier(const FVector2D& WorldXY) const
+{
+	const FVector2D Local = (WorldXY - FVector2D(GetActorLocation())) / M;
+	return Terrain.IsOnPier(Local);
+}
+
 FTransform ALakeWorld::GetPlayerSpawnTransform() const
 {
 	const FVector2D XY = Terrain.PlayerSpawnXY();
@@ -2011,15 +2017,15 @@ void ALakeWorld::BuildChickenHut()
 
 void ALakeWorld::BuildPier()
 {
-	// A small wooden pier further along the shore (not in the video; made up).
-	const float Theta = Terrain.YardAngle + 0.75f;
+	// A small wooden pier further along the shore (walking onto it triggers the crocodile attack).
+	const float Theta = Terrain.YardAngle + FLakeTerrain::PierAngleOffset;
 	const FVector2D Shore = Terrain.ShorePoint(Theta);
 	const FVector2D In = Terrain.InlandNormal(Shore.X, Shore.Y);
 	const FVector2D Along(In.Y, -In.X);
 	const FQuat Rot = YawQuat(FMath::RadiansToDegrees(FMath::Atan2(In.Y, In.X)));
-	const float DeckZ = 0.45f;
-	const float Start = 3.f;   // inland end
-	const float Length = 18.f; // towards the water
+	const float DeckZ = FLakeTerrain::PierDeckZMetres;
+	const float Start = FLakeTerrain::PierInlandMetres;
+	const float Length = FLakeTerrain::PierLengthMetres;
 	for (float D = 0.f; D < Length; D += 0.24f)
 	{
 		const FVector2D P = Shore + In * (Start - D);

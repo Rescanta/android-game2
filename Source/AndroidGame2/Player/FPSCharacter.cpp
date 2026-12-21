@@ -1558,12 +1558,13 @@ void AFPSCharacter::UpdateSwimming(float DeltaSeconds)
 	const float WaterZ = Lake->GetWaterZ();
 	const float Depth = WaterZ - Feet;
 	const bool bOver = Lake->IsOverWater(FVector2D(L));
-	// The crocodile: 35 cm+ deep in the lake and it bursts out and snaps, no warning, no escape.
+	const bool bOnPier = Lake->IsOnPier(FVector2D(L)) && (Feet <= WaterZ + 180.f);
+	// The crocodile: 35 cm+ deep in the lake, or walking onto the wooden pier — bursts out and snaps, no escape.
 	if (bCrocHolding)
 	{
 		return; // frozen in its jaws
 	}
-	if (CrocWatch.Tick(DeltaSeconds, CrocodileRules::InReach(bOver, Depth)))
+	if (CrocWatch.Tick(DeltaSeconds, CrocodileRules::InReach(bOver, Depth, bOnPier)))
 	{
 		bCrocHolding = true;
 		if (!ACrocodileAttack::Strike(this, WaterZ))

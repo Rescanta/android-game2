@@ -569,11 +569,12 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLakeHouseAndRuinsTest, "AndroidGame2.Lake.Hous
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FLakeHouseAndRuinsTest::RunTest(const FString& Parameters)
 {
-	// Rule: intact 2-storey brick house on days 1-2, giant-destroyed ruins from day 3 onward.
+	// Rule: house always stands intact on every day (never turns into ruins) and its doors stay permanently closed.
 	TestFalse(TEXT("Day 1 house is intact"), ALakeWorld::IsHouseRuinedOnDay(1));
 	TestFalse(TEXT("Day 2 house is intact"), ALakeWorld::IsHouseRuinedOnDay(2));
-	TestTrue(TEXT("Day 3 house is in ruins"), ALakeWorld::IsHouseRuinedOnDay(3));
-	TestTrue(TEXT("Day 5 house stays in ruins"), ALakeWorld::IsHouseRuinedOnDay(5));
+	TestFalse(TEXT("Day 3 house stays intact"), ALakeWorld::IsHouseRuinedOnDay(3));
+	TestFalse(TEXT("Day 5 house stays intact"), ALakeWorld::IsHouseRuinedOnDay(5));
+	TestFalse(TEXT("Day 10 house stays intact"), ALakeWorld::IsHouseRuinedOnDay(10));
 
 	FTestGameWorld Test;
 	ALakeWorld* Lake = Test.World->SpawnActor<ALakeWorld>();
@@ -592,32 +593,16 @@ bool FLakeHouseAndRuinsTest::RunTest(const FString& Parameters)
 		return Lake->GetActorLocation() + FVector(P.X * 100.f, P.Y * 100.f, (T.Height(P.X, P.Y) + ZOffM) * 100.f);
 	};
 
-	// Intact house: 2nd-floor balcony and upper roof exist and collide.
+	// Intact 2-storey house has roof overhead and permanently closed, solid front and balcony doors.
 	FHitResult Hit;
-	const bool bHasBalconyIntact = Test.World->LineTraceSingleByChannel(Hit, WorldAt(0.f, -1.0f, 5.2f), WorldAt(0.f, -1.0f, 2.5f), ECC_Visibility);
-	TestTrue(TEXT("Intact house has walkable 2nd-floor balcony"), bHasBalconyIntact);
 	const bool bHasRoofIntact = Test.World->LineTraceSingleByChannel(Hit, WorldAt(0.f, 4.0f, 12.f), WorldAt(0.f, 4.0f, 7.2f), ECC_Visibility);
 	TestTrue(TEXT("Intact house has 2nd-storey roof overhead"), bHasRoofIntact);
-	// Front doorway is clear to walk into.
-	const bool bDoorOpen = !Test.World->SweepSingleByChannel(Hit, WorldAt(0.f, -1.0f, 1.6f), WorldAt(0.f, 1.5f, 1.6f),
+	const bool bFrontDoorClosed = Test.World->SweepSingleByChannel(Hit, WorldAt(0.f, -1.0f, 1.6f), WorldAt(0.f, 1.5f, 1.6f),
 		FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(32.f, 80.f));
-	TestTrue(TEXT("Intact house front doorway is open"), bDoorOpen);
-
-	// Transition to day-3+ ruins: roof & 2nd-floor balcony are smashed away, rubble remains.
-	Lake->SetHouseRuined(true);
-	TestTrue(TEXT("House switched to ruins"), Lake->IsHouseRuined());
-	const bool bHasRoofRuins = Test.World->LineTraceSingleByChannel(Hit, WorldAt(0.f, 4.0f, 12.f), WorldAt(0.f, 4.0f, 7.2f), ECC_Visibility);
-	TestFalse(TEXT("Ruined house roof is gone"), bHasRoofRuins);
-	const bool bHasBalconyRuins = Test.World->LineTraceSingleByChannel(Hit, WorldAt(0.f, -1.0f, 5.2f), WorldAt(0.f, -1.0f, 2.5f), ECC_Visibility);
-	TestFalse(TEXT("Ruined house 2nd-floor balcony is collapsed"), bHasBalconyRuins);
-	const bool bHasWestChimney = Test.World->LineTraceSingleByChannel(Hit, WorldAt(-5.25f, 4.0f, 8.f), WorldAt(-5.25f, 4.0f, 3.f), ECC_Visibility);
-	TestTrue(TEXT("Ruined house keeps broken chimney breast"), bHasWestChimney);
-
-	// Switching back (e.g., loading a Day 1 or Day 2 save) restores the intact 2-storey house.
-	Lake->SetHouseRuined(false);
-	TestFalse(TEXT("House restored to intact"), Lake->IsHouseRuined());
-	const bool bHasRoofRestored = Test.World->LineTraceSingleByChannel(Hit, WorldAt(0.f, 4.0f, 12.f), WorldAt(0.f, 4.0f, 7.2f), ECC_Visibility);
-	TestTrue(TEXT("Restored house has roof again"), bHasRoofRestored);
+	TestTrue(TEXT("Front door is permanently closed and blocks player"), bFrontDoorClosed);
+	const bool bBalconyDoorClosed = Test.World->SweepSingleByChannel(Hit, WorldAt(0.f, -1.0f, 4.6f), WorldAt(0.f, 1.5f, 4.6f),
+		FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(32.f, 80.f));
+	TestTrue(TEXT("2nd-floor balcony French doors are permanently closed and block player"), bBalconyDoorClosed);
 	return true;
 }
 #endif
