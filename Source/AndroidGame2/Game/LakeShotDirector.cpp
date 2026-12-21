@@ -371,6 +371,12 @@ void ALakeShotDirector::Setup()
 		D2.Extra = 8;
 		D2.Delay = 3.4f;
 		Shots.Add(D2);
+		FShot Br{ TEXT("10k_brute"), Look(Feet + Front * 480.f + Side * 120.f + FVector(0, 0, 180.f), Feet + FVector(0, 0, 140.f)) };
+		Br.Extra = 11;
+		Shots.Add(Br);
+		FShot Ru{ TEXT("10l_runner"), Look(Feet + Front * 300.f + Side * 90.f + FVector(0, 0, 120.f), Feet + FVector(0, 0, 75.f)) };
+		Ru.Extra = 12;
+		Shots.Add(Ru);
 		FShot F{ TEXT("10e_flyer"), Look(Feet + Front * 550.f + Side * 200.f + FVector(0, 0, 350.f), Feet + FVector(0, 0, 590.f)) };
 		F.Extra = 2;
 		Shots.Add(F);
@@ -448,6 +454,7 @@ void ALakeShotDirector::Setup()
 	if (Model)
 	{
 		Model->SetActorTickEnabled(true);
+		Model->HoldActionForShots(0, 0.f); // stays on its spot (it used to walk off towards the ally's showcase spot)
 		Model->SetActorHiddenInGame(true);
 	}
 	for (const EEnemyKind K : { EEnemyKind::Archer, EEnemyKind::Giant, EEnemyKind::Flyer })
@@ -536,6 +543,20 @@ void ALakeShotDirector::Setup()
 			C->SetKind(EEnemyKind::Giant, 6.f);
 			C->FinishSpawning(FTransform(Side.Rotation(), Feet + FVector(0, 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f)));
 			C->HoldJumpForShots(0.36f);
+			C->SetActorHiddenInGame(true);
+		}
+		Extras.Add(C);
+	}
+	// Extras 11-12: a brute and a runner (the same model as the spear creature, sized and tinted).
+	for (const EEnemyVariant V : { EEnemyVariant::Brute, EEnemyVariant::Runner })
+	{
+		AEnemyCreature* C = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Front.Rotation(), Feet), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (C)
+		{
+			C->SetKind(EEnemyKind::Spear);
+			C->SetVariant(V);
+			C->FinishSpawning(FTransform(Front.Rotation(), Feet + FVector(0, 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f)));
+			C->HoldActionForShots(0, 0.f);
 			C->SetActorHiddenInGame(true);
 		}
 		Extras.Add(C);

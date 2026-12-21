@@ -135,8 +135,12 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Minimap** (`AFPSHUD::DrawMinimap`, top, left of centre): the whole map north up, the lake, the player as a BIG
   BLUE dot with a pointer the way they face, allies green; the level's enemies as red dots only once fewer than 4
   are left (`FWaveRun::RevealsEnemies`). In SURVIVAL a square map of the field instead (`DrawSurvivalMap`).
-- **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Grimwing` (winged goblin in denim shorts:
-  flyer as is; spear creature + archer use it with wings hidden, arms shortened and nails 0.4x via bone edits) and
+- **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Swampling` ("Worried Swampling", Dec
+  2026 = the SPEAR CREATURE, its BRUTE + RUNNER variants too (same tint / size as before, `VariantRules`); clips Run,
+  RunFast (the RUNNER's run, `CreatureAnimRules::RunFastClipSpeed`), Walk, Death (backwards) + DeathForward, one of the
+  two deaths picked at random per creature; its travelling "walking_2" is dropped, `meshy_prep.py` `PER_MODEL`; the
+  far-away picture `T_SpearSprite` is rendered from it), `SourceArt/Meshy/Grimwing` (winged goblin in denim shorts:
+  flyer as is; the archer uses it with wings hidden, arms shortened and nails 0.4x via bone edits) and
   `SourceArt/Meshy/Gunner` (the machine-gun ally, Mixamo clips: `meshy_prep.py` `PER_MODEL` keeps Run / Walk /
   ShootWalk / ShootBack / Knife (the sword slash) / Kick / Kick2 / Kick3) and
   `SourceArt/Meshy/Titan` (wooden titan = the giant, scaled to its height, club in its right fist, club head 1.5x;
@@ -150,7 +154,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   on the original skeleton, drops their mesh; same bone names required) -> `A_<Name>_Attack / _Shoot / _Death / _Walk`.
   Played over the coded pose by `FActionClip` (`UCreatureAnimInstance::SetOverlay`): giant club swing (A_Titan_Attack,
   timed so the club lands on the hit; the club follows the arm, `GiantClubPitch`), archer shot (A_Grimwing_Shoot,
-  side-on: the body turns 90 deg while drawing), spear creature + archer death fall (A_Grimwing_Death).
+  side-on: the body turns 90 deg while drawing), death falls (spear creature A_Swampling_Death / _DeathForward, archer
+  A_Grimwing_Death).
   `tools/build-models.sh`
   re-exports each FBX through Blender (`meshy_prep.py`: Interchange rejects Meshy's clip timing) then imports headless
   (`import_models.py` -> `/Game/Models/<Name>/SK_/MI_/A_<Name>_Run`; loaded by name, so `/Game/Models` must stay in

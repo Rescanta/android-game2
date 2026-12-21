@@ -37,6 +37,12 @@ PER_MODEL = {
 		"keep": {"Run", "Walk", "ShootWalk", "ShootBack", "Knife", "Kick", "Kick2", "Kick3"},
 		"in_place": {"Run", "Walk", "ShootWalk", "ShootBack"},
 	},
+	# Swampling = the spear creature (+ brute, runner): two runs (the runner uses RunFast) and two death falls
+	# (one picked at random). Its second walk ("walking_2") travels, so it is dropped.
+	"Swampling": {
+		"rename": {"ShotandFallForward": "DeathForward"},
+		"keep": {"Run", "RunFast", "Walk", "Death", "DeathForward"},
+	},
 }
 CONFIG = PER_MODEL.get(MODEL, {})
 RENAME = dict(RENAME, **CONFIG.get("rename", {}))
