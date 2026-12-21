@@ -980,6 +980,14 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 		GoToDay(Day);
 		return FString::Printf(TEXT("Day %d"), Day);
 	}
+	case Codes::EKind::UnlockEverything:
+		if (IsCastleUnlocked() && IsSurvivalUnlocked())
+		{
+			return TEXT("Everything is already unlocked");
+		}
+		OfferLakeLevelBeaten(UnlockRules::LakeLevelsForCastle);
+		OfferCastleDayBeaten(UnlockRules::CastleDaysForSurvival);
+		return TEXT("Everything unlocked: DEFEND CASTLE and SURVIVAL");
 	case Codes::EKind::AddMoney:
 		Euros += FMath::RoundToInt(Code.Value);
 		return FString::Printf(TEXT("+%d euros"), FMath::RoundToInt(Code.Value));
