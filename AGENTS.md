@@ -83,7 +83,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   the map with `?listen?NewGame?Survival?Multi` and shows its IP (`AFPSHUD::GetLocalIp`); JOIN types it on a number pad
   (`EMenuScreen::JoinIp`, last IP kept in GameUserSettings `[Multiplayer] LastHostIp`) and opens `<ip>?Survival?Multi`
   (the options make the joining phone's `ALakeWorld` build the same square). The same survival waves (`SurvivalRules`),
-  first group 3 s after player 2 is in, around the middle of the living players; no shop, no saves, no world pause (the
+  first group 3 s after player 2 is in, around the middle of the living players but never within 20 m of either
+  (`MultiRules::KeepAwayFromPlayers`, `MinEnemySpawnMetres`); no shop, no saves, no world pause (the
   menu opens over the running game). Plain grey square (`FLakeTerrain::MakeMultiArena`: the plain test floor, no grass)
   walkable to 60 m, fog ONLY as a band of see-through sheets at the edges (`ALakeWorld::BuildEdgeFog`, the first ones
   inside the wall, the last solid) past an invisible wall. Both have PISTOL (unlimited: reserve kept full,
@@ -135,8 +136,12 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Minimap** (`AFPSHUD::DrawMinimap`, top, left of centre): the whole map north up, the lake, the player as a BIG
   BLUE dot with a pointer the way they face, allies green; the level's enemies as red dots only once fewer than 4
   are left (`FWaveRun::RevealsEnemies`). In SURVIVAL a square map of the field instead (`DrawSurvivalMap`).
-- **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Grimwing` (winged goblin in denim shorts:
-  flyer as is; spear creature + archer use it with wings hidden, arms shortened and nails 0.4x via bone edits) and
+- **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Swampling` ("Worried Swampling", Dec
+  2026 = the SPEAR CREATURE, its BRUTE + RUNNER variants too (same tint / size as before, `VariantRules`); clips Run,
+  RunFast (the RUNNER's run, `CreatureAnimRules::RunFastClipSpeed`), Walk, Death (backwards) + DeathForward, one of the
+  two deaths picked at random per creature; its travelling "walking_2" is dropped, `meshy_prep.py` `PER_MODEL`; the
+  far-away picture `T_SpearSprite` is rendered from it), `SourceArt/Meshy/Grimwing` (winged goblin in denim shorts:
+  flyer as is; the archer uses it with wings hidden, arms shortened and nails 0.4x via bone edits) and
   `SourceArt/Meshy/Gunner` (the machine-gun ally, Mixamo clips: `meshy_prep.py` `PER_MODEL` keeps Run / Walk /
   ShootWalk / ShootBack / Knife (the sword slash) / Kick / Kick2 / Kick3) and
   `SourceArt/Meshy/Titan` (wooden titan = the giant, scaled to its height, club in its right fist, club head 1.5x;
@@ -150,7 +155,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   on the original skeleton, drops their mesh; same bone names required) -> `A_<Name>_Attack / _Shoot / _Death / _Walk`.
   Played over the coded pose by `FActionClip` (`UCreatureAnimInstance::SetOverlay`): giant club swing (A_Titan_Attack,
   timed so the club lands on the hit; the club follows the arm, `GiantClubPitch`), archer shot (A_Grimwing_Shoot,
-  side-on: the body turns 90 deg while drawing), spear creature + archer death fall (A_Grimwing_Death).
+  side-on: the body turns 90 deg while drawing), death falls (spear creature A_Swampling_Death / _DeathForward, archer
+  A_Grimwing_Death).
   `tools/build-models.sh`
   re-exports each FBX through Blender (`meshy_prep.py`: Interchange rejects Meshy's clip timing) then imports headless
   (`import_models.py` -> `/Game/Models/<Name>/SK_/MI_/A_<Name>_Run`; loaded by name, so `/Game/Models` must stay in
@@ -173,6 +179,13 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   machine gun + knife): all level on levels 3, 6, 9... (comes behind the player, leaves when the level is won). Covers the player's
   BACK: shoots the nearest visible enemy behind the player, the front only if none is behind (`PickTarget`); bursts
   (14 per bullet), a knife stab or a kick (alternating) up close. 900 health, friendly tag, only enemies hurt him.
+- **New Meshy enemies, in NO level yet (only TEST mode options, `TestRules`)**: static Meshy models rigged from code
+  (`tools/art/meshy_rig.py`, called by `meshy_prep.py` when the FBX has no armature; every rig has Root + a weightless
+  Front bone for facing, `Enemy/MeshyModel` spawns them; `Tests/MeshyEnemyTests.cpp`): SLIME (`ASlimeEnemy`, hops,
+  squash/stretch; on death splits into 3 small slimes that don't split again and don't count for the level,
+  `SlimeRules`), GOLDEN ANACONDA (`ASnakeEnemy::MakeAnaconda`: always 16 m long, `AnacondaMetres`, bite 130 `AnacondaBiteDamage`, the snake brain, model straightened into a 24-bone
+  chain posed along the trail, gold tint), GIANT MOSQUITO (`AMosquitoEnemy`, flyer brain, beating wings, falls when
+  killed), TWISTED TREE (`ATreeEnemy::MakeSentinel`; a separate enemy: the old primitive WALKING TREE stays as it was, user wants both). `EEnemyKind::Slime..Sentinel`, `AppearsOn` false.
 - Melee hits need a clear reach (`AEnemyBase::HurtPlayer` -> `HasClearReach`: 2 visibility traces), so stabs / clubs /
   claws never hurt through house walls, floors, trees or rocks; thrown spears and arrows are stopped by collision.
 - **Other enemies** (`AEnemyBase`: health, headshots, hitboxes, outlines, lake route; brains in `Enemy/EnemyBrains`):
@@ -180,7 +193,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   as long as itself + hand-sized curved claws, flies at its own random 4-22 m height straight over the lake, swoops down to claw; killed in the air it drops under
   gravity to the ground (`FallsWhenKilled` -> `AEnemyBase` corpse fall) and lies there; they come in groups of 3 spawned together: the highest and lowest of a group climb back up
   after each swoop, the middle one stays down and keeps attacking), giant with a
-  spiked club (random 4-8 m tall, health 20x-55x the spear creature's by height) - all `AEnemyCreature::SetKind`;
+  spiked club (ONE club hit kills the player whatever their health, `AEnemyCreature::ClubHitDamage`; allies take 55; random 4-8 m tall, health 20x-55x the spear creature's by height) - all `AEnemyCreature::SetKind`;
   giants place their feet on the ground / stones under them (`FFootPlacement`, `AEnemyCreature::UpdateFootPlacement`:
   body lowered to the lower foot when the capsule rides up on a stone, the other knee bent up onto it);
   giant snake (`ASnakeEnemy`, random 4-9 m long, body segments follow the head's path, rears and lunges to bite).

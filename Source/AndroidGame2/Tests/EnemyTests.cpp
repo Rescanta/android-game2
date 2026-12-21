@@ -241,6 +241,15 @@ bool FActionClipTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Death fall fully playing"), FActionClip::Death(0.5f, DeathLen).Weight, 1.f);
 	TestNearlyEqual(TEXT("Lies still at the end"), FActionClip::Death(DeathLen + 3.f, DeathLen).Time, DeathLen);
 	TestTrue(TEXT("Fall ends before the body is removed (8 s)"), DeathLen < 8.f);
+	// The spear creature (Swampling) has two falls: backwards and onto its face.
+	for (const TCHAR* Clip : { TEXT("A_Swampling_Death"), TEXT("A_Swampling_DeathForward") })
+	{
+		const UAnimSequence* Fall = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("/Game/Models/Swampling/%s.%s"), Clip, Clip));
+		if (TestNotNull(FString::Printf(TEXT("%s imported"), Clip), Fall))
+		{
+			TestTrue(FString::Printf(TEXT("%s ends before the body is removed"), Clip), Fall->GetPlayLength() < 8.f);
+		}
+	}
 	return true;
 }
 
@@ -364,14 +373,15 @@ bool FEnemyBodiesTest::RunTest(const FString& Parameters)
 		}
 		const TCHAR* Name = SpawnRules::Spec(K).Name;
 		TestEqual(FString::Printf(TEXT("%s has the right kind"), Name), C->GetKind(), K);
-		// The user's Meshy models (Grimwing; Titan for the giant), sized to the creature's height.
+		// The user's Meshy models (Swampling for the spear creature, Grimwing; Titan for the giant), sized to the creature's height.
 		if (TestTrue(FString::Printf(TEXT("%s uses its Meshy model"), Name), C->UsesModel()))
 		{
 			const USkeletalMeshComponent* M = C->GetModel();
 			const float Tall = M->GetSkeletalMeshAsset()->GetImportedBounds().GetBox().GetSize().Z * M->GetComponentScale().Z;
 			TestNearlyEqual(FString::Printf(TEXT("%s model as tall as the creature"), Name), Tall, AEnemyCreature::HeightCm * C->GetBodyScale(), 0.02f * Tall);
 			TestFalse(FString::Printf(TEXT("%s model has no dark outline"), Name), C->HasModelOutline());
-			if (K != EEnemyKind::Giant)
+			TestTrue(FString::Printf(TEXT("%s wears %s"), Name, AEnemyCreature::ModelName(K)), M->GetSkeletalMeshAsset()->GetName().Contains(AEnemyCreature::ModelName(K)));
+			if (K == EEnemyKind::Archer || K == EEnemyKind::Flyer)
 			{
 				// Grimwing: shots through the air round the wings must not count (no wing hitboxes).
 				AddInfo(FString::Printf(TEXT("%s: %d wing hitboxes off"), Name, C->GetWingBodiesOff()));
@@ -416,6 +426,31 @@ bool FEnemyBodiesTest::RunTest(const FString& Parameters)
 				C->Tick(0.1f);
 			}
 			TestTrue(TEXT("Dead flyer falls"), C->GetActorLocation().Z < Z0 - 50.f);
+		}
+		C->Destroy();
+	}
+	// Brute and runner: the same Swampling model, sized and tinted as before; the runner in its fast run clip.
+	for (const EEnemyVariant V : { EEnemyVariant::Brute, EEnemyVariant::Runner })
+	{
+		AEnemyCreature* C = W->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!TestNotNull(TEXT("Variant spawned"), C))
+		{
+			return false;
+		}
+		C->SetKind(EEnemyKind::Spear);
+		C->SetVariant(V);
+		C->FinishSpawning(At);
+		if (!C->HasActorBegunPlay())
+		{
+			C->DispatchBeginPlay();
+		}
+		const TCHAR* VName = V == EEnemyVariant::Brute ? TEXT("Brute") : TEXT("Runner");
+		TestNearlyEqual(FString::Printf(TEXT("%s keeps its size"), VName), C->GetBodyScale(), VariantRules::Scale(V));
+		if (TestTrue(FString::Printf(TEXT("%s uses the Swampling model"), VName), C->UsesModel() && C->GetModel()->GetSkeletalMeshAsset()->GetName() == TEXT("SK_Swampling")))
+		{
+			const FString Run = GetNameSafe(C->GetRunClip());
+			TestEqual(FString::Printf(TEXT("%s run clip"), VName), Run, FString(V == EEnemyVariant::Runner ? TEXT("A_Swampling_RunFast") : TEXT("A_Swampling_Run")));
+			TestTrue(FString::Printf(TEXT("%s has a death fall"), VName), GetNameSafe(C->GetDeathClip()).StartsWith(TEXT("A_Swampling_Death")));
 		}
 		C->Destroy();
 	}
@@ -500,5 +535,10 @@ bool FCreatureWalkClipTest::RunTest(const FString& Parameters)
 	const float WalkRate = FCreatureBrain::WalkSpeed / CreatureAnimRules::WalkClipSpeed;
 	TestTrue(TEXT("walk clip plays near 1x"), WalkRate > 0.8f && WalkRate < 1.4f);
 	TestNotNull(TEXT("A_Grimwing_Walk exists (tools/build-models.sh)"), LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Models/Grimwing/A_Grimwing_Walk.A_Grimwing_Walk")));
+	TestNotNull(TEXT("A_Swampling_Walk exists (tools/build-models.sh)"), LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Models/Swampling/A_Swampling_Walk.A_Swampling_Walk")));
+	// The runner sprints in the faster run clip, at a quicker pace than the plain run.
+	TestTrue(TEXT("fast run clip plays at a higher ground speed"), CreatureAnimRules::RunFastClipSpeed > CreatureAnimRules::RunClipSpeed);
+	const float RunnerRate = FCreatureBrain::ChaseSpeed * VariantRules::SpeedFactor(EEnemyVariant::Runner) / CreatureAnimRules::RunFastClipSpeed;
+	TestTrue(FString::Printf(TEXT("runner's fast run plays near 1x (%.2f)"), RunnerRate), RunnerRate > 0.9f && RunnerRate < 1.6f);
 	return true;
 }

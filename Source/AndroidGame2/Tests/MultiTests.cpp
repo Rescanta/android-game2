@@ -86,6 +86,42 @@ bool FMultiRulesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("the last one is solid"), FogLayerOpacity[NumFogLayers - 1], 1.f);
 	TestTrue(TEXT("floor reaches past the solid sheet"), FloorHalfMetres > WalkHalfMetres + FogLayerDistance[NumFogLayers - 1]);
 	TestTrue(TEXT("survival groups fit inside"), WalkHalfMetres >= SurvivalRules::ArenaHalfMetres);
+
+	// Wave spawns: never within 20 m of a living player, wherever the two stand (apart, together, by a wall, in a
+	// corner), and spots already far enough stay where they were.
+	const float Limit = WalkHalfMetres - 2.f;
+	const TArray<TArray<FVector2D>> Cases = {
+		{ FVector2D(0.f, -1.5f), FVector2D(0.f, 1.5f) },
+		{ FVector2D(-20.f, 0.f), FVector2D(25.f, 0.f) },
+		{ FVector2D(55.f, 55.f), FVector2D(-55.f, -55.f) },
+		{ FVector2D(57.f, 0.f), FVector2D(57.f, 10.f) },
+		{ FVector2D(30.f, 30.f) },
+	};
+	FRandomStream Rng(7);
+	for (const TArray<FVector2D>& Players : Cases)
+	{
+		for (int32 Try = 0; Try < 20; ++Try)
+		{
+			FVector2D Mid = FVector2D::ZeroVector;
+			for (const FVector2D& Pl : Players)
+			{
+				Mid += Pl / Players.Num();
+			}
+			TArray<FVector2D> Spots = SurvivalRules::GroupSpawn(Mid, FVector2D(FMath::Cos(Try * 1.3f), FMath::Sin(Try * 1.3f)), Rng);
+			const TArray<FVector2D> Before = Spots;
+			KeepAwayFromPlayers(Spots, Players, Limit);
+			for (int32 i = 0; i < Spots.Num(); ++i)
+			{
+				TestTrue(FString::Printf(TEXT("spawn %.0f m from the nearest player (>= 20)"), NearestPlayerMetres(Spots[i], Players)),
+					NearestPlayerMetres(Spots[i], Players) >= MinEnemySpawnMetres - 0.01f);
+				TestTrue(TEXT("spawn inside the wall"), FMath::Abs(Spots[i].X) <= Limit && FMath::Abs(Spots[i].Y) <= Limit);
+				if (NearestPlayerMetres(Before[i], Players) >= MinEnemySpawnMetres && FMath::Abs(Before[i].X) <= Limit && FMath::Abs(Before[i].Y) <= Limit)
+				{
+					TestEqual(TEXT("far enough already: kept"), Spots[i], Before[i]);
+				}
+			}
+		}
+	}
 	return true;
 }
 

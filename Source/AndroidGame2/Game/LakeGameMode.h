@@ -144,6 +144,8 @@ public:
 	int32 GetAliveCounted() const;
 	/** Snapshot of mode / player HP / remaining enemies for background music selection. */
 	FMusicStateInput GetMusicState() const;
+	/** An enemy spawned by another one (a slime's split): tracked like the rest (minimap, TEST mode's end). */
+	void RegisterEnemy(AEnemyBase* Enemy) { if (Enemy) { Enemies.Add(Enemy); } }
 	/** Every living enemy (for the minimap). */
 	const TArray<TObjectPtr<AEnemyBase>>& GetEnemies() const { return Enemies; }
 	AAllySoldier* GetAlly() const { return Ally; }
