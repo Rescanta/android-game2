@@ -1849,7 +1849,7 @@ void AFPSHUD::DrawSettings()
 	}
 	Row(H * 0.345f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
 	{
-		// Difficulty: min------|------max with 0.0 (-10.0 to +10.0) underneath.
+		// Difficulty: min------|------max with 0.0 (-2.0 to +2.0) underneath.
 		const float Y = H * 0.425f;
 		Text(TEXT("DIFFICULTY"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
 		const float DTrackX0 = TrackX0 + 48.f * UIScale;

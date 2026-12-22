@@ -17,7 +17,7 @@ void FGameSettings::SetSensitivityFromSlider(float T)
 
 void FGameSettings::SetDifficultyFromSlider(float T)
 {
-	// Steps of 0.1 from -10.0 to +10.0; snap very close to 0.0 to exact 0.0.
+	// Steps of 0.1 from -2.0 to +2.0; snap very close to 0.0 to exact 0.0.
 	const float Raw = FMath::Lerp(MinDifficulty, MaxDifficulty, FMath::Clamp(T, 0.f, 1.f));
 	Difficulty = FMath::RoundToFloat(Raw * 10.f) / 10.f;
 	if (FMath::Abs(Difficulty) < 0.05f)

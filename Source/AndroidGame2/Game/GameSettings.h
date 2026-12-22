@@ -33,7 +33,7 @@ struct ANDROIDGAME2_API FGameSettings
 	bool bMusic = true;
 	float MusicVolume = 0.5f;  // 0..1
 	float Sensitivity = 1.f;   // x the default look speed
-	/** Difficulty offset -10.0..+10.0 (0.0 = default; +10 = +1000% enemy HP & dmg = 11x; -10 = 1/11x). */
+	/** Difficulty offset -2.0..+2.0 (0.0 = default; +2 = +200% enemy HP & dmg = 3x; -2 = 1/3x). */
 	float Difficulty = 0.f;
 	bool bAutoFire = true;     // guns fire by themselves while the aim is on an enemy; off = only with FIRE
 	EGrassQuality Grass = EGrassQuality::High;
@@ -46,8 +46,8 @@ struct ANDROIDGAME2_API FGameSettings
 
 	static constexpr float MinSensitivity = 0.2f;
 	static constexpr float MaxSensitivity = 3.f;
-	static constexpr float MinDifficulty = -10.f;
-	static constexpr float MaxDifficulty = 10.f;
+	static constexpr float MinDifficulty = -2.f;
+	static constexpr float MaxDifficulty = 2.f;
 
 	/** What sounds / music actually play at (0 when switched off). */
 	float EffectiveSoundVolume() const { return bSounds ? FMath::Clamp(SoundVolume, 0.f, 1.f) : 0.f; }
@@ -81,9 +81,9 @@ struct ANDROIDGAME2_API FGameSettings
 	/** Difficulty <-> slider position 0..1 (0.5 = 0.0 default). */
 	float DifficultyToSlider() const { return (Difficulty - MinDifficulty) / (MaxDifficulty - MinDifficulty); }
 	void SetDifficultyFromSlider(float T);
-	/** Enemy health & damage multiplier: +10 -> 11x (+1000% more), 0 -> 1x, -10 -> 1/11x. */
+	/** Enemy health & damage multiplier: +2 -> 3x (+200% more), 0 -> 1x, -2 -> 1/3x. */
 	float DifficultyScale() const { return Difficulty >= 0.f ? (1.f + Difficulty) : (1.f / (1.f - Difficulty)); }
-	/** Formatted label: "0.0", "+7.3", "-8.5". */
+	/** Formatted label: "0.0", "+1.3", "-1.5". */
 	FString DifficultyLabel() const;
 
 	void Clamp();

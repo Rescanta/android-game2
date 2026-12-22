@@ -23,19 +23,26 @@ bool FDifficultySettingTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("default label"), S.DifficultyLabel(), FString(TEXT("0.0")));
 
 	S.SetDifficultyFromSlider(1.f);
-	TestNearlyEqual(TEXT("+10.0 at max"), S.Difficulty, 10.f, 0.001f);
-	TestNearlyEqual(TEXT("+10 -> +1000% more = 11x"), S.DifficultyScale(), 11.f, 0.001f);
-	TestEqual(TEXT("+10.0 label"), S.DifficultyLabel(), FString(TEXT("+10.0")));
+	TestNearlyEqual(TEXT("+2.0 at max"), S.Difficulty, 2.f, 0.001f);
+	TestNearlyEqual(TEXT("+2 -> +200% more = 3x"), S.DifficultyScale(), 3.f, 0.001f);
+	TestEqual(TEXT("+2.0 label"), S.DifficultyLabel(), FString(TEXT("+2.0")));
 
 	S.SetDifficultyFromSlider(0.f);
-	TestNearlyEqual(TEXT("-10.0 at min"), S.Difficulty, -10.f, 0.001f);
-	TestNearlyEqual(TEXT("-10 -> exact inverse 1/11x"), S.DifficultyScale(), 1.f / 11.f, 0.001f);
-	TestEqual(TEXT("-10.0 label"), S.DifficultyLabel(), FString(TEXT("-10.0")));
+	TestNearlyEqual(TEXT("-2.0 at min"), S.Difficulty, -2.f, 0.001f);
+	TestNearlyEqual(TEXT("-2 -> exact inverse 1/3x"), S.DifficultyScale(), 1.f / 3.f, 0.001f);
+	TestEqual(TEXT("-2.0 label"), S.DifficultyLabel(), FString(TEXT("-2.0")));
 
-	S.Difficulty = -8.5f;
-	TestEqual(TEXT("-8.5 label"), S.DifficultyLabel(), FString(TEXT("-8.5")));
-	S.Difficulty = 7.3f;
-	TestEqual(TEXT("+7.3 label"), S.DifficultyLabel(), FString(TEXT("+7.3")));
+	S.Difficulty = -1.5f;
+	TestEqual(TEXT("-1.5 label"), S.DifficultyLabel(), FString(TEXT("-1.5")));
+	S.Difficulty = 1.3f;
+	TestEqual(TEXT("+1.3 label"), S.DifficultyLabel(), FString(TEXT("+1.3")));
+
+	S.Difficulty = 10.f;
+	S.Clamp();
+	TestNearlyEqual(TEXT("clamps above +2"), S.Difficulty, 2.f, 0.001f);
+	S.Difficulty = -10.f;
+	S.Clamp();
+	TestNearlyEqual(TEXT("clamps below -2"), S.Difficulty, -2.f, 0.001f);
 	return true;
 }
 
