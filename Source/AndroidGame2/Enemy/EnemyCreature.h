@@ -18,14 +18,24 @@ namespace CreatureAnimRules
 	constexpr float WalkClipSpeed = 300.f;
 	/** Slower than this the walk clip is used (walking about at FCreatureBrain::WalkSpeed); faster, the run. */
 	constexpr float WalkClipBelow = 550.f;
-	/** Swampling (spear creature, brute, runner) bind pose has arms splayed ~39 deg out; tuck inward to a relaxed hang. */
-	constexpr float SpearArmTuckDeg = 30.f;
-	inline float ArmTuckDeg(EEnemyKind Kind) { return Kind == EEnemyKind::Spear ? SpearArmTuckDeg : 0.f; }
+	/** Swampling (spear creature, brute, runner) bind pose has arms splayed ~39 deg out; tuck upper arm to a natural
+	 *  shoulder-to-elbow angle (~18 deg) and forearm straight down (~4 deg), matching the relaxed "no pose" model. */
+	constexpr float SpearUpperArmTuckDeg = 21.f;
+	constexpr float SpearForeArmTuckDeg = 14.f;
+	inline float ArmTuckDeg(EEnemyKind Kind) { return Kind == EEnemyKind::Spear ? SpearUpperArmTuckDeg : 0.f; }
+	inline float ForeArmTuckDeg(EEnemyKind Kind) { return Kind == EEnemyKind::Spear ? SpearForeArmTuckDeg : 0.f; }
 	/** Actor-space upper-arm rotation: tuck inward from bind pose first (Side -1 left, +1 right), then pitch forward/back. */
 	inline FQuat UpperArmRotation(float PitchDeg, float Side, float TuckDeg)
 	{
 		const FQuat Tuck(FVector::ForwardVector, FMath::DegreesToRadians(-Side * TuckDeg));
 		return FRotator(PitchDeg, 0.f, 0.f).Quaternion() * Tuck;
+	}
+	/** Actor-space forearm rotation (compensated for UpperTuckDeg so elbow pitch bends straight forward, never outward). */
+	inline FQuat ForeArmRotation(float PitchDeg, float Side, float UpperTuckDeg, float ForeTuckDeg)
+	{
+		const FQuat UpperTuck(FVector::ForwardVector, FMath::DegreesToRadians(-Side * UpperTuckDeg));
+		const FQuat ForeTuck(FVector::ForwardVector, FMath::DegreesToRadians(-Side * ForeTuckDeg));
+		return UpperTuck.Inverse() * FRotator(PitchDeg, 0.f, 0.f).Quaternion() * UpperTuck * ForeTuck;
 	}
 }
 
