@@ -828,12 +828,13 @@ void AEnemyCreature::PoseModel(const FPose& P, float DeltaSeconds)
 	ModelAnim->SetRotation(TEXT("Spine"), FRotator(P.SpineLean, 0, 0));
 	ModelAnim->SetRotation(TEXT("Head"), FRotator(P.HeadPitch, 0, 0));
 	// Arms: always from the code (they hold the weapons), replacing the clip's arm swing.
-	// Swampling's bind pose spreads its arms ~39 deg out; tuck them in first so running and idle look relaxed.
+	// Swampling's bind pose spreads its arms ~39 deg out; tuck upper arm + forearm to match the relaxed "no pose" hang.
 	const float ArmTuck = CreatureAnimRules::ArmTuckDeg(Kind);
+	const float ForeTuck = CreatureAnimRules::ForeArmTuckDeg(Kind);
 	ModelAnim->SetRotation(TEXT("LeftArm"), CreatureAnimRules::UpperArmRotation(P.ShL, -1.f, ArmTuck), true);
-	ModelAnim->SetRotation(TEXT("LeftForeArm"), FRotator(P.ElL, 0, 0), true);
+	ModelAnim->SetRotation(TEXT("LeftForeArm"), CreatureAnimRules::ForeArmRotation(P.ElL, -1.f, ArmTuck, ForeTuck), true);
 	ModelAnim->SetRotation(TEXT("RightArm"), CreatureAnimRules::UpperArmRotation(P.ShR, 1.f, ArmTuck), true);
-	ModelAnim->SetRotation(TEXT("RightForeArm"), FRotator(P.ElR, 0, 0), true);
+	ModelAnim->SetRotation(TEXT("RightForeArm"), CreatureAnimRules::ForeArmRotation(P.ElR, 1.f, ArmTuck, ForeTuck), true);
 	// Curl the weapon hand's fingers around the handle whenever a weapon is in hand (overlay clips like
 	// A_Titan_Attack / A_Grimwing_Shoot supply their own fist curl and blend cleanly on top).
 	const bool bHoldingWeapon = !WeaponHandSide.IsEmpty() && !WeaponCurlAxisActor.IsNearlyZero()

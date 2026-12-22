@@ -565,23 +565,33 @@ bool FCreatureWalkClipTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCreatureRelaxedArmsTest, "AndroidGame2.Enemy.RelaxedArms", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FCreatureRelaxedArmsTest::RunTest(const FString& Parameters)
 {
-	// Swampling (spear creature, brute, runner) has a ~39 deg A-pose bind; tuck inward so arms hang relaxed.
-	const float Tuck = CreatureAnimRules::ArmTuckDeg(EEnemyKind::Spear);
-	TestTrue(TEXT("Spear creature (Swampling) tucks its arms inward"), Tuck >= 25.f && Tuck <= 35.f);
+	// Swampling (spear creature, brute, runner) has a ~39 deg A-pose bind; upper arm tucks to a natural elbow gap
+	// (~18 deg) and forearm tucks straight down (~4 deg), matching the relaxed "no pose" reference model.
+	const float UpperTuck = CreatureAnimRules::ArmTuckDeg(EEnemyKind::Spear);
+	const float ForeTuck = CreatureAnimRules::ForeArmTuckDeg(EEnemyKind::Spear);
+	TestTrue(TEXT("Spear creature upper arm tucks naturally without pinching elbows"), UpperTuck >= 15.f && UpperTuck <= 25.f);
+	TestTrue(TEXT("Spear creature forearm tucks straight down"), ForeTuck >= 10.f && ForeTuck <= 20.f);
 	TestEqual(TEXT("Other kinds keep their own bind pose"), CreatureAnimRules::ArmTuckDeg(EEnemyKind::Giant), 0.f);
-	TestEqual(TEXT("Archer keeps its own bind pose"), CreatureAnimRules::ArmTuckDeg(EEnemyKind::Archer), 0.f);
+	TestEqual(TEXT("Archer keeps its own bind pose"), CreatureAnimRules::ForeArmTuckDeg(EEnemyKind::Archer), 0.f);
 
 	const float Rad = FMath::DegreesToRadians(39.f);
 	const FVector SplayedL(0.f, -FMath::Sin(Rad), -FMath::Cos(Rad));
 	const FVector SplayedR(0.f, FMath::Sin(Rad), -FMath::Cos(Rad));
-	const FVector RelaxedL = CreatureAnimRules::UpperArmRotation(0.f, -1.f, Tuck).RotateVector(SplayedL);
-	const FVector RelaxedR = CreatureAnimRules::UpperArmRotation(0.f, 1.f, Tuck).RotateVector(SplayedR);
-	TestTrue(TEXT("Left arm tucks close to the body"), FMath::Abs(RelaxedL.Y) < 0.22f && RelaxedL.Z < -0.95f);
-	TestTrue(TEXT("Right arm tucks close to the body"), FMath::Abs(RelaxedR.Y) < 0.22f && RelaxedR.Z < -0.95f);
+	const FQuat UpL = CreatureAnimRules::UpperArmRotation(0.f, -1.f, UpperTuck);
+	const FQuat UpR = CreatureAnimRules::UpperArmRotation(0.f, 1.f, UpperTuck);
+	const FVector UpperL = UpL.RotateVector(SplayedL);
+	const FVector UpperR = UpR.RotateVector(SplayedR);
+	// Upper arm hangs gently out (~18 deg): natural gap between elbow and ribs, not pinched inward.
+	TestTrue(TEXT("Left upper arm keeps a natural elbow gap"), UpperL.Y < -0.20f && UpperL.Y > -0.40f && UpperL.Z < -0.90f);
+	TestTrue(TEXT("Right upper arm keeps a natural elbow gap"), UpperR.Y > 0.20f && UpperR.Y < 0.40f && UpperR.Z < -0.90f);
 
-	// Swinging the arm forward while running keeps it tucked beside the torso instead of flaring outward.
-	const FVector SwingR = CreatureAnimRules::UpperArmRotation(45.f, 1.f, Tuck).RotateVector(SplayedR);
-	TestTrue(TEXT("Forward arm swing stays tucked beside the body"), SwingR.X > 0.5f && FMath::Abs(SwingR.Y) < 0.22f);
+	// Forearm hangs nearly vertical beside the hips and bends straight forward without kicking outward.
+	const FQuat ForeL = CreatureAnimRules::ForeArmRotation(25.f, -1.f, UpperTuck, ForeTuck);
+	const FQuat ForeR = CreatureAnimRules::ForeArmRotation(25.f, 1.f, UpperTuck, ForeTuck);
+	const FVector LowerL = (UpL * ForeL).RotateVector(SplayedL);
+	const FVector LowerR = (UpR * ForeR).RotateVector(SplayedR);
+	TestTrue(TEXT("Left forearm hangs straight beside the body"), FMath::Abs(LowerL.Y) < 0.15f && LowerL.X > 0.35f);
+	TestTrue(TEXT("Right forearm hangs straight beside the body"), FMath::Abs(LowerR.Y) < 0.15f && LowerR.X > 0.35f);
 	return true;
 }
 
