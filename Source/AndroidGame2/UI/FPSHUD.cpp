@@ -1401,11 +1401,12 @@ void AFPSHUD::DrawShop()
 			const FLinearColor Grey(0.8f, 0.8f, 0.8f, 0.9f);
 			const int32 HealHp = FMath::RoundToInt(Shop::HealAmount(C->GetHealth(), C->GetMaxHealth()));
 			Text(TEXT("HEAL"), FVector2D(X0 + 20.f * S, Y + BuyH * 0.32f), 1.2f, FLinearColor(1.f, 0.45f, 0.45f, 1.f), false);
-			Text(FString::Printf(TEXT("+40%% of max health (+%d)"), HealHp), FVector2D(X0 + 20.f * S, Y + BuyH * 0.78f), 0.75f, Grey, false);
+			Text(FString::Printf(TEXT("+40%% of max health (+%d), once per shop"), HealHp), FVector2D(X0 + 20.f * S, Y + BuyH * 0.78f), 0.75f, Grey, false);
 			const bool bFull = HealHp <= 0;
+			const bool bUsed = GM->IsShopHealUsed();
 			const FVector2D HP(X0 + ColW - BuyW - 20.f * S, Y);
-			AddButton(FBox2D(HP, HP + FVector2D(BuyW, BuyH)), bFull ? FString(TEXT("FULL")) : FString::Printf(TEXT("HEAL %d \u20AC"), Shop::HealPrice),
-				EMenuButton::ShopHeal, 0, false, !bFull && GM->GetEuros() >= Shop::HealPrice, 1.05f);
+			AddButton(FBox2D(HP, HP + FVector2D(BuyW, BuyH)), bUsed ? FString(TEXT("USED")) : bFull ? FString(TEXT("FULL")) : FString::Printf(TEXT("HEAL %d \u20AC"), Shop::HealPrice),
+				EMenuButton::ShopHeal, 0, false, !bUsed && !bFull && GM->GetEuros() >= Shop::HealPrice, 1.05f);
 			const float CX = X0 + ColW;
 			if (GM->IsCastle())
 			{
