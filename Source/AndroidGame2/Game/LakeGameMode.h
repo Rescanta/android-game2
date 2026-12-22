@@ -115,8 +115,10 @@ public:
 	/** Shop: the castle minimap (Shop::CastleMapPrice), kept for the rest of the game. */
 	bool HasCastleMap() const { return bCastleMap; }
 	Shop::EResult BuyCastleMap();
-	/** Shop: HEAL (Shop::HealPrice: 40% of the max health), in every mode. */
+	/** Shop: HEAL (Shop::HealPrice: 40% of the max health), in every mode; once each time the shop comes up
+	 *  (start shop, end of a day / wave), however often it is closed and opened again. */
 	Shop::EResult BuyHeal();
+	bool IsShopHealUsed() const { return bShopHealUsed; }
 	int32 GetCastleBestKills() const { return CastleBestKills; }
 	int32 GetCastleBestWave() const { return CastleBestWave; }
 	/** Unlock chain (UnlockRules): Lake levels / castle days ever beaten, and what that opens in the main menu. */
@@ -335,6 +337,7 @@ private:
 	bool bLakeVictory = false;
 	bool bBossVictoryBanner = false;
 	bool bCastleMap = false;
+	bool bShopHealUsed = false;
 	TWeakObjectPtr<class AEnemyCreature> CastleGiant;
 	TWeakObjectPtr<class AEnemyCreature> CastleBossBrute;
 	TWeakObjectPtr<class AEnemyCreature> LakeBossGiant;

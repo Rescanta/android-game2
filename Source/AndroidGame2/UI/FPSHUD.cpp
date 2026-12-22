@@ -1136,7 +1136,7 @@ void AFPSHUD::DrawDayLocked()
 	const int32 Day = Lock.NextLockedDay();
 	Text(FString::Printf(TEXT("DAY %d IS LOCKED"), Day), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(1.f, 0.85f, 0.35f));
 	Text(FString::Printf(TEXT("Well done, you beat day %d! Your game is saved: come back with LOAD."), Day - 1), FVector2D(W * 0.5f, H * 0.19f), 1.2f, White);
-	Text(FString::Printf(TEXT("Day %d opens for free in"), Day), FVector2D(W * 0.5f, H * 0.28f), 1.3f, White);
+	Text(FString::Printf(TEXT("Day %d and all later days open for free in"), Day), FVector2D(W * 0.5f, H * 0.28f), 1.3f, White);
 	OutlinedText(DayLock::FormatLeft(Lock.TimeLeft(FDateTime::UtcNow())), FVector2D(W * 0.5f, H * 0.37f), 3.f, FLinearColor(1.f, 1.f, 1.f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	Text(TEXT("or play on right now:"), FVector2D(W * 0.5f, H * 0.46f), 1.3f, White);
 	const FVector2D Size(900.f * S, 130.f * S);
@@ -1401,11 +1401,12 @@ void AFPSHUD::DrawShop()
 			const FLinearColor Grey(0.8f, 0.8f, 0.8f, 0.9f);
 			const int32 HealHp = FMath::RoundToInt(Shop::HealAmount(C->GetHealth(), C->GetMaxHealth()));
 			Text(TEXT("HEAL"), FVector2D(X0 + 20.f * S, Y + BuyH * 0.32f), 1.2f, FLinearColor(1.f, 0.45f, 0.45f, 1.f), false);
-			Text(FString::Printf(TEXT("+40%% of max health (+%d)"), HealHp), FVector2D(X0 + 20.f * S, Y + BuyH * 0.78f), 0.75f, Grey, false);
+			Text(FString::Printf(TEXT("+40%% of max health (+%d), once per shop"), HealHp), FVector2D(X0 + 20.f * S, Y + BuyH * 0.78f), 0.75f, Grey, false);
 			const bool bFull = HealHp <= 0;
+			const bool bUsed = GM->IsShopHealUsed();
 			const FVector2D HP(X0 + ColW - BuyW - 20.f * S, Y);
-			AddButton(FBox2D(HP, HP + FVector2D(BuyW, BuyH)), bFull ? FString(TEXT("FULL")) : FString::Printf(TEXT("HEAL %d \u20AC"), Shop::HealPrice),
-				EMenuButton::ShopHeal, 0, false, !bFull && GM->GetEuros() >= Shop::HealPrice, 1.05f);
+			AddButton(FBox2D(HP, HP + FVector2D(BuyW, BuyH)), bUsed ? FString(TEXT("USED")) : bFull ? FString(TEXT("FULL")) : FString::Printf(TEXT("HEAL %d \u20AC"), Shop::HealPrice),
+				EMenuButton::ShopHeal, 0, false, !bUsed && !bFull && GM->GetEuros() >= Shop::HealPrice, 1.05f);
 			const float CX = X0 + ColW;
 			if (GM->IsCastle())
 			{

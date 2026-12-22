@@ -212,7 +212,7 @@ void ALakeGameMode::TickStore()
 		if (HUD && Lock.IsOpen(WaitedFor) && HUD->GetScreen() == EMenuScreen::DayLocked)
 		{
 			HUD->SetScreen(EMenuScreen::None);
-			HUD->SetNotice(FString::Printf(TEXT("Day %d is open!"), WaitedFor));
+			HUD->SetNotice(FString::Printf(TEXT("The wait is over: day %d and all later days are open!"), WaitedFor));
 		}
 	}
 	StoreBilling::FNews News;
@@ -551,6 +551,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	bNewCastleWaveRecord = false;
 	bCastleVictory = false;
 	bCastleMap = false;
+	bShopHealUsed = false;
 	Euros = bCastle ? 0 : bSurvival2 ? Survival2Rules::StartingEuros : bTest ? TestRules::StartingEuros : bSurvival ? SurvivalRules::StartingEuros : Shop::StartingEuros;
 	Score = 0;
 	bNewHighscore = false;
@@ -939,6 +940,7 @@ void ALakeGameMode::EndDay()
 		return;
 	}
 	MatchState = ELakeMatchState::DayEnd;
+	bShopHealUsed = false;
 	SpawnQueue.Reset();
 	SetGunner(false);
 	// A level beaten: 40% of the max health back (a survival wave: 5%).
@@ -2397,6 +2399,7 @@ void ALakeGameMode::EndCastleDay()
 {
 	OfferCastleRecords();
 	OfferCastleDayBeaten(CastleDay);
+	bShopHealUsed = false;
 	AllKilledTime = -1.f;
 	if (CastleSurvivalRules::IsLastDay(CastleDay))
 	{
@@ -2720,7 +2723,7 @@ Shop::EResult ALakeGameMode::BuyHeal()
 		return Shop::EResult::NotAvailable;
 	}
 	float Health = Player->GetHealth();
-	const Shop::EResult R = Shop::BuyHeal(Health, Player->GetMaxHealth(), Euros);
+	const Shop::EResult R = Shop::BuyHeal(Health, Player->GetMaxHealth(), Euros, bShopHealUsed);
 	if (R == Shop::EResult::Ok)
 	{
 		Player->Heal(Health - Player->GetHealth());

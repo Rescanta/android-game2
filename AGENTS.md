@@ -116,8 +116,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   minus one). MULTIPLAYER and TEST stay open.
 - **STORE VERSION** (Google Play; a separate build target, the phone build has NO lock and keeps its codes):
   `AndroidGame2Store.Target.cs` defines `GUNS_STORE_BUILD=1` -> `DayLock::IsStoreBuild()` (`Game/DayLock.h` + `Tests/DayLockTests.cpp`;
-  development builds: `-storebuild`). Lake days 1-3 free; beating day 3 saves by itself and shows `EMenuScreen::DayLocked`: day 4 opens after
-  40 days 23:59:59 or everything at once for 0.99 € (`UNLOCK ALL DAYS`). One wait per further day, begun by beating the day before it. CASTLE DEFENCE
+  development builds: `-storebuild`). Lake days 1-3 free; beating day 3 saves by itself and shows `EMenuScreen::DayLocked`: day 4 and ALL later days open after
+  ONE wait of 41 days (`DayLock::WaitTime`, begun by beating day 3) or at once for 0.99 € (`UNLOCK ALL DAYS`). CASTLE DEFENCE
   still opens by beating Lake day 4 (user's wish: not by paying alone); MULTIPLAYER / TEST open. State in "LakeSaves" (`bFullGame`, `LastOpenDay`,
   `DayWaitStart`). The lock screen has SAVE too. No cheat codes, code list, size or build / feature lines in it; PRIVACY screen in its main menu (Google wants the policy in the app). Payments: `Store/StoreBilling` (JNI) <-> `Store/Android/BillingHelper.java`
   (Play Billing Library, `Store_UPL.xml`, only added for that target); product id `full_game` (one-time, must be created in Play Console). Real
@@ -264,9 +264,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   any audio file into persistent 16-bit PCM WAV streamed on repeat instead of all built-in tracks; click `X` in
   Settings to remove it and restore built-in music immediately.
 - **Shop** (`Game/Shop.h`): UPGRADE (per weapon kind: damage, reload speed, firing speed, total bullets; each level +10%
-  of the current value, costs 800, 880, 968... (`Shop::FirstUpgradeCost`); reload / firing speed max level 5, damage / bullets unlimited), SELL
+  of the current value, costs 400, 440, 484... (`Shop::FirstUpgradeCost`); reload / firing speed max level 5, damage / bullets unlimited), SELL
   (half the value + half the upgrade spend; never the last weapon; the slot empties), BUY (two columns: the weapons above,
-  into a free slot; buying one carried refills it; an empty hand takes it; under them HEAL +40% of max health 1500 € (every mode, `Shop::BuyHeal`) and HIRE the SOLDIER 30000 € / in Castle Defence the
+  into a free slot; buying one carried refills it; an empty hand takes it; under them HEAL +40% of max health 200 €, once each time the shop comes up (`bShopHealUsed`; every mode, `Shop::BuyHeal`) and HIRE the SOLDIER 30000 € / in Castle Defence the
   CASTLE MAP 20000 €), magazines
   in the UPGRADE tab. Sounds: coins
   (sell), bag of gold pouring (buy), clank + sparkle (upgrade). Every weapon carries ~240 bullets in all (mag / reserve).
