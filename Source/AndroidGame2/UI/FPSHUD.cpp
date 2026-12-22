@@ -1596,7 +1596,9 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 		const FString Line1 = bPrep
 			? FString::Printf(TEXT("DAY %d BEGINS IN %ds   |   KILLS: %d"), CDay, FMath::CeilToInt(GM->GetCastlePrepLeft()), GM->GetKills())
 			: FString::Printf(TEXT("DAY %d  -  WAVE %d / %d   |   KILLS: %d"), CDay, GM->GetCastleWaveInDay(), CastleSurvivalRules::WavesPerDay, GM->GetKills());
-		OutlinedText(Line1, FVector2D(W * 0.5f, 44.f * UIScale), 1.9f, FLinearColor(1.f, 0.90f, 0.35f, 1.f), FLinearColor(0.06f, 0.10f, 0.22f, 0.92f));
+		// Smaller on squarer screens (16:9 and below), where it would run into the health number.
+		const float Line1Scale = 1.9f * FMath::Clamp(W / FMath::Max(1.f, H) / 2.15f, 0.55f, 1.f);
+		OutlinedText(Line1, FVector2D(W * 0.5f, 44.f * UIScale), Line1Scale, FLinearColor(1.f, 0.90f, 0.35f, 1.f), FLinearColor(0.06f, 0.10f, 0.22f, 0.92f));
 		const FString Line2 = FString::Printf(TEXT("DAY %d OF %d"), CDay, CastleSurvivalRules::Days);
 		OutlinedText(Line2, FVector2D(W * 0.5f, 102.f * UIScale), 1.05f, FLinearColor(0.96f, 0.96f, 0.94f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.88f));
 		if (GM->IsCastleSwiftWave())

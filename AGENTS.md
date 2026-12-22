@@ -354,6 +354,9 @@ Thread branches are never pushed (a global hook refuses `t3code/*`); only `dev` 
 - `tools/test.sh [filter]` – build + run automation tests headless (default filter `AndroidGame2.`)
 - `tools/build-apk.sh [Development|Shipping]` – BuildCookRun -> `build/game.apk`
 - `tools/build-aab.sh` – the Google Play version (see STORE VERSION); never installs anything
+- `tools/check-aab.sh` – checks that bundle (signature, permissions, not debuggable, 16 KB pages, no password inside)
+- `store/` – all for the Google Play page: `README.md` (step-by-step guide + form answers), texts, icon, banner, screenshots
+  (`tools/art/store_graphics.py`), privacy policy (keep it the same as `AFPSHUD::DrawPrivacy`)
 - `tools/run-on-phone.sh` – build APK, install, launch on the real phone
 - `tools/ship.sh [--no-phone]`, `tools/worktree-setup.sh`, `tools/cleanup-worktrees.sh [--dry-run]`,
   `tools/install-cleanup-timer.sh` – parallel-thread workflow (see Workflow)

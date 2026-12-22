@@ -1,0 +1,66 @@
+# Putting Guns & Monsters on Google Play
+
+Everything to upload is here or in `build/`. Do the steps in this order.
+
+| What | Where |
+|---|---|
+| The game (App Bundle) | `build/guns-and-monsters-<number>.aab`, made by `tools/build-aab.sh` |
+| Texts | [listing.md](listing.md) |
+| Icon, banner | `icon.png`, `banner.png` |
+| Screenshots | `screenshots/` (all 8) |
+| Privacy policy | `privacy-policy.html` |
+
+## Before you start
+1. **Back up `~/.android-keys/guns-and-monsters`** (key + password) to a USB stick or a private cloud folder. Every update has to be signed with it. Never send it to anyone.
+2. Pick an email address for players. Everybody can see it, so a new one just for the game is best.
+3. Write that address into `privacy-policy.html` in place of `PUT-YOUR-CONTACT-EMAIL-HERE`, and put the page online (Google Sites is free: new site, paste the text, Publish). Keep the link.
+
+## 1. The account
+1. https://play.google.com/console : create a **personal** developer account, developer name `simpleGames99`, pay 25 dollars once. You must be 18 or older; if you are not, a parent has to own the account.
+2. Google checks your ID, phone number and that you have an Android phone. This can take some days.
+3. Set up a **payments profile** (Google needs it to pay you) and join the **15 % service fee** programme. Because the game sells something, Google may show your name and address on the game's page. Read what it says there before you agree.
+
+## 2. Make the app
+Create app: name `Guns & Monsters`, language English, **Game**, **Free**. (A free game can never be changed to a paid one; selling things inside it is fine.)
+
+## 3. "App content" answers
+| Question | Answer |
+|---|---|
+| Privacy policy | your link |
+| Ads | No, it has no ads |
+| App access | Everything works without a login. Note for the reviewer: "Lake days 1-3 are free. Day 4 and later open after a wait or with the in-app purchase full_game. Castle Defence opens after Lake day 4, Survival after Castle Defence day 3." |
+| Target audience | 13-15, 16-17, 18+. Do **not** tick younger ages |
+| Data safety | Collects or shares user data: **No** |
+| Advertising ID | No |
+| News, health, financial, government app | No |
+
+**Content rating** (category Game). Answer what is true:
+- Violence: **yes**, the player shoots monsters with guns, in first person. The monsters are fantasy creatures; some of the player's allies look human and can be hurt too.
+- Blood: **yes**, red splashes when something is hit. No torn-off body parts.
+- Scary things: mild (monsters, a crocodile that jumps out).
+- Nudity, sex, bad language, drugs, gambling: **no**. (The allies are men in shorts without a shirt.)
+- Players talk to each other or share things: **no** chat; multiplayer is only on the same Wi-Fi.
+- Digital purchases: **yes**. Random items (loot boxes): **no**.
+
+## 4. Upload and the purchase
+1. Testing > Closed testing > make a track, upload the `.aab`. Say yes to Play App Signing.
+2. Monetize > Products > **One-time products** > create: product ID **`full_game`** (exactly this, it can't be changed later), name `Full game`, description `Opens all Lake days at once, for good.`, price 0.99 EUR. Activate it.
+3. Settings > License testing: add your own Google address. Then you can buy without paying real money.
+4. Install the game **from the Play link** and check: beat day 3, the lock screen shows a price, buying opens day 4, and it stays open after installing the game again. Buying can't work in a copy installed over USB.
+
+## 5. The 12 testers
+New personal accounts need 12 people who join the closed test and stay in it for **14 days in a row**. Get about 20, some always leave. After that, press "Apply for production".
+
+Text to send them:
+
+    Hi! I made an Android game, Guns & Monsters, and Google needs 12 testers before I can publish it.
+    It is free. Please: 1) open this link and press "Become a tester": <LINK>
+    2) install the game from Google Play, 3) play a little and keep it installed for at least 14 days.
+    Tell me what was bad or broken. Thank you!
+
+## Every update
+Commit, `tools/build-aab.sh` (the number goes up by itself), `tools/check-aab.sh`, upload the new `.aab`. Purchases and saved games stay.
+
+## New pictures
+    SHOTS_W=1920 SHOTS_H=1080 tools/shots.sh -storebuild        (also with SHOTS_MAP=... for the other maps)
+    tools/art/store_graphics.py FOLDER_WITH_THE_PICTURES
