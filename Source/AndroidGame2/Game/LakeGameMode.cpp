@@ -1174,13 +1174,21 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 	{
 		State.Mode = EMusicMode::Castle;
 	}
-	else if (!bSurvival && !bSurvival2 && !bTest && !bMulti)
+	else if (bMulti || bTest)
 	{
-		State.Mode = EMusicMode::Lake;
+		State.Mode = EMusicMode::Nothingness;
+	}
+	else if (bSurvival2)
+	{
+		State.Mode = EMusicMode::Ruins;
+	}
+	else if (bSurvival)
+	{
+		State.Mode = EMusicMode::Fog;
 	}
 	else
 	{
-		State.Mode = EMusicMode::Other;
+		State.Mode = EMusicMode::Lake;
 	}
 
 	State.bInMenu = (MatchState == ELakeMatchState::Menu);

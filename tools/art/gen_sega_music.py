@@ -3,12 +3,17 @@
 Procedural Sega Genesis / Mega Drive (YM2612 FM + SN76489 PSG + DAC drums)
 instrumental music generator for AndroidGame2.
 
-No singing or lyrics. Produces 5 distinct, seamlessly looping 32 kHz mono 16-bit PCM WAV files:
+No singing or lyrics. Produces 8 distinct, seamlessly looping 32 kHz mono 16-bit PCM WAV files:
   - S_Sega_Menu.wav           (Main Menu: classic upbeat 128 BPM D-major Sega adventure)
   - S_Sega_Lake.wav           (Lake Map: fast 150 BPM A-minor action combat soundtrack)
   - S_Sega_Lake_Intense.wav   (Lake Map Intense <30% HP: blistering 174 BPM hyper-action chase)
   - S_Sega_Castle.wav         (Defend Castle: serious 112 BPM D-minor gothic war-march — organ, dark strings, timpani, bells)
   - S_Sega_Castle_Intense.wav (Defend Castle Intense <30% HP: urgent 156 BPM dark gothic siege crisis)
+  - S_Sega_Fog.wav            (FOG survival map: creeping 96 BPM C-minor suspense — heartbeat, cold pads, lost bells)
+  - S_Sega_Nothingness.wav    (NOTHINGNESS, the plain grey square: sparse hypnotic 108 BPM E-Dorian pulse in empty space)
+  - S_Sega_Ruins.wav          (RUINS arena: heavy 138 BPM E-Phrygian pit-fight — toms, power chords, grim lead)
+
+Usage: gen_sega_music.py [out_dir] [track names without .wav ...]   (no names = all of them)
 
 All tails wrap around the exact loop length so every track loops cleanly with zero clicks.
 Deterministic output (fixed RNG seeds).
@@ -1007,6 +1012,249 @@ def compose_castle_intense() -> np.ndarray:
 	return master_track(buf, target_rms=0.25)
 
 
+# ---------------------------------------------------------------------------
+# Tracks 6-8: the survival maps and the plain square
+# ---------------------------------------------------------------------------
+
+def fm_cold_pad(notes, dur_s: float, vel: float = 1.0, bright: float = 0.6) -> np.ndarray:
+	"""Slow-swelling detuned FM pad: mist (Fog) / empty space (Nothingness)."""
+	rel = 1.1
+	n = int((dur_s + rel) * SR)
+	t = np.arange(n, dtype=np.float64) / SR
+	mix = np.zeros(n, dtype=np.float64)
+	idx = bright * (0.7 + 0.3 * np.sin(2.0 * np.pi * 0.21 * t))
+	for k, midi in enumerate(notes):
+		f = midi_hz(midi)
+		for det in (0.9972, 1.0031):
+			ph = 2.0 * np.pi * f * det * t + 0.9 * k
+			mix += np.sin(ph + idx * np.sin(ph * 2.0))
+	mix /= max(1, 2 * len(notes))
+	env = np.minimum(1.0, t / (0.35 * dur_s)) * np.where(t < dur_s, 1.0, np.exp(-3.0 * (t - dur_s) / rel))
+	env *= np.clip((n - np.arange(n)) / (0.05 * SR), 0.0, 1.0)
+	return mix * env * vel
+
+
+def fm_glass(freq: float, dur_s: float, vel: float = 1.0) -> np.ndarray:
+	"""Small clean FM glass / electric-piano drop."""
+	n = int((dur_s + 0.7) * SR)
+	t = np.arange(n, dtype=np.float64) / SR
+	ph = 2.0 * np.pi * freq * t
+	sig = np.sin(ph + 1.5 * np.exp(-t / 0.10) * np.sin(ph * 4.0)) + 0.25 * np.sin(ph * 2.0) * np.exp(-t / 0.2)
+	fade = np.clip((n - np.arange(n)) / (0.05 * SR), 0.0, 1.0)
+	return sig * np.exp(-t / 0.38) * np.minimum(1.0, t / 0.003) * fade * vel * 0.7
+
+
+def echo_wrapped(buf: np.ndarray, delay: int, feedback: float, repeats: int) -> np.ndarray:
+	"""Echoes that wrap round the loop, so the seam stays clean."""
+	out = buf.copy()
+	for k in range(1, repeats + 1):
+		out += np.roll(buf, delay * k) * feedback ** k
+	return out
+
+
+def bars_to_events(phrases):
+	"""[(bar, [(step, note, length, vel), ...]), ...] -> events with absolute steps."""
+	return [(bar * 16 + st, note, ln, vel) for bar, notes in phrases for st, note, ln, vel in notes]
+
+
+def compose_fog() -> np.ndarray:
+	"""FOG: something is out there. Heartbeat, cold pads, a far bell, a creeping bass, a lonely string line."""
+	rng = np.random.default_rng(19931031)
+	step = int(round(SR * 60.0 / 96.0 / 4.0))
+	step_s = step / SR
+	bars = 24  # 60 s
+	n = bars * 16 * step
+	dry, wet = np.zeros(n), np.zeros(n)
+	war = make_war_drum_kit(rng)
+	kit = make_drum_kit(rng, heavy=True)
+	# C minor with the flat second (Db) as the shiver: one chord every 2 bars.
+	chords = [
+		(36, [48, 55, 60, 63]), (44, [48, 56, 60, 63]), (41, [53, 56, 60, 65]), (43, [50, 55, 59, 65]),
+		(36, [48, 55, 60, 63]), (37, [49, 56, 61, 65]), (44, [48, 56, 60, 63]), (43, [50, 55, 59, 65]),
+		(41, [53, 56, 60, 68]), (37, [49, 56, 61, 65]), (36, [48, 55, 60, 67]), (43, [50, 55, 59, 62]),
+	]
+	bass = []
+	for c, (root, voicing) in enumerate(chords):
+		b = c * 2
+		add_wrapped(wet, b * 16 * step, fm_cold_pad(voicing, 30.0 * step_s, 1.0, 0.7), 0.42)
+		add_wrapped(wet, (b * 16 + (6 if c % 2 else 0)) * step, fm_tubular_bell(midi_hz(voicing[-1] + 12), 1.4, 0.8), 0.17)
+		# Creeping bass: steps, a pause, steps...
+		for bar in (b, b + 1):
+			s = bar * 16
+			bass += [(s, root, 3, 1.0), (s + 6, root, 2, 0.8), (s + 10, root + 12, 1.5, 0.6)]
+			bass.append((s + 13, root + (1 if bar % 4 == 3 else 7), 2, 0.75))
+	render_melody(dry, bass, step, lambda f, d, v: fm_pedal_bass(f, d, v, heavy=True), 0.30)
+
+	mel = bars_to_events([
+		(4, [(0, 72, 6, 0.9), (6, 75, 2, 0.8), (8, 74, 8, 0.9)]), (5, [(0, 72, 4, 0.8), (4, 68, 12, 0.9)]),
+		(6, [(0, 67, 6, 0.9), (6, 71, 2, 0.8), (8, 74, 8, 0.95)]), (7, [(0, 71, 14, 0.85)]),
+		(8, [(0, 75, 6, 1.0), (6, 74, 2, 0.85), (8, 72, 8, 0.95)]), (9, [(0, 67, 14, 0.9)]),
+		(10, [(0, 73, 6, 1.0), (6, 72, 2, 0.85), (8, 68, 8, 0.95)]), (11, [(0, 65, 14, 0.9)]),
+		(12, [(0, 68, 4, 0.9), (4, 72, 4, 0.95), (8, 75, 8, 1.0)]), (13, [(0, 74, 4, 0.9), (4, 72, 10, 0.95)]),
+		(14, [(0, 71, 6, 0.95), (6, 74, 2, 0.9), (8, 77, 8, 1.0)]), (15, [(0, 74, 14, 0.9)]),
+		(16, [(0, 80, 6, 1.0), (6, 79, 2, 0.9), (8, 77, 8, 0.95)]), (17, [(0, 72, 14, 0.9)]),
+		(18, [(0, 77, 6, 1.0), (6, 75, 2, 0.9), (8, 73, 8, 0.95)]), (19, [(0, 68, 14, 0.9)]),
+		(20, [(0, 67, 6, 0.9), (6, 72, 2, 0.85), (8, 75, 8, 0.95)]), (21, [(0, 72, 14, 0.85)]),
+	])
+	render_melody(wet, mel, step, lambda f, d, v: fm_dark_strings(f, d, v, intense=False), 0.27)
+	# Nervous plucks that come and go.
+	pluck = []
+	for b in range(bars):
+		if b % 8 < 2:
+			continue
+		v = chords[b // 2][1]
+		for st, k in ((2, 1), (5, 2), (8, 3), (11, 2), (14, 1)):
+			pluck.append((b * 16 + st, v[k] + 12, 1.2, 0.45 + 0.2 * (b >= 12)))
+	render_melody(wet, pluck, step, fm_harpsichord, 0.15)
+
+	for b in range(bars):
+		s = b * 16
+		# The heartbeat: lub-dub.
+		for st, g in ((0, 0.42), (2, 0.29), (8, 0.38), (10, 0.26)):
+			add_wrapped(dry, (s + st) * step, war["W"], g)
+		if b >= 4:
+			add_wrapped(wet, (s + 12) * step, war["MS"], 0.20)
+			for st in range(2, 16, 4):
+				add_wrapped(dry, (s + st) * step, kit["H"], 0.13)
+		if b >= 12:
+			add_wrapped(dry, (s + 4) * step, war["MS"], 0.24)
+		if b % 4 == 3:
+			for st, g in ((12, 0.24), (13, 0.28), (14, 0.33), (15, 0.38)):
+				add_wrapped(wet, (s + st) * step, war["TA"], g)
+		if b % 8 == 0:
+			add_wrapped(wet, s * step, war["CL"], 0.22)
+	return master_track(dry + echo_wrapped(wet, 3 * step, 0.42, 5), target_rms=0.20)
+
+
+def compose_nothingness() -> np.ndarray:
+	"""NOTHINGNESS: an empty grey square. One pulse, a few glass drops with long echoes, much air."""
+	rng = np.random.default_rng(19950101)
+	step = int(round(SR * 60.0 / 108.0 / 4.0))
+	step_s = step / SR
+	bars = 32  # 71 s
+	n = bars * 16 * step
+	dry, wet = np.zeros(n), np.zeros(n)
+	kit = make_drum_kit(rng, heavy=False)
+	# E Dorian, wide open voicings, 4 bars each.
+	chords = [
+		(40, [52, 59, 66, 67]), (45, [57, 61, 64, 71]), (43, [55, 59, 62, 69]), (45, [57, 61, 64, 66]),
+		(40, [52, 59, 66, 71]), (38, [50, 57, 62, 66]), (43, [55, 59, 62, 69]), (47, [54, 59, 62, 69]),
+	]
+	bass = []
+	for c, (root, voicing) in enumerate(chords):
+		b = c * 4
+		add_wrapped(wet, b * 16 * step, fm_cold_pad(voicing, 60.0 * step_s, 1.0, 0.45), 0.34)
+		for bar in range(b, b + 4):
+			s = bar * 16
+			bass += [(s, root, 2, 1.0), (s + 3, root, 1, 0.65), (s + 6, root, 2, 0.85), (s + 11, root + 12, 1, 0.55)]
+			if bar % 2:
+				bass.append((s + 14, root + 7, 1.5, 0.7))
+	render_melody(dry, bass, step, lambda f, d, v: fm_pedal_bass(f, d, v, heavy=False), 0.36)
+
+	# A 3-against-4 pulse on two notes: it never quite lands, like walking without getting anywhere.
+	pulse = []
+	for i, st in enumerate(range(0, bars * 16, 3)):
+		v = chords[st // 64][1]
+		pulse.append((st, v[1 + i % 3] + 12, 1, 0.42 if (st // 128) % 2 == 0 else 0.6))
+	render_melody(wet, pulse, step, lambda f, d, v: psg_square(f, d, v, duty=0.5), 0.075)
+
+	drops = bars_to_events([
+		(0, [(0, 83, 4, 0.9), (10, 78, 4, 0.7)]), (2, [(4, 79, 4, 0.8), (12, 76, 4, 0.7)]),
+		(4, [(0, 81, 4, 0.9), (6, 85, 4, 0.8)]), (6, [(4, 83, 4, 0.8), (14, 76, 4, 0.7)]),
+		(8, [(0, 86, 4, 0.9), (6, 83, 4, 0.8), (12, 81, 4, 0.7)]), (10, [(4, 78, 4, 0.8), (12, 79, 4, 0.8)]),
+		(12, [(0, 81, 4, 0.9), (8, 85, 4, 0.8)]), (14, [(2, 88, 4, 0.9), (10, 85, 4, 0.7)]),
+		(16, [(0, 83, 3, 0.9), (4, 86, 3, 0.9), (8, 90, 6, 1.0)]), (17, [(4, 88, 4, 0.8)]),
+		(18, [(0, 86, 3, 0.9), (6, 83, 6, 0.8)]), (20, [(0, 81, 3, 0.9), (4, 86, 3, 0.9), (8, 90, 6, 1.0)]),
+		(21, [(4, 88, 4, 0.8)]), (22, [(0, 85, 3, 0.9), (6, 81, 6, 0.8)]),
+		(24, [(0, 83, 4, 0.9), (6, 86, 4, 0.9), (12, 81, 4, 0.8)]), (26, [(4, 79, 4, 0.8), (12, 74, 4, 0.7)]),
+		(28, [(0, 78, 4, 0.9), (8, 81, 4, 0.8)]), (30, [(0, 86, 4, 0.8), (8, 83, 8, 0.8)]),
+	])
+	render_melody(wet, drops, step, fm_glass, 0.27)
+
+	for b in range(bars):
+		s = b * 16
+		quiet = b % 16 >= 14  # the floor drops out before each half
+		for st in ((0,) if quiet else (0, 6, 8) if b >= 8 else (0, 8)):
+			add_wrapped(dry, (s + st) * step, kit["K"], 0.40 if st != 6 else 0.26)
+		if quiet:
+			continue
+		if b >= 4:
+			add_wrapped(wet, (s + 4) * step, kit["S"], 0.10)
+			add_wrapped(wet, (s + 12) * step, kit["S"], 0.15)
+		for st in range(2, 16, 4):
+			add_wrapped(dry, (s + st) * step, kit["H"], 0.16)
+		if b >= 16 and b % 2:
+			add_wrapped(dry, (s + 14) * step, kit["O"], 0.11)
+	return master_track(dry + echo_wrapped(wet, 3 * step, 0.48, 6), target_rms=0.19)
+
+
+def compose_ruins() -> np.ndarray:
+	"""RUINS: a pit fight under a storm sky. Tribal toms, a grinding Phrygian riff, a grim lead."""
+	rng = np.random.default_rng(19960229)
+	step = int(round(SR * 60.0 / 138.0 / 4.0))
+	step_s = step / SR
+	bars = 32  # 55.7 s
+	n = bars * 16 * step
+	dry, wet = np.zeros(n), np.zeros(n)
+	kit = make_drum_kit(rng, heavy=True)
+	war = make_war_drum_kit(rng)
+	# E Phrygian: (root, [fifth chord], pad)
+	E, F, G, D, C, B = (40, [52, 59, 64]), (41, [53, 60, 65]), (43, [55, 62, 67]), (38, [50, 57, 62]), (36, [48, 55, 60]), (47, [47, 54, 59])
+	chords = [E, E, F, E, E, G, F, D,  E, E, F, E, C, D, F, B,
+	          C, D, E, E, C, G, F, F,  E, F, G, F, C, D, B, B]
+	bass = []
+	for b, (root, power) in enumerate(chords):
+		s = b * 16
+		breakdown = 16 <= b < 20
+		for st, up in ((0, 0), (2, 0), (3, 0), (6, 12), (8, 0), (10, 0), (11, 1 if root == 40 else 0), (14, 12)):
+			if breakdown and st not in (0, 6, 8):
+				continue
+			bass.append((s + st, root + up, 1.6 if st in (0, 6, 8, 14) else 0.9, 1.0 if st % 8 == 0 else 0.85))
+		for st, ln, v in ((0, 5, 1.0), (6, 1.5, 0.8), (8, 2, 0.9), (11, 2, 0.85)):
+			if not breakdown or st == 0:
+				add_wrapped(dry, (s + st) * step, fm_power_chord(power, ln * step_s * 0.9, v), 0.21)
+		if b % 2 == 0:
+			add_wrapped(wet, s * step, fm_cold_pad([x + 12 for x in power], 26.0 * step_s if chords[b + 1] is chords[b] else 13.0 * step_s, 1.0, 1.0), 0.16)
+	render_melody(dry, bass, step, lambda f, d, v: fm_action_bass(f, d, v, grit=1.35), 0.38)
+
+	mel = bars_to_events([
+		(4, [(0, 76, 3, 1.0), (3, 77, 1, 0.9), (4, 76, 4, 1.0), (8, 71, 4, 0.9), (12, 74, 4, 0.95)]),
+		(5, [(0, 74, 3, 1.0), (3, 76, 1, 0.9), (4, 79, 8, 1.0), (12, 74, 4, 0.9)]),
+		(6, [(0, 77, 6, 1.0), (6, 76, 2, 0.9), (8, 72, 8, 0.95)]), (7, [(0, 74, 6, 1.0), (6, 72, 2, 0.9), (8, 69, 6, 0.95)]),
+		(8, [(0, 76, 2, 1.0), (2, 76, 2, 0.9), (4, 79, 4, 1.0), (8, 77, 2, 0.95), (10, 76, 6, 1.0)]),
+		(9, [(0, 71, 4, 0.9), (4, 74, 4, 0.95), (8, 76, 8, 1.0)]),
+		(10, [(0, 81, 6, 1.0), (6, 79, 2, 0.95), (8, 77, 8, 1.0)]), (11, [(0, 76, 12, 1.0)]),
+		(12, [(0, 79, 4, 1.0), (4, 76, 4, 0.95), (8, 72, 8, 0.95)]), (13, [(0, 81, 4, 1.0), (4, 78, 4, 0.95), (8, 74, 8, 0.95)]),
+		(14, [(0, 84, 4, 1.0), (4, 81, 4, 0.95), (8, 77, 8, 1.0)]), (15, [(0, 78, 4, 1.0), (4, 75, 4, 1.0), (8, 71, 6, 1.0)]),
+		(20, [(0, 79, 6, 1.0), (6, 76, 2, 0.95), (8, 84, 8, 1.0)]), (21, [(0, 83, 6, 1.0), (6, 79, 2, 0.95), (8, 74, 8, 1.0)]),
+		(22, [(0, 81, 6, 1.0), (6, 84, 2, 0.95), (8, 89, 8, 1.0)]), (23, [(0, 88, 4, 1.0), (4, 84, 4, 1.0), (8, 81, 4, 1.0), (12, 77, 4, 1.0)]),
+		(24, [(0, 76, 2, 1.0), (2, 79, 2, 1.0), (4, 83, 4, 1.0), (8, 88, 8, 1.0)]), (25, [(0, 89, 4, 1.0), (4, 84, 4, 1.0), (8, 81, 8, 1.0)]),
+		(26, [(0, 86, 4, 1.0), (4, 83, 4, 1.0), (8, 79, 8, 1.0)]), (27, [(0, 81, 4, 1.0), (4, 77, 4, 1.0), (8, 72, 6, 1.0)]),
+		(28, [(0, 79, 6, 1.0), (6, 76, 2, 0.95), (8, 72, 8, 1.0)]), (29, [(0, 81, 6, 1.0), (6, 78, 2, 0.95), (8, 74, 8, 1.0)]),
+		(30, [(0, 75, 4, 1.0), (4, 78, 4, 1.0), (8, 83, 8, 1.0)]),
+	])
+	render_melody(wet, mel, step, lambda f, d, v: fm_action_lead(f, d, v, overdrive=1.4), 0.24)
+	quiet_line = bars_to_events([(16, [(0, 67, 14, 0.9)]), (17, [(0, 69, 14, 0.9)]), (18, [(0, 71, 8, 1.0), (8, 72, 4, 0.9), (12, 71, 4, 0.9)]), (19, [(0, 64, 14, 0.9)])])
+	render_melody(wet, quiet_line, step, lambda f, d, v: fm_dark_strings(f, d, v, intense=False), 0.32)
+
+	for b in range(bars):
+		s = b * 16
+		if b % 8 == 0:
+			add_wrapped(dry, s * step, war["CL"], 0.38)
+		if 16 <= b < 20:
+			hits = [(0, war["W"], 0.55), (6, kit["T3"], 0.40), (8, war["W"], 0.45), (11, kit["T3"], 0.36), (14, kit["T2"], 0.36)]
+		elif b % 8 == 7:
+			hits = [(0, kit["K"], 0.54), (4, kit["S"], 0.50), (6, kit["T1"], 0.44), (8, kit["T1"], 0.46), (9, kit["T2"], 0.44),
+			        (10, kit["T2"], 0.46), (12, kit["T3"], 0.50), (13, kit["T3"], 0.50), (14, kit["S"], 0.52), (15, kit["S"], 0.55)]
+		else:
+			hits = [(0, kit["K"], 0.54), (3, kit["K"], 0.40), (8, kit["K"], 0.50), (10, kit["K"], 0.42),
+			        (4, kit["S"], 0.50), (12, kit["S"], 0.52), (6, kit["T3"], 0.34), (7, kit["T3"], 0.30), (14, kit["T2"], 0.34), (15, kit["T3"], 0.36)]
+			hits += [(st, kit["H"], 0.17) for st in range(0, 16, 2)]
+		for st, drum, g in hits:
+			add_wrapped(dry, (s + st) * step, drum, g)
+	return master_track(dry + echo_wrapped(wet, 3 * step, 0.30, 3), target_rms=0.23)
+
+
 def main() -> int:
 	out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
 		os.path.dirname(__file__), "..", "..", "SourceArt", "Generated", "Music"
@@ -1018,7 +1266,17 @@ def main() -> int:
 		("S_Sega_Lake_Intense.wav", compose_lake_intense),
 		("S_Sega_Castle.wav", compose_castle_serious),
 		("S_Sega_Castle_Intense.wav", compose_castle_intense),
+		("S_Sega_Fog.wav", compose_fog),
+		("S_Sega_Nothingness.wav", compose_nothingness),
+		("S_Sega_Ruins.wav", compose_ruins),
 	]
+	only = sys.argv[2:]
+	unknown = set(only) - {name[:-4] for name, _ in tracks}
+	if unknown:
+		print(f"[gen_sega_music] unknown track(s): {', '.join(sorted(unknown))}")
+		return 1
+	if only:
+		tracks = [t for t in tracks if t[0][:-4] in only]
 	for name, fn in tracks:
 		pcm = fn()
 		path = os.path.join(out_dir, name)

@@ -2162,7 +2162,7 @@ void AFPSHUD::DrawTestSetup()
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const float S = UIScale;
 	Text(TEXT("TEST MODE"), FVector2D(W * 0.5f, H * 0.055f), 2.4f, FLinearColor(1.f, 0.85f, 0.35f));
-	Text(FString::Printf(TEXT("Plain square map   -   Choose enemies and counts   (Total: %d)"), TestConfig.Total()),
+	Text(FString::Printf(TEXT("Map: NOTHINGNESS   -   Choose enemies and counts   (Total: %d)"), TestConfig.Total()),
 		FVector2D(W * 0.5f, H * 0.118f), 1.05f, White);
 
 	const float X0 = W * 0.5f - 880.f * S;
@@ -2522,7 +2522,7 @@ void AFPSHUD::DrawMultiScreen()
 	const float S = UIScale;
 	Text(TEXT("SURVIVAL MULTIPLAYER"), FVector2D(W * 0.5f, H * 0.08f), 2.4f, FLinearColor(1.f, 0.85f, 0.35f));
 	Text(TEXT("Two phones on the same Wi-Fi: one HOSTS, the other JOINS with the host's IP address."), FVector2D(W * 0.5f, H * 0.16f), 1.f, White);
-	Text(TEXT("Survival waves on a plain square. Both have a pistol (never runs out), a knife and a shotgun."), FVector2D(W * 0.5f, H * 0.21f), 0.85f, White);
+	Text(TEXT("Map: NOTHINGNESS, a plain empty square. Both have a pistol (never runs out), a knife and a shotgun."), FVector2D(W * 0.5f, H * 0.21f), 0.85f, White);
 	Text(TEXT("No shop. A fallen player comes back at the next wave; when both fall, it is over."), FVector2D(W * 0.5f, H * 0.25f), 0.85f, White);
 	const FString Ip = GetLocalIp();
 	OutlinedText(Ip.IsEmpty() ? FString(TEXT("This phone's IP: (no Wi-Fi?)")) : FString::Printf(TEXT("This phone's IP:  %s"), *Ip),
