@@ -22,6 +22,7 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	/** FRunStats: seconds played and kills by headshot so far (-1 = a save from before they were counted). */
 	UPROPERTY() double PlaySeconds = -1.0;
 	UPROPERTY() int32 Headshots = -1;
+	UPROPERTY() TArray<double> DaySeconds;
 	/** A SURVIVAL game (loads into the survival field; at most SurvivalRules::MaxSaves are kept). */
 	UPROPERTY() bool bSurvival = false;
 	/** A CASTLE DEFENCE game (loads into the castle at the start of Day; at most CastleSurvivalRules::MaxSaves). */
@@ -102,6 +103,8 @@ public:
 	/** Keeps the newest MaxEntries lake saves, SurvivalRules::MaxSaves survival saves and CastleSurvivalRules::MaxSaves
 	 *  castle saves (list newest first). */
 	static void Trim(TArray<FLakeSaveEntry>& InOut);
+	/** Index of the newest save of that kind (the main menu's CONTINUE: the Lake's), INDEX_NONE = none. */
+	static int32 Newest(const TArray<FLakeSaveEntry>& All, ESaveKind Kind);
 	/** The castle games of All (bCastle) or all the others, in the same order: what goes into which file. */
 	static TArray<FLakeSaveEntry> Only(const TArray<FLakeSaveEntry>& All, bool bCastle);
 	/** One list from the two files. Castle games still in the lake file (saved before they had their own) come after

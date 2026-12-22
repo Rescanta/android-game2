@@ -27,9 +27,10 @@ bool FRunStatsTest::RunTest(const FString& Parameters)
 	FRunStats Run;
 	for (int32 i = 0; i < 60 * 3600 * 3; ++i)
 	{
-		Run.Tick(1.f / 60.f);
+		Run.Tick(1.f / 60.f, 1 + i / (60 * 3600));
 	}
 	TestTrue(TEXT("3 hours of frames"), FMath::Abs(Run.Seconds - 3.0 * 3600.0) < 0.01);
+	TestTrue(TEXT("An hour in each of the 3 days"), Run.DaySeconds.Num() == 3 && FMath::Abs(Run.SecondsOfDay(2) - 3600.0) < 0.01 && Run.SecondsOfDay(4) == 0.0);
 	Run.OnKill(true, true);
 	Run.OnKill(true, false);
 	Run.OnKill(false, true); // an ally's
@@ -40,9 +41,18 @@ bool FRunStatsTest::RunTest(const FString& Parameters)
 	FRunStats Loaded;
 	Loaded.Seconds = Old.PlaySeconds;
 	Loaded.Headshots = Old.Headshots;
-	Loaded.Tick(5.f);
+	Loaded.Tick(5.f, 9);
 	Loaded.OnKill(true, true);
 	TestTrue(TEXT("Old save: unknown"), !Loaded.IsKnown() && Loaded.Seconds == -1.0 && Loaded.Headshots == FRunStats::Unknown);
+	TestTrue(TEXT("...but the days since then are counted"), Loaded.CountedSeconds() == 5.0 && Loaded.SecondsOfDay(9) == 5.0);
+
+	// The main menu's CONTINUE: the newest Lake save, whatever else was saved after it.
+	TArray<FLakeSaveEntry> Saves;
+	TestEqual(TEXT("No save"), ULakeSaveGame::Newest(Saves, ESaveKind::Lake), int32(INDEX_NONE));
+	Saves.SetNum(4);
+	Saves[0].bCastle = true;
+	Saves[1].bSurvival = true;
+	TestEqual(TEXT("Newest Lake save"), ULakeSaveGame::Newest(Saves, ESaveKind::Lake), 2);
 	return true;
 }
 

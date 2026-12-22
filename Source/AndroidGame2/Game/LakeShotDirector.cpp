@@ -475,8 +475,8 @@ void ALakeShotDirector::Setup()
 		Shots.Add(C4);
 	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
-		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_day_locked"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory") };
-	for (int32 Screen = 1; Screen <= 17; ++Screen)
+		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_day_locked"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save") };
+	for (int32 Screen = 1; Screen <= 19; ++Screen)
 	{
 		FShot M{ MenuNames[Screen - 1], Spawn };
 		M.HudMode = 2;
@@ -787,7 +787,11 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					HUD->LoadTab = int32(ESaveKind::Castle);
 					HUD->SetScreen(EMenuScreen::Load);
 				}
-				else if (M == 17)
+				else if (M == 18)
+				{
+					HUD->SetScreen(EMenuScreen::Extras);
+				}
+				else if (M == 17 || M == 19)
 				{
 					// The Lake beaten: a saved day 12 is loaded and won.
 					if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
@@ -796,8 +800,15 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 						E.Name = TEXT("Last day");
 						E.Day = LevelPlans::MaxLakeDays;
 						E.Kills = 1284;
-						E.PlaySeconds = 5025.37;
-						E.Headshots = 317;
+						// (19: begun before the time was counted, days 9-12 since then.)
+						E.PlaySeconds = M == 17 ? 0.0 : -1.0;
+						E.Headshots = M == 17 ? 317 : -1;
+						E.DaySeconds.SetNumZeroed(LevelPlans::MaxLakeDays);
+						for (int32 Day = M == 17 ? 1 : 9; Day <= LevelPlans::MaxLakeDays; ++Day)
+						{
+							E.DaySeconds[Day - 1] = 200.37 + 61.5 * Day + (Day == 12 ? 3300.0 : 0.0);
+							E.PlaySeconds += M == 17 ? E.DaySeconds[Day - 1] : 0.0;
+						}
 						Saves->Add(E);
 					}
 					GM->LoadGame(0);

@@ -138,6 +138,11 @@ ULakeSaveGame* ULakeSaveGame::LoadOrCreate()
 	return Saves;
 }
 
+int32 ULakeSaveGame::Newest(const TArray<FLakeSaveEntry>& All, ESaveKind Kind)
+{
+	return All.IndexOfByPredicate([Kind](const FLakeSaveEntry& E) { return E.GetKind() == Kind; }); // (newest first)
+}
+
 TArray<FLakeSaveEntry> ULakeSaveGame::Only(const TArray<FLakeSaveEntry>& All, bool bCastle)
 {
 	return All.FilterByPredicate([bCastle](const FLakeSaveEntry& E) { return E.bCastle == bCastle; });

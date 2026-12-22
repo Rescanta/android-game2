@@ -359,9 +359,18 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		GM->StartNewGame();
 		break;
 	case EMenuButton::SurvivalMaps:
-		if (GM->IsSurvivalUnlocked()) // (locked buttons aren't tappable; guarded here too)
+		HUD->SetScreen(EMenuScreen::SurvivalMaps); // (its maps may still be locked)
+		break;
+	case EMenuButton::Extras:
+		if (GM->AreExtrasUnlocked()) // (a locked button isn't tappable; guarded here too)
 		{
-			HUD->SetScreen(EMenuScreen::SurvivalMaps);
+			HUD->SetScreen(EMenuScreen::Extras);
+		}
+		break;
+	case EMenuButton::ContinueLake:
+		if (!GM->ContinueLake())
+		{
+			HUD->SetNotice(TEXT("Could not load that game"), false);
 		}
 		break;
 	case EMenuButton::Multi:
@@ -380,6 +389,10 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		break;
 	}
 	case EMenuButton::Survival:
+		if (!GM->IsSurvivalUnlocked()) // (locked cards aren't tappable; guarded here too)
+		{
+			break;
+		}
 		HUD->SetScreen(EMenuScreen::None);
 		if (SurvivalMaps::FromIndex(Index) == SurvivalMaps::EMap::Ruins)
 		{
@@ -393,6 +406,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::CastleSurvival:
 		if (GM->IsCastleUnlocked())
 		{
+			HUD->SetScreen(EMenuScreen::None);
 			GM->StartCastleSurvival();
 		}
 		break;
@@ -479,6 +493,12 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		if (HUD->GetScreen() == EMenuScreen::JoinIp)
 		{
 			HUD->SetScreen(EMenuScreen::Multi);
+			break;
+		}
+		if (HUD->GetScreen() == EMenuScreen::Multi || HUD->GetScreen() == EMenuScreen::SurvivalMaps)
+		{
+			// One step back: MULTIPLAYER -> SURVIVAL -> EXTRAS -> main menu.
+			HUD->SetScreen(HUD->GetScreen() == EMenuScreen::Multi ? EMenuScreen::SurvivalMaps : EMenuScreen::Extras);
 			break;
 		}
 		Settings.Save();

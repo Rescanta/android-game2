@@ -124,6 +124,7 @@ public:
 	/** Unlock chain (UnlockRules): Lake levels / castle days ever beaten, and what that opens in the main menu. */
 	int32 GetLakeLevelsBeaten() const { return LakeLevelsBeaten; }
 	int32 GetCastleDaysBeaten() const { return CastleDaysBeaten; }
+	bool AreExtrasUnlocked() const { return UnlockRules::AreExtrasUnlocked(LakeLevelsBeaten); }
 	bool IsCastleUnlocked() const { return UnlockRules::IsCastleUnlocked(LakeLevelsBeaten); }
 	bool IsSurvivalUnlocked() const { return UnlockRules::IsSurvivalUnlocked(CastleDaysBeaten); }
 	/** Store version (DayLock): is this Lake day still locked, the lock itself, the price to show, and the once-a-frame
@@ -181,6 +182,10 @@ public:
 	bool SaveGame(const FString& Name);
 	/** LOAD: that saved game, starting its day from the beginning at the spawn point. */
 	bool LoadGame(int32 Index);
+	/** CONTINUE (main menu): loads the newest Lake save. */
+	bool ContinueLake();
+	/** The save CONTINUE would load, for its button: "Day 5 - name" (empty = no Lake save yet). */
+	const FString& GetContinueLabel() const { return ContinueLabel; }
 	TArray<FLakeSaveEntry> GetSaves() const;
 	/** Screenshot tool: end the day now with some money to spend. */
 	void EndDayForShots(int32 Bonus) { Euros += Bonus; EndDay(); }
@@ -351,6 +356,7 @@ private:
 	float CastleSpawnDelay = 0.f;
 	int32 Kills = 0;
 	FRunStats RunStats;
+	FString ContinueLabel;
 	int32 Euros = 0;
 	int32 Score = 0;
 	FDayClock DayClock;

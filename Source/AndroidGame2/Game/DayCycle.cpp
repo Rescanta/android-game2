@@ -12,6 +12,30 @@ FString FDayClock::Format(float Seconds)
 	return FString::Printf(TEXT("%d:%02d"), S / 60, S % 60);
 }
 
+void FRunStats::Tick(float DeltaSeconds, int32 Day)
+{
+	const double Delta = FMath::Max(0.f, DeltaSeconds);
+	Seconds += IsKnown() ? Delta : 0.0;
+	if (Day >= 1 && Day <= 1000) // (skipDay can go absurdly far)
+	{
+		if (DaySeconds.Num() < Day)
+		{
+			DaySeconds.SetNumZeroed(Day);
+		}
+		DaySeconds[Day - 1] += Delta;
+	}
+}
+
+double FRunStats::CountedSeconds() const
+{
+	double Sum = 0.0;
+	for (const double Day : DaySeconds)
+	{
+		Sum += Day;
+	}
+	return IsKnown() ? Seconds : Sum;
+}
+
 FString FRunStats::FormatExact(double InSeconds)
 {
 	const int64 Hundredths = FMath::Max<int64>(0, FMath::FloorToInt64(InSeconds * 100.0 + 1.e-6));

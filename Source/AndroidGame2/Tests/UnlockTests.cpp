@@ -13,6 +13,8 @@ bool FUnlockChainTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("castle locked after 3 Lake days"), IsCastleUnlocked(3));
 	TestTrue(TEXT("castle opens after 4 Lake days"), IsCastleUnlocked(4));
 	TestTrue(TEXT("stays open"), IsCastleUnlocked(9));
+	TestFalse(TEXT("extras locked after 3 Lake days"), AreExtrasUnlocked(3));
+	TestTrue(TEXT("extras open after 4 Lake days"), AreExtrasUnlocked(4));
 	TestFalse(TEXT("survival locked at first"), IsSurvivalUnlocked(0));
 	TestFalse(TEXT("survival locked after 2 castle days"), IsSurvivalUnlocked(2));
 	TestTrue(TEXT("survival opens after 3 castle days"), IsSurvivalUnlocked(3));

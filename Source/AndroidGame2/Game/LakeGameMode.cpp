@@ -155,6 +155,13 @@ void ALakeGameMode::BeginPlay()
 		MultiBest = Saves->BestMultiKills;
 		Survival2Best = Saves->BestSurvival2Kills;
 		CastleBestKills = Saves->BestCastleKills;
+		if (const int32 Last = ULakeSaveGame::Newest(Saves->Entries, ESaveKind::Lake); Last != INDEX_NONE)
+		{
+			// (Named saves only: "Day 5 - Day 5" says nothing.)
+			const FString Day = FString::Printf(TEXT("Day %d"), Saves->Entries[Last].Day);
+			const FString Name = Saves->Entries[Last].Name;
+			ContinueLabel = Name == Day ? Day : Day + TEXT(" - ") + (Name.Len() > 16 ? Name.Left(15) + TEXT("...") : Name);
+		}
 		CastleBestWave = Saves->BestCastleWave;
 		LakeLevelsBeaten = Saves->BestLakeLevelBeaten >= 0 ? Saves->BestLakeLevelBeaten
 			: UnlockRules::LakeLevelsFromOldRecord(Saves->BestScoreLevel);
@@ -1172,6 +1179,7 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 	E.Kills = bLakeVictory ? 0 : Kills;
 	E.PlaySeconds = bLakeVictory ? 0.0 : RunStats.Seconds;
 	E.Headshots = bLakeVictory ? 0 : RunStats.Headshots;
+	E.DaySeconds = bLakeVictory ? TArray<double>() : RunStats.DaySeconds;
 	E.Score = Score;
 	E.bSurvival = bSurvival;
 	E.bCastle = bCastle;
@@ -1187,6 +1195,11 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 	const bool bOk = Saves->Add(E);
 	UE_LOG(LogLakeGame, Log, TEXT("Saved '%s' (day %d): %s"), *E.Name, E.Day, bOk ? TEXT("ok") : TEXT("FAILED"));
 	return bOk;
+}
+
+bool ALakeGameMode::ContinueLake()
+{
+	return LoadGame(ULakeSaveGame::Newest(GetSaves(), ESaveKind::Lake));
 }
 
 bool ALakeGameMode::LoadGame(int32 Index)
@@ -1231,6 +1244,7 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 	Kills = Entry.Kills;
 	RunStats.Seconds = Entry.PlaySeconds;
 	RunStats.Headshots = Entry.Headshots;
+	RunStats.DaySeconds = Entry.DaySeconds;
 	Score = FMath::Max(Entry.Score, 0);
 	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
@@ -1595,7 +1609,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	DayClock.Tick(DeltaSeconds);
 	if (AllKilledTime < 0.f)
 	{
-		RunStats.Tick(DeltaSeconds); // stops the moment the level is won
+		RunStats.Tick(DeltaSeconds, DayClock.Day); // stops the moment the level is won
 	}
 	if (bBossVictoryBanner)
 	{

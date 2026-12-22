@@ -43,8 +43,10 @@ enum class EMenuButton : uint8
 	HireAlly,     // shop: the soldier for the next level
 	ShopMagazine, // shop: one magazine for the selected gun
 	Survival,     // survival map screen: Index = SurvivalMaps::EMap (FOG field / RUINS arena)
-	SurvivalMaps, // main menu: SURVIVAL opens the map choice
-	CastleSurvival, // main menu: 3D castle defence map
+	SurvivalMaps, // extras: SURVIVAL opens the map choice (and MULTIPLAYER)
+	ContinueLake, // main menu: CONTINUE, the newest Lake save
+	Extras,       // main menu: opens EXTRAS (SURVIVAL, CASTLE DEFENCE)
+	CastleSurvival, // extras: 3D castle defence map
 	TestMode,     // main menu / pause / end: open Test enemy setup
 	TestMinus10,  // Test setup: Index = enemy option (-10)
 	TestMinus,    // Test setup: Index = enemy option (-1)
@@ -58,7 +60,7 @@ enum class EMenuButton : uint8
 	InfoLevel,    // Info Waves tab: Index = level (1..8)
 	InfoPrev,     // Info: previous page / level range
 	InfoNext,     // Info: next page / level range
-	Multi,        // main menu: SURVIVAL MULTIPLAYER (host / join)
+	Multi,        // survival screen: SURVIVAL MULTIPLAYER (host / join)
 	MultiHost,    // multiplayer screen: host a game on this phone
 	MultiJoin,    // multiplayer screen: type the host's IP
 	ShopHeal,     // shop: +40% health
@@ -69,7 +71,7 @@ enum class EMenuButton : uint8
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, DayLocked, Privacy };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, DayLocked, Privacy, Extras };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
 
@@ -131,7 +133,9 @@ private:
 	void DrawTestCount();
 	void DrawInfo();
 	void DrawLoad();
-	/** SURVIVAL: choose the map (picture + record per map). */
+	/** EXTRAS: the modes besides the Lake (the main one): SURVIVAL and CASTLE DEFENCE. */
+	void DrawExtras();
+	/** SURVIVAL: choose the map (picture + record per map) or MULTIPLAYER. */
 	void DrawSurvivalMaps();
 	/** Store version: DAY N IS LOCKED, the countdown and the payment button (DayLock). */
 	void DrawDayLocked();

@@ -25,16 +25,21 @@ struct ANDROIDGAME2_API FDayClock
 /**
  * What the Lake's VICTORY screen tells about the play from day 1 to the end: the exact time played (menus, shop and
  * pause don't count) and the kills by headshot. Kept in the saves; one from before they were counted is Unknown
- * (never shown as if it were exact). Plain C++, unit tested.
+ * (never shown as if it were the whole time; the days counted since are still known). Plain C++, unit tested.
  */
 struct ANDROIDGAME2_API FRunStats
 {
 	static constexpr int32 Unknown = -1;
 	double Seconds = 0.0;
 	int32 Headshots = 0;
+	/** Seconds played in each day (index = day - 1); 0 = not played, or before days were counted. */
+	TArray<double> DaySeconds;
 
 	bool IsKnown() const { return Seconds >= 0.0 && Headshots >= 0; }
-	void Tick(float DeltaSeconds) { Seconds += IsKnown() ? FMath::Max(0.f, DeltaSeconds) : 0.f; }
+	void Tick(float DeltaSeconds, int32 Day);
+	double SecondsOfDay(int32 Day) const { return DaySeconds.IsValidIndex(Day - 1) ? DaySeconds[Day - 1] : 0.0; }
+	/** The whole time, or with an older save the days counted since. */
+	double CountedSeconds() const;
 	void OnKill(bool bByPlayer, bool bHeadshot) { Headshots += IsKnown() && bByPlayer && bHeadshot ? 1 : 0; }
 	/** "9:05.37", from an hour on "1:09:05.37" (cut, not rounded, like a stopwatch). */
 	static FString FormatExact(double InSeconds);

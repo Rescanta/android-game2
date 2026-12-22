@@ -3,9 +3,9 @@
 #include "CoreMinimal.h"
 
 /**
- * Mode unlock chain (main menu): beat 4 Lake days -> CASTLE DEFENCE unlocks; beat 3 Castle Defence days ->
- * SURVIVAL (FOG / RUINS map choice) unlocks. Progress is kept in "LakeSaves" (BestLakeLevelBeaten /
- * BestCastleDayBeaten). MULTIPLAYER and TEST stay open. Plain C++, unit tested (Tests/UnlockTests.cpp).
+ * Mode unlock chain (main menu): beat 4 Lake days -> EXTRAS with CASTLE DEFENCE and MULTIPLAYER unlocks; beat 3 Castle Defence days ->
+ * SURVIVAL's maps (FOG / RUINS) unlock. Progress is kept in "LakeSaves" (BestLakeLevelBeaten /
+ * BestCastleDayBeaten). TEST stays open. Plain C++, unit tested (Tests/UnlockTests.cpp).
  */
 namespace UnlockRules
 {
@@ -13,6 +13,8 @@ namespace UnlockRules
 	inline constexpr int32 CastleDaysForSurvival = 3;
 
 	inline bool IsCastleUnlocked(int32 BestLakeLevelBeaten) { return BestLakeLevelBeaten >= LakeLevelsForCastle; }
+	/** The main menu's EXTRAS (all modes besides the Lake): together with the first mode in it. */
+	inline bool AreExtrasUnlocked(int32 BestLakeLevelBeaten) { return IsCastleUnlocked(BestLakeLevelBeaten); }
 	inline bool IsSurvivalUnlocked(int32 BestCastleDayBeaten) { return BestCastleDayBeaten >= CastleDaysForSurvival; }
 
 	/** Hint under a locked button, e.g. "beat Lake day 4 (1/4)". */
