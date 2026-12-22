@@ -162,19 +162,19 @@ bool FAmmoTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShopTest, "AndroidGame2.Game.Shop", DayTestFlags)
 bool FShopTest::RunTest(const FString& Parameters)
 {
-	TestEqual(TEXT("First upgrade 800"), Shop::UpgradeCost(0), 800);
-	TestEqual(TEXT("Then 880"), Shop::UpgradeCost(1), 880);
-	TestEqual(TEXT("Then 968"), Shop::UpgradeCost(2), 968);
+	TestEqual(TEXT("First upgrade 400"), Shop::UpgradeCost(0), 400);
+	TestEqual(TEXT("Then 440"), Shop::UpgradeCost(1), 440);
+	TestEqual(TEXT("Then 484"), Shop::UpgradeCost(2), 484);
 
 	FArsenal A;
 	int32 Money = 2000;
 	const float Base = FWeaponSpec::Get(EWeapon::Pistol).Damage;
 	TestTrue(TEXT("Upgrade pistol damage"), Shop::Upgrade(A, 0, EUpgrade::Damage, Money) == Shop::EResult::Ok);
-	TestEqual(TEXT("Paid 800"), Money, 1200);
+	TestEqual(TEXT("Paid 400"), Money, 1600);
 	A.SelectSlot(0);
 	TestTrue(TEXT("Damage +10%"), FMath::IsNearlyEqual(A.Damage(), Base * 1.1f, 0.01f));
 	Shop::Upgrade(A, 0, EUpgrade::Damage, Money);
-	TestEqual(TEXT("Second level cost 880"), Money, 320);
+	TestEqual(TEXT("Second level cost 440"), Money, 1160);
 	TestTrue(TEXT("+10% of the current value again"), FMath::IsNearlyEqual(A.Damage(), Base * 1.21f, 0.01f));
 
 	// Fire rate stops at level 5; damage and max ammo go on.

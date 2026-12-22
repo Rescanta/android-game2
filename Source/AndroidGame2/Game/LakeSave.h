@@ -85,7 +85,7 @@ public:
 	UPROPERTY() int32 BestLakeLevelBeaten = -1;
 	UPROPERTY() int32 BestCastleDayBeaten = -1;
 	/** Store version (DayLock): the full game was paid for, the last Lake day open without paying, when the wait for
-	 *  the next one began (UTC, 0 = not begun). */
+	 *  the others began (UTC, 0 = not begun). */
 	UPROPERTY() bool bFullGame = false;
 	UPROPERTY() int32 LastOpenDay = 3;
 	UPROPERTY() FDateTime DayWaitStart = FDateTime(0);

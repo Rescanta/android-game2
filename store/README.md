@@ -28,7 +28,7 @@ Create app: name `Guns & Monsters`, language English, **Game**, **Free**. (A fre
 |---|---|
 | Privacy policy | your link |
 | Ads | No, it has no ads |
-| App access | Everything works without a login. Note for the reviewer: "Lake days 1-3 are free. Day 4 and later open after a wait or with the in-app purchase full_game. Castle Defence opens after Lake day 4, Survival after Castle Defence day 3." |
+| App access | Everything works without a login. Note for the reviewer: "Lake days 1-3 are free. Day 4 and all later days open after one wait of 41 days or with the in-app purchase full_game. Castle Defence opens after Lake day 4, Survival after Castle Defence day 3." |
 | Target audience | 13-15, 16-17, 18+. Do **not** tick younger ages |
 | Data safety | Collects or shares user data: **No** |
 | Advertising ID | No |
@@ -45,7 +45,7 @@ Create app: name `Guns & Monsters`, language English, **Game**, **Free**. (A fre
 ## 4. Upload and the purchase
 1. Testing > Closed testing > make a track, upload the `.aab`. Say yes to Play App Signing.
 2. Monetize > Products > **One-time products** > create: product ID **`full_game`** (exactly this, it can't be changed later), name `Full game`, description `Opens all Lake days at once, for good.`, price 0.99 EUR. Activate it.
-3. Settings > License testing: add your own Google address. Then you can buy without paying real money.
+3. **Settings > License testing**: add your own Google address **and those of all your testers**. They then press UNLOCK ALL DAYS and choose "Test card, always approves": everything opens at once and nobody pays. (Without this, testers wait 41 days like everybody else.)
 4. Install the game **from the Play link** and check: beat day 3, the lock screen shows a price, buying opens day 4, and it stays open after installing the game again. Buying can't work in a copy installed over USB.
 
 ## 5. The 12 testers
@@ -56,6 +56,8 @@ Text to send them:
     Hi! I made an Android game, Guns & Monsters, and Google needs 12 testers before I can publish it.
     It is free. Please: 1) open this link and press "Become a tester": <LINK>
     2) install the game from Google Play, 3) play a little and keep it installed for at least 14 days.
+    After day 3 the game asks you to wait or pay. Press UNLOCK ALL DAYS and choose the TEST CARD that
+    "always approves": it costs nothing. If you see your own real card there instead, don't buy, write to me.
     Tell me what was bad or broken. Thank you!
 
 ## Every update

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
 Generate the Guns & Monsters game logo (item #14):
-- 'Guns & Monsters' in bold RED letters with a thin WHITE outline above the bruised goblin head
+- 'Guns & Monsters' in bold RED letters (no outline) above the bruised goblin head
   (SourceArt/Reference/logo_head.jpg), overlapping the top ~10% of the head height.
 - The game's red Blaster (stubby red handgun with dark frame, glowing bore, 3 top vents, angled red grip)
   from the LEFT pointing directly into and TOUCHING the left side of the head.
-- Both the text AND the combined head + blaster picture have a crisp WHITE outline.
+- No white outline round the text or the head + blaster (user removed it; add_white_outline kept, unused).
 
 Outputs:
 - SourceArt/MapPreviews/T_GameLogo.png  (1024x512 RGBA transparent -> imported into /Game/UI/T_GameLogo)
@@ -173,7 +173,7 @@ def build_logo():
 
     # 2. Draw the game's Blaster pointing right and TOUCHING the left side of the head
     blaster = draw_game_blaster(280, 195)
-    # Composite head + blaster together first, then apply ONE unified white outline around both!
+    # Composite head + blaster together (no white outline any more).
     combo = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     head_x = W // 2 - head_w // 2 + 75
     head_y = H - head_h - 14
@@ -184,13 +184,9 @@ def build_logo():
     blaster_y = head_y + int(head_h * 0.30)
     combo.alpha_composite(blaster, (blaster_x, blaster_y))
 
-    outlined_combo = add_white_outline(combo, radius=7)
-    # Center back onto W x H
-    ox = (W - outlined_combo.width) // 2
-    oy = (H - outlined_combo.height) // 2
-    canvas.alpha_composite(outlined_combo, (ox, oy))
+    canvas.alpha_composite(combo, (0, 0))
 
-    # 3. Render "Guns & Monsters" in bold RED letters with a thin WHITE outline above the head,
+    # 3. Render "Guns & Monsters" in bold RED letters (no outline) above the head,
     # overlapping the top ~10% of the head!
     title = "Guns & Monsters"
     font = load_bold_font(104)
@@ -208,8 +204,6 @@ def build_logo():
         title,
         font=font,
         fill=(228, 24, 20, 255),
-        stroke_width=5,
-        stroke_fill=(255, 255, 255, 255),
     )
 
     os.makedirs(os.path.dirname(OUT_UI), exist_ok=True)

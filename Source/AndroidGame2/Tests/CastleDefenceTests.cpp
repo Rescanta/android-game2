@@ -219,19 +219,23 @@ bool FMoneyShopRulesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("assist on a giant 750"), Rewards::Payout(1600.f, false, true), 750);
 	TestEqual(TEXT("ally kill never touched: 0"), Rewards::Payout(1600.f, false, false), 0);
 
-	// Heal: 40% of max health for 1500.
+	// Heal: 40% of max health for 200, once per shop.
 	float Health = 100.f;
-	int32 Money = 2000;
-	TestTrue(TEXT("heal bought"), Shop::BuyHeal(Health, 240.f, Money) == Shop::EResult::Ok);
+	int32 Money = 150;
+	bool bUsed = false;
+	TestTrue(TEXT("can't afford it"), Shop::BuyHeal(Health, 240.f, Money, bUsed) == Shop::EResult::NotEnoughMoney && !bUsed);
+	Money = 1000;
+	TestTrue(TEXT("heal bought"), Shop::BuyHeal(Health, 240.f, Money, bUsed) == Shop::EResult::Ok && bUsed);
 	TestNearlyEqual(TEXT("+96 (40% of 240)"), Health, 196.f, 0.01f);
-	TestEqual(TEXT("paid 1500"), Money, 500);
-	TestTrue(TEXT("can't afford a second"), Shop::BuyHeal(Health, 240.f, Money) == Shop::EResult::NotEnoughMoney);
-	Money = 5000;
-	TestTrue(TEXT("tops up to max only"), Shop::BuyHeal(Health, 240.f, Money) == Shop::EResult::Ok && FMath::IsNearlyEqual(Health, 240.f));
-	TestTrue(TEXT("full: nothing to heal"), Shop::BuyHeal(Health, 240.f, Money) == Shop::EResult::Maxed && Money == 3500);
+	TestEqual(TEXT("paid 200"), Money, 800);
+	TestTrue(TEXT("no second heal in the same shop"), Shop::BuyHeal(Health, 240.f, Money, bUsed) == Shop::EResult::AlreadyUsed && Money == 800);
+	bUsed = false; // the next shop
+	TestTrue(TEXT("tops up to max only"), Shop::BuyHeal(Health, 240.f, Money, bUsed) == Shop::EResult::Ok && FMath::IsNearlyEqual(Health, 240.f));
+	bUsed = false;
+	TestTrue(TEXT("full: nothing to heal, not used up"), Shop::BuyHeal(Health, 240.f, Money, bUsed) == Shop::EResult::Maxed && Money == 600 && !bUsed);
 
 	TestEqual(TEXT("castle map 20000"), Shop::CastleMapPrice, 20000);
-	TestEqual(TEXT("upgrades start at 800"), Shop::UpgradeCost(0), 800);
+	TestEqual(TEXT("upgrades start at 400"), Shop::UpgradeCost(0), 400);
 	TestEqual(TEXT("laser 40000"), Shop::BuyPrice(EWeapon::Laser), 40000);
 	return true;
 }

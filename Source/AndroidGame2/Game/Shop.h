@@ -6,8 +6,8 @@
 /** Shop rules between days: prices, upgrades, selling (plain C++, unit tested). Money is in euros. */
 namespace Shop
 {
-	/** The first level of any upgrade costs this; each further level 10% more (800, 880, 968, ...). */
-	constexpr int32 FirstUpgradeCost = 800;
+	/** The first level of any upgrade costs this; each further level 10% more (400, 440, 484, ...). */
+	constexpr int32 FirstUpgradeCost = 400;
 	/** Reload speed and fire rate stop at this level; damage and max ammo go on for ever. */
 	constexpr int32 MaxCappedLevel = 5;
 
@@ -34,8 +34,8 @@ namespace Shop
 	constexpr int32 PistolPrice = 4000;
 	constexpr int32 LaserPrice = 40000;
 
-	/** HEAL (every mode's shop): 40% of the max health back for 1500. */
-	constexpr int32 HealPrice = 1500;
+	/** HEAL (every mode's shop): 40% of the max health back for 200, once each time the shop comes up. */
+	constexpr int32 HealPrice = 200;
 	constexpr float HealFraction = 0.4f;
 	/** How much a HEAL gives (never past the max); 0 = already full. */
 	inline float HealAmount(float Health, float MaxHealth) { return FMath::Clamp(MaxHealth - Health, 0.f, MaxHealth * HealFraction); }
@@ -50,7 +50,7 @@ namespace Shop
 	/** One magazine of bullets (pistol 50, shotgun / sniper rifle / machine gun 200); 0 = its ammo is not sold. */
 	ANDROIDGAME2_API int32 MagazinePrice(EWeapon Weapon);
 
-	enum class EResult : uint8 { Ok, NotEnoughMoney, Maxed, NotAvailable, NoFreeSlot, LastWeapon, AlreadyOwned };
+	enum class EResult : uint8 { Ok, NotEnoughMoney, Maxed, NotAvailable, NoFreeSlot, LastWeapon, AlreadyOwned, AlreadyUsed };
 	/** Only one of these can be carried, and it can't be bought again to refill it (the wall gun). */
 	inline bool IsOneOnly(EWeapon Weapon) { return Weapon == EWeapon::WallGun; }
 	ANDROIDGAME2_API const TCHAR* ResultText(EResult Result);
@@ -65,6 +65,7 @@ namespace Shop
 	ANDROIDGAME2_API EResult Buy(FArsenal& Arsenal, EWeapon Weapon, int32& Money, int32& OutSlot);
 	/** One magazine for the gun in Slot (Maxed when it can't carry more). */
 	ANDROIDGAME2_API EResult BuyMagazine(FArsenal& Arsenal, int32 Slot, int32& Money);
-	/** HEAL: Health goes up by HealAmount (Maxed when already full). */
-	ANDROIDGAME2_API EResult BuyHeal(float& Health, float MaxHealth, int32& Money);
+	/** HEAL: Health goes up by HealAmount (Maxed when already full). bUsed = already bought in this shop
+	 *  (AlreadyUsed then); set by a heal that goes through. */
+	ANDROIDGAME2_API EResult BuyHeal(float& Health, float MaxHealth, int32& Money, bool& bUsed);
 }
