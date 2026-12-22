@@ -185,7 +185,7 @@ private:
 	FFpsCounter FpsCounter;
 	/** The survival map pictures (loaded on first use; null if missing = a plain dark card). */
 	UPROPERTY(Transient) TArray<TObjectPtr<class UTexture2D>> MapPictures;
-	/** Guns 'n' Monsters main menu logo (/Game/UI/T_GameLogo). */
+	/** Guns & Monsters main menu logo (/Game/UI/T_GameLogo). */
 	UPROPERTY(Transient) TObjectPtr<class UTexture2D> GameLogoTex;
 	bool bTriedLoadGameLogo = false;
 };

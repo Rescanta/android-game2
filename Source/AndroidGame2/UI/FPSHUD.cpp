@@ -1017,7 +1017,7 @@ void AFPSHUD::DrawMenu()
 	}
 	else
 	{
-		OutlinedText(TEXT("GUNS 'N' MONSTERS"), FVector2D(W * 0.5f, H * 0.085f), 3.6f, FLinearColor(0.92f, 0.12f, 0.10f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.95f));
+		OutlinedText(TEXT("GUNS & MONSTERS"), FVector2D(W * 0.5f, H * 0.085f), 3.6f, FLinearColor(0.92f, 0.12f, 0.10f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.95f));
 	}
 	// Survival / Multiplayer records (Lake & Defend Castle records removed).
 	Text(FString::Printf(TEXT("SURVIVAL FOG: %d   |   MULTI: %d   |   SURVIVAL RUINS: %d"),

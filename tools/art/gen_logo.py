@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Generate the Guns 'n' Monsters game logo (item #14):
-- 'Guns 'n' Monsters' in bold RED letters with a thin WHITE outline above the bruised goblin head
+Generate the Guns & Monsters game logo (item #14):
+- 'Guns & Monsters' in bold RED letters with a thin WHITE outline above the bruised goblin head
   (SourceArt/Reference/logo_head.jpg), overlapping the top ~10% of the head height.
 - The game's red Blaster (stubby red handgun with dark frame, glowing bore, 3 top vents, angled red grip)
   from the LEFT pointing directly into and TOUCHING the left side of the head.
@@ -190,9 +190,9 @@ def build_logo():
     oy = (H - outlined_combo.height) // 2
     canvas.alpha_composite(outlined_combo, (ox, oy))
 
-    # 3. Render "Guns 'n' Monsters" in bold RED letters with a thin WHITE outline above the head,
+    # 3. Render "Guns & Monsters" in bold RED letters with a thin WHITE outline above the head,
     # overlapping the top ~10% of the head!
-    title = "Guns 'n' Monsters"
+    title = "Guns & Monsters"
     font = load_bold_font(104)
     draw = ImageDraw.Draw(canvas)
     tb = draw.textbbox((0, 0), title, font=font, stroke_width=5)
@@ -216,24 +216,13 @@ def build_logo():
     canvas.save(OUT_UI)
     print(f"Saved UI logo -> {OUT_UI}")
 
-    # 4. Also write square Android launcher icons (512x512, 192x192, 96x96) on dark crimson-charcoal backdrop
-    icon_base = Image.new("RGBA", (512, 512), (22, 18, 24, 255))
-    # Subtle radial dark-red vignette
-    yy, xx = np.mgrid[0:512, 0:512]
-    dist = np.sqrt((xx - 256) ** 2 + (yy - 256) ** 2) / 360.0
-    bg = np.zeros((512, 512, 4), dtype=np.uint8)
-    bg[:, :, 0] = np.clip(55 - dist * 38, 12, 60).astype(np.uint8)
-    bg[:, :, 1] = np.clip(22 - dist * 16, 10, 30).astype(np.uint8)
-    bg[:, :, 2] = np.clip(26 - dist * 16, 14, 34).astype(np.uint8)
-    bg[:, :, 3] = 255
-    icon_base = Image.fromarray(bg, mode="RGBA")
-    # Crop tight around logo and fit into 512x512 with margin
-    bbox = canvas.getbbox()
-    tight = canvas.crop(bbox) if bbox else canvas
-    scale = min(472.0 / tight.width, 472.0 / tight.height)
-    nw, nh = int(tight.width * scale), int(tight.height * scale)
-    tight_r = tight.resize((nw, nh), Image.Resampling.LANCZOS)
-    icon_base.alpha_composite(tight_r, ((512 - nw) // 2, (512 - nh) // 2))
+    # 4. Also write square Android launcher icons: JUST the bruised goblin head on a pure WHITE background.
+    icon_base = Image.new("RGBA", (512, 512), (255, 255, 255, 255))
+    head_icon_src = remove_white_bg(head_raw)
+    scale = min(444.0 / head_icon_src.width, 444.0 / head_icon_src.height)
+    nw, nh = int(head_icon_src.width * scale), int(head_icon_src.height * scale)
+    head_r = head_icon_src.resize((nw, nh), Image.Resampling.LANCZOS)
+    icon_base.alpha_composite(head_r, ((512 - nw) // 2, (512 - nh) // 2))
 
     for folder, sz in (("drawable", 192), ("drawable-xhdpi", 96), ("drawable-xxhdpi", 144), ("drawable-xxxhdpi", 192)):
         dpath = os.path.join(ANDROID_RES, folder)
