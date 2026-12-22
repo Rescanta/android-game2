@@ -37,6 +37,8 @@ struct ANDROIDGAME2_API FRunStats
 
 	bool IsKnown() const { return Seconds >= 0.0 && Headshots >= 0; }
 	void Tick(float DeltaSeconds, int32 Day);
+	/** Every one of the first Days days was played and counted, none skipped: the time is the whole one. */
+	bool IsWhole(int32 Days) const;
 	double SecondsOfDay(int32 Day) const { return DaySeconds.IsValidIndex(Day - 1) ? DaySeconds[Day - 1] : 0.0; }
 	/** The whole time, or with an older save the days counted since. */
 	double CountedSeconds() const;

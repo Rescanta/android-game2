@@ -26,6 +26,18 @@ void FRunStats::Tick(float DeltaSeconds, int32 Day)
 	}
 }
 
+bool FRunStats::IsWhole(int32 Days) const
+{
+	for (int32 Day = 1; Day <= Days; ++Day)
+	{
+		if (SecondsOfDay(Day) <= 0.0)
+		{
+			return false;
+		}
+	}
+	return IsKnown();
+}
+
 double FRunStats::CountedSeconds() const
 {
 	double Sum = 0.0;

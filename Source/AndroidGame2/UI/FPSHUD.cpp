@@ -362,6 +362,7 @@ void AFPSHUD::DrawGame()
 			{
 				Text(FString::Printf(TEXT("Day %d   -   wave %d   -   Kills: %d"), GM->GetCastleDay(), GM->GetCastleWave(), GM->GetKills()),
 					FVector2D(W * 0.5f, H * 0.25f), 1.4f, White);
+				Text(GM->GetCastleRecordLine(), FVector2D(W * 0.5f, H * 0.32f), 1.2f, FLinearColor(1.f, 0.85f, 0.35f));
 				return;
 			}
 			if (GM->IsSurvival2())
@@ -908,11 +909,20 @@ void AFPSHUD::DrawMenu()
 	}
 	if (bDayEnd && GM && GM->IsCastle() && GM->IsCastleVictory())
 	{
-		// Day 9 cleared: the castle stands. New Game+ lets player save & replay from Day 1 with all gear & money.
-		Text(TEXT("VICTORY!"), FVector2D(W * 0.5f, H * 0.12f), 4.f, FLinearColor(1.f, 0.85f, 0.2f));
-		Text(TEXT("The castle stands: all 9 days defended"), FVector2D(W * 0.5f, H * 0.22f), 1.3f, White);
-		OutlinedText(FString::Printf(TEXT("KILLS: %d   |   %d \u20AC"), GM->GetKills(), GM->GetEuros()), FVector2D(W * 0.5f, H * 0.30f), 2.1f, FLinearColor(1.f, 1.f, 1.f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
-		Column(H * 0.40f, 92.f, { { EMenuButton::ReplayDay1, TEXT("PLAY DAY 1 (KEEP GEAR)") }, { EMenuButton::Save, TEXT("SAVE") }, { EMenuButton::Exit, TEXT("MAIN MENU") } });
+		// Day 9 cleared: the castle stands. The end of this mode: its time, and only a fresh game from here.
+		const FRunStats& Run = GM->GetRunStats();
+		const bool bWhole = Run.IsWhole(CastleSurvivalRules::Days);
+		const FLinearColor Dark(0.f, 0.f, 0.f, 0.9f), Gold(1.f, 0.85f, 0.2f);
+		Text(TEXT("VICTORY!"), FVector2D(W * 0.5f, H * 0.10f), 3.6f, Gold);
+		Text(TEXT("The castle stands: all 9 days defended"), FVector2D(W * 0.5f, H * 0.19f), 1.2f, White);
+		const double Counted = Run.CountedSeconds();
+		OutlinedText(TEXT("TIME PLAYED: ") + (Counted > 0.0 ? FRunStats::FormatExact(Counted) : FString(TEXT("-"))), FVector2D(W * 0.5f, H * 0.28f), 3.6f, Gold, Dark);
+		if (!bWhole)
+		{
+			Text(TEXT("(only the days that were played and timed)"), FVector2D(W * 0.5f, H * 0.345f), 0.85f, White);
+		}
+		OutlinedText(FString::Printf(TEXT("KILLS: %d   |   %d \u20AC"), GM->GetKills(), GM->GetEuros()), FVector2D(W * 0.5f, H * 0.40f), 1.9f, White, Dark);
+		Column(H * 0.50f, 96.f, { { EMenuButton::NewGame, TEXT("PLAY AGAIN") }, { EMenuButton::Exit, TEXT("MAIN MENU") } });
 		DrawNotice(H * 0.93f);
 		return;
 	}
@@ -1200,6 +1210,7 @@ void AFPSHUD::DrawExtras()
 	AddButton(First, TEXT("SURVIVAL"), EMenuButton::SurvivalMaps, 0, true, true, 1.8f);
 	NewGameRect = First;
 	AddButton(FBox2D(FVector2D(X, Y + Step), FVector2D(X, Y + Step) + Size), TEXT("CASTLE DEFENCE"), EMenuButton::CastleSurvival, 0, false, true, 1.8f); // (opens together with EXTRAS)
+	Text(GM ? GM->GetCastleRecordLine() : FString(), FVector2D(W * 0.5f, Y + Step + Size.Y * 0.84f), 0.85f, FLinearColor(1.f, 0.85f, 0.35f));
 	AddButton(FBox2D(FVector2D(X, Y + 2.f * Step), FVector2D(X, Y + 2.f * Step) + FVector2D(Size.X, 100.f * S)), TEXT("BACK"), EMenuButton::Back, 0, false);
 	DrawNotice(H * 0.92f);
 }

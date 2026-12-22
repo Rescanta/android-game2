@@ -121,6 +121,10 @@ public:
 	bool IsShopHealUsed() const { return bShopHealUsed; }
 	int32 GetCastleBestKills() const { return CastleBestKills; }
 	int32 GetCastleBestWave() const { return CastleBestWave; }
+	/** "RECORD: day 5 reached" / "RECORD: beaten". */
+	FString GetCastleRecordLine() const { return CastleSurvivalRules::RecordLine(CastleBestWave, CastleDaysBeaten); }
+	/** Screenshot tool: all days beaten, SecondsPerDay each. */
+	void WinCastleForShots(float SecondsPerDay);
 	/** Unlock chain (UnlockRules): Lake levels / castle days ever beaten, and what that opens in the main menu. */
 	int32 GetLakeLevelsBeaten() const { return LakeLevelsBeaten; }
 	int32 GetCastleDaysBeaten() const { return CastleDaysBeaten; }
@@ -170,7 +174,7 @@ public:
 
 	/** NEXT DAY: day + 1, back at the spawn point, guns refilled, a fresh wave of creatures. */
 	void NextDay();
-	/** New Game+: after Lake Day 12 or Castle Day 9 Victory, replay from Day 1 keeping all weapons and money. */
+	/** New Game+ (the Lake only): after Day 12's Victory, replay from Day 1 keeping all weapons and money. */
 	void ReplayFromDay1();
 	bool IsLakeVictory() const { return bLakeVictory; }
 	bool IsBossVictoryBanner() const { return bBossVictoryBanner; }

@@ -1048,16 +1048,16 @@ void ALakeGameMode::NextDay()
 void ALakeGameMode::ReplayFromDay1()
 {
 	// New Game+: keep all current weapons, upgrades, and Euros; restart campaign from Day 1.
-	if (IsLakeCampaign())
+	if (!IsLakeCampaign())
 	{
-		// A new play for the victory screen: its own time, kills and headshots.
-		Kills = 0;
-		RunStats = FRunStats();
+		return; // Castle Defence always starts over from nothing
 	}
+	// A new play for the victory screen: its own time, kills and headshots.
+	Kills = 0;
+	RunStats = FRunStats();
 	UGameplayStatics::SetGamePaused(this, false);
 	bPaused = false;
 	bInStartShop = false;
-	bCastleVictory = false;
 	bLakeVictory = false;
 	bBossVictoryBanner = false;
 	ClearField();
@@ -1170,10 +1170,9 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 	FLakeSaveEntry E;
 	E.Name = Name.TrimStartAndEnd().IsEmpty() ? FString::Printf(TEXT("%s %d"), bSurvival ? TEXT("Wave") : TEXT("Day"),
 		MatchState == ELakeMatchState::DayEnd ? DayClock.Day + 1 : DayClock.Day) : Name.TrimStartAndEnd();
-	// Saved at the end of a day: the next load starts the following day (or Day 1 after campaign victory for New Game+).
-	const bool bVictoryNgPlus = bLakeVictory || bCastleVictory;
-	E.Day = bVictoryNgPlus ? 1 : (MatchState == ELakeMatchState::DayEnd ? DayClock.Day + 1 : DayClock.Day);
-	E.Health = bVictoryNgPlus ? Player->GetMaxHealth() : Player->GetHealthToSave();
+	// Saved at the end of a day: the next load starts the following day (or Day 1 after the Lake's victory for New Game+).
+	E.Day = bLakeVictory ? 1 : (MatchState == ELakeMatchState::DayEnd ? DayClock.Day + 1 : DayClock.Day);
+	E.Health = bLakeVictory ? Player->GetMaxHealth() : Player->GetHealthToSave();
 	E.Money = Euros;
 	// (After the Lake's victory the save is a new play from day 1: its time, kills and headshots start over.)
 	E.Kills = bLakeVictory ? 0 : Kills;
@@ -1297,8 +1296,8 @@ bool ALakeGameMode::CanSave() const
 	{
 		return false;
 	}
-	// Castle Defence: between days and on the Victory screen (to save for Day 1 New Game+).
-	return !bCastle || MatchState == ELakeMatchState::DayEnd;
+	// Castle Defence: only between days (its Victory is the end: nothing to go on with).
+	return !bCastle || (MatchState == ELakeMatchState::DayEnd && !bCastleVictory);
 }
 
 int32 ALakeGameMode::GetAliveEnemies() const
@@ -2665,6 +2664,10 @@ void ALakeGameMode::ForceCastleWaveForShots(int32 Wave)
 
 void ALakeGameMode::TickCastle(float DeltaSeconds)
 {
+	if (AllKilledTime < 0.f)
+	{
+		RunStats.Tick(DeltaSeconds, CastleDay); // stops the moment the day is won
+	}
 	if (bBossVictoryBanner)
 	{
 		AllKilledTime = AllKilledTime < 0.f ? 0.f : AllKilledTime + DeltaSeconds;
@@ -2763,6 +2766,16 @@ Shop::EResult ALakeGameMode::BuyHeal()
 		Player->Heal(Health - Player->GetHealth());
 	}
 	return R;
+}
+
+void ALakeGameMode::WinCastleForShots(float SecondsPerDay)
+{
+	for (int32 Day = 1; Day <= CastleSurvivalRules::Days; ++Day)
+	{
+		RunStats.Tick(SecondsPerDay + 31.37f * Day, Day);
+	}
+	CastleDay = CastleSurvivalRules::Days;
+	EndCastleDay();
 }
 
 void ALakeGameMode::OfferCastleRecords()

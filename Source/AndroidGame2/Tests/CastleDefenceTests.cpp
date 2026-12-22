@@ -9,6 +9,7 @@
 #include "Enemy/EnemyBrains.h"
 #include "Enemy/CreatureBrain.h"
 #include "Game/CastleSurvivalRules.h"
+#include "Game/DayCycle.h"
 #include "Game/GameSettings.h"
 #include "Game/Rewards.h"
 #include "Game/Shop.h"
@@ -390,6 +391,31 @@ bool FCastleDefenceGrabTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("still in the air"), G::FellOff(CastleLayout::GroundZ + 5.f, 0.5f));
 	TestTrue(TEXT("fell down the crag"), G::FellOff(CastleLayout::GroundZ - 5.f, 0.5f));
 	TestTrue(TEXT("timed out"), G::FellOff(CastleLayout::GroundZ + 5.f, G::DeadAfterSeconds));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCastleRecordTest, "AndroidGame2.Castle.Record",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FCastleRecordTest::RunTest(const FString& Parameters)
+{
+	namespace R = CastleSurvivalRules;
+	TestEqual(TEXT("never played"), R::RecordLine(0, 0), FString(TEXT("RECORD: -")));
+	TestEqual(TEXT("fell on day 1"), R::RecordLine(2, 0), FString(TEXT("RECORD: day 1 reached")));
+	TestEqual(TEXT("fell on day 5"), R::RecordLine(R::FirstWaveOfDay(5), 4), FString(TEXT("RECORD: day 5 reached")));
+	TestEqual(TEXT("day 4 beaten, fell in day 5's calm"), R::RecordLine(4 * R::WavesPerDay, 4), FString(TEXT("RECORD: day 5 reached")));
+	TestEqual(TEXT("beaten"), R::RecordLine(R::TotalWaves, R::Days), FString(TEXT("RECORD: beaten")));
+
+	// The victory screen's time is the whole one only with every day in it.
+	FRunStats Run;
+	for (int32 Day = 1; Day < R::Days; ++Day)
+	{
+		Run.Tick(10.f, Day);
+	}
+	TestFalse(TEXT("the last day is missing"), Run.IsWhole(R::Days));
+	Run.Tick(10.f, R::Days);
+	TestTrue(TEXT("all days"), Run.IsWhole(R::Days));
+	Run.Seconds = FRunStats::Unknown;
+	TestFalse(TEXT("an older save"), Run.IsWhole(R::Days));
 	return true;
 }
 

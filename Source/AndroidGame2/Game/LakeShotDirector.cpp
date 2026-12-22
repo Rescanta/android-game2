@@ -169,6 +169,11 @@ void ALakeShotDirector::Setup()
 		BrokenGate.Special = 6;
 		BrokenGate.Delay = 0.45f;
 		Shots.Add(BrokenGate);
+		FShot Victory{ TEXT("65_castle_victory"), Start };
+		Victory.HudMode = 2;
+		Victory.Special = 7;
+		Victory.Delay = 0.6f;
+		Shots.Add(Victory);
 		FShot CastleLoad{ TEXT("64_castle_load"), Start };
 		CastleLoad.HudMode = 2;
 		CastleLoad.MenuScreen = 8;
@@ -908,6 +913,10 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		if (GM)
 		{
 			GM->StartNewGame(false);
+			if (Shot.Special == 7)
+			{
+				GM->WinCastleForShots(300.f);
+			}
 			if (Shot.Special == 4)
 			{
 				// Castle Defence live shot: hide showcase pair and launch Wave 1 immediately!

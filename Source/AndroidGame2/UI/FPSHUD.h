@@ -67,7 +67,7 @@ enum class EMenuButton : uint8
 	ShopCastleMap,// Castle Defence shop: the minimap
 	BuyFullGame,  // store version, locked day: pay once, everything open
 	Privacy,      // store version, main menu: the privacy policy (Google Play wants it inside the app too)
-	ReplayDay1,   // Victory screen (Lake / Castle): play from day 1 keeping all weapons & money
+	ReplayDay1,   // Lake victory screen: play from day 1 keeping all weapons & money
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */

@@ -23,7 +23,7 @@
  *    through it when that day's 4th wave starts.
  *  - All 14 weapons laid out on the courtyard floor (each pickup grants full level-0 ammo). The SHOP opens after
  *    day 3 and after day 5. Clearing day 9 = VICTORY.
- *  - Two separate records: BestCastleKills (player kills only) and BestCastleWave.
+ *  - Records: BestCastleKills (player kills only), BestCastleWave (= the day reached; "beaten" once all days are).
  */
 namespace CastleSurvivalRules
 {
@@ -43,6 +43,16 @@ namespace CastleSurvivalRules
 	inline bool ShopAfterDay(int32 Day) { return Day == 3 || Day == 5; }
 	/** The day clearing which wins the game. */
 	inline bool IsLastDay(int32 Day) { return Day >= Days; }
+	/** The record: the day reached, or that all days were beaten (no best time: the user doesn't want one). */
+	inline FString RecordLine(int32 BestWave, int32 DaysBeaten)
+	{
+		if (DaysBeaten >= Days)
+		{
+			return FString(TEXT("RECORD: beaten"));
+		}
+		const int32 Reached = FMath::Min(Days, FMath::Max(BestWave > 0 ? DayOfWave(BestWave) : 0, DaysBeaten > 0 ? DaysBeaten + 1 : 0));
+		return Reached > 0 ? FString::Printf(TEXT("RECORD: day %d reached"), Reached) : FString(TEXT("RECORD: -"));
+	}
 
 	/**
 	 * Day-9 Boss Brute (plain C++, unit tested):
