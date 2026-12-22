@@ -42,6 +42,78 @@ namespace CastleSurvivalRules
 	/** The day clearing which wins the game. */
 	inline bool IsLastDay(int32 Day) { return Day >= Days; }
 
+	/**
+	 * Day-9 Boss Brute (plain C++, unit tested):
+	 *  - 2x bigger than a normal Brute (2.90x scale)
+	 *  - 10x a Brute's health (15,000 HP)
+	 *  - Runs 15% faster than a Brute (~708.4 cm/s)
+	 *  - Jumps 3 m high and 5 m forward when close to catch the player
+	 *  - Can only run 60 m straight before getting tired -> walks and recovers fully in 12 s, then runs/jumps again
+	 *  - Kills the player in 1 hit (melee or landing on the player from a jump)
+	 *  - When killed: all remaining enemies flee/fly away and VICTORY is declared.
+	 */
+	namespace BossBrute
+	{
+		constexpr float Scale = 1.45f * 2.f;                // 2x normal Brute (2.90x)
+		constexpr float Health = 100.f * 15.f * 10.f;       // 10x Brute health (15,000 HP)
+		constexpr float RunSpeedCmS = 770.f * 0.8f * 1.15f; // 15% faster than Brute (708.4 cm/s)
+		constexpr float WalkSpeedCmS = 340.f * 0.8f;        // walking speed while recovering (272 cm/s)
+		constexpr float MaxRunDistanceCm = 6000.f;          // 60 m straight run limit
+		constexpr float RecoverSeconds = 12.f;              // full recovery time while walking
+		constexpr float JumpHeightCm = 300.f;               // 3 m jump height
+		constexpr float JumpDistanceCm = 500.f;             // 5 m horizontal jump distance
+		constexpr float GravityCmS2 = 980.f;
+		constexpr float JumpMinDistCm = 240.f;              // uses jump when close to player
+		constexpr float JumpMaxDistCm = 750.f;
+		constexpr float JumpCooldownSeconds = 1.8f;
+		constexpr float LandKillRadiusCm = 240.f;           // kills player if landing on them
+		constexpr float OneHitDamage = 10000.f;             // 1-hit kill on player
+		constexpr float AllyHitDamage = 120.f;              // heavy hit on allies
+		inline FVector2D SpawnXYMetres() { return FVector2D(24.f, 0.f); } // North Sky-Terrace
+
+		/** Ballistic launch velocity for a 3 m high, 5 m long pounce along Dir2D. */
+		inline FVector JumpVelocity(const FVector2D& Dir2D)
+		{
+			const float Vz = FMath::Sqrt(2.f * GravityCmS2 * JumpHeightCm); // ~766.8 cm/s
+			const float AirTime = 2.f * Vz / GravityCmS2;                   // ~1.565 s
+			const float Vh = JumpDistanceCm / AirTime;                      // ~319.5 cm/s
+			const FVector2D D = Dir2D.GetSafeNormal();
+			return FVector(D.X * Vh, D.Y * Vh, Vz);
+		}
+
+		struct FStamina
+		{
+			float RunDistCm = 0.f;
+			float RecoverLeft = 0.f;
+			bool bTired = false;
+
+			bool CanRunAndJump() const { return !bTired; }
+			void Tick(float DeltaSeconds, bool bMovingFast, float DistMovedCm)
+			{
+				if (bTired)
+				{
+					RecoverLeft -= DeltaSeconds;
+					if (RecoverLeft <= 0.f)
+					{
+						bTired = false;
+						RecoverLeft = 0.f;
+						RunDistCm = 0.f;
+					}
+					return;
+				}
+				if (bMovingFast && DistMovedCm > 0.f)
+				{
+					RunDistCm += DistMovedCm;
+					if (RunDistCm >= MaxRunDistanceCm)
+					{
+						bTired = true;
+						RecoverLeft = RecoverSeconds;
+					}
+				}
+			}
+		};
+	}
+
 	/** SWIFT wave: each day one random wave (1..4 of that day) has only weak, fast flyers. */
 	constexpr int32 SwiftWaveMaxInDay = 4;
 	constexpr float SwiftHealthFactor = 0.5f;  // of a small-winged flyer's health at that wave

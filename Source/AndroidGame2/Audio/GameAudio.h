@@ -59,6 +59,10 @@ public:
 	enum class EShopSound : uint8 { Sell, Buy, Upgrade };
 	/** Shop sounds (play while the game is paused). */
 	void PlayShop(EShopSound Sound);
+	/** ~5 s victory fanfare (plays even while paused). */
+	void PlayVictory();
+	/** Crisp kill / assist confirmation sound. */
+	void PlayKillConfirm(bool bAssist);
 
 	virtual void Tick(float DeltaSeconds) override;
 	/** Music on/off and loudness from FGameSettings (call after the settings change). */
@@ -133,4 +137,7 @@ private:
 	TArray<TArray<int16>> ExplosionSounds;
 	TArray<TArray<int16>> ShopSounds;          // [EShopSound]
 	TArray<int16> MosquitoBuzzSound;
+	TArray<int16> VictorySound;
+	TArray<int16> KillConfirmSound;
+	TArray<int16> AssistConfirmSound;
 };

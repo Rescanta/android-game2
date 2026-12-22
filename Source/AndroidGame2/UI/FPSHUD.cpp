@@ -353,14 +353,6 @@ void AFPSHUD::DrawGame()
 			{
 				Text(FString::Printf(TEXT("Day %d   -   wave %d   -   Kills: %d"), GM->GetCastleDay(), GM->GetCastleWave(), GM->GetKills()),
 					FVector2D(W * 0.5f, H * 0.25f), 1.4f, White);
-				Text(FString::Printf(TEXT("Record Kills: %d   -   Record Wave: %d"), GM->GetCastleBestKills(), GM->GetCastleBestWave()),
-					FVector2D(W * 0.5f, H * 0.315f), 1.15f, FLinearColor(1.f, 0.88f, 0.35f, 1.f));
-				if (GM->IsNewCastleKillsRecord() || GM->IsNewCastleWaveRecord())
-				{
-					const TCHAR* Banner = (GM->IsNewCastleKillsRecord() && GM->IsNewCastleWaveRecord()) ? TEXT("NEW KILLS & WAVE RECORDS!")
-						: GM->IsNewCastleKillsRecord() ? TEXT("NEW KILLS RECORD!") : TEXT("NEW WAVE RECORD!");
-					OutlinedText(Banner, FVector2D(W * 0.5f, H * 0.075f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
-				}
 				return;
 			}
 			if (GM->IsSurvival2())
@@ -378,14 +370,19 @@ void AFPSHUD::DrawGame()
 				Text(FString::Printf(TEXT("Test mode   -   creatures defeated: %d"), GM->GetKills()),
 					FVector2D(W * 0.5f, H * 0.25f), 1.3f, White);
 			}
+			else if (GM->IsSurvival())
+			{
+				Text(FString::Printf(TEXT("Wave %d   -   creatures defeated: %d"), GM->GetDayClock().Day, GM->GetKills()),
+					FVector2D(W * 0.5f, H * 0.25f), 1.3f, White);
+				if (GM->IsNewHighscore())
+				{
+					OutlinedText(TEXT("NEW RECORD!"), FVector2D(W * 0.5f, H * 0.075f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
+				}
+			}
 			else
 			{
-				Text(FString::Printf(TEXT("%s %d   -   score %d   -   creatures defeated: %d"), GM->IsSurvival() ? TEXT("Wave") : TEXT("Day"), GM->GetDayClock().Day, GM->GetScore(), GM->GetKills()),
+				Text(FString::Printf(TEXT("Day %d   -   creatures defeated: %d"), GM->GetDayClock().Day, GM->GetKills()),
 					FVector2D(W * 0.5f, H * 0.25f), 1.3f, White);
-			}
-			if (GM->IsNewHighscore())
-			{
-				OutlinedText(TEXT("NEW HIGHSCORE!"), FVector2D(W * 0.5f, H * 0.075f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
 			}
 		}
 		if (C->WasEatenByCrocodile())
@@ -891,15 +888,21 @@ void AFPSHUD::DrawMenu()
 	}
 	if (bDayEnd && GM && GM->IsCastle() && GM->IsCastleVictory())
 	{
-		// Day 9 cleared: the castle stands.
+		// Day 9 cleared: the castle stands. New Game+ lets player save & replay from Day 1 with all gear & money.
 		Text(TEXT("VICTORY!"), FVector2D(W * 0.5f, H * 0.12f), 4.f, FLinearColor(1.f, 0.85f, 0.2f));
 		Text(TEXT("The castle stands: all 9 days defended"), FVector2D(W * 0.5f, H * 0.22f), 1.3f, White);
-		OutlinedText(FString::Printf(TEXT("KILLS: %d"), GM->GetKills()), FVector2D(W * 0.5f, H * 0.31f), 2.4f, FLinearColor(1.f, 1.f, 1.f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
-		if (GM->IsNewHighscore())
-		{
-			OutlinedText(TEXT("NEW RECORD!"), FVector2D(W * 0.5f, H * 0.38f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
-		}
-		Column(H * 0.46f, 96.f, { { EMenuButton::NewGame, TEXT("PLAY AGAIN") }, { EMenuButton::Exit, TEXT("MAIN MENU") } });
+		OutlinedText(FString::Printf(TEXT("KILLS: %d   |   %d \u20AC"), GM->GetKills(), GM->GetEuros()), FVector2D(W * 0.5f, H * 0.30f), 2.1f, FLinearColor(1.f, 1.f, 1.f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
+		Column(H * 0.40f, 92.f, { { EMenuButton::ReplayDay1, TEXT("PLAY DAY 1 (KEEP GEAR)") }, { EMenuButton::Save, TEXT("SAVE") }, { EMenuButton::Exit, TEXT("MAIN MENU") } });
+		DrawNotice(H * 0.93f);
+		return;
+	}
+	if (bDayEnd && GM && GM->IsLakeVictory())
+	{
+		// Lake Day 12 cleared: campaign victory + New Game+ save & replay from Day 1 with all gear & money.
+		Text(TEXT("VICTORY!"), FVector2D(W * 0.5f, H * 0.12f), 4.f, FLinearColor(1.f, 0.85f, 0.2f));
+		Text(TEXT("The Lake is safe: all 12 days conquered!"), FVector2D(W * 0.5f, H * 0.22f), 1.3f, White);
+		OutlinedText(FString::Printf(TEXT("KILLS: %d   |   %d \u20AC"), GM->GetKills(), GM->GetEuros()), FVector2D(W * 0.5f, H * 0.30f), 2.1f, FLinearColor(1.f, 1.f, 1.f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
+		Column(H * 0.40f, 92.f, { { EMenuButton::ReplayDay1, TEXT("PLAY DAY 1 (KEEP GEAR)") }, { EMenuButton::Save, TEXT("SAVE") }, { EMenuButton::Exit, TEXT("MAIN MENU") } });
 		DrawNotice(H * 0.93f);
 		return;
 	}
@@ -943,11 +946,11 @@ void AFPSHUD::DrawMenu()
 	{
 		const AFPSCharacter* C = Cast<AFPSCharacter>(GetOwningPawn());
 		Text((GM->IsSurvival() ? FString::Printf(TEXT("WAVE %d CLEARED"), GM->GetDayClock().Day) : FString::Printf(TEXT("DAY %d BEATEN"), GM->GetDayClock().Day)), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
-		if (GM->IsNewHighscore())
+		if (GM->IsSurvival() && GM->IsNewHighscore())
 		{
-			OutlinedText(TEXT("NEW HIGHSCORE!"), FVector2D(W * 0.82f, H * 0.08f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
+			OutlinedText(TEXT("NEW RECORD!"), FVector2D(W * 0.82f, H * 0.08f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
 		}
-		Text(FString::Printf(TEXT("%d \u20AC   -   score %d   -   %d health (+%d%% healed)   -   %d creatures defeated"), GM->GetEuros(), GM->GetScore(),
+		Text(FString::Printf(TEXT("%d \u20AC   -   %d health (+%d%% healed)   -   %d creatures defeated"), GM->GetEuros(),
 			C ? FMath::CeilToInt(C->GetHealth()) : 0, GM->IsSurvival() ? FMath::RoundToInt(SurvivalRules::HealAfterWave * 100.f) : 40, GM->GetKills()), FVector2D(W * 0.5f, H * 0.16f), 1.05f, White);
 		Column(H * 0.24f, 96.f, { { EMenuButton::NextDay, GM->IsSurvival() ? TEXT("NEXT WAVE") : TEXT("NEXT DAY") }, { EMenuButton::Shop, TEXT("SHOP") }, { EMenuButton::Save, TEXT("SAVE") },
 			{ EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Codes, TEXT("CODES") }, { EMenuButton::Exit, TEXT("EXIT") } });
@@ -995,19 +998,29 @@ void AFPSHUD::DrawMenu()
 		DrawNotice(H * 0.93f);
 		return;
 	}
-	Text(TEXT("THE LAKE"), FVector2D(W * 0.5f, H * 0.08f), 4.f, FLinearColor(0.95f, 0.92f, 0.8f));
-	// The highscore in big letters: the most euros earned by killing in one game (spending doesn't lower it; kept
-	// even when the game ended in death). Under it the level it reached and the survival best (most kills).
-	const FHighscore Best = GM ? GM->GetHighscore() : FHighscore();
-	OutlinedText(Best.IsSet() ? FString::Printf(TEXT("HIGHSCORE: %d"), Best.Score) : FString(TEXT("HIGHSCORE: -")),
-		FVector2D(W * 0.5f, H * 0.17f), 1.9f, FLinearColor(1.f, 0.85f, 0.15f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
-	Text(FString::Printf(TEXT("SURVIVAL FOG: %d   |   MULTI: %d   |   SURVIVAL RUINS: %d   |   DEFEND CASTLE: %d kills / day %d"),
+	if (!bTriedLoadGameLogo)
+	{
+		bTriedLoadGameLogo = true;
+		GameLogoTex = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_GameLogo.T_GameLogo"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+	if (GameLogoTex && GameLogoTex->GetResource())
+	{
+		const float LogoH = H * 0.19f;
+		const float LogoW = LogoH * (float(GameLogoTex->GetSizeX()) / FMath::Max(1.f, float(GameLogoTex->GetSizeY())));
+		FCanvasTileItem LogoTile(FVector2D(W * 0.5f - LogoW * 0.5f, H * 0.015f), GameLogoTex->GetResource(), FVector2D(LogoW, LogoH), FLinearColor::White);
+		LogoTile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(LogoTile);
+	}
+	else
+	{
+		OutlinedText(TEXT("GUNS 'N' MONSTERS"), FVector2D(W * 0.5f, H * 0.085f), 3.6f, FLinearColor(0.92f, 0.12f, 0.10f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.95f));
+	}
+	// Survival / Multiplayer records (Lake & Defend Castle records removed).
+	Text(FString::Printf(TEXT("SURVIVAL FOG: %d   |   MULTI: %d   |   SURVIVAL RUINS: %d"),
 			GM ? GM->GetSurvivalBest() : 0,
 			GM ? GM->GetMultiBest() : 0,
-			GM ? GM->GetSurvival2Best() : 0,
-			GM ? GM->GetCastleBestKills() : 0,
-			GM ? CastleSurvivalRules::DayOfWave(FMath::Max(1, GM->GetCastleBestWave())) : 0),
-		FVector2D(W * 0.5f, H * 0.235f), 0.92f, White);
+			GM ? GM->GetSurvival2Best() : 0),
+		FVector2D(W * 0.5f, H * 0.215f), 0.98f, White);
 	{
 		const float Top = H * 0.27f;
 		const float RowH = 96.f;
@@ -1450,6 +1463,10 @@ void AFPSHUD::DrawLoad()
 void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 {
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	if (GM->IsBossVictoryBanner())
+	{
+		OutlinedText(TEXT("VICTORY!"), FVector2D(W * 0.5f, H * 0.26f), 4.2f, FLinearColor(1.f, 0.88f, 0.18f, 1.f), FLinearColor(0.15f, 0.05f, 0.f, 0.95f));
+	}
 	const FDayClock& Day = GM->GetDayClock();
 	const FWaveRun& Waves = GM->GetWaves();
 	if (GM->IsCastle())
@@ -1460,8 +1477,7 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 			? FString::Printf(TEXT("DAY %d BEGINS IN %ds   |   KILLS: %d"), CDay, FMath::CeilToInt(GM->GetCastlePrepLeft()), GM->GetKills())
 			: FString::Printf(TEXT("DAY %d  -  WAVE %d / %d   |   KILLS: %d"), CDay, GM->GetCastleWaveInDay(), CastleSurvivalRules::WavesPerDay, GM->GetKills());
 		OutlinedText(Line1, FVector2D(W * 0.5f, 44.f * UIScale), 1.9f, FLinearColor(1.f, 0.90f, 0.35f, 1.f), FLinearColor(0.06f, 0.10f, 0.22f, 0.92f));
-		const FString Line2 = FString::Printf(TEXT("RECORD KILLS: %d   |   RECORD: DAY %d   |   DAY %d OF %d"), GM->GetCastleBestKills(),
-			CastleSurvivalRules::DayOfWave(FMath::Max(1, GM->GetCastleBestWave())), CDay, CastleSurvivalRules::Days);
+		const FString Line2 = FString::Printf(TEXT("DAY %d OF %d"), CDay, CastleSurvivalRules::Days);
 		OutlinedText(Line2, FVector2D(W * 0.5f, 102.f * UIScale), 1.05f, FLinearColor(0.96f, 0.96f, 0.94f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.88f));
 		if (GM->IsCastleSwiftWave())
 		{
@@ -1786,11 +1802,11 @@ void AFPSHUD::DrawSettings()
 		Slider(Track, Value, bEnabled);
 		Text(ValueText, FVector2D(TrackX1 + 110.f * UIScale, Y), 1.45f, bEnabled ? White : FLinearColor(0.7f, 0.7f, 0.7f, 1.f));
 	};
-	Row(H * 0.135f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
-	Row(H * 0.22f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
+	Row(H * 0.12f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
+	Row(H * 0.195f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
 	{
 		// Custom music: ADD MUSIC button + active filename + X button to remove it.
-		const float Y = H * 0.305f;
+		const float Y = H * 0.27f;
 		const float BtnH = 82.f * UIScale;
 		const bool bPicking = CustomMusicPicker::IsPicking();
 		Text(TEXT("CUSTOM"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
@@ -1831,10 +1847,31 @@ void AFPSHUD::DrawSettings()
 				FVector2D(InfoX, Y - 18.f * UIScale), 1.15f, FLinearColor(0.82f, 0.82f, 0.82f, 1.f), false);
 		}
 	}
-	Row(H * 0.39f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
+	Row(H * 0.345f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
+	{
+		// Difficulty: min------|------max with 0.0 (-10.0 to +10.0) underneath.
+		const float Y = H * 0.425f;
+		Text(TEXT("DIFFICULTY"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
+		const float DTrackX0 = TrackX0 + 48.f * UIScale;
+		const float DTrackX1 = TrackX1 - 48.f * UIScale;
+		const FBox2D DTrack(FVector2D(DTrackX0, Y - TrackH * 0.5f), FVector2D(DTrackX1, Y + TrackH * 0.5f));
+		SliderTracks[int32(ESlider::Difficulty)] = DTrack;
+		Text(TEXT("min"), FVector2D(DTrackX0 - 44.f * UIScale, Y), 1.15f, FLinearColor(0.85f, 0.9f, 1.f, 1.f));
+		Text(TEXT("max"), FVector2D(DTrackX1 + 48.f * UIScale, Y), 1.15f, FLinearColor(1.f, 0.78f, 0.72f, 1.f));
+		Slider(DTrack, S.DifficultyToSlider(), true);
+		const float MidX = (DTrackX0 + DTrackX1) * 0.5f;
+		Line(FVector2D(MidX, Y - 18.f * UIScale), FVector2D(MidX, Y + 18.f * UIScale), FLinearColor(1.f, 1.f, 1.f, 0.85f), 2.5f * UIScale);
+		const FLinearColor DiffColor = S.Difficulty > 0.05f ? FLinearColor(1.f, 0.45f, 0.35f, 1.f)
+			: S.Difficulty < -0.05f ? FLinearColor(0.45f, 0.95f, 0.55f, 1.f) : White;
+		Text(S.DifficultyLabel(), FVector2D(MidX, Y + 32.f * UIScale), 1.25f, DiffColor);
+		const int32 Pct = FMath::RoundToInt((S.DifficultyScale() - 1.f) * 100.f);
+		const FString ScaleHint = S.Difficulty > 0.05f ? FString::Printf(TEXT("+%d%%"), Pct)
+			: S.Difficulty < -0.05f ? FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.DifficultyScale() * 100.f)) : TEXT("100%");
+		Text(ScaleHint, FVector2D(TrackX1 + 110.f * UIScale, Y), 1.2f, DiffColor);
+	}
 	{
 		// Auto fire: no slider, the toggle and what it means.
-		const float Y = H * 0.475f;
+		const float Y = H * 0.515f;
 		Text(TEXT("AUTO FIRE"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
 		const FVector2D P(W * 0.5f - 360.f * UIScale, Y - ToggleSize.Y * 0.5f);
 		AddButton(FBox2D(P, P + ToggleSize), S.bAutoFire ? TEXT("ON") : TEXT("OFF"), EMenuButton::AutoFireToggle, 0, S.bAutoFire);
@@ -1843,7 +1880,7 @@ void AFPSHUD::DrawSettings()
 	}
 	{
 		// Grass quality: HIGH (full) / MEDIUM / LOW / OFF (no grass) — applies live.
-		const float Y = H * 0.56f;
+		const float Y = H * 0.595f;
 		Text(TEXT("GRASS"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
 		const EGrassQuality Order[] = { EGrassQuality::High, EGrassQuality::Medium, EGrassQuality::Low, EGrassQuality::Off };
 		const float Gap = 14.f * UIScale;
@@ -1878,12 +1915,12 @@ void AFPSHUD::DrawSettings()
 				AddButton(FBox2D(P, P + FVector2D(BtnW, BtnH)), FGameSettings::GraphicsLabel(Q), Which, int32(Q), Current == Q, true, 1.35f);
 			}
 		};
-		QualityRow(H * 0.645f, TEXT("ENEMIES"), EMenuButton::EnemyQuality, S.Enemies);
-		QualityRow(H * 0.73f, TEXT("TREES"), EMenuButton::TreeQuality, S.Trees);
+		QualityRow(H * 0.675f, TEXT("ENEMIES"), EMenuButton::EnemyQuality, S.Enemies);
+		QualityRow(H * 0.755f, TEXT("TREES"), EMenuButton::TreeQuality, S.Trees);
 	}
 
-	const FVector2D Size(620.f * UIScale, 90.f * UIScale);
-	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.805f);
+	const FVector2D Size(620.f * UIScale, 84.f * UIScale);
+	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.825f);
 	const FBox2D BackRect(Pos, Pos + Size);
 	AddButton(BackRect, TEXT("BACK"), EMenuButton::Back, 0, true);
 	NewGameRect = BackRect;
@@ -1915,6 +1952,7 @@ bool AFPSHUD::DragSlider(const FVector2D& ScreenPos)
 		{
 		case ESlider::Sound: S.SoundVolume = V; break;
 		case ESlider::Music: S.MusicVolume = V; break;
+		case ESlider::Difficulty: S.SetDifficultyFromSlider(V); break;
 		default: S.SetSensitivityFromSlider(V); break;
 		}
 		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))

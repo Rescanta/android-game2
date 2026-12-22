@@ -15,6 +15,27 @@ void FGameSettings::SetSensitivityFromSlider(float T)
 	Clamp();
 }
 
+void FGameSettings::SetDifficultyFromSlider(float T)
+{
+	// Steps of 0.1 from -10.0 to +10.0; snap very close to 0.0 to exact 0.0.
+	const float Raw = FMath::Lerp(MinDifficulty, MaxDifficulty, FMath::Clamp(T, 0.f, 1.f));
+	Difficulty = FMath::RoundToFloat(Raw * 10.f) / 10.f;
+	if (FMath::Abs(Difficulty) < 0.05f)
+	{
+		Difficulty = 0.f;
+	}
+	Clamp();
+}
+
+FString FGameSettings::DifficultyLabel() const
+{
+	if (FMath::Abs(Difficulty) < 0.05f)
+	{
+		return TEXT("0.0");
+	}
+	return Difficulty > 0.f ? FString::Printf(TEXT("+%.1f"), Difficulty) : FString::Printf(TEXT("%.1f"), Difficulty);
+}
+
 const TCHAR* FGameSettings::GrassLabel(EGrassQuality Quality)
 {
 	switch (Quality)
@@ -99,6 +120,7 @@ void FGameSettings::Clamp()
 	SoundVolume = FMath::Clamp(SoundVolume, 0.f, 1.f);
 	MusicVolume = FMath::Clamp(MusicVolume, 0.f, 1.f);
 	Sensitivity = FMath::Clamp(Sensitivity, MinSensitivity, MaxSensitivity);
+	Difficulty = FMath::Clamp(Difficulty, MinDifficulty, MaxDifficulty);
 	Grass = EGrassQuality(FMath::Clamp(int32(Grass), 0, int32(EGrassQuality::Count) - 1));
 	Enemies = EGraphicsQuality(FMath::Clamp(int32(Enemies), 0, int32(EGraphicsQuality::Count) - 1));
 	Trees = EGraphicsQuality(FMath::Clamp(int32(Trees), 0, int32(EGraphicsQuality::Count) - 1));
@@ -127,6 +149,7 @@ void FGameSettings::Load()
 	GConfig->GetBool(Section, TEXT("bMusic"), bMusic, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
+	GConfig->GetFloat(Section, TEXT("Difficulty"), Difficulty, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("bAutoFire"), bAutoFire, GGameUserSettingsIni);
 	int32 GrassInt = int32(Grass);
 	if (GConfig->GetInt(Section, TEXT("Grass"), GrassInt, GGameUserSettingsIni))
@@ -165,6 +188,7 @@ void FGameSettings::Save() const
 	GConfig->SetBool(Section, TEXT("bMusic"), bMusic, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
+	GConfig->SetFloat(Section, TEXT("Difficulty"), Difficulty, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("bAutoFire"), bAutoFire, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Grass"), int32(Grass), GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Enemies"), int32(Enemies), GGameUserSettingsIni);

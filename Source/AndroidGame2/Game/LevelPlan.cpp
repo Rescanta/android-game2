@@ -130,6 +130,7 @@ FString LevelPlans::Name(EEnemyKind Kind, EEnemyVariant Variant, int32 Count)
 	case EEnemyKind::Anaconda: return bOne ? TEXT("anaconda") : TEXT("anacondas");
 	case EEnemyKind::Mosquito: return bOne ? TEXT("giant mosquito") : TEXT("giant mosquitoes");
 	case EEnemyKind::Sentinel: return bOne ? TEXT("twisted tree") : TEXT("twisted trees");
+	case EEnemyKind::Spider: return bOne ? TEXT("spider") : TEXT("spiders");
 	default: return bOne ? TEXT("enemy") : TEXT("enemies");
 	}
 }
@@ -218,8 +219,8 @@ bool LevelPlans::Custom(int32 Level, FLevelPlan& Out)
 	switch (Level)
 	{
 	case 1:
-		// The user's level 1: kill 40 enemies with spears.
-		Groups = { Unit(EEnemyKind::Spear, 40) };
+		// Day 1: kill 30 enemies with spears.
+		Groups = { Unit(EEnemyKind::Spear, 30) };
 		break;
 	default:
 		return false;

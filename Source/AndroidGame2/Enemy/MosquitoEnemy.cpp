@@ -1,4 +1,5 @@
 #include "Enemy/MosquitoEnemy.h"
+#include "Game/GameSettings.h"
 
 #include "Audio/GameAudio.h"
 #include "Enemy/CreatureAnimInstance.h"
@@ -120,8 +121,8 @@ void AMosquitoEnemy::LatchOnto(APawn* Victim)
 	Move->DisableMovement();
 	Move->Velocity = FVector::ZeroVector;
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
-	// Initial sting: -10 HP.
-	UGameplayStatics::ApplyDamage(Victim, MosquitoRules::InitialStingDamage, GetController(), this, UDamageType::StaticClass());
+	// Initial sting: -10 HP (scaled by difficulty).
+	UGameplayStatics::ApplyDamage(Victim, FMath::Max(1.f, MosquitoRules::InitialStingDamage * FGameSettings::Get().DifficultyScale()), GetController(), this, UDamageType::StaticClass());
 }
 
 void AMosquitoEnemy::Unlatch()
@@ -244,7 +245,7 @@ void AMosquitoEnemy::TickLatched(float DeltaSeconds)
 	const float Dmg = Drain.Tick(DeltaSeconds);
 	if (Dmg > 0.f)
 	{
-		UGameplayStatics::ApplyDamage(Victim, Dmg, GetController(), this, UDamageType::StaticClass());
+		UGameplayStatics::ApplyDamage(Victim, FMath::Max(0.5f, Dmg * FGameSettings::Get().DifficultyScale()), GetController(), this, UDamageType::StaticClass());
 	}
 }
 

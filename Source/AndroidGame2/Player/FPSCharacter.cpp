@@ -730,7 +730,20 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 		&& HeldSpec.CanAutoFire() && Arsenal.State().CanFireNow() && IsAimingAtEnemy(HeldSpec.AutoFireRangeCm());
 	const bool bBlasterInHand = Arsenal.GetCurrent() == EWeapon::Blaster;
 	BlasterHeat.Tick(DeltaSeconds, bBlasterInHand && Arsenal.State().IsReloading());
-	if ((bWantsFire || bAutoFire) && !IsDead() && Arsenal.GetCurrent() != NoWeapon && !(bBlasterInHand && !BlasterHeat.CanFire())
+	const bool bContinuousShock = HeldSpec.IsContinuous() && Arsenal.GetCurrent() == EWeapon::Shock;
+	if (bContinuousShock)
+	{
+		if ((bWantsFire || bAutoFire) && !IsDead() && Arsenal.State().CanFireNow())
+		{
+			TickShockStream(DeltaSeconds);
+		}
+		else
+		{
+			ShockAmmoCarry = 0.f;
+			ShockSplashAccum = 0.f;
+		}
+	}
+	else if ((bWantsFire || bAutoFire) && !IsDead() && Arsenal.GetCurrent() != NoWeapon && !(bBlasterInHand && !BlasterHeat.CanFire())
 		&& Arsenal.State().TryFire())
 	{
 		FireShot();
@@ -1064,6 +1077,110 @@ void AFPSCharacter::FireTraces(const FWeaponSpec& Spec)
 		}
 	}
 	ShareShot(Shared);
+}
+
+void AFPSCharacter::TickShockStream(float DeltaSeconds)
+{
+	if (!Camera || DeltaSeconds <= 0.f)
+	{
+		return;
+	}
+	const FWeaponSpec& Spec = Arsenal.GetSpec();
+	FRifleState& State = Arsenal.State();
+	if (State.Ammo <= 0)
+	{
+		if (State.Reserve > 0)
+		{
+			State.StartReload();
+		}
+		return;
+	}
+	// Continuous ammo drain at 1 / FireInterval rounds per second (scales with FireRate upgrade).
+	const float Rate = 1.f / FMath::Max(State.FireInterval, 0.01f);
+	ShockAmmoCarry += Rate * DeltaSeconds;
+	const int32 Drain = FMath::FloorToInt(ShockAmmoCarry);
+	if (Drain > 0)
+	{
+		ShockAmmoCarry -= float(Drain);
+		State.Ammo = FMath::Max(0, State.Ammo - Drain);
+		if (State.Ammo == 0 && State.Reserve > 0)
+		{
+			State.StartReload();
+		}
+	}
+	// Continuous crackling sound while held.
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now - LastShockSound >= 0.22)
+	{
+		LastShockSound = Now;
+		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		{
+			Audio->PlayGunShot(EWeapon::Shock);
+		}
+	}
+	// Continuous damage every frame to every enemy in the cone.
+	const float FrameDamage = Arsenal.Damage() * Rate * DeltaSeconds;
+	ShockSplashAccum += DeltaSeconds;
+	const bool bSplash = ShockSplashAccum >= 0.22f;
+	if (bSplash)
+	{
+		ShockSplashAccum = 0.f;
+	}
+	const FVector Start = Camera->GetComponentLocation();
+	const FVector Aim = Camera->GetForwardVector();
+	const float CosCone = FMath::Cos(FMath::DegreesToRadians(Spec.ConeHalfAngleDegrees));
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerShock), true, this);
+	SetBoltStyle(false);
+	BoltEnds.Reset();
+	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
+	{
+		AEnemyBase* Creature = *It;
+		if (Creature->IsDead())
+		{
+			continue;
+		}
+		const FVector Target = Creature->GetAimPoint();
+		const FVector To = Target - Start;
+		const float Dist = To.Size();
+		if (Dist > Spec.RangeCm || FVector::DotProduct(To / FMath::Max(Dist, 1.f), Aim) < CosCone)
+		{
+			continue;
+		}
+		FHitResult Block;
+		if (GetWorld()->LineTraceSingleByChannel(Block, Start, Target, ECC_Visibility, Params) && Block.GetActor() != Creature)
+		{
+			continue;
+		}
+		if (UGameplayStatics::ApplyDamage(Creature, FrameDamage, Controller, this, UDamageType::StaticClass()) > 0.f)
+		{
+			OnHitEnemy();
+		}
+		if (BoltEnds.Num() < MaxBolts)
+		{
+			BoltEnds.Add(Target);
+		}
+		if (AShotEffects* Fx = bSplash ? Effects() : nullptr)
+		{
+			FImpactInfo Zap;
+			Zap.Kind = EImpactKind::Sparks;
+			Zap.Color = FLinearColor(2.5f, 6.f, 18.f);
+			Zap.Point = Target;
+			Zap.Normal = -Aim;
+			Fx->SpawnImpact(Zap);
+		}
+	}
+	// Keep 5 continuous crackling electric tendrils alive while firing.
+	const float Cone = FMath::DegreesToRadians(Spec.ConeHalfAngleDegrees);
+	while (BoltEnds.Num() < 5)
+	{
+		const FVector Dir = FMath::VRandCone(Aim, Cone * 0.7f);
+		const float Reach = Spec.RangeCm * FMath::FRandRange(0.6f, 1.f);
+		FHitResult Hit;
+		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + Dir * Reach, ECC_Visibility, Params);
+		BoltEnds.Add(bHit ? Hit.ImpactPoint : Start + Dir * Reach);
+	}
+	BoltTime = 0.06f;
+	FlashTime = 0.05f;
 }
 
 void AFPSCharacter::FireShock(const FWeaponSpec& Spec)

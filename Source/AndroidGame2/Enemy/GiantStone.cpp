@@ -1,4 +1,5 @@
 #include "Enemy/GiantStone.h"
+#include "Game/GameSettings.h"
 
 #include "Ally/AllyFighter.h"
 #include "Audio/GameAudio.h"
@@ -78,7 +79,7 @@ void AGiantStone::Tick(float DeltaSeconds)
 			if (FVector::Dist(P, Axis) <= Radius + Cap->GetScaledCapsuleRadius())
 			{
 				bHasHurt = true;
-				UGameplayStatics::ApplyDamage(V, Damage, nullptr, Thrower.IsValid() ? Thrower.Get() : this, UDamageType::StaticClass());
+				UGameplayStatics::ApplyDamage(V, FMath::Max(1.f, Damage * FGameSettings::Get().DifficultyScale()), nullptr, Thrower.IsValid() ? Thrower.Get() : this, UDamageType::StaticClass());
 				Velocity = FVector(Velocity.X * -0.15f, Velocity.Y * -0.15f, FMath::Min(Velocity.Z, 0.f));
 				break;
 			}

@@ -17,7 +17,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTestRulesTest, "AndroidGame2.Game.TestRules", 
 bool FTestRulesTest::RunTest(const FString& Parameters)
 {
 	using namespace TestRules;
-	TestEqual(TEXT("all 12 enemy types listed"), NumOptions, 12);
+	TestEqual(TEXT("all 13 enemy types listed"), NumOptions, 13);
 
 	FTestConfig Cfg;
 	TestEqual(TEXT("starts empty"), Cfg.Total(), 0);
@@ -164,7 +164,7 @@ bool FGameInfoTablesTest::RunTest(const FString& Parameters)
 		TestEqual(FString::Printf(TEXT("L%d trees"), L), Table.Totals.Tree, Plan.CountOf(EEnemyKind::Tree));
 	}
 	const FLevelWaveTable L1 = WaveTableForLevel(1);
-	TestEqual(TEXT("L1 has 4 waves"), L1.Rows.Num(), 4);
+	TestEqual(TEXT("L1 has 3 waves"), L1.Rows.Num(), 3);
 	TestEqual(TEXT("L1 wave 1 has 10 spears"), L1.Rows[0].Spear, 10);
 
 	// Table 2: Survival waves match SurvivalRules.

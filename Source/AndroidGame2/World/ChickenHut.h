@@ -30,6 +30,13 @@ public:
 
 	/** Start walking its route on this map (ALakeWorld::BuildChickenHut). */
 	void StartWalking(class ALakeWorld* InLake);
+	/** Lake Day 12 boss killed: freeze the chicken-leg hut in place so it stops walking. */
+	void StopWalkingForever();
+	bool IsWalking() const { return bWalking; }
+	/** True when WorldLoc is inside (or on the porch of) the cabin. */
+	bool IsInsideHut(const FVector& WorldLoc) const;
+	/** Interior center spot (world cm) where enemies inside the hut hide. */
+	FVector GetInteriorHideSpot() const;
 	/** Run the walk on (fixed steps) until the route clock reads Seconds (offscreen shots). */
 	void FastForwardTo(float Seconds);
 	const ChickenHutWalk::FHutRoute& GetRoute() const { return Route; }

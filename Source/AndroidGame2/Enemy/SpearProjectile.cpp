@@ -1,4 +1,5 @@
 #include "Enemy/SpearProjectile.h"
+#include "Game/GameSettings.h"
 
 #include "Ally/AllyFighter.h"
 
@@ -149,7 +150,7 @@ void ASpearProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, U
 	if (OtherActor && (OtherActor->IsA<AFPSCharacter>() || OtherActor->IsA<AAllyFighter>()))
 	{
 		APawn* Player = Cast<APawn>(OtherActor);
-		UGameplayStatics::ApplyDamage(Player, Damage, GetInstigatorController(), this, UDamageType::StaticClass());
+		UGameplayStatics::ApplyDamage(Player, FMath::Max(1.f, Damage * FGameSettings::Get().DifficultyScale()), GetInstigatorController(), this, UDamageType::StaticClass());
 		Destroy();
 		return;
 	}

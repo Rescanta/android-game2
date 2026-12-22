@@ -60,6 +60,11 @@ namespace SoundSynth
 	/** Shop: upgrading - a hammer "clank" on metal and a rising sparkle. */
 	ANDROIDGAME2_API TArray<int16> UpgradeDone();
 
+	/** ~5-second heroic victory fanfare (brass + timpani + shimmering bells). */
+	ANDROIDGAME2_API TArray<int16> VictoryFanfare();
+	/** Crisp kill / assist confirmation chime (played when an enemy dies by or with the assist of the player). */
+	ANDROIDGAME2_API TArray<int16> KillConfirm(bool bAssist);
+
 	/** Loudest sample (0..32767), for tests. */
 	ANDROIDGAME2_API int32 Peak(const TArray<int16>& Pcm);
 	/** Rough pitch from zero crossings per second (tests compare voices). */

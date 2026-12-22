@@ -528,6 +528,9 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::NextDay:
 		GM->NextDay();
 		break;
+	case EMenuButton::ReplayDay1:
+		GM->ReplayFromDay1();
+		break;
 	case EMenuButton::Exit:
 		GM->ExitToMainMenu();
 		break;

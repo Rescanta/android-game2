@@ -154,6 +154,10 @@ public:
 
 	/** NEXT DAY: day + 1, back at the spawn point, guns refilled, a fresh wave of creatures. */
 	void NextDay();
+	/** New Game+: after Lake Day 12 or Castle Day 9 Victory, replay from Day 1 keeping all weapons and money. */
+	void ReplayFromDay1();
+	bool IsLakeVictory() const { return bLakeVictory; }
+	bool IsBossVictoryBanner() const { return bBossVictoryBanner; }
 	/** That day starts now (NEXT DAY, code skipDay<N>): back at the spawn point, guns refilled, a fresh wave. */
 	void GoToDay(int32 Day);
 	/** A code typed in the CODES menu. Returns what happened, for the screen. */
@@ -254,6 +258,12 @@ private:
 	void EndCastleDay();
 	/** Day 4: the giant at the Great Hall's back gate (CastleSurvivalRules::GiantGateSpotXY). */
 	void SpawnCastleGiant();
+	/** Day 9: the Castle Defence Last Day Boss Brute. */
+	void SpawnCastleBossBrute();
+	/** Lake Day 12: the 16 m tall walk-only Boss Giant. */
+	void SpawnLakeBossGiant();
+	/** Lake Day 12: land-ambush crocodile emerging from the lake behind the player's back. */
+	void SpawnLakeAmbushCrocodile();
 	class AEnemyCreature* SpawnCastleFlyer(const CastleSurvivalRules::FCastleFlyerSpawn& Spec, int32 Wave);
 	void TickCastle(float DeltaSeconds);
 	void OfferCastleRecords();
@@ -306,8 +316,15 @@ private:
 	int32 CastleSwiftWaveInDay = 1;
 	int32 CastleWaveSize = 0;
 	bool bCastleVictory = false;
+	bool bLakeVictory = false;
+	bool bBossVictoryBanner = false;
 	bool bCastleMap = false;
 	TWeakObjectPtr<class AEnemyCreature> CastleGiant;
+	TWeakObjectPtr<class AEnemyCreature> CastleBossBrute;
+	TWeakObjectPtr<class AEnemyCreature> LakeBossGiant;
+	int32 LakeCrocWave = -1;
+	float LakeCrocDelay = 0.f;
+	bool bLakeCrocSpawned = false;
 	float CastleWaveElapsed = 0.f;
 	TArray<CastleSurvivalRules::FCastleFlyerSpawn> CastleSpawnQueue;
 	float CastleSpawnDelay = 0.f;

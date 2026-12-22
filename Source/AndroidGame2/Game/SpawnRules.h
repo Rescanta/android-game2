@@ -17,6 +17,7 @@ enum class EEnemyKind : uint8
 	Anaconda, // golden anaconda: the snake's brain with the Meshy body (ASnakeEnemy::MakeAnaconda)
 	Mosquito, // giant mosquito: flies, dives and stings (AMosquitoEnemy)
 	Sentinel, // twisted walking tree: two crossed trunks for legs (ATreeEnemy::MakeSentinel)
+	Spider,   // giant hairy black tarantula with 20 long black grass-like hairs (ASpiderEnemy)
 	Count
 };
 
@@ -49,6 +50,7 @@ namespace SpawnRules
 			{ TEXT("Anaconda"), 0, 0, 1e9f },
 			{ TEXT("Mosquito"), 0, 0, 1e9f },
 			{ TEXT("Twisted tree"), 0, 0, 1e9f },
+			{ TEXT("Spider"), 0, 0, 1e9f },
 		};
 		return Specs[FMath::Clamp(int32(Kind), 0, int32(EEnemyKind::Count) - 1)];
 	}
@@ -70,7 +72,8 @@ namespace SpawnRules
 		case EEnemyKind::Slime:
 		case EEnemyKind::Anaconda:
 		case EEnemyKind::Mosquito:
-		case EEnemyKind::Sentinel: return false; // not in any level yet (TEST mode only)
+		case EEnemyKind::Sentinel:
+		case EEnemyKind::Spider: return false; // not in any level yet (TEST mode only)
 		default: return true;
 		}
 	}

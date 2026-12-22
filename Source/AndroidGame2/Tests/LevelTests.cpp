@@ -20,10 +20,10 @@ bool FLevelOneTest::RunTest(const FString& Parameters)
 {
 	const FLevelPlan P = LevelPlans::Make(1);
 	TestTrue(TEXT("level 1 is the user's own"), P.bCustom);
-	TestEqual(TEXT("40 enemies"), P.Total(), 40);
-	TestEqual(TEXT("all spear creatures"), P.CountOf(EEnemyKind::Spear), 40);
-	TestEqual(TEXT("briefing text"), P.ObjectiveText(), FString(TEXT("Kill 40 enemies with spears")));
-	TestEqual(TEXT("in waves of 10"), P.Waves.Num(), 4);
+	TestEqual(TEXT("30 enemies"), P.Total(), 30);
+	TestEqual(TEXT("all spear creatures"), P.CountOf(EEnemyKind::Spear), 30);
+	TestEqual(TEXT("briefing text"), P.ObjectiveText(), FString(TEXT("Kill 30 enemies with spears")));
+	TestEqual(TEXT("in waves of 10"), P.Waves.Num(), 3);
 	for (const FWave& W : P.Waves)
 	{
 		TestEqual(TEXT("10 per wave"), W.Enemies(), 10);
@@ -123,13 +123,12 @@ bool FWaveRunTest::RunTest(const FString& Parameters)
 	{
 		R.OnKilled();
 	}
-	TestEqual(TEXT("remaining"), R.Remaining(), 30);
-	TestFalse(TEXT("minimap hides enemies with 30 left"), R.RevealsEnemies());
+	TestEqual(TEXT("remaining"), R.Remaining(), 20);
+	TestFalse(TEXT("minimap hides enemies with 20 left"), R.RevealsEnemies());
 	TestTrue(TEXT("next wave once all are dead"), R.Advance(0, true) && R.Wave == 1);
 	R.Advance(0, true);
-	R.Advance(0, true);
-	TestEqual(TEXT("on the last wave"), R.Wave, 3);
-	for (int32 i = 0; i < 27; ++i)
+	TestEqual(TEXT("on the last wave"), R.Wave, 2);
+	for (int32 i = 0; i < 17; ++i)
 	{
 		R.OnKilled();
 	}

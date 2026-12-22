@@ -728,3 +728,111 @@ TArray<int16> SoundSynth::UpgradeDone()
 	}
 	return Finish(B, 0.6f);
 }
+
+TArray<int16> SoundSynth::VictoryFanfare()
+{
+	// ~5.0 s heroic brass + timpani + bell fanfare:
+	// 0.00-1.15s: rising brass call (C4 -> E4 -> G4 -> C5)
+	// 1.15-2.05s: dramatic lift (G4 -> A4 -> B4)
+	// 2.05-5.00s: triumphant sustained C major chord (C4+G4+C5+E5+G5+C6) with timpani hits & bell shimmer.
+	FRandomStream Rng(9401);
+	const float Dur = 5.0f;
+	TArray<float> B = Blank(Dur);
+
+	auto Brass = [](float Freq, float LocalT, float NoteDur) -> float
+	{
+		if (LocalT < 0.f || LocalT > NoteDur + 0.35f)
+		{
+			return 0.f;
+		}
+		const float Attack = FMath::Min(1.f, LocalT / 0.035f);
+		const float Release = LocalT > NoteDur ? FMath::Exp(-(LocalT - NoteDur) / 0.14f) : 1.f;
+		const float Vib = 1.f + 0.004f * FMath::Sin(2.f * UE_PI * 5.2f * LocalT) * FMath::Clamp(LocalT * 2.f, 0.f, 1.f);
+		const float Ph = 2.f * UE_PI * Freq * Vib * LocalT;
+		const float Horn = FMath::Sin(Ph) + 0.55f * FMath::Sin(2.f * Ph) + 0.32f * FMath::Sin(3.f * Ph) + 0.16f * FMath::Sin(4.f * Ph) + 0.08f * FMath::Sin(5.f * Ph);
+		return Horn * Attack * Release;
+	};
+
+	struct FNote { float Start, Dur, Hz, Gain; };
+	const FNote Melody[] = {
+		// Opening fanfare call
+		{ 0.00f, 0.24f, 261.63f, 0.40f }, // C4
+		{ 0.25f, 0.24f, 329.63f, 0.42f }, // E4
+		{ 0.50f, 0.24f, 392.00f, 0.45f }, // G4
+		{ 0.75f, 0.42f, 523.25f, 0.52f }, // C5
+		// Bridge lift
+		{ 1.22f, 0.24f, 392.00f, 0.45f }, // G4
+		{ 1.48f, 0.24f, 440.00f, 0.48f }, // A4
+		{ 1.74f, 0.32f, 493.88f, 0.50f }, // B4
+		// Final heroic C-major chord (sustained to 5s)
+		{ 2.08f, 2.40f, 130.81f, 0.35f }, // C3 bass
+		{ 2.08f, 2.40f, 261.63f, 0.34f }, // C4
+		{ 2.08f, 2.40f, 392.00f, 0.32f }, // G4
+		{ 2.08f, 2.40f, 523.25f, 0.42f }, // C5
+		{ 2.08f, 2.40f, 659.25f, 0.36f }, // E5
+		{ 2.08f, 2.40f, 783.99f, 0.28f }, // G5
+		{ 2.35f, 2.10f, 1046.5f, 0.22f }, // C6 high shimmer
+	};
+
+	const float TimpaniAt[] = { 0.00f, 0.75f, 1.74f, 2.08f };
+	FLowPass DrumLp(220.f);
+	for (int32 i = 0; i < B.Num(); ++i)
+	{
+		const float T = i / Fs;
+		float S = 0.f;
+		for (const FNote& N : Melody)
+		{
+			S += Brass(N.Hz, T - N.Start, N.Dur) * N.Gain;
+		}
+		// Kettle drum hits
+		for (const float At : TimpaniAt)
+		{
+			const float Lt = T - At;
+			if (Lt >= 0.f && Lt < 0.6f)
+			{
+				const float Pitch = 98.f + 45.f * FMath::Exp(-Lt / 0.04f);
+				const float Skin = FMath::Sin(2.f * UE_PI * Pitch * Lt) + 0.35f * DrumLp.Run(Rng.FRandRange(-1.f, 1.f));
+				S += Skin * FMath::Exp(-Lt / 0.16f) * 0.55f;
+			}
+		}
+		// Bell sparkle on the final chord
+		const float BellT = T - 2.08f;
+		if (BellT >= 0.f)
+		{
+			const float Bell = FMath::Sin(2.f * UE_PI * 1046.5f * BellT) * FMath::Exp(-BellT / 0.9f)
+				+ 0.5f * FMath::Sin(2.f * UE_PI * 1567.98f * BellT) * FMath::Exp(-BellT / 0.7f);
+			S += Bell * 0.18f;
+		}
+		B[i] = S;
+	}
+	return Finish(B, 0.85f);
+}
+
+TArray<int16> SoundSynth::KillConfirm(bool bAssist)
+{
+	// Crisp, punchy kill / assist confirmation chime (~0.26 s).
+	const float Dur = 0.26f;
+	TArray<float> B = Blank(Dur);
+	const float F1 = bAssist ? 659.25f : 880.f;   // E5 (assist) vs A5 (kill)
+	const float F2 = bAssist ? 880.f : 1318.51f;  // A5 (assist) vs E6 (kill)
+	for (int32 i = 0; i < B.Num(); ++i)
+	{
+		const float T = i / Fs;
+		float S = 0.f;
+		// Crisp transient tick
+		if (T < 0.018f)
+		{
+			S += FMath::Sin(2.f * UE_PI * 2400.f * T) * (1.f - T / 0.018f) * 0.45f;
+		}
+		// First bright ping
+		S += (FMath::Sin(2.f * UE_PI * F1 * T) + 0.3f * FMath::Sin(4.f * UE_PI * F1 * T)) * Env(T, 0.002f, 0.075f) * 0.65f;
+		// Second rising ping
+		const float T2 = T - 0.065f;
+		if (T2 > 0.f)
+		{
+			S += (FMath::Sin(2.f * UE_PI * F2 * T2) + 0.25f * FMath::Sin(4.f * UE_PI * F2 * T2)) * Env(T2, 0.002f, 0.14f) * 0.75f;
+		}
+		B[i] = S;
+	}
+	return Finish(B, bAssist ? 0.45f : 0.58f);
+}

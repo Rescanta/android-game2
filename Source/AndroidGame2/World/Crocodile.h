@@ -73,6 +73,9 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	/** Starts a strike on Victim (freezes them, the kill follows at SnapSeconds). */
 	static ACrocodileAttack* Strike(AFPSCharacter* Victim, float WaterZ);
+	/** Lake Day 12 ambush: emerges from the water behind the player's back and chases on land; instant kill on catch. */
+	static ACrocodileAttack* AmbushFromWater(AFPSCharacter* Victim, const FVector& SpawnLoc);
+	bool IsLandAmbush() const { return bLandAmbush; }
 
 private:
 	void Build();
@@ -83,4 +86,5 @@ private:
 	FVector End = FVector::ZeroVector;    // at the camera
 	float Age = 0.f;
 	bool bSnapped = false;
+	bool bLandAmbush = false;
 };

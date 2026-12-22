@@ -72,6 +72,8 @@ struct ANDROIDGAME2_API FLevelPlan
 /** How levels are made (plain C++, unit tested). */
 namespace LevelPlans
 {
+	/** Last day of the Lake campaign (day 12 has the 16 m boss giant + ambush crocodile). */
+	constexpr int32 MaxLakeDays = 12;
 	/** Computed levels come in waves of this many (a level with "2x spawn speed" in waves twice as big). */
 	constexpr int32 WaveSize = 10;
 	/** Every 3rd wave of a computed level is a big one (BigWave). */

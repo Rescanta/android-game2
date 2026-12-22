@@ -62,6 +62,7 @@ enum class EMenuButton : uint8
 	MultiJoin,    // multiplayer screen: type the host's IP
 	ShopHeal,     // shop: +40% health
 	ShopCastleMap,// Defend Castle shop: the minimap
+	ReplayDay1,   // Victory screen (Lake / Castle): play from day 1 keeping all weapons & money
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
@@ -171,7 +172,7 @@ private:
 	FBox2D NewGameRect = FBox2D(ForceInit);
 	/** Every menu button drawn this frame (tap targets). */
 	TArray<FMenuHit> MenuButtons;
-	enum class ESlider : uint8 { Sound, Music, Sensitivity, Count };
+	enum class ESlider : uint8 { Sound, Music, Sensitivity, Difficulty, Count };
 	FBox2D SliderTracks[int32(ESlider::Count)];
 	FBox2D PauseRect = FBox2D(ForceInit);
 	EMenuScreen Screen = EMenuScreen::None;
@@ -184,4 +185,7 @@ private:
 	FFpsCounter FpsCounter;
 	/** The survival map pictures (loaded on first use; null if missing = a plain dark card). */
 	UPROPERTY(Transient) TArray<TObjectPtr<class UTexture2D>> MapPictures;
+	/** Guns 'n' Monsters main menu logo (/Game/UI/T_GameLogo). */
+	UPROPERTY(Transient) TObjectPtr<class UTexture2D> GameLogoTex;
+	bool bTriedLoadGameLogo = false;
 };

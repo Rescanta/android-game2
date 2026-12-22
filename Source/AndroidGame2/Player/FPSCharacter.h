@@ -155,6 +155,7 @@ private:
 	void FireShot();
 	void FireTraces(const FWeaponSpec& Spec);
 	void FireShock(const FWeaponSpec& Spec);
+	void TickShockStream(float DeltaSeconds);
 	void FireBlast(const FWeaponSpec& Spec);
 	void FireWall(const FWeaponSpec& Spec);
 	void FireExplosive(const FWeaponSpec& Spec);
@@ -272,9 +273,11 @@ private:
 	/** SURVIVAL MULTIPLAYER square: pistol + knife + shotgun, the pistol never runs out. */
 	bool bMultiArena = false;
 	bool bWantsFire = false;
-	/** Shock stream: its crackle starts at most this often (the zaps come every 0.1 s). */
+	/** Continuous Shock stream: fractional ammo accumulator + splash timer + crackle sound clock. */
 	double LastShockSound = -10.0;
 	int32 ShockZaps = 0;
+	float ShockAmmoCarry = 0.f;
+	float ShockSplashAccum = 0.f;
 	bool bSwimming = false;
 	/** Held by the crocodile: from its strike until its jaws shut. */
 	bool bCrocHolding = false;

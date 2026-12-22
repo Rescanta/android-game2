@@ -163,37 +163,52 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBlasterHeatTest, "AndroidGame2.Weapons.Blaster
 bool FBlasterHeatTest::RunTest(const FString& Parameters)
 {
 	const FWeaponSpec& B = FWeaponSpec::Get(EWeapon::Blaster);
-	TestEqual(TEXT("20 shots in all"), B.TotalAmmo, 20);
+	TestEqual(TEXT("60 shots in all"), B.TotalAmmo, 60);
 	TestEqual(TEXT("3x damage"), B.Damage, 450.f);
 	TestEqual(TEXT("3x blast"), B.BlastDamage, 270.f);
 
+	// Simulate non-stop firing at level-0 blaster speeds (3-shot mag, 0.9 s interval, 2.0 s reload).
+	auto ShotsToOverheat = [&](float SpeedMult) -> int32
+	{
+		FBlasterHeat H;
+		int32 Shots = 0;
+		for (int32 i = 0; i < 60 && !H.IsSmoking(); ++i)
+		{
+			H.OnShot();
+			++Shots;
+			if (H.IsSmoking())
+			{
+				break;
+			}
+			const bool bReload = (Shots % B.MagazineSize) == 0;
+			const float Dt = (bReload ? B.ReloadTime : B.FireInterval) / SpeedMult;
+			H.Tick(Dt, bReload);
+		}
+		return Shots;
+	};
+	const int32 Lv0Shots = ShotsToOverheat(1.f);
+	const int32 FastShots = ShotsToOverheat(1.61f); // level 5 fire rate + reload speed
+	TestTrue(TEXT("level-0 overheats at ~20 non-stop shots"), Lv0Shots >= 19 && Lv0Shots <= 21);
+	TestTrue(TEXT("upgraded speed overheats in FEWER shots"), FastShots < Lv0Shots);
+
+	// Cooling & smoking lockout
 	FBlasterHeat H;
-	// 15 shots without stopping, with reloads in between (2 s each, not counted as stopping).
-	for (int32 i = 0; i < FBlasterHeat::ShotsToSmoke - 1; ++i)
+	for (int32 i = 0; i < 20 && !H.IsSmoking(); ++i)
 	{
 		H.OnShot();
-		H.Tick(2.0f, true);  // reloading
-		H.Tick(0.9f, false); // aiming / firing interval
 	}
-	TestFalse(TEXT("15 shots: not yet smoking"), H.IsSmoking());
-	TestTrue(TEXT("bar nearly full"), H.Heat > 0.9f);
-	H.OnShot();
-	TestTrue(TEXT("16th: smoking"), H.IsSmoking() && !H.CanFire());
+	TestTrue(TEXT("smoking locks firing"), H.IsSmoking() && !H.CanFire());
 	H.Tick(FBlasterHeat::SmokeSeconds * 0.5f, false);
 	TestTrue(TEXT("still smoking halfway"), H.IsSmoking());
 	H.Tick(FBlasterHeat::SmokeSeconds, false);
 	TestTrue(TEXT("cooled: can fire again"), H.CanFire() && H.Heat <= 0.f);
 
-	// Stopping drains the bar.
+	// Passive cooling works even during short intervals
 	FBlasterHeat S;
-	for (int32 i = 0; i < 8; ++i)
-	{
-		S.OnShot();
-		S.Tick(0.9f, false);
-	}
-	const float Mid = S.Heat;
-	S.Tick(5.f, false);
-	TestTrue(TEXT("stopping cools it"), S.Heat < Mid);
+	S.OnShot();
+	const float After1 = S.Heat;
+	S.Tick(1.f, false);
+	TestTrue(TEXT("heat drains slowly every second"), S.Heat < After1);
 	return true;
 }
 

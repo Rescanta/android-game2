@@ -6,6 +6,7 @@
 // crimson & cobalt heraldic banners, and an open North Sky-Terrace overlooking a 3D alpine valley & mountain lake.
 
 #include "World/LakeWorld.h"
+#include "Enemy/EnemyBase.h"
 #include "World/CastleLayout.h"
 #include "World/TreeImpostors.h"
 #include "World/FountainJets.h"
@@ -1260,26 +1261,132 @@ void ALakeWorld::BuildCastleOutsideScenery()
 	{
 		TArray<TArray<FTransform>> PeakT;
 		PeakT.SetNum(MountainMeshes.Num());
-		constexpr int32 NumPeaks = 38;
+		constexpr int32 NumPeaks = 44;
 		for (int32 i = 0; i < NumPeaks; ++i)
 		{
 			const float Theta = -UE_PI + UE_TWO_PI * (float(i) + Rng.FRandRange(-0.22f, 0.22f)) / NumPeaks;
 			const float AbsNorth = FMath::Abs(Theta); // 0 = dead North (+X)
-			// Keep a dramatic open valley pass dead North: lower, farther peaks framing the glittering lake & bright sky!
 			const bool bNorthPass = AbsNorth < 0.38f;
-			const float Dist = Rng.FRandRange(bNorthPass ? 265.f : 235.f, bNorthPass ? 310.f : 285.f);
+			const float Dist = Rng.FRandRange(bNorthPass ? 265.f : 230.f, bNorthPass ? 315.f : 285.f);
 			const FVector2D P(FMath::Cos(Theta) * Dist, FMath::Sin(Theta) * Dist);
-			const float BaseZ = -24.f;
+			const float BaseZ = -26.f;
 			const float Width = Rng.FRandRange(105.f, 165.f);
-			const float Height = bNorthPass ? Rng.FRandRange(44.f, 64.f) : Rng.FRandRange(58.f, 94.f);
+			const float Height = bNorthPass ? Rng.FRandRange(46.f, 68.f) : Rng.FRandRange(64.f, 102.f);
 			const int32 Variant = Rng.RandRange(0, MountainMeshes.Num() - 1);
 			PeakT[Variant].Add(FTransform(YawQ(Rng.FRandRange(0.f, 360.f)), O + FVector(P.X, P.Y, BaseZ) * CM, FVector(Width, Width * Rng.FRandRange(0.8f, 1.25f), Height)));
+		}
+		// Outer towering panoramic alpine range (visible from high up when carried by a flyer over the cliffs!)
+		constexpr int32 OuterPeaks = 32;
+		for (int32 i = 0; i < OuterPeaks; ++i)
+		{
+			const float Theta = -UE_PI + UE_TWO_PI * (float(i) + 0.5f) / OuterPeaks;
+			const float Dist = Rng.FRandRange(355.f, 420.f);
+			const FVector2D P(FMath::Cos(Theta) * Dist, FMath::Sin(Theta) * Dist);
+			const float Width = Rng.FRandRange(145.f, 220.f);
+			const float Height = Rng.FRandRange(95.f, 145.f);
+			const int32 Variant = Rng.RandRange(0, MountainMeshes.Num() - 1);
+			PeakT[Variant].Add(FTransform(YawQ(Rng.FRandRange(0.f, 360.f)), O + FVector(P.X, P.Y, -32.f) * CM, FVector(Width, Width * Rng.FRandRange(0.85f, 1.2f), Height)));
 		}
 		for (int32 v = 0; v < MountainMeshes.Num(); ++v)
 		{
 			if (PeakT[v].Num() > 0)
 			{
 				MakeFoliage(MountainMeshes[v], MatMountain, false, false, 0.f)->AddInstances(PeakT[v], false, true, false);
+			}
+		}
+	}
+
+	// 1b. Dramatic aerial / cliffside scenery around the N, E, W drop-offs (what the player looks down at while
+	// carried high above the battlements and thrown off the castle!): rugged crag spires, tall stone wall buttresses,
+	// ruined cliff-edge arches and drifting chasm mist clouds far below.
+	{
+		UStaticMesh* Cube = AEnemyBase::Shape(TEXT("Cube"));
+		UStaticMesh* Cyl = AEnemyBase::Shape(TEXT("Cylinder"));
+		UStaticMesh* Cone = AEnemyBase::Shape(TEXT("Cone"));
+		if (Cube && MatCastleStoneDark)
+		{
+			TArray<FTransform> Buttresses, Spires;
+			// Tall exterior stone buttresses gripping the sheer crag below the North, East and West walls.
+			for (float Y = -32.f; Y <= 32.f; Y += 8.f)
+			{
+				const float X = CastleLayout::WallNorthX + 2.2f;
+				Buttresses.Add(FTransform(FQuat::Identity, O + FVector(X, Y, CastleLayout::GroundZ - 11.f) * CM, FVector(3.8f, 2.2f, 22.f)));
+			}
+			for (float X = -34.f; X <= 30.f; X += 8.5f)
+			{
+				Buttresses.Add(FTransform(FQuat::Identity, O + FVector(X, CastleLayout::WallEastY + 2.2f, CastleLayout::GroundZ - 11.f) * CM, FVector(2.2f, 3.8f, 22.f)));
+				Buttresses.Add(FTransform(FQuat::Identity, O + FVector(X, CastleLayout::WallWestY - 2.2f, CastleLayout::GroundZ - 11.f) * CM, FVector(2.2f, 3.8f, 22.f)));
+			}
+			if (Buttresses.Num() > 0 && MatCastleStone)
+			{
+				MakeFoliage(Cube, MatCastleStone, false, false, 0.f)->AddInstances(Buttresses, false, true, false);
+			}
+			// Jagged rocky crag spires & cliffside boulders ringing the abyss drop-off below N / E / W walls.
+			if (Cone)
+			{
+				for (int32 i = 0; i < 42; ++i)
+				{
+					const int32 Side = i % 3; // 0 = North, 1 = East, 2 = West
+					float X = 0.f, Y = 0.f;
+					if (Side == 0)
+					{
+						X = CastleLayout::WallNorthX + Rng.FRandRange(6.f, 26.f);
+						Y = Rng.FRandRange(-48.f, 48.f);
+					}
+					else if (Side == 1)
+					{
+						X = Rng.FRandRange(-42.f, 44.f);
+						Y = CastleLayout::WallEastY + Rng.FRandRange(6.f, 26.f);
+					}
+					else
+					{
+						X = Rng.FRandRange(-42.f, 44.f);
+						Y = CastleLayout::WallWestY - Rng.FRandRange(6.f, 26.f);
+					}
+					const float GZ = CastleLayout::TerrainHeight(X, Y);
+					const float Sx = Rng.FRandRange(3.2f, 7.5f);
+					const float Sz = Rng.FRandRange(6.f, 15.f);
+					Spires.Add(FTransform(FRotator(Rng.FRandRange(-10.f, 10.f), Rng.FRandRange(0.f, 360.f), Rng.FRandRange(-10.f, 10.f)).Quaternion(),
+						O + FVector(X, Y, GZ + Sz * 0.25f) * CM, FVector(Sx, Sx * Rng.FRandRange(0.75f, 1.3f), Sz)));
+				}
+				MakeFoliage(Cone, MatCastleStoneDark, false, false, 0.f)->AddInstances(Spires, false, true, false);
+			}
+			// Ancient ruined cliffside watch pillars on the lower crag ledges.
+			if (Cyl && MatCastleStoneTrim)
+			{
+				TArray<FTransform> RuinPillars;
+				const FVector2D LedgeSpots[] = {
+					{ 50.f, -26.f }, { 52.f, 28.f }, { 14.f, 52.f }, { -12.f, 54.f },
+					{ 16.f, -52.f }, { -14.f, -54.f }, { 64.f, -46.f }, { 64.f, 46.f },
+				};
+				for (const FVector2D& Sp : LedgeSpots)
+				{
+					const float GZ = CastleLayout::TerrainHeight(Sp.X, Sp.Y);
+					const float H = Rng.FRandRange(5.5f, 11.f);
+					RuinPillars.Add(FTransform(YawQ(Rng.FRandRange(0.f, 360.f)), O + FVector(Sp.X, Sp.Y, GZ + H * 0.45f) * CM, FVector(1.5f, 1.5f, H)));
+				}
+				MakeFoliage(Cyl, MatCastleStoneTrim, false, false, 0.f)->AddInstances(RuinPillars, false, true, false);
+			}
+		}
+		// Layered low-lying chasm mist sheets hovering deep below the cliffs (dramatic depth when carried high!).
+		if (UMaterialInterface* FogMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_FogSheet.M_FogSheet"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+		{
+			UMaterialInstanceDynamic* MistMat = UMaterialInstanceDynamic::Create(FogMat, this);
+			MistMat->SetScalarParameterValue(TEXT("Opacity"), 0.24f);
+			MistMat->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.76f, 0.84f, 0.94f, 1.f));
+			if (UStaticMesh* Plane = AEnemyBase::Shape(TEXT("Plane")))
+			{
+				TArray<FTransform> MistPatches;
+				for (int32 i = 0; i < 24; ++i)
+				{
+					const float Ang = UE_TWO_PI * float(i) / 24.f + Rng.FRandRange(-0.1f, 0.1f);
+					const float Dist = Rng.FRandRange(62.f, 145.f);
+					const float Z = Rng.FRandRange(-17.f, -11.5f);
+					const float Sz = Rng.FRandRange(34.f, 65.f);
+					MistPatches.Add(FTransform(YawQ(Rng.FRandRange(0.f, 360.f)),
+						O + FVector(FMath::Cos(Ang) * Dist, FMath::Sin(Ang) * Dist, Z) * CM, FVector(Sz, Sz * 0.7f, 1.f)));
+				}
+				MakeFoliage(Plane, MistMat, false, false, 0.f)->AddInstances(MistPatches, false, true, false);
 			}
 		}
 	}

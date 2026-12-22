@@ -10,6 +10,7 @@
 #include "Engine/DamageEvents.h"
 #include "Engine/StaticMesh.h"
 #include "Enemy/EnemyNav.h"
+#include "Game/GameSettings.h"
 #include "Game/LakeGameMode.h"
 #include "Game/Rewards.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -194,9 +195,50 @@ void AEnemyBase::Release(const FVector& Velocity)
 	OnReleased();
 }
 
+void AEnemyBase::ApplyDifficultyHealth()
+{
+	if (bDifficultyApplied || IsDead() || !HasAuthority())
+	{
+		return;
+	}
+	bDifficultyApplied = true;
+	const float Scale = FGameSettings::Get().DifficultyScale();
+	if (!FMath::IsNearlyEqual(Scale, 1.f, 0.001f))
+	{
+		MaxHealth = FMath::Max(1.f, MaxHealth * Scale);
+		Health = FMath::Max(1.f, Health * Scale);
+	}
+}
+
+void AEnemyBase::StartFleeing(const FVector& AwayFrom)
+{
+	if (IsDead())
+	{
+		return;
+	}
+	bFleeing = true;
+	bHidingInHut = false;
+	FleeOrigin = AwayFrom;
+}
+
+void AEnemyBase::StartHidingInHut(const FVector& InsidePos)
+{
+	if (IsDead())
+	{
+		return;
+	}
+	bFleeing = true;
+	bHidingInHut = true;
+	HutHideTarget = InsidePos;
+}
+
 void AEnemyBase::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (!bDifficultyApplied && !IsDead() && HasAuthority())
+	{
+		ApplyDifficultyHealth();
+	}
 	if (!bCorpseFalling)
 	{
 		return;
@@ -376,10 +418,15 @@ bool AEnemyBase::PlayerInFront(float MinDot) const
 
 void AEnemyBase::HurtPlayer(float Damage)
 {
+	if (bFleeing)
+	{
+		return;
+	}
 	APawn* Player = GetTarget();
 	if (Player && HasClearReach(Player))
 	{
-		UGameplayStatics::ApplyDamage(Player, Damage, GetController(), this, UDamageType::StaticClass());
+		const float Scaled = Damage >= 5000.f ? Damage : FMath::Max(1.f, Damage * FGameSettings::Get().DifficultyScale());
+		UGameplayStatics::ApplyDamage(Player, Scaled, GetController(), this, UDamageType::StaticClass());
 	}
 }
 

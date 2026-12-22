@@ -7,6 +7,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Player/FPSCharacter.h"
+#include "World/LakeWorld.h"
 
 ACrocodileAttack::ACrocodileAttack()
 {
@@ -43,6 +44,30 @@ ACrocodileAttack* ACrocodileAttack::Strike(AFPSCharacter* Victim, float WaterZ)
 	if (AGameAudio* Audio = AGameAudio::Get(Victim->GetWorld()))
 	{
 		Audio->PlayImpact(SoundSynth::EImpactSound::Water, Croc->Start);
+	}
+	return Croc;
+}
+
+ACrocodileAttack* ACrocodileAttack::AmbushFromWater(AFPSCharacter* Victim, const FVector& SpawnLoc)
+{
+	if (!Victim || !Victim->GetWorld())
+	{
+		return nullptr;
+	}
+	const FRotator Facing = (Victim->GetActorLocation() - SpawnLoc).GetSafeNormal2D().Rotation();
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ACrocodileAttack* Croc = Victim->GetWorld()->SpawnActor<ACrocodileAttack>(SpawnLoc, Facing, Params);
+	if (!Croc)
+	{
+		return nullptr;
+	}
+	Croc->Victim = Victim;
+	Croc->bLandAmbush = true;
+	Croc->Build();
+	if (AGameAudio* Audio = AGameAudio::Get(Victim->GetWorld()))
+	{
+		Audio->PlayImpact(SoundSynth::EImpactSound::Water, SpawnLoc);
 	}
 	return Croc;
 }
@@ -145,6 +170,46 @@ void ACrocodileAttack::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	using namespace CrocodileRules;
 	Age += DeltaSeconds;
+	if (bLandAmbush)
+	{
+		if (!Victim || Victim->IsDead() || Age > 35.f)
+		{
+			Destroy();
+			return;
+		}
+		const FVector Loc = GetActorLocation();
+		const FVector Target = Victim->GetActorLocation();
+		const FVector To = Target - Loc;
+		const float Dist2D = To.Size2D();
+		const FVector Dir = To.GetSafeNormal2D();
+		constexpr float ChaseSpeedCmS = 710.f;
+		FVector Next = Loc + Dir * (ChaseSpeedCmS * DeltaSeconds);
+		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+		{
+			Next.Z = FMath::Max(Lake->GetGroundZ(FVector2D(Next)), Lake->GetWaterZ()) + 42.f;
+		}
+		SetActorLocation(Next);
+		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Dir.Rotation(), DeltaSeconds, 7.f));
+		if (Head)
+		{
+			Head->SetRelativeRotation(FRotator(4.f, FMath::Sin(Age * 10.f) * 8.f, 0.f));
+		}
+		if (LowerJaw)
+		{
+			LowerJaw->SetRelativeRotation(FRotator(-(16.f + 16.f * FMath::Abs(FMath::Sin(Age * 7.f))), 0.f, 0.f));
+		}
+		if (!bSnapped && Dist2D <= 155.f && FMath::Abs(Target.Z - Next.Z) < 190.f)
+		{
+			bSnapped = true;
+			if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+			{
+				Audio->PlayImpact(SoundSynth::EImpactSound::Flesh, Target);
+			}
+			Victim->EatenByCrocodile(this);
+			Destroy();
+		}
+		return;
+	}
 	const float Rise = CrocodileRules::Rise(Age);
 	SetActorLocation(FMath::Lerp(Start, End, Rise));
 	if (Head)

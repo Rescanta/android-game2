@@ -257,6 +257,42 @@ void AEnemyCreature::MakeCastleFlyer(bool bInBigWings, int32 Wave, float InAppro
 	CastleApproachOffsetY = InApproachOffsetY;
 }
 
+void AEnemyCreature::MakeCastleBossBrute()
+{
+	namespace B = CastleSurvivalRules::BossBrute;
+	Kind = EEnemyKind::Spear;
+	Variant = EEnemyVariant::Brute;
+	bCastleBossBrute = true;
+	bMeleeOnly = true;
+	Brain.bHasThrowSpear = false;
+	BodyScale = B::Scale;
+	MaxHealth = Health = B::Health;
+	SpeedFactor = 1.f;
+	StabDamage = B::OneHitDamage;
+	BashDamage = B::OneHitDamage;
+	GetCapsuleComponent()->SetCapsuleSize(36.f * BodyScale, 90.f * BodyScale, false);
+	GetCharacterMovement()->MaxStepHeight = 45.f * BodyScale;
+	GetCharacterMovement()->MaxWalkSpeed = B::RunSpeedCmS;
+	BossPrevLoc = GetActorLocation();
+}
+
+void AEnemyCreature::MakeLakeBossGiant()
+{
+	Kind = EEnemyKind::Giant;
+	bLakeBossGiant = true;
+	GiantMetres = 16.f;
+	BodyScale = GiantMetres * 100.f / HeightCm;
+	MaxHealth = Health = SpawnRules::GiantHealth(5.f) * 9.f;
+	GetCapsuleComponent()->SetCapsuleSize(36.f * BodyScale, 90.f * BodyScale, false);
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->MaxStepHeight = 45.f * BodyScale;
+	Move->RotationRate = FRotator(0.f, 140.f, 0.f);
+	Move->Mass = 8000.f;
+	GiantBrain.Reach = 210.f * BodyScale;
+	// Walks only, never runs.
+	GiantSpeed = 320.f;
+}
+
 void AEnemyCreature::HoldFlyerPhaseForShots(float PhaseRad, FFlyerBrain::EState State, float BankDeg)
 {
 	bHeldForShots = true;
@@ -1187,6 +1223,16 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 		return;
 	}
 	TickThrown(DeltaSeconds);
+	if (IsFleeing())
+	{
+		if (GrabbedVictim.IsValid() || bCarryingVictim)
+		{
+			LetGoOfVictim(false);
+		}
+		TickFleeing(DeltaSeconds);
+		Animate(DeltaSeconds);
+		return;
+	}
 	if (GrabbedVictim.IsValid() || bCarryingVictim)
 	{
 		// Carrying the player / an ally off the castle: nothing else to decide until it throws or lets go.
@@ -1213,7 +1259,16 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 		case EEnemyKind::Archer: TickArcher(DeltaSeconds, In); break;
 		case EEnemyKind::Giant: TickGiant(DeltaSeconds, In); break;
 		case EEnemyKind::Flyer: TickFlyer(DeltaSeconds, In); break;
-		default: TickSpear(DeltaSeconds, In); break;
+		default:
+			if (bCastleBossBrute)
+			{
+				TickCastleBossBrute(DeltaSeconds, In);
+			}
+			else
+			{
+				TickSpear(DeltaSeconds, In);
+			}
+			break;
 		}
 	}
 	if (Sprite)
@@ -1256,6 +1311,118 @@ void AEnemyCreature::TickSpear(float DeltaSeconds, const FEnemySense& Sense)
 	if (Out.bStabHit && PlayerInFront())
 	{
 		HurtPlayer(StabDamage);
+	}
+	RepSpearState = uint8(Brain.State);
+}
+
+void AEnemyCreature::TickFleeing(float DeltaSeconds)
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (Kind == EEnemyKind::Flyer)
+	{
+		// Fly high and away toward the North mountains / out of the map.
+		FVector Away = (GetActorLocation() - FleeOrigin).GetSafeNormal2D();
+		if (Away.IsNearlyZero())
+		{
+			Away = FVector::ForwardVector;
+		}
+		const FVector Dir = (Away + FVector(0.f, 0.f, 0.45f)).GetSafeNormal();
+		Move->MaxFlySpeed = FFlyerBrain::FlySpeed * 1.45f;
+		AddMovementInput(Dir, 1.f);
+		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Away.Rotation(), DeltaSeconds, 4.f));
+		return;
+	}
+	if (IsHidingInHut())
+	{
+		const FVector To = HutHideTarget - GetActorLocation();
+		const float Dist2D = To.Size2D();
+		if (Dist2D > 60.f)
+		{
+			Move->MaxWalkSpeed = FCreatureBrain::WalkSpeed;
+			const FVector Dir = To.GetSafeNormal2D();
+			AddMovementInput(Dir, 1.f);
+			SetActorRotation(FMath::RInterpTo(GetActorRotation(), Dir.Rotation(), DeltaSeconds, 5.f));
+		}
+		return;
+	}
+	FVector Away = (GetActorLocation() - FleeOrigin).GetSafeNormal2D();
+	if (Away.IsNearlyZero())
+	{
+		Away = FVector::ForwardVector;
+	}
+	Move->MaxWalkSpeed = FCreatureBrain::ChaseSpeed * FMath::Max(0.7f, SpeedFactor);
+	AddMovementInput(Away, 1.f);
+	SetActorRotation(FMath::RInterpTo(GetActorRotation(), Away.Rotation(), DeltaSeconds, 6.f));
+}
+
+void AEnemyCreature::TickCastleBossBrute(float DeltaSeconds, const FEnemySense& Sense)
+{
+	namespace B = CastleSurvivalRules::BossBrute;
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	const FVector Loc = GetActorLocation();
+	const float MovedCm = BossPrevLoc.IsZero() ? 0.f : FVector::Dist2D(Loc, BossPrevLoc);
+	BossPrevLoc = Loc;
+	BossJumpCooldown = FMath::Max(0.f, BossJumpCooldown - DeltaSeconds);
+
+	// Check landing from pounce jump -> kills player on landing!
+	if (bBossPouncing && !Move->IsFalling())
+	{
+		bBossPouncing = false;
+		BossJumpCooldown = B::JumpCooldownSeconds;
+		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		{
+			Audio->PlayWallRise(Loc);
+		}
+		if (APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
+		{
+			if (IsTargetAlive(Player) && FVector::Dist2D(Loc, Player->GetActorLocation()) <= B::LandKillRadiusCm
+				&& FMath::Abs(Loc.Z - Player->GetActorLocation().Z) < 280.f)
+			{
+				UGameplayStatics::ApplyDamage(Player, B::OneHitDamage, GetController(), this, UDamageType::StaticClass());
+			}
+		}
+	}
+
+	const bool bCanSprint = BossStamina.CanRunAndJump();
+	BossStamina.Tick(DeltaSeconds, bCanSprint && !bBossPouncing && MovedCm > 5.f, MovedCm);
+
+	// Pounce jump 3m high & 5m forward when close to player and not tired!
+	if (bCanSprint && !bBossPouncing && BossJumpCooldown <= 0.f && !Move->IsFalling() && Sense.bPlayerAlive
+		&& Sense.DistanceToPlayer >= B::JumpMinDistCm && Sense.DistanceToPlayer <= B::JumpMaxDistCm)
+	{
+		if (APawn* TargetPawn = GetTarget())
+		{
+			const FVector2D Dir2D = FVector2D(TargetPawn->GetActorLocation() - Loc).GetSafeNormal();
+			LaunchCharacter(B::JumpVelocity(Dir2D), true, true);
+			bBossPouncing = true;
+			SetActorRotation(FVector(Dir2D.X, Dir2D.Y, 0.f).Rotation());
+			if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+			{
+				Audio->PlayRoar(Loc + FVector(0.f, 0.f, 220.f), 1.4f);
+			}
+			return;
+		}
+	}
+
+	FCreatureBrain::FInput In;
+	In.bPlayerAlive = Sense.bPlayerAlive;
+	In.DistanceToPlayer = Sense.DistanceToPlayer;
+	In.bLineOfSight = Sense.bLineOfSight;
+	const FCreatureBrain::FOutput Out = Brain.Update(DeltaSeconds, In);
+	Move->MaxWalkSpeed = bCanSprint ? B::RunSpeedCmS : B::WalkSpeedCmS;
+	if (Out.bMove && !bBossPouncing)
+	{
+		WalkToWaypoint(DeltaSeconds);
+	}
+	if (Out.bFacePlayer)
+	{
+		TurnTowardsPlayer(DeltaSeconds);
+	}
+	if (Out.bStabHit && PlayerInFront())
+	{
+		APawn* Victim = GetTarget();
+		const float HitDmg = Cast<AFPSCharacter>(Victim) ? B::OneHitDamage : B::AllyHitDamage;
+		HurtPlayer(HitDmg);
 	}
 	RepSpearState = uint8(Brain.State);
 }

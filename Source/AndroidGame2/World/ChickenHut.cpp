@@ -248,3 +248,23 @@ void AChickenHut::PoseLegs()
 		Body->SetRelativeRotation(FQuat(FVector::YAxisVector, FMath::DegreesToRadians(1.8f * Roll * Gait.Walking())));
 	}
 }
+
+void AChickenHut::StopWalkingForever()
+{
+	bWalking = false;
+	SetActorTickEnabled(false);
+}
+
+bool AChickenHut::IsInsideHut(const FVector& WorldLoc) const
+{
+	using namespace ChickenHutRules;
+	const FVector LocalM = GetActorTransform().InverseTransformPosition(WorldLoc) / 100.f;
+	return FMath::Abs(LocalM.X) <= WallHalfSpan + 1.f && LocalM.Y >= InsideY0 - 1.f && LocalM.Y <= StairY1 + 0.5f
+		&& LocalM.Z >= FloorHeight - 1.5f && LocalM.Z <= WallTopZ + 3.5f;
+}
+
+FVector AChickenHut::GetInteriorHideSpot() const
+{
+	using namespace ChickenHutRules;
+	return GetActorTransform().TransformPosition(FVector(0.f, (InsideY0 + InsideY1) * 0.5f, FloorHeight + 0.9f) * 100.f);
+}

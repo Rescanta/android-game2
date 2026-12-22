@@ -272,6 +272,12 @@ public:
 	void HoldAtGate(const FVector& FaceDir);
 	void ReleaseFromGate();
 	bool IsHeldAtGate() const { return bAtGate; }
+	/** Defend Castle Day 9 Boss: 2x-sized Super-Brute with 10x health, 60m sprint / 12s recovery, 3m x 5m pounce, 1-hit kill. */
+	void MakeCastleBossBrute();
+	bool IsCastleBossBrute() const { return bCastleBossBrute; }
+	/** Lake Day 12 Boss: 16 m tall walk-only giant with 9x a 5 m giant's health. */
+	void MakeLakeBossGiant();
+	bool IsLakeBossGiant() const { return bLakeBossGiant; }
 	/** Giant: how many stones he has thrown / may throw (FGiantStoneThrow). */
 	const FGiantStoneThrow& GetStoneThrow() const { return StoneThrow; }
 	bool IsHoldingStone() const;
@@ -377,6 +383,8 @@ private:
 	void BuildClaws(USceneComponent* Hand, UMaterialInterface* Claw);
 	void Animate(float DeltaSeconds);
 	void TickSpear(float DeltaSeconds, const FEnemySense& In);
+	void TickCastleBossBrute(float DeltaSeconds, const FEnemySense& In);
+	void TickFleeing(float DeltaSeconds);
 	void TickArcher(float DeltaSeconds, const FEnemySense& In);
 	void TickGiant(float DeltaSeconds, const FEnemySense& In);
 	void TickFlyer(float DeltaSeconds, const FEnemySense& In);
@@ -452,6 +460,12 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> HeldStone;
 	/** DEFEND CASTLE gate giant. */
 	bool bAtGate = false;
+	bool bCastleBossBrute = false;
+	bool bLakeBossGiant = false;
+	CastleSurvivalRules::BossBrute::FStamina BossStamina;
+	bool bBossPouncing = false;
+	float BossJumpCooldown = 0.f;
+	FVector BossPrevLoc = FVector::ZeroVector;
 	FVector GateFaceDir = FVector::ForwardVector;
 	float GateRoarTimer = 0.f;
 	float FootLift[2] = { 0.f, 0.f };

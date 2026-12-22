@@ -81,6 +81,13 @@ protected:
 public:
 	/** The body is still dropping to the ground. */
 	bool IsCorpseFalling() const { return bCorpseFalling; }
+	/** Apply current difficulty multiplier to MaxHealth & Health once after spawn/setup. */
+	void ApplyDifficultyHealth();
+	/** Boss died: stop attacking and flee away (or hide inside the chicken hut). */
+	void StartFleeing(const FVector& AwayFrom);
+	void StartHidingInHut(const FVector& InsidePos);
+	bool IsFleeing() const { return bFleeing; }
+	bool IsHidingInHut() const { return bHidingInHut; }
 protected:
 
 	USceneComponent* Pivot(USceneComponent* Parent, const FVector& Loc, const FRotator& Rot = FRotator::ZeroRotator);
@@ -118,6 +125,8 @@ protected:
 	bool bLineOfSight = false;
 	FVector2D Waypoint = FVector2D::ZeroVector;
 	TWeakObjectPtr<APawn> Target;
+	FVector FleeOrigin = FVector::ZeroVector;
+	FVector HutHideTarget = FVector::ZeroVector;
 
 	UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> HeadHitboxes;
 	UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> Hitboxes;
@@ -137,6 +146,9 @@ private:
 	/** Killed while carried (or let go dead): the body drops to the ground by hand (its capsule no longer collides). */
 	bool bCorpseFalling = false;
 	FVector CorpseVelocity = FVector::ZeroVector;
+	bool bDifficultyApplied = false;
+	bool bFleeing = false;
+	bool bHidingInHut = false;
 
 	double LastGruntTime = -100.0;
 	bool bLastHitByPlayer = false;

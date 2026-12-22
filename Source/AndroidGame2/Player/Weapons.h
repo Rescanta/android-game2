@@ -67,6 +67,8 @@ struct ANDROIDGAME2_API FWeaponSpec
 
 	bool IsMelee() const { return MagazineSize <= 0; }
 	bool IsCone() const { return ConeHalfAngleDegrees > 0.f; }
+	/** Continuous beam/stream weapon (drains ammo & deals damage smoothly every frame while held). */
+	bool IsContinuous() const { return IsCone(); }
 	bool CanAim() const { return AimFov > 0.f; }
 	bool IsProjectile() const { return ProjectileSpeed > 0.f; }
 	/** Thrown by hand (grenades, C4, dynamite): falls under gravity, no gun model recoil. */
@@ -185,34 +187,35 @@ private:
 };
 
 /**
- * The blaster overheats (plain C++, unit tested): about ShotsToSmoke shots fired without stopping (reloads don't count
- * as stopping: the "stopped" clock waits while it reloads) fill the heat bar; then it smokes from the muzzle and can't
- * fire for SmokeSeconds. Stopping for longer than StopGapSeconds lets the bar drain.
+ * The blaster overheats (plain C++, unit tested):
+ *  - Each shot adds HeatPerShot; heat ALWAYS drains slowly at CoolPerSecond even while shooting / reloading.
+ *  - At level-0 speeds (0.9 s fire, 2.0 s reload, 3-shot mag), ~20 non-stop shots fill the bar and trigger
+ *    SmokeSeconds of lockout while smoke puffs from the muzzle.
+ *  - Upgrading fire rate or reload speed leaves less time to cool between shots, so it overheats in FEWER
+ *    non-stop shots.
  */
 struct ANDROIDGAME2_API FBlasterHeat
 {
-	static constexpr int32 ShotsToSmoke = 16;
-	static constexpr float StopGapSeconds = 1.6f;  // the blaster fires every 0.9 s: a longer gap = the player stopped
-	static constexpr float CoolPerSecond = 0.2f;   // of the bar, once stopped (5 s from full)
+	static constexpr int32 ShotsToSmoke = 20;      // approximate non-stop shots at level-0 blaster speeds
+	static constexpr float HeatPerShot = 0.0975f;  // heat added per shot
+	static constexpr float CoolPerSecond = 0.04f;  // passive cooling per second (even while shooting non-stop)
 	static constexpr float SmokeSeconds = 6.f;
 
 	float Heat = 0.f;        // 0..1 (the HUD bar)
-	float SinceShot = 1e3f;  // seconds since the last shot, reload time not counted
 	float SmokeLeft = 0.f;
 
 	bool IsSmoking() const { return SmokeLeft > 0.f; }
 	bool CanFire() const { return !IsSmoking(); }
 	void OnShot()
 	{
-		SinceShot = 0.f;
-		Heat = FMath::Min(1.f, Heat + 1.f / ShotsToSmoke);
+		Heat = FMath::Min(1.f, Heat + HeatPerShot);
 		if (Heat >= 1.f - KINDA_SMALL_NUMBER)
 		{
 			Heat = 1.f;
 			SmokeLeft = SmokeSeconds;
 		}
 	}
-	void Tick(float DeltaSeconds, bool bReloading)
+	void Tick(float DeltaSeconds, bool /*bReloading*/ = false)
 	{
 		if (IsSmoking())
 		{
@@ -220,14 +223,7 @@ struct ANDROIDGAME2_API FBlasterHeat
 			Heat = SmokeLeft / SmokeSeconds; // the bar empties as it cools down
 			return;
 		}
-		if (!bReloading)
-		{
-			SinceShot += DeltaSeconds;
-		}
-		if (SinceShot > StopGapSeconds)
-		{
-			Heat = FMath::Max(0.f, Heat - CoolPerSecond * DeltaSeconds);
-		}
+		Heat = FMath::Max(0.f, Heat - CoolPerSecond * DeltaSeconds);
 	}
 };
 

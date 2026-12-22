@@ -108,6 +108,9 @@ void AGameAudio::EnsureSounds()
 	ShopSounds.Add(SoundSynth::CoinsSell());
 	ShopSounds.Add(SoundSynth::CoinsPour());
 	ShopSounds.Add(SoundSynth::UpgradeDone());
+	VictorySound = SoundSynth::VictoryFanfare();
+	KillConfirmSound = SoundSynth::KillConfirm(false);
+	AssistConfirmSound = SoundSynth::KillConfirm(true);
 }
 
 const TArray<int16>& AGameAudio::GetMosquitoBuzz()
@@ -651,4 +654,16 @@ void AGameAudio::PlayShop(EShopSound Sound)
 	{
 		Play(ShopSounds[int32(Sound)], 0.9f, false, FVector::ZeroVector, 6000.f, true);
 	}
+}
+
+void AGameAudio::PlayVictory()
+{
+	EnsureSounds();
+	Play(VictorySound, 1.f, false, FVector::ZeroVector, 0.f, true);
+}
+
+void AGameAudio::PlayKillConfirm(bool bAssist)
+{
+	EnsureSounds();
+	Play(bAssist ? AssistConfirmSound : KillConfirmSound, bAssist ? 0.55f : 0.72f, false, FVector::ZeroVector, 0.f, false);
 }
