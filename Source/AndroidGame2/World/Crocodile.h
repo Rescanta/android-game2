@@ -22,9 +22,9 @@ namespace CrocodileRules
 	/** After a strike (only survivable with invincibility) it waits this long before striking again. */
 	constexpr float RearmSeconds = 2.f;
 
-	inline bool InReach(bool bOverLake, float FeetDepthCm, bool bOnPier = false)
+	inline bool InReach(bool bOverLake, float FeetDepthCm)
 	{
-		return (bOverLake && FeetDepthCm >= AttackDepthCm) || bOnPier;
+		return bOverLake && FeetDepthCm >= AttackDepthCm;
 	}
 
 	/** Watches the player's depth: Tick returns true on the frame the crocodile strikes. */

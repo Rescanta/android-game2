@@ -461,6 +461,16 @@ bool ALakeWorld::IsOnPier(const FVector2D& WorldXY) const
 	return Terrain.IsOnPier(Local);
 }
 
+bool ALakeWorld::IsOnHouseRoof(const FVector& WorldFeetPos) const
+{
+	if (bHouseRuined)
+	{
+		return false;
+	}
+	const FVector LocalM = (WorldFeetPos - GetActorLocation()) / M;
+	return Terrain.IsOnHouseRoof(LocalM);
+}
+
 FTransform ALakeWorld::GetPlayerSpawnTransform() const
 {
 	const FVector2D XY = Terrain.PlayerSpawnXY();
@@ -2017,7 +2027,7 @@ void ALakeWorld::BuildChickenHut()
 
 void ALakeWorld::BuildPier()
 {
-	// A small wooden pier further along the shore (walking onto it triggers the crocodile attack).
+	// A small wooden pier further along the shore (walking onto it triggers a landmine explosion).
 	const float Theta = Terrain.YardAngle + FLakeTerrain::PierAngleOffset;
 	const FVector2D Shore = Terrain.ShorePoint(Theta);
 	const FVector2D In = Terrain.InlandNormal(Shore.X, Shore.Y);

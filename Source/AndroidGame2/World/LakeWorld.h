@@ -40,8 +40,10 @@ public:
 	float GetGroundZ(const FVector2D& WorldXY) const;
 	/** True if a world XY position is over the lake (ground below the water surface). */
 	bool IsOverWater(const FVector2D& WorldXY) const;
-	/** True if a world XY position is on the lake's wooden pier (triggers crocodile attack). */
+	/** True if a world XY position is on the lake's wooden pier (triggers landmine explosion). */
 	bool IsOnPier(const FVector2D& WorldXY) const;
+	/** True if a world feet position is on top of the brick house roof (triggers landmine explosion). */
+	bool IsOnHouseRoof(const FVector& WorldFeetPos) const;
 	FTransform GetPlayerSpawnTransform() const;
 
 	/**

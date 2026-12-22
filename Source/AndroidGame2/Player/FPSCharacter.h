@@ -5,6 +5,7 @@
 #include "Player/Weapons.h"
 #include "Player/Stamina.h"
 #include "World/Crocodile.h"
+#include "World/LandmineRules.h"
 #include "Engine/NetSerialization.h"
 
 /** The night torch (AFPSCharacter::Torch). */
@@ -138,10 +139,15 @@ public:
 	float MaxHealth = 240.f;
 	/** The lake's crocodile: strikes the moment the feet are 35 cm+ deep in the lake (CrocodileRules). */
 	CrocodileRules::FWatch CrocWatch;
+	/** Hidden landmines on the Lake map (wooden pier and top of the brick house). */
+	LandmineRules::FWatch LandmineWatch;
 	/** Called by the crocodile when its jaws shut: dead at once (unless invincible: then let go again). */
 	void EatenByCrocodile(AActor* Croc);
 	/** True once the crocodile got the player (the death screen says so). */
 	bool WasEatenByCrocodile() const { return bEatenByCroc; }
+	/** Lake map landmine explosion (pier or brick house roof): dead at once unless invincible. */
+	void KilledByLandmine(const FVector& BlastCenter);
+	bool WasKilledByLandmine() const { return bKilledByLandmine; }
 	/** DEFEND CASTLE: a big-winged flyer threw the player off the castle (dead; invincible: back to the spawn). */
 	void ThrownOffCastle(AActor* Flyer);
 	bool WasThrownOffCastle() const { return bThrownOffCastle; }
@@ -282,6 +288,7 @@ private:
 	/** Held by the crocodile: from its strike until its jaws shut. */
 	bool bCrocHolding = false;
 	bool bEatenByCroc = false;
+	bool bKilledByLandmine = false;
 	bool bShotByAlly = false;
 	bool bThrownOffCastle = false;
 	/** Degrees of the 180 turn still to go. */

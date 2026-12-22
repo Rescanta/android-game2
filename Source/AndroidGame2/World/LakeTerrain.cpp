@@ -440,3 +440,39 @@ bool FLakeTerrain::IsOnPier(const FVector2D& MetresXY) const
 	const float Lateral = FMath::Abs(FVector2D::DotProduct(Delta, Along));
 	return DistAlongPier >= 0.5f && DistAlongPier <= PierLengthMetres + 0.3f && Lateral <= PierHalfWidthMetres;
 }
+
+float FLakeTerrain::HouseBaseZ() const
+{
+	const FFrame Yard = YardFrame();
+	const FVector2D HouseL = HouseLocal();
+	const float HalfW = HouseWidth * 0.5f;
+	float BaseZ = -1000.f;
+	for (float X : { -HalfW, 0.f, HalfW })
+	{
+		for (float Y : { -2.2f, 0.f, HouseDepth * 0.5f, HouseDepth })
+		{
+			const FVector2D P = Yard.ToWorld(HouseL.X + X, HouseL.Y + Y);
+			BaseZ = FMath::Max(BaseZ, Height(P.X, P.Y));
+		}
+	}
+	return BaseZ;
+}
+
+bool FLakeTerrain::IsOnHouseRoof(const FVector& MetresXYZ) const
+{
+	if (bArena || bPlainArena || bCastle || bRuins)
+	{
+		return false;
+	}
+	if (MetresXYZ.Z < HouseBaseZ() + HouseRoofMinZMetres)
+	{
+		return false;
+	}
+	const FVector2D Local = YardFrame().ToLocal(FVector2D(MetresXYZ.X, MetresXYZ.Y)) - HouseLocal();
+	const float HalfW = HouseWidth * 0.5f;
+	// Main gable roof (including 0.52 m X / 0.62 m Y overhangs + small margin).
+	const bool bMainRoof = FMath::Abs(Local.X) <= HalfW + 0.6f && Local.Y >= -0.7f && Local.Y <= HouseDepth + 0.7f;
+	// Front balcony portico gable roof (PorchW 2.30 + 0.30 overhang, PorchY -2.05 - 0.32 overhang).
+	const bool bPorticoRoof = FMath::Abs(Local.X) <= 2.7f && Local.Y >= -2.45f && Local.Y <= 0.5f;
+	return bMainRoof || bPorticoRoof;
+}

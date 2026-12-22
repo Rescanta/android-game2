@@ -10,6 +10,7 @@
 #include "Player/Weapons.h"
 #include "World/Crocodile.h"
 #include "World/LakeTerrain.h"
+#include "World/LandmineRules.h"
 
 namespace LaserCrocTestsLocal
 {
@@ -25,18 +26,6 @@ bool FCrocodileTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("35 cm: it strikes"), InReach(true, 35.f));
 	TestTrue(TEXT("swimming (1.35 m): it strikes"), InReach(true, 135.f));
 	TestFalse(TEXT("not over the lake (a puddle, the house): never"), InReach(false, 200.f));
-	TestTrue(TEXT("walking onto the wooden pier: strikes immediately even above water"), InReach(false, -45.f, true));
-	{
-		const FLakeTerrain T;
-		const FVector2D Shore = T.ShorePoint(T.YardAngle + FLakeTerrain::PierAngleOffset);
-		const FVector2D In = T.InlandNormal(Shore.X, Shore.Y);
-		const FVector2D Along(In.Y, -In.X);
-		TestFalse(TEXT("grass inland of the pier: safe"), T.IsOnPier(Shore + In * 4.5f));
-		TestFalse(TEXT("beside the pier: safe"), T.IsOnPier(Shore + Along * 3.f));
-		TestTrue(TEXT("stepping onto the start of the pier: crocodile triggers"), T.IsOnPier(Shore + In * 2.0f));
-		TestTrue(TEXT("middle of the pier over the lake: crocodile triggers"), T.IsOnPier(Shore - In * 6.f));
-		TestTrue(TEXT("far tip of the pier: crocodile triggers"), T.IsOnPier(Shore - In * 14.5f));
-	}
 	// It strikes on the very first frame in reach: no warning, nothing to dodge.
 	FWatch Watch;
 	TestFalse(TEXT("dry: nothing"), Watch.Tick(1.f / 60.f, false));
@@ -49,6 +38,64 @@ bool FCrocodileTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("fully out at the snap"), Rise(SnapSeconds), 1.f);
 	TestEqual(TEXT("back under at the end"), Rise(LifeSeconds), 0.f);
 	TestTrue(TEXT("the kill comes fast"), SnapSeconds < 0.5f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLandmineTest, "AndroidGame2.World.Landmine", LaserCrocTestsLocal::Flags)
+bool FLandmineTest::RunTest(const FString& Parameters)
+{
+	using namespace LandmineRules;
+	TestFalse(TEXT("neither pier nor house roof: safe"), ShouldDetonate(false, false));
+	TestTrue(TEXT("on pier: detonates"), ShouldDetonate(true, false));
+	TestTrue(TEXT("on brick house roof: detonates"), ShouldDetonate(false, true));
+
+	const FLakeTerrain T;
+	// Wooden pier (bridge) triggers landmine, not crocodile.
+	{
+		const FVector2D Shore = T.ShorePoint(T.YardAngle + FLakeTerrain::PierAngleOffset);
+		const FVector2D In = T.InlandNormal(Shore.X, Shore.Y);
+		const FVector2D Along(In.Y, -In.X);
+		TestFalse(TEXT("grass inland of the pier: safe"), T.IsOnPier(Shore + In * 4.5f));
+		TestFalse(TEXT("beside the pier: safe"), T.IsOnPier(Shore + Along * 3.f));
+		TestTrue(TEXT("stepping onto the start of the pier: landmine triggers"), T.IsOnPier(Shore + In * 2.0f));
+		TestTrue(TEXT("middle of the pier over the lake: landmine triggers"), T.IsOnPier(Shore - In * 6.f));
+		TestTrue(TEXT("far tip of the pier: landmine triggers"), T.IsOnPier(Shore - In * 14.5f));
+	}
+
+	// Brick house roof triggers landmine; ground, 2nd-floor balcony and wooden chicken hut stay safe.
+	{
+		const FLakeTerrain::FFrame Yard = T.YardFrame();
+		const FVector2D HouseL = FLakeTerrain::HouseLocal();
+		const float BaseZ = T.HouseBaseZ();
+		auto HousePos = [&](float LX, float LY, float LZ)
+		{
+			const FVector2D XY = Yard.ToWorld(HouseL.X + LX, HouseL.Y + LY);
+			return FVector(XY.X, XY.Y, BaseZ + LZ);
+		};
+		TestFalse(TEXT("yard in front of brick house: safe"), T.IsOnHouseRoof(HousePos(0.f, -4.f, 0.f)));
+		TestFalse(TEXT("brick house ground porch: safe"), T.IsOnHouseRoof(HousePos(0.f, -1.f, 0.46f)));
+		TestFalse(TEXT("brick house 2nd-floor balcony: safe"), T.IsOnHouseRoof(HousePos(0.f, -1.f, 3.56f)));
+		TestFalse(TEXT("beside brick house at roof height: safe"), T.IsOnHouseRoof(HousePos(7.5f, 4.f, 7.5f)));
+		TestTrue(TEXT("brick house main roof eave: landmine triggers"), T.IsOnHouseRoof(HousePos(0.f, 0.2f, 6.25f)));
+		TestTrue(TEXT("brick house main roof ridge: landmine triggers"), T.IsOnHouseRoof(HousePos(0.f, 4.f, 9.6f)));
+		TestTrue(TEXT("brick house front portico roof: landmine triggers"), T.IsOnHouseRoof(HousePos(0.f, -1.5f, 6.8f)));
+
+		// Wooden chicken hut across the lake is NOT mined.
+		const FLakeTerrain::FFrame Hut = T.HutFrame();
+		TestFalse(TEXT("wooden chicken hut roof: safe"), T.IsOnHouseRoof(FVector(Hut.Origin.X, Hut.Origin.Y, BaseZ + 18.f)));
+
+		// Other game modes never trigger Lake house roof mines.
+		TestFalse(TEXT("arena mode: safe"), FLakeTerrain::MakeArena(60.f).IsOnHouseRoof(HousePos(0.f, 4.f, 8.f)));
+		TestFalse(TEXT("castle mode: safe"), FLakeTerrain::MakeCastle().IsOnHouseRoof(HousePos(0.f, 4.f, 8.f)));
+		TestFalse(TEXT("ruins mode: safe"), FLakeTerrain::MakeRuins().IsOnHouseRoof(HousePos(0.f, 4.f, 8.f)));
+	}
+
+	// Watch: detonates immediately on entry, doesn't spam, re-arms after cooldown (for invincible players).
+	FWatch Watch;
+	TestFalse(TEXT("safe ground: nothing"), Watch.Tick(1.f / 60.f, false));
+	TestTrue(TEXT("first frame on mine: explodes"), Watch.Tick(1.f / 60.f, true));
+	TestFalse(TEXT("not twice in a row"), Watch.Tick(1.f / 60.f, true));
+	TestTrue(TEXT("re-arms after cooldown"), Watch.Tick(RearmSeconds, true));
 	return true;
 }
 

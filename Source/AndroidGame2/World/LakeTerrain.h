@@ -147,8 +147,14 @@ struct ANDROIDGAME2_API FLakeTerrain
 	static FVector2D HouseLocal() { return FVector2D(-6.f, 58.f); }
 	static constexpr float HouseWidth = 10.f;
 	static constexpr float HouseDepth = 8.f;
+	/** Feet height above HouseBaseZ() that counts as standing on top of the brick house roof (eaves ~6.2 m, 2nd-floor balcony 3.56 m). */
+	static constexpr float HouseRoofMinZMetres = 5.8f;
+	/** Ground reference height (metres) used by BuildHouseIntact for the brick house. */
+	float HouseBaseZ() const;
+	/** True when MetresXYZ (feet position in metres) is on top of the brick house roof (not the wooden chicken hut). */
+	bool IsOnHouseRoof(const FVector& MetresXYZ) const;
 
-	/** The small wooden pier jutting out into the lake (BuildPier + crocodile trigger). */
+	/** The small wooden pier jutting out into the lake (BuildPier + landmine trigger). */
 	static constexpr float PierAngleOffset = 0.75f;
 	static constexpr float PierInlandMetres = 3.f;
 	static constexpr float PierLengthMetres = 18.f;
