@@ -20,8 +20,11 @@ enum class EMusicTrack : uint8
 	Menu,
 	Lake,
 	LakeIntense,
+	LakeLate,      // Lake Day 6 onward (Ancient Fortress Dirge)
+	BossLake,      // Lake Day 12 final boss (16 m Giant)
 	Castle,
 	CastleIntense,
+	BossCastle,    // Defend Castle Day 9 final boss (Super-Brute)
 	Fog,
 	Ruins,
 	Nothingness,
@@ -41,6 +44,10 @@ struct FMusicStateInput
 	float PlayerMaxHealth = 0.f;
 	/** Living + still-to-spawn enemies remaining in the current level/wave. */
 	int32 RemainingEnemies = 0;
+	/** Current day (Lake Day 6+ plays LakeLate). */
+	int32 Day = 1;
+	/** True while the map's final main boss is alive (Lake Day 12 Giant or Castle Day 9 Super-Brute). */
+	bool bBossActive = false;
 	/** True when the player has added their own custom music in Settings. */
 	bool bHasCustomMusic = false;
 };
@@ -73,6 +80,8 @@ namespace MusicRules
 {
 	/** Strictly below 30% HP triggers the intense track (when enemies remain). */
 	constexpr float IntenseHealthFraction = 0.30f;
+	/** Lake map switches to the Track 3 ancient dirge soundtrack from this day onward. */
+	constexpr int32 LakeLateFromDay = 6;
 
 	/** Crossfade duration when transitioning between normal and intense tracks (seconds). */
 	constexpr float CrossfadeSeconds = 0.5f;

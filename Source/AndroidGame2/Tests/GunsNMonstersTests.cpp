@@ -1,5 +1,6 @@
 #include "Misc/AutomationTest.h"
 
+#include "Audio/MusicRules.h"
 #include "Audio/SoundSynth.h"
 #include "Enemy/SpiderEnemy.h"
 #include "Game/CastleSurvivalRules.h"
@@ -95,5 +96,41 @@ bool FContinuousShockAndSpiderTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Lake max day is 12"), LevelPlans::MaxLakeDays, 12);
 	TestEqual(TEXT("Spider has 20 body hairs"), SpiderRules::NumBodyHairs, 20);
 	TestEqual(TEXT("Spider listed in TestRules"), TestRules::Option(12).Kind, EEnemyKind::Spider);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLateAndBossMusicTest, "AndroidGame2.Audio.LateAndBossMusic", GunsNMonstersTestsLocal::Flags)
+bool FLateAndBossMusicTest::RunTest(const FString& Parameters)
+{
+	FMusicStateInput In;
+	In.Mode = EMusicMode::Lake;
+	In.bPlaying = true;
+	In.bPlayerAlive = true;
+	In.PlayerHealth = 240.f;
+	In.PlayerMaxHealth = 240.f;
+	In.RemainingEnemies = 10;
+
+	In.Day = 5;
+	TestTrue(TEXT("Lake Day 5 plays normal Lake track"), MusicRules::SelectTrack(In) == EMusicTrack::Lake);
+	In.Day = 6;
+	TestTrue(TEXT("Lake Day 6 plays Track 3 (LakeLate)"), MusicRules::SelectTrack(In) == EMusicTrack::LakeLate);
+	In.Day = 12;
+	TestTrue(TEXT("Lake Day 12 plays LakeLate before boss"), MusicRules::SelectTrack(In) == EMusicTrack::LakeLate);
+	In.bBossActive = true;
+	TestTrue(TEXT("Lake Day 12 plays BossLake when 16m giant is alive"), MusicRules::SelectTrack(In) == EMusicTrack::BossLake);
+
+	In.Mode = EMusicMode::Castle;
+	In.Day = 9;
+	In.bBossActive = false;
+	TestTrue(TEXT("Castle Day 9 plays Castle before boss"), MusicRules::SelectTrack(In) == EMusicTrack::Castle);
+	In.bBossActive = true;
+	TestTrue(TEXT("Castle Day 9 plays BossCastle when Super-Brute is alive"), MusicRules::SelectTrack(In) == EMusicTrack::BossCastle);
+
+	In.bHasCustomMusic = true;
+	TestTrue(TEXT("Custom music still overrides boss music"), MusicRules::SelectTrack(In) == EMusicTrack::Custom);
+
+	TestTrue(TEXT("LakeLate asset path set"), FCString::Strlen(MusicRules::AssetPath(EMusicTrack::LakeLate)) > 0);
+	TestTrue(TEXT("BossLake asset path set"), FCString::Strlen(MusicRules::AssetPath(EMusicTrack::BossLake)) > 0);
+	TestTrue(TEXT("BossCastle asset path set"), FCString::Strlen(MusicRules::AssetPath(EMusicTrack::BossCastle)) > 0);
 	return true;
 }

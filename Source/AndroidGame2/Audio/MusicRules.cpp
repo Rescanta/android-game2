@@ -67,11 +67,25 @@ EMusicTrack MusicRules::SelectTrack(const FMusicStateInput& Input)
 	const bool bIntense = IsIntense(Input);
 	switch (Input.Mode)
 	{
-	case EMusicMode::Castle:      return bIntense ? EMusicTrack::CastleIntense : EMusicTrack::Castle;
+	case EMusicMode::Castle:
+		if (Input.bBossActive)
+		{
+			return EMusicTrack::BossCastle;
+		}
+		return bIntense ? EMusicTrack::CastleIntense : EMusicTrack::Castle;
 	case EMusicMode::Fog:         return EMusicTrack::Fog;
 	case EMusicMode::Ruins:       return EMusicTrack::Ruins;
 	case EMusicMode::Nothingness: return EMusicTrack::Nothingness;
-	default:                      return bIntense ? EMusicTrack::LakeIntense : EMusicTrack::Lake;
+	default:
+		if (Input.bBossActive)
+		{
+			return EMusicTrack::BossLake;
+		}
+		if (Input.Day >= LakeLateFromDay)
+		{
+			return EMusicTrack::LakeLate;
+		}
+		return bIntense ? EMusicTrack::LakeIntense : EMusicTrack::Lake;
 	}
 }
 
@@ -82,8 +96,11 @@ const TCHAR* MusicRules::AssetPath(EMusicTrack Track)
 	case EMusicTrack::Menu:          return TEXT("/Game/Audio/S_Sega_Menu.S_Sega_Menu");
 	case EMusicTrack::Lake:          return TEXT("/Game/Audio/S_Sega_Lake.S_Sega_Lake");
 	case EMusicTrack::LakeIntense:   return TEXT("/Game/Audio/S_Sega_Lake_Intense.S_Sega_Lake_Intense");
+	case EMusicTrack::LakeLate:      return TEXT("/Game/Audio/S_Lake_Late.S_Lake_Late");
+	case EMusicTrack::BossLake:      return TEXT("/Game/Audio/S_Boss_Lake.S_Boss_Lake");
 	case EMusicTrack::Castle:        return TEXT("/Game/Audio/S_Sega_Castle.S_Sega_Castle");
 	case EMusicTrack::CastleIntense: return TEXT("/Game/Audio/S_Sega_Castle_Intense.S_Sega_Castle_Intense");
+	case EMusicTrack::BossCastle:    return TEXT("/Game/Audio/S_Boss_Castle.S_Boss_Castle");
 	case EMusicTrack::Fog:           return TEXT("/Game/Audio/S_Sega_Fog.S_Sega_Fog");
 	case EMusicTrack::Ruins:         return TEXT("/Game/Audio/S_Sega_Ruins.S_Sega_Ruins");
 	case EMusicTrack::Nothingness:   return TEXT("/Game/Audio/S_Sega_Nothingness.S_Sega_Nothingness");

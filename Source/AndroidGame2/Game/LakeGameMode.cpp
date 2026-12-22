@@ -1250,6 +1250,10 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 
 	State.bInMenu = (MatchState == ELakeMatchState::Menu);
 	State.bPlaying = (MatchState == ELakeMatchState::Playing);
+	State.Day = bCastle ? CastleDay : DayClock.Day;
+	State.bBossActive = bCastle
+		? (CastleBossBrute.IsValid() && !CastleBossBrute->IsDead())
+		: (!bSurvival && !bSurvival2 && !bTest && !bMulti && LakeBossGiant.IsValid() && !LakeBossGiant->IsDead());
 	if (const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
 		State.bPlayerAlive = !Player->IsDead();
