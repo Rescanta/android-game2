@@ -16,6 +16,36 @@ namespace
 	constexpr EAutomationTestFlags DayTestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRunStatsTest, "AndroidGame2.Game.RunStats", DayTestFlags)
+bool FRunStatsTest::RunTest(const FString& Parameters)
+{
+	TestEqual(TEXT("Hundredths"), FRunStats::FormatExact(65.37), FString(TEXT("1:05.37")));
+	TestEqual(TEXT("Cut, not rounded"), FRunStats::FormatExact(59.999), FString(TEXT("0:59.99")));
+	TestEqual(TEXT("Hours"), FRunStats::FormatExact(3600.0 * 12 + 9 * 60 + 3.5), FString(TEXT("12:09:03.50")));
+
+	// Hours of 60 fps frames still add up to the hundredth.
+	FRunStats Run;
+	for (int32 i = 0; i < 60 * 3600 * 3; ++i)
+	{
+		Run.Tick(1.f / 60.f);
+	}
+	TestTrue(TEXT("3 hours of frames"), FMath::Abs(Run.Seconds - 3.0 * 3600.0) < 0.01);
+	Run.OnKill(true, true);
+	Run.OnKill(true, false);
+	Run.OnKill(false, true); // an ally's
+	TestEqual(TEXT("Only the player's own headshot kills"), Run.Headshots, 1);
+
+	// A save from before they were counted stays unknown.
+	const FLakeSaveEntry Old;
+	FRunStats Loaded;
+	Loaded.Seconds = Old.PlaySeconds;
+	Loaded.Headshots = Old.Headshots;
+	Loaded.Tick(5.f);
+	Loaded.OnKill(true, true);
+	TestTrue(TEXT("Old save: unknown"), !Loaded.IsKnown() && Loaded.Seconds == -1.0 && Loaded.Headshots == FRunStats::Unknown);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDayClockTest, "AndroidGame2.Game.DayClock", DayTestFlags)
 bool FDayClockTest::RunTest(const FString& Parameters)
 {

@@ -12,6 +12,14 @@ FString FDayClock::Format(float Seconds)
 	return FString::Printf(TEXT("%d:%02d"), S / 60, S % 60);
 }
 
+FString FRunStats::FormatExact(double InSeconds)
+{
+	const int64 Hundredths = FMath::Max<int64>(0, FMath::FloorToInt64(InSeconds * 100.0 + 1.e-6));
+	const int32 Rest = int32(Hundredths % 6000), Minutes = int32(Hundredths / 6000);
+	return Minutes >= 60 ? FString::Printf(TEXT("%d:%02d:%02d.%02d"), Minutes / 60, Minutes % 60, Rest / 100, Rest % 100)
+		: FString::Printf(TEXT("%d:%02d.%02d"), Minutes, Rest / 100, Rest % 100);
+}
+
 const DayRules::FSunStage& DayRules::Stage(int32 Index)
 {
 	static const FSunStage Stages[NumStages] = {

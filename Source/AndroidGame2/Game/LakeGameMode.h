@@ -147,6 +147,8 @@ public:
 
 	ELakeMatchState GetMatchState() const { return MatchState; }
 	int32 GetKills() const { return Kills; }
+	/** Time played and headshot kills of this play (the Lake's VICTORY screen). */
+	const FRunStats& GetRunStats() const { return RunStats; }
 	/** Euros earned this game (Rewards::Payout per creature), minus what was spent in the shop. */
 	int32 GetEuros() const { return Euros; }
 	int32& GetEurosMutable() { return Euros; }
@@ -345,6 +347,7 @@ private:
 	TArray<CastleSurvivalRules::FCastleFlyerSpawn> CastleSpawnQueue;
 	float CastleSpawnDelay = 0.f;
 	int32 Kills = 0;
+	FRunStats RunStats;
 	int32 Euros = 0;
 	int32 Score = 0;
 	FDayClock DayClock;

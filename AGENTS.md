@@ -149,6 +149,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   the player back at the spawn point, guns refilled (not rockets / explosives / pistol / shotgun / sniper: their
   magazines are bought). Giants roar across the map on first seeing the player (a very low, muffled, far-away roar
   with echoes off the forest and lake).
+- **Lake VICTORY screen** (day 12 beaten): exact time played to 1/100 s (`FRunStats`, only while playing, stops the moment the
+  level is won), kills, the player's own kills by headshot, euros; kept in the saves (older saves: "not counted"). PLAY DAY 1 / a save made
+  there starts all three from 0. Shot `19p_lake_victory`.
 - **Minimap** (`AFPSHUD::DrawMinimap`, top, left of centre): the whole map north up, the lake, the player as a BIG
   BLUE dot with a pointer the way they face, allies green; the level's enemies as red dots only once fewer than 4
   are left (`FWaveRun::RevealsEnemies`). In SURVIVAL a square map of the field instead (`DrawSurvivalMap`).

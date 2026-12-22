@@ -475,8 +475,8 @@ void ALakeShotDirector::Setup()
 		Shots.Add(C4);
 	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
-		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_day_locked"), TEXT("19n_privacy"), TEXT("19o_load_menu") };
-	for (int32 Screen = 1; Screen <= 16; ++Screen)
+		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_day_locked"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory") };
+	for (int32 Screen = 1; Screen <= 17; ++Screen)
 	{
 		FShot M{ MenuNames[Screen - 1], Spawn };
 		M.HudMode = 2;
@@ -786,6 +786,24 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					}
 					HUD->LoadTab = int32(ESaveKind::Castle);
 					HUD->SetScreen(EMenuScreen::Load);
+				}
+				else if (M == 17)
+				{
+					// The Lake beaten: a saved day 12 is loaded and won.
+					if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
+					{
+						FLakeSaveEntry E;
+						E.Name = TEXT("Last day");
+						E.Day = LevelPlans::MaxLakeDays;
+						E.Kills = 1284;
+						E.PlaySeconds = 5025.37;
+						E.Headshots = 317;
+						Saves->Add(E);
+					}
+					GM->LoadGame(0);
+					GM->ContinueFromBriefing();
+					GM->EndDayForShots(5200);
+					HUD->SetScreen(EMenuScreen::None);
 				}
 				else if (M == 15)
 				{

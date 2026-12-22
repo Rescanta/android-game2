@@ -19,6 +19,9 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	UPROPERTY() float Health = 240.f;
 	UPROPERTY() int32 Money = 0;
 	UPROPERTY() int32 Kills = 0;
+	/** FRunStats: seconds played and kills by headshot so far (-1 = a save from before they were counted). */
+	UPROPERTY() double PlaySeconds = -1.0;
+	UPROPERTY() int32 Headshots = -1;
 	/** A SURVIVAL game (loads into the survival field; at most SurvivalRules::MaxSaves are kept). */
 	UPROPERTY() bool bSurvival = false;
 	/** A CASTLE DEFENCE game (loads into the castle at the start of Day; at most CastleSurvivalRules::MaxSaves). */

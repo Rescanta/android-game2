@@ -539,6 +539,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	}
 	MatchState = ELakeMatchState::Playing;
 	Kills = 0;
+	RunStats = FRunStats();
 	TestKilled = 0;
 	CastleWave = 0;
 	CastleDay = 1;
@@ -1038,6 +1039,12 @@ void ALakeGameMode::NextDay()
 void ALakeGameMode::ReplayFromDay1()
 {
 	// New Game+: keep all current weapons, upgrades, and Euros; restart campaign from Day 1.
+	if (IsLakeCampaign())
+	{
+		// A new play for the victory screen: its own time, kills and headshots.
+		Kills = 0;
+		RunStats = FRunStats();
+	}
 	UGameplayStatics::SetGamePaused(this, false);
 	bPaused = false;
 	bInStartShop = false;
@@ -1159,7 +1166,10 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 	E.Day = bVictoryNgPlus ? 1 : (MatchState == ELakeMatchState::DayEnd ? DayClock.Day + 1 : DayClock.Day);
 	E.Health = bVictoryNgPlus ? Player->GetMaxHealth() : Player->GetHealthToSave();
 	E.Money = Euros;
-	E.Kills = Kills;
+	// (After the Lake's victory the save is a new play from day 1: its time, kills and headshots start over.)
+	E.Kills = bLakeVictory ? 0 : Kills;
+	E.PlaySeconds = bLakeVictory ? 0.0 : RunStats.Seconds;
+	E.Headshots = bLakeVictory ? 0 : RunStats.Headshots;
 	E.Score = Score;
 	E.bSurvival = bSurvival;
 	E.bCastle = bCastle;
@@ -1217,6 +1227,8 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 	ClearField();
 	Euros = Entry.Money;
 	Kills = Entry.Kills;
+	RunStats.Seconds = Entry.PlaySeconds;
+	RunStats.Headshots = Entry.Headshots;
 	Score = FMath::Max(Entry.Score, 0);
 	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
@@ -1579,6 +1591,10 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	}
 	// The sun stands still; the waves come one after another, each once the last one is all killed.
 	DayClock.Tick(DeltaSeconds);
+	if (AllKilledTime < 0.f)
+	{
+		RunStats.Tick(DeltaSeconds); // stops the moment the level is won
+	}
 	if (bBossVictoryBanner)
 	{
 		AllKilledTime = AllKilledTime < 0.f ? 0.f : AllKilledTime + DeltaSeconds;
@@ -1748,6 +1764,10 @@ void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 	else
 	{
 		++Kills;
+	}
+	if (Enemy)
+	{
+		RunStats.OnKill(Enemy->WasKilledByPlayer(), Enemy->bKilledByHeadshot);
 	}
 	if (bSurvival2)
 	{

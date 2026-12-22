@@ -920,8 +920,14 @@ void AFPSHUD::DrawMenu()
 		// Lake Day 12 cleared: campaign victory + New Game+ save & replay from Day 1 with all gear & money.
 		Text(TEXT("VICTORY!"), FVector2D(W * 0.5f, H * 0.12f), 4.f, FLinearColor(1.f, 0.85f, 0.2f));
 		Text(TEXT("The Lake is safe: all 12 days conquered!"), FVector2D(W * 0.5f, H * 0.22f), 1.3f, White);
-		OutlinedText(FString::Printf(TEXT("KILLS: %d   |   %d \u20AC"), GM->GetKills(), GM->GetEuros()), FVector2D(W * 0.5f, H * 0.30f), 2.1f, FLinearColor(1.f, 1.f, 1.f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
-		Column(H * 0.40f, 92.f, { { EMenuButton::ReplayDay1, TEXT("PLAY DAY 1 (KEEP GEAR)") }, { EMenuButton::Save, TEXT("SAVE") }, { EMenuButton::Exit, TEXT("MAIN MENU") } });
+		const FRunStats& Run = GM->GetRunStats();
+		const FLinearColor Dark(0.f, 0.f, 0.f, 0.9f);
+		OutlinedText(Run.IsKnown() ? FString::Printf(TEXT("TIME PLAYED: %s"), *FRunStats::FormatExact(Run.Seconds)) : FString(TEXT("TIME PLAYED: not counted (older save)")),
+			FVector2D(W * 0.5f, H * 0.295f), 1.9f, FLinearColor(1.f, 0.85f, 0.2f), Dark);
+		OutlinedText(Run.IsKnown() ? FString::Printf(TEXT("KILLS: %d   |   BY HEADSHOT: %d"), GM->GetKills(), Run.Headshots)
+			: FString::Printf(TEXT("KILLS: %d   |   BY HEADSHOT: not counted"), GM->GetKills()), FVector2D(W * 0.5f, H * 0.37f), 1.9f, White, Dark);
+		OutlinedText(FString::Printf(TEXT("%d \u20AC"), GM->GetEuros()), FVector2D(W * 0.5f, H * 0.435f), 1.4f, White, Dark);
+		Column(H * 0.50f, 92.f, { { EMenuButton::ReplayDay1, TEXT("PLAY DAY 1 (KEEP GEAR)") }, { EMenuButton::Save, TEXT("SAVE") }, { EMenuButton::Exit, TEXT("MAIN MENU") } });
 		DrawNotice(H * 0.93f);
 		return;
 	}
