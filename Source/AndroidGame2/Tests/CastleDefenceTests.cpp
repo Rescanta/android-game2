@@ -1,4 +1,4 @@
-// Defend Castle days, swift wave, the day-4 gate giant; money (kill / assist), shop heal / map / prices; blaster
+// Castle Defence days, swift wave, the day-4 gate giant; money (kill / assist), shop heal / map / prices; blaster
 // heat; graphics quality settings; giant stone throws and run speed; fountain droplets.
 #include "Misc/AutomationTest.h"
 
@@ -19,11 +19,11 @@
 
 namespace
 {
-	constexpr EAutomationTestFlags DefendFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
+	constexpr EAutomationTestFlags CastleDefenceFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDefendCastleDaysTest, "AndroidGame2.Castle.Days", DefendFlags)
-bool FDefendCastleDaysTest::RunTest(const FString& Parameters)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCastleDefenceDaysTest, "AndroidGame2.Castle.Days", CastleDefenceFlags)
+bool FCastleDefenceDaysTest::RunTest(const FString& Parameters)
 {
 	using namespace CastleSurvivalRules;
 	TestEqual(TEXT("9 days of 6 waves = 54"), TotalWaves, 54);
@@ -51,8 +51,8 @@ bool FDefendCastleDaysTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDefendCastleSwiftTest, "AndroidGame2.Castle.SwiftWave", DefendFlags)
-bool FDefendCastleSwiftTest::RunTest(const FString& Parameters)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCastleDefenceSwiftTest, "AndroidGame2.Castle.SwiftWave", CastleDefenceFlags)
+bool FCastleDefenceSwiftTest::RunTest(const FString& Parameters)
 {
 	using namespace CastleSurvivalRules;
 	// One of the first 4 waves of every day.
@@ -77,8 +77,8 @@ bool FDefendCastleSwiftTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDefendCastleGiantTest, "AndroidGame2.Castle.GateGiant", DefendFlags)
-bool FDefendCastleGiantTest::RunTest(const FString& Parameters)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCastleDefenceGiantTest, "AndroidGame2.Castle.GateGiant", CastleDefenceFlags)
+bool FCastleDefenceGiantTest::RunTest(const FString& Parameters)
 {
 	using namespace CastleSurvivalRules;
 	TestTrue(TEXT("arrives at day 4's wave 4"), GiantArrives(FirstWaveOfDay(4) + 3));
@@ -105,7 +105,7 @@ bool FDefendCastleGiantTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGateShakeTest, "AndroidGame2.Castle.GateShakeAndSounds", DefendFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGateShakeTest, "AndroidGame2.Castle.GateShakeAndSounds", CastleDefenceFlags)
 bool FGateShakeTest::RunTest(const FString& Parameters)
 {
 	using namespace CastleSurvivalRules;
@@ -144,7 +144,7 @@ bool FGateShakeTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGiantStoneThrowTest, "AndroidGame2.Enemy.GiantStoneThrow", DefendFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGiantStoneThrowTest, "AndroidGame2.Enemy.GiantStoneThrow", CastleDefenceFlags)
 bool FGiantStoneThrowTest::RunTest(const FString& Parameters)
 {
 	FGiantStoneThrow T;
@@ -209,7 +209,7 @@ bool FGiantStoneThrowTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoneyShopRulesTest, "AndroidGame2.Game.MoneyAndHeal", DefendFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoneyShopRulesTest, "AndroidGame2.Game.MoneyAndHeal", CastleDefenceFlags)
 bool FMoneyShopRulesTest::RunTest(const FString& Parameters)
 {
 	// 100 EUR x enemy health / the first wave's small-winged flyer (200 HP); an assist pays 50 less.
@@ -236,7 +236,7 @@ bool FMoneyShopRulesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBlasterHeatTest, "AndroidGame2.Weapons.BlasterHeat", DefendFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBlasterHeatTest, "AndroidGame2.Weapons.BlasterHeat", CastleDefenceFlags)
 bool FBlasterHeatTest::RunTest(const FString& Parameters)
 {
 	const FWeaponSpec& B = FWeaponSpec::Get(EWeapon::Blaster);
@@ -289,7 +289,7 @@ bool FBlasterHeatTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGraphicsQualityTest, "AndroidGame2.Game.GraphicsQuality", DefendFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGraphicsQualityTest, "AndroidGame2.Game.GraphicsQuality", CastleDefenceFlags)
 bool FGraphicsQualityTest::RunTest(const FString& Parameters)
 {
 	using Q = EGraphicsQuality;
@@ -309,7 +309,7 @@ bool FGraphicsQualityTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFountainJetsTest, "AndroidGame2.Castle.FountainJets", DefendFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFountainJetsTest, "AndroidGame2.Castle.FountainJets", CastleDefenceFlags)
 bool FFountainJetsTest::RunTest(const FString& Parameters)
 {
 	using namespace FountainJetRules;
@@ -337,8 +337,8 @@ bool FFountainJetsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDefendCastleGrabTest, "AndroidGame2.Castle.FlyerGrab", DefendFlags)
-bool FDefendCastleGrabTest::RunTest(const FString& Parameters)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCastleDefenceGrabTest, "AndroidGame2.Castle.FlyerGrab", CastleDefenceFlags)
+bool FCastleDefenceGrabTest::RunTest(const FString& Parameters)
 {
 	using namespace CastleSurvivalRules;
 	namespace G = CastleSurvivalRules::Grab;

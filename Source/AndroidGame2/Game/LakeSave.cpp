@@ -112,25 +112,54 @@ void FLakeSaveEntry::RestoreArsenal(FArsenal& Arsenal) const
 
 FString FLakeSaveEntry::Describe() const
 {
-	return FString::Printf(TEXT("%s%s  -  %s %d  -  %d HP  -  %d \u20AC"), bCastle ? TEXT("CASTLE: ") : bSurvival ? TEXT("SURVIVAL: ") : TEXT(""), *Name,
+	return FString::Printf(TEXT("%s  -  %s %d  -  %d HP  -  %d \u20AC"), *Name,
 		bSurvival && !bCastle ? TEXT("Wave") : TEXT("Day"), Day, FMath::CeilToInt(Health), Money);
+}
+
+namespace
+{
+ULakeSaveGame* LoadSaveFile(const TCHAR* Slot)
+{
+	return UGameplayStatics::DoesSaveGameExist(Slot, 0) ? Cast<ULakeSaveGame>(UGameplayStatics::LoadGameFromSlot(Slot, 0)) : nullptr;
+}
 }
 
 ULakeSaveGame* ULakeSaveGame::LoadOrCreate()
 {
-	if (UGameplayStatics::DoesSaveGameExist(SlotName(), 0))
+	ULakeSaveGame* Saves = LoadSaveFile(SlotName());
+	if (!Saves)
 	{
-		if (ULakeSaveGame* Loaded = Cast<ULakeSaveGame>(UGameplayStatics::LoadGameFromSlot(SlotName(), 0)))
+		Saves = Cast<ULakeSaveGame>(UGameplayStatics::CreateSaveGameObject(ULakeSaveGame::StaticClass()));
+	}
+	if (const ULakeSaveGame* Castle = Saves ? LoadSaveFile(CastleSlotName()) : nullptr)
+	{
+		Saves->Entries = Merge(Saves->Entries, Castle->Entries);
+	}
+	return Saves;
+}
+
+TArray<FLakeSaveEntry> ULakeSaveGame::Only(const TArray<FLakeSaveEntry>& All, bool bCastle)
+{
+	return All.FilterByPredicate([bCastle](const FLakeSaveEntry& E) { return E.bCastle == bCastle; });
+}
+
+TArray<FLakeSaveEntry> ULakeSaveGame::Merge(const TArray<FLakeSaveEntry>& LakeFile, const TArray<FLakeSaveEntry>& CastleFile)
+{
+	TArray<FLakeSaveEntry> All = Only(LakeFile, false);
+	All.Append(Only(CastleFile, true));
+	for (const FLakeSaveEntry& Old : Only(LakeFile, true))
+	{
+		if (!CastleFile.ContainsByPredicate([&](const FLakeSaveEntry& E) { return E.Name.Equals(Old.Name, ESearchCase::IgnoreCase); }))
 		{
-			return Loaded;
+			All.Add(Old);
 		}
 	}
-	return Cast<ULakeSaveGame>(UGameplayStatics::CreateSaveGameObject(ULakeSaveGame::StaticClass()));
+	return All;
 }
 
 bool ULakeSaveGame::Add(const FLakeSaveEntry& Entry)
 {
-	Entries.RemoveAll([&](const FLakeSaveEntry& E) { return E.bSurvival == Entry.bSurvival && E.bCastle == Entry.bCastle && E.Name.Equals(Entry.Name, ESearchCase::IgnoreCase); });
+	Entries.RemoveAll([&](const FLakeSaveEntry& E) { return E.GetKind() == Entry.GetKind() && E.Name.Equals(Entry.Name, ESearchCase::IgnoreCase); });
 	Entries.Insert(Entry, 0);
 	Trim(Entries);
 	return Write();
@@ -139,12 +168,12 @@ bool ULakeSaveGame::Add(const FLakeSaveEntry& Entry)
 void ULakeSaveGame::Trim(TArray<FLakeSaveEntry>& InOut)
 {
 	// Newest first: drop the oldest of each mode past its limit.
-	int32 Count[3] = { 0, 0, 0 };
-	const int32 Limit[3] = { MaxEntries, SurvivalRules::MaxSaves, CastleSurvivalRules::MaxSaves };
+	int32 Count[int32(ESaveKind::Count)] = {};
+	const int32 Limit[int32(ESaveKind::Count)] = { MaxEntries, CastleSurvivalRules::MaxSaves, SurvivalRules::MaxSaves };
 	TArray<FLakeSaveEntry> Kept;
 	for (const FLakeSaveEntry& E : InOut)
 	{
-		const int32 Mode = E.bCastle ? 2 : E.bSurvival ? 1 : 0;
+		const int32 Mode = int32(E.GetKind());
 		if (++Count[Mode] <= Limit[Mode])
 		{
 			Kept.Add(E);
@@ -155,5 +184,24 @@ void ULakeSaveGame::Trim(TArray<FLakeSaveEntry>& InOut)
 
 bool ULakeSaveGame::Write()
 {
-	return UGameplayStatics::SaveGameToSlot(this, SlotName(), 0);
+	// The castle file first: if that fails, its games are still in the lake file they may have come from.
+	const TArray<FLakeSaveEntry> All = Entries;
+	const TArray<FLakeSaveEntry> CastleGames = Only(All, true);
+	if (CastleGames.Num() > 0 || UGameplayStatics::DoesSaveGameExist(CastleSlotName(), 0))
+	{
+		ULakeSaveGame* Castle = Cast<ULakeSaveGame>(UGameplayStatics::CreateSaveGameObject(ULakeSaveGame::StaticClass()));
+		if (!Castle)
+		{
+			return false;
+		}
+		Castle->Entries = CastleGames;
+		if (!UGameplayStatics::SaveGameToSlot(Castle, CastleSlotName(), 0))
+		{
+			return false;
+		}
+	}
+	Entries = Only(All, false);
+	const bool bOk = UGameplayStatics::SaveGameToSlot(this, SlotName(), 0);
+	Entries = All;
+	return bOk;
 }

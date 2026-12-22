@@ -39,7 +39,7 @@ namespace Shop
 	constexpr float HealFraction = 0.4f;
 	/** How much a HEAL gives (never past the max); 0 = already full. */
 	inline float HealAmount(float Health, float MaxHealth) { return FMath::Clamp(MaxHealth - Health, 0.f, MaxHealth * HealFraction); }
-	/** DEFEND CASTLE: the minimap of the castle, for the rest of the game. */
+	/** CASTLE DEFENCE: the minimap of the castle, for the rest of the game. */
 	constexpr int32 CastleMapPrice = 20000;
 
 	/** What can be bought, in shop order (every weapon; the knife is carried from the start). */

@@ -1,4 +1,4 @@
-// Running water in the Defend Castle fountain: small glowing droplets pour along the 4 arcs from the upper
+// Running water in the Castle Defence fountain: small glowing droplets pour along the 4 arcs from the upper
 // bowl into the pool, and a few leap up from the top and fall back. One instanced mesh, all instances moved
 // once per frame (36 transforms: cheap; no particles, no materials beyond the jets' emissive one).
 #pragma once

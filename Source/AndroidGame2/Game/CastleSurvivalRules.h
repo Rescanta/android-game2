@@ -6,7 +6,7 @@
 #include "World/CastleLayout.h"
 
 /**
- * Pure-C++ gameplay rules for DEFEND CASTLE (shown as "Defend Castle"; the code keeps the old CastleSurvival name;
+ * Pure-C++ gameplay rules for CASTLE DEFENCE (the code keeps the old CastleSurvival name;
  * no engine objects, unit tested):
  *  - Only flying creatures approach over the North 3D mountains, spread randomly from left to right.
  *  - 9 DAYS of 6 waves (54 waves): every day starts with the same 45 s calm before its first wave; the last wave of a
@@ -195,9 +195,9 @@ namespace CastleSurvivalRules
 	 */
 	inline int32 ScaleLevel(int32 Wave) { return FMath::Max(1, Wave - 4); }
 
-	/** Health of a Castle Survival flyer (small-winged or big-winged) at Wave. */
+	/** Health of a Castle Defence flyer (small-winged or big-winged) at Wave. */
 	ANDROIDGAME2_API float WaveHealth(bool bBigWings, int32 Wave);
-	/** Claw damage of a Castle Survival flyer (small-winged or big-winged) at Wave. */
+	/** Claw damage of a Castle Defence flyer (small-winged or big-winged) at Wave. */
 	ANDROIDGAME2_API float WaveDamage(bool bBigWings, int32 Wave);
 
 	/**

@@ -115,7 +115,7 @@ bool FMusicRulesTest::RunTest(const FString& Parameters)
 	In.bPlaying = false;
 	TestTrue(TEXT("Lake menu/briefing -> Lake normal"), MusicRules::SelectTrack(In) == EMusicTrack::Lake);
 
-	// 2. Defend Castle: normal vs intense (<30% HP AND remaining enemies > 0)
+	// 2. Castle Defence: normal vs intense (<30% HP AND remaining enemies > 0)
 	In.Mode = EMusicMode::Castle;
 	In.bPlaying = true;
 	In.bPlayerAlive = true;
@@ -130,7 +130,7 @@ bool FMusicRulesTest::RunTest(const FString& Parameters)
 	In.RemainingEnemies = 0;
 	TestTrue(TEXT("Castle prep / 0 enemies -> Castle normal"), MusicRules::SelectTrack(In) == EMusicTrack::Castle);
 
-	// 3. FOG, RUINS and NOTHINGNESS: their own track, also at low HP (intense only for Lake and Defend Castle)
+	// 3. FOG, RUINS and NOTHINGNESS: their own track, also at low HP (intense only for Lake and Castle Defence)
 	In.RemainingEnemies = 6;
 	In.Mode = EMusicMode::Fog;
 	TestTrue(TEXT("Fog -> Fog track"), MusicRules::SelectTrack(In) == EMusicTrack::Fog);

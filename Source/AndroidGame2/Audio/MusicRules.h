@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 
-/** Which map's music: Lake, Castle (Defend Castle), Fog / Ruins (the SURVIVAL maps), Nothingness (the plain grey
+/** Which map's music: Lake, Castle (Castle Defence), Fog / Ruins (the SURVIVAL maps), Nothingness (the plain grey
  *  square of MULTIPLAYER and TEST). */
 enum class EMusicMode : uint8
 {
@@ -24,7 +24,7 @@ enum class EMusicTrack : uint8
 	BossLake,      // Lake Day 12 final boss (16 m Giant)
 	Castle,
 	CastleIntense,
-	BossCastle,    // Defend Castle Day 9 final boss (Super-Brute)
+	BossCastle,    // Castle Defence Day 9 final boss (Super-Brute)
 	Fog,
 	Ruins,
 	Nothingness,
@@ -71,9 +71,9 @@ struct ANDROIDGAME2_API FWavInfo
  *
  * Rules:
  *  - Custom music (if added in Settings) replaces all built-in musics on repeat.
- *  - Otherwise, Lake map plays built-in Lake music, Defend Castle plays built-in Castle music,
+ *  - Otherwise, Lake map plays built-in Lake music, Castle Defence plays built-in Castle music,
  *    and FOG, RUINS and NOTHINGNESS each play their own track (no intense version).
- *  - In Lake and Defend Castle modes, while playing & alive, if player HP < 30% of max HP
+ *  - In Lake and Castle Defence modes, while playing & alive, if player HP < 30% of max HP
  *    AND there are remaining enemies in the level, the intense version plays instead.
  */
 namespace MusicRules

@@ -5,6 +5,9 @@
 #include "Player/Weapons.h"
 #include "LakeSave.generated.h"
 
+/** Which map a saved game belongs to: each kind has its own list (LOAD tabs) and its own limit. */
+enum class ESaveKind : uint8 { Lake, Castle, Survival, Count };
+
 /** One saved game: the player's name for it, the day, health, money and weapons (with their upgrades). */
 USTRUCT()
 struct ANDROIDGAME2_API FLakeSaveEntry
@@ -18,7 +21,7 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	UPROPERTY() int32 Kills = 0;
 	/** A SURVIVAL game (loads into the survival field; at most SurvivalRules::MaxSaves are kept). */
 	UPROPERTY() bool bSurvival = false;
-	/** A DEFEND CASTLE game (loads into the castle at the start of Day; at most CastleSurvivalRules::MaxSaves). */
+	/** A CASTLE DEFENCE game (loads into the castle at the start of Day; at most CastleSurvivalRules::MaxSaves). */
 	UPROPERTY() bool bCastle = false;
 	/** Castle only: the two allies' health (0 = fallen) and whether the castle map was bought. */
 	UPROPERTY() float FighterHealth = 0.f;
@@ -35,6 +38,8 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	/** Upgrade levels, EUpgrade::Count per weapon kind, in EWeapon order. */
 	UPROPERTY() TArray<int32> Upgrades;
 
+	ESaveKind GetKind() const { return bCastle ? ESaveKind::Castle : bSurvival ? ESaveKind::Survival : ESaveKind::Lake; }
+
 	static constexpr uint8 EmptySlot = 255;
 	/** Slot Index holds a weapon (old saves marked empty slots with their weapon count). */
 	bool IsSlotFilled(int32 Index) const;
@@ -46,7 +51,10 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	FString Describe() const;
 };
 
-/** All saved games, newest first, in one save slot. */
+/**
+ * All saved games, newest first within each kind, plus records and unlocks. On disk the castle games are in a file of
+ * their own (CastleSlotName), everything else in SlotName; in memory they are one list.
+ */
 UCLASS()
 class ANDROIDGAME2_API ULakeSaveGame : public USaveGame
 {
@@ -63,19 +71,25 @@ public:
 	UPROPERTY() int32 BestMultiKills = 0;
 	/** Survival 2 (ruined arena) highscore: most spear enemies killed in one run. */
 	UPROPERTY() int32 BestSurvival2Kills = 0;
-	/** Castle Survival separate records: most player kills and highest wave reached. */
+	/** Castle Defence separate records: most player kills and highest wave reached. */
 	UPROPERTY() int32 BestCastleKills = 0;
 	UPROPERTY() int32 BestCastleWave = 0;
 	/** The highscore (FHighscore): best score (euros earned) and the level it reached. */
 	UPROPERTY() int32 BestScore = 0;
 	UPROPERTY() int32 BestScoreLevel = 0;
-	/** Unlock chain (UnlockRules): highest Lake level and Defend Castle day ever beaten. -1 = a save from before
+	/** Unlock chain (UnlockRules): highest Lake level and Castle Defence day ever beaten. -1 = a save from before
 	 *  the chain (filled from the old records once, UnlockRules::*FromOldRecord). */
 	UPROPERTY() int32 BestLakeLevelBeaten = -1;
 	UPROPERTY() int32 BestCastleDayBeaten = -1;
+	/** Store version (DayLock): the full game was paid for, the last Lake day open without paying, when the wait for
+	 *  the next one began (UTC, 0 = not begun). */
+	UPROPERTY() bool bFullGame = false;
+	UPROPERTY() int32 LastOpenDay = 3;
+	UPROPERTY() FDateTime DayWaitStart = FDateTime(0);
 
 	static constexpr int32 MaxEntries = 12;
 	static const TCHAR* SlotName() { return TEXT("LakeSaves"); }
+	static const TCHAR* CastleSlotName() { return TEXT("CastleSaves"); }
 
 	/** Loads the saves from disk (an empty list when there are none). */
 	static ULakeSaveGame* LoadOrCreate();
@@ -85,6 +99,11 @@ public:
 	/** Keeps the newest MaxEntries lake saves, SurvivalRules::MaxSaves survival saves and CastleSurvivalRules::MaxSaves
 	 *  castle saves (list newest first). */
 	static void Trim(TArray<FLakeSaveEntry>& InOut);
-	/** Writes the file. */
+	/** The castle games of All (bCastle) or all the others, in the same order: what goes into which file. */
+	static TArray<FLakeSaveEntry> Only(const TArray<FLakeSaveEntry>& All, bool bCastle);
+	/** One list from the two files. Castle games still in the lake file (saved before they had their own) come after
+	 *  the castle file's, unless that already has one of the same name. */
+	static TArray<FLakeSaveEntry> Merge(const TArray<FLakeSaveEntry>& LakeFile, const TArray<FLakeSaveEntry>& CastleFile);
+	/** Writes both files. */
 	bool Write();
 };

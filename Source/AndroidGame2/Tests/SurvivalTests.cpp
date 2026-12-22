@@ -124,7 +124,7 @@ bool FSurvivalSavesTest::RunTest(const FString& Parameters)
 	FLakeSaveEntry S;
 	S.Name = TEXT("Run");
 	S.bSurvival = true;
-	TestTrue(TEXT("survival saves say so"), S.Describe().StartsWith(TEXT("SURVIVAL")));
+	TestTrue(TEXT("survival saves: own list, waves"), S.GetKind() == ESaveKind::Survival && S.Describe().StartsWith(TEXT("Run")) && S.Describe().Contains(TEXT("Wave")));
 	return true;
 }
 

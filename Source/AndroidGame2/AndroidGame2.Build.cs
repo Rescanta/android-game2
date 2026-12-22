@@ -17,6 +17,11 @@ public class AndroidGame2 : ModuleRules
 		{
 			PrivateDependencyModuleNames.Add("Launch");
 			AdditionalPropertiesForReceipt.Add("AndroidPlugin", Path.Combine(ModuleDirectory, "Audio", "CustomMusic_UPL.xml"));
+			if (Target.Name == "AndroidGame2Store")
+			{
+				// Google Play payments (Store/StoreBilling.h): only in the store version.
+				AdditionalPropertiesForReceipt.Add("AndroidPlugin", Path.Combine(ModuleDirectory, "Store", "Store_UPL.xml"));
+			}
 		}
 
 		// Uncomment if you are using Slate UI

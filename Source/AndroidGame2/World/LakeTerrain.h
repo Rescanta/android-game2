@@ -26,7 +26,7 @@ struct ANDROIDGAME2_API FLakeTerrain
 	bool bPlainArena = false;
 	/** SURVIVAL MULTIPLAYER: the plain square (no grass) with a fog band only at its edges (MultiRules). */
 	bool bEdgeFog = false;
-	/** CASTLE SURVIVAL: an open hilltop 3D castle courtyard overlooking an alpine valley (World/CastleLayout). */
+	/** CASTLE DEFENCE: an open hilltop 3D castle courtyard overlooking an alpine valley (World/CastleLayout). */
 	bool bCastle = false;
 	/** SURVIVAL 2: shattered circular ruined concrete colosseum pit from the reference video (World/RuinsLayout). */
 	bool bRuins = false;

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Google Play payments: only in the store build (AndroidGame2.Build.cs adds this file for AndroidGame2Store). -->
+<root xmlns:android="http://schemas.android.com/apk/res/android">
+	<prebuildCopies>
+		<copyFile src="$S(PluginDir)/Android/BillingHelper.java"
+		          dst="$S(BuildDir)/src/com/epicgames/unreal/BillingHelper.java" />
+	</prebuildCopies>
+
+	<androidManifestUpdates>
+		<addPermission android:name="com.android.vending.BILLING" />
+	</androidManifestUpdates>
+
+	<buildGradleAdditions>
+		<insert>
+dependencies {
+	implementation 'com.android.billingclient:billing:9.2.1'
+}
+		</insert>
+	</buildGradleAdditions>
+
+	<proguardAdditions>
+		<insert>
+-keep class com.epicgames.unreal.BillingHelper {
+	public *;
+}
+		</insert>
+	</proguardAdditions>
+
+	<gameActivityClassAdditions>
+		<insert>
+	public native void nativeOnStoreNews(int owned, String price, String message);
+
+	public void AndroidThunkJava_StoreStart(String productId)
+	{
+		BillingHelper.start(this, productId);
+	}
+
+	public void AndroidThunkJava_StoreBuy(String productId)
+	{
+		BillingHelper.buy(this, productId);
+	}
+		</insert>
+	</gameActivityClassAdditions>
+</root>

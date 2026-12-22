@@ -1,4 +1,5 @@
 #include "Player/FPSPlayerController.h"
+#include "Store/StoreBilling.h"
 #include "Game/SurvivalMaps.h"
 
 #include "Audio/CustomMusicPicker.h"
@@ -517,6 +518,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		HUD->SetScreen(EMenuScreen::Save);
 		break;
 	case EMenuButton::Load:
+		HUD->LoadTab = int32(GM->GetSaveKind());
 		HUD->SetScreen(EMenuScreen::Load);
 		break;
 	case EMenuButton::Codes:
@@ -528,11 +530,20 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::NextDay:
 		GM->NextDay();
 		break;
+	case EMenuButton::BuyFullGame:
+		HUD->SetNotice(StoreBilling::Buy() ? TEXT("Opening Google Play...") : TEXT("Google Play is not available now. Try again later."), true);
+		break;
+	case EMenuButton::Privacy:
+		HUD->SetScreen(EMenuScreen::Privacy);
+		break;
 	case EMenuButton::ReplayDay1:
 		GM->ReplayFromDay1();
 		break;
 	case EMenuButton::Exit:
 		GM->ExitToMainMenu();
+		break;
+	case EMenuButton::LoadTab:
+		HUD->LoadTab = FMath::Clamp(Index, 0, int32(ESaveKind::Count) - 1);
 		break;
 	case EMenuButton::LoadEntry:
 		HUD->SetScreen(EMenuScreen::None);

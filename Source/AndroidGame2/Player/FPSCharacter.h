@@ -154,7 +154,7 @@ public:
 	/** Lake map landmine explosion (pier or brick house roof): dead at once unless invincible. */
 	void KilledByLandmine(const FVector& BlastCenter);
 	bool WasKilledByLandmine() const { return bKilledByLandmine; }
-	/** DEFEND CASTLE: a big-winged flyer threw the player off the castle (dead; invincible: back to the spawn). */
+	/** CASTLE DEFENCE: a big-winged flyer threw the player off the castle (dead; invincible: back to the spawn). */
 	void ThrownOffCastle(AActor* Flyer);
 	bool WasThrownOffCastle() const { return bThrownOffCastle; }
 

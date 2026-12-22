@@ -34,6 +34,7 @@ enum class EMenuButton : uint8
 	ShopSell,
 	ShopBuy,      // Index = position in Shop::BuyList()
 	LoadEntry,    // Index = save
+	LoadTab,      // Index = ESaveKind
 	Key,          // on-screen keyboard: Index = the character
 	KeyBackspace,
 	KeyShift,
@@ -43,7 +44,7 @@ enum class EMenuButton : uint8
 	ShopMagazine, // shop: one magazine for the selected gun
 	Survival,     // survival map screen: Index = SurvivalMaps::EMap (FOG field / RUINS arena)
 	SurvivalMaps, // main menu: SURVIVAL opens the map choice
-	CastleSurvival, // main menu: 3D castle survival map
+	CastleSurvival, // main menu: 3D castle defence map
 	TestMode,     // main menu / pause / end: open Test enemy setup
 	TestMinus10,  // Test setup: Index = enemy option (-10)
 	TestMinus,    // Test setup: Index = enemy option (-1)
@@ -61,12 +62,14 @@ enum class EMenuButton : uint8
 	MultiHost,    // multiplayer screen: host a game on this phone
 	MultiJoin,    // multiplayer screen: type the host's IP
 	ShopHeal,     // shop: +40% health
-	ShopCastleMap,// Defend Castle shop: the minimap
+	ShopCastleMap,// Castle Defence shop: the minimap
+	BuyFullGame,  // store version, locked day: pay once, everything open
+	Privacy,      // store version, main menu: the privacy policy (Google Play wants it inside the app too)
 	ReplayDay1,   // Victory screen (Lake / Castle): play from day 1 keeping all weapons & money
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, DayLocked, Privacy };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
 
@@ -104,6 +107,8 @@ public:
 	/** SURVIVAL MULTIPLAYER, the joined phone: its pause menu is open (the game goes on). */
 	bool bClientMenu = false;
 	EShopTab ShopTab = EShopTab::Upgrade;
+	/** LOAD screen: whose saved games are listed (ESaveKind). */
+	int32 LoadTab = 0;
 	int32 ShopSlot = 0;
 	TestRules::FTestConfig TestConfig;
 	int32 TestEditIndex = 0;
@@ -128,6 +133,10 @@ private:
 	void DrawLoad();
 	/** SURVIVAL: choose the map (picture + record per map). */
 	void DrawSurvivalMaps();
+	/** Store version: DAY N IS LOCKED, the countdown and the payment button (DayLock). */
+	void DrawDayLocked();
+	/** Store version: the privacy policy in short (store/privacy-policy.html is the full one). */
+	void DrawPrivacy();
 	void DrawNotice(float Y);
 	void DrawDayInfo(const class ALakeGameMode* GM);
 	/** SURVIVAL MULTIPLAYER: level / kills on the joined phone, waiting for player 2, the partner's health bar. */
@@ -142,7 +151,7 @@ private:
 	void DrawSurvivalMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	/** SURVIVAL 2: circular shattered ruined-arena minimap (pit, cover slabs, player & spear enemies). */
 	void DrawSurvival2Map(const class ALakeGameMode* GM, const class AFPSCharacter* C);
-	/** DEFEND CASTLE: architectural castle minimap (shown once bought in the shop, Shop::CastleMapPrice). */
+	/** CASTLE DEFENCE: architectural castle minimap (shown once bought in the shop, Shop::CastleMapPrice). */
 	void DrawCastleMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	void DrawDamageArrows(const class AFPSCharacter* C, const FVector2D& Mid);
 	void DrawMinimap(const class ALakeGameMode* GM, const class AFPSCharacter* C);

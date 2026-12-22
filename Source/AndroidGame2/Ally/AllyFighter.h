@@ -37,7 +37,7 @@ public:
 
 	/** Screenshots (-lakeshots): ignores enemies and just stands there. */
 	bool bShowcase = false;
-	/** CASTLE SURVIVAL: stays with the player across waves for as long as he survives (unlimited shells, wide anti-air range, custom health). */
+	/** CASTLE DEFENCE: stays with the player across waves for as long as he survives (unlimited shells, wide anti-air range, custom health). */
 	void SetCastleAlly(bool bEnable, float InMaxHealth = FighterRules::MaxHealth)
 	{
 		bCastleAlly = bEnable;

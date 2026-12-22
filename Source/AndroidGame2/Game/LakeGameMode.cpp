@@ -34,6 +34,7 @@
 #include "Player/FPSPlayerController.h"
 #include "Player/WeaponPickup.h"
 #include "Player/Explosives.h"
+#include "Store/StoreBilling.h"
 #include "UI/FPSHUD.h"
 #include "World/CastleLayout.h"
 #include "World/ChickenHut.h"
@@ -159,6 +160,85 @@ void ALakeGameMode::BeginPlay()
 			: UnlockRules::LakeLevelsFromOldRecord(Saves->BestScoreLevel);
 		CastleDaysBeaten = Saves->BestCastleDayBeaten >= 0 ? Saves->BestCastleDayBeaten
 			: UnlockRules::CastleDaysFromOldRecord(Saves->BestCastleWave > 0 ? CastleSurvivalRules::DayOfWave(Saves->BestCastleWave) : 0);
+		Lock.bOwned = Saves->bFullGame;
+		Lock.LastOpenDay = FMath::Max(Saves->LastOpenDay, DayLock::FreeDays);
+		Lock.WaitStart = Saves->DayWaitStart;
+	}
+	if (DayLock::IsStoreBuild())
+	{
+		StoreBilling::Start();
+	}
+}
+
+void ALakeGameMode::SaveDayLock()
+{
+	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
+	{
+		Saves->bFullGame = Lock.bOwned;
+		Saves->LastOpenDay = Lock.LastOpenDay;
+		Saves->DayWaitStart = Lock.WaitStart;
+		Saves->Write();
+	}
+}
+
+void ALakeGameMode::ShowDayLocked()
+{
+	if (Lock.BeginWait(Lock.LastOpenDay, FDateTime::UtcNow()))
+	{
+		SaveDayLock();
+	}
+	if (const APlayerController* PC = GetWorld()->GetFirstPlayerController())
+	{
+		if (AFPSHUD* HUD = PC->GetHUD<AFPSHUD>())
+		{
+			HUD->SetScreen(EMenuScreen::DayLocked);
+		}
+	}
+}
+
+void ALakeGameMode::TickStore()
+{
+	if (!DayLock::IsStoreBuild())
+	{
+		return;
+	}
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	AFPSHUD* HUD = PC ? PC->GetHUD<AFPSHUD>() : nullptr;
+	bool bChanged = false;
+	const int32 WaitedFor = Lock.NextLockedDay();
+	if (Lock.Update(FDateTime::UtcNow()))
+	{
+		bChanged = true;
+		if (HUD && Lock.IsOpen(WaitedFor) && HUD->GetScreen() == EMenuScreen::DayLocked)
+		{
+			HUD->SetScreen(EMenuScreen::None);
+			HUD->SetNotice(FString::Printf(TEXT("Day %d is open!"), WaitedFor));
+		}
+	}
+	StoreBilling::FNews News;
+	if (StoreBilling::Consume(News))
+	{
+		if (!News.Price.IsEmpty())
+		{
+			FullGamePrice = News.Price;
+		}
+		if (News.bOwnershipKnown && News.bOwned != Lock.bOwned)
+		{
+			Lock.bOwned = News.bOwned;
+			bChanged = true;
+			if (HUD && Lock.bOwned && HUD->GetScreen() == EMenuScreen::DayLocked)
+			{
+				HUD->SetScreen(EMenuScreen::None);
+			}
+		}
+		if (HUD && !News.Message.IsEmpty())
+		{
+			HUD->SetNotice(News.Message, News.bOwned);
+		}
+	}
+	if (bChanged)
+	{
+		SaveDayLock();
 	}
 }
 
@@ -494,7 +574,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 		}
 	}
 	SetMenuModeAll(false);
-	// The start shop first (then the level 1 briefing); Castle Survival drops straight into the courtyard (SHOP is in pause menu).
+	// The start shop first (then the level 1 briefing); Castle Defence drops straight into the courtyard (SHOP is in pause menu).
 	StartDay(1, false);
 	if (bStartShop && !bCastle && !bMulti)
 	{
@@ -514,7 +594,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	{
 		BeginBriefing();
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("New game%s"), bSurvival2 ? TEXT(" (survival 2)") : bCastle ? TEXT(" (castle survival)") : bTest ? TEXT(" (test)") : bSurvival ? TEXT(" (survival)") : TEXT(""));
+	UE_LOG(LogLakeGame, Log, TEXT("New game%s"), bSurvival2 ? TEXT(" (survival 2)") : bCastle ? TEXT(" (castle defence)") : bTest ? TEXT(" (test)") : bSurvival ? TEXT(" (survival)") : TEXT(""));
 }
 
 void ALakeGameMode::LeaveStartShop()
@@ -556,7 +636,7 @@ void ALakeGameMode::BeginBriefing()
 	}
 	if (bCastle)
 	{
-		UE_LOG(LogLakeGame, Log, TEXT("Defend Castle day %d briefing"), CastleDay);
+		UE_LOG(LogLakeGame, Log, TEXT("Castle Defence day %d briefing"), CastleDay);
 		return;
 	}
 	UE_LOG(LogLakeGame, Log, TEXT("Level %d briefing: %s (%d waves, %d big)"), DayClock.Day, *Waves.Plan.ObjectiveText(), Waves.Plan.Waves.Num(), Waves.Plan.NumBigWaves());
@@ -590,7 +670,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	AllKilledTime = -1.f;
 	if (bCastle)
 	{
-		// Defend Castle: each day a 45 s calm, then 6 flying-creature waves over the North 3D mountains, with all
+		// Castle Defence: each day a 45 s calm, then 6 flying-creature waves over the North 3D mountains, with all
 		// weapons on the courtyard floor and two permanent allies (Machine Gunner + Shotgun Fighter) from day 1 on.
 		SpawnQueue.Reset();
 		if (IsValid(Ally))
@@ -879,7 +959,7 @@ void ALakeGameMode::EndDay()
 	{
 		OfferCastleRecords();
 	}
-	if (!bSurvival && !bSurvival2 && !bCastle && !bTest && !bMulti)
+	if (IsLakeCampaign())
 	{
 		OfferLakeLevelBeaten(DayClock.Day);
 		if (DayClock.Day >= LevelPlans::MaxLakeDays)
@@ -898,6 +978,12 @@ void ALakeGameMode::EndDay()
 	RecordScore();
 	UGameplayStatics::SetGamePaused(this, true);
 	SetMenuModeAll(true);
+	if (IsLakeCampaign() && !bLakeVictory && IsLakeDayLocked(DayClock.Day + 1))
+	{
+		// Store version: the next day is locked. Saved by itself, so nobody has to beat these days again after the wait.
+		SaveGame(FString());
+		ShowDayLocked();
+	}
 	if (bSurvival2)
 	{
 		// Survival 2: shop opens automatically after every single wave!
@@ -941,6 +1027,11 @@ void ALakeGameMode::NextDay()
 		GoToDay(1);
 		return;
 	}
+	if (IsLakeCampaign() && IsLakeDayLocked(DayClock.Day + 1))
+	{
+		ShowDayLocked();
+		return;
+	}
 	GoToDay(DayClock.Day + 1);
 }
 
@@ -978,7 +1069,7 @@ void ALakeGameMode::GoToDay(int32 Day)
 	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
 		const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-		if (Lake && !bCastle) // Defend Castle: the next day starts where the player stands
+		if (Lake && !bCastle) // Castle Defence: the next day starts where the player stands
 		{
 			Player->ResetToSpawn(Lake->GetPlayerSpawnTransform());
 		}
@@ -992,7 +1083,7 @@ void ALakeGameMode::GoToDay(int32 Day)
 
 FString ALakeGameMode::ApplyCode(const FString& Typed)
 {
-	const Codes::FCode Code = Codes::Parse(Typed);
+	const Codes::FCode Code = DayLock::IsStoreBuild() ? Codes::FCode() : Codes::Parse(Typed); // no cheats in the store version
 	AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	switch (Code.Kind)
 	{
@@ -1094,7 +1185,12 @@ bool ALakeGameMode::LoadGame(int32 Index)
 		return false;
 	}
 	const FLakeSaveEntry& S = Saves[Index];
-	// Defend Castle loads always come into a freshly built castle (the day-4 gate whole again, no leftovers), unless
+	if (!S.bSurvival && !S.bCastle && IsLakeDayLocked(S.Day))
+	{
+		ShowDayLocked();
+		return true;
+	}
+	// Castle Defence loads always come into a freshly built castle (the day-4 gate whole again, no leftovers), unless
 	// this is that fresh map already (still in the castle's first briefing / its menu).
 	const bool bFreshCastle = bCastle && (MatchState == ELakeMatchState::Menu || (MatchState == ELakeMatchState::Briefing && CastleDay == 1 && Kills == 0));
 	if (MatchState == ELakeMatchState::Dead || bTest || bSurvival2 || bMulti || S.bSurvival != bSurvival || S.bCastle != bCastle || (bCastle && !bFreshCastle))
@@ -1136,7 +1232,7 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 	SetMenuModeAll(false);
 	if (bCastle)
 	{
-		// Defend Castle: that day again from its briefing, with the allies as they were (a fallen one stays gone).
+		// Castle Defence: that day again from its briefing, with the allies as they were (a fallen one stays gone).
 		bCastleVictory = false;
 		bCastleMap = Entry.bCastleMap;
 		SpawnCastleAllies();
@@ -1173,7 +1269,7 @@ bool ALakeGameMode::CanSave() const
 	{
 		return false;
 	}
-	// Defend Castle: between days and on the Victory screen (to save for Day 1 New Game+).
+	// Castle Defence: between days and on the Victory screen (to save for Day 1 New Game+).
 	return !bCastle || MatchState == ELakeMatchState::DayEnd;
 }
 
@@ -1642,7 +1738,7 @@ void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 	Score += Pay;
 	if (bCastle)
 	{
-		// Defend Castle: the kill count is ONLY the player's own killing blows (not ally kills).
+		// Castle Defence: the kill count is ONLY the player's own killing blows (not ally kills).
 		if (Enemy && Enemy->WasKilledByPlayer())
 		{
 			++Kills;
@@ -2151,7 +2247,7 @@ void ALakeGameMode::TickTest(float DeltaSeconds)
 	}
 }
 
-// ------------------------------------------------------------------ castle survival
+// ------------------------------------------------------------------ castle defence
 
 void ALakeGameMode::SpawnCastlePickups()
 {
@@ -2235,7 +2331,7 @@ void ALakeGameMode::SpawnCastleAllies()
 			Gunner->SetCastleAlly(true, CastleSurvivalRules::AllyHealth);
 		}
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("Castle Survival allies spawned: Fighter=%s, Gunner=%s"), *GetNameSafe(Fighter), *GetNameSafe(Gunner));
+	UE_LOG(LogLakeGame, Log, TEXT("Castle Defence allies spawned: Fighter=%s, Gunner=%s"), *GetNameSafe(Fighter), *GetNameSafe(Gunner));
 }
 
 AEnemyCreature* ALakeGameMode::SpawnCastleFlyer(const CastleSurvivalRules::FCastleFlyerSpawn& Spec, int32 Wave)
@@ -2288,7 +2384,7 @@ void ALakeGameMode::StartCastleDay(int32 Day)
 	{
 		Audio->PrepareGateSounds(); // made now, not in the middle of the fight
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("Defend Castle day %d: %.0f s calm, then waves %d-%d (swift: wave %d of the day)"), CastleDay,
+	UE_LOG(LogLakeGame, Log, TEXT("Castle Defence day %d: %.0f s calm, then waves %d-%d (swift: wave %d of the day)"), CastleDay,
 		CastleSurvivalRules::DayPrepSeconds, CastleWave + 1, CastleWave + CastleSurvivalRules::WavesPerDay, CastleSwiftWaveInDay);
 	// Before every day (day 1 too): the BRIEFING lists its enemies and their health; CONTINUE starts the calm.
 	if (!ALakeShotDirector::IsRequested())
@@ -2317,7 +2413,7 @@ void ALakeGameMode::EndCastleDay()
 		MatchState = ELakeMatchState::DayEnd;
 		UGameplayStatics::SetGamePaused(this, true);
 		SetMenuModeAll(true);
-		UE_LOG(LogLakeGame, Log, TEXT("Defend Castle: VICTORY after day %d (%d kills)"), CastleDay, Kills);
+		UE_LOG(LogLakeGame, Log, TEXT("Castle Defence: VICTORY after day %d (%d kills)"), CastleDay, Kills);
 		return;
 	}
 	// Every day ends on the DAY N SURVIVED menu (NEXT DAY / SAVE / LOAD ...); after days 3 and 5 the shop opens on top.
@@ -2339,7 +2435,7 @@ void ALakeGameMode::EndCastleDay()
 			}
 		}
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("Defend Castle: day %d survived%s"), CastleDay, CastleSurvivalRules::ShopAfterDay(CastleDay) ? TEXT(", the shop opens") : TEXT(""));
+	UE_LOG(LogLakeGame, Log, TEXT("Castle Defence: day %d survived%s"), CastleDay, CastleSurvivalRules::ShopAfterDay(CastleDay) ? TEXT(", the shop opens") : TEXT(""));
 }
 
 void ALakeGameMode::SpawnCastleGiant()
@@ -2375,7 +2471,7 @@ void ALakeGameMode::SpawnCastleGiant()
 	}
 	Enemies.Add(Giant);
 	CastleGiant = Giant;
-	UE_LOG(LogLakeGame, Log, TEXT("Defend Castle: a giant %s (%.0f health)"), bGateBroken ? TEXT("comes in through the broken gate") : TEXT("beats on the gate"),
+	UE_LOG(LogLakeGame, Log, TEXT("Castle Defence: a giant %s (%.0f health)"), bGateBroken ? TEXT("comes in through the broken gate") : TEXT("beats on the gate"),
 		Giant->GetMaxHealth());
 }
 
@@ -2407,7 +2503,7 @@ void ALakeGameMode::SpawnCastleBossBrute()
 	{
 		Audio->PlayRoar(At + FVector(0, 0, 220.f), 1.8f);
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("Defend Castle Day 9: Boss Brute spawned (%.0f health)"), Boss->GetMaxHealth());
+	UE_LOG(LogLakeGame, Log, TEXT("Castle Defence Day 9: Boss Brute spawned (%.0f health)"), Boss->GetMaxHealth());
 }
 
 void ALakeGameMode::SpawnLakeBossGiant()
@@ -2509,7 +2605,7 @@ void ALakeGameMode::StartCastleWave(int32 Wave)
 	CastleSpawnQueue.Append(MoveTemp(NewSpawns));
 	OfferCastleRecords();
 	SpawnCastlePickups(); // replenish any picked-up weapons on the courtyard floor
-	UE_LOG(LogLakeGame, Log, TEXT("Defend Castle day %d wave %d/%d (wave %d) started: %d flyers (%d big-winged)%s"), CastleDay,
+	UE_LOG(LogLakeGame, Log, TEXT("Castle Defence day %d wave %d/%d (wave %d) started: %d flyers (%d big-winged)%s"), CastleDay,
 		CastleSurvivalRules::WaveInDay(CastleWave), CastleSurvivalRules::WavesPerDay, CastleWave, CastleWaveSize, BigCount, bSwift ? TEXT(" SWIFT") : TEXT(""));
 }
 
@@ -2576,7 +2672,7 @@ void ALakeGameMode::TickCastle(float DeltaSeconds)
 			Lake->BreakCastleGate();
 		}
 		Giant->ReleaseFromGate();
-		UE_LOG(LogLakeGame, Log, TEXT("Defend Castle: the giant breaks the gate and attacks"));
+		UE_LOG(LogLakeGame, Log, TEXT("Castle Defence: the giant breaks the gate and attacks"));
 	}
 	if (CastleSurvivalRules::WaveInDay(CastleWave) == CastleSurvivalRules::WavesPerDay)
 	{
@@ -2657,5 +2753,5 @@ void ALakeGameMode::OfferCastleRecords()
 		Saves->BestCastleWave = CastleBestWave;
 		Saves->Write();
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("Castle Survival record updated: BestKills=%d, BestWave=%d"), CastleBestKills, CastleBestWave);
+	UE_LOG(LogLakeGame, Log, TEXT("Castle Defence record updated: BestKills=%d, BestWave=%d"), CastleBestKills, CastleBestWave);
 }

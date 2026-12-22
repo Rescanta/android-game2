@@ -5,6 +5,7 @@
 #include "Game/SpawnRules.h"
 #include "Game/CastleSurvivalRules.h"
 #include "Game/DayCycle.h"
+#include "Game/DayLock.h"
 #include "Game/LakeSave.h"
 #include "Game/LevelPlan.h"
 #include "Game/Shop.h"
@@ -60,7 +61,7 @@ public:
 	void StartSurvival2();
 	/** TEST (main menu): plain square arena with ONLY the chosen enemies and counts. */
 	void StartTest(const TestRules::FTestConfig& Config);
-	/** DEFEND CASTLE (main menu): 3D hilltop castle, 9 days of flyer waves (CastleSurvivalRules). */
+	/** CASTLE DEFENCE (main menu): 3D hilltop castle, 9 days of flyer waves (CastleSurvivalRules). */
 	void StartCastleSurvival();
 	/** SURVIVAL MULTIPLAYER, HOST: the map reloads as a listen server ("?listen?Survival?Multi"); the game starts once
 	 *  player 2 has joined. */
@@ -79,8 +80,12 @@ public:
 	bool IsSurvival2() const { return bSurvival2; }
 	/** This is a Test sandbox (plain square arena with only the chosen enemies). */
 	bool IsTest() const { return bTest; }
-	/** This is Castle Survival (open 3D hilltop castle map, currently exploration/sandbox with no enemies). */
+	/** This is Castle Defence (open 3D hilltop castle map, currently exploration/sandbox with no enemies). */
 	bool IsCastle() const { return bCastle; }
+	/** Whose saved games LOAD offers here: only those of the map being played. */
+	ESaveKind GetSaveKind() const { return bCastle ? ESaveKind::Castle : bSurvival || bSurvival2 ? ESaveKind::Survival : ESaveKind::Lake; }
+	/** The Lake days (not any of the other modes). */
+	bool IsLakeCampaign() const { return !bSurvival && !bSurvival2 && !bCastle && !bTest && !bMulti; }
 	const TestRules::FTestConfig& GetTestConfig() const { return TestConfig; }
 	int32 GetTestTotal() const { return TestConfig.Total(); }
 	int32 GetTestKilled() const { return TestKilled; }
@@ -88,7 +93,7 @@ public:
 	int32 GetSurvivalBest() const { return SurvivalBest; }
 	/** Most spear enemies killed in one Survival 2 run (kept with the saves). */
 	int32 GetSurvival2Best() const { return Survival2Best; }
-	/** Defend Castle: current wave (1..54, the last one started; 0 before the first), the day (1..9), seconds of the
+	/** Castle Defence: current wave (1..54, the last one started; 0 before the first), the day (1..9), seconds of the
 	 *  day's opening calm left (0 once its first wave came), and the two separate records. */
 	int32 GetCastleWave() const { return CastleWave; }
 	int32 GetCastleDay() const { return CastleDay; }
@@ -101,9 +106,9 @@ public:
 	int32 GetCastleSwiftWaveInDay() const { return CastleSwiftWaveInDay; }
 	/** Day 9 cleared: VICTORY (the end screen shows the kills). */
 	bool IsCastleVictory() const { return bCastleVictory; }
-	/** Defend Castle: the swift wave of the current day (for the briefing) and whether the shop opens after this day. */
+	/** Castle Defence: the swift wave of the current day (for the briefing) and whether the shop opens after this day. */
 	bool CanCastleShop() const { return bCastle && CastleSurvivalRules::ShopAfterDay(CastleDay); }
-	/** SAVE is offered: Lake / Survival anywhere in a game, Defend Castle only between days. */
+	/** SAVE is offered: Lake / Survival anywhere in a game, Castle Defence only between days. */
 	bool CanSave() const;
 	/** The day-4 giant: still beating on the gate / broken in. */
 	class AEnemyCreature* GetCastleGiant() const { return CastleGiant.Get(); }
@@ -119,9 +124,15 @@ public:
 	int32 GetCastleDaysBeaten() const { return CastleDaysBeaten; }
 	bool IsCastleUnlocked() const { return UnlockRules::IsCastleUnlocked(LakeLevelsBeaten); }
 	bool IsSurvivalUnlocked() const { return UnlockRules::IsSurvivalUnlocked(CastleDaysBeaten); }
+	/** Store version (DayLock): is this Lake day still locked, the lock itself, the price to show, and the once-a-frame
+	 *  look at the clock and at Google Play (called by the HUD, so it also runs in the paused menus). */
+	bool IsLakeDayLocked(int32 Day) const { return DayLock::IsStoreBuild() && !Lock.IsOpen(Day); }
+	const DayLock::FState& GetDayLock() const { return Lock; }
+	const FString& GetFullGamePrice() const { return FullGamePrice; }
+	void TickStore();
 	bool IsNewCastleKillsRecord() const { return bNewCastleKillsRecord; }
 	bool IsNewCastleWaveRecord() const { return bNewCastleWaveRecord; }
-	/** Screenshot tool: jump straight into Castle Survival Wave N (skips the 45 s prep timer). */
+	/** Screenshot tool: jump straight into Castle Defence Wave N (skips the 45 s prep timer). */
 	void ForceCastleWaveForShots(int32 Wave);
 	/** Survival / Survival 2: the last wave is dead and the next one (or the shop) comes in a moment. */
 	bool IsWaveCleared() const { return (bSurvival || bSurvival2) && AllKilledTime >= 0.f; }
@@ -248,7 +259,7 @@ private:
 	/** Test: spawns one chosen enemy at its plain-square spot (no passengers, no extras). */
 	AEnemyBase* SpawnTestEnemy(const TestRules::FTestSpawn& Spawn);
 	void TickTest(float DeltaSeconds);
-	/** Castle Survival: floor weapons, two permanent allies (Machine Gunner + Shotgun Fighter), mountain flyer waves & dual records. */
+	/** Castle Defence: floor weapons, two permanent allies (Machine Gunner + Shotgun Fighter), mountain flyer waves & dual records. */
 	void SpawnCastlePickups();
 	void SpawnCastleAllies();
 	void StartCastleWave(int32 Wave);
@@ -308,6 +319,11 @@ private:
 	/** Saves the unlock-chain progress when Level (Lake) / Day (castle) beats the best so far. */
 	void OfferLakeLevelBeaten(int32 Level);
 	void OfferCastleDayBeaten(int32 Day);
+	DayLock::FState Lock;
+	FString FullGamePrice = DayLock::FallbackPrice;
+	void SaveDayLock();
+	/** Shows the "DAY N IS LOCKED" screen (its wait starts now if it hasn't yet). */
+	void ShowDayLocked();
 	bool bNewCastleKillsRecord = false;
 	bool bNewCastleWaveRecord = false;
 	float CastlePrepElapsed = 0.f;

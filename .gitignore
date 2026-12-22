@@ -44,3 +44,6 @@ SourceArt/Generated/
 Source/AndroidGame2/Game/BuildStamp.h
 __pycache__/
 SourceArt/Meshy/*/*.fbm/
+
+# Store build settings with the key password (tools/build-aab.sh, only there while it runs)
+Config/UserEngine.ini

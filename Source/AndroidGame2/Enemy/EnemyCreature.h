@@ -351,20 +351,20 @@ public:
 	bool IsMeleeOnly() const { return bMeleeOnly; }
 	float GetStabDamage() const { return StabDamage; }
 	/**
-	 * CASTLE SURVIVAL: a flying creature coming over the North mountains.
+	 * CASTLE DEFENCE: a flying creature coming over the North mountains.
 	 * bInBigWings = true creates the big-winged variant (2x wings, ~20% more damage, more durable, improved multi-bone
 	 * wingbeat animation). Call before FinishSpawning, after SetKind(EEnemyKind::Flyer).
 	 */
 	void MakeCastleFlyer(bool bInBigWings, int32 Wave, float InApproachOffsetY = 0.f, bool bSwift = false);
 	bool IsSwiftFlyer() const { return bSwiftFlyer; }
-	/** DEFEND CASTLE: the day-4 giant waits outside the Great Hall's back gate, roaring and clubbing it (FaceDir: at
+	/** CASTLE DEFENCE: the day-4 giant waits outside the Great Hall's back gate, roaring and clubbing it (FaceDir: at
 	 *  the gate); ReleaseFromGate (the gate gave way) roars louder and lets his brain go for the player. */
 	void HoldAtGate(const FVector& FaceDir);
 	void ReleaseFromGate();
 	bool IsHeldAtGate() const { return bAtGate; }
 	/** A terrifying close roar that shakes the player's view a little (bLoud: as he breaks / comes in). */
 	void RoarAtGate(bool bLoud);
-	/** Defend Castle Day 9 Boss: 2x-sized Super-Brute with 10x health, 60m sprint / 12s recovery, 3m x 5m pounce, 1-hit kill. */
+	/** Castle Defence Day 9 Boss: 2x-sized Super-Brute with 10x health, 60m sprint / 12s recovery, 3m x 5m pounce, 1-hit kill. */
 	void MakeCastleBossBrute();
 	bool IsCastleBossBrute() const { return bCastleBossBrute; }
 	/** Lake Day 12 Boss: 16 m tall walk-only giant with 9x a 5 m giant's health. */
@@ -376,7 +376,7 @@ public:
 	float GetFlySpeedFactor() const { return FlySpeedFactor; }
 	bool IsBigWings() const { return bBigWings; }
 	bool IsCastleFlyer() const { return bCastleFlyer; }
-	/** DEFEND CASTLE grab and throw (CastleSurvivalRules::Grab): the player / ally it is carrying off, if any. */
+	/** CASTLE DEFENCE grab and throw (CastleSurvivalRules::Grab): the player / ally it is carrying off, if any. */
 	APawn* GetGrabbedVictim() const { return GrabbedVictim.Get(); }
 	/** Grab Victim now if the rules allow it (big wings, 400+ max health, 85%+ left, victim free); true if grabbed. */
 	bool TryGrab(APawn* Victim);
@@ -554,7 +554,7 @@ private:
 	int32 StoneTarget = INDEX_NONE;
 	float StoneSeekTimer = 0.f;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> HeldStone;
-	/** DEFEND CASTLE gate giant. */
+	/** CASTLE DEFENCE gate giant. */
 	bool bAtGate = false;
 	bool bCastleBossBrute = false;
 	bool bLakeBossGiant = false;

@@ -101,7 +101,7 @@ void ALakeShotDirector::Setup()
 	}
 	if (Lake->IsCastle())
 	{
-		// CASTLE SURVIVAL (map URL "?Castle"): showcase the sunlit castle architecture, open North Sky-Terrace & valley,
+		// CASTLE DEFENCE (map URL "?Castle"): showcase the sunlit castle architecture, open North Sky-Terrace & valley,
 		// towers, ramparts, cloister arches, vaulted Great Hall, aerial overview and live HUD with Castle minimap.
 		FActorSpawnParameters SP;
 		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -147,7 +147,7 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("57_castle_north_exterior"), Look(Pt(74.f, 42.f, 18.f), Pt(0.f, 0.f, 8.f)) });
 		// Big-winged (2x wings) vs small-winged flyer comparison in crisp sunlight.
 		Shots.Add({ TEXT("58_castle_big_flyer"), Look(Pt(-1.f, 0.f, 6.2f), Pt(12.f, 0.f, 8.2f)), false, false, BigIdx, 0, 0.f, 0, -1, 0.f, false, 3 });
-		// Live Castle Survival HUD: floor weapons, Shotgun Fighter + Machine Gunner allies, Wave 1 flyers over mountains, dual records!
+		// Live Castle Defence HUD: floor weapons, Shotgun Fighter + Machine Gunner allies, Wave 1 flyers over mountains, dual records!
 		FShot Hud{ TEXT("59_castle_hud"), Start };
 		Hud.HudMode = 2;
 		Hud.Special = 4; // starts Wave 1 immediately so flyers + HUD + minimap show live!
@@ -169,6 +169,11 @@ void ALakeShotDirector::Setup()
 		BrokenGate.Special = 6;
 		BrokenGate.Delay = 0.45f;
 		Shots.Add(BrokenGate);
+		FShot CastleLoad{ TEXT("64_castle_load"), Start };
+		CastleLoad.HudMode = 2;
+		CastleLoad.MenuScreen = 8;
+		CastleLoad.Delay = 0.6f;
+		Shots.Add(CastleLoad);
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
 		{
@@ -470,8 +475,8 @@ void ALakeShotDirector::Setup()
 		Shots.Add(C4);
 	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
-		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps") };
-	for (int32 Screen = 1; Screen <= 13; ++Screen)
+		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_day_locked"), TEXT("19n_privacy"), TEXT("19o_load_menu") };
+	for (int32 Screen = 1; Screen <= 16; ++Screen)
 	{
 		FShot M{ MenuNames[Screen - 1], Spawn };
 		M.HudMode = 2;
@@ -761,6 +766,53 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					HUD->TestConfig.Set(5, 1);
 					HUD->SetScreen(EMenuScreen::TestSetup);
 				}
+				else if (M == 16)
+				{
+					// The main menu's LOAD on its castle tab, with a few made-up games in both files.
+					if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
+					{
+						for (int32 i = 1; i <= 8; ++i)
+						{
+							FLakeSaveEntry E;
+							E.bCastle = i % 2 == 0;
+							E.Day = i;
+							E.Money = 1500 * i;
+							E.Name = FString::Printf(TEXT("%s %d"), E.bCastle ? TEXT("Tower") : TEXT("Yard"), i);
+							Saves->Add(E);
+						}
+						const ULakeSaveGame* Again = ULakeSaveGame::LoadOrCreate();
+						UE_LOG(LogTemp, Display, TEXT("Save files check: %d castle, %d other, castle file there %d"), ULakeSaveGame::Only(Again->Entries, true).Num(),
+							ULakeSaveGame::Only(Again->Entries, false).Num(), UGameplayStatics::DoesSaveGameExist(ULakeSaveGame::CastleSlotName(), 0));
+					}
+					HUD->LoadTab = int32(ESaveKind::Castle);
+					HUD->SetScreen(EMenuScreen::Load);
+				}
+				else if (M == 15)
+				{
+					HUD->SetScreen(EMenuScreen::Privacy);
+				}
+				else if (M == 14)
+				{
+					// With -storebuild: really beats day 3, which must end on the locked day 4 (and stay there).
+					if (DayLock::IsStoreBuild())
+					{
+						if (GM->GetMatchState() == ELakeMatchState::Menu)
+						{
+							GM->StartNewGame(false);
+						}
+						GM->GoToDay(3);
+						GM->ContinueFromBriefing();
+						GM->EndDayForShots(5200);
+						const bool bShown = HUD->GetScreen() == EMenuScreen::DayLocked;
+						HUD->SetScreen(EMenuScreen::None);
+						GM->NextDay();
+						const TArray<FLakeSaveEntry> Saves = GM->GetSaves();
+						UE_LOG(LogTemp, Display, TEXT("Day lock check: shown %d, still day %d, day-end %d, lock screen again %d, saved day %d, loading it stays locked %d"),
+							bShown, GM->GetDayClock().Day, GM->GetMatchState() == ELakeMatchState::DayEnd, HUD->GetScreen() == EMenuScreen::DayLocked,
+							Saves.Num() > 0 ? Saves[0].Day : 0, GM->LoadGame(0) && GM->GetDayClock().Day == 3);
+					}
+					HUD->SetScreen(EMenuScreen::DayLocked);
+				}
 				else if (M == 13)
 				{
 					HUD->SetScreen(EMenuScreen::SurvivalMaps);
@@ -795,13 +847,24 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				return;
 			}
+			if (M == 8)
+			{
+				// LOAD in a game: only the saved games of this map.
+				if (GM->GetMatchState() == ELakeMatchState::Menu)
+				{
+					GM->StartNewGame(false);
+				}
+				GM->SetPaused(true);
+				HUD->SetScreen(EMenuScreen::Load);
+				return;
+			}
 			if (GM->GetMatchState() != ELakeMatchState::DayEnd)
 			{
 				GM->SetPaused(false);
 				GM->EndDayForShots(5200);
 			}
 			HUD->ShopTab = M == 7 ? EShopTab::Buy : EShopTab::Upgrade;
-			HUD->SetScreen(M == 5 ? EMenuScreen::None : M == 8 ? EMenuScreen::Load : EMenuScreen::Shop);
+			HUD->SetScreen(M == 5 ? EMenuScreen::None : EMenuScreen::Shop);
 			return;
 		}
 		if (Shot.FireWeapon >= 0 && Player)
@@ -818,7 +881,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			GM->StartNewGame(false);
 			if (Shot.Special == 4)
 			{
-				// Castle Survival live shot: hide showcase pair and launch Wave 1 immediately!
+				// Castle Defence live shot: hide showcase pair and launch Wave 1 immediately!
 				for (AActor* E : Extras)
 				{
 					if (E)
@@ -837,13 +900,13 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 	}
 	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); Shot.Special == 5 && GM)
 	{
-		// Defend Castle day 4, wave 4: the giant beats on the gate (seen from outside).
+		// Castle Defence day 4, wave 4: the giant beats on the gate (seen from outside).
 		GM->StartNewGame(false);
 		GM->ForceCastleWaveForShots(CastleSurvivalRules::FirstWaveOfDay(CastleSurvivalRules::GiantDay) + CastleSurvivalRules::GiantArrivesWaveInDay - 1);
 	}
 	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); Shot.Special == 6 && GM)
 	{
-		// Defend Castle day 5, wave 4: the gate is broken already and another giant comes in.
+		// Castle Defence day 5, wave 4: the gate is broken already and another giant comes in.
 		GM->StartNewGame(false);
 		if (AEnemyCreature* Old = GM->GetCastleGiant())
 		{

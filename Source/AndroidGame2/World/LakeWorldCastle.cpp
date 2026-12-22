@@ -1,4 +1,4 @@
-// Castle Survival: full 3D hilltop medieval citadel built procedurally at load time from CastleLayout.
+// Castle Defence: full 3D hilltop medieval citadel built procedurally at load time from CastleLayout.
 // Warm honeyed ashlar limestone walls, pale carved alabaster arches/quoins/columns, deep charcoal-slate
 // cliff foundations, sunlit shadowed courtyard flagstones, central octagonal turquoise fountain, pink-blossom
 // garden parterres, vaulted enterable Great Hall, sweeping stone staircases, 360-degree walkable ramparts,
@@ -934,7 +934,7 @@ void ALakeWorld::BuildCastleKeep()
 	BoxM(MatCastleStone, BX, FX,  HY - 1.4f,  HY + 0.4f, GZ, RZ);
 
 	// Massive Dark-Oak & Wrought-Iron Royal Portcullis Gate recessed in the South back wall! Its own components (not
-	// batched) so the day-4 giant of DEFEND CASTLE can smash it (BreakCastleGate).
+	// batched) so the day-4 giant of CASTLE DEFENCE can smash it (BreakCastleGate).
 	auto GatePart = [&](UMaterialInterface* Mat, float X0, float X1, float Y0, float Y1, float Z0, float Z1)
 	{
 		if (!CubeMesh)

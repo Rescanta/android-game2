@@ -1086,7 +1086,7 @@ def build_materials(tx):
 	w("MI_Hydrangea", "T_Leaves", 25.0, 0.8, (1.3, 1.3, 1.25, 1), (1.15, 1.2, 1.1, 1))
 	w("MI_Rock", "T_Rock", 150.0, 0.85, (0.72, 0.68, 0.64, 1), (0.5, 0.48, 0.46, 1))
 
-	# Castle Survival materials: warm sunlit honeyed limestone, pale carved trim, dark granite plinths,
+	# Castle Defence materials: warm sunlit honeyed limestone, pale carved trim, dark granite plinths,
 	# royal slate-blue roofs, dark oak timber, burnished gold & wrought iron, billowing heraldic banners.
 	if "T_CastleStone" in tx:
 		w("MI_CastleStone", "T_CastleStone", 220.0, 0.84, (1.06, 1.02, 0.94, 1), (0.98, 0.94, 0.87, 1))

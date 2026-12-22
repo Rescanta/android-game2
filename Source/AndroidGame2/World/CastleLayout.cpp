@@ -68,7 +68,7 @@ float CastleLayout::TerrainHeight(float X, float Y)
 	{
 		return GroundZ;
 	}
-	// A flat stone apron outside the Great Hall's back gate (DEFEND CASTLE: the day-4 giant stands there).
+	// A flat stone apron outside the Great Hall's back gate (CASTLE DEFENCE: the day-4 giant stands there).
 	if (InGateApron(X, Y))
 	{
 		return GroundZ;

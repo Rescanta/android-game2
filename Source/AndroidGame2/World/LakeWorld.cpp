@@ -184,7 +184,7 @@ void ALakeWorld::PostInitializeComponents()
 	{
 		// TEST ("?Test" on the map URL): a totally plain flat square floor (no grass, no fog, nothing else).
 		// SURVIVAL ("?Survival" on the map URL): the same actor builds the flat square field in fog instead.
-		// CASTLE SURVIVAL ("?Castle" on the map URL): open hilltop 3D castle courtyard overlooking an alpine valley.
+		// CASTLE DEFENCE ("?Castle" on the map URL): open hilltop 3D castle courtyard overlooking an alpine valley.
 		if (World->URL.HasOption(TEXT("Survival2")))
 		{
 			Terrain = FLakeTerrain::MakeRuins();
@@ -569,7 +569,7 @@ void ALakeWorld::LoadAssets()
 	MatGlass = Mat(TEXT("MI_Glass"));
 	MatWhitePaint = Mat(TEXT("MI_WhitePaint"));
 
-	// Castle Survival meshes & materials (loaded quietly so older content packs stay safe).
+	// Castle Defence meshes & materials (loaded quietly so older content packs stay safe).
 	CastleRoofConeMesh = LoadOptional(TEXT("SM_CastleRoofCone"));
 	CastleDomeMesh = LoadOptional(TEXT("SM_CastleDome"));
 	CastleArchMesh = LoadOptional(TEXT("SM_CastleArch"));

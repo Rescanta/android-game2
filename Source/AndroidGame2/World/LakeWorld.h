@@ -86,11 +86,11 @@ public:
 	bool IsPlainArena() const { return Terrain.bPlainArena; }
 	/** SURVIVAL MULTIPLAYER: the plain square with the fog band only at its edges. */
 	bool IsMultiArena() const { return Terrain.bEdgeFog; }
-	/** CASTLE SURVIVAL: open 3D hilltop castle courtyard overlooking an alpine valley. */
+	/** CASTLE DEFENCE: open 3D hilltop castle courtyard overlooking an alpine valley. */
 	bool IsCastle() const { return Terrain.bCastle; }
 	/** SURVIVAL 2: shattered circular concrete ruined arena from the reference video. */
 	bool IsRuins() const { return Terrain.bRuins; }
-	/** CASTLE SURVIVAL: invisible outer cliff rail (blocks player/ground allies; flyers ignore it). */
+	/** CASTLE DEFENCE: invisible outer cliff rail (blocks player/ground allies; flyers ignore it). */
 	UInstancedStaticMeshComponent* GetCastleBoundary() const { return CastleBoundary; }
 	/** SURVIVAL: the fog for a viewer there (thinnest in the middle of the field, SurvivalRules::VisibleMetres). */
 	void UpdateArenaFog(const FVector& ViewLocation);
@@ -162,7 +162,7 @@ public:
 	/** An invisible solid box round a rock mesh instance (world transform); Owner = whose component it is. */
 	static class UBoxComponent* MakeStoneCollider(AActor* Owner, USceneComponent* Parent, UStaticMesh* Mesh, const FTransform& WorldT, bool bMovable);
 
-	/** DEFEND CASTLE: the Great Hall's back gate is smashed open by the day-4 giant (hidden, no longer solid). */
+	/** CASTLE DEFENCE: the Great Hall's back gate is smashed open by the day-4 giant (hidden, no longer solid). */
 	void BreakCastleGate();
 	/** Quietly shows the gate whole or already broken (a day starts, a save is loaded). */
 	void SetCastleGateBroken(bool bBroken);
@@ -214,7 +214,7 @@ private:
 	void BuildPlainArena();
 	/** SURVIVAL MULTIPLAYER: see-through fog sheets round the square's edges (MultiRules::FogLayer*), the last solid. */
 	void BuildEdgeFog();
-	/** CASTLE SURVIVAL: full 3D hilltop castle courtyard, keep, towers, battlements and outside valley panorama (World/LakeWorldCastle.cpp). */
+	/** CASTLE DEFENCE: full 3D hilltop castle courtyard, keep, towers, battlements and outside valley panorama (World/LakeWorldCastle.cpp). */
 	void BuildCastle();
 	void BuildCastleOutsideTerrain();
 	void BuildCastleValleyWater();
@@ -314,7 +314,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatMetal;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatGlass;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatWhitePaint;
-	// Castle Survival meshes & materials (World/LakeWorldCastle.cpp).
+	// Castle Defence meshes & materials (World/LakeWorldCastle.cpp).
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CastleRoofConeMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CastleDomeMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CastleArchMesh;
@@ -361,7 +361,7 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> Fires;
 	UPROPERTY(Transient) TObjectPtr<class AChickenHut> ChickenHut;
 	TArray<FBigStone> BigStones;
-	/** DEFEND CASTLE: the back gate's oak doors + iron bars (own components so they can be smashed). */
+	/** CASTLE DEFENCE: the back gate's oak doors + iron bars (own components so they can be smashed). */
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> CastleGateParts;
 	/** Splintered stumps and planks on the floor, shown once the gate is broken (nothing collides with them). */
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> CastleGateWreck;

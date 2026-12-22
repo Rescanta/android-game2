@@ -361,7 +361,7 @@ void AAllyFighter::Tick(float DeltaSeconds)
 	In.DistanceToPlayer = Player && !bShowcase ? FVector::Dist2D(Player->GetActorLocation(), GetActorLocation()) : 0.f;
 	In.bHasEnemy = Target != nullptr;
 	const float RawEnemyDist = Target ? FVector::Dist(Target->GetActorLocation(), GetActorLocation()) - Target->GetCapsuleComponent()->GetScaledCapsuleRadius() : 0.f;
-	// In Castle Survival, let the shotgun ally open fire on approaching airborne flyers up to 50 m out!
+	// In Castle Defence, let the shotgun ally open fire on approaching airborne flyers up to 50 m out!
 	In.DistanceToEnemy = (bCastleAlly && RawEnemyDist > FighterRules::AxeRange && RawEnemyDist <= 5000.f)
 		? FMath::Min(RawEnemyDist, FighterRules::ShotgunRange) : RawEnemyDist;
 	In.bEnemyVisible = bEnemyVisible;

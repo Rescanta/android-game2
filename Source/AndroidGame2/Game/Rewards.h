@@ -4,7 +4,7 @@
 
 /**
  * Money the player earns, in euros (plain C++, unit tested). The same in every mode (user, Dec 2026):
- *  - a kill pays 100 x the enemy's max health / ReferenceHealth (the health of Defend Castle's wave-1 small-winged
+ *  - a kill pays 100 x the enemy's max health / ReferenceHealth (the health of Castle Defence's wave-1 small-winged
  *    flyer, 200), so a 200-health enemy pays 100, a 40-health one 20, a 2000-health giant 1000;
  *  - an ASSIST (the player hurt it, however little, but an ally or something else finished it) pays the same minus
  *    AssistPenalty (50);

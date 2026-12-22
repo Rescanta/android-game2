@@ -50,7 +50,7 @@ bool FCastleSavesTest::RunTest(const FString& Parameters)
 	C.Name = TEXT("Tower");
 	C.Day = 3;
 	C.bCastle = true;
-	TestTrue(TEXT("castle saves say so"), C.Describe().StartsWith(TEXT("CASTLE: Tower")) && C.Describe().Contains(TEXT("Day 3")));
+	TestTrue(TEXT("what a castle save says"), C.GetKind() == ESaveKind::Castle && C.Describe().StartsWith(TEXT("Tower")) && C.Describe().Contains(TEXT("Day 3")));
 	// Castle saves have their own limit; lake and survival ones keep theirs.
 	TArray<FLakeSaveEntry> List;
 	for (int32 i = 0; i < 10; ++i)
@@ -74,6 +74,20 @@ bool FCastleSavesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("newest castle saves kept"), Castle, CastleSurvivalRules::MaxSaves);
 	TestEqual(TEXT("lake saves untouched"), Lake, 3);
 	TestEqual(TEXT("the newest castle save first"), List[0].Name, FString(TEXT("C0")));
+
+	// Two files: castle games in their own; nothing lost or mixed, also with old castle games still in the lake file.
+	const TArray<FLakeSaveEntry> LakeFile = ULakeSaveGame::Only(List, false);
+	TArray<FLakeSaveEntry> CastleFile = ULakeSaveGame::Only(List, true);
+	TestEqual(TEXT("lake file"), LakeFile.Num(), 3);
+	TestEqual(TEXT("castle file"), CastleFile.Num(), CastleSurvivalRules::MaxSaves);
+	TestEqual(TEXT("both together"), ULakeSaveGame::Merge(LakeFile, CastleFile).Num(), List.Num());
+	TestEqual(TEXT("old file with everything, no castle file yet"), ULakeSaveGame::Merge(List, {}).Num(), List.Num());
+	CastleFile.SetNum(1);
+	CastleFile[0].Day = 7;
+	const TArray<FLakeSaveEntry> Both = ULakeSaveGame::Merge(List, CastleFile);
+	TestEqual(TEXT("no doubles"), Both.Num(), List.Num());
+	const FLakeSaveEntry* C0 = Both.FindByPredicate([](const FLakeSaveEntry& E) { return E.Name == TEXT("C0"); });
+	TestTrue(TEXT("the castle file's one wins"), C0 && C0->Day == 7);
 	return true;
 }
 

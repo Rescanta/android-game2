@@ -7,8 +7,8 @@ No singing or lyrics. Produces 8 distinct, seamlessly looping 32 kHz mono 16-bit
   - S_Music_Menu.wav           (Main Menu: classic upbeat 128 BPM D-major 16-bit adventure)
   - S_Music_Lake.wav           (Lake Map: fast 150 BPM A-minor action combat soundtrack)
   - S_Music_Lake_Intense.wav   (Lake Map Intense <30% HP: blistering 174 BPM hyper-action chase)
-  - S_Music_Castle.wav         (Defend Castle: serious 112 BPM D-minor gothic war-march — organ, dark strings, timpani, bells)
-  - S_Music_Castle_Intense.wav (Defend Castle Intense <30% HP: urgent 156 BPM dark gothic siege crisis)
+  - S_Music_Castle.wav         (Castle Defence: serious 112 BPM D-minor gothic war-march — organ, dark strings, timpani, bells)
+  - S_Music_Castle_Intense.wav (Castle Defence Intense <30% HP: urgent 156 BPM dark gothic siege crisis)
   - S_Music_Fog.wav            (FOG survival map: creeping 96 BPM C-minor suspense — heartbeat, cold pads, lost bells)
   - S_Music_Nothingness.wav    (NOTHINGNESS, the plain grey square: sparse hypnotic 108 BPM E-Dorian pulse in empty space)
   - S_Music_Ruins.wav          (RUINS arena: heavy 138 BPM E-Phrygian pit-fight — toms, power chords, grim lead)
@@ -181,7 +181,7 @@ def fm_power_chord(notes, dur_s: float, vel: float = 1.0) -> np.ndarray:
 
 
 def fm_cathedral_organ(notes, dur_s: float, vel: float = 1.0, dark: bool = True) -> np.ndarray:
-	"""Deep, serious, solemn YM2612 gothic cathedral pipe organ (Defend Castle)."""
+	"""Deep, serious, solemn YM2612 gothic cathedral pipe organ (Castle Defence)."""
 	rel = 0.22
 	n = int((dur_s + rel) * SR)
 	t = np.arange(n, dtype=np.float64) / SR
@@ -205,7 +205,7 @@ def fm_cathedral_organ(notes, dur_s: float, vel: float = 1.0, dark: bool = True)
 
 
 def fm_dark_strings(freq: float, dur_s: float, vel: float = 1.0, intense: bool = False) -> np.ndarray:
-	"""Serious bowed FM cello / gothic string section lead (Defend Castle)."""
+	"""Serious bowed FM cello / gothic string section lead (Castle Defence)."""
 	rel = 0.16
 	n = int((dur_s + rel) * SR)
 	t = np.arange(n, dtype=np.float64) / SR
@@ -245,7 +245,7 @@ def fm_pedal_bass(freq: float, dur_s: float, vel: float = 1.0, heavy: bool = Tru
 
 
 def fm_harpsichord(freq: float, dur_s: float, vel: float = 1.0) -> np.ndarray:
-	"""Dark baroque YM2612 harpsichord pluck (Defend Castle ostinato)."""
+	"""Dark baroque YM2612 harpsichord pluck (Castle Defence ostinato)."""
 	rel = 0.10
 	n = int((dur_s + rel) * SR)
 	t = np.arange(n, dtype=np.float64) / SR
@@ -774,7 +774,7 @@ def compose_lake_intense() -> np.ndarray:
 
 
 # ---------------------------------------------------------------------------
-# Track 4: Defend Castle — Serious Gothic Fortress War-March (112 BPM, D Harmonic Minor)
+# Track 4: Castle Defence — Serious Gothic Fortress War-March (112 BPM, D Harmonic Minor)
 # Completely different palette: Pipe Organ, Bowed Dark Strings, War Timpani, Field Snare, Cathedral Bells!
 # ---------------------------------------------------------------------------
 
@@ -889,7 +889,7 @@ def compose_castle_serious() -> np.ndarray:
 
 
 # ---------------------------------------------------------------------------
-# Track 5: Defend Castle Intense (<30% HP) — Serious Dark Siege Crisis (156 BPM, D Harmonic Minor)
+# Track 5: Castle Defence Intense (<30% HP) — Serious Dark Siege Crisis (156 BPM, D Harmonic Minor)
 # Thundering double timpani, urgent cathedral organ, fierce dark strings, frantic baroque harpsichord!
 # ---------------------------------------------------------------------------
 

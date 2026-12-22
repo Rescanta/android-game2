@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 
 /**
- * Mode unlock chain (main menu): beat 4 Lake days -> DEFEND CASTLE unlocks; beat 3 Defend Castle days ->
+ * Mode unlock chain (main menu): beat 4 Lake days -> CASTLE DEFENCE unlocks; beat 3 Castle Defence days ->
  * SURVIVAL (FOG / RUINS map choice) unlocks. Progress is kept in "LakeSaves" (BestLakeLevelBeaten /
  * BestCastleDayBeaten). MULTIPLAYER and TEST stay open. Plain C++, unit tested (Tests/UnlockTests.cpp).
  */

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Generate 3 slow, ancient Berserk / Wolfenstein-style dark atmospheric music candidates
-for Defend Castle, encoded as MP3s in SourceArt/Music/Candidates/ for the user to audition.
+for Castle Defence, encoded as MP3s in SourceArt/Music/Candidates/ for the user to audition.
 Pure numpy + ffmpeg (no external soundfonts needed).
 """
 import math

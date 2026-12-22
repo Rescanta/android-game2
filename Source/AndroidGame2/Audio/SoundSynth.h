@@ -50,7 +50,7 @@ namespace SoundSynth
 
 	/** A giant spotting the player: a long, very deep "AAAAAGGHHAA" roar, heard across the map. */
 	ANDROIDGAME2_API TArray<int16> GiantRoar(int32 Variant);
-	/** DEFEND CASTLE, a giant breaking in. All three are pushed hard (dense, saturated) with plenty of middle, so they
+	/** CASTLE DEFENCE, a giant breaking in. All three are pushed hard (dense, saturated) with plenty of middle, so they
 	 *  stay loud and frightening on a phone's small speaker.
 	 *  Slam: a club the size of a tree on an oak gate - a chest-hitting boom, wood cracking, iron bars rattling, the
 	 *  stone hall ringing after it. Roar: right behind the door - a tearing, two-voiced howl that breaks into a scream

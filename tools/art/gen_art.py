@@ -1168,7 +1168,7 @@ def main():
 		tris["SM_TreeCard_%d" % i] = mesh_tree_card(i).write("SM_TreeCard_%d" % i)
 	for i in range(3):
 		tris["SM_Rock%d" % i] = mesh_rock(rng).write("SM_Rock%d" % i)
-	# Castle Survival textures & architectural meshes (own RNG stream so Lake art stays bit-identical).
+	# Castle Defence textures & architectural meshes (own RNG stream so Lake art stays bit-identical).
 	crng = np.random.default_rng(20261220)
 	tex_castle_all(crng)
 	tris["SM_CastleRoofCone"] = mesh_castle_roof_cone().write("SM_CastleRoofCone")

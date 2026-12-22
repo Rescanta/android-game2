@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 
 /**
- * Pure math layout of the Castle Survival map (no engine objects, unit tested).
+ * Pure math layout of the Castle Defence map (no engine objects, unit tested).
  * All coordinates are in METRES, castle-centred at (0, 0), courtyard ground at GroundZ (0.5 m).
  *
  * Orientation:
@@ -146,7 +146,7 @@ namespace CastleLayout
 		};
 	}
 
-	/** Flat ground outside the Great Hall's back gate (the day-4 giant of DEFEND CASTLE beats on the gate there). */
+	/** Flat ground outside the Great Hall's back gate (the day-4 giant of CASTLE DEFENCE beats on the gate there). */
 	inline bool InGateApron(float X, float Y) { return X >= KeepBackX - 7.5f && X <= KeepBackX && FMath::Abs(Y) <= 6.f; }
 
 	/** Player spawn: south-central courtyard looking North across the fountain toward the open Sky-Terrace & alpine valley. */

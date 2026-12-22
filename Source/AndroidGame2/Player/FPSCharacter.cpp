@@ -497,7 +497,7 @@ bool AFPSCharacter::TakePickup()
 	}
 	const EWeapon Weapon = P->GetWeapon();
 	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
-	// In Castle Survival (no shop), every floor weapon grants exact full level-0 ammo.
+	// In Castle Defence (no shop), every floor weapon grants exact full level-0 ammo.
 	const bool bCastleFullAmmo = GM && GM->IsCastle();
 	if (const int32 Have = Arsenal.FindSlot(Weapon); Have != INDEX_NONE)
 	{

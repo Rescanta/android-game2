@@ -6,6 +6,7 @@
 #include "Game/CastleSurvivalRules.h"
 #include "Game/SurvivalMaps.h"
 #include "Game/UnlockRules.h"
+#include "Game/DayLock.h"
 #include "Engine/Texture2D.h"
 #include "Enemy/EnemyBase.h"
 #include "Enemy/EnemyCreature.h"
@@ -212,6 +213,10 @@ void AFPSHUD::DrawHUD()
 		return;
 	}
 	UIScale = Canvas->ClipY / 1080.f;
+	if (ALakeGameMode* StoreGM = GetWorld()->GetAuthGameMode<ALakeGameMode>())
+	{
+		StoreGM->TickStore();
+	}
 	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
 	if (const ALakeGameState* GS = ALakeGameState::Get(GetWorld()); !GM && GS && GS->bMulti)
 	{
@@ -263,6 +268,10 @@ void AFPSHUD::DrawBuildInfo(bool bInMenu)
 {
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const FLinearColor Dim(1.f, 1.f, 1.f, 0.65f);
+	if (DayLock::IsStoreBuild())
+	{
+		return; // players of the store version don't need the FPS, build and feature lines
+	}
 
 	// FPS (top-left, under the health bar). Green >= 50, yellow >= 30, red below.
 	const float Fps = FpsCounter.Get();
@@ -767,6 +776,8 @@ void AFPSHUD::DrawMenu()
 		DrawTextEntry(TEXT("JOIN A GAME"), TEXT("The host's IP address, like 192.168.1.23"));
 		return;
 	case EMenuScreen::SurvivalMaps: DrawSurvivalMaps(); return;
+	case EMenuScreen::DayLocked: DrawDayLocked(); return;
+	case EMenuScreen::Privacy: DrawPrivacy(); return;
 	default:
 		break;
 	}
@@ -780,6 +791,10 @@ void AFPSHUD::DrawMenu()
 		bool bFirst = true;
 		for (const TPair<EMenuButton, const TCHAR*>& It : Items)
 		{
+			if (It.Key == EMenuButton::Codes && DayLock::IsStoreBuild())
+			{
+				continue; // no cheat codes in the store version
+			}
 			const FVector2D Pos(W * 0.5f - Size.X * 0.5f, Y);
 			const FBox2D R(Pos, Pos + Size);
 			AddButton(R, It.Value, It.Key, 0, bFirst);
@@ -835,7 +850,7 @@ void AFPSHUD::DrawMenu()
 		const float Top = H * 0.19f;
 		if (GM && GM->IsCastle())
 		{
-			// Defend Castle: LOAD here (SAVE only between days, on the DAY N SURVIVED screen).
+			// Castle Defence: LOAD here (SAVE only between days, on the DAY N SURVIVED screen).
 			Column(Top, 100.f, { { EMenuButton::Continue, TEXT("CONTINUE") }, { EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Codes, TEXT("CODES") } });
 			SplitRow(Top + 3.f * Step, 100.f, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Info, TEXT("INFO"));
 			const FVector2D Size(620.f * UIScale, 100.f * UIScale);
@@ -1019,7 +1034,7 @@ void AFPSHUD::DrawMenu()
 	{
 		OutlinedText(TEXT("GUNS & MONSTERS"), FVector2D(W * 0.5f, H * 0.085f), 3.6f, FLinearColor(0.92f, 0.12f, 0.10f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.95f));
 	}
-	// Survival / Multiplayer records (Lake & Defend Castle records removed).
+	// Survival / Multiplayer records (Lake & Castle Defence records removed).
 	Text(FString::Printf(TEXT("SURVIVAL FOG: %d   |   MULTI: %d   |   SURVIVAL RUINS: %d"),
 			GM ? GM->GetSurvivalBest() : 0,
 			GM ? GM->GetMultiBest() : 0,
@@ -1039,11 +1054,11 @@ void AFPSHUD::DrawMenu()
 		AddButton(FBox2D(FVector2D(X0 + HalfW + Gap, Top), FVector2D(X0 + Size.X, Top + Size.Y)), TEXT("MULTIPLAYER"), EMenuButton::Multi, 0, false, true, 1.2f);
 		NewGameRect = First;
 		// SURVIVAL opens the map choice (FOG field / RUINS arena), so there is no separate SURVIVAL 2 button.
-		// Unlock chain (UnlockRules): 4 Lake days open DEFEND CASTLE, 3 castle days open SURVIVAL; a locked one is
+		// Unlock chain (UnlockRules): 4 Lake days open CASTLE DEFENCE, 3 castle days open SURVIVAL; a locked one is
 		// greyed out (not tappable) with what is still needed written small near its bottom edge.
 		const bool bCastleOpen = GM && GM->IsCastleUnlocked();
 		const bool bSurvivalOpen = GM && GM->IsSurvivalUnlocked();
-		SplitRow(Top + Step, RowH, EMenuButton::SurvivalMaps, TEXT("SURVIVAL"), EMenuButton::CastleSurvival, TEXT("DEFEND CASTLE"), 1.5f, 1.1f,
+		SplitRow(Top + Step, RowH, EMenuButton::SurvivalMaps, TEXT("SURVIVAL"), EMenuButton::CastleSurvival, TEXT("CASTLE DEFENCE"), 1.5f, 1.1f,
 			bSurvivalOpen, bCastleOpen);
 		{
 			const float HintY = Top + Step + RowH * UIScale * 0.84f;
@@ -1060,9 +1075,20 @@ void AFPSHUD::DrawMenu()
 		SplitRow(Top + 2.f * Step, RowH, EMenuButton::TestMode, TEXT("TEST"), EMenuButton::Load, TEXT("LOAD"));
 		SplitRow(Top + 3.f * Step, RowH, EMenuButton::Info, TEXT("INFO"), EMenuButton::Settings, TEXT("SETTINGS"));
 		const float QuitY = Top + 4.f * Step;
-		AddButton(FBox2D(FVector2D(X0, QuitY), FVector2D(X0 + Size.X, QuitY + Size.Y)), TEXT("QUIT"), EMenuButton::Quit);
+		if (DayLock::IsStoreBuild())
+		{
+			SplitRow(QuitY, RowH, EMenuButton::Privacy, TEXT("PRIVACY"), EMenuButton::Quit, TEXT("QUIT"));
+		}
+		else
+		{
+			AddButton(FBox2D(FVector2D(X0, QuitY), FVector2D(X0 + Size.X, QuitY + Size.Y)), TEXT("QUIT"), EMenuButton::Quit);
+		}
 	}
 	DrawNotice(H * 0.92f);
+	if (DayLock::IsStoreBuild())
+	{
+		return; // only the buttons in the Google Play version
+	}
 	// How much space the game takes on the phone: red, twice the size of the newest-feature line (1.5),
 	// in the free space left of the buttons.
 	const FString Size = FBuildInfo::FormatSize(FBuildInfo::InstallSizeBytes());
@@ -1095,6 +1121,70 @@ void AFPSHUD::DrawMenu()
 		OutlinedText(L.What, FVector2D(CodesX, CodeY + LineH), CodeScale, FLinearColor::White, CodeOutline);
 		CodeY += LineH * 2.2f;
 	}
+}
+
+void AFPSHUD::DrawDayLocked()
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const float S = UIScale;
+	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	if (!GM)
+	{
+		return;
+	}
+	const DayLock::FState& Lock = GM->GetDayLock();
+	const int32 Day = Lock.NextLockedDay();
+	Text(FString::Printf(TEXT("DAY %d IS LOCKED"), Day), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(1.f, 0.85f, 0.35f));
+	Text(FString::Printf(TEXT("Well done, you beat day %d! Your game is saved: come back with LOAD."), Day - 1), FVector2D(W * 0.5f, H * 0.19f), 1.2f, White);
+	Text(FString::Printf(TEXT("Day %d opens for free in"), Day), FVector2D(W * 0.5f, H * 0.28f), 1.3f, White);
+	OutlinedText(DayLock::FormatLeft(Lock.TimeLeft(FDateTime::UtcNow())), FVector2D(W * 0.5f, H * 0.37f), 3.f, FLinearColor(1.f, 1.f, 1.f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
+	Text(TEXT("or play on right now:"), FVector2D(W * 0.5f, H * 0.46f), 1.3f, White);
+	const FVector2D Size(900.f * S, 130.f * S);
+	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.51f);
+	const FBox2D Buy(Pos, Pos + Size);
+	AddButton(Buy, FString::Printf(TEXT("UNLOCK ALL DAYS  -  %s"), *GM->GetFullGamePrice()), EMenuButton::BuyFullGame, 0, true);
+	NewGameRect = Buy;
+	Text(TEXT("Pay once: every Lake day opens for good, no more waiting."), FVector2D(W * 0.5f, H * 0.68f), 1.05f, White);
+	if (!GM->IsCastleUnlocked())
+	{
+		Text(TEXT("Beat day 4 to open CASTLE DEFENCE too."), FVector2D(W * 0.5f, H * 0.73f), 1.05f, White);
+	}
+	// SAVE under an own name next to BACK (the game was saved as "Day N" already); from the main menu only BACK.
+	const FVector2D RowPos(Pos.X, H * 0.78f);
+	const float Gap = 14.f * S, RowH = 96.f * S;
+	const float HalfW = (Size.X - Gap) * 0.5f;
+	const bool bSave = GM->CanSave();
+	if (bSave)
+	{
+		AddButton(FBox2D(RowPos, RowPos + FVector2D(HalfW, RowH)), TEXT("SAVE"), EMenuButton::Save);
+	}
+	const float BackX = bSave ? RowPos.X + HalfW + Gap : W * 0.5f - HalfW * 0.5f;
+	AddButton(FBox2D(FVector2D(BackX, RowPos.Y), FVector2D(BackX + HalfW, RowPos.Y + RowH)), TEXT("BACK"), EMenuButton::Back);
+	DrawNotice(H * 0.93f);
+}
+
+void AFPSHUD::DrawPrivacy()
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	Text(TEXT("PRIVACY"), FVector2D(W * 0.5f, H * 0.1f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
+	static const TCHAR* Lines[] = {
+		TEXT("Guns & Monsters does not collect, send or sell any personal data."),
+		TEXT("No ads, no accounts, no tracking."),
+		TEXT("Your saves, records and settings stay on this phone."),
+		TEXT("Music you add in SETTINGS is copied into the game's own folder on this phone."),
+		TEXT("MULTIPLAYER connects two phones directly over your Wi-Fi. Nothing goes to a server."),
+		TEXT("Payments are handled by Google Play. The game only learns if you own the full game."),
+		TEXT("Uninstall the game or clear its data to delete everything it stored."),
+	};
+	float Y = H * 0.23f;
+	for (const TCHAR* L : Lines)
+	{
+		Text(L, FVector2D(W * 0.5f, Y), 1.15f, White);
+		Y += H * 0.065f;
+	}
+	const FVector2D Size(620.f * UIScale, 96.f * UIScale);
+	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.78f);
+	AddButton(FBox2D(Pos, Pos + Size), TEXT("BACK"), EMenuButton::Back, 0, true);
 }
 
 void AFPSHUD::DrawSurvivalMaps()
@@ -1305,7 +1395,7 @@ void AFPSHUD::DrawShop()
 			AddButton(FBox2D(P, P + FVector2D(BuyW, BuyH)), Label, EMenuButton::ShopBuy, i, false, (bHave || bFree) && GM->GetEuros() >= Price, 1.05f);
 		}
 		// Extras row under the weapons: HEAL (every mode) on the left; on the right the SOLDIER (one day; he can
-		// turn on you; not in Test, Defend Castle or Survival 2) or, in Defend Castle, the CASTLE MAP.
+		// turn on you; not in Test, Castle Defence or Survival 2) or, in Castle Defence, the CASTLE MAP.
 		{
 			const float Y = H * 0.25f + PerColumn * Pitch;
 			const FLinearColor Grey(0.8f, 0.8f, 0.8f, 0.9f);
@@ -1346,7 +1436,7 @@ void AFPSHUD::DrawShop()
 	DrawNotice(H * 0.83f);
 	if ((GM->IsSurvival2() || GM->IsCastle()) && GM->GetMatchState() == ELakeMatchState::DayEnd && !GM->IsCastleVictory())
 	{
-		// Survival 2 between waves / Defend Castle between days: jump straight into the next wave from the shop, or open the wave menu.
+		// Survival 2 between waves / Castle Defence between days: jump straight into the next wave from the shop, or open the wave menu.
 		const float Gap = 20.f * S;
 		const float MenuW = 280.f * S, NextW = 540.f * S, BtnH = 96.f * S;
 		const float BX0 = W * 0.5f - (MenuW + Gap + NextW) * 0.5f;
@@ -1446,21 +1536,47 @@ void AFPSHUD::DrawLoad()
 	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
 	Text(TEXT("LOAD GAME"), FVector2D(W * 0.5f, H * 0.07f), 2.4f, FLinearColor(1.f, 0.85f, 0.35f));
 	const TArray<FLakeSaveEntry> Saves = GM ? GM->GetSaves() : TArray<FLakeSaveEntry>();
-	if (Saves.Num() == 0)
+	// Each map has its own saved games. In a game only those of its map are offered; the main menu, where no map is
+	// chosen yet, has a tab for each.
+	static const TCHAR* Tabs[] = { TEXT("LAKE"), TEXT("CASTLE DEFENCE"), TEXT("SURVIVAL") };
+	const bool bInGame = GM && GM->GetMatchState() != ELakeMatchState::Menu;
+	if (bInGame)
 	{
-		Text(TEXT("No saved games yet"), FVector2D(W * 0.5f, H * 0.4f), 1.4f, White);
+		LoadTab = int32(GM->GetSaveKind());
+		Text(Tabs[LoadTab], FVector2D(W * 0.5f, H * 0.16f), 1.6f, White);
 	}
-	float Y = H * 0.15f;
-	for (int32 i = 0; i < Saves.Num() && i < ULakeSaveGame::MaxEntries; ++i)
+	const float TabW = 480.f * S, TabGap = 20.f * S;
+	for (int32 t = 0; t < 3 && !bInGame; ++t)
 	{
-		const FVector2D P(W * 0.5f - 800.f * S, Y);
-		AddButton(FBox2D(P, P + FVector2D(1600.f * S, 96.f * S)), Saves[i].Describe(), EMenuButton::LoadEntry, i, i == 0, true, 1.15f);
-		Y += 108.f * S;
+		const FVector2D P(W * 0.5f - 1.5f * TabW - TabGap + t * (TabW + TabGap), H * 0.13f);
+		AddButton(FBox2D(P, P + FVector2D(TabW, 96.f * S)), Tabs[t], EMenuButton::LoadTab, t, LoadTab == t, true, 1.2f);
 	}
-	DrawNotice(H * 0.82f);
+	// Two columns of six, newest first.
+	constexpr int32 Rows = 6;
+	const float RowW = 860.f * S, ColGap = 20.f * S, Top = H * 0.13f + 120.f * S;
+	TArray<int32> Shown;
+	for (int32 i = 0; i < Saves.Num(); ++i)
+	{
+		if (int32(Saves[i].GetKind()) == LoadTab && Shown.Num() < ULakeSaveGame::MaxEntries)
+		{
+			Shown.Add(i);
+		}
+	}
+	const bool bTwoColumns = Shown.Num() > Rows;
+	for (int32 n = 0; n < Shown.Num(); ++n)
+	{
+		const float X = bTwoColumns ? W * 0.5f + (n < Rows ? -RowW - ColGap * 0.5f : ColGap * 0.5f) : W * 0.5f - RowW * 0.5f;
+		const FVector2D P(X, Top + (n % Rows) * 104.f * S);
+		AddButton(FBox2D(P, P + FVector2D(RowW, 96.f * S)), Saves[Shown[n]].Describe(), EMenuButton::LoadEntry, Shown[n], n == 0, true, 1.f);
+	}
+	if (Shown.Num() == 0)
+	{
+		Text(TEXT("No saved games here yet"), FVector2D(W * 0.5f, H * 0.45f), 1.4f, White);
+	}
+	DrawNotice(H * 0.85f);
 	const FVector2D Size(560.f * S, 96.f * S);
-	const FVector2D P(W * 0.5f - Size.X * 0.5f, H * 0.87f);
-	AddButton(FBox2D(P, P + Size), TEXT("BACK"), EMenuButton::Back, 0, Saves.Num() == 0);
+	const FVector2D P(W * 0.5f - Size.X * 0.5f, H * 0.89f);
+	AddButton(FBox2D(P, P + Size), TEXT("BACK"), EMenuButton::Back, 0, Shown.Num() == 0);
 	NewGameRect = FBox2D(P, P + Size);
 }
 
@@ -1555,7 +1671,7 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	if (GM->IsCastle())
 	{
-		// Defend Castle: every wave of the day with its flyers' health (and the giant / grab warnings in red).
+		// Castle Defence: every wave of the day with its flyers' health (and the giant / grab warnings in red).
 		const int32 Day = GM->GetCastleDay();
 		Text(FString::Printf(TEXT("DAY %d OF %d"), Day, CastleSurvivalRules::Days), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
 		Text(TEXT("Flying enemies coming over the mountains today:"), FVector2D(W * 0.5f, H * 0.16f), 1.15f, White);

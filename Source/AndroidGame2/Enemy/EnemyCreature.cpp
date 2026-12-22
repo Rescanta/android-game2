@@ -1943,7 +1943,7 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 	}
 	if (Out.bSlashHit)
 	{
-		// DEFEND CASTLE: a strong big-winged flyer grabs its victim instead of clawing (and carries it off the castle).
+		// CASTLE DEFENCE: a strong big-winged flyer grabs its victim instead of clawing (and carries it off the castle).
 		APawn* Victim = GetTarget();
 		if (!(Victim && HasClearReach(Victim) && TryGrab(Victim)))
 		{

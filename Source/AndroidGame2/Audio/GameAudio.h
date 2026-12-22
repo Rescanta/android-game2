@@ -27,7 +27,7 @@ namespace EnemySounds
 
 /**
  * One per world: plays the synthesised sounds (SoundSynth, Footsteps) through a small pool of voices, and
- * manages looping 16-bit-style background music (Lake / Defend Castle + Intense variants when <30% HP with
+ * manages looping 16-bit-style background music (Lake / Castle Defence + Intense variants when <30% HP with
  * remaining enemies) as well as optional user-added custom WAV music from Settings.
  */
 UCLASS()
@@ -52,7 +52,7 @@ public:
 	/** A giant's roar on first seeing the player: loud enough to carry across the whole map. */
 	void PlayRoar(const FVector& Where, float Volume = 1.6f);
 	void PlayExplosion(const FVector& Where, float RadiusCm);
-	/** DEFEND CASTLE, a giant breaking in: his blows on the gate, his roars behind it, the gate bursting. Heard loudly all
+	/** CASTLE DEFENCE, a giant breaking in: his blows on the gate, his roars behind it, the gate bursting. Heard loudly all
 	 *  over the castle. PrepareGateSounds makes them beforehand (they are only synthesised in that mode). */
 	void PrepareGateSounds();
 	void PlayGateSlam(const FVector& Where);
