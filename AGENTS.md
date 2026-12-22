@@ -264,7 +264,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Save / load / codes** (`Game/LakeSave.h`, one USaveGame slot "LakeSaves", newest 6): SAVE asks for a name (on-screen
   keyboard, real keyboard too) and keeps day, health, euros, kills, weapons + ammo + upgrades; LOAD restarts that
   day at the spawn. CODES (`Codes::Parse`, case/spaces ignored): invincibility10 (toggle, 10 min), skipTime5 / skipTime8 (the sun jumps on),
-  addHealth10<N> (+N health and max health for 10 min), moneyadd10000 (+10000 €), unlockEverything (every main-menu mode unlocked for good: saves the unlock-chain progress; the main menu has a CODES button next to QUIT for it), skipLevel<N> / skipDay<N> (whole N > 0; in Defend Castle it jumps days:
+  addHealth10<N> (+N health and max health for 10 min), moneyadd10000 (+10000 €), skipLevel<N> / skipDay<N> (whole N > 0; in Defend Castle it jumps days:
   level + N starts at once like NEXT DAY, `ALakeGameMode::GoToDay`).
 - **Soldier ally** (`Player/AllySoldier`, rules `Player/AllyRules.h` + tests): BOUGHT in the shop (30000 €,
   `AllyRules::HirePrice`) for the next level only (in the start shop: level 1); never comes on his own. Primitives:

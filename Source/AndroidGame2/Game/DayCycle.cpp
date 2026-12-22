@@ -56,10 +56,6 @@ Codes::FCode Codes::Parse(const FString& Typed)
 		C.Kind = EKind::SkipTime;
 		C.Value = (S.EndsWith(TEXT("5")) ? 5.f : 8.f) * 60.f;
 	}
-	else if (S == TEXT("unlockeverything"))
-	{
-		C.Kind = EKind::UnlockEverything;
-	}
 	else if (S == TEXT("moneyadd10000"))
 	{
 		C.Kind = EKind::AddMoney;

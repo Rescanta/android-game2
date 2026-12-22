@@ -80,7 +80,6 @@ namespace Codes
 		AddHealth,     // addHealth10<N>: N more health (and max health) for 10 minutes (Value = N)
 		AddMoney,      // moneyadd10000: 10000 more euros (Value = euros)
 		SkipDays,      // skipLevel<N> / skipDay<N>: N (whole number > 0) levels later, that level starts at once (Value = N)
-		UnlockEverything, // unlockEverything: every main-menu mode unlocked for good (UnlockRules), even from the main menu
 	};
 	struct FCode
 	{

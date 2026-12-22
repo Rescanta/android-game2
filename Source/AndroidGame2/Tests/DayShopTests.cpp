@@ -68,8 +68,7 @@ bool FCodesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("addHealth10abc is nothing"), Parse(TEXT("addHealth10abc")).Kind == EKind::Unknown);
 	TestTrue(TEXT("moneyadd10000 adds 10000 euros"), Parse(TEXT("moneyadd10000")).Kind == EKind::AddMoney && Parse(TEXT("moneyadd10000")).Value == 10000.f);
 	TestTrue(TEXT("Money Add 10000 (case, spaces)"), Parse(TEXT("Money Add 10000")).Kind == EKind::AddMoney);
-	TestTrue(TEXT("unlockEverything"), Parse(TEXT("unlockEverything")).Kind == EKind::UnlockEverything);
-	TestTrue(TEXT("Unlock Everything (case, spaces)"), Parse(TEXT("Unlock Everything")).Kind == EKind::UnlockEverything);
+	TestTrue(TEXT("unlockEverything is gone"), Parse(TEXT("unlockEverything")).Kind == EKind::Unknown);
 	TestTrue(TEXT("Rubbish is unknown"), Parse(TEXT("hello")).Kind == EKind::Unknown);
 	TestTrue(TEXT("skipTime6 doesn't exist"), Parse(TEXT("skipTime6")).Kind == EKind::Unknown);
 	TestTrue(TEXT("skipLevel3 skips 3 levels"), Parse(TEXT("skipLevel3")).Kind == EKind::SkipDays && Parse(TEXT("skipLevel3")).Value == 3.f);

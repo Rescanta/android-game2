@@ -1059,7 +1059,8 @@ void AFPSHUD::DrawMenu()
 		}
 		SplitRow(Top + 2.f * Step, RowH, EMenuButton::TestMode, TEXT("TEST"), EMenuButton::Load, TEXT("LOAD"));
 		SplitRow(Top + 3.f * Step, RowH, EMenuButton::Info, TEXT("INFO"), EMenuButton::Settings, TEXT("SETTINGS"));
-		SplitRow(Top + 4.f * Step, RowH, EMenuButton::Codes, TEXT("CODES"), EMenuButton::Quit, TEXT("QUIT"));
+		const float QuitY = Top + 4.f * Step;
+		AddButton(FBox2D(FVector2D(X0, QuitY), FVector2D(X0 + Size.X, QuitY + Size.Y)), TEXT("QUIT"), EMenuButton::Quit);
 	}
 	DrawNotice(H * 0.92f);
 	// How much space the game takes on the phone: red, twice the size of the newest-feature line (1.5),
@@ -1081,7 +1082,6 @@ void AFPSHUD::DrawMenu()
 		{ TEXT("addHealth10<N>"), TEXT("+N health for 10 min") },
 		{ TEXT("moneyadd10000"), TEXT("+10000 \u20AC") },
 		{ TEXT("skipDay<N>"), TEXT("jump N days ahead") },
-		{ TEXT("unlockEverything"), TEXT("open every game mode") },
 	};
 	const float CodesX = W - (W * 0.5f - 310.f * UIScale) * 0.5f;
 	const FLinearColor CodeOutline(0.85f, 0.05f, 0.03f, 0.9f);
