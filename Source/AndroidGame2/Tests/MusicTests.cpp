@@ -76,7 +76,7 @@ namespace
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMusicRulesTest, "AndroidGame2.Audio.MusicRules", MusicTestFlags)
 bool FMusicRulesTest::RunTest(const FString& Parameters)
 {
-	// 0. Main menu plays the dedicated upbeat Sega Menu track (unless custom music is set)
+	// 0. Main menu plays the dedicated upbeat 16-bit Menu track (unless custom music is set)
 	FMusicStateInput MenuIn;
 	MenuIn.Mode = EMusicMode::Lake;
 	MenuIn.bInMenu = true;
@@ -151,7 +151,7 @@ bool FMusicRulesTest::RunTest(const FString& Parameters)
 	In.PlayerHealth = 240.f;
 	TestTrue(TEXT("Custom overrides Castle normal"), MusicRules::SelectTrack(In) == EMusicTrack::Custom);
 
-	// Removing custom music immediately restores Sega Castle intense when <30% HP
+	// Removing custom music immediately restores built-in Castle intense when <30% HP
 	In.bHasCustomMusic = false;
 	In.PlayerHealth = 40.f;
 	TestTrue(TEXT("Removing custom restores Castle intense"), MusicRules::SelectTrack(In) == EMusicTrack::CastleIntense);
@@ -163,7 +163,7 @@ bool FMusicRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Castle asset path set"), FCString::Strlen(MusicRules::AssetPath(EMusicTrack::Castle)) > 0);
 	TestTrue(TEXT("Castle intense asset path set"), FCString::Strlen(MusicRules::AssetPath(EMusicTrack::CastleIntense)) > 0);
 	TestEqual(TEXT("Strips directory"), MusicRules::FormatDisplayName(TEXT("/storage/emulated/0/Music/my_song.mp3"), 24), FString(TEXT("my_song.mp3")));
-	TestEqual(TEXT("Truncates long filename"), MusicRules::FormatDisplayName(TEXT("a_very_long_sega_remix_track_name.mp3"), 16), FString(TEXT("a_very_long_s...")));
+	TestEqual(TEXT("Truncates long filename"), MusicRules::FormatDisplayName(TEXT("a_very_long_retro_remix_track_name.mp3"), 16), FString(TEXT("a_very_long_r...")));
 	TestEqual(TEXT("Empty fallback"), MusicRules::FormatDisplayName(TEXT("   ")), FString(TEXT("Custom Music")));
 	return true;
 }
@@ -224,8 +224,8 @@ bool FCustomMusicSettingsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSegaMusicAssetsTest, "AndroidGame2.Audio.SegaAssets", MusicTestFlags)
-bool FSegaMusicAssetsTest::RunTest(const FString& Parameters)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBuiltInMusicAssetsTest, "AndroidGame2.Audio.BuiltInAssets", MusicTestFlags)
+bool FBuiltInMusicAssetsTest::RunTest(const FString& Parameters)
 {
 	const EMusicTrack Tracks[] = {
 		EMusicTrack::Menu,

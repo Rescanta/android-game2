@@ -27,7 +27,7 @@ namespace EnemySounds
 
 /**
  * One per world: plays the synthesised sounds (SoundSynth, Footsteps) through a small pool of voices, and
- * manages looping Sega-style background music (Lake / Defend Castle + Intense variants when <30% HP with
+ * manages looping 16-bit-style background music (Lake / Defend Castle + Intense variants when <30% HP with
  * remaining enemies) as well as optional user-added custom WAV music from Settings.
  */
 UCLASS()
@@ -75,7 +75,7 @@ public:
 	void ApplyMusicVolume();
 	/** Re-evaluate active music track immediately (e.g. after adding or removing custom music). */
 	void RefreshMusic();
-	/** Stops and closes any active custom music file handle, deletes the file, and switches back to Sega music. */
+	/** Stops and closes any active custom music file handle, deletes the file, and switches back to built-in music. */
 	void RemoveCustomMusic();
 	/** Currently active music track (for diagnostics & tests). */
 	EMusicTrack GetActiveMusicTrack() const { return ActiveTrack; }

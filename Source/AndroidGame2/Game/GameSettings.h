@@ -39,7 +39,7 @@ struct ANDROIDGAME2_API FGameSettings
 	EGrassQuality Grass = EGrassQuality::High;
 	EGraphicsQuality Enemies = EGraphicsQuality::Highest;
 	EGraphicsQuality Trees = EGraphicsQuality::Highest;
-	/** User-added custom music WAV path (replaces built-in Sega music when non-empty). */
+	/** User-added custom music WAV path (replaces built-in music when non-empty). */
 	FString CustomMusicPath;
 	/** Friendly display filename of the user-added track (shown in Settings). */
 	FString CustomMusicName;

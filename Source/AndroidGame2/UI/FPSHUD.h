@@ -20,7 +20,7 @@ enum class EMenuButton : uint8
 	SoundToggle,  // settings: sounds on/off
 	MusicToggle,  // settings: music on/off
 	AddCustomMusic,    // settings: pick custom music file to replace built-in music
-	RemoveCustomMusic, // settings: click X to remove custom music and restore Sega music
+	RemoveCustomMusic, // settings: click X to remove custom music and restore built-in music
 	AutoFireToggle, // settings: auto fire on the aim / only with the FIRE button
 	GrassQuality, // settings: Index = EGrassQuality (High / Medium / Low / Off)
 	EnemyQuality, // settings: Index = EGraphicsQuality (Low / Medium / Highest)

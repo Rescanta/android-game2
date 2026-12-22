@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """
-Procedural Sega Genesis / Mega Drive (YM2612 FM + SN76489 PSG + DAC drums)
+Procedural 16-bit console (YM2612 FM + SN76489 PSG + DAC drums)
 instrumental music generator for AndroidGame2.
 
 No singing or lyrics. Produces 8 distinct, seamlessly looping 32 kHz mono 16-bit PCM WAV files:
-  - S_Sega_Menu.wav           (Main Menu: classic upbeat 128 BPM D-major Sega adventure)
-  - S_Sega_Lake.wav           (Lake Map: fast 150 BPM A-minor action combat soundtrack)
-  - S_Sega_Lake_Intense.wav   (Lake Map Intense <30% HP: blistering 174 BPM hyper-action chase)
-  - S_Sega_Castle.wav         (Defend Castle: serious 112 BPM D-minor gothic war-march — organ, dark strings, timpani, bells)
-  - S_Sega_Castle_Intense.wav (Defend Castle Intense <30% HP: urgent 156 BPM dark gothic siege crisis)
-  - S_Sega_Fog.wav            (FOG survival map: creeping 96 BPM C-minor suspense — heartbeat, cold pads, lost bells)
-  - S_Sega_Nothingness.wav    (NOTHINGNESS, the plain grey square: sparse hypnotic 108 BPM E-Dorian pulse in empty space)
-  - S_Sega_Ruins.wav          (RUINS arena: heavy 138 BPM E-Phrygian pit-fight — toms, power chords, grim lead)
+  - S_Music_Menu.wav           (Main Menu: classic upbeat 128 BPM D-major 16-bit adventure)
+  - S_Music_Lake.wav           (Lake Map: fast 150 BPM A-minor action combat soundtrack)
+  - S_Music_Lake_Intense.wav   (Lake Map Intense <30% HP: blistering 174 BPM hyper-action chase)
+  - S_Music_Castle.wav         (Defend Castle: serious 112 BPM D-minor gothic war-march — organ, dark strings, timpani, bells)
+  - S_Music_Castle_Intense.wav (Defend Castle Intense <30% HP: urgent 156 BPM dark gothic siege crisis)
+  - S_Music_Fog.wav            (FOG survival map: creeping 96 BPM C-minor suspense — heartbeat, cold pads, lost bells)
+  - S_Music_Nothingness.wav    (NOTHINGNESS, the plain grey square: sparse hypnotic 108 BPM E-Dorian pulse in empty space)
+  - S_Music_Ruins.wav          (RUINS arena: heavy 138 BPM E-Phrygian pit-fight — toms, power chords, grim lead)
 
-Usage: gen_sega_music.py [out_dir] [track names without .wav ...]   (no names = all of them)
+Usage: gen_music.py [out_dir] [track names without .wav ...]   (no names = all of them)
 
 All tails wrap around the exact loop length so every track loops cleanly with zero clicks.
 Deterministic output (fixed RNG seeds).
@@ -79,7 +79,7 @@ def adsr_env(n: int, dur_samples: int, a: float, d: float, s: float, r: float) -
 
 
 def quantize_dac(sig: np.ndarray, hold: int = 3, bits: int = 8) -> np.ndarray:
-	"""Authentic Sega Mega Drive DAC grit."""
+	"""Authentic 16-bit DAC grit."""
 	if hold > 1:
 		dec = sig[::hold]
 		sig = np.repeat(dec, hold)[:len(sig)]
@@ -92,7 +92,7 @@ def quantize_dac(sig: np.ndarray, hold: int = 3, bits: int = 8) -> np.ndarray:
 # ---------------------------------------------------------------------------
 
 def fm_slap_bass(freq: float, dur_s: float, vel: float = 1.0, bright: float = 1.0) -> np.ndarray:
-	"""Iconic upbeat Sega Genesis metallic slap bass (Main Menu)."""
+	"""Iconic upbeat 16-bit metallic slap bass (Main Menu)."""
 	rel = 0.055
 	n = int((dur_s + rel) * SR)
 	t = np.arange(n, dtype=np.float64) / SR
@@ -126,7 +126,7 @@ def fm_action_bass(freq: float, dur_s: float, vel: float = 1.0, grit: float = 1.
 
 
 def fm_brass_lead(freq: float, dur_s: float, vel: float = 1.0, vib_depth: float = 0.007) -> np.ndarray:
-	"""Bright 16-bit Sega FM brass / synth lead (Main Menu)."""
+	"""Bright 16-bit 16-bit FM brass / synth lead (Main Menu)."""
 	rel = 0.09
 	n = int((dur_s + rel) * SR)
 	t = np.arange(n, dtype=np.float64) / SR
@@ -145,7 +145,7 @@ def fm_brass_lead(freq: float, dur_s: float, vel: float = 1.0, vib_depth: float 
 
 
 def fm_action_lead(freq: float, dur_s: float, vel: float = 1.0, overdrive: float = 1.5) -> np.ndarray:
-	"""Razor-sharp Sega FM synth-guitar / action lead (Gunstar Heroes / Thunder Force IV)."""
+	"""Razor-sharp 16-bit FM synth-guitar / action lead."""
 	rel = 0.06
 	n = int((dur_s + rel) * SR)
 	t = np.arange(n, dtype=np.float64) / SR
@@ -271,7 +271,7 @@ def fm_tubular_bell(freq: float, dur_s: float, vel: float = 1.0) -> np.ndarray:
 
 
 def fm_organ_chord(notes, dur_s: float, vel: float = 1.0) -> np.ndarray:
-	"""Warm Sega synth brass / e-piano poly chord (Main Menu)."""
+	"""Warm 16-bit synth brass / e-piano poly chord (Main Menu)."""
 	rel = 0.12
 	n = int((dur_s + rel) * SR)
 	t = np.arange(n, dtype=np.float64) / SR
@@ -306,11 +306,11 @@ def psg_square(freq: float, dur_s: float, vel: float = 1.0, duty: float = 0.25) 
 
 
 # ---------------------------------------------------------------------------
-# Percussion Kits: Standard Sega Action Kit vs Serious War/Castle Timpani Kit
+# Percussion Kits: Standard 16-bit Action Kit vs Serious War/Castle Timpani Kit
 # ---------------------------------------------------------------------------
 
 def make_drum_kit(rng: np.random.Generator, heavy: bool = False):
-	"""Punchy Sega DAC + PSG drum kit (Main Menu & Lake Action)."""
+	"""Punchy 16-bit DAC + PSG drum kit (Main Menu & Lake Action)."""
 	n_k = int(0.18 * SR)
 	t = np.arange(n_k, dtype=np.float64) / SR
 	f_k = (50.0 if heavy else 58.0) + (195.0 if heavy else 175.0) * np.exp(-t / 0.020)
@@ -430,7 +430,7 @@ def write_wav(path: str, samples: np.ndarray) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Track 1: Main Menu Music (kept from original upbeat 128 BPM D-major Sega theme!)
+# Track 1: Main Menu Music (kept from original upbeat 128 BPM D-major 16-bit theme!)
 # ---------------------------------------------------------------------------
 
 def compose_menu_theme() -> np.ndarray:
@@ -541,7 +541,7 @@ def compose_menu_theme() -> np.ndarray:
 
 
 # ---------------------------------------------------------------------------
-# Track 2: Lake Map — Fast Action Sega Soundtrack (150 BPM, A Minor — Gunstar / Contra / Shinobi!)
+# Track 2: Lake Map — Fast Action 16-bit Soundtrack (150 BPM, A Minor)
 # ---------------------------------------------------------------------------
 
 def compose_lake_action() -> np.ndarray:
@@ -580,7 +580,7 @@ def compose_lake_action() -> np.ndarray:
 
 	# 2. Punchy FM Synth-Guitar Action Lead (A minor: A=69 B=71 C=72 D=74 E=76 F=77 G=79 G#=80 A5=81 B5=83 C6=84)
 	mel = [
-		# A (0-7): Snappy staccato Sega action hook
+		# A (0-7): Snappy staccato built-in action hook
 		(0, 81, 2, 1.0), (2, 81, 1, 0.9), (4, 84, 2, 1.0), (6, 83, 2, 0.95), (8, 81, 2, 1.0), (10, 79, 2, 0.95), (12, 76, 4, 1.0),
 		(16, 76, 2, 0.95), (18, 79, 2, 1.0), (20, 81, 3, 1.0), (23, 83, 1, 0.95), (24, 84, 4, 1.0), (28, 81, 4, 0.95),
 		(32, 79, 2, 1.0), (34, 79, 1, 0.9), (36, 83, 2, 1.0), (38, 81, 2, 0.95), (40, 79, 4, 1.0), (44, 74, 4, 0.95),
@@ -634,7 +634,7 @@ def compose_lake_action() -> np.ndarray:
 			arp_events.append((s + st, seq[(st // 2) % 4], 1.0, 0.60 if st % 4 == 0 else 0.44))
 	render_melody(buf, arp_events, step_samples, lambda f, d, v: psg_square(f, d, v, duty=0.5), gain=0.13)
 
-	# 4. Fast Action Sega Drums (driving kick + punchy snare + crisp 8th/16th hats + fills)
+	# 4. Fast Action 16-bit Drums (driving kick + punchy snare + crisp 8th/16th hats + fills)
 	for b in range(bars):
 		s = b * 16
 		if b % 8 == 0:
@@ -1261,19 +1261,19 @@ def main() -> int:
 	)
 	os.makedirs(out_dir, exist_ok=True)
 	tracks = [
-		("S_Sega_Menu.wav", compose_menu_theme),
-		("S_Sega_Lake.wav", compose_lake_action),
-		("S_Sega_Lake_Intense.wav", compose_lake_intense),
-		("S_Sega_Castle.wav", compose_castle_serious),
-		("S_Sega_Castle_Intense.wav", compose_castle_intense),
-		("S_Sega_Fog.wav", compose_fog),
-		("S_Sega_Nothingness.wav", compose_nothingness),
-		("S_Sega_Ruins.wav", compose_ruins),
+		("S_Music_Menu.wav", compose_menu_theme),
+		("S_Music_Lake.wav", compose_lake_action),
+		("S_Music_Lake_Intense.wav", compose_lake_intense),
+		("S_Music_Castle.wav", compose_castle_serious),
+		("S_Music_Castle_Intense.wav", compose_castle_intense),
+		("S_Music_Fog.wav", compose_fog),
+		("S_Music_Nothingness.wav", compose_nothingness),
+		("S_Music_Ruins.wav", compose_ruins),
 	]
 	only = sys.argv[2:]
 	unknown = set(only) - {name[:-4] for name, _ in tracks}
 	if unknown:
-		print(f"[gen_sega_music] unknown track(s): {', '.join(sorted(unknown))}")
+		print(f"[gen_music] unknown track(s): {', '.join(sorted(unknown))}")
 		return 1
 	if only:
 		tracks = [t for t in tracks if t[0][:-4] in only]
@@ -1285,7 +1285,7 @@ def main() -> int:
 		peak = int(np.max(np.abs(pcm)))
 		rms = float(np.sqrt(np.mean(pcm.astype(np.float64) ** 2))) / 32768.0
 		seam = abs(int(pcm[0]) - int(pcm[-1]))
-		print(f"[gen_sega_music] {name}: {dur:.2f}s, peak={peak}, rms={rms:.3f}, seam_delta={seam}")
+		print(f"[gen_music] {name}: {dur:.2f}s, peak={peak}, rms={rms:.3f}, seam_delta={seam}")
 	return 0
 
 

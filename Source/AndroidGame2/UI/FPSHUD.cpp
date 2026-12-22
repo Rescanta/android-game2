@@ -1833,7 +1833,7 @@ void AFPSHUD::DrawSettings()
 			const FString Label = MusicRules::FormatDisplayName(S.CustomMusicName, 24);
 			Text(Label, FVector2D(ChipRect.Min.X + 20.f * UIScale, Y - 18.f * UIScale), 1.25f, FLinearColor(0.98f, 0.88f, 0.45f, 1.f), false);
 
-			// Bold red X button to remove custom music and restore Sega music.
+			// Bold red X button to remove custom music and restore built-in music.
 			FCanvasTileItem XBg(RemoveRect.Min, RemoveRect.GetSize(), FLinearColor(0.72f, 0.16f, 0.14f, 0.94f));
 			XBg.BlendMode = SE_BLEND_Translucent;
 			Canvas->DrawItem(XBg);
@@ -1847,7 +1847,7 @@ void AFPSHUD::DrawSettings()
 		}
 		else
 		{
-			Text(TEXT("Default Sega music (tap ADD MUSIC to use your own)"),
+			Text(TEXT("Built-in music (tap ADD MUSIC to use your own)"),
 				FVector2D(InfoX, Y - 18.f * UIScale), 1.15f, FLinearColor(0.82f, 0.82f, 0.82f, 1.f), false);
 		}
 	}

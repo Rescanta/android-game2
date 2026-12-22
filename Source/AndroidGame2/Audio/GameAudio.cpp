@@ -439,7 +439,7 @@ void AGameAudio::UpdateMusic(float DeltaSeconds)
 		SwitchToTrack(Desired, Settings.CustomMusicPath);
 		if (Desired == EMusicTrack::Custom && bCustomLoadFailed)
 		{
-			// Custom WAV was missing/invalid: fall back gracefully to the appropriate Sega track.
+			// Custom WAV was missing/invalid: fall back gracefully to the appropriate built-in track.
 			State.bHasCustomMusic = false;
 			Desired = MusicRules::SelectTrack(State);
 			if (Desired != ActiveTrack)

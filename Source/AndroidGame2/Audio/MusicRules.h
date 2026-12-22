@@ -71,7 +71,7 @@ struct ANDROIDGAME2_API FWavInfo
  *
  * Rules:
  *  - Custom music (if added in Settings) replaces all built-in musics on repeat.
- *  - Otherwise, Lake map plays Sega Lake music, Defend Castle plays Sega Castle music,
+ *  - Otherwise, Lake map plays built-in Lake music, Defend Castle plays built-in Castle music,
  *    and FOG, RUINS and NOTHINGNESS each play their own track (no intense version).
  *  - In Lake and Defend Castle modes, while playing & alive, if player HP < 30% of max HP
  *    AND there are remaining enemies in the level, the intense version plays instead.

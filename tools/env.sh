@@ -14,7 +14,7 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MAIN_DIR="$(cd "$(dirname "$(git -C "$PROJECT_DIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || echo "$PROJECT_DIR/.git")")" && pwd)"
 PROJECT_NAME=AndroidGame2
 UPROJECT="$PROJECT_DIR/$PROJECT_NAME.uproject"
-PACKAGE=com.tom.androidgame2
+PACKAGE=com.simpleGames99.gunsandmonsters
 UBT_BUILD="$UE_ROOT/Engine/Build/BatchFiles/Linux/Build.sh"
 RUNUAT="$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh"
 EDITOR_CMD="$UE_ROOT/Engine/Binaries/Linux/UnrealEditor-Cmd"
