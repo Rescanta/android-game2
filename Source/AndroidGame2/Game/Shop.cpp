@@ -145,8 +145,12 @@ Shop::EResult Shop::BuyMagazine(FArsenal& Arsenal, int32 Slot, int32& Money)
 	return EResult::Ok;
 }
 
-Shop::EResult Shop::BuyHeal(float& Health, float MaxHealth, int32& Money)
+Shop::EResult Shop::BuyHeal(float& Health, float MaxHealth, int32& Money, bool& bUsed)
 {
+	if (bUsed)
+	{
+		return EResult::AlreadyUsed;
+	}
 	const float Amount = HealAmount(Health, MaxHealth);
 	if (Amount <= 0.f)
 	{
@@ -158,6 +162,7 @@ Shop::EResult Shop::BuyHeal(float& Health, float MaxHealth, int32& Money)
 	}
 	Money -= HealPrice;
 	Health += Amount;
+	bUsed = true;
 	return EResult::Ok;
 }
 
@@ -172,6 +177,7 @@ const TCHAR* Shop::ResultText(EResult Result)
 	case EResult::NoFreeSlot: return TEXT("No free slot: sell a weapon first");
 	case EResult::LastWeapon: return TEXT("Can't sell your last weapon");
 	case EResult::AlreadyOwned: return TEXT("You already have one (max 1)");
+	case EResult::AlreadyUsed: return TEXT("Only one heal per shop");
 	default: return TEXT("");
 	}
 }
