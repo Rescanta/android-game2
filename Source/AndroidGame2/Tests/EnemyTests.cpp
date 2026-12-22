@@ -584,3 +584,79 @@ bool FCreatureRelaxedArmsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Forward arm swing stays tucked beside the body"), SwingR.X > 0.5f && FMath::Abs(SwingR.Y) < 0.22f);
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWeaponGripTest, "AndroidGame2.Enemy.WeaponGrip", EnemyTestsLocal::Flags)
+bool FWeaponGripTest::RunTest(const FString& Parameters)
+{
+	// Synthetic hand: wrist at origin, palm along +Y (20 cm to Middle1), fingers curving toward +Z (palm out), thumb at +X.
+	const FVector Wrist(0.f, 0.f, 0.f);
+	const FVector M1(0.f, 20.f, 0.f);
+	const FVector M2(0.f, 25.f, 1.f);
+	const FVector M3(0.f, 29.f, 4.f);
+	const FVector Thumb(6.f, 10.f, 3.f);
+
+	const FVector PalmOut = WeaponGripRules::PalmOutCS(Wrist, M1, M2, M3, Thumb);
+	TestTrue(TEXT("PalmOut points out of the inner palm (+Z)"), PalmOut.Z > 0.95f && FMath::Abs(PalmOut.Y) < 0.05f);
+
+	const FVector CurlAxis = WeaponGripRules::FingerCurlAxisCS(Wrist, M1, M2, M3, Thumb);
+	const FVector Curled = FQuat(CurlAxis, FMath::DegreesToRadians(90.f)).RotateVector(FVector(0.f, 1.f, 0.f));
+	TestTrue(TEXT("FingerCurlAxis curls fingers from Along (+Y) toward PalmOut (+Z)"), Curled.Z > 0.95f);
+
+	for (const EEnemyKind K : { EEnemyKind::Spear, EEnemyKind::Archer, EEnemyKind::Giant })
+	{
+		const WeaponGripRules::FHandGrip Spec = WeaponGripRules::ForKind(K);
+		const FVector Grip = WeaponGripRules::GripPointCS(Wrist, M1, M2, M3, Thumb, Spec);
+		TestTrue(FString::Printf(TEXT("Kind %d grip sits near the knuckles, not inside the wrist/palm midpoint"), int32(K)), Grip.Y > 18.f && Grip.Y < 26.f);
+		TestTrue(FString::Printf(TEXT("Kind %d grip sits outside the inner palm surface (+Z)"), int32(K)), Grip.Z > 4.f && Grip.Z < 12.f);
+		TestTrue(FString::Printf(TEXT("Kind %d curls fingers around the weapon"), int32(K)), Spec.FingerCurlDeg >= 40.f && Spec.FingerCurlDeg <= 75.f);
+	}
+
+	// Real Meshy models: verify every weapon-holding enemy places its weapon pivot past the old palm midpoint.
+	EnemyTestsLocal::FEnemyTestWorld W;
+	for (const EEnemyKind K : { EEnemyKind::Spear, EEnemyKind::Archer, EEnemyKind::Giant })
+	{
+		AEnemyCreature* C = W.World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform::Identity);
+		TestNotNull(TEXT("Creature spawned"), C);
+		if (!C)
+		{
+			continue;
+		}
+		C->SetKind(K, 6.f);
+		C->FinishSpawning(FTransform::Identity);
+		if (!C->HasActorBegunPlay())
+		{
+			C->DispatchBeginPlay();
+		}
+		USceneComponent* Pivot = C->GetHeldWeaponPivot();
+		TestNotNull(FString::Printf(TEXT("Kind %d has a held weapon pivot"), int32(K)), Pivot);
+		if (Pivot && C->UsesModel())
+		{
+			const USkeletalMesh* Mesh = C->GetModel()->GetSkeletalMeshAsset();
+			const FReferenceSkeleton& Ref = Mesh->GetRefSkeleton();
+			const FName Bone = Pivot->GetAttachSocketName();
+			const FString Side = Bone.ToString().StartsWith(TEXT("Left")) ? TEXT("Left") : TEXT("Right");
+			const int32 HandIdx = Ref.FindBoneIndex(Bone);
+			const int32 M1Idx = Ref.FindBoneIndex(*(Side + TEXT("HandMiddle1")));
+			TestTrue(FString::Printf(TEXT("Kind %d attached to hand bone"), int32(K)), HandIdx != INDEX_NONE && M1Idx != INDEX_NONE);
+			if (HandIdx != INDEX_NONE && M1Idx != INDEX_NONE)
+			{
+				auto BindT = [&](int32 Idx)
+				{
+					FTransform T = FTransform::Identity;
+					for (int32 i = Idx; i != INDEX_NONE; i = Ref.GetParentIndex(i))
+					{
+						T = T * Ref.GetRefBonePose()[i];
+					}
+					return T;
+				};
+				const FTransform HandCS = BindT(HandIdx);
+				const FVector M1Local = HandCS.InverseTransformPosition(BindT(M1Idx).GetLocation());
+				const float PalmLen = M1Local.Size();
+				const FVector Rel = Pivot->GetRelativeLocation();
+				TestTrue(FString::Printf(TEXT("Kind %d pivot is further from wrist than old 0.5x palm midpoint (%.2f vs %.2f)"), int32(K), Rel.Size(), PalmLen * 0.5f),
+					Rel.Size() > PalmLen * 0.85f && Rel.Size() < PalmLen * 1.6f);
+			}
+		}
+	}
+	return true;
+}

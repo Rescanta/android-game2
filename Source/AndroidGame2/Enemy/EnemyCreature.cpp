@@ -699,8 +699,7 @@ bool AEnemyCreature::BuildModelBody()
 	{
 		USceneComponent* C = NewObject<USceneComponent>(this);
 		C->SetupAttachment(Model, Bone);
-		// In the fist, not at the wrist: halfway from the hand bone to the middle finger's knuckle (bind pose,
-		// in the hand bone's own space, so it follows the hand).
+		// In the curled-finger grip pocket, not inside the wrist / palm bones (WeaponGripRules).
 		const FString Side = FString(Bone).StartsWith(TEXT("Left")) ? TEXT("Left") : TEXT("Right");
 		const FString Knuckle = Side + TEXT("HandMiddle1");
 		if (Ref.FindBoneIndex(*Knuckle) != INDEX_NONE)
@@ -710,8 +709,22 @@ bool AEnemyCreature::BuildModelBody()
 			{
 				HandCS = HandCS * Ref.GetRefBonePose()[i];
 			}
-			const FVector Fist = (HandCS.GetLocation() + BindPos(*Knuckle)) * 0.5f;
-			C->SetRelativeLocation(HandCS.InverseTransformPosition(Fist));
+			const FVector Wrist = HandCS.GetLocation();
+			const FVector M1 = BindPos(*Knuckle);
+			const FString M2Name = Side + TEXT("HandMiddle2");
+			const FString M3Name = Side + TEXT("HandMiddle3");
+			const FString ThumbName = Side + TEXT("HandThumb2");
+			const FVector M2 = Ref.FindBoneIndex(*M2Name) != INDEX_NONE ? BindPos(*M2Name) : M1;
+			const FVector M3 = Ref.FindBoneIndex(*M3Name) != INDEX_NONE ? BindPos(*M3Name) : M2;
+			const FVector Thumb = Ref.FindBoneIndex(*ThumbName) != INDEX_NONE ? BindPos(*ThumbName) : Wrist;
+			const FVector GripCS = WeaponGripRules::GripPointCS(Wrist, M1, M2, M3, Thumb, WeaponGripRules::ForKind(Kind));
+			C->SetRelativeLocation(HandCS.InverseTransformPosition(GripCS));
+			const FVector CurlCS = WeaponGripRules::FingerCurlAxisCS(Wrist, M1, M2, M3, Thumb);
+			if (!CurlCS.IsNearlyZero())
+			{
+				WeaponCurlAxisActor = FRotator(0.f, Yaw, 0.f).Quaternion().RotateVector(CurlCS);
+				WeaponHandSide = Side;
+			}
 		}
 		C->SetUsingAbsoluteRotation(true);
 		C->SetUsingAbsoluteScale(true); // the skeleton carries the FBX unit scale; gear keeps its own size
@@ -785,6 +798,24 @@ void AEnemyCreature::PoseModel(const FPose& P, float DeltaSeconds)
 	ModelAnim->SetRotation(TEXT("LeftForeArm"), FRotator(P.ElL, 0, 0), true);
 	ModelAnim->SetRotation(TEXT("RightArm"), CreatureAnimRules::UpperArmRotation(P.ShR, 1.f, ArmTuck), true);
 	ModelAnim->SetRotation(TEXT("RightForeArm"), FRotator(P.ElR, 0, 0), true);
+	// Curl the weapon hand's fingers around the handle whenever a weapon is in hand (overlay clips like
+	// A_Titan_Attack / A_Grimwing_Shoot supply their own fist curl and blend cleanly on top).
+	const bool bHoldingWeapon = !WeaponHandSide.IsEmpty() && !WeaponCurlAxisActor.IsNearlyZero()
+		&& (Kind != EEnemyKind::Spear || (HandSpear && HandSpear->IsVisible()));
+	if (bHoldingWeapon)
+	{
+		const float CurlDeg = WeaponGripRules::ForKind(Kind).FingerCurlDeg;
+		static const TCHAR* const Fingers[] = { TEXT("Index"), TEXT("Middle"), TEXT("Ring"), TEXT("Pinky") };
+		static const float JointFactor[3] = { 1.0f, 1.15f, 0.85f };
+		for (const TCHAR* Finger : Fingers)
+		{
+			for (int32 J = 0; J < 3; ++J)
+			{
+				const FName Bone(*FString::Printf(TEXT("%sHand%s%d"), *WeaponHandSide, Finger, J + 1));
+				ModelAnim->SetRotation(Bone, FQuat(WeaponCurlAxisActor, FMath::DegreesToRadians(CurlDeg * JointFactor[J])), true);
+			}
+		}
+	}
 	if (!P.bLegsFromClip)
 	{
 		ModelAnim->SetRotation(TEXT("LeftUpLeg"), FRotator(P.HipL, 0, 0), true);
