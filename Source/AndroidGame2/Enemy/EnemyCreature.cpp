@@ -265,6 +265,7 @@ void AEnemyCreature::MakeCastleBossBrute()
 	bCastleBossBrute = true;
 	bMeleeOnly = true;
 	Brain.bHasThrowSpear = false;
+	Brain.StabRange = 320.f; // scaled for 2.9x capsule radius + height difference
 	BodyScale = B::Scale;
 	MaxHealth = Health = B::Health;
 	SpeedFactor = 1.f;
@@ -1272,8 +1273,8 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 		Animate(DeltaSeconds);
 		return;
 	}
-	// Flyers go straight over the lake; giants of 7 m+ wade straight through it; the rest walk round.
-	const bool bStraight = Kind == EEnemyKind::Flyer || (Kind == EEnemyKind::Giant && SpawnRules::GiantWadesLake(GiantMetres));
+	// Flyers go straight over the lake; giants of 7 m+ wade straight through it; castle boss walks straight; the rest walk round.
+	const bool bStraight = Kind == EEnemyKind::Flyer || bCastleBossBrute || (Kind == EEnemyKind::Giant && SpawnRules::GiantWadesLake(GiantMetres));
 	UpdateSense(DeltaSeconds, 75.f * BodyScale, bStraight);
 	if (Kind == EEnemyKind::Giant && GiantRoar.Tick(DeltaSeconds, bLineOfSight, Health / FMath::Max(MaxHealth, 1.f), FMath::FRand()))
 	{

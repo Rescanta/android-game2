@@ -7,6 +7,7 @@
 #include "Engine/DamageEvents.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/WorldSettings.h"
 #include "Ally/AllyFighter.h"
 #include "Ally/AllyGunner.h"
@@ -347,6 +348,33 @@ bool FCastleGameplayTest::RunTest(const FString& Parameters)
 	Big->TakeDamage(9999.f, FDamageEvent(), Player ? Player->GetController() : nullptr, Player);
 	TestTrue(TEXT("Big flyer died to player"), Big->IsDead());
 	TestTrue(TEXT("Player kill counts as player kill"), Big->WasKilledByPlayer());
+
+	// Day 9 Boss Brute spawns cleanly on top of the North Sky-Terrace (not embedded in the terrace slab) and can move.
+	{
+		namespace B = CastleSurvivalRules::BossBrute;
+		const FVector2D XY = B::SpawnXYMetres();
+		const FVector Origin = Castle->GetActorLocation();
+		const float FloorZ = Origin.Z + B::SpawnFloorZMetres() * 100.f;
+		const FVector At(Origin.X + XY.X * 100.f, Origin.Y + XY.Y * 100.f, FloorZ + 90.f * B::Scale + 20.f);
+		const FCollisionShape Cap = FCollisionShape::MakeCapsule(36.f * B::Scale, 90.f * B::Scale);
+		const bool bBlockedAtSpawn = Test.World->OverlapBlockingTestByChannel(At, FQuat::Identity, ECC_Pawn, Cap);
+		TestFalse(TEXT("Boss Brute spawn is clear of solid terrace/wall geometry"), bBlockedAtSpawn);
+
+		AEnemyCreature* Boss = Test.World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(FRotator(0.f, 180.f, 0.f), At));
+		Boss->MakeCastleBossBrute();
+		Boss->FinishSpawning(FTransform(FRotator(0.f, 180.f, 0.f), At));
+		const FVector StartLoc = Boss->GetActorLocation();
+		for (int32 i = 0; i < 90; ++i)
+		{
+			++GFrameCounter;
+			Test.World->Tick(LEVELTICK_All, 1.f / 60.f);
+		}
+		const FVector EndLoc = Boss->GetActorLocation();
+		const float MovedSouth = StartLoc.X - EndLoc.X;
+		TestTrue(FString::Printf(TEXT("Boss Brute chases freely South off terrace (moved %.0f cm, start=%s end=%s)"),
+			MovedSouth, *StartLoc.ToCompactString(), *EndLoc.ToCompactString()), MovedSouth > 300.f);
+		Boss->Destroy();
+	}
 
 	Castle->Destroy();
 	return true;

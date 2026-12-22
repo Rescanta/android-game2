@@ -69,7 +69,8 @@ namespace CastleSurvivalRules
 		constexpr float LandKillRadiusCm = 240.f;           // kills player if landing on them
 		constexpr float OneHitDamage = 10000.f;             // 1-hit kill on player
 		constexpr float AllyHitDamage = 120.f;              // heavy hit on allies
-		inline FVector2D SpawnXYMetres() { return FVector2D(24.f, 0.f); } // North Sky-Terrace
+		inline FVector2D SpawnXYMetres() { return FVector2D(28.f, 0.f); } // Open centre of North Sky-Terrace (X = 24..33)
+		inline float SpawnFloorZMetres() { return CastleLayout::TerraceZ; } // Terrace deck height (2.0 m), not courtyard GroundZ (0.5 m)
 
 		/** Ballistic launch velocity for a 3 m high, 5 m long pounce along Dir2D. */
 		inline FVector JumpVelocity(const FVector2D& Dir2D)

@@ -2379,8 +2379,8 @@ void ALakeGameMode::SpawnCastleBossBrute()
 	const FVector2D XY = CastleSurvivalRules::BossBrute::SpawnXYMetres();
 	const FVector Origin = Lake->GetActorLocation();
 	const FVector Location = Origin + FVector(XY.X * 100.f, XY.Y * 100.f, 0.f);
-	const float GZ = Lake->GetGroundZ(FVector2D(Location));
-	const FVector At(Location.X, Location.Y, GZ + 90.f * CastleSurvivalRules::BossBrute::Scale + 20.f);
+	const float FloorZ = Origin.Z + CastleSurvivalRules::BossBrute::SpawnFloorZMetres() * 100.f;
+	const FVector At(Location.X, Location.Y, FloorZ + 90.f * CastleSurvivalRules::BossBrute::Scale + 20.f);
 	const FRotator Facing(0.f, 180.f, 0.f);
 	AEnemyCreature* Boss = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Facing, At), nullptr, nullptr,
 		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
