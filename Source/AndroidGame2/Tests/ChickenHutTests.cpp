@@ -298,14 +298,13 @@ bool FChickenHutWalkableTest::RunTest(const FString& Parameters)
 	AddInfo(FString::Printf(TEXT("Inside floor at %.2f m"), Z));
 	// The porch in front of the door and the doorway itself.
 	TestTrue(TEXT("Porch"), StandZ((DoorX0 + DoorX1) * 0.5f, 3.6f, FloorHeight + 2.f, Z) && FMath::Abs(Z - FloorHeight) < 0.1f);
-	// Up the stair: a few steps on the way, each one where it should be.
+	// Steps to the hut were removed: no stair mesh and nothing blocking mid-air where the steps used to be.
 	const float Tread = (StairFootX - StairTopX) / StairSteps;
 	const float MidY = (StairY0 + StairY1) * 0.5f;
-	for (const int32 K : { 0, 10, 28, 45, StairSteps - 2 })
 	{
-		const float X = StairFootX - (K + 0.5f) * Tread;
-		const bool bOn = StandZ(X, MidY, StepTopZ(K) + 2.5f, Z);
-		TestTrue(FString::Printf(TEXT("Stand on step %d (at %.2f m, expected about %.2f)"), K, Z, StepTopZ(K)), bOn && FMath::Abs(Z - StepTopZ(K)) < 0.3f);
+		const float MidStepX = StairFootX - 28.5f * Tread;
+		const bool bOnStep = StandZ(MidStepX, MidY, StepTopZ(28) + 2.5f, Z);
+		TestFalse(TEXT("No stair steps blocking mid-air"), bOnStep && FMath::Abs(Z - StepTopZ(28)) < 0.5f);
 	}
 	// The doorway is open: a capsule fits through at head height (a sweep from the porch into the room hits nothing).
 	{
@@ -322,17 +321,11 @@ bool FChickenHutWalkableTest::RunTest(const FString& Parameters)
 			FCollisionShape::MakeCapsule(34.f, 88.f));
 		TestTrue(TEXT("Back wall blocks"), bBlocked);
 	}
-	// Walking: the cabin goes, the stair stays where it was on the ground.
-	const FVector StairAt = Hut->GetStairTransform().GetLocation();
+	// Walking: the cabin walks off normally without any stair.
 	Hut->FastForwardTo(ChickenHutWalk::FirstRestSeconds + 30.f);
-	AddInfo(FString::Printf(TEXT("After walking: hut %.1f m from where it stood, stair moved %.2f m"),
-		FVector::Dist2D(Hut->GetActorLocation(), Base) / 100.f, FVector::Dist(Hut->GetStairTransform().GetLocation(), StairAt) / 100.f));
+	AddInfo(FString::Printf(TEXT("After walking: hut %.1f m from where it stood"),
+		FVector::Dist2D(Hut->GetActorLocation(), Base) / 100.f));
 	TestTrue(TEXT("The hut walked off"), FVector::Dist2D(Hut->GetActorLocation(), Base) > 1000.f);
-	TestTrue(TEXT("The stair stayed"), Hut->GetStairTransform().Equals(FTransform(Hut->GetStairTransform().GetRotation(), StairAt), 1.f));
-	{
-		// ... with its collision: a capsule still stands on a step there.
-		TestTrue(TEXT("Stair still walkable"), StandZ(StairFootX - 10.5f * Tread, MidY, StepTopZ(10) + 2.5f, Z) && FMath::Abs(Z - StepTopZ(10)) < 0.3f);
-	}
 	return true;
 }
 

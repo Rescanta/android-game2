@@ -86,8 +86,7 @@ void AChickenHut::Build()
 		UE_LOG(LogTemp, Warning, TEXT("ChickenHut: no /Game/Hut meshes (tools/build-hut.sh)"));
 		return;
 	}
-	Stair = AddPart(RootComponent, TEXT("SM_Hut_Stair"), FVector::ZeroVector, false);
-	StairParts.Add(Stair);
+	// Steps to the hut removed (no stair mesh or stair collision).
 	// Legs: hip -> knee -> ankle joints (scene components), one mesh hung on each, so a walk only turns the joints.
 	Joints.Reset();
 	for (const float Side : { -1.f, 1.f })
@@ -114,6 +113,10 @@ void AChickenHut::Build()
 	}
 	for (const FHutBox& Box : CollisionBoxes())
 	{
+		if (Box.bStair)
+		{
+			continue; // steps removed from the Lake map
+		}
 		UBoxComponent* B = NewObject<UBoxComponent>(this);
 		B->SetupAttachment(RootComponent);
 		B->SetBoxExtent(Box.Half * 100.f);
