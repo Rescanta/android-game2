@@ -630,6 +630,199 @@ TArray<int16> SoundSynth::GiantRoar(int32 Variant)
 	return Finish(B, 0.95f);
 }
 
+float SoundSynth::Loudness(const TArray<int16>& Pcm)
+{
+	double Sum = 0.0;
+	for (const int16 S : Pcm)
+	{
+		Sum += double(S) * S;
+	}
+	return Pcm.Num() > 0 ? float(FMath::Sqrt(Sum / Pcm.Num())) : 0.f;
+}
+
+namespace SoundSynthLocal
+{
+	/** Scales the loudest sample to Drive, then squashes the peaks (tanh): denser and much louder at the same peak. */
+	void Saturate(TArray<float>& B, float Drive)
+	{
+		float Peak = 1e-5f;
+		for (const float V : B)
+		{
+			Peak = FMath::Max(Peak, FMath::Abs(V));
+		}
+		for (float& V : B)
+		{
+			V = FMath::Tanh(V / Peak * Drive);
+		}
+	}
+
+	/** Lifts everything above CutoffHz by 1 + Amount (what a small speaker can play). */
+	void Presence(TArray<float>& B, float CutoffHz, float Amount)
+	{
+		FLowPass Lo(CutoffHz);
+		for (float& V : B)
+		{
+			V += (V - Lo.Run(V)) * Amount;
+		}
+	}
+
+	/** A big stone hall: a few hard early reflections and a dull ringing tail (4 feedback combs), mixed in by Wet. */
+	void StoneHall(TArray<float>& B, float Wet, float Feedback)
+	{
+		static const float Lengths[] = { 0.0437f, 0.0591f, 0.0733f, 0.0971f };
+		const TArray<float> Dry = B;
+		for (const float Seconds : Lengths)
+		{
+			const int32 L = int32(Seconds * Fs);
+			TArray<float> C = Dry;
+			FLowPass Dull(1500.f);
+			for (int32 i = L; i < C.Num(); ++i)
+			{
+				C[i] += Dull.Run(C[i - L]) * Feedback;
+			}
+			for (int32 i = L; i < B.Num(); ++i)
+			{
+				B[i] += C[i - L] * Wet * 0.25f;
+			}
+		}
+	}
+
+	/** One splitting timber: a sharp click and a short woody ring. */
+	void AddCrack(TArray<float>& B, float At, float Hz, float Gain, FRandomStream& Rng)
+	{
+		const int32 Start = int32(At * Fs);
+		const int32 Len = int32(0.12f * Fs);
+		FResonator Wood, Wood2;
+		for (int32 k = 0; k < Len && Start + k < B.Num(); ++k)
+		{
+			const float T = k / Fs;
+			const float N = Rng.FRandRange(-1.f, 1.f) * FMath::Exp(-T / 0.012f);
+			B[Start + k] += (N * 0.6f + Wood.Run(N, Hz, 90.f) * 5.f + Wood2.Run(N, Hz * 2.3f, 200.f) * 3.f) * Gain;
+		}
+	}
+
+	/** Iron bars jumping in their frame: inharmonic clangs. */
+	void AddClang(TArray<float>& B, float At, float Hz, float Gain, float Decay)
+	{
+		static const float Ratios[] = { 1.f, 1.52f, 2.31f, 3.17f, 4.43f };
+		const int32 Start = int32(At * Fs);
+		const int32 Len = int32(Decay * 5.f * Fs);
+		for (int32 k = 0; k < Len && Start + k < B.Num(); ++k)
+		{
+			const float T = k / Fs;
+			float V = 0.f;
+			for (int32 p = 0; p < 5; ++p)
+			{
+				V += FMath::Sin(2.f * UE_PI * Hz * Ratios[p] * T) * FMath::Exp(-T * (1.f + 0.5f * p) / Decay) / (1.f + 0.6f * p);
+			}
+			B[Start + k] += V * Gain;
+		}
+	}
+
+	/** The blow itself: a deep falling boom with a punch in the middle a small speaker can play. */
+	void AddBoom(TArray<float>& B, float Gain, float Decay, FRandomStream& Rng)
+	{
+		FOsc Deep, Punch;
+		FLowPass Body(420.f), Snap(2600.f);
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			const float N = Rng.FRandRange(-1.f, 1.f);
+			B[i] += (Deep.Sine(Sweep(T, 92.f, 31.f, 0.5f)) * Env(T, 0.002f, Decay) * 0.9f
+				+ Punch.Sine(Sweep(T, 310.f, 95.f, 0.16f)) * Env(T, 0.001f, Decay * 0.5f) * 1.7f
+				+ Body.Run(N) * 3.2f * Env(T, 0.002f, Decay * 0.5f)
+				+ Snap.Run(N) * 1.4f * Env(T, 0.001f, 0.03f)) * Gain;
+		}
+	}
+}
+
+TArray<int16> SoundSynth::GateSlam(int32 Variant)
+{
+	FRandomStream Rng(9100 + Variant);
+	TArray<float> B = Blank(2.4f);
+	AddBoom(B, 1.f, 0.34f, Rng);
+	for (int32 i = 0; i < 7; ++i)
+	{
+		AddCrack(B, 0.01f + 0.05f * i + Rng.FRandRange(0.f, 0.04f), Rng.FRandRange(380.f, 950.f), 2.4f * FMath::Exp(-i / 3.f), Rng);
+	}
+	for (int32 i = 0; i < 5; ++i)
+	{
+		AddClang(B, 0.02f + 0.085f * i + Rng.FRandRange(0.f, 0.03f), Rng.FRandRange(240.f, 420.f), 0.4f * FMath::Exp(-i / 2.5f), 0.16f);
+	}
+	Presence(B, 500.f, 1.f);
+	StoneHall(B, 1.1f, 0.72f);
+	Saturate(B, 8.f);
+	return Finish(B, 0.97f);
+}
+
+TArray<int16> SoundSynth::GateRoar(int32 Variant)
+{
+	FRandomStream Rng(9200 + Variant);
+	const float Voice = 2.9f;
+	TArray<float> B = Blank(Voice + 1.1f);
+	FOsc Low, High, Sub, Growl, Shake;
+	FResonator F1, F2, F3, F4;
+	FLowPass Breath(3200.f), Jitter(35.f);
+	const float Pitch = Rng.FRandRange(62.f, 74.f);
+	const int32 VoiceSamples = int32(Voice * Fs);
+	for (int32 i = 0; i < VoiceSamples; ++i)
+	{
+		const float T = i / Fs;
+		const float A = T / Voice;
+		// Rises from a growl, tears open into a scream, holds it trembling, then sinks into a gurgling growl.
+		const float Rise = A < 0.22f ? FMath::Lerp(0.7f, 1.75f, FMath::Pow(A / 0.22f, 1.6f)) : A < 0.6f ? FMath::Lerp(1.75f, 1.5f, (A - 0.22f) / 0.38f)
+			: FMath::Lerp(1.5f, 0.55f, (A - 0.6f) / 0.4f);
+		const float Scream = FMath::Clamp(1.f - FMath::Abs(A - 0.4f) / 0.26f, 0.f, 1.f);
+		const float F0 = Pitch * Rise * (1.f + 0.035f * Shake.Sine(6.5f) + 2.2f * Jitter.Run(Rng.FRandRange(-0.1f, 0.1f)));
+		// Two throats a sour interval apart (a tritone), chopped up by a slow, uneven growl.
+		const float Chop = 0.55f + 0.45f * Growl.Sine(FMath::Lerp(24.f, 38.f, Scream));
+		const float Src = (Low.Saw(F0) + 0.75f * High.Saw(F0 * 1.414f)) * FMath::Lerp(Chop, 0.75f + 0.25f * Chop, Scream)
+			+ Breath.Run(Rng.FRandRange(-1.f, 1.f)) * (0.7f + 1.3f * Scream);
+		const float Open = FMath::Lerp(0.62f, 1.f, FMath::Max(Scream, A < 0.22f ? A / 0.22f : 0.f));
+		const float Y = F1.Run(Src, 560.f * Open, 95.f) + 0.85f * F2.Run(Src, 1020.f * Open, 130.f) + 1.3f * F3.Run(Src, 2150.f * Open, 220.f)
+			+ Scream * 1.3f * F4.Run(Src, 3050.f, 320.f);
+		const float Amp = FMath::Min(T / 0.12f, 1.f) * (A < 0.72f ? 1.f : FMath::Lerp(1.f, 0.f, (A - 0.72f) / 0.28f));
+		B[i] = (Y + 0.35f * Sub.Sine(F0 * 0.5f)) * Amp;
+	}
+	Presence(B, 900.f, 3.5f);
+	Saturate(B, 2.6f);
+	StoneHall(B, 0.8f, 0.7f);
+	Saturate(B, 2.2f);
+	return Finish(B, 0.97f);
+}
+
+TArray<int16> SoundSynth::GateBurst()
+{
+	FRandomStream Rng(9301);
+	TArray<float> B = Blank(4.2f);
+	AddBoom(B, 1.5f, 0.6f, Rng);
+	// A storm of splitting timber, thinning out as the pieces land.
+	for (float T = 0.f; T < 2.4f; T += Rng.FRandRange(0.015f, 0.05f) * (1.f + T * 2.2f))
+	{
+		AddCrack(B, T, Rng.FRandRange(260.f, 1100.f), 1.9f * FMath::Exp(-T / 0.9f), Rng);
+	}
+	// The iron bars torn out and tumbling over the stone floor.
+	for (float T = 0.05f; T < 2.2f; T += Rng.FRandRange(0.11f, 0.24f))
+	{
+		AddClang(B, T, Rng.FRandRange(170.f, 460.f), 0.55f * FMath::Exp(-T / 1.1f), 0.22f);
+	}
+	// Two heavy door leaves slamming down after the blow.
+	for (const float At : { 0.42f, 0.78f })
+	{
+		const int32 Start = int32(At * Fs);
+		TArray<float> Thud = Blank(1.f);
+		AddBoom(Thud, 0.9f, 0.25f, Rng);
+		for (int32 k = 0; k < Thud.Num() && Start + k < B.Num(); ++k)
+		{
+			B[Start + k] += Thud[k];
+		}
+	}
+	Presence(B, 500.f, 1.2f);
+	StoneHall(B, 1.2f, 0.78f);
+	Saturate(B, 8.f);
+	return Finish(B, 0.98f);
+}
+
 TArray<int16> SoundSynth::Explosion(int32 Variant)
 {
 	// "KA-BOOM": a sharp crack, a huge low thump and a long rumbling tail of noise.

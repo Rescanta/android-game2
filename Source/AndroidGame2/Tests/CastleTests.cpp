@@ -376,6 +376,64 @@ bool FCastleGameplayTest::RunTest(const FString& Parameters)
 		Boss->Destroy();
 	}
 
+	// The gate: whole, broken, whole again; once broken a giant walks in through it, the Great Hall and out into the court.
+	{
+		const FVector Origin = Castle->GetActorLocation();
+		const FCollisionShape Ball = FCollisionShape::MakeSphere(60.f);
+		auto GateBlocked = [&]()
+		{
+			FHitResult Hit;
+			return Test.World->SweepSingleByChannel(Hit, Origin + FVector(-4460.f, 0.f, 200.f), Origin + FVector(-3800.f, 0.f, 200.f), FQuat::Identity, ECC_Pawn, Ball);
+		};
+		TestTrue(TEXT("gate shut"), GateBlocked() && !Castle->IsCastleGateBroken());
+		Castle->BreakCastleGate();
+		TestTrue(TEXT("gate broken: the way is open"), !GateBlocked() && Castle->IsCastleGateBroken());
+		Castle->SetCastleGateBroken(false);
+		TestTrue(TEXT("a new game has it whole again"), GateBlocked());
+		Castle->SetCastleGateBroken(true);
+		TestFalse(TEXT("a later day starts with it broken"), GateBlocked());
+
+		const float Scale = CastleSurvivalRules::GiantHeightMetres * 100.f / AEnemyCreature::HeightCm;
+		for (const float AllyY : { 1200.f, -1200.f, 0.f })
+		{
+			if (Ally)
+			{
+				Ally->Destroy();
+				Ally = nullptr;
+			}
+			if (Gunner)
+			{
+				Gunner->Destroy();
+			}
+			// Someone to go for in the courtyard, tough enough to last.
+			Gunner = Test.World->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), Origin + FVector(-1600.f, AllyY, 200.f), FRotator::ZeroRotator);
+			Gunner->SetCastleAlly(true, 1.e6f);
+			const FVector2D XY = CastleSurvivalRules::GiantBrokenGateSpotXY();
+			const FVector At = Origin + FVector(XY.X * 100.f, XY.Y * 100.f, CastleLayout::GroundZ * 100.f + 90.f * Scale + 15.f);
+			TestFalse(TEXT("the giant's spot beside the gateway is free"), Test.World->OverlapBlockingTestByChannel(At, FQuat::Identity, ECC_Pawn,
+				FCollisionShape::MakeCapsule(36.f * Scale, 90.f * Scale)));
+			AEnemyCreature* Giant = Test.World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(FRotator::ZeroRotator, At));
+			Giant->SetKind(EEnemyKind::Giant, CastleSurvivalRules::GiantHeightMetres);
+			Giant->FinishSpawning(FTransform(FRotator::ZeroRotator, At));
+			float InCourtAt = -1.f;
+			FString Path;
+			for (int32 i = 0; i < 60 * 15 && InCourtAt < 0.f; ++i)
+			{
+				++GFrameCounter;
+				Test.World->Tick(LEVELTICK_All, 1.f / 60.f);
+				const FVector P = (Giant->GetActorLocation() - Origin) / 100.f;
+				if (i % 30 == 0)
+				{
+					Path += FString::Printf(TEXT("(%.1f %.1f %.1f) "), P.X, P.Y, P.Z);
+				}
+				InCourtAt = P.X > CastleLayout::KeepFrontX + 1.f ? i / 60.f : -1.f;
+			}
+			TestTrue(FString::Printf(TEXT("giant came through the broken gate into the courtyard in %.1f s (ally at y %.0f): %s"), InCourtAt, AllyY, *Path),
+				InCourtAt > 0.f && InCourtAt < 8.f);
+			Giant->Destroy();
+		}
+	}
+
 	Castle->Destroy();
 	return true;
 }

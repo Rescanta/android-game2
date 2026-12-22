@@ -52,6 +52,12 @@ public:
 	/** A giant's roar on first seeing the player: loud enough to carry across the whole map. */
 	void PlayRoar(const FVector& Where, float Volume = 1.6f);
 	void PlayExplosion(const FVector& Where, float RadiusCm);
+	/** DEFEND CASTLE, a giant breaking in: his blows on the gate, his roars behind it, the gate bursting. Heard loudly all
+	 *  over the castle. PrepareGateSounds makes them beforehand (they are only synthesised in that mode). */
+	void PrepareGateSounds();
+	void PlayGateSlam(const FVector& Where);
+	void PlayGateRoar(const FVector& Where, float Volume);
+	void PlayGateBurst(const FVector& Where);
 	/** The giant mosquito's seamless buzz loop (SoundSynth::MosquitoBuzz, made once). */
 	const TArray<int16>& GetMosquitoBuzz();
 	/** Loudness for a looping effect the caller plays itself (the sound settings x Volume). */
@@ -135,6 +141,9 @@ private:
 	TArray<int16> WallRiseSound;
 	TArray<TArray<int16>> RoarSounds;
 	TArray<TArray<int16>> ExplosionSounds;
+	TArray<TArray<int16>> GateSlamSounds;
+	TArray<TArray<int16>> GateRoarSounds;
+	TArray<int16> GateBurstSound;
 	TArray<TArray<int16>> ShopSounds;          // [EShopSound]
 	TArray<int16> MosquitoBuzzSound;
 	TArray<int16> VictorySound;

@@ -1276,7 +1276,18 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 	// Flyers go straight over the lake; giants of 7 m+ wade straight through it; castle boss walks straight; the rest walk round.
 	const bool bStraight = Kind == EEnemyKind::Flyer || bCastleBossBrute || (Kind == EEnemyKind::Giant && SpawnRules::GiantWadesLake(GiantMetres));
 	UpdateSense(DeltaSeconds, 75.f * BodyScale, bStraight);
-	if (Kind == EEnemyKind::Giant && GiantRoar.Tick(DeltaSeconds, bLineOfSight, Health / FMath::Max(MaxHealth, 1.f), FMath::FRand()))
+	if (Kind == EEnemyKind::Giant)
+	{
+		// In the castle he comes in through the gateway and the Great Hall instead of walking into its walls.
+		const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+		if (const APawn* Victim = GetTarget(); Victim && Lake && Lake->IsCastle())
+		{
+			const FVector2D Origin(Lake->GetActorLocation());
+			Waypoint = Origin + CastleSurvivalRules::GiantWaypoint((FVector2D(GetActorLocation()) - Origin) / 100.f,
+				(FVector2D(Victim->GetActorLocation()) - Origin) / 100.f) * 100.f;
+		}
+	}
+	if (Kind == EEnemyKind::Giant && !bAtGate && GiantRoar.Tick(DeltaSeconds, bLineOfSight, Health / FMath::Max(MaxHealth, 1.f), FMath::FRand()))
 	{
 		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
 		{
@@ -1514,15 +1525,23 @@ void AEnemyCreature::ReleaseFromGate()
 		return;
 	}
 	bAtGate = false;
+	if (IsDead())
+	{
+		return; // fell through it
+	}
 	GiantBrain.State = FGiantBrain::EState::Approach;
 	GiantBrain.Timer = 0.f;
+	RoarAtGate(true); // the gate gives way: heard all over the castle
+}
+
+void AEnemyCreature::RoarAtGate(bool bLoud)
+{
+	const FVector RoarAt = GetActorLocation() + FVector(0, 0, GiantMetres * 40.f);
 	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
 	{
-		// The gate gives way: a much louder roar (two at once, heard all over the castle).
-		const FVector RoarAt = GetActorLocation() + FVector(0, 0, GiantMetres * 80.f);
-		Audio->PlayRoar(RoarAt, 3.2f);
-		Audio->PlayRoar(RoarAt, 2.4f);
+		Audio->PlayGateRoar(RoarAt, bLoud ? 3.2f : 2.4f);
 	}
+	AFPSCharacter::ShakeViews(GetWorld(), RoarAt, CastleSurvivalRules::GateRoarShake * (bLoud ? 2.f : 1.f));
 }
 
 void AEnemyCreature::TickGiantAtGate(float DeltaSeconds)
@@ -1542,8 +1561,9 @@ void AEnemyCreature::TickGiantAtGate(float DeltaSeconds)
 		const FVector Hit = GetActorLocation() + GateFaceDir * 260.f + FVector(0, 0, 60.f);
 		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
 		{
-			Audio->PlayWallRise(Hit);
+			Audio->PlayGateSlam(Hit);
 		}
+		AFPSCharacter::ShakeViews(GetWorld(), Hit, CastleSurvivalRules::GateBlowShake);
 		if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))
 		{
 			FImpactInfo Chips;
@@ -1558,11 +1578,8 @@ void AEnemyCreature::TickGiantAtGate(float DeltaSeconds)
 	GateRoarTimer -= DeltaSeconds;
 	if (GateRoarTimer <= 0.f)
 	{
-		GateRoarTimer = FMath::FRandRange(7.f, 11.f);
-		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
-		{
-			Audio->PlayRoar(GetActorLocation() + FVector(0, 0, GiantMetres * 80.f), 1.8f);
-		}
+		GateRoarTimer = FMath::FRandRange(6.f, 9.f);
+		RoarAtGate(false);
 	}
 }
 

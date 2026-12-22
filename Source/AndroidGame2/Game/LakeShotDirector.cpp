@@ -164,6 +164,11 @@ void ALakeShotDirector::Setup()
 		GateGiant.Special = 5;
 		GateGiant.Delay = 3.4f;
 		Shots.Add(GateGiant);
+		// The next days: the broken gateway seen from the hall, the new giant coming in.
+		FShot BrokenGate{ TEXT("63b_castle_gate_broken"), Look(Pt(-30.f, 1.5f, 2.2f), Pt(-43.f, 0.f, 2.6f)) };
+		BrokenGate.Special = 6;
+		BrokenGate.Delay = 0.45f;
+		Shots.Add(BrokenGate);
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
 		{
@@ -819,6 +824,20 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		// Defend Castle day 4, wave 4: the giant beats on the gate (seen from outside).
 		GM->StartNewGame(false);
 		GM->ForceCastleWaveForShots(CastleSurvivalRules::FirstWaveOfDay(CastleSurvivalRules::GiantDay) + CastleSurvivalRules::GiantArrivesWaveInDay - 1);
+	}
+	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); Shot.Special == 6 && GM)
+	{
+		// Defend Castle day 5, wave 4: the gate is broken already and another giant comes in.
+		GM->StartNewGame(false);
+		if (AEnemyCreature* Old = GM->GetCastleGiant())
+		{
+			Old->Destroy();
+		}
+		if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+		{
+			Lake->SetCastleGateBroken(true);
+		}
+		GM->ForceCastleWaveForShots(CastleSurvivalRules::FirstWaveOfDay(CastleSurvivalRules::GiantDay + 1) + CastleSurvivalRules::GiantArrivesWaveInDay - 1);
 	}
 	Camera->SetActorTransform(Shot.View);
 	PC->SetViewTarget(Camera);

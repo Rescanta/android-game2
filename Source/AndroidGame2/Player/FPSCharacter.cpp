@@ -25,6 +25,7 @@
 #include "World/LakeWorld.h"
 #include "Game/LakeGameMode.h"
 #include "Game/MultiRules.h"
+#include "Game/CastleSurvivalRules.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Net/UnrealNetwork.h"
 #include "Game/GameSettings.h"
@@ -694,9 +695,34 @@ void AFPSCharacter::StopJump()
 	StopJumping();
 }
 
+void AFPSCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
+{
+	Super::CalcCamera(DeltaTime, OutResult);
+	if (ViewShake.IsActive())
+	{
+		// Zoomed in (sniper scope) the same tilt would throw the picture about: less of it.
+		const FRotator Shake = ViewShake.Rotation() * (OutResult.FOV / HipFov);
+		OutResult.Rotation = (OutResult.Rotation.Quaternion() * Shake.Quaternion()).Rotator();
+		OutResult.Location.Z += ViewShake.HeightCm();
+	}
+}
+
+void AFPSCharacter::ShakeViews(UWorld* World, const FVector& Where, float Strength)
+{
+	if (!World)
+	{
+		return;
+	}
+	for (TActorIterator<AFPSCharacter> It(World); It; ++It)
+	{
+		It->ViewShake.Add(CastleSurvivalRules::GateShake(Strength, FVector::Dist(It->GetActorLocation(), Where) / 100.f));
+	}
+}
+
 void AFPSCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	ViewShake.Tick(DeltaSeconds);
 	UpdateSwimming(DeltaSeconds);
 	if (!bNetworked || IsLocallyControlled())
 	{

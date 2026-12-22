@@ -58,7 +58,12 @@ namespace CastleSurvivalRules
 					FirstGrabWave = i + 1;
 				}
 			}
-			if (Day == GiantDay && i + 1 == GiantArrivesWaveInDay)
+			if (GateBrokenAtDayStart(Day) && i + 1 == GiantArrivesWaveInDay)
+			{
+				Out.Add({ FString::Printf(TEXT("+ a GIANT comes in through the broken gate  -  %d HP, one club hit kills"),
+					FMath::RoundToInt(GiantHealth())), true });
+			}
+			else if (Day == GiantDay && i + 1 == GiantArrivesWaveInDay)
 			{
 				Out.Add({ FString::Printf(TEXT("+ a GIANT at the gate  -  %d HP, breaks in during wave %d, one club hit kills"),
 					FMath::RoundToInt(GiantHealth()), GiantBreaksWaveInDay), true });
@@ -70,6 +75,51 @@ namespace CastleSurvivalRules
 				FirstGrabWave), true });
 		}
 		return Out;
+	}
+
+	FVector2D GiantWaypoint(const FVector2D& Pos, const FVector2D& Goal)
+	{
+		using namespace CastleLayout;
+		constexpr float InsideX = KeepBackX + 3.f;     // just inside the gateway
+		constexpr float TurnX = KeepFrontX - 2.7f;     // between the hall's pillars and its front portals
+		constexpr float PortalY = 7.1f;                // middle of a side portal
+		constexpr float CourtX = KeepFrontX + 3.4f;    // out from under the balcony
+		const bool bGoalOutside = Goal.X < KeepBackX;
+		if (Pos.X < InsideX - 0.6f && FMath::Abs(Pos.Y) < KeepHalfY)
+		{
+			if (Pos.X < KeepBackX - 1.f && bGoalOutside)
+			{
+				return Goal;
+			}
+			if (FMath::Abs(Pos.Y) > 1.5f)
+			{
+				// Line up with the gateway first (on whichever side of it he is).
+				return FVector2D(Pos.X < KeepBackX ? GiantGateSpotXY().X : InsideX, 0.f);
+			}
+			return bGoalOutside ? GiantGateSpotXY() : FVector2D(InsideX, 0.f);
+		}
+		if (Pos.X > CourtX - 0.8f || FMath::Abs(Pos.Y) > KeepHalfY)
+		{
+			return Goal;
+		}
+		if (bGoalOutside)
+		{
+			return FVector2D(InsideX - 1.f, 0.f);
+		}
+		if (Goal.X < KeepFrontX && FMath::Abs(Goal.Y) < KeepHalfY)
+		{
+			return Goal;
+		}
+		const float Side = FMath::Abs(Pos.Y) > 1.5f ? FMath::Sign(Pos.Y) : (Goal.Y >= 0.f ? 1.f : -1.f);
+		if (Pos.X < TurnX - 0.6f)
+		{
+			return FVector2D(TurnX, 0.f);
+		}
+		if (Pos.X < TurnX + 0.7f && FMath::Abs(FMath::Abs(Pos.Y) - PortalY) > 0.7f)
+		{
+			return FVector2D(TurnX, Side * PortalY);
+		}
+		return FVector2D(CourtX, Side * PortalY);
 	}
 
 	float SwiftHealth(int32 Wave)

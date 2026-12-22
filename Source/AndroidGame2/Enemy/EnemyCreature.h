@@ -360,6 +360,8 @@ public:
 	void HoldAtGate(const FVector& FaceDir);
 	void ReleaseFromGate();
 	bool IsHeldAtGate() const { return bAtGate; }
+	/** A terrifying close roar that shakes the player's view a little (bLoud: as he breaks / comes in). */
+	void RoarAtGate(bool bLoud);
 	/** Defend Castle Day 9 Boss: 2x-sized Super-Brute with 10x health, 60m sprint / 12s recovery, 3m x 5m pounce, 1-hit kill. */
 	void MakeCastleBossBrute();
 	bool IsCastleBossBrute() const { return bCastleBossBrute; }

@@ -50,6 +50,14 @@ namespace SoundSynth
 
 	/** A giant spotting the player: a long, very deep "AAAAAGGHHAA" roar, heard across the map. */
 	ANDROIDGAME2_API TArray<int16> GiantRoar(int32 Variant);
+	/** DEFEND CASTLE, a giant breaking in. All three are pushed hard (dense, saturated) with plenty of middle, so they
+	 *  stay loud and frightening on a phone's small speaker.
+	 *  Slam: a club the size of a tree on an oak gate - a chest-hitting boom, wood cracking, iron bars rattling, the
+	 *  stone hall ringing after it. Roar: right behind the door - a tearing, two-voiced howl that breaks into a scream
+	 *  and sinks to a growl. Burst: the gate explodes into splinters, timbers and bars crashing down. */
+	ANDROIDGAME2_API TArray<int16> GateSlam(int32 Variant);
+	ANDROIDGAME2_API TArray<int16> GateRoar(int32 Variant);
+	ANDROIDGAME2_API TArray<int16> GateBurst();
 	/** A big cartoon "KA-BOOM" (rocket, grenades, dynamite, C4). */
 	ANDROIDGAME2_API TArray<int16> Explosion(int32 Variant);
 
@@ -67,6 +75,8 @@ namespace SoundSynth
 
 	/** Loudest sample (0..32767), for tests. */
 	ANDROIDGAME2_API int32 Peak(const TArray<int16>& Pcm);
+	/** Average loudness (root mean square, 0..32767), for tests. */
+	ANDROIDGAME2_API float Loudness(const TArray<int16>& Pcm);
 	/** Rough pitch from zero crossings per second (tests compare voices). */
 	ANDROIDGAME2_API float ZeroCrossingRate(const TArray<int16>& Pcm);
 }

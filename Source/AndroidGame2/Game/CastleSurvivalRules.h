@@ -19,6 +19,8 @@
  *    damage, 1.5x speed).
  *  - Day 4: a giant comes to the Great Hall's back gate when its 4th wave starts, beats on the gate and roars; in its
  *    6th wave, once the first flyer of that wave is down, he breaks the gate with a louder roar and attacks.
+ *    The gate stays broken for the rest of the 9 days (loaded saves too), and every later day another giant comes in
+ *    through it when that day's 4th wave starts.
  *  - All 14 weapons laid out on the courtyard floor (each pickup grants full level-0 ammo). The SHOP opens after
  *    day 3 and after day 5. Clearing day 9 = VICTORY.
  *  - Two separate records: BestCastleKills (player kills only) and BestCastleWave.
@@ -123,7 +125,8 @@ namespace CastleSurvivalRules
 	/** Which wave of the day (1..4) is swift, from a random number 0..1. */
 	inline int32 RollSwiftWaveInDay(float Random01) { return FMath::Clamp(1 + int32(Random01 * SwiftWaveMaxInDay), 1, SwiftWaveMaxInDay); }
 
-	/** The gate giant: on this day, at the gate when this wave of the day starts, breaking in during this one. */
+	/** The gate giant: from this day on one comes every day when this wave of the day starts. The first one finds the gate
+	 *  shut and breaks in during GiantBreaksWaveInDay; the later ones walk in through the broken gate at once. */
 	constexpr int32 GiantDay = 4;
 	constexpr int32 GiantArrivesWaveInDay = 4;
 	constexpr int32 GiantBreaksWaveInDay = 6;
@@ -131,7 +134,9 @@ namespace CastleSurvivalRules
 	constexpr float GiantHeightMetres = 4.2f;
 	/** Seconds between his blows on the gate. */
 	constexpr float GiantGateBlowSeconds = 2.4f;
-	inline bool GiantArrives(int32 Wave) { return DayOfWave(Wave) == GiantDay && WaveInDay(Wave) == GiantArrivesWaveInDay; }
+	inline bool GiantArrives(int32 Wave) { return DayOfWave(Wave) >= GiantDay && WaveInDay(Wave) == GiantArrivesWaveInDay; }
+	/** Is the gate already broken when Day starts? (Every day after the first giant's.) */
+	inline bool GateBrokenAtDayStart(int32 Day) { return Day > GiantDay; }
 	/** The gate gives way: day 4's 6th wave, as soon as one of its flyers is down (Remaining = its living + still to
 	 *  come flyers, WaveSize = how many it brought). */
 	inline bool GiantBreaksIn(int32 Wave, int32 RemainingFlyers, int32 WaveSize)
@@ -140,6 +145,22 @@ namespace CastleSurvivalRules
 	}
 	/** Just outside the gate (metres, castle frame), facing it (+X). */
 	inline FVector2D GiantGateSpotXY() { return FVector2D(-44.6f, 0.f); }
+	/** Where the giants of the later days appear: outside, beside the gateway, hidden from the hall by its back wall. */
+	inline FVector2D GiantBrokenGateSpotXY() { return FVector2D(-45.6f, 4.7f); }
+	/** The next point (metres, castle frame) a giant at Pos walks to on his way to Goal: from outside through the
+	 *  middle of the gateway, then through the Great Hall and out of one of its side portals (the balcony's corbels hang
+	 *  too low for him over the middle one). In the courtyard, or with Goal in the hall too: straight to Goal. */
+	ANDROIDGAME2_API FVector2D GiantWaypoint(const FVector2D& Pos, const FVector2D& Goal);
+
+	/** How hard the player's view shakes (0..1) from something of Strength this far away (metres): full close by, still
+	 *  a third of it at the far end of the castle. */
+	inline float GateShake(float Strength, float DistanceM)
+	{
+		return Strength * FMath::GetMappedRangeValueClamped(FVector2D(18.f, 80.f), FVector2D(1.f, 0.35f), DistanceM);
+	}
+	constexpr float GateBlowShake = 0.45f;  // each blow on the gate
+	constexpr float GateRoarShake = 0.2f;   // his roars out there
+	constexpr float GateBurstShake = 1.f;   // the gate gives way
 	/** If a wave is not cleared within this many seconds AND <= EarlyNextWaveMaxRemaining remain, start next wave. */
 	constexpr float EarlyNextWaveSeconds = 40.f;
 	constexpr int32 EarlyNextWaveMaxRemaining = 3;

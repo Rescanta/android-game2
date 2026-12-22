@@ -644,6 +644,7 @@ void ALakeWorld::ClearGenerated()
 	CastleBoundary = nullptr;
 	BigStones.Reset();
 	CastleGateParts.Reset();
+	CastleGateWreck.Reset();
 	bCastleGateBroken = false;
 	FountainJets = nullptr;
 	HouseShadowCasterIndex = INDEX_NONE;

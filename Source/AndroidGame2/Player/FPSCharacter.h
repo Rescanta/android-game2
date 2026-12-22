@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "Player/ViewShake.h"
 #include "Player/Weapons.h"
 #include "Player/Stamina.h"
 #include "World/Crocodile.h"
@@ -37,6 +38,11 @@ public:
 	AFPSCharacter();
 
 	virtual void Tick(float DeltaSeconds) override;
+	/** The view, plus the shake (FViewShake) if there is one: the camera itself, and so the aim, never moves. */
+	virtual void CalcCamera(float DeltaTime, struct FMinimalViewInfo& OutResult) override;
+	/** Shakes the view of every player from something heavy at Where, less the further away they are. */
+	static void ShakeViews(UWorld* World, const FVector& Where, float Strength);
+	const FViewShake& GetViewShake() const { return ViewShake; }
 	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -300,6 +306,7 @@ private:
 	TArray<FVector> FireJitter; // per part, re-rolled every shot
 	TWeakObjectPtr<AShotEffects> ShotFxActor;
 	float HurtFlash = 0.f;
+	FViewShake ViewShake;
 	float HitMarker = 0.f;
 	float InvincibleLeft = 0.f;
 	struct FHealthBonus

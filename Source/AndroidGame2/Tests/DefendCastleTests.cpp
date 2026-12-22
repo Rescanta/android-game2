@@ -4,6 +4,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Audio/SoundSynth.h"
+#include "Player/ViewShake.h"
 #include "Enemy/EnemyBrains.h"
 #include "Game/CastleSurvivalRules.h"
 #include "Game/GameSettings.h"
@@ -79,7 +81,18 @@ bool FDefendCastleGiantTest::RunTest(const FString& Parameters)
 {
 	using namespace CastleSurvivalRules;
 	TestTrue(TEXT("arrives at day 4's wave 4"), GiantArrives(FirstWaveOfDay(4) + 3));
-	TestFalse(TEXT("not on day 5"), GiantArrives(FirstWaveOfDay(5) + 3));
+	for (int32 D = 1; D <= Days; ++D)
+	{
+		TestEqual(*FString::Printf(TEXT("day %d: a giant from day 4 on"), D), GiantArrives(FirstWaveOfDay(D) + 3), D >= 4);
+		TestEqual(*FString::Printf(TEXT("day %d: starts with the gate broken after day 4"), D), GateBrokenAtDayStart(D), D >= 5);
+		int32 Giants = 0;
+		for (const FBriefingLine& L : DayBriefing(D, 1))
+		{
+			Giants += L.Text.Contains(TEXT("GIANT")) ? 1 : 0;
+		}
+		TestEqual(*FString::Printf(TEXT("day %d: the briefing warns of him"), D), Giants, D >= 4 ? 1 : 0);
+	}
+	TestFalse(TEXT("later giants have no gate to break"), GiantBreaksIn(FirstWaveOfDay(5) + 5, 0, 8));
 	TestFalse(TEXT("not on day 4's wave 3"), GiantArrives(FirstWaveOfDay(4) + 2));
 	const int32 W6 = FirstWaveOfDay(4) + 5;
 	TestFalse(TEXT("wave 6, all 8 still alive: still at the gate"), GiantBreaksIn(W6, 8, 8));
@@ -88,6 +101,45 @@ bool FDefendCastleGiantTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("fits through the 4.4 m gate"), GiantHeightMetres < 4.4f);
 	// Giants run as fast as the player's RUN.
 	TestEqual(TEXT("giant run = player run"), FGiantBrain::RunSpeed, AFPSCharacter::WalkSpeed * FStamina::RunSpeedFactor);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGateShakeTest, "AndroidGame2.Castle.GateShakeAndSounds", DefendFlags)
+bool FGateShakeTest::RunTest(const FString& Parameters)
+{
+	using namespace CastleSurvivalRules;
+	TestTrue(TEXT("shakes most near the gate"), GateShake(GateBlowShake, 5.f) > GateShake(GateBlowShake, 60.f));
+	TestTrue(TEXT("still felt at the far end of the castle"), GateShake(GateBlowShake, 200.f) > 0.1f);
+	TestTrue(TEXT("the gate giving way shakes far more than a blow"), GateBurstShake > 2.f * GateBlowShake);
+
+	FViewShake Shake;
+	TestTrue(TEXT("still at rest"), Shake.Rotation().IsNearlyZero() && FMath::IsNearlyZero(Shake.HeightCm()));
+	Shake.Add(GateBlowShake);
+	Shake.Add(0.1f);
+	TestEqual(TEXT("a weaker jolt doesn't cut it short"), Shake.Strength, GateBlowShake);
+	float Most = 0.f, Seconds = 0.f;
+	while (Shake.IsActive() && Seconds < 5.f)
+	{
+		const FRotator R = Shake.Rotation();
+		Most = FMath::Max(Most, FMath::Max3(FMath::Abs(R.Pitch), FMath::Abs(R.Yaw), FMath::Abs(R.Roll)));
+		Shake.Tick(1.f / 60.f);
+		Seconds += 1.f / 60.f;
+	}
+	TestTrue(FString::Printf(TEXT("a blow shakes only a little (%.2f deg)"), Most), Most > 0.3f && Most < 1.2f);
+	TestTrue(FString::Printf(TEXT("and it is over before the next one (%.2f s)"), Seconds), Seconds < 0.8f);
+
+	// Much louder than what they replace (the wall thud, the far-away roar, the plain explosion).
+	const TArray<int16> Slam = SoundSynth::GateSlam(0), Roar = SoundSynth::GateRoar(0), Burst = SoundSynth::GateBurst();
+	auto Louder = [&](const TCHAR* What, const TArray<int16>& New, const TArray<int16>& Old, float Factor)
+	{
+		const float A = SoundSynth::Loudness(New), B = SoundSynth::Loudness(Old);
+		TestTrue(FString::Printf(TEXT("%s: %.0f vs %.0f"), What, A, B), A > B * Factor);
+	};
+	Louder(TEXT("slam"), Slam, SoundSynth::WallRise(), 1.3f);
+	Louder(TEXT("roar"), Roar, SoundSynth::GiantRoar(0), 1.3f);
+	Louder(TEXT("burst"), Burst, SoundSynth::Explosion(0), 1.3f);
+	TestTrue(TEXT("the roar is no far-away mumble: it has highs a phone can play"),
+		SoundSynth::ZeroCrossingRate(Roar) > 2.f * SoundSynth::ZeroCrossingRate(SoundSynth::GiantRoar(0)));
 	return true;
 }
 

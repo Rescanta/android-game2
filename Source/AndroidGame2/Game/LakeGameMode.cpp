@@ -2287,6 +2287,15 @@ void ALakeGameMode::StartCastleDay(int32 Day)
 	CastleSwiftWaveInDay = CastleSurvivalRules::RollSwiftWaveInDay(Rng.FRand());
 	UpdateSun();
 	SpawnCastlePickups();
+	// The gate the day-4 giant broke stays broken (also in a loaded save or after skipDay); whole again only for a new game.
+	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+	{
+		Lake->SetCastleGateBroken(CastleSurvivalRules::GateBrokenAtDayStart(CastleDay));
+	}
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+	{
+		Audio->PrepareGateSounds(); // made now, not in the middle of the fight
+	}
 	UE_LOG(LogLakeGame, Log, TEXT("Defend Castle day %d: %.0f s calm, then waves %d-%d (swift: wave %d of the day)"), CastleDay,
 		CastleSurvivalRules::DayPrepSeconds, CastleWave + 1, CastleWave + CastleSurvivalRules::WavesPerDay, CastleSwiftWaveInDay);
 	// Before every day (day 1 too): the BRIEFING lists its enemies and their health; CONTINUE starts the calm.
@@ -2348,7 +2357,8 @@ void ALakeGameMode::SpawnCastleGiant()
 	{
 		return;
 	}
-	const FVector2D XY = CastleSurvivalRules::GiantGateSpotXY();
+	const bool bGateBroken = Lake->IsCastleGateBroken();
+	const FVector2D XY = bGateBroken ? CastleSurvivalRules::GiantBrokenGateSpotXY() : CastleSurvivalRules::GiantGateSpotXY();
 	const float Scale = CastleSurvivalRules::GiantHeightMetres * 100.f / AEnemyCreature::HeightCm;
 	const FVector Origin = Lake->GetActorLocation();
 	const FVector Location = Origin + FVector(XY.X * 100.f, XY.Y * 100.f, 0.f);
@@ -2363,10 +2373,18 @@ void ALakeGameMode::SpawnCastleGiant()
 	Giant->SetKind(EEnemyKind::Giant, CastleSurvivalRules::GiantHeightMetres);
 	Giant->bCountsForLevel = true;
 	Giant->FinishSpawning(FTransform(Facing, At));
-	Giant->HoldAtGate(FVector::ForwardVector);
+	if (bGateBroken)
+	{
+		Giant->RoarAtGate(true); // nothing to stop him: he comes straight in
+	}
+	else
+	{
+		Giant->HoldAtGate(FVector::ForwardVector);
+	}
 	Enemies.Add(Giant);
 	CastleGiant = Giant;
-	UE_LOG(LogLakeGame, Log, TEXT("Defend Castle: a giant beats on the gate (%.0f health)"), Giant->GetMaxHealth());
+	UE_LOG(LogLakeGame, Log, TEXT("Defend Castle: a giant %s (%.0f health)"), bGateBroken ? TEXT("comes in through the broken gate") : TEXT("beats on the gate"),
+		Giant->GetMaxHealth());
 }
 
 void ALakeGameMode::SpawnCastleBossBrute()
@@ -2557,8 +2575,9 @@ void ALakeGameMode::TickCastle(float DeltaSeconds)
 	CastleWaveElapsed += DeltaSeconds;
 	const int32 FlyersLeft = GetAlive(EEnemyKind::Flyer) + CastleSpawnQueue.Num();
 	// Day 4: the giant breaks the gate once the first flyer of its 6th wave is down.
-	if (AEnemyCreature* Giant = CastleGiant.Get(); Giant && !Giant->IsDead() && Giant->IsHeldAtGate()
-		&& CastleSurvivalRules::GiantBreaksIn(CastleWave, FlyersLeft, CastleWaveSize))
+	// (Killed out there before that, he crashes through it as he falls: it is broken from day 4 on either way.)
+	if (AEnemyCreature* Giant = CastleGiant.Get(); Giant && Giant->IsHeldAtGate()
+		&& (Giant->IsDead() || CastleSurvivalRules::GiantBreaksIn(CastleWave, FlyersLeft, CastleWaveSize)))
 	{
 		if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 		{

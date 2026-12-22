@@ -162,6 +162,8 @@ public:
 
 	/** DEFEND CASTLE: the Great Hall's back gate is smashed open by the day-4 giant (hidden, no longer solid). */
 	void BreakCastleGate();
+	/** Quietly shows the gate whole or already broken (a day starts, a save is loaded). */
+	void SetCastleGateBroken(bool bBroken);
 	bool IsCastleGateBroken() const { return bCastleGateBroken; }
 
 	/** Lake map house: always stands intact on every day (never turns into ruins). */
@@ -359,6 +361,8 @@ private:
 	TArray<FBigStone> BigStones;
 	/** DEFEND CASTLE: the back gate's oak doors + iron bars (own components so they can be smashed). */
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> CastleGateParts;
+	/** Splintered stumps and planks on the floor, shown once the gate is broken (nothing collides with them). */
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> CastleGateWreck;
 	bool bCastleGateBroken = false;
 	/** The castle fountain's running water (droplets along the jets, moved every frame). */
 	UPROPERTY(Transient) TObjectPtr<class UFountainJetsComponent> FountainJets;

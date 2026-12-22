@@ -12,6 +12,8 @@
 #include "World/FountainJets.h"
 #include "Audio/GameAudio.h"
 #include "Player/ShotEffects.h"
+#include "Player/FPSCharacter.h"
+#include "Game/CastleSurvivalRules.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -964,6 +966,44 @@ void ALakeWorld::BuildCastleKeep()
 	{
 		GatePart(MatCastleIron, BX + 0.78f, BX + 0.96f, -3.4f, 3.4f, GZBar - 0.06f, GZBar + 0.06f);
 	}
+	// What is left of it once a giant has broken in: jagged stumps on the hinges, bent bars, planks flung into the hall.
+	const struct { bool bIron; FVector Pos; FVector Size; FRotator Rot; } Wreck[] = {
+		{ false, FVector(0.40f, -3.20f, 1.55f), FVector(0.45f, 0.55f, 3.10f), FRotator(0.f, 0.f, -4.f) },
+		{ false, FVector(0.42f, -2.72f, 0.75f), FVector(0.40f, 0.50f, 1.50f), FRotator(0.f, 8.f, -11.f) },
+		{ false, FVector(0.40f,  3.22f, 1.90f), FVector(0.45f, 0.50f, 3.80f), FRotator(0.f, 0.f, 3.f) },
+		{ false, FVector(0.45f,  2.78f, 0.55f), FVector(0.40f, 0.52f, 1.10f), FRotator(0.f, -10.f, 14.f) },
+		{ false, FVector(0.40f, -2.65f, 4.10f), FVector(0.40f, 0.95f, 0.45f), FRotator(0.f, 0.f, -13.f) },
+		{ false, FVector(2.60f, -2.30f, 0.09f), FVector(2.90f, 0.55f, 0.16f), FRotator(0.f, 27.f, 0.f) },
+		{ false, FVector(3.90f,  1.90f, 0.09f), FVector(2.30f, 0.50f, 0.16f), FRotator(0.f, -38.f, 0.f) },
+		{ false, FVector(1.90f,  2.60f, 0.20f), FVector(1.70f, 0.48f, 0.15f), FRotator(9.f, 64.f, 0.f) },
+		{ false, FVector(5.60f, -0.70f, 0.09f), FVector(1.30f, 0.42f, 0.15f), FRotator(0.f, 81.f, 0.f) },
+		{ true,  FVector(1.00f, -2.95f, 1.20f), FVector(0.13f, 0.13f, 2.40f), FRotator(-14.f, 0.f, -7.f) },
+		{ true,  FVector(1.05f,  2.95f, 0.95f), FVector(0.13f, 0.13f, 1.90f), FRotator(-20.f, 0.f, 9.f) },
+		{ true,  FVector(3.10f,  0.60f, 0.07f), FVector(2.60f, 0.13f, 0.12f), FRotator(0.f, 52.f, 0.f) },
+		{ true,  FVector(4.50f, -2.60f, 0.07f), FVector(1.90f, 0.13f, 0.12f), FRotator(0.f, -24.f, 0.f) },
+	};
+	for (const auto& W : Wreck)
+	{
+		if (!CubeMesh)
+		{
+			break;
+		}
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this, NAME_None, RF_Transient);
+		C->SetupAttachment(Root);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetStaticMesh(CubeMesh);
+		if (UMaterialInterface* Mat = W.bIron ? MatCastleIron : MatCastleWood)
+		{
+			C->SetMaterial(0, Mat);
+		}
+		C->SetWorldLocationAndRotation(O + (FVector(BX, 0.f, GZ) + W.Pos) * CM, W.Rot);
+		C->SetWorldScale3D(W.Size);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetVisibility(false);
+		C->RegisterComponent();
+		Generated.Add(C);
+		CastleGateWreck.Add(C);
+	}
 	if (CastleArchMesh)
 	{
 		AddMeshInstance(CastleArchMesh, MatCastleStoneTrim, FTransform(FQuat::Identity, O + FVector(BX + 1.15f, 0.f, GZ + 2.5f) * CM, FVector(1.3f, 7.2f, 2.5f)), false);
@@ -1567,6 +1607,10 @@ void ALakeWorld::BuildCastleBoundary()
 	// South outer wall behind the Keep & South rampart wings.
 	Rail(-33.f, -32.1f, -31.f, -15.f, 1.f, 28.f);
 	Rail(-33.f, -32.1f,  15.f,  31.f, 1.f, 28.f);
+	// Round the stone apron outside the Great Hall's back gate: once it is broken nobody can walk off the cliff there.
+	Rail(CastleLayout::KeepBackX - 7.9f, CastleLayout::KeepBackX - 7.3f, -6.4f, 6.4f, -1.f, 28.f);
+	Rail(CastleLayout::KeepBackX - 7.9f, CastleLayout::KeepBackX, -6.6f, -6.0f, -1.f, 28.f);
+	Rail(CastleLayout::KeepBackX - 7.9f, CastleLayout::KeepBackX,  6.0f,  6.6f, -1.f, 28.f);
 	// Outer ring around the NW & NE Sniper Watchtower upper decks so you can't fall off the lookouts either!
 	for (const CastleLayout::FTower& T : CastleLayout::CornerTowers())
 	{
@@ -1589,23 +1633,41 @@ void ALakeWorld::BuildCastleBoundary()
 	}
 }
 
+void ALakeWorld::SetCastleGateBroken(bool bBroken)
+{
+	bCastleGateBroken = bBroken;
+	for (UStaticMeshComponent* Part : CastleGateParts)
+	{
+		if (Part)
+		{
+			Part->SetVisibility(!bBroken);
+			Part->SetCollisionEnabled(bBroken ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
+		}
+	}
+	for (UStaticMeshComponent* Part : CastleGateWreck)
+	{
+		if (Part)
+		{
+			Part->SetVisibility(bBroken);
+		}
+	}
+}
+
 void ALakeWorld::BreakCastleGate()
 {
 	if (bCastleGateBroken)
 	{
 		return;
 	}
-	bCastleGateBroken = true;
 	FVector Mid = FVector::ZeroVector;
-	for (UStaticMeshComponent* Part : CastleGateParts)
+	for (const UStaticMeshComponent* Part : CastleGateParts)
 	{
 		if (Part)
 		{
 			Mid += Part->GetComponentLocation() / FMath::Max(1, CastleGateParts.Num());
-			Part->SetVisibility(false);
-			Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		}
 	}
+	SetCastleGateBroken(true);
 	// Splinters and dust burst out of the gateway, with a crash.
 	if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))
 	{
@@ -1622,7 +1684,7 @@ void ALakeWorld::BreakCastleGate()
 	}
 	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
 	{
-		Audio->PlayExplosion(Mid, 900.f);
-		Audio->PlayWallRise(Mid);
+		Audio->PlayGateBurst(Mid);
 	}
+	AFPSCharacter::ShakeViews(GetWorld(), Mid, CastleSurvivalRules::GateBurstShake);
 }

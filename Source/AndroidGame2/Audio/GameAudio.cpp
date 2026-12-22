@@ -647,6 +647,41 @@ void AGameAudio::PlayExplosion(const FVector& Where, float RadiusCm)
 	Play(ExplosionSounds[FMath::RandRange(0, ExplosionSounds.Num() - 1)], FMath::Clamp(RadiusCm / 500.f, 0.8f, 1.5f), true, Where, 25000.f);
 }
 
+void AGameAudio::PrepareGateSounds()
+{
+	if (GateBurstSound.Num() > 0)
+	{
+		return;
+	}
+	for (int32 V = 0; V < 3; ++V)
+	{
+		GateSlamSounds.Add(SoundSynth::GateSlam(V));
+	}
+	for (int32 V = 0; V < 2; ++V)
+	{
+		GateRoarSounds.Add(SoundSynth::GateRoar(V));
+	}
+	GateBurstSound = SoundSynth::GateBurst();
+}
+
+void AGameAudio::PlayGateSlam(const FVector& Where)
+{
+	PrepareGateSounds();
+	Play(GateSlamSounds[FMath::RandRange(0, GateSlamSounds.Num() - 1)], 2.6f, true, Where, 40000.f);
+}
+
+void AGameAudio::PlayGateRoar(const FVector& Where, float Volume)
+{
+	PrepareGateSounds();
+	Play(GateRoarSounds[FMath::RandRange(0, GateRoarSounds.Num() - 1)], Volume, true, Where, 40000.f);
+}
+
+void AGameAudio::PlayGateBurst(const FVector& Where)
+{
+	PrepareGateSounds();
+	Play(GateBurstSound, 3.6f, true, Where, 40000.f);
+}
+
 void AGameAudio::PlayShop(EShopSound Sound)
 {
 	EnsureSounds();
