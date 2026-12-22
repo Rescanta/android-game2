@@ -29,6 +29,84 @@ namespace CreatureAnimRules
 	}
 }
 
+/**
+ * Where a held weapon sits in a Meshy hand bone (plain C++, unit tested):
+ * Halfway between Hand (wrist) and HandMiddle1 (knuckle) buried the shaft inside the palm / wrist bones while
+ * the fingers hung empty in front of it. Placing it at the knuckle crease and out along the inner-palm normal
+ * (from the bind-pose finger curl) puts the handle cleanly in the curled-finger grip pocket.
+ */
+namespace WeaponGripRules
+{
+	struct FHandGrip
+	{
+		float AlongPalm = 1.0f;     // fraction of (Wrist -> Middle1) along the hand (1.0 = knuckle crease)
+		float OutOfPalm = 0.35f;    // fraction of PalmLen out of the inner palm surface toward the curled fingers
+		float TowardThumb = 0.f;    // fraction of PalmLen sideways toward the thumb
+		float FingerCurlDeg = 55.f; // per-joint finger flexion around the weapon shaft
+	};
+
+	inline FHandGrip ForKind(EEnemyKind Kind)
+	{
+		switch (Kind)
+		{
+		case EEnemyKind::Spear:  return { 1.08f, 0.30f, 0.02f, 52.f };
+		case EEnemyKind::Archer: return { 0.96f, 0.44f, 0.00f, 55.f };
+		case EEnemyKind::Giant:  return { 1.15f, 0.36f, 0.22f, 58.f };
+		default:                 return { 1.00f, 0.35f, 0.00f, 50.f };
+		}
+	}
+
+	/** Unit vector pointing out of the inner palm (toward the curled fingertips) in component space. */
+	inline FVector PalmOutCS(const FVector& Wrist, const FVector& M1, const FVector& M2, const FVector& M3, const FVector& Thumb)
+	{
+		const FVector Along = (M1 - Wrist).GetSafeNormal();
+		if (Along.IsNearlyZero())
+		{
+			return FVector::ZeroVector;
+		}
+		const FVector Seg1 = (M2 - M1).GetSafeNormal();
+		const FVector Seg2 = (M3 - M2).GetSafeNormal();
+		FVector Curl = Seg2 - Seg1;
+		Curl -= Along * FVector::DotProduct(Curl, Along);
+		FVector Out = Curl.GetSafeNormal();
+		if (Out.IsNearlyZero())
+		{
+			FVector ToThumb = Thumb - Wrist;
+			ToThumb -= Along * FVector::DotProduct(ToThumb, Along);
+			Out = ToThumb.GetSafeNormal();
+		}
+		return Out;
+	}
+
+	/** Component-space grip point inside the curled fingers (bind pose). */
+	inline FVector GripPointCS(
+		const FVector& Wrist, const FVector& M1, const FVector& M2, const FVector& M3,
+		const FVector& Thumb, const FHandGrip& Grip)
+	{
+		const FVector PalmVec = M1 - Wrist;
+		const float PalmLen = PalmVec.Size();
+		if (PalmLen < KINDA_SMALL_NUMBER)
+		{
+			return Wrist;
+		}
+		const FVector Along = PalmVec / PalmLen;
+		const FVector PalmOut = PalmOutCS(Wrist, M1, M2, M3, Thumb);
+		FVector Side = Thumb - Wrist;
+		Side -= Along * FVector::DotProduct(Side, Along);
+		Side -= PalmOut * FVector::DotProduct(Side, PalmOut);
+		Side = Side.GetSafeNormal();
+		return Wrist + Along * (PalmLen * Grip.AlongPalm) + PalmOut * (PalmLen * Grip.OutOfPalm) + Side * (PalmLen * Grip.TowardThumb);
+	}
+
+	/** Component-space axis such that FQuat(Axis, +Angle) curls fingers from Along toward PalmOut. */
+	inline FVector FingerCurlAxisCS(const FVector& Wrist, const FVector& M1, const FVector& M2, const FVector& M3, const FVector& Thumb)
+	{
+		const FVector Along = (M1 - Wrist).GetSafeNormal();
+		const FVector PalmOut = PalmOutCS(Wrist, M1, M2, M3, Thumb);
+		return FVector::CrossProduct(Along, PalmOut).GetSafeNormal();
+	}
+}
+
 class UStaticMeshComponent;
 class UMaterialInterface;
 class UStaticMesh;
@@ -302,6 +380,7 @@ public:
 	bool HasSprite() const { return Sprite != nullptr; }
 	static constexpr float FlatFromMetres = 60.f;
 	USkeletalMeshComponent* GetModel() const { return Model; }
+	USceneComponent* GetHeldWeaponPivot() const { return HandSpear ? HandSpear.Get() : Bow ? Bow.Get() : Club.Get(); }
 	const UAnimSequence* GetRunClip() const { return RunClip; }
 	const UAnimSequence* GetDeathClip() const { return DeathClip; }
 	/**
@@ -474,6 +553,8 @@ private:
 	/** Spear creature + archer: the death fall (spear creature: one of its two, at random), null if not imported. */
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> DeathClip;
 	float ModelYaw = 0.f;
+	FVector WeaponCurlAxisActor = FVector::ZeroVector;
+	FString WeaponHandSide;
 	bool bHeldForShots = false;
 	/** Spear creature far away: a flat running picture instead of the 3D model (see UpdateFlat). */
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Sprite;
