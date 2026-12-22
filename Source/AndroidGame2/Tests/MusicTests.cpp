@@ -130,10 +130,17 @@ bool FMusicRulesTest::RunTest(const FString& Parameters)
 	In.RemainingEnemies = 0;
 	TestTrue(TEXT("Castle prep / 0 enemies -> Castle normal"), MusicRules::SelectTrack(In) == EMusicTrack::Castle);
 
-	// 3. Other modes stay on normal track (intense only for Lake and Defend Castle)
-	In.Mode = EMusicMode::Other;
+	// 3. FOG, RUINS and NOTHINGNESS: their own track, also at low HP (intense only for Lake and Defend Castle)
 	In.RemainingEnemies = 6;
-	TestTrue(TEXT("Other modes do not switch to intense"), MusicRules::SelectTrack(In) == EMusicTrack::Lake);
+	In.Mode = EMusicMode::Fog;
+	TestTrue(TEXT("Fog -> Fog track"), MusicRules::SelectTrack(In) == EMusicTrack::Fog);
+	In.Mode = EMusicMode::Ruins;
+	TestTrue(TEXT("Ruins -> Ruins track"), MusicRules::SelectTrack(In) == EMusicTrack::Ruins);
+	In.Mode = EMusicMode::Nothingness;
+	TestTrue(TEXT("Nothingness -> Nothingness track"), MusicRules::SelectTrack(In) == EMusicTrack::Nothingness);
+	In.bInMenu = true;
+	TestTrue(TEXT("Main menu over any map -> Menu track"), MusicRules::SelectTrack(In) == EMusicTrack::Menu);
+	In.bInMenu = false;
 
 	// 4. Custom music replaces ALL built-in musics (both modes, normal and intense)
 	In.bHasCustomMusic = true;
@@ -226,6 +233,9 @@ bool FSegaMusicAssetsTest::RunTest(const FString& Parameters)
 		EMusicTrack::LakeIntense,
 		EMusicTrack::Castle,
 		EMusicTrack::CastleIntense,
+		EMusicTrack::Fog,
+		EMusicTrack::Ruins,
+		EMusicTrack::Nothingness,
 	};
 	for (EMusicTrack Track : Tracks)
 	{

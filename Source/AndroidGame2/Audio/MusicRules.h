@@ -2,12 +2,15 @@
 
 #include "CoreMinimal.h"
 
-/** High-level music mode: Lake (standard map), Castle (Defend Castle), or Other (Survival/Test/Multi). */
+/** Which map's music: Lake, Castle (Defend Castle), Fog / Ruins (the SURVIVAL maps), Nothingness (the plain grey
+ *  square of MULTIPLAYER and TEST). */
 enum class EMusicMode : uint8
 {
 	Lake,
 	Castle,
-	Other
+	Fog,
+	Ruins,
+	Nothingness
 };
 
 /** Which background music track should currently play on repeat. */
@@ -19,6 +22,9 @@ enum class EMusicTrack : uint8
 	LakeIntense,
 	Castle,
 	CastleIntense,
+	Fog,
+	Ruins,
+	Nothingness,
 	Custom
 };
 
@@ -58,7 +64,8 @@ struct ANDROIDGAME2_API FWavInfo
  *
  * Rules:
  *  - Custom music (if added in Settings) replaces all built-in musics on repeat.
- *  - Otherwise, Lake map plays Sega Lake music, Defend Castle plays Sega Castle music.
+ *  - Otherwise, Lake map plays Sega Lake music, Defend Castle plays Sega Castle music,
+ *    and FOG, RUINS and NOTHINGNESS each play their own track (no intense version).
  *  - In Lake and Defend Castle modes, while playing & alive, if player HP < 30% of max HP
  *    AND there are remaining enemies in the level, the intense version plays instead.
  */

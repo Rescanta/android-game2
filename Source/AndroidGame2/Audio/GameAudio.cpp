@@ -423,7 +423,7 @@ void AGameAudio::UpdateMusic(float DeltaSeconds)
 	}
 	else
 	{
-		State.Mode = EMusicMode::Other;
+		State.Mode = EMusicMode::Nothingness; // no game mode here: the phone that joined a MULTIPLAYER game
 	}
 
 	const FGameSettings& Settings = FGameSettings::Get();
