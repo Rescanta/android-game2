@@ -18,8 +18,9 @@ class ANDROIDGAME2_API AGiantStone : public AActor
 public:
 	AGiantStone();
 
-	/** Mesh / world transform of the stone that was picked up; Velocity in cm/s. */
-	void Launch(UStaticMesh* Mesh, UMaterialInterface* Material, const FTransform& From, const FVector& Velocity, AActor* Thrower, float Damage);
+	/** bCrumbles: a rock ripped out of the ground, breaks to dust where it lands instead of lying there for good.
+	 *  Mesh / world transform of the stone that was picked up; Velocity in cm/s. */
+	void Launch(UStaticMesh* Mesh, UMaterialInterface* Material, const FTransform& From, const FVector& Velocity, AActor* Thrower, float Damage, bool bCrumbles = false);
 	virtual void Tick(float DeltaSeconds) override;
 	bool IsFlying() const { return bFlying; }
 	float GetRadius() const { return Radius; }
@@ -36,4 +37,5 @@ private:
 	float Age = 0.f;
 	bool bFlying = false;
 	bool bHasHurt = false;
+	bool bCrumbles = false;
 };

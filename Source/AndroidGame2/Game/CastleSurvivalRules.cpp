@@ -119,6 +119,11 @@ namespace CastleSurvivalRules
 		{
 			return FVector2D(TurnX, Side * PortalY);
 		}
+		if (Pos.X < KeepFrontX + 0.4f && FMath::Abs(FMath::Abs(Pos.Y) - PortalY) > 1.7f)
+		{
+			// Ran past the turn into the middle portal or a pier: straight back out of it, then along to the side portal.
+			return FVector2D(TurnX, Pos.Y);
+		}
 		return FVector2D(CourtX, Side * PortalY);
 	}
 

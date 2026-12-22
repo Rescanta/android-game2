@@ -7,6 +7,7 @@
 #include "Audio/SoundSynth.h"
 #include "Player/ViewShake.h"
 #include "Enemy/EnemyBrains.h"
+#include "Enemy/CreatureBrain.h"
 #include "Game/CastleSurvivalRules.h"
 #include "Game/GameSettings.h"
 #include "Game/Rewards.h"
@@ -151,16 +152,15 @@ bool FGiantStoneThrowTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("roll 0.5 -> 2 throws"), FGiantStoneThrow::RollAllowed(0.5f), 2);
 	TestEqual(TEXT("roll 1 -> 3 throws"), FGiantStoneThrow::RollAllowed(1.f), 3);
 	T.Allowed = 2;
-	TestFalse(TEXT("healthy: no"), T.WantsToStart(0.6f, 200.f, 2000.f, true));
-	TestFalse(TEXT("no stone near: no"), T.WantsToStart(0.4f, 700.f, 2000.f, true));
-	TestFalse(TEXT("no stone at all: no"), T.WantsToStart(0.4f, -1.f, 2000.f, true));
-	TestFalse(TEXT("player in club reach: no"), T.WantsToStart(0.4f, 200.f, 300.f, true));
-	TestTrue(TEXT("hurt, a stone within 5 m: yes"), T.WantsToStart(0.4f, 450.f, 2000.f, true));
+	TestFalse(TEXT("healthy: no"), T.WantsToStart(0.6f, 2000.f, true, true));
+	TestFalse(TEXT("can't see the player: no"), T.WantsToStart(0.4f, 2000.f, false, true));
+	TestFalse(TEXT("player in club reach: no"), T.WantsToStart(0.4f, 300.f, true, true));
+	TestTrue(TEXT("hurt, sees the player: yes"), T.WantsToStart(0.45f, 2000.f, true, true));
 
 	int32 Released = 0;
 	for (int32 Throw = 0; Throw < 5; ++Throw)
 	{
-		if (!T.WantsToStart(0.3f, 100.f, 2000.f, true))
+		if (!T.WantsToStart(0.3f, 2000.f, true, true))
 		{
 			break;
 		}
@@ -174,6 +174,31 @@ bool FGiantStoneThrowTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("never more throws than rolled"), Released, 2);
 	TestFalse(TEXT("no throws left"), T.HasThrowsLeft());
+
+	// No big stone near: straight to lifting one out of the ground, then the throw.
+	FGiantStoneThrow G;
+	G.StartFromGround();
+	int32 FromGround = 0;
+	for (int32 i = 0; i < 100 && G.IsBusy(); ++i)
+	{
+		const FGiantStoneThrow::FOutput Out = G.Update(0.05f, 0.f, 150.f, true);
+		TestFalse(TEXT("nowhere to walk to"), Out.bMoveToStone);
+		FromGround += Out.bRelease ? 1 : 0;
+	}
+	TestEqual(TEXT("one rock out of the ground thrown"), FromGround, 1);
+
+	// Gait: giants small enough run at the player's run speed, the biggest walk; never in slow motion, never a scurry.
+	TestFalse(TEXT("castle giant runs"), GiantGait::Walks(CastleSurvivalRules::GiantHeightMetres));
+	TestEqual(TEXT("at the player's run speed"), GiantGait::Speed(5.f), FGiantBrain::RunSpeed);
+	TestTrue(TEXT("8 m giant walks"), GiantGait::Walks(8.f));
+	TestTrue(TEXT("lake boss walks"), GiantGait::Walks(GiantGait::LakeBossMetres, GiantGait::LakeBossSpeed));
+	TestTrue(TEXT("lake boss: a step cycle (1.03 s clip) under 2.1 s"), 1.03f / GiantGait::ClipRate(GiantGait::LakeBossSpeed, GiantGait::LakeBossMetres, true) < 2.1f);
+	for (float M = 4.f; M <= 8.f; M += 0.25f)
+	{
+		const float Rate = GiantGait::ClipRate(GiantGait::Speed(M), M, GiantGait::Walks(M));
+		TestTrue(FString::Printf(TEXT("%.2f m giant's clip plays at a natural pace (%.2fx, %.0f cm/s)"), M, Rate, GiantGait::Speed(M)), Rate >= 0.85f && Rate <= 1.55f);
+		TestTrue(TEXT("still faster than the spear creature"), GiantGait::Speed(M) > FCreatureBrain::ChaseSpeed);
+	}
 
 	// The stone lands on its target under gravity.
 	const FVector From(0, 0, 500), Target(3000, 1000, 100);

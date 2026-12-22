@@ -151,9 +151,12 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   flyer as is; the archer uses it with wings hidden, arms shortened and nails 0.4x via bone edits) and
   `SourceArt/Meshy/Gunner` (the machine-gun ally, Mixamo clips: `meshy_prep.py` `PER_MODEL` keeps Run / Walk /
   ShootWalk / ShootBack / Knife (the sword slash) / Kick / Kick2 / Kick3) and
-  `SourceArt/Meshy/Titan` (wooden titan = the giant, scaled to its height, club in its right fist, club head 1.5x;
-  `Titan_anims2.fbx` = "Jump Over Obstacle" -> `A_Titan_Jump`, made IN PLACE by `meshy_prep.py` (`IN_PLACE`: the hips'
-  forward travel is cancelled, their rise kept); the giant plays it when a big stone lies on his path, `FGiantJump`)
+  `SourceArt/Meshy/Titan` (the user's better "Forest Sentinel" of Dec 2026 = the giant, scaled to its height, 2048 px
+  textures (`TEX_MAX_BY_MODEL`), club in its right fist, club head 1.5x; clips Run / Walk / Attack; the jump it lacked,
+  `Titan_anims_jump.fbx` -> `A_Titan_Jump`, was carried over from the older giant by `tools/art/retarget_clip.py`; made IN
+  PLACE by `meshy_prep.py` (`IN_PLACE`: the hips' forward travel is cancelled, their rise kept); the giant plays it when a
+  big stone lies on his path, `FGiantJump`). GAIT (`GiantGait`): up to ~6.3 m he runs at the player's run speed; taller
+  ones, whose run looked like slow motion, WALK (8-10 m/s), and so does the 16 m lake boss (7 m/s, slower than the player)
   and `SourceArt/Meshy/Shadow` ("Hunger's Shadow" = the FIGHTER ally; its slash / thrust clips are dropped at import,
   `meshy_prep.py` `SKIP`, the user never wants them used). `MODELS="Shadow" tools/build-models.sh` re-imports only
   the named models.
@@ -200,9 +203,11 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   gravity to the ground (`FallsWhenKilled` -> `AEnemyBase` corpse fall) and lies there; they come in groups of 3 spawned together: the highest and lowest of a group climb back up
   after each swoop, the middle one stays down and keeps attacking), giant with a
   spiked club (ONE club hit kills the player whatever their health, `AEnemyCreature::ClubHitDamage`; allies take 55; random
-  4-8 m tall, health 20x-55x the spear creature's by height; runs at the player's RUN speed 1540 cm/s, `FGiantBrain::RunSpeed`;
-  below 50% health with a big stone within 5 m it walks to it, lifts it and THROWS it at its target (`FGiantStoneThrow`: 1-3
-  throws in all, rolled per giant; `Enemy/GiantStone` = the flying stone, 70 damage, lands as a new pickable big stone)) - all
+  4-8 m tall, health 20x-55x the spear creature's by height; runs at the player's RUN speed 1540 cm/s, `FGiantBrain::RunSpeed`, the tallest walk, `GiantGait`;
+  below 50% health, seeing his target out of club reach, he THROWS a rock at it (`FGiantStoneThrow`: 1-3 throws in all,
+  rolled per giant): a big stone within 5 m (walks to it; lands as a new pickable big stone), else one he rips out of the
+  ground where he stands, in every mode (crumbles where it lands). Rock in both hands, club hidden meanwhile
+  (`StoneHighPoint`; `Enemy/GiantStone` = the flying stone, 70 damage; shot `10d6_giant_rock`)) - all
   `AEnemyCreature::SetKind`;
   giants place their feet on the ground / stones under them (`FFootPlacement`, `AEnemyCreature::UpdateFootPlacement`:
   body lowered to the lower foot when the capsule rides up on a stone, the other knee bent up onto it);

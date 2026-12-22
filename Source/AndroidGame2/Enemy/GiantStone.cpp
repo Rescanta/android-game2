@@ -2,6 +2,7 @@
 #include "Game/GameSettings.h"
 
 #include "Ally/AllyFighter.h"
+#include "Ally/AllyGunner.h"
 #include "Audio/GameAudio.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -23,7 +24,7 @@ AGiantStone::AGiantStone()
 	RootComponent = Mesh;
 }
 
-void AGiantStone::Launch(UStaticMesh* InMesh, UMaterialInterface* Material, const FTransform& From, const FVector& InVelocity, AActor* InThrower, float InDamage)
+void AGiantStone::Launch(UStaticMesh* InMesh, UMaterialInterface* Material, const FTransform& From, const FVector& InVelocity, AActor* InThrower, float InDamage, bool bInCrumbles)
 {
 	Mesh->SetStaticMesh(InMesh);
 	if (Material)
@@ -34,6 +35,7 @@ void AGiantStone::Launch(UStaticMesh* InMesh, UMaterialInterface* Material, cons
 	Thrower = InThrower;
 	Velocity = InVelocity;
 	Damage = InDamage;
+	bCrumbles = bInCrumbles;
 	const FVector Sc = From.GetScale3D();
 	Radius = InMesh ? 0.42f * InMesh->GetBoundingBox().GetSize().GetMax() * FMath::Max(Sc.X, Sc.Y) : 50.f;
 	Spin = FRotator(FMath::FRandRange(-200.f, 200.f), FMath::FRandRange(-120.f, 120.f), FMath::FRandRange(-200.f, 200.f));
@@ -63,6 +65,10 @@ void AGiantStone::Tick(float DeltaSeconds)
 		if (AAllyFighter* Ally = AAllyFighter::Find(GetWorld()))
 		{
 			Victims.Add(Ally);
+		}
+		if (AAllyGunner* Gunner = AAllyGunner::Find(GetWorld()))
+		{
+			Victims.Add(Gunner);
 		}
 		for (APawn* V : Victims)
 		{
@@ -112,7 +118,7 @@ void AGiantStone::Land(const FVector& Where)
 	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 	{
 		const float Ground = Lake->GetGroundZ(FVector2D(Where));
-		Rest.Z = Ground - 8.f;
+		Rest.Z = bCrumbles ? Where.Z : Ground - 8.f; // (dust where it struck, also up on a wall)
 	}
 	SetActorLocationAndRotation(Rest, FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f));
 	if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))
@@ -127,6 +133,11 @@ void AGiantStone::Land(const FVector& Where)
 	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
 	{
 		Audio->PlayWallRise(Rest);
+	}
+	if (bCrumbles)
+	{
+		Destroy();
+		return;
 	}
 	// Solid again, and up for grabs.
 	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))

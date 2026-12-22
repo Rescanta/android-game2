@@ -418,6 +418,9 @@ bool FEnemyBodiesTest::RunTest(const FString& Parameters)
 		if (K == EEnemyKind::Giant)
 		{
 			TestEqual(TEXT("8 m giant has 55x health"), C->GetHealth(), 5500.f);
+			TestEqual(TEXT("Giant's run clip"), GetNameSafe(C->GetRunClip()), FString(TEXT("A_Titan_Run")));
+			const UAnimSequence* Jump = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Models/Titan/A_Titan_Jump.A_Titan_Jump"));
+			TestTrue(TEXT("Giant has the old model's jump, on his own skeleton"), Jump && C->GetModel() && Jump->GetSkeleton() == C->GetModel()->GetSkeletalMeshAsset()->GetSkeleton());
 			TestNearlyEqual(TEXT("8 m giant is 8 m tall"), C->GetBodyScale() * AEnemyCreature::HeightCm, 800.f, 1.f);
 			TestNearlyEqual(TEXT("Giant capsule scaled"), C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), 90.f * C->GetBodyScale(), 1.f);
 		}

@@ -15,6 +15,7 @@ SRC = os.path.join(ROOT, "SourceArt", "Meshy")
 PREP = os.path.join(ROOT, "SourceArt", "Generated", "Meshy")
 DEST = "/Game/Models"
 TEX_MAX = 1024  # phone: the 2K Meshy textures are shrunk on import
+TEX_MAX_BY_MODEL = {"Titan": 2048}  # the giant is 4-16 m tall and comes close: full size
 
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
 eal = unreal.EditorAssetLibrary
@@ -174,7 +175,7 @@ def import_model(name, skin_mat):
 			continue
 		import_task(f, dest)
 		tex = eal.load_asset(dest + "/" + tname)
-		tex.set_editor_property("max_texture_size", TEX_MAX)
+		tex.set_editor_property("max_texture_size", TEX_MAX_BY_MODEL.get(name, TEX_MAX))
 		if normal:
 			tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
 			tex.set_editor_property("srgb", False)

@@ -43,6 +43,12 @@ PER_MODEL = {
 		"rename": {"ShotandFallForward": "DeathForward"},
 		"keep": {"Run", "RunFast", "Walk", "Death", "DeathForward"},
 	},
+	# Titan = the giant (the "Forest Sentinel" export, Dec 2026). Its "walking_2" travels and its fast run
+	# is too quick for something this tall (GiantGait), so both are dropped; the jump comes
+	# from the older giant model, carried over by retarget_clip.py (Titan_anims_jump.fbx).
+	"Titan": {
+		"keep": {"Run", "Walk", "Attack", "Jump"},
+	},
 }
 CONFIG = PER_MODEL.get(MODEL, {})
 RENAME = dict(RENAME, **CONFIG.get("rename", {}))
@@ -55,9 +61,9 @@ def dropped(name):
 
 
 def clip_name(action):
-	# Meshy: "SmartRigArmature|Attack|BaseLayer" -> "Attack".
-	parts = action.name.split("|")
-	name = parts[1] if len(parts) >= 2 else parts[0]
+	# Meshy: "SmartRigArmature|Attack|BaseLayer" -> "Attack"; Blender's own exports (retarget_clip.py): "Rig|Rig|Jump".
+	parts = [p for p in action.name.split("|") if not p.startswith("BaseLayer")]
+	name = parts[-1]
 	name = "".join(ch for ch in name if ch.isalnum()) or "Clip"
 	return RENAME.get(name, name)
 
@@ -95,6 +101,7 @@ for extra in extras:
 	for action in [a for a in bpy.data.actions if a not in before_actions]:
 		name = clip_name(action)
 		if dropped(name):
+			print("[meshy_prep] %s: dropped clip %s" % (extra, name))
 			bpy.data.actions.remove(action)
 			continue
 		if name in actions:

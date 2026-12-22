@@ -77,9 +77,35 @@ struct ANDROIDGAME2_API FGiantBrain
 };
 
 /**
- * A hurt giant throwing big stones (plain C++, unit tested): below half health, with a big stone within 5 m and the
- * player out of club reach, he walks to the stone, lifts it over his head and hurls it at the player. Each giant
- * throws 1, 2 or 3 times in all (rolled once), never more.
+ * How a giant moves by his height (plain C++, unit tested). The bigger he is the longer his strides, so at the same
+ * speed the run plays slower: the biggest looked like slow motion. Those walk instead, at the speed their steps make.
+ */
+namespace GiantGait
+{
+	/** Ground speed (cm/s) per metre of height at which the model's run / walk clip plays at 1x (measured on its feet). */
+	constexpr float RunPerMetre = 286.f;
+	constexpr float WalkPerMetre = 84.f;
+	/** A run played slower than this looks like slow motion: walk. */
+	constexpr float SlowestRunRate = 0.85f;
+	/** The walk is played this much faster than made: a heavy, hurried stride. */
+	constexpr float WalkRate = 1.5f;
+	/** The 16 m lake boss: always walks, a little slower than the player does (770), so he can be walked away from. At
+	 *  his old 320 his steps took 4 s each: slow motion. */
+	constexpr float LakeBossMetres = 16.f;
+	constexpr float LakeBossSpeed = 700.f;
+	/** TopSpeed: the lake boss's is much lower than the others' (he only ever walks). */
+	inline bool Walks(float Metres, float TopSpeed = FGiantBrain::RunSpeed) { return TopSpeed < SlowestRunRate * RunPerMetre * Metres; }
+	inline float Speed(float Metres) { return Walks(Metres) ? WalkRate * WalkPerMetre * Metres : FGiantBrain::RunSpeed; }
+	inline float ClipRate(float Speed, float Metres, bool bWalkClip)
+	{
+		return Speed / ((bWalkClip ? WalkPerMetre : RunPerMetre) * FMath::Max(Metres, 1.f));
+	}
+}
+
+/**
+ * A hurt giant throwing big stones (plain C++, unit tested): below half health, seeing the player out of club reach, he
+ * lifts a stone over his head and hurls it at them: a big stone within 5 m if there is one (he walks to it), else a
+ * rock he rips out of the ground where he stands. Each giant throws 1, 2 or 3 times in all (rolled once), never more.
  */
 struct ANDROIDGAME2_API FGiantStoneThrow
 {
@@ -111,9 +137,11 @@ struct ANDROIDGAME2_API FGiantStoneThrow
 	static int32 RollAllowed(float Random01) { return FMath::Clamp(1 + int32(Random01 * MaxThrowsEver), 1, MaxThrowsEver); }
 	bool IsBusy() const { return State != EState::None; }
 	bool HasThrowsLeft() const { return Thrown < Allowed; }
-	/** Start now? DistToStone = to the nearest free big stone (<0: none). */
-	bool WantsToStart(float HealthFraction, float DistToStoneCm, float DistToPlayerCm, bool bPlayerAlive) const;
+	/** Start now? (With or without a big stone near.) */
+	bool WantsToStart(float HealthFraction, float DistToPlayerCm, bool bSeesPlayer, bool bPlayerAlive) const;
 	void Start() { State = EState::GoToStone; Timer = GoToTimeout; }
+	/** No big stone near: rips one out of the ground right here. */
+	void StartFromGround() { State = EState::Lift; Timer = LiftTime; }
 	/** DistToStone: to the stone it is going for; Reach: close enough to pick it up. */
 	FOutput Update(float DeltaSeconds, float DistToStoneCm, float ReachCm, bool bPlayerAlive);
 	/** The stone was gone when he got there (another giant took it): back to fighting. */

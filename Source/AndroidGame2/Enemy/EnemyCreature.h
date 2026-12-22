@@ -324,6 +324,8 @@ public:
 	/** Screenshots (-lakeshots): freeze the giant / archer brain in a state (EState as uint8) at a progress 0..1. */
 	void HoldActionForShots(uint8 State, float Progress);
 	/** Giant held Seconds into a jump over a stone (screenshots). */
+	/** Screenshots: a giant with a rock lifted over his head. */
+	void HoldStoneForShots();
 	void HoldJumpForShots(float Seconds) { bHeldForShots = true; JumpTime = Seconds; }
 	/** Flyer held at a specific wingbeat phase & bank angle (screenshots). */
 	void HoldFlyerPhaseForShots(float PhaseRad, FFlyerBrain::EState State = FFlyerBrain::EState::Fly, float BankDeg = 0.f);
@@ -546,6 +548,9 @@ private:
 	float JumpCooldown = 0.f;
 	/** Giant: picking up and hurling big stones once below half health. */
 	FGiantStoneThrow StoneThrow;
+	bool bStoneFromGround = false; // the stone in his hands was ripped out of the ground
+	FVector StoneHighPoint() const; // over his head (actor space)
+	void HoldStone(UStaticMesh* Mesh, const FVector& Scale, UMaterialInterface* Material);
 	int32 StoneTarget = INDEX_NONE;
 	float StoneSeekTimer = 0.f;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> HeldStone;
@@ -568,7 +573,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> RunClip;
 	float RunClipTime = 0.f;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> WalkClip;
-	/** Runner: RunClip is the model's fast run (A_Swampling_RunFast), played at RunFastClipSpeed. */
+	/** Runner: RunClip is the model's fast run (A_<Name>_RunFast), played at RunFastClipSpeed. */
 	bool bFastRunClip = false;
 	/** Physics-asset bodies on the wings switched off for shots (see BuildModelBody). */
 	int32 WingBodiesOff = 0;

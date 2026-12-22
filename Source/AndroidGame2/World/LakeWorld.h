@@ -157,6 +157,8 @@ public:
 	/** A thrown stone has landed: it can be picked up again. */
 	int32 AddBigStone(UStaticMeshComponent* Mesh, UPrimitiveComponent* Collider, float RadiusCm);
 	UMaterialInterface* GetRockMaterial() const { return MatRock; }
+	/** A random rock (what a giant rips out of the ground); null without the assets. */
+	UStaticMesh* GetRandomRockMesh() const { return RockMeshes.Num() ? RockMeshes[FMath::RandHelper(RockMeshes.Num())].Get() : nullptr; }
 	/** An invisible solid box round a rock mesh instance (world transform); Owner = whose component it is. */
 	static class UBoxComponent* MakeStoneCollider(AActor* Owner, USceneComponent* Parent, UStaticMesh* Mesh, const FTransform& WorldT, bool bMovable);
 

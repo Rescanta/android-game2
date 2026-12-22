@@ -87,10 +87,9 @@ float FArcherBrain::Progress() const
 
 // ------------------------------------------------------------------ giant
 
-bool FGiantStoneThrow::WantsToStart(float HealthFraction, float DistToStoneCm, float DistToPlayerCm, bool bPlayerAlive) const
+bool FGiantStoneThrow::WantsToStart(float HealthFraction, float DistToPlayerCm, bool bSeesPlayer, bool bPlayerAlive) const
 {
-	return State == EState::None && bPlayerAlive && HasThrowsLeft() && HealthFraction < HealthBelow
-		&& DistToStoneCm >= 0.f && DistToStoneCm <= SeekRadiusCm
+	return State == EState::None && bPlayerAlive && bSeesPlayer && HasThrowsLeft() && HealthFraction < HealthBelow
 		&& DistToPlayerCm >= MinPlayerCm && DistToPlayerCm <= MaxPlayerCm;
 }
 

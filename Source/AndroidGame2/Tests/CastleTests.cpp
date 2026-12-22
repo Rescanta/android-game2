@@ -13,6 +13,9 @@
 #include "Ally/AllyGunner.h"
 #include "Enemy/EnemyCreature.h"
 #include "Enemy/EnemyNav.h"
+#include "Enemy/GiantStone.h"
+#include "EngineUtils.h"
+#include "Kismet/GameplayStatics.h"
 #include "Game/CastleSurvivalRules.h"
 #include "Game/SurvivalRules.h"
 #include "Player/FPSCharacter.h"
@@ -394,8 +397,10 @@ bool FCastleGameplayTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("a later day starts with it broken"), GateBlocked());
 
 		const float Scale = CastleSurvivalRules::GiantHeightMetres * 100.f / AEnemyCreature::HeightCm;
-		for (const float AllyY : { 1200.f, -1200.f, 0.f })
+		const struct { float AllyY; bool bWedged; } Runs[] = { { 1200.f, false }, { -1200.f, false }, { 0.f, false }, { 0.f, true } };
+		for (const auto& Run : Runs)
 		{
+			const float AllyY = Run.AllyY;
 			if (Ally)
 			{
 				Ally->Destroy();
@@ -408,7 +413,8 @@ bool FCastleGameplayTest::RunTest(const FString& Parameters)
 			// Someone to go for in the courtyard, tough enough to last.
 			Gunner = Test.World->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), Origin + FVector(-1600.f, AllyY, 200.f), FRotator::ZeroRotator);
 			Gunner->SetCastleAlly(true, 1.e6f);
-			const FVector2D XY = CastleSurvivalRules::GiantBrokenGateSpotXY();
+			// Wedged: he ran past his turn into the middle portal, against the pier beside it (he used to stay stuck there).
+			const FVector2D XY = Run.bWedged ? FVector2D(-28.1f, 2.1f) : CastleSurvivalRules::GiantBrokenGateSpotXY();
 			const FVector At = Origin + FVector(XY.X * 100.f, XY.Y * 100.f, CastleLayout::GroundZ * 100.f + 90.f * Scale + 15.f);
 			TestFalse(TEXT("the giant's spot beside the gateway is free"), Test.World->OverlapBlockingTestByChannel(At, FQuat::Identity, ECC_Pawn,
 				FCollisionShape::MakeCapsule(36.f * Scale, 90.f * Scale)));
@@ -432,6 +438,45 @@ bool FCastleGameplayTest::RunTest(const FString& Parameters)
 				InCourtAt > 0.f && InCourtAt < 8.f);
 			Giant->Destroy();
 		}
+
+		// No big stones in the castle: a hurt giant rips a rock out of the ground and hits the ally with it from afar.
+		if (Gunner)
+		{
+			Gunner->Destroy();
+		}
+		Gunner = Test.World->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), Origin + FVector(-1600.f, 1200.f, 200.f), FRotator::ZeroRotator);
+		Gunner->SetCastleAlly(true, 1.e6f);
+		Gunner->GetCharacterMovement()->DisableMovement(); // (whoever keeps running can dodge it)
+		const FVector At = Origin + FVector(-1600.f, -1200.f, CastleLayout::GroundZ * 100.f + 90.f * Scale + 40.f);
+		AEnemyCreature* Giant = Test.World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(FRotator(0.f, 90.f, 0.f), At));
+		Giant->SetKind(EEnemyKind::Giant, CastleSurvivalRules::GiantHeightMetres);
+		Giant->FinishSpawning(FTransform(FRotator(0.f, 90.f, 0.f), At));
+		UGameplayStatics::ApplyDamage(Giant, Giant->GetHealth() * 0.6f, nullptr, nullptr, UDamageType::StaticClass());
+		float HeldAt = -1.f, FlewAt = -1.f, HitAt = -1.f, HitFrom = 0.f;
+		float StartZ = 0.f;
+		FString Flight; // rock > ally, metres
+		for (int32 i = 0; i < 60 * 6 && HitAt < 0.f; ++i)
+		{
+			++GFrameCounter;
+			const float Before = Gunner->GetHealth();
+			Test.World->Tick(LEVELTICK_All, 1.f / 60.f);
+			HeldAt = HeldAt < 0.f && Giant->IsHoldingStone() ? i / 60.f : HeldAt;
+			const bool bFlying = bool(TActorIterator<AGiantStone>(Test.World));
+			FlewAt = FlewAt < 0.f && bFlying ? i / 60.f : FlewAt;
+			if (TActorIterator<AGiantStone> It(Test.World); It && i % 4 == 0)
+			{
+				StartZ = Flight.IsEmpty() ? (It->GetActorLocation() - Origin).Z / 100.f : StartZ; // from his hands, not his knees
+				Flight += FString::Printf(TEXT("(%s > %s) "), *((It->GetActorLocation() - Origin) / 100.f).ToCompactString(), *((Gunner->GetActorLocation() - Origin) / 100.f).ToCompactString());
+			}
+			if (Gunner->GetHealth() < Before - 1.f)
+			{
+				HitAt = i / 60.f;
+				HitFrom = FVector::Dist2D(Giant->GetActorLocation(), Gunner->GetActorLocation()) / 100.f;
+			}
+		}
+		TestTrue(FString::Printf(TEXT("hurt giant threw a rock: held at %.1f s, flew at %.1f s, hit at %.1f s from %.1f m; %s"), HeldAt, FlewAt, HitAt, HitFrom, *Flight),
+			HeldAt >= 0.f && FlewAt > HeldAt && HitAt > FlewAt && HitFrom > 7.f && StartZ > 3.f);
+		Giant->Destroy();
 	}
 
 	Castle->Destroy();

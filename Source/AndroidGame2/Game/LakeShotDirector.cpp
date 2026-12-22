@@ -523,6 +523,7 @@ void ALakeShotDirector::Setup()
 		if (G)
 		{
 			G->SetKind(EEnemyKind::Giant, 6.f);
+			G->HoldActionForShots(uint8(FGiantBrain::EState::Approach), 0.f); // stays put for the picture
 			// Dropped from above, so the capsule settles on the stone's edge instead of being pushed out of it.
 			G->FinishSpawning(FTransform(FVector(In, 0.f).Rotation(), W(At, 1.5f) + FVector(0, 0, G->GetCapsuleComponent()->GetScaledCapsuleHalfHeight())));
 			G->SetActorHiddenInGame(true);
@@ -629,6 +630,21 @@ void ALakeShotDirector::Setup()
 			Tree->MakeSentinel();
 		}
 		Finish(Tree, Front.Rotation(), 2.f);
+	}
+	// A 6 m giant with a rock over his head, about to throw it.
+	{
+		AEnemyCreature* C = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Front.Rotation(), Feet), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (C)
+		{
+			C->SetKind(EEnemyKind::Giant, 6.f);
+			C->FinishSpawning(FTransform(Front.Rotation(), Feet + FVector(0, 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f)));
+			C->HoldStoneForShots();
+			C->SetActorHiddenInGame(true);
+			const FVector Eye = Feet + Front * 1100.f + Side * 700.f + FVector(0, 0, 250.f);
+			FShot R{ TEXT("10d6_giant_rock"), FTransform((Feet + FVector(0, 0, 380.f) - Eye).Rotation(), Eye) };
+			R.Extra = Extras.Add(C);
+			Shots.Add(R);
+		}
 	}
 	// Several of them share the spot (hidden ones still collide): they must not stand on each other's heads.
 	for (AActor* E : Extras)
