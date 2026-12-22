@@ -37,7 +37,7 @@
     • Pistol, shotgun, sniper rifle, machine gun, laser, electricity gun, rockets, grenades, C4, dynamite and even a gun that builds walls
     • Upgrade damage, reload speed, firing speed and ammo
 
-    NO ADS. The first 3 lake days are free. After that, each new lake day opens after a wait of almost 41 days, or you can open all of them at once with a single purchase.
+    NO ADS. The first 3 lake days are free. All later days open after one wait of 41 days, or right away with a single purchase.
 
 **Category**: Game > Action. **Tags**: Shooter, First-person shooter, Action, Offline.
 **Contact email**: your choice; everybody can see it. **Website**: not needed.

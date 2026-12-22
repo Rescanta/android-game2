@@ -1136,7 +1136,7 @@ void AFPSHUD::DrawDayLocked()
 	const int32 Day = Lock.NextLockedDay();
 	Text(FString::Printf(TEXT("DAY %d IS LOCKED"), Day), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(1.f, 0.85f, 0.35f));
 	Text(FString::Printf(TEXT("Well done, you beat day %d! Your game is saved: come back with LOAD."), Day - 1), FVector2D(W * 0.5f, H * 0.19f), 1.2f, White);
-	Text(FString::Printf(TEXT("Day %d opens for free in"), Day), FVector2D(W * 0.5f, H * 0.28f), 1.3f, White);
+	Text(FString::Printf(TEXT("Day %d and all later days open for free in"), Day), FVector2D(W * 0.5f, H * 0.28f), 1.3f, White);
 	OutlinedText(DayLock::FormatLeft(Lock.TimeLeft(FDateTime::UtcNow())), FVector2D(W * 0.5f, H * 0.37f), 3.f, FLinearColor(1.f, 1.f, 1.f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	Text(TEXT("or play on right now:"), FVector2D(W * 0.5f, H * 0.46f), 1.3f, White);
 	const FVector2D Size(900.f * S, 130.f * S);

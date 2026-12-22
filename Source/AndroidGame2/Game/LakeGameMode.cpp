@@ -212,7 +212,7 @@ void ALakeGameMode::TickStore()
 		if (HUD && Lock.IsOpen(WaitedFor) && HUD->GetScreen() == EMenuScreen::DayLocked)
 		{
 			HUD->SetScreen(EMenuScreen::None);
-			HUD->SetNotice(FString::Printf(TEXT("Day %d is open!"), WaitedFor));
+			HUD->SetNotice(FString::Printf(TEXT("The wait is over: day %d and all later days are open!"), WaitedFor));
 		}
 	}
 	StoreBilling::FNews News;
