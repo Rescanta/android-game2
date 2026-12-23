@@ -13,6 +13,7 @@
 #include "Game/SurvivalRules.h"
 #include "Game/TestRules.h"
 #include "Game/UnlockRules.h"
+#include "Player/SpecialItems.h"
 #include "Audio/MusicRules.h"
 #include "LakeGameMode.generated.h"
 
@@ -147,6 +148,11 @@ public:
 	bool IsInStartShop() const { return bInStartShop; }
 	/** START in the start shop: on to the level 1 briefing. */
 	void LeaveStartShop();
+	/** A Lake game starts with this choice (EMenuScreen::SpecialChoice, world paused): one special item for half of the
+	 *  days, or none until the last day (SpecialRules). It goes on to the start shop / the briefing. */
+	bool IsChoosingSpecial() const { return bChoosingSpecial; }
+	void ChooseSpecial(SpecialRules::EPlan Plan, EWeapon Item);
+	const SpecialRules::FChoice& GetSpecialChoice() const { return Special; }
 	/** CONTINUE on the briefing: the level starts. */
 	void ContinueFromBriefing();
 	void OnPlayerDied();
@@ -243,6 +249,11 @@ private:
 	void ShowMenuCamera(APlayerController* PC);
 	/** Fresh level: its waves, the snake clocks, the fighter (level 4), the hired soldier; then its briefing. */
 	void StartDay(int32 Day, bool bBriefing = true);
+	void ShowSpecialChoice();
+	/** The special items for this day: over ones taken away, due ones handed over or laid near the spawn, all refilled. */
+	void PrepareSpecials(int32 Day);
+	/** Something to take, lying AheadCm / RightCm from the player's spawn point. */
+	void PlacePickup(EWeapon Weapon, float AheadCm, float RightCm);
 	void BeginBriefing();
 	void EndDay();
 	/** The score so far against the highscore (a level beaten, death, leaving the game). */
@@ -379,6 +390,8 @@ private:
 	SpawnRules::FNightMosquitoClock NightMosquitoClock;
 	bool bPaused = false;
 	bool bInStartShop = false;
+	SpecialRules::FChoice Special;
+	bool bChoosingSpecial = false;
 	float DeathTime = 0.f;
 	float MenuPan = 0.f;
 	int32 PerfFrames = 0;

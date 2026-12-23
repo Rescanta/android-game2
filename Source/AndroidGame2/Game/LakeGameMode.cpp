@@ -564,6 +564,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	Score = 0;
 	bNewHighscore = false;
 	bAllyHired = false;
+	Special = SpecialRules::FChoice();
 	if (bCastle)
 	{
 		SpawnCastlePickups();
@@ -598,6 +599,10 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 				HUD->SetScreen(EMenuScreen::Shop);
 			}
 		}
+		if (IsLakeCampaign())
+		{
+			ShowSpecialChoice(); // before the shop
+		}
 	}
 	else if (!ALakeShotDirector::IsRequested() && !bSurvival && !bSurvival2 && !bTest && !bCastle)
 	{
@@ -606,9 +611,88 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	UE_LOG(LogLakeGame, Log, TEXT("New game%s"), bSurvival2 ? TEXT(" (survival 2)") : bCastle ? TEXT(" (castle defence)") : bTest ? TEXT(" (test)") : bSurvival ? TEXT(" (survival)") : TEXT(""));
 }
 
+void ALakeGameMode::ShowSpecialChoice()
+{
+	Special = SpecialRules::FChoice();
+	bChoosingSpecial = true;
+	MatchState = ELakeMatchState::Playing;
+	if (!bPaused)
+	{
+		SetPaused(true);
+	}
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (AFPSHUD* HUD = It->Get()->GetHUD<AFPSHUD>())
+		{
+			HUD->SpecialPicked = NoWeapon;
+			HUD->bSpecialNone = false;
+			HUD->SetScreen(EMenuScreen::SpecialChoice);
+		}
+	}
+}
+
+void ALakeGameMode::ChooseSpecial(SpecialRules::EPlan Plan, EWeapon Item)
+{
+	if (!bChoosingSpecial)
+	{
+		return;
+	}
+	bChoosingSpecial = false;
+	Special.Plan = Plan == SpecialRules::EPlan::NotChosen ? SpecialRules::EPlan::None : Plan;
+	Special.Item = Item;
+	PrepareSpecials(DayClock.Day);
+	UE_LOG(LogLakeGame, Log, TEXT("Special item: %s, plan %d"), FWeaponSpec::Get(Special.Item).Name, int32(Special.Plan));
+	if (!bInStartShop)
+	{
+		BeginBriefing(); // a new round from day 1: no start shop
+		return;
+	}
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (AFPSHUD* HUD = It->Get()->GetHUD<AFPSHUD>())
+		{
+			HUD->SetScreen(EMenuScreen::Shop);
+		}
+	}
+}
+
+void ALakeGameMode::PrepareSpecials(int32 Day)
+{
+	for (TActorIterator<AWeaponPickup> It(GetWorld()); It; ++It)
+	{
+		if (IsSpecialItem(It->GetWeapon()))
+		{
+			It->Destroy(); // left lying the day before
+		}
+	}
+	AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (!Player)
+	{
+		return;
+	}
+	FArsenal& Arsenal = Player->GetArsenalMutable();
+	const TArray<EWeapon> OnGround = SpecialRules::BeginDay(Arsenal, Special, Day);
+	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
+	{
+		const EWeapon W = Arsenal.GetWeaponInSlot(i);
+		if (IsSpecialItem(W) && FArsenal::RefillsDaily(W))
+		{
+			FRifleState S = Arsenal.StateOfSlot(i);
+			S.Refill();
+			Arsenal.SetSlotState(i, S);
+		}
+	}
+	Player->WeaponsChanged();
+	for (int32 i = 0; i < OnGround.Num(); ++i)
+	{
+		const FVector2D Spot = SpecialRules::GroundSpot(i) * 100.f;
+		PlacePickup(OnGround[i], Spot.X, Spot.Y);
+	}
+}
+
 void ALakeGameMode::LeaveStartShop()
 {
-	if (!bInStartShop)
+	if (!bInStartShop || bChoosingSpecial)
 	{
 		return;
 	}
@@ -773,6 +857,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 		UE_LOG(LogLakeGame, Log, TEXT("Survival level %d: %d enemies"), Day, GetAliveEnemies());
 		return;
 	}
+	PrepareSpecials(Day);
 	Waves.Start(LevelPlans::Make(Day));
 	SpawnQueue.Reset();
 	SpawnDelay = 0.f;
@@ -1073,7 +1158,9 @@ void ALakeGameMode::ReplayFromDay1()
 	}
 	MatchState = ELakeMatchState::Playing;
 	SetMenuModeAll(false);
-	StartDay(1, true);
+	Special = SpecialRules::FChoice(); // the special items of the last round are over: choose again
+	StartDay(1, false);
+	ShowSpecialChoice();
 }
 
 void ALakeGameMode::GoToDay(int32 Day)
@@ -1081,6 +1168,7 @@ void ALakeGameMode::GoToDay(int32 Day)
 	UGameplayStatics::SetGamePaused(this, false);
 	bPaused = false;
 	bInStartShop = false;
+	bChoosingSpecial = false;
 	ClearField();
 	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
@@ -1191,6 +1279,10 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 	}
 	E.SavedAt = FDateTime::Now();
 	E.StoreArsenal(Player->GetArsenal());
+	if (!bLakeVictory) // (after the victory: a new play, with a new choice)
+	{
+		E.StoreSpecialChoice(Special);
+	}
 	const bool bOk = Saves->Add(E);
 	UE_LOG(LogLakeGame, Log, TEXT("Saved '%s' (day %d): %s"), *E.Name, E.Day, bOk ? TEXT("ok") : TEXT("FAILED"));
 	return bOk;
@@ -1238,6 +1330,8 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 	UGameplayStatics::SetGamePaused(this, false);
 	bPaused = false;
 	bInStartShop = false;
+	bChoosingSpecial = false;
+	Special = Entry.GetSpecialChoice();
 	ClearField();
 	Euros = Entry.Money;
 	Kills = Entry.Kills;
@@ -1285,7 +1379,13 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 	}
 	else
 	{
-		StartDay(Entry.Day);
+		// A new play saved on the victory screen: the special items are chosen first.
+		const bool bChoose = IsLakeCampaign() && Entry.Day <= 1 && Special.Plan == SpecialRules::EPlan::NotChosen && !ALakeShotDirector::IsRequested();
+		StartDay(Entry.Day, !bChoose);
+		if (bChoose)
+		{
+			ShowSpecialChoice();
+		}
 	}
 	UE_LOG(LogLakeGame, Log, TEXT("Loaded '%s' (%sday %d, %.0f health, %d EUR)"), *Entry.Name, bCastle ? TEXT("castle ") : TEXT(""), Entry.Day, Entry.Health, Entry.Money);
 }
@@ -1730,33 +1830,38 @@ bool ALakeGameMode::SpawnLakeSnake()
 
 void ALakeGameMode::SpawnPickups()
 {
+	// On the grass a few steps ahead of where the player starts: sniper rifle to the right, shotgun to the left (the only
+	// free weapons, one magazine each; everything else is bought in the shop).
+	PlacePickup(EWeapon::Sniper, 380.f, 150.f);
+	PlacePickup(EWeapon::Shotgun, 380.f, -150.f);
+}
+
+void ALakeGameMode::PlacePickup(EWeapon Weapon, float AheadCm, float RightCm)
+{
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	if (!Lake)
 	{
 		return;
 	}
-	// On the grass a few steps ahead of where the player starts: sniper rifle to the right, shotgun to the left (the only
-	// free weapons, one magazine each; everything else is bought in the shop).
 	const FTransform Spawn = Lake->GetPlayerSpawnTransform();
 	const FVector Ahead = Spawn.GetRotation().GetForwardVector(), Right = Spawn.GetRotation().GetRightVector();
-	const FVector Pickups[] = { { 380.f, 150.f, float(EWeapon::Sniper) }, { 380.f, -150.f, float(EWeapon::Shotgun) } };
-	for (const FVector& Item : Pickups)
+	FVector P = Spawn.GetLocation() + Ahead * AheadCm + Right * RightCm;
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PickupGround), false);
+	if (const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
 	{
-		const EWeapon Weapon = EWeapon(int32(Item.Z));
-		FVector P = Spawn.GetLocation() + Ahead * Item.X + Right * Item.Y;
-		FHitResult Hit;
-		FCollisionQueryParams Params(SCENE_QUERY_STAT(PickupGround), false);
-		if (GetWorld()->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 400.f), P - FVector(0, 0, 1500.f), ECC_WorldStatic, Params))
-		{
-			P = Hit.ImpactPoint;
-		}
-		FActorSpawnParameters SP;
-		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		if (AWeaponPickup* Pickup = GetWorld()->SpawnActor<AWeaponPickup>(AWeaponPickup::StaticClass(), P, Spawn.Rotator(), SP))
-		{
-			Pickup->SetWeapon(Weapon);
-			UE_LOG(LogLakeGame, Log, TEXT("%s lies at %s"), FWeaponSpec::Get(Weapon).Name, *P.ToString());
-		}
+		Params.AddIgnoredActor(Player);
+	}
+	if (GetWorld()->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 400.f), P - FVector(0, 0, 1500.f), ECC_WorldStatic, Params))
+	{
+		P = Hit.ImpactPoint;
+	}
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AWeaponPickup* Pickup = GetWorld()->SpawnActor<AWeaponPickup>(AWeaponPickup::StaticClass(), P, Spawn.Rotator(), SP))
+	{
+		Pickup->SetWeapon(Weapon);
+		UE_LOG(LogLakeGame, Log, TEXT("%s lies at %s"), FWeaponSpec::Get(Weapon).Name, *P.ToString());
 	}
 }
 

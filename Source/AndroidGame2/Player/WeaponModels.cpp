@@ -17,7 +17,7 @@ FWeaponModelKit FWeaponModelKit::Load(UObject* Outer)
 	K.Wood = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_GunWood.MI_GunWood"));
 	K.Flash = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_MuzzleFlash.MI_MuzzleFlash"));
 	K.Glow = K.Red = K.RedGlow = K.FireCore = K.FireOuter = K.White = K.Orange = K.Flash;
-	K.Olive = K.Putty = K.Dynamite = K.Black = K.Spark = K.Flash;
+	K.Olive = K.Putty = K.Dynamite = K.Black = K.Spark = K.PinkGlow = K.Purple = K.Meat = K.Crust = K.Flash;
 	if (UMaterialInterface* Emissive = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Emissive.M_Emissive")))
 	{
 		auto Make = [&](const FLinearColor& Color)
@@ -38,6 +38,10 @@ FWeaponModelKit FWeaponModelKit::Load(UObject* Outer)
 		K.Dynamite = Make(FLinearColor(0.6f, 0.05f, 0.03f, 1.f));
 		K.Black = Make(FLinearColor(0.015f, 0.015f, 0.015f, 1.f));
 		K.Spark = Make(FLinearColor(18.f, 8.f, 1.5f, 1.f));
+		K.PinkGlow = Make(FLinearColor(1.5f, 0.03f, 0.75f, 1.f));
+		K.Purple = Make(FLinearColor(0.2f, 0.05f, 0.32f, 1.f));
+		K.Meat = Make(FLinearColor(0.62f, 0.25f, 0.06f, 1.f));
+		K.Crust = Make(FLinearColor(0.26f, 0.08f, 0.015f, 1.f));
 	}
 	return K;
 }
@@ -64,8 +68,13 @@ UStaticMeshComponent* AddPart(AActor* Owner, USceneComponent* Parent, UStaticMes
 
 FVector MuzzleOffset(EWeapon Weapon)
 {
-	switch (Weapon)
+	switch (LooksLike(Weapon))
 	{
+	case EWeapon::Confusion: return FVector(27, 0, 2.f);
+	case EWeapon::WireGun: return FVector(27, 0, 2.f);
+	case EWeapon::SwapGun: return FVector(30, 0, 2.f);
+	case EWeapon::JumpBoots: return FVector(0, 0, 0);
+	case EWeapon::Thighs: return FVector(8, 0, 0);
 	case EWeapon::Shock: return FVector(27, 0, 1.5f);
 	case EWeapon::Shotgun: return FVector(37, 0, 2.f);
 	case EWeapon::Knife: return FVector(28, 0, 0.5f);
@@ -82,8 +91,12 @@ FVector MuzzleOffset(EWeapon Weapon)
 
 FVector ViewOffset(EWeapon Weapon)
 {
-	switch (Weapon)
+	switch (LooksLike(Weapon))
 	{
+	case EWeapon::Confusion: return FVector(-2, 0, -1);
+	case EWeapon::WireGun: return FVector(-3, 0, -1);
+	case EWeapon::SwapGun: return FVector(-4, 0, -1.5f);
+	case EWeapon::Thighs: return FVector(10, -3, -3);
 	case EWeapon::Shock: return FVector(-2, 0, -1);
 	case EWeapon::Shotgun: return FVector(-9, 0, -1.5f);
 	case EWeapon::Knife: return FVector(-6, -2, -3);
@@ -111,8 +124,98 @@ void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit&
 	UMaterialInterface* Metal = K.Metal;
 	UMaterialInterface* Wood = K.Wood;
 	const FRotator AlongX(-90, 0, 0); // cylinders point along +X
-	switch (Weapon)
+	switch (LooksLike(Weapon))
 	{
+	case EWeapon::Confusion:
+		// Purple ray gun: a slim body, a neck with glowing pink rings getting smaller, a pink ball at the tip.
+		AddPart(O, R, K.Sphere, K.Purple, FVector(5, 0, 2), FVector(17, 5.2f, 5.6f));                     // body
+		AddPart(O, R, K.Cyl, Metal, FVector(16, 0, 2), FVector(1.6f, 1.6f, 18), AlongX);                 // neck
+		for (int32 i = 0; i < 3; ++i)
+		{
+			const float D = 6.f - i * 1.2f;
+			AddPart(O, R, K.Cyl, K.PinkGlow, FVector(14.f + i * 3.8f, 0, 2), FVector(D, D, 0.7f), AlongX); // rings
+		}
+		AddPart(O, R, K.Sphere, K.PinkGlow, FVector(26, 0, 2), FVector(2.8f, 2.8f, 2.8f));                // tip
+		AddPart(O, R, K.Cube, Metal, FVector(5, 0, 5.f), FVector(8, 0.7f, 1.2f), FRotator(-6, 0, 0));     // fin on top
+		AddPart(O, R, K.Cube, K.Purple, FVector(-1.5f, 0, -5.f), FVector(3.8f, 2.7f, 10), FRotator(-14, 0, 0)); // grip
+		AddPart(O, R, K.Cube, Metal, FVector(3.2f, 0, -2.6f), FVector(4.5f, 0.9f, 0.7f));                 // trigger guard
+		break;
+	case EWeapon::WireGun:
+		// Grapple gun: a dark body, a big drum of steel wire on the side, a barrel with a three-clawed hook in it.
+		AddPart(O, R, K.Cube, K.Olive, FVector(6, 0, 1.6f), FVector(18, 3.2f, 4));                          // body
+		AddPart(O, R, K.Cyl, Metal, FVector(18, 0, 2), FVector(4, 4, 10), AlongX);                        // barrel
+		AddPart(O, R, K.Cyl, K.Orange, FVector(21.5f, 0, 2), FVector(4.6f, 4.6f, 1.4f), AlongX);          // front ring
+		AddPart(O, R, K.Cyl, Metal, FVector(9, 0, 5.2f), FVector(5.4f, 5.4f, 3.2f), FRotator(0, 0, 90));  // wire drum
+		AddPart(O, R, K.Cyl, K.Black, FVector(9, 0, 5.2f), FVector(3.6f, 3.6f, 3.8f), FRotator(0, 0, 90));   // its core
+		AddPart(O, R, K.Cone, Metal, FVector(26.5f, 0, 2), FVector(2.2f, 2.2f, 6), AlongX);               // hook tip
+		for (int32 i = 0; i < 3; ++i)
+		{
+			const float A = UE_TWO_PI * i / 3.f;
+			const FVector Side(0, FMath::Cos(A), FMath::Sin(A));
+			AddPart(O, R, K.Cube, Metal, FVector(24.f, 0, 2) + Side * 2.6f, FVector(5.5f, 0.8f, 0.8f),
+				(FVector(-1.f, 0, 0) + Side * 0.7f).Rotation());                                             // claws
+		}
+		AddPart(O, R, K.Cube, Wood, FVector(-1.5f, 0, -5.5f), FVector(4.2f, 3.0f, 10), FRotator(-14, 0, 0)); // grip
+		AddPart(O, R, K.Cube, Metal, FVector(3.2f, 0, -2.6f), FVector(4.5f, 1.0f, 0.7f));                 // trigger guard
+		break;
+	case EWeapon::SwapGun:
+		// A slim dark body with a blue and an orange stripe crossing (there and back), a fat muzzle with a big white ball
+		// in it and three more loaded on top.
+		AddPart(O, R, K.Cube, Metal, FVector(7, 0, 1.6f), FVector(22, 3.4f, 4.4f));                      // body
+		AddPart(O, R, K.Cyl, Metal, FVector(23, 0, 2), FVector(5.6f, 5.6f, 11), AlongX);                  // fat muzzle
+		AddPart(O, R, K.Cyl, K.Glow, FVector(28.2f, 0, 2), FVector(6.2f, 6.2f, 0.9f), AlongX);            // blue rim
+		AddPart(O, R, K.Sphere, K.White, FVector(28.4f, 0, 2), FVector(4.6f, 4.6f, 4.6f));                // ball in the bore
+		for (int32 i = 0; i < 3; ++i)
+		{
+			AddPart(O, R, K.Sphere, K.White, FVector(8.f + i * 3.6f, 0, 5.2f), FVector(3.3f, 3.3f, 3.3f)); // loaded balls
+			AddPart(O, R, K.Cube, Metal, FVector(6.2f + i * 3.6f, 0, 4.4f), FVector(0.5f, 3.6f, 1.8f));    // held by clips
+		}
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			AddPart(O, R, K.Cube, K.Glow, FVector(7, Side * 1.75f, 1.6f), FVector(17, 0.25f, 0.8f), FRotator(9, 0, 0)); // crossing stripes
+			AddPart(O, R, K.Cube, K.Orange, FVector(7, Side * 1.85f, 1.6f), FVector(17, 0.25f, 0.8f), FRotator(-9, 0, 0));
+		}
+		AddPart(O, R, K.Cube, Wood, FVector(-1.5f, 0, -5.5f), FVector(4.2f, 2.8f, 10), FRotator(-14, 0, 0)); // grip
+		AddPart(O, R, K.Cube, Metal, FVector(3.2f, 0, -2.6f), FVector(4.5f, 1.0f, 0.7f));                 // trigger guard
+		break;
+	case EWeapon::JumpBoots:
+		// A pair of red boots with white soles, a coiled spring under each.
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			const float X = Side * 1.5f, Y = Side * 5.f;
+			AddPart(O, R, K.Cyl, K.Red, FVector(X - 3, Y, 8), FVector(6.5f, 6.5f, 11));                     // leg
+			AddPart(O, R, K.Sphere, K.Red, FVector(X + 2, Y, 3), FVector(14, 6.8f, 7));                     // foot
+			AddPart(O, R, K.Cyl, K.White, FVector(X - 3, Y, 13.4f), FVector(7.2f, 7.2f, 1.4f));             // cuff
+			AddPart(O, R, K.Cube, K.White, FVector(X + 1.5f, Y, -0.4f), FVector(14, 6.2f, 1.4f));           // sole
+			for (int32 i = 0; i < 3; ++i)
+			{
+				AddPart(O, R, K.Cyl, Metal, FVector(X, Y, -2.f - i * 1.7f), FVector(5.5f, 5.5f, 0.7f), FRotator(12, 0, 0)); // spring
+			}
+			AddPart(O, R, K.Cube, K.Spark, FVector(X - 5.5f, Y, 6), FVector(5, 0.8f, 3), FRotator(35, 0, 0)); // little wing
+		}
+		break;
+	case EWeapon::Thighs:
+	{
+		// A roasted chicken thigh: a white bone with two knobs in the hand, a fat drop of golden brown meat in front.
+		AddPart(O, R, K.Cyl, K.White, FVector(-1, 0, 0), FVector(1.5f, 1.5f, 10), AlongX);                 // bone
+		AddPart(O, R, K.Sphere, K.White, FVector(-6, 0.9f, 0), FVector(2.4f, 2.2f, 2.2f));                 // knobs
+		AddPart(O, R, K.Sphere, K.White, FVector(-6, -0.9f, 0), FVector(2.4f, 2.2f, 2.2f));
+		USceneComponent* Meat = NewObject<USceneComponent>(O);
+		Meat->SetupAttachment(R);
+		Meat->SetRelativeLocation(FVector(2, 0, 0));
+		Meat->ComponentTags.Add(MeatTag);
+		Meat->RegisterComponent();
+		// A fat end, a cone narrowing down to the bone, and a few darker crisp stripes over the back.
+		AddPart(O, Meat, K.Sphere, K.Meat, FVector(8, 0, 0), FVector(8.6f, 7.6f, 7.2f));
+		AddPart(O, Meat, K.Cone ? K.Cone : K.Sphere, K.Meat, FVector(1.6f, 0, 0), FVector(7.4f, 7.0f, 10.5f), FRotator(90, 0, 0));
+		for (int32 i = 0; i < 3; ++i)
+		{
+			const float X = 5.8f + i * 1.9f;
+			const float D = 7.75f * FMath::Sqrt(FMath::Max(0.f, 1.f - FMath::Square((X - 8.f) / 4.3f)));
+			AddPart(O, Meat, K.Cyl, K.Crust, FVector(X, 0, 0.12f), FVector(D * 0.955f, D, 0.45f), AlongX);  // grill marks
+		}
+		break;
+	}
 	case EWeapon::Pistol:
 		// A semi-automatic pistol: slide on a frame, angled grip, sights.
 		AddPart(O, R, K.Cube, Metal, FVector(7, 0, 2.2f), FVector(19, 3.0f, 3.2f));                       // slide

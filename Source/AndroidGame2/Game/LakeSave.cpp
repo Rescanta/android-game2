@@ -16,6 +16,8 @@ void FLakeSaveEntry::StoreArsenal(const FArsenal& Arsenal)
 		Reserve.Add(Arsenal.StateOfSlot(i).Reserve);
 	}
 	HandSlot = Arsenal.GetSlot();
+	bJumpBoots = Arsenal.bJumpBoots;
+	HeadhunterBonus = Arsenal.HeadhunterBonus;
 	Upgrades.Reset();
 	for (int32 W = 0; W < int32(EWeapon::Count); ++W)
 	{
@@ -25,6 +27,20 @@ void FLakeSaveEntry::StoreArsenal(const FArsenal& Arsenal)
 			Upgrades.Add(U.Level[k]);
 		}
 	}
+}
+
+void FLakeSaveEntry::StoreSpecialChoice(const SpecialRules::FChoice& Choice)
+{
+	SpecialPlan = uint8(Choice.Plan);
+	SpecialItem = Choice.TookOne() ? uint8(Choice.Item) : EmptySlot;
+}
+
+SpecialRules::FChoice FLakeSaveEntry::GetSpecialChoice() const
+{
+	SpecialRules::FChoice Choice;
+	Choice.Plan = SpecialPlan <= uint8(SpecialRules::EPlan::LastHalf) ? SpecialRules::EPlan(SpecialPlan) : SpecialRules::EPlan::NotChosen;
+	Choice.Item = SpecialItem < uint8(EWeapon::Count) ? EWeapon(SpecialItem) : NoWeapon;
+	return Choice;
 }
 
 bool FLakeSaveEntry::IsSlotFilled(int32 Index) const
@@ -37,6 +53,8 @@ bool FLakeSaveEntry::IsSlotFilled(int32 Index) const
 
 void FLakeSaveEntry::RestoreArsenal(FArsenal& Arsenal) const
 {
+	Arsenal.bJumpBoots = bJumpBoots;
+	Arsenal.HeadhunterBonus = FMath::Max(0, HeadhunterBonus);
 	// Upgrades first: the weapons are then set up with them.
 	const int32 PerWeapon = int32(EUpgrade::Count);
 	for (int32 W = 0; W < int32(EWeapon::Count); ++W)
@@ -61,6 +79,7 @@ void FLakeSaveEntry::RestoreArsenal(FArsenal& Arsenal) const
 	if (Carried == 0)
 	{
 		Arsenal = FArsenal::Empty(); // saved before buying / picking anything up
+		Arsenal.bJumpBoots = bJumpBoots;
 		return;
 	}
 	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)

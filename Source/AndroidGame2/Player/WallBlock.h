@@ -18,8 +18,10 @@ public:
 	AWallBlock();
 
 	/** Raise a wall standing on BaseLocation (bottom centre), turned by Yaw, after Delay seconds (the brick's flight),
-	 *  WidthCm wide (WallRules::WidthWith: longer with the WALL LENGTH upgrade). */
-	static AWallBlock* Raise(UWorld* World, const FVector& BaseLocation, float YawDegrees, float Delay, float WidthCm = WallRules::WidthCm);
+	 *  WidthCm wide (WallRules::WidthWith: longer with the WALL LENGTH upgrade). More than MaxWalls standing: the oldest
+	 *  crumbles. */
+	static AWallBlock* Raise(UWorld* World, const FVector& BaseLocation, float YawDegrees, float Delay, float WidthCm = WallRules::WidthCm,
+		int32 MaxWalls = WallRules::MaxWalls);
 
 	virtual void Tick(float DeltaSeconds) override;
 

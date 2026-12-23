@@ -10,6 +10,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
 #include "Player/FPSCharacter.h"
+#include "Enemy/EnemyBase.h"
+#include "Player/SpecialItems.h"
 
 void ASpearProjectile::BuildSpearMesh(AActor* Owner, USceneComponent* Parent, const FVector& Offset, bool bAlongX, bool bThrown)
 {
@@ -147,10 +149,16 @@ void ASpearProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, U
 		return;
 	}
 	bHasHit = true;
-	if (OtherActor && (OtherActor->IsA<AFPSCharacter>() || OtherActor->IsA<AAllyFighter>()))
+	const AEnemyBase* From = Cast<AEnemyBase>(GetInstigator());
+	const AEnemyBase* Struck = Cast<AEnemyBase>(OtherActor);
+	const bool bConfused = From && From->IsConfused();
+	// Enemies hurt each other only when one of the two is confused (which never hurts the player or an ally).
+	const bool bHurts = Struck ? From && From != Struck && bConfused != Struck->IsConfused()
+		: !bConfused && OtherActor && (OtherActor->IsA<AFPSCharacter>() || OtherActor->IsA<AAllyFighter>());
+	if (bHurts)
 	{
 		APawn* Player = Cast<APawn>(OtherActor);
-		UGameplayStatics::ApplyDamage(Player, FMath::Max(1.f, Damage * FGameSettings::Get().DifficultyScale()), GetInstigatorController(), this, UDamageType::StaticClass());
+		UGameplayStatics::ApplyDamage(Player, FMath::Max(1.f, Damage * (bConfused ? ConfusionRules::DamageFactor : 1.f) * FGameSettings::Get().DifficultyScale()), GetInstigatorController(), this, UDamageType::StaticClass());
 		Destroy();
 		return;
 	}

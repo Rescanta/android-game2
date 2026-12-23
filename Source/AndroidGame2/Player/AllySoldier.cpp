@@ -386,7 +386,7 @@ void AAllySoldier::Sense()
 	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
 	{
 		AEnemyBase* E = *It;
-		if (!IsValid(E) || E->IsDead())
+		if (!IsValid(E) || E->IsDead() || E->IsConfused())
 		{
 			continue;
 		}

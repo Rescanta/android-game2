@@ -179,6 +179,9 @@ void AShotEffects::EnsurePools()
 	{
 		BrickTracerMat = Make(FLinearColor(2.f, 2.f, 1.9f));
 	}
+	StreakMesh = Cube;
+	BallMesh = Sphere;
+	BallMat = Make(FLinearColor(2.4f, 2.4f, 2.5f));
 	for (int32 i = 0; i < NumTracers; ++i)
 	{
 		TracerComps.Add(MakePart(Cube, TracerMat));
@@ -395,11 +398,25 @@ void AShotEffects::FireTracer(const FVector& From, const FVector& To, const FImp
 	T.Age = 0.f;
 	T.Duration = ShotFx::TracerFlightTime(FVector::Dist(From, To)) * (bBrick ? 1.6f : 1.f);
 	T.bBrick = bBrick;
+	T.bBall = false;
 	T.Impact = Impact;
+	TracerComps[Index]->SetStaticMesh(StreakMesh);
 	TracerComps[Index]->SetMaterial(0, bBrick ? BrickTracerMat.Get() : TracerMat.Get());
 	if (!bBrick)
 	{
 		AddTrail(From, To, T.Duration);
+	}
+}
+
+void AShotEffects::FireBall(const FVector& From, const FVector& To, const FImpactInfo& Impact)
+{
+	const int32 Before = NextTracer;
+	FireTracer(From, To, Impact, true); // (no line of dashes)
+	if (TracerComps.IsValidIndex(Before))
+	{
+		Tracers[Before].bBall = true;
+		TracerComps[Before]->SetStaticMesh(BallMesh);
+		TracerComps[Before]->SetMaterial(0, BallMat);
 	}
 }
 
@@ -785,7 +802,12 @@ void AShotEffects::Tick(float DeltaSeconds)
 		const float A = T.Age / T.Duration;
 		const FVector Head = T.From + Span * A;
 		const float CamDist = FVector::Dist(Cam, Head);
-		if (T.bBrick)
+		if (T.bBall)
+		{
+			C->SetWorldLocation(Head);
+			C->SetWorldScale3D(FVector(0.34f) * FMath::Max(1.f, CamDist / 1800.f));
+		}
+		else if (T.bBrick)
 		{
 			C->SetWorldLocationAndRotation(Head, FRotator(T.Age * -900.f, Dir.Rotation().Yaw, 0.f));
 			C->SetWorldScale3D(FVector(50.f, 25.f, 25.f) / 100.f * FMath::Max(1.f, CamDist / 2500.f));

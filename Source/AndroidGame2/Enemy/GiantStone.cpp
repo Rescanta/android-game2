@@ -14,6 +14,8 @@
 #include "Player/FPSCharacter.h"
 #include "Player/ShotEffects.h"
 #include "World/LakeWorld.h"
+#include "Enemy/EnemyBase.h"
+#include "Player/SpecialItems.h"
 
 AGiantStone::AGiantStone()
 {
@@ -58,6 +60,8 @@ void AGiantStone::Tick(float DeltaSeconds)
 	if (!bHasHurt)
 	{
 		TArray<APawn*> Victims;
+		const AEnemyBase* By = Cast<AEnemyBase>(Thrower.Get());
+		const bool bConfused = By && By->IsConfused();
 		for (TActorIterator<AFPSCharacter> It(GetWorld()); It; ++It)
 		{
 			Victims.Add(*It);
@@ -69,6 +73,17 @@ void AGiantStone::Tick(float DeltaSeconds)
 		if (AAllyGunner* Gunner = AAllyGunner::Find(GetWorld()))
 		{
 			Victims.Add(Gunner);
+		}
+		if (bConfused)
+		{
+			Victims.Reset(); // a confused giant's stone only hurts the other enemies...
+		}
+		for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
+		{
+			if (*It != By && !It->IsDead() && It->IsConfused() != bConfused)
+			{
+				Victims.Add(*It); // ...and theirs hurt it
+			}
 		}
 		for (APawn* V : Victims)
 		{
@@ -85,7 +100,7 @@ void AGiantStone::Tick(float DeltaSeconds)
 			if (FVector::Dist(P, Axis) <= Radius + Cap->GetScaledCapsuleRadius())
 			{
 				bHasHurt = true;
-				UGameplayStatics::ApplyDamage(V, FMath::Max(1.f, Damage * FGameSettings::Get().DifficultyScale()), nullptr, Thrower.IsValid() ? Thrower.Get() : this, UDamageType::StaticClass());
+				UGameplayStatics::ApplyDamage(V, FMath::Max(1.f, Damage * (bConfused ? ConfusionRules::DamageFactor : 1.f) * FGameSettings::Get().DifficultyScale()), nullptr, Thrower.IsValid() ? Thrower.Get() : this, UDamageType::StaticClass());
 				Velocity = FVector(Velocity.X * -0.15f, Velocity.Y * -0.15f, FMath::Min(Velocity.Z, 0.f));
 				break;
 			}

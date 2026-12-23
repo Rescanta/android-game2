@@ -92,6 +92,8 @@ public:
 
 	/** A tracer from From to To; the impact (if any) bursts when it arrives. bBrick: the wall gun's white brick. */
 	void FireTracer(const FVector& From, const FVector& To, const FImpactInfo& Impact, bool bBrick = false);
+	/** The swap gun: a big white ball flying from From to To. */
+	void FireBall(const FVector& From, const FVector& To, const FImpactInfo& Impact);
 	/** The laser gun: a straight glowing red beam from From to To at once, fading in ShotFx::LaserBeamLife s; the splash
 	 *  bursts straight away. */
 	void FireLaser(const FVector& From, const FVector& To, const FImpactInfo& Impact);
@@ -118,6 +120,7 @@ private:
 		FVector From, To;
 		float Age = 0.f, Duration = 0.f;
 		bool bBrick = false;
+		bool bBall = false;
 		FImpactInfo Impact;
 	};
 	/** One dash of the "- - - - -" line a bullet leaves behind: appears as the bullet passes, lingers, thins away. */
@@ -151,6 +154,10 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> TracerComps;
+	/** The swap gun's white ball: its mesh and material (put on a tracer for that shot). */
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> BallMesh;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> StreakMesh;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> BallMat;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> DashComps;
 	UPROPERTY(Transient)

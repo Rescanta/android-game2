@@ -23,7 +23,7 @@ AWallBlock::AWallBlock()
 	Mesh->SetVisibility(false);
 }
 
-AWallBlock* AWallBlock::Raise(UWorld* World, const FVector& BaseLocation, float YawDegrees, float Delay, float WidthCm)
+AWallBlock* AWallBlock::Raise(UWorld* World, const FVector& BaseLocation, float YawDegrees, float Delay, float WidthCm, int32 MaxWalls)
 {
 	if (!World)
 	{
@@ -39,7 +39,7 @@ AWallBlock* AWallBlock::Raise(UWorld* World, const FVector& BaseLocation, float 
 		}
 	}
 	Standing.Sort([](const AWallBlock& A, const AWallBlock& B) { return A.BornTime < B.BornTime; });
-	for (int32 i = 0; i <= Standing.Num() - WallRules::MaxWalls; ++i)
+	for (int32 i = 0; i <= Standing.Num() - MaxWalls; ++i)
 	{
 		Standing[i]->Crumble();
 	}

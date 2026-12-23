@@ -84,10 +84,80 @@ using namespace SoundSynthLocal;
 
 TArray<int16> SoundSynth::GunShot(EWeapon Weapon)
 {
+	Weapon = LooksLike(Weapon); // the special versions sound like the ordinary ones
 	FRandomStream Rng(31 + int32(Weapon == EWeapon::Laser ? EWeapon::Pistol : Weapon)); // the laser keeps the pistol's old sound exactly
 	FOsc O1, O2;
 	switch (Weapon)
 	{
+	case EWeapon::Confusion:
+	{
+		// "Wowowowoo": a dizzy tone wobbling up and down as it dies away.
+		TArray<float> B = Blank(0.55f);
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			const float F = 620.f + 330.f * FMath::Sin(T * 2.f * UE_PI * 11.f) - 300.f * T;
+			B[i] = (O1.Sine(F) * 0.8f + O2.Square(F * 0.5f) * 0.15f) * Env(T, 0.01f, 0.25f);
+		}
+		return Finish(B, 0.6f);
+	}
+	case EWeapon::WireGun:
+	{
+		// "Tschk-zzzing": a sharp click, then the wire singing off the drum.
+		TArray<float> B = Blank(0.4f);
+		FLowPass Lp(3500.f);
+		FResonator Ring;
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			const float N = Rng.FRandRange(-1.f, 1.f);
+			const float Click = Lp.Run(N) * Env(T, 0.0005f, 0.012f) * 2.5f + O2.Sine(180.f) * Env(T, 0.001f, 0.03f);
+			const float Zing = (O1.Saw(Sweep(T, 700.f, 1900.f, 0.3f)) * 0.25f + Ring.Run(N, Sweep(T, 1800.f, 4200.f, 0.3f), 400.f) * 2.f) * Env(T, 0.03f, 0.13f);
+			B[i] = Click + Zing;
+		}
+		return Finish(B, 0.55f);
+	}
+	case EWeapon::SwapGun:
+	{
+		// "Bwoo-OOP-pop": one tone falling while another rises through it, then a pop.
+		TArray<float> B = Blank(0.42f);
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			const float Cross = (O1.Sine(Sweep(T, 900.f, 160.f, 0.24f)) + O2.Sine(Sweep(T, 160.f, 900.f, 0.24f))) * 0.5f * Env(T, 0.005f, 0.16f);
+			const float P = T - 0.26f;
+			const float Pop = P > 0.f ? FMath::Sin(2.f * UE_PI * 420.f * P * (1.f + 3.f * P)) * Env(P, 0.001f, 0.035f) : 0.f;
+			B[i] = Cross + Pop;
+		}
+		return Finish(B, 0.65f);
+	}
+	case EWeapon::Thighs:
+	{
+		// A bite: a crisp crackle of the skin, then a soft chew.
+		TArray<float> B = Blank(0.4f);
+		FLowPass Lp(700.f), Hi(5200.f);
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			const float N = Rng.FRandRange(-1.f, 1.f);
+			const float Crack = (Rng.FRand() < 0.03f ? N * 3.f : 0.f) + Hi.Run(N) * 0.35f;
+			const float C = T - 0.2f;
+			const float Chew = C > 0.f ? Lp.Run(N) * Env(C, 0.03f, 0.05f) * 1.6f : 0.f;
+			B[i] = Hi.Run(Crack) * Env(T, 0.002f, 0.06f) * 2.f + Chew;
+		}
+		return Finish(B, 0.55f);
+	}
+	case EWeapon::JumpBoots:
+	{
+		// "Boi-oing": a spring.
+		TArray<float> B = Blank(0.4f);
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			B[i] = O1.Sine(Sweep(T, 170.f, 420.f, 0.3f) * (1.f + 0.18f * FMath::Sin(T * 2.f * UE_PI * 26.f))) * Env(T, 0.004f, 0.15f);
+		}
+		return Finish(B, 0.5f);
+	}
 	case EWeapon::Pistol:
 	{
 		// A real handgun report: a hard supersonic crack, the low punch of the blast, a short ringing slap of the
