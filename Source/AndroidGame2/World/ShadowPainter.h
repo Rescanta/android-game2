@@ -26,6 +26,8 @@ struct ANDROIDGAME2_API FShadowCaster
 	float YawDegrees = 0.f;
 	/** How dark its shadow is (0 none .. 1 black). Leafy crowns let some light through. */
 	float Darkness = 0.5f;
+	/** Struck down (a tree): throws no shadow for now. */
+	bool bGone = false;
 
 	static FShadowCaster MakeBlob(const FVector2D& XY, float Radius, float Bottom, float Top, float Darkness)
 	{

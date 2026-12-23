@@ -41,7 +41,10 @@ PER_MODEL = {
 	# (one picked at random). Its second walk ("walking_2") travels, so it is dropped.
 	"Swampling": {
 		"rename": {"ShotandFallForward": "DeathForward"},
-		"keep": {"Run", "RunFast", "Walk", "Death", "DeathForward"},
+		# AxeChop / AxeLeap: the boss brute's two axe attacks (Swampling_anims_chop / _leap.fbx, carried over from the
+		# user's "Boggles" file by retarget_clip.py). The game moves the body through the leap, so the clip doesn't.
+		"keep": {"Run", "RunFast", "Walk", "Death", "DeathForward", "AxeChop", "AxeLeap"},
+		"grounded": {"AxeLeap": (100, 147)},
 	},
 	# Titan = the giant (the "Forest Sentinel" export, Dec 2026). Its "walking_2" travels and its fast run
 	# is too quick for something this tall (GiantGait), so both are dropped; the jump comes
@@ -49,11 +52,20 @@ PER_MODEL = {
 	"Titan": {
 		"keep": {"Run", "Walk", "Attack", "Jump"},
 	},
+	# BowGiant = the "Giant with bow" of Lake day 12: the same giant with two bow shots (one for short range, one
+	# taking an arrow from the back for long range) and his own death fall; dressed by bow_giant.py.
+	"BowGiant": {
+		"rename": {"ArcheryShot1": "ShootNear", "DrawandShootfromBack": "ShootFar"},
+		"keep": {"Run", "Walk", "ShootNear", "ShootFar", "Death"},
+	},
 }
 CONFIG = PER_MODEL.get(MODEL, {})
 RENAME = dict(RENAME, **CONFIG.get("rename", {}))
 IN_PLACE = IN_PLACE | CONFIG.get("in_place", set())
 KEEP = CONFIG.get("keep")
+# Clips with a jump in them that the game makes itself: (first, last) frame in the air. The hips stay over the same
+# spot and don't rise between those frames (the legs still tuck and stretch).
+GROUNDED = CONFIG.get("grounded", {})
 
 
 def dropped(name):
@@ -81,6 +93,10 @@ if arm is None:
 	sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 	import meshy_rig
 	arm = meshy_rig.rig(MODEL, scene)
+if MODEL == "BowGiant":
+	sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+	import bow_giant
+	bow_giant.make_boots(next(o for o in scene.objects if o.type == "MESH"))
 actions = {}
 for action in list(bpy.data.actions):
 	if dropped(clip_name(action)):
@@ -120,8 +136,10 @@ def assign(action):
 		arm.animation_data.action_slot = arm.animation_data.action_suitable_slots[0]
 
 
-def make_in_place(action):
-	"""Cancel the root bone's horizontal travel (world X/Y) on every frame; its height is kept."""
+def make_in_place(action, air=None):
+	"""Cancel the root bone's horizontal travel (world X/Y) on every frame; its height is kept.
+	With AIR (first, last frame of a jump) only that jump is cancelled, both its travel and its height: the feet stay
+	where they are planted before and after it."""
 	assign(action)
 	root = next(b for b in arm.pose.bones if b.parent is None)
 	first, last = (int(round(x)) for x in action.frame_range)
@@ -135,7 +153,15 @@ def make_in_place(action):
 	to_local = (arm.matrix_world @ root.bone.matrix_local).to_3x3().inverted()
 	start = world[0]
 	for f, loc, w in zip(frames, orig, world):
-		delta = Vector((start.x - w.x, start.y - w.y, 0.0))
+		if air:
+			flight = world[frames.index(air[0]):frames.index(air[1]) + 1]
+			jump = flight[-1] - flight[0]
+			part = min(max((f - air[0]) / (air[1] - air[0]), 0.0), 1.0)
+			# Height: the throw's own curve, up to where the hips are at standing height at the top.
+			rise = max(max(p.z for p in flight) - start.z, 0.0)
+			delta = Vector((-jump.x * part, -jump.y * part, -rise * 4.0 * part * (1.0 - part)))
+		else:
+			delta = Vector((start.x - w.x, start.y - w.y, 0.0))
 		root.location = loc + to_local @ delta
 		root.keyframe_insert("location", frame=f)
 	print("[meshy_prep] %s: in place (root travelled %.2f m)" % (action.name, (world[-1] - world[0]).length))
@@ -146,6 +172,9 @@ if arm is not None:
 	for name in IN_PLACE:
 		if name in actions:
 			make_in_place(actions[name])
+	for name, air in GROUNDED.items():
+		if name in actions:
+			make_in_place(actions[name], air)
 # The exporter bakes each action on the armature; give the armature one of them so it has animation data.
 if arm is not None and actions:
 	arm.animation_data_create()

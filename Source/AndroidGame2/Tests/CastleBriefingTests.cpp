@@ -38,6 +38,10 @@ bool FCastleBriefingTest::RunTest(const FString& Parameters)
 	{
 		TestFalse(TEXT("no giant on day 2"), L.Text.Contains(TEXT("GIANT")));
 	}
+	// The last day: the brute with the axe, only then.
+	auto Brute = [](int32 Day) { return DayBriefing(Day, 3).ContainsByPredicate([](const FBriefingLine& L) { return L.bWarning && L.Text.Contains(TEXT("BRUTE WITH THE AXE")); }); };
+	TestTrue(TEXT("brute on day 9"), Brute(9));
+	TestFalse(TEXT("no brute on day 8"), Brute(8));
 	// Health shown matches the flyers spawned (wave 18 = day 3's last).
 	TestTrue(TEXT("day 3 wave 6 health"), DayBriefing(3, 1)[5].Text.Contains(FString::Printf(TEXT("big wings %d HP"), FMath::RoundToInt(WaveHealth(true, 18)))));
 	return true;

@@ -73,6 +73,14 @@ namespace CastleStoreysLocal
 			G->FinishSpawning(T);
 			return G;
 		}
+		AEnemyCreature* Boss(const FVector& FloorM)
+		{
+			const FTransform T(FRotator::ZeroRotator, At(FloorM) + FVector(0, 0, 90.f * CastleSurvivalRules::BossBrute::Scale + 15.f));
+			AEnemyCreature* G = World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), T);
+			G->MakeCastleBossBrute();
+			G->FinishSpawning(T);
+			return G;
+		}
 		AEnemyCreature* Flyer(bool bBig, int32 Wave, const FVector& M)
 		{
 			const FTransform T(FRotator::ZeroRotator, At(M));
@@ -315,10 +323,13 @@ bool FCastleStoreysGiantTest::RunTest(const FString& Parameters)
 		{ TEXT("gate to yard"), FVector(CastleSurvivalRules::GiantBrokenGateSpotXY(), GroundZ), FVector(-68.f, 5.f, LowZ) },
 		{ TEXT("cellar to roof terrace"), FVector(CastleSurvivalRules::GiantCellarSpotXY(), LowZ), FVector(-88.f, 0.f, GroundZ) },
 		{ TEXT("courtyard to cellar"), FVector(-16.f, 6.f, GroundZ), FVector(-30.f, 0.f, LowZ) } };
-	for (const auto& Run : Runs)
+	for (int32 r = 0; r < 2 * UE_ARRAY_COUNT(Runs); ++r)
 	{
+		// The giants, then day 9's boss brute (twice their size, bent low in the rooms).
+		const bool bBoss = r >= UE_ARRAY_COUNT(Runs);
+		const auto& Run = Runs[r % UE_ARRAY_COUNT(Runs)];
 		T.Put(Prey, Run.To);
-		AEnemyCreature* G = T.Giant(Run.From);
+		AEnemyCreature* G = bBoss ? T.Boss(Run.From) : T.Giant(Run.From);
 		TestFalse(FString::Printf(TEXT("%s: he starts in a free spot"), Run.Name), T.World->OverlapBlockingTestByChannel(G->GetActorLocation(), FQuat::Identity, ECC_Pawn,
 			FCollisionShape::MakeCapsule(G->GetCapsuleComponent()->GetScaledCapsuleRadius(), G->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), FCollisionQueryParams(NAME_None, false, G)));
 		float HitAt = -1.f;
@@ -333,8 +344,8 @@ bool FCastleStoreysGiantTest::RunTest(const FString& Parameters)
 				Way += S(T.FeetM(G)) + TEXT(" ");
 			}
 		}
-		AddInfo(FString::Printf(TEXT("%s: %.1f s"), Run.Name, HitAt));
-		TestTrue(FString::Printf(TEXT("giant, %s: %s"), Run.Name, *Way), HitAt >= 0.f);
+		AddInfo(FString::Printf(TEXT("%s, %s: %.1f s"), bBoss ? TEXT("boss brute") : TEXT("giant"), Run.Name, HitAt));
+		TestTrue(FString::Printf(TEXT("%s, %s: %s"), bBoss ? TEXT("boss brute") : TEXT("giant"), Run.Name, *Way), HitAt >= 0.f);
 		G->Destroy();
 	}
 	// Beating on the gate, he turns on somebody who comes out to him on the roof terrace, then goes back to it.

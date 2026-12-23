@@ -53,6 +53,9 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void OnHurt(float Amount) override;
+public:
+	virtual void OnTeleported() override;
+protected:
 
 private:
 	void BuildBody();

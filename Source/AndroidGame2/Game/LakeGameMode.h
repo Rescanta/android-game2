@@ -13,7 +13,9 @@
 #include "Game/SurvivalRules.h"
 #include "Game/TestRules.h"
 #include "Game/UnlockRules.h"
+#include "Player/SpecialItems.h"
 #include "Audio/MusicRules.h"
+#include "Enemy/BowGiant.h"
 #include "LakeGameMode.generated.h"
 
 class AEnemyBase;
@@ -112,6 +114,13 @@ public:
 	bool CanSave() const;
 	/** The day-4 giant: still beating on the gate / broken in. */
 	class AEnemyCreature* GetCastleGiant() const { return CastleGiant.Get(); }
+	/** Lake day 12's bosses while they live (the HUD's bar + minimap dots); null otherwise. */
+	const class AEnemyCreature* GetLakeBowGiant() const;
+	const class AEnemyCreature* GetLakeBossBrute() const;
+	/** Screenshot tool. */
+	void ShowBriefingForShots() { BeginBriefing(); }
+	class AEnemyCreature* SpawnFromWoodsForShots(bool bBrute) { return SpawnFromWoods(bBrute, 30.f, 60.f); }
+	void SetBowGiantForShots(class AEnemyCreature* Giant);
 	/** Shop: the castle minimap (Shop::CastleMapPrice), kept for the rest of the game. */
 	bool HasCastleMap() const { return bCastleMap; }
 	Shop::EResult BuyCastleMap();
@@ -147,6 +156,11 @@ public:
 	bool IsInStartShop() const { return bInStartShop; }
 	/** START in the start shop: on to the level 1 briefing. */
 	void LeaveStartShop();
+	/** A Lake game starts with this choice (EMenuScreen::SpecialChoice, world paused): one special item for half of the
+	 *  days, or none until the last day (SpecialRules). It goes on to the start shop / the briefing. */
+	bool IsChoosingSpecial() const { return bChoosingSpecial; }
+	void ChooseSpecial(SpecialRules::EPlan Plan, EWeapon Item);
+	const SpecialRules::FChoice& GetSpecialChoice() const { return Special; }
 	/** CONTINUE on the briefing: the level starts. */
 	void ContinueFromBriefing();
 	void OnPlayerDied();
@@ -243,6 +257,11 @@ private:
 	void ShowMenuCamera(APlayerController* PC);
 	/** Fresh level: its waves, the snake clocks, the fighter (level 4), the hired soldier; then its briefing. */
 	void StartDay(int32 Day, bool bBriefing = true);
+	void ShowSpecialChoice();
+	/** The special items for this day: over ones taken away, due ones handed over or laid near the spawn, all refilled. */
+	void PrepareSpecials(int32 Day);
+	/** Something to take, lying AheadCm / RightCm from the player's spawn point. */
+	void PlacePickup(EWeapon Weapon, float AheadCm, float RightCm);
 	void BeginBriefing();
 	void EndDay();
 	/** The score so far against the highscore (a level beaten, death, leaving the game). */
@@ -281,11 +300,19 @@ private:
 	/** The day's last wave is all dead: the shop (after day 3 / 5), VICTORY (day 9) or straight on to the next day. */
 	void EndCastleDay();
 	/** Day 4: the giant at the Great Hall's back gate (CastleSurvivalRules::GiantGateSpotXY). */
+	/** Where a giant (or the boss brute) of the castle appears: OutsideXY by the gate, or down in the cellar when the player
+	 *  is out there on the roof terrace. */
+	FVector CastleGiantStart(const class ALakeWorld& Castle, const FVector2D& OutsideXY, float HalfHeightCm) const;
 	void SpawnCastleGiant();
 	/** Day 9: the Castle Defence Last Day Boss Brute. */
 	void SpawnCastleBossBrute();
-	/** Lake Day 12: the 16 m tall walk-only Boss Giant. */
-	void SpawnLakeBossGiant();
+	/** Lake Day 12 (FLakeFinale): the 6 m "Giant with bow" walks out of the woods as the day starts; once he is dead the
+	 *  castle's boss brute with his axe comes out of the woods too, and his death wins the day. */
+	void SpawnLakeBowGiant();
+	bool SpawnLakeBossBrute();
+	void TickLakeFinale(float DeltaSeconds);
+	/** One of the two, hidden in the fog, walking out at the player. */
+	class AEnemyCreature* SpawnFromWoods(bool bBrute, float MinDist, float MaxDist);
 	/** Lake Day 12: land-ambush crocodile emerging from the lake behind the player's back. */
 	void SpawnLakeAmbushCrocodile();
 	class AEnemyCreature* SpawnCastleFlyer(const CastleSurvivalRules::FCastleFlyerSpawn& Spec, int32 Wave);
@@ -351,7 +378,9 @@ private:
 	bool bShopHealUsed = false;
 	TWeakObjectPtr<class AEnemyCreature> CastleGiant;
 	TWeakObjectPtr<class AEnemyCreature> CastleBossBrute;
-	TWeakObjectPtr<class AEnemyCreature> LakeBossGiant;
+	TWeakObjectPtr<class AEnemyCreature> LakeBowGiant;
+	TWeakObjectPtr<class AEnemyCreature> LakeBossBrute;
+	FLakeFinale Finale;
 	int32 LakeCrocWave = -1;
 	float LakeCrocDelay = 0.f;
 	bool bLakeCrocSpawned = false;
@@ -379,6 +408,8 @@ private:
 	SpawnRules::FNightMosquitoClock NightMosquitoClock;
 	bool bPaused = false;
 	bool bInStartShop = false;
+	SpecialRules::FChoice Special;
+	bool bChoosingSpecial = false;
 	float DeathTime = 0.f;
 	float MenuPan = 0.f;
 	int32 PerfFrames = 0;

@@ -1,4 +1,5 @@
 #include "Player/Weapons.h"
+#include "Player/SpecialItems.h"
 
 const FWeaponSpec& FWeaponSpec::Get(EWeapon Weapon)
 {
@@ -19,6 +20,20 @@ const FWeaponSpec& FWeaponSpec::Get(EWeapon Weapon)
 		{ TEXT("DYNAMITE"), 1, 0.6f,  0.5f,   0.f, 1, 0.f,      0.f, 0.f,   0.f, false, 750.f, 2500.f, 0.f, false, 8, 1500.f, 3.f },
 		{ TEXT("LASER"),   10, 0.3f,  1.6f, 240.f, 1, 0.f,  30000.f, 0.f,  50.f, false },
 		{ TEXT("MACHINE GUN"), 60, 0.09f, 2.8f, 24.f, 1, 1.8f, 15000.f, 0.f, 55.f, false, 0.f, 0.f, 0.f, false, 360 },
+		// The special items (SpecialRules). Speed Fuse, then: endless magazine, endless reserve, no auto fire.
+		// Endless blaster: a quarter of the blaster's damage; the distance flown goes with the speed squared, so twice
+		// the distance = sqrt(2) x its kick.
+		{ TEXT("ENDLESS BLASTER"), 1, 0.9f, 0.f, 112.5f, 1, 0.f, 20000.f, 0.f, 55.f, false, 380.f, 67.5f, 1414.2f, false, 1, 0.f, 0.f, true },
+		{ TEXT("ENDLESS WALL GUN"), 1, 0.8f, 0.f, 0.f, 1, 0.f, 6000.f, 0.f, 60.f, false, 0.f, 0.f, 0.f, true, 1, 0.f, 0.f, true },
+		{ TEXT("ENDLESS SNIPER"), 5, 1.2f, 2.6f, 160.f, 1, 0.f, 40000.f, 0.f, 16.f, true, 0.f, 0.f, 0.f, false, 5, 0.f, 0.f, false, true },
+		{ TEXT("CONFUSION GUN"), 1, 0.8f, 0.f, 0.f, 1, 0.f, 15000.f, 0.f, 50.f, false, 0.f, 0.f, 0.f, false, 1, 0.f, 0.f, false, false, true },
+		{ TEXT("WIRE GUN"), 1, 0.12f, 0.f, 0.f, 1, 0.f, WireRules::RangeCm, 0.f, 0.f, false, 0.f, 0.f, 0.f, false, 1, 0.f, 0.f, true, false, true },
+		{ TEXT("DEATH KNIFE"), 0, 0.45f, 0.f, SpecialRules::InstantKillDamage, 1, 0.f, 230.f, 0.f, 0.f, false, 0.f, 0.f, 0.f, false, 0 },
+		{ TEXT("SWAP GUN"), 10, 0.6f, 0.f, 0.f, 1, 0.f, 15000.f, 0.f, 50.f, false, 0.f, 0.f, 0.f, false, 10, 0.f, 0.f, false, false, true },
+		{ TEXT("DARK LASER"), 1, 0.3f, 0.f, 240.f, 1, 0.f, 30000.f, 0.f, 50.f, false, 0.f, 0.f, 0.f, false, 1, 0.f, 0.f, true },
+		{ TEXT("HEADHUNTER"), 12, 0.22f, 1.2f, 20.f, 1, 0.f, 15000.f, 0.f, 60.f, false },
+		{ TEXT("JUMP BOOTS"), 0, 0.3f, 0.f, 0.f, 1, 0.f, 0.f, 0.f, 0.f, false, 0.f, 0.f, 0.f, false, 0, 0.f, 0.f, false, false, true },
+		{ TEXT("CHICKEN THIGHS"), ThighRules::PerDay, 0.2f, 0.f, 0.f, 1, 0.f, 0.f, 0.f, 0.f, false, 0.f, 0.f, 0.f, false, ThighRules::PerDay, 0.f, 0.f, false, false, true },
 	};
 	static const FWeaponSpec Empty = { TEXT("-"), 0, 0.3f, 0.f, 0.f, 1, 0.f, 0.f, 0.f, 0.f, false, 0.f, 0.f, 0.f, false, 0 };
 	if (Weapon == NoWeapon)
@@ -56,6 +71,8 @@ FRifleState FRifleState::FromSpec(const FWeaponSpec& Spec, const FWeaponUpgrades
 {
 	FRifleState S;
 	S.MagazineSize = Spec.MagazineSize;
+	S.bEndlessMagazine = Spec.bEndlessMagazine;
+	S.bEndlessReserve = Spec.bEndlessReserve;
 	S.ApplyUpgrades(Spec, Upgrades);
 	S.Refill();
 	return S;
@@ -72,6 +89,13 @@ void FRifleState::ApplyUpgrades(const FWeaponSpec& Spec, const FWeaponUpgrades& 
 	}
 	MaxTotal = NewMax;
 	Reserve = FMath::Clamp(Reserve, 0, FMath::Max(0, MaxTotal - Ammo));
+	if (Spec.MagazineSize > 0 && Spec.ReloadTime <= 0.f && !bEndlessMagazine)
+	{
+		// Never reloaded (the swap gun): everything it carries sits in one magazine.
+		MagazineSize = MaxTotal;
+		Ammo = FMath::Min(Ammo + Reserve, MagazineSize);
+		Reserve = 0;
+	}
 }
 
 void FRifleState::Refill()
@@ -95,9 +119,9 @@ void FRifleState::Tick(float DeltaSeconds)
 		if (ReloadLeft <= 0.f)
 		{
 			ReloadLeft = 0.f;
-			const int32 Take = FMath::Min(MagazineSize - Ammo, Reserve);
+			const int32 Take = bEndlessReserve ? MagazineSize - Ammo : FMath::Min(MagazineSize - Ammo, Reserve);
 			Ammo += Take;
-			Reserve -= Take;
+			Reserve = FMath::Max(0, Reserve - Take);
 		}
 	}
 }
@@ -109,6 +133,11 @@ bool FRifleState::TryFire()
 		return false;
 	}
 	if (IsMelee())
+	{
+		Cooldown = FireInterval;
+		return true;
+	}
+	if (bEndlessMagazine)
 	{
 		Cooldown = FireInterval;
 		return true;
@@ -129,7 +158,7 @@ bool FRifleState::TryFire()
 
 bool FRifleState::StartReload()
 {
-	if (IsMelee() || IsReloading() || Ammo >= MagazineSize || Reserve <= 0)
+	if (IsMelee() || bEndlessMagazine || IsReloading() || Ammo >= MagazineSize || (Reserve <= 0 && !bEndlessReserve))
 	{
 		return false;
 	}
@@ -189,7 +218,13 @@ bool FArsenal::AddMagazine(int32 Index)
 	{
 		return false;
 	}
-	S.Reserve += FMath::Min(S.MagazineSize, Room);
+	const int32 Bought = FMath::Min(S.MagazineSize, Room);
+	if (S.MagazineSize == 1 && S.Ammo == 0)
+	{
+		S.Ammo = Bought; // the wall gun's single shot goes straight in: nothing to reload it with
+		return true;
+	}
+	S.Reserve += Bought;
 	return true;
 }
 
@@ -199,6 +234,16 @@ int32 FArsenal::NumCarried() const
 	for (const EWeapon W : Slots)
 	{
 		N += W != NoWeapon;
+	}
+	return N;
+}
+
+int32 FArsenal::NumWeapons() const
+{
+	int32 N = 0;
+	for (const EWeapon W : Slots)
+	{
+		N += W != NoWeapon && !IsBoundItem(W);
 	}
 	return N;
 }
@@ -270,7 +315,8 @@ EWeapon FArsenal::ClearSlot(int32 Index)
 
 bool FArsenal::RefillsDaily(EWeapon Weapon)
 {
-	return Weapon != NoWeapon && !FWeaponSpec::Get(Weapon).IsProjectile() && !PickupRules::GivesOneMagazine(Weapon) && Weapon != EWeapon::Pistol;
+	return Weapon != NoWeapon && !FWeaponSpec::Get(Weapon).IsProjectile() && !PickupRules::GivesOneMagazine(Weapon) && Weapon != EWeapon::Pistol
+		&& Weapon != EWeapon::Headhunter && Weapon != EWeapon::WallGun; // (the wall gun's shot is bought in the shop)
 }
 
 void FArsenal::RefillGuns()
@@ -308,7 +354,8 @@ void FArsenal::SetUpgrades(EWeapon Weapon, const FWeaponUpgrades& InUpgrades)
 
 float FArsenal::Damage() const
 {
-	return GetSpec().Damage * GetUpgrades(GetCurrent()).Factor(EUpgrade::Damage);
+	const float Bonus = GetCurrent() == EWeapon::Headhunter ? float(HeadhunterBonus) : 0.f;
+	return (GetSpec().Damage + Bonus) * GetUpgrades(GetCurrent()).Factor(EUpgrade::Damage);
 }
 
 float FArsenal::BlastDamage() const

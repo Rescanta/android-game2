@@ -565,6 +565,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	Score = 0;
 	bNewHighscore = false;
 	bAllyHired = false;
+	Special = SpecialRules::FChoice();
 	if (bCastle)
 	{
 		SpawnCastlePickups();
@@ -599,6 +600,10 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 				HUD->SetScreen(EMenuScreen::Shop);
 			}
 		}
+		if (IsLakeCampaign())
+		{
+			ShowSpecialChoice(); // before the shop
+		}
 	}
 	else if (!ALakeShotDirector::IsRequested() && !bSurvival && !bSurvival2 && !bTest && !bCastle)
 	{
@@ -607,9 +612,88 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	UE_LOG(LogLakeGame, Log, TEXT("New game%s"), bSurvival2 ? TEXT(" (survival 2)") : bCastle ? TEXT(" (castle defence)") : bTest ? TEXT(" (test)") : bSurvival ? TEXT(" (survival)") : TEXT(""));
 }
 
+void ALakeGameMode::ShowSpecialChoice()
+{
+	Special = SpecialRules::FChoice();
+	bChoosingSpecial = true;
+	MatchState = ELakeMatchState::Playing;
+	if (!bPaused)
+	{
+		SetPaused(true);
+	}
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (AFPSHUD* HUD = It->Get()->GetHUD<AFPSHUD>())
+		{
+			HUD->SpecialPicked = NoWeapon;
+			HUD->bSpecialNone = false;
+			HUD->SetScreen(EMenuScreen::SpecialChoice);
+		}
+	}
+}
+
+void ALakeGameMode::ChooseSpecial(SpecialRules::EPlan Plan, EWeapon Item)
+{
+	if (!bChoosingSpecial)
+	{
+		return;
+	}
+	bChoosingSpecial = false;
+	Special.Plan = Plan == SpecialRules::EPlan::NotChosen ? SpecialRules::EPlan::None : Plan;
+	Special.Item = Item;
+	PrepareSpecials(DayClock.Day);
+	UE_LOG(LogLakeGame, Log, TEXT("Special item: %s, plan %d"), FWeaponSpec::Get(Special.Item).Name, int32(Special.Plan));
+	if (!bInStartShop)
+	{
+		BeginBriefing(); // a new round from day 1: no start shop
+		return;
+	}
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (AFPSHUD* HUD = It->Get()->GetHUD<AFPSHUD>())
+		{
+			HUD->SetScreen(EMenuScreen::Shop);
+		}
+	}
+}
+
+void ALakeGameMode::PrepareSpecials(int32 Day)
+{
+	for (TActorIterator<AWeaponPickup> It(GetWorld()); It; ++It)
+	{
+		if (IsSpecialItem(It->GetWeapon()))
+		{
+			It->Destroy(); // left lying the day before
+		}
+	}
+	AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (!Player)
+	{
+		return;
+	}
+	FArsenal& Arsenal = Player->GetArsenalMutable();
+	const TArray<EWeapon> OnGround = SpecialRules::BeginDay(Arsenal, Special, Day);
+	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
+	{
+		const EWeapon W = Arsenal.GetWeaponInSlot(i);
+		if (IsSpecialItem(W) && FArsenal::RefillsDaily(W))
+		{
+			FRifleState S = Arsenal.StateOfSlot(i);
+			S.Refill();
+			Arsenal.SetSlotState(i, S);
+		}
+	}
+	Player->WeaponsChanged();
+	for (int32 i = 0; i < OnGround.Num(); ++i)
+	{
+		const FVector2D Spot = SpecialRules::GroundSpot(i) * 100.f;
+		PlacePickup(OnGround[i], Spot.X, Spot.Y);
+	}
+}
+
 void ALakeGameMode::LeaveStartShop()
 {
-	if (!bInStartShop)
+	if (!bInStartShop || bChoosingSpecial)
 	{
 		return;
 	}
@@ -774,22 +858,25 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 		UE_LOG(LogLakeGame, Log, TEXT("Survival level %d: %d enemies"), Day, GetAliveEnemies());
 		return;
 	}
+	PrepareSpecials(Day);
 	Waves.Start(LevelPlans::Make(Day));
 	SpawnQueue.Reset();
 	SpawnDelay = 0.f;
 	bLakeVictory = false;
 	bBossVictoryBanner = false;
-	LakeBossGiant.Reset();
+	LakeBowGiant.Reset();
+	LakeBossBrute.Reset();
+	Finale.Start(Day >= LevelPlans::MaxLakeDays);
 	LakeCrocWave = -1;
 	LakeCrocDelay = 0.f;
 	bLakeCrocSpawned = false;
 	if (Day >= LevelPlans::MaxLakeDays)
 	{
-		// Day 12: ambush crocodile randomly between start of wave 1 and start of last wave + 16 m Boss Giant.
+		// Day 12: ambush crocodile randomly between start of wave 1 and start of last wave; the giant with the bow comes out of the woods now.
 		const int32 MaxCrocWave = FMath::Max(0, Waves.Plan.Waves.Num() - 2);
 		LakeCrocWave = Rng.RandRange(0, MaxCrocWave);
 		LakeCrocDelay = Rng.FRandRange(2.f, 10.f);
-		SpawnLakeBossGiant();
+		SpawnLakeBowGiant();
 	}
 	SnakeClock = SpawnRules::FClock();
 	LakeSnakeClock = SpawnRules::FLakeSnakeClock();
@@ -799,6 +886,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 	{
 		Lake->SetHouseRuined(ALakeWorld::IsHouseRuinedOnDay(Day));
+		Lake->RestoreTrees();
 	}
 	UpdateSun();
 	// The forest snake that was always there at the start (not part of the waves).
@@ -1074,7 +1162,9 @@ void ALakeGameMode::ReplayFromDay1()
 	}
 	MatchState = ELakeMatchState::Playing;
 	SetMenuModeAll(false);
-	StartDay(1, true);
+	Special = SpecialRules::FChoice(); // the special items of the last round are over: choose again
+	StartDay(1, false);
+	ShowSpecialChoice();
 }
 
 void ALakeGameMode::GoToDay(int32 Day)
@@ -1082,6 +1172,7 @@ void ALakeGameMode::GoToDay(int32 Day)
 	UGameplayStatics::SetGamePaused(this, false);
 	bPaused = false;
 	bInStartShop = false;
+	bChoosingSpecial = false;
 	ClearField();
 	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
@@ -1192,6 +1283,10 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 	}
 	E.SavedAt = FDateTime::Now();
 	E.StoreArsenal(Player->GetArsenal());
+	if (!bLakeVictory) // (after the victory: a new play, with a new choice)
+	{
+		E.StoreSpecialChoice(Special);
+	}
 	const bool bOk = Saves->Add(E);
 	UE_LOG(LogLakeGame, Log, TEXT("Saved '%s' (day %d): %s"), *E.Name, E.Day, bOk ? TEXT("ok") : TEXT("FAILED"));
 	return bOk;
@@ -1239,6 +1334,8 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 	UGameplayStatics::SetGamePaused(this, false);
 	bPaused = false;
 	bInStartShop = false;
+	bChoosingSpecial = false;
+	Special = Entry.GetSpecialChoice();
 	ClearField();
 	Euros = Entry.Money;
 	Kills = Entry.Kills;
@@ -1286,7 +1383,13 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 	}
 	else
 	{
-		StartDay(Entry.Day);
+		// A new play saved on the victory screen: the special items are chosen first.
+		const bool bChoose = IsLakeCampaign() && Entry.Day <= 1 && Special.Plan == SpecialRules::EPlan::NotChosen && !ALakeShotDirector::IsRequested();
+		StartDay(Entry.Day, !bChoose);
+		if (bChoose)
+		{
+			ShowSpecialChoice();
+		}
 	}
 	UE_LOG(LogLakeGame, Log, TEXT("Loaded '%s' (%sday %d, %.0f health, %d EUR)"), *Entry.Name, bCastle ? TEXT("castle ") : TEXT(""), Entry.Day, Entry.Health, Entry.Money);
 }
@@ -1369,7 +1472,7 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 	State.Day = bCastle ? CastleDay : DayClock.Day;
 	State.bBossActive = bCastle
 		? (CastleBossBrute.IsValid() && !CastleBossBrute->IsDead())
-		: (!bSurvival && !bSurvival2 && !bTest && !bMulti && LakeBossGiant.IsValid() && !LakeBossGiant->IsDead());
+		: (IsLakeCampaign() && (GetLakeBowGiant() || GetLakeBossBrute()));
 	if (const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
 		State.bPlayerAlive = !Player->IsDead();
@@ -1630,6 +1733,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 			SpawnLakeAmbushCrocodile();
 		}
 	}
+	TickLakeFinale(DeltaSeconds);
 	const int32 AliveCounted = GetAliveCounted();
 	if (Waves.Advance(AliveCounted, SpawnQueue.Num() == 0))
 	{
@@ -1654,7 +1758,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 			SpawnDelay = 1.f; // no spot right now: try again in a second
 		}
 	}
-	if (Waves.IsComplete(AliveCounted, SpawnQueue.Num() == 0))
+	if (Waves.IsComplete(AliveCounted, SpawnQueue.Num() == 0) && !Finale.BlocksDayEnd())
 	{
 		Waves.Killed = Waves.Total(); // (any that got lost count as killed)
 		SetGunner(false);
@@ -1731,33 +1835,38 @@ bool ALakeGameMode::SpawnLakeSnake()
 
 void ALakeGameMode::SpawnPickups()
 {
+	// On the grass a few steps ahead of where the player starts: sniper rifle to the right, shotgun to the left (the only
+	// free weapons, one magazine each; everything else is bought in the shop).
+	PlacePickup(EWeapon::Sniper, 380.f, 150.f);
+	PlacePickup(EWeapon::Shotgun, 380.f, -150.f);
+}
+
+void ALakeGameMode::PlacePickup(EWeapon Weapon, float AheadCm, float RightCm)
+{
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	if (!Lake)
 	{
 		return;
 	}
-	// On the grass a few steps ahead of where the player starts: sniper rifle to the right, shotgun to the left (the only
-	// free weapons, one magazine each; everything else is bought in the shop).
 	const FTransform Spawn = Lake->GetPlayerSpawnTransform();
 	const FVector Ahead = Spawn.GetRotation().GetForwardVector(), Right = Spawn.GetRotation().GetRightVector();
-	const FVector Pickups[] = { { 380.f, 150.f, float(EWeapon::Sniper) }, { 380.f, -150.f, float(EWeapon::Shotgun) } };
-	for (const FVector& Item : Pickups)
+	FVector P = Spawn.GetLocation() + Ahead * AheadCm + Right * RightCm;
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PickupGround), false);
+	if (const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
 	{
-		const EWeapon Weapon = EWeapon(int32(Item.Z));
-		FVector P = Spawn.GetLocation() + Ahead * Item.X + Right * Item.Y;
-		FHitResult Hit;
-		FCollisionQueryParams Params(SCENE_QUERY_STAT(PickupGround), false);
-		if (GetWorld()->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 400.f), P - FVector(0, 0, 1500.f), ECC_WorldStatic, Params))
-		{
-			P = Hit.ImpactPoint;
-		}
-		FActorSpawnParameters SP;
-		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		if (AWeaponPickup* Pickup = GetWorld()->SpawnActor<AWeaponPickup>(AWeaponPickup::StaticClass(), P, Spawn.Rotator(), SP))
-		{
-			Pickup->SetWeapon(Weapon);
-			UE_LOG(LogLakeGame, Log, TEXT("%s lies at %s"), FWeaponSpec::Get(Weapon).Name, *P.ToString());
-		}
+		Params.AddIgnoredActor(Player);
+	}
+	if (GetWorld()->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 400.f), P - FVector(0, 0, 1500.f), ECC_WorldStatic, Params))
+	{
+		P = Hit.ImpactPoint;
+	}
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AWeaponPickup* Pickup = GetWorld()->SpawnActor<AWeaponPickup>(AWeaponPickup::StaticClass(), P, Spawn.Rotator(), SP))
+	{
+		Pickup->SetWeapon(Weapon);
+		UE_LOG(LogLakeGame, Log, TEXT("%s lies at %s"), FWeaponSpec::Get(Weapon).Name, *P.ToString());
 	}
 }
 
@@ -1824,9 +1933,10 @@ void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 		bBossVictoryBanner = true;
 		AllKilledTime = 0.f;
 	}
-	else if (!bCastle && !bSurvival && !bSurvival2 && !bTest && !bMulti && Enemy && Enemy == LakeBossGiant.Get())
+	else if (IsLakeCampaign() && Enemy && Enemy == LakeBossBrute.Get())
 	{
-		// Lake Day 12 16m Boss Giant killed: hut stops walking, enemies flee (those inside hut hide inside), Victory!
+		// Lake Day 12: the brute with the axe is dead: hut stops walking, enemies flee (those inside hut hide inside), Victory!
+		Finale.bWon = true;
 		SpawnQueue.Reset();
 		AChickenHut* Hut = nullptr;
 		for (TActorIterator<AChickenHut> It(GetWorld()); It; ++It)
@@ -2415,6 +2525,7 @@ void ALakeGameMode::StartCastleDay(int32 Day)
 	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 	{
 		Lake->SetCastleGateBroken(CastleSurvivalRules::GateBrokenAtDayStart(CastleDay));
+		Lake->RestoreTrees();
 	}
 	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
 	{
@@ -2475,6 +2586,18 @@ void ALakeGameMode::EndCastleDay()
 	UE_LOG(LogLakeGame, Log, TEXT("Castle Defence: day %d survived%s"), CastleDay, CastleSurvivalRules::ShopAfterDay(CastleDay) ? TEXT(", the shop opens") : TEXT(""));
 }
 
+FVector ALakeGameMode::CastleGiantStart(const ALakeWorld& Castle, const FVector2D& OutsideXY, float HalfHeightCm) const
+{
+	FVector Floor(OutsideXY, CastleLayout::GroundZ);
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (Player && CastleNav::IsRoof(CastleNav::ZoneAt(Castle.ToMetres(Player->GetActorLocation() - FVector(0, 0, Player->GetSimpleCollisionHalfHeight())))))
+	{
+		// The player is out there on the roof terrace: he doesn't appear before their eyes, he comes up from the cellar.
+		Floor = FVector(CastleSurvivalRules::GiantCellarSpotXY(), CastleLayout::LowZ);
+	}
+	return Castle.GetActorLocation() + Floor * 100.f + FVector(0.f, 0.f, HalfHeightCm + 15.f);
+}
+
 void ALakeGameMode::SpawnCastleGiant()
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
@@ -2484,16 +2607,8 @@ void ALakeGameMode::SpawnCastleGiant()
 	}
 	const bool bGateBroken = Lake->IsCastleGateBroken();
 	const float Scale = CastleSurvivalRules::GiantHeightMetres * 100.f / AEnemyCreature::HeightCm;
-	const FVector Origin = Lake->GetActorLocation();
-	auto Stand = [&](const FVector2D& XY, float FloorM) { return Origin + FVector(XY, FloorM) * 100.f + FVector(0.f, 0.f, 90.f * Scale + 15.f); };
-	const FVector Gate = Stand(CastleSurvivalRules::GiantGateSpotXY(), CastleLayout::GroundZ);
-	FVector At = bGateBroken ? Stand(CastleSurvivalRules::GiantBrokenGateSpotXY(), CastleLayout::GroundZ) : Gate;
-	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
-	if (Player && CastleNav::IsRoof(CastleNav::ZoneAt(Lake->ToMetres(Player->GetActorLocation() - FVector(0, 0, Player->GetSimpleCollisionHalfHeight())))))
-	{
-		// The player is out there on the roof terrace: he doesn't appear before their eyes, he comes up from the cellar.
-		At = Stand(CastleSurvivalRules::GiantCellarSpotXY(), CastleLayout::LowZ);
-	}
+	const FVector Gate = Lake->GetActorLocation() + FVector(CastleSurvivalRules::GiantGateSpotXY(), CastleLayout::GroundZ) * 100.f + FVector(0.f, 0.f, 90.f * Scale + 15.f);
+	const FVector At = CastleGiantStart(*Lake, bGateBroken ? CastleSurvivalRules::GiantBrokenGateSpotXY() : CastleSurvivalRules::GiantGateSpotXY(), 90.f * Scale);
 	const FRotator Facing(0.f, 0.f, 0.f); // +X: at the gate
 	AEnemyCreature* Giant = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Facing, At), nullptr, nullptr,
 		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
@@ -2525,12 +2640,9 @@ void ALakeGameMode::SpawnCastleBossBrute()
 	{
 		return;
 	}
-	const FVector2D XY = CastleSurvivalRules::BossBrute::SpawnXYMetres();
-	const FVector Origin = Lake->GetActorLocation();
-	const FVector Location = Origin + FVector(XY.X * 100.f, XY.Y * 100.f, 0.f);
-	const float FloorZ = Origin.Z + CastleSurvivalRules::BossBrute::SpawnFloorZMetres() * 100.f;
-	const FVector At(Location.X, Location.Y, FloorZ + 90.f * CastleSurvivalRules::BossBrute::Scale + 20.f);
-	const FRotator Facing(0.f, 180.f, 0.f);
+	// He comes in like the giants of the later days: from outside, through the Great Hall's broken gate.
+	const FVector At = CastleGiantStart(*Lake, CastleSurvivalRules::GiantBrokenGateSpotXY(), 90.f * CastleSurvivalRules::BossBrute::Scale);
+	const FRotator Facing(0.f, 0.f, 0.f); // +X: at the gate
 	AEnemyCreature* Boss = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Facing, At), nullptr, nullptr,
 		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!Boss)
@@ -2542,47 +2654,108 @@ void ALakeGameMode::SpawnCastleBossBrute()
 	Boss->FinishSpawning(FTransform(Facing, At));
 	Enemies.Add(Boss);
 	CastleBossBrute = Boss;
-	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
-	{
-		Audio->PlayRoar(At + FVector(0, 0, 220.f), 1.8f);
-	}
-	UE_LOG(LogLakeGame, Log, TEXT("Castle Defence Day 9: Boss Brute spawned (%.0f health)"), Boss->GetMaxHealth());
+	Boss->RoarAtGate(true);
+	UE_LOG(LogLakeGame, Log, TEXT("Castle Defence Day 9: the Boss Brute comes in through the broken gate (%.0f health)"), Boss->GetMaxHealth());
 }
 
-void ALakeGameMode::SpawnLakeBossGiant()
+const AEnemyCreature* ALakeGameMode::GetLakeBowGiant() const
+{
+	return LakeBowGiant.IsValid() && !LakeBowGiant->IsDead() ? LakeBowGiant.Get() : nullptr;
+}
+
+const AEnemyCreature* ALakeGameMode::GetLakeBossBrute() const
+{
+	return LakeBossBrute.IsValid() && !LakeBossBrute->IsDead() ? LakeBossBrute.Get() : nullptr;
+}
+
+void ALakeGameMode::SetBowGiantForShots(AEnemyCreature* Giant)
+{
+	LakeBowGiant = Giant;
+}
+
+AEnemyCreature* ALakeGameMode::SpawnFromWoods(bool bBrute, float MinDist, float MaxDist)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	APawn* Player = PC ? PC->GetPawn() : nullptr;
-	if (!Lake || !Player || LakeBossGiant.IsValid())
+	const APawn* Player = PC ? PC->GetPawn() : nullptr;
+	if (!Lake || !Player)
 	{
-		return;
+		return nullptr;
 	}
 	const FVector Origin = Lake->GetActorLocation();
 	const FVector2D PlayerXY = FVector2D(Player->GetActorLocation() - Origin) / 100.f;
-	const FVector2D Forward = FVector2D(PC->GetControlRotation().Vector());
-	FVector2D XY(0.f, 130.f);
-	SpawnRules::ChooseSpawn(Lake->GetTerrain(), PlayerXY, Forward, Rng, XY);
-	const float GZ = Lake->GetGroundZ(FVector2D(Origin) + XY * 100.f);
-	const float Scale = 1600.f / AEnemyCreature::HeightCm;
-	const FVector At(Origin.X + XY.X * 100.f, Origin.Y + XY.Y * 100.f, GZ + 90.f * Scale + 30.f);
-	const FRotator Facing = (Player->GetActorLocation() - At).GetSafeNormal2D().Rotation();
+	SpawnRules::FWoodsEntry E;
+	if (!SpawnRules::ChooseWoodsEntry(Lake->GetTerrain(), PlayerXY, FVector2D(PC->GetControlRotation().Vector()), MinDist, MaxDist, Rng, E))
+	{
+		return nullptr;
+	}
+	const FVector2D From = FVector2D(Origin) + E.From * 100.f, Entry = FVector2D(Origin) + E.Entry * 100.f;
+	const float Scale = bBrute ? CastleSurvivalRules::BossBrute::Scale : BowGiantRules::HeightMetres * 100.f / AEnemyCreature::HeightCm;
+	const FVector At(From, Lake->GetGroundZ(From) + 90.f * Scale + 25.f);
+	const FRotator Facing = FVector(Entry - From, 0.f).GetSafeNormal().Rotation();
 	AEnemyCreature* Boss = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Facing, At), nullptr, nullptr,
 		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!Boss)
 	{
-		return;
+		return nullptr;
 	}
-	Boss->MakeLakeBossGiant();
-	Boss->bCountsForLevel = true;
+	if (bBrute)
+	{
+		Boss->MakeCastleBossBrute();
+	}
+	else
+	{
+		Boss->MakeBowGiant();
+	}
+	Boss->bCountsForLevel = false; // the day's waves go on around them
 	Boss->FinishSpawning(FTransform(Facing, At));
+	Boss->EnterFromWoods(Entry);
 	Enemies.Add(Boss);
-	LakeBossGiant = Boss;
 	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
 	{
-		Audio->PlayRoar(At + FVector(0, 0, 1200.f), 2.0f);
+		Audio->PlayRoar(At + FVector(0, 0, 200.f), 2.f);
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 12: 16m Boss Giant spawned (%.0f health)"), Boss->GetMaxHealth());
+	return Boss;
+}
+
+void ALakeGameMode::SpawnLakeBowGiant()
+{
+	LakeBowGiant = SpawnFromWoods(false, 110.f, 330.f);
+	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 12: the giant with the bow comes out of the woods (%s)"),
+		LakeBowGiant.IsValid() ? *FString::Printf(TEXT("%.0f health"), LakeBowGiant->GetMaxHealth()) : TEXT("no spot found yet"));
+}
+
+bool ALakeGameMode::SpawnLakeBossBrute()
+{
+	LakeBossBrute = SpawnFromWoods(true, 45.f, 110.f); // near enough to be met soon
+	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 12: the brute with the axe comes out of the woods (%s)"), LakeBossBrute.IsValid() ? TEXT("here he is") : TEXT("no spot found yet"));
+	return LakeBossBrute.IsValid();
+}
+
+void ALakeGameMode::TickLakeFinale(float DeltaSeconds)
+{
+	if (!Finale.bOn || Finale.bWon)
+	{
+		return;
+	}
+	if (!Finale.bBowGiantCame)
+	{
+		// (normally there from the day's first moment)
+		if (!LakeBowGiant.IsValid())
+		{
+			SpawnLakeBowGiant();
+		}
+		Finale.bBowGiantCame = LakeBowGiant.IsValid();
+		return;
+	}
+	if (Finale.Tick(DeltaSeconds, GetLakeBowGiant() != nullptr))
+	{
+		Finale.bBruteCame = SpawnLakeBossBrute();
+	}
+	else if (Finale.bBruteCame && !LakeBossBrute.IsValid())
+	{
+		Finale.bBruteCame = false; // he got lost (fell out of the world): another one, or the day could never end
+	}
 }
 
 void ALakeGameMode::SpawnLakeAmbushCrocodile()

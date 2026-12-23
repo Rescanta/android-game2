@@ -1,0 +1,124 @@
+#include "Player/SpecialItems.h"
+
+bool SpecialRules::FChoice::HasItemOn(int32 Day) const
+{
+	return TookOne() && (Plan == EPlan::FirstHalf ? Day <= HalfDays : Day > HalfDays);
+}
+
+bool SpecialRules::FChoice::Allows(EWeapon Weapon, int32 Day) const
+{
+	return !IsSpecialItem(Weapon) || AllOnGroundOn(Day) || (HasItemOn(Day) && Weapon == Item);
+}
+
+const TCHAR* SpecialRules::Describe(EWeapon Item)
+{
+	switch (Item)
+	{
+	case EWeapon::EndlessBlaster: return TEXT("Never overheats, never reloads, endless ammo. 1/4 of the damage, throws you back twice as far.");
+	case EWeapon::EndlessWallGun: return TEXT("Endless walls, never reloads.");
+	case EWeapon::EndlessSniper: return TEXT("Endless bullets, but it has to be reloaded.");
+	case EWeapon::Confusion: return TEXT("The enemy you hit fights the other enemies for you. 1 shot a day.");
+	case EWeapon::WireGun: return TEXT("Catches anything within 30 m and pulls you there. FIRE again lets go.");
+	case EWeapon::DeathKnife: return TEXT("Kills any enemy with one stab.");
+	case EWeapon::SwapGun: return TEXT("You and the enemy you hit change places. 10 bullets a day.");
+	case EWeapon::DarkLaser: return TEXT("Endless laser, never reloads. You see only 10 m while holding it.");
+	case EWeapon::Headhunter: return TEXT("Half a pistol's damage, but +1 for good with every kill by headshot. No upgrades.");
+	case EWeapon::JumpBoots: return TEXT("Jump 3 times higher and once more in the air. Takes no weapon slot.");
+	case EWeapon::Thighs: return TEXT("5 every day. Hold FIRE to eat one slowly: +50 health. Can't be sold or swapped.");
+	default: return TEXT("");
+	}
+}
+
+TArray<EWeapon> SpecialRules::BeginDay(FArsenal& Arsenal, const FChoice& Choice, int32 Day)
+{
+	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
+	{
+		if (!Choice.Allows(Arsenal.GetWeaponInSlot(i), Day))
+		{
+			Arsenal.ClearSlot(i);
+		}
+	}
+	if (!Choice.Allows(EWeapon::JumpBoots, Day))
+	{
+		Arsenal.bJumpBoots = false;
+	}
+	if (!Choice.Allows(EWeapon::Headhunter, Day))
+	{
+		Arsenal.HeadhunterBonus = 0;
+	}
+	if (Arsenal.NumWeapons() == 0)
+	{
+		if (const int32 Free = Arsenal.FirstEmptySlot(); Free != INDEX_NONE)
+		{
+			Arsenal.SetSlot(Free, EWeapon::Knife); // never left with bare hands
+			Arsenal.SelectSlot(Free);
+		}
+	}
+	TArray<EWeapon> OnGround;
+	auto Missing = [&](EWeapon W) { return W == EWeapon::JumpBoots ? !Arsenal.bJumpBoots : !Arsenal.Has(W); };
+	if (Choice.HasItemOn(Day) && Missing(Choice.Item))
+	{
+		if (Choice.Item == EWeapon::JumpBoots)
+		{
+			Arsenal.bJumpBoots = true;
+		}
+		else if (const int32 Free = Arsenal.FirstEmptySlot(); Free != INDEX_NONE)
+		{
+			Arsenal.SetSlot(Free, Choice.Item);
+		}
+		else
+		{
+			OnGround.Add(Choice.Item);
+		}
+	}
+	else if (Choice.AllOnGroundOn(Day))
+	{
+		for (int32 i = 0; i < NumItems; ++i)
+		{
+			if (Missing(Item(i)))
+			{
+				OnGround.Add(Item(i));
+			}
+		}
+	}
+	return OnGround;
+}
+
+FVector2D SpecialRules::GroundSpot(int32 Index)
+{
+	// Chosen by hand round the yard's stones, boards and fire (ALakeWorld::BuildYard) and the sniper rifle / shotgun 3.8 m
+	// ahead; none past 7.2 m, because the water with its crocodile begins 10 m ahead.
+	static const FVector2D Spots[] = {
+		{ 7.2f, -0.6f }, { 7.0f, 3.6f }, { 7.2f, -3.5f }, { 7.0f, 6.6f }, { 7.2f, -6.4f },
+		{ 1.6f, 4.6f }, { 3.6f, -4.6f }, { 1.4f, 7.8f }, { 3.8f, -7.6f }, { 4.4f, 8.4f }, { 0.6f, -6.0f },
+	};
+	static_assert(UE_ARRAY_COUNT(Spots) == NumItems);
+	return Spots[FMath::Clamp(Index, 0, NumItems - 1)];
+}
+
+FVector WireRules::PullVelocity(const FVector& From, const FVector& Hook, float DeltaSeconds)
+{
+	const FVector To = Hook - From;
+	const float Left = To.Size() - HangCm;
+	if (Left <= 1.f)
+	{
+		return FVector::ZeroVector;
+	}
+	// Never past the hook within one frame.
+	return To.GetSafeNormal() * FMath::Min(SpeedCmS, Left / FMath::Max(DeltaSeconds, 0.001f));
+}
+
+ThighRules::FEating::FOutput ThighRules::FEating::Eat(float DeltaSeconds)
+{
+	FOutput Out;
+	const float Before = Eaten;
+	Eaten = FMath::Min(1.f, Eaten + FMath::Max(0.f, DeltaSeconds) / SecondsEach);
+	Out.Heal = (Eaten - Before) * HealthEach;
+	Out.bBite = Before <= 0.f || FMath::FloorToInt(Eaten * BitesEach) > FMath::FloorToInt(Before * BitesEach);
+	if (Eaten >= 1.f)
+	{
+		Eaten = 0.f;
+		Out.bFinished = true;
+	}
+	return Out;
+}

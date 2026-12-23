@@ -20,6 +20,9 @@
 #include "Player/FPSCharacter.h"
 #include "World/LakeWorld.h"
 #include "Net/UnrealNetwork.h"
+#include "EngineUtils.h"
+#include "Game/Friendly.h"
+#include "Player/SpecialItems.h"
 
 AEnemyBase::AEnemyBase()
 {
@@ -239,6 +242,10 @@ void AEnemyBase::Tick(float DeltaSeconds)
 	{
 		ApplyDifficultyHealth();
 	}
+	if (bConfused)
+	{
+		UpdateConfusionStars(DeltaSeconds);
+	}
 	if (!bCorpseFalling)
 	{
 		return;
@@ -264,10 +271,76 @@ void AEnemyBase::Tick(float DeltaSeconds)
 	SetActorLocation(P);
 }
 
+// ------------------------------------------------------------------ confused
+
+void AEnemyBase::Confuse()
+{
+	if (bConfused || IsDead())
+	{
+		return;
+	}
+	bConfused = true;
+	Tags.AddUnique(Friendly::Tag); // green crosshair
+	Target.Reset();
+	SenseTimer = 0.f;
+	UStaticMesh* Ball = Shape(TEXT("Sphere"));
+	UMaterialInterface* Emissive = LakeMaterial(TEXT("M_Emissive"));
+	if (Ball && Emissive)
+	{
+		UMaterialInstanceDynamic* Pink = UMaterialInstanceDynamic::Create(Emissive, this);
+		Pink->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.1f, 0.02f, 0.5f));
+		const float Size = FMath::Clamp(GetSimpleCollisionHalfHeight() * 0.16f, 12.f, 70.f);
+		for (int32 i = 0; i < 4; ++i)
+		{
+			ConfusionStars.Add(Part(GetRootComponent(), Ball, Pink, FVector::ZeroVector, FVector(Size)));
+			ConfusionStars.Last()->SetCastShadow(false);
+		}
+	}
+	UpdateConfusionStars(0.f);
+	OnConfused();
+}
+
+void AEnemyBase::UpdateConfusionStars(float DeltaSeconds)
+{
+	ConfusionTime += DeltaSeconds;
+	const float Half = GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
+	const float Ring = FMath::Max(Half * 0.45f, 28.f);
+	for (int32 i = 0; i < ConfusionStars.Num(); ++i)
+	{
+		const float A = ConfusionTime * 4.f + UE_TWO_PI * i / ConfusionStars.Num();
+		ConfusionStars[i]->SetRelativeLocation(FVector(FMath::Cos(A) * Ring, FMath::Sin(A) * Ring, Half * 1.2f + 25.f + 6.f * FMath::Sin(A * 2.f)));
+		ConfusionStars[i]->SetVisibility(!IsDead());
+	}
+}
+
+AEnemyBase* AEnemyBase::PickEnemyTarget() const
+{
+	AEnemyBase* Best = nullptr;
+	float BestScore = TNumericLimits<float>::Max();
+	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
+	{
+		if (*It == this || It->IsDead() || It->IsConfused() || It->IsCarried())
+		{
+			continue;
+		}
+		const float Score = ConfusionRules::Score(GetActorLocation(), It->GetActorLocation());
+		if (Score < BestScore)
+		{
+			BestScore = Score;
+			Best = *It;
+		}
+	}
+	return Best;
+}
+
 // ------------------------------------------------------------------ senses and movement
 
 APawn* AEnemyBase::GetTarget() const
 {
+	if (bConfused)
+	{
+		return Target.Get(); // never the player
+	}
 	if (APawn* T = Target.Get())
 	{
 		return T;
@@ -289,13 +362,17 @@ bool AEnemyBase::IsTargetAlive(const APawn* T)
 	{
 		return !G->IsDead();
 	}
+	if (const AEnemyBase* E = Cast<AEnemyBase>(T))
+	{
+		return !E->IsDead(); // (one side of a fight with a confused enemy)
+	}
 	return T != nullptr;
 }
 
 void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 {
 	SenseTimer -= DeltaSeconds;
-	if (SenseTimer > 0.f)
+	if (SenseTimer > 0.f && !(bConfused && Target.IsValid() && !IsTargetAlive(Target.Get())))
 	{
 		return;
 	}
@@ -317,10 +394,34 @@ void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 	APawn* const Allies[] = { AAllyFighter::Find(GetWorld()), AAllyGunner::Find(GetWorld()) };
 	for (APawn* Ally : Allies)
 	{
+		if (PrefersPlayer() && Chosen && IsTargetAlive(Chosen))
+		{
+			break;
+		}
 		if (Ally && (!Chosen || !IsTargetAlive(Chosen)
 			|| FVector::DistSquared(Ally->GetActorLocation(), GetActorLocation()) < FVector::DistSquared(Chosen->GetActorLocation(), GetActorLocation())))
 		{
 			Chosen = Ally;
+		}
+	}
+	if (bConfused)
+	{
+		Chosen = PickEnemyTarget();
+	}
+	else
+	{
+		// A confused enemy fights for the player: gone for like an ally.
+		for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
+		{
+			if (PrefersPlayer() && Chosen && IsTargetAlive(Chosen))
+			{
+				break;
+			}
+			if (It->IsConfused() && !It->IsDead() && *It != this && (!Chosen || !IsTargetAlive(Chosen)
+				|| FVector::DistSquared(It->GetActorLocation(), GetActorLocation()) < FVector::DistSquared(Chosen->GetActorLocation(), GetActorLocation())))
+			{
+				Chosen = *It;
+			}
 		}
 	}
 	Target = Chosen;
@@ -362,6 +463,18 @@ FEnemySense AEnemyBase::SensePlayer() const
 		In.DistanceToPlayer = FVector::Dist(Player->GetActorLocation(), GetActorLocation());
 		In.HorizontalDistance = FVector::Dist2D(Player->GetActorLocation(), GetActorLocation());
 		In.VerticalDistance = FMath::Abs(Player->GetActorLocation().Z - GetActorLocation().Z);
+		if (const AEnemyBase* Other = Cast<AEnemyBase>(Player))
+		{
+			// Another enemy (a confused one's fight) can be far bigger than the player the attack ranges are made for:
+			// measured to the nearest part of its body.
+			const float R = Other->GetCapsuleComponent()->GetScaledCapsuleRadius(), Half = Other->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+			const FVector C = Other->GetActorLocation(), Me = GetActorLocation();
+			const FVector P(C.X, C.Y, FMath::Clamp(Me.Z, C.Z - FMath::Max(0.f, Half - 90.f), C.Z + FMath::Max(0.f, Half - 90.f)));
+			const float Fat = FMath::Max(0.f, R - 34.f);
+			In.DistanceToPlayer = FMath::Max(0.f, FVector::Dist(P, Me) - Fat);
+			In.HorizontalDistance = FMath::Max(0.f, FVector::Dist2D(P, Me) - Fat);
+			In.VerticalDistance = FMath::Abs(P.Z - Me.Z);
+		}
 	}
 	In.bLineOfSight = bLineOfSight;
 	return In;
@@ -426,6 +539,10 @@ void AEnemyBase::HurtPlayer(float Damage)
 	APawn* Player = GetTarget();
 	if (Player && HasClearReach(Player))
 	{
+		if (bConfused)
+		{
+			Damage *= ConfusionRules::DamageFactor;
+		}
 		const float Scaled = Damage >= 5000.f ? Damage : FMath::Max(1.f, Damage * FGameSettings::Get().DifficultyScale());
 		UGameplayStatics::ApplyDamage(Player, Scaled, GetController(), this, UDamageType::StaticClass());
 	}

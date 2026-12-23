@@ -22,6 +22,12 @@ public:
 	/** bArrow: a lighter, faster arrow (ArrowDamage) instead of a spear. */
 	void Launch(const FVector& Velocity, AActor* Thrower, bool bArrow = false);
 
+	/** Lake day 12's "Giant with bow": a 3x bigger arrow that kills the player with one hit, shakes the ground where it
+	 *  lands near them and stays there for 30 s (BowGiantRules). */
+	void LaunchGiantArrow(const FVector& Velocity, AActor* Thrower);
+	bool IsGiantArrow() const { return bGiantArrow; }
+	bool HasLanded() const { return bHasHit; }
+
 	UPROPERTY(EditAnywhere, Category = "Spear")
 	float Damage = 30.f;
 
@@ -46,4 +52,6 @@ private:
 	TObjectPtr<UProjectileMovementComponent> Movement;
 
 	bool bHasHit = false;
+	bool bGiantArrow = false;
+	void LandGiantArrow(AActor* OtherActor, const FHitResult& Hit);
 };

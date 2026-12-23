@@ -112,6 +112,18 @@ bool FWallGunOneTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("buy one"), Shop::Buy(A, EWeapon::WallGun, Money, Slot) == Shop::EResult::Ok);
 	const int32 Before = Money;
 	TestTrue(TEXT("can't buy a second / refill it"), Shop::Buy(A, EWeapon::WallGun, Money, Slot) == Shop::EResult::AlreadyOwned && Money == Before);
+	// Its one shot is bought again once it is used up: 2000, never more than one, and no free refill on a new day.
+	const int32 Gun = A.FindSlot(EWeapon::WallGun);
+	TestEqual(TEXT("ammo costs 2000"), Shop::MagazinePrice(EWeapon::WallGun), 2000);
+	TestTrue(TEXT("full: nothing to buy"), Shop::BuyMagazine(A, Gun, Money) == Shop::EResult::Maxed && Money == Before);
+	A.SelectSlot(Gun);
+	A.State().Ammo = 0;
+	A.RefillGuns();
+	TestEqual(TEXT("a new day doesn't refill it"), A.StateOfSlot(Gun).TotalAmmo(), 0);
+	TestTrue(TEXT("buy the shot"), Shop::BuyMagazine(A, Gun, Money) == Shop::EResult::Ok && Before - Money == 2000);
+	TestTrue(TEXT("ready to fire, one shot"), A.StateOfSlot(Gun).Ammo == 1 && A.StateOfSlot(Gun).Reserve == 0);
+	TestTrue(TEXT("not a second one"), Shop::BuyMagazine(A, Gun, Money) == Shop::EResult::Maxed);
+	Money = Before;
 	// Only one upgrade: WALL LENGTH (in the Damage slot), and it makes the wall longer.
 	TestTrue(TEXT("wall length upgrade"), Shop::HasUpgrade(EWeapon::WallGun, EUpgrade::Damage));
 	TestFalse(TEXT("no reload speed"), Shop::HasUpgrade(EWeapon::WallGun, EUpgrade::ReloadSpeed));

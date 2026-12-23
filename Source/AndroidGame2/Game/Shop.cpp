@@ -1,4 +1,5 @@
 #include "Game/Shop.h"
+#include "Player/SpecialItems.h"
 
 int32 Shop::UpgradeCost(int32 CurrentLevel)
 {
@@ -16,12 +17,19 @@ bool Shop::HasUpgrade(EWeapon Weapon, EUpgrade Upgrade)
 	{
 		return Upgrade == EUpgrade::Damage; // WALL LENGTH only
 	}
+	switch (Weapon)
+	{
+	case EWeapon::Confusion: case EWeapon::Headhunter: case EWeapon::JumpBoots: case EWeapon::Thighs: return false;
+	case EWeapon::WireGun: return Upgrade == EUpgrade::Damage; // WIRE LENGTH only
+	case EWeapon::DeathKnife: return Upgrade == EUpgrade::FireRate; // it kills anything already
+	default: break;
+	}
 	switch (Upgrade)
 	{
 	case EUpgrade::Damage: return S.Damage > 0.f || S.BlastDamage > 0.f;
 	case EUpgrade::ReloadSpeed: return !S.IsMelee() && S.ReloadTime > 0.f;
 	case EUpgrade::FireRate: return true;
-	case EUpgrade::MaxAmmo: return !S.IsMelee();
+	case EUpgrade::MaxAmmo: return !S.IsMelee() && !S.bEndlessMagazine && !S.bEndlessReserve;
 	default: return false;
 	}
 }
@@ -50,6 +58,10 @@ const TCHAR* Shop::UpgradeName(EWeapon Weapon, EUpgrade Upgrade)
 	{
 		return TEXT("WALL LENGTH");
 	}
+	if (Weapon == EWeapon::WireGun && Upgrade == EUpgrade::Damage)
+	{
+		return TEXT("WIRE LENGTH");
+	}
 	return UpgradeName(Upgrade);
 }
 
@@ -60,6 +72,10 @@ FString Shop::UpgradeValueText(EWeapon Weapon, EUpgrade Upgrade, const FWeaponUp
 	if (S.bBuildsWall && Upgrade == EUpgrade::Damage)
 	{
 		return FString::Printf(TEXT("%.1f m"), WallRules::WidthWith(Levels) / 100.f);
+	}
+	if (Weapon == EWeapon::WireGun && Upgrade == EUpgrade::Damage)
+	{
+		return FString::Printf(TEXT("%.0f m"), WireRules::RangeWith(Levels) / 100.f);
 	}
 	switch (Upgrade)
 	{
@@ -103,6 +119,10 @@ const TArray<EWeapon>& Shop::BuyList()
 
 int32 Shop::BuyPrice(EWeapon Weapon)
 {
+	if (IsSpecialItem(Weapon))
+	{
+		return 0; // never for sale (SpecialRules)
+	}
 	switch (Weapon)
 	{
 	case NoWeapon: return 0;
@@ -117,9 +137,11 @@ int32 Shop::MagazinePrice(EWeapon Weapon)
 	switch (Weapon)
 	{
 	case EWeapon::Pistol: return 50;
+	case EWeapon::Headhunter: return 50;
 	case EWeapon::Shotgun: return 200;
 	case EWeapon::Sniper: return 200;
 	case EWeapon::MachineGun: return 200;
+	case EWeapon::WallGun: return 2000; // one wall; it never holds more
 	default: return 0;
 	}
 }
@@ -178,6 +200,7 @@ const TCHAR* Shop::ResultText(EResult Result)
 	case EResult::LastWeapon: return TEXT("Can't sell your last weapon");
 	case EResult::AlreadyOwned: return TEXT("You already have one (max 1)");
 	case EResult::AlreadyUsed: return TEXT("Only one heal per shop");
+	case EResult::CantSell: return TEXT("This can't be sold");
 	default: return TEXT("");
 	}
 }
@@ -213,7 +236,11 @@ Shop::EResult Shop::Sell(FArsenal& Arsenal, int32 Slot, int32& Money)
 	{
 		return EResult::NotAvailable;
 	}
-	if (Arsenal.NumCarried() <= 1)
+	if (FArsenal::IsBoundItem(W))
+	{
+		return EResult::CantSell;
+	}
+	if (Arsenal.NumWeapons() <= 1)
 	{
 		return EResult::LastWeapon;
 	}

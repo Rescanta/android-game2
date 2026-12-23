@@ -81,8 +81,40 @@ namespace CastleSurvivalRules
 		constexpr float LandKillRadiusCm = 240.f;           // kills player if landing on them
 		constexpr float OneHitDamage = 10000.f;             // 1-hit kill on player
 		constexpr float AllyHitDamage = 120.f;              // heavy hit on allies
-		inline FVector2D SpawnXYMetres() { return FVector2D(28.f, 0.f); } // Open centre of North Sky-Terrace (X = 24..33)
-		inline float SpawnFloorZMetres() { return CastleLayout::TerraceZ; } // Terrace deck height (2.0 m), not courtyard GroundZ (0.5 m)
+
+		// His weapon is a big axe (the user's two attack clips, FActionClip::AxeChop / AxeLeap): a chop from overhead, for
+		// which he stops, and the same blow out of the pounce as he lands.
+		constexpr float ChopWindupSeconds = 0.45f;          // the axe goes up and comes down: time to get out from under it
+		constexpr float ChopLandSeconds = 0.1f;
+		constexpr float ChopRecoverSeconds = 0.6f;
+		constexpr float AxeReachCm = 300.f;                 // from him to where the axe lands
+		constexpr float AxeKillRadiusCm = 170.f;            // round that point, landing from a leap
+		constexpr float ChopShake = 0.35f;
+		constexpr float LandShake = 0.7f;
+
+		/** Landing from a leap: is a victim at Offset (cm, from him) under him or under the axe? */
+		inline bool LeapHits(const FVector2D& Offset, const FVector2D& Forward)
+		{
+			return Offset.Size() <= LandKillRadiusCm || (Offset - Forward.GetSafeNormal() * AxeReachCm).Size() <= AxeKillRadiusCm;
+		}
+		/** 0..1 through a leap: AirTime so far, falling with Vz (cm/s, up +) from DropCm above the ground. */
+		inline float LeapProgress(float AirTime, float Vz, float DropCm)
+		{
+			const float Left = (Vz + FMath::Sqrt(FMath::Max(0.f, Vz * Vz + 2.f * GravityCmS2 * FMath::Max(DropCm, 0.f)))) / GravityCmS2;
+			return AirTime / FMath::Max(AirTime + FMath::Max(Left, 0.f), 0.01f);
+		}
+
+		/** Castle: he comes in through the Great Hall's broken back gate like the giants, bent low under its arch; so he
+		 *  walks through the cloisters and the rooms and arcades of the storeys below, too. P: his feet, metres. */
+		inline bool StoopsAt(const FVector& P)
+		{
+			if (P.Z < CastleLayout::GroundZ - 0.9f)
+			{
+				return !CastleLayout::InYard(P.X, P.Y, 3.5f);
+			}
+			return P.X > -60.f && P.X < CastleLayout::KeepFrontX + 5.2f ? FMath::Abs(P.Y) < CastleLayout::KeepHalfY + 0.5f
+				: P.X > CastleLayout::KeepFrontX && P.X < CastleLayout::TerraceInnerX && FMath::Abs(P.Y) > 22.f && P.Z < CastleLayout::RampartZ - 1.5f;
+		}
 
 		/** Ballistic launch velocity for a 3 m high, 5 m long pounce along Dir2D. */
 		inline FVector JumpVelocity(const FVector2D& Dir2D)
@@ -258,7 +290,7 @@ namespace CastleSurvivalRules
 		FVector2D XYMetres = FVector2D::ZeroVector;
 	};
 
-	/** All EWeapon::Count (14) weapons neatly laid out in two sunlit courtyard rows, clear of spawn/fountain/gardens. */
+	/** All 14 normal weapons (NumNormalWeapons) neatly laid out in two sunlit courtyard rows, clear of spawn/fountain/gardens. */
 	ANDROIDGAME2_API TArray<FWeaponPedestal> WeaponPedestals();
 
 	/**

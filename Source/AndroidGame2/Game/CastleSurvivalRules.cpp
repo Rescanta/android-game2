@@ -58,6 +58,11 @@ namespace CastleSurvivalRules
 					FirstGrabWave = i + 1;
 				}
 			}
+			if (IsLastDay(Day) && i == 0)
+			{
+				Out.Add({ FString::Printf(TEXT("+ the BRUTE WITH THE AXE comes in through the broken gate  -  %d HP, one blow kills, his death wins"),
+					FMath::RoundToInt(BossBrute::Health)), true });
+			}
 			if (GateBrokenAtDayStart(Day) && i + 1 == GiantArrivesWaveInDay)
 			{
 				Out.Add({ FString::Printf(TEXT("+ a GIANT comes in through the broken gate  -  %d HP, one club hit kills"),

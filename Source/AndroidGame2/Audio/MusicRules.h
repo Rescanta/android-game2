@@ -21,7 +21,7 @@ enum class EMusicTrack : uint8
 	Lake,
 	LakeIntense,
 	LakeLate,      // Lake Day 6 onward (Ancient Fortress Dirge)
-	BossLake,      // Lake Day 12 final boss (16 m Giant)
+	BossLake,      // Lake Day 12's bosses (giant with bow, brute with axe)
 	Castle,
 	CastleIntense,
 	BossCastle,    // Castle Defence Day 9 final boss (Super-Brute)

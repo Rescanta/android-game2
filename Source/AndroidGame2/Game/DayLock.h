@@ -22,7 +22,7 @@ namespace DayLock
 	/** The one-time product in Play Console (must have exactly this id). */
 	inline constexpr const TCHAR* ProductId = TEXT("full_game");
 	/** Shown until Google Play tells the real price in the player's own currency. */
-	inline constexpr const TCHAR* FallbackPrice = TEXT("0.99 \u20AC");
+	inline constexpr const TCHAR* FallbackPrice = TEXT("1 \u20AC");
 
 	inline FTimespan WaitTime() { return FTimespan(41, 0, 0, 0); }
 

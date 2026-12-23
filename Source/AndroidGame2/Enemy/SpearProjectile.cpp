@@ -2,6 +2,13 @@
 #include "Game/GameSettings.h"
 
 #include "Ally/AllyFighter.h"
+#include "Ally/AllyGunner.h"
+#include "Audio/GameAudio.h"
+#include "Enemy/BowGiant.h"
+#include "Enemy/EnemyBase.h"
+#include "EngineUtils.h"
+#include "Player/ShotEffects.h"
+#include "Player/WallBlock.h"
 
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -10,6 +17,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
 #include "Player/FPSCharacter.h"
+#include "Enemy/EnemyBase.h"
+#include "Player/SpecialItems.h"
 
 void ASpearProjectile::BuildSpearMesh(AActor* Owner, USceneComponent* Parent, const FVector& Offset, bool bAlongX, bool bThrown)
 {
@@ -140,6 +149,90 @@ void ASpearProjectile::Launch(const FVector& Velocity, AActor* Thrower, bool bAr
 	Movement->Activate();
 }
 
+void ASpearProjectile::LaunchGiantArrow(const FVector& Velocity, AActor* Thrower)
+{
+	bGiantArrow = true;
+	SetInstigator(Cast<APawn>(Thrower));
+	// It flies past the other enemies: only the player, the allies and the world stop it (and whoever is on the other
+	// side of a confused one's fight).
+	const AEnemyBase* By = Cast<AEnemyBase>(Thrower);
+	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
+	{
+		if (*It == By || !By || It->IsConfused() == By->IsConfused())
+		{
+			Collision->IgnoreActorWhenMoving(*It, true);
+		}
+	}
+	Collision->OnComponentHit.AddDynamic(this, &ASpearProjectile::OnHit);
+	Collision->SetSphereRadius(15.f);
+	USceneComponent* Big = NewObject<USceneComponent>(this);
+	Big->SetupAttachment(Collision);
+	Big->SetRelativeScale3D(FVector(BowGiantRules::ArrowScale));
+	Big->RegisterComponent();
+	// The head goes a little way into what it hits.
+	BuildArrowMesh(this, Big, FVector(-ArrowLength + 12.f, 0.f, 0.f), true, true);
+	Movement->Velocity = Velocity;
+	Movement->Activate();
+}
+
+void ASpearProjectile::LandGiantArrow(AActor* OtherActor, const FHitResult& Hit)
+{
+	const AEnemyBase* From = Cast<AEnemyBase>(GetInstigator());
+	if (From && OtherActor && (OtherActor->IsA<AEnemyBase>() || From->IsConfused()) && OtherActor->IsA<APawn>())
+	{
+		// A confused giant hurts only the other enemies, never the player or an ally; a clear-headed one hurts confused ones.
+		if (OtherActor->IsA<AEnemyBase>())
+		{
+			UGameplayStatics::ApplyDamage(OtherActor, BowGiantRules::AllyDamage * (From->IsConfused() ? ConfusionRules::DamageFactor : 1.f), GetInstigatorController(), this,
+				UDamageType::StaticClass());
+		}
+		Destroy();
+		return;
+	}
+	if (OtherActor && OtherActor->IsA<AFPSCharacter>())
+	{
+		// One arrow kills, whatever the health or the difficulty.
+		UGameplayStatics::ApplyDamage(OtherActor, BowGiantRules::PlayerDamage, GetInstigatorController(), this, UDamageType::StaticClass());
+		Destroy();
+		return;
+	}
+	if (OtherActor && (OtherActor->IsA<AAllyFighter>() || OtherActor->IsA<AAllyGunner>()))
+	{
+		UGameplayStatics::ApplyDamage(OtherActor, BowGiantRules::AllyDamage, GetInstigatorController(), this, UDamageType::StaticClass());
+		Destroy();
+		return;
+	}
+	const FVector Where = Hit.ImpactPoint;
+	if (AWallBlock* Wall = Cast<AWallBlock>(OtherActor))
+	{
+		Wall->Strike(Where);
+	}
+	if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))
+	{
+		FImpactInfo Dust;
+		Dust.Kind = EImpactKind::Dirt;
+		Dust.Point = Where;
+		Dust.Normal = Hit.ImpactNormal;
+		Dust.Scale = 2.2f;
+		Fx->SpawnImpact(Dust);
+	}
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+	{
+		Audio->PlayWallRise(Where);
+	}
+	if (const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
+	{
+		const float Shake = BowGiantRules::LandingShake(FVector::Dist(Player->GetActorLocation(), Where) / 100.f);
+		if (Shake > 0.f)
+		{
+			AFPSCharacter::ShakeViews(GetWorld(), Where, Shake);
+		}
+	}
+	Movement->StopMovementImmediately();
+	Collision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	SetLifeSpan(BowGiantRules::ArrowStaysSeconds);
+}
+
 void ASpearProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit)
 {
 	if (bHasHit)
@@ -147,10 +240,21 @@ void ASpearProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, U
 		return;
 	}
 	bHasHit = true;
-	if (OtherActor && (OtherActor->IsA<AFPSCharacter>() || OtherActor->IsA<AAllyFighter>()))
+	if (bGiantArrow)
+	{
+		LandGiantArrow(OtherActor, Hit);
+		return;
+	}
+	const AEnemyBase* From = Cast<AEnemyBase>(GetInstigator());
+	const AEnemyBase* Struck = Cast<AEnemyBase>(OtherActor);
+	const bool bConfused = From && From->IsConfused();
+	// Enemies hurt each other only when one of the two is confused (which never hurts the player or an ally).
+	const bool bHurts = Struck ? From && From != Struck && bConfused != Struck->IsConfused()
+		: !bConfused && OtherActor && (OtherActor->IsA<AFPSCharacter>() || OtherActor->IsA<AAllyFighter>());
+	if (bHurts)
 	{
 		APawn* Player = Cast<APawn>(OtherActor);
-		UGameplayStatics::ApplyDamage(Player, FMath::Max(1.f, Damage * FGameSettings::Get().DifficultyScale()), GetInstigatorController(), this, UDamageType::StaticClass());
+		UGameplayStatics::ApplyDamage(Player, FMath::Max(1.f, Damage * (bConfused ? ConfusionRules::DamageFactor : 1.f) * FGameSettings::Get().DifficultyScale()), GetInstigatorController(), this, UDamageType::StaticClass());
 		Destroy();
 		return;
 	}

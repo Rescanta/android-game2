@@ -17,6 +17,7 @@
 #include "Enemy/SnakeEnemy.h"
 #include "Enemy/SlimeEnemy.h"
 #include "Enemy/MosquitoEnemy.h"
+#include "Enemy/SpearProjectile.h"
 #include "Enemy/TreeEnemy.h"
 #include "EngineUtils.h"
 #include "Game/LakeGameMode.h"
@@ -146,8 +147,8 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("56_castle_overview"), Look(Pt(-68.f, -54.f, 52.f), Pt(8.f, 0.f, 3.f)) });
 		Shots.Add({ TEXT("57_castle_north_exterior"), Look(Pt(74.f, 42.f, 18.f), Pt(0.f, 0.f, 8.f)) });
 		// The storeys below: the whole castle from the South, the closed yard, the rooms round and under it.
-		Shots.Add({ TEXT("66_castle_south_overview"), Look(Pt(-150.f, -78.f, 34.f), Pt(-48.f, 0.f, -10.f)) });
-		Shots.Add({ TEXT("66b_castle_east_side"), Look(Pt(-30.f, 128.f, 14.f), Pt(-34.f, 0.f, -8.f)) });
+		Shots.Add({ TEXT("74_castle_south_overview"), Look(Pt(-150.f, -78.f, 34.f), Pt(-48.f, 0.f, -10.f)) });
+		Shots.Add({ TEXT("74b_castle_east_side"), Look(Pt(-30.f, 128.f, 14.f), Pt(-34.f, 0.f, -8.f)) });
 		Shots.Add({ TEXT("67_castle_yard"), Look(Pt(-81.f, -15.f, -10.7f), Pt(-58.f, 9.f, -5.5f)) });
 		Shots.Add({ TEXT("67b_castle_yard_from_roof"), Look(Pt(-51.f, -14.f, 3.2f), Pt(-76.f, 6.f, -9.f)) });
 		Shots.Add({ TEXT("68_castle_roof_terrace"), Look(Pt(-88.f, 17.f, 2.4f), Pt(-46.f, -10.f, 4.5f)) });
@@ -188,13 +189,22 @@ void ALakeShotDirector::Setup()
 		{
 			FShot S{ Name, Look(Eye, Target) };
 			S.HudMode = 2;
-			S.Special = 8;
+			S.Special = 17;
 			S.Delay = 0.8f;
 			Shots.Add(S);
 		};
 		AddMapShot(TEXT("73_castle_map_roof"), Pt(-88.f, 12.f, 2.f), Pt(-46.f, -10.f, 2.f));
 		AddMapShot(TEXT("73b_castle_map_mid"), Pt(-38.f, 4.f, -4.5f), Pt(-9.f, -2.5f, -4.5f));
 		AddMapShot(TEXT("73c_castle_map_yard"), Pt(-81.f, 0.f, -11.f), Pt(-58.f, 3.f, -11.f));
+		// Day 9: the boss brute with his axe, bent under the gateway's arch, then up in the hall.
+		FShot Boss{ TEXT("66_castle_boss_gate"), Look(Pt(-31.f, 2.f, 2.4f), Pt(-43.f, 0.f, 2.6f)) };
+		Boss.Special = 12;
+		Boss.Delay = 1.2f;
+		Shots.Add(Boss);
+		FShot Boss2{ TEXT("66b_castle_boss_outside"), Look(Pt(-54.f, -7.f, 4.f), Pt(-44.f, 2.f, 3.f)) };
+		Boss2.Special = 12;
+		Boss2.Delay = 0.25f;
+		Shots.Add(Boss2);
 		FShot Victory{ TEXT("65_castle_victory"), Start };
 		Victory.HudMode = 2;
 		Victory.Special = 7;
@@ -371,6 +381,8 @@ void ALakeShotDirector::Setup()
 	FShot Full{ TEXT("08_creature"), Look(Feet + Front * 360.f + FVector(0, 0, 140.f), Feet + FVector(0, 0, 100.f)), true, false };
 	FShot Close{ TEXT("09_creature_face"), Look(Face + Front * 85.f + FVector(0, 0, 5.f), Face), true, false };
 	FShot Surprised{ TEXT("10_creature_surprised"), Close.View, true, true };
+	FShot Confused{ TEXT("10z_creature_confused"), Look(Feet + Front * 420.f + FVector(0, 0, 190.f), Feet + FVector(0, 0, 135.f)), true };
+	Confused.Special = 10;
 	Shots.Add(Full);
 	Shots.Add(Close);
 	Shots.Add(Surprised);
@@ -461,6 +473,7 @@ void ALakeShotDirector::Setup()
 			Shots.Add(X);
 		}
 	}
+	Shots.Add(Confused); // (the last one of this creature)
 	FShot Menu{ TEXT("11_menu"), Spawn };
 	Menu.HudMode = 1;
 	Shots.Add(Menu);
@@ -505,9 +518,26 @@ void ALakeShotDirector::Setup()
 		C4.Delay = 0.45f;
 		Shots.Add(C4);
 	}
+	// The special items of the Lake (SpecialItems.h): the new models in hand, the dark laser, the chicken being eaten, all
+	// 11 lying near the spawn on day 12.
+	Firing(TEXT("66_special_confusion"), EWeapon::Confusion, 0.f, 0.15f);
+	Firing(TEXT("66b_special_wire"), EWeapon::WireGun, -4.f, 0.12f);
+	Firing(TEXT("66c_special_swap"), EWeapon::SwapGun, 2.f, 0.1f);
+	Firing(TEXT("66d_special_dark_laser"), EWeapon::DarkLaser, -5.f, 0.1f);
+	Firing(TEXT("66d2_special_chicken"), EWeapon::Thighs, 0.f, 0.8f);
+	for (const int32 Which : { 8, 9 })
+	{
+		FShot F{ Which == 8 ? TEXT("66e_special_eating") : TEXT("66f_special_day12"), Spawn };
+		F.HudMode = 2;
+		F.Special = Which;
+		F.Pitch = Which == 9 ? -12.f : 0.f;
+		F.Delay = Which == 8 ? 2.6f : 1.2f;
+		Shots.Add(F);
+	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
-		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_day_locked"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save") };
-	for (int32 Screen = 1; Screen <= 19; ++Screen)
+		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_day_locked"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save"),
+		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none") };
+	for (int32 Screen = 1; Screen <= UE_ARRAY_COUNT(MenuNames); ++Screen)
 	{
 		FShot M{ MenuNames[Screen - 1], Spawn };
 		M.HudMode = 2;
@@ -682,6 +712,112 @@ void ALakeShotDirector::Setup()
 			Shots.Add(R);
 		}
 	}
+	// Day 12's bosses: the brute with the axe (carried, chop up / landing, leap in the air / landed) and the giant with the
+	// bow (front, back, short + long draw, eating a drumstick, dying, dead).
+	{
+		auto Add = [&](const TCHAR* Name, bool bBow, const FVector& Facing, float Right, TFunctionRef<void(AEnemyCreature*)> Pose)
+		{
+			AEnemyCreature* C = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Facing.Rotation(), Feet), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			if (!C)
+			{
+				return;
+			}
+			if (bBow)
+			{
+				C->MakeBowGiant();
+			}
+			else
+			{
+				C->MakeCastleBossBrute();
+			}
+			C->FinishSpawning(FTransform(Facing.Rotation(), Feet + FVector(0, 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f)));
+			C->GetCharacterMovement()->DisableMovement();
+			Pose(C);
+			C->SetActorHiddenInGame(true);
+			const float Tall = bBow ? 600.f : 520.f;
+			FShot B{ Name, Look(Feet + Front * Tall * 1.7f + Side * Tall * Right + FVector(0, 0, Tall * 0.5f), Feet + FVector(0, 0, Tall * 0.52f)) };
+			B.Extra = Extras.Add(C);
+			Shots.Add(B);
+		};
+		using EBrute = FCreatureBrain::EState;
+		using EBow = FBowGiantBrain::EState;
+		Add(TEXT("10m1_brute_axe"), false, Front, 0.5f, [](AEnemyCreature* C) { C->HoldActionForShots(uint8(EBrute::Chase), 0.f); });
+		Add(TEXT("10m2_brute_chop_up"), false, Front, 1.f, [](AEnemyCreature* C) { C->HoldActionForShots(uint8(EBrute::StabWindup), 0.6f); });
+		Add(TEXT("10m3_brute_chop_lands"), false, Front, 1.f, [](AEnemyCreature* C) { C->HoldActionForShots(uint8(EBrute::Stab), 1.f); });
+		Add(TEXT("10m4_brute_leap_air"), false, Front, 1.f, [](AEnemyCreature* C) { C->HoldLeapForShots(0.6f, -1.f); });
+		Add(TEXT("10m5_brute_leap_lands"), false, Front, 1.f, [](AEnemyCreature* C) { C->HoldLeapForShots(1.f, 0.05f); });
+		Add(TEXT("10n1_bow_giant"), true, Front, 0.4f, [](AEnemyCreature* C) { C->HoldBowForShots(EBow::Approach, 0.f); });
+		Add(TEXT("10n2_bow_giant_back"), true, -Front, 0.5f, [](AEnemyCreature* C) { C->HoldBowForShots(EBow::Approach, 0.f); });
+		Add(TEXT("10n3_bow_giant_near_shot"), true, Front, 0.9f, [](AEnemyCreature* C) { C->HoldBowForShots(EBow::DrawNear, 0.92f); });
+		Add(TEXT("10n4_bow_giant_far_shot"), true, Front, 0.9f, [](AEnemyCreature* C) { C->HoldBowForShots(EBow::DrawFar, 0.92f); });
+		Add(TEXT("10n5_bow_giant_eats"), true, Front, 0.4f, [](AEnemyCreature* C) { C->HoldBowForShots(EBow::Eat, 0.5f); });
+		Add(TEXT("10n6_bow_giant_dying"), true, Front, 1.2f, [](AEnemyCreature* C) { C->HoldBowForShots(EBow::Approach, 0.f); });
+		if (Shots.Last().Name.StartsWith(TEXT("10n6")))
+		{
+			Shots.Last().bKillExtra = true;
+			Shots.Last().Delay = 1.2f;
+			FShot Dead = Shots.Last();
+			Dead.Name = TEXT("10n7_bow_giant_dead");
+			Dead.bKillExtra = false;
+			Dead.Delay = 3.5f;
+			Shots.Add(Dead);
+		}
+		// A tree being struck down (Special 8): in mid-fall, then lying.
+		const TArray<ALakeWorld::FFellableTree>& Trees = Lake->GetFellableTrees();
+		int32 Nearest = INDEX_NONE;
+		for (int32 i = 0; i < Trees.Num(); ++i)
+		{
+			Nearest = Nearest == INDEX_NONE || FVector::Dist2D(Trees[i].MeshT.GetLocation(), Feet) < FVector::Dist2D(Trees[Nearest].MeshT.GetLocation(), Feet) ? i : Nearest;
+		}
+		if (Nearest != INDEX_NONE)
+		{
+			const FVector Foot = Trees[Nearest].MeshT.GetLocation();
+			FShot T1{ TEXT("32_tree_standing"), Look(Foot + Front * 1500.f + FVector(0, 0, 250.f), Foot + FVector(0, 0, 250.f)) };
+			Shots.Add(T1);
+			FShot T2 = T1;
+			T2.Name = TEXT("32b_tree_falling");
+			T2.Special = 8;
+			T2.Extra = -1;
+			T2.Delay = 1.1f;
+			Shots.Add(T2);
+			FShot T3 = T1;
+			T3.Name = TEXT("32c_tree_lies");
+			T3.Delay = 2.f;
+			Shots.Add(T3);
+			TreeToFell = Nearest;
+		}
+	}
+	// Day 12 as it is played: the briefing, the giant with the bow on his way with his health bar, an arrow in the ground.
+	{
+		FShot Brief{ TEXT("33_day12_briefing"), Look(Feet, Feet + Front) };
+		Brief.HudMode = 2;
+		Brief.Special = 9;
+		Shots.Add(Brief);
+		FShot Day{ TEXT("33b_day12_bow_giant"), Brief.View };
+		Day.HudMode = 2;
+		Day.Special = 10;
+		Day.Delay = 5.6f;
+		Shots.Add(Day);
+		FShot Brute{ TEXT("33c_day12_brute"), Brief.View };
+		Brute.HudMode = 2;
+		Brute.Special = 11;
+		Brute.Delay = 2.6f;
+		Shots.Add(Brute);
+		// The day's real ending: the giant dies, the brute comes by himself, dies, the banner, the victory screen.
+		const struct { const TCHAR* Name; int32 Special; float Delay; } End[] = { { TEXT("33d_day12_giant_dead"), 13, 7.f }, { TEXT("33e_day12_brute_dead"), 14, 1.f }, { TEXT("33f_day12_victory"), 15, 4.f } };
+		for (const auto& E : End)
+		{
+			FShot X{ E.Name, Brief.View };
+			X.HudMode = 2;
+			X.Special = E.Special;
+			X.Delay = E.Delay;
+			Shots.Add(X);
+		}
+		FShot Arrow{ TEXT("34_giant_arrow"), Look(Feet + Front * 700.f + Side * 200.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 60.f)) };
+		Arrow.Special = 16;
+		Arrow.Delay = 1.5f;
+		Shots.Insert(Arrow, 0);
+	}
 	// Several of them share the spot (hidden ones still collide): they must not stand on each other's heads.
 	for (AActor* E : Extras)
 	{
@@ -735,6 +871,82 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			LakeW->SetHouseRuined(Shot.HouseRuined != 0);
 		}
 	}
+	if (Shot.Special == 8)
+	{
+		if (ALakeWorld* LakeW = ALakeWorld::Find(GetWorld()))
+		{
+			LakeW->FellTree(TreeToFell, Shot.View.GetRotation().GetRightVector());
+		}
+	}
+	if (Shot.Special == 16)
+	{
+		const FVector From = Shot.View.TransformPosition(FVector(300.f, 900.f, 500.f));
+		const FVector Speed = (Shot.View.TransformPosition(FVector(700.f, 0.f, -170.f)) - From).GetSafeNormal() * BowGiantRules::ArrowSpeedCmS;
+		if (ASpearProjectile* A = GetWorld()->SpawnActor<ASpearProjectile>(ASpearProjectile::StaticClass(), From, Speed.Rotation()))
+		{
+			A->LaunchGiantArrow(Speed, nullptr);
+		}
+	}
+	if (Shot.HudMode == 2 && Shot.Special >= 13 && Shot.Special <= 15)
+	{
+		ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+		if (!GM || Shot.Special == 15)
+		{
+			return;
+		}
+		const AEnemyCreature* Boss = Shot.Special == 13 ? GM->GetLakeBowGiant() : GM->GetLakeBossBrute();
+		UE_LOG(LogTemp, Display, TEXT("[shots] day 12 finale: %s %s"), Shot.Special == 13 ? TEXT("bow giant") : TEXT("brute"), Boss ? TEXT("there, dies now") : TEXT("MISSING"));
+		for (AEnemyBase* E : TArray<TObjectPtr<AEnemyBase>>(GM->GetEnemies()))
+		{
+			const AEnemyCreature* C = Cast<AEnemyCreature>(E);
+			if (IsValid(E) && C && C != Boss && (C->IsBowGiant() || C->IsCastleBossBrute()))
+			{
+				E->Destroy(); // (the close-up ones of the shots before)
+			}
+		}
+		if (Boss)
+		{
+			const_cast<AEnemyCreature*>(Boss)->TakeDamage(1.e6f, FDamageEvent(), nullptr, this);
+		}
+		return;
+	}
+	if (Shot.HudMode == 2 && Shot.Special >= 9 && Shot.Special <= 11)
+	{
+		if (Model)
+		{
+			Model->SetActorHiddenInGame(true);
+		}
+		ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+		if (GM && (GM->GetMatchState() == ELakeMatchState::Menu || GM->GetDayClock().Day != LevelPlans::MaxLakeDays))
+		{
+			GM->StartNewGame(false);
+			GM->GoToDay(LevelPlans::MaxLakeDays);
+		}
+		AFPSCharacter* Player = Cast<AFPSCharacter>(PC->GetPawn());
+		if (!GM || !Player)
+		{
+			return;
+		}
+		PC->SetViewTarget(Player);
+		if (Shot.Special == 9)
+		{
+			GM->ShowBriefingForShots();
+			return;
+		}
+		GM->ContinueFromBriefing();
+		Player->SetInvincible(100.f);
+		// Close by, so that he can be seen well in the picture.
+		if (AEnemyCreature* Boss = GM->SpawnFromWoodsForShots(Shot.Special == 11))
+		{
+			if (Shot.Special == 10)
+			{
+				Boss->TakeDamage(Boss->GetMaxHealth() * 0.35f, FDamageEvent(), nullptr, this);
+				GM->SetBowGiantForShots(Boss);
+			}
+			PC->SetControlRotation((Boss->GetActorLocation() - Player->GetActorLocation()).Rotation());
+		}
+		return;
+	}
 	if (Shot.HudMode == 2)
 	{
 		AFPSCharacter* Player = Cast<AFPSCharacter>(PC->GetPawn());
@@ -769,6 +981,26 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			}
 			const FWeaponSpec& C4Spec = FWeaponSpec::Get(EWeapon::C4);
 			AExplosive::Blast(GetWorld(), At, C4Spec.BlastRadiusCm, C4Spec.BlastDamage, Player, PC);
+			return;
+		}
+		if ((Shot.Special == 8 || Shot.Special == 9) && Player && GM)
+		{
+			Player->bHoldFireForShots = false;
+			if (Shot.Special == 9)
+			{
+				GM->GoToDay(SpecialRules::LastDay);
+				GM->ContinueFromBriefing();
+			}
+			else
+			{
+				Player->TakeDamage(150.f, FDamageEvent(), nullptr, nullptr);
+				Player->GetArsenalMutable().TakeWeapon(EWeapon::Thighs);
+				Player->WeaponsChanged();
+				Player->bHoldFireForShots = true;
+			}
+			FRotator R = PC->GetControlRotation();
+			R.Pitch = Shot.Pitch;
+			PC->SetControlRotation(R);
 			return;
 		}
 		if (Shot.Special == 2 && GM)
@@ -817,6 +1049,43 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					}
 					HUD->LoadTab = int32(ESaveKind::Castle);
 					HUD->SetScreen(EMenuScreen::Load);
+				}
+				else if (M == 20)
+				{
+					if (GM->GetMatchState() == ELakeMatchState::Menu)
+					{
+						// On its own (-shots=19s) it goes the real way: NEW GAME opens the choice, then the start shop, the
+						// briefing, the days.
+						GM->StartNewGame(true);
+						const bool bAsked = GM->IsChoosingSpecial() && HUD->GetScreen() == EMenuScreen::SpecialChoice;
+						GM->LeaveStartShop();
+						const bool bNoSkip = GM->IsInStartShop();
+						GM->ChooseSpecial(SpecialRules::EPlan::FirstHalf, EWeapon::WireGun);
+						auto HasIt = [&]() { const AFPSCharacter* C = Cast<AFPSCharacter>(PC->GetPawn()); return C && C->GetArsenal().Has(EWeapon::WireGun); };
+						const bool bShop = HUD->GetScreen() == EMenuScreen::Shop && HasIt();
+						GM->LeaveStartShop();
+						GM->ContinueFromBriefing();
+						GM->GoToDay(6);
+						const bool bSix = HasIt();
+						GM->SaveGame(TEXT("Special"));
+						GM->GoToDay(7);
+						const bool bSeven = HasIt();
+						GM->GoToDay(12);
+						const bool bTwelve = HasIt();
+						const bool bLoaded = GM->LoadGame(0) && HasIt() && GM->GetSpecialChoice().Plan == SpecialRules::EPlan::FirstHalf;
+						UE_LOG(LogTemp, Display, TEXT("Special choice check: asked %d, can't skip %d, shop with it %d, day 6 has it %d, day 7 %d, day 12 %d, loaded %d"),
+							bAsked, bNoSkip, bShop, bSix, bSeven, bTwelve, bLoaded);
+						GM->SetPaused(true);
+					}
+					HUD->SpecialPicked = NoWeapon;
+					HUD->bSpecialNone = false;
+					HUD->SetScreen(EMenuScreen::SpecialChoice);
+				}
+				else if (M == 21 || M == 22)
+				{
+					HUD->SpecialPicked = M == 21 ? EWeapon::WireGun : NoWeapon;
+					HUD->bSpecialNone = M == 22;
+					HUD->SetScreen(EMenuScreen::SpecialChoice);
 				}
 				else if (M == 18)
 				{
@@ -943,7 +1212,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			{
 				GM->WinCastleForShots(300.f);
 			}
-			if (Shot.Special == 8 && Player)
+			if (Shot.Special == 17 && Player)
 			{
 				GM->ApplyCode(TEXT("moneyadd10000"));
 				GM->ApplyCode(TEXT("moneyadd10000"));
@@ -995,6 +1264,23 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		}
 		GM->ForceCastleWaveForShots(CastleSurvivalRules::FirstWaveOfDay(CastleSurvivalRules::GiantDay + 1) + CastleSurvivalRules::GiantArrivesWaveInDay - 1);
 	}
+	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); Shot.Special == 12 && GM)
+	{
+		// Castle Defence day 9, wave 1: the boss brute comes in through the broken gate.
+		GM->StartNewGame(false);
+		for (AEnemyBase* E : TArray<TObjectPtr<AEnemyBase>>(GM->GetEnemies()))
+		{
+			if (IsValid(E))
+			{
+				E->Destroy();
+			}
+		}
+		if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+		{
+			Lake->SetCastleGateBroken(true);
+		}
+		GM->ForceCastleWaveForShots(CastleSurvivalRules::FirstWaveOfDay(CastleSurvivalRules::Days));
+	}
 	Camera->SetActorTransform(Shot.View);
 	PC->SetViewTarget(Camera);
 	if (Shot.Special == 3)
@@ -1032,6 +1318,10 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		if (Shot.bKillExtra && Extras.IsValidIndex(Shot.Extra) && Extras[Shot.Extra])
 		{
 			Extras[Shot.Extra]->TakeDamage(1.e6f, FDamageEvent(), nullptr, this);
+		}
+		if (Shot.Special == 10)
+		{
+			Model->Confuse();
 		}
 		if (Shot.bSurprised)
 		{

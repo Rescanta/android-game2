@@ -51,6 +51,15 @@ public:
 	bool IsCarried() const { return Carrier.IsValid(); }
 	AActor* GetCarrier() const { return Carrier.Get(); }
 
+	/** Hit by the CONFUSION GUN: until it dies it fights the other enemies (and they fight it), never the player. It
+	 *  still counts for the level. Pink stars circle over its head and the crosshair is green on it. */
+	void Confuse();
+	bool IsConfused() const { return bConfused; }
+	/** Put somewhere else in one go (the SWAP GUN). */
+	virtual void OnTeleported() {}
+	/** False: the swap gun has no effect on it now. */
+	virtual bool CanBeSwapped() const { return true; }
+
 	EEnemyKind GetKind() const { return Kind; }
 	bool IsDead() const { return Health <= 0.f; }
 	/** True if the last damage dealt to this enemy came from the player (not an ally). */
@@ -74,10 +83,14 @@ protected:
 	virtual void OnHurt(float Amount) {}
 	/** Called once when health reaches zero (after collision is off and the game mode was told). */
 	virtual void OnDeath() {}
+	/** Just hit by the confusion gun. */
+	virtual void OnConfused() {}
 	/** Just let go by its carrier, alive (Release). */
 	virtual void OnReleased() {}
 	/** Killed in mid-air (flyers): the body falls under gravity to the ground (Tick). */
 	virtual bool FallsWhenKilled() const { return false; }
+	/** Goes for the player even when an ally is nearer. */
+	virtual bool PrefersPlayer() const { return false; }
 public:
 	/** The body is still dropping to the ground. */
 	bool IsCorpseFalling() const { return bCorpseFalling; }
@@ -138,6 +151,13 @@ protected:
 
 private:
 	void Die();
+
+	/** The nearest living enemy a confused one can go for (null = none left: it stands about). */
+	AEnemyBase* PickEnemyTarget() const;
+	void UpdateConfusionStars(float DeltaSeconds);
+	bool bConfused = false;
+	float ConfusionTime = 0.f;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> ConfusionStars;
 
 	/** Cries of pain and the dying yell (AGameAudio). */
 	void PlayHurtSound(float Damage);

@@ -207,6 +207,19 @@ namespace SpawnRules
 
 	/** True if P is a valid spawn: inside the boundary but in the forest band, far enough and (bNeedHidden) not in view. */
 	ANDROIDGAME2_API bool IsValidSpawn(const FLakeTerrain& Terrain, const FVector2D& P, const FVector2D& PlayerXY, const FVector2D& PlayerForward, bool bNeedHidden = true);
+	/** Lake day 12's bosses walk OUT OF THE WOODS: they start hidden in the fog this far (metres) past the invisible
+	 *  boundary, straight behind the spot on the grass they come out at. */
+	constexpr float WoodsStart = 5.f;
+	constexpr float WoodsEntryInside = 4.f;
+	struct FWoodsEntry
+	{
+		FVector2D From = FVector2D::ZeroVector;  // in the fog
+		FVector2D Entry = FVector2D::ZeroVector; // on the grass
+	};
+	/** A place for that, MinDist..MaxDist metres from the player, clear of the hut, the house and big stones; where the
+	 *  player is looking if there is one. */
+	ANDROIDGAME2_API bool ChooseWoodsEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, const FVector2D& PlayerForward, float MinDist, float MaxDist, FRandomStream& Rng, FWoodsEntry& Out);
+
 	/** How far either side of straight across the lake a spawn may be (radians, round the lake). */
 	constexpr float AcrossSpread = 0.6f;
 

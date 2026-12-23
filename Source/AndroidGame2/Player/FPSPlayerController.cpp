@@ -484,7 +484,20 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::Settings:
 		HUD->SetScreen(EMenuScreen::Settings);
 		break;
+	case EMenuButton::SpecialItem:
+		HUD->bSpecialNone = Index >= SpecialRules::NumItems;
+		HUD->SpecialPicked = HUD->bSpecialNone ? NoWeapon : SpecialRules::Item(Index);
+		break;
+	case EMenuButton::SpecialPlan:
+		GM->ChooseSpecial(SpecialRules::EPlan(Index), HUD->SpecialPicked);
+		break;
 	case EMenuButton::Back:
+		if (HUD->GetScreen() == EMenuScreen::SpecialChoice)
+		{
+			HUD->SpecialPicked = NoWeapon;
+			HUD->bSpecialNone = false;
+			break;
+		}
 		if (HUD->GetScreen() == EMenuScreen::TestCount)
 		{
 			HUD->SetScreen(EMenuScreen::TestSetup);
@@ -883,6 +896,15 @@ void AFPSPlayerController::OnPause()
 		if (HUD && HUD->IsTyping())
 		{
 			return; // P is a letter while typing
+		}
+		if (GM->IsChoosingSpecial())
+		{
+			if (HUD)
+			{
+				HUD->SpecialPicked = NoWeapon; // back to the list; the choice itself can't be skipped
+				HUD->bSpecialNone = false;
+			}
+			return;
 		}
 		if (GM->IsInStartShop())
 		{

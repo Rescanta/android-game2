@@ -15,7 +15,7 @@ SRC = os.path.join(ROOT, "SourceArt", "Meshy")
 PREP = os.path.join(ROOT, "SourceArt", "Generated", "Meshy")
 DEST = "/Game/Models"
 TEX_MAX = 1024  # phone: the 2K Meshy textures are shrunk on import
-TEX_MAX_BY_MODEL = {"Titan": 2048}  # the giant is 4-16 m tall and comes close: full size
+TEX_MAX_BY_MODEL = {"Titan": 2048, "BowGiant": 2048}  # the giant is 4-16 m tall and comes close: full size
 
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
 eal = unreal.EditorAssetLibrary

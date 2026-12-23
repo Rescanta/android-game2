@@ -18,10 +18,17 @@ public:
 	AWallBlock();
 
 	/** Raise a wall standing on BaseLocation (bottom centre), turned by Yaw, after Delay seconds (the brick's flight),
-	 *  WidthCm wide (WallRules::WidthWith: longer with the WALL LENGTH upgrade). */
-	static AWallBlock* Raise(UWorld* World, const FVector& BaseLocation, float YawDegrees, float Delay, float WidthCm = WallRules::WidthCm);
+	 *  WidthCm wide (WallRules::WidthWith: longer with the WALL LENGTH upgrade). More than MaxWalls standing: the oldest
+	 *  crumbles. */
+	static AWallBlock* Raise(UWorld* World, const FVector& BaseLocation, float YawDegrees, float Delay, float WidthCm = WallRules::WidthCm,
+		int32 MaxWalls = WallRules::MaxWalls);
 
 	virtual void Tick(float DeltaSeconds) override;
+
+	/** A giant's blow at Where: dust and a slam; the WallRules::GiantStrikes'th brings the wall down (true). */
+	bool Strike(const FVector& Where);
+	int32 GetStrikes() const { return Strikes; }
+	bool IsCrumbling() const { return bCrumbling; }
 
 private:
 	void ApplyRise(float Fraction);
@@ -36,5 +43,6 @@ private:
 	float Age = 0.f;
 	float Rise = 0.f;
 	bool bCrumbling = false;
+	int32 Strikes = 0;
 	double BornTime = 0.0;
 };

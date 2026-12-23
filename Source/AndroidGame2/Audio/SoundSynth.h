@@ -21,6 +21,8 @@ namespace SoundSynth
 
 	/** Deep thud + rumble of a brick wall rising. */
 	ANDROIDGAME2_API TArray<int16> WallRise();
+	/** The giant's bow: a deep plucked string and the whoosh of the huge arrow. */
+	ANDROIDGAME2_API TArray<int16> BowShot();
 
 	/** Voice of a dying creature. Giants: far deeper (lower pitch and a bigger "throat"). */
 	struct FVoice

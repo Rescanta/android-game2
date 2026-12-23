@@ -56,14 +56,51 @@ int32 UTreeImpostorComponent::Num3D() const
 	return N;
 }
 
-void UTreeImpostorComponent::Update(const FVector& EyeCm, bool bSniperInHand, const FVector& AimDir)
+namespace TreeImpostorsLocal
 {
-	auto Hidden = [](const FTransform& T)
+	FTransform Hidden(const FTransform& T)
 	{
 		FTransform H = T;
-		H.SetScale3D(T.GetScale3D() * HiddenScale);
+		H.SetScale3D(T.GetScale3D() * UTreeImpostorComponent::HiddenScale);
 		return H;
-	};
+	}
+
+	/** A scale-only change is done "in place" by a HISM: its cluster tree keeps the old (tiny) bounds, so a tree grown
+	 *  back to full size was culled / LOD-ed as the speck it had been and vanished (user: "trees disappear, I walk
+	 *  straight through them"). Rebuild the tree of each changed layer (async: the old one draws until it is ready). */
+	void Refresh(UInstancedStaticMeshComponent* Layer)
+	{
+		if (UHierarchicalInstancedStaticMeshComponent* H = Cast<UHierarchicalInstancedStaticMeshComponent>(Layer))
+		{
+			H->BuildTreeIfOutdated(/*Async*/true, /*ForceUpdate*/true);
+		}
+		Layer->MarkRenderStateDirty();
+	}
+}
+
+void UTreeImpostorComponent::SetGone(int32 Tree, bool bGone)
+{
+	if (!Trees.IsValidIndex(Tree) || Trees[Tree].bGone == bGone)
+	{
+		return;
+	}
+	FTree& T = Trees[Tree];
+	T.bGone = bGone;
+	if (T.ModelInstance != INDEX_NONE)
+	{
+		Models[T.Model]->UpdateInstanceTransform(T.ModelInstance, T.b3D && !bGone ? T.Transform : TreeImpostorsLocal::Hidden(T.Transform), true, false, true);
+		TreeImpostorsLocal::Refresh(Models[T.Model]);
+	}
+	if (T.PictureInstance != INDEX_NONE)
+	{
+		Pictures[T.Picture]->UpdateInstanceTransform(T.PictureInstance, T.b3D || bGone ? TreeImpostorsLocal::Hidden(T.CardTransform) : T.CardTransform, true, false, true);
+		TreeImpostorsLocal::Refresh(Pictures[T.Picture]);
+	}
+}
+
+void UTreeImpostorComponent::Update(const FVector& EyeCm, bool bSniperInHand, const FVector& AimDir)
+{
+	using TreeImpostorsLocal::Hidden;
 	if (bFirst)
 	{
 		// Every tree gets its own instance in both layers once; from then on only their sizes change.
@@ -102,7 +139,7 @@ void UTreeImpostorComponent::Update(const FVector& EyeCm, bool bSniperInHand, co
 	for (FTree& T : Trees)
 	{
 		const bool b3D = FTreeImpostorRules::Wants3D(T.Transform.GetLocation() + FVector(0, 0, FTreeImpostorRules::TreeMiddleCm), EyeCm, bSniperInHand, AimDir, NearMetres);
-		if (b3D == T.b3D)
+		if (b3D == T.b3D || T.bGone)
 		{
 			continue;
 		}
@@ -119,24 +156,13 @@ void UTreeImpostorComponent::Update(const FVector& EyeCm, bool bSniperInHand, co
 			DirtyPicture[T.Picture] = true;
 		}
 	}
-	// A scale-only change is done "in place" by a HISM: its cluster tree keeps the old (tiny) bounds, so a tree grown
-	// back to full size was culled / LOD-ed as the speck it had been and vanished (user: "trees disappear, I walk
-	// straight through them"). Rebuild the tree of each changed layer (async: the old one draws until it is ready).
-	auto Refresh = [](UInstancedStaticMeshComponent* Layer)
-	{
-		if (UHierarchicalInstancedStaticMeshComponent* H = Cast<UHierarchicalInstancedStaticMeshComponent>(Layer))
-		{
-			H->BuildTreeIfOutdated(/*Async*/true, /*ForceUpdate*/true);
-		}
-		Layer->MarkRenderStateDirty();
-	};
 	for (int32 i = 0; i < Models.Num(); ++i)
 	{
-		if (DirtyModel[i]) { Refresh(Models[i]); }
+		if (DirtyModel[i]) { TreeImpostorsLocal::Refresh(Models[i]); }
 	}
 	for (int32 i = 0; i < Pictures.Num(); ++i)
 	{
-		if (DirtyPicture[i]) { Refresh(Pictures[i]); }
+		if (DirtyPicture[i]) { TreeImpostorsLocal::Refresh(Pictures[i]); }
 	}
 }
 

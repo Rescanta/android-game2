@@ -45,6 +45,8 @@ public:
 	void PlayGunShotAt(EWeapon Weapon, const FVector& Where);
 	void PlayFootstep(int32 Surface);
 	void PlayWallRise(const FVector& Where);
+	/** The giant's bow: heard right across the lake. */
+	void PlayBowShot(const FVector& Where);
 	void PlayDeathYell(EVoiceKind Kind, const FVector& Where);
 	void PlayHurt(EVoiceKind Kind, const FVector& Where);
 	void PlayHiss(const FVector& Where);
@@ -139,6 +141,7 @@ private:
 	TArray<TArray<TArray<int16>>> ImpactSounds;   // [EImpactSound][variant]
 	TArray<double> LastImpactTime;
 	TArray<int16> WallRiseSound;
+	TArray<int16> BowShotSound;
 	TArray<TArray<int16>> RoarSounds;
 	TArray<TArray<int16>> ExplosionSounds;
 	TArray<TArray<int16>> GateSlamSounds;

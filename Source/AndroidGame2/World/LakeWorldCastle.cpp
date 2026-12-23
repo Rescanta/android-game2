@@ -1572,6 +1572,16 @@ void ALakeWorld::BuildCastleOutsideScenery()
 		UMaterialInterface* Leaves = bPine ? MatNicePine.Get() : (bTwisted ? MatNiceBlossom.Get() : MatNiceLeaves.Get());
 		Layer->SetMaterial(1, Leaves ? Leaves : MatNiceLeaves.Get());
 		Layer->AddInstances(Pair.Value, false, true, false);
+		for (int32 i = 0; i < Pair.Value.Num(); ++i)
+		{
+			FFellableTree& Known = TreesByFoot.Add(FootKey(Pair.Value[i].GetLocation()));
+			Known.Mesh = Pair.Key;
+			Known.MeshT = Pair.Value[i];
+			Known.Bark = Layer->GetMaterial(0);
+			Known.Leaves = Layer->GetMaterial(1);
+			Known.Layer = Layer;
+			Known.LayerInstance = i;
+		}
 	}
 
 	// Scenic pine & broadleaf forest dotting the outside alpine hills & valley lakeshore (never inside castle or water).
@@ -1657,6 +1667,7 @@ void ALakeWorld::BuildCastleOutsideScenery()
 		Collide->SetVisibility(false);
 		Collide->SetHiddenInGame(true);
 		Collide->AddInstances(CourtyardTrunkCollide, false, true, false);
+		RegisterTrunks(Collide, CourtyardTrunkCollide);
 	}
 }
 

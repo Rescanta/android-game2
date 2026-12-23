@@ -1,4 +1,5 @@
 #include "UI/FPSHUD.h"
+#include "Enemy/EnemyCreature.h"
 #include "World/CastleLayout.h"
 #include "World/CastleNav.h"
 #include "World/RuinsLayout.h"
@@ -50,6 +51,22 @@ namespace
 	const FLinearColor White(1.f, 1.f, 1.f, 0.9f);
 	const FLinearColor Shadow(0.f, 0.f, 0.f, 0.55f);
 	const FLinearColor Accent(1.f, 0.78f, 0.25f, 1.f);
+
+	/** The weapon's name for the little slot boxes (~9 letters fit). */
+	const TCHAR* SlotName(EWeapon Weapon)
+	{
+		switch (Weapon)
+		{
+		case EWeapon::EndlessBlaster: return TEXT("BLASTER");
+		case EWeapon::EndlessWallGun: return TEXT("WALL GUN");
+		case EWeapon::EndlessSniper: return TEXT("SNIPER");
+		case EWeapon::DarkLaser: return TEXT("D. LASER");
+		case EWeapon::DeathKnife: return TEXT("D. KNIFE");
+		case EWeapon::Headhunter: return TEXT("HEADHUNT");
+		case EWeapon::Thighs: return TEXT("CHICKEN");
+		default: return FWeaponSpec::Get(Weapon).Name;
+		}
+	}
 }
 
 void AFPSHUD::Circle(const FVector2D& Center, float Radius, const FLinearColor& Color, int32 Sides)
@@ -570,15 +587,17 @@ void AFPSHUD::DrawGame()
 	const FArsenal& Arsenal = C->GetArsenal();
 	const FRifleState& R = Arsenal.State();
 	// Ammo: magazine / bullets left besides it; thrown things and rockets just count what is left.
-	const bool bCount = Arsenal.GetSpec().IsProjectile();
-	// The multiplayer pistol never runs out: only its magazine is shown ("12"), no total.
-	const bool bUnlimited = C->HasUnlimitedPistol() && MultiRules::IsUnlimited(Arsenal.GetCurrent());
-	const FString Ammo = R.IsMelee() ? FString()
+	const EWeapon Held = Arsenal.GetCurrent();
+	const bool bCount = Arsenal.GetSpec().IsProjectile() || Held == EWeapon::Thighs || Held == EWeapon::SwapGun || Held == EWeapon::Confusion;
+	// The multiplayer pistol never runs out: only its magazine is shown ("12"), no total. The same for a gun with an
+	// endless reserve; one that never reloads shows no number at all.
+	const bool bUnlimited = (C->HasUnlimitedPistol() && MultiRules::IsUnlimited(Held)) || R.bEndlessReserve;
+	const FString Ammo = R.IsMelee() || R.bEndlessMagazine ? FString()
 		: R.IsEmpty() ? FString(TEXT("  EMPTY"))
 		: R.IsReloading() && !bCount ? FString(TEXT("  RELOADING"))
 		: bCount ? FString::Printf(TEXT("  x%d"), R.TotalAmmo())
 		: TEXT("  ") + MultiRules::AmmoText(R, bUnlimited);
-	const bool bLow = !R.IsMelee() && (R.IsEmpty() || (!bCount && R.Ammo <= R.MagazineSize / 3));
+	const bool bLow = !R.IsMelee() && !R.bEndlessMagazine && (R.IsEmpty() || (!bCount && R.Ammo <= R.MagazineSize / 3));
 	Text(FString(Arsenal.GetSpec().Name) + Ammo, FVector2D(W - 270.f * UIScale, 55.f * UIScale), 1.2f, bLow ? Accent : White);
 	if (Arsenal.GetCurrent() == EWeapon::Blaster)
 	{
@@ -594,6 +613,10 @@ void AFPSHUD::DrawGame()
 		Text(Heat.IsSmoking() ? FString::Printf(TEXT("SMOKING %ds"), FMath::CeilToInt(Heat.SmokeLeft)) : FString(TEXT("HEAT")),
 			HPos + FVector2D(-70.f * UIScale, HSize.Y * 0.5f), 0.6f, Heat.IsSmoking() ? Accent : White);
 	}
+	if (Held == EWeapon::Headhunter)
+	{
+		Text(FString::Printf(TEXT("damage %.0f  (+%d)"), Arsenal.Damage(), Arsenal.HeadhunterBonus), FVector2D(W - 270.f * UIScale, 92.f * UIScale), 0.6f, White);
+	}
 	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
 	{
 		const bool bCur = Arsenal.GetSlot() == i;
@@ -601,7 +624,7 @@ void AFPSHUD::DrawGame()
 		FCanvasTileItem Slot(P, FVector2D(110.f, 34.f) * UIScale, bCur ? FLinearColor(0.85f, 0.55f, 0.1f, 0.75f) : FLinearColor(0.f, 0.f, 0.f, 0.4f));
 		Slot.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(Slot);
-		Text(FString::Printf(TEXT("%d %s"), i + 1, FWeaponSpec::Get(Arsenal.GetWeaponInSlot(i)).Name).Left(11), P + FVector2D(55.f, 17.f) * UIScale, 0.55f, bCur ? FLinearColor::White : White);
+		Text(FString::Printf(TEXT("%d %s"), i + 1, SlotName(Arsenal.GetWeaponInSlot(i))).Left(11), P + FVector2D(55.f, 17.f) * UIScale, 0.55f, bCur ? FLinearColor::White : White);
 	}
 
 	if (bMultiGame)
@@ -637,7 +660,7 @@ void AFPSHUD::DrawGame()
 		const AFPSPlayerController* PC = Cast<AFPSPlayerController>(PlayerOwner);
 		if (!PC || !PC->UsesTouchUI())
 		{
-			Text(FString::Printf(TEXT("E: TAKE %s"), FWeaponSpec::Get(Pickup->GetWeapon()).Name), FVector2D(W * 0.5f, H * 0.66f), 1.4f, Accent);
+			Text(C->IsPickupBlocked() ? FString(TEXT("The chicken stays: hold another weapon to swap")) : FString::Printf(TEXT("E: TAKE %s"), FWeaponSpec::Get(Pickup->GetWeapon()).Name), FVector2D(W * 0.5f, H * 0.66f), 1.4f, Accent);
 		}
 	}
 	if (const int32 Charges = AExplosive::CountC4(GetWorld()))
@@ -647,6 +670,27 @@ void AFPSHUD::DrawGame()
 		{
 			Text(FString::Printf(TEXT("F: DETONATE %d C4"), Charges), FVector2D(W * 0.5f, H * 0.74f), 1.2f, FLinearColor(1.f, 0.3f, 0.2f, 1.f));
 		}
+	}
+	// What FIRE does now with the special items that are no guns.
+	if (Held == EWeapon::Thighs && !C->IsDead())
+	{
+		const bool bFullHealth = C->GetHealth() >= C->GetMaxHealth();
+		const FString Hint = R.Ammo <= 0 ? FString(TEXT("All eaten: 5 more tomorrow")) : bFullHealth ? FString(TEXT("Health is full"))
+			: C->IsEating() ? FString(TEXT("Eating...")) : FString(TEXT("Hold FIRE to eat"));
+		Text(Hint, FVector2D(W * 0.5f, H * 0.6f), 1.1f, White);
+		if (C->GetThighEaten() > 0.f)
+		{
+			const FVector2D EatSize(360.f * UIScale, 16.f * UIScale), EatAt(W * 0.5f - EatSize.X * 0.5f, H * 0.6f + 34.f * UIScale);
+			FCanvasTileItem EatBack(EatAt, EatSize, FLinearColor(0.f, 0.f, 0.f, 0.5f));
+			EatBack.BlendMode = SE_BLEND_Translucent;
+			Canvas->DrawItem(EatBack);
+			FCanvasTileItem EatFill(EatAt, FVector2D(EatSize.X * C->GetThighEaten(), EatSize.Y), FLinearColor(1.f, 0.65f, 0.2f));
+			Canvas->DrawItem(EatFill);
+		}
+	}
+	else if (C->IsWired())
+	{
+		Text(TEXT("FIRE: let go"), FVector2D(W * 0.5f, H * 0.6f), 1.1f, White);
 	}
 	if (C->IsSwimming())
 	{
@@ -740,8 +784,9 @@ void AFPSHUD::DrawTouchControls()
 		Border.SetColor(FLinearColor::White);
 		Border.LineThickness = 4.f;
 		Canvas->DrawItem(Border);
-		Text(TEXT("TAKE"), R.GetCenter() - FVector2D(0.f, R.GetSize().Y * 0.17f), 2.2f, FLinearColor::White);
-		Text(FWeaponSpec::Get(Pickup->GetWeapon()).Name, R.GetCenter() + FVector2D(0.f, R.GetSize().Y * 0.28f), 0.9f, FLinearColor::White);
+		const bool bBlocked = C->IsPickupBlocked();
+		Text(bBlocked ? TEXT("SWAP FIRST") : TEXT("TAKE"), R.GetCenter() - FVector2D(0.f, R.GetSize().Y * 0.17f), bBlocked ? 1.4f : 2.2f, FLinearColor::White);
+		Text(bBlocked ? TEXT("the chicken stays with you") : FWeaponSpec::Get(Pickup->GetWeapon()).Name, R.GetCenter() + FVector2D(0.f, R.GetSize().Y * 0.28f), 0.9f, FLinearColor::White);
 	}
 }
 
@@ -778,6 +823,7 @@ void AFPSHUD::DrawMenu()
 		DrawTextEntry(TEXT("JOIN A GAME"), TEXT("The host's IP address, like 192.168.1.23"));
 		return;
 	case EMenuScreen::Extras: DrawExtras(); return;
+	case EMenuScreen::SpecialChoice: DrawSpecialChoice(); return;
 	case EMenuScreen::SurvivalMaps: DrawSurvivalMaps(); return;
 	case EMenuScreen::DayLocked: DrawDayLocked(); return;
 	case EMenuScreen::Privacy: DrawPrivacy(); return;
@@ -1216,6 +1262,100 @@ void AFPSHUD::DrawExtras()
 	DrawNotice(H * 0.92f);
 }
 
+float AFPSHUD::WrappedText(const FString& S, const FVector2D& TopCentre, float Scale, const FLinearColor& Color, float MaxWidth)
+{
+	const UFont* Font = GEngine->GetLargeFont();
+	const float K = Scale * UIScale * 2.2f; // (as in Text)
+	const float LineH = Font->GetMaxCharHeight() * K * 1.05f;
+	TArray<FString> Words;
+	S.ParseIntoArray(Words, TEXT(" "));
+	FString Line;
+	float Y = TopCentre.Y;
+	auto Flush = [&]()
+	{
+		if (!Line.IsEmpty())
+		{
+			Text(Line, FVector2D(TopCentre.X, Y + LineH * 0.5f), Scale, Color);
+			Y += LineH;
+			Line.Reset();
+		}
+	};
+	for (const FString& Word : Words)
+	{
+		const FString Longer = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
+		if (!Line.IsEmpty() && Font->GetStringSize(*Longer) * K > MaxWidth)
+		{
+			Flush();
+			Line = Word;
+		}
+		else
+		{
+			Line = Longer;
+		}
+	}
+	Flush();
+	return Y;
+}
+
+void AFPSHUD::DrawSpecialChoice()
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const float S = UIScale;
+	const FLinearColor Gold(1.f, 0.85f, 0.35f), Soft(0.88f, 0.88f, 0.88f, 0.95f);
+	const FString AllAtEnd = FString::Printf(TEXT("%d days without any, then all %d lie on the ground near you on day %d."),
+		SpecialRules::LastDay - 1, SpecialRules::NumItems, SpecialRules::LastDay);
+	if (SpecialPicked == NoWeapon && !bSpecialNone)
+	{
+		Text(TEXT("CHOOSE ONE SPECIAL ITEM, OR NONE"), FVector2D(W * 0.5f, H * 0.055f), 2.f, Gold);
+		Text(FString::Printf(TEXT("One: you have it for %d of the %d days.   None: all of them on day %d."), SpecialRules::HalfDays, SpecialRules::LastDay, SpecialRules::LastDay),
+			FVector2D(W * 0.5f, H * 0.115f), 0.95f, Soft);
+		// 3 columns x 4 rows of cards, each one a button; NONE is the last.
+		constexpr int32 Columns = 3, Rows = 4;
+		const float GapX = 20.f * S, GapY = 14.f * S;
+		const float CardW = FMath::Min(610.f * S, (W - 200.f * S) / Columns);
+		const float Top = H * 0.155f, CardH = (H * 0.975f - Top - GapY * (Rows - 1)) / Rows;
+		const float X0 = W * 0.5f - (CardW * Columns + GapX * (Columns - 1)) * 0.5f;
+		for (int32 i = 0; i <= SpecialRules::NumItems; ++i)
+		{
+			const bool bNone = i == SpecialRules::NumItems;
+			const FVector2D P(X0 + (i % Columns) * (CardW + GapX), Top + (i / Columns) * (CardH + GapY));
+			AddButton(FBox2D(P, P + FVector2D(CardW, CardH)), FString(), EMenuButton::SpecialItem, i, bNone);
+			const float CX = P.X + CardW * 0.5f;
+			Text(bNone ? FString(TEXT("NONE")) : FString(FWeaponSpec::Get(SpecialRules::Item(i)).Name), FVector2D(CX, P.Y + 38.f * S), 1.25f, bNone ? FLinearColor::White : Gold);
+			WrappedText(bNone ? AllAtEnd : FString(SpecialRules::Describe(SpecialRules::Item(i))), FVector2D(CX, P.Y + 66.f * S), 0.98f, Soft, CardW - 30.f * S);
+			if (i == 0)
+			{
+				NewGameRect = FBox2D(P, P + FVector2D(CardW, CardH));
+			}
+		}
+		return;
+	}
+	// The second step: which days, or really none.
+	Text(bSpecialNone ? TEXT("NO SPECIAL ITEM") : FWeaponSpec::Get(SpecialPicked).Name, FVector2D(W * 0.5f, H * 0.14f), 2.6f, Gold);
+	WrappedText(bSpecialNone ? AllAtEnd : FString(SpecialRules::Describe(SpecialPicked)), FVector2D(W * 0.5f, H * 0.22f), 1.2f, Soft, 1400.f * S);
+	const FVector2D Size(760.f * S, 190.f * S);
+	const float Y = H * 0.48f;
+	if (bSpecialNone)
+	{
+		const FVector2D P(W * 0.5f - Size.X * 0.5f, Y);
+		NewGameRect = FBox2D(P, P + Size);
+		AddButton(NewGameRect, TEXT("YES, TAKE NONE"), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::None), true);
+	}
+	else
+	{
+		Text(TEXT("When do you want it?"), FVector2D(W * 0.5f, H * 0.42f), 1.5f, FLinearColor::White);
+		const FVector2D A(W * 0.5f - Size.X - 20.f * S, Y), B(W * 0.5f + 20.f * S, Y);
+		NewGameRect = FBox2D(A, A + Size);
+		AddButton(NewGameRect, FString::Printf(TEXT("DAYS 1 - %d"), SpecialRules::HalfDays), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::FirstHalf), true, true, 2.f);
+		AddButton(FBox2D(B, B + Size), FString::Printf(TEXT("DAYS %d - %d"), SpecialRules::HalfDays + 1, SpecialRules::LastDay), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::LastHalf), true, true, 2.f);
+		Text(TEXT("gone after that"), FVector2D(A.X + Size.X * 0.5f, Y + Size.Y + 30.f * S), 0.95f, Soft);
+		Text(TEXT("not before that"), FVector2D(B.X + Size.X * 0.5f, Y + Size.Y + 30.f * S), 0.95f, Soft);
+	}
+	const FVector2D BackSize(420.f * S, 110.f * S);
+	const FVector2D BP(W * 0.5f - BackSize.X * 0.5f, H * 0.8f);
+	AddButton(FBox2D(BP, BP + BackSize), TEXT("BACK"), EMenuButton::Back, 0, false);
+}
+
 void AFPSHUD::DrawSurvivalMaps()
 {
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
@@ -1356,7 +1496,7 @@ void AFPSHUD::DrawShop()
 		if (const int32 MagPrice = Shop::MagazinePrice(Sel))
 		{
 			const FRifleState& St = Arsenal.StateOfSlot(ShopSlot);
-			Text(FString::Printf(TEXT("MAGAZINE (%d bullets)"), St.MagazineSize), FVector2D(X0 + 30.f * S, Y + RowH * 0.5f - 24.f * S), 1.3f, White, false);
+			Text(Sel == EWeapon::WallGun ? FString(TEXT("AMMO (1 wall)")) : FString::Printf(TEXT("MAGAZINE (%d bullets)"), St.MagazineSize), FVector2D(X0 + 30.f * S, Y + RowH * 0.5f - 24.f * S), 1.3f, White, false);
 			Text(FString::Printf(TEXT("%d / %d"), St.TotalAmmo(), St.MaxTotal), FVector2D(W * 0.5f - 80.f * S, Y + RowH * 0.5f), 1.3f, White);
 			const bool bFull = St.TotalAmmo() >= St.MaxTotal;
 			const FVector2D P(X1 - 470.f * S, Y);
@@ -1377,8 +1517,9 @@ void AFPSHUD::DrawShop()
 			Text(TEXT("Half its price back, plus half of what its upgrades cost (the upgrades go with it)"), FVector2D(W * 0.5f, H * 0.52f), 0.9f,
 				FLinearColor(0.8f, 0.8f, 0.8f, 0.9f));
 			const FVector2D P(W * 0.5f - 300.f * S, H * 0.6f);
-			const bool bCan = Arsenal.NumCarried() > 1;
-			AddButton(FBox2D(P, P + FVector2D(600.f * S, 110.f * S)), bCan ? FString::Printf(TEXT("SELL  +%d \u20AC"), Price) : FString(TEXT("LAST WEAPON")),
+			const bool bBound = FArsenal::IsBoundItem(Sel);
+			const bool bCan = !bBound && Arsenal.NumWeapons() > 1;
+			AddButton(FBox2D(P, P + FVector2D(600.f * S, 110.f * S)), bCan ? FString::Printf(TEXT("SELL  +%d \u20AC"), Price) : FString(bBound ? TEXT("CAN'T BE SOLD") : TEXT("LAST WEAPON")),
 				EMenuButton::ShopSell, ShopSlot, true, bCan);
 		}
 	}
@@ -1706,9 +1847,45 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 		Text(FString::Printf(TEXT("Wave %d / %d%s"), Waves.Wave + 1, Waves.Plan.Waves.Num(), bBig ? TEXT("  -  BIG WAVE") : TEXT("")), FVector2D(W * 0.5f, 158.f * UIScale), 0.85f,
 			bBig ? FLinearColor(1.f, 0.35f, 0.2f, 1.f) : FLinearColor(1.f, 1.f, 1.f, 0.75f));
 	}
-	if (GM->GetAllKilledTime() >= 0.f)
+	DrawBowGiantBar(GM);
+	if (GM->GetAllKilledTime() >= 0.f && !GM->IsBossVictoryBanner())
 	{
 		Text(TEXT("ALL ENEMIES KILLED!"), FVector2D(W * 0.5f, H * 0.24f), 2.f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
+	}
+}
+
+void AFPSHUD::DrawBowGiantBar(const ALakeGameMode* GM)
+{
+	const AEnemyCreature* Giant = GM->GetLakeBowGiant();
+	if (!Giant)
+	{
+		return;
+	}
+	// Under the day / killed / wave lines, in the top middle.
+	const float W = Canvas->ClipX, S = UIScale;
+	OutlinedText(TEXT("Giant with bow"), FVector2D(W * 0.5f, 203.f * S), 1.1f, FLinearColor(1.f, 0.86f, 0.55f, 1.f), FLinearColor(0.12f, 0.03f, 0.f, 0.95f));
+	const FVector2D Size(460.f * S, 24.f * S);
+	const FVector2D P(W * 0.5f - Size.X * 0.5f, 228.f * S);
+	const float Border = 3.f * S;
+	auto Bar = [&](const FVector2D& At, const FVector2D& Extent, const FLinearColor& Color)
+	{
+		FCanvasTileItem Tile(At, Extent, Color);
+		Tile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tile);
+	};
+	Bar(P - FVector2D(Border, Border), Size + FVector2D(Border, Border) * 2.f, FLinearColor(0.f, 0.f, 0.f, 0.75f));
+	const float Frac = FMath::Clamp(Giant->GetHealth() / FMath::Max(Giant->GetMaxHealth(), 1.f), 0.f, 1.f);
+	Bar(P, FVector2D(Size.X * Frac, Size.Y), FLinearColor(0.78f, 0.07f, 0.04f, 1.f));
+	Bar(P, FVector2D(Size.X * Frac, Size.Y * 0.35f), FLinearColor(1.f, 0.4f, 0.3f, 0.5f));
+	// The drumsticks he still has: a brown blob of meat on a white bone each, right of the bar.
+	for (int32 i = 0; i < Giant->GetBowBrain().Drumsticks; ++i)
+	{
+		const FVector2D C(P.X + Size.X + (26.f + 27.f * i) * S, P.Y + Size.Y * 0.5f);
+		const FVector2D Knob = C + FVector2D(7.f, 10.f) * S;
+		Triangle(C + FVector2D(-3.f, 3.f) * S, C + FVector2D(3.f, -3.f) * S, Knob + FVector2D(2.f, 0.f) * S, White);
+		Circle(Knob, 3.5f * S, White, 10);
+		Circle(C - FVector2D(2.f, 4.f) * S, 9.f * S, FLinearColor(0.f, 0.f, 0.f, 0.7f), 14);
+		Circle(C - FVector2D(2.f, 4.f) * S, 7.5f * S, FLinearColor(0.62f, 0.27f, 0.07f, 1.f), 14);
 	}
 }
 
@@ -1745,14 +1922,22 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 	}
 	const FLevelPlan& Plan = GM->GetWaves().Plan;
 	Text(FString::Printf(TEXT("DAY %d"), Plan.Level), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(1.f, 0.85f, 0.35f));
-	Text(TEXT("To reach the next day, kill:"), FVector2D(W * 0.5f, H * 0.2f), 1.3f, White);
+	Text(Plan.Level >= LevelPlans::MaxLakeDays ? TEXT("The last day. Kill:") : TEXT("To reach the next day, kill:"), FVector2D(W * 0.5f, H * 0.2f), 1.3f, White);
 	const TArray<FString> Lines = Plan.ObjectiveLines();
 	float Y = H * 0.28f;
-	const float Step = FMath::Min(70.f * UIScale, H * 0.34f / FMath::Max(1, Lines.Num()));
+	const float Step = FMath::Min(70.f * UIScale, H * (Plan.Level >= LevelPlans::MaxLakeDays ? 0.28f : 0.34f) / FMath::Max(1, Lines.Num()));
 	for (const FString& L : Lines)
 	{
 		OutlinedText(L, FVector2D(W * 0.5f, Y), Lines.Num() > 5 ? 1.2f : 1.6f, FLinearColor::White, FLinearColor(0.75f, 0.05f, 0.03f, 0.9f));
 		Y += Step;
+	}
+	if (Plan.Level >= LevelPlans::MaxLakeDays)
+	{
+		// The last day's bosses, who come on top of the waves.
+		OutlinedText(FString::Printf(TEXT("+ the GIANT WITH BOW: %d HP, one arrow kills, shoots across the whole map"), FMath::RoundToInt(BowGiantRules::Health())),
+			FVector2D(W * 0.5f, H * 0.575f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
+		OutlinedText(FString::Printf(TEXT("then the BRUTE WITH THE AXE: %d HP, one blow kills - his death wins the day"), FMath::RoundToInt(CastleSurvivalRules::BossBrute::Health)),
+			FVector2D(W * 0.5f, H * 0.617f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	}
 	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: the next wave comes when the last one is dead"), Plan.Total(), Plan.Waves.Num());
 	if (const int32 Big = Plan.NumBigWaves())
@@ -1876,6 +2061,16 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 				Circle(P, 7.f * UIScale, FLinearColor(0.f, 0.f, 0.f, 0.8f), 12);
 				Circle(P, 5.5f * UIScale, FLinearColor(1.f, 0.08f, 0.05f, 1.f), 12);
 			}
+		}
+	}
+	// Day 12's bosses always, bigger.
+	for (const AEnemyCreature* Boss : { GM->GetLakeBowGiant(), GM->GetLakeBossBrute() })
+	{
+		if (Boss)
+		{
+			const FVector2D P = ToMap(Boss->GetActorLocation());
+			Circle(P, 10.f * UIScale, FLinearColor(0.f, 0.f, 0.f, 0.85f), 16);
+			Circle(P, 8.f * UIScale, FLinearColor(1.f, 0.35f, 0.02f, 1.f), 16);
 		}
 	}
 	// The player: big blue dot and a pointer the way they look.

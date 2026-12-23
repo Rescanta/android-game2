@@ -1,0 +1,130 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Player/Weapons.h"
+
+/**
+ * The special items of the Lake days (plain C++, unit tested): 9 weapons, the jump boots and the chicken thighs. When
+ * a Lake game starts the player either takes NONE of them and finds ALL of them lying near the spawn on the last day,
+ * or picks ONE and has it on the first 6 days or on the last 6.
+ */
+namespace SpecialRules
+{
+	constexpr int32 NumItems = int32(EWeapon::Count) - NumNormalWeapons;
+	/** The Lake has 12 days: the first half is days 1-6. */
+	constexpr int32 HalfDays = 6;
+	constexpr int32 LastDay = 12;
+
+	/** The death knife: more than the biggest boss has. */
+	constexpr float InstantKillDamage = 1.0e7f;
+	/** Headhunter pistol: gained for good by each kill by headshot. */
+	constexpr int32 HeadhunterGain = 1;
+	/** Dark laser: how far the player sees while holding it. */
+	constexpr float DarkVisionCm = 1000.f;
+
+	/** What was chosen at the start of the game (kept in the save). */
+	enum class EPlan : uint8
+	{
+		NotChosen, // an old save from before there was a choice: like None
+		None,      // nothing until the last day, then everything
+		FirstHalf, // the item on days 1-6
+		LastHalf   // the item on days 7-12
+	};
+
+	struct ANDROIDGAME2_API FChoice
+	{
+		EPlan Plan = EPlan::NotChosen;
+		EWeapon Item = NoWeapon;
+
+		bool TookOne() const { return (Plan == EPlan::FirstHalf || Plan == EPlan::LastHalf) && IsSpecialItem(Item); }
+		/** The chosen item is the player's on this day. */
+		bool HasItemOn(int32 Day) const;
+		/** Every special item lies near the spawn on this day. */
+		bool AllOnGroundOn(int32 Day) const { return !TookOne() && Day >= LastDay; }
+		/** This special item may be in the player's hands on this day (anything else is taken away). */
+		bool Allows(EWeapon Weapon, int32 Day) const;
+	};
+
+	/** The Index-th special item (0..NumItems - 1). */
+	inline EWeapon Item(int32 Index) { return EWeapon(NumNormalWeapons + FMath::Clamp(Index, 0, NumItems - 1)); }
+	/** What it does, for the choice screen: one or two short lines. */
+	ANDROIDGAME2_API const TCHAR* Describe(EWeapon Item);
+
+	/** The start of Day: takes away the special items that are over (the knife comes back if no weapon is left) and hands
+	 *  over the chosen one if it is due and there is room. Returns the items to lay on the ground near the spawn. */
+	ANDROIDGAME2_API TArray<EWeapon> BeginDay(FArsenal& Arsenal, const FChoice& Choice, int32 Day);
+
+	/** Where the Index-th item lies, in metres from the spawn: X ahead, Y to the right. */
+	ANDROIDGAME2_API FVector2D GroundSpot(int32 Index);
+}
+
+/** The wire gun's pull. */
+namespace WireRules
+{
+	constexpr float RangeCm = 3000.f;
+	constexpr float SpeedCmS = 2400.f;
+	/** Hangs this far from the hook once there. */
+	constexpr float HangCm = 130.f;
+	/** Shop upgrade (in the Damage slot, like the wall gun's WALL LENGTH). */
+	inline float RangeWith(const FWeaponUpgrades& Upgrades) { return RangeCm * Upgrades.Factor(EUpgrade::Damage); }
+	/** Velocity towards the hook: straight at it, slowing to a stop HangCm short of it. */
+	ANDROIDGAME2_API FVector PullVelocity(const FVector& From, const FVector& Hook, float DeltaSeconds);
+}
+
+/** The jump boots. */
+namespace JumpRules
+{
+	constexpr float HeightFactor = 3.f;
+	constexpr int32 Jumps = 2;
+	/** Height goes with the speed squared. */
+	inline float SpeedFactor() { return FMath::Sqrt(HeightFactor); }
+}
+
+/** The chicken thighs: FIRE is held to eat, bite by bite. */
+namespace ThighRules
+{
+	constexpr int32 PerDay = 5;
+	constexpr float HealthEach = 50.f;
+	constexpr float SecondsEach = 4.f;
+	constexpr int32 BitesEach = 5;
+
+	/** One thigh being eaten; what is left of it stays when the player stops. */
+	struct ANDROIDGAME2_API FEating
+	{
+		/** 0 = whole, 1 = only the bone. */
+		float Eaten = 0.f;
+
+		struct FOutput
+		{
+			float Heal = 0.f;
+			bool bBite = false;    // a crunch now
+			bool bFinished = false; // the bone: one thigh fewer
+		};
+		/** Eats for DeltaSeconds (only called while there is a thigh and health is missing). */
+		FOutput Eat(float DeltaSeconds);
+	};
+}
+
+/** An enemy hit by the confusion gun. */
+namespace ConfusionRules
+{
+	/** Its blows against the other enemies: they have far more health than the player. */
+	constexpr float DamageFactor = 4.f;
+	/** Prefers enemies on its own level to ones high in the air: a metre up counts as this many along the ground. */
+	constexpr float HeightWeight = 3.f;
+	inline float Score(const FVector& From, const FVector& Enemy)
+	{
+		return FVector::Dist2D(From, Enemy) + HeightWeight * FMath::Abs(From.Z - Enemy.Z);
+	}
+}
+
+/** The swap gun. */
+namespace SwapRules
+{
+	/** Both stand with their feet where the other's were (they are of different sizes). */
+	inline void NewCentres(const FVector& A, float HalfA, const FVector& B, float HalfB, FVector& OutA, FVector& OutB)
+	{
+		OutA = FVector(B.X, B.Y, B.Z - HalfB + HalfA);
+		OutB = FVector(A.X, A.Y, A.Z - HalfA + HalfB);
+	}
+}

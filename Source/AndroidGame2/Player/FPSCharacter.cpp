@@ -29,6 +29,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Net/UnrealNetwork.h"
 #include "Game/GameSettings.h"
+#include "ProceduralMeshComponent.h"
 
 namespace
 {
@@ -359,9 +360,37 @@ void AFPSCharacter::BuildViewModel()
 		{
 			Root->SetRelativeScale3D(FVector(0.6f)); // grenades / C4 / dynamite: hand-sized, not doubled like the guns
 		}
+		if (EWeapon(i) == EWeapon::Thighs)
+		{
+			Root->SetRelativeScale3D(FVector(0.75f));
+			Root->SetRelativeRotation(FRotator(52.f, -38.f, 0.f)); // held by the bone, the meat up
+		}
 		Root->RegisterComponent();
 		WeaponModels::Build(this, Root, EWeapon(i), Kit);
 		WeaponRoots.Add(Root);
+	}
+
+	// The chicken thigh gets smaller bite by bite.
+	{
+		TArray<USceneComponent*> Parts;
+		WeaponRoots[int32(EWeapon::Thighs)]->GetChildrenComponents(true, Parts);
+		for (USceneComponent* P : Parts)
+		{
+			if (P->ComponentHasTag(WeaponModels::MeatTag))
+			{
+				MeatPivot = P;
+			}
+		}
+	}
+	// The wire gun's wire and hook (world space, placed every frame while it is out).
+	WireLine = WeaponModels::AddPart(this, GetRootComponent(), Kit.Cube, Kit.Metal, FVector::ZeroVector, FVector(1, 1, 1));
+	WireHook = WeaponModels::AddPart(this, GetRootComponent(), Kit.Cone ? Kit.Cone : Kit.Sphere, Kit.Metal, FVector::ZeroVector, FVector(1, 1, 1));
+	for (UStaticMeshComponent* P : { WireLine.Get(), WireHook.Get() })
+	{
+		P->SetUsingAbsoluteLocation(true);
+		P->SetUsingAbsoluteRotation(true);
+		P->SetUsingAbsoluteScale(true);
+		P->SetVisibility(false);
 	}
 
 	// Muzzle fire: white-hot core, a long flame forward and four petals flaring out (sized/animated per shot).
@@ -426,7 +455,7 @@ void AFPSCharacter::BuildViewModel()
 void AFPSCharacter::ShowWeapon()
 {
 	const EWeapon Cur = Arsenal.GetCurrent();
-	const bool bHideForScope = IsScoped() || (Arsenal.State().IsEmpty() && Arsenal.GetSpec().IsThrown());
+	const bool bHideForScope = IsScoped() || (Arsenal.State().IsEmpty() && (Arsenal.GetSpec().IsThrown() || Cur == EWeapon::Thighs));
 	for (int32 i = 0; i < WeaponRoots.Num(); ++i)
 	{
 		const bool bShow = i == int32(Cur) && !bHideForScope;
@@ -470,7 +499,25 @@ void AFPSCharacter::OnWeaponChanged()
 	{
 		bAiming = false;
 	}
+	if (Arsenal.GetCurrent() != EWeapon::WireGun)
+	{
+		ReleaseWire();
+	}
+	bFirePressed = false;
+	UpdateJumpPerk();
 	ShowWeapon();
+}
+
+void AFPSCharacter::UpdateJumpPerk()
+{
+	JumpMaxCount = Arsenal.bJumpBoots ? JumpRules::Jumps : 1;
+}
+
+bool AFPSCharacter::IsPickupBlocked() const
+{
+	const AWeaponPickup* P = NearbyPickup.Get();
+	return P && P->GetWeapon() != EWeapon::JumpBoots && FArsenal::IsBoundItem(Arsenal.GetCurrent())
+		&& Arsenal.FirstEmptySlot() == INDEX_NONE && !Arsenal.Has(P->GetWeapon());
 }
 
 void AFPSCharacter::SetAiming(bool bAim)
@@ -491,11 +538,24 @@ AWeaponPickup* AFPSCharacter::GetPickupInReach() const
 bool AFPSCharacter::TakePickup()
 {
 	AWeaponPickup* P = NearbyPickup.Get();
-	if (!P || IsDead())
+	if (!P || IsDead() || IsPickupBlocked())
 	{
 		return false;
 	}
 	const EWeapon Weapon = P->GetWeapon();
+	if (Weapon == EWeapon::JumpBoots)
+	{
+		// Put on: no slot, nothing left behind.
+		Arsenal.bJumpBoots = true;
+		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		{
+			Audio->PlayGunShot(Weapon);
+		}
+		P->Destroy();
+		OnWeaponChanged();
+		return true;
+	}
+	const TOptional<FRifleState> LeftAmmo = P->GetLeftAmmo();
 	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
 	// In Castle Defence (no shop), every floor weapon grants exact full level-0 ammo.
 	const bool bCastleFullAmmo = GM && GM->IsCastle();
@@ -531,12 +591,17 @@ bool AFPSCharacter::TakePickup()
 		{
 			Arsenal.LoadOneMagazine(Free);
 		}
+		if (LeftAmmo.IsSet())
+		{
+			Arsenal.SetSlotState(Free, LeftAmmo.GetValue());
+		}
 		Arsenal.SelectSlot(Free);
 		P->Destroy();
 		OnWeaponChanged();
 		return true;
 	}
 	// The pick-up replaces the weapon in hand; the old one is left lying in its place.
+	const FRifleState DroppedState = Arsenal.State();
 	const EWeapon Dropped = Arsenal.TakeWeapon(Weapon);
 	if (bCastleFullAmmo)
 	{
@@ -546,7 +611,15 @@ bool AFPSCharacter::TakePickup()
 	{
 		Arsenal.LoadOneMagazine(Arsenal.GetSlot());
 	}
+	if (LeftAmmo.IsSet())
+	{
+		Arsenal.SetSlotState(Arsenal.GetSlot(), LeftAmmo.GetValue());
+	}
 	P->SetWeapon(Dropped);
+	if (IsSpecialItem(Dropped))
+	{
+		P->LeaveWithAmmo(DroppedState);
+	}
 	OnWeaponChanged();
 	return true;
 }
@@ -577,6 +650,9 @@ void AFPSCharacter::DetonateC4()
 void AFPSCharacter::ResetToSpawn(const FTransform& Spawn)
 {
 	UCharacterMovementComponent* Move = GetCharacterMovement();
+	ReleaseWire();
+	WireMissTime = 0.f;
+	Eating = ThighRules::FEating();
 	bSwimming = false;
 	bCrocHolding = false;
 	bEatenByCroc = false;
@@ -644,7 +720,7 @@ void AFPSCharacter::UpdateCodes(float DeltaSeconds)
 
 void AFPSCharacter::Move(const FVector2D& Input)
 {
-	if (IsDead() || !Controller)
+	if (IsDead() || !Controller || bWired) // (the wire pulls in a straight line)
 	{
 		return;
 	}
@@ -685,7 +761,12 @@ void AFPSCharacter::StartJump()
 	// A real jump off the ground (not swimming up): high with energy, low (and free) without.
 	if (!bSwimming && CanJump())
 	{
-		GetCharacterMovement()->JumpZVelocity = Stamina.TryHighJump() ? HighJumpSpeed : HighJumpSpeed * FMath::Sqrt(FStamina::LowJumpFactor);
+		GetCharacterMovement()->JumpZVelocity = (Stamina.TryHighJump() ? HighJumpSpeed : HighJumpSpeed * FMath::Sqrt(FStamina::LowJumpFactor))
+			* (Arsenal.bJumpBoots ? JumpRules::SpeedFactor() : 1.f);
+		if (AGameAudio* Audio = Arsenal.bJumpBoots ? AGameAudio::Get(GetWorld()) : nullptr)
+		{
+			Audio->PlayGunShot(EWeapon::JumpBoots); // boing
+		}
 	}
 	Jump();
 }
@@ -724,6 +805,7 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	ViewShake.Tick(DeltaSeconds);
 	UpdateSwimming(DeltaSeconds);
+	TickWire(DeltaSeconds);
 	if (!bNetworked || IsLocallyControlled())
 	{
 		UpdateTorch(); // the torch writes the shared material parameters: only the one we play
@@ -753,9 +835,17 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	// AUTO FIRE (settings): the gun fires by itself while the crosshair is on an enemy. (Networked: only for the
 	// player we play; the other player's copy here never fires by itself.)
 	const FWeaponSpec& HeldSpec = Arsenal.GetSpec();
+	const EWeapon Held = Arsenal.GetCurrent();
+	const float AutoRange = Held == EWeapon::DarkLaser ? SpecialRules::DarkVisionCm : HeldSpec.AutoFireRangeCm(); // never at what can't be seen
+	const bool bPressed = bFirePressed;
+	bFirePressed = false;
+	TickEating(DeltaSeconds);
+	// One shot per press: holding FIRE must not let go of the wire again or swap straight back.
+	const bool bOncePerPress = Held == EWeapon::WireGun || Held == EWeapon::SwapGun || Held == EWeapon::Confusion;
+	const bool bTrigger = bOncePerPress ? bPressed : bWantsFire && Held != EWeapon::Thighs;
 	const bool bAutoFire = !bWantsFire && !IsDead() && Arsenal.GetCurrent() != NoWeapon && FGameSettings::Get().bAutoFire
 		&& (!bNetworked || IsLocallyControlled())
-		&& HeldSpec.CanAutoFire() && Arsenal.State().CanFireNow() && IsAimingAtEnemy(HeldSpec.AutoFireRangeCm());
+		&& HeldSpec.CanAutoFire() && Arsenal.State().CanFireNow() && IsAimingAtEnemy(AutoRange);
 	const bool bBlasterInHand = Arsenal.GetCurrent() == EWeapon::Blaster;
 	BlasterHeat.Tick(DeltaSeconds, bBlasterInHand && Arsenal.State().IsReloading());
 	const bool bContinuousShock = HeldSpec.IsContinuous() && Arsenal.GetCurrent() == EWeapon::Shock;
@@ -771,7 +861,11 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 			ShockSplashAccum = 0.f;
 		}
 	}
-	else if ((bWantsFire || bAutoFire) && !IsDead() && Arsenal.GetCurrent() != NoWeapon && !(bBlasterInHand && !BlasterHeat.CanFire())
+	else if (Held == EWeapon::WireGun && bPressed && bWired)
+	{
+		ReleaseWire(); // the next press shoots again
+	}
+	else if ((bTrigger || bAutoFire) && !IsDead() && Arsenal.GetCurrent() != NoWeapon && !(bBlasterInHand && !BlasterHeat.CanFire())
 		&& Arsenal.State().TryFire())
 	{
 		FireShot();
@@ -782,12 +876,14 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	}
 	UpdateBlasterSmoke(DeltaSeconds);
 	// A thrown weapon used up (last grenade gone): the slot frees up, unless it was the only weapon.
-	if (Arsenal.GetSpec().IsThrown() && Arsenal.State().IsEmpty() && Arsenal.NumCarried() > 1)
+	if (Arsenal.GetSpec().IsThrown() && Arsenal.State().IsEmpty() && Arsenal.NumWeapons() > 1)
 	{
 		Arsenal.ClearSlot(Arsenal.GetSlot());
 		OnWeaponChanged();
 	}
 	UpdateBolts(DeltaSeconds);
+	DrawWire(DeltaSeconds);
+	UpdateDarkness();
 	NearbyPickup = IsDead() ? nullptr : AWeaponPickup::FindInReach(GetWorld(), GetActorLocation());
 
 	// Aiming: zoom in and bring the sights to the eye; the sniper hides its model behind the scope view.
@@ -831,6 +927,20 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 		const float Steady = 1.f - 0.7f * Ease; // less bob and kick while aiming
 		GunRoot->SetRelativeLocation(Base + FVector(-Recoil * 4.f * Kick * Steady + Stab * 22.f, Bob * 0.5f * Steady - Stab * 9.f, -FMath::Abs(Bob) * 0.6f * Steady - Dip * 12.f + Stab * 4.f));
 		GunRoot->SetRelativeRotation(FRotator(Recoil * 12.f * Kick * Steady - Dip * 30.f - Stab * 10.f, -Stab * 20.f, ReloadDip * 35.f));
+		// Eating: the thigh comes up in front of the mouth, and nods with every bite.
+		EatBlend = FMath::FInterpConstantTo(EatBlend, bEating ? 1.f : 0.f, DeltaSeconds, 5.f);
+		BiteNod = FMath::Max(0.f, BiteNod - DeltaSeconds * 3.5f);
+		if (EatBlend > 0.f)
+		{
+			const float E = EatBlend * EatBlend * (3.f - 2.f * EatBlend);
+			const float Nod = FMath::Sin(UE_PI * BiteNod);
+			GunRoot->SetRelativeLocation(FMath::Lerp(GunRoot->GetRelativeLocation(), FVector(30.f - Nod * 6.f, 5.f, -17.f + Nod * 2.f), E));
+			GunRoot->SetRelativeRotation(FMath::Lerp(GunRoot->GetRelativeRotation(), FRotator(Nod * 12.f, -10.f, 0.f), E));
+		}
+	}
+	if (MeatPivot)
+	{
+		MeatPivot->SetRelativeScale3D(FVector(1.f - 0.8f * Eating.Eaten));
 	}
 }
 
@@ -847,8 +957,23 @@ void AFPSCharacter::FireShot()
 			Audio->PlayGunShot(Arsenal.GetCurrent());
 		}
 	}
-	switch (Arsenal.GetCurrent())
+	switch (LooksLike(Arsenal.GetCurrent()))
 	{
+	case EWeapon::Confusion:
+		Recoil = 0.8f;
+		FireConfusion(Spec);
+		break;
+	case EWeapon::WireGun:
+		Recoil = 0.6f;
+		FireWire(Spec);
+		break;
+	case EWeapon::SwapGun:
+		Recoil = 1.f;
+		FireSwap(Spec);
+		break;
+	case EWeapon::JumpBoots:
+	case EWeapon::Thighs:
+		break; // not a gun
 	case EWeapon::Shock:
 		Recoil = 0.6f;
 		FireShock(Spec);
@@ -934,9 +1059,13 @@ bool AFPSCharacter::DealPointDamage(const FHitResult& Hit, float Damage, const F
 	const float Dealt = UGameplayStatics::ApplyPointDamage(Hit.GetActor(), Damage, Dir, Hit, Controller, this, UDamageType::StaticClass());
 	if (Dealt > 0.f)
 	{
-		if (Hit.GetActor()->IsA<AEnemyBase>())
+		if (const AEnemyBase* Enemy = Cast<AEnemyBase>(Hit.GetActor()))
 		{
 			OnHitEnemy();
+			if (Arsenal.GetCurrent() == EWeapon::Headhunter && Enemy->IsDead() && Enemy->bKilledByHeadshot)
+			{
+				Arsenal.HeadhunterBonus += SpecialRules::HeadhunterGain;
+			}
 		}
 		else
 		{
@@ -1011,7 +1140,7 @@ bool AFPSCharacter::IsAimingAtEnemy(float RangeCm) const
 		return false;
 	}
 	const AEnemyBase* Enemy = Cast<AEnemyBase>(Hit.GetActor());
-	return Enemy && !Enemy->IsDead();
+	return Enemy && !Enemy->IsDead() && !Enemy->IsConfused();
 }
 
 bool AFPSCharacter::IsAimingAtFriendly() const
@@ -1093,7 +1222,7 @@ void AFPSCharacter::FireTraces(const FWeaponSpec& Spec)
 			FVector End;
 			FImpactInfo Impact = AShotEffects::Classify(GetWorld(), Hit, bHit, Start, TraceEnd, End);
 			Impact.Scale = Spec.Pellets > 1 ? 0.7f : (Spec.bScope ? 1.4f : 1.f);
-			if (Arsenal.GetCurrent() == EWeapon::Laser)
+			if (LooksLike(Arsenal.GetCurrent()) == EWeapon::Laser)
 			{
 				Impact.Scale = 1.3f;
 				Fx->FireLaser(Muzzle, End, Impact);
@@ -1456,7 +1585,8 @@ void AFPSCharacter::FireWall(const FWeaponSpec& Spec)
 	{
 		Delay = 0.f;
 	}
-	AWallBlock::Raise(GetWorld(), Base, Yaw, Delay, WallRules::WidthWith(Arsenal.GetUpgrades(EWeapon::WallGun)));
+	AWallBlock::Raise(GetWorld(), Base, Yaw, Delay, WallRules::WidthWith(Arsenal.GetUpgrades(Arsenal.GetCurrent())),
+		Spec.bEndlessMagazine ? WallRules::MaxWallsEndless : WallRules::MaxWalls);
 }
 
 void AFPSCharacter::FireExplosive(const FWeaponSpec& Spec)
@@ -1651,6 +1781,7 @@ float AFPSCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEv
 	{
 		bWantsFire = false;
 		bAiming = false;
+		ReleaseWire();
 		GetCharacterMovement()->DisableMovement();
 		if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>())
 		{
@@ -1792,5 +1923,293 @@ void AFPSCharacter::UpdateSwimming(float DeltaSeconds)
 	if (bPressedJump)
 	{
 		AddMovementInput(FVector::UpVector, 1.f);
+	}
+}
+
+// ------------------------------------------------------------------ the special items (SpecialItems.h)
+
+bool AFPSCharacter::TraceTool(float RangeCm, float FatCm, FHitResult& Hit, FVector& OutEnd) const
+{
+	const FVector Start = Camera->GetComponentLocation();
+	const FVector End = Start + Camera->GetForwardVector() * RangeCm;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerTool), true, this);
+	const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
+	if (FatCm > 0.f && !(bHit && Hit.GetActor() && Hit.GetActor()->IsA<AEnemyBase>()))
+	{
+		// (Up to where the thin one landed: never through a wall.)
+		FHitResult Fat;
+		Params.bTraceComplex = false;
+		if (GetWorld()->SweepSingleByChannel(Fat, Start, bHit ? FVector(Hit.ImpactPoint) : End, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(FatCm), Params)
+			&& Fat.GetActor() && Fat.GetActor()->IsA<AEnemyBase>())
+		{
+			Hit = Fat;
+			OutEnd = Fat.ImpactPoint;
+			return true;
+		}
+	}
+	OutEnd = bHit ? FVector(Hit.ImpactPoint) : End;
+	return bHit;
+}
+
+void AFPSCharacter::FireConfusion(const FWeaponSpec& Spec)
+{
+	FHitResult Hit;
+	FVector End;
+	TraceTool(Spec.RangeCm, 25.f, Hit, End); // the only shot of the day: a near miss still hits
+	AEnemyBase* Enemy = Cast<AEnemyBase>(Hit.GetActor());
+	const FLinearColor Pink(1.f, 0.15f, 0.8f);
+	if (AShotEffects* Fx = Effects())
+	{
+		Fx->FireTracer(MuzzleWorld(), End, FImpactInfo());
+		const FVector Muzzle = MuzzleWorld();
+		for (int32 i = 1; i <= 6; ++i)
+		{
+			Fx->SpawnPuff(FMath::Lerp(Muzzle, End, i / 6.f), Pink, 14.f + 6.f * i, 0.7f);
+		}
+	}
+	if (Enemy && !Enemy->IsDead())
+	{
+		Enemy->Confuse();
+		HitMarker = 1.f;
+		UE_LOG(LogTemp, Log, TEXT("%s is confused: it fights the others now"), *Enemy->GetName());
+	}
+}
+
+void AFPSCharacter::FireSwap(const FWeaponSpec& Spec)
+{
+	FHitResult Hit;
+	FVector End;
+	const bool bHit = TraceTool(Spec.RangeCm, 17.f, Hit, End); // (the ball's own size)
+	AEnemyBase* Enemy = Cast<AEnemyBase>(Hit.GetActor());
+	if (Enemy && !Enemy->IsDead() && Enemy->CanBeSwapped())
+	{
+		SwapPlaces(Enemy);
+		return;
+	}
+	if (AShotEffects* Fx = Effects())
+	{
+		FVector FxEnd;
+		const FVector Start = Camera->GetComponentLocation();
+		Fx->FireBall(MuzzleWorld(), End, AShotEffects::Classify(GetWorld(), Hit, bHit, Start, Start + Camera->GetForwardVector() * Spec.RangeCm, FxEnd));
+	}
+}
+
+void AFPSCharacter::SwapPlaces(AEnemyBase* Enemy)
+{
+	const FVector Mine = GetActorLocation(), Theirs = Enemy->GetActorLocation();
+	FVector MyNew, TheirNew;
+	SwapRules::NewCentres(Mine, GetSimpleCollisionHalfHeight(), Theirs, Enemy->GetSimpleCollisionHalfHeight(), MyNew, TheirNew);
+	if (Enemy->IsCarried())
+	{
+		Enemy->Release(FVector::ZeroVector); // snatched from the flyer's claws
+	}
+	// No sweep: each goes exactly where the other was, whatever is in between.
+	Enemy->SetActorLocation(TheirNew, false, nullptr, ETeleportType::TeleportPhysics);
+	SetActorLocation(MyNew, false, nullptr, ETeleportType::TeleportPhysics);
+	bSwimming = false;
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+	if (UCharacterMovementComponent* Move = Enemy->GetCharacterMovement())
+	{
+		Move->StopMovementImmediately();
+		if (Move->IsMovingOnGround())
+		{
+			Move->SetMovementMode(MOVE_Falling); // finds its feet again
+		}
+	}
+	Enemy->OnTeleported();
+	HitMarker = 1.f;
+	if (AShotEffects* Fx = Effects())
+	{
+		Fx->FireBall(MyNew, TheirNew, FImpactInfo());
+		for (const FVector& P : { Mine, Theirs })
+		{
+			for (int32 i = 0; i < 5; ++i)
+			{
+				Fx->SpawnPuff(P + FMath::VRand() * 45.f, FLinearColor(1.f, 1.f, 1.f), 40.f, 0.6f);
+			}
+		}
+	}
+	UE_LOG(LogTemp, Log, TEXT("Swapped places with %s"), *Enemy->GetName());
+}
+
+void AFPSCharacter::FireWire(const FWeaponSpec& Spec)
+{
+	FHitResult Hit;
+	FVector End;
+	const bool bHit = TraceTool(WireRules::RangeWith(Arsenal.GetUpgrades(EWeapon::WireGun)), 12.f, Hit, End);
+	WirePoint = End;
+	WireActor.Reset();
+	if (!bHit)
+	{
+		WireMissTime = 0.15f; // it flies out and comes back
+		return;
+	}
+	if (AEnemyBase* Enemy = Cast<AEnemyBase>(Hit.GetActor()))
+	{
+		// It moves: the hook goes along.
+		WireActor = Enemy;
+		WirePoint = Enemy->GetActorTransform().InverseTransformPosition(End);
+	}
+	bWired = true;
+}
+
+void AFPSCharacter::ReleaseWire()
+{
+	if (!bWired)
+	{
+		return;
+	}
+	bWired = false;
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->MaxFlySpeed = 300.f; // (swimming)
+	if (!IsDead() && !bSwimming && !bCrocHolding && Move->MovementMode == MOVE_Flying)
+	{
+		Move->SetMovementMode(MOVE_Falling);
+		Move->Velocity = Move->Velocity.GetClampedToMaxSize(WalkSpeed); // no longer pulled: only a little swing is left
+	}
+}
+
+void AFPSCharacter::TickWire(float DeltaSeconds)
+{
+	if (!bWired)
+	{
+		return;
+	}
+	const AEnemyBase* Enemy = Cast<AEnemyBase>(WireActor.Get());
+	const bool bOnActor = !WireActor.IsExplicitlyNull();
+	if (IsDead() || bCrocHolding || Arsenal.GetCurrent() != EWeapon::WireGun || (bOnActor && (!Enemy || Enemy->IsDead())))
+	{
+		ReleaseWire();
+		return;
+	}
+	const FVector Hook = Enemy ? Enemy->GetActorTransform().TransformPosition(WirePoint) : WirePoint;
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (Move->MovementMode != MOVE_Flying)
+	{
+		Move->SetMovementMode(MOVE_Flying);
+	}
+	Move->MaxFlySpeed = WireRules::SpeedCmS;
+	Move->Velocity = WireRules::PullVelocity(GetActorLocation(), Hook, DeltaSeconds);
+}
+
+void AFPSCharacter::DrawWire(float DeltaSeconds)
+{
+	WireMissTime = FMath::Max(0.f, WireMissTime - DeltaSeconds);
+	const bool bShow = (bWired || WireMissTime > 0.f) && !IsDead();
+	if (!WireLine || !WireHook)
+	{
+		return;
+	}
+	if (bShow)
+	{
+		const AActor* On = bWired ? WireActor.Get() : nullptr;
+		const FVector From = MuzzleWorld(), To = On ? On->GetActorTransform().TransformPosition(WirePoint) : WirePoint;
+		const FVector Span = To - From;
+		WireLine->SetWorldLocationAndRotation((From + To) * 0.5f, Span.Rotation());
+		WireLine->SetWorldScale3D(FVector(Span.Size(), 1.8f, 1.8f) / 100.f);
+		WireHook->SetWorldLocationAndRotation(To, FRotationMatrix::MakeFromZ(Span.GetSafeNormal()).Rotator());
+		WireHook->SetWorldScale3D(FVector(9.f, 9.f, 18.f) / 100.f);
+	}
+	if (WireLine->IsVisible() != bShow)
+	{
+		WireLine->SetVisibility(bShow);
+		WireHook->SetVisibility(bShow);
+	}
+}
+
+void AFPSCharacter::TickEating(float DeltaSeconds)
+{
+	FRifleState& W = Arsenal.State();
+	bEating = Arsenal.GetCurrent() == EWeapon::Thighs && bWantsFire && !IsDead() && W.Ammo > 0 && W.Cooldown <= 0.f && Health < MaxHealth;
+	if (!bEating)
+	{
+		return;
+	}
+	const ThighRules::FEating::FOutput Out = Eating.Eat(DeltaSeconds);
+	Heal(Out.Heal);
+	if (Out.bBite)
+	{
+		BiteNod = 1.f;
+		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		{
+			Audio->PlayGunShot(EWeapon::Thighs);
+		}
+	}
+	if (Out.bFinished)
+	{
+		--W.Ammo;
+		SwitchDip = 1.f; // the bone goes, the next one comes up
+		W.Cooldown = FArsenal::SwitchTime;
+	}
+}
+
+void AFPSCharacter::UpdateDarkness()
+{
+	const bool bDark = Arsenal.GetCurrent() == EWeapon::DarkLaser && !IsDead() && (!bNetworked || IsLocallyControlled());
+	if (bDark && DarkShells.Num() == 0 && Camera)
+	{
+		// Balls of darkness round the eyes: see-through ones that thicken over the last metres, then a solid one.
+		UMaterialInterface* Sheet = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_FogSheet.M_FogSheet"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		UMaterialInterface* Solid = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Emissive.M_Emissive"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		const FLinearColor Night(0.004f, 0.004f, 0.006f);
+		const float Radius[] = { 0.6f, 0.72f, 0.82f, 0.9f, 0.96f, 1.f };
+		const uint8 Alpha[] = { 60, 80, 110, 140, 170, 255 };
+		for (int32 i = 0; i < UE_ARRAY_COUNT(Radius); ++i)
+		{
+			const bool bSolid = i == UE_ARRAY_COUNT(Radius) - 1;
+			UMaterialInterface* Base = bSolid ? Solid : Sheet;
+			if (!Base)
+			{
+				continue;
+			}
+			UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(Base, this);
+			Mat->SetVectorParameterValue(bSolid ? TEXT("Color") : TEXT("FogColor"), Night);
+			TArray<FVector> V;
+			TArray<int32> T;
+			TArray<FColor> C;
+			constexpr int32 Rings = 12, Sides = 24;
+			const float R = SpecialRules::DarkVisionCm * Radius[i];
+			for (int32 a = 0; a <= Rings; ++a)
+			{
+				const float Lat = UE_PI * a / Rings;
+				for (int32 b = 0; b <= Sides; ++b)
+				{
+					const float Lon = UE_TWO_PI * b / Sides;
+					V.Add(FVector(FMath::Sin(Lat) * FMath::Cos(Lon), FMath::Sin(Lat) * FMath::Sin(Lon), FMath::Cos(Lat)) * R);
+					C.Add(FColor(255, 255, 255, Alpha[i]));
+				}
+			}
+			for (int32 a = 0; a < Rings; ++a)
+			{
+				for (int32 b = 0; b < Sides; ++b)
+				{
+					const int32 A = a * (Sides + 1) + b, B = A + 1, D = A + Sides + 1, E = D + 1;
+					// The solid one both ways round (its material is one-sided), the see-through ones are two-sided.
+					T.Append({ A, B, D, B, E, D });
+					if (bSolid)
+					{
+						T.Append({ A, D, B, B, D, E });
+					}
+				}
+			}
+			UProceduralMeshComponent* Shell = NewObject<UProceduralMeshComponent>(this);
+			Shell->SetupAttachment(Camera);
+			Shell->SetUsingAbsoluteRotation(true);
+			Shell->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Shell->SetCastShadow(false);
+			Shell->RegisterComponent();
+			Shell->CreateMeshSection(0, V, T, TArray<FVector>(), TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false);
+			Shell->SetMaterial(0, Mat);
+			Shell->SetTranslucentSortPriority(100 - i); // the nearest is drawn last
+			DarkShells.Add(Shell);
+		}
+	}
+	for (USceneComponent* Shell : DarkShells)
+	{
+		if (Shell->IsVisible() != bDark)
+		{
+			Shell->SetVisibility(bDark);
+		}
 	}
 }

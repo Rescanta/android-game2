@@ -290,7 +290,7 @@ void AAllyFighter::UpdateSense(float DeltaSeconds)
 	float BestDist = bCastleAlly ? 7500.f : FighterRules::SightCm;
 	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
 	{
-		if (It->IsDead())
+		if (It->IsDead() || It->IsConfused())
 		{
 			continue;
 		}
