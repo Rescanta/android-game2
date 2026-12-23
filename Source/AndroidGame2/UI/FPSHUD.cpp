@@ -1,5 +1,6 @@
 #include "UI/FPSHUD.h"
 #include "World/CastleLayout.h"
+#include "World/CastleNav.h"
 #include "World/RuinsLayout.h"
 #include "Game/GameInfo.h"
 #include "Game/SurvivalRules.h"
@@ -2269,11 +2270,14 @@ void AFPSHUD::DrawCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	}
 	const float Size = 204.f * UIScale;
 	const FVector2D P(Canvas->ClipX * 0.5f - 380.f * UIScale - Size * 0.5f, 215.f * UIScale - Size * 0.5f);
-	const float HalfM = 48.f; // covers the entire castle keep-to-terrace + corner towers comfortably
+	// The whole castle, from the ward's south towers to the North terrace; only the storey the player is on is drawn.
+	constexpr float HalfM = 68.f, MidXM = -31.f;
+	const float HalfHeightCm = C->GetSimpleCollisionHalfHeight();
+	const CastleNav::EStorey Storey = CastleNav::StoreyOf(CastleNav::ZoneAt(Lake->ToMetres(C->GetActorLocation() - FVector(0.f, 0.f, HalfHeightCm))));
 	auto ToMapXY = [&](const FVector2D& Metres)
 	{
 		// North (+X) up, East (+Y) right.
-		return P + FVector2D(0.5f + Metres.Y / (2.f * HalfM), 0.5f - Metres.X / (2.f * HalfM)) * Size;
+		return P + FVector2D(0.5f + Metres.Y / (2.f * HalfM), 0.5f - (Metres.X - MidXM) / (2.f * HalfM)) * Size;
 	};
 	auto Rect = [&](float X0, float X1, float Y0, float Y1, const FLinearColor& Col)
 	{
@@ -2287,22 +2291,54 @@ void AFPSHUD::DrawCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	FCanvasTileItem Back(P, FVector2D(Size, Size), FLinearColor(0.08f, 0.16f, 0.12f, 0.62f));
 	Back.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(Back);
-	Rect(CastleLayout::WallNorthX, HalfM, -HalfM, HalfM, FLinearColor(0.20f, 0.52f, 0.88f, 0.35f));
+	Rect(CastleLayout::WallNorthX, MidXM + HalfM, -HalfM, HalfM, FLinearColor(0.20f, 0.52f, 0.88f, 0.35f));
 
-	// Castle courtyard flagstones, North Sky-Terrace, and South Royal Keep.
-	Rect(CastleLayout::WallSouthX, CastleLayout::TerraceInnerX, CastleLayout::WallWestY, CastleLayout::WallEastY, FLinearColor(0.68f, 0.62f, 0.50f, 0.82f));
-	Rect(CastleLayout::TerraceInnerX, CastleLayout::TerraceOuterX, -CastleLayout::TerraceHalfY, CastleLayout::TerraceHalfY, FLinearColor(0.84f, 0.78f, 0.65f, 0.88f));
-	Rect(CastleLayout::KeepBackX, CastleLayout::KeepFrontX, -CastleLayout::KeepHalfY, CastleLayout::KeepHalfY, FLinearColor(0.18f, 0.32f, 0.56f, 0.92f));
-
-	// Lush green garden parterres & turquoise central fountain.
-	for (const CastleLayout::FGardenBed& Bed : CastleLayout::GardenBeds())
+	const FLinearColor Stone(0.68f, 0.62f, 0.50f, 0.82f), Hall(0.18f, 0.32f, 0.56f, 0.92f), Rock(0.16f, 0.15f, 0.14f, 0.85f);
+	const FLinearColor Lawn(0.18f, 0.52f, 0.18f, 0.85f), YardStone(0.42f, 0.37f, 0.30f, 0.9f);
+	if (Storey == CastleNav::EStorey::Top)
 	{
-		Rect(Bed.X0, Bed.X1, Bed.Y0, Bed.Y1, FLinearColor(0.18f, 0.52f, 0.18f, 0.85f));
+		// Castle courtyard flagstones, North Sky-Terrace, South Royal Keep, the roof terrace south of it.
+		Rect(CastleLayout::WallSouthX, CastleLayout::TerraceInnerX, CastleLayout::WallWestY, CastleLayout::WallEastY, Stone);
+		Rect(CastleLayout::TerraceInnerX, CastleLayout::TerraceOuterX, -CastleLayout::TerraceHalfY, CastleLayout::TerraceHalfY, FLinearColor(0.84f, 0.78f, 0.65f, 0.88f));
+		Rect(CastleLayout::WardSouthX, CastleLayout::WallSouthX, -CastleLayout::OuterOutY, CastleLayout::OuterOutY, FLinearColor(0.60f, 0.55f, 0.46f, 0.82f));
+		Rect(CastleLayout::KeepBackX, CastleLayout::KeepFrontX, -CastleLayout::KeepHalfY, CastleLayout::KeepHalfY, Hall);
+		for (const CastleLayout::FGardenBed& Bed : CastleLayout::GardenBeds())
+		{
+			Rect(Bed.X0, Bed.X1, Bed.Y0, Bed.Y1, Lawn);
+		}
+		Circle(ToMapXY(CastleLayout::FountainCenter()), CastleLayout::FountainBasinRadius / (2.f * HalfM) * Size, FLinearColor(0.2f, 0.72f, 0.95f, 0.95f), 16);
 	}
-	Circle(ToMapXY(CastleLayout::FountainCenter()), CastleLayout::FountainBasinRadius / (2.f * HalfM) * Size, FLinearColor(0.2f, 0.72f, 0.95f, 0.95f), 16);
+	else
+	{
+		// The rooms of this storey, solid rock under the courtyard.
+		const bool bMid = Storey == CastleNav::EStorey::Mid;
+		Rect(CastleLayout::WardSouthX, CastleLayout::WallNorthX, -CastleLayout::OuterOutY, CastleLayout::OuterOutY, Rock);
+		Rect(CastleLayout::WardInX, bMid ? CastleLayout::MidNorthX : CastleLayout::LowCoreX, -CastleLayout::OuterInY, CastleLayout::OuterInY, Stone);
+		if (bMid)
+		{
+			Rect(CastleLayout::MidCoreX, CastleLayout::MidNorthX, -CastleLayout::MidCoreHalfY, CastleLayout::MidCoreHalfY, Rock);
+		}
+		for (int32 i = 0; i <= CastleLayout::PartOpenings().Num(); ++i)
+		{
+			// The wall between the hall and the ward, with its doorways.
+			const TArray<CastleLayout::FOpening> Doors = CastleLayout::PartOpenings();
+			const float Y0 = i == 0 ? -CastleLayout::OuterInY : Doors[i - 1].Y + Doors[i - 1].Width * 0.5f;
+			const float Y1 = i == Doors.Num() ? CastleLayout::OuterInY : Doors[i].Y - Doors[i].Width * 0.5f;
+			Rect(CastleLayout::PartX0, CastleLayout::PartX1, Y0, Y1, Rock);
+		}
+	}
+	// The closed yard (deep below the roofs) with its lawns and well.
+	Rect(CastleLayout::YardX0, CastleLayout::YardX1, -CastleLayout::YardHalfY, CastleLayout::YardHalfY, YardStone);
+	for (const CastleLayout::FGardenBed& Bed : CastleLayout::YardBeds())
+	{
+		Rect(Bed.X0, Bed.X1, Bed.Y0, Bed.Y1, Lawn);
+	}
+	Circle(ToMapXY(CastleLayout::YardWell()), 1.8f / (2.f * HalfM) * Size, FLinearColor(0.2f, 0.72f, 0.95f, 0.95f), 10);
 
-	// Four corner bastion towers (royal blue spires).
-	for (const CastleLayout::FTower& T : CastleLayout::CornerTowers())
+	// Corner towers (royal blue spires).
+	TArray<CastleLayout::FTower> Towers = CastleLayout::CornerTowers();
+	Towers.Append(CastleLayout::WardTowers());
+	for (const CastleLayout::FTower& T : Towers)
 	{
 		Circle(ToMapXY(T.Center), T.Radius / (2.f * HalfM) * Size, FLinearColor(0.16f, 0.34f, 0.68f, 0.95f), 16);
 	}
@@ -2314,13 +2350,14 @@ void AFPSHUD::DrawCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	Line(P + FVector2D(Size, Size), P + FVector2D(0.f, Size), Edge, 2.f);
 	Line(P + FVector2D(0.f, Size), P, Edge, 2.f);
 	Text(TEXT("N"), P + FVector2D(Size * 0.5f, -14.f * UIScale), 0.6f, White);
+	Text(FString::Printf(TEXT("FLOOR %d / 3"), Storey == CastleNav::EStorey::Top ? 3 : Storey == CastleNav::EStorey::Mid ? 2 : 1), P + FVector2D(Size * 0.5f, Size + 16.f * UIScale), 0.6f, White);
 
 	// Clamped map point helper (incoming mountain flyers pin cleanly to the North/side edges so you see where they arrive from!).
 	auto ToMapClamped = [&](const FVector& WorldPos)
 	{
 		const FVector2D M = FVector2D(WorldPos - Lake->GetActorLocation()) / 100.f;
 		const float Lim = HalfM * 0.94f;
-		return ToMapXY(FVector2D(FMath::Clamp(M.X, -Lim, Lim), FMath::Clamp(M.Y, -Lim, Lim)));
+		return ToMapXY(FVector2D(FMath::Clamp(M.X, MidXM - Lim, MidXM + Lim), FMath::Clamp(M.Y, -Lim, Lim)));
 	};
 
 	// Living allies (Shotgun Fighter & Machine Gunner) in bright green.
@@ -2349,8 +2386,7 @@ void AFPSHUD::DrawCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	}
 
 	// Player arrow + big blue dot.
-	const FVector2D MeM = FVector2D(C->GetActorLocation() - Lake->GetActorLocation()) / 100.f;
-	const FVector2D Me = ToMapXY(MeM);
+	const FVector2D Me = ToMapClamped(C->GetActorLocation());
 	const float Yaw = FMath::DegreesToRadians(PlayerOwner ? PlayerOwner->GetControlRotation().Yaw : C->GetActorRotation().Yaw);
 	const FVector2D Fwd(FMath::Sin(Yaw), -FMath::Cos(Yaw));
 	const FVector2D Side(-Fwd.Y, Fwd.X);

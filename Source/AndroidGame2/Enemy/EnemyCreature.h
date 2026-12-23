@@ -359,9 +359,10 @@ public:
 	bool IsSwiftFlyer() const { return bSwiftFlyer; }
 	/** CASTLE DEFENCE: the day-4 giant waits outside the Great Hall's back gate, roaring and clubbing it (FaceDir: at
 	 *  the gate); ReleaseFromGate (the gate gave way) roars louder and lets his brain go for the player. */
-	void HoldAtGate(const FVector& FaceDir);
+	void HoldAtGate(const FVector& FaceDir, const FVector& Spot);
 	void ReleaseFromGate();
-	bool IsHeldAtGate() const { return bAtGate; }
+	/** He is the gate's giant and stands at it (not gone off to fight somebody out on the roof terrace). */
+	bool IsHeldAtGate() const { return bAtGate && FVector::Dist2D(GetActorLocation(), GateSpot) < 200.f; }
 	/** A terrifying close roar that shakes the player's view a little (bLoud: as he breaks / comes in). */
 	void RoarAtGate(bool bLoud);
 	/** Castle Defence Day 9 Boss: 2x-sized Super-Brute with 10x health, 60m sprint / 12s recovery, 3m x 5m pounce, 1-hit kill. */
@@ -556,6 +557,15 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> HeldStone;
 	/** CASTLE DEFENCE gate giant. */
 	bool bAtGate = false;
+	FVector GateSpot = FVector::ZeroVector; // where he beats on it
+	/** Somebody has come out to him on the roof terrace: he leaves the gate alone until they are gone (or dead). */
+	bool bGateFight = false;
+	bool FightsOutsideGate(const FEnemySense& In) const;
+	/** CASTLE DEFENCE: walks through the castle by its rooms and stairs (a target on another storey): slower. */
+	bool bCastleRoute = false;
+	/** Flyer indoors, stuck on something: slips past it to this side for a moment (there is no flying over it). */
+	float FlyerSlipTime = 0.f;
+	float FlyerSlipSide = 1.f;
 	bool bCastleBossBrute = false;
 	bool bLakeBossGiant = false;
 	CastleSurvivalRules::BossBrute::FStamina BossStamina;

@@ -364,9 +364,12 @@ bool FCastleDefenceGrabTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("terrace: north"), G::ThrowDir(FVector2D(28.f, 0.f)), FVector2D(1.f, 0.f));
 	TestEqual(TEXT("west rampart: west"), G::ThrowDir(FVector2D(0.f, -28.f)), FVector2D(0.f, -1.f));
 	TestTrue(TEXT("great hall: not south"), G::ThrowDir(FVector2D(-35.f, 3.f)).X >= 0.f);
+	TestEqual(TEXT("ward's south roof: east or west, the road is close under the south edge"), G::ThrowDir(FVector2D(-89.f, 3.f)), FVector2D(0.f, 1.f));
+	TestEqual(TEXT("just outside the back gate: not over the keep"), G::ThrowDir(FVector2D(-46.f, -3.f)), FVector2D(0.f, -1.f));
 	// From anywhere walkable it is thrown within a few seconds, high over the walls when it crosses them.
 	const FVector Starts[] = { FVector(CastleLayout::PlayerSpawnXY(), CastleLayout::GroundZ), FVector(4.f, 10.f, CastleLayout::GroundZ),
-		FVector(31.f, -10.f, CastleLayout::TerraceZ), FVector(-35.f, 0.f, CastleLayout::GroundZ), FVector(0.f, 28.f, CastleLayout::RampartZ) };
+		FVector(31.f, -10.f, CastleLayout::TerraceZ), FVector(-35.f, 0.f, CastleLayout::GroundZ), FVector(0.f, 28.f, CastleLayout::RampartZ),
+		FVector(-89.f, 0.f, CastleLayout::GroundZ), FVector(-48.f, 5.f, CastleLayout::GroundZ), FVector(-68.f, 0.f, CastleLayout::LowZ) };
 	for (const FVector& S : Starts)
 	{
 		FVector P(S.X, S.Y, S.Z + 0.9f);
@@ -382,15 +385,17 @@ bool FCastleDefenceGrabTest::RunTest(const FString& Parameters)
 			const bool bMovedOut = FVector2D::Distance(FVector2D(P), FVector2D(Before)) > 1e-4f;
 			bLowOverWall |= bMovedOut && Inside < 3.5f && Inside > -2.f && P.Z < CastleLayout::RampartZ + 2.f;
 		}
-		TestTrue(FString::Printf(TEXT("thrown from (%.0f, %.0f) within 12 s (%.1f)"), S.X, S.Y, T), T < 12.f);
+		TestTrue(FString::Printf(TEXT("thrown from (%.0f, %.0f) within 15 s (%.1f)"), S.X, S.Y, T), T < 15.f);
 		TestTrue(TEXT("never skims the wall tops"), !bLowOverWall);
 		TestTrue(TEXT("ends outside"), CastleLayout::DistanceInsideCastle(P.X, P.Y) <= -G::ThrowOutsideM);
 		TestTrue(TEXT("no higher than the carry height"), P.Z <= G::CarryZ + 0.01f);
 	}
-	// A thrown victim is dead once it has fallen below the courtyard, or after a while anyway.
-	TestFalse(TEXT("still in the air"), G::FellOff(CastleLayout::GroundZ + 5.f, 0.5f));
-	TestTrue(TEXT("fell down the crag"), G::FellOff(CastleLayout::GroundZ - 5.f, 0.5f));
-	TestTrue(TEXT("timed out"), G::FellOff(CastleLayout::GroundZ + 5.f, G::DeadAfterSeconds));
+	// A thrown victim is dead once it hits the valley far below, or after a while anyway.
+	TestFalse(TEXT("still in the air"), G::FellOff(20.f, 1.5f));
+	TestTrue(TEXT("landed in the valley"), G::FellOff(0.5f, 3.5f));
+	TestTrue(TEXT("timed out"), G::FellOff(20.f, G::DeadAfterSeconds));
+	const float Drop = CastleLayout::GroundZ - CastleLayout::TerrainHeight(CastleLayout::WallNorthX + 25.f, 0.f);
+	TestTrue(FString::Printf(TEXT("it is a long way down (%.0f m)"), Drop), Drop > 40.f);
 	return true;
 }
 

@@ -3,6 +3,7 @@
 #include "Game/GameSettings.h"
 #include "Game/MultiRules.h"
 #include "World/CastleLayout.h"
+#include "World/CastleNav.h"
 #include "World/RuinsLayout.h"
 #include "Game/SurvivalRules.h"
 #include "Game/TestRules.h"
@@ -248,7 +249,8 @@ TArray<uint8> ALakeWorld::PaintShadows(int32 StageIndex) const
 	const DayRules::FSunStage& S = DayRules::Stage(StageIndex);
 	const float HalfX = Terrain.bRuins ? RuinsLayout::ShadowHalfM : Terrain.bCastle ? CastleLayout::ShadowHalfM : Terrain.HalfX;
 	const float HalfY = Terrain.bRuins ? RuinsLayout::ShadowHalfM : Terrain.bCastle ? CastleLayout::ShadowHalfM : Terrain.HalfY;
-	FShadowPainter Painter(FVector2D(-HalfX, -HalfY), FVector2D(HalfX, HalfY), ShadowMapSize);
+	const float MidX = Terrain.bCastle ? CastleLayout::ShadowCenterX : 0.f;
+	FShadowPainter Painter(FVector2D(MidX - HalfX, -HalfY), FVector2D(MidX + HalfX, HalfY), ShadowMapSize);
 	if (S.bNight)
 	{
 		// No moon shadows; the fires throw them (their light and the torch light the rest).
@@ -262,7 +264,28 @@ TArray<uint8> ALakeWorld::PaintShadows(int32 StageIndex) const
 		Painter.PaintSun(ShadowCasters, Terrain.bRuins ? 34.f : S.Elevation, Terrain.bRuins ? 128.f : SunYawFor(StageIndex));
 	}
 	Painter.Blur((Terrain.bCastle || Terrain.bRuins) ? 2 : 1);
-	return Painter.GetPixels();
+	if (!Terrain.bCastle || !YardShadowCasters.Num())
+	{
+		return Painter.GetPixels();
+	}
+	// The closed yard lies two storeys lower: its ground gets a picture of its own, set into the big one.
+	using namespace CastleLayout;
+	constexpr int32 YardSize = 768;
+	FShadowPainter Yard(FVector2D(YardX0, -YardHalfY), FVector2D(YardX1, YardHalfY), YardSize);
+	Yard.PaintSun(YardShadowCasters, S.Elevation, SunYawFor(StageIndex));
+	Yard.Blur(2);
+	TArray<uint8> Pixels = Painter.GetPixels();
+	const float PxPerM = ShadowMapSize / (2.f * HalfX);
+	auto PixelX = [&](float X) { return FMath::Clamp(FMath::RoundToInt((X - (MidX - HalfX)) * PxPerM), 0, ShadowMapSize); };
+	auto PixelY = [&](float Y) { return FMath::Clamp(FMath::RoundToInt((Y + HalfY) * PxPerM), 0, ShadowMapSize); };
+	for (int32 PY = PixelY(-YardHalfY); PY < PixelY(YardHalfY); ++PY)
+	{
+		for (int32 PX = PixelX(YardX0); PX < PixelX(YardX1); ++PX)
+		{
+			Pixels[PY * ShadowMapSize + PX] = Yard.At(FVector2D((PX + 0.5f) / PxPerM + MidX - HalfX, (PY + 0.5f) / PxPerM - HalfY));
+		}
+	}
+	return Pixels;
 }
 
 UTexture2D* ALakeWorld::GetShadowTexture(int32 StageIndex)
@@ -386,7 +409,7 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 		const float SHX = Terrain.bRuins ? RuinsLayout::ShadowHalfM : Terrain.bCastle ? CastleLayout::ShadowHalfM : Terrain.HalfX;
 		const float SHY = Terrain.bRuins ? RuinsLayout::ShadowHalfM : Terrain.bCastle ? CastleLayout::ShadowHalfM : Terrain.HalfY;
 		UKismetMaterialLibrary::SetVectorParameterValue(this, MPC, TEXT("ShadowRect"),
-			FLinearColor(O.X - SHX * M, O.Y - SHY * M, 1.f / (2.f * SHX * M), 1.f / (2.f * SHY * M)));
+			FLinearColor(O.X + (Terrain.bCastle ? CastleLayout::ShadowCenterX * M : 0.f) - SHX * M, O.Y - SHY * M, 1.f / (2.f * SHX * M), 1.f / (2.f * SHY * M)));
 		UKismetMaterialLibrary::SetScalarParameterValue(this, MPC, TEXT("Unlit"), DayRules::UnlitBrightness(S));
 		UKismetMaterialLibrary::SetScalarParameterValue(this, MPC, TEXT("Night"), S.bNight ? 1.f : 0.f);
 		if (!S.bNight)
@@ -444,6 +467,29 @@ float ALakeWorld::GetGroundZ(const FVector2D& WorldXY) const
 {
 	const FVector2D Local = (WorldXY - FVector2D(GetActorLocation())) / M;
 	return GetActorLocation().Z + Terrain.Height(Local.X, Local.Y) * M;
+}
+
+float ALakeWorld::GetFloorZ(const FVector& World) const
+{
+	if (!Terrain.bCastle)
+	{
+		return GetGroundZ(FVector2D(World));
+	}
+	const FVector P = ToMetres(World);
+	return GetActorLocation().Z + CastleLayout::FloorBelow(P.X, P.Y, P.Z) * M;
+}
+
+FVector2D ALakeWorld::CastleWalkPoint(const FVector& FromFeet, const FVector& ToFeet, float* OutLengthCm) const
+{
+	const FVector From = ToMetres(FromFeet), Goal = ToMetres(ToFeet);
+	const CastleNav::EZone Zone = CastleNav::ZoneAt(Goal);
+	const FVector To(CastleNav::ClampToZone(Zone, FVector2D(Goal)), CastleNav::FloorOf(Zone));
+	const FVector Next = CastleNav::NextWalkPoint(From, To, bCastleGateBroken, OutLengthCm);
+	if (OutLengthCm)
+	{
+		*OutLengthCm *= M;
+	}
+	return FVector2D(GetActorLocation()) + FVector2D(Next) * M;
 }
 
 bool ALakeWorld::IsOverWater(const FVector2D& WorldXY) const
@@ -655,6 +701,8 @@ void ALakeWorld::Build()
 	const double Start = FPlatformTime::Seconds();
 	ClearGenerated();
 	ShadowCasters.Reset();
+	YardShadowCasters.Reset();
+	ShadeMaterials.Reset();
 	ShadowTextures.Reset();
 	LoadAssets();
 	if (Terrain.bRuins)
@@ -993,6 +1041,10 @@ UInstancedStaticMeshComponent* ALakeWorld::GetBatch(UStaticMesh* Mesh, UMaterial
 		Comp->SetMaterial(0, Material);
 	}
 	Comp->SetMobility(EComponentMobility::Static);
+	if (Material && Material->GetName().EndsWith(ShadeSuffix))
+	{
+		Comp->SetLightingChannels(false, true, false); // indoors: the sun shines on channel 0 only (Shade)
+	}
 	if (bCollide)
 	{
 		Comp->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);

@@ -20,6 +20,8 @@ namespace GunnerRules
 	constexpr float StandWithin = 150.f;
 	constexpr float RunBeyond = 700.f;
 	constexpr float CatchUp = 4500.f;
+	/** The same in the castle, where the way goes round by stairs (cm). */
+	constexpr float CastleCatchUp = 15000.f;
 
 	/** Machine gun ("kulkosvaidis"): fast bullets with a little spread. */
 	constexpr float FireInterval = 0.09f;

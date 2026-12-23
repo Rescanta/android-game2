@@ -157,6 +157,8 @@ namespace CastleSurvivalRules
 	inline FVector2D GiantGateSpotXY() { return FVector2D(-44.6f, 0.f); }
 	/** Where the giants of the later days appear: outside, beside the gateway, hidden from the hall by its back wall. */
 	inline FVector2D GiantBrokenGateSpotXY() { return FVector2D(-45.6f, 4.7f); }
+	/** ... or, with the player out on the roof terrace, in the cellar under the keep, to come up the stairs. */
+	inline FVector2D GiantCellarSpotXY() { return FVector2D(-36.f, 0.f); }
 	/** The next point (metres, castle frame) a giant at Pos walks to on his way to Goal: from outside through the
 	 *  middle of the gateway, then through the Great Hall and out of one of its side portals (the balcony's corbels hang
 	 *  too low for him over the middle one). In the courtyard, or with Goal in the hall too: straight to Goal. */
@@ -281,24 +283,26 @@ namespace CastleSurvivalRules
 		/** Throw: outward and a little up (cm/s). */
 		constexpr float ThrowSpeedCmS = 800.f;
 		constexpr float ThrowUpCmS = 250.f;
-		/** A thrown victim is dead once this far below the courtyard, or this long after the throw. */
-		constexpr float DeadBelowGroundM = 4.f;
-		constexpr float DeadAfterSeconds = 2.2f;
+		/** A thrown victim falls all the way down to the valley (~60 m) and is dead when its feet are this close to the
+		 *  ground (or the lake) down there, or this long after the throw whatever happens. */
+		constexpr float LandedM = 1.2f;
+		constexpr float DeadAfterSeconds = 7.f;
 
 		inline bool CanGrab(bool bCastleFlyer, bool bBigWings, float MaxHealth, float Health)
 		{
 			return bCastleFlyer && bBigWings && MaxHealth >= MinMaxHealth && Health > 0.f && Health >= MinHealthFraction * MaxHealth;
 		}
 		inline bool LetsGo(float MaxHealth, float Health) { return Health < LetGoHealthFraction * MaxHealth; }
-		/** Which way it carries the victim: out over the nearest of the North, East and West edges (never over the
-		 *  tall keep in the South). Unit vector. */
+		/** Which way it carries the victim: out over the nearest of the North, East and West edges (never over the tall
+		 *  keep, nor the ward's South edge: the road up to the main gate is not far below that one). Unit vector. */
 		ANDROIDGAME2_API FVector2D ThrowDir(const FVector2D& PosM);
-		/** One carry step: climbs to CarryZ, drifting outward slowly until above the ramparts, then fast. */
+		/** One carry step: climbs to CarryZ, drifting outward slowly until above the ramparts, then fast (straight up
+		 *  out of the closed yard). */
 		ANDROIDGAME2_API FVector Step(const FVector& PosM, const FVector2D& Dir, float DeltaSeconds);
 		/** Far enough outside the castle (and high enough) to let go. */
 		ANDROIDGAME2_API bool ReadyToThrow(const FVector& PosM);
-		/** A thrown victim has fallen off for good. */
-		inline bool FellOff(float ZM, float SecondsSinceThrow) { return ZM < CastleLayout::GroundZ - DeadBelowGroundM || SecondsSinceThrow >= DeadAfterSeconds; }
+		/** A thrown victim has hit the ground (FeetAboveGroundM: over the valley there, or its lake). */
+		inline bool FellOff(float FeetAboveGroundM, float SecondsSinceThrow) { return FeetAboveGroundM < LandedM || SecondsSinceThrow >= DeadAfterSeconds; }
 	}
 
 	/** Castle saves kept (newest first; SAVE on the DAY N SURVIVED screen, LOAD restarts that day). */

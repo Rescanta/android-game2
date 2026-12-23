@@ -19,6 +19,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Player/ShotEffects.h"
 #include "Player/WeaponModels.h"
+#include "World/CastleNav.h"
 #include "World/LakeWorld.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogAllyFighter, Log, All);
@@ -322,14 +323,7 @@ void AAllyFighter::UpdateSense(float DeltaSeconds)
 	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Goal)
 	{
 		const FVector2D Origin(Lake->GetActorLocation());
-		if (Lake->IsCastle())
-		{
-			// Keep inside the castle battlements so he never runs endlessly into the cliff parapet chasing far flyers.
-			const FVector2D LocalM = (FVector2D(Goal->GetActorLocation()) - Origin) / 100.f;
-			const FVector2D Clamped(FMath::Clamp(LocalM.X, -25.f, 30.5f), FMath::Clamp(LocalM.Y, -26.f, 26.f));
-			Waypoint = Origin + Clamped * 100.f;
-		}
-		else
+		if (!Lake->IsCastle()) // (the castle: RouteInCastle, every frame)
 		{
 			const FVector2D Me = (FVector2D(GetActorLocation()) - Origin) / 100.f;
 			const FVector2D To = (FVector2D(Goal->GetActorLocation()) - Origin) / 100.f;
@@ -340,6 +334,28 @@ void AAllyFighter::UpdateSense(float DeltaSeconds)
 	{
 		Waypoint = FVector2D(Goal->GetActorLocation());
 	}
+}
+
+float AAllyFighter::RouteInCastle(const ALakeWorld& Castle, const APawn* Player, const AEnemyBase* Foe)
+{
+	auto Feet = [](const AActor* A) { return A->GetActorLocation() - FVector(0, 0, A->GetSimpleCollisionHalfHeight()); };
+	const FVector Me = Feet(this);
+	float ToPlayer = 0.f;
+	const FVector2D Follow = Player ? Castle.CastleWalkPoint(Me, Feet(Player), &ToPlayer) : FVector2D(Me);
+	const CastleNav::EZone Here = CastleNav::ZoneAt(Castle.ToMetres(Me));
+	const bool bSameStorey = !Player || CastleNav::StoreyOf(Here) == CastleNav::StoreyOf(CastleNav::ZoneAt(Castle.ToMetres(Feet(Player))));
+	if (!Foe || !bSameStorey || ToPlayer > FighterRules::LeashCm)
+	{
+		Waypoint = Follow;
+		return ToPlayer;
+	}
+	const FVector FoeM = Castle.ToMetres(Foe->GetActorLocation());
+	const CastleNav::EZone FoeZone = CastleNav::FlyZoneAt(FoeM);
+	const bool bInTheSky = Foe->GetKind() == EEnemyKind::Flyer && (FoeZone == CastleNav::EZone::SkyN || FoeZone == CastleNav::EZone::SkyS);
+	// Something in the air: he keeps to the part of the castle he is in, as near under it as he gets. On its feet (or in
+	// the rooms): he goes there.
+	Waypoint = bInTheSky ? FVector2D(Castle.GetActorLocation()) + CastleNav::ClampToZone(Here, FVector2D(FoeM)) * 100.f : Castle.CastleWalkPoint(Me, Feet(Foe));
+	return ToPlayer;
 }
 
 void AAllyFighter::Tick(float DeltaSeconds)
@@ -360,6 +376,11 @@ void AAllyFighter::Tick(float DeltaSeconds)
 	In.bAlive = !IsDead();
 	In.DistanceToPlayer = Player && !bShowcase ? FVector::Dist2D(Player->GetActorLocation(), GetActorLocation()) : 0.f;
 	In.bHasEnemy = Target != nullptr;
+	if (const ALakeWorld* Castle = bShowcase || IsDead() ? nullptr : ALakeWorld::Find(GetWorld()); Castle && Castle->IsCastle())
+	{
+		// The way to the player, up and down stairs, counts; an enemy he can't see doesn't keep him on another storey.
+		In.DistanceToPlayer = RouteInCastle(*Castle, Player, Target);
+	}
 	const float RawEnemyDist = Target ? FVector::Dist(Target->GetActorLocation(), GetActorLocation()) - Target->GetCapsuleComponent()->GetScaledCapsuleRadius() : 0.f;
 	// In Castle Defence, let the shotgun ally open fire on approaching airborne flyers up to 50 m out!
 	In.DistanceToEnemy = (bCastleAlly && RawEnemyDist > FighterRules::AxeRange && RawEnemyDist <= 5000.f)

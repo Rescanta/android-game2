@@ -55,6 +55,7 @@ private:
 	void Fire();
 	void LandMelee();
 	void CatchUp(const FVector2D& Spot);
+	float SpotFloorZ = 0.f; // castle: the floor at his spot (three storeys)
 	void Animate(float DeltaSeconds);
 	FVector MuzzleLocation() const;
 

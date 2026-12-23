@@ -100,6 +100,62 @@ namespace CastleBuildLocal
 		PMC->RegisterComponent();
 		return PMC;
 	}
+
+	/** A whole solid flight of steps as one mesh: risers and sides in Stone, treads in Tread. */
+	UProceduralMeshComponent* AddFlight(AActor* Owner, USceneComponent* Root, const FVector& OriginCm, const CastleLayout::FStairFlight& S,
+		UMaterialInterface* Stone, UMaterialInterface* Tread)
+	{
+		struct FSection
+		{
+			TArray<FVector> V, N;
+			TArray<int32> T;
+			void Quad(const FVector& A, const FVector& B, const FVector& C, const FVector& D, const FVector& Normal) // A-B-C-D round the edge
+			{
+				const int32 i = V.Num();
+				V.Append({ A, B, C, D });
+				N.Append({ Normal, Normal, Normal, Normal });
+				// Unreal's front face: clockwise seen from outside.
+				if ((FVector::CrossProduct(B - A, C - A) | Normal) > 0.f)
+				{
+					T.Append({ i, i + 2, i + 1, i, i + 3, i + 2 });
+				}
+				else
+				{
+					T.Append({ i, i + 1, i + 2, i, i + 2, i + 3 });
+				}
+			}
+		};
+		FSection Body, Top;
+		const FVector2D Dir = (S.EndXY - S.StartXY).GetSafeNormal();
+		const FVector2D Side(-Dir.Y, Dir.X);
+		const float Run = S.TreadDepth(), Rise = S.RiserHeight(), Base = S.StartZ - 0.1f;
+		auto At = [&](float Along, float Across, float Z) { return OriginCm + FVector(S.StartXY + Dir * Along + Side * Across, Z) * CM; };
+		const float W = S.Width * 0.5f;
+		for (int32 i = 0; i < S.Steps; ++i)
+		{
+			const float X0 = i * Run, X1 = X0 + Run, Z0 = S.StartZ + i * Rise, Z1 = Z0 + Rise;
+			Body.Quad(At(X0, -W, i ? Z0 : Base), At(X0, W, i ? Z0 : Base), At(X0, W, Z1), At(X0, -W, Z1), FVector(-Dir, 0.f));
+			Top.Quad(At(X0, -W, Z1), At(X0, W, Z1), At(X1, W, Z1), At(X1, -W, Z1), FVector::UpVector);
+			for (const float LR : { -1.f, 1.f })
+			{
+				Body.Quad(At(X0, LR * W, Base), At(X1, LR * W, Base), At(X1, LR * W, Z1), At(X0, LR * W, Z1), FVector(Side * LR, 0.f));
+			}
+		}
+		Body.Quad(At(S.Steps * Run, -W, Base), At(S.Steps * Run, W, Base), At(S.Steps * Run, W, S.EndZ), At(S.Steps * Run, -W, S.EndZ), FVector(Dir, 0.f));
+		UProceduralMeshComponent* PMC = NewObject<UProceduralMeshComponent>(Owner, NAME_None, RF_Transient);
+		PMC->SetupAttachment(Root);
+		PMC->bUseAsyncCooking = false;
+		PMC->SetMobility(EComponentMobility::Static);
+		PMC->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+		const bool bIndoors = FMath::Abs(S.StartXY.Y) > 25.f;
+		PMC->SetLightingChannels(!bIndoors, bIndoors, false); // see ALakeWorld::Shade
+		PMC->CreateMeshSection(0, Body.V, Body.T, Body.N, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), true);
+		PMC->CreateMeshSection(1, Top.V, Top.T, Top.N, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), true);
+		PMC->SetMaterial(0, Stone);
+		PMC->SetMaterial(1, Tread);
+		PMC->RegisterComponent();
+		return PMC;
+	}
 }
 
 void ALakeWorld::BuildCastle()
@@ -131,6 +187,9 @@ void ALakeWorld::BuildCastle()
 
 	BuildCastleOutsideTerrain();
 	BuildCastleValleyWater();
+	BuildCastleLowerWalls();
+	BuildCastleYard();
+	BuildCastleLowerRooms();
 	BuildCastleCourtyard();
 	BuildCastleNorthTerrace();
 	BuildCastleCurtainWalls();
@@ -163,7 +222,10 @@ void ALakeWorld::BuildCastleOutsideTerrain()
 		for (int32 I = 0; I <= NX; ++I)
 		{
 			const float GX = X(I), GY = Y(J);
-			Heights[J * VX + I] = Terrain.Height(GX, GY);
+			// Under the castle the ground lies just below the yard storey's floor.
+			const bool bUnderCastle = GX > CastleLayout::WardSouthX - 1.2f && GX < CastleLayout::WallNorthX + 0.6f
+				&& GY > CastleLayout::WallWestY - 1.2f && GY < CastleLayout::WallEastY + 1.2f;
+			Heights[J * VX + I] = bUnderCastle ? CastleLayout::LowZ - 0.9f : Terrain.Height(GX, GY);
 			const FLinearColor W = Terrain.SurfaceWeights(GX, GY);
 			Colors[J * VX + I] = FColor(uint8(W.R * 255.f), uint8(W.G * 255.f), uint8(W.B * 255.f), 255);
 		}
@@ -187,12 +249,7 @@ void ALakeWorld::BuildCastleOutsideTerrain()
 				for (int32 I = CI; I <= I1; ++I)
 				{
 					const float GX = X(I), GY = Y(J);
-					// Push terrain vertices strictly inside the stone castle foundation 0.35 m down so they never z-fight
-					// through the courtyard cobblestones.
-					const bool bUnderCastle = GX > CastleLayout::KeepBackX + 1.f && GX < CastleLayout::WallNorthX + 0.5f
-						&& GY > CastleLayout::WallWestY + 0.5f && GY < CastleLayout::WallEastY - 0.5f;
-					const float Z = bUnderCastle ? CastleLayout::GroundZ - 0.45f : H(I, J);
-					Verts.Add(FVector(GX * CM, GY * CM, Z * CM));
+					Verts.Add(FVector(GX * CM, GY * CM, H(I, J) * CM));
 					const FVector Nrm(-(H(I + 1, J) - H(I - 1, J)) / (2.f * Sp), -(H(I, J + 1) - H(I, J - 1)) / (2.f * Sp), 1.f);
 					Normals.Add(Nrm.GetSafeNormal());
 					UVs.Add(FVector2D(GX / 3.f, GY / 3.f));
@@ -288,16 +345,7 @@ void ALakeWorld::BuildCastleCourtyard()
 		AddBox(Mat, C, FVector(X1 - X0, Y1 - Y0, Z1 - Z0) * CM, YawQ(YawDeg));
 	};
 
-	// Monumental dark-stone crag foundation anchoring the entire castle deep into the cliffside.
-	BoxM(MatCastleStoneDark, CastleLayout::KeepBackX - 1.5f, CastleLayout::WallNorthX + 1.5f,
-		CastleLayout::WallWestY - 1.5f, CastleLayout::WallEastY + 1.5f, -18.5f, GZ - 0.15f);
-	// Stepped outer weathered plinth belt framing the lower cliff rim.
-	BoxM(MatCastleStoneDark, CastleLayout::KeepBackX - 2.6f, CastleLayout::WallNorthX + 2.6f,
-		CastleLayout::WallWestY - 2.6f, CastleLayout::WallEastY + 2.6f, -18.5f, -3.5f);
-
-	// Main sunlit courtyard flagstone deck (receives crisp high-resolution drawn shadows from towers, walls, keep & trees!).
-	BoxM(MatCastleFloor, CastleLayout::KeepFrontX - 1.0f, CastleLayout::TerraceInnerX + 1.5f,
-		CastleLayout::WallWestY + 0.5f, CastleLayout::WallEastY - 0.5f, GZ - 0.35f, GZ);
+	// (The courtyard's floor is the ceiling of the storey under it: BuildCastleLowerWalls.)
 
 	// Pale carved ivory architectural paving borders along the Royal Cross-Avenues (subtle 2 cm flush inlay).
 	for (const float SideY : { -4.4f, 4.4f })
@@ -590,8 +638,8 @@ void ALakeWorld::BuildCastleNorthTerrace()
 	// Monumental exterior North cliff-face buttresses and machicolation corbels anchoring the Sky-Terrace over the crag!
 	for (float BY = -HY + 1.f; BY <= HY - 0.9f; BY += 5.5f)
 	{
-		BoxM(MatCastleStoneDark, X1 + 0.2f, X1 + 2.4f, BY - 0.85f, BY + 0.85f, -18.f, -2.5f);
-		BoxM(MatCastleStone, X1 + 0.2f, X1 + 1.65f, BY - 0.72f, BY + 0.72f, -2.5f, TZ - 0.25f);
+		BoxM(MatCastleStoneDark, X1 + 0.2f, X1 + 2.4f, BY - 0.85f, BY + 0.85f, CastleLayout::FoundationZ, CastleLayout::LowZ + 1.8f);
+		BoxM(MatCastleStone, X1 + 0.2f, X1 + 1.65f, BY - 0.72f, BY + 0.72f, CastleLayout::LowZ + 1.2f, TZ - 0.25f);
 		BoxM(MatCastleStoneTrim, X1 + 0.2f, X1 + 1.82f, BY - 0.80f, BY + 0.80f, -2.75f, -2.40f);
 	}
 	// Royal crimson & blue banners hung from the outer cliff wall facing the valley (visible from the towers!).
@@ -634,9 +682,10 @@ void ALakeWorld::BuildCastleCurtainWalls()
 		auto YMin = [](float A, float B) { return FMath::Min(A, B); };
 		auto YMax = [](float A, float B) { return FMath::Max(A, B); };
 
-		// Solid outer curtain wall (honeyed limestone on dark battered crag plinth).
-		BoxM(MatCastleStoneDark, -26.5f, 29.0f, YMin(InWallY, OutY + Sign * 0.6f), YMax(InWallY, OutY + Sign * 0.6f), -18.f, GZ + 1.1f);
-		BoxM(MatCastleStone, -26.5f, 29.0f, YMin(InWallY, OutY), YMax(InWallY, OutY), GZ + 1.1f, RZ - 0.12f);
+		// Solid outer curtain wall (honeyed limestone; it goes on down past the lower storeys, BuildCastleLowerWalls), with
+		// a dark skirting along the cloister inside.
+		BoxM(MatCastleStoneDark, -26.5f, 25.0f, YMin(InWallY - Sign * 0.07f, InWallY + Sign * 0.1f), YMax(InWallY - Sign * 0.07f, InWallY + Sign * 0.1f), GZ, GZ + 1.1f);
+		BoxM(MatCastleStone, -26.5f, 33.4f, YMin(InWallY, OutY), YMax(InWallY, OutY), GZ - 0.35f, RZ - 0.12f);
 		// Carved pale-ivory string-course & overhanging machicolation cornice beneath the parapet.
 		BoxM(MatCastleStoneTrim, -26.5f, 29.0f, YMin(OutY - Sign * 0.1f, OutY + Sign * 0.45f), YMax(OutY - Sign * 0.1f, OutY + Sign * 0.45f), RZ - 0.45f, RZ);
 
@@ -684,8 +733,8 @@ void ALakeWorld::BuildCastleCurtainWalls()
 			{
 				continue;
 			}
-			BoxM(MatCastleStoneDark, BX - 0.75f, BX + 0.75f, YMin(OutY, OutY + Sign * 1.9f), YMax(OutY, OutY + Sign * 1.9f), -16.f, GZ + 0.8f);
-			BoxM(MatCastleStone, BX - 0.62f, BX + 0.62f, YMin(OutY, OutY + Sign * 1.25f), YMax(OutY, OutY + Sign * 1.25f), GZ + 0.8f, RZ - 0.45f);
+			BoxM(MatCastleStoneDark, BX - 0.75f, BX + 0.75f, YMin(OutY, OutY + Sign * 1.9f), YMax(OutY, OutY + Sign * 1.9f), CastleLayout::FoundationZ, CastleLayout::LowZ + 1.8f);
+			BoxM(MatCastleStone, BX - 0.62f, BX + 0.62f, YMin(OutY, OutY + Sign * 1.25f), YMax(OutY, OutY + Sign * 1.25f), CastleLayout::LowZ + 1.2f, RZ - 0.45f);
 		}
 
 		// Ground-level Arcaded Cloister Galleries: octagonal stone columns + real pointed Gothic arches!
@@ -722,8 +771,8 @@ void ALakeWorld::BuildCastleCurtainWalls()
 			const FVector2D TC(0.f, WallY + Sign * 2.6f);
 			const FVector TCenter = O + FVector(TC.X, TC.Y, 0.f) * CM;
 			const float TR = 3.2f;
-			Generated.Add(AddPrism(this, Root, TCenter, (TR + 0.35f) * CM, -18.f * CM, (GZ + 1.2f) * CM, 8, MatCastleStoneDark, true, UE_PI / 8.f));
-			Generated.Add(AddPrism(this, Root, TCenter, TR * CM, (GZ + 1.2f) * CM, (RZ + 4.8f) * CM, 8, MatCastleStone, true, UE_PI / 8.f));
+			Generated.Add(AddPrism(this, Root, TCenter, (TR + 0.35f) * CM, CastleLayout::FoundationZ * CM, (CastleLayout::LowZ + 1.8f) * CM, 8, MatCastleStoneDark, true, UE_PI / 8.f));
+			Generated.Add(AddPrism(this, Root, TCenter, TR * CM, (CastleLayout::LowZ + 1.7f) * CM, (RZ + 4.8f) * CM, 8, MatCastleStone, true, UE_PI / 8.f));
 			Generated.Add(AddPrism(this, Root, TCenter, (TR + 0.35f) * CM, (RZ + 4.4f) * CM, (RZ + 4.95f) * CM, 8, MatCastleStoneTrim, false, UE_PI / 8.f));
 			if (CastleRoofConeMesh)
 			{
@@ -764,9 +813,10 @@ void ALakeWorld::BuildCastleTowers()
 		const float Rot12 = UE_PI / 12.f;
 
 		// Monumental battered dark-stone base drum anchored into the cliffside.
-		Generated.Add(AddPrism(this, Root, C, (R + 0.65f) * CM, -18.5f * CM, (GZ + 1.6f) * CM, 12, MatCastleStoneDark, true, Rot12));
-		// Main honeyed limestone shaft rising to the rampart deck (RZ = 5.9 m).
-		Generated.Add(AddPrism(this, Root, C, R * CM, (GZ + 1.5f) * CM, (RZ - 0.15f) * CM, 12, MatCastleStone, true, Rot12));
+		Generated.Add(AddPrism(this, Root, C, (R + 0.65f) * CM, CastleLayout::FoundationZ * CM, (CastleLayout::LowZ + 2.f) * CM, 12, MatCastleStoneDark, true, Rot12));
+		// Main honeyed limestone shaft rising past the lower storeys to the rampart deck (RZ = 5.9 m).
+		Generated.Add(AddPrism(this, Root, C, R * CM, (CastleLayout::LowZ + 1.9f) * CM, (RZ - 0.15f) * CM, 12, MatCastleStone, true, Rot12));
+		Generated.Add(AddPrism(this, Root, C, (R + 0.3f) * CM, (GZ - 0.4f) * CM, (GZ + 0.1f) * CM, 12, MatCastleStoneTrim, false, Rot12));
 		// Pale ivory string-course ring + widened rampart-level circular deck.
 		Generated.Add(AddPrism(this, Root, C, (R + 0.45f) * CM, (RZ - 0.35f) * CM, RZ * CM, 12, MatCastleStoneTrim, true, Rot12));
 
@@ -897,21 +947,23 @@ void ALakeWorld::BuildCastleKeep()
 	{
 		const float Y0 = Sign < 0.f ? (CastleLayout::WallWestY + 1.f) : HY;
 		const float Y1 = Sign < 0.f ? -HY : (CastleLayout::WallEastY - 1.f);
-		BoxM(MatCastleStoneDark, -32.2f, -27.8f, Y0, Y1, -18.f, GZ + 1.1f);
+		BoxM(MatCastleStoneDark, -32.0f, -27.8f, Y0, Y1, GZ - 0.35f, GZ + 1.1f);
 		BoxM(MatCastleStone, -31.8f, -28.0f, Y0, Y1, GZ + 1.1f, RZ - 0.25f);
 		BoxM(MatCastleCobble, -32.0f, -26.5f, Y0, Y1, RZ - 0.32f, RZ);
-		// Outer South battlement parapet + merlons.
-		BoxM(MatCastleStone, -32.1f, -31.2f, Y0, Y1, RZ, RZ + 1.0f);
+		// Outer South battlement parapet + merlons, open where the stairs come up from the ward's roof terrace.
+		constexpr float GapA0 = 18.6f, GapA1 = 22.4f;
+		BoxM(MatCastleStone, -32.1f, -31.2f, Y0, Sign < 0.f ? -GapA1 : GapA0, RZ, RZ + 1.0f);
+		BoxM(MatCastleStone, -32.1f, -31.2f, Sign < 0.f ? -GapA0 : GapA1, Y1, RZ, RZ + 1.0f);
 		for (float MY = Y0 + 1.5f; MY <= Y1 - 1.4f; MY += 2.7f)
 		{
-			if (CastleCrenelMesh)
+			if (CastleCrenelMesh && (FMath::Abs(MY) < GapA0 - 0.6f || FMath::Abs(MY) > GapA1 + 0.6f))
 			{
 				AddMeshInstance(CastleCrenelMesh, MatCastleStoneTrim, FTransform(FQuat::Identity, O + FVector(-31.65f, MY, RZ + 1.0f) * CM, FVector(1.0f, 1.15f, 0.9f)), true);
 			}
 		}
-		// Courtyard-side low rail (stops cleanly at the inner rampart junction Y = ±24.6 so the corner stays wide open!).
-		const float RailY0 = Sign < 0.f ? -24.6f : (HY + 0.3f);
-		const float RailY1 = Sign < 0.f ? (-HY - 0.3f) : 24.6f;
+		// Courtyard-side low rail (stops where the corner deck begins, so the way round the tower stays wide open!).
+		const float RailY0 = Sign < 0.f ? -21.9f : (HY + 0.3f);
+		const float RailY1 = Sign < 0.f ? (-HY - 0.3f) : 21.9f;
 		BoxM(MatCastleStoneTrim, -27.0f, -26.5f, RailY0, RailY1, RZ, RZ + 0.72f);
 		// Spacious inner corner deck wrapping smoothly around the SW / SE corner tower drum!
 		const float CY0 = Sign < 0.f ? -26.5f : 22.0f;
@@ -1192,6 +1244,36 @@ void ALakeWorld::BuildCastleKeep()
 		}
 	}
 
+	// The Keep's back, over the ward's roof terrace: a carved portal round the gate, banners beside it, three rows of
+	// lancet windows in the Donjon and buttresses at its corners.
+	for (const float Sign : { -1.f, 1.f })
+	{
+		BoxM(MatCastleStoneTrim, BX - 0.45f, BX + 0.2f, Sign * 4.1f - 0.55f, Sign * 4.1f + 0.55f, GZ, GZ + 4.7f);
+		BoxM(MatCastleStoneTrim, BX - 0.55f, BX + 0.2f, Sign * 4.1f - 0.7f, Sign * 4.1f + 0.7f, GZ, GZ + 0.5f);
+		BoxM(MatCastleStone, BX - 0.9f, BX + 0.2f, Sign * 15.f - 0.8f, Sign * 15.f + 0.8f, GZ, RZ - 0.6f);
+		BoxM(MatCastleStone, DX0 - 0.7f, DX0 + 0.2f, Sign * 10.6f - 0.8f, Sign * 10.6f + 0.8f, RZ - 0.6f, DonjonTop - 1.8f);
+		BoxM(MatCastleStoneTrim, DX0 - 0.85f, DX0 + 0.2f, Sign * 10.6f - 0.9f, Sign * 10.6f + 0.9f, DonjonTop - 1.8f, DonjonTop - 1.4f);
+		if (CastleBannerMesh && MatCastleBannerRed && MatCastleBannerBlue)
+		{
+			AddMeshInstance(CastleBannerMesh, Sign > 0.f ? MatCastleBannerRed : MatCastleBannerBlue, FTransform(YawQ(180.f), O + FVector(BX - 0.15f, Sign * 8.8f, RZ - 0.7f) * CM, FVector(1.f, 1.9f, 4.2f)), false);
+		}
+	}
+	BoxM(MatCastleStoneTrim, BX - 0.6f, BX + 0.2f, -4.8f, 4.8f, GZ + 4.45f, GZ + 4.85f);
+	BoxM(MatCastleStoneTrim, DX0 - 0.3f, BX + 0.2f, -HY - 0.5f, HY + 0.5f, RZ - 0.45f, RZ + 0.05f);
+	for (const float RowZ : { RZ + 1.1f, RZ + 5.6f, RZ + 9.8f })
+	{
+		const float WH = RowZ > RZ + 9.f ? 1.9f : 2.7f;
+		for (const float WY : { -6.4f, 0.f, 6.4f })
+		{
+			BoxM(MatCastleGlass, DX0 - 0.12f, DX0 + 0.1f, WY - 0.85f, WY + 0.85f, RowZ, RowZ + WH);
+			BoxM(MatCastleStoneTrim, DX0 - 0.3f, DX0 + 0.1f, WY - 1.15f, WY + 1.15f, RowZ - 0.3f, RowZ);
+			if (CastleArchMesh)
+			{
+				AddMeshInstance(CastleArchMesh, MatCastleStoneTrim, FTransform(FQuat::Identity, O + FVector(DX0 - 0.1f, WY, RowZ + WH - 0.5f) * CM, FVector(0.42f, 2.3f, 0.95f)), false);
+			}
+		}
+	}
+
 	// Two Monumental Crimson Royal Banners billowing proudly down the Keep facade!
 	if (CastleBannerMesh && MatCastleBannerRed)
 	{
@@ -1227,6 +1309,27 @@ void ALakeWorld::BuildCastleStairs()
 		const FQuat Rot = YawQ(Yaw);
 		const float StepRun = Run / S.Steps;
 		const float StepRise = (S.EndZ - S.StartZ) / S.Steps;
+
+		if (S.bLower)
+		{
+			// One of the lower storeys' flights: solid steps (one mesh), a sloping cheek on the open side (the others stand against
+			// the outer wall; the one up to the rampart is open on both).
+			const bool bIndoors = FMath::Abs(S.StartXY.Y) > 25.f;
+			UMaterialInterface* const Stone = bIndoors ? Shade(MatCastleStone) : MatCastleStone.Get();
+			UMaterialInterface* const Trim = bIndoors ? Shade(MatCastleStoneTrim) : MatCastleStoneTrim.Get();
+			Generated.Add(AddFlight(this, Root, O, S, Stone, Trim));
+			const FVector Along(Delta.X, Delta.Y, S.EndZ - S.StartZ);
+			const FQuat Slope = FRotationMatrix::MakeFromXZ(Along, FVector::UpVector).ToQuat();
+			for (const float LR : { -1.f, 1.f })
+			{
+				const FVector2D P = (S.StartXY + S.EndXY) * 0.5f + Side * (LR * (S.Width * 0.5f + 0.13f));
+				if (!bIndoors || FMath::Abs(P.Y) < FMath::Abs(S.StartXY.Y))
+				{
+					AddBox(Trim, O + FVector(P.X, P.Y, (S.StartZ + S.EndZ) * 0.5f + 0.35f) * CM, FVector(Along.Size(), 0.26f, 1.25f) * CM, Slope);
+				}
+			}
+			continue;
+		}
 
 		for (int32 i = 0; i < S.Steps; ++i)
 		{
@@ -1302,16 +1405,24 @@ void ALakeWorld::BuildCastleOutsideScenery()
 		TArray<TArray<FTransform>> PeakT;
 		PeakT.SetNum(MountainMeshes.Num());
 		constexpr int32 NumPeaks = 44;
+		constexpr float Deeper = 28.f; // they stand on the deep valley's floor
+		const FVector2D Middle((CastleLayout::WallNorthX + CastleLayout::WardSouthX) * 0.5f, 0.f);
+		auto Outline = [](float Theta) // from the castle's middle to its outer wall in that direction
+		{
+			return FMath::Min((CastleLayout::WallNorthX - CastleLayout::WardSouthX) * 0.5f / FMath::Max(FMath::Abs(FMath::Cos(Theta)), 0.01f),
+				CastleLayout::OuterOutY / FMath::Max(FMath::Abs(FMath::Sin(Theta)), 0.01f));
+		};
 		for (int32 i = 0; i < NumPeaks; ++i)
 		{
 			const float Theta = -UE_PI + UE_TWO_PI * (float(i) + Rng.FRandRange(-0.22f, 0.22f)) / NumPeaks;
 			const float AbsNorth = FMath::Abs(Theta); // 0 = dead North (+X)
 			const bool bNorthPass = AbsNorth < 0.38f;
-			const float Dist = Rng.FRandRange(bNorthPass ? 265.f : 230.f, bNorthPass ? 315.f : 285.f);
-			const FVector2D P(FMath::Cos(Theta) * Dist, FMath::Sin(Theta) * Dist);
-			const float BaseZ = -26.f;
-			const float Width = Rng.FRandRange(105.f, 165.f);
-			const float Height = bNorthPass ? Rng.FRandRange(46.f, 68.f) : Rng.FRandRange(64.f, 102.f);
+			const float BaseZ = -26.f - Deeper;
+			const float Width = Rng.FRandRange(100.f, 150.f);
+			// Its foot (it is ~1.2 x Width in radius) stays well clear of the castle's outline.
+			const float Dist = Outline(Theta) + (bNorthPass ? 95.f : 70.f) + Width * 1.15f + Rng.FRandRange(0.f, 25.f);
+			const FVector2D P = Middle + FVector2D(FMath::Cos(Theta), FMath::Sin(Theta)) * Dist;
+			const float Height = Deeper + (bNorthPass ? Rng.FRandRange(46.f, 68.f) : Rng.FRandRange(64.f, 102.f));
 			const int32 Variant = Rng.RandRange(0, MountainMeshes.Num() - 1);
 			PeakT[Variant].Add(FTransform(YawQ(Rng.FRandRange(0.f, 360.f)), O + FVector(P.X, P.Y, BaseZ) * CM, FVector(Width, Width * Rng.FRandRange(0.8f, 1.25f), Height)));
 		}
@@ -1320,12 +1431,12 @@ void ALakeWorld::BuildCastleOutsideScenery()
 		for (int32 i = 0; i < OuterPeaks; ++i)
 		{
 			const float Theta = -UE_PI + UE_TWO_PI * (float(i) + 0.5f) / OuterPeaks;
-			const float Dist = Rng.FRandRange(355.f, 420.f);
-			const FVector2D P(FMath::Cos(Theta) * Dist, FMath::Sin(Theta) * Dist);
+			const float Dist = Outline(Theta) + Rng.FRandRange(330.f, 395.f);
+			const FVector2D P = Middle + FVector2D(FMath::Cos(Theta), FMath::Sin(Theta)) * Dist;
 			const float Width = Rng.FRandRange(145.f, 220.f);
-			const float Height = Rng.FRandRange(95.f, 145.f);
+			const float Height = Deeper + Rng.FRandRange(95.f, 145.f);
 			const int32 Variant = Rng.RandRange(0, MountainMeshes.Num() - 1);
-			PeakT[Variant].Add(FTransform(YawQ(Rng.FRandRange(0.f, 360.f)), O + FVector(P.X, P.Y, -32.f) * CM, FVector(Width, Width * Rng.FRandRange(0.85f, 1.2f), Height)));
+			PeakT[Variant].Add(FTransform(YawQ(Rng.FRandRange(0.f, 360.f)), O + FVector(P.X, P.Y, -32.f - Deeper) * CM, FVector(Width, Width * Rng.FRandRange(0.85f, 1.2f), Height)));
 		}
 		for (int32 v = 0; v < MountainMeshes.Num(); ++v)
 		{
@@ -1336,99 +1447,76 @@ void ALakeWorld::BuildCastleOutsideScenery()
 		}
 	}
 
-	// 1b. Dramatic aerial / cliffside scenery around the N, E, W drop-offs (what the player looks down at while
-	// carried high above the battlements and thrown off the castle!): rugged crag spires, tall stone wall buttresses,
-	// ruined cliff-edge arches and drifting chasm mist clouds far below.
+	// 1b. The crag the castle stands on, seen from high up when a flyer carries somebody off and throws them down: big
+	// boulders all over its slopes, and soft mist hanging in the valley round its foot.
+	if (RockMeshes.Num() > 0)
 	{
-		UStaticMesh* Cube = AEnemyBase::Shape(TEXT("Cube"));
-		UStaticMesh* Cyl = AEnemyBase::Shape(TEXT("Cylinder"));
-		UStaticMesh* Cone = AEnemyBase::Shape(TEXT("Cone"));
-		if (Cube && MatCastleStoneDark)
+		TArray<TArray<FTransform>> RockT;
+		RockT.SetNum(RockMeshes.Num());
+		for (int32 i = 0; i < 90; ++i)
 		{
-			TArray<FTransform> Buttresses, Spires;
-			// Tall exterior stone buttresses gripping the sheer crag below the North, East and West walls.
-			for (float Y = -32.f; Y <= 32.f; Y += 8.f)
+			// A point of the castle's outline (North, East, South, West side), then outwards.
+			const float HX = (CastleLayout::WallNorthX - CastleLayout::WardSouthX) * 0.5f, HY = CastleLayout::OuterOutY;
+			const float MX = (CastleLayout::WallNorthX + CastleLayout::WardSouthX) * 0.5f;
+			const float Out = Rng.FRandRange(3.5f, 34.f);
+			const int32 Side = i % 6; // the long sides get twice as many
+			const float Sign = Side % 2 ? 1.f : -1.f;
+			const FVector2D P = Side < 2 ? FVector2D(MX + Sign * (HX + Out), Rng.FRandRange(-HY - Out, HY + Out)) : FVector2D(MX + Rng.FRandRange(-HX - Out, HX + Out), Sign * (HY + Out));
+			if (P.X < CastleLayout::WardSouthX && FMath::Abs(P.Y) < 8.f)
 			{
-				const float X = CastleLayout::WallNorthX + 2.2f;
-				Buttresses.Add(FTransform(FQuat::Identity, O + FVector(X, Y, CastleLayout::GroundZ - 11.f) * CM, FVector(3.8f, 2.2f, 22.f)));
+				continue; // the road to the main gate
 			}
-			for (float X = -34.f; X <= 30.f; X += 8.5f)
+			const float Scale = Rng.FRandRange(3.5f, 9.f);
+			RockT[i % RockMeshes.Num()].Add(FTransform(FRotator(Rng.FRandRange(-25.f, 25.f), Rng.FRandRange(0.f, 360.f), Rng.FRandRange(-25.f, 25.f)).Quaternion(),
+				O + FVector(P.X, P.Y, CastleLayout::TerrainHeight(P.X, P.Y) - Scale * 0.12f) * CM, FVector(Scale, Scale * Rng.FRandRange(0.8f, 1.2f), Scale * Rng.FRandRange(0.8f, 1.3f))));
+		}
+		for (int32 v = 0; v < RockMeshes.Num(); ++v)
+		{
+			if (RockT[v].Num() > 0)
 			{
-				Buttresses.Add(FTransform(FQuat::Identity, O + FVector(X, CastleLayout::WallEastY + 2.2f, CastleLayout::GroundZ - 11.f) * CM, FVector(2.2f, 3.8f, 22.f)));
-				Buttresses.Add(FTransform(FQuat::Identity, O + FVector(X, CastleLayout::WallWestY - 2.2f, CastleLayout::GroundZ - 11.f) * CM, FVector(2.2f, 3.8f, 22.f)));
-			}
-			if (Buttresses.Num() > 0 && MatCastleStone)
-			{
-				MakeFoliage(Cube, MatCastleStone, false, false, 0.f)->AddInstances(Buttresses, false, true, false);
-			}
-			// Jagged rocky crag spires & cliffside boulders ringing the abyss drop-off below N / E / W walls.
-			if (Cone)
-			{
-				for (int32 i = 0; i < 42; ++i)
-				{
-					const int32 Side = i % 3; // 0 = North, 1 = East, 2 = West
-					float X = 0.f, Y = 0.f;
-					if (Side == 0)
-					{
-						X = CastleLayout::WallNorthX + Rng.FRandRange(6.f, 26.f);
-						Y = Rng.FRandRange(-48.f, 48.f);
-					}
-					else if (Side == 1)
-					{
-						X = Rng.FRandRange(-42.f, 44.f);
-						Y = CastleLayout::WallEastY + Rng.FRandRange(6.f, 26.f);
-					}
-					else
-					{
-						X = Rng.FRandRange(-42.f, 44.f);
-						Y = CastleLayout::WallWestY - Rng.FRandRange(6.f, 26.f);
-					}
-					const float GZ = CastleLayout::TerrainHeight(X, Y);
-					const float Sx = Rng.FRandRange(3.2f, 7.5f);
-					const float Sz = Rng.FRandRange(6.f, 15.f);
-					Spires.Add(FTransform(FRotator(Rng.FRandRange(-10.f, 10.f), Rng.FRandRange(0.f, 360.f), Rng.FRandRange(-10.f, 10.f)).Quaternion(),
-						O + FVector(X, Y, GZ + Sz * 0.25f) * CM, FVector(Sx, Sx * Rng.FRandRange(0.75f, 1.3f), Sz)));
-				}
-				MakeFoliage(Cone, MatCastleStoneDark, false, false, 0.f)->AddInstances(Spires, false, true, false);
-			}
-			// Ancient ruined cliffside watch pillars on the lower crag ledges.
-			if (Cyl && MatCastleStoneTrim)
-			{
-				TArray<FTransform> RuinPillars;
-				const FVector2D LedgeSpots[] = {
-					{ 50.f, -26.f }, { 52.f, 28.f }, { 14.f, 52.f }, { -12.f, 54.f },
-					{ 16.f, -52.f }, { -14.f, -54.f }, { 64.f, -46.f }, { 64.f, 46.f },
-				};
-				for (const FVector2D& Sp : LedgeSpots)
-				{
-					const float GZ = CastleLayout::TerrainHeight(Sp.X, Sp.Y);
-					const float H = Rng.FRandRange(5.5f, 11.f);
-					RuinPillars.Add(FTransform(YawQ(Rng.FRandRange(0.f, 360.f)), O + FVector(Sp.X, Sp.Y, GZ + H * 0.45f) * CM, FVector(1.5f, 1.5f, H)));
-				}
-				MakeFoliage(Cyl, MatCastleStoneTrim, false, false, 0.f)->AddInstances(RuinPillars, false, true, false);
+				MakeFoliage(RockMeshes[v], MatRock, false, false, 0.f)->AddInstances(RockT[v], false, true, false);
 			}
 		}
-		// Layered low-lying chasm mist sheets hovering deep below the cliffs (dramatic depth when carried high!).
-		if (UMaterialInterface* FogMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_FogSheet.M_FogSheet"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	}
+	if (UMaterialInterface* FogMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_FogSheet.M_FogSheet"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		UMaterialInstanceDynamic* MistMat = UMaterialInstanceDynamic::Create(FogMat, this);
+		MistMat->SetVectorParameterValue(TEXT("FogColor"), FLinearColor(0.62f, 0.72f, 0.84f, 1.f));
+		// Flat discs, thickest in the middle and gone at the rim (the vertex colour's alpha): one mesh for all of them.
+		TArray<FVector> V, N;
+		TArray<FColor> C;
+		TArray<int32> T;
+		constexpr int32 Sides = 14;
+		for (int32 i = 0; i < 26; ++i)
 		{
-			UMaterialInstanceDynamic* MistMat = UMaterialInstanceDynamic::Create(FogMat, this);
-			MistMat->SetScalarParameterValue(TEXT("Opacity"), 0.24f);
-			MistMat->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.76f, 0.84f, 0.94f, 1.f));
-			if (UStaticMesh* Plane = AEnemyBase::Shape(TEXT("Plane")))
+			const float Ang = UE_TWO_PI * float(i) / 26.f + Rng.FRandRange(-0.1f, 0.1f);
+			const FVector2D Dir(FMath::Cos(Ang), FMath::Sin(Ang));
+			const float Far = Rng.FRandRange(34.f, 105.f);
+			const FVector2D At = FVector2D(-31.f, 0.f) + Dir * FVector2D(66.f, 32.f) + Dir * Far;
+			const FVector Mid = O + FVector(At.X, At.Y, Rng.FRandRange(-37.f, -29.f)) * CM;
+			const float RX = Rng.FRandRange(20.f, 36.f), RY = RX * Rng.FRandRange(0.6f, 0.9f), Turn = Rng.FRandRange(0.f, UE_PI);
+			const int32 First = V.Add(Mid);
+			N.Add(FVector::UpVector);
+			C.Add(FColor(255, 255, 255, uint8(Rng.RandRange(70, 105))));
+			for (int32 k = 0; k < Sides; ++k)
 			{
-				TArray<FTransform> MistPatches;
-				for (int32 i = 0; i < 24; ++i)
-				{
-					const float Ang = UE_TWO_PI * float(i) / 24.f + Rng.FRandRange(-0.1f, 0.1f);
-					const float Dist = Rng.FRandRange(62.f, 145.f);
-					const float Z = Rng.FRandRange(-17.f, -11.5f);
-					const float Sz = Rng.FRandRange(34.f, 65.f);
-					MistPatches.Add(FTransform(YawQ(Rng.FRandRange(0.f, 360.f)),
-						O + FVector(FMath::Cos(Ang) * Dist, FMath::Sin(Ang) * Dist, Z) * CM, FVector(Sz, Sz * 0.7f, 1.f)));
-				}
-				MakeFoliage(Plane, MistMat, false, false, 0.f)->AddInstances(MistPatches, false, true, false);
+				const float A = UE_TWO_PI * k / Sides;
+				V.Add(Mid + FVector(FVector2D(FMath::Cos(A) * RX, FMath::Sin(A) * RY).GetRotated(FMath::RadiansToDegrees(Turn)), 0.f) * CM);
+				N.Add(FVector::UpVector);
+				C.Add(FColor(255, 255, 255, 0));
+				T.Append({ First, First + 1 + (k + 1) % Sides, First + 1 + k });
 			}
 		}
+		UProceduralMeshComponent* Mist = NewObject<UProceduralMeshComponent>(this, TEXT("CastleMist"), RF_Transient);
+		Mist->SetupAttachment(Root);
+		Mist->bUseAsyncCooking = false;
+		Mist->CreateMeshSection(0, V, T, N, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false);
+		Mist->SetMaterial(0, MistMat);
+		Mist->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Mist->SetCastShadow(false);
+		Mist->SetMobility(EComponentMobility::Static);
+		Mist->RegisterComponent();
+		Generated.Add(Mist);
 	}
 
 	// 2. Courtyard Ornamental Blossom Trees (ALWAYS full 3D!) + Outside Valley Pine/Broadleaf Forest (with 3D/2D TreeSwap!).
@@ -1456,8 +1544,9 @@ void ALakeWorld::BuildCastleOutsideScenery()
 			const float Top = Box.Max.Z * Scale / CM;
 			const float Rad = FMath::Max(Box.GetSize().X, Box.GetSize().Y) * 0.5f * Scale / CM * 0.78f;
 			const float Ctr = FMath::Max(Top - Rad, Rad * 0.9f);
-			ShadowCasters.Add(FShadowCaster::MakeBlob(P, Rad, Ctr - Rad, Ctr + Rad, 0.45f));
-			ShadowCasters.Add(FShadowCaster::MakeTrunk(P, 0.2f * Scale, Ctr, 0.5f));
+			TArray<FShadowCaster>& Casters = CastleLayout::InYard(P.X, P.Y) ? YardShadowCasters : ShadowCasters;
+			Casters.Add(FShadowCaster::MakeBlob(P, Rad, Ctr - Rad, Ctr + Rad, 0.45f));
+			Casters.Add(FShadowCaster::MakeTrunk(P, 0.2f * Scale, Ctr, 0.5f));
 		}
 	};
 
@@ -1468,6 +1557,12 @@ void ALakeWorld::BuildCastleOutsideScenery()
 		const FVector2D Center((Beds[i].X0 + Beds[i].X1) * 0.5f, (Beds[i].Y0 + Beds[i].Y1) * 0.5f);
 		const bool bBlossom = (i == 0 || i == 3); // diagonal symmetry: 2 vibrant pink blossom, 2 rich green leafy!
 		AddNice(Center, bBlossom ? 1 : 0, bBlossom ? 0.54f : 1.08f, true);
+	}
+	// Two more on the closed yard's lawns, one pink and one green.
+	for (const CastleLayout::FGardenBed& Bed : CastleLayout::YardBeds())
+	{
+		const bool bBlossom = Bed.Y0 < 0.f;
+		AddNice(FVector2D((Bed.X0 + Bed.X1) * 0.5f, (Bed.Y0 + Bed.Y1) * 0.5f), bBlossom ? 1 : 0, bBlossom ? 0.62f : 1.15f, true);
 	}
 	for (TPair<UStaticMesh*, TArray<FTransform>>& Pair : HeroT)
 	{
@@ -1483,12 +1578,12 @@ void ALakeWorld::BuildCastleOutsideScenery()
 	for (int32 Try = 0; Try < 680; ++Try)
 	{
 		const FVector2D P(Rng.FRandRange(-205.f, 205.f), Rng.FRandRange(-205.f, 205.f));
-		if (P.X > CastleLayout::KeepBackX - 18.f && P.X < CastleLayout::WallNorthX + 20.f
-			&& P.Y > CastleLayout::WallWestY - 18.f && P.Y < CastleLayout::WallEastY + 18.f)
+		if (P.X > CastleLayout::WardSouthX - 22.f && P.X < CastleLayout::WallNorthX + 22.f
+			&& P.Y > CastleLayout::WallWestY - 22.f && P.Y < CastleLayout::WallEastY + 22.f)
 		{
 			continue; // keep the dramatic rocky castle crag uncluttered so the fortress silhouette shines!
 		}
-		if (CastleLayout::IsOverValleyLake(P.X, P.Y))
+		if (CastleLayout::IsOverValleyLake(P.X, P.Y) || (P.X < CastleLayout::WardSouthX && FMath::Abs(P.Y) < 7.f)) // (the road)
 		{
 			continue;
 		}
@@ -1602,15 +1697,10 @@ void ALakeWorld::BuildCastleBoundary()
 	// North Sky-Terrace outer edge (X = 33.4, spanning between the two North Bastion Watchtowers).
 	Rail(CastleLayout::WallNorthX + 0.1f, CastleLayout::WallNorthX + 1.0f, -26.f, 26.f, 1.f, 28.f);
 	// East and West outer rampart edges (Y = ±31.8).
-	Rail(-31.f, 34.f, CastleLayout::WallWestY - 2.2f, CastleLayout::WallWestY - 1.3f, 1.f, 28.f);
-	Rail(-31.f, 34.f, CastleLayout::WallEastY + 1.3f, CastleLayout::WallEastY + 2.2f, 1.f, 28.f);
-	// South outer wall behind the Keep & South rampart wings.
-	Rail(-33.f, -32.1f, -31.f, -15.f, 1.f, 28.f);
-	Rail(-33.f, -32.1f,  15.f,  31.f, 1.f, 28.f);
-	// Round the stone apron outside the Great Hall's back gate: once it is broken nobody can walk off the cliff there.
-	Rail(CastleLayout::KeepBackX - 7.9f, CastleLayout::KeepBackX - 7.3f, -6.4f, 6.4f, -1.f, 28.f);
-	Rail(CastleLayout::KeepBackX - 7.9f, CastleLayout::KeepBackX, -6.6f, -6.0f, -1.f, 28.f);
-	Rail(CastleLayout::KeepBackX - 7.9f, CastleLayout::KeepBackX,  6.0f,  6.6f, -1.f, 28.f);
+	Rail(CastleLayout::WardSouthX - 1.f, 34.f, CastleLayout::WallWestY - 2.2f, CastleLayout::WallWestY - 1.3f, 0.f, 28.f);
+	Rail(CastleLayout::WardSouthX - 1.f, 34.f, CastleLayout::WallEastY + 1.3f, CastleLayout::WallEastY + 2.2f, 0.f, 28.f);
+	// The ward's South edge.
+	Rail(CastleLayout::WardSouthX - 1.f, CastleLayout::WardSouthX - 0.2f, -32.f, 32.f, 0.f, 28.f);
 	// Outer ring around the NW & NE Sniper Watchtower upper decks so you can't fall off the lookouts either!
 	for (const CastleLayout::FTower& T : CastleLayout::CornerTowers())
 	{

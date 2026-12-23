@@ -7,7 +7,7 @@ set -euo pipefail
 source "$(dirname "$0")/env.sh"
 "$PROJECT_DIR/tools/build-editor.sh" >/dev/null
 OUT="$PROJECT_DIR/Saved/Screenshots"
-rm -f "$OUT"/*.png 2>/dev/null || true
+rm -f "$OUT"/*.png "$OUT"/LinuxEditor/*.png 2>/dev/null || true
 LOG="$PROJECT_DIR/Saved/Logs/shots.log"
 mkdir -p "$(dirname "$LOG")"
 env -u WAYLAND_DISPLAY timeout 900 xvfb-run -a -s "-screen 0 1920x1080x24" "$EDITOR_CMD" "$UPROJECT" "${SHOTS_MAP:-/Game/Maps/Lake}" -game \

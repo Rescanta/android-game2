@@ -57,6 +57,9 @@ private:
 	bool BuildModel();
 	void BuildGear();
 	void UpdateSense(float DeltaSeconds);
+	/** CASTLE DEFENCE: the next point of his way (rooms, doors, stairs), to the enemy or back to the player; returns how
+	 *  long the way to the player is (cm). */
+	float RouteInCastle(const class ALakeWorld& Castle, const APawn* Player, const class AEnemyBase* Foe);
 	void FireShotgun();
 	void LandAxe();
 	void Animate(float DeltaSeconds, float Speed);

@@ -20,6 +20,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Player/ShotEffects.h"
 #include "Player/WeaponModels.h"
+#include "World/CastleNav.h"
 #include "World/LakeWorld.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogAllyGunner, Log, All);
@@ -304,9 +305,11 @@ void AAllyGunner::Sense()
 		const FVector2D Origin(Lake->GetActorLocation());
 		if (Lake->IsCastle())
 		{
-			const FVector2D LocalM = (Spot - Origin) / 100.f;
-			Spot = Origin + FVector2D(FMath::Clamp(LocalM.X, -25.f, 30.5f), FMath::Clamp(LocalM.Y, -26.f, 26.f)) * 100.f;
-			Waypoint = Spot;
+			// In the room (or on the roof, the rampart...) the player is in.
+			const FVector Feet = Lake->ToMetres(Player->GetActorLocation() - FVector(0, 0, Player->GetSimpleCollisionHalfHeight()));
+			const CastleNav::EZone Zone = CastleNav::ZoneAt(Feet);
+			Spot = Origin + CastleNav::ClampToZone(Zone, (Spot - Origin) / 100.f) * 100.f;
+			SpotFloorZ = Lake->GetActorLocation().Z + CastleNav::FloorOf(Zone) * 100.f;
 		}
 		else
 		{
@@ -354,19 +357,12 @@ void AAllyGunner::CatchUp(const FVector2D& To)
 	{
 		return;
 	}
-	FVector2D SafeTo = To;
-	if (Lake->IsCastle())
-	{
-		const FVector2D Origin(Lake->GetActorLocation());
-		const FVector2D LocalM = (To - Origin) / 100.f;
-		SafeTo = Origin + FVector2D(FMath::Clamp(LocalM.X, -25.f, 30.5f), FMath::Clamp(LocalM.Y, -26.f, 26.f)) * 100.f;
-	}
-	const float GroundZ = Lake->GetGroundZ(SafeTo);
+	const float GroundZ = Lake->IsCastle() ? SpotFloorZ : Lake->GetGroundZ(To);
 	if (GroundZ < Lake->GetWaterZ())
 	{
 		return; // that spot is in the lake: wait for a dry one
 	}
-	SetActorLocation(FVector(SafeTo.X, SafeTo.Y, GroundZ + GunnerRules::HeightCm * 0.5f + 20.f), false, nullptr, ETeleportType::TeleportPhysics);
+	SetActorLocation(FVector(To.X, To.Y, GroundZ + GunnerRules::HeightCm * 0.5f + 20.f), false, nullptr, ETeleportType::TeleportPhysics);
 	GetCharacterMovement()->Velocity = FVector::ZeroVector;
 }
 
@@ -389,12 +385,21 @@ void AAllyGunner::Tick(float DeltaSeconds)
 		Target.Reset();
 		Enemy = nullptr;
 	}
-	const float ToSpot = FVector2D::Distance(Spot, FVector2D(GetActorLocation()));
+	float ToSpot = FVector2D::Distance(Spot, FVector2D(GetActorLocation()));
+	float CatchUpBeyond = GunnerRules::CatchUp;
+	if (const ALakeWorld* Castle = !IsDead() && Player ? ALakeWorld::Find(GetWorld()) : nullptr; Castle && Castle->IsCastle())
+	{
+		// By the castle's rooms and stairs; the way there is what counts.
+		float Way = 0.f;
+		Waypoint = Castle->CastleWalkPoint(GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight()), FVector(Spot, SpotFloorZ + 1.f), &Way);
+		ToSpot = FMath::Max(ToSpot, Way);
+		CatchUpBeyond = GunnerRules::CastleCatchUp;
+	}
 	if (!IsDead() && Player && !ActorHasTag(AEnemyCreature::GrabbedTag())) // carried off by a flyer: no catching up
 	{
 		const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 		const bool bInWater = Lake && GetActorLocation().Z - GunnerRules::HeightCm * 0.5f < Lake->GetWaterZ() - 40.f;
-		if (ToSpot > GunnerRules::CatchUp || bInWater)
+		if (ToSpot > CatchUpBeyond || bInWater)
 		{
 			CatchUp(Spot);
 		}

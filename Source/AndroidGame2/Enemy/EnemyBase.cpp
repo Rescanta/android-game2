@@ -245,11 +245,12 @@ void AEnemyBase::Tick(float DeltaSeconds)
 	}
 	// A body dropped from the air: falls under gravity until it lies on the ground (or floats on the water).
 	CorpseVelocity.Z -= 980.f * DeltaSeconds;
-	FVector P = GetActorLocation() + CorpseVelocity * DeltaSeconds;
+	const FVector Before = GetActorLocation();
+	FVector P = Before + CorpseVelocity * DeltaSeconds;
 	const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 	{
-		const float Floor = FMath::Max(Lake->GetGroundZ(FVector2D(P)), Lake->GetWaterZ()) + Half;
+		const float Floor = FMath::Max(Lake->GetFloorZ(FVector(P.X, P.Y, Before.Z - Half)), Lake->GetWaterZ()) + Half;
 		if (P.Z <= Floor)
 		{
 			P.Z = Floor;

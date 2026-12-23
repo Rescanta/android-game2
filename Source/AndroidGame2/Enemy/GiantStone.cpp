@@ -117,7 +117,7 @@ void AGiantStone::Land(const FVector& Where)
 	FVector Rest = Where;
 	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 	{
-		const float Ground = Lake->GetGroundZ(FVector2D(Where));
+		const float Ground = Lake->GetFloorZ(Where);
 		Rest.Z = bCrumbles ? Where.Z : Ground - 8.f; // (dust where it struck, also up on a wall)
 	}
 	SetActorLocationAndRotation(Rest, FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f));

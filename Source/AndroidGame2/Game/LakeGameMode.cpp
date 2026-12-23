@@ -37,6 +37,7 @@
 #include "Store/StoreBilling.h"
 #include "UI/FPSHUD.h"
 #include "World/CastleLayout.h"
+#include "World/CastleNav.h"
 #include "World/ChickenHut.h"
 #include "World/Crocodile.h"
 #include "World/LakeWorld.h"
@@ -2482,11 +2483,17 @@ void ALakeGameMode::SpawnCastleGiant()
 		return;
 	}
 	const bool bGateBroken = Lake->IsCastleGateBroken();
-	const FVector2D XY = bGateBroken ? CastleSurvivalRules::GiantBrokenGateSpotXY() : CastleSurvivalRules::GiantGateSpotXY();
 	const float Scale = CastleSurvivalRules::GiantHeightMetres * 100.f / AEnemyCreature::HeightCm;
 	const FVector Origin = Lake->GetActorLocation();
-	const FVector Location = Origin + FVector(XY.X * 100.f, XY.Y * 100.f, 0.f);
-	const FVector At(Location.X, Location.Y, Lake->GetGroundZ(FVector2D(Location)) + 90.f * Scale + 15.f);
+	auto Stand = [&](const FVector2D& XY, float FloorM) { return Origin + FVector(XY, FloorM) * 100.f + FVector(0.f, 0.f, 90.f * Scale + 15.f); };
+	const FVector Gate = Stand(CastleSurvivalRules::GiantGateSpotXY(), CastleLayout::GroundZ);
+	FVector At = bGateBroken ? Stand(CastleSurvivalRules::GiantBrokenGateSpotXY(), CastleLayout::GroundZ) : Gate;
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (Player && CastleNav::IsRoof(CastleNav::ZoneAt(Lake->ToMetres(Player->GetActorLocation() - FVector(0, 0, Player->GetSimpleCollisionHalfHeight())))))
+	{
+		// The player is out there on the roof terrace: he doesn't appear before their eyes, he comes up from the cellar.
+		At = Stand(CastleSurvivalRules::GiantCellarSpotXY(), CastleLayout::LowZ);
+	}
 	const FRotator Facing(0.f, 0.f, 0.f); // +X: at the gate
 	AEnemyCreature* Giant = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Facing, At), nullptr, nullptr,
 		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
@@ -2503,7 +2510,7 @@ void ALakeGameMode::SpawnCastleGiant()
 	}
 	else
 	{
-		Giant->HoldAtGate(FVector::ForwardVector);
+		Giant->HoldAtGate(FVector::ForwardVector, Gate);
 	}
 	Enemies.Add(Giant);
 	CastleGiant = Giant;

@@ -373,7 +373,8 @@ namespace CastleSurvivalRules
 			// and straight up while close to the parapet.
 			const bool bHigh = P.Z >= CastleLayout::RampartZ + 4.f;
 			const float Inside = CastleLayout::DistanceInsideCastle(P.X, P.Y);
-			const float Speed = (bHigh || Inside <= -2.f) ? HighCruiseSpeed : (Inside > 4.5f ? LowCruiseSpeed : 0.f);
+			const bool bInYard = CastleLayout::InYard(P.X, P.Y) && P.Z < CastleLayout::GroundZ + 2.5f; // the wings all round it
+			const float Speed = (bHigh || Inside <= -2.f) ? HighCruiseSpeed : (Inside > 4.5f && !bInYard ? LowCruiseSpeed : 0.f);
 			P.X += Dir.X * Speed * DeltaSeconds;
 			P.Y += Dir.Y * Speed * DeltaSeconds;
 			return P;

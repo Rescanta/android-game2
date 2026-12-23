@@ -14,17 +14,32 @@
  *              soaring central donjon with flanking royal-blue spired turrets).
  *  -Y = West, +Y = East: HIGH FORTIFIED CURTAIN WALLS with arcaded cloister galleries underneath, wide walkable
  *              rampart walkways above, mid-wall turrets, and sweeping stone staircases linking courtyard <-> ramparts.
+ *
+ * THREE STOREYS: all of the above is the TOP storey (GroundZ), where the fight is. Below it (LakeWorldCastleLower.cpp):
+ *  MidZ (6.5 m down): the knights' hall under the keep and the courtyard's south half, a gallery along each long wall.
+ *  LowZ (13 m down): the vaulted cellar under the keep and, south of it (the side away from the flyers), the CLOSED
+ *  YARD, open to the sky, with a wing of rooms and arcades round it on every storey; the wings' roofs are a terrace on
+ *  the top storey's level (outside the Great Hall's back gate). The main gate at the very south is shut.
  */
 namespace CastleLayout
 {
 	/** Courtyard ground level (metres, matches FLakeTerrain::ArenaGround). */
 	constexpr float GroundZ = 0.5f;
-	/** Valley lake water surface far below the castle crag (metres). */
-	constexpr float ValleyWaterZ = -17.5f;
+	/** The two storeys under the courtyard: their floors (metres). LowZ is also the closed yard's ground. */
+	constexpr float StoreyHeight = 6.5f;
+	constexpr float MidZ = GroundZ - StoreyHeight;      // -6.0 m
+	constexpr float LowZ = GroundZ - 2.f * StoreyHeight; // -12.5 m
+	/** Top of the crag at the foot of the outer walls, and the valley floor's lake far below it (metres): thrown off the
+	 *  top storey one falls some 60 m. */
+	constexpr float CragTopZ = LowZ - 0.6f;
+	constexpr float ValleyWaterZ = -46.f;
+	/** How deep the foundations reach into the crag. */
+	constexpr float FoundationZ = -54.f;
 	/** Total outside terrain half-extent (metres). */
 	constexpr float WorldHalfM = 250.f;
-	/** Half-extent of the crisp drawn-shadow map around the castle (metres -> ~15 px/m at 2048). */
-	constexpr float ShadowHalfM = 66.f;
+	/** Middle (X; Y = 0) and half-extent of the crisp drawn-shadow map around the castle (metres -> ~15 px/m at 2048). */
+	constexpr float ShadowCenterX = -29.f;
+	constexpr float ShadowHalfM = 70.f;
 
 	/** Courtyard / fortress perimeter dimensions (metres from origin). */
 	constexpr float WallWestY = -30.f;
@@ -84,6 +99,60 @@ namespace CastleLayout
 	constexpr float KeepBackX = -41.5f;
 	constexpr float KeepHalfY = 15.5f;
 
+	// ----- the lower storeys and the ward round the closed yard (south of the keep) -----
+	/** Long outer walls (both storeys, all the way from the ward to the north block): inner and outer face |Y|. */
+	constexpr float OuterInY = 28.6f;
+	constexpr float OuterOutY = 31.6f;
+	/** The ward's south wall: outer and inner face X. */
+	constexpr float WardSouthX = -95.f;
+	constexpr float WardInX = -92.6f;
+	/** The closed yard, open to the sky. */
+	constexpr float YardX0 = -84.f;
+	constexpr float YardX1 = -53.f;
+	constexpr float YardHalfY = 21.f;
+	inline bool InYard(float X, float Y, float Margin = 0.f) { return X > YardX0 + Margin && X < YardX1 - Margin && FMath::Abs(Y) < YardHalfY - Margin; }
+	/** Wall between the rooms under the keep and the ward's north wing (openings at Y = 0, +-10.5, +-21). */
+	constexpr float PartX0 = -43.3f;
+	constexpr float PartX1 = -41.7f;
+	struct FOpening { float Y; float Width; };
+	inline TArray<FOpening> PartOpenings() { return { { -21.f, 5.f }, { -10.5f, 4.4f }, { 0.f, 6.f }, { 10.5f, 4.4f }, { 21.f, 5.f } }; }
+	/** Solid rock under the middle of the courtyard: the knights' hall (mid storey) ends at MidCoreX, with a gallery on
+	 *  each side of the rock (|Y| > MidCoreHalfY) up to MidNorthX; the cellar (low storey) ends at LowCoreX. */
+	constexpr float MidCoreX = -8.f;
+	constexpr float MidCoreHalfY = 17.f;
+	constexpr float MidNorthX = 22.f;
+	constexpr float LowCoreX = -20.f;
+	/** Yard arcades: bays along the W / E sides (X) and the N / S sides (Y). */
+	constexpr int32 YardBaysX = 6;
+	constexpr int32 YardBaysY = 8;
+	inline float YardBayX(int32 i) { return FMath::Lerp(YardX0, YardX1, (i + 0.5f) / YardBaysX); }
+	inline float YardBayY(int32 i) { return FMath::Lerp(-YardHalfY, YardHalfY, (i + 0.5f) / YardBaysY); }
+	/** Round towers at the ward's south corners (stone up to Height above GroundZ, then a spire). */
+	inline TArray<FTower> WardTowers()
+	{
+		return { { FVector2D(-94.f, -31.f), 4.8f, 8.2f, false }, { FVector2D(-94.f, 31.f), 4.8f, 8.2f, false } };
+	}
+	/** Stairwells: holes in the courtyard / roof floor (bTop) or in the mid storey's floor. */
+	struct FStairHole { float X0, X1, Y0, Y1; bool bTop; };
+	inline TArray<FStairHole> StairHoles()
+	{
+		TArray<FStairHole> Out;
+		for (const float S : { -1.f, 1.f })
+		{
+			auto Add = [&](float X0, float X1, float A, bool bTop) { Out.Add({ X0, X1, S < 0.f ? -OuterInY : A, S < 0.f ? -A : OuterInY, bTop }); };
+			Add(8.3f, 18.5f, 25.9f, true);     // cloister -> mid gallery
+			Add(-62.7f, -52.5f, 25.6f, true);  // mid -> roof terrace
+			Add(-78.2f, -68.f, 25.6f, false);  // yard storey -> mid
+		}
+		return Out;
+	}
+	/** The castle's floor right under a point (metres; Z = feet, or anything above that floor): the courtyard / roof
+	 *  level, the mid storey, the yard storey; the crag outside. */
+	float FloorBelow(float X, float Y, float Z);
+
+	/** Two lawns with a tree in the closed yard, and the well between them. */
+	inline FVector2D YardWell() { return FVector2D(-68.5f, 0.f); }
+
 	/** Four symmetrical lush garden beds in the courtyard (with grass, blossom trees & hydrangeas). */
 	struct FGardenBed
 	{
@@ -102,6 +171,8 @@ namespace CastleLayout
 			{  11.f, 20.f,   9.5f, 18.5f }, // NE garden
 		};
 	}
+	inline TArray<FGardenBed> YardBeds() { return { { -76.f, -61.f, -15.5f, -8.f }, { -76.f, -61.f, 8.f, 15.5f } }; }
+	/** On a lawn: the courtyard's garden beds or the closed yard's. */
 	bool IsGardenBed(float X, float Y, float Margin = 0.f);
 
 	/** Walkable stair flight spec (every flight obeys MaxRiserM <= 0.30 m so players & future enemies climb smoothly). */
@@ -113,6 +184,7 @@ namespace CastleLayout
 		float EndZ;        // metres
 		float Width;       // metres
 		int32 Steps;
+		bool bLower = false; // one of the lower storeys' flights
 		float RiserHeight() const { return Steps > 0 ? FMath::Abs(EndZ - StartZ) / Steps : 0.f; }
 		float TreadDepth() const { return Steps > 0 ? FVector2D::Distance(StartXY, EndXY) / Steps : 0.f; }
 		float SlopeDegrees() const
@@ -121,7 +193,9 @@ namespace CastleLayout
 			return Run > 1e-3f ? FMath::RadiansToDegrees(FMath::Atan2(FMath::Abs(EndZ - StartZ), Run)) : 90.f;
 		}
 	};
-	/** All climbable staircases in the castle (courtyard <-> ramparts, courtyard <-> North Sky-Terrace, ramparts <-> North Lookouts). */
+	/** All climbable staircases in the castle (courtyard <-> ramparts, courtyard <-> North Sky-Terrace, ramparts <-> North
+	 *  Lookouts; then the lower storeys' (bLower): cloister <-> mid gallery, south rampart <-> roof terrace, yard storey <->
+	 *  mid storey <-> roof terrace). */
 	TArray<FStairFlight> Stairs();
 
 	/** Four ornamental fire braziers around the central fountain plaza (plus 2 primary night-light fires). */
@@ -146,9 +220,6 @@ namespace CastleLayout
 		};
 	}
 
-	/** Flat ground outside the Great Hall's back gate (the day-4 giant of CASTLE DEFENCE beats on the gate there). */
-	inline bool InGateApron(float X, float Y) { return X >= KeepBackX - 7.5f && X <= KeepBackX && FMath::Abs(Y) <= 6.f; }
-
 	/** Player spawn: south-central courtyard looking North across the fountain toward the open Sky-Terrace & alpine valley. */
 	inline FVector2D PlayerSpawnXY() { return FVector2D(-16.f, 0.f); }
 	constexpr float PlayerSpawnYawDeg = 0.f; // +X (North)
@@ -165,8 +236,9 @@ namespace CastleLayout
 
 	/**
 	 * Outside crag & alpine valley terrain height (metres).
-	 * Flat GroundZ on the castle plateau, plunging down a dramatic rocky crag directly outside the walls into
-	 * rolling sunlit meadows, a mountain lake in the North valley, and rising foothills near the edges.
+	 * Inside: the castle's top floor (GroundZ), in the closed yard its ground (LowZ). Outside the crag starts at the foot
+	 * of the 3-storey walls and plunges into a valley ~46 m below the courtyard, with a mountain lake in the North
+	 * and rising foothills near the edges; a road leads up to the main gate in the South.
 	 */
 	float TerrainHeight(float X, float Y);
 	/** Outside terrain vertex weights: R = cliff/shore gravel-rock, G = unused, B = dirt road / valley floor; 0 = emerald grass. */

@@ -6,6 +6,8 @@
 #include "Enemy/GiantStone.h"
 #include "Game/Survival2Rules.h"
 #include "Game/SurvivalRules.h"
+#include "World/CastleLayout.h"
+#include "World/CastleNav.h"
 #include "World/CinematicShadows.h"
 #include "Audio/GameAudio.h"
 
@@ -314,15 +316,16 @@ float AEnemyCreature::GroundBelowZ() const
 	{
 		return 0.f;
 	}
-	float FloorZ = FMath::Max(Lake->GetGroundZ(FVector2D(GetActorLocation())), Lake->GetWaterZ());
 	if (Kind == EEnemyKind::Flyer && !IsDead() && Lake->IsCastle())
 	{
-		// Keep incoming flyers soaring OVER the North 3D mountain peaks and gliding down over the Sky-Terrace.
-		const float LocalX = (GetActorLocation().X - Lake->GetActorLocation().X) / 100.f;
-		const float ApproachZ = Lake->GetActorLocation().Z + CastleSurvivalRules::MountainApproachFloorZ(LocalX) * 100.f;
-		FloorZ = FMath::Max(FloorZ, ApproachZ);
+		// Keep incoming flyers soaring OVER the North 3D mountain peaks and gliding down over the Sky-Terrace; over the
+		// castle and round it the courtyard's level counts (the closed yard and the valley are far below it).
+		const FVector P = Lake->ToMetres(GetActorLocation());
+		const CastleNav::EZone Zone = CastleNav::FlyZoneAt(P);
+		const bool bBelow = Zone != CastleNav::EZone::SkyN && Zone != CastleNav::EZone::SkyS;
+		return Lake->GetActorLocation().Z + (bBelow ? CastleNav::FloorOf(Zone) : CastleSurvivalRules::MountainApproachFloorZ(P.X)) * 100.f;
 	}
-	return FloorZ;
+	return FMath::Max(Lake->GetFloorZ(GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight())), Lake->GetWaterZ());
 }
 
 float AEnemyCreature::GetHeightAboveGround() const
@@ -1282,9 +1285,19 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 		const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 		if (const APawn* Victim = GetTarget(); Victim && Lake && Lake->IsCastle())
 		{
+			// On the top storey round the keep: his own way through the hall; anywhere else (the ward's roofs, the storeys
+			// below) by the rooms and stairs like everybody.
+			auto Feet = [](const APawn* P) { return P->GetActorLocation() - FVector(0, 0, P->GetSimpleCollisionHalfHeight()); };
+			auto ByTheKeep = [&](const APawn* P)
+			{
+				const CastleNav::EZone Zone = CastleNav::ZoneAt(Lake->ToMetres(Feet(P)));
+				return Zone <= CastleNav::EZone::RoofN;
+			};
+			bCastleRoute = !ByTheKeep(this) || !ByTheKeep(Victim);
 			const FVector2D Origin(Lake->GetActorLocation());
-			Waypoint = Origin + CastleSurvivalRules::GiantWaypoint((FVector2D(GetActorLocation()) - Origin) / 100.f,
-				(FVector2D(Victim->GetActorLocation()) - Origin) / 100.f) * 100.f;
+			Waypoint = bCastleRoute ? Lake->CastleWalkPoint(Feet(this), Feet(Victim))
+				: Origin + CastleSurvivalRules::GiantWaypoint((FVector2D(GetActorLocation()) - Origin) / 100.f,
+					(FVector2D(Victim->GetActorLocation()) - Origin) / 100.f) * 100.f;
 		}
 	}
 	if (Kind == EEnemyKind::Giant && !bAtGate && GiantRoar.Tick(DeltaSeconds, bLineOfSight, Health / FMath::Max(MaxHealth, 1.f), FMath::FRand()))
@@ -1510,9 +1523,11 @@ void AEnemyCreature::TickArcher(float DeltaSeconds, const FEnemySense& In)
 	}
 }
 
-void AEnemyCreature::HoldAtGate(const FVector& FaceDir)
+void AEnemyCreature::HoldAtGate(const FVector& FaceDir, const FVector& Spot)
 {
 	bAtGate = true;
+	bGateFight = false;
+	GateSpot = Spot;
 	GateFaceDir = FaceDir.GetSafeNormal2D().IsNearlyZero() ? FVector::ForwardVector : FaceDir.GetSafeNormal2D();
 	GateRoarTimer = 0.f; // roars as he arrives
 	SetActorRotation(GateFaceDir.Rotation());
@@ -1799,13 +1814,49 @@ bool AEnemyCreature::TickGiantStone(float DeltaSeconds, const FEnemySense& In)
 	return true;
 }
 
+bool AEnemyCreature::FightsOutsideGate(const FEnemySense& In) const
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const APawn* Victim = GetTarget();
+	return Lake && Victim && In.bPlayerAlive && In.DistanceToPlayer < (bGateFight ? 4500.f : 2800.f) && (bGateFight || In.bLineOfSight)
+		&& CastleNav::IsRoof(CastleNav::ZoneAt(Lake->ToMetres(Victim->GetActorLocation() - FVector(0, 0, Victim->GetSimpleCollisionHalfHeight()))));
+}
+
 void AEnemyCreature::TickGiant(float DeltaSeconds, const FEnemySense& In)
 {
-	GetCharacterMovement()->MaxWalkSpeed = GiantSpeed;
+	GetCharacterMovement()->MaxWalkSpeed = GiantSpeed * (bCastleRoute ? 0.5f : 1.f); // (tight corners and stairs)
 	if (bAtGate)
 	{
-		TickGiantAtGate(DeltaSeconds);
-		return;
+		const bool bFight = FightsOutsideGate(In);
+		if (bFight != bGateFight)
+		{
+			bGateFight = bFight;
+			GiantBrain.State = FGiantBrain::EState::Approach;
+			GiantBrain.Timer = 0.f;
+			if (bFight)
+			{
+				RoarAtGate(false); // turns on them
+			}
+		}
+		if (!bFight)
+		{
+			if (FVector::Dist2D(GetActorLocation(), GateSpot) < 90.f)
+			{
+				TickGiantAtGate(DeltaSeconds);
+				return;
+			}
+			// (Back) to the gate.
+			if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+			{
+				const FVector Down(0, 0, GetSimpleCollisionHalfHeight());
+				GetCharacterMovement()->MaxWalkSpeed = GiantSpeed * 0.4f;
+				Waypoint = FVector::Dist2D(GetActorLocation(), GateSpot) < 800.f ? FVector2D(GateSpot)
+					: Lake->CastleWalkPoint(GetActorLocation() - Down, FVector(GateSpot.X, GateSpot.Y, GetActorLocation().Z - Down.Z));
+				WalkToWaypoint(DeltaSeconds, 2.f);
+				SetActorRotation(FMath::RInterpTo(GetActorRotation(), (FVector(Waypoint, 0.f) - GetActorLocation()).GetSafeNormal2D().Rotation(), DeltaSeconds, 5.f));
+			}
+			return;
+		}
 	}
 	if (TickGiantStone(DeltaSeconds, In))
 	{
@@ -1865,6 +1916,28 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 	const FFlyerBrain::FOutput Out = FlyerBrain.Update(DeltaSeconds, In);
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	const APawn* Player = GetTarget();
+	// CASTLE DEFENCE: a target on a storey below, or on the other side of the keep, is reached through the closed yard and
+	// its arcades (CastleNav); in the rooms it flies low under the ceiling.
+	const ALakeWorld* Castle = ALakeWorld::Find(GetWorld());
+	if (Castle && !Castle->IsCastle())
+	{
+		Castle = nullptr;
+	}
+	bool bRoute = false, bBelow = false, bRoom = false;
+	FVector RoutePoint = FVector::ZeroVector;
+	if (Castle && Player)
+	{
+		const FVector MeM = Castle->ToMetres(GetActorLocation());
+		const CastleNav::EZone Zone = CastleNav::FlyZoneAt(MeM);
+		bRoom = CastleNav::IsIndoorsBelow(Zone);
+		bBelow = bRoom || Zone == CastleNav::EZone::Yard;
+		bRoute = CastleNav::NextFlyPoint(MeM, Castle->ToMetres(Player->GetActorLocation() - FVector(0, 0, Player->GetSimpleCollisionHalfHeight())), RoutePoint);
+		RoutePoint = Castle->GetActorLocation() + RoutePoint * 100.f;
+		if (bRoute && Out.bDive && !In.bLineOfSight)
+		{
+			FlyerBrain.State = FFlyerBrain::EState::Fly; // it has slipped behind a wall or down the stairs: after it, no use diving
+		}
+	}
 	const float Height = GetHeightAboveGround();
 	// Hold about HeightCm above the ground or the water below.
 	const float Climb = FMath::Clamp((Out.HeightCm - Height) / 150.f, -1.f, 1.f);
@@ -1892,20 +1965,40 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 				}
 			}
 		}
+		if (bBelow)
+		{
+			CruiseSpeed *= 0.7f;
+		}
 		Move->MaxFlySpeed = CruiseSpeed * FlySpeedFactor;
 		FVector Across = FVector(GoalXY - FVector2D(GetActorLocation()), 0.f).GetSafeNormal();
+		const bool bFollowRoute = bRoute && FlyerBrain.State != FFlyerBrain::EState::Climb;
+		if (bFollowRoute)
+		{
+			Dir = (RoutePoint - GetActorLocation()).GetSafeNormal();
+			Across = FVector::ZeroVector;
+		}
+		else if (bRoom)
+		{
+			Dir.Z = FMath::Clamp((240.f - Height) / 100.f, -1.f, 1.f);
+		}
 		if (FlyerBrain.State == FFlyerBrain::EState::Climb)
 		{
 			// Pull up and away after a swoop, then turn back for the next one.
 			Across *= -0.6f;
-			Dir.Z = FMath::Max(Dir.Z, 0.f) * 1.5f;
+			Dir.Z = bRoom ? Dir.Z : FMath::Max(Dir.Z, 0.f) * 1.5f;
 		}
 		Dir += Across;
 		// Flying into trees or the house (it heads straight for the player)? Climb up and over them.
 		if (FlinchTime <= 0.f && GetVelocity().Size2D() < CruiseSpeed * 0.3f)
 		{
 			FlyerBlocked += DeltaSeconds;
-			if (FlyerBlocked > 0.3f)
+			if (FlyerBlocked > 0.3f && bBelow)
+			{
+				FlyerBlocked = 0.f; // a column, an arch: past it sideways
+				FlyerSlipTime = 0.5f;
+				FlyerSlipSide = FMath::RandBool() ? 1.f : -1.f;
+			}
+			else if (FlyerBlocked > 0.3f)
 			{
 				FlyerClimbOver = 1.2f;
 			}
@@ -1914,8 +2007,13 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 		{
 			FlyerBlocked = 0.f;
 		}
+		if (FlyerSlipTime > 0.f && bBelow)
+		{
+			Dir += FVector::CrossProduct(FVector::UpVector, Dir.GetSafeNormal2D()) * FlyerSlipSide * 1.3f;
+		}
 	}
-	FlyerClimbOver = FMath::Max(0.f, FlyerClimbOver - DeltaSeconds);
+	FlyerSlipTime = FMath::Max(0.f, FlyerSlipTime - DeltaSeconds);
+	FlyerClimbOver = bBelow ? 0.f : FMath::Max(0.f, FlyerClimbOver - DeltaSeconds);
 	if (FlyerClimbOver > 0.f && !Out.bDive)
 	{
 		Dir.Z = 1.f;
@@ -1972,6 +2070,15 @@ bool AEnemyCreature::TryGrab(APawn* Victim)
 	}
 	const FVector LocalM = (Victim->GetActorLocation() - Lake->GetActorLocation()) / 100.f;
 	if (CastleLayout::DistanceInsideCastle(LocalM.X, LocalM.Y) <= 0.f)
+	{
+		return false;
+	}
+	// Under a roof (the rooms, the cloisters, the arcades, the Great Hall) there is no lifting anybody away: it claws.
+	FHitResult Roof;
+	FCollisionQueryParams RoofParams(SCENE_QUERY_STAT(FlyerGrabRoof), false, this);
+	RoofParams.AddIgnoredActor(Victim);
+	if (GetWorld()->LineTraceSingleByObjectType(Roof, Victim->GetActorLocation(), Victim->GetActorLocation() + FVector(0, 0, 3000.f), FCollisionObjectQueryParams(ECC_WorldStatic), RoofParams)
+		&& Roof.GetComponent() != Lake->GetCastleBoundary())
 	{
 		return false;
 	}
@@ -2069,8 +2176,9 @@ void AEnemyCreature::TickThrown(float DeltaSeconds)
 		return;
 	}
 	ThrownSeconds += DeltaSeconds;
-	const float FeetZM = (Victim->GetActorLocation().Z - Victim->GetSimpleCollisionHalfHeight() - Lake->GetActorLocation().Z) / 100.f;
-	if (CastleSurvivalRules::Grab::FellOff(FeetZM, ThrownSeconds))
+	const float GroundZ = FMath::Max(Lake->GetGroundZ(FVector2D(Victim->GetActorLocation())), Lake->GetWaterZ());
+	const float FeetAboveM = (Victim->GetActorLocation().Z - Victim->GetSimpleCollisionHalfHeight() - GroundZ) / 100.f;
+	if (CastleSurvivalRules::Grab::FellOff(FeetAboveM, ThrownSeconds))
 	{
 		ThrownVictim.Reset();
 		if (AFPSCharacter* Player = Cast<AFPSCharacter>(Victim))

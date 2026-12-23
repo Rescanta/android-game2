@@ -145,6 +145,20 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("55_castle_hall_inside"), Look(Pt(-37.f, 0.f, 2.3f), Pt(4.f, 0.f, 2.5f)) });
 		Shots.Add({ TEXT("56_castle_overview"), Look(Pt(-68.f, -54.f, 52.f), Pt(8.f, 0.f, 3.f)) });
 		Shots.Add({ TEXT("57_castle_north_exterior"), Look(Pt(74.f, 42.f, 18.f), Pt(0.f, 0.f, 8.f)) });
+		// The storeys below: the whole castle from the South, the closed yard, the rooms round and under it.
+		Shots.Add({ TEXT("66_castle_south_overview"), Look(Pt(-150.f, -78.f, 34.f), Pt(-48.f, 0.f, -10.f)) });
+		Shots.Add({ TEXT("66b_castle_east_side"), Look(Pt(-30.f, 128.f, 14.f), Pt(-34.f, 0.f, -8.f)) });
+		Shots.Add({ TEXT("67_castle_yard"), Look(Pt(-81.f, -15.f, -10.7f), Pt(-58.f, 9.f, -5.5f)) });
+		Shots.Add({ TEXT("67b_castle_yard_from_roof"), Look(Pt(-51.f, -14.f, 3.2f), Pt(-76.f, 6.f, -9.f)) });
+		Shots.Add({ TEXT("68_castle_roof_terrace"), Look(Pt(-88.f, 17.f, 2.4f), Pt(-46.f, -10.f, 4.5f)) });
+		Shots.Add({ TEXT("69_castle_knights_hall"), Look(Pt(-40.f, 4.f, -4.2f), Pt(-9.f, -2.5f, -3.7f)) });
+		Shots.Add({ TEXT("69b_castle_gallery"), Look(Pt(20.f, -21.5f, -4.2f), Pt(-20.f, -21.f, -4.3f)) });
+		Shots.Add({ TEXT("69c_castle_mid_wing"), Look(Pt(-48.5f, 23.4f, -4.2f), Pt(-84.f, 23.f, -4.6f)) });
+		Shots.Add({ TEXT("70_castle_cellar"), Look(Pt(-40.f, -13.f, -10.7f), Pt(-21.f, 6.f, -10.2f)) });
+		Shots.Add({ TEXT("70b_castle_main_gate"), Look(Pt(-86.f, 9.f, -10.7f), Pt(-93.f, 0.f, -9.8f)) });
+		Shots.Add({ TEXT("71_castle_stairs_down"), Look(Pt(21.5f, -25.2f, 2.4f), Pt(9.f, -27.8f, -2.f)) });
+		Shots.Add({ TEXT("71b_castle_stairs_roof"), Look(Pt(-52.f, -11.f, 3.4f), Pt(-36.f, -22.f, 3.f)) });
+		Shots.Add({ TEXT("72_castle_thrown_view"), Look(Pt(48.f, 20.f, 18.f), Pt(20.f, 6.f, -16.f)) });
 		// Big-winged (2x wings) vs small-winged flyer comparison in crisp sunlight.
 		Shots.Add({ TEXT("58_castle_big_flyer"), Look(Pt(-1.f, 0.f, 6.2f), Pt(12.f, 0.f, 8.2f)), false, false, BigIdx, 0, 0.f, 0, -1, 0.f, false, 3 });
 		// Live Castle Defence HUD: floor weapons, Shotgun Fighter + Machine Gunner allies, Wave 1 flyers over mountains, dual records!
@@ -169,6 +183,18 @@ void ALakeShotDirector::Setup()
 		BrokenGate.Special = 6;
 		BrokenGate.Delay = 0.45f;
 		Shots.Add(BrokenGate);
+		// The player on each storey with the bought castle map.
+		auto AddMapShot = [&](const TCHAR* Name, const FVector& Eye, const FVector& Target)
+		{
+			FShot S{ Name, Look(Eye, Target) };
+			S.HudMode = 2;
+			S.Special = 8;
+			S.Delay = 0.8f;
+			Shots.Add(S);
+		};
+		AddMapShot(TEXT("73_castle_map_roof"), Pt(-88.f, 12.f, 2.f), Pt(-46.f, -10.f, 2.f));
+		AddMapShot(TEXT("73b_castle_map_mid"), Pt(-38.f, 4.f, -4.5f), Pt(-9.f, -2.5f, -4.5f));
+		AddMapShot(TEXT("73c_castle_map_yard"), Pt(-81.f, 0.f, -11.f), Pt(-58.f, 3.f, -11.f));
 		FShot Victory{ TEXT("65_castle_victory"), Start };
 		Victory.HudMode = 2;
 		Victory.Special = 7;
@@ -916,6 +942,19 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			if (Shot.Special == 7)
 			{
 				GM->WinCastleForShots(300.f);
+			}
+			if (Shot.Special == 8 && Player)
+			{
+				GM->ApplyCode(TEXT("moneyadd10000"));
+				GM->ApplyCode(TEXT("moneyadd10000"));
+				GM->BuyCastleMap();
+				GM->SetPaused(false);
+				Player->SetActorLocation(Shot.View.GetLocation(), false, nullptr, ETeleportType::TeleportPhysics);
+				PC->SetControlRotation(Shot.View.Rotator());
+				if (HUD)
+				{
+					HUD->SetScreen(EMenuScreen::None);
+				}
 			}
 			if (Shot.Special == 4)
 			{

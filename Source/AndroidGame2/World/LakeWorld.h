@@ -162,6 +162,16 @@ public:
 	/** An invisible solid box round a rock mesh instance (world transform); Owner = whose component it is. */
 	static class UBoxComponent* MakeStoneCollider(AActor* Owner, USceneComponent* Parent, UStaticMesh* Mesh, const FTransform& WorldT, bool bMovable);
 
+	/** Metres in the map's own frame (CastleLayout, FLakeTerrain). */
+	FVector ToMetres(const FVector& World) const { return (World - GetActorLocation()) / 100.f; }
+	/** The floor (world Z) under a point: like GetGroundZ, but CASTLE DEFENCE has three storeys (feet or anything above the
+	 *  floor it stands on; CastleLayout::FloorBelow). */
+	float GetFloorZ(const FVector& World) const;
+	/** CASTLE DEFENCE: where (world XY) somebody walking from FromFeet to ToFeet goes next: through doors, up and down
+	 *  stairs (CastleNav). The goal is first moved to the nearest spot of its room one can stand on. OutLengthCm: the
+	 *  whole way. */
+	FVector2D CastleWalkPoint(const FVector& FromFeet, const FVector& ToFeet, float* OutLengthCm = nullptr) const;
+
 	/** CASTLE DEFENCE: the Great Hall's back gate is smashed open by the day-4 giant (hidden, no longer solid). */
 	void BreakCastleGate();
 	/** Quietly shows the gate whole or already broken (a day starts, a save is loaded). */
@@ -226,6 +236,17 @@ private:
 	void BuildCastleKeep();
 	void BuildCastleStairs();
 	void BuildCastleBoundary();
+	/** The two storeys under it and the closed yard with its wings (World/LakeWorldCastleLower.cpp). */
+	void BuildCastleLowerWalls();
+	void BuildCastleYard();
+	void BuildCastleLowerRooms();
+	/** Metres, castle frame: a box; the same box on the West and the East side (A0..A1 = |Y|); a mesh. */
+	void CastleBox(UMaterialInterface* Mat, float X0, float X1, float Y0, float Y1, float Z0, float Z1);
+	void CastleBoxPair(UMaterialInterface* Mat, float X0, float X1, float A0, float A1, float Z0, float Z1);
+	void CastleMesh(UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& AtM, const FVector& Scale, float YawDegrees, bool bCollide);
+	/** The indoor version of a material: what wears it gets no sunlight, only the sky's and the rooms' lamps. */
+	UMaterialInterface* Shade(UMaterialInterface* Mat);
+	static constexpr const TCHAR* ShadeSuffix = TEXT("_Shade");
 	/** SURVIVAL 2: shattered concrete ruined colosseum pit from the reference video (World/LakeWorldRuins.cpp). */
 	void BuildRuins();
 	void BuildRuinsTerrain();
@@ -355,6 +376,9 @@ private:
 	bool bBuilt = false;
 
 	TArray<struct FShadowCaster> ShadowCasters;
+	/** CASTLE DEFENCE: the closed yard lies 13 m lower than the rest, so its shadows are drawn on their own. */
+	TArray<struct FShadowCaster> YardShadowCasters;
+	UPROPERTY(Transient) TMap<FString, TObjectPtr<UMaterialInterface>> ShadeMaterials;
 	UPROPERTY(Transient) TMap<int32, TObjectPtr<class UTexture2D>> ShadowTextures;
 	/** SURVIVAL: the view distance the fog is set for now (metres). */
 	float ArenaVisible = -1.f;
