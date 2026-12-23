@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/SaveGame.h"
 #include "Player/Weapons.h"
+#include "Player/SpecialItems.h"
 #include "LakeSave.generated.h"
 
 /** Which map a saved game belongs to: each kind has its own list (LOAD tabs) and its own limit. */
@@ -41,6 +42,14 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	UPROPERTY() int32 HandSlot = 0;
 	/** Upgrade levels, EUpgrade::Count per weapon kind, in EWeapon order. */
 	UPROPERTY() TArray<int32> Upgrades;
+	/** The special items (Lake): SpecialRules::EPlan and the item chosen (EWeapon), the boots, the headhunter's gain. */
+	UPROPERTY() uint8 SpecialPlan = 0;
+	UPROPERTY() uint8 SpecialItem = 255;
+	UPROPERTY() bool bJumpBoots = false;
+	UPROPERTY() int32 HeadhunterBonus = 0;
+
+	void StoreSpecialChoice(const SpecialRules::FChoice& Choice);
+	SpecialRules::FChoice GetSpecialChoice() const;
 
 	ESaveKind GetKind() const { return bCastle ? ESaveKind::Castle : bSurvival ? ESaveKind::Survival : ESaveKind::Lake; }
 

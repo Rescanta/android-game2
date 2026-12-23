@@ -19,11 +19,42 @@ enum class EWeapon : uint8
 	Dynamite,    // bundle of sticks with a burning fuse (shop only)
 	Laser,       // laser gun (shop): a straight red beam that hits at once, very powerful
 	MachineGun,  // machine gun (shop): fires as long as FIRE is held (like the gunner ally's)
+	// The SPECIAL ITEMS (SpecialRules): only in the Lake days, never sold in the shop.
+	EndlessBlaster, // no heat, never runs out or reloads; a quarter of the damage, twice the kick distance
+	EndlessWallGun, // never runs out or reloads
+	EndlessSniper,  // endless bullets, but the magazine has to be reloaded
+	Confusion,      // the enemy hit fights the other enemies from then on; one shot a day
+	WireGun,        // a wire that catches anything within 30 m and pulls the player there; FIRE lets go
+	DeathKnife,     // kills any enemy with one stab
+	SwapGun,        // big white bullets: the player and the enemy hit change places
+	DarkLaser,      // endless laser, but the player sees only 10 m while holding it
+	Headhunter,     // a pistol of half the damage, +1 for good with every kill by headshot
+	JumpBoots,      // never in a slot: 3x higher jumps and a double jump
+	Thighs,         // 5 chicken thighs a day, 50 health each when slowly eaten; can't be sold or swapped away
 	Count
 };
 
+/** The ordinary weapons (shop, castle floor) come first; the special items after them. */
+constexpr int32 NumNormalWeapons = int32(EWeapon::EndlessBlaster);
+
 /** An empty carry slot (after selling its weapon). */
 constexpr EWeapon NoWeapon = EWeapon::Count;
+
+constexpr bool IsSpecialItem(EWeapon Weapon) { return int32(Weapon) >= NumNormalWeapons && Weapon != NoWeapon; }
+/** The ordinary weapon this one looks, sounds and handles like (itself if it is one of a kind). */
+constexpr EWeapon LooksLike(EWeapon Weapon)
+{
+	switch (Weapon)
+	{
+	case EWeapon::EndlessBlaster: return EWeapon::Blaster;
+	case EWeapon::EndlessWallGun: return EWeapon::WallGun;
+	case EWeapon::EndlessSniper: return EWeapon::Sniper;
+	case EWeapon::DeathKnife: return EWeapon::Knife;
+	case EWeapon::DarkLaser: return EWeapon::Laser;
+	case EWeapon::Headhunter: return EWeapon::Pistol;
+	default: return Weapon;
+	}
+}
 
 /** What the shop can raise on each weapon (Shop.h has the prices). */
 enum class EUpgrade : uint8 { Damage, ReloadSpeed, FireRate, MaxAmmo, Count };
@@ -60,6 +91,9 @@ struct ANDROIDGAME2_API FWeaponSpec
 	int32 TotalAmmo = 240;      // bullets carried in all (magazine included); 0 for melee
 	float ProjectileSpeed = 0.f; // rocket / thrown explosives: launch speed (cm/s); 0 = hitscan
 	float FuseSeconds = 0.f;    // thrown: seconds to the bang; 0 = on impact; < 0 = waits for DETONATE (C4)
+	bool bEndlessMagazine = false; // never runs out, never reloads
+	bool bEndlessReserve = false;  // reloads as usual, but the bullets for it never run out
+	bool bNoAutoFire = false;   // tools (wire gun, swap gun, confusion gun, food): only the FIRE button uses them
 
 	/** Launch velocity that pushes the shooter away from where they aim (straight up when aiming down). Horizontal
 	 *  shots get a little lift so the player leaves the ground and actually flies back. */
@@ -74,7 +108,7 @@ struct ANDROIDGAME2_API FWeaponSpec
 	/** Thrown by hand (grenades, C4, dynamite): falls under gravity, no gun model recoil. */
 	bool IsThrown() const { return IsProjectile() && FuseSeconds != 0.f; }
 	/** AUTO FIRE (settings) may pull the trigger: hitscan guns and the knife, not explosives / blaster / wall gun. */
-	bool CanAutoFire() const { return !IsProjectile() && BlastRadiusCm <= 0.f && !bBuildsWall; }
+	bool CanAutoFire() const { return !IsProjectile() && BlastRadiusCm <= 0.f && !bBuildsWall && !bNoAutoFire; }
 	/** How far ahead AUTO FIRE looks for an enemy under the crosshair (cm). */
 	float AutoFireRangeCm() const { return FMath::Min(RangeCm, 15000.f); }
 
@@ -94,11 +128,14 @@ struct ANDROIDGAME2_API FRifleState
 	int32 Reserve = 228;
 	/** Most bullets that can be carried (magazine + reserve). */
 	int32 MaxTotal = 240;
+	/** FWeaponSpec::bEndlessMagazine / bEndlessReserve. */
+	bool bEndlessMagazine = false;
+	bool bEndlessReserve = false;
 
 	static FRifleState FromSpec(const FWeaponSpec& Spec, const FWeaponUpgrades& Upgrades = FWeaponUpgrades());
 
 	int32 TotalAmmo() const { return Ammo + Reserve; }
-	bool IsEmpty() const { return !IsMelee() && Ammo + Reserve <= 0; }
+	bool IsEmpty() const { return !IsMelee() && !bEndlessMagazine && !bEndlessReserve && Ammo + Reserve <= 0; }
 	/** Full magazine and full reserve. */
 	void Refill();
 	/** New upgrade levels: faster shots / reloads now; a bigger max ammo comes filled up. */
@@ -135,6 +172,10 @@ struct ANDROIDGAME2_API FArsenal
 	EWeapon GetWeaponInSlot(int32 Index) const { return Slots[FMath::Clamp(Index, 0, MaxWeapons - 1)]; }
 	bool IsSlotEmpty(int32 Index) const { return GetWeaponInSlot(Index) == NoWeapon; }
 	int32 NumCarried() const;
+	/** Carried things that can hurt an enemy (not the food): the last one can't be sold. */
+	int32 NumWeapons() const;
+	/** The special item in this slot can't be sold or swapped for another one (the chicken thighs). */
+	static bool IsBoundItem(EWeapon Weapon) { return Weapon == EWeapon::Thighs; }
 	/** First empty slot, or INDEX_NONE. */
 	int32 FirstEmptySlot() const;
 	int32 FindSlot(EWeapon Weapon) const;
@@ -170,6 +211,11 @@ struct ANDROIDGAME2_API FArsenal
 	/** Upgrades per kind of weapon (kept while it is carried; selling it resets them). */
 	const FWeaponUpgrades& GetUpgrades(EWeapon Weapon) const;
 	void SetUpgrades(EWeapon Weapon, const FWeaponUpgrades& Upgrades);
+
+	/** The jump boots are on (they take no slot). */
+	bool bJumpBoots = false;
+	/** Headhunter pistol: damage gained so far, 1 per enemy killed with it by headshot. */
+	int32 HeadhunterBonus = 0;
 	/** Damage of the weapon in hand (per pellet / per hit), upgrades included. */
 	float Damage() const;
 	float BlastDamage() const;
@@ -266,6 +312,8 @@ namespace WallRules
 	constexpr int32 MaxWalls = 1;
 	/** Blows of a giant's club (or the boss brute's axe, or the bow giant's arrow) that bring a wall down. */
 	constexpr int32 GiantStrikes = 3;
+	/** The ENDLESS wall gun: this many stand at once (each is an actor with a moving mesh: not without end). */
+	constexpr int32 MaxWallsEndless = 12;
 	/** Wall width with the shop's WALL LENGTH upgrade (stored in the Damage upgrade slot: the wall gun has no damage). */
 	inline float WidthWith(const FWeaponUpgrades& Upgrades) { return WidthCm * Upgrades.Factor(EUpgrade::Damage); }
 	/** Never closer than this to the shooter (2D, cm), so the wall can't box the player in. */

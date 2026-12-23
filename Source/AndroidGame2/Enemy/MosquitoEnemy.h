@@ -102,6 +102,7 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void OnHurt(float Amount) override { if (!bLatched) { Brain.OnHurt(); } }
+	virtual void OnConfused() override { Unlatch(); }
 	virtual bool FallsWhenKilled() const override { return true; }
 
 private:

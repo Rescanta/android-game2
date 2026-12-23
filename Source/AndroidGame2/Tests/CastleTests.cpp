@@ -275,7 +275,7 @@ bool FCastleSurvivalRulesTest::RunTest(const FString& Parameters)
 
 	// 8. All 14 weapons laid out on courtyard floor, inside castle, clear of obstacles, well spaced.
 	const TArray<FWeaponPedestal> Peds = WeaponPedestals();
-	TestEqual(TEXT("All EWeapon::Count (14) weapons on floor"), Peds.Num(), int32(EWeapon::Count));
+	TestEqual(TEXT("All 14 normal weapons on floor (no special Lake items)"), Peds.Num(), NumNormalWeapons);
 	TSet<EWeapon> SeenWeapons;
 	for (int32 i = 0; i < Peds.Num(); ++i)
 	{

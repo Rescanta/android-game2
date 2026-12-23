@@ -355,6 +355,8 @@ void ALakeShotDirector::Setup()
 	FShot Full{ TEXT("08_creature"), Look(Feet + Front * 360.f + FVector(0, 0, 140.f), Feet + FVector(0, 0, 100.f)), true, false };
 	FShot Close{ TEXT("09_creature_face"), Look(Face + Front * 85.f + FVector(0, 0, 5.f), Face), true, false };
 	FShot Surprised{ TEXT("10_creature_surprised"), Close.View, true, true };
+	FShot Confused{ TEXT("10z_creature_confused"), Look(Feet + Front * 420.f + FVector(0, 0, 190.f), Feet + FVector(0, 0, 135.f)), true };
+	Confused.Special = 10;
 	Shots.Add(Full);
 	Shots.Add(Close);
 	Shots.Add(Surprised);
@@ -445,6 +447,7 @@ void ALakeShotDirector::Setup()
 			Shots.Add(X);
 		}
 	}
+	Shots.Add(Confused); // (the last one of this creature)
 	FShot Menu{ TEXT("11_menu"), Spawn };
 	Menu.HudMode = 1;
 	Shots.Add(Menu);
@@ -489,9 +492,26 @@ void ALakeShotDirector::Setup()
 		C4.Delay = 0.45f;
 		Shots.Add(C4);
 	}
+	// The special items of the Lake (SpecialItems.h): the new models in hand, the dark laser, the chicken being eaten, all
+	// 11 lying near the spawn on day 12.
+	Firing(TEXT("66_special_confusion"), EWeapon::Confusion, 0.f, 0.15f);
+	Firing(TEXT("66b_special_wire"), EWeapon::WireGun, -4.f, 0.12f);
+	Firing(TEXT("66c_special_swap"), EWeapon::SwapGun, 2.f, 0.1f);
+	Firing(TEXT("66d_special_dark_laser"), EWeapon::DarkLaser, -5.f, 0.1f);
+	Firing(TEXT("66d2_special_chicken"), EWeapon::Thighs, 0.f, 0.8f);
+	for (const int32 Which : { 8, 9 })
+	{
+		FShot F{ Which == 8 ? TEXT("66e_special_eating") : TEXT("66f_special_day12"), Spawn };
+		F.HudMode = 2;
+		F.Special = Which;
+		F.Pitch = Which == 9 ? -12.f : 0.f;
+		F.Delay = Which == 8 ? 2.6f : 1.2f;
+		Shots.Add(F);
+	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
-		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_day_locked"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save") };
-	for (int32 Screen = 1; Screen <= 19; ++Screen)
+		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_day_locked"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save"),
+		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none") };
+	for (int32 Screen = 1; Screen <= UE_ARRAY_COUNT(MenuNames); ++Screen)
 	{
 		FShot M{ MenuNames[Screen - 1], Spawn };
 		M.HudMode = 2;
@@ -937,6 +957,26 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			AExplosive::Blast(GetWorld(), At, C4Spec.BlastRadiusCm, C4Spec.BlastDamage, Player, PC);
 			return;
 		}
+		if ((Shot.Special == 8 || Shot.Special == 9) && Player && GM)
+		{
+			Player->bHoldFireForShots = false;
+			if (Shot.Special == 9)
+			{
+				GM->GoToDay(SpecialRules::LastDay);
+				GM->ContinueFromBriefing();
+			}
+			else
+			{
+				Player->TakeDamage(150.f, FDamageEvent(), nullptr, nullptr);
+				Player->GetArsenalMutable().TakeWeapon(EWeapon::Thighs);
+				Player->WeaponsChanged();
+				Player->bHoldFireForShots = true;
+			}
+			FRotator R = PC->GetControlRotation();
+			R.Pitch = Shot.Pitch;
+			PC->SetControlRotation(R);
+			return;
+		}
 		if (Shot.Special == 2 && GM)
 		{
 			GM->ApplyCode(TEXT("skipTime8"));
@@ -983,6 +1023,43 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					}
 					HUD->LoadTab = int32(ESaveKind::Castle);
 					HUD->SetScreen(EMenuScreen::Load);
+				}
+				else if (M == 20)
+				{
+					if (GM->GetMatchState() == ELakeMatchState::Menu)
+					{
+						// On its own (-shots=19s) it goes the real way: NEW GAME opens the choice, then the start shop, the
+						// briefing, the days.
+						GM->StartNewGame(true);
+						const bool bAsked = GM->IsChoosingSpecial() && HUD->GetScreen() == EMenuScreen::SpecialChoice;
+						GM->LeaveStartShop();
+						const bool bNoSkip = GM->IsInStartShop();
+						GM->ChooseSpecial(SpecialRules::EPlan::FirstHalf, EWeapon::WireGun);
+						auto HasIt = [&]() { const AFPSCharacter* C = Cast<AFPSCharacter>(PC->GetPawn()); return C && C->GetArsenal().Has(EWeapon::WireGun); };
+						const bool bShop = HUD->GetScreen() == EMenuScreen::Shop && HasIt();
+						GM->LeaveStartShop();
+						GM->ContinueFromBriefing();
+						GM->GoToDay(6);
+						const bool bSix = HasIt();
+						GM->SaveGame(TEXT("Special"));
+						GM->GoToDay(7);
+						const bool bSeven = HasIt();
+						GM->GoToDay(12);
+						const bool bTwelve = HasIt();
+						const bool bLoaded = GM->LoadGame(0) && HasIt() && GM->GetSpecialChoice().Plan == SpecialRules::EPlan::FirstHalf;
+						UE_LOG(LogTemp, Display, TEXT("Special choice check: asked %d, can't skip %d, shop with it %d, day 6 has it %d, day 7 %d, day 12 %d, loaded %d"),
+							bAsked, bNoSkip, bShop, bSix, bSeven, bTwelve, bLoaded);
+						GM->SetPaused(true);
+					}
+					HUD->SpecialPicked = NoWeapon;
+					HUD->bSpecialNone = false;
+					HUD->SetScreen(EMenuScreen::SpecialChoice);
+				}
+				else if (M == 21 || M == 22)
+				{
+					HUD->SpecialPicked = M == 21 ? EWeapon::WireGun : NoWeapon;
+					HUD->bSpecialNone = M == 22;
+					HUD->SetScreen(EMenuScreen::SpecialChoice);
 				}
 				else if (M == 18)
 				{
@@ -1202,6 +1279,10 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		if (Shot.bKillExtra && Extras.IsValidIndex(Shot.Extra) && Extras[Shot.Extra])
 		{
 			Extras[Shot.Extra]->TakeDamage(1.e6f, FDamageEvent(), nullptr, this);
+		}
+		if (Shot.Special == 10)
+		{
+			Model->Confuse();
 		}
 		if (Shot.bSurprised)
 		{

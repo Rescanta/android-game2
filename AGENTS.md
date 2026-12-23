@@ -165,6 +165,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`AFPSHUD::DrawBowGiantBar`). 5 s after his death the castle's BOSS BRUTE WITH THE AXE comes out of the woods too; HIS death wins
   the day (hut stops, enemies flee or hide in it, fanfare, banner), and the day can't end without it. Both bosses are extra
   (`bCountsForLevel` false: the waves go on around them) and always shown as orange dots on the minimap. Shots `33*`, `34`, `10m*`, `10n*`.
+  With the special items: confused bosses hurt only other enemies (never the player / allies), a clear-headed boss ignores confused
+  enemies while the player lives, and the swap gun does nothing to a boss still in the woods (`AEnemyBase::CanBeSwapped`).
 - **BOSS BRUTE WITH THE AXE** (`CastleSurvivalRules::BossBrute`, `AEnemyCreature::MakeCastleBossBrute`; castle day 9 wave 1 and Lake
   day 12): 2x a brute's size, 15000 HP, one blow kills. Two attacks with the user's clips (`A_Swampling_AxeChop / _AxeLeap`,
   carried over by `tools/art/retarget_clip.py`): an overhead CHOP (he stops for it, 0.45 s) and his long pounce (3 m high, 5 m
@@ -274,6 +276,18 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   wall's colour; `AShotEffects`, pooled primitives, no particle assets); muzzle fire = cone flames. AIM toggles zoom. Crosshair white, GREEN on a friendly (non-enemy) creature (actor tag `Friendly::Tag`, `Game/Friendly.h`; none in the game yet). Player walks 770 cm/s (as fast as the spear creature runs), 240 health.
   ENERGY bar (`Player/Stamina.h`): RUN toggles running at 2x speed; a full bar = 10 s of running or 10 high jumps
   (jumps 2x the old height; with no energy a jump is the old low one, free); refills after 1 s rest (12 s from empty).
+- **SPECIAL ITEMS (Lake days only)** (`Player/SpecialItems.h/.cpp` rules + `Tests/SpecialItemTests.cpp`; `EWeapon::EndlessBlaster`..`Thighs`, all after
+  `NumNormalWeapons`: loops over the normal weapons stop there; `LooksLike(W)` = the normal gun whose model / shot / sound they share). NEW GAME (and PLAY DAY 1 after a
+  victory) first asks (`EMenuScreen::SpecialChoice`, `ALakeGameMode::ShowSpecialChoice / ChooseSpecial`, can't be skipped, before the start shop): NONE = nothing for
+  11 days, all 11 lie near the spawn on day 12 (`GroundSpot`, by hand: dry, clear of the yard's stones), or ONE = had on days 1-6 or 7-12 (`FChoice`,
+  kept in the save; `PrepareSpecials` hands it over / takes it away each day; on the ground if no slot is free). Saves from before the choice count as NONE. Not in any shop, worth 0 €.
+  1 ENDLESS BLASTER (no heat, no reload, 1/4 damage, flies back 2x as far), 2 ENDLESS WALL GUN (12 walls stand at once), 3 ENDLESS SNIPER (endless reserve, still reloads),
+  4 CONFUSION GUN (1 shot a day, no upgrades: `AEnemyBase::Confuse`: until it dies the enemy fights the others, 4x damage, and they fight it; still counts, so the player must
+  finish it; pink stars, green crosshair, no auto fire at it), 5 WIRE GUN (30 m, pulls straight there at 24 m/s, FIRE lets go; upgrade = WIRE LENGTH), 6 DEATH KNIFE (kills
+  anything), 7 SWAP GUN (10 big white balls a day; player and enemy change places), 8 DARK LASER (endless; only 10 m can be seen while it is in hand, `UpdateDarkness`: spheres of dark round
+  the camera), 9 HEADHUNTER (half a pistol, no upgrades, +1 damage for good per headshot kill, `FArsenal::HeadhunterBonus`), 10 JUMP BOOTS (3x height + double jump, no slot),
+  11 CHICKEN THIGHS (5 a day, hold FIRE 4 s each = +50 health; can't be sold or left for another weapon, `FArsenal::IsBoundItem`).
+  Shots `66*`, `10z`, `19s-19u`; `tools/shots.sh -shots=19s` alone also runs the whole choice flow and logs "Special choice check" (all 1 except day 7 and 12).
 - **Sound**: all synthesised in code, no sound assets (`Audio/SoundSynth`, `Player/Footsteps`, played by `AGameAudio`
   through procedural sound waves): cartoon gun shots (the pistol a serious, realistic report), footsteps (grass / floor / dirt), bullet impacts (flesh / dirt /
   wall / water / glass), dying yells (giants much deeper), hurt grunts (giants only below 40% health or >10% in one hit),

@@ -31,6 +31,10 @@ struct ANDROIDGAME2_API FWeaponModelKit
 	UMaterialInterface* Dynamite = nullptr;  // dynamite sticks: red paper
 	UMaterialInterface* Black = nullptr;     // tape, caps
 	UMaterialInterface* Spark = nullptr;     // burning fuse / blinking light
+	UMaterialInterface* PinkGlow = nullptr;  // confusion gun
+	UMaterialInterface* Purple = nullptr;    // confusion gun's body
+	UMaterialInterface* Meat = nullptr;      // chicken thigh: roasted golden brown...
+	UMaterialInterface* Crust = nullptr;     // ...with darker crispy spots
 
 	/** Loads the assets; Glow is a dynamic instance owned by Outer. */
 	static FWeaponModelKit Load(UObject* Outer);
@@ -40,6 +44,8 @@ struct ANDROIDGAME2_API FWeaponModelKit
 /** Weapon models made of primitives, shared by the first-person view and the pick-ups on the ground. */
 namespace WeaponModels
 {
+	/** The part of the chicken thigh that is eaten (shrinks bite by bite). */
+	inline const FName MeatTag(TEXT("Meat"));
 	/** Every weapon model is shown at twice its modelled size (in hand and on the ground). */
 	constexpr float DisplayScale = 2.f;
 

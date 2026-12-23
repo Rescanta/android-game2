@@ -81,6 +81,12 @@ void ASnakeEnemy::BeginPlay()
 	PlaceSegments();
 }
 
+void ASnakeEnemy::OnTeleported()
+{
+	LayTrail(-GetActorForwardVector().GetSafeNormal2D()); // the whole body goes along
+	bHasLastHeadPos = false;
+}
+
 void ASnakeEnemy::LayTrail(const FVector& Dir)
 {
 	Trail.Reset();

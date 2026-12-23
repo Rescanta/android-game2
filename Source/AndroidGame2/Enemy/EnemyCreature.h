@@ -483,6 +483,10 @@ public:
 	 */
 	void EnterFromWoods(const FVector2D& EntryXY);
 	bool IsEntering() const { return bEntering; }
+	/** Not while he is still in the woods: the player would end up outside the invisible wall. */
+	virtual bool CanBeSwapped() const override { return !bEntering; }
+	/** The jump to the player's place isn't a run: it must not tire the boss. */
+	virtual void OnTeleported() override { BossPrevLoc = FVector::ZeroVector; }
 	/** Boss brute bent low (and his capsule with him) on his way through the castle's gate and the Great Hall. */
 	bool IsStooping() const { return bStooping; }
 	/** Capsule of the boss brute while he stoops: as big as the 4.2 m gate giant's, which fits the gate and the hall. */

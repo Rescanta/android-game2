@@ -50,7 +50,7 @@ namespace Shop
 	/** One magazine of bullets (pistol 50, shotgun / sniper rifle / machine gun 200); 0 = its ammo is not sold. */
 	ANDROIDGAME2_API int32 MagazinePrice(EWeapon Weapon);
 
-	enum class EResult : uint8 { Ok, NotEnoughMoney, Maxed, NotAvailable, NoFreeSlot, LastWeapon, AlreadyOwned, AlreadyUsed };
+	enum class EResult : uint8 { Ok, NotEnoughMoney, Maxed, NotAvailable, NoFreeSlot, LastWeapon, AlreadyOwned, AlreadyUsed, CantSell };
 	/** Only one of these can be carried, and it can't be bought again to refill it (the wall gun). */
 	inline bool IsOneOnly(EWeapon Weapon) { return Weapon == EWeapon::WallGun; }
 	ANDROIDGAME2_API const TCHAR* ResultText(EResult Result);

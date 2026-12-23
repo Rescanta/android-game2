@@ -29,6 +29,7 @@
 #include "World/TreeImpostors.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Player/ShotEffects.h"
+#include "Player/SpecialItems.h"
 #include "Player/WallBlock.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogCreature, Log, All);
@@ -1725,12 +1726,12 @@ void AEnemyCreature::LandLeap()
 	for (int32 i = 0; i < 2; ++i)
 	{
 		APawn* V = Victims[i];
-		if (!V || (i == 1 && V == Victims[0]) || !IsTargetAlive(V) || FMath::Abs(Loc.Z - V->GetActorLocation().Z) > 280.f
+		if (!V || (i == 1 && V == Victims[0]) || (IsConfused() && !V->IsA<AEnemyBase>()) || !IsTargetAlive(V) || FMath::Abs(Loc.Z - V->GetActorLocation().Z) > 280.f
 			|| !B::LeapHits(FVector2D(V->GetActorLocation() - Loc), FVector2D(GetActorForwardVector())))
 		{
 			continue;
 		}
-		UGameplayStatics::ApplyDamage(V, Cast<AFPSCharacter>(V) ? B::OneHitDamage : B::AllyHitDamage, GetController(), this, UDamageType::StaticClass());
+		UGameplayStatics::ApplyDamage(V, Cast<AFPSCharacter>(V) ? B::OneHitDamage : B::AllyHitDamage * (IsConfused() ? ConfusionRules::DamageFactor : 1.f), GetController(), this, UDamageType::StaticClass());
 	}
 	StrikeObstacle(B::AxeReachCm);
 }

@@ -17,6 +17,10 @@ FArcherBrain::FOutput FArcherBrain::Update(float DeltaSeconds, const FEnemySense
 	{
 		State = EState::Idle;
 	}
+	else if (State == EState::Idle)
+	{
+		State = EState::Approach; // somebody to go for again
+	}
 	Timer -= DeltaSeconds;
 	switch (State)
 	{
@@ -174,6 +178,10 @@ FGiantBrain::FOutput FGiantBrain::Update(float DeltaSeconds, const FEnemySense& 
 	{
 		State = EState::Idle;
 	}
+	else if (State == EState::Idle)
+	{
+		State = EState::Approach; // somebody to go for again
+	}
 	Timer -= DeltaSeconds;
 	switch (State)
 	{
@@ -280,6 +288,10 @@ FFlyerBrain::FOutput FFlyerBrain::Update(float DeltaSeconds, const FEnemySense& 
 	{
 		State = EState::Idle;
 	}
+	else if (State == EState::Idle)
+	{
+		State = EState::Fly; // somebody to go for again
+	}
 	Timer -= DeltaSeconds;
 	switch (State)
 	{
@@ -372,6 +384,10 @@ FSnakeBrain::FOutput FSnakeBrain::Update(float DeltaSeconds, const FEnemySense& 
 	if (!In.bPlayerAlive)
 	{
 		State = EState::Idle;
+	}
+	else if (State == EState::Idle)
+	{
+		State = EState::Approach; // somebody to go for again
 	}
 	Timer -= DeltaSeconds;
 	switch (State)

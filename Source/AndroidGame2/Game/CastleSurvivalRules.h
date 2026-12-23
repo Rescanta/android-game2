@@ -282,7 +282,7 @@ namespace CastleSurvivalRules
 		FVector2D XYMetres = FVector2D::ZeroVector;
 	};
 
-	/** All EWeapon::Count (14) weapons neatly laid out in two sunlit courtyard rows, clear of spawn/fountain/gardens. */
+	/** All 14 normal weapons (NumNormalWeapons) neatly laid out in two sunlit courtyard rows, clear of spawn/fountain/gardens. */
 	ANDROIDGAME2_API TArray<FWeaponPedestal> WeaponPedestals();
 
 	/**

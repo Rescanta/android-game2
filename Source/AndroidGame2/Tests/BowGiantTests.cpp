@@ -348,6 +348,31 @@ bool FBowGiantLakeTest::RunTest(const FString& Parameters)
 		}
 		Boss->Destroy();
 	}
+
+	// Confused (the confusion gun): his arrows go for the other enemies and never hurt the player's side.
+	{
+		for (TActorIterator<ASpearProjectile> It(Test.World); It; ++It)
+		{
+			It->Destroy();
+		}
+		const FVector2D In = T.InlandNormal(Player.X, Player.Y), Along(-In.Y, In.X);
+		AEnemyCreature* Boss = Spawn(Player - Along * 8.f, 6.f / 1.8f, [](AEnemyCreature* C) { C->MakeBowGiant(); });
+		AEnemyCreature* Prey = Spawn(Player + Along * 14.f, 4.f / 1.8f, [](AEnemyCreature* C) { C->SetKind(EEnemyKind::Giant, 4.f); });
+		Boss->Confuse();
+		const float Before = Victim->GetHealth(), PreyBefore = Prey->GetHealth();
+		for (int32 i = 0; i < 60 * 12 && Prey->GetHealth() >= PreyBefore; ++i)
+		{
+			Test.Step();
+			Prey->SetActorLocation(FVector(FVector2D(Origin) + (Player + Along * 14.f) * 100.f, Prey->GetActorLocation().Z));
+		}
+		TestTrue(FString::Printf(TEXT("a confused bow giant shoots the other enemies (%.0f -> %.0f)"), PreyBefore, Prey->GetHealth()), Prey->GetHealth() < PreyBefore);
+		TestTrue(TEXT("... with full ally damage x the confusion factor, not to the player's side"), Victim->GetHealth() >= Before - 200.f);
+		TestTrue(TEXT("can be swapped once out of the woods"), Boss->CanBeSwapped());
+		Boss->EnterFromWoods(FVector2D(Origin));
+		TestFalse(TEXT("not while he is in the woods"), Boss->CanBeSwapped());
+		Boss->Destroy();
+		Prey->Destroy();
+	}
 	return true;
 }
 

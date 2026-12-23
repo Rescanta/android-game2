@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
 #include "Game/TestRules.h"
+#include "Player/Weapons.h"
 #include "UI/FpsCounter.h"
 #include "FPSHUD.generated.h"
 
@@ -67,11 +68,13 @@ enum class EMenuButton : uint8
 	ShopCastleMap,// Castle Defence shop: the minimap
 	BuyFullGame,  // store version, locked day: pay once, everything open
 	Privacy,      // store version, main menu: the privacy policy (Google Play wants it inside the app too)
+	SpecialItem,  // start of a Lake game: Index = special item (SpecialRules::Item), NumItems = NONE
+	SpecialPlan,  // then: Index = SpecialRules::EPlan
 	ReplayDay1,   // Lake victory screen: play from day 1 keeping all weapons & money
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, DayLocked, Privacy, Extras };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, DayLocked, Privacy, Extras, SpecialChoice };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
 
@@ -109,6 +112,9 @@ public:
 	/** SURVIVAL MULTIPLAYER, the joined phone: its pause menu is open (the game goes on). */
 	bool bClientMenu = false;
 	EShopTab ShopTab = EShopTab::Upgrade;
+	/** SPECIAL ITEM screen: the item picked (its days are asked next), or NONE about to be confirmed; neither = the list. */
+	EWeapon SpecialPicked = NoWeapon;
+	bool bSpecialNone = false;
 	/** LOAD screen: whose saved games are listed (ESaveKind). */
 	int32 LoadTab = 0;
 	int32 ShopSlot = 0;
@@ -135,6 +141,9 @@ private:
 	void DrawLoad();
 	/** EXTRAS: the modes besides the Lake (the main one): SURVIVAL and CASTLE DEFENCE. */
 	void DrawExtras();
+	void DrawSpecialChoice();
+	/** Text in as many centred lines as it needs to fit MaxWidth; returns the Y after the last one. */
+	float WrappedText(const FString& S, const FVector2D& TopCentre, float Scale, const FLinearColor& Color, float MaxWidth);
 	/** SURVIVAL: choose the map (picture + record per map) or MULTIPLAYER. */
 	void DrawSurvivalMaps();
 	/** Store version: DAY N IS LOCKED, the countdown and the payment button (DayLock). */

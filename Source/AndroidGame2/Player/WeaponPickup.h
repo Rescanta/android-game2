@@ -26,6 +26,9 @@ public:
 	EWeapon GetWeapon() const { return Weapon; }
 	/** Show a different weapon lying here (rebuilds the model). */
 	void SetWeapon(EWeapon InWeapon);
+	/** A special item left here keeps the ammo it had (or a one-a-day shot could be had again and again). */
+	void LeaveWithAmmo(const FRifleState& State) { LeftAmmo = State; }
+	const TOptional<FRifleState>& GetLeftAmmo() const { return LeftAmmo; }
 
 	/** Nearest pick-up within PickupRules::TakeRadius of Location, if any. */
 	static AWeaponPickup* FindInReach(const UWorld* World, const FVector& Location);
@@ -59,5 +62,6 @@ private:
 	TObjectPtr<USceneComponent> Pictogram;
 
 	EWeapon Weapon = EWeapon::Sniper;
+	TOptional<FRifleState> LeftAmmo;
 	float Age = 0.f;
 };

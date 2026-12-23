@@ -5,6 +5,7 @@
 #include "Player/ViewShake.h"
 #include "Player/Weapons.h"
 #include "Player/Stamina.h"
+#include "Player/SpecialItems.h"
 #include "World/Crocodile.h"
 #include "World/LandmineRules.h"
 #include "Engine/NetSerialization.h"
@@ -63,7 +64,22 @@ public:
 	void ToggleRun() { Stamina.ToggleRun(); }
 	bool IsRunning() const { return Stamina.bRunning; }
 	const FStamina& GetStamina() const { return Stamina; }
-	void SetFiring(bool bInFiring) { bWantsFire = bInFiring; }
+	void SetFiring(bool bInFiring)
+	{
+		bInFiring |= bHoldFireForShots;
+		bFirePressed |= bInFiring && !bWantsFire;
+		bWantsFire = bInFiring;
+	}
+	/** Screenshots: FIRE is held (eating). */
+	bool bHoldFireForShots = false;
+	/** Wire gun: hooked onto something and being pulled there. */
+	bool IsWired() const { return bWired; }
+	void ReleaseWire();
+	/** Chicken thighs: how much of the one in hand is eaten (0..1), and whether the player is chewing right now. */
+	float GetThighEaten() const { return Eating.Eaten; }
+	bool IsEating() const { return bEating; }
+	/** The weapon in hand can't be left on the ground for the one in reach (thighs): the HUD says so. */
+	bool IsPickupBlocked() const;
 	void Reload() { Arsenal.State().StartReload(); }
 	void SwitchWeapon();
 	void SelectSlot(int32 Slot);
@@ -171,6 +187,19 @@ private:
 	void FireBlast(const FWeaponSpec& Spec);
 	void FireWall(const FWeaponSpec& Spec);
 	void FireExplosive(const FWeaponSpec& Spec);
+	void FireConfusion(const FWeaponSpec& Spec);
+	void FireSwap(const FWeaponSpec& Spec);
+	void SwapPlaces(AEnemyBase* Enemy);
+	void FireWire(const FWeaponSpec& Spec);
+	void TickWire(float DeltaSeconds);
+	void DrawWire(float DeltaSeconds);
+	void TickEating(float DeltaSeconds);
+	/** Dark laser in hand: nothing can be seen past SpecialRules::DarkVisionCm. */
+	void UpdateDarkness();
+	/** What the crosshair points at: a thin trace, then a fat one so a near miss of an enemy still counts. */
+	bool TraceTool(float RangeCm, float FatCm, FHitResult& Hit, FVector& OutEnd) const;
+	/** Jump boots on / off. */
+	void UpdateJumpPerk();
 	void UpdateCodes(float DeltaSeconds);
 	/** Muzzle fire for this many seconds, Size x the pistol's (bigger guns, bigger flames). */
 	void StartMuzzleFire(float Seconds, float Size);
@@ -285,6 +314,22 @@ private:
 	/** SURVIVAL MULTIPLAYER square: pistol + knife + shotgun, the pistol never runs out. */
 	bool bMultiArena = false;
 	bool bWantsFire = false;
+	/** FIRE went down since the last tick (the wire gun and the swap gun shoot once per press). */
+	bool bFirePressed = false;
+	bool bWired = false;
+	/** What the hook sits in: a moving thing (WireActor, local point) or a fixed point. */
+	TWeakObjectPtr<AActor> WireActor;
+	FVector WirePoint = FVector::ZeroVector;
+	/** Seconds a missed wire stays drawn. */
+	float WireMissTime = 0.f;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> WireLine;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> WireHook;
+	ThighRules::FEating Eating;
+	bool bEating = false;
+	float EatBlend = 0.f;
+	float BiteNod = 0.f;
+	UPROPERTY(Transient) TObjectPtr<USceneComponent> MeatPivot;
+	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> DarkShells;
 	/** Continuous Shock stream: fractional ammo accumulator + splash timer + crackle sound clock. */
 	double LastShockSound = -10.0;
 	int32 ShockZaps = 0;
