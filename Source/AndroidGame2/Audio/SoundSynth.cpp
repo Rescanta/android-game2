@@ -736,6 +736,29 @@ namespace SoundSynthLocal
 	}
 }
 
+TArray<int16> SoundSynth::BowShot()
+{
+	FRandomStream Rng(9400);
+	TArray<float> B = Blank(0.9f);
+	FOsc String, Second, Third;
+	FLowPass Air(2600.f), AirLow(500.f), Knock(1500.f);
+	for (int32 i = 0; i < B.Num(); ++i)
+	{
+		const float T = i / Fs;
+		// The string: drops in pitch as it goes slack, its overtones die first.
+		const float F0 = 92.f * (1.f + 0.5f * FMath::Exp(-T * 22.f));
+		const float Twang = 0.9f * String.Sine(F0) * FMath::Exp(-T * 6.f) + 0.6f * Second.Sine(F0 * 2.01f) * FMath::Exp(-T * 10.f)
+			+ 0.45f * Third.Saw(F0 * 3.02f) * FMath::Exp(-T * 18.f);
+		const float Noise = Rng.FRandRange(-1.f, 1.f);
+		const float Slap = Knock.Run(Noise) * 2.2f * FMath::Exp(-T * 60.f);
+		const float Band = Air.Run(Noise);
+		const float Whoosh = (Band - AirLow.Run(Band)) * 1.3f * FMath::Clamp(T / 0.05f, 0.f, 1.f) * FMath::Exp(-T * 5.5f);
+		B[i] += Twang + Slap + Whoosh;
+	}
+	Saturate(B, 2.f);
+	return Finish(B, 0.95f);
+}
+
 TArray<int16> SoundSynth::GateSlam(int32 Variant)
 {
 	FRandomStream Rng(9100 + Variant);

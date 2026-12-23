@@ -32,3 +32,42 @@ bool SpawnRules::ChooseSpawn(const FLakeTerrain& Terrain, const FVector2D& Playe
 	}
 	return false;
 }
+
+bool SpawnRules::ChooseWoodsEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, const FVector2D& PlayerForward, float MinDist, float MaxDist, FRandomStream& Rng, FWoodsEntry& Out)
+{
+	const TArray<FVector2D> Stones = Terrain.BigStones();
+	const FVector2D House = Terrain.YardFrame().ToWorld(FLakeTerrain::HouseLocal().X, FLakeTerrain::HouseLocal().Y);
+	const FVector2D Forward = PlayerForward.GetSafeNormal();
+	for (int32 Try = 0; Try < 240; ++Try)
+	{
+		const float Theta = Rng.FRandRange(-UE_PI, UE_PI);
+		const float Edge = Terrain.BoundaryDistance(Theta);
+		FWoodsEntry E;
+		E.From = Terrain.PointAt(Theta, Edge + WoodsStart);
+		E.Entry = Terrain.PointAt(Theta, Edge - WoodsEntryInside);
+		const FVector2D To = E.Entry - PlayerXY;
+		const float Dist = To.Size();
+		// (in the middle of the picture first, then anywhere, then nearer or further than asked)
+		const float Slack = Try < 160 ? 0.f : (Try - 160) * 1.f;
+		if (Dist < FMath::Max(15.f, MinDist - Slack) || Dist > MaxDist + Slack || (Try < 80 && FVector2D::DotProduct(To / Dist, Forward) < 0.8f))
+		{
+			continue;
+		}
+		if (!Terrain.IsWalkable(E.Entry.X, E.Entry.Y) || Terrain.IsNearHut(E.Entry.X, E.Entry.Y, 8.f) || Terrain.IsNearHut(E.From.X, E.From.Y, 8.f)
+			|| FVector2D::Distance(E.Entry, House) < 18.f || FVector2D::Distance(E.From, House) < 18.f)
+		{
+			continue;
+		}
+		bool bStone = false;
+		for (const FVector2D& Stone : Stones)
+		{
+			bStone |= FMath::PointDistToSegment(FVector(Stone, 0.f), FVector(E.From, 0.f), FVector(E.Entry, 0.f)) < 4.f;
+		}
+		if (!bStone)
+		{
+			Out = E;
+			return true;
+		}
+	}
+	return false;
+}

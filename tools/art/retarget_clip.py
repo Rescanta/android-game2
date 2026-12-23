@@ -3,9 +3,11 @@
 The rigs have the same bone names, but other rest poses and sizes, so the clip can't just be put on the new
 skeleton. Both files also hold one clip that is the same move (CALIBRATE, e.g. Attack): on it every bone of the new rig
 is turned by a constant angle from the old one's. That angle is measured and applied to the clip; the hips'
-travel is scaled by the two rigs' hip heights. Writes a skeleton-only FBX for <Name>_anims*.fbx (meshy_prep.py).
+travel is scaled by the two rigs' hip heights. Writes an FBX (with the new model's mesh) for <Name>_anims*.fbx (meshy_prep.py).
   blender -b --factory-startup -P retarget_clip.py -- NEW.fbx OLD_WITH_CALIBRATE.fbx OLD_WITH_CLIP.fbx CALIBRATE CLIP OUT.fbx OUT_NAME
-Used for the giant (Titan, Dec 2026): his jump from the old model's Titan_anims.fbx + Titan_anims2.fbx (git 767a3a7).
+Used for the giant (Titan, Dec 2026): his jump from the old model's Titan_anims.fbx + Titan_anims2.fbx (git 767a3a7);
+and for the castle boss's axe chop / leaping chop (Swampling, Dec 2026): from the user's "Boggles in Blue Shorts" export
+("Attack" -> AxeChop, "Basic_Jump" -> AxeLeap, calibrated on "Running", which both files have).
 """
 import math
 import sys
@@ -86,8 +88,10 @@ for f, rots, hips in frames:
 		if bone.parent is None:
 			pb.location = local.translation
 			pb.keyframe_insert("location", frame=f)
+# The new model's mesh stays in the file: it carries the bind pose. Without one the importer takes the pose of some
+# frame as the rest pose, and the clip comes out twisted on the real skeleton (meshy_prep.py drops the mesh again).
 for o in list(bpy.data.objects):
-	if o is not new:
+	if o is not new and o.parent is not new:
 		bpy.data.objects.remove(o, do_unlink=True)
 for a in list(bpy.data.actions):
 	if a is not action:

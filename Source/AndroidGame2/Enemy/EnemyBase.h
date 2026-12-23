@@ -78,6 +78,8 @@ protected:
 	virtual void OnReleased() {}
 	/** Killed in mid-air (flyers): the body falls under gravity to the ground (Tick). */
 	virtual bool FallsWhenKilled() const { return false; }
+	/** Goes for the player even when an ally is nearer. */
+	virtual bool PrefersPlayer() const { return false; }
 public:
 	/** The body is still dropping to the ground. */
 	bool IsCorpseFalling() const { return bCorpseFalling; }

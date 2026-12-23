@@ -261,9 +261,11 @@ namespace WallRules
 	constexpr float WidthCm = 550.f;
 	constexpr float HeightCm = 300.f;
 	constexpr float ThicknessCm = 40.f;
-	/** Walls standing at once (the gun holds one wall: one shot a level, refilled with the other guns); a new one
+	/** Walls standing at once (the gun holds one wall: one shot, the next one is bought: Shop::MagazinePrice); a new one
 	 *  makes the old one crumble. */
 	constexpr int32 MaxWalls = 1;
+	/** Blows of a giant's club (or the boss brute's axe, or the bow giant's arrow) that bring a wall down. */
+	constexpr int32 GiantStrikes = 3;
 	/** Wall width with the shop's WALL LENGTH upgrade (stored in the Damage upgrade slot: the wall gun has no damage). */
 	inline float WidthWith(const FWeaponUpgrades& Upgrades) { return WidthCm * Upgrades.Factor(EUpgrade::Damage); }
 	/** Never closer than this to the shooter (2D, cm), so the wall can't box the player in. */

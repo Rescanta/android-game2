@@ -120,6 +120,7 @@ int32 Shop::MagazinePrice(EWeapon Weapon)
 	case EWeapon::Shotgun: return 200;
 	case EWeapon::Sniper: return 200;
 	case EWeapon::MachineGun: return 200;
+	case EWeapon::WallGun: return 2000; // one wall; it never holds more
 	default: return 0;
 	}
 }

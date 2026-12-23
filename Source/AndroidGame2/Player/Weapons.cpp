@@ -189,7 +189,13 @@ bool FArsenal::AddMagazine(int32 Index)
 	{
 		return false;
 	}
-	S.Reserve += FMath::Min(S.MagazineSize, Room);
+	const int32 Bought = FMath::Min(S.MagazineSize, Room);
+	if (S.MagazineSize == 1 && S.Ammo == 0)
+	{
+		S.Ammo = Bought; // the wall gun's single shot goes straight in: nothing to reload it with
+		return true;
+	}
+	S.Reserve += Bought;
 	return true;
 }
 
@@ -270,7 +276,8 @@ EWeapon FArsenal::ClearSlot(int32 Index)
 
 bool FArsenal::RefillsDaily(EWeapon Weapon)
 {
-	return Weapon != NoWeapon && !FWeaponSpec::Get(Weapon).IsProjectile() && !PickupRules::GivesOneMagazine(Weapon) && Weapon != EWeapon::Pistol;
+	return Weapon != NoWeapon && !FWeaponSpec::Get(Weapon).IsProjectile() && !PickupRules::GivesOneMagazine(Weapon) && Weapon != EWeapon::Pistol
+		&& Weapon != EWeapon::WallGun; // (its shot is bought in the shop)
 }
 
 void FArsenal::RefillGuns()

@@ -352,33 +352,6 @@ bool FCastleGameplayTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Big flyer died to player"), Big->IsDead());
 	TestTrue(TEXT("Player kill counts as player kill"), Big->WasKilledByPlayer());
 
-	// Day 9 Boss Brute spawns cleanly on top of the North Sky-Terrace (not embedded in the terrace slab) and can move.
-	{
-		namespace B = CastleSurvivalRules::BossBrute;
-		const FVector2D XY = B::SpawnXYMetres();
-		const FVector Origin = Castle->GetActorLocation();
-		const float FloorZ = Origin.Z + B::SpawnFloorZMetres() * 100.f;
-		const FVector At(Origin.X + XY.X * 100.f, Origin.Y + XY.Y * 100.f, FloorZ + 90.f * B::Scale + 20.f);
-		const FCollisionShape Cap = FCollisionShape::MakeCapsule(36.f * B::Scale, 90.f * B::Scale);
-		const bool bBlockedAtSpawn = Test.World->OverlapBlockingTestByChannel(At, FQuat::Identity, ECC_Pawn, Cap);
-		TestFalse(TEXT("Boss Brute spawn is clear of solid terrace/wall geometry"), bBlockedAtSpawn);
-
-		AEnemyCreature* Boss = Test.World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(FRotator(0.f, 180.f, 0.f), At));
-		Boss->MakeCastleBossBrute();
-		Boss->FinishSpawning(FTransform(FRotator(0.f, 180.f, 0.f), At));
-		const FVector StartLoc = Boss->GetActorLocation();
-		for (int32 i = 0; i < 90; ++i)
-		{
-			++GFrameCounter;
-			Test.World->Tick(LEVELTICK_All, 1.f / 60.f);
-		}
-		const FVector EndLoc = Boss->GetActorLocation();
-		const float MovedSouth = StartLoc.X - EndLoc.X;
-		TestTrue(FString::Printf(TEXT("Boss Brute chases freely South off terrace (moved %.0f cm, start=%s end=%s)"),
-			MovedSouth, *StartLoc.ToCompactString(), *EndLoc.ToCompactString()), MovedSouth > 300.f);
-		Boss->Destroy();
-	}
-
 	// The gate: whole, broken, whole again; once broken a giant walks in through it, the Great Hall and out into the court.
 	{
 		const FVector Origin = Castle->GetActorLocation();
@@ -437,6 +410,44 @@ bool FCastleGameplayTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("giant came through the broken gate into the courtyard in %.1f s (ally at y %.0f): %s"), InCourtAt, AllyY, *Path),
 				InCourtAt > 0.f && InCourtAt < 8.f);
 			Giant->Destroy();
+		}
+
+		// Day 9's boss brute comes the same way, bent low under the gate's arch, and stands up straight in the courtyard.
+		for (const float AllyY : { 1200.f, -1200.f, 0.f })
+		{
+			namespace B = CastleSurvivalRules::BossBrute;
+			if (Gunner)
+			{
+				Gunner->Destroy();
+			}
+			Gunner = Test.World->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), Origin + FVector(-1200.f, AllyY, 200.f), FRotator::ZeroRotator);
+			Gunner->SetCastleAlly(true, 1.e6f);
+			const FVector2D XY = CastleSurvivalRules::GiantBrokenGateSpotXY();
+			const FVector At = Origin + FVector(XY.X * 100.f, XY.Y * 100.f, CastleLayout::GroundZ * 100.f + 90.f * B::Scale + 15.f);
+			TestFalse(TEXT("the brute's spot beside the gateway is free"), Test.World->OverlapBlockingTestByChannel(At, FQuat::Identity, ECC_Pawn,
+				FCollisionShape::MakeCapsule(36.f * B::Scale, 90.f * B::Scale)));
+			AEnemyCreature* Boss = Test.World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(FRotator::ZeroRotator, At));
+			Boss->MakeCastleBossBrute();
+			Boss->FinishSpawning(FTransform(FRotator::ZeroRotator, At));
+			float InCourtAt = -1.f, UprightAt = -1.f;
+			bool bStooped = false;
+			FString Path;
+			for (int32 i = 0; i < 60 * 25 && UprightAt < 0.f; ++i)
+			{
+				++GFrameCounter;
+				Test.World->Tick(LEVELTICK_All, 1.f / 60.f);
+				const FVector P = (Boss->GetActorLocation() - Origin) / 100.f;
+				if (i % 30 == 0)
+				{
+					Path += FString::Printf(TEXT("(%.1f %.1f %.1f) "), P.X, P.Y, P.Z);
+				}
+				bStooped |= Boss->IsStooping();
+				InCourtAt = InCourtAt < 0.f && P.X > CastleLayout::KeepFrontX + 1.f ? i / 60.f : InCourtAt;
+				UprightAt = InCourtAt > 0.f && !Boss->IsStooping() && Boss->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() > 89.f * B::Scale ? i / 60.f : -1.f;
+			}
+			TestTrue(FString::Printf(TEXT("boss brute came in through the gate, stooping, in %.1f s, upright at %.1f s (ally at y %.0f): %s"), InCourtAt, UprightAt, AllyY, *Path),
+				bStooped && InCourtAt > 0.f && InCourtAt < 14.f && UprightAt > 0.f);
+			Boss->Destroy();
 		}
 
 		// No big stones in the castle: a hurt giant rips a rock out of the ground and hits the ally with it from afar.

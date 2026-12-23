@@ -143,6 +143,8 @@ private:
 	void DrawPrivacy();
 	void DrawNotice(float Y);
 	void DrawDayInfo(const class ALakeGameMode* GM);
+	/** Lake day 12: "Giant with bow", his health and the drumsticks he has left (top middle). */
+	void DrawBowGiantBar(const ALakeGameMode* GM);
 	/** SURVIVAL MULTIPLAYER: level / kills on the joined phone, waiting for player 2, the partner's health bar. */
 	void DrawMultiInfo(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	/** The HOST / JOIN screen (this phone's IP on it). */

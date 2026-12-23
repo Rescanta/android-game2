@@ -316,6 +316,10 @@ void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 	APawn* const Allies[] = { AAllyFighter::Find(GetWorld()), AAllyGunner::Find(GetWorld()) };
 	for (APawn* Ally : Allies)
 	{
+		if (PrefersPlayer() && Chosen && IsTargetAlive(Chosen))
+		{
+			break;
+		}
 		if (Ally && (!Chosen || !IsTargetAlive(Chosen)
 			|| FVector::DistSquared(Ally->GetActorLocation(), GetActorLocation()) < FVector::DistSquared(Chosen->GetActorLocation(), GetActorLocation())))
 		{

@@ -1,4 +1,5 @@
 #include "UI/FPSHUD.h"
+#include "Enemy/EnemyCreature.h"
 #include "World/CastleLayout.h"
 #include "World/RuinsLayout.h"
 #include "Game/GameInfo.h"
@@ -1355,7 +1356,7 @@ void AFPSHUD::DrawShop()
 		if (const int32 MagPrice = Shop::MagazinePrice(Sel))
 		{
 			const FRifleState& St = Arsenal.StateOfSlot(ShopSlot);
-			Text(FString::Printf(TEXT("MAGAZINE (%d bullets)"), St.MagazineSize), FVector2D(X0 + 30.f * S, Y + RowH * 0.5f - 24.f * S), 1.3f, White, false);
+			Text(Sel == EWeapon::WallGun ? FString(TEXT("AMMO (1 wall)")) : FString::Printf(TEXT("MAGAZINE (%d bullets)"), St.MagazineSize), FVector2D(X0 + 30.f * S, Y + RowH * 0.5f - 24.f * S), 1.3f, White, false);
 			Text(FString::Printf(TEXT("%d / %d"), St.TotalAmmo(), St.MaxTotal), FVector2D(W * 0.5f - 80.f * S, Y + RowH * 0.5f), 1.3f, White);
 			const bool bFull = St.TotalAmmo() >= St.MaxTotal;
 			const FVector2D P(X1 - 470.f * S, Y);
@@ -1705,9 +1706,45 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 		Text(FString::Printf(TEXT("Wave %d / %d%s"), Waves.Wave + 1, Waves.Plan.Waves.Num(), bBig ? TEXT("  -  BIG WAVE") : TEXT("")), FVector2D(W * 0.5f, 158.f * UIScale), 0.85f,
 			bBig ? FLinearColor(1.f, 0.35f, 0.2f, 1.f) : FLinearColor(1.f, 1.f, 1.f, 0.75f));
 	}
-	if (GM->GetAllKilledTime() >= 0.f)
+	DrawBowGiantBar(GM);
+	if (GM->GetAllKilledTime() >= 0.f && !GM->IsBossVictoryBanner())
 	{
 		Text(TEXT("ALL ENEMIES KILLED!"), FVector2D(W * 0.5f, H * 0.24f), 2.f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
+	}
+}
+
+void AFPSHUD::DrawBowGiantBar(const ALakeGameMode* GM)
+{
+	const AEnemyCreature* Giant = GM->GetLakeBowGiant();
+	if (!Giant)
+	{
+		return;
+	}
+	// Under the day / killed / wave lines, in the top middle.
+	const float W = Canvas->ClipX, S = UIScale;
+	OutlinedText(TEXT("Giant with bow"), FVector2D(W * 0.5f, 203.f * S), 1.1f, FLinearColor(1.f, 0.86f, 0.55f, 1.f), FLinearColor(0.12f, 0.03f, 0.f, 0.95f));
+	const FVector2D Size(460.f * S, 24.f * S);
+	const FVector2D P(W * 0.5f - Size.X * 0.5f, 228.f * S);
+	const float Border = 3.f * S;
+	auto Bar = [&](const FVector2D& At, const FVector2D& Extent, const FLinearColor& Color)
+	{
+		FCanvasTileItem Tile(At, Extent, Color);
+		Tile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tile);
+	};
+	Bar(P - FVector2D(Border, Border), Size + FVector2D(Border, Border) * 2.f, FLinearColor(0.f, 0.f, 0.f, 0.75f));
+	const float Frac = FMath::Clamp(Giant->GetHealth() / FMath::Max(Giant->GetMaxHealth(), 1.f), 0.f, 1.f);
+	Bar(P, FVector2D(Size.X * Frac, Size.Y), FLinearColor(0.78f, 0.07f, 0.04f, 1.f));
+	Bar(P, FVector2D(Size.X * Frac, Size.Y * 0.35f), FLinearColor(1.f, 0.4f, 0.3f, 0.5f));
+	// The drumsticks he still has: a brown blob of meat on a white bone each, right of the bar.
+	for (int32 i = 0; i < Giant->GetBowBrain().Drumsticks; ++i)
+	{
+		const FVector2D C(P.X + Size.X + (26.f + 27.f * i) * S, P.Y + Size.Y * 0.5f);
+		const FVector2D Knob = C + FVector2D(7.f, 10.f) * S;
+		Triangle(C + FVector2D(-3.f, 3.f) * S, C + FVector2D(3.f, -3.f) * S, Knob + FVector2D(2.f, 0.f) * S, White);
+		Circle(Knob, 3.5f * S, White, 10);
+		Circle(C - FVector2D(2.f, 4.f) * S, 9.f * S, FLinearColor(0.f, 0.f, 0.f, 0.7f), 14);
+		Circle(C - FVector2D(2.f, 4.f) * S, 7.5f * S, FLinearColor(0.62f, 0.27f, 0.07f, 1.f), 14);
 	}
 }
 
@@ -1744,14 +1781,22 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 	}
 	const FLevelPlan& Plan = GM->GetWaves().Plan;
 	Text(FString::Printf(TEXT("DAY %d"), Plan.Level), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(1.f, 0.85f, 0.35f));
-	Text(TEXT("To reach the next day, kill:"), FVector2D(W * 0.5f, H * 0.2f), 1.3f, White);
+	Text(Plan.Level >= LevelPlans::MaxLakeDays ? TEXT("The last day. Kill:") : TEXT("To reach the next day, kill:"), FVector2D(W * 0.5f, H * 0.2f), 1.3f, White);
 	const TArray<FString> Lines = Plan.ObjectiveLines();
 	float Y = H * 0.28f;
-	const float Step = FMath::Min(70.f * UIScale, H * 0.34f / FMath::Max(1, Lines.Num()));
+	const float Step = FMath::Min(70.f * UIScale, H * (Plan.Level >= LevelPlans::MaxLakeDays ? 0.28f : 0.34f) / FMath::Max(1, Lines.Num()));
 	for (const FString& L : Lines)
 	{
 		OutlinedText(L, FVector2D(W * 0.5f, Y), Lines.Num() > 5 ? 1.2f : 1.6f, FLinearColor::White, FLinearColor(0.75f, 0.05f, 0.03f, 0.9f));
 		Y += Step;
+	}
+	if (Plan.Level >= LevelPlans::MaxLakeDays)
+	{
+		// The last day's bosses, who come on top of the waves.
+		OutlinedText(FString::Printf(TEXT("+ the GIANT WITH BOW: %d HP, one arrow kills, shoots across the whole map"), FMath::RoundToInt(BowGiantRules::Health())),
+			FVector2D(W * 0.5f, H * 0.575f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
+		OutlinedText(FString::Printf(TEXT("then the BRUTE WITH THE AXE: %d HP, one blow kills - his death wins the day"), FMath::RoundToInt(CastleSurvivalRules::BossBrute::Health)),
+			FVector2D(W * 0.5f, H * 0.617f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	}
 	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: the next wave comes when the last one is dead"), Plan.Total(), Plan.Waves.Num());
 	if (const int32 Big = Plan.NumBigWaves())
@@ -1875,6 +1920,16 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 				Circle(P, 7.f * UIScale, FLinearColor(0.f, 0.f, 0.f, 0.8f), 12);
 				Circle(P, 5.5f * UIScale, FLinearColor(1.f, 0.08f, 0.05f, 1.f), 12);
 			}
+		}
+	}
+	// Day 12's bosses always, bigger.
+	for (const AEnemyCreature* Boss : { GM->GetLakeBowGiant(), GM->GetLakeBossBrute() })
+	{
+		if (Boss)
+		{
+			const FVector2D P = ToMap(Boss->GetActorLocation());
+			Circle(P, 10.f * UIScale, FLinearColor(0.f, 0.f, 0.f, 0.85f), 16);
+			Circle(P, 8.f * UIScale, FLinearColor(1.f, 0.35f, 0.02f, 1.f), 16);
 		}
 	}
 	// The player: big blue dot and a pointer the way they look.

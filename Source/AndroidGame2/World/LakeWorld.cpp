@@ -1,4 +1,7 @@
 #include "World/LakeWorld.h"
+#include "Async/Async.h"
+#include "EngineUtils.h"
+#include "World/FallenTree.h"
 #include "World/ChickenHut.h"
 #include "Game/GameSettings.h"
 #include "Game/MultiRules.h"
@@ -243,26 +246,184 @@ UMaterialParameterCollection* ALakeWorld::GetLakeParameters()
 	return Cached.Get();
 }
 
-TArray<uint8> ALakeWorld::PaintShadows(int32 StageIndex) const
+ALakeWorld::FShadowJob ALakeWorld::MakeShadowJob(int32 StageIndex) const
 {
 	const DayRules::FSunStage& S = DayRules::Stage(StageIndex);
-	const float HalfX = Terrain.bRuins ? RuinsLayout::ShadowHalfM : Terrain.bCastle ? CastleLayout::ShadowHalfM : Terrain.HalfX;
-	const float HalfY = Terrain.bRuins ? RuinsLayout::ShadowHalfM : Terrain.bCastle ? CastleLayout::ShadowHalfM : Terrain.HalfY;
-	FShadowPainter Painter(FVector2D(-HalfX, -HalfY), FVector2D(HalfX, HalfY), ShadowMapSize);
+	FShadowJob Job;
+	Job.Casters = ShadowCasters;
+	Job.Half = Terrain.bRuins ? FVector2D(RuinsLayout::ShadowHalfM) : Terrain.bCastle ? FVector2D(CastleLayout::ShadowHalfM) : FVector2D(Terrain.HalfX, Terrain.HalfY);
+	Job.bNight = S.bNight;
 	if (S.bNight)
 	{
+		Job.Fires = Terrain.FirePlaces();
+	}
+	Job.Elevation = Terrain.bRuins ? 34.f : S.Elevation;
+	Job.Yaw = Terrain.bRuins ? 128.f : SunYawFor(StageIndex);
+	Job.Blur = (Terrain.bCastle || Terrain.bRuins) ? 2 : 1;
+	return Job;
+}
+
+TArray<uint8> ALakeWorld::PaintShadowJob(const FShadowJob& Job)
+{
+	FShadowPainter Painter(-Job.Half, Job.Half, ShadowMapSize);
+	if (Job.bNight)
+	{
 		// No moon shadows; the fires throw them (their light and the torch light the rest).
-		for (const FVector2D& Fire : Terrain.FirePlaces())
+		for (const FVector2D& Fire : Job.Fires)
 		{
-			Painter.PaintPoint(ShadowCasters, Fire, FireRules::LightHeightM, FireRules::LightRadiusM);
+			Painter.PaintPoint(Job.Casters, Fire, FireRules::LightHeightM, FireRules::LightRadiusM);
 		}
 	}
 	else
 	{
-		Painter.PaintSun(ShadowCasters, Terrain.bRuins ? 34.f : S.Elevation, Terrain.bRuins ? 128.f : SunYawFor(StageIndex));
+		Painter.PaintSun(Job.Casters, Job.Elevation, Job.Yaw);
 	}
-	Painter.Blur((Terrain.bCastle || Terrain.bRuins) ? 2 : 1);
+	Painter.Blur(Job.Blur);
 	return Painter.GetPixels();
+}
+
+TArray<uint8> ALakeWorld::PaintShadows(int32 StageIndex) const
+{
+	return PaintShadowJob(MakeShadowJob(StageIndex));
+}
+
+void ALakeWorld::RepaintShadows()
+{
+	// The other stages are painted anew when they come.
+	const int32 Stage = CurrentStage;
+	TObjectPtr<UTexture2D> Now = ShadowTextures.FindRef(Stage);
+	ShadowTextures.Reset();
+	const int32 Serial = ++ShadowSerial;
+	if (Stage == INDEX_NONE || !Now)
+	{
+		return;
+	}
+	ShadowTextures.Add(Stage, Now);
+	TWeakObjectPtr<ALakeWorld> Me(this);
+	Async(EAsyncExecution::ThreadPool, [Me, Serial, Stage, Job = MakeShadowJob(Stage)]()
+	{
+		TArray<uint8> Pixels = PaintShadowJob(Job);
+		AsyncTask(ENamedThreads::GameThread, [Me, Serial, Stage, Pixels = MoveTemp(Pixels)]()
+		{
+			ALakeWorld* World = Me.Get();
+			UTexture2D* Tex = World && World->ShadowSerial == Serial ? World->ShadowTextures.FindRef(Stage).Get() : nullptr;
+			if (!Tex || !Tex->GetResource())
+			{
+				return;
+			}
+			uint8* Data = new uint8[Pixels.Num()];
+			FMemory::Memcpy(Data, Pixels.GetData(), Pixels.Num());
+			Tex->UpdateTextureRegions(0, 1, new FUpdateTextureRegion2D(0, 0, 0, 0, ShadowMapSize, ShadowMapSize), ShadowMapSize, 1, Data,
+				[](uint8* SrcData, const FUpdateTextureRegion2D* Regions)
+				{
+					delete[] SrcData;
+					delete Regions;
+				});
+		});
+	});
+}
+
+void ALakeWorld::RegisterTrunks(UInstancedStaticMeshComponent* Trunks, const TArray<FTransform>& TrunkTransforms)
+{
+	for (int32 i = 0; i < TrunkTransforms.Num(); ++i)
+	{
+		if (const FFellableTree* Known = TreesByFoot.Find(FootKey(TrunkTransforms[i].GetLocation())))
+		{
+			FFellableTree Tree = *Known;
+			Tree.Trunk = Trunks;
+			Tree.TrunkInstance = i;
+			Tree.TrunkT = TrunkTransforms[i];
+			FellableTrees.Add(Tree);
+		}
+	}
+	TreesByFoot.Reset();
+}
+
+int32 ALakeWorld::FindTree(const UPrimitiveComponent* Comp, const FVector& Where) const
+{
+	int32 Best = INDEX_NONE;
+	float BestDist = 250.f; // (a trunk is at most ~60 cm thick)
+	for (int32 i = 0; i < FellableTrees.Num(); ++i)
+	{
+		const FFellableTree& T = FellableTrees[i];
+		if (T.bFelled || !Comp || T.Trunk.Get() != Comp)
+		{
+			continue;
+		}
+		const float D = FVector::Dist2D(T.TrunkT.GetLocation(), Where);
+		if (D < BestDist)
+		{
+			BestDist = D;
+			Best = i;
+		}
+	}
+	return Best;
+}
+
+void ALakeWorld::SetTreeStanding(FFellableTree& T, bool bStanding)
+{
+	T.bFelled = !bStanding;
+	const FVector Away(0.f, 0.f, bStanding ? 0.f : -50000.f); // a felled tree's trunk is kept far below the ground
+	if (UInstancedStaticMeshComponent* Trunk = T.Trunk.Get())
+	{
+		FTransform At = T.TrunkT;
+		At.AddToTranslation(Away);
+		Trunk->UpdateInstanceTransform(T.TrunkInstance, At, true, true, true);
+	}
+	if (T.Swap != INDEX_NONE && TreeSwap)
+	{
+		TreeSwap->SetGone(T.Swap, !bStanding);
+	}
+	else if (UInstancedStaticMeshComponent* Layer = T.Layer.Get())
+	{
+		FTransform At = T.MeshT;
+		At.AddToTranslation(Away);
+		Layer->UpdateInstanceTransform(T.LayerInstance, At, true, true, true);
+	}
+	// Its drawn shadow (crown + trunk) goes with it.
+	const FVector2D Foot(FVector2D(T.TrunkT.GetLocation() - GetActorLocation()) / M);
+	for (FShadowCaster& C : ShadowCasters)
+	{
+		if (C.Kind != FShadowCaster::EKind::Box && FVector2D::DistSquared(C.XY, Foot) < 0.0025)
+		{
+			C.bGone = !bStanding;
+		}
+	}
+}
+
+bool ALakeWorld::FellTree(int32 Index, const FVector& Dir)
+{
+	if (!FellableTrees.IsValidIndex(Index) || FellableTrees[Index].bFelled)
+	{
+		return false;
+	}
+	FFellableTree& T = FellableTrees[Index];
+	SetTreeStanding(T, false);
+	RepaintShadows();
+	AFallenTree::Fell(GetWorld(), T.Mesh.Get(), T.Bark.Get(), T.Leaves.Get(), T.MeshT, Dir, FMath::Clamp(T.TrunkT.GetScale3D().X * M * 0.8f, 15.f, 60.f));
+	UE_LOG(LogLakeWorld, Log, TEXT("A tree is struck down at %s"), *T.MeshT.GetLocation().ToCompactString());
+	return true;
+}
+
+void ALakeWorld::RestoreTrees()
+{
+	int32 N = 0;
+	for (FFellableTree& T : FellableTrees)
+	{
+		if (T.bFelled)
+		{
+			SetTreeStanding(T, true);
+			++N;
+		}
+	}
+	if (N > 0)
+	{
+		for (TActorIterator<AFallenTree> It(GetWorld()); It; ++It)
+		{
+			It->Destroy();
+		}
+		RepaintShadows();
+	}
 }
 
 UTexture2D* ALakeWorld::GetShadowTexture(int32 StageIndex)
@@ -642,6 +803,9 @@ void ALakeWorld::ClearGenerated()
 	Generated.Reset();
 	Batches.Reset();
 	CastleBoundary = nullptr;
+	Boundary = nullptr;
+	FellableTrees.Reset();
+	TreesByFoot.Reset();
 	BigStones.Reset();
 	CastleGateParts.Reset();
 	CastleGateWreck.Reset();
@@ -1319,11 +1483,18 @@ void ALakeWorld::BuildVegetation()
 		for (const FTransform& T : Pair.Value)
 		{
 			const bool bHasPicture = PictureLayers.IsValidIndex(Picture) && PictureLayers[Picture];
+			FFellableTree& Known = TreesByFoot.Add(FootKey(T.GetLocation()));
+			Known.Mesh = Pair.Key;
+			Known.MeshT = T;
+			Known.Bark = Layer->GetMaterial(0);
+			Known.Leaves = Layer->GetMaterial(1);
 			if (!bHasPicture)
 			{
-				Layer->AddInstance(T); // no picture of this one: always 3D
+				Known.Layer = Layer;
+				Known.LayerInstance = Layer->AddInstance(T, true); // no picture of this one: always 3D
 				continue;
 			}
+			Known.Swap = Trees.Num();
 			UTreeImpostorComponent::FTree Tree;
 			Tree.Model = Model;
 			Tree.Picture = Picture;
@@ -1349,6 +1520,7 @@ void ALakeWorld::BuildVegetation()
 		Collide->SetVisibility(false);
 		Collide->SetHiddenInGame(true);
 		Collide->AddInstances(TrunkCollideT, false, true, false);
+		RegisterTrunks(Collide, TrunkCollideT);
 	}
 
 	Trunks->AddInstances(TrunkT, false, true, false);
@@ -2117,6 +2289,7 @@ void ALakeWorld::BuildBoundary()
 	Wall->SetCastShadow(false);
 	Wall->RegisterComponent();
 	Generated.Add(Wall);
+	Boundary = Wall;
 
 	constexpr int32 Segments = 260;
 	auto Point = [&](int32 K)

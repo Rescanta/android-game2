@@ -192,8 +192,6 @@ bool FGiantStoneThrowTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("castle giant runs"), GiantGait::Walks(CastleSurvivalRules::GiantHeightMetres));
 	TestEqual(TEXT("at the player's run speed"), GiantGait::Speed(5.f), FGiantBrain::RunSpeed);
 	TestTrue(TEXT("8 m giant walks"), GiantGait::Walks(8.f));
-	TestTrue(TEXT("lake boss walks"), GiantGait::Walks(GiantGait::LakeBossMetres, GiantGait::LakeBossSpeed));
-	TestTrue(TEXT("lake boss: a step cycle (1.03 s clip) under 2.1 s"), 1.03f / GiantGait::ClipRate(GiantGait::LakeBossSpeed, GiantGait::LakeBossMetres, true) < 2.1f);
 	for (float M = 4.f; M <= 8.f; M += 0.25f)
 	{
 		const float Rate = GiantGait::ClipRate(GiantGait::Speed(M), M, GiantGait::Walks(M));

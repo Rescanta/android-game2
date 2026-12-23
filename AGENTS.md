@@ -153,6 +153,23 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   the player back at the spawn point, guns refilled (not rockets / explosives / pistol / shotgun / sniper: their
   magazines are bought). Giants roar across the map on first seeing the player (a very low, muffled, far-away roar
   with echoes off the forest and lake).
+- **LAKE DAY 12 BOSSES** (`FLakeFinale` + `BowGiantRules` / `FBowGiantBrain` in `Enemy/BowGiant.h`, `ALakeGameMode::TickLakeFinale`,
+  `Tests/BowGiantTests.cpp`): as the day starts the **GIANT WITH BOW** (6 m, 5x that height's health = 18750) walks OUT OF THE
+  WOODS (`SpawnRules::ChooseWoodsEntry`: starts in the fog 5 m past the invisible wall, `EnterFromWoods` lets him through it).
+  Model `SourceArt/Meshy/BowGiant` = the Titan body dressed by `tools/art/bow_giant.py` (blue trousers, brown boots) with the
+  user's clips `ShootNear` (under 40 m) / `ShootFar` / `Death`; bow, quiver and drumsticks are primitives. Arrows
+  (`ASpearProjectile::LaunchGiantArrow`, 90 m/s, 3x size) reach across the whole map, kill the player with one hit, are aimed at where
+  the player IS (up to 2.6 m off at long range, so moving helps), stay in the ground 30 s, shake the view when they land within
+  15 m, and count as a blow on a wall-gun wall. 5 chicken drumsticks on his belt: below 60% health he eats one (3 s, then at
+  least 10 s wait) = +20% of max health. Health bar "Giant with bow" + the drumsticks left in the top middle
+  (`AFPSHUD::DrawBowGiantBar`). 5 s after his death the castle's BOSS BRUTE WITH THE AXE comes out of the woods too; HIS death wins
+  the day (hut stops, enemies flee or hide in it, fanfare, banner), and the day can't end without it. Both bosses are extra
+  (`bCountsForLevel` false: the waves go on around them) and always shown as orange dots on the minimap. Shots `33*`, `34`, `10m*`, `10n*`.
+- **BOSS BRUTE WITH THE AXE** (`CastleSurvivalRules::BossBrute`, `AEnemyCreature::MakeCastleBossBrute`; castle day 9 wave 1 and Lake
+  day 12): 2x a brute's size, 15000 HP, one blow kills. Two attacks with the user's clips (`A_Swampling_AxeChop / _AxeLeap`,
+  carried over by `tools/art/retarget_clip.py`): an overhead CHOP (he stops for it, 0.45 s) and his long pounce (3 m high, 5 m
+  far) ending in the same blow as he LANDS. In the castle he comes in through the broken back gate, bent low under its arch and through the
+  hall (`StoopsAt`, smaller capsule). Shots `66*`.
 - **Lake VICTORY screen** (day 12 beaten): exact time played to 1/100 s in the biggest letters + each day's own time (`FRunStats`, `DaySeconds`, only while playing, stops the moment the
   level is won), kills, the player's own kills by headshot, euros; kept in the saves (older saves: only the days since are counted, said under the time; shot `19r`). PLAY DAY 1 / a save made
   there starts all three from 0. Shot `19p_lake_victory`.
@@ -172,7 +189,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   `Titan_anims_jump.fbx` -> `A_Titan_Jump`, was carried over from the older giant by `tools/art/retarget_clip.py`; made IN
   PLACE by `meshy_prep.py` (`IN_PLACE`: the hips' forward travel is cancelled, their rise kept); the giant plays it when a
   big stone lies on his path, `FGiantJump`). GAIT (`GiantGait`): up to ~6.3 m he runs at the player's run speed; taller
-  ones, whose run looked like slow motion, WALK (8-10 m/s), and so does the 16 m lake boss (7 m/s, slower than the player)
+  ones, whose run looked like slow motion, WALK (8-10 m/s), and so does day 12's giant with the bow
   and `SourceArt/Meshy/Shadow` ("Hunger's Shadow" = the FIGHTER ally; its slash / thrust clips are dropped at import,
   `meshy_prep.py` `SKIP`, the user never wants them used). `MODELS="Shadow" tools/build-models.sh` re-imports only
   the named models.
@@ -245,9 +262,14 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   used the weapon count of their day, so adding a weapon at the end of `EWeapon` stays safe). On the ground: walk up -> big TAKE button -> into a free slot, else it replaces the weapon in hand, the
   old one is left there (`AWeaponPickup`; each always shines a column of light topped by a round sign with a black
   silhouette pictogram of the item, facing the player and growing with distance, `PickupRules::SignScale`).
+  GIANTS CLEAR THEIR WAY (`AEnemyCreature::FindObstacle / StrikeObstacle`; the boss brute with his axe too): a wall-gun wall
+  comes down after 3 blows (`WallRules::GiantStrikes`, `AWallBlock::Strike`), a tree after 1 (`ALakeWorld::FellTree`:
+  every tree with a trunk collider is in `FellableTrees`; the tree, its trunk and its drawn shadow go (repainted in the
+  background), an `AFallenTree` copy topples, lies 30 s and sinks; `RestoreTrees` on every new day; shots `32*`).
   The WALL GUN (`EWeapon::WallGun`, `WallRules`): each shot flies a white brick to where it lands and a white
   brick wall (5.5 x 3 m, `AWallBlock`, brick texture drawn at run time) rises there; only ONE wall gun, 1 shot, max 1
-  wall (the old one crumbles); can't be bought twice; its only upgrade is WALL LENGTH (`WallRules::WidthWith`).
+  wall (the old one crumbles); can't be bought twice; the next shot is BOUGHT (UPGRADE tab, 2000 €, never more than 1; no free
+  refill on a new day any more); its only upgrade is WALL LENGTH (`WallRules::WidthWith`).
   Shots: glowing tracers fly muzzle -> impact, then a splash by surface (dirt / water / blood / sparks / dust in the
   wall's colour; `AShotEffects`, pooled primitives, no particle assets); muzzle fire = cone flames. AIM toggles zoom. Crosshair white, GREEN on a friendly (non-enemy) creature (actor tag `Friendly::Tag`, `Game/Friendly.h`; none in the game yet). Player walks 770 cm/s (as fast as the spear creature runs), 240 health.
   ENERGY bar (`Player/Stamina.h`): RUN toggles running at 2x speed; a full bar = 10 s of running or 10 high jumps

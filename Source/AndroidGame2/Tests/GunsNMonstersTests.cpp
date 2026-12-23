@@ -124,7 +124,7 @@ bool FLateAndBossMusicTest::RunTest(const FString& Parameters)
 	In.Day = 12;
 	TestTrue(TEXT("Lake Day 12 plays LakeLate before boss"), MusicRules::SelectTrack(In) == EMusicTrack::LakeLate);
 	In.bBossActive = true;
-	TestTrue(TEXT("Lake Day 12 plays BossLake when 16m giant is alive"), MusicRules::SelectTrack(In) == EMusicTrack::BossLake);
+	TestTrue(TEXT("Lake Day 12 plays BossLake while one of its bosses is alive"), MusicRules::SelectTrack(In) == EMusicTrack::BossLake);
 
 	In.Mode = EMusicMode::Castle;
 	In.Day = 9;

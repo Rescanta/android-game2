@@ -2,6 +2,13 @@
 #include "Game/GameSettings.h"
 
 #include "Ally/AllyFighter.h"
+#include "Ally/AllyGunner.h"
+#include "Audio/GameAudio.h"
+#include "Enemy/BowGiant.h"
+#include "Enemy/EnemyBase.h"
+#include "EngineUtils.h"
+#include "Player/ShotEffects.h"
+#include "Player/WallBlock.h"
 
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -140,6 +147,73 @@ void ASpearProjectile::Launch(const FVector& Velocity, AActor* Thrower, bool bAr
 	Movement->Activate();
 }
 
+void ASpearProjectile::LaunchGiantArrow(const FVector& Velocity, AActor* Thrower)
+{
+	bGiantArrow = true;
+	SetInstigator(Cast<APawn>(Thrower));
+	// It flies past the other enemies: only the player, the allies and the world stop it.
+	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
+	{
+		Collision->IgnoreActorWhenMoving(*It, true);
+	}
+	Collision->OnComponentHit.AddDynamic(this, &ASpearProjectile::OnHit);
+	Collision->SetSphereRadius(15.f);
+	USceneComponent* Big = NewObject<USceneComponent>(this);
+	Big->SetupAttachment(Collision);
+	Big->SetRelativeScale3D(FVector(BowGiantRules::ArrowScale));
+	Big->RegisterComponent();
+	// The head goes a little way into what it hits.
+	BuildArrowMesh(this, Big, FVector(-ArrowLength + 12.f, 0.f, 0.f), true, true);
+	Movement->Velocity = Velocity;
+	Movement->Activate();
+}
+
+void ASpearProjectile::LandGiantArrow(AActor* OtherActor, const FHitResult& Hit)
+{
+	if (OtherActor && OtherActor->IsA<AFPSCharacter>())
+	{
+		// One arrow kills, whatever the health or the difficulty.
+		UGameplayStatics::ApplyDamage(OtherActor, BowGiantRules::PlayerDamage, GetInstigatorController(), this, UDamageType::StaticClass());
+		Destroy();
+		return;
+	}
+	if (OtherActor && (OtherActor->IsA<AAllyFighter>() || OtherActor->IsA<AAllyGunner>()))
+	{
+		UGameplayStatics::ApplyDamage(OtherActor, BowGiantRules::AllyDamage, GetInstigatorController(), this, UDamageType::StaticClass());
+		Destroy();
+		return;
+	}
+	const FVector Where = Hit.ImpactPoint;
+	if (AWallBlock* Wall = Cast<AWallBlock>(OtherActor))
+	{
+		Wall->Strike(Where);
+	}
+	if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))
+	{
+		FImpactInfo Dust;
+		Dust.Kind = EImpactKind::Dirt;
+		Dust.Point = Where;
+		Dust.Normal = Hit.ImpactNormal;
+		Dust.Scale = 2.2f;
+		Fx->SpawnImpact(Dust);
+	}
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+	{
+		Audio->PlayWallRise(Where);
+	}
+	if (const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
+	{
+		const float Shake = BowGiantRules::LandingShake(FVector::Dist(Player->GetActorLocation(), Where) / 100.f);
+		if (Shake > 0.f)
+		{
+			AFPSCharacter::ShakeViews(GetWorld(), Where, Shake);
+		}
+	}
+	Movement->StopMovementImmediately();
+	Collision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	SetLifeSpan(BowGiantRules::ArrowStaysSeconds);
+}
+
 void ASpearProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit)
 {
 	if (bHasHit)
@@ -147,6 +221,11 @@ void ASpearProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, U
 		return;
 	}
 	bHasHit = true;
+	if (bGiantArrow)
+	{
+		LandGiantArrow(OtherActor, Hit);
+		return;
+	}
 	if (OtherActor && (OtherActor->IsA<AFPSCharacter>() || OtherActor->IsA<AAllyFighter>()))
 	{
 		APawn* Player = Cast<APawn>(OtherActor);

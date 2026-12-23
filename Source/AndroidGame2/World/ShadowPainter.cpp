@@ -134,6 +134,10 @@ void FShadowPainter::PaintSun(const TArray<FShadowCaster>& Casters, float Elevat
 	const FVector2D Side = Perp(Dir);
 	for (const FShadowCaster& C : Casters)
 	{
+		if (C.bGone)
+		{
+			continue;
+		}
 		switch (C.Kind)
 		{
 		case FShadowCaster::EKind::Blob:

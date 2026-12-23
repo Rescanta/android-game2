@@ -23,6 +23,11 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** A giant's blow at Where: dust and a slam; the WallRules::GiantStrikes'th brings the wall down (true). */
+	bool Strike(const FVector& Where);
+	int32 GetStrikes() const { return Strikes; }
+	bool IsCrumbling() const { return bCrumbling; }
+
 private:
 	void ApplyRise(float Fraction);
 	void Crumble();
@@ -36,5 +41,6 @@ private:
 	float Age = 0.f;
 	float Rise = 0.f;
 	bool bCrumbling = false;
+	int32 Strikes = 0;
 	double BornTime = 0.0;
 };

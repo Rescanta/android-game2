@@ -50,7 +50,7 @@ AWallBlock* AWallBlock::Raise(UWorld* World, const FVector& BaseLocation, float 
 	{
 		Wall->Base = BaseLocation;
 		Wall->Width = WidthCm;
-		Wall->Delay = Delay;
+		Wall->Delay = FMath::Max(Delay, 0.001f); // (it turns solid as the delay runs out)
 		Wall->BornTime = World->GetTimeSeconds();
 		if (AShotEffects* Fx = AShotEffects::Get(World))
 		{
@@ -68,6 +68,35 @@ void AWallBlock::ApplyRise(float Fraction)
 	const float H = FMath::Max(WallRules::HeightCm * Fraction, 1.f) + Sink;
 	SetActorLocation(Base + FVector(0, 0, H * 0.5f - Sink));
 	SetActorScale3D(FVector(Width, WallRules::ThicknessCm, H) / 100.f);
+}
+
+bool AWallBlock::Strike(const FVector& Where)
+{
+	if (bCrumbling)
+	{
+		return false;
+	}
+	++Strikes;
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+	{
+		Audio->PlayImpact(SoundSynth::EImpactSound::Wall, Where);
+		Audio->PlayWallRise(Where); // a low stone rumble
+	}
+	if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))
+	{
+		FImpactInfo I;
+		I.Kind = EImpactKind::Dust;
+		I.Color = ShotFx::WhiteBrickColor();
+		I.Point = Where;
+		I.Scale = 1.5f + 0.5f * Strikes;
+		Fx->SpawnImpact(I);
+	}
+	if (Strikes >= WallRules::GiantStrikes)
+	{
+		Crumble();
+		return true;
+	}
+	return false;
 }
 
 void AWallBlock::Crumble()

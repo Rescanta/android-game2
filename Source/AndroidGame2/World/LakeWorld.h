@@ -162,6 +162,34 @@ public:
 	/** An invisible solid box round a rock mesh instance (world transform); Owner = whose component it is. */
 	static class UBoxComponent* MakeStoneCollider(AActor* Owner, USceneComponent* Parent, UStaticMesh* Mesh, const FTransform& WorldT, bool bMovable);
 
+	/** The invisible wall round the lake map just inside the fog (bosses coming out of the woods walk through it). */
+	UInstancedStaticMeshComponent* GetBoundary() const { return Boundary; }
+
+	/**
+	 * Trees the giants and the boss brute can strike down in one blow: every tree with a solid trunk (meadow, yard, in
+	 * front of the forest; the castle's four courtyard trees). FellTree hides the tree and its trunk, takes its drawn
+	 * shadow away and lets an AFallenTree topple over in its place. They stand again on the next day (RestoreTrees).
+	 */
+	struct FFellableTree
+	{
+		TWeakObjectPtr<UInstancedStaticMeshComponent> Trunk; // the invisible solid trunks
+		int32 TrunkInstance = INDEX_NONE;
+		FTransform TrunkT;
+		int32 Swap = INDEX_NONE;                             // its index in TreeSwap, or
+		TWeakObjectPtr<UInstancedStaticMeshComponent> Layer; // its own always-3D instance
+		int32 LayerInstance = INDEX_NONE;
+		TWeakObjectPtr<UStaticMesh> Mesh;
+		FTransform MeshT;
+		TWeakObjectPtr<UMaterialInterface> Bark, Leaves;
+		bool bFelled = false;
+	};
+	const TArray<FFellableTree>& GetFellableTrees() const { return FellableTrees; }
+	/** The standing tree whose trunk (Comp) was hit at Where; INDEX_NONE if that is no tree. */
+	int32 FindTree(const UPrimitiveComponent* Comp, const FVector& Where) const;
+	bool FellTree(int32 Index, const FVector& Dir);
+	/** All felled trees stand again (a new day). */
+	void RestoreTrees();
+
 	/** CASTLE DEFENCE: the Great Hall's back gate is smashed open by the day-4 giant (hidden, no longer solid). */
 	void BreakCastleGate();
 	/** Quietly shows the gate whole or already broken (a day starts, a save is loaded). */
@@ -178,6 +206,28 @@ public:
 	int32 ForestColumns = 960;
 
 private:
+	/** One stage's drawn shadows as plain data, so they can be painted on another thread. */
+	struct FShadowJob
+	{
+		TArray<FShadowCaster> Casters;
+		TArray<FVector2D> Fires;
+		FVector2D Half = FVector2D(100.f, 100.f);
+		float Elevation = 45.f, Yaw = 0.f;
+		bool bNight = false;
+		int32 Blur = 1;
+	};
+	FShadowJob MakeShadowJob(int32 StageIndex) const;
+	static TArray<uint8> PaintShadowJob(const FShadowJob& Job);
+	/** Paints the current stage's shadows again in the background and swaps them in (a tree fell). */
+	void RepaintShadows();
+	int32 ShadowSerial = 0;
+	void SetTreeStanding(FFellableTree& Tree, bool bStanding);
+	TArray<FFellableTree> FellableTrees;
+	/** Notes a downloaded tree by the spot it stands on; RegisterTrunks then pairs the trunks with them. */
+	TMap<FIntVector, FFellableTree> TreesByFoot;
+	static FIntVector FootKey(const FVector& P) { return FIntVector(FMath::RoundToInt(P.X), FMath::RoundToInt(P.Y), FMath::RoundToInt(P.Z)); }
+	void RegisterTrunks(UInstancedStaticMeshComponent* Trunks, const TArray<FTransform>& TrunkTransforms);
+
 	void Build();
 	void ClearGenerated();
 	void LoadAssets();
@@ -339,6 +389,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleBannerBlue;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatMountain;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> CastleBoundary;
+	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> Boundary;
 	// Survival 2 (Ruined Arena) meshes & materials (World/LakeWorldRuins.cpp).
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> RuinsPillarMeshes;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> RuinsSlabMeshes;

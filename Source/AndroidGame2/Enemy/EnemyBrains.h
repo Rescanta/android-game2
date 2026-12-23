@@ -89,11 +89,7 @@ namespace GiantGait
 	constexpr float SlowestRunRate = 0.85f;
 	/** The walk is played this much faster than made: a heavy, hurried stride. */
 	constexpr float WalkRate = 1.5f;
-	/** The 16 m lake boss: always walks, a little slower than the player does (770), so he can be walked away from. At
-	 *  his old 320 his steps took 4 s each: slow motion. */
-	constexpr float LakeBossMetres = 16.f;
-	constexpr float LakeBossSpeed = 700.f;
-	/** TopSpeed: the lake boss's is much lower than the others' (he only ever walks). */
+	/** TopSpeed: the bow giant's is lower than the others' (he only ever walks). */
 	inline bool Walks(float Metres, float TopSpeed = FGiantBrain::RunSpeed) { return TopSpeed < SlowestRunRate * RunPerMetre * Metres; }
 	inline float Speed(float Metres) { return Walks(Metres) ? WalkRate * WalkPerMetre * Metres : FGiantBrain::RunSpeed; }
 	inline float ClipRate(float Speed, float Metres, bool bWalkClip)

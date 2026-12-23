@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Enemy/EnemyBase.h"
+#include "Enemy/BowGiant.h"
 #include "Enemy/CreatureBrain.h"
 #include "Enemy/EnemyBrains.h"
 #include "Game/CastleSurvivalRules.h"
@@ -211,6 +212,9 @@ struct ANDROIDGAME2_API FGiantJump
  *  - Archer (A_Grimwing_Shoot, 1 s: reach back for an arrow, nock, raise the bow to the left, draw): the draw plays
  *    the whole clip (it looses at full draw), then the nock fades back to the coded pose. The shot is side-on (bow
  *    arm to the creature's left), so the body turns ArcherTurnDeg while it shoots.
+ *  - Boss brute with the axe (the user's file): A_Swampling_AxeChop (overhead chop, standing still) and
+ *    A_Swampling_AxeLeap (the same blow out of a jump: his pounce), see AxeChop / AxeLeap.
+ *  - Bow giant: A_BowGiant_ShootNear (quick) and _ShootFar (slow, long range), see BowGiant.
  *  - Spear creature + archer dying (A_Swampling_Death / _DeathForward, A_Grimwing_Death) instead of toppling over stiffly.
  */
 struct ANDROIDGAME2_API FActionClip
@@ -270,6 +274,104 @@ struct ANDROIDGAME2_API FActionClip
 		FActionClip A;
 		A.Time = FMath::Clamp(SecondsDead, 0.f, ClipLength);
 		A.Weight = FMath::SmoothStep(0.f, 0.2f, SecondsDead);
+		return A;
+	}
+
+	/** Boss brute, chop: the axe is raised while he winds up and is on the ground (AxeLandS) as the blow is dealt. */
+	static constexpr float AxeStartS = 12.f / 60.f;
+	static constexpr float AxeUpS = 58.f / 60.f;
+	static constexpr float AxeLandS = 66.f / 60.f;
+	static constexpr float AxeDoneS = 140.f / 60.f;
+	static FActionClip AxeChop(FCreatureBrain::EState State, float Progress)
+	{
+		FActionClip A;
+		const float P = FMath::Clamp(Progress, 0.f, 1.f);
+		switch (State)
+		{
+		case FCreatureBrain::EState::StabWindup:
+			A.Time = P < 0.75f ? FMath::Lerp(AxeStartS, AxeUpS, P / 0.75f) : FMath::Lerp(AxeUpS, AxeLandS, (P - 0.75f) / 0.25f);
+			A.Weight = FMath::SmoothStep(0.f, 0.2f, P);
+			break;
+		case FCreatureBrain::EState::Stab:
+			A.Time = FMath::Lerp(AxeLandS, AxeLandS + 6.f / 60.f, P);
+			A.Weight = 1.f;
+			break;
+		case FCreatureBrain::EState::Recover:
+			A.Time = FMath::Lerp(AxeLandS + 6.f / 60.f, AxeDoneS, P);
+			A.Weight = 1.f - FMath::SmoothStep(0.6f, 1.f, P);
+			break;
+		default:
+			break;
+		}
+		return A;
+	}
+
+	/** Boss brute, the pounce: Air = 0..1 through the flight (the axe strikes as he lands), then Landed seconds after. */
+	static constexpr float LeapOffS = 99.f / 60.f;
+	static constexpr float LeapLandS = 148.f / 60.f;
+	static constexpr float LeapDoneS = 212.f / 60.f;
+	static constexpr float LeapRecoverSeconds = 0.8f;
+	static FActionClip AxeLeap(float Air, float Landed)
+	{
+		FActionClip A;
+		if (Landed < 0.f)
+		{
+			const float P = FMath::Clamp(Air, 0.f, 1.f);
+			A.Time = FMath::Lerp(LeapOffS, LeapLandS, P);
+			A.Weight = FMath::SmoothStep(0.f, 0.12f, P);
+			return A;
+		}
+		const float P = FMath::Clamp(Landed / LeapRecoverSeconds, 0.f, 1.f);
+		A.Time = FMath::Lerp(LeapLandS, LeapDoneS, P);
+		A.Weight = 1.f - FMath::SmoothStep(0.7f, 1.f, P);
+		return A;
+	}
+
+	/**
+	 * Bow giant: the draw plays the clip up to the loose, then the arm comes down. Both shots are side-on (bow arm out to
+	 * his left: TurnDeg brings it round to the target). bFar: which of the two clips.
+	 */
+	static constexpr float BowNearLooseS = 1.f;             // the quick clip ends at full draw
+	static constexpr float BowNearTurnDeg = 90.f;
+	static constexpr float BowFarStartS = 60.f / 60.f;      // reaching for the arrow
+	static constexpr float BowFarLooseS = 358.f / 60.f;
+	static constexpr float BowFarEndS = 470.f / 60.f;
+	static constexpr float BowFarTurnDeg = 59.f;
+	/** The string hand holds the arrow on the string from these moments on (seconds into each clip). */
+	static constexpr float BowNearNockS = 32.f / 60.f;
+	static constexpr float BowFarNockS = 175.f / 60.f;
+	/** When the bow giant's death clip brings him down: the bow falls with him. */
+	static constexpr float BowFallFromS = 98.f / 60.f;
+	static constexpr float BowFallToS = 150.f / 60.f;
+	static FActionClip BowGiant(FBowGiantBrain::EState State, float Progress)
+	{
+		FActionClip A;
+		const float P = FMath::Clamp(Progress, 0.f, 1.f);
+		switch (State)
+		{
+		case FBowGiantBrain::EState::DrawNear:
+			A.Time = P * BowNearLooseS;
+			A.Weight = FMath::SmoothStep(0.f, 0.2f, P);
+			A.TurnDeg = BowNearTurnDeg * A.Weight;
+			break;
+		case FBowGiantBrain::EState::LooseNear:
+			A.Time = BowNearLooseS;
+			A.Weight = 1.f - FMath::SmoothStep(0.25f, 1.f, P);
+			A.TurnDeg = BowNearTurnDeg * A.Weight;
+			break;
+		case FBowGiantBrain::EState::DrawFar:
+			A.Time = FMath::Lerp(BowFarStartS, BowFarLooseS, P);
+			A.Weight = FMath::SmoothStep(0.f, 0.12f, P);
+			A.TurnDeg = BowFarTurnDeg * A.Weight;
+			break;
+		case FBowGiantBrain::EState::LooseFar:
+			A.Time = FMath::Lerp(BowFarLooseS, BowFarEndS, P);
+			A.Weight = 1.f - FMath::SmoothStep(0.6f, 1.f, P);
+			A.TurnDeg = BowFarTurnDeg * A.Weight;
+			break;
+		default:
+			break;
+		}
 		return A;
 	}
 
@@ -367,9 +469,25 @@ public:
 	/** Castle Defence Day 9 Boss: 2x-sized Super-Brute with 10x health, 60m sprint / 12s recovery, 3m x 5m pounce, 1-hit kill. */
 	void MakeCastleBossBrute();
 	bool IsCastleBossBrute() const { return bCastleBossBrute; }
-	/** Lake Day 12 Boss: 16 m tall walk-only giant with 9x a 5 m giant's health. */
-	void MakeLakeBossGiant();
-	bool IsLakeBossGiant() const { return bLakeBossGiant; }
+	/** Lake day 12: the 6 m "Giant with bow" (BowGiantRules): blue trousers, brown boots, 5 drumsticks, no club. */
+	void MakeBowGiant();
+	bool IsBowGiant() const { return bBowGiant; }
+	const FBowGiantBrain& GetBowBrain() const { return BowBrain; }
+	/** Screenshots / tests: put him in a state of his brain. */
+	void HoldBowForShots(FBowGiantBrain::EState State, float Progress);
+	/** Screenshots: the boss brute held in his leap (Air 0..1), or Landed seconds after it. */
+	void HoldLeapForShots(float Air, float Landed = -1.f);
+	/**
+	 * A boss coming out of the woods round the lake: spawned in the fog past the invisible boundary, he walks to EntryXY
+	 * (world cm, on the grass) first, through the boundary, and only then fights.
+	 */
+	void EnterFromWoods(const FVector2D& EntryXY);
+	bool IsEntering() const { return bEntering; }
+	/** Boss brute bent low (and his capsule with him) on his way through the castle's gate and the Great Hall. */
+	bool IsStooping() const { return bStooping; }
+	/** Capsule of the boss brute while he stoops: as big as the 4.2 m gate giant's, which fits the gate and the hall. */
+	static constexpr float StoopCapsuleRadius = 76.f;
+	static constexpr float StoopCapsuleHalfHeight = 189.f;
 	/** Giant: how many stones he has thrown / may throw (FGiantStoneThrow). */
 	const FGiantStoneThrow& GetStoneThrow() const { return StoneThrow; }
 	bool IsHoldingStone() const;
@@ -400,7 +518,7 @@ public:
 	bool HasSprite() const { return Sprite != nullptr; }
 	static constexpr float FlatFromMetres = 60.f;
 	USkeletalMeshComponent* GetModel() const { return Model; }
-	USceneComponent* GetHeldWeaponPivot() const { return HandSpear ? HandSpear.Get() : Bow ? Bow.Get() : Club.Get(); }
+	USceneComponent* GetHeldWeaponPivot() const { return HandSpear ? HandSpear.Get() : Bow ? Bow.Get() : Axe ? Axe.Get() : Club.Get(); }
 	const UAnimSequence* GetRunClip() const { return RunClip; }
 	const UAnimSequence* GetDeathClip() const { return DeathClip; }
 	/**
@@ -412,11 +530,13 @@ public:
 	{
 		return K == EEnemyKind::Giant ? TEXT("Titan") : K == EEnemyKind::Spear ? TEXT("Swampling") : TEXT("Grimwing");
 	}
-	static FString ModelAsset(EEnemyKind K, const TCHAR* Prefix, const TCHAR* Suffix = TEXT(""))
+	static FString ModelAsset(const TCHAR* Name, const TCHAR* Prefix, const TCHAR* Suffix = TEXT(""))
 	{
-		const FString N = FString(Prefix) + ModelName(K) + Suffix;
-		return FString::Printf(TEXT("/Game/Models/%s/%s.%s"), ModelName(K), *N, *N);
+		const FString N = FString(Prefix) + Name + Suffix;
+		return FString::Printf(TEXT("/Game/Models/%s/%s.%s"), Name, *N, *N);
 	}
+	/** This creature's model: its kind's, or the bow giant's own (the user's "Forest Sentinel" dressed, "BowGiant"). */
+	const TCHAR* MyModelName() const { return bBowGiant ? TEXT("BowGiant") : ModelName(Kind); }
 	/** Archer (Grimwing): arms this long compared with the model's, fingers and nails this big. */
 	/** The giant's club head, times its original size (user: 1.5x the original). */
 	static constexpr float ClubHeadScale = 1.5f;
@@ -449,6 +569,8 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void OnHurt(float Amount) override;
 	virtual bool IsHeadHit(const FHitResult& Hit) const override;
+	/** The bow giant is after the player, not the allies, as long as the player lives. */
+	virtual bool PrefersPlayer() const override { return bBowGiant; }
 	virtual bool FallsWhenKilled() const override { return Kind == EEnemyKind::Flyer; }
 
 private:
@@ -459,12 +581,14 @@ private:
 	{
 		float SpineLean = 0.f, HeadPitch = 0.f;
 		float ShL = 0.f, ElL = 0.f, ShR = 0.f, ElR = 0.f;
+		float HandIn = 0.f; // the right hand at his mouth (bow giant eating, 0..1)
 		float HipL = 0.f, HipR = 0.f, KneeL = 0.f, KneeR = 0.f;
 		float WingFlap = 0.f, WingSweep = 0.f; // flyer: tips out / swept back (degrees)
 		bool bBigWingPose = false;
 		CastleSurvivalRules::FBigWingFlightPose BigWing;
 		bool bLegsFromClip = false;
 		FActionClip Action; // the kind's action clip over all of the above
+		UAnimSequence* ActionSeq = nullptr; // which clip that is
 	};
 	void PoseModel(const FPose& P, float DeltaSeconds);
 	/** Giant: feet on the ground under them (stones): lower the body to the lower foot, bend the other knee up. */
@@ -472,12 +596,45 @@ private:
 	void BuildFaceMask(USceneComponent* Parent);
 	void BuildBow(USceneComponent* Hand, UMaterialInterface* Wood);
 	void BuildClub(USceneComponent* Hand, UMaterialInterface* Wood, UMaterialInterface* Stone);
+	/** Boss brute: a big axe along +Z of the hand pivot, its edge towards +X. */
+	void BuildAxe(USceneComponent* Hand, UMaterialInterface* Wood);
+	/** Bow giant: one chicken drumstick, the bone up along +Z, the meat hanging down. */
+	void BuildDrumstick(USceneComponent* Parent);
+	/** Bow giant: quiver on his back, the drumsticks round his belt (they follow the model's bones). */
+	void BuildBowGiantGear();
+	/** A pivot that follows Bone, placed at an actor-space spot of the bind pose (cm of a HeightCm creature, feet at 0). */
+	USceneComponent* BonePivot(const TCHAR* Bone, const FVector& At, const FRotator& Rot);
+	void SetBowString(float Pull, bool bArrow);
+	void AnimateBow(float DeltaSeconds, const FActionClip& Clip);
 	void BuildWing(USceneComponent* Parent, float Side, UMaterialInterface* Bone, UMaterialInterface* Membrane);
 	void BuildClaws(USceneComponent* Hand, UMaterialInterface* Claw);
 	void Animate(float DeltaSeconds);
 	void TickSpear(float DeltaSeconds, const FEnemySense& In);
 	void TickCastleBossBrute(float DeltaSeconds, const FEnemySense& In);
 	void TickFleeing(float DeltaSeconds);
+	void TickBowGiant(float DeltaSeconds, const FEnemySense& In);
+	void ShootGiantArrow();
+	/** Boss brute landing from his leap: dust, a shake, whoever is under him or the axe. */
+	void LandLeap();
+	/** Boss brute in the castle: small enough for the gate and the hall while he is in them. */
+	void UpdateStoop(float DeltaSeconds);
+	/**
+	 * Giants and the boss brute break what stands in their way: a wall-gun wall falls after WallRules::GiantStrikes blows,
+	 * a tree after one (ALakeWorld::FellTree).
+	 */
+	struct FObstacle
+	{
+		TWeakObjectPtr<class AWallBlock> Wall;
+		int32 Tree = INDEX_NONE;
+		FVector Where = FVector::ZeroVector;
+		bool IsSet() const { return Wall.IsValid() || Tree != INDEX_NONE; }
+	};
+	/** The first wall or tree within LookCm of his body in direction Dir (nothing else solid before it). */
+	FObstacle FindObstacle(const FVector& Dir, float LookCm) const;
+	/** One blow on the wall or tree in front of him, if there is one within LookCm. */
+	void StrikeObstacle(float LookCm);
+	/** Is something in the way that he should strike now? (checked a few times a second while he walks) */
+	bool WantsToStrikeObstacle(float DeltaSeconds, bool bFree);
 	void TickArcher(float DeltaSeconds, const FEnemySense& In);
 	void TickGiant(float DeltaSeconds, const FEnemySense& In);
 	void TickFlyer(float DeltaSeconds, const FEnemySense& In);
@@ -557,10 +714,22 @@ private:
 	/** CASTLE DEFENCE gate giant. */
 	bool bAtGate = false;
 	bool bCastleBossBrute = false;
-	bool bLakeBossGiant = false;
+	bool bBowGiant = false;
+	FBowGiantBrain BowBrain;
+	bool bEntering = false;
+	FVector2D EntryPoint = FVector2D::ZeroVector;
+	float EnterTime = 0.f;
+	float ObstacleTimer = 0.f;
+	bool bStrikingObstacle = false;
+	FVector ObstacleAt = FVector::ZeroVector;
+	bool bStooping = false;
+	float StoopAmount = 0.f;
 	CastleSurvivalRules::BossBrute::FStamina BossStamina;
 	bool bBossPouncing = false;
 	float BossJumpCooldown = 0.f;
+	float BossAirTime = 0.f;
+	float BossAir = 0.f;       // 0..1 through the leap
+	float BossLanded = -1.f;   // seconds since he landed (< 0: not just landed)
 	FVector BossPrevLoc = FVector::ZeroVector;
 	FVector GateFaceDir = FVector::ForwardVector;
 	float GateRoarTimer = 0.f;
@@ -581,7 +750,12 @@ private:
 	/** The kind's action clip (giant: A_Titan_Attack, archer: A_Grimwing_Shoot), null if not imported. */
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> ActionClip;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> JumpClip;
-	/** Spear creature + archer: the death fall (spear creature: one of its two, at random), null if not imported. */
+	/** Boss brute: the overhead chop and the leap with the axe; bow giant: the quick and the long-range shot. */
+	UPROPERTY(Transient) TObjectPtr<UAnimSequence> ChopClip;
+	UPROPERTY(Transient) TObjectPtr<UAnimSequence> LeapClip;
+	UPROPERTY(Transient) TObjectPtr<UAnimSequence> ShootNearClip;
+	UPROPERTY(Transient) TObjectPtr<UAnimSequence> ShootFarClip;
+	/** Spear creature + archer + bow giant: the death fall (spear creature: one of its two, at random), null if not imported. */
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> DeathClip;
 	float ModelYaw = 0.f;
 	FVector WeaponCurlAxisActor = FVector::ZeroVector;
@@ -612,6 +786,13 @@ private:
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> NockedArrow;
 	// Giant.
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Club;
+	// Boss brute: the axe, and how it lies in the fist (the shaft's and the edge's direction in the hand bone's frame).
+	UPROPERTY(Transient) TObjectPtr<USceneComponent> Axe;
+	FVector FistShaftBone = FVector::UpVector;
+	FVector FistKnucklesBone = FVector::ForwardVector;
+	// Bow giant: drumsticks on the belt and the one he is eating.
+	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> BeltDrumsticks;
+	UPROPERTY(Transient) TObjectPtr<USceneComponent> HeldDrumstick;
 	// Flyer.
 	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> Wings;
 	// Face.
