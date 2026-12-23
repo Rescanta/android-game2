@@ -117,7 +117,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **STORE VERSION** (Google Play; a separate build target, the phone build has NO lock and keeps its codes):
   `AndroidGame2Store.Target.cs` defines `GUNS_STORE_BUILD=1` -> `DayLock::IsStoreBuild()` (`Game/DayLock.h` + `Tests/DayLockTests.cpp`;
   development builds: `-storebuild`). Lake days 1-3 free; beating day 3 saves by itself and shows `EMenuScreen::DayLocked`: day 4 and ALL later days open after
-  ONE wait of 41 days (`DayLock::WaitTime`, begun by beating day 3) or at once for 0.99 € (`UNLOCK ALL DAYS`). CASTLE DEFENCE
+  ONE wait of 41 days (`DayLock::WaitTime`, begun by beating day 3) or at once for 1 € (`UNLOCK ALL DAYS`). CASTLE DEFENCE
   still opens by beating Lake day 4 (user's wish: not by paying alone), EXTRAS / MULTIPLAYER with it; TEST open. State in "LakeSaves" (`bFullGame`, `LastOpenDay`,
   `DayWaitStart`). The lock screen has SAVE too. No cheat codes, code list, size or build / feature lines in it; PRIVACY screen in its main menu (Google wants the policy in the app). Payments: `Store/StoreBilling` (JNI) <-> `Store/Android/BillingHelper.java`
   (Play Billing Library, `Store_UPL.xml`, only added for that target); product id `full_game` (one-time, must be created in Play Console). Real

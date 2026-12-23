@@ -44,7 +44,7 @@ Create app: name `Guns & Monsters`, language English, **Game**, **Free**. (A fre
 
 ## 4. Upload and the purchase
 1. Testing > Closed testing > make a track, upload the `.aab`. Say yes to Play App Signing.
-2. Monetize > Products > **One-time products** > create: product ID **`full_game`** (exactly this, it can't be changed later), name `Full game`, description `Opens all Lake days at once, for good.`, price 0.99 EUR. Activate it.
+2. Monetize > Products > **One-time products** > create: product ID **`full_game`** (exactly this, it can't be changed later), name `Full game`, description `Opens all Lake days at once, for good.`, price 1.00 EUR. Activate it.
 3. **Settings > License testing**: add your own Google address **and those of all your testers**. They then press UNLOCK ALL DAYS and choose "Test card, always approves": everything opens at once and nobody pays. (Without this, testers wait 41 days like everybody else.)
 4. Install the game **from the Play link** and check: beat day 3, the lock screen shows a price, buying opens day 4, and it stays open after installing the game again. Buying can't work in a copy installed over USB.
 
