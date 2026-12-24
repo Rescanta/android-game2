@@ -10,14 +10,14 @@
 #endif
 
 /**
- * The Google Play version's day lock: Lake days 1-3 are free, all the later ones open together, for good, after ONE
- * long wait (counted from beating day 3) or at once with one payment. The user's own
+ * The Google Play version's lock: Lake days 1-10 are free; the last two days AND the main menu's EXTRAS open together,
+ * for good, after ONE long wait (counted from beating day 10) or at once with one payment (possible any time). The user's own
  * phone build has no lock. Plain C++, unit tested (Tests/DayLockTests.cpp).
  */
 namespace DayLock
 {
-	inline constexpr int32 FreeDays = 3;
-	/** FState::LastOpenDay once the wait is over: every day is open. */
+	inline constexpr int32 FreeDays = 10;
+	/** FState::LastOpenDay once the wait is over: every day and EXTRAS are open. */
 	inline constexpr int32 AllDays = 1000000;
 	/** The one-time product in Play Console (must have exactly this id). */
 	inline constexpr const TCHAR* ProductId = TEXT("full_game");
@@ -48,6 +48,18 @@ namespace DayLock
 		/** When the wait for day LastOpenDay + 1 began (UTC; 0 ticks = not begun). */
 		FDateTime WaitStart = FDateTime(0);
 
+		/** What the save file holds. A wait begun by a version with fewer free days doesn't count: it starts with beating day 10. */
+		static FState FromSave(bool bOwned, int32 LastOpenDay, const FDateTime& WaitStart)
+		{
+			FState S;
+			S.bOwned = bOwned;
+			S.LastOpenDay = FMath::Max(LastOpenDay, FreeDays);
+			S.WaitStart = LastOpenDay < FreeDays ? FDateTime(0) : WaitStart;
+			return S;
+		}
+
+		/** The paid part of EXTRAS: paid for, or the wait is over (they need beaten days too, UnlockRules). */
+		bool AreExtrasPaidFor() const { return bOwned || LastOpenDay >= AllDays; }
 		bool IsOpen(int32 Day) const { return bOwned || Day <= LastOpenDay; }
 		int32 NextLockedDay() const { return LastOpenDay + 1; }
 		bool IsWaiting() const { return !bOwned && WaitStart.GetTicks() > 0; }
