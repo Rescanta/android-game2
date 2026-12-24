@@ -258,6 +258,25 @@ void AChickenHut::StopWalkingForever()
 	SetActorTickEnabled(false);
 }
 
+void AChickenHut::SetPresent(bool bPresent)
+{
+	if (bPresent == IsPresent())
+	{
+		return;
+	}
+	SetActorHiddenInGame(!bPresent);
+	SetActorEnableCollision(bPresent);
+	if (bPresent)
+	{
+		StartWalking(Lake.Get());
+		Step(1e-4f); // back at its dock right away, even while the world is paused
+	}
+	else
+	{
+		SetActorTickEnabled(false);
+	}
+}
+
 bool AChickenHut::IsInsideHut(const FVector& WorldLoc) const
 {
 	using namespace ChickenHutRules;

@@ -33,6 +33,9 @@ public:
 	/** Lake Day 12 boss killed: freeze the chicken-leg hut in place so it stops walking. */
 	void StopWalkingForever();
 	bool IsWalking() const { return bWalking; }
+	/** Take the hut off the map (hidden, no collision, standing still) or bring it back, docked and starting its walk afresh. */
+	void SetPresent(bool bPresent);
+	bool IsPresent() const { return !IsHidden(); }
 	/** True when WorldLoc is inside (or on the porch of) the cabin. */
 	bool IsInsideHut(const FVector& WorldLoc) const;
 	/** Interior center spot (world cm) where enemies inside the hut hide. */
