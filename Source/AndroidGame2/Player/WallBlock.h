@@ -25,8 +25,9 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
-	/** A giant's blow at Where: dust and a slam; the WallRules::GiantStrikes'th brings the wall down (true). */
-	bool Strike(const FVector& Where);
+	/** A giant's blow at Where: dust and a slam; the WallRules::GiantStrikes'th brings the wall down (true);
+	 *  bAtOnce (the bow giant's arrow): this one does. */
+	bool Strike(const FVector& Where, bool bAtOnce = false);
 	/** A rocket went off at Where: every wall within ReachCm of it comes down at once. Returns how many. */
 	static int32 BlastNear(UWorld* World, const FVector& Where, float ReachCm);
 	int32 GetStrikes() const { return Strikes; }

@@ -207,9 +207,10 @@ void ASpearProjectile::LandGiantArrow(AActor* OtherActor, const FHitResult& Hit)
 		return;
 	}
 	const FVector Where = Hit.ImpactPoint;
-	if (AWallBlock* Wall = Cast<AWallBlock>(OtherActor))
+	AWallBlock* Wall = Cast<AWallBlock>(OtherActor);
+	if (Wall)
 	{
-		Wall->Strike(Where);
+		Wall->Strike(Where, true); // one arrow brings it down
 	}
 	if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))
 	{
@@ -234,7 +235,7 @@ void ASpearProjectile::LandGiantArrow(AActor* OtherActor, const FHitResult& Hit)
 	}
 	Movement->StopMovementImmediately();
 	Collision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	SetLifeSpan(BowGiantRules::ArrowStaysSeconds);
+	SetLifeSpan(Wall ? 0.5f : BowGiantRules::ArrowStaysSeconds); // (it would hang in the air where the wall was)
 }
 
 void ASpearProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit)

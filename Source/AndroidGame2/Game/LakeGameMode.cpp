@@ -858,6 +858,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	}
 	PrepareSpecials(Day);
 	Waves.Start(LevelPlans::Make(Day));
+	NightSpiders.Start(Waves.Plan.NightSpiders);
 	SpawnQueue.Reset();
 	SpawnDelay = 0.f;
 	bLakeVictory = false;
@@ -866,7 +867,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	LakeBossBrute.Reset();
 	Finale.Start(Day >= LevelPlans::MaxLakeDays);
 	LakeCroc.Start(Finale.bOn, Rng.FRand());
-	Garrison.Start();
+	Garrison.Start(Finale.bOn ? INDEX_NONE : Waves.Plan.HutArchers);
 	HutArchersCame = 0;
 	for (TWeakObjectPtr<AEnemyCreature>& A : HutArchers)
 	{
@@ -1439,7 +1440,8 @@ int32 ALakeGameMode::GetAliveCounted() const
 	int32 N = 0;
 	for (const AEnemyBase* E : Enemies)
 	{
-		if (IsValid(E) && !E->IsDead() && E->bCountsForLevel)
+		const AEnemyCreature* C = Cast<AEnemyCreature>(E);
+		if (IsValid(E) && !E->IsDead() && E->bCountsForLevel && E->GetKind() != EEnemyKind::Spider && !(C && C->IsStationedInHut()))
 		{
 			++N;
 		}
@@ -1492,7 +1494,7 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 	else if (State.Mode == EMusicMode::Lake)
 	{
 		const int32 AliveCounted = GetAliveCounted();
-		if (AllKilledTime >= 0.f || Waves.IsComplete(AliveCounted, SpawnQueue.Num() == 0))
+		if (AllKilledTime >= 0.f || (Waves.IsComplete(AliveCounted, SpawnQueue.Num() == 0) && AreExtrasBeaten()))
 		{
 			State.RemainingEnemies = 0;
 		}
@@ -1742,6 +1744,10 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	}
 	TickHutArchers(DeltaSeconds);
 	TickLakeFinale(DeltaSeconds);
+	if (NightSpiders.Tick(DeltaSeconds, GetAlive(EEnemyKind::Spider)) && SpawnEnemy(EEnemyKind::Spider, EEnemyVariant::Normal, true))
+	{
+		NightSpiders.OnCame();
+	}
 	const int32 AliveCounted = GetAliveCounted();
 	if (Waves.Advance(AliveCounted, SpawnQueue.Num() == 0))
 	{
@@ -1766,7 +1772,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 			SpawnDelay = 1.f; // no spot right now: try again in a second
 		}
 	}
-	if (Waves.IsComplete(AliveCounted, SpawnQueue.Num() == 0) && !Finale.BlocksDayEnd())
+	if (Waves.IsComplete(AliveCounted, SpawnQueue.Num() == 0) && AreExtrasBeaten() && !Finale.BlocksDayEnd())
 	{
 		Waves.Killed = Waves.Total(); // (any that got lost count as killed)
 		SetGunner(false);
@@ -2822,8 +2828,16 @@ void ALakeGameMode::TickHutArchers(float DeltaSeconds)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	AChickenHut* Hut = Lake ? Lake->GetChickenHut() : nullptr;
-	if (!Finale.bOn || Finale.bWon || !Hut || !Hut->HasModel())
+	if (!Finale.bOn && Garrison.Left() <= 0)
 	{
+		return; // none on this day, or all dead
+	}
+	if (Finale.bWon || !Hut || !Hut->HasModel())
+	{
+		if (!Finale.bOn)
+		{
+			Garrison.Start(0); // nowhere to live: the day must not wait for them
+		}
 		return;
 	}
 	for (int32 Slot = 0; Slot < HutArcherRules::Total; ++Slot)
@@ -2854,12 +2868,14 @@ void ALakeGameMode::TickHutArchers(float DeltaSeconds)
 		return;
 	}
 	Archer->SetKind(EEnemyKind::Archer);
+	Archer->bCountsForLevel = !Finale.bOn; // days 2-11: all to be killed (GetAliveCounted: the waves don't wait for them)
 	Archer->FinishSpawning(At);
 	Archer->StationInHut(Hut, Slot, HutArcherRules::NewOneAt());
 	Enemies.Add(Archer);
 	HutArchers[Slot] = Archer;
 	++HutArchersCame;
 	Garrison.Arrived(Slot, HutArchersCame < HutArcherRules::Total); // the first four one after another, at once
+	UE_LOG(LogLakeGame, Log, TEXT("Hut archer %d comes, %d left"), HutArchersCame, Garrison.Left());
 }
 
 void ALakeGameMode::StartCastleWave(int32 Wave)

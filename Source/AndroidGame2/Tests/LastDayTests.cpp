@@ -148,6 +148,29 @@ bool FHutGarrisonTest::RunTest(const FString& Parameters)
 	Run(2.f * NewOneAfterSeconds + 0.5f, false);
 	TestEqual(TEXT("and two new ones wait"), G.Num(), 4);
 
+	// Days 2-11: 18 in all. Killed one by one, each replaced while there are any; the last two come out as well.
+	TestTrue(TEXT("none on day 1, no limit on day 12"), CountOnDay(1) == 0 && CountOnDay(12) == 0);
+	for (int32 Day = 2; Day <= 11; ++Day)
+	{
+		TestEqual(FString::Printf(TEXT("18 on day %d"), Day), CountOnDay(Day), 18);
+	}
+	G.Start(18);
+	TestEqual(TEXT("18 to kill"), G.Left(), 18);
+	Run(1.f, true);
+	for (int32 Dead = 0; Dead < 18; ++Dead)
+	{
+		TestEqual(FString::Printf(TEXT("%d dead: alive"), Dead), G.Num(), FMath::Min(4, 18 - Dead));
+		TestEqual(FString::Printf(TEXT("%d dead: left"), Dead), G.Left(), 18 - Dead);
+		TestTrue(FString::Printf(TEXT("%d dead: the porch is manned"), Dead), (G.bTaken[0] ? 1 : 0) + (G.bTaken[1] ? 1 : 0) == FMath::Min(2, 18 - Dead));
+		G.bTaken[G.bTaken[0] ? 0 : 1] = false;
+		Run(NewOneAfterSeconds + 1.f, false);
+	}
+	Run(60.f, false);
+	TestTrue(TEXT("all 18 dead: no more come"), G.Num() == 0 && G.Left() == 0);
+	G.Start(0);
+	Run(60.f, false);
+	TestEqual(TEXT("none on other days"), G.Num(), 0);
+
 	// Their way: through the doorway, never through a wall, inside the room and the porch.
 	TArray<FVector2D> Spots = { NewOneAt() };
 	for (int32 i = 0; i < Total; ++i)

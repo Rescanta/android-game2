@@ -73,7 +73,7 @@ namespace SpawnRules
 		case EEnemyKind::Anaconda:
 		case EEnemyKind::Mosquito:
 		case EEnemyKind::Sentinel:
-		case EEnemyKind::Spider: return false; // not in any level yet (TEST mode only)
+		case EEnemyKind::Spider: return false; // not in the waves (spiders come at night: NightSpiderRules)
 		default: return true;
 		}
 	}

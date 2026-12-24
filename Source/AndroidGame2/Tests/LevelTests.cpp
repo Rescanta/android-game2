@@ -4,6 +4,7 @@
 #include "Ally/GunnerRules.h"
 #include "Ally/FighterRules.h"
 #include "Game/LevelPlan.h"
+#include "Game/NightSpiderRules.h"
 #include "Game/Shop.h"
 #include "Player/AllyRules.h"
 #include "Player/TouchControls.h"
@@ -44,7 +45,7 @@ bool FLevelComputedTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("old day 4 is now level 7"), LevelPlans::OldDay(7), 4);
 	TestEqual(TEXT("old day 5 is now level 8"), LevelPlans::OldDay(8), 5);
 	TestEqual(TEXT("old day 6 is now level 9"), LevelPlans::OldDay(9), 6);
-	TestEqual(TEXT("level 6 has level 7's enemies"), LevelPlans::Make(6).Total(), LevelPlans::Make(7).Total());
+	TestEqual(TEXT("level 6 has level 7's enemies"), LevelPlans::Make(6).Total() - LevelPlans::Make(6).NightSpiders, LevelPlans::Make(7).Total());
 	TestEqual(TEXT("no snakes in the 7-minute count (they come on their own)"), LevelPlans::SevenMinuteCount(EEnemyKind::Snake, 1), 0);
 	TestTrue(TEXT("day 1 had spear creatures"), LevelPlans::SevenMinuteCount(EEnemyKind::Spear, 1) > 10);
 
@@ -69,7 +70,11 @@ bool FLevelComputedTest::RunTest(const FString& Parameters)
 				}
 			}
 		}
-		TestEqual(FString::Printf(TEXT("level %d waves add up"), Level), Sum, P.Total());
+		TestEqual(FString::Printf(TEXT("level %d waves add up"), Level), Sum + P.HutArchers + P.NightSpiders, P.Total());
+		TestEqual(TEXT("20 spiders at night only (day 6)"), P.NightSpiders, Level == 6 ? 20 : 0);
+		TestEqual(TEXT("objective names the spiders"), P.ObjectiveText().Contains(TEXT("20 spiders")), Level == 6);
+		TestEqual(TEXT("archers in the hut"), P.HutArchers, 18);
+		TestEqual(TEXT("objective names the hut"), P.ObjectiveText().Contains(TEXT("all 18 archers in the hut")), true);
 		TestTrue(TEXT("objective names something"), P.ObjectiveText().StartsWith(TEXT("Kill ")));
 	}
 	const FWave Big = LevelPlans::BigWave();
@@ -247,6 +252,33 @@ bool FTurnButtonTest::RunTest(const FString& Parameters)
 	T.TouchEnd(0);
 	TestTrue(TEXT("tapping 180 turns once"), T.ConsumeTurn());
 	TestFalse(TEXT("...only once"), T.ConsumeTurn());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNightSpidersTest, "AndroidGame2.Game.NightSpiders",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FNightSpidersTest::RunTest(const FString& Parameters)
+{
+	NightSpiderRules::FRun Run;
+	TestTrue(TEXT("other days: none"), Run.IsBeaten(0) && !Run.Tick(1.f, 0));
+	Run.Start(NightSpiderRules::CountOnDay(6));
+	int32 Alive = 0, Killed = 0;
+	while (Killed < 20)
+	{
+		for (int32 i = 0; i < 100; ++i)
+		{
+			if (Run.Tick(0.1f, Alive))
+			{
+				Run.OnCame();
+				++Alive;
+			}
+		}
+		TestEqual(FString::Printf(TEXT("%d killed: alive"), Killed), Alive, FMath::Min(5, 20 - Killed));
+		TestFalse(TEXT("not beaten yet"), Run.IsBeaten(Alive));
+		--Alive;
+		++Killed;
+	}
+	TestTrue(TEXT("20 came, all dead"), Run.Came == 20 && Run.IsBeaten(Alive) && !Run.Tick(10.f, Alive));
 	return true;
 }
 

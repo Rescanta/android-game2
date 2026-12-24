@@ -32,6 +32,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   walls, roof, ramp under the steps) and leg capsules do (per-triangle collision isn't built in the -nullrhi tests).
   Casts real sun shadows (cinematic flag) so the room is shaded; warm point light inside.
   NOT there on Lake day 1, there on every other day (`ALakeWorld::IsChickenHutOnDay`, `AChickenHut::SetPresent`; hut shots bring it back).
+  DAYS 2-11: 18 ARCHERS hold it (day 12's system with a limit: `World/HutArchers.h`, `FHutGarrison::ToCome`, `HutArcherRules::CountOnDay`): 2 on the porch shoot, 2 wait
+  inside; a fallen one outside is replaced from inside and a new one appears inside until all 18 have come. On top of the waves (which go on around them,
+  `FLevelPlan::HutArchers`), but the day can't end before all are dead; objective in the briefing, "N left" on the HUD. Shots `03i_hut_archers`, `35*` (briefings of days 6 and 11, day 6 played).
   It WALKS (`World/ChickenHutWalk.h/.cpp` plain C++ + tests; `AChickenHut::Tick`): from where it was built it walks
   1.6 m/s along the meadow (`FHutRoute`, `WalkAngle` 0.4 rad round the lake at the hut's shore distance), turns round
   on the spot, walks back, turns round and goes again, forever, NEVER standing still (user's wish). The STAIR WAS
@@ -149,6 +152,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   speed") + one extra giant; level 4 also has the fighter ally; level 5 (`NoAllyLevel`) has NO allies unless bought
   (no fighter, no machine gunner). The machine GUNNER ally is there ALL level on every 3rd level: 3, 6, 9, 12...
   (`LevelPlans::GunnerHelps`; back for the next wave if he fell), on no other level.
+  NIGHT days (only day 6 of the 12): 20 SPIDERS on top of the waves, 5 alive at a time (`Game/NightSpiderRules.h`, `FLevelPlan::NightSpiders`); they must all be
+  killed too (`ALakeGameMode::AreExtrasBeaten`).
   Every 3rd wave of a computed level is a BIG WAVE (`LevelPlans::BigWave`: 3 flyer trios, 4 RUNNERS (small, yellow,
   fast, weak), 2 BRUTES (big, dark red, 15x health), 2 WALKING TREES (`Enemy/TreeEnemy`)). Flyers always come in 3s; the lowest of each trio CARRIES a spear creature or a snake (counted
   enemies, shootable while carried, `AEnemyBase::PickUp/Release`, `AEnemyCreature::CarryPassenger`) and drops it
@@ -168,7 +173,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   user's clips `ShootNear` (under 40 m) / `ShootFar` / `Death`; bow, quiver and drumsticks are primitives. Arrows
   (`ASpearProjectile::LaunchGiantArrow`, 90 m/s, 3x size) reach across the whole map, kill the player with one hit, are aimed at where
   the player IS (up to 2.6 m off at long range, so moving helps), stay in the ground 30 s, shake the view when they land within
-  15 m, and count as a blow on a wall-gun wall. 5 chicken drumsticks on his belt: below 60% health he eats one (3 s, then at
+  15 m, and bring a wall-gun wall down with one hit. 5 chicken drumsticks on his belt: below 60% health he eats one (3 s, then at
   least 10 s wait) = +20% of max health. Health bar "Giant with bow" + the drumsticks left in the top middle
   (`AFPSHUD::DrawBowGiantBar`). 5 s after his death the castle's BOSS BRUTE WITH THE AXE comes out of the woods too; HIS death wins
   the day (hut stops, enemies flee or hide in it, fanfare, banner), and the day can't end without it. Both bosses are extra
