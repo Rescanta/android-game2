@@ -2507,6 +2507,37 @@ AEnemyCreature* ALakeGameMode::SpawnCastleFlyer(const CastleSurvivalRules::FCast
 	return Flyer;
 }
 
+void ALakeGameMode::SpawnFireFlyers(int32 Count)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake)
+	{
+		return;
+	}
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	const FVector PlayerM = Player ? Lake->ToMetres(Player->GetActorLocation()) : FVector::ZeroVector;
+	const TArray<FVector> Points = CastleSurvivalRules::FireFlyer::TakeOffPoints(PlayerM);
+	for (int32 i = 0; i < FMath::Min(Count, Points.Num()); ++i)
+	{
+		const FTransform At(FRotator::ZeroRotator, Lake->GetActorLocation() + Points[i] * 100.f);
+		AEnemyCreature* Flyer = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!Flyer)
+		{
+			continue;
+		}
+		Flyer->SetKind(EEnemyKind::Flyer);
+		Flyer->MakeFireFlyer(CastleWave);
+		Flyer->bCountsForLevel = true;
+		Flyer->FinishSpawning(At);
+		Enemies.Add(Flyer);
+	}
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()); Audio && Points.Num() > 0)
+	{
+		Audio->PlayGateRoar(Lake->GetActorLocation() + Points[0] * 100.f, 1.6f); // heard from inside the castle, behind the player
+	}
+	UE_LOG(LogLakeGame, Log, TEXT("Castle Defence: %d fire breather(s) fly out of the castle's yard"), Count);
+}
+
 void ALakeGameMode::StartCastleDay(int32 Day)
 {
 	CastleDay = FMath::Clamp(Day, 1, CastleSurvivalRules::Days);
@@ -2518,6 +2549,7 @@ void ALakeGameMode::StartCastleDay(int32 Day)
 	CastleWaveElapsed = 0.f;
 	CastleSpawnQueue.Reset();
 	CastleSpawnDelay = 0.f;
+	bFireFlyersCame = false;
 	CastleSwiftWaveInDay = CastleSurvivalRules::RollSwiftWaveInDay(Rng.FRand());
 	UpdateSun();
 	SpawnCastlePickups();
@@ -2916,6 +2948,11 @@ void ALakeGameMode::TickCastle(float DeltaSeconds)
 		}
 		Giant->ReleaseFromGate();
 		UE_LOG(LogLakeGame, Log, TEXT("Castle Defence: the giant breaks the gate and attacks"));
+	}
+	if (const int32 Fire = CastleSurvivalRules::FireFlyer::Coming(CastleWave, FlyersLeft, CastleWaveSize); Fire > 0 && !bFireFlyersCame)
+	{
+		bFireFlyersCame = true;
+		SpawnFireFlyers(Fire);
 	}
 	if (CastleSurvivalRules::WaveInDay(CastleWave) == CastleSurvivalRules::WavesPerDay)
 	{

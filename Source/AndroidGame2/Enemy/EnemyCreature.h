@@ -5,6 +5,7 @@
 #include "Enemy/BowGiant.h"
 #include "Enemy/CreatureBrain.h"
 #include "Enemy/EnemyBrains.h"
+#include "Enemy/FireBreath.h"
 #include "Game/CastleSurvivalRules.h"
 #include "Game/LevelPlan.h"
 #include "EnemyCreature.generated.h"
@@ -459,6 +460,12 @@ public:
 	 */
 	void MakeCastleFlyer(bool bInBigWings, int32 Wave, float InApproachOffsetY = 0.f, bool bSwift = false);
 	bool IsSwiftFlyer() const { return bSwiftFlyer; }
+	/** CASTLE DEFENCE days 7 and 8: the first creature of the game (built in code, with the face from the user's picture;
+	 *  never the 3D model), winged, breathing fire. Call before FinishSpawning, after SetKind(EEnemyKind::Flyer). */
+	void MakeFireFlyer(int32 Wave);
+	bool IsFireFlyer() const { return bFireFlyer; }
+	void HoldFireForShots(const FVector& Aim);
+	const FFireBreath& GetFireBreath() const { return FireBreath; }
 	/** CASTLE DEFENCE: the day-4 giant waits outside the Great Hall's back gate, roaring and clubbing it (FaceDir: at
 	 *  the gate); ReleaseFromGate (the gate gave way) roars louder and lets his brain go for the player. */
 	void HoldAtGate(const FVector& FaceDir, const FVector& Spot);
@@ -655,6 +662,14 @@ private:
 	void TickHutArcher(float DeltaSeconds, const FEnemySense& In);
 	void TickGiant(float DeltaSeconds, const FEnemySense& In);
 	void TickFlyer(float DeltaSeconds, const FEnemySense& In);
+	/** Fire flyer: true while it hangs in the air breathing in or blowing fire. */
+	bool TickFireBreath(float DeltaSeconds, const FEnemySense& In);
+	/** The flames themselves (also after its death, until the last one is out). */
+	void UpdateFlames(float DeltaSeconds);
+	FVector FireMouth() const;
+	bool bFireFlyer = false;
+	FFireBreath FireBreath;
+	UPROPERTY(Transient) TObjectPtr<UFlameJetComponent> Flames;
 	/** Giant: the stone throw (FGiantStoneThrow) while it runs; false = not busy, fight as usual. */
 	bool TickGiantStone(float DeltaSeconds, const FEnemySense& In);
 	void TickGiantAtGate(float DeltaSeconds);

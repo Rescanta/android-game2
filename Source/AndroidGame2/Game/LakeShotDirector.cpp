@@ -138,6 +138,21 @@ void ALakeShotDirector::Setup()
 		SpawnShowcaseFlyer(true, Pt(12.f, -3.2f, 8.2f), 170.f, 0.4f, FFlyerBrain::EState::Fly, -14.f);
 		SpawnShowcaseFlyer(false, Pt(12.f, 3.8f, 7.6f), 190.f, 0.4f, FFlyerBrain::EState::Fly, 0.f);
 
+		// The fire breather (days 7 and 8), blowing.
+		const int32 FireIdx = Extras.Num();
+		{
+			const FTransform At(FRotator(0.f, 180.f, 0.f), Pt(12.f, 0.f, 7.5f));
+			AEnemyCreature* F = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			F->SetKind(EEnemyKind::Flyer);
+			F->MakeFireFlyer(CastleSurvivalRules::FirstWaveOfDay(8) + 5);
+			F->HoldFlyerPhaseForShots(0.4f, FFlyerBrain::EState::Fly, 0.f);
+			F->HoldFireForShots(FVector(-1.f, 0.25f, -0.3f));
+			F->FinishSpawning(At);
+			F->SetActorHiddenInGame(true);
+			Extras.Add(F);
+		}
+		Extras.Add(nullptr);
+
 		Shots.Add({ TEXT("50_castle_spawn"), Look(Pt(-16.f, 0.f, 2.3f), Pt(28.f, 0.f, 3.8f)) });
 		Shots.Add({ TEXT("51_castle_keep"), Look(Pt(14.f, 4.f, 3.0f), Pt(-34.f, 0.f, 13.5f)) });
 		Shots.Add({ TEXT("52_castle_terrace_valley"), Look(Pt(31.8f, 0.f, 3.9f), Pt(115.f, 0.f, -10.f)) });
@@ -160,8 +175,22 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("71_castle_stairs_down"), Look(Pt(21.5f, -25.2f, 2.4f), Pt(9.f, -27.8f, -2.f)) });
 		Shots.Add({ TEXT("71b_castle_stairs_roof"), Look(Pt(-52.f, -11.f, 3.4f), Pt(-36.f, -22.f, 3.f)) });
 		Shots.Add({ TEXT("72_castle_thrown_view"), Look(Pt(48.f, 20.f, 18.f), Pt(20.f, 6.f, -16.f)) });
+		auto AddFlyerShot = [&](const TCHAR* Name, const FTransform& View, int32 Extra)
+		{
+			FShot S{ Name, View };
+			S.Extra = Extra;
+			S.Special = 3;
+			Shots.Add(S);
+		};
 		// Big-winged (2x wings) vs small-winged flyer comparison in crisp sunlight.
-		Shots.Add({ TEXT("58_castle_big_flyer"), Look(Pt(-1.f, 0.f, 6.2f), Pt(12.f, 0.f, 8.2f)), false, false, BigIdx, 0, 0.f, 0, -1, 0.f, false, 3 });
+		AddFlyerShot(TEXT("58_castle_big_flyer"), Look(Pt(-1.f, 0.f, 6.2f), Pt(12.f, 0.f, 8.2f)), BigIdx);
+		AddFlyerShot(TEXT("75_castle_fire_breather"), Look(Pt(7.5f, -7.f, 7.2f), Pt(8.f, 0.6f, 6.4f)), FireIdx);
+		AddFlyerShot(TEXT("75b_castle_fire_breather_front"), Look(Pt(8.2f, -1.1f, 7.8f), Pt(12.f, 0.f, 7.9f)), FireIdx);
+		// Day 8's last wave, one of its flyers down: three of them rise out of the yard.
+		FShot Rise{ TEXT("76_castle_fire_breathers_rise"), Look(Pt(-52.f, 0.f, 4.f), Pt(-74.f, 5.f, 0.f)) };
+		Rise.Special = 20;
+		Rise.Delay = 1.8f;
+		Shots.Add(Rise);
 		// Live Castle Defence HUD: floor weapons, Shotgun Fighter + Machine Gunner allies, Wave 1 flyers over mountains, dual records!
 		FShot Hud{ TEXT("59_castle_hud"), Start };
 		Hud.HudMode = 2;
@@ -1295,6 +1324,19 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		// Castle Defence day 4, wave 4: the giant beats on the gate (seen from outside).
 		GM->StartNewGame(false);
 		GM->ForceCastleWaveForShots(CastleSurvivalRules::FirstWaveOfDay(CastleSurvivalRules::GiantDay) + CastleSurvivalRules::GiantArrivesWaveInDay - 1);
+	}
+	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); Shot.Special == 20 && GM)
+	{
+		GM->StartNewGame(false);
+		GM->ForceCastleWaveForShots(CastleSurvivalRules::FirstWaveOfDay(8) + CastleSurvivalRules::WavesPerDay - 1);
+		for (AEnemyBase* E : TArray<TObjectPtr<AEnemyBase>>(GM->GetEnemies()))
+		{
+			if (IsValid(E) && E->GetKind() == EEnemyKind::Flyer && !E->IsDead())
+			{
+				UGameplayStatics::ApplyDamage(E, 1e6f, nullptr, nullptr, UDamageType::StaticClass());
+				break;
+			}
+		}
 	}
 	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); Shot.Special == 6 && GM)
 	{

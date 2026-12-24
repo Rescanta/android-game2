@@ -25,6 +25,7 @@
 #include "Enemy/CreatureAnimInstance.h"
 #include "Enemy/SpearProjectile.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
@@ -275,6 +276,23 @@ void AEnemyCreature::MakeCastleFlyer(bool bInBigWings, int32 Wave, float InAppro
 	CastleApproachOffsetY = InApproachOffsetY;
 }
 
+void AEnemyCreature::MakeFireFlyer(int32 Wave)
+{
+	MakeCastleFlyer(false, Wave);
+	bFireFlyer = true;
+	MaxHealth = Health = CastleSurvivalRules::FireFlyer::Health(Wave);
+	SetFlyerStyle(CastleSurvivalRules::FireFlyer::FlyHeightM, true);
+}
+
+void AEnemyCreature::HoldFireForShots(const FVector& Aim)
+{
+	bHeldForShots = true;
+	FireBreath.State = FFireBreath::EState::Breathe;
+	FireBreath.Timer = 1e6f;
+	FireBreath.Aim = Aim.GetSafeNormal();
+	SurpriseHold = 1e6f;
+}
+
 void AEnemyCreature::MakeCastleBossBrute()
 {
 	namespace B = CastleSurvivalRules::BossBrute;
@@ -379,7 +397,7 @@ float AEnemyCreature::GetHeightAboveGround() const
 
 void AEnemyCreature::BuildBody()
 {
-	if (BuildModelBody())
+	if (!bFireFlyer && BuildModelBody())
 	{
 		return;
 	}
@@ -2416,6 +2434,10 @@ void AEnemyCreature::TickGiant(float DeltaSeconds, const FEnemySense& In)
 
 void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 {
+	if (bFireFlyer && TickFireBreath(DeltaSeconds, Sensed))
+	{
+		return;
+	}
 	// Carrying: no swooping until the passenger has been dropped.
 	FEnemySense In = Sensed;
 	if (Passenger.IsValid())
@@ -2562,6 +2584,79 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 	{
 		UpdatePassenger(Sensed);
 	}
+}
+
+FVector AEnemyCreature::FireMouth() const
+{
+	// The mouth of the picture on its face (BuildFaceMask).
+	return Head ? Head->GetComponentTransform().TransformPosition(FVector(24.f, 0.f, 2.f)) : GetActorLocation() + GetActorForwardVector() * 40.f;
+}
+
+bool AEnemyCreature::TickFireBreath(float DeltaSeconds, const FEnemySense& In)
+{
+	const APawn* Victim = GetTarget();
+	const FVector Lips = FireMouth();
+	const FVector ToVictim = Victim ? Victim->GetActorLocation() - Lips : FireBreath.Aim * 100.f;
+	FEnemySense Sense = In;
+	Sense.bPlayerAlive &= Victim != nullptr;
+	const FFireBreath::FOutput Out = FireBreath.Update(DeltaSeconds, Sense, ToVictim);
+	if (Out.bStarted)
+	{
+		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		{
+			Audio->PlayFireBreath(Lips);
+		}
+	}
+	if (Out.bBurn)
+	{
+		// The player and the allies: whoever the jet reaches (not through walls), not only the one it is blown at.
+		const float Damage = FMath::Max(1.f, FFireBreath::BurnDamage * (IsConfused() ? ConfusionRules::DamageFactor : FGameSettings::Get().DifficultyScale()));
+		for (TActorIterator<APawn> It(GetWorld()); It; ++It)
+		{
+			if (!It->IsA<AEnemyBase>() && FFireBreath::IsInJet(FireBreath.Aim, It->GetActorLocation() - Lips) && HasClearReach(*It))
+			{
+				UGameplayStatics::ApplyDamage(*It, Damage, GetController(), this, UDamageType::StaticClass());
+			}
+		}
+	}
+	if (!Out.bBusy)
+	{
+		return false;
+	}
+	SurpriseHold = FMath::Max(SurpriseHold, 0.15f); // mouth wide open
+	const FRotator Facing(0.f, FireBreath.Aim.Rotation().Yaw, 0.f);
+	SetActorRotation(FMath::RInterpTo(GetActorRotation(), Facing, DeltaSeconds, 10.f));
+	return true;
+}
+
+void AEnemyCreature::UpdateFlames(float DeltaSeconds)
+{
+	const bool bBlow = FireBreath.IsBreathing() && !IsDead();
+	const float Glow = IsDead() ? 0.f : FireBreath.Glow();
+	if (!Flames)
+	{
+		if (Glow <= 0.f)
+		{
+			return;
+		}
+		Flames = NewObject<UFlameJetComponent>(this, NAME_None, RF_Transient);
+		Flames->SetupAttachment(GetRootComponent());
+		Flames->RegisterComponent();
+		Flames->Setup();
+	}
+	const FVector Lips = FireMouth();
+	float Length = FFireBreath::ReachCm;
+	if (bBlow)
+	{
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(FireBreath), false, this);
+		FCollisionObjectQueryParams Solid(ECC_WorldStatic);
+		if (GetWorld()->LineTraceSingleByObjectType(Hit, Lips, Lips + FireBreath.Aim * Length, Solid, Params))
+		{
+			Length = Hit.Distance;
+		}
+	}
+	Flames->Update(DeltaSeconds, bBlow, Lips, FireBreath.Aim, Length, Glow);
 }
 
 bool AEnemyCreature::TryGrab(APawn* Victim)
@@ -2830,6 +2925,11 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 	if (!BodyRoot)
 	{
 		return;
+	}
+
+	if (bFireFlyer)
+	{
+		UpdateFlames(DeltaSeconds);
 	}
 
 	// Face: surprise snaps in fast and relaxes slowly.
@@ -3112,6 +3212,15 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 		default:
 			break;
 		}
+		if (const float Fire = FireBreath.Glow(); bFireFlyer && Fire > 0.f)
+		{
+			// Draws breath leaning back with its arms spread, then thrusts its head forward to blow.
+			FlapRate = 10.f;
+			Sweep = 6.f;
+			SpineLean = FireBreath.IsBreathing() ? -16.f : 14.f * Fire;
+			ShL = ShR = FireBreath.IsBreathing() ? -35.f : 20.f;
+			ElL = ElR = 40.f;
+		}
 		if (!bHeldForShots)
 		{
 			FlapPhase += DeltaSeconds * FlapRate;
@@ -3300,7 +3409,8 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 	KneeL->SetRelativeRotation(FRotator(KneeLP, 0, 0));
 	KneeR->SetRelativeRotation(FRotator(KneeRP, 0, 0));
 	Spine->SetRelativeRotation(FRotator(SpineLean, 0, 0));
-	Head->SetRelativeRotation(FRotator(-SpineLean * 0.6f - Sp * 8.f, 0, 0));
+	const bool bBreathing = bFireFlyer && FireBreath.Glow() > 0.f;
+	Head->SetRelativeRotation(FRotator(bBreathing ? FMath::Clamp(FireBreath.Aim.Rotation().Pitch - SpineLean, -60.f, 60.f) : -SpineLean * 0.6f - Sp * 8.f, 0, 0));
 	ShoulderL->SetRelativeRotation(FRotator(ShL, 0, -8.f));
 	ElbowL->SetRelativeRotation(FRotator(ElL, 0, 0));
 	ShoulderR->SetRelativeRotation(FRotator(ShR, 0, 8.f));

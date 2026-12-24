@@ -320,6 +320,8 @@ private:
 	/** Lake Day 12: land-ambush crocodile emerging from the lake behind or beside the player. */
 	void SpawnLakeAmbushCrocodile();
 	class AEnemyCreature* SpawnCastleFlyer(const CastleSurvivalRules::FCastleFlyerSpawn& Spec, int32 Wave);
+	/** Days 7 and 8: the fire breathers rise out of the closed yard. */
+	void SpawnFireFlyers(int32 Count);
 	void TickCastle(float DeltaSeconds);
 	void OfferCastleRecords();
 
@@ -374,6 +376,7 @@ private:
 	int32 CastleDay = 1;
 	bool bCastlePrep = true;
 	int32 CastleSwiftWaveInDay = 1;
+	bool bFireFlyersCame = false; // (this day)
 	int32 CastleWaveSize = 0;
 	bool bCastleVictory = false;
 	bool bLakeVictory = false;
