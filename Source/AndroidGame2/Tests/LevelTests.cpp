@@ -268,9 +268,16 @@ bool FEnemyCountTest::RunTest(const FString& Parameters)
 	TestNearlyEqual(TEXT("default: as many as ever"), S.EnemyCountScale(), 1.f, 0.001f);
 	S.SetEnemyCountFromSlider(1.f);
 	TestNearlyEqual(TEXT("+2 = 3 times as many"), S.EnemyCountScale(), 3.f, 0.001f);
-	TestEqual(TEXT("label"), S.EnemyCountLabel(), FString(TEXT("+2.0")));
+	S.SetEnemyCountFromSlider(0.5f);
+	TestNearlyEqual(TEXT("half way = twice as many"), S.EnemyCountScale(), 2.f, 0.001f);
+	TestNearlyEqual(TEXT("the knob stays half way"), S.EnemyCountToSlider(), 0.5f, 0.001f);
+	S.SetEnemyCountFromSlider(0.05f);
+	TestNearlyEqual(TEXT("one step = +10%"), S.EnemyCountScale(), 1.1f, 0.001f);
 	S.SetEnemyCountFromSlider(0.f);
-	TestNearlyEqual(TEXT("-2 = a third"), S.EnemyCountScale(), 1.f / 3.f, 0.001f);
+	TestNearlyEqual(TEXT("far left = the default"), S.EnemyCountScale(), 1.f, 0.001f);
+	S.EnemyCount = -1.5f; // saved by an older version
+	S.Clamp();
+	TestNearlyEqual(TEXT("an old saved 'fewer' becomes the default"), S.EnemyCountScale(), 1.f, 0.001f);
 	TestNearlyEqual(TEXT("health and damage not touched"), S.DifficultyScale(), 1.f, 0.001f);
 	// Lake: every wave, the same number of waves, flyers still in groups of up to three.
 	for (int32 Level = 1; Level <= LevelPlans::MaxLakeDays; ++Level)

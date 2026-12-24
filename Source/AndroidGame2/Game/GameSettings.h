@@ -35,7 +35,7 @@ struct ANDROIDGAME2_API FGameSettings
 	float Sensitivity = 1.f;   // x the default look speed
 	/** Difficulty offset -2.0..+2.0 (0.0 = default; +2 = +200% enemy HP & dmg = 3x; -2 = 1/3x). */
 	float Difficulty = 0.f;
-	/** How many enemies come in every wave of every mode, -2.0..+2.0 like Difficulty (+2 = 3x as many, -2 = 1/3).
+	/** How many more enemies come in every wave of every mode: 0 (default) .. +2 (max, 3x as many), steps of 0.1.
 	 *  Changed ONLY on the main menu (user's wish), never during a game. */
 	float EnemyCount = 0.f;
 	bool bAutoFire = true;     // guns fire by themselves while the aim is on an enemy; off = only with FIRE
@@ -51,6 +51,7 @@ struct ANDROIDGAME2_API FGameSettings
 	static constexpr float MaxSensitivity = 3.f;
 	static constexpr float MinDifficulty = -2.f;
 	static constexpr float MaxDifficulty = 2.f;
+	static constexpr float MaxEnemyCount = 2.f; // from 0 = the default: never fewer
 
 	/** What sounds / music actually play at (0 when switched off). */
 	float EffectiveSoundVolume() const { return bSounds ? FMath::Clamp(SoundVolume, 0.f, 1.f) : 0.f; }
@@ -92,11 +93,11 @@ struct ANDROIDGAME2_API FGameSettings
 	FString DifficultyLabel() const { return OffsetLabel(Difficulty); }
 	static FString OffsetLabel(float V);
 
-	float EnemyCountToSlider() const { return (EnemyCount - MinDifficulty) / (MaxDifficulty - MinDifficulty); }
+	/** Slider position: 0 = default, 1 = max. Shown without any number (user's wish). */
+	float EnemyCountToSlider() const { return EnemyCount / MaxEnemyCount; }
 	void SetEnemyCountFromSlider(float T);
-	/** Enemies per wave multiplier: +2 -> 3x, 0 -> 1x, -2 -> 1/3x. */
+	/** Enemies per wave multiplier: +2 -> 3x, 0 -> 1x. */
 	float EnemyCountScale() const { return ScaleOf(EnemyCount); }
-	FString EnemyCountLabel() const { return OffsetLabel(EnemyCount); }
 	/** N enemies of a wave at that multiplier (never none). */
 	static int32 ScaledCount(int32 N, float Scale) { return N <= 0 ? 0 : FMath::Max(1, FMath::RoundToInt(N * Scale)); }
 

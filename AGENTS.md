@@ -140,7 +140,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   EXTRAS | LOAD, TEST | INFO, SETTINGS | QUIT; no records on it. EXTRAS (`EMenuScreen::Extras`, `DrawExtras`): SURVIVAL, CASTLE DEFENCE; hidden
   until Lake day 4 is beaten, in the store version then locked until paid / waited for (`ALakeGameMode::AreExtrasUnlocked`).
   SURVIVAL screen: FOG / RUINS cards with the record on top of the picture (greyed out while locked) + MULTIPLAYER with its record.
-- **ENEMY COUNT** slider on the MAIN MENU only (user's wish: can't be changed during a game; `FGameSettings::EnemyCount` -2..+2, `EnemyCountScale` 3x .. 1/3):
+- **ENEMY COUNT** slider on the MAIN MENU only (user's wish: can't be changed during a game; `FGameSettings::EnemyCount` 0..+2 in steps of 0.1, `EnemyCountScale` 1x .. 3x; drawn as default ... max with no number or %, user's wish):
   scales every wave of every mode (`LevelPlans::Scaled` same mix and number of waves, castle `WaveCount`, survival group sizes; multiplayer = the host's), also in the
   briefings / INFO. Not scaled: bosses, the castle's gate giants / fire breathers, hut archers, night spiders, snakes, mosquitoes. DIFFICULTY in SETTINGS is separate (health + damage).
 - **Menu**: NEW GAME -> the START SHOP (world paused, 5000 € (`Shop::StartingEuros`), only the KNIFE; its back button
