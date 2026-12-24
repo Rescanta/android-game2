@@ -27,6 +27,8 @@ public:
 
 	/** A giant's blow at Where: dust and a slam; the WallRules::GiantStrikes'th brings the wall down (true). */
 	bool Strike(const FVector& Where);
+	/** A rocket went off at Where: every wall within ReachCm of it comes down at once. Returns how many. */
+	static int32 BlastNear(UWorld* World, const FVector& Where, float ReachCm);
 	int32 GetStrikes() const { return Strikes; }
 	bool IsCrumbling() const { return bCrumbling; }
 

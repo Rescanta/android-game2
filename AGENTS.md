@@ -301,7 +301,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   kept in the save; `PrepareSpecials` hands it over / takes it away each day; on the ground if no slot is free). Saves from before the choice count as NONE. Not in any shop, worth 0 €.
   1 ENDLESS BLASTER (no heat, no reload, 1/4 damage, flies back 2x as far), 2 ENDLESS WALL GUN (12 walls stand at once), 3 ENDLESS SNIPER (endless reserve, still reloads),
   4 CONFUSION GUN (1 shot a day, no upgrades: `AEnemyBase::Confuse`: until it dies the enemy fights the others, 4x damage, and they fight it; still counts, so the player must
-  finish it; pink stars, green crosshair, no auto fire at it), 5 WIRE GUN (30 m, pulls straight there at 24 m/s, FIRE lets go; upgrade = WIRE LENGTH), 6 DEATH KNIFE (kills
+  finish it; pink stars, green crosshair, no auto fire at it), 5 WIRE GUN (30 m, pulls straight there at 24 m/s, FIRE lets go; upgrade = WIRE LENGTH; trees are solid only as a 3 m
+  trunk, so it finds branches and leaves in baked shapes, `World/TreeShapes` made by `tools/art/tree_shapes.py`, `ALakeWorld::TraceTrees`), 6 DEATH KNIFE (kills
   anything), 7 SWAP GUN (10 big white balls a day; player and enemy change places), 8 DARK LASER (endless; only 10 m can be seen while it is in hand, `UpdateDarkness`: spheres of dark round
   the camera), 9 HEADHUNTER (half a pistol, no upgrades, +1 damage for good per headshot kill, `FArsenal::HeadhunterBonus`), 10 JUMP BOOTS (3x height + double jump, no slot),
   11 CHICKEN THIGHS (5 a day, hold FIRE 4 s each = +50 health; can't be sold or left for another weapon, `FArsenal::IsBoundItem`).
@@ -349,8 +350,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   the player dead ("Shot by your own soldier").
 - **Explosives** (`Player/Explosives.h`, `AExplosive`): ROCKET launcher (6 rockets, 1 per reload, 8000 blast), C4 (10,
   sticks where it lands, even on a creature; DETONATE button / F sets off all), GRENADE and LONG GRENADE (10 each,
-  bounce, fuse), DYNAMITE (8). All bought in the shop. Your own blasts never
-  hurt you. Blast damage (`AExplosive::Blast`) goes by the distance to the nearest part of each creature's body, NO line-of-sight test
+  bounce, fuse), DYNAMITE (8). All bought in the shop. Your OWN rockets / bombs hurt you
+  when too close (`ExplosiveRules::SelfDamageAt`: 200 at the body down to 30 at 60% of the blast radius, so rocket 2.5 m, grenade 3 m, dynamite 4.5 m, C4 8.4 m; solid things in
+  between are cover; `AFPSCharacter::HurtByOwnBlast`, "Blown up by your own explosive"; not the blaster, whose kick is a jump). A ROCKET brings a wall-gun wall down in one shot
+  (`AWallBlock::BlastNear`; bombs don't). Blast damage (`AExplosive::Blast`) goes by the distance to the nearest part of each creature's body, NO line-of-sight test
   (the engine's radial damage did nothing from a C4 lying on the bumpy ground); C4 reaches 14 m. Every blast flings burning
   shrapnel out to its radius, each piece leaving a "- - - -" line (`AShotEffects::SpawnShrapnel`). Red crescents round the crosshair (thick in the middle, an arrow-head pointing out, turning with the view) show where hits come from. All weapon models are shown 2x
   (`WeaponModels::DisplayScale`); bullets leave a "- - - -" line that lingers ~0.7 s.

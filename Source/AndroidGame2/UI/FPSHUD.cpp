@@ -425,6 +425,10 @@ void AFPSHUD::DrawGame()
 		{
 			Text(TEXT("Thrown off the castle"), FVector2D(W * 0.5f, H * 0.32f), 1.3f, FLinearColor(1.f, 0.55f, 0.2f));
 		}
+		else if (C->WasKilledByOwnBlast())
+		{
+			Text(TEXT("Blown up by your own explosive"), FVector2D(W * 0.5f, H * 0.32f), 1.3f, FLinearColor(1.f, 0.45f, 0.15f));
+		}
 		else if (C->WasShotByAlly())
 		{
 			Text(TEXT("Shot by your own soldier"), FVector2D(W * 0.5f, H * 0.32f), 1.3f, FLinearColor(0.4f, 0.6f, 1.f));
