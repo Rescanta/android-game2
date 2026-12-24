@@ -437,6 +437,8 @@ Thread branches are never pushed (a global hook refuses `t3code/*`); only `dev` 
 - `tools/check-aab.sh` – checks that bundle (signature, permissions, not debuggable, 16 KB pages, no password inside)
 - `store/` – all for the Google Play page: `README.md` (step-by-step guide + form answers), texts, icon, banner, screenshots
   (`tools/art/store_graphics.py`), privacy policy (keep it the same as `AFPSHUD::DrawPrivacy`)
+- `tools/trailer.sh [scene ...]` – store video: the game plays short scenes by itself offscreen (`Game/TrailerDirector`, `-lakeshots -trailer=<scene>`)
+  -> `Saved/Videos/trailer/*.mp4`; `tools/art/trailer.py MUSIC.wav` cuts them together (captions, music, no game sounds)
 - `tools/run-on-phone.sh` – build APK, install, launch on the real phone
 - `tools/ship.sh [--no-phone]`, `tools/worktree-setup.sh`, `tools/cleanup-worktrees.sh [--dry-run]`,
   `tools/install-cleanup-timer.sh` – parallel-thread workflow (see Workflow)

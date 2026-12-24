@@ -25,6 +25,7 @@ public:
 	static bool IsRequested();
 	/** The HUD stays hidden during the world shots; the last shots show the menu and the in-game HUD. */
 	static bool IsHudHidden() { return IsRequested() && bHideHud; }
+	static void ShowHud() { bHideHud = false; }
 
 private:
 	struct FShot
