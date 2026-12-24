@@ -31,6 +31,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (ready to animate a walk later). The meshes don't collide; invisible boxes (`ChickenHutRules::CollisionBoxes`:
   walls, roof, ramp under the steps) and leg capsules do (per-triangle collision isn't built in the -nullrhi tests).
   Casts real sun shadows (cinematic flag) so the room is shaded; warm point light inside.
+  NOT there on Lake day 1, there on every other day (`ALakeWorld::IsChickenHutOnDay`, `AChickenHut::SetPresent`; hut shots bring it back).
   It WALKS (`World/ChickenHutWalk.h/.cpp` plain C++ + tests; `AChickenHut::Tick`): docked at its stair 30 s (later
   40 s), turns, walks 1.6 m/s along the meadow away from the stair (`FHutRoute`, `WalkAngle` 0.4 rad round the lake at
   the hut's shore distance), turns round, walks back and docks exactly where it was, forever. The STAIR (mesh + its

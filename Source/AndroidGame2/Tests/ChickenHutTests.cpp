@@ -326,6 +326,34 @@ bool FChickenHutWalkableTest::RunTest(const FString& Parameters)
 	AddInfo(FString::Printf(TEXT("After walking: hut %.1f m from where it stood"),
 		FVector::Dist2D(Hut->GetActorLocation(), Base) / 100.f));
 	TestTrue(TEXT("The hut walked off"), FVector::Dist2D(Hut->GetActorLocation(), Base) > 1000.f);
+	// Day 1 has no hut; every other day does, back at its dock and walking.
+	TestFalse(TEXT("No hut on day 1"), ALakeWorld::IsChickenHutOnDay(1));
+	for (int32 Day = 2; Day <= 12; ++Day)
+	{
+		TestTrue(FString::Printf(TEXT("Hut on day %d"), Day), ALakeWorld::IsChickenHutOnDay(Day));
+	}
+	auto HitsHut = [&]()
+	{
+		// Through the roof at the dock.
+		for (int32 i = 0; i < 5; ++i)
+		{
+			Test.World->Tick(LEVELTICK_All, 1.f / 30.f);
+		}
+		FHitResult Hit;
+		return Test.World->LineTraceSingleByChannel(Hit, At(-0.5f, 0.f, 40.f), At(-0.5f, 0.f, -2.f), ECC_Visibility) && Hit.GetActor() == Hut;
+	};
+	Hut->StopWalkingForever(); // as after the day-12 victory
+	Lake->SetChickenHutPresent(true);
+	TestFalse(TEXT("Already there: left as it is"), Hut->IsWalking());
+	Lake->SetChickenHutPresent(false);
+	TestTrue(TEXT("Hut gone: hidden"), Hut->IsHidden());
+	TestFalse(TEXT("Hut gone: stands still"), Hut->IsActorTickEnabled());
+	TestFalse(TEXT("Hut gone: no collision"), HitsHut());
+	Lake->SetChickenHutPresent(true);
+	TestFalse(TEXT("Hut back: visible"), Hut->IsHidden());
+	TestTrue(TEXT("Hut back: at its dock"), FVector::Dist2D(Hut->GetActorLocation(), Base) < 10.f);
+	TestTrue(TEXT("Hut back: walks again"), Hut->IsWalking() && Hut->IsActorTickEnabled());
+	TestTrue(TEXT("Hut back: collides"), HitsHut());
 	return true;
 }
 

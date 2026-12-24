@@ -208,6 +208,9 @@ public:
 	/** Lake map house: always stands intact on every day (never turns into ruins). */
 	static bool IsHouseRuinedOnDay(int32 Day) { return false; }
 	void SetHouseRuined(bool bRuined);
+	/** The hut on chicken legs is missing on day 1 of the Lake and there on every other day. */
+	static bool IsChickenHutOnDay(int32 Day) { return Day > 1; }
+	void SetChickenHutPresent(bool bPresent);
 	bool IsHouseRuined() const { return bHouseRuined; }
 
 	/** Around-the-lake resolution of the fog sheets round the map (columns). */

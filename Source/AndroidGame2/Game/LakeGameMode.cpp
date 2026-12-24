@@ -886,6 +886,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 	{
 		Lake->SetHouseRuined(ALakeWorld::IsHouseRuinedOnDay(Day));
+		Lake->SetChickenHutPresent(ALakeWorld::IsChickenHutOnDay(Day));
 		Lake->RestoreTrees();
 	}
 	UpdateSun();

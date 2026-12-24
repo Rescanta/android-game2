@@ -861,6 +861,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 	{
 		for (TActorIterator<AChickenHut> It(GetWorld()); It; ++It)
 		{
+			It->SetPresent(true); // the shots start on day 1, which has no hut
 			It->ShowAt(Shot.HutSeconds);
 		}
 	}
