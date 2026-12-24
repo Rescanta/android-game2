@@ -3,7 +3,7 @@
 Procedural 16-bit console (YM2612 FM + SN76489 PSG + DAC drums)
 instrumental music generator for AndroidGame2.
 
-No singing or lyrics. Produces 8 distinct, seamlessly looping 32 kHz mono 16-bit PCM WAV files:
+No singing or lyrics. Produces 9 distinct, seamlessly looping 32 kHz mono 16-bit PCM WAV files:
   - S_Music_Menu.wav           (Main Menu: classic upbeat 128 BPM D-major 16-bit adventure)
   - S_Music_Lake.wav           (Lake Map: fast 150 BPM A-minor action combat soundtrack)
   - S_Music_Lake_Intense.wav   (Lake Map Intense <30% HP: blistering 174 BPM hyper-action chase)
@@ -12,6 +12,7 @@ No singing or lyrics. Produces 8 distinct, seamlessly looping 32 kHz mono 16-bit
   - S_Music_Fog.wav            (FOG survival map: creeping 96 BPM C-minor suspense — heartbeat, cold pads, lost bells)
   - S_Music_Nothingness.wav    (NOTHINGNESS, the plain grey square: sparse hypnotic 108 BPM E-Dorian pulse in empty space)
   - S_Music_Ruins.wav          (RUINS arena: heavy 138 BPM E-Phrygian pit-fight — toms, power chords, grim lead)
+  - S_Music_Lake_Briefing.wav (screen before each Lake day: very calm 75 BPM A minor = the Lake theme at half speed, no drums)
 
 Usage: gen_music.py [out_dir] [track names without .wav ...]   (no names = all of them)
 
@@ -1255,6 +1256,65 @@ def compose_ruins() -> np.ndarray:
 	return master_track(dry + echo_wrapped(wet, 3 * step, 0.30, 3), target_rms=0.23)
 
 
+def fm_soft_flute(freq: float, dur_s: float, vel: float = 1.0) -> np.ndarray:
+	"""Gentle two-operator FM flute: almost a sine, slow attack, late vibrato."""
+	rel = 0.35
+	n = int((dur_s + rel) * SR)
+	t = np.arange(n, dtype=np.float64) / SR
+	vib = 0.0045 * np.clip((t - 0.35) / 0.5, 0.0, 1.0) * np.sin(2.0 * np.pi * 4.6 * t)
+	ph = 2.0 * np.pi * np.cumsum(freq * (1.0 + vib)) / SR
+	sig = np.sin(ph + (0.35 + 0.25 * np.exp(-t / 0.12)) * np.sin(ph * 2.0))
+	return sig * adsr_env(n, int(dur_s * SR), 0.07, 0.4, 0.75, rel) * np.clip((n - np.arange(n)) / (0.03 * SR), 0.0, 1.0) * vel
+
+
+def fm_soft_epiano(freq: float, dur_s: float, vel: float = 1.0) -> np.ndarray:
+	"""Mellow FM electric piano: a small bell in the attack, then a long warm decay."""
+	n = int((dur_s + 0.9) * SR)
+	t = np.arange(n, dtype=np.float64) / SR
+	ph = 2.0 * np.pi * freq * t
+	sig = np.sin(ph + 0.75 * np.exp(-t / 0.35) * np.sin(ph)) + 0.10 * np.exp(-t / 0.06) * np.sin(ph * 7.0)
+	return sig * np.exp(-t / 0.75) * np.minimum(1.0, t / 0.006) * np.clip((n - np.arange(n)) / (0.05 * SR), 0.0, 1.0) * vel
+
+
+def compose_lake_briefing() -> np.ndarray:
+	"""The calm before a Lake day: the Lake theme's key (A minor), chords and hook at exactly half its speed.
+	No drums. Voices as the old chip had them: 3-note pad, electric piano, bass and flute (6 FM channels)."""
+	step = int(round(SR * 60.0 / 75.0 / 4.0))
+	step_s = step / SR
+	bars = 24  # 76.8 s
+	n = bars * 16 * step
+	dry, wet = np.zeros(n), np.zeros(n)
+	Am, G, F, C, Dm, Em, E = (45, [57, 60, 64]), (43, [55, 59, 62]), (41, [53, 57, 60]), (48, [55, 60, 64]), (38, [53, 57, 62]), (40, [55, 59, 64]), (40, [56, 59, 64])
+	chords = [Am, G, F, C, Dm, Am, F, E,
+	          F, G, C, Am, Dm, F, G, E,
+	          Am, G, F, C, Dm, Em, F, G]
+	for b, (root, triad) in enumerate(chords):
+		s = b * 16
+		add_wrapped(wet, s * step, fm_cold_pad(triad, 14.0 * step_s, 1.0, 0.28), 0.30)
+		add_wrapped(dry, s * step, fm_pedal_bass(midi_hz(root), 9.0 * step_s, 0.9, heavy=True), 0.20)
+		add_wrapped(dry, (s + 10) * step, fm_pedal_bass(midi_hz(root + (7 if root < 45 else 0)), 4.5 * step_s, 0.6, heavy=True), 0.18)
+		# Broken chord, up and back down, one note every half beat.
+		up = [triad[0], triad[1], triad[2], triad[0] + 12, triad[1] + 12, triad[0] + 12, triad[2], triad[1]]
+		for k, note in enumerate(up):
+			add_wrapped(wet, (s + 2 * k) * step, fm_soft_epiano(midi_hz(note), 2 * step_s, 0.85 if k % 4 == 0 else 0.6), 0.17)
+	mel = bars_to_events([
+		# The Lake hook (A - C - B - A - G - E), slowed down, with room to breathe.
+		(0, [(4, 69, 4, 0.8), (8, 72, 4, 0.9), (12, 71, 4, 0.85)]), (1, [(0, 67, 10, 0.85)]),
+		(2, [(4, 69, 4, 0.8), (8, 72, 4, 0.9), (12, 77, 4, 0.9)]), (3, [(0, 76, 12, 0.9)]),
+		(4, [(0, 74, 6, 0.9), (6, 72, 2, 0.75), (8, 69, 6, 0.85)]), (5, [(0, 72, 6, 0.85), (6, 71, 2, 0.75), (8, 69, 7, 0.85)]),
+		(6, [(0, 69, 4, 0.8), (4, 72, 4, 0.85), (8, 69, 6, 0.8)]), (7, [(0, 71, 12, 0.85)]),
+		(8, [(0, 72, 6, 0.9), (6, 77, 2, 0.8), (8, 81, 7, 0.95)]), (9, [(0, 79, 6, 0.9), (6, 77, 2, 0.8), (8, 74, 7, 0.85)]),
+		(10, [(0, 76, 6, 0.9), (6, 79, 2, 0.8), (8, 84, 7, 0.95)]), (11, [(0, 81, 4, 0.9), (4, 79, 4, 0.8), (8, 76, 7, 0.85)]),
+		(12, [(0, 77, 6, 0.9), (6, 76, 2, 0.8), (8, 74, 7, 0.85)]), (13, [(0, 72, 6, 0.85), (6, 74, 2, 0.75), (8, 76, 4, 0.85), (12, 77, 4, 0.85)]),
+		(14, [(0, 74, 14, 0.85)]), (15, [(0, 71, 8, 0.85), (8, 68, 6, 0.75)]),
+		# The flute rests; the electric piano is left alone before the loop comes round.
+		(17, [(8, 74, 4, 0.7), (12, 71, 4, 0.7)]), (18, [(0, 72, 12, 0.75)]),
+		(20, [(4, 69, 4, 0.7), (8, 74, 6, 0.8)]), (21, [(0, 71, 12, 0.75)]), (22, [(0, 72, 6, 0.75), (6, 71, 2, 0.65), (8, 69, 7, 0.75)]), (23, [(0, 67, 6, 0.7), (6, 69, 2, 0.6), (8, 71, 7, 0.75)]),
+	])
+	render_melody(wet, mel, step, fm_soft_flute, 0.23)
+	return master_track(dry + echo_wrapped(wet, 3 * step, 0.30, 4), target_rms=0.105)
+
+
 def main() -> int:
 	out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
 		os.path.dirname(__file__), "..", "..", "SourceArt", "Generated", "Music"
@@ -1269,6 +1329,7 @@ def main() -> int:
 		("S_Music_Fog.wav", compose_fog),
 		("S_Music_Nothingness.wav", compose_nothingness),
 		("S_Music_Ruins.wav", compose_ruins),
+		("S_Music_Lake_Briefing.wav", compose_lake_briefing),
 	]
 	only = sys.argv[2:]
 	unknown = set(only) - {name[:-4] for name, _ in tracks}

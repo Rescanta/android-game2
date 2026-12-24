@@ -77,6 +77,10 @@ EMusicTrack MusicRules::SelectTrack(const FMusicStateInput& Input)
 	case EMusicMode::Ruins:       return EMusicTrack::Ruins;
 	case EMusicMode::Nothingness: return EMusicTrack::Nothingness;
 	default:
+		if (Input.bInBriefing)
+		{
+			return EMusicTrack::LakeBriefing;
+		}
 		if (Input.bBossActive)
 		{
 			return EMusicTrack::BossLake;
@@ -96,6 +100,7 @@ const TCHAR* MusicRules::AssetPath(EMusicTrack Track)
 	case EMusicTrack::Menu:          return TEXT("/Game/Audio/S_Music_Menu.S_Music_Menu");
 	case EMusicTrack::Lake:          return TEXT("/Game/Audio/S_Music_Lake.S_Music_Lake");
 	case EMusicTrack::LakeIntense:   return TEXT("/Game/Audio/S_Music_Lake_Intense.S_Music_Lake_Intense");
+	case EMusicTrack::LakeBriefing:  return TEXT("/Game/Audio/S_Music_Lake_Briefing.S_Music_Lake_Briefing");
 	case EMusicTrack::LakeLate:      return TEXT("/Game/Audio/S_Lake_Late.S_Lake_Late");
 	case EMusicTrack::BossLake:      return TEXT("/Game/Audio/S_Boss_Lake.S_Boss_Lake");
 	case EMusicTrack::Castle:        return TEXT("/Game/Audio/S_Music_Castle.S_Music_Castle");

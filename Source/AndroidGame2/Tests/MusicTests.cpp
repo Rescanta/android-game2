@@ -113,7 +113,21 @@ bool FMusicRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Lake dead -> Lake normal"), MusicRules::SelectTrack(In) == EMusicTrack::Lake);
 	In.bPlayerAlive = true;
 	In.bPlaying = false;
-	TestTrue(TEXT("Lake menu/briefing -> Lake normal"), MusicRules::SelectTrack(In) == EMusicTrack::Lake);
+	TestTrue(TEXT("Lake not playing (day end) -> Lake normal"), MusicRules::SelectTrack(In) == EMusicTrack::Lake);
+
+	// The screen before a Lake day: the calm track on every day; CONTINUE brings the day's own music
+	In.bInBriefing = true;
+	TestTrue(TEXT("Lake briefing -> calm track"), MusicRules::SelectTrack(In) == EMusicTrack::LakeBriefing);
+	In.Day = MusicRules::LakeLateFromDay;
+	TestTrue(TEXT("Late Lake briefing -> calm track"), MusicRules::SelectTrack(In) == EMusicTrack::LakeBriefing);
+	In.Day = 1;
+	In.Mode = EMusicMode::Castle;
+	TestTrue(TEXT("Castle briefing keeps the castle music"), MusicRules::SelectTrack(In) == EMusicTrack::Castle);
+	In.Mode = EMusicMode::Lake;
+	In.bInBriefing = false;
+	In.bPlaying = true;
+	In.PlayerHealth = 240.f;
+	TestTrue(TEXT("CONTINUE -> Lake music"), MusicRules::SelectTrack(In) == EMusicTrack::Lake);
 
 	// 2. Castle Defence: normal vs intense (<30% HP AND remaining enemies > 0)
 	In.Mode = EMusicMode::Castle;
@@ -231,6 +245,7 @@ bool FBuiltInMusicAssetsTest::RunTest(const FString& Parameters)
 		EMusicTrack::Menu,
 		EMusicTrack::Lake,
 		EMusicTrack::LakeIntense,
+		EMusicTrack::LakeBriefing,
 		EMusicTrack::Castle,
 		EMusicTrack::CastleIntense,
 		EMusicTrack::Fog,

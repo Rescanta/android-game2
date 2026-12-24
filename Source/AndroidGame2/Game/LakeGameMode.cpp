@@ -1469,6 +1469,7 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 	}
 
 	State.bInMenu = (MatchState == ELakeMatchState::Menu);
+	State.bInBriefing = (MatchState == ELakeMatchState::Briefing);
 	State.bPlaying = (MatchState == ELakeMatchState::Playing);
 	State.Day = bCastle ? CastleDay : DayClock.Day;
 	State.bBossActive = bCastle
