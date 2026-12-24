@@ -200,6 +200,7 @@ bool FHutArchersTest::RunTest(const FString& Parameters)
 	{
 		return false;
 	}
+	Hut->SetActorTickEnabled(false); // held at its start (porch towards the target) while they shoot
 	// Somebody to shoot at: on the shore in front of the hut.
 	const FVector2D XY = FVector2D(Lake->GetActorLocation()) + Lake->GetTerrain().HutFrame().ToWorld(4.f, 20.f) * 100.f;
 	AAllyFighter* Victim = World->SpawnActor<AAllyFighter>(AAllyFighter::StaticClass(), FVector(XY, Lake->GetGroundZ(XY) + 110.f), FRotator::ZeroRotator);
@@ -242,7 +243,8 @@ bool FHutArchersTest::RunTest(const FString& Parameters)
 	// They ride along when it walks off.
 	const FVector HutBefore = Hut->GetActorLocation();
 	const FVector Before = Local(A[1]);
-	Hut->FastForwardTo(ChickenHutWalk::FirstRestSeconds + 25.f);
+	Hut->FastForwardTo(25.f);
+	Hut->SetActorTickEnabled(true);
 	Steps(5, []() {});
 	TestTrue(TEXT("the hut walked"), FVector::Dist2D(HutBefore, Hut->GetActorLocation()) > 1000.f);
 	TestTrue(TEXT("with them on it"), Local(A[1]).Equals(Before, 0.05f) && A[0]->IsAtHutPost());
