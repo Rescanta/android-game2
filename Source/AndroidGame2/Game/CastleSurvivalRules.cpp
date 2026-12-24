@@ -34,6 +34,22 @@ namespace CastleSurvivalRules
 		return SpawnRules::GiantHealth(GiantHeightMetres);
 	}
 
+	TArray<FVector> FireFlyer::TakeOffPoints(const FVector& PlayerM)
+	{
+		using namespace CastleLayout;
+		TArray<FVector> Out;
+		for (const float X : { YardX0 + 5.f, YardX1 - 5.f })
+		{
+			for (const float S : { -1.f, 1.f })
+			{
+				Out.Add(FVector(X, S * 14.f, LowZ + 5.f));
+			}
+		}
+		Out.Sort([&](const FVector& A, const FVector& B) { return FVector::DistSquared(A, PlayerM) > FVector::DistSquared(B, PlayerM); });
+		Out.SetNum(MaxCount);
+		return Out;
+	}
+
 	TArray<FBriefingLine> DayBriefing(int32 Day, int32 SwiftWaveInDay)
 	{
 		TArray<FBriefingLine> Out;
@@ -62,6 +78,12 @@ namespace CastleSurvivalRules
 			{
 				Out.Add({ FString::Printf(TEXT("+ the BRUTE WITH THE AXE comes in through the broken gate  -  %d HP, one blow kills, his death wins"),
 					FMath::RoundToInt(BossBrute::Health)), true });
+			}
+			if (const int32 Fire = FireFlyer::CountOnDay(Day); Fire > 0 && i + 1 == WavesPerDay)
+			{
+				Out.Add({ FString::Printf(TEXT("+ %s from INSIDE the castle  -  %d HP, keep out of the fire"),
+					Fire == 1 ? TEXT("a FIRE BREATHER flies in") : *FString::Printf(TEXT("%d FIRE BREATHERS fly in"), Fire),
+					FMath::RoundToInt(FireFlyer::Health(Wave))), true });
 			}
 			if (GateBrokenAtDayStart(Day) && i + 1 == GiantArrivesWaveInDay)
 			{

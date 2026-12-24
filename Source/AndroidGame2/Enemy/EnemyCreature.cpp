@@ -8,7 +8,9 @@
 #include "Game/SurvivalRules.h"
 #include "World/CastleLayout.h"
 #include "World/CastleNav.h"
+#include "World/ChickenHut.h"
 #include "World/CinematicShadows.h"
+#include "World/HutArchers.h"
 #include "Audio/GameAudio.h"
 
 #include "Camera/PlayerCameraManager.h"
@@ -23,6 +25,7 @@
 #include "Enemy/CreatureAnimInstance.h"
 #include "Enemy/SpearProjectile.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "EngineUtils.h"
 #include "GameFramework/RootMotionSource.h"
 #include "Ally/AllyFighter.h"
 #include "Ally/AllyGunner.h"
@@ -276,6 +279,23 @@ void AEnemyCreature::MakeCastleFlyer(bool bInBigWings, int32 Wave, float InAppro
 	CastleApproachOffsetY = InApproachOffsetY;
 }
 
+void AEnemyCreature::MakeFireFlyer(int32 Wave)
+{
+	MakeCastleFlyer(false, Wave);
+	bFireFlyer = true;
+	MaxHealth = Health = CastleSurvivalRules::FireFlyer::Health(Wave);
+	SetFlyerStyle(CastleSurvivalRules::FireFlyer::FlyHeightM, true);
+}
+
+void AEnemyCreature::HoldFireForShots(const FVector& Aim)
+{
+	bHeldForShots = true;
+	FireBreath.State = FFireBreath::EState::Breathe;
+	FireBreath.Timer = 1e6f;
+	FireBreath.Aim = Aim.GetSafeNormal();
+	SurpriseHold = 1e6f;
+}
+
 void AEnemyCreature::MakeCastleBossBrute()
 {
 	namespace B = CastleSurvivalRules::BossBrute;
@@ -380,7 +400,7 @@ float AEnemyCreature::GetHeightAboveGround() const
 
 void AEnemyCreature::BuildBody()
 {
-	if (BuildModelBody())
+	if (!bFireFlyer && BuildModelBody())
 	{
 		return;
 	}
@@ -1415,7 +1435,14 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 		{
 			LetGoOfVictim(false);
 		}
-		TickFleeing(DeltaSeconds);
+		if (HutHome.IsValid())
+		{
+			TickHutArcher(DeltaSeconds, FEnemySense()); // at home in the hut: goes in and stays there
+		}
+		else
+		{
+			TickFleeing(DeltaSeconds);
+		}
 		Animate(DeltaSeconds);
 		return;
 	}
@@ -1428,7 +1455,7 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 	}
 	// Flyers go straight over the lake; giants of 7 m+ wade straight through it; castle boss walks straight; the rest walk round.
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	const bool bStraight = Kind == EEnemyKind::Flyer || (bCastleBossBrute && Lake && Lake->IsCastle()) || (Kind == EEnemyKind::Giant && SpawnRules::GiantWadesLake(GiantMetres));
+	const bool bStraight = Kind == EEnemyKind::Flyer || HutHome.IsValid() || (bCastleBossBrute && Lake && Lake->IsCastle()) || (Kind == EEnemyKind::Giant && SpawnRules::GiantWadesLake(GiantMetres));
 	UpdateSense(DeltaSeconds, 75.f * BodyScale, bStraight);
 	if (bEntering && Lake)
 	{
@@ -1487,7 +1514,16 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 	{
 		switch (Kind)
 		{
-		case EEnemyKind::Archer: TickArcher(DeltaSeconds, In); break;
+		case EEnemyKind::Archer:
+			if (HutHome.IsValid())
+			{
+				TickHutArcher(DeltaSeconds, In);
+			}
+			else
+			{
+				TickArcher(DeltaSeconds, In);
+			}
+			break;
 		case EEnemyKind::Giant:
 			if (bBowGiant)
 			{
@@ -1988,6 +2024,85 @@ void AEnemyCreature::TickArcher(float DeltaSeconds, const FEnemySense& In)
 	}
 }
 
+void AEnemyCreature::StationInHut(AChickenHut* Hut, int32 Slot, const FVector2D& AtMetres)
+{
+	if (!Hut)
+	{
+		return;
+	}
+	HutHome = Hut;
+	HutSlot = Slot;
+	ArcherBrain.ShootMinRange = ArcherBrain.BashRange; // can't step back or closer: always shoots
+	ArcherBrain.ShootMaxRange = HutArcherRules::ShootRangeCm;
+	ArrowSpeed = HutArcherRules::ArrowSpeedCmS;
+	// Hung on the hut (which walks and sways) instead of standing on it by physics.
+	GetCharacterMovement()->DisableMovement();
+	AttachToActor(Hut, FAttachmentTransformRules::KeepWorldTransform);
+	SetActorRelativeLocation(FVector(AtMetres, ChickenHutRules::FloorHeight) * 100.f + FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f));
+}
+
+bool AEnemyCreature::IsAtHutPost() const
+{
+	return HutHome.IsValid() && HutArcherRules::IsPost(HutSlot)
+		&& FVector2D::Distance(FVector2D(GetRootComponent()->GetRelativeLocation()) / 100.f, HutArcherRules::Spot(HutSlot)) < 0.05f;
+}
+
+void AEnemyCreature::OnTeleported()
+{
+	BossPrevLoc = FVector::ZeroVector;
+	if (HutHome.IsValid())
+	{
+		// Swapped out of the hut: from now on an archer like any other.
+		HutHome.Reset();
+		HutSlot = INDEX_NONE;
+		DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+		const AEnemyCreature* Default = GetDefault<AEnemyCreature>();
+		ArcherBrain.ShootMinRange = Default->ArcherBrain.ShootMinRange;
+		ArcherBrain.ShootMaxRange = Default->ArcherBrain.ShootMaxRange;
+		ArrowSpeed = Default->ArrowSpeed;
+		GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+	}
+}
+
+void AEnemyCreature::TickHutArcher(float DeltaSeconds, const FEnemySense& In)
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (Move->MovementMode != MOVE_None)
+	{
+		Move->DisableMovement();
+	}
+	const AChickenHut* Hut = HutHome.Get();
+	const FVector Local = GetRootComponent()->GetRelativeLocation();
+	const FVector2D At = FVector2D(Local) / 100.f;
+	const FVector2D Goal = IsFleeing() ? HutArcherRules::HideSpot(HutSlot) : HutArcherRules::Spot(HutSlot);
+	const FVector2D Next = HutArcherRules::Step(At, Goal, HutArcherRules::WalkSpeed * DeltaSeconds);
+	if (!Next.Equals(At, 0.001f))
+	{
+		SetActorRelativeLocation(FVector(Next * 100.f, Local.Z));
+		const FVector Dir = Hut->GetActorTransform().TransformVectorNoScale(FVector(Next - At, 0.f)).GetSafeNormal2D();
+		Move->Velocity = Dir * HutArcherRules::WalkSpeed * 100.f; // (for the walking animation)
+		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Dir.Rotation(), DeltaSeconds, 10.f));
+		ArcherBrain.State = FArcherBrain::EState::Approach;
+		return;
+	}
+	Move->Velocity = FVector::ZeroVector;
+	const APawn* Victim = GetTarget();
+	const bool bVisitor = Victim && Hut->IsInsideHut(Victim->GetActorLocation());
+	if (IsFleeing() || !(HutArcherRules::IsPost(HutSlot) || bVisitor))
+	{
+		// Waiting: looks out of the door.
+		const FVector Door = Hut->GetActorTransform().TransformPosition(FVector(HutArcherRules::DoorX, HutArcherRules::DoorOutY, 0.f) * 100.f);
+		SetActorRotation(FMath::RInterpTo(GetActorRotation(), (Door - GetActorLocation()).GetSafeNormal2D().Rotation(), DeltaSeconds, 5.f));
+		ArcherBrain.State = FArcherBrain::EState::Approach;
+		return;
+	}
+	TickArcher(DeltaSeconds, In);
+	if (ArcherBrain.State == FArcherBrain::EState::Approach)
+	{
+		TurnTowardsPlayer(DeltaSeconds, 5.f); // (nobody in sight: keeps looking their way)
+	}
+}
+
 void AEnemyCreature::HoldAtGate(const FVector& FaceDir, const FVector& Spot)
 {
 	bAtGate = true;
@@ -2386,6 +2501,10 @@ void AEnemyCreature::TickGiant(float DeltaSeconds, const FEnemySense& In)
 
 void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 {
+	if (bFireFlyer && TickFireBreath(DeltaSeconds, Sensed))
+	{
+		return;
+	}
 	// Carrying: no swooping until the passenger has been dropped.
 	FEnemySense In = Sensed;
 	if (Passenger.IsValid())
@@ -2532,6 +2651,79 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 	{
 		UpdatePassenger(Sensed);
 	}
+}
+
+FVector AEnemyCreature::FireMouth() const
+{
+	// The mouth of the picture on its face (BuildFaceMask).
+	return Head ? Head->GetComponentTransform().TransformPosition(FVector(24.f, 0.f, 2.f)) : GetActorLocation() + GetActorForwardVector() * 40.f;
+}
+
+bool AEnemyCreature::TickFireBreath(float DeltaSeconds, const FEnemySense& In)
+{
+	const APawn* Victim = GetTarget();
+	const FVector Lips = FireMouth();
+	const FVector ToVictim = Victim ? Victim->GetActorLocation() - Lips : FireBreath.Aim * 100.f;
+	FEnemySense Sense = In;
+	Sense.bPlayerAlive &= Victim != nullptr;
+	const FFireBreath::FOutput Out = FireBreath.Update(DeltaSeconds, Sense, ToVictim);
+	if (Out.bStarted)
+	{
+		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		{
+			Audio->PlayFireBreath(Lips);
+		}
+	}
+	if (Out.bBurn)
+	{
+		// The player and the allies: whoever the jet reaches (not through walls), not only the one it is blown at.
+		const float Damage = FMath::Max(1.f, FFireBreath::BurnDamage * (IsConfused() ? ConfusionRules::DamageFactor : FGameSettings::Get().DifficultyScale()));
+		for (TActorIterator<APawn> It(GetWorld()); It; ++It)
+		{
+			if (!It->IsA<AEnemyBase>() && FFireBreath::IsInJet(FireBreath.Aim, It->GetActorLocation() - Lips) && HasClearReach(*It))
+			{
+				UGameplayStatics::ApplyDamage(*It, Damage, GetController(), this, UDamageType::StaticClass());
+			}
+		}
+	}
+	if (!Out.bBusy)
+	{
+		return false;
+	}
+	SurpriseHold = FMath::Max(SurpriseHold, 0.15f); // mouth wide open
+	const FRotator Facing(0.f, FireBreath.Aim.Rotation().Yaw, 0.f);
+	SetActorRotation(FMath::RInterpTo(GetActorRotation(), Facing, DeltaSeconds, 10.f));
+	return true;
+}
+
+void AEnemyCreature::UpdateFlames(float DeltaSeconds)
+{
+	const bool bBlow = FireBreath.IsBreathing() && !IsDead();
+	const float Glow = IsDead() ? 0.f : FireBreath.Glow();
+	if (!Flames)
+	{
+		if (Glow <= 0.f)
+		{
+			return;
+		}
+		Flames = NewObject<UFlameJetComponent>(this, NAME_None, RF_Transient);
+		Flames->SetupAttachment(GetRootComponent());
+		Flames->RegisterComponent();
+		Flames->Setup();
+	}
+	const FVector Lips = FireMouth();
+	float Length = FFireBreath::ReachCm;
+	if (bBlow)
+	{
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(FireBreath), false, this);
+		FCollisionObjectQueryParams Solid(ECC_WorldStatic);
+		if (GetWorld()->LineTraceSingleByObjectType(Hit, Lips, Lips + FireBreath.Aim * Length, Solid, Params))
+		{
+			Length = Hit.Distance;
+		}
+	}
+	Flames->Update(DeltaSeconds, bBlow, Lips, FireBreath.Aim, Length, Glow);
 }
 
 bool AEnemyCreature::TryGrab(APawn* Victim)
@@ -2755,6 +2947,10 @@ void AEnemyCreature::ShootArrow()
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	if (ASpearProjectile* Arrow = GetWorld()->SpawnActor<ASpearProjectile>(ASpearProjectile::StaticClass(), Start, Velocity.Rotation(), Params))
 	{
+		if (HutHome.IsValid())
+		{
+			Arrow->IgnoreFriends(this); // never into the back of the one beside it
+		}
 		Arrow->Launch(Velocity, this, true);
 	}
 }
@@ -2796,6 +2992,11 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 	if (!BodyRoot)
 	{
 		return;
+	}
+
+	if (bFireFlyer)
+	{
+		UpdateFlames(DeltaSeconds);
 	}
 
 	// Face: surprise snaps in fast and relaxes slowly.
@@ -3078,6 +3279,15 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 		default:
 			break;
 		}
+		if (const float Fire = FireBreath.Glow(); bFireFlyer && Fire > 0.f)
+		{
+			// Draws breath leaning back with its arms spread, then thrusts its head forward to blow.
+			FlapRate = 10.f;
+			Sweep = 6.f;
+			SpineLean = FireBreath.IsBreathing() ? -16.f : 14.f * Fire;
+			ShL = ShR = FireBreath.IsBreathing() ? -35.f : 20.f;
+			ElL = ElR = 40.f;
+		}
 		if (!bHeldForShots)
 		{
 			FlapPhase += DeltaSeconds * FlapRate;
@@ -3266,7 +3476,8 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 	KneeL->SetRelativeRotation(FRotator(KneeLP, 0, 0));
 	KneeR->SetRelativeRotation(FRotator(KneeRP, 0, 0));
 	Spine->SetRelativeRotation(FRotator(SpineLean, 0, 0));
-	Head->SetRelativeRotation(FRotator(-SpineLean * 0.6f - Sp * 8.f, 0, 0));
+	const bool bBreathing = bFireFlyer && FireBreath.Glow() > 0.f;
+	Head->SetRelativeRotation(FRotator(bBreathing ? FMath::Clamp(FireBreath.Aim.Rotation().Pitch - SpineLean, -60.f, 60.f) : -SpineLean * 0.6f - Sp * 8.f, 0, 0));
 	ShoulderL->SetRelativeRotation(FRotator(ShL, 0, -8.f));
 	ElbowL->SetRelativeRotation(FRotator(ElL, 0, 0));
 	ShoulderR->SetRelativeRotation(FRotator(ShR, 0, 8.f));

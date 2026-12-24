@@ -860,6 +860,30 @@ TArray<int16> SoundSynth::BowShot()
 	return Finish(B, 0.95f);
 }
 
+TArray<int16> SoundSynth::FireBreath()
+{
+	FRandomStream Rng(9410);
+	TArray<float> B = Blank(2.2f);
+	FOsc Whoomp, Flutter, Flutter2;
+	FLowPass Roar(900.f), Body(260.f), Hiss(4200.f), HissLow(1500.f), Wander(7.f);
+	for (int32 i = 0; i < B.Num(); ++i)
+	{
+		const float T = i / Fs;
+		const float Noise = Rng.FRandRange(-1.f, 1.f);
+		const float Amp = FMath::Min(T / 0.07f, 1.f) * (T < 1.55f ? 1.f : FMath::Exp(-(T - 1.55f) * 7.f));
+		const float Unsteady = 0.75f + 0.17f * Flutter.Sine(13.f) + 0.12f * Flutter2.Sine(21.7f) + 3.f * Wander.Run(Noise);
+		const float High = Hiss.Run(Noise);
+		const float Jet = 2.6f * Roar.Run(Noise) + 3.f * Body.Run(Noise) + 0.8f * (High - HissLow.Run(High));
+		B[i] += Jet * Unsteady * Amp + 1.1f * Whoomp.Sine(48.f + 70.f * FMath::Exp(-T * 14.f)) * FMath::Exp(-T * 7.f);
+	}
+	for (float T = 0.1f; T < 1.7f; T += Rng.FRandRange(0.03f, 0.11f))
+	{
+		AddCrack(B, T, Rng.FRandRange(700.f, 1900.f), Rng.FRandRange(0.15f, 0.4f), Rng);
+	}
+	Saturate(B, 1.6f);
+	return Finish(B, 0.95f);
+}
+
 TArray<int16> SoundSynth::GateSlam(int32 Variant)
 {
 	FRandomStream Rng(9100 + Variant);

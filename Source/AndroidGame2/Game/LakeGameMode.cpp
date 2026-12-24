@@ -865,16 +865,16 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	LakeBowGiant.Reset();
 	LakeBossBrute.Reset();
 	Finale.Start(Day >= LevelPlans::MaxLakeDays);
-	LakeCrocWave = -1;
-	LakeCrocDelay = 0.f;
-	bLakeCrocSpawned = false;
-	if (Day >= LevelPlans::MaxLakeDays)
+	LakeCroc.Start(Finale.bOn, Rng.FRand());
+	Garrison.Start();
+	HutArchersCame = 0;
+	for (TWeakObjectPtr<AEnemyCreature>& A : HutArchers)
 	{
-		// Day 12: ambush crocodile randomly between start of wave 1 and start of last wave; the giant with the bow comes out of the woods now.
-		const int32 MaxCrocWave = FMath::Max(0, Waves.Plan.Waves.Num() - 2);
-		LakeCrocWave = Rng.RandRange(0, MaxCrocWave);
-		LakeCrocDelay = Rng.FRandRange(2.f, 10.f);
-		SpawnLakeBowGiant();
+		A.Reset();
+	}
+	if (Finale.bOn)
+	{
+		SpawnLakeBowGiant(); // out of the woods now
 	}
 	SnakeClock = SpawnRules::FClock();
 	LakeSnakeClock = SpawnRules::FLakeSnakeClock();
@@ -889,7 +889,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	}
 	UpdateSun();
 	// The forest snake that was always there at the start (not part of the waves).
-	for (int32 i = 0; i < SpawnRules::Spec(EEnemyKind::Snake).Initial; ++i)
+	for (int32 i = 0; !Finale.bOn && i < SpawnRules::Spec(EEnemyKind::Snake).Initial; ++i)
 	{
 		SpawnEnemy(EEnemyKind::Snake);
 	}
@@ -1735,16 +1735,12 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		}
 		return;
 	}
-	// Lake Day 12: ambush crocodile emerges from water behind the player's back between wave 1 and start of last wave.
-	if (DayClock.Day >= LevelPlans::MaxLakeDays && !bLakeCrocSpawned && Waves.Wave >= LakeCrocWave && LakeCrocWave >= 0)
+	// Lake Day 12: the ambush crocodile, within 3 minutes or as soon as the giant with the bow is dead.
+	if (LakeCroc.Tick(DeltaSeconds, Finale.bBowGiantCame && !GetLakeBowGiant()))
 	{
-		LakeCrocDelay -= DeltaSeconds;
-		if (LakeCrocDelay <= 0.f)
-		{
-			bLakeCrocSpawned = true;
-			SpawnLakeAmbushCrocodile();
-		}
+		SpawnLakeAmbushCrocodile();
 	}
+	TickHutArchers(DeltaSeconds);
 	TickLakeFinale(DeltaSeconds);
 	const int32 AliveCounted = GetAliveCounted();
 	if (Waves.Advance(AliveCounted, SpawnQueue.Num() == 0))
@@ -1780,6 +1776,10 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 			EndDay(); // all killed: the level is won (after a moment to read it)
 			return;
 		}
+	}
+	if (Finale.bOn)
+	{
+		return; // the last day has no other enemies than its own: no snakes, no mosquitoes
 	}
 	// Snakes come as they always did: from the forest on their clock, and out of the lake.
 	int32 ForestSnakes = 0;
@@ -2519,6 +2519,37 @@ AEnemyCreature* ALakeGameMode::SpawnCastleFlyer(const CastleSurvivalRules::FCast
 	return Flyer;
 }
 
+void ALakeGameMode::SpawnFireFlyers(int32 Count)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake)
+	{
+		return;
+	}
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	const FVector PlayerM = Player ? Lake->ToMetres(Player->GetActorLocation()) : FVector::ZeroVector;
+	const TArray<FVector> Points = CastleSurvivalRules::FireFlyer::TakeOffPoints(PlayerM);
+	for (int32 i = 0; i < FMath::Min(Count, Points.Num()); ++i)
+	{
+		const FTransform At(FRotator::ZeroRotator, Lake->GetActorLocation() + Points[i] * 100.f);
+		AEnemyCreature* Flyer = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!Flyer)
+		{
+			continue;
+		}
+		Flyer->SetKind(EEnemyKind::Flyer);
+		Flyer->MakeFireFlyer(CastleWave);
+		Flyer->bCountsForLevel = true;
+		Flyer->FinishSpawning(At);
+		Enemies.Add(Flyer);
+	}
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()); Audio && Points.Num() > 0)
+	{
+		Audio->PlayGateRoar(Lake->GetActorLocation() + Points[0] * 100.f, 1.6f); // heard from inside the castle, behind the player
+	}
+	UE_LOG(LogLakeGame, Log, TEXT("Castle Defence: %d fire breather(s) fly out of the castle's yard"), Count);
+}
+
 void ALakeGameMode::StartCastleDay(int32 Day)
 {
 	CastleDay = FMath::Clamp(Day, 1, CastleSurvivalRules::Days);
@@ -2530,6 +2561,7 @@ void ALakeGameMode::StartCastleDay(int32 Day)
 	CastleWaveElapsed = 0.f;
 	CastleSpawnQueue.Reset();
 	CastleSpawnDelay = 0.f;
+	bFireFlyersCame = false;
 	CastleSwiftWaveInDay = CastleSurvivalRules::RollSwiftWaveInDay(Rng.FRand());
 	UpdateSun();
 	SpawnCastlePickups();
@@ -2778,33 +2810,56 @@ void ALakeGameMode::SpawnLakeAmbushCrocodile()
 	{
 		return;
 	}
-	// Emerge from the lake shore behind the player's back.
-	const FVector Origin = Lake->GetActorLocation();
-	const FVector P = Player->GetActorLocation();
-	const FVector Back = -FRotator(0.f, Player->GetControlRotation().Yaw, 0.f).Vector().GetSafeNormal2D();
-	// Find water edge roughly behind the player; fallback to nearest lake edge behind/around.
-	FVector SpawnLoc = P + Back * 1600.f;
-	const FLakeTerrain& T = Lake->GetTerrain();
-	const FVector2D PlayerM = FVector2D(P - Origin) / 100.f;
-	const FVector2D Back2D(Back.X, Back.Y);
-	bool bFoundShore = false;
-	for (float DistM = 8.f; DistM <= 140.f; DistM += 4.f)
+	const FVector2D Origin(Lake->GetActorLocation());
+	const FVector2D At = Origin + CrocodileRules::ChooseAmbush(Lake->GetTerrain(), (FVector2D(Player->GetActorLocation()) - Origin) / 100.f,
+		FVector2D(FRotator(0.f, Player->GetControlRotation().Yaw, 0.f).Vector()), Rng) * 100.f;
+	const FVector SpawnLoc(At, Lake->GetWaterZ() + 30.f);
+	ACrocodileAttack::AmbushFromWater(Player, SpawnLoc);
+	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 12: the crocodile comes out of the water, %.0f m from the player"), FVector::Dist2D(SpawnLoc, Player->GetActorLocation()) / 100.f);
+}
+
+void ALakeGameMode::TickHutArchers(float DeltaSeconds)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	AChickenHut* Hut = Lake ? Lake->GetChickenHut() : nullptr;
+	if (!Finale.bOn || Finale.bWon || !Hut || !Hut->HasModel())
 	{
-		const FVector2D Probe = PlayerM + Back2D * DistM;
-		if (Lake->GetGroundZ(FVector2D(Origin) + Probe * 100.f) < Lake->GetWaterZ())
+		return;
+	}
+	for (int32 Slot = 0; Slot < HutArcherRules::Total; ++Slot)
+	{
+		const AEnemyCreature* A = HutArchers[Slot].Get();
+		if (Garrison.bTaken[Slot] && (!A || A->IsDead() || !A->IsStationedInHut()))
 		{
-			SpawnLoc = FVector(Origin.X + Probe.X * 100.f, Origin.Y + Probe.Y * 100.f, Lake->GetWaterZ() + 30.f);
-			bFoundShore = true;
-			break;
+			Garrison.bTaken[Slot] = false; // killed, or swapped out of the hut
+			HutArchers[Slot].Reset();
 		}
 	}
-	if (!bFoundShore)
+	int32 From = INDEX_NONE;
+	for (int32 Post = Garrison.Relieve(From); Post != INDEX_NONE; Post = Garrison.Relieve(From))
 	{
-		const FVector2D EdgeM = SpawnRules::LakeSnakeSpawn(T, PlayerM);
-		SpawnLoc = FVector(Origin.X + EdgeM.X * 100.f, Origin.Y + EdgeM.Y * 100.f, Lake->GetWaterZ() + 30.f);
+		HutArchers[Post] = HutArchers[From];
+		HutArchers[From].Reset();
+		HutArchers[Post]->SetHutSlot(Post);
 	}
-	ACrocodileAttack::AmbushFromWater(Player, SpawnLoc);
-	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 12: Ambush crocodile emerged from water behind player!"));
+	const int32 Slot = Garrison.Tick(DeltaSeconds);
+	if (Slot == INDEX_NONE)
+	{
+		return;
+	}
+	const FTransform At(Hut->GetActorRotation(), Hut->GetInteriorHideSpot());
+	AEnemyCreature* Archer = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!Archer)
+	{
+		return;
+	}
+	Archer->SetKind(EEnemyKind::Archer);
+	Archer->FinishSpawning(At);
+	Archer->StationInHut(Hut, Slot, HutArcherRules::NewOneAt());
+	Enemies.Add(Archer);
+	HutArchers[Slot] = Archer;
+	++HutArchersCame;
+	Garrison.Arrived(Slot, HutArchersCame < HutArcherRules::Total); // the first four one after another, at once
 }
 
 void ALakeGameMode::StartCastleWave(int32 Wave)
@@ -2905,6 +2960,11 @@ void ALakeGameMode::TickCastle(float DeltaSeconds)
 		}
 		Giant->ReleaseFromGate();
 		UE_LOG(LogLakeGame, Log, TEXT("Castle Defence: the giant breaks the gate and attacks"));
+	}
+	if (const int32 Fire = CastleSurvivalRules::FireFlyer::Coming(CastleWave, FlyersLeft, CastleWaveSize); Fire > 0 && !bFireFlyersCame)
+	{
+		bFireFlyersCame = true;
+		SpawnFireFlyers(Fire);
 	}
 	if (CastleSurvivalRules::WaveInDay(CastleWave) == CastleSurvivalRules::WavesPerDay)
 	{

@@ -101,6 +101,7 @@ void AGameAudio::EnsureSounds()
 	LastImpactTime.Init(-1.0, ImpactSounds.Num());
 	WallRiseSound = SoundSynth::WallRise();
 	BowShotSound = SoundSynth::BowShot();
+	FireBreathSound = SoundSynth::FireBreath();
 	for (int32 V = 0; V < 2; ++V)
 	{
 		RoarSounds.Add(SoundSynth::GiantRoar(V));
@@ -603,6 +604,11 @@ void AGameAudio::PlayImpact(SoundSynth::EImpactSound Sound, const FVector& Where
 	}
 	LastImpactTime[S] = Now;
 	Play(ImpactSounds[S][FMath::RandRange(0, ImpactSounds[S].Num() - 1)], 1.f, true, Where);
+}
+
+void AGameAudio::PlayFireBreath(const FVector& Where)
+{
+	Play(FireBreathSound, 1.8f, true, Where, 9000.f);
 }
 
 void AGameAudio::PlayBowShot(const FVector& Where)

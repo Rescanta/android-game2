@@ -268,6 +268,9 @@ private:
 	UInstancedStaticMeshComponent* GetHouseBatch(UStaticMesh* Mesh, UMaterialInterface* Material, bool bCollide = true);
 	/** The hut on chicken legs (AChickenHut, World/ChickenHutRules.h), spawned in game worlds only. */
 	void BuildChickenHut();
+public:
+	class AChickenHut* GetChickenHut() const { return ChickenHut; }
+private:
 	void BuildPier();
 	void BuildBoundary();
 	/** Sky dome with M_Sky (IsSky): the mobile renderer draws the SkyAtmosphere only on such a mesh. */

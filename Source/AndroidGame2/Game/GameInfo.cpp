@@ -100,7 +100,7 @@ GameInfo::FLevelWaveTable GameInfo::WaveTableForLevel(int32 Level)
 	}
 	else if (L >= NumDistinctLevels)
 	{
-		Table.Note = TEXT("Levels 9+ use this composition (all enemy types); machine gunner on levels 9, 12, 15...");
+		Table.Note = TEXT("Days 9-11 (all enemy types); machine gunner on day 9. Day 12: 10 spears, then 2 giants + 8 spears, over and over until the main enemy is dead.");
 	}
 	else
 	{

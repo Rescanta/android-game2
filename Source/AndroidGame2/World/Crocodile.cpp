@@ -9,6 +9,44 @@
 #include "Player/FPSCharacter.h"
 #include "World/LakeWorld.h"
 
+FVector2D CrocodileRules::ChooseAmbush(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, const FVector2D& Look, FRandomStream& Rng)
+{
+	constexpr int32 Points = 360;
+	constexpr float Offshore = 1.5f, MinMetres = 8.f;
+	TArray<FVector2D> Shore;
+	float Nearest = TNumericLimits<float>::Max();
+	for (int32 i = 0; i < Points; ++i)
+	{
+		Shore.Add(Terrain.PointAt(UE_TWO_PI * i / Points, -Offshore));
+		Nearest = FMath::Min(Nearest, float(FVector2D::Distance(Shore.Last(), PlayerXY)));
+	}
+	const float MaxMetres = FMath::Max(50.f, Nearest + 25.f);
+	const FVector2D Forward = Look.GetSafeNormal();
+	const float MaxDot = FMath::Cos(FMath::DegreesToRadians(AmbushMinAngleDeg));
+	TArray<FVector2D> Good;
+	FVector2D Best = Shore[0];
+	float BestDot = 2.f;
+	for (const FVector2D& P : Shore)
+	{
+		const float Dist = FVector2D::Distance(P, PlayerXY);
+		if (Dist < MinMetres || Dist > MaxMetres)
+		{
+			continue;
+		}
+		const float Dot = FVector2D::DotProduct((P - PlayerXY) / Dist, Forward);
+		if (Dot <= MaxDot)
+		{
+			Good.Add(P);
+		}
+		if (Dot < BestDot)
+		{
+			BestDot = Dot;
+			Best = P;
+		}
+	}
+	return Good.Num() > 0 ? Good[Rng.RandRange(0, Good.Num() - 1)] : Best;
+}
+
 ACrocodileAttack::ACrocodileAttack()
 {
 	PrimaryActorTick.bCanEverTick = true;
