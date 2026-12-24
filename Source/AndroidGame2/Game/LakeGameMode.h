@@ -143,6 +143,7 @@ public:
 	int32 GetLakeLevelsBeaten() const { return LakeLevelsBeaten; }
 	int32 GetCastleDaysBeaten() const { return CastleDaysBeaten; }
 	bool AreExtrasPaidFor() const { return !DayLock::IsStoreBuild() || Lock.AreExtrasPaidFor(); }
+	bool AreExtrasShown() const { return UnlockRules::AreExtrasShown(LakeLevelsBeaten); }
 	bool AreExtrasUnlocked() const { return UnlockRules::AreExtrasUnlocked(AreExtrasPaidFor(), LakeLevelsBeaten); }
 	/** The locked EXTRAS button: the lock screen (its wait begins only if day 10 is beaten). */
 	void ShowExtrasLocked() { ShowLocked(LakeLevelsBeaten); }

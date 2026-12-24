@@ -123,20 +123,20 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **UNLOCK CHAIN** (`Game/UnlockRules.h` + `Tests/UnlockTests.cpp`): SURVIVAL's maps (FOG / RUINS) open once 3 Castle Defence days have
   been beaten; until then the cards are greyed out with "beat castle day 3 (n/3)". Progress = `BestLakeLevelBeaten` /
   `BestCastleDayBeaten` in "LakeSaves" (-1 in older saves: filled once from the highscore level / best castle wave
-  minus one). EXTRAS (CASTLE DEFENCE, MULTIPLAYER) open once 4 Lake days have been beaten ("beat Lake day 4 (n/4)" under the
-  greyed-out button); in the store version they are paid content too ("paid content + 4 Lake days (n/4)"): BOTH are needed.
+  minus one). EXTRAS (CASTLE DEFENCE, MULTIPLAYER): the button is NOT in the main menu at all
+  until 4 Lake days have been beaten (`AreExtrasShown`; LOAD takes the whole row); in the store version it is paid content too ("paid content" under it).
 - **STORE VERSION** (Google Play; a separate build target, the phone build has NO lock and keeps its codes):
   `AndroidGame2Store.Target.cs` defines `GUNS_STORE_BUILD=1` -> `DayLock::IsStoreBuild()` (`Game/DayLock.h` + `Tests/DayLockTests.cpp`;
   development builds: `-storebuild`). Lake days 1-10 free (`FreeDays`); days 11-12 AND EXTRAS (these also need Lake day 4 beaten) open together after
   ONE wait of 41 days (`DayLock::WaitTime`, begun by beating day 10, which saves by itself and shows `EMenuScreen::DayLocked`) or at once, any
-  time, for 1 € (`UNLOCK EVERYTHING`; the locked EXTRAS button leads to the same screen, which says that BOTH are required while neither is done; shot `19v`). TEST open. State in "LakeSaves" (`bFullGame`, `LastOpenDay`,
+  time, for 1 € (`UNLOCK EVERYTHING`; the locked EXTRAS button leads to the same screen; shot `19v`). TEST open. State in "LakeSaves" (`bFullGame`, `LastOpenDay`,
   `DayWaitStart`). The lock screen has SAVE too. No cheat codes, code list, size or build / feature lines in it; PRIVACY screen in its main menu (Google wants the policy in the app). Payments: `Store/StoreBilling` (JNI) <-> `Store/Android/BillingHelper.java`
   (Play Billing Library, `Store_UPL.xml`, only added for that target); product id `full_game` (one-time, must be created in Play Console). Real
   purchases can only be tested from a Play test track. `tools/build-aab.sh` -> signed `build/guns-and-monsters-<version>.aab`; upload key + password in
   `~/.android-keys/guns-and-monsters` (never in git, must be backed up). Shot: `tools/shots.sh -shots=19m -storebuild`.
 - **Main menu**: NEW GAME | CONTINUE (`ALakeGameMode::ContinueLake`: the newest LAKE save, the Lake is the main game; greyed out without one),
-  EXTRAS | LOAD, TEST | INFO, SETTINGS | QUIT; no records on it. EXTRAS (`EMenuScreen::Extras`, `DrawExtras`): SURVIVAL, CASTLE DEFENCE; locked
-  until Lake day 4 is beaten, in the store version also until paid / waited for (`ALakeGameMode::AreExtrasUnlocked`).
+  EXTRAS | LOAD, TEST | INFO, SETTINGS | QUIT; no records on it. EXTRAS (`EMenuScreen::Extras`, `DrawExtras`): SURVIVAL, CASTLE DEFENCE; hidden
+  until Lake day 4 is beaten, in the store version then locked until paid / waited for (`ALakeGameMode::AreExtrasUnlocked`).
   SURVIVAL screen: FOG / RUINS cards with the record on top of the picture (greyed out while locked) + MULTIPLAYER with its record.
 - **ENEMY COUNT** slider on the MAIN MENU only (user's wish: can't be changed during a game; `FGameSettings::EnemyCount` -2..+2, `EnemyCountScale` 3x .. 1/3):
   scales every wave of every mode (`LevelPlans::Scaled` same mix and number of waves, castle `WaveCount`, survival group sizes; multiplayer = the host's), also in the

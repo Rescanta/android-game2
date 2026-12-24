@@ -28,7 +28,7 @@ Create app: name `Guns & Monsters`, language English, **Game**, **Free**. (A fre
 |---|---|
 | Privacy policy | your link |
 | Ads | No, it has no ads |
-| App access | Everything works without a login. Note for the reviewer: "Lake days 1-10 are free. Days 11-12 and EXTRAS (Castle Defence, Survival, Multiplayer) open 41 days after beating day 10, or at once with the in-app purchase full_game (main menu > EXTRAS). EXTRAS also need Lake day 4 beaten, the Survival maps Castle Defence day 3 too." |
+| App access | Everything works without a login. Note for the reviewer: "Lake days 1-10 are free. Days 11-12 and EXTRAS (Castle Defence, Survival, Multiplayer) open 41 days after beating day 10, or at once with the in-app purchase full_game (main menu > EXTRAS). The EXTRAS button appears in the main menu once Lake day 4 is beaten; the Survival maps also need Castle Defence day 3 beaten." |
 | Target audience | 13-15, 16-17, 18+. Do **not** tick younger ages |
 | Data safety | Collects or shares user data: **No** |
 | Advertising ID | No |
@@ -45,8 +45,8 @@ Create app: name `Guns & Monsters`, language English, **Game**, **Free**. (A fre
 ## 4. Upload and the purchase
 1. Testing > Closed testing > make a track, upload the `.aab`. Say yes to Play App Signing.
 2. Monetize > Products > **One-time products** > create: product ID **`full_game`** (exactly this, it can't be changed later), name `Full game`, description `Opens all Lake days and EXTRAS for good, without waiting. EXTRAS also need Lake day 4 beaten.`, price 1.00 EUR. Activate it.
-3. **Settings > License testing**: add your own Google address **and those of all your testers**. They then press EXTRAS in the main menu, then UNLOCK EVERYTHING, and choose "Test card, always approves": everything opens at once and nobody pays. (Without this, testers wait 41 days like everybody else.)
-4. Install the game **from the Play link** and check: EXTRAS in the main menu shows the lock screen with a price, buying opens days 11-12 and EXTRAS (EXTRAS only once Lake day 4 is beaten), and it stays open after installing the game again. Buying can't work in a copy installed over USB.
+3. **Settings > License testing**: add your own Google address **and those of all your testers**. They beat Lake day 4, press EXTRAS in the main menu, then UNLOCK EVERYTHING, and choose "Test card, always approves": everything opens at once and nobody pays. (Without this, testers wait 41 days like everybody else.)
+4. Install the game **from the Play link** and check: EXTRAS appears in the main menu after beating Lake day 4 and shows the lock screen with a price, buying opens days 11-12 and EXTRAS, and it stays open after installing the game again. Buying can't work in a copy installed over USB.
 
 ## 5. The 12 testers
 New personal accounts need 12 people who join the closed test and stay in it for **14 days in a row**. Get about 20, some always leave. After that, press "Apply for production".
@@ -56,7 +56,7 @@ Text to send them:
     Hi! I made an Android game, Guns & Monsters, and Google needs 12 testers before I can publish it.
     It is free. Please: 1) open this link and press "Become a tester": <LINK>
     2) install the game from Google Play, 3) play a little and keep it installed for at least 14 days.
-    EXTRAS and the last 2 days are locked until you wait or pay. Press EXTRAS, then UNLOCK EVERYTHING, and choose the TEST CARD that
+    EXTRAS and the last 2 days are locked until you wait or pay. Beat day 4, press EXTRAS in the main menu, then UNLOCK EVERYTHING, and choose the TEST CARD that
     "always approves": it costs nothing. If you see your own real card there instead, don't buy, write to me.
     Tell me what was bad or broken. Thank you!
 

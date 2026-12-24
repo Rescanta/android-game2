@@ -378,7 +378,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		{
 			HUD->SetScreen(EMenuScreen::Extras);
 		}
-		else if (!GM->AreExtrasPaidFor())
+		else if (GM->AreExtrasShown())
 		{
 			GM->ShowExtrasLocked(); // store version: how long to wait, or pay
 		}

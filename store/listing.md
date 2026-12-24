@@ -36,7 +36,7 @@
     • Pistol, shotgun, sniper rifle, machine gun, laser, electricity gun, rockets, grenades, C4, dynamite and even a gun that builds walls
     • Upgrade damage, reload speed, firing speed and ammo
 
-    NO ADS. The first 10 lake days are free. The last 2 days, Castle Defence, Survival and Multiplayer open 41 days after you beat day 10, or right away with a single purchase (Castle Defence, Survival and Multiplayer also need Lake day 4 beaten).
+    NO ADS. The first 10 lake days are free. The last 2 days, Castle Defence, Survival and Multiplayer open 41 days after you beat day 10, or right away with a single purchase (Castle Defence, Survival and Multiplayer appear in the menu once Lake day 4 is beaten).
 
 **Category**: Game > Action. **Tags**: Shooter, First-person shooter, Action, Offline.
 **Contact email**: your choice; everybody can see it. **Website**: not needed.
