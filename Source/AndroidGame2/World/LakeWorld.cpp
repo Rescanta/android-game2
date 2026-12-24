@@ -2254,6 +2254,14 @@ void ALakeWorld::BuildChickenHut()
 	}
 }
 
+void ALakeWorld::SetChickenHutPresent(bool bPresent)
+{
+	if (IsValid(ChickenHut))
+	{
+		ChickenHut->SetPresent(bPresent);
+	}
+}
+
 void ALakeWorld::BuildPier()
 {
 	// A small wooden pier further along the shore (walking onto it triggers a landmine explosion).

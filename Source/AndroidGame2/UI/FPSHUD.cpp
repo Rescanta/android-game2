@@ -1127,12 +1127,13 @@ void AFPSHUD::DrawMenu()
 		AddButton(Right, TEXT("NEW GAME"), EMenuButton::NewGame, 0, !bCanContinue);
 		Text(bCanContinue ? Last : FString(TEXT("no saved game yet")), FVector2D(Left.GetCenter().X, Top + RowH * UIScale * 0.84f), 0.68f, White);
 		NewGameRect = bCanContinue ? Left : Right;
-		// Unlock chain (UnlockRules): EXTRAS opens with 4 Lake days beaten; until then greyed out with what is still needed.
+		// EXTRAS need 4 Lake days beaten (UnlockRules) and are paid content in the store version (DayLock): not paid = tapping
+		// it shows the lock screen (wait or pay); only days missing = greyed out.
 		const bool bExtrasOpen = GM && GM->AreExtrasUnlocked();
-		SplitRow(Top + Step, RowH, EMenuButton::Extras, TEXT("EXTRAS"), EMenuButton::Load, TEXT("LOAD"), 1.5f, 1.5f, bExtrasOpen);
+		SplitRow(Top + Step, RowH, EMenuButton::Extras, TEXT("EXTRAS"), EMenuButton::Load, TEXT("LOAD"), 1.5f, 1.5f, bExtrasOpen || (GM && !GM->AreExtrasPaidFor()));
 		if (!bExtrasOpen)
 		{
-			Text(UnlockRules::CastleHint(GM ? GM->GetLakeLevelsBeaten() : 0), FVector2D(Left.GetCenter().X, Top + Step + RowH * UIScale * 0.84f), 0.68f, FLinearColor(1.f, 0.75f, 0.3f, 1.f));
+			Text(UnlockRules::ExtrasHint(!GM || GM->AreExtrasPaidFor(), GM ? GM->GetLakeLevelsBeaten() : 0), FVector2D(Left.GetCenter().X, Top + Step + RowH * UIScale * 0.84f), 0.68f, FLinearColor(1.f, 0.75f, 0.3f, 1.f));
 		}
 		SplitRow(Top + 2.f * Step, RowH, EMenuButton::TestMode, TEXT("TEST"), EMenuButton::Info, TEXT("INFO"));
 		SplitRow(Top + 3.f * Step, RowH, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Quit, TEXT("QUIT"));
@@ -1190,21 +1191,24 @@ void AFPSHUD::DrawDayLocked()
 		return;
 	}
 	const DayLock::FState& Lock = GM->GetDayLock();
+	const bool bWaiting = Lock.IsWaiting(); // begun by beating the last free day; before that only the menu's EXTRAS lead here
 	const int32 Day = Lock.NextLockedDay();
-	Text(FString::Printf(TEXT("DAY %d IS LOCKED"), Day), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(1.f, 0.85f, 0.35f));
-	Text(FString::Printf(TEXT("Well done, you beat day %d! Your game is saved: come back with LOAD."), Day - 1), FVector2D(W * 0.5f, H * 0.19f), 1.2f, White);
-	Text(FString::Printf(TEXT("Day %d and all later days open for free in"), Day), FVector2D(W * 0.5f, H * 0.28f), 1.3f, White);
+	const FString Days = FString::Printf(TEXT("%d - %d"), Day, LevelPlans::MaxLakeDays);
+	Text(FString::Printf(TEXT("DAYS %s AND EXTRAS ARE LOCKED"), *Days), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(1.f, 0.85f, 0.35f));
+	Text(bWaiting ? FString::Printf(TEXT("Well done, you beat day %d! Your game is saved: come back with LOAD."), Day - 1)
+		: FString(TEXT("Paid content. EXTRAS: Castle Defence, Survival and Multiplayer")), FVector2D(W * 0.5f, H * 0.19f), 1.2f, White);
+	Text(bWaiting ? FString(TEXT("They all open for free in")) : FString::Printf(TEXT("Beat day %d at the Lake, then they all open for free in"), Day - 1), FVector2D(W * 0.5f, H * 0.28f), 1.3f, White);
 	OutlinedText(DayLock::FormatLeft(Lock.TimeLeft(FDateTime::UtcNow())), FVector2D(W * 0.5f, H * 0.37f), 3.f, FLinearColor(1.f, 1.f, 1.f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
-	Text(TEXT("or play on right now:"), FVector2D(W * 0.5f, H * 0.46f), 1.3f, White);
+	Text(bWaiting ? TEXT("or play on right now:") : TEXT("or open them right now:"), FVector2D(W * 0.5f, H * 0.46f), 1.3f, White);
 	const FVector2D Size(900.f * S, 130.f * S);
 	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.51f);
 	const FBox2D Buy(Pos, Pos + Size);
-	AddButton(Buy, FString::Printf(TEXT("UNLOCK ALL DAYS  -  %s"), *GM->GetFullGamePrice()), EMenuButton::BuyFullGame, 0, true);
+	AddButton(Buy, FString::Printf(TEXT("UNLOCK EVERYTHING  -  %s"), *GM->GetFullGamePrice()), EMenuButton::BuyFullGame, 0, true);
 	NewGameRect = Buy;
-	Text(TEXT("Pay once: every Lake day opens for good, no more waiting."), FVector2D(W * 0.5f, H * 0.68f), 1.05f, White);
-	if (!GM->IsCastleUnlocked())
+	Text(TEXT("Pay once: every Lake day and EXTRAS open for good, no waiting."), FVector2D(W * 0.5f, H * 0.68f), 1.05f, White);
+	if (GM->GetLakeLevelsBeaten() < UnlockRules::LakeDaysForExtras)
 	{
-		Text(TEXT("Beat day 4 to open CASTLE DEFENCE too."), FVector2D(W * 0.5f, H * 0.73f), 1.05f, White);
+		Text(FString::Printf(TEXT("EXTRAS also need %d days of the Lake map beaten (%d/%d)."), UnlockRules::LakeDaysForExtras, GM->GetLakeLevelsBeaten(), UnlockRules::LakeDaysForExtras), FVector2D(W * 0.5f, H * 0.73f), 1.05f, FLinearColor(1.f, 0.75f, 0.3f, 1.f));
 	}
 	// SAVE under an own name next to BACK (the game was saved as "Day N" already); from the main menu only BACK.
 	const FVector2D RowPos(Pos.X, H * 0.78f);

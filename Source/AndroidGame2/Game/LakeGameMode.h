@@ -135,11 +135,14 @@ public:
 	FString GetCastleRecordLine() const { return CastleSurvivalRules::RecordLine(CastleBestWave, CastleDaysBeaten); }
 	/** Screenshot tool: all days beaten, SecondsPerDay each. */
 	void WinCastleForShots(float SecondsPerDay);
-	/** Unlock chain (UnlockRules): Lake levels / castle days ever beaten, and what that opens in the main menu. */
+	/** Lake levels / castle days ever beaten. EXTRAS need Lake days, SURVIVAL's maps castle days (UnlockRules);
+	 *  in the store version EXTRAS are paid content too (DayLock: pay or wait). */
 	int32 GetLakeLevelsBeaten() const { return LakeLevelsBeaten; }
 	int32 GetCastleDaysBeaten() const { return CastleDaysBeaten; }
-	bool AreExtrasUnlocked() const { return UnlockRules::AreExtrasUnlocked(LakeLevelsBeaten); }
-	bool IsCastleUnlocked() const { return UnlockRules::IsCastleUnlocked(LakeLevelsBeaten); }
+	bool AreExtrasPaidFor() const { return !DayLock::IsStoreBuild() || Lock.AreExtrasPaidFor(); }
+	bool AreExtrasUnlocked() const { return UnlockRules::AreExtrasUnlocked(AreExtrasPaidFor(), LakeLevelsBeaten); }
+	/** The locked EXTRAS button: the lock screen (its wait begins only if day 10 is beaten). */
+	void ShowExtrasLocked() { ShowLocked(LakeLevelsBeaten); }
 	bool IsSurvivalUnlocked() const { return UnlockRules::IsSurvivalUnlocked(CastleDaysBeaten); }
 	/** Store version (DayLock): is this Lake day still locked, the lock itself, the price to show, and the once-a-frame
 	 *  look at the clock and at Google Play (called by the HUD, so it also runs in the paused menus). */
@@ -363,8 +366,9 @@ private:
 	DayLock::FState Lock;
 	FString FullGamePrice = DayLock::FallbackPrice;
 	void SaveDayLock();
-	/** Shows the "DAY N IS LOCKED" screen (its wait starts now if it hasn't yet). */
-	void ShowDayLocked();
+	/** Shows the lock screen; its wait starts now if it hasn't yet and BeatenDay is the last free one. */
+	void ShowLocked(int32 BeatenDay);
+	void ShowDayLocked() { ShowLocked(Lock.LastOpenDay); }
 	bool bNewCastleKillsRecord = false;
 	bool bNewCastleWaveRecord = false;
 	float CastlePrepElapsed = 0.f;
