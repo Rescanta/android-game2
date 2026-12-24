@@ -398,6 +398,20 @@ bool FTouchControlsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Run clear of the resting stick"), FVector2D::Distance(T.RunCenter(), T.StickRestCenter()) > T.StickRadius() + T.SmallButtonRadius());
 	TestTrue(TEXT("Run below the health / energy bars"), T.RunCenter().Y - T.SmallButtonRadius() * 1.3f > 150.f);
 
+	// DASH: only for those who have it; clear of its neighbours.
+	T.TouchBegin(8, T.DashCenter());
+	TestFalse(TEXT("No DASH without the item"), T.ConsumeDash());
+	T.TouchEnd(8);
+	T.SetDashAvailable(true);
+	T.TouchBegin(8, T.DashCenter());
+	TestTrue(TEXT("Dash press"), T.ConsumeDash());
+	TestFalse(TEXT("Dash consumed"), T.ConsumeDash());
+	TestFalse(TEXT("Dash is not the stick"), T.IsStickActive());
+	T.TouchEnd(8);
+	TestTrue(TEXT("Dash clear of RUN"), FVector2D::Distance(T.DashCenter(), T.RunCenter()) > 2.f * T.SmallButtonRadius() * 1.3f);
+	TestTrue(TEXT("Dash clear of 180"), FVector2D::Distance(T.DashCenter(), T.TurnCenter()) > 2.f * T.SmallButtonRadius() * 1.3f);
+	TestTrue(TEXT("Dash clear of the resting stick"), FVector2D::Distance(T.DashCenter(), T.StickRestCenter()) > T.StickRadius() + T.SmallButtonRadius());
+
 	// Buttons are big enough for thumbs (>= 96 px at 1080 px tall).
 	TestTrue(TEXT("Fire button size"), T.FireRadius() * 2.f >= 96.f);
 	TestTrue(TEXT("Small button size"), T.SmallButtonRadius() * 2.f >= 96.f);
@@ -457,7 +471,7 @@ bool FWeaponsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Shock is a wide cone"), Shock.IsCone() && Shock.ConeHalfAngleDegrees >= 10.f);
 	TestTrue(TEXT("Shock streams while FIRE is held"), Shock.FireInterval <= 0.12f && Shock.MagazineSize >= 40);
 	TestTrue(TEXT("Shock stream does about the old damage per second"), FMath::IsNearlyEqual(Shock.Damage / Shock.FireInterval, 34.f / 0.55f, 15.f));
-	for (const EWeapon W : { EWeapon::Pistol, EWeapon::Shock, EWeapon::Shotgun, EWeapon::Knife, EWeapon::Sniper, EWeapon::Laser, EWeapon::MachineGun })
+	for (const EWeapon W : { EWeapon::Pistol, EWeapon::Shock, EWeapon::Shotgun, EWeapon::Knife, EWeapon::Sniper, EWeapon::Rifle, EWeapon::Laser, EWeapon::MachineGun })
 	{
 		TestTrue(FString::Printf(TEXT("%s can auto fire"), FWeaponSpec::Get(W).Name), FWeaponSpec::Get(W).CanAutoFire());
 	}
@@ -475,6 +489,9 @@ bool FWeaponsTest::RunTest(const FString& Parameters)
 	const FWeaponSpec& Sniper = FWeaponSpec::Get(EWeapon::Sniper);
 	TestTrue(TEXT("Sniper aims through a scope with strong zoom"), Sniper.bScope && Sniper.AimFov <= 25.f);
 	TestTrue(TEXT("Sniper one-shots a creature (100 hp)"), Sniper.Damage >= 100.f);
+	const FWeaponSpec& Rifle = FWeaponSpec::Get(EWeapon::Rifle);
+	TestNearlyEqual(TEXT("Rifle: 40% less damage than the sniper"), Rifle.Damage, Sniper.Damage * 0.6f, 0.1f);
+	TestTrue(TEXT("Rifle: more bullets in the magazine"), Rifle.MagazineSize > Sniper.MagazineSize);
 	TestTrue(TEXT("Guns can aim"), FWeaponSpec::Get(EWeapon::Pistol).CanAim() && Shotgun.CanAim() && Shock.CanAim());
 
 	A.SelectSlot(3);

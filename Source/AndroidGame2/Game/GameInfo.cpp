@@ -203,6 +203,7 @@ const TArray<EWeapon>& GameInfo::DpsWeapons()
 		EWeapon::Pistol,
 		EWeapon::MachineGun,
 		EWeapon::Shotgun,
+		EWeapon::Rifle,
 		EWeapon::Sniper,
 		EWeapon::Shock,
 		EWeapon::Blaster,

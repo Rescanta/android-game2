@@ -195,6 +195,7 @@ bool FWeaponEconomyTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("magazine: pistol 50"), Shop::MagazinePrice(EWeapon::Pistol), 50);
 	TestEqual(TEXT("magazine: shotgun 200"), Shop::MagazinePrice(EWeapon::Shotgun), 200);
 	TestEqual(TEXT("magazine: sniper 200"), Shop::MagazinePrice(EWeapon::Sniper), 200);
+	TestEqual(TEXT("magazine: rifle half the sniper's"), Shop::MagazinePrice(EWeapon::Rifle), 100);
 	TestEqual(TEXT("magazine: machine gun 200"), Shop::MagazinePrice(EWeapon::MachineGun), 200);
 	TestEqual(TEXT("sniper max 120"), FWeaponSpec::Get(EWeapon::Sniper).TotalAmmo, 120);
 	TestEqual(TEXT("shotgun max 120"), FWeaponSpec::Get(EWeapon::Shotgun).TotalAmmo, 120);

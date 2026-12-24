@@ -82,20 +82,20 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSpecialChoiceTest, "AndroidGame2.Special.Choic
 bool FSpecialChoiceTest::RunTest(const FString& Parameters)
 {
 	using namespace SpecialItemTestsLocal;
-	TestEqual(TEXT("11 special items"), SpecialRules::NumItems, 11);
+	TestEqual(TEXT("13 special items"), SpecialRules::NumItems, 13);
 	TestEqual(TEXT("The Lake's last day"), SpecialRules::LastDay, LevelPlans::MaxLakeDays);
 	TestEqual(TEXT("Two halves"), SpecialRules::HalfDays * 2, SpecialRules::LastDay);
 
 	for (int32 Day = 1; Day <= SpecialRules::LastDay; ++Day)
 	{
-		// None: nothing for 11 days, all 11 on the ground on day 12 (an old save without a choice too).
+		// None: nothing for 11 days, all 13 on the ground on day 12 (an old save without a choice too).
 		for (const EPlan Plan : { EPlan::None, EPlan::NotChosen })
 		{
 			FArsenal A = FArsenal::Starting();
 			const TArray<EWeapon> Ground = SpecialRules::BeginDay(A, Choice(Plan), Day);
-			TestEqual(FString::Printf(TEXT("None: on the ground on day %d"), Day), Ground.Num(), Day == 12 ? 11 : 0);
+			TestEqual(FString::Printf(TEXT("None: on the ground on day %d"), Day), Ground.Num(), Day == 12 ? SpecialRules::NumItems : 0);
 			TestEqual(TEXT("None: nothing handed over"), A.NumCarried(), 1);
-			TestFalse(TEXT("None: no boots"), A.bJumpBoots);
+			TestFalse(TEXT("None: no boots, no dash"), A.bJumpBoots || A.bDash);
 		}
 		// One: the item on its 6 days only, and never the rest.
 		for (int32 i = 0; i < SpecialRules::NumItems; ++i)
@@ -106,7 +106,7 @@ bool FSpecialChoiceTest::RunTest(const FString& Parameters)
 				FArsenal A = FArsenal::Starting();
 				const bool bDue = Plan == EPlan::FirstHalf ? Day <= 6 : Day >= 7;
 				const TArray<EWeapon> Ground = SpecialRules::BeginDay(A, Choice(Plan, W), Day);
-				const bool bHas = W == EWeapon::JumpBoots ? A.bJumpBoots : A.Has(W);
+				const bool bHas = FArsenal::IsPerk(W) ? A.HasPerk(W) : A.Has(W);
 				TestEqual(FString::Printf(TEXT("%s on day %d (plan %d)"), FWeaponSpec::Get(W).Name, Day, int32(Plan)), bHas, bDue);
 				TestEqual(TEXT("One: nothing else on the ground"), Ground.Num(), 0);
 			}
@@ -131,8 +131,8 @@ bool FSpecialChoiceTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Hands full: on the ground"), Ground.Num() == 1 && Ground[0] == EWeapon::SwapGun);
 
 	const FLakeTerrain Terrain;
-	// The 11 lie apart from each other, and past the sniper rifle and the shotgun of day 1 (3.8 m ahead).
-	for (int32 i = 0; i < 11; ++i)
+	// They lie apart from each other, and past the sniper rifle and the shotgun of day 1 (3.8 m ahead).
+	for (int32 i = 0; i < SpecialRules::NumItems; ++i)
 	{
 		const FVector2D P = SpecialRules::GroundSpot(i);
 		TestTrue(TEXT("Near the spawn, in view"), P.X > 0.f && P.Size() > 3.f && P.Size() < 11.f);
@@ -169,14 +169,26 @@ bool FSpecialChoiceTest::RunTest(const FString& Parameters)
 	FArsenal B = FArsenal::Starting();
 	B.SetSlot(1, EWeapon::Headhunter);
 	B.HeadhunterBonus = 17;
-	B.bJumpBoots = true;
+	B.bJumpBoots = B.bDash = true;
 	FLakeSaveEntry E;
 	E.StoreArsenal(B);
 	E.StoreSpecialChoice(Choice(EPlan::LastHalf, EWeapon::WireGun));
 	FArsenal C;
 	E.RestoreArsenal(C);
-	TestTrue(TEXT("Saved: weapon, boots, headhunter bonus"), C.Has(EWeapon::Headhunter) && C.bJumpBoots && C.HeadhunterBonus == 17);
+	TestTrue(TEXT("Saved: weapon, boots, headhunter bonus"), C.Has(EWeapon::Headhunter) && C.bJumpBoots && C.bDash && C.HeadhunterBonus == 17);
 	TestTrue(TEXT("Saved: the choice"), E.GetSpecialChoice().Plan == EPlan::LastHalf && E.GetSpecialChoice().Item == EWeapon::WireGun);
+	{
+		// A save from when the thighs were the last weapon: its numbers still mean the same things.
+		FLakeSaveEntry Old = E;
+		Old.Slots[0] = 24;
+		Old.Slots[2] = 18; // the wire gun
+		Old.Slots[3] = 25; // "empty" then, the rifle now
+		Old.Upgrades.SetNum(25 * int32(EUpgrade::Count));
+		FArsenal D;
+		Old.RestoreArsenal(D);
+		TestTrue(TEXT("Older save: same weapons"), D.Has(EWeapon::Thighs) && D.Has(EWeapon::WireGun) && !D.Has(EWeapon::Rifle));
+	}
+	TestTrue(TEXT("The rifle is an ordinary weapon"), !IsSpecialItem(EWeapon::Rifle) && IsSpecialItem(EWeapon::EndlessRifle) && IsSpecialItem(EWeapon::Dash));
 	TestTrue(TEXT("Older save: not chosen"), FLakeSaveEntry().GetSpecialChoice().Plan == EPlan::NotChosen);
 	return true;
 }
@@ -220,6 +232,20 @@ bool FSpecialSpecsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Sniper: reloads every 5"), FMath::Abs(Reloads - Shots / S(E::Sniper).MagazineSize) <= 1);
 		TestEqual(TEXT("Sniper: same damage"), S(E::EndlessSniper).Damage, S(E::Sniper).Damage);
 	}
+	// The rifle likewise.
+	{
+		FRifleState G = FRifleState::FromSpec(S(E::EndlessRifle));
+		int32 Shots = 0;
+		bool bReloaded = false;
+		for (int32 i = 0; i < 4000; ++i)
+		{
+			G.Tick(0.1f);
+			Shots += G.TryFire() ? 1 : 0;
+			bReloaded |= G.IsReloading();
+		}
+		TestTrue(TEXT("Endless rifle: never runs out, but reloads"), Shots > S(E::Rifle).TotalAmmo && bReloaded && !G.IsEmpty());
+		TestTrue(TEXT("Endless rifle: the rifle otherwise"), S(E::EndlessRifle).Damage == S(E::Rifle).Damage && S(E::EndlessRifle).MagazineSize == S(E::Rifle).MagazineSize);
+	}
 	// 4, 7: one and ten shots a day.
 	for (const E W : { E::Confusion, E::SwapGun })
 	{
@@ -261,7 +287,7 @@ bool FSpecialSpecsTest::RunTest(const FString& Parameters)
 	};
 	TestEqual(TEXT("Confusion gun: none"), Ups(E::Confusion), 0);
 	TestEqual(TEXT("Headhunter: none"), Ups(E::Headhunter), 0);
-	for (const E W : { E::EndlessBlaster, E::EndlessWallGun, E::EndlessSniper, E::WireGun, E::DeathKnife, E::SwapGun, E::DarkLaser })
+	for (const E W : { E::EndlessBlaster, E::EndlessWallGun, E::EndlessSniper, E::EndlessRifle, E::WireGun, E::DeathKnife, E::SwapGun, E::DarkLaser })
 	{
 		TestTrue(FString::Printf(TEXT("%s can be upgraded"), S(W).Name), Ups(W) > 0);
 	}
@@ -277,7 +303,7 @@ bool FSpecialSpecsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("The knife is the last weapon"), Shop::Sell(T, 0, Money) == Shop::EResult::LastWeapon);
 
 	// In hand they look like the guns they are like.
-	TestTrue(TEXT("Looks"), LooksLike(E::EndlessBlaster) == E::Blaster && LooksLike(E::EndlessWallGun) == E::WallGun && LooksLike(E::EndlessSniper) == E::Sniper
+	TestTrue(TEXT("Looks"), LooksLike(E::EndlessBlaster) == E::Blaster && LooksLike(E::EndlessWallGun) == E::WallGun && LooksLike(E::EndlessSniper) == E::Sniper && LooksLike(E::EndlessRifle) == E::Rifle
 		&& LooksLike(E::DeathKnife) == E::Knife && LooksLike(E::DarkLaser) == E::Laser && LooksLike(E::Headhunter) == E::Pistol);
 	return true;
 }
@@ -372,6 +398,51 @@ bool FSpecialInWorldTest::RunTest(const FString& Parameters)
 	TestTrue(FString::Printf(TEXT("The other one gets hurt (%.0f of %.0f)"), Foe->GetHealth(), FoeFull), Foe->GetHealth() < FoeFull);
 	AddInfo(FString::Printf(TEXT("The confused one was at %.0f"), FriendLow));
 	TestTrue(TEXT("It still counts as an enemy"), Friend->IsA<AEnemyBase>() && Friend->IsConfused());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDashTest, "AndroidGame2.Special.Dash", SpecialItemTestsLocal::Flags)
+bool FDashTest::RunTest(const FString& Parameters)
+{
+	using namespace SpecialItemTestsLocal;
+	// On the ground (the lake's yard) and in the air: about 9 m straight ahead, then no faster than a walk.
+	for (const bool bAir : { false, true })
+	{
+		FSpecialTestWorld Test;
+		ALakeWorld* Lake = Test.World->SpawnActor<ALakeWorld>();
+		const FLakeTerrain Terrain;
+		const FVector2D At = Terrain.PlayerSpawnXY() * 100.f;
+		AFPSCharacter* Player = Test.Player(FVector(At, Lake->GetGroundZ(At) + (bAir ? 3000.f : 100.f)));
+		UCharacterMovementComponent* Move = Player->GetCharacterMovement();
+		Move->bRunPhysicsWithNoController = true;
+		Move->SetMovementMode(MOVE_Falling); // (possessing the player does that in the game)
+		auto Tick = [&](int32 Frames)
+		{
+			for (int32 i = 0; i < Frames; ++i)
+			{
+				Test.World->Tick(LEVELTICK_All, 1.f / 30.f);
+				++GFrameCounter;
+			}
+		};
+		// Away from the water: along the bank, back past the spawn.
+		Player->SetActorRotation(FRotator(0.f, Terrain.PlayerSpawnYawDegrees() + 180.f, 0.f));
+		Tick(bAir ? 3 : 30);
+		TestFalse(TEXT("Not without the item"), Player->TryDash());
+		Player->GetArsenalMutable().bDash = true;
+		const FVector From = Player->GetActorLocation(), Dir = Player->GetActorForwardVector();
+		TestTrue(TEXT("Standing / flying"), Move->MovementMode == (bAir ? MOVE_Falling : MOVE_Walking));
+		TestTrue(TEXT("Dashes"), Player->TryDash());
+		TestFalse(TEXT("Not twice at once"), Player->TryDash());
+		Tick(8);
+		const FVector Way = Player->GetActorLocation() - From;
+		const float Ahead = FVector::DotProduct(Way, Dir);
+		TestTrue(FString::Printf(TEXT("%s: %.0f cm ahead"), bAir ? TEXT("Air") : TEXT("Ground"), Ahead), Ahead > 800.f && Ahead < 1050.f);
+		TestTrue(TEXT("Straight"), (FVector(Way.X, Way.Y, 0.f) - Dir * Ahead).Size() < 40.f);
+		TestTrue(TEXT("No longer rushing"), Move->Velocity.Size2D() <= AFPSCharacter::WalkSpeed + 1.f);
+		TestFalse(TEXT("Not again right away"), Player->TryDash());
+		Tick(FMath::CeilToInt(DashRules::CooldownSeconds * 30.f));
+		TestTrue(TEXT("Again after 3 s"), Player->TryDash());
+	}
 	return true;
 }
 

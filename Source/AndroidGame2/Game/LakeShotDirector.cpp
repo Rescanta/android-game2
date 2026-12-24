@@ -341,7 +341,7 @@ void ALakeShotDirector::Setup()
 		}
 		FShot Archers{ TEXT("03i_hut_archers"), Look(W(F.ToWorld(6.f, 14.f), 15.f), W(F.ToWorld(0.8f, 2.f), 13.6f)) };
 		Archers.HutSeconds = 0.f;
-		Archers.Special = 21; // the archers (days 2-11) on the porch and in the room
+		Archers.Special = 31; // the archers (days 2-11) on the porch and in the room
 		// Walking (World/ChickenHutWalk.h): where the route has it then, seen from its side.
 		const float WalkT = 32.f;
 		ChickenHutWalk::FHutRoute Route = ChickenHutWalk::FHutRoute::Make(T);
@@ -527,6 +527,7 @@ void ALakeShotDirector::Setup()
 	Firing(TEXT("16_impact_wall"), EWeapon::Shotgun, -3.f, 0.3f);
 	Firing(TEXT("17_impact_ground"), EWeapon::Pistol, -12.f, 0.3f);
 	Firing(TEXT("17b_bullet_line"), EWeapon::Sniper, -1.f, 0.35f);
+	Firing(TEXT("17b2_rifle"), EWeapon::Rifle, -3.f, 0.03f);
 	Firing(TEXT("17c_rocket_flying"), EWeapon::Rocket, 0.f, 0.25f);
 	Firing(TEXT("17d_rocket_boom"), EWeapon::Rocket, -9.f, 0.4f);
 	Firing(TEXT("17e_grenade"), EWeapon::LongGrenade, 8.f, 0.3f);
@@ -550,12 +551,20 @@ void ALakeShotDirector::Setup()
 		Shots.Add(C4);
 	}
 	// The special items of the Lake (SpecialItems.h): the new models in hand, the dark laser, the chicken being eaten, all
-	// 11 lying near the spawn on day 12.
+	// 13 lying near the spawn on day 12.
 	Firing(TEXT("66_special_confusion"), EWeapon::Confusion, 0.f, 0.15f);
 	Firing(TEXT("66b_special_wire"), EWeapon::WireGun, -4.f, 0.12f);
 	Firing(TEXT("66c_special_swap"), EWeapon::SwapGun, 2.f, 0.1f);
 	Firing(TEXT("66d_special_dark_laser"), EWeapon::DarkLaser, -5.f, 0.1f);
 	Firing(TEXT("66d2_special_chicken"), EWeapon::Thighs, 0.f, 0.8f);
+	for (const int32 Which : { 21, 22 })
+	{
+		FShot F{ Which == 21 ? TEXT("66g_special_dash_ready") : TEXT("66h_special_dash"), Spawn };
+		F.HudMode = 2;
+		F.Special = Which;
+		F.Delay = Which == 21 ? 0.6f : 0.08f;
+		Shots.Add(F);
+	}
 	for (const int32 Which : { 8, 9 })
 	{
 		FShot F{ Which == 8 ? TEXT("66e_special_eating") : TEXT("66f_special_day12"), Spawn };
@@ -828,13 +837,13 @@ void ALakeShotDirector::Setup()
 		{
 			FShot Other{ FString::Printf(TEXT("35_day%02d_briefing"), D), Brief.View };
 			Other.HudMode = 2;
-			Other.Special = 22;
+			Other.Special = 32;
 			Other.LakeDay = D;
 			Shots.Add(Other);
 		}
 		FShot Night{ TEXT("35b_day06_played"), Brief.View };
 		Night.HudMode = 2;
-		Night.Special = 23;
+		Night.Special = 33;
 		Night.LakeDay = 6;
 		Night.Delay = 8.f;
 		Shots.Add(Night);
@@ -933,7 +942,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			LakeW->FellTree(TreeToFell, Shot.View.GetRotation().GetRightVector());
 		}
 	}
-	if (Shot.Special == 21)
+	if (Shot.Special == 31)
 	{
 		for (TActorIterator<AChickenHut> It(GetWorld()); It; ++It)
 		{
@@ -1018,7 +1027,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		}
 		return;
 	}
-	if (Shot.HudMode == 2 && Shot.Special >= 22)
+	if (Shot.HudMode == 2 && Shot.Special >= 32)
 	{
 		if (Model)
 		{
@@ -1033,7 +1042,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		{
 			GM->GoToDay(Shot.LakeDay);
 			PC->SetViewTarget(PC->GetPawn());
-			if (Shot.Special == 22)
+			if (Shot.Special == 32)
 			{
 				GM->ShowBriefingForShots();
 			}
@@ -1135,6 +1144,15 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			FRotator R = PC->GetControlRotation();
 			R.Pitch = Shot.Pitch;
 			PC->SetControlRotation(R);
+			return;
+		}
+		if ((Shot.Special == 21 || Shot.Special == 22) && Player)
+		{
+			Player->GetArsenalMutable().bDash = true;
+			if (Shot.Special == 22)
+			{
+				UE_LOG(LogTemp, Display, TEXT("[shots] dash: %d"), Player->TryDash());
+			}
 			return;
 		}
 		if (Shot.Special == 2 && GM)

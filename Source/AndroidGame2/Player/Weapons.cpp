@@ -34,6 +34,10 @@ const FWeaponSpec& FWeaponSpec::Get(EWeapon Weapon)
 		{ TEXT("HEADHUNTER"), 12, 0.22f, 1.2f, 20.f, 1, 0.f, 15000.f, 0.f, 60.f, false },
 		{ TEXT("JUMP BOOTS"), 0, 0.3f, 0.f, 0.f, 1, 0.f, 0.f, 0.f, 0.f, false, 0.f, 0.f, 0.f, false, 0, 0.f, 0.f, false, false, true },
 		{ TEXT("CHICKEN THIGHS"), ThighRules::PerDay, 0.2f, 0.f, 0.f, 1, 0.f, 0.f, 0.f, 0.f, false, 0.f, 0.f, 0.f, false, ThighRules::PerDay, 0.f, 0.f, false, false, true },
+		// The rifle: 40% less damage than the sniper, twice its magazine, faster, zooms without a scope.
+		{ TEXT("RIFLE"), 10, 0.4f, 1.8f, 96.f, 1, 0.f, 30000.f, 0.f, 35.f, false, 0.f, 0.f, 0.f, false, 200 },
+		{ TEXT("ENDLESS RIFLE"), 10, 0.4f, 1.8f, 96.f, 1, 0.f, 30000.f, 0.f, 35.f, false, 0.f, 0.f, 0.f, false, 10, 0.f, 0.f, false, true },
+		{ TEXT("DASH"), 0, 0.3f, 0.f, 0.f, 1, 0.f, 0.f, 0.f, 0.f, false, 0.f, 0.f, 0.f, false, 0, 0.f, 0.f, false, false, true },
 	};
 	static const FWeaponSpec Empty = { TEXT("-"), 0, 0.3f, 0.f, 0.f, 1, 0.f, 0.f, 0.f, 0.f, false, 0.f, 0.f, 0.f, false, 0 };
 	if (Weapon == NoWeapon)

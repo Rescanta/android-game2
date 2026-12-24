@@ -273,9 +273,9 @@ bool FCastleSurvivalRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Slash flares body upright"), SlashPose.SpinePitchDeg > 0.f);
 	TestEqual(TEXT("Banking roll reflects turn rate"), DivePose.BodyRollDeg, 15.f);
 
-	// 8. All 14 weapons laid out on courtyard floor, inside castle, clear of obstacles, well spaced.
+	// 8. All 15 weapons laid out on courtyard floor, inside castle, clear of obstacles, well spaced.
 	const TArray<FWeaponPedestal> Peds = WeaponPedestals();
-	TestEqual(TEXT("All 14 normal weapons on floor (no special Lake items)"), Peds.Num(), NumNormalWeapons);
+	TestEqual(TEXT("All 15 normal weapons on floor (no special Lake items)"), Peds.Num(), NumNormalWeapons);
 	TSet<EWeapon> SeenWeapons;
 	for (int32 i = 0; i < Peds.Num(); ++i)
 	{

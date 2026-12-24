@@ -46,6 +46,7 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	UPROPERTY() uint8 SpecialPlan = 0;
 	UPROPERTY() uint8 SpecialItem = 255;
 	UPROPERTY() bool bJumpBoots = false;
+	UPROPERTY() bool bDash = false;
 	UPROPERTY() int32 HeadhunterBonus = 0;
 
 	void StoreSpecialChoice(const SpecialRules::FChoice& Choice);

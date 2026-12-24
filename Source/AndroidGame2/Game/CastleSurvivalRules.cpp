@@ -252,10 +252,12 @@ namespace CastleSurvivalRules
 
 	TArray<FWeaponPedestal> WeaponPedestals()
 	{
-		// All 14 weapons laid out cleanly along two sunlit royal-courtyard rows flanking the central avenue
+		// 14 weapons laid out cleanly along two sunlit royal-courtyard rows flanking the central avenue
 		// (Y = -5.4 m West row, Y = +5.4 m East row; 3.5 m spacing along X; completely clear of spawn (-16, 0),
 		// garden beds (|Y| >= 9.5), central fountain (4, 0, R = 7.4), braziers (-4.2, ±8.2), and staircases).
 		return {
+			// Between the two rows, in front of the keep's gate
+			{ EWeapon::Rifle,       FVector2D(-24.5f,  0.0f) },
 			// West row (heavy & precision guns)
 			{ EWeapon::MachineGun,  FVector2D(-24.5f, -5.4f) },
 			{ EWeapon::Sniper,      FVector2D(-21.0f, -5.4f) },
