@@ -22,6 +22,15 @@ namespace ExplosiveRules
 	ANDROIDGAME2_API FVector Bounce(const FVector& Velocity, const FVector& N);
 	/** Damage at Distance from the centre of a blast: full in the inner half, falling to 40% at the edge. */
 	ANDROIDGAME2_API float DamageAt(float Damage, float Radius, float Distance);
+	/** The player's own bomb: from SelfDamageMax right at the body down to SelfDamageMin at SelfRadiusFactor of the blast's
+	 *  radius (rocket 2.5 m, grenade 3 m, dynamite 4.5 m, C4 8.4 m), nothing past that. Upgrades don't raise it, and one
+	 *  alone never kills a player with full health (240). */
+	constexpr float SelfRadiusFactor = 0.6f;
+	constexpr float SelfDamageMax = 200.f;
+	constexpr float SelfDamageMin = 30.f;
+	ANDROIDGAME2_API float SelfDamageAt(float BlastRadius, float Distance);
+	/** A rocket brings down a wall-gun wall it hits, or goes off this close to. */
+	constexpr float RocketWallReachCm = 150.f;
 }
 
 /**
@@ -41,7 +50,8 @@ public:
 	/** Sets off every C4 charge in the world (one after another, quickly). Returns how many. */
 	static int32 DetonateAll(UWorld* World);
 	static int32 CountC4(const UWorld* World);
-	/** A blast: hurts every creature within Radius (not the player), throws dirt and fire, booms. */
+	/** A blast: hurts every creature within Radius (and the player who set it off, when
+	 *  too close: AFPSCharacter::HurtByOwnBlast), throws dirt and fire, booms. */
 	static void Blast(UWorld* World, const FVector& Center, float Radius, float Damage, AActor* Causer, AController* Instigator);
 
 	virtual void Tick(float DeltaSeconds) override;

@@ -1,4 +1,5 @@
 #include "World/LakeWorld.h"
+#include "World/TreeShapes.h"
 #include "Async/Async.h"
 #include "EngineUtils.h"
 #include "World/FallenTree.h"
@@ -430,6 +431,30 @@ bool ALakeWorld::FellTree(int32 Index, const FVector& Dir)
 	AFallenTree::Fell(GetWorld(), T.Mesh.Get(), T.Bark.Get(), T.Leaves.Get(), T.MeshT, Dir, FMath::Clamp(T.TrunkT.GetScale3D().X * M * 0.8f, 15.f, 60.f));
 	UE_LOG(LogLakeWorld, Log, TEXT("A tree is struck down at %s"), *T.MeshT.GetLocation().ToCompactString());
 	return true;
+}
+
+bool ALakeWorld::TraceTrees(const FVector& Start, const FVector& Dir, float Near, float Range, FVector& OutHook) const
+{
+	constexpr float WidestCrown = 1200.f;
+	float Best = Range;
+	bool bHit = false;
+	for (const FFellableTree& T : FellableTrees)
+	{
+		if (T.bFelled || !T.Mesh.IsValid() || FVector::Dist2D(T.MeshT.GetLocation(), Start) > Range + WidestCrown)
+		{
+			continue;
+		}
+		const FTreeShape* Shape = FTreeShape::Find(T.Mesh->GetName());
+		FVector Hook;
+		const float D = Shape ? Shape->Trace(T.MeshT, Start, Dir, Near, Best, Hook) : -1.f;
+		if (D >= 0.f)
+		{
+			Best = D;
+			OutHook = Hook;
+			bHit = true;
+		}
+	}
+	return bHit;
 }
 
 void ALakeWorld::RestoreTrees()

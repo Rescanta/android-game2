@@ -196,6 +196,8 @@ public:
 	/** The standing tree whose trunk (Comp) was hit at Where; INDEX_NONE if that is no tree. */
 	int32 FindTree(const UPrimitiveComponent* Comp, const FVector& Where) const;
 	bool FellTree(int32 Index, const FVector& Dir);
+	/** The first standing tree (trunk, branches or leaves) a straight wire from Start along Dir meets between Near and Range. */
+	bool TraceTrees(const FVector& Start, const FVector& Dir, float Near, float Range, FVector& OutHook) const;
 	/** All felled trees stand again (a new day). */
 	void RestoreTrees();
 
