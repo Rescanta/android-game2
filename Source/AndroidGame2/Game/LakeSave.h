@@ -97,7 +97,7 @@ public:
 	/** Store version (DayLock): the full game was paid for, the last Lake day open without paying, when the wait for
 	 *  the others began (UTC, 0 = not begun). */
 	UPROPERTY() bool bFullGame = false;
-	UPROPERTY() int32 LastOpenDay = 3;
+	UPROPERTY() int32 LastOpenDay = 3; // (keep the 3: it marks saves of older versions, FState::FromSave)
 	UPROPERTY() FDateTime DayWaitStart = FDateTime(0);
 
 	static constexpr int32 MaxEntries = 12;

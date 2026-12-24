@@ -362,9 +362,13 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		HUD->SetScreen(EMenuScreen::SurvivalMaps); // (its maps may still be locked)
 		break;
 	case EMenuButton::Extras:
-		if (GM->AreExtrasUnlocked()) // (a locked button isn't tappable; guarded here too)
+		if (GM->AreExtrasUnlocked())
 		{
 			HUD->SetScreen(EMenuScreen::Extras);
+		}
+		else if (!GM->AreExtrasPaidFor())
+		{
+			GM->ShowExtrasLocked(); // store version: how long to wait, or pay
 		}
 		break;
 	case EMenuButton::ContinueLake:
@@ -404,7 +408,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		}
 		break;
 	case EMenuButton::CastleSurvival:
-		if (GM->IsCastleUnlocked())
+		if (GM->AreExtrasUnlocked())
 		{
 			HUD->SetScreen(EMenuScreen::None);
 			GM->StartCastleSurvival();

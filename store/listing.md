@@ -24,7 +24,6 @@
     • 9 days of flying monsters over the mountains
     • Two allies fight next to you
     • A giant that breaks the castle gate
-    • Opens when you beat day 4 at the lake
 
     SURVIVAL
     • Two more maps, Fog and Ruins: how long can you last?
@@ -37,7 +36,7 @@
     • Pistol, shotgun, sniper rifle, machine gun, laser, electricity gun, rockets, grenades, C4, dynamite and even a gun that builds walls
     • Upgrade damage, reload speed, firing speed and ammo
 
-    NO ADS. The first 3 lake days are free. All later days open after one wait of 41 days, or right away with a single purchase.
+    NO ADS. The first 10 lake days are free. The last 2 days, Castle Defence, Survival and Multiplayer open 41 days after you beat day 10, or right away with a single purchase (Castle Defence, Survival and Multiplayer also need Lake day 4 beaten).
 
 **Category**: Game > Action. **Tags**: Shooter, First-person shooter, Action, Offline.
 **Contact email**: your choice; everybody can see it. **Website**: not needed.
