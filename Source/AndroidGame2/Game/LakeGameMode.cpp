@@ -11,6 +11,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Enemy/EnemyCreature.h"
 #include "Enemy/SnakeEnemy.h"
+#include "Game/GameSettings.h"
 #include "Game/LakeShotDirector.h"
 #include "Game/LakeGameState.h"
 #include "Game/MultiRules.h"
@@ -857,7 +858,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 		return;
 	}
 	PrepareSpecials(Day);
-	Waves.Start(LevelPlans::Make(Day));
+	Waves.Start(LevelPlans::Scaled(LevelPlans::Make(Day), FGameSettings::Get().EnemyCountScale()));
 	NightSpiders.Start(Waves.Plan.NightSpiders);
 	SpawnQueue.Reset();
 	SpawnDelay = 0.f;
@@ -2117,7 +2118,8 @@ void ALakeGameMode::SpawnSurvivalGroup(int32 Level)
 	}
 	const FVector Origin = Lake->GetActorLocation();
 	const FVector2D Forward(Player->GetControlRotation().Vector());
-	TArray<FVector2D> Spots = SurvivalRules::GroupSpawn(FVector2D(Centre - Origin) / 100.f, Forward, Rng);
+	TArray<FVector2D> Spots = SurvivalRules::GroupSpawn(FVector2D(Centre - Origin) / 100.f, Forward, Rng,
+		FGameSettings::ScaledCount(SurvivalRules::GroupSize, FGameSettings::Get().EnemyCountScale()));
 	if (bMulti)
 	{
 		// Never right next to a player (the group is placed round the middle of the two).
@@ -2284,7 +2286,7 @@ void ALakeGameMode::SpawnSurvival2Wave(int32 Wave)
 	}
 	const FVector Origin = Lake->GetActorLocation();
 	const FVector2D PlayerXY = FVector2D(Player->GetActorLocation() - Origin) / 100.f;
-	for (const FVector2D& XY : Survival2Rules::WaveSpawns(PlayerXY, Rng))
+	for (const FVector2D& XY : Survival2Rules::WaveSpawns(PlayerXY, Rng, FGameSettings::ScaledCount(Survival2Rules::GroupSize, FGameSettings::Get().EnemyCountScale())))
 	{
 		FVector Location(Origin.X + XY.X * 100.f, Origin.Y + XY.Y * 100.f, Lake->GetGroundZ(FVector2D(Origin) + XY * 100.f));
 		const FRotator Facing = (Player->GetActorLocation() - Location).GetSafeNormal2D().Rotation();
@@ -2886,7 +2888,7 @@ void ALakeGameMode::StartCastleWave(int32 Wave)
 	CastleWaveElapsed = 0.f;
 	CastleSpawnDelay = 0.f;
 	const bool bSwift = CastleSurvivalRules::WaveInDay(CastleWave) == CastleSwiftWaveInDay;
-	TArray<CastleSurvivalRules::FCastleFlyerSpawn> NewSpawns = CastleSurvivalRules::RollWave(CastleWave, Rng, bSwift);
+	TArray<CastleSurvivalRules::FCastleFlyerSpawn> NewSpawns = CastleSurvivalRules::RollWave(CastleWave, Rng, bSwift, FGameSettings::Get().EnemyCountScale());
 	CastleWaveSize = NewSpawns.Num();
 	if (CastleSurvivalRules::GiantArrives(CastleWave))
 	{

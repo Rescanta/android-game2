@@ -35,7 +35,7 @@ float SurvivalRules::FogDensity(float VisibleM)
 	return FMath::Clamp(6.644f / FogCm * 1000.f, 0.f, 10.f);
 }
 
-TArray<FVector2D> SurvivalRules::GroupSpawn(const FVector2D& PlayerXY, const FVector2D& Forward, FRandomStream& Rng)
+TArray<FVector2D> SurvivalRules::GroupSpawn(const FVector2D& PlayerXY, const FVector2D& Forward, FRandomStream& Rng, int32 Count)
 {
 	const float Limit = ArenaHalfMetres - 3.f;
 	const FVector2D Fwd = Forward.IsNearlyZero() ? FVector2D(1.f, 0.f) : Forward.GetSafeNormal();
@@ -44,11 +44,15 @@ TArray<FVector2D> SurvivalRules::GroupSpawn(const FVector2D& PlayerXY, const FVe
 	static const float Angles[GroupSize] = { -38.f, -19.f, 0.f, 19.f, 38.f, 4.f };
 	static const float Dists[GroupSize] = { 23.f, 22.f, 22.f, 22.f, 23.f, 30.f };
 	TArray<FVector2D> Out;
-	for (int32 i = 0; i < GroupSize; ++i)
+	static const int32 Few[GroupSize] = { 2, 0, 4, 1, 3, 5 }; // which places a smaller group takes: middle, left, right...
+	for (int32 n = 0; n < Count; ++n)
 	{
-		const float A = Base + FMath::DegreesToRadians(Angles[i] + Rng.FRandRange(-3.f, 3.f));
+		const int32 i = Count < GroupSize ? Few[n] : n % GroupSize;
+		const int32 Row = n / GroupSize;
+		// (every other row stands in the gaps of the one before)
+		const float A = Base + FMath::DegreesToRadians(Angles[i] + (Row % 2) * 9.5f + Rng.FRandRange(-3.f, 3.f));
 		const FVector2D D(FMath::Cos(A), FMath::Sin(A));
-		const float Dist = Dists[i] + Rng.FRandRange(-1.f, 1.f);
+		const float Dist = Dists[i] + Row * 4.f + Rng.FRandRange(-1.f, 1.f);
 		// In front; against a wall come from behind the player instead (mirrored), else from a side.
 		FVector2D P;
 		float Best = -1.f;

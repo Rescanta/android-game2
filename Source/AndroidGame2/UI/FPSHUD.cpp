@@ -806,6 +806,10 @@ void AFPSHUD::DrawTouchControls()
 
 void AFPSHUD::DrawMenu()
 {
+	for (FBox2D& Track : SliderTracks)
+	{
+		Track.Init(); // only what this screen draws can be dragged
+	}
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
 	const ELakeMatchState State = GM ? GM->GetMatchState() : ELakeMatchState::Menu;
@@ -1155,6 +1159,13 @@ void AFPSHUD::DrawMenu()
 		{
 			AddButton(FBox2D(FVector2D(X0, Top + 4.f * Step), FVector2D(X0 + 620.f * UIScale, Top + 4.f * Step + RowH * UIScale)), TEXT("PRIVACY"), EMenuButton::Privacy);
 		}
+		// How many enemies come in every wave: only here, so it can't be changed during a game.
+		const FGameSettings& Settings = FGameSettings::Get();
+		const float CountY = Top + (DayLock::IsStoreBuild() ? 5.f : 4.f) * Step + 62.f * UIScale;
+		const float Times = Settings.EnemyCountScale();
+		Text(TEXT("ENEMY COUNT  ") + Settings.EnemyCountLabel() + TEXT("   =   ") + (Times >= 1.f ? FString::Printf(TEXT("%.1fx"), Times) : FString::Printf(TEXT("%.1fx fewer"), 1.f / Times)) + TEXT(" in every wave"),
+			FVector2D(W * 0.5f, CountY - 48.f * UIScale), 1.f, White);
+		OffsetSlider(ESlider::EnemyCount, X0 + 60.f * UIScale, X0 + 560.f * UIScale, CountY, Settings.EnemyCount, Settings.EnemyCountToSlider(), FString()); // (the number is in the line above: the knob would cover it)
 	}
 	DrawNotice(H * 0.92f);
 	if (DayLock::IsStoreBuild())
@@ -1945,7 +1956,7 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 		const int32 Day = GM->GetCastleDay();
 		Text(FString::Printf(TEXT("DAY %d OF %d"), Day, CastleSurvivalRules::Days), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
 		Text(TEXT("Flying enemies coming over the mountains today:"), FVector2D(W * 0.5f, H * 0.16f), 1.15f, White);
-		const TArray<CastleSurvivalRules::FBriefingLine> Lines = CastleSurvivalRules::DayBriefing(Day, GM->GetCastleSwiftWaveInDay());
+		const TArray<CastleSurvivalRules::FBriefingLine> Lines = CastleSurvivalRules::DayBriefing(Day, GM->GetCastleSwiftWaveInDay(), FGameSettings::Get().EnemyCountScale());
 		float Y = H * 0.23f;
 		const float Step = FMath::Min(62.f * UIScale, H * 0.47f / FMath::Max(1, Lines.Num()));
 		for (const CastleSurvivalRules::FBriefingLine& L : Lines)
@@ -2208,6 +2219,20 @@ void AFPSHUD::Slider(const FBox2D& Track, float Value, bool bEnabled)
 	Circle(FVector2D(Track.Min.X + Size.X * FMath::Clamp(Value, 0.f, 1.f), Track.GetCenter().Y), 30.f * UIScale, bEnabled ? FLinearColor::White : FLinearColor(0.7f, 0.7f, 0.7f, 1.f));
 }
 
+void AFPSHUD::OffsetSlider(ESlider Which, float X0, float X1, float Y, float Value, float SliderPos, const FString& Label)
+{
+	const float TrackH = 22.f * UIScale;
+	const FBox2D Track(FVector2D(X0, Y - TrackH * 0.5f), FVector2D(X1, Y + TrackH * 0.5f));
+	SliderTracks[int32(Which)] = Track;
+	Text(TEXT("min"), FVector2D(X0 - 44.f * UIScale, Y), 1.15f, FLinearColor(0.85f, 0.9f, 1.f, 1.f));
+	Text(TEXT("max"), FVector2D(X1 + 48.f * UIScale, Y), 1.15f, FLinearColor(1.f, 0.78f, 0.72f, 1.f));
+	Slider(Track, SliderPos, true);
+	const float MidX = (X0 + X1) * 0.5f;
+	Line(FVector2D(MidX, Y - 18.f * UIScale), FVector2D(MidX, Y + 18.f * UIScale), FLinearColor(1.f, 1.f, 1.f, 0.85f), 2.5f * UIScale);
+	Text(Label, FVector2D(MidX, Y + 32.f * UIScale), 1.25f, Value > 0.05f ? FLinearColor(1.f, 0.45f, 0.35f, 1.f)
+		: Value < -0.05f ? FLinearColor(0.45f, 0.95f, 0.55f, 1.f) : White);
+}
+
 void AFPSHUD::DrawSettings()
 {
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
@@ -2281,18 +2306,9 @@ void AFPSHUD::DrawSettings()
 		// Difficulty: min------|------max with 0.0 (-2.0 to +2.0) underneath.
 		const float Y = H * 0.425f;
 		Text(TEXT("DIFFICULTY"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
-		const float DTrackX0 = TrackX0 + 48.f * UIScale;
-		const float DTrackX1 = TrackX1 - 48.f * UIScale;
-		const FBox2D DTrack(FVector2D(DTrackX0, Y - TrackH * 0.5f), FVector2D(DTrackX1, Y + TrackH * 0.5f));
-		SliderTracks[int32(ESlider::Difficulty)] = DTrack;
-		Text(TEXT("min"), FVector2D(DTrackX0 - 44.f * UIScale, Y), 1.15f, FLinearColor(0.85f, 0.9f, 1.f, 1.f));
-		Text(TEXT("max"), FVector2D(DTrackX1 + 48.f * UIScale, Y), 1.15f, FLinearColor(1.f, 0.78f, 0.72f, 1.f));
-		Slider(DTrack, S.DifficultyToSlider(), true);
-		const float MidX = (DTrackX0 + DTrackX1) * 0.5f;
-		Line(FVector2D(MidX, Y - 18.f * UIScale), FVector2D(MidX, Y + 18.f * UIScale), FLinearColor(1.f, 1.f, 1.f, 0.85f), 2.5f * UIScale);
+		OffsetSlider(ESlider::Difficulty, TrackX0 + 48.f * UIScale, TrackX1 - 48.f * UIScale, Y, S.Difficulty, S.DifficultyToSlider(), S.DifficultyLabel());
 		const FLinearColor DiffColor = S.Difficulty > 0.05f ? FLinearColor(1.f, 0.45f, 0.35f, 1.f)
 			: S.Difficulty < -0.05f ? FLinearColor(0.45f, 0.95f, 0.55f, 1.f) : White;
-		Text(S.DifficultyLabel(), FVector2D(MidX, Y + 32.f * UIScale), 1.25f, DiffColor);
 		const int32 Pct = FMath::RoundToInt((S.DifficultyScale() - 1.f) * 100.f);
 		const FString ScaleHint = S.Difficulty > 0.05f ? FString::Printf(TEXT("+%d%%"), Pct)
 			: S.Difficulty < -0.05f ? FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.DifficultyScale() * 100.f)) : TEXT("100%");
@@ -2358,7 +2374,7 @@ void AFPSHUD::DrawSettings()
 
 bool AFPSHUD::DragSlider(const FVector2D& ScreenPos)
 {
-	if (!bMenuVisible || Screen != EMenuScreen::Settings)
+	if (!bMenuVisible)
 	{
 		return false;
 	}
@@ -2382,6 +2398,16 @@ bool AFPSHUD::DragSlider(const FVector2D& ScreenPos)
 		case ESlider::Sound: S.SoundVolume = V; break;
 		case ESlider::Music: S.MusicVolume = V; break;
 		case ESlider::Difficulty: S.SetDifficultyFromSlider(V); break;
+		case ESlider::EnemyCount:
+		{
+			const float Before = S.EnemyCount;
+			S.SetEnemyCountFromSlider(V);
+			if (S.EnemyCount != Before)
+			{
+				S.Save(); // (no BACK button here that would)
+			}
+			return true;
+		}
 		default: S.SetSensitivityFromSlider(V); break;
 		}
 		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
@@ -2828,7 +2854,7 @@ void AFPSHUD::DrawInfo()
 			AddButton(FBox2D(FVector2D(LX, LBtnY), FVector2D(LX + LBtnW, LBtnY + LBtnH)), Lbl, EMenuButton::InfoLevel, L, InfoLevel == L, true, 1.3f);
 		}
 
-		const GameInfo::FLevelWaveTable Table = GameInfo::WaveTableForLevel(InfoLevel);
+		const GameInfo::FLevelWaveTable Table = GameInfo::WaveTableForLevel(InfoLevel, FGameSettings::Get().EnemyCountScale());
 		constexpr int32 PerPage = 8;
 		const int32 NumPages = FMath::Max(1, (Table.Rows.Num() + PerPage - 1) / PerPage);
 		InfoWavesPage = FMath::Clamp(InfoWavesPage, 0, NumPages - 1);
@@ -2919,7 +2945,7 @@ void AFPSHUD::DrawInfo()
 		}
 		Y += HeadH + 3.f * S;
 
-		const TArray<GameInfo::FSurvivalWaveRow> Rows = GameInfo::SurvivalTable(InfoSurvivalStart, 10);
+		const TArray<GameInfo::FSurvivalWaveRow> Rows = GameInfo::SurvivalTable(InfoSurvivalStart, 10, FGameSettings::Get().EnemyCountScale());
 		const float RowH = 56.f * S;
 		for (int32 i = 0; i < Rows.Num(); ++i)
 		{

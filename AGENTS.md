@@ -134,10 +134,13 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (Play Billing Library, `Store_UPL.xml`, only added for that target); product id `full_game` (one-time, must be created in Play Console). Real
   purchases can only be tested from a Play test track. `tools/build-aab.sh` -> signed `build/guns-and-monsters-<version>.aab`; upload key + password in
   `~/.android-keys/guns-and-monsters` (never in git, must be backed up). Shot: `tools/shots.sh -shots=19m -storebuild`.
-- **Main menu**: CONTINUE (`ALakeGameMode::ContinueLake`: the newest LAKE save, the Lake is the main game; greyed out without one) |
-  NEW GAME, EXTRAS | LOAD, TEST | INFO, SETTINGS | QUIT; no records on it. EXTRAS (`EMenuScreen::Extras`, `DrawExtras`): SURVIVAL, CASTLE DEFENCE; locked
+- **Main menu**: NEW GAME | CONTINUE (`ALakeGameMode::ContinueLake`: the newest LAKE save, the Lake is the main game; greyed out without one),
+  EXTRAS | LOAD, TEST | INFO, SETTINGS | QUIT; no records on it. EXTRAS (`EMenuScreen::Extras`, `DrawExtras`): SURVIVAL, CASTLE DEFENCE; locked
   until Lake day 4 is beaten, in the store version also until paid / waited for (`ALakeGameMode::AreExtrasUnlocked`).
   SURVIVAL screen: FOG / RUINS cards with the record on top of the picture (greyed out while locked) + MULTIPLAYER with its record.
+- **ENEMY COUNT** slider on the MAIN MENU only (user's wish: can't be changed during a game; `FGameSettings::EnemyCount` -2..+2, `EnemyCountScale` 3x .. 1/3):
+  scales every wave of every mode (`LevelPlans::Scaled` same mix and number of waves, castle `WaveCount`, survival group sizes; multiplayer = the host's), also in the
+  briefings / INFO. Not scaled: bosses, the castle's gate giants / fire breathers, hut archers, night spiders, snakes, mosquitoes. DIFFICULTY in SETTINGS is separate (health + damage).
 - **Menu**: NEW GAME -> the START SHOP (world paused, 5000 € (`Shop::StartingEuros`), only the KNIFE; its back button
   says START) -> the level BRIEFING -> the map. Death -> menu.
 - **Levels = waves** (shown on screen as "DAY N" everywhere: HUD, briefing, end screen, saves; the code says level and day: `Game/LevelPlan.h` plain C++ + tests, `FLevelPlan`,

@@ -196,8 +196,11 @@ private:
 	FBox2D NewGameRect = FBox2D(ForceInit);
 	/** Every menu button drawn this frame (tap targets). */
 	TArray<FMenuHit> MenuButtons;
-	enum class ESlider : uint8 { Sound, Music, Sensitivity, Difficulty, Count };
+	enum class ESlider : uint8 { Sound, Music, Sensitivity, Difficulty, EnemyCount, Count };
+	/** Where the sliders on screen now are (not valid = not on this screen, can't be dragged). */
 	FBox2D SliderTracks[int32(ESlider::Count)];
+	/** -2 .. +2 with a mark in the middle and the value under it (DIFFICULTY, ENEMY COUNT). */
+	void OffsetSlider(ESlider Which, float X0, float X1, float Y, float Value, float SliderPos, const FString& Label);
 	FBox2D PauseRect = FBox2D(ForceInit);
 	EMenuScreen Screen = EMenuScreen::None;
 	FString Typed;

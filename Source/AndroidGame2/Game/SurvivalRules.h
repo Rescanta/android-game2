@@ -51,8 +51,9 @@ namespace SurvivalRules
 	float FogDensity(float VisibleM);
 
 	/** Where the 6 of a wave appear: in front of the player (Forward = where they look), spread out in a wide arc
-	 *  (~7 m apart: some to the left, some to the right, one further ahead), 21-31 m away, inside the field. */
-	TArray<FVector2D> GroupSpawn(const FVector2D& PlayerXY, const FVector2D& Forward, FRandomStream& Rng);
+	 *  (~7 m apart: some to the left, some to the right, one further ahead), 21-31 m away, inside the field.
+	 *  More than 6: further rows behind them; fewer: spread over the same arc. */
+	TArray<FVector2D> GroupSpawn(const FVector2D& PlayerXY, const FVector2D& Forward, FRandomStream& Rng, int32 Count = GroupSize);
 
 	/**
 	 * The minimap shows the creatures blinking: they light up for BlinkOnSeconds every BlinkSeconds (the player's own

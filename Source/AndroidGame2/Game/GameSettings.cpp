@@ -15,25 +15,36 @@ void FGameSettings::SetSensitivityFromSlider(float T)
 	Clamp();
 }
 
+namespace
+{
+	/** Steps of 0.1 from -2.0 to +2.0; very close to 0.0 = exactly 0.0. */
+	float OffsetFromSlider(float T)
+	{
+		const float Raw = FMath::Lerp(FGameSettings::MinDifficulty, FGameSettings::MaxDifficulty, FMath::Clamp(T, 0.f, 1.f));
+		const float V = FMath::RoundToFloat(Raw * 10.f) / 10.f;
+		return FMath::Abs(V) < 0.05f ? 0.f : V;
+	}
+}
+
 void FGameSettings::SetDifficultyFromSlider(float T)
 {
-	// Steps of 0.1 from -2.0 to +2.0; snap very close to 0.0 to exact 0.0.
-	const float Raw = FMath::Lerp(MinDifficulty, MaxDifficulty, FMath::Clamp(T, 0.f, 1.f));
-	Difficulty = FMath::RoundToFloat(Raw * 10.f) / 10.f;
-	if (FMath::Abs(Difficulty) < 0.05f)
-	{
-		Difficulty = 0.f;
-	}
+	Difficulty = OffsetFromSlider(T);
 	Clamp();
 }
 
-FString FGameSettings::DifficultyLabel() const
+void FGameSettings::SetEnemyCountFromSlider(float T)
 {
-	if (FMath::Abs(Difficulty) < 0.05f)
+	EnemyCount = OffsetFromSlider(T);
+	Clamp();
+}
+
+FString FGameSettings::OffsetLabel(float V)
+{
+	if (FMath::Abs(V) < 0.05f)
 	{
 		return TEXT("0.0");
 	}
-	return Difficulty > 0.f ? FString::Printf(TEXT("+%.1f"), Difficulty) : FString::Printf(TEXT("%.1f"), Difficulty);
+	return V > 0.f ? FString::Printf(TEXT("+%.1f"), V) : FString::Printf(TEXT("%.1f"), V);
 }
 
 const TCHAR* FGameSettings::GrassLabel(EGrassQuality Quality)
@@ -121,6 +132,7 @@ void FGameSettings::Clamp()
 	MusicVolume = FMath::Clamp(MusicVolume, 0.f, 1.f);
 	Sensitivity = FMath::Clamp(Sensitivity, MinSensitivity, MaxSensitivity);
 	Difficulty = FMath::Clamp(Difficulty, MinDifficulty, MaxDifficulty);
+	EnemyCount = FMath::Clamp(EnemyCount, MinDifficulty, MaxDifficulty);
 	Grass = EGrassQuality(FMath::Clamp(int32(Grass), 0, int32(EGrassQuality::Count) - 1));
 	Enemies = EGraphicsQuality(FMath::Clamp(int32(Enemies), 0, int32(EGraphicsQuality::Count) - 1));
 	Trees = EGraphicsQuality(FMath::Clamp(int32(Trees), 0, int32(EGraphicsQuality::Count) - 1));
@@ -150,6 +162,7 @@ void FGameSettings::Load()
 	GConfig->GetFloat(Section, TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("Difficulty"), Difficulty, GGameUserSettingsIni);
+	GConfig->GetFloat(Section, TEXT("EnemyCount"), EnemyCount, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("bAutoFire"), bAutoFire, GGameUserSettingsIni);
 	int32 GrassInt = int32(Grass);
 	if (GConfig->GetInt(Section, TEXT("Grass"), GrassInt, GGameUserSettingsIni))
@@ -189,6 +202,7 @@ void FGameSettings::Save() const
 	GConfig->SetFloat(Section, TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("Difficulty"), Difficulty, GGameUserSettingsIni);
+	GConfig->SetFloat(Section, TEXT("EnemyCount"), EnemyCount, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("bAutoFire"), bAutoFire, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Grass"), int32(Grass), GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Enemies"), int32(Enemies), GGameUserSettingsIni);

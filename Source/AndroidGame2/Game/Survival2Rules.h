@@ -45,5 +45,5 @@ namespace Survival2Rules
 	 * Where the 6 spear enemies of a wave spawn inside the circular ruined pit (metres):
 	 * spread around the far rim (R = 23..32 m), at least 16 m from the player, clear of cover slabs.
 	 */
-	ANDROIDGAME2_API TArray<FVector2D> WaveSpawns(const FVector2D& PlayerXY, FRandomStream& Rng);
+	ANDROIDGAME2_API TArray<FVector2D> WaveSpawns(const FVector2D& PlayerXY, FRandomStream& Rng, int32 Count = GroupSize);
 }

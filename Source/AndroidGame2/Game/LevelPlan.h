@@ -122,6 +122,9 @@ namespace LevelPlans
 	/** The user's own levels (exact groups in order); false when the level is not one of them. */
 	ANDROIDGAME2_API bool Custom(int32 Level, FLevelPlan& Out);
 	ANDROIDGAME2_API FLevelPlan Make(int32 Level);
+	/** The same waves with Scale x as many enemies in each (never none), the same mix in the same order (the main menu's
+	 *  ENEMY COUNT, FGameSettings::EnemyCountScale). */
+	ANDROIDGAME2_API FLevelPlan Scaled(const FLevelPlan& Plan, float Scale);
 	/** "enemy with a spear" / "enemies with spears" etc. */
 	ANDROIDGAME2_API FString Name(EEnemyKind Kind, EEnemyVariant Variant, int32 Count);
 }

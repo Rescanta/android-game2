@@ -39,7 +39,7 @@ namespace GameInfo
 	};
 
 	/** Table 1: every wave of Level (1..8+) and its exact enemy breakdown (including flyer passengers). */
-	ANDROIDGAME2_API FLevelWaveTable WaveTableForLevel(int32 Level);
+	ANDROIDGAME2_API FLevelWaveTable WaveTableForLevel(int32 Level, float Scale = 1.f);
 
 	struct FSurvivalWaveRow
 	{
@@ -52,8 +52,8 @@ namespace GameInfo
 	};
 
 	/** Table 2: survival enemy stats at a given wave (1-based) or a range of waves. */
-	ANDROIDGAME2_API FSurvivalWaveRow SurvivalWave(int32 Wave);
-	ANDROIDGAME2_API TArray<FSurvivalWaveRow> SurvivalTable(int32 StartWave, int32 Count);
+	ANDROIDGAME2_API FSurvivalWaveRow SurvivalWave(int32 Wave, float Scale = 1.f);
+	ANDROIDGAME2_API TArray<FSurvivalWaveRow> SurvivalTable(int32 StartWave, int32 Count, float Scale = 1.f);
 
 	/** Table 3: weapon DPS with ONLY Damage upgraded to DamageLevel (0 = unupgraded). */
 	ANDROIDGAME2_API float ShotDamageAtLevel(EWeapon Weapon, int32 DamageLevel);

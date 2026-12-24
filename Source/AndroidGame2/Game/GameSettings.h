@@ -35,6 +35,9 @@ struct ANDROIDGAME2_API FGameSettings
 	float Sensitivity = 1.f;   // x the default look speed
 	/** Difficulty offset -2.0..+2.0 (0.0 = default; +2 = +200% enemy HP & dmg = 3x; -2 = 1/3x). */
 	float Difficulty = 0.f;
+	/** How many enemies come in every wave of every mode, -2.0..+2.0 like Difficulty (+2 = 3x as many, -2 = 1/3).
+	 *  Changed ONLY on the main menu (user's wish), never during a game. */
+	float EnemyCount = 0.f;
 	bool bAutoFire = true;     // guns fire by themselves while the aim is on an enemy; off = only with FIRE
 	EGrassQuality Grass = EGrassQuality::High;
 	EGraphicsQuality Enemies = EGraphicsQuality::Highest;
@@ -82,9 +85,20 @@ struct ANDROIDGAME2_API FGameSettings
 	float DifficultyToSlider() const { return (Difficulty - MinDifficulty) / (MaxDifficulty - MinDifficulty); }
 	void SetDifficultyFromSlider(float T);
 	/** Enemy health & damage multiplier: +2 -> 3x (+200% more), 0 -> 1x, -2 -> 1/3x. */
-	float DifficultyScale() const { return Difficulty >= 0.f ? (1.f + Difficulty) : (1.f / (1.f - Difficulty)); }
+	float DifficultyScale() const { return ScaleOf(Difficulty); }
+	/** The -2..+2 scale both settings use. */
+	static float ScaleOf(float V) { return V >= 0.f ? (1.f + V) : (1.f / (1.f - V)); }
 	/** Formatted label: "0.0", "+1.3", "-1.5". */
-	FString DifficultyLabel() const;
+	FString DifficultyLabel() const { return OffsetLabel(Difficulty); }
+	static FString OffsetLabel(float V);
+
+	float EnemyCountToSlider() const { return (EnemyCount - MinDifficulty) / (MaxDifficulty - MinDifficulty); }
+	void SetEnemyCountFromSlider(float T);
+	/** Enemies per wave multiplier: +2 -> 3x, 0 -> 1x, -2 -> 1/3x. */
+	float EnemyCountScale() const { return ScaleOf(EnemyCount); }
+	FString EnemyCountLabel() const { return OffsetLabel(EnemyCount); }
+	/** N enemies of a wave at that multiplier (never none). */
+	static int32 ScaledCount(int32 N, float Scale) { return N <= 0 ? 0 : FMath::Max(1, FMath::RoundToInt(N * Scale)); }
 
 	void Clamp();
 
