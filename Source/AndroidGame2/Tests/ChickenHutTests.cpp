@@ -119,33 +119,37 @@ bool FChickenHutWalkTest::RunTest(const FString& Parameters)
 	const FLakeTerrain T;
 	const FLakeTerrain::FFrame F = T.HutFrame();
 	FHutRoute Route = FHutRoute::Make(T);
-	TestTrue(TEXT("Starts docked at its stair"), Route.IsDocked() && Route.GetPos().Equals(F.Origin, 0.01f));
+	TestTrue(TEXT("Starts where it was built"), Route.GetPos().Equals(F.Origin, 0.01f));
 	auto Ground = [&T](const FVector2D& P) { return T.Height(P.X, P.Y); };
 	FHutGait Gait;
 	Gait.Reset(Route.GetPos(), Route.GetYaw(), Ground);
 	const float Dt = 1.f / 30.f;
 	float MaxAway = 0.f, WorstReach = 0.f, MaxSlide = 0.f;
-	bool bLeft = false, bBack = false, bInBand = true, bOneFoot = true, bDockedFirst = true;
-	float DockedAt = -1.f;
+	bool bLeft = false, bBack = false, bInBand = true, bOneFoot = true;
+	float BackAt = -1.f, Still = 0.f, LongestStill = 0.f;
+	int32 Rounds = 0;
 	FVector Planted[2] = { Gait.Foot(0).Planted, Gait.Foot(1).Planted };
 	bool WasPlanted[2] = { true, true };
 	const float Reach = ThighLength() + ShinLength();
-	for (int32 Tick = 0; Tick < 30 * 240 && !bBack; ++Tick)
+	for (int32 Tick = 0; Tick < 30 * 400 && Rounds < 2; ++Tick)
 	{
+		const FVector2D Before = Route.GetPos();
+		const float YawBefore = Route.GetYaw();
 		Route.Advance(Dt);
 		Gait.Update(Dt, Route.GetPos(), Route.GetYaw(), Ground);
 		const FVector2D P = Route.GetPos();
-		if (Route.GetTime() < FirstRestSeconds - 0.1f)
-		{
-			bDockedFirst &= Route.IsDocked() && P.Equals(F.Origin, 0.001f);
-		}
+		const bool bMoved = FVector2D::Distance(P, Before) > 0.001f || FMath::Abs(FMath::FindDeltaAngleDegrees(YawBefore, Route.GetYaw())) > 0.01f;
+		Still = bMoved ? 0.f : Still + Dt;
+		LongestStill = FMath::Max(LongestStill, Still);
 		const float Away = FVector2D::Distance(P, F.Origin);
 		MaxAway = FMath::Max(MaxAway, Away);
 		bLeft |= Away > 30.f;
-		if (bLeft && Route.IsDocked())
+		if (bLeft && P.Equals(F.Origin, 0.01f))
 		{
 			bBack = true;
-			DockedAt = Route.GetTime();
+			bLeft = false; // and off again
+			BackAt = Route.GetTime();
+			++Rounds;
 		}
 		bInBand &= T.IsNearHut(P.X, P.Y) && T.IsWalkable(P.X, P.Y) && T.ShoreDistance(P.X, P.Y) > 8.f;
 		bOneFoot &= !(Gait.Foot(0).IsSwinging() && Gait.Foot(1).IsSwinging());
@@ -164,11 +168,10 @@ bool FChickenHutWalkTest::RunTest(const FString& Parameters)
 			Planted[I] = Foot.Planted;
 		}
 	}
-	AddInfo(FString::Printf(TEXT("Walked %.1f m away, back docked after %.0f s; legs short by at most %.2f m; feet slid %.3f m"), MaxAway, DockedAt, WorstReach, MaxSlide));
-	TestTrue(TEXT("Rests at the stair first"), bDockedFirst);
-	TestTrue(TEXT("Walks off along the meadow"), bLeft);
-	TestTrue(TEXT("Comes back and docks"), bBack);
-	TestTrue(TEXT("Docks exactly at its stair"), Route.GetPos().Equals(F.Origin, 0.01f) && FMath::Abs(FMath::FindDeltaAngleDegrees(Route.GetYaw(), F.YawDegrees())) < 0.1f);
+	AddInfo(FString::Printf(TEXT("Walked %.1f m away, back the 2nd time after %.0f s; legs short by at most %.2f m; feet slid %.3f m"), MaxAway, BackAt, WorstReach, MaxSlide));
+	TestTrue(TEXT("Never stands still"), LongestStill < 0.1f);
+	TestTrue(TEXT("Walks off along the meadow"), MaxAway > 30.f);
+	TestTrue(TEXT("Comes back and goes again"), bBack && Rounds == 2);
 	TestTrue(TEXT("Stays on its cleared band of meadow"), bInBand);
 	TestTrue(TEXT("One foot in the air at a time"), bOneFoot);
 	TestTrue(TEXT("Legs always reach the feet"), WorstReach < 0.05f);
@@ -232,9 +235,9 @@ bool FChickenHutReplayTest::RunTest(const FString& Parameters)
 	};
 	FHutGait Fresh, Used;
 	TArray<FVector> A, B;
-	Run(Fresh, FirstRestSeconds + 12.f, &A);
-	Run(Used, FirstRestSeconds + 3.3f, nullptr);
-	Run(Used, FirstRestSeconds + 12.f, &B);
+	Run(Fresh, 12.f, &A);
+	Run(Used, 3.3f, nullptr);
+	Run(Used, 12.f, &B);
 	bool bSame = A.Num() == B.Num();
 	for (int32 I = 0; bSame && I < A.Num(); ++I)
 	{
@@ -266,6 +269,7 @@ bool FChickenHutWalkableTest::RunTest(const FString& Parameters)
 	}
 	const FLakeTerrain::FFrame F = Lake->GetTerrain().HutFrame();
 	const FVector Base = Hut->GetActorLocation();
+	Hut->SetActorTickEnabled(false); // held at its start while its floor and walls are checked
 	auto At = [&](float X, float Y, float Z)
 	{
 		const FVector2D P = F.ToWorld(X, Y) * 100.f + FVector2D(Lake->GetActorLocation());
@@ -322,7 +326,7 @@ bool FChickenHutWalkableTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Back wall blocks"), bBlocked);
 	}
 	// Walking: the cabin walks off normally without any stair.
-	Hut->FastForwardTo(ChickenHutWalk::FirstRestSeconds + 30.f);
+	Hut->FastForwardTo(30.f);
 	AddInfo(FString::Printf(TEXT("After walking: hut %.1f m from where it stood"),
 		FVector::Dist2D(Hut->GetActorLocation(), Base) / 100.f));
 	TestTrue(TEXT("The hut walked off"), FVector::Dist2D(Hut->GetActorLocation(), Base) > 1000.f);

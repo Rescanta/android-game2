@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Offscreen video of the hut on chicken legs walking off its stair: renders frames under a private virtual display
+# Offscreen video of the hut on chicken legs walking: renders frames under a private virtual display
 # (no window), then ffmpeg -> Saved/Videos/hut_walk.mp4.
 #   tools/hut-video.sh [extra game args, e.g. -hutvideoframes=60]
 set -euo pipefail
