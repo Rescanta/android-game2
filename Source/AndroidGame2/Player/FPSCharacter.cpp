@@ -658,6 +658,7 @@ void AFPSCharacter::ResetToSpawn(const FTransform& Spawn)
 	bEatenByCroc = false;
 	bKilledByLandmine = false;
 	bThrownOffCastle = false;
+	bKilledByOwnBlast = false;
 	CrocWatch = CrocodileRules::FWatch();
 	LandmineWatch = LandmineRules::FWatch();
 	Move->StopMovementImmediately();
@@ -1774,9 +1775,50 @@ float AFPSCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEv
 	{
 		return 0.f;
 	}
-	Health = FMath::Max(0.f, Health - DamageAmount);
+	LoseHealth(DamageAmount, *GetNameSafe(DamageCauser));
+	return DamageAmount;
+}
+
+void AFPSCharacter::HurtByOwnBlast(const FVector& Center, float BlastRadius)
+{
+	if (IsDead() || !HasAuthority() || IsInvincible())
+	{
+		return;
+	}
+	// To the nearest part of the body.
+	const float R = GetCapsuleComponent()->GetScaledCapsuleRadius(), Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const FVector L = GetActorLocation();
+	const FVector Axis(L.X, L.Y, FMath::Clamp(Center.Z, L.Z - Half + R, L.Z + Half - R));
+	const float Amount = ExplosiveRules::SelfDamageAt(BlastRadius, FMath::Max(0.f, FVector::Dist(Axis, Center) - R));
+	if (Amount <= 0.f)
+	{
+		return;
+	}
+	// Something solid in between (a wall, a house, a big stone) is cover. From a little above the bomb, so that the bumpy
+	// ground it lies on is not.
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(OwnBlast), false, this);
+	const FCollisionObjectQueryParams Solid(ECC_WorldStatic);
+	const FVector From = Center + FVector(0, 0, 40.f);
+	bool bCover = true;
+	for (const float Up : { 0.8f, 0.f })
+	{
+		FHitResult Hit;
+		bCover &= GetWorld()->LineTraceSingleByObjectType(Hit, From, L + FVector(0, 0, Half * Up), Solid, Params);
+	}
+	if (bCover)
+	{
+		return;
+	}
+	AddDamageArrow(Center);
+	bKilledByOwnBlast = Amount >= Health;
+	LoseHealth(Amount, TEXT("their own explosive"));
+}
+
+void AFPSCharacter::LoseHealth(float Amount, const TCHAR* By)
+{
+	Health = FMath::Max(0.f, Health - Amount);
 	HurtFlash = 1.f;
-	UE_LOG(LogTemp, Log, TEXT("Player hit by %s for %.0f, health %.0f"), *GetNameSafe(DamageCauser), DamageAmount, Health);
+	UE_LOG(LogTemp, Log, TEXT("Player hit by %s for %.0f, health %.0f"), By, Amount, Health);
 	if (IsDead())
 	{
 		bWantsFire = false;
@@ -1788,7 +1830,6 @@ float AFPSCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEv
 			GM->OnPlayerDied();
 		}
 	}
-	return DamageAmount;
 }
 
 void AFPSCharacter::UpdateTorch()
@@ -2037,7 +2078,19 @@ void AFPSCharacter::FireWire(const FWeaponSpec& Spec)
 {
 	FHitResult Hit;
 	FVector End;
-	const bool bHit = TraceTool(WireRules::RangeWith(Arsenal.GetUpgrades(EWeapon::WireGun)), 12.f, Hit, End);
+	const float Range = WireRules::RangeWith(Arsenal.GetUpgrades(EWeapon::WireGun));
+	bool bHit = TraceTool(Range, 12.f, Hit, End);
+	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && !Cast<AEnemyBase>(Hit.GetActor()))
+	{
+		// Trees are solid only as a short trunk: their branches and leaves are looked up (up to what is solid behind).
+		const FVector Eye = Camera->GetComponentLocation();
+		FVector Hook;
+		if (Lake->TraceTrees(Eye, Camera->GetForwardVector(), WireRules::LeavesFromCm, bHit ? FVector::Dist(Eye, End) : Range, Hook))
+		{
+			End = Hook;
+			bHit = true;
+		}
+	}
 	WirePoint = End;
 	WireActor.Reset();
 	if (!bHit)

@@ -149,12 +149,8 @@ void ASpearProjectile::Launch(const FVector& Velocity, AActor* Thrower, bool bAr
 	Movement->Activate();
 }
 
-void ASpearProjectile::LaunchGiantArrow(const FVector& Velocity, AActor* Thrower)
+void ASpearProjectile::IgnoreFriends(const AActor* Thrower)
 {
-	bGiantArrow = true;
-	SetInstigator(Cast<APawn>(Thrower));
-	// It flies past the other enemies: only the player, the allies and the world stop it (and whoever is on the other
-	// side of a confused one's fight).
 	const AEnemyBase* By = Cast<AEnemyBase>(Thrower);
 	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
 	{
@@ -163,6 +159,14 @@ void ASpearProjectile::LaunchGiantArrow(const FVector& Velocity, AActor* Thrower
 			Collision->IgnoreActorWhenMoving(*It, true);
 		}
 	}
+}
+
+void ASpearProjectile::LaunchGiantArrow(const FVector& Velocity, AActor* Thrower)
+{
+	bGiantArrow = true;
+	SetInstigator(Cast<APawn>(Thrower));
+	// Only the player, the allies and the world stop it (and whoever is on the other side of a confused one's fight).
+	IgnoreFriends(Thrower);
 	Collision->OnComponentHit.AddDynamic(this, &ASpearProjectile::OnHit);
 	Collision->SetSphereRadius(15.f);
 	USceneComponent* Big = NewObject<USceneComponent>(this);

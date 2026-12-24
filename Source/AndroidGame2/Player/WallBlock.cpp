@@ -99,6 +99,26 @@ bool AWallBlock::Strike(const FVector& Where, bool bAtOnce)
 	return false;
 }
 
+int32 AWallBlock::BlastNear(UWorld* World, const FVector& Where, float ReachCm)
+{
+	int32 N = 0;
+	for (TActorIterator<AWallBlock> It(World); It; ++It)
+	{
+		if (It->bCrumbling || It->Delay > 0.f)
+		{
+			continue;
+		}
+		const FVector Local = It->GetActorRotation().UnrotateVector(Where - It->GetActorLocation());
+		const FVector Half = It->GetActorScale3D() * 50.f;
+		if (FBox(-Half, Half).ComputeSquaredDistanceToPoint(Local) <= FMath::Square(ReachCm))
+		{
+			It->Crumble();
+			++N;
+		}
+	}
+	return N;
+}
+
 void AWallBlock::Crumble()
 {
 	bCrumbling = true;

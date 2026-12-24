@@ -65,6 +65,9 @@ namespace WireRules
 	constexpr float SpeedCmS = 2400.f;
 	/** Hangs this far from the hook once there. */
 	constexpr float HangCm = 130.f;
+	/** Branches and leaves nearer than this are shot past: hanging in a tree, the next shot must not catch on the twigs
+	 *  right in front of the eyes. */
+	constexpr float LeavesFromCm = 400.f;
 	/** Shop upgrade (in the Damage slot, like the wall gun's WALL LENGTH). */
 	inline float RangeWith(const FWeaponUpgrades& Upgrades) { return RangeCm * Upgrades.Factor(EUpgrade::Damage); }
 	/** Velocity towards the hook: straight at it, slowing to a stop HangCm short of it. */

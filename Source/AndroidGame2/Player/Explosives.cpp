@@ -11,6 +11,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Player/FPSCharacter.h"
 #include "Player/ShotEffects.h"
+#include "Player/WallBlock.h"
 #include "Player/WeaponModels.h"
 #include "World/LakeWorld.h"
 
@@ -42,6 +43,12 @@ float ExplosiveRules::DamageAt(float Damage, float Radius, float Distance)
 	}
 	const float T = FMath::Clamp((Distance / FMath::Max(Radius, 1.f) - 0.5f) / 0.5f, 0.f, 1.f);
 	return Damage * FMath::Lerp(1.f, 0.4f, T);
+}
+
+float ExplosiveRules::SelfDamageAt(float BlastRadius, float Distance)
+{
+	const float Reach = BlastRadius * SelfRadiusFactor;
+	return Distance >= Reach ? 0.f : FMath::Lerp(SelfDamageMax, SelfDamageMin, FMath::Max(0.f, Distance) / Reach);
 }
 
 AExplosive::AExplosive()
@@ -136,7 +143,6 @@ void AExplosive::Blast(UWorld* World, const FVector& Center, float BlastRadius, 
 	}
 	// Every creature whose body (any part with collision: capsule, hitboxes, snake segments) is within the radius.
 	// No line-of-sight test: a charge lying on the bumpy ground "saw" almost nothing and did no damage at all.
-	// Your own explosives never hurt you (the player is not an enemy).
 	bool bHurt = false;
 	for (TActorIterator<AEnemyBase> It(World); It; ++It)
 	{
@@ -162,6 +168,10 @@ void AExplosive::Blast(UWorld* World, const FVector& Center, float BlastRadius, 
 		{
 			bHurt |= UGameplayStatics::ApplyDamage(Enemy, Amount, Instigator, Causer, UDamageType::StaticClass()) > 0.f;
 		}
+	}
+	if (AFPSCharacter* Own = Cast<AFPSCharacter>(Causer))
+	{
+		Own->HurtByOwnBlast(Center, BlastRadius);
 	}
 	if (bHurt)
 	{
@@ -192,6 +202,10 @@ void AExplosive::Explode()
 	AActor* By = Thrower.Get();
 	APawn* Pawn = Cast<APawn>(By);
 	Blast(GetWorld(), GetActorLocation(), Radius, Damage, By ? By : this, Pawn ? Pawn->GetController() : nullptr);
+	if (Kind == EWeapon::Rocket)
+	{
+		AWallBlock::BlastNear(GetWorld(), GetActorLocation(), ExplosiveRules::RocketWallReachCm); // (after the blast: it was cover)
+	}
 	Destroy();
 }
 

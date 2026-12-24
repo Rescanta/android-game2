@@ -16,6 +16,12 @@
 #include "Player/FPSCharacter.h"
 #include "Player/SpecialItems.h"
 #include "World/LakeTerrain.h"
+#include "Engine/StaticMesh.h"
+#include "Player/Explosives.h"
+#include "Player/WallBlock.h"
+#include "StaticMeshResources.h"
+#include "World/LakeWorld.h"
+#include "World/TreeShapes.h"
 
 namespace SpecialItemTestsLocal
 {
@@ -366,6 +372,179 @@ bool FSpecialInWorldTest::RunTest(const FString& Parameters)
 	TestTrue(FString::Printf(TEXT("The other one gets hurt (%.0f of %.0f)"), Foe->GetHealth(), FoeFull), Foe->GetHealth() < FoeFull);
 	AddInfo(FString::Printf(TEXT("The confused one was at %.0f"), FriendLow));
 	TestTrue(TEXT("It still counts as an enemy"), Friend->IsA<AEnemyBase>() && Friend->IsConfused());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTreeShapesTest, "AndroidGame2.Lake.TreeShapes", SpecialItemTestsLocal::Flags)
+bool FTreeShapesTest::RunTest(const FString& Parameters)
+{
+	// The baked shapes (tools/art/tree_shapes.py) are the real models: every corner of a mesh lies in one of its cells.
+	for (const TCHAR* Kind : { TEXT("Pine"), TEXT("Tree"), TEXT("TwistedTree") })
+	{
+		for (int32 i = 1; i <= 5; ++i)
+		{
+			const FString Name = FString::Printf(TEXT("SM_QT_%s_%d"), Kind, i);
+			const UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Lake/Meshes/%s.%s"), *Name, *Name));
+			const FTreeShape* Shape = FTreeShape::Find(Name);
+			if (!TestNotNull(*(Name + TEXT(" mesh")), Mesh) || !TestNotNull(*(Name + TEXT(" shape")), Shape))
+			{
+				continue;
+			}
+			TSet<FIntVector> Cells;
+			for (int32 c = 0; c < Shape->Num; ++c)
+			{
+				Cells.Add(FIntVector(Shape->Cells[c * 3], Shape->Cells[c * 3 + 1], Shape->Cells[c * 3 + 2]));
+			}
+			const FPositionVertexBuffer& V = Mesh->GetRenderData()->LODResources[0].VertexBuffers.PositionVertexBuffer;
+			int32 In = 0;
+			for (uint32 v = 0; v < V.GetNumVertices(); ++v)
+			{
+				const FVector P = FVector(V.VertexPosition(v)) / Shape->CellCm;
+				In += Cells.Contains(FIntVector(FMath::FloorToInt(P.X), FMath::FloorToInt(P.Y), FMath::FloorToInt(P.Z)));
+			}
+			TestTrue(FString::Printf(TEXT("%s: %d of %d corners in its shape"), *Name, In, V.GetNumVertices()), In > 0.97f * V.GetNumVertices());
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWireOnTreesTest, "AndroidGame2.Special.WireOnTrees", SpecialItemTestsLocal::Flags)
+bool FWireOnTreesTest::RunTest(const FString& Parameters)
+{
+	using namespace SpecialItemTestsLocal;
+	FSpecialTestWorld Test;
+	ALakeWorld* Lake = Test.World->SpawnActor<ALakeWorld>();
+	AFPSCharacter* Player = Test.Player(FVector(0, 0, 5000.f));
+	if (!TestNotNull(TEXT("lake"), Lake) || !TestNotNull(TEXT("player"), Player))
+	{
+		return false;
+	}
+	Player->GetCharacterMovement()->GravityScale = 0.f;
+	Player->GetCharacterMovement()->bRunPhysicsWithNoController = true; // (the engine moves nobody without one)
+	UCameraComponent* Eye = Player->FindComponentByClass<UCameraComponent>();
+	// Every tree, from 15 m away on 4 sides, aimed at its trunk low down and at the middle of its crown: always caught.
+	int32 Shots = 0, Caught = 0, AtTree = 0;
+	const TArray<ALakeWorld::FFellableTree>& Trees = Lake->GetFellableTrees();
+	for (const ALakeWorld::FFellableTree& T : Trees)
+	{
+		const FTreeShape* Shape = FTreeShape::Find(T.Mesh->GetName());
+		if (!TestNotNull(TEXT("shape"), Shape))
+		{
+			return false;
+		}
+		// The crown: the middle of all its cells in the upper half.
+		FVector Sum = FVector::ZeroVector;
+		for (int32 c = 0; c < Shape->Num; ++c)
+		{
+			Sum += (FVector(Shape->Cells[c * 3], Shape->Cells[c * 3 + 1], Shape->Cells[c * 3 + 2]) + 0.5) * Shape->CellCm;
+		}
+		const FVector Foot = T.MeshT.GetLocation(), Crown = T.MeshT.TransformPosition(Sum / Shape->Num);
+		for (int32 Side = 0; Side < 4; ++Side)
+		{
+			for (const FVector& Aim : { Foot + FVector(0, 0, 200.f), Crown })
+			{
+				Player->ReleaseWire();
+				Player->SetActorLocation(FVector(FVector2D(Aim), Foot.Z + 250.f) + FRotator(0.f, Side * 90.f, 0.f).Vector() * 1500.f);
+				Eye->SetWorldRotation((Aim - Eye->GetComponentLocation()).Rotation());
+				Player->FireForShots(EWeapon::WireGun);
+				++Shots;
+				Caught += Player->IsWired();
+				FVector Hook;
+				AtTree += Lake->TraceTrees(Eye->GetComponentLocation(), Eye->GetForwardVector(), WireRules::LeavesFromCm, 3000.f, Hook);
+			}
+		}
+	}
+	TestTrue(TEXT("Shots were fired"), Shots > 200);
+	TestEqual(TEXT("The wire always catches"), Caught, Shots);
+	TestTrue(FString::Printf(TEXT("%d of %d meet a tree"), AtTree, Shots), AtTree > 0.97f * Shots);
+
+	// Past a tree, over its top: nothing there. A felled one is gone too.
+	const ALakeWorld::FFellableTree First = Trees[0];
+	const FVector Foot = First.MeshT.GetLocation();
+	FVector Hook;
+	const FVector Low = Foot + FVector(300.f, 0, 200.f);
+	TestTrue(TEXT("Standing: caught"), Lake->TraceTrees(Low, FVector(-1, 0, 0), 0.f, 400.f, Hook));
+	TestFalse(TEXT("Twigs right in front: shot past"), Lake->TraceTrees(Low, FVector(-1, 0, 0), WireRules::LeavesFromCm, 400.f, Hook));
+	TestFalse(TEXT("Over the top: not"), Lake->TraceTrees(Foot + FVector(300.f, 0, 4000.f), FVector(-1, 0, 0), 0.f, 400.f, Hook));
+	Lake->FellTree(0, FVector(1, 0, 0));
+	TestFalse(TEXT("Felled: not"), Lake->TraceTrees(Low, FVector(-1, 0, 0), 0.f, 400.f, Hook));
+
+	// It pulls the player up into the crown.
+	const ALakeWorld::FFellableTree& Up = Trees[1];
+	const FVector Top = Up.MeshT.GetLocation() + FVector(0, 0, 450.f);
+	Player->ReleaseWire();
+	Player->SetActorLocation(Up.MeshT.GetLocation() + FVector(1200.f, 0, 300.f));
+	Eye->SetWorldRotation((Top - Eye->GetComponentLocation()).Rotation());
+	Player->FireForShots(EWeapon::WireGun);
+	Lake->TraceTrees(Eye->GetComponentLocation(), Eye->GetForwardVector(), WireRules::LeavesFromCm, 3000.f, Hook);
+	const float Before = FVector::Dist(Player->GetActorLocation(), Hook);
+	for (int32 i = 0; i < 45; ++i)
+	{
+		Test.World->Tick(LEVELTICK_All, 1.f / 30.f);
+		++GFrameCounter;
+	}
+	const float After = FVector::Dist(Player->GetActorLocation(), Hook);
+	TestTrue(FString::Printf(TEXT("Pulled to the hook (%.0f -> %.0f cm)"), Before, After), Before > 300.f && After < WireRules::HangCm + 20.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOwnBlastTest, "AndroidGame2.Weapons.OwnBlast", SpecialItemTestsLocal::Flags)
+bool FOwnBlastTest::RunTest(const FString& Parameters)
+{
+	using namespace SpecialItemTestsLocal;
+	FSpecialTestWorld Test;
+	AFPSCharacter* Player = Test.Player(FVector(0, 0, 1000.f));
+	if (!TestNotNull(TEXT("Player"), Player))
+	{
+		return false;
+	}
+	const FWeaponSpec& Rocket = FWeaponSpec::Get(EWeapon::Rocket);
+	auto Hurt = [&](const FVector& Off, AActor* By)
+	{
+		Player->Heal(1000.f);
+		const float Full = Player->GetHealth();
+		AExplosive::Blast(Test.World, Player->GetActorLocation() + Off, Rocket.BlastRadiusCm, Rocket.BlastDamage, By, nullptr);
+		return Full - Player->GetHealth();
+	};
+	const float Close = Hurt(FVector(60.f, 0, -60.f), Player), Near = Hurt(FVector(200.f, 0, 0), Player);
+	TestTrue(FString::Printf(TEXT("At the feet: a lot (%.0f), not dead from full health"), Close), Close > 150.f && Close < 240.f);
+	TestTrue(FString::Printf(TEXT("2 m away: less (%.0f)"), Near), Near > 20.f && Near < Close);
+	TestEqual(TEXT("5 m away: nothing"), Hurt(FVector(500.f, 0, 0), Player), 0.f);
+	TestEqual(TEXT("Somebody else's: nothing"), Hurt(FVector(60.f, 0, 0), nullptr), 0.f);
+	for (const EWeapon W : { EWeapon::Rocket, EWeapon::Grenade, EWeapon::LongGrenade, EWeapon::Dynamite, EWeapon::C4 })
+	{
+		const float R = FWeaponSpec::Get(W).BlastRadiusCm;
+		TestTrue(FString::Printf(TEXT("%s hurts up close, not at its full reach"), FWeaponSpec::Get(W).Name),
+			ExplosiveRules::SelfDamageAt(R, 50.f) > 100.f && ExplosiveRules::SelfDamageAt(R, R * 0.7f) == 0.f);
+	}
+
+	// A wall in between is cover; one rocket into it brings it down, a grenade doesn't.
+	auto RaiseWall = [&]()
+	{
+		AWallBlock* Wall = AWallBlock::Raise(Test.World, FVector(1000.f, 0, 900.f), 90.f, 0.01f);
+		for (int32 i = 0; i < 30; ++i)
+		{
+			Wall->Tick(1.f / 30.f);
+		}
+		return Wall;
+	};
+	AWallBlock* Wall = RaiseWall();
+	Player->SetActorLocation(FVector(900.f, 0, 1000.f));
+	TestEqual(TEXT("Behind the wall: safe"), Hurt(FVector(160.f, 0, 0), Player), 0.f);
+	Player->SetActorLocation(FVector(0, 0, 1000.f));
+	auto Shoot = [&](EWeapon W)
+	{
+		AExplosive* E = AExplosive::Launch(Test.World, W, FVector(300.f, 0, 1000.f), FVector(3000.f, 0, 0), 100.f, Player);
+		for (int32 i = 0; i < 120 && IsValid(E); ++i)
+		{
+			E->Tick(1.f / 30.f);
+		}
+		return !IsValid(E);
+	};
+	TestTrue(TEXT("Grenade went off"), Shoot(EWeapon::Grenade));
+	TestFalse(TEXT("The wall stands after a grenade"), Wall->IsCrumbling());
+	TestTrue(TEXT("Rocket went off"), Shoot(EWeapon::Rocket));
+	TestTrue(TEXT("One rocket: the wall comes down"), Wall->IsCrumbling());
 	return true;
 }
 

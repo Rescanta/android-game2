@@ -173,6 +173,10 @@ public:
 	/** CASTLE DEFENCE: a big-winged flyer threw the player off the castle (dead; invincible: back to the spawn). */
 	void ThrownOffCastle(AActor* Flyer);
 	bool WasThrownOffCastle() const { return bThrownOffCastle; }
+	/** A rocket / grenade / dynamite / C4 of the player's own went off here: hurts when too close (SelfDamageAt), not
+	 *  through solid cover. */
+	void HurtByOwnBlast(const FVector& Center, float BlastRadius);
+	bool WasKilledByOwnBlast() const { return bKilledByOwnBlast; }
 
 	static constexpr float BaseMaxHealth = 240.f;
 
@@ -342,6 +346,8 @@ private:
 	bool bKilledByLandmine = false;
 	bool bShotByAlly = false;
 	bool bThrownOffCastle = false;
+	bool bKilledByOwnBlast = false;
+	void LoseHealth(float Amount, const TCHAR* By);
 	/** Degrees of the 180 turn still to go. */
 	float TurnLeft = 0.f;
 	float Recoil = 0.f;

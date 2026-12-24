@@ -128,6 +128,10 @@ bool FBowGiantBrainTest::RunTest(const FString& Parameters)
 
 	// The boss brute's leap blow: under him or under the axe, not behind or far aside.
 	namespace R = CastleSurvivalRules::BossBrute;
+	TestTrue(TEXT("he leaps at them, not over them"), R::LeapDistance(250.f) < 130.f && R::LeapDistance(1000.f) == R::JumpDistanceCm
+		&& R::LeapHits(FVector2D(250.f - R::LeapDistance(250.f), 0.f), FVector2D(1.f, 0.f)));
+	TestTrue(TEXT("the chop: under it, not behind or beside him or out of reach"), R::ChopHits(FVector2D(300.f, 0.f), FVector2D(1.f, 0.f)) && R::ChopHits(FVector2D(0.f, 138.f), FVector2D(1.f, 0.f))
+		&& !R::ChopHits(FVector2D(-140.f, 0.f), FVector2D(1.f, 0.f)) && !R::ChopHits(FVector2D(250.f, 200.f), FVector2D(1.f, 0.f)) && !R::ChopHits(FVector2D(450.f, 0.f), FVector2D(1.f, 0.f)));
 	TestTrue(TEXT("axe lands ahead"), R::LeapHits(FVector2D(400.f, 0.f), FVector2D(1.f, 0.f)));
 	TestFalse(TEXT("far aside is safe"), R::LeapHits(FVector2D(0.f, 420.f), FVector2D(1.f, 0.f)));
 	TestTrue(TEXT("leap progress runs 0 to 1"), R::LeapProgress(0.f, 767.f, 0.f) == 0.f && FMath::IsNearlyEqual(R::LeapProgress(0.78f, 0.f, 300.f), 0.5f, 0.02f)
@@ -393,6 +397,110 @@ bool FBowGiantLakeTest::RunTest(const FString& Parameters)
 		Boss->Destroy();
 		Prey->Destroy();
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBossBruteAxeTest, "AndroidGame2.Enemy.BossBruteAxe", BowGiantTestsLocal::Flags)
+bool FBossBruteAxeTest::RunTest(const FString& Parameters)
+{
+	namespace B = CastleSurvivalRules::BossBrute;
+	BowGiantTestsLocal::FBowTestWorld Test;
+	ALakeWorld* Lake = Test.World->SpawnActor<ALakeWorld>();
+	if (!TestNotNull(TEXT("lake world"), Lake))
+	{
+		return false;
+	}
+	const FVector2D Origin(Lake->GetActorLocation());
+	const FVector2D P = Lake->GetTerrain().PlayerSpawnXY();
+	const FVector2D In = Lake->GetTerrain().InlandNormal(P.X, P.Y), Along(-In.Y, In.X);
+	auto Ground = [&](const FVector2D& XYm) { const FVector2D XY = Origin + XYm * 100.f; return FVector(XY, Lake->GetGroundZ(XY)); };
+	auto Boss = [&](const FVector& Feet, const FVector2D& Facing)
+	{
+		const FTransform At(FVector(Facing, 0.f).Rotation(), Feet + FVector(0, 0, 90.f * B::Scale + 5.f));
+		AEnemyCreature* C = Test.World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		C->MakeCastleBossBrute();
+		C->FinishSpawning(At);
+		return C;
+	};
+	auto Ally = [&](const FVector2D& XYm, float Health)
+	{
+		AAllyGunner* G = Test.World->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), Ground(XYm) + FVector(0, 0, 95.f), FRotator::ZeroRotator);
+		G->SetCastleAlly(true, Health);
+		G->SetActorTickEnabled(false); // stands there
+		return G;
+	};
+
+	// Too close for the axe (touching him, behind him, against a wall, under his feet): one blow, and it kills all the same.
+	enum class ECase { Front, Behind, Wall, OnHead, Reach };
+	for (const ECase Case : { ECase::Front, ECase::Behind, ECase::Wall, ECase::OnHead, ECase::Reach })
+	{
+		const TCHAR* Name = Case == ECase::Front ? TEXT("touching him") : Case == ECase::Behind ? TEXT("at his back") : Case == ECase::Wall ? TEXT("against a wall")
+			: Case == ECase::OnHead ? TEXT("he stands on their head") : TEXT("where the axe lands");
+		AWallBlock* Wall = nullptr;
+		if (Case == ECase::Wall)
+		{
+			Wall = AWallBlock::Raise(Test.World, Ground(P + Along * 2.2f), FVector(In, 0.f).Rotation().Yaw, 0.f, 1400.f);
+			for (int32 i = 0; i < 90; ++i)
+			{
+				Test.Step();
+			}
+		}
+		AAllyGunner* G = Ally(P + Along * (Case == ECase::OnHead ? 0.f : Case == ECase::Reach ? 2.6f : 1.42f), 1020.f);
+		AEnemyCreature* C = Boss(Ground(P) + FVector(0, 0, Case == ECase::OnHead ? 195.f : 0.f), Case == ECase::Behind ? -Along : Along);
+		float DeadAt = -1.f, HitFrom = 0.f;
+		int32 Blows = 0;
+		FString Path;
+		for (int32 i = 0; i < 60 * 5 && DeadAt < 0.f; ++i)
+		{
+			const float Before = G->GetHealth();
+			Test.Step();
+			Blows += G->GetHealth() < Before ? 1 : 0;
+			const FVector D = G->GetActorLocation() - C->GetActorLocation();
+			if (i % 15 == 0)
+			{
+				Path += FString::Printf(TEXT("(%.1f, %.1f up) "), D.Size2D() / 100.f, -D.Z / 100.f);
+			}
+			if (G->IsDead())
+			{
+				DeadAt = i / 60.f;
+				HitFrom = D.Size2D();
+			}
+		}
+		TestTrue(FString::Printf(TEXT("%s: dead at %.2f s, %d blow(s), struck %.0f cm from him: %s"), Name, DeadAt, Blows, HitFrom, *Path),
+			DeadAt > 0.f && DeadAt < (Case == ECase::OnHead ? 4.f : 2.5f) && Blows == 1);
+		if (Case == ECase::Front || Case == ECase::Behind)
+		{
+			TestTrue(FString::Printf(TEXT("%s: pushed out to where the axe lands (%.0f cm)"), Name, HitFrom), FMath::Abs(HitFrom - B::AxeReachCm) < 50.f);
+		}
+		C->Destroy();
+		G->Destroy();
+		if (Wall)
+		{
+			Wall->Destroy();
+		}
+	}
+
+	// Shot at all the time he comes on exactly as fast as when he is left alone.
+	float Walked[2] = { 0.f, 0.f };
+	for (int32 Shot = 0; Shot < 2; ++Shot)
+	{
+		AAllyGunner* G = Ally(P + Along * 34.f, 1.e6f);
+		AEnemyCreature* C = Boss(Ground(P), Along);
+		TestEqual(TEXT("his health"), C->GetHealth(), 150000.f);
+		const FVector From = C->GetActorLocation();
+		for (int32 i = 0; i < 120; ++i)
+		{
+			if (Shot)
+			{
+				UGameplayStatics::ApplyDamage(C, 50.f, nullptr, nullptr, UDamageType::StaticClass());
+			}
+			Test.Step();
+		}
+		Walked[Shot] = FVector::Dist2D(C->GetActorLocation(), From);
+		C->Destroy();
+		G->Destroy();
+	}
+	TestTrue(FString::Printf(TEXT("doesn't slow down under fire: %.0f cm, %.0f cm when shot"), Walked[0], Walked[1]), Walked[0] > 800.f && Walked[1] > Walked[0] * 0.97f);
 	return true;
 }
 

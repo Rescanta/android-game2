@@ -5,6 +5,7 @@
 #include "Enemy/BowGiant.h"
 #include "Enemy/CreatureBrain.h"
 #include "Enemy/EnemyBrains.h"
+#include "Enemy/FireBreath.h"
 #include "Game/CastleSurvivalRules.h"
 #include "Game/LevelPlan.h"
 #include "EnemyCreature.generated.h"
@@ -459,6 +460,12 @@ public:
 	 */
 	void MakeCastleFlyer(bool bInBigWings, int32 Wave, float InApproachOffsetY = 0.f, bool bSwift = false);
 	bool IsSwiftFlyer() const { return bSwiftFlyer; }
+	/** CASTLE DEFENCE days 7 and 8: the first creature of the game (built in code, with the face from the user's picture;
+	 *  never the 3D model), winged, breathing fire. Call before FinishSpawning, after SetKind(EEnemyKind::Flyer). */
+	void MakeFireFlyer(int32 Wave);
+	bool IsFireFlyer() const { return bFireFlyer; }
+	void HoldFireForShots(const FVector& Aim);
+	const FFireBreath& GetFireBreath() const { return FireBreath; }
 	/** CASTLE DEFENCE: the day-4 giant waits outside the Great Hall's back gate, roaring and clubbing it (FaceDir: at
 	 *  the gate); ReleaseFromGate (the gate gave way) roars louder and lets his brain go for the player. */
 	void HoldAtGate(const FVector& FaceDir, const FVector& Spot);
@@ -467,9 +474,10 @@ public:
 	bool IsHeldAtGate() const { return bAtGate && FVector::Dist2D(GetActorLocation(), GateSpot) < 200.f; }
 	/** A terrifying close roar that shakes the player's view a little (bLoud: as he breaks / comes in). */
 	void RoarAtGate(bool bLoud);
-	/** Castle Defence Day 9 Boss: 2x-sized Super-Brute with 10x health, 60m sprint / 12s recovery, 3m x 5m pounce, 1-hit kill. */
+	/** Castle Defence Day 9 Boss: 2x-sized Super-Brute with 100x health, 60m sprint / 12s recovery, 3m x 5m pounce, 1-hit kill. */
 	void MakeCastleBossBrute();
 	bool IsCastleBossBrute() const { return bCastleBossBrute; }
+	virtual bool CanBePushed() const override { return !bCastleBossBrute; }
 	/** Lake day 12: the 6 m "Giant with bow" (BowGiantRules): blue trousers, brown boots, 5 drumsticks, no club. */
 	void MakeBowGiant();
 	bool IsBowGiant() const { return bBowGiant; }
@@ -485,18 +493,20 @@ public:
 	void EnterFromWoods(const FVector2D& EntryXY);
 	bool IsEntering() const { return bEntering; }
 	/** Not while he is still in the woods: the player would end up outside the invisible wall. */
-	virtual bool CanBeSwapped() const override { return !bEntering && !bStationedInHut; }
+	virtual bool CanBeSwapped() const override { return !bEntering; }
 	/**
-	 * Lake days 2-11 (HutArcherRules): an archer in the hut on chicken legs. He stands on LocalXY (hut frame, metres) and is
-	 * carried along by the hut wherever it walks; on the porch he shoots, in the room he waits (unless the player comes in).
+	 * Lake days 2-12: this archer lives in the hut on chicken legs (HutArcherRules). It rides along with the hut, walks to its
+	 * slot (0-1 the porch, 2-3 waiting inside) and shoots from the porch only (or at somebody who came in). Called once
+	 * it is spawned; SetHutSlot sends it to another slot.
 	 */
-	void StationInHut(class AChickenHut* Hut, const FVector2D& LocalXY);
-	/** Walk these points of the hut's floor one after another and stay at the last. */
-	void WalkInHut(const TArray<FVector2D>& Way) { HutWay = Way; }
-	bool IsStationedInHut() const { return bStationedInHut; }
-	bool IsWalkingInHut() const { return HutWay.Num() > 0; }
+	void StationInHut(class AChickenHut* Hut, int32 Slot, const FVector2D& AtMetres);
+	void SetHutSlot(int32 Slot) { HutSlot = Slot; }
+	int32 GetHutSlot() const { return HutSlot; }
+	bool IsStationedInHut() const { return HutHome.IsValid(); }
+	/** Standing at its place on the porch (not on the way there). */
+	bool IsAtHutPost() const;
 	/** The jump to the player's place isn't a run: it must not tire the boss. */
-	virtual void OnTeleported() override { BossPrevLoc = FVector::ZeroVector; }
+	virtual void OnTeleported() override;
 	/** Boss brute bent low (and his capsule with him) on his way through the castle's gate and the Great Hall. */
 	bool IsStooping() const { return bStooping; }
 	/** Capsule of the boss brute while he stoops: as big as the 4.2 m gate giant's, which fits the gate and the hall. */
@@ -584,7 +594,7 @@ protected:
 	virtual void OnHurt(float Amount) override;
 	virtual bool IsHeadHit(const FHitResult& Hit) const override;
 	/** The bow giant is after the player, not the allies, as long as the player lives. */
-	virtual bool PrefersPlayer() const override { return bBowGiant; }
+	virtual bool PrefersPlayer() const override { return bBowGiant || HutHome.IsValid(); }
 	virtual bool FallsWhenKilled() const override { return Kind == EEnemyKind::Flyer; }
 
 private:
@@ -628,6 +638,13 @@ private:
 	void TickFleeing(float DeltaSeconds);
 	void TickBowGiant(float DeltaSeconds, const FEnemySense& In);
 	void ShootGiantArrow();
+	/** Boss brute's blow: kills the player and every ally for whom Hits(offset from him, his forward) says so (another enemy,
+	 *  when one of the two is confused, is only hurt). */
+	void StrikeWithAxe(bool (*Hits)(const FVector2D& Offset, const FVector2D& Forward));
+	/** Boss brute: pushes whoever is too close for the axe out to where it lands, within Seconds. */
+	void ShoveUnderAxe(float Seconds);
+	/** Everyone his axe is meant for: the target, the player, the allies (alive, at his height). */
+	TArray<APawn*> AxeVictims() const;
 	/** Boss brute landing from his leap: dust, a shake, whoever is under him or the axe. */
 	void LandLeap();
 	/** Boss brute in the castle: small enough for the gate and the hall while he is in them. */
@@ -650,8 +667,17 @@ private:
 	/** Is something in the way that he should strike now? (checked a few times a second while he walks) */
 	bool WantsToStrikeObstacle(float DeltaSeconds, bool bFree);
 	void TickArcher(float DeltaSeconds, const FEnemySense& In);
+	void TickHutArcher(float DeltaSeconds, const FEnemySense& In);
 	void TickGiant(float DeltaSeconds, const FEnemySense& In);
 	void TickFlyer(float DeltaSeconds, const FEnemySense& In);
+	/** Fire flyer: true while it hangs in the air breathing in or blowing fire. */
+	bool TickFireBreath(float DeltaSeconds, const FEnemySense& In);
+	/** The flames themselves (also after its death, until the last one is out). */
+	void UpdateFlames(float DeltaSeconds);
+	FVector FireMouth() const;
+	bool bFireFlyer = false;
+	FFireBreath FireBreath;
+	UPROPERTY(Transient) TObjectPtr<UFlameJetComponent> Flames;
 	/** Giant: the stone throw (FGiantStoneThrow) while it runs; false = not busy, fight as usual. */
 	bool TickGiantStone(float DeltaSeconds, const FEnemySense& In);
 	void TickGiantAtGate(float DeltaSeconds);
@@ -739,14 +765,8 @@ private:
 	bool bCastleBossBrute = false;
 	bool bBowGiant = false;
 	FBowGiantBrain BowBrain;
-	/** Moves with the hut, along HutWay; also as a body on its floor. */
-	void TickStation(float DeltaSeconds);
-	/** In his place and allowed to shoot. */
-	bool FightsFromHut() const;
-	bool bStationedInHut = false;
-	TWeakObjectPtr<class AChickenHut> StationHut;
-	FVector2D HutSpot = FVector2D::ZeroVector;
-	TArray<FVector2D> HutWay;
+	TWeakObjectPtr<class AChickenHut> HutHome;
+	int32 HutSlot = INDEX_NONE;
 	bool bEntering = false;
 	FVector2D EntryPoint = FVector2D::ZeroVector;
 	float EnterTime = 0.f;
@@ -757,6 +777,7 @@ private:
 	float StoopAmount = 0.f;
 	CastleSurvivalRules::BossBrute::FStamina BossStamina;
 	bool bBossPouncing = false;
+	bool bBossShoved = false; // this chop has pushed out whoever was too close
 	float BossJumpCooldown = 0.f;
 	float BossAirTime = 0.f;
 	float BossAir = 0.f;       // 0..1 through the leap

@@ -74,6 +74,8 @@ public:
 	/** Engine basic shape (Sphere, Cylinder, Cube, Cone) and /Game/Lake/Materials material by name. */
 	static UStaticMesh* Shape(const TCHAR* Name);
 	static UMaterialInterface* LakeMaterial(const TCHAR* Name);
+	/** Can the gunner's kick throw it back? */
+	virtual bool CanBePushed() const { return true; }
 
 protected:
 	virtual void BeginPlay() override;
