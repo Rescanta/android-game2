@@ -1130,7 +1130,7 @@ void AFPSHUD::DrawMenu()
 		Text(TEXT("GUNS & MONSTERS"), FVector2D(W * 0.5f, H * 0.085f), 3.6f, FLinearColor(0.92f, 0.12f, 0.10f, 1.f));
 	}
 	{
-		// The Lake is the main game: CONTINUE (its newest save) | NEW GAME; the other modes are in EXTRAS.
+		// The Lake is the main game: NEW GAME | CONTINUE (its newest save); the other modes are in EXTRAS.
 		const float Top = H * 0.27f;
 		const float RowH = 96.f;
 		const float Step = (RowH + 14.f) * UIScale;
@@ -1141,10 +1141,10 @@ void AFPSHUD::DrawMenu()
 		const bool bCanContinue = !Last.IsEmpty();
 		const FBox2D Left(FVector2D(X0, Top), FVector2D(X0 + HalfW, Top + RowH * UIScale));
 		const FBox2D Right(FVector2D(X0 + HalfW + Gap, Top), FVector2D(X0 + 620.f * UIScale, Top + RowH * UIScale));
-		AddButton(Left, TEXT("CONTINUE"), EMenuButton::ContinueLake, 0, bCanContinue, bCanContinue);
-		AddButton(Right, TEXT("NEW GAME"), EMenuButton::NewGame, 0, !bCanContinue);
-		Text(bCanContinue ? Last : FString(TEXT("no saved game yet")), FVector2D(Left.GetCenter().X, Top + RowH * UIScale * 0.84f), 0.68f, White);
-		NewGameRect = bCanContinue ? Left : Right;
+		AddButton(Left, TEXT("NEW GAME"), EMenuButton::NewGame, 0, !bCanContinue);
+		AddButton(Right, TEXT("CONTINUE"), EMenuButton::ContinueLake, 0, bCanContinue, bCanContinue);
+		Text(bCanContinue ? Last : FString(TEXT("no saved game yet")), FVector2D(Right.GetCenter().X, Top + RowH * UIScale * 0.84f), 0.68f, White);
+		NewGameRect = bCanContinue ? Right : Left;
 		// EXTRAS need 4 Lake days beaten (UnlockRules) and are paid content in the store version (DayLock): not paid = tapping
 		// it shows the lock screen (wait or pay); only days missing = greyed out.
 		const bool bExtrasOpen = GM && GM->AreExtrasUnlocked();
