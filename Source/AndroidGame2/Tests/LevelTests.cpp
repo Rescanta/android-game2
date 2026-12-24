@@ -3,7 +3,11 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Ally/GunnerRules.h"
 #include "Ally/FighterRules.h"
+#include "Game/CastleSurvivalRules.h"
+#include "Game/GameSettings.h"
 #include "Game/LevelPlan.h"
+#include "Game/Survival2Rules.h"
+#include "Game/SurvivalRules.h"
 #include "Game/Shop.h"
 #include "Player/AllyRules.h"
 #include "Player/TouchControls.h"
@@ -246,6 +250,65 @@ bool FTurnButtonTest::RunTest(const FString& Parameters)
 	T.TouchEnd(0);
 	TestTrue(TEXT("tapping 180 turns once"), T.ConsumeTurn());
 	TestFalse(TEXT("...only once"), T.ConsumeTurn());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyCountTest, "AndroidGame2.Levels.EnemyCount",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FEnemyCountTest::RunTest(const FString& Parameters)
+{
+	// The slider.
+	FGameSettings S;
+	TestNearlyEqual(TEXT("default: as many as ever"), S.EnemyCountScale(), 1.f, 0.001f);
+	S.SetEnemyCountFromSlider(1.f);
+	TestNearlyEqual(TEXT("+2 = 3 times as many"), S.EnemyCountScale(), 3.f, 0.001f);
+	TestEqual(TEXT("label"), S.EnemyCountLabel(), FString(TEXT("+2.0")));
+	S.SetEnemyCountFromSlider(0.f);
+	TestNearlyEqual(TEXT("-2 = a third"), S.EnemyCountScale(), 1.f / 3.f, 0.001f);
+	TestNearlyEqual(TEXT("health and damage not touched"), S.DifficultyScale(), 1.f, 0.001f);
+	// Lake: every wave, the same number of waves, flyers still in groups of up to three.
+	for (int32 Level = 1; Level <= LevelPlans::MaxLakeDays; ++Level)
+	{
+		const FLevelPlan P = LevelPlans::Make(Level);
+		TestEqual(TEXT("1x: untouched"), LevelPlans::Scaled(P, 1.f).Total(), P.Total());
+		for (const float Scale : { 1.f / 3.f, 0.5f, 1.3f, 2.f, 3.f })
+		{
+			const FLevelPlan Q = LevelPlans::Scaled(P, Scale);
+			bool bOk = Q.Waves.Num() == P.Waves.Num() && Q.bEndless == P.bEndless && Q.bFighter == P.bFighter;
+			for (int32 i = 0; bOk && i < P.Waves.Num(); ++i)
+			{
+				bOk &= Q.Waves[i].Enemies() == FGameSettings::ScaledCount(P.Waves[i].Enemies(), Scale) && Q.Waves[i].bBig == P.Waves[i].bBig;
+				for (const FSpawnUnit& U : Q.Waves[i].Units)
+				{
+					bOk &= U.Count >= 1 && U.Count <= (U.Kind == EEnemyKind::Flyer ? 3 : 1);
+				}
+			}
+			TestTrue(FString::Printf(TEXT("day %d at %.2fx: every wave"), Level, Scale), bOk);
+		}
+	}
+	const FLevelPlan Last = LevelPlans::Scaled(LevelPlans::Make(LevelPlans::MaxLakeDays), 3.f);
+	TestEqual(TEXT("3 times the giants too"), Last.CountOf(EEnemyKind::Giant), 6);
+	TestEqual(TEXT("day 1 at 3x"), LevelPlans::Scaled(LevelPlans::Make(1), 3.f).Total(), 90);
+	TestEqual(TEXT("day 1 at 1/3"), LevelPlans::Scaled(LevelPlans::Make(1), 1.f / 3.f).Total(), 9);
+	// Castle and the survival maps.
+	FRandomStream Rng(5);
+	TestEqual(TEXT("castle 3x"), CastleSurvivalRules::RollWave(10, Rng, false, 3.f).Num(), 24);
+	TestEqual(TEXT("castle 1/3"), CastleSurvivalRules::WaveCount(1, 1.f / 3.f), 1);
+	for (const int32 N : { 2, 6, 18 })
+	{
+		const FVector2D Player(4.f, -3.f);
+		const TArray<FVector2D> Fog = SurvivalRules::GroupSpawn(Player, FVector2D(1.f, 0.f), Rng, N);
+		const TArray<FVector2D> Ruins = Survival2Rules::WaveSpawns(Player, Rng, N);
+		TestTrue(FString::Printf(TEXT("%d spawns"), N), Fog.Num() == N && Ruins.Num() == N);
+		for (int32 i = 0; i < N; ++i)
+		{
+			TestTrue(TEXT("not on top of the player"), FVector2D::Distance(Fog[i], Player) > 12.f && FVector2D::Distance(Ruins[i], Player) > 12.f);
+			for (int32 j = 0; j < i; ++j)
+			{
+				TestTrue(TEXT("apart"), FVector2D::Distance(Fog[i], Fog[j]) > 1.f && FVector2D::Distance(Ruins[i], Ruins[j]) > 1.f);
+			}
+		}
+	}
 	return true;
 }
 

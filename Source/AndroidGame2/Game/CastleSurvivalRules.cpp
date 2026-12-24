@@ -1,20 +1,16 @@
 #include "Game/CastleSurvivalRules.h"
+#include "Game/GameSettings.h"
 #include "Game/SpawnRules.h"
 #include "Game/SurvivalRules.h"
 #include "World/CastleLayout.h"
 
 namespace CastleSurvivalRules
 {
-	int32 WaveCount(int32 Wave)
+	int32 WaveCount(int32 Wave, float Scale)
 	{
-		switch (FMath::Max(1, Wave))
-		{
-		case 1: return 3;
-		case 2: return 5;
-		case 3: return 6;
-		case 4: return 7;
-		default: return 8;
-		}
+		static const int32 First[] = { 3, 5, 6, 7 };
+		const int32 I = FMath::Max(1, Wave) - 1;
+		return FGameSettings::ScaledCount(I < UE_ARRAY_COUNT(First) ? First[I] : 8, Scale);
 	}
 
 	float WaveHealth(bool bBigWings, int32 Wave)
@@ -50,7 +46,7 @@ namespace CastleSurvivalRules
 		return Out;
 	}
 
-	TArray<FBriefingLine> DayBriefing(int32 Day, int32 SwiftWaveInDay)
+	TArray<FBriefingLine> DayBriefing(int32 Day, int32 SwiftWaveInDay, float Scale)
 	{
 		TArray<FBriefingLine> Out;
 		const int32 First = FirstWaveOfDay(FMath::Clamp(Day, 1, Days));
@@ -58,7 +54,7 @@ namespace CastleSurvivalRules
 		for (int32 i = 0; i < WavesPerDay; ++i)
 		{
 			const int32 Wave = First + i;
-			const int32 N = WaveCount(Wave);
+			const int32 N = WaveCount(Wave, Scale);
 			if (i + 1 == SwiftWaveInDay)
 			{
 				Out.Add({ FString::Printf(TEXT("Wave %d:  %d SWIFT flyers  -  %d HP, %d damage, 1.5x faster"), i + 1, N,
@@ -198,9 +194,9 @@ namespace CastleSurvivalRules
 		return CastleLayout::GroundZ;
 	}
 
-	TArray<FCastleFlyerSpawn> RollWave(int32 Wave, FRandomStream& Rng, bool bSwift)
+	TArray<FCastleFlyerSpawn> RollWave(int32 Wave, FRandomStream& Rng, bool bSwift, float Scale)
 	{
-		const int32 Count = WaveCount(Wave);
+		const int32 Count = WaveCount(Wave, Scale);
 		TArray<FCastleFlyerSpawn> Out;
 		Out.Reserve(Count);
 

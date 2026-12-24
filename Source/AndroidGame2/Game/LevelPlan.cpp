@@ -1,5 +1,7 @@
 #include "Game/LevelPlan.h"
 
+#include "Game/GameSettings.h"
+
 namespace LevelPlanLocal
 {
 	struct FKindVariant
@@ -307,6 +309,61 @@ FLevelPlan LevelPlans::Make(int32 Level)
 		}
 	}
 	return Plan;
+}
+
+FLevelPlan LevelPlans::Scaled(const FLevelPlan& Plan, float Scale)
+{
+	if (FMath::IsNearlyEqual(Scale, 1.f))
+	{
+		return Plan;
+	}
+	FLevelPlan Out = Plan;
+	for (int32 w = 0; w < Plan.Waves.Num(); ++w)
+	{
+		const int32 From = Plan.Waves[w].Enemies();
+		const int32 To = FGameSettings::ScaledCount(From, Scale);
+		TArray<FSpawnUnit>& Units = Out.Waves[w].Units;
+		Units.Reset();
+		// Each enemy in order gets its even share of the new total, so the mix stays the same.
+		int32 Seen = 0;
+		auto Share = [&](int32 N)
+		{
+			auto Upto = [&](int32 I) { return (2 * I * To + From) / (2 * From); };
+			const int32 Before = Upto(Seen);
+			Seen += N;
+			return Upto(Seen) - Before;
+		};
+		for (const FSpawnUnit& U : Plan.Waves[w].Units)
+		{
+			int32 Flyers = Share(U.Count);
+			int32 Passengers = U.HasPassenger() ? Share(1) : 0;
+			if (U.Kind != EEnemyKind::Flyer)
+			{
+				FSpawnUnit One = U;
+				One.Count = 1;
+				for (int32 i = 0; i < Flyers; ++i)
+				{
+					Units.Add(One);
+				}
+				continue;
+			}
+			// Flyers in threes again, the first ones carrying the passengers (each needs a flyer under which to hang).
+			while (Passengers > (Flyers + 2) / 3)
+			{
+				--Passengers;
+				++Flyers;
+			}
+			for (; Flyers > 0; Flyers -= 3)
+			{
+				FSpawnUnit Group = U;
+				Group.Count = FMath::Min(3, Flyers);
+				Group.Passenger = Passengers > 0 ? U.Passenger : EEnemyKind::Count;
+				--Passengers;
+				Units.Add(Group);
+			}
+		}
+	}
+	return Out;
 }
 
 // ------------------------------------------------------------------ FWaveRun

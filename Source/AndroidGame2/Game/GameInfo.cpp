@@ -1,4 +1,5 @@
 #include "Game/GameInfo.h"
+#include "Game/GameSettings.h"
 #include "Game/SurvivalRules.h"
 
 namespace GameInfoLocal
@@ -40,10 +41,10 @@ namespace GameInfoLocal
 	}
 }
 
-GameInfo::FLevelWaveTable GameInfo::WaveTableForLevel(int32 Level)
+GameInfo::FLevelWaveTable GameInfo::WaveTableForLevel(int32 Level, float Scale)
 {
 	const int32 L = FMath::Max(1, Level);
-	const FLevelPlan Plan = LevelPlans::Make(L);
+	const FLevelPlan Plan = LevelPlans::Scaled(LevelPlans::Make(L), Scale);
 	FLevelWaveTable Table;
 	Table.Level = L;
 	Table.Rows.Reserve(Plan.Waves.Num());
@@ -109,12 +110,12 @@ GameInfo::FLevelWaveTable GameInfo::WaveTableForLevel(int32 Level)
 	return Table;
 }
 
-GameInfo::FSurvivalWaveRow GameInfo::SurvivalWave(int32 Wave)
+GameInfo::FSurvivalWaveRow GameInfo::SurvivalWave(int32 Wave, float Scale)
 {
 	const int32 W = FMath::Max(1, Wave);
 	FSurvivalWaveRow Row;
 	Row.Wave = W;
-	Row.Enemies = SurvivalRules::GroupSize;
+	Row.Enemies = FGameSettings::ScaledCount(SurvivalRules::GroupSize, Scale);
 	Row.Health = SpawnRules::SpearCreatureHealth * SurvivalRules::HealthScale(W);
 	Row.StabDamage = SurvivalRules::Damage(SurvivalRules::BaseStabDamage, W);
 	Row.BashDamage = SurvivalRules::Damage(SurvivalRules::BaseBashDamage, W);
@@ -122,7 +123,7 @@ GameInfo::FSurvivalWaveRow GameInfo::SurvivalWave(int32 Wave)
 	return Row;
 }
 
-TArray<GameInfo::FSurvivalWaveRow> GameInfo::SurvivalTable(int32 StartWave, int32 Count)
+TArray<GameInfo::FSurvivalWaveRow> GameInfo::SurvivalTable(int32 StartWave, int32 Count, float Scale)
 {
 	TArray<FSurvivalWaveRow> Out;
 	const int32 First = FMath::Max(1, StartWave);
@@ -130,7 +131,7 @@ TArray<GameInfo::FSurvivalWaveRow> GameInfo::SurvivalTable(int32 StartWave, int3
 	Out.Reserve(N);
 	for (int32 i = 0; i < N; ++i)
 	{
-		Out.Add(SurvivalWave(First + i));
+		Out.Add(SurvivalWave(First + i, Scale));
 	}
 	return Out;
 }

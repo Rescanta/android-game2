@@ -3,10 +3,10 @@
 
 namespace Survival2Rules
 {
-	TArray<FVector2D> WaveSpawns(const FVector2D& PlayerXY, FRandomStream& Rng)
+	TArray<FVector2D> WaveSpawns(const FVector2D& PlayerXY, FRandomStream& Rng, int32 Count)
 	{
 		TArray<FVector2D> Out;
-		Out.Reserve(GroupSize);
+		Out.Reserve(Count);
 		// Base direction away from the player (or random when player stands at the exact centre).
 		const float AwayAng = PlayerXY.SizeSquared() > 4.f
 			? FMath::Atan2(-PlayerXY.Y, -PlayerXY.X)
@@ -14,9 +14,9 @@ namespace Survival2Rules
 
 		// Spread the 6 spear creatures across a wide ~200-degree arc on the far side of the ruined pit
 		// so they charge in from across the dusty concrete arena without clumping or spawning on top of the player.
-		for (int32 i = 0; i < GroupSize; ++i)
+		for (int32 i = 0; i < Count; ++i)
 		{
-			const float T = GroupSize > 1 ? (float(i) / float(GroupSize - 1) - 0.5f) : 0.f;
+			const float T = Count > 1 ? (float(i) / float(Count - 1) - 0.5f) : 0.f;
 			FVector2D Best(28.f, 0.f);
 			bool bFound = false;
 			for (int32 Try = 0; Try < 24; ++Try)

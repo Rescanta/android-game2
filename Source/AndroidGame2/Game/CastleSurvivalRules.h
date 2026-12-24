@@ -250,7 +250,7 @@ namespace CastleSurvivalRules
 	constexpr float FarApproachThresholdM = 65.f;
 
 	/** Enemies per wave: 3, 5, 6, 7, 8, 8, 8... */
-	ANDROIDGAME2_API int32 WaveCount(int32 Wave);
+	ANDROIDGAME2_API int32 WaveCount(int32 Wave, float Scale = 1.f); // Scale = FGameSettings::EnemyCountScale
 
 	/**
 	 * Scaling step passed into SurvivalRules::HealthScale / Damage:
@@ -317,7 +317,7 @@ namespace CastleSurvivalRules
 
 	/** Generates a full wave of flyers spread randomly left-to-right across the North mountain range (bSwift: all
 	 *  of them weak and fast, small-winged). */
-	ANDROIDGAME2_API TArray<FCastleFlyerSpawn> RollWave(int32 Wave, FRandomStream& Rng, bool bSwift = false);
+	ANDROIDGAME2_API TArray<FCastleFlyerSpawn> RollWave(int32 Wave, FRandomStream& Rng, bool bSwift = false, float Scale = 1.f);
 
 	/** One weapon lying on the castle courtyard floor. */
 	struct ANDROIDGAME2_API FWeaponPedestal
@@ -386,7 +386,7 @@ namespace CastleSurvivalRules
 	};
 	/** What comes on Day: one line per wave (flyers, their health and claw damage), the gate giant on day 4, and a
 	 *  warning once big-winged flyers can grab. SwiftWaveInDay = the day's swift wave (RollSwiftWaveInDay). */
-	ANDROIDGAME2_API TArray<FBriefingLine> DayBriefing(int32 Day, int32 SwiftWaveInDay);
+	ANDROIDGAME2_API TArray<FBriefingLine> DayBriefing(int32 Day, int32 SwiftWaveInDay, float Scale = 1.f);
 
 	/** Starting courtyard positions (metres) for the two permanent allies (Shotgun Fighter & Machine Gunner). */
 	inline FVector2D FighterSpawnXY() { return FVector2D(-11.5f, -2.8f); }
