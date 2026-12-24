@@ -17,6 +17,7 @@ void FLakeSaveEntry::StoreArsenal(const FArsenal& Arsenal)
 	}
 	HandSlot = Arsenal.GetSlot();
 	bJumpBoots = Arsenal.bJumpBoots;
+	bDash = Arsenal.bDash;
 	HeadhunterBonus = Arsenal.HeadhunterBonus;
 	Upgrades.Reset();
 	for (int32 W = 0; W < int32(EWeapon::Count); ++W)
@@ -54,6 +55,7 @@ bool FLakeSaveEntry::IsSlotFilled(int32 Index) const
 void FLakeSaveEntry::RestoreArsenal(FArsenal& Arsenal) const
 {
 	Arsenal.bJumpBoots = bJumpBoots;
+	Arsenal.bDash = bDash;
 	Arsenal.HeadhunterBonus = FMath::Max(0, HeadhunterBonus);
 	// Upgrades first: the weapons are then set up with them.
 	const int32 PerWeapon = int32(EUpgrade::Count);
@@ -80,6 +82,7 @@ void FLakeSaveEntry::RestoreArsenal(FArsenal& Arsenal) const
 	{
 		Arsenal = FArsenal::Empty(); // saved before buying / picking anything up
 		Arsenal.bJumpBoots = bJumpBoots;
+		Arsenal.bDash = bDash;
 		return;
 	}
 	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)

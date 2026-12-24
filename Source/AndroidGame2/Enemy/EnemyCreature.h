@@ -495,7 +495,7 @@ public:
 	/** Not while he is still in the woods: the player would end up outside the invisible wall. */
 	virtual bool CanBeSwapped() const override { return !bEntering; }
 	/**
-	 * Lake day 12: this archer lives in the hut on chicken legs (HutArcherRules). It rides along with the hut, walks to its
+	 * Lake days 2-12: this archer lives in the hut on chicken legs (HutArcherRules). It rides along with the hut, walks to its
 	 * slot (0-1 the porch, 2-3 waiting inside) and shoots from the porch only (or at somebody who came in). Called once
 	 * it is spawned; SetHutSlot sends it to another slot.
 	 */

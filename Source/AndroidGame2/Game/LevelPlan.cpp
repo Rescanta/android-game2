@@ -1,4 +1,6 @@
 #include "Game/LevelPlan.h"
+#include "Game/NightSpiderRules.h"
+#include "World/HutArchers.h"
 
 #include "Game/GameSettings.h"
 
@@ -36,7 +38,7 @@ namespace LevelPlanLocal
 
 int32 FLevelPlan::Total() const
 {
-	int32 N = 0;
+	int32 N = HutArchers + NightSpiders;
 	for (const FWave& W : Waves)
 	{
 		N += W.Enemies();
@@ -97,6 +99,14 @@ TArray<FString> FLevelPlan::ObjectiveLines() const
 	for (const FLine& L : Lines)
 	{
 		Out.Add(L.Text);
+	}
+	if (HutArchers > 0)
+	{
+		Out.Add(FString::Printf(TEXT("all %d archers in the hut on chicken legs"), HutArchers));
+	}
+	if (NightSpiders > 0)
+	{
+		Out.Add(FString::Printf(TEXT("%d %s"), NightSpiders, *LevelPlans::Name(EEnemyKind::Spider, EEnemyVariant::Normal, NightSpiders)));
 	}
 	return Out;
 }
@@ -250,6 +260,8 @@ FLevelPlan LevelPlans::Make(int32 Level)
 		return Plan;
 	}
 	Plan.Level = Level;
+	Plan.HutArchers = HutArcherRules::CountOnDay(Level);
+	Plan.NightSpiders = NightSpiderRules::CountOnDay(Level);
 	Plan.bFighter = Level == FighterLevel;
 	const int32 Day = OldDay(Level);
 	int32 Spears = SevenMinuteCount(EEnemyKind::Spear, Day);

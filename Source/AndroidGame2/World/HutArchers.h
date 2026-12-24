@@ -4,7 +4,8 @@
 #include "World/ChickenHutRules.h"
 
 /**
- * Lake day 12: archers live in the hut on chicken legs until the main enemy (the brute with the axe) is dead. Two stand
+ * Lake days 2-12: archers live in the hut on chicken legs. Days 2-11: 18 in all, who must all be killed for the day to end;
+ * day 12: ever new ones until the main enemy (the brute with the axe) is dead. Two stand
  * on the porch and shoot, two wait inside; when one on the porch dies a waiting one walks out and takes his place, and a
  * new one appears inside a little later. Plain C++, unit tested. Metres in the hut's frame (ChickenHutRules).
  */
@@ -14,6 +15,12 @@ namespace HutArcherRules
 	constexpr int32 Posts = 2;
 	constexpr int32 Waiting = 2;
 	constexpr int32 Total = Posts + Waiting;
+	/** Days 2-11: this many come in the day, all to be killed (FLevelPlan::HutArchers). */
+	constexpr int32 PerDay = 18;
+	constexpr int32 FirstDay = 2;
+	constexpr int32 LastLimitedDay = 11;
+	/** How many must be killed on this day (0: none on day 1; day 12's never end and don't count). */
+	inline int32 CountOnDay(int32 Day) { return Day >= FirstDay && Day <= LastLimitedDay ? PerDay : 0; }
 	/** A new archer in the hut this long after there was room for one (one at a time). */
 	constexpr float NewOneAfterSeconds = 4.f;
 	constexpr float WalkSpeed = 3.4f; // m/s
@@ -68,9 +75,17 @@ struct FHutGarrison
 {
 	bool bTaken[HutArcherRules::Total] = {};
 	float NewOne = 0.f;
+	/** How many may still come (INDEX_NONE = without end). */
+	int32 ToCome = INDEX_NONE;
 
 	/** All four are there from the start. */
-	void Start() { *this = FHutGarrison(); }
+	void Start(int32 InToCome = INDEX_NONE)
+	{
+		*this = FHutGarrison();
+		ToCome = InToCome;
+	}
+	/** Of a limited number: how many are still to be killed, come or not (0 without a limit). */
+	int32 Left() const { return ToCome == INDEX_NONE ? 0 : ToCome + Num(); }
 	int32 Num() const
 	{
 		int32 N = 0;
@@ -103,6 +118,10 @@ struct FHutGarrison
 	int32 Tick(float DeltaSeconds)
 	{
 		using namespace HutArcherRules;
+		if (ToCome == 0)
+		{
+			return INDEX_NONE; // all of them have come
+		}
 		if (Num() >= Total)
 		{
 			NewOne = NewOneAfterSeconds;
@@ -125,6 +144,7 @@ struct FHutGarrison
 	void Arrived(int32 Slot, bool bFirstOnes)
 	{
 		bTaken[Slot] = true;
+		ToCome = ToCome > 0 ? ToCome - 1 : ToCome;
 		NewOne = bFirstOnes ? 0.f : HutArcherRules::NewOneAfterSeconds;
 	}
 };

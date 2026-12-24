@@ -19,7 +19,7 @@ bool Shop::HasUpgrade(EWeapon Weapon, EUpgrade Upgrade)
 	}
 	switch (Weapon)
 	{
-	case EWeapon::Confusion: case EWeapon::Headhunter: case EWeapon::JumpBoots: case EWeapon::Thighs: return false;
+	case EWeapon::Confusion: case EWeapon::Headhunter: case EWeapon::JumpBoots: case EWeapon::Dash: case EWeapon::Thighs: return false;
 	case EWeapon::WireGun: return Upgrade == EUpgrade::Damage; // WIRE LENGTH only
 	case EWeapon::DeathKnife: return Upgrade == EUpgrade::FireRate; // it kills anything already
 	default: break;
@@ -111,7 +111,7 @@ int32 Shop::SellPrice(EWeapon Weapon, const FWeaponUpgrades& Levels)
 
 const TArray<EWeapon>& Shop::BuyList()
 {
-	static const TArray<EWeapon> List = { EWeapon::Pistol, EWeapon::Shotgun, EWeapon::Sniper, EWeapon::MachineGun, EWeapon::Shock,
+	static const TArray<EWeapon> List = { EWeapon::Pistol, EWeapon::Shotgun, EWeapon::Rifle, EWeapon::Sniper, EWeapon::MachineGun, EWeapon::Shock,
 		EWeapon::Laser, EWeapon::Blaster, EWeapon::WallGun, EWeapon::Knife, EWeapon::C4, EWeapon::Grenade, EWeapon::LongGrenade,
 		EWeapon::Rocket, EWeapon::Dynamite };
 	return List;
@@ -140,6 +140,7 @@ int32 Shop::MagazinePrice(EWeapon Weapon)
 	case EWeapon::Headhunter: return 50;
 	case EWeapon::Shotgun: return 200;
 	case EWeapon::Sniper: return 200;
+	case EWeapon::Rifle: return 100; // half the sniper's, for twice the bullets
 	case EWeapon::MachineGun: return 200;
 	case EWeapon::WallGun: return 2000; // one wall; it never holds more
 	default: return 0;

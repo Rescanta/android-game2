@@ -4,13 +4,18 @@
 #include "Player/Weapons.h"
 
 /**
- * The special items of the Lake days (plain C++, unit tested): 9 weapons, the jump boots and the chicken thighs. When
+ * The special items of the Lake days (plain C++, unit tested): 10 weapons, the jump boots, the dash and the chicken thighs. When
  * a Lake game starts the player either takes NONE of them and finds ALL of them lying near the spawn on the last day,
  * or picks ONE and has it on the first 6 days or on the last 6.
  */
 namespace SpecialRules
 {
-	constexpr int32 NumItems = int32(EWeapon::Count) - NumNormalWeapons;
+	/** In the order of the choice screen (and of the spots on the ground). */
+	constexpr EWeapon Items[] = { EWeapon::EndlessBlaster, EWeapon::EndlessWallGun, EWeapon::EndlessSniper, EWeapon::EndlessRifle,
+		EWeapon::Confusion, EWeapon::WireGun, EWeapon::DeathKnife, EWeapon::SwapGun, EWeapon::DarkLaser, EWeapon::Headhunter,
+		EWeapon::JumpBoots, EWeapon::Dash, EWeapon::Thighs };
+	constexpr int32 NumItems = UE_ARRAY_COUNT(Items);
+	static_assert(NumItems == int32(EWeapon::Count) - NumNormalWeapons);
 	/** The Lake has 12 days: the first half is days 1-6. */
 	constexpr int32 HalfDays = 6;
 	constexpr int32 LastDay = 12;
@@ -46,7 +51,7 @@ namespace SpecialRules
 	};
 
 	/** The Index-th special item (0..NumItems - 1). */
-	inline EWeapon Item(int32 Index) { return EWeapon(NumNormalWeapons + FMath::Clamp(Index, 0, NumItems - 1)); }
+	inline EWeapon Item(int32 Index) { return Items[FMath::Clamp(Index, 0, NumItems - 1)]; }
 	/** What it does, for the choice screen: one or two short lines. */
 	ANDROIDGAME2_API const TCHAR* Describe(EWeapon Item);
 
@@ -81,6 +86,40 @@ namespace JumpRules
 	constexpr int32 Jumps = 2;
 	/** Height goes with the speed squared. */
 	inline float SpeedFactor() { return FMath::Sqrt(HeightFactor); }
+}
+
+/** The dash: a burst straight ahead (where the player looks, level), on the ground or in the air. */
+namespace DashRules
+{
+	constexpr float DistanceCm = 900.f;
+	constexpr float Seconds = 0.22f;
+	/** From the start of one dash to the next. */
+	constexpr float CooldownSeconds = 3.f;
+	constexpr float SpeedCmS = DistanceCm / Seconds;
+
+	struct FDash
+	{
+		float Left = 0.f;     // seconds of the burst still to go
+		float Cooldown = 0.f; // seconds until the next one
+
+		bool IsDashing() const { return Left > 0.f; }
+		bool CanStart() const { return Cooldown <= 0.f; }
+		bool TryStart()
+		{
+			if (!CanStart())
+			{
+				return false;
+			}
+			Left = Seconds;
+			Cooldown = CooldownSeconds;
+			return true;
+		}
+		void Tick(float DeltaSeconds)
+		{
+			Left = FMath::Max(0.f, Left - DeltaSeconds);
+			Cooldown = FMath::Max(0.f, Cooldown - DeltaSeconds);
+		}
+	};
 }
 
 /** The chicken thighs: FIRE is held to eat, bite by bite. */

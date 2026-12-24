@@ -31,16 +31,20 @@ enum class EWeapon : uint8
 	Headhunter,     // a pistol of half the damage, +1 for good with every kill by headshot
 	JumpBoots,      // never in a slot: 3x higher jumps and a double jump
 	Thighs,         // 5 chicken thighs a day, 50 health each when slowly eaten; can't be sold or swapped away
+	// Added later, at the END: saved games keep weapons by number, so nothing may ever move.
+	Rifle,          // an ordinary weapon (IsSpecialItem): the game's very first gun, brought back
+	EndlessRifle,   // special: a rifle with endless bullets, but the magazine has to be reloaded
+	Dash,           // special, never in a slot: a button that shoots the player forward (DashRules)
 	Count
 };
 
-/** The ordinary weapons (shop, castle floor) come first; the special items after them. */
-constexpr int32 NumNormalWeapons = int32(EWeapon::EndlessBlaster);
+/** The ordinary weapons (shop, castle floor): all before the first special item, and the rifle. */
+constexpr int32 NumNormalWeapons = int32(EWeapon::EndlessBlaster) + 1;
 
 /** An empty carry slot (after selling its weapon). */
 constexpr EWeapon NoWeapon = EWeapon::Count;
 
-constexpr bool IsSpecialItem(EWeapon Weapon) { return int32(Weapon) >= NumNormalWeapons && Weapon != NoWeapon; }
+constexpr bool IsSpecialItem(EWeapon Weapon) { return Weapon >= EWeapon::EndlessBlaster && Weapon != EWeapon::Rifle && Weapon != NoWeapon; }
 /** The ordinary weapon this one looks, sounds and handles like (itself if it is one of a kind). */
 constexpr EWeapon LooksLike(EWeapon Weapon)
 {
@@ -49,6 +53,7 @@ constexpr EWeapon LooksLike(EWeapon Weapon)
 	case EWeapon::EndlessBlaster: return EWeapon::Blaster;
 	case EWeapon::EndlessWallGun: return EWeapon::WallGun;
 	case EWeapon::EndlessSniper: return EWeapon::Sniper;
+	case EWeapon::EndlessRifle: return EWeapon::Rifle;
 	case EWeapon::DeathKnife: return EWeapon::Knife;
 	case EWeapon::DarkLaser: return EWeapon::Laser;
 	case EWeapon::Headhunter: return EWeapon::Pistol;
@@ -214,6 +219,18 @@ struct ANDROIDGAME2_API FArsenal
 
 	/** The jump boots are on (they take no slot). */
 	bool bJumpBoots = false;
+	/** The player can dash (takes no slot either). */
+	bool bDash = false;
+	/** Special items that are never in a slot, just had or not: the jump boots and the dash. */
+	static bool IsPerk(EWeapon Weapon) { return Weapon == EWeapon::JumpBoots || Weapon == EWeapon::Dash; }
+	bool HasPerk(EWeapon Weapon) const { return Weapon == EWeapon::JumpBoots ? bJumpBoots : Weapon == EWeapon::Dash && bDash; }
+	void SetPerk(EWeapon Weapon, bool bHave)
+	{
+		if (IsPerk(Weapon))
+		{
+			(Weapon == EWeapon::JumpBoots ? bJumpBoots : bDash) = bHave;
+		}
+	}
 	/** Headhunter pistol: damage gained so far, 1 per enemy killed with it by headshot. */
 	int32 HeadhunterBonus = 0;
 	/** Damage of the weapon in hand (per pellet / per hit), upgrades included. */
@@ -294,7 +311,7 @@ namespace PickupRules
 		return FMath::Clamp(FVector::Dist(Viewer, Pickup) / SignGrowFrom, 1.f, MaxSignScale);
 	}
 	/** These come with only one magazine when picked up (the rest is bought in the shop, Shop::MagazinePrice). */
-	inline bool GivesOneMagazine(EWeapon Weapon) { return Weapon == EWeapon::Sniper || Weapon == EWeapon::Shotgun; }
+	inline bool GivesOneMagazine(EWeapon Weapon) { return Weapon == EWeapon::Sniper || Weapon == EWeapon::Rifle || Weapon == EWeapon::Shotgun; }
 	inline bool InReach(const FVector& Player, const FVector& Pickup)
 	{
 		return FVector::DistSquared2D(Player, Pickup) <= TakeRadius * TakeRadius && FMath::Abs(Player.Z - Pickup.Z) < 250.f;
@@ -310,7 +327,7 @@ namespace WallRules
 	/** Walls standing at once (the gun holds one wall: one shot, the next one is bought: Shop::MagazinePrice); a new one
 	 *  makes the old one crumble. */
 	constexpr int32 MaxWalls = 1;
-	/** Blows of a giant's club (or the boss brute's axe, or the bow giant's arrow) that bring a wall down. */
+	/** Blows of a giant's club (or the boss brute's axe) that bring a wall down; one arrow of the bow giant does. */
 	constexpr int32 GiantStrikes = 3;
 	/** The ENDLESS wall gun: this many stand at once (each is an actor with a moving mesh: not without end). */
 	constexpr int32 MaxWallsEndless = 12;

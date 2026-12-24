@@ -73,12 +73,13 @@ FVector MuzzleOffset(EWeapon Weapon)
 	case EWeapon::Confusion: return FVector(27, 0, 2.f);
 	case EWeapon::WireGun: return FVector(27, 0, 2.f);
 	case EWeapon::SwapGun: return FVector(30, 0, 2.f);
-	case EWeapon::JumpBoots: return FVector(0, 0, 0);
+	case EWeapon::JumpBoots: case EWeapon::Dash: return FVector(0, 0, 0);
 	case EWeapon::Thighs: return FVector(8, 0, 0);
 	case EWeapon::Shock: return FVector(27, 0, 1.5f);
 	case EWeapon::Shotgun: return FVector(37, 0, 2.f);
 	case EWeapon::Knife: return FVector(28, 0, 0.5f);
 	case EWeapon::Sniper: return FVector(66, 0, 2.f);
+	case EWeapon::Rifle: return FVector(57, 0, 1.5f);
 	case EWeapon::Blaster: return FVector(15, 0, 2.f);
 	case EWeapon::Laser: return FVector(29, 0, 2.f);
 	case EWeapon::MachineGun: return FVector(50, 0, 2.f);
@@ -101,6 +102,7 @@ FVector ViewOffset(EWeapon Weapon)
 	case EWeapon::Shotgun: return FVector(-9, 0, -1.5f);
 	case EWeapon::Knife: return FVector(-6, -2, -3);
 	case EWeapon::Sniper: return FVector(-16, 0, -2.5f);
+	case EWeapon::Rifle: return FVector(-14, 0, -2.f);
 	case EWeapon::Blaster: return FVector(2, 0, 0);
 	case EWeapon::Laser: return FVector(-4, 0, -1);
 	case EWeapon::MachineGun: return FVector(-12, 0, -2.5f);
@@ -192,6 +194,16 @@ void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit&
 				AddPart(O, R, K.Cyl, Metal, FVector(X, Y, -2.f - i * 1.7f), FVector(5.5f, 5.5f, 0.7f), FRotator(12, 0, 0)); // spring
 			}
 			AddPart(O, R, K.Cube, K.Spark, FVector(X - 5.5f, Y, 6), FVector(5, 0.8f, 3), FRotator(35, 0, 0)); // little wing
+		}
+		break;
+	case EWeapon::Dash:
+		// Three glowing arrow-heads one behind the other: >>>
+		for (int32 i = 0; i < 3; ++i)
+		{
+			for (int32 Side = -1; Side <= 1; Side += 2)
+			{
+				AddPart(O, R, K.Cube, i == 1 ? K.White : K.Glow, FVector(-9.f + i * 9.f, 0, 4.f + Side * 4.2f), FVector(13, 2.2f, 3.2f), FRotator(Side * -45.f, 0, 0));
+			}
 		}
 		break;
 	case EWeapon::Thighs:
@@ -286,6 +298,17 @@ void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit&
 		{
 			AddPart(O, R, K.Cube, Metal, FVector(30, Side * 1.6f, -2), FVector(1, 1, 9), FRotator(-30, 0, Side * 10.f)); // bipod legs (folded)
 		}
+		break;
+	case EWeapon::Rifle:
+		// The game's very first gun, part by part as it was then: a long steel receiver on a wooden fore-end, a slanted
+		// box magazine, a short sight tube on top.
+		AddPart(O, R, K.Cube, Metal, FVector(6, 0, 0), FVector(34, 5, 7));                                // receiver
+		AddPart(O, R, K.Cyl, Metal, FVector(36, 0, 1.5f), FVector(2.6f, 2.6f, 40), AlongX);               // barrel
+		AddPart(O, R, K.Cube, Wood, FVector(14, 0, -3.5f), FVector(30, 5.4f, 5));                         // fore-end
+		AddPart(O, R, K.Cube, Wood, FVector(-17, 0, -4), FVector(20, 4.6f, 9), FRotator(-8, 0, 0));       // stock
+		AddPart(O, R, K.Cube, Metal, FVector(4, 0, -8), FVector(6, 3.6f, 12), FRotator(10, 0, 0));        // magazine
+		AddPart(O, R, K.Cube, Metal, FVector(-6, 0, -7), FVector(4, 3, 8), FRotator(-15, 0, 0));          // grip
+		AddPart(O, R, K.Cyl, Metal, FVector(8, 0, 6), FVector(3, 3, 16), AlongX);                         // sight tube
 		break;
 	case EWeapon::Blaster:
 		// Small red handgun: stubby body, fat glowing muzzle ring, red core showing through vents.

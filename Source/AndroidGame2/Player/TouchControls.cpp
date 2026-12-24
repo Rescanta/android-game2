@@ -40,6 +40,11 @@ void FTouchControls::TouchBegin(int32 Id, const FVector2D& Pos)
 		T.Role = ERole::Aim;
 		bAimPending = true;
 	}
+	else if (bDashAvailable && FVector2D::Distance(Pos, DashCenter()) < SmallButtonRadius() * 1.3f)
+	{
+		T.Role = ERole::Dash;
+		bDashPending = true;
+	}
 	else if (FVector2D::Distance(Pos, RunCenter()) < SmallButtonRadius() * 1.3f)
 	{
 		T.Role = ERole::Run;
@@ -211,6 +216,13 @@ bool FTouchControls::ConsumeDetonate()
 {
 	const bool b = bDetonatePending;
 	bDetonatePending = false;
+	return b;
+}
+
+bool FTouchControls::ConsumeDash()
+{
+	const bool b = bDashPending;
+	bDashPending = false;
 	return b;
 }
 

@@ -59,7 +59,7 @@ EOF
 rm -rf "$OUT"
 "$RUNUAT" BuildCookRun -project="$UPROJECT" -target=AndroidGame2Store -platform=Android -cookflavor=ASTC \
 	-clientconfig=Shipping -distribution -build -cook -stage -pak -package -archive \
-	-archivedirectory="$OUT" -nop4 -unattended -utf8output -nocompileeditor
+	-archivedirectory="$OUT" -nop4 -unattended -utf8output -nocompileeditor -WaitForUATMutex
 AAB=$(find "$OUT" -name "*.aab" | head -1)
 [ -n "$AAB" ] || { echo "No AAB produced"; exit 1; }
 cp "$AAB" "$PROJECT_DIR/build/guns-and-monsters-$VERSION.aab"

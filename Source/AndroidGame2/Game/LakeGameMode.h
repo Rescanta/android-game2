@@ -8,6 +8,7 @@
 #include "Game/DayLock.h"
 #include "Game/LakeSave.h"
 #include "Game/LevelPlan.h"
+#include "Game/NightSpiderRules.h"
 #include "Game/Shop.h"
 #include "Game/Rewards.h"
 #include "Game/SurvivalRules.h"
@@ -215,8 +216,14 @@ public:
 	void EndDayForShots(int32 Bonus) { Euros += Bonus; EndDay(); }
 	int32 GetAliveEnemies() const;
 	int32 GetAlive(EEnemyKind Kind) const;
-	/** Living enemies of the level's waves (bCountsForLevel). */
+	/** Living enemies of the level's waves (bCountsForLevel; not the archers in the hut or the night's spiders). */
 	int32 GetAliveCounted() const;
+	/** Lake days 2-11: archers of the hut on chicken legs still to be killed (0 on other days). */
+	int32 GetHutArchersLeft() const { return Garrison.Left(); }
+	/** Lake night days: spiders still to be killed (0 on other days). */
+	int32 GetNightSpidersLeft() const { return NightSpiders.Size > 0 ? NightSpiders.Left(GetAlive(EEnemyKind::Spider)) : 0; }
+	/** The day's enemies outside the waves (hut archers, night spiders) are all dead. */
+	bool AreExtrasBeaten() const { return Garrison.Left() <= 0 && GetNightSpidersLeft() <= 0; }
 	/** Snapshot of mode / player HP / remaining enemies for background music selection. */
 	FMusicStateInput GetMusicState() const;
 	/** An enemy spawned by another one (a slime's split): tracked like the rest (minimap, TEST mode's end). */
@@ -317,9 +324,11 @@ private:
 	void SpawnLakeBowGiant();
 	bool SpawnLakeBossBrute();
 	void TickLakeFinale(float DeltaSeconds);
+	NightSpiderRules::FRun NightSpiders;
 	/** One of the two, hidden in the fog, walking out at the player. */
 	class AEnemyCreature* SpawnFromWoods(bool bBrute, float MinDist, float MaxDist);
-	/** Lake Day 12: the archers in the hut on chicken legs (HutArcherRules): the dead replaced until the day is won. */
+	/** Lake days 2-12: the archers in the hut on chicken legs (HutArcherRules): the dead replaced, days 2-11 until all 18 have
+	 *  come, day 12 until the day is won. */
 	void TickHutArchers(float DeltaSeconds);
 	/** Lake Day 12: land-ambush crocodile emerging from the lake behind or beside the player. */
 	void SpawnLakeAmbushCrocodile();
