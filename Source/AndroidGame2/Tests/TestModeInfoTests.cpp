@@ -180,7 +180,7 @@ bool FGameInfoTablesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("shop wave 12"), Surv[11].bShopAfter);
 
 	// Table 3: Gun DPS (only Damage leveled up: x1.1 per level).
-	TestTrue(TEXT("has all 13 damaging weapons"), DpsWeapons().Num() == 13);
+	TestTrue(TEXT("has all 14 damaging weapons"), DpsWeapons().Num() == 14);
 	TestEqual(TEXT("wall gun has 0 DPS"), SustainedDps(EWeapon::WallGun, 5), 0.f);
 	// Pistol: 12 shots x 40 dmg / (11 * 0.22 + 1.2) = 480 / 3.62 = 132.597 DPS
 	const float Pistol0 = SustainedDps(EWeapon::Pistol, 0);

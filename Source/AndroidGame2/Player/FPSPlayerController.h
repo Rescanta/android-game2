@@ -69,10 +69,12 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> ClickAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> PauseAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> DetonateAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> DashAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> TurnAction;
 	void OnTurn();
 	void OnPause();
 	void OnDetonate();
+	void OnDash();
 	/** OK on the on-screen keyboard: save under the typed name, or try the typed code. */
 	void SubmitTyped();
 	/** SURVIVAL MULTIPLAYER, the joined phone (no game mode here): its menu taps, the menu mode, the record. */

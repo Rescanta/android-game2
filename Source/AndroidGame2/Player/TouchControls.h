@@ -14,7 +14,7 @@
 class ANDROIDGAME2_API FTouchControls
 {
 public:
-	enum class ERole : uint8 { None, Stick, Look, Fire, Jump, Reload, Switch, Aim, Take, Run, Detonate, Turn };
+	enum class ERole : uint8 { None, Stick, Look, Fire, Jump, Reload, Switch, Aim, Take, Run, Detonate, Turn, Dash };
 
 	void SetViewport(const FVector2D& InSize) { Viewport = InSize; }
 	const FVector2D& GetViewport() const { return Viewport; }
@@ -52,6 +52,11 @@ public:
 	bool ConsumeDetonate();
 	/** True once per 180 press (turn round). */
 	bool ConsumeTurn();
+	/** DASH only exists while the player has that special item. */
+	void SetDashAvailable(bool bAvailable) { bDashAvailable = bAvailable; }
+	bool IsDashAvailable() const { return bDashAvailable; }
+	/** True once per DASH press. */
+	bool ConsumeDash();
 
 	// Layout (pixels), also used by the HUD to draw the controls.
 	float StickRadius() const { return Viewport.Y * 0.13f; }
@@ -68,6 +73,8 @@ public:
 	FVector2D RunCenter() const { return FVector2D(Viewport.Y * 0.17f, Viewport.Y * 0.34f); }
 	/** 180 (turn round): under RUN, left of where the move stick rests. */
 	FVector2D TurnCenter() const { return FVector2D(Viewport.Y * 0.11f, Viewport.Y * 0.52f); }
+	/** Right of RUN, for the same thumb. */
+	FVector2D DashCenter() const { return FVector2D(Viewport.Y * 0.38f, Viewport.Y * 0.34f); }
 	/** Big TAKE button in the lower middle of the screen. */
 	FBox2D TakeRect() const
 	{
@@ -108,4 +115,6 @@ private:
 	bool bDetonatePending = false;
 	bool bDetonateAvailable = false;
 	bool bTurnPending = false;
+	bool bDashPending = false;
+	bool bDashAvailable = false;
 };

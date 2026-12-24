@@ -87,6 +87,7 @@ void AFPSPlayerController::SetupInputComponent()
 	ClickAction = MakeAction(this, TEXT("Click"), EInputActionValueType::Boolean);
 	PauseAction = MakeAction(this, TEXT("Pause"), EInputActionValueType::Boolean);
 	DetonateAction = MakeAction(this, TEXT("Detonate"), EInputActionValueType::Boolean);
+	DashAction = MakeAction(this, TEXT("Dash"), EInputActionValueType::Boolean);
 	TurnAction = MakeAction(this, TEXT("TurnAround"), EInputActionValueType::Boolean);
 	ClickAction->bTriggerWhenPaused = true; // menus work while the game is paused
 	PauseAction->bTriggerWhenPaused = true;
@@ -137,6 +138,8 @@ void AFPSPlayerController::SetupInputComponent()
 	Mapping->MapKey(ClickAction, EKeys::Enter);
 	Mapping->MapKey(DetonateAction, EKeys::F);
 	Mapping->MapKey(DetonateAction, EKeys::Gamepad_FaceButton_Top);
+	Mapping->MapKey(DashAction, EKeys::C);
+	Mapping->MapKey(DashAction, EKeys::Gamepad_RightShoulder);
 	Mapping->MapKey(TurnAction, EKeys::T);
 	Mapping->MapKey(TurnAction, EKeys::Gamepad_RightThumbstick);
 	Mapping->MapKey(PauseAction, EKeys::Escape);
@@ -165,6 +168,7 @@ void AFPSPlayerController::SetupInputComponent()
 	EIC->BindAction(PauseAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnPause);
 	EIC->BindAction(DetonateAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnDetonate);
 	EIC->BindAction(RunAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnRun);
+	EIC->BindAction(DashAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnDash);
 	EIC->BindAction(TurnAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnTurn);
 	for (int32 i = 0; i < SlotActions.Num(); ++i)
 	{
@@ -231,6 +235,14 @@ void AFPSPlayerController::OnRun()
 	if (AFPSCharacter* C = GetPawn<AFPSCharacter>(); C && !bMenu)
 	{
 		C->ToggleRun();
+	}
+}
+
+void AFPSPlayerController::OnDash()
+{
+	if (AFPSCharacter* C = GetPawn<AFPSCharacter>(); C && !bMenu)
+	{
+		C->TryDash();
 	}
 }
 
@@ -1001,6 +1013,11 @@ void AFPSPlayerController::PlayerTick(float DeltaTime)
 	if (Touch.ConsumeTurn())
 	{
 		C->TurnAround();
+	}
+	Touch.SetDashAvailable(C->GetArsenal().bDash);
+	if (Touch.ConsumeDash())
+	{
+		C->TryDash();
 	}
 	Touch.SetDetonateAvailable(AExplosive::CountC4(GetWorld()) > 0);
 	if (Touch.ConsumeDetonate())

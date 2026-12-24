@@ -20,6 +20,7 @@
 #include "Player/WeaponModels.h"
 #include "Player/WeaponPickup.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/RootMotionSource.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
 #include "World/LakeWorld.h"
@@ -516,7 +517,7 @@ void AFPSCharacter::UpdateJumpPerk()
 bool AFPSCharacter::IsPickupBlocked() const
 {
 	const AWeaponPickup* P = NearbyPickup.Get();
-	return P && P->GetWeapon() != EWeapon::JumpBoots && FArsenal::IsBoundItem(Arsenal.GetCurrent())
+	return P && !FArsenal::IsPerk(P->GetWeapon()) && FArsenal::IsBoundItem(Arsenal.GetCurrent())
 		&& Arsenal.FirstEmptySlot() == INDEX_NONE && !Arsenal.Has(P->GetWeapon());
 }
 
@@ -543,10 +544,10 @@ bool AFPSCharacter::TakePickup()
 		return false;
 	}
 	const EWeapon Weapon = P->GetWeapon();
-	if (Weapon == EWeapon::JumpBoots)
+	if (FArsenal::IsPerk(Weapon))
 	{
 		// Put on: no slot, nothing left behind.
-		Arsenal.bJumpBoots = true;
+		Arsenal.SetPerk(Weapon, true);
 		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
 		{
 			Audio->PlayGunShot(Weapon);
@@ -651,6 +652,8 @@ void AFPSCharacter::ResetToSpawn(const FTransform& Spawn)
 {
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	ReleaseWire();
+	StopDash();
+	Dash = DashRules::FDash();
 	WireMissTime = 0.f;
 	Eating = ThighRules::FEating();
 	bSwimming = false;
@@ -807,6 +810,7 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	ViewShake.Tick(DeltaSeconds);
 	UpdateSwimming(DeltaSeconds);
 	TickWire(DeltaSeconds);
+	TickDash(DeltaSeconds);
 	if (!bNetworked || IsLocallyControlled())
 	{
 		UpdateTorch(); // the torch writes the shared material parameters: only the one we play
@@ -893,7 +897,8 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	if (Camera)
 	{
 		const float AimFov = Arsenal.GetSpec().CanAim() ? Arsenal.GetSpec().AimFov : HipFov;
-		Camera->SetFieldOfView(FMath::Lerp(HipFov, AimFov, Ease));
+		const float Rush = 10.f * Dash.Left / DashRules::Seconds * (1.f - Ease); // the view widens for a moment while dashing
+		Camera->SetFieldOfView(FMath::Lerp(HipFov, AimFov, Ease) + Rush);
 	}
 	ShowWeapon();
 
@@ -973,6 +978,7 @@ void AFPSCharacter::FireShot()
 		FireSwap(Spec);
 		break;
 	case EWeapon::JumpBoots:
+	case EWeapon::Dash:
 	case EWeapon::Thighs:
 		break; // not a gun
 	case EWeapon::Shock:
@@ -1011,6 +1017,12 @@ void AFPSCharacter::FireShot()
 		Recoil = 1.f;
 		StartMuzzleFire(0.11f, 1.9f);
 		Look(FVector2D(FMath::FRandRange(-0.2f, 0.2f), IsScoped() ? 0.6f : 1.6f));
+		FireTraces(Spec);
+		break;
+	case EWeapon::Rifle:
+		Recoil = 0.9f;
+		StartMuzzleFire(0.09f, 1.5f);
+		Look(FVector2D(FMath::FRandRange(-0.15f, 0.15f), bAiming ? 0.4f : 0.8f));
 		FireTraces(Spec);
 		break;
 	case EWeapon::Laser:
@@ -1115,6 +1127,48 @@ void AFPSCharacter::Heal(float Amount)
 	if (!IsDead())
 	{
 		Health = FMath::Min(MaxHealth, Health + FMath::Max(0.f, Amount));
+	}
+}
+
+bool AFPSCharacter::TryDash()
+{
+	if (!Arsenal.bDash || IsDead() || bSwimming || bWired || bCrocHolding || !Dash.TryStart())
+	{
+		return false;
+	}
+	// Level, where the player looks. The movement component carries it out, so walls, steps and slopes work as ever.
+	const FVector Dir = FRotator(0.f, Controller ? Controller->GetControlRotation().Yaw : GetActorRotation().Yaw, 0.f).Vector();
+	const TSharedPtr<FRootMotionSource_ConstantForce> Push = MakeShared<FRootMotionSource_ConstantForce>();
+	Push->InstanceName = TEXT("Dash");
+	Push->AccumulateMode = ERootMotionAccumulateMode::Override;
+	Push->Priority = 5;
+	Push->Force = Dir * DashRules::SpeedCmS;
+	Push->Duration = DashRules::Seconds;
+	Push->FinishVelocityParams.Mode = ERootMotionFinishVelocityMode::ClampVelocity;
+	Push->FinishVelocityParams.ClampVelocity = WalkSpeed;
+	DashPush = GetCharacterMovement()->ApplyRootMotionSource(Push);
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+	{
+		Audio->PlayGunShot(EWeapon::Dash);
+	}
+	return true;
+}
+
+void AFPSCharacter::TickDash(float DeltaSeconds)
+{
+	if (Dash.IsDashing() && (IsDead() || bSwimming || bCrocHolding))
+	{
+		StopDash();
+	}
+	Dash.Tick(DeltaSeconds);
+}
+
+void AFPSCharacter::StopDash()
+{
+	if (Dash.IsDashing())
+	{
+		GetCharacterMovement()->RemoveRootMotionSourceByID(DashPush);
+		Dash.Left = 0.f;
 	}
 }
 

@@ -225,7 +225,7 @@ bool FShopTest::RunTest(const FString& Parameters)
 	// Buying: the pistol 4000, the laser 40000, every other weapon 12000, into a free slot.
 	TestEqual(TEXT("Laser 40000"), Shop::BuyPrice(EWeapon::Laser), 40000);
 	for (const EWeapon W : { EWeapon::Shock, EWeapon::Shotgun, EWeapon::Knife, EWeapon::Blaster, EWeapon::WallGun, EWeapon::C4, EWeapon::Grenade,
-		EWeapon::LongGrenade, EWeapon::Rocket, EWeapon::Dynamite, EWeapon::Sniper, EWeapon::MachineGun })
+		EWeapon::LongGrenade, EWeapon::Rocket, EWeapon::Dynamite, EWeapon::Sniper, EWeapon::MachineGun, EWeapon::Rifle })
 	{
 		TestEqual(TEXT("Weapons cost 12000"), Shop::BuyPrice(W), 12000);
 		TestTrue(TEXT("... and are in the shop"), Shop::BuyList().Contains(W));

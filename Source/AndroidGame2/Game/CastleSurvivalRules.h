@@ -310,7 +310,7 @@ namespace CastleSurvivalRules
 		FVector2D XYMetres = FVector2D::ZeroVector;
 	};
 
-	/** All 14 normal weapons (NumNormalWeapons) neatly laid out in two sunlit courtyard rows, clear of spawn/fountain/gardens. */
+	/** All 15 normal weapons (NumNormalWeapons) neatly laid out in two sunlit courtyard rows (the rifle between their south ends), clear of spawn/fountain/gardens. */
 	ANDROIDGAME2_API TArray<FWeaponPedestal> WeaponPedestals();
 
 	/**

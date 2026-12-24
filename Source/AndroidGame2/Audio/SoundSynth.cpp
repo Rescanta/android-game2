@@ -147,6 +147,20 @@ TArray<int16> SoundSynth::GunShot(EWeapon Weapon)
 		}
 		return Finish(B, 0.55f);
 	}
+	case EWeapon::Dash:
+	{
+		// "Fwoosh": air rushing past, up and away.
+		TArray<float> B = Blank(0.36f);
+		FLowPass Hi(900.f), Lo(300.f);
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			Hi.Set(Sweep(T, 900.f, 5200.f, 0.22f));
+			const float N = Rng.FRandRange(-1.f, 1.f);
+			B[i] = (Hi.Run(N) - Lo.Run(N)) * Env(T, 0.03f, 0.1f) * 1.5f + O1.Sine(Sweep(T, 140.f, 60.f, 0.2f)) * Env(T, 0.004f, 0.07f) * 0.7f;
+		}
+		return Finish(B, 0.55f);
+	}
 	case EWeapon::JumpBoots:
 	{
 		// "Boi-oing": a spring.
@@ -221,6 +235,23 @@ TArray<int16> SoundSynth::GunShot(EWeapon Weapon)
 				+ (O1.Sine(Sweep(T, 130.f, 55.f, 0.06f)) + Sub.Run(N) * 2.f) * Env(T, 0.001f, 0.035f) * 1.2f;
 		}
 		return Finish(B, 0.6f);
+	}
+	case EWeapon::Rifle:
+	{
+		// A sharp crack, a deep punch and a long rolling tail: a bigger, drier report than the pistol's.
+		TArray<float> B = Blank(0.6f);
+		FLowPass Body(2600.f), Tail(1100.f), Sub(120.f);
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			const float N = Rng.FRandRange(-1.f, 1.f);
+			Body.Set(Sweep(T, 5200.f, 500.f, 0.08f));
+			const float Crack = N * Env(T, 0.0002f, 0.005f) * 2.6f;
+			const float Blast = Body.Run(N) * Env(T, 0.0006f, 0.045f) * 2.4f;
+			const float Punch = (O1.Sine(Sweep(T, 120.f, 42.f, 0.1f)) + Sub.Run(N) * 3.f) * Env(T, 0.001f, 0.08f) * 1.6f;
+			B[i] = Crack + Blast + Punch + Tail.Run(N) * Env(T, 0.03f, 0.2f) * 0.55f;
+		}
+		return Finish(B, 0.8f);
 	}
 	case EWeapon::Sniper:
 	{

@@ -122,6 +122,9 @@ public:
 	bool WasShotByAlly() const { return bShotByAlly; }
 	/** End of a level: Amount more health (never past the max). */
 	void Heal(float Amount);
+	/** DASH (special item): a burst straight ahead. False if the player doesn't have it, it isn't ready or can't be now. */
+	bool TryDash();
+	const DashRules::FDash& GetDash() const { return Dash; }
 	/** 180 degree turn (the 180 button / T key): the view swings round in TurnTime seconds. */
 	void TurnAround();
 	static constexpr float TurnTime = 0.18f;
@@ -198,6 +201,8 @@ private:
 	void TickWire(float DeltaSeconds);
 	void DrawWire(float DeltaSeconds);
 	void TickEating(float DeltaSeconds);
+	void TickDash(float DeltaSeconds);
+	void StopDash();
 	/** Dark laser in hand: nothing can be seen past SpecialRules::DarkVisionCm. */
 	void UpdateDarkness();
 	/** What the crosshair points at: a thin trace, then a fat one so a near miss of an enemy still counts. */
@@ -328,6 +333,9 @@ private:
 	float WireMissTime = 0.f;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> WireLine;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> WireHook;
+	DashRules::FDash Dash;
+	/** The dash's push in the movement component (a root motion source). */
+	uint16 DashPush = 0;
 	ThighRules::FEating Eating;
 	bool bEating = false;
 	float EatBlend = 0.f;

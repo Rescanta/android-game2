@@ -496,6 +496,7 @@ void ALakeShotDirector::Setup()
 	Firing(TEXT("16_impact_wall"), EWeapon::Shotgun, -3.f, 0.3f);
 	Firing(TEXT("17_impact_ground"), EWeapon::Pistol, -12.f, 0.3f);
 	Firing(TEXT("17b_bullet_line"), EWeapon::Sniper, -1.f, 0.35f);
+	Firing(TEXT("17b2_rifle"), EWeapon::Rifle, -3.f, 0.03f);
 	Firing(TEXT("17c_rocket_flying"), EWeapon::Rocket, 0.f, 0.25f);
 	Firing(TEXT("17d_rocket_boom"), EWeapon::Rocket, -9.f, 0.4f);
 	Firing(TEXT("17e_grenade"), EWeapon::LongGrenade, 8.f, 0.3f);
@@ -519,12 +520,20 @@ void ALakeShotDirector::Setup()
 		Shots.Add(C4);
 	}
 	// The special items of the Lake (SpecialItems.h): the new models in hand, the dark laser, the chicken being eaten, all
-	// 11 lying near the spawn on day 12.
+	// 13 lying near the spawn on day 12.
 	Firing(TEXT("66_special_confusion"), EWeapon::Confusion, 0.f, 0.15f);
 	Firing(TEXT("66b_special_wire"), EWeapon::WireGun, -4.f, 0.12f);
 	Firing(TEXT("66c_special_swap"), EWeapon::SwapGun, 2.f, 0.1f);
 	Firing(TEXT("66d_special_dark_laser"), EWeapon::DarkLaser, -5.f, 0.1f);
 	Firing(TEXT("66d2_special_chicken"), EWeapon::Thighs, 0.f, 0.8f);
+	for (const int32 Which : { 18, 19 })
+	{
+		FShot F{ Which == 18 ? TEXT("66g_special_dash_ready") : TEXT("66h_special_dash"), Spawn };
+		F.HudMode = 2;
+		F.Special = Which;
+		F.Delay = Which == 18 ? 0.6f : 0.08f;
+		Shots.Add(F);
+	}
 	for (const int32 Which : { 8, 9 })
 	{
 		FShot F{ Which == 8 ? TEXT("66e_special_eating") : TEXT("66f_special_day12"), Spawn };
@@ -1002,6 +1011,15 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			FRotator R = PC->GetControlRotation();
 			R.Pitch = Shot.Pitch;
 			PC->SetControlRotation(R);
+			return;
+		}
+		if ((Shot.Special == 18 || Shot.Special == 19) && Player)
+		{
+			Player->GetArsenalMutable().bDash = true;
+			if (Shot.Special == 19)
+			{
+				UE_LOG(LogTemp, Display, TEXT("[shots] dash: %d"), Player->TryDash());
+			}
 			return;
 		}
 		if (Shot.Special == 2 && GM)
