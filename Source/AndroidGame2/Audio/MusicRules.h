@@ -20,6 +20,7 @@ enum class EMusicTrack : uint8
 	Menu,
 	Lake,
 	LakeIntense,
+	LakeBriefing,  // the screen before each Lake day (calm, no drums)
 	LakeLate,      // Lake Day 6 onward (Ancient Fortress Dirge)
 	BossLake,      // Lake Day 12's bosses (giant with bow, brute with axe)
 	Castle,
@@ -37,6 +38,8 @@ struct FMusicStateInput
 	EMusicMode Mode = EMusicMode::Lake;
 	/** True while on the main menu screen (plays the dedicated Menu theme). */
 	bool bInMenu = false;
+	/** True on the screen before a day, until CONTINUE is tapped (Lake: the calm LakeBriefing track). */
+	bool bInBriefing = false;
 	/** True while actively playing a level/wave (not in Main Menu, Briefing, DayEnd, or Dead). */
 	bool bPlaying = false;
 	bool bPlayerAlive = false;
@@ -73,6 +76,7 @@ struct ANDROIDGAME2_API FWavInfo
  *  - Custom music (if added in Settings) replaces all built-in musics on repeat.
  *  - Otherwise, Lake map plays built-in Lake music, Castle Defence plays built-in Castle music,
  *    and FOG, RUINS and NOTHINGNESS each play their own track (no intense version).
+ *  - The screen before a Lake day (briefing) plays its own calm track until CONTINUE starts the day.
  *  - In Lake and Castle Defence modes, while playing & alive, if player HP < 30% of max HP
  *    AND there are remaining enemies in the level, the intense version plays instead.
  */
