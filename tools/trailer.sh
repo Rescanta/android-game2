@@ -2,6 +2,7 @@
 # Records the scenes of the store video offscreen (no window): the game plays itself (Game/TrailerDirector), 30 frames
 # per second of game -> Saved/Videos/trailer/<scene>.mp4. tools/art/trailer.py then cuts them together.
 #   tools/trailer.sh [scene ...]     scenes: spears giant rocket night hut boss castle ruins   (FRAMES=180)
+#   ("banner" = store/banner_giant.png: run the same command with -touchui -ResX=2048 -ResY=1000, frame 12)
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 "$PROJECT_DIR/tools/build-editor.sh" >/dev/null

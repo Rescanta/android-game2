@@ -103,7 +103,7 @@ void ATrailerDirector::StartScene()
 			const FVector2D XY = (S + T.InlandNormal(S.X, S.Y) * D) * 100.f + FVector2D(O);
 			return FVector(XY, Lake->GetGroundZ(XY));
 		};
-		const int32 Day = Scene == TEXT("spears") ? 1 : Scene == TEXT("giant") ? 4 : Scene == TEXT("rocket") ? 2 : Scene == TEXT("night") ? 6 : Scene == TEXT("hut") ? 2 : 12;
+		const int32 Day = Scene == TEXT("spears") ? 1 : Scene == TEXT("banner") ? 8 : Scene == TEXT("giant") ? 4 : Scene == TEXT("rocket") ? 2 : Scene == TEXT("night") ? 6 : Scene == TEXT("hut") ? 2 : 12;
 		if (Day > 1)
 		{
 			GM->GoToDay(Day);
@@ -147,6 +147,26 @@ void ATrailerDirector::StartScene()
 		else if (Scene == TEXT("boss"))
 		{
 			Give(EWeapon::Laser);
+		}
+		if (Scene == TEXT("banner"))
+		{
+			// The store banner (day 8: morning, giants): a giant close by in the yard, his club up, being shot at.
+			const auto Yard = T.YardFrame();
+			auto At = [&](float X, float Y) { const FVector2D XY = Yard.ToWorld(X, Y) * 100.f + FVector2D(O); return FVector(XY, Lake->GetGroundZ(XY)); };
+			const FVector Feet = At(6.f, 16.f);
+			const FVector Front = (At(6.f, 12.f) - Feet).GetSafeNormal2D();
+			const FVector Side = FVector::CrossProduct(FVector::UpVector, Front);
+			float Away = 1.f;
+			FParse::Value(FCommandLine::Get(), TEXT("bannerdistance="), Away);
+			Home = Feet + (Front * 800.f + Side * 510.f) * Away + FVector(0, 0, 100.f);
+			LookAt = (Feet - Home).GetSafeNormal2D().Rotation();
+			int32 Weapon = int32(EWeapon::Shotgun);
+			float ClubUp = 0.55f;
+			FParse::Value(FCommandLine::Get(), TEXT("bannerweapon="), Weapon);
+			FParse::Value(FCommandLine::Get(), TEXT("bannerclub="), ClubUp);
+			Give(EWeapon(Weapon));
+			Target = Spawn(uint8(EEnemyKind::Giant), 0, Feet, 6.f);
+			CastChecked<AEnemyCreature>(Target)->HoldActionForShots(uint8(FGiantBrain::EState::Windup), ClubUp);
 		}
 		if (Scene == TEXT("hut"))
 		{
@@ -253,7 +273,10 @@ void ATrailerDirector::Play(float DeltaSeconds)
 	{
 		Move = FVector2D(Local.Y, Local.X).GetSafeNormal();
 	}
-	Player->Move(Move);
+	if (Scene != TEXT("banner"))
+	{
+		Player->Move(Move);
+	}
 }
 
 void ATrailerDirector::Tick(float DeltaSeconds)
