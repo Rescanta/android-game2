@@ -28,11 +28,15 @@ Create app: name `Guns & Monsters`, language English, **Game**, **Free**. (A fre
 |---|---|
 | Privacy policy | your link |
 | Ads | No, it has no ads |
-| App access | Everything works without a login. Note for the reviewer: "Lake days 1-10 are free. Days 11-12 and EXTRAS (Castle Defence, Survival, Multiplayer) open 41 days after beating day 10, or at once with the in-app purchase full_game (main menu > EXTRAS). The EXTRAS button appears in the main menu once Lake day 4 is beaten; the Survival maps also need Castle Defence day 3 beaten." |
+| Sign-in details (was "App access") | **Yes**, parts are restricted (there is something to pay for). Name `Review code`, no username or password. "Any other information": the text below, with the code from `~/.android-keys/guns-and-monsters/review-code.txt`. Tick the box that it gives full access. |
 | Target audience | 13-15, 16-17, 18+. Do **not** tick younger ages |
 | Data safety | Collects or shares user data: **No** |
 | Advertising ID | No |
 | News, health, financial, government app | No |
+
+Text for the sign-in details (max 500 characters; needs a bundle that has the REVIEW CODE button). Keep the code secret, it opens the paid parts for free:
+
+    No login. To unlock all paid content for free: main menu > PRIVACY > REVIEW CODE, type <CODE>, press OK, then BACK. All 12 Lake days and EXTRAS (Castle Defence, Survival, Multiplayer) are then open. To jump to the paid Lake days: NEW GAME, start day 1, press the pause button (top left) > CODES, type skipDay10 (goes to day 11) and OK. The code invincibility10 makes you invincible for 10 minutes. Multiplayer needs two phones on the same Wi-Fi.
 
 **Content rating** (category Game). Answer what is true:
 - Violence: **yes**, the player shoots monsters with guns, in first person. The monsters are fantasy creatures; some of the player's allies look human and can be hurt too.

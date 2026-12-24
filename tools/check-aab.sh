@@ -23,6 +23,13 @@ print(1 if i<0 or b'true' not in d[i:i+24] else 0)
 P
 )"
 check "key password not inside" "$(grep -rqaF -f "$KEY_DIR/password.txt" "$TMP/a" || echo 1)"
+[ ! -s "$KEY_DIR/review-code.txt" ] || check "review code not inside" "$(python3 - "$KEY_DIR/review-code.txt" "$TMP/a" <<'P'
+import sys,pathlib
+c=open(sys.argv[1]).read().strip()
+n=[c.encode(),c.encode('utf-16-le')]
+print(0 if any(x in f.read_bytes() for f in pathlib.Path(sys.argv[2]).rglob('*') if f.is_file() for x in n) else 1)
+P
+)"
 al=1
 while read -r so; do
 	while read -r a; do (( a >= 16384 )) || al=0; done < <(readelf -lW "$so" | awk '$1=="LOAD"{print strtonum($NF)}')

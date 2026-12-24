@@ -1274,6 +1274,24 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				else if (M == 15)
 				{
+					// -storebuild -reviewcode=<the code>: it must open everything, a wrong one nothing.
+					if (FString Review; FParse::Value(FCommandLine::Get(), TEXT("reviewcode="), Review))
+					{
+						auto State = [&]() { return FString::Printf(TEXT("day 12 %d, extras shown %d open %d, survival %d, codes %d"), !GM->IsLakeDayLocked(12),
+							GM->AreExtrasShown(), GM->AreExtrasUnlocked(), GM->IsSurvivalUnlocked(), GM->AreCodesAllowed()); };
+						const FString Before = State();
+						GM->ApplyCode(TEXT("wrong1"));
+						const FString Wrong = State();
+						const FString Said = GM->ApplyCode(Review);
+						UE_LOG(LogTemp, Display, TEXT("Review code check: before [%s], wrong [%s], right [%s] '%s'"), *Before, *Wrong, *State(), *Said);
+						if (GM->GetMatchState() == ELakeMatchState::Menu)
+						{
+							GM->StartNewGame(false);
+						}
+						GM->ContinueFromBriefing();
+						const FString Skipped = GM->ApplyCode(TEXT("skipDay10"));
+						UE_LOG(LogTemp, Display, TEXT("Review skipDay10 check: '%s', now day %d"), *Skipped, GM->GetDayClock().Day);
+					}
 					HUD->SetScreen(EMenuScreen::Privacy);
 				}
 				else if (M == 14)

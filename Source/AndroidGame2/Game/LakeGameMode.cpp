@@ -170,6 +170,7 @@ void ALakeGameMode::BeginPlay()
 		CastleDaysBeaten = Saves->BestCastleDayBeaten >= 0 ? Saves->BestCastleDayBeaten
 			: UnlockRules::CastleDaysFromOldRecord(Saves->BestCastleWave > 0 ? CastleSurvivalRules::DayOfWave(Saves->BestCastleWave) : 0);
 		Lock = DayLock::FState::FromSave(Saves->bFullGame, Saves->LastOpenDay, Saves->DayWaitStart);
+		Lock.bReviewer = Saves->bReviewer;
 	}
 	if (DayLock::IsStoreBuild())
 	{
@@ -182,6 +183,7 @@ void ALakeGameMode::SaveDayLock()
 	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
 	{
 		Saves->bFullGame = Lock.bOwned;
+		Saves->bReviewer = Lock.bReviewer;
 		Saves->LastOpenDay = Lock.LastOpenDay;
 		Saves->DayWaitStart = Lock.WaitStart;
 		Saves->Write();
@@ -1192,7 +1194,13 @@ void ALakeGameMode::GoToDay(int32 Day)
 
 FString ALakeGameMode::ApplyCode(const FString& Typed)
 {
-	const Codes::FCode Code = DayLock::IsStoreBuild() ? Codes::FCode() : Codes::Parse(Typed); // no cheats in the store version
+	if (DayLock::IsStoreBuild() && DayLock::IsReviewCode(Typed))
+	{
+		Lock.bReviewer = true;
+		SaveDayLock();
+		return TEXT("Review code accepted: everything is unlocked");
+	}
+	const Codes::FCode Code = AreCodesAllowed() ? Codes::Parse(Typed) : Codes::FCode(); // no cheats in the store version
 	AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	switch (Code.Kind)
 	{

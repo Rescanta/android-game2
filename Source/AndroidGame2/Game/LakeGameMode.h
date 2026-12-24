@@ -142,12 +142,15 @@ public:
 	 *  in the store version EXTRAS are paid content too (DayLock: pay or wait). */
 	int32 GetLakeLevelsBeaten() const { return LakeLevelsBeaten; }
 	int32 GetCastleDaysBeaten() const { return CastleDaysBeaten; }
+	/** Store version with the review code typed: everything is open and the cheat codes work (else none there). */
+	bool IsReviewer() const { return DayLock::IsStoreBuild() && Lock.bReviewer; }
+	bool AreCodesAllowed() const { return !DayLock::IsStoreBuild() || Lock.bReviewer; }
 	bool AreExtrasPaidFor() const { return !DayLock::IsStoreBuild() || Lock.AreExtrasPaidFor(); }
-	bool AreExtrasShown() const { return UnlockRules::AreExtrasShown(LakeLevelsBeaten); }
-	bool AreExtrasUnlocked() const { return UnlockRules::AreExtrasUnlocked(AreExtrasPaidFor(), LakeLevelsBeaten); }
+	bool AreExtrasShown() const { return IsReviewer() || UnlockRules::AreExtrasShown(LakeLevelsBeaten); }
+	bool AreExtrasUnlocked() const { return IsReviewer() || UnlockRules::AreExtrasUnlocked(AreExtrasPaidFor(), LakeLevelsBeaten); }
 	/** The locked EXTRAS button: the lock screen (its wait begins only if day 10 is beaten). */
 	void ShowExtrasLocked() { ShowLocked(LakeLevelsBeaten); }
-	bool IsSurvivalUnlocked() const { return UnlockRules::IsSurvivalUnlocked(CastleDaysBeaten); }
+	bool IsSurvivalUnlocked() const { return IsReviewer() || UnlockRules::IsSurvivalUnlocked(CastleDaysBeaten); }
 	/** Store version (DayLock): is this Lake day still locked, the lock itself, the price to show, and the once-a-frame
 	 *  look at the clock and at Google Play (called by the HUD, so it also runs in the paused menus). */
 	bool IsLakeDayLocked(int32 Day) const { return DayLock::IsStoreBuild() && !Lock.IsOpen(Day); }

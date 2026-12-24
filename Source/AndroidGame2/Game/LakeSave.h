@@ -100,6 +100,8 @@ public:
 	UPROPERTY() bool bFullGame = false;
 	UPROPERTY() int32 LastOpenDay = 3; // (keep the 3: it marks saves of older versions, FState::FromSave)
 	UPROPERTY() FDateTime DayWaitStart = FDateTime(0);
+	/** Store version: the code for Google's app reviewers was typed (DayLock::IsReviewCode). */
+	UPROPERTY() bool bReviewer = false;
 
 	static constexpr int32 MaxEntries = 12;
 	static const TCHAR* SlotName() { return TEXT("LakeSaves"); }

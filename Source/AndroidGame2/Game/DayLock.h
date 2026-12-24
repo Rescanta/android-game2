@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/SecureHash.h"
 
 /** 1 only in the Google Play build (AndroidGame2Store.Target.cs, tools/build-aab.sh). */
 #ifndef GUNS_STORE_BUILD
@@ -39,8 +40,22 @@ namespace DayLock
 #endif
 	}
 
+	/** The fingerprint of the code for Google's app reviewers, who must reach everything without paying (PRIVACY > REVIEW CODE).
+	 *  The code itself is only in ~/.android-keys/guns-and-monsters/review-code.txt and in Play Console, never in git. */
+	inline constexpr const TCHAR* ReviewCodeHash = TEXT("334ED2028439D386ACA03CCF16CF76AB73526516");
+
+	/** Case and spaces don't matter. */
+	inline FString HashReviewCode(const FString& Typed)
+	{
+		const FTCHARToUTF8 Bytes(*(TEXT("guns-review:") + Typed.Replace(TEXT(" "), TEXT("")).ToLower()));
+		return FSHA1::HashBuffer(Bytes.Get(), Bytes.Length()).ToString();
+	}
+	inline bool IsReviewCode(const FString& Typed) { return HashReviewCode(Typed) == ReviewCodeHash; }
+
 	struct FState
 	{
+		/** The reviewers' code was typed: everything is open. Apart from bOwned, which Google Play's answer overwrites. */
+		bool bReviewer = false;
 		/** Paid: everything is open for good. */
 		bool bOwned = false;
 		/** The last day open without paying. */
@@ -59,15 +74,16 @@ namespace DayLock
 		}
 
 		/** The paid part of EXTRAS: paid for, or the wait is over (they need beaten days too, UnlockRules). */
-		bool AreExtrasPaidFor() const { return bOwned || LastOpenDay >= AllDays; }
-		bool IsOpen(int32 Day) const { return bOwned || Day <= LastOpenDay; }
+		bool IsPaidFor() const { return bOwned || bReviewer; }
+		bool AreExtrasPaidFor() const { return IsPaidFor() || LastOpenDay >= AllDays; }
+		bool IsOpen(int32 Day) const { return IsPaidFor() || Day <= LastOpenDay; }
 		int32 NextLockedDay() const { return LastOpenDay + 1; }
-		bool IsWaiting() const { return !bOwned && WaitStart.GetTicks() > 0; }
+		bool IsWaiting() const { return !IsPaidFor() && WaitStart.GetTicks() > 0; }
 
 		/** Day was beaten: starts the wait if the next one is locked, unless it runs already. */
 		bool BeginWait(int32 BeatenDay, const FDateTime& Now)
 		{
-			if (bOwned || IsWaiting() || BeatenDay < LastOpenDay)
+			if (IsPaidFor() || IsWaiting() || BeatenDay < LastOpenDay)
 			{
 				return false;
 			}

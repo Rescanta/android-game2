@@ -44,6 +44,13 @@ bool FDayLockTest::RunTest(const FString& Parameters)
 	L.bOwned = true;
 	TestTrue(TEXT("paid at once: extras are open"), L.AreExtrasPaidFor());
 
+	// Google's reviewers: everything open, also when Google Play says "not bought".
+	L = FState();
+	L.bReviewer = true;
+	TestTrue(TEXT("reviewer: all open"), L.IsOpen(12) && L.AreExtrasPaidFor() && !L.BeginWait(10, T0));
+	TestEqual(TEXT("a review code's case and spaces don't matter"), HashReviewCode(TEXT("AB 12c")), HashReviewCode(TEXT("ab12c")));
+	TestFalse(TEXT("other codes don't work"), IsReviewCode(TEXT("")) || IsReviewCode(TEXT("invincibility10")) || IsReviewCode(ReviewCodeHash));
+
 	// From the save file.
 	L = FState::FromSave(false, 3, T0);
 	TestTrue(TEXT("a wait begun after day 3 (older version) is dropped"), !L.IsWaiting() && L.IsOpen(10) && !L.IsOpen(11));

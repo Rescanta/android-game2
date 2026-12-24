@@ -831,7 +831,7 @@ void AFPSHUD::DrawMenu()
 			TEXT("Type a name for this save"));
 		return;
 	case EMenuScreen::Codes:
-		DrawTextEntry(TEXT("CODES"), TEXT("Type a code"));
+		DrawTextEntry(DayLock::IsStoreBuild() && GM && !GM->IsReviewer() ? TEXT("REVIEW CODE") : TEXT("CODES"), TEXT("Type a code"));
 		return;
 	case EMenuScreen::TestSetup: DrawTestSetup(); return;
 	case EMenuScreen::TestCount: DrawTestCount(); return;
@@ -858,7 +858,7 @@ void AFPSHUD::DrawMenu()
 		bool bFirst = true;
 		for (const TPair<EMenuButton, const TCHAR*>& It : Items)
 		{
-			if (It.Key == EMenuButton::Codes && DayLock::IsStoreBuild())
+			if (It.Key == EMenuButton::Codes && (GM ? !GM->AreCodesAllowed() : DayLock::IsStoreBuild()))
 			{
 				continue; // no cheat codes in the store version
 			}
@@ -1273,8 +1273,11 @@ void AFPSHUD::DrawPrivacy()
 		Y += H * 0.065f;
 	}
 	const FVector2D Size(620.f * UIScale, 96.f * UIScale);
-	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.78f);
+	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.72f);
 	AddButton(FBox2D(Pos, Pos + Size), TEXT("BACK"), EMenuButton::Back, 0, true);
+	// For Google's app reviewers, who must see the paid parts without paying (DayLock::IsReviewCode).
+	const FVector2D CodePos = Pos + FVector2D(0.f, Size.Y + 14.f * UIScale);
+	AddButton(FBox2D(CodePos, CodePos + Size), TEXT("REVIEW CODE"), EMenuButton::Codes);
 }
 
 void AFPSHUD::DrawExtras()
