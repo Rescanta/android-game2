@@ -10,9 +10,8 @@ struct FLakeTerrain;
  * (FLakeTerrain), yaw in degrees as Unreal's (the hut's local +Y = its front, where its toes point, faces
  * (-sin Yaw, cos Yaw)).
  *
- * - FHutRoute: where the cabin is. It rests docked at its stair (which stays on the ground), then turns, walks along
- *   the meadow away from the stair, turns round, walks back, turns to face the lake and docks exactly where it was,
- *   so the stair meets the porch again. Forever.
+ * - FHutRoute: where the cabin is. From where it was built it walks along the meadow, turns round, walks back to
+ *   exactly where it started, turns round and goes again. Forever, never standing still (user's wish).
  * - FHutGait: where the two feet are. A planted foot stays put on the ground; when the body has moved on (or turned)
  *   far enough from it, the foot is lifted in an arc and put down ahead, one foot at a time.
  * - SolveLeg: hip / knee / ankle joint turns so the ankle reaches a point (2-bone IK in the leg's plane, the knee
@@ -22,10 +21,7 @@ namespace ChickenHutWalk
 {
 	constexpr float WalkSpeed = 1.6f;      // m/s
 	constexpr float TurnSpeed = 20.f;      // deg/s
-	constexpr float DockRestSeconds = 40.f; // docked at the stair (time to climb in)
-	constexpr float FirstRestSeconds = 30.f;
-	constexpr float FarRestSeconds = 6.f;  // a pause at the far end of the walk
-	/** The walk: along the meadow at the hut's shore distance, this far round the lake (radians), away from the stair. */
+	/** The walk: along the meadow at the hut's shore distance, this far round the lake (radians). */
 	constexpr float WalkAngle = 0.4f;
 	constexpr int32 WalkPoints = 24;
 	/** Trees / stones are kept off this band round the walk (metres either side of the path). */
@@ -78,24 +74,22 @@ namespace ChickenHutWalk
 	class ANDROIDGAME2_API FHutRoute
 	{
 	public:
-		enum class EPhase : uint8 { Rest, Turn, Walk };
+		enum class EPhase : uint8 { Turn, Walk };
 		struct FStage
 		{
-			EPhase Phase = EPhase::Rest;
-			float Seconds = 0.f;           // Rest
+			EPhase Phase = EPhase::Turn;
 			float Yaw = 0.f;               // Turn: to this yaw
 			TArray<FVector2D> Path;        // Walk: along these points
-			bool bDocked = false;          // Rest at the stair
 		};
 
-		/** The hut's route on this map, starting docked at the stair (HutFrame). */
+		/** The hut's route on this map, starting where it was built (HutFrame). */
 		static FHutRoute Make(const FLakeTerrain& Terrain);
 		void Advance(float Dt);
 
 		FVector2D GetPos() const { return Pos; }
 		float GetYaw() const { return Yaw; }
-		bool IsDocked() const;
-		bool IsMoving() const;
+		/** At the far end of its walk or on the way back. */
+		bool IsReturning() const { return Index >= Stages.Num() / 2; }
 		float GetTime() const { return Time; }
 		const TArray<FStage>& GetStages() const { return Stages; }
 
@@ -104,12 +98,10 @@ namespace ChickenHutWalk
 
 		TArray<FStage> Stages;
 		int32 Index = 0;
-		float StageTime = 0.f;
 		float Dist = 0.f;
 		float Time = 0.f;
 		FVector2D Pos = FVector2D::ZeroVector;
 		float Yaw = 0.f;
-		bool bFirstRest = true;
 	};
 
 	class ANDROIDGAME2_API FHutGait

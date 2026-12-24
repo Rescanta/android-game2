@@ -52,24 +52,18 @@ namespace ChickenHutWalk
 		TArray<FVector2D> Out;
 		for (int32 K = 0; K <= WalkPoints; ++K)
 		{
-			// Away from the stair (which runs down the hut's +X = round the lake the other way).
 			Out.Add(K == 0 ? F.Origin : Terrain.PointAt(Theta0 - WalkAngle * K / WalkPoints, HutShoreMetres));
 		}
 		TArray<FVector2D> Back = Out;
 		Algo::Reverse(Back);
-		const float DockYaw = F.YawDegrees();
-		auto Rest = [&R](float S, bool bDocked) { FStage St; St.Phase = EPhase::Rest; St.Seconds = S; St.bDocked = bDocked; R.Stages.Add(St); };
 		auto Turn = [&R](float Y) { FStage St; St.Phase = EPhase::Turn; St.Yaw = Y; R.Stages.Add(St); };
 		auto Walk = [&R](const TArray<FVector2D>& P) { FStage St; St.Phase = EPhase::Walk; St.Path = P; R.Stages.Add(St); };
-		Rest(DockRestSeconds, true);
 		Turn(YawFacing(Out[1] - Out[0]));
 		Walk(Out);
-		Rest(FarRestSeconds, false);
 		Turn(YawFacing(Back[1] - Back[0]));
 		Walk(Back);
-		Turn(DockYaw);
 		R.Pos = F.Origin;
-		R.Yaw = DockYaw;
+		R.Yaw = F.YawDegrees();
 		R.Begin(0);
 		return R;
 	}
@@ -77,18 +71,7 @@ namespace ChickenHutWalk
 	void FHutRoute::Begin(int32 NewIndex)
 	{
 		Index = Stages.Num() > 0 ? NewIndex % Stages.Num() : 0;
-		StageTime = 0.f;
 		Dist = 0.f;
-	}
-
-	bool FHutRoute::IsDocked() const
-	{
-		return Stages.IsValidIndex(Index) && Stages[Index].Phase == EPhase::Rest && Stages[Index].bDocked;
-	}
-
-	bool FHutRoute::IsMoving() const
-	{
-		return Stages.IsValidIndex(Index) && Stages[Index].Phase != EPhase::Rest;
 	}
 
 	void FHutRoute::Advance(float Dt)
@@ -97,19 +80,7 @@ namespace ChickenHutWalk
 		for (int32 Guard = 0; Dt > 1e-6f && Stages.Num() > 0 && Guard < 16; ++Guard)
 		{
 			const FStage& S = Stages[Index];
-			if (S.Phase == EPhase::Rest)
-			{
-				const float Len = (S.bDocked && bFirstRest) ? FirstRestSeconds : S.Seconds;
-				const float Use = FMath::Min(Dt, Len - StageTime);
-				StageTime += Use;
-				Dt -= Use;
-				if (StageTime >= Len - 1e-6f)
-				{
-					bFirstRest = false;
-					Begin(Index + 1);
-				}
-			}
-			else if (S.Phase == EPhase::Turn)
+			if (S.Phase == EPhase::Turn)
 			{
 				const float Diff = FMath::FindDeltaAngleDegrees(Yaw, S.Yaw);
 				const float Step = TurnSpeed * Dt;

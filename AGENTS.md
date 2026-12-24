@@ -25,21 +25,20 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   HUT ON CHICKEN LEGS (user's picture `SourceArt/Reference/chicken_hut.jpg`; `World/ChickenHut`, rules + layout in
   `World/ChickenHutRules.h`, `Tests/ChickenHutTests.cpp`): log cabin on the meadow across the lake
   (`FLakeTerrain::HutFrame`, ground flattened + kept free of trees/stones, `HutFlatten` / `IsNearHut`), legs ~2.2x
-  the picture's (floor 12.55 m up), walkable inside (stove, table, bench, cauldron) via a 57-step stair to the porch.
+  the picture's (floor 12.55 m up), walkable inside (stove, table, bench, cauldron) (no way up on foot).
   Modelled in BLENDER FROM CODE (`tools/art/chicken_hut.py`, procedural numpy textures) -> `tools/build-hut.sh
   [--preview]` -> `/Game/Hut` (always cooked). Legs = thigh/shin/foot meshes on hip/knee/ankle joint components
   (ready to animate a walk later). The meshes don't collide; invisible boxes (`ChickenHutRules::CollisionBoxes`:
   walls, roof, ramp under the steps) and leg capsules do (per-triangle collision isn't built in the -nullrhi tests).
   Casts real sun shadows (cinematic flag) so the room is shaded; warm point light inside.
   NOT there on Lake day 1, there on every other day (`ALakeWorld::IsChickenHutOnDay`, `AChickenHut::SetPresent`; hut shots bring it back).
-  It WALKS (`World/ChickenHutWalk.h/.cpp` plain C++ + tests; `AChickenHut::Tick`): docked at its stair 30 s (later
-  40 s), turns, walks 1.6 m/s along the meadow away from the stair (`FHutRoute`, `WalkAngle` 0.4 rad round the lake at
-  the hut's shore distance), turns round, walks back and docks exactly where it was, forever. The STAIR (mesh + its
-  ramp / rail boxes, `FHutBox::bStair`) stays on the ground (absolute transform, `LeaveOnGround` in `StartWalking`).
+  It WALKS (`World/ChickenHutWalk.h/.cpp` plain C++ + tests; `AChickenHut::Tick`): from where it was built it walks
+  1.6 m/s along the meadow (`FHutRoute`, `WalkAngle` 0.4 rad round the lake at the hut's shore distance), turns round
+  on the spot, walks back, turns round and goes again, forever, NEVER standing still (user's wish). The STAIR WAS
+  REMOVED (user's wish; the porch can't be reached on foot; `Stair*` numbers in the rules are leftovers).
   Feet: `FHutGait` (planted feet never slide, one foot swings at a time in an arc, toes curl), legs posed by 2-bone IK
   (`SolveLeg`, knee bends backwards); the player on the floor / porch rides along. Trees / stones kept off the walk band
-  (`IsNearHut` covers it). Shots `03g_hut_walking`, `03h_hut_stair_alone` (`FShot::HutSeconds`, `AChickenHut::ShowAt`); video of it walking off
-  its stair: `tools/hut-video.sh` (offscreen, -hutvideo, 1/30 s of walk per frame -> `Saved/Videos/hut_walk.mp4`).
+  (`IsNearHut` covers it). Shots `03g_hut_walking` (`FShot::HutSeconds`, `AChickenHut::ShowAt`); video of its walk: `tools/hut-video.sh` (offscreen, -hutvideo, 1/30 s of walk per frame -> `Saved/Videos/hut_walk.mp4`).
   Player can swim, but a CROCODILE (`World/Crocodile`, primitives) strikes the instant the feet are 35 cm+
   deep in the lake (`CrocodileRules::AttackDepthCm`, `FWatch`): no warning, never seen before, the player is frozen
   as it bursts out of the water in front of the camera and its jaws shut 0.35 s later = dead ("Eaten by a crocodile"
