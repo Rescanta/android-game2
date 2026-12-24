@@ -8,6 +8,8 @@
 #include "Game/SurvivalRules.h"
 #include "World/CastleLayout.h"
 #include "World/CastleNav.h"
+#include "Game/HutArcherRules.h"
+#include "World/ChickenHut.h"
 #include "World/CinematicShadows.h"
 #include "Audio/GameAudio.h"
 
@@ -334,6 +336,72 @@ void AEnemyCreature::EnterFromWoods(const FVector2D& EntryXY)
 			Boundary->IgnoreActorWhenMoving(this, true);
 		}
 	}
+}
+
+void AEnemyCreature::StationInHut(AChickenHut* Hut, const FVector2D& LocalXY)
+{
+	bStationedInHut = true;
+	StationHut = Hut;
+	HutSpot = LocalXY;
+	HutWay.Reset();
+	ArcherBrain.ShootMaxRange = HutArcherRules::ShootRangeCm;
+	ArcherBrain.ShootMinRange = ArcherBrain.BashRange; // he can't step up to anyone: whoever isn't in reach is shot
+	// Placed by hand on the hut's floor (TickStation) after the hut itself has moved.
+	AddTickPrerequisiteActor(Hut);
+	TickStation(0.f);
+	if (Hut)
+	{
+		SetActorRotation(Hut->GetActorRightVector().Rotation()); // the hut's front is its +Y
+	}
+}
+
+void AEnemyCreature::TickStation(float DeltaSeconds)
+{
+	const AChickenHut* Hut = StationHut.Get();
+	if (!Hut)
+	{
+		return;
+	}
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (Move->MovementMode != MOVE_None)
+	{
+		Move->DisableMovement();
+	}
+	const FTransform HutT = Hut->GetActorTransform();
+	FVector Walking = FVector::ZeroVector;
+	if (HutWay.Num() > 0 && !IsDead())
+	{
+		const FVector2D To = HutWay[0] - HutSpot;
+		const float Dist = To.Size(), Step = HutArcherRules::WalkSpeed * DeltaSeconds;
+		if (Dist <= Step + 0.01f)
+		{
+			HutSpot = HutWay[0];
+			HutWay.RemoveAt(0);
+		}
+		else
+		{
+			HutSpot += To / Dist * Step;
+		}
+		if (Dist > 0.01f)
+		{
+			Walking = HutT.TransformVectorNoScale(FVector(To / Dist, 0.f)) * HutArcherRules::WalkSpeed * 100.f;
+			SetActorRotation(FMath::RInterpTo(GetActorRotation(), Walking.GetSafeNormal2D().Rotation(), DeltaSeconds, 10.f));
+		}
+	}
+	Move->Velocity = Walking; // only for the walk animation
+	SetActorLocation(HutT.TransformPosition(FVector(HutSpot, ChickenHutRules::FloorHeight) * 100.f)
+		+ FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), false, nullptr, ETeleportType::TeleportPhysics);
+}
+
+bool AEnemyCreature::FightsFromHut() const
+{
+	if (HutWay.Num() > 0)
+	{
+		return false;
+	}
+	const AChickenHut* Hut = StationHut.Get();
+	const APawn* Victim = GetTarget();
+	return HutSpot.Y > ChickenHutRules::FrontWallY || (Hut && Victim && Hut->IsInsideHut(Victim->GetActorLocation()));
 }
 
 void AEnemyCreature::HoldFlyerPhaseForShots(float PhaseRad, FFlyerBrain::EState State, float BankDeg)
@@ -1360,6 +1428,10 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 		Model->bEnableUpdateRateOptimizations = FGameSettings::EnemyAnimThrottle(FGameSettings::Get().Enemies);
 	}
 	Super::Tick(DeltaSeconds);
+	if (bStationedInHut)
+	{
+		TickStation(DeltaSeconds);
+	}
 
 	if (IsDead())
 	{
@@ -1901,9 +1973,21 @@ void AEnemyCreature::HoldActionForShots(uint8 State, float Progress)
 
 void AEnemyCreature::TickArcher(float DeltaSeconds, const FEnemySense& In)
 {
+	if (bStationedInHut && !FightsFromHut())
+	{
+		ArcherBrain.State = FArcherBrain::EState::Approach; // waiting inside, or on his way out
+		return;
+	}
 	const FArcherBrain::FOutput Out = ArcherBrain.Update(DeltaSeconds, In);
 	GetCharacterMovement()->MaxWalkSpeed = FArcherBrain::RunSpeed;
-	if (Out.bMove)
+	if (bStationedInHut)
+	{
+		if (Out.bMove && In.bPlayerAlive)
+		{
+			TurnTowardsPlayer(DeltaSeconds, 4.f); // stays in his place, looking out for the player
+		}
+	}
+	else if (Out.bMove)
 	{
 		WalkToWaypoint(DeltaSeconds);
 	}

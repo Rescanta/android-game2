@@ -858,6 +858,9 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	}
 	PrepareSpecials(Day);
 	Waves.Start(LevelPlans::Make(Day));
+	HutSquad.Start(Waves.Plan.HutArchers);
+	HutArchers.Reset();
+	NightSpiders.Start(Waves.Plan.NightSpiders);
 	SpawnQueue.Reset();
 	SpawnDelay = 0.f;
 	bLakeVictory = false;
@@ -1439,7 +1442,8 @@ int32 ALakeGameMode::GetAliveCounted() const
 	int32 N = 0;
 	for (const AEnemyBase* E : Enemies)
 	{
-		if (IsValid(E) && !E->IsDead() && E->bCountsForLevel)
+		const AEnemyCreature* C = Cast<AEnemyCreature>(E);
+		if (IsValid(E) && !E->IsDead() && E->bCountsForLevel && E->GetKind() != EEnemyKind::Spider && !(C && C->IsStationedInHut()))
 		{
 			++N;
 		}
@@ -1492,7 +1496,7 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 	else if (State.Mode == EMusicMode::Lake)
 	{
 		const int32 AliveCounted = GetAliveCounted();
-		if (AllKilledTime >= 0.f || Waves.IsComplete(AliveCounted, SpawnQueue.Num() == 0))
+		if (AllKilledTime >= 0.f || (Waves.IsComplete(AliveCounted, SpawnQueue.Num() == 0) && AreExtrasBeaten()))
 		{
 			State.RemainingEnemies = 0;
 		}
@@ -1739,6 +1743,11 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		}
 	}
 	TickLakeFinale(DeltaSeconds);
+	TickHutArchers(DeltaSeconds);
+	if (NightSpiders.Tick(DeltaSeconds, GetAlive(EEnemyKind::Spider)) && SpawnEnemy(EEnemyKind::Spider, EEnemyVariant::Normal, true))
+	{
+		NightSpiders.OnCame();
+	}
 	const int32 AliveCounted = GetAliveCounted();
 	if (Waves.Advance(AliveCounted, SpawnQueue.Num() == 0))
 	{
@@ -1763,7 +1772,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 			SpawnDelay = 1.f; // no spot right now: try again in a second
 		}
 	}
-	if (Waves.IsComplete(AliveCounted, SpawnQueue.Num() == 0) && !Finale.BlocksDayEnd())
+	if (Waves.IsComplete(AliveCounted, SpawnQueue.Num() == 0) && AreExtrasBeaten() && !Finale.BlocksDayEnd())
 	{
 		Waves.Killed = Waves.Total(); // (any that got lost count as killed)
 		SetGunner(false);
@@ -2761,6 +2770,53 @@ void ALakeGameMode::TickLakeFinale(float DeltaSeconds)
 	{
 		Finale.bBruteCame = false; // he got lost (fell out of the world): another one, or the day could never end
 	}
+}
+
+void ALakeGameMode::TickHutArchers(float DeltaSeconds)
+{
+	if (HutSquad.IsBeaten())
+	{
+		return;
+	}
+	AChickenHut* Hut = nullptr;
+	for (TActorIterator<AChickenHut> It(GetWorld()); It; ++It)
+	{
+		Hut = *It;
+	}
+	if (!Hut)
+	{
+		HutSquad.Start(0); // no hut, no archers: the day must not hang on them
+		return;
+	}
+	for (int32 i = 0; i < HutArchers.Num(); ++i)
+	{
+		if (!HutArchers[i].IsValid() || HutArchers[i]->IsDead())
+		{
+			HutSquad.OnGone(i);
+		}
+	}
+	HutArcherRules::FSquad::FOrder Order;
+	const HutArcherRules::FSquad Before = HutSquad;
+	if (!HutSquad.Tick(DeltaSeconds, Order))
+	{
+		return;
+	}
+	if (!Order.bNew)
+	{
+		HutArchers[Order.Archer]->WalkInHut(HutArcherRules::WayOut(Order.Spot));
+		return;
+	}
+	const FVector At = Hut->GetActorTransform().TransformPosition(FVector(HutArcherRules::Spot(Order.Spot), ChickenHutRules::FloorHeight + 1.f) * 100.f);
+	AEnemyCreature* Archer = Cast<AEnemyCreature>(SpawnEnemy(EEnemyKind::Archer, EEnemyVariant::Normal, true, 0.f, false, &At));
+	if (!Archer)
+	{
+		HutSquad = Before; // not now: again next frame
+		return;
+	}
+	Archer->StationInHut(Hut, HutArcherRules::Spot(Order.Spot));
+	HutArchers.SetNum(Order.Archer + 1);
+	HutArchers[Order.Archer] = Archer;
+	UE_LOG(LogLakeGame, Log, TEXT("Hut archer %d/%d comes (%s)"), Order.Archer + 1, HutSquad.Size, HutArcherRules::IsOutside(Order.Spot) ? TEXT("porch") : TEXT("inside"));
 }
 
 void ALakeGameMode::SpawnLakeAmbushCrocodile()

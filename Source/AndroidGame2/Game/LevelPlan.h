@@ -58,9 +58,14 @@ struct ANDROIDGAME2_API FLevelPlan
 	bool bFighter = false;
 	/** True for levels the user wrote down (an exact order of groups); false = computed from the old 7-minute spawns. */
 	bool bCustom = false;
+	/** Archers holding the hut on chicken legs (HutArcherRules, days 2-11), on top of the waves. */
+	int32 HutArchers = 0;
+	/** Spiders of a night day (NightSpiderRules), on top of the waves. */
+	int32 NightSpiders = 0;
 
+	/** All to be killed: the waves, the hut's archers and the night's spiders. */
 	int32 Total() const;
-	/** How many of a kind (and variant) are to be killed, passengers included. */
+	/** How many of a kind (and variant) are to be killed, passengers included (the waves only). */
 	int32 CountOf(EEnemyKind Kind, EEnemyVariant Variant = EEnemyVariant::Normal) const;
 	/** "40 enemies with spears", "12 flying enemies", ... (only what the level holds, biggest first). */
 	TArray<FString> ObjectiveLines() const;

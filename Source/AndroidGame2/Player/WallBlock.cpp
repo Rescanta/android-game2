@@ -70,7 +70,7 @@ void AWallBlock::ApplyRise(float Fraction)
 	SetActorScale3D(FVector(Width, WallRules::ThicknessCm, H) / 100.f);
 }
 
-bool AWallBlock::Strike(const FVector& Where)
+bool AWallBlock::Strike(const FVector& Where, bool bAtOnce)
 {
 	if (bCrumbling)
 	{
@@ -91,7 +91,7 @@ bool AWallBlock::Strike(const FVector& Where)
 		I.Scale = 1.5f + 0.5f * Strikes;
 		Fx->SpawnImpact(I);
 	}
-	if (Strikes >= WallRules::GiantStrikes)
+	if (bAtOnce || Strikes >= WallRules::GiantStrikes)
 	{
 		Crumble();
 		return true;

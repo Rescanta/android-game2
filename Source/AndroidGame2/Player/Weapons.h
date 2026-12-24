@@ -310,7 +310,7 @@ namespace WallRules
 	/** Walls standing at once (the gun holds one wall: one shot, the next one is bought: Shop::MagazinePrice); a new one
 	 *  makes the old one crumble. */
 	constexpr int32 MaxWalls = 1;
-	/** Blows of a giant's club (or the boss brute's axe, or the bow giant's arrow) that bring a wall down. */
+	/** Blows of a giant's club (or the boss brute's axe) that bring a wall down; one arrow of the bow giant does. */
 	constexpr int32 GiantStrikes = 3;
 	/** The ENDLESS wall gun: this many stand at once (each is an actor with a moving mesh: not without end). */
 	constexpr int32 MaxWallsEndless = 12;

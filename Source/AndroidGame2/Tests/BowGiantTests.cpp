@@ -292,6 +292,26 @@ bool FBowGiantLakeTest::RunTest(const FString& Parameters)
 			FVector2D::Distance(FVector2D(Giant->GetActorLocation()), WallXY) / 100.f, *Path), MaxStrikes == 3 && DownAt > 0.f);
 		Giant->Destroy();
 		G->Destroy();
+		// One arrow of the giant with the bow brings a whole wall down.
+		AWallBlock* Fresh = AWallBlock::Raise(Test.World, FVector(WallXY, Lake->GetGroundZ(WallXY)), FVector(In, 0.f).Rotation().Yaw, 0.f, 1400.f);
+		for (int32 i = 0; i < 90; ++i)
+		{
+			Test.Step();
+		}
+		const FVector From = FVector(WallXY - Along * 1200.f, Lake->GetGroundZ(WallXY) + 150.f);
+		const FVector Speed = FVector(Along, 0.f) * BowGiantRules::ArrowSpeedCmS;
+		TestFalse(TEXT("the new wall stands"), Fresh->IsCrumbling());
+		ASpearProjectile* Arrow = Test.World->SpawnActor<ASpearProjectile>(ASpearProjectile::StaticClass(), From, Speed.Rotation());
+		Arrow->LaunchGiantArrow(Speed, nullptr);
+		for (int32 i = 0; i < 30 && IsValid(Fresh) && !Fresh->IsCrumbling(); ++i)
+		{
+			Test.Step();
+		}
+		TestTrue(TEXT("one arrow brings the wall down"), !IsValid(Fresh) || Fresh->IsCrumbling());
+		if (IsValid(Arrow))
+		{
+			Arrow->Destroy(); // out of the way of the boss's own arrows below
+		}
 	}
 
 	// The giant with the bow and the brute walk out of the woods, through the invisible wall, onto the grass.

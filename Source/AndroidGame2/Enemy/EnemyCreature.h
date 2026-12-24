@@ -485,7 +485,16 @@ public:
 	void EnterFromWoods(const FVector2D& EntryXY);
 	bool IsEntering() const { return bEntering; }
 	/** Not while he is still in the woods: the player would end up outside the invisible wall. */
-	virtual bool CanBeSwapped() const override { return !bEntering; }
+	virtual bool CanBeSwapped() const override { return !bEntering && !bStationedInHut; }
+	/**
+	 * Lake days 2-11 (HutArcherRules): an archer in the hut on chicken legs. He stands on LocalXY (hut frame, metres) and is
+	 * carried along by the hut wherever it walks; on the porch he shoots, in the room he waits (unless the player comes in).
+	 */
+	void StationInHut(class AChickenHut* Hut, const FVector2D& LocalXY);
+	/** Walk these points of the hut's floor one after another and stay at the last. */
+	void WalkInHut(const TArray<FVector2D>& Way) { HutWay = Way; }
+	bool IsStationedInHut() const { return bStationedInHut; }
+	bool IsWalkingInHut() const { return HutWay.Num() > 0; }
 	/** The jump to the player's place isn't a run: it must not tire the boss. */
 	virtual void OnTeleported() override { BossPrevLoc = FVector::ZeroVector; }
 	/** Boss brute bent low (and his capsule with him) on his way through the castle's gate and the Great Hall. */
@@ -730,6 +739,14 @@ private:
 	bool bCastleBossBrute = false;
 	bool bBowGiant = false;
 	FBowGiantBrain BowBrain;
+	/** Moves with the hut, along HutWay; also as a body on its floor. */
+	void TickStation(float DeltaSeconds);
+	/** In his place and allowed to shoot. */
+	bool FightsFromHut() const;
+	bool bStationedInHut = false;
+	TWeakObjectPtr<class AChickenHut> StationHut;
+	FVector2D HutSpot = FVector2D::ZeroVector;
+	TArray<FVector2D> HutWay;
 	bool bEntering = false;
 	FVector2D EntryPoint = FVector2D::ZeroVector;
 	float EnterTime = 0.f;

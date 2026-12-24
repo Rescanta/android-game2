@@ -74,6 +74,8 @@ GameInfo::FLevelWaveTable GameInfo::WaveTableForLevel(int32 Level)
 		Table.Rows.Add(Row);
 	}
 
+	Table.Totals.Archer += Plan.HutArchers;
+	Table.Totals.Total += Plan.HutArchers + Plan.NightSpiders;
 	if (L == 1)
 	{
 		Table.Note = TEXT("4 waves of 10 spear creatures. Forest & lake snakes spawn separately.");
@@ -92,7 +94,7 @@ GameInfo::FLevelWaveTable GameInfo::WaveTableForLevel(int32 Level)
 	}
 	else if (L == LevelPlans::GunnerCopyLevel)
 	{
-		Table.Note = TEXT("Same enemies as level 7. Machine gunner covers your back all level.");
+		Table.Note = TEXT("Night: level 7's enemies + 20 spiders (in the total). Machine gunner covers your back all level.");
 	}
 	else if (L == 8)
 	{
@@ -105,6 +107,10 @@ GameInfo::FLevelWaveTable GameInfo::WaveTableForLevel(int32 Level)
 	else
 	{
 		Table.Note = TEXT("Every 3rd wave is a BIG wave. Forest & lake snakes spawn separately.");
+	}
+	if (Plan.HutArchers > 0)
+	{
+		Table.Note += FString::Printf(TEXT(" Total includes %d hut archers."), Plan.HutArchers);
 	}
 	return Table;
 }

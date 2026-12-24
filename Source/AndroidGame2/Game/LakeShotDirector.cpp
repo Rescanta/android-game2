@@ -2,6 +2,7 @@
 #include "World/CastleLayout.h"
 #include "Game/CastleSurvivalRules.h"
 #include "World/ChickenHutRules.h"
+#include "Game/HutArcherRules.h"
 #include "World/ChickenHut.h"
 #include "World/ChickenHutWalk.h"
 #include "World/RuinsLayout.h"
@@ -311,6 +312,9 @@ void ALakeShotDirector::Setup()
 		}
 		// Walking (World/ChickenHutWalk.h): where the route has it then, seen from its side; the stair left behind.
 		const float WalkT = ChickenHutWalk::FirstRestSeconds + 32.f;
+		FShot Archers{ TEXT("03i_hut_archers"), Look(W(F.ToWorld(6.f, 14.f), 15.f), W(F.ToWorld(0.8f, 2.f), 13.6f)) };
+		Archers.HutSeconds = 0.f;
+		Archers.Special = 18; // the archers (days 2-11) on the porch and in the room
 		ChickenHutWalk::FHutRoute Route = ChickenHutWalk::FHutRoute::Make(T);
 		while (Route.GetTime() < WalkT)
 		{
@@ -353,6 +357,7 @@ void ALakeShotDirector::Setup()
 			VideoLookZ = GroundZ + 750.f;
 			UE_LOG(LogTemp, Log, TEXT("[hutvideo] %d frames from walk second %.1f"), VideoFrames, VideoStart);
 		}
+		Shots.Add(Archers);
 		FShot Alone{ TEXT("03h_hut_stair_alone"), Look(W(F.ToWorld(24.f, 14.f), 1.7f), W(F.ToWorld(2.f, 0.f), 6.f)) };
 		Alone.HutSeconds = WalkT;
 		Shots.Add(Alone);
@@ -793,6 +798,20 @@ void ALakeShotDirector::Setup()
 		Brief.HudMode = 2;
 		Brief.Special = 9;
 		Shots.Add(Brief);
+		for (const int32 D : { 6, 11 })
+		{
+			FShot Other{ FString::Printf(TEXT("35_day%02d_briefing"), D), Brief.View };
+			Other.HudMode = 2;
+			Other.Special = 19;
+			Other.LakeDay = D;
+			Shots.Add(Other);
+		}
+		FShot Night{ TEXT("35b_day06_played"), Brief.View };
+		Night.HudMode = 2;
+		Night.Special = 20;
+		Night.LakeDay = 6;
+		Night.Delay = 8.f;
+		Shots.Add(Night);
 		FShot Day{ TEXT("33b_day12_bow_giant"), Brief.View };
 		Day.HudMode = 2;
 		Day.Special = 10;
@@ -879,6 +898,22 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			LakeW->FellTree(TreeToFell, Shot.View.GetRotation().GetRightVector());
 		}
 	}
+	if (Shot.Special == 18)
+	{
+		for (TActorIterator<AChickenHut> It(GetWorld()); It; ++It)
+		{
+			for (int32 i = 0; i < HutArcherRules::NumSpots; ++i)
+			{
+				const FTransform At(It->GetActorLocation() + FVector(0, 0, 1400.f));
+				if (AEnemyCreature* C = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+				{
+					C->SetKind(EEnemyKind::Archer);
+					C->FinishSpawning(At);
+					C->StationInHut(*It, HutArcherRules::Spot(i));
+				}
+			}
+		}
+	}
 	if (Shot.Special == 16)
 	{
 		const FVector From = Shot.View.TransformPosition(FVector(300.f, 900.f, 500.f));
@@ -908,6 +943,32 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		if (Boss)
 		{
 			const_cast<AEnemyCreature*>(Boss)->TakeDamage(1.e6f, FDamageEvent(), nullptr, this);
+		}
+		return;
+	}
+	if (Shot.HudMode == 2 && Shot.Special >= 19)
+	{
+		if (Model)
+		{
+			Model->SetActorHiddenInGame(true);
+		}
+		ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+		if (GM && GM->GetMatchState() == ELakeMatchState::Menu)
+		{
+			GM->StartNewGame(false);
+		}
+		if (GM)
+		{
+			GM->GoToDay(Shot.LakeDay);
+			PC->SetViewTarget(PC->GetPawn());
+			if (Shot.Special == 19)
+			{
+				GM->ShowBriefingForShots();
+			}
+			else
+			{
+				GM->ContinueFromBriefing();
+			}
 		}
 		return;
 	}

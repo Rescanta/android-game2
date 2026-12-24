@@ -1851,6 +1851,20 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 		Text(FString::Printf(TEXT("Wave %d / %d%s"), Waves.Wave + 1, Waves.Plan.Waves.Num(), bBig ? TEXT("  -  BIG WAVE") : TEXT("")), FVector2D(W * 0.5f, 158.f * UIScale), 0.85f,
 			bBig ? FLinearColor(1.f, 0.35f, 0.2f, 1.f) : FLinearColor(1.f, 1.f, 1.f, 0.75f));
 	}
+	// The day's enemies outside the waves.
+	TArray<FString> Extras;
+	if (const int32 HutLeft = GM->GetHutArchersLeft())
+	{
+		Extras.Add(FString::Printf(TEXT("Archers in the hut on legs: %d left"), HutLeft));
+	}
+	if (const int32 SpidersLeft = GM->GetNightSpidersLeft())
+	{
+		Extras.Add(FString::Printf(TEXT("Spiders: %d left"), SpidersLeft));
+	}
+	if (Extras.Num() > 0)
+	{
+		Text(FString::Join(Extras, TEXT("  -  ")), FVector2D(W * 0.5f, 194.f * UIScale), 0.85f, FLinearColor(1.f, 0.85f, 0.35f, 1.f));
+	}
 	DrawBowGiantBar(GM);
 	if (GM->GetAllKilledTime() >= 0.f && !GM->IsBossVictoryBanner())
 	{
@@ -1929,7 +1943,7 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 	Text(Plan.Level >= LevelPlans::MaxLakeDays ? TEXT("The last day. Kill:") : TEXT("To reach the next day, kill:"), FVector2D(W * 0.5f, H * 0.2f), 1.3f, White);
 	const TArray<FString> Lines = Plan.ObjectiveLines();
 	float Y = H * 0.28f;
-	const float Step = FMath::Min(70.f * UIScale, H * (Plan.Level >= LevelPlans::MaxLakeDays ? 0.28f : 0.34f) / FMath::Max(1, Lines.Num()));
+	const float Step = FMath::Min(70.f * UIScale, H * (Plan.Level >= LevelPlans::MaxLakeDays ? 0.28f : Plan.HutArchers > 0 ? 0.32f : 0.34f) / FMath::Max(1, Lines.Num()));
 	for (const FString& L : Lines)
 	{
 		OutlinedText(L, FVector2D(W * 0.5f, Y), Lines.Num() > 5 ? 1.2f : 1.6f, FLinearColor::White, FLinearColor(0.75f, 0.05f, 0.03f, 0.9f));
@@ -1947,6 +1961,11 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 	if (const int32 Big = Plan.NumBigWaves())
 	{
 		Extra += FString::Printf(TEXT("  -  %d big wave%s"), Big, Big == 1 ? TEXT("") : TEXT("s"));
+	}
+	if (Plan.HutArchers > 0)
+	{
+		OutlinedText(FString::Printf(TEXT("OBJECTIVE: defeat all %d archers in the hut on chicken legs, across the lake"), Plan.HutArchers), FVector2D(W * 0.5f, H * 0.618f), 1.1f,
+			FLinearColor(1.f, 0.85f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	}
 	Text(Extra, FVector2D(W * 0.5f, H * 0.66f), 0.85f, FLinearColor(0.85f, 0.85f, 0.85f, 0.95f));
 	if (Plan.Level == LevelPlans::NoAllyLevel)

@@ -5,6 +5,11 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Components/CapsuleComponent.h"
+#include "Enemy/EnemyCreature.h"
+#include "Engine/DamageEvents.h"
+#include "Game/HutArcherRules.h"
+#include "GameFramework/WorldSettings.h"
 #include "World/ChickenHut.h"
 #include "World/ChickenHutRules.h"
 #include "World/ChickenHutWalk.h"
@@ -354,6 +359,155 @@ bool FChickenHutWalkableTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Hut back: at its dock"), FVector::Dist2D(Hut->GetActorLocation(), Base) < 10.f);
 	TestTrue(TEXT("Hut back: walks again"), Hut->IsWalking() && Hut->IsActorTickEnabled());
 	TestTrue(TEXT("Hut back: collides"), HitsHut());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHutArcherSquadTest, "AndroidGame2.ChickenHut.ArcherSquad",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FHutArcherSquadTest::RunTest(const FString& Parameters)
+{
+	using namespace HutArcherRules;
+	FSquad S;
+	TestTrue(TEXT("Other days: nobody"), S.IsBeaten() && CountOnDay(1) == 0 && CountOnDay(12) == 0);
+	for (int32 Day = 2; Day <= 11; ++Day)
+	{
+		TestEqual(FString::Printf(TEXT("18 on day %d"), Day), CountOnDay(Day), 18);
+	}
+	S.Start(CountOnDay(2));
+	FSquad::FOrder O;
+	auto Settle = [&](int32& New, int32& Out)
+	{
+		New = Out = 0;
+		for (int32 i = 0; i < 200; ++i)
+		{
+			if (S.Tick(0.05f, O))
+			{
+				(O.bNew ? New : Out) += 1;
+				if (O.bNew && S.Came > NumSpots)
+				{
+					TestFalse(TEXT("later ones appear inside"), IsOutside(O.Spot));
+				}
+			}
+		}
+	};
+	int32 New = 0, Out = 0;
+	Settle(New, Out);
+	TestTrue(TEXT("four at first, each in his place"), New == 4 && Out == 0 && S.Alive() == 4 && S.Left() == 18);
+	for (int32 Dead = 1; Dead <= 18; ++Dead)
+	{
+		// One of those outside falls.
+		const int32 Victim = S.At[0] != INDEX_NONE ? S.At[0] : S.At[1];
+		TestTrue(TEXT("somebody outside"), Victim != INDEX_NONE);
+		S.OnGone(Victim);
+		Settle(New, Out);
+		TestEqual(FString::Printf(TEXT("%d dead: a new one while there are any"), Dead), New, Dead <= 14 ? 1 : 0);
+		TestEqual(FString::Printf(TEXT("%d dead: replaced from inside"), Dead), Out, Dead <= 16 ? 1 : 0);
+		TestEqual(FString::Printf(TEXT("%d dead: left"), Dead), S.Left(), 18 - Dead);
+		TestEqual(FString::Printf(TEXT("%d dead: alive"), Dead), S.Alive(), FMath::Min(4, 18 - Dead));
+		TestEqual(FString::Printf(TEXT("%d dead: beaten"), Dead), S.IsBeaten(), Dead == 18);
+	}
+	TestEqual(TEXT("18 came in all"), S.Came, 18);
+	// All four at once (a rocket): the next ones come and go out.
+	S.Start(18);
+	Settle(New, Out);
+	for (int32 i = 0; i < 4; ++i)
+	{
+		S.OnGone(i);
+	}
+	Settle(New, Out);
+	TestTrue(TEXT("a whole new four"), New == 4 && Out == 2 && S.Alive() == 4 && S.At[0] != INDEX_NONE && S.At[1] != INDEX_NONE);
+	// Every place and the way out are free of walls and furniture.
+	auto IsFree = [&](const FVector2D& P)
+	{
+		for (const ChickenHutRules::FHutBox& B : ChickenHutRules::CollisionBoxes())
+		{
+			const float Z = ChickenHutRules::FloorHeight + 0.5f;
+			if (!B.bStair && FMath::Abs(B.PitchDeg) < 0.01f && FMath::Abs(Z - B.Centre.Z) < B.Half.Z
+				&& FMath::Abs(P.X - B.Centre.X) < B.Half.X + 0.3f && FMath::Abs(P.Y - B.Centre.Y) < B.Half.Y + 0.3f)
+			{
+				return false;
+			}
+		}
+		return true;
+	};
+	for (int32 From = NumOutside; From < NumSpots; ++From)
+	{
+		for (int32 To = 0; To < NumOutside; ++To)
+		{
+			FVector2D P = Spot(From);
+			for (const FVector2D& Next : WayOut(To))
+			{
+				for (float T = 0.f; T <= 1.f; T += 0.05f)
+				{
+					const FVector2D Q = FMath::Lerp(P, Next, T);
+					if (!IsFree(Q))
+					{
+						AddError(FString::Printf(TEXT("Way %d -> %d blocked at (%.2f, %.2f)"), From, To, Q.X, Q.Y));
+					}
+				}
+				P = Next;
+			}
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHutArcherWorldTest, "AndroidGame2.ChickenHut.Archers",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FHutArcherWorldTest::RunTest(const FString& Parameters)
+{
+	using namespace HutArcherRules;
+	FHutTestWorld Test;
+	Test.World->GetWorldSettings()->NotifyBeginPlay(); // creatures tick only once play has begun
+	Test.World->SpawnActor<ALakeWorld>();
+	AChickenHut* Hut = nullptr;
+	for (TActorIterator<AChickenHut> It(Test.World); It; ++It)
+	{
+		Hut = *It;
+	}
+	if (!TestNotNull(TEXT("Hut"), Hut))
+	{
+		return false;
+	}
+	const FTransform Start(Hut->GetActorLocation() + FVector(0, 0, 1400.f));
+	AEnemyCreature* Archer = Test.World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), Start, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!TestNotNull(TEXT("Archer"), Archer))
+	{
+		return false;
+	}
+	Archer->SetKind(EEnemyKind::Archer);
+	Archer->FinishSpawning(Start);
+	Archer->StationInHut(Hut, Spot(2));
+	auto Local = [&]()
+	{
+		const FVector Feet = Archer->GetActorLocation() - FVector(0, 0, Archer->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+		return Hut->GetActorTransform().InverseTransformPosition(Feet) / 100.f;
+	};
+	auto StandsAt = [&](int32 I) { return FVector::Dist(Local(), FVector(Spot(I), ChickenHutRules::FloorHeight)) < 0.05f; };
+	TestTrue(TEXT("Waits inside"), StandsAt(2) && Archer->IsStationedInHut() && !Archer->CanBeSwapped());
+	Archer->WalkInHut(WayOut(0));
+	for (int32 i = 0; i < 30 * 6; ++i)
+	{
+		++GFrameCounter; // (actors tick once per engine frame)
+		Test.World->Tick(LEVELTICK_All, 1.f / 30.f);
+	}
+	TestTrue(FString::Printf(TEXT("Went out to the porch (at %s)"), *Local().ToString()), StandsAt(0) && !Archer->IsWalkingInHut());
+	// The hut walks off with him.
+	const FVector Before = Archer->GetActorLocation();
+	Hut->FastForwardTo(ChickenHutWalk::FirstRestSeconds + 30.f);
+	for (int32 i = 0; i < 5; ++i)
+	{
+		++GFrameCounter; // (actors tick once per engine frame)
+		Test.World->Tick(LEVELTICK_All, 1.f / 30.f);
+	}
+	TestTrue(TEXT("Carried along by the hut"), StandsAt(0) && FVector::Dist2D(Before, Archer->GetActorLocation()) > 1000.f);
+	Archer->TakeDamage(1.e6f, FDamageEvent(), nullptr, nullptr);
+	for (int32 i = 0; i < 5; ++i)
+	{
+		++GFrameCounter; // (actors tick once per engine frame)
+		Test.World->Tick(LEVELTICK_All, 1.f / 30.f);
+	}
+	TestTrue(TEXT("Dies and lies on the porch"), Archer->IsDead() && StandsAt(0));
 	return true;
 }
 
