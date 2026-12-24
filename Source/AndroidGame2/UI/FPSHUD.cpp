@@ -1227,7 +1227,7 @@ void AFPSHUD::DrawDayLocked()
 	const FString Days = FString::Printf(TEXT("%d - %d"), Day, LevelPlans::MaxLakeDays);
 	Text(FString::Printf(TEXT("DAYS %s AND EXTRAS ARE LOCKED"), *Days), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(1.f, 0.85f, 0.35f));
 	Text(bWaiting ? FString::Printf(TEXT("Well done, you beat day %d! Your game is saved: come back with LOAD."), Day - 1)
-		: FString(TEXT("Paid content. EXTRAS: Castle Defence, Survival and Multiplayer")), FVector2D(W * 0.5f, H * 0.19f), 1.2f, White);
+		: FString(TEXT("This is paid content.")), FVector2D(W * 0.5f, H * 0.19f), 1.2f, White);
 	Text(bWaiting ? FString(TEXT("They all open for free in")) : FString::Printf(TEXT("Beat day %d at the Lake, then they all open for free in"), Day - 1), FVector2D(W * 0.5f, H * 0.28f), 1.3f, White);
 	OutlinedText(DayLock::FormatLeft(Lock.TimeLeft(FDateTime::UtcNow())), FVector2D(W * 0.5f, H * 0.37f), 3.f, FLinearColor(1.f, 1.f, 1.f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	Text(bWaiting ? TEXT("or play on right now:") : TEXT("or without waiting:"), FVector2D(W * 0.5f, H * 0.46f), 1.3f, White);
@@ -1236,7 +1236,9 @@ void AFPSHUD::DrawDayLocked()
 	const FBox2D Buy(Pos, Pos + Size);
 	AddButton(Buy, FString::Printf(TEXT("UNLOCK EVERYTHING  -  %s"), *GM->GetFullGamePrice()), EMenuButton::BuyFullGame, 0, true);
 	NewGameRect = Buy;
-	Text(TEXT("Pay once: every Lake day and EXTRAS open for good, no waiting."), FVector2D(W * 0.5f, H * 0.68f), 1.05f, White);
+	Text(FString::Printf(TEXT("You get %d more Lake days (%s) and EXTRAS: Castle Defence, Survival and Multiplayer."), LevelPlans::MaxLakeDays - Day + 1, *Days),
+		FVector2D(W * 0.5f, H * 0.68f), 1.2f, FLinearColor(1.f, 0.85f, 0.35f));
+	Text(TEXT("Pay once, yours for good, no waiting."), FVector2D(W * 0.5f, H * 0.73f), 1.05f, White);
 	// SAVE under an own name next to BACK (the game was saved as "Day N" already); from the main menu only BACK.
 	const FVector2D RowPos(Pos.X, H * 0.78f);
 	const float Gap = 14.f * S, RowH = 96.f * S;
