@@ -90,6 +90,9 @@ namespace MusicRules
 	/** Crossfade duration when transitioning between normal and intense tracks (seconds). */
 	constexpr float CrossfadeSeconds = 0.5f;
 
+	/** Playing Lake or Castle Defence, alive, below IntenseHealthFraction: low enough for the intense music, whatever is
+	 *  playing (late days and bosses have their own track). The player's health comes back slowly then (FLowHealthRegen). */
+	ANDROIDGAME2_API bool IsLowHealth(const FMusicStateInput& Input);
 	ANDROIDGAME2_API bool IsIntense(const FMusicStateInput& Input);
 	ANDROIDGAME2_API EMusicTrack SelectTrack(const FMusicStateInput& Input);
 	ANDROIDGAME2_API const TCHAR* AssetPath(EMusicTrack Track);

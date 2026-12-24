@@ -33,7 +33,7 @@ float FWavInfo::DurationSeconds() const
 	return float(double(DataSize) / double(int64(SampleRate) * int64(FrameBytes())));
 }
 
-bool MusicRules::IsIntense(const FMusicStateInput& Input)
+bool MusicRules::IsLowHealth(const FMusicStateInput& Input)
 {
 	if (Input.Mode != EMusicMode::Lake && Input.Mode != EMusicMode::Castle)
 	{
@@ -47,11 +47,12 @@ bool MusicRules::IsIntense(const FMusicStateInput& Input)
 	{
 		return false;
 	}
-	if (Input.RemainingEnemies <= 0)
-	{
-		return false;
-	}
 	return (Input.PlayerHealth / Input.PlayerMaxHealth) < IntenseHealthFraction;
+}
+
+bool MusicRules::IsIntense(const FMusicStateInput& Input)
+{
+	return Input.RemainingEnemies > 0 && IsLowHealth(Input);
 }
 
 EMusicTrack MusicRules::SelectTrack(const FMusicStateInput& Input)

@@ -13,6 +13,7 @@
 #include "Game/SurvivalRules.h"
 #include "Game/TestRules.h"
 #include "Game/UnlockRules.h"
+#include "Player/HealthRegen.h"
 #include "Player/SpecialItems.h"
 #include "Audio/MusicRules.h"
 #include "Enemy/BowGiant.h"
@@ -376,6 +377,7 @@ private:
 	bool bBossVictoryBanner = false;
 	bool bCastleMap = false;
 	bool bShopHealUsed = false;
+	FLowHealthRegen LowHealthRegen;
 	TWeakObjectPtr<class AEnemyCreature> CastleGiant;
 	TWeakObjectPtr<class AEnemyCreature> CastleBossBrute;
 	TWeakObjectPtr<class AEnemyCreature> LakeBowGiant;

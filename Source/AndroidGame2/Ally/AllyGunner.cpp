@@ -509,7 +509,7 @@ void AAllyGunner::LandMelee()
 	}
 	const bool bKick = Brain.State == FGunnerBrain::EState::Kick;
 	UGameplayStatics::ApplyDamage(Enemy, bKick ? GunnerRules::KickDamage : GunnerRules::KnifeDamage, GetController(), this, UDamageType::StaticClass());
-	if (bKick && !Enemy->IsDead())
+	if (bKick && !Enemy->IsDead() && Enemy->CanBePushed())
 	{
 		const FVector Push = (Enemy->GetActorLocation() - GetActorLocation()).GetSafeNormal2D() * GunnerRules::KickPush + FVector(0, 0, 350.f);
 		Enemy->LaunchCharacter(Push, true, true);

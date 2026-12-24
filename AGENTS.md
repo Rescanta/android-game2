@@ -171,9 +171,12 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   With the special items: confused bosses hurt only other enemies (never the player / allies), a clear-headed boss ignores confused
   enemies while the player lives, and the swap gun does nothing to a boss still in the woods (`AEnemyBase::CanBeSwapped`).
 - **BOSS BRUTE WITH THE AXE** (`CastleSurvivalRules::BossBrute`, `AEnemyCreature::MakeCastleBossBrute`; castle day 9 wave 1 and Lake
-  day 12): 2x a brute's size, 15000 HP, one blow kills. Two attacks with the user's clips (`A_Swampling_AxeChop / _AxeLeap`,
+  day 12): 2x a brute's size, 150000 HP, one blow kills (player and allies);
+  being hit never slows, stops or pushes him (no flinch, `CanBePushed` false: the gunner's kick too). Two attacks with the user's clips (`A_Swampling_AxeChop / _AxeLeap`,
   carried over by `tools/art/retarget_clip.py`): an overhead CHOP (he stops for it, 0.45 s) and his long pounce (3 m high, 5 m
-  far) ending in the same blow as he LANDS. In the castle he comes in through the broken back gate, bent low under its arch and through the
+  far) ending in the same blow as he LANDS. The pounce is aimed
+  right in front of the victim (`LeapDistance`, up to 5 m; it used to fly over anyone near). Whoever stands closer than the axe comes down is shoved out
+  under it in the last 0.2 s of the wind-up (`ShoveUnderAxe`, root motion; `StrikeWithAxe`, test `Enemy.BossBruteAxe`). In the castle he comes in through the broken back gate, bent low under its arch and through the
   hall, and so he walks through the cloisters and the storeys below after whoever hides there (`StoopsAt`, smaller capsule). Shots `66*`.
 - **Lake VICTORY screen** (day 12 beaten): exact time played to 1/100 s in the biggest letters + each day's own time (`FRunStats`, `DaySeconds`, only while playing, stops the moment the
   level is won), kills, the player's own kills by headshot, euros; kept in the saves (older saves: only the days since are counted, said under the time; shot `19r`). PLAY DAY 1 / a save made
@@ -310,6 +313,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   via `Audio/CustomMusic_UPL.xml` + `Audio/Android/CustomMusicHelper.java`, desktop Linux `zenity` + `ffmpeg`) decodes
   any audio file into persistent 16-bit PCM WAV streamed on repeat instead of all built-in tracks; click `X` in
   Settings to remove it and restore built-in music immediately.
+- **Low health regeneration** (`Player/HealthRegen.h`): on the Lake and in Castle Defence, below the intense music's limit
+  (30%, `MusicRules::IsLowHealth`; also on late / boss days with their own track and between waves) +1 health a second up to that limit.
 - **Shop** (`Game/Shop.h`): UPGRADE (per weapon kind: damage, reload speed, firing speed, total bullets; each level +10%
   of the current value, costs 400, 440, 484... (`Shop::FirstUpgradeCost`); reload / firing speed max level 5, damage / bullets unlimited), SELL
   (half the value + half the upgrade spend; never the last weapon; the slot empties), BUY (two columns: the weapons above,

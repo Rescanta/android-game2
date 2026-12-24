@@ -1684,6 +1684,13 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	if (const float Back = LowHealthRegen.Tick(DeltaSeconds, MusicRules::IsLowHealth(GetMusicState())); Back > 0.f)
+	{
+		if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+		{
+			Player->Heal(Back);
+		}
+	}
 	if (bCastle)
 	{
 		TickCastle(DeltaSeconds);
