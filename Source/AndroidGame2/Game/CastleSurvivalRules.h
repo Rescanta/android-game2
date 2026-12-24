@@ -264,6 +264,22 @@ namespace CastleSurvivalRules
 	/** Claw damage of a Castle Defence flyer (small-winged or big-winged) at Wave. */
 	ANDROIDGAME2_API float WaveDamage(bool bBigWings, int32 Wave);
 
+	/** The fire-breathing flyers: out of the castle itself (the closed yard), day 7 one, day 8 three, on no other day. */
+	namespace FireFlyer
+	{
+		constexpr float FlyHeightM = 4.5f;
+		constexpr int32 MaxCount = 3;
+		inline float Health(int32 Wave) { return WaveHealth(true, Wave) * 1.5f; }
+		inline int32 CountOnDay(int32 Day) { return Day == 7 ? 1 : Day == 8 ? 3 : 0; }
+		/** How many come now: the day's last wave has started and one of its flyers is down (as GiantBreaksIn). */
+		inline int32 Coming(int32 Wave, int32 RemainingFlyers, int32 WaveSize)
+		{
+			return WaveInDay(Wave) == WavesPerDay && RemainingFlyers <= WaveSize - 1 ? CountOnDay(DayOfWave(Wave)) : 0;
+		}
+		/** Where they take off: corners of the yard (metres, castle frame), the ones furthest from the player first. */
+		ANDROIDGAME2_API TArray<FVector> TakeOffPoints(const FVector& PlayerM);
+	}
+
 	/**
 	 * True when the next wave should start right now:
 	 *  - CurrentWave == 0: after FirstWaveDelay (45 s).

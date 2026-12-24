@@ -17,6 +17,8 @@
 #include "Player/SpecialItems.h"
 #include "Audio/MusicRules.h"
 #include "Enemy/BowGiant.h"
+#include "World/Crocodile.h"
+#include "World/HutArchers.h"
 #include "LakeGameMode.generated.h"
 
 class AEnemyBase;
@@ -317,9 +319,13 @@ private:
 	void TickLakeFinale(float DeltaSeconds);
 	/** One of the two, hidden in the fog, walking out at the player. */
 	class AEnemyCreature* SpawnFromWoods(bool bBrute, float MinDist, float MaxDist);
-	/** Lake Day 12: land-ambush crocodile emerging from the lake behind the player's back. */
+	/** Lake Day 12: the archers in the hut on chicken legs (HutArcherRules): the dead replaced until the day is won. */
+	void TickHutArchers(float DeltaSeconds);
+	/** Lake Day 12: land-ambush crocodile emerging from the lake behind or beside the player. */
 	void SpawnLakeAmbushCrocodile();
 	class AEnemyCreature* SpawnCastleFlyer(const CastleSurvivalRules::FCastleFlyerSpawn& Spec, int32 Wave);
+	/** Days 7 and 8: the fire breathers rise out of the closed yard. */
+	void SpawnFireFlyers(int32 Count);
 	void TickCastle(float DeltaSeconds);
 	void OfferCastleRecords();
 
@@ -375,6 +381,7 @@ private:
 	int32 CastleDay = 1;
 	bool bCastlePrep = true;
 	int32 CastleSwiftWaveInDay = 1;
+	bool bFireFlyersCame = false; // (this day)
 	int32 CastleWaveSize = 0;
 	bool bCastleVictory = false;
 	bool bLakeVictory = false;
@@ -387,9 +394,10 @@ private:
 	TWeakObjectPtr<class AEnemyCreature> LakeBowGiant;
 	TWeakObjectPtr<class AEnemyCreature> LakeBossBrute;
 	FLakeFinale Finale;
-	int32 LakeCrocWave = -1;
-	float LakeCrocDelay = 0.f;
-	bool bLakeCrocSpawned = false;
+	CrocodileRules::FAmbush LakeCroc;
+	FHutGarrison Garrison;
+	int32 HutArchersCame = 0;
+	TWeakObjectPtr<class AEnemyCreature> HutArchers[HutArcherRules::Total];
 	float CastleWaveElapsed = 0.f;
 	TArray<CastleSurvivalRules::FCastleFlyerSpawn> CastleSpawnQueue;
 	float CastleSpawnDelay = 0.f;

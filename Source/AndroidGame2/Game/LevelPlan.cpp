@@ -222,12 +222,18 @@ bool LevelPlans::Custom(int32 Level, FLevelPlan& Out)
 		// Day 1: kill 30 enemies with spears.
 		Groups = { Unit(EEnemyKind::Spear, 30) };
 		break;
+	case MaxLakeDays:
+		// The last day: 10 with spears, 2 giants + 8 with spears, 10 with spears... until the main enemy is dead.
+		// (The archers in the hut, the two bosses and the crocodile are extra.)
+		Groups = { Unit(EEnemyKind::Spear, WaveSize), Unit(EEnemyKind::Giant, 2), Unit(EEnemyKind::Spear, WaveSize - 2) };
+		break;
 	default:
 		return false;
 	}
 	Out = FLevelPlan();
 	Out.Level = Level;
 	Out.bCustom = true;
+	Out.bEndless = Level == MaxLakeDays;
 	Out.bFighter = Level == FighterLevel;
 	Out.Waves = InOrder(Groups);
 	return true;
@@ -310,17 +316,19 @@ void FWaveRun::Start(const FLevelPlan& InPlan)
 	Plan = InPlan;
 	Wave = -1;
 	Killed = 0;
+	KilledInWave = 0;
 }
 
 bool FWaveRun::Advance(int32 AliveCounted, bool bQueueEmpty)
 {
-	if (Wave + 1 >= Plan.Waves.Num())
+	if (Plan.Waves.Num() == 0 || (!Plan.bEndless && Wave + 1 >= Plan.Waves.Num()))
 	{
 		return false;
 	}
 	if (Wave < 0 || (AliveCounted <= 0 && bQueueEmpty))
 	{
 		++Wave;
+		KilledInWave = 0;
 		return true;
 	}
 	return false;
@@ -332,5 +340,5 @@ bool FWaveRun::IsComplete(int32 AliveCounted, bool bQueueEmpty) const
 	{
 		return true;
 	}
-	return Wave >= Plan.Waves.Num() - 1 && AliveCounted <= 0 && bQueueEmpty;
+	return !Plan.bEndless && Wave >= Plan.Waves.Num() - 1 && AliveCounted <= 0 && bQueueEmpty;
 }

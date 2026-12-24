@@ -23,6 +23,8 @@ namespace SoundSynth
 	ANDROIDGAME2_API TArray<int16> WallRise();
 	/** The giant's bow: a deep plucked string and the whoosh of the huge arrow. */
 	ANDROIDGAME2_API TArray<int16> BowShot();
+	/** The fire flyer blows: a "whoomp" as it catches, then a roaring, crackling jet for as long as FFireBreath blows. */
+	ANDROIDGAME2_API TArray<int16> FireBreath();
 
 	/** Voice of a dying creature. Giants: far deeper (lower pitch and a bigger "throat"). */
 	struct FVoice

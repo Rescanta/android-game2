@@ -58,6 +58,8 @@ struct ANDROIDGAME2_API FLevelPlan
 	bool bFighter = false;
 	/** True for levels the user wrote down (an exact order of groups); false = computed from the old 7-minute spawns. */
 	bool bCustom = false;
+	/** The waves come round again and again until something else ends the day (the last day: its main enemy's death). */
+	bool bEndless = false;
 
 	int32 Total() const;
 	/** How many of a kind (and variant) are to be killed, passengers included. */
@@ -126,21 +128,34 @@ namespace LevelPlans
 struct ANDROIDGAME2_API FWaveRun
 {
 	FLevelPlan Plan;
-	/** Index into Plan.Waves (-1 = not started). */
+	/** Which wave (-1 = not started); past the end of Plan.Waves on an endless day, which starts them over. */
 	int32 Wave = -1;
 	int32 Killed = 0;
+	/** Killed since this wave began. */
+	int32 KilledInWave = 0;
 
 	void Start(const FLevelPlan& InPlan);
 	/** True when the next wave should be placed now (Wave moves on to it). AliveCounted = living enemies of the plan,
 	 *  bQueueEmpty = nothing of the current wave still waiting to be placed. */
 	bool Advance(int32 AliveCounted, bool bQueueEmpty);
 	bool IsComplete(int32 AliveCounted, bool bQueueEmpty) const;
-	const FWave* Current() const { return Plan.Waves.IsValidIndex(Wave) ? &Plan.Waves[Wave] : nullptr; }
+	const FWave* Current() const
+	{
+		const int32 I = Plan.bEndless && Plan.Waves.Num() > 0 && Wave >= 0 ? Wave % Plan.Waves.Num() : Wave;
+		return Plan.Waves.IsValidIndex(I) ? &Plan.Waves[I] : nullptr;
+	}
 	bool IsBigWave() const { return Current() && Current()->bBig; }
 	int32 Total() const { return Plan.Total(); }
-	/** Enemies of the level still to kill (placed or not). */
-	int32 Remaining() const { return FMath::Max(0, Total() - Killed); }
-	void OnKilled() { Killed = FMath::Min(Killed + 1, Total()); }
+	/** Enemies of the level (endless: of this wave) still to kill (placed or not). */
+	int32 Remaining() const
+	{
+		return Plan.bEndless ? FMath::Max(0, (Current() ? Current()->Enemies() : 0) - KilledInWave) : FMath::Max(0, Total() - Killed);
+	}
+	void OnKilled()
+	{
+		Killed = Plan.bEndless ? Killed + 1 : FMath::Min(Killed + 1, Total());
+		++KilledInWave;
+	}
 	/** The minimap shows the enemies once fewer than this are left to kill. */
 	static constexpr int32 RevealBelow = 4;
 	bool RevealsEnemies() const { return Wave >= 0 && Remaining() < RevealBelow; }
