@@ -129,7 +129,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   `AndroidGame2Store.Target.cs` defines `GUNS_STORE_BUILD=1` -> `DayLock::IsStoreBuild()` (`Game/DayLock.h` + `Tests/DayLockTests.cpp`;
   development builds: `-storebuild`). Lake days 1-10 free (`FreeDays`); days 11-12 AND EXTRAS (these also need Lake day 4 beaten) open together after
   ONE wait of 41 days (`DayLock::WaitTime`, begun by beating day 10, which saves by itself and shows `EMenuScreen::DayLocked`) or at once, any
-  time, for 1 € (`UNLOCK EVERYTHING`; the locked EXTRAS button leads to the same screen). TEST open. State in "LakeSaves" (`bFullGame`, `LastOpenDay`,
+  time, for 1 € (`UNLOCK EVERYTHING`; the locked EXTRAS button leads to the same screen, which says that BOTH are required while neither is done; shot `19v`). TEST open. State in "LakeSaves" (`bFullGame`, `LastOpenDay`,
   `DayWaitStart`). The lock screen has SAVE too. No cheat codes, code list, size or build / feature lines in it; PRIVACY screen in its main menu (Google wants the policy in the app). Payments: `Store/StoreBilling` (JNI) <-> `Store/Android/BillingHelper.java`
   (Play Billing Library, `Store_UPL.xml`, only added for that target); product id `full_game` (one-time, must be created in Play Console). Real
   purchases can only be tested from a Play test track. `tools/build-aab.sh` -> signed `build/guns-and-monsters-<version>.aab`; upload key + password in

@@ -23,6 +23,12 @@ namespace UnlockRules
 		return bPaidFor ? FString::Printf(TEXT("beat Lake day %d (%d/%d)"), LakeDaysForExtras, Beaten, LakeDaysForExtras)
 			: FString::Printf(TEXT("paid content + %d Lake days (%d/%d)"), LakeDaysForExtras, Beaten, LakeDaysForExtras);
 	}
+	/** The lock screen's line while both are missing. */
+	inline FString ExtrasNeedBoth(int32 BestLakeLevelBeaten, const FString& Price)
+	{
+		return FString::Printf(TEXT("To unlock EXTRAS, both are required: beat Lake day %d (%d/%d) and pay %s"), LakeDaysForExtras,
+			FMath::Clamp(BestLakeLevelBeaten, 0, LakeDaysForExtras), LakeDaysForExtras, *Price);
+	}
 	/** Hint for the locked maps: "beat castle day 3 (1/3)". */
 	inline FString SurvivalHint(int32 BestCastleDayBeaten)
 	{

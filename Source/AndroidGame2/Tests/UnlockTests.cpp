@@ -14,6 +14,7 @@ bool FUnlockChainTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("extras open: paid and 4 Lake days"), AreExtrasUnlocked(true, 4));
 	TestEqual(TEXT("extras hint"), ExtrasHint(true, 1), FString(TEXT("beat Lake day 4 (1/4)")));
 	TestEqual(TEXT("extras hint clamps"), ExtrasHint(false, 7), FString(TEXT("paid content + 4 Lake days (4/4)")));
+	TestEqual(TEXT("both missing"), ExtrasNeedBoth(1, TEXT("1 \u20AC")), FString(TEXT("To unlock EXTRAS, both are required: beat Lake day 4 (1/4) and pay 1 \u20AC")));
 	TestFalse(TEXT("survival locked at first"), IsSurvivalUnlocked(0));
 	TestFalse(TEXT("survival locked after 2 castle days"), IsSurvivalUnlocked(2));
 	TestTrue(TEXT("survival opens after 3 castle days"), IsSurvivalUnlocked(3));
