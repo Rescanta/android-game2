@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "World/LakeTerrain.h"
 #include "Crocodile.generated.h"
 
 class AFPSCharacter;
@@ -43,6 +44,37 @@ namespace CrocodileRules
 		}
 	};
 
+	/** Lake day 12's one ambush: at a random moment of the first 3 minutes, or at once when the giant with the bow is dead
+	 *  before that. */
+	struct FAmbush
+	{
+		static constexpr float WithinSeconds = 180.f;
+		static constexpr float NotBefore = 8.f;
+		bool bOn = false;
+		float Wait = 0.f;
+		void Start(bool bLastDay, float Random01)
+		{
+			bOn = bLastDay;
+			Wait = FMath::Lerp(NotBefore, WithinSeconds, FMath::Clamp(Random01, 0.f, 1.f));
+		}
+		/** True on the frame it should come out (once). */
+		bool Tick(float DeltaSeconds, bool bBowGiantDead)
+		{
+			Wait -= DeltaSeconds;
+			if (!bOn || (Wait > 0.f && !bBowGiantDead))
+			{
+				return false;
+			}
+			bOn = false;
+			return true;
+		}
+	};
+	/** Beyond this angle from where the player looks a spot counts as beside or behind them (out of the picture). */
+	constexpr float AmbushMinAngleDeg = 65.f;
+	/** Where in the lake (map metres, just off the shore) it comes out: a random spot behind or beside the player, not far
+	 *  away; the one furthest round when they look away from every bit of near shore. */
+	ANDROIDGAME2_API FVector2D ChooseAmbush(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, const FVector2D& Look, FRandomStream& Rng);
+
 	/** 0..1: how far the head has come out of the water / towards the camera (eases out, then sinks back). */
 	inline float Rise(float T)
 	{
@@ -73,7 +105,7 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	/** Starts a strike on Victim (freezes them, the kill follows at SnapSeconds). */
 	static ACrocodileAttack* Strike(AFPSCharacter* Victim, float WaterZ);
-	/** Lake Day 12 ambush: emerges from the water behind the player's back and chases on land; instant kill on catch. */
+	/** Lake Day 12 ambush: emerges from the water behind or beside the player and chases on land; instant kill on catch. */
 	static ACrocodileAttack* AmbushFromWater(AFPSCharacter* Victim, const FVector& SpawnLoc);
 	bool IsLandAmbush() const { return bLandAmbush; }
 

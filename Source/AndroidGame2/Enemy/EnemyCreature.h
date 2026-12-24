@@ -486,8 +486,19 @@ public:
 	bool IsEntering() const { return bEntering; }
 	/** Not while he is still in the woods: the player would end up outside the invisible wall. */
 	virtual bool CanBeSwapped() const override { return !bEntering; }
+	/**
+	 * Lake day 12: this archer lives in the hut on chicken legs (HutArcherRules). It rides along with the hut, walks to its
+	 * slot (0-1 the porch, 2-3 waiting inside) and shoots from the porch only (or at somebody who came in). Called once
+	 * it is spawned; SetHutSlot sends it to another slot.
+	 */
+	void StationInHut(class AChickenHut* Hut, int32 Slot, const FVector2D& AtMetres);
+	void SetHutSlot(int32 Slot) { HutSlot = Slot; }
+	int32 GetHutSlot() const { return HutSlot; }
+	bool IsStationedInHut() const { return HutHome.IsValid(); }
+	/** Standing at its place on the porch (not on the way there). */
+	bool IsAtHutPost() const;
 	/** The jump to the player's place isn't a run: it must not tire the boss. */
-	virtual void OnTeleported() override { BossPrevLoc = FVector::ZeroVector; }
+	virtual void OnTeleported() override;
 	/** Boss brute bent low (and his capsule with him) on his way through the castle's gate and the Great Hall. */
 	bool IsStooping() const { return bStooping; }
 	/** Capsule of the boss brute while he stoops: as big as the 4.2 m gate giant's, which fits the gate and the hall. */
@@ -575,7 +586,7 @@ protected:
 	virtual void OnHurt(float Amount) override;
 	virtual bool IsHeadHit(const FHitResult& Hit) const override;
 	/** The bow giant is after the player, not the allies, as long as the player lives. */
-	virtual bool PrefersPlayer() const override { return bBowGiant; }
+	virtual bool PrefersPlayer() const override { return bBowGiant || HutHome.IsValid(); }
 	virtual bool FallsWhenKilled() const override { return Kind == EEnemyKind::Flyer; }
 
 private:
@@ -641,6 +652,7 @@ private:
 	/** Is something in the way that he should strike now? (checked a few times a second while he walks) */
 	bool WantsToStrikeObstacle(float DeltaSeconds, bool bFree);
 	void TickArcher(float DeltaSeconds, const FEnemySense& In);
+	void TickHutArcher(float DeltaSeconds, const FEnemySense& In);
 	void TickGiant(float DeltaSeconds, const FEnemySense& In);
 	void TickFlyer(float DeltaSeconds, const FEnemySense& In);
 	/** Giant: the stone throw (FGiantStoneThrow) while it runs; false = not busy, fight as usual. */
@@ -730,6 +742,8 @@ private:
 	bool bCastleBossBrute = false;
 	bool bBowGiant = false;
 	FBowGiantBrain BowBrain;
+	TWeakObjectPtr<class AChickenHut> HutHome;
+	int32 HutSlot = INDEX_NONE;
 	bool bEntering = false;
 	FVector2D EntryPoint = FVector2D::ZeroVector;
 	float EnterTime = 0.f;

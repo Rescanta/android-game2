@@ -804,6 +804,15 @@ void ALakeShotDirector::Setup()
 		Brute.Delay = 2.6f;
 		Shots.Add(Brute);
 		// The day's real ending: the giant dies, the brute comes by himself, dies, the banner, the victory screen.
+		// The archers in the hut: two shooting from the porch; then those two killed and the waiting ones on their way out.
+		for (const int32 Special : { 18, 19 })
+		{
+			FShot Hut = Brute;
+			Hut.Name = Special == 18 ? TEXT("33g_day12_hut_archers") : TEXT("33h_day12_hut_relief");
+			Hut.Special = Special;
+			Hut.Delay = Special == 18 ? 6.f : 1.6f;
+			Shots.Add(Hut);
+		}
 		const struct { const TCHAR* Name; int32 Special; float Delay; } End[] = { { TEXT("33d_day12_giant_dead"), 13, 7.f }, { TEXT("33e_day12_brute_dead"), 14, 1.f }, { TEXT("33f_day12_victory"), 15, 4.f } };
 		for (const auto& E : End)
 		{
@@ -886,6 +895,43 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		{
 			A->LaunchGiantArrow(Speed, nullptr);
 		}
+	}
+	if (Shot.HudMode == 2 && Shot.Special >= 18 && Shot.Special <= 19)
+	{
+		ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+		const ALakeWorld* LakeW = ALakeWorld::Find(GetWorld());
+		AFPSCharacter* Player = Cast<AFPSCharacter>(PC->GetPawn());
+		const AChickenHut* Hut = LakeW ? LakeW->GetChickenHut() : nullptr;
+		if (!GM || !Hut || !Player)
+		{
+			return;
+		}
+		if (GM->GetMatchState() == ELakeMatchState::Menu || GM->GetDayClock().Day != LevelPlans::MaxLakeDays)
+		{
+			GM->StartNewGame(false);
+			GM->GoToDay(LevelPlans::MaxLakeDays);
+		}
+		GM->ContinueFromBriefing();
+		Player->SetInvincible(100.f);
+		int32 Porch = 0, Inside = 0;
+		for (AEnemyBase* E : TArray<TObjectPtr<AEnemyBase>>(GM->GetEnemies()))
+		{
+			AEnemyCreature* C = Cast<AEnemyCreature>(E);
+			if (IsValid(C) && !C->IsDead() && C->IsStationedInHut())
+			{
+				(C->IsAtHutPost() ? Porch : Inside) += 1;
+				if (Shot.Special == 19 && C->IsAtHutPost())
+				{
+					C->TakeDamage(1.e6f, FDamageEvent(), nullptr, this);
+				}
+			}
+		}
+		UE_LOG(LogTemp, Display, TEXT("[shots] hut archers: %d on the porch, %d inside"), Porch, Inside);
+		const FVector At = Hut->GetActorTransform().TransformPosition(FVector(0.6f, 3.5f, ChickenHutRules::FloorHeight + 1.f) * 100.f);
+		const FVector Eye = Hut->GetActorTransform().TransformPosition(FVector(3.f, 12.f, ChickenHutRules::FloorHeight + 2.6f) * 100.f);
+		Camera->SetActorLocationAndRotation(Eye, (At - Eye).Rotation());
+		PC->SetViewTarget(Camera);
+		return;
 	}
 	if (Shot.HudMode == 2 && Shot.Special >= 13 && Shot.Special <= 15)
 	{

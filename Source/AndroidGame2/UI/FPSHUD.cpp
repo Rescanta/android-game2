@@ -1840,8 +1840,14 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 		}
 		return;
 	}
-	Text(FString::Printf(TEXT("Killed %d / %d"), FMath::Min(Waves.Killed, Waves.Total()), Waves.Total()), FVector2D(W * 0.5f, 112.f * UIScale), 1.4f, White);
-	if (Waves.Current())
+	const bool bEndless = Waves.Plan.bEndless; // the last day's waves go on until its main enemy is dead: nothing to count down
+	Text(bEndless ? FString::Printf(TEXT("Killed %d"), Waves.Killed) : FString::Printf(TEXT("Killed %d / %d"), FMath::Min(Waves.Killed, Waves.Total()), Waves.Total()),
+		FVector2D(W * 0.5f, 112.f * UIScale), 1.4f, White);
+	if (bEndless && Waves.Current())
+	{
+		Text(FString::Printf(TEXT("Wave %d"), Waves.Wave + 1), FVector2D(W * 0.5f, 158.f * UIScale), 0.85f, FLinearColor(1.f, 1.f, 1.f, 0.75f));
+	}
+	else if (Waves.Current())
 	{
 		const bool bBig = Waves.IsBigWave();
 		Text(FString::Printf(TEXT("Wave %d / %d%s"), Waves.Wave + 1, Waves.Plan.Waves.Num(), bBig ? TEXT("  -  BIG WAVE") : TEXT("")), FVector2D(W * 0.5f, 158.f * UIScale), 0.85f,
@@ -1923,7 +1929,19 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 	const FLevelPlan& Plan = GM->GetWaves().Plan;
 	Text(FString::Printf(TEXT("DAY %d"), Plan.Level), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(1.f, 0.85f, 0.35f));
 	Text(Plan.Level >= LevelPlans::MaxLakeDays ? TEXT("The last day. Kill:") : TEXT("To reach the next day, kill:"), FVector2D(W * 0.5f, H * 0.2f), 1.3f, White);
-	const TArray<FString> Lines = Plan.ObjectiveLines();
+	TArray<FString> Lines = Plan.ObjectiveLines();
+	if (Plan.bEndless)
+	{
+		// One line per wave of the round.
+		Lines.Reset();
+		for (const FWave& Wave : Plan.Waves)
+		{
+			FLevelPlan One;
+			One.Waves.Add(Wave);
+			Lines.Add((Lines.Num() ? TEXT("then ") : TEXT("")) + FString::Join(One.ObjectiveLines(), TEXT(" + ")));
+		}
+		Lines.Add(TEXT("... again and again, + archers in the hut on legs"));
+	}
 	float Y = H * 0.28f;
 	const float Step = FMath::Min(70.f * UIScale, H * (Plan.Level >= LevelPlans::MaxLakeDays ? 0.28f : 0.34f) / FMath::Max(1, Lines.Num()));
 	for (const FString& L : Lines)
@@ -1940,6 +1958,10 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 			FVector2D(W * 0.5f, H * 0.617f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	}
 	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: the next wave comes when the last one is dead"), Plan.Total(), Plan.Waves.Num());
+	if (Plan.bEndless)
+	{
+		Extra = TEXT("The waves and the archers keep coming until the brute with the axe is dead  -  beware of the lake behind you");
+	}
 	if (const int32 Big = Plan.NumBigWaves())
 	{
 		Extra += FString::Printf(TEXT("  -  %d big wave%s"), Big, Big == 1 ? TEXT("") : TEXT("s"));

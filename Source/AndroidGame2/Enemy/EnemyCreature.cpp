@@ -8,7 +8,9 @@
 #include "Game/SurvivalRules.h"
 #include "World/CastleLayout.h"
 #include "World/CastleNav.h"
+#include "World/ChickenHut.h"
 #include "World/CinematicShadows.h"
+#include "World/HutArchers.h"
 #include "Audio/GameAudio.h"
 
 #include "Camera/PlayerCameraManager.h"
@@ -1412,7 +1414,14 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 		{
 			LetGoOfVictim(false);
 		}
-		TickFleeing(DeltaSeconds);
+		if (HutHome.IsValid())
+		{
+			TickHutArcher(DeltaSeconds, FEnemySense()); // at home in the hut: goes in and stays there
+		}
+		else
+		{
+			TickFleeing(DeltaSeconds);
+		}
 		Animate(DeltaSeconds);
 		return;
 	}
@@ -1425,7 +1434,7 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 	}
 	// Flyers go straight over the lake; giants of 7 m+ wade straight through it; castle boss walks straight; the rest walk round.
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	const bool bStraight = Kind == EEnemyKind::Flyer || (bCastleBossBrute && Lake && Lake->IsCastle()) || (Kind == EEnemyKind::Giant && SpawnRules::GiantWadesLake(GiantMetres));
+	const bool bStraight = Kind == EEnemyKind::Flyer || HutHome.IsValid() || (bCastleBossBrute && Lake && Lake->IsCastle()) || (Kind == EEnemyKind::Giant && SpawnRules::GiantWadesLake(GiantMetres));
 	UpdateSense(DeltaSeconds, 75.f * BodyScale, bStraight);
 	if (bEntering && Lake)
 	{
@@ -1484,7 +1493,16 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 	{
 		switch (Kind)
 		{
-		case EEnemyKind::Archer: TickArcher(DeltaSeconds, In); break;
+		case EEnemyKind::Archer:
+			if (HutHome.IsValid())
+			{
+				TickHutArcher(DeltaSeconds, In);
+			}
+			else
+			{
+				TickArcher(DeltaSeconds, In);
+			}
+			break;
 		case EEnemyKind::Giant:
 			if (bBowGiant)
 			{
@@ -1918,6 +1936,85 @@ void AEnemyCreature::TickArcher(float DeltaSeconds, const FEnemySense& In)
 	if (Out.bBashHit && PlayerInFront())
 	{
 		HurtPlayer(BashDamage);
+	}
+}
+
+void AEnemyCreature::StationInHut(AChickenHut* Hut, int32 Slot, const FVector2D& AtMetres)
+{
+	if (!Hut)
+	{
+		return;
+	}
+	HutHome = Hut;
+	HutSlot = Slot;
+	ArcherBrain.ShootMinRange = ArcherBrain.BashRange; // can't step back or closer: always shoots
+	ArcherBrain.ShootMaxRange = HutArcherRules::ShootRangeCm;
+	ArrowSpeed = HutArcherRules::ArrowSpeedCmS;
+	// Hung on the hut (which walks and sways) instead of standing on it by physics.
+	GetCharacterMovement()->DisableMovement();
+	AttachToActor(Hut, FAttachmentTransformRules::KeepWorldTransform);
+	SetActorRelativeLocation(FVector(AtMetres, ChickenHutRules::FloorHeight) * 100.f + FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f));
+}
+
+bool AEnemyCreature::IsAtHutPost() const
+{
+	return HutHome.IsValid() && HutArcherRules::IsPost(HutSlot)
+		&& FVector2D::Distance(FVector2D(GetRootComponent()->GetRelativeLocation()) / 100.f, HutArcherRules::Spot(HutSlot)) < 0.05f;
+}
+
+void AEnemyCreature::OnTeleported()
+{
+	BossPrevLoc = FVector::ZeroVector;
+	if (HutHome.IsValid())
+	{
+		// Swapped out of the hut: from now on an archer like any other.
+		HutHome.Reset();
+		HutSlot = INDEX_NONE;
+		DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+		const AEnemyCreature* Default = GetDefault<AEnemyCreature>();
+		ArcherBrain.ShootMinRange = Default->ArcherBrain.ShootMinRange;
+		ArcherBrain.ShootMaxRange = Default->ArcherBrain.ShootMaxRange;
+		ArrowSpeed = Default->ArrowSpeed;
+		GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+	}
+}
+
+void AEnemyCreature::TickHutArcher(float DeltaSeconds, const FEnemySense& In)
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (Move->MovementMode != MOVE_None)
+	{
+		Move->DisableMovement();
+	}
+	const AChickenHut* Hut = HutHome.Get();
+	const FVector Local = GetRootComponent()->GetRelativeLocation();
+	const FVector2D At = FVector2D(Local) / 100.f;
+	const FVector2D Goal = IsFleeing() ? HutArcherRules::HideSpot(HutSlot) : HutArcherRules::Spot(HutSlot);
+	const FVector2D Next = HutArcherRules::Step(At, Goal, HutArcherRules::WalkSpeed * DeltaSeconds);
+	if (!Next.Equals(At, 0.001f))
+	{
+		SetActorRelativeLocation(FVector(Next * 100.f, Local.Z));
+		const FVector Dir = Hut->GetActorTransform().TransformVectorNoScale(FVector(Next - At, 0.f)).GetSafeNormal2D();
+		Move->Velocity = Dir * HutArcherRules::WalkSpeed * 100.f; // (for the walking animation)
+		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Dir.Rotation(), DeltaSeconds, 10.f));
+		ArcherBrain.State = FArcherBrain::EState::Approach;
+		return;
+	}
+	Move->Velocity = FVector::ZeroVector;
+	const APawn* Victim = GetTarget();
+	const bool bVisitor = Victim && Hut->IsInsideHut(Victim->GetActorLocation());
+	if (IsFleeing() || !(HutArcherRules::IsPost(HutSlot) || bVisitor))
+	{
+		// Waiting: looks out of the door.
+		const FVector Door = Hut->GetActorTransform().TransformPosition(FVector(HutArcherRules::DoorX, HutArcherRules::DoorOutY, 0.f) * 100.f);
+		SetActorRotation(FMath::RInterpTo(GetActorRotation(), (Door - GetActorLocation()).GetSafeNormal2D().Rotation(), DeltaSeconds, 5.f));
+		ArcherBrain.State = FArcherBrain::EState::Approach;
+		return;
+	}
+	TickArcher(DeltaSeconds, In);
+	if (ArcherBrain.State == FArcherBrain::EState::Approach)
+	{
+		TurnTowardsPlayer(DeltaSeconds, 5.f); // (nobody in sight: keeps looking their way)
 	}
 }
 
@@ -2688,6 +2785,10 @@ void AEnemyCreature::ShootArrow()
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	if (ASpearProjectile* Arrow = GetWorld()->SpawnActor<ASpearProjectile>(ASpearProjectile::StaticClass(), Start, Velocity.Rotation(), Params))
 	{
+		if (HutHome.IsValid())
+		{
+			Arrow->IgnoreFriends(this); // never into the back of the one beside it
+		}
 		Arrow->Launch(Velocity, this, true);
 	}
 }
