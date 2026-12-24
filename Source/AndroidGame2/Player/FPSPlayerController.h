@@ -95,6 +95,8 @@ private:
 	 *  put down in the same frame reuses the slot, which polling alone would read as one huge drag (camera jump). */
 	uint32 TouchBegins[10] = {};
 	uint32 TouchBeginsSeen[10] = {};
+	/** Where each finger slot was last put down: a tap that begins and ends within one frame is never seen as down. */
+	FVector2D TouchBeganAt[10] = {};
 	bool bTouchUI = false;
 	bool bMenu = true;
 	bool bMouseFire = false;

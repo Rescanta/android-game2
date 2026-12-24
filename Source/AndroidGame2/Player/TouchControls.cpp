@@ -16,14 +16,15 @@ void FTouchControls::TouchBegin(int32 Id, const FVector2D& Pos)
 		T.Role = ERole::Take;
 		bTakePending = true;
 	}
-	else if (FVector2D::Distance(Pos, FireCenter()) < FireRadius() * 1.25f)
-	{
-		T.Role = ERole::Fire;
-	}
-	else if (FVector2D::Distance(Pos, JumpCenter()) < SmallButtonRadius() * 1.3f)
+	// (JUMP before FIRE, whose generous edge would otherwise take the top of it; never inside FIRE's drawn circle.)
+	else if (FVector2D::Distance(Pos, JumpCenter()) < SmallButtonRadius() * 1.5f)
 	{
 		T.Role = ERole::Jump;
 		bJumpPending = true;
+	}
+	else if (FVector2D::Distance(Pos, FireCenter()) < FireRadius() * 1.25f)
+	{
+		T.Role = ERole::Fire;
 	}
 	else if (FVector2D::Distance(Pos, ReloadCenter()) < SmallButtonRadius() * 1.3f)
 	{
@@ -92,6 +93,7 @@ void FTouchControls::TouchEnd(int32 Id)
 void FTouchControls::ReleaseAll()
 {
 	Touches.Reset();
+	bJumpPending = false;
 	PendingLook = FVector2D::ZeroVector;
 }
 

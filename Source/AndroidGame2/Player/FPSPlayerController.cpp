@@ -824,6 +824,7 @@ bool AFPSPlayerController::InputTouch(const FTouchId TouchId, const ETouchType::
 	if (Type == ETouchType::Began && Index >= 0 && Index < UE_ARRAY_COUNT(TouchBegins))
 	{
 		++TouchBegins[Index];
+		TouchBeganAt[Index] = TouchLocation;
 	}
 	return Super::InputTouch(TouchId, Type, TouchLocation, Force, Timestamp);
 }
@@ -841,10 +842,13 @@ void AFPSPlayerController::PollTouches()
 		float X = 0.f, Y = 0.f;
 		bool bDown = false;
 		GetInputTouchState(ETouchIndex::Type(i), X, Y, bDown);
-		const FVector2D Pos(X, Y);
 		// Lifted and pressed again (another finger) since the last poll: end the old touch, start a new one.
 		const bool bNewPress = TouchBegins[i] != TouchBeginsSeen[i];
 		TouchBeginsSeen[i] = TouchBegins[i];
+		// A quick tap, already over again: still a press (it used to be lost). Taken as down now, lifted at the end.
+		const bool bTapOver = bNewPress && !bDown;
+		const FVector2D Pos = bTapOver ? TouchBeganAt[i] : FVector2D(X, Y);
+		bDown |= bTapOver;
 		if (bDown && bTouchDown[i] && bNewPress)
 		{
 			Touch.TouchEnd(i);
@@ -885,6 +889,11 @@ void AFPSPlayerController::PollTouches()
 		else if (bTouchDown[i])
 		{
 			Touch.TouchEnd(i);
+		}
+		if (bTapOver)
+		{
+			Touch.TouchEnd(i); // (its button press stays pending)
+			bDown = false;
 		}
 		bTouchDown[i] = bDown;
 		if (!bDown)
@@ -982,10 +991,9 @@ void AFPSPlayerController::PlayerTick(float DeltaTime)
 	const FVector2D Move = (KeyMove + Touch.GetMove()).GetClampedToMaxSize(1.f);
 	C->Move(Move);
 	C->Look((Touch.ConsumeLook() + StickLook * 160.f * DeltaTime) * FGameSettings::Get().Sensitivity);
-	// Touch jump: pressed while the finger is on the button (held = swim up in the lake).
+	// Touch jump: every press counts, however short (held = swim up in the lake).
 	const bool bJumpHeld = Touch.IsJumpHeld();
-	Touch.ConsumeJump();
-	if (bJumpHeld && !bTouchJump)
+	if (Touch.ConsumeJump())
 	{
 		C->StartJump();
 	}

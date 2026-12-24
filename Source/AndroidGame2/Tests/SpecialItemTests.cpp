@@ -620,3 +620,73 @@ bool FOwnBlastTest::RunTest(const FString& Parameters)
 }
 
 #endif
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlayerJumpTest, "AndroidGame2.Player.Jump", SpecialItemTestsLocal::Flags)
+bool FPlayerJumpTest::RunTest(const FString& Parameters)
+{
+	using namespace SpecialItemTestsLocal;
+	FSpecialTestWorld Test;
+	ALakeWorld* Lake = Test.World->SpawnActor<ALakeWorld>();
+	const FVector2D At = FLakeTerrain().PlayerSpawnXY() * 100.f;
+	const FVector Start(At, Lake->GetGroundZ(At) + 100.f);
+	AFPSCharacter* Player = Test.Player(Start);
+	UCharacterMovementComponent* Move = Player->GetCharacterMovement();
+	Move->bRunPhysicsWithNoController = true;
+	Move->SetMovementMode(MOVE_Falling);
+	constexpr float Dt = 1.f / 60.f;
+	auto Tick = [&]() { Test.World->Tick(LEVELTICK_All, Dt); ++GFrameCounter; };
+	auto Settle = [&]() { for (int32 i = 0; i < 90; ++i) { Tick(); } return Move->IsMovingOnGround(); };
+	auto Tap = [&]() { Player->StartJump(); Player->StopJump(); }; // pressed and let go within one frame
+
+	// A short tap: as high as ever (2.26 m), up and down in half the 1.36 s it used to take.
+	TestTrue(TEXT("Standing"), Settle());
+	const float Z0 = Player->GetActorLocation().Z;
+	float Top = Z0, Air = 0.f;
+	Tap();
+	for (int32 i = 0; i < 120; ++i)
+	{
+		Tick();
+		Top = FMath::Max(Top, float(Player->GetActorLocation().Z));
+		if (Move->IsFalling()) { Air += Dt; }
+		else if (Air > 0.f) { break; }
+	}
+	TestTrue(FString::Printf(TEXT("Height %.0f cm"), Top - Z0), Top - Z0 > 195.f && Top - Z0 < 240.f);
+	TestTrue(FString::Printf(TEXT("%.2f s in the air"), Air), Air > 0.55f && Air < 0.78f);
+	TestEqual(TEXT("Ordinary gravity after landing"), Move->GravityScale, 1.f);
+
+	// Pressed just before landing: jumps on landing. Pressed at the top: no second jump.
+	TestTrue(TEXT("Standing again"), Settle());
+	Tap();
+	Tick(); Tick();
+	while (Move->IsFalling() && Move->Velocity.Z > 0.f) { Tick(); }
+	Tap();
+	Tick();
+	TestTrue(TEXT("No jump in mid-air"), Move->Velocity.Z < 100.f);
+	while (Move->IsFalling() && Player->GetActorLocation().Z > Z0 + 100.f) { Tick(); }
+	Tap();
+	bool bAgain = false;
+	for (int32 i = 0; i < 12; ++i) { Tick(); bAgain |= Move->Velocity.Z > 600.f; }
+	TestTrue(TEXT("A press just before landing jumps"), bAgain);
+
+	// Just off the ground without having jumped (a bump at a run): still jumps; later: no.
+	for (const bool bLate : { false, true })
+	{
+		TestTrue(TEXT("Standing before the ledge"), Settle());
+		Player->SetActorLocation(Player->GetActorLocation() + FVector(0, 0, 1500.f));
+		Move->SetMovementMode(MOVE_Falling);
+		for (int32 i = 0; i < (bLate ? 30 : 4); ++i) { Tick(); }
+		Tap();
+		Tick(); Tick();
+		TestTrue(bLate ? TEXT("Long off the ground: no jump") : TEXT("Just off the ground: jumps"), (Move->Velocity.Z > 600.f) != bLate);
+		for (int32 i = 0; i < 180; ++i) { Tick(); }
+	}
+
+	// Thrown (blaster) in the middle of a jump: ordinary gravity.
+	TestTrue(TEXT("Standing before the throw"), Settle());
+	Tap();
+	Tick(); Tick();
+	TestEqual(TEXT("Jump gravity"), Move->GravityScale, AFPSCharacter::JumpGravity);
+	Player->LaunchCharacter(FVector(0, 0, 500.f), true, true);
+	TestEqual(TEXT("Thrown: ordinary gravity"), Move->GravityScale, 1.f);
+	return true;
+}

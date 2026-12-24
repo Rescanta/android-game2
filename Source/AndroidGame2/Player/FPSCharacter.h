@@ -139,8 +139,22 @@ public:
 
 	/** Top walking speed (cm/s): as fast as the spear creature runs (FCreatureBrain::ChaseSpeed). */
 	static constexpr float WalkSpeed = 770.f;
+	/** Jumps run at twice the real-world pace: same height, up and down in half the time (gravity goes with the square). */
+	static constexpr float JumpPace = 2.f;
+	static constexpr float JumpGravity = JumpPace * JumpPace;
 	/** Jump speed of a high (energy) jump: twice the old 470 cm/s jump's height (height ~ speed squared). */
-	static constexpr float HighJumpSpeed = 665.f;
+	static constexpr float HighJumpSpeed = 665.f * JumpPace;
+	/** JUMP pressed this shortly before landing still jumps, on landing. */
+	static constexpr float JumpBufferSeconds = 0.2f;
+	/** Off the ground without a jump (a bump taken at a run, a ledge) for less than this: can still jump. */
+	static constexpr float JumpGraceSeconds = 0.2f;
+	/** "Falling" without moving up or down for this long = held up by something too steep to stand on: can jump off it. */
+	static constexpr float JumpStuckSeconds = 0.2f;
+
+	virtual void LaunchCharacter(FVector LaunchVelocity, bool bXYOverride, bool bZOverride) override;
+	virtual bool CanJumpWhileFalling() const override;
+	virtual void OnJumped_Implementation() override;
+	virtual void OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode = 0) override;
 
 	float GetHealth() const { return Health; }
 	float GetMaxHealth() const { return MaxHealth; }
@@ -207,6 +221,18 @@ private:
 	void UpdateDarkness();
 	/** What the crosshair points at: a thin trace, then a fat one so a near miss of an enemy still counts. */
 	bool TraceTool(float RangeCm, float FatCm, FHitResult& Hit, FVector& OutEnd) const;
+	/** Jumps if JUMP was pressed a moment ago and it is possible now. */
+	void TryWantedJump();
+	void TickJump(float DeltaSeconds);
+	/** The faster gravity of a jump, on / off (falls, blasts and throws keep the normal one). */
+	void SetJumpGravity(bool bOn);
+	float JumpWantedLeft = 0.f;
+	float JumpGraceLeft = 0.f;
+	float JumpStuckTime = 0.f;
+	float LastJumpTickZ = 0.f;
+	float JumpFromZ = 0.f;
+	bool bJumpGravity = false;
+	bool bGraceJump = false; // the jump under way was allowed by the grace time
 	/** Jump boots on / off. */
 	void UpdateJumpPerk();
 	void UpdateCodes(float DeltaSeconds);

@@ -84,6 +84,7 @@ AFPSCharacter::AFPSCharacter()
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	Move->MaxWalkSpeed = WalkSpeed;
 	Move->JumpZVelocity = HighJumpSpeed;
+	Move->JumpOffJumpZFactor = 0.5f / JumpPace; // (hopping off a creature stood on: ordinary gravity)
 	Move->AirControl = 0.35f;
 	Move->MaxFlySpeed = 300.f;               // swimming (see UpdateSwimming)
 	Move->BrakingDecelerationFlying = 700.f;
@@ -762,22 +763,112 @@ void AFPSCharacter::StartJump()
 	{
 		return;
 	}
-	// A real jump off the ground (not swimming up): high with energy, low (and free) without.
-	if (!bSwimming && CanJump())
+	if (bSwimming)
 	{
-		GetCharacterMovement()->JumpZVelocity = (Stamina.TryHighJump() ? HighJumpSpeed : HighJumpSpeed * FMath::Sqrt(FStamina::LowJumpFactor))
-			* (Arsenal.bJumpBoots ? JumpRules::SpeedFactor() : 1.f);
-		if (AGameAudio* Audio = Arsenal.bJumpBoots ? AGameAudio::Get(GetWorld()) : nullptr)
-		{
-			Audio->PlayGunShot(EWeapon::JumpBoots); // boing
-		}
+		Jump(); // swims up
+		return;
 	}
-	Jump();
+	// Remembered for a moment, so a press just before landing isn't lost.
+	JumpWantedLeft = JumpBufferSeconds;
+	TryWantedJump();
 }
 
 void AFPSCharacter::StopJump()
 {
-	StopJumping();
+	// (A jump doesn't depend on how long the button is held: a very short tap must not cancel it.)
+	if (bSwimming)
+	{
+		StopJumping();
+	}
+}
+
+void AFPSCharacter::TryWantedJump()
+{
+	if (JumpWantedLeft <= 0.f || bPressedJump || bSwimming || IsDead() || !CanJump())
+	{
+		return;
+	}
+	JumpWantedLeft = 0.f;
+	bGraceJump = CanJumpWhileFalling();
+	// High with energy, low (and free) without.
+	GetCharacterMovement()->JumpZVelocity = (Stamina.TryHighJump() ? HighJumpSpeed : HighJumpSpeed * FMath::Sqrt(FStamina::LowJumpFactor))
+		* (Arsenal.bJumpBoots ? JumpRules::SpeedFactor() : 1.f);
+	if (AGameAudio* Audio = Arsenal.bJumpBoots ? AGameAudio::Get(GetWorld()) : nullptr)
+	{
+		Audio->PlayGunShot(EWeapon::JumpBoots); // boing
+	}
+	Jump(); // (the movement component carries it out this frame or the next)
+}
+
+void AFPSCharacter::TickJump(float DeltaSeconds)
+{
+	const float Z = GetActorLocation().Z;
+	JumpGraceLeft = FMath::Max(0.f, JumpGraceLeft - DeltaSeconds);
+	if (GetCharacterMovement()->IsFalling() && !Dash.IsDashing())
+	{
+		// Wedged on a steep stone or between things: never "on the ground", so without this never able to jump.
+		JumpStuckTime = FMath::Abs(Z - LastJumpTickZ) < 20.f * DeltaSeconds ? JumpStuckTime + DeltaSeconds : 0.f;
+		if (JumpStuckTime >= JumpStuckSeconds)
+		{
+			JumpGraceLeft = JumpGraceSeconds;
+			JumpCurrentCount = 0;
+		}
+		if (bJumpGravity && Z < JumpFromZ - 50.f)
+		{
+			SetJumpGravity(false); // jumped off something high: the rest is an ordinary fall
+		}
+	}
+	else
+	{
+		JumpStuckTime = 0.f;
+	}
+	LastJumpTickZ = Z;
+	TryWantedJump();
+	JumpWantedLeft = FMath::Max(0.f, JumpWantedLeft - DeltaSeconds);
+}
+
+void AFPSCharacter::SetJumpGravity(bool bOn)
+{
+	if (bJumpGravity != bOn)
+	{
+		bJumpGravity = bOn;
+		GetCharacterMovement()->GravityScale = bOn ? JumpGravity : 1.f;
+	}
+}
+
+bool AFPSCharacter::CanJumpWhileFalling() const
+{
+	// (Multiplayer host, the other phone's player: that phone has already decided.)
+	return JumpGraceLeft > 0.f || (bPressedJump && (bGraceJump || !IsLocallyControlled()));
+}
+
+void AFPSCharacter::OnJumped_Implementation()
+{
+	Super::OnJumped_Implementation();
+	JumpGraceLeft = 0.f;
+	JumpStuckTime = 0.f;
+	bGraceJump = false;
+	JumpFromZ = GetActorLocation().Z;
+	SetJumpGravity(true);
+}
+
+void AFPSCharacter::OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode)
+{
+	Super::OnMovementModeChanged(PrevMovementMode, PreviousCustomMode);
+	if (!GetCharacterMovement()->IsFalling())
+	{
+		SetJumpGravity(false);
+	}
+	else if (PrevMovementMode == MOVE_Walking || PrevMovementMode == MOVE_NavWalking)
+	{
+		JumpGraceLeft = JumpGraceSeconds;
+	}
+}
+
+void AFPSCharacter::LaunchCharacter(FVector LaunchVelocity, bool bXYOverride, bool bZOverride)
+{
+	SetJumpGravity(false); // thrown (the blaster's kick): as far as ever
+	Super::LaunchCharacter(LaunchVelocity, bXYOverride, bZOverride);
 }
 
 void AFPSCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
@@ -811,6 +902,7 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	UpdateSwimming(DeltaSeconds);
 	TickWire(DeltaSeconds);
 	TickDash(DeltaSeconds);
+	TickJump(DeltaSeconds);
 	if (!bNetworked || IsLocallyControlled())
 	{
 		UpdateTorch(); // the torch writes the shared material parameters: only the one we play

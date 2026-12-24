@@ -291,7 +291,7 @@ bool FStaminaTest::RunTest(const FString& Parameters)
 {
 	TestEqual(TEXT("Running is twice the walk speed"), FStamina::RunSpeedFactor, 2.f);
 	TestTrue(TEXT("High jump is twice the old jump's height (height ~ speed^2)"),
-		FMath::IsNearlyEqual(FMath::Square(AFPSCharacter::HighJumpSpeed / 470.f), 2.f, 0.01f));
+		FMath::IsNearlyEqual(FMath::Square(AFPSCharacter::HighJumpSpeed / 470.f) / AFPSCharacter::JumpGravity, 2.f, 0.01f));
 	{
 		FStamina S;
 		S.ToggleRun();
@@ -362,6 +362,12 @@ bool FTouchControlsTest::RunTest(const FString& Parameters)
 	T.TouchBegin(3, T.JumpCenter());
 	TestTrue(TEXT("Jump held"), T.IsJumpHeld());
 	T.TouchEnd(3);
+	TestTrue(TEXT("A tap already over still jumps"), T.ConsumeJump());
+	TestFalse(TEXT("... once"), T.ConsumeJump());
+	T.TouchBegin(3, T.JumpCenter() + (T.FireCenter() - T.JumpCenter()).GetSafeNormal() * T.SmallButtonRadius() * 1.4f);
+	TestTrue(TEXT("The edge of JUMP towards FIRE is JUMP"), T.ConsumeJump() && !T.IsFireHeld());
+	T.TouchEnd(3);
+	TestTrue(TEXT("JUMP stays out of FIRE's circle"), FVector2D::Distance(T.JumpCenter(), T.FireCenter()) > T.FireRadius() + T.SmallButtonRadius() * 1.5f);
 	T.TouchEnd(0);
 	TestEqual(TEXT("Stick released = no move"), T.GetMove(), FVector2D::ZeroVector);
 
