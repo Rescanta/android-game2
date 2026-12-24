@@ -146,7 +146,7 @@ private:
 	float WrappedText(const FString& S, const FVector2D& TopCentre, float Scale, const FLinearColor& Color, float MaxWidth);
 	/** SURVIVAL: choose the map (picture + record per map) or MULTIPLAYER. */
 	void DrawSurvivalMaps();
-	/** Store version: DAY N IS LOCKED, the countdown and the payment button (DayLock). */
+	/** Store version: LOCKED (last days + EXTRAS), the countdown and the payment button (DayLock). */
 	void DrawDayLocked();
 	/** Store version: the privacy policy in short (store/privacy-policy.html is the full one). */
 	void DrawPrivacy();

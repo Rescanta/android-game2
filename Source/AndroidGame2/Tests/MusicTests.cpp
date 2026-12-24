@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Audio/MusicRules.h"
+#include "Player/HealthRegen.h"
 #include "Game/GameSettings.h"
 #include "Sound/SoundWave.h"
 
@@ -113,7 +114,21 @@ bool FMusicRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Lake dead -> Lake normal"), MusicRules::SelectTrack(In) == EMusicTrack::Lake);
 	In.bPlayerAlive = true;
 	In.bPlaying = false;
-	TestTrue(TEXT("Lake menu/briefing -> Lake normal"), MusicRules::SelectTrack(In) == EMusicTrack::Lake);
+	TestTrue(TEXT("Lake not playing (day end) -> Lake normal"), MusicRules::SelectTrack(In) == EMusicTrack::Lake);
+
+	// The screen before a Lake day: the calm track on every day; CONTINUE brings the day's own music
+	In.bInBriefing = true;
+	TestTrue(TEXT("Lake briefing -> calm track"), MusicRules::SelectTrack(In) == EMusicTrack::LakeBriefing);
+	In.Day = MusicRules::LakeLateFromDay;
+	TestTrue(TEXT("Late Lake briefing -> calm track"), MusicRules::SelectTrack(In) == EMusicTrack::LakeBriefing);
+	In.Day = 1;
+	In.Mode = EMusicMode::Castle;
+	TestTrue(TEXT("Castle briefing keeps the castle music"), MusicRules::SelectTrack(In) == EMusicTrack::Castle);
+	In.Mode = EMusicMode::Lake;
+	In.bInBriefing = false;
+	In.bPlaying = true;
+	In.PlayerHealth = 240.f;
+	TestTrue(TEXT("CONTINUE -> Lake music"), MusicRules::SelectTrack(In) == EMusicTrack::Lake);
 
 	// 2. Castle Defence: normal vs intense (<30% HP AND remaining enemies > 0)
 	In.Mode = EMusicMode::Castle;
@@ -231,6 +246,7 @@ bool FBuiltInMusicAssetsTest::RunTest(const FString& Parameters)
 		EMusicTrack::Menu,
 		EMusicTrack::Lake,
 		EMusicTrack::LakeIntense,
+		EMusicTrack::LakeBriefing,
 		EMusicTrack::Castle,
 		EMusicTrack::CastleIntense,
 		EMusicTrack::Fog,
@@ -248,6 +264,38 @@ bool FBuiltInMusicAssetsTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("%s duration >= 40s (got %.1fs)"), Path, Wave->Duration), Wave->Duration >= 40.f);
 		}
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLowHealthRegenTest, "AndroidGame2.Player.LowHealthRegen", MusicTestFlags)
+bool FLowHealthRegenTest::RunTest(const FString& Parameters)
+{
+	auto Run = [](EMusicMode Mode, float Health, float Max, int32 Day, bool bBoss, float Seconds)
+	{
+		FMusicStateInput In;
+		In.Mode = Mode;
+		In.bPlaying = In.bPlayerAlive = true;
+		In.PlayerHealth = Health;
+		In.PlayerMaxHealth = Max;
+		In.Day = Day;
+		In.bBossActive = bBoss;
+		FLowHealthRegen Regen;
+		for (int32 i = 0; i < FMath::RoundToInt(Seconds * 60.f); ++i)
+		{
+			In.PlayerHealth += Regen.Tick(1.f / 60.f, MusicRules::IsLowHealth(In));
+		}
+		return In.PlayerHealth;
+	};
+	TestNearlyEqual(TEXT("1 health a second"), Run(EMusicMode::Lake, 20.f, 240.f, 1, false, 10.5f), 30.f, 0.01f);
+	TestNearlyEqual(TEXT("up to 30%, no further"), Run(EMusicMode::Lake, 60.f, 240.f, 1, false, 60.f), 72.f, 0.01f);
+	TestNearlyEqual(TEXT("castle, against the boss"), Run(EMusicMode::Castle, 20.f, 240.f, 9, true, 10.5f), 30.f, 0.01f);
+	TestNearlyEqual(TEXT("late Lake days, whose music never turns intense"), Run(EMusicMode::Lake, 20.f, 240.f, 12, true, 10.5f), 30.f, 0.01f);
+	TestNearlyEqual(TEXT("not above the limit"), Run(EMusicMode::Lake, 100.f, 240.f, 1, false, 10.f), 100.f, 0.01f);
+	TestNearlyEqual(TEXT("not on the maps without intense music"), Run(EMusicMode::Fog, 20.f, 240.f, 1, false, 10.f), 20.f, 0.01f);
+	FMusicStateInput Dead;
+	Dead.bPlaying = true;
+	Dead.PlayerMaxHealth = 240.f;
+	TestFalse(TEXT("not the dead"), MusicRules::IsLowHealth(Dead));
 	return true;
 }
 

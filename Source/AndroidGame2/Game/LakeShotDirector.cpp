@@ -565,7 +565,7 @@ void ALakeShotDirector::Setup()
 	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
 		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_day_locked"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save"),
-		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none") };
+		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked") };
 	for (int32 Screen = 1; Screen <= UE_ARRAY_COUNT(MenuNames); ++Screen)
 	{
 		FShot M{ MenuNames[Screen - 1], Spawn };
@@ -899,6 +899,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 	{
 		for (TActorIterator<AChickenHut> It(GetWorld()); It; ++It)
 		{
+			It->SetPresent(true); // the shots start on day 1, which has no hut
 			It->ShowAt(Shot.HutSeconds);
 		}
 	}
@@ -1162,6 +1163,10 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					HUD->bSpecialNone = M == 22;
 					HUD->SetScreen(EMenuScreen::SpecialChoice);
 				}
+				else if (M == 23)
+				{
+					HUD->SetScreen(EMenuScreen::DayLocked); // (-storebuild, before day 10 is beaten: what the locked EXTRAS button shows)
+				}
 				else if (M == 18)
 				{
 					HUD->SetScreen(EMenuScreen::Extras);
@@ -1197,14 +1202,18 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				else if (M == 14)
 				{
-					// With -storebuild: really beats day 3, which must end on the locked day 4 (and stay there).
+					// With -storebuild: EXTRAS are locked without a wait, then
+					// day 10 is really beaten, which must end on the locked day 11 (and stay there).
 					if (DayLock::IsStoreBuild())
 					{
 						if (GM->GetMatchState() == ELakeMatchState::Menu)
 						{
 							GM->StartNewGame(false);
 						}
-						GM->GoToDay(3);
+						GM->ShowExtrasLocked();
+						UE_LOG(LogTemp, Display, TEXT("Extras lock check: locked %d, shown %d, waiting %d"), !GM->AreExtrasUnlocked(),
+							HUD->GetScreen() == EMenuScreen::DayLocked, GM->GetDayLock().IsWaiting());
+						GM->GoToDay(DayLock::FreeDays);
 						GM->ContinueFromBriefing();
 						GM->EndDayForShots(5200);
 						const bool bShown = HUD->GetScreen() == EMenuScreen::DayLocked;
@@ -1213,7 +1222,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 						const TArray<FLakeSaveEntry> Saves = GM->GetSaves();
 						UE_LOG(LogTemp, Display, TEXT("Day lock check: shown %d, still day %d, day-end %d, lock screen again %d, saved day %d, loading it stays locked %d"),
 							bShown, GM->GetDayClock().Day, GM->GetMatchState() == ELakeMatchState::DayEnd, HUD->GetScreen() == EMenuScreen::DayLocked,
-							Saves.Num() > 0 ? Saves[0].Day : 0, GM->LoadGame(0) && GM->GetDayClock().Day == 3);
+							Saves.Num() > 0 ? Saves[0].Day : 0, GM->LoadGame(0) && GM->GetDayClock().Day == DayLock::FreeDays);
 					}
 					HUD->SetScreen(EMenuScreen::DayLocked);
 				}

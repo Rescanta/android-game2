@@ -57,17 +57,18 @@ namespace CastleSurvivalRules
 	/**
 	 * Day-9 Boss Brute (plain C++, unit tested):
 	 *  - 2x bigger than a normal Brute (2.90x scale)
-	 *  - 10x a Brute's health (15,000 HP)
+	 *  - 100x a Brute's health (150,000 HP); being hit never slows, stops or pushes him
 	 *  - Runs 15% faster than a Brute (~708.4 cm/s)
-	 *  - Jumps 3 m high and 5 m forward when close to catch the player
+	 *  - Jumps 3 m high and up to 5 m forward (LeapDistance) when close to catch the player
 	 *  - Can only run 60 m straight before getting tired -> walks and recovers fully in 12 s, then runs/jumps again
-	 *  - Kills the player in 1 hit (melee or landing on the player from a jump)
+	 *  - Kills the player or an ally in 1 hit (axe, or landing on them from a jump); whoever stands too close for the
+	 *    axe is shoved out to where it comes down
 	 *  - When killed: all remaining enemies flee/fly away and VICTORY is declared.
 	 */
 	namespace BossBrute
 	{
 		constexpr float Scale = 1.45f * 2.f;                // 2x normal Brute (2.90x)
-		constexpr float Health = 100.f * 15.f * 10.f;       // 10x Brute health (15,000 HP)
+		constexpr float Health = 100.f * 15.f * 100.f;      // 100x Brute health (150,000 HP)
 		constexpr float RunSpeedCmS = 770.f * 0.8f * 1.15f; // 15% faster than Brute (708.4 cm/s)
 		constexpr float WalkSpeedCmS = 340.f * 0.8f;        // walking speed while recovering (272 cm/s)
 		constexpr float MaxRunDistanceCm = 6000.f;          // 60 m straight run limit
@@ -79,8 +80,8 @@ namespace CastleSurvivalRules
 		constexpr float JumpMaxDistCm = 750.f;
 		constexpr float JumpCooldownSeconds = 1.8f;
 		constexpr float LandKillRadiusCm = 240.f;           // kills player if landing on them
-		constexpr float OneHitDamage = 10000.f;             // 1-hit kill on player
-		constexpr float AllyHitDamage = 120.f;              // heavy hit on allies
+		constexpr float OneHitDamage = 10000.f;             // 1-hit kill on the player and the allies
+		constexpr float CreatureHitDamage = 120.f;          // on other enemies (a confused one's fight)
 
 		// His weapon is a big axe (the user's two attack clips, FActionClip::AxeChop / AxeLeap): a chop from overhead, for
 		// which he stops, and the same blow out of the pounce as he lands.
@@ -91,6 +92,23 @@ namespace CastleSurvivalRules
 		constexpr float AxeKillRadiusCm = 170.f;            // round that point, landing from a leap
 		constexpr float ChopShake = 0.35f;
 		constexpr float LandShake = 0.7f;
+
+		// Somebody closer than the axe comes down is shoved away from him in the last moment of the wind-up, so that they
+		// are under it when it lands (before that they can still run).
+		constexpr float ShoveSeconds = 0.2f;
+		constexpr float TooCloseCm = 250.f;
+		constexpr float ChopHalfWidthCm = 140.f;            // to each side of the line from him to where the axe lands
+		constexpr float ChopBeyondCm = 100.f;               // and past its end
+
+		/** The chop: is a victim at Offset (cm, from him) anywhere under the axe's way down? */
+		inline bool ChopHits(const FVector2D& Offset, const FVector2D& Forward)
+		{
+			const FVector2D F = Forward.GetSafeNormal();
+			const float Ahead = FVector2D::DotProduct(Offset, F), Aside = FMath::Abs(FVector2D::CrossProduct(F, Offset));
+			return Ahead > -40.f && Ahead <= AxeReachCm + ChopBeyondCm && Aside <= ChopHalfWidthCm;
+		}
+		/** His feet this much (cm) above a victim's: still within the axe's height? (Up to standing on their head.) */
+		inline bool SameHeight(float FeetAboveCm) { return FeetAboveCm > -280.f && FeetAboveCm < 215.f; }
 
 		/** Landing from a leap: is a victim at Offset (cm, from him) under him or under the axe? */
 		inline bool LeapHits(const FVector2D& Offset, const FVector2D& Forward)
@@ -116,12 +134,14 @@ namespace CastleSurvivalRules
 				: P.X > CastleLayout::KeepFrontX && P.X < CastleLayout::TerraceInnerX && FMath::Abs(P.Y) > 22.f && P.Z < CastleLayout::RampartZ - 1.5f;
 		}
 
-		/** Ballistic launch velocity for a 3 m high, 5 m long pounce along Dir2D. */
-		inline FVector JumpVelocity(const FVector2D& Dir2D)
+		/** How far to leap at a victim DistanceCm away: down right in front of them, never clean over their head. */
+		inline float LeapDistance(float DistanceCm) { return FMath::Clamp(DistanceCm - 150.f, 0.f, JumpDistanceCm); }
+		/** Ballistic launch velocity for a 3 m high, up to 5 m long pounce along Dir2D. */
+		inline FVector JumpVelocity(const FVector2D& Dir2D, float DistanceCm = JumpDistanceCm)
 		{
 			const float Vz = FMath::Sqrt(2.f * GravityCmS2 * JumpHeightCm); // ~766.8 cm/s
 			const float AirTime = 2.f * Vz / GravityCmS2;                   // ~1.565 s
-			const float Vh = JumpDistanceCm / AirTime;                      // ~319.5 cm/s
+			const float Vh = DistanceCm / AirTime;                          // ~319.5 cm/s for 5 m
 			const FVector2D D = Dir2D.GetSafeNormal();
 			return FVector(D.X * Vh, D.Y * Vh, Vz);
 		}

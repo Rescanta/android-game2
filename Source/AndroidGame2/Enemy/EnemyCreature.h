@@ -474,9 +474,10 @@ public:
 	bool IsHeldAtGate() const { return bAtGate && FVector::Dist2D(GetActorLocation(), GateSpot) < 200.f; }
 	/** A terrifying close roar that shakes the player's view a little (bLoud: as he breaks / comes in). */
 	void RoarAtGate(bool bLoud);
-	/** Castle Defence Day 9 Boss: 2x-sized Super-Brute with 10x health, 60m sprint / 12s recovery, 3m x 5m pounce, 1-hit kill. */
+	/** Castle Defence Day 9 Boss: 2x-sized Super-Brute with 100x health, 60m sprint / 12s recovery, 3m x 5m pounce, 1-hit kill. */
 	void MakeCastleBossBrute();
 	bool IsCastleBossBrute() const { return bCastleBossBrute; }
+	virtual bool CanBePushed() const override { return !bCastleBossBrute; }
 	/** Lake day 12: the 6 m "Giant with bow" (BowGiantRules): blue trousers, brown boots, 5 drumsticks, no club. */
 	void MakeBowGiant();
 	bool IsBowGiant() const { return bBowGiant; }
@@ -637,6 +638,13 @@ private:
 	void TickFleeing(float DeltaSeconds);
 	void TickBowGiant(float DeltaSeconds, const FEnemySense& In);
 	void ShootGiantArrow();
+	/** Boss brute's blow: kills the player and every ally for whom Hits(offset from him, his forward) says so (another enemy,
+	 *  when one of the two is confused, is only hurt). */
+	void StrikeWithAxe(bool (*Hits)(const FVector2D& Offset, const FVector2D& Forward));
+	/** Boss brute: pushes whoever is too close for the axe out to where it lands, within Seconds. */
+	void ShoveUnderAxe(float Seconds);
+	/** Everyone his axe is meant for: the target, the player, the allies (alive, at his height). */
+	TArray<APawn*> AxeVictims() const;
 	/** Boss brute landing from his leap: dust, a shake, whoever is under him or the axe. */
 	void LandLeap();
 	/** Boss brute in the castle: small enough for the gate and the hall while he is in them. */
@@ -769,6 +777,7 @@ private:
 	float StoopAmount = 0.f;
 	CastleSurvivalRules::BossBrute::FStamina BossStamina;
 	bool bBossPouncing = false;
+	bool bBossShoved = false; // this chop has pushed out whoever was too close
 	float BossJumpCooldown = 0.f;
 	float BossAirTime = 0.f;
 	float BossAir = 0.f;       // 0..1 through the leap

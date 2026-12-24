@@ -31,6 +31,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (ready to animate a walk later). The meshes don't collide; invisible boxes (`ChickenHutRules::CollisionBoxes`:
   walls, roof, ramp under the steps) and leg capsules do (per-triangle collision isn't built in the -nullrhi tests).
   Casts real sun shadows (cinematic flag) so the room is shaded; warm point light inside.
+  NOT there on Lake day 1, there on every other day (`ALakeWorld::IsChickenHutOnDay`, `AChickenHut::SetPresent`; hut shots bring it back).
   It WALKS (`World/ChickenHutWalk.h/.cpp` plain C++ + tests; `AChickenHut::Tick`): docked at its stair 30 s (later
   40 s), turns, walks 1.6 m/s along the meadow away from the stair (`FHutRoute`, `WalkAngle` 0.4 rad round the lake at
   the hut's shore distance), turns round, walks back and docks exactly where it was, forever. The STAIR (mesh + its
@@ -117,23 +118,23 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   model (`T_SpearSprite`, Blender `tools/art/creature_sprite.py`, `AEnemyCreature::UpdateFlat`). Headshots x2.5 (`Rewards::HeadshotMultiplier`; a kill by headshot shows a red "HEADSHOT!" over the "+100 €"). Walking about (before it has seen the player, 340 cm/s) it plays the model's WALK clip, the run clip only when running (`CreatureAnimRules`: the run played at half speed looked like slow motion). No dark outlines any more (user removed them; `AEnemyBase::bDrawOutlines`, the `M_Outline` code stays); its skin/clothes glow (`CREATURE_GLOW`) and the face picture is shown punchier and self-lit, so colours stay bright whatever the lighting. The face IS the user's picture
   (`SourceArt/Reference/creature_face.jpg`, cut out by `gen_art.py` -> `T_Face`, warped copy `T_FaceSurprised`) on a
   curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (can't swim).
-- **UNLOCK CHAIN** (`Game/UnlockRules.h` + `Tests/UnlockTests.cpp`): CASTLE DEFENCE opens once 4 Lake days have been
-  beaten, SURVIVAL (FOG / RUINS) once 3 Castle Defence days have been beaten; until then the button (EXTRAS) / the map cards are greyed
-  out with "beat Lake day 4 (n/4)" / "beat castle day 3 (n/3)" under its name. Progress = `BestLakeLevelBeaten` /
+- **UNLOCK CHAIN** (`Game/UnlockRules.h` + `Tests/UnlockTests.cpp`): SURVIVAL's maps (FOG / RUINS) open once 3 Castle Defence days have
+  been beaten; until then the cards are greyed out with "beat castle day 3 (n/3)". Progress = `BestLakeLevelBeaten` /
   `BestCastleDayBeaten` in "LakeSaves" (-1 in older saves: filled once from the highscore level / best castle wave
-  minus one). EXTRAS (so MULTIPLAYER too) opens together with CASTLE DEFENCE; TEST stays open.
+  minus one). EXTRAS (CASTLE DEFENCE, MULTIPLAYER) open once 4 Lake days have been beaten ("beat Lake day 4 (n/4)" under the
+  greyed-out button); in the store version they are paid content too ("paid content + 4 Lake days (n/4)"): BOTH are needed.
 - **STORE VERSION** (Google Play; a separate build target, the phone build has NO lock and keeps its codes):
   `AndroidGame2Store.Target.cs` defines `GUNS_STORE_BUILD=1` -> `DayLock::IsStoreBuild()` (`Game/DayLock.h` + `Tests/DayLockTests.cpp`;
-  development builds: `-storebuild`). Lake days 1-3 free; beating day 3 saves by itself and shows `EMenuScreen::DayLocked`: day 4 and ALL later days open after
-  ONE wait of 41 days (`DayLock::WaitTime`, begun by beating day 3) or at once for 1 € (`UNLOCK ALL DAYS`). CASTLE DEFENCE
-  still opens by beating Lake day 4 (user's wish: not by paying alone), EXTRAS / MULTIPLAYER with it; TEST open. State in "LakeSaves" (`bFullGame`, `LastOpenDay`,
+  development builds: `-storebuild`). Lake days 1-10 free (`FreeDays`); days 11-12 AND EXTRAS (these also need Lake day 4 beaten) open together after
+  ONE wait of 41 days (`DayLock::WaitTime`, begun by beating day 10, which saves by itself and shows `EMenuScreen::DayLocked`) or at once, any
+  time, for 1 € (`UNLOCK EVERYTHING`; the locked EXTRAS button leads to the same screen). TEST open. State in "LakeSaves" (`bFullGame`, `LastOpenDay`,
   `DayWaitStart`). The lock screen has SAVE too. No cheat codes, code list, size or build / feature lines in it; PRIVACY screen in its main menu (Google wants the policy in the app). Payments: `Store/StoreBilling` (JNI) <-> `Store/Android/BillingHelper.java`
   (Play Billing Library, `Store_UPL.xml`, only added for that target); product id `full_game` (one-time, must be created in Play Console). Real
   purchases can only be tested from a Play test track. `tools/build-aab.sh` -> signed `build/guns-and-monsters-<version>.aab`; upload key + password in
   `~/.android-keys/guns-and-monsters` (never in git, must be backed up). Shot: `tools/shots.sh -shots=19m -storebuild`.
 - **Main menu**: CONTINUE (`ALakeGameMode::ContinueLake`: the newest LAKE save, the Lake is the main game; greyed out without one) |
-  NEW GAME, EXTRAS | LOAD, TEST | INFO, SETTINGS | QUIT; no records on it. EXTRAS (`EMenuScreen::Extras`, `DrawExtras`): SURVIVAL, CASTLE DEFENCE; the
-  whole of it is locked until Lake day 4 is beaten (`UnlockRules::AreExtrasUnlocked`).
+  NEW GAME, EXTRAS | LOAD, TEST | INFO, SETTINGS | QUIT; no records on it. EXTRAS (`EMenuScreen::Extras`, `DrawExtras`): SURVIVAL, CASTLE DEFENCE; locked
+  until Lake day 4 is beaten, in the store version also until paid / waited for (`ALakeGameMode::AreExtrasUnlocked`).
   SURVIVAL screen: FOG / RUINS cards with the record on top of the picture (greyed out while locked) + MULTIPLAYER with its record.
 - **Menu**: NEW GAME -> the START SHOP (world paused, 5000 € (`Shop::StartingEuros`), only the KNIFE; its back button
   says START) -> the level BRIEFING -> the map. Death -> menu.
@@ -182,9 +183,12 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   With the special items: confused bosses hurt only other enemies (never the player / allies), a clear-headed boss ignores confused
   enemies while the player lives, and the swap gun does nothing to a boss still in the woods (`AEnemyBase::CanBeSwapped`).
 - **BOSS BRUTE WITH THE AXE** (`CastleSurvivalRules::BossBrute`, `AEnemyCreature::MakeCastleBossBrute`; castle day 9 wave 1 and Lake
-  day 12): 2x a brute's size, 15000 HP, one blow kills. Two attacks with the user's clips (`A_Swampling_AxeChop / _AxeLeap`,
+  day 12): 2x a brute's size, 150000 HP, one blow kills (player and allies);
+  being hit never slows, stops or pushes him (no flinch, `CanBePushed` false: the gunner's kick too). Two attacks with the user's clips (`A_Swampling_AxeChop / _AxeLeap`,
   carried over by `tools/art/retarget_clip.py`): an overhead CHOP (he stops for it, 0.45 s) and his long pounce (3 m high, 5 m
-  far) ending in the same blow as he LANDS. In the castle he comes in through the broken back gate, bent low under its arch and through the
+  far) ending in the same blow as he LANDS. The pounce is aimed
+  right in front of the victim (`LeapDistance`, up to 5 m; it used to fly over anyone near). Whoever stands closer than the axe comes down is shoved out
+  under it in the last 0.2 s of the wind-up (`ShoveUnderAxe`, root motion; `StrikeWithAxe`, test `Enemy.BossBruteAxe`). In the castle he comes in through the broken back gate, bent low under its arch and through the
   hall, and so he walks through the cloisters and the storeys below after whoever hides there (`StoopsAt`, smaller capsule). Shots `66*`.
 - **Lake VICTORY screen** (day 12 beaten): exact time played to 1/100 s in the biggest letters + each day's own time (`FRunStats`, `DaySeconds`, only while playing, stops the moment the
   level is won), kills, the player's own kills by headshot, euros; kept in the saves (older saves: only the days since are counted, said under the time; shot `19r`). PLAY DAY 1 / a save made
@@ -307,7 +311,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   wall / water / glass), dying yells (giants much deeper), hurt grunts (giants only below 40% health or >10% in one hit),
   snake hiss. A snake also climbs out of the lake every 2 min while the player is on the ground (`FLakeSnakeClock`);
   giants 7 m+ wade across the lake; flyers climb over trees they bump into.
-- **Music**: 8 instrumental 16-bit console style (YM2612 FM + SN76489 PSG + DAC/war drums, no lyrics)
+- **Music**: 9 instrumental 16-bit console style (YM2612 FM + SN76489 PSG + DAC/war drums, no lyrics)
   seamless looping tracks generated by `tools/art/gen_music.py` -> `tools/build-music.sh` -> `/Game/Audio`
   (in `DirectoriesToAlwaysCook`): `S_Music_Menu` (Main Menu upbeat theme), `S_Music_Lake` (fast action Lake map),
   `S_Music_Castle` (serious gothic Castle Defence: organ, dark strings, war timpani, bells), and their intense variants
@@ -315,11 +319,14 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`Audio/MusicRules.h/.cpp` + `Tests/MusicTests.cpp`, smooth crossfade in `AGameAudio`). Every other map has its own
   track without an intense variant: `S_Music_Fog` (FOG: creeping suspense, heartbeat), `S_Music_Ruins` (RUINS: heavy pit fight),
   `S_Music_Nothingness` (NOTHINGNESS = the user's name for the plain grey square of MULTIPLAYER + TEST: sparse, empty).
+  `S_Music_Lake_Briefing` = the screen before each Lake day until CONTINUE (very calm, no drums: the Lake theme at half speed).
   `TRACKS="S_Music_Fog" tools/build-music.sh` re-imports only the named tracks. Custom user music:
   SETTINGS -> `ADD MUSIC` (`Audio/CustomMusicPicker`, Android `ACTION_OPEN_DOCUMENT` + `MediaExtractor`/`MediaCodec`
   via `Audio/CustomMusic_UPL.xml` + `Audio/Android/CustomMusicHelper.java`, desktop Linux `zenity` + `ffmpeg`) decodes
   any audio file into persistent 16-bit PCM WAV streamed on repeat instead of all built-in tracks; click `X` in
   Settings to remove it and restore built-in music immediately.
+- **Low health regeneration** (`Player/HealthRegen.h`): on the Lake and in Castle Defence, below the intense music's limit
+  (30%, `MusicRules::IsLowHealth`; also on late / boss days with their own track and between waves) +1 health a second up to that limit.
 - **Shop** (`Game/Shop.h`): UPGRADE (per weapon kind: damage, reload speed, firing speed, total bullets; each level +10%
   of the current value, costs 400, 440, 484... (`Shop::FirstUpgradeCost`); reload / firing speed max level 5, damage / bullets unlimited), SELL
   (half the value + half the upgrade spend; never the last weapon; the slot empties), BUY (two columns: the weapons above,

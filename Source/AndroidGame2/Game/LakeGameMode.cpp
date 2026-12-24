@@ -168,9 +168,7 @@ void ALakeGameMode::BeginPlay()
 			: UnlockRules::LakeLevelsFromOldRecord(Saves->BestScoreLevel);
 		CastleDaysBeaten = Saves->BestCastleDayBeaten >= 0 ? Saves->BestCastleDayBeaten
 			: UnlockRules::CastleDaysFromOldRecord(Saves->BestCastleWave > 0 ? CastleSurvivalRules::DayOfWave(Saves->BestCastleWave) : 0);
-		Lock.bOwned = Saves->bFullGame;
-		Lock.LastOpenDay = FMath::Max(Saves->LastOpenDay, DayLock::FreeDays);
-		Lock.WaitStart = Saves->DayWaitStart;
+		Lock = DayLock::FState::FromSave(Saves->bFullGame, Saves->LastOpenDay, Saves->DayWaitStart);
 	}
 	if (DayLock::IsStoreBuild())
 	{
@@ -189,9 +187,9 @@ void ALakeGameMode::SaveDayLock()
 	}
 }
 
-void ALakeGameMode::ShowDayLocked()
+void ALakeGameMode::ShowLocked(int32 BeatenDay)
 {
-	if (Lock.BeginWait(Lock.LastOpenDay, FDateTime::UtcNow()))
+	if (Lock.BeginWait(BeatenDay, FDateTime::UtcNow()))
 	{
 		SaveDayLock();
 	}
@@ -220,7 +218,7 @@ void ALakeGameMode::TickStore()
 		if (HUD && Lock.IsOpen(WaitedFor) && HUD->GetScreen() == EMenuScreen::DayLocked)
 		{
 			HUD->SetScreen(EMenuScreen::None);
-			HUD->SetNotice(FString::Printf(TEXT("The wait is over: day %d and all later days are open!"), WaitedFor));
+			HUD->SetNotice(TEXT("The wait is over: the last Lake days and EXTRAS are open!"));
 		}
 	}
 	StoreBilling::FNews News;
@@ -263,7 +261,7 @@ void ALakeGameMode::OfferLakeLevelBeaten(int32 Level)
 		Saves->BestCastleDayBeaten = CastleDaysBeaten;
 		Saves->Write();
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("Unlock chain: Lake level %d beaten (castle %s)"), Level, IsCastleUnlocked() ? TEXT("unlocked") : TEXT("locked"));
+	UE_LOG(LogLakeGame, Log, TEXT("Unlock chain: Lake level %d beaten"), Level);
 }
 
 void ALakeGameMode::OfferCastleDayBeaten(int32 Day)
@@ -886,6 +884,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 	{
 		Lake->SetHouseRuined(ALakeWorld::IsHouseRuinedOnDay(Day));
+		Lake->SetChickenHutPresent(ALakeWorld::IsChickenHutOnDay(Day));
 		Lake->RestoreTrees();
 	}
 	UpdateSun();
@@ -1310,6 +1309,11 @@ bool ALakeGameMode::LoadGame(int32 Index)
 		ShowDayLocked();
 		return true;
 	}
+	if ((S.bSurvival || S.bCastle) && !AreExtrasPaidFor())
+	{
+		ShowExtrasLocked();
+		return true;
+	}
 	// Castle Defence loads always come into a freshly built castle (the day-4 gate whole again, no leftovers), unless
 	// this is that fresh map already (still in the castle's first briefing / its menu).
 	const bool bFreshCastle = bCastle && (MatchState == ELakeMatchState::Menu || (MatchState == ELakeMatchState::Briefing && CastleDay == 1 && Kills == 0));
@@ -1468,6 +1472,7 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 	}
 
 	State.bInMenu = (MatchState == ELakeMatchState::Menu);
+	State.bInBriefing = (MatchState == ELakeMatchState::Briefing);
 	State.bPlaying = (MatchState == ELakeMatchState::Playing);
 	State.Day = bCastle ? CastleDay : DayClock.Day;
 	State.bBossActive = bCastle
@@ -1682,6 +1687,13 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	if (MatchState != ELakeMatchState::Playing)
 	{
 		return;
+	}
+	if (const float Back = LowHealthRegen.Tick(DeltaSeconds, MusicRules::IsLowHealth(GetMusicState())); Back > 0.f)
+	{
+		if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+		{
+			Player->Heal(Back);
+		}
 	}
 	if (bCastle)
 	{

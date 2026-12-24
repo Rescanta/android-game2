@@ -26,6 +26,9 @@
 #include "Enemy/SpearProjectile.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "EngineUtils.h"
+#include "GameFramework/RootMotionSource.h"
+#include "Ally/AllyFighter.h"
+#include "Ally/AllyGunner.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
@@ -1628,9 +1631,78 @@ void AEnemyCreature::TickFleeing(float DeltaSeconds)
 	SetActorRotation(FMath::RInterpTo(GetActorRotation(), Away.Rotation(), DeltaSeconds, 6.f));
 }
 
-void AEnemyCreature::TickCastleBossBrute(float DeltaSeconds, const FEnemySense& Sense)
+TArray<APawn*> AEnemyCreature::AxeVictims() const
+{
+	TArray<APawn*> Out;
+	const float Feet = GetActorLocation().Z - GetSimpleCollisionHalfHeight();
+	APawn* const Candidates[] = { GetTarget(), UGameplayStatics::GetPlayerPawn(this, 0), AAllyFighter::Find(GetWorld()), AAllyGunner::Find(GetWorld()) };
+	for (APawn* V : Candidates)
+	{
+		if (V && IsTargetAlive(V) && !(IsConfused() && !V->IsA<AEnemyBase>()) // (a confused one never hurts the player's side)
+			&& CastleSurvivalRules::BossBrute::SameHeight(Feet - (V->GetActorLocation().Z - V->GetSimpleCollisionHalfHeight())))
+		{
+			Out.AddUnique(V);
+		}
+	}
+	return Out;
+}
+
+void AEnemyCreature::StrikeWithAxe(bool (*Hits)(const FVector2D& Offset, const FVector2D& Forward))
 {
 	namespace B = CastleSurvivalRules::BossBrute;
+	if (IsFleeing())
+	{
+		return;
+	}
+	for (APawn* V : AxeVictims())
+	{
+		if (Hits(FVector2D(V->GetActorLocation() - GetActorLocation()), FVector2D(GetActorForwardVector())) && HasClearReach(V))
+		{
+			const float Damage = V->IsA<AEnemyBase>() ? B::CreatureHitDamage * (IsConfused() ? ConfusionRules::DamageFactor : 1.f) : B::OneHitDamage;
+			UGameplayStatics::ApplyDamage(V, Damage, GetController(), this, UDamageType::StaticClass());
+		}
+	}
+}
+
+void AEnemyCreature::ShoveUnderAxe(float Seconds)
+{
+	namespace B = CastleSurvivalRules::BossBrute;
+	const FVector2D Forward = FVector2D(GetActorForwardVector()).GetSafeNormal();
+	for (APawn* V : AxeVictims())
+	{
+		ACharacter* C = Cast<ACharacter>(V);
+		const FVector2D Offset(V->GetActorLocation() - GetActorLocation());
+		if (!C || V->IsA<AEnemyBase>() || Offset.Size() >= B::TooCloseCm || (Offset.Size() > 60.f && FVector2D::DotProduct(Offset.GetSafeNormal(), Forward) < 0.4f))
+		{
+			continue;
+		}
+		// Along the ground, whatever they are doing, and they stop where it ends (or at a wall).
+		const FVector2D Way = Forward * B::AxeReachCm - Offset;
+		TSharedPtr<FRootMotionSource_ConstantForce> Shove = MakeShared<FRootMotionSource_ConstantForce>();
+		Shove->InstanceName = TEXT("AxeShove");
+		Shove->AccumulateMode = ERootMotionAccumulateMode::Override;
+		Shove->Priority = 500;
+		Shove->Duration = Seconds;
+		Shove->Force = FVector(Way / Seconds, 0.f);
+		Shove->FinishVelocityParams.Mode = ERootMotionFinishVelocityMode::SetVelocity;
+		Shove->FinishVelocityParams.SetVelocity = FVector::ZeroVector;
+		C->GetCharacterMovement()->ApplyRootMotionSource(Shove);
+	}
+}
+
+void AEnemyCreature::TickCastleBossBrute(float DeltaSeconds, const FEnemySense& RealSense)
+{
+	namespace B = CastleSurvivalRules::BossBrute;
+	// Distances as if both stood on the same floor: having landed on somebody's head he is not "too far away" to chop.
+	FEnemySense Sense = RealSense;
+	if (const APawn* Victim = GetTarget(); Victim && !Victim->IsA<AEnemyBase>())
+	{
+		const float Half = GetSimpleCollisionHalfHeight(), VictimHalf = Victim->GetSimpleCollisionHalfHeight();
+		if (B::SameHeight((GetActorLocation().Z - Half) - (Victim->GetActorLocation().Z - VictimHalf)))
+		{
+			Sense.DistanceToPlayer = FVector2D(Sense.HorizontalDistance, Half - VictimHalf).Size();
+		}
+	}
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	const FVector Loc = GetActorLocation();
 	const float MovedCm = BossPrevLoc.IsZero() ? 0.f : FVector::Dist2D(Loc, BossPrevLoc);
@@ -1678,7 +1750,7 @@ void AEnemyCreature::TickCastleBossBrute(float DeltaSeconds, const FEnemySense& 
 		if (APawn* TargetPawn = GetTarget())
 		{
 			const FVector2D Dir2D = FVector2D(TargetPawn->GetActorLocation() - Loc).GetSafeNormal();
-			LaunchCharacter(B::JumpVelocity(Dir2D), true, true);
+			LaunchCharacter(B::JumpVelocity(Dir2D, B::LeapDistance(Sense.HorizontalDistance)), true, true);
 			bBossPouncing = true;
 			BossAirTime = BossAir = 0.f;
 			BossLanded = -1.f;
@@ -1703,6 +1775,15 @@ void AEnemyCreature::TickCastleBossBrute(float DeltaSeconds, const FEnemySense& 
 	In.DistanceToPlayer = bStrikingObstacle ? 0.f : Sense.DistanceToPlayer;
 	In.bLineOfSight = Sense.bLineOfSight;
 	const FCreatureBrain::FOutput Out = Brain.Update(DeltaSeconds, In);
+	if (Brain.State != FCreatureBrain::EState::StabWindup)
+	{
+		bBossShoved = false;
+	}
+	else if (!bBossShoved && Brain.Timer <= B::ShoveSeconds)
+	{
+		bBossShoved = true;
+		ShoveUnderAxe(FMath::Max(Brain.Timer, 0.05f));
+	}
 	if (Out.bMove && !bChopping && Brain.State != FCreatureBrain::EState::StabWindup)
 	{
 		WalkToWaypoint(DeltaSeconds); // he stands still for the chop
@@ -1720,10 +1801,7 @@ void AEnemyCreature::TickCastleBossBrute(float DeltaSeconds, const FEnemySense& 
 	}
 	if (Out.bStabHit)
 	{
-		if (Sense.DistanceToPlayer < Brain.StabRange * 1.3f && PlayerInFront())
-		{
-			HurtPlayer(Cast<AFPSCharacter>(GetTarget()) ? B::OneHitDamage : B::AllyHitDamage);
-		}
+		StrikeWithAxe(&B::ChopHits);
 		const FVector Hit = Loc + GetActorForwardVector() * B::AxeReachCm - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
 		if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))
 		{
@@ -1770,18 +1848,7 @@ void AEnemyCreature::LandLeap()
 		}
 	}
 	ShakeNear(GetWorld(), AxeAt, B::LandShake, 40.f);
-	// Under him or under the axe: the player dies, an ally is badly hurt.
-	APawn* Victims[] = { UGameplayStatics::GetPlayerPawn(this, 0), GetTarget() };
-	for (int32 i = 0; i < 2; ++i)
-	{
-		APawn* V = Victims[i];
-		if (!V || (i == 1 && V == Victims[0]) || (IsConfused() && !V->IsA<AEnemyBase>()) || !IsTargetAlive(V) || FMath::Abs(Loc.Z - V->GetActorLocation().Z) > 280.f
-			|| !B::LeapHits(FVector2D(V->GetActorLocation() - Loc), FVector2D(GetActorForwardVector())))
-		{
-			continue;
-		}
-		UGameplayStatics::ApplyDamage(V, Cast<AFPSCharacter>(V) ? B::OneHitDamage : B::AllyHitDamage * (IsConfused() ? ConfusionRules::DamageFactor : 1.f), GetController(), this, UDamageType::StaticClass());
-	}
+	StrikeWithAxe(&B::LeapHits); // under him or under the axe
 	StrikeObstacle(B::AxeReachCm);
 }
 
@@ -2820,9 +2887,9 @@ void AEnemyCreature::OnHurt(float Amount)
 	}
 	ArcherBrain.OnHurt();
 	FlyerBrain.OnHurt();
-	if (Kind == EEnemyKind::Giant)
+	if (Kind == EEnemyKind::Giant || bCastleBossBrute)
 	{
-		FlinchTime = 0.f; // too big to be pushed around
+		FlinchTime = 0.f; // too big to be pushed around, or to stop for a hit
 	}
 	if (IsDead())
 	{
