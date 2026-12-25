@@ -4,6 +4,7 @@
 
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "Game/Shop.h"
 #include "Player/SpecialItems.h"
 #include "Player/WeaponPictogram.h"
@@ -75,6 +76,29 @@ bool FShopRoomTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Outline of a square with a point inside"), FWeaponPictogram::Hull({ { 0, 0 }, { 1, 1 }, { 1, 0 }, { 0.5, 0.4 }, { 0, 1 } }).Num(), 4);
 		Room->Close();
 		TestTrue(TEXT("Closed"), Room->IsHidden() && !Room->IsOpen());
+	}
+	GEngine->DestroyWorldContext(World);
+	World->DestroyWorld(false);
+	return true;
+}
+
+// NEW GAME after a death: the reloaded map is paused by the start shop at time 0; the camera moved into the shop must count.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShopCameraAtTimeZeroTest, "AndroidGame2.Shop.CameraAtTimeZero",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FShopCameraAtTimeZeroTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+	APlayerController* PC = World->SpawnActor<APlayerController>();
+	AFPSCameraManager* Camera = World->SpawnActor<AFPSCameraManager>();
+	if (TestNotNull(TEXT("Controller"), PC) && TestNotNull(TEXT("Camera manager"), Camera))
+	{
+		PC->PlayerCameraManager = Camera;
+		Camera->InitializeFor(PC);
+		TestEqual(TEXT("The clock hasn't moved"), World->GetTimeSeconds(), 0.0);
+		Camera->bUseClientSideCameraUpdates = false; // (no local player here)
+		Camera->UpdateCamera(0.f);
+		TestTrue(TEXT("The camera counts as updated"), Camera->GetCameraCacheTime() > 0.f);
 	}
 	GEngine->DestroyWorldContext(World);
 	World->DestroyWorld(false);

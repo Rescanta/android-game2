@@ -195,7 +195,9 @@ bool FBowGiantLakeTest::RunTest(const FString& Parameters)
 	auto Target = [&](const FVector2D& XYm)
 	{
 		const FVector2D XY = FVector2D(Origin) + XYm * 100.f;
-		AAllyGunner* G = Test.World->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), FVector(XY, Lake->GetGroundZ(XY) + 110.f), FRotator::ZeroRotator);
+		FActorSpawnParameters Always; // one of the yard's boulders may lie right there
+		Always.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AAllyGunner* G = Test.World->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), FVector(XY, Lake->GetGroundZ(XY) + 110.f), FRotator::ZeroRotator, Always);
 		G->SetCastleAlly(true, 1.e6f);
 		G->GetCharacterMovement()->DisableMovement();
 		return G;
