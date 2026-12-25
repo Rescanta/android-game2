@@ -831,6 +831,9 @@ void ALakeWorld::LoadAssets()
 	MatCastleStoneTrim = MatOptional(TEXT("MI_CastleStoneTrim"));
 	MatCastleStoneDark = MatOptional(TEXT("MI_CastleStoneDark"));
 	MatCastleCobble = MatOptional(TEXT("MI_CastleCobbleStone"));
+	MatCastleSteps = MatOptional(TEXT("MI_CastleSteps"));
+	MatCastleTower = MatOptional(TEXT("MI_CastleTower"));
+	MatCastleTowerBox = MatOptional(TEXT("MI_CastleTowerBox"));
 	MatCastleSlateRoof = MatOptional(TEXT("MI_CastleSlateRoof"));
 	MatCastleSlateCone = MatOptional(TEXT("MI_CastleSlateCone"));
 	MatCastleWood = MatOptional(TEXT("MI_CastleWood"));

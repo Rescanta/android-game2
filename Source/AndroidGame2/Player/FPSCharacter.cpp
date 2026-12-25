@@ -84,7 +84,7 @@ AFPSCharacter::AFPSCharacter()
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	Move->MaxWalkSpeed = WalkSpeed;
 	Move->JumpZVelocity = HighJumpSpeed;
-	Move->JumpOffJumpZFactor = 0.5f / JumpPace; // (hopping off a creature stood on: ordinary gravity)
+	Move->JumpOffJumpZFactor = 0.5f; // (hopping off a creature stood on: the jump's gravity too)
 	Move->AirControl = 0.35f;
 	Move->MaxFlySpeed = 300.f;               // swimming (see UpdateSwimming)
 	Move->BrakingDecelerationFlying = 700.f;
@@ -815,10 +815,6 @@ void AFPSCharacter::TickJump(float DeltaSeconds)
 			JumpGraceLeft = JumpGraceSeconds;
 			JumpCurrentCount = 0;
 		}
-		if (bJumpGravity && Z < JumpFromZ - 50.f)
-		{
-			SetJumpGravity(false); // jumped off something high: the rest is an ordinary fall
-		}
 	}
 	else
 	{
@@ -850,7 +846,7 @@ void AFPSCharacter::OnJumped_Implementation()
 	JumpGraceLeft = 0.f;
 	JumpStuckTime = 0.f;
 	bGraceJump = false;
-	JumpFromZ = GetActorLocation().Z;
+	bThrown = false;
 	SetJumpGravity(true);
 }
 
@@ -859,9 +855,14 @@ void AFPSCharacter::OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 
 	Super::OnMovementModeChanged(PrevMovementMode, PreviousCustomMode);
 	if (!GetCharacterMovement()->IsFalling())
 	{
+		bThrown = false;
 		SetJumpGravity(false);
+		return;
 	}
-	else if (PrevMovementMode == MOVE_Walking || PrevMovementMode == MOVE_NavWalking)
+	// Stepped off an edge: down as fast as after a jump. Only somebody thrown (the blaster's kick; let go by a flyer,
+	// who had movement switched off) falls at ordinary gravity.
+	SetJumpGravity(!bThrown && PrevMovementMode != MOVE_None);
+	if (PrevMovementMode == MOVE_Walking || PrevMovementMode == MOVE_NavWalking)
 	{
 		JumpGraceLeft = JumpGraceSeconds;
 	}
@@ -869,7 +870,8 @@ void AFPSCharacter::OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 
 
 void AFPSCharacter::LaunchCharacter(FVector LaunchVelocity, bool bXYOverride, bool bZOverride)
 {
-	SetJumpGravity(false); // thrown (the blaster's kick): as far as ever
+	bThrown = true; // (the blaster's kick): as far as ever
+	SetJumpGravity(false);
 	Super::LaunchCharacter(LaunchVelocity, bXYOverride, bZOverride);
 }
 

@@ -363,7 +363,7 @@ void ALakeWorld::BuildCastleLowerWalls()
 			Generated.Add(CastleBuildLocal::AddPrism(this, Root, C, Radius * 100.f, Z0 * 100.f, Z1 * 100.f, Sides, Mat, bCollide, Turn));
 		};
 		Drum(MatCastleStoneDark, R + FMath::Min(0.6f, R * 0.14f), FoundationZ, PlinthZ + 0.5f, true);
-		Drum(MatCastleStone, R, PlinthZ + 0.4f, TopZ, true);
+		Drum(MatCastleTower, R, PlinthZ + 0.4f, TopZ, true);
 		Drum(MatCastleStoneTrim, R + 0.25f, GroundZ - 0.4f, GroundZ + 0.1f, false);
 		Drum(MatCastleStoneTrim, R + 0.45f, TopZ - 0.5f, TopZ + 0.35f, false);
 		CastleMesh(CastleRoofConeMesh, MatCastleSlateCone, FVector(At, TopZ + 0.3f), FVector(R + 0.9f, R + 0.9f, ConeH), 0.f, false);
