@@ -348,11 +348,11 @@ bool FWeaponEconomyTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("machine gun 12000"), Shop::BuyPrice(EWeapon::MachineGun), 12000);
 	TestEqual(TEXT("rocket launcher 12000"), Shop::BuyPrice(EWeapon::Rocket), 12000);
 	TestTrue(TEXT("machine gun in the shop"), Shop::BuyList().Contains(EWeapon::MachineGun));
-	TestEqual(TEXT("magazine: pistol 50"), Shop::MagazinePrice(EWeapon::Pistol), 50);
-	TestEqual(TEXT("magazine: shotgun 200"), Shop::MagazinePrice(EWeapon::Shotgun), 200);
-	TestEqual(TEXT("magazine: sniper 200"), Shop::MagazinePrice(EWeapon::Sniper), 200);
-	TestEqual(TEXT("magazine: rifle half the sniper's"), Shop::MagazinePrice(EWeapon::Rifle), 100);
-	TestEqual(TEXT("magazine: machine gun 200"), Shop::MagazinePrice(EWeapon::MachineGun), 200);
+	TestEqual(TEXT("magazine: pistol 25"), Shop::MagazinePrice(EWeapon::Pistol), 25);
+	TestEqual(TEXT("magazine: shotgun 100"), Shop::MagazinePrice(EWeapon::Shotgun), 100);
+	TestEqual(TEXT("magazine: sniper 100"), Shop::MagazinePrice(EWeapon::Sniper), 100);
+	TestEqual(TEXT("magazine: rifle half the sniper's"), Shop::MagazinePrice(EWeapon::Rifle), 50);
+	TestEqual(TEXT("magazine: machine gun 100"), Shop::MagazinePrice(EWeapon::MachineGun), 100);
 	TestEqual(TEXT("sniper max 120"), FWeaponSpec::Get(EWeapon::Sniper).TotalAmmo, 120);
 	TestEqual(TEXT("shotgun max 120"), FWeaponSpec::Get(EWeapon::Shotgun).TotalAmmo, 120);
 
@@ -361,8 +361,8 @@ bool FWeaponEconomyTest::RunTest(const FString& Parameters)
 	A.SetSlot(1, EWeapon::Sniper);
 	A.LoadOneMagazine(1);
 	TestTrue(TEXT("one magazine"), A.StateOfSlot(1).Ammo == 5 && A.StateOfSlot(1).Reserve == 0);
-	int32 Money = 300;
-	TestTrue(TEXT("buy a magazine"), Shop::BuyMagazine(A, 1, Money) == Shop::EResult::Ok && Money == 100 && A.StateOfSlot(1).TotalAmmo() == 10);
+	int32 Money = 150;
+	TestTrue(TEXT("buy a magazine"), Shop::BuyMagazine(A, 1, Money) == Shop::EResult::Ok && Money == 50 && A.StateOfSlot(1).TotalAmmo() == 10);
 	TestTrue(TEXT("not enough money"), Shop::BuyMagazine(A, 1, Money) == Shop::EResult::NotEnoughMoney);
 	Money = 100000;
 	while (Shop::BuyMagazine(A, 1, Money) == Shop::EResult::Ok) {}

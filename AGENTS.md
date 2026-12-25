@@ -306,8 +306,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   a yellow "+N €" rises over each paid kill, `Rewards::FKillPopup`). Menu lists the last 3 features; the newest in red, twice as big; left of the buttons the APK size on the phone (`FBuildInfo::InstallSizeBytes`, red, twice the newest feature; hidden on desktop), right of them the codes list (white, red outline; each code with its explanation under it, both 0.9 scale).
 - **Weapons** (`Player/Weapons.h`, plain C++ + tests): carry 4. A new game starts with only the KNIFE
   (`FArsenal::Starting`); a SHOTGUN and a SNIPER rifle (scope) lie near the spawn (level 1) with two
-  magazines each: shotgun 12, sniper 10 bullets (`PickupRules::Day1Bullets`); picked up later (left on the ground) they come with ONE magazine (`PickupRules::GivesOneMagazine`; both max 120 rounds), more magazines in the shop (pistol 50 €,
-  shotgun / sniper / machine gun 200 €, rifle 100 €, `Shop::MagazinePrice`). Shop prices: PISTOL 4000 €, LASER 40000 €, every other weapon 12000 €
+  magazines each: shotgun 12, sniper 10 bullets (`PickupRules::Day1Bullets`); picked up later (left on the ground) they come with ONE magazine (`PickupRules::GivesOneMagazine`; both max 120 rounds), more magazines in the shop (pistol 25 €,
+  shotgun / sniper / machine gun 100 €, rifle 50 €, `Shop::MagazinePrice`). Shop prices: PISTOL 4000 €, LASER 40000 €, every other weapon 12000 €
   (`Shop::WeaponPrice`): MACHINE GUN (`EWeapon::MachineGun`, 60-round belt, automatic while FIRE is held), SHOCK
   electricity gun = wide cone zapping every creature in it, a continuous stream while FIRE is held (10 zaps/s, 7 each,
   60 per charge, 600 in all; its crackle restarts every 0.3 s, splashes on every 3rd zap), shotgun, sniper, knife, red BLASTER (explosive, 3x the old damage (450 + 270 blast), 20 shots in all, knocks
@@ -385,7 +385,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Shop** (`Game/Shop.h`): UPGRADE (per weapon kind: damage, reload speed, firing speed, total bullets; each level +10%
   of the current value, costs 400, 440, 484... (`Shop::FirstUpgradeCost`); reload / firing speed max level 5, damage / bullets unlimited), SELL
   (half the value + half the upgrade spend; never the last weapon; the slot empties), BUY (the weapons above,
-  into a free slot; buying one carried refills it; an empty hand takes it; under them HEAL +40% of max health 200 €, once each time the shop comes up (`bShopHealUsed`; every mode, `Shop::BuyHeal`) and HIRE the SOLDIER 30000 € / in Castle Defence the
+  into a free slot; buying one carried refills it: only the missing ammo is paid for (`Shop::RefillPrice`: at the magazines' price, else the missing share of half the weapon's price); full = its bullets "240 / 240" stand there instead of a price; an empty hand takes it; under them HEAL +40% of max health 200 €, once each time the shop comes up (`bShopHealUsed`; every mode, `Shop::BuyHeal`) and HIRE the SOLDIER 30000 € / in Castle Defence the
   CASTLE MAP 20000 €; their price buttons stand right beside their names, user's wish), magazines
   in the UPGRADE tab. Sounds: coins
   (sell), bag of gold pouring (buy), clank + sparkle (upgrade). Every weapon carries ~240 bullets in all (mag / reserve).

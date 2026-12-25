@@ -1633,6 +1633,18 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			{
 				GM->GetEurosMutable() = Euros; // (which weapons are grey)
 			}
+			if (AFPSCharacter* Buyer = M == 7 ? Cast<AFPSCharacter>(PC->GetPawn()) : nullptr)
+			{
+				// A full gun, two that need a refill and the knife: bullets, refill prices, OWNED.
+				FArsenal& Carried = Buyer->GetArsenalMutable();
+				Carried.SetSlot(0, EWeapon::Knife);
+				Carried.SetSlot(1, EWeapon::Pistol);
+				Carried.SetSlot(2, EWeapon::Shotgun);
+				Carried.LoadOneMagazine(2);
+				Carried.SetSlot(3, EWeapon::Rocket);
+				Carried.SelectSlot(3);
+				Carried.State().Reserve = 2;
+			}
 			HUD->ShopTab = M == 7 ? EShopTab::Buy : EShopTab::Upgrade;
 			HUD->SetScreen(M == 5 ? EMenuScreen::None : EMenuScreen::Shop);
 			return;

@@ -243,7 +243,30 @@ bool FShopTest::RunTest(const FString& Parameters)
 	Shop::Buy(A, EWeapon::Grenade, Money, Slot);
 	TestTrue(TEXT("All slots full"), A.FirstEmptySlot() == INDEX_NONE);
 	TestTrue(TEXT("No room for more"), Shop::Buy(A, EWeapon::LongGrenade, Money, Slot) == Shop::EResult::NoFreeSlot);
-	TestTrue(TEXT("Buying one already carried refills it"), Shop::Buy(A, EWeapon::Grenade, Money, Slot) == Shop::EResult::Ok && Slot == 2);
+	// A carried one is refilled instead: only the missing ammo is paid for, nothing when it is full.
+	int32 Before = Money;
+	TestTrue(TEXT("Just bought = full, no money taken"), Shop::Buy(A, EWeapon::Grenade, Money, Slot) == Shop::EResult::Maxed && Money == Before);
+	A.SelectSlot(2);
+	A.State().Ammo = 0;
+	A.State().Reserve = 5;
+	TestEqual(TEXT("Half the grenades = half of half the price"), Shop::RefillPrice(A, 2), 3000);
+	Money = 2999;
+	TestTrue(TEXT("Can't afford the refill"), Shop::Buy(A, EWeapon::Grenade, Money, Slot) == Shop::EResult::NotEnoughMoney && Money == 2999);
+	Money = 3000;
+	TestTrue(TEXT("Refilled"), Shop::Buy(A, EWeapon::Grenade, Money, Slot) == Shop::EResult::Ok && Slot == 2 && Money == 0 && A.StateOfSlot(2).TotalAmmo() == 10);
+	const TPair<EWeapon, int32> FromEmpty[] = { { EWeapon::Pistol, 500 }, { EWeapon::MachineGun, 600 }, { EWeapon::Rifle, 1000 }, { EWeapon::Shotgun, 2000 },
+		{ EWeapon::Sniper, 2400 }, { EWeapon::Shock, 6000 }, { EWeapon::Laser, 20000 }, { EWeapon::Rocket, 6000 }, { EWeapon::Knife, 0 } };
+	for (const TPair<EWeapon, int32>& P : FromEmpty)
+	{
+		FArsenal E = FArsenal::Empty();
+		E.SetSlot(0, P.Key);
+		TestEqual(TEXT("Full: no refill to pay"), Shop::RefillPrice(E, 0), 0);
+		E.State().Ammo = E.State().Reserve = 0;
+		TestEqual(FString::Printf(TEXT("%s refilled from empty"), FWeaponSpec::Get(P.Key).Name), Shop::RefillPrice(E, 0), P.Value);
+	}
+	FArsenal Knife = FArsenal::Starting();
+	Before = Money = 50000;
+	TestTrue(TEXT("No second knife"), Shop::Buy(Knife, EWeapon::Knife, Money, Slot) == Shop::EResult::AlreadyOwned && Money == Before);
 
 	// New game: only the knife and 5000 euros (the pistol, 4000, is all that is affordable); shotgun and sniper rifle
 	// lie on the ground.

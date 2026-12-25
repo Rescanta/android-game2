@@ -231,6 +231,8 @@ struct ANDROIDGAME2_API FArsenal
 	void AddBullets(int32 Index, int32 Bullets);
 	/** One more magazine of bullets into the reserve of this slot (up to its max). False if full / no gun. */
 	bool AddMagazine(int32 Index);
+	/** The weapon in that slot has all its ammo again (paid for in the shop: Shop::RefillPrice). */
+	void RefillSlot(int32 Index);
 	void Tick(float DeltaSeconds) { State().Tick(DeltaSeconds); }
 
 	/** Upgrades per kind of weapon (kept while it is carried; selling it resets them). */

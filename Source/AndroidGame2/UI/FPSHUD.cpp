@@ -1841,7 +1841,8 @@ void AFPSHUD::DrawShop()
 		// On the shelves: too expensive now = black, white and grey.
 		for (int32 i = 0; i < Shop::BuyList().Num(); ++i)
 		{
-			Room->SetAffordable(i, GM->GetEuros() >= Shop::BuyPrice(Shop::BuyList()[i]));
+			const int32 Carried = Arsenal.FindSlot(Shop::BuyList()[i]);
+			Room->SetAffordable(i, GM->GetEuros() >= (Carried != INDEX_NONE ? Shop::RefillPrice(Arsenal, Carried) : Shop::BuyPrice(Shop::BuyList()[i])));
 		}
 	}
 	if (ShopTab != EShopTab::Buy)
@@ -1965,8 +1966,11 @@ void AFPSHUD::DrawShop()
 		{
 			const EWeapon Wp = List[i];
 			const FWeaponSpec& Spec = FWeaponSpec::Get(Wp);
-			const int32 Price = Shop::BuyPrice(Wp);
-			const bool bHave = Arsenal.FindSlot(Wp) != INDEX_NONE;
+			const int32 Carried = Arsenal.FindSlot(Wp);
+			const bool bHave = Carried != INDEX_NONE;
+			const int32 Price = bHave ? Shop::RefillPrice(Arsenal, Carried) : Shop::BuyPrice(Wp); // carried: only the missing ammo
+			const FRifleState& Ammo = Arsenal.StateOfSlot(FMath::Max(0, Carried));
+			const bool bFull = bHave && !Spec.IsMelee() && Ammo.TotalAmmo() >= Ammo.MaxTotal;
 			const bool bAffordable = GM->GetEuros() >= Price;
 			const FBox2D Cell = ShopRoomRules::Cell(i, List.Num(), ScreenW);
 			const float CX = Cell.GetCenter().X * S, Y = Cell.Min.Y * S, CellW = Cell.GetSize().X * S;
@@ -1978,7 +1982,11 @@ void AFPSHUD::DrawShop()
 			}
 			else if (Spec.bBuildsWall)
 			{
-				Desc = TEXT("raises a wall");
+				Desc = bHave ? FString::Printf(TEXT("%d / %d walls"), Ammo.TotalAmmo(), Ammo.MaxTotal) : FString(TEXT("raises a wall"));
+			}
+			else if (bHave && !bFull)
+			{
+				Desc = FString::Printf(TEXT("%d / %d %s"), Ammo.TotalAmmo(), Ammo.MaxTotal, Spec.IsProjectile() ? TEXT("left") : TEXT("bullets"));
 			}
 			else if (Spec.IsThrown() || Spec.BlastRadiusCm > 0.f)
 			{
@@ -2000,6 +2008,13 @@ void AFPSHUD::DrawShop()
 			if (bHave && Shop::IsOneOnly(Wp))
 			{
 				AddButton(Plate, TEXT("OWNED"), EMenuButton::ShopBuy, i, false, false, 0.95f);
+				continue;
+			}
+			if (bFull) // nothing to buy: what it holds instead of a price
+			{
+				AddButton(Plate, FString(), EMenuButton::ShopBuy, i, false, false, 0.8f);
+				Text(FString::Printf(TEXT("%d / %d%s"), Ammo.TotalAmmo(), Ammo.MaxTotal, Spec.IsProjectile() ? TEXT("") : TEXT(" bullets")),
+					Plate.GetCenter(), 0.85f, White);
 				continue;
 			}
 			PriceButton(Plate, (bHave ? FString(TEXT("REFILL ")) : FString()) + FString::Printf(TEXT("%d \u20AC"), Price), EMenuButton::ShopBuy, i, bAffordable, bHave ? 0.8f : 1.1f, &Hit);
