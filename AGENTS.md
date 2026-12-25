@@ -20,7 +20,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   its own instance in both layers, the unused one shrunk to nothing; only switching trees change, layers are never rebuilt, so nothing blinks). Grass: very dense coded tufts only in a patch centred 5 m ahead of the camera (`FGrassRingRules::AheadM`: they sink away 18-23 m in front, 8-13 m behind)
   (`World/GrassRing`: dense near / sparse far, sinks into the ground at the edge, unlit, wind sway in the vertex
   shader); a second dense patch where the sniper rifle points whenever it is in hand (ready before aiming); flat 2D
-  grass cards (`SM_GrassCard`, `M_GrassFar`) in a ring out to 45 m, rising where the tufts sink away. Made-up extras: 2-storey dark red brick house
+  grass cards (`SM_GrassCard`, `M_GrassFar`) in a ring out to 45 m, rising where the tufts sink away. Made-up extras: 2-storey house of red field stones (the user's photo `SourceArt/Reference/house_stone.jpg` -> `tools/art/house_stone.py` -> `T_Brick` / `MI_Brick`, longest stones 6 cm (user's wish, `HOUSE_STONE_TILE`); the code still says brick)
   (enterable, stairs), pier, footpath round the lake.
   HUT ON CHICKEN LEGS (user's picture `SourceArt/Reference/chicken_hut.jpg`; `World/ChickenHut`, rules + layout in
   `World/ChickenHutRules.h`, `Tests/ChickenHutTests.cpp`): log cabin on the meadow across the lake
@@ -63,7 +63,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   PATHS + SKY from the user's photos (Lake map only): footpaths = `T_Path` (`SourceArt/Reference/path_ground.jpg` laid flat + quilted, `tools/art/path_texture.py`;
   shown where the ground's vertex colour G is set, `FLakeTerrain::SurfaceWeights`; user wants it dark: tint in `material_terrain`). Sky = `M_LakeSky` / `T_LakeSky`
   (`lake_sky.jpg`: its blue by height + its cloud set round the sky, `tools/art/sky_texture.py`); at sunset / night / sunrise the engine's sky with the clouds tinted
-  (`DayRules::PhotoSky`). Other maps keep `M_Sky`. `tools/build-lake-photos.sh` redoes both. Shots `83*`.
+  (`DayRules::PhotoSky`). Other maps keep `M_Sky`. `tools/build-lake-photos.sh` redoes both (and the house walls). Shots `83*`.
   BIG OLD CASTLE ACROSS THE LAKE (Lake map only; user's mossy stone block wall photo `SourceArt/Reference/lake_castle_wall.jpg` -> `T_LakeCastleStone` / `M_LakeCastleStone`,
   `tools/art/lake_castle_wall.py` -> `tools/build-lake-castle.sh`; layout `World/LakeCastleRules.h`, geometry `World/LakeWorldLakeCastle.cpp`, tests `Tests/LakeCastleTests.cpp`):
   stands across the lake (`FLakeTerrain::LakeCastleFrame`, flattened clearing `CastleFlatten`, widened shore behind it, clear front vista to the water, avoided by `ChooseWoodsEntry`
@@ -174,9 +174,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   levels 6 AND 7 (`GunnerCopyLevel`: level 6 = level 7 + the machine gunner), old 5 = level 8... (`LevelPlans::OldDay`). Levels 3-5 are the harder take (`LevelPlans::IsHard`): waves of 20 ("2x spawn
   speed") + one extra giant; level 4 also has the fighter ally; level 5 (`NoAllyLevel`) has NO allies unless bought
   (no fighter, no machine gunner). The machine GUNNER ally is there ALL level on every 3rd level: 3, 6, 9, 12...
-  (`LevelPlans::GunnerHelps`; back for the next wave if he fell), on no other level.
+  (`LevelPlans::GunnerHelps`; once he dies he is gone for the rest of that play (user's wish; `bGunnerFallen`, kept in the save), until NEW GAME / PLAY DAY 1), on no other level.
   NIGHT days (only day 6 of the 12): 20 SPIDERS on top of the waves, 5 alive at a time (`Game/NightSpiderRules.h`, `FLevelPlan::NightSpiders`); they must all be
   killed too (`ALakeGameMode::AreExtrasBeaten`).
+  At most 6 waves a day, big ones included (user's wish; `LevelPlans::MaxWaves`; not day 12): whatever would come after them is cut off, except one giant, who comes in wave 1 instead (days 6-11). Day 2 has one giant, the last enemy of its last wave (`FirstGiantLevel`).
   Every 3rd wave of a computed level is a BIG WAVE (`LevelPlans::BigWave`: 3 flyer trios, 4 RUNNERS (small, yellow,
   fast, weak), 2 BRUTES (big, dark red, 15x health), 2 WALKING TREES (`Enemy/TreeEnemy`)). Flyers always come in 3s; the lowest of each trio CARRIES a spear creature or a snake (counted
   enemies, shootable while carried, `AEnemyBase::PickUp/Release`, `AEnemyCreature::CarryPassenger`) and drops it
@@ -478,7 +479,7 @@ Thread branches are never pushed (a global hook refuses `t3code/*`); only `dev` 
 - `tools/build-content.sh` – regenerate procedural art + rebuild `/Game/Lake` and `/Game/Maps/Lake` (headless)
 - `tools/build-hut.sh [--preview]` – Blender (headless) models the chicken-leg hut, then imports it into `/Game/Hut`
 - `tools/build-old-tree.sh` – the old tree + the photo bark on all trees (texture, far-away pictures), without the rest of the content
-- `tools/build-lake-photos.sh` – the Lake's photo footpaths and photo sky (textures + their two materials), without the rest of the content
+- `tools/build-lake-photos.sh` – the Lake's photo footpaths, photo sky and the house's stone walls (textures + their materials), without the rest of the content
 - `tools/build-lake-castle.sh` – the Lake castle's mossy stone wall texture and material (`T_LakeCastleStone`, `M_LakeCastleStone`), without the rest of the content
 - `tools/shots.sh [-touchui] [-mobileperf]` – offscreen screenshot set (mobile renderer; `-mobileperf` = phone render settings) into `Saved/Screenshots/LinuxEditor/`
 - Source: `World/` (FLakeTerrain = pure map math; ALakeWorld builds terrain/forest/yard/house/boundary at load,

@@ -55,7 +55,7 @@ def texture_settings(name, tex):
 	if name.startswith("T_Face"):
 		# Keep the creature's eyes and teeth crisp at a distance (smaller mips are sharpened, not just blurred).
 		tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN6)
-	if name in ("T_CastleStone", "T_CastleCobble", "T_CastleSteps", "T_Path", "T_LakeCastleStone"):
+	if name in ("T_CastleStone", "T_CastleCobble", "T_CastleSteps", "T_Path", "T_Brick", "T_LakeCastleStone"):
 		# Keep the photo textures at full 1024px resolution on mobile (sg.TextureQuality=0 otherwise drops
 		# streamed textures by 2.5 mips down to 128-256px) and sharpen mips so stones stay crisp at distance.
 		tex.set_editor_property("never_stream", True)
@@ -65,6 +65,9 @@ def texture_settings(name, tex):
 		tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
 		tex.set_editor_property("never_stream", True)
 		tex.set_editor_property("compression_quality", unreal.TextureCompressionQuality.TCQ_HIGHEST)
+
+
+HOUSE_STONE_TILE = 32.0  # cm of wall per picture: the longest stones 6 cm (user's wish)
 
 
 def import_textures():
@@ -1197,7 +1200,7 @@ def build_materials(tx):
 	G = CREATURE_GLOW
 
 	# World (box-mapped) materials for the map. Tile sizes in cm.
-	w("MI_Brick", "T_Brick", 90.0, 0.9)
+	w("MI_Brick", "T_Brick", HOUSE_STONE_TILE, 0.9)  # the house: the user's stone wall photo (house_stone.py)
 	w("MI_Roof", "T_Roof", 150.0, 0.8)
 	w("MI_Wood", "T_Wood", 120.0, 0.8)
 	w("MI_Plaster", "T_Plaster", 200.0, 0.9)

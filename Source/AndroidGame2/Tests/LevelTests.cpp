@@ -1,7 +1,15 @@
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Ally/AllyGunner.h"
 #include "Ally/GunnerRules.h"
+#include "Enemy/EnemyCreature.h"
+#include "Engine/DamageEvents.h"
+#include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "GameFramework/WorldSettings.h"
+#include "Game/LakeSave.h"
 #include "Ally/FighterRules.h"
 #include "Game/CastleSurvivalRules.h"
 #include "Game/GameSettings.h"
@@ -81,6 +89,31 @@ bool FLevelComputedTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("archers in the hut"), P.HutArchers, 18);
 		TestEqual(TEXT("objective names the hut"), P.ObjectiveText().Contains(TEXT("all 18 archers in the hut")), true);
 		TestTrue(TEXT("objective names something"), P.ObjectiveText().StartsWith(TEXT("Kill ")));
+	}
+	for (int32 Level = 1; Level < LevelPlans::MaxLakeDays; ++Level)
+	{
+		const FLevelPlan P = LevelPlans::Make(Level);
+		TestEqual(FString::Printf(TEXT("day %d: waves (6 at most)"), Level), P.Waves.Num(), Level == 1 ? 3 : LevelPlans::MaxWaves);
+		const int32 GiantsInWave1 = P.Waves[0].Units.FilterByPredicate([](const FSpawnUnit& U) { return U.Kind == EEnemyKind::Giant; }).Num();
+		if (Level == 6 || Level == 7 || Level >= 9)
+		{
+			TestTrue(FString::Printf(TEXT("day %d: its one giant comes in wave 1"), Level), GiantsInWave1 == 1 && P.CountOf(EEnemyKind::Giant) == 1);
+		}
+		else if (Level == 8)
+		{
+			TestEqual(TEXT("day 8: 9 giants, 3 in wave 1"), GiantsInWave1 * 10 + P.CountOf(EEnemyKind::Giant), 39);
+		}
+		else if (Level == 2)
+		{
+			TestTrue(TEXT("day 2: one giant, the last enemy of the last wave"), P.CountOf(EEnemyKind::Giant) == 1 && P.Waves.Last().Units.Last().Kind == EEnemyKind::Giant);
+			TestEqual(TEXT("day 2: 99 enemies"), P.Total(), 99);
+		}
+		FString Sizes;
+		for (const FWave& W : P.Waves)
+		{
+			Sizes += FString::Printf(TEXT(" %d"), W.Enemies());
+		}
+		AddInfo(FString::Printf(TEXT("Day %d waves:%s, total %d: %s"), Level, *Sizes, P.Total(), *P.ObjectiveText()));
 	}
 	const FWave Big = LevelPlans::BigWave();
 	TestTrue(TEXT("big wave is bigger"), Big.bBig && Big.Enemies() > LevelPlans::WaveSize);
@@ -408,6 +441,46 @@ bool FLakeEnemyHealthTest::RunTest(const FString& Parameters)
 	const ALakeGameMode* Lake = GetDefault<ALakeGameMode>();
 	TestTrue(TEXT("lake days"), Lake->IsLakeCampaign());
 	TestEqual(TEXT("enemies there have 2x health"), Lake->EnemyHealthFactor(), 2.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGunnerFallenTest, "AndroidGame2.Level.GunnerFallen", LevelTestsLocal::Flags)
+bool FGunnerFallenTest::RunTest(const FString& Parameters)
+{
+	for (int32 Day = 1; Day <= LevelPlans::MaxLakeDays; ++Day)
+	{
+		TestFalse(FString::Printf(TEXT("once fallen he is not there on day %d"), Day), LevelPlans::GunnerHelps(Day, true));
+	}
+	TestFalse(TEXT("older saves: he has not fallen"), FLakeSaveEntry().bGunnerFallen);
+
+	// A real one in a world with the Lake's game mode: his death is remembered; a castle ally's is not.
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
+	Context.SetCurrentWorld(World);
+	World->GetWorldSettings()->DefaultGameMode = ALakeGameMode::StaticClass();
+	UGameInstance* Instance = NewObject<UGameInstance>(GEngine);
+	World->SetGameInstance(Instance);
+	World->SetGameMode(FURL());
+	ALakeGameMode* GM = World->GetAuthGameMode<ALakeGameMode>();
+	if (TestNotNull(TEXT("game mode"), GM))
+	{
+		AEnemyCreature* Enemy = World->SpawnActor<AEnemyCreature>();
+		for (const bool bCastle : { true, false })
+		{
+			AAllyGunner* Gunner = World->SpawnActor<AAllyGunner>();
+			if (TestTrue(TEXT("spawned"), Enemy && Gunner))
+			{
+				Gunner->SetCastleAlly(bCastle);
+				Gunner->TakeDamage(1.f, FDamageEvent(), nullptr, Enemy);
+				TestFalse(TEXT("hurt is not fallen"), GM->HasGunnerFallen());
+				Gunner->TakeDamage(1.e6f, FDamageEvent(), nullptr, Enemy);
+				TestTrue(TEXT("dead"), Gunner->IsDead());
+				TestEqual(TEXT("remembered only on the Lake"), GM->HasGunnerFallen(), !bCastle);
+			}
+		}
+	}
+	GEngine->DestroyWorldContext(World);
+	World->DestroyWorld(false);
 	return true;
 }
 

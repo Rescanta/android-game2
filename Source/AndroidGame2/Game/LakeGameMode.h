@@ -180,6 +180,9 @@ public:
 	void ContinueFromBriefing();
 	void OnPlayerDied();
 	void OnEnemyKilled(AEnemyBase* Enemy);
+	/** Lake: the machine gunner died; he stays gone until a play starts again from day 1. */
+	void OnGunnerFell() { bGunnerFallen = true; }
+	bool HasGunnerFallen() const { return bGunnerFallen; }
 
 	ELakeMatchState GetMatchState() const { return MatchState; }
 	int32 GetKills() const { return Kills; }
@@ -271,7 +274,7 @@ private:
 	void SpawnPickups();
 	/** Level 4 only (FighterRules): the fighter across the lake (any old one goes). */
 	void SpawnFighter(int32 Day);
-	/** The machine gunner behind the player (a big wave starts), or gone (bOn false). */
+	/** The machine gunner behind the player (his days, until he falls), or gone (bOn false). */
 	void SetGunner(bool bOn);
 	/** A snake coming up out of the lake near the player (SpawnRules::FLakeSnakeClock). */
 	bool SpawnLakeSnake();
@@ -419,6 +422,7 @@ private:
 	float CastleSpawnDelay = 0.f;
 	int32 Kills = 0;
 	FRunStats RunStats;
+	bool bGunnerFallen = false;
 	FString ContinueLabel;
 	int32 Euros = 0;
 	int32 Score = 0;
