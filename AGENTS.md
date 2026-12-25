@@ -368,7 +368,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   2 shelves, every weapon for sale turning UPRIGHT on its stand (user's wish; those on the ground lie on their side); too expensive now = the weapon black / white / grey and its price outlined RED, else in colour and GREEN (`PriceButton`: all prices, upgrades too; tapping a red one
   says why it isn't sold). HUD cells and 3D stands share one layout. Lit by its own directional light in lighting channel 1 (point lights did nothing there in the mobile renderer); the map's fog + sky light are off meanwhile.
   Built already while the main menu shows (`Prepare`) and covered by a plain dark background until the renderer has it (`IsDrawable`): on the phone NEW GAME showed the map behind the shop. Price numbers: fine outline (user's choice).
-  Shots `19e`, `19f`, `19w_new_game_shop`, `44_survival_shop` (`-shopeuros=N` = the money).
+  NEW GAME after a death reloads the map, paused at time 0: the engine ignores a camera updated at time 0, hence `AFPSCameraManager::UpdateCamera` (test `Shop.CameraAtTimeZero`).
+  Shots `19e`, `19f`, `19w_new_game_shop`, `19x_new_game_after_death` (alone: `-shots=19x`; it quits after the reload), `44_survival_shop` (`-shopeuros=N` = the money).
 - **Shop** (`Game/Shop.h`): UPGRADE (per weapon kind: damage, reload speed, firing speed, total bullets; each level +10%
   of the current value, costs 400, 440, 484... (`Shop::FirstUpgradeCost`); reload / firing speed max level 5, damage / bullets unlimited), SELL
   (half the value + half the upgrade spend; never the last weapon; the slot empties), BUY (the weapons above,

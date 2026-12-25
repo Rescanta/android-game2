@@ -97,5 +97,6 @@ class ANDROIDGAME2_API AFPSCameraManager : public APlayerCameraManager
 	GENERATED_BODY()
 
 public:
+	virtual void UpdateCamera(float DeltaTime) override;
 	virtual void UpdateViewTarget(FTViewTarget& OutVT, float DeltaTime) override;
 };

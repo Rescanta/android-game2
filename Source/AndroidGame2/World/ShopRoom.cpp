@@ -353,6 +353,17 @@ void AShopRoom::Tick(float DeltaSeconds)
 	}
 }
 
+void AFPSCameraManager::UpdateCamera(float DeltaTime)
+{
+	Super::UpdateCamera(DeltaTime);
+	// NEW GAME after a death: the reloaded map is paused by the start shop before its clock has moved. A camera last updated
+	// at time 0 counts as never updated (APlayerController::GetPlayerViewPoint): the pawn's own view, the lake, was shown.
+	if (GetCameraCacheTime() <= 0.f)
+	{
+		SetCameraCacheTime(UE_KINDA_SMALL_NUMBER);
+	}
+}
+
 void AFPSCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float DeltaTime)
 {
 	Super::UpdateViewTarget(OutVT, DeltaTime);

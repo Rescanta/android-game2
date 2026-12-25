@@ -352,6 +352,10 @@ void ALakeGameMode::HandleStartingNewPlayer_Implementation(APlayerController* Ne
 	{
 		MatchState = ELakeMatchState::Menu;
 		StartNewGame(PendingLoad == INDEX_NONE);
+		if (ALakeShotDirector::IsRequested())
+		{
+			ALakeShotDirector::ShootAfterReload(); // (NEW GAME after a death: the map is new, so is everything in it)
+		}
 		if (PendingLoad != INDEX_NONE)
 		{
 			const int32 Index = PendingLoad;

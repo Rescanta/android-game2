@@ -14,6 +14,7 @@
 #include "Camera/CameraComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Components/CapsuleComponent.h"
+#include "Containers/Ticker.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Enemy/EnemyCreature.h"
 #include "Enemy/SnakeEnemy.h"
@@ -54,6 +55,33 @@ ALakeShotDirector::ALakeShotDirector()
 bool ALakeShotDirector::IsRequested()
 {
 	return FParse::Param(FCommandLine::Get(), TEXT("lakeshots"));
+}
+
+void ALakeShotDirector::ShootAfterReload()
+{
+	bHideHud = false;
+	int32 Frame = 0;
+	// (the core ticker: the world is new and paused)
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Frame, Time = 0.f](float Dt) mutable
+	{
+		Time += Dt;
+		++Frame;
+		const TCHAR* Name = Frame == 3 ? TEXT("19x_new_game_after_death_first") : Time > 3.f && Frame > 0 ? TEXT("19x_new_game_after_death") : nullptr;
+		if (Name)
+		{
+			FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir() / FString(Name) + TEXT(".png")), false, false);
+		}
+		if (Time > 3.f && Frame > 0)
+		{
+			Frame = -100000;
+		}
+		if (Time > 4.5f)
+		{
+			FPlatformMisc::RequestExit(false);
+			return false;
+		}
+		return true;
+	}));
 }
 
 void ALakeShotDirector::BeginPlay()
@@ -586,7 +614,7 @@ void ALakeShotDirector::Setup()
 	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
 		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_day_locked"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save"),
-		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop") };
+		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_new_game_after_death") };
 	for (int32 Screen = 1; Screen <= UE_ARRAY_COUNT(MenuNames); ++Screen)
 	{
 		FShot M{ MenuNames[Screen - 1], Spawn };
@@ -958,6 +986,10 @@ void ALakeShotDirector::Setup()
 		TArray<FString> Prefixes;
 		Only.ParseIntoArray(Prefixes, TEXT(","));
 		Shots.RemoveAll([&](const FShot& S) { return !Prefixes.ContainsByPredicate([&](const FString& P) { return S.Name.StartsWith(P); }); });
+	}
+	else
+	{
+		Shots.RemoveAll([](const FShot& S) { return S.Name.StartsWith(TEXT("19x")); }); // reloads the map and quits: only when asked for
 	}
 }
 
@@ -1382,6 +1414,12 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				{
 					GM->ShowMenuCameraForShots(); // the real way: main menu, NEW GAME
 					GM->StartNewGame(true);
+				}
+				else if (M == 25)
+				{
+					GM->StartNewGame(false);
+					GM->OnPlayerDied();
+					GM->StartNewGame(true); // reloads the map: ShootAfterReload takes over
 				}
 				else if (M == 13)
 				{
