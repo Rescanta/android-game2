@@ -650,6 +650,21 @@ void ALakeGameMode::ChooseSpecial(SpecialRules::EPlan Plan, EWeapon Item)
 	bChoosingSpecial = false;
 	Special.Plan = Plan == SpecialRules::EPlan::NotChosen ? SpecialRules::EPlan::None : Plan;
 	Special.Item = Item;
+	if (Special.TookOne())
+	{
+		if (SpecialRules::IsForWholeGame(Item))
+		{
+			Special.Plan = SpecialRules::EPlan::WholeGame;
+			if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+			{
+				Shop::RefundUpgrades(Player->GetArsenalMutable(), Euros); // no upgrades all game: none from the start shop either
+			}
+		}
+		else if (Special.Plan == SpecialRules::EPlan::WholeGame)
+		{
+			Special.Plan = SpecialRules::EPlan::FirstHalf;
+		}
+	}
 	PrepareSpecials(DayClock.Day);
 	UE_LOG(LogLakeGame, Log, TEXT("Special item: %s, plan %d"), FWeaponSpec::Get(Special.Item).Name, int32(Special.Plan));
 	BeginBriefing();
@@ -1807,12 +1822,12 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	{
 		return;
 	}
-	if (const float Back = LowHealthRegen.Tick(DeltaSeconds, MusicRules::IsLowHealth(GetMusicState())); Back > 0.f)
+	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
-		if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
-		{
-			Player->Heal(Back);
-		}
+		// Low health comes back slowly; with instinct any health does, and faster.
+		const bool bInstinct = Player->GetArsenal().bInstinct;
+		Player->Heal(LowHealthRegen.Tick(DeltaSeconds, bInstinct || MusicRules::IsLowHealth(GetMusicState()),
+			bInstinct ? InstinctRules::HealthPerSecond : FLowHealthRegen::PointsPerSecond));
 	}
 	if (bCastle)
 	{

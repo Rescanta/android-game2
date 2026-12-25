@@ -55,13 +55,17 @@ namespace Shop
 	/** One magazine of bullets (pistol 50, shotgun / sniper rifle / machine gun 200); 0 = its ammo is not sold. */
 	ANDROIDGAME2_API int32 MagazinePrice(EWeapon Weapon);
 
-	enum class EResult : uint8 { Ok, NotEnoughMoney, Maxed, NotAvailable, NoFreeSlot, LastWeapon, AlreadyOwned, AlreadyUsed, CantSell };
+	enum class EResult : uint8 { Ok, NotEnoughMoney, Maxed, NotAvailable, NoFreeSlot, LastWeapon, AlreadyOwned, AlreadyUsed, CantSell, NoUpgrades };
 	/** Only one of these can be carried, and it can't be bought again to refill it (the wall gun). */
 	inline bool IsOneOnly(EWeapon Weapon) { return Weapon == EWeapon::WallGun; }
 	ANDROIDGAME2_API const TCHAR* ResultText(EResult Result);
 
 	/** Raise one stat of the weapon in Slot one level, paying from Money. */
 	ANDROIDGAME2_API EResult Upgrade(FArsenal& Arsenal, int32 Slot, EUpgrade Upgrade, int32& Money);
+	/** Takes every upgrade off and pays back all they cost (instinct is chosen after the start shop). Returns the euros. */
+	ANDROIDGAME2_API int32 RefundUpgrades(FArsenal& Arsenal, int32& Money);
+	/** What these upgrade levels cost. */
+	ANDROIDGAME2_API int32 UpgradesCost(EWeapon Weapon, const FWeaponUpgrades& Levels);
 	/** Sell the weapon in Slot (never the last one carried). */
 	ANDROIDGAME2_API EResult Sell(FArsenal& Arsenal, int32 Slot, int32& Money);
 	/** Buy a weapon: it goes into the first free slot; buying one already carried fills its ammo up again instead

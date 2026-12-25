@@ -26,6 +26,7 @@
 #include "Misc/CommandLine.h"
 #include "Player/FPSCharacter.h"
 #include "UI/FPSHUD.h"
+#include "UI/PhoneKeyboard.h"
 #include "InputKeyEventArgs.h"
 #include "Game/Shop.h"
 #include "Player/Explosives.h"
@@ -510,6 +511,9 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		HUD->bSpecialNone = Index >= SpecialRules::NumItems;
 		HUD->SpecialPicked = HUD->bSpecialNone ? NoWeapon : SpecialRules::Item(Index);
 		break;
+	case EMenuButton::PhoneKeyboard:
+		PhoneKeyboard::Open(this, HUD->GetScreen() == EMenuScreen::Save ? TEXT("Type a name for this save") : TEXT("Type a code"), HUD->GetTyped());
+		break;
 	case EMenuButton::SpecialPlan:
 		GM->ChooseSpecial(SpecialRules::EPlan(Index), HUD->SpecialPicked);
 		break;
@@ -724,6 +728,11 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		HUD->DragSlider(ScreenPos);
 		break;
 	}
+}
+
+void AFPSPlayerController::SubmitTypedSoon(const FString& Text)
+{
+	PhoneText = Text;
 }
 
 void AFPSPlayerController::SubmitTyped()
@@ -988,6 +997,20 @@ void AFPSPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
 	FGameSettings::Get().ApplyResolution();
+	if (PhoneText.IsSet())
+	{
+		const FString Text = PhoneText.GetValue();
+		PhoneText.Reset();
+		if (AFPSHUD* HUD = GetHUD<AFPSHUD>(); HUD && HUD->IsTyping())
+		{
+			HUD->GetTyped().Reset();
+			for (const TCHAR Ch : Text)
+			{
+				HUD->TypeRaw(Ch); // (keeps to the longest text allowed)
+			}
+			SubmitTyped();
+		}
+	}
 	if (GetNetMode() == NM_Client)
 	{
 		TickNetClient();

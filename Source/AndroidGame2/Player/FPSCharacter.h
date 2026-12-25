@@ -133,6 +133,9 @@ public:
 	/** DASH (special item): a burst straight ahead. False if the player doesn't have it, it isn't ready or can't be now. */
 	bool TryDash();
 	const DashRules::FDash& GetDash() const { return Dash; }
+	/** The rage's extra damage (none without that special item); AEnemyBase::TakeDamage applies it. */
+	const RageRules::FRage& GetRage() const { return Rage; }
+	void SetRageForShots(float Bonus) { Rage.Bonus = Bonus; }
 	/** 180 degree turn (the 180 button / T key): the view swings round in TurnTime seconds. */
 	void TurnAround();
 	static constexpr float TurnTime = 0.18f;
@@ -231,6 +234,7 @@ private:
 	void TickEating(float DeltaSeconds);
 	void TickDash(float DeltaSeconds);
 	void StopDash();
+	void TickRage(float DeltaSeconds);
 	/** Dark laser in hand: nothing can be seen past SpecialRules::DarkVisionCm. */
 	void UpdateDarkness();
 	/** What the crosshair points at: a thin trace, then a fat one so a near miss of an enemy still counts. */
@@ -388,6 +392,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> WireLine;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> WireHook;
 	DashRules::FDash Dash;
+	RageRules::FRage Rage;
 	/** The dash's push in the movement component (a root motion source). */
 	uint16 DashPush = 0;
 	ThighRules::FEating Eating;

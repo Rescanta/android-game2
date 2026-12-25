@@ -11,7 +11,7 @@ public class AndroidGame2 : ModuleRules
 	
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "ProceduralMeshComponent", "AIModule", "RHI", "RenderCore" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "Sockets", "NetCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Sockets", "NetCore", "Slate", "SlateCore" }); // (Slate: the phone's own keyboard, UI/PhoneKeyboard)
 
 		if (Target.Platform == UnrealTargetPlatform.Android)
 		{

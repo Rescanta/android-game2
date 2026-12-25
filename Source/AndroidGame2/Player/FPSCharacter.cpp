@@ -668,6 +668,7 @@ void AFPSCharacter::DetonateC4()
 
 void AFPSCharacter::ResetToSpawn(const FTransform& Spawn)
 {
+	Rage = RageRules::FRage();
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	ReleaseWire();
 	StopDash();
@@ -923,6 +924,7 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	UpdateSwimming(DeltaSeconds);
 	TickWire(DeltaSeconds);
 	TickDash(DeltaSeconds);
+	TickRage(DeltaSeconds);
 	TickJump(DeltaSeconds);
 	if (!bNetworked || IsLocallyControlled())
 	{
@@ -1112,6 +1114,8 @@ void AFPSCharacter::FireShot()
 		break;
 	case EWeapon::JumpBoots:
 	case EWeapon::Dash:
+	case EWeapon::Instinct:
+	case EWeapon::Rage:
 	case EWeapon::Thighs:
 		break; // not a gun
 	case EWeapon::Shock:
@@ -1308,6 +1312,24 @@ void AFPSCharacter::TickDash(float DeltaSeconds)
 		StopDash();
 	}
 	Dash.Tick(DeltaSeconds);
+}
+
+void AFPSCharacter::TickRage(float DeltaSeconds)
+{
+	if (!Arsenal.bRage)
+	{
+		Rage = RageRules::FRage();
+		return;
+	}
+	bool bNear = false;
+	for (TActorIterator<AEnemyBase> It(GetWorld()); It && !bNear && !IsDead(); ++It)
+	{
+		// (A confused one fights on the player's side.)
+		const UCapsuleComponent* Body = It->GetCapsuleComponent();
+		bNear = !It->IsDead() && !It->IsHidden() && !It->IsConfused() && RageRules::Distance(GetActorLocation(), It->GetActorLocation(),
+			Body->GetScaledCapsuleRadius(), Body->GetScaledCapsuleHalfHeight()) <= RageRules::RangeCm;
+	}
+	Rage.Tick(DeltaSeconds, bNear);
 }
 
 void AFPSCharacter::StopDash()

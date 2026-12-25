@@ -14,6 +14,7 @@
 #include "Game/Shop.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Player/FPSCharacter.h"
+#include "Player/HealthRegen.h"
 #include "Player/SpecialItems.h"
 #include "World/LakeTerrain.h"
 #include "Engine/StaticMesh.h"
@@ -82,18 +83,19 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSpecialChoiceTest, "AndroidGame2.Special.Choic
 bool FSpecialChoiceTest::RunTest(const FString& Parameters)
 {
 	using namespace SpecialItemTestsLocal;
-	TestEqual(TEXT("13 special items"), SpecialRules::NumItems, 13);
+	TestEqual(TEXT("15 special items"), SpecialRules::NumItems, 15);
 	TestEqual(TEXT("The Lake's last day"), SpecialRules::LastDay, LevelPlans::MaxLakeDays);
 	TestEqual(TEXT("Two halves"), SpecialRules::HalfDays * 2, SpecialRules::LastDay);
 
 	for (int32 Day = 1; Day <= SpecialRules::LastDay; ++Day)
 	{
-		// None: nothing for 11 days, all 13 on the ground on day 12 (an old save without a choice too).
+		// None: nothing for 11 days, all but instinct on the ground on day 12 (an old save without a choice too).
 		for (const EPlan Plan : { EPlan::None, EPlan::NotChosen })
 		{
 			FArsenal A = FArsenal::Starting();
 			const TArray<EWeapon> Ground = SpecialRules::BeginDay(A, Choice(Plan), Day);
-			TestEqual(FString::Printf(TEXT("None: on the ground on day %d"), Day), Ground.Num(), Day == 12 ? SpecialRules::NumItems : 0);
+			TestEqual(FString::Printf(TEXT("None: on the ground on day %d"), Day), Ground.Num(), Day == 12 ? SpecialRules::NumGroundItems : 0);
+			TestFalse(TEXT("None: never instinct"), Ground.Contains(EWeapon::Instinct) || Choice(Plan).Allows(EWeapon::Instinct, Day));
 			TestEqual(TEXT("None: nothing handed over"), A.NumCarried(), 1);
 			TestFalse(TEXT("None: no boots, no dash"), A.bJumpBoots || A.bDash);
 		}
@@ -132,7 +134,7 @@ bool FSpecialChoiceTest::RunTest(const FString& Parameters)
 
 	const FLakeTerrain Terrain;
 	// They lie apart from each other, and past the sniper rifle and the shotgun of day 1 (3.8 m ahead).
-	for (int32 i = 0; i < SpecialRules::NumItems; ++i)
+	for (int32 i = 0; i < SpecialRules::NumGroundItems; ++i)
 	{
 		const FVector2D P = SpecialRules::GroundSpot(i);
 		TestTrue(TEXT("Near the spawn, in view"), P.X > 0.f && P.Size() > 3.f && P.Size() < 11.f);
@@ -150,6 +152,9 @@ bool FSpecialChoiceTest::RunTest(const FString& Parameters)
 		{
 			TestTrue(TEXT("Apart"), FVector2D::Distance(P, SpecialRules::GroundSpot(j)) > 2.8f);
 		}
+	}
+	for (int32 i = 0; i < SpecialRules::NumItems; ++i)
+	{
 		TestTrue(TEXT("Described"), FString(SpecialRules::Describe(SpecialRules::Item(i))).Len() > 10);
 		const FString Word = SpecialRules::ShortName(SpecialRules::Item(i));
 		TestTrue(TEXT("Named in one word"), Word.Len() >= 4 && Word.Len() <= 10 && !Word.Contains(TEXT(" ")) && Word != TEXT("NONE"));
@@ -171,13 +176,13 @@ bool FSpecialChoiceTest::RunTest(const FString& Parameters)
 	FArsenal B = FArsenal::Starting();
 	B.SetSlot(1, EWeapon::Headhunter);
 	B.HeadhunterBonus = 17;
-	B.bJumpBoots = B.bDash = true;
+	B.bJumpBoots = B.bDash = B.bRage = true;
 	FLakeSaveEntry E;
 	E.StoreArsenal(B);
 	E.StoreSpecialChoice(Choice(EPlan::LastHalf, EWeapon::WireGun));
 	FArsenal C;
 	E.RestoreArsenal(C);
-	TestTrue(TEXT("Saved: weapon, boots, headhunter bonus"), C.Has(EWeapon::Headhunter) && C.bJumpBoots && C.bDash && C.HeadhunterBonus == 17);
+	TestTrue(TEXT("Saved: weapon, boots, headhunter bonus"), C.Has(EWeapon::Headhunter) && C.bJumpBoots && C.bDash && C.bRage && !C.bInstinct && C.HeadhunterBonus == 17);
 	TestTrue(TEXT("Saved: the choice"), E.GetSpecialChoice().Plan == EPlan::LastHalf && E.GetSpecialChoice().Item == EWeapon::WireGun);
 	{
 		// A save from when the thighs were the last weapon: its numbers still mean the same things.
@@ -192,6 +197,100 @@ bool FSpecialChoiceTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("The rifle is an ordinary weapon"), !IsSpecialItem(EWeapon::Rifle) && IsSpecialItem(EWeapon::EndlessRifle) && IsSpecialItem(EWeapon::Dash));
 	TestTrue(TEXT("Older save: not chosen"), FLakeSaveEntry().GetSpecialChoice().Plan == EPlan::NotChosen);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FInstinctTest, "AndroidGame2.Special.Instinct", SpecialItemTestsLocal::Flags)
+bool FInstinctTest::RunTest(const FString& Parameters)
+{
+	using namespace SpecialItemTestsLocal;
+	// All 12 days, and no weapon can be upgraded on any of them.
+	for (int32 Day = 1; Day <= SpecialRules::LastDay; ++Day)
+	{
+		FArsenal A = FArsenal::Starting();
+		int32 Money = 100000;
+		const TArray<EWeapon> Ground = SpecialRules::BeginDay(A, Choice(EPlan::WholeGame, EWeapon::Instinct), Day);
+		TestTrue(FString::Printf(TEXT("Had on day %d, nothing on the ground"), Day), A.bInstinct && Ground.Num() == 0);
+		TestTrue(TEXT("No upgrades"), Shop::Upgrade(A, 0, EUpgrade::Damage, Money) == Shop::EResult::NoUpgrades && Money == 100000);
+		int32 Slot = INDEX_NONE;
+		TestTrue(TEXT("Weapons and magazines are still sold"), Shop::Buy(A, EWeapon::Pistol, Money, Slot) == Shop::EResult::Ok);
+	}
+	// Upgrades from the start shop are taken off and paid back in full.
+	{
+		FArsenal A = FArsenal::Starting();
+		int32 Money = Shop::StartingEuros;
+		Shop::Upgrade(A, 0, EUpgrade::Damage, Money);
+		Shop::Upgrade(A, 0, EUpgrade::Damage, Money);
+		Shop::Upgrade(A, 0, EUpgrade::FireRate, Money);
+		TestTrue(TEXT("Upgrades cost something"), Money < Shop::StartingEuros);
+		TestEqual(TEXT("All paid back"), Shop::RefundUpgrades(A, Money), 400 + 440 + 400);
+		TestTrue(TEXT("... and gone"), Money == Shop::StartingEuros && A.GetUpgrades(EWeapon::Knife).IsZero());
+	}
+	// 2 health a second, whatever the health is.
+	{
+		FLowHealthRegen Regen;
+		float Got = 0.f;
+		for (int32 i = 0; i < 605; ++i)
+		{
+			Got += Regen.Tick(1.f / 60.f, true, InstinctRules::HealthPerSecond);
+		}
+		TestEqual(TEXT("20 health in 10 s"), Got, 20.f);
+		TestEqual(TEXT("A long frame gives all of its points"), FLowHealthRegen().Tick(1.5f, true, 2.f), 3.f);
+	}
+	FArsenal B = FArsenal::Starting();
+	B.bInstinct = true;
+	FLakeSaveEntry E;
+	E.StoreArsenal(B);
+	E.StoreSpecialChoice(Choice(EPlan::WholeGame, EWeapon::Instinct));
+	FArsenal C;
+	E.RestoreArsenal(C);
+	TestTrue(TEXT("Saved"), C.bInstinct && !C.bRage && E.GetSpecialChoice().Plan == EPlan::WholeGame && E.GetSpecialChoice().HasItemOn(12));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRageTest, "AndroidGame2.Special.Rage", SpecialItemTestsLocal::Flags)
+bool FRageTest::RunTest(const FString& Parameters)
+{
+	using namespace SpecialItemTestsLocal;
+	RageRules::FRage R;
+	auto Run = [&R](float Seconds, bool bNear)
+	{
+		for (int32 i = 0; i < FMath::RoundToInt(Seconds * 60.f); ++i)
+		{
+			R.Tick(1.f / 60.f, bNear);
+		}
+	};
+	Run(5.f, false);
+	TestEqual(TEXT("Never below normal"), R.Factor(), 1.f);
+	Run(10.f, true);
+	TestNearlyEqual(TEXT("+5% a second"), R.Factor(), 1.5f, 0.001f);
+	Run(1.f, false);
+	TestNearlyEqual(TEXT("-20% a second"), R.Factor(), 1.3f, 0.001f);
+	Run(5.f, false);
+	TestEqual(TEXT("Back to normal"), R.Factor(), 1.f);
+
+	FSpecialTestWorld W;
+	AFPSCharacter* P = W.Player(FVector(0, 0, 5000));
+	AEnemyCreature* Near = W.Creature(EEnemyKind::Spear, FVector(900, 0, 5000));
+	AEnemyCreature* Far = W.Creature(EEnemyKind::Spear, FVector(6000, 0, 5000));
+	if (!TestTrue(TEXT("Spawned"), P && Near && Far))
+	{
+		return false;
+	}
+	P->Tick(2.f);
+	TestEqual(TEXT("Nothing without the item"), P->GetRage().Bonus, 0.f);
+	P->GetArsenalMutable().bRage = true;
+	P->Tick(2.f);
+	TestNearlyEqual(TEXT("An enemy 9 m away for 2 s"), P->GetRage().Bonus, 0.1f, 0.001f);
+	const float Before = Far->GetHealth();
+	Far->TakeDamage(10.f, FDamageEvent(), nullptr, P);
+	TestNearlyEqual(TEXT("More damage to a far enemy too"), Before - Far->GetHealth(), 11.f, 0.01f);
+	const float NearBefore = Near->GetHealth();
+	Near->TakeDamage(10.f, FDamageEvent(), nullptr, Far);
+	TestNearlyEqual(TEXT("Not when somebody else hits"), NearBefore - Near->GetHealth(), 10.f, 0.01f);
+	Near->SetActorLocation(FVector(1500, 0, 5000));
+	P->Tick(0.25f);
+	TestNearlyEqual(TEXT("15 m away: it goes down"), P->GetRage().Bonus, 0.05f, 0.001f);
 	return true;
 }
 

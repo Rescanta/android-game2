@@ -2,12 +2,12 @@
 
 bool SpecialRules::FChoice::HasItemOn(int32 Day) const
 {
-	return TookOne() && (Plan == EPlan::FirstHalf ? Day <= HalfDays : Day > HalfDays);
+	return TookOne() && (Plan == EPlan::WholeGame || (Plan == EPlan::FirstHalf ? Day <= HalfDays : Day > HalfDays));
 }
 
 bool SpecialRules::FChoice::Allows(EWeapon Weapon, int32 Day) const
 {
-	return !IsSpecialItem(Weapon) || AllOnGroundOn(Day) || (HasItemOn(Day) && Weapon == Item);
+	return !IsSpecialItem(Weapon) || (AllOnGroundOn(Day) && !IsForWholeGame(Weapon)) || (HasItemOn(Day) && Weapon == Item);
 }
 
 const TCHAR* SpecialRules::ShortName(EWeapon Item)
@@ -27,6 +27,8 @@ const TCHAR* SpecialRules::ShortName(EWeapon Item)
 	case EWeapon::JumpBoots: return TEXT("BOOTS");
 	case EWeapon::Dash: return TEXT("DASH");
 	case EWeapon::Thighs: return TEXT("CHICKEN");
+	case EWeapon::Rage: return TEXT("RAGE");
+	case EWeapon::Instinct: return TEXT("INSTINCT");
 	default: return TEXT("NONE");
 	}
 }
@@ -48,6 +50,8 @@ const TCHAR* SpecialRules::Describe(EWeapon Item)
 	case EWeapon::JumpBoots: return TEXT("Jump 3 times higher and once more in the air. Takes no weapon slot.");
 	case EWeapon::Dash: return TEXT("A DASH button: shoots you 9 m forward, every 3 seconds. Takes no weapon slot.");
 	case EWeapon::Thighs: return TEXT("5 per mission. Hold FIRE to eat one slowly: +50 health. Can't be sold or swapped.");
+	case EWeapon::Rage: return TEXT("+5% damage to all enemies for every second an enemy is within 10 m of you. -20% a second while none is. Takes no weapon slot.");
+	case EWeapon::Instinct: return TEXT("+2 health every second, and a map that always shows every enemy. Takes no weapon slot.");
 	default: return TEXT("");
 	}
 }
@@ -61,7 +65,7 @@ TArray<EWeapon> SpecialRules::BeginDay(FArsenal& Arsenal, const FChoice& Choice,
 			Arsenal.ClearSlot(i);
 		}
 	}
-	for (const EWeapon Perk : { EWeapon::JumpBoots, EWeapon::Dash })
+	for (const EWeapon Perk : { EWeapon::JumpBoots, EWeapon::Dash, EWeapon::Rage, EWeapon::Instinct })
 	{
 		if (!Choice.Allows(Perk, Day))
 		{
@@ -99,7 +103,7 @@ TArray<EWeapon> SpecialRules::BeginDay(FArsenal& Arsenal, const FChoice& Choice,
 	}
 	else if (Choice.AllOnGroundOn(Day))
 	{
-		for (int32 i = 0; i < NumItems; ++i)
+		for (int32 i = 0; i < NumGroundItems; ++i)
 		{
 			if (Missing(Item(i)))
 			{
@@ -117,10 +121,10 @@ FVector2D SpecialRules::GroundSpot(int32 Index)
 	static const FVector2D Spots[] = {
 		{ 7.2f, -0.6f }, { 7.0f, 3.6f }, { 7.2f, -3.5f }, { 7.0f, 6.6f }, { 7.2f, -6.4f },
 		{ 1.6f, 4.6f }, { 3.6f, -4.6f }, { 1.4f, 7.8f }, { 3.8f, -7.6f }, { 4.4f, 8.4f }, { 0.6f, -6.0f },
-		{ 0.3f, -3.1f }, { 0.6f, -9.0f },
+		{ 0.3f, -3.1f }, { 0.6f, -9.0f }, { 3.4f, -10.4f },
 	};
-	static_assert(UE_ARRAY_COUNT(Spots) == NumItems);
-	return Spots[FMath::Clamp(Index, 0, NumItems - 1)];
+	static_assert(UE_ARRAY_COUNT(Spots) == NumGroundItems);
+	return Spots[FMath::Clamp(Index, 0, NumGroundItems - 1)];
 }
 
 FVector WireRules::PullVelocity(const FVector& From, const FVector& Hook, float DeltaSeconds)

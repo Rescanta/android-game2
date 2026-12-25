@@ -25,6 +25,8 @@ public:
 	virtual void SetupInputComponent() override;
 	virtual void PlayerTick(float DeltaTime) override;
 	/** While a name / code is being typed, the real keyboard types into it. */
+	/** The phone's own keyboard was closed with OK: the text is submitted in the next tick (not from its callback). */
+	void SubmitTypedSoon(const FString& Text);
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 	virtual bool InputTouch(const FTouchId TouchId, const ETouchType::Type Type, const FVector2D& TouchLocation, const float Force,
 		const uint64 Timestamp) override;
@@ -79,6 +81,7 @@ private:
 	void OnDash();
 	/** OK on the on-screen keyboard: save under the typed name, or try the typed code. */
 	void SubmitTyped();
+	TOptional<FString> PhoneText;
 	/** SURVIVAL MULTIPLAYER, the joined phone (no game mode here): its menu taps, the menu mode, the record. */
 	void HandleClientMenuTap(const FVector2D& ScreenPos);
 	void TickNetClient();
