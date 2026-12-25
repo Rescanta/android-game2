@@ -900,6 +900,13 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("81b_old_tree_trunk_lit"), Look(W(Yard.ToWorld(At.X - 1.5f, At.Y + 4.f), 1.7f), W(Tree, 1.8f)) });
 		Shots.Add({ TEXT("82_old_tree_up"), Look(W(Yard.ToWorld(At.X - 1.5f, At.Y - 3.f), 1.7f), W(Tree, 6.f)) });
 	}
+	{
+		// The footpath's ground (T_Path), along the path and down at the feet, and the one from the house door.
+		const auto OnPath = [&](float Theta) { const FVector2D P = T.ShorePoint(Theta); return FVector2D(P + T.InlandNormal(P.X, P.Y) * T.PathOffset(Theta)); };
+		Shots.Add({ TEXT("83_path"), Look(W(OnPath(0.6f), 1.7f), W(OnPath(0.75f), 0.4f)) });
+		Shots.Add({ TEXT("83b_path_feet"), Look(W(OnPath(0.6f), 1.7f), W(OnPath(0.625f), 0.f)) });
+		Shots.Add({ TEXT("83c_path_house"), Look(W(Yard.ToWorld(H.X, H.Y - 13.f), 1.7f), W(Yard.ToWorld(H.X, H.Y), 0.5f)) });
+	}
 	// -sunstage=N: that time of day (DayRules::Stage; 5 = night with the fires). Adds views of the yard fire and the
 	// drawn shadows. -shots=01,05,...: only the shots whose names start with these.
 	int32 Stage = INDEX_NONE;

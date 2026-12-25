@@ -313,6 +313,8 @@ FLinearColor FLakeTerrain::SurfaceWeights(float X, float Y) const
 	// Footpath around the lake.
 	const float PathMask = 1.f - FMath::SmoothStep(1.f, 2.3f, FMath::Abs(S - PathOffset(Theta)));
 	B = FMath::Max(B, PathMask * 0.85f);
+	// Its photo ground reaches a little under the grass on both sides: the ground grid (~1 m) can't follow a sharper edge.
+	float G = 1.f - FMath::SmoothStep(1.6f, 2.8f, FMath::Abs(S - PathOffset(Theta)));
 	// Forest floor.
 	B = FMath::Max(B, FMath::SmoothStep(Width - 5.f, Width + 4.f, S));
 	// Worn path from the house door down to the yard shore.
@@ -323,8 +325,9 @@ FLinearColor FLakeTerrain::SurfaceWeights(float X, float Y) const
 	{
 		const float M = 1.f - FMath::SmoothStep(0.8f, 1.7f, float(FMath::Abs(L.X - House.X)));
 		B = FMath::Max(B, M * 0.8f);
+		G = FMath::Max(G, 1.f - FMath::SmoothStep(1.4f, 2.6f, float(FMath::Abs(L.X - House.X))));
 	}
-	return FLinearColor(FMath::Clamp(R, 0.f, 1.f), 0.f, FMath::Clamp(B, 0.f, 1.f), 1.f);
+	return FLinearColor(FMath::Clamp(R, 0.f, 1.f), FMath::Clamp(G, 0.f, 1.f), FMath::Clamp(B, 0.f, 1.f), 1.f);
 }
 
 TArray<FVector2D> FLakeTerrain::FirePlaces() const

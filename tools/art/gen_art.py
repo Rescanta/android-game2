@@ -1383,6 +1383,10 @@ def main():
 	thirdparty_trees.main()
 	import old_tree
 	old_tree.main()  # the old tree + the photo bark on every other tree (T_QT_Bark)
+	import path_texture
+	path_texture.make_path()  # the footpaths' photo ground (T_Path)
+	import sky_texture
+	sky_texture.make_sky()  # the Lake's photo sky (T_LakeSky)
 	print("Wrote", OUT)
 
 

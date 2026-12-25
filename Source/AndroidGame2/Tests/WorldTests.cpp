@@ -7,6 +7,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "ProceduralMeshComponent.h"
+#include "Game/DayCycle.h"
 #include "World/GrassRing.h"
 #include "World/TreeImpostors.h"
 #include "Engine/StaticMesh.h"
@@ -508,6 +509,37 @@ bool FMobilePerfSettingsTest::RunTest(const FString& Parameters)
 	}
 	return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLakePhotosTest, "AndroidGame2.Lake.PathAndSkyPhotos",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLakePhotosTest::RunTest(const FString& Parameters)
+{
+	// The footpath wears its photo ground all the way round, the grass beside it doesn't.
+	const FLakeTerrain T;
+	for (int32 i = 0; i < 36; ++i)
+	{
+		const float Theta = UE_TWO_PI * i / 36.f;
+		const FVector2D Shore = T.ShorePoint(Theta);
+		const FVector2D In = T.InlandNormal(Shore.X, Shore.Y);
+		const FVector2D Path = Shore + In * T.PathOffset(Theta);
+		TestTrue(TEXT("Photo ground on the path"), T.SurfaceWeights(Path.X, Path.Y).G > 0.9f);
+	}
+	const FVector2D Hut = T.HutFrame().ToWorld(0.f, 0.f);
+	TestEqual(TEXT("None on the meadow"), T.SurfaceWeights(Hut.X, Hut.Y).G, 0.f);
+	// The photo's blue by day, not at sunset, sunrise or night; the clouds are dark at night.
+	TestEqual(TEXT("Noon"), DayRules::PhotoSky(DayRules::Stage(0)).Day, 1.f);
+	TestEqual(TEXT("Morning"), DayRules::PhotoSky(DayRules::Stage(7)).Day, 1.f);
+	for (int32 Low : { 4, 5, 6 })
+	{
+		TestTrue(TEXT("Low sun / night: the engine's sky"), DayRules::PhotoSky(DayRules::Stage(Low)).Day < 0.05f);
+	}
+	TestTrue(TEXT("Dark clouds at night"), DayRules::PhotoSky(DayRules::Stage(5)).CloudTint.B < 0.2f);
+	for (const TCHAR* Name : { TEXT("/Game/Lake/Materials/M_LakeSky.M_LakeSky"), TEXT("/Game/Lake/Textures/T_LakeSky.T_LakeSky"), TEXT("/Game/Lake/Textures/T_Path.T_Path") })
+	{
+		TestNotNull(Name, LoadObject<UObject>(nullptr, Name));
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLakeStonesBlockTest, "AndroidGame2.Lake.StonesBlock",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FLakeStonesBlockTest::RunTest(const FString& Parameters)

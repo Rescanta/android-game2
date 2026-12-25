@@ -69,6 +69,14 @@ namespace DayRules
 	ANDROIDGAME2_API float SunBrightness(float Elevation);
 	/** Brightness of everything that ignores lighting (grass, fog, tree pictures): 1 by day, dark at night. */
 	ANDROIDGAME2_API float UnlitBrightness(const FSunStage& Stage);
+	/** The Lake's photo sky (M_LakeSky): how much of the photo's blue there is (the rest = the engine's sunset / night
+	 *  sky) and the light on its clouds. */
+	struct FPhotoSky
+	{
+		float Day = 1.f;
+		FLinearColor CloudTint = FLinearColor::White;
+	};
+	ANDROIDGAME2_API FPhotoSky PhotoSky(const FSunStage& Stage);
 }
 
 /**

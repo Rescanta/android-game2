@@ -46,6 +46,27 @@ def import_files(files, dest):
 	return out
 
 
+def texture_settings(name, tex):
+	if name == "T_WaterN":
+		tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+		tex.set_editor_property("srgb", False)
+	if name in ("T_Macro", "T_White"):
+		tex.set_editor_property("srgb", False)
+	if name.startswith("T_Face"):
+		# Keep the creature's eyes and teeth crisp at a distance (smaller mips are sharpened, not just blurred).
+		tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN6)
+	if name in ("T_CastleStone", "T_CastleCobble", "T_CastleSteps", "T_Path"):
+		# Keep the photo textures at full 1024px resolution on mobile (sg.TextureQuality=0 otherwise drops
+		# streamed textures by 2.5 mips down to 128-256px) and sharpen mips so stones stay crisp at distance.
+		tex.set_editor_property("never_stream", True)
+		tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN4)
+	if name == "T_LakeSky":
+		# Always seen full size, smooth blue: no smaller versions, no blocky compression.
+		tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+		tex.set_editor_property("never_stream", True)
+		tex.set_editor_property("compression_quality", unreal.TextureCompressionQuality.TCQ_HIGHEST)
+
+
 def import_textures():
 	folder = os.path.join(GEN, "Textures")
 	files = sorted(os.path.join(folder, f) for f in os.listdir(folder) if f.endswith(".png"))
@@ -57,19 +78,7 @@ def import_textures():
 		if not tex:
 			unreal.log_error("texture not imported: " + name)
 			continue
-		if name == "T_WaterN":
-			tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
-			tex.set_editor_property("srgb", False)
-		if name in ("T_Macro", "T_White"):
-			tex.set_editor_property("srgb", False)
-		if name.startswith("T_Face"):
-			# Keep the creature's eyes and teeth crisp at a distance (smaller mips are sharpened, not just blurred).
-			tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN6)
-		if name in ("T_CastleStone", "T_CastleCobble", "T_CastleSteps"):
-			# Keep the Castle photo textures at full 1024px resolution on mobile (sg.TextureQuality=0 otherwise drops
-			# streamed textures by 2.5 mips down to 128-256px) and sharpen mips so stones stay crisp at distance.
-			tex.set_editor_property("never_stream", True)
-			tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN4)
+		texture_settings(name, tex)
 		textures[name] = tex
 	log("textures: %d" % len(textures))
 	return textures
@@ -608,7 +617,8 @@ def material_mesh_tex(textures):
 
 
 def material_terrain(textures):
-	"""Vertex colour blend: R = gravel/sand, B = dirt; grass elsewhere. Macro variation breaks up tiling."""
+	"""Vertex colour blend: R = gravel/sand, B = dirt, G = the Lake's footpaths (T_Path, the user's photo; read only where
+	there is a path, so the rest of the ground costs no more); grass elsewhere. Macro variation breaks up tiling."""
 	m = new_asset("M_Terrain", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
 	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1600, 0)
 	xy = expr(m, unreal.MaterialExpressionComponentMask, -1400, 0, r=True, g=True, b=False, a=False)
@@ -639,6 +649,15 @@ def material_terrain(textures):
 	connect(l1, "", l2, "A")
 	connect(dirt, "RGB", l2, "B")
 	connect(vc, "B", l2, "Alpha")
+	path_tex = expr(m, unreal.MaterialExpressionTextureObjectParameter, -900, 1250, parameter_name="Path", texture=textures["T_Path"])
+	path = custom(m, """float2 dx = ddx(UV), dy = ddy(UV);
+if (W < 0.004) { return Ground; }
+return lerp(Ground, Texture2DSampleGrad(Path, PathSampler, UV, dx, dy).rgb * float3(0.055, 0.045, 0.04), W);""",
+		["Ground", "Path", "UV", "W"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -200, 200)
+	connect(l2, "", path, "Ground")
+	connect(path_tex, "", path, "Path")
+	connect(uv_div(300.0, 1400), "", path, "UV")
+	connect(vc, "G", path, "W")
 	# Macro: multiply by 0.75..1.25
 	mscale = expr(m, unreal.MaterialExpressionMultiply, -500, 700)
 	half = expr(m, unreal.MaterialExpressionConstant, -700, 800, r=0.5)
@@ -649,7 +668,7 @@ def material_terrain(textures):
 	connect(mscale, "", madd, "A")
 	connect(base, "", madd, "B")
 	final = expr(m, unreal.MaterialExpressionMultiply, -100, 300)
-	connect(l2, "", final, "A")
+	connect(path, "", final, "A")
 	connect(madd, "", final, "B")
 	# Drawn shadows of trees / the house / rocks (the sun casts none from them).
 	shade = expr(m, unreal.MaterialExpressionMultiply, 100, 300)
@@ -753,6 +772,37 @@ def material_sky():
 	m.set_editor_property("two_sided", True)
 	lum = expr(m, unreal.MaterialExpressionSkyAtmosphereViewLuminance, -400, 0)
 	mel.connect_material_property(lum, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	mel.recompile_material(m)
+	return m
+
+
+def material_lake_sky(textures):
+	"""The Lake's sky: the user's photo (T_LakeSky) by day. ALakeWorld::ApplySkyStage sets, per sun stage: Day (1 = the photo's
+	blue, 0 = the engine's own sunset / night sky) and CloudTint (the photo's clouds stay, in that light's colour)."""
+	m = new_asset("M_LakeSky", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+	m.set_editor_property("is_sky", True)
+	m.set_editor_property("two_sided", True)
+	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1100, 0)
+	cam = expr(m, unreal.MaterialExpressionCameraPositionWS, -1100, 150)
+	uv = custom(m, """float3 d = normalize(P - C);
+return float2(frac(atan2(d.y, d.x) / 6.2831853 + 1.0), clamp(acos(clamp(d.z, 0.0, 1.0)) / 1.5707963, 0.001, 0.999));""",
+		["P", "C"], unreal.CustomMaterialOutputType.CMOT_FLOAT2, -850, 0)
+	connect(wp, "", uv, "P")
+	connect(cam, "", uv, "C")
+	tex = tex_param(m, "Tex", textures["T_LakeSky"], -600, 0)
+	connect(uv, "", tex, "UVs")
+	own = expr(m, unreal.MaterialExpressionSkyAtmosphereViewLuminance, -600, 300)
+	day = scalar(m, "Day", 1.0, -600, 400)
+	tint = vector(m, "CloudTint", (1.5, 1.5, 1.5, 1), -600, 500)
+	col = custom(m, "return lerp(lerp(Own, T * 1.5, Day), T * Tint.rgb, A);", ["T", "A", "Own", "Day", "Tint"],
+		unreal.CustomMaterialOutputType.CMOT_FLOAT3, -250, 0)
+	connect(tex, "RGB", col, "T")
+	connect(tex, "A", col, "A")
+	connect(own, "", col, "Own")
+	connect(day, "", col, "Day")
+	connect(tint, "", col, "Tint")
+	mel.connect_material_property(col, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 	mel.recompile_material(m)
 	return m
 
@@ -1081,6 +1131,7 @@ def build_materials(tx):
 	world = material_world_tex(tx)
 	mesh = material_mesh_tex(tx)
 	material_terrain(tx)
+	material_lake_sky(tx)
 	material_fog_sheet()
 	tree_card = material_tree_card(tx)
 	material_sprite(tx)
@@ -1226,10 +1277,15 @@ def main():
 	log("DONE")
 
 
-try:
-	main()
-except Exception as exc:  # noqa: BLE001 - report and still quit the headless editor
-	unreal.log_error("[build_content] FAILED: %r" % exc)
-	raise
-finally:
-	unreal.SystemLibrary.quit_editor()
+def run():
+	try:
+		main()
+	except Exception as exc:  # noqa: BLE001 - report and still quit the headless editor
+		unreal.log_error("[build_content] FAILED: %r" % exc)
+		raise
+	finally:
+		unreal.SystemLibrary.quit_editor()
+
+
+if not getattr(unreal, "lake_import_only", False):  # import_lake_photos.py only borrows the functions above
+	run()

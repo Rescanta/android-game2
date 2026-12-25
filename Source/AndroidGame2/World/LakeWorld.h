@@ -277,6 +277,8 @@ private:
 	void BuildBoundary();
 	/** Sky dome with M_Sky (IsSky): the mobile renderer draws the SkyAtmosphere only on such a mesh. */
 	void BuildSky();
+	/** The Lake's photo sky (M_LakeSky) in the light of the current sun stage. */
+	void ApplySkyStage();
 	/** SURVIVAL: invisible walls round the square field, the fog and a dome for it to cover. */
 	void BuildArena();
 	/** Survival floor: plain grey (no grass texture). */
@@ -436,6 +438,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatRuinsConcreteDark;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatRuinsRubble;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatStormSky;
+	/** The Lake's photo sky; none on the other maps. */
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> MatLakeSky;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatDustWisp;
 
 	bool bBuilt = false;

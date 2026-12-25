@@ -551,6 +551,7 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 			Sun->SetLightColor(FLinearColor::LerpUsingHSV(FLinearColor::White, FLinearColor(1.f, 0.72f, 0.45f), Warm));
 		}
 	}
+	ApplySkyStage(); // before the sky light captures it
 	if (Sky)
 	{
 		// A low sun barely lights the flat ground, while the unlit grass stays bright: more sky light then, so the ground
@@ -2342,9 +2343,31 @@ void ALakeWorld::BuildPier()
 	}
 }
 
+void ALakeWorld::ApplySkyStage()
+{
+	if (!MatLakeSky || CurrentStage == INDEX_NONE)
+	{
+		return;
+	}
+	const DayRules::FSunStage& S = DayRules::Stage(CurrentStage);
+	const DayRules::FPhotoSky Look = DayRules::PhotoSky(S);
+	MatLakeSky->SetScalarParameterValue(TEXT("Day"), Look.Day);
+	MatLakeSky->SetVectorParameterValue(TEXT("CloudTint"), Look.CloudTint);
+}
+
 void ALakeWorld::BuildSky()
 {
 	UMaterialInterface* SkyMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Sky.M_Sky"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	MatLakeSky = nullptr;
+	if (!Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins)
+	{
+		if (UMaterialInterface* Photo = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_LakeSky.M_LakeSky"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+		{
+			MatLakeSky = UMaterialInstanceDynamic::Create(Photo, this);
+			SkyMat = MatLakeSky;
+			ApplySkyStage();
+		}
+	}
 	if (!SkyMat)
 	{
 		UE_LOG(LogLakeWorld, Warning, TEXT("Missing M_Sky (run tools/build-content.sh)"));

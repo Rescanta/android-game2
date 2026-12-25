@@ -85,6 +85,20 @@ float DayRules::SunBrightness(float Elevation)
 	return FMath::Lerp(0.45f, 1.f, FMath::Clamp((Elevation - 4.f) / 36.f, 0.f, 1.f));
 }
 
+DayRules::FPhotoSky DayRules::PhotoSky(const FSunStage& Stage)
+{
+	FPhotoSky Out;
+	if (Stage.bNight)
+	{
+		Out.Day = 0.f;
+		Out.CloudTint = FLinearColor(0.045f, 0.055f, 0.085f); // faint in the moonlight
+		return Out;
+	}
+	Out.Day = FMath::SmoothStep(8.f, 26.f, Stage.Elevation);
+	Out.CloudTint = FMath::Lerp(FLinearColor(0.62f, 0.34f, 0.22f), FLinearColor(1.5f, 1.5f, 1.5f), Out.Day);
+	return Out;
+}
+
 Codes::FCode Codes::Parse(const FString& Typed)
 {
 	FString S = Typed.ToLower();

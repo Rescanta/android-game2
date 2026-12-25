@@ -122,7 +122,7 @@ struct ANDROIDGAME2_API FLakeTerrain
 	float BoundaryDistance(float Theta) const { return ShoreWidth(Theta) + BoundaryInset; }
 
 	/**
-	 * Ground material weights: R = gravel/sand (shore), G = rock (unused for now),
+	 * Ground material weights: R = gravel/sand (shore), G = the Lake's footpaths (their own photo ground on top; B is set there too),
 	 * B = dirt (path, forest floor, lake bed). Grass where all are 0.
 	 */
 	FLinearColor SurfaceWeights(float X, float Y) const;
