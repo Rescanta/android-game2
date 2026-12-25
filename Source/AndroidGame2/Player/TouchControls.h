@@ -16,7 +16,13 @@ class ANDROIDGAME2_API FTouchControls
 public:
 	enum class ERole : uint8 { None, Stick, Look, Fire, Jump, Reload, Switch, Aim, Take, Run, Detonate, Turn, Dash, Grenade };
 
-	void SetViewport(const FVector2D& InSize) { Viewport = InSize; }
+	/** SafeLeft / SafeRight = pixels a camera cutout covers at that edge: the buttons there move inwards by as much. */
+	void SetViewport(const FVector2D& InSize, float InSafeLeft = 0.f, float InSafeRight = 0.f)
+	{
+		Viewport = InSize;
+		SafeLeft = InSafeLeft;
+		SafeRight = InSafeRight;
+	}
 	const FVector2D& GetViewport() const { return Viewport; }
 
 	void TouchBegin(int32 Id, const FVector2D& Pos);
@@ -65,22 +71,22 @@ public:
 	// Layout (pixels), also used by the HUD to draw the controls.
 	float StickRadius() const { return Viewport.Y * 0.13f; }
 	float StickZoneMaxX() const { return Viewport.X * 0.42f; }
-	FVector2D FireCenter() const { return FVector2D(Viewport.X - Viewport.Y * 0.2f, Viewport.Y * 0.68f); }
+	FVector2D FireCenter() const { return FVector2D(Viewport.X - SafeRight - Viewport.Y * 0.2f, Viewport.Y * 0.68f); }
 	float FireRadius() const { return Viewport.Y * 0.115f; }
-	FVector2D JumpCenter() const { return FVector2D(Viewport.X - Viewport.Y * 0.12f, Viewport.Y * 0.9f); }
-	FVector2D ReloadCenter() const { return FVector2D(Viewport.X - Viewport.Y * 0.42f, Viewport.Y * 0.88f); }
-	FVector2D SwitchCenter() const { return FVector2D(Viewport.X - Viewport.Y * 0.14f, Viewport.Y * 0.4f); }
-	FVector2D AimCenter() const { return FVector2D(Viewport.X - Viewport.Y * 0.45f, Viewport.Y * 0.58f); }
+	FVector2D JumpCenter() const { return FVector2D(Viewport.X - SafeRight - Viewport.Y * 0.12f, Viewport.Y * 0.9f); }
+	FVector2D ReloadCenter() const { return FVector2D(Viewport.X - SafeRight - Viewport.Y * 0.42f, Viewport.Y * 0.88f); }
+	FVector2D SwitchCenter() const { return FVector2D(Viewport.X - SafeRight - Viewport.Y * 0.14f, Viewport.Y * 0.4f); }
+	FVector2D AimCenter() const { return FVector2D(Viewport.X - SafeRight - Viewport.Y * 0.45f, Viewport.Y * 0.58f); }
 	/** Above AIM, left of SWAP. */
-	FVector2D DetonateCenter() const { return FVector2D(Viewport.X - Viewport.Y * 0.4f, Viewport.Y * 0.36f); }
+	FVector2D DetonateCenter() const { return FVector2D(Viewport.X - SafeRight - Viewport.Y * 0.4f, Viewport.Y * 0.36f); }
 	/** The same place: multiplayer has no C4. */
 	FVector2D GrenadeCenter() const { return DetonateCenter(); }
 	/** Left side, above the move stick, under the health / energy bars. */
-	FVector2D RunCenter() const { return FVector2D(Viewport.Y * 0.17f, Viewport.Y * 0.34f); }
+	FVector2D RunCenter() const { return FVector2D(SafeLeft + Viewport.Y * 0.17f, Viewport.Y * 0.34f); }
 	/** 180 (turn round): under RUN, left of where the move stick rests. */
-	FVector2D TurnCenter() const { return FVector2D(Viewport.Y * 0.11f, Viewport.Y * 0.52f); }
+	FVector2D TurnCenter() const { return FVector2D(SafeLeft + Viewport.Y * 0.11f, Viewport.Y * 0.52f); }
 	/** Right of RUN, for the same thumb. */
-	FVector2D DashCenter() const { return FVector2D(Viewport.Y * 0.38f, Viewport.Y * 0.34f); }
+	FVector2D DashCenter() const { return FVector2D(SafeLeft + Viewport.Y * 0.38f, Viewport.Y * 0.34f); }
 	/** Big TAKE button in the lower middle of the screen. */
 	FBox2D TakeRect() const
 	{
@@ -89,7 +95,7 @@ public:
 	}
 	float SmallButtonRadius() const { return Viewport.Y * 0.075f; }
 	/** Where the stick base is drawn when the left thumb is not down. */
-	FVector2D StickRestCenter() const { return FVector2D(Viewport.Y * 0.26f, Viewport.Y * 0.72f); }
+	FVector2D StickRestCenter() const { return FVector2D(SafeLeft + Viewport.Y * 0.26f, Viewport.Y * 0.72f); }
 
 	bool IsStickActive() const;
 	FVector2D GetStickBase() const;
@@ -110,6 +116,7 @@ private:
 	};
 	TMap<int32, FTouch> Touches;
 	FVector2D Viewport = FVector2D(1920.f, 1080.f);
+	float SafeLeft = 0.f, SafeRight = 0.f;
 	FVector2D PendingLook = FVector2D::ZeroVector;
 	bool bJumpPending = false;
 	bool bReloadPending = false;

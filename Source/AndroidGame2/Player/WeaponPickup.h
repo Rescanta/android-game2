@@ -30,6 +30,10 @@ public:
 	void LeaveWithAmmo(const FRifleState& State) { LeftAmmo = State; }
 	const TOptional<FRifleState>& GetLeftAmmo() const { return LeftAmmo; }
 
+	/** Bullets it comes with; 0 = the usual (one magazine for the guns sold by the magazine). */
+	void SetBullets(int32 InBullets) { Bullets = InBullets; }
+	int32 GetBullets() const { return Bullets; }
+
 	/** Nearest pick-up within PickupRules::TakeRadius of Location, if any. */
 	static AWeaponPickup* FindInReach(const UWorld* World, const FVector& Location);
 
@@ -63,5 +67,6 @@ private:
 
 	EWeapon Weapon = EWeapon::Sniper;
 	TOptional<FRifleState> LeftAmmo;
+	int32 Bullets = 0;
 	float Age = 0.f;
 };

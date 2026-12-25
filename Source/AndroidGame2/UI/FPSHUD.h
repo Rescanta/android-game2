@@ -26,6 +26,7 @@ enum class EMenuButton : uint8
 	GrassQuality, // settings: Index = EGrassQuality (High / Medium / Low / Off)
 	EnemyQuality, // settings: Index = EGraphicsQuality (Low / Medium / Highest)
 	TreeQuality,  // settings: Index = EGraphicsQuality (Low / Medium / Highest)
+	Resolution,   // settings: Index = EResolution (504p / 720p / 1080p / FULL)
 	NextDay,      // end of day: next day
 	Shop,         // end of day: the shop
 	Codes,        // opens CODES (code entry)
@@ -94,6 +95,9 @@ public:
 	bool DragSlider(const FVector2D& ScreenPos);
 	/** The || button in the top-left corner while playing. */
 	bool IsPauseButtonAt(const FVector2D& ScreenPos) const;
+	/** Pixels at the left / right edge that a camera cutout covers (0 on most screens). */
+	float GetSafeLeft() const { return SafeLeft; }
+	float GetSafeRight() const { return SafeRight; }
 
 	void SetScreen(EMenuScreen InScreen);
 	EMenuScreen GetScreen() const { return Screen; }
@@ -209,6 +213,7 @@ private:
 	bool bNoticeGood = true;
 	double NoticeTime = -100.0;
 	float UIScale = 1.f;
+	float SafeLeft = 0.f, SafeRight = 0.f;
 	FFpsCounter FpsCounter;
 	/** The survival map pictures (loaded on first use; null if missing = a plain dark card). */
 	UPROPERTY(Transient) TArray<TObjectPtr<class UTexture2D>> MapPictures;

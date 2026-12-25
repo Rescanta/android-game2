@@ -288,8 +288,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   flyer); an ASSIST (the player hurt it, the kill was someone else's) pays that - 50 €; never touched = 0 (euros everywhere;
   a yellow "+N €" rises over each paid kill, `Rewards::FKillPopup`). Menu lists the last 3 features; the newest in red, twice as big; left of the buttons the APK size on the phone (`FBuildInfo::InstallSizeBytes`, red, twice the newest feature; hidden on desktop), right of them the codes list (white, red outline; each code with its explanation under it, both 0.9 scale).
 - **Weapons** (`Player/Weapons.h`, plain C++ + tests): carry 4. A new game starts with only the KNIFE
-  (`FArsenal::Starting`); a SHOTGUN and a SNIPER rifle (scope) lie near the spawn (level 1); picked up they come with
-  ONE magazine (`PickupRules::GivesOneMagazine`; both max 120 rounds), more magazines in the shop (pistol 50 €,
+  (`FArsenal::Starting`); a SHOTGUN and a SNIPER rifle (scope) lie near the spawn (level 1) with 40 and 35
+  bullets (`PickupRules::Day1*Bullets`); picked up later (left on the ground) they come with ONE magazine (`PickupRules::GivesOneMagazine`; both max 120 rounds), more magazines in the shop (pistol 50 €,
   shotgun / sniper / machine gun 200 €, rifle 100 €, `Shop::MagazinePrice`). Shop prices: PISTOL 4000 €, LASER 40000 €, every other weapon 12000 €
   (`Shop::WeaponPrice`): MACHINE GUN (`EWeapon::MachineGun`, 60-round belt, automatic while FIRE is held), SHOCK
   electricity gun = wide cone zapping every creature in it, a continuous stream while FIRE is held (10 zaps/s, 7 each,
@@ -387,7 +387,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   hitscan guns + knife, never explosives / blaster / wall gun, `FWeaponSpec::CanAutoFire`; OFF = fire only with the
   FIRE button), grass quality (`High` / `Medium` / `Low` / `Off`), ENEMIES and TREES graphics LOW / MEDIUM / HIGHEST
   (`EGraphicsQuality`; enemies: flat-picture distance 20 / 35 / 60 m, no real shadows on LOW, animation throttled below
-  HIGHEST; trees: 3D within 15 / 30 / 50 m, `ALakeWorld::ApplyTreeQuality`) (`FGameSettings`, saved in GameUserSettings.ini).
+  HIGHEST; trees: 3D within 15 / 30 / 50 m, `ALakeWorld::ApplyTreeQuality`) (`FGameSettings`, saved in GameUserSettings.ini),
+  RESOLUTION 504p (default) / 720p / 1080p / FULL (`EResolution`, `ApplyResolution` from `PlayerTick`: `r.MobileContentScaleFactor` set "by console", the only way the engine resizes the window live).
+  CAMERA CUTOUT: the engine moves the HUD canvas out of the cutout but not the touches, so `DrawHUD` undoes that (`FFullScreenCanvas`): everything is in whole-screen pixels; things at the left / right edge
+  add `SafeLeft` / `SafeRight` (HUD and `FTouchControls::SetViewport`). Check: `tools/shots.sh -shots=... -ExecCmds="SafeZone.EnableOverrides 1,SafeZone.Ratio.Left 0.9,r.DebugSafeZone.TitleRatio 0.99,r.DebugActionZone.ActionRatio 0.99"` (both of the last two are needed).
 - Controls: floating left stick, drag to look (a finger slot reused by another finger within one frame restarts the
   touch, `AFPSPlayerController::InputTouch`; a look step > 35% of the screen height in one frame is ignored), FIRE (drag also aims) / JUMP / R / SWAP / AIM buttons, RUN above the
   stick, 180° (turn round, left edge; T key / right stick click), TAKE when near a weapon; SWAP skips empty slots (`FArsenal::NextCarriedSlot`); WASD+mouse (Shift run, Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:

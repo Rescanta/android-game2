@@ -209,6 +209,10 @@ struct ANDROIDGAME2_API FArsenal
 	void RefillGuns();
 	/** Picked up from the ground: only what fits in one magazine (PickupRules::GivesOneMagazine). */
 	void LoadOneMagazine(int32 Index);
+	/** Picked up from the ground with this many bullets in all: a full magazine, the rest besides it. */
+	void LoadBullets(int32 Index, int32 Bullets);
+	/** More bullets for a carried gun, up to its max. */
+	void AddBullets(int32 Index, int32 Bullets);
 	/** One more magazine of bullets into the reserve of this slot (up to its max). False if full / no gun. */
 	bool AddMagazine(int32 Index);
 	void Tick(float DeltaSeconds) { State().Tick(DeltaSeconds); }
@@ -312,6 +316,9 @@ namespace PickupRules
 	}
 	/** These come with only one magazine when picked up (the rest is bought in the shop, Shop::MagazinePrice). */
 	inline bool GivesOneMagazine(EWeapon Weapon) { return Weapon == EWeapon::Sniper || Weapon == EWeapon::Rifle || Weapon == EWeapon::Shotgun; }
+	/** Bullets with the two guns lying at the start of Lake day 1 (user's wish). */
+	constexpr int32 Day1SniperBullets = 35;
+	constexpr int32 Day1ShotgunBullets = 40;
 	inline bool InReach(const FVector& Player, const FVector& Pickup)
 	{
 		return FVector::DistSquared2D(Player, Pickup) <= TakeRadius * TakeRadius && FMath::Abs(Player.Z - Pickup.Z) < 250.f;

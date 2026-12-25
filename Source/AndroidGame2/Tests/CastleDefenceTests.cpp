@@ -307,7 +307,11 @@ bool FGraphicsQualityTest::RunTest(const FString& Parameters)
 	FGameSettings S;
 	S.Enemies = EGraphicsQuality(9);
 	S.Trees = EGraphicsQuality(7);
+	S.Resolution = EResolution(9);
 	S.Clamp();
+	TestTrue(TEXT("resolution clamped"), int32(S.Resolution) < int32(EResolution::Count));
+	TestEqual(TEXT("default resolution = the device profile's"), FGameSettings::ResolutionScale(FGameSettings().Resolution), 0.7f);
+	TestEqual(TEXT("full = the screen's own"), FGameSettings::ResolutionScale(EResolution::Full), 0.f);
 	TestTrue(TEXT("clamped into range"), int32(S.Enemies) < int32(Q::Count) && int32(S.Trees) < int32(Q::Count));
 	return true;
 }

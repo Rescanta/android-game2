@@ -560,6 +560,7 @@ bool AFPSCharacter::TakePickup()
 		return true;
 	}
 	const TOptional<FRifleState> LeftAmmo = P->GetLeftAmmo();
+	const int32 Bullets = P->GetBullets();
 	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
 	// In Castle Defence (no shop), every floor weapon grants exact full level-0 ammo.
 	const bool bCastleFullAmmo = GM && GM->IsCastle();
@@ -570,6 +571,10 @@ bool AFPSCharacter::TakePickup()
 		if (bCastleFullAmmo)
 		{
 			Arsenal.SetSlotState(Have, FRifleState::FromSpec(FWeaponSpec::Get(Weapon)));
+		}
+		else if (Bullets > 0)
+		{
+			Arsenal.AddBullets(Have, Bullets);
 		}
 		else if (PickupRules::GivesOneMagazine(Weapon))
 		{
@@ -591,6 +596,10 @@ bool AFPSCharacter::TakePickup()
 		{
 			Arsenal.SetSlotState(Free, FRifleState::FromSpec(FWeaponSpec::Get(Weapon)));
 		}
+		else if (Bullets > 0)
+		{
+			Arsenal.LoadBullets(Free, Bullets);
+		}
 		else if (PickupRules::GivesOneMagazine(Weapon))
 		{
 			Arsenal.LoadOneMagazine(Free);
@@ -610,6 +619,10 @@ bool AFPSCharacter::TakePickup()
 	if (bCastleFullAmmo)
 	{
 		Arsenal.SetSlotState(Arsenal.GetSlot(), FRifleState::FromSpec(FWeaponSpec::Get(Weapon)));
+	}
+	else if (Bullets > 0)
+	{
+		Arsenal.LoadBullets(Arsenal.GetSlot(), Bullets);
 	}
 	else if (PickupRules::GivesOneMagazine(Weapon))
 	{

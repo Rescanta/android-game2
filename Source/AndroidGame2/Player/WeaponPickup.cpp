@@ -22,6 +22,7 @@ void AWeaponPickup::BeginPlay()
 
 void AWeaponPickup::SetWeapon(EWeapon InWeapon)
 {
+	Bullets = 0; // (what is left here when swapped comes with the usual)
 	Weapon = InWeapon;
 	LeftAmmo.Reset();
 	if (HasActorBegunPlay())

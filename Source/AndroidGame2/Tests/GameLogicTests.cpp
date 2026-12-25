@@ -328,6 +328,17 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTouchControlsTest, "AndroidGame2.Input.Touch",
 bool FTouchControlsTest::RunTest(const FString& Parameters)
 {
 	FTouchControls T;
+	{
+		// A camera cutout: the buttons at that edge move inwards, and react where they are drawn.
+		FTouchControls Plain, Cut;
+		Plain.SetViewport(FVector2D(2400.f, 1080.f));
+		Cut.SetViewport(FVector2D(2400.f, 1080.f), 100.f, 60.f);
+		TestEqual(TEXT("RUN clear of the cutout"), Cut.RunCenter().X, Plain.RunCenter().X + 100.0);
+		TestEqual(TEXT("FIRE clear of the right edge"), Cut.FireCenter().X, Plain.FireCenter().X - 60.0);
+		TestEqual(TEXT("TAKE stays in the middle"), Cut.TakeRect().GetCenter().X, 1200.0);
+		Cut.TouchBegin(0, Cut.FireCenter());
+		TestTrue(TEXT("FIRE reacts where it is drawn"), Cut.IsFireHeld());
+	}
 	T.SetViewport(FVector2D(2400.f, 1080.f));
 
 	// Left thumb: floating stick.

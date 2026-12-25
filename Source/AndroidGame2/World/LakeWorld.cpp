@@ -152,7 +152,7 @@ void ALakeWorld::ApplyLowEndRenderingSettings()
 			Var->Set(Value, ECVF_SetByCode);
 		}
 	};
-	Set(TEXT("r.MobileContentScaleFactor"), TEXT("0.7"));
+	// (The resolution is a setting: FGameSettings::ApplyResolution.)
 	Set(TEXT("r.Mobile.AntiAliasing"), TEXT("0"));
 	Set(TEXT("r.BloomQuality"), TEXT("0"));
 	Set(TEXT("r.AmbientOcclusionLevels"), TEXT("0"));

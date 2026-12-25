@@ -210,6 +210,27 @@ void FArsenal::LoadOneMagazine(int32 Index)
 	S.Reserve = 0;
 }
 
+void FArsenal::LoadBullets(int32 Index, int32 Bullets)
+{
+	LoadOneMagazine(Index);
+	if (Index >= 0 && Index < MaxWeapons && !States[Index].IsMelee())
+	{
+		FRifleState& S = States[Index];
+		const int32 Total = FMath::Clamp(Bullets, 0, S.MaxTotal);
+		S.Ammo = FMath::Min(S.MagazineSize, Total);
+		S.Reserve = Total - S.Ammo;
+	}
+}
+
+void FArsenal::AddBullets(int32 Index, int32 Bullets)
+{
+	if (Index >= 0 && Index < MaxWeapons && Slots[Index] != NoWeapon && !States[Index].IsMelee())
+	{
+		FRifleState& S = States[Index];
+		S.Reserve += FMath::Clamp(Bullets, 0, FMath::Max(0, S.MaxTotal - S.TotalAmmo()));
+	}
+}
+
 bool FArsenal::AddMagazine(int32 Index)
 {
 	if (Index < 0 || Index >= MaxWeapons || Slots[Index] == NoWeapon || States[Index].IsMelee())

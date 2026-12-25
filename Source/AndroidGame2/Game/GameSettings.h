@@ -21,6 +21,16 @@ enum class EGraphicsQuality : uint8
 	Count
 };
 
+/** How many lines the picture has (SETTINGS -> RESOLUTION); Full = the screen's own. Never more than the screen has. */
+enum class EResolution : uint8
+{
+	P504 = 0,
+	P720 = 1,
+	P1080 = 2,
+	Full = 3,
+	Count
+};
+
 /**
  * Player settings from the SETTINGS screen: sounds on/off + volume, music on/off + volume, look sensitivity,
  * auto fire on/off, grass quality (high / medium / low / off).
@@ -42,6 +52,7 @@ struct ANDROIDGAME2_API FGameSettings
 	EGrassQuality Grass = EGrassQuality::High;
 	EGraphicsQuality Enemies = EGraphicsQuality::Highest;
 	EGraphicsQuality Trees = EGraphicsQuality::Highest;
+	EResolution Resolution = EResolution::P504; // what a slow phone manages (DefaultDeviceProfiles.ini starts with it)
 	/** User-added custom music WAV path (replaces built-in music when non-empty). */
 	FString CustomMusicPath;
 	/** Friendly display filename of the user-added track (shown in Settings). */
@@ -75,6 +86,12 @@ struct ANDROIDGAME2_API FGameSettings
 	static bool EnemyAnimThrottle(EGraphicsQuality Quality) { return Quality != EGraphicsQuality::Highest; }
 	/** TREES: downloaded trees are real 3D models within this many metres, pictures further (50 / 30 / 15 m). */
 	static float TreeNearMetres(EGraphicsQuality Quality);
+
+	static const TCHAR* ResolutionLabel(EResolution R);
+	/** r.MobileContentScaleFactor: x 720 lines, 0 = the screen's own resolution. */
+	static float ResolutionScale(EResolution R);
+	/** Phone: resize the picture if it isn't at the chosen resolution yet (called every tick, cheap; game thread, not while drawing). */
+	void ApplyResolution() const;
 
 	/** Sensitivity <-> slider position 0..1. */
 	float SensitivityToSlider() const { return (Sensitivity - MinSensitivity) / (MaxSensitivity - MinSensitivity); }

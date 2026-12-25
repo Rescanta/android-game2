@@ -1,5 +1,6 @@
 #include "Game/GameSettings.h"
 
+#include "HAL/IConsoleManager.h"
 #include "Misc/ConfigCacheIni.h"
 
 namespace
@@ -90,6 +91,41 @@ const TCHAR* FGameSettings::GraphicsLabel(EGraphicsQuality Quality)
 	}
 }
 
+const TCHAR* FGameSettings::ResolutionLabel(EResolution R)
+{
+	switch (R)
+	{
+	case EResolution::P504: return TEXT("504p");
+	case EResolution::P720: return TEXT("720p");
+	case EResolution::P1080: return TEXT("1080p");
+	default: return TEXT("FULL");
+	}
+}
+
+float FGameSettings::ResolutionScale(EResolution R)
+{
+	switch (R)
+	{
+	case EResolution::P504: return 0.7f;
+	case EResolution::P720: return 1.f;
+	case EResolution::P1080: return 1.5f;
+	default: return 0.f;
+	}
+}
+
+void FGameSettings::ApplyResolution() const
+{
+#if PLATFORM_ANDROID
+	static IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("r.MobileContentScaleFactor"));
+	const float Scale = ResolutionScale(Resolution);
+	if (Var && !FMath::IsNearlyEqual(Var->GetFloat(), Scale, 0.001f))
+	{
+		// The engine resizes the window only for changes made "by console" (FAppEventManager::OnScaleFactorChanged).
+		Var->Set(*FString::SanitizeFloat(Scale), ECVF_SetByConsole);
+	}
+#endif
+}
+
 float FGameSettings::EnemyFlatMetres(EGraphicsQuality Quality)
 {
 	switch (Quality)
@@ -136,6 +172,7 @@ void FGameSettings::Clamp()
 	Grass = EGrassQuality(FMath::Clamp(int32(Grass), 0, int32(EGrassQuality::Count) - 1));
 	Enemies = EGraphicsQuality(FMath::Clamp(int32(Enemies), 0, int32(EGraphicsQuality::Count) - 1));
 	Trees = EGraphicsQuality(FMath::Clamp(int32(Trees), 0, int32(EGraphicsQuality::Count) - 1));
+	Resolution = EResolution(FMath::Clamp(int32(Resolution), 0, int32(EResolution::Count) - 1));
 }
 
 FGameSettings& FGameSettings::Get()
@@ -179,6 +216,11 @@ void FGameSettings::Load()
 	{
 		Trees = EGraphicsQuality(TreesInt);
 	}
+	int32 ResolutionInt = int32(Resolution);
+	if (GConfig->GetInt(Section, TEXT("Resolution"), ResolutionInt, GGameUserSettingsIni))
+	{
+		Resolution = EResolution(ResolutionInt);
+	}
 	GConfig->GetString(Section, TEXT("CustomMusicPath"), CustomMusicPath, GGameUserSettingsIni);
 	GConfig->GetString(Section, TEXT("CustomMusicName"), CustomMusicName, GGameUserSettingsIni);
 	CustomMusicPath = CustomMusicPath.TrimStartAndEnd();
@@ -207,6 +249,7 @@ void FGameSettings::Save() const
 	GConfig->SetInt(Section, TEXT("Grass"), int32(Grass), GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Enemies"), int32(Enemies), GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Trees"), int32(Trees), GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("Resolution"), int32(Resolution), GGameUserSettingsIni);
 	GConfig->SetString(Section, TEXT("CustomMusicPath"), *CustomMusicPath, GGameUserSettingsIni);
 	GConfig->SetString(Section, TEXT("CustomMusicName"), *CustomMusicName, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
