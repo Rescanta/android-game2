@@ -201,7 +201,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   or at once when the giant with the bow dies before that. Tests `Tests/LastDayTests.cpp`, shots `33g`, `33h`.
   With the special items: confused bosses hurt only other enemies (never the player / allies), a clear-headed boss ignores confused
   enemies while the player lives, and the swap gun does nothing to a boss still in the woods (`AEnemyBase::CanBeSwapped`).
-- **BOSS BRUTE WITH THE AXE** (`CastleSurvivalRules::BossBrute`, `AEnemyCreature::MakeCastleBossBrute`; castle day 9 wave 1 and Lake
+- **BOSS BRUTE WITH THE AXE** (`CastleSurvivalRules::BossBrute`, `AEnemyCreature::MakeCastleBossBrute`; castle day 9 wave 6, once that wave's flyers left = its size - 1 (`BossBruteComes`), and Lake
   day 12): 2x a brute's size, 150000 HP, one blow kills (player and allies);
   being hit never slows, stops or pushes him (no flinch, `CanBePushed` false: the gunner's kick too). Two attacks with the user's clips (`A_Swampling_AxeChop / _AxeLeap`,
   carried over by `tools/art/retarget_clip.py`): an overhead CHOP (he stops for it, 0.45 s) and his long pounce (3 m high, 5 m
