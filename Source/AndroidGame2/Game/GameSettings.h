@@ -87,7 +87,10 @@ struct ANDROIDGAME2_API FGameSettings
 	/** TREES: downloaded trees are real 3D models within this many metres, pictures further (50 / 30 / 15 m). */
 	static float TreeNearMetres(EGraphicsQuality Quality);
 
-	static const TCHAR* ResolutionLabel(EResolution R);
+	/** Button text; Full shows the screen's own numbers ("2400x1080"), or FULL while they aren't known. */
+	static FString ResolutionLabel(EResolution R, const FIntPoint& Screen);
+	/** The whole screen of this phone in pixels, long side first (desktop: the screen or window); zero if unknown. */
+	static FIntPoint ScreenPixels();
 	/** r.MobileContentScaleFactor: x 720 lines, 0 = the screen's own resolution. */
 	static float ResolutionScale(EResolution R);
 	/** Phone: resize the picture if it isn't at the chosen resolution yet (called every tick, cheap; game thread, not while drawing). */

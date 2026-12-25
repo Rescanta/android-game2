@@ -311,6 +311,8 @@ bool FGraphicsQualityTest::RunTest(const FString& Parameters)
 	S.Clamp();
 	TestTrue(TEXT("resolution clamped"), int32(S.Resolution) < int32(EResolution::Count));
 	TestEqual(TEXT("default resolution = the device profile's"), FGameSettings::ResolutionScale(FGameSettings().Resolution), 0.7f);
+	TestEqual(TEXT("full shows the phone's numbers, long side first"), FGameSettings::ResolutionLabel(EResolution::Full, FIntPoint(1080, 2400)), FString(TEXT("2400x1080")));
+	TestEqual(TEXT("full, screen unknown"), FGameSettings::ResolutionLabel(EResolution::Full, FIntPoint::ZeroValue), FString(TEXT("FULL")));
 	TestEqual(TEXT("full = the screen's own"), FGameSettings::ResolutionScale(EResolution::Full), 0.f);
 	TestTrue(TEXT("clamped into range"), int32(S.Enemies) < int32(Q::Count) && int32(S.Trees) < int32(Q::Count));
 	return true;

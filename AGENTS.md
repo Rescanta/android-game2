@@ -392,7 +392,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   FIRE button), grass quality (`High` / `Medium` / `Low` / `Off`), ENEMIES and TREES graphics LOW / MEDIUM / HIGHEST
   (`EGraphicsQuality`; enemies: flat-picture distance 20 / 35 / 60 m, no real shadows on LOW, animation throttled below
   HIGHEST; trees: 3D within 15 / 30 / 50 m, `ALakeWorld::ApplyTreeQuality`) (`FGameSettings`, saved in GameUserSettings.ini),
-  RESOLUTION 504p (default) / 720p / 1080p / FULL (`EResolution`, `ApplyResolution` from `PlayerTick`: `r.MobileContentScaleFactor` set "by console", the only way the engine resizes the window live).
+  RESOLUTION 504p (default: the user's Redmi Note 11 made only 14 fps at 1536x720) / 720p / 1080p / the phone's own, written as its numbers like 2400x1080 (`ScreenPixels`) (`EResolution`, `ApplyResolution` from `PlayerTick`: `r.MobileContentScaleFactor` set "by console", the only way the engine resizes the window live).
   CAMERA CUTOUT: the engine moves the HUD canvas out of the cutout but not the touches, so `DrawHUD` undoes that (`FFullScreenCanvas`): everything is in whole-screen pixels; things at the left / right edge
   add `SafeLeft` / `SafeRight` (HUD and `FTouchControls::SetViewport`). Check: `tools/shots.sh -shots=... -ExecCmds="SafeZone.EnableOverrides 1,SafeZone.Ratio.Left 0.9,r.DebugSafeZone.TitleRatio 0.99,r.DebugActionZone.ActionRatio 0.99"` (both of the last two are needed).
 - Controls: floating left stick, drag to look (a finger slot reused by another finger within one frame restarts the

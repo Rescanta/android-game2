@@ -2,6 +2,12 @@
 
 #include "HAL/IConsoleManager.h"
 #include "Misc/ConfigCacheIni.h"
+#include "UnrealEngine.h"
+
+#if PLATFORM_ANDROID
+#include "Android/AndroidJavaEnv.h"
+#include "Android/AndroidJNI.h"
+#endif
 
 namespace
 {
@@ -91,15 +97,71 @@ const TCHAR* FGameSettings::GraphicsLabel(EGraphicsQuality Quality)
 	}
 }
 
-const TCHAR* FGameSettings::ResolutionLabel(EResolution R)
+FString FGameSettings::ResolutionLabel(EResolution R, const FIntPoint& Screen)
 {
 	switch (R)
 	{
 	case EResolution::P504: return TEXT("504p");
 	case EResolution::P720: return TEXT("720p");
 	case EResolution::P1080: return TEXT("1080p");
-	default: return TEXT("FULL");
+	default: break;
 	}
+	return Screen.GetMin() > 0 ? FString::Printf(TEXT("%dx%d"), Screen.GetMax(), Screen.GetMin()) : FString(TEXT("FULL"));
+}
+
+FIntPoint FGameSettings::ScreenPixels()
+{
+#if PLATFORM_ANDROID
+	// Not the game's window: that is already scaled down by the resolution chosen here.
+	static const FIntPoint Pixels = []() -> FIntPoint
+	{
+		FIntPoint Out = FIntPoint::ZeroValue;
+		JNIEnv* Env = AndroidJavaEnv::GetJavaEnv();
+		if (!Env || Env->PushLocalFrame(16) != 0)
+		{
+			return Out;
+		}
+		// getWindowManager().getDefaultDisplay().getRealSize(new Point())
+		auto Failed = [Env]()
+		{
+			const bool bFailed = Env->ExceptionCheck();
+			if (bFailed)
+			{
+				Env->ExceptionClear();
+			}
+			return bFailed;
+		};
+		auto Call = [Env, &Failed](jobject On, const char* Name, const char* Signature) -> jobject
+		{
+			const jmethodID Method = On ? Env->GetMethodID(Env->GetObjectClass(On), Name, Signature) : nullptr;
+			jobject Result = !Failed() && Method ? Env->CallObjectMethod(On, Method) : nullptr;
+			return Failed() ? nullptr : Result;
+		};
+		jobject Manager = Call(FJavaWrapper::GameActivityThis, "getWindowManager", "()Landroid/view/WindowManager;");
+		jobject Display = Call(Manager, "getDefaultDisplay", "()Landroid/view/Display;");
+		jclass PointClass = Env->FindClass("android/graphics/Point");
+		if (!Failed() && Display && PointClass)
+		{
+			jobject Point = Env->NewObject(PointClass, Env->GetMethodID(PointClass, "<init>", "()V"));
+			const jmethodID RealSize = Env->GetMethodID(Env->GetObjectClass(Display), "getRealSize", "(Landroid/graphics/Point;)V");
+			if (!Failed() && Point && RealSize)
+			{
+				Env->CallVoidMethod(Display, RealSize, Point);
+				if (!Failed())
+				{
+					Out.X = Env->GetIntField(Point, Env->GetFieldID(PointClass, "x", "I"));
+					Out.Y = Env->GetIntField(Point, Env->GetFieldID(PointClass, "y", "I"));
+				}
+			}
+		}
+		Env->PopLocalFrame(nullptr);
+		UE_LOG(LogTemp, Display, TEXT("Screen pixels: %d x %d"), Out.X, Out.Y);
+		return Out;
+	}();
+	return Pixels;
+#else
+	return FIntPoint(GSystemResolution.ResX, GSystemResolution.ResY);
+#endif
 }
 
 float FGameSettings::ResolutionScale(EResolution R)
@@ -116,6 +178,7 @@ float FGameSettings::ResolutionScale(EResolution R)
 void FGameSettings::ApplyResolution() const
 {
 #if PLATFORM_ANDROID
+	ScreenPixels(); // asked once, at the start, so it is ready (and in the log) before SETTINGS is opened
 	static IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("r.MobileContentScaleFactor"));
 	const float Scale = ResolutionScale(Resolution);
 	if (Var && !FMath::IsNearlyEqual(Var->GetFloat(), Scale, 0.001f))

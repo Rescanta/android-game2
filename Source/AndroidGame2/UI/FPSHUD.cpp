@@ -2441,7 +2441,7 @@ void AFPSHUD::DrawSettings()
 		QualityRow(H * 0.728f, TEXT("TREES"), EMenuButton::TreeQuality, S.Trees);
 	}
 	{
-		// Resolution of the whole picture (lines), FULL = every pixel the screen has. Applies live.
+		// Resolution of the whole picture (lines), the last one = every pixel the screen has, shown as its numbers. Applies live.
 		const float Y = H * 0.805f;
 		Text(TEXT("RESOLUTION"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
 		const float Gap = 14.f * UIScale;
@@ -2450,7 +2450,7 @@ void AFPSHUD::DrawSettings()
 		for (int32 i = 0; i < int32(EResolution::Count); ++i)
 		{
 			const FVector2D P(StartX + i * (BtnW + Gap), Y - 41.f * UIScale);
-			AddButton(FBox2D(P, P + FVector2D(BtnW, 82.f * UIScale)), FGameSettings::ResolutionLabel(EResolution(i)), EMenuButton::Resolution, i, int32(S.Resolution) == i, true, 1.35f);
+			AddButton(FBox2D(P, P + FVector2D(BtnW, 82.f * UIScale)), FGameSettings::ResolutionLabel(EResolution(i), FGameSettings::ScreenPixels()), EMenuButton::Resolution, i, int32(S.Resolution) == i, true, 1.35f);
 		}
 	}
 
