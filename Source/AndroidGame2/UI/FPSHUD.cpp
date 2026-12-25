@@ -916,6 +916,7 @@ void AFPSHUD::DrawMenu()
 		return;
 	case EMenuScreen::Extras: DrawExtras(); return;
 	case EMenuScreen::SpecialChoice: DrawSpecialChoice(); return;
+	case EMenuScreen::HowToPlay: DrawHowToPlay(); return;
 	case EMenuScreen::SurvivalMaps: DrawSurvivalMaps(); return;
 	case EMenuScreen::DayLocked: DrawDayLocked(); return;
 	case EMenuScreen::Privacy: DrawPrivacy(); return;
@@ -1559,6 +1560,127 @@ void AFPSHUD::DrawSpecialChoice()
 	const FVector2D BackSize(420.f * S, 110.f * S);
 	const FVector2D BP(W * 0.5f - BackSize.X * 0.5f, H * 0.82f);
 	AddButton(FBox2D(BP, BP + BackSize), TEXT("BACK"), EMenuButton::Back, 0, false);
+}
+
+void AFPSHUD::DrawThumb(const FVector2D& Tip, const FVector2D& Along, float Radius)
+{
+	const FVector2D Dir = Along.GetSafeNormal(), Side(-Dir.Y, Dir.X);
+	const FVector2D Pad = Tip + Dir * Radius * 0.55f; // the middle of the round end: the touching point is just inside the tip
+	auto Shape = [&](float R, const FLinearColor& Color)
+	{
+		// Slightly wider towards the hand, round at both ends.
+		const FVector2D Base = Pad + Dir * Radius * 3.4f;
+		const float RBase = R * 1.15f;
+		Circle(Pad, R, Color, 40);
+		Circle(Base, RBase, Color, 40);
+		Triangle(Pad + Side * R, Pad - Side * R, Base + Side * RBase, Color);
+		Triangle(Pad - Side * R, Base - Side * RBase, Base + Side * RBase, Color);
+	};
+	Shape(Radius + 5.f * UIScale, FLinearColor(0.05f, 0.03f, 0.02f, 1.f));
+	Shape(Radius, FLinearColor(0.82f, 0.5f, 0.32f, 1.f));
+	// The nail.
+	const FVector2D N0 = Pad - Dir * Radius * 0.25f, N1 = Pad + Dir * Radius * 0.4f;
+	const float NR = Radius * 0.55f;
+	const FLinearColor Nail(1.f, 0.78f, 0.66f, 1.f);
+	Circle(N0, NR, Nail, 32);
+	Circle(N1, NR, Nail, 32);
+	Triangle(N0 + Side * NR, N0 - Side * NR, N1 + Side * NR, Nail);
+	Triangle(N0 - Side * NR, N1 - Side * NR, N1 + Side * NR, Nail);
+}
+
+void AFPSHUD::DrawBullet(const FVector2D& Centre, float Height)
+{
+	const float R = Height * 0.17f, Top = Centre.Y - Height * 0.5f, Neck = Centre.Y - Height * 0.08f, Bottom = Centre.Y + Height * 0.5f;
+	auto Box = [&](float X0, float Y0, float X1, float Y1, const FLinearColor& Color)
+	{
+		FCanvasTileItem Tile(FVector2D(X0, Y0), FVector2D(X1 - X0, Y1 - Y0), Color);
+		Tile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tile);
+	};
+	// The copper tip: a pointed arch, in slices.
+	const FLinearColor Copper(0.75f, 0.27f, 0.1f, 1.f);
+	constexpr int32 Slices = 12;
+	for (int32 i = 0; i < Slices; ++i)
+	{
+		const float T0 = i / float(Slices), T1 = (i + 1) / float(Slices);
+		const float W0 = R * 0.9f * FMath::Sqrt(T0 * (2.f - T0)), W1 = R * 0.9f * FMath::Sqrt(T1 * (2.f - T1));
+		const float Y0 = FMath::Lerp(Top, Neck, T0), Y1 = FMath::Lerp(Top, Neck, T1);
+		Triangle(FVector2D(Centre.X - W0, Y0), FVector2D(Centre.X + W0, Y0), FVector2D(Centre.X + W1, Y1), Copper);
+		Triangle(FVector2D(Centre.X - W0, Y0), FVector2D(Centre.X + W1, Y1), FVector2D(Centre.X - W1, Y1), Copper);
+	}
+	// The brass case with its shine, groove and rim.
+	Box(Centre.X - R, Neck, Centre.X + R, Bottom, FLinearColor(0.85f, 0.58f, 0.12f, 1.f));
+	Box(Centre.X - R * 0.6f, Neck, Centre.X - R * 0.25f, Bottom, FLinearColor(1.f, 0.88f, 0.5f, 1.f));
+	Box(Centre.X - R, Bottom - Height * 0.1f, Centre.X + R, Bottom - Height * 0.06f, FLinearColor(0.3f, 0.18f, 0.03f, 1.f));
+	Box(Centre.X - R * 1.12f, Bottom - Height * 0.06f, Centre.X + R * 1.12f, Bottom, FLinearColor(0.85f, 0.58f, 0.12f, 1.f));
+}
+
+void AFPSHUD::DrawHowToPlay()
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const FLinearColor Gold(1.f, 0.85f, 0.35f), Arrow(1.f, 1.f, 1.f, 0.9f);
+	// The stick and FIRE are drawn exactly where they are in the game.
+	FTouchControls T;
+	T.SetViewport(FVector2D(W, H), SafeLeft, SafeRight);
+	auto ArrowTo = [&](const FVector2D& From, const FVector2D& Dir, float Length)
+	{
+		const FVector2D End = From + Dir * Length, Side(-Dir.Y, Dir.X);
+		const float S = 20.f * UIScale;
+		Line(From, End, Arrow, 8.f * UIScale);
+		Triangle(End + Side * S, End - Side * S, End + Dir * S * 1.4f, Arrow);
+	};
+	auto Caption = [&](float X, const TCHAR* Title, const TCHAR* Line1)
+	{
+		Text(Title, FVector2D(X, H * 0.44f), 1.6f, Gold);
+		Text(Line1, FVector2D(X, H * 0.5f), 1.15f, White);
+	};
+	// Darker than the other menus: the signs over the guns by the spawn stand right behind this.
+	FCanvasTileItem Dark(FVector2D::ZeroVector, FVector2D(W, H), FLinearColor(0.f, 0.f, 0.f, 0.75f));
+	Dark.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Dark);
+	Text(TEXT("HOW TO PLAY"), FVector2D(W * 0.5f, H * 0.07f), 2.6f, Gold);
+
+	// AUTO FIRE: what it does, and its switch.
+	const FGameSettings& S = FGameSettings::Get();
+	Text(TEXT("AUTO FIRE shoots by itself when you aim at an enemy that is not too far away"), FVector2D(W * 0.5f, H * 0.165f), 1.25f, White);
+	const FVector2D AutoSize(560.f * UIScale, 100.f * UIScale), AutoPos(W * 0.5f - AutoSize.X * 0.5f, H * 0.205f);
+	AddButton(FBox2D(AutoPos, AutoPos + AutoSize), S.bAutoFire ? TEXT("AUTO FIRE: ON") : TEXT("AUTO FIRE: OFF"), EMenuButton::AutoFireToggle, 0, S.bAutoFire, true, 1.4f);
+	Text(TEXT("tap to turn it on or off (later: in SETTINGS)"), FVector2D(W * 0.5f, H * 0.33f), 1.f, White);
+
+	// The thumbs move a little (the world is paused: real time).
+	const float Swing = FMath::Sin(float(FMath::Fmod(FPlatformTime::Seconds(), 60.0 * UE_DOUBLE_PI)) * 2.f);
+	const float ThumbR = H * 0.045f;
+
+	// Left thumb: walk.
+	const FVector2D Stick = T.StickRestCenter();
+	const float R = T.StickRadius();
+	Caption(Stick.X + 20.f * UIScale, TEXT("WALK"), TEXT("left thumb: drag"));
+	Circle(Stick, R, FLinearColor(0.f, 0.f, 0.f, 0.35f));
+	Ring(Stick, R, FLinearColor(1.f, 1.f, 1.f, 0.6f));
+	for (const FVector2D& Dir : { FVector2D(0, -1), FVector2D(0, 1), FVector2D(-1, 0), FVector2D(1, 0) })
+	{
+		ArrowTo(Stick + Dir * R * 0.5f, Dir, R * 0.22f);
+	}
+	DrawThumb(Stick + FVector2D(0.f, Swing * R * 0.25f), FVector2D(-0.75f, 1.f), ThumbR);
+
+	// Right thumb: look around.
+	const FVector2D Look(W * 0.6f, H * 0.66f);
+	Caption(Look.X, TEXT("LOOK AROUND"), TEXT("right thumb: drag"));
+	ArrowTo(Look - FVector2D(R * 0.75f, 0.f), FVector2D(-1, 0), R * 0.4f);
+	ArrowTo(Look + FVector2D(R * 0.75f, 0.f), FVector2D(1, 0), R * 0.4f);
+	DrawThumb(Look + FVector2D(Swing * R * 0.45f, 0.f), FVector2D(0.75f, 1.f), ThumbR);
+
+	// The bullet: shoot.
+	const FVector2D Fire = T.FireCenter();
+	Caption(Fire.X, TEXT("SHOOT"), TEXT("hold FIRE"));
+	Circle(Fire, T.FireRadius(), FLinearColor(0.6f, 0.1f, 0.05f, 0.75f));
+	Ring(Fire, T.FireRadius(), FLinearColor(1.f, 1.f, 1.f, 0.8f));
+	DrawBullet(Fire, T.FireRadius() * 1.5f);
+
+	// Below where the briefing's CONTINUE was, so that a double tap there doesn't skip this screen.
+	const FVector2D Size(520.f * UIScale, 100.f * UIScale), P(W * 0.5f - Size.X * 0.5f, H * 0.89f);
+	NewGameRect = FBox2D(P, P + Size);
+	AddButton(NewGameRect, TEXT("START"), EMenuButton::BriefingContinue, 0, true, true, 1.8f);
 }
 
 void AFPSHUD::DrawSurvivalMaps()

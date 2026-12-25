@@ -77,7 +77,7 @@ enum class EMenuButton : uint8
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, DayLocked, Privacy, Extras, SpecialChoice };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, DayLocked, Privacy, Extras, SpecialChoice, HowToPlay };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
 
@@ -151,6 +151,12 @@ private:
 	/** EXTRAS: the modes besides the Lake (the main one): SURVIVAL and CASTLE DEFENCE. */
 	void DrawExtras();
 	void DrawSpecialChoice();
+	/** Before mission 1 of a new game: thumbs and a bullet showing how to walk, look and shoot, and the AUTO FIRE button. */
+	void DrawHowToPlay();
+	/** A thumb whose tip is at Tip, coming from the direction Along (away from the tip). */
+	void DrawThumb(const FVector2D& Tip, const FVector2D& Along, float Radius);
+	/** A cartridge pointing up. */
+	void DrawBullet(const FVector2D& Centre, float Height);
 	/** Round white sign with the special item's black pictogram, like over the items on the ground, plus a mark that tells
 	 *  it from the normal weapon that looks the same; Index = NumItems = NONE. */
 	void DrawSpecialSign(int32 Index, const FVector2D& Centre, float Radius);
