@@ -38,8 +38,9 @@ bool EnemySounds::ShouldGrunt(EVoiceKind Kind, float Damage, float HealthAfter, 
 AGameAudio::AGameAudio()
 {
 	PrimaryActorTick.bCanEverTick = true;
-	PrimaryActorTick.TickInterval = 0.05f;
-	PrimaryActorTick.bTickEvenWhenPaused = true; // menu & music streaming continue while paused
+	// Menu & music go on while paused. No TickInterval: the engine never wakes an interval tick up again while the world is
+	// paused (it reschedules them only in unpaused frames), so the music couldn't change in the shop or the briefing.
+	PrimaryActorTick.bTickEvenWhenPaused = true;
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 }
 
@@ -548,7 +549,13 @@ void AGameAudio::ApplyMusicVolume()
 void AGameAudio::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	UpdateMusic(DeltaSeconds);
+	MusicWait += DeltaSeconds;
+	if (MusicWait < 0.05f)
+	{
+		return;
+	}
+	UpdateMusic(MusicWait);
+	MusicWait = 0.f;
 	// Procedural waves would play silence for ever: stop each voice once its sound is over.
 	const double Now = GetWorld()->GetRealTimeSeconds();
 	for (int32 i = 0; i < Voices.Num(); ++i)

@@ -332,7 +332,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   a press up to 0.2 s before landing or just after leaving the ground still jumps, `AFPSCharacter::TryWantedJump`, `Player.Jump` test); refills after 1 s rest (12 s from empty).
 - **SPECIAL ITEMS (Lake days only)** (`Player/SpecialItems.h/.cpp` rules + `Tests/SpecialItemTests.cpp`; `SpecialRules::Items` / `IsSpecialItem`; new weapons go at
   the END of `EWeapon`, saves keep them by number, so the normal RIFLE comes after `Thighs`; `LooksLike(W)` = the normal gun whose model / shot / sound they share). NEW GAME (and PLAY DAY 1 after a
-  victory) asks AFTER the start shop, before the briefing (`EMenuScreen::SpecialChoice`, `ALakeGameMode::ShowSpecialChoice / ChooseSpecial`, can't be skipped; user's wish: "CHOOSE ONE" over 13 pictograms + the NONE sign, no words;
+  victory) asks AFTER the start shop, before the briefing (`EMenuScreen::SpecialChoice`, `ALakeGameMode::ShowSpecialChoice / ChooseSpecial`, can't be skipped; user's wish: "CHOOSE ONE" over 13 pictograms + the NONE sign, each with a one-word name (`SpecialRules::ShortName`);
   what an item does and the days are told once it is tapped; `AFPSHUD::DrawSpecialSign`, silhouettes made from the weapon models by `Player/WeaponPictogram`): NONE = nothing for
   11 days, all 13 lie near the spawn on day 12 (`GroundSpot`, by hand: dry, clear of the yard's stones), or ONE = had on days 1-6 or 7-12 (`FChoice`,
   kept in the save; `PrepareSpecials` hands it over / takes it away each day; on the ground if no slot is free). Saves from before the choice count as NONE. Not in any shop, worth 0 €.
@@ -359,7 +359,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`Audio/MusicRules.h/.cpp` + `Tests/MusicTests.cpp`, smooth crossfade in `AGameAudio`). Every other map has its own
   track without an intense variant: `S_Music_Fog` (FOG: creeping suspense, heartbeat), `S_Music_Ruins` (RUINS: heavy pit fight),
   `S_Music_Nothingness` (NOTHINGNESS = the user's name for the plain grey square of MULTIPLAYER + TEST: sparse, empty).
-  `S_Music_Lake_Briefing` = the screen before each Lake day until CONTINUE (very calm, no drums: the Lake theme at half speed).
+  `S_Music_Lake_Briefing` = the screens before each Lake day (from NEW GAME on: start shop, item choice, briefing) until the player can move (very calm, no drums: the Lake theme at half speed). An actor that must tick while the world is paused must have NO `TickInterval` (the engine never wakes it up again; test `Audio.TickWhilePaused`).
   `TRACKS="S_Music_Fog" tools/build-music.sh` re-imports only the named tracks. Custom user music:
   SETTINGS -> `ADD MUSIC` (`Audio/CustomMusicPicker`, Android `ACTION_OPEN_DOCUMENT` + `MediaExtractor`/`MediaCodec`
   via `Audio/CustomMusic_UPL.xml` + `Audio/Android/CustomMusicHelper.java`, desktop Linux `zenity` + `ffmpeg`) decodes
@@ -377,7 +377,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   of the current value, costs 400, 440, 484... (`Shop::FirstUpgradeCost`); reload / firing speed max level 5, damage / bullets unlimited), SELL
   (half the value + half the upgrade spend; never the last weapon; the slot empties), BUY (the weapons above,
   into a free slot; buying one carried refills it; an empty hand takes it; under them HEAL +40% of max health 200 €, once each time the shop comes up (`bShopHealUsed`; every mode, `Shop::BuyHeal`) and HIRE the SOLDIER 30000 € / in Castle Defence the
-  CASTLE MAP 20000 €), magazines
+  CASTLE MAP 20000 €; their price buttons stand right beside their names, user's wish), magazines
   in the UPGRADE tab. Sounds: coins
   (sell), bag of gold pouring (buy), clank + sparkle (upgrade). Every weapon carries ~240 bullets in all (mag / reserve).
 - **Save / load / codes** (`Game/LakeSave.h`; castle games in their own file "CastleSaves", all the rest + records + unlocks in "LakeSaves"; `ESaveKind`: in a game LOAD

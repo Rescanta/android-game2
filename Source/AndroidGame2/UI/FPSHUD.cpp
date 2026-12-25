@@ -1508,7 +1508,7 @@ void AFPSHUD::DrawSpecialChoice()
 		SpecialRules::LastDay - 1, SpecialRules::NumItems, SpecialRules::LastDay);
 	if (SpecialPicked == NoWeapon && !bSpecialNone)
 	{
-		// Only pictograms: what an item does is told once it is tapped.
+		// Pictograms with a one-word name: what an item does is told once it is tapped.
 		Text(TEXT("CHOOSE ONE"), FVector2D(W * 0.5f, H * 0.085f), 2.8f, Gold);
 		constexpr int32 Columns = 7, Rows = (SpecialRules::NumItems + Columns) / Columns;
 		const float Gap = 18.f * S;
@@ -1522,7 +1522,10 @@ void AFPSHUD::DrawSpecialChoice()
 			const FVector2D P(X0 + (i % Columns) * (CardW + Gap), Y0 + (i / Columns) * (CardH + Gap));
 			const FBox2D Card(P, P + FVector2D(CardW, CardH));
 			AddButton(Card, FString(), EMenuButton::SpecialItem, i, false);
-			DrawSpecialSign(i, Card.GetCenter(), FMath::Min(CardW, CardH) * 0.44f);
+			const float NameH = 58.f * S;
+			DrawSpecialSign(i, FVector2D(Card.GetCenter().X, P.Y + (CardH - NameH) * 0.5f + 4.f * S), FMath::Min(CardW * 0.44f, (CardH - NameH) * 0.46f));
+			Text(SpecialRules::ShortName(i < SpecialRules::NumItems ? SpecialRules::Item(i) : NoWeapon),
+				FVector2D(Card.GetCenter().X, Card.Max.Y - NameH * 0.5f - 2.f * S), 1.05f, FLinearColor::White);
 			if (i == 0)
 			{
 				NewGameRect = Card;
@@ -1972,14 +1975,17 @@ void AFPSHUD::DrawShop()
 			const float Y = (ShopRoomRules::GridTop + ShopRoomRules::Rows * ShopRoomRules::RowHeight + 24.f) * S, HalfW = WideW * 0.5f;
 			const FLinearColor Grey(0.8f, 0.8f, 0.8f, 0.9f);
 			const int32 HealHp = FMath::RoundToInt(Shop::HealAmount(C->GetHealth(), C->GetMaxHealth()));
-			Text(TEXT("HEAL"), FVector2D(BuyX0 + 20.f * S, Y + BuyH * 0.32f), 1.2f, FLinearColor(1.f, 0.45f, 0.45f, 1.f), false);
-			Text(FString::Printf(TEXT("+40%% of max health (+%d), once per shop"), HealHp), FVector2D(BuyX0 + 20.f * S, Y + BuyH * 0.78f), 0.75f, Grey, false);
-			const bool bFull = HealHp <= 0;
-			const bool bUsed = GM->IsShopHealUsed();
-			const FVector2D HP(BuyX0 + HalfW - BuyW - 20.f * S, Y);
-			auto Extra = [&](const FVector2D& At, const TCHAR* Gone, int32 Price, EMenuButton Which)
+			// One plate for each: its button, and right beside it what the button buys.
+			auto Extra = [&](float X, const TCHAR* Name, const FLinearColor& NameColor, const FString& What, const TCHAR* Gone, int32 Price, EMenuButton Which)
 			{
-				const FBox2D R(At, At + FVector2D(BuyW, BuyH));
+				float NameW = 0.f, WhatW = 0.f, TextH = 0.f;
+				Canvas->TextSize(GEngine->GetLargeFont(), Name, NameW, TextH, 1.2f * S * 2.2f, 1.2f * S * 2.2f);
+				Canvas->TextSize(GEngine->GetLargeFont(), What, WhatW, TextH, 0.75f * S * 2.2f, 0.75f * S * 2.2f);
+				const float TextX = X + BuyW + 18.f * S;
+				FCanvasTileItem Plate(FVector2D(X - 8.f * S, Y - 8.f * S), FVector2D(TextX + FMath::Max(NameW, WhatW) + 26.f * S - X, BuyH + 16.f * S), FLinearColor(0.f, 0.f, 0.f, 0.55f));
+				Plate.BlendMode = SE_BLEND_Translucent;
+				Canvas->DrawItem(Plate);
+				const FBox2D R(FVector2D(X, Y), FVector2D(X + BuyW, Y + BuyH));
 				if (Gone)
 				{
 					AddButton(R, Gone, Which, 0, false, false, 1.05f);
@@ -1988,24 +1994,22 @@ void AFPSHUD::DrawShop()
 				{
 					PriceButton(R, FString::Printf(TEXT("%d \u20AC"), Price), Which, 0, GM->GetEuros() >= Price, 1.2f);
 				}
+				Text(Name, FVector2D(TextX, Y + 2.f * S), 1.2f, NameColor, false);
+				Text(What, FVector2D(TextX, Y + BuyH * 0.6f), 0.75f, Grey, false);
 			};
-			Extra(HP, bUsed ? TEXT("USED") : bFull ? TEXT("FULL") : nullptr, Shop::HealPrice, EMenuButton::ShopHeal);
-			const float CX = BuyX0 + HalfW;
+			const FLinearColor Blue(0.4f, 0.7f, 1.f, 1.f);
+			Extra(BuyX0 + 10.f * S, TEXT("HEAL"), FLinearColor(1.f, 0.45f, 0.45f, 1.f), FString::Printf(TEXT("+40%% of max health (+%d), once per shop"), HealHp),
+				GM->IsShopHealUsed() ? TEXT("USED") : HealHp <= 0 ? TEXT("FULL") : nullptr, Shop::HealPrice, EMenuButton::ShopHeal);
+			const float RightX = BuyX0 + HalfW + 10.f * S;
 			if (GM->IsCastle())
 			{
-				const bool bOwned = GM->HasCastleMap();
-				Text(TEXT("CASTLE MAP"), FVector2D(CX + 20.f * S, Y + BuyH * 0.32f), 1.2f, FLinearColor(0.4f, 0.7f, 1.f, 1.f), false);
-				Text(TEXT("A minimap of the castle with every flyer on it"), FVector2D(CX + 20.f * S, Y + BuyH * 0.78f), 0.75f, Grey, false);
-				const FVector2D P(CX + HalfW - BuyW - 20.f * S, Y);
-				Extra(P, bOwned ? TEXT("OWNED") : nullptr, Shop::CastleMapPrice, EMenuButton::ShopCastleMap);
+				Extra(RightX, TEXT("CASTLE MAP"), Blue, TEXT("A minimap of the castle with every flyer on it"), GM->HasCastleMap() ? TEXT("OWNED") : nullptr,
+					Shop::CastleMapPrice, EMenuButton::ShopCastleMap);
 			}
 			else if (!GM->IsTest() && !GM->IsSurvival2())
 			{
-				Text(TEXT("SOLDIER ALLY"), FVector2D(CX + 20.f * S, Y + BuyH * 0.32f), 1.2f, FLinearColor(0.4f, 0.7f, 1.f, 1.f), false);
-				Text(TEXT("Fights with you for one mission; he may turn on you"), FVector2D(CX + 20.f * S, Y + BuyH * 0.78f), 0.75f, Grey, false);
-				const FVector2D P(CX + HalfW - BuyW - 20.f * S, Y);
-				const bool bHired = GM->IsAllyHired();
-				Extra(P, bHired ? TEXT("HIRED") : nullptr, AllyRules::HirePrice, EMenuButton::HireAlly);
+				Extra(RightX, TEXT("SOLDIER ALLY"), Blue, TEXT("Fights with you for one mission; he may turn on you"), GM->IsAllyHired() ? TEXT("HIRED") : nullptr,
+					AllyRules::HirePrice, EMenuButton::HireAlly);
 			}
 		}
 		const FString Hint = !bFree ? FString(TEXT("All 4 slots are full: sell a weapon to make room"))

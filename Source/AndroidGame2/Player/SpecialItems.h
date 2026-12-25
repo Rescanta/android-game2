@@ -52,6 +52,8 @@ namespace SpecialRules
 
 	/** The Index-th special item (0..NumItems - 1). */
 	inline EWeapon Item(int32 Index) { return Items[FMath::Clamp(Index, 0, NumItems - 1)]; }
+	/** Its name in one word, under its sign on the choice screen (NONE for no item). */
+	ANDROIDGAME2_API const TCHAR* ShortName(EWeapon Item);
 	/** What it does, for the choice screen: one or two short lines. */
 	ANDROIDGAME2_API const TCHAR* Describe(EWeapon Item);
 

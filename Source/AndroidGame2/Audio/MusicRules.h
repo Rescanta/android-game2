@@ -38,7 +38,7 @@ struct FMusicStateInput
 	EMusicMode Mode = EMusicMode::Lake;
 	/** True while on the main menu screen (plays the dedicated Menu theme). */
 	bool bInMenu = false;
-	/** True on the screen before a day, until CONTINUE is tapped (Lake: the calm LakeBriefing track). */
+	/** True on the screens before a day (start shop, special item, briefing) until the player can move (Lake: the calm LakeBriefing track). */
 	bool bInBriefing = false;
 	/** True while actively playing a level/wave (not in Main Menu, Briefing, DayEnd, or Dead). */
 	bool bPlaying = false;

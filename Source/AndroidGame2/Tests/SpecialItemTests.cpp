@@ -151,6 +151,8 @@ bool FSpecialChoiceTest::RunTest(const FString& Parameters)
 			TestTrue(TEXT("Apart"), FVector2D::Distance(P, SpecialRules::GroundSpot(j)) > 2.8f);
 		}
 		TestTrue(TEXT("Described"), FString(SpecialRules::Describe(SpecialRules::Item(i))).Len() > 10);
+		const FString Word = SpecialRules::ShortName(SpecialRules::Item(i));
+		TestTrue(TEXT("Named in one word"), Word.Len() >= 4 && Word.Len() <= 10 && !Word.Contains(TEXT(" ")) && Word != TEXT("NONE"));
 	}
 
 	// Only on the Lake: not sold anywhere, not on the castle's floor.

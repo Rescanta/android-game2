@@ -5,6 +5,9 @@
 #include "Player/HealthRegen.h"
 #include "Game/GameSettings.h"
 #include "Sound/SoundWave.h"
+#include "GameFramework/Actor.h"
+#include "UObject/UObjectIterator.h"
+#include "Audio/GameAudio.h"
 
 namespace
 {
@@ -180,6 +183,22 @@ bool FMusicRulesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Strips directory"), MusicRules::FormatDisplayName(TEXT("/storage/emulated/0/Music/my_song.mp3"), 24), FString(TEXT("my_song.mp3")));
 	TestEqual(TEXT("Truncates long filename"), MusicRules::FormatDisplayName(TEXT("a_very_long_retro_remix_track_name.mp3"), 16), FString(TEXT("a_very_long_r...")));
 	TestEqual(TEXT("Empty fallback"), MusicRules::FormatDisplayName(TEXT("   ")), FString(TEXT("Custom Music")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTickWhilePausedTest, "AndroidGame2.Audio.TickWhilePaused", MusicTestFlags)
+bool FTickWhilePausedTest::RunTest(const FString& Parameters)
+{
+	// The engine stops ticks that have an interval for good while the world is paused (the calm briefing music never played).
+	TestTrue(TEXT("The music goes on while paused"), GetDefault<AGameAudio>()->PrimaryActorTick.bTickEvenWhenPaused);
+	for (TObjectIterator<UClass> It; It; ++It)
+	{
+		if (It->IsChildOf(AActor::StaticClass()) && It->GetOutermost() == AGameAudio::StaticClass()->GetOutermost())
+		{
+			const FActorTickFunction& T = It->GetDefaultObject<AActor>()->PrimaryActorTick;
+			TestFalse(FString::Printf(TEXT("%s: interval + pause"), *It->GetName()), T.bTickEvenWhenPaused && T.TickInterval > 0.f);
+		}
+	}
 	return true;
 }
 

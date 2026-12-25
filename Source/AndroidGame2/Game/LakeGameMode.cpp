@@ -1531,7 +1531,8 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 	}
 
 	State.bInMenu = (MatchState == ELakeMatchState::Menu);
-	State.bInBriefing = (MatchState == ELakeMatchState::Briefing);
+	// From NEW GAME on (start shop, special item, briefing) the calm music, until the player can move.
+	State.bInBriefing = MatchState == ELakeMatchState::Briefing || bInStartShop || bChoosingSpecial;
 	State.bPlaying = (MatchState == ELakeMatchState::Playing);
 	State.Day = bCastle ? CastleDay : DayClock.Day;
 	State.bBossActive = bCastle

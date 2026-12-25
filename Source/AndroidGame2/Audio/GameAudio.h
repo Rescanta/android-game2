@@ -100,6 +100,8 @@ private:
 
 	bool bMusicAIsActive = true;
 	float MusicFadeAlpha = 1.f;
+	/** Seconds since the music was last looked after (20 times a second is enough). */
+	float MusicWait = 0.f;
 	EMusicTrack ActiveTrack = EMusicTrack::None;
 	FString ActiveCustomPath;
 	bool bCustomLoadFailed = false;

@@ -10,6 +10,27 @@ bool SpecialRules::FChoice::Allows(EWeapon Weapon, int32 Day) const
 	return !IsSpecialItem(Weapon) || AllOnGroundOn(Day) || (HasItemOn(Day) && Weapon == Item);
 }
 
+const TCHAR* SpecialRules::ShortName(EWeapon Item)
+{
+	switch (Item)
+	{
+	case EWeapon::EndlessBlaster: return TEXT("BLASTER");
+	case EWeapon::EndlessWallGun: return TEXT("WALLS");
+	case EWeapon::EndlessSniper: return TEXT("SNIPER");
+	case EWeapon::EndlessRifle: return TEXT("RIFLE");
+	case EWeapon::Confusion: return TEXT("CONFUSION");
+	case EWeapon::WireGun: return TEXT("WIRE");
+	case EWeapon::DeathKnife: return TEXT("KNIFE");
+	case EWeapon::SwapGun: return TEXT("SWAP");
+	case EWeapon::DarkLaser: return TEXT("LASER");
+	case EWeapon::Headhunter: return TEXT("HEADHUNTER");
+	case EWeapon::JumpBoots: return TEXT("BOOTS");
+	case EWeapon::Dash: return TEXT("DASH");
+	case EWeapon::Thighs: return TEXT("CHICKEN");
+	default: return TEXT("NONE");
+	}
+}
+
 const TCHAR* SpecialRules::Describe(EWeapon Item)
 {
 	switch (Item)
