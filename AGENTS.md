@@ -64,6 +64,12 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   shown where the ground's vertex colour G is set, `FLakeTerrain::SurfaceWeights`; user wants it dark: tint in `material_terrain`). Sky = `M_LakeSky` / `T_LakeSky`
   (`lake_sky.jpg`: its blue by height + its cloud set round the sky, `tools/art/sky_texture.py`); at sunset / night / sunrise the engine's sky with the clouds tinted
   (`DayRules::PhotoSky`). Other maps keep `M_Sky`. `tools/build-lake-photos.sh` redoes both (and the house walls). Shots `83*`.
+  BIG OLD CASTLE ACROSS THE LAKE (Lake map only; user's mossy stone block wall photo `SourceArt/Reference/lake_castle_wall.jpg` -> `T_LakeCastleStone` / `M_LakeCastleStone`,
+  `tools/art/lake_castle_wall.py` -> `tools/build-lake-castle.sh`; layout `World/LakeCastleRules.h`, geometry `World/LakeWorldLakeCastle.cpp`, tests `Tests/LakeCastleTests.cpp`):
+  stands across the lake (`FLakeTerrain::LakeCastleFrame`, flattened clearing `CastleFlatten`, widened shore behind it, clear front vista to the water, avoided by `ChooseWoodsEntry`
+  and `FHutHunt`); 3 full walkable enclosed interior storeys (4.5 m each, open arched front gatehouse with raised portcullis & back sally-port, arched lookout windows, pillars, oak beams,
+  wall torches) + walkable 4th-level crenellated roof battlements (`13.95 m`) + gatehouse overlook (`15.45 m`) + 2 accessible front corner watchtowers (`18.45 m`, 6 climbable stone stairs)
+  + upper keep donjon (`20.4 m`) + 2 taller rear spired corner towers (`~26.5 m`), with upright castle-local metre UVs and drawn ground shadows. Shots `84*`.
 - **Sun stages + drawn shadows**: the sun NEVER moves during a level; each level has one of 8 fixed stages in turn
   (`DayRules::Stage`, `StageForLevel` = (level-1) % 8): noon overhead, +3 h, +3 h, +3 h, sunset (8 deg), NIGHT
   (moonlight, darker exposure held by `ALakeWorld::PostProcess`, unlit grass/fog/pictures dimmed via MPC `Unlit`),
@@ -474,6 +480,7 @@ Thread branches are never pushed (a global hook refuses `t3code/*`); only `dev` 
 - `tools/build-hut.sh [--preview]` – Blender (headless) models the chicken-leg hut, then imports it into `/Game/Hut`
 - `tools/build-old-tree.sh` – the old tree + the photo bark on all trees (texture, far-away pictures), without the rest of the content
 - `tools/build-lake-photos.sh` – the Lake's photo footpaths, photo sky and the house's stone walls (textures + their materials), without the rest of the content
+- `tools/build-lake-castle.sh` – the Lake castle's mossy stone wall texture and material (`T_LakeCastleStone`, `M_LakeCastleStone`), without the rest of the content
 - `tools/shots.sh [-touchui] [-mobileperf]` – offscreen screenshot set (mobile renderer; `-mobileperf` = phone render settings) into `Saved/Screenshots/LinuxEditor/`
 - Source: `World/` (FLakeTerrain = pure map math; ALakeWorld builds terrain/forest/yard/house/boundary at load,
   nothing generated is saved in the map; the fog sheets and tree pictures are procedural meshes (8 sectors for

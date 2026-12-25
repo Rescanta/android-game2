@@ -270,6 +270,8 @@ private:
 	UInstancedStaticMeshComponent* GetHouseBatch(UStaticMesh* Mesh, UMaterialInterface* Material, bool bCollide = true);
 	/** The hut on chicken legs (AChickenHut, World/ChickenHutRules.h), spawned in game worlds only. */
 	void BuildChickenHut();
+	/** The big old 3+ storey mossy-stone castle across the lake (World/LakeWorldLakeCastle.cpp). */
+	void BuildLakeCastle();
 public:
 	class AChickenHut* GetChickenHut() const { return ChickenHut; }
 private:
@@ -425,6 +427,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleBannerRed;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleBannerBlue;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatMountain;
+	/** Lake map's big old castle walls (M_LakeCastleStone: the user's mossy stone block wall photo). */
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLakeCastleStone;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> CastleBoundary;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> Boundary;
 	// Survival 2 (Ruined Arena) meshes & materials (World/LakeWorldRuins.cpp).

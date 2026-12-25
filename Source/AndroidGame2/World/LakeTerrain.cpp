@@ -1,6 +1,7 @@
 #include "World/LakeTerrain.h"
 #include "World/ChickenHutRules.h"
 #include "World/ChickenHutWalk.h"
+#include "World/LakeCastleRules.h"
 #include "Game/MultiRules.h"
 #include "World/CastleLayout.h"
 #include "World/RuinsLayout.h"
@@ -37,7 +38,11 @@ float FLakeTerrain::ShoreWidth(float Theta) const
 {
 	const float Delta = WrapAngle(Theta - YardAngle);
 	const float YardBump = 90.f * FMath::Exp(-FMath::Square(Delta / 0.42f));
-	return FMath::Max(32.f, 42.f + 12.f * AngleNoise(Theta, 1.7f, 21.f) + YardBump);
+	const float CastleDelta = WrapAngle(Theta - (YardAngle + LakeCastleRules::AngleFromYard));
+	const float CastleBump = HasLakeCastle()
+		? LakeCastleRules::ShoreBumpMetres * FMath::Exp(-FMath::Square(CastleDelta / LakeCastleRules::ShoreBumpSigma))
+		: 0.f;
+	return FMath::Max(32.f, 42.f + 12.f * AngleNoise(Theta, 1.7f, 21.f) + YardBump + CastleBump);
 }
 
 float FLakeTerrain::ShoreDistance(float X, float Y, float* OutTheta) const
@@ -180,6 +185,89 @@ float FLakeTerrain::HutFlatten(float X, float Y, float& OutFlatHeight) const
 	return 1.f - FMath::SmoothStep(0.f, FlattenMargin, Out);
 }
 
+FLakeTerrain::FFrame FLakeTerrain::LakeCastleFrame() const
+{
+	FFrame F;
+	F.Origin = PointAt(YardAngle + LakeCastleRules::AngleFromYard, LakeCastleRules::CastleShoreMetres);
+	F.AxisY = -InlandNormal(F.Origin.X, F.Origin.Y);
+	F.AxisX = FVector2D(F.AxisY.Y, -F.AxisY.X);
+	return F;
+}
+
+bool FLakeTerrain::IsNearLakeCastle(float X, float Y, float Margin) const
+{
+	if (!HasLakeCastle())
+	{
+		return false;
+	}
+	const FFrame F = LakeCastleFrame();
+	if (FVector2D::DistSquared(F.Origin, FVector2D(X, Y)) > FMath::Square(42.f + Margin))
+	{
+		return false;
+	}
+	return LakeCastleRules::OutsideClear(F.ToLocal(FVector2D(X, Y))) <= Margin;
+}
+
+bool FLakeTerrain::IsInsideLakeCastle(float X, float Y, float Margin) const
+{
+	if (!HasLakeCastle())
+	{
+		return false;
+	}
+	const FFrame F = LakeCastleFrame();
+	if (FVector2D::DistSquared(F.Origin, FVector2D(X, Y)) > FMath::Square(32.f + Margin))
+	{
+		return false;
+	}
+	return LakeCastleRules::IsInFootprint(F.ToLocal(FVector2D(X, Y)), Margin);
+}
+
+bool FLakeTerrain::IsInLakeCastleVista(float X, float Y) const
+{
+	if (!HasLakeCastle())
+	{
+		return false;
+	}
+	const FFrame F = LakeCastleFrame();
+	if (FVector2D::DistSquared(F.Origin, FVector2D(X, Y)) > FMath::Square(55.f))
+	{
+		return false;
+	}
+	const FVector2D L = F.ToLocal(FVector2D(X, Y));
+	// Clear lawn vista in front of the mossy castle down to the shoreline so the castle stands grandly visible across the lake.
+	return FMath::Abs(L.X) <= LakeCastleRules::HalfW + LakeCastleRules::TowerRadius + 4.f && L.Y >= 0.f && L.Y <= LakeCastleRules::CastleShoreMetres + 2.f;
+}
+
+float FLakeTerrain::LakeCastleBaseZ() const
+{
+	const float Theta = YardAngle + LakeCastleRules::AngleFromYard;
+	const FVector2D Centre = PointAt(Theta, LakeCastleRules::CastleShoreMetres);
+	return RawHeight(Centre.X, Centre.Y, LakeCastleRules::CastleShoreMetres, Theta);
+}
+
+float FLakeTerrain::CastleFlatten(float X, float Y, float& OutFlatHeight) const
+{
+	using namespace LakeCastleRules;
+	OutFlatHeight = 0.f;
+	if (!HasLakeCastle())
+	{
+		return 0.f;
+	}
+	const float Theta = YardAngle + AngleFromYard;
+	const FVector2D Centre = PointAt(Theta, CastleShoreMetres);
+	if (FVector2D::DistSquared(Centre, FVector2D(X, Y)) > FMath::Square(42.f))
+	{
+		return 0.f;
+	}
+	const float Out = OutsideClear(LakeCastleFrame().ToLocal(FVector2D(X, Y)));
+	if (Out >= FlattenMargin)
+	{
+		return 0.f;
+	}
+	OutFlatHeight = RawHeight(Centre.X, Centre.Y, CastleShoreMetres, Theta);
+	return 1.f - FMath::SmoothStep(0.f, FlattenMargin, Out);
+}
+
 FLakeTerrain::FFrame FLakeTerrain::YardFrame() const
 {
 	FFrame F;
@@ -279,7 +367,9 @@ float FLakeTerrain::Height(float X, float Y) const
 	const float W = YardFlatten(X, Y, Flat);
 	H = FMath::Lerp(H, Flat, W);
 	const float HW = HutFlatten(X, Y, Flat);
-	return HW > 0.f ? FMath::Lerp(H, Flat, HW) : H;
+	H = HW > 0.f ? FMath::Lerp(H, Flat, HW) : H;
+	const float CW = CastleFlatten(X, Y, Flat);
+	return CW > 0.f ? FMath::Lerp(H, Flat, CW) : H;
 }
 
 FLinearColor FLakeTerrain::SurfaceWeights(float X, float Y) const
@@ -326,6 +416,21 @@ FLinearColor FLakeTerrain::SurfaceWeights(float X, float Y) const
 		const float M = 1.f - FMath::SmoothStep(0.8f, 1.7f, float(FMath::Abs(L.X - House.X)));
 		B = FMath::Max(B, M * 0.8f);
 		G = FMath::Max(G, 1.f - FMath::SmoothStep(1.4f, 2.6f, float(FMath::Abs(L.X - House.X))));
+	}
+	// Worn stone/gravel approach path from the footpath up to the Lake castle's grand front gate.
+	if (HasLakeCastle())
+	{
+		const FFrame CF = LakeCastleFrame();
+		if (FVector2D::DistSquared(CF.Origin, FVector2D(X, Y)) < FMath::Square(32.f))
+		{
+			const FVector2D CL = CF.ToLocal(FVector2D(X, Y));
+			if (CL.Y > LakeCastleRules::GateFrontY - 0.5f && CL.Y < LakeCastleRules::CastleShoreMetres - PathOffset(YardAngle + LakeCastleRules::AngleFromYard) + 2.f)
+			{
+				const float CM = 1.f - FMath::SmoothStep(1.8f, 3.0f, float(FMath::Abs(CL.X)));
+				B = FMath::Max(B, CM * 0.8f);
+				G = FMath::Max(G, 1.f - FMath::SmoothStep(2.2f, 3.4f, float(FMath::Abs(CL.X))));
+			}
+		}
 	}
 	return FLinearColor(FMath::Clamp(R, 0.f, 1.f), FMath::Clamp(G, 0.f, 1.f), FMath::Clamp(B, 0.f, 1.f), 1.f);
 }
