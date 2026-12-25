@@ -163,7 +163,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   scales every wave of every mode (`LevelPlans::Scaled` same mix and number of waves, castle `WaveCount`, survival group sizes; multiplayer = the host's), also in the
   briefings / INFO. Not scaled: bosses, the castle's gate giants / fire breathers, hut archers, night spiders, snakes, mosquitoes. DIFFICULTY in SETTINGS is separate (health + damage; slider + DEFAULT button).
 - **Menu**: NEW GAME -> the START SHOP (then, on the Lake, the special item choice; world paused, 5000 € (`Shop::StartingEuros`), only the KNIFE; its back button
-  says START) -> the level BRIEFING -> the map. Death -> menu.
+  says START) -> the level BRIEFING -> on the Lake HOW TO PLAY (`EMenuScreen::HowToPlay`, `AFPSHUD::DrawHowToPlay`: left thumb = walk, right thumb = look, bullet on FIRE = shoot, AUTO FIRE switch; every new game, not after a load; shot `19x`) -> the map. Death -> menu.
 - **Levels = waves** (shown on screen as "MISSION N" everywhere on the Lake: HUD, briefing, end screen, saves (`FLakeSaveEntry::DayLabel`); Castle Defence keeps "DAY N", its briefing "DAY N OF THE SIEGE"; the code and this file say level and day for both: `Game/LevelPlan.h` plain C++ + tests, `FLevelPlan`,
   `FWaveRun`, `ALakeGameMode`): before each level a BRIEFING lists what must be killed ("40 enemies with spears",
   "12 flying enemies, 5 giants..."; `FLevelPlan::ObjectiveLines`), world paused, CONTINUE starts it. A level is a list of
@@ -300,8 +300,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   flyer); an ASSIST (the player hurt it, the kill was someone else's) pays that - 50 €; never touched = 0 (euros everywhere;
   a yellow "+N €" rises over each paid kill, `Rewards::FKillPopup`). Menu lists the last 3 features; the newest in red, twice as big; left of the buttons the APK size on the phone (`FBuildInfo::InstallSizeBytes`, red, twice the newest feature; hidden on desktop), right of them the codes list (white, red outline; each code with its explanation under it, both 0.9 scale).
 - **Weapons** (`Player/Weapons.h`, plain C++ + tests): carry 4. A new game starts with only the KNIFE
-  (`FArsenal::Starting`); a SHOTGUN and a SNIPER rifle (scope) lie near the spawn (level 1) with 40 and 35
-  bullets (`PickupRules::Day1*Bullets`); picked up later (left on the ground) they come with ONE magazine (`PickupRules::GivesOneMagazine`; both max 120 rounds), more magazines in the shop (pistol 50 €,
+  (`FArsenal::Starting`); a SHOTGUN and a SNIPER rifle (scope) lie near the spawn (level 1) with a random 32-38
+  bullets each, always 70 together (`PickupRules::Day1*`); picked up later (left on the ground) they come with ONE magazine (`PickupRules::GivesOneMagazine`; both max 120 rounds), more magazines in the shop (pistol 50 €,
   shotgun / sniper / machine gun 200 €, rifle 100 €, `Shop::MagazinePrice`). Shop prices: PISTOL 4000 €, LASER 40000 €, every other weapon 12000 €
   (`Shop::WeaponPrice`): MACHINE GUN (`EWeapon::MachineGun`, 60-round belt, automatic while FIRE is held), SHOCK
   electricity gun = wide cone zapping every creature in it, a continuous stream while FIRE is held (10 zaps/s, 7 each,
@@ -365,9 +365,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Low health regeneration** (`Player/HealthRegen.h`): on the Lake and in Castle Defence, below the intense music's limit
   (30%, `MusicRules::IsLowHealth`; also on late / boss days with their own track and between waves) +1 health a second up to that limit.
 - **Shop room** (user's wish; `World/ShopRoom`, `World/ShopRoomRules.h`, `Tests/ShopRoomTests.cpp`, `AFPSHUD::DrawShop`): while the shop screen is open the camera (`AFPSCameraManager`) stands in a real 3D shop 2 km above the map:
-  2 shelves, every weapon for sale turning on its stand like the ones on the ground; too expensive now = the weapon black / white / grey and its price outlined RED, else in colour and GREEN (`PriceButton`: all prices, upgrades too; tapping a red one
+  2 shelves, every weapon for sale turning UPRIGHT on its stand (user's wish; those on the ground lie on their side); too expensive now = the weapon black / white / grey and its price outlined RED, else in colour and GREEN (`PriceButton`: all prices, upgrades too; tapping a red one
   says why it isn't sold). HUD cells and 3D stands share one layout. Lit by its own directional light in lighting channel 1 (point lights did nothing there in the mobile renderer); the map's fog + sky light are off meanwhile.
-  Shots `19e`, `19f`, `44_survival_shop` (`-shopeuros=N` = the money).
+  Built already while the main menu shows (`Prepare`) and covered by a plain dark background until the renderer has it (`IsDrawable`): on the phone NEW GAME showed the map behind the shop. Price numbers: fine outline (user's choice).
+  Shots `19e`, `19f`, `19w_new_game_shop`, `44_survival_shop` (`-shopeuros=N` = the money).
 - **Shop** (`Game/Shop.h`): UPGRADE (per weapon kind: damage, reload speed, firing speed, total bullets; each level +10%
   of the current value, costs 400, 440, 484... (`Shop::FirstUpgradeCost`); reload / firing speed max level 5, damage / bullets unlimited), SELL
   (half the value + half the upgrade spend; never the last weapon; the slot empties), BUY (the weapons above,

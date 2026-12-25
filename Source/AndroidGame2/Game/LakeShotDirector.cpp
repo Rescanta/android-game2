@@ -586,13 +586,13 @@ void ALakeShotDirector::Setup()
 	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
 		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_day_locked"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save"),
-		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked") };
+		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play") };
 	for (int32 Screen = 1; Screen <= UE_ARRAY_COUNT(MenuNames); ++Screen)
 	{
 		FShot M{ MenuNames[Screen - 1], Spawn };
 		M.HudMode = 2;
 		M.MenuScreen = Screen;
-		M.Delay = 0.6f;
+		M.Delay = Screen == 24 ? 0.02f : 0.6f; // (24: right after the tap: the room must be there at once)
 		Shots.Add(M);
 	}
 
@@ -1286,6 +1286,10 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 						auto HasIt = [&]() { const AFPSCharacter* C = Cast<AFPSCharacter>(PC->GetPawn()); return C && C->GetArsenal().Has(EWeapon::WireGun); };
 						const bool bGotIt = GM->GetMatchState() == ELakeMatchState::Briefing && HasIt();
 						GM->ContinueFromBriefing();
+						const bool bHowTo = GM->GetMatchState() == ELakeMatchState::Briefing && HUD->GetScreen() == EMenuScreen::HowToPlay;
+						GM->ContinueFromBriefing();
+						const bool bStarted = GM->GetMatchState() == ELakeMatchState::Playing && HUD->GetScreen() == EMenuScreen::None;
+						UE_LOG(LogTemp, Display, TEXT("How to play check: after the briefing %d, then the mission starts %d"), bHowTo, bStarted);
 						GM->GoToDay(6);
 						const bool bSix = HasIt();
 						GM->SaveGame(TEXT("Special"));
@@ -1307,6 +1311,10 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					HUD->SpecialPicked = M == 21 ? EWeapon::WireGun : NoWeapon;
 					HUD->bSpecialNone = M == 22;
 					HUD->SetScreen(EMenuScreen::SpecialChoice);
+				}
+				else if (M == 25)
+				{
+					HUD->SetScreen(EMenuScreen::HowToPlay);
 				}
 				else if (M == 23)
 				{
@@ -1388,6 +1396,11 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 							Saves.Num() > 0 ? Saves[0].Day : 0, GM->LoadGame(0) && GM->GetDayClock().Day == DayLock::FreeDays);
 					}
 					HUD->SetScreen(EMenuScreen::DayLocked);
+				}
+				else if (M == 24)
+				{
+					GM->ShowMenuCameraForShots(); // the real way: main menu, NEW GAME
+					GM->StartNewGame(true);
 				}
 				else if (M == 13)
 				{

@@ -171,6 +171,7 @@ public:
 	bool IsWaveCleared() const { return (bSurvival || bSurvival2) && AllKilledTime >= 0.f; }
 	/** True while the start-of-game shop is open (its button says START). */
 	bool IsInStartShop() const { return bInStartShop; }
+	void ShowMenuCameraForShots() { ShowMenuCamera(GetWorld()->GetFirstPlayerController()); }
 	/** START in the start shop: on to the choice of a special item (Lake), then the level 1 briefing. */
 	void LeaveStartShop();
 	/** After the start shop a Lake game asks for this choice (EMenuScreen::SpecialChoice, world paused): one special item for half of the
@@ -178,7 +179,7 @@ public:
 	bool IsChoosingSpecial() const { return bChoosingSpecial; }
 	void ChooseSpecial(SpecialRules::EPlan Plan, EWeapon Item);
 	const SpecialRules::FChoice& GetSpecialChoice() const { return Special; }
-	/** CONTINUE on the briefing: the level starts. */
+	/** CONTINUE on the briefing: the level starts (in a new Lake game HOW TO PLAY comes in between, its START calls this again). */
 	void ContinueFromBriefing();
 	void OnPlayerDied();
 	void OnEnemyKilled(AEnemyBase* Enemy);
@@ -449,6 +450,8 @@ private:
 	bool bInStartShop = false;
 	SpecialRules::FChoice Special;
 	bool bChoosingSpecial = false;
+	/** A new Lake game: its first briefing goes on to EMenuScreen::HowToPlay before the mission starts. */
+	bool bHowToPlayDue = false;
 	float DeathTime = 0.f;
 	float MenuPan = 0.f;
 	int32 PerfFrames = 0;

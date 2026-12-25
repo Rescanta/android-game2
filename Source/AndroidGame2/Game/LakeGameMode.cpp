@@ -553,6 +553,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 		return;
 	}
 	MatchState = ELakeMatchState::Playing;
+	bHowToPlayDue = bStartShop && IsLakeCampaign();
 	Kills = 0;
 	RunStats = FRunStats();
 	bGunnerFallen = false;
@@ -739,6 +740,22 @@ void ALakeGameMode::ContinueFromBriefing()
 	if (MatchState != ELakeMatchState::Briefing)
 	{
 		return;
+	}
+	AFPSHUD* HUD = nullptr;
+	if (const APlayerController* PC = GetWorld()->GetFirstPlayerController())
+	{
+		HUD = PC->GetHUD<AFPSHUD>();
+	}
+	if (bHowToPlayDue && HUD && DayClock.Day == 1)
+	{
+		bHowToPlayDue = false;
+		HUD->SetScreen(EMenuScreen::HowToPlay); // still paused; START comes back here
+		return;
+	}
+	bHowToPlayDue = false;
+	if (HUD)
+	{
+		HUD->SetScreen(EMenuScreen::None);
 	}
 	MatchState = ELakeMatchState::Playing;
 	UGameplayStatics::SetGamePaused(this, false);
@@ -1895,8 +1912,10 @@ void ALakeGameMode::SpawnPickups()
 {
 	// On the grass a few steps ahead of where the player starts: sniper rifle to the right, shotgun to the left (the only
 	// free weapons; everything else is bought in the shop).
-	PlacePickup(EWeapon::Sniper, 380.f, 150.f, PickupRules::Day1SniperBullets);
-	PlacePickup(EWeapon::Shotgun, 380.f, -150.f, PickupRules::Day1ShotgunBullets);
+	FRandomStream Random(FMath::Rand());
+	const int32 ShotgunBullets = PickupRules::RollDay1ShotgunBullets(Random);
+	PlacePickup(EWeapon::Sniper, 380.f, 150.f, PickupRules::Day1SniperBullets(ShotgunBullets));
+	PlacePickup(EWeapon::Shotgun, 380.f, -150.f, ShotgunBullets);
 }
 
 void ALakeGameMode::PlacePickup(EWeapon Weapon, float AheadCm, float RightCm, int32 Bullets)
