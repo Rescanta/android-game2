@@ -1598,7 +1598,7 @@ void AFPSHUD::DrawShop()
 			Text(bHas ? (bCapped ? FString::Printf(TEXT("Lv %d / %d"), Level, Shop::MaxCappedLevel) : FString::Printf(TEXT("Lv %d"), Level)) : FString(),
 				FVector2D(W * 0.5f + 210.f * S, Y + RowH * 0.5f), 1.1f, Col);
 			const bool bMax = Shop::IsMaxed(Up, Level);
-			const int32 Cost = Shop::UpgradeCost(Level);
+			const int32 Cost = Shop::UpgradeCost(Sel, Level);
 			const FVector2D P(X1 - 470.f * S, Y);
 			const FString Label = !bHas ? FString(TEXT("-")) : bMax ? FString(TEXT("MAX")) : FString::Printf(TEXT("UPGRADE  %d \u20AC"), Cost);
 			AddButton(FBox2D(P, P + FVector2D(440.f * S, RowH)), Label, EMenuButton::ShopUpgrade, u, false, bHas && !bMax && GM->GetEuros() >= Cost, 1.2f);

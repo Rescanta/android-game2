@@ -11,7 +11,12 @@ namespace Shop
 	/** Reload speed and fire rate stop at this level; damage and max ammo go on for ever. */
 	constexpr int32 MaxCappedLevel = 5;
 
+	/** Every upgrade of the confusion gun (one more bullet a day) costs this, whatever its level. */
+	constexpr int32 ConfusionUpgradeCost = 8000;
+
 	ANDROIDGAME2_API int32 UpgradeCost(int32 CurrentLevel);
+	/** The price for this weapon (the confusion gun has its own). */
+	ANDROIDGAME2_API int32 UpgradeCost(EWeapon Weapon, int32 CurrentLevel);
 	/** False when the upgrade does not apply to the weapon (the knife has no ammo...). The wall gun has only one:
 	 *  WALL LENGTH, kept in the Damage slot (WallRules::WidthWith). */
 	ANDROIDGAME2_API bool HasUpgrade(EWeapon Weapon, EUpgrade Upgrade);

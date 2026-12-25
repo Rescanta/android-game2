@@ -18,7 +18,7 @@ const TCHAR* SpecialRules::Describe(EWeapon Item)
 	case EWeapon::EndlessWallGun: return TEXT("Endless walls, never reloads.");
 	case EWeapon::EndlessSniper: return TEXT("Endless bullets, but it has to be reloaded.");
 	case EWeapon::EndlessRifle: return TEXT("Endless bullets, but it has to be reloaded. Faster than the sniper, 40% less damage.");
-	case EWeapon::Confusion: return TEXT("The enemy you hit fights the other enemies for you. 1 shot per mission.");
+	case EWeapon::Confusion: return TEXT("The enemy you hit fights the other enemies for you. 1 shot per mission, +1 with each upgrade.");
 	case EWeapon::WireGun: return TEXT("Catches anything within 30 m and pulls you there. FIRE again lets go.");
 	case EWeapon::DeathKnife: return TEXT("Kills any enemy with one stab.");
 	case EWeapon::SwapGun: return TEXT("You and the enemy you hit change places. 10 bullets per mission.");
