@@ -459,7 +459,7 @@ void AFPSHUD::DrawGame()
 			}
 			else
 			{
-				Text(FString::Printf(TEXT("Day %d   -   creatures defeated: %d"), GM->GetDayClock().Day, GM->GetKills()),
+				Text(FString::Printf(TEXT("Mission %d   -   creatures defeated: %d"), GM->GetDayClock().Day, GM->GetKills()),
 					FVector2D(W * 0.5f, H * 0.25f), 1.3f, White);
 			}
 		}
@@ -741,7 +741,7 @@ void AFPSHUD::DrawGame()
 	if (Held == EWeapon::Thighs && !C->IsDead())
 	{
 		const bool bFullHealth = C->GetHealth() >= C->GetMaxHealth();
-		const FString Hint = R.Ammo <= 0 ? FString(TEXT("All eaten: 5 more tomorrow")) : bFullHealth ? FString(TEXT("Health is full"))
+		const FString Hint = R.Ammo <= 0 ? FString(TEXT("All eaten: 5 more next mission")) : bFullHealth ? FString(TEXT("Health is full"))
 			: C->IsEating() ? FString(TEXT("Eating...")) : FString(TEXT("Hold FIRE to eat"));
 		Text(Hint, FVector2D(W * 0.5f, H * 0.6f), 1.1f, White);
 		if (C->GetThighEaten() > 0.f)
@@ -899,7 +899,7 @@ void AFPSHUD::DrawMenu()
 	case EMenuScreen::Shop: DrawShop(); return;
 	case EMenuScreen::Load: DrawLoad(); return;
 	case EMenuScreen::Save:
-		DrawTextEntry(FString::Printf(TEXT("SAVE GAME  -  %s %d"), GM && GM->IsSurvival() ? TEXT("WAVE") : TEXT("DAY"), GM ? (bDayEnd ? GM->GetDayClock().Day + 1 : GM->GetDayClock().Day) : 1),
+		DrawTextEntry(FString::Printf(TEXT("SAVE GAME  -  %s %d"), GM && GM->IsSurvival() ? TEXT("WAVE") : GM && GM->IsCastle() ? TEXT("DAY") : TEXT("MISSION"), GM ? (bDayEnd ? GM->GetDayClock().Day + 1 : GM->GetDayClock().Day) : 1),
 			TEXT("Type a name for this save"));
 		return;
 	case EMenuScreen::Codes:
@@ -1067,7 +1067,7 @@ void AFPSHUD::DrawMenu()
 	{
 		// Lake Day 12 cleared: campaign victory + New Game+ save & replay from Day 1 with all gear & money.
 		Text(TEXT("VICTORY!"), FVector2D(W * 0.5f, H * 0.07f), 3.4f, FLinearColor(1.f, 0.85f, 0.2f));
-		Text(TEXT("The Lake is safe: all 12 days conquered!"), FVector2D(W * 0.5f, H * 0.145f), 1.1f, White);
+		Text(TEXT("The Lake is safe: all 12 missions done!"), FVector2D(W * 0.5f, H * 0.145f), 1.1f, White);
 		const FRunStats& Run = GM->GetRunStats();
 		const FLinearColor Dark(0.f, 0.f, 0.f, 0.9f), Gold(1.f, 0.85f, 0.2f);
 		// The time, the biggest line; then every day's own.
@@ -1075,7 +1075,7 @@ void AFPSHUD::DrawMenu()
 		OutlinedText(TEXT("TIME PLAYED: ") + (Counted > 0.0 ? FRunStats::FormatExact(Counted) : FString(TEXT("-"))), FVector2D(W * 0.5f, H * 0.225f), 3.6f, Gold, Dark);
 		if (!Run.IsKnown())
 		{
-			Text(TEXT("(without the days played before the game counted time)"), FVector2D(W * 0.5f, H * 0.285f), 0.85f, White);
+			Text(TEXT("(without the missions played before the game counted time)"), FVector2D(W * 0.5f, H * 0.285f), 0.85f, White);
 		}
 		const int32 PerRow = LevelPlans::MaxLakeDays / 2;
 		const float CellW = FMath::Min(300.f * UIScale, W * 0.94f / PerRow);
@@ -1083,12 +1083,12 @@ void AFPSHUD::DrawMenu()
 		{
 			const FVector2D At(W * 0.5f + ((Day - 1) % PerRow - (PerRow - 1) * 0.5f) * CellW, H * ((Day - 1) / PerRow == 0 ? 0.335f : 0.425f));
 			const double Seconds = Run.SecondsOfDay(Day);
-			Text(FString::Printf(TEXT("DAY %d"), Day), At, 0.9f, White);
+			Text(FString::Printf(TEXT("MISSION %d"), Day), At, 0.9f, White);
 			OutlinedText(Seconds > 0.0 ? FRunStats::FormatExact(Seconds) : FString(TEXT("-")), At + FVector2D(0.f, H * 0.036f), 1.3f, Gold, Dark);
 		}
 		OutlinedText(FString::Printf(TEXT("KILLS: %d   |   BY HEADSHOT: %s   |   %d \u20AC"), GM->GetKills(),
 			Run.IsKnown() ? *FString::FromInt(Run.Headshots) : TEXT("not counted"), GM->GetEuros()), FVector2D(W * 0.5f, H * 0.53f), 1.7f, White, Dark);
-		Column(H * 0.59f, 92.f, { { EMenuButton::ReplayDay1, TEXT("PLAY DAY 1 (KEEP GEAR)") }, { EMenuButton::Save, TEXT("SAVE") }, { EMenuButton::Exit, TEXT("MAIN MENU") } });
+		Column(H * 0.59f, 92.f, { { EMenuButton::ReplayDay1, TEXT("MISSION 1 (KEEP GEAR)") }, { EMenuButton::Save, TEXT("SAVE") }, { EMenuButton::Exit, TEXT("MAIN MENU") } });
 		DrawNotice(H * 0.93f);
 		return;
 	}
@@ -1131,14 +1131,14 @@ void AFPSHUD::DrawMenu()
 	if (bDayEnd)
 	{
 		const AFPSCharacter* C = Cast<AFPSCharacter>(GetOwningPawn());
-		Text((GM->IsSurvival() ? FString::Printf(TEXT("WAVE %d CLEARED"), GM->GetDayClock().Day) : FString::Printf(TEXT("DAY %d BEATEN"), GM->GetDayClock().Day)), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
+		Text((GM->IsSurvival() ? FString::Printf(TEXT("WAVE %d CLEARED"), GM->GetDayClock().Day) : FString::Printf(TEXT("MISSION %d COMPLETE"), GM->GetDayClock().Day)), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
 		if (GM->IsSurvival() && GM->IsNewHighscore())
 		{
 			OutlinedText(TEXT("NEW RECORD!"), FVector2D(W * 0.82f, H * 0.08f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
 		}
 		Text(FString::Printf(TEXT("%d \u20AC   -   %d health (+%d%% healed)   -   %d creatures defeated"), GM->GetEuros(),
 			C ? FMath::CeilToInt(C->GetHealth()) : 0, GM->IsSurvival() ? FMath::RoundToInt(SurvivalRules::HealAfterWave * 100.f) : 40, GM->GetKills()), FVector2D(W * 0.5f, H * 0.16f), 1.05f, White);
-		Column(H * 0.24f, 96.f, { { EMenuButton::NextDay, GM->IsSurvival() ? TEXT("NEXT WAVE") : TEXT("NEXT DAY") }, { EMenuButton::Shop, TEXT("SHOP") }, { EMenuButton::Save, TEXT("SAVE") },
+		Column(H * 0.24f, 96.f, { { EMenuButton::NextDay, GM->IsSurvival() ? TEXT("NEXT WAVE") : TEXT("NEXT MISSION") }, { EMenuButton::Shop, TEXT("SHOP") }, { EMenuButton::Save, TEXT("SAVE") },
 			{ EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Codes, TEXT("CODES") }, { EMenuButton::Exit, TEXT("EXIT") } });
 		DrawNotice(H * 0.93f);
 		return;
@@ -1271,7 +1271,7 @@ void AFPSHUD::DrawMenu()
 		{ TEXT("skipTime8"), TEXT("the sun jumps 8 min ahead") },
 		{ TEXT("addHealth10<N>"), TEXT("+N health for 10 min") },
 		{ TEXT("moneyadd10000"), TEXT("+10000 \u20AC") },
-		{ TEXT("skipDay<N>"), TEXT("jump N days ahead") },
+		{ TEXT("skipDay<N>"), TEXT("N missions / days ahead") },
 	};
 	const float CodesX = W - (W * 0.5f - 310.f * UIScale) * 0.5f;
 	const FLinearColor CodeOutline(0.85f, 0.05f, 0.03f, 0.9f);
@@ -1300,10 +1300,10 @@ void AFPSHUD::DrawDayLocked()
 	const bool bWaiting = Lock.IsWaiting(); // begun by beating the last free day; before that only the menu's EXTRAS lead here
 	const int32 Day = Lock.NextLockedDay();
 	const FString Days = FString::Printf(TEXT("%d - %d"), Day, LevelPlans::MaxLakeDays);
-	Text(FString::Printf(TEXT("DAYS %s AND EXTRAS ARE LOCKED"), *Days), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(1.f, 0.85f, 0.35f));
-	Text(bWaiting ? FString::Printf(TEXT("Well done, you beat day %d! Your game is saved: come back with LOAD."), Day - 1)
+	Text(FString::Printf(TEXT("MISSIONS %s AND EXTRAS ARE LOCKED"), *Days), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(1.f, 0.85f, 0.35f));
+	Text(bWaiting ? FString::Printf(TEXT("Well done, you completed mission %d! Your game is saved: come back with LOAD."), Day - 1)
 		: FString(TEXT("This is paid content.")), FVector2D(W * 0.5f, H * 0.19f), 1.2f, White);
-	Text(bWaiting ? FString(TEXT("They all open for free in")) : FString::Printf(TEXT("Beat day %d at the Lake, then they all open for free in"), Day - 1), FVector2D(W * 0.5f, H * 0.28f), 1.3f, White);
+	Text(bWaiting ? FString(TEXT("They all open for free in")) : FString::Printf(TEXT("Complete mission %d at the Lake, then they all open for free in"), Day - 1), FVector2D(W * 0.5f, H * 0.28f), 1.3f, White);
 	OutlinedText(DayLock::FormatLeft(Lock.TimeLeft(FDateTime::UtcNow())), FVector2D(W * 0.5f, H * 0.37f), 3.f, FLinearColor(1.f, 1.f, 1.f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	Text(bWaiting ? TEXT("or play on right now:") : TEXT("or without waiting:"), FVector2D(W * 0.5f, H * 0.46f), 1.3f, White);
 	const FVector2D Size(900.f * S, 130.f * S);
@@ -1311,10 +1311,10 @@ void AFPSHUD::DrawDayLocked()
 	const FBox2D Buy(Pos, Pos + Size);
 	AddButton(Buy, FString::Printf(TEXT("UNLOCK EVERYTHING  -  %s"), *GM->GetFullGamePrice()), EMenuButton::BuyFullGame, 0, true);
 	NewGameRect = Buy;
-	Text(FString::Printf(TEXT("You get %d more Lake days (%s) and EXTRAS: Castle Defence, Survival and Multiplayer."), LevelPlans::MaxLakeDays - Day + 1, *Days),
+	Text(FString::Printf(TEXT("You get %d more Lake missions (%s) and EXTRAS: Castle Defence, Survival and Multiplayer."), LevelPlans::MaxLakeDays - Day + 1, *Days),
 		FVector2D(W * 0.5f, H * 0.68f), 1.2f, FLinearColor(1.f, 0.85f, 0.35f));
 	Text(TEXT("Pay once, yours for good, no waiting."), FVector2D(W * 0.5f, H * 0.73f), 1.05f, White);
-	// SAVE under an own name next to BACK (the game was saved as "Day N" already); from the main menu only BACK.
+	// SAVE under an own name next to BACK (the game was saved as "Mission N" already); from the main menu only BACK.
 	const FVector2D RowPos(Pos.X, H * 0.78f);
 	const float Gap = 14.f * S, RowH = 96.f * S;
 	const float HalfW = (Size.X - Gap) * 0.5f;
@@ -1413,12 +1413,12 @@ void AFPSHUD::DrawSpecialChoice()
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const float S = UIScale;
 	const FLinearColor Gold(1.f, 0.85f, 0.35f), Soft(0.88f, 0.88f, 0.88f, 0.95f);
-	const FString AllAtEnd = FString::Printf(TEXT("%d days without any, then all %d lie on the ground near you on day %d."),
+	const FString AllAtEnd = FString::Printf(TEXT("%d missions without any, then all %d lie on the ground near you in mission %d."),
 		SpecialRules::LastDay - 1, SpecialRules::NumItems, SpecialRules::LastDay);
 	if (SpecialPicked == NoWeapon && !bSpecialNone)
 	{
 		Text(TEXT("CHOOSE ONE SPECIAL ITEM, OR NONE"), FVector2D(W * 0.5f, H * 0.055f), 2.f, Gold);
-		Text(FString::Printf(TEXT("One: you have it for %d of the %d days.   None: all of them on day %d."), SpecialRules::HalfDays, SpecialRules::LastDay, SpecialRules::LastDay),
+		Text(FString::Printf(TEXT("One: you have it for %d of the %d missions.   None: all of them in mission %d."), SpecialRules::HalfDays, SpecialRules::LastDay, SpecialRules::LastDay),
 			FVector2D(W * 0.5f, H * 0.115f), 0.95f, Soft);
 		// 4 columns of cards, each one a button; NONE is the last and fills the rest of its row.
 		constexpr int32 Columns = 4, Rows = SpecialRules::NumItems / Columns + 1;
@@ -1458,8 +1458,8 @@ void AFPSHUD::DrawSpecialChoice()
 		Text(TEXT("When do you want it?"), FVector2D(W * 0.5f, H * 0.42f), 1.5f, FLinearColor::White);
 		const FVector2D A(W * 0.5f - Size.X - 20.f * S, Y), B(W * 0.5f + 20.f * S, Y);
 		NewGameRect = FBox2D(A, A + Size);
-		AddButton(NewGameRect, FString::Printf(TEXT("DAYS 1 - %d"), SpecialRules::HalfDays), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::FirstHalf), true, true, 2.f);
-		AddButton(FBox2D(B, B + Size), FString::Printf(TEXT("DAYS %d - %d"), SpecialRules::HalfDays + 1, SpecialRules::LastDay), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::LastHalf), true, true, 2.f);
+		AddButton(NewGameRect, FString::Printf(TEXT("MISSIONS 1 - %d"), SpecialRules::HalfDays), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::FirstHalf), true, true, 2.f);
+		AddButton(FBox2D(B, B + Size), FString::Printf(TEXT("MISSIONS %d - %d"), SpecialRules::HalfDays + 1, SpecialRules::LastDay), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::LastHalf), true, true, 2.f);
 		Text(TEXT("gone after that"), FVector2D(A.X + Size.X * 0.5f, Y + Size.Y + 30.f * S), 0.95f, Soft);
 		Text(TEXT("not before that"), FVector2D(B.X + Size.X * 0.5f, Y + Size.Y + 30.f * S), 0.95f, Soft);
 	}
@@ -1718,7 +1718,7 @@ void AFPSHUD::DrawShop()
 			else if (!GM->IsTest() && !GM->IsSurvival2())
 			{
 				Text(TEXT("SOLDIER ALLY"), FVector2D(CX + 20.f * S, Y + BuyH * 0.32f), 1.2f, FLinearColor(0.4f, 0.7f, 1.f, 1.f), false);
-				Text(TEXT("Fights with you for one day; he may turn on you"), FVector2D(CX + 20.f * S, Y + BuyH * 0.78f), 0.75f, Grey, false);
+				Text(TEXT("Fights with you for one mission; he may turn on you"), FVector2D(CX + 20.f * S, Y + BuyH * 0.78f), 0.75f, Grey, false);
 				const FVector2D P(CX + HalfW - BuyW - 20.f * S, Y);
 				const bool bHired = GM->IsAllyHired();
 				AddButton(FBox2D(P, P + FVector2D(BuyW, BuyH)), bHired ? FString(TEXT("HIRED")) : FString::Printf(TEXT("HIRE %d \u20AC"), AllyRules::HirePrice),
@@ -1941,8 +1941,8 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 		}
 		return;
 	}
-	// "Level 1" in big black letters at the top, how many of its enemies are killed under it (no timer).
-	OutlinedText(FString::Printf(TEXT("%s %d"), GM->IsSurvival() ? TEXT("Wave") : TEXT("Day"), Day.Day), FVector2D(W * 0.5f, 50.f * UIScale), 2.4f, FLinearColor(0.f, 0.f, 0.f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.55f));
+	// "Mission 1" in big black letters at the top, how many of its enemies are killed under it (no timer).
+	OutlinedText(FString::Printf(TEXT("%s %d"), GM->IsSurvival() ? TEXT("Wave") : TEXT("Mission"), Day.Day), FVector2D(W * 0.5f, 50.f * UIScale), 2.4f, FLinearColor(0.f, 0.f, 0.f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.55f));
 	if (GM->IsSurvival())
 	{
 		// No clock: the kills so far (the survival highscore) instead.
@@ -2030,7 +2030,7 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 	{
 		// Castle Defence: every wave of the day with its flyers' health (and the giant / grab warnings in red).
 		const int32 Day = GM->GetCastleDay();
-		Text(FString::Printf(TEXT("DAY %d OF %d"), Day, CastleSurvivalRules::Days), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
+		Text(FString::Printf(TEXT("DAY %d OF THE SIEGE"), Day), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
 		Text(TEXT("Flying enemies coming over the mountains today:"), FVector2D(W * 0.5f, H * 0.16f), 1.15f, White);
 		const TArray<CastleSurvivalRules::FBriefingLine> Lines = CastleSurvivalRules::DayBriefing(Day, GM->GetCastleSwiftWaveInDay(), FGameSettings::Get().EnemyCountScale());
 		float Y = H * 0.23f;
@@ -2055,8 +2055,8 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 		return;
 	}
 	const FLevelPlan& Plan = GM->GetWaves().Plan;
-	Text(FString::Printf(TEXT("DAY %d"), Plan.Level), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(1.f, 0.85f, 0.35f));
-	Text(Plan.Level >= LevelPlans::MaxLakeDays ? TEXT("The last day. Kill:") : TEXT("To reach the next day, kill:"), FVector2D(W * 0.5f, H * 0.2f), 1.3f, White);
+	Text(FString::Printf(TEXT("MISSION %d"), Plan.Level), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(1.f, 0.85f, 0.35f));
+	Text(Plan.Level >= LevelPlans::MaxLakeDays ? TEXT("The last mission. Kill:") : TEXT("To complete this mission, kill:"), FVector2D(W * 0.5f, H * 0.2f), 1.3f, White);
 	TArray<FString> Lines = Plan.ObjectiveLines();
 	if (Plan.bEndless)
 	{
@@ -2082,7 +2082,7 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 		// The last day's bosses, who come on top of the waves.
 		OutlinedText(FString::Printf(TEXT("+ the GIANT WITH BOW: %d HP, one arrow kills, shoots across the whole map"), FMath::RoundToInt(BowGiantRules::Health() * LevelPlans::LakeHealthFactor)),
 			FVector2D(W * 0.5f, H * 0.575f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
-		OutlinedText(FString::Printf(TEXT("then the BRUTE WITH THE AXE: %d HP, one blow kills - his death wins the day"), FMath::RoundToInt(CastleSurvivalRules::BossBrute::Health * LevelPlans::LakeHealthFactor)),
+		OutlinedText(FString::Printf(TEXT("then the BRUTE WITH THE AXE: %d HP, one blow kills - his death wins the mission"), FMath::RoundToInt(CastleSurvivalRules::BossBrute::Health * LevelPlans::LakeHealthFactor)),
 			FVector2D(W * 0.5f, H * 0.617f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	}
 	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: the next comes when all are dead, or after %.0f s with %d or fewer left"), Plan.Total(), Plan.Waves.Num(),
@@ -2103,18 +2103,18 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 	Text(Extra, FVector2D(W * 0.5f, H * 0.66f), 0.85f, FLinearColor(0.85f, 0.85f, 0.85f, 0.95f));
 	if (Plan.Level == LevelPlans::NoAllyLevel)
 	{
-		Text(TEXT("No allies on this day (unless you bought one)"), FVector2D(W * 0.5f, H * 0.71f), 0.85f, FLinearColor(1.f, 0.4f, 0.3f, 1.f));
+		Text(TEXT("No allies in this mission (unless you bought one)"), FVector2D(W * 0.5f, H * 0.71f), 0.85f, FLinearColor(1.f, 0.4f, 0.3f, 1.f));
 	}
 	else if (LevelPlans::GunnerHelps(Plan.Level))
 	{
 		const bool bFallen = GM->HasGunnerFallen();
-		Text(bFallen ? TEXT("Your machine gunner has fallen: he only comes back in a new game from day 1")
-			: TEXT("A machine gunner ally covers your back all day (if he dies, he is gone for the rest of this game)"),
+		Text(bFallen ? TEXT("Your machine gunner has fallen: he only comes back in a new game from mission 1")
+			: TEXT("A machine gunner ally covers your back the whole mission (if he dies, he is gone for the rest of this game)"),
 			FVector2D(W * 0.5f, H * 0.71f), 0.85f, bFallen ? FLinearColor(1.f, 0.4f, 0.3f, 1.f) : FLinearColor(0.15f, 1.f, 0.25f, 1.f));
 	}
 	else if (Plan.bFighter)
 	{
-		Text(TEXT("An ally fighter waits for you across the lake (this day only)"), FVector2D(W * 0.5f, H * 0.71f), 0.85f, FLinearColor(0.15f, 1.f, 0.25f, 1.f));
+		Text(TEXT("An ally fighter waits for you across the lake (this mission only)"), FVector2D(W * 0.5f, H * 0.71f), 0.85f, FLinearColor(0.15f, 1.f, 0.25f, 1.f));
 	}
 	const FVector2D Size(620.f * UIScale, 110.f * UIScale);
 	const FVector2D P(W * 0.5f - Size.X * 0.5f, H * 0.78f);
@@ -2386,6 +2386,9 @@ void AFPSHUD::DrawSettings()
 		// Difficulty: min------|------max with 0.0 (-2.0 to +2.0) underneath.
 		const float Y = H * 0.41f;
 		Text(TEXT("DIFFICULTY"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
+		// The exact middle is hard to hit with a finger: a button for it (lit while it is the default).
+		const FVector2D P(W * 0.5f - 360.f * UIScale, Y - ToggleSize.Y * 0.5f);
+		AddButton(FBox2D(P, P + ToggleSize), TEXT("DEFAULT"), EMenuButton::DifficultyDefault, 0, S.IsDefaultDifficulty(), true, 1.3f);
 		OffsetSlider(ESlider::Difficulty, TrackX0 + 48.f * UIScale, TrackX1 - 48.f * UIScale, Y, S.Difficulty, S.DifficultyToSlider(), S.DifficultyLabel());
 		const FLinearColor DiffColor = S.Difficulty > 0.05f ? FLinearColor(1.f, 0.45f, 0.35f, 1.f)
 			: S.Difficulty < -0.05f ? FLinearColor(0.45f, 0.95f, 0.55f, 1.f) : White;
@@ -2943,7 +2946,7 @@ void AFPSHUD::DrawInfo()
 		for (int32 L = 1; L <= GameInfo::NumDistinctLevels; ++L)
 		{
 			const float LX = X0 + (L - 1) * (LBtnW + LBtnGap);
-			const FString Lbl = L == GameInfo::NumDistinctLevels ? FString::Printf(TEXT("D%d+"), L) : FString::Printf(TEXT("D%d"), L);
+			const FString Lbl = L == GameInfo::NumDistinctLevels ? FString::Printf(TEXT("M%d+"), L) : FString::Printf(TEXT("M%d"), L);
 			AddButton(FBox2D(FVector2D(LX, LBtnY), FVector2D(LX + LBtnW, LBtnY + LBtnH)), Lbl, EMenuButton::InfoLevel, L, InfoLevel == L, true, 1.3f);
 		}
 
@@ -3006,7 +3009,7 @@ void AFPSHUD::DrawInfo()
 			DrawWaveRow(Lbl, R, RowH, Bg, Col);
 		}
 		Y += 4.f * S;
-		DrawWaveRow(TEXT("DAY TOTAL"), Table.Totals, 48.f * S, HeaderBg, Accent);
+		DrawWaveRow(TEXT("TOTAL"), Table.Totals, 48.f * S, HeaderBg, Accent);
 	}
 	else if (InfoTab == EInfoTab::Survival)
 	{

@@ -12,9 +12,10 @@
 
     Monsters are coming round the lake. Grab a gun!
 
-    Guns & Monsters is a first-person shooter for your phone. Every day new waves attack: creatures with spears, archers, flying goblins, giant snakes and giants with spiked clubs. Beat them all, earn money, buy better weapons and survive the next day.
+    Guns & Monsters is a first-person shooter for your phone. In every mission new waves attack: creatures with spears, archers, flying goblins, giant snakes and giants with spiked clubs. Beat them all, earn money, buy better weapons and take on the next mission.
 
     THE LAKE
+    • 12 missions, each with its own monsters to beat
     • Fight all the way round a big lake, in the house, on the pier and in the forest edge
     • A hut on chicken legs that really walks
     • Don't swim: something lives in the water
@@ -36,7 +37,7 @@
     • Pistol, shotgun, sniper rifle, machine gun, laser, electricity gun, rockets, grenades, C4, dynamite and even a gun that builds walls
     • Upgrade damage, reload speed, firing speed and ammo
 
-    NO ADS. The first 10 lake days are free. The last 2 days, Castle Defence, Survival and Multiplayer open 41 days after you beat day 10, or right away with a single purchase (Castle Defence, Survival and Multiplayer appear in the menu once Lake day 4 is beaten).
+    NO ADS. The first 10 lake missions are free. The last 2 missions, Castle Defence, Survival and Multiplayer open 41 days after you complete mission 10, or right away with a single purchase (Castle Defence, Survival and Multiplayer appear in the menu once Lake mission 4 is completed).
 
 **Category**: Game > Action. **Tags**: Shooter, First-person shooter, Action, Offline.
 **Contact email**: your choice; everybody can see it. **Website**: not needed.

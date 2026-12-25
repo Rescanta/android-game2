@@ -22,6 +22,7 @@ enum class EMenuButton : uint8
 	MusicToggle,  // settings: music on/off
 	AddCustomMusic,    // settings: pick custom music file to replace built-in music
 	RemoveCustomMusic, // settings: click X to remove custom music and restore built-in music
+	DifficultyDefault, // settings: difficulty back to the default (the middle of its slider is hard to hit)
 	AutoFireToggle, // settings: auto fire on the aim / only with the FIRE button
 	GrassQuality, // settings: Index = EGrassQuality (High / Medium / Low / Off)
 	EnemyQuality, // settings: Index = EGraphicsQuality (Low / Medium / Highest)
@@ -184,7 +185,7 @@ private:
 	void Circle(const FVector2D& Center, float Radius, const FLinearColor& Color, int32 Sides = 32);
 	void Ring(const FVector2D& Center, float Radius, const FLinearColor& Color, float Thickness = 3.f, int32 Sides = 24);
 	void Text(const FString& S, const FVector2D& Pos, float Scale, const FLinearColor& Color, bool bCentered = true);
-	/** Text without the drop shadow, with a thin light outline (the big black "Day 1"). */
+	/** Text without the drop shadow, with a thin light outline (the big black "Mission 1"). */
 	void OutlinedText(const FString& S, const FVector2D& Pos, float Scale, const FLinearColor& Color, const FLinearColor& Outline);
 	void Button(const FBox2D& Rect, const FString& Label, bool bPrimary, bool bEnabled = true, float TextScale = 1.6f);
 	void Line(const FVector2D& A, const FVector2D& B, const FLinearColor& Color, float Thickness);

@@ -161,10 +161,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   SURVIVAL screen: FOG / RUINS cards with the record on top of the picture (greyed out while locked) + MULTIPLAYER with its record.
 - **ENEMY COUNT** slider on the MAIN MENU only (user's wish: can't be changed during a game; `FGameSettings::EnemyCount` 0..+2 in steps of 0.1, `EnemyCountScale` 1x .. 3x; drawn as default ... max with no number or %, user's wish):
   scales every wave of every mode (`LevelPlans::Scaled` same mix and number of waves, castle `WaveCount`, survival group sizes; multiplayer = the host's), also in the
-  briefings / INFO. Not scaled: bosses, the castle's gate giants / fire breathers, hut archers, night spiders, snakes, mosquitoes. DIFFICULTY in SETTINGS is separate (health + damage).
+  briefings / INFO. Not scaled: bosses, the castle's gate giants / fire breathers, hut archers, night spiders, snakes, mosquitoes. DIFFICULTY in SETTINGS is separate (health + damage; slider + DEFAULT button).
 - **Menu**: NEW GAME -> the START SHOP (world paused, 5000 € (`Shop::StartingEuros`), only the KNIFE; its back button
   says START) -> the level BRIEFING -> the map. Death -> menu.
-- **Levels = waves** (shown on screen as "DAY N" everywhere: HUD, briefing, end screen, saves; the code says level and day: `Game/LevelPlan.h` plain C++ + tests, `FLevelPlan`,
+- **Levels = waves** (shown on screen as "MISSION N" everywhere on the Lake: HUD, briefing, end screen, saves (`FLakeSaveEntry::DayLabel`); Castle Defence keeps "DAY N", its briefing "DAY N OF THE SIEGE"; the code and this file say level and day for both: `Game/LevelPlan.h` plain C++ + tests, `FLevelPlan`,
   `FWaveRun`, `ALakeGameMode`): before each level a BRIEFING lists what must be killed ("40 enemies with spears",
   "12 flying enemies, 5 giants..."; `FLevelPlan::ObjectiveLines`), world paused, CONTINUE starts it. A level is a list of
   waves: the next wave comes once every enemy of the last one is dead, or 40 s after it began with 4 or fewer wave enemies left (`FWaveRun::EarlyNextWave*`; so at most 4 + one wave alive; day 12 too); all waves dead -> level won ("ALL ENEMIES
@@ -191,8 +191,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   the player back at the spawn point, guns refilled (not rockets / explosives / pistol / shotgun / sniper: their
   magazines are bought). Giants roar across the map on first seeing the player (a very low, muffled, far-away roar
   with echoes off the forest and lake).
-- **LAKE ENEMY HEALTH x2** (`LevelPlans::LakeHealthFactor`, `ALakeGameMode::EnemyHealthFactor`, applied with the difficulty in `AEnemyBase::ApplyDifficultyHealth`):
-  on the Lake days every enemy, bosses / snakes / spiders / hut archers included, has twice the health written in this file (so kills pay twice as much too, `Rewards::Payout`); no other mode.
+- **LAKE ENEMY HEALTH x1.5** (`LevelPlans::LakeHealthFactor`, `ALakeGameMode::EnemyHealthFactor`, applied with the difficulty in `AEnemyBase::ApplyDifficultyHealth`):
+  on the Lake days every enemy, bosses / snakes / spiders / hut archers included, has 1.5x the health written in this file (so kills pay 1.5x as much too, `Rewards::Payout`); no other mode.
 - **LAKE DAY 12 BOSSES** (`FLakeFinale` + `BowGiantRules` / `FBowGiantBrain` in `Enemy/BowGiant.h`, `ALakeGameMode::TickLakeFinale`,
   `Tests/BowGiantTests.cpp`): as the day starts the **GIANT WITH BOW** (6 m, 5x that height's health = 18750) walks OUT OF THE
   WOODS (`SpawnRules::ChooseWoodsEntry`: starts in the fog 5 m past the invisible wall, `EnterFromWoods` lets him through it).

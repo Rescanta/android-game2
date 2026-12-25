@@ -440,7 +440,7 @@ bool FLakeEnemyHealthTest::RunTest(const FString& Parameters)
 	// A game mode without any mode option is the Lake campaign.
 	const ALakeGameMode* Lake = GetDefault<ALakeGameMode>();
 	TestTrue(TEXT("lake days"), Lake->IsLakeCampaign());
-	TestEqual(TEXT("enemies there have 2x health"), Lake->EnemyHealthFactor(), 2.f);
+	TestEqual(TEXT("enemies there have 1.5x health"), Lake->EnemyHealthFactor(), 1.5f);
 	return true;
 }
 

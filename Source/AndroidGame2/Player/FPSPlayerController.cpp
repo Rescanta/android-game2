@@ -547,7 +547,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::HireAlly:
 	{
 		const Shop::EResult R = GM->HireAlly();
-		Report(R, AGameAudio::EShopSound::Buy, GM->IsInStartShop() ? TEXT("The soldier joins you for day 1") : TEXT("The soldier joins you for the next day"));
+		Report(R, AGameAudio::EShopSound::Buy, GM->IsInStartShop() ? TEXT("The soldier joins you for mission 1") : TEXT("The soldier joins you for the next mission"));
 		break;
 	}
 	case EMenuButton::ShopHeal:
@@ -652,6 +652,10 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		break;
 	case EMenuButton::SoundToggle:
 		Settings.bSounds = !Settings.bSounds;
+		Settings.Save();
+		break;
+	case EMenuButton::DifficultyDefault:
+		Settings.ResetDifficulty();
 		Settings.Save();
 		break;
 	case EMenuButton::AutoFireToggle:
@@ -1183,6 +1187,10 @@ void AFPSPlayerController::HandleClientMenuTap(const FVector2D& ScreenPos)
 		{
 			Audio->ApplyMusicVolume();
 		}
+		break;
+	case EMenuButton::DifficultyDefault:
+		Settings.ResetDifficulty();
+		Settings.Save();
 		break;
 	case EMenuButton::AutoFireToggle:
 		Settings.bAutoFire = !Settings.bAutoFire;

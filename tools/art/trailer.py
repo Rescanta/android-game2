@@ -38,7 +38,7 @@ def card(name, lines):
 	bg.save(tmp / f"{name}.png")
 
 card("title", [])
-card("end", [("CAN YOU SURVIVE 12 DAYS?", 900, 76)])
+card("end", [("CAN YOU SURVIVE 12 MISSIONS?", 900, 76)])
 inputs, graph, parts = [], [], []
 
 def add(args, seconds, chain):

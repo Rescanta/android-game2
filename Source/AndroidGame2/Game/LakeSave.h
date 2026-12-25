@@ -63,7 +63,11 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	void StoreArsenal(const FArsenal& Arsenal);
 	/** Rebuilds the weapons; unknown/missing data leaves the defaults. */
 	void RestoreArsenal(FArsenal& Arsenal) const;
-	/** "Lake house - Day 3 - 1200 EUR" style line for the LOAD list. */
+	/** What the saved Day is called in its mode: "Mission 3" (Lake), "Day 3" (castle), "Wave 3" (survival). */
+	FString DayLabel() const;
+	/** The save's name; an older Lake save that was named "Day 3" by itself shows as "Mission 3". */
+	FString ShownName() const;
+	/** "Lake house - Mission 3 - 1200 EUR" style line for the LOAD list. */
 	FString Describe() const;
 };
 
