@@ -189,6 +189,7 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("53_castle_tower_snipe"), Look(Pt(33.f, -30.f, 12.1f), Pt(22.f, 12.f, 3.0f)) });
 		Shots.Add({ TEXT("54_castle_rampart_cloister"), Look(Pt(8.f, -27.f, 7.8f), Pt(-26.f, 10.f, 7.5f)) });
 		Shots.Add({ TEXT("55_castle_hall_inside"), Look(Pt(-37.f, 0.f, 2.3f), Pt(4.f, 0.f, 2.5f)) });
+		Shots.Add({ TEXT("55b_castle_hall_gate"), Look(Pt(-32.f, 1.5f, 2.3f), Pt(-41.f, 0.f, 3.4f)) });
 		Shots.Add({ TEXT("56_castle_overview"), Look(Pt(-68.f, -54.f, 52.f), Pt(8.f, 0.f, 3.f)) });
 		Shots.Add({ TEXT("57_castle_north_exterior"), Look(Pt(74.f, 42.f, 18.f), Pt(0.f, 0.f, 8.f)) });
 		// The storeys below: the whole castle from the South, the closed yard, the rooms round and under it.

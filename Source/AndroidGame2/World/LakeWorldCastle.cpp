@@ -1123,7 +1123,7 @@ void ALakeWorld::BuildCastleKeep()
 	}
 	if (CastleArchMesh)
 	{
-		AddMeshInstance(CastleArchMesh, MatCastleStoneTrim, FTransform(FQuat::Identity, O + FVector(BX + 1.15f, 0.f, GZ + 2.5f) * CM, FVector(1.3f, 7.2f, 2.5f)), false);
+		AddMeshInstance(CastleArchMesh, MatCastleStoneTrim, FTransform(FQuat::Identity, O + FVector(BX + 1.15f, 0.f, GZ + 2.5f) * CM, FVector(1.38f, 7.2f, 2.5f)), false);
 	}
 
 	// Front Arcade Wall of the Great Hall: 3 monumental Gothic portals (Y = -7.1, 0.0, +7.1; wide open bays!).
@@ -1386,10 +1386,10 @@ void ALakeWorld::BuildCastleStairs()
 			const FQuat Slope = FRotationMatrix::MakeFromXZ(Along, FVector::UpVector).ToQuat();
 			for (const float LR : { -1.f, 1.f })
 			{
-				const FVector2D P = (S.StartXY + S.EndXY) * 0.5f + Side * (LR * (S.Width * 0.5f + 0.13f));
+				const FVector2D P = (S.StartXY + S.EndXY) * 0.5f + Side * (LR * (S.Width * 0.5f + 0.15f));
 				if (!bIndoors || FMath::Abs(P.Y) < FMath::Abs(S.StartXY.Y))
 				{
-					AddBox(Trim, O + FVector(P.X, P.Y, (S.StartZ + S.EndZ) * 0.5f + 0.35f) * CM, FVector(Along.Size(), 0.26f, 1.25f) * CM, Slope);
+					AddBox(Trim, O + FVector(P.X, P.Y, (S.StartZ + S.EndZ) * 0.5f + 0.35f) * CM, FVector(Along.Size(), 0.24f, 1.25f) * CM, Slope);
 				}
 			}
 			continue;
