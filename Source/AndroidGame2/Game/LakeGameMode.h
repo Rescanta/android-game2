@@ -169,6 +169,7 @@ public:
 	bool IsWaveCleared() const { return (bSurvival || bSurvival2) && AllKilledTime >= 0.f; }
 	/** True while the start-of-game shop is open (its button says START). */
 	bool IsInStartShop() const { return bInStartShop; }
+	void ShowMenuCameraForShots() { ShowMenuCamera(GetWorld()->GetFirstPlayerController()); }
 	/** START in the start shop: on to the choice of a special item (Lake), then the level 1 briefing. */
 	void LeaveStartShop();
 	/** After the start shop a Lake game asks for this choice (EMenuScreen::SpecialChoice, world paused): one special item for half of the

@@ -34,7 +34,7 @@ struct FShopDisplay
  * The room the shop screen shows: high above the map (nothing of it in view), two long shelves with every weapon for sale
  * turning upright on its stand. Those that cost more than the player has are black,
  * white and grey. The names and prices are drawn over the shelves by the HUD (ShopRoomRules has the common layout).
- * Built the first time a shop opens; the camera goes there while it is open (AFPSCameraManager).
+ * Built as soon as the map runs (Prepare); the camera goes there while it is open (AFPSCameraManager).
  */
 UCLASS()
 class ANDROIDGAME2_API AShopRoom : public AActor
@@ -49,6 +49,11 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** Build everything for a screen this wide without showing it: done while the main menu shows, so the phone has the
+	 *  room's shaders ready before NEW GAME opens the shop. */
+	void Prepare(float ScreenWidth);
+	/** The renderer really has the room (on the phone it can come later than asked for); until then the HUD covers the sky. */
+	bool IsDrawable() const;
 	/** Show the room for a screen this wide (ShopRoomRules units), or put it away. */
 	void Open(float ScreenWidth);
 	void Close();

@@ -243,12 +243,30 @@ void AShopRoom::Layout(float ScreenWidth)
 	}
 }
 
-void AShopRoom::Open(float ScreenWidth)
+void AShopRoom::Prepare(float ScreenWidth)
 {
 	if (!FMath::IsNearlyEqual(ScreenWidth, LaidOutFor, 0.5f))
 	{
 		Layout(ScreenWidth);
 	}
+}
+
+bool AShopRoom::IsDrawable() const
+{
+	for (const USceneComponent* C : Furniture)
+	{
+		const UPrimitiveComponent* P = Cast<UPrimitiveComponent>(C);
+		if (P && !P->GetSceneProxy())
+		{
+			return false;
+		}
+	}
+	return bOpen && Furniture.Num() > 0;
+}
+
+void AShopRoom::Open(float ScreenWidth)
+{
+	Prepare(ScreenWidth);
 	if (bOpen)
 	{
 		return;
@@ -341,17 +359,19 @@ void AFPSCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float DeltaTime)
 	const AFPSHUD* HUD = PCOwner ? PCOwner->GetHUD<AFPSHUD>() : nullptr;
 	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
 	int32 W = 0, H = 0;
-	if (HUD && GM && HUD->GetScreen() == EMenuScreen::Shop && GM->IsMenuVisible())
+	if (!HUD || !GM || GM->IsMulti()) // (multiplayer has no shop)
 	{
-		PCOwner->GetViewportSize(W, H);
+		return;
 	}
-	AShopRoom* Room = W > 0 && H > 0 ? AShopRoom::FindOrMake(GetWorld()) : AShopRoom::Find(GetWorld());
+	PCOwner->GetViewportSize(W, H);
+	AShopRoom* Room = W > 0 && H > 0 ? AShopRoom::FindOrMake(GetWorld()) : nullptr;
 	if (!Room)
 	{
 		return;
 	}
+	Room->Prepare(W * ShopRoomRules::ScreenUnits / H);
 	const bool bWasOpen = Room->IsOpen();
-	if (W > 0 && H > 0)
+	if (HUD->GetScreen() == EMenuScreen::Shop && GM->IsMenuVisible())
 	{
 		Room->Open(W * ShopRoomRules::ScreenUnits / H);
 		Room->GetView(OutVT.POV);

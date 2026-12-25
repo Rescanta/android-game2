@@ -1644,7 +1644,19 @@ void AFPSHUD::PriceButton(const FBox2D& Rect, const FString& Label, EMenuButton 
 	Border.SetColor(Outline);
 	Border.LineThickness = FMath::Max(3.f, 6.f * UIScale);
 	Canvas->DrawItem(Border);
-	OutlinedText(Label, Rect.GetCenter(), TextScale, FLinearColor::White, Outline);
+	// White numbers with only a fine, faint coloured outline (the user's choice; the normal outline looked thick).
+	auto Number = [&](const FVector2D& Off, const FLinearColor& Colour)
+	{
+		FCanvasTextItem Item(Rect.GetCenter() + Off * 1.2f * UIScale, FText::FromString(Label), GEngine->GetLargeFont(), Colour);
+		Item.Scale = FVector2D(TextScale * UIScale * 2.2f);
+		Item.bCentreX = Item.bCentreY = true;
+		Canvas->DrawItem(Item);
+	};
+	for (const FVector2D& Off : { FVector2D(-1, 0), FVector2D(1, 0), FVector2D(0, -1), FVector2D(0, 1) })
+	{
+		Number(Off, Outline.CopyWithNewOpacity(0.3f));
+	}
+	Number(FVector2D::ZeroVector, FLinearColor::White);
 	MenuButtons.Add({ Hit ? *Hit : Rect, Which, Index });
 }
 
@@ -1660,7 +1672,15 @@ void AFPSHUD::DrawShop()
 	const FArsenal& Arsenal = C->GetArsenal();
 	const float S = UIScale;
 	const float X0 = W * 0.5f - 840.f * S, X1 = W * 0.5f + 840.f * S;
-	if (AShopRoom* Room = AShopRoom::Find(GetWorld()))
+	AShopRoom* Room = AShopRoom::Find(GetWorld());
+	if (!Room || !Room->IsDrawable())
+	{
+		// Never the map or the sky behind the shop, even while the phone is still getting the room ready.
+		FCanvasTileItem Back(FVector2D::ZeroVector, FVector2D(W, H), FLinearColor(0.02f, 0.016f, 0.013f, 1.f));
+		Back.BlendMode = SE_BLEND_Opaque;
+		Canvas->DrawItem(Back);
+	}
+	if (Room)
 	{
 		// On the shelves: too expensive now = black, white and grey.
 		for (int32 i = 0; i < Shop::BuyList().Num(); ++i)
