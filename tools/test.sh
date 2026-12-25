@@ -14,4 +14,10 @@ grep -E "Test Completed\. Result=|TEST COMPLETE" "$LOG" | sed -E "s/^.*(Display:
 passed=$(grep -c "Test Completed. Result={Success}" "$LOG" || true)
 failed=$(grep -cE "Test Completed. Result=\{(Fail|Error)" "$LOG" || true)
 echo "Tests: $passed passed, $failed failed (log: $LOG)"
+# A crash ends the run early without any test "failing": every test that was found must also have finished.
+found=$(grep -oE "Found [0-9]+ automation tests" "$LOG" | grep -oE "[0-9]+" | head -1 || true)
+if [ "${found:-0}" -ne $((passed + failed)) ]; then
+	echo "Tests: only $((passed + failed)) of ${found:-0} finished, the run crashed in: $(grep "Test Started" "$LOG" | tail -1 | sed -E 's/.*Path=//')"
+	exit 1
+fi
 [ "$failed" -eq 0 ] && [ "$passed" -gt 0 ]
