@@ -226,7 +226,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   there starts all three from 0. Shot `19p_lake_victory`.
 - **Minimap** (`AFPSHUD::DrawMinimap`, top, left of centre): the whole map north up, the lake, the player as a BIG
   BLUE dot with a pointer the way they face, allies green; the level's enemies as red dots only once fewer than 4
-  are left (`FWaveRun::RevealsEnemies`); on the Lake the whole map is hidden while it has no enemy (or day 12 boss) to show (user's wish). In SURVIVAL a square map of the field instead (`DrawSurvivalMap`).
+  are left, and all through day 1's opening wave (`FWaveRun::RevealsEnemies`; shot `36_day01_last_three`); on the Lake the whole map is hidden while it has no enemy (or day 12 boss) to show (user's wish). In SURVIVAL a square map of the field instead (`DrawSurvivalMap`).
 - **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Swampling` ("Worried Swampling", Dec
   2026 = the SPEAR CREATURE, its BRUTE + RUNNER variants too (same tint / size as before, `VariantRules`); clips Run,
   RunFast (the RUNNER's run, `CreatureAnimRules::RunFastClipSpeed`), Walk, Death (backwards) + DeathForward, one of the

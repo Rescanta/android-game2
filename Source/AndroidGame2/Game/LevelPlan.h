@@ -184,7 +184,7 @@ struct ANDROIDGAME2_API FWaveRun
 		Killed = Plan.bEndless ? Killed + 1 : FMath::Min(Killed + 1, Total());
 		++KilledInWave;
 	}
-	/** The minimap shows the enemies once fewer than this are left to kill. */
+	/** The minimap shows the enemies once fewer than this are left to kill, and all through day 1's opening wave. */
 	static constexpr int32 RevealBelow = 4;
-	bool RevealsEnemies() const { return Wave >= 0 && Remaining() < RevealBelow; }
+	bool RevealsEnemies() const { return Wave >= 0 && (Remaining() < RevealBelow || (Current() && Current()->bOpening)); }
 };

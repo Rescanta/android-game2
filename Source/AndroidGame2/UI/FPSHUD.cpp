@@ -2315,7 +2315,7 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	}
 	// The whole walkable map, north (+X) up: the lake, the player as a big blue dot with a pointer the way they face,
 	// the allies green, and the enemies of the level as red dots once fewer than 4 are left (FWaveRun::RevealsEnemies).
-	// No map at all while there is no enemy to show on it.
+	// Day 1's opening wave is shown from the start. No map at all while there is no enemy to show on it.
 	TArray<const AEnemyBase*> Dots;
 	if (GM->GetWaves().RevealsEnemies())
 	{

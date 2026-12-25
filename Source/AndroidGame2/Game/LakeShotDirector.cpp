@@ -857,6 +857,13 @@ void ALakeShotDirector::Setup()
 		Night.LakeDay = 6;
 		Night.Delay = 8.f;
 		Shots.Add(Night);
+		// Day 1 with its last 3 enemies left: the minimap comes up with their red dots.
+		FShot LastThree{ TEXT("36_day01_last_three"), Brief.View };
+		LastThree.HudMode = 2;
+		LastThree.Special = 33;
+		LastThree.LakeDay = 1;
+		LastThree.Delay = 2.f;
+		Shots.Add(LastThree);
 		FShot Day{ TEXT("33b_day12_bow_giant"), Brief.View };
 		Day.HudMode = 2;
 		Day.Special = 10;
@@ -1106,6 +1113,10 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			else
 			{
 				GM->ContinueFromBriefing();
+				if (Shot.LakeDay == 1)
+				{
+					GM->LeaveEnemiesForShots(3);
+				}
 			}
 		}
 		return;

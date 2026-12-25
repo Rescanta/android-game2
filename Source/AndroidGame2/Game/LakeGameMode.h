@@ -125,6 +125,8 @@ public:
 	const class AEnemyCreature* GetLakeBossBrute() const;
 	/** Screenshot tool. */
 	void ShowBriefingForShots() { BeginBriefing(); }
+	/** Counts all but N of the level's enemies as killed. */
+	void LeaveEnemiesForShots(int32 N) { Waves.Killed = FMath::Max(0, Waves.Total() - N); }
 	class AEnemyCreature* SpawnFromWoodsForShots(bool bBrute) { return SpawnFromWoods(bBrute, 30.f, 60.f); }
 	void SetBowGiantForShots(class AEnemyCreature* Giant);
 	/** Shop: the castle minimap (Shop::CastleMapPrice), kept for the rest of the game. */

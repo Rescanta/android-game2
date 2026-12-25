@@ -168,6 +168,7 @@ bool FWaveRunTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("first wave comes at once"), R.Advance(0, true) && R.Wave == 0);
 	TestFalse(TEXT("no second wave while the first is still being placed"), R.Advance(0, false));
 	TestFalse(TEXT("no second wave while some of the first live"), R.Advance(3, true));
+	TestTrue(TEXT("minimap shows the opening wave"), R.RevealsEnemies());
 	R.Tick(500.f);
 	TestFalse(TEXT("the opening wave: not even one may be left, however long it takes"), R.Advance(1, true));
 	for (int32 i = 0; i < 4; ++i)
@@ -175,8 +176,8 @@ bool FWaveRunTest::RunTest(const FString& Parameters)
 		R.OnKilled();
 	}
 	TestEqual(TEXT("remaining"), R.Remaining(), 30);
-	TestFalse(TEXT("minimap hides enemies with 30 left"), R.RevealsEnemies());
 	TestTrue(TEXT("next wave once all are dead"), R.Advance(0, true) && R.Wave == 1);
+	TestFalse(TEXT("minimap hides enemies with 30 left"), R.RevealsEnemies());
 	R.Advance(0, true);
 	R.Advance(0, true);
 	TestEqual(TEXT("on the last wave"), R.Wave, 3);
