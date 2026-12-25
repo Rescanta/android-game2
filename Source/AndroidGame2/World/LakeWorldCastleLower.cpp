@@ -323,8 +323,8 @@ void ALakeWorld::BuildCastleLowerWalls()
 	};
 	const float Edge = OuterOutY - 0.2f, In = OuterInY + 0.1f;
 	Slab(MatCastleFloor, { FloorRect(WardSouthX + 0.2f, KeepBackX + 1.f, -Edge, Edge), FloorRect(KeepBackX + 1.f, KeepFrontX - 1.f, -Edge, -KeepHalfY), FloorRect(KeepBackX + 1.f, KeepFrontX - 1.f, KeepHalfY, Edge),
-		// The courtyard itself.
-		FloorRect(KeepFrontX - 1.f, TerraceInnerX + 1.5f, WallWestY + 0.5f, WallEastY - 0.5f) }, TopHoles, UnderTopZ, GroundZ);
+		// The courtyard itself (extends to WallNorthX so the ground-level alcoves beside the North Terrace are floored too).
+		FloorRect(KeepFrontX - 1.f, WallNorthX, WallWestY + 0.5f, WallEastY - 0.5f) }, TopHoles, UnderTopZ, GroundZ);
 	const TArray<FBox2D> MidRects = { FloorRect(WardInX - 0.1f, MidCoreX, -In, In), FloorRect(MidCoreX, MidNorthX + 0.1f, -In, -MidCoreHalfY), FloorRect(MidCoreX, MidNorthX + 0.1f, MidCoreHalfY, In) };
 	Slab(StoneIn, MidRects, TopHoles, UnderTopZ - 0.2f, UnderTopZ);
 	Slab(CobbleIn, MidRects, MidHoles, MidZ - SlabM, MidZ);
