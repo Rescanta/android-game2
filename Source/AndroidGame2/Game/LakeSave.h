@@ -32,6 +32,8 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	UPROPERTY() float FighterHealth = 0.f;
 	UPROPERTY() float GunnerHealth = 0.f;
 	UPROPERTY() bool bCastleMap = false;
+	/** Lake only: the machine gunner fell earlier in this play and stays gone. */
+	UPROPERTY() bool bGunnerFallen = false;
 	/** Euros earned by killing so far (the score; spending never lowers it). */
 	UPROPERTY() int32 Score = 0;
 	UPROPERTY() FDateTime SavedAt;

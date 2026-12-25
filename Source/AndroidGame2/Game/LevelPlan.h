@@ -87,6 +87,10 @@ namespace LevelPlans
 	constexpr int32 WaveSize = 10;
 	/** Every 3rd wave of a computed level is a big one (BigWave). */
 	constexpr int32 BigWaveEvery = 3;
+	/** No day has more waves than this, the big ones included (but the last day, whose waves never end). */
+	constexpr int32 MaxWaves = 6;
+	/** This day has one giant, the last enemy of its last wave. */
+	constexpr int32 FirstGiantLevel = 2;
 	/** A computed level holds what used to come in a 7-minute level: spawns stopped 2 minutes before its end. */
 	constexpr float SpawnWindowSeconds = 420.f - 120.f;
 	/** The machine gunner joins from the start of level 3 (and is gone at the start of level 4). */
@@ -108,9 +112,10 @@ namespace LevelPlans
 	}
 	/** Levels 3-5: the old day 3 made harder (waves twice as big, one extra giant); the fighter only on level 4. */
 	inline bool IsHard(int32 Level) { return Level >= 3 && Level <= NoAllyLevel; }
-	/** The machine gunner (watching the player's back) is there all level on every 3rd level: 3, 6, 9, 12... */
+	/** The machine gunner (watching the player's back) is there all level on every 3rd level: 3, 6, 9, 12...
+	 *  Once he has fallen he is gone for the rest of that play, until one starts again from day 1. */
 	constexpr int32 GunnerEvery = 3;
-	inline bool GunnerHelps(int32 Level) { return Level > 0 && Level % GunnerEvery == 0; }
+	inline bool GunnerHelps(int32 Level, bool bFallen = false) { return !bFallen && Level > 0 && Level % GunnerEvery == 0; }
 	inline int32 WaveSizeFor(int32 Level) { return IsHard(Level) ? WaveSize * 2 : WaveSize; }
 
 	/** How many of a kind came (at most) in the old 7-minute level: the ones placed at the start plus every reinforcement

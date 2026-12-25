@@ -555,6 +555,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	MatchState = ELakeMatchState::Playing;
 	Kills = 0;
 	RunStats = FRunStats();
+	bGunnerFallen = false;
 	TestKilled = 0;
 	CastleWave = 0;
 	CastleDay = 1;
@@ -890,7 +891,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	LakeSnakeClock = SpawnRules::FLakeSnakeClock();
 	NightMosquitoClock = SpawnRules::FNightMosquitoClock();
 	SpawnFighter(Day);
-	SetGunner(LevelPlans::GunnerHelps(Day));
+	SetGunner(LevelPlans::GunnerHelps(Day, bGunnerFallen));
 	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 	{
 		Lake->SetHouseRuined(ALakeWorld::IsHouseRuinedOnDay(Day));
@@ -1157,6 +1158,7 @@ void ALakeGameMode::ReplayFromDay1()
 	// A new play for the victory screen: its own time, kills and headshots.
 	Kills = 0;
 	RunStats = FRunStats();
+	bGunnerFallen = false;
 	UGameplayStatics::SetGamePaused(this, false);
 	bPaused = false;
 	bInStartShop = false;
@@ -1290,6 +1292,7 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 	E.PlaySeconds = bLakeVictory ? 0.0 : RunStats.Seconds;
 	E.Headshots = bLakeVictory ? 0 : RunStats.Headshots;
 	E.DaySeconds = bLakeVictory ? TArray<double>() : RunStats.DaySeconds;
+	E.bGunnerFallen = !bLakeVictory && bGunnerFallen;
 	E.Score = Score;
 	E.bSurvival = bSurvival;
 	E.bCastle = bCastle;
@@ -1366,6 +1369,7 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 	RunStats.Seconds = Entry.PlaySeconds;
 	RunStats.Headshots = Entry.Headshots;
 	RunStats.DaySeconds = Entry.DaySeconds;
+	bGunnerFallen = Entry.bGunnerFallen;
 	Score = FMath::Max(Entry.Score, 0);
 	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
@@ -1773,8 +1777,10 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	{
 		SpawnQueue.Append(Waves.Current()->Units);
 		SpawnDelay = 0.f;
-		// The machine gunner helps all level on every 3rd level (back again for the next wave if he fell).
-		SetGunner(LevelPlans::GunnerHelps(DayClock.Day));
+		if (!bGunnerFallen) // (fallen: his body is left to lie there until it goes by itself)
+		{
+			SetGunner(LevelPlans::GunnerHelps(DayClock.Day));
+		}
 		UE_LOG(LogLakeGame, Log, TEXT("Level %d wave %d/%d%s: %d enemies"), DayClock.Day, Waves.Wave + 1, Waves.Plan.Waves.Num(),
 			Waves.IsBigWave() ? TEXT(" (BIG)") : TEXT(""), Waves.Current()->Enemies());
 	}

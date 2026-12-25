@@ -2107,7 +2107,10 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 	}
 	else if (LevelPlans::GunnerHelps(Plan.Level))
 	{
-		Text(TEXT("A machine gunner ally covers your back all day"), FVector2D(W * 0.5f, H * 0.71f), 0.85f, FLinearColor(0.15f, 1.f, 0.25f, 1.f));
+		const bool bFallen = GM->HasGunnerFallen();
+		Text(bFallen ? TEXT("Your machine gunner has fallen: he only comes back in a new game from day 1")
+			: TEXT("A machine gunner ally covers your back all day (if he dies, he is gone for the rest of this game)"),
+			FVector2D(W * 0.5f, H * 0.71f), 0.85f, bFallen ? FLinearColor(1.f, 0.4f, 0.3f, 1.f) : FLinearColor(0.15f, 1.f, 0.25f, 1.f));
 	}
 	else if (Plan.bFighter)
 	{
