@@ -17,6 +17,8 @@
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
 #include "Enemy/EnemyBase.h"
+#include "Enemy/EnemyCreature.h"
+#include "World/CastleLayout.h"
 #include "Player/WeaponModels.h"
 #include "Player/WeaponPickup.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -677,6 +679,7 @@ void AFPSCharacter::ResetToSpawn(const FTransform& Spawn)
 	bEatenByCroc = false;
 	bKilledByLandmine = false;
 	bThrownOffCastle = false;
+	bFellOffCastle = false;
 	bKilledByOwnBlast = false;
 	CrocWatch = CrocodileRules::FWatch();
 	LandmineWatch = LandmineRules::FWatch();
@@ -1224,6 +1227,20 @@ void AFPSCharacter::ThrownOffCastle(AActor* Flyer)
 	if (!IsDead())
 	{
 		bThrownOffCastle = false; // invincible: back inside the walls
+		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+		{
+			ResetToSpawn(Lake->GetPlayerSpawnTransform());
+		}
+	}
+}
+
+void AFPSCharacter::FellOffCastle()
+{
+	bFellOffCastle = true;
+	TakeDamage(FMath::Max(Health, MaxHealth) * 100.f, FDamageEvent(), nullptr, nullptr);
+	if (!IsDead())
+	{
+		bFellOffCastle = false; // invincible: back inside the walls
 		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 		{
 			ResetToSpawn(Lake->GetPlayerSpawnTransform());
@@ -2179,6 +2196,19 @@ void AFPSCharacter::UpdateSwimming(float DeltaSeconds)
 	}
 	const FVector L = GetActorLocation();
 	const float Feet = L.Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	if (Lake->IsCastle())
+	{
+		// No invisible parapet safety: falling off the castle below the lowest storey kills the player on impact
+		// (or below the valley floor; flyer throws still fall all the way to the valley for ThrownOffCastle).
+		const float FeetM = (Feet - Lake->GetActorLocation().Z) / 100.f;
+		const bool bCarried = Tags.Contains(AEnemyCreature::GrabbedTag());
+		if (!bCarried && !bThrownOffCastle && FeetM < CastleLayout::LowZ - 2.0f
+			&& (!Move->IsFalling() || FeetM < CastleLayout::LowZ - 35.0f))
+		{
+			FellOffCastle();
+		}
+		return;
+	}
 	const float WaterZ = Lake->GetWaterZ();
 	const float Depth = WaterZ - Feet;
 	const bool bOver = Lake->IsOverWater(FVector2D(L));

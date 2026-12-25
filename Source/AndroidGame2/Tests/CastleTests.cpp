@@ -163,7 +163,7 @@ bool FCastleWorldBuildTest::RunTest(const FString& Parameters)
 		const FVector Inside(31.f * 100.f, 0.f, (CastleLayout::TerraceZ + 3.5f) * 100.f);
 		const FVector Outside(38.f * 100.f, 0.f, (CastleLayout::TerraceZ + 3.5f) * 100.f);
 		const bool bStopsPlayer = Test.World->SweepSingleByChannel(EdgeHit, Inside, Outside, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(34.f, 90.f));
-		TestTrue(TEXT("Invisible safety rail stops player falling off North cliff"), bStopsPlayer);
+		TestFalse(TEXT("No invisible safety rail above North cliff parapet"), bStopsPlayer);
 	}
 
 	// 3. Shadow casters & phone performance budget (< 5000 always-drawn instances).
@@ -303,7 +303,7 @@ bool FCastleGameplayTest::RunTest(const FString& Parameters)
 	{
 		return false;
 	}
-	TestNotNull(TEXT("CastleBoundary exposed for flyers to ignore"), Castle->GetCastleBoundary());
+	TestNull(TEXT("No invisible CastleBoundary safety barrier"), Castle->GetCastleBoundary());
 
 	// Spawn a big-winged flyer and a small-winged flyer at wave 6.
 	auto SpawnFlyer = [&](bool bBig, const FVector& Loc)
@@ -323,13 +323,11 @@ bool FCastleGameplayTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Big flyer has more health than small"), Big->GetMaxHealth() > Small->GetMaxHealth() * 1.5f);
 	TestTrue(TEXT("Big flyer deals more claw damage than small"), Big->GetClawDamage() > Small->GetClawDamage() * 1.15f);
 
-	// Flyer ignores CastleBoundary so it can fly straight over the North Sky-Terrace battlements!
-	const TArray<UPrimitiveComponent*>& Ignored = Big->GetCapsuleComponent()->MoveIgnoreComponents;
-	TestTrue(TEXT("Flyer capsule ignores CastleBoundary"), Ignored.Contains(Castle->GetCastleBoundary()));
+	// Flyer sweeps cleanly over North Sky-Terrace battlements with no invisible barrier.
 	Big->SetActorLocation(FVector(38.f * 100.f, 0.f, 8.f * 100.f), false, nullptr, ETeleportType::TeleportPhysics);
 	FHitResult FlyHit;
 	const bool bMovedIn = Big->SetActorLocation(FVector(29.f * 100.f, 0.f, 8.f * 100.f), true, &FlyHit);
-	TestTrue(TEXT("Flyer sweeps cleanly over North Sky-Terrace through CastleBoundary"), bMovedIn && !FlyHit.bBlockingHit);
+	TestTrue(TEXT("Flyer sweeps cleanly over North Sky-Terrace"), bMovedIn && !FlyHit.bBlockingHit);
 
 	// Player-only kill attribution & Castle allies health matching player (240 HP).
 	AAllyFighter* Ally = Test.World->SpawnActor<AAllyFighter>(AAllyFighter::StaticClass(), FVector(-1000.f, -200.f, 200.f), FRotator::ZeroRotator);
@@ -343,6 +341,10 @@ bool FCastleGameplayTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Castle Fighter ally max health matches player"), Ally->GetMaxHealth(), Player->GetMaxHealth());
 		TestEqual(TEXT("Castle Gunner ally health matches player"), Gunner->GetHealth(), Player->GetMaxHealth());
 		TestEqual(TEXT("Castle Gunner ally max health matches player"), Gunner->GetMaxHealth(), Player->GetMaxHealth());
+		// Falling off the castle below the lowest storey kills the player.
+		Player->SetActorLocation(Castle->GetActorLocation() + FVector(45.f, 0.f, CastleLayout::LowZ - 38.f) * 100.f, false, nullptr, ETeleportType::TeleportPhysics);
+		Player->Tick(0.05f);
+		TestTrue(TEXT("Player dies after falling off the castle"), Player->IsDead() && Player->WasFellOffCastle());
 	}
 	Small->TakeDamage(9999.f, FDamageEvent(), Ally ? Ally->GetController() : nullptr, Ally);
 	TestTrue(TEXT("Small flyer died to ally"), Small->IsDead());

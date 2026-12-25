@@ -204,12 +204,12 @@ bool FCastleStoreysBuildTest::RunTest(const FString& Parameters)
 			TestFalse(FString::Printf(TEXT("zone %d lies under the open sky"), i), bRoof);
 		}
 	}
-	// Nobody can walk off the ward's roof or out of the yard's main gate.
+	// Solid waist-high parapets border the ward's roof and the yard's main gate stays shut (no invisible safety wall above the parapets).
 	const FCollisionShape Capsule = FCollisionShape::MakeCapsule(34.f, 90.f);
 	const struct { const TCHAR* Name; FVector From, To; } Edges[] = {
-		{ TEXT("roof's South edge"), FVector(-90.f, 5.f, GroundZ + 3.f), FVector(-101.f, 5.f, GroundZ + 3.f) },
-		{ TEXT("roof's West edge"), FVector(-68.f, -24.f, GroundZ + 3.f), FVector(-68.f, -37.f, GroundZ + 3.f) },
-		{ TEXT("roof's East edge"), FVector(-48.f, 24.f, GroundZ + 3.f), FVector(-48.f, 37.f, GroundZ + 3.f) },
+		{ TEXT("roof's South parapet"), FVector(-86.f, 5.f, GroundZ + 0.9f), FVector(-95.f, 5.f, GroundZ + 0.9f) },
+		{ TEXT("roof's West parapet"), FVector(-68.f, -24.f, GroundZ + 0.9f), FVector(-68.f, -35.f, GroundZ + 0.9f) },
+		{ TEXT("roof's East parapet"), FVector(-48.f, 24.f, GroundZ + 0.9f), FVector(-48.f, 35.f, GroundZ + 0.9f) },
 		{ TEXT("main gate"), FVector(-88.f, 0.f, LowZ + 1.2f), FVector(-99.f, 0.f, LowZ + 1.2f) } };
 	for (const auto& E : Edges)
 	{
