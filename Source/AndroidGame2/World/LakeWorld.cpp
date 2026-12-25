@@ -1,4 +1,5 @@
 #include "World/LakeWorld.h"
+#include "World/LakeCastleRules.h"
 #include "World/TreeShapes.h"
 #include "Async/Async.h"
 #include "EngineUtils.h"
@@ -662,12 +663,26 @@ float ALakeWorld::GetGroundZ(const FVector2D& WorldXY) const
 
 float ALakeWorld::GetFloorZ(const FVector& World) const
 {
-	if (!Terrain.bCastle)
+	if (Terrain.bCastle)
 	{
-		return GetGroundZ(FVector2D(World));
+		const FVector P = ToMetres(World);
+		return GetActorLocation().Z + CastleLayout::FloorBelow(P.X, P.Y, P.Z) * M;
 	}
-	const FVector P = ToMetres(World);
-	return GetActorLocation().Z + CastleLayout::FloorBelow(P.X, P.Y, P.Z) * M;
+	if (Terrain.HasLakeCastle())
+	{
+		const FVector P = ToMetres(World);
+		const FLakeTerrain::FFrame F = Terrain.LakeCastleFrame();
+		if (FVector2D::DistSquared(F.Origin, FVector2D(P.X, P.Y)) <= FMath::Square(32.f))
+		{
+			const float BaseZ = Terrain.LakeCastleBaseZ();
+			const float Floor = LakeCastleRules::FloorBelow(F.ToLocal(FVector2D(P.X, P.Y)), P.Z - BaseZ);
+			if (Floor >= 0.f)
+			{
+				return GetActorLocation().Z + (BaseZ + Floor) * M;
+			}
+		}
+	}
+	return GetGroundZ(FVector2D(World));
 }
 
 FVector2D ALakeWorld::CastleWalkPoint(const FVector& FromFeet, const FVector& ToFeet, float* OutLengthCm) const
@@ -844,6 +859,7 @@ void ALakeWorld::LoadAssets()
 	MatCastleBannerRed = MatOptional(TEXT("MI_CastleBannerRed"));
 	MatCastleBannerBlue = MatOptional(TEXT("MI_CastleBannerBlue"));
 	MatMountain = MatOptional(TEXT("M_Mountain"));
+	MatLakeCastleStone = MatOptional(TEXT("M_LakeCastleStone"));
 
 	// Survival 2 (Ruined Arena) meshes & materials.
 	RuinsPillarMeshes.Reset();
@@ -988,6 +1004,7 @@ void ALakeWorld::Build()
 	BuildShoreStones();
 	BuildYard();
 	BuildHouse();
+	BuildLakeCastle();
 	BuildChickenHut();
 	BuildPier();
 	BuildBoundary();
@@ -1429,9 +1446,9 @@ void ALakeWorld::BuildVegetation()
 			{
 				continue; // lake and shoreline
 			}
-			if (Terrain.IsNearHut(P.X, P.Y, 2.f))
+			if (Terrain.IsNearHut(P.X, P.Y, 2.f) || Terrain.IsNearLakeCastle(P.X, P.Y, 2.f))
 			{
-				continue; // the hut on chicken legs and its stair
+				continue; // the hut on chicken legs and the big old castle across the lake
 			}
 			if (Beyond < -2.f)
 			{
@@ -1443,6 +1460,10 @@ void ALakeWorld::BuildVegetation()
 				const float R = Rng.FRand();
 				if (S > 7.f && R < 0.035f)
 				{
+					if (Terrain.IsInLakeCastleVista(P.X, P.Y))
+					{
+						continue; // keep the front vista of the castle across the lake open
+					}
 					if (bNice)
 					{
 						AddNiceTree(P, Rng.FRand() < 0.25f ? 1 : 0);
@@ -1929,7 +1950,7 @@ bool ALakeWorld::IsGrassSpot(const FVector2D& P) const
 	const FVector2D L = Yard.ToLocal(P);
 	const bool bInHouseBody = FMath::Abs(L.X - House.X) < FLakeTerrain::HouseWidth * 0.5f + 0.6f && L.Y > House.Y - 0.6f && L.Y < House.Y + FLakeTerrain::HouseDepth + 0.6f;
 	const bool bInFrontPorch = FMath::Abs(L.X - House.X) < 3.0f && L.Y > House.Y - 3.6f && L.Y <= House.Y;
-	return !(bInHouseBody || bInFrontPorch);
+	return !(bInHouseBody || bInFrontPorch || Terrain.IsInsideLakeCastle(P.X, P.Y, 0.5f));
 }
 
 void ALakeWorld::GenerateGrassCell(const FIntPoint& Cell, const FGrassPatchSpec& Spec, int32 Variants, uint32 Salt, TArray<FGrassCandidate>& Out) const

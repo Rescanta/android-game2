@@ -1387,6 +1387,8 @@ def main():
 	path_texture.make_path()  # the footpaths' photo ground (T_Path)
 	import sky_texture
 	sky_texture.make_sky()  # the Lake's photo sky (T_LakeSky)
+	import lake_castle_wall
+	lake_castle_wall.make_wall()  # the Lake castle's mossy stone walls (T_LakeCastleStone)
 	print("Wrote", OUT)
 
 

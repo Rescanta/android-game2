@@ -105,7 +105,7 @@ UMaterialInterface* ALakeWorld::Shade(UMaterialInterface* Mat)
 		return *Found;
 	}
 	UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(Mat, this, *Name);
-	for (const TCHAR* Param : { TEXT("TintA"), TEXT("TintB") })
+	for (const TCHAR* Param : { TEXT("TintA"), TEXT("TintB"), TEXT("Tint") })
 	{
 		// Nothing keeps the sky's light out of the rooms either: darker and warmer by hand.
 		FLinearColor Tint;

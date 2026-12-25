@@ -179,6 +179,22 @@ struct ANDROIDGAME2_API FLakeTerrain
 	/** Within Margin metres of the hut's cleared ground (legs, stair) or the band it walks along: no trees or stones. */
 	bool IsNearHut(float X, float Y, float Margin = 0.f) const;
 
+	/** The Lake map has the big old mossy-stone castle across the lake (not survival / castle-defence / ruins). */
+	bool HasLakeCastle() const { return !bArena && !bCastle && !bRuins; }
+	/**
+	 * Frame of the big old castle across the lake (World/LakeCastleRules.h): origin on the ground under its centre,
+	 * +Y towards the lake (grand front gatehouse), +X along the shore.
+	 */
+	FFrame LakeCastleFrame() const;
+	/** Within Margin metres of the Lake castle's cleared ground (no trees, bushes or boss spawns). */
+	bool IsNearLakeCastle(float X, float Y, float Margin = 0.f) const;
+	/** Inside the Lake castle's stone masonry footprint (grass tufts stay outside). */
+	bool IsInsideLakeCastle(float X, float Y, float Margin = 0.f) const;
+	/** In the open sightline corridor between the Lake castle's front facade and the water (kept clear of trees). */
+	bool IsInLakeCastleVista(float X, float Y) const;
+	/** Flattened ground reference height (metres) under the Lake castle. */
+	float LakeCastleBaseZ() const;
+
 	/** The two night fires: one in the yard near the spawn, one on the grass across the lake. */
 	TArray<FVector2D> FirePlaces() const;
 
@@ -192,6 +208,8 @@ private:
 	float YardFlatten(float X, float Y, float& OutFlatHeight) const;
 	/** 0..1 how strongly the ground under the hut on chicken legs is flattened (to the height at its middle). */
 	float HutFlatten(float X, float Y, float& OutFlatHeight) const;
+	/** 0..1 how strongly the ground under the Lake castle is flattened (to the height at its middle). */
+	float CastleFlatten(float X, float Y, float& OutFlatHeight) const;
 	static float Noise2(float X, float Y);
 	/** Smooth periodic noise around the lake (angle in radians). */
 	static float AngleNoise(float Theta, float Frequency, float Seed);
