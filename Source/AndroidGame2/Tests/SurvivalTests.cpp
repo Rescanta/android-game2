@@ -124,6 +124,13 @@ bool FSurvivalSavesTest::RunTest(const FString& Parameters)
 	FLakeSaveEntry S;
 	S.Name = TEXT("Run");
 	S.bSurvival = true;
+	FLakeSaveEntry LakeSave;
+	LakeSave.Day = 5;
+	LakeSave.Name = TEXT("Day 5"); // named by an older version
+	TestEqual(TEXT("Lake saves count missions"), LakeSave.DayLabel(), FString(TEXT("Mission 5")));
+	TestEqual(TEXT("an old automatic name is shown the new way"), LakeSave.ShownName(), FString(TEXT("Mission 5")));
+	LakeSave.Name = TEXT("Day 4");
+	TestEqual(TEXT("the player's own name stays"), LakeSave.ShownName(), FString(TEXT("Day 4")));
 	TestTrue(TEXT("survival saves: own list, waves"), S.GetKind() == ESaveKind::Survival && S.Describe().StartsWith(TEXT("Run")) && S.Describe().Contains(TEXT("Wave")));
 	return true;
 }

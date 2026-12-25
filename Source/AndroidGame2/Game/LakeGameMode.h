@@ -220,7 +220,7 @@ public:
 	bool LoadGame(int32 Index);
 	/** CONTINUE (main menu): loads the newest Lake save. */
 	bool ContinueLake();
-	/** The save CONTINUE would load, for its button: "Day 5 - name" (empty = no Lake save yet). */
+	/** The save CONTINUE would load, for its button: "Mission 5 - name" (empty = no Lake save yet). */
 	const FString& GetContinueLabel() const { return ContinueLabel; }
 	TArray<FLakeSaveEntry> GetSaves() const;
 	/** Screenshot tool: end the day now with some money to spend. */
