@@ -132,10 +132,20 @@ void FLakeSaveEntry::RestoreArsenal(FArsenal& Arsenal) const
 	}
 }
 
+FString FLakeSaveEntry::DayLabel() const
+{
+	const ESaveKind Kind = GetKind();
+	return FString::Printf(TEXT("%s %d"), Kind == ESaveKind::Castle ? TEXT("Day") : Kind == ESaveKind::Survival ? TEXT("Wave") : TEXT("Mission"), Day);
+}
+
+FString FLakeSaveEntry::ShownName() const
+{
+	return GetKind() == ESaveKind::Lake && Name == FString::Printf(TEXT("Day %d"), Day) ? DayLabel() : Name;
+}
+
 FString FLakeSaveEntry::Describe() const
 {
-	return FString::Printf(TEXT("%s  -  %s %d  -  %d HP  -  %d \u20AC"), *Name,
-		bSurvival && !bCastle ? TEXT("Wave") : TEXT("Day"), Day, FMath::CeilToInt(Health), Money);
+	return FString::Printf(TEXT("%s  -  %s  -  %d HP  -  %d \u20AC"), *ShownName(), *DayLabel(), FMath::CeilToInt(Health), Money);
 }
 
 namespace

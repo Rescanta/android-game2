@@ -18,15 +18,15 @@ const TCHAR* SpecialRules::Describe(EWeapon Item)
 	case EWeapon::EndlessWallGun: return TEXT("Endless walls, never reloads.");
 	case EWeapon::EndlessSniper: return TEXT("Endless bullets, but it has to be reloaded.");
 	case EWeapon::EndlessRifle: return TEXT("Endless bullets, but it has to be reloaded. Faster than the sniper, 40% less damage.");
-	case EWeapon::Confusion: return TEXT("The enemy you hit fights the other enemies for you. 1 shot a day.");
+	case EWeapon::Confusion: return TEXT("The enemy you hit fights the other enemies for you. 1 shot per mission.");
 	case EWeapon::WireGun: return TEXT("Catches anything within 30 m and pulls you there. FIRE again lets go.");
 	case EWeapon::DeathKnife: return TEXT("Kills any enemy with one stab.");
-	case EWeapon::SwapGun: return TEXT("You and the enemy you hit change places. 10 bullets a day.");
+	case EWeapon::SwapGun: return TEXT("You and the enemy you hit change places. 10 bullets per mission.");
 	case EWeapon::DarkLaser: return TEXT("Endless laser, never reloads. You see only 10 m while holding it.");
 	case EWeapon::Headhunter: return TEXT("Half a pistol's damage, but +1 for good with every kill by headshot. No upgrades.");
 	case EWeapon::JumpBoots: return TEXT("Jump 3 times higher and once more in the air. Takes no weapon slot.");
 	case EWeapon::Dash: return TEXT("A DASH button: shoots you 9 m forward, every 3 seconds. Takes no weapon slot.");
-	case EWeapon::Thighs: return TEXT("5 every day. Hold FIRE to eat one slowly: +50 health. Can't be sold or swapped.");
+	case EWeapon::Thighs: return TEXT("5 per mission. Hold FIRE to eat one slowly: +50 health. Can't be sold or swapped.");
 	default: return TEXT("");
 	}
 }

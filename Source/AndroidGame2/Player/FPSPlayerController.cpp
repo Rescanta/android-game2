@@ -547,7 +547,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::HireAlly:
 	{
 		const Shop::EResult R = GM->HireAlly();
-		Report(R, AGameAudio::EShopSound::Buy, GM->IsInStartShop() ? TEXT("The soldier joins you for day 1") : TEXT("The soldier joins you for the next day"));
+		Report(R, AGameAudio::EShopSound::Buy, GM->IsInStartShop() ? TEXT("The soldier joins you for mission 1") : TEXT("The soldier joins you for the next mission"));
 		break;
 	}
 	case EMenuButton::ShopHeal:

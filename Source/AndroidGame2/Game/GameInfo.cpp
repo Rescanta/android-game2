@@ -83,27 +83,27 @@ GameInfo::FLevelWaveTable GameInfo::WaveTableForLevel(int32 Level, float Scale)
 	}
 	else if (L == LevelPlans::FighterLevel)
 	{
-		Table.Note = TEXT("Hard waves (20/wave). Ally fighter waits across the lake (this level only).");
+		Table.Note = TEXT("Hard waves (20/wave). Ally fighter waits across the lake (this mission only).");
 	}
 	else if (L == LevelPlans::NoAllyLevel)
 	{
-		Table.Note = TEXT("Hard waves (20/wave). No allies on this level (unless soldier bought in shop).");
+		Table.Note = TEXT("Hard waves (20/wave). No allies in this mission (unless soldier bought in shop).");
 	}
 	else if (L == LevelPlans::GunnerLevel)
 	{
-		Table.Note = TEXT("Hard waves (20/wave) + 1 giant. Machine gunner covers your back all level.");
+		Table.Note = TEXT("Hard waves (20/wave) + 1 giant. Machine gunner covers your back the whole mission.");
 	}
 	else if (L == LevelPlans::GunnerCopyLevel)
 	{
-		Table.Note = TEXT("Night: level 7's enemies + 20 spiders (in the total). Machine gunner covers your back all level.");
+		Table.Note = TEXT("Night: mission 7's enemies + 20 spiders (in the total). Machine gunner covers your back the whole mission.");
 	}
 	else if (L == 8)
 	{
-		Table.Note = TEXT("Giants level (flyers & giants). Forest & lake snakes spawn separately.");
+		Table.Note = TEXT("Giants mission (flyers & giants). Forest & lake snakes spawn separately.");
 	}
 	else if (L >= NumDistinctLevels)
 	{
-		Table.Note = TEXT("Days 9-11 (all enemy types); machine gunner on day 9. Day 12: 10 spears, then 2 giants + 8 spears, over and over until the main enemy is dead.");
+		Table.Note = TEXT("Missions 9-11 (all enemy types); machine gunner in mission 9. Mission 12: 10 spears, then 2 giants + 8 spears, over and over until the main enemy is dead.");
 	}
 	else
 	{

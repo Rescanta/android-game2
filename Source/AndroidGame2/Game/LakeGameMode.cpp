@@ -160,9 +160,9 @@ void ALakeGameMode::BeginPlay()
 		CastleBestKills = Saves->BestCastleKills;
 		if (const int32 Last = ULakeSaveGame::Newest(Saves->Entries, ESaveKind::Lake); Last != INDEX_NONE)
 		{
-			// (Named saves only: "Day 5 - Day 5" says nothing.)
-			const FString Day = FString::Printf(TEXT("Day %d"), Saves->Entries[Last].Day);
-			const FString Name = Saves->Entries[Last].Name;
+			// (Named saves only: "Mission 5 - Mission 5" says nothing.)
+			const FString Day = Saves->Entries[Last].DayLabel();
+			const FString Name = Saves->Entries[Last].ShownName();
 			ContinueLabel = Name == Day ? Day : Day + TEXT(" - ") + (Name.Len() > 16 ? Name.Left(15) + TEXT("...") : Name);
 		}
 		CastleBestWave = Saves->BestCastleWave;
@@ -222,7 +222,7 @@ void ALakeGameMode::TickStore()
 		if (HUD && Lock.IsOpen(WaitedFor) && HUD->GetScreen() == EMenuScreen::DayLocked)
 		{
 			HUD->SetScreen(EMenuScreen::None);
-			HUD->SetNotice(TEXT("The wait is over: the last Lake days and EXTRAS are open!"));
+			HUD->SetNotice(TEXT("The wait is over: the last Lake missions and EXTRAS are open!"));
 		}
 	}
 	StoreBilling::FNews News;
@@ -1231,7 +1231,7 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 	case Codes::EKind::SkipTime:
 		if (MatchState != ELakeMatchState::Playing)
 		{
-			return TEXT("Time can only be skipped during a day");
+			return TEXT("Time can only be skipped while playing");
 		}
 		DayClock.Skip(Code.Value);
 		return TEXT("The sun stays put now: nothing to skip");
@@ -1246,7 +1246,7 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 	{
 		if (MatchState != ELakeMatchState::Playing && MatchState != ELakeMatchState::DayEnd && MatchState != ELakeMatchState::Briefing)
 		{
-			return TEXT("Days can only be skipped in a game");
+			return TEXT("Missions and days can only be skipped in a game");
 		}
 		if (bCastle && bCastleVictory)
 		{
@@ -1255,7 +1255,7 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 		const int32 Day = bCastle ? FMath::Min(Codes::DayAfterSkip(CastleDay, FMath::RoundToInt(Code.Value)), CastleSurvivalRules::Days)
 			: Codes::DayAfterSkip(DayClock.Day, FMath::RoundToInt(Code.Value));
 		GoToDay(Day);
-		return FString::Printf(TEXT("Day %d"), Day);
+		return FString::Printf(TEXT("%s %d"), bCastle ? TEXT("Day") : TEXT("Mission"), Day);
 	}
 	case Codes::EKind::AddMoney:
 		Euros += FMath::RoundToInt(Code.Value);
@@ -1281,8 +1281,6 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 		return false;
 	}
 	FLakeSaveEntry E;
-	E.Name = Name.TrimStartAndEnd().IsEmpty() ? FString::Printf(TEXT("%s %d"), bSurvival ? TEXT("Wave") : TEXT("Day"),
-		MatchState == ELakeMatchState::DayEnd ? DayClock.Day + 1 : DayClock.Day) : Name.TrimStartAndEnd();
 	// Saved at the end of a day: the next load starts the following day (or Day 1 after the Lake's victory for New Game+).
 	E.Day = bLakeVictory ? 1 : (MatchState == ELakeMatchState::DayEnd ? DayClock.Day + 1 : DayClock.Day);
 	E.Health = bLakeVictory ? Player->GetMaxHealth() : Player->GetHealthToSave();
@@ -1302,6 +1300,11 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 		E.FighterHealth = IsValid(Fighter) && !Fighter->IsDead() ? Fighter->GetHealth() : 0.f;
 		E.GunnerHealth = IsValid(Gunner) && !Gunner->IsDead() ? Gunner->GetHealth() : 0.f;
 		E.bCastleMap = bCastleMap;
+	}
+	E.Name = Name.TrimStartAndEnd();
+	if (E.Name.IsEmpty())
+	{
+		E.Name = E.DayLabel();
 	}
 	E.SavedAt = FDateTime::Now();
 	E.StoreArsenal(Player->GetArsenal());
