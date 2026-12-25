@@ -2229,36 +2229,32 @@ void ALakeWorld::BuildYard()
 		}
 	}
 
-	// White hydrangea bushes beside the tank.
-	if (BushMesh)
+	// Mossy boulders beside the tank (the castle gardens' ones, tools/art/boulder.py), each with an invisible box.
 	{
-		// Hydrangeas: leafy green bushes covered in round white flower heads.
-		UHierarchicalInstancedStaticMeshComponent* Leaves = MakeFoliage(BushMesh, MatLeaves, false, true, 0.f);
-		UHierarchicalInstancedStaticMeshComponent* Flowers = MakeFoliage(BushMesh, MatHydrangea, false, false, 0.f);
 		const FVector3f Spots[] = { { -7.5f, 7.0f, 1.0f }, { -7.9f, 8.8f, 1.15f }, { -7.1f, 10.1f, 0.95f }, { -8.4f, 5.9f, 0.9f }, { -10.6f, 9.9f, 0.85f } };
-		TArray<FTransform> LeafT, FlowerT;
-		FRandomStream FlowerRng(Seed + 3);
-		for (const FVector3f& S : Spots)
+		for (int32 Kind = 0; Kind < 2; ++Kind)
 		{
-			const FVector2D XY = Yard.ToWorld(S.X, S.Y);
-			const FVector Base = GroundPoint(XY, -0.05f);
-			LeafT.Add(FTransform(YawQuat(S.X * 77.f), Base, FVector(S.Z)));
-			// Solid like the stones (up close the white heads look like a rock; the player walked right through).
-			UBoxComponent* Box = MakeStoneCollider(this, Root, BushMesh, LeafT.Last(), false);
-			Box->ComponentTags.Add(TEXT("Hydrangea"));
-			Generated.Add(Box);
-			for (int32 i = 0; i < 9; ++i)
+			UStaticMesh* const Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boulder/SM_Boulder_%d.SM_Boulder_%d"), Kind, Kind));
+			if (!Mesh)
 			{
-				// Points on the upper part of the bush (bush is ~1 m wide, ~0.75 m tall at scale 1).
-				const float A = FlowerRng.FRandRange(0.f, UE_TWO_PI);
-				const float Up = FlowerRng.FRandRange(0.25f, 1.f);
-				const FVector Dir(FMath::Cos(A) * (1.f - Up * 0.6f), FMath::Sin(A) * (1.f - Up * 0.6f), Up);
-				const FVector Pos = Base + FVector(0, 0, 35.f * S.Z) + Dir.GetSafeNormal() * FVector(48.f, 48.f, 38.f) * S.Z;
-				FlowerT.Add(FTransform(YawQuat(FlowerRng.FRandRange(0.f, 360.f)), Pos, FVector(FlowerRng.FRandRange(0.22f, 0.3f) * S.Z)));
+				continue;
 			}
+			TArray<FTransform> BoulderT;
+			for (int32 i = Kind; i < UE_ARRAY_COUNT(Spots); i += 2)
+			{
+				const FVector3f& S = Spots[i];
+				const FVector2D XY = Yard.ToWorld(S.X, S.Y);
+				BoulderT.Add(FTransform(YawQuat(S.X * 77.f), GroundPoint(XY, -0.16f), FVector(S.Z)));
+				UBoxComponent* Box = MakeStoneCollider(this, Root, Mesh, BoulderT.Last(), false);
+				Box->ComponentTags.Add(TEXT("Boulder"));
+				Generated.Add(Box);
+				ShadowCasters.Add(FShadowCaster::MakeBlob(XY, 0.5f * S.Z, 0.f, 0.7f * S.Z, 0.55f));
+			}
+			// A little darker than in the castle: the Lake's sun bleaches them.
+			UMaterialInstanceDynamic* const Look = UMaterialInstanceDynamic::Create(Mesh->GetMaterial(0), this);
+			Look->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.60f, 0.60f, 0.62f));
+			MakeFoliage(Mesh, Look, false, false, 0.f)->AddInstances(BoulderT, false, true, false);
 		}
-		Leaves->AddInstances(LeafT, false, true, false);
-		Flowers->AddInstances(FlowerT, false, true, false);
 	}
 
 	// Old wooden tripod frame behind the tank.

@@ -168,6 +168,7 @@ bool FWaveRunTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("first wave comes at once"), R.Advance(0, true) && R.Wave == 0);
 	TestFalse(TEXT("no second wave while the first is still being placed"), R.Advance(0, false));
 	TestFalse(TEXT("no second wave while some of the first live"), R.Advance(3, true));
+	TestTrue(TEXT("minimap shows the opening wave"), R.RevealsEnemies());
 	R.Tick(500.f);
 	TestFalse(TEXT("the opening wave: not even one may be left, however long it takes"), R.Advance(1, true));
 	for (int32 i = 0; i < 4; ++i)
@@ -175,8 +176,8 @@ bool FWaveRunTest::RunTest(const FString& Parameters)
 		R.OnKilled();
 	}
 	TestEqual(TEXT("remaining"), R.Remaining(), 30);
-	TestFalse(TEXT("minimap hides enemies with 30 left"), R.RevealsEnemies());
 	TestTrue(TEXT("next wave once all are dead"), R.Advance(0, true) && R.Wave == 1);
+	TestFalse(TEXT("minimap hides enemies with 30 left"), R.RevealsEnemies());
 	R.Advance(0, true);
 	R.Advance(0, true);
 	TestEqual(TEXT("on the last wave"), R.Wave, 3);
@@ -372,11 +373,23 @@ bool FWeaponEconomyTest::RunTest(const FString& Parameters)
 	A.LoadOneMagazine(2);
 	A.RefillGuns();
 	TestEqual(TEXT("shotgun is not refilled by a new level (magazines are bought)"), A.StateOfSlot(2).TotalAmmo(), 6);
-	A.LoadBullets(2, PickupRules::Day1ShotgunBullets);
-	TestTrue(TEXT("day 1's shotgun: 40 bullets"), A.StateOfSlot(2).Ammo == 6 && A.StateOfSlot(2).TotalAmmo() == 40);
-	A.LoadBullets(1, PickupRules::Day1SniperBullets);
-	TestTrue(TEXT("day 1's sniper rifle: 35 bullets"), A.StateOfSlot(1).Ammo == 5 && A.StateOfSlot(1).TotalAmmo() == 35);
-	A.AddBullets(1, PickupRules::Day1SniperBullets);
+	FRandomStream Random(7);
+	TSet<int32> Rolled;
+	for (int32 i = 0; i < 300; ++i)
+	{
+		const int32 Shotgun = PickupRules::RollDay1ShotgunBullets(Random), Sniper = PickupRules::Day1SniperBullets(Shotgun);
+		Rolled.Add(Shotgun);
+		A.LoadBullets(2, Shotgun);
+		A.LoadBullets(1, Sniper);
+		if (Shotgun < 32 || Shotgun > 38 || Sniper < 32 || Sniper > 38 || A.StateOfSlot(1).TotalAmmo() + A.StateOfSlot(2).TotalAmmo() != 70)
+		{
+			AddError(FString::Printf(TEXT("day 1's guns: shotgun %d, sniper %d bullets"), Shotgun, Sniper));
+		}
+	}
+	TestEqual(TEXT("every number from 32 to 38 comes up"), Rolled.Num(), 7);
+	A.LoadBullets(1, 35);
+	TestTrue(TEXT("a full magazine, the rest in reserve"), A.StateOfSlot(1).Ammo == 5 && A.StateOfSlot(1).TotalAmmo() == 35);
+	A.AddBullets(1, 35);
 	TestEqual(TEXT("already carried: that many more"), A.StateOfSlot(1).TotalAmmo(), 70);
 	A.AddBullets(1, 1000);
 	TestEqual(TEXT("... up to its max"), A.StateOfSlot(1).TotalAmmo(), 120);

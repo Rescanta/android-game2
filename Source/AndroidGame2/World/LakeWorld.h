@@ -15,7 +15,7 @@ class UStaticMesh;
 
 /**
  * Builds the whole lake map procedurally from FLakeTerrain: terrain, water, forest, rocks, the yard from the
- * reference video (IBC tank, hydrangeas, wooden tripod, planks, stone bank), the two-storey dark red brick house,
+ * reference video (IBC tank, mossy boulders, wooden tripod, planks, stone bank), the two-storey dark red brick house,
  * a small pier and the invisible boundary inside the forest.
  *
  * Generated at load (PostInitializeComponents) in game worlds and in OnConstruction for the editor preview.

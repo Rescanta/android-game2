@@ -232,6 +232,37 @@ namespace SpawnRules
 	 *  player is looking if there is one. */
 	ANDROIDGAME2_API bool ChooseWoodsEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, const FVector2D& PlayerForward, float MinDist, float MaxDist, FRandomStream& Rng, FWoodsEntry& Out);
 
+	/** Half of the Lake's spear creatures come out of the woods the same way, but CLOSE to the player and from any side:
+	 *  the place they come out at is this far (metres) from the player, or the nearest there is (the fog is ~90 m from
+	 *  the yard), with a clear run to the player. False (they come across the lake) if there is none within
+	 *  CloseWoodsGiveUp, e.g. with the player inside the house or the lake castle. The other half comes from across the lake. */
+	constexpr float CloseWoodsMin = 25.f;
+	constexpr float CloseWoodsMax = 60.f;
+	constexpr float CloseWoodsGiveUp = 110.f;
+	ANDROIDGAME2_API bool ChooseCloseWoodsEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, FRandomStream& Rng, FWoodsEntry& Out);
+	/** Whose turn it is: of every two spear creatures one comes from the woods close by, which of the two is random. */
+	struct FWoodsHalf
+	{
+		bool IsWoods(FRandomStream& Rng)
+		{
+			if (!bRolled)
+			{
+				bRolled = true;
+				bNow = bSecond ? !bNow : Rng.FRand() < 0.5f;
+			}
+			return bNow;
+		}
+		/** That one is on the map: on to the next. */
+		void Spawned()
+		{
+			bRolled = false;
+			bSecond = !bSecond;
+		}
+
+	private:
+		bool bNow = false, bRolled = false, bSecond = false;
+	};
+
 	/** How far either side of straight across the lake a spawn may be (radians, round the lake). */
 	constexpr float AcrossSpread = 0.6f;
 

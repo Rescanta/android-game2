@@ -195,7 +195,9 @@ bool FBowGiantLakeTest::RunTest(const FString& Parameters)
 	auto Target = [&](const FVector2D& XYm)
 	{
 		const FVector2D XY = FVector2D(Origin) + XYm * 100.f;
-		AAllyGunner* G = Test.World->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), FVector(XY, Lake->GetGroundZ(XY) + 110.f), FRotator::ZeroRotator);
+		FActorSpawnParameters Always; // one of the yard's boulders may lie right there
+		Always.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AAllyGunner* G = Test.World->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), FVector(XY, Lake->GetGroundZ(XY) + 110.f), FRotator::ZeroRotator, Always);
 		G->SetCastleAlly(true, 1.e6f);
 		G->GetCharacterMovement()->DisableMovement();
 		return G;
@@ -396,6 +398,105 @@ bool FBowGiantLakeTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("not while he is in the woods"), Boss->CanBeSwapped());
 		Boss->Destroy();
 		Prey->Destroy();
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCloseWoodsTest, "AndroidGame2.World.SpearsFromWoods", BowGiantTestsLocal::Flags)
+bool FCloseWoodsTest::RunTest(const FString& Parameters)
+{
+	// Half of them, and never more than two the same way in a row.
+	{
+		FRandomStream Rng(11);
+		SpawnRules::FWoodsHalf Half;
+		int32 Woods = 0, Row = 0, Longest = 0;
+		bool bLast = false;
+		for (int32 i = 0; i < 100; ++i)
+		{
+			const bool bWoods = Half.IsWoods(Rng);
+			TestEqual(TEXT("asked again before it is on the map: the same"), Half.IsWoods(Rng), bWoods);
+			Half.Spawned();
+			Woods += bWoods ? 1 : 0;
+			Row = i > 0 && bWoods == bLast ? Row + 1 : 1;
+			Longest = FMath::Max(Longest, Row);
+			bLast = bWoods;
+		}
+		TestEqual(TEXT("exactly half out of the woods"), Woods, 50);
+		TestEqual(TEXT("mixed up"), Longest, 2);
+	}
+
+	BowGiantTestsLocal::FBowTestWorld Test;
+	ALakeWorld* Lake = Test.World->SpawnActor<ALakeWorld>();
+	if (!TestNotNull(TEXT("lake world"), Lake))
+	{
+		return false;
+	}
+	const FVector2D Origin(Lake->GetActorLocation());
+	const FLakeTerrain& T = Lake->GetTerrain();
+	FRandomStream Rng(21);
+
+	// Wherever the player is on the ring there is a place close by, in the fog where the player can't go.
+	int32 Found = 0, Close = 0, Tries = 0;
+	FString Without;
+	for (int32 i = 0; i < 48; ++i)
+	{
+		const float Theta = -UE_PI + i * UE_TWO_PI / 48.f;
+		const FVector2D Player = i == 0 ? T.PlayerSpawnXY() : T.PointAt(Theta, T.PathOffset(Theta));
+		for (int32 k = 0; k < 5; ++k, ++Tries)
+		{
+			SpawnRules::FWoodsEntry E;
+			if (!SpawnRules::ChooseCloseWoodsEntry(T, Player, Rng, E))
+			{
+				Without += k == 0 ? FString::Printf(TEXT(" %d"), i) : FString();
+				TestTrue(TEXT("found at the spawn"), i > 0);
+				continue;
+			}
+			++Found;
+			const float D = FVector2D::Distance(E.Entry, Player);
+			Close += D >= SpawnRules::CloseWoodsMin && D <= SpawnRules::CloseWoodsMax ? 1 : 0;
+			TestTrue(TEXT("starts in the fog past the invisible wall"), T.DistanceInsideBoundary(E.From.X, E.From.Y) < -3.f);
+		}
+	}
+	TestTrue(FString::Printf(TEXT("found %d / %d, close %d, none at%s"), Found, Tries, Close, *Without), Found >= Tries * 8 / 10 && Close >= Tries * 6 / 10);
+
+	UE_LOG(LogTemp, Display, TEXT("Woods found %d / %d, close %d, none at%s"), Found, Tries, Close, *Without);
+	// They really run out through the trees and get to the player.
+	AAllyGunner* Victim = Test.World->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), Lake->GetPlayerSpawnTransform());
+	Victim->SetCastleAlly(true, 1.e6f);
+	Victim->GetCharacterMovement()->DisableMovement();
+	Victim->SetActorTickEnabled(false);
+	const EEnemyVariant Variants[] = { EEnemyVariant::Normal, EEnemyVariant::Runner, EEnemyVariant::Brute };
+	for (int32 i = 0; i < 15; ++i)
+	{
+		const float Theta = -UE_PI + i * UE_TWO_PI / 15.f;
+		const FVector2D Player = i < 3 ? T.PlayerSpawnXY() : T.PointAt(Theta, T.PathOffset(Theta));
+		const FVector2D PlayerCm = Origin + Player * 100.f;
+		Victim->SetActorLocation(FVector(PlayerCm, Lake->GetGroundZ(PlayerCm) + 110.f));
+		SpawnRules::FWoodsEntry E;
+		if (!SpawnRules::ChooseCloseWoodsEntry(T, Player, Rng, E))
+		{
+			continue;
+		}
+		const FVector2D From = Origin + E.From * 100.f;
+		const FTransform At(FRotator::ZeroRotator, FVector(From, Lake->GetGroundZ(From) + 120.f));
+		AEnemyCreature* C = Test.World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+		C->SetKind(EEnemyKind::Spear);
+		C->SetVariant(Variants[i % 3]);
+		C->FinishSpawning(At);
+		C->EnterFromWoods(Origin + E.Entry * 100.f);
+		const FVector2D Start = FVector2D(C->GetActorLocation() - FVector(Origin, 0.f)) / 100.f;
+		TestTrue(TEXT("stands outside at first"), T.DistanceInsideBoundary(Start.X, Start.Y) < -3.f);
+		float InAt = -1.f, Came = -1.f;
+		for (int32 Frame = 0; Frame < 60 * 40 && Came < 0.f; ++Frame)
+		{
+			Test.Step();
+			InAt = InAt < 0.f && !C->IsEntering() ? Frame / 60.f : InAt;
+			Came = FVector::Dist2D(C->GetActorLocation(), Victim->GetActorLocation()) < 350.f ? Frame / 60.f : -1.f;
+		}
+		const FString What = FString::Printf(TEXT("%d (variant %d): in at %.1f s, at the player (%.0f m) at %.1f s"), i, i % 3, InAt, FVector2D::Distance(E.Entry, Player), Came);
+		UE_LOG(LogTemp, Display, TEXT("Woods %s"), *What);
+		TestTrue(What, InAt > 0.f && InAt < 6.f && Came > InAt);
+		C->Destroy();
 	}
 	return true;
 }

@@ -320,9 +320,14 @@ namespace PickupRules
 	}
 	/** These come with only one magazine when picked up (the rest is bought in the shop, Shop::MagazinePrice). */
 	inline bool GivesOneMagazine(EWeapon Weapon) { return Weapon == EWeapon::Sniper || Weapon == EWeapon::Rifle || Weapon == EWeapon::Shotgun; }
-	/** Bullets with the two guns lying at the start of Lake day 1 (user's wish). */
-	constexpr int32 Day1SniperBullets = 35;
-	constexpr int32 Day1ShotgunBullets = 40;
+	/** Bullets with the two guns lying at the start of Lake day 1 (user's wish): each random within these limits, the
+	 *  two together always Day1BulletsTogether. */
+	constexpr int32 Day1MinBullets = 32;
+	constexpr int32 Day1MaxBullets = 38;
+	constexpr int32 Day1BulletsTogether = 70;
+	static_assert(Day1MinBullets + Day1MaxBullets == Day1BulletsTogether, "the other gun must stay within the limits too");
+	inline int32 RollDay1ShotgunBullets(FRandomStream& Random) { return Random.RandRange(Day1MinBullets, Day1MaxBullets); }
+	inline int32 Day1SniperBullets(int32 ShotgunBullets) { return Day1BulletsTogether - ShotgunBullets; }
 	inline bool InReach(const FVector& Player, const FVector& Pickup)
 	{
 		return FVector::DistSquared2D(Player, Pickup) <= TakeRadius * TakeRadius && FMath::Abs(Player.Z - Pickup.Z) < 250.f;

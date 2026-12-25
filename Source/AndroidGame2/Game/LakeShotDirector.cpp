@@ -66,7 +66,7 @@ void ALakeShotDirector::ShootAfterReload()
 	{
 		Time += Dt;
 		++Frame;
-		const TCHAR* Name = Frame == 3 ? TEXT("19x_new_game_after_death_first") : Time > 3.f && Frame > 0 ? TEXT("19x_new_game_after_death") : nullptr;
+		const TCHAR* Name = Frame == 3 ? TEXT("19y_new_game_after_death_first") : Time > 3.f && Frame > 0 ? TEXT("19y_new_game_after_death") : nullptr;
 		if (Name)
 		{
 			FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir() / FString(Name) + TEXT(".png")), false, false);
@@ -203,6 +203,10 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("70_castle_cellar"), Look(Pt(-40.f, -13.f, -10.7f), Pt(-21.f, 6.f, -10.2f)) });
 		Shots.Add({ TEXT("70b_castle_main_gate"), Look(Pt(-86.f, 9.f, -10.7f), Pt(-93.f, 0.f, -9.8f)) });
 		Shots.Add({ TEXT("71_castle_stairs_down"), Look(Pt(21.5f, -25.2f, 2.4f), Pt(9.f, -27.8f, -2.f)) });
+		Shots.Add({ TEXT("71c_castle_stairwell_edge"), Look(Pt(9.6f, 25.2f, 2.4f), Pt(13.f, 28.6f, 0.5f)) });
+		Shots.Add({ TEXT("71d_castle_stairwell_roof"), Look(Pt(-58.f, 24.6f, 2.2f), Pt(-55.f, 28.6f, 0.4f)) });
+		Shots.Add({ TEXT("77_castle_boulder"), Look(Pt(-6.6f, 15.2f, 1.9f), Pt(-5.4f, 17.1f, 0.8f)) });
+		Shots.Add({ TEXT("77b_castle_garden_boulders"), Look(Pt(-17.5f, 7.5f, 2.3f), Pt(-9.f, 14.f, 0.9f)) });
 		Shots.Add({ TEXT("71b_castle_stairs_roof"), Look(Pt(-52.f, -11.f, 3.4f), Pt(-36.f, -22.f, 3.f)) });
 		Shots.Add({ TEXT("72_castle_thrown_view"), Look(Pt(48.f, 20.f, 18.f), Pt(20.f, 6.f, -16.f)) });
 		auto AddFlyerShot = [&](const TCHAR* Name, const FTransform& View, int32 Extra)
@@ -353,6 +357,7 @@ void ALakeShotDirector::Setup()
 	const FTransform Spawn = Lake->GetPlayerSpawnTransform();
 	Shots.Add({ TEXT("01_yard_view"), FTransform(Spawn.Rotator(), Spawn.GetLocation() + FVector(0, 0, 60)) });
 	Shots.Add({ TEXT("02_yard_props"), Look(W(Yard.ToWorld(-2.f, 3.f), 1.7f), W(Yard.ToWorld(-9.f, 9.f), 0.8f)) });
+	Shots.Add({ TEXT("02b_yard_boulders"), Look(W(Yard.ToWorld(-4.6f, 7.2f), 1.7f), W(Yard.ToWorld(-8.f, 8.4f), 0.4f)) });
 	FShot HouseShot{ TEXT("03_house"), Look(W(Yard.ToWorld(H.X + 9.f, H.Y - 16.f), 2.2f), W(Yard.ToWorld(H.X, H.Y + 2.5f), 4.2f)) };
 	HouseShot.HouseRuined = 0;
 	Shots.Add(HouseShot);
@@ -614,7 +619,7 @@ void ALakeShotDirector::Setup()
 	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
 		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_day_locked"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save"),
-		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_new_game_after_death") };
+		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play"), TEXT("19y_new_game_after_death") };
 	for (int32 Screen = 1; Screen <= UE_ARRAY_COUNT(MenuNames); ++Screen)
 	{
 		FShot M{ MenuNames[Screen - 1], Spawn };
@@ -885,6 +890,23 @@ void ALakeShotDirector::Setup()
 		Night.LakeDay = 6;
 		Night.Delay = 8.f;
 		Shots.Add(Night);
+		// Day 1 with its last 3 enemies left: the minimap comes up with their red dots.
+		FShot LastThree{ TEXT("36_day01_last_three"), Brief.View };
+		LastThree.HudMode = 2;
+		LastThree.Special = 33;
+		LastThree.LakeDay = 1;
+		LastThree.Delay = 2.f;
+		Shots.Add(LastThree);
+		// Spear creatures running out of the woods close to the player: still among the trees, then on the grass.
+		for (const float Delay : { 0.9f, 1.8f })
+		{
+			FShot Woods{ Delay < 1.f ? TEXT("37a_spears_in_woods") : TEXT("37b_spears_out_of_woods"), Brief.View };
+			Woods.HudMode = 2;
+			Woods.Special = 34;
+			Woods.LakeDay = 2;
+			Woods.Delay = Delay;
+			Shots.Add(Woods);
+		}
 		FShot Day{ TEXT("33b_day12_bow_giant"), Brief.View };
 		Day.HudMode = 2;
 		Day.Special = 10;
@@ -989,7 +1011,7 @@ void ALakeShotDirector::Setup()
 	}
 	else
 	{
-		Shots.RemoveAll([](const FShot& S) { return S.Name.StartsWith(TEXT("19x")); }); // reloads the map and quits: only when asked for
+		Shots.RemoveAll([](const FShot& S) { return S.Name.StartsWith(TEXT("19y")); }); // reloads the map and quits: only when asked for
 	}
 }
 
@@ -1138,6 +1160,14 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			else
 			{
 				GM->ContinueFromBriefing();
+				if (Shot.LakeDay == 1)
+				{
+					GM->LeaveEnemiesForShots(3);
+				}
+				if (Shot.Special == 34)
+				{
+					GM->SpawnWoodsSpearsForShots();
+				}
 			}
 		}
 		return;
@@ -1307,6 +1337,10 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 						auto HasIt = [&]() { const AFPSCharacter* C = Cast<AFPSCharacter>(PC->GetPawn()); return C && C->GetArsenal().Has(EWeapon::WireGun); };
 						const bool bGotIt = GM->GetMatchState() == ELakeMatchState::Briefing && HasIt();
 						GM->ContinueFromBriefing();
+						const bool bHowTo = GM->GetMatchState() == ELakeMatchState::Briefing && HUD->GetScreen() == EMenuScreen::HowToPlay;
+						GM->ContinueFromBriefing();
+						const bool bStarted = GM->GetMatchState() == ELakeMatchState::Playing && HUD->GetScreen() == EMenuScreen::None;
+						UE_LOG(LogTemp, Display, TEXT("How to play check: after the briefing %d, then the mission starts %d"), bHowTo, bStarted);
 						GM->GoToDay(6);
 						const bool bSix = HasIt();
 						GM->SaveGame(TEXT("Special"));
@@ -1328,6 +1362,10 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					HUD->SpecialPicked = M == 21 ? EWeapon::WireGun : NoWeapon;
 					HUD->bSpecialNone = M == 22;
 					HUD->SetScreen(EMenuScreen::SpecialChoice);
+				}
+				else if (M == 25)
+				{
+					HUD->SetScreen(EMenuScreen::HowToPlay);
 				}
 				else if (M == 23)
 				{
@@ -1415,7 +1453,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					GM->ShowMenuCameraForShots(); // the real way: main menu, NEW GAME
 					GM->StartNewGame(true);
 				}
-				else if (M == 25)
+				else if (M == 26)
 				{
 					GM->StartNewGame(false);
 					GM->OnPlayerDied();

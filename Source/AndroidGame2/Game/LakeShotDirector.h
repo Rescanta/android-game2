@@ -23,7 +23,7 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	static bool IsRequested();
-	/** Shot 19x (NEW GAME after a death) reloads the map, which ends the director: these take its pictures and quit. */
+	/** Shot 19y (NEW GAME after a death) reloads the map, which ends the director: these take its pictures and quit. */
 	static void ShootAfterReload();
 	/** The HUD stays hidden during the world shots; the last shots show the menu and the in-game HUD. */
 	static bool IsHudHidden() { return IsRequested() && bHideHud; }

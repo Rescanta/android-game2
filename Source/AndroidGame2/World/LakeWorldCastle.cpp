@@ -17,6 +17,7 @@
 
 #include "Components/BoxComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
+#include "Components/BoxComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -500,8 +501,13 @@ void ALakeWorld::BuildCastleCourtyard()
 		ShadowCasters.Add(FShadowCaster::MakeTrunk(FC, 2.4f, 4.8f, 0.58f));
 	}
 
-	// ----- Four Symmetrical Framed Garden Parterres (lush green lawns, white hydrangeas, carved stone benches) -----
-	TArray<FTransform> HydrangeaLeafT, HydrangeaFlowerT;
+	// ----- Four Symmetrical Framed Garden Parterres (lush green lawns, mossy boulders, carved stone benches) -----
+	UStaticMesh* const BoulderMeshes[] = {
+		LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Boulder/SM_Boulder_0.SM_Boulder_0")),
+		LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Boulder/SM_Boulder_1.SM_Boulder_1")),
+	};
+	TArray<FTransform> BoulderT[UE_ARRAY_COUNT(BoulderMeshes)];
+	int32 BoulderCount = 0;
 	FRandomStream GardenRng(Seed + 41);
 	for (const CastleLayout::FGardenBed& Bed : CastleLayout::GardenBeds())
 	{
@@ -531,35 +537,36 @@ void ALakeWorld::BuildCastleCourtyard()
 		BoxM(MatCastleStoneTrim, BenchX - 1.05f, BenchX - 0.80f, BenchY - 0.26f, BenchY + 0.26f, GZ, GZ + 0.44f);
 		BoxM(MatCastleStoneTrim, BenchX + 0.80f, BenchX + 1.05f, BenchY - 0.26f, BenchY + 0.26f, GZ, GZ + 0.44f);
 
-		// White hydrangea bushes tucked in the garden corners.
-		if (BushMesh)
+		// Mossy boulders in the garden corners (tools/art/boulder.py), solid: each has an invisible box like the Lake's rocks.
+		const FVector2D Corners[] = {
+			{ Bed.X0 + 1.4f, Bed.Y0 + 1.4f },
+			{ Bed.X1 - 1.4f, Bed.Y1 - 1.4f },
+			{ Bed.X0 + 1.6f, Bed.Y1 - 1.5f },
+			{ Bed.X1 - 1.6f, Bed.Y0 + 1.5f },
+		};
+		for (const FVector2D& P : Corners)
 		{
-			const FVector2D Corners[] = {
-				{ Bed.X0 + 1.4f, Bed.Y0 + 1.4f },
-				{ Bed.X1 - 1.4f, Bed.Y1 - 1.4f },
-				{ Bed.X0 + 1.6f, Bed.Y1 - 1.5f },
-				{ Bed.X1 - 1.6f, Bed.Y0 + 1.5f },
-			};
-			for (const FVector2D& P : Corners)
+			const int32 Kind = BoulderCount++ % UE_ARRAY_COUNT(BoulderMeshes);
+			UStaticMesh* const Mesh = BoulderMeshes[Kind];
+			if (!Mesh)
 			{
-				const float S = GardenRng.FRandRange(0.85f, 1.15f);
-				const FVector Base = O + FVector(P.X, P.Y, GZ) * CM;
-				HydrangeaLeafT.Add(FTransform(YawQ(GardenRng.FRandRange(0.f, 360.f)), Base, FVector(S)));
-				for (int32 f = 0; f < 7; ++f)
-				{
-					const float A = GardenRng.FRandRange(0.f, UE_TWO_PI);
-					const float Up = GardenRng.FRandRange(0.3f, 1.f);
-					const FVector Dir(FMath::Cos(A) * (1.f - Up * 0.55f), FMath::Sin(A) * (1.f - Up * 0.55f), Up);
-					const FVector Pos = Base + FVector(0, 0, 35.f * S) + Dir.GetSafeNormal() * FVector(46.f, 46.f, 36.f) * S;
-					HydrangeaFlowerT.Add(FTransform(YawQ(GardenRng.FRandRange(0.f, 360.f)), Pos, FVector(GardenRng.FRandRange(0.22f, 0.30f) * S)));
-				}
+				continue;
 			}
+			const float S = GardenRng.FRandRange(0.85f, 1.15f);
+			const FTransform T(YawQ(GardenRng.FRandRange(0.f, 360.f)), O + FVector(P.X, P.Y, GZ) * CM, FVector(S));
+			BoulderT[Kind].Add(T);
+			UBoxComponent* const Box = MakeStoneCollider(this, Root, Mesh, T, false);
+			Box->ComponentTags.Add(TEXT("Boulder"));
+			Generated.Add(Box);
+			ShadowCasters.Add(FShadowCaster::MakeBlob(P, 0.5f * S, 0.f, 0.75f * S, 0.55f));
 		}
 	}
-	if (BushMesh && HydrangeaLeafT.Num() > 0)
+	for (int32 k = 0; k < UE_ARRAY_COUNT(BoulderMeshes); ++k)
 	{
-		MakeFoliage(BushMesh, MatLeaves, false, false, 0.f)->AddInstances(HydrangeaLeafT, false, true, false);
-		MakeFoliage(BushMesh, MatHydrangea, false, false, 0.f)->AddInstances(HydrangeaFlowerT, false, true, false);
+		if (BoulderMeshes[k])
+		{
+			MakeFoliage(BoulderMeshes[k], BoulderMeshes[k]->GetMaterial(0), false, false, 0.f)->AddInstances(BoulderT[k], false, true, false);
+		}
 	}
 
 	// ----- Six Ornamental Medieval Fire Braziers (fountain plaza + North Sky-Terrace) -----
@@ -716,6 +723,14 @@ void ALakeWorld::BuildCastleCurtainWalls()
 		// Solid outer curtain wall (honeyed limestone; it goes on down past the lower storeys, BuildCastleLowerWalls), with
 		// a dark skirting along the cloister inside.
 		BoxM(MatCastleStoneDark, -26.5f, 25.0f, YMin(InWallY - Sign * 0.07f, InWallY + Sign * 0.1f), YMax(InWallY - Sign * 0.07f, InWallY + Sign * 0.1f), GZ, GZ + 1.1f);
+		// Over the stairwell the skirting goes on down to where the storey below begins: a clean edge all along the hole.
+		for (const CastleLayout::FStairHole& H : CastleLayout::StairHoles())
+		{
+			if (H.bTop && H.X0 > -26.5f && H.Y0 * Sign > 0.f)
+			{
+				BoxM(MatCastleStoneDark, H.X0, H.X1, YMin(InWallY - Sign * 0.07f, InWallY + Sign * 0.1f), YMax(InWallY - Sign * 0.07f, InWallY + Sign * 0.1f), GZ - 0.35f, GZ + 0.2f); // overlaps: no pinholes at the joint
+			}
+		}
 		BoxM(MatCastleStone, -26.5f, 33.4f, YMin(InWallY, OutY), YMax(InWallY, OutY), GZ - 0.35f, RZ - 0.12f);
 		// Carved pale-ivory string-course & overhanging machicolation cornice beneath the parapet.
 		BoxM(MatCastleStoneTrim, -26.5f, 29.0f, YMin(OutY - Sign * 0.1f, OutY + Sign * 0.45f), YMax(OutY - Sign * 0.1f, OutY + Sign * 0.45f), RZ - 0.45f, RZ);

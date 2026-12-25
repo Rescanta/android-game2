@@ -557,6 +557,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 		return;
 	}
 	MatchState = ELakeMatchState::Playing;
+	bHowToPlayDue = bStartShop && IsLakeCampaign();
 	Kills = 0;
 	RunStats = FRunStats();
 	bGunnerFallen = false;
@@ -743,6 +744,22 @@ void ALakeGameMode::ContinueFromBriefing()
 	if (MatchState != ELakeMatchState::Briefing)
 	{
 		return;
+	}
+	AFPSHUD* HUD = nullptr;
+	if (const APlayerController* PC = GetWorld()->GetFirstPlayerController())
+	{
+		HUD = PC->GetHUD<AFPSHUD>();
+	}
+	if (bHowToPlayDue && HUD && DayClock.Day == 1)
+	{
+		bHowToPlayDue = false;
+		HUD->SetScreen(EMenuScreen::HowToPlay); // still paused; START comes back here
+		return;
+	}
+	bHowToPlayDue = false;
+	if (HUD)
+	{
+		HUD->SetScreen(EMenuScreen::None);
 	}
 	MatchState = ELakeMatchState::Playing;
 	UGameplayStatics::SetGamePaused(this, false);
@@ -1558,7 +1575,7 @@ int32 ALakeGameMode::SpawnUnit(const FSpawnUnit& Unit)
 		int32 Spawned = 0;
 		for (int32 i = 0; i < Unit.Count; ++i)
 		{
-			Spawned += SpawnEnemy(Unit.Kind, Unit.Variant, true) ? 1 : 0;
+			Spawned += (Unit.Kind == EEnemyKind::Spear ? SpawnSpear(Unit.Variant) : SpawnEnemy(Unit.Kind, Unit.Variant, true)) ? 1 : 0;
 		}
 		return Spawned;
 	}
@@ -1599,6 +1616,64 @@ int32 ALakeGameMode::SpawnUnit(const FSpawnUnit& Unit)
 		}
 	}
 	return Spawned;
+}
+
+AEnemyBase* ALakeGameMode::SpawnSpear(EEnemyVariant Variant)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const APawn* Player = PC ? PC->GetPawn() : nullptr;
+	if (!Lake || !Player)
+	{
+		return nullptr;
+	}
+	SpawnRules::FWoodsEntry E;
+	const bool bWoods = SpearWoods.IsWoods(Rng)
+		&& SpawnRules::ChooseCloseWoodsEntry(Lake->GetTerrain(), FVector2D(Player->GetActorLocation() - Lake->GetActorLocation()) / 100.f, Rng, E);
+	AEnemyBase* Enemy = bWoods ? SpawnSpearInWoods(Variant, E) : SpawnEnemy(EEnemyKind::Spear, Variant, true);
+	if (Enemy)
+	{
+		SpearWoods.Spawned();
+	}
+	return Enemy;
+}
+
+AEnemyBase* ALakeGameMode::SpawnSpearInWoods(EEnemyVariant Variant, const SpawnRules::FWoodsEntry& E)
+{
+	AEnemyCreature* Spear = Cast<AEnemyCreature>(SpawnEnemy(EEnemyKind::Spear, Variant, true, 0.f, true, nullptr, &E.From));
+	if (Spear)
+	{
+		Spear->EnterFromWoods(FVector2D(ALakeWorld::Find(GetWorld())->GetActorLocation()) + E.Entry * 100.f);
+	}
+	return Spear;
+}
+
+void ALakeGameMode::SpawnWoodsSpearsForShots()
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	APawn* Player = PC ? PC->GetPawn() : nullptr;
+	if (!Lake || !Player)
+	{
+		return;
+	}
+	// On the meadow (from the yard the woods are too far away for a picture).
+	const FLakeTerrain& Terrain = Lake->GetTerrain();
+	const float Theta = Terrain.YardAngle + 1.3f;
+	const FVector2D XY = FVector2D(Lake->GetActorLocation()) + Terrain.PointAt(Theta, Terrain.BoundaryDistance(Theta) - 22.f) * 100.f;
+	Player->SetActorLocation(FVector(XY, Lake->GetGroundZ(XY) + 120.f), false, nullptr, ETeleportType::TeleportPhysics);
+	SpawnRules::FWoodsEntry E;
+	if (!SpawnRules::ChooseCloseWoodsEntry(Lake->GetTerrain(), FVector2D(Player->GetActorLocation() - Lake->GetActorLocation()) / 100.f, Rng, E))
+	{
+		return;
+	}
+	const FVector2D Out = (E.From - E.Entry).GetSafeNormal(), Side(-Out.Y, Out.X);
+	for (int32 i = 0; i < 4; ++i)
+	{
+		const FVector2D Along = Side * (i - 1.5f) * 2.5f;
+		SpawnSpearInWoods(EEnemyVariant::Normal, { E.From + Along, E.Entry + Along });
+	}
+	PC->SetControlRotation((FVector(E.Entry * 100.f, 0.f) + Lake->GetActorLocation() - Player->GetActorLocation()).GetSafeNormal2D().Rotation());
 }
 
 AEnemyBase* ALakeGameMode::SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant, bool bCounted, float FlyHeightMetres, bool bFlyerClimbsBack, const FVector* At,
@@ -1899,8 +1974,10 @@ void ALakeGameMode::SpawnPickups()
 {
 	// On the grass a few steps ahead of where the player starts: sniper rifle to the right, shotgun to the left (the only
 	// free weapons; everything else is bought in the shop).
-	PlacePickup(EWeapon::Sniper, 380.f, 150.f, PickupRules::Day1SniperBullets);
-	PlacePickup(EWeapon::Shotgun, 380.f, -150.f, PickupRules::Day1ShotgunBullets);
+	FRandomStream Random(FMath::Rand());
+	const int32 ShotgunBullets = PickupRules::RollDay1ShotgunBullets(Random);
+	PlacePickup(EWeapon::Sniper, 380.f, 150.f, PickupRules::Day1SniperBullets(ShotgunBullets));
+	PlacePickup(EWeapon::Shotgun, 380.f, -150.f, ShotgunBullets);
 }
 
 void ALakeGameMode::PlacePickup(EWeapon Weapon, float AheadCm, float RightCm, int32 Bullets)
