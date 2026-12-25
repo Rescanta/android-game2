@@ -266,6 +266,14 @@ bool FArsenal::AddMagazine(int32 Index)
 	return true;
 }
 
+void FArsenal::RefillSlot(int32 Index)
+{
+	if (Index >= 0 && Index < MaxWeapons)
+	{
+		States[Index].Refill();
+	}
+}
+
 int32 FArsenal::NumCarried() const
 {
 	int32 N = 0;

@@ -156,15 +156,33 @@ int32 Shop::MagazinePrice(EWeapon Weapon)
 {
 	switch (Weapon)
 	{
-	case EWeapon::Pistol: return 50;
-	case EWeapon::Headhunter: return 50;
-	case EWeapon::Shotgun: return 200;
-	case EWeapon::Sniper: return 200;
-	case EWeapon::Rifle: return 100; // half the sniper's, for twice the bullets
-	case EWeapon::MachineGun: return 200;
+	case EWeapon::Pistol: return 25;
+	case EWeapon::Headhunter: return 25;
+	case EWeapon::Shotgun: return 100;
+	case EWeapon::Sniper: return 100;
+	case EWeapon::Rifle: return 50; // half the sniper's, for twice the bullets
+	case EWeapon::MachineGun: return 100;
 	case EWeapon::WallGun: return 2000; // one wall; it never holds more
 	default: return 0;
 	}
+}
+
+int32 Shop::RefillPrice(const FArsenal& Arsenal, int32 Slot)
+{
+	const EWeapon W = Arsenal.GetWeaponInSlot(Slot);
+	if (W == NoWeapon)
+	{
+		return 0;
+	}
+	const FRifleState& S = Arsenal.StateOfSlot(Slot);
+	const int32 Missing = S.MaxTotal - S.TotalAmmo();
+	if (S.IsMelee() || Missing <= 0)
+	{
+		return 0;
+	}
+	const int32 Magazine = MagazinePrice(W);
+	return Magazine > 0 ? FMath::DivideAndRoundUp(Missing * Magazine, S.MagazineSize)
+		: FMath::DivideAndRoundUp(Missing * (BuyPrice(W) / 2), S.MaxTotal);
 }
 
 Shop::EResult Shop::BuyMagazine(FArsenal& Arsenal, int32 Slot, int32& Money)
@@ -288,10 +306,23 @@ Shop::EResult Shop::Buy(FArsenal& Arsenal, EWeapon Weapon, int32& Money, int32& 
 	{
 		return EResult::AlreadyOwned;
 	}
-	if (Slot == INDEX_NONE)
+	if (Slot != INDEX_NONE)
 	{
-		Slot = Arsenal.FirstEmptySlot();
+		const int32 Refill = RefillPrice(Arsenal, Slot);
+		if (Refill <= 0)
+		{
+			return EResult::Maxed;
+		}
+		if (Money < Refill)
+		{
+			return EResult::NotEnoughMoney;
+		}
+		Money -= Refill;
+		Arsenal.RefillSlot(Slot);
+		OutSlot = Slot;
+		return EResult::Ok;
 	}
+	Slot = Arsenal.FirstEmptySlot();
 	if (Slot == INDEX_NONE)
 	{
 		return EResult::NoFreeSlot;
