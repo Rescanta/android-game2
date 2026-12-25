@@ -183,7 +183,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   fast, weak), 2 BRUTES (big, dark red, 15x health), 2 WALKING TREES (`Enemy/TreeEnemy`)). Flyers always come in 3s; the lowest of each trio CARRIES a spear creature or a snake (counted
   enemies, shootable while carried, `AEnemyBase::PickUp/Release`, `AEnemyCreature::CarryPassenger`) and drops it
   ~3.5 m short of the player once within 13 m. Snakes from the forest (old clock) and the lake come as always and
-  don't count. Spawns always on the far side of the lake from wherever the player is (`SpawnRules::ChooseSpawn`).
+  don't count. Spawns on the far side of the lake from wherever the player is (`SpawnRules::ChooseSpawn`), except
+  every second SPEAR CREATURE of the waves (its brute / runner too; user's wish: 50%): out of the WOODS CLOSE BY, 25-60 m from the player (~90 m in the wide yard: the nearest fog), from any side with a clear run (none, e.g. inside the house / lake castle: across the lake): it starts in the fog where the
+  player can't go and runs out through the trees (`SpawnRules::FWoodsHalf`, `ChooseCloseWoodsEntry`, `ALakeGameMode::SpawnSpear`, `EnterFromWoods`; test `World.SpearsFromWoods`, shots `37*`);
+  not day 1's opening 4 and not the ones flyers carry.
   SCORE = euros earned by killing (spending doesn't lower it); HIGHSCORE (`FHighscore`: best score + the level it
   reached) is recorded on level end, death and exit (kept in "LakeSaves" as BestScore / BestScoreLevel), shown big
   in the main menu, "NEW HIGHSCORE!" on the level-end / death screens. Level won: +40% of max health. A level has one fixed sun stage (see Sun

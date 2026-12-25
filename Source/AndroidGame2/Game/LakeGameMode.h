@@ -128,6 +128,8 @@ public:
 	/** Counts all but N of the level's enemies as killed. */
 	void LeaveEnemiesForShots(int32 N) { Waves.Killed = FMath::Max(0, Waves.Total() - N); }
 	class AEnemyCreature* SpawnFromWoodsForShots(bool bBrute) { return SpawnFromWoods(bBrute, 30.f, 60.f); }
+	/** Four spear creatures out of the woods close by, the player looking at them. */
+	void SpawnWoodsSpearsForShots();
 	void SetBowGiantForShots(class AEnemyCreature* Giant);
 	/** Shop: the castle minimap (Shop::CastleMapPrice), kept for the rest of the game. */
 	bool HasCastleMap() const { return bCastleMap; }
@@ -276,6 +278,11 @@ private:
 	void SpawnOpeningWave();
 	/** One unit of a wave (a single enemy, or 3 flyers whose lowest carries a passenger). Returns how many were placed. */
 	int32 SpawnUnit(const FSpawnUnit& Unit);
+	/** One spear creature of a wave (its brute / runner too): every second one out of the woods close to the player
+	 *  (SpawnRules::FWoodsHalf), the others across the lake. */
+	AEnemyBase* SpawnSpear(EEnemyVariant Variant);
+	/** A spear creature out of the woods at E. */
+	AEnemyBase* SpawnSpearInWoods(EEnemyVariant Variant, const SpawnRules::FWoodsEntry& E);
 	/** The sniper rifle and the pistol lying on the grass near the player spawn. */
 	void SpawnPickups();
 	/** Level 4 only (FighterRules): the fighter across the lake (any old one goes). */
@@ -436,6 +443,7 @@ private:
 	FWaveRun Waves;
 	/** Units of the current wave still to be placed (a few at a time). */
 	TArray<FSpawnUnit> SpawnQueue;
+	SpawnRules::FWoodsHalf SpearWoods;
 	float SpawnDelay = 0.f;
 	float AllKilledTime = -1.f;
 	/** The soldier bought in the shop: joins at the start of the next level (in the start shop: level 1). */

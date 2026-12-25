@@ -349,6 +349,10 @@ void AEnemyCreature::EnterFromWoods(const FVector2D& EntryXY)
 	bEntering = true;
 	EntryPoint = EntryXY;
 	EnterTime = 0.f;
+	if (Kind == EEnemyKind::Spear && !bCastleBossBrute)
+	{
+		Brain.Alert(); // he comes out running
+	}
 	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 	{
 		if (UPrimitiveComponent* Boundary = Lake->GetBoundary())
@@ -1462,7 +1466,9 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 		// Out of the woods first, through the invisible boundary; then he fights.
 		EnterTime += DeltaSeconds;
 		Waypoint = EntryPoint;
-		GetCharacterMovement()->MaxWalkSpeed = Kind == EEnemyKind::Giant ? GiantSpeed : CastleSurvivalRules::BossBrute::RunSpeedCmS;
+		GetCharacterMovement()->MaxWalkSpeed = Kind == EEnemyKind::Giant ? GiantSpeed
+			: bCastleBossBrute ? CastleSurvivalRules::BossBrute::RunSpeedCmS : FCreatureBrain::ChaseSpeed * SpeedFactor;
+		FlinchTime = FMath::Max(0.f, FlinchTime - DeltaSeconds);
 		WalkToWaypoint(DeltaSeconds);
 		if (EnterTime > 10.f)
 		{
