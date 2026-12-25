@@ -882,6 +882,34 @@ def material_castle_floor(textures):
 	return m
 
 
+def material_castle_steps(textures):
+	"""Castle stair & dais steps: T_CastleSteps photo on top walking surfaces (N.z > 0.7), single uniform
+	matching greenish stone colour on all vertical risers and sides."""
+	m = new_asset("M_CastleSteps", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("used_with_instanced_static_meshes", True)
+	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1400, 0)
+	nrm = expr(m, unreal.MaterialExpressionVertexNormalWS, -1400, 160)
+	size = scalar(m, "TileSize", 220.0, -1400, 300)
+	uv = custom(m, "return float2(P.x, -P.y) / S;", ["P", "S"], unreal.CustomMaterialOutputType.CMOT_FLOAT2, -1100, 0)
+	connect(wp, "", uv, "P")
+	connect(size, "", uv, "S")
+	tex = tex_param(m, "Tex", textures["T_CastleSteps"], -800, 0)
+	connect(uv, "", tex, "UVs")
+	side = vector(m, "SideColor", (0.11, 0.20, 0.075, 1), -800, 260)
+	pick = custom(m, "return (N.z > 0.7) ? Top : Side;", ["N", "Top", "Side"],
+		unreal.CustomMaterialOutputType.CMOT_FLOAT3, -450, 120)
+	connect(nrm, "", pick, "N")
+	connect(tex, "RGB", pick, "Top")
+	connect(side, "", pick, "Side")
+	mel.connect_material_property(pick, "", unreal.MaterialProperty.MP_BASE_COLOR)
+	rough = scalar(m, "Roughness", 0.84, -450, 340)
+	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+	metal = scalar(m, "Metallic", 0.0, -450, 440)
+	mel.connect_material_property(metal, "", unreal.MaterialProperty.MP_METALLIC)
+	mel.recompile_material(m)
+	return m
+
+
 def material_castle_banner(textures):
 	"""Two-sided woven royal castle banner with live wind ripple pinned at the top crossbar (UV.y = 0)."""
 	m = new_asset("M_CastleBanner", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
@@ -1051,6 +1079,7 @@ def build_materials(tx):
 	face_outline = material_face_outline(tx)
 	foliage = material_foliage()
 	material_castle_floor(tx)
+	castle_steps = material_castle_steps(tx) if "T_CastleSteps" in tx else None
 	banner = material_castle_banner(tx)
 	material_mountain(tx)
 	if "T_RuinsFloor" in tx:
@@ -1093,8 +1122,9 @@ def build_materials(tx):
 		w("MI_CastleStoneTrim", "T_CastleStoneTrim", 170.0, 0.78, (1.08, 1.06, 1.00, 1), (1.02, 1.00, 0.95, 1))
 		w("MI_CastleStoneDark", "T_CastleStoneDark", 210.0, 0.88, (0.95, 0.97, 1.02, 1), (0.85, 0.87, 0.92, 1))
 		w("MI_CastleCobbleStone", "T_CastleCobble", 260.0, 0.84, (1.02, 1.02, 1.02, 1), (0.95, 0.95, 0.95, 1))
-		if "T_CastleSteps" in tx:
-			w("MI_CastleSteps", "T_CastleSteps", 220.0, 0.84, (1.02, 1.02, 1.02, 1), (0.95, 0.95, 0.95, 1))
+		if castle_steps is not None:
+			instance("MI_CastleSteps", castle_steps, {"Tex": tx["T_CastleSteps"]},
+				{"TileSize": 220.0, "Roughness": 0.84}, {"SideColor": (0.11, 0.20, 0.075, 1)})
 		if "T_CastleTower" in tx:
 			mt("MI_CastleTower", "T_CastleTower", 1.0, 0.84, (1.0, 1.0, 1.0, 1))
 			w("MI_CastleTowerBox", "T_CastleTower", 480.0, 0.84, (1.0, 1.0, 1.0, 1), (0.96, 0.96, 0.96, 1))
