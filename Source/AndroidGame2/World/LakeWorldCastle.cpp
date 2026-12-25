@@ -45,10 +45,10 @@ namespace CastleBuildLocal
 		TArray<FVector2D> UV;
 		TArray<int32> T;
 		// Side quads (flat-shaded per face for crisp octagonal/polygonal light catching).
-		// Continuous cylindrical UVs: integer tiles around the circumference (~2.8 m per tile) and matching 1:1 vertical scale
-		// so tower stonework wraps cleanly without seam or stretching.
+		// Continuous cylindrical UVs: integer tiles around the circumference (~4.8 m per tile) and matching 1:1 vertical scale
+		// so the golden stone lion relief wraps cleanly around towers at the same scale as the walls.
 		const float CircumferenceCm = UE_TWO_PI * RadiusCm;
-		const float TilesAround = static_cast<float>(FMath::Max(2, FMath::RoundToInt(CircumferenceCm / 280.f)));
+		const float TilesAround = static_cast<float>(FMath::Max(2, FMath::RoundToInt(CircumferenceCm / 480.f)));
 		const float TileSizeCm = CircumferenceCm / TilesAround;
 		const float V0 = -Z0Cm / TileSizeCm;
 		const float V1 = -Z1Cm / TileSizeCm;
@@ -88,6 +88,25 @@ namespace CastleBuildLocal
 			const int32 B = TopCenter + 1 + (i + 1) % Sides;
 			// Upward winding in Unreal (+Z): (Center, B, A).
 			T.Append({ TopCenter, B, A });
+		}
+		// Bottom cap (-Z facing down) so overhanging tower decks and cornices are solid when viewed from below.
+		const int32 BotCenter = V.Num();
+		V.Add(FVector(CenterCm.X, CenterCm.Y, Z0Cm));
+		N.Add(FVector::DownVector);
+		UV.Add(FVector2D(0.5f, 0.5f));
+		for (int32 i = 0; i < Sides; ++i)
+		{
+			const float A = UE_TWO_PI * i / Sides + AngleOffsetRad;
+			V.Add(FVector(CenterCm.X + FMath::Cos(A) * RadiusCm, CenterCm.Y + FMath::Sin(A) * RadiusCm, Z0Cm));
+			N.Add(FVector::DownVector);
+			UV.Add(FVector2D(0.5f + 0.5f * FMath::Cos(A), 0.5f + 0.5f * FMath::Sin(A)));
+		}
+		for (int32 i = 0; i < Sides; ++i)
+		{
+			const int32 A = BotCenter + 1 + i;
+			const int32 B = BotCenter + 1 + (i + 1) % Sides;
+			// Downward winding in Unreal (-Z): (Center, A, B).
+			T.Append({ BotCenter, A, B });
 		}
 		UProceduralMeshComponent* PMC = NewObject<UProceduralMeshComponent>(Owner, NAME_None, RF_Transient);
 		PMC->SetupAttachment(Root);
@@ -989,7 +1008,8 @@ void ALakeWorld::BuildCastleKeep()
 	}
 
 	// ----- Ground Floor: Enterable Vaulted Great Hall (3 grand Gothic arched portals opening onto the courtyard!) -----
-	BoxM(MatCastleCobble, BX + 1.0f, FX + 0.5f, -HY, HY, GZ - 0.35f, GZ);
+	// Meets the courtyard MatCastleFloor slab cleanly at KeepFrontX - 1.0 (no coplanar Z-fighting overlap).
+	BoxM(MatCastleCobble, BX + 1.0f, FX - 1.0f, -HY, HY, GZ - 0.35f, GZ);
 	// Back & side exterior walls of the Great Hall.
 	BoxM(MatCastleStone, BX, BX + 1.8f, -HY, -3.5f, GZ, RZ);
 	BoxM(MatCastleStone, BX, BX + 1.8f,  3.5f,  HY, GZ, RZ);

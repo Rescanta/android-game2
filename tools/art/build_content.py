@@ -1130,9 +1130,8 @@ def build_materials(tx):
 		if castle_steps is not None:
 			instance("MI_CastleSteps", castle_steps, {"Tex": tx["T_CastleSteps"]},
 				{"TileSize": 220.0, "Roughness": 0.84}, {"SideColor": (0.11, 0.20, 0.075, 1)})
-		if "T_CastleTower" in tx:
-			mt("MI_CastleTower", "T_CastleTower", 1.0, 0.86, (1.02, 1.00, 1.00, 1))
-			w("MI_CastleTowerBox", "T_CastleTower", 280.0, 0.86, (1.02, 1.00, 1.00, 1), (0.94, 0.93, 0.93, 1))
+		mt("MI_CastleTower", "T_CastleStone", 1.0, 0.84, (1.0, 1.0, 1.0, 1))
+		w("MI_CastleTowerBox", "T_CastleStone", 480.0, 0.84, (1.0, 1.0, 1.0, 1), (0.96, 0.96, 0.96, 1))
 		w("MI_CastleSlateRoof", "T_CastleSlate", 160.0, 0.46, (1.05, 1.10, 1.22, 1), (0.95, 1.00, 1.12, 1))
 		mt("MI_CastleSlateCone", "T_CastleSlate", 1.0, 0.44, (1.05, 1.10, 1.22, 1))
 		w("MI_CastleWood", "T_CastleTimber", 140.0, 0.78, (1.05, 0.98, 0.90, 1), (0.95, 0.88, 0.80, 1))
