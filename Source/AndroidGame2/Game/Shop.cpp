@@ -6,6 +6,11 @@ int32 Shop::UpgradeCost(int32 CurrentLevel)
 	return FMath::RoundToInt(FirstUpgradeCost * FMath::Pow(1.1f, float(FMath::Max(0, CurrentLevel))));
 }
 
+int32 Shop::UpgradeCost(EWeapon Weapon, int32 CurrentLevel)
+{
+	return Weapon == EWeapon::Confusion ? ConfusionUpgradeCost : UpgradeCost(CurrentLevel);
+}
+
 bool Shop::HasUpgrade(EWeapon Weapon, EUpgrade Upgrade)
 {
 	if (Weapon == NoWeapon)
@@ -19,7 +24,8 @@ bool Shop::HasUpgrade(EWeapon Weapon, EUpgrade Upgrade)
 	}
 	switch (Weapon)
 	{
-	case EWeapon::Confusion: case EWeapon::Headhunter: case EWeapon::JumpBoots: case EWeapon::Dash: case EWeapon::Thighs: return false;
+	case EWeapon::Confusion: return Upgrade == EUpgrade::MaxAmmo; // one more bullet a day only
+	case EWeapon::Headhunter: case EWeapon::JumpBoots: case EWeapon::Dash: case EWeapon::Thighs: return false;
 	case EWeapon::WireGun: return Upgrade == EUpgrade::Damage; // WIRE LENGTH only
 	case EWeapon::DeathKnife: return Upgrade == EUpgrade::FireRate; // it kills anything already
 	default: break;
@@ -82,7 +88,7 @@ FString Shop::UpgradeValueText(EWeapon Weapon, EUpgrade Upgrade, const FWeaponUp
 	case EUpgrade::Damage: return FString::Printf(TEXT("%.0f"), (S.Damage > 0.f ? S.Damage : S.BlastDamage) * F);
 	case EUpgrade::ReloadSpeed: return FString::Printf(TEXT("%.2f s"), S.ReloadTime / F);
 	case EUpgrade::FireRate: return FString::Printf(TEXT("%.1f / s"), F / FMath::Max(S.FireInterval, 0.01f));
-	case EUpgrade::MaxAmmo: return FString::Printf(TEXT("%d"), FMath::Max(S.MagazineSize, FMath::RoundToInt(S.TotalAmmo * F)));
+	case EUpgrade::MaxAmmo: return FString::Printf(TEXT("%d"), S.MaxAmmoWith(Levels));
 	default: return FString();
 	}
 }
@@ -103,7 +109,7 @@ int32 Shop::SellPrice(EWeapon Weapon, const FWeaponUpgrades& Levels)
 	{
 		for (int32 L = 0; L < Levels.Level[U]; ++L)
 		{
-			Spent += UpgradeCost(L);
+			Spent += UpgradeCost(Weapon, L);
 		}
 	}
 	return BaseValue(Weapon) / 2 + Spent / 2;
@@ -219,7 +225,7 @@ Shop::EResult Shop::Upgrade(FArsenal& Arsenal, int32 Slot, EUpgrade Upgrade, int
 	{
 		return EResult::Maxed;
 	}
-	const int32 Cost = UpgradeCost(Level);
+	const int32 Cost = UpgradeCost(W, Level);
 	if (Money < Cost)
 	{
 		return EResult::NotEnoughMoney;

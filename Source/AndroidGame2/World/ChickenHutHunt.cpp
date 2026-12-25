@@ -7,7 +7,8 @@ namespace ChickenHutWalk
 	bool FHutHunt::IsBlocked(const FLakeTerrain& Terrain, const TArray<FVector2D>& Stones, const TArray<FVector2D>& Fires, const FVector2D& P)
 	{
 		// (The cabin is ~4 m from its middle to its corners; the forest starts right behind the boundary.)
-		if (Terrain.ShoreDistance(P.X, P.Y) < 11.f || Terrain.DistanceInsideBoundary(P.X, P.Y) < 8.f)
+		if (Terrain.ShoreDistance(P.X, P.Y) < 11.f || Terrain.DistanceInsideBoundary(P.X, P.Y) < 8.f
+			|| Terrain.IsNearLakeCastle(P.X, P.Y, 6.f))
 		{
 			return true;
 		}

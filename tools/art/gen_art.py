@@ -1389,6 +1389,8 @@ def main():
 	house_stone.make_house_stone()  # the house's photo stone wall (T_Brick, instead of the coded bricks)
 	import sky_texture
 	sky_texture.make_sky()  # the Lake's photo sky (T_LakeSky)
+	import lake_castle_wall
+	lake_castle_wall.make_wall()  # the Lake castle's mossy stone walls (T_LakeCastleStone)
 	print("Wrote", OUT)
 
 

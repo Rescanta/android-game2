@@ -64,6 +64,12 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   shown where the ground's vertex colour G is set, `FLakeTerrain::SurfaceWeights`; user wants it dark: tint in `material_terrain`). Sky = `M_LakeSky` / `T_LakeSky`
   (`lake_sky.jpg`: its blue by height + its cloud set round the sky, `tools/art/sky_texture.py`); at sunset / night / sunrise the engine's sky with the clouds tinted
   (`DayRules::PhotoSky`). Other maps keep `M_Sky`. `tools/build-lake-photos.sh` redoes both (and the house walls). Shots `83*`.
+  BIG OLD CASTLE ACROSS THE LAKE (Lake map only; user's mossy stone block wall photo `SourceArt/Reference/lake_castle_wall.jpg` -> `T_LakeCastleStone` / `M_LakeCastleStone`,
+  `tools/art/lake_castle_wall.py` -> `tools/build-lake-castle.sh`; layout `World/LakeCastleRules.h`, geometry `World/LakeWorldLakeCastle.cpp`, tests `Tests/LakeCastleTests.cpp`):
+  stands across the lake (`FLakeTerrain::LakeCastleFrame`, flattened clearing `CastleFlatten`, widened shore behind it, clear front vista to the water, avoided by `ChooseWoodsEntry`
+  and `FHutHunt`); 3 full walkable enclosed interior storeys (4.5 m each, open arched front gatehouse with raised portcullis & back sally-port, arched lookout windows, pillars, oak beams,
+  wall torches) + walkable 4th-level crenellated roof battlements (`13.95 m`) + gatehouse overlook (`15.45 m`) + 2 accessible front corner watchtowers (`18.45 m`, 6 climbable stone stairs)
+  + upper keep donjon (`20.4 m`) + 2 taller rear spired corner towers (`~26.5 m`), with upright castle-local metre UVs and drawn ground shadows. Shots `84*`.
 - **Sun stages + drawn shadows**: the sun NEVER moves during a level; each level has one of 8 fixed stages in turn
   (`DayRules::Stage`, `StageForLevel` = (level-1) % 8): noon overhead, +3 h, +3 h, +3 h, sunset (8 deg), NIGHT
   (moonlight, darker exposure held by `ALakeWorld::PostProcess`, unlit grass/fog/pictures dimmed via MPC `Unlit`),
@@ -326,7 +332,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   11 days, all 13 lie near the spawn on day 12 (`GroundSpot`, by hand: dry, clear of the yard's stones), or ONE = had on days 1-6 or 7-12 (`FChoice`,
   kept in the save; `PrepareSpecials` hands it over / takes it away each day; on the ground if no slot is free). Saves from before the choice count as NONE. Not in any shop, worth 0 €.
   1 ENDLESS BLASTER (no heat, no reload, 1/4 damage, flies back 2x as far), 2 ENDLESS WALL GUN (12 walls stand at once), 3 ENDLESS SNIPER (endless reserve, still reloads; likewise the ENDLESS RIFLE),
-  4 CONFUSION GUN (1 shot a day, no upgrades: `AEnemyBase::Confuse`: until it dies the enemy fights the others, 4x damage, and they fight it; still counts, so the player must
+  4 CONFUSION GUN (1 shot a day; only upgrade = TOTAL BULLETS, +1 shot a day for 8000 € each time, `Shop::ConfusionUpgradeCost`: `AEnemyBase::Confuse`: until it dies the enemy fights the others, 4x damage, and they fight it; still counts, so the player must
   finish it; pink stars, green crosshair, no auto fire at it), 5 WIRE GUN (30 m, pulls straight there at 24 m/s, FIRE lets go; upgrade = WIRE LENGTH; trees are solid only as a 3 m
   trunk, so it finds branches and leaves in baked shapes, `World/TreeShapes` made by `tools/art/tree_shapes.py`, `ALakeWorld::TraceTrees`), 6 DEATH KNIFE (kills
   anything), 7 SWAP GUN (10 big white balls a day; player and enemy change places), 8 DARK LASER (endless; only 10 m can be seen while it is in hand, `UpdateDarkness`: spheres of dark round
@@ -474,6 +480,7 @@ Thread branches are never pushed (a global hook refuses `t3code/*`); only `dev` 
 - `tools/build-hut.sh [--preview]` – Blender (headless) models the chicken-leg hut, then imports it into `/Game/Hut`
 - `tools/build-old-tree.sh` – the old tree + the photo bark on all trees (texture, far-away pictures), without the rest of the content
 - `tools/build-lake-photos.sh` – the Lake's photo footpaths, photo sky and the house's stone walls (textures + their materials), without the rest of the content
+- `tools/build-lake-castle.sh` – the Lake castle's mossy stone wall texture and material (`T_LakeCastleStone`, `M_LakeCastleStone`), without the rest of the content
 - `tools/shots.sh [-touchui] [-mobileperf]` – offscreen screenshot set (mobile renderer; `-mobileperf` = phone render settings) into `Saved/Screenshots/LinuxEditor/`
 - Source: `World/` (FLakeTerrain = pure map math; ALakeWorld builds terrain/forest/yard/house/boundary at load,
   nothing generated is saved in the map; the fog sheets and tree pictures are procedural meshes (8 sectors for

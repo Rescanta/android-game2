@@ -1,5 +1,6 @@
 #include "Game/LakeShotDirector.h"
 #include "World/CastleLayout.h"
+#include "World/LakeCastleRules.h"
 #include "Game/CastleSurvivalRules.h"
 #include "World/ChickenHutRules.h"
 #include "World/HutArchers.h"
@@ -910,6 +911,24 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("83_path"), Look(W(OnPath(0.6f), 1.7f), W(OnPath(0.75f), 0.4f)) });
 		Shots.Add({ TEXT("83b_path_feet"), Look(W(OnPath(0.6f), 1.7f), W(OnPath(0.625f), 0.f)) });
 		Shots.Add({ TEXT("83c_path_house"), Look(W(Yard.ToWorld(H.X, H.Y - 13.f), 1.7f), W(Yard.ToWorld(H.X, H.Y), 0.5f)) });
+	}
+	{
+		// The big old mossy-stone castle across the lake (World/LakeCastleRules.h).
+		const FLakeTerrain::FFrame CF = T.LakeCastleFrame();
+		const float BaseZ = T.LakeCastleBaseZ();
+		auto CAt = [&](float LX, float LY, float LZ) { const FVector2D P = CF.ToWorld(LX, LY); return O + FVector(P.X * 100.f, P.Y * 100.f, (BaseZ + LZ) * 100.f); };
+		// 1. From the yard shore looking across the lake at the big old castle.
+		Shots.Add({ TEXT("84a_lake_castle_across"), Look(W(Yard.ToWorld(0.f, 4.f), 1.8f), CAt(0.f, 0.f, 11.f)) });
+		// 2. Hero front-3/4 approach from the footpath across the lake showing all 3+ storeys & mossy stone wall photo.
+		Shots.Add({ TEXT("84b_lake_castle_front"), Look(CAt(-18.f, 34.f, 2.2f), CAt(0.f, 4.f, 10.f)) });
+		// 3. Close-up of the mossy stone gatehouse archway & wall texture detail.
+		Shots.Add({ TEXT("84c_lake_castle_gate_close"), Look(CAt(-2.8f, 24.5f, 2.2f), CAt(0.f, 14.5f, 4.2f)) });
+		// 4. Side/rear 3/4 view showing rear tall spired towers, buttresses, and upper donjon.
+		Shots.Add({ TEXT("84d_lake_castle_side"), Look(CAt(25.f, -20.f, 5.5f), CAt(0.f, 0.f, 11.f)) });
+		// 5. Inside the Ground Great Hall looking at columns, arched windows, torches & stairs going up.
+		Shots.Add({ TEXT("84e_lake_castle_interior"), Look(CAt(3.f, 7.5f, 2.2f), CAt(-9.f, -3.f, 3.0f)) });
+		// 6. From the Level 4 Roof Battlements / Watchtower looking out over the Lake map!
+		Shots.Add({ TEXT("84f_lake_castle_roof"), Look(CAt(-LakeCastleRules::TowerOffsetX + 0.5f, LakeCastleRules::TowerOffsetY - 0.5f, LakeCastleRules::FrontTowerDeckZ + 1.8f), CAt(8.f, 22.f, 13.f)) });
 	}
 	// -sunstage=N: that time of day (DayRules::Stage; 5 = night with the fires). Adds views of the yard fire and the
 	// drawn shadows. -shots=01,05,...: only the shots whose names start with these.

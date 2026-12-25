@@ -55,7 +55,7 @@ def texture_settings(name, tex):
 	if name.startswith("T_Face"):
 		# Keep the creature's eyes and teeth crisp at a distance (smaller mips are sharpened, not just blurred).
 		tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN6)
-	if name in ("T_CastleStone", "T_CastleCobble", "T_CastleSteps", "T_Path", "T_Brick"):
+	if name in ("T_CastleStone", "T_CastleCobble", "T_CastleSteps", "T_Path", "T_Brick", "T_LakeCastleStone"):
 		# Keep the photo textures at full 1024px resolution on mobile (sg.TextureQuality=0 otherwise drops
 		# streamed textures by 2.5 mips down to 128-256px) and sharpen mips so stones stay crisp at distance.
 		tex.set_editor_property("never_stream", True)
@@ -1128,6 +1128,36 @@ return A * Op * smoothstep(450.0, 1400.0, d);""",
 	return m
 
 
+def material_lake_castle_stone(textures):
+	"""Mossy old stone walls of the Lake map's castle (T_LakeCastleStone, the user's photo): uses the mesh's
+	metre-scale UVs (so rotated walls and cylindrical towers never stretch the stones) with subtle world-space
+	macro weathering to break up repetition across tall 3+ storey facades."""
+	m = new_asset("M_LakeCastleStone", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("used_with_instanced_static_meshes", True)
+	tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -1100, 0)
+	tex = tex_param(m, "Tex", textures["T_LakeCastleStone"], -800, 0)
+	connect(tc, "", tex, "UVs")
+	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1250, 260)
+	uv_macro = custom(m, "return float2(P.x + P.y * 0.7, P.z * 1.1) / 1800.0;", ["P"],
+		unreal.CustomMaterialOutputType.CMOT_FLOAT2, -1000, 260)
+	connect(wp, "", uv_macro, "P")
+	macro = tex_param(m, "Macro", textures["T_Macro"], -780, 260, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+	connect(uv_macro, "", macro, "UVs")
+	tint = vector(m, "Tint", (1.0, 1.0, 1.0, 1.0), -780, 500)
+	col = custom(m, "return C * T.rgb * (0.86 + 0.28 * M);", ["C", "T", "M"],
+		unreal.CustomMaterialOutputType.CMOT_FLOAT3, -440, 160)
+	connect(tex, "RGB", col, "C")
+	connect(tint, "", col, "T")
+	connect(macro, "R", col, "M")
+	mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+	rough = scalar(m, "Roughness", 0.88, -440, 360)
+	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+	spec = scalar(m, "Specular", 0.20, -440, 460)
+	mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+	mel.recompile_material(m)
+	return m
+
+
 def build_materials(tx):
 	TEXTURES.update(tx)
 	make_mpc()
@@ -1155,6 +1185,8 @@ def build_materials(tx):
 		material_ruins_floor(tx)
 		material_storm_sky(tx)
 		material_dust_wisp(tx)
+	if "T_LakeCastleStone" in tx:
+		material_lake_castle_stone(tx)
 
 	def w(name, tex, tile, rough=0.85, a=(1, 1, 1, 1), b=None, metallic=0.0):
 		instance(name, world, {"Tex": tx[tex]}, {"TileSize": tile, "Roughness": rough, "Metallic": metallic},

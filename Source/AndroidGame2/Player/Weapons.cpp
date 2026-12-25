@@ -26,7 +26,7 @@ const FWeaponSpec& FWeaponSpec::Get(EWeapon Weapon)
 		{ TEXT("ENDLESS BLASTER"), 1, 0.9f, 0.f, 112.5f, 1, 0.f, 20000.f, 0.f, 55.f, false, 380.f, 67.5f, 1414.2f, false, 1, 0.f, 0.f, true },
 		{ TEXT("ENDLESS WALL GUN"), 1, 0.8f, 0.f, 0.f, 1, 0.f, 6000.f, 0.f, 60.f, false, 0.f, 0.f, 0.f, true, 1, 0.f, 0.f, true },
 		{ TEXT("ENDLESS SNIPER"), 5, 1.2f, 2.6f, 160.f, 1, 0.f, 40000.f, 0.f, 16.f, true, 0.f, 0.f, 0.f, false, 5, 0.f, 0.f, false, true },
-		{ TEXT("CONFUSION GUN"), 1, 0.8f, 0.f, 0.f, 1, 0.f, 15000.f, 0.f, 50.f, false, 0.f, 0.f, 0.f, false, 1, 0.f, 0.f, false, false, true },
+		{ TEXT("CONFUSION GUN"), 1, 0.8f, 0.f, 0.f, 1, 0.f, 15000.f, 0.f, 50.f, false, 0.f, 0.f, 0.f, false, 1, 0.f, 0.f, false, false, true, 1 },
 		{ TEXT("WIRE GUN"), 1, 0.12f, 0.f, 0.f, 1, 0.f, WireRules::RangeCm, 0.f, 0.f, false, 0.f, 0.f, 0.f, false, 1, 0.f, 0.f, true, false, true },
 		{ TEXT("DEATH KNIFE"), 0, 0.45f, 0.f, SpecialRules::InstantKillDamage, 1, 0.f, 230.f, 0.f, 0.f, false, 0.f, 0.f, 0.f, false, 0 },
 		{ TEXT("SWAP GUN"), 10, 0.6f, 0.f, 0.f, 1, 0.f, 15000.f, 0.f, 50.f, false, 0.f, 0.f, 0.f, false, 10, 0.f, 0.f, false, false, true },
@@ -71,6 +71,17 @@ bool FWeaponUpgrades::IsZero() const
 	return true;
 }
 
+int32 FWeaponSpec::MaxAmmoWith(const FWeaponUpgrades& Upgrades) const
+{
+	if (IsMelee())
+	{
+		return 0;
+	}
+	const int32 Total = BulletsPerUpgrade > 0 ? TotalAmmo + BulletsPerUpgrade * Upgrades.Get(EUpgrade::MaxAmmo)
+		: FMath::RoundToInt(TotalAmmo * Upgrades.Factor(EUpgrade::MaxAmmo));
+	return FMath::Max(MagazineSize, Total);
+}
+
 FRifleState FRifleState::FromSpec(const FWeaponSpec& Spec, const FWeaponUpgrades& Upgrades)
 {
 	FRifleState S;
@@ -86,7 +97,7 @@ void FRifleState::ApplyUpgrades(const FWeaponSpec& Spec, const FWeaponUpgrades& 
 {
 	FireInterval = Spec.FireInterval / Upgrades.Factor(EUpgrade::FireRate);
 	ReloadTime = Spec.ReloadTime / Upgrades.Factor(EUpgrade::ReloadSpeed);
-	const int32 NewMax = Spec.MagazineSize <= 0 ? 0 : FMath::Max(Spec.MagazineSize, FMath::RoundToInt(Spec.TotalAmmo * Upgrades.Factor(EUpgrade::MaxAmmo)));
+	const int32 NewMax = Spec.MaxAmmoWith(Upgrades);
 	if (NewMax > MaxTotal)
 	{
 		Reserve += NewMax - MaxTotal; // the extra room comes filled
@@ -95,7 +106,7 @@ void FRifleState::ApplyUpgrades(const FWeaponSpec& Spec, const FWeaponUpgrades& 
 	Reserve = FMath::Clamp(Reserve, 0, FMath::Max(0, MaxTotal - Ammo));
 	if (Spec.MagazineSize > 0 && Spec.ReloadTime <= 0.f && !bEndlessMagazine)
 	{
-		// Never reloaded (the swap gun): everything it carries sits in one magazine.
+		// Never reloaded (the swap gun, the confusion gun): everything it carries sits in one magazine.
 		MagazineSize = MaxTotal;
 		Ammo = FMath::Min(Ammo + Reserve, MagazineSize);
 		Reserve = 0;
