@@ -401,7 +401,7 @@ private:
 	void OfferLakeLevelBeaten(int32 Level);
 	void OfferCastleDayBeaten(int32 Day);
 	DayLock::FState Lock;
-	FString FullGamePrice = DayLock::FallbackPrice;
+	FString FullGamePrice; // empty until Google Play has told it
 	void SaveDayLock();
 	/** Shows the lock screen; its wait starts now if it hasn't yet and BeatenDay is the last free one. */
 	void ShowLocked(int32 BeatenDay);

@@ -2,6 +2,7 @@
 #include "Components/SpotLightComponent.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialParameterCollection.h"
+#include "Game/Cover.h"
 #include "Game/Friendly.h"
 #include "Player/AllySoldier.h"
 
@@ -1706,7 +1707,7 @@ void AFPSCharacter::FireBlast(const FWeaponSpec& Spec)
 	if (Spec.BlastRadiusCm > 0.f)
 	{
 		TArray<AActor*> Ignore = { this };
-		if (UGameplayStatics::ApplyRadialDamage(this, Arsenal.BlastDamage(), End, Spec.BlastRadiusCm, UDamageType::StaticClass(), Ignore, this, Controller, true))
+		if (UGameplayStatics::ApplyRadialDamage(this, Arsenal.BlastDamage(), bHit ? End + Hit.ImpactNormal * 5.f : End, Spec.BlastRadiusCm, UDamageType::StaticClass(), Ignore, this, Controller, true))
 		{
 			OnHitEnemy();
 		}
@@ -1959,7 +1960,7 @@ void AFPSCharacter::FireExplosive(const FWeaponSpec& Spec)
 	const FWeaponSpec& S = Arsenal.GetSpec();
 	const FVector From = S.IsThrown()
 		? Camera->GetComponentLocation() + Aim * 40.f + Camera->GetRightVector() * 12.f - FVector(0, 0, 8.f)
-		: MuzzleWorld() + Aim * 20.f;
+		: Cover::ClearStart(this, MuzzleWorld() + Aim * 20.f, 10.f); // (standing at a wall the launcher pokes through it)
 	FVector Velocity = ExplosiveRules::LaunchVelocity(Arsenal.GetCurrent(), Aim);
 	if (S.IsThrown())
 	{

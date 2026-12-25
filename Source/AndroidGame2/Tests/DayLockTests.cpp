@@ -59,6 +59,9 @@ bool FDayLockTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a purchase is kept"), FState::FromSave(true, 3, FDateTime(0)).AreExtrasPaidFor());
 	TestEqual(TEXT("1 day"), FormatLeft(FTimespan(1, 2, 3, 4)), FString(TEXT("1 day 02:03:04")));
 	TestFalse(TEXT("the phone / editor build has no lock"), IsStoreBuild());
+	// The price differs by country: only what Google Play told is ever shown.
+	TestEqual(TEXT("price not known (yet): none on the button"), BuyLabel(FString()), FString(TEXT("UNLOCK EVERYTHING")));
+	TestEqual(TEXT("the player's own price"), BuyLabel(TEXT("$1.29")), FString(TEXT("UNLOCK EVERYTHING  -  $1.29")));
 	return true;
 }
 

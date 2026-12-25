@@ -1,5 +1,6 @@
 #include "Enemy/EnemyCreature.h"
 #include "Net/UnrealNetwork.h"
+#include "Game/Cover.h"
 #include "Game/CastleSurvivalRules.h"
 #include "Game/GameSettings.h"
 #include "Game/LakeGameMode.h"
@@ -2195,7 +2196,8 @@ void AEnemyCreature::ReleaseHeldStone(bool bThrow)
 	{
 		return;
 	}
-	const FTransform From = HeldStone->GetComponentTransform();
+	FTransform From = HeldStone->GetComponentTransform();
+	From.SetLocation(Cover::ClearStart(this, From.GetLocation(), 20.f)); // (his arms may reach through a wall)
 	HeldStone->SetVisibility(false);
 	if (Model)
 	{
@@ -2910,7 +2912,7 @@ void AEnemyCreature::ThrowSpear()
 	{
 		return;
 	}
-	const FVector Start = GetActorLocation() + GetActorForwardVector() * 40.f + FVector(0, 0, 80.f);
+	const FVector Start = Cover::ClearStart(this, GetActorLocation() + GetActorForwardVector() * 40.f + FVector(0, 0, 80.f), 7.f);
 	// Lead the target a little and miss sometimes.
 	const float Dist = FVector::Dist(Start, Player->GetActorLocation());
 	FVector Target = Player->GetActorLocation() + Player->GetVelocity() * (Dist / ThrowSpeed) * 0.7f;
@@ -2937,7 +2939,7 @@ void AEnemyCreature::ShootArrow()
 	{
 		return;
 	}
-	const FVector Start = GetActorLocation() + GetActorForwardVector() * 70.f + FVector(0, 0, 70.f);
+	const FVector Start = Cover::ClearStart(this, GetActorLocation() + GetActorForwardVector() * 70.f + FVector(0, 0, 70.f), 5.f); // (never behind a wall it stands at)
 	const float Dist = FVector::Dist(Start, Player->GetActorLocation());
 	FVector Target = Player->GetActorLocation() + Player->GetVelocity() * (Dist / ArrowSpeed) * 0.8f;
 	// Less accurate the further away.
@@ -2969,7 +2971,7 @@ void AEnemyCreature::ShootGiantArrow()
 		return;
 	}
 	const FVector Hand = Bow ? Bow->GetComponentLocation() : GetActorLocation() + FVector(0, 0, 130.f);
-	const FVector Start = Hand + (Victim->GetActorLocation() - Hand).GetSafeNormal() * 150.f;
+	const FVector Start = Cover::ClearStart(this, Hand + (Victim->GetActorLocation() - Hand).GetSafeNormal() * 150.f, 15.f);
 	const float Miss = BowGiantRules::MissCm(FVector::Dist(Start, Victim->GetActorLocation()));
 	const float Angle = FMath::FRandRange(0.f, UE_TWO_PI), Off = Miss * FMath::Sqrt(FMath::FRand());
 	const FVector Aim = Victim->GetActorLocation() + FVector(FMath::Cos(Angle) * Off, FMath::Sin(Angle) * Off, 0.f);

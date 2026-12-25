@@ -1,5 +1,6 @@
 #include "Ally/AllyFighter.h"
 #include "Ally/AllyLook.h"
+#include "Game/Cover.h"
 #include "Ally/AllyGunner.h"
 #include "World/CinematicShadows.h"
 
@@ -453,7 +454,7 @@ void AAllyFighter::Tick(float DeltaSeconds)
 
 FVector AAllyFighter::MuzzleLocation() const
 {
-	return GetActorLocation() + GetActorForwardVector() * 60.f + FVector(0, 0, 35.f);
+	return Cover::ClearStart(this, GetActorLocation() + GetActorForwardVector() * 60.f + FVector(0, 0, 35.f));
 }
 
 void AAllyFighter::FireShotgun()
@@ -509,7 +510,8 @@ void AAllyFighter::LandAxe()
 {
 	AEnemyBase* Target = Enemy.Get();
 	if (Target && !Target->IsDead()
-		&& FVector::Dist(Target->GetActorLocation(), GetActorLocation()) - Target->GetCapsuleComponent()->GetScaledCapsuleRadius() <= FighterRules::AxeRange * 1.4f)
+		&& FVector::Dist(Target->GetActorLocation(), GetActorLocation()) - Target->GetCapsuleComponent()->GetScaledCapsuleRadius() <= FighterRules::AxeRange * 1.4f
+		&& Cover::CanReach(this, Target))
 	{
 		UGameplayStatics::ApplyDamage(Target, FighterRules::AxeDamage, GetController(), this, UDamageType::StaticClass());
 	}

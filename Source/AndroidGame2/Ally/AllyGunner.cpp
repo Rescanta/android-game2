@@ -1,5 +1,6 @@
 #include "Ally/AllyGunner.h"
 
+#include "Game/Cover.h"
 #include "Ally/AllyLook.h"
 #include "AIController.h"
 #include "Ally/AllyFighter.h"
@@ -288,9 +289,9 @@ FVector AAllyGunner::MuzzleLocation() const
 {
 	if (GunPivot)
 	{
-		return GunPivot->GetComponentTransform().TransformPosition(GunnerModel::MuzzleOffset);
+		return Cover::ClearStart(this, GunPivot->GetComponentTransform().TransformPosition(GunnerModel::MuzzleOffset));
 	}
-	return GetActorLocation() + GetActorForwardVector() * 80.f + FVector(0, 0, 40.f);
+	return Cover::ClearStart(this, GetActorLocation() + GetActorForwardVector() * 80.f + FVector(0, 0, 40.f));
 }
 
 void AAllyGunner::Sense()
@@ -509,7 +510,8 @@ void AAllyGunner::LandMelee()
 {
 	AEnemyBase* Enemy = Target.Get();
 	if (!Enemy || Enemy->IsDead()
-		|| FVector::Dist2D(Enemy->GetActorLocation(), GetActorLocation()) - Enemy->GetCapsuleComponent()->GetScaledCapsuleRadius() > GunnerRules::MeleeRange * 1.5f)
+		|| FVector::Dist2D(Enemy->GetActorLocation(), GetActorLocation()) - Enemy->GetCapsuleComponent()->GetScaledCapsuleRadius() > GunnerRules::MeleeRange * 1.5f
+		|| !Cover::CanReach(this, Enemy))
 	{
 		return;
 	}

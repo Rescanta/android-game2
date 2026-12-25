@@ -1,5 +1,6 @@
 #include "Player/Explosives.h"
 
+#include "Game/Cover.h"
 #include "Audio/GameAudio.h"
 #include "Components/PrimitiveComponent.h"
 #include "Enemy/EnemyBase.h"
@@ -143,7 +144,8 @@ void AExplosive::Blast(UWorld* World, const FVector& Center, float BlastRadius, 
 	}
 	AEnemyBase::AlertAround(World, Center, BlastRadius + AEnemyBase::HurtAlertCm);
 	// Every creature whose body (any part with collision: capsule, hitboxes, snake segments) is within the radius.
-	// No line-of-sight test: a charge lying on the bumpy ground "saw" almost nothing and did no damage at all.
+	// Solid things are cover (Cover::BlastReaches looks from above the charge too: lying on the bumpy ground it "saw" almost
+	// nothing and did no damage at all).
 	bool bHurt = false;
 	for (TActorIterator<AEnemyBase> It(World); It; ++It)
 	{
@@ -165,7 +167,7 @@ void AExplosive::Blast(UWorld* World, const FVector& Center, float BlastRadius, 
 			Best = FVector::Dist(Enemy->GetActorLocation(), Center);
 		}
 		const float Amount = ExplosiveRules::DamageAt(BlastDamage, BlastRadius, Best);
-		if (Amount > 0.f)
+		if (Amount > 0.f && Cover::BlastReaches(World, Center, Enemy))
 		{
 			bHurt |= UGameplayStatics::ApplyDamage(Enemy, Amount, Instigator, Causer, UDamageType::StaticClass()) > 0.f;
 		}

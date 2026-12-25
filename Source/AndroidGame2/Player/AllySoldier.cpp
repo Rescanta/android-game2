@@ -1,6 +1,7 @@
 #include "Player/AllySoldier.h"
 #include "World/CinematicShadows.h"
 #include "AIController.h"
+#include "Game/Cover.h"
 #include "Audio/GameAudio.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -279,7 +280,7 @@ void AAllySoldier::Tick(float DeltaSeconds)
 		return;
 	}
 	// Turned on the player: unwatched long enough, he shoots.
-	if (Betrayal.Tick(DeltaSeconds, IsWatched()))
+	if (Betrayal.Tick(DeltaSeconds, IsWatched(), [this] { return CanSeePlayer(); }))
 	{
 		ShootPlayer();
 		Animate(DeltaSeconds);
@@ -415,7 +416,7 @@ void AAllySoldier::Shoot()
 	{
 		return;
 	}
-	const FVector Muzzle = Gun->GetComponentTransform().TransformPosition(WeaponModels::MuzzleOffset(EWeapon::Sniper));
+	const FVector Muzzle = Cover::ClearStart(this, Gun->GetComponentTransform().TransformPosition(WeaponModels::MuzzleOffset(EWeapon::Sniper)));
 	// A little spread: most shots land, some miss.
 	const FVector Aim = Enemy->GetAimPoint() + FMath::VRand() * 25.f;
 	const FVector Dir = (Aim - Muzzle).GetSafeNormal();

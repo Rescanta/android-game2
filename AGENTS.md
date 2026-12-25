@@ -150,7 +150,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   `AndroidGame2Store.Target.cs` defines `GUNS_STORE_BUILD=1` -> `DayLock::IsStoreBuild()` (`Game/DayLock.h` + `Tests/DayLockTests.cpp`;
   development builds: `-storebuild`). Lake days 1-10 free (`FreeDays`); days 11-12 AND EXTRAS (these also need Lake day 4 beaten) open together after
   ONE wait of 41 days (`DayLock::WaitTime`, begun by beating day 10, which saves by itself and shows `EMenuScreen::DayLocked`) or at once, any
-  time, for 1 € (`UNLOCK EVERYTHING`; the locked EXTRAS button leads to the same screen; shot `19v`). TEST open. State in "LakeSaves" (`bFullGame`, `LastOpenDay`,
+  time, for 1 € (`UNLOCK EVERYTHING`, `DayLock::BuyLabel`: the price only as Google Play tells it, by country, never a made-up one; the locked EXTRAS button leads to the same screen; shot `19v`). TEST open. State in "LakeSaves" (`bFullGame`, `LastOpenDay`,
   `DayWaitStart`). The lock screen has SAVE too. No cheat codes, code list, size or build / feature lines in it; PRIVACY screen in its main menu (Google wants the policy in the app).
   REVIEW CODE (button on PRIVACY; for Google's reviewers, who must see the paid parts without paying): the right code opens everything and makes the cheat codes work
   (`DayLock::IsReviewCode`, `bReviewer`); git has only its hash, the code is in `~/.android-keys/guns-and-monsters/review-code.txt`. Check: `tools/shots.sh -shots=19n -storebuild -reviewcode=<code>`. Payments: `Store/StoreBilling` (JNI) <-> `Store/Android/BillingHelper.java`
@@ -284,8 +284,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   squash/stretch; on death splits into 3 small slimes that don't split again and don't count for the level,
   `SlimeRules`), GOLDEN ANACONDA (`ASnakeEnemy::MakeAnaconda`: always 16 m long, `AnacondaMetres`, bite 130 `AnacondaBiteDamage`, the snake brain, model smoothly straightened into a 36-bone
   chain with denser head/neck bones and glossy gold scales, posed twist-free by `Enemy/SnakeMotion.h` with traveling S-waves, ground-hugging, raised prowling head, S-neck coil strike, and flicking forked tongue), GIANT MOSQUITO (`AMosquitoEnemy`, flyer brain, beating wings; the one exception to "no level": on the Lake map at NIGHT one comes every 1.5-3 min (random each time, `SpawnRules::FNightMosquitoClock`, not counted for the level) from the forest across the lake; it BUZZES (`SoundSynth::MosquitoBuzz` seamless 1 s loop on its own spatial audio component, heard ~35 m, pitch rises with speed, `MosquitoRules::Buzz*`); on sting deals 10 HP `InitialStingDamage` and latches glued onto the player draining 25 HP/s `DrainPerSecond` while pulsing its abdomen until killed, then detaches and falls), TWISTED TREE (`ATreeEnemy::MakeSentinel`; a separate enemy: the old primitive WALKING TREE stays as it was, user wants both). `EEnemyKind::Slime..Sentinel`, `AppearsOn` false.
-- Melee hits need a clear reach (`AEnemyBase::HurtPlayer` -> `HasClearReach`: 2 visibility traces), so stabs / clubs /
-  claws never hurt through house walls, floors, trees or rocks; thrown spears and arrows are stopped by collision.
+- NOBODY IS HURT THROUGH ANYTHING SOLID (`Game/Cover.h`, `Tests/CoverTests.cpp`; use it for every new attack): melee (`Cover::CanReach`, also the allies' axe / knife /
+  kick; at the victim's height, so giants don't club down over a wall), where shots and missiles start (`Cover::ClearStart`: a muzzle or hand poking through a wall),
+  blasts (`Cover::BlastReaches`), a giant's flying rock. Only the world is cover, never other creatures. The soldier who has turned waits until he sees the player.
 - **Other enemies** (`AEnemyBase`: health, headshots, hitboxes, outlines, lake route; brains in `Enemy/EnemyBrains`):
   archer (spear creature with bow + quiver at its side, stands and shoots arrows), flyer (spear creature with bat wings
   as long as itself + hand-sized curved claws, flies at its own random 4-22 m height straight over the lake, swoops down to claw; killed in the air it drops under
@@ -408,7 +409,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   bounce, fuse), DYNAMITE (8). All bought in the shop. Your OWN rockets / bombs hurt you
   when too close (`ExplosiveRules::SelfDamageAt`: 200 at the body down to 30 at 60% of the blast radius, so rocket 2.5 m, grenade 3 m, dynamite 4.5 m, C4 8.4 m; solid things in
   between are cover; `AFPSCharacter::HurtByOwnBlast`, "Blown up by your own explosive"; not the blaster, whose kick is a jump). A ROCKET brings a wall-gun wall down in one shot
-  (`AWallBlock::BlastNear`; bombs don't). Blast damage (`AExplosive::Blast`) goes by the distance to the nearest part of each creature's body, NO line-of-sight test
+  (`AWallBlock::BlastNear`; bombs don't). Blast damage (`AExplosive::Blast`) goes by the distance to the nearest part of each creature's body; solid things are cover (`Cover::BlastReaches`)
   (the engine's radial damage did nothing from a C4 lying on the bumpy ground); C4 reaches 14 m. Every blast flings burning
   shrapnel out to its radius, each piece leaving a "- - - -" line (`AShotEffects::SpawnShrapnel`). Red crescents round the crosshair (thick in the middle, an arrow-head pointing out, turning with the view) show where hits come from. All weapon models are shown 2x
   (`WeaponModels::DisplayScale`); bullets leave a "- - - -" line that lingers ~0.7 s.

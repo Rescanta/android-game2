@@ -22,8 +22,12 @@ namespace DayLock
 	inline constexpr int32 AllDays = 1000000;
 	/** The one-time product in Play Console (must have exactly this id). */
 	inline constexpr const TCHAR* ProductId = TEXT("full_game");
-	/** Shown until Google Play tells the real price in the player's own currency. */
-	inline constexpr const TCHAR* FallbackPrice = TEXT("1 \u20AC");
+	/** The buy button. Price = what Google Play told, in the player's own currency; not known (yet) = no price at all: it differs
+	 *  by country, so a made-up one could be wrong. */
+	inline FString BuyLabel(const FString& Price)
+	{
+		return Price.IsEmpty() ? FString(TEXT("UNLOCK EVERYTHING")) : FString::Printf(TEXT("UNLOCK EVERYTHING  -  %s"), *Price);
+	}
 
 	inline FTimespan WaitTime() { return FTimespan(41, 0, 0, 0); }
 

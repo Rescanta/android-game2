@@ -1324,7 +1324,7 @@ void AFPSHUD::DrawDayLocked()
 	const FVector2D Size(900.f * S, 130.f * S);
 	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.51f);
 	const FBox2D Buy(Pos, Pos + Size);
-	AddButton(Buy, FString::Printf(TEXT("UNLOCK EVERYTHING  -  %s"), *GM->GetFullGamePrice()), EMenuButton::BuyFullGame, 0, true);
+	AddButton(Buy, DayLock::BuyLabel(GM->GetFullGamePrice()), EMenuButton::BuyFullGame, 0, true);
 	NewGameRect = Buy;
 	Text(FString::Printf(TEXT("You get %d more Lake missions (%s) and EXTRAS: Castle Defence, Survival and Multiplayer."), LevelPlans::MaxLakeDays - Day + 1, *Days),
 		FVector2D(W * 0.5f, H * 0.68f), 1.2f, FLinearColor(1.f, 0.85f, 0.35f));

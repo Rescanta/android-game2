@@ -1,6 +1,7 @@
 #include "Enemy/GiantStone.h"
 #include "Game/GameSettings.h"
 
+#include "Game/Cover.h"
 #include "Ally/AllyFighter.h"
 #include "Ally/AllyGunner.h"
 #include "Audio/GameAudio.h"
@@ -54,7 +55,22 @@ void AGiantStone::Tick(float DeltaSeconds)
 	Age += DeltaSeconds;
 	const FVector From = GetActorLocation();
 	Velocity.Z -= 980.f * DeltaSeconds;
-	const FVector To = From + Velocity * DeltaSeconds;
+	FVector To = From + Velocity * DeltaSeconds;
+
+	// What it strikes this frame: nobody behind that is hurt.
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(GiantStone), false, this);
+	if (Thrower.IsValid() && Age < 0.4f)
+	{
+		Params.AddIgnoredActor(Thrower.Get());
+	}
+	FCollisionObjectQueryParams Objects;
+	Objects.AddObjectTypesToQuery(ECC_WorldStatic);
+	const bool bStruck = GetWorld()->SweepSingleByObjectType(Hit, From, To, FQuat::Identity, Objects, FCollisionShape::MakeSphere(Radius * 0.6f), Params);
+	if (bStruck)
+	{
+		To = Hit.Location;
+	}
 
 	// The player (or an ally) in the way: hurt once, the stone drops off them.
 	if (!bHasHurt)
@@ -97,7 +113,8 @@ void AGiantStone::Tick(float DeltaSeconds)
 			// Closest point of this frame's path to the capsule's axis segment.
 			const FVector P = FMath::ClosestPointOnSegment(C, From, To);
 			const FVector Axis = FMath::ClosestPointOnSegment(P, C - FVector(0, 0, Half), C + FVector(0, 0, Half));
-			if (FVector::Dist(P, Axis) <= Radius + Cap->GetScaledCapsuleRadius())
+			const FVector Body(Axis.X, Axis.Y, FMath::Max(Axis.Z, C.Z - Half + 30.f)); // (not the ground at their feet)
+			if (FVector::Dist(P, Axis) <= Radius + Cap->GetScaledCapsuleRadius() && !Cover::IsBlocked(GetWorld(), P, Body, this))
 			{
 				bHasHurt = true;
 				UGameplayStatics::ApplyDamage(V, FMath::Max(1.f, Damage * (bConfused ? ConfusionRules::DamageFactor : 1.f) * FGameSettings::Get().DifficultyScale()), nullptr, Thrower.IsValid() ? Thrower.Get() : this, UDamageType::StaticClass());
@@ -107,17 +124,9 @@ void AGiantStone::Tick(float DeltaSeconds)
 		}
 	}
 
-	FHitResult Hit;
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(GiantStone), false, this);
-	if (Thrower.IsValid() && Age < 0.4f)
+	if (bStruck || Age > 6.f)
 	{
-		Params.AddIgnoredActor(Thrower.Get());
-	}
-	FCollisionObjectQueryParams Objects;
-	Objects.AddObjectTypesToQuery(ECC_WorldStatic);
-	if (GetWorld()->SweepSingleByObjectType(Hit, From, To, FQuat::Identity, Objects, FCollisionShape::MakeSphere(Radius * 0.6f), Params) || Age > 6.f)
-	{
-		Land(Hit.bBlockingHit ? Hit.Location : To);
+		Land(To);
 		return;
 	}
 	SetActorLocation(To);

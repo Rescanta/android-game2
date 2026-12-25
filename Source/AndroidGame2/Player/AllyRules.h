@@ -53,15 +53,15 @@ namespace AllyRules
 				Unwatched = 0.f;
 			}
 		}
-		/** True once, when he fires at the player. */
-		bool Tick(float DeltaSeconds, bool bWatched)
+		/** True once, when he fires at the player (once he can see them: never through a wall). */
+		bool Tick(float DeltaSeconds, bool bWatched, TFunctionRef<bool()> CanSee = [] { return true; })
 		{
 			if (!bTurned || bFired)
 			{
 				return false;
 			}
 			Unwatched = bWatched ? 0.f : Unwatched + DeltaSeconds;
-			if (Unwatched >= BetrayAfterUnwatched)
+			if (Unwatched >= BetrayAfterUnwatched && CanSee())
 			{
 				bFired = true;
 				return true;
