@@ -55,6 +55,14 @@ public:
 	 *  still counts for the level. Pink stars circle over its head and the crosshair is green on it. */
 	void Confuse();
 	bool IsConfused() const { return bConfused; }
+
+	/** A shot this close to a creature (the bullet's whole way and where it lands, cm) makes a walking one run. */
+	static constexpr float ShotAlertCm = 500.f;
+	/** ...and so does another enemy getting hurt this close, or a blast this far past its radius. */
+	static constexpr float HurtAlertCm = 1200.f;
+	/** A player's or ally's shot flew From -> To (where it landed). */
+	static void AlertAlongShot(UWorld* World, const FVector& From, const FVector& To, float WithinCm = ShotAlertCm);
+	static void AlertAround(UWorld* World, const FVector& Where, float WithinCm) { AlertAlongShot(World, Where, Where, WithinCm); }
 	/** Put somewhere else in one go (the SWAP GUN). */
 	virtual void OnTeleported() {}
 	/** False: the swap gun has no effect on it now. */
@@ -83,6 +91,8 @@ protected:
 	virtual bool IsHeadHit(const FHitResult& Hit) const { return HeadHitboxes.Contains(Hit.GetComponent()); }
 	/** Called on every hit that hurts (before death is checked). */
 	virtual void OnHurt(float Amount) {}
+	/** Something dangerous happened close by (AlertAlongShot). */
+	virtual void OnAlerted() {}
 	/** Called once when health reaches zero (after collision is off and the game mode was told). */
 	virtual void OnDeath() {}
 	/** Just hit by the confusion gun. */

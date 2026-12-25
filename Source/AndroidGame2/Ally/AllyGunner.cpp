@@ -481,6 +481,7 @@ void AAllyGunner::Fire()
 	{
 		UGameplayStatics::ApplyPointDamage(Hit.GetActor(), GunnerRules::BulletDamage, Dir, Hit, GetController(), this, UDamageType::StaticClass());
 	}
+	AEnemyBase::AlertAlongShot(GetWorld(), Start, bHit ? FVector(Hit.ImpactPoint) : End);
 	++ShotCount;
 	if (AShotEffects* Fx = AShotEffects::Get(GetWorld()); Fx && ShotCount % 2 == 0)
 	{

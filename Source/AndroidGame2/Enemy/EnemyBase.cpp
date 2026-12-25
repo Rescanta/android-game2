@@ -578,6 +578,29 @@ bool AEnemyBase::HasClearReach(const AActor* Victim) const
 
 // ------------------------------------------------------------------ damage
 
+void AEnemyBase::AlertAlongShot(UWorld* World, const FVector& From, const FVector& To, float WithinCm)
+{
+	if (!World)
+	{
+		return;
+	}
+	for (TActorIterator<AEnemyBase> It(World); It; ++It)
+	{
+		if (It->IsDead() || !It->HasAuthority())
+		{
+			continue;
+		}
+		// From the shot's line to the body's middle line.
+		const FVector Mid = It->GetActorLocation(), Half(0, 0, It->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+		FVector OnShot, OnBody;
+		FMath::SegmentDistToSegmentSafe(From, To, Mid - Half, Mid + Half, OnShot, OnBody);
+		if (FVector::DistSquared(OnShot, OnBody) <= FMath::Square(WithinCm))
+		{
+			It->OnAlerted();
+		}
+	}
+}
+
 float AEnemyBase::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
 	if (IsDead() || DamageAmount <= 0.f || !HasAuthority())
@@ -599,6 +622,7 @@ float AEnemyBase::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent
 			Amount *= Rewards::HeadshotMultiplier;
 		}
 	}
+	AlertAround(GetWorld(), GetActorLocation(), HurtAlertCm);
 	Health = FMath::Max(0.f, Health - Amount);
 	bKilledByHeadshot = bHeadshot && IsDead();
 	FlinchTime = 0.2f;

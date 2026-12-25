@@ -491,6 +491,7 @@ void AAllyFighter::FireShotgun()
 		{
 			UGameplayStatics::ApplyPointDamage(Hit.GetActor(), FighterRules::PelletDamage, Dir, Hit, GetController(), this, UDamageType::StaticClass());
 		}
+		AEnemyBase::AlertAlongShot(GetWorld(), Start, bHit ? FVector(Hit.ImpactPoint) : End);
 		if (Fx && i % 3 == 0) // a few tracers are enough to read
 		{
 			FVector TracerEnd;

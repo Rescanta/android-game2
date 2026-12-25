@@ -551,7 +551,7 @@ bool FGiantJumpTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCreatureWalkClipTest, "AndroidGame2.Enemy.WalkClip", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FCreatureWalkClipTest::RunTest(const FString& Parameters)
 {
-	// Walking about (before seeing the player) uses the walk clip at about 1x, not the run clip in slow motion.
+	// Walking up (before anything alerts it) uses the walk clip at about 1x, not the run clip in slow motion.
 	TestTrue(TEXT("walk speed uses the walk clip"), FCreatureBrain::WalkSpeed < CreatureAnimRules::WalkClipBelow);
 	TestTrue(TEXT("chase speed uses the run clip"), FCreatureBrain::ChaseSpeed >= CreatureAnimRules::WalkClipBelow);
 	const float WalkRate = FCreatureBrain::WalkSpeed / CreatureAnimRules::WalkClipSpeed;

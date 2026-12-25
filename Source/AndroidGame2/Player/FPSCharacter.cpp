@@ -1078,6 +1078,25 @@ void AFPSCharacter::FireShot()
 	switch (LooksLike(Arsenal.GetCurrent()))
 	{
 	case EWeapon::Confusion:
+	case EWeapon::WireGun:
+	case EWeapon::SwapGun:
+	case EWeapon::Shock:
+	case EWeapon::Blaster:
+	case EWeapon::WallGun:
+	{
+		// Creatures near the shot's way start running (the other guns: per bullet in FireTraces, or the bomb's blast).
+		const FVector Start = Camera->GetComponentLocation(), End = Start + Camera->GetForwardVector() * Spec.RangeCm;
+		FHitResult Hit;
+		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, FCollisionQueryParams(SCENE_QUERY_STAT(ShotAlert), false, this));
+		AEnemyBase::AlertAlongShot(GetWorld(), Start, bHit ? FVector(Hit.ImpactPoint) : End);
+		break;
+	}
+	default:
+		break;
+	}
+	switch (LooksLike(Arsenal.GetCurrent()))
+	{
+	case EWeapon::Confusion:
 		Recoil = 0.8f;
 		FireConfusion(Spec);
 		break;
@@ -1393,6 +1412,7 @@ void AFPSCharacter::FireTraces(const FWeaponSpec& Spec)
 		{
 			DealPointDamage(Hit, Arsenal.Damage(), Dir);
 		}
+		AEnemyBase::AlertAlongShot(GetWorld(), Start, bHit ? FVector(Hit.ImpactPoint) : TraceEnd);
 		if (bNetworked)
 		{
 			Shared.Add(bHit ? FVector(Hit.ImpactPoint) : TraceEnd);

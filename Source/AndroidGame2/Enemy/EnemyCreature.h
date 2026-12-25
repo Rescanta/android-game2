@@ -18,7 +18,7 @@ namespace CreatureAnimRules
 	/** The runner's own faster run (A_Swampling_RunFast: longer strides, quicker cycle, ~1.6x the run's pace). */
 	constexpr float RunFastClipSpeed = 1000.f;
 	constexpr float WalkClipSpeed = 300.f;
-	/** Slower than this the walk clip is used (walking about at FCreatureBrain::WalkSpeed); faster, the run. */
+	/** Slower than this the walk clip is used (walking up at FCreatureBrain::WalkSpeed); faster, the run. */
 	constexpr float WalkClipBelow = 550.f;
 	/** Swampling (spear creature, brute, runner) bind pose has arms splayed ~39 deg out; tuck upper arm to a natural
 	 *  shoulder-to-elbow angle (~18 deg) and forearm straight down (~4 deg), matching the relaxed "no pose" model. */
@@ -415,6 +415,8 @@ public:
 	/** Spear creature only (after SetKind, before FinishSpawning): a brute or a runner (VariantRules). */
 	void SetVariant(EEnemyVariant NewVariant);
 	EEnemyVariant GetVariant() const { return Variant; }
+	/** Spear creature: it runs (alerted) instead of walking up. */
+	bool IsRunning() const { return Brain.IsRunning(); }
 	/** Flyer: carries this enemy under it and drops it near the player (PassengerDropRange). */
 	void CarryPassenger(AEnemyBase* InPassenger);
 	AEnemyBase* GetPassenger() const { return Passenger.Get(); }
@@ -592,6 +594,7 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void OnHurt(float Amount) override;
+	virtual void OnAlerted() override { Brain.Alert(); }
 	virtual bool IsHeadHit(const FHitResult& Hit) const override;
 	/** The bow giant is after the player, not the allies, as long as the player lives. */
 	virtual bool PrefersPlayer() const override { return bBowGiant || HutHome.IsValid(); }

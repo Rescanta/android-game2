@@ -627,6 +627,25 @@ bool FCreatureBrainTest::RunTest(const FString& Parameters)
 	In.DistanceToPlayer = 5000.f;
 	In.bLineOfSight = false;
 	TestTrue(TEXT("Far away: approach"), B.Update(0.1f, In).bMove);
+	TestEqual(TEXT("... walking"), B.MoveSpeed(), FCreatureBrain::WalkSpeed);
+	{
+		// What makes it run: seeing the player within 70 m, being hurt, or something close by (Alert).
+		FCreatureBrain Sees, Hurt, Hears;
+		FCreatureBrain::FInput Far;
+		Far.bLineOfSight = true;
+		Far.DistanceToPlayer = 7100.f;
+		Sees.Update(0.1f, Far);
+		TestFalse(TEXT("Seen from 71 m: still walks"), Sees.IsRunning());
+		Far.DistanceToPlayer = 6900.f;
+		Sees.Update(0.1f, Far);
+		TestTrue(TEXT("Seen from 69 m: runs, not throwing yet"), Sees.IsRunning() && Sees.State == EState::Approach);
+		Far.bLineOfSight = false;
+		Sees.Update(0.1f, Far);
+		TestEqual(TEXT("Goes on running out of sight"), Sees.MoveSpeed(), FCreatureBrain::ChaseSpeed);
+		Hurt.OnHurt();
+		Hears.Alert();
+		TestTrue(TEXT("Hurt or alerted: runs"), Hurt.IsRunning() && Hears.IsRunning());
+	}
 	TestEqual(TEXT("Chase run is 1.75x the old 440"), FCreatureBrain::ChaseSpeed, 440.f * 1.75f);
 	TestTrue(TEXT("Runs faster than it walks"), FCreatureBrain::ChaseSpeed > FCreatureBrain::WalkSpeed);
 	TestEqual(TEXT("Body twice as thick as the slim original"), AEnemyCreature::BodyThickness, 2.f);

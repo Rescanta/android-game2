@@ -401,6 +401,37 @@ bool FSpecialInWorldTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShotAlertTest, "AndroidGame2.Enemy.ShotAlert", SpecialItemTestsLocal::Flags)
+bool FShotAlertTest::RunTest(const FString& Parameters)
+{
+	using namespace SpecialItemTestsLocal;
+	FSpecialTestWorld Test;
+	auto Spear = [&](float X, float Y) { return Test.Creature(EEnemyKind::Spear, FVector(X, Y, 0), 180.f); };
+	AEnemyCreature* Near = Spear(5000.f, 400.f);
+	AEnemyCreature* Aside = Spear(5000.f, 900.f);
+	AEnemyCreature* Behind = Spear(9000.f, 0.f);
+	TestFalse(TEXT("Walks at first"), Near->IsRunning());
+	AEnemyBase::AlertAlongShot(Test.World, FVector::ZeroVector, FVector(8000.f, 0, 0));
+	TestTrue(TEXT("A bullet passing 4 m away: runs"), Near->IsRunning());
+	TestFalse(TEXT("9 m away: still walks"), Aside->IsRunning());
+	TestFalse(TEXT("Past where the bullet landed: still walks"), Behind->IsRunning());
+
+	AEnemyCreature* Hit = Spear(20000.f, 0.f);
+	AEnemyCreature* Fellow = Spear(20000.f, 1000.f);
+	AEnemyCreature* FarOff = Spear(20000.f, 3000.f);
+	Hit->TakeDamage(1.f, FDamageEvent(), nullptr, nullptr);
+	TestTrue(TEXT("Hurt: it and the one 10 m from it run"), Hit->IsRunning() && Fellow->IsRunning());
+	TestFalse(TEXT("One 30 m away still walks"), FarOff->IsRunning());
+
+	// A real shot from the player's gun that misses.
+	AFPSCharacter* Player = Test.Player(FVector(0, 50000.f, 0));
+	AEnemyCreature* Missed = Spear(3000.f, 50300.f);
+	Player->FireForShots(EWeapon::Pistol);
+	TestEqual(TEXT("Missed"), Missed->GetHealth(), Missed->GetMaxHealth());
+	TestTrue(TEXT("The player's near miss makes it run"), Missed->IsRunning());
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDashTest, "AndroidGame2.Special.Dash", SpecialItemTestsLocal::Flags)
 bool FDashTest::RunTest(const FString& Parameters)
 {

@@ -13,6 +13,7 @@ FCreatureBrain::FOutput FCreatureBrain::Update(float DeltaSeconds, const FInput&
 		State = bHasThrowSpear ? EState::Approach : EState::Chase;
 	}
 	Timer -= DeltaSeconds;
+	bAlerted |= In.bPlayerAlive && In.bLineOfSight && In.DistanceToPlayer <= AlertSightRange;
 	// Moves in every active state: it attacks on the run.
 	Out.bMove = State != EState::Idle;
 
@@ -97,6 +98,7 @@ FCreatureBrain::FOutput FCreatureBrain::Update(float DeltaSeconds, const FInput&
 
 void FCreatureBrain::OnHurt()
 {
+	Alert();
 	if (State == EState::ThrowWindup || State == EState::StabWindup)
 	{
 		Timer += 0.25f;
