@@ -43,6 +43,11 @@ bool FDifficultySettingTest::RunTest(const FString& Parameters)
 	S.Difficulty = -10.f;
 	S.Clamp();
 	TestNearlyEqual(TEXT("clamps below -2"), S.Difficulty, -2.f, 0.001f);
+
+	TestFalse(TEXT("-2 is not the default"), S.IsDefaultDifficulty());
+	S.ResetDifficulty();
+	TestTrue(TEXT("DEFAULT button: back to the default"), S.IsDefaultDifficulty());
+	TestEqual(TEXT("exactly 0"), S.Difficulty, 0.f);
 	return true;
 }
 

@@ -2386,6 +2386,9 @@ void AFPSHUD::DrawSettings()
 		// Difficulty: min------|------max with 0.0 (-2.0 to +2.0) underneath.
 		const float Y = H * 0.41f;
 		Text(TEXT("DIFFICULTY"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
+		// The exact middle is hard to hit with a finger: a button for it (lit while it is the default).
+		const FVector2D P(W * 0.5f - 360.f * UIScale, Y - ToggleSize.Y * 0.5f);
+		AddButton(FBox2D(P, P + ToggleSize), TEXT("DEFAULT"), EMenuButton::DifficultyDefault, 0, S.IsDefaultDifficulty(), true, 1.3f);
 		OffsetSlider(ESlider::Difficulty, TrackX0 + 48.f * UIScale, TrackX1 - 48.f * UIScale, Y, S.Difficulty, S.DifficultyToSlider(), S.DifficultyLabel());
 		const FLinearColor DiffColor = S.Difficulty > 0.05f ? FLinearColor(1.f, 0.45f, 0.35f, 1.f)
 			: S.Difficulty < -0.05f ? FLinearColor(0.45f, 0.95f, 0.55f, 1.f) : White;

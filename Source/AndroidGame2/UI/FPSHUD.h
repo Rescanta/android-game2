@@ -22,6 +22,7 @@ enum class EMenuButton : uint8
 	MusicToggle,  // settings: music on/off
 	AddCustomMusic,    // settings: pick custom music file to replace built-in music
 	RemoveCustomMusic, // settings: click X to remove custom music and restore built-in music
+	DifficultyDefault, // settings: difficulty back to the default (the middle of its slider is hard to hit)
 	AutoFireToggle, // settings: auto fire on the aim / only with the FIRE button
 	GrassQuality, // settings: Index = EGrassQuality (High / Medium / Low / Off)
 	EnemyQuality, // settings: Index = EGraphicsQuality (Low / Medium / Highest)

@@ -654,6 +654,10 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		Settings.bSounds = !Settings.bSounds;
 		Settings.Save();
 		break;
+	case EMenuButton::DifficultyDefault:
+		Settings.ResetDifficulty();
+		Settings.Save();
+		break;
 	case EMenuButton::AutoFireToggle:
 		Settings.bAutoFire = !Settings.bAutoFire;
 		Settings.Save();
@@ -1183,6 +1187,10 @@ void AFPSPlayerController::HandleClientMenuTap(const FVector2D& ScreenPos)
 		{
 			Audio->ApplyMusicVolume();
 		}
+		break;
+	case EMenuButton::DifficultyDefault:
+		Settings.ResetDifficulty();
+		Settings.Save();
 		break;
 	case EMenuButton::AutoFireToggle:
 		Settings.bAutoFire = !Settings.bAutoFire;

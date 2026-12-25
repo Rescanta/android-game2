@@ -105,6 +105,9 @@ struct ANDROIDGAME2_API FGameSettings
 	/** Difficulty <-> slider position 0..1 (0.5 = 0.0 default). */
 	float DifficultyToSlider() const { return (Difficulty - MinDifficulty) / (MaxDifficulty - MinDifficulty); }
 	void SetDifficultyFromSlider(float T);
+	/** The DEFAULT button next to the slider. */
+	void ResetDifficulty() { Difficulty = 0.f; }
+	bool IsDefaultDifficulty() const { return FMath::IsNearlyZero(Difficulty, 0.05f); }
 	/** Enemy health & damage multiplier: +2 -> 3x (+200% more), 0 -> 1x, -2 -> 1/3x. */
 	float DifficultyScale() const { return ScaleOf(Difficulty); }
 	/** The -2..+2 scale both settings use. */
