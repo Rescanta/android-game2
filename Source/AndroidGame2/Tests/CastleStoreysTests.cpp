@@ -5,7 +5,9 @@
 #include "Ally/AllyFighter.h"
 #include "Ally/AllyGunner.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "StaticMeshResources.h"
 #include "Engine/StaticMesh.h"
 #include "ProceduralMeshComponent.h"
 #include "Engine/Engine.h"
@@ -433,6 +435,7 @@ bool FCastleNoFlickerTest::RunTest(const FString&)
 		FVector P, U, V, N; // P + a U + b V, a and b 0..1 (a triangle: a + b <= 1)
 		FString Mat;
 		bool bTriangle;
+		int32 Piece; // which box / model it belongs to
 		bool Has(const FVector& Q) const
 		{
 			const FVector D = Q - P;
@@ -443,19 +446,72 @@ bool FCastleNoFlickerTest::RunTest(const FString&)
 	};
 	TArray<FFace> Faces;
 	TArray<FTransform> Boxes;
+	int32 Piece = 0;
 	const FVector O = W.Castle->GetActorLocation();
+	// Columns, arches, battlements, banners...: triangle by triangle.
+	int32 ModelFaces = 0;
+	auto AddModel = [&](const UStaticMeshComponent* C, const FTransform& T)
+	{
+		const FStaticMeshRenderData* Data = C->GetStaticMesh()->GetRenderData();
+		if (!Data || Data->LODResources.IsEmpty())
+		{
+			return;
+		}
+		const FStaticMeshLODResources& Lod = Data->LODResources[0];
+		const FIndexArrayView Index = Lod.IndexBuffer.GetArrayView();
+		const FPositionVertexBuffer& Pos = Lod.VertexBuffers.PositionVertexBuffer;
+		for (const FStaticMeshSection& Sec : Lod.Sections)
+		{
+			for (uint32 t = 0; t < Sec.NumTriangles; ++t)
+			{
+				FVector P[3];
+				for (int32 k = 0; k < 3; ++k)
+				{
+					P[k] = T.TransformPosition(FVector(Pos.VertexPosition(Index[Sec.FirstIndex + t * 3 + k])));
+				}
+				FVector N = FVector::CrossProduct(P[2] - P[0], P[1] - P[0]).GetSafeNormal();
+				const FVector Lit = T.TransformVectorNoScale(FVector(Lod.VertexBuffers.StaticMeshVertexBuffer.VertexTangentZ(Index[Sec.FirstIndex + t * 3])));
+				N *= (N | Lit) < 0.0 ? -1.0 : 1.0; // out of the model
+				++ModelFaces;
+				if (!N.IsZero())
+				{
+					Faces.Add({ P[0], P[1] - P[0], P[2] - P[0], N, GetNameSafe(C->GetMaterial(Sec.MaterialIndex)), true, Piece });
+				}
+			}
+		}
+	};
+	TArray<UStaticMeshComponent*> Singles;
+	W.Castle->GetComponents(Singles);
+	for (const UStaticMeshComponent* C : Singles)
+	{
+		if (C->GetStaticMesh() && C->IsVisible() && !C->IsA<UInstancedStaticMeshComponent>())
+		{
+			++Piece;
+			AddModel(C, C->GetComponentTransform());
+		}
+	}
+	// The same picture laid on by position in the world looks the same on both: only these are wrapped round their mesh.
+	auto Wrapped = [](const FString& M) { return M == TEXT("MI_CastleTower") || M.Contains(TEXT("Cone")) || M.Contains(TEXT("Banner")); };
+	constexpr double Apart = 0.9; // cm; closer than this flickers from afar
 	TArray<UInstancedStaticMeshComponent*> Batches;
 	W.Castle->GetComponents(Batches);
 	for (const UInstancedStaticMeshComponent* B : Batches)
 	{
-		if (!B->GetStaticMesh() || B->GetStaticMesh()->GetName() != TEXT("Cube"))
+		if (!B->GetStaticMesh() || B->IsA<UHierarchicalInstancedStaticMeshComponent>()) // (plants and boulders)
 		{
 			continue;
 		}
+		const bool bCube = B->GetStaticMesh()->GetName() == TEXT("Cube");
 		for (int32 i = 0; i < B->GetInstanceCount(); ++i)
 		{
 			FTransform T;
 			B->GetInstanceTransform(i, T, true);
+			++Piece;
+			if (!bCube)
+			{
+				AddModel(B, T);
+				continue;
+			}
 			Boxes.Add(T);
 			for (int32 Axis = 0; Axis < 3; ++Axis)
 			{
@@ -466,16 +522,19 @@ bool FCastleNoFlickerTest::RunTest(const FString&)
 					N[Axis] = FMath::Sign(S);
 					U[(Axis + 1) % 3] = 100.0;
 					V[(Axis + 2) % 3] = 100.0;
-					Faces.Add({ T.TransformPosition(C - (U + V) * 0.5), T.TransformVector(U), T.TransformVector(V), T.TransformVectorNoScale(N), GetNameSafe(B->GetMaterial(0)), false });
+					Faces.Add({ T.TransformPosition(C - (U + V) * 0.5), T.TransformVector(U), T.TransformVector(V), T.TransformVectorNoScale(N), GetNameSafe(B->GetMaterial(0)), false, Piece });
 				}
 			}
 		}
 	}
 	TestTrue(TEXT("The castle's boxes were found"), Boxes.Num() > 500);
+	AddInfo(FString::Printf(TEXT("%d boxes, %d model triangles"), Boxes.Num(), ModelFaces));
+	TestTrue(TEXT("The models' triangles were found"), ModelFaces > 5000);
 	TArray<UProceduralMeshComponent*> Meshes;
 	W.Castle->GetComponents(Meshes);
 	for (UProceduralMeshComponent* M : Meshes)
 	{
+		++Piece;
 		for (int32 s = 0; s < M->GetNumSections(); ++s)
 		{
 			const FProcMeshSection* Sec = M->GetProcMeshSection(s);
@@ -490,12 +549,12 @@ bool FCastleNoFlickerTest::RunTest(const FString&)
 				const FTransform& T = M->GetComponentTransform();
 				const FVector P = T.TransformPosition(A.Position);
 				Faces.Add({ P, T.TransformPosition(Sec->ProcVertexBuffer[Sec->ProcIndexBuffer[i + 1]].Position) - P,
-					T.TransformPosition(Sec->ProcVertexBuffer[Sec->ProcIndexBuffer[i + 2]].Position) - P, A.Normal, Mat, true });
+					T.TransformPosition(Sec->ProcVertexBuffer[Sec->ProcIndexBuffer[i + 2]].Position) - P, A.Normal, Mat, true, Piece });
 			}
 		}
 	}
-	// Faces by plane (0.5 cm steps; each also looks into the next one).
-	auto Key = [&](const FFace& F, int32 Off) { return FIntVector4(FMath::RoundToInt(F.N.X * 200), FMath::RoundToInt(F.N.Y * 200), FMath::RoundToInt(F.N.Z * 200), FMath::FloorToInt32(((F.P - O) | F.N) / 0.5) + Off); };
+	// Faces by plane (1 cm steps; each also looks into the next one).
+	auto Key = [&](const FFace& F, int32 Off) { return FIntVector4(FMath::RoundToInt(F.N.X * 200), FMath::RoundToInt(F.N.Y * 200), FMath::RoundToInt(F.N.Z * 200), FMath::FloorToInt32(((F.P - O) | F.N) / 1.0) + Off); };
 	TMap<FIntVector4, TArray<int32>> Planes;
 	for (int32 i = 0; i < Faces.Num(); ++i)
 	{
@@ -511,7 +570,7 @@ bool FCastleNoFlickerTest::RunTest(const FString&)
 			for (const int32 j : Near ? *Near : TArray<int32>())
 			{
 				const FFace& B = Faces[j];
-				if (i == j || A.Mat == B.Mat || FMath::Abs((B.P - A.P) | A.N) > 0.4)
+				if (A.Piece == B.Piece || (A.Mat == B.Mat && !Wrapped(A.Mat)) || (A.N | B.N) < 0.9999 || FMath::Abs((B.P - A.P) | A.N) > Apart)
 				{
 					continue;
 				}
@@ -529,7 +588,7 @@ bool FCastleNoFlickerTest::RunTest(const FString&)
 						{
 							continue;
 						}
-						const FVector Out = Q + A.N * 0.8;
+						const FVector Out = Q + A.N * 1.0;
 						if (!Boxes.ContainsByPredicate([&](const FTransform& T) { const FVector L = T.InverseTransformPosition(Out); return L.GetAbsMax() < 50.0; }))
 						{
 							++Seen;
@@ -537,7 +596,7 @@ bool FCastleNoFlickerTest::RunTest(const FString&)
 						}
 					}
 				}
-				if (Seen > 0 && A.Mat < B.Mat)
+				if (Seen > 0 && (A.Mat < B.Mat || (A.Mat == B.Mat && i < j)))
 				{
 					++Bad;
 					AddError(FString::Printf(TEXT("%s / %s facing (%.1f %.1f %.1f), %d spots, x %.2f..%.2f y %.2f..%.2f z %.2f..%.2f"), *A.Mat, *B.Mat, A.N.X, A.N.Y, A.N.Z, Seen,
