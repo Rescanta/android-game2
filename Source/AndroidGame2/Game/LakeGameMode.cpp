@@ -1824,10 +1824,9 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	}
 	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
-		// Low health comes back slowly; with instinct any health does, and faster.
-		const bool bInstinct = Player->GetArsenal().bInstinct;
-		Player->Heal(LowHealthRegen.Tick(DeltaSeconds, bInstinct || MusicRules::IsLowHealth(GetMusicState()),
-			bInstinct ? InstinctRules::HealthPerSecond : FLowHealthRegen::PointsPerSecond));
+		// Low health comes back slowly; with instinct any health does, and faster while it isn't low.
+		const bool bInstinct = Player->GetArsenal().bInstinct, bLow = MusicRules::IsLowHealth(GetMusicState());
+		Player->Heal(LowHealthRegen.Tick(DeltaSeconds, bInstinct || bLow, bInstinct ? InstinctRules::PerSecond(bLow) : FLowHealthRegen::PointsPerSecond));
 	}
 	if (bCastle)
 	{
@@ -1990,10 +1989,8 @@ void ALakeGameMode::SpawnPickups()
 {
 	// On the grass a few steps ahead of where the player starts: sniper rifle to the right, shotgun to the left (the only
 	// free weapons; everything else is bought in the shop).
-	FRandomStream Random(FMath::Rand());
-	const int32 ShotgunBullets = PickupRules::RollDay1ShotgunBullets(Random);
-	PlacePickup(EWeapon::Sniper, 380.f, 150.f, PickupRules::Day1SniperBullets(ShotgunBullets));
-	PlacePickup(EWeapon::Shotgun, 380.f, -150.f, ShotgunBullets);
+	PlacePickup(EWeapon::Sniper, 380.f, 150.f, PickupRules::Day1Bullets(EWeapon::Sniper));
+	PlacePickup(EWeapon::Shotgun, 380.f, -150.f, PickupRules::Day1Bullets(EWeapon::Shotgun));
 }
 
 void ALakeGameMode::PlacePickup(EWeapon Weapon, float AheadCm, float RightCm, int32 Bullets)

@@ -605,6 +605,16 @@ void ALakeShotDirector::Setup()
 	Firing(TEXT("66c_special_swap"), EWeapon::SwapGun, 2.f, 0.1f);
 	Firing(TEXT("66d_special_dark_laser"), EWeapon::DarkLaser, -5.f, 0.1f);
 	Firing(TEXT("66d2_special_chicken"), EWeapon::Thighs, 0.f, 0.8f);
+	for (const int32 Which : { 42, 43, 44, 45 })
+	{
+		// Reloading: out of sight (the longest guns too), coming up again; FIRE held with no bullets left.
+		static const TCHAR* const Names[] = { TEXT("86b_reload_sniper"), TEXT("86c_reload_rocket"), TEXT("86d_reload_done"), TEXT("86e_no_ammo") };
+		FShot F{ Names[Which - 42], Spawn };
+		F.HudMode = 2;
+		F.Special = Which;
+		F.Delay = 0.1f;
+		Shots.Add(F);
+	}
 	for (const int32 Which : { 21, 22 })
 	{
 		FShot F{ Which == 21 ? TEXT("66g_special_dash_ready") : TEXT("66h_special_dash"), Spawn };
@@ -1194,7 +1204,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		Player->SetInvincible(Shot.Name.EndsWith(TEXT("_death")) ? 0.f : 100.f);
 		return;
 	}
-	if (Shot.HudMode == 2 && Shot.Special >= 32)
+	if (Shot.HudMode == 2 && Shot.Special >= 32 && Shot.Special < 40)
 	{
 		if (Model)
 		{
@@ -1319,6 +1329,26 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			FRotator R = PC->GetControlRotation();
 			R.Pitch = Shot.Pitch;
 			PC->SetControlRotation(R);
+			return;
+		}
+		if (Shot.Special >= 42 && Shot.Special <= 45 && Player)
+		{
+			FArsenal& A = Player->GetArsenalMutable();
+			A.TakeWeapon(Shot.Special == 42 ? EWeapon::Sniper : Shot.Special == 43 ? EWeapon::Rocket : EWeapon::Shotgun);
+			Player->WeaponsChanged();
+			A.State().Ammo = 0;
+			A.State().Cooldown = 0.f;
+			if (Shot.Special == 45)
+			{
+				A.State().Reserve = 0;
+			}
+			else
+			{
+				A.State().StartReload();
+				A.State().Tick(A.State().ReloadTime * (Shot.Special == 44 ? 0.9f : 0.4f));
+			}
+			Player->bHoldFireForShots = Shot.Special == 45;
+			Player->SetFiring(Shot.Special == 45);
 			return;
 		}
 		if ((Shot.Special == 21 || Shot.Special == 22) && Player)

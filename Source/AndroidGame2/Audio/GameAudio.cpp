@@ -130,12 +130,12 @@ float AGameAudio::EffectVolume(float Volume)
 	return Volume * FGameSettings::Get().EffectiveSoundVolume();
 }
 
-void AGameAudio::Play(const TArray<int16>& Pcm, float Volume, bool bSpatial, const FVector& Where, float FalloffCm, bool bUi)
+UAudioComponent* AGameAudio::Play(const TArray<int16>& Pcm, float Volume, bool bSpatial, const FVector& Where, float FalloffCm, bool bUi)
 {
 	Volume *= FGameSettings::Get().EffectiveSoundVolume();
 	if (Pcm.Num() == 0 || !GetWorld() || Volume <= 0.f)
 	{
-		return;
+		return nullptr;
 	}
 	if (Voices.Num() == 0)
 	{
@@ -192,6 +192,7 @@ void AGameAudio::Play(const TArray<int16>& Pcm, float Volume, bool bSpatial, con
 	C->SetSound(Wave);
 	C->Play();
 	Slots[Index].EndTime = Now + Pcm.Num() / double(SoundSynth::SampleRate) + 0.05;
+	return C;
 }
 
 void AGameAudio::EnsureMusicComponents()
@@ -575,6 +576,30 @@ void AGameAudio::PlayGunShot(EWeapon Weapon)
 	{
 		Play(GunSounds[int32(Weapon)], 0.85f, false);
 	}
+}
+
+void AGameAudio::PlayReload(EWeapon Weapon, float Seconds)
+{
+	StopReload();
+	const TPair<uint8, int32> Key(uint8(LooksLike(Weapon)), FMath::RoundToInt(Seconds * 1000.f));
+	TArray<int16>* Pcm = ReloadSounds.Find(Key);
+	if (!Pcm)
+	{
+		Pcm = &ReloadSounds.Add(Key, SoundSynth::Reload(Weapon, Seconds));
+	}
+	UAudioComponent* C = Play(*Pcm, 0.8f, false);
+	ReloadVoice = C;
+	ReloadWave = C ? C->Sound.Get() : nullptr;
+}
+
+void AGameAudio::StopReload()
+{
+	if (ReloadVoice.IsValid() && ReloadWave.IsValid() && ReloadVoice->Sound == ReloadWave.Get())
+	{
+		ReloadVoice->Stop();
+	}
+	ReloadVoice = nullptr;
+	ReloadWave = nullptr;
 }
 
 void AGameAudio::PlayGunShotAt(EWeapon Weapon, const FVector& Where)

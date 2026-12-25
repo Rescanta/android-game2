@@ -78,6 +78,23 @@ bool FSoundSynthTest::RunTest(const FString& Parameters)
 	{
 		Audible(FWeaponSpec::Get(EWeapon(W)).Name, SoundSynth::GunShot(EWeapon(W)), 0.6f);
 	}
+	// Reloading: as long as the reload itself (faster with upgrades), different for every kind of gun.
+	TArray<TArray<int16>> Reloads;
+	for (int32 W = 0; W < int32(EWeapon::Count); ++W)
+	{
+		const FWeaponSpec& Spec = FWeaponSpec::Get(EWeapon(W));
+		if (Spec.ReloadTime > 0.f)
+		{
+			Audible(Spec.Name, SoundSynth::Reload(EWeapon(W), Spec.ReloadTime), Spec.ReloadTime + 0.01f);
+			Audible(Spec.Name, SoundSynth::Reload(EWeapon(W), Spec.ReloadTime / 1.6f), Spec.ReloadTime / 1.6f + 0.01f);
+			if (LooksLike(EWeapon(W)) == EWeapon(W))
+			{
+				const TArray<int16> Pcm = SoundSynth::Reload(EWeapon(W), 2.f);
+				TestFalse(FString(Spec.Name) + TEXT(": its own reload sound"), Reloads.Contains(Pcm));
+				Reloads.Add(Pcm);
+			}
+		}
+	}
 	TestNotEqual(TEXT("Each gun sounds different"), SoundSynth::GunShot(EWeapon::Pistol).Num(), SoundSynth::GunShot(EWeapon::Shotgun).Num());
 	for (int32 S = 0; S < int32(SoundSynth::EImpactSound::Count); ++S)
 	{

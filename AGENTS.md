@@ -186,8 +186,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   enemies, shootable while carried, `AEnemyBase::PickUp/Release`, `AEnemyCreature::CarryPassenger`) and drops it
   ~3.5 m short of the player once within 13 m. Snakes from the forest (old clock) and the lake come as always and
   don't count. Spawns on the far side of the lake from wherever the player is (`SpawnRules::ChooseSpawn`), except
-  every second SPEAR CREATURE of the waves (its brute / runner too; user's wish: 50%): out of the WOODS CLOSE BY, 25-60 m from the player (~90 m in the wide yard: the nearest fog), from any side with a clear run (none, e.g. inside the house / lake castle: across the lake): it starts in the fog where the
-  player can't go and runs out through the trees (`SpawnRules::FWoodsHalf`, `ChooseCloseWoodsEntry`, `ALakeGameMode::SpawnSpear`, `EnterFromWoods`; test `World.SpearsFromWoods`, shots `37*`);
+  4 of every 5 SPEAR CREATURES of the waves (their brutes / runners too; user's wish: 80%): out of the WOODS CLOSE BY, 60-80 m from the player, never nearer than 60 m (user's wish) (~90 m in the wide yard: the nearest fog), from any side with a clear run (none, e.g. inside the house / lake castle: across the lake): it starts in the fog where the
+  player can't go and runs out through the trees (`SpawnRules::FWoodsShare`, `ChooseCloseWoodsEntry`, `ALakeGameMode::SpawnSpear`, `EnterFromWoods`; test `World.SpearsFromWoods`, shots `37*`);
   not day 1's opening 4 and not the ones flyers carry.
   SCORE = euros earned by killing (spending doesn't lower it); HIGHSCORE (`FHighscore`: best score + the level it
   reached) is recorded on level end, death and exit (kept in "LakeSaves" as BestScore / BestScoreLevel), shown big
@@ -305,8 +305,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   flyer); an ASSIST (the player hurt it, the kill was someone else's) pays that - 50 €; never touched = 0 (euros everywhere;
   a yellow "+N €" rises over each paid kill, `Rewards::FKillPopup`). Menu lists the last 3 features; the newest in red, twice as big; left of the buttons the APK size on the phone (`FBuildInfo::InstallSizeBytes`, red, twice the newest feature; hidden on desktop), right of them the codes list (white, red outline; each code with its explanation under it, both 0.9 scale).
 - **Weapons** (`Player/Weapons.h`, plain C++ + tests): carry 4. A new game starts with only the KNIFE
-  (`FArsenal::Starting`); a SHOTGUN and a SNIPER rifle (scope) lie near the spawn (level 1) with a random 32-38
-  bullets each, always 70 together (`PickupRules::Day1*`); picked up later (left on the ground) they come with ONE magazine (`PickupRules::GivesOneMagazine`; both max 120 rounds), more magazines in the shop (pistol 50 €,
+  (`FArsenal::Starting`); a SHOTGUN and a SNIPER rifle (scope) lie near the spawn (level 1) with two
+  magazines each: shotgun 12, sniper 10 bullets (`PickupRules::Day1Bullets`); picked up later (left on the ground) they come with ONE magazine (`PickupRules::GivesOneMagazine`; both max 120 rounds), more magazines in the shop (pistol 50 €,
   shotgun / sniper / machine gun 200 €, rifle 100 €, `Shop::MagazinePrice`). Shop prices: PISTOL 4000 €, LASER 40000 €, every other weapon 12000 €
   (`Shop::WeaponPrice`): MACHINE GUN (`EWeapon::MachineGun`, 60-round belt, automatic while FIRE is held), SHOCK
   electricity gun = wide cone zapping every creature in it, a continuous stream while FIRE is held (10 zaps/s, 7 each,
@@ -327,6 +327,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   brick wall (5.5 x 3 m, `AWallBlock`, brick texture drawn at run time) rises there; only ONE wall gun, 1 shot, max 1
   wall (the old one crumbles); can't be bought twice; the next shot is BOUGHT (UPGRADE tab, 2000 €, never more than 1; no free
   refill on a new day any more); its only upgrade is WALL LENGTH (`WallRules::WidthWith`).
+  RELOADING: the gun goes down right out of the picture and comes up again at the end (`FRifleState::Lowered`), with its own synthesised sound per kind of gun, as long as
+  the reload is (`SoundSynth::Reload`, `AGameAudio::PlayReload`; cut off when the gun is put away). FIRE with no bullets left at all: big red NO AMMO in the middle for as long as it
+  is held (`AFPSCharacter::IsOutOfAmmo`). Shots `86*`.
   Shots: glowing tracers fly muzzle -> impact, then a splash by surface (dirt / water / blood / sparks / dust in the
   wall's colour; `AShotEffects`, pooled primitives, no particle assets); muzzle fire = cone flames. AIM toggles zoom. Crosshair white, GREEN on a friendly (non-enemy) creature (actor tag `Friendly::Tag`, `Game/Friendly.h`; none in the game yet). Player walks 770 cm/s (as fast as the spear creature runs), 240 health.
   ENERGY bar (`Player/Stamina.h`): RUN toggles running at 2x speed; a full bar = 10 s of running or 10 high jumps
@@ -349,7 +352,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   a root motion source, `AFPSCharacter::TryDash`),
   RAGE (`RageRules::FRage`, perk without a slot; on days 1-6 or 7-12 like the rest): +5% of normal damage per second while a living, unconfused enemy is within 10 m, -20% per second while none is,
   no upper limit; applied to everything the player does in `AEnemyBase::TakeDamage`; "+N%" big in the top middle, white with a red edge,
-  INSTINCT (`InstinctRules`, perk; ALL 12 days, `SpecialRules::IsForWholeGame` / `EPlan::WholeGame`, never on the ground): +2 health/s at any health, the minimap always there with every enemy;
+  INSTINCT (`InstinctRules`, perk; ALL 12 days, `SpecialRules::IsForWholeGame` / `EPlan::WholeGame`, never on the ground): +6 health/s, only +1 while health is low (`MusicRules::IsLowHealth`, `InstinctRules::PerSecond`), the minimap always there with every enemy;
   the price, written big on its screen: NO weapon upgrades all game (`FArsenal::CanUpgrade`; those from the start shop are paid back, `Shop::RefundUpgrades`; magazines are still sold).
   Shots `66*`, `10z`, `19s-19u`, `19z*`; `tools/shots.sh -shots=19s` alone also runs the whole choice flow and logs "Special choice check" (all 1 except day 7 and 12).
 - **Sound**: all synthesised in code, no sound assets (`Audio/SoundSynth`, `Player/Footsteps`, played by `AGameAudio`

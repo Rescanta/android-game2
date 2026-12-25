@@ -154,6 +154,16 @@ struct ANDROIDGAME2_API FRifleState
 
 	bool IsMelee() const { return MagazineSize <= 0; }
 	bool IsReloading() const { return ReloadLeft > 0.f; }
+	/** While reloading the gun is taken down out of sight, stays there and comes up again: 0 = up, 1 = out of sight. */
+	float Lowered() const
+	{
+		if (!IsReloading())
+		{
+			return 0.f;
+		}
+		const float Move = FMath::Max(0.01f, FMath::Min(0.3f, ReloadTime * 0.3f)); // seconds down, and up
+		return FMath::SmoothStep(0.f, 1.f, FMath::Min(ReloadTime - ReloadLeft, ReloadLeft) / Move);
+	}
 	/** Advance time; finishes a reload when its timer runs out. */
 	void Tick(float DeltaSeconds);
 	/** Try to fire one shot (or swing) now. Starts a reload automatically when the magazine runs dry. */
@@ -342,14 +352,8 @@ namespace PickupRules
 	}
 	/** These come with only one magazine when picked up (the rest is bought in the shop, Shop::MagazinePrice). */
 	inline bool GivesOneMagazine(EWeapon Weapon) { return Weapon == EWeapon::Sniper || Weapon == EWeapon::Rifle || Weapon == EWeapon::Shotgun; }
-	/** Bullets with the two guns lying at the start of Lake day 1 (user's wish): each random within these limits, the
-	 *  two together always Day1BulletsTogether. */
-	constexpr int32 Day1MinBullets = 32;
-	constexpr int32 Day1MaxBullets = 38;
-	constexpr int32 Day1BulletsTogether = 70;
-	static_assert(Day1MinBullets + Day1MaxBullets == Day1BulletsTogether, "the other gun must stay within the limits too");
-	inline int32 RollDay1ShotgunBullets(FRandomStream& Random) { return Random.RandRange(Day1MinBullets, Day1MaxBullets); }
-	inline int32 Day1SniperBullets(int32 ShotgunBullets) { return Day1BulletsTogether - ShotgunBullets; }
+	/** Bullets with the two guns lying at the start of Lake day 1 (user's wish): a full magazine and one reload. */
+	inline int32 Day1Bullets(EWeapon Weapon) { return 2 * FWeaponSpec::Get(Weapon).MagazineSize; }
 	inline bool InReach(const FVector& Player, const FVector& Pickup)
 	{
 		return FVector::DistSquared2D(Player, Pickup) <= TakeRadius * TakeRadius && FMath::Abs(Player.Z - Pickup.Z) < 250.f;

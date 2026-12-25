@@ -185,7 +185,7 @@ bool SpawnRules::ChooseCloseWoodsEntry(const FLakeTerrain& Terrain, const FVecto
 	{
 		const FWoodsEntry E = SpawnRulesLocal::WoodsAt(Terrain, -UE_PI + (i + Phase) * UE_TWO_PI / Places);
 		const float Dist = FVector2D::Distance(E.Entry, PlayerXY);
-		if (Dist >= CloseWoodsMin && Dist < CloseWoodsGiveUp && SpawnRulesLocal::IsFree(Terrain, E, Stones) && SpawnRulesLocal::IsClearRun(Terrain, E.Entry, PlayerXY))
+		if (FMath::Min(Dist, FVector2D::Distance(E.From, PlayerXY)) >= CloseWoodsMin && Dist < CloseWoodsGiveUp && SpawnRulesLocal::IsFree(Terrain, E, Stones) && SpawnRulesLocal::IsClearRun(Terrain, E.Entry, PlayerXY))
 		{
 			Found.Add({ Dist, E });
 			Nearest = FMath::Min(Nearest, Dist);

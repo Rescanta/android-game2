@@ -1,3 +1,4 @@
+#include "Audio/MusicRules.h"
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -226,15 +227,17 @@ bool FInstinctTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("All paid back"), Shop::RefundUpgrades(A, Money), 400 + 440 + 400);
 		TestTrue(TEXT("... and gone"), Money == Shop::StartingEuros && A.GetUpgrades(EWeapon::Knife).IsZero());
 	}
-	// 2 health a second, whatever the health is.
+	// 6 health a second, 1 while it is low.
 	{
 		FLowHealthRegen Regen;
 		float Got = 0.f;
 		for (int32 i = 0; i < 605; ++i)
 		{
-			Got += Regen.Tick(1.f / 60.f, true, InstinctRules::HealthPerSecond);
+			Got += Regen.Tick(1.f / 60.f, true, InstinctRules::PerSecond(false));
 		}
-		TestEqual(TEXT("20 health in 10 s"), Got, 20.f);
+		TestEqual(TEXT("60 health in 10 s"), Got, 60.f);
+		TestEqual(TEXT("Low health: as slowly as without it"), InstinctRules::PerSecond(true), FLowHealthRegen::PointsPerSecond);
+		TestTrue(TEXT("... and the screen says so"), FString(SpecialRules::Describe(EWeapon::Instinct)).Contains(TEXT("only +1 while your health is below 30%")) && MusicRules::IntenseHealthFraction == 0.3f);
 		TestEqual(TEXT("A long frame gives all of its points"), FLowHealthRegen().Tick(1.5f, true, 2.f), 3.f);
 	}
 	FArsenal B = FArsenal::Starting();

@@ -41,6 +41,9 @@ public:
 	static AGameAudio* Get(UWorld* World);
 
 	void PlayGunShot(EWeapon Weapon);
+	/** The gun in hand is being reloaded (takes Seconds); StopReload: it was put away before that was done. */
+	void PlayReload(EWeapon Weapon, float Seconds);
+	void StopReload();
 	/** Someone else's shot (the ally): at Where, quieter with distance. */
 	void PlayGunShotAt(EWeapon Weapon, const FVector& Where);
 	void PlayFootstep(int32 Surface);
@@ -122,7 +125,7 @@ private:
 
 	/** bSpatial: at Where, quieter far away (silent past FalloffCm); otherwise straight into both ears. bUi: plays
 	 *  while the game is paused (menus). */
-	void Play(const TArray<int16>& Pcm, float Volume, bool bSpatial, const FVector& Where = FVector::ZeroVector, float FalloffCm = 6000.f, bool bUi = false);
+	UAudioComponent* Play(const TArray<int16>& Pcm, float Volume, bool bSpatial, const FVector& Where = FVector::ZeroVector, float FalloffCm = 6000.f, bool bUi = false);
 	void EnsureSounds();
 
 	struct FVoiceSlot
@@ -137,6 +140,9 @@ private:
 
 	bool bSoundsReady = false;
 	TArray<TArray<int16>> GunSounds;              // [EWeapon]
+	TMap<TPair<uint8, int32>, TArray<int16>> ReloadSounds; // (weapon, milliseconds), made when first needed
+	TWeakObjectPtr<UAudioComponent> ReloadVoice;
+	TWeakObjectPtr<USoundBase> ReloadWave; // the voice may be playing something else by now
 	TArray<TArray<TArray<int16>>> StepSounds;     // [surface][variant]
 	TArray<TArray<TArray<int16>>> YellSounds;     // [EVoiceKind][variant]
 	TArray<TArray<TArray<int16>>> HurtSounds;     // [EVoiceKind][variant]

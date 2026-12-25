@@ -5,7 +5,7 @@
 /**
  * Low health comes back slowly (plain C++, unit tested): 1 point every second while the player is below the intense
  * music's limit (MusicRules::IsLowHealth: Lake and Castle Defence, 30% of max health), until it is no longer.
- * With the special item instinct it comes back all the time, faster (InstinctRules).
+ * With the special item instinct it comes back all the time, faster while it isn't low (InstinctRules).
  */
 struct FLowHealthRegen
 {

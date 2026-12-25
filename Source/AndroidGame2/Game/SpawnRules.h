@@ -232,35 +232,39 @@ namespace SpawnRules
 	 *  player is looking if there is one. */
 	ANDROIDGAME2_API bool ChooseWoodsEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, const FVector2D& PlayerForward, float MinDist, float MaxDist, FRandomStream& Rng, FWoodsEntry& Out);
 
-	/** Half of the Lake's spear creatures come out of the woods the same way, but CLOSE to the player and from any side:
-	 *  the place they come out at is this far (metres) from the player, or the nearest there is (the fog is ~90 m from
-	 *  the yard), with a clear run to the player. False (they come across the lake) if there is none within
-	 *  CloseWoodsGiveUp, e.g. with the player inside the house or the lake castle. The other half comes from across the lake. */
-	constexpr float CloseWoodsMin = 25.f;
-	constexpr float CloseWoodsMax = 60.f;
+	/** Most of the Lake's spear creatures (FWoodsShare) come out of the woods the same way, but closer to the player and from any side:
+	 *  the place they come out at is this far (metres) from the player (never nearer than CloseWoodsMin, user's wish), or
+	 *  the nearest there is beyond that (the fog is ~90 m from the yard), with a clear run to the player. False (they come across the lake) if there is none within
+	 *  CloseWoodsGiveUp, e.g. with the player inside the house or the lake castle. The others come from across the lake. */
+	constexpr float CloseWoodsMin = 60.f;
+	constexpr float CloseWoodsMax = 80.f;
 	constexpr float CloseWoodsGiveUp = 110.f;
 	ANDROIDGAME2_API bool ChooseCloseWoodsEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, FRandomStream& Rng, FWoodsEntry& Out);
-	/** Whose turn it is: of every two spear creatures one comes from the woods close by, which of the two is random. */
-	struct FWoodsHalf
+	/** Whose turn it is: of every WoodsOf spear creatures all but one come from the woods close by (80%, user's wish);
+	 *  which one doesn't is random. */
+	constexpr int32 WoodsOf = 5;
+	struct FWoodsShare
 	{
 		bool IsWoods(FRandomStream& Rng)
 		{
-			if (!bRolled)
+			if (Across == INDEX_NONE)
 			{
-				bRolled = true;
-				bNow = bSecond ? !bNow : Rng.FRand() < 0.5f;
+				Across = Rng.RandRange(0, WoodsOf - 1);
 			}
-			return bNow;
+			return Turn != Across;
 		}
 		/** That one is on the map: on to the next. */
 		void Spawned()
 		{
-			bRolled = false;
-			bSecond = !bSecond;
+			if (++Turn == WoodsOf)
+			{
+				Turn = 0;
+				Across = INDEX_NONE;
+			}
 		}
 
 	private:
-		bool bNow = false, bRolled = false, bSecond = false;
+		int32 Turn = 0, Across = INDEX_NONE;
 	};
 
 	/** How far either side of straight across the lake a spawn may be (radians, round the lake). */

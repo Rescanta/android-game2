@@ -100,7 +100,10 @@ namespace JumpRules
 /** Instinct: health comes back all the time and the map always shows every enemy; the price: no weapon upgrades at all. */
 namespace InstinctRules
 {
-	constexpr float HealthPerSecond = 2.f;
+	constexpr float HealthPerSecond = 6.f;
+	/** Below the intense music's limit (MusicRules::IsLowHealth) only as fast as everybody's (FLowHealthRegen). */
+	constexpr float LowHealthPerSecond = 1.f;
+	inline float PerSecond(bool bLowHealth) { return bLowHealth ? LowHealthPerSecond : HealthPerSecond; }
 }
 
 /** Rage: the longer an enemy is close, the more damage the player does, to every enemy. */

@@ -87,6 +87,8 @@ public:
 	void SetAiming(bool bAim);
 	void ToggleAim() { SetAiming(!bAiming); }
 	bool IsAiming() const { return bAiming; }
+	/** FIRE is held (or was just tapped) with nothing left to shoot: the HUD says NO AMMO. */
+	bool IsOutOfAmmo() const { return bNoAmmo; }
 	/** Looking through the sniper scope right now (HUD draws the scope, the gun model is hidden). */
 	bool IsScoped() const;
 	/** A weapon on the ground close enough to take (HUD shows the TAKE button), or null. */
@@ -383,6 +385,12 @@ private:
 	bool bWantsFire = false;
 	/** FIRE went down since the last tick (the wire gun and the swap gun shoot once per press). */
 	bool bFirePressed = false;
+	/** FIRE is down and the weapon in hand has no bullets at all. */
+	bool bNoAmmo = false;
+	/** The reload whose sound was started last: its weapon, and the time left of it at the last tick. */
+	EWeapon ReloadWeapon = NoWeapon;
+	float LastReloadLeft = 0.f;
+	void UpdateReloadSound();
 	bool bWired = false;
 	/** What the hook sits in: a moving thing (WireActor, local point) or a fixed point. */
 	TWeakObjectPtr<AActor> WireActor;

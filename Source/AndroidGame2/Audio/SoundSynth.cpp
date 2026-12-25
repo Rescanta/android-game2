@@ -850,6 +850,220 @@ namespace SoundSynthLocal
 	}
 }
 
+namespace SoundSynthLocal
+{
+	/** Two metal parts meeting: a sharp tick and a short inharmonic ring. */
+	void AddClick(TArray<float>& B, float At, float Hz, float Gain, float Decay, FRandomStream& Rng)
+	{
+		static const float Ratios[] = { 1.f, 1.83f, 2.71f };
+		const int32 Start = int32(At * Fs), Len = int32(FMath::Max(Decay * 5.f, 0.02f) * Fs);
+		FLowPass Lp(5500.f);
+		for (int32 k = 0; k < Len && Start + k < B.Num(); ++k)
+		{
+			const float T = k / Fs;
+			float V = Lp.Run(Rng.FRandRange(-1.f, 1.f)) * FMath::Exp(-T / 0.004f) * 2.f;
+			for (int32 p = 0; p < 3; ++p)
+			{
+				V += FMath::Sin(2.f * UE_PI * Hz * Ratios[p] * T) * FMath::Exp(-T * (1.f + p) / Decay) * 0.5f / (1.f + p);
+			}
+			B[Start + k] += V * Gain;
+		}
+	}
+
+	/** Something heavy seating: a dull knock. */
+	void AddThump(TArray<float>& B, float At, float Hz, float Gain, float Decay, FRandomStream& Rng)
+	{
+		const int32 Start = int32(At * Fs), Len = int32(Decay * 5.f * Fs);
+		FLowPass Lp(Hz * 4.f);
+		FOsc O;
+		for (int32 k = 0; k < Len && Start + k < B.Num(); ++k)
+		{
+			const float T = k / Fs;
+			B[Start + k] += (O.Sine(Sweep(T, Hz * 1.6f, Hz, 0.03f)) + Lp.Run(Rng.FRandRange(-1.f, 1.f)) * 1.5f) * Env(T, 0.001f, Decay) * Gain;
+		}
+	}
+
+	/** A part sliding along another (or gas, or a match being struck): a band of noise moving From -> To. */
+	void AddSlide(TArray<float>& B, float At, float Len, float From, float To, float Gain, FRandomStream& Rng)
+	{
+		const int32 Start = int32(At * Fs), Num = int32(Len * Fs);
+		FLowPass Hi(From), Lo(From * 0.4f);
+		for (int32 k = 0; k < Num && Start + k < B.Num(); ++k)
+		{
+			const float T = k / Fs, F = Sweep(T, From, To, Len);
+			Hi.Set(F);
+			Lo.Set(F * 0.4f);
+			const float N = Rng.FRandRange(-1.f, 1.f);
+			B[Start + k] += (Hi.Run(N) - Lo.Run(N)) * FMath::Sin(UE_PI * k / float(Num)) * Gain;
+		}
+	}
+
+	/** Electronics: a tone sweeping From -> To. Buzz 0 = a pure tone, 1 = a harsh square. */
+	void AddTone(TArray<float>& B, float At, float Len, float From, float To, float Gain, float Buzz)
+	{
+		const int32 Start = int32(At * Fs), Num = int32(Len * Fs);
+		FOsc O;
+		for (int32 k = 0; k < Num && Start + k < B.Num(); ++k)
+		{
+			const float P = O.Step(Sweep(k / Fs, From, To, Len));
+			const float Edge = FMath::Clamp(FMath::Min(k, Num - k) / (0.01f * Fs), 0.f, 1.f);
+			B[Start + k] += FMath::Lerp(FMath::Sin(2.f * UE_PI * P), P < 0.5f ? 0.6f : -0.6f, Buzz) * Edge * Gain;
+		}
+	}
+}
+
+TArray<int16> SoundSynth::Reload(EWeapon Weapon, float Seconds)
+{
+	Weapon = LooksLike(Weapon);
+	Seconds = FMath::Clamp(Seconds, 0.2f, 6.f);
+	const float S = Seconds; // everything happens at a part of the whole, so a faster reload is a faster sound
+	FRandomStream Rng(9100 + int32(Weapon));
+	TArray<float> B = Blank(Seconds);
+	float Gain = 0.55f;
+	switch (Weapon)
+	{
+	case EWeapon::Pistol:
+		// Magazine out, a new one slapped in, the slide let go: "tick-shff ... shk-CLACK ... ch-CHAK".
+		AddClick(B, 0.16f * S, 2100.f, 0.6f, 0.012f, Rng);
+		AddSlide(B, 0.18f * S, 0.12f * S, 2600.f, 1500.f, 0.8f, Rng);
+		AddSlide(B, 0.46f * S, 0.1f * S, 1500.f, 3000.f, 0.8f, Rng);
+		AddThump(B, 0.56f * S, 210.f, 0.7f, 0.02f, Rng);
+		AddClick(B, 0.56f * S, 1500.f, 0.9f, 0.018f, Rng);
+		AddSlide(B, 0.72f * S, 0.07f * S, 3000.f, 4200.f, 0.9f, Rng);
+		AddClick(B, 0.8f * S, 1750.f, 1.3f, 0.025f, Rng);
+		break;
+	case EWeapon::Shotgun:
+		// Six shells pushed in one by one, then the pump: "shup shup shup ... CHK-CHAK".
+		for (int32 i = 0; i < 6; ++i)
+		{
+			const float At = (0.13f + i * 0.1f) * S;
+			AddSlide(B, At, 0.05f * S, 1100.f, 2000.f, 0.7f, Rng);
+			AddThump(B, At + 0.05f * S, 260.f + 12.f * i, 0.55f, 0.014f, Rng);
+			AddClick(B, At + 0.05f * S, 1200.f, 0.4f, 0.01f, Rng);
+		}
+		AddSlide(B, 0.76f * S, 0.05f * S, 1500.f, 900.f, 1.6f, Rng);
+		AddClick(B, 0.8f * S, 700.f, 1.4f, 0.03f, Rng);
+		AddThump(B, 0.8f * S, 150.f, 0.9f, 0.03f, Rng);
+		AddSlide(B, 0.85f * S, 0.04f * S, 900.f, 1700.f, 1.6f, Rng);
+		AddClick(B, 0.89f * S, 920.f, 1.6f, 0.035f, Rng);
+		AddThump(B, 0.89f * S, 180.f, 1.f, 0.03f, Rng);
+		break;
+	case EWeapon::Sniper:
+		// A long bolt drawn back, five thin rounds pressed down, the bolt home and turned shut.
+		AddClick(B, 0.12f * S, 2600.f, 0.9f, 0.03f, Rng);
+		AddSlide(B, 0.14f * S, 0.11f * S, 3800.f, 1800.f, 1.f, Rng);
+		AddClick(B, 0.25f * S, 1300.f, 1.f, 0.04f, Rng);
+		for (int32 i = 0; i < 5; ++i)
+		{
+			AddClick(B, (0.36f + i * 0.065f) * S, 3000.f + 130.f * i, 0.5f, 0.02f, Rng);
+		}
+		AddSlide(B, 0.74f * S, 0.1f * S, 1800.f, 4000.f, 1.f, Rng);
+		AddClick(B, 0.84f * S, 1450.f, 1.2f, 0.04f, Rng);
+		AddClick(B, 0.89f * S, 2300.f, 0.9f, 0.05f, Rng);
+		break;
+	case EWeapon::Rifle:
+		// Heavier than the pistol: a big magazine rocked in, the charging handle pulled and let go.
+		AddClick(B, 0.13f * S, 1150.f, 0.8f, 0.02f, Rng);
+		AddSlide(B, 0.15f * S, 0.12f * S, 1700.f, 900.f, 1.f, Rng);
+		AddThump(B, 0.42f * S, 130.f, 0.6f, 0.03f, Rng);
+		AddClick(B, 0.5f * S, 820.f, 1.2f, 0.03f, Rng);
+		AddThump(B, 0.5f * S, 150.f, 1.f, 0.03f, Rng);
+		AddSlide(B, 0.68f * S, 0.1f * S, 1400.f, 2800.f, 1.2f, Rng);
+		AddClick(B, 0.79f * S, 1050.f, 1.1f, 0.03f, Rng);
+		AddClick(B, 0.85f * S, 780.f, 1.5f, 0.04f, Rng);
+		break;
+	case EWeapon::MachineGun:
+		// The lid up, the belt rattling across, the lid slammed down, the bolt racked twice.
+		AddClang(B, 0.12f * S, 620.f, 0.45f, 0.05f);
+		for (float At = 0.24f * S; At < 0.58f * S; At += Rng.FRandRange(0.03f, 0.055f))
+		{
+			AddClick(B, At, Rng.FRandRange(1700.f, 3000.f), Rng.FRandRange(0.35f, 0.7f), 0.014f, Rng);
+		}
+		AddThump(B, 0.65f * S, 105.f, 1.4f, 0.05f, Rng);
+		AddClang(B, 0.65f * S, 480.f, 0.7f, 0.06f);
+		for (const float At : { 0.77f, 0.86f })
+		{
+			AddSlide(B, At * S, 0.04f * S, 1200.f, 2200.f, 1.4f, Rng);
+			AddClick(B, (At + 0.045f) * S, 640.f, 1.5f, 0.04f, Rng);
+		}
+		break;
+	case EWeapon::Blaster:
+		// Hot gas let out, a new cell dropped in, and it hums back to life.
+		AddSlide(B, 0.1f * S, 0.32f * S, 5200.f, 1600.f, 1.1f, Rng);
+		AddThump(B, 0.52f * S, 95.f, 1.5f, 0.05f, Rng);
+		AddClick(B, 0.52f * S, 540.f, 0.8f, 0.04f, Rng);
+		AddTone(B, 0.6f * S, 0.32f * S, 70.f, 260.f, 0.6f, 0.7f);
+		AddTone(B, 0.9f * S, 0.06f * S, 520.f, 520.f, 0.5f, 0.3f);
+		break;
+	case EWeapon::Laser:
+		// Power falls away, a crystal clicks in, a thin whine climbs, "bi-bip".
+		AddTone(B, 0.1f * S, 0.2f * S, 1500.f, 180.f, 0.35f, 0.f);
+		AddClick(B, 0.38f * S, 3400.f, 1.f, 0.05f, Rng);
+		AddTone(B, 0.44f * S, 0.4f * S, 260.f, 2300.f, 0.35f, 0.15f);
+		AddTone(B, 0.86f * S, 0.04f * S, 1900.f, 1900.f, 0.5f, 0.2f);
+		AddTone(B, 0.92f * S, 0.05f * S, 2500.f, 2500.f, 0.5f, 0.2f);
+		break;
+	case EWeapon::Shock:
+		// A heavy switch, sparks spitting faster and faster over a rising buzz, a switch again.
+		AddClick(B, 0.12f * S, 900.f, 1.1f, 0.03f, Rng);
+		AddTone(B, 0.2f * S, 0.62f * S, 55.f, 170.f, 0.45f, 1.f);
+		for (float At = 0.22f; At < 0.8f; At += 0.075f - 0.06f * At)
+		{
+			AddSlide(B, At * S, 0.012f, 6500.f, 3500.f, 1.6f, Rng);
+		}
+		AddThump(B, 0.86f * S, 170.f, 1.f, 0.03f, Rng);
+		AddClick(B, 0.86f * S, 1000.f, 1.2f, 0.03f, Rng);
+		break;
+	case EWeapon::Rocket:
+		// The lid, a rocket sliding a long way down the tube, a deep stop, the catch.
+		AddClang(B, 0.12f * S, 340.f, 0.4f, 0.06f);
+		AddSlide(B, 0.26f * S, 0.36f * S, 500.f, 1300.f, 1.7f, Rng);
+		AddThump(B, 0.62f * S, 70.f, 2.f, 0.07f, Rng);
+		AddClang(B, 0.62f * S, 260.f, 0.4f, 0.07f);
+		AddClick(B, 0.84f * S, 1100.f, 1.2f, 0.04f, Rng);
+		break;
+	case EWeapon::WallGun:
+		// A brick set in the breech: stone on stone, then the lever.
+		AddSlide(B, 0.2f * S, 0.24f * S, 700.f, 420.f, 2.f, Rng);
+		AddCrack(B, 0.5f * S, 330.f, 0.5f, Rng);
+		AddThump(B, 0.5f * S, 85.f, 1.4f, 0.05f, Rng);
+		AddClick(B, 0.82f * S, 750.f, 1.f, 0.04f, Rng);
+		break;
+	case EWeapon::C4:
+		// Two beeps: armed.
+		AddTone(B, 0.25f * S, 0.15f * S, 1250.f, 1250.f, 0.7f, 0.25f);
+		AddTone(B, 0.6f * S, 0.25f * S, 1650.f, 1650.f, 0.7f, 0.25f);
+		Gain = 0.3f;
+		break;
+	case EWeapon::Grenade:
+		// The pin: "tink-shing".
+		AddClick(B, 0.35f * S, 3600.f, 1.f, 0.03f, Rng);
+		AddClang(B, 0.55f * S, 2400.f, 0.35f, 0.03f);
+		Gain = 0.4f;
+		break;
+	case EWeapon::LongGrenade:
+		// The cap unscrewed (a quick ratchet), then its cord.
+		for (int32 i = 0; i < 4; ++i)
+		{
+			AddClick(B, (0.2f + i * 0.09f) * S, 1300.f + 90.f * i, 0.7f, 0.008f, Rng);
+		}
+		AddThump(B, 0.7f * S, 320.f, 0.9f, 0.018f, Rng);
+		Gain = 0.4f;
+		break;
+	case EWeapon::Dynamite:
+		// A match struck, the fuse fizzing.
+		AddSlide(B, 0.12f * S, 0.25f * S, 2200.f, 6500.f, 1.6f, Rng);
+		AddSlide(B, 0.35f * S, 0.62f * S, 7000.f, 5200.f, 0.7f, Rng);
+		Gain = 0.4f;
+		break;
+	default:
+		AddClick(B, 0.3f * S, 1500.f, 0.8f, 0.02f, Rng);
+		AddClick(B, 0.75f * S, 1100.f, 1.f, 0.03f, Rng);
+		break;
+	}
+	return Finish(B, Gain);
+}
+
 TArray<int16> SoundSynth::BowShot()
 {
 	FRandomStream Rng(9400);

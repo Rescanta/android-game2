@@ -405,24 +405,28 @@ bool FBowGiantLakeTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCloseWoodsTest, "AndroidGame2.World.SpearsFromWoods", BowGiantTestsLocal::Flags)
 bool FCloseWoodsTest::RunTest(const FString& Parameters)
 {
-	// Half of them, and never more than two the same way in a row.
+	// 4 of every 5, mixed up.
 	{
 		FRandomStream Rng(11);
-		SpawnRules::FWoodsHalf Half;
-		int32 Woods = 0, Row = 0, Longest = 0;
-		bool bLast = false;
-		for (int32 i = 0; i < 100; ++i)
+		SpawnRules::FWoodsShare Share;
+		TSet<int32> Places;
+		for (int32 Five = 0; Five < 40; ++Five)
 		{
-			const bool bWoods = Half.IsWoods(Rng);
-			TestEqual(TEXT("asked again before it is on the map: the same"), Half.IsWoods(Rng), bWoods);
-			Half.Spawned();
-			Woods += bWoods ? 1 : 0;
-			Row = i > 0 && bWoods == bLast ? Row + 1 : 1;
-			Longest = FMath::Max(Longest, Row);
-			bLast = bWoods;
+			int32 Woods = 0;
+			for (int32 i = 0; i < 5; ++i)
+			{
+				const bool bWoods = Share.IsWoods(Rng);
+				TestEqual(TEXT("asked again before it is on the map: the same"), Share.IsWoods(Rng), bWoods);
+				Share.Spawned();
+				Woods += bWoods ? 1 : 0;
+				if (!bWoods)
+				{
+					Places.Add(i);
+				}
+			}
+			TestEqual(TEXT("80% out of the woods"), Woods, 4);
 		}
-		TestEqual(TEXT("exactly half out of the woods"), Woods, 50);
-		TestEqual(TEXT("mixed up"), Longest, 2);
+		TestEqual(TEXT("mixed up"), Places.Num(), 5);
 	}
 
 	BowGiantTestsLocal::FBowTestWorld Test;
@@ -453,6 +457,7 @@ bool FCloseWoodsTest::RunTest(const FString& Parameters)
 			}
 			++Found;
 			const float D = FVector2D::Distance(E.Entry, Player);
+			TestTrue(TEXT("never nearer than 60 m, in the fog or out of it"), FMath::Min(D, FVector2D::Distance(E.From, Player)) >= 60.f);
 			Close += D >= SpawnRules::CloseWoodsMin && D <= SpawnRules::CloseWoodsMax ? 1 : 0;
 			TestTrue(TEXT("starts in the fog past the invisible wall"), T.DistanceInsideBoundary(E.From.X, E.From.Y) < -3.f);
 		}

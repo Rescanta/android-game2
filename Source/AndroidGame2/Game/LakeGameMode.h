@@ -278,8 +278,8 @@ private:
 	void SpawnOpeningWave();
 	/** One unit of a wave (a single enemy, or 3 flyers whose lowest carries a passenger). Returns how many were placed. */
 	int32 SpawnUnit(const FSpawnUnit& Unit);
-	/** One spear creature of a wave (its brute / runner too): every second one out of the woods close to the player
-	 *  (SpawnRules::FWoodsHalf), the others across the lake. */
+	/** One spear creature of a wave (its brute / runner too): 4 of 5 out of the woods close to the player
+	 *  (SpawnRules::FWoodsShare), the others across the lake. */
 	AEnemyBase* SpawnSpear(EEnemyVariant Variant);
 	/** A spear creature out of the woods at E. */
 	AEnemyBase* SpawnSpearInWoods(EEnemyVariant Variant, const SpawnRules::FWoodsEntry& E);
@@ -443,7 +443,7 @@ private:
 	FWaveRun Waves;
 	/** Units of the current wave still to be placed (a few at a time). */
 	TArray<FSpawnUnit> SpawnQueue;
-	SpawnRules::FWoodsHalf SpearWoods;
+	SpawnRules::FWoodsShare SpearWoods;
 	float SpawnDelay = 0.f;
 	float AllKilledTime = -1.f;
 	/** The soldier bought in the shop: joins at the start of the next level (in the start shop: level 1). */

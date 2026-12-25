@@ -373,20 +373,10 @@ bool FWeaponEconomyTest::RunTest(const FString& Parameters)
 	A.LoadOneMagazine(2);
 	A.RefillGuns();
 	TestEqual(TEXT("shotgun is not refilled by a new level (magazines are bought)"), A.StateOfSlot(2).TotalAmmo(), 6);
-	FRandomStream Random(7);
-	TSet<int32> Rolled;
-	for (int32 i = 0; i < 300; ++i)
-	{
-		const int32 Shotgun = PickupRules::RollDay1ShotgunBullets(Random), Sniper = PickupRules::Day1SniperBullets(Shotgun);
-		Rolled.Add(Shotgun);
-		A.LoadBullets(2, Shotgun);
-		A.LoadBullets(1, Sniper);
-		if (Shotgun < 32 || Shotgun > 38 || Sniper < 32 || Sniper > 38 || A.StateOfSlot(1).TotalAmmo() + A.StateOfSlot(2).TotalAmmo() != 70)
-		{
-			AddError(FString::Printf(TEXT("day 1's guns: shotgun %d, sniper %d bullets"), Shotgun, Sniper));
-		}
-	}
-	TestEqual(TEXT("every number from 32 to 38 comes up"), Rolled.Num(), 7);
+	// The two guns of day 1: what is in them and one reload.
+	TestTrue(TEXT("day 1: shotgun 12, sniper 10"), PickupRules::Day1Bullets(EWeapon::Shotgun) == 12 && PickupRules::Day1Bullets(EWeapon::Sniper) == 10);
+	A.LoadBullets(2, PickupRules::Day1Bullets(EWeapon::Shotgun));
+	TestTrue(TEXT("6 in the shotgun, 6 besides"), A.StateOfSlot(2).Ammo == 6 && A.StateOfSlot(2).Reserve == 6);
 	A.LoadBullets(1, 35);
 	TestTrue(TEXT("a full magazine, the rest in reserve"), A.StateOfSlot(1).Ammo == 5 && A.StateOfSlot(1).TotalAmmo() == 35);
 	A.AddBullets(1, 35);

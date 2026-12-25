@@ -14,6 +14,9 @@ namespace SoundSynth
 	/** A goofy cartoon shot: "pew" (pistol), "ka-bloof" (shotgun), "pt-cheww" (sniper), "bwaamp" (blaster),
 	 *  "bzzzt" (shock gun), "whoosh" (knife), "bloop-thunk" (wall gun). */
 	ANDROIDGAME2_API TArray<int16> GunShot(EWeapon Weapon);
+	/** Reloading, made to last Seconds (the gun's own reload time): magazine and slide, shells and pump, bolt, belt, power
+	 *  cell... different for every kind of gun; for thrown things the next one being made ready (pin, match, beeps). */
+	ANDROIDGAME2_API TArray<int16> Reload(EWeapon Weapon, float Seconds);
 	/** What a bullet sounds like where it lands. */
 	enum class EImpactSound : uint8 { Flesh, Dirt, Wall, Water, Glass, Count };
 	/** "Thwap-squish", "thup", "tchak", "plip-bloop", "tink-tinkle". */

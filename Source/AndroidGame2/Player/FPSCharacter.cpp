@@ -960,6 +960,10 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	const bool bPressed = bFirePressed;
 	bFirePressed = false;
 	TickEating(DeltaSeconds);
+	// Empty and FIRE is pressed: NO AMMO for as long as it is held. (After the last bullet not before its shot is over: a tap
+	// that fired it isn't a tap on an empty gun.)
+	bNoAmmo = (bWantsFire || bPressed) && !IsDead() && Held != NoWeapon && Held != EWeapon::Thighs && Arsenal.State().IsEmpty()
+		&& (bPressed || bNoAmmo || Arsenal.State().Cooldown <= 0.f);
 	// One shot per press: holding FIRE must not let go of the wire again or swap straight back.
 	const bool bOncePerPress = Held == EWeapon::WireGun || Held == EWeapon::SwapGun || Held == EWeapon::Confusion;
 	const bool bTrigger = bOncePerPress ? bPressed : bWantsFire && Held != EWeapon::Thighs;
@@ -994,6 +998,7 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 			BlasterHeat.OnShot();
 		}
 	}
+	UpdateReloadSound();
 	UpdateBlasterSmoke(DeltaSeconds);
 	// A thrown weapon used up (last grenade gone): the slot frees up, unless it was the only weapon.
 	if (Arsenal.GetSpec().IsThrown() && Arsenal.State().IsEmpty() && Arsenal.NumWeapons() > 1)
@@ -1037,8 +1042,8 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	}
 	const float Bob = FMath::Sin(BobPhase) * FMath::Min(Speed / WalkSpeed, 1.f);
 	const FRifleState& W = Arsenal.State();
-	const float ReloadDip = W.IsReloading() ? FMath::Sin(UE_PI * (1.f - W.ReloadLeft / FMath::Max(W.ReloadTime, 0.01f))) : 0.f;
-	const float Dip = FMath::Max(ReloadDip, SwitchDip);
+	const float Lowered = W.Lowered(); // reloading: right out of the picture, and up again when it is done
+	const float Dip = SwitchDip * (1.f - Lowered);
 	// Knife: quick stab forward and to the centre, then back.
 	const float Stab = FMath::Sin(UE_PI * (1.f - KnifeSwing)) * (KnifeSwing > 0.f ? 1.f : 0.f);
 	const float Kick = Arsenal.GetCurrent() == EWeapon::Shotgun ? 2.f : 1.f;
@@ -1047,8 +1052,8 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 		// Short kick back and a sharp muzzle flip (bigger for the shotgun).
 		const FVector Base = FMath::Lerp(HipPos, AimPos, Ease);
 		const float Steady = 1.f - 0.7f * Ease; // less bob and kick while aiming
-		GunRoot->SetRelativeLocation(Base + FVector(-Recoil * 4.f * Kick * Steady + Stab * 22.f, Bob * 0.5f * Steady - Stab * 9.f, -FMath::Abs(Bob) * 0.6f * Steady - Dip * 12.f + Stab * 4.f));
-		GunRoot->SetRelativeRotation(FRotator(Recoil * 12.f * Kick * Steady - Dip * 30.f - Stab * 10.f, -Stab * 20.f, ReloadDip * 35.f));
+		GunRoot->SetRelativeLocation(Base + FVector(-Recoil * 4.f * Kick * Steady + Stab * 22.f, Bob * 0.5f * Steady - Stab * 9.f, -FMath::Abs(Bob) * 0.6f * Steady - Dip * 12.f - Lowered * 50.f + Stab * 4.f));
+		GunRoot->SetRelativeRotation(FRotator(Recoil * 12.f * Kick * Steady - Dip * 30.f - Lowered * 35.f - Stab * 10.f, -Stab * 20.f, Lowered * 20.f));
 		// Eating: the thigh comes up in front of the mouth, and nods with every bite.
 		EatBlend = FMath::FInterpConstantTo(EatBlend, bEating ? 1.f : 0.f, DeltaSeconds, 5.f);
 		BiteNod = FMath::Max(0.f, BiteNod - DeltaSeconds * 3.5f);
@@ -1064,6 +1069,30 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	{
 		MeatPivot->SetRelativeScale3D(FVector(1.f - 0.8f * Eating.Eaten));
 	}
+}
+
+void AFPSCharacter::UpdateReloadSound()
+{
+	if (bNetworked && !IsLocallyControlled())
+	{
+		return;
+	}
+	const FRifleState& S = Arsenal.State();
+	const EWeapon Held = Arsenal.GetCurrent();
+	AGameAudio* Audio = AGameAudio::Get(GetWorld());
+	if (Audio && ReloadWeapon != NoWeapon && (Held != ReloadWeapon || IsDead()))
+	{
+		Audio->StopReload(); // put away half way
+		ReloadWeapon = NoWeapon;
+		LastReloadLeft = 0.f;
+	}
+	// More time left than before = a new reload (a one-shot gun can start the next one in the tick the last one ended).
+	if (Audio && S.ReloadLeft > LastReloadLeft && !IsDead())
+	{
+		Audio->PlayReload(Held, S.ReloadLeft);
+		ReloadWeapon = Held;
+	}
+	LastReloadLeft = S.ReloadLeft;
 }
 
 void AFPSCharacter::FireShot()

@@ -51,7 +51,7 @@ const TCHAR* SpecialRules::Describe(EWeapon Item)
 	case EWeapon::Dash: return TEXT("A DASH button: shoots you 9 m forward, every 3 seconds. Takes no weapon slot.");
 	case EWeapon::Thighs: return TEXT("5 per mission. Hold FIRE to eat one slowly: +50 health. Can't be sold or swapped.");
 	case EWeapon::Rage: return TEXT("+5% damage to all enemies for every second an enemy is within 10 m of you. -20% a second while none is. Takes no weapon slot.");
-	case EWeapon::Instinct: return TEXT("+2 health every second, and a map that always shows every enemy. Takes no weapon slot.");
+	case EWeapon::Instinct: return TEXT("+6 health every second (only +1 while your health is below 30%), and a map that always shows every enemy. Takes no weapon slot.");
 	default: return TEXT("");
 	}
 }

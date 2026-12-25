@@ -681,6 +681,10 @@ void AFPSHUD::DrawGame()
 		Text(Heat.IsSmoking() ? FString::Printf(TEXT("SMOKING %ds"), FMath::CeilToInt(Heat.SmokeLeft)) : FString(TEXT("HEAT")),
 			HPos + FVector2D(-70.f * UIScale, HSize.Y * 0.5f), 0.6f, Heat.IsSmoking() ? Accent : White);
 	}
+	if (C->IsOutOfAmmo())
+	{
+		OutlinedText(TEXT("NO AMMO"), FVector2D(W * 0.5f, H * 0.5f), 4.5f, FLinearColor(1.f, 0.05f, 0.03f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
+	}
 	if (Held == EWeapon::Headhunter)
 	{
 		Text(FString::Printf(TEXT("damage %.0f  (+%d)"), Arsenal.Damage(), Arsenal.HeadhunterBonus), FVector2D(W - SafeRight - 270.f * UIScale, 92.f * UIScale), 0.6f, White);
