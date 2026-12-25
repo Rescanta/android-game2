@@ -161,6 +161,19 @@ TArray<int16> SoundSynth::GunShot(EWeapon Weapon)
 		}
 		return Finish(B, 0.55f);
 	}
+	case EWeapon::Rage:
+	{
+		// "Grraah": a short low growl.
+		TArray<float> B = Blank(0.5f);
+		FLowPass Lp(900.f);
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			const float Voice = O1.Sine(Sweep(T, 95.f, 150.f, 0.3f)) * (0.6f + 0.4f * FMath::Sin(T * 2.f * UE_PI * 31.f));
+			B[i] = FMath::Tanh((Voice * 2.4f + Lp.Run(Rng.FRandRange(-1.f, 1.f)) * 1.2f) * Env(T, 0.03f, 0.2f));
+		}
+		return Finish(B, 0.55f);
+	}
 	case EWeapon::JumpBoots:
 	{
 		// "Boi-oing": a spring.

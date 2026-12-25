@@ -25,7 +25,8 @@ bool Shop::HasUpgrade(EWeapon Weapon, EUpgrade Upgrade)
 	switch (Weapon)
 	{
 	case EWeapon::Confusion: return Upgrade == EUpgrade::MaxAmmo; // one more bullet a day only
-	case EWeapon::Headhunter: case EWeapon::JumpBoots: case EWeapon::Dash: case EWeapon::Thighs: return false;
+	case EWeapon::Headhunter: case EWeapon::JumpBoots: case EWeapon::Dash: case EWeapon::Thighs:
+	case EWeapon::Instinct: case EWeapon::Rage: return false;
 	case EWeapon::WireGun: return Upgrade == EUpgrade::Damage; // WIRE LENGTH only
 	case EWeapon::DeathKnife: return Upgrade == EUpgrade::FireRate; // it kills anything already
 	default: break;
@@ -98,12 +99,8 @@ int32 Shop::BaseValue(EWeapon Weapon)
 	return BuyPrice(Weapon);
 }
 
-int32 Shop::SellPrice(EWeapon Weapon, const FWeaponUpgrades& Levels)
+int32 Shop::UpgradesCost(EWeapon Weapon, const FWeaponUpgrades& Levels)
 {
-	if (Weapon == NoWeapon)
-	{
-		return 0;
-	}
 	int32 Spent = 0;
 	for (int32 U = 0; U < int32(EUpgrade::Count); ++U)
 	{
@@ -112,7 +109,24 @@ int32 Shop::SellPrice(EWeapon Weapon, const FWeaponUpgrades& Levels)
 			Spent += UpgradeCost(Weapon, L);
 		}
 	}
-	return BaseValue(Weapon) / 2 + Spent / 2;
+	return Spent;
+}
+
+int32 Shop::SellPrice(EWeapon Weapon, const FWeaponUpgrades& Levels)
+{
+	return Weapon == NoWeapon ? 0 : BaseValue(Weapon) / 2 + UpgradesCost(Weapon, Levels) / 2;
+}
+
+int32 Shop::RefundUpgrades(FArsenal& Arsenal, int32& Money)
+{
+	int32 Back = 0;
+	for (int32 W = 0; W < int32(EWeapon::Count); ++W)
+	{
+		Back += UpgradesCost(EWeapon(W), Arsenal.GetUpgrades(EWeapon(W)));
+		Arsenal.SetUpgrades(EWeapon(W), FWeaponUpgrades());
+	}
+	Money += Back;
+	return Back;
 }
 
 const TArray<EWeapon>& Shop::BuyList()
@@ -208,12 +222,17 @@ const TCHAR* Shop::ResultText(EResult Result)
 	case EResult::AlreadyOwned: return TEXT("You already have one (max 1)");
 	case EResult::AlreadyUsed: return TEXT("Only one heal per shop");
 	case EResult::CantSell: return TEXT("This can't be sold");
+	case EResult::NoUpgrades: return TEXT("You chose INSTINCT: no weapon upgrades");
 	default: return TEXT("");
 	}
 }
 
 Shop::EResult Shop::Upgrade(FArsenal& Arsenal, int32 Slot, EUpgrade Upgrade, int32& Money)
 {
+	if (!Arsenal.CanUpgrade())
+	{
+		return EResult::NoUpgrades;
+	}
 	const EWeapon W = Arsenal.GetWeaponInSlot(Slot);
 	if (!HasUpgrade(W, Upgrade))
 	{

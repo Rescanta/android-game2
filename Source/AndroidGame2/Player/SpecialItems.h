@@ -4,18 +4,24 @@
 #include "Player/Weapons.h"
 
 /**
- * The special items of the Lake days (plain C++, unit tested): 10 weapons, the jump boots, the dash and the chicken thighs. When
- * a Lake game starts the player either takes NONE of them and finds ALL of them lying near the spawn on the last day,
- * or picks ONE and has it on the first 6 days or on the last 6.
+ * The special items of the Lake days (plain C++, unit tested): 10 weapons, the jump boots, the dash, the chicken thighs, rage
+ * and instinct. When a Lake game starts the player either takes NONE of them and finds them lying near the spawn on the
+ * last day, or picks ONE and has it on the first 6 days or on the last 6. Instinct is different: it is for all 12 days,
+ * costs all weapon upgrades, and so never lies on the ground.
  */
 namespace SpecialRules
 {
 	/** In the order of the choice screen (and of the spots on the ground). */
 	constexpr EWeapon Items[] = { EWeapon::EndlessBlaster, EWeapon::EndlessWallGun, EWeapon::EndlessSniper, EWeapon::EndlessRifle,
 		EWeapon::Confusion, EWeapon::WireGun, EWeapon::DeathKnife, EWeapon::SwapGun, EWeapon::DarkLaser, EWeapon::Headhunter,
-		EWeapon::JumpBoots, EWeapon::Dash, EWeapon::Thighs };
+		EWeapon::JumpBoots, EWeapon::Dash, EWeapon::Thighs, EWeapon::Rage, EWeapon::Instinct };
 	constexpr int32 NumItems = UE_ARRAY_COUNT(Items);
 	static_assert(NumItems == int32(EWeapon::Count) - NumNormalWeapons);
+	/** Chosen for the whole game, never for half of it, and never found on the ground. */
+	constexpr bool IsForWholeGame(EWeapon Item) { return Item == EWeapon::Instinct; }
+	/** How many lie on the ground on the last day if none was chosen (the first ones of Items). */
+	constexpr int32 NumGroundItems = NumItems - 1;
+	static_assert(IsForWholeGame(Items[NumItems - 1]));
 	/** The Lake has 12 days: the first half is days 1-6. */
 	constexpr int32 HalfDays = 6;
 	constexpr int32 LastDay = 12;
@@ -33,7 +39,8 @@ namespace SpecialRules
 		NotChosen, // an old save from before there was a choice: like None
 		None,      // nothing until the last day, then everything
 		FirstHalf, // the item on days 1-6
-		LastHalf   // the item on days 7-12
+		LastHalf,  // the item on days 7-12
+		WholeGame  // the item on all days (IsForWholeGame)
 	};
 
 	struct ANDROIDGAME2_API FChoice
@@ -41,10 +48,10 @@ namespace SpecialRules
 		EPlan Plan = EPlan::NotChosen;
 		EWeapon Item = NoWeapon;
 
-		bool TookOne() const { return (Plan == EPlan::FirstHalf || Plan == EPlan::LastHalf) && IsSpecialItem(Item); }
+		bool TookOne() const { return Plan >= EPlan::FirstHalf && IsSpecialItem(Item); }
 		/** The chosen item is the player's on this day. */
 		bool HasItemOn(int32 Day) const;
-		/** Every special item lies near the spawn on this day. */
+		/** Every special item (but the one for the whole game) lies near the spawn on this day. */
 		bool AllOnGroundOn(int32 Day) const { return !TookOne() && Day >= LastDay; }
 		/** This special item may be in the player's hands on this day (anything else is taken away). */
 		bool Allows(EWeapon Weapon, int32 Day) const;
@@ -88,6 +95,41 @@ namespace JumpRules
 	constexpr int32 Jumps = 2;
 	/** Height goes with the speed squared. */
 	inline float SpeedFactor() { return FMath::Sqrt(HeightFactor); }
+}
+
+/** Instinct: health comes back all the time and the map always shows every enemy; the price: no weapon upgrades at all. */
+namespace InstinctRules
+{
+	constexpr float HealthPerSecond = 2.f;
+}
+
+/** Rage: the longer an enemy is close, the more damage the player does, to every enemy. */
+namespace RageRules
+{
+	constexpr float RangeCm = 1000.f;
+	/** Of the normal damage, per second with an enemy in range / with none. */
+	constexpr float GainPerSecond = 0.05f;
+	constexpr float LossPerSecond = 0.20f;
+
+	/** How far an upright capsule (an enemy: big ones reach further) is from a point. */
+	inline float Distance(const FVector& From, const FVector& Centre, float Radius, float HalfHeight)
+	{
+		const FVector Nearest(Centre.X, Centre.Y, FMath::Clamp(From.Z, Centre.Z - HalfHeight, Centre.Z + HalfHeight));
+		return FMath::Max(0.f, float(FVector::Dist(From, Nearest)) - Radius);
+	}
+
+	struct FRage
+	{
+		/** 0.35 = 35% more damage than normal; no upper limit, never below 0. */
+		float Bonus = 0.f;
+
+		float Factor() const { return 1.f + Bonus; }
+		int32 Percent() const { return FMath::FloorToInt(Bonus * 100.f + 0.01f); }
+		void Tick(float DeltaSeconds, bool bEnemyInRange)
+		{
+			Bonus = FMath::Max(0.f, Bonus + DeltaSeconds * (bEnemyInRange ? GainPerSecond : -LossPerSecond));
+		}
+	};
 }
 
 /** The dash: a burst straight ahead (where the player looks, level), on the ground or in the air. */

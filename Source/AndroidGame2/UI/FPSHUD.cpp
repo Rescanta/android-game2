@@ -1,4 +1,5 @@
 #include "UI/FPSHUD.h"
+#include "UI/PhoneKeyboard.h"
 #include "Enemy/EnemyCreature.h"
 #include "World/CastleLayout.h"
 #include "World/CastleNav.h"
@@ -1442,7 +1443,7 @@ void AFPSHUD::DrawSpecialSign(int32 Index, const FVector2D& Centre, float Radius
 		}
 	}
 	const bool bEndless = Item == EWeapon::EndlessBlaster || Item == EWeapon::EndlessWallGun || Item == EWeapon::EndlessSniper || Item == EWeapon::EndlessRifle;
-	const bool bMark = bEndless || Item == EWeapon::DeathKnife || Item == EWeapon::Headhunter;
+	const bool bMark = bEndless || Item == EWeapon::DeathKnife || Item == EWeapon::Headhunter || Item == EWeapon::Instinct;
 	const FWeaponPictogram& Pic = SpecialPictograms[Index];
 	// As big as fits into the round plate; a little higher when a mark stands under it.
 	const FVector2D Middle = Centre - FVector2D(0.f, bMark ? R * 0.2f : 0.f);
@@ -1494,6 +1495,16 @@ void AFPSHUD::DrawSpecialSign(int32 Index, const FVector2D& Centre, float Radius
 			Line(Mark + FVector2D(Side * R * 0.035f, R * 0.17f), Mark + FVector2D(Side * R * 0.035f, R * 0.25f), FLinearColor::White, R * 0.02f);
 		}
 	}
+	else if (Item == EWeapon::Instinct)
+	{
+		// The map: a round one with enemies on it.
+		Ring(Mark, R * 0.29f, Blue, R * 0.05f, 28);
+		Circle(Mark, R * 0.06f, Blue, 12);
+		for (const FVector2D& D : { FVector2D(0.12f, -0.12f), FVector2D(-0.15f, -0.03f), FVector2D(0.05f, 0.16f) })
+		{
+			Circle(Mark + D * R, R * 0.048f, Red, 12);
+		}
+	}
 	else if (Item == EWeapon::Headhunter)
 	{
 		// A head in the crosshair.
@@ -1511,13 +1522,13 @@ void AFPSHUD::DrawSpecialChoice()
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const float S = UIScale;
 	const FLinearColor Gold(1.f, 0.85f, 0.35f), Soft(0.88f, 0.88f, 0.88f, 0.95f);
-	const FString AllAtEnd = FString::Printf(TEXT("%d missions without any, then all %d lie on the ground near you in mission %d."),
-		SpecialRules::LastDay - 1, SpecialRules::NumItems, SpecialRules::LastDay);
+	const FString AllAtEnd = FString::Printf(TEXT("%d missions without any, then %d of them (not INSTINCT) lie on the ground near you in mission %d."),
+		SpecialRules::LastDay - 1, SpecialRules::NumGroundItems, SpecialRules::LastDay);
 	if (SpecialPicked == NoWeapon && !bSpecialNone)
 	{
 		// Pictograms with a one-word name: what an item does is told once it is tapped.
 		Text(TEXT("CHOOSE ONE"), FVector2D(W * 0.5f, H * 0.085f), 2.8f, Gold);
-		constexpr int32 Columns = 7, Rows = (SpecialRules::NumItems + Columns) / Columns;
+		constexpr int32 Columns = 8, Rows = (SpecialRules::NumItems + Columns) / Columns;
 		const float Gap = 18.f * S;
 		const float Top = H * 0.18f;
 		const float CardW = FMath::Min((W - 120.f * S - Gap * (Columns - 1)) / Columns, 320.f * S);
@@ -1556,6 +1567,15 @@ void AFPSHUD::DrawSpecialChoice()
 		const FVector2D P(W * 0.5f - Size.X * 0.5f, Y);
 		NewGameRect = FBox2D(P, P + Size);
 		AddButton(NewGameRect, TEXT("YES, TAKE NONE"), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::None), true);
+	}
+	else if (SpecialRules::IsForWholeGame(SpecialPicked))
+	{
+		// Its price must be read before it is taken.
+		OutlinedText(TEXT("BUT: YOU CAN'T UPGRADE ANY WEAPON, ALL GAME!"), FVector2D(W * 0.5f, H * 0.43f), 1.7f, FLinearColor(1.f, 0.25f, 0.15f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
+		Text(TEXT("Upgrades you already have are taken off and paid back."), FVector2D(W * 0.5f, H * 0.485f), 0.95f, Soft);
+		const FVector2D P(W * 0.5f - Size.X * 0.5f, Y);
+		NewGameRect = FBox2D(P, P + Size);
+		AddButton(NewGameRect, FString::Printf(TEXT("ALL %d MISSIONS"), SpecialRules::LastDay), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::WholeGame), true, true, 2.f);
 	}
 	else
 	{
@@ -1876,7 +1896,11 @@ void AFPSHUD::DrawShop()
 			const FVector2D P(X1 - 470.f * S, Y);
 			const FString Label = !bHas ? FString(TEXT("-")) : bMax ? FString(TEXT("MAX")) : FString::Printf(TEXT("UPGRADE  %d \u20AC"), Cost);
 			const FBox2D R(P, P + FVector2D(440.f * S, RowH));
-			if (bHas && !bMax)
+			if (bHas && !Arsenal.CanUpgrade())
+			{
+				AddButton(R, TEXT("NO UPGRADES"), EMenuButton::ShopUpgrade, u, false, false, 1.2f); // the price of INSTINCT
+			}
+			else if (bHas && !bMax)
 			{
 				PriceButton(R, Label, EMenuButton::ShopUpgrade, u, GM->GetEuros() >= Cost, 1.2f);
 			}
@@ -2087,18 +2111,20 @@ void AFPSHUD::DrawTextEntry(const FString& Title, const FString& Hint)
 		Y += KeyH + Gap;
 	}
 	// Bottom row: shift, space, delete, OK, back.
+	const bool bPhoneKeys = !bIp && PhoneKeyboard::IsShown();
 	struct FWide { const TCHAR* Label; EMenuButton Button; int32 Index; float Width; bool bPrimary; };
 	const FWide Bottom[] = {
 		{ TEXT("SHIFT"), EMenuButton::KeyShift, 0, 230.f, bShift },
-		{ TEXT("SPACE"), EMenuButton::Key, int32(TEXT(' ')), 440.f, false },
+		{ TEXT("SPACE"), EMenuButton::Key, int32(TEXT(' ')), bPhoneKeys ? 270.f : 440.f, false },
 		{ TEXT("DELETE"), EMenuButton::KeyBackspace, 0, 260.f, false },
 		{ TEXT("OK"), EMenuButton::KeyOk, 0, 230.f, true },
 		{ TEXT("BACK"), EMenuButton::Back, 0, 230.f, false },
+		{ TEXT("MY KEYBOARD"), EMenuButton::PhoneKeyboard, 0, bPhoneKeys ? 400.f : 0.f, false },
 	};
 	float Total = 0.f;
 	for (const FWide& B : Bottom)
 	{
-		if (bIp && (B.Button == EMenuButton::KeyShift || B.Button == EMenuButton::Key))
+		if (B.Width <= 0.f || (bIp && (B.Button == EMenuButton::KeyShift || B.Button == EMenuButton::Key)))
 		{
 			continue; // no shift / space in an address
 		}
@@ -2107,7 +2133,7 @@ void AFPSHUD::DrawTextEntry(const FString& Title, const FString& Hint)
 	float X = W * 0.5f - (Total - Gap) * 0.5f;
 	for (const FWide& B : Bottom)
 	{
-		if (bIp && (B.Button == EMenuButton::KeyShift || B.Button == EMenuButton::Key))
+		if (B.Width <= 0.f || (bIp && (B.Button == EMenuButton::KeyShift || B.Button == EMenuButton::Key)))
 		{
 			continue;
 		}
@@ -2276,6 +2302,22 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 		Text(FString::Join(Extras, TEXT("  -  ")), FVector2D(W * 0.5f, 194.f * UIScale), 0.85f, FLinearColor(1.f, 0.85f, 0.35f, 1.f));
 	}
 	DrawBowGiantBar(GM);
+	if (const AFPSCharacter* C = Cast<AFPSCharacter>(GetOwningPawn()); C && C->GetRage().Percent() > 0 && GM->GetAllKilledTime() < 0.f)
+	{
+		// Rage: the extra damage now, big and white with a thin red edge.
+		const FString Extra = FString::Printf(TEXT("+%d%%"), C->GetRage().Percent());
+		const FVector2D At(W * 0.5f, 322.f * UIScale);
+		auto Round = [&](float Away, const FLinearColor& Color)
+		{
+			for (int32 i = 0; i < 8; ++i)
+			{
+				const float A = UE_TWO_PI * i / 8.f;
+				OutlinedText(Extra, At + FVector2D(FMath::Cos(A), FMath::Sin(A)) * Away * UIScale, 3.6f, Color, Color.CopyWithNewOpacity(0.f));
+			}
+		};
+		Round(4.5f, FLinearColor(0.9f, 0.02f, 0.01f, 1.f));
+		Round(1.8f, FLinearColor::White); // bold: the font's thin strokes would drown in the red
+	}
 	if (GM->GetAllKilledTime() >= 0.f && !GM->IsBossVictoryBanner())
 	{
 		Text(TEXT("ALL ENEMIES KILLED!"), FVector2D(W * 0.5f, H * 0.24f), 2.f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
@@ -2469,19 +2511,21 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	// The whole walkable map, north (+X) up: the lake, the player as a big blue dot with a pointer the way they face,
 	// the allies green, and the enemies of the level as red dots once fewer than 4 are left (FWaveRun::RevealsEnemies).
 	// Day 1's opening wave is shown from the start. No map at all while there is no enemy to show on it.
+	// With the special item instinct: always there, with every enemy, counted for the level or not.
+	const bool bInstinct = C->GetArsenal().bInstinct;
+	const AEnemyCreature* const Bosses[] = { GM->GetLakeBowGiant(), GM->GetLakeBossBrute() };
 	TArray<const AEnemyBase*> Dots;
-	if (GM->GetWaves().RevealsEnemies())
+	if (bInstinct || GM->GetWaves().RevealsEnemies())
 	{
 		for (const AEnemyBase* E : GM->GetEnemies())
 		{
-			if (IsValid(E) && !E->IsDead() && E->bCountsForLevel)
+			if (IsValid(E) && !E->IsDead() && (E->bCountsForLevel || bInstinct) && E != Bosses[0] && E != Bosses[1])
 			{
 				Dots.Add(E);
 			}
 		}
 	}
-	const AEnemyCreature* const Bosses[] = { GM->GetLakeBowGiant(), GM->GetLakeBossBrute() };
-	if (Dots.Num() == 0 && !Bosses[0] && !Bosses[1])
+	if (Dots.Num() == 0 && !Bosses[0] && !Bosses[1] && !bInstinct)
 	{
 		return;
 	}
@@ -2524,7 +2568,7 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	{
 		Circle(ToMap(Sd->GetActorLocation()), 5.f * UIScale, Sd->HasTurned() ? FLinearColor(1.f, 0.1f, 0.05f, 1.f) : Green, 12);
 	}
-	// Enemies, only when fewer than 4 of the level are left.
+	// Enemies.
 	for (const AEnemyBase* E : Dots)
 	{
 		const FVector2D P = ToMap(E->GetActorLocation());

@@ -73,7 +73,7 @@ FVector MuzzleOffset(EWeapon Weapon)
 	case EWeapon::Confusion: return FVector(27, 0, 2.f);
 	case EWeapon::WireGun: return FVector(27, 0, 2.f);
 	case EWeapon::SwapGun: return FVector(30, 0, 2.f);
-	case EWeapon::JumpBoots: case EWeapon::Dash: return FVector(0, 0, 0);
+	case EWeapon::JumpBoots: case EWeapon::Dash: case EWeapon::Instinct: case EWeapon::Rage: return FVector(0, 0, 0);
 	case EWeapon::Thighs: return FVector(8, 0, 0);
 	case EWeapon::Shock: return FVector(27, 0, 1.5f);
 	case EWeapon::Shotgun: return FVector(37, 0, 2.f);
@@ -205,6 +205,24 @@ void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit&
 				AddPart(O, R, K.Cube, i == 1 ? K.White : K.Glow, FVector(-9.f + i * 9.f, 0, 4.f + Side * 4.2f), FVector(13, 2.2f, 3.2f), FRotator(Side * -45.f, 0, 0));
 			}
 		}
+		break;
+	case EWeapon::Instinct:
+		// A red heart: a square standing on its corner, a disc on each of its upper sides.
+		AddPart(O, R, K.Cube, K.Red, FVector(0, 0, 2), FVector(12, 4, 12), FRotator(45, 0, 0));
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			AddPart(O, R, K.Cyl, K.Red, FVector(Side * 4.24f, 0, 6.24f), FVector(12, 12, 4), FRotator(0, 0, 90));
+		}
+		break;
+	case EWeapon::Rage:
+		// A fire: a big flame between two small ones, each a ball with a pointed tip, a bright core in the middle.
+		for (int32 i = -1; i <= 1; ++i)
+		{
+			const float D = i == 0 ? 13.f : 8.f, X = i * 7.6f;
+			AddPart(O, R, K.Sphere, i == 0 ? K.Red : K.Orange, FVector(X, 0, D * 0.5f - 4.f), FVector(D, D * 0.7f, D));
+			AddPart(O, R, K.Cone ? K.Cone : K.Sphere, i == 0 ? K.Red : K.Orange, FVector(X, 0, D * 1.22f - 4.f), FVector(D * 0.92f, D * 0.64f, D * 1.2f));
+		}
+		AddPart(O, R, K.Sphere, K.Spark, FVector(0, 0, 1.5f), FVector(6.5f, 10.5f, 8.f));
 		break;
 	case EWeapon::Thighs:
 	{

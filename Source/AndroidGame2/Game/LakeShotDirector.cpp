@@ -594,7 +594,7 @@ void ALakeShotDirector::Setup()
 		Shots.Add(C4);
 	}
 	// The special items of the Lake (SpecialItems.h): the new models in hand, the dark laser, the chicken being eaten, all
-	// 13 lying near the spawn on day 12.
+	// 14 lying near the spawn on day 12.
 	Firing(TEXT("66_special_confusion"), EWeapon::Confusion, 0.f, 0.15f);
 	Firing(TEXT("66b_special_wire"), EWeapon::WireGun, -4.f, 0.12f);
 	Firing(TEXT("66c_special_swap"), EWeapon::SwapGun, 2.f, 0.1f);
@@ -608,18 +608,27 @@ void ALakeShotDirector::Setup()
 		F.Delay = Which == 21 ? 0.6f : 0.08f;
 		Shots.Add(F);
 	}
-	for (const int32 Which : { 8, 9 })
+	for (const int32 Which : { 8, 25 })
 	{
 		FShot F{ Which == 8 ? TEXT("66e_special_eating") : TEXT("66f_special_day12"), Spawn };
 		F.HudMode = 2;
 		F.Special = Which;
-		F.Pitch = Which == 9 ? -12.f : 0.f;
+		F.Pitch = Which == 25 ? -12.f : 0.f;
 		F.Delay = Which == 8 ? 2.6f : 1.2f;
+		Shots.Add(F);
+	}
+	for (const int32 Which : { 23, 24 })
+	{
+		// Rage with its number on screen, then instinct with its map.
+		FShot F{ Which == 23 ? TEXT("66i_special_rage") : TEXT("66j_special_instinct"), Spawn };
+		F.HudMode = 2;
+		F.Special = Which;
+		F.Delay = 1.2f;
 		Shots.Add(F);
 	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
 		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_day_locked"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save"),
-		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play"), TEXT("19y_new_game_after_death") };
+		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play"), TEXT("19y_new_game_after_death"), TEXT("19z_special_instinct"), TEXT("19z2_special_rage"), TEXT("19z3_shop_no_upgrades") };
 	for (int32 Screen = 1; Screen <= UE_ARRAY_COUNT(MenuNames); ++Screen)
 	{
 		FShot M{ MenuNames[Screen - 1], Spawn };
@@ -628,6 +637,7 @@ void ALakeShotDirector::Setup()
 		M.Delay = Screen == 24 ? 0.02f : 0.6f; // (24: right after the tap: the room must be there at once)
 		Shots.Add(M);
 	}
+	Shots.StableSort([](const FShot& A, const FShot& B) { return A.MenuScreen != 26 && B.MenuScreen == 26; }); // it reloads the map: last
 
 	FActorSpawnParameters P;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -1286,10 +1296,10 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			AExplosive::Blast(GetWorld(), At, C4Spec.BlastRadiusCm, C4Spec.BlastDamage, Player, PC);
 			return;
 		}
-		if ((Shot.Special == 8 || Shot.Special == 9) && Player && GM)
+		if ((Shot.Special == 8 || Shot.Special == 25) && Player && GM)
 		{
 			Player->bHoldFireForShots = false;
-			if (Shot.Special == 9)
+			if (Shot.Special == 25)
 			{
 				GM->GoToDay(SpecialRules::LastDay);
 				GM->ContinueFromBriefing();
@@ -1312,6 +1322,20 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			if (Shot.Special == 22)
 			{
 				UE_LOG(LogTemp, Display, TEXT("[shots] dash: %d"), Player->TryDash());
+			}
+			return;
+		}
+		if ((Shot.Special == 23 || Shot.Special == 24) && Player)
+		{
+			Player->GetArsenalMutable().bRage = Shot.Special == 23;
+			Player->GetArsenalMutable().bInstinct = Shot.Special == 24;
+			if (Shot.Special == 23)
+			{
+				Player->SetRageForShots(0.75f);
+			}
+			else
+			{
+				Player->TakeDamage(100.f, FDamageEvent(), nullptr, nullptr); // the health on screen is more than 140 again in the picture
 			}
 			return;
 		}
@@ -1403,6 +1427,21 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					HUD->SpecialPicked = M == 21 ? EWeapon::WireGun : NoWeapon;
 					HUD->bSpecialNone = M == 22;
 					HUD->SetScreen(EMenuScreen::SpecialChoice);
+				}
+				else if (M == 27 || M == 28)
+				{
+					HUD->SpecialPicked = M == 27 ? EWeapon::Instinct : EWeapon::Rage;
+					HUD->bSpecialNone = false;
+					HUD->SetScreen(EMenuScreen::SpecialChoice);
+				}
+				else if (M == 29)
+				{
+					if (Player)
+					{
+						Player->GetArsenalMutable().bInstinct = true;
+					}
+					HUD->ShopTab = EShopTab::Upgrade;
+					HUD->SetScreen(EMenuScreen::Shop);
 				}
 				else if (M == 25)
 				{

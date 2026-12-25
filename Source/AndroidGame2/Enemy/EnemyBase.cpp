@@ -607,11 +607,18 @@ float AEnemyBase::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent
 	{
 		return 0.f; // (a joined phone's copy: the host deals the damage, see AFPSCharacter::ServerHitEnemy)
 	}
-	bLastHitByPlayer = Cast<APlayerController>(EventInstigator) != nullptr
-		|| Cast<AFPSCharacter>(DamageCauser) != nullptr
-		|| (DamageCauser && Cast<AFPSCharacter>(DamageCauser->GetInstigator()) != nullptr);
+	const AFPSCharacter* ByPlayer = Cast<AFPSCharacter>(DamageCauser);
+	if (!ByPlayer && DamageCauser)
+	{
+		ByPlayer = Cast<AFPSCharacter>(DamageCauser->GetInstigator());
+	}
+	if (!ByPlayer && EventInstigator)
+	{
+		ByPlayer = Cast<AFPSCharacter>(EventInstigator->GetPawn());
+	}
+	bLastHitByPlayer = ByPlayer || Cast<APlayerController>(EventInstigator) != nullptr;
 	bHurtByPlayer |= bLastHitByPlayer;
-	float Amount = DamageAmount;
+	float Amount = DamageAmount * (ByPlayer ? ByPlayer->GetRage().Factor() : 1.f); // (every way the player hurts anything)
 	bool bHeadshot = false;
 	if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))
 	{

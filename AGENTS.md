@@ -334,9 +334,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   a press up to 0.2 s before landing or just after leaving the ground still jumps, `AFPSCharacter::TryWantedJump`, `Player.Jump` test); refills after 1 s rest (12 s from empty).
 - **SPECIAL ITEMS (Lake days only)** (`Player/SpecialItems.h/.cpp` rules + `Tests/SpecialItemTests.cpp`; `SpecialRules::Items` / `IsSpecialItem`; new weapons go at
   the END of `EWeapon`, saves keep them by number, so the normal RIFLE comes after `Thighs`; `LooksLike(W)` = the normal gun whose model / shot / sound they share). NEW GAME (and PLAY DAY 1 after a
-  victory) asks AFTER the start shop, before the briefing (`EMenuScreen::SpecialChoice`, `ALakeGameMode::ShowSpecialChoice / ChooseSpecial`, can't be skipped; user's wish: "CHOOSE ONE" over 13 pictograms + the NONE sign, each with a one-word name (`SpecialRules::ShortName`);
+  victory) asks AFTER the start shop, before the briefing (`EMenuScreen::SpecialChoice`, `ALakeGameMode::ShowSpecialChoice / ChooseSpecial`, can't be skipped; user's wish: "CHOOSE ONE" over 15 pictograms + the NONE sign, each with a one-word name (`SpecialRules::ShortName`);
   what an item does and the days are told once it is tapped; `AFPSHUD::DrawSpecialSign`, silhouettes made from the weapon models by `Player/WeaponPictogram`): NONE = nothing for
-  11 days, all 13 lie near the spawn on day 12 (`GroundSpot`, by hand: dry, clear of the yard's stones), or ONE = had on days 1-6 or 7-12 (`FChoice`,
+  11 days, all but INSTINCT lie near the spawn on day 12 (`GroundSpot`, by hand: dry, clear of the yard's stones), or ONE = had on days 1-6 or 7-12 (`FChoice`,
   kept in the save; `PrepareSpecials` hands it over / takes it away each day; on the ground if no slot is free). Saves from before the choice count as NONE. Not in any shop, worth 0 €.
   1 ENDLESS BLASTER (no heat, no reload, 1/4 damage, flies back 2x as far), 2 ENDLESS WALL GUN (12 walls stand at once), 3 ENDLESS SNIPER (endless reserve, still reloads; likewise the ENDLESS RIFLE),
   4 CONFUSION GUN (1 shot a day; only upgrade = TOTAL BULLETS, +1 shot a day for 8000 € each time, `Shop::ConfusionUpgradeCost`: `AEnemyBase::Confuse`: until it dies the enemy fights the others, 4x damage, and they fight it; still counts, so the player must
@@ -346,8 +346,12 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   the camera), 9 HEADHUNTER (half a pistol, no upgrades, +1 damage for good per headshot kill, `FArsenal::HeadhunterBonus`), 10 JUMP BOOTS (3x height + double jump, no slot),
   11 CHICKEN THIGHS (5 a day, hold FIRE 4 s each = +50 health; can't be sold or left for another weapon, `FArsenal::IsBoundItem`),
   DASH (`DashRules`, no slot (`FArsenal::IsPerk`, like the boots): DASH button right of R / C key / right shoulder; 9 m level ahead in 0.22 s, ground or air, every 3 s;
-  a root motion source, `AFPSCharacter::TryDash`).
-  Shots `66*`, `10z`, `19s-19u`; `tools/shots.sh -shots=19s` alone also runs the whole choice flow and logs "Special choice check" (all 1 except day 7 and 12).
+  a root motion source, `AFPSCharacter::TryDash`),
+  RAGE (`RageRules::FRage`, perk without a slot; on days 1-6 or 7-12 like the rest): +5% of normal damage per second while a living, unconfused enemy is within 10 m, -20% per second while none is,
+  no upper limit; applied to everything the player does in `AEnemyBase::TakeDamage`; "+N%" big in the top middle, white with a red edge,
+  INSTINCT (`InstinctRules`, perk; ALL 12 days, `SpecialRules::IsForWholeGame` / `EPlan::WholeGame`, never on the ground): +2 health/s at any health, the minimap always there with every enemy;
+  the price, written big on its screen: NO weapon upgrades all game (`FArsenal::CanUpgrade`; those from the start shop are paid back, `Shop::RefundUpgrades`; magazines are still sold).
+  Shots `66*`, `10z`, `19s-19u`, `19z*`; `tools/shots.sh -shots=19s` alone also runs the whole choice flow and logs "Special choice check" (all 1 except day 7 and 12).
 - **Sound**: all synthesised in code, no sound assets (`Audio/SoundSynth`, `Player/Footsteps`, played by `AGameAudio`
   through procedural sound waves): cartoon gun shots (the pistol a serious, realistic report), footsteps (grass / floor / dirt), bullet impacts (flesh / dirt /
   wall / water / glass), dying yells (giants much deeper), hurt grunts (giants only below 40% health or >10% in one hit),
@@ -388,6 +392,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   day at the spawn. CODES (`Codes::Parse`, case/spaces ignored): invincibility10 (toggle, 10 min), skipTime5 / skipTime8 (the sun jumps on),
   addHealth10<N> (+N health and max health for 10 min), moneyadd10000 (+10000 €), skipLevel<N> / skipDay<N> (whole N > 0; in Castle Defence it jumps days:
   level + N starts at once like NEXT DAY, `ALakeGameMode::GoToDay`).
+  MY KEYBOARD (on the code / review code and save name screens; Android only): the phone's own keyboard in the engine's text box (`UI/PhoneKeyboard`); its OK submits at once.
 - **Soldier ally** (`Player/AllySoldier`, rules `Player/AllyRules.h` + tests): BOUGHT in the shop (30000 €,
   `AllyRules::HirePrice`) for the next level only (in the start shop: level 1); never comes on his own. Primitives:
   blue uniform, green helmet, sniper-rifle model; follows 2.5 m behind-right, shoots the nearest visible enemy within

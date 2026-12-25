@@ -35,6 +35,8 @@ enum class EWeapon : uint8
 	Rifle,          // an ordinary weapon (IsSpecialItem): the game's very first gun, brought back
 	EndlessRifle,   // special: a rifle with endless bullets, but the magazine has to be reloaded
 	Dash,           // special, never in a slot: a button that shoots the player forward (DashRules)
+	Instinct,       // special, never in a slot, all 12 days: health comes back, the map shows every enemy; no upgrades (InstinctRules)
+	Rage,           // special, never in a slot: enemies close by raise the player's damage (RageRules)
 	Count
 };
 
@@ -229,16 +231,36 @@ struct ANDROIDGAME2_API FArsenal
 	bool bJumpBoots = false;
 	/** The player can dash (takes no slot either). */
 	bool bDash = false;
-	/** Special items that are never in a slot, just had or not: the jump boots and the dash. */
-	static bool IsPerk(EWeapon Weapon) { return Weapon == EWeapon::JumpBoots || Weapon == EWeapon::Dash; }
-	bool HasPerk(EWeapon Weapon) const { return Weapon == EWeapon::JumpBoots ? bJumpBoots : Weapon == EWeapon::Dash && bDash; }
-	void SetPerk(EWeapon Weapon, bool bHave)
+	/** Health always comes back and the map shows every enemy, but no weapon can be upgraded (InstinctRules). */
+	bool bInstinct = false;
+	/** Enemies close by raise the damage (RageRules). */
+	bool bRage = false;
+	/** Special items that are never in a slot, just had or not. */
+	static bool IsPerk(EWeapon Weapon) { return Weapon == EWeapon::JumpBoots || Weapon == EWeapon::Dash || Weapon == EWeapon::Instinct || Weapon == EWeapon::Rage; }
+	bool HasPerk(EWeapon Weapon) const
 	{
-		if (IsPerk(Weapon))
+		switch (Weapon)
 		{
-			(Weapon == EWeapon::JumpBoots ? bJumpBoots : bDash) = bHave;
+		case EWeapon::JumpBoots: return bJumpBoots;
+		case EWeapon::Dash: return bDash;
+		case EWeapon::Instinct: return bInstinct;
+		case EWeapon::Rage: return bRage;
+		default: return false;
 		}
 	}
+	void SetPerk(EWeapon Weapon, bool bHave)
+	{
+		switch (Weapon)
+		{
+		case EWeapon::JumpBoots: bJumpBoots = bHave; break;
+		case EWeapon::Dash: bDash = bHave; break;
+		case EWeapon::Instinct: bInstinct = bHave; break;
+		case EWeapon::Rage: bRage = bHave; break;
+		default: break;
+		}
+	}
+	/** The shop may upgrade weapons. */
+	bool CanUpgrade() const { return !bInstinct; }
 	/** Headhunter pistol: damage gained so far, 1 per enemy killed with it by headshot. */
 	int32 HeadhunterBonus = 0;
 	/** Damage of the weapon in hand (per pellet / per hit), upgrades included. */

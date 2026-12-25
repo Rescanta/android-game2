@@ -73,6 +73,7 @@ enum class EMenuButton : uint8
 	Privacy,      // store version, main menu: the privacy policy (Google Play wants it inside the app too)
 	SpecialItem,  // start of a Lake game: Index = special item (SpecialRules::Item), NumItems = NONE
 	SpecialPlan,  // then: Index = SpecialRules::EPlan
+	PhoneKeyboard, // code / save name: type it with the phone's own keyboard
 	ReplayDay1,   // Lake victory screen: play from day 1 keeping all weapons & money
 };
 
