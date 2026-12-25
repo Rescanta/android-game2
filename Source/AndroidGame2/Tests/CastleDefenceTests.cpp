@@ -74,7 +74,7 @@ bool FCastleDefenceSwiftTest::RunTest(const FString& Parameters)
 	{
 		bAll &= S.bSwift && !S.bBigWings;
 	}
-	TestTrue(TEXT("all small-winged and swift"), bAll);
+	TestTrue(TEXT("all swift, none a strong big-winged one"), bAll);
 	return true;
 }
 

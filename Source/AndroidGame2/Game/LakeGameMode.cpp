@@ -2667,8 +2667,7 @@ AEnemyCreature* ALakeGameMode::SpawnCastleFlyer(const CastleSurvivalRules::FCast
 		return nullptr;
 	}
 	Flyer->SetKind(EEnemyKind::Flyer);
-	Flyer->SetFlyerStyle(Spec.FlyHeightM, Spec.bClimbsBack);
-	Flyer->MakeCastleFlyer(Spec.bBigWings, Wave, Spec.ApproachOffsetY);
+	Flyer->MakeCastleFlyer(Spec, Wave);
 	Flyer->bCountsForLevel = true;
 	Flyer->FinishSpawning(FTransform(Facing, Location));
 	Enemies.Add(Flyer);

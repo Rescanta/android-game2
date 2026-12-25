@@ -399,6 +399,21 @@ bool FCastleGameplayTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Big flyer has more health than small"), Big->GetMaxHealth() > Small->GetMaxHealth() * 1.5f);
 	TestTrue(TEXT("Big flyer deals more claw damage than small"), Big->GetClawDamage() > Small->GetClawDamage() * 1.15f);
 
+	// A swift wave's flyer, made just as the game makes it: big wings, but weaker than a small-winged one.
+	FRandomStream SwiftRng(5);
+	const CastleSurvivalRules::FCastleFlyerSpawn SwiftSpec = CastleSurvivalRules::RollWave(6, SwiftRng, true)[0];
+	const FTransform SwiftAt(FRotator::ZeroRotator, FVector(1000.f, 1500.f, 800.f));
+	AEnemyCreature* Swift = Test.World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), SwiftAt);
+	Swift->SetKind(EEnemyKind::Flyer);
+	Swift->MakeCastleFlyer(SwiftSpec, 6);
+	Swift->FinishSpawning(SwiftAt);
+	TestTrue(TEXT("Swift flyer is swift"), Swift->IsSwiftFlyer());
+	TestEqual(TEXT("Swift flyer has 2x wings"), Swift->GetWingScale(), 2.f);
+	TestFalse(TEXT("... but doesn't count as a big-winged one (no grabbing)"), Swift->IsBigWings());
+	TestNearlyEqual(TEXT("Swift flyer: half the health"), Swift->GetMaxHealth(), Small->GetMaxHealth() * 0.5f, 0.1f);
+	TestNearlyEqual(TEXT("Swift flyer: half the damage"), Swift->GetClawDamage(), Small->GetClawDamage() * 0.5f, 0.1f);
+	TestEqual(TEXT("Swift flyer: 1.5x speed"), Swift->GetFlySpeedFactor(), 1.5f);
+
 	// Flyer sweeps cleanly over North Sky-Terrace battlements with no invisible barrier.
 	Big->SetActorLocation(FVector(38.f * 100.f, 0.f, 8.f * 100.f), false, nullptr, ETeleportType::TeleportPhysics);
 	FHitResult FlyHit;

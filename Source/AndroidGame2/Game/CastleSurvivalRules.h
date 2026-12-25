@@ -314,7 +314,7 @@ namespace CastleSurvivalRules
 		float FlyHeightM = 9.f;
 		bool bClimbsBack = true;
 		float ApproachOffsetY = 0.f;             // lateral lane bias while crossing the valley (metres)
-		bool bSwift = false;                     // SWIFT wave: half health / damage, 1.5x speed (small wings)
+		bool bSwift = false;                     // SWIFT wave: half health / damage, 1.5x speed (looks big-winged, bBigWings false)
 	};
 
 	/** Health / damage of a SWIFT-wave flyer at Wave. */

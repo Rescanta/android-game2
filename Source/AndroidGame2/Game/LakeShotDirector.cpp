@@ -184,6 +184,19 @@ void ALakeShotDirector::Setup()
 		}
 		Extras.Add(nullptr);
 
+		// A SWIFT wave's flyer (big wings, weak) in the same place.
+		const int32 SwiftIdx = Extras.Num();
+		if (AEnemyCreature* F = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(FRotator(0.f, 180.f, 0.f), Pt(12.f, 0.f, 7.8f)), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+		{
+			F->SetKind(EEnemyKind::Flyer);
+			F->MakeCastleFlyer(false, 1, 0.f, true);
+			F->HoldFlyerPhaseForShots(0.4f, FFlyerBrain::EState::Fly, 0.f);
+			F->FinishSpawning(FTransform(FRotator(0.f, 180.f, 0.f), Pt(12.f, 0.f, 7.8f)));
+			F->SetActorHiddenInGame(true);
+			Extras.Add(F);
+		}
+		Extras.Add(nullptr);
+
 		Shots.Add({ TEXT("50_castle_spawn"), Look(Pt(-16.f, 0.f, 2.3f), Pt(28.f, 0.f, 3.8f)) });
 		Shots.Add({ TEXT("51_castle_keep"), Look(Pt(14.f, 4.f, 3.0f), Pt(-34.f, 0.f, 13.5f)) });
 		Shots.Add({ TEXT("52_castle_terrace_valley"), Look(Pt(31.8f, 0.f, 3.9f), Pt(115.f, 0.f, -10.f)) });
@@ -225,6 +238,7 @@ void ALakeShotDirector::Setup()
 		};
 		// Big-winged (2x wings) vs small-winged flyer comparison in crisp sunlight.
 		AddFlyerShot(TEXT("58_castle_big_flyer"), Look(Pt(-1.f, 0.f, 6.2f), Pt(12.f, 0.f, 8.2f)), BigIdx);
+		AddFlyerShot(TEXT("62s_castle_swift"), Look(Pt(3.f, 0.f, 6.6f), Pt(12.f, 0.f, 8.f)), SwiftIdx);
 		AddFlyerShot(TEXT("75_castle_fire_breather"), Look(Pt(7.5f, -7.f, 7.2f), Pt(8.f, 0.6f, 6.4f)), FireIdx);
 		AddFlyerShot(TEXT("75b_castle_fire_breather_front"), Look(Pt(8.2f, -1.1f, 7.8f), Pt(12.f, 0.f, 7.9f)), FireIdx);
 		// Day 8's last wave, one of its flyers down: three of them rise out of the yard.

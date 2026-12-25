@@ -458,9 +458,12 @@ public:
 	/**
 	 * CASTLE DEFENCE: a flying creature coming over the North mountains.
 	 * bInBigWings = true creates the big-winged variant (2x wings, ~20% more damage, more durable, improved multi-bone
-	 * wingbeat animation). Call before FinishSpawning, after SetKind(EEnemyKind::Flyer).
+	 * wingbeat animation). bSwift = a SWIFT wave's: big wings to look at only (IsBigWings false: half a small-winged
+	 * one's health and damage, never grabs), 1.5x speed. Call before FinishSpawning, after SetKind(EEnemyKind::Flyer).
 	 */
 	void MakeCastleFlyer(bool bInBigWings, int32 Wave, float InApproachOffsetY = 0.f, bool bSwift = false);
+	/** The same as rolled for a wave (RollWave), with its height. */
+	void MakeCastleFlyer(const CastleSurvivalRules::FCastleFlyerSpawn& Spec, int32 Wave);
 	bool IsSwiftFlyer() const { return bSwiftFlyer; }
 	/** CASTLE DEFENCE days 7 and 8: the first creature of the game (built in code, with the face from the user's picture;
 	 *  never the 3D model), winged, breathing fire. Call before FinishSpawning, after SetKind(EEnemyKind::Flyer). */

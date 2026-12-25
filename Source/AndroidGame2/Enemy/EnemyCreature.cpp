@@ -272,12 +272,18 @@ void AEnemyCreature::MakeCastleFlyer(bool bInBigWings, int32 Wave, float InAppro
 {
 	bCastleFlyer = true;
 	bBigWings = bInBigWings && !bSwift;
-	WingScale = bBigWings ? CastleSurvivalRules::BigWingScale : CastleSurvivalRules::SmallWingScale;
+	WingScale = bBigWings || bSwift ? CastleSurvivalRules::BigWingScale : CastleSurvivalRules::SmallWingScale;
 	MaxHealth = Health = bSwift ? CastleSurvivalRules::SwiftHealth(Wave) : CastleSurvivalRules::WaveHealth(bBigWings, Wave);
 	ClawDamage = bSwift ? CastleSurvivalRules::SwiftDamage(Wave) : CastleSurvivalRules::WaveDamage(bBigWings, Wave);
 	FlySpeedFactor = bSwift ? CastleSurvivalRules::SwiftSpeedFactor : 1.f;
 	bSwiftFlyer = bSwift;
 	CastleApproachOffsetY = InApproachOffsetY;
+}
+
+void AEnemyCreature::MakeCastleFlyer(const CastleSurvivalRules::FCastleFlyerSpawn& Spec, int32 Wave)
+{
+	SetFlyerStyle(Spec.FlyHeightM, Spec.bClimbsBack);
+	MakeCastleFlyer(Spec.bBigWings, Wave, Spec.ApproachOffsetY, Spec.bSwift);
 }
 
 void AEnemyCreature::MakeFireFlyer(int32 Wave)
@@ -3217,7 +3223,7 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 	case EEnemyKind::Flyer:
 	{
 		const float P = FlyerBrain.Progress();
-		if (bBigWings)
+		if (WingScale > CastleSurvivalRules::SmallWingScale) // (the swift ones too)
 		{
 			// Improved multi-bone flight animation for the big-winged variant:
 			// asymmetric sweeping upstroke + powerful downstroke, deep lift heave, dynamic pitch & banking roll.
