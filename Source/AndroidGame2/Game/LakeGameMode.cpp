@@ -1873,12 +1873,12 @@ bool ALakeGameMode::SpawnLakeSnake()
 void ALakeGameMode::SpawnPickups()
 {
 	// On the grass a few steps ahead of where the player starts: sniper rifle to the right, shotgun to the left (the only
-	// free weapons, one magazine each; everything else is bought in the shop).
-	PlacePickup(EWeapon::Sniper, 380.f, 150.f);
-	PlacePickup(EWeapon::Shotgun, 380.f, -150.f);
+	// free weapons; everything else is bought in the shop).
+	PlacePickup(EWeapon::Sniper, 380.f, 150.f, PickupRules::Day1SniperBullets);
+	PlacePickup(EWeapon::Shotgun, 380.f, -150.f, PickupRules::Day1ShotgunBullets);
 }
 
-void ALakeGameMode::PlacePickup(EWeapon Weapon, float AheadCm, float RightCm)
+void ALakeGameMode::PlacePickup(EWeapon Weapon, float AheadCm, float RightCm, int32 Bullets)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	if (!Lake)
@@ -1903,6 +1903,7 @@ void ALakeGameMode::PlacePickup(EWeapon Weapon, float AheadCm, float RightCm)
 	if (AWeaponPickup* Pickup = GetWorld()->SpawnActor<AWeaponPickup>(AWeaponPickup::StaticClass(), P, Spawn.Rotator(), SP))
 	{
 		Pickup->SetWeapon(Weapon);
+		Pickup->SetBullets(Bullets);
 		UE_LOG(LogLakeGame, Log, TEXT("%s lies at %s"), FWeaponSpec::Get(Weapon).Name, *P.ToString());
 	}
 }

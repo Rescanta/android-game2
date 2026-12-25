@@ -667,6 +667,11 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 			Lake->ApplyGrassQuality();
 		}
 		break;
+	case EMenuButton::Resolution:
+		Settings.Resolution = EResolution(Index);
+		Settings.Clamp();
+		Settings.Save(); // (PlayerTick applies it)
+		break;
 	case EMenuButton::EnemyQuality:
 		Settings.Enemies = EGraphicsQuality(Index);
 		Settings.Clamp();
@@ -839,7 +844,8 @@ void AFPSPlayerController::PollTouches()
 	{
 		FVector2D Size;
 		GEngine->GameViewport->GetViewportSize(Size);
-		Touch.SetViewport(Size);
+		const AFPSHUD* HUD = GetHUD<AFPSHUD>();
+		Touch.SetViewport(Size, HUD ? HUD->GetSafeLeft() : 0.f, HUD ? HUD->GetSafeRight() : 0.f);
 	}
 	for (int32 i = 0; i < 10; ++i)
 	{
@@ -975,6 +981,7 @@ void AFPSPlayerController::OnDetonate()
 void AFPSPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	FGameSettings::Get().ApplyResolution();
 	if (GetNetMode() == NM_Client)
 	{
 		TickNetClient();

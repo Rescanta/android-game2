@@ -280,7 +280,7 @@ private:
 	/** The special items for this day: over ones taken away, due ones handed over or laid near the spawn, all refilled. */
 	void PrepareSpecials(int32 Day);
 	/** Something to take, lying AheadCm / RightCm from the player's spawn point. */
-	void PlacePickup(EWeapon Weapon, float AheadCm, float RightCm);
+	void PlacePickup(EWeapon Weapon, float AheadCm, float RightCm, int32 Bullets = 0);
 	void BeginBriefing();
 	void EndDay();
 	/** The score so far against the highscore (a level beaten, death, leaving the game). */

@@ -222,6 +222,14 @@ bool FWeaponEconomyTest::RunTest(const FString& Parameters)
 	A.LoadOneMagazine(2);
 	A.RefillGuns();
 	TestEqual(TEXT("shotgun is not refilled by a new level (magazines are bought)"), A.StateOfSlot(2).TotalAmmo(), 6);
+	A.LoadBullets(2, PickupRules::Day1ShotgunBullets);
+	TestTrue(TEXT("day 1's shotgun: 40 bullets"), A.StateOfSlot(2).Ammo == 6 && A.StateOfSlot(2).TotalAmmo() == 40);
+	A.LoadBullets(1, PickupRules::Day1SniperBullets);
+	TestTrue(TEXT("day 1's sniper rifle: 35 bullets"), A.StateOfSlot(1).Ammo == 5 && A.StateOfSlot(1).TotalAmmo() == 35);
+	A.AddBullets(1, PickupRules::Day1SniperBullets);
+	TestEqual(TEXT("already carried: that many more"), A.StateOfSlot(1).TotalAmmo(), 70);
+	A.AddBullets(1, 1000);
+	TestEqual(TEXT("... up to its max"), A.StateOfSlot(1).TotalAmmo(), 120);
 	A.SetSlot(3, EWeapon::MachineGun);
 	A.State();
 	TestTrue(TEXT("machine gun comes full"), A.StateOfSlot(3).TotalAmmo() == FWeaponSpec::Get(EWeapon::MachineGun).TotalAmmo);

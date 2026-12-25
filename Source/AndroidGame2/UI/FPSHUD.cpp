@@ -223,6 +223,54 @@ void AFPSHUD::Button(const FBox2D& Rect, const FString& Label, bool bPrimary, bo
 	Text(Label, Rect.GetCenter(), TextScale, bEnabled ? FLinearColor::White : FLinearColor(0.6f, 0.6f, 0.6f, 0.8f));
 }
 
+namespace
+{
+	/**
+	 * Draws on the whole screen while alive. On phones with a camera cutout the engine shrinks and MOVES the HUD's canvas
+	 * into the safe area (UCanvas::ApplySafeZoneTransform), but touches come in whole-screen pixels: every button was
+	 * drawn beside the place that reacts, the crosshair beside the real aim, and the dark menu background left a strip
+	 * uncovered. So that transform is undone here; what stands at the edges keeps clear of the cutout by SafeLeft / SafeRight.
+	 */
+	struct FFullScreenCanvas
+	{
+		FFullScreenCanvas(UCanvas& InCanvas, float& OutLeft, float& OutRight)
+			: C(InCanvas), SizeX(C.SizeX), SizeY(C.SizeY), ClipX(C.ClipX), ClipY(C.ClipY)
+		{
+			OutLeft = OutRight = 0.f;
+			bOn = C.Canvas && C.SceneView && (C.SafeZonePadX || C.SafeZonePadY || C.SafeZonePadEX || C.SafeZonePadEY);
+			if (!bOn)
+			{
+				return;
+			}
+			const FIntRect View = C.SceneView->UnscaledViewRect;
+			// (As a share of the screen: the padding may still be in pixels of the resolution before a change.)
+			const float Scale = View.Width() / float(FMath::Max(C.CachedDisplayWidth, 1));
+			OutLeft = C.SafeZonePadX * Scale;
+			OutRight = C.SafeZonePadEX * Scale;
+			C.Canvas->PushAbsoluteTransform(FTranslationMatrix(FVector(View.Min.X, View.Min.Y, 0.f)));
+			C.SizeX = View.Width();
+			C.SizeY = View.Height();
+			C.ClipX = C.SizeX;
+			C.ClipY = C.SizeY;
+		}
+		~FFullScreenCanvas()
+		{
+			if (bOn)
+			{
+				C.Canvas->PopTransform();
+				C.SizeX = SizeX;
+				C.SizeY = SizeY;
+				C.ClipX = ClipX;
+				C.ClipY = ClipY;
+			}
+		}
+		UCanvas& C;
+		const int32 SizeX, SizeY;
+		const float ClipX, ClipY;
+		bool bOn = false;
+	};
+}
+
 void AFPSHUD::DrawHUD()
 {
 	Super::DrawHUD();
@@ -231,6 +279,7 @@ void AFPSHUD::DrawHUD()
 	{
 		return;
 	}
+	const FFullScreenCanvas FullScreen(*Canvas, SafeLeft, SafeRight);
 	UIScale = Canvas->ClipY / 1080.f;
 	if (ALakeGameMode* StoreGM = GetWorld()->GetAuthGameMode<ALakeGameMode>())
 	{
@@ -298,7 +347,7 @@ void AFPSHUD::DrawBuildInfo(bool bInMenu)
 	{
 		const FLinearColor FpsCol = Fps >= 50.f ? FLinearColor(0.5f, 1.f, 0.5f, 0.85f)
 			: Fps >= 30.f ? FLinearColor(1.f, 0.85f, 0.3f, 0.85f) : FLinearColor(1.f, 0.35f, 0.25f, 0.9f);
-		Text(FString::Printf(TEXT("%.0f FPS"), Fps), FVector2D(150.f * UIScale, 112.f * UIScale), 0.95f, FpsCol, false);
+		Text(FString::Printf(TEXT("%.0f FPS"), Fps), FVector2D(SafeLeft + 150.f * UIScale, 112.f * UIScale), 0.95f, FpsCol, false);
 	}
 
 	if (bMenuVisible && !bInMenu)
@@ -360,7 +409,7 @@ void AFPSHUD::DrawGame()
 				if (!bMenuVisible)
 				{
 					// The pause button stays while waiting to come back (LEAVE / END GAME is in there).
-					const FVector2D P(22.f * UIScale, 22.f * UIScale), S(104.f * UIScale, 104.f * UIScale);
+					const FVector2D P(SafeLeft + 22.f * UIScale, 22.f * UIScale), S(104.f * UIScale, 104.f * UIScale);
 					PauseRect = FBox2D(P, P + S);
 					FCanvasTileItem Back(P, S, FLinearColor(0.f, 0.f, 0.f, 0.45f));
 					Back.BlendMode = SE_BLEND_Translucent;
@@ -550,7 +599,7 @@ void AFPSHUD::DrawGame()
 	// Pause button || in the very corner.
 	if (((GM && GM->GetMatchState() == ELakeMatchState::Playing) || (!GM && bMultiGame)) && !bMenuVisible)
 	{
-		const FVector2D P(22.f * UIScale, 22.f * UIScale), S(104.f * UIScale, 104.f * UIScale);
+		const FVector2D P(SafeLeft + 22.f * UIScale, 22.f * UIScale), S(104.f * UIScale, 104.f * UIScale);
 		PauseRect = FBox2D(P, P + S);
 		FCanvasTileItem Back(P, S, FLinearColor(0.f, 0.f, 0.f, 0.45f));
 		Back.BlendMode = SE_BLEND_Translucent;
@@ -564,7 +613,7 @@ void AFPSHUD::DrawGame()
 	}
 
 	// Health bar (top-left, right of the pause button; bottom-left belongs to the touch stick).
-	const FVector2D BarPos(150.f * UIScale, 36.f * UIScale);
+	const FVector2D BarPos(SafeLeft + 150.f * UIScale, 36.f * UIScale);
 	const FVector2D BarSize(360.f * UIScale, 26.f * UIScale);
 	const float Frac = C->GetHealth() / FMath::Max(C->GetMaxHealth(), 1.f);
 	FCanvasTileItem Back(BarPos, BarSize, FLinearColor(0.f, 0.f, 0.f, 0.5f));
@@ -603,12 +652,12 @@ void AFPSHUD::DrawGame()
 		: bCount ? FString::Printf(TEXT("  x%d"), R.TotalAmmo())
 		: TEXT("  ") + MultiRules::AmmoText(R, bUnlimited);
 	const bool bLow = !R.IsMelee() && !R.bEndlessMagazine && (R.IsEmpty() || (!bCount && R.Ammo <= R.MagazineSize / 3));
-	Text(FString(Arsenal.GetSpec().Name) + Ammo, FVector2D(W - 270.f * UIScale, 55.f * UIScale), 1.2f, bLow ? Accent : White);
+	Text(FString(Arsenal.GetSpec().Name) + Ammo, FVector2D(W - SafeRight - 270.f * UIScale, 55.f * UIScale), 1.2f, bLow ? Accent : White);
 	if (Arsenal.GetCurrent() == EWeapon::Blaster)
 	{
 		// Blaster heat: fills with shots fired without stopping; full = it smokes and can't fire for a while.
 		const FBlasterHeat& Heat = C->GetBlasterHeat();
-		const FVector2D HPos(W - 510.f * UIScale, 150.f * UIScale), HSize(470.f * UIScale, 14.f * UIScale);
+		const FVector2D HPos(W - SafeRight - 510.f * UIScale, 150.f * UIScale), HSize(470.f * UIScale, 14.f * UIScale);
 		FCanvasTileItem HBack(HPos, HSize, FLinearColor(0.f, 0.f, 0.f, 0.5f));
 		HBack.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(HBack);
@@ -620,12 +669,12 @@ void AFPSHUD::DrawGame()
 	}
 	if (Held == EWeapon::Headhunter)
 	{
-		Text(FString::Printf(TEXT("damage %.0f  (+%d)"), Arsenal.Damage(), Arsenal.HeadhunterBonus), FVector2D(W - 270.f * UIScale, 92.f * UIScale), 0.6f, White);
+		Text(FString::Printf(TEXT("damage %.0f  (+%d)"), Arsenal.Damage(), Arsenal.HeadhunterBonus), FVector2D(W - SafeRight - 270.f * UIScale, 92.f * UIScale), 0.6f, White);
 	}
 	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
 	{
 		const bool bCur = Arsenal.GetSlot() == i;
-		const FVector2D P(W - (510.f - i * 120.f) * UIScale, 110.f * UIScale);
+		const FVector2D P(W - SafeRight - (510.f - i * 120.f) * UIScale, 110.f * UIScale);
 		FCanvasTileItem Slot(P, FVector2D(110.f, 34.f) * UIScale, bCur ? FLinearColor(0.85f, 0.55f, 0.1f, 0.75f) : FLinearColor(0.f, 0.f, 0.f, 0.4f));
 		Slot.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(Slot);
@@ -642,8 +691,8 @@ void AFPSHUD::DrawGame()
 		// Money & score (top right, under the weapon slots): hidden in multiplayer (no shop).
 		if (!GM->IsMulti())
 		{
-			Text(FString::Printf(TEXT("%d \u20AC"), GM->GetEuros()), FVector2D(W - 270.f * UIScale, 180.f * UIScale), 1.4f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
-			Text(FString::Printf(TEXT("Score: %d    Defeated: %d"), GM->GetScore(), GM->GetKills()), FVector2D(W - 270.f * UIScale, 232.f * UIScale), 0.75f, White);
+			Text(FString::Printf(TEXT("%d \u20AC"), GM->GetEuros()), FVector2D(W - SafeRight - 270.f * UIScale, 180.f * UIScale), 1.4f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
+			Text(FString::Printf(TEXT("Score: %d    Defeated: %d"), GM->GetScore(), GM->GetKills()), FVector2D(W - SafeRight - 270.f * UIScale, 232.f * UIScale), 0.75f, White);
 		}
 	}
 	// Code effects running (under the energy bar).
@@ -652,12 +701,12 @@ void AFPSHUD::DrawGame()
 		const FLinearColor CodeCol(1.f, 0.85f, 0.2f, 0.95f);
 		if (C->IsInvincible())
 		{
-			Text(FString::Printf(TEXT("INVINCIBLE %s"), *FDayClock::Format(C->GetInvincibleLeft())), FVector2D(150.f * UIScale, Y), 0.85f, CodeCol, false);
+			Text(FString::Printf(TEXT("INVINCIBLE %s"), *FDayClock::Format(C->GetInvincibleLeft())), FVector2D(SafeLeft + 150.f * UIScale, Y), 0.85f, CodeCol, false);
 			Y += 40.f * UIScale;
 		}
 		if (C->GetHealthBonusLeft() > 0.f)
 		{
-			Text(FString::Printf(TEXT("+%.0f HEALTH %s"), C->GetMaxHealth() - C->GetBaseMaxHealth(), *FDayClock::Format(C->GetHealthBonusLeft())), FVector2D(150.f * UIScale, Y), 0.85f, CodeCol, false);
+			Text(FString::Printf(TEXT("+%.0f HEALTH %s"), C->GetMaxHealth() - C->GetBaseMaxHealth(), *FDayClock::Format(C->GetHealthBonusLeft())), FVector2D(SafeLeft + 150.f * UIScale, Y), 0.85f, CodeCol, false);
 		}
 	}
 	if (const AWeaponPickup* Pickup = C->GetPickupInReach())
@@ -719,7 +768,7 @@ void AFPSHUD::DrawTouchControls()
 		return;
 	}
 	FTouchControls& T = PC->GetTouch();
-	T.SetViewport(FVector2D(Canvas->ClipX, Canvas->ClipY));
+	T.SetViewport(FVector2D(Canvas->ClipX, Canvas->ClipY), SafeLeft, SafeRight);
 
 	// Move stick (floating: drawn at rest position until the thumb lands).
 	const FVector2D Base = T.GetStickBase();
@@ -2279,11 +2328,11 @@ void AFPSHUD::DrawSettings()
 		Slider(Track, Value, bEnabled);
 		Text(ValueText, FVector2D(TrackX1 + 110.f * UIScale, Y), 1.45f, bEnabled ? White : FLinearColor(0.7f, 0.7f, 0.7f, 1.f));
 	};
-	Row(H * 0.12f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
-	Row(H * 0.195f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
+	Row(H * 0.108f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
+	Row(H * 0.183f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
 	{
 		// Custom music: ADD MUSIC button + active filename + X button to remove it.
-		const float Y = H * 0.27f;
+		const float Y = H * 0.26f;
 		const float BtnH = 82.f * UIScale;
 		const bool bPicking = CustomMusicPicker::IsPicking();
 		Text(TEXT("CUSTOM"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
@@ -2324,10 +2373,10 @@ void AFPSHUD::DrawSettings()
 				FVector2D(InfoX, Y - 18.f * UIScale), 1.15f, FLinearColor(0.82f, 0.82f, 0.82f, 1.f), false);
 		}
 	}
-	Row(H * 0.345f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
+	Row(H * 0.335f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
 	{
 		// Difficulty: min------|------max with 0.0 (-2.0 to +2.0) underneath.
-		const float Y = H * 0.425f;
+		const float Y = H * 0.41f;
 		Text(TEXT("DIFFICULTY"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
 		OffsetSlider(ESlider::Difficulty, TrackX0 + 48.f * UIScale, TrackX1 - 48.f * UIScale, Y, S.Difficulty, S.DifficultyToSlider(), S.DifficultyLabel());
 		const FLinearColor DiffColor = S.Difficulty > 0.05f ? FLinearColor(1.f, 0.45f, 0.35f, 1.f)
@@ -2339,7 +2388,7 @@ void AFPSHUD::DrawSettings()
 	}
 	{
 		// Auto fire: no slider, the toggle and what it means.
-		const float Y = H * 0.515f;
+		const float Y = H * 0.497f;
 		Text(TEXT("AUTO FIRE"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
 		const FVector2D P(W * 0.5f - 360.f * UIScale, Y - ToggleSize.Y * 0.5f);
 		AddButton(FBox2D(P, P + ToggleSize), S.bAutoFire ? TEXT("ON") : TEXT("OFF"), EMenuButton::AutoFireToggle, 0, S.bAutoFire);
@@ -2348,7 +2397,7 @@ void AFPSHUD::DrawSettings()
 	}
 	{
 		// Grass quality: HIGH (full) / MEDIUM / LOW / OFF (no grass) — applies live.
-		const float Y = H * 0.595f;
+		const float Y = H * 0.574f;
 		Text(TEXT("GRASS"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
 		const EGrassQuality Order[] = { EGrassQuality::High, EGrassQuality::Medium, EGrassQuality::Low, EGrassQuality::Off };
 		const float Gap = 14.f * UIScale;
@@ -2383,16 +2432,29 @@ void AFPSHUD::DrawSettings()
 				AddButton(FBox2D(P, P + FVector2D(BtnW, BtnH)), FGameSettings::GraphicsLabel(Q), Which, int32(Q), Current == Q, true, 1.35f);
 			}
 		};
-		QualityRow(H * 0.675f, TEXT("ENEMIES"), EMenuButton::EnemyQuality, S.Enemies);
-		QualityRow(H * 0.755f, TEXT("TREES"), EMenuButton::TreeQuality, S.Trees);
+		QualityRow(H * 0.651f, TEXT("ENEMIES"), EMenuButton::EnemyQuality, S.Enemies);
+		QualityRow(H * 0.728f, TEXT("TREES"), EMenuButton::TreeQuality, S.Trees);
+	}
+	{
+		// Resolution of the whole picture (lines), FULL = every pixel the screen has. Applies live.
+		const float Y = H * 0.805f;
+		Text(TEXT("RESOLUTION"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
+		const float Gap = 14.f * UIScale;
+		const float StartX = W * 0.5f - 360.f * UIScale;
+		const float BtnW = ((TrackX1 + 190.f * UIScale) - StartX - 3.f * Gap) * 0.25f;
+		for (int32 i = 0; i < int32(EResolution::Count); ++i)
+		{
+			const FVector2D P(StartX + i * (BtnW + Gap), Y - 41.f * UIScale);
+			AddButton(FBox2D(P, P + FVector2D(BtnW, 82.f * UIScale)), FGameSettings::ResolutionLabel(EResolution(i)), EMenuButton::Resolution, i, int32(S.Resolution) == i, true, 1.35f);
+		}
 	}
 
 	const FVector2D Size(620.f * UIScale, 84.f * UIScale);
-	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.825f);
+	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.862f);
 	const FBox2D BackRect(Pos, Pos + Size);
 	AddButton(BackRect, TEXT("BACK"), EMenuButton::Back, 0, true);
 	NewGameRect = BackRect;
-	DrawNotice(H * 0.945f);
+	DrawNotice(H * 0.968f);
 }
 
 bool AFPSHUD::DragSlider(const FVector2D& ScreenPos)
@@ -3141,6 +3203,6 @@ void AFPSHUD::DrawMultiInfo(const ALakeGameMode* GM, const AFPSCharacter* C)
 			DrawAllyBar(Other->GetActorLocation() + FVector(0, 0, 115.f), Other->GetHealth(), Other->GetMaxHealth(), TEXT("PARTNER"), Orange);
 		}
 		Text(Other->IsDead() ? FString(TEXT("PARTNER DOWN: back next wave")) : FString::Printf(TEXT("PARTNER %d"), FMath::CeilToInt(Other->GetHealth())),
-			FVector2D(150.f * UIScale, 240.f * UIScale), 0.85f, Other->IsDead() ? FLinearColor(1.f, 0.3f, 0.2f, 1.f) : Orange, false);
+			FVector2D(SafeLeft + 150.f * UIScale, 240.f * UIScale), 0.85f, Other->IsDead() ? FLinearColor(1.f, 0.3f, 0.2f, 1.f) : Orange, false);
 	}
 }

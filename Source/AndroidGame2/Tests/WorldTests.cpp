@@ -414,7 +414,7 @@ bool FMobilePerfSettingsTest::RunTest(const FString& Parameters)
 	// 2. ApplyLowEndRenderingSettings sets the mobile GPU-saving CVars (keeping real shadows at quality 1).
 	{
 		const TCHAR* Names[] = {
-			TEXT("r.MobileContentScaleFactor"), TEXT("r.Mobile.AntiAliasing"), TEXT("r.BloomQuality"),
+			TEXT("r.Mobile.AntiAliasing"), TEXT("r.BloomQuality"),
 			TEXT("r.AmbientOcclusionLevels"), TEXT("r.DepthOfFieldQuality"), TEXT("r.LensFlareQuality"),
 			TEXT("r.LightShaftQuality"), TEXT("r.RefractionQuality"), TEXT("r.Tonemapper.Quality"),
 			TEXT("r.MaxAnisotropy"), TEXT("r.ShadowQuality"), TEXT("r.Shadow.CSM.MaxMobileCascades"),
@@ -428,9 +428,7 @@ bool FMobilePerfSettingsTest::RunTest(const FString& Parameters)
 			Prev.Add(V ? V->GetString() : FString());
 		}
 		ALakeWorld::ApplyLowEndRenderingSettings();
-		auto GetF = [](const TCHAR* N) { IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(N); return V ? V->GetFloat() : -1.f; };
 		auto GetI = [](const TCHAR* N) { IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(N); return V ? V->GetInt() : -1; };
-		TestNearlyEqual(TEXT("70% mobile scale factor"), GetF(TEXT("r.MobileContentScaleFactor")), 0.7f, 0.01f);
 		TestEqual(TEXT("Mobile AA off"), GetI(TEXT("r.Mobile.AntiAliasing")), 0);
 		TestEqual(TEXT("Bloom off"), GetI(TEXT("r.BloomQuality")), 0);
 		TestEqual(TEXT("SSAO off"), GetI(TEXT("r.AmbientOcclusionLevels")), 0);
