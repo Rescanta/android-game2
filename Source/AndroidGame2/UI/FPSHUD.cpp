@@ -391,6 +391,13 @@ void AFPSHUD::DrawGame()
 		Flash.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(Flash);
 	}
+	// A landmine under the feet: the whole view is fire for a moment.
+	if (const float Blast = C->GetBlastFlash(); Blast > 0.f)
+	{
+		FCanvasTileItem Fire(FVector2D::ZeroVector, FVector2D(W, H), FLinearColor(1.f, 0.35f + 0.5f * Blast, 0.05f + 0.5f * Blast * Blast, 0.9f * Blast));
+		Fire.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Fire);
+	}
 	const ALakeGameState* GS = ALakeGameState::Get(GetWorld());
 	const bool bMultiGame = GM ? GM->IsMulti() : (GS && GS->bMulti);
 	if (C->IsDead())

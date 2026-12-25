@@ -176,6 +176,8 @@ public:
 	const FBlasterHeat& GetBlasterHeat() const { return BlasterHeat; }
 	/** 0..1, fades after being hit (HUD red flash). */
 	float GetHurtFlash() const { return HurtFlash; }
+	/** 1 as a landmine goes off under the player, fading to 0 (LandmineRules::FlashSeconds). */
+	float GetBlastFlash() const { return BlastFlash; }
 	/** 0..1, fades after a shot hits an enemy (HUD hit marker). */
 	float GetHitMarker() const { return HitMarker; }
 	/** True while the crosshair is on a friendly (non-enemy) creature: the HUD draws it green. */
@@ -418,6 +420,7 @@ private:
 	TArray<FVector> FireJitter; // per part, re-rolled every shot
 	TWeakObjectPtr<AShotEffects> ShotFxActor;
 	float HurtFlash = 0.f;
+	float BlastFlash = 0.f;
 	FViewShake ViewShake;
 	float HitMarker = 0.f;
 	float InvincibleLeft = 0.f;

@@ -961,6 +961,24 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("82_old_tree_up"), Look(W(Yard.ToWorld(At.X - 1.5f, At.Y - 3.f), 1.7f), W(Tree, 6.f)) });
 	}
 	{
+		// The landmines going off under the player: on the pier, on the house's roof (Special 40; the last one kills).
+		const float A = T.YardAngle + FLakeTerrain::PierAngleOffset;
+		const FVector2D S = T.ShorePoint(A), In = T.InlandNormal(S.X, S.Y);
+		const FTransform Pier = Look(W(S - In * 3.f, 0.f) * FVector(1, 1, 0) + FVector(0, 0, O.Z + (FLakeTerrain::PierDeckZMetres + 1.1f) * 100.f), W(S - In * 20.f, 1.f));
+		const FVector2D RoofAt = Yard.ToWorld(H.X, H.Y + 4.f);
+		const FTransform Roof = Look(O + FVector(RoofAt.X, RoofAt.Y, T.HouseBaseZ() + 11.f) * 100.f, W(Yard.ToWorld(H.X, H.Y - 30.f), 0.f));
+		const struct { const TCHAR* Name; bool bRoof; float Delay; } Mines[] = { { TEXT("85a_mine_pier"), false, 0.12f }, { TEXT("85b_mine_pier"), false, 0.35f },
+			{ TEXT("85c_mine_pier"), false, 0.7f }, { TEXT("85d_mine_pier"), false, 1.4f }, { TEXT("85e_mine_roof"), true, 0.7f }, { TEXT("85f_mine_death"), false, 0.6f } };
+		for (const auto& Mine : Mines)
+		{
+			FShot F{ Mine.Name, Mine.bRoof ? Roof : Pier };
+			F.HudMode = 2;
+			F.Special = 40;
+			F.Delay = Mine.Delay;
+			Shots.Add(F);
+		}
+	}
+	{
 		// The footpath's ground (T_Path), along the path and down at the feet, and the one from the house door.
 		const auto OnPath = [&](float Theta) { const FVector2D P = T.ShorePoint(Theta); return FVector2D(P + T.InlandNormal(P.X, P.Y) * T.PathOffset(Theta)); };
 		Shots.Add({ TEXT("83_path"), Look(W(OnPath(0.6f), 1.7f), W(OnPath(0.75f), 0.4f)) });
@@ -1136,6 +1154,29 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		{
 			const_cast<AEnemyCreature*>(Boss)->TakeDamage(1.e6f, FDamageEvent(), nullptr, this);
 		}
+		return;
+	}
+	if (Shot.HudMode == 2 && Shot.Special == 40)
+	{
+		ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+		if (GM && GM->GetMatchState() == ELakeMatchState::Menu)
+		{
+			GM->StartNewGame(false);
+		}
+		AFPSCharacter* Player = Cast<AFPSCharacter>(PC->GetPawn());
+		if (!GM || !Player)
+		{
+			return;
+		}
+		GM->ContinueFromBriefing();
+		if (AFPSHUD* HUD = PC->GetHUD<AFPSHUD>())
+		{
+			HUD->SetScreen(EMenuScreen::None);
+		}
+		PC->SetViewTarget(Player);
+		Player->ResetToSpawn(Shot.View); // (the mine is armed again)
+		PC->SetControlRotation(Shot.View.Rotator());
+		Player->SetInvincible(Shot.Name.EndsWith(TEXT("_death")) ? 0.f : 100.f);
 		return;
 	}
 	if (Shot.HudMode == 2 && Shot.Special >= 32)
