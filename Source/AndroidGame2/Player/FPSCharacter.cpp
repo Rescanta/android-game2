@@ -683,6 +683,7 @@ void AFPSCharacter::ResetToSpawn(const FTransform& Spawn)
 	bKilledByOwnBlast = false;
 	CrocWatch = CrocodileRules::FWatch();
 	LandmineWatch = LandmineRules::FWatch();
+	BlastFlash = 0.f;
 	Move->StopMovementImmediately();
 	Move->SetMovementMode(MOVE_Walking);
 	TeleportTo(Spawn.GetLocation(), Spawn.Rotator(), false, true);
@@ -1015,6 +1016,7 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	ShowWeapon();
 
 	HurtFlash = FMath::Max(0.f, HurtFlash - DeltaSeconds * 1.5f);
+	BlastFlash = FMath::Max(0.f, BlastFlash - DeltaSeconds / LandmineRules::FlashSeconds);
 	HitMarker = FMath::Max(0.f, HitMarker - DeltaSeconds * 4.f);
 	UpdateMuzzleFire(DeltaSeconds);
 	if (!bNetworked || IsLocallyControlled())
@@ -2190,9 +2192,10 @@ void AFPSCharacter::KilledByLandmine(const FVector& BlastCenter)
 {
 	if (AShotEffects* Fx = Effects())
 	{
-		Fx->SpawnExplosion(BlastCenter, LandmineRules::BlastRadiusCm);
-		Fx->SpawnShrapnel(BlastCenter, LandmineRules::BlastRadiusCm);
+		Fx->SpawnLandmineBlast(BlastCenter, LandmineRules::BlastRadiusCm);
 	}
+	BlastFlash = 1.f;
+	ViewShake.Add(LandmineRules::Shake);
 	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
 	{
 		Audio->PlayExplosion(BlastCenter, LandmineRules::BlastRadiusCm);

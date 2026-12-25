@@ -13,6 +13,7 @@
 #include "Audio/GameAudio.h"
 #include "Player/WallBlock.h"
 #include "World/LakeWorld.h"
+#include "World/LandmineRules.h"
 
 namespace
 {
@@ -21,9 +22,10 @@ namespace
 	constexpr int32 NumSpheres = 110;
 	constexpr int32 NumCubes = 60;
 	constexpr int32 NumDashes = 420; // bullets + blast shrapnel
-	constexpr int32 NumFireballs = 6;
+	constexpr int32 NumFireballs = 6 + LandmineRules::TotalBalls();
 	/** How long the dashed bullet line stays after the bullet has landed (seconds). */
 	constexpr float TrailLinger = 0.7f;
+	FLinearColor FireColor() { return FLinearColor(2.2f, 0.55f, 0.06f); } // orange, not blinding white
 }
 
 // ------------------------------------------------------------------ rules
@@ -199,10 +201,10 @@ void AShotEffects::EnsurePools()
 		DashComps.Add(MakePart(Cube, DashMat));
 	}
 	Dashes.SetNum(NumDashes);
-	UMaterialInterface* FireMat = Make(FLinearColor(2.2f, 0.55f, 0.06f)); // orange, not blinding white
 	for (int32 i = 0; i < NumFireballs; ++i)
 	{
-		FireballComps.Add(MakePart(Sphere, FireMat));
+		FireballMats.Add(Make(FireColor()));
+		FireballComps.Add(MakePart(Sphere, FireballMats.Last()));
 	}
 	Fireballs.SetNum(NumFireballs);
 	// Splash bits: each has its own colour (dirt, blood, the wall's colour...).
@@ -536,19 +538,62 @@ void AShotEffects::SpawnPuff(const FVector& Pos, const FLinearColor& Color, floa
 	Emit(Pos, FMath::VRand() * 30.f + FVector(0, 0, 40.f), Color, Size, Life, -30.f, false, 1.f, 1.8f, 2.f);
 }
 
+void AShotEffects::AddFireball(const FVector& Pos, float Radius, float Life, const FLinearColor& Color, float Delay, float Rise, bool bCools)
+{
+	if (Fireballs.Num() == 0)
+	{
+		return;
+	}
+	FFireball& F = Fireballs[NextFireball];
+	FireballComps[NextFireball]->SetVisibility(false);
+	FireballMats[NextFireball]->SetVectorParameterValue(TEXT("Color"), Color);
+	NextFireball = (NextFireball + 1) % Fireballs.Num();
+	F.Pos = Pos;
+	F.Age = -Delay;
+	F.Life = Life;
+	F.Radius = Radius;
+	F.Rise = Rise;
+	F.bCools = bCools;
+	F.bActive = true;
+}
+
+void AShotEffects::SpawnLandmineBlast(const FVector& Center, float Radius)
+{
+	// (Not SpawnExplosion: its smoke hangs right in front of the eyes and hides the fire.)
+	SpawnShrapnel(Center, Radius);
+	auto Rand = [](float A, float B) { return FMath::FRandRange(A, B); };
+	for (const LandmineRules::FFireRing& Ring : LandmineRules::FireRings)
+	{
+		const float Turn = Rand(0.f, UE_TWO_PI);
+		for (int32 i = 0; i < Ring.Count; ++i)
+		{
+			const float A = Turn + UE_TWO_PI * i / Ring.Count;
+			const FVector Out(FMath::Cos(A), FMath::Sin(A), 0.f);
+			const FVector At = Center + Out * Ring.DistanceCm;
+			// A clump of balls of fire, each cooling at its own pace, so it boils instead of being one smooth ball.
+			for (int32 k = 0; k < LandmineRules::BallsPerFire; ++k)
+			{
+				const FVector Off = FMath::VRand() * Ring.RadiusCm * 0.7f;
+				const float R = Ring.RadiusCm * Rand(0.3f, 0.6f);
+				AddFireball(At + FVector(Off.X, Off.Y, Off.Z * 0.8f + Ring.RadiusCm * 0.35f), R, Rand(0.9f, 2.4f), FireColor(), Ring.DelaySeconds + Rand(0.f, 0.14f), Rand(30.f, 190.f), true);
+			}
+			// Sparks.
+			for (int32 k = 0; k < 2; ++k)
+			{
+				Emit(Center + Out * 120.f, Out.RotateAngleAxis(Rand(-25.f, 25.f), FVector::UpVector) * Rand(700.f, 1500.f) + FVector(0, 0, Rand(200.f, 900.f)), FLinearColor(14.f, 5.f, 0.8f),
+					Rand(5.f, 9.f), Rand(0.6f, 1.3f), 980.f, false, 4.f);
+			}
+			// Broken planks and stones flying outwards.
+			Emit(Center + Out * 150.f, Out * Rand(350.f, 900.f) + FVector(0, 0, Rand(600.f, 1200.f)), FLinearColor(0.12f, 0.07f, 0.035f) * Rand(0.6f, 1.3f),
+				Rand(12.f, 26.f), Rand(1.4f, 2.2f), 980.f, true, 3.f);
+		}
+	}
+}
+
 void AShotEffects::SpawnExplosion(const FVector& Center, float Radius)
 {
 	EnsurePools();
-	if (Fireballs.Num() > 0)
-	{
-		FFireball& F = Fireballs[NextFireball];
-		NextFireball = (NextFireball + 1) % Fireballs.Num();
-		F.Pos = Center;
-		F.Age = 0.f;
-		F.Life = 0.5f;
-		F.Radius = Radius * 0.55f;
-		F.bActive = true;
-	}
+	AddFireball(Center, Radius * 0.55f, 0.5f, FireColor());
 	auto Rand = [](float A, float B) { return FMath::FRandRange(A, B); };
 	const float S = FMath::Clamp(Radius / 400.f, 0.6f, 2.5f);
 	for (int32 i = 0; i < 16; ++i)
@@ -606,6 +651,10 @@ void AShotEffects::TickFireballs(float DeltaSeconds)
 			continue;
 		}
 		F.Age += DeltaSeconds;
+		if (F.Age < 0.f)
+		{
+			continue; // bursts a moment later
+		}
 		if (F.Age >= F.Life)
 		{
 			F.bActive = false;
@@ -614,8 +663,13 @@ void AShotEffects::TickFireballs(float DeltaSeconds)
 		}
 		// Bursts out to full size fast, then collapses.
 		const float T = F.Age / F.Life;
-		const float Size = F.Radius * 2.f * FMath::Sin(UE_PI * FMath::Pow(T, 0.45f)) + 30.f;
-		C->SetWorldLocationAndRotation(F.Pos + FVector(0, 0, Size * 0.25f), FRotator(0.f, F.Age * 200.f, 0.f));
+		float Size = F.Radius * 2.f * FMath::Sin(UE_PI * FMath::Pow(T, 0.45f)) + 30.f;
+		if (F.bCools)
+		{
+			Size = F.Radius * 2.f * LandmineRules::FireSize(T);
+			FireballMats[i]->SetVectorParameterValue(TEXT("Color"), LandmineRules::FireColor(T));
+		}
+		C->SetWorldLocationAndRotation(F.Pos + FVector(0, 0, Size * 0.25f + F.Rise * F.Age), FRotator(0.f, F.Age * 200.f, 0.f));
 		C->SetWorldScale3D(FVector(Size / 100.f));
 		if (!C->IsVisible())
 		{

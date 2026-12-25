@@ -101,6 +101,8 @@ public:
 	void SpawnImpact(const FImpactInfo& Impact);
 	/** A ball of fire the size of the blast, dirt and smoke flying, sparks. */
 	void SpawnExplosion(const FVector& Center, float Radius);
+	/** The landmine under the player's own feet: SpawnExplosion plus fire, smoke and debris all round them (LandmineRules::FireRings). */
+	void SpawnLandmineBlast(const FVector& Center, float Radius);
 	/** Burning shrapnel flung out in arcs to about the blast's edge, each leaving a "- - - -" line, then raining down. */
 	void SpawnShrapnel(const FVector& Center, float Radius);
 	/** One soft puff (smoke behind a rocket, sparks off a fuse). */
@@ -133,7 +135,9 @@ private:
 	struct FFireball
 	{
 		FVector Pos;
-		float Age = 0.f, Life = 0.f, Radius = 0.f;
+		float Age = 0.f, Life = 0.f, Radius = 0.f; // Age < 0: not burst yet
+		float Rise = 0.f; // cm/s upwards
+		bool bCools = false; // turns from fire to black smoke (LandmineRules::FireColor)
 		bool bActive = false;
 	};
 	struct FBit
@@ -164,6 +168,8 @@ private:
 	TArray<TObjectPtr<UStaticMeshComponent>> BeamComps;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> FireballComps;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> FireballMats;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> SphereComps;
 	UPROPERTY(Transient)
@@ -198,6 +204,7 @@ private:
 	void AddTrail(const FVector& From, const FVector& To, float FlightTime, float Delay = 0.f);
 	void TickDashes(const FVector& Cam);
 	void TickFireballs(float DeltaSeconds);
+	void AddFireball(const FVector& Pos, float Radius, float Life, const FLinearColor& Color, float Delay = 0.f, float Rise = 0.f, bool bCools = false);
 	/** One bit per pooled component (same index). */
 	TArray<FBit> SphereBits, CubeBits;
 	int32 NextSphere = 0, NextCube = 0;

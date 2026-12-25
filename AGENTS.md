@@ -49,6 +49,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   deep in the lake (`CrocodileRules::AttackDepthCm`, `FWatch`): no warning, never seen before, the player is frozen
   as it bursts out of the water in front of the camera and its jaws shut 0.35 s later = dead ("Eaten by a crocodile"
   on the death screen; invincibility survives it). The jellyfish it replaced are gone.
+  LANDMINES (`World/LandmineRules.h`): on the pier and on the house roof, dead at once. The eyes are INSIDE that blast (a sphere isn't drawn from inside), so
+  `AShotEffects::SpawnLandmineBlast` bursts clumps of fire in rings round the player (yellow -> red -> black smoke) + fire flash (`GetBlastFlash`) + view shake. Shots `85*`.
   LAKE: real water + lake bed only in a 5 m band from the shore (`FLakeTerrain::ShoreBandMetres`), 3 m deep by then
   (`LakeFloorDepth`, steep, so the crocodile comes soon); further out one flat water sheet with nothing under it but an
   invisible floor ("LakeFloor" box, giants wade on it); shots still splash on it (`ShotFx::WaterCrossing`).

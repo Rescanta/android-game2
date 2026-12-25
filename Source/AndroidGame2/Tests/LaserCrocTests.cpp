@@ -90,6 +90,16 @@ bool FLandmineTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("ruins mode: safe"), FLakeTerrain::MakeRuins().IsOnHouseRoof(HousePos(0.f, 4.f, 8.f)));
 	}
 
+	// The blast is seen from inside: every ring's fire keeps clear of the player's eyes, and all of it can burn at once.
+	for (const FFireRing& Ring : FireRings)
+	{
+		TestTrue(TEXT("fire ring clear of the player"), Ring.DistanceCm - Ring.RadiusCm * 1.3f > 100.f);
+		TestTrue(TEXT("fire ring closes round the player"), Ring.Count * Ring.RadiusCm * 2.f > Ring.DistanceCm * 2.f);
+	}
+
+	TestTrue(TEXT("fire: big at once, gone at the end"), FireSize(0.15f) > 0.9f && FireSize(0.5f) > 0.9f && FireSize(1.f) == 0.f);
+	TestTrue(TEXT("fire: bright first, black smoke last"), FireColor(0.f).R > 3.f && FireColor(0.3f).R > 1.f && FireColor(0.9f).R < 0.05f);
+
 	// Watch: detonates immediately on entry, doesn't spam, re-arms after cooldown (for invincible players).
 	FWatch Watch;
 	TestFalse(TEXT("safe ground: nothing"), Watch.Tick(1.f / 60.f, false));
