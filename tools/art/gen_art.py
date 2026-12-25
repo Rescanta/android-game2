@@ -558,7 +558,6 @@ def _ashlar(rng, rows, cols, mortar, col_a, col_b, mortar_col, bevel=6.0, grain=
 
 CASTLE_PHOTO_N = 1024
 CASTLE_PHOTOS = [
-	("T_CastleTower", os.path.join(ROOT, "SourceArt", "Reference", "castle_wall.jpg")),
 	("T_CastleCobble", os.path.join(ROOT, "SourceArt", "Reference", "castle_steps.jpg")),
 	("T_CastleSteps", os.path.join(ROOT, "SourceArt", "Reference", "castle_floor.jpg")),
 ]
