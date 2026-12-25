@@ -65,6 +65,11 @@ def import_textures():
 		if name.startswith("T_Face"):
 			# Keep the creature's eyes and teeth crisp at a distance (smaller mips are sharpened, not just blurred).
 			tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN6)
+		if name in ("T_CastleStone", "T_CastleCobble", "T_CastleSteps"):
+			# Keep the Castle photo textures at full 1024px resolution on mobile (sg.TextureQuality=0 otherwise drops
+			# streamed textures by 2.5 mips down to 128-256px) and sharpen mips so stones stay crisp at distance.
+			tex.set_editor_property("never_stream", True)
+			tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN4)
 		textures[name] = tex
 	log("textures: %d" % len(textures))
 	return textures
@@ -855,14 +860,19 @@ def material_castle_floor(textures):
 	m = new_asset("M_CastleFloor", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
 	m.set_editor_property("used_with_instanced_static_meshes", True)
 	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1500, 0)
-	xy = expr(m, unreal.MaterialExpressionComponentMask, -1300, 0, r=True, g=True, b=False, a=False)
+	nrm = expr(m, unreal.MaterialExpressionVertexNormalWS, -1500, 150)
+	tile = scalar(m, "TileSize", 260.0, -1500, 300)
+	uv = custom(m, "float3 n = abs(N);\n"
+		"float2 uv = (n.z >= n.x && n.z >= n.y) ? P.xy : ((n.x >= n.y) ? P.yz : P.xz);\n"
+		"uv.y = -uv.y;\nreturn uv / S;",
+		["P", "N", "S"], unreal.CustomMaterialOutputType.CMOT_FLOAT2, -1150, 80)
+	connect(wp, "", uv, "P")
+	connect(nrm, "", uv, "N")
+	connect(tile, "", uv, "S")
+	xy = expr(m, unreal.MaterialExpressionComponentMask, -1300, 360, r=True, g=True, b=False, a=False)
 	connect(wp, "", xy, "")
-	uv = expr(m, unreal.MaterialExpressionDivide, -1100, 0)
-	tile = scalar(m, "TileSize", 260.0, -1300, 140)
-	connect(xy, "", uv, "A")
-	connect(tile, "", uv, "B")
-	uv_macro = expr(m, unreal.MaterialExpressionDivide, -1100, 300)
-	mc = expr(m, unreal.MaterialExpressionConstant, -1300, 380, r=2400.0)
+	uv_macro = expr(m, unreal.MaterialExpressionDivide, -1100, 360)
+	mc = expr(m, unreal.MaterialExpressionConstant, -1300, 440, r=2400.0)
 	connect(xy, "", uv_macro, "A")
 	connect(mc, "", uv_macro, "B")
 	tex = tex_param(m, "Tex", textures["T_CastleCobble"], -850, 0)

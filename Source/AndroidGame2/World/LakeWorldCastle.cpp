@@ -229,7 +229,7 @@ void ALakeWorld::BuildCastle()
 	BuildCastleStairs();
 	BuildCastleOutsideScenery();
 	BuildGrassRing();
-	BuildCastleBoundary();
+	// No invisible parapet safety barrier: players can walk/jump off the castle and die on the fall.
 }
 
 // ------------------------------------------------------------------ outside crag, valley & mountain lake
@@ -720,9 +720,9 @@ void ALakeWorld::BuildCastleCurtainWalls()
 		// Carved pale-ivory string-course & overhanging machicolation cornice beneath the parapet.
 		BoxM(MatCastleStoneTrim, -26.5f, 29.0f, YMin(OutY - Sign * 0.1f, OutY + Sign * 0.45f), YMax(OutY - Sign * 0.1f, OutY + Sign * 0.45f), RZ - 0.45f, RZ);
 
-		// Spacious walkable rampart deck spanning from the outer wall across the top of the cloister arcade!
+		// Spacious walkable rampart deck spanning from the outer wall across the top of the cloister arcade all the way to the NW/NE towers!
 		const float DeckInY = CloisterY - Sign * 0.55f;
-		BoxM(MatCastleCobble, -26.5f, 29.5f, YMin(DeckInY, OutY + Sign * 0.35f), YMax(DeckInY, OutY + Sign * 0.35f), RZ - 0.36f, RZ);
+		BoxM(MatCastleCobble, -26.5f, CastleLayout::WallNorthX, YMin(DeckInY, OutY + Sign * 0.35f), YMax(DeckInY, OutY + Sign * 0.35f), RZ - 0.36f, RZ);
 		// Warm dark-oak coffered ceiling under the cloister walkway.
 		BoxM(MatCastleWood, -25.5f, 25.5f, YMin(CloisterY, InWallY), YMax(CloisterY, InWallY), RZ - 0.52f, RZ - 0.36f);
 
@@ -848,8 +848,8 @@ void ALakeWorld::BuildCastleTowers()
 		// Main tower shaft rising past the lower storeys to the rampart deck (RZ = 5.9 m).
 		Generated.Add(AddPrism(this, Root, C, R * CM, (CastleLayout::LowZ + 1.9f) * CM, (RZ - 0.15f) * CM, 12, MatCastleTower, true, Rot12));
 		Generated.Add(AddPrism(this, Root, C, (R + 0.3f) * CM, (GZ - 0.4f) * CM, (GZ + 0.1f) * CM, 12, MatCastleStoneTrim, false, Rot12));
-		// Pale ivory string-course ring + widened rampart-level circular deck.
-		Generated.Add(AddPrism(this, Root, C, (R + 0.45f) * CM, (RZ - 0.35f) * CM, RZ * CM, 12, MatCastleStoneTrim, true, Rot12));
+		// Pale ivory string-course ring + widened rampart-level circular deck (2 cm below RZ so the rampart cobble meets it cleanly).
+		Generated.Add(AddPrism(this, Root, C, (R + 0.45f) * CM, (RZ - 0.35f) * CM, (RZ - 0.02f) * CM, 12, MatCastleStoneTrim, true, Rot12));
 
 		if (T.bLookout)
 		{
@@ -1739,9 +1739,11 @@ void ALakeWorld::BuildCastleBoundary()
 	};
 	// North Sky-Terrace outer edge (X = 33.4, spanning between the two North Bastion Watchtowers).
 	Rail(CastleLayout::WallNorthX + 0.1f, CastleLayout::WallNorthX + 1.0f, -26.f, 26.f, 1.f, 28.f);
-	// East and West outer rampart edges (Y = ±31.8).
-	Rail(CastleLayout::WardSouthX - 1.f, 34.f, CastleLayout::WallWestY - 2.2f, CastleLayout::WallWestY - 1.3f, 0.f, 28.f);
-	Rail(CastleLayout::WardSouthX - 1.f, 34.f, CastleLayout::WallEastY + 1.3f, CastleLayout::WallEastY + 2.2f, 0.f, 28.f);
+	// East and West outer rampart edges (Y = ±31.8), stopping cleanly where the NW/NE watchtower safety rings begin
+	// so the rail never slices across the walkable lookout decks.
+	const float NorthStopX = CastleLayout::WallNorthX - CastleLayout::TowerRadius;
+	Rail(CastleLayout::WardSouthX - 1.f, NorthStopX, CastleLayout::WallWestY - 2.2f, CastleLayout::WallWestY - 1.3f, 0.f, 28.f);
+	Rail(CastleLayout::WardSouthX - 1.f, NorthStopX, CastleLayout::WallEastY + 1.3f, CastleLayout::WallEastY + 2.2f, 0.f, 28.f);
 	// The ward's South edge.
 	Rail(CastleLayout::WardSouthX - 1.f, CastleLayout::WardSouthX - 0.2f, -32.f, 32.f, 0.f, 28.f);
 	// Outer ring around the NW & NE Sniper Watchtower upper decks so you can't fall off the lookouts either!
