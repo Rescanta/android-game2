@@ -28,8 +28,8 @@ namespace ShopRoomRules
 	constexpr float PlateY = 222.f;
 	constexpr float PlateHeight = 68.f;
 
-	/** The weapons turn like those lying on the ground (AWeaponPickup), seen from this far above. */
-	constexpr float Tilt = 25.f;
+	/** The weapons turn as fast as those on the ground (AWeaponPickup) but upright, seen from this far above. */
+	constexpr float Tilt = 8.f;
 
 	inline int32 Columns(int32 Count) { return FMath::Max(1, FMath::DivideAndRoundUp(Count, Rows)); }
 	/** Width of the whole grid on a screen this wide (units). */
@@ -57,16 +57,28 @@ namespace ShopRoomRules
 	{
 		return FMath::RadiansToDegrees(2.f * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(VerticalFov * 0.5f)) * ScreenWidth / ScreenUnits));
 	}
-	/** How long (cm) a weapon may be to turn inside its cell: as wide as the cell, and seen from above no taller than the space over the shelf. */
+	/** How long (cm) a weapon may be to turn inside its cell. */
 	inline float MaxWeaponLength(float ScreenWidth, int32 Count)
 	{
-		const float Tall = (ShelfY - 18.f) / (FMath::Sin(FMath::DegreesToRadians(Tilt)) + 0.12f);
-		return FMath::Min(CellWidth(ScreenWidth, Count) * 0.92f, Tall) * CmPerUnit(WeaponDepth);
+		return FMath::Min(CellWidth(ScreenWidth, Count) * 0.92f * CmPerUnit(WeaponDepth), 88.f);
 	}
+	/** How much of the picture's height (cm) an upright weapon takes while it turns, seen from Tilt above. */
+	inline float SeenHeight(float Length, float Height)
+	{
+		const float A = FMath::DegreesToRadians(Tilt);
+		return Height * FMath::Cos(A) + Length * FMath::Sin(A);
+	}
+	/** The room for it over the shelf (cm). */
+	inline float MaxSeenHeight() { return (ShelfY - 22.f) * CmPerUnit(WeaponDepth); }
 	/** Shown length of a weapon this long: long ones fill the cell, small ones stay smaller but are never tiny. */
 	inline float ShownLength(float Length, float Longest, float MaxLength)
 	{
 		return MaxLength * FMath::Lerp(0.6f, 1.f, FMath::Clamp(Length / FMath::Max(Longest, 1.f), 0.f, 1.f));
+	}
+	/** Scale of a weapon this long and tall (cm, as modelled): fits its cell both ways. */
+	inline float ShownScale(float Length, float Height, float Longest, float MaxLength)
+	{
+		return FMath::Min(ShownLength(Length, Longest, MaxLength) / FMath::Max(Length, 1.f), MaxSeenHeight() / FMath::Max(SeenHeight(Length, Height), 1.f));
 	}
 	/** The grey (linear, never glowing) a colour turns into on a weapon that is too expensive. */
 	inline FLinearColor Grey(const FLinearColor& C)

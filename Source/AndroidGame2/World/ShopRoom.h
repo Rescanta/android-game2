@@ -24,14 +24,15 @@ struct FShopDisplay
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Parts;
 	/** The parts' own materials (shown while the weapon can be paid for). */
 	UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> Colours;
-	/** Model size before fitting (cm). */
+	/** Model size before fitting (cm): across the circle it turns in, and upright. */
 	float Length = 0.f;
+	float Height = 0.f;
 	bool bGrey = false;
 };
 
 /**
  * The room the shop screen shows: high above the map (nothing of it in view), two long shelves with every weapon for sale
- * turning on its stand exactly like the weapons lying on the ground. Those that cost more than the player has are black,
+ * turning upright on its stand. Those that cost more than the player has are black,
  * white and grey. The names and prices are drawn over the shelves by the HUD (ShopRoomRules has the common layout).
  * Built the first time a shop opens; the camera goes there while it is open (AFPSCameraManager).
  */

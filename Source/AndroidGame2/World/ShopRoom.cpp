@@ -141,7 +141,8 @@ void AShopRoom::Build()
 		if (Bounds.IsValid)
 		{
 			Model->SetRelativeLocation(-Bounds.GetCenter());
-			D.Length = Bounds.GetSize().Size(); // (the diagonal: boxy things turn within it too)
+			D.Length = Bounds.GetSize().Size2D();
+			D.Height = Bounds.GetSize().Z;
 			LongestWeapon = FMath::Max(LongestWeapon, D.Length);
 		}
 	}
@@ -231,7 +232,7 @@ void AShopRoom::Layout(float ScreenWidth)
 		const FBox2D C = Cell(i, Count, ScreenWidth);
 		D.Pivot->SetRelativeLocation(At(FVector2D(C.GetCenter().X, C.Min.Y + WeaponY), ScreenWidth, WeaponDepth));
 		D.Pivot->SetRelativeRotation(FRotator(Tilt, 0.f, 0.f)); // its up axis leans towards the customer
-		D.Pivot->SetRelativeScale3D(FVector(ShownLength(D.Length, LongestWeapon, MaxLength) / FMath::Max(D.Length, 1.f)));
+		D.Pivot->SetRelativeScale3D(FVector(ShownScale(D.Length, D.Height, LongestWeapon, MaxLength)));
 		// The stand.
 		const float ShelfZ = At(FVector2D(0.f, C.Min.Y + ShelfY), ScreenWidth, FrontDepth).Z;
 		UStaticMeshComponent* Stand = WeaponModels::AddPart(this, Root, Cyl, Metal,
@@ -329,8 +330,8 @@ void AShopRoom::Tick(float DeltaSeconds)
 	Age += DeltaSeconds;
 	for (const FShopDisplay& D : Displays)
 	{
-		// The same as a weapon lying on the ground (AWeaponPickup::Tick): on its side, bobbing, turning slowly.
-		D.Spin->SetRelativeLocationAndRotation(FVector(0.f, 0.f, FMath::Sin(Age * 2.f)), FRotator(0.f, Age * 40.f, 90.f));
+		// Bobbing and turning like a weapon on the ground (AWeaponPickup::Tick), but upright (user's wish).
+		D.Spin->SetRelativeLocationAndRotation(FVector(0.f, 0.f, FMath::Sin(Age * 2.f)), FRotator(0.f, Age * 40.f, 0.f));
 	}
 }
 

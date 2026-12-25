@@ -37,6 +37,11 @@ bool FShopRoomRulesTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Turning weapons don't touch"), MaxWeaponLength(W, Count) < CellWidth(W, Count) * CmPerUnit(WeaponDepth));
 		TestTrue(TEXT("...nor reach through the front board or the wall"), WeaponDepth - MaxWeaponLength(W, Count) * 0.5f > FrontDepth - 5.f && WeaponDepth + MaxWeaponLength(W, Count) * 0.5f < WallDepth);
 	}
+	for (const FVector2D& Size : { FVector2D(90.f, 15.f), FVector2D(20.f, 18.f), FVector2D(12.f, 25.f) })
+	{
+		const float Scale = ShownScale(Size.X, Size.Y, 90.f, MaxWeaponLength(2400.f, Count));
+		TestTrue(TEXT("Upright weapons fit over the shelf"), SeenHeight(Size.X, Size.Y) * Scale <= MaxSeenHeight() + 0.01f && Size.X * Scale <= MaxWeaponLength(2400.f, Count) + 0.01f);
+	}
 	const FLinearColor G = Grey(FLinearColor(16.f, 1.2f, 0.5f, 1.f));
 	TestTrue(TEXT("Grey has no colour and doesn't glow"), G.R == G.G && G.G == G.B && G.R < 0.7f);
 	TestTrue(TEXT("Black stays darker than white"), Grey(FLinearColor::Black).R < Grey(FLinearColor::White).R * 0.2f);
