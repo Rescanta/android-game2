@@ -192,6 +192,8 @@ public:
 		TWeakObjectPtr<UMaterialInterface> Bark, Leaves;
 		bool bFelled = false;
 	};
+	/** Where the old tree with the bark from the user's photo (SM_OldTree) stands: yard frame, metres. */
+	static FVector2D OldTreeLocal() { return FVector2D(4.f, 17.f); }
 	const TArray<FFellableTree>& GetFellableTrees() const { return FellableTrees; }
 	/** The standing tree whose trunk (Comp) was hit at Where; INDEX_NONE if that is no tree. */
 	int32 FindTree(const UPrimitiveComponent* Comp, const FVector& Where) const;

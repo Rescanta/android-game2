@@ -41,6 +41,12 @@ namespace
 	};
 }
 
+namespace WorldTestsLocal
+{
+	bool IsTreeModel(const FString& Name) { return Name.StartsWith(TEXT("SM_QT_")) || Name == TEXT("SM_OldTree"); }
+}
+using WorldTestsLocal::IsTreeModel;
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLakeGroundCollisionTest, "AndroidGame2.Lake.GroundCollision",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
@@ -101,7 +107,7 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 		{
 			PictureInstances += ISM->GetInstanceCount();
 		}
-		if (ISM->GetStaticMesh() && ISM->GetStaticMesh()->GetName().StartsWith(TEXT("SM_QT_")))
+		if (ISM->GetStaticMesh() && IsTreeModel(ISM->GetStaticMesh()->GetName()))
 		{
 			NiceTrees += ISM->GetInstanceCount(); // downloaded (Quaternius) trees: one mesh each, with LODs
 		}
@@ -141,7 +147,7 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 			for (const UInstancedStaticMeshComponent* ISM : All)
 			{
 				const FString Name = ISM->GetStaticMesh() ? ISM->GetStaticMesh()->GetName() : FString();
-				N += (Name.StartsWith(TEXT("SM_QT_")) || Name.StartsWith(TEXT("SM_TreeCard_"))) ? ISM->GetInstanceCount() : 0;
+				N += (IsTreeModel(Name) || Name.StartsWith(TEXT("SM_TreeCard_"))) ? ISM->GetInstanceCount() : 0;
 			}
 			return N;
 		};
@@ -162,7 +168,7 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 			{
 				const FString Name = H->GetStaticMesh() ? H->GetStaticMesh()->GetName() : FString();
 				// Up to date, or rebuilding (async: the engine loop finishes it); never left with the stale tree.
-				if ((Name.StartsWith(TEXT("SM_QT_")) || Name.StartsWith(TEXT("SM_TreeCard_"))) && !H->IsTreeFullyBuilt() && !H->IsAsyncBuilding())
+				if ((IsTreeModel(Name) || Name.StartsWith(TEXT("SM_TreeCard_"))) && !H->IsTreeFullyBuilt() && !H->IsAsyncBuilding())
 				{
 					return false;
 				}
@@ -242,6 +248,7 @@ bool FGrassRingRulesTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Sniper not in hand: picture"), TR::Wants3D(FVector(0, 0, 0) + FVector(0, 8000, 0), Eye, false, FVector(0, 1, 0)));
 	TestEqual(TEXT("Pine 3 picture"), TR::PictureFor(TEXT("SM_QT_Pine_3")), 2);
 	TestEqual(TEXT("Twisted 5 picture"), TR::PictureFor(TEXT("SM_QT_TwistedTree_5")), 14);
+	TestEqual(TEXT("Old tree picture"), TR::PictureFor(TEXT("SM_OldTree")), 15);
 	TestEqual(TEXT("Unknown mesh: no picture"), TR::PictureFor(TEXT("SM_Rock0")), INDEX_NONE);
 	TestTrue(TEXT("Sniper patch skips the camera's patch"), R::AimSkipNearCameraM > R::FadeStartM && R::AimSkipNearCameraM < R::RadiusM);
 	TestTrue(TEXT("Sniper scope: grass where it points, far away"), R::ScopeReachM >= 200.f);
@@ -329,7 +336,7 @@ bool FLakeTreesBlockTest::RunTest(const FString& Parameters)
 	FString FirstMiss;
 	for (const UInstancedStaticMeshComponent* ISM : ISMs)
 	{
-		if (!ISM->GetStaticMesh() || !ISM->GetStaticMesh()->GetName().StartsWith(TEXT("SM_QT_")))
+		if (!ISM->GetStaticMesh() || !IsTreeModel(ISM->GetStaticMesh()->GetName()))
 		{
 			continue;
 		}
@@ -371,6 +378,12 @@ bool FLakeTreesBlockTest::RunTest(const FString& Parameters)
 			}
 		}
 	}
+	int32 OldTrees = 0;
+	for (const ALakeWorld::FFellableTree& Tree : Lake->GetFellableTrees())
+	{
+		OldTrees += Tree.Mesh.IsValid() && Tree.Mesh->GetName() == TEXT("SM_OldTree");
+	}
+	TestEqual(TEXT("The old tree stands in the yard, solid and can be felled (tools/build-old-tree.sh)"), OldTrees, 1);
 	AddInfo(FString::Printf(TEXT("Walkable trees: %d, %d block the player"), Checked, Passed));
 	TestTrue(TEXT("There are trees to walk into"), Checked > 20);
 	TestEqual(FString::Printf(TEXT("Every reachable tree blocks the player (first miss: %s)"), *FirstMiss), Passed, Checked);

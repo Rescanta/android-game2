@@ -14,6 +14,9 @@ import sys
 import bpy
 from mathutils import Vector
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import photo_bark
+
 
 def grey_twisted_leaves():
 	"""The twisted trees' leaves are RED in the download; in game they are turned light grey (thirdparty_trees.py,
@@ -102,6 +105,7 @@ for n, kinds in enumerate(CLUMPS):
 		x = (i - 2) * 3.1 + rng.uniform(-0.8, 0.8)
 		y = (0.0 if i % 2 == 0 else 3.0) + rng.uniform(-0.8, 0.8)
 		meshes += add_tree(kind, rng, x, y)
+	photo_bark.dress()
 	bpy.context.view_layer.update()
 	pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
 	lo_z = min(p.z for p in pts)

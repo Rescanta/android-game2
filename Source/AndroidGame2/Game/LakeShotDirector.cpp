@@ -890,6 +890,16 @@ void ALakeShotDirector::Setup()
 		}
 	}
 
+	{
+		// The old tree in the yard: whole, from where a player stands, the bark close up, up into the crown.
+		const FVector2D At = ALakeWorld::OldTreeLocal();
+		const FVector2D Tree = Yard.ToWorld(At.X, At.Y);
+		Shots.Add({ TEXT("80_old_tree"), Look(W(Yard.ToWorld(At.X - 4.f, At.Y - 16.f), 1.7f), W(Tree, 5.6f)) });
+		Shots.Add({ TEXT("80b_old_tree_side"), Look(W(Yard.ToWorld(At.X - 1.5f, At.Y + 13.f), 1.7f), W(Tree, 6.3f)) });
+		Shots.Add({ TEXT("81_old_tree_trunk"), Look(W(Yard.ToWorld(At.X - 1.2f, At.Y - 4.2f), 1.7f), W(Tree, 1.7f)) });
+		Shots.Add({ TEXT("81b_old_tree_trunk_lit"), Look(W(Yard.ToWorld(At.X - 1.5f, At.Y + 4.f), 1.7f), W(Tree, 1.8f)) });
+		Shots.Add({ TEXT("82_old_tree_up"), Look(W(Yard.ToWorld(At.X - 1.5f, At.Y - 3.f), 1.7f), W(Tree, 6.f)) });
+	}
 	// -sunstage=N: that time of day (DayRules::Stage; 5 = night with the fires). Adds views of the yard fire and the
 	// drawn shadows. -shots=01,05,...: only the shots whose names start with these.
 	int32 Stage = INDEX_NONE;
@@ -933,6 +943,14 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		if (ALakeWorld* LakeW = ALakeWorld::Find(GetWorld()))
 		{
 			LakeW->SetHouseRuined(Shot.HouseRuined != 0);
+		}
+	}
+	if (Shot.Name == TEXT("32_tree_standing") || Shot.Name.Contains(TEXT("_old_tree")))
+	{
+		// A posed giant next to the yard may have struck the old tree down meanwhile.
+		if (ALakeWorld* LakeW = ALakeWorld::Find(GetWorld()))
+		{
+			LakeW->RestoreTrees();
 		}
 	}
 	if (Shot.Special == 8)

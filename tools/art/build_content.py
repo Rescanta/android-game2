@@ -4,7 +4,12 @@ Run headless via tools/build-content.sh (never opens a window). Idempotent: re-r
 """
 import os
 
+import sys
+
 import unreal
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import photo_bark
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 GEN = os.path.join(ROOT, "SourceArt", "Generated")
@@ -1136,8 +1141,9 @@ def build_materials(tx):
 	# Downloaded trees (Quaternius Stylized Nature MegaKit): bark uses the mesh UVs, leaves are masked cards.
 	if "T_QT_Bark" in tx:
 		mesh_mi = lambda name, tex, tint: instance(name, mesh, {"Tex": tx[tex]}, {"Tiling": 1.0, "Roughness": 0.9, "Specular": 0.1}, {"Tint": tint})
-		mesh_mi("MI_QT_Bark", "T_QT_Bark", (1.05, 1.0, 0.95, 1))
-		mesh_mi("MI_QT_BarkTwisted", "T_QT_BarkTwisted", (1.1, 1.05, 1.0, 1))
+		# The bark of every tree is the user's photo (tools/art/old_tree.py); two instances, one texture.
+		mesh_mi("MI_QT_Bark", "T_QT_Bark", (*photo_bark.TINT, 1))
+		mesh_mi("MI_QT_BarkTwisted", "T_QT_Bark", (*photo_bark.TINT, 1))
 		instance("MI_QT_Leaves", foliage, {"Tex": tx["T_QT_Leaves"]}, vectors={"Tint": (1.0, 1.05, 0.9, 1)})
 		instance("MI_QT_Pine", foliage, {"Tex": tx["T_QT_Pine"]}, vectors={"Tint": (0.9, 1.0, 0.9, 1)})
 		# The twisted trees' grey leaves tinted as a pink blossom tree.

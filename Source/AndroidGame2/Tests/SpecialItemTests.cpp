@@ -450,12 +450,13 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTreeShapesTest, "AndroidGame2.Lake.TreeShapes"
 bool FTreeShapesTest::RunTest(const FString& Parameters)
 {
 	// The baked shapes (tools/art/tree_shapes.py) are the real models: every corner of a mesh lies in one of its cells.
-	for (const TCHAR* Kind : { TEXT("Pine"), TEXT("Tree"), TEXT("TwistedTree") })
+	for (const TCHAR* Kind : { TEXT("Pine"), TEXT("Tree"), TEXT("TwistedTree"), TEXT("OldTree") })
 	{
-		for (int32 i = 1; i <= 5; ++i)
+		const bool bOld = FCString::Strcmp(Kind, TEXT("OldTree")) == 0;
+		for (int32 i = 1; i <= (bOld ? 1 : 5); ++i)
 		{
-			const FString Name = FString::Printf(TEXT("SM_QT_%s_%d"), Kind, i);
-			const UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Lake/Meshes/%s.%s"), *Name, *Name));
+			const FString Name = bOld ? FString(TEXT("SM_OldTree")) : FString::Printf(TEXT("SM_QT_%s_%d"), Kind, i);
+			const UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/%s/%s.%s"), bOld ? TEXT("OldTree") : TEXT("Lake/Meshes"), *Name, *Name));
 			const FTreeShape* Shape = FTreeShape::Find(Name);
 			if (!TestNotNull(*(Name + TEXT(" mesh")), Mesh) || !TestNotNull(*(Name + TEXT(" shape")), Shape))
 			{

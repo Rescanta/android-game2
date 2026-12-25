@@ -1164,7 +1164,7 @@ def main():
 		tris["SM_GrassTuft_%d" % i] = mesh_grass_tuft(rng, **kw).write("SM_GrassTuft_%d" % i)
 	tris["SM_GrassCard"] = mesh_grass_card().write("SM_GrassCard")
 	tris["SM_Sprite"] = mesh_sprite().write("SM_Sprite")
-	for i in range(15):
+	for i in range(16):
 		tris["SM_TreeCard_%d" % i] = mesh_tree_card(i).write("SM_TreeCard_%d" % i)
 	for i in range(3):
 		tris["SM_Rock%d" % i] = mesh_rock(rng).write("SM_Rock%d" % i)
@@ -1194,6 +1194,8 @@ def main():
 	# Downloaded trees (Quaternius, CC0): lighter copies of the .glb files in SourceArt/ThirdParty/quaternius.
 	import thirdparty_trees
 	thirdparty_trees.main()
+	import old_tree
+	old_tree.main()  # the old tree + the photo bark on every other tree (T_QT_Bark)
 	print("Wrote", OUT)
 
 

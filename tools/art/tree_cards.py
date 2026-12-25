@@ -11,6 +11,9 @@ import sys
 import bpy
 from mathutils import Vector
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import photo_bark
+
 
 def grey_twisted_leaves():
 	"""The twisted trees' leaves are RED in the download; in game they are turned light grey (thirdparty_trees.py,
@@ -38,6 +41,10 @@ os.makedirs(out_dir, exist_ok=True)
 for n, path in enumerate(trees):
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	bpy.ops.import_scene.gltf(filepath=path)
+	if "OldTree" in os.path.basename(path):
+		photo_bark.dress_old_tree()
+	else:
+		photo_bark.dress()
 	meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
 	if "Twisted" in os.path.basename(path):
 		# In game the twisted trees' grey leaves are tinted pink (MI_QT_Blossom): same here.

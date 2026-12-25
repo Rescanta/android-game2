@@ -31,7 +31,7 @@ struct ANDROIDGAME2_API FTreeImpostorRules
 	static constexpr float TreeMiddleCm = 400.f;
 	/** Atlas picture (T_TreeCards cell) of a downloaded tree mesh by name (SM_QT_Pine_3 -> 2), INDEX_NONE if none. */
 	static int32 PictureFor(const FString& MeshName);
-	static constexpr int32 NumPictures = 15;
+	static constexpr int32 NumPictures = 16;
 };
 
 /** Every downloaded tree, as a 3D model near the camera / where the sniper points and as a picture elsewhere. */

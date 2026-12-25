@@ -1528,6 +1528,19 @@ void ALakeWorld::BuildVegetation()
 		}
 	}
 
+	// The old tree in the yard: a big one modelled round the user's photo of its bark (tools/art/old_tree.py).
+	UStaticMesh* OldTree = bNice && !FParse::Param(FCommandLine::Get(), TEXT("nooldtree"))
+		? LoadObject<UStaticMesh>(nullptr, TEXT("/Game/OldTree/SM_OldTree.SM_OldTree"), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+	if (OldTree)
+	{
+		const FVector2D At = OldTreeLocal();
+		const FVector Base = GroundPoint(Yard.ToWorld(At.X, At.Y), 0.f); // (its roots go on below the ground)
+		const FQuat Yaw = YawQuat(50.f); // the bare wood towards the house
+		NiceT.FindOrAdd(OldTree).Add(FTransform(Yaw, Base, FVector::OneVector));
+		TrunkCollideT.Add(FTransform(Yaw, Base, FVector(0.8f, 0.8f, 3.f)));
+		++NiceCount;
+	}
+
 	// Each downloaded tree is its real 3D model near the camera (and where the sniper points), a picture elsewhere.
 	TArray<UInstancedStaticMeshComponent*> ModelLayers, PictureLayers;
 	TArray<UTreeImpostorComponent::FTree> Trees;
@@ -1554,6 +1567,11 @@ void ALakeWorld::BuildVegetation()
 		UHierarchicalInstancedStaticMeshComponent* Layer = MakeFoliage(Pair.Key, bTwisted && MatNiceBarkTwisted ? MatNiceBarkTwisted.Get() : MatNiceBark.Get(), false, true, 0.f);
 		UMaterialInterface* Leaves = bPine ? MatNicePine.Get() : (bTwisted ? MatNiceBlossom.Get() : MatNiceLeaves.Get());
 		Layer->SetMaterial(1, Leaves ? Leaves : MatNiceLeaves.Get());
+		if (Pair.Key == OldTree)
+		{
+			Layer->SetMaterial(0, OldTree->GetMaterial(0));
+			Layer->SetMaterial(1, OldTree->GetMaterial(1));
+		}
 		const int32 Model = ModelLayers.Add(Layer);
 		const int32 Picture = FTreeImpostorRules::PictureFor(Pair.Key->GetName());
 		// The picture: square, as big as the tree's larger side (like tools/art/tree_cards.py frames it), base at
@@ -1633,7 +1651,7 @@ void ALakeWorld::BuildVegetation()
 				const float Centre = FMath::Max(Top - Radius, Radius * 0.9f);
 				const FVector2D P = Local(T.GetLocation());
 				ShadowCasters.Add(FShadowCaster::MakeBlob(P, Radius, Centre - Radius, Centre + Radius * (bPine ? 1.2f : 1.f), bPine ? 0.5f : 0.45f));
-				ShadowCasters.Add(FShadowCaster::MakeTrunk(P, 0.22f * S, Centre, 0.5f));
+				ShadowCasters.Add(FShadowCaster::MakeTrunk(P, Pair.Key == OldTree ? 0.75f : 0.22f * S, Centre, 0.5f));
 			}
 		}
 		for (const FTransform& T : TrunkT)
