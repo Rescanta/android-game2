@@ -56,10 +56,16 @@ struct ANDROIDGAME2_API FCreatureBrain
 	/** A joined phone's copy: shows the state the host's brain is in (its timer runs from the start of it). */
 	void ShowState(EState S) { if (S != State) { State = S; Timer = StateTime(S); } }
 
-	/** Running at the player: everything except wandering up (Approach) and Idle, attacks included. */
-	bool IsRunning() const { return State != EState::Approach && State != EState::Idle; }
+	/** It walks up (Approach) until something alerts it, then runs for the rest of its life: it sees the player within
+	 *  AlertSightRange, is hurt, or a shot / a hurt fellow is close (AEnemyBase::AlertAlongShot / AlertAround). */
+	bool bAlerted = false;
+	static constexpr float AlertSightRange = 7000.f;
+	void Alert() { bAlerted = true; }
 
-	/** Ground speeds (cm/s): wandering vs. running at the player. */
+	/** Running at the player: everything except walking up unalerted (Approach) and Idle, attacks included. */
+	bool IsRunning() const { return State != EState::Idle && (State != EState::Approach || bAlerted); }
+
+	/** Ground speeds (cm/s): walking up unalerted vs. running at the player. */
 	static constexpr float WalkSpeed = 340.f;
 	static constexpr float ChaseSpeed = 770.f;
 	float MoveSpeed() const { return IsRunning() ? ChaseSpeed : WalkSpeed; }

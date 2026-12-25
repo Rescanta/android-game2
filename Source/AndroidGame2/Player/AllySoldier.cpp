@@ -431,6 +431,7 @@ void AAllySoldier::Shoot()
 	{
 		UGameplayStatics::ApplyPointDamage(Hit.GetActor(), AllyRules::Damage, Dir, Hit, GetController(), this, UDamageType::StaticClass());
 	}
+	AEnemyBase::AlertAlongShot(GetWorld(), Muzzle, bHit ? FVector(Hit.ImpactPoint) : End);
 	if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))
 	{
 		FVector TracerEnd;

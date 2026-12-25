@@ -141,6 +141,7 @@ void AExplosive::Blast(UWorld* World, const FVector& Center, float BlastRadius, 
 	{
 		return;
 	}
+	AEnemyBase::AlertAround(World, Center, BlastRadius + AEnemyBase::HurtAlertCm);
 	// Every creature whose body (any part with collision: capsule, hitboxes, snake segments) is within the radius.
 	// No line-of-sight test: a charge lying on the bumpy ground "saw" almost nothing and did no damage at all.
 	bool bHurt = false;
