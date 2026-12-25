@@ -34,7 +34,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   NOT there on Lake day 1, there on every other day (`ALakeWorld::IsChickenHutOnDay`, `AChickenHut::SetPresent`; hut shots bring it back).
   DAYS 2-11: 18 ARCHERS hold it (day 12's system with a limit: `World/HutArchers.h`, `FHutGarrison::ToCome`, `HutArcherRules::CountOnDay`): 2 on the porch shoot, 2 wait
   inside; a fallen one outside is replaced from inside and a new one appears inside until all 18 have come. On top of the waves (which go on around them,
-  `FLevelPlan::HutArchers`), but the day can't end before all are dead; objective in the briefing, "N left" on the HUD. Shots `03i_hut_archers`, `35*` (briefings of days 6 and 11, day 6 played).
+  `FLevelPlan::HutArchers`), but the day can't end before all are dead; objective in the briefing, "N left" on the HUD. Shots `03i_hut_archers`, `35*` (briefings of days 1, 6 and 11, day 6 played).
   It WALKS (`World/ChickenHutWalk.h/.cpp` plain C++ + tests; `AChickenHut::Tick`): from where it was built it walks
   1.6 m/s along the meadow (`FHutRoute`, `WalkAngle` 0.4 rad round the lake at the hut's shore distance), turns round
   on the spot, walks back, turns round and goes again, forever, NEVER standing still (user's wish), on every day but the last.
@@ -68,7 +68,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   `tools/art/lake_castle_wall.py` -> `tools/build-lake-castle.sh`; layout `World/LakeCastleRules.h`, geometry `World/LakeWorldLakeCastle.cpp`, tests `Tests/LakeCastleTests.cpp`):
   stands across the lake (`FLakeTerrain::LakeCastleFrame`, flattened clearing `CastleFlatten`, widened shore behind it, clear front vista to the water, avoided by `ChooseWoodsEntry`
   and `FHutHunt`); 3 full walkable enclosed interior storeys (4.5 m each, open arched front gatehouse with raised portcullis & back sally-port, arched lookout windows, pillars, oak beams,
-  wall torches) + walkable 4th-level crenellated roof battlements (`13.95 m`) + gatehouse overlook (`15.45 m`) + 2 accessible front corner watchtowers (`18.45 m`, 6 climbable stone stairs)
+  wall torches) + walkable 4th-level crenellated roof battlements (`13.95 m`) + gatehouse overlook (`15.45 m`) + 2 accessible front corner watchtowers (`18.45 m`, 6 climbable stone stairs
+  with solid medieval stone/wrought-iron/dark-oak handrails across all flights, stairwell balustrades, gatehouse deck rear drop, watchtower bridge landings & back sally-port steps)
   + upper keep donjon (`20.4 m`) + 2 taller rear spired corner towers (`~26.5 m`), with upright castle-local metre UVs and drawn ground shadows. Shots `84*`.
 - **Sun stages + drawn shadows**: the sun NEVER moves during a level; each level has one of 8 fixed stages in turn
   (`DayRules::Stage`, `StageForLevel` = (level-1) % 8): noon overhead, +3 h, +3 h, +3 h, sunset (8 deg), NIGHT
@@ -168,7 +169,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   "12 flying enemies, 5 giants..."; `FLevelPlan::ObjectiveLines`), world paused, CONTINUE starts it. A level is a list of
   waves: the next wave comes once every enemy of the last one is dead, or 40 s after it began with 4 or fewer wave enemies left (`FWaveRun::EarlyNextWave*`; so at most 4 + one wave alive; day 12 too); all waves dead -> level won ("ALL ENEMIES
   KILLED!", 3 s, then the level-end screen). No timer: the HUD shows "Killed X / Y" + "Wave a / b". Levels the user
-  wrote down are `LevelPlans::Custom` (level 1 = 40 spear creatures, waves of 10); the rest are computed
+  wrote down are `LevelPlans::Custom` (level 1 = 4 + 30 spear creatures: an OPENING WAVE (`FWave::bOpening`, `ALakeGameMode::SpawnOpeningWave`, `SpawnRules::OpeningSpawns`; test `Level.OpeningWave`) already on the map when the player can move, 1 arriving after ~30 s, 3 after ~60 s, wave 2 waits until all 4 are dead; then 3 waves of 10); the rest are computed
   (`LevelPlans::Make`): what the old 7-minute day spawned (`SevenMinuteCount`, the old `SpawnRules` clocks over 5 min)
   in waves of 10, groups interleaved; old day -> level: 1->1, 2->2, old day 3 = levels 3, 4 AND 5, old 4 =
   levels 6 AND 7 (`GunnerCopyLevel`: level 6 = level 7 + the machine gunner), old 5 = level 8... (`LevelPlans::OldDay`). Levels 3-5 are the harder take (`LevelPlans::IsHard`): waves of 20 ("2x spawn
@@ -225,7 +226,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   there starts all three from 0. Shot `19p_lake_victory`.
 - **Minimap** (`AFPSHUD::DrawMinimap`, top, left of centre): the whole map north up, the lake, the player as a BIG
   BLUE dot with a pointer the way they face, allies green; the level's enemies as red dots only once fewer than 4
-  are left (`FWaveRun::RevealsEnemies`). In SURVIVAL a square map of the field instead (`DrawSurvivalMap`).
+  are left (`FWaveRun::RevealsEnemies`); on the Lake the whole map is hidden while it has no enemy (or day 12 boss) to show (user's wish). In SURVIVAL a square map of the field instead (`DrawSurvivalMap`).
 - **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Swampling` ("Worried Swampling", Dec
   2026 = the SPEAR CREATURE, its BRUTE + RUNNER variants too (same tint / size as before, `VariantRules`); clips Run,
   RunFast (the RUNNER's run, `CreatureAnimRules::RunFastClipSpeed`), Walk, Death (backwards) + DeathForward, one of the

@@ -909,10 +909,30 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 		bAllyHired = false;
 		SpawnAlly();
 	}
+	SpawnOpeningWave();
 	UE_LOG(LogLakeGame, Log, TEXT("Level %d: %d enemies in %d waves"), Day, Waves.Total(), Waves.Plan.Waves.Num());
 	if (bBriefing && !ALakeShotDirector::IsRequested())
 	{
 		BeginBriefing();
+	}
+}
+
+void ALakeGameMode::SpawnOpeningWave()
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake || Waves.Plan.Waves.Num() == 0 || !Waves.Plan.Waves[0].bOpening || !Waves.Advance(0, true))
+	{
+		return;
+	}
+	const TArray<FSpawnUnit>& Units = Waves.Current()->Units; // (spear creatures, one by one)
+	const FLakeTerrain& Terrain = Lake->GetTerrain();
+	const TArray<FVector2D> Spots = SpawnRules::OpeningSpawns(Terrain, Terrain.PlayerSpawnXY(), Units.Num(), Rng.FRand() < 0.5f ? -1.f : 1.f);
+	for (int32 i = 0; i < Units.Num(); ++i)
+	{
+		if (!SpawnEnemy(Units[i].Kind, Units[i].Variant, true, 0.f, true, nullptr, &Spots[i]))
+		{
+			SpawnQueue.Add(Units[i]); // comes across the lake like the others instead
+		}
 	}
 }
 
@@ -1577,7 +1597,8 @@ int32 ALakeGameMode::SpawnUnit(const FSpawnUnit& Unit)
 	return Spawned;
 }
 
-AEnemyBase* ALakeGameMode::SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant, bool bCounted, float FlyHeightMetres, bool bFlyerClimbsBack, const FVector* At)
+AEnemyBase* ALakeGameMode::SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant, bool bCounted, float FlyHeightMetres, bool bFlyerClimbsBack, const FVector* At,
+	const FVector2D* GroundXY)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
@@ -1596,8 +1617,8 @@ AEnemyBase* ALakeGameMode::SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant, bo
 	{
 		const FVector2D PlayerXY = FVector2D(Player->GetActorLocation() - Origin) / 100.f;
 		const FVector2D Forward = FVector2D(PC->GetControlRotation().Vector());
-		FVector2D XY;
-		if (!SpawnRules::ChooseSpawn(Lake->GetTerrain(), PlayerXY, Forward, Rng, XY))
+		FVector2D XY = GroundXY ? *GroundXY : FVector2D::ZeroVector;
+		if (!GroundXY && !SpawnRules::ChooseSpawn(Lake->GetTerrain(), PlayerXY, Forward, Rng, XY))
 		{
 			return nullptr;
 		}

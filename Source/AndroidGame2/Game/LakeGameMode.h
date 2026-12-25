@@ -266,9 +266,12 @@ public:
 	virtual void BeginPlay() override;
 
 private:
-	/** One enemy: at a spawn point across the lake from the player, or At (a flyer's passenger). */
+	/** One enemy: at a spawn point across the lake from the player, on the ground at GroundXY (metres, lake-local), or
+	 *  At (a flyer's passenger). */
 	AEnemyBase* SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant = EEnemyVariant::Normal, bool bCounted = false, float FlyHeightMetres = 0.f,
-		bool bFlyerClimbsBack = true, const FVector* At = nullptr);
+		bool bFlyerClimbsBack = true, const FVector* At = nullptr, const FVector2D* GroundXY = nullptr);
+	/** Day 1's first wave (FWave::bOpening) is put on the map at once, before the player can move. */
+	void SpawnOpeningWave();
 	/** One unit of a wave (a single enemy, or 3 flyers whose lowest carries a passenger). Returns how many were placed. */
 	int32 SpawnUnit(const FSpawnUnit& Unit);
 	/** The sniper rifle and the pistol lying on the grass near the player spawn. */
