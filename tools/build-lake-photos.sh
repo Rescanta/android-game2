@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# The user's photos on the Lake map (footpath ground T_Path, sky T_LakeSky) and their materials, without rebuilding all the other content. Headless.
+# The user's photos on the Lake map (footpath ground T_Path, sky T_LakeSky, house wall T_Brick) and their materials, without rebuilding all the other content. Headless.
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 python3 "$PROJECT_DIR/tools/art/path_texture.py"
 python3 "$PROJECT_DIR/tools/art/sky_texture.py"
+python3 "$PROJECT_DIR/tools/art/house_stone.py"
 "$PROJECT_DIR/tools/build-editor.sh" >/dev/null
 LOG="$PROJECT_DIR/Saved/Logs/build-lake-photos.log"
 mkdir -p "$(dirname "$LOG")"
