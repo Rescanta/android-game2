@@ -162,7 +162,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **ENEMY COUNT** slider on the MAIN MENU only (user's wish: can't be changed during a game; `FGameSettings::EnemyCount` 0..+2 in steps of 0.1, `EnemyCountScale` 1x .. 3x; drawn as default ... max with no number or %, user's wish):
   scales every wave of every mode (`LevelPlans::Scaled` same mix and number of waves, castle `WaveCount`, survival group sizes; multiplayer = the host's), also in the
   briefings / INFO. Not scaled: bosses, the castle's gate giants / fire breathers, hut archers, night spiders, snakes, mosquitoes. DIFFICULTY in SETTINGS is separate (health + damage; slider + DEFAULT button).
-- **Menu**: NEW GAME -> the START SHOP (world paused, 5000 € (`Shop::StartingEuros`), only the KNIFE; its back button
+- **Menu**: NEW GAME -> the START SHOP (then, on the Lake, the special item choice; world paused, 5000 € (`Shop::StartingEuros`), only the KNIFE; its back button
   says START) -> the level BRIEFING -> the map. Death -> menu.
 - **Levels = waves** (shown on screen as "MISSION N" everywhere on the Lake: HUD, briefing, end screen, saves (`FLakeSaveEntry::DayLabel`); Castle Defence keeps "DAY N", its briefing "DAY N OF THE SIEGE"; the code and this file say level and day for both: `Game/LevelPlan.h` plain C++ + tests, `FLevelPlan`,
   `FWaveRun`, `ALakeGameMode`): before each level a BRIEFING lists what must be killed ("40 enemies with spears",
@@ -329,7 +329,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   a press up to 0.2 s before landing or just after leaving the ground still jumps, `AFPSCharacter::TryWantedJump`, `Player.Jump` test); refills after 1 s rest (12 s from empty).
 - **SPECIAL ITEMS (Lake days only)** (`Player/SpecialItems.h/.cpp` rules + `Tests/SpecialItemTests.cpp`; `SpecialRules::Items` / `IsSpecialItem`; new weapons go at
   the END of `EWeapon`, saves keep them by number, so the normal RIFLE comes after `Thighs`; `LooksLike(W)` = the normal gun whose model / shot / sound they share). NEW GAME (and PLAY DAY 1 after a
-  victory) first asks (`EMenuScreen::SpecialChoice`, `ALakeGameMode::ShowSpecialChoice / ChooseSpecial`, can't be skipped, before the start shop): NONE = nothing for
+  victory) asks AFTER the start shop, before the briefing (`EMenuScreen::SpecialChoice`, `ALakeGameMode::ShowSpecialChoice / ChooseSpecial`, can't be skipped; user's wish: "CHOOSE ONE" over 13 pictograms + the NONE sign, no words;
+  what an item does and the days are told once it is tapped; `AFPSHUD::DrawSpecialSign`, silhouettes made from the weapon models by `Player/WeaponPictogram`): NONE = nothing for
   11 days, all 13 lie near the spawn on day 12 (`GroundSpot`, by hand: dry, clear of the yard's stones), or ONE = had on days 1-6 or 7-12 (`FChoice`,
   kept in the save; `PrepareSpecials` hands it over / takes it away each day; on the ground if no slot is free). Saves from before the choice count as NONE. Not in any shop, worth 0 €.
   1 ENDLESS BLASTER (no heat, no reload, 1/4 damage, flies back 2x as far), 2 ENDLESS WALL GUN (12 walls stand at once), 3 ENDLESS SNIPER (endless reserve, still reloads; likewise the ENDLESS RIFLE),
@@ -363,6 +364,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   Settings to remove it and restore built-in music immediately.
 - **Low health regeneration** (`Player/HealthRegen.h`): on the Lake and in Castle Defence, below the intense music's limit
   (30%, `MusicRules::IsLowHealth`; also on late / boss days with their own track and between waves) +1 health a second up to that limit.
+- **Shop room** (user's wish; `World/ShopRoom`, `World/ShopRoomRules.h`, `Tests/ShopRoomTests.cpp`, `AFPSHUD::DrawShop`): while the shop screen is open the camera (`AFPSCameraManager`) stands in a real 3D shop 2 km above the map:
+  2 shelves, every weapon for sale turning on its stand like the ones on the ground; too expensive now = the weapon black / white / grey and its price outlined RED, else in colour and GREEN (`PriceButton`: all prices, upgrades too; tapping a red one
+  says why it isn't sold). HUD cells and 3D stands share one layout. Lit by its own directional light in lighting channel 1 (point lights did nothing there in the mobile renderer); the map's fog + sky light are off meanwhile.
+  Shots `19e`, `19f`, `44_survival_shop` (`-shopeuros=N` = the money).
 - **Shop** (`Game/Shop.h`): UPGRADE (per weapon kind: damage, reload speed, firing speed, total bullets; each level +10%
   of the current value, costs 400, 440, 484... (`Shop::FirstUpgradeCost`); reload / firing speed max level 5, damage / bullets unlimited), SELL
   (half the value + half the upgrade spend; never the last weapon; the slot empties), BUY (the weapons above,
