@@ -38,7 +38,7 @@ namespace LevelPlanLocal
 
 int32 FLevelPlan::Total() const
 {
-	int32 N = HutArchers + NightSpiders;
+	int32 N = HutArchers + NightExtras();
 	for (const FWave& W : Waves)
 	{
 		N += W.Enemies();
@@ -106,7 +106,17 @@ TArray<FString> FLevelPlan::ObjectiveLines() const
 	}
 	if (NightSpiders > 0)
 	{
-		Out.Add(FString::Printf(TEXT("%d %s"), NightSpiders, *LevelPlans::Name(EEnemyKind::Spider, EEnemyVariant::Normal, NightSpiders)));
+		// One line, in the order they come.
+		FString Night = FString::Printf(TEXT("%d %s"), NightSpiders, *LevelPlans::Name(EEnemyKind::Spider, EEnemyVariant::Normal, NightSpiders));
+		if (NightWalkingTrees > 0)
+		{
+			Night += FString::Printf(TEXT(", then %d %s"), NightWalkingTrees, *LevelPlans::Name(EEnemyKind::Tree, EEnemyVariant::Normal, NightWalkingTrees));
+		}
+		if (NightTwistedTrees > 0)
+		{
+			Night += FString::Printf(TEXT(", then %d %s"), NightTwistedTrees, *LevelPlans::Name(EEnemyKind::Sentinel, EEnemyVariant::Normal, NightTwistedTrees));
+		}
+		Out.Add(Night);
 	}
 	return Out;
 }
@@ -269,6 +279,8 @@ FLevelPlan LevelPlans::Make(int32 Level)
 	Plan.Level = Level;
 	Plan.HutArchers = HutArcherRules::CountOnDay(Level);
 	Plan.NightSpiders = NightSpiderRules::CountOnDay(Level);
+	Plan.NightWalkingTrees = NightSpiderRules::WalkingTreesOnDay(Level);
+	Plan.NightTwistedTrees = NightSpiderRules::TwistedTreesOnDay(Level);
 	Plan.bFighter = Level == FighterLevel;
 	const int32 Day = OldDay(Level);
 	int32 Spears = SevenMinuteCount(EEnemyKind::Spear, Day);

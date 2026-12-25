@@ -65,10 +65,14 @@ struct ANDROIDGAME2_API FLevelPlan
 	int32 HutArchers = 0;
 	/** Spiders of a night day (NightSpiderRules), on top of the waves. */
 	int32 NightSpiders = 0;
+	/** ... after them walking trees, then twisted trees. */
+	int32 NightWalkingTrees = 0;
+	int32 NightTwistedTrees = 0;
+	int32 NightExtras() const { return NightSpiders + NightWalkingTrees + NightTwistedTrees; }
 	/** The waves come round again and again until something else ends the day (the last day: its main enemy's death). */
 	bool bEndless = false;
 
-	/** All to be killed: the waves, the hut's archers and the night's spiders. */
+	/** All to be killed: the waves, the hut's archers and the night's spiders and trees. */
 	int32 Total() const;
 	/** How many of a kind (and variant) are to be killed, passengers included (the waves only). */
 	int32 CountOf(EEnemyKind Kind, EEnemyVariant Variant = EEnemyVariant::Normal) const;

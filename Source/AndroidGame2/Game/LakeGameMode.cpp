@@ -894,7 +894,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	}
 	PrepareSpecials(Day);
 	Waves.Start(LevelPlans::Scaled(LevelPlans::Make(Day), FGameSettings::Get().EnemyCountScale()));
-	NightSpiders.Start(Waves.Plan.NightSpiders);
+	NightSpiders.Start(Waves.Plan.NightSpiders, Waves.Plan.NightWalkingTrees, Waves.Plan.NightTwistedTrees);
 	SpawnQueue.Reset();
 	SpawnDelay = 0.f;
 	bLakeVictory = false;
@@ -1507,13 +1507,23 @@ int32 ALakeGameMode::GetAlive(EEnemyKind Kind) const
 	return N;
 }
 
+int32 ALakeGameMode::GetNightAlive(EEnemyKind Kind) const
+{
+	int32 N = 0;
+	for (const AEnemyBase* E : Enemies)
+	{
+		N += IsValid(E) && !E->IsDead() && E->bNightExtra && (Kind == EEnemyKind::Count || E->GetKind() == Kind) ? 1 : 0;
+	}
+	return N;
+}
+
 int32 ALakeGameMode::GetAliveCounted() const
 {
 	int32 N = 0;
 	for (const AEnemyBase* E : Enemies)
 	{
 		const AEnemyCreature* C = Cast<AEnemyCreature>(E);
-		if (IsValid(E) && !E->IsDead() && E->bCountsForLevel && E->GetKind() != EEnemyKind::Spider && !(C && C->IsStationedInHut()))
+		if (IsValid(E) && !E->IsDead() && E->bCountsForLevel && !E->bNightExtra && !(C && C->IsStationedInHut()))
 		{
 			++N;
 		}
@@ -1875,9 +1885,13 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	}
 	TickHutArchers(DeltaSeconds);
 	TickLakeFinale(DeltaSeconds);
-	if (NightSpiders.Tick(DeltaSeconds, GetAlive(EEnemyKind::Spider)) && SpawnEnemy(EEnemyKind::Spider, EEnemyVariant::Normal, true))
+	if (NightSpiders.Tick(DeltaSeconds, GetNightAlive()))
 	{
-		NightSpiders.OnCame();
+		if (AEnemyBase* Extra = SpawnEnemy(NightSpiders.NextKind(), EEnemyVariant::Normal, true))
+		{
+			Extra->bNightExtra = true;
+			NightSpiders.OnCame();
+		}
 	}
 	const int32 AliveCounted = GetAliveCounted();
 	Waves.Tick(DeltaSeconds);

@@ -232,14 +232,18 @@ public:
 	void EndDayForShots(int32 Bonus) { Euros += Bonus; EndDay(); }
 	int32 GetAliveEnemies() const;
 	int32 GetAlive(EEnemyKind Kind) const;
-	/** Living enemies of the level's waves (bCountsForLevel; not the archers in the hut or the night's spiders). */
+	/** Living enemies of the level's waves (bCountsForLevel; not the archers in the hut or the night's spiders and trees). */
 	int32 GetAliveCounted() const;
 	/** Lake days 2-11: archers of the hut on chicken legs still to be killed (0 on other days). */
 	int32 GetHutArchersLeft() const { return Garrison.Left(); }
 	/** Lake night days: spiders still to be killed (0 on other days). */
-	int32 GetNightSpidersLeft() const { return NightSpiders.Size > 0 ? NightSpiders.Left(GetAlive(EEnemyKind::Spider)) : 0; }
-	/** The day's enemies outside the waves (hut archers, night spiders) are all dead. */
-	bool AreExtrasBeaten() const { return Garrison.Left() <= 0 && GetNightSpidersLeft() <= 0; }
+	int32 GetNightSpidersLeft() const { return GetNightLeft(EEnemyKind::Spider); }
+	/** The same for each kind of the night's extra enemies: spiders, walking trees (not the waves' ones), twisted trees. */
+	int32 GetNightLeft(EEnemyKind Kind) const { return NightSpiders.Size > 0 ? NightSpiders.ToCome(Kind) + GetNightAlive(Kind) : 0; }
+	/** Living night extras of a kind (EEnemyKind::Count = all of them). */
+	int32 GetNightAlive(EEnemyKind Kind = EEnemyKind::Count) const;
+	/** The day's enemies outside the waves (hut archers, night spiders and trees) are all dead. */
+	bool AreExtrasBeaten() const { return Garrison.Left() <= 0 && NightSpiders.IsBeaten(GetNightAlive()); }
 	/** Snapshot of mode / player HP / remaining enemies for background music selection. */
 	FMusicStateInput GetMusicState() const;
 	/** An enemy spawned by another one (a slime's split): tracked like the rest (minimap, TEST mode's end). */

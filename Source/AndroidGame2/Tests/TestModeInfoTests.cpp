@@ -161,7 +161,7 @@ bool FGameInfoTablesTest::RunTest(const FString& Parameters)
 		TestEqual(FString::Printf(TEXT("L%d spears"), L), Table.Totals.Spear, Plan.CountOf(EEnemyKind::Spear));
 		TestEqual(FString::Printf(TEXT("L%d brutes"), L), Table.Totals.Brute, Plan.CountOf(EEnemyKind::Spear, EEnemyVariant::Brute));
 		TestEqual(FString::Printf(TEXT("L%d runners"), L), Table.Totals.Runner, Plan.CountOf(EEnemyKind::Spear, EEnemyVariant::Runner));
-		TestEqual(FString::Printf(TEXT("L%d trees"), L), Table.Totals.Tree, Plan.CountOf(EEnemyKind::Tree));
+		TestEqual(FString::Printf(TEXT("L%d trees"), L), Table.Totals.Tree, Plan.CountOf(EEnemyKind::Tree) + Plan.NightWalkingTrees);
 	}
 	const FLevelWaveTable L1 = WaveTableForLevel(1);
 	TestEqual(TEXT("L1 has 4 waves"), L1.Rows.Num(), 4);

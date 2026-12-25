@@ -76,7 +76,8 @@ GameInfo::FLevelWaveTable GameInfo::WaveTableForLevel(int32 Level, float Scale)
 	}
 
 	Table.Totals.Archer += Plan.HutArchers;
-	Table.Totals.Total += Plan.HutArchers + Plan.NightSpiders;
+	Table.Totals.Tree += Plan.NightWalkingTrees;
+	Table.Totals.Total += Plan.HutArchers + Plan.NightExtras();
 	if (L == 1)
 	{
 		Table.Note = TEXT("4 spear creatures already on the map (all must die first), then 3 waves of 10. Forest & lake snakes spawn separately.");
@@ -95,7 +96,7 @@ GameInfo::FLevelWaveTable GameInfo::WaveTableForLevel(int32 Level, float Scale)
 	}
 	else if (L == LevelPlans::GunnerCopyLevel)
 	{
-		Table.Note = TEXT("Night: mission 7's enemies + 20 spiders (in the total). Machine gunner covers your back the whole mission.");
+		Table.Note = TEXT("Night: mission 7's enemies + 20 spiders, 20 walking trees, 20 twisted trees (in the total). Machine gunner helps.");
 	}
 	else if (L == 8)
 	{

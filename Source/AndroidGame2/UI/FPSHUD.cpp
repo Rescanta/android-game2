@@ -2336,6 +2336,14 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 	{
 		Extras.Add(FString::Printf(TEXT("Spiders: %d left"), SpidersLeft));
 	}
+	if (const int32 TreesLeft = GM->GetNightLeft(EEnemyKind::Tree))
+	{
+		Extras.Add(FString::Printf(TEXT("Walking trees: %d left"), TreesLeft));
+	}
+	if (const int32 TwistedLeft = GM->GetNightLeft(EEnemyKind::Sentinel))
+	{
+		Extras.Add(FString::Printf(TEXT("Twisted trees: %d left"), TwistedLeft));
+	}
 	if (Extras.Num() > 0)
 	{
 		Text(FString::Join(Extras, TEXT("  -  ")), FVector2D(W * 0.5f, 194.f * UIScale), 0.85f, FLinearColor(1.f, 0.85f, 0.35f, 1.f));

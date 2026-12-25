@@ -64,7 +64,7 @@ bool FLevelComputedTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("old day 4 is now level 7"), LevelPlans::OldDay(7), 4);
 	TestEqual(TEXT("old day 5 is now level 8"), LevelPlans::OldDay(8), 5);
 	TestEqual(TEXT("old day 6 is now level 9"), LevelPlans::OldDay(9), 6);
-	TestEqual(TEXT("level 6 has level 7's enemies"), LevelPlans::Make(6).Total() - LevelPlans::Make(6).NightSpiders, LevelPlans::Make(7).Total());
+	TestEqual(TEXT("level 6 has level 7's enemies"), LevelPlans::Make(6).Total() - LevelPlans::Make(6).NightExtras(), LevelPlans::Make(7).Total());
 	TestEqual(TEXT("no snakes in the 7-minute count (they come on their own)"), LevelPlans::SevenMinuteCount(EEnemyKind::Snake, 1), 0);
 	TestTrue(TEXT("day 1 had spear creatures"), LevelPlans::SevenMinuteCount(EEnemyKind::Spear, 1) > 10);
 
@@ -89,9 +89,12 @@ bool FLevelComputedTest::RunTest(const FString& Parameters)
 				}
 			}
 		}
-		TestEqual(FString::Printf(TEXT("level %d waves add up"), Level), Sum + P.HutArchers + P.NightSpiders, P.Total());
+		TestEqual(FString::Printf(TEXT("level %d waves add up"), Level), Sum + P.HutArchers + P.NightExtras(), P.Total());
 		TestEqual(TEXT("20 spiders at night only (day 6)"), P.NightSpiders, Level == 6 ? 20 : 0);
 		TestEqual(TEXT("objective names the spiders"), P.ObjectiveText().Contains(TEXT("20 spiders")), Level == 6);
+		TestEqual(TEXT("then 20 walking trees"), P.NightWalkingTrees, Level == 6 ? 20 : 0);
+		TestEqual(TEXT("then 20 twisted trees"), P.NightTwistedTrees, Level == 6 ? 20 : 0);
+		TestEqual(TEXT("objective tells their order"), P.ObjectiveText().Contains(TEXT("20 spiders, then 20 walking trees, then 20 twisted trees")), Level == 6);
 		TestEqual(TEXT("archers in the hut"), P.HutArchers, 18);
 		TestEqual(TEXT("objective names the hut"), P.ObjectiveText().Contains(TEXT("all 18 archers in the hut")), true);
 		TestTrue(TEXT("objective names something"), P.ObjectiveText().StartsWith(TEXT("Kill ")));
@@ -493,24 +496,34 @@ bool FNightSpidersTest::RunTest(const FString& Parameters)
 {
 	NightSpiderRules::FRun Run;
 	TestTrue(TEXT("other days: none"), Run.IsBeaten(0) && !Run.Tick(1.f, 0));
-	Run.Start(NightSpiderRules::CountOnDay(6));
+	Run.Start(NightSpiderRules::CountOnDay(6), NightSpiderRules::WalkingTreesOnDay(6), NightSpiderRules::TwistedTreesOnDay(6));
+	TArray<EEnemyKind> Kinds;
 	int32 Alive = 0, Killed = 0;
-	while (Killed < 20)
+	while (Killed < 60)
 	{
 		for (int32 i = 0; i < 100; ++i)
 		{
 			if (Run.Tick(0.1f, Alive))
 			{
+				Kinds.Add(Run.NextKind());
 				Run.OnCame();
 				++Alive;
 			}
 		}
-		TestEqual(FString::Printf(TEXT("%d killed: alive"), Killed), Alive, FMath::Min(5, 20 - Killed));
+		TestEqual(FString::Printf(TEXT("%d killed: alive"), Killed), Alive, FMath::Min(5, 60 - Killed));
 		TestFalse(TEXT("not beaten yet"), Run.IsBeaten(Alive));
 		--Alive;
 		++Killed;
 	}
-	TestTrue(TEXT("20 came, all dead"), Run.Came == 20 && Run.IsBeaten(Alive) && !Run.Tick(10.f, Alive));
+	if (TestEqual(TEXT("60 in all"), Kinds.Num(), 60))
+	{
+		for (int32 i = 0; i < 60; ++i)
+		{
+			TestEqual(FString::Printf(TEXT("number %d"), i + 1), Kinds[i], i < 20 ? EEnemyKind::Spider : i < 40 ? EEnemyKind::Tree : EEnemyKind::Sentinel);
+		}
+	}
+	TestEqual(TEXT("none to come"), Run.ToCome(EEnemyKind::Spider) + Run.ToCome(EEnemyKind::Tree) + Run.ToCome(EEnemyKind::Sentinel), 0);
+	TestTrue(TEXT("60 came, all dead"), Run.Came == 60 && Run.IsBeaten(Alive) && !Run.Tick(10.f, Alive));
 	return true;
 }
 
