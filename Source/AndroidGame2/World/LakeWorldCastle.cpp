@@ -130,9 +130,9 @@ namespace CastleBuildLocal
 		return PMC;
 	}
 
-	/** A whole solid flight of steps as one mesh: risers in Stone, treads in Tread, sides and back in Wall. */
+	/** A whole flight of steps as one mesh: risers, sides, back (and vaulted underside) in Stone, treads in Tread. */
 	UProceduralMeshComponent* AddFlight(AActor* Owner, USceneComponent* Root, const FVector& OriginCm, const CastleLayout::FStairFlight& S,
-		UMaterialInterface* Stone, UMaterialInterface* Tread, UMaterialInterface* Wall)
+		UMaterialInterface* Stone, UMaterialInterface* Tread, bool bIndoors, bool bVaulted = false)
 	{
 		struct FSection
 		{
@@ -154,39 +154,51 @@ namespace CastleBuildLocal
 				}
 			}
 		};
-		FSection Body, Top, Flank;
+		FSection Body, Top;
 		const FVector2D Dir = (S.EndXY - S.StartXY).GetSafeNormal();
 		const FVector2D Side(-Dir.Y, Dir.X);
-		const float Run = S.TreadDepth(), Rise = S.RiserHeight(), Base = S.StartZ - 0.1f;
+		const float Run = S.TreadDepth(), Rise = S.RiserHeight(), Base = S.StartZ - 0.15f;
 		auto At = [&](float Along, float Across, float Z) { return OriginCm + FVector(S.StartXY + Dir * Along + Side * Across, Z) * CM; };
 		const float W = S.Width * 0.5f;
+		// The top step of the upper flights reaches a little into the landing's floor: just below it, or the two flicker.
+		const float TopZ = S.EndZ - (S.bLower ? 0.f : 0.015f);
 		for (int32 i = 0; i < S.Steps; ++i)
 		{
 			const float X0 = i * Run, X1 = X0 + Run, Z0 = S.StartZ + i * Rise;
-			// (The top step reaches a little under the landing up there: just below it, or the two flicker.)
-			const float Z1 = Z0 + Rise - (i == S.Steps - 1 && !S.bLower ? 0.015f : 0.f);
-			Body.Quad(At(X0, -W, i ? Z0 : Base), At(X0, W, i ? Z0 : Base), At(X0, W, Z1), At(X0, -W, Z1), FVector(-Dir, 0.f));
+			const float Z1 = i == S.Steps - 1 ? TopZ : Z0 + Rise;
+			const float StepBase = bVaulted ? FMath::Max(S.StartZ, Z1 - 0.65f) : Base;
+			Body.Quad(At(X0, -W, i ? Z0 : StepBase), At(X0, W, i ? Z0 : StepBase), At(X0, W, Z1), At(X0, -W, Z1), FVector(-Dir, 0.f));
 			Top.Quad(At(X0, -W, Z1), At(X0, W, Z1), At(X1, W, Z1), At(X1, -W, Z1), FVector::UpVector);
 			for (const float LR : { -1.f, 1.f })
 			{
-				Flank.Quad(At(X0, LR * W, Base), At(X1, LR * W, Base), At(X1, LR * W, Z1), At(X0, LR * W, Z1), FVector(Side * LR, 0.f));
+				Body.Quad(At(X0, LR * W, StepBase), At(X1, LR * W, StepBase), At(X1, LR * W, Z1), At(X0, LR * W, Z1), FVector(Side * LR, 0.f));
+			}
+			if (bVaulted)
+			{
+				Body.Quad(At(X0, -W, StepBase), At(X1, -W, StepBase), At(X1, W, StepBase), At(X0, W, StepBase), FVector::DownVector);
+				if (i > 0)
+				{
+					const float PrevBase = FMath::Max(S.StartZ, Z0 - 0.65f);
+					if (StepBase > PrevBase + 0.001f)
+					{
+						Body.Quad(At(X0, -W, PrevBase), At(X0, W, PrevBase), At(X0, W, StepBase), At(X0, -W, StepBase), FVector(Dir, 0.f));
+					}
+				}
 			}
 		}
-		const float TopZ = S.EndZ - (S.bLower ? 0.f : 0.015f);
-		Flank.Quad(At(S.Steps * Run, -W, Base), At(S.Steps * Run, W, Base), At(S.Steps * Run, W, TopZ), At(S.Steps * Run, -W, TopZ), FVector(Dir, 0.f));
+		const float EndBase = bVaulted ? FMath::Max(S.StartZ, S.EndZ - 0.65f) : Base;
+		Body.Quad(At(S.Steps * Run, -W, EndBase), At(S.Steps * Run, W, EndBase), At(S.Steps * Run, W, TopZ), At(S.Steps * Run, -W, TopZ), FVector(Dir, 0.f));
 		UProceduralMeshComponent* PMC = NewObject<UProceduralMeshComponent>(Owner, NAME_None, RF_Transient);
 		PMC->SetupAttachment(Root);
 		PMC->bUseAsyncCooking = false;
 		PMC->SetMobility(EComponentMobility::Static);
 		PMC->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
-		const bool bIndoors = FMath::Abs(S.StartXY.Y) > 25.f;
 		PMC->SetLightingChannels(!bIndoors, bIndoors, false); // see ALakeWorld::Shade
 		PMC->CreateMeshSection(0, Body.V, Body.T, Body.N, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), true);
 		PMC->CreateMeshSection(1, Top.V, Top.T, Top.N, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), true);
-		PMC->CreateMeshSection(2, Flank.V, Flank.T, Flank.N, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), true);
 		PMC->SetMaterial(0, Stone);
 		PMC->SetMaterial(1, Tread);
-		PMC->SetMaterial(2, Wall);
+		PMC->ComponentTags.Add(TEXT("CastleStair"));
 		PMC->RegisterComponent();
 		return PMC;
 	}
@@ -1360,17 +1372,16 @@ void ALakeWorld::BuildCastleStairs()
 		const FVector2D Side(-Dir.Y, Dir.X);
 		const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X));
 		const FQuat Rot = YawQ(Yaw);
-		const float StepRun = Run / S.Steps;
-		const float StepRise = (S.EndZ - S.StartZ) / S.Steps;
 
 		if (S.bLower)
 		{
-			// One of the lower storeys' flights: solid steps (one mesh), a sloping cheek on the open side (the others stand against
-			// the outer wall; the one up to the rampart is open on both).
+			// One of the lower storeys' flights: solid steps (one mesh with carved lion stone below and step stone on treads),
+			// plus a sloping cheek on the open side (the others stand against the outer wall; the one up to the rampart is open on both).
 			const bool bIndoors = FMath::Abs(S.StartXY.Y) > 25.f;
+			UMaterialInterface* const Stone = bIndoors ? Shade(MatCastleStone) : MatCastleStone.Get();
 			UMaterialInterface* const Steps = bIndoors ? Shade(MatCastleSteps) : MatCastleSteps.Get();
 			UMaterialInterface* const Trim = bIndoors ? Shade(MatCastleStoneTrim) : MatCastleStoneTrim.Get();
-			Generated.Add(AddFlight(this, Root, O, S, Steps, Steps, bIndoors ? Shade(MatCastleStone) : MatCastleStone.Get()));
+			Generated.Add(AddFlight(this, Root, O, S, Stone, Steps, bIndoors));
 			const FVector Along(Delta.X, Delta.Y, S.EndZ - S.StartZ);
 			const FQuat Slope = FRotationMatrix::MakeFromXZ(Along, FVector::UpVector).ToQuat();
 			for (const float LR : { -1.f, 1.f })
@@ -1384,24 +1395,12 @@ void ALakeWorld::BuildCastleStairs()
 			continue;
 		}
 
+		// Upper flights: one seamless mesh with carved lion stone below the steps and step stone on treads.
+		// Elevated rampart-to-lookout flights use a vaulted 0.65 m stringer so there's open headroom underneath.
 		const bool bLookoutFlight = S.StartZ > CastleLayout::TerraceZ + 0.5f;
-		if (!bLookoutFlight)
-		{
-			Generated.Add(AddFlight(this, Root, O, S, MatCastleSteps, MatCastleSteps, MatCastleStone)); // solid down to the ground
-		}
-		for (int32 i = 0; bLookoutFlight && i < S.Steps; ++i)
-		{
-			const float T0 = (i + 0.5f) * StepRun;
-			const FVector2D XY = S.StartXY + Dir * T0;
-			// (The last tread reaches a little into the landing: just under it, or the two flicker.)
-			const float TopZ = S.StartZ + (i + 1) * StepRise - (i == S.Steps - 1 ? 0.015f : 0.f);
-			// Sleek vaulted stone stringer (0.55 m deep), so there's open headroom underneath.
-			const float BotZ = FMath::Max(S.StartZ, TopZ - 0.65f);
-			// Step riser + tread in the Castle steps stone.
-			AddBox(MatCastleSteps, O + FVector(XY.X, XY.Y, (BotZ + TopZ - 0.08f) * 0.5f) * CM, FVector(StepRun + 0.06f, S.Width, FMath::Max(TopZ - 0.08f - BotZ, 0.08f)) * CM, Rot);
-			AddBox(MatCastleSteps, O + FVector(XY.X, XY.Y, TopZ - 0.04f) * CM, FVector(StepRun + 0.09f, S.Width + 0.04f, 0.08f) * CM, Rot);
-		}
+		Generated.Add(AddFlight(this, Root, O, S, MatCastleStone, MatCastleSteps, false, bLookoutFlight));
 
+		// Clean top landing platform connecting the top step seamlessly into the destination terrace/rampart/lookout!
 		const bool bGrandFlight = (f == 0 || f == 1);
 		if (bGrandFlight)
 		{
@@ -1422,7 +1421,8 @@ void ALakeWorld::BuildCastleStairs()
 		{
 			// Stone bridge extending from top step (X=25.0) straight onto the NW/NE circular sniper lookout deck!
 			const FVector2D BridgeC = S.EndXY + Dir * 2.2f;
-			AddBox(MatCastleSteps, O + FVector(BridgeC.X, BridgeC.Y, S.EndZ - 0.235f) * CM, FVector(4.6f, S.Width + 0.3f, 0.44f) * CM, Rot);
+			AddBox(MatCastleStone, O + FVector(BridgeC.X, BridgeC.Y, S.EndZ - 0.27f) * CM, FVector(4.6f, S.Width + 0.3f, 0.36f) * CM, Rot);
+			AddBox(MatCastleSteps, O + FVector(BridgeC.X, BridgeC.Y, S.EndZ - 0.055f) * CM, FVector(4.6f, S.Width + 0.3f, 0.08f) * CM, Rot);
 		}
 
 		// Stepped carved stone cheek-wall balustrades flanking the staircase (for ground/terrace/grand stairs).
