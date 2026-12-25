@@ -16,6 +16,7 @@
 #include "Enemy/EnemyCreature.h"
 #include "Enemy/EnemyNav.h"
 #include "Game/Friendly.h"
+#include "Game/LakeGameMode.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/ShotEffects.h"
@@ -274,6 +275,10 @@ float AAllyGunner::TakeDamage(float DamageAmount, const FDamageEvent& DamageEven
 			Audio->PlayDeathYell(EVoiceKind::Creature, GetActorLocation() + FVector(0, 0, 60.f));
 		}
 		SetLifeSpan(8.f);
+		if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); GM && !bCastleAlly)
+		{
+			GM->OnGunnerFell();
+		}
 		UE_LOG(LogAllyGunner, Log, TEXT("Gunner fell"));
 	}
 	return DamageAmount;

@@ -320,6 +320,19 @@ FLevelPlan LevelPlans::Make(int32 Level)
 			Plan.Waves.Add(BigWave());
 		}
 	}
+	if (Plan.Waves.Num() > MaxWaves)
+	{
+		// Whatever would have come later never comes, but one of the giants lost that way comes in wave 1.
+		Plan.Waves.SetNum(MaxWaves);
+		if (Plan.CountOf(EEnemyKind::Giant) < Giants)
+		{
+			Plan.Waves[0].Units.Add(Unit(EEnemyKind::Giant));
+		}
+	}
+	if (Level == FirstGiantLevel)
+	{
+		Plan.Waves.Last().Units.Add(Unit(EEnemyKind::Giant)); // the very last enemy of the day
+	}
 	return Plan;
 }
 
