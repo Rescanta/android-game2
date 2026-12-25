@@ -608,10 +608,6 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 				HUD->SetScreen(EMenuScreen::Shop);
 			}
 		}
-		if (IsLakeCampaign())
-		{
-			ShowSpecialChoice(); // before the shop
-		}
 	}
 	else if (!ALakeShotDirector::IsRequested() && !bSurvival && !bSurvival2 && !bTest && !bCastle)
 	{
@@ -651,18 +647,7 @@ void ALakeGameMode::ChooseSpecial(SpecialRules::EPlan Plan, EWeapon Item)
 	Special.Item = Item;
 	PrepareSpecials(DayClock.Day);
 	UE_LOG(LogLakeGame, Log, TEXT("Special item: %s, plan %d"), FWeaponSpec::Get(Special.Item).Name, int32(Special.Plan));
-	if (!bInStartShop)
-	{
-		BeginBriefing(); // a new round from day 1: no start shop
-		return;
-	}
-	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
-	{
-		if (AFPSHUD* HUD = It->Get()->GetHUD<AFPSHUD>())
-		{
-			HUD->SetScreen(EMenuScreen::Shop);
-		}
-	}
+	BeginBriefing();
 }
 
 void ALakeGameMode::PrepareSpecials(int32 Day)
@@ -718,6 +703,11 @@ void ALakeGameMode::LeaveStartShop()
 		MatchState = ELakeMatchState::Playing;
 		UGameplayStatics::SetGamePaused(this, false);
 		SetMenuModeAll(false);
+		return;
+	}
+	if (IsLakeCampaign())
+	{
+		ShowSpecialChoice(); // after the shop; the briefing follows it
 		return;
 	}
 	BeginBriefing();

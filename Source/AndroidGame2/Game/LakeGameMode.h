@@ -169,10 +169,10 @@ public:
 	bool IsWaveCleared() const { return (bSurvival || bSurvival2) && AllKilledTime >= 0.f; }
 	/** True while the start-of-game shop is open (its button says START). */
 	bool IsInStartShop() const { return bInStartShop; }
-	/** START in the start shop: on to the level 1 briefing. */
+	/** START in the start shop: on to the choice of a special item (Lake), then the level 1 briefing. */
 	void LeaveStartShop();
-	/** A Lake game starts with this choice (EMenuScreen::SpecialChoice, world paused): one special item for half of the
-	 *  days, or none until the last day (SpecialRules). It goes on to the start shop / the briefing. */
+	/** After the start shop a Lake game asks for this choice (EMenuScreen::SpecialChoice, world paused): one special item for half of the
+	 *  days, or none until the last day (SpecialRules). It goes on to the briefing. */
 	bool IsChoosingSpecial() const { return bChoosingSpecial; }
 	void ChooseSpecial(SpecialRules::EPlan Plan, EWeapon Item);
 	const SpecialRules::FChoice& GetSpecialChoice() const { return Special; }

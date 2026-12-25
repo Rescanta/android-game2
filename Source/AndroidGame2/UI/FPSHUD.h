@@ -5,6 +5,7 @@
 #include "Game/TestRules.h"
 #include "Player/Weapons.h"
 #include "UI/FpsCounter.h"
+#include "Player/WeaponPictogram.h"
 #include "FPSHUD.generated.h"
 
 enum class EMenuButton : uint8
@@ -138,6 +139,9 @@ private:
 	void DrawTouchControls();
 	void DrawMenu();
 	void DrawSettings();
+	/** A price: green outline = the player has the money, red = too expensive (it can still be tapped: that says why it
+	 *  isn't sold). Hit = the area that reacts, when larger than the plate. */
+	void PriceButton(const FBox2D& Rect, const FString& Label, EMenuButton Which, int32 Index, bool bAffordable, float TextScale, const FBox2D* Hit = nullptr);
 	void DrawShop();
 	void DrawTextEntry(const FString& Title, const FString& Hint);
 	void DrawTestSetup();
@@ -147,6 +151,11 @@ private:
 	/** EXTRAS: the modes besides the Lake (the main one): SURVIVAL and CASTLE DEFENCE. */
 	void DrawExtras();
 	void DrawSpecialChoice();
+	/** Round white sign with the special item's black pictogram, like over the items on the ground, plus a mark that tells
+	 *  it from the normal weapon that looks the same; Index = NumItems = NONE. */
+	void DrawSpecialSign(int32 Index, const FVector2D& Centre, float Radius);
+	/** Pictograms of SpecialRules::Items, made when first shown. */
+	TArray<FWeaponPictogram> SpecialPictograms;
 	/** Text in as many centred lines as it needs to fit MaxWidth; returns the Y after the last one. */
 	float WrappedText(const FString& S, const FVector2D& TopCentre, float Scale, const FLinearColor& Color, float MaxWidth);
 	/** SURVIVAL: choose the map (picture + record per map) or MULTIPLAYER. */
