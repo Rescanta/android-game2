@@ -20,7 +20,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   its own instance in both layers, the unused one shrunk to nothing; only switching trees change, layers are never rebuilt, so nothing blinks). Grass: very dense coded tufts only in a patch centred 5 m ahead of the camera (`FGrassRingRules::AheadM`: they sink away 18-23 m in front, 8-13 m behind)
   (`World/GrassRing`: dense near / sparse far, sinks into the ground at the edge, unlit, wind sway in the vertex
   shader); a second dense patch where the sniper rifle points whenever it is in hand (ready before aiming); flat 2D
-  grass cards (`SM_GrassCard`, `M_GrassFar`) in a ring out to 45 m, rising where the tufts sink away. Made-up extras: 2-storey house of red field stones (the user's photo `SourceArt/Reference/house_stone.jpg` -> `tools/art/house_stone.py` -> `T_Brick` / `MI_Brick`; the code still says brick)
+  grass cards (`SM_GrassCard`, `M_GrassFar`) in a ring out to 45 m, rising where the tufts sink away. Made-up extras: 2-storey house of red field stones (the user's photo `SourceArt/Reference/house_stone.jpg` -> `tools/art/house_stone.py` -> `T_Brick` / `MI_Brick`, longest stones 6 cm (user's wish, `HOUSE_STONE_TILE`); the code still says brick)
   (enterable, stairs), pier, footpath round the lake.
   HUT ON CHICKEN LEGS (user's picture `SourceArt/Reference/chicken_hut.jpg`; `World/ChickenHut`, rules + layout in
   `World/ChickenHutRules.h`, `Tests/ChickenHutTests.cpp`): log cabin on the meadow across the lake
@@ -63,7 +63,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   PATHS + SKY from the user's photos (Lake map only): footpaths = `T_Path` (`SourceArt/Reference/path_ground.jpg` laid flat + quilted, `tools/art/path_texture.py`;
   shown where the ground's vertex colour G is set, `FLakeTerrain::SurfaceWeights`; user wants it dark: tint in `material_terrain`). Sky = `M_LakeSky` / `T_LakeSky`
   (`lake_sky.jpg`: its blue by height + its cloud set round the sky, `tools/art/sky_texture.py`); at sunset / night / sunrise the engine's sky with the clouds tinted
-  (`DayRules::PhotoSky`). Other maps keep `M_Sky`. `tools/build-lake-photos.sh` redoes both. Shots `83*`.
+  (`DayRules::PhotoSky`). Other maps keep `M_Sky`. `tools/build-lake-photos.sh` redoes both (and the house walls). Shots `83*`.
 - **Sun stages + drawn shadows**: the sun NEVER moves during a level; each level has one of 8 fixed stages in turn
   (`DayRules::Stage`, `StageForLevel` = (level-1) % 8): noon overhead, +3 h, +3 h, +3 h, sunset (8 deg), NIGHT
   (moonlight, darker exposure held by `ALakeWorld::PostProcess`, unlit grass/fog/pictures dimmed via MPC `Unlit`),
