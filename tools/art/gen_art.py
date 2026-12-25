@@ -558,9 +558,9 @@ def _ashlar(rng, rows, cols, mortar, col_a, col_b, mortar_col, bevel=6.0, grain=
 
 CASTLE_PHOTO_N = 1024
 CASTLE_PHOTOS = [
-	("T_CastleStone", os.path.join(ROOT, "SourceArt", "Reference", "castle_wall.jpg")),
-	("T_CastleCobble", os.path.join(ROOT, "SourceArt", "Reference", "castle_floor.jpg")),
-	("T_CastleSteps", os.path.join(ROOT, "SourceArt", "Reference", "castle_steps.jpg")),
+	("T_CastleTower", os.path.join(ROOT, "SourceArt", "Reference", "castle_wall.jpg")),
+	("T_CastleCobble", os.path.join(ROOT, "SourceArt", "Reference", "castle_steps.jpg")),
+	("T_CastleSteps", os.path.join(ROOT, "SourceArt", "Reference", "castle_floor.jpg")),
 ]
 
 
@@ -729,7 +729,7 @@ def tex_castle_tower_photo():
 
 	out = Image.fromarray((np.clip(seamless, 0, 1) * 255.0 + 0.5).astype(np.uint8), "RGB")
 	out = out.resize((CASTLE_PHOTO_N, CASTLE_PHOTO_N), Image.LANCZOS)
-	out.save(os.path.join(TEX, "T_CastleTower.png"))
+	out.save(os.path.join(TEX, "T_CastleStone.png"))
 
 
 def tex_castle_photos():

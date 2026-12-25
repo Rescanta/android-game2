@@ -45,10 +45,10 @@ namespace CastleBuildLocal
 		TArray<FVector2D> UV;
 		TArray<int32> T;
 		// Side quads (flat-shaded per face for crisp octagonal/polygonal light catching).
-		// Continuous cylindrical UVs: integer tiles around the circumference (~4.8 m per tile) and matching 1:1 vertical scale
-		// so patterned tower textures (such as the golden stone lion relief) wrap cleanly without seam or stretching.
+		// Continuous cylindrical UVs: integer tiles around the circumference (~2.8 m per tile) and matching 1:1 vertical scale
+		// so tower stonework wraps cleanly without seam or stretching.
 		const float CircumferenceCm = UE_TWO_PI * RadiusCm;
-		const float TilesAround = static_cast<float>(FMath::Max(2, FMath::RoundToInt(CircumferenceCm / 480.f)));
+		const float TilesAround = static_cast<float>(FMath::Max(2, FMath::RoundToInt(CircumferenceCm / 280.f)));
 		const float TileSizeCm = CircumferenceCm / TilesAround;
 		const float V0 = -Z0Cm / TileSizeCm;
 		const float V1 = -Z1Cm / TileSizeCm;
