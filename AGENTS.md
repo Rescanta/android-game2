@@ -307,7 +307,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   Shots: glowing tracers fly muzzle -> impact, then a splash by surface (dirt / water / blood / sparks / dust in the
   wall's colour; `AShotEffects`, pooled primitives, no particle assets); muzzle fire = cone flames. AIM toggles zoom. Crosshair white, GREEN on a friendly (non-enemy) creature (actor tag `Friendly::Tag`, `Game/Friendly.h`; none in the game yet). Player walks 770 cm/s (as fast as the spear creature runs), 240 health.
   ENERGY bar (`Player/Stamina.h`): RUN toggles running at 2x speed; a full bar = 10 s of running or 10 high jumps
-  (jumps 2x the old height, at 2x the real-world pace: `JumpPace`, 4x gravity only while jumping; with no energy a jump is the old low one, free;
+  (jumps 2x the old height, at 2x the real-world pace: `JumpPace`, 4x gravity in every jump and fall (stepping off an edge too), except when thrown (blaster kick, a flyer's throw: `bThrown`); with no energy a jump is the old low one, free;
   a press up to 0.2 s before landing or just after leaving the ground still jumps, `AFPSCharacter::TryWantedJump`, `Player.Jump` test); refills after 1 s rest (12 s from empty).
 - **SPECIAL ITEMS (Lake days only)** (`Player/SpecialItems.h/.cpp` rules + `Tests/SpecialItemTests.cpp`; `SpecialRules::Items` / `IsSpecialItem`; new weapons go at
   the END of `EWeapon`, saves keep them by number, so the normal RIFLE comes after `Thighs`; `LooksLike(W)` = the normal gun whose model / shot / sound they share). NEW GAME (and PLAY DAY 1 after a

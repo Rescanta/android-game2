@@ -147,7 +147,8 @@ public:
 
 	/** Top walking speed (cm/s): as fast as the spear creature runs (FCreatureBrain::ChaseSpeed). */
 	static constexpr float WalkSpeed = 770.f;
-	/** Jumps run at twice the real-world pace: same height, up and down in half the time (gravity goes with the square). */
+	/** Jumps run at twice the real-world pace: same height, up and down in half the time (gravity goes with the square).
+	 *  Every other fall that isn't a throw uses the same gravity, so coming down always looks the same. */
 	static constexpr float JumpPace = 2.f;
 	static constexpr float JumpGravity = JumpPace * JumpPace;
 	/** Jump speed of a high (energy) jump: twice the old 470 cm/s jump's height (height ~ speed squared). */
@@ -238,8 +239,8 @@ private:
 	float JumpGraceLeft = 0.f;
 	float JumpStuckTime = 0.f;
 	float LastJumpTickZ = 0.f;
-	float JumpFromZ = 0.f;
 	bool bJumpGravity = false;
+	bool bThrown = false; // in the air because something threw the player
 	bool bGraceJump = false; // the jump under way was allowed by the grace time
 	/** Jump boots on / off. */
 	void UpdateJumpPerk();

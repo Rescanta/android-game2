@@ -654,6 +654,41 @@ bool FPlayerJumpTest::RunTest(const FString& Parameters)
 	TestTrue(FString::Printf(TEXT("%.2f s in the air"), Air), Air > 0.55f && Air < 0.78f);
 	TestEqual(TEXT("Ordinary gravity after landing"), Move->GravityScale, 1.f);
 
+	// Getting up takes as long as getting down, whatever the frame rate.
+	for (const float Fps : { 30.f, 60.f, 120.f })
+	{
+		TestTrue(TEXT("Standing before the timing"), Settle());
+		const float From = Player->GetActorLocation().Z;
+		float Up = 0.f, Down = 0.f, High = From;
+		Tap();
+		for (int32 i = 0; i < 300; ++i)
+		{
+			Test.World->Tick(LEVELTICK_All, 1.f / Fps);
+			++GFrameCounter;
+			if (!Move->IsFalling())
+			{
+				if (Up > 0.f) { break; }
+				continue;
+			}
+			High = FMath::Max(High, float(Player->GetActorLocation().Z));
+			(Move->Velocity.Z > 0.f ? Up : Down) += 1.f / Fps;
+		}
+		AddInfo(FString::Printf(TEXT("Jump at %.0f fps: up %.3f s, down %.3f s, %.0f cm high"), Fps, Up, Down, High - From));
+		TestTrue(TEXT("Up in 0.34 s"), FMath::Abs(Up - 0.34f) < 0.05f);
+		TestTrue(TEXT("Down in 0.34 s"), FMath::Abs(Down - 0.34f) < 0.05f);
+	}
+
+	// Stepping off an edge 3 m up: down at the same pace as after a jump (0.39 s, not 0.78 s).
+	{
+		TestTrue(TEXT("Standing before the edge"), Settle());
+		Player->SetActorLocation(Player->GetActorLocation() + FVector(0, 0, 300.f));
+		Move->SetMovementMode(MOVE_Falling);
+		float Fall = 0.f;
+		while (Move->IsFalling() && Fall < 3.f) { Tick(); Fall += Dt; }
+		AddInfo(FString::Printf(TEXT("3 m down off an edge: %.3f s"), Fall));
+		TestTrue(TEXT("Off an edge as fast as a jump"), FMath::Abs(Fall - 0.39f) < 0.06f);
+	}
+
 	// Pressed just before landing: jumps on landing. Pressed at the top: no second jump.
 	TestTrue(TEXT("Standing again"), Settle());
 	Tap();
@@ -688,5 +723,12 @@ bool FPlayerJumpTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Jump gravity"), Move->GravityScale, AFPSCharacter::JumpGravity);
 	Player->LaunchCharacter(FVector(0, 0, 500.f), true, true);
 	TestEqual(TEXT("Thrown: ordinary gravity"), Move->GravityScale, 1.f);
+	// Thrown while standing: ordinary gravity all the way too.
+	for (int32 i = 0; i < 90; ++i) { Tick(); }
+	TestTrue(TEXT("Standing before the second throw"), Settle());
+	Player->LaunchCharacter(FVector(0, 0, 500.f), true, true);
+	Tick(); Tick();
+	TestTrue(TEXT("Thrown off the ground"), Move->IsFalling());
+	TestEqual(TEXT("Thrown off the ground: ordinary gravity"), Move->GravityScale, 1.f);
 	return true;
 }
