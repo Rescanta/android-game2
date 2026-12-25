@@ -3,7 +3,7 @@
 Reads the original .glb files in SourceArt/ThirdParty/quaternius/ and writes, for the game, a lighter version:
 - Meshes/SM_QT_<name>.gltf: the tree as ONE mesh with two material slots (0 = bark, 1 = leaves); only positions,
   normals and UVs (vertex colours dropped). LODs (fewer triangles far away) are added on import (build_content.py).
-- Textures/T_QT_*.png: bark and leaf textures shrunk from 1024 to 512 px, no normal maps (lower quality, a quarter
+- Textures/T_QT_*.png: leaf textures shrunk from 1024 to 512 px, no normal maps (lower quality, a quarter
   of the memory). The red "twisted tree" leaves are turned grey so the material can tint them (blossom, green).
 
 Run by gen_art.py (system Python, numpy + Pillow).
@@ -23,10 +23,9 @@ SRC = os.path.join(ROOT, "SourceArt", "ThirdParty", "quaternius")
 OUT = os.path.join(ROOT, "SourceArt", "Generated")
 TEX_SIZE = 512
 
-# Image name in the .glb -> texture written for the game.
+# Image name in the .glb -> texture written for the game. (Their bark is not used: every tree wears the user's photo,
+# T_QT_Bark, made by old_tree.py.)
 TEXTURES = {
-	"Bark_NormalTree.png": "T_QT_Bark",
-	"Bark_TwistedTree.png": "T_QT_BarkTwisted",
 	"Leaves_NormalTree_C.png": "T_QT_Leaves",
 	"Leaf_Pine_C.png": "T_QT_Pine",
 	"Leaves_TwistedTree_C.png": "T_QT_LeavesTwisted",
@@ -72,8 +71,6 @@ def write_texture(name, raw):
 		lum = lum / max(float(np.percentile(lum[a[..., 3] > 0.5], 90)), 1e-3) * 0.9
 		a[..., :3] = np.clip(lum, 0, 1)
 		img = Image.fromarray((a * 255).astype(np.uint8), "RGBA")
-	if name.startswith("T_QT_Bark"):
-		img = img.convert("RGB")
 	img.save(os.path.join(OUT, "Textures", name + ".png"))
 
 

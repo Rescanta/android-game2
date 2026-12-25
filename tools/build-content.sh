@@ -8,7 +8,8 @@ python3 "$PROJECT_DIR/tools/art/gen_art.py"
 Q="$PROJECT_DIR/SourceArt/ThirdParty/quaternius"
 CARDS="$PROJECT_DIR/SourceArt/Generated/TreeCards"
 blender -b --factory-startup -P "$PROJECT_DIR/tools/art/tree_cards.py" -- "$CARDS" 512 \
-	"$Q"/Pine_{1,2,3,4,5}.glb "$Q"/Tree_{1,2,3,4,5}.glb "$Q"/TwistedTree_{1,2,3,4,5}.glb 2>&1 | grep "\[tree_cards\]" || { echo "tree_cards FAILED"; exit 1; }
+	"$Q"/Pine_{1,2,3,4,5}.glb "$Q"/Tree_{1,2,3,4,5}.glb "$Q"/TwistedTree_{1,2,3,4,5}.glb \
+	"$PROJECT_DIR/SourceArt/Generated/OldTree/Meshes/SM_OldTree.gltf" 2>&1 | grep "\[tree_cards\]" || { echo "tree_cards FAILED"; exit 1; }
 # Pictures of dense clumps of 5 trees for deep in the fog (a few repeated clump pictures, T_TreeClumps).
 CLUMPS="$PROJECT_DIR/SourceArt/Generated/TreeClumps"
 blender -b --factory-startup -P "$PROJECT_DIR/tools/art/tree_clumps.py" -- "$CLUMPS" 512 "$Q" 2>&1 \
