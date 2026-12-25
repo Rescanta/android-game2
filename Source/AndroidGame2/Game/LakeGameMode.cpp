@@ -1768,6 +1768,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		NightSpiders.OnCame();
 	}
 	const int32 AliveCounted = GetAliveCounted();
+	Waves.Tick(DeltaSeconds);
 	if (Waves.Advance(AliveCounted, SpawnQueue.Num() == 0))
 	{
 		SpawnQueue.Append(Waves.Current()->Units);

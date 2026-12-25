@@ -156,7 +156,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Levels = waves** (shown on screen as "DAY N" everywhere: HUD, briefing, end screen, saves; the code says level and day: `Game/LevelPlan.h` plain C++ + tests, `FLevelPlan`,
   `FWaveRun`, `ALakeGameMode`): before each level a BRIEFING lists what must be killed ("40 enemies with spears",
   "12 flying enemies, 5 giants..."; `FLevelPlan::ObjectiveLines`), world paused, CONTINUE starts it. A level is a list of
-  waves: the next wave comes once every enemy of the last one is dead; all waves dead -> level won ("ALL ENEMIES
+  waves: the next wave comes once every enemy of the last one is dead, or 40 s after it began with 4 or fewer wave enemies left (`FWaveRun::EarlyNextWave*`; so at most 4 + one wave alive; day 12 too); all waves dead -> level won ("ALL ENEMIES
   KILLED!", 3 s, then the level-end screen). No timer: the HUD shows "Killed X / Y" + "Wave a / b". Levels the user
   wrote down are `LevelPlans::Custom` (level 1 = 40 spear creatures, waves of 10); the rest are computed
   (`LevelPlans::Make`): what the old 7-minute day spawned (`SevenMinuteCount`, the old `SpawnRules` clocks over 5 min)
@@ -193,7 +193,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`AFPSHUD::DrawBowGiantBar`). 5 s after his death the castle's BOSS BRUTE WITH THE AXE comes out of the woods too; HIS death wins
   the day (hut stops, enemies flee or hide in it, fanfare, banner), and the day can't end without it. Both bosses are extra
   (`bCountsForLevel` false: the waves go on around them) and always shown as orange dots on the minimap. Shots `33*`, `34`, `10m*`, `10n*`.
-  The day's waves are ENDLESS (`FLevelPlan::bEndless`: 10 spears, 2 giants + 8 spears, 10 spears...; the next once the last is dead) until the brute
+  The day's waves are ENDLESS (`FLevelPlan::bEndless`: 10 spears, 2 giants + 8 spears, 10 spears...; the next as on every Lake day) until the brute
   with the axe is dead; no snakes / flyers / mosquitoes that day. ARCHERS IN THE HUT ON LEGS (`World/HutArchers.h` rules + `FHutGarrison`,
   `ALakeGameMode::TickHutArchers`, `AEnemyCreature::StationInHut`): 2 shoot from the porch (across the whole lake), 2 wait inside and replace the dead ones, a
   new one appears inside 4 s later; attached to the hut (they ride along, no physics), never counted for the waves; once the day is won they go in.

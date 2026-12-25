@@ -386,6 +386,7 @@ void FWaveRun::Start(const FLevelPlan& InPlan)
 	Wave = -1;
 	Killed = 0;
 	KilledInWave = 0;
+	WaveElapsed = 0.f;
 }
 
 bool FWaveRun::Advance(int32 AliveCounted, bool bQueueEmpty)
@@ -394,10 +395,12 @@ bool FWaveRun::Advance(int32 AliveCounted, bool bQueueEmpty)
 	{
 		return false;
 	}
-	if (Wave < 0 || (AliveCounted <= 0 && bQueueEmpty))
+	const bool bEarly = WaveElapsed >= EarlyNextWaveSeconds && AliveCounted <= EarlyNextWaveMaxRemaining;
+	if (Wave < 0 || ((AliveCounted <= 0 || bEarly) && bQueueEmpty))
 	{
 		++Wave;
-		KilledInWave = 0;
+		KilledInWave = -FMath::Max(0, AliveCounted);
+		WaveElapsed = 0.f;
 		return true;
 	}
 	return false;

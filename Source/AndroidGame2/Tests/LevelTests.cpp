@@ -150,6 +150,45 @@ bool FWaveRunTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaveEarlyTest, "AndroidGame2.Level.WaveComesEarly", LevelTestsLocal::Flags)
+bool FWaveEarlyTest::RunTest(const FString& Parameters)
+{
+	// On every Lake day: the next wave after 40 s with 4 or fewer left, who count towards the next wave's limit too.
+	for (int32 Day = 1; Day <= LevelPlans::MaxLakeDays; ++Day)
+	{
+		FWaveRun R;
+		R.Start(LevelPlans::Make(Day));
+		R.Tick(100.f); // (nothing before the first wave counts)
+		R.Advance(0, true);
+		R.Tick(39.f);
+		TestFalse(FString::Printf(TEXT("day %d: not before 40 s"), Day), R.Advance(4, true));
+		R.Tick(1.5f);
+		TestFalse(TEXT("not with 5 left"), R.Advance(5, true));
+		TestFalse(TEXT("not while some are still being placed"), R.Advance(4, false));
+		const int32 First = R.Current()->Enemies();
+		for (int32 i = 0; i < First - 4; ++i)
+		{
+			R.OnKilled();
+		}
+		TestTrue(TEXT("4 left after 40 s: the next one"), R.Advance(4, true) && R.Wave == 1);
+		TestFalse(TEXT("the clock starts again with each wave"), R.Advance(4, true));
+		if (R.Plan.bEndless)
+		{
+			TestEqual(TEXT("the 4 left over are still to be killed"), R.Remaining(), R.Current()->Enemies() + 4);
+		}
+		R.Tick(41.f);
+		TestFalse(TEXT("those left over count: 5 in all is too many"), R.Advance(5, true));
+		TestTrue(TEXT("all dead: at once"), R.Advance(0, true));
+	}
+	FWaveRun Last;
+	Last.Start(LevelPlans::Make(1));
+	while (Last.Advance(0, true)) {}
+	Last.Tick(100.f);
+	TestFalse(TEXT("nothing after the last wave"), Last.Advance(4, true));
+	TestFalse(TEXT("the day waits for the last 4"), Last.IsComplete(4, true));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSoldierBetrayalTest, "AndroidGame2.Level.SoldierBetrayal", LevelTestsLocal::Flags)
 bool FSoldierBetrayalTest::RunTest(const FString& Parameters)
 {
