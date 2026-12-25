@@ -65,6 +65,11 @@ def import_textures():
 		if name.startswith("T_Face"):
 			# Keep the creature's eyes and teeth crisp at a distance (smaller mips are sharpened, not just blurred).
 			tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN6)
+		if name in ("T_CastleStone", "T_CastleCobble", "T_CastleSteps"):
+			# Keep the Castle photo textures at full 1024px resolution on mobile (sg.TextureQuality=0 otherwise drops
+			# streamed textures by 2.5 mips down to 128-256px) and sharpen mips so stones stay crisp at distance.
+			tex.set_editor_property("never_stream", True)
+			tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN4)
 		textures[name] = tex
 	log("textures: %d" % len(textures))
 	return textures

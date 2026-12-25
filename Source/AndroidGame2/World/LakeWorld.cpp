@@ -161,7 +161,7 @@ void ALakeWorld::ApplyLowEndRenderingSettings()
 	Set(TEXT("r.LightShaftQuality"), TEXT("0"));
 	Set(TEXT("r.RefractionQuality"), TEXT("0"));
 	Set(TEXT("r.Tonemapper.Quality"), TEXT("1"));
-	Set(TEXT("r.MaxAnisotropy"), TEXT("1"));
+	Set(TEXT("r.MaxAnisotropy"), TEXT("4"));
 	Set(TEXT("r.ShadowQuality"), TEXT("1"));
 	Set(TEXT("r.Shadow.CSM.MaxMobileCascades"), TEXT("1"));
 	Set(TEXT("r.Shadow.MaxCSMResolution"), TEXT("512"));

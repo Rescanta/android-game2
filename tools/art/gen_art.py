@@ -677,8 +677,10 @@ def _make_seamless_photo(src_path, out_name, out_size=CASTLE_PHOTO_N):
 		seam_v, feather=2.5)
 	seamless[:ov_y, :] = np.transpose(blended_v, (1, 0, 2))
 
+	from PIL import ImageFilter
 	out = Image.fromarray((np.clip(seamless, 0, 1) * 255.0 + 0.5).astype(np.uint8), "RGB")
 	out = out.resize((out_size, out_size), Image.LANCZOS)
+	out = out.filter(ImageFilter.UnsharpMask(radius=1.0, percent=60, threshold=2))
 	out.save(os.path.join(TEX, out_name + ".png"))
 
 
@@ -726,8 +728,10 @@ def tex_castle_tower_photo():
 		seam_v, feather=2.5)
 	seamless[:ov_y, :] = np.transpose(blended_v, (1, 0, 2))
 
+	from PIL import ImageFilter
 	out = Image.fromarray((np.clip(seamless, 0, 1) * 255.0 + 0.5).astype(np.uint8), "RGB")
 	out = out.resize((CASTLE_PHOTO_N, CASTLE_PHOTO_N), Image.LANCZOS)
+	out = out.filter(ImageFilter.UnsharpMask(radius=1.0, percent=60, threshold=2))
 	out.save(os.path.join(TEX, "T_CastleStone.png"))
 
 
