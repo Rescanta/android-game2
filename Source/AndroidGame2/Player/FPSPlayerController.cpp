@@ -640,8 +640,10 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		{
 			const EWeapon W = Shop::BuyList()[Index];
 			int32 Slot = INDEX_NONE;
+			const bool bRefill = C->GetArsenal().FindSlot(W) != INDEX_NONE;
 			const Shop::EResult R = Shop::Buy(C->GetArsenalMutable(), W, GM->GetEurosMutable(), Slot);
-			Report(R, AGameAudio::EShopSound::Buy, FString::Printf(TEXT("Bought %s (slot %d)"), FWeaponSpec::Get(W).Name, Slot + 1));
+			Report(R, AGameAudio::EShopSound::Buy, bRefill ? FString::Printf(TEXT("%s refilled"), FWeaponSpec::Get(W).Name)
+				: FString::Printf(TEXT("Bought %s (slot %d)"), FWeaponSpec::Get(W).Name, Slot + 1));
 		}
 		break;
 	case EMenuButton::Key:

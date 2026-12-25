@@ -15,7 +15,7 @@ namespace TestRulesLocal
 		{ TEXT("Anaconda"), TEXT("Golden anaconda"),     EEnemyKind::Anaconda, EEnemyVariant::Normal },
 		{ TEXT("Mosquito"), TEXT("Giant mosquito"),      EEnemyKind::Mosquito, EEnemyVariant::Normal },
 		{ TEXT("Sentinel"), TEXT("Twisted tree"),        EEnemyKind::Sentinel, EEnemyVariant::Normal },
-		{ TEXT("Spider"),   TEXT("Spider (hairy)"),      EEnemyKind::Spider,   EEnemyVariant::Normal },
+		{ TEXT("Spider"),   TEXT("Spider"),              EEnemyKind::Spider,   EEnemyVariant::Normal },
 	};
 }
 

@@ -164,6 +164,8 @@ struct ANDROIDGAME2_API FRifleState
 		const float Move = FMath::Max(0.01f, FMath::Min(0.3f, ReloadTime * 0.3f)); // seconds down, and up
 		return FMath::SmoothStep(0.f, 1.f, FMath::Min(ReloadTime - ReloadLeft, ReloadLeft) / Move);
 	}
+	/** How much of the reload is done, 0..1 (the green bar on screen); 0 = not reloading. */
+	float ReloadShare() const { return IsReloading() ? FMath::Clamp(1.f - ReloadLeft / FMath::Max(ReloadTime, 0.01f), 0.f, 1.f) : 0.f; }
 	/** Advance time; finishes a reload when its timer runs out. */
 	void Tick(float DeltaSeconds);
 	/** Try to fire one shot (or swing) now. Starts a reload automatically when the magazine runs dry. */
@@ -231,6 +233,8 @@ struct ANDROIDGAME2_API FArsenal
 	void AddBullets(int32 Index, int32 Bullets);
 	/** One more magazine of bullets into the reserve of this slot (up to its max). False if full / no gun. */
 	bool AddMagazine(int32 Index);
+	/** The weapon in that slot has all its ammo again (paid for in the shop: Shop::RefillPrice). */
+	void RefillSlot(int32 Index);
 	void Tick(float DeltaSeconds) { State().Tick(DeltaSeconds); }
 
 	/** Upgrades per kind of weapon (kept while it is carried; selling it resets them). */

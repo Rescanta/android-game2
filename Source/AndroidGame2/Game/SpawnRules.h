@@ -17,7 +17,7 @@ enum class EEnemyKind : uint8
 	Anaconda, // golden anaconda: the snake's brain with the Meshy body (ASnakeEnemy::MakeAnaconda)
 	Mosquito, // giant mosquito: flies, dives and stings (AMosquitoEnemy)
 	Sentinel, // twisted walking tree: two crossed trunks for legs (ATreeEnemy::MakeSentinel)
-	Spider,   // giant hairy black tarantula with 20 long black grass-like hairs (ASpiderEnemy)
+	Spider,   // giant black tarantula (ASpiderEnemy)
 	Count
 };
 

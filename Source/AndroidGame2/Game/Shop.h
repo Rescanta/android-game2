@@ -52,12 +52,16 @@ namespace Shop
 	/** 0 = not for sale. */
 	ANDROIDGAME2_API int32 BuyPrice(EWeapon Weapon);
 
-	/** One magazine of bullets (pistol 50, shotgun / sniper rifle / machine gun 200); 0 = its ammo is not sold. */
+	/** One magazine of bullets (pistol 25, rifle 50, shotgun / sniper rifle / machine gun 100, wall gun 2000); 0 = its ammo is not sold. */
 	ANDROIDGAME2_API int32 MagazinePrice(EWeapon Weapon);
 
+	/** Filling up the weapon in Slot: only the missing ammo is paid for, at the price of its magazines, or, when it has
+	 *  none for sale (rockets, grenades, laser...), the missing share of half its price. 0 = full, or it has no ammo. */
+	ANDROIDGAME2_API int32 RefillPrice(const FArsenal& Arsenal, int32 Slot);
+
 	enum class EResult : uint8 { Ok, NotEnoughMoney, Maxed, NotAvailable, NoFreeSlot, LastWeapon, AlreadyOwned, AlreadyUsed, CantSell, NoUpgrades };
-	/** Only one of these can be carried, and it can't be bought again to refill it (the wall gun). */
-	inline bool IsOneOnly(EWeapon Weapon) { return Weapon == EWeapon::WallGun; }
+	/** Can't be bought again to refill it: the wall gun (its shot is sold as a magazine), the knife (no ammo). */
+	inline bool IsOneOnly(EWeapon Weapon) { return Weapon == EWeapon::WallGun || Weapon == EWeapon::Knife; }
 	ANDROIDGAME2_API const TCHAR* ResultText(EResult Result);
 
 	/** Raise one stat of the weapon in Slot one level, paying from Money. */
@@ -68,8 +72,8 @@ namespace Shop
 	ANDROIDGAME2_API int32 UpgradesCost(EWeapon Weapon, const FWeaponUpgrades& Levels);
 	/** Sell the weapon in Slot (never the last one carried). */
 	ANDROIDGAME2_API EResult Sell(FArsenal& Arsenal, int32 Slot, int32& Money);
-	/** Buy a weapon: it goes into the first free slot; buying one already carried fills its ammo up again instead
-	 *  (not the wall gun: AlreadyOwned).
+	/** Buy a weapon: it goes into the first free slot; buying one already carried fills its ammo up again instead,
+	 *  for RefillPrice (Maxed when full; the wall gun and the knife: AlreadyOwned).
 	 *  OutSlot = where it went. */
 	ANDROIDGAME2_API EResult Buy(FArsenal& Arsenal, EWeapon Weapon, int32& Money, int32& OutSlot);
 	/** One magazine for the gun in Slot (Maxed when it can't carry more). */

@@ -106,7 +106,6 @@ bool FContinuousShockAndSpiderTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("shock gun total ammo = 600"), Shock.TotalAmmo, 600);
 
 	TestEqual(TEXT("Lake max day is 12"), LevelPlans::MaxLakeDays, 12);
-	TestEqual(TEXT("Spider has 20 body hairs"), SpiderRules::NumBodyHairs, 20);
 	TestEqual(TEXT("Spider listed in TestRules"), TestRules::Option(12).Kind, EEnemyKind::Spider);
 	return true;
 }

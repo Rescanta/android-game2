@@ -21,6 +21,7 @@
 #include "Enemy/SlimeEnemy.h"
 #include "Enemy/MosquitoEnemy.h"
 #include "Enemy/SpearProjectile.h"
+#include "Enemy/SpiderEnemy.h"
 #include "Enemy/TreeEnemy.h"
 #include "EngineUtils.h"
 #include "Game/LakeGameMode.h"
@@ -820,6 +821,17 @@ void ALakeShotDirector::Setup()
 			R.Extra = Extras.Add(C);
 			Shots.Add(R);
 		}
+	}
+	// The spider, held just above the grass that would hide it.
+	if (ASpiderEnemy* Spider = GetWorld()->SpawnActorDeferred<ASpiderEnemy>(ASpiderEnemy::StaticClass(), FTransform(Front.Rotation(), Feet), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+	{
+		const FVector At = Feet + FVector(0, 0, 110.f);
+		Spider->FinishSpawning(FTransform(Front.Rotation(), At));
+		Spider->GetCharacterMovement()->DisableMovement();
+		Spider->SetActorHiddenInGame(true);
+		FShot S{ TEXT("10t_spider"), Look(At + Front * 230.f + Side * 170.f + FVector(0, 0, 110.f), At) };
+		S.Extra = Extras.Add(Spider);
+		Shots.Add(S);
 	}
 	// Day 12's bosses: the brute with the axe (carried, chop up / landing, leap in the air / landed) and the giant with the
 	// bow (front, back, short + long draw, eating a drumstick, dying, dead).
@@ -1632,6 +1644,18 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			if (int32 Euros = 0; FParse::Value(FCommandLine::Get(), TEXT("shopeuros="), Euros))
 			{
 				GM->GetEurosMutable() = Euros; // (which weapons are grey)
+			}
+			if (AFPSCharacter* Buyer = M == 7 ? Cast<AFPSCharacter>(PC->GetPawn()) : nullptr)
+			{
+				// A full gun, two that need a refill and the knife: bullets, refill prices, OWNED.
+				FArsenal& Carried = Buyer->GetArsenalMutable();
+				Carried.SetSlot(0, EWeapon::Knife);
+				Carried.SetSlot(1, EWeapon::Pistol);
+				Carried.SetSlot(2, EWeapon::Shotgun);
+				Carried.LoadOneMagazine(2);
+				Carried.SetSlot(3, EWeapon::Rocket);
+				Carried.SelectSlot(3);
+				Carried.State().Reserve = 2;
 			}
 			HUD->ShopTab = M == 7 ? EShopTab::Buy : EShopTab::Upgrade;
 			HUD->SetScreen(M == 5 ? EMenuScreen::None : EMenuScreen::Shop);
