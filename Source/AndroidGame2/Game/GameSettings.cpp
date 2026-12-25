@@ -34,7 +34,7 @@ void FGameSettings::SetDifficultyFromSlider(float T)
 
 void FGameSettings::SetEnemyCountFromSlider(float T)
 {
-	EnemyCount = OffsetFromSlider(T);
+	EnemyCount = FMath::RoundToFloat(FMath::Clamp(T, 0.f, 1.f) * MaxEnemyCount * 10.f) / 10.f;
 	Clamp();
 }
 
@@ -132,7 +132,7 @@ void FGameSettings::Clamp()
 	MusicVolume = FMath::Clamp(MusicVolume, 0.f, 1.f);
 	Sensitivity = FMath::Clamp(Sensitivity, MinSensitivity, MaxSensitivity);
 	Difficulty = FMath::Clamp(Difficulty, MinDifficulty, MaxDifficulty);
-	EnemyCount = FMath::Clamp(EnemyCount, MinDifficulty, MaxDifficulty);
+	EnemyCount = FMath::Clamp(EnemyCount, 0.f, MaxEnemyCount);
 	Grass = EGrassQuality(FMath::Clamp(int32(Grass), 0, int32(EGrassQuality::Count) - 1));
 	Enemies = EGraphicsQuality(FMath::Clamp(int32(Enemies), 0, int32(EGraphicsQuality::Count) - 1));
 	Trees = EGraphicsQuality(FMath::Clamp(int32(Trees), 0, int32(EGraphicsQuality::Count) - 1));

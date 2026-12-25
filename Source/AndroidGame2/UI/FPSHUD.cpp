@@ -1187,10 +1187,13 @@ void AFPSHUD::DrawMenu()
 		// How many enemies come in every wave: only here, so it can't be changed during a game.
 		const FGameSettings& Settings = FGameSettings::Get();
 		const float CountY = Top + (DayLock::IsStoreBuild() ? 5.f : 4.f) * Step + 62.f * UIScale;
-		const float Times = Settings.EnemyCountScale();
-		Text(TEXT("ENEMY COUNT  ") + Settings.EnemyCountLabel() + TEXT("   =   ") + (Times >= 1.f ? FString::Printf(TEXT("%.1fx"), Times) : FString::Printf(TEXT("%.1fx fewer"), 1.f / Times)) + TEXT(" in every wave"),
-			FVector2D(W * 0.5f, CountY - 48.f * UIScale), 1.f, White);
-		OffsetSlider(ESlider::EnemyCount, X0 + 60.f * UIScale, X0 + 560.f * UIScale, CountY, Settings.EnemyCount, Settings.EnemyCountToSlider(), FString()); // (the number is in the line above: the knob would cover it)
+		Text(TEXT("ENEMY COUNT in every wave"), FVector2D(W * 0.5f, CountY - 48.f * UIScale), 1.f, White);
+		// From the default to the max, no number or % (user's wish): the knob and the filled part show how far.
+		const FBox2D Track(FVector2D(X0 + 110.f * UIScale, CountY - 11.f * UIScale), FVector2D(X0 + 510.f * UIScale, CountY + 11.f * UIScale));
+		SliderTracks[int32(ESlider::EnemyCount)] = Track;
+		Text(TEXT("default"), FVector2D(Track.Min.X - 88.f * UIScale, CountY), 1.15f, FLinearColor(0.85f, 0.9f, 1.f, 1.f));
+		Text(TEXT("max"), FVector2D(Track.Max.X + 72.f * UIScale, CountY), 1.15f, FLinearColor(1.f, 0.78f, 0.72f, 1.f));
+		Slider(Track, Settings.EnemyCountToSlider(), true);
 	}
 	DrawNotice(H * 0.92f);
 	if (DayLock::IsStoreBuild())
