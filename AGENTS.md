@@ -14,7 +14,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   dense 5-tree clumps (`T_TreeClumps`: 8 pictures, repeated, never one picture per tree; Blender `tools/art/tree_clumps.py`,
   `FLakeTerrain::ClumpRows`); no hills. Bumpy ground (`FLakeTerrain::BumpMetres`, yard flat; no extra triangles). Big ~1 m stones by the house, across the
   lake and in 3 spots of 3 (`FLakeTerrain::BigStones`; each its own mesh + invisible BOX collider, `ALakeWorld::MakeStoneCollider` /
-  `FBigStone`: the player walked through the rocks' convex hulls on the phone; meadow rocks >= 0.55 scale and yard boulders get
+  `FBigStone`: the player walked through the rocks' convex hulls on the phone; meadow rocks >= 0.55 scale and yard boulders and the yard's white hydrangeas get
   boxes too, `Lake.StonesBlock` test). Sky dome `M_Sky` (IsSky: mobile draws the SkyAtmosphere only on one). Trees are 3D only within 50 m or
   where the sniper rifle points (`World/TreeImpostors`), crossed pictures (`SM_TreeCard_<n>`) elsewhere (each tree has
   its own instance in both layers, the unused one shrunk to nothing; only switching trees change, layers are never rebuilt, so nothing blinks). Grass: very dense coded tufts only in a patch centred 5 m ahead of the camera (`FGrassRingRules::AheadM`: they sink away 18-23 m in front, 8-13 m behind)
