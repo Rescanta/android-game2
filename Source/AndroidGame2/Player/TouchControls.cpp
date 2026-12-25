@@ -1,5 +1,29 @@
 #include "Player/TouchControls.h"
 
+FTouchControls::ERole FTouchControls::GroupButtonAt(const FVector2D& Pos) const
+{
+	ERole Best = ERole::None;
+	double BestDistance = SmallButtonRadius() * 1.3f;
+	auto Try = [&](ERole Role, const FVector2D& Center)
+	{
+		const double Distance = FVector2D::Distance(Pos, Center);
+		if (Distance < BestDistance)
+		{
+			Best = Role;
+			BestDistance = Distance;
+		}
+	};
+	Try(ERole::Switch, SwitchCenter());
+	Try(ERole::Aim, AimCenter());
+	Try(ERole::Reload, ReloadCenter());
+	Try(ERole::Run, RunCenter());
+	if (bDashAvailable)
+	{
+		Try(ERole::Dash, DashCenter());
+	}
+	return Best;
+}
+
 void FTouchControls::TouchBegin(int32 Id, const FVector2D& Pos)
 {
 	FTouch T;
@@ -31,30 +55,14 @@ void FTouchControls::TouchBegin(int32 Id, const FVector2D& Pos)
 	{
 		T.Role = ERole::Fire;
 	}
-	else if (FVector2D::Distance(Pos, ReloadCenter()) < SmallButtonRadius() * 1.3f)
+	else if (const ERole Group = GroupButtonAt(Pos); Group != ERole::None)
 	{
-		T.Role = ERole::Reload;
-		bReloadPending = true;
-	}
-	else if (FVector2D::Distance(Pos, SwitchCenter()) < SmallButtonRadius() * 1.3f)
-	{
-		T.Role = ERole::Switch;
-		bSwitchPending = true;
-	}
-	else if (FVector2D::Distance(Pos, AimCenter()) < SmallButtonRadius() * 1.3f)
-	{
-		T.Role = ERole::Aim;
-		bAimPending = true;
-	}
-	else if (bDashAvailable && FVector2D::Distance(Pos, DashCenter()) < SmallButtonRadius() * 1.3f)
-	{
-		T.Role = ERole::Dash;
-		bDashPending = true;
-	}
-	else if (FVector2D::Distance(Pos, RunCenter()) < SmallButtonRadius() * 1.3f)
-	{
-		T.Role = ERole::Run;
-		bRunPending = true;
+		T.Role = Group;
+		bSwitchPending |= Group == ERole::Switch;
+		bAimPending |= Group == ERole::Aim;
+		bReloadPending |= Group == ERole::Reload;
+		bRunPending |= Group == ERole::Run;
+		bDashPending |= Group == ERole::Dash;
 	}
 	else if (FVector2D::Distance(Pos, TurnCenter()) < SmallButtonRadius() * 1.15f)
 	{

@@ -112,7 +112,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   walkable to 60 m, fog ONLY as a band of see-through sheets at the edges (`ALakeWorld::BuildEdgeFog`, the first ones
   inside the wall, the last solid) past an invisible wall. Both have PISTOL (unlimited: reserve kept full,
   `MultiRules::KeepUnlimitedFull`; the HUD shows only the magazine count), KNIFE, SHOTGUN, WALL GUN (1 shot; each player's own wall stands on its own, `AWallBlock::Raise` `Builder`) and 5 GRENADES (`MultiRules::Grenades`, no weapon slot: GRENADE button where DETONATE
-  is otherwise / G / left shoulder, `AFPSCharacter::ThrowGrenade`); all refilled every wave (`RefillAll`).
+  is otherwise, left of JUMP / G / left shoulder, `AFPSCharacter::ThrowGrenade`); all refilled every wave (`RefillAll`).
   +5% health after each wave like survival; a fallen player comes back at the next wave (`AFPSCharacter::Revive`); both down = game over (host: PLAY AGAIN =
   `ServerTravel`, player 2 follows). Players never hurt each other (shots pass through). Networking: the host runs all
   creature AI; enemies replicate movement, Health (`OnRep_Health`: flinch / yell / fall) and the spear brain state
@@ -343,7 +343,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   anything), 7 SWAP GUN (10 big white balls a day; player and enemy change places), 8 DARK LASER (endless; only 10 m can be seen while it is in hand, `UpdateDarkness`: spheres of dark round
   the camera), 9 HEADHUNTER (half a pistol, no upgrades, +1 damage for good per headshot kill, `FArsenal::HeadhunterBonus`), 10 JUMP BOOTS (3x height + double jump, no slot),
   11 CHICKEN THIGHS (5 a day, hold FIRE 4 s each = +50 health; can't be sold or left for another weapon, `FArsenal::IsBoundItem`),
-  DASH (`DashRules`, no slot (`FArsenal::IsPerk`, like the boots): DASH button right of RUN / C key / right shoulder; 9 m level ahead in 0.22 s, ground or air, every 3 s;
+  DASH (`DashRules`, no slot (`FArsenal::IsPerk`, like the boots): DASH button right of R / C key / right shoulder; 9 m level ahead in 0.22 s, ground or air, every 3 s;
   a root motion source, `AFPSCharacter::TryDash`).
   Shots `66*`, `10z`, `19s-19u`; `tools/shots.sh -shots=19s` alone also runs the whole choice flow and logs "Special choice check" (all 1 except day 7 and 12).
 - **Sound**: all synthesised in code, no sound assets (`Audio/SoundSynth`, `Player/Footsteps`, played by `AGameAudio`
@@ -413,8 +413,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   CAMERA CUTOUT: the engine moves the HUD canvas out of the cutout but not the touches, so `DrawHUD` undoes that (`FFullScreenCanvas`): everything is in whole-screen pixels; things at the left / right edge
   add `SafeLeft` / `SafeRight` (HUD and `FTouchControls::SetViewport`). Check: `tools/shots.sh -shots=... -ExecCmds="SafeZone.EnableOverrides 1,SafeZone.Ratio.Left 0.9,r.DebugSafeZone.TitleRatio 0.99,r.DebugActionZone.ActionRatio 0.99"` (both of the last two are needed).
 - Controls: floating left stick, drag to look (a finger slot reused by another finger within one frame restarts the
-  touch, `AFPSPlayerController::InputTouch`; a look step > 35% of the screen height in one frame is ignored), FIRE (drag also aims) / JUMP / R / SWAP / AIM buttons, RUN above the
-  stick, 180° (turn round, left edge; T key / right stick click), TAKE when near a weapon; SWAP skips empty slots (`FArsenal::NextCarriedSlot`); WASD+mouse (Shift run, Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
+  touch, `AFPSPlayerController::InputTouch`; a look step > 35% of the screen height in one frame is ignored), FIRE (drag also aims) / JUMP buttons, above FIRE a close group (user's wish): RUN | R | DASH, under them AIM | SWAP
+  (R right above SWAP; the nearest one gets the finger, `FTouchControls::GroupButtonAt`), 180° (turn round, left edge; T key / right stick click), TAKE when near a weapon; SWAP skips empty slots (`FArsenal::NextCarriedSlot`); WASD+mouse (Shift run, Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
   Quaternius "Stylized Nature MegaKit" (CC0, `SourceArt/ThirdParty/quaternius/*.glb` in LFS -> `tools/art/thirdparty_trees.py`:
   one mesh per tree, 512 px textures, LODs on import; leafy + pink blossom on the meadow, pines in front of the forest).
 

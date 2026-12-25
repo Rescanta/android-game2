@@ -333,7 +333,8 @@ bool FTouchControlsTest::RunTest(const FString& Parameters)
 		FTouchControls Plain, Cut;
 		Plain.SetViewport(FVector2D(2400.f, 1080.f));
 		Cut.SetViewport(FVector2D(2400.f, 1080.f), 100.f, 60.f);
-		TestEqual(TEXT("RUN clear of the cutout"), Cut.RunCenter().X, Plain.RunCenter().X + 100.0);
+		TestEqual(TEXT("180 clear of the cutout"), Cut.TurnCenter().X, Plain.TurnCenter().X + 100.0);
+		TestEqual(TEXT("RUN clear of the right edge"), Cut.RunCenter().X, Plain.RunCenter().X - 60.0);
 		TestEqual(TEXT("FIRE clear of the right edge"), Cut.FireCenter().X, Plain.FireCenter().X - 60.0);
 		TestEqual(TEXT("TAKE stays in the middle"), Cut.TakeRect().GetCenter().X, 1200.0);
 		Cut.TouchBegin(0, Cut.FireCenter());
@@ -406,14 +407,28 @@ bool FTouchControlsTest::RunTest(const FString& Parameters)
 	T.SetTakeAvailable(false);
 	TestTrue(TEXT("Swap clear of fire"), FVector2D::Distance(T.SwitchCenter(), T.FireCenter()) > T.FireRadius() * 1.25f + T.SmallButtonRadius() * 1.3f);
 
-	// RUN toggle (left side, above the stick): one toggle per press, not a stick touch.
+	// RUN toggle (left of R): one toggle per press, not a stick touch.
 	T.TouchBegin(7, T.RunCenter());
 	TestTrue(TEXT("Run press"), T.ConsumeRun());
 	TestFalse(TEXT("Run consumed"), T.ConsumeRun());
 	TestFalse(TEXT("Run is not the stick"), T.IsStickActive());
 	T.TouchEnd(7);
-	TestTrue(TEXT("Run clear of the resting stick"), FVector2D::Distance(T.RunCenter(), T.StickRestCenter()) > T.StickRadius() + T.SmallButtonRadius());
-	TestTrue(TEXT("Run below the health / energy bars"), T.RunCenter().Y - T.SmallButtonRadius() * 1.3f > 150.f);
+	TestTrue(TEXT("The top row is below the weapon slots, money and score"), T.RunCenter().Y - T.SmallButtonRadius() > 250.f);
+
+	// The group above FIRE: AIM beside SWAP, R above SWAP, RUN and DASH left and right of R; close, not overlapping.
+	const FVector2D Swap = T.SwitchCenter(), Rel = T.ReloadCenter();
+	TestTrue(TEXT("AIM left of SWAP"), T.AimCenter().Y == Swap.Y && T.AimCenter().X < Swap.X);
+	TestTrue(TEXT("R above SWAP"), Rel.X == Swap.X && Rel.Y < Swap.Y);
+	TestTrue(TEXT("RUN | R | DASH"), T.RunCenter().Y == Rel.Y && T.DashCenter().Y == Rel.Y && T.RunCenter().X < Rel.X && Rel.X < T.DashCenter().X);
+	TestTrue(TEXT("Very close, not touching"), T.GroupStep() > 2.f * T.SmallButtonRadius() && T.GroupStep() < 2.3f * T.SmallButtonRadius());
+	TestTrue(TEXT("DASH on the screen"), T.DashCenter().X + T.SmallButtonRadius() < 2400.f);
+	// Between two buttons the nearer one gets the finger.
+	T.TouchBegin(7, Swap + (Rel - Swap) * 0.55f);
+	TestTrue(TEXT("Nearer to R: R, not SWAP"), T.ConsumeReload() && !T.ConsumeSwitch());
+	T.TouchEnd(7);
+	T.TouchBegin(7, Swap + (T.AimCenter() - Swap) * 0.45f);
+	TestTrue(TEXT("Nearer to SWAP: SWAP, not AIM"), T.ConsumeSwitch() && !T.ConsumeAim());
+	T.TouchEnd(7);
 
 	// GRENADE: only in multiplayer, clear of its neighbours.
 	T.TouchBegin(8, T.GrenadeCenter());
@@ -424,7 +439,8 @@ bool FTouchControlsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Grenade press, once"), T.ConsumeGrenade() && !T.ConsumeGrenade());
 	T.TouchEnd(8);
 	T.SetGrenadeAvailable(false);
-	TestTrue(TEXT("Grenade clear of AIM and SWAP"), FMath::Min(FVector2D::Distance(T.GrenadeCenter(), T.AimCenter()), FVector2D::Distance(T.GrenadeCenter(), T.SwitchCenter())) > 2.f * T.SmallButtonRadius() * 1.3f);
+	TestTrue(TEXT("Grenade clear of FIRE and JUMP"), FVector2D::Distance(T.GrenadeCenter(), T.FireCenter()) > T.FireRadius() * 1.25f + T.SmallButtonRadius() * 1.3f
+		&& FVector2D::Distance(T.GrenadeCenter(), T.JumpCenter()) > T.SmallButtonRadius() * 2.8f);
 
 	// DASH: only for those who have it; clear of its neighbours.
 	T.TouchBegin(8, T.DashCenter());
@@ -436,9 +452,6 @@ bool FTouchControlsTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Dash consumed"), T.ConsumeDash());
 	TestFalse(TEXT("Dash is not the stick"), T.IsStickActive());
 	T.TouchEnd(8);
-	TestTrue(TEXT("Dash clear of RUN"), FVector2D::Distance(T.DashCenter(), T.RunCenter()) > 2.f * T.SmallButtonRadius() * 1.3f);
-	TestTrue(TEXT("Dash clear of 180"), FVector2D::Distance(T.DashCenter(), T.TurnCenter()) > 2.f * T.SmallButtonRadius() * 1.3f);
-	TestTrue(TEXT("Dash clear of the resting stick"), FVector2D::Distance(T.DashCenter(), T.StickRestCenter()) > T.StickRadius() + T.SmallButtonRadius());
 
 	// Buttons are big enough for thumbs (>= 96 px at 1080 px tall).
 	TestTrue(TEXT("Fire button size"), T.FireRadius() * 2.f >= 96.f);

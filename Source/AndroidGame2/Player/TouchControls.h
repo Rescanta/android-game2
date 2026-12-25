@@ -6,9 +6,9 @@
  * Touch-screen FPS controls as plain C++ (no engine objects, so it is unit tested):
  *  - left part of the screen: a floating move stick that appears where the thumb lands,
  *  - anywhere else: drag to look,
- *  - FIRE button (bottom right; dragging on it also aims), JUMP button, RELOAD button, SWAP (weapon) button above FIRE,
- *    AIM toggle left of FIRE, RUN toggle above the move stick, 180 (turn round) between RUN and the stick, and a big TAKE button (only while a weapon on the
- *    ground is in reach).
+ *  - FIRE button (bottom right; dragging on it also aims), JUMP button below it; above FIRE a close group of buttons:
+ *    RUN | R (reload) | DASH, and under them AIM | SWAP (weapon); 180 (turn round) above the move stick, and a big TAKE
+ *    button (only while a weapon on the ground is in reach).
  * Positions are in viewport pixels, origin top-left.
  */
 class ANDROIDGAME2_API FTouchControls
@@ -74,19 +74,23 @@ public:
 	FVector2D FireCenter() const { return FVector2D(Viewport.X - SafeRight - Viewport.Y * 0.2f, Viewport.Y * 0.68f); }
 	float FireRadius() const { return Viewport.Y * 0.115f; }
 	FVector2D JumpCenter() const { return FVector2D(Viewport.X - SafeRight - Viewport.Y * 0.12f, Viewport.Y * 0.9f); }
-	FVector2D ReloadCenter() const { return FVector2D(Viewport.X - SafeRight - Viewport.Y * 0.42f, Viewport.Y * 0.88f); }
-	FVector2D SwitchCenter() const { return FVector2D(Viewport.X - SafeRight - Viewport.Y * 0.14f, Viewport.Y * 0.4f); }
-	FVector2D AimCenter() const { return FVector2D(Viewport.X - SafeRight - Viewport.Y * 0.45f, Viewport.Y * 0.58f); }
-	/** Above AIM, left of SWAP. */
-	FVector2D DetonateCenter() const { return FVector2D(Viewport.X - SafeRight - Viewport.Y * 0.4f, Viewport.Y * 0.36f); }
+	/** The group above FIRE is built round SWAP: its buttons nearly touch, this far apart centre to centre. */
+	float GroupStep() const { return Viewport.Y * 0.165f; }
+	FVector2D SwitchCenter() const { return FVector2D(Viewport.X - SafeRight - Viewport.Y * 0.33f, Viewport.Y * 0.475f); }
+	/** Right beside SWAP. */
+	FVector2D AimCenter() const { return SwitchCenter() - FVector2D(GroupStep(), 0.f); }
+	/** Right above SWAP. */
+	FVector2D ReloadCenter() const { return SwitchCenter() - FVector2D(0.f, GroupStep()); }
+	/** Left of R. */
+	FVector2D RunCenter() const { return ReloadCenter() - FVector2D(GroupStep(), 0.f); }
+	/** Right of R. */
+	FVector2D DashCenter() const { return ReloadCenter() + FVector2D(GroupStep(), 0.f); }
+	/** Bottom, left of JUMP and FIRE. */
+	FVector2D DetonateCenter() const { return FVector2D(Viewport.X - SafeRight - Viewport.Y * 0.42f, Viewport.Y * 0.88f); }
 	/** The same place: multiplayer has no C4. */
 	FVector2D GrenadeCenter() const { return DetonateCenter(); }
-	/** Left side, above the move stick, under the health / energy bars. */
-	FVector2D RunCenter() const { return FVector2D(SafeLeft + Viewport.Y * 0.17f, Viewport.Y * 0.34f); }
-	/** 180 (turn round): under RUN, left of where the move stick rests. */
+	/** 180 (turn round): above and left of where the move stick rests. */
 	FVector2D TurnCenter() const { return FVector2D(SafeLeft + Viewport.Y * 0.11f, Viewport.Y * 0.52f); }
-	/** Right of RUN, for the same thumb. */
-	FVector2D DashCenter() const { return FVector2D(SafeLeft + Viewport.Y * 0.38f, Viewport.Y * 0.34f); }
 	/** Big TAKE button in the lower middle of the screen. */
 	FBox2D TakeRect() const
 	{
@@ -108,6 +112,9 @@ public:
 	float LookSensitivity = 0.16f;
 
 private:
+	/** The button of the group above FIRE nearest to Pos (they are close together, so their generous edges overlap), or None. */
+	ERole GroupButtonAt(const FVector2D& Pos) const;
+
 	struct FTouch
 	{
 		ERole Role = ERole::None;
