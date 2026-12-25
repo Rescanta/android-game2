@@ -168,9 +168,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   levels 6 AND 7 (`GunnerCopyLevel`: level 6 = level 7 + the machine gunner), old 5 = level 8... (`LevelPlans::OldDay`). Levels 3-5 are the harder take (`LevelPlans::IsHard`): waves of 20 ("2x spawn
   speed") + one extra giant; level 4 also has the fighter ally; level 5 (`NoAllyLevel`) has NO allies unless bought
   (no fighter, no machine gunner). The machine GUNNER ally is there ALL level on every 3rd level: 3, 6, 9, 12...
-  (`LevelPlans::GunnerHelps`; back for the next wave if he fell), on no other level.
+  (`LevelPlans::GunnerHelps`; once he dies he is gone for the rest of that play (user's wish; `bGunnerFallen`, kept in the save), until NEW GAME / PLAY DAY 1), on no other level.
   NIGHT days (only day 6 of the 12): 20 SPIDERS on top of the waves, 5 alive at a time (`Game/NightSpiderRules.h`, `FLevelPlan::NightSpiders`); they must all be
   killed too (`ALakeGameMode::AreExtrasBeaten`).
+  At most 6 waves a day, big ones included (user's wish; `LevelPlans::MaxWaves`; not day 12): whatever would come after them is cut off, except one giant, who comes in wave 1 instead (days 6-11). Day 2 has one giant, the last enemy of its last wave (`FirstGiantLevel`).
   Every 3rd wave of a computed level is a BIG WAVE (`LevelPlans::BigWave`: 3 flyer trios, 4 RUNNERS (small, yellow,
   fast, weak), 2 BRUTES (big, dark red, 15x health), 2 WALKING TREES (`Enemy/TreeEnemy`)). Flyers always come in 3s; the lowest of each trio CARRIES a spear creature or a snake (counted
   enemies, shootable while carried, `AEnemyBase::PickUp/Release`, `AEnemyCreature::CarryPassenger`) and drops it
