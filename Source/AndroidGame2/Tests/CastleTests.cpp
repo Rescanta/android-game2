@@ -5,6 +5,7 @@
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "ProceduralMeshComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -211,6 +212,34 @@ bool FCastleWorldBuildTest::RunTest(const FString& Parameters)
 		}
 		TestTrue(TEXT("Wall beside the stairwell"), bWall);
 		TestFalse(TEXT("No floor slab inside that wall"), bFloor);
+	}
+
+	// 2d. Every staircase flight wears the carved lion limestone (MI_CastleStone) below the steps and MI_CastleSteps on the treads.
+	{
+		TArray<UProceduralMeshComponent*> PMCs;
+		Castle->GetComponents(PMCs);
+		int32 FlightsFound = 0, LionBody = 0, StepTreads = 0;
+		for (const UProceduralMeshComponent* PMC : PMCs)
+		{
+			if (!PMC->ComponentHasTag(TEXT("CastleStair")))
+			{
+				continue;
+			}
+			++FlightsFound;
+			const FString BodyMat = GetNameSafe(PMC->GetMaterial(0));
+			const FString TreadMat = GetNameSafe(PMC->GetMaterial(1));
+			if (BodyMat.StartsWith(TEXT("MI_CastleStone")))
+			{
+				++LionBody;
+			}
+			if (TreadMat.StartsWith(TEXT("MI_CastleSteps")))
+			{
+				++StepTreads;
+			}
+		}
+		TestEqual(TEXT("Every stair flight built as a CastleStair mesh"), FlightsFound, CastleLayout::Stairs().Num());
+		TestEqual(TEXT("Every stair flight uses lion stone below the steps"), LionBody, FlightsFound);
+		TestEqual(TEXT("Every stair flight keeps step stone on the treads"), StepTreads, FlightsFound);
 	}
 
 	// 3. Shadow casters & phone performance budget (< 5000 always-drawn instances).
