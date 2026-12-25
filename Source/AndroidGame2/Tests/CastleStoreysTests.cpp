@@ -5,6 +5,9 @@
 #include "Ally/AllyFighter.h"
 #include "Ally/AllyGunner.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "ProceduralMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Enemy/EnemyCreature.h"
@@ -417,6 +420,133 @@ bool FCastleFallTest::RunTest(const FString& Parameters)
 		TestTrue(What, GrabbedAt >= 0.f && ThrownAt > GrabbedAt && DeadAt > ThrownAt + 1.5f && TopZ - LowZSeen > 50.f);
 		F->Destroy();
 	}
+	return true;
+}
+
+/** No two surfaces of different materials in the same plane, where one can see them: they flicker through each other. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCastleNoFlickerTest, "AndroidGame2.Castle.NoFlickeringSurfaces", CastleStoreysLocal::Flags)
+bool FCastleNoFlickerTest::RunTest(const FString&)
+{
+	CastleStoreysLocal::FStoreysWorld W;
+	struct FFace
+	{
+		FVector P, U, V, N; // P + a U + b V, a and b 0..1 (a triangle: a + b <= 1)
+		FString Mat;
+		bool bTriangle;
+		bool Has(const FVector& Q) const
+		{
+			const FVector D = Q - P;
+			const double UU = U | U, VV = V | V, UV = U | V, DU = D | U, DV = D | V, Det = UU * VV - UV * UV;
+			const double A = (DU * VV - DV * UV) / Det, B = (DV * UU - DU * UV) / Det;
+			return A > 0.0 && B > 0.0 && (bTriangle ? A + B < 1.0 : A < 1.0 && B < 1.0);
+		}
+	};
+	TArray<FFace> Faces;
+	TArray<FTransform> Boxes;
+	const FVector O = W.Castle->GetActorLocation();
+	TArray<UInstancedStaticMeshComponent*> Batches;
+	W.Castle->GetComponents(Batches);
+	for (const UInstancedStaticMeshComponent* B : Batches)
+	{
+		if (!B->GetStaticMesh() || B->GetStaticMesh()->GetName() != TEXT("Cube"))
+		{
+			continue;
+		}
+		for (int32 i = 0; i < B->GetInstanceCount(); ++i)
+		{
+			FTransform T;
+			B->GetInstanceTransform(i, T, true);
+			Boxes.Add(T);
+			for (int32 Axis = 0; Axis < 3; ++Axis)
+			{
+				for (const double S : { -50.0, 50.0 })
+				{
+					FVector C = FVector::ZeroVector, U = C, V = C, N = C;
+					C[Axis] = S;
+					N[Axis] = FMath::Sign(S);
+					U[(Axis + 1) % 3] = 100.0;
+					V[(Axis + 2) % 3] = 100.0;
+					Faces.Add({ T.TransformPosition(C - (U + V) * 0.5), T.TransformVector(U), T.TransformVector(V), T.TransformVectorNoScale(N), GetNameSafe(B->GetMaterial(0)), false });
+				}
+			}
+		}
+	}
+	TestTrue(TEXT("The castle's boxes were found"), Boxes.Num() > 500);
+	TArray<UProceduralMeshComponent*> Meshes;
+	W.Castle->GetComponents(Meshes);
+	for (UProceduralMeshComponent* M : Meshes)
+	{
+		for (int32 s = 0; s < M->GetNumSections(); ++s)
+		{
+			const FProcMeshSection* Sec = M->GetProcMeshSection(s);
+			const FString Mat = GetNameSafe(M->GetMaterial(s));
+			if (Mat.StartsWith(TEXT("M_Terrain")) || Mat.StartsWith(TEXT("M_Water")))
+			{
+				continue;
+			}
+			for (int32 i = 0; i + 2 < Sec->ProcIndexBuffer.Num(); i += 3)
+			{
+				const FProcMeshVertex& A = Sec->ProcVertexBuffer[Sec->ProcIndexBuffer[i]];
+				const FTransform& T = M->GetComponentTransform();
+				const FVector P = T.TransformPosition(A.Position);
+				Faces.Add({ P, T.TransformPosition(Sec->ProcVertexBuffer[Sec->ProcIndexBuffer[i + 1]].Position) - P,
+					T.TransformPosition(Sec->ProcVertexBuffer[Sec->ProcIndexBuffer[i + 2]].Position) - P, A.Normal, Mat, true });
+			}
+		}
+	}
+	// Faces by plane (0.5 cm steps; each also looks into the next one).
+	auto Key = [&](const FFace& F, int32 Off) { return FIntVector4(FMath::RoundToInt(F.N.X * 200), FMath::RoundToInt(F.N.Y * 200), FMath::RoundToInt(F.N.Z * 200), FMath::FloorToInt32(((F.P - O) | F.N) / 0.5) + Off); };
+	TMap<FIntVector4, TArray<int32>> Planes;
+	for (int32 i = 0; i < Faces.Num(); ++i)
+	{
+		Planes.FindOrAdd(Key(Faces[i], 0)).Add(i);
+	}
+	int32 Bad = 0;
+	for (int32 i = 0; i < Faces.Num(); ++i)
+	{
+		const FFace& A = Faces[i];
+		for (const int32 Off : { -1, 0, 1 })
+		{
+			const TArray<int32>* Near = Planes.Find(Key(A, Off));
+			for (const int32 j : Near ? *Near : TArray<int32>())
+			{
+				const FFace& B = Faces[j];
+				if (i == j || A.Mat == B.Mat || FMath::Abs((B.P - A.P) | A.N) > 0.4)
+				{
+					continue;
+				}
+				// The part of A that B covers too, and that isn't inside a box.
+				const int32 NU = FMath::Clamp(FMath::CeilToInt32(A.U.Size() / 8.0), 3, 400), NV = FMath::Clamp(FMath::CeilToInt32(A.V.Size() / 8.0), 3, 400);
+				int32 Seen = 0;
+				FBox Where(ForceInit);
+				for (int32 u = 0; u < NU; ++u)
+				{
+					for (int32 v = 0; v < NV; ++v)
+					{
+						const double FU = (u + 0.5) / NU, FV = (v + 0.5) / NV;
+						const FVector Q = A.P + A.U * FU + A.V * FV;
+						if ((A.bTriangle && FU + FV >= 1.0) || !B.Has(Q))
+						{
+							continue;
+						}
+						const FVector Out = Q + A.N * 0.8;
+						if (!Boxes.ContainsByPredicate([&](const FTransform& T) { const FVector L = T.InverseTransformPosition(Out); return L.GetAbsMax() < 50.0; }))
+						{
+							++Seen;
+							Where += (Q - O) / 100.0;
+						}
+					}
+				}
+				if (Seen > 0 && A.Mat < B.Mat)
+				{
+					++Bad;
+					AddError(FString::Printf(TEXT("%s / %s facing (%.1f %.1f %.1f), %d spots, x %.2f..%.2f y %.2f..%.2f z %.2f..%.2f"), *A.Mat, *B.Mat, A.N.X, A.N.Y, A.N.Z, Seen,
+						Where.Min.X, Where.Max.X, Where.Min.Y, Where.Max.Y, Where.Min.Z, Where.Max.Z));
+				}
+			}
+		}
+	}
+	TestEqual(TEXT("Flickering pairs"), Bad, 0);
 	return true;
 }
 

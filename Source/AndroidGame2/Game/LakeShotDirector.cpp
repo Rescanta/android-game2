@@ -205,6 +205,11 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("71_castle_stairs_down"), Look(Pt(21.5f, -25.2f, 2.4f), Pt(9.f, -27.8f, -2.f)) });
 		Shots.Add({ TEXT("71c_castle_stairwell_edge"), Look(Pt(9.6f, 25.2f, 2.4f), Pt(13.f, 28.6f, 0.5f)) });
 		Shots.Add({ TEXT("71d_castle_stairwell_roof"), Look(Pt(-58.f, 24.6f, 2.2f), Pt(-55.f, 28.6f, 0.4f)) });
+		Shots.Add({ TEXT("71e_castle_stairwell_below"), Look(Pt(-73.f, 19.f, -11.f), Pt(-71.f, 27.f, -6.6f)) });
+		Shots.Add({ TEXT("71f_castle_stairwell_mid"), Look(Pt(-62.f, 23.5f, -4.4f), Pt(-56.f, 27.5f, 0.2f)) });
+		Shots.Add({ TEXT("71g_castle_stairwell_cloister"), Look(Pt(6.5f, 24.f, -4.4f), Pt(13.f, 28.f, 0.3f)) });
+		Shots.Add({ TEXT("71h_castle_courtyard_stairs"), Look(Pt(11.f, -14.f, 2.6f), Pt(1.f, -23.f, 2.6f)) });
+		Shots.Add({ TEXT("71i_castle_terrace_stairs"), Look(Pt(17.f, 9.f, 3.f), Pt(26.f, 24.f, 3.6f)) });
 		Shots.Add({ TEXT("77_castle_boulder"), Look(Pt(-6.6f, 15.2f, 1.9f), Pt(-5.4f, 17.1f, 0.8f)) });
 		Shots.Add({ TEXT("77b_castle_garden_boulders"), Look(Pt(-17.5f, 7.5f, 2.3f), Pt(-9.f, 14.f, 0.9f)) });
 		Shots.Add({ TEXT("71b_castle_stairs_roof"), Look(Pt(-52.f, -11.f, 3.4f), Pt(-36.f, -22.f, 3.f)) });

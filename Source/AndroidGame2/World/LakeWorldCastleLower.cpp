@@ -159,10 +159,10 @@ void ALakeWorld::BuildCastleLowerWalls()
 	CastleBoxPair(StoneIn, MidNorthX, MidNorthX + 0.4f, MidCoreHalfY, OuterInY + 0.2f, MidZ, UnderTopZ);
 
 	// The long outer walls: strips of wall under / between / over the two rows of windows.
-	const float X0 = WardSouthX, X1 = 33.4f;
+	const float X1 = 33.4f;
 	auto Skin = [&](UMaterialInterface* Mat, float A0, float A1, bool bInside)
 	{
-		const float SX1 = bInside ? MidNorthX + 0.3f : X1;
+		const float SX1 = bInside ? MidNorthX + 0.3f : X1, X0 = WardSouthX + (bInside ? 0.3f : 0.f); // the shaded half never shows outside
 		CastleBoxPair(Mat, X0, SX1, A0, A1, BuriedZ, LowRow.Sill);
 		CastleBoxPair(Mat, X0, SX1, A0, A1, LowRow.Head, MidRow.Sill);
 		CastleBoxPair(Mat, X0, SX1, A0, A1, MidRow.Head, UnderTopZ);
@@ -194,7 +194,7 @@ void ALakeWorld::BuildCastleLowerWalls()
 			{
 				continue; // the turret in the middle of the wall
 			}
-			CastleBoxPair(MatCastleStoneTrim, X - H - 0.3f, X + H + 0.3f, OuterOutY - 0.1f, OuterOutY + 0.28f, Row.Sill - 0.28f, Row.Sill);
+			CastleBoxPair(MatCastleStoneTrim, X - H - 0.3f, X + H + 0.3f, OuterOutY - 0.1f, OuterOutY + 0.28f, Row.Sill - 0.28f, Row.Sill + 0.02f);
 			if (IsRealWindow(X, bMid))
 			{
 				// Iron bars: daylight and the view come in, nobody climbs out.
@@ -213,7 +213,7 @@ void ALakeWorld::BuildCastleLowerWalls()
 				}
 				else
 				{
-					CastleBox(MatCastleStoneTrim, X - H - 0.25f, X + H + 0.25f, S > 0.f ? OuterOutY - 0.1f : -OuterOutY - 0.2f, S > 0.f ? OuterOutY + 0.2f : -OuterOutY + 0.1f, Row.Head, Row.Head + 0.35f);
+					CastleBox(MatCastleStoneTrim, X - H - 0.25f, X + H + 0.25f, S > 0.f ? OuterOutY - 0.1f : -OuterOutY - 0.2f, S > 0.f ? OuterOutY + 0.2f : -OuterOutY + 0.1f, Row.Head - 0.02f, Row.Head + 0.35f);
 				}
 			}
 		}
@@ -270,7 +270,7 @@ void ALakeWorld::BuildCastleLowerWalls()
 		for (const FWindowRow& Row : { LowRow, MidRow })
 		{
 			const float H = Row.HalfWidth;
-			CastleBoxPair(MatCastleStoneTrim, WardSouthX - 0.28f, WardSouthX + 0.1f, Y - H - 0.3f, Y + H + 0.3f, Row.Sill - 0.28f, Row.Sill);
+			CastleBoxPair(MatCastleStoneTrim, WardSouthX - 0.28f, WardSouthX + 0.1f, Y - H - 0.3f, Y + H + 0.3f, Row.Sill - 0.28f, Row.Sill + 0.02f);
 			CastleBoxPair(MatCastleIron, SouthMidX - 0.5f, SouthMidX - 0.4f, Y - 0.05f, Y + 0.05f, Row.Sill, Row.Head);
 			CastleBoxPair(MatCastleIron, SouthMidX - 0.5f, SouthMidX - 0.4f, Y - H, Y + H, (Row.Sill + Row.Head) * 0.5f - 0.05f, (Row.Sill + Row.Head) * 0.5f + 0.05f);
 			for (const float S : { -1.f, 1.f })
@@ -490,9 +490,9 @@ void ALakeWorld::BuildCastleYard()
 	// ----- the roof terrace: battlements to the outside, rails round the stairwells -----
 	const float ParIn = OuterOutY - 0.65f, ParOut = OuterOutY + 0.3f;
 	CastleBoxPair(MatCastleStone, WardSouthX + 3.f, WallSouthX - 4.f, ParIn, ParOut, GZ, GZ + 0.98f);
-	CastleBoxPair(MatCastleStoneTrim, WardSouthX + 3.f, WallSouthX - 4.f, ParIn - 0.06f, ParOut + 0.06f, GZ + 0.94f, GZ + 1.05f);
+	CastleBoxPair(MatCastleStoneTrim, WardSouthX + 2.96f, WallSouthX - 3.96f, ParIn - 0.06f, ParOut + 0.06f, GZ + 0.94f, GZ + 1.05f);
 	CastleBox(MatCastleStone, WardSouthX - 0.3f, WardSouthX + 0.65f, -28.f, 28.f, GZ, GZ + 0.98f);
-	CastleBox(MatCastleStoneTrim, WardSouthX - 0.36f, WardSouthX + 0.71f, -28.f, 28.f, GZ + 0.94f, GZ + 1.05f);
+	CastleBox(MatCastleStoneTrim, WardSouthX - 0.36f, WardSouthX + 0.71f, -28.04f, 28.04f, GZ + 0.94f, GZ + 1.05f);
 	for (float X = -87.5f; X < -37.f; X += 2.75f)
 	{
 		for (const float S : { -1.f, 1.f })
@@ -550,13 +550,20 @@ void ALakeWorld::BuildCastleYard()
 	}
 	for (const FStairHole& H : StairHoles())
 	{
-		// Every flight climbs along +X and comes out at X1: the hole's inner side and its low end get a rail.
+		// Every flight climbs along +X and comes out at X1: the hole's inner side and its low end get a rail, which goes on
+		// down over the edge of the floor (its green stones showed there, and flickered through the stairs' cheek), 3 cm proud.
 		const float Z = H.bTop ? GZ : MidZ;
 		UMaterialInterface* const Trim = H.bTop ? MatCastleStoneTrim.Get() : Shade(MatCastleStoneTrim);
 		const float InnerA = FMath::Min(FMath::Abs(H.Y0), FMath::Abs(H.Y1));
 		const float S = H.Y0 < 0.f ? -1.f : 1.f;
-		CastleBox(Trim, H.X0 - 0.3f, H.X1, FMath::Min(S * InnerA, S * (InnerA - 0.28f)), FMath::Max(S * InnerA, S * (InnerA - 0.28f)), Z, Z + 0.95f);
-		CastleBox(Trim, H.X0 - 0.3f, H.X0, H.Y0, H.Y1, Z, Z + 0.95f);
+		const float Proud = 0.03f, Under = (H.bTop ? UnderTopZ - 0.2f : MidZ - SlabM - 0.15f) - 0.02f;
+		auto Along = [&](float A0, float A1, float Z1) { CastleBox(Trim, H.X0 - 0.3f, H.X1 + 0.02f, FMath::Min(S * A0, S * A1), FMath::Max(S * A0, S * A1), Under, Z1); };
+		Along(InnerA - 0.28f, InnerA + Proud, Z + 0.95f);
+		CastleBox(Trim, H.X0 - 0.3f, H.X0 + Proud, H.Y0, H.Y1, Under, Z + 0.95f);
+		if (H.X1 < KeepFrontX) // (beside the courtyard the curtain wall and its skirting stand there)
+		{
+			Along(OuterInY - Proud, OuterInY + 0.05f, Z + 0.02f);
+		}
 	}
 
 	// What throws shadows in the yard (drawn on its own ground, 13 m under the roofs; PaintShadows): the wings round it.

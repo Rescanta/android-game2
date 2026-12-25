@@ -130,9 +130,9 @@ namespace CastleBuildLocal
 		return PMC;
 	}
 
-	/** A whole solid flight of steps as one mesh: risers and sides in Stone, treads in Tread. */
+	/** A whole solid flight of steps as one mesh: risers in Stone, treads in Tread, sides and back in Wall. */
 	UProceduralMeshComponent* AddFlight(AActor* Owner, USceneComponent* Root, const FVector& OriginCm, const CastleLayout::FStairFlight& S,
-		UMaterialInterface* Stone, UMaterialInterface* Tread)
+		UMaterialInterface* Stone, UMaterialInterface* Tread, UMaterialInterface* Wall)
 	{
 		struct FSection
 		{
@@ -154,7 +154,7 @@ namespace CastleBuildLocal
 				}
 			}
 		};
-		FSection Body, Top;
+		FSection Body, Top, Flank;
 		const FVector2D Dir = (S.EndXY - S.StartXY).GetSafeNormal();
 		const FVector2D Side(-Dir.Y, Dir.X);
 		const float Run = S.TreadDepth(), Rise = S.RiserHeight(), Base = S.StartZ - 0.1f;
@@ -162,15 +162,18 @@ namespace CastleBuildLocal
 		const float W = S.Width * 0.5f;
 		for (int32 i = 0; i < S.Steps; ++i)
 		{
-			const float X0 = i * Run, X1 = X0 + Run, Z0 = S.StartZ + i * Rise, Z1 = Z0 + Rise;
+			const float X0 = i * Run, X1 = X0 + Run, Z0 = S.StartZ + i * Rise;
+			// (The top step reaches a little under the landing up there: just below it, or the two flicker.)
+			const float Z1 = Z0 + Rise - (i == S.Steps - 1 && !S.bLower ? 0.015f : 0.f);
 			Body.Quad(At(X0, -W, i ? Z0 : Base), At(X0, W, i ? Z0 : Base), At(X0, W, Z1), At(X0, -W, Z1), FVector(-Dir, 0.f));
 			Top.Quad(At(X0, -W, Z1), At(X0, W, Z1), At(X1, W, Z1), At(X1, -W, Z1), FVector::UpVector);
 			for (const float LR : { -1.f, 1.f })
 			{
-				Body.Quad(At(X0, LR * W, Base), At(X1, LR * W, Base), At(X1, LR * W, Z1), At(X0, LR * W, Z1), FVector(Side * LR, 0.f));
+				Flank.Quad(At(X0, LR * W, Base), At(X1, LR * W, Base), At(X1, LR * W, Z1), At(X0, LR * W, Z1), FVector(Side * LR, 0.f));
 			}
 		}
-		Body.Quad(At(S.Steps * Run, -W, Base), At(S.Steps * Run, W, Base), At(S.Steps * Run, W, S.EndZ), At(S.Steps * Run, -W, S.EndZ), FVector(Dir, 0.f));
+		const float TopZ = S.EndZ - (S.bLower ? 0.f : 0.015f);
+		Flank.Quad(At(S.Steps * Run, -W, Base), At(S.Steps * Run, W, Base), At(S.Steps * Run, W, TopZ), At(S.Steps * Run, -W, TopZ), FVector(Dir, 0.f));
 		UProceduralMeshComponent* PMC = NewObject<UProceduralMeshComponent>(Owner, NAME_None, RF_Transient);
 		PMC->SetupAttachment(Root);
 		PMC->bUseAsyncCooking = false;
@@ -180,8 +183,10 @@ namespace CastleBuildLocal
 		PMC->SetLightingChannels(!bIndoors, bIndoors, false); // see ALakeWorld::Shade
 		PMC->CreateMeshSection(0, Body.V, Body.T, Body.N, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), true);
 		PMC->CreateMeshSection(1, Top.V, Top.T, Top.N, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), true);
+		PMC->CreateMeshSection(2, Flank.V, Flank.T, Flank.N, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), true);
 		PMC->SetMaterial(0, Stone);
 		PMC->SetMaterial(1, Tread);
+		PMC->SetMaterial(2, Wall);
 		PMC->RegisterComponent();
 		return PMC;
 	}
@@ -624,12 +629,12 @@ void ALakeWorld::BuildCastleNorthTerrace()
 	};
 
 	// Main elevated North Sky-Terrace promenade deck (1.5 m above courtyard for commanding sightlines over the valley).
-	BoxM(MatCastleStone, X0, X1, -HY - 2.f, HY + 2.f, GZ - 0.2f, TZ - 0.14f);
+	BoxM(MatCastleStone, X0, X1 + 0.3f, -HY - 2.f, HY + 2.f, GZ - 0.2f, TZ - 0.14f);
 	BoxM(MatCastleCobble, X0, X1 + 0.4f, -HY - 2.f, HY + 2.f, TZ - 0.14f, TZ);
 	// Pale ivory molded coping lip along both the inner courtyard edge and outer cliff overhang.
 	BoxM(MatCastleStoneTrim, X0 - 0.18f, X0 + 0.42f, -HY - 1.f, -6.2f, TZ - 0.18f, TZ + 0.04f);
 	BoxM(MatCastleStoneTrim, X0 - 0.18f, X0 + 0.42f,  6.2f, HY + 1.f, TZ - 0.18f, TZ + 0.04f);
-	BoxM(MatCastleStoneTrim, X1 - 0.25f, X1 + 0.55f, -HY - 2.f, HY + 2.f, TZ - 0.28f, TZ + 0.04f);
+	BoxM(MatCastleStoneTrim, X1 - 0.25f, X1 + 0.55f, -HY - 2.04f, HY + 2.04f, TZ - 0.28f, TZ + 0.04f);
 
 	// Low carved courtyard-side balustrade flanking the grand 12 m central staircase.
 	for (const float Side : { -1.f, 1.f })
@@ -659,7 +664,7 @@ void ALakeWorld::BuildCastleNorthTerrace()
 	const float ParapetX0 = X1 - 0.65f;
 	const float ParapetX1 = X1 + 0.35f;
 	BoxM(MatCastleStone, ParapetX0, ParapetX1, -HY - 1.5f, HY + 1.5f, TZ, TZ + 0.92f);
-	BoxM(MatCastleStoneTrim, ParapetX0 - 0.08f, ParapetX1 + 0.08f, -HY - 1.5f, HY + 1.5f, TZ + 0.88f, TZ + 1.00f);
+	BoxM(MatCastleStoneTrim, ParapetX0 - 0.08f, ParapetX1 + 0.08f, -HY - 1.54f, HY + 1.54f, TZ + 0.88f, TZ + 1.00f);
 	// Spaced sculpted beveled merlons with wide 2.1 m open shooting embrasures between them.
 	for (float MY = -HY + 1.5f; MY <= HY - 1.4f; MY += 3.3f)
 	{
@@ -722,7 +727,7 @@ void ALakeWorld::BuildCastleCurtainWalls()
 
 		// Solid outer curtain wall (honeyed limestone; it goes on down past the lower storeys, BuildCastleLowerWalls), with
 		// a dark skirting along the cloister inside.
-		BoxM(MatCastleStoneDark, -26.5f, 25.0f, YMin(InWallY - Sign * 0.07f, InWallY + Sign * 0.1f), YMax(InWallY - Sign * 0.07f, InWallY + Sign * 0.1f), GZ, GZ + 1.1f);
+		BoxM(MatCastleStoneDark, -26.53f, 25.0f, YMin(InWallY - Sign * 0.07f, InWallY + Sign * 0.1f), YMax(InWallY - Sign * 0.07f, InWallY + Sign * 0.1f), GZ, GZ + 1.1f);
 		// Over the stairwell the skirting goes on down to where the storey below begins: a clean edge all along the hole.
 		for (const CastleLayout::FStairHole& H : CastleLayout::StairHoles())
 		{
@@ -733,11 +738,11 @@ void ALakeWorld::BuildCastleCurtainWalls()
 		}
 		BoxM(MatCastleStone, -26.5f, 33.4f, YMin(InWallY, OutY), YMax(InWallY, OutY), GZ - 0.35f, RZ - 0.12f);
 		// Carved pale-ivory string-course & overhanging machicolation cornice beneath the parapet.
-		BoxM(MatCastleStoneTrim, -26.5f, 29.0f, YMin(OutY - Sign * 0.1f, OutY + Sign * 0.45f), YMax(OutY - Sign * 0.1f, OutY + Sign * 0.45f), RZ - 0.45f, RZ);
+		BoxM(MatCastleStoneTrim, -26.58f, 29.0f, YMin(OutY - Sign * 0.1f, OutY + Sign * 0.45f), YMax(OutY - Sign * 0.1f, OutY + Sign * 0.45f), RZ - 0.45f, RZ - 0.02f);
 
 		// Spacious walkable rampart deck spanning from the outer wall across the top of the cloister arcade all the way to the NW/NE towers!
 		const float DeckInY = CloisterY - Sign * 0.55f;
-		BoxM(MatCastleCobble, -26.5f, CastleLayout::WallNorthX, YMin(DeckInY, OutY + Sign * 0.35f), YMax(DeckInY, OutY + Sign * 0.35f), RZ - 0.36f, RZ);
+		BoxM(MatCastleCobble, -26.54f, CastleLayout::WallNorthX, YMin(DeckInY, OutY + Sign * 0.35f), YMax(DeckInY, OutY + Sign * 0.35f), RZ - 0.36f, RZ);
 		// Warm dark-oak coffered ceiling under the cloister walkway.
 		BoxM(MatCastleWood, -25.5f, 25.5f, YMin(CloisterY, InWallY), YMax(CloisterY, InWallY), RZ - 0.52f, RZ - 0.36f);
 
@@ -745,7 +750,7 @@ void ALakeWorld::BuildCastleCurtainWalls()
 		const float Par0 = OutY - Sign * 0.65f;
 		const float Par1 = OutY + Sign * 0.30f;
 		BoxM(MatCastleStone, -25.5f, 28.0f, YMin(Par0, Par1), YMax(Par0, Par1), RZ, RZ + 0.98f);
-		BoxM(MatCastleStoneTrim, -25.5f, 28.0f, YMin(Par0 - Sign * 0.06f, Par1 + Sign * 0.06f), YMax(Par0 - Sign * 0.06f, Par1 + Sign * 0.06f), RZ + 0.94f, RZ + 1.05f);
+		BoxM(MatCastleStoneTrim, -25.54f, 28.04f, YMin(Par0 - Sign * 0.06f, Par1 + Sign * 0.06f), YMax(Par0 - Sign * 0.06f, Par1 + Sign * 0.06f), RZ + 0.94f, RZ + 1.05f);
 		for (float MX = -24.f; MX <= 26.5f; MX += 2.75f)
 		{
 			if (FMath::Abs(MX) < 2.4f)
@@ -995,7 +1000,7 @@ void ALakeWorld::BuildCastleKeep()
 		const float Y1 = Sign < 0.f ? -HY : (CastleLayout::WallEastY - 1.f);
 		BoxM(MatCastleStoneDark, -32.0f, -27.8f, Y0, Y1, GZ - 0.35f, GZ + 1.1f);
 		BoxM(MatCastleStone, -31.8f, -28.0f, Y0, Y1, GZ + 1.1f, RZ - 0.25f);
-		BoxM(MatCastleCobble, -32.0f, -26.5f, Y0, Y1, RZ - 0.32f, RZ);
+		BoxM(MatCastleCobble, -32.14f, -26.5f, Sign < 0.f ? Y0 - 0.04f : Y0, Sign < 0.f ? Y1 : Y1 + 0.04f, RZ - 0.32f, RZ);
 		// Outer South battlement parapet + merlons, open where the stairs come up from the ward's roof terrace.
 		constexpr float GapA0 = 18.6f, GapA1 = 22.4f;
 		BoxM(MatCastleStone, -32.1f, -31.2f, Y0, Sign < 0.f ? -GapA1 : GapA0, RZ, RZ + 1.0f);
@@ -1025,12 +1030,13 @@ void ALakeWorld::BuildCastleKeep()
 	// ----- Ground Floor: Enterable Vaulted Great Hall (3 grand Gothic arched portals opening onto the courtyard!) -----
 	// Meets the courtyard MatCastleFloor slab cleanly at KeepFrontX - 1.0 (no coplanar Z-fighting overlap).
 	BoxM(MatCastleCobble, BX + 1.0f, FX - 1.0f, -HY, HY, GZ - 0.35f, GZ);
-	// Back & side exterior walls of the Great Hall.
-	BoxM(MatCastleStone, BX, BX + 1.8f, -HY, -3.5f, GZ, RZ);
-	BoxM(MatCastleStone, BX, BX + 1.8f,  3.5f,  HY, GZ, RZ);
-	BoxM(MatCastleStone, BX, BX + 1.8f, -3.6f, 3.6f, GZ + 4.4f, RZ);
-	BoxM(MatCastleStone, BX, FX, -HY - 0.4f, -HY + 1.4f, GZ, RZ);
-	BoxM(MatCastleStone, BX, FX,  HY - 1.4f,  HY + 0.4f, GZ, RZ);
+	// Back & side exterior walls of the Great Hall (all end inside the deck above, whose floor they flickered through).
+	const float WallTop = RZ - 0.1f;
+	BoxM(MatCastleStone, BX, BX + 1.8f, -HY, -3.5f, GZ, WallTop);
+	BoxM(MatCastleStone, BX, BX + 1.8f,  3.5f,  HY, GZ, WallTop);
+	BoxM(MatCastleStone, BX, BX + 1.8f, -3.6f, 3.6f, GZ + 4.4f, WallTop);
+	BoxM(MatCastleStone, BX, FX, -HY - 0.4f, -HY + 1.4f, GZ, WallTop);
+	BoxM(MatCastleStone, BX, FX,  HY - 1.4f,  HY + 0.4f, GZ, WallTop);
 
 	// Massive Dark-Oak & Wrought-Iron Royal Portcullis Gate recessed in the South back wall! Its own components (not
 	// batched) so the day-4 giant of CASTLE DEFENCE can smash it (BreakCastleGate).
@@ -1109,8 +1115,8 @@ void ALakeWorld::BuildCastleKeep()
 	}
 
 	// Front Arcade Wall of the Great Hall: 3 monumental Gothic portals (Y = -7.1, 0.0, +7.1; wide open bays!).
-	BoxM(MatCastleStone, FX - 1.4f, FX + 0.2f, -HY, -10.4f, GZ, RZ);
-	BoxM(MatCastleStone, FX - 1.4f, FX + 0.2f,  10.4f, HY, GZ, RZ);
+	BoxM(MatCastleStone, FX - 1.4f, FX + 0.2f, -HY, -10.4f, GZ, WallTop);
+	BoxM(MatCastleStone, FX - 1.4f, FX + 0.2f,  10.4f, HY, GZ, WallTop);
 	for (const float PY : { -10.4f, -3.8f, 3.8f, 10.4f })
 	{
 		BoxM(MatCastleStoneTrim, FX - 1.5f, FX + 0.35f, PY - 0.72f, PY + 0.72f, GZ, GZ + 3.15f);
@@ -1164,7 +1170,7 @@ void ALakeWorld::BuildCastleKeep()
 	}
 	// Projecting central Royal Overlook Balcony jutting out toward the fountain!
 	BoxM(MatCastleStoneTrim, FX + 0.2f, FX + 3.4f, -5.8f, 5.8f, RZ - 0.48f, RZ);
-	BoxM(MatCastleCobble, FX + 0.2f, FX + 3.1f, -5.5f, 5.5f, RZ - 0.06f, RZ + 0.02f);
+	BoxM(MatCastleCobble, FX + 0.17f, FX + 3.1f, -5.5f, 5.5f, RZ - 0.06f, RZ + 0.02f);
 	// Stepped corbels supporting the central balcony overhang.
 	for (float CY = -4.6f; CY <= 4.7f; CY += 2.3f)
 	{
@@ -1190,7 +1196,7 @@ void ALakeWorld::BuildCastleKeep()
 	const float DX1 = -32.2f;     // front facade sits cleanly behind the walkable 5.5 m Royal Balcony!
 	const float DHY = 11.4f;
 	const float DonjonTop = 19.2f;
-	BoxM(MatCastleStone, DX0, DX1, -DHY, DHY, RZ, DonjonTop);
+	BoxM(MatCastleStone, DX0, DX1, -DHY, DHY, RZ, DonjonTop - 0.1f);
 	// Horizontal pale-ivory architectural string-courses dividing the Donjon into noble stories.
 	for (const float BandZ : { RZ + 4.8f, RZ + 9.6f, DonjonTop - 0.55f })
 	{
@@ -1217,8 +1223,8 @@ void ALakeWorld::BuildCastleKeep()
 			BoxM(MatCastleStoneTrim, DX1 - 0.15f, DX1 + 0.30f, WY - WW * 0.5f - 0.25f, WY + WW * 0.5f + 0.25f, RowZ - 0.22f, RowZ + WH + 0.25f);
 			BoxM(MatCastleGlass, DX1 - 0.05f, DX1 + 0.36f, WY - WW * 0.5f, WY + WW * 0.5f, RowZ, RowZ + WH);
 			// Crisp ivory window cross mullions.
-			BoxM(MatCastleStoneTrim, DX1 + 0.25f, DX1 + 0.42f, WY - 0.09f, WY + 0.09f, RowZ, RowZ + WH);
-			BoxM(MatCastleStoneTrim, DX1 + 0.25f, DX1 + 0.42f, WY - WW * 0.5f, WY + WW * 0.5f, RowZ + WH * 0.58f - 0.08f, RowZ + WH * 0.58f + 0.08f);
+			BoxM(MatCastleStoneTrim, DX1 + 0.25f, DX1 + 0.42f, WY - 0.09f, WY + 0.09f, RowZ + 0.02f, RowZ + WH - 0.02f);
+			BoxM(MatCastleStoneTrim, DX1 + 0.25f, DX1 + 0.42f, WY - WW * 0.5f + 0.02f, WY + WW * 0.5f - 0.02f, RowZ + WH * 0.58f - 0.08f, RowZ + WH * 0.58f + 0.08f);
 			if (CastleArchMesh)
 			{
 				AddMeshInstance(CastleArchMesh, MatCastleStoneTrim, FTransform(FQuat::Identity, O + FVector(DX1 + 0.18f, WY, RowZ + WH - 0.15f) * CM, FVector(0.52f, WW + 0.48f, 0.90f)), false);
@@ -1306,7 +1312,7 @@ void ALakeWorld::BuildCastleKeep()
 		}
 	}
 	BoxM(MatCastleStoneTrim, BX - 0.6f, BX + 0.2f, -4.8f, 4.8f, GZ + 4.45f, GZ + 4.85f);
-	BoxM(MatCastleStoneTrim, DX0 - 0.3f, BX + 0.2f, -HY - 0.5f, HY + 0.5f, RZ - 0.45f, RZ + 0.05f);
+	BoxM(MatCastleStoneTrim, DX0 - 0.3f, BX + 0.2f, -HY - 0.54f, HY + 0.54f, RZ - 0.45f, RZ + 0.05f);
 	for (const float RowZ : { RZ + 1.1f, RZ + 5.6f, RZ + 9.8f })
 	{
 		const float WH = RowZ > RZ + 9.f ? 1.9f : 2.7f;
@@ -1364,7 +1370,7 @@ void ALakeWorld::BuildCastleStairs()
 			const bool bIndoors = FMath::Abs(S.StartXY.Y) > 25.f;
 			UMaterialInterface* const Steps = bIndoors ? Shade(MatCastleSteps) : MatCastleSteps.Get();
 			UMaterialInterface* const Trim = bIndoors ? Shade(MatCastleStoneTrim) : MatCastleStoneTrim.Get();
-			Generated.Add(AddFlight(this, Root, O, S, Steps, Steps));
+			Generated.Add(AddFlight(this, Root, O, S, Steps, Steps, bIndoors ? Shade(MatCastleStone) : MatCastleStone.Get()));
 			const FVector Along(Delta.X, Delta.Y, S.EndZ - S.StartZ);
 			const FQuat Slope = FRotationMatrix::MakeFromXZ(Along, FVector::UpVector).ToQuat();
 			for (const float LR : { -1.f, 1.f })
@@ -1378,21 +1384,24 @@ void ALakeWorld::BuildCastleStairs()
 			continue;
 		}
 
-		for (int32 i = 0; i < S.Steps; ++i)
+		const bool bLookoutFlight = S.StartZ > CastleLayout::TerraceZ + 0.5f;
+		if (!bLookoutFlight)
+		{
+			Generated.Add(AddFlight(this, Root, O, S, MatCastleSteps, MatCastleSteps, MatCastleStone)); // solid down to the ground
+		}
+		for (int32 i = 0; bLookoutFlight && i < S.Steps; ++i)
 		{
 			const float T0 = (i + 0.5f) * StepRun;
 			const FVector2D XY = S.StartXY + Dir * T0;
-			const float TopZ = S.StartZ + (i + 1) * StepRise;
-			// Support thickness underneath each step: solid down to StartZ for ground/terrace flights, sleek vaulted
-			// stone stringer (0.55 m deep) for elevated rampart-to-lookout flights so there's open headroom underneath!
-			const float BotZ = (S.StartZ > CastleLayout::TerraceZ + 0.5f) ? FMath::Max(S.StartZ, TopZ - 0.65f) : S.StartZ - 0.15f;
+			// (The last tread reaches a little into the landing: just under it, or the two flicker.)
+			const float TopZ = S.StartZ + (i + 1) * StepRise - (i == S.Steps - 1 ? 0.015f : 0.f);
+			// Sleek vaulted stone stringer (0.55 m deep), so there's open headroom underneath.
+			const float BotZ = FMath::Max(S.StartZ, TopZ - 0.65f);
 			// Step riser + tread in the Castle steps stone.
 			AddBox(MatCastleSteps, O + FVector(XY.X, XY.Y, (BotZ + TopZ - 0.08f) * 0.5f) * CM, FVector(StepRun + 0.06f, S.Width, FMath::Max(TopZ - 0.08f - BotZ, 0.08f)) * CM, Rot);
 			AddBox(MatCastleSteps, O + FVector(XY.X, XY.Y, TopZ - 0.04f) * CM, FVector(StepRun + 0.09f, S.Width + 0.04f, 0.08f) * CM, Rot);
 		}
 
-		// Clean top landing platform connecting the top step seamlessly into the destination terrace/rampart/lookout!
-		const bool bLookoutFlight = S.StartZ > CastleLayout::TerraceZ + 0.5f;
 		const bool bGrandFlight = (f == 0 || f == 1);
 		if (bGrandFlight)
 		{
@@ -1413,7 +1422,7 @@ void ALakeWorld::BuildCastleStairs()
 		{
 			// Stone bridge extending from top step (X=25.0) straight onto the NW/NE circular sniper lookout deck!
 			const FVector2D BridgeC = S.EndXY + Dir * 2.2f;
-			AddBox(MatCastleSteps, O + FVector(BridgeC.X, BridgeC.Y, S.EndZ - 0.22f) * CM, FVector(4.6f, S.Width + 0.3f, 0.44f) * CM, Rot);
+			AddBox(MatCastleSteps, O + FVector(BridgeC.X, BridgeC.Y, S.EndZ - 0.235f) * CM, FVector(4.6f, S.Width + 0.3f, 0.44f) * CM, Rot);
 		}
 
 		// Stepped carved stone cheek-wall balustrades flanking the staircase (for ground/terrace/grand stairs).
