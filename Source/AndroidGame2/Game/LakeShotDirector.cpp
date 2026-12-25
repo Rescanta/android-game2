@@ -312,6 +312,11 @@ void ALakeShotDirector::Setup()
 		Hud.HudMode = 2;
 		Hud.Delay = 2.f;
 		Shots.Add(Hud);
+		FShot Buy{ TEXT("44_survival_shop"), Start }; // no fog in the shop's room
+		Buy.HudMode = 2;
+		Buy.MenuScreen = 7;
+		Buy.Delay = 0.6f;
+		Shots.Add(Buy);
 		return;
 	}
 	const FLakeTerrain::FFrame Yard = T.YardFrame();
@@ -1254,16 +1259,17 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				{
 					if (GM->GetMatchState() == ELakeMatchState::Menu)
 					{
-						// On its own (-shots=19s) it goes the real way: NEW GAME opens the choice, then the start shop, the
+						// On its own (-shots=19s) it goes the real way: NEW GAME opens the start shop, then the choice, the
 						// briefing, the days.
 						GM->StartNewGame(true);
+						const bool bShop = GM->IsInStartShop() && HUD->GetScreen() == EMenuScreen::Shop && !GM->IsChoosingSpecial();
+						GM->LeaveStartShop();
 						const bool bAsked = GM->IsChoosingSpecial() && HUD->GetScreen() == EMenuScreen::SpecialChoice;
 						GM->LeaveStartShop();
-						const bool bNoSkip = GM->IsInStartShop();
+						const bool bNoSkip = GM->IsChoosingSpecial();
 						GM->ChooseSpecial(SpecialRules::EPlan::FirstHalf, EWeapon::WireGun);
 						auto HasIt = [&]() { const AFPSCharacter* C = Cast<AFPSCharacter>(PC->GetPawn()); return C && C->GetArsenal().Has(EWeapon::WireGun); };
-						const bool bShop = HUD->GetScreen() == EMenuScreen::Shop && HasIt();
-						GM->LeaveStartShop();
+						const bool bGotIt = GM->GetMatchState() == ELakeMatchState::Briefing && HasIt();
 						GM->ContinueFromBriefing();
 						GM->GoToDay(6);
 						const bool bSix = HasIt();
@@ -1273,8 +1279,8 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 						GM->GoToDay(12);
 						const bool bTwelve = HasIt();
 						const bool bLoaded = GM->LoadGame(0) && HasIt() && GM->GetSpecialChoice().Plan == SpecialRules::EPlan::FirstHalf;
-						UE_LOG(LogTemp, Display, TEXT("Special choice check: asked %d, can't skip %d, shop with it %d, day 6 has it %d, day 7 %d, day 12 %d, loaded %d"),
-							bAsked, bNoSkip, bShop, bSix, bSeven, bTwelve, bLoaded);
+						UE_LOG(LogTemp, Display, TEXT("Special choice check: shop first %d, asked %d, can't skip %d, briefing with it %d, day 6 has it %d, day 7 %d, day 12 %d, loaded %d"),
+							bShop, bAsked, bNoSkip, bGotIt, bSix, bSeven, bTwelve, bLoaded);
 						GM->SetPaused(true);
 					}
 					HUD->SpecialPicked = NoWeapon;
@@ -1413,10 +1419,18 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				HUD->SetScreen(EMenuScreen::Load);
 				return;
 			}
+			if (GM->GetMatchState() == ELakeMatchState::Menu)
+			{
+				GM->StartNewGame(false); // (one of these shots on its own)
+			}
 			if (GM->GetMatchState() != ELakeMatchState::DayEnd)
 			{
 				GM->SetPaused(false);
 				GM->EndDayForShots(5200);
+			}
+			if (int32 Euros = 0; FParse::Value(FCommandLine::Get(), TEXT("shopeuros="), Euros))
+			{
+				GM->GetEurosMutable() = Euros; // (which weapons are grey)
 			}
 			HUD->ShopTab = M == 7 ? EShopTab::Buy : EShopTab::Upgrade;
 			HUD->SetScreen(M == 5 ? EMenuScreen::None : EMenuScreen::Shop);

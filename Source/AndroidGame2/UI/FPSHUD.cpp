@@ -44,6 +44,8 @@
 #include "Player/WeaponPickup.h"
 #include "Player/Explosives.h"
 #include "Game/Shop.h"
+#include "World/ShopRoom.h"
+#include "World/ShopRoomRules.h"
 #include "Game/DayCycle.h"
 
 namespace
@@ -890,7 +892,7 @@ void AFPSHUD::DrawMenu()
 	const bool bPaused = GM && GM->IsPaused();
 
 	const bool bBriefing = State == ELakeMatchState::Briefing;
-	FCanvasTileItem Dim(FVector2D::ZeroVector, FVector2D(W, H), FLinearColor(0.f, 0.f, 0.f, bDead || bPaused || bDayEnd || bBriefing || Screen != EMenuScreen::None ? 0.6f : 0.25f));
+	FCanvasTileItem Dim(FVector2D::ZeroVector, FVector2D(W, H), FLinearColor(0.f, 0.f, 0.f, Screen == EMenuScreen::Shop ? 0.f : bDead || bPaused || bDayEnd || bBriefing || Screen != EMenuScreen::None ? 0.6f : 0.25f));
 	Dim.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(Dim);
 	switch (Screen)
@@ -1408,6 +1410,94 @@ float AFPSHUD::WrappedText(const FString& S, const FVector2D& TopCentre, float S
 	return Y;
 }
 
+void AFPSHUD::DrawSpecialSign(int32 Index, const FVector2D& Centre, float Radius)
+{
+	const FLinearColor Blue(0.1f, 0.35f, 1.f, 1.f), Red(0.85f, 0.03f, 0.02f, 1.f), Ink(0.005f, 0.005f, 0.005f, 1.f);
+	const float R = Radius;
+	const EWeapon Item = Index < SpecialRules::NumItems ? SpecialRules::Item(Index) : NoWeapon;
+	const bool bDark = Item == EWeapon::DarkLaser; // the dark laser: red on black
+	Circle(Centre, R, Item == NoWeapon ? Red : Blue, 48);
+	Circle(Centre, R * 0.92f, bDark ? Ink : FLinearColor::White, 48);
+	if (Item == NoWeapon)
+	{
+		// NONE: the "forbidden" sign.
+		const FVector2D D(R * 0.64f, R * 0.64f);
+		Line(Centre - D, Centre + D, Red, R * 0.16f);
+		return;
+	}
+	if (SpecialPictograms.Num() != SpecialRules::NumItems)
+	{
+		SpecialPictograms.Reset();
+		for (const EWeapon W : SpecialRules::Items)
+		{
+			SpecialPictograms.Add(FWeaponPictogram::Make(this, W));
+		}
+	}
+	const bool bEndless = Item == EWeapon::EndlessBlaster || Item == EWeapon::EndlessWallGun || Item == EWeapon::EndlessSniper || Item == EWeapon::EndlessRifle;
+	const bool bMark = bEndless || Item == EWeapon::DeathKnife || Item == EWeapon::Headhunter;
+	const FWeaponPictogram& Pic = SpecialPictograms[Index];
+	// As big as fits into the round plate; a little higher when a mark stands under it.
+	const FVector2D Middle = Centre - FVector2D(0.f, bMark ? R * 0.2f : 0.f);
+	const float Fit = R * (bMark ? 1.5f : 1.66f) / FMath::Max(float(Pic.Size.Size()), 0.1f);
+	const FLinearColor Paint = (bDark ? Red : Ink).CopyWithNewOpacity(1.f);
+	TArray<FCanvasUVTri> Tris;
+	for (const TArray<FVector2D>& Shape : Pic.Shapes)
+	{
+		for (int32 i = 2; i < Shape.Num(); ++i)
+		{
+			FCanvasUVTri T;
+			T.V0_Pos = Middle + Shape[0] * Fit;
+			T.V1_Pos = Middle + Shape[i - 1] * Fit;
+			T.V2_Pos = Middle + Shape[i] * Fit;
+			T.V0_Color = T.V1_Color = T.V2_Color = Paint;
+			Tris.Add(T);
+		}
+	}
+	if (Tris.Num() > 0)
+	{
+		FCanvasTriangleItem Picture(Tris, GWhiteTexture);
+		Canvas->DrawItem(Picture);
+	}
+	const FVector2D Mark = Centre + FVector2D(0.f, R * 0.52f);
+	if (bEndless)
+	{
+		// The sign for "endless".
+		FVector2D Last;
+		for (int32 i = 0; i <= 40; ++i)
+		{
+			const float A = UE_TWO_PI * i / 40.f, K = R * 0.34f / (1.f + FMath::Square(FMath::Sin(A)));
+			const FVector2D P = Mark + FVector2D(K * FMath::Cos(A), K * FMath::Sin(A) * FMath::Cos(A) * 1.35f);
+			if (i > 0)
+			{
+				Line(Last, P, Blue, R * 0.065f);
+			}
+			Last = P;
+		}
+	}
+	else if (Item == EWeapon::DeathKnife)
+	{
+		// A skull.
+		Circle(Mark - FVector2D(0.f, R * 0.05f), R * 0.21f, Ink, 24);
+		FCanvasTileItem Jaw(Mark + FVector2D(-R * 0.11f, R * 0.08f), FVector2D(R * 0.22f, R * 0.17f), Ink);
+		Canvas->DrawItem(Jaw);
+		for (const float Side : { -1.f, 1.f })
+		{
+			Circle(Mark + FVector2D(Side * R * 0.085f, -R * 0.03f), R * 0.058f, Red, 12);
+			Line(Mark + FVector2D(Side * R * 0.035f, R * 0.17f), Mark + FVector2D(Side * R * 0.035f, R * 0.25f), FLinearColor::White, R * 0.02f);
+		}
+	}
+	else if (Item == EWeapon::Headhunter)
+	{
+		// A head in the crosshair.
+		Circle(Mark - FVector2D(0.f, R * 0.03f), R * 0.11f, Ink, 20);
+		Ring(Mark - FVector2D(0.f, R * 0.03f), R * 0.21f, Red, R * 0.04f, 28);
+		for (const FVector2D& D : { FVector2D(1, 0), FVector2D(-1, 0), FVector2D(0, 1), FVector2D(0, -1) })
+		{
+			Line(Mark - FVector2D(0.f, R * 0.03f) + D * R * 0.14f, Mark - FVector2D(0.f, R * 0.03f) + D * R * 0.29f, Red, R * 0.04f);
+		}
+	}
+}
+
 void AFPSHUD::DrawSpecialChoice()
 {
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
@@ -1417,36 +1507,39 @@ void AFPSHUD::DrawSpecialChoice()
 		SpecialRules::LastDay - 1, SpecialRules::NumItems, SpecialRules::LastDay);
 	if (SpecialPicked == NoWeapon && !bSpecialNone)
 	{
-		Text(TEXT("CHOOSE ONE SPECIAL ITEM, OR NONE"), FVector2D(W * 0.5f, H * 0.055f), 2.f, Gold);
-		Text(FString::Printf(TEXT("One: you have it for %d of the %d missions.   None: all of them in mission %d."), SpecialRules::HalfDays, SpecialRules::LastDay, SpecialRules::LastDay),
-			FVector2D(W * 0.5f, H * 0.115f), 0.95f, Soft);
-		// 4 columns of cards, each one a button; NONE is the last and fills the rest of its row.
-		constexpr int32 Columns = 4, Rows = SpecialRules::NumItems / Columns + 1;
-		const float GapX = 20.f * S, GapY = 14.f * S;
-		const float CardW = FMath::Min(540.f * S, (W - 140.f * S) / Columns);
-		const float Top = H * 0.155f, CardH = (H * 0.975f - Top - GapY * (Rows - 1)) / Rows;
-		const float X0 = W * 0.5f - (CardW * Columns + GapX * (Columns - 1)) * 0.5f;
+		// Only pictograms: what an item does is told once it is tapped.
+		Text(TEXT("CHOOSE ONE"), FVector2D(W * 0.5f, H * 0.085f), 2.8f, Gold);
+		constexpr int32 Columns = 7, Rows = (SpecialRules::NumItems + Columns) / Columns;
+		const float Gap = 18.f * S;
+		const float Top = H * 0.18f;
+		const float CardW = FMath::Min((W - 120.f * S - Gap * (Columns - 1)) / Columns, 320.f * S);
+		const float CardH = FMath::Min(CardW * 1.15f, (H * 0.95f - Top - Gap * (Rows - 1)) / Rows);
+		const float X0 = W * 0.5f - (CardW * Columns + Gap * (Columns - 1)) * 0.5f;
+		const float Y0 = Top + (H * 0.95f - Top - CardH * Rows - Gap * (Rows - 1)) * 0.5f;
 		for (int32 i = 0; i <= SpecialRules::NumItems; ++i)
 		{
-			const bool bNone = i == SpecialRules::NumItems;
-			const FVector2D P(X0 + (i % Columns) * (CardW + GapX), Top + (i / Columns) * (CardH + GapY));
-			const float Wide = bNone ? X0 + CardW * Columns + GapX * (Columns - 1) - P.X : CardW;
-			AddButton(FBox2D(P, P + FVector2D(Wide, CardH)), FString(), EMenuButton::SpecialItem, i, bNone);
-			const float CX = P.X + Wide * 0.5f;
-			Text(bNone ? FString(TEXT("NONE")) : FString(FWeaponSpec::Get(SpecialRules::Item(i)).Name), FVector2D(CX, P.Y + 38.f * S), 1.25f, bNone ? FLinearColor::White : Gold);
-			WrappedText(bNone ? AllAtEnd : FString(SpecialRules::Describe(SpecialRules::Item(i))), FVector2D(CX, P.Y + 66.f * S), 0.98f, Soft, Wide - 30.f * S);
+			const FVector2D P(X0 + (i % Columns) * (CardW + Gap), Y0 + (i / Columns) * (CardH + Gap));
+			const FBox2D Card(P, P + FVector2D(CardW, CardH));
+			AddButton(Card, FString(), EMenuButton::SpecialItem, i, false);
+			DrawSpecialSign(i, Card.GetCenter(), FMath::Min(CardW, CardH) * 0.44f);
 			if (i == 0)
 			{
-				NewGameRect = FBox2D(P, P + FVector2D(CardW, CardH));
+				NewGameRect = Card;
 			}
 		}
 		return;
 	}
 	// The second step: which days, or really none.
-	Text(bSpecialNone ? TEXT("NO SPECIAL ITEM") : FWeaponSpec::Get(SpecialPicked).Name, FVector2D(W * 0.5f, H * 0.14f), 2.6f, Gold);
-	WrappedText(bSpecialNone ? AllAtEnd : FString(SpecialRules::Describe(SpecialPicked)), FVector2D(W * 0.5f, H * 0.22f), 1.2f, Soft, 1400.f * S);
+	int32 Picked = 0;
+	while (Picked < SpecialRules::NumItems && (bSpecialNone || SpecialRules::Item(Picked) != SpecialPicked))
+	{
+		++Picked;
+	}
+	DrawSpecialSign(Picked, FVector2D(W * 0.5f, 135.f * S), 115.f * S);
+	Text(bSpecialNone ? TEXT("NO SPECIAL ITEM") : FWeaponSpec::Get(SpecialPicked).Name, FVector2D(W * 0.5f, H * 0.275f), 2.2f, Gold);
+	WrappedText(bSpecialNone ? AllAtEnd : FString(SpecialRules::Describe(SpecialPicked)), FVector2D(W * 0.5f, H * 0.32f), 1.2f, Soft, 1400.f * S);
 	const FVector2D Size(760.f * S, 190.f * S);
-	const float Y = H * 0.48f;
+	const float Y = H * 0.52f;
 	if (bSpecialNone)
 	{
 		const FVector2D P(W * 0.5f - Size.X * 0.5f, Y);
@@ -1455,7 +1548,7 @@ void AFPSHUD::DrawSpecialChoice()
 	}
 	else
 	{
-		Text(TEXT("When do you want it?"), FVector2D(W * 0.5f, H * 0.42f), 1.5f, FLinearColor::White);
+		Text(TEXT("When do you want it?"), FVector2D(W * 0.5f, H * 0.475f), 1.5f, FLinearColor::White);
 		const FVector2D A(W * 0.5f - Size.X - 20.f * S, Y), B(W * 0.5f + 20.f * S, Y);
 		NewGameRect = FBox2D(A, A + Size);
 		AddButton(NewGameRect, FString::Printf(TEXT("MISSIONS 1 - %d"), SpecialRules::HalfDays), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::FirstHalf), true, true, 2.f);
@@ -1464,7 +1557,7 @@ void AFPSHUD::DrawSpecialChoice()
 		Text(TEXT("not before that"), FVector2D(B.X + Size.X * 0.5f, Y + Size.Y + 30.f * S), 0.95f, Soft);
 	}
 	const FVector2D BackSize(420.f * S, 110.f * S);
-	const FVector2D BP(W * 0.5f - BackSize.X * 0.5f, H * 0.8f);
+	const FVector2D BP(W * 0.5f - BackSize.X * 0.5f, H * 0.82f);
 	AddButton(FBox2D(BP, BP + BackSize), TEXT("BACK"), EMenuButton::Back, 0, false);
 }
 
@@ -1541,6 +1634,20 @@ void AFPSHUD::DrawSurvivalMaps()
 	AddButton(FBox2D(P, P + Size), TEXT("BACK"), EMenuButton::Back, 0, false);
 }
 
+void AFPSHUD::PriceButton(const FBox2D& Rect, const FString& Label, EMenuButton Which, int32 Index, bool bAffordable, float TextScale, const FBox2D* Hit)
+{
+	const FLinearColor Outline = bAffordable ? FLinearColor(0.05f, 0.85f, 0.1f, 1.f) : FLinearColor(0.95f, 0.04f, 0.03f, 1.f);
+	FCanvasTileItem Tile(Rect.Min, Rect.GetSize(), FLinearColor(0.02f, 0.02f, 0.02f, 0.85f));
+	Tile.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Tile);
+	FCanvasBoxItem Border(Rect.Min, Rect.GetSize());
+	Border.SetColor(Outline);
+	Border.LineThickness = FMath::Max(3.f, 6.f * UIScale);
+	Canvas->DrawItem(Border);
+	OutlinedText(Label, Rect.GetCenter(), TextScale, FLinearColor::White, Outline);
+	MenuButtons.Add({ Hit ? *Hit : Rect, Which, Index });
+}
+
 void AFPSHUD::DrawShop()
 {
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
@@ -1553,14 +1660,29 @@ void AFPSHUD::DrawShop()
 	const FArsenal& Arsenal = C->GetArsenal();
 	const float S = UIScale;
 	const float X0 = W * 0.5f - 840.f * S, X1 = W * 0.5f + 840.f * S;
-	Text(TEXT("SHOP"), FVector2D(W * 0.5f, H * 0.06f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
-	Text(FString::Printf(TEXT("%d \u20AC"), GM->GetEuros()), FVector2D(X1 - 160.f * S, H * 0.06f), 1.8f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
+	if (AShopRoom* Room = AShopRoom::Find(GetWorld()))
+	{
+		// On the shelves: too expensive now = black, white and grey.
+		for (int32 i = 0; i < Shop::BuyList().Num(); ++i)
+		{
+			Room->SetAffordable(i, GM->GetEuros() >= Shop::BuyPrice(Shop::BuyList()[i]));
+		}
+	}
+	if (ShopTab != EShopTab::Buy)
+	{
+		// Lists of numbers over the shelves: darker behind them.
+		FCanvasTileItem Dim(FVector2D::ZeroVector, FVector2D(W, H), FLinearColor(0.f, 0.f, 0.f, 0.78f));
+		Dim.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Dim);
+	}
+	Text(TEXT("SHOP"), FVector2D(X0 + 110.f * S, 72.f * S), 2.4f, FLinearColor(1.f, 0.85f, 0.35f));
+	Text(FString::Printf(TEXT("%d \u20AC"), GM->GetEuros()), FVector2D(X1 - 100.f * S, 72.f * S), 1.7f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
 
 	// Tabs.
 	const TCHAR* Tabs[] = { TEXT("UPGRADE"), TEXT("SELL"), TEXT("BUY") };
 	for (int32 t = 0; t < 3; ++t)
 	{
-		const FVector2D P(W * 0.5f - 570.f * S + t * 390.f * S, H * 0.12f);
+		const FVector2D P(W * 0.5f - 570.f * S + t * 390.f * S, 24.f * S);
 		AddButton(FBox2D(P, P + FVector2D(360.f, 96.f) * S), Tabs[t], EMenuButton::ShopTab, t, int32(ShopTab) == t);
 	}
 	ShopSlot = FMath::Clamp(ShopSlot, 0, FArsenal::MaxWeapons - 1);
@@ -1601,7 +1723,15 @@ void AFPSHUD::DrawShop()
 			const int32 Cost = Shop::UpgradeCost(Sel, Level);
 			const FVector2D P(X1 - 470.f * S, Y);
 			const FString Label = !bHas ? FString(TEXT("-")) : bMax ? FString(TEXT("MAX")) : FString::Printf(TEXT("UPGRADE  %d \u20AC"), Cost);
-			AddButton(FBox2D(P, P + FVector2D(440.f * S, RowH)), Label, EMenuButton::ShopUpgrade, u, false, bHas && !bMax && GM->GetEuros() >= Cost, 1.2f);
+			const FBox2D R(P, P + FVector2D(440.f * S, RowH));
+			if (bHas && !bMax)
+			{
+				PriceButton(R, Label, EMenuButton::ShopUpgrade, u, GM->GetEuros() >= Cost, 1.2f);
+			}
+			else
+			{
+				AddButton(R, Label, EMenuButton::ShopUpgrade, u, false, false, 1.2f);
+			}
 			Y += RowH + RowGap;
 		}
 		// Magazines (pistol, shotgun, sniper rifle): bought one at a time.
@@ -1612,8 +1742,15 @@ void AFPSHUD::DrawShop()
 			Text(FString::Printf(TEXT("%d / %d"), St.TotalAmmo(), St.MaxTotal), FVector2D(W * 0.5f - 80.f * S, Y + RowH * 0.5f), 1.3f, White);
 			const bool bFull = St.TotalAmmo() >= St.MaxTotal;
 			const FVector2D P(X1 - 470.f * S, Y);
-			AddButton(FBox2D(P, P + FVector2D(440.f * S, RowH)), bFull ? FString(TEXT("FULL")) : FString::Printf(TEXT("BUY  %d \u20AC"), MagPrice),
-				EMenuButton::ShopMagazine, ShopSlot, false, !bFull && GM->GetEuros() >= MagPrice, 1.2f);
+			const FBox2D R(P, P + FVector2D(440.f * S, RowH));
+			if (bFull)
+			{
+				AddButton(R, TEXT("FULL"), EMenuButton::ShopMagazine, ShopSlot, false, false, 1.2f);
+			}
+			else
+			{
+				PriceButton(R, FString::Printf(TEXT("BUY  %d \u20AC"), MagPrice), EMenuButton::ShopMagazine, ShopSlot, GM->GetEuros() >= MagPrice, 1.2f);
+			}
 		}
 	}
 	else if (ShopTab == EShopTab::Sell)
@@ -1637,65 +1774,60 @@ void AFPSHUD::DrawShop()
 	}
 	else
 	{
-		// Three columns of 5 rows (15 weapons), wide enough for thumbs; more would make the rows shorter.
+		// The weapons themselves turn on the shelves of the shop's room (AShopRoom); here their names and prices, on the
+		// shelves' front boards. The room is laid out by the same ShopRoomRules.
 		const TArray<EWeapon>& List = Shop::BuyList();
 		const bool bFree = Arsenal.FirstEmptySlot() != INDEX_NONE;
-		constexpr int32 Columns = 3;
-		const int32 PerColumn = FMath::Max(1, (List.Num() + Columns - 1) / Columns);
-		const float WideW = FMath::Min(2100.f * S, W - 60.f * S), BuyX0 = W * 0.5f - WideW * 0.5f;
-		const float ColW = WideW / Columns, BuyW = 280.f * S;
-		const float Pitch = FMath::Min(RowH + RowGap * 1.4f, H * 0.52f / PerColumn);
-		const float BuyH = FMath::Min(RowH, Pitch - 8.f * S);
+		const float ScreenW = W / S;
+		const float WideW = ShopRoomRules::GridWidth(ScreenW) * S, BuyX0 = W * 0.5f - WideW * 0.5f;
+		const float BuyW = 300.f * S, BuyH = RowH;
 		for (int32 i = 0; i < List.Num(); ++i)
 		{
 			const EWeapon Wp = List[i];
 			const FWeaponSpec& Spec = FWeaponSpec::Get(Wp);
 			const int32 Price = Shop::BuyPrice(Wp);
 			const bool bHave = Arsenal.FindSlot(Wp) != INDEX_NONE;
-			const float CX = BuyX0 + (i / PerColumn) * ColW, Y = H * 0.25f + (i % PerColumn) * Pitch;
-			Text(Spec.Name, FVector2D(CX + 20.f * S, Y + BuyH * 0.32f), 1.2f, White, false);
+			const bool bAffordable = GM->GetEuros() >= Price;
+			const FBox2D Cell = ShopRoomRules::Cell(i, List.Num(), ScreenW);
+			const float CX = Cell.GetCenter().X * S, Y = Cell.Min.Y * S, CellW = Cell.GetSize().X * S;
+			Text(Spec.Name, FVector2D(CX, Y + (ShopRoomRules::ShelfY + 21.f) * S), 0.95f, bAffordable ? White : FLinearColor(0.62f, 0.62f, 0.62f, 1.f));
 			FString Desc;
-			if (Wp == EWeapon::Rocket)
+			if (Spec.IsMelee())
 			{
-				Desc = FString::Printf(TEXT("%d rockets, %.0f damage each"), Spec.TotalAmmo, Spec.BlastDamage);
-			}
-			else if (Spec.IsThrown())
-			{
-				Desc = FString::Printf(TEXT("%d, %.0f damage, %.0f m blast"), Spec.TotalAmmo, Spec.BlastDamage, Spec.BlastRadiusCm / 100.f);
-			}
-			else if (Spec.IsMelee())
-			{
-				Desc = FString::Printf(TEXT("Melee, %.0f damage"), Spec.Damage);
-			}
-			else if (Wp == EWeapon::Laser)
-			{
-				Desc = FString::Printf(TEXT("Laser beam, %.0f damage"), Spec.Damage);
+				Desc = FString::Printf(TEXT("%.0f damage"), Spec.Damage);
 			}
 			else if (Spec.bBuildsWall)
 			{
-				Desc = TEXT("Raises a brick wall where it hits");
+				Desc = TEXT("raises a wall");
 			}
-			else if (Spec.IsCone())
+			else if (Spec.IsThrown() || Spec.BlastRadiusCm > 0.f)
 			{
-				Desc = FString::Printf(TEXT("Zaps all in a cone, %.0f damage"), Spec.Damage);
+				Desc = FString::Printf(TEXT("%d x %.0f blast"), Spec.TotalAmmo, Spec.BlastDamage);
 			}
-			else if (Spec.BlastRadiusCm > 0.f)
+			else if (Spec.Pellets > 1)
 			{
-				Desc = FString::Printf(TEXT("Explosive shots, %.0f damage"), Spec.BlastDamage);
+				Desc = FString::Printf(TEXT("%d x %d x %.0f dmg"), Spec.TotalAmmo, Spec.Pellets, Spec.Damage);
 			}
 			else
 			{
-				Desc = FString::Printf(TEXT("%d bullets, %.0f damage%s"), Spec.TotalAmmo, Spec.Damage, Spec.Pellets > 1 ? TEXT(" per pellet") : TEXT(""));
+				Desc = FString::Printf(TEXT("%d x %.0f damage"), Spec.TotalAmmo, Spec.Damage);
 			}
-			Text(Desc, FVector2D(CX + 20.f * S, Y + BuyH * 0.78f), 0.75f, FLinearColor(0.8f, 0.8f, 0.8f, 0.9f), false);
-			const FVector2D P(CX + ColW - BuyW - 20.f * S, Y);
-			const FString Label = bHave ? FString::Printf(TEXT("REFILL %d \u20AC"), Price) : bFree ? FString::Printf(TEXT("BUY %d \u20AC"), Price) : FString(TEXT("NO SLOT"));
-			AddButton(FBox2D(P, P + FVector2D(BuyW, BuyH)), Label, EMenuButton::ShopBuy, i, false, (bHave || bFree) && GM->GetEuros() >= Price, 1.05f);
+			Text(Desc, FVector2D(CX, Y + (ShopRoomRules::ShelfY + 52.f) * S), 0.68f, FLinearColor(0.8f, 0.8f, 0.8f, 0.95f));
+			const FBox2D Plate(FVector2D(CX - CellW * 0.5f + 7.f * S, Y + ShopRoomRules::PlateY * S),
+				FVector2D(CX + CellW * 0.5f - 7.f * S, Y + (ShopRoomRules::PlateY + ShopRoomRules::PlateHeight) * S));
+			// The whole front board under the weapon reacts, not only the price on it.
+			const FBox2D Hit(FVector2D(Plate.Min.X, Y + ShopRoomRules::ShelfY * S), Plate.Max);
+			if (bHave && Shop::IsOneOnly(Wp))
+			{
+				AddButton(Plate, TEXT("OWNED"), EMenuButton::ShopBuy, i, false, false, 0.95f);
+				continue;
+			}
+			PriceButton(Plate, (bHave ? FString(TEXT("REFILL ")) : FString()) + FString::Printf(TEXT("%d \u20AC"), Price), EMenuButton::ShopBuy, i, bAffordable, bHave ? 0.8f : 1.1f, &Hit);
 		}
 		// Extras row under the weapons: HEAL (every mode) on the left; on the right the SOLDIER (one day; he can
 		// turn on you; not in Test, Castle Defence or Survival 2) or, in Castle Defence, the CASTLE MAP.
 		{
-			const float Y = H * 0.25f + PerColumn * Pitch, HalfW = WideW * 0.5f;
+			const float Y = (ShopRoomRules::GridTop + ShopRoomRules::Rows * ShopRoomRules::RowHeight + 24.f) * S, HalfW = WideW * 0.5f;
 			const FLinearColor Grey(0.8f, 0.8f, 0.8f, 0.9f);
 			const int32 HealHp = FMath::RoundToInt(Shop::HealAmount(C->GetHealth(), C->GetMaxHealth()));
 			Text(TEXT("HEAL"), FVector2D(BuyX0 + 20.f * S, Y + BuyH * 0.32f), 1.2f, FLinearColor(1.f, 0.45f, 0.45f, 1.f), false);
@@ -1703,8 +1835,19 @@ void AFPSHUD::DrawShop()
 			const bool bFull = HealHp <= 0;
 			const bool bUsed = GM->IsShopHealUsed();
 			const FVector2D HP(BuyX0 + HalfW - BuyW - 20.f * S, Y);
-			AddButton(FBox2D(HP, HP + FVector2D(BuyW, BuyH)), bUsed ? FString(TEXT("USED")) : bFull ? FString(TEXT("FULL")) : FString::Printf(TEXT("HEAL %d \u20AC"), Shop::HealPrice),
-				EMenuButton::ShopHeal, 0, false, !bUsed && !bFull && GM->GetEuros() >= Shop::HealPrice, 1.05f);
+			auto Extra = [&](const FVector2D& At, const TCHAR* Gone, int32 Price, EMenuButton Which)
+			{
+				const FBox2D R(At, At + FVector2D(BuyW, BuyH));
+				if (Gone)
+				{
+					AddButton(R, Gone, Which, 0, false, false, 1.05f);
+				}
+				else
+				{
+					PriceButton(R, FString::Printf(TEXT("%d \u20AC"), Price), Which, 0, GM->GetEuros() >= Price, 1.2f);
+				}
+			};
+			Extra(HP, bUsed ? TEXT("USED") : bFull ? TEXT("FULL") : nullptr, Shop::HealPrice, EMenuButton::ShopHeal);
 			const float CX = BuyX0 + HalfW;
 			if (GM->IsCastle())
 			{
@@ -1712,8 +1855,7 @@ void AFPSHUD::DrawShop()
 				Text(TEXT("CASTLE MAP"), FVector2D(CX + 20.f * S, Y + BuyH * 0.32f), 1.2f, FLinearColor(0.4f, 0.7f, 1.f, 1.f), false);
 				Text(TEXT("A minimap of the castle with every flyer on it"), FVector2D(CX + 20.f * S, Y + BuyH * 0.78f), 0.75f, Grey, false);
 				const FVector2D P(CX + HalfW - BuyW - 20.f * S, Y);
-				AddButton(FBox2D(P, P + FVector2D(BuyW, BuyH)), bOwned ? FString(TEXT("OWNED")) : FString::Printf(TEXT("BUY %d \u20AC"), Shop::CastleMapPrice),
-					EMenuButton::ShopCastleMap, 0, false, !bOwned && GM->GetEuros() >= Shop::CastleMapPrice, 1.05f);
+				Extra(P, bOwned ? TEXT("OWNED") : nullptr, Shop::CastleMapPrice, EMenuButton::ShopCastleMap);
 			}
 			else if (!GM->IsTest() && !GM->IsSurvival2())
 			{
@@ -1721,18 +1863,17 @@ void AFPSHUD::DrawShop()
 				Text(TEXT("Fights with you for one mission; he may turn on you"), FVector2D(CX + 20.f * S, Y + BuyH * 0.78f), 0.75f, Grey, false);
 				const FVector2D P(CX + HalfW - BuyW - 20.f * S, Y);
 				const bool bHired = GM->IsAllyHired();
-				AddButton(FBox2D(P, P + FVector2D(BuyW, BuyH)), bHired ? FString(TEXT("HIRED")) : FString::Printf(TEXT("HIRE %d \u20AC"), AllyRules::HirePrice),
-					EMenuButton::HireAlly, 0, false, !bHired && GM->GetEuros() >= AllyRules::HirePrice, 1.05f);
+				Extra(P, bHired ? TEXT("HIRED") : nullptr, AllyRules::HirePrice, EMenuButton::HireAlly);
 			}
 		}
 		const FString Hint = !bFree ? FString(TEXT("All 4 slots are full: sell a weapon to make room"))
 			: (GM->IsInStartShop() && !GM->IsSurvival() && !GM->IsSurvival2() && !GM->IsTest()) ? FString(TEXT("The shotgun and sniper rifle are free: they lie on the ground ahead of you")) : FString();
 		if (!Hint.IsEmpty())
 		{
-			Text(Hint, FVector2D(W * 0.5f, H * 0.228f), 0.85f, Accent);
+			Text(Hint, FVector2D(W * 0.5f, 141.f * S), 0.8f, Accent);
 		}
 	}
-	DrawNotice(H * 0.83f);
+	DrawNotice(ShopTab == EShopTab::Buy ? 906.f * S : H * 0.83f);
 	if ((GM->IsSurvival2() || GM->IsCastle()) && GM->GetMatchState() == ELakeMatchState::DayEnd && !GM->IsCastleVictory())
 	{
 		// Survival 2 between waves / Castle Defence between days: jump straight into the next wave from the shop, or open the wave menu.

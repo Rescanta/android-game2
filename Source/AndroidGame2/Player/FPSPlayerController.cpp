@@ -6,6 +6,7 @@
 #include "Audio/GameAudio.h"
 #include "Game/GameSettings.h"
 #include "World/LakeWorld.h"
+#include "World/ShopRoom.h"
 
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -53,6 +54,7 @@ AFPSPlayerController::AFPSPlayerController()
 	// PlayerTick reads the touches (PollTouches); without a full tick while paused, the pause / end-of-day / codes
 	// menus could not be tapped on the phone (a mouse click goes through an input action and still worked).
 	bShouldPerformFullTickWhenPaused = true;
+	PlayerCameraManagerClass = AFPSCameraManager::StaticClass(); // goes into the shop's room while the shop is open
 }
 
 void AFPSPlayerController::BeginPlay()
