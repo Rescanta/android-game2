@@ -23,7 +23,7 @@ enum class EWeapon : uint8
 	EndlessBlaster, // no heat, never runs out or reloads; a quarter of the damage, twice the kick distance
 	EndlessWallGun, // never runs out or reloads
 	EndlessSniper,  // endless bullets, but the magazine has to be reloaded
-	Confusion,      // the enemy hit fights the other enemies from then on; one shot a day
+	Confusion,      // the enemy hit fights the other enemies from then on; one shot a day (+1 per upgrade)
 	WireGun,        // a wire that catches anything within 30 m and pulls the player there; FIRE lets go
 	DeathKnife,     // kills any enemy with one stab
 	SwapGun,        // big white bullets: the player and the enemy hit change places
@@ -99,10 +99,14 @@ struct ANDROIDGAME2_API FWeaponSpec
 	bool bEndlessMagazine = false; // never runs out, never reloads
 	bool bEndlessReserve = false;  // reloads as usual, but the bullets for it never run out
 	bool bNoAutoFire = false;   // tools (wire gun, swap gun, confusion gun, food): only the FIRE button uses them
+	int32 BulletsPerUpgrade = 0; // TOTAL BULLETS adds this many per level instead of 10% (confusion gun: 10% of 1 is nothing)
 
 	/** Launch velocity that pushes the shooter away from where they aim (straight up when aiming down). Horizontal
 	 *  shots get a little lift so the player leaves the ground and actually flies back. */
 	FVector KnockbackVelocity(const FVector& AimDir) const;
+
+	/** Most bullets carried with these upgrades (magazine included); 0 for melee. */
+	int32 MaxAmmoWith(const FWeaponUpgrades& Upgrades) const;
 
 	bool IsMelee() const { return MagazineSize <= 0; }
 	bool IsCone() const { return ConeHalfAngleDegrees > 0.f; }
