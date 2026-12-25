@@ -45,6 +45,13 @@ namespace CastleBuildLocal
 		TArray<FVector2D> UV;
 		TArray<int32> T;
 		// Side quads (flat-shaded per face for crisp octagonal/polygonal light catching).
+		// Continuous cylindrical UVs: integer tiles around the circumference (~4.8 m per tile) and matching 1:1 vertical scale
+		// so patterned tower textures (such as the golden stone lion relief) wrap cleanly without seam or stretching.
+		const float CircumferenceCm = UE_TWO_PI * RadiusCm;
+		const float TilesAround = static_cast<float>(FMath::Max(2, FMath::RoundToInt(CircumferenceCm / 480.f)));
+		const float TileSizeCm = CircumferenceCm / TilesAround;
+		const float V0 = -Z0Cm / TileSizeCm;
+		const float V1 = -Z1Cm / TileSizeCm;
 		for (int32 i = 0; i < Sides; ++i)
 		{
 			const float A0 = UE_TWO_PI * i / Sides + AngleOffsetRad;
@@ -55,10 +62,12 @@ namespace CastleBuildLocal
 			const FVector P3(P1.X, P1.Y, Z1Cm);
 			const float AMid = (A0 + A1) * 0.5f;
 			const FVector Out(FMath::Cos(AMid), FMath::Sin(AMid), 0.f);
+			const float U0 = TilesAround * static_cast<float>(Sides - i) / Sides;
+			const float U1 = TilesAround * static_cast<float>(Sides - i - 1) / Sides;
 			const int32 Base = V.Num();
 			V.Append({ P0, P1, P2, P3 });
 			N.Append({ Out, Out, Out, Out });
-			UV.Append({ FVector2D(0.f, 0.f), FVector2D(1.f, 0.f), FVector2D(0.f, 1.f), FVector2D(1.f, 1.f) });
+			UV.Append({ FVector2D(U0, V0), FVector2D(U1, V0), FVector2D(U0, V1), FVector2D(U1, V1) });
 			T.Append({ Base, Base + 2, Base + 1, Base + 1, Base + 2, Base + 3 });
 		}
 		// Top cap (+Z facing up).
@@ -166,6 +175,9 @@ void ALakeWorld::BuildCastle()
 	if (!MatCastleStoneTrim) { MatCastleStoneTrim = MatConcrete; }
 	if (!MatCastleStoneDark) { MatCastleStoneDark = MatRock; }
 	if (!MatCastleCobble) { MatCastleCobble = MatConcrete; }
+	if (!MatCastleSteps) { MatCastleSteps = MatCastleCobble; }
+	if (!MatCastleTower) { MatCastleTower = MatCastleStone; }
+	if (!MatCastleTowerBox) { MatCastleTowerBox = MatCastleStone; }
 	if (!MatCastleFloor) { MatCastleFloor = MatCastleCobble; }
 	if (!MatCastleSlateRoof) { MatCastleSlateRoof = MatRoof; }
 	if (!MatCastleSlateCone) { MatCastleSlateCone = MatRoof; }
@@ -365,8 +377,8 @@ void ALakeWorld::BuildCastleCourtyard()
 		const FVector C = O + FVector(FC.X * CM, FC.Y * CM, 0.f);
 		const float Rot8 = UE_PI / 8.f;
 		// Two low walkable octagonal terrace steps (22 cm rise each — effortless to stride across!).
-		Generated.Add(AddPrism(this, Root, C, CastleLayout::FountainDaisRadius * CM, (GZ - 0.1f) * CM, (GZ + 0.22f) * CM, 8, MatCastleStoneTrim, true, Rot8));
-		Generated.Add(AddPrism(this, Root, C, (CastleLayout::FountainDaisRadius - 1.15f) * CM, (GZ + 0.18f) * CM, (GZ + 0.44f) * CM, 8, MatCastleCobble, true, Rot8));
+		Generated.Add(AddPrism(this, Root, C, CastleLayout::FountainDaisRadius * CM, (GZ - 0.1f) * CM, (GZ + 0.22f) * CM, 8, MatCastleSteps, true, Rot8));
+		Generated.Add(AddPrism(this, Root, C, (CastleLayout::FountainDaisRadius - 1.15f) * CM, (GZ + 0.18f) * CM, (GZ + 0.44f) * CM, 8, MatCastleSteps, true, Rot8));
 		// Octagonal carved stone basin rim built from 8 crisp mitered wall segments so the water basin is genuinely recessed!
 		const float RimZ0 = GZ + 0.44f;
 		const float RimZ1 = GZ + 1.18f;
@@ -772,7 +784,7 @@ void ALakeWorld::BuildCastleCurtainWalls()
 			const FVector TCenter = O + FVector(TC.X, TC.Y, 0.f) * CM;
 			const float TR = 3.2f;
 			Generated.Add(AddPrism(this, Root, TCenter, (TR + 0.35f) * CM, CastleLayout::FoundationZ * CM, (CastleLayout::LowZ + 1.8f) * CM, 8, MatCastleStoneDark, true, UE_PI / 8.f));
-			Generated.Add(AddPrism(this, Root, TCenter, TR * CM, (CastleLayout::LowZ + 1.7f) * CM, (RZ + 4.8f) * CM, 8, MatCastleStone, true, UE_PI / 8.f));
+			Generated.Add(AddPrism(this, Root, TCenter, TR * CM, (CastleLayout::LowZ + 1.7f) * CM, (RZ + 4.8f) * CM, 8, MatCastleTower, true, UE_PI / 8.f));
 			Generated.Add(AddPrism(this, Root, TCenter, (TR + 0.35f) * CM, (RZ + 4.4f) * CM, (RZ + 4.95f) * CM, 8, MatCastleStoneTrim, false, UE_PI / 8.f));
 			if (CastleRoofConeMesh)
 			{
@@ -814,8 +826,8 @@ void ALakeWorld::BuildCastleTowers()
 
 		// Monumental battered dark-stone base drum anchored into the cliffside.
 		Generated.Add(AddPrism(this, Root, C, (R + 0.65f) * CM, CastleLayout::FoundationZ * CM, (CastleLayout::LowZ + 2.f) * CM, 12, MatCastleStoneDark, true, Rot12));
-		// Main honeyed limestone shaft rising past the lower storeys to the rampart deck (RZ = 5.9 m).
-		Generated.Add(AddPrism(this, Root, C, R * CM, (CastleLayout::LowZ + 1.9f) * CM, (RZ - 0.15f) * CM, 12, MatCastleStone, true, Rot12));
+		// Main tower shaft rising past the lower storeys to the rampart deck (RZ = 5.9 m).
+		Generated.Add(AddPrism(this, Root, C, R * CM, (CastleLayout::LowZ + 1.9f) * CM, (RZ - 0.15f) * CM, 12, MatCastleTower, true, Rot12));
 		Generated.Add(AddPrism(this, Root, C, (R + 0.3f) * CM, (GZ - 0.4f) * CM, (GZ + 0.1f) * CM, 12, MatCastleStoneTrim, false, Rot12));
 		// Pale ivory string-course ring + widened rampart-level circular deck.
 		Generated.Add(AddPrism(this, Root, C, (R + 0.45f) * CM, (RZ - 0.35f) * CM, RZ * CM, 12, MatCastleStoneTrim, true, Rot12));
@@ -826,7 +838,7 @@ void ALakeWorld::BuildCastleTowers()
 			// Open walkable lower rampart deck -> stairs climb to the high open-air Sniper Lookout deck (LookoutZ = 10.1 m),
 			// crowned by slender octagonal belfry columns supporting a soaring royal-blue flared conical spire!
 			// Supporting inner stone core cylinder beneath the lookout deck (solid base from RZ to LookoutZ).
-			Generated.Add(AddPrism(this, Root, C, (R - 0.35f) * CM, RZ * CM, (LookoutZ - 0.25f) * CM, 12, MatCastleStone, true, Rot12));
+			Generated.Add(AddPrism(this, Root, C, (R - 0.35f) * CM, RZ * CM, (LookoutZ - 0.25f) * CM, 12, MatCastleTower, true, Rot12));
 			// Widened machicolated Sniper Lookout circular fighting platform at LookoutZ (10.1 m).
 			Generated.Add(AddPrism(this, Root, C, (R + 0.55f) * CM, (LookoutZ - 0.38f) * CM, LookoutZ * CM, 12, MatCastleStoneTrim, true, Rot12));
 			Generated.Add(AddPrism(this, Root, C, (R + 0.32f) * CM, (LookoutZ - 0.04f) * CM, (LookoutZ + 0.02f) * CM, 12, MatCastleCobble, true, Rot12));
@@ -845,7 +857,7 @@ void ALakeWorld::BuildCastleTowers()
 				}
 				const FVector2D Mid = T.Center + Dir * PR;
 				const float Yaw = FMath::RadiansToDegrees(Ang) + 90.f;
-				AddBox(MatCastleStone, O + FVector(Mid.X, Mid.Y, LookoutZ + 0.46f) * CM, FVector(PR * UE_TWO_PI / 8.f + 0.35f, 0.52f, 0.92f) * CM, YawQ(Yaw));
+				AddBox(MatCastleTowerBox, O + FVector(Mid.X, Mid.Y, LookoutZ + 0.46f) * CM, FVector(PR * UE_TWO_PI / 8.f + 0.35f, 0.52f, 0.92f) * CM, YawQ(Yaw));
 				if (CastleCrenelMesh)
 				{
 					AddMeshInstance(CastleCrenelMesh, MatCastleStoneTrim, FTransform(YawQ(Yaw), O + FVector(Mid.X, Mid.Y, LookoutZ + 0.92f) * CM, FVector(0.88f, 1.05f, 0.72f)), true);
@@ -880,7 +892,7 @@ void ALakeWorld::BuildCastleTowers()
 			// Soaring monumental honeyed-limestone fortress drums rising to 14.3 m with lancet windows, carved
 			// machicolations, steep royal-blue conical spires and golden finials!
 			const float TopZ = GZ + T.Height;
-			Generated.Add(AddPrism(this, Root, C, (R - 0.25f) * CM, RZ * CM, TopZ * CM, 12, MatCastleStone, true, Rot12));
+			Generated.Add(AddPrism(this, Root, C, (R - 0.25f) * CM, RZ * CM, TopZ * CM, 12, MatCastleTower, true, Rot12));
 			// Mid-shaft ivory molding ring & upper corbelled gallery cornice.
 			Generated.Add(AddPrism(this, Root, C, (R + 0.12f) * CM, (RZ + 3.6f) * CM, (RZ + 3.95f) * CM, 12, MatCastleStoneTrim, false, Rot12));
 			Generated.Add(AddPrism(this, Root, C, (R + 0.62f) * CM, (TopZ - 0.5f) * CM, (TopZ + 0.45f) * CM, 12, MatCastleStoneTrim, false, Rot12));
@@ -1232,7 +1244,7 @@ void ALakeWorld::BuildCastleKeep()
 		const float TR = 3.1f;
 		const float TTop = 21.8f;
 		Generated.Add(AddPrism(this, Root, C, (TR + 0.3f) * CM, RZ * CM, (RZ + 1.2f) * CM, 12, MatCastleStoneTrim, true, UE_PI / 12.f));
-		Generated.Add(AddPrism(this, Root, C, TR * CM, (RZ + 1.1f) * CM, TTop * CM, 12, MatCastleStone, true, UE_PI / 12.f));
+		Generated.Add(AddPrism(this, Root, C, TR * CM, (RZ + 1.1f) * CM, TTop * CM, 12, MatCastleTower, true, UE_PI / 12.f));
 		Generated.Add(AddPrism(this, Root, C, (TR + 0.42f) * CM, (TTop - 0.45f) * CM, (TTop + 0.35f) * CM, 12, MatCastleStoneTrim, false, UE_PI / 12.f));
 		if (CastleRoofConeMesh)
 		{
@@ -1315,9 +1327,9 @@ void ALakeWorld::BuildCastleStairs()
 			// One of the lower storeys' flights: solid steps (one mesh), a sloping cheek on the open side (the others stand against
 			// the outer wall; the one up to the rampart is open on both).
 			const bool bIndoors = FMath::Abs(S.StartXY.Y) > 25.f;
-			UMaterialInterface* const Stone = bIndoors ? Shade(MatCastleStone) : MatCastleStone.Get();
+			UMaterialInterface* const Steps = bIndoors ? Shade(MatCastleSteps) : MatCastleSteps.Get();
 			UMaterialInterface* const Trim = bIndoors ? Shade(MatCastleStoneTrim) : MatCastleStoneTrim.Get();
-			Generated.Add(AddFlight(this, Root, O, S, Stone, Trim));
+			Generated.Add(AddFlight(this, Root, O, S, Steps, Steps));
 			const FVector Along(Delta.X, Delta.Y, S.EndZ - S.StartZ);
 			const FQuat Slope = FRotationMatrix::MakeFromXZ(Along, FVector::UpVector).ToQuat();
 			for (const float LR : { -1.f, 1.f })
@@ -1339,9 +1351,9 @@ void ALakeWorld::BuildCastleStairs()
 			// Support thickness underneath each step: solid down to StartZ for ground/terrace flights, sleek vaulted
 			// stone stringer (0.55 m deep) for elevated rampart-to-lookout flights so there's open headroom underneath!
 			const float BotZ = (S.StartZ > CastleLayout::TerraceZ + 0.5f) ? FMath::Max(S.StartZ, TopZ - 0.65f) : S.StartZ - 0.15f;
-			// Dark-stone step riser + pale carved stone tread nosing.
-			AddBox(MatCastleStone, O + FVector(XY.X, XY.Y, (BotZ + TopZ - 0.08f) * 0.5f) * CM, FVector(StepRun + 0.06f, S.Width, FMath::Max(TopZ - 0.08f - BotZ, 0.08f)) * CM, Rot);
-			AddBox(MatCastleStoneTrim, O + FVector(XY.X, XY.Y, TopZ - 0.04f) * CM, FVector(StepRun + 0.09f, S.Width + 0.04f, 0.08f) * CM, Rot);
+			// Step riser + tread in the Castle steps stone.
+			AddBox(MatCastleSteps, O + FVector(XY.X, XY.Y, (BotZ + TopZ - 0.08f) * 0.5f) * CM, FVector(StepRun + 0.06f, S.Width, FMath::Max(TopZ - 0.08f - BotZ, 0.08f)) * CM, Rot);
+			AddBox(MatCastleSteps, O + FVector(XY.X, XY.Y, TopZ - 0.04f) * CM, FVector(StepRun + 0.09f, S.Width + 0.04f, 0.08f) * CM, Rot);
 		}
 
 		// Clean top landing platform connecting the top step seamlessly into the destination terrace/rampart/lookout!
@@ -1366,7 +1378,7 @@ void ALakeWorld::BuildCastleStairs()
 		{
 			// Stone bridge extending from top step (X=25.0) straight onto the NW/NE circular sniper lookout deck!
 			const FVector2D BridgeC = S.EndXY + Dir * 2.2f;
-			AddBox(MatCastleStoneTrim, O + FVector(BridgeC.X, BridgeC.Y, S.EndZ - 0.22f) * CM, FVector(4.6f, S.Width + 0.3f, 0.44f) * CM, Rot);
+			AddBox(MatCastleSteps, O + FVector(BridgeC.X, BridgeC.Y, S.EndZ - 0.22f) * CM, FVector(4.6f, S.Width + 0.3f, 0.44f) * CM, Rot);
 		}
 
 		// Stepped carved stone cheek-wall balustrades flanking the staircase (for ground/terrace/grand stairs).

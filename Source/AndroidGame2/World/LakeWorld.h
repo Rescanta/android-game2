@@ -409,6 +409,9 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleStoneTrim;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleStoneDark;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleCobble;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleSteps;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleTower;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleTowerBox;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleSlateRoof;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleSlateCone;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleWood;

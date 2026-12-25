@@ -864,7 +864,7 @@ def material_castle_floor(textures):
 	macro = tex_param(m, "Macro", textures["T_Macro"], -850, 300, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
 	connect(uv, "", tex, "UVs")
 	connect(uv_macro, "", macro, "UVs")
-	tint = vector(m, "Tint", (1.05, 1.02, 0.96, 1), -850, 560)
+	tint = vector(m, "Tint", (1.0, 1.0, 1.0, 1), -850, 560)
 	lit = custom(m, "return C * T.rgb * (0.86 + 0.28 * M);", ["C", "T", "M"],
 		unreal.CustomMaterialOutputType.CMOT_FLOAT3, -500, 160)
 	connect(tex, "RGB", lit, "C")
@@ -1089,10 +1089,15 @@ def build_materials(tx):
 	# Castle Defence materials: warm sunlit honeyed limestone, pale carved trim, dark granite plinths,
 	# royal slate-blue roofs, dark oak timber, burnished gold & wrought iron, billowing heraldic banners.
 	if "T_CastleStone" in tx:
-		w("MI_CastleStone", "T_CastleStone", 220.0, 0.84, (1.06, 1.02, 0.94, 1), (0.98, 0.94, 0.87, 1))
+		w("MI_CastleStone", "T_CastleStone", 280.0, 0.86, (1.02, 1.00, 1.00, 1), (0.94, 0.93, 0.93, 1))
 		w("MI_CastleStoneTrim", "T_CastleStoneTrim", 170.0, 0.78, (1.08, 1.06, 1.00, 1), (1.02, 1.00, 0.95, 1))
 		w("MI_CastleStoneDark", "T_CastleStoneDark", 210.0, 0.88, (0.95, 0.97, 1.02, 1), (0.85, 0.87, 0.92, 1))
-		w("MI_CastleCobbleStone", "T_CastleCobble", 250.0, 0.84, (1.06, 1.02, 0.95, 1), (0.98, 0.95, 0.89, 1))
+		w("MI_CastleCobbleStone", "T_CastleCobble", 260.0, 0.84, (1.02, 1.02, 1.02, 1), (0.95, 0.95, 0.95, 1))
+		if "T_CastleSteps" in tx:
+			w("MI_CastleSteps", "T_CastleSteps", 220.0, 0.84, (1.02, 1.02, 1.02, 1), (0.95, 0.95, 0.95, 1))
+		if "T_CastleTower" in tx:
+			mt("MI_CastleTower", "T_CastleTower", 1.0, 0.84, (1.0, 1.0, 1.0, 1))
+			w("MI_CastleTowerBox", "T_CastleTower", 480.0, 0.84, (1.0, 1.0, 1.0, 1), (0.96, 0.96, 0.96, 1))
 		w("MI_CastleSlateRoof", "T_CastleSlate", 160.0, 0.46, (1.05, 1.10, 1.22, 1), (0.95, 1.00, 1.12, 1))
 		mt("MI_CastleSlateCone", "T_CastleSlate", 1.0, 0.44, (1.05, 1.10, 1.22, 1))
 		w("MI_CastleWood", "T_CastleTimber", 140.0, 0.78, (1.05, 0.98, 0.90, 1), (0.95, 0.88, 0.80, 1))

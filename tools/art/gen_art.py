@@ -556,6 +556,189 @@ def _ashlar(rng, rows, cols, mortar, col_a, col_b, mortar_col, bevel=6.0, grain=
 	return np.where(is_mortar[..., None], m_col, col)
 
 
+CASTLE_PHOTO_N = 1024
+CASTLE_PHOTOS = [
+	("T_CastleStone", os.path.join(ROOT, "SourceArt", "Reference", "castle_wall.jpg")),
+	("T_CastleCobble", os.path.join(ROOT, "SourceArt", "Reference", "castle_floor.jpg")),
+	("T_CastleSteps", os.path.join(ROOT, "SourceArt", "Reference", "castle_steps.jpg")),
+]
+
+
+def _min_seam_vertical(err, periodic=False):
+	"""Dynamic-programming minimum-error vertical seam through err (H, W). Returns seam col index per row."""
+	h, w = err.shape
+	dp = np.empty_like(err)
+	back = np.empty((h, w), dtype=np.int32)
+
+	def run_dp(start_row):
+		dp[0] = start_row
+		for y in range(1, h):
+			prev = dp[y - 1]
+			# Candidate columns: x-1, x, x+1 (clamped at borders)
+			left = np.empty(w, dtype=np.float32)
+			left[0] = 1e30
+			left[1:] = prev[:-1]
+			right = np.empty(w, dtype=np.float32)
+			right[-1] = 1e30
+			right[:-1] = prev[1:]
+			# Pick best predecessor
+			best = prev.copy()
+			idx = np.arange(w, dtype=np.int32)
+			m_l = left < best
+			best = np.where(m_l, left, best)
+			idx = np.where(m_l, idx - 1, idx)
+			m_r = right < best
+			best = np.where(m_r, right, best)
+			idx = np.where(m_r, np.arange(w, dtype=np.int32) + 1, idx)
+			dp[y] = err[y] + best
+			back[y] = idx
+
+	if not periodic:
+		run_dp(err[0])
+		col = int(np.argmin(dp[-1]))
+	else:
+		# Find best periodic seam by sampling candidate start/end columns (every 8 px, then refining).
+		best_cost = 1e30
+		best_c = w // 2
+		for c in range(0, w, 8):
+			s = np.full(w, 1e30, dtype=np.float32)
+			s[c] = err[0, c]
+			run_dp(s)
+			cost = float(dp[-1, c])
+			if cost < best_cost:
+				best_cost = cost
+				best_c = c
+		s = np.full(w, 1e30, dtype=np.float32)
+		s[best_c] = err[0, best_c]
+		run_dp(s)
+		col = best_c
+
+	seam = np.empty(h, dtype=np.int32)
+	seam[-1] = col
+	for y in range(h - 1, 0, -1):
+		col = int(back[y, col])
+		seam[y - 1] = col
+	return seam
+
+
+def _blend_vertical_seam(a, b, seam, feather=3.0):
+	"""Blend two (H, ov, 3) strips: a on left of seam, b on right of seam, with small Gaussian feather."""
+	from PIL import ImageFilter
+	h, ov = a.shape[:2]
+	xs = np.arange(ov, dtype=np.int32)[None, :]
+	mask = (xs >= seam[:, None]).astype(np.float32)
+	if feather > 0:
+		m_img = Image.fromarray((mask * 255.0 + 0.5).astype(np.uint8), "L")
+		m_img = m_img.filter(ImageFilter.GaussianBlur(radius=feather))
+		mask = np.asarray(m_img, dtype=np.float32) / 255.0
+	return a * (1.0 - mask[..., None]) + b * mask[..., None]
+
+
+def _make_seamless_photo(src_path, out_name, out_size=CASTLE_PHOTO_N):
+	"""Build a seamless tileable square texture from a reference photo using low-frequency illumination
+	flattening and periodic minimum-error boundary cuts (Image Quilting)."""
+	if not os.path.exists(src_path):
+		print("no castle photo reference at", src_path)
+		return
+	src = Image.open(src_path).convert("RGB")
+	rgb = np.asarray(src, dtype=np.float32) / 255.0
+	sh, sw = rgb.shape[:2]
+
+	# Gentle low-frequency illumination flattening so tiles don't band across large castle surfaces.
+	lum = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
+	lum_small = Image.fromarray(np.clip(lum * 255.0, 0, 255).astype(np.uint8), "L").resize((16, 12), Image.BILINEAR)
+	lum_blur = np.asarray(lum_small.resize((sw, sh), Image.BICUBIC), dtype=np.float32) / 255.0
+	gain = np.clip(float(lum.mean()) / np.maximum(lum_blur, 0.05), 0.88, 1.14)
+	rgb = np.clip(rgb * gain[..., None], 0.0, 1.0)
+
+	# Square tile period matching vertical overlap, preserving 1:1 stone aspect ratio.
+	ov_y = min(225, sh // 5)
+	tile = sh - ov_y  # 1280 for 1505px height
+	ov_x = min(260, sw - tile)
+	x0 = max(0, (sw - (tile + ov_x)) // 2)
+	crop = rgb[:, x0:x0 + tile + ov_x]
+
+	# Horizontal wrap: right_ov connects to x=tile-1, left_ov connects to x=ov_x.
+	left_ov = crop[:, :ov_x]
+	right_ov = crop[:, tile:tile + ov_x]
+	err_h = np.sum((left_ov - right_ov) ** 2, axis=2)
+	seam_h = _min_seam_vertical(err_h, periodic=False)
+	horiz = crop[:, :tile].copy()
+	horiz[:, :ov_x] = _blend_vertical_seam(right_ov, left_ov, seam_h, feather=2.5)
+
+	# Vertical wrap (periodic so x=0 and x=tile-1 meet cleanly with no kink).
+	top_ov = horiz[:ov_y, :]
+	bot_ov = horiz[tile:tile + ov_y, :]
+	err_v = np.sum((top_ov - bot_ov) ** 2, axis=2).T
+	seam_v = _min_seam_vertical(err_v, periodic=True)
+	seamless = horiz[:tile, :].copy()
+	blended_v = _blend_vertical_seam(
+		np.transpose(bot_ov, (1, 0, 2)),
+		np.transpose(top_ov, (1, 0, 2)),
+		seam_v, feather=2.5)
+	seamless[:ov_y, :] = np.transpose(blended_v, (1, 0, 2))
+
+	out = Image.fromarray((np.clip(seamless, 0, 1) * 255.0 + 0.5).astype(np.uint8), "RGB")
+	out = out.resize((out_size, out_size), Image.LANCZOS)
+	out.save(os.path.join(TEX, out_name + ".png"))
+
+
+CASTLE_TOWER_SRC = os.path.join(ROOT, "SourceArt", "Reference", "castle_tower.jpg")
+
+
+def tex_castle_tower_photo():
+	"""T_CastleTower: seamless 1024px golden stone + lion relief from SourceArt/Reference/castle_tower.jpg,
+	keeping the lion intact in the centre while stitching only through the surrounding stone border."""
+	if not os.path.exists(CASTLE_TOWER_SRC):
+		print("no castle tower reference at", CASTLE_TOWER_SRC)
+		return
+	src = Image.open(CASTLE_TOWER_SRC).convert("RGB")
+	rgb = np.asarray(src, dtype=np.float32) / 255.0
+	sh, sw = rgb.shape[:2]
+
+	lum = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
+	lum_small = Image.fromarray(np.clip(lum * 255.0, 0, 255).astype(np.uint8), "L").resize((12, 16), Image.BILINEAR)
+	lum_blur = np.asarray(lum_small.resize((sw, sh), Image.BICUBIC), dtype=np.float32) / 255.0
+	gain = np.clip(float(lum.mean()) / np.maximum(lum_blur, 0.05), 0.88, 1.14)
+	rgb = np.clip(rgb * gain[..., None], 0.0, 1.0)
+
+	# Narrow horizontal overlap (outside the lion's tail & paws) + generous vertical stone overlap.
+	ov_x = min(76, sw // 16)
+	tile = sw - ov_x  # 1429 for 1505px width
+	ov_y = min(220, sh - tile)
+	y0 = max(0, (sh - (tile + ov_y)) // 2)
+	crop = rgb[y0:y0 + tile + ov_y, :]
+
+	left_ov = crop[:, :ov_x]
+	right_ov = crop[:, tile:tile + ov_x]
+	err_h = np.sum((left_ov - right_ov) ** 2, axis=2)
+	seam_h = _min_seam_vertical(err_h, periodic=False)
+	horiz = crop[:, :tile].copy()
+	horiz[:, :ov_x] = _blend_vertical_seam(right_ov, left_ov, seam_h, feather=2.5)
+
+	top_ov = horiz[:ov_y, :]
+	bot_ov = horiz[tile:tile + ov_y, :]
+	err_v = np.sum((top_ov - bot_ov) ** 2, axis=2).T
+	seam_v = _min_seam_vertical(err_v, periodic=True)
+	seamless = horiz[:tile, :].copy()
+	blended_v = _blend_vertical_seam(
+		np.transpose(bot_ov, (1, 0, 2)),
+		np.transpose(top_ov, (1, 0, 2)),
+		seam_v, feather=2.5)
+	seamless[:ov_y, :] = np.transpose(blended_v, (1, 0, 2))
+
+	out = Image.fromarray((np.clip(seamless, 0, 1) * 255.0 + 0.5).astype(np.uint8), "RGB")
+	out = out.resize((CASTLE_PHOTO_N, CASTLE_PHOTO_N), Image.LANCZOS)
+	out.save(os.path.join(TEX, "T_CastleTower.png"))
+
+
+def tex_castle_photos():
+	"""Castle walls, floor, floor steps, and tower walls from the user's reference photos."""
+	for name, path in CASTLE_PHOTOS:
+		_make_seamless_photo(path, name)
+	tex_castle_tower_photo()
+
+
 def tex_castle_all(rng):
 	"""Dedicated rich medieval castle textures: warm honeyed limestone, pale carved trim, dark granite plinths,
 	courtyard flagstones, royal slate-blue scalloped turret roofs, woven gold-trimmed heraldic banners, dark oak, gold."""
@@ -1171,6 +1354,7 @@ def main():
 	# Castle Defence textures & architectural meshes (own RNG stream so Lake art stays bit-identical).
 	crng = np.random.default_rng(20261220)
 	tex_castle_all(crng)
+	tex_castle_photos()
 	tris["SM_CastleRoofCone"] = mesh_castle_roof_cone().write("SM_CastleRoofCone")
 	tris["SM_CastleDome"] = mesh_castle_dome().write("SM_CastleDome")
 	tris["SM_CastleArch"] = mesh_castle_arch().write("SM_CastleArch")
