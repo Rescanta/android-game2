@@ -67,7 +67,7 @@ def texture_settings(name, tex):
 		tex.set_editor_property("compression_quality", unreal.TextureCompressionQuality.TCQ_HIGHEST)
 
 
-HOUSE_STONE_TILE = 240.0  # cm of wall per picture: stones ~20-40 cm
+HOUSE_STONE_TILE = 32.0  # cm of wall per picture: the longest stones 6 cm (user's wish)
 
 
 def import_textures():

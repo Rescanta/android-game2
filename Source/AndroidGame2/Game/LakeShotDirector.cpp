@@ -325,6 +325,10 @@ void ALakeShotDirector::Setup()
 	FShot HouseFront{ TEXT("03a_house_front"), Look(W(Yard.ToWorld(H.X - 3.5f, H.Y - 16.5f), 2.2f), W(Yard.ToWorld(H.X, H.Y + 1.5f), 4.2f)) };
 	HouseFront.HouseRuined = 0;
 	Shots.Add(HouseFront);
+	// The stones of the wall, from 1.5 m away (left of the door, between it and the window).
+	FShot HouseWall{ TEXT("03a2_house_wall"), Look(W(Yard.ToWorld(H.X + 6.6f, H.Y + 3.f), 2.2f), W(Yard.ToWorld(H.X + 5.1f, H.Y + 3.6f), 2.1f)) };
+	HouseWall.HouseRuined = 0;
+	Shots.Add(HouseWall);
 	{
 		// The hut on chicken legs (World/ChickenHutRules.h): hut frame metres, +Y = its front (towards the lake).
 		const FLakeTerrain::FFrame F = T.HutFrame();
