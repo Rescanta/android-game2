@@ -563,6 +563,30 @@ bool FLakeStonesBlockTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("Rocks have their own colliders too"), RockBoxes > Stones.Num());
 
+	// The white hydrangea bushes in the yard are solid too.
+	int32 Hydrangeas = 0, HydrangeasBlock = 0;
+	for (UBoxComponent* B : Boxes)
+	{
+		if (!B->ComponentHasTag(TEXT("Hydrangea")))
+		{
+			continue;
+		}
+		++Hydrangeas;
+		const FVector C = B->GetComponentLocation();
+		bool bStopped = false;
+		for (int32 Side = 0; Side < 4 && !bStopped; ++Side)
+		{
+			const FVector2D Dir = FVector2D(1.f, 0.f).GetRotated(90.f * Side);
+			const float Z = FMath::Max(Lake->GetGroundZ(FVector2D(C)), Lake->GetGroundZ(FVector2D(C) + Dir * 120.f)) + 110.f;
+			FHitResult Hit;
+			bStopped = Test.World->SweepSingleByChannel(Hit, FVector(C.X + Dir.X * 120.f, C.Y + Dir.Y * 120.f, Z), FVector(C.X, C.Y, Z), FQuat::Identity, ECC_Pawn,
+				FCollisionShape::MakeCapsule(34.f, 90.f)) && !Hit.bStartPenetrating && Hit.GetComponent() == B;
+		}
+		HydrangeasBlock += bStopped ? 1 : 0;
+	}
+	TestEqual(TEXT("5 hydrangea bushes"), Hydrangeas, 5);
+	TestEqual(TEXT("... each stops a walking capsule"), HydrangeasBlock, Hydrangeas);
+
 	// Taking a stone (a giant picks it up) makes it hidden and walk-through; it can't be taken twice.
 	if (Stones.Num() > 0)
 	{

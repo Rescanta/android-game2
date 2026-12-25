@@ -14,7 +14,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   dense 5-tree clumps (`T_TreeClumps`: 8 pictures, repeated, never one picture per tree; Blender `tools/art/tree_clumps.py`,
   `FLakeTerrain::ClumpRows`); no hills. Bumpy ground (`FLakeTerrain::BumpMetres`, yard flat; no extra triangles). Big ~1 m stones by the house, across the
   lake and in 3 spots of 3 (`FLakeTerrain::BigStones`; each its own mesh + invisible BOX collider, `ALakeWorld::MakeStoneCollider` /
-  `FBigStone`: the player walked through the rocks' convex hulls on the phone; meadow rocks >= 0.55 scale and yard boulders get
+  `FBigStone`: the player walked through the rocks' convex hulls on the phone; meadow rocks >= 0.55 scale and yard boulders and the yard's white hydrangeas get
   boxes too, `Lake.StonesBlock` test). Sky dome `M_Sky` (IsSky: mobile draws the SkyAtmosphere only on one). Trees are 3D only within 50 m or
   where the sniper rifle points (`World/TreeImpostors`), crossed pictures (`SM_TreeCard_<n>`) elsewhere (each tree has
   its own instance in both layers, the unused one shrunk to nothing; only switching trees change, layers are never rebuilt, so nothing blinks). Grass: very dense coded tufts only in a patch centred 5 m ahead of the camera (`FGrassRingRules::AheadM`: they sink away 18-23 m in front, 8-13 m behind)
@@ -156,7 +156,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Levels = waves** (shown on screen as "DAY N" everywhere: HUD, briefing, end screen, saves; the code says level and day: `Game/LevelPlan.h` plain C++ + tests, `FLevelPlan`,
   `FWaveRun`, `ALakeGameMode`): before each level a BRIEFING lists what must be killed ("40 enemies with spears",
   "12 flying enemies, 5 giants..."; `FLevelPlan::ObjectiveLines`), world paused, CONTINUE starts it. A level is a list of
-  waves: the next wave comes once every enemy of the last one is dead; all waves dead -> level won ("ALL ENEMIES
+  waves: the next wave comes once every enemy of the last one is dead, or 40 s after it began with 4 or fewer wave enemies left (`FWaveRun::EarlyNextWave*`; so at most 4 + one wave alive; day 12 too); all waves dead -> level won ("ALL ENEMIES
   KILLED!", 3 s, then the level-end screen). No timer: the HUD shows "Killed X / Y" + "Wave a / b". Levels the user
   wrote down are `LevelPlans::Custom` (level 1 = 40 spear creatures, waves of 10); the rest are computed
   (`LevelPlans::Make`): what the old 7-minute day spawned (`SevenMinuteCount`, the old `SpawnRules` clocks over 5 min)
@@ -193,7 +193,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`AFPSHUD::DrawBowGiantBar`). 5 s after his death the castle's BOSS BRUTE WITH THE AXE comes out of the woods too; HIS death wins
   the day (hut stops, enemies flee or hide in it, fanfare, banner), and the day can't end without it. Both bosses are extra
   (`bCountsForLevel` false: the waves go on around them) and always shown as orange dots on the minimap. Shots `33*`, `34`, `10m*`, `10n*`.
-  The day's waves are ENDLESS (`FLevelPlan::bEndless`: 10 spears, 2 giants + 8 spears, 10 spears...; the next once the last is dead) until the brute
+  The day's waves are ENDLESS (`FLevelPlan::bEndless`: 10 spears, 2 giants + 8 spears, 10 spears...; the next as on every Lake day) until the brute
   with the axe is dead; no snakes / flyers / mosquitoes that day. ARCHERS IN THE HUT ON LEGS (`World/HutArchers.h` rules + `FHutGarrison`,
   `ALakeGameMode::TickHutArchers`, `AEnemyCreature::StationInHut`): 2 shoot from the porch (across the whole lake), 2 wait inside and replace the dead ones, a
   new one appears inside 4 s later; attached to the hut (they ride along, no physics), never counted for the waves; once the day is won they go in.
@@ -201,7 +201,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   or at once when the giant with the bow dies before that. Tests `Tests/LastDayTests.cpp`, shots `33g`, `33h`.
   With the special items: confused bosses hurt only other enemies (never the player / allies), a clear-headed boss ignores confused
   enemies while the player lives, and the swap gun does nothing to a boss still in the woods (`AEnemyBase::CanBeSwapped`).
-- **BOSS BRUTE WITH THE AXE** (`CastleSurvivalRules::BossBrute`, `AEnemyCreature::MakeCastleBossBrute`; castle day 9 wave 1 and Lake
+- **BOSS BRUTE WITH THE AXE** (`CastleSurvivalRules::BossBrute`, `AEnemyCreature::MakeCastleBossBrute`; castle day 9 wave 6, once that wave's flyers left = its size - 1 (`BossBruteComes`), and Lake
   day 12): 2x a brute's size, 150000 HP, one blow kills (player and allies);
   being hit never slows, stops or pushes him (no flinch, `CanBePushed` false: the gunner's kick too). Two attacks with the user's clips (`A_Swampling_AxeChop / _AxeLeap`,
   carried over by `tools/art/retarget_clip.py`): an overhead CHOP (he stops for it, 0.45 s) and his long pounce (3 m high, 5 m

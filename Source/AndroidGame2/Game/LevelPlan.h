@@ -48,7 +48,7 @@ struct FWave
 	}
 };
 
-/** What a level holds: its waves in order (each comes once the last one is all killed). Snakes from the forest and the
+/** What a level holds: its waves in order (when each comes: FWaveRun). Snakes from the forest and the
  *  lake come on their own as always and are not part of it. */
 struct ANDROIDGAME2_API FLevelPlan
 {
@@ -133,7 +133,9 @@ namespace LevelPlans
 
 /**
  * A level being played (plain C++, unit tested): which wave is on, how many of its enemies were killed. The next wave
- * comes once every enemy of this one is dead (and all of it has been placed); the level is won when the last wave is.
+ * comes once every enemy of the waves so far is dead, or once EarlyNextWaveSeconds have passed since this one began and
+ * at most EarlyNextWaveMaxRemaining of them live (all of it placed in both cases). Those left stay and count towards the
+ * next wave's limit too, so never more than that many + one wave are alive. The level is won when all are dead.
  */
 struct ANDROIDGAME2_API FWaveRun
 {
@@ -141,10 +143,15 @@ struct ANDROIDGAME2_API FWaveRun
 	/** Which wave (-1 = not started); past the end of Plan.Waves on an endless day, which starts them over. */
 	int32 Wave = -1;
 	int32 Killed = 0;
-	/** Killed since this wave began. */
+	/** Killed since this wave began (below 0 = enemies left over from the waves before, to be killed first). */
 	int32 KilledInWave = 0;
+	/** Seconds since this wave began. */
+	float WaveElapsed = 0.f;
+	static constexpr float EarlyNextWaveSeconds = 40.f;
+	static constexpr int32 EarlyNextWaveMaxRemaining = 4;
 
 	void Start(const FLevelPlan& InPlan);
+	void Tick(float DeltaSeconds) { WaveElapsed += Wave >= 0 ? DeltaSeconds : 0.f; }
 	/** True when the next wave should be placed now (Wave moves on to it). AliveCounted = living enemies of the plan,
 	 *  bQueueEmpty = nothing of the current wave still waiting to be placed. */
 	bool Advance(int32 AliveCounted, bool bQueueEmpty);

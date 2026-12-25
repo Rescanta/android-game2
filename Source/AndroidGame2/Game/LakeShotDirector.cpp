@@ -1475,7 +1475,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 	}
 	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); Shot.Special == 12 && GM)
 	{
-		// Castle Defence day 9, wave 1: the boss brute comes in through the broken gate.
+		// Castle Defence day 9: the boss brute comes in through the broken gate.
 		GM->StartNewGame(false);
 		for (AEnemyBase* E : TArray<TObjectPtr<AEnemyBase>>(GM->GetEnemies()))
 		{
@@ -1489,6 +1489,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			Lake->SetCastleGateBroken(true);
 		}
 		GM->ForceCastleWaveForShots(CastleSurvivalRules::FirstWaveOfDay(CastleSurvivalRules::Days));
+		GM->SpawnCastleBossBrute();
 	}
 	Camera->SetActorTransform(Shot.View);
 	PC->SetViewTarget(Camera);

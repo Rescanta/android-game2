@@ -2085,7 +2085,8 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 		OutlinedText(FString::Printf(TEXT("then the BRUTE WITH THE AXE: %d HP, one blow kills - his death wins the day"), FMath::RoundToInt(CastleSurvivalRules::BossBrute::Health * LevelPlans::LakeHealthFactor)),
 			FVector2D(W * 0.5f, H * 0.617f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	}
-	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: the next wave comes when the last one is dead"), Plan.Total(), Plan.Waves.Num());
+	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: the next comes when all are dead, or after %.0f s with %d or fewer left"), Plan.Total(), Plan.Waves.Num(),
+		FWaveRun::EarlyNextWaveSeconds, FWaveRun::EarlyNextWaveMaxRemaining);
 	if (Plan.bEndless)
 	{
 		Extra = TEXT("The waves and the archers keep coming until the brute with the axe is dead  -  beware of the lake behind you");

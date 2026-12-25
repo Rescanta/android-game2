@@ -70,7 +70,7 @@ namespace CastleSurvivalRules
 					FirstGrabWave = i + 1;
 				}
 			}
-			if (IsLastDay(Day) && i == 0)
+			if (IsLastDay(Day) && i + 1 == WavesPerDay)
 			{
 				Out.Add({ FString::Printf(TEXT("+ the BRUTE WITH THE AXE comes in through the broken gate  -  %d HP, one blow kills, his death wins"),
 					FMath::RoundToInt(BossBrute::Health)), true });

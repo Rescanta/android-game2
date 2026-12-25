@@ -163,6 +163,8 @@ public:
 	bool IsNewCastleWaveRecord() const { return bNewCastleWaveRecord; }
 	/** Screenshot tool: jump straight into Castle Defence Wave N (skips the 45 s prep timer). */
 	void ForceCastleWaveForShots(int32 Wave);
+	/** Day 9: the Castle Defence Last Day Boss Brute comes in (public for the screenshots). */
+	void SpawnCastleBossBrute();
 	/** Survival / Survival 2: the last wave is dead and the next one (or the shop) comes in a moment. */
 	bool IsWaveCleared() const { return (bSurvival || bSurvival2) && AllKilledTime >= 0.f; }
 	/** True while the start-of-game shop is open (its button says START). */
@@ -323,8 +325,6 @@ private:
 	 *  is out there on the roof terrace. */
 	FVector CastleGiantStart(const class ALakeWorld& Castle, const FVector2D& OutsideXY, float HalfHeightCm) const;
 	void SpawnCastleGiant();
-	/** Day 9: the Castle Defence Last Day Boss Brute. */
-	void SpawnCastleBossBrute();
 	/** Lake Day 12 (FLakeFinale): the 6 m "Giant with bow" walks out of the woods as the day starts; once he is dead the
 	 *  castle's boss brute with his axe comes out of the woods too, and his death wins the day. */
 	void SpawnLakeBowGiant();
@@ -397,6 +397,7 @@ private:
 	bool bCastlePrep = true;
 	int32 CastleSwiftWaveInDay = 1;
 	bool bFireFlyersCame = false; // (this day)
+	bool bCastleBossCame = false; // (this day)
 	int32 CastleWaveSize = 0;
 	bool bCastleVictory = false;
 	bool bLakeVictory = false;

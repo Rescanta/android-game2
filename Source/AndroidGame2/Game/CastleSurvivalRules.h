@@ -21,6 +21,7 @@
  *    6th wave, once the first flyer of that wave is down, he breaks the gate with a louder roar and attacks.
  *    The gate stays broken for the rest of the 9 days (loaded saves too), and every later day another giant comes in
  *    through it when that day's 4th wave starts.
+ *  - Day 9: the boss brute with the axe comes in through the broken gate in the 6th wave, once its first flyer is down.
  *  - All 14 weapons laid out on the courtyard floor (each pickup grants full level-0 ammo). The SHOP opens after
  *    day 3 and after day 5. Clearing day 9 = VICTORY.
  *  - Records: BestCastleKills (player kills only), BestCastleWave (= the day reached; "beaten" once all days are).
@@ -204,6 +205,11 @@ namespace CastleSurvivalRules
 	inline bool GiantBreaksIn(int32 Wave, int32 RemainingFlyers, int32 WaveSize)
 	{
 		return DayOfWave(Wave) == GiantDay && WaveInDay(Wave) == GiantBreaksWaveInDay && RemainingFlyers <= WaveSize - 1;
+	}
+	/** The last day's boss brute with the axe comes now: its last wave has started and one of its flyers is down. */
+	inline bool BossBruteComes(int32 Wave, int32 RemainingFlyers, int32 WaveSize)
+	{
+		return IsLastDay(DayOfWave(Wave)) && WaveInDay(Wave) == WavesPerDay && RemainingFlyers <= WaveSize - 1;
 	}
 	/** Just outside the gate (metres, castle frame), facing it (+X). */
 	inline FVector2D GiantGateSpotXY() { return FVector2D(-44.6f, 0.f); }

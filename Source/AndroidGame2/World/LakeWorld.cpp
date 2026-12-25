@@ -2221,6 +2221,10 @@ void ALakeWorld::BuildYard()
 			const FVector2D XY = Yard.ToWorld(S.X, S.Y);
 			const FVector Base = GroundPoint(XY, -0.05f);
 			LeafT.Add(FTransform(YawQuat(S.X * 77.f), Base, FVector(S.Z)));
+			// Solid like the stones (up close the white heads look like a rock; the player walked right through).
+			UBoxComponent* Box = MakeStoneCollider(this, Root, BushMesh, LeafT.Last(), false);
+			Box->ComponentTags.Add(TEXT("Hydrangea"));
+			Generated.Add(Box);
 			for (int32 i = 0; i < 9; ++i)
 			{
 				// Points on the upper part of the bush (bush is ~1 m wide, ~0.75 m tall at scale 1).

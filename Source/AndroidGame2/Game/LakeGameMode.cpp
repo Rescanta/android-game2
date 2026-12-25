@@ -1768,6 +1768,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		NightSpiders.OnCame();
 	}
 	const int32 AliveCounted = GetAliveCounted();
+	Waves.Tick(DeltaSeconds);
 	if (Waves.Advance(AliveCounted, SpawnQueue.Num() == 0))
 	{
 		SpawnQueue.Append(Waves.Current()->Units);
@@ -2589,6 +2590,7 @@ void ALakeGameMode::StartCastleDay(int32 Day)
 	CastleSpawnQueue.Reset();
 	CastleSpawnDelay = 0.f;
 	bFireFlyersCame = false;
+	bCastleBossCame = false;
 	CastleSwiftWaveInDay = CastleSurvivalRules::RollSwiftWaveInDay(Rng.FRand());
 	UpdateSun();
 	SpawnCastlePickups();
@@ -2913,10 +2915,6 @@ void ALakeGameMode::StartCastleWave(int32 Wave)
 	{
 		SpawnCastleGiant();
 	}
-	if (CastleSurvivalRules::IsLastDay(CastleDay) && CastleSurvivalRules::WaveInDay(CastleWave) == 1)
-	{
-		SpawnCastleBossBrute();
-	}
 	int32 BigCount = 0;
 	for (const auto& S : NewSpawns)
 	{
@@ -3002,6 +3000,11 @@ void ALakeGameMode::TickCastle(float DeltaSeconds)
 	{
 		bFireFlyersCame = true;
 		SpawnFireFlyers(Fire);
+	}
+	if (!bCastleBossCame && CastleSurvivalRules::BossBruteComes(CastleWave, FlyersLeft, CastleWaveSize))
+	{
+		bCastleBossCame = true;
+		SpawnCastleBossBrute();
 	}
 	if (CastleSurvivalRules::WaveInDay(CastleWave) == CastleSurvivalRules::WavesPerDay)
 	{

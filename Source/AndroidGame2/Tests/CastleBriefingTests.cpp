@@ -42,6 +42,16 @@ bool FCastleBriefingTest::RunTest(const FString& Parameters)
 	auto Brute = [](int32 Day) { return DayBriefing(Day, 3).ContainsByPredicate([](const FBriefingLine& L) { return L.bWarning && L.Text.Contains(TEXT("BRUTE WITH THE AXE")); }); };
 	TestTrue(TEXT("brute on day 9"), Brute(9));
 	TestFalse(TEXT("no brute on day 8"), Brute(8));
+	const TArray<FBriefingLine> D9 = DayBriefing(9, 3);
+	const int32 BruteLine = D9.IndexOfByPredicate([](const FBriefingLine& L) { return L.Text.Contains(TEXT("BRUTE WITH THE AXE")); });
+	TestTrue(TEXT("the brute is listed under wave 6"), BruteLine > 0 && D9[BruteLine - 1].Text.StartsWith(TEXT("Wave 6:")));
+	// He comes in the last wave of day 9 once one of its flyers is down, never before.
+	for (int32 Wave = 1; Wave <= TotalWaves; ++Wave)
+	{
+		const int32 Size = WaveCount(Wave);
+		TestFalse(FString::Printf(TEXT("wave %d, all alive: no brute"), Wave), BossBruteComes(Wave, Size, Size));
+		TestEqual(FString::Printf(TEXT("wave %d, one down"), Wave), BossBruteComes(Wave, Size - 1, Size), Wave == TotalWaves);
+	}
 	// Health shown matches the flyers spawned (wave 18 = day 3's last).
 	TestTrue(TEXT("day 3 wave 6 health"), DayBriefing(3, 1)[5].Text.Contains(FString::Printf(TEXT("big wings %d HP"), FMath::RoundToInt(WaveHealth(true, 18)))));
 	return true;
