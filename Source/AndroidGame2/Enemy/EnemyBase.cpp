@@ -205,12 +205,14 @@ void AEnemyBase::ApplyDifficultyHealth()
 		return;
 	}
 	bDifficultyApplied = true;
-	const float Scale = FGameSettings::Get().DifficultyScale();
+	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	const float Scale = FGameSettings::Get().DifficultyScale() * (GM ? GM->EnemyHealthFactor() : 1.f);
 	if (!FMath::IsNearlyEqual(Scale, 1.f, 0.001f))
 	{
 		MaxHealth = FMath::Max(1.f, MaxHealth * Scale);
 		Health = FMath::Max(1.f, Health * Scale);
 	}
+	UE_LOG(LogTemp, Verbose, TEXT("%s: %.0f health (x%.2f)"), *GetName(), MaxHealth, Scale);
 }
 
 void AEnemyBase::StartFleeing(const FVector& AwayFrom)

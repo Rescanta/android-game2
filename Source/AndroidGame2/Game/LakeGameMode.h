@@ -92,6 +92,8 @@ public:
 	ESaveKind GetSaveKind() const { return bCastle ? ESaveKind::Castle : bSurvival || bSurvival2 ? ESaveKind::Survival : ESaveKind::Lake; }
 	/** The Lake days (not any of the other modes). */
 	bool IsLakeCampaign() const { return !bSurvival && !bSurvival2 && !bCastle && !bTest && !bMulti; }
+	/** x every enemy's health in this mode, on top of the difficulty. */
+	float EnemyHealthFactor() const { return IsLakeCampaign() ? LevelPlans::LakeHealthFactor : 1.f; }
 	const TestRules::FTestConfig& GetTestConfig() const { return TestConfig; }
 	int32 GetTestTotal() const { return TestConfig.Total(); }
 	int32 GetTestKilled() const { return TestKilled; }

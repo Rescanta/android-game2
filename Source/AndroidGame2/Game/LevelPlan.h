@@ -81,6 +81,8 @@ namespace LevelPlans
 {
 	/** Last day of the Lake campaign (day 12 has the giant with the bow, then the brute with the axe (FLakeFinale), + the ambush crocodile). */
 	constexpr int32 MaxLakeDays = 12;
+	/** On the Lake days every enemy (bosses too) has this many times its normal health (AEnemyBase::ApplyDifficultyHealth). */
+	constexpr float LakeHealthFactor = 2.f;
 	/** Computed levels come in waves of this many (a level with "2x spawn speed" in waves twice as big). */
 	constexpr int32 WaveSize = 10;
 	/** Every 3rd wave of a computed level is a big one (BigWave). */

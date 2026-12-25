@@ -96,7 +96,7 @@ protected:
 public:
 	/** The body is still dropping to the ground. */
 	bool IsCorpseFalling() const { return bCorpseFalling; }
-	/** Apply current difficulty multiplier to MaxHealth & Health once after spawn/setup. */
+	/** Apply the difficulty and the mode's factor (ALakeGameMode::EnemyHealthFactor: Lake 2x) to MaxHealth & Health once after spawn/setup. */
 	void ApplyDifficultyHealth();
 	/** Boss died: stop attacking and flee away (or hide inside the chicken hut). */
 	void StartFleeing(const FVector& AwayFrom);
