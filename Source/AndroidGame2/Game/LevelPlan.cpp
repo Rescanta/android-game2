@@ -231,7 +231,7 @@ bool LevelPlans::Custom(int32 Level, FLevelPlan& Out)
 	switch (Level)
 	{
 	case 1:
-		// Day 1: kill 30 enemies with spears.
+		// Day 1: 30 enemies with spears (after the 4 of the opening wave, below).
 		Groups = { Unit(EEnemyKind::Spear, 30) };
 		break;
 	case MaxLakeDays:
@@ -248,6 +248,13 @@ bool LevelPlans::Custom(int32 Level, FLevelPlan& Out)
 	Out.bEndless = Level == MaxLakeDays;
 	Out.bFighter = Level == FighterLevel;
 	Out.Waves = InOrder(Groups);
+	if (Level == 1)
+	{
+		FWave Opening;
+		Opening.bOpening = true;
+		Opening.Units.Init(Unit(EEnemyKind::Spear), OpeningEnemies);
+		Out.Waves.Insert(Opening, 0);
+	}
 	return true;
 }
 
@@ -408,7 +415,7 @@ bool FWaveRun::Advance(int32 AliveCounted, bool bQueueEmpty)
 	{
 		return false;
 	}
-	const bool bEarly = WaveElapsed >= EarlyNextWaveSeconds && AliveCounted <= EarlyNextWaveMaxRemaining;
+	const bool bEarly = !(Current() && Current()->bOpening) && WaveElapsed >= EarlyNextWaveSeconds && AliveCounted <= EarlyNextWaveMaxRemaining;
 	if (Wave < 0 || ((AliveCounted <= 0 || bEarly) && bQueueEmpty))
 	{
 		++Wave;

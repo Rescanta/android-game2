@@ -79,7 +79,7 @@ GameInfo::FLevelWaveTable GameInfo::WaveTableForLevel(int32 Level, float Scale)
 	Table.Totals.Total += Plan.HutArchers + Plan.NightSpiders;
 	if (L == 1)
 	{
-		Table.Note = TEXT("3 waves of 10 spear creatures. Forest & lake snakes spawn separately.");
+		Table.Note = TEXT("4 spear creatures already on the map (all must die first), then 3 waves of 10. Forest & lake snakes spawn separately.");
 	}
 	else if (L == LevelPlans::FighterLevel)
 	{

@@ -1,5 +1,8 @@
 #include "Game/SpawnRules.h"
 
+#include "Enemy/CreatureBrain.h"
+#include "Enemy/EnemyNav.h"
+
 bool SpawnRules::IsValidSpawn(const FLakeTerrain& Terrain, const FVector2D& P, const FVector2D& PlayerXY, const FVector2D& PlayerForward, bool bNeedHidden)
 {
 	float Theta = 0.f;
@@ -31,6 +34,60 @@ bool SpawnRules::ChooseSpawn(const FLakeTerrain& Terrain, const FVector2D& Playe
 		}
 	}
 	return false;
+}
+
+float SpawnRules::ArrivalSeconds(const FLakeTerrain& Terrain, const FVector2D& From, const FVector2D& To)
+{
+	constexpr float Step = 0.5f, Reach = 2.f, GiveUp = 300.f;
+	FVector2D P = From;
+	for (float T = 0.f; T < GiveUp; T += Step)
+	{
+		const float Left = FVector2D::Distance(P, To);
+		const float Speed = (Left * 100.f <= FCreatureBrain::AlertSightRange ? FCreatureBrain::ChaseSpeed : FCreatureBrain::WalkSpeed) / 100.f;
+		if (Left - Reach <= Speed * Step)
+		{
+			return T + FMath::Max(0.f, Left - Reach) / Speed;
+		}
+		P += (EnemyNav::NextWaypoint(Terrain, P, To) - P).GetSafeNormal() * Speed * Step;
+	}
+	return GiveUp;
+}
+
+TArray<FVector2D> SpawnRules::OpeningSpawns(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, int32 Count, float Side)
+{
+	const float PlayerTheta = EnemyNav::AngleOf(Terrain, PlayerXY);
+	auto OnPath = [&](float Away) { return Terrain.PointAt(PlayerTheta + Side * Away, Terrain.PathOffset(PlayerTheta + Side * Away)); };
+	// How far round the lake (radians) the walk takes that long.
+	auto AwayFor = [&](float Seconds)
+	{
+		float Lo = 0.f, Hi = UE_PI * 0.95f; // (short of straight across, where they would come the other way round)
+		for (int32 i = 0; i < 10; ++i)
+		{
+			const float Mid = (Lo + Hi) * 0.5f;
+			(ArrivalSeconds(Terrain, OnPath(Mid), PlayerXY) < Seconds ? Lo : Hi) = Mid;
+		}
+		return (Lo + Hi) * 0.5f;
+	};
+	const int32 Early = FMath::Min(Count, FMath::Max(1, Count / 4));
+	TArray<FVector2D> Out;
+	auto Place = [&](int32 N, float Seconds)
+	{
+		if (N <= 0)
+		{
+			return;
+		}
+		const FVector2D C = OnPath(AwayFor(Seconds));
+		const FVector2D In = Terrain.InlandNormal(C.X, C.Y);
+		const FVector2D Back = FVector2D(-In.Y, In.X) * Side; // away from the player along the path
+		for (int32 i = 0; i < N; ++i)
+		{
+			// One behind the other, 3 m apart, a little to either side (side by side they held each other up).
+			Out.Add(C + In * (i % 2 ? 0.8f : -0.8f) + Back * i * 3.f);
+		}
+	};
+	Place(Early, OpeningFirstArrival);
+	Place(Count - Early, OpeningRestArrival);
+	return Out;
 }
 
 bool SpawnRules::ChooseWoodsEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, const FVector2D& PlayerForward, float MinDist, float MaxDist, FRandomStream& Rng, FWoodsEntry& Out)

@@ -37,6 +37,9 @@ struct FWave
 	TArray<FSpawnUnit> Units;
 	/** Every 3rd wave of a computed level: many more and much harder enemies, and the machine gunner comes to help. */
 	bool bBig = false;
+	/** Day 1's first wave: already on the map when the player can first move, walking up from far enough away to arrive
+	 *  at set times (SpawnRules::OpeningSpawns), and the next wave waits until every one of them is dead. */
+	bool bOpening = false;
 	int32 Enemies() const
 	{
 		int32 N = 0;
@@ -85,6 +88,8 @@ namespace LevelPlans
 	constexpr float LakeHealthFactor = 1.5f;
 	/** Computed levels come in waves of this many (a level with "2x spawn speed" in waves twice as big). */
 	constexpr int32 WaveSize = 10;
+	/** Day 1 opens with this many enemies with spears, before its waves (FWave::bOpening). */
+	constexpr int32 OpeningEnemies = 4;
 	/** Every 3rd wave of a computed level is a big one (BigWave). */
 	constexpr int32 BigWaveEvery = 3;
 	/** No day has more waves than this, the big ones included (but the last day, whose waves never end). */
@@ -140,7 +145,8 @@ namespace LevelPlans
  * A level being played (plain C++, unit tested): which wave is on, how many of its enemies were killed. The next wave
  * comes once every enemy of the waves so far is dead, or once EarlyNextWaveSeconds have passed since this one began and
  * at most EarlyNextWaveMaxRemaining of them live (all of it placed in both cases). Those left stay and count towards the
- * next wave's limit too, so never more than that many + one wave are alive. The level is won when all are dead.
+ * next wave's limit too, so never more than that many + one wave are alive. After an opening wave (FWave::bOpening) the
+ * next one never comes early. The level is won when all are dead.
  */
 struct ANDROIDGAME2_API FWaveRun
 {

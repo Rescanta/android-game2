@@ -2087,6 +2087,10 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 	}
 	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: the next comes when all are dead, or after %.0f s with %d or fewer left"), Plan.Total(), Plan.Waves.Num(),
 		FWaveRun::EarlyNextWaveSeconds, FWaveRun::EarlyNextWaveMaxRemaining);
+	if (Plan.Waves.Num() > 0 && Plan.Waves[0].bOpening)
+	{
+		Extra += FString::Printf(TEXT(" (wave 1: all %d must die)"), Plan.Waves[0].Enemies());
+	}
 	if (Plan.bEndless)
 	{
 		Extra = TEXT("The waves and the archers keep coming until the brute with the axe is dead  -  beware of the lake behind you");
@@ -2170,6 +2174,23 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	}
 	// The whole walkable map, north (+X) up: the lake, the player as a big blue dot with a pointer the way they face,
 	// the allies green, and the enemies of the level as red dots once fewer than 4 are left (FWaveRun::RevealsEnemies).
+	// No map at all while there is no enemy to show on it.
+	TArray<const AEnemyBase*> Dots;
+	if (GM->GetWaves().RevealsEnemies())
+	{
+		for (const AEnemyBase* E : GM->GetEnemies())
+		{
+			if (IsValid(E) && !E->IsDead() && E->bCountsForLevel)
+			{
+				Dots.Add(E);
+			}
+		}
+	}
+	const AEnemyCreature* const Bosses[] = { GM->GetLakeBowGiant(), GM->GetLakeBossBrute() };
+	if (Dots.Num() == 0 && !Bosses[0] && !Bosses[1])
+	{
+		return;
+	}
 	const float W = Canvas->ClipX;
 	const float R = 100.f * UIScale;
 	const FVector2D Centre(W * 0.5f - 380.f * UIScale, 215.f * UIScale);
@@ -2210,20 +2231,14 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 		Circle(ToMap(Sd->GetActorLocation()), 5.f * UIScale, Sd->HasTurned() ? FLinearColor(1.f, 0.1f, 0.05f, 1.f) : Green, 12);
 	}
 	// Enemies, only when fewer than 4 of the level are left.
-	if (GM->GetWaves().RevealsEnemies())
+	for (const AEnemyBase* E : Dots)
 	{
-		for (const AEnemyBase* E : GM->GetEnemies())
-		{
-			if (IsValid(E) && !E->IsDead() && E->bCountsForLevel)
-			{
-				const FVector2D P = ToMap(E->GetActorLocation());
-				Circle(P, 7.f * UIScale, FLinearColor(0.f, 0.f, 0.f, 0.8f), 12);
-				Circle(P, 5.5f * UIScale, FLinearColor(1.f, 0.08f, 0.05f, 1.f), 12);
-			}
-		}
+		const FVector2D P = ToMap(E->GetActorLocation());
+		Circle(P, 7.f * UIScale, FLinearColor(0.f, 0.f, 0.f, 0.8f), 12);
+		Circle(P, 5.5f * UIScale, FLinearColor(1.f, 0.08f, 0.05f, 1.f), 12);
 	}
 	// Day 12's bosses always, bigger.
-	for (const AEnemyCreature* Boss : { GM->GetLakeBowGiant(), GM->GetLakeBossBrute() })
+	for (const AEnemyCreature* Boss : Bosses)
 	{
 		if (Boss)
 		{

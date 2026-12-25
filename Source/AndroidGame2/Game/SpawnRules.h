@@ -207,6 +207,18 @@ namespace SpawnRules
 
 	/** True if P is a valid spawn: inside the boundary but in the forest band, far enough and (bNeedHidden) not in view. */
 	ANDROIDGAME2_API bool IsValidSpawn(const FLakeTerrain& Terrain, const FVector2D& P, const FVector2D& PlayerXY, const FVector2D& PlayerForward, bool bNeedHidden = true);
+
+	/** Day 1's opening wave (FWave::bOpening): the first of every four enemies reaches a player who stays at the spawn
+	 *  after about this many seconds, the other three this many. */
+	constexpr float OpeningFirstArrival = 30.f;
+	constexpr float OpeningRestArrival = 60.f;
+	/** Seconds a spear creature takes from From to within reach of a player standing at To: round the lake on EnemyNav's
+	 *  route, walking until it sees them (FCreatureBrain::AlertSightRange), then running. */
+	ANDROIDGAME2_API float ArrivalSeconds(const FLakeTerrain& Terrain, const FVector2D& From, const FVector2D& To);
+	/** Where Count enemies of the opening wave stand (on and beside the footpath round the lake, all on the same side,
+	 *  Side = +1 / -1), the early ones first. */
+	ANDROIDGAME2_API TArray<FVector2D> OpeningSpawns(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, int32 Count, float Side);
+
 	/** Lake day 12's bosses walk OUT OF THE WOODS: they start hidden in the fog this far (metres) past the invisible
 	 *  boundary, straight behind the spot on the grass they come out at. */
 	constexpr float WoodsStart = 5.f;

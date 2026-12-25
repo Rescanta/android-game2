@@ -8,7 +8,11 @@
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/WorldSettings.h"
+#include "Ally/AllyFighter.h"
+#include "Game/SpawnRules.h"
+#include "World/LakeWorld.h"
 #include "Game/LakeSave.h"
 #include "Ally/FighterRules.h"
 #include "Game/CastleSurvivalRules.h"
@@ -34,13 +38,15 @@ bool FLevelOneTest::RunTest(const FString& Parameters)
 {
 	const FLevelPlan P = LevelPlans::Make(1);
 	TestTrue(TEXT("level 1 is the user's own"), P.bCustom);
-	TestEqual(TEXT("30 enemies"), P.Total(), 30);
-	TestEqual(TEXT("all spear creatures"), P.CountOf(EEnemyKind::Spear), 30);
-	TestEqual(TEXT("briefing text"), P.ObjectiveText(), FString(TEXT("Kill 30 enemies with spears")));
-	TestEqual(TEXT("in waves of 10"), P.Waves.Num(), 3);
+	TestEqual(TEXT("4 + 30 enemies"), P.Total(), 34);
+	TestEqual(TEXT("all spear creatures"), P.CountOf(EEnemyKind::Spear), 34);
+	TestEqual(TEXT("briefing text"), P.ObjectiveText(), FString(TEXT("Kill 34 enemies with spears")));
+	TestEqual(TEXT("the opening wave + 3 of 10"), P.Waves.Num(), 4);
 	for (const FWave& W : P.Waves)
 	{
-		TestEqual(TEXT("10 per wave"), W.Enemies(), 10);
+		const bool bFirst = &W == &P.Waves[0];
+		TestEqual(TEXT("4, then 10 per wave"), W.Enemies(), bFirst ? 4 : 10);
+		TestEqual(TEXT("only the first is there from the start"), W.bOpening, bFirst);
 		TestFalse(TEXT("no big waves on level 1"), W.bBig);
 	}
 	TestFalse(TEXT("no fighter on level 1"), P.bFighter);
@@ -93,7 +99,7 @@ bool FLevelComputedTest::RunTest(const FString& Parameters)
 	for (int32 Level = 1; Level < LevelPlans::MaxLakeDays; ++Level)
 	{
 		const FLevelPlan P = LevelPlans::Make(Level);
-		TestEqual(FString::Printf(TEXT("day %d: waves (6 at most)"), Level), P.Waves.Num(), Level == 1 ? 3 : LevelPlans::MaxWaves);
+		TestEqual(FString::Printf(TEXT("day %d: waves (6 at most)"), Level), P.Waves.Num(), Level == 1 ? 4 : LevelPlans::MaxWaves);
 		const int32 GiantsInWave1 = P.Waves[0].Units.FilterByPredicate([](const FSpawnUnit& U) { return U.Kind == EEnemyKind::Giant; }).Num();
 		if (Level == 6 || Level == 7 || Level >= 9)
 		{
@@ -162,16 +168,19 @@ bool FWaveRunTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("first wave comes at once"), R.Advance(0, true) && R.Wave == 0);
 	TestFalse(TEXT("no second wave while the first is still being placed"), R.Advance(0, false));
 	TestFalse(TEXT("no second wave while some of the first live"), R.Advance(3, true));
-	for (int32 i = 0; i < 10; ++i)
+	R.Tick(500.f);
+	TestFalse(TEXT("the opening wave: not even one may be left, however long it takes"), R.Advance(1, true));
+	for (int32 i = 0; i < 4; ++i)
 	{
 		R.OnKilled();
 	}
-	TestEqual(TEXT("remaining"), R.Remaining(), 20);
-	TestFalse(TEXT("minimap hides enemies with 20 left"), R.RevealsEnemies());
+	TestEqual(TEXT("remaining"), R.Remaining(), 30);
+	TestFalse(TEXT("minimap hides enemies with 30 left"), R.RevealsEnemies());
 	TestTrue(TEXT("next wave once all are dead"), R.Advance(0, true) && R.Wave == 1);
 	R.Advance(0, true);
-	TestEqual(TEXT("on the last wave"), R.Wave, 2);
-	for (int32 i = 0; i < 17; ++i)
+	R.Advance(0, true);
+	TestEqual(TEXT("on the last wave"), R.Wave, 3);
+	for (int32 i = 0; i < 27; ++i)
 	{
 		R.OnKilled();
 	}
@@ -180,6 +189,70 @@ bool FWaveRunTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("not won while some live"), R.IsComplete(3, true));
 	TestFalse(TEXT("no wave after the last"), R.Advance(0, true));
 	TestTrue(TEXT("won when the last wave is dead"), R.IsComplete(0, true));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOpeningWaveTest, "AndroidGame2.Level.OpeningWave", LevelTestsLocal::Flags)
+bool FOpeningWaveTest::RunTest(const FString& Parameters)
+{
+	// Real creatures walk from their places to somebody standing at the player's spawn, from either side of the lake.
+	for (const float Side : { -1.f, 1.f })
+	{
+		UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("OpeningWaveTestWorld"));
+		GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+		World->InitializeActorsForPlay(FURL());
+		World->BeginPlay();
+		World->GetWorldSettings()->NotifyBeginPlay();
+		ON_SCOPE_EXIT
+		{
+			GEngine->DestroyWorldContext(World);
+			World->DestroyWorld(false);
+		};
+		ALakeWorld* Lake = World->SpawnActor<ALakeWorld>();
+		Lake->SetChickenHutPresent(false);
+		const FLakeTerrain& T = Lake->GetTerrain();
+		const FVector2D Origin(Lake->GetActorLocation());
+		AAllyFighter* Victim = World->SpawnActor<AAllyFighter>(AAllyFighter::StaticClass(), Lake->GetPlayerSpawnTransform());
+		Victim->GetCharacterMovement()->DisableMovement();
+		Victim->SetActorTickEnabled(false);
+		TestEqual(TEXT("3x ENEMY COUNT: a place for each"), SpawnRules::OpeningSpawns(T, T.PlayerSpawnXY(), 12, Side).Num(), 12);
+		const TArray<FVector2D> Spots = SpawnRules::OpeningSpawns(T, T.PlayerSpawnXY(), 4, Side);
+		TArray<AEnemyCreature*> A;
+		TArray<float> Came;
+		for (const FVector2D& P : Spots)
+		{
+			TestTrue(TEXT("on walkable ground"), T.IsWalkable(P.X, P.Y));
+			const FVector2D XY = Origin + P * 100.f;
+			const FTransform At(FVector(XY, Lake->GetGroundZ(XY) + 130.f));
+			AEnemyCreature* C = World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+			C->SetKind(EEnemyKind::Spear);
+			C->FinishSpawning(At);
+			A.Add(C);
+			Came.Add(-1.f);
+		}
+		for (int32 Frame = 0; Frame < 30 * 90 && Came.Contains(-1.f); ++Frame)
+		{
+			++GFrameCounter;
+			World->Tick(LEVELTICK_All, 1.f / 30.f);
+			for (int32 i = 0; i < A.Num(); ++i)
+			{
+				if (Came[i] < 0.f && IsValid(A[i]) && FVector::Dist2D(A[i]->GetActorLocation(), Victim->GetActorLocation()) < 250.f)
+				{
+					Came[i] = Frame / 30.f;
+					A[i]->Destroy(); // (or it kills him before the others are there)
+				}
+			}
+		}
+		for (int32 i = 0; i < A.Num(); ++i)
+		{
+			const float Wanted = i == 0 ? SpawnRules::OpeningFirstArrival : SpawnRules::OpeningRestArrival;
+			const FString What = FString::Printf(TEXT("side %.0f, enemy %d from %.0f m away: there after %.1f s (about %.0f wanted)"), Side, i + 1,
+				FVector2D::Distance(Spots[i], T.PlayerSpawnXY()), Came[i], Wanted);
+			AddInfo(What);
+			// (those behind the first of the three see the player later, past his back: they trail by a few seconds)
+			TestTrue(What, i <= 1 ? FMath::Abs(Came[i] - Wanted) <= 3.f : Came[i] > Wanted - 3.f && Came[i] < Wanted + 12.f);
+		}
+	}
 	return true;
 }
 
@@ -193,6 +266,11 @@ bool FWaveEarlyTest::RunTest(const FString& Parameters)
 		R.Start(LevelPlans::Make(Day));
 		R.Tick(100.f); // (nothing before the first wave counts)
 		R.Advance(0, true);
+		if (R.Current()->bOpening)
+		{
+			R.Advance(0, true); // day 1's first wave never lets the next one come early
+		}
+		const int32 Wave = R.Wave;
 		R.Tick(39.f);
 		TestFalse(FString::Printf(TEXT("day %d: not before 40 s"), Day), R.Advance(4, true));
 		R.Tick(1.5f);
@@ -203,7 +281,7 @@ bool FWaveEarlyTest::RunTest(const FString& Parameters)
 		{
 			R.OnKilled();
 		}
-		TestTrue(TEXT("4 left after 40 s: the next one"), R.Advance(4, true) && R.Wave == 1);
+		TestTrue(TEXT("4 left after 40 s: the next one"), R.Advance(4, true) && R.Wave == Wave + 1);
 		TestFalse(TEXT("the clock starts again with each wave"), R.Advance(4, true));
 		if (R.Plan.bEndless)
 		{
@@ -382,8 +460,8 @@ bool FEnemyCountTest::RunTest(const FString& Parameters)
 	}
 	const FLevelPlan Last = LevelPlans::Scaled(LevelPlans::Make(LevelPlans::MaxLakeDays), 3.f);
 	TestEqual(TEXT("3 times the giants too"), Last.CountOf(EEnemyKind::Giant), 6);
-	TestEqual(TEXT("day 1 at 3x"), LevelPlans::Scaled(LevelPlans::Make(1), 3.f).Total(), 90);
-	TestEqual(TEXT("day 1 at 1/3"), LevelPlans::Scaled(LevelPlans::Make(1), 1.f / 3.f).Total(), 9);
+	TestEqual(TEXT("day 1 at 3x"), LevelPlans::Scaled(LevelPlans::Make(1), 3.f).Total(), 102);
+	TestEqual(TEXT("day 1 at 1/3"), LevelPlans::Scaled(LevelPlans::Make(1), 1.f / 3.f).Total(), 10);
 	// Castle and the survival maps.
 	FRandomStream Rng(5);
 	TestEqual(TEXT("castle 3x"), CastleSurvivalRules::RollWave(10, Rng, false, 3.f).Num(), 24);
