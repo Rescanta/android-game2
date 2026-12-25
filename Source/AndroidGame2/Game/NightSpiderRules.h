@@ -4,7 +4,7 @@
 #include "Game/DayCycle.h"
 
 /**
- * Lake days played at NIGHT (DayRules::StageForLevel): 20 hairy spiders (ASpiderEnemy) come on top of the waves, 5 alive
+ * Lake days played at NIGHT (DayRules::StageForLevel): 20 spiders (ASpiderEnemy) come on top of the waves, 5 alive
  * at a time; when one dies the next one comes. They count for the day. Plain C++, unit tested.
  */
 namespace NightSpiderRules

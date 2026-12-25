@@ -24,7 +24,7 @@ namespace TestRules
 		EEnemyVariant Variant;
 	};
 
-	/** The 8 level enemies, then the Meshy enemies (slime, anaconda, mosquito, twisted tree) + hairy spider. */
+	/** The 8 level enemies, then the Meshy enemies (slime, anaconda, mosquito, twisted tree) + spider. */
 	constexpr int32 NumOptions = 13;
 	ANDROIDGAME2_API const FEnemyOption& Option(int32 Index);
 

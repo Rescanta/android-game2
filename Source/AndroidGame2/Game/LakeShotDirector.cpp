@@ -21,6 +21,7 @@
 #include "Enemy/SlimeEnemy.h"
 #include "Enemy/MosquitoEnemy.h"
 #include "Enemy/SpearProjectile.h"
+#include "Enemy/SpiderEnemy.h"
 #include "Enemy/TreeEnemy.h"
 #include "EngineUtils.h"
 #include "Game/LakeGameMode.h"
@@ -820,6 +821,17 @@ void ALakeShotDirector::Setup()
 			R.Extra = Extras.Add(C);
 			Shots.Add(R);
 		}
+	}
+	// The spider, held just above the grass that would hide it.
+	if (ASpiderEnemy* Spider = GetWorld()->SpawnActorDeferred<ASpiderEnemy>(ASpiderEnemy::StaticClass(), FTransform(Front.Rotation(), Feet), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+	{
+		const FVector At = Feet + FVector(0, 0, 110.f);
+		Spider->FinishSpawning(FTransform(Front.Rotation(), At));
+		Spider->GetCharacterMovement()->DisableMovement();
+		Spider->SetActorHiddenInGame(true);
+		FShot S{ TEXT("10t_spider"), Look(At + Front * 230.f + Side * 170.f + FVector(0, 0, 110.f), At) };
+		S.Extra = Extras.Add(Spider);
+		Shots.Add(S);
 	}
 	// Day 12's bosses: the brute with the axe (carried, chop up / landing, leap in the air / landed) and the giant with the
 	// bow (front, back, short + long draw, eating a drumstick, dying, dead).

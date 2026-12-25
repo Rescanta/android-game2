@@ -5,7 +5,6 @@
 #include "Engine/StaticMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "ProceduralMeshComponent.h"
 #include "World/CinematicShadows.h"
 
 ASpiderEnemy::ASpiderEnemy()
@@ -117,110 +116,7 @@ void ASpiderEnemy::BuildBody()
 		}
 	}
 
-	// 20 very long black grass-like hairs sprouting across the cephalothorax and abdomen.
-	BuildBlackHairs(BlackFur);
 	CinematicShadows::Mark(this);
-}
-
-void ASpiderEnemy::BuildBlackHairs(UMaterialInterface* HairMat)
-{
-	Hairs.Reset();
-	// Try to reuse the game's actual grass mesh (SM_Grass) tinted jet black; fall back to curved grass-blade PMCs.
-	UStaticMesh* GrassMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Lake/Meshes/SM_Grass.SM_Grass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	UMaterialInterface* BlackMat = HairMat;
-	if (UMaterialInterface* Emissive = LakeMaterial(TEXT("M_Emissive")))
-	{
-		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Emissive, this);
-		D->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.012f, 0.012f, 0.016f, 1.f));
-		BlackMat = D;
-	}
-
-	FRandomStream Rng(4277);
-	for (int32 i = 0; i < SpiderRules::NumBodyHairs; ++i)
-	{
-		// Distribute 8 long hairs on the cephalothorax and 12 on the larger abdomen.
-		const bool bOnAbdomen = i >= 8;
-		USceneComponent* Parent = bOnAbdomen ? Abdomen.Get() : BodyRoot.Get();
-		FVector BaseLoc;
-		FRotator BaseRot;
-		if (bOnAbdomen)
-		{
-			const float T = float(i - 8) / 12.f;
-			const float Ang = T * UE_TWO_PI + Rng.FRandRange(-0.2f, 0.2f);
-			const float Ring = Rng.FRandRange(0.25f, 0.85f);
-			BaseLoc = FVector(-34.f + FMath::Cos(Ang) * 32.f * Ring, FMath::Sin(Ang) * 28.f * Ring, 26.f - Ring * 8.f);
-			BaseRot = FRotator(Rng.FRandRange(-32.f, 32.f), FMath::RadiansToDegrees(Ang), Rng.FRandRange(-28.f, 28.f));
-		}
-		else
-		{
-			const float T = float(i) / 8.f;
-			const float Ang = T * UE_TWO_PI + Rng.FRandRange(-0.2f, 0.2f);
-			BaseLoc = FVector(16.f + FMath::Cos(Ang) * 20.f, FMath::Sin(Ang) * 18.f, 17.f);
-			BaseRot = FRotator(Rng.FRandRange(-26.f, 26.f), FMath::RadiansToDegrees(Ang), Rng.FRandRange(-24.f, 24.f));
-		}
-
-		if (GrassMesh)
-		{
-			UStaticMeshComponent* Hair = NewObject<UStaticMeshComponent>(this);
-			Hair->SetupAttachment(Parent);
-			Hair->SetStaticMesh(GrassMesh);
-			if (BlackMat)
-			{
-				Hair->SetMaterial(0, BlackMat);
-			}
-			Hair->SetRelativeLocation(BaseLoc);
-			Hair->SetRelativeRotation(BaseRot);
-			// Very long, thin, wispy black grass-blade hair (~65-95 cm long!)
-			Hair->SetRelativeScale3D(FVector(0.18f, 0.18f, Rng.FRandRange(1.45f, 2.15f)));
-			Hair->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Hair->SetCastShadow(false);
-			Hair->RegisterComponent();
-			Hairs.Add(Hair);
-		}
-		else
-		{
-			// Fallback curved tapered grass-blade hair built as a ProceduralMeshComponent (works in -nullrhi tests too).
-			UProceduralMeshComponent* Blade = NewObject<UProceduralMeshComponent>(this);
-			Blade->SetupAttachment(Parent);
-			Blade->SetRelativeLocation(BaseLoc);
-			Blade->SetRelativeRotation(BaseRot);
-			const float Length = Rng.FRandRange(65.f, 95.f);
-			const float Bend = Rng.FRandRange(18.f, 34.f);
-			const float BaseW = 2.6f;
-			TArray<FVector> V;
-			TArray<int32> T;
-			TArray<FVector> N;
-			TArray<FVector2D> UV;
-			constexpr int32 Segs = 4;
-			for (int32 s = 0; s <= Segs; ++s)
-			{
-				const float F = float(s) / Segs;
-				const float W = BaseW * (1.f - F * 0.88f);
-				const float X = Bend * F * F;
-				const float Z = Length * F;
-				V.Add(FVector(X, -W, Z));
-				V.Add(FVector(X, W, Z));
-				N.Add(FVector(-1.f, 0.f, 0.3f).GetSafeNormal());
-				N.Add(FVector(-1.f, 0.f, 0.3f).GetSafeNormal());
-				UV.Add(FVector2D(0.f, F));
-				UV.Add(FVector2D(1.f, F));
-			}
-			for (int32 s = 0; s < Segs; ++s)
-			{
-				const int32 A = s * 2, B = A + 1, C = A + 2, D = A + 3;
-				T.Append({ A, C, B, B, C, D, A, B, C, B, D, C }); // double-sided blade
-			}
-			Blade->CreateMeshSection(0, V, T, N, UV, TArray<FColor>(), TArray<FProcMeshTangent>(), false);
-			if (BlackMat)
-			{
-				Blade->SetMaterial(0, BlackMat);
-			}
-			Blade->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Blade->SetCastShadow(false);
-			Blade->RegisterComponent();
-			Hairs.Add(Blade);
-		}
-	}
 }
 
 void ASpiderEnemy::Tick(float DeltaSeconds)
