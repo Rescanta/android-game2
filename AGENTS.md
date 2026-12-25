@@ -328,7 +328,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   wall (the old one crumbles); can't be bought twice; the next shot is BOUGHT (UPGRADE tab, 2000 €, never more than 1; no free
   refill on a new day any more); its only upgrade is WALL LENGTH (`WallRules::WidthWith`).
   RELOADING: the gun goes down right out of the picture and comes up again at the end (`FRifleState::Lowered`), with its own synthesised sound per kind of gun, as long as
-  the reload is (`SoundSynth::Reload`, `AGameAudio::PlayReload`; cut off when the gun is put away). FIRE with no bullets left at all: big red NO AMMO in the middle for as long as it
+  the reload is (`SoundSynth::Reload`, `AGameAudio::PlayReload`; cut off when the gun is put away). Meanwhile no shooting; RELOADING under the crosshair in not big, 60% see-through red letters (user's wish) with a green bar filling up (`FRifleState::ReloadShare`; not for thrown explosives). FIRE with no bullets left at all: big red NO AMMO in the middle for as long as it
   is held (`AFPSCharacter::IsOutOfAmmo`). Shots `86*`.
   Shots: glowing tracers fly muzzle -> impact, then a splash by surface (dirt / water / blood / sparks / dust in the
   wall's colour; `AShotEffects`, pooled primitives, no particle assets); muzzle fire = cone flames. AIM toggles zoom. Crosshair white, GREEN on a friendly (non-enemy) creature (actor tag `Friendly::Tag`, `Game/Friendly.h`; none in the game yet). Player walks 770 cm/s (as fast as the spear creature runs), 240 health.

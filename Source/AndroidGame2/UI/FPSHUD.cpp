@@ -685,6 +685,26 @@ void AFPSHUD::DrawGame()
 	{
 		OutlinedText(TEXT("NO AMMO"), FVector2D(W * 0.5f, H * 0.5f), 4.5f, FLinearColor(1.f, 0.05f, 0.03f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	}
+	else if (R.IsReloading() && !Arsenal.GetSpec().IsThrown() && !C->IsDead())
+	{
+		// Not big, red letters 60% see-through (the user's wish), under the crosshair so the enemy stays in sight; the green bar is full when the gun can fire again.
+		// (Not for grenades and the like: taking out the next one lasts half a second.)
+		FCanvasTextItem Word(FVector2D(W * 0.5f, H * 0.6f), FText::FromString(TEXT("RELOADING")), GEngine->GetLargeFont(), FLinearColor(1.f, 0.02f, 0.01f, 0.4f));
+		Word.Scale = FVector2D(1.5f * UIScale * 2.2f);
+		Word.bCentreX = Word.bCentreY = true;
+		Word.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Word); // (no shadow or outline: it would show through the letters)
+		const FVector2D BSize(300.f * UIScale, 16.f * UIScale), BPos(W * 0.5f - BSize.X * 0.5f, H * 0.6f + 36.f * UIScale);
+		FCanvasTileItem BBack(BPos, BSize, FLinearColor(0.f, 0.f, 0.f, 0.6f));
+		BBack.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(BBack);
+		FCanvasTileItem BFill(BPos, FVector2D(BSize.X * R.ReloadShare(), BSize.Y), FLinearColor(0.05f, 0.85f, 0.1f));
+		Canvas->DrawItem(BFill);
+		FCanvasBoxItem BEdge(BPos, BSize);
+		BEdge.SetColor(White);
+		BEdge.LineThickness = FMath::Max(1.f, 2.f * UIScale);
+		Canvas->DrawItem(BEdge);
+	}
 	if (Held == EWeapon::Headhunter)
 	{
 		Text(FString::Printf(TEXT("damage %.0f  (+%d)"), Arsenal.Damage(), Arsenal.HeadhunterBonus), FVector2D(W - SafeRight - 270.f * UIScale, 92.f * UIScale), 0.6f, White);

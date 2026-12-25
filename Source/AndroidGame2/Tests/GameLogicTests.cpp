@@ -478,16 +478,20 @@ bool FRifleTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("Empty magazine reloads automatically"), R.IsReloading());
 	TestEqual(TEXT("The gun starts from up"), R.Lowered(), 0.f);
+	TestEqual(TEXT("The bar starts empty"), R.ReloadShare(), 0.f);
 	{
 		FRifleState Half = R;
 		Half.Tick(R.ReloadTime * 0.5f);
 		TestEqual(TEXT("Out of sight half way"), Half.Lowered(), 1.f);
+		TestTrue(TEXT("Bar half full"), FMath::IsNearlyEqual(Half.ReloadShare(), 0.5f, 0.01f));
+		TestFalse(TEXT("No shooting while reloading"), Half.TryFire() || Half.CanFireNow());
 		Half.Tick(R.ReloadTime * 0.49f);
 		TestTrue(TEXT("Nearly up again at the end"), Half.Lowered() > 0.f && Half.Lowered() < 0.05f);
 	}
 	R.Tick(R.ReloadTime + 0.01f);
 	TestEqual(TEXT("Reload refills"), R.Ammo, R.MagazineSize);
 	TestEqual(TEXT("Up again"), R.Lowered(), 0.f);
+	TestTrue(TEXT("No bar, can fire again"), R.ReloadShare() == 0.f && R.CanFireNow());
 	TestFalse(TEXT("No reload when full"), R.StartReload());
 	return true;
 }
