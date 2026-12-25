@@ -153,7 +153,7 @@ namespace CastleLayout
 	/** Two lawns with a tree in the closed yard, and the well between them. */
 	inline FVector2D YardWell() { return FVector2D(-68.5f, 0.f); }
 
-	/** Four symmetrical lush garden beds in the courtyard (with grass, blossom trees & hydrangeas). */
+	/** Four symmetrical lush garden beds in the courtyard (with grass, blossom trees & mossy boulders). */
 	struct FGardenBed
 	{
 		float X0, X1, Y0, Y1;

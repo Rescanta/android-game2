@@ -312,6 +312,15 @@ void ALakeWorld::BuildCastleLowerWalls()
 		(H.bTop ? TopHoles : MidHoles).Add(FloorRect(H.X0, H.X1, H.Y0, H.Y1));
 	}
 	const FBox2D Yard = FloorRect(YardX0, YardX1, -YardHalfY, YardHalfY);
+	// Beside the courtyard's stairwells the curtain wall stands right on the hole's edge: no floor under it there, whose
+	// side would lie in the same plane as the wall's face (green and yellow flickered through each other).
+	for (FBox2D& H : TopHoles)
+	{
+		if (H.Min.X > KeepFrontX)
+		{
+			(H.Min.Y < 0.0 ? H.Min.Y : H.Max.Y) = H.Min.Y < 0.0 ? WallWestY : WallEastY;
+		}
+	}
 	TopHoles.Add(Yard);
 	MidHoles.Add(Yard);
 	auto Slab = [&](UMaterialInterface* Mat, const TArray<FBox2D>& Rects, const TArray<FBox2D>& Holes, float Z0, float Z1)

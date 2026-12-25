@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
@@ -164,6 +165,52 @@ bool FCastleWorldBuildTest::RunTest(const FString& Parameters)
 		const FVector Outside(38.f * 100.f, 0.f, (CastleLayout::TerraceZ + 3.5f) * 100.f);
 		const bool bStopsPlayer = Test.World->SweepSingleByChannel(EdgeHit, Inside, Outside, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(34.f, 90.f));
 		TestFalse(TEXT("No invisible safety rail above North cliff parapet"), bStopsPlayer);
+	}
+
+	// 2b. The mossy boulders in the garden beds are solid (the player walked straight through what stood there before).
+	{
+		TArray<UBoxComponent*> Boxes;
+		Castle->GetComponents(Boxes);
+		int32 Boulders = 0, Blocking = 0;
+		for (UBoxComponent* B : Boxes)
+		{
+			if (!B->ComponentHasTag(TEXT("Boulder")))
+			{
+				continue;
+			}
+			++Boulders;
+			const FVector C = B->GetComponentLocation();
+			int32 Stopped = 0;
+			for (int32 Side = 0; Side < 4; ++Side)
+			{
+				const FVector2D Dir = FVector2D(1.f, 0.f).GetRotated(90.f * Side) * 120.f;
+				const float Z = CastleLayout::GroundZ * 100.f + 92.f + 50.f; // over the beds' curbs
+				FHitResult Hit;
+				Stopped += Test.World->SweepSingleByChannel(Hit, FVector(C.X + Dir.X, C.Y + Dir.Y, Z), FVector(C.X, C.Y, Z), FQuat::Identity, ECC_Pawn,
+					FCollisionShape::MakeCapsule(34.f, 90.f)) && Hit.GetComponent() == B ? 1 : 0;
+			}
+			Blocking += Stopped == 4 ? 1 : 0;
+		}
+		TestEqual(TEXT("4 boulders in each of the 4 garden beds"), Boulders, 16);
+		TestEqual(TEXT("... each stops a walking capsule from every side"), Blocking, Boulders);
+	}
+
+	// 2c. No floor slab ends in the plane of the curtain wall's face beside the courtyard's stairwells (they flickered).
+	for (const float Side : { -1.f, 1.f })
+	{
+		TArray<FHitResult> Hits;
+		const float Z = CastleLayout::GroundZ * 100.f - 15.f;
+		Test.World->LineTraceMultiByObjectType(Hits, FVector(1300.f, Side * (CastleLayout::OuterInY * 100.f - 60.f), Z), FVector(1300.f, Side * (CastleLayout::OuterInY * 100.f + 60.f), Z),
+			FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllObjects));
+		bool bWall = false, bFloor = false;
+		for (const FHitResult& Hit : Hits)
+		{
+			const FString Mat = Hit.GetComponent() ? GetNameSafe(Hit.GetComponent()->GetMaterial(0)) : FString();
+			bWall |= Mat.StartsWith(TEXT("MI_CastleStone"));
+			bFloor |= Mat.StartsWith(TEXT("M_CastleFloor"));
+		}
+		TestTrue(TEXT("Wall beside the stairwell"), bWall);
+		TestFalse(TEXT("No floor slab inside that wall"), bFloor);
 	}
 
 	// 3. Shadow casters & phone performance budget (< 5000 always-drawn instances).

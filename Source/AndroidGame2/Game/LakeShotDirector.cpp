@@ -175,6 +175,10 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("70_castle_cellar"), Look(Pt(-40.f, -13.f, -10.7f), Pt(-21.f, 6.f, -10.2f)) });
 		Shots.Add({ TEXT("70b_castle_main_gate"), Look(Pt(-86.f, 9.f, -10.7f), Pt(-93.f, 0.f, -9.8f)) });
 		Shots.Add({ TEXT("71_castle_stairs_down"), Look(Pt(21.5f, -25.2f, 2.4f), Pt(9.f, -27.8f, -2.f)) });
+		Shots.Add({ TEXT("71c_castle_stairwell_edge"), Look(Pt(9.6f, 25.2f, 2.4f), Pt(13.f, 28.6f, 0.5f)) });
+		Shots.Add({ TEXT("71d_castle_stairwell_roof"), Look(Pt(-58.f, 24.6f, 2.2f), Pt(-55.f, 28.6f, 0.4f)) });
+		Shots.Add({ TEXT("77_castle_boulder"), Look(Pt(-6.6f, 15.2f, 1.9f), Pt(-5.4f, 17.1f, 0.8f)) });
+		Shots.Add({ TEXT("77b_castle_garden_boulders"), Look(Pt(-17.5f, 7.5f, 2.3f), Pt(-9.f, 14.f, 0.9f)) });
 		Shots.Add({ TEXT("71b_castle_stairs_roof"), Look(Pt(-52.f, -11.f, 3.4f), Pt(-36.f, -22.f, 3.f)) });
 		Shots.Add({ TEXT("72_castle_thrown_view"), Look(Pt(48.f, 20.f, 18.f), Pt(20.f, 6.f, -16.f)) });
 		auto AddFlyerShot = [&](const TCHAR* Name, const FTransform& View, int32 Extra)
