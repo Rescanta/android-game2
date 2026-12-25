@@ -179,6 +179,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   the player back at the spawn point, guns refilled (not rockets / explosives / pistol / shotgun / sniper: their
   magazines are bought). Giants roar across the map on first seeing the player (a very low, muffled, far-away roar
   with echoes off the forest and lake).
+- **LAKE ENEMY HEALTH x2** (`LevelPlans::LakeHealthFactor`, `ALakeGameMode::EnemyHealthFactor`, applied with the difficulty in `AEnemyBase::ApplyDifficultyHealth`):
+  on the Lake days every enemy, bosses / snakes / spiders / hut archers included, has twice the health written in this file (so kills pay twice as much too, `Rewards::Payout`); no other mode.
 - **LAKE DAY 12 BOSSES** (`FLakeFinale` + `BowGiantRules` / `FBowGiantBrain` in `Enemy/BowGiant.h`, `ALakeGameMode::TickLakeFinale`,
   `Tests/BowGiantTests.cpp`): as the day starts the **GIANT WITH BOW** (6 m, 5x that height's health = 18750) walks OUT OF THE
   WOODS (`SpawnRules::ChooseWoodsEntry`: starts in the fog 5 m past the invisible wall, `EnterFromWoods` lets him through it).

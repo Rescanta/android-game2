@@ -5,6 +5,7 @@
 #include "Ally/FighterRules.h"
 #include "Game/CastleSurvivalRules.h"
 #include "Game/GameSettings.h"
+#include "Game/LakeGameMode.h"
 #include "Game/LevelPlan.h"
 #include "Game/Survival2Rules.h"
 #include "Game/SurvivalRules.h"
@@ -349,6 +350,17 @@ bool FNightSpidersTest::RunTest(const FString& Parameters)
 		++Killed;
 	}
 	TestTrue(TEXT("20 came, all dead"), Run.Came == 20 && Run.IsBeaten(Alive) && !Run.Tick(10.f, Alive));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLakeEnemyHealthTest, "AndroidGame2.Game.LakeEnemyHealth",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLakeEnemyHealthTest::RunTest(const FString& Parameters)
+{
+	// A game mode without any mode option is the Lake campaign.
+	const ALakeGameMode* Lake = GetDefault<ALakeGameMode>();
+	TestTrue(TEXT("lake days"), Lake->IsLakeCampaign());
+	TestEqual(TEXT("enemies there have 2x health"), Lake->EnemyHealthFactor(), 2.f);
 	return true;
 }
 
