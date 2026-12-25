@@ -235,6 +235,73 @@ bool FLakeCastleWalkableTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("Stair flight %d has solid steps and clear headroom"), f), bFlightOk);
 	}
 
+	// 5B. Solid handrails guard every open stair edge, gatehouse rear drop, watchtower bridge & back entrance steps,
+	// while keeping the stair centerlines and watchtower bridge doorways cleanly walkable!
+	for (int32 f = 0; f < Flights.Num(); ++f)
+	{
+		const FStairFlight& S = Flights[f];
+		const FVector2D Dir = (S.EndXY - S.StartXY).GetSafeNormal();
+		const FVector2D Side(-Dir.Y, Dir.X);
+		const FVector2D MidXY = FMath::Lerp(S.StartXY, S.EndXY, 0.5f);
+		// Lift capsule bottom clear of the uphill step riser inside the 34 cm capsule radius, while still squarely hitting the 1.02 m handrail.
+		const float MidZ = FMath::Lerp(S.StartZ, S.EndZ, 0.5f) + S.RiserHeight() * 1.6f + 0.95f;
+		const float OutDist = S.Width * 0.5f + 0.65f;
+		if (S.bIndoors)
+		{
+			const float OpenSign = (S.StartXY.X < 0.f) ? -1.f : 1.f;
+			const FVector2D OutXY = MidXY + Side * (OpenSign * OutDist);
+			const bool bBlocked = Test.World->SweepSingleByChannel(Hit, At(float(MidXY.X), float(MidXY.Y), MidZ),
+				At(float(OutXY.X), float(OutXY.Y), MidZ), FQuat::Identity, ECC_Pawn, PlayerCap);
+			TestTrue(FString::Printf(TEXT("Interior flight %d open-side handrail blocks sideways fall (hit=%d pen=%d dist=%.0f)"),
+				f, bBlocked, Hit.bStartPenetrating, Hit.Distance), bBlocked && !Hit.bStartPenetrating);
+		}
+		else
+		{
+			for (const float LR : { -1.f, 1.f })
+			{
+				const FVector2D OutXY = MidXY + Side * (LR * OutDist);
+				const bool bBlocked = Test.World->SweepSingleByChannel(Hit, At(float(MidXY.X), float(MidXY.Y), MidZ),
+					At(float(OutXY.X), float(OutXY.Y), MidZ), FQuat::Identity, ECC_Pawn, PlayerCap);
+				TestTrue(FString::Printf(TEXT("Outdoor flight %d side %.0f handrail blocks sideways fall (hit=%d pen=%d dist=%.0f)"),
+					f, LR, bBlocked, Hit.bStartPenetrating, Hit.Distance), bBlocked && !Hit.bStartPenetrating);
+			}
+		}
+	}
+	// Gatehouse overlook deck rear railings block walking backward off the 15.45 m deck.
+	for (const float SideSign : { -1.f, 1.f })
+	{
+		const bool bGateRailBlocks = Test.World->SweepSingleByChannel(Hit,
+			At(SideSign * 2.8f, HalfD + 0.5f, GatehouseDeckZ + 1.0f),
+			At(SideSign * 2.8f, HalfD - 2.0f, GatehouseDeckZ + 1.0f), FQuat::Identity, ECC_Pawn, PlayerCap);
+		TestTrue(TEXT("Gatehouse overlook rear railing blocks falling off deck"), bGateRailBlocks && !Hit.bStartPenetrating);
+	}
+	// Watchtower bridges: both side rails block falls, and the path from stair top into both watchtower decks is clear!
+	for (const float SideSign : { -1.f, 1.f })
+	{
+		for (const float OutY : { 7.5f, 12.1f })
+		{
+			const bool bBridgeRailBlocks = Test.World->SweepSingleByChannel(Hit,
+				At(SideSign * 13.5f, 9.8f, FrontTowerDeckZ + 1.0f),
+				At(SideSign * 13.5f, OutY, FrontTowerDeckZ + 1.0f), FQuat::Identity, ECC_Pawn, PlayerCap);
+			TestTrue(TEXT("Front watchtower bridge handrail blocks sideways fall"), bBridgeRailBlocks && !Hit.bStartPenetrating);
+		}
+		const bool bBridgeWalkClear = !Test.World->SweepSingleByChannel(Hit,
+			At(SideSign * 12.3f, 9.8f, FrontTowerDeckZ + 1.0f),
+			At(SideSign * 15.4f, 9.8f, FrontTowerDeckZ + 1.0f), FQuat::Identity, ECC_Pawn, PlayerCap)
+			&& !Test.World->SweepSingleByChannel(Hit,
+			At(SideSign * 15.4f, 9.8f, FrontTowerDeckZ + 1.0f),
+			At(SideSign * TowerOffsetX, TowerOffsetY, FrontTowerDeckZ + 1.0f), FQuat::Identity, ECC_Pawn, PlayerCap);
+		TestTrue(TEXT("Player walks cleanly across bridge through watchtower doorway"), bBridgeWalkClear);
+	}
+	// Back sally-port exterior steps are flanked by handrails on both sides.
+	for (const float SideSign : { -1.f, 1.f })
+	{
+		const bool bBackStepRailBlocks = Test.World->SweepSingleByChannel(Hit,
+			At(0.f, -HalfD - 0.8f, GroundFloorZ + 0.8f),
+			At(SideSign * (BackOpenHalfW + 1.2f), -HalfD - 0.8f, GroundFloorZ + 0.8f), FQuat::Identity, ECC_Pawn, PlayerCap);
+		TestTrue(TEXT("Back sally-port exterior step handrail blocks sideways step-off"), bBackStepRailBlocks && !Hit.bStartPenetrating);
+	}
+
 	// 6. Drawn shadow casters exist for the Lake castle.
 	int32 CastleCasters = 0;
 	for (const FShadowCaster& C : Lake->GetShadowCasters())

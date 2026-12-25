@@ -248,6 +248,50 @@ namespace LakeCastleBuildLocal
 			AddQuad(O1B, I1B, I1T, O1T, { 0, V0 }, { UT, V0 }, { UT, V1 }, { 0, V1 }, End1N);
 		}
 
+		/**
+		 * Sloped rectangular beam extruded from local P0 to P1 with horizontal perpendicular SideDir,
+		 * half-width HalfW, and vertical cross-section [ZOffBot, ZOffTop] (vertical ends meet posts flush).
+		 */
+		void AddSlopedBeam(const FVector& P0, const FVector& P1, const FVector2D& SideDir, float HalfW, float ZOffBot, float ZOffTop)
+		{
+			const FVector Delta = P1 - P0;
+			const float Len = Delta.Size();
+			if (Len < 0.005f || HalfW < 0.002f || ZOffTop - ZOffBot < 0.002f)
+			{
+				return;
+			}
+			const FVector R(SideDir.X * HalfW, SideDir.Y * HalfW, 0.f);
+			const FVector A0 = ToWorld(P0.X - R.X, P0.Y - R.Y, P0.Z + ZOffBot);
+			const FVector A1 = ToWorld(P0.X + R.X, P0.Y + R.Y, P0.Z + ZOffBot);
+			const FVector A2 = ToWorld(P0.X + R.X, P0.Y + R.Y, P0.Z + ZOffTop);
+			const FVector A3 = ToWorld(P0.X - R.X, P0.Y - R.Y, P0.Z + ZOffTop);
+			const FVector B0 = ToWorld(P1.X - R.X, P1.Y - R.Y, P1.Z + ZOffBot);
+			const FVector B1 = ToWorld(P1.X + R.X, P1.Y + R.Y, P1.Z + ZOffBot);
+			const FVector B2 = ToWorld(P1.X + R.X, P1.Y + R.Y, P1.Z + ZOffTop);
+			const FVector B3 = ToWorld(P1.X - R.X, P1.Y - R.Y, P1.Z + ZOffTop);
+
+			const FVector WRight = ToWorldNormal(FVector(SideDir.X, SideDir.Y, 0.f));
+			const FVector2D HDir = FVector2D(Delta.X, Delta.Y).GetSafeNormal();
+			const FVector WEnd = ToWorldNormal(FVector(HDir.X, HDir.Y, 0.f));
+			FVector LocalTopN = FVector::CrossProduct(FVector(SideDir.X, SideDir.Y, 0.f), Delta).GetSafeNormal();
+			if (LocalTopN.Z < 0.f)
+			{
+				LocalTopN = -LocalTopN;
+			}
+			const FVector WTop = ToWorldNormal(LocalTopN);
+			const float ULen = Len / TileW;
+			const float VH = (ZOffTop - ZOffBot) / TileH;
+			const float UW = (2.f * HalfW) / TileW;
+
+			// +Side face, -Side face, Top face, Bottom face, Start & End caps
+			AddQuad(A1, B1, B2, A2, { 0, 0 }, { ULen, 0 }, { ULen, VH }, { 0, VH }, WRight);
+			AddQuad(B0, A0, A3, B3, { 0, 0 }, { ULen, 0 }, { ULen, VH }, { 0, VH }, -WRight);
+			AddQuad(A3, A2, B2, B3, { 0, 0 }, { UW, 0 }, { UW, ULen }, { 0, ULen }, WTop);
+			AddQuad(A0, B0, B1, A1, { 0, 0 }, { ULen, 0 }, { ULen, UW }, { 0, UW }, -WTop);
+			AddQuad(A0, A1, A2, A3, { 0, 0 }, { UW, 0 }, { UW, VH }, { 0, VH }, -WEnd);
+			AddQuad(B1, B0, B3, B2, { 0, 0 }, { UW, 0 }, { UW, VH }, { 0, VH }, WEnd);
+		}
+
 		UProceduralMeshComponent* Build(AActor* Owner, USceneComponent* Root, UMaterialInterface* Mat, bool bCollide, bool bIndoors = false) const
 		{
 			if (V.Num() == 0)
@@ -651,25 +695,51 @@ void ALakeWorld::BuildLakeCastle()
 		Commit(Slab, bRoof ? FloorOut : FloorIn, true, !bRoof);
 	}
 
-	// Safety stone balustrades around the stairwell cutouts on Storeys 1, 2 and Level 4 Roof (open on +Y top landing!).
+	// Safety stone balustrades around the stairwell cutouts on Storeys 1, 2 and Level 4 Roof (open on +Y top landing!),
+	// topped with carved dark-stone coping, end newel posts and matching dark-oak handrails.
 	{
 		FCastleMeshBuilder RailsIn = MakeBuilder();
 		FCastleMeshBuilder RailsOut = MakeBuilder();
+		FCastleMeshBuilder WellCapIn = MakeBuilder(3.f, 3.f);
+		FCastleMeshBuilder WellCapOut = MakeBuilder(3.f, 3.f);
+		FCastleMeshBuilder WellWoodIn = MakeBuilder(2.f, 2.f);
+		FCastleMeshBuilder WellWoodOut = MakeBuilder(2.f, 2.f);
 		for (const FStairHole& H : Holes)
 		{
 			const float FZ = FloorZ(H.Storey);
 			const bool bRoof = (H.Storey == NumInteriorStoreys);
 			FCastleMeshBuilder& Target = bRoof ? RailsOut : RailsIn;
+			FCastleMeshBuilder& Cap = bRoof ? WellCapOut : WellCapIn;
+			FCastleMeshBuilder& Wood = bRoof ? WellWoodOut : WellWoodIn;
 			const bool bWest = (H.X0 < 0.f);
-			// Side rail facing the hall interior
+			// Side parapet facing the hall interior
 			const float SideX0 = bWest ? H.X1 : (H.X0 - 0.38f);
 			const float SideX1 = bWest ? (H.X1 + 0.38f) : H.X0;
-			Target.AddBox(SideX0, SideX1, H.Y0 - 0.38f, H.Y1, FZ, FZ + 1.05f);
-			// Back rail at the bottom end of the stairwell (Y = H.Y0)
-			Target.AddBox(H.X0, H.X1, H.Y0 - 0.38f, H.Y0, FZ, FZ + 1.05f);
+			const float SideMidX = (SideX0 + SideX1) * 0.5f;
+			Target.AddBox(SideX0, SideX1, H.Y0 - 0.38f, H.Y1, FZ, FZ + 0.96f);
+			Cap.AddBox(SideX0 - 0.04f, SideX1 + 0.04f, H.Y0 - 0.42f, H.Y1 + 0.04f, FZ + 0.96f, FZ + 1.04f);
+			Wood.AddBox(SideMidX - 0.08f, SideMidX + 0.08f, H.Y0 - 0.24f, H.Y1 + 0.02f, FZ + 1.04f, FZ + 1.13f);
+			// Back parapet at the bottom end of the stairwell (Y = H.Y0)
+			Target.AddBox(H.X0, H.X1, H.Y0 - 0.38f, H.Y0, FZ, FZ + 0.96f);
+			Cap.AddBox(H.X0 - 0.02f, H.X1 + 0.02f, H.Y0 - 0.42f, H.Y0 + 0.04f, FZ + 0.96f, FZ + 1.04f);
+			const float BackWoodX0 = bWest ? H.X0 : (SideMidX - 0.08f);
+			const float BackWoodX1 = bWest ? (SideMidX + 0.08f) : H.X1;
+			Wood.AddBox(BackWoodX0, BackWoodX1, H.Y0 - 0.27f, H.Y0 - 0.11f, FZ + 1.04f, FZ + 1.13f);
+			// Carved stone corner newel post (back corner) & shared stair-top landing pier (joins stair handrail cleanly!)
+			const float CornerX = SideMidX, CornerY = H.Y0 - 0.19f;
+			Cap.AddBox(CornerX - 0.22f, CornerX + 0.22f, CornerY - 0.22f, CornerY + 0.22f, FZ, FZ + 1.16f);
+			Cap.AddBox(CornerX - 0.26f, CornerX + 0.26f, CornerY - 0.26f, CornerY + 0.26f, FZ + 1.16f, FZ + 1.24f);
+			const float PierX0 = bWest ? (H.X1 - 0.28f) : (SideX0 - 0.04f);
+			const float PierX1 = bWest ? (SideX1 + 0.04f) : (H.X0 + 0.28f);
+			Cap.AddBox(PierX0, PierX1, H.Y1 - 0.24f, H.Y1 + 0.18f, FZ - 0.04f, FZ + 1.16f);
+			Cap.AddBox(PierX0 - 0.04f, PierX1 + 0.04f, H.Y1 - 0.28f, H.Y1 + 0.22f, FZ + 1.16f, FZ + 1.24f);
 		}
 		Commit(RailsIn, StoneIn, true, true);
 		Commit(RailsOut, StoneOut, true, false);
+		Commit(WellCapIn, DarkStoneIn, true, true);
+		Commit(WellCapOut, DarkStone, true, false);
+		Commit(WellWoodIn, OakWoodIn, true, true);
+		Commit(WellWoodOut, OakWood, true, false);
 	}
 
 	// =========================================================================
@@ -726,8 +796,8 @@ void ALakeWorld::BuildLakeCastle()
 		// Gatehouse corbelled machicolation cornice & battlements (15.45 -> 16.55 -> 17.50 m!)
 		ExtTrim.AddBox(-GateHalfW - 0.25f, GateHalfW + 0.25f, GateFrontY - 0.1f, GateFrontY + 0.28f, GatehouseDeckZ - 0.35f, GatehouseDeckZ);
 		AddCrenelRunX(-GateHalfW, GateHalfW, GateFrontY - PT, GateFrontY, GatehouseDeckZ, GatehouseDeckZ + ParapetH, GatehouseDeckZ + ParapetH + MerlonH);
-		AddCrenelRunY(-GateHalfW, -GateHalfW + PT, HalfD - 0.8f, GateFrontY - PT, GatehouseDeckZ, GatehouseDeckZ + ParapetH, GatehouseDeckZ + ParapetH + MerlonH);
-		AddCrenelRunY( GateHalfW - PT, GateHalfW, HalfD - 0.8f, GateFrontY - PT, GatehouseDeckZ, GatehouseDeckZ + ParapetH, GatehouseDeckZ + ParapetH + MerlonH);
+		AddCrenelRunY(-GateHalfW, -GateHalfW + PT, HalfD - 0.9f, GateFrontY - PT, GatehouseDeckZ, GatehouseDeckZ + ParapetH, GatehouseDeckZ + ParapetH + MerlonH);
+		AddCrenelRunY( GateHalfW - PT, GateHalfW, HalfD - 0.9f, GateFrontY - PT, GatehouseDeckZ, GatehouseDeckZ + ParapetH, GatehouseDeckZ + ParapetH + MerlonH);
 
 		// Central Upper Keep / Donjon rising a 4th enclosed storey on the rear center of the roof (13.95 -> 18.45 m + crenellations to 20.4 m!)
 		Upper.AddBox(-DonjonHalfW, DonjonHalfW, DonjonY0, DonjonY1, RoofZ, DonjonTopZ);
@@ -784,12 +854,13 @@ void ALakeWorld::BuildLakeCastle()
 			FCastleMeshBuilder Deck = MakeBuilder(3.0f, 3.0f);
 			Deck.AddPrism(CX, CY, R + 0.22f, FrontTowerDeckZ - 0.16f, FrontTowerDeckZ, TowerSides, Rot12, true, false);
 			const float SideSign = CX < 0.f ? -1.f : 1.f;
-			const float BX0 = SideSign < 0.f ? -15.8f : 12.25f;
-			const float BX1 = SideSign < 0.f ? -12.25f : 15.8f;
-			Deck.AddBox(BX0, BX1, 8.80f, 11.40f, FrontTowerDeckZ - 0.45f, FrontTowerDeckZ);
+			const float BX0 = SideSign < 0.f ? -16.52f : 12.25f;
+			const float BX1 = SideSign < 0.f ? -12.25f : 16.52f;
+			Deck.AddBox(BX0, BX1, 8.70f, 10.95f, FrontTowerDeckZ - 0.45f, FrontTowerDeckZ);
 			Commit(Deck, FloorOut, true, false);
 
-			// Crenellated mossy stone battlements all round the circular watchtower deck, open toward the stair bridge!
+			// Crenellated mossy stone battlements all round the circular watchtower deck, open ONLY at the exact
+			// bridge doorway sector (1.56 m wide, flanked by merlons on both sides, joined flush by bridge handrails!).
 			FCastleMeshBuilder Crown = MakeBuilder();
 			const float InnerR = R - 0.48f;
 			const float OuterR = R + 0.28f;
@@ -799,8 +870,7 @@ void ALakeWorld::BuildLakeCastle()
 				const float A1 = UE_TWO_PI * (s + 1) / TowerSides + Rot12;
 				const float AMid = (A0 + A1) * 0.5f;
 				const FVector2D Dir(FMath::Cos(AMid), FMath::Sin(AMid));
-				// Keep the stair entry sector open (pointing toward X = +-12.3, Y = 9.8 from CX = +-16, CY = 12)
-				if (Dir.X * SideSign < -0.30f && Dir.Y < 0.15f)
+				if (Dir.X * SideSign < -0.30f && Dir.Y < -0.70f)
 				{
 					continue;
 				}
@@ -813,11 +883,6 @@ void ALakeWorld::BuildLakeCastle()
 						FrontTowerDeckZ + ParapetH + MerlonH, FrontTowerDeckZ + ParapetH + MerlonH + 0.14f, A0 + Pad * 0.8f, A1 - Pad * 0.8f);
 				}
 			}
-			// Low mossy side guard rails on the bridge landing connecting stair (X = +-12.3) to watchtower drum
-			const float RailX0 = SideSign < 0.f ? (CX + 2.2f) : 12.25f;
-			const float RailX1 = SideSign < 0.f ? -12.25f : (CX - 2.2f);
-			Crown.AddBox(RailX0, RailX1, 8.50f, 8.85f, FrontTowerDeckZ, FrontTowerDeckZ + 0.95f);
-			Crown.AddBox(RailX0, RailX1, 11.20f, 11.55f, FrontTowerDeckZ, FrontTowerDeckZ + 0.95f);
 			Commit(Crown, StoneOut, true, false);
 
 			// Exterior belt molding rings dividing the front tower drum visually into storeys
@@ -939,6 +1004,169 @@ void ALakeWorld::BuildLakeCastle()
 
 		Commit(Body, S.bIndoors ? DarkStoneIn : DarkStone, true, S.bIndoors);
 		Commit(Treads, S.bIndoors ? StepMatIn : StepMat, true, S.bIndoors);
+	}
+
+	// =========================================================================
+	// 6B. MEDIEVAL STONE, WROUGHT-IRON & DARK-OAK HANDRAILS (STAIRS & LANDINGS)
+	// =========================================================================
+	{
+		FCastleMeshBuilder RailPostOut = MakeBuilder(3.f, 3.f), RailPostIn = MakeBuilder(3.f, 3.f);
+		FCastleMeshBuilder RailIronOut = MakeBuilder(2.f, 2.f), RailIronIn = MakeBuilder(2.f, 2.f);
+		FCastleMeshBuilder RailWoodOut = MakeBuilder(2.f, 2.f), RailWoodIn = MakeBuilder(2.f, 2.f);
+
+		// Full balustrade handrail: carved stone curb + square stone newel posts + closely-spaced wrought-iron
+		// balusters (0.45 m spacing stops a 68 cm player capsule) + lower iron bar + sloped dark-oak top handrail.
+		auto AddHandrailRun = [&](const FVector& StartM, const FVector& EndM, bool bIndoors,
+			bool bStartPost = true, bool bEndPost = true, bool bMidPost = false)
+		{
+			FCastleMeshBuilder& PostB = bIndoors ? RailPostIn : RailPostOut;
+			FCastleMeshBuilder& IronB = bIndoors ? RailIronIn : RailIronOut;
+			FCastleMeshBuilder& WoodB = bIndoors ? RailWoodIn : RailWoodOut;
+			const FVector2D Delta2(EndM.X - StartM.X, EndM.Y - StartM.Y);
+			const float RunLen = Delta2.Size();
+			if (RunLen < 0.25f)
+			{
+				return;
+			}
+			const FVector2D HDir = Delta2 / RunLen;
+			const FVector2D SideDir(-HDir.Y, HDir.X);
+			constexpr float RailH = 1.02f;
+
+			// Sloped stone stringer curb along the base of the railing
+			PostB.AddSlopedBeam(StartM, EndM, SideDir, 0.095f, -0.04f, 0.16f);
+			// Continuous lower wrought-iron tie bar & middle rail bar
+			IronB.AddSlopedBeam(StartM, EndM, SideDir, 0.032f, 0.26f, 0.32f);
+			IronB.AddSlopedBeam(StartM, EndM, SideDir, 0.032f, 0.62f, 0.68f);
+			// Heavy continuous dark-oak top handrail
+			WoodB.AddSlopedBeam(StartM, EndM, SideDir, 0.085f, RailH - 0.06f, RailH + 0.04f);
+
+			auto AddNewel = [&](const FVector& P)
+			{
+				PostB.AddBox(P.X - 0.14f, P.X + 0.14f, P.Y - 0.14f, P.Y + 0.14f, P.Z - 0.05f, P.Z + RailH + 0.10f);
+				PostB.AddBox(P.X - 0.18f, P.X + 0.18f, P.Y - 0.18f, P.Y + 0.18f, P.Z + RailH + 0.10f, P.Z + RailH + 0.17f);
+			};
+			if (bStartPost)
+			{
+				AddNewel(StartM);
+			}
+			if (bEndPost)
+			{
+				AddNewel(EndM);
+			}
+			if (bMidPost && RunLen > 5.0f)
+			{
+				AddNewel((StartM + EndM) * 0.5f);
+			}
+			// Vertical wrought-iron balusters spaced <= 0.45 m apart so no player can ever slip sideways through!
+			const int32 NumSpans = FMath::Max(2, FMath::CeilToInt(RunLen / 0.45f));
+			for (int32 i = 1; i < NumSpans; ++i)
+			{
+				const float Frac = float(i) / float(NumSpans);
+				if (bMidPost && RunLen > 5.0f && FMath::Abs(Frac - 0.5f) * RunLen < 0.22f)
+				{
+					continue;
+				}
+				const FVector P = FMath::Lerp(StartM, EndM, Frac);
+				IronB.AddBox(P.X - 0.028f, P.X + 0.028f, P.Y - 0.028f, P.Y + 0.028f, P.Z + 0.14f, P.Z + RailH - 0.05f);
+			}
+		};
+
+		// Sleek wall-mounted grip rail on the wall-hugging side of the 3 interior staircases
+		auto AddWallRail = [&](const FVector& StartM, const FVector& EndM, const FVector2D& TowardWall)
+		{
+			const FVector2D Delta2(EndM.X - StartM.X, EndM.Y - StartM.Y);
+			const float RunLen = Delta2.Size();
+			if (RunLen < 0.25f)
+			{
+				return;
+			}
+			const FVector2D HDir = Delta2 / RunLen;
+			const FVector2D SideDir(-HDir.Y, HDir.X);
+			constexpr float RailH = 0.98f;
+			RailWoodIn.AddSlopedBeam(StartM, EndM, SideDir, 0.05f, RailH - 0.04f, RailH + 0.04f);
+			const int32 Brackets = FMath::Max(2, FMath::RoundToInt(RunLen / 2.0f));
+			for (int32 i = 0; i <= Brackets; ++i)
+			{
+				const FVector P = FMath::Lerp(StartM, EndM, float(i) / float(Brackets));
+				const float X0 = FMath::Min(P.X, P.X + TowardWall.X * 0.36f) - 0.03f;
+				const float X1 = FMath::Max(P.X, P.X + TowardWall.X * 0.36f) + 0.03f;
+				const float Y0 = FMath::Min(P.Y, P.Y + TowardWall.Y * 0.36f) - 0.03f;
+				const float Y1 = FMath::Max(P.Y, P.Y + TowardWall.Y * 0.36f) + 0.03f;
+				RailIronIn.AddBox(X0, X1, Y0, Y1, P.Z + RailH - 0.14f, P.Z + RailH - 0.03f);
+			}
+		};
+
+		// 1. Handrails on ALL 6 castle staircases
+		const TArray<FStairFlight> AllStairs = Stairs();
+		for (int32 f = 0; f < AllStairs.Num(); ++f)
+		{
+			const FStairFlight& S = AllStairs[f];
+			const FVector2D Dir = (S.EndXY - S.StartXY).GetSafeNormal();
+			const FVector2D Side(-Dir.Y, Dir.X);
+			const float Edge = S.Width * 0.5f - 0.04f; // sits cleanly atop the outer edge of the stone stair cheek
+			const float ZStart = S.StartZ + S.RiserHeight() * 0.5f;
+			const float ZEnd = S.EndZ;
+			if (S.bIndoors)
+			{
+				// Interior flights hug either the West wall (StartXY.X < 0) or East wall (StartXY.X > 0):
+				// open hall-facing side gets a full balustrade handrail terminating into the upper stairwell landing
+				// pier; wall side gets a mounted dark-oak grip rail on wrought-iron brackets!
+				const bool bWestWall = (S.StartXY.X < 0.f);
+				const float OpenSign = bWestWall ? -1.f : 1.f; // Side = (-1, 0) for Dir = (0, 1), so -Side = +X (East/open)
+				const FVector2D OpenOff = Side * (OpenSign * Edge);
+				const FVector2D WallOff = Side * (-OpenSign * (Edge - 0.06f));
+				AddHandrailRun(
+					FVector(S.StartXY.X + OpenOff.X, S.StartXY.Y + OpenOff.Y, ZStart),
+					FVector(S.EndXY.X + OpenOff.X, S.EndXY.Y + OpenOff.Y, ZEnd),
+					true, true, false, true);
+				AddWallRail(
+					FVector(S.StartXY.X + WallOff.X, S.StartXY.Y + WallOff.Y, ZStart),
+					FVector(S.EndXY.X + WallOff.X, S.EndXY.Y + WallOff.Y, ZEnd),
+					FVector2D(bWestWall ? -1.f : 1.f, 0.f));
+			}
+			else
+			{
+				// Outdoor roof staircases (Gatehouse & both high Front Watchtowers): full handrails on BOTH sides!
+				const float EndAdjust = (f == 3) ? 0.06f : 0.f; // align Gatehouse stair top post with rear deck railing
+				for (const float LR : { -1.f, 1.f })
+				{
+					const FVector2D Off = Side * (LR * Edge);
+					AddHandrailRun(
+						FVector(S.StartXY.X + Off.X, S.StartXY.Y + Off.Y, ZStart),
+						FVector(S.EndXY.X + Dir.X * EndAdjust + Off.X, S.EndXY.Y + Dir.Y * EndAdjust + Off.Y, ZEnd),
+						false, true, true, true);
+				}
+			}
+		}
+
+		// 2. Front Gatehouse Overlook Deck rear drop railings (Z = 15.45 m, joining Flight 3's top newel posts cleanly!)
+		const float GateRearY = HalfD - 0.84f; // 11.16 m == Flight 3 EndXY.Y + 0.06 m
+		AddHandrailRun(FVector(-GateHalfW + 0.85f, GateRearY, GatehouseDeckZ), FVector(-1.46f, GateRearY, GatehouseDeckZ), false, true, false, false);
+		AddHandrailRun(FVector( 1.46f, GateRearY, GatehouseDeckZ), FVector( GateHalfW - 0.85f, GateRearY, GatehouseDeckZ), false, false, true, false);
+
+		// 3. Front Watchtower Bridge Landing handrails (Z = 18.45 m, sealing both sides continuously into the circular tower crowns!)
+		for (const float SideSign : { -1.f, 1.f })
+		{
+			// North side: from Watchtower stair top newel (X = +-12.30, Y = 10.76) straight into the 225/315 deg tower parapet!
+			AddHandrailRun(FVector(SideSign * 12.30f, 10.76f, FrontTowerDeckZ), FVector(SideSign * 14.85f, 10.76f, FrontTowerDeckZ), false, false, true, false);
+			// South side: along bridge edge (X = +-12.30 -> +-16.38, Y = 8.84), then L-return North into the 255/285 deg tower parapet!
+			AddHandrailRun(FVector(SideSign * 12.30f, 8.84f, FrontTowerDeckZ), FVector(SideSign * 16.38f, 8.84f, FrontTowerDeckZ), false, false, true, false);
+			AddHandrailRun(FVector(SideSign * 16.38f, 8.84f, FrontTowerDeckZ), FVector(SideSign * 16.38f, 9.95f, FrontTowerDeckZ), false, false, true, false);
+		}
+
+		// 4. Back Sally-Port exterior stone steps handrails (Y = -12.0 .. -13.5, both sides)
+		for (const float SideSign : { -1.f, 1.f })
+		{
+			const float RX = SideSign * (BackOpenHalfW + 0.36f);
+			AddHandrailRun(FVector(RX, -HalfD - 1.50f, 0.05f), FVector(RX, -HalfD - 0.05f, GroundFloorZ), false, true, true, false);
+		}
+
+		Commit(RailPostOut, DarkStone, true, false);
+		Commit(RailPostIn, DarkStoneIn, true, true);
+		Commit(RailIronOut, Iron, true, false);
+		Commit(RailIronIn, IronIn, true, true);
+		Commit(RailWoodOut, OakWood, true, false);
+		Commit(RailWoodIn, OakWoodIn, true, true);
 	}
 
 	// =========================================================================

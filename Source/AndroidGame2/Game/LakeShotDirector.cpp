@@ -929,6 +929,10 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("84e_lake_castle_interior"), Look(CAt(3.f, 7.5f, 2.2f), CAt(-9.f, -3.f, 3.0f)) });
 		// 6. From the Level 4 Roof Battlements / Watchtower looking out over the Lake map!
 		Shots.Add({ TEXT("84f_lake_castle_roof"), Look(CAt(-LakeCastleRules::TowerOffsetX + 0.5f, LakeCastleRules::TowerOffsetY - 0.5f, LakeCastleRules::FrontTowerDeckZ + 1.8f), CAt(8.f, 22.f, 13.f)) });
+		// 7. Roof courtyard showing the Gatehouse stair, Gatehouse deck railings, Watchtower stair handrails & bridge join.
+		Shots.Add({ TEXT("84g_lake_castle_handrails"), Look(CAt(4.5f, 1.2f, LakeCastleRules::RoofZ + 2.5f), CAt(-9.5f, 10.2f, LakeCastleRules::RoofZ + 3.2f)) });
+		// 8. Interior close-up on Storey 2 landing showing stairwell balustrade, shared stone landing pier & stair handrails.
+		Shots.Add({ TEXT("84h_lake_castle_stair_close"), Look(CAt(-8.2f, 7.6f, LakeCastleRules::FloorZ(1) + 1.85f), CAt(-12.6f, 0.5f, LakeCastleRules::FloorZ(1) - 0.5f)) });
 	}
 	// -sunstage=N: that time of day (DayRules::Stage; 5 = night with the fires). Adds views of the yard fire and the
 	// drawn shadows. -shots=01,05,...: only the shots whose names start with these.
