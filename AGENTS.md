@@ -6,7 +6,7 @@ Not published yet; a Google Play version is being prepared (see STORE VERSION). 
 ## Game
 Single-player first-person shooter, landscape, touch first. Size budget: ideally < 400 MB (more is OK).
 - **Map `Lake`** (only map so far): built from the user's reference video (sunny yard on a lake shore: IBC tank
-  in a cage, white hydrangeas, wooden tripod, planks, stone-lined bank) + the whole lake around it (natural egg shape, ~111 x 85 m radii with bays; map 564 x 600 m). Grass ring
+  in a cage, mossy boulders (`/Game/Boulder`; were white hydrangeas), wooden tripod, planks, stone-lined bank) + the whole lake around it (natural egg shape, ~111 x 85 m radii with bays; map 564 x 600 m). Grass ring
   walkable all the way round (forest kept >= 30 m from the water, unlike the video's far shore), invisible boundary
   at the edge, past it a FOG bank (`FLakeTerrain::FogLayer*`: 7 see-through unlit sheets one behind the other, the
   first two thin ones ~2 m and 0.6 m INSIDE the walkable area so it thickens gradually, sheets fade out within ~4 m of
@@ -14,7 +14,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   dense 5-tree clumps (`T_TreeClumps`: 8 pictures, repeated, never one picture per tree; Blender `tools/art/tree_clumps.py`,
   `FLakeTerrain::ClumpRows`); no hills. Bumpy ground (`FLakeTerrain::BumpMetres`, yard flat; no extra triangles). Big ~1 m stones by the house, across the
   lake and in 3 spots of 3 (`FLakeTerrain::BigStones`; each its own mesh + invisible BOX collider, `ALakeWorld::MakeStoneCollider` /
-  `FBigStone`: the player walked through the rocks' convex hulls on the phone; meadow rocks >= 0.55 scale and yard boulders and the yard's white hydrangeas get
+  `FBigStone`: the player walked through the rocks' convex hulls on the phone; meadow rocks >= 0.55 scale and yard boulders (mossy ones too) get
   boxes too, `Lake.StonesBlock` test). Sky dome `M_Sky` (IsSky: mobile draws the SkyAtmosphere only on one). Trees are 3D only within 50 m or
   where the sniper rifle points (`World/TreeImpostors`), crossed pictures (`SM_TreeCard_<n>`) elsewhere (each tree has
   its own instance in both layers, the unused one shrunk to nothing; only switching trees change, layers are never rebuilt, so nothing blinks). Grass: very dense coded tufts only in a patch centred 5 m ahead of the camera (`FGrassRingRules::AheadM`: they sink away 18-23 m in front, 8-13 m behind)

@@ -329,6 +329,7 @@ void ALakeShotDirector::Setup()
 	const FTransform Spawn = Lake->GetPlayerSpawnTransform();
 	Shots.Add({ TEXT("01_yard_view"), FTransform(Spawn.Rotator(), Spawn.GetLocation() + FVector(0, 0, 60)) });
 	Shots.Add({ TEXT("02_yard_props"), Look(W(Yard.ToWorld(-2.f, 3.f), 1.7f), W(Yard.ToWorld(-9.f, 9.f), 0.8f)) });
+	Shots.Add({ TEXT("02b_yard_boulders"), Look(W(Yard.ToWorld(-4.6f, 7.2f), 1.7f), W(Yard.ToWorld(-8.f, 8.4f), 0.4f)) });
 	FShot HouseShot{ TEXT("03_house"), Look(W(Yard.ToWorld(H.X + 9.f, H.Y - 16.f), 2.2f), W(Yard.ToWorld(H.X, H.Y + 2.5f), 4.2f)) };
 	HouseShot.HouseRuined = 0;
 	Shots.Add(HouseShot);
