@@ -489,7 +489,7 @@ public:
 	/** Screenshots: the boss brute held in his leap (Air 0..1), or Landed seconds after it. */
 	void HoldLeapForShots(float Air, float Landed = -1.f);
 	/**
-	 * A boss coming out of the woods round the lake: spawned in the fog past the invisible boundary, he walks to EntryXY
+	 * A boss or a spear creature coming out of the woods round the lake: spawned in the fog past the invisible boundary, he walks to EntryXY
 	 * (world cm, on the grass) first, through the boundary, and only then fights.
 	 */
 	void EnterFromWoods(const FVector2D& EntryXY);

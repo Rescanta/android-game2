@@ -1571,7 +1571,7 @@ int32 ALakeGameMode::SpawnUnit(const FSpawnUnit& Unit)
 		int32 Spawned = 0;
 		for (int32 i = 0; i < Unit.Count; ++i)
 		{
-			Spawned += SpawnEnemy(Unit.Kind, Unit.Variant, true) ? 1 : 0;
+			Spawned += (Unit.Kind == EEnemyKind::Spear ? SpawnSpear(Unit.Variant) : SpawnEnemy(Unit.Kind, Unit.Variant, true)) ? 1 : 0;
 		}
 		return Spawned;
 	}
@@ -1612,6 +1612,64 @@ int32 ALakeGameMode::SpawnUnit(const FSpawnUnit& Unit)
 		}
 	}
 	return Spawned;
+}
+
+AEnemyBase* ALakeGameMode::SpawnSpear(EEnemyVariant Variant)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const APawn* Player = PC ? PC->GetPawn() : nullptr;
+	if (!Lake || !Player)
+	{
+		return nullptr;
+	}
+	SpawnRules::FWoodsEntry E;
+	const bool bWoods = SpearWoods.IsWoods(Rng)
+		&& SpawnRules::ChooseCloseWoodsEntry(Lake->GetTerrain(), FVector2D(Player->GetActorLocation() - Lake->GetActorLocation()) / 100.f, Rng, E);
+	AEnemyBase* Enemy = bWoods ? SpawnSpearInWoods(Variant, E) : SpawnEnemy(EEnemyKind::Spear, Variant, true);
+	if (Enemy)
+	{
+		SpearWoods.Spawned();
+	}
+	return Enemy;
+}
+
+AEnemyBase* ALakeGameMode::SpawnSpearInWoods(EEnemyVariant Variant, const SpawnRules::FWoodsEntry& E)
+{
+	AEnemyCreature* Spear = Cast<AEnemyCreature>(SpawnEnemy(EEnemyKind::Spear, Variant, true, 0.f, true, nullptr, &E.From));
+	if (Spear)
+	{
+		Spear->EnterFromWoods(FVector2D(ALakeWorld::Find(GetWorld())->GetActorLocation()) + E.Entry * 100.f);
+	}
+	return Spear;
+}
+
+void ALakeGameMode::SpawnWoodsSpearsForShots()
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	APawn* Player = PC ? PC->GetPawn() : nullptr;
+	if (!Lake || !Player)
+	{
+		return;
+	}
+	// On the meadow (from the yard the woods are too far away for a picture).
+	const FLakeTerrain& Terrain = Lake->GetTerrain();
+	const float Theta = Terrain.YardAngle + 1.3f;
+	const FVector2D XY = FVector2D(Lake->GetActorLocation()) + Terrain.PointAt(Theta, Terrain.BoundaryDistance(Theta) - 22.f) * 100.f;
+	Player->SetActorLocation(FVector(XY, Lake->GetGroundZ(XY) + 120.f), false, nullptr, ETeleportType::TeleportPhysics);
+	SpawnRules::FWoodsEntry E;
+	if (!SpawnRules::ChooseCloseWoodsEntry(Lake->GetTerrain(), FVector2D(Player->GetActorLocation() - Lake->GetActorLocation()) / 100.f, Rng, E))
+	{
+		return;
+	}
+	const FVector2D Out = (E.From - E.Entry).GetSafeNormal(), Side(-Out.Y, Out.X);
+	for (int32 i = 0; i < 4; ++i)
+	{
+		const FVector2D Along = Side * (i - 1.5f) * 2.5f;
+		SpawnSpearInWoods(EEnemyVariant::Normal, { E.From + Along, E.Entry + Along });
+	}
+	PC->SetControlRotation((FVector(E.Entry * 100.f, 0.f) + Lake->GetActorLocation() - Player->GetActorLocation()).GetSafeNormal2D().Rotation());
 }
 
 AEnemyBase* ALakeGameMode::SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant, bool bCounted, float FlyHeightMetres, bool bFlyerClimbsBack, const FVector* At,

@@ -90,18 +90,72 @@ TArray<FVector2D> SpawnRules::OpeningSpawns(const FLakeTerrain& Terrain, const F
 	return Out;
 }
 
+namespace SpawnRulesLocal
+{
+	/** The way out of the woods at angle Theta. */
+	SpawnRules::FWoodsEntry WoodsAt(const FLakeTerrain& Terrain, float Theta)
+	{
+		const float Edge = Terrain.BoundaryDistance(Theta);
+		return { Terrain.PointAt(Theta, Edge + SpawnRules::WoodsStart), Terrain.PointAt(Theta, Edge - SpawnRules::WoodsEntryInside) };
+	}
+
+	FVector2D HouseXY(const FLakeTerrain& Terrain)
+	{
+		return Terrain.YardFrame().ToWorld(FLakeTerrain::HouseLocal().X, FLakeTerrain::HouseLocal().Y);
+	}
+
+	float DistToLine(const FVector2D& P, const FVector2D& A, const FVector2D& B)
+	{
+		return FMath::PointDistToSegment(FVector(P, 0.f), FVector(A, 0.f), FVector(B, 0.f));
+	}
+
+	/** Nothing in the way there: the hut, the lake castle, the house, big stones. */
+	bool IsFree(const FLakeTerrain& Terrain, const SpawnRules::FWoodsEntry& E, const TArray<FVector2D>& Stones)
+	{
+		const FVector2D House = HouseXY(Terrain);
+		if (!Terrain.IsWalkable(E.Entry.X, E.Entry.Y) || Terrain.IsNearHut(E.Entry.X, E.Entry.Y, 8.f) || Terrain.IsNearHut(E.From.X, E.From.Y, 8.f)
+			|| Terrain.IsNearLakeCastle(E.Entry.X, E.Entry.Y, 8.f) || Terrain.IsNearLakeCastle(E.From.X, E.From.Y, 8.f)
+			|| FVector2D::Distance(E.Entry, House) < 18.f || FVector2D::Distance(E.From, House) < 18.f)
+		{
+			return false;
+		}
+		for (const FVector2D& Stone : Stones)
+		{
+			if (DistToLine(Stone, E.From, E.Entry) < 4.f)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** The straight run from A to B doesn't end at a wall of the lake castle or the house. */
+	bool IsClearRun(const FLakeTerrain& Terrain, const FVector2D& A, const FVector2D& B)
+	{
+		if (DistToLine(HouseXY(Terrain), A, B) < 13.f)
+		{
+			return false;
+		}
+		const int32 Steps = FMath::CeilToInt(FVector2D::Distance(A, B) / 3.f);
+		for (int32 i = 0; i <= Steps; ++i)
+		{
+			const FVector2D P = FMath::Lerp(A, B, float(i) / FMath::Max(Steps, 1));
+			if (Terrain.IsNearLakeCastle(P.X, P.Y, 1.f))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+}
+
 bool SpawnRules::ChooseWoodsEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, const FVector2D& PlayerForward, float MinDist, float MaxDist, FRandomStream& Rng, FWoodsEntry& Out)
 {
 	const TArray<FVector2D> Stones = Terrain.BigStones();
-	const FVector2D House = Terrain.YardFrame().ToWorld(FLakeTerrain::HouseLocal().X, FLakeTerrain::HouseLocal().Y);
 	const FVector2D Forward = PlayerForward.GetSafeNormal();
 	for (int32 Try = 0; Try < 240; ++Try)
 	{
-		const float Theta = Rng.FRandRange(-UE_PI, UE_PI);
-		const float Edge = Terrain.BoundaryDistance(Theta);
-		FWoodsEntry E;
-		E.From = Terrain.PointAt(Theta, Edge + WoodsStart);
-		E.Entry = Terrain.PointAt(Theta, Edge - WoodsEntryInside);
+		const FWoodsEntry E = SpawnRulesLocal::WoodsAt(Terrain, Rng.FRandRange(-UE_PI, UE_PI));
 		const FVector2D To = E.Entry - PlayerXY;
 		const float Dist = To.Size();
 		// (in the middle of the picture first, then anywhere, then nearer or further than asked)
@@ -110,22 +164,40 @@ bool SpawnRules::ChooseWoodsEntry(const FLakeTerrain& Terrain, const FVector2D& 
 		{
 			continue;
 		}
-		if (!Terrain.IsWalkable(E.Entry.X, E.Entry.Y) || Terrain.IsNearHut(E.Entry.X, E.Entry.Y, 8.f) || Terrain.IsNearHut(E.From.X, E.From.Y, 8.f)
-			|| Terrain.IsNearLakeCastle(E.Entry.X, E.Entry.Y, 8.f) || Terrain.IsNearLakeCastle(E.From.X, E.From.Y, 8.f)
-			|| FVector2D::Distance(E.Entry, House) < 18.f || FVector2D::Distance(E.From, House) < 18.f)
-		{
-			continue;
-		}
-		bool bStone = false;
-		for (const FVector2D& Stone : Stones)
-		{
-			bStone |= FMath::PointDistToSegment(FVector(Stone, 0.f), FVector(E.From, 0.f), FVector(E.Entry, 0.f)) < 4.f;
-		}
-		if (!bStone)
+		if (SpawnRulesLocal::IsFree(Terrain, E, Stones))
 		{
 			Out = E;
 			return true;
 		}
 	}
 	return false;
+}
+
+bool SpawnRules::ChooseCloseWoodsEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, FRandomStream& Rng, FWoodsEntry& Out)
+{
+	// Every place all round the map that would do, then one of the close ones.
+	constexpr int32 Places = 360;
+	const TArray<FVector2D> Stones = Terrain.BigStones();
+	const float Phase = Rng.FRand();
+	TArray<TPair<float, FWoodsEntry>> Found;
+	float Nearest = CloseWoodsGiveUp;
+	for (int32 i = 0; i < Places; ++i)
+	{
+		const FWoodsEntry E = SpawnRulesLocal::WoodsAt(Terrain, -UE_PI + (i + Phase) * UE_TWO_PI / Places);
+		const float Dist = FVector2D::Distance(E.Entry, PlayerXY);
+		if (Dist >= CloseWoodsMin && Dist < CloseWoodsGiveUp && SpawnRulesLocal::IsFree(Terrain, E, Stones) && SpawnRulesLocal::IsClearRun(Terrain, E.Entry, PlayerXY))
+		{
+			Found.Add({ Dist, E });
+			Nearest = FMath::Min(Nearest, Dist);
+		}
+	}
+	// (in the wide yard the fog is ~90 m away at the nearest)
+	const float Max = FMath::Max(CloseWoodsMax, Nearest + 10.f);
+	Found.RemoveAll([Max](const TPair<float, FWoodsEntry>& F) { return F.Key > Max; });
+	if (Found.Num() == 0)
+	{
+		return false;
+	}
+	Out = Found[Rng.RandRange(0, Found.Num() - 1)].Value;
+	return true;
 }
