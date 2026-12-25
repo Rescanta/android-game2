@@ -2,10 +2,14 @@
 
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
+#include "EngineUtils.h"
+#include "Player/FPSCharacter.h"
+#include "World/HutArchers.h"
 #include "World/LakeWorld.h"
 
 AChickenHut::AChickenHut()
@@ -158,6 +162,7 @@ void AChickenHut::StartWalking(ALakeWorld* InLake)
 		LeaveOnGround(C);
 	}
 	StairParts.Reset();
+	bHunting = false;
 	Route = ChickenHutWalk::FHutRoute::Make(InLake->GetTerrain());
 	Gait.Reset(Route.GetPos(), Route.GetYaw(), [this](const FVector2D& P) { return GroundAt(P); });
 	bWalking = true;
@@ -178,7 +183,7 @@ void AChickenHut::Tick(float DeltaSeconds)
 
 void AChickenHut::FastForwardTo(float Seconds)
 {
-	for (int32 Guard = 0; bWalking && Route.GetTime() < Seconds - 0.25f / 30.f && Guard < 100000; ++Guard)
+	for (int32 Guard = 0; bWalking && !bHunting && Route.GetTime() < Seconds - 0.25f / 30.f && Guard < 100000; ++Guard)
 	{
 		Step(1.f / 30.f);
 	}
@@ -192,8 +197,9 @@ void AChickenHut::ShowAt(float Seconds)
 	}
 	// Later than now: just walk on (frame by frame for a video); earlier: from the start again.
 	// (Half a step of slack: the 1/30 s steps never land exactly on a frame's time in float.)
-	if (Seconds < Route.GetTime() - 0.5f / 30.f)
+	if (bHunting || Seconds < Route.GetTime() - 0.5f / 30.f)
 	{
+		bHunting = false;
 		Route = ChickenHutWalk::FHutRoute::Make(Lake->GetTerrain());
 		Gait.Reset(Route.GetPos(), Route.GetYaw(), [this](const FVector2D& P) { return GroundAt(P); });
 		Step(1e-4f);
@@ -209,11 +215,105 @@ void AChickenHut::Step(float Dt)
 	{
 		return;
 	}
+	if (bHunting)
+	{
+		StepHunt(Dt);
+		return;
+	}
 	Route.Advance(Dt);
 	Gait.Update(Dt, Route.GetPos(), Route.GetYaw(), [this](const FVector2D& P) { return GroundAt(P); });
 	const FVector2D XY = FVector2D(L->GetActorLocation()) + Route.GetPos() * 100.f;
 	// Moved (not teleported): whoever stands on the floor or the porch is carried along.
 	SetActorLocationAndRotation(FVector(XY.X, XY.Y, Gait.BodyZ() * 100.f), FRotator(0.f, Route.GetYaw(), 0.f));
+	PoseLegs();
+}
+
+void AChickenHut::SetHunting(bool bHunt)
+{
+	ALakeWorld* L = Lake.Get();
+	if (!L || !Body || (!bHunt && !bHunting && bWalking))
+	{
+		return;
+	}
+	StartWalking(L); // from its usual place
+	if (!bHunt)
+	{
+		Step(1e-4f);
+		return;
+	}
+	bHunting = true;
+	const FVector2D Origin(L->GetActorLocation());
+	TArray<FVector2D> Trees;
+	for (const ALakeWorld::FFellableTree& T : L->GetFellableTrees())
+	{
+		Trees.Add((FVector2D(T.TrunkT.GetLocation()) - Origin) / 100.f);
+	}
+	Hunt.Start(L->GetTerrain(), Trees, Route.GetPos(), Route.GetYaw());
+	StepHunt(1e-4f);
+}
+
+int32 AChickenHut::PostsSeeing(const AFPSCharacter* Player, const FVector2D& Pos, float YawDeg, bool bNow) const
+{
+	const ALakeWorld* L = Lake.Get();
+	if (!L || !Player)
+	{
+		return 0;
+	}
+	const FTransform At = bNow ? GetActorTransform()
+		: FTransform(FRotator(0.f, YawDeg, 0.f), FVector(FVector2D(L->GetActorLocation()) + Pos * 100.f, GroundAt(Pos) * 100.f));
+	// Only solid things that stay where they are: no other creature that happens to be in between.
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(HutSight), false, Player);
+	if (!bNow)
+	{
+		Params.AddIgnoredActor(this);
+	}
+	if (UPrimitiveComponent* Boundary = L->GetBoundary())
+	{
+		Params.AddIgnoredComponent(Boundary);
+	}
+	int32 See = 0;
+	for (int32 Post = 0; Post < HutArcherRules::Posts; ++Post)
+	{
+		// An archer's eyes (AEnemyCreature: 90 cm to the middle of the body, 75 cm more to the eyes).
+		const FVector Eyes = At.TransformPosition(FVector(HutArcherRules::Spot(Post), ChickenHutRules::FloorHeight + 1.67f) * 100.f);
+		FHitResult Hit;
+		See += GetWorld()->LineTraceSingleByObjectType(Hit, Eyes, Player->GetPawnViewLocation(), FCollisionObjectQueryParams(ECC_WorldStatic), Params) ? 0 : 1;
+	}
+	return See;
+}
+
+void AChickenHut::StepHunt(float Dt)
+{
+	ALakeWorld* L = Lake.Get();
+	const AFPSCharacter* Player = nullptr;
+	for (TActorIterator<AFPSCharacter> It(GetWorld()); It && !Player; ++It)
+	{
+		Player = *It;
+	}
+	const FVector2D Origin(L->GetActorLocation());
+	const FVector2D Before = Hunt.GetPos();
+	if (Player)
+	{
+		Hunt.Advance(Dt, (FVector2D(Player->GetActorLocation()) - Origin) / 100.f, !Player->IsDead(),
+			[this, Player](const FVector2D& P, float Yaw, bool bNow) { return PostsSeeing(Player, P, Yaw, bNow); });
+	}
+	const FVector2D Pos = Hunt.GetPos();
+	if (!Pos.Equals(Before, 1e-4f))
+	{
+		// Trees it couldn't get round are pushed over, the way it is going.
+		const FVector Dir = FVector(Pos - Before, 0.f).GetSafeNormal();
+		const TArray<ALakeWorld::FFellableTree>& Trees = L->GetFellableTrees();
+		for (int32 I = 0; I < Trees.Num(); ++I)
+		{
+			if (!Trees[I].bFelled && FVector2D::Distance((FVector2D(Trees[I].TrunkT.GetLocation()) - Origin) / 100.f, Pos) < ChickenHutWalk::FHutHunt::TreeReach)
+			{
+				L->FellTree(I, Dir);
+			}
+		}
+	}
+	// The same gait as ever, only quicker.
+	Gait.Update(Dt * ChickenHutWalk::FHutHunt::Pace, Pos, Hunt.GetYaw(), [this](const FVector2D& P) { return GroundAt(P); });
+	SetActorLocationAndRotation(FVector(Origin + Pos * 100.f, Gait.BodyZ() * 100.f), FRotator(0.f, Hunt.GetYaw(), 0.f));
 	PoseLegs();
 }
 

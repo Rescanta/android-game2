@@ -19,9 +19,9 @@ public:
 
 	/** Raise a wall standing on BaseLocation (bottom centre), turned by Yaw, after Delay seconds (the brick's flight),
 	 *  WidthCm wide (WallRules::WidthWith: longer with the WALL LENGTH upgrade). More than MaxWalls standing: the oldest
-	 *  crumbles. */
+	 *  crumbles (of the same Builder's: in multiplayer each player has their own). */
 	static AWallBlock* Raise(UWorld* World, const FVector& BaseLocation, float YawDegrees, float Delay, float WidthCm = WallRules::WidthCm,
-		int32 MaxWalls = WallRules::MaxWalls);
+		int32 MaxWalls = WallRules::MaxWalls, AActor* Builder = nullptr);
 
 	virtual void Tick(float DeltaSeconds) override;
 

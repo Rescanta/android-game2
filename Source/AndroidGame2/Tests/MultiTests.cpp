@@ -14,12 +14,14 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMultiRulesTest, "AndroidGame2.Game.MultiRules"
 bool FMultiRulesTest::RunTest(const FString& Parameters)
 {
 	using namespace MultiRules;
-	// Only the pistol, the knife and the shotgun, pistol in hand.
+	// Only the pistol, the knife, the shotgun and the wall gun with one wall, pistol in hand; 5 grenades besides.
 	const FArsenal A = StartingArsenal();
-	TestEqual(TEXT("three weapons"), A.NumCarried(), 3);
+	TestEqual(TEXT("four weapons"), A.NumCarried(), 4);
 	TestTrue(TEXT("pistol"), A.Has(EWeapon::Pistol));
 	TestTrue(TEXT("knife"), A.Has(EWeapon::Knife));
 	TestTrue(TEXT("shotgun"), A.Has(EWeapon::Shotgun));
+	TestTrue(TEXT("wall gun, one wall"), A.Has(EWeapon::WallGun) && A.StateOfSlot(A.FindSlot(EWeapon::WallGun)).TotalAmmo() == 1);
+	TestEqual(TEXT("5 grenades"), Grenades, 5);
 	TestEqual(TEXT("pistol in hand"), A.GetCurrent(), EWeapon::Pistol);
 	TestTrue(TEXT("pistol unlimited"), IsUnlimited(EWeapon::Pistol));
 	TestFalse(TEXT("shotgun not"), IsUnlimited(EWeapon::Shotgun));

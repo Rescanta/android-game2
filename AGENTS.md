@@ -37,7 +37,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   `FLevelPlan::HutArchers`), but the day can't end before all are dead; objective in the briefing, "N left" on the HUD. Shots `03i_hut_archers`, `35*` (briefings of days 6 and 11, day 6 played).
   It WALKS (`World/ChickenHutWalk.h/.cpp` plain C++ + tests; `AChickenHut::Tick`): from where it was built it walks
   1.6 m/s along the meadow (`FHutRoute`, `WalkAngle` 0.4 rad round the lake at the hut's shore distance), turns round
-  on the spot, walks back, turns round and goes again, forever, NEVER standing still (user's wish). The STAIR WAS
+  on the spot, walks back, turns round and goes again, forever, NEVER standing still (user's wish), on every day but the last.
+  DAY 12 it HUNTS the player (user's wish; `World/ChickenHutHunt.h/.cpp` `FHutHunt`, plain C++; `AChickenHut::SetHunting`, test `LastDay.HutHunt`): it stands still while both archers' posts on the porch
+  see the player from a comfortable distance (goes for 200 m, moves again past 250 m, though arrows reach further, so one step away never helps); hidden for 1 s or too far, it turns or walks (2.5x pace, fells trees
+  in its way) to the nearest place where both do; if there is none (inside the house) it prowls close by. The STAIR WAS
   REMOVED (user's wish; the porch can't be reached on foot; `Stair*` numbers in the rules are leftovers).
   Feet: `FHutGait` (planted feet never slide, one foot swings at a time in an arc, toes curl), legs posed by 2-bone IK
   (`SolveLeg`, knee bends backwards); the player on the floor / porch rides along. Trees / stones kept off the walk band
@@ -93,12 +96,13 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   menu opens over the running game). Plain grey square (`FLakeTerrain::MakeMultiArena`: the plain test floor, no grass)
   walkable to 60 m, fog ONLY as a band of see-through sheets at the edges (`ALakeWorld::BuildEdgeFog`, the first ones
   inside the wall, the last solid) past an invisible wall. Both have PISTOL (unlimited: reserve kept full,
-  `MultiRules::KeepUnlimitedFull`; the HUD shows only the magazine count), KNIFE, SHOTGUN (refilled every level).
+  `MultiRules::KeepUnlimitedFull`; the HUD shows only the magazine count), KNIFE, SHOTGUN, WALL GUN (1 shot; each player's own wall stands on its own, `AWallBlock::Raise` `Builder`) and 5 GRENADES (`MultiRules::Grenades`, no weapon slot: GRENADE button where DETONATE
+  is otherwise / G / left shoulder, `AFPSCharacter::ThrowGrenade`); all refilled every wave (`RefillAll`).
   +5% health after each wave like survival; a fallen player comes back at the next wave (`AFPSCharacter::Revive`); both down = game over (host: PLAY AGAIN =
   `ServerTravel`, player 2 follows). Players never hurt each other (shots pass through). Networking: the host runs all
   creature AI; enemies replicate movement, Health (`OnRep_Health`: flinch / yell / fall) and the spear brain state
   (`RepSpearState`); a joining phone's hit goes `ServerHitEnemy` (headshot flag) and its shots `ServerShot` ->
-  `MulticastShot` (the other phone draws the tracers + spatial shot); player Health replicates (`OnRep_Health`,
+  `MulticastShot` (the other phone draws the tracers + spatial shot); walls and grenades are made by the host (`ServerRaiseWall`, `ServerThrowGrenade`) and shown on the joining phone by `MulticastRaiseWall`, `MulticastGrenade` (a harmless copy) and `MulticastBlast`; player Health replicates (`OnRep_Health`,
   `ClientHurtFrom` for the red arrows). The joining phone has no game mode: its HUD reads `ALakeGameState` (level,
   kills, waiting, game over); the other player is an orange primitive figure (`BuildThirdPersonBody`, owner-no-see; the
   view-model gun is owner-only). Record `BestMultiKills` (on the SURVIVAL screen's MULTIPLAYER button). Headless check: two `UnrealEditor-Cmd

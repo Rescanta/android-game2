@@ -896,6 +896,10 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 		Lake->SetHouseRuined(ALakeWorld::IsHouseRuinedOnDay(Day));
 		Lake->SetChickenHutPresent(ALakeWorld::IsChickenHutOnDay(Day));
 		Lake->RestoreTrees();
+		if (AChickenHut* Hut = Lake->GetChickenHut(); Hut && Hut->IsPresent())
+		{
+			Hut->SetHunting(Finale.bOn); // the last day: stands where its archers can shoot the player
+		}
 	}
 	UpdateSun();
 	// The forest snake that was always there at the start (not part of the waves).

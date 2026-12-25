@@ -55,6 +55,11 @@ public:
 	static void Blast(UWorld* World, const FVector& Center, float Radius, float Damage, AActor* Causer, AController* Instigator);
 
 	virtual void Tick(float DeltaSeconds) override;
+	/** Multiplayer, not the host: only the picture of a bomb the host has thrown. It flies the same way but its bang (and
+	 *  the damage) is the host's (AFPSCharacter::MulticastBlast). */
+	void MakePicture() { bPicture = true; }
+	/** The look and sound of a blast, no damage. */
+	static void BlastEffects(UWorld* World, const FVector& Center, float Radius);
 	EWeapon GetKind() const { return Kind; }
 
 private:
@@ -77,5 +82,6 @@ private:
 	float SmokeTime = 0.f;
 	bool bResting = false;
 	bool bExploded = false;
+	bool bPicture = false;
 	FRotator Spin = FRotator::ZeroRotator;
 };

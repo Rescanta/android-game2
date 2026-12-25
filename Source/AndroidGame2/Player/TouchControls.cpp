@@ -11,6 +11,11 @@ void FTouchControls::TouchBegin(int32 Id, const FVector2D& Pos)
 		T.Role = ERole::Detonate;
 		bDetonatePending = true;
 	}
+	else if (bGrenadeAvailable && FVector2D::Distance(Pos, GrenadeCenter()) <= SmallButtonRadius() * 1.3f)
+	{
+		T.Role = ERole::Grenade;
+		bGrenadePending = true;
+	}
 	else if (bTakeAvailable && TakeRect().ExpandBy(Viewport.Y * 0.02f).IsInsideOrOn(Pos))
 	{
 		T.Role = ERole::Take;
@@ -218,6 +223,13 @@ bool FTouchControls::ConsumeDetonate()
 {
 	const bool b = bDetonatePending;
 	bDetonatePending = false;
+	return b;
+}
+
+bool FTouchControls::ConsumeGrenade()
+{
+	const bool b = bGrenadePending;
+	bGrenadePending = false;
 	return b;
 }
 

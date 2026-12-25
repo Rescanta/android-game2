@@ -107,6 +107,7 @@ void AFPSCharacter::BeginPlay()
 	{
 		bMultiArena = true;
 		Arsenal = MultiRules::StartingArsenal();
+		Grenades = MultiRules::Grenades;
 	}
 	BuildViewModel();
 	if (bNetworked)
@@ -254,6 +255,7 @@ void AFPSCharacter::ClientRefill_Implementation()
 
 void AFPSCharacter::RefillAll()
 {
+	Grenades = bMultiArena ? MultiRules::Grenades : 0;
 	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
 	{
 		const EWeapon W = Arsenal.GetWeaponInSlot(i);
@@ -1721,6 +1723,18 @@ void AFPSCharacter::FireWall(const FWeaponSpec& Spec)
 			Base.Z = FMath::Max(Base.Z, Lake->GetWaterZ() - 60.f);
 		}
 	}
+	if (bNetworked)
+	{
+		if (HasAuthority())
+		{
+			MulticastRaiseWall(Base, Yaw);
+		}
+		else
+		{
+			ServerRaiseWall(Base, Yaw);
+		}
+		return;
+	}
 	const FVector Muzzle = MuzzleWorld();
 	const FVector Landing = Base + FVector(0, 0, 40.f);
 	float Delay = ShotFx::TracerFlightTime(FVector::Dist(Muzzle, Landing)) * 1.6f;
@@ -1733,7 +1747,104 @@ void AFPSCharacter::FireWall(const FWeaponSpec& Spec)
 		Delay = 0.f;
 	}
 	AWallBlock::Raise(GetWorld(), Base, Yaw, Delay, WallRules::WidthWith(Arsenal.GetUpgrades(Arsenal.GetCurrent())),
-		Spec.bEndlessMagazine ? WallRules::MaxWallsEndless : WallRules::MaxWalls);
+		Spec.bEndlessMagazine ? WallRules::MaxWallsEndless : WallRules::MaxWalls, this);
+}
+
+void AFPSCharacter::ServerRaiseWall_Implementation(FVector_NetQuantize Base, float Yaw)
+{
+	if (!IsDead() && !Base.ContainsNaN() && FMath::IsFinite(Yaw))
+	{
+		MulticastRaiseWall(Base, Yaw);
+	}
+}
+
+void AFPSCharacter::MulticastRaiseWall_Implementation(FVector_NetQuantize Base, float Yaw)
+{
+	const FVector Muzzle = IsLocallyControlled() ? MuzzleWorld() : ThirdPersonMuzzle();
+	UE_LOG(LogTemp, Log, TEXT("Multiplayer: %s raises a wall at %s"), IsLocallyControlled() ? TEXT("this player") : TEXT("the other player"), *Base.ToCompactString());
+	const FVector Landing = Base + FVector(0, 0, 40.f);
+	if (AShotEffects* Fx = Effects())
+	{
+		Fx->FireTracer(Muzzle, Landing, FImpactInfo(), true);
+	}
+	if (AGameAudio* Audio = IsLocallyControlled() ? nullptr : AGameAudio::Get(GetWorld()))
+	{
+		Audio->PlayGunShotAt(EWeapon::WallGun, Muzzle);
+	}
+	AWallBlock::Raise(GetWorld(), Base, Yaw, ShotFx::TracerFlightTime(FVector::Dist(Muzzle, Landing)) * 1.6f, WallRules::WidthCm, WallRules::MaxWalls, this);
+}
+
+bool AFPSCharacter::ThrowGrenade()
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (!bMultiArena || IsDead() || Grenades <= 0 || Now - LastGrenade < MultiRules::GrenadeSeconds)
+	{
+		return false;
+	}
+	LastGrenade = Now;
+	--Grenades;
+	SwitchDip = 1.f; // the arm swings down
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+	{
+		Audio->PlayGunShot(EWeapon::Grenade);
+	}
+	const FVector Aim = Camera->GetForwardVector();
+	const FVector From = Camera->GetComponentLocation() + Aim * 40.f + Camera->GetRightVector() * 12.f - FVector(0, 0, 8.f);
+	const FVector Velocity = ExplosiveRules::LaunchVelocity(EWeapon::Grenade, Aim) + GetVelocity() * 0.6f;
+	if (HasAuthority())
+	{
+		MulticastGrenade(From, Velocity);
+	}
+	else
+	{
+		ServerThrowGrenade(From, Velocity);
+	}
+	return true;
+}
+
+void AFPSCharacter::ServerThrowGrenade_Implementation(FVector_NetQuantize From, FVector_NetQuantize Velocity)
+{
+	// (From their hand, no faster than an arm throws.)
+	if (!IsDead() && FVector::Dist(From, GetActorLocation()) < 500.f)
+	{
+		MulticastGrenade(From, Velocity.GetClampedToMaxSize(5000.f));
+	}
+}
+
+void AFPSCharacter::MulticastGrenade_Implementation(FVector_NetQuantize From, FVector_NetQuantize Velocity)
+{
+	const FWeaponSpec& Spec = FWeaponSpec::Get(EWeapon::Grenade);
+	AExplosive* Bomb = AExplosive::Launch(GetWorld(), EWeapon::Grenade, From, Velocity, Spec.BlastDamage, this);
+	if (Bomb && !HasAuthority())
+	{
+		Bomb->MakePicture();
+	}
+}
+
+void AFPSCharacter::MulticastBlast_Implementation(FVector_NetQuantize Center, float Radius)
+{
+	UE_LOG(LogTemp, Log, TEXT("Multiplayer: a grenade of %s goes off at %s"), IsLocallyControlled() ? TEXT("this player") : TEXT("the other player"), *Center.ToCompactString());
+	if (!HasAuthority())
+	{
+		AExplosive::BlastEffects(GetWorld(), Center, Radius); // (the host has seen it already)
+	}
+}
+
+void AFPSCharacter::ShowBlastMarker()
+{
+	if (bNetworked && !IsLocallyControlled())
+	{
+		ClientBlastMarker();
+	}
+	else
+	{
+		OnHitEnemy();
+	}
+}
+
+void AFPSCharacter::ClientBlastMarker_Implementation()
+{
+	OnHitEnemy();
 }
 
 void AFPSCharacter::FireExplosive(const FWeaponSpec& Spec)

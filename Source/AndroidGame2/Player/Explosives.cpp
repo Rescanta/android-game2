@@ -175,11 +175,21 @@ void AExplosive::Blast(UWorld* World, const FVector& Center, float BlastRadius, 
 	}
 	if (bHurt)
 	{
-		if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(World, 0)))
+		AFPSCharacter* Thrower = Cast<AFPSCharacter>(Causer);
+		if (AFPSCharacter* Player = Thrower && Thrower->IsNetworked() ? Thrower : Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(World, 0)))
 		{
-			Player->ShowHitMarker();
+			Player->ShowBlastMarker();
 		}
 	}
+	BlastEffects(World, Center, BlastRadius);
+	if (AFPSCharacter* Thrower = Cast<AFPSCharacter>(Causer); Thrower && Thrower->IsNetworked())
+	{
+		Thrower->MulticastBlast(Center, BlastRadius);
+	}
+}
+
+void AExplosive::BlastEffects(UWorld* World, const FVector& Center, float BlastRadius)
+{
 	if (AShotEffects* Fx = AShotEffects::Get(World))
 	{
 		// The fireball stays a sane size; the shrapnel shows how far the blast really reaches.
@@ -199,6 +209,11 @@ void AExplosive::Explode()
 		return;
 	}
 	bExploded = true;
+	if (bPicture)
+	{
+		Destroy();
+		return;
+	}
 	AActor* By = Thrower.Get();
 	APawn* Pawn = Cast<APawn>(By);
 	Blast(GetWorld(), GetActorLocation(), Radius, Damage, By ? By : this, Pawn ? Pawn->GetController() : nullptr);

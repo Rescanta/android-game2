@@ -13,6 +13,8 @@
 #include "Game/LevelPlan.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/WorldSettings.h"
+#include "Player/FPSCharacter.h"
+#include "Player/WallBlock.h"
 #include "World/ChickenHut.h"
 #include "World/Crocodile.h"
 #include "World/HutArchers.h"
@@ -289,6 +291,125 @@ bool FHutArchersTest::RunTest(const FString& Parameters)
 	A[3]->OnTeleported();
 	Steps(60, []() {});
 	TestTrue(TEXT("on its own feet"), !A[3]->IsStationedInHut() && A[3]->GetAttachParentActor() == nullptr && A[3]->GetCharacterMovement()->IsMovingOnGround());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHutHuntTest, "AndroidGame2.LastDay.HutHunt", LastDayTestsLocal::Flags)
+bool FHutHuntTest::RunTest(const FString& Parameters)
+{
+	using ChickenHutWalk::FHutHunt;
+	TestTrue(TEXT("stops well inside the archers' range"), FHutHunt::ComfortMetres < FHutHunt::LeaveMetres && FHutHunt::LeaveMetres * 100.f < HutArcherRules::ShootRangeCm);
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("HutHuntTestWorld"));
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+	World->InitializeActorsForPlay(FURL());
+	World->BeginPlay();
+	ON_SCOPE_EXIT
+	{
+		GEngine->DestroyWorldContext(World);
+		World->DestroyWorld(false);
+	};
+	ALakeWorld* Lake = World->SpawnActor<ALakeWorld>();
+	AChickenHut* Hut = Lake ? Lake->GetChickenHut() : nullptr;
+	if (!TestTrue(TEXT("the hut is there"), Hut && Hut->HasModel()))
+	{
+		return false;
+	}
+	const FLakeTerrain& T = Lake->GetTerrain();
+	const FVector2D Origin(Lake->GetActorLocation());
+	const TArray<FVector2D> Stones = T.BigStones(), Fires = T.FirePlaces();
+	FActorSpawnParameters Always;
+	Always.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AFPSCharacter* Player = World->SpawnActor<AFPSCharacter>(AFPSCharacter::StaticClass(), FVector(Origin + T.PlayerSpawnXY() * 100.f, 300.f), FRotator::ZeroRotator, Always);
+	auto Put = [&](const FVector2D& XY) { Player->SetActorLocation(FVector(Origin + XY * 100.f, Lake->GetGroundZ(Origin + XY * 100.f) + 95.f)); };
+	Hut->SetHunting(true);
+	TestTrue(TEXT("has places to go"), Hut->GetHunt().NumPlaces() > 300);
+	auto Dist = [&]() { return float(FVector::Dist2D(Hut->GetActorLocation(), Player->GetActorLocation()) / 100.f); };
+	auto See = [&]() { return Hut->PostsSeeing(Player, FVector2D::ZeroVector, 0.f, true); };
+	float WorstReach = 0.f;
+	bool bClear = true;
+	// Runs until it has stood with both archers seeing the player for 2 s; the seconds it took (-1: never).
+	auto Settle = [&](float MaxSeconds)
+	{
+		float Good = 0.f;
+		for (float Time = 0.f; Time < MaxSeconds; Time += 1.f / 30.f)
+		{
+			Hut->Tick(1.f / 30.f);
+			const FHutHunt& H = Hut->GetHunt();
+			const FVector2D P = H.GetPos();
+			bClear &= T.IsWalkable(P.X, P.Y) && T.ShoreDistance(P.X, P.Y) > 8.f;
+			for (int32 I = 0; I < 2; ++I)
+			{
+				const FVector2D Foot(Hut->GetGait().Foot(I).Pos);
+				WorstReach = FMath::Max(WorstReach, float(FVector2D::Distance(Foot, ChickenHutWalk::FHutGait::Neutral(I, P, H.GetYaw()))));
+			}
+			Good = H.IsStanding() && See() == 2 ? Good + 1.f / 30.f : 0.f;
+			if (Good > 2.f)
+			{
+				return Time;
+			}
+		}
+		return -1.f;
+	};
+	const FLakeTerrain::FFrame Yard = T.YardFrame();
+	const FVector2D House = FLakeTerrain::HouseLocal();
+	struct FSpot { const TCHAR* Name; FVector2D XY; };
+	const FSpot Spots[] = {
+		{ TEXT("at the start"), T.PlayerSpawnXY() },
+		{ TEXT("behind the house"), Yard.ToWorld(House.X, House.Y + FLakeTerrain::HouseDepth + 2.f) },
+		{ TEXT("the far end of the yard"), T.PointAt(T.YardAngle, T.ShoreWidth(T.YardAngle) - 2.f) },
+		{ TEXT("beside the house"), Yard.ToWorld(House.X - 9.f, House.Y + 4.f) },
+		{ TEXT("across the lake"), T.PointAt(T.YardAngle + UE_PI, 20.f) },
+		{ TEXT("east"), T.PointAt(0.f, 25.f) },
+		{ TEXT("west"), T.PointAt(UE_PI, 25.f) },
+	};
+	for (const FSpot& S : Spots)
+	{
+		Put(S.XY);
+		const FVector Before = Hut->GetActorLocation();
+		const float Took = Settle(240.f);
+		AddInfo(FString::Printf(TEXT("%s: %.0f s, walked %.0f m, %.0f m away"), S.Name, Took, FVector::Dist2D(Before, Hut->GetActorLocation()) / 100.f, Dist()));
+		TestTrue(FString::Printf(TEXT("%s: both archers can shoot"), S.Name), Took >= 0.f);
+		TestTrue(FString::Printf(TEXT("%s: %.0f m away"), S.Name, Dist()), Dist() < FHutHunt::LeaveMetres && Dist() > FHutHunt::NearMetres);
+		// Then it doesn't move, nor when the player takes a few steps.
+		const FVector Stood = Hut->GetActorLocation();
+		for (int32 i = 0; i < 300; ++i)
+		{
+			Hut->Tick(1.f / 30.f);
+		}
+		TestTrue(FString::Printf(TEXT("%s: stands still"), S.Name), FVector::Dist2D(Stood, Hut->GetActorLocation()) < 1.f);
+	}
+	TestTrue(TEXT("always on the meadow"), bClear);
+	TestTrue(FString::Printf(TEXT("feet stay under it (%.1f m)"), WorstReach), WorstReach < 5.f);
+
+	// Right under it: walks off to where they can shoot.
+	Put(Hut->GetHunt().GetPos());
+	TestTrue(TEXT("player under the hut"), Settle(240.f) >= 0.f && Dist() > FHutHunt::NearMetres);
+
+	// Behind a wall-gun wall: comes round it.
+	Put(T.PointAt(0.f, 25.f));
+	Settle(240.f);
+	const FVector Feet = Player->GetActorLocation() - FVector(0, 0, 95.f);
+	const FVector ToHut = (Hut->GetActorLocation() - Feet).GetSafeNormal2D();
+	float Yaw = 0.f;
+	const FVector Base = WallRules::Placement(Feet, Feet + ToHut * 220.f, Yaw);
+	AWallBlock* Wall = AWallBlock::Raise(World, FVector(Base.X, Base.Y, Feet.Z), Yaw, 0.f);
+	for (int32 i = 0; i < 30; ++i)
+	{
+		Wall->Tick(1.f / 30.f);
+	}
+	AddInfo(FString::Printf(TEXT("behind a wall: %d see"), See()));
+	TestTrue(TEXT("behind a wall: they can shoot again"), Settle(240.f) >= 0.f);
+
+	// Nowhere to shoot from (in the house): keeps walking about near the player.
+	const FVector2D In = Yard.ToWorld(House.X, House.Y + 4.f);
+	Player->SetActorLocation(FVector(Origin + In * 100.f, T.HouseBaseZ() * 100.f + 110.f));
+	Settle(120.f);
+	AddInfo(FString::Printf(TEXT("in the house: %.0f m away, %d see"), Dist(), See()));
+	TestTrue(TEXT("in the house: comes near"), Dist() < 130.f);
+
+	// Any other day: its old walk again, from its old place.
+	Hut->SetHunting(false);
+	TestTrue(TEXT("the old walk"), !Hut->IsHunting() && Hut->IsWalking() && FVector2D::Distance(FVector2D(Hut->GetActorLocation()), Origin + T.HutFrame().Origin * 100.f) < 50.f);
 	return true;
 }
 

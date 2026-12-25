@@ -404,6 +404,17 @@ bool FTouchControlsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Run clear of the resting stick"), FVector2D::Distance(T.RunCenter(), T.StickRestCenter()) > T.StickRadius() + T.SmallButtonRadius());
 	TestTrue(TEXT("Run below the health / energy bars"), T.RunCenter().Y - T.SmallButtonRadius() * 1.3f > 150.f);
 
+	// GRENADE: only in multiplayer, clear of its neighbours.
+	T.TouchBegin(8, T.GrenadeCenter());
+	TestFalse(TEXT("No GRENADE elsewhere"), T.ConsumeGrenade());
+	T.TouchEnd(8);
+	T.SetGrenadeAvailable(true);
+	T.TouchBegin(8, T.GrenadeCenter());
+	TestTrue(TEXT("Grenade press, once"), T.ConsumeGrenade() && !T.ConsumeGrenade());
+	T.TouchEnd(8);
+	T.SetGrenadeAvailable(false);
+	TestTrue(TEXT("Grenade clear of AIM and SWAP"), FMath::Min(FVector2D::Distance(T.GrenadeCenter(), T.AimCenter()), FVector2D::Distance(T.GrenadeCenter(), T.SwitchCenter())) > 2.f * T.SmallButtonRadius() * 1.3f);
+
 	// DASH: only for those who have it; clear of its neighbours.
 	T.TouchBegin(8, T.DashCenter());
 	TestFalse(TEXT("No DASH without the item"), T.ConsumeDash());

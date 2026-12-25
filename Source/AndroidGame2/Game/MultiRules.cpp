@@ -12,6 +12,7 @@ FArsenal MultiRules::StartingArsenal()
 	A.SetSlot(0, EWeapon::Pistol);
 	A.SetSlot(1, EWeapon::Knife);
 	A.SetSlot(2, EWeapon::Shotgun);
+	A.SetSlot(3, EWeapon::WallGun);
 	A.SelectSlot(0);
 	return A;
 }

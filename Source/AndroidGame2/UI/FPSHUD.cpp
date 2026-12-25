@@ -668,6 +668,14 @@ void AFPSHUD::DrawGame()
 			Text(C->IsPickupBlocked() ? FString(TEXT("The chicken stays: hold another weapon to swap")) : FString::Printf(TEXT("E: TAKE %s"), FWeaponSpec::Get(Pickup->GetWeapon()).Name), FVector2D(W * 0.5f, H * 0.66f), 1.4f, Accent);
 		}
 	}
+	if (C->GetGrenades() > 0)
+	{
+		const AFPSPlayerController* PC = Cast<AFPSPlayerController>(PlayerOwner);
+		if (!PC || !PC->UsesTouchUI())
+		{
+			Text(FString::Printf(TEXT("G: GRENADE (%d)"), C->GetGrenades()), FVector2D(W * 0.9f, H * 0.6f), 1.f, White);
+		}
+	}
 	if (const int32 Charges = AExplosive::CountC4(GetWorld()))
 	{
 		const AFPSPlayerController* PC = Cast<AFPSPlayerController>(PlayerOwner);
@@ -775,6 +783,17 @@ void AFPSHUD::DrawTouchControls()
 			Prev = P;
 		}
 		Triangle(Prev + FVector2D(-9.f, -6.f) * UIScale, Prev + FVector2D(9.f, -6.f) * UIScale, Prev + FVector2D(0.f, -18.f) * UIScale, White);
+	}
+
+	// GRENADE (multiplayer): how many are left this wave; grey when none.
+	if (C && C->HasUnlimitedPistol())
+	{
+		const int32 N = C->GetGrenades();
+		const bool bDown = T.HasRole(FTouchControls::ERole::Grenade);
+		Circle(T.GrenadeCenter(), T.SmallButtonRadius(), N > 0 ? FLinearColor(0.15f, 0.5f, 0.12f, bDown ? 0.85f : 0.6f) : FLinearColor(0.f, 0.f, 0.f, 0.28f));
+		Ring(T.GrenadeCenter(), T.SmallButtonRadius(), FLinearColor(1.f, 1.f, 1.f, N > 0 ? 0.7f : 0.35f));
+		Text(TEXT("GRENADE"), T.GrenadeCenter() - FVector2D(0.f, 14.f * UIScale), 0.6f, White);
+		Text(FString::Printf(TEXT("%d"), N), T.GrenadeCenter() + FVector2D(0.f, 18.f * UIScale), 1.f, White);
 	}
 
 	// DETONATE while C4 charges are lying around.
@@ -3051,7 +3070,7 @@ void AFPSHUD::DrawMultiScreen()
 	const float S = UIScale;
 	Text(TEXT("SURVIVAL MULTIPLAYER"), FVector2D(W * 0.5f, H * 0.08f), 2.4f, FLinearColor(1.f, 0.85f, 0.35f));
 	Text(TEXT("Two phones on the same Wi-Fi: one HOSTS, the other JOINS with the host's IP address."), FVector2D(W * 0.5f, H * 0.16f), 1.f, White);
-	Text(TEXT("Map: NOTHINGNESS, a plain empty square. Both have a pistol (never runs out), a knife and a shotgun."), FVector2D(W * 0.5f, H * 0.21f), 0.85f, White);
+	Text(TEXT("Map: NOTHINGNESS, a plain empty square. Both have a pistol (never runs out), a knife, a shotgun, a wall gun (1 wall) and 5 grenades."), FVector2D(W * 0.5f, H * 0.21f), 0.85f, White);
 	Text(TEXT("No shop. A fallen player comes back at the next wave; when both fall, it is over."), FVector2D(W * 0.5f, H * 0.25f), 0.85f, White);
 	const FString Ip = GetLocalIp();
 	OutlinedText(Ip.IsEmpty() ? FString(TEXT("This phone's IP: (no Wi-Fi?)")) : FString::Printf(TEXT("This phone's IP:  %s"), *Ip),

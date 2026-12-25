@@ -14,7 +14,7 @@
 class ANDROIDGAME2_API FTouchControls
 {
 public:
-	enum class ERole : uint8 { None, Stick, Look, Fire, Jump, Reload, Switch, Aim, Take, Run, Detonate, Turn, Dash };
+	enum class ERole : uint8 { None, Stick, Look, Fire, Jump, Reload, Switch, Aim, Take, Run, Detonate, Turn, Dash, Grenade };
 
 	void SetViewport(const FVector2D& InSize) { Viewport = InSize; }
 	const FVector2D& GetViewport() const { return Viewport; }
@@ -50,6 +50,10 @@ public:
 	bool IsDetonateAvailable() const { return bDetonateAvailable; }
 	/** True once per DETONATE press. */
 	bool ConsumeDetonate();
+	/** GRENADE only exists in multiplayer, while there are any left. */
+	void SetGrenadeAvailable(bool bAvailable) { bGrenadeAvailable = bAvailable; }
+	/** True once per GRENADE press. */
+	bool ConsumeGrenade();
 	/** True once per 180 press (turn round). */
 	bool ConsumeTurn();
 	/** DASH only exists while the player has that special item. */
@@ -69,6 +73,8 @@ public:
 	FVector2D AimCenter() const { return FVector2D(Viewport.X - Viewport.Y * 0.45f, Viewport.Y * 0.58f); }
 	/** Above AIM, left of SWAP. */
 	FVector2D DetonateCenter() const { return FVector2D(Viewport.X - Viewport.Y * 0.4f, Viewport.Y * 0.36f); }
+	/** The same place: multiplayer has no C4. */
+	FVector2D GrenadeCenter() const { return DetonateCenter(); }
 	/** Left side, above the move stick, under the health / energy bars. */
 	FVector2D RunCenter() const { return FVector2D(Viewport.Y * 0.17f, Viewport.Y * 0.34f); }
 	/** 180 (turn round): under RUN, left of where the move stick rests. */
@@ -114,6 +120,8 @@ private:
 	bool bTakeAvailable = false;
 	bool bDetonatePending = false;
 	bool bDetonateAvailable = false;
+	bool bGrenadePending = false;
+	bool bGrenadeAvailable = false;
 	bool bTurnPending = false;
 	bool bDashPending = false;
 	bool bDashAvailable = false;

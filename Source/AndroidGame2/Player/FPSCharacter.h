@@ -95,6 +95,14 @@ public:
 	bool TakePickup();
 	/** Screenshot tool (-lakeshots): take Weapon in hand and fire it once right now. */
 	void FireForShots(EWeapon Weapon);
+	/** SURVIVAL MULTIPLAYER: the GRENADE button throws one (no weapon slot needed), as long as there are any this wave. */
+	bool ThrowGrenade();
+	int32 GetGrenades() const { return Grenades; }
+	/** A bomb of ours hurt an enemy: the hit marker on the phone of whoever threw it. */
+	void ShowBlastMarker();
+	/** The host's blast, seen and heard on the other phone. */
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastBlast(FVector_NetQuantize Center, float Radius);
 	/** DETONATE: sets off every C4 charge lying around. */
 	void DetonateC4();
 
@@ -336,6 +344,20 @@ private:
 	void ClientRevive(FVector Location, float Yaw);
 	UFUNCTION(Client, Reliable)
 	void ClientRefill();
+	UFUNCTION(Client, Unreliable)
+	void ClientBlastMarker();
+	/** Our grenade: the host throws the real one, the other phones show a picture of it. */
+	UFUNCTION(Server, Reliable)
+	void ServerThrowGrenade(FVector_NetQuantize From, FVector_NetQuantize Velocity);
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastGrenade(FVector_NetQuantize From, FVector_NetQuantize Velocity);
+	/** Our wall: it rises on every phone (the host's stops the creatures, each phone's own its player and shots). */
+	UFUNCTION(Server, Reliable)
+	void ServerRaiseWall(FVector_NetQuantize Base, float Yaw);
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastRaiseWall(FVector_NetQuantize Base, float Yaw);
+	int32 Grenades = 0;
+	double LastGrenade = -10.0;
 	void RefillAll();
 	void AddDamageArrow(const FVector& From);
 	/** What the other player sees of us: a simple figure holding a gun (never drawn for ourselves). */

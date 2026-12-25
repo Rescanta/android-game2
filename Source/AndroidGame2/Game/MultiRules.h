@@ -8,7 +8,8 @@
  * the other JOINs by typing the host's IP. The same survival waves (SurvivalRules: groups of 6 melee spear creatures,
  * +10% health / +1% damage per level), but on a plain grey square with no grass and no fog except a band at the very
  * edges, past an invisible wall. Both players only have the PISTOL (unlimited bullets: only the magazine is shown),
- * the KNIFE and the SHOTGUN; no shop, no saves. A dead player comes back at the next level; both dead = game over.
+ * the KNIFE, the SHOTGUN, a WALL GUN with one wall and 5 GRENADES (thrown with their own button: the four weapon slots
+ * are full), all filled up again every wave; no shop, no saves. A dead player comes back at the next level; both dead = game over.
  * Plain C++ (tests).
  */
 namespace MultiRules
@@ -33,7 +34,11 @@ namespace MultiRules
 	/** True if a point (metres from the middle) is in the fog band (the middle of the square is clear). */
 	bool InFogBand(const FVector2D& XY);
 
-	/** The weapons both players have: pistol, knife, shotgun (pistol in hand). */
+	/** Grenades of each player per wave, and the shortest time between two throws. */
+	constexpr int32 Grenades = 5;
+	constexpr float GrenadeSeconds = 0.6f;
+
+	/** The weapons both players have: pistol, knife, shotgun, wall gun (pistol in hand). */
 	FArsenal StartingArsenal();
 	/** The pistol never runs out: its reserve is kept full. */
 	inline bool IsUnlimited(EWeapon Weapon) { return Weapon == EWeapon::Pistol; }

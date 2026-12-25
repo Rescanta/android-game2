@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "World/ChickenHutRules.h"
+#include "World/ChickenHutHunt.h"
 #include "World/ChickenHutWalk.h"
 #include "ChickenHut.generated.h"
 
@@ -33,6 +34,14 @@ public:
 	/** Lake Day 12 boss killed: freeze the chicken-leg hut in place so it stops walking. */
 	void StopWalkingForever();
 	bool IsWalking() const { return bWalking; }
+	/** Lake day 12 (true): stands where its archers can shoot the player and walks there if they can't (FHutHunt), from its
+	 *  usual starting place. False: its usual walk to and fro (starts it again if it was hunting or stopped). */
+	void SetHunting(bool bHunt);
+	bool IsHunting() const { return bHunting; }
+	const ChickenHutWalk::FHutHunt& GetHunt() const { return Hunt; }
+	/** How many archers' places on the porch have a free line to the player with the hut at Pos (lake metres) / Yaw; bNow: as
+	 *  it stands now, its own walls included. */
+	int32 PostsSeeing(const class AFPSCharacter* Player, const FVector2D& Pos, float YawDeg, bool bNow) const;
 	/** Take the hut off the map (hidden, no collision, standing still) or bring it back, starting its walk afresh. */
 	void SetPresent(bool bPresent);
 	bool IsPresent() const { return !IsHidden(); }
@@ -74,6 +83,9 @@ private:
 	UPROPERTY(Transient) TWeakObjectPtr<class ALakeWorld> Lake;
 	ChickenHutWalk::FHutRoute Route;
 	ChickenHutWalk::FHutGait Gait;
+	ChickenHutWalk::FHutHunt Hunt;
+	bool bHunting = false;
+	void StepHunt(float Dt);
 	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> StairParts; // left on the ground by StartWalking
 	bool bWalking = false;
 	bool bBuilt = false;

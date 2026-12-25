@@ -87,6 +87,7 @@ void AFPSPlayerController::SetupInputComponent()
 	ClickAction = MakeAction(this, TEXT("Click"), EInputActionValueType::Boolean);
 	PauseAction = MakeAction(this, TEXT("Pause"), EInputActionValueType::Boolean);
 	DetonateAction = MakeAction(this, TEXT("Detonate"), EInputActionValueType::Boolean);
+	GrenadeAction = MakeAction(this, TEXT("Grenade"), EInputActionValueType::Boolean);
 	DashAction = MakeAction(this, TEXT("Dash"), EInputActionValueType::Boolean);
 	TurnAction = MakeAction(this, TEXT("TurnAround"), EInputActionValueType::Boolean);
 	ClickAction->bTriggerWhenPaused = true; // menus work while the game is paused
@@ -138,6 +139,8 @@ void AFPSPlayerController::SetupInputComponent()
 	Mapping->MapKey(ClickAction, EKeys::Enter);
 	Mapping->MapKey(DetonateAction, EKeys::F);
 	Mapping->MapKey(DetonateAction, EKeys::Gamepad_FaceButton_Top);
+	Mapping->MapKey(GrenadeAction, EKeys::G);
+	Mapping->MapKey(GrenadeAction, EKeys::Gamepad_LeftShoulder);
 	Mapping->MapKey(DashAction, EKeys::C);
 	Mapping->MapKey(DashAction, EKeys::Gamepad_RightShoulder);
 	Mapping->MapKey(TurnAction, EKeys::T);
@@ -167,6 +170,7 @@ void AFPSPlayerController::SetupInputComponent()
 	EIC->BindAction(TakeAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnTake);
 	EIC->BindAction(PauseAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnPause);
 	EIC->BindAction(DetonateAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnDetonate);
+	EIC->BindAction(GrenadeAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnGrenade);
 	EIC->BindAction(RunAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnRun);
 	EIC->BindAction(DashAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnDash);
 	EIC->BindAction(TurnAction, ETriggerEvent::Started, this, &AFPSPlayerController::OnTurn);
@@ -952,6 +956,14 @@ void AFPSPlayerController::OnPause()
 	}
 }
 
+void AFPSPlayerController::OnGrenade()
+{
+	if (AFPSCharacter* C = GetPawn<AFPSCharacter>(); C && !bMenu)
+	{
+		C->ThrowGrenade();
+	}
+}
+
 void AFPSPlayerController::OnDetonate()
 {
 	if (AFPSCharacter* C = GetPawn<AFPSCharacter>(); C && !bMenu)
@@ -1027,6 +1039,11 @@ void AFPSPlayerController::PlayerTick(float DeltaTime)
 	{
 		C->TryDash();
 	}
+	Touch.SetGrenadeAvailable(C->GetGrenades() > 0 && !C->IsDead());
+	if (Touch.ConsumeGrenade())
+	{
+		C->ThrowGrenade();
+	}
 	Touch.SetDetonateAvailable(AExplosive::CountC4(GetWorld()) > 0);
 	if (Touch.ConsumeDetonate())
 	{
@@ -1092,6 +1109,12 @@ void AFPSPlayerController::TickBot()
 	{
 		if (AFPSCharacter* C = GetPawn<AFPSCharacter>())
 		{
+			// Also a grenade every 4 s and the wall gun's wall once, on both sides.
+			if (int32(BotTime / 4.f) > int32((BotTime - GetWorld()->GetDeltaSeconds()) / 4.f) && C->ThrowGrenade())
+			{
+				UE_LOG(LogTemp, Log, TEXT("Multiplayer bot: threw a grenade, %d left"), C->GetGrenades());
+			}
+			C->SelectSlot(FMath::Fmod(BotTime, 12.f) > 9.f && FMath::Fmod(BotTime, 12.f) < 10.5f ? 3 : 0);
 			const AEnemyBase* Best = nullptr;
 			for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
 			{

@@ -23,7 +23,7 @@ AWallBlock::AWallBlock()
 	Mesh->SetVisibility(false);
 }
 
-AWallBlock* AWallBlock::Raise(UWorld* World, const FVector& BaseLocation, float YawDegrees, float Delay, float WidthCm, int32 MaxWalls)
+AWallBlock* AWallBlock::Raise(UWorld* World, const FVector& BaseLocation, float YawDegrees, float Delay, float WidthCm, int32 MaxWalls, AActor* Builder)
 {
 	if (!World)
 	{
@@ -33,7 +33,7 @@ AWallBlock* AWallBlock::Raise(UWorld* World, const FVector& BaseLocation, float 
 	TArray<AWallBlock*> Standing;
 	for (TActorIterator<AWallBlock> It(World); It; ++It)
 	{
-		if (!It->bCrumbling)
+		if (!It->bCrumbling && It->GetOwner() == Builder)
 		{
 			Standing.Add(*It);
 		}
@@ -44,6 +44,7 @@ AWallBlock* AWallBlock::Raise(UWorld* World, const FVector& BaseLocation, float 
 		Standing[i]->Crumble();
 	}
 	FActorSpawnParameters P;
+	P.Owner = Builder;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	AWallBlock* Wall = World->SpawnActor<AWallBlock>(AWallBlock::StaticClass(), BaseLocation, FRotator(0.f, YawDegrees, 0.f), P);
 	if (Wall)
