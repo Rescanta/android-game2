@@ -38,6 +38,12 @@ fast_forward() {
 	fi
 }
 
+# Auto-saved commits (tools/autocommit.sh) skipped the pre-commit tests.
+if git log --format=%s dev..HEAD | grep '^WIP: ' >/dev/null; then
+	echo "ship: branch has auto-saved WIP commits, running tests..."
+	"$PROJECT_DIR/tools/test.sh"
+fi
+
 for attempt in 1 2 3; do
 	before=$(git rev-parse HEAD)
 	# Fixed message: the default one names the thread branch (t3code/...), which would land in dev/main history.

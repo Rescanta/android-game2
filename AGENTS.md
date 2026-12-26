@@ -447,6 +447,11 @@ Thread branches are never pushed (a global hook refuses `t3code/*`); only `dev` 
 2. Commit on the thread branch (pre-commit hook runs tests when Source/Config/uproject changed). The commit
    SUBJECT is shown in the game as the build's feature name (menu: last 3, HUD: latest), so write it as a
    short feature name. `tools/stamp-build.sh` skips merge commits and commits that don't touch the game.
+   ALWAYS commit before you end a turn, without asking, even if the work isn't shipped yet: never leave
+   uncommitted files. Safety net: `tools/autocommit.sh` (systemd user timer every 10 min, installed by
+   `tools/install-autocommit-timer.sh`, which copies it to `~/.local/share/android-game2/`: rerun after editing it)
+   commits work left untouched for 30 min on any branch but `main`/`dev` as `WIP: <branch name>`, without tests. If your
+   last commit is a WIP one, give it a real subject (`git commit --amend`) before shipping; `ship.sh` tests it.
 3. At the END of a task, ONCE: `tools/ship.sh`. It merges the latest `dev` in (other threads' work; on a
    conflict: resolve, `git commit --no-edit`, rerun), re-runs the tests if that brought code, moves `dev`
    to it and pushes, builds + installs on the real phone (`tools/run-on-phone.sh`, one phone install at a time),

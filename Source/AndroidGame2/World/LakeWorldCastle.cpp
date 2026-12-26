@@ -130,6 +130,32 @@ namespace CastleBuildLocal
 		return PMC;
 	}
 
+	/** Flat rectangular grass slab with black vertex colour so M_Terrain renders pure Grass (T_CastleGrass), not gravel/dirt/path. */
+	UProceduralMeshComponent* AddGrassSlab(AActor* Owner, USceneComponent* Root, const FVector& OriginCm,
+		float X0M, float X1M, float Y0M, float Y1M, float ZTopM, UMaterialInterface* Mat)
+	{
+		const float X0 = OriginCm.X + X0M * CM, X1 = OriginCm.X + X1M * CM;
+		const float Y0 = OriginCm.Y + Y0M * CM, Y1 = OriginCm.Y + Y1M * CM;
+		const float Z = OriginCm.Z + ZTopM * CM;
+		const TArray<FVector> V = { { X0, Y0, Z }, { X1, Y0, Z }, { X0, Y1, Z }, { X1, Y1, Z } };
+		const TArray<FVector> N = { FVector::UpVector, FVector::UpVector, FVector::UpVector, FVector::UpVector };
+		const TArray<FVector2D> UV = { { X0M / 2.5f, Y0M / 2.5f }, { X1M / 2.5f, Y0M / 2.5f }, { X0M / 2.5f, Y1M / 2.5f }, { X1M / 2.5f, Y1M / 2.5f } };
+		const TArray<FColor> C = { FColor(0, 0, 0, 255), FColor(0, 0, 0, 255), FColor(0, 0, 0, 255), FColor(0, 0, 0, 255) };
+		const TArray<int32> T = { 0, 2, 1, 1, 2, 3 };
+		UProceduralMeshComponent* PMC = NewObject<UProceduralMeshComponent>(Owner, NAME_None, RF_Transient);
+		PMC->SetupAttachment(Root);
+		PMC->bUseAsyncCooking = false;
+		PMC->SetMobility(EComponentMobility::Static);
+		PMC->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+		PMC->CreateMeshSection(0, V, T, N, UV, C, TArray<FProcMeshTangent>(), true);
+		if (Mat)
+		{
+			PMC->SetMaterial(0, Mat);
+		}
+		PMC->RegisterComponent();
+		return PMC;
+	}
+
 	/**
 	 * A whole flight of steps as one mesh: risers, sides, back (and vaulted underside) in Stone, treads in Tread. The big side
 	 * that faces away from the middle of the castle is in Away (the user's photo of a field stone wall); the grand stairs in the
@@ -293,6 +319,13 @@ void ALakeWorld::BuildCastle()
 	if (!MatCastleGold) { MatCastleGold = MatMetal; }
 	if (!MatCastleIron) { MatCastleIron = MatMetal; }
 	if (!MatCastleGlass) { MatCastleGlass = MatGlass; }
+	if (TexCastleGrass)
+	{
+		if (UMaterialInstanceDynamic* MID = Cast<UMaterialInstanceDynamic>(MatTerrain))
+		{
+			MID->SetTextureParameterValue(TEXT("Grass"), TexCastleGrass);
+		}
+	}
 
 	// Crisp alpine morning/afternoon atmospheric clarity (keeps castle razor-sharp while distant peaks gain blue depth).
 	if (UExponentialHeightFogComponent* Fog = FindComponentByClass<UExponentialHeightFogComponent>())
@@ -614,9 +647,9 @@ void ALakeWorld::BuildCastleCourtyard()
 				BoxM(MatCastleStoneTrim, CX - 0.32f, CX + 0.32f, CY - 0.32f, CY + 0.32f, GZ, GZ + CurbH + 0.12f);
 			}
 		}
-		// Rich emerald lawn slab tucked cleanly inside the curb (3 cm proud of courtyard floor -> zero z-fighting,
-		// and real swaying 3D GrassRing blades root directly on top!).
-		BoxM(MatTerrain, Bed.X0 + CurbT, Bed.X1 - CurbT, Bed.Y0 + CurbT, Bed.Y1 - CurbT, GZ - 0.05f, GZ + 0.04f);
+		// Rich emerald lawn slab tucked cleanly inside the curb (4 cm proud of courtyard floor -> zero z-fighting,
+		// black vertex colour so M_Terrain shows T_CastleGrass, and real swaying 3D GrassRing blades root directly on top!).
+		Generated.Add(CastleBuildLocal::AddGrassSlab(this, Root, O, Bed.X0 + CurbT, Bed.X1 - CurbT, Bed.Y0 + CurbT, Bed.Y1 - CurbT, GZ + 0.04f, MatTerrain));
 
 		// Carved stone garden bench along the inner fountain-facing side of each garden bed.
 		const float BenchY = Bed.Y0 < 0.f ? Bed.Y1 + 0.55f : Bed.Y0 - 0.55f;

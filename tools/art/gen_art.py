@@ -560,6 +560,7 @@ CASTLE_PHOTO_N = 1024
 CASTLE_PHOTOS = [
 	("T_CastleCobble", os.path.join(ROOT, "SourceArt", "Reference", "castle_steps.jpg")),
 	("T_CastleSteps", os.path.join(ROOT, "SourceArt", "Reference", "castle_floor.jpg")),
+	("T_CastleGrass", os.path.join(ROOT, "SourceArt", "Reference", "castle_grass.jpg")),
 ]
 
 
