@@ -77,8 +77,13 @@ UMaterialInterface* AShopRoom::GreyOf(UMaterialInterface* Mat)
 	}
 	else if (UMaterialInterface* Metal = LoadShopMaterial(TEXT("MI_GunMetal")))
 	{
-		// Metal and wood: both in the metal's colourless texture, the wood lighter.
-		const float Shade = Mat == SteelMetal ? 0.1f : 0.32f;
+		// Metal and wood: both in the metal's colourless texture, keeping relative brightness.
+		FLinearColor Tint;
+		float Shade = Mat == SteelMetal ? 0.1f : 0.32f;
+		if (Mat != SteelMetal && Mat->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Tint")), Tint))
+		{
+			Shade = FMath::Clamp(ShopRoomRules::Grey(Tint).R * 0.65f, 0.06f, 0.45f);
+		}
 		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Metal, this);
 		D->SetVectorParameterValue(TEXT("Tint"), FLinearColor(Shade, Shade, Shade, 1.f));
 		D->SetScalarParameterValue(TEXT("Metallic"), 0.f);

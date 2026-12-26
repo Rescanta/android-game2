@@ -646,6 +646,7 @@ void ALakeShotDirector::Setup()
 	Firing(TEXT("17_impact_ground"), EWeapon::Pistol, -12.f, 0.3f);
 	Firing(TEXT("17b_bullet_line"), EWeapon::Sniper, -1.f, 0.35f);
 	Firing(TEXT("17b2_rifle"), EWeapon::Rifle, -3.f, 0.03f);
+	Firing(TEXT("17b3_machine_gun"), EWeapon::MachineGun, -3.f, 0.25f);
 	Firing(TEXT("17c_rocket_flying"), EWeapon::Rocket, 0.f, 0.25f);
 	Firing(TEXT("17d_rocket_boom"), EWeapon::Rocket, -9.f, 0.4f);
 	Firing(TEXT("17e_grenade"), EWeapon::LongGrenade, 8.f, 0.3f);
