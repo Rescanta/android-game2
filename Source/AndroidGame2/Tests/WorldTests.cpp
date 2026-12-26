@@ -48,6 +48,36 @@ namespace WorldTestsLocal
 }
 using WorldTestsLocal::IsTreeModel;
 
+/** The footpaths are drawn right up to where the grass tufts begin (FLakeTerrain::PathEdgeMetres): no brown under the grass, no grass photo on the path. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLakePathEdgeTest, "AndroidGame2.Lake.PathEdge",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FLakePathEdgeTest::RunTest(const FString& Parameters)
+{
+	const FLakeTerrain T;
+	int32 Grass = 0, Path = 0;
+	for (float X = -T.HalfX; X < T.HalfX; X += 0.9f)
+	{
+		for (float Y = -T.HalfY; Y < T.HalfY; Y += 0.9f)
+		{
+			const FLinearColor W = T.SurfaceWeights(X, Y);
+			if (W.R > FLakeTerrain::GrassMaxGravel || W.G == 0.f)
+			{
+				continue; // the shore, or no path near
+			}
+			const float Edge = T.PathEdgeMetres(X, Y);
+			const bool bTufts = W.B <= FLakeTerrain::GrassMaxDirt;
+			bTufts ? ++Grass : ++Path;
+			if (bTufts ? Edge > 0.03f : Edge < -0.03f)
+			{
+				AddError(FString::Printf(TEXT("At %.1f, %.1f: dirt %.2f, but %.2f m inside the path's edge"), X, Y, W.B, Edge));
+				return false;
+			}
+		}
+	}
+	TestTrue(TEXT("Both sides of the edge looked at"), Grass > 200 && Path > 500);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLakeGroundCollisionTest, "AndroidGame2.Lake.GroundCollision",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)

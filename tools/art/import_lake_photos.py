@@ -1,4 +1,4 @@
-"""Unreal Editor Python (headless, tools/build-lake-photos.sh): import T_Path, T_LakeSky and T_Brick (the user's photos) and rebuild
+"""Unreal Editor Python (headless, tools/build-lake-photos.sh): import T_Grass, T_Path, T_LakeSky and T_Brick (the user's photos) and rebuild
 the materials that show them (M_Terrain, M_LakeSky, MI_Brick)."""
 import os
 import sys
@@ -11,9 +11,9 @@ import build_content as bc
 
 
 def main():
-	photos = ("T_Path", "T_LakeSky", "T_Brick")
+	photos = ("T_Grass", "T_Path", "T_LakeSky", "T_Brick")
 	bc.import_files([os.path.join(bc.GEN, "Textures", n + ".png") for n in photos], bc.TEX_DIR)
-	tex = {n: bc.eal.load_asset(bc.TEX_DIR + "/" + n) for n in ("T_Grass", "T_Gravel", "T_Dirt", "T_Macro", "T_White") + photos}
+	tex = {n: bc.eal.load_asset(bc.TEX_DIR + "/" + n) for n in ("T_Gravel", "T_Dirt", "T_Macro", "T_White") + photos}
 	for n in photos:
 		bc.texture_settings(n, tex[n])
 		bc.eal.save_loaded_asset(tex[n])

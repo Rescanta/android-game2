@@ -126,6 +126,28 @@ struct ANDROIDGAME2_API FLakeTerrain
 	 * B = dirt (path, forest floor, lake bed). Grass where all are 0.
 	 */
 	FLinearColor SurfaceWeights(float X, float Y) const;
+	/** Grass tufts grow where gravel (R) and dirt (B) are at most this (ALakeWorld::IsGrassSpot). The ground material gets the same
+	 * numbers on the Lake: up to them it shows the photo grass alone, gravel, dirt and footpaths only blend in past them. */
+	static constexpr float GrassMaxGravel = 0.3f;
+	static constexpr float GrassMaxDirt = 0.5f;
+	/**
+	 * The Lake's footpaths: metres from here to the edge of the bare strip (where SurfaceWeights' dirt falls to GrassMaxDirt and the
+	 * tufts begin), + on the path, - beside it. M_Terrain draws the same per pixel (the ~1.5 m ground grid can't): the path round
+	 * the lake from the distance to its middle in the vertex alpha (PathAlpha), the straight ones from PathStrips.
+	 */
+	float PathEdgeMetres(float X, float Y) const;
+	/** A straight path: Half metres to both sides of the line from Origin along Along, between From and To metres. */
+	struct FPathStrip
+	{
+		FVector2D Origin, Along;
+		float Half, From, To;
+		float EdgeMetres(const FVector2D& P) const;
+	};
+	TStaticArray<FPathStrip, 2> PathStrips() const; // house door -> shore, Lake castle gate -> footpath
+	static constexpr float PathHalfMetres = 1.57f;
+	/** The path round the lake: signed distance to its middle, as vertex alpha. */
+	float PathAlpha(float X, float Y) const;
+	static constexpr float PathAlphaMetres = 12.f;
 
 	/**
 	 * Local frame of the yard: origin on the shoreline, +Y inland (away from the lake), +X along the shore,

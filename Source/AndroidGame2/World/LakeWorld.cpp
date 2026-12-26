@@ -789,7 +789,24 @@ void ALakeWorld::LoadAssets()
 	MatWater = Mat(TEXT("M_Water"));
 	if (MatTerrain)
 	{
-		MatTerrain = UMaterialInstanceDynamic::Create(MatTerrain, this, TEXT("M_Terrain_Shadowed"));
+		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(MatTerrain, this, TEXT("M_Terrain_Shadowed"));
+		if (!Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins)
+		{
+			// The Lake: the photo grass alone under every grass tuft (IsGrassSpot).
+			MID->SetScalarParameterValue(TEXT("GrassMaxGravel"), FLakeTerrain::GrassMaxGravel);
+			MID->SetScalarParameterValue(TEXT("GrassMaxDirt"), FLakeTerrain::GrassMaxDirt);
+			MID->SetScalarParameterValue(TEXT("PathAlphaMetres"), FLakeTerrain::PathAlphaMetres);
+			MID->SetScalarParameterValue(TEXT("PathHalf"), FLakeTerrain::PathHalfMetres);
+			const TStaticArray<FLakeTerrain::FPathStrip, 2> Strips = Terrain.PathStrips();
+			for (int32 i = 0; i < Strips.Num(); ++i)
+			{
+				const FLakeTerrain::FPathStrip& S = Strips[i];
+				const FVector2D O = S.Origin + FVector2D(GetActorLocation()) / M;
+				MID->SetVectorParameterValue(*FString::Printf(TEXT("Strip%dLine"), i), FLinearColor(O.X, O.Y, S.Along.X, S.Along.Y));
+				MID->SetVectorParameterValue(*FString::Printf(TEXT("Strip%dSize"), i), FLinearColor(S.Half, S.From, S.To, 0.f));
+			}
+		}
+		MatTerrain = MID;
 	}
 	if (MatWater)
 	{
@@ -1059,6 +1076,7 @@ void ALakeWorld::BuildTerrain()
 
 	TArray<float> Heights;
 	TArray<FColor> Colors;
+	const bool bLake = !Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins;
 	TArray<bool> Deep; // out in the lake past the shore band: no lake bed there (an invisible floor instead)
 	Deep.SetNumUninitialized(VX * (NY + 1));
 	Heights.SetNumUninitialized(VX * (NY + 1));
@@ -1070,7 +1088,7 @@ void ALakeWorld::BuildTerrain()
 			Heights[J * VX + I] = Terrain.Height(X(I), Y(J));
 			Deep[J * VX + I] = Terrain.ShoreDistance(X(I), Y(J)) < -(FLakeTerrain::ShoreBandMetres + Sp);
 			const FLinearColor W = Terrain.SurfaceWeights(X(I), Y(J));
-			Colors[J * VX + I] = FColor(uint8(W.R * 255.f), uint8(W.G * 255.f), uint8(W.B * 255.f), 255);
+			Colors[J * VX + I] = FColor(uint8(W.R * 255.f), uint8(W.G * 255.f), uint8(W.B * 255.f), bLake ? uint8(FMath::RoundToInt(255.f * Terrain.PathAlpha(X(I), Y(J)))) : uint8(255));
 		}
 	}
 	auto H = [&](int32 I, int32 J) { return Heights[FMath::Clamp(J, 0, NY) * VX + FMath::Clamp(I, 0, NX)]; };
@@ -1943,7 +1961,7 @@ bool ALakeWorld::IsGrassSpot(const FVector2D& P) const
 		return false;
 	}
 	const FLinearColor W = Terrain.SurfaceWeights(P.X, P.Y);
-	if (W.R > 0.3f || W.B > 0.5f)
+	if (W.R > FLakeTerrain::GrassMaxGravel || W.B > FLakeTerrain::GrassMaxDirt)
 	{
 		return false; // gravel, footpaths, forest floor
 	}

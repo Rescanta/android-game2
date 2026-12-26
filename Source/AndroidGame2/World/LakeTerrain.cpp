@@ -372,6 +372,46 @@ float FLakeTerrain::Height(float X, float Y) const
 	return CW > 0.f ? FMath::Lerp(H, Flat, CW) : H;
 }
 
+float FLakeTerrain::FPathStrip::EdgeMetres(const FVector2D& P) const
+{
+	const FVector2D D = P - Origin;
+	const double Y = D | Along;
+	return float(FMath::Min3(Half - FMath::Abs(D ^ Along), Y - From, To - Y));
+}
+
+TStaticArray<FLakeTerrain::FPathStrip, 2> FLakeTerrain::PathStrips() const
+{
+	// Half widths = where each path's dirt in SurfaceWeights is GrassMaxDirt (test Lake.PathEdge).
+	const FFrame Yard = YardFrame();
+	const FVector2D House = HouseLocal();
+	const FVector2D Door = Yard.ToWorld(House.X, 0.f);
+	const FFrame Castle = LakeCastleFrame();
+	const float CastleEnd = LakeCastleRules::CastleShoreMetres - PathOffset(YardAngle + LakeCastleRules::AngleFromYard) + 2.f;
+	TStaticArray<FPathStrip, 2> Out;
+	Out[0] = { Door, Yard.ToWorld(House.X, 1.f) - Door, 1.17f, 1.f, float(House.Y) };
+	Out[1] = { Castle.Origin, Castle.ToWorld(0.f, 1.f) - Castle.Origin, 2.3f, float(LakeCastleRules::GateFrontY) - 0.5f, CastleEnd };
+	return Out;
+}
+
+float FLakeTerrain::PathAlpha(float X, float Y) const
+{
+	float Theta = 0.f;
+	const float S = ShoreDistance(X, Y, &Theta);
+	return FMath::Clamp(0.5f + (S - PathOffset(Theta)) / PathAlphaMetres, 0.f, 1.f);
+}
+
+float FLakeTerrain::PathEdgeMetres(float X, float Y) const
+{
+	float Theta = 0.f;
+	const float S = ShoreDistance(X, Y, &Theta);
+	float Edge = PathHalfMetres - FMath::Abs(S - PathOffset(Theta));
+	for (const FPathStrip& Strip : PathStrips())
+	{
+		Edge = FMath::Max(Edge, Strip.EdgeMetres(FVector2D(X, Y)));
+	}
+	return Edge;
+}
+
 FLinearColor FLakeTerrain::SurfaceWeights(float X, float Y) const
 {
 	if (bRuins)
@@ -403,7 +443,7 @@ FLinearColor FLakeTerrain::SurfaceWeights(float X, float Y) const
 	// Footpath around the lake.
 	const float PathMask = 1.f - FMath::SmoothStep(1.f, 2.3f, FMath::Abs(S - PathOffset(Theta)));
 	B = FMath::Max(B, PathMask * 0.85f);
-	// Its photo ground reaches a little under the grass on both sides: the ground grid (~1 m) can't follow a sharper edge.
+	// Its photo ground reaches a little under the grass (~1 m ground grid); the material trims it to the bare strip (PathEdgeMetres).
 	float G = 1.f - FMath::SmoothStep(1.6f, 2.8f, FMath::Abs(S - PathOffset(Theta)));
 	// Forest floor.
 	B = FMath::Max(B, FMath::SmoothStep(Width - 5.f, Width + 4.f, S));

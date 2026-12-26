@@ -324,6 +324,9 @@ void ALakeWorld::BuildCastle()
 		if (UMaterialInstanceDynamic* MID = Cast<UMaterialInstanceDynamic>(MatTerrain))
 		{
 			MID->SetTextureParameterValue(TEXT("Grass"), TexCastleGrass);
+			MID->SetScalarParameterValue(TEXT("GrassTile"), 250.f);
+			MID->SetVectorParameterValue(TEXT("GrassTint"), FLinearColor::White);
+			MID->SetVectorParameterValue(TEXT("GrassTintFar"), FLinearColor::White);
 		}
 	}
 

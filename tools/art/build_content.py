@@ -55,7 +55,7 @@ def texture_settings(name, tex):
 	if name.startswith("T_Face"):
 		# Keep the creature's eyes and teeth crisp at a distance (smaller mips are sharpened, not just blurred).
 		tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN6)
-	if name in ("T_CastleStone", "T_CastleCobble", "T_CastleSteps", "T_CastleGrass", "T_Path", "T_Brick", "T_LakeCastleStone", "T_CastleRailStone"):
+	if name in ("T_CastleStone", "T_CastleCobble", "T_CastleSteps", "T_CastleGrass", "T_Grass", "T_Path", "T_Brick", "T_LakeCastleStone", "T_CastleRailStone"):
 		# Keep the photo textures at full 1024px resolution on mobile (sg.TextureQuality=0 otherwise drops
 		# streamed textures by 2.5 mips down to 128-256px) and sharpen mips so stones stay crisp at distance.
 		tex.set_editor_property("never_stream", True)
@@ -634,26 +634,70 @@ def material_terrain(textures):
 		connect(xy, "", d, "A")
 		connect(c, "", d, "B")
 		return d
-	uv_grass = uv_div(250.0, 0)
+	uv_dirt = uv_div(250.0, 0)
 	uv_fine = uv_div(140.0, 250)
 	uv_macro = uv_div(4000.0, 500)
 	grass = tex_param(m, "Grass", textures["T_Grass"], -900, -200)
 	gravel = tex_param(m, "Gravel", textures["T_Gravel"], -900, 100)
 	dirt = tex_param(m, "Dirt", textures["T_Dirt"], -900, 400)
 	macro = tex_param(m, "Macro", textures["T_Macro"], -900, 700, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+	# cm of ground per grass picture; Castle Defence (its own grass photo) sets its own.
+	uv_grass = expr(m, unreal.MaterialExpressionDivide, -1200, -200)
+	connect(xy, "", uv_grass, "A")
+	connect(scalar(m, "GrassTile", 170.0, -1400, -200), "", uv_grass, "B")
 	connect(uv_grass, "", grass, "UVs")
 	connect(uv_fine, "", gravel, "UVs")
-	connect(uv_grass, "", dirt, "UVs")
+	connect(uv_dirt, "", dirt, "UVs")
 	connect(uv_macro, "", macro, "UVs")
-	vc = expr(m, unreal.MaterialExpressionVertexColor, -900, 1000)
+	raw = expr(m, unreal.MaterialExpressionVertexColor, -900, 1000)
+	# On the Lake (FLakeTerrain::GrassMaxGravel / GrassMaxDirt, set by ALakeWorld) nothing but the grass photo shows up to these
+	# weights: that is where the grass tufts grow. Per pixel: the ground's ~1 m grid can't follow the footpaths' edges. 0 = plain blend.
+	vc = custom(m, """float r = saturate((W.r - MaxR) / (1.0 - MaxR));
+float b = saturate((W.b - MaxB) / (1.0 - MaxB));
+float g = W.g;
+if (MaxB > 0.0)
+{
+	// Metres inside the bare strip of the nearest footpath, as FLakeTerrain::PathEdgeMetres; its edge is 0.3 m wide.
+	float e = Half - abs((A - 0.5) * Metres);
+	float2 d = XY * 0.01 - L0.xy;
+	float y = dot(d, L0.zw);
+	e = max(e, min(min(S0.x - abs(d.x * L0.w - d.y * L0.z), y - S0.y), S0.z - y));
+	d = XY * 0.01 - L1.xy;
+	y = dot(d, L1.zw);
+	e = max(e, min(min(S1.x - abs(d.x * L1.w - d.y * L1.z), y - S1.y), S1.z - y));
+	g = saturate(0.5 + e * 3.3);
+}
+return float3(r, g, b);""", ["W", "MaxR", "MaxB", "A", "Metres", "Half", "XY", "L0", "S0", "L1", "S1"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -700, 1000)
+	connect(raw, "", vc, "W")
+	connect(raw, "A", vc, "A")
+	connect(xy, "", vc, "XY")
+	for i, (pin, name) in enumerate((("MaxR", "GrassMaxGravel"), ("MaxB", "GrassMaxDirt"), ("Metres", "PathAlphaMetres"), ("Half", "PathHalf"))):
+		connect(scalar(m, name, 0.0, -1100, 1100 + 80 * i), "", vc, pin)
+	for i, (pin, name) in enumerate((("L0", "Strip0Line"), ("S0", "Strip0Size"), ("L1", "Strip1Line"), ("S1", "Strip1Size"))):
+		p = vector(m, name, (0, 0, 0, 0), -1100, 1500 + 200 * i)
+		connect(p, "RGBA" if name.endswith("Line") else "", vc, pin)
+	def weight(channel, y):
+		c = expr(m, unreal.MaterialExpressionComponentMask, -600, y, r=channel == "R", g=channel == "G", b=channel == "B", a=False)
+		connect(vc, "", c, "")
+		return c
 	l1 = expr(m, unreal.MaterialExpressionLinearInterpolate, -500, 0)
-	connect(grass, "RGB", l1, "A")
+	# The sun is strong: untinted, the grass photo washes out to pale straw. Castle Defence sets its own tint too.
+	grass_tint = expr(m, unreal.MaterialExpressionMultiply, -650, -150)
+	connect(grass, "RGB", grass_tint, "A")
+	# Far off, where there are no more tufts (20 -> 45 m), it takes on their green, or the meadow would turn dull olive there.
+	by_distance = custom(m, "return lerp(Near.rgb, Far.rgb, saturate((D - 2000.0) / 2500.0));", ["Near", "Far", "D"],
+		unreal.CustomMaterialOutputType.CMOT_FLOAT3, -750, -400)
+	connect(vector(m, "GrassTint", (0.10, 0.20, 0.07, 1), -1000, -500), "", by_distance, "Near")
+	connect(vector(m, "GrassTintFar", (0.10, 0.36, 0.06, 1), -1000, -300), "", by_distance, "Far")
+	connect(expr(m, unreal.MaterialExpressionPixelDepth, -1000, -150), "", by_distance, "D")
+	connect(by_distance, "", grass_tint, "B")
+	connect(grass_tint, "", l1, "A")
 	connect(gravel, "RGB", l1, "B")
-	connect(vc, "R", l1, "Alpha")
+	connect(weight("R", 1000), "", l1, "Alpha")
 	l2 = expr(m, unreal.MaterialExpressionLinearInterpolate, -300, 200)
 	connect(l1, "", l2, "A")
 	connect(dirt, "RGB", l2, "B")
-	connect(vc, "B", l2, "Alpha")
+	connect(weight("B", 1080), "", l2, "Alpha")
 	path_tex = expr(m, unreal.MaterialExpressionTextureObjectParameter, -900, 1250, parameter_name="Path", texture=textures["T_Path"])
 	path = custom(m, """float2 dx = ddx(UV), dy = ddy(UV);
 if (W < 0.004) { return Ground; }
@@ -662,7 +706,7 @@ return lerp(Ground, Texture2DSampleGrad(Path, PathSampler, UV, dx, dy).rgb * flo
 	connect(l2, "", path, "Ground")
 	connect(path_tex, "", path, "Path")
 	connect(uv_div(300.0, 1400), "", path, "UV")
-	connect(vc, "G", path, "W")
+	connect(weight("G", 1160), "", path, "W")
 	# Macro: multiply by 0.75..1.25
 	mscale = expr(m, unreal.MaterialExpressionMultiply, -500, 700)
 	half = expr(m, unreal.MaterialExpressionConstant, -700, 800, r=0.5)

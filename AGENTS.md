@@ -62,8 +62,11 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   `T_QT_Bark` (plain parts quilted into a seamless tile) + tint `photo_bark.TINT`; no extra triangles. The OLD TREE (`SM_OldTree`, `/Game/OldTree`, 12.6 m, modelled
   round the whole photo incl. the bare wood, ~14.5k triangles) stands once in the yard behind the spawn (`ALakeWorld::OldTreeLocal`): solid, fellable,
   picture 15 of `T_TreeCards` far away. `tools/art/old_tree.py`, `photo_bark.py` -> `tools/build-old-tree.sh` (also redoes the tree pictures). Shots `80*`-`82`.
+  GROUND UNDER THE GRASS = the user's photo (`SourceArt/Reference/lake_grass.jpg` -> `T_Grass`, `tools/art/lake_grass.py`, 1.7 m per picture; user's wish: wherever tufts grow, nothing else shows
+  under them): `M_Terrain` lets gravel / dirt in only past `FLakeTerrain::GrassMaxGravel / GrassMaxDirt` (the same limits as `IsGrassSpot`) and draws the footpaths per pixel (`PathEdgeMetres`, `PathStrips`,
+  `PathAlpha` = the ground's vertex alpha; test `Lake.PathEdge`). `GrassTint` near, `GrassTintFar` (the tufts' green) from 20 to 45 m. Castle Defence sets its own grass picture + tints. Shot `02a_grass_ground`.
   PATHS + SKY from the user's photos (Lake map only): footpaths = `T_Path` (`SourceArt/Reference/path_ground.jpg` laid flat + quilted, `tools/art/path_texture.py`;
-  shown where the ground's vertex colour G is set, `FLakeTerrain::SurfaceWeights`; user wants it dark: tint in `material_terrain`). Sky = `M_LakeSky` / `T_LakeSky`
+  shown up to where the tufts begin; user wants it dark: tint in `material_terrain`). Sky = `M_LakeSky` / `T_LakeSky`
   (`lake_sky.jpg`: its blue by height + its cloud set round the sky, `tools/art/sky_texture.py`); at sunset / night / sunrise the engine's sky with the clouds tinted
   (`DayRules::PhotoSky`). Other maps keep `M_Sky`. `tools/build-lake-photos.sh` redoes both (and the house walls). Shots `83*`.
   BIG OLD CASTLE ACROSS THE LAKE (Lake map only; user's mossy stone block wall photo `SourceArt/Reference/lake_castle_wall.jpg` -> `T_LakeCastleStone` / `M_LakeCastleStone`,
@@ -474,6 +477,13 @@ Thread branches are never pushed (a global hook refuses `t3code/*`); only `dev` 
 - The Android emulator (AVD `RedBall`, x86_64) segfaulted on start in Dec 2026, and this project builds arm64
   only (`bBuildForX8664=False`); enabling the emulator would mean adding x86_64 and checking it starts headless.
 
+## APK size
+190 -> ~139 MB (Dec 2026), nothing visible changed: `Source/AndroidGame2.Target.cs` turns all of Unreal's default plugins off for the phone game (they were 1/3 of the APK) and lists the few it needs: a
+feature that needs another plugin (Niagara, media ...) must ADD IT THERE, or it works in the editor and is missing on the phone. Cook / pack settings + never-cooked editor folders: `Config/DefaultGame.ini`;
+files left out of the pak: `Config/DefaultPakFileRules.ini`. Everything under the `DirectoriesToAlwaysCook` is packed whether used or not: delete assets that nothing uses any more.
+What is inside: `UnrealPak Saved/StagedBuilds/Android_ASTC/AndroidGame2/Content/Paks/AndroidGame2-Android_ASTC.utoc -List -csv=out.csv`. After changing the plugin list, run a Linux package (`BuildCookRun -platform=Linux
+-clientconfig=Development`), also as multiplayer host + client (IpNetDriver is a plugin). Unreal's own guide: `Engine/Extras/AgentTools/Skills/unreal-trim`.
+
 ## Layout
 - `AndroidGame2.uproject` – project file; `EngineAssociation: "UE_5.9"` (registered in
   `~/.config/Epic/UnrealEngine/Install.ini` -> `~/UnrealEngine/UE_5.9`)
@@ -512,7 +522,7 @@ Thread branches are never pushed (a global hook refuses `t3code/*`); only `dev` 
 - `tools/build-content.sh` – regenerate procedural art + rebuild `/Game/Lake` and `/Game/Maps/Lake` (headless)
 - `tools/build-hut.sh [--preview]` – Blender (headless) models the chicken-leg hut, then imports it into `/Game/Hut`
 - `tools/build-old-tree.sh` – the old tree + the photo bark on all trees (texture, far-away pictures), without the rest of the content
-- `tools/build-lake-photos.sh` – the Lake's photo footpaths, photo sky and the house's stone walls (textures + their materials), without the rest of the content
+- `tools/build-lake-photos.sh` – the Lake's photo ground under the grass, photo footpaths, photo sky and the house's stone walls (textures + their materials), without the rest of the content
 - `tools/build-boulder.sh [--preview]` – the castle gardens' boulders: stone + moss from the user's wall photo, modelled and baked (colour + normal map) in Blender, into `/Game/Boulder`
 - `tools/build-castle-extras.sh` – Castle Defence's stair-side and handrail stones and the fire breathers' flame (textures + materials), without the rest of the content
 - `tools/build-lake-castle.sh` – the Lake castle's mossy stone wall texture and material (`T_LakeCastleStone`, `M_LakeCastleStone`), without the rest of the content

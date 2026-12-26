@@ -1386,6 +1386,8 @@ def main():
 	old_tree.main()  # the old tree + the photo bark on every other tree (T_QT_Bark)
 	import path_texture
 	path_texture.make_path()  # the footpaths' photo ground (T_Path)
+	import lake_grass
+	lake_grass.make_grass()  # the photo ground under the Lake's grass tufts (T_Grass, instead of the coded one)
 	import house_stone
 	house_stone.make_house_stone()  # the house's photo stone wall (T_Brick, instead of the coded bricks)
 	import sky_texture

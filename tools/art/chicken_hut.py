@@ -959,7 +959,7 @@ def preview(objs):
 def main():
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	TEXTURES.update(make_textures())
-	parts = [build_body(), build_thigh(), build_shin(), build_foot(), build_stair()]
+	parts = [build_body(), build_thigh(), build_shin(), build_foot()]  # build_stair(): removed from the game
 	pivots = {"SM_Hut_Body": Vector((0, 0, HIP_H))}
 	objs = {}
 	for part in parts:
