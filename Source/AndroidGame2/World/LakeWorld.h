@@ -248,7 +248,9 @@ private:
 
 	void Build();
 	void ClearGenerated();
+	/** Loads the scenery of the map being built, and of no other map. */
 	void LoadAssets();
+	void LoadNatureAssets();
 	void BuildTerrain();
 	void BuildWater();
 	void BuildVegetation();
@@ -359,7 +361,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> TrunkMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CanopyRoundMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CanopyTallMesh;
-	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CanopyFarMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> BushMesh;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> RockMeshes;
 
@@ -368,7 +369,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatWater;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatBark;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLeaves;
-	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLeavesFar;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatGrass;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> GrassMeshes;
 	/** Downloaded trees (Quaternius MegaKit, SM_QT_*; slot 0 bark, 1 leaves): leafy, pine, twisted (blossom). */
@@ -402,7 +402,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatWhitePaint;
 	// Castle Defence meshes & materials (World/LakeWorldCastle.cpp).
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CastleRoofConeMesh;
-	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CastleDomeMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CastleArchMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CastleColumnMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CastleCrenelMesh;

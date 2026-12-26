@@ -533,6 +533,7 @@ What is inside: `UnrealPak Saved/StagedBuilds/Android_ASTC/AndroidGame2/Content/
   culling; terrain chunks hidden in the fog aren't built), only meadow trees/bushes/rocks are instances: 26k instances lagged badly on the
   phone, `Lake.GroundCollision` asserts < 5000), `Player/` (character, Weapons rules, WeaponModels (primitives,
   shared by view model + pickups), WeaponPickup, touch controls, controller),
+  EVERY MAP IS THE SAME ACTOR: `ALakeWorld::LoadAssets` loads only the scenery of the map being built (a block per map, `LoadNatureAssets` = shared by Lake + castle); a new map gets its own block + a line in test `World.OnlyOwnScenery`,
   `Enemy/` (FCreatureBrain state machine, EnemyNav around the lake, creature body/animation, spear),
   `Game/` (game mode + menu flow, SpawnRules, LakeShotDirector for `-lakeshots`), `UI/` (Canvas HUD + menu, FPS counter + build/feature line).
 

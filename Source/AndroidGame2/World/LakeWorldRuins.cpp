@@ -51,7 +51,7 @@ void ALakeWorld::BuildRuinsTerrain()
 	}
 	auto SampleH = [&](int32 I, int32 J) { return H[FMath::Clamp(J, 0, N) * V + FMath::Clamp(I, 0, N)]; };
 
-	UMaterialInterface* FloorMat = MatRuinsFloor ? MatRuinsFloor.Get() : MatConcrete.Get();
+	UMaterialInterface* FloorMat = MatRuinsFloor;
 	constexpr int32 Chunk = 32;
 	for (int32 CJ = 0; CJ < N; CJ += Chunk)
 	{
@@ -156,7 +156,7 @@ void ALakeWorld::BuildRuinsArchitecture()
 {
 	using namespace RuinsBuildLocal;
 	const FVector O = GetActorLocation();
-	UMaterialInterface* Conc = MatRuinsConcrete ? MatRuinsConcrete.Get() : MatConcrete.Get();
+	UMaterialInterface* Conc = MatRuinsConcrete;
 	UMaterialInterface* DarkConc = MatRuinsConcreteDark ? MatRuinsConcreteDark.Get() : Conc;
 
 	auto PlacePillar = [&](const RuinsLayout::FPillar& P, UMaterialInterface* Mat, float ShadowStrength)
@@ -221,7 +221,7 @@ void ALakeWorld::BuildRuinsRubbleAndDust()
 {
 	using namespace RuinsBuildLocal;
 	const FVector O = GetActorLocation();
-	UMaterialInterface* Conc = MatRuinsConcrete ? MatRuinsConcrete.Get() : MatConcrete.Get();
+	UMaterialInterface* Conc = MatRuinsConcrete;
 	UMaterialInterface* DarkConc = MatRuinsConcreteDark ? MatRuinsConcreteDark.Get() : Conc;
 	UMaterialInterface* RubMat = MatRuinsRubble ? MatRuinsRubble.Get() : Conc;
 	FRandomStream Rng(7788991);
