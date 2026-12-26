@@ -480,7 +480,8 @@ Thread branches are never pushed (a global hook refuses `t3code/*`); only `dev` 
 
 ## APK size
 190 -> ~139 MB (Dec 2026), nothing visible changed: `Source/AndroidGame2.Target.cs` turns all of Unreal's default plugins off for the phone game (they were 1/3 of the APK) and lists the few it needs: a
-feature that needs another plugin (Niagara, media ...) must ADD IT THERE, or it works in the editor and is missing on the phone. Cook / pack settings + never-cooked editor folders: `Config/DefaultGame.ini`;
+feature that needs another plugin (Niagara, media ...) must ADD IT THERE, or it works in the editor and is missing on the phone.
+SAVES need `bUseExternalFilesDir=True` (`Config/DefaultEngine.ini`): a dropped plugin used to set it, and for a few builds the phone kept no saves (`build-apk.sh` / `check-aab.sh` now check it). Cook / pack settings + never-cooked editor folders: `Config/DefaultGame.ini`;
 files left out of the pak: `Config/DefaultPakFileRules.ini`. Everything under the `DirectoriesToAlwaysCook` is packed whether used or not: delete assets that nothing uses any more.
 What is inside: `UnrealPak Saved/StagedBuilds/Android_ASTC/AndroidGame2/Content/Paks/AndroidGame2-Android_ASTC.utoc -List -csv=out.csv`. After changing the plugin list, run a Linux package (`BuildCookRun -platform=Linux
 -clientconfig=Development`), also as multiplayer host + client (IpNetDriver is a plugin). Unreal's own guide: `Engine/Extras/AgentTools/Skills/unreal-trim`.
