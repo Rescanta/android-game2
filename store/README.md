@@ -6,7 +6,7 @@ Everything to upload is here or in `build/`. Do the steps in this order.
 |---|---|
 | The game (App Bundle) | `build/guns-and-monsters-<number>.aab`, made by `tools/build-aab.sh` |
 | Texts | [listing.md](listing.md) |
-| Icon, banner | `icon.png`, `banner.png` |
+| Icon, banner | `icon.png`, `banner_giant.png` (or `banner.png`, with the logo) |
 | Screenshots | `screenshots/` (all 8) |
 | Privacy policy | `privacy-policy.html` |
 
@@ -48,7 +48,7 @@ Text for the sign-in details (max 500 characters; needs a bundle that has the RE
 
 ## 4. Upload and the purchase
 1. Testing > Closed testing > make a track, upload the `.aab`. Say yes to Play App Signing.
-2. Monetize > Products > **One-time products** > create: product ID **`full_game`** (exactly this, it can't be changed later), name `Full game`, description `Opens all Lake missions and EXTRAS for good, without waiting. EXTRAS also need Lake mission 4 beaten.`, price 1.00 EUR. Activate it.
+2. Monetize > Products > **One-time products** > create: product ID **`full_game`** (exactly this, it can't be changed later), name `Full game`, description `Opens all Lake missions and EXTRAS for good, without waiting. EXTRAS also need Lake mission 4 beaten.`, base price 1.00 EUR (Google turns it into each country's own price, so never write a price in any text). Activate it.
 3. **Settings > License testing**: add your own Google address **and those of all your testers**. They beat Lake mission 4, press EXTRAS in the main menu, then UNLOCK EVERYTHING, and choose "Test card, always approves": everything opens at once and nobody pays. (Without this, testers wait 41 days like everybody else.)
 4. Install the game **from the Play link** and check: EXTRAS appears in the main menu after beating Lake mission 4 and shows the lock screen with a price, buying opens missions 11-12 and EXTRAS, and it stays open after installing the game again. Buying can't work in a copy installed over USB.
 
@@ -64,9 +64,16 @@ Text to send them:
     "always approves": it costs nothing. If you see your own real card there instead, don't buy, write to me.
     Tell me what was bad or broken. Thank you!
 
-## Every update
-Commit, `tools/build-aab.sh` (the number goes up by itself), `tools/check-aab.sh`, upload the new `.aab`. Purchases and saved games stay.
+## Every update (testers get it by themselves)
+1. Commit, then `tools/build-aab.sh` (the number goes up by itself) and `tools/check-aab.sh`.
+2. Play Console > Testing > Closed testing > **Alpha** > Create new release: upload the new `.aab`, paste "What's new" from [listing.md](listing.md), Next, Save.
+3. Publishing overview > send for review. Testers' phones update once Google has approved it (or they press Update in Google Play).
 
-## New pictures
-    SHOTS_W=1920 SHOTS_H=1080 tools/shots.sh -storebuild        (also with SHOTS_MAP=... for the other maps)
-    tools/art/store_graphics.py FOLDER_WITH_THE_PICTURES
+Same track, same testers, same join link; the 14 days go on. Purchases and saved games stay. A number can be uploaded only once.
+When something in the game is renamed or a paid part changes, also check: the store page's texts and pictures, the `full_game` description, the sign-in details text (section 3), the trailer.
+
+## New pictures and trailer
+    KEEP=1 tools/trailer.sh; KEEP=1 FRAMES=14 tools/trailer.sh banner banner_wide     (the game plays its scenes by itself)
+    SHOTS_W=1920 SHOTS_H=1080 tools/shots.sh -storebuild -shots=84b                   (and the castle's -shots=75, see store_graphics.py)
+    tools/art/store_graphics.py        (from Saved/StoreFrames: screenshots/, banner.png, banner_giant.png)
+    tools/art/gen_music.py DIR S_Music_Lake && tools/art/trailer.py DIR/S_Music_Lake.wav

@@ -100,11 +100,21 @@ namespace FlamePictures
 		return FVector2D((F % Columns + FMath::Lerp(Edge, 1.f - Edge, U)) / Columns, (F / Columns + FMath::Lerp(1.f - Edge, Edge, V)) / Rows);
 	}
 
-	/** The burning head: where each flame stands (from the top of the neck, X = where it looks) and how tall it is, cm. */
-	struct FHeadFlame { FVector At; float Tall; };
+	/**
+	 * The burning head: where each flame stands (from the top of the neck, X = where it looks), how tall it is, cm, and how
+	 * strong: all of it burns, from the jaw up; what burns in front of the face is thinner, so the eyes and teeth show through.
+	 */
+	struct FHeadFlame { FVector At; float Tall; float Strength = 1.f; };
 	const FHeadFlame Head[UFlameJetComponent::HeadFlames] = {
 		{ FVector(2.f, 0.f, 27.f), 96.f }, { FVector(-8.f, 9.f, 24.f), 81.f }, { FVector(-8.f, -9.f, 24.f), 86.f }, { FVector(-15.f, 2.f, 14.f), 75.f },
 		{ FVector(3.f, 15.f, 22.f), 60.f }, { FVector(3.f, -15.f, 22.f), 56.f }, { FVector(11.f, 6.f, 27.f), 47.f }, { FVector(11.f, -6.f, 27.f), 51.f },
+		// All round the jaw...
+		{ FVector(27.f, 8.f, -11.f), 50.f, 0.7f }, { FVector(27.f, -8.f, -11.f), 53.f, 0.7f }, { FVector(18.f, 21.f, -10.f), 60.f, 0.9f }, { FVector(18.f, -21.f, -10.f), 57.f, 0.9f },
+		{ FVector(2.f, 26.f, -7.f), 64.f }, { FVector(2.f, -26.f, -7.f), 67.f }, { FVector(-15.f, 18.f, -6.f), 64.f }, { FVector(-15.f, -18.f, -6.f), 61.f }, { FVector(-23.f, 0.f, -6.f), 68.f },
+		// ... and round the cheeks, the forehead and the back of the head.
+		{ FVector(26.f, 13.f, 9.f), 52.f, 0.65f }, { FVector(26.f, -13.f, 9.f), 49.f, 0.65f }, { FVector(26.f, 0.f, 20.f), 56.f, 0.8f }, { FVector(6.f, 26.f, 11.f), 62.f }, { FVector(6.f, -26.f, 11.f), 65.f },
+		{ FVector(-17.f, 15.f, 11.f), 66.f }, { FVector(-17.f, -15.f, 11.f), 64.f },
+		{ FVector(24.f, 20.f, 5.f), 56.f, 0.8f }, { FVector(24.f, -20.f, 5.f), 58.f, 0.8f }, { FVector(18.f, 2.f, 37.f), 56.f, 0.85f },
 	};
 }
 
@@ -163,7 +173,7 @@ void UFlameJetComponent::Update(float DeltaSeconds, bool bBlow, const FVector& M
 			Flames.RemoveAtSwap(i);
 		}
 	}
-	EmitDebt = bBlow ? EmitDebt + DeltaSeconds * 74.f : 0.f;
+	EmitDebt = bBlow ? EmitDebt + DeltaSeconds * 150.f : 0.f;
 	while (EmitDebt >= 1.f)
 	{
 		EmitDebt -= 1.f;
@@ -172,12 +182,12 @@ void UFlameJetComponent::Update(float DeltaSeconds, bool bBlow, const FVector& M
 			continue;
 		}
 		FFlame F;
-		const FVector Dir = FMath::VRandCone(Direction, FMath::DegreesToRadians(FFireBreath::HalfAngleDeg * 0.6f));
+		const FVector Dir = FMath::VRandCone(Direction, FMath::DegreesToRadians(FFireBreath::HalfAngleDeg * 0.95f));
 		F.Vel = Dir * FMath::FRandRange(2100.f, 2700.f);
 		F.Age = FMath::FRand() * FMath::Min(DeltaSeconds, 0.03f);
 		F.Pos = Mouth + F.Vel * F.Age;
 		F.Life = FMath::FRandRange(0.5f, 0.68f);
-		F.Size = FMath::FRandRange(230.f, 340.f);
+		F.Size = FMath::FRandRange(280.f, 430.f);
 		F.Tone = FMath::FRandRange(-0.2f, 0.2f);
 		F.Frame = FMath::FRand() * FlamePictures::Frames;
 		F.Left = LengthCm;
@@ -195,7 +205,7 @@ void UFlameJetComponent::Update(float DeltaSeconds, bool bBlow, const FVector& M
 		const float A = F.Age / F.Life;
 		FQuad Q;
 		// Thin at the lips, billowing out; its tip runs ahead and turns up as it slows.
-		const float Tall = F.Size * FMath::Lerp(0.2f, 1.f, FMath::Min(A / 0.55f, 1.f));
+		const float Tall = F.Size * FMath::Lerp(0.26f, 1.f, FMath::Min(A / 0.5f, 1.f));
 		Q.Along = (F.Vel.GetSafeNormal() + FVector(0.f, 0.f, 0.45f * A * A)).GetSafeNormal() * Tall;
 		Q.Base = F.Pos - Q.Along * FMath::Min(0.35f, FVector::Dist(F.Pos, Mouth) / Tall); // (never starts behind the lips)
 		Q.Width = Tall * FMath::Lerp(0.4f, 0.62f, A);
@@ -225,11 +235,12 @@ void UFlameJetComponent::Update(float DeltaSeconds, bool bBlow, const FVector& M
 		FQuad Q;
 		const float Flicker = 1.f + 0.12f * FMath::Sin(Clock * (7.f + i * 1.3f) + i * 2.f);
 		const FVector Out = HeadAt.TransformVectorNoScale(FVector(H.At.X * 0.012f, H.At.Y * 0.016f, 0.f));
-		Q.Along = (FVector::UpVector + Out + Lean).GetSafeNormal() * H.Tall * Scale * Flicker;
+		Q.Along = (FVector::UpVector + Out + Lean * (H.At.Z > 21.f ? 1.f : 0.4f)).GetSafeNormal() * H.Tall * Scale * Flicker;
 		Q.Base = HeadAt.TransformPosition(H.At);
-		Q.Width = H.Tall * Scale * 0.62f;
+		Q.Width = H.Tall * Scale * 0.72f;
 		Q.Frame = Clock * FlamePictures::PerSecond * (0.9f + 0.04f * i) + i * 11.f;
 		Q.Hot = 0.8f;
+		Q.Strength = H.Strength;
 		Q.bMirror = i & 1;
 		Quads.Add(Q);
 	}

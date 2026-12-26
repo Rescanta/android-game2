@@ -62,8 +62,8 @@ class ANDROIDGAME2_API UFlameJetComponent : public USceneComponent
 {
 	GENERATED_BODY()
 public:
-	static constexpr int32 MaxFlames = 48; // of the breath
-	static constexpr int32 HeadFlames = 8;
+	static constexpr int32 MaxFlames = 100; // of the breath
+	static constexpr int32 HeadFlames = 27;
 
 	void Setup();
 	/** Every frame, before Update: the burning head. HeadToWorld = the head turned as it is held (X = where it looks), in cm. */

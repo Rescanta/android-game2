@@ -12,10 +12,10 @@ ROOT = Path(__file__).resolve().parents[2]
 IN, OUT = ROOT / "Saved/Videos/trailer", ROOT / "Saved/Videos/guns-and-monsters-trailer.mp4"
 FONT = "/usr/share/fonts/open-sans/OpenSans-ExtraBold.ttf"
 FADE = 0.3
-# scene, first second, seconds, caption
-CUTS = [("spears", 1.5, 6.4, "MONSTERS ATTACK THE LAKE"), ("giant", 1.0, 5.0, "FIGHT GIANTS"), ("hut", 0.5, 4.0, "A HUT THAT WALKS"),
+# scene, first second, seconds, caption (never past the end of the recorded scene: 180 frames = 6 s, or the video stops there)
+CUTS = [("spears", 1.0, 4.9, "MONSTERS ATTACK THE LAKE"), ("giant", 1.0, 5.0, "FIGHT GIANTS"), ("hut", 0.5, 4.0, "A HUT THAT WALKS"),
 	("rocket", 0.5, 5.0, "BUY BIGGER WEAPONS"), ("night", 0.2, 5.0, "SURVIVE THE NIGHT"), ("boss", 0.0, 4.2, "BEAT THE BOSS"),
-	("castle", 0.8, 5.0, "DEFEND THE CASTLE"), ("ruins", 0.3, 5.0, "HOW LONG CAN YOU LAST?")]
+	("castle", 0.8, 5.0, "DEFEND THE CASTLE"), ("fire", 0.0, 4.0, "IT BREATHES FIRE"), ("ruins", 0.3, 5.0, "HOW LONG CAN YOU LAST?")]
 
 tmp = Path(tempfile.mkdtemp())
 
@@ -25,8 +25,8 @@ def text(im, s, y, size, fill=(255, 255, 255)):
 	d.text((im.width / 2, y), s, font=f, fill=fill, anchor="mm", stroke_width=max(3, size // 12), stroke_fill=(20, 15, 10))
 
 def card(name, lines):
-	"""The banner's giant, blurred, with the logo and some text."""
-	bg = Image.open(ROOT / "store/screenshots/2_giant_club_lands.jpg").convert("RGB").filter(ImageFilter.GaussianBlur(10))
+	"""The fire breather, blurred, with the logo and some text."""
+	bg = Image.open(ROOT / "store/screenshots/2_fire_breather.jpg").convert("RGB").filter(ImageFilter.GaussianBlur(10))
 	bg = ImageEnhance.Brightness(bg).enhance(0.6)
 	logo = Image.open(ROOT / "SourceArt/MapPreviews/T_GameLogo.png").convert("RGBA")
 	logo = logo.crop(logo.getchannel("A").getbbox())
