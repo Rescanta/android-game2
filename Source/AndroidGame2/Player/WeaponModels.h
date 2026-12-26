@@ -35,6 +35,11 @@ struct ANDROIDGAME2_API FWeaponModelKit
 	UMaterialInterface* Purple = nullptr;    // confusion gun's body
 	UMaterialInterface* Meat = nullptr;      // chicken thigh: roasted golden brown...
 	UMaterialInterface* Crust = nullptr;     // ...with darker crispy spots
+	UMaterialInterface* Steel = nullptr;     // lighter brushed steel (barrels, rails, bolts)
+	UMaterialInterface* Polymer = nullptr;   // matte charcoal tactical polymer (grips, stocks, handguards)
+	UMaterialInterface* Brass = nullptr;     // metallic brass (ammo belt casings)
+	UMaterialInterface* Copper = nullptr;    // warm copper-bronze (bullet tips)
+	UMaterialInterface* OliveMetal = nullptr;// matte military olive drab metal (ammo box)
 
 	/** Loads the assets; Glow is a dynamic instance owned by Outer. */
 	static FWeaponModelKit Load(UObject* Outer);
