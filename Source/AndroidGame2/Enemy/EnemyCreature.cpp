@@ -633,12 +633,45 @@ void AEnemyCreature::BuildBody()
 	UE_LOG(LogCreature, Log, TEXT("%s body (%s): %d outline shells"), *GetName(), SpawnRules::Spec(Kind).Name, Outlines.Num());
 }
 
+const FCreatureHead* FCreatureHead::Find(const FString& InModel)
+{
+	static const FCreatureHead Heads[] = {
+		{ TEXT("Swampling"), TEXT("Head"), FVector(-0.9f, 0.f, 161.f), FVector(31.f, 24.5f, 29.f) },
+		// (its Head bone moves nothing: the head hangs on the neck and Bone_083)
+		{ TEXT("Grimwing"), TEXT("Neck"), FVector(0.f, 4.f, 160.f), FVector(24.5f, 20.5f, 21.f) },
+		{ TEXT("Firewing"), TEXT("Head"), FVector(0.f, 4.f, 160.f), FVector(24.5f, 20.5f, 21.f) },
+		{ TEXT("Titan"), TEXT("Head"), FVector(0.f, -1.7f, 276.f), FVector(18.5f, 21.5f, 24.5f) },
+		{ TEXT("BowGiant"), TEXT("Head"), FVector(0.f, -1.7f, 276.f), FVector(18.5f, 21.5f, 24.5f) },
+	};
+	for (const FCreatureHead& H : Heads)
+	{
+		if (InModel == H.Model)
+		{
+			return &H;
+		}
+	}
+	return nullptr;
+}
+
+bool FCreatureHead::IsCrossedBy(const FVector& From, const FVector& To) const
+{
+	// Squeezed so that the ellipsoid is the unit sphere round the origin.
+	return FMath::PointDistToSegmentSquared(FVector::ZeroVector, (From - Centre) / Radii, (To - Centre) / Radii) <= 1.0;
+}
+
+FVector AEnemyCreature::GetHeadCentre() const
+{
+	return Model && ModelHead ? Model->GetSocketTransform(ModelHead->Bone).TransformPosition(ModelHeadBind.InverseTransformPosition(ModelHead->Centre)) : GetAimPoint();
+}
+
 bool AEnemyCreature::IsHeadHit(const FHitResult& Hit) const
 {
-	if (Model && Hit.GetComponent() == Model)
+	if (Model && ModelHead) // (whichever part stopped it: the chest's body, an arm's, the giant's club)
 	{
-		const FString Bone = Hit.BoneName.ToString();
-		return Bone.Contains(TEXT("Head")) || Bone.Contains(TEXT("Jaw")) || Bone.Contains(TEXT("Neck")) || Hit.BoneName == TEXT("Bone_083");
+		// Where the shot flew, taken from the head's bone as it is now to the model as it was modelled.
+		const FTransform Bone = Model->GetSocketTransform(ModelHead->Bone);
+		auto InModel = [&](const FVector& P) { return ModelHeadBind.TransformPosition(Bone.InverseTransformPosition(P)); };
+		return ModelHead->IsCrossedBy(InModel(Hit.TraceStart), InModel(Hit.TraceEnd));
 	}
 	return Super::IsHeadHit(Hit);
 }
@@ -717,6 +750,15 @@ bool AEnemyCreature::BuildModelBody()
 	{
 		Forward = (BindPos(TEXT("Head")) - BindPos(TEXT("Hips"))).GetSafeNormal2D();
 	}
+	ModelHead = FCreatureHead::Find(MyModelName());
+	if (ModelHead)
+	{
+		ModelHeadBind = FTransform::Identity;
+		for (int32 i = Ref.FindBoneIndex(ModelHead->Bone); i != INDEX_NONE; i = Ref.GetParentIndex(i))
+		{
+			ModelHeadBind = ModelHeadBind * Ref.GetRefBonePose()[i];
+		}
+	}
 	const float Yaw = Forward.IsNearlyZero() ? 0.f : -90.f * FMath::RoundToFloat(FMath::RadiansToDegrees(FMath::Atan2(Forward.Y, Forward.X)) / 90.f);
 
 	Model = NewObject<USkeletalMeshComponent>(this);
@@ -751,7 +793,7 @@ bool AEnemyCreature::BuildModelBody()
 	Model->SetAnimInstanceClass(UCreatureAnimInstance::StaticClass());
 	Model->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
 	Model->bEnableUpdateRateOptimizations = true;
-	// Shots hit the physics-asset bodies (head bone = headshot); nothing else collides with it.
+	// Shots hit the physics-asset bodies (through the head = headshot, FCreatureHead); nothing else collides with it.
 	Model->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	Model->SetCollisionObjectType(ECC_WorldDynamic); // not ground: a giant's feet must not stand on another creature
 	Model->SetCollisionResponseToAllChannels(ECR_Ignore);

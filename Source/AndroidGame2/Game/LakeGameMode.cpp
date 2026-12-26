@@ -1355,6 +1355,7 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 		E.Name = E.DayLabel();
 	}
 	E.SavedAt = FDateTime::Now();
+	E.StoreDifficulty(FGameSettings::Get());
 	E.StoreArsenal(Player->GetArsenal());
 	if (!bLakeVictory) // (after the victory: a new play, with a new choice)
 	{
@@ -1414,6 +1415,7 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 	bInStartShop = false;
 	bChoosingSpecial = false;
 	Special = Entry.GetSpecialChoice();
+	Entry.RestoreDifficulty(FGameSettings::Get()); // before the waves are planned
 	ClearField();
 	Euros = Entry.Money;
 	Kills = Entry.Kills;

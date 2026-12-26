@@ -399,6 +399,24 @@ struct ANDROIDGAME2_API FActionClip
 	}
 };
 
+/**
+ * Where a 3D model's head is, for headshots: an ellipsoid in the model's own space (as modelled, bind pose), carried by
+ * Bone. The models' physics assets have no body for the head at all (only a few big ones: the chest's covers it), so
+ * a shot counts as a headshot when its line passes through this. Measured from the meshes (test Enemy.Headshots).
+ */
+struct ANDROIDGAME2_API FCreatureHead
+{
+	const TCHAR* Model;
+	const TCHAR* Bone;
+	FVector Centre;
+	FVector Radii;
+
+	/** nullptr = unknown model. */
+	static const FCreatureHead* Find(const FString& Model);
+	/** Does the line From -> To (the model's own space) pass through it? */
+	bool IsCrossedBy(const FVector& From, const FVector& To) const;
+};
+
 UCLASS()
 class ANDROIDGAME2_API AEnemyCreature : public AEnemyBase
 {
@@ -441,6 +459,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual FVector GetAimPoint() const override;
+	/** The middle of the 3D model's head as it is held now, world (the aim point if there is no model). */
+	FVector GetHeadCentre() const;
 
 	/** 0..1 how surprised the face currently looks. */
 	float GetSurprise() const { return Surprise; }
@@ -683,6 +703,9 @@ private:
 	FVector FireMouth() const;
 	/** The head as it is held now: origin at the top of the neck, X = where it looks (world; scale = the creature's size). */
 	FTransform HeadFrame() const;
+	/** The 3D model's head for headshots, and its bone in the bind pose (the model's space). */
+	const FCreatureHead* ModelHead = nullptr;
+	FTransform ModelHeadBind = FTransform::Identity;
 	/** The head frame in the Head bone's own space (3D model). */
 	FTransform HeadInBone = FTransform::Identity;
 	bool bFireFlyer = false;

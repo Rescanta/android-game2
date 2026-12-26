@@ -23,7 +23,7 @@ enum class EMenuButton : uint8
 	MusicToggle,  // settings: music on/off
 	AddCustomMusic,    // settings: pick custom music file to replace built-in music
 	RemoveCustomMusic, // settings: click X to remove custom music and restore built-in music
-	DifficultyDefault, // settings: difficulty back to the default (the middle of its slider is hard to hit)
+	DifficultyDefault, // difficulty screen: health and damage back to the default (the middle of its slider is hard to hit)
 	AutoFireToggle, // settings: auto fire on the aim / only with the FIRE button
 	GrassQuality, // settings: Index = EGrassQuality (High / Medium / Low / Off)
 	EnemyQuality, // settings: Index = EGraphicsQuality (Low / Medium / Highest)
@@ -75,10 +75,11 @@ enum class EMenuButton : uint8
 	SpecialPlan,  // then: Index = SpecialRules::EPlan
 	PhoneKeyboard, // code / save name: type it with the phone's own keyboard
 	ReplayDay1,   // Lake victory screen: play from day 1 keeping all weapons & money
+	DifficultyStart, // difficulty screen: the new game that asked for it begins
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, DayLocked, Privacy, Extras, SpecialChoice, HowToPlay };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, DayLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
 
@@ -96,6 +97,16 @@ public:
 	FVector2D GetPrimaryButtonCenter() const;
 	/** Settings sliders: set the one under ScreenPos (tap or drag). Returns true if one was hit. */
 	bool DragSlider(const FVector2D& ScreenPos);
+	/** A finger put down here takes hold of a slider (one that opened the screen by a button doesn't). */
+	bool IsSliderAt(const FVector2D& ScreenPos) const;
+	/** Does this button begin a new game (in any mode)? Then the DIFFICULTY screen comes first. */
+	static bool StartsNewGame(EMenuButton Button);
+	/** Opens the DIFFICULTY screen; its START does what Start / Index would have done. */
+	void AskDifficulty(EMenuButton Start, int32 Index);
+	/** The DIFFICULTY screen's START and BACK: closes it. */
+	EMenuButton TakeDifficultyStart(int32& OutIndex);
+	/** BACK: as if nothing had been moved (a game may be going on behind it). */
+	void LeaveDifficulty();
 	/** The || button in the top-left corner while playing. */
 	bool IsPauseButtonAt(const FVector2D& ScreenPos) const;
 	/** Pixels at the left / right edge that a camera cutout covers (0 on most screens). */
@@ -140,6 +151,8 @@ private:
 	void DrawTouchControls();
 	void DrawMenu();
 	void DrawSettings();
+	/** Before every new game: ENEMY COUNT and the enemies' health and damage, not to be changed later. */
+	void DrawDifficulty();
 	/** A price: green outline = the player has the money, red = too expensive (it can still be tapped: that says why it
 	 *  isn't sold). Hit = the area that reacts, when larger than the plate. */
 	void PriceButton(const FBox2D& Rect, const FString& Label, EMenuButton Which, int32 Index, bool bAffordable, float TextScale, const FBox2D* Hit = nullptr);
@@ -220,8 +233,12 @@ private:
 	enum class ESlider : uint8 { Sound, Music, Sensitivity, Difficulty, EnemyCount, Count };
 	/** Where the sliders on screen now are (not valid = not on this screen, can't be dragged). */
 	FBox2D SliderTracks[int32(ESlider::Count)];
-	/** -2 .. +2 with a mark in the middle and the value under it (DIFFICULTY, ENEMY COUNT). */
-	void OffsetSlider(ESlider Which, float X0, float X1, float Y, float Value, float SliderPos, const FString& Label);
+	/** The area round slider i that reacts to a finger. */
+	FBox2D SliderGrab(int32 i) const;
+	EMenuButton DifficultyFor = EMenuButton::None;
+	int32 DifficultyForIndex = 0;
+	EMenuScreen DifficultyFrom = EMenuScreen::None;
+	float DifficultyBefore = 0.f, EnemyCountBefore = 0.f;
 	FBox2D PauseRect = FBox2D(ForceInit);
 	EMenuScreen Screen = EMenuScreen::None;
 	FString Typed;

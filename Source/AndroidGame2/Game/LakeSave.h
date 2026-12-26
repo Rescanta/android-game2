@@ -6,6 +6,8 @@
 #include "Player/SpecialItems.h"
 #include "LakeSave.generated.h"
 
+struct FGameSettings;
+
 /** Which map a saved game belongs to: each kind has its own list (LOAD tabs) and its own limit. */
 enum class ESaveKind : uint8 { Lake, Castle, Survival, Count };
 
@@ -36,6 +38,9 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	UPROPERTY() bool bGunnerFallen = false;
 	/** Euros earned by killing so far (the score; spending never lowers it). */
 	UPROPERTY() int32 Score = 0;
+	/** The difficulty this game was begun with (FGameSettings::Difficulty / EnemyCount); NoDifficulty = saved before it was kept. */
+	UPROPERTY() float Difficulty = NoDifficulty;
+	UPROPERTY() float EnemyCount = NoDifficulty;
 	UPROPERTY() FDateTime SavedAt;
 	/** Per carry slot: weapon (EWeapon; EmptySlot = empty), bullets in the magazine and in reserve. */
 	UPROPERTY() TArray<uint8> Slots;
@@ -55,6 +60,11 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 
 	void StoreSpecialChoice(const SpecialRules::FChoice& Choice);
 	SpecialRules::FChoice GetSpecialChoice() const;
+
+	static constexpr float NoDifficulty = -100.f;
+	void StoreDifficulty(const FGameSettings& Settings);
+	/** Sets the settings to this game's difficulty (left alone when it isn't known). */
+	void RestoreDifficulty(FGameSettings& Settings) const;
 
 	ESaveKind GetKind() const { return bCastle ? ESaveKind::Castle : bSurvival ? ESaveKind::Survival : ESaveKind::Lake; }
 

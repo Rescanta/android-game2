@@ -274,8 +274,9 @@ bool FRageTest::RunTest(const FString& Parameters)
 
 	FSpecialTestWorld W;
 	AFPSCharacter* P = W.Player(FVector(0, 0, 5000));
-	AEnemyCreature* Near = W.Creature(EEnemyKind::Spear, FVector(900, 0, 5000));
-	AEnemyCreature* Far = W.Creature(EEnemyKind::Spear, FVector(6000, 0, 5000));
+	// (Beside the player: straight ahead, auto fire would kill them by headshot.)
+	AEnemyCreature* Near = W.Creature(EEnemyKind::Spear, FVector(0, 900, 5000));
+	AEnemyCreature* Far = W.Creature(EEnemyKind::Spear, FVector(0, 6000, 5000));
 	if (!TestTrue(TEXT("Spawned"), P && Near && Far))
 	{
 		return false;
@@ -291,7 +292,7 @@ bool FRageTest::RunTest(const FString& Parameters)
 	const float NearBefore = Near->GetHealth();
 	Near->TakeDamage(10.f, FDamageEvent(), nullptr, Far);
 	TestNearlyEqual(TEXT("Not when somebody else hits"), NearBefore - Near->GetHealth(), 10.f, 0.01f);
-	Near->SetActorLocation(FVector(1500, 0, 5000));
+	Near->SetActorLocation(FVector(0, 1500, 5000));
 	P->Tick(0.25f);
 	TestNearlyEqual(TEXT("15 m away: it goes down"), P->GetRage().Bonus, 0.05f, 0.001f);
 	return true;

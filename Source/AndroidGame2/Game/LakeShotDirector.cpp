@@ -2,6 +2,7 @@
 #include "World/CastleLayout.h"
 #include "World/LakeCastleRules.h"
 #include "Game/CastleSurvivalRules.h"
+#include "Game/GameSettings.h"
 #include "World/ChickenHutRules.h"
 #include "World/HutArchers.h"
 #include "World/ChickenHut.h"
@@ -663,7 +664,7 @@ void ALakeShotDirector::Setup()
 	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
 		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_day_locked"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save"),
-		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play"), TEXT("19y_new_game_after_death"), TEXT("19z_special_instinct"), TEXT("19z2_special_rage"), TEXT("19z3_shop_no_upgrades") };
+		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play"), TEXT("19y_new_game_after_death"), TEXT("19z_special_instinct"), TEXT("19z2_special_rage"), TEXT("19z3_shop_no_upgrades"), TEXT("19z4_difficulty"), TEXT("19z5_difficulty_more") };
 	for (int32 Screen = 1; Screen <= UE_ARRAY_COUNT(MenuNames); ++Screen)
 	{
 		FShot M{ MenuNames[Screen - 1], Spawn };
@@ -1508,6 +1509,12 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					}
 					HUD->ShopTab = EShopTab::Upgrade;
 					HUD->SetScreen(EMenuScreen::Shop);
+				}
+				else if (M == 30 || M == 31)
+				{
+					FGameSettings::Get().EnemyCount = M == 30 ? 0.f : 1.3f;
+					FGameSettings::Get().Difficulty = M == 30 ? 0.f : -0.7f;
+					HUD->AskDifficulty(EMenuButton::NewGame, 0);
 				}
 				else if (M == 25)
 				{

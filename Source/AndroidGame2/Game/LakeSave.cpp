@@ -1,8 +1,25 @@
 #include "Game/LakeSave.h"
+#include "Game/GameSettings.h"
 #include "Game/SurvivalRules.h"
 #include "Game/CastleSurvivalRules.h"
 
 #include "Kismet/GameplayStatics.h"
+
+void FLakeSaveEntry::StoreDifficulty(const FGameSettings& Settings)
+{
+	Difficulty = Settings.Difficulty;
+	EnemyCount = Settings.EnemyCount;
+}
+
+void FLakeSaveEntry::RestoreDifficulty(FGameSettings& Settings) const
+{
+	if (Difficulty > NoDifficulty && EnemyCount > NoDifficulty)
+	{
+		Settings.Difficulty = Difficulty;
+		Settings.EnemyCount = EnemyCount;
+		Settings.Clamp();
+	}
+}
 
 void FLakeSaveEntry::StoreArsenal(const FArsenal& Arsenal)
 {

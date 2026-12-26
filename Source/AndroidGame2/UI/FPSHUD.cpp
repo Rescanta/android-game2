@@ -949,6 +949,7 @@ void AFPSHUD::DrawMenu()
 	case EMenuScreen::Extras: DrawExtras(); return;
 	case EMenuScreen::SpecialChoice: DrawSpecialChoice(); return;
 	case EMenuScreen::HowToPlay: DrawHowToPlay(); return;
+	case EMenuScreen::Difficulty: DrawDifficulty(); return;
 	case EMenuScreen::SurvivalMaps: DrawSurvivalMaps(); return;
 	case EMenuScreen::DayLocked: DrawDayLocked(); return;
 	case EMenuScreen::Privacy: DrawPrivacy(); return;
@@ -1272,16 +1273,6 @@ void AFPSHUD::DrawMenu()
 		{
 			AddButton(FBox2D(FVector2D(X0, Top + 4.f * Step), FVector2D(X0 + 620.f * UIScale, Top + 4.f * Step + RowH * UIScale)), TEXT("PRIVACY"), EMenuButton::Privacy);
 		}
-		// How many enemies come in every wave: only here, so it can't be changed during a game.
-		const FGameSettings& Settings = FGameSettings::Get();
-		const float CountY = Top + (DayLock::IsStoreBuild() ? 5.f : 4.f) * Step + 62.f * UIScale;
-		Text(TEXT("ENEMY COUNT in every wave"), FVector2D(W * 0.5f, CountY - 48.f * UIScale), 1.f, White);
-		// From the default to the max, no number or % (user's wish): the knob and the filled part show how far.
-		const FBox2D Track(FVector2D(X0 + 110.f * UIScale, CountY - 11.f * UIScale), FVector2D(X0 + 510.f * UIScale, CountY + 11.f * UIScale));
-		SliderTracks[int32(ESlider::EnemyCount)] = Track;
-		Text(TEXT("default"), FVector2D(Track.Min.X - 88.f * UIScale, CountY), 1.15f, FLinearColor(0.85f, 0.9f, 1.f, 1.f));
-		Text(TEXT("max"), FVector2D(Track.Max.X + 72.f * UIScale, CountY), 1.15f, FLinearColor(1.f, 0.78f, 0.72f, 1.f));
-		Slider(Track, Settings.EnemyCountToSlider(), true);
 	}
 	DrawNotice(H * 0.92f);
 	if (DayLock::IsStoreBuild())
@@ -2045,17 +2036,17 @@ void AFPSHUD::DrawShop()
 			const float Y = (ShopRoomRules::GridTop + ShopRoomRules::Rows * ShopRoomRules::RowHeight + 24.f) * S, HalfW = WideW * 0.5f;
 			const FLinearColor Grey(0.8f, 0.8f, 0.8f, 0.9f);
 			const int32 HealHp = FMath::RoundToInt(Shop::HealAmount(C->GetHealth(), C->GetMaxHealth()));
-			// One plate for each: its button, and right beside it what the button buys.
+			// One plate for each: what it is, and right of it its button (user's wish).
 			auto Extra = [&](float X, const TCHAR* Name, const FLinearColor& NameColor, const FString& What, const TCHAR* Gone, int32 Price, EMenuButton Which)
 			{
 				float NameW = 0.f, WhatW = 0.f, TextH = 0.f;
 				Canvas->TextSize(GEngine->GetLargeFont(), Name, NameW, TextH, 1.2f * S * 2.2f, 1.2f * S * 2.2f);
 				Canvas->TextSize(GEngine->GetLargeFont(), What, WhatW, TextH, 0.75f * S * 2.2f, 0.75f * S * 2.2f);
-				const float TextX = X + BuyW + 18.f * S;
-				FCanvasTileItem Plate(FVector2D(X - 8.f * S, Y - 8.f * S), FVector2D(TextX + FMath::Max(NameW, WhatW) + 26.f * S - X, BuyH + 16.f * S), FLinearColor(0.f, 0.f, 0.f, 0.55f));
+				const float TextX = X + 14.f * S, ButtonX = TextX + FMath::Max(NameW, WhatW) + 22.f * S;
+				FCanvasTileItem Plate(FVector2D(X - 8.f * S, Y - 8.f * S), FVector2D(ButtonX + BuyW + 16.f * S - X, BuyH + 16.f * S), FLinearColor(0.f, 0.f, 0.f, 0.55f));
 				Plate.BlendMode = SE_BLEND_Translucent;
 				Canvas->DrawItem(Plate);
-				const FBox2D R(FVector2D(X, Y), FVector2D(X + BuyW, Y + BuyH));
+				const FBox2D R(FVector2D(ButtonX, Y), FVector2D(ButtonX + BuyW, Y + BuyH));
 				if (Gone)
 				{
 					AddButton(R, Gone, Which, 0, false, false, 1.05f);
@@ -2699,18 +2690,89 @@ void AFPSHUD::Slider(const FBox2D& Track, float Value, bool bEnabled)
 	Circle(FVector2D(Track.Min.X + Size.X * FMath::Clamp(Value, 0.f, 1.f), Track.GetCenter().Y), 30.f * UIScale, bEnabled ? FLinearColor::White : FLinearColor(0.7f, 0.7f, 0.7f, 1.f));
 }
 
-void AFPSHUD::OffsetSlider(ESlider Which, float X0, float X1, float Y, float Value, float SliderPos, const FString& Label)
+bool AFPSHUD::StartsNewGame(EMenuButton Button)
 {
-	const float TrackH = 22.f * UIScale;
-	const FBox2D Track(FVector2D(X0, Y - TrackH * 0.5f), FVector2D(X1, Y + TrackH * 0.5f));
-	SliderTracks[int32(Which)] = Track;
-	Text(TEXT("min"), FVector2D(X0 - 44.f * UIScale, Y), 1.15f, FLinearColor(0.85f, 0.9f, 1.f, 1.f));
-	Text(TEXT("max"), FVector2D(X1 + 48.f * UIScale, Y), 1.15f, FLinearColor(1.f, 0.78f, 0.72f, 1.f));
-	Slider(Track, SliderPos, true);
-	const float MidX = (X0 + X1) * 0.5f;
-	Line(FVector2D(MidX, Y - 18.f * UIScale), FVector2D(MidX, Y + 18.f * UIScale), FLinearColor(1.f, 1.f, 1.f, 0.85f), 2.5f * UIScale);
-	Text(Label, FVector2D(MidX, Y + 32.f * UIScale), 1.25f, Value > 0.05f ? FLinearColor(1.f, 0.45f, 0.35f, 1.f)
-		: Value < -0.05f ? FLinearColor(0.45f, 0.95f, 0.55f, 1.f) : White);
+	switch (Button)
+	{
+	case EMenuButton::NewGame: // (also PLAY AGAIN / TRY AGAIN)
+	case EMenuButton::Survival:
+	case EMenuButton::CastleSurvival:
+	case EMenuButton::MultiHost:
+	case EMenuButton::TestStart:
+	case EMenuButton::ReplayDay1:
+		return true;
+	default:
+		return false;
+	}
+}
+
+void AFPSHUD::AskDifficulty(EMenuButton Start, int32 Index)
+{
+	DifficultyFor = Start;
+	DifficultyForIndex = Index;
+	DifficultyFrom = Screen;
+	DifficultyBefore = FGameSettings::Get().Difficulty;
+	EnemyCountBefore = FGameSettings::Get().EnemyCount;
+	SetScreen(EMenuScreen::Difficulty);
+}
+
+void AFPSHUD::LeaveDifficulty()
+{
+	FGameSettings::Get().Difficulty = DifficultyBefore;
+	FGameSettings::Get().EnemyCount = EnemyCountBefore;
+	FGameSettings::Get().Save();
+	SetScreen(DifficultyFrom);
+}
+
+EMenuButton AFPSHUD::TakeDifficultyStart(int32& OutIndex)
+{
+	OutIndex = DifficultyForIndex;
+	const EMenuButton Start = DifficultyFor;
+	DifficultyFor = EMenuButton::None;
+	SetScreen(EMenuScreen::None);
+	return Start;
+}
+
+void AFPSHUD::DrawDifficulty()
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const float S = UIScale;
+	const FGameSettings& Settings = FGameSettings::Get();
+	const FLinearColor Hard(1.f, 0.45f, 0.35f, 1.f), Easy(0.45f, 0.95f, 0.55f, 1.f);
+	// The main menu's sky and lake are bright behind the small text.
+	FCanvasTileItem Dim(FVector2D::ZeroVector, FVector2D(W, H), FLinearColor(0.f, 0.f, 0.f, 0.45f));
+	Dim.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Dim);
+	Text(TEXT("DIFFICULTY"), FVector2D(W * 0.5f, H * 0.075f), 2.4f, FLinearColor(0.95f, 0.92f, 0.8f));
+	Text(TEXT("Choose now: it can't be changed during the game"), FVector2D(W * 0.5f, H * 0.145f), 1.05f, White);
+	auto Row = [&](float Y, ESlider Which, const FString& Label, const FLinearColor& Color, const TCHAR* Min, const TCHAR* Max, float Pos)
+	{
+		Text(Label, FVector2D(W * 0.5f, Y - 82.f * S), 1.7f, Color);
+		const FBox2D Track(FVector2D(W * 0.5f - 450.f * S, Y - 11.f * S), FVector2D(W * 0.5f + 450.f * S, Y + 11.f * S));
+		SliderTracks[int32(Which)] = Track;
+		Text(Min, FVector2D(Track.Min.X - 90.f * S, Y), 1.3f, White);
+		Text(Max, FVector2D(Track.Max.X + 90.f * S, Y), 1.3f, White);
+		Slider(Track, Pos, true);
+	};
+	// Numbers, never a % (user's wish).
+	const bool bMore = Settings.EnemyCount > 0.05f;
+	Row(H * 0.32f, ESlider::EnemyCount, TEXT("ENEMY COUNT:  ") + Settings.EnemyCountLabel(), bMore ? Hard : White, TEXT("0.0"), TEXT("2.0"), Settings.EnemyCountToSlider());
+	WrappedText(TEXT("WARNING: with more enemies the game may be impossible to beat, and it can slow down (lag)."),
+		FVector2D(W * 0.5f, H * 0.32f + 52.f * S), 1.05f, bMore ? FLinearColor(1.f, 0.3f, 0.2f, 1.f) : FLinearColor(1.f, 0.8f, 0.35f, 1.f), 1250.f * S);
+	const float Y = H * 0.6f;
+	Row(Y, ESlider::Difficulty, TEXT("ENEMY HEALTH AND DAMAGE:  ") + Settings.DifficultyLabel(), Settings.Difficulty > 0.05f ? Hard : Settings.Difficulty < -0.05f ? Easy : White,
+		TEXT("-2.0"), TEXT("+2.0"), Settings.DifficultyToSlider());
+	Line(FVector2D(W * 0.5f, Y - 20.f * S), FVector2D(W * 0.5f, Y + 20.f * S), FLinearColor(1.f, 1.f, 1.f, 0.85f), 2.5f * S);
+	// The exact middle is hard to hit with a finger: a button for it (lit while it is the default).
+	const FVector2D DP(W * 0.5f - 150.f * S, Y + 66.f * S);
+	AddButton(FBox2D(DP, DP + FVector2D(300.f, 84.f) * S), TEXT("DEFAULT"), EMenuButton::DifficultyDefault, 0, Settings.IsDefaultDifficulty(), true, 1.3f);
+	const FVector2D Size(440.f * S, 110.f * S);
+	const float BY = H * 0.845f, Gap = 20.f * S;
+	const FBox2D BackRect(FVector2D(W * 0.5f - Gap * 0.5f - Size.X, BY), FVector2D(W * 0.5f - Gap * 0.5f, BY + Size.Y));
+	const FBox2D StartRect(FVector2D(W * 0.5f + Gap * 0.5f, BY), FVector2D(W * 0.5f + Gap * 0.5f + Size.X, BY + Size.Y));
+	AddButton(BackRect, TEXT("BACK"), EMenuButton::Back, 0, false);
+	AddButton(StartRect, TEXT("START"), EMenuButton::DifficultyStart, 0, true);
+	NewGameRect = StartRect;
 }
 
 void AFPSHUD::DrawSettings()
@@ -2736,11 +2798,11 @@ void AFPSHUD::DrawSettings()
 		Slider(Track, Value, bEnabled);
 		Text(ValueText, FVector2D(TrackX1 + 110.f * UIScale, Y), 1.45f, bEnabled ? White : FLinearColor(0.7f, 0.7f, 0.7f, 1.f));
 	};
-	Row(H * 0.108f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
-	Row(H * 0.183f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
+	Row(H * 0.115f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
+	Row(H * 0.2f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
 	{
 		// Custom music: ADD MUSIC button + active filename + X button to remove it.
-		const float Y = H * 0.26f;
+		const float Y = H * 0.285f;
 		const float BtnH = 82.f * UIScale;
 		const bool bPicking = CustomMusicPicker::IsPicking();
 		Text(TEXT("CUSTOM"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
@@ -2781,25 +2843,10 @@ void AFPSHUD::DrawSettings()
 				FVector2D(InfoX, Y - 18.f * UIScale), 1.15f, FLinearColor(0.82f, 0.82f, 0.82f, 1.f), false);
 		}
 	}
-	Row(H * 0.335f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
-	{
-		// Difficulty: min------|------max with 0.0 (-2.0 to +2.0) underneath.
-		const float Y = H * 0.41f;
-		Text(TEXT("DIFFICULTY"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
-		// The exact middle is hard to hit with a finger: a button for it (lit while it is the default).
-		const FVector2D P(W * 0.5f - 360.f * UIScale, Y - ToggleSize.Y * 0.5f);
-		AddButton(FBox2D(P, P + ToggleSize), TEXT("DEFAULT"), EMenuButton::DifficultyDefault, 0, S.IsDefaultDifficulty(), true, 1.3f);
-		OffsetSlider(ESlider::Difficulty, TrackX0 + 48.f * UIScale, TrackX1 - 48.f * UIScale, Y, S.Difficulty, S.DifficultyToSlider(), S.DifficultyLabel());
-		const FLinearColor DiffColor = S.Difficulty > 0.05f ? FLinearColor(1.f, 0.45f, 0.35f, 1.f)
-			: S.Difficulty < -0.05f ? FLinearColor(0.45f, 0.95f, 0.55f, 1.f) : White;
-		const int32 Pct = FMath::RoundToInt((S.DifficultyScale() - 1.f) * 100.f);
-		const FString ScaleHint = S.Difficulty > 0.05f ? FString::Printf(TEXT("+%d%%"), Pct)
-			: S.Difficulty < -0.05f ? FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.DifficultyScale() * 100.f)) : TEXT("100%");
-		Text(ScaleHint, FVector2D(TrackX1 + 110.f * UIScale, Y), 1.2f, DiffColor);
-	}
+	Row(H * 0.37f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
 	{
 		// Auto fire: no slider, the toggle and what it means.
-		const float Y = H * 0.497f;
+		const float Y = H * 0.455f;
 		Text(TEXT("AUTO FIRE"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
 		const FVector2D P(W * 0.5f - 360.f * UIScale, Y - ToggleSize.Y * 0.5f);
 		AddButton(FBox2D(P, P + ToggleSize), S.bAutoFire ? TEXT("ON") : TEXT("OFF"), EMenuButton::AutoFireToggle, 0, S.bAutoFire);
@@ -2808,7 +2855,7 @@ void AFPSHUD::DrawSettings()
 	}
 	{
 		// Grass quality: HIGH (full) / MEDIUM / LOW / OFF (no grass) — applies live.
-		const float Y = H * 0.574f;
+		const float Y = H * 0.54f;
 		Text(TEXT("GRASS"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
 		const EGrassQuality Order[] = { EGrassQuality::High, EGrassQuality::Medium, EGrassQuality::Low, EGrassQuality::Off };
 		const float Gap = 14.f * UIScale;
@@ -2843,12 +2890,12 @@ void AFPSHUD::DrawSettings()
 				AddButton(FBox2D(P, P + FVector2D(BtnW, BtnH)), FGameSettings::GraphicsLabel(Q), Which, int32(Q), Current == Q, true, 1.35f);
 			}
 		};
-		QualityRow(H * 0.651f, TEXT("ENEMIES"), EMenuButton::EnemyQuality, S.Enemies);
-		QualityRow(H * 0.728f, TEXT("TREES"), EMenuButton::TreeQuality, S.Trees);
+		QualityRow(H * 0.625f, TEXT("ENEMIES"), EMenuButton::EnemyQuality, S.Enemies);
+		QualityRow(H * 0.71f, TEXT("TREES"), EMenuButton::TreeQuality, S.Trees);
 	}
 	{
 		// Resolution of the whole picture (lines), the last one = every pixel the screen has, shown as its numbers. Applies live.
-		const float Y = H * 0.805f;
+		const float Y = H * 0.795f;
 		Text(TEXT("RESOLUTION"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
 		const float Gap = 14.f * UIScale;
 		const float StartX = W * 0.5f - 360.f * UIScale;
@@ -2868,6 +2915,25 @@ void AFPSHUD::DrawSettings()
 	DrawNotice(H * 0.968f);
 }
 
+FBox2D AFPSHUD::SliderGrab(int32 i) const
+{
+	// Generous area round the thin track without overlapping neighboring rows.
+	const FBox2D& T = SliderTracks[i];
+	return T.bIsValid ? FBox2D(T.Min - FVector2D(40.f, 46.f) * UIScale, T.Max + FVector2D(40.f, 46.f) * UIScale) : FBox2D(ForceInit);
+}
+
+bool AFPSHUD::IsSliderAt(const FVector2D& ScreenPos) const
+{
+	for (int32 i = 0; i < int32(ESlider::Count); ++i)
+	{
+		if (SliderTracks[i].bIsValid && SliderGrab(i).IsInsideOrOn(ScreenPos))
+		{
+			return bMenuVisible;
+		}
+	}
+	return false;
+}
+
 bool AFPSHUD::DragSlider(const FVector2D& ScreenPos)
 {
 	if (!bMenuVisible)
@@ -2882,8 +2948,7 @@ bool AFPSHUD::DragSlider(const FVector2D& ScreenPos)
 		{
 			continue;
 		}
-		// Generous grab area round the thin track without overlapping neighboring rows.
-		const FBox2D Grab(T.Min - FVector2D(40.f, 46.f) * UIScale, T.Max + FVector2D(40.f, 46.f) * UIScale);
+		const FBox2D Grab = SliderGrab(i);
 		if (!Grab.IsInsideOrOn(ScreenPos))
 		{
 			continue;
@@ -2894,16 +2959,7 @@ bool AFPSHUD::DragSlider(const FVector2D& ScreenPos)
 		case ESlider::Sound: S.SoundVolume = V; break;
 		case ESlider::Music: S.MusicVolume = V; break;
 		case ESlider::Difficulty: S.SetDifficultyFromSlider(V); break;
-		case ESlider::EnemyCount:
-		{
-			const float Before = S.EnemyCount;
-			S.SetEnemyCountFromSlider(V);
-			if (S.EnemyCount != Before)
-			{
-				S.Save(); // (no BACK button here that would)
-			}
-			return true;
-		}
+		case ESlider::EnemyCount: S.SetEnemyCountFromSlider(V); break;
 		default: S.SetSensitivityFromSlider(V); break;
 		}
 		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))

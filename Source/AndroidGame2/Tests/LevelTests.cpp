@@ -24,6 +24,7 @@
 #include "Game/NightSpiderRules.h"
 #include "Game/Shop.h"
 #include "Player/AllyRules.h"
+#include "UI/FPSHUD.h"
 #include "Player/TouchControls.h"
 #include "Player/Weapons.h"
 #include "Enemy/EnemyCreature.h"
@@ -448,6 +449,32 @@ bool FEnemyCountTest::RunTest(const FString& Parameters)
 	S.Clamp();
 	TestNearlyEqual(TEXT("an old saved 'fewer' becomes the default"), S.EnemyCountScale(), 1.f, 0.001f);
 	TestNearlyEqual(TEXT("health and damage not touched"), S.DifficultyScale(), 1.f, 0.001f);
+	S.SetEnemyCountFromSlider(0.65f);
+	TestEqual(TEXT("shown as a plain number"), S.EnemyCountLabel(), FString(TEXT("1.3")));
+	S.SetEnemyCountFromSlider(0.f);
+	TestEqual(TEXT("from 0.0"), S.EnemyCountLabel(), FString(TEXT("0.0")));
+
+	// A saved game keeps the difficulty it was begun with.
+	S.EnemyCount = 1.3f;
+	S.Difficulty = -0.7f;
+	FLakeSaveEntry Entry;
+	Entry.StoreDifficulty(S);
+	FGameSettings Now;
+	Now.EnemyCount = 0.4f;
+	Now.Difficulty = 2.f;
+	FLakeSaveEntry().RestoreDifficulty(Now); // from before it was kept
+	TestTrue(TEXT("an old save leaves it as it is"), Now.EnemyCount == 0.4f && Now.Difficulty == 2.f);
+	Entry.RestoreDifficulty(Now);
+	TestTrue(TEXT("a loaded game has its own"), Now.EnemyCount == 1.3f && Now.Difficulty == -0.7f);
+	// Every way to a new game asks for it, going on with one doesn't.
+	for (const EMenuButton B : { EMenuButton::NewGame, EMenuButton::Survival, EMenuButton::CastleSurvival, EMenuButton::MultiHost, EMenuButton::TestStart, EMenuButton::ReplayDay1 })
+	{
+		TestTrue(TEXT("a new game asks for the difficulty"), AFPSHUD::StartsNewGame(B));
+	}
+	for (const EMenuButton B : { EMenuButton::ContinueLake, EMenuButton::LoadEntry, EMenuButton::NextDay, EMenuButton::Continue, EMenuButton::Settings, EMenuButton::DifficultyStart })
+	{
+		TestFalse(TEXT("going on doesn't"), AFPSHUD::StartsNewGame(B));
+	}
 	// Lake: every wave, the same number of waves, flyers still in groups of up to three.
 	for (int32 Level = 1; Level <= LevelPlans::MaxLakeDays; ++Level)
 	{

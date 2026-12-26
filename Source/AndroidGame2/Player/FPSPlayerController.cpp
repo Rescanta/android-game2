@@ -328,6 +328,8 @@ void AFPSPlayerController::OnClick()
 	float X = 0.f, Y = 0.f;
 	if (GetMousePosition(X, Y))
 	{
+		const AFPSHUD* MouseHUD = GetHUD<AFPSHUD>();
+		bMouseSlider = MouseHUD && MouseHUD->IsSliderAt(FVector2D(X, Y));
 		HandleMenuTap(FVector2D(X, Y));
 	}
 	else if (AFPSHUD* HUD = GetHUD<AFPSHUD>())
@@ -372,7 +374,18 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		}
 	};
 	int32 Index = 0;
-	switch (HUD->MenuButtonAt(ScreenPos, &Index))
+	EMenuButton Tapped = HUD->MenuButtonAt(ScreenPos, &Index);
+	if (Tapped == EMenuButton::DifficultyStart)
+	{
+		Settings.Save();
+		Tapped = HUD->TakeDifficultyStart(Index); // now the button that wanted a new game
+	}
+	else if (AFPSHUD::StartsNewGame(Tapped))
+	{
+		HUD->AskDifficulty(Tapped, Index);
+		return;
+	}
+	switch (Tapped)
 	{
 	case EMenuButton::NewGame:
 		GM->StartNewGame();
@@ -518,6 +531,11 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		GM->ChooseSpecial(SpecialRules::EPlan(Index), HUD->SpecialPicked);
 		break;
 	case EMenuButton::Back:
+		if (HUD->GetScreen() == EMenuScreen::Difficulty)
+		{
+			HUD->LeaveDifficulty();
+			break;
+		}
 		if (HUD->GetScreen() == EMenuScreen::SpecialChoice)
 		{
 			HUD->SpecialPicked = NoWeapon;
@@ -885,6 +903,7 @@ void AFPSPlayerController::PollTouches()
 		if (bDown && !bTouchDown[i])
 		{
 			AFPSHUD* HUD = GetHUD<AFPSHUD>();
+			bSliderTouch[i] = bMenu && HUD && HUD->IsSliderAt(Pos);
 			if (bMenu)
 			{
 				HandleMenuTap(Pos);
@@ -903,7 +922,8 @@ void AFPSPlayerController::PollTouches()
 		{
 			if (bMenu)
 			{
-				if (AFPSHUD* HUD = GetHUD<AFPSHUD>())
+				// Only a finger that was put down on one: the tap that opened this screen is still down where a slider is now.
+				if (AFPSHUD* HUD = GetHUD<AFPSHUD>(); HUD && bSliderTouch[i])
 				{
 					HUD->DragSlider(Pos); // dragging a settings slider
 				}
@@ -948,6 +968,11 @@ void AFPSPlayerController::OnPause()
 		if (HUD && HUD->IsTyping())
 		{
 			return; // P is a letter while typing
+		}
+		if (HUD && HUD->GetScreen() == EMenuScreen::Difficulty)
+		{
+			HUD->LeaveDifficulty(); // like BACK
+			return;
 		}
 		if (GM->IsChoosingSpecial())
 		{
@@ -1025,7 +1050,8 @@ void AFPSPlayerController::PlayerTick(float DeltaTime)
 	PollTouches();
 	// Mouse: drag the settings sliders with the left button held.
 	float MX = 0.f, MY = 0.f;
-	if (bMenu && IsInputKeyDown(EKeys::LeftMouseButton) && GetMousePosition(MX, MY))
+	bMouseSlider &= IsInputKeyDown(EKeys::LeftMouseButton);
+	if (bMenu && bMouseSlider && GetMousePosition(MX, MY))
 	{
 		if (AFPSHUD* HUD = GetHUD<AFPSHUD>())
 		{
@@ -1214,10 +1240,6 @@ void AFPSPlayerController::HandleClientMenuTap(const FVector2D& ScreenPos)
 		{
 			Audio->ApplyMusicVolume();
 		}
-		break;
-	case EMenuButton::DifficultyDefault:
-		Settings.ResetDifficulty();
-		Settings.Save();
 		break;
 	case EMenuButton::AutoFireToggle:
 		Settings.bAutoFire = !Settings.bAutoFire;
