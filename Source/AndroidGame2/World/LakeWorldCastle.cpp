@@ -204,6 +204,13 @@ void ALakeWorld::BuildCastle()
 	if (!MatCastleGold) { MatCastleGold = MatMetal; }
 	if (!MatCastleIron) { MatCastleIron = MatMetal; }
 	if (!MatCastleGlass) { MatCastleGlass = MatGlass; }
+	if (TexCastleGrass)
+	{
+		if (UMaterialInstanceDynamic* MID = Cast<UMaterialInstanceDynamic>(MatTerrain))
+		{
+			MID->SetTextureParameterValue(TEXT("Grass"), TexCastleGrass);
+		}
+	}
 
 	// Crisp alpine morning/afternoon atmospheric clarity (keeps castle razor-sharp while distant peaks gain blue depth).
 	if (UExponentialHeightFogComponent* Fog = FindComponentByClass<UExponentialHeightFogComponent>())

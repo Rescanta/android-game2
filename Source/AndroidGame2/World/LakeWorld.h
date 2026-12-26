@@ -425,6 +425,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleBannerRed;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatCastleBannerBlue;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatMountain;
+	UPROPERTY(Transient) TObjectPtr<class UTexture2D> TexCastleGrass;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> CastleBoundary;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> Boundary;
 	// Survival 2 (Ruined Arena) meshes & materials (World/LakeWorldRuins.cpp).
