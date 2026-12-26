@@ -86,7 +86,7 @@ struct ANDROIDGAME2_API FLevelPlan
 /** How levels are made (plain C++, unit tested). */
 namespace LevelPlans
 {
-	/** Last day of the Lake campaign (day 12 has the giant with the bow, then the brute with the axe (FLakeFinale), + the ambush crocodile). */
+	/** Last day of the Lake campaign (day 12 has the giant with the bow, then the brute with the axe, then the crocodile (FLakeFinale)). */
 	constexpr int32 MaxLakeDays = 12;
 	/** On the Lake days every enemy (bosses too) has this many times its normal health (AEnemyBase::ApplyDifficultyHealth). */
 	constexpr float LakeHealthFactor = 1.5f;

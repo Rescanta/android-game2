@@ -207,15 +207,16 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   the player IS (up to 2.6 m off at long range, so moving helps), stay in the ground 30 s, shake the view when they land within
   15 m, and bring a wall-gun wall down with one hit. 5 chicken drumsticks on his belt: below 60% health he eats one (3 s, then at
   least 10 s wait) = +20% of max health. Health bar "Giant with bow" + the drumsticks left in the top middle
-  (`AFPSHUD::DrawBowGiantBar`). 5 s after his death the castle's BOSS BRUTE WITH THE AXE comes out of the woods too; HIS death wins
-  the day (hut stops, enemies flee or hide in it, fanfare, banner), and the day can't end without it. Both bosses are extra
+  (`AFPSHUD::DrawBowGiantBar`). 5 s after his death the castle's BOSS BRUTE WITH THE AXE comes out of the woods too; once HE is
+  dead the hut stops and the enemies flee into the woods (gone once in the fog) or hide in it; 5 s later the CROCODILE comes out of the lake, and ITS death wins the day (fanfare, banner, victory). Both bosses are extra
   (`bCountsForLevel` false: the waves go on around them) and always shown as orange dots on the minimap. Shots `33*`, `34`, `10m*`, `10n*`.
   The day's waves are ENDLESS (`FLevelPlan::bEndless`: 10 spears, 2 giants + 8 spears, 10 spears...; the next as on every Lake day) until the brute
   with the axe is dead; no snakes / flyers / mosquitoes that day. ARCHERS IN THE HUT ON LEGS (`World/HutArchers.h` rules + `FHutGarrison`,
   `ALakeGameMode::TickHutArchers`, `AEnemyCreature::StationInHut`): 2 shoot from the porch (across the whole lake), 2 wait inside and replace the dead ones, a
   new one appears inside 4 s later; attached to the hut (they ride along, no physics), never counted for the waves; once the day is won they go in.
-  CROCODILE (`CrocodileRules::FAmbush`, `ChooseAmbush`): comes out of the water behind or beside the player once, at a random moment of the first 3 minutes,
-  or at once when the giant with the bow dies before that. Tests `Tests/LastDayTests.cpp`, shots `33g`, `33h`.
+  CROCODILE (`ACrocodileEnemy`, `FLakeFinale::TickCrocodile`, `CrocodileRules::ChooseAmbush`; user's wish: only after the brute's death): comes out behind the player if there is near shore there, else
+  beside them; a real enemy, 5000 health (x1.5), health bar, orange dot, one bite kills, a little slower than the player walks, goes only for the player. From then on the lake is safe (`HasCrocodileLeftLake`,
+  user's wish): no strike in the water, and it doesn't bite anybody 35 cm+ deep either but waits on the shore. Tests `Tests/LastDayTests.cpp`, shots `33e*` (need the `33` shots before them), `33g`, `33h`.
   With the special items: confused bosses hurt only other enemies (never the player / allies), a clear-headed boss ignores confused
   enemies while the player lives, and the swap gun does nothing to a boss still in the woods (`AEnemyBase::CanBeSwapped`).
 - **BOSS BRUTE WITH THE AXE** (`CastleSurvivalRules::BossBrute`, `AEnemyCreature::MakeCastleBossBrute`; castle day 9 wave 6, once that wave's flyers left = its size - 1 (`BossBruteComes`), and Lake

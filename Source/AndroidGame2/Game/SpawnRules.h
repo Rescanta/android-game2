@@ -18,6 +18,7 @@ enum class EEnemyKind : uint8
 	Mosquito, // giant mosquito: flies, dives and stings (AMosquitoEnemy)
 	Sentinel, // twisted walking tree: two crossed trunks for legs (ATreeEnemy::MakeSentinel)
 	Spider,   // giant black tarantula (ASpiderEnemy)
+	Crocodile, // Lake day 12's last enemy, out of the lake (ACrocodileEnemy)
 	Count
 };
 
@@ -51,6 +52,7 @@ namespace SpawnRules
 			{ TEXT("Mosquito"), 0, 0, 1e9f },
 			{ TEXT("Twisted tree"), 0, 0, 1e9f },
 			{ TEXT("Spider"), 0, 0, 1e9f },
+			{ TEXT("Crocodile"), 0, 0, 1e9f },
 		};
 		return Specs[FMath::Clamp(int32(Kind), 0, int32(EEnemyKind::Count) - 1)];
 	}
@@ -73,6 +75,7 @@ namespace SpawnRules
 		case EEnemyKind::Anaconda:
 		case EEnemyKind::Mosquito:
 		case EEnemyKind::Sentinel:
+		case EEnemyKind::Crocodile:
 		case EEnemyKind::Spider: return false; // not in the waves (spiders come at night: NightSpiderRules)
 		default: return true;
 		}

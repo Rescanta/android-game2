@@ -7,6 +7,7 @@
 #include "Ally/AllyFighter.h"
 #include "Ally/AllyGunner.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/StaticMesh.h"
@@ -225,6 +226,16 @@ void AEnemyBase::StartFleeing(const FVector& AwayFrom)
 	bFleeing = true;
 	bHidingInHut = false;
 	FleeOrigin = AwayFrom;
+}
+
+void AEnemyBase::IgnoreBoundary()
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (UPrimitiveComponent* Boundary = Lake ? Lake->GetBoundary() : nullptr)
+	{
+		GetCapsuleComponent()->IgnoreComponentWhenMoving(Boundary, true);
+		Boundary->IgnoreActorWhenMoving(this, true);
+	}
 }
 
 void AEnemyBase::StartHidingInHut(const FVector& InsidePos)
@@ -631,7 +642,7 @@ void AEnemyBase::PlayHurtSound(float Damage)
 	{
 		return;
 	}
-	const EVoiceKind Voice = Kind == EEnemyKind::Giant || Kind == EEnemyKind::Tree || Kind == EEnemyKind::Sentinel ? EVoiceKind::Giant
+	const EVoiceKind Voice = Kind == EEnemyKind::Giant || Kind == EEnemyKind::Tree || Kind == EEnemyKind::Sentinel || Kind == EEnemyKind::Crocodile ? EVoiceKind::Giant
 		: Kind == EEnemyKind::Snake || Kind == EEnemyKind::Anaconda ? EVoiceKind::Snake : EVoiceKind::Creature;
 	const FVector Mouth = GetAimPoint();
 	if (IsDead())

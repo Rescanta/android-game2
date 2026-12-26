@@ -152,6 +152,7 @@ FString LevelPlans::Name(EEnemyKind Kind, EEnemyVariant Variant, int32 Count)
 	case EEnemyKind::Anaconda: return bOne ? TEXT("anaconda") : TEXT("anacondas");
 	case EEnemyKind::Mosquito: return bOne ? TEXT("giant mosquito") : TEXT("giant mosquitoes");
 	case EEnemyKind::Sentinel: return bOne ? TEXT("twisted tree") : TEXT("twisted trees");
+	case EEnemyKind::Crocodile: return bOne ? TEXT("crocodile") : TEXT("crocodiles");
 	case EEnemyKind::Spider: return bOne ? TEXT("spider") : TEXT("spiders");
 	default: return bOne ? TEXT("enemy") : TEXT("enemies");
 	}
@@ -246,7 +247,7 @@ bool LevelPlans::Custom(int32 Level, FLevelPlan& Out)
 		break;
 	case MaxLakeDays:
 		// The last day: 10 with spears, 2 giants + 8 with spears, 10 with spears... until the main enemy is dead.
-		// (The archers in the hut, the two bosses and the crocodile are extra.)
+		// (The archers in the hut, the two bosses and the crocodile after them are extra.)
 		Groups = { Unit(EEnemyKind::Spear, WaveSize), Unit(EEnemyKind::Giant, 2), Unit(EEnemyKind::Spear, WaveSize - 2) };
 		break;
 	default:

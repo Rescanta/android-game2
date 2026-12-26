@@ -2298,12 +2298,14 @@ void AFPSCharacter::UpdateSwimming(float DeltaSeconds)
 			return;
 		}
 	}
-	// The crocodile: 35 cm+ deep in the lake — bursts out and snaps, no escape.
+	// The crocodile: 35 cm+ deep in the lake — bursts out and snaps, no escape. Not once it is out on land (Lake day 12).
+	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	const bool bCrocInLake = !GM || !GM->HasCrocodileLeftLake();
 	if (bCrocHolding)
 	{
 		return; // frozen in its jaws
 	}
-	if (CrocWatch.Tick(DeltaSeconds, CrocodileRules::InReach(bOver, Depth)))
+	if (CrocWatch.Tick(DeltaSeconds, bCrocInLake && CrocodileRules::InReach(bOver, Depth)))
 	{
 		bCrocHolding = true;
 		if (!ACrocodileAttack::Strike(this, WaterZ))

@@ -22,8 +22,8 @@ FVector2D CrocodileRules::ChooseAmbush(const FLakeTerrain& Terrain, const FVecto
 	}
 	const float MaxMetres = FMath::Max(50.f, Nearest + 25.f);
 	const FVector2D Forward = Look.GetSafeNormal();
-	const float MaxDot = FMath::Cos(FMath::DegreesToRadians(AmbushMinAngleDeg));
-	TArray<FVector2D> Good;
+	const float MaxDot = FMath::Cos(FMath::DegreesToRadians(AmbushMinAngleDeg)), BehindDot = FMath::Cos(FMath::DegreesToRadians(BehindAngleDeg));
+	TArray<FVector2D> Good, Behind;
 	FVector2D Best = Shore[0];
 	float BestDot = 2.f;
 	for (const FVector2D& P : Shore)
@@ -34,6 +34,10 @@ FVector2D CrocodileRules::ChooseAmbush(const FLakeTerrain& Terrain, const FVecto
 			continue;
 		}
 		const float Dot = FVector2D::DotProduct((P - PlayerXY) / Dist, Forward);
+		if (Dot <= BehindDot)
+		{
+			Behind.Add(P);
+		}
 		if (Dot <= MaxDot)
 		{
 			Good.Add(P);
@@ -43,6 +47,10 @@ FVector2D CrocodileRules::ChooseAmbush(const FLakeTerrain& Terrain, const FVecto
 			BestDot = Dot;
 			Best = P;
 		}
+	}
+	if (Behind.Num() > 0)
+	{
+		return Behind[Rng.RandRange(0, Behind.Num() - 1)];
 	}
 	return Good.Num() > 0 ? Good[Rng.RandRange(0, Good.Num() - 1)] : Best;
 }
@@ -86,66 +94,61 @@ ACrocodileAttack* ACrocodileAttack::Strike(AFPSCharacter* Victim, float WaterZ)
 	return Croc;
 }
 
-ACrocodileAttack* ACrocodileAttack::AmbushFromWater(AFPSCharacter* Victim, const FVector& SpawnLoc)
+CrocodileModel::FMaterials CrocodileModel::MakeMaterials(UObject* Outer)
 {
-	if (!Victim || !Victim->GetWorld())
-	{
-		return nullptr;
-	}
-	const FRotator Facing = (Victim->GetActorLocation() - SpawnLoc).GetSafeNormal2D().Rotation();
-	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	ACrocodileAttack* Croc = Victim->GetWorld()->SpawnActor<ACrocodileAttack>(SpawnLoc, Facing, Params);
-	if (!Croc)
-	{
-		return nullptr;
-	}
-	Croc->Victim = Victim;
-	Croc->bLandAmbush = true;
-	Croc->Build();
-	if (AGameAudio* Audio = AGameAudio::Get(Victim->GetWorld()))
-	{
-		Audio->PlayImpact(SoundSynth::EImpactSound::Water, SpawnLoc);
-	}
-	return Croc;
-}
-
-void ACrocodileAttack::Build()
-{
-	UStaticMesh* Cube = AEnemyBase::Shape(TEXT("Cube"));
-	UStaticMesh* Sphere = AEnemyBase::Shape(TEXT("Sphere"));
-	UStaticMesh* Cone = AEnemyBase::Shape(TEXT("Cone"));
-	auto Tinted = [this](const TCHAR* Base, const FLinearColor& Tint) -> UMaterialInterface*
+	auto Make = [Outer](const TCHAR* Base, const TCHAR* Param, const FLinearColor& Color) -> UMaterialInterface*
 	{
 		UMaterialInterface* M = AEnemyBase::LakeMaterial(Base);
 		if (!M)
 		{
 			return nullptr;
 		}
-		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, this);
-		D->SetVectorParameterValue(TEXT("Tint"), Tint);
+		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, Outer);
+		D->SetVectorParameterValue(Param, Color);
 		return D;
 	};
-	UMaterialInterface* Scales = Tinted(TEXT("MI_Skin"), FLinearColor(0.12f, 0.2f, 0.07f));
-	UMaterialInterface* Belly = Tinted(TEXT("MI_Skin"), FLinearColor(0.45f, 0.42f, 0.22f));
-	UMaterialInterface* Mouth = Tinted(TEXT("MI_Skin"), FLinearColor(0.6f, 0.12f, 0.12f));
-	UMaterialInterface* Teeth = nullptr;
-	UMaterialInterface* Eyes = nullptr;
-	if (UMaterialInterface* Emissive = AEnemyBase::LakeMaterial(TEXT("M_Emissive")))
+	FMaterials Out;
+	Out.Scales = Make(TEXT("MI_Skin"), TEXT("Tint"), FLinearColor(0.12f, 0.2f, 0.07f));
+	Out.Belly = Make(TEXT("MI_Skin"), TEXT("Tint"), FLinearColor(0.45f, 0.42f, 0.22f));
+	Out.Mouth = Make(TEXT("MI_Skin"), TEXT("Tint"), FLinearColor(0.6f, 0.12f, 0.12f));
+	Out.Teeth = Make(TEXT("M_Emissive"), TEXT("Color"), FLinearColor(0.95f, 0.92f, 0.8f, 1.f));
+	Out.Eyes = Make(TEXT("M_Emissive"), TEXT("Color"), FLinearColor(2.f, 1.6f, 0.1f, 1.f));
+	return Out;
+}
+
+void CrocodileModel::BuildHead(USceneComponent* Head, USceneComponent* LowerJaw, const FMaterials& Mats, FAddPart Part)
+{
+	const FRotator None = FRotator::ZeroRotator;
+	Part(Head, TEXT("Cube"), Mats.Scales, FVector(-5.f, 0, 0), FVector(50.f, 58.f, 34.f), None, true); // skull
+	for (const float Y : { -20.f, 20.f })
 	{
-		UMaterialInstanceDynamic* T = UMaterialInstanceDynamic::Create(Emissive, this);
-		T->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.95f, 0.92f, 0.8f, 1.f));
-		Teeth = T;
-		UMaterialInstanceDynamic* E = UMaterialInstanceDynamic::Create(Emissive, this);
-		E->SetVectorParameterValue(TEXT("Color"), FLinearColor(2.f, 1.6f, 0.1f, 1.f));
-		Eyes = E;
+		Part(Head, TEXT("Sphere"), Mats.Scales, FVector(0.f, Y, 18.f), FVector(20.f, 18.f, 16.f), None, false); // eye bumps
+		Part(Head, TEXT("Sphere"), Mats.Eyes, FVector(6.f, Y, 22.f), FVector(9.f, 9.f, 8.f), None, false);
 	}
-	auto Part = [this](USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& Loc, const FVector& SizeCm,
-		const FRotator& Rot = FRotator::ZeroRotator)
+	// Upper jaw: long, flat snout with a row of teeth pointing down along both edges.
+	Part(Head, TEXT("Cube"), Mats.Scales, FVector(55.f, 0, 4.f), FVector(100.f, 44.f, 16.f), None, true);
+	Part(Head, TEXT("Cube"), Mats.Mouth, FVector(55.f, 0, -4.f), FVector(96.f, 38.f, 2.f), None, false);
+	// Lower jaw hinges open under the skull.
+	Part(LowerJaw, TEXT("Cube"), Mats.Scales, FVector(60.f, 0, -6.f), FVector(110.f, 42.f, 12.f), None, true);
+	Part(LowerJaw, TEXT("Cube"), Mats.Mouth, FVector(58.f, 0, 1.f), FVector(104.f, 36.f, 2.f), None, false);
+	for (int32 i = 0; i < 6; ++i)
+	{
+		for (const float Side : { -1.f, 1.f })
+		{
+			Part(Head, TEXT("Cone"), Mats.Teeth, FVector(15.f + i * 16.f, Side * 19.f, -10.f), FVector(5.f, 5.f, 10.f), FRotator(180.f, 0, 0), false);
+			Part(LowerJaw, TEXT("Cone"), Mats.Teeth, FVector(22.f + i * 16.f, Side * 18.f, 7.f), FVector(5.f, 5.f, 10.f), None, false);
+		}
+	}
+}
+
+void ACrocodileAttack::Build()
+{
+	const CrocodileModel::FMaterials Mats = CrocodileModel::MakeMaterials(this);
+	auto Part = [this](USceneComponent* Parent, const TCHAR* Shape, UMaterialInterface* Mat, const FVector& Loc, const FVector& SizeCm, const FRotator& Rot, bool)
 	{
 		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
 		C->SetupAttachment(Parent);
-		C->SetStaticMesh(Mesh);
+		C->SetStaticMesh(AEnemyBase::Shape(Shape));
 		if (Mat)
 		{
 			C->SetMaterial(0, Mat);
@@ -156,7 +159,6 @@ void ACrocodileAttack::Build()
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetCastShadow(false);
 		C->RegisterComponent();
-		return C;
 	};
 	auto Pivot = [this](USceneComponent* Parent, const FVector& Loc)
 	{
@@ -168,39 +170,14 @@ void ACrocodileAttack::Build()
 	};
 	// +X = towards the victim. The head pivots at the back of the skull; the body trails behind and below it.
 	Head = Pivot(RootComponent, FVector::ZeroVector);
-	Part(Head, Cube, Scales, FVector(-140.f, 0, -20.f), FVector(220.f, 75.f, 50.f), FRotator(-14.f, 0, 0)); // neck + body
-	Part(Head, Cube, Belly, FVector(-140.f, 0, -45.f), FVector(200.f, 65.f, 12.f), FRotator(-14.f, 0, 0));
+	LowerJaw = Pivot(Head, CrocodileModel::JawHinge);
+	Part(Head, TEXT("Cube"), Mats.Scales, FVector(-140.f, 0, -20.f), FVector(220.f, 75.f, 50.f), FRotator(-14.f, 0, 0), false); // neck + body
+	Part(Head, TEXT("Cube"), Mats.Belly, FVector(-140.f, 0, -45.f), FVector(200.f, 65.f, 12.f), FRotator(-14.f, 0, 0), false);
 	for (int32 i = 0; i < 5; ++i) // ridge of scutes along the back
 	{
-		Part(Head, Cube, Scales, FVector(-40.f - i * 45.f, 0, 8.f + i * 9.f), FVector(16.f, 40.f, 14.f), FRotator(-14.f, 45.f, 0));
+		Part(Head, TEXT("Cube"), Mats.Scales, FVector(-40.f - i * 45.f, 0, 8.f + i * 9.f), FVector(16.f, 40.f, 14.f), FRotator(-14.f, 45.f, 0), false);
 	}
-	Part(Head, Cube, Scales, FVector(-5.f, 0, 0), FVector(50.f, 58.f, 34.f));               // skull
-	for (const float Y : { -20.f, 20.f })
-	{
-		Part(Head, Sphere, Scales, FVector(0.f, Y, 18.f), FVector(20.f, 18.f, 16.f));          // eye bumps
-		Part(Head, Sphere, Eyes, FVector(6.f, Y, 22.f), FVector(9.f, 9.f, 8.f));
-	}
-	// Upper jaw: long, flat snout with a row of teeth pointing down along both edges.
-	Part(Head, Cube, Scales, FVector(55.f, 0, 4.f), FVector(100.f, 44.f, 16.f));
-	Part(Head, Cube, Mouth, FVector(55.f, 0, -4.f), FVector(96.f, 38.f, 2.f));
-	for (int32 i = 0; i < 6; ++i)
-	{
-		for (const float Y : { -19.f, 19.f })
-		{
-			Part(Head, Cone, Teeth, FVector(15.f + i * 16.f, Y, -10.f), FVector(5.f, 5.f, 10.f), FRotator(180.f, 0, 0));
-		}
-	}
-	// Lower jaw hinges open under the skull.
-	LowerJaw = Pivot(Head, FVector(-10.f, 0, -14.f));
-	Part(LowerJaw, Cube, Scales, FVector(60.f, 0, -6.f), FVector(110.f, 42.f, 12.f));
-	Part(LowerJaw, Cube, Mouth, FVector(58.f, 0, 1.f), FVector(104.f, 36.f, 2.f));
-	for (int32 i = 0; i < 6; ++i)
-	{
-		for (const float Y : { -18.f, 18.f })
-		{
-			Part(LowerJaw, Cone, Teeth, FVector(22.f + i * 16.f, Y, 7.f), FVector(5.f, 5.f, 10.f));
-		}
-	}
+	CrocodileModel::BuildHead(Head, LowerJaw, Mats, Part);
 }
 
 void ACrocodileAttack::Tick(float DeltaSeconds)
@@ -208,46 +185,6 @@ void ACrocodileAttack::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	using namespace CrocodileRules;
 	Age += DeltaSeconds;
-	if (bLandAmbush)
-	{
-		if (!Victim || Victim->IsDead() || Age > 35.f)
-		{
-			Destroy();
-			return;
-		}
-		const FVector Loc = GetActorLocation();
-		const FVector Target = Victim->GetActorLocation();
-		const FVector To = Target - Loc;
-		const float Dist2D = To.Size2D();
-		const FVector Dir = To.GetSafeNormal2D();
-		constexpr float ChaseSpeedCmS = 710.f;
-		FVector Next = Loc + Dir * (ChaseSpeedCmS * DeltaSeconds);
-		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
-		{
-			Next.Z = FMath::Max(Lake->GetGroundZ(FVector2D(Next)), Lake->GetWaterZ()) + 42.f;
-		}
-		SetActorLocation(Next);
-		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Dir.Rotation(), DeltaSeconds, 7.f));
-		if (Head)
-		{
-			Head->SetRelativeRotation(FRotator(4.f, FMath::Sin(Age * 10.f) * 8.f, 0.f));
-		}
-		if (LowerJaw)
-		{
-			LowerJaw->SetRelativeRotation(FRotator(-(16.f + 16.f * FMath::Abs(FMath::Sin(Age * 7.f))), 0.f, 0.f));
-		}
-		if (!bSnapped && Dist2D <= 155.f && FMath::Abs(Target.Z - Next.Z) < 190.f)
-		{
-			bSnapped = true;
-			if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
-			{
-				Audio->PlayImpact(SoundSynth::EImpactSound::Flesh, Target);
-			}
-			Victim->EatenByCrocodile(this);
-			Destroy();
-		}
-		return;
-	}
 	const float Rise = CrocodileRules::Rise(Age);
 	SetActorLocation(FMath::Lerp(Start, End, Rise));
 	if (Head)
