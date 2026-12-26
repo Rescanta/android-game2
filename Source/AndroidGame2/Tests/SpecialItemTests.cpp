@@ -391,25 +391,25 @@ bool FSpecialSpecsTest::RunTest(const FString& Parameters)
 	};
 	TestTrue(TEXT("Confusion gun: bullets only"), Ups(E::Confusion) == 1 && Shop::HasUpgrade(E::Confusion, EUpgrade::MaxAmmo));
 	{
-		// Each upgrade: one more bullet, always 8000.
+		// Each upgrade: one more bullet, always 30000.
 		FArsenal C = FArsenal::Starting();
 		C.SetSlot(1, E::Confusion);
 		TestEqual(TEXT("Confusion gun: 1 bullet at first"), C.StateOfSlot(1).TotalAmmo(), 1);
-		int32 Euros = 3 * 8000 - 1;
+		int32 Euros = 3 * 30000 - 1;
 		for (int32 i = 1; i <= 2; ++i)
 		{
 			TestTrue(TEXT("... upgraded"), Shop::Upgrade(C, 1, EUpgrade::MaxAmmo, Euros) == Shop::EResult::Ok);
-			TestEqual(TEXT("... 8000 each"), Euros, (3 - i) * 8000 - 1);
+			TestEqual(TEXT("... 30000 each"), Euros, (3 - i) * 30000 - 1);
 			TestEqual(TEXT("... one more bullet, loaded at once"), C.StateOfSlot(1).Ammo, 1 + i);
 			TestEqual(TEXT("... shown in the shop"), Shop::UpgradeValueText(E::Confusion, EUpgrade::MaxAmmo, C.GetUpgrades(E::Confusion)), FString::FromInt(1 + i));
 		}
-		TestTrue(TEXT("... 7999 is not enough"), Shop::Upgrade(C, 1, EUpgrade::MaxAmmo, Euros) == Shop::EResult::NotEnoughMoney);
+		TestTrue(TEXT("... 29999 is not enough"), Shop::Upgrade(C, 1, EUpgrade::MaxAmmo, Euros) == Shop::EResult::NotEnoughMoney);
 		FRifleState Used = C.StateOfSlot(1);
 		Used.Ammo = 0;
 		C.SetSlotState(1, Used);
 		C.RefillGuns();
 		TestEqual(TEXT("... all back the next day"), C.StateOfSlot(1).TotalAmmo(), 3);
-		TestEqual(TEXT("... sold for half the upgrades"), Shop::SellPrice(E::Confusion, C.GetUpgrades(E::Confusion)), 8000);
+		TestEqual(TEXT("... sold for half the upgrades"), Shop::SellPrice(E::Confusion, C.GetUpgrades(E::Confusion)), 30000);
 	}
 	TestEqual(TEXT("Headhunter: none"), Ups(E::Headhunter), 0);
 	for (const E W : { E::EndlessBlaster, E::EndlessWallGun, E::EndlessSniper, E::EndlessRifle, E::WireGun, E::DeathKnife, E::SwapGun, E::DarkLaser })

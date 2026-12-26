@@ -12,7 +12,7 @@ namespace Shop
 	constexpr int32 MaxCappedLevel = 5;
 
 	/** Every upgrade of the confusion gun (one more bullet a day) costs this, whatever its level. */
-	constexpr int32 ConfusionUpgradeCost = 8000;
+	constexpr int32 ConfusionUpgradeCost = 30000;
 
 	ANDROIDGAME2_API int32 UpgradeCost(int32 CurrentLevel);
 	/** The price for this weapon (the confusion gun has its own). */
