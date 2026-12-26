@@ -569,6 +569,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	CastlePrepElapsed = 0.f;
 	CastleWaveElapsed = 0.f;
 	CastleSpawnQueue.Reset();
+	CastleGiantsToCome = 0;
 	CastleSpawnDelay = 0.f;
 	bNewCastleKillsRecord = false;
 	bNewCastleWaveRecord = false;
@@ -1577,7 +1578,7 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 
 	if (bCastle)
 	{
-		State.RemainingEnemies = (CastleWave > 0) ? (GetAliveEnemies() + CastleSpawnQueue.Num()) : 0;
+		State.RemainingEnemies = (CastleWave > 0) ? (GetAliveEnemies() + CastleSpawnQueue.Num() + CastleGiantsToCome) : 0;
 	}
 	else if (State.Mode == EMusicMode::Lake)
 	{
@@ -2121,6 +2122,7 @@ void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 	{
 		// Castle Day 9 Boss killed: all other enemies flee/fly away, Victory sound & banner!
 		CastleSpawnQueue.Reset();
+		CastleGiantsToCome = 0;
 		const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
 		const FVector AwayFrom = Player ? Player->GetActorLocation() : Enemy->GetActorLocation();
 		for (AEnemyBase* Other : Enemies)
@@ -2736,6 +2738,7 @@ void ALakeGameMode::StartCastleDay(int32 Day)
 	CastlePrepElapsed = 0.f;
 	CastleWaveElapsed = 0.f;
 	CastleSpawnQueue.Reset();
+	CastleGiantsToCome = 0;
 	CastleSpawnDelay = 0.f;
 	bFireFlyersCame = false;
 	bCastleBossCame = false;
@@ -2822,7 +2825,7 @@ FVector ALakeGameMode::CastleGiantStart(const ALakeWorld& Castle, const FVector2
 void ALakeGameMode::SpawnCastleGiant()
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	if (!Lake || CastleGiant.IsValid())
+	if (!Lake)
 	{
 		return;
 	}
@@ -2837,7 +2840,7 @@ void ALakeGameMode::SpawnCastleGiant()
 	{
 		return;
 	}
-	Giant->SetKind(EEnemyKind::Giant, CastleSurvivalRules::GiantHeightMetres);
+	Giant->MakeCastleGiant();
 	Giant->bCountsForLevel = true;
 	Giant->FinishSpawning(FTransform(Facing, At));
 	if (bGateBroken)
@@ -3144,9 +3147,11 @@ void ALakeGameMode::StartCastleWave(int32 Wave)
 	const bool bSwift = CastleSurvivalRules::WaveInDay(CastleWave) == CastleSwiftWaveInDay;
 	TArray<CastleSurvivalRules::FCastleFlyerSpawn> NewSpawns = CastleSurvivalRules::RollWave(CastleWave, Rng, bSwift, FGameSettings::Get().EnemyCountScale());
 	CastleWaveSize = NewSpawns.Num();
-	if (CastleSurvivalRules::GiantArrives(CastleWave))
+	if (CastleSurvivalRules::GiantArrives(CastleWave) && !CastleGiant.IsValid())
 	{
 		SpawnCastleGiant();
+		CastleGiantsToCome = CastleSurvivalRules::GiantCountOnDay(CastleDay) - 1; // the others follow him (TickCastle)
+		CastleGiantDelay = CastleSurvivalRules::GiantGapSeconds;
 	}
 	int32 BigCount = 0;
 	for (const auto& S : NewSpawns)
@@ -3215,6 +3220,25 @@ void ALakeGameMode::TickCastle(float DeltaSeconds)
 		}
 	}
 
+	// The day's other giants, one after the other, each once the one before has left the spot where they appear.
+	if (CastleGiantsToCome > 0)
+	{
+		CastleGiantDelay -= DeltaSeconds;
+		if (CastleGiantDelay <= 0.f)
+		{
+			const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+			const AEnemyCreature* Last = CastleGiant.Get();
+			const float HalfHeight = Last ? Last->GetSimpleCollisionHalfHeight() : 0.f;
+			if (!Lake || !Last || Last->IsDead()
+				|| FVector::Dist(Last->GetActorLocation(), CastleGiantStart(*Lake, CastleSurvivalRules::GiantBrokenGateSpotXY(), HalfHeight)) > 250.f)
+			{
+				SpawnCastleGiant();
+				--CastleGiantsToCome;
+				CastleGiantDelay = CastleSurvivalRules::GiantGapSeconds;
+			}
+		}
+	}
+
 	CastleWaveElapsed += DeltaSeconds;
 	const int32 FlyersLeft = GetAlive(EEnemyKind::Flyer) + CastleSpawnQueue.Num();
 	// Day 4: the giant breaks the gate once the first flyer of its 6th wave is down.
@@ -3242,7 +3266,7 @@ void ALakeGameMode::TickCastle(float DeltaSeconds)
 	if (CastleSurvivalRules::WaveInDay(CastleWave) == CastleSurvivalRules::WavesPerDay)
 	{
 		// The day's last wave: it ends once everything (the gate giant too) is dead, after a moment to read it.
-		if (CastleSurvivalRules::DayCleared(CastleWave, GetAliveEnemies() + CastleSpawnQueue.Num()))
+		if (CastleSurvivalRules::DayCleared(CastleWave, GetAliveEnemies() + CastleSpawnQueue.Num() + CastleGiantsToCome))
 		{
 			AllKilledTime = AllKilledTime < 0.f ? 0.f : AllKilledTime + DeltaSeconds;
 			if (AllKilledTime > 3.f)

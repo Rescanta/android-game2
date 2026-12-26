@@ -303,6 +303,12 @@ void AEnemyCreature::HoldFireForShots(const FVector& Aim)
 	SurpriseHold = 1e6f;
 }
 
+void AEnemyCreature::MakeCastleGiant()
+{
+	SetKind(EEnemyKind::Giant, CastleSurvivalRules::GiantHeightMetres);
+	MaxHealth = Health = CastleSurvivalRules::GiantHealth();
+}
+
 void AEnemyCreature::MakeCastleBossBrute()
 {
 	namespace B = CastleSurvivalRules::BossBrute;

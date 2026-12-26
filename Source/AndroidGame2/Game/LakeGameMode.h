@@ -427,13 +427,15 @@ private:
 	bool bFireFlyersCame = false; // (this day)
 	bool bCastleBossCame = false; // (this day)
 	int32 CastleWaveSize = 0;
+	int32 CastleGiantsToCome = 0; // this day's giants still to come in through the gate, one after the other
+	float CastleGiantDelay = 0.f;
 	bool bCastleVictory = false;
 	bool bLakeVictory = false;
 	bool bBossVictoryBanner = false;
 	bool bCastleMap = false;
 	bool bShopHealUsed = false;
 	FLowHealthRegen LowHealthRegen;
-	TWeakObjectPtr<class AEnemyCreature> CastleGiant;
+	TWeakObjectPtr<class AEnemyCreature> CastleGiant; // (the last one that came)
 	TWeakObjectPtr<class AEnemyCreature> CastleBossBrute;
 	TWeakObjectPtr<class AEnemyCreature> LakeBowGiant;
 	TWeakObjectPtr<class AEnemyCreature> LakeBossBrute;

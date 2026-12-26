@@ -19,8 +19,8 @@
  *    damage, 1.5x speed).
  *  - Day 4: a giant comes to the Great Hall's back gate when its 4th wave starts, beats on the gate and roars; in its
  *    6th wave, once the first flyer of that wave is down, he breaks the gate with a louder roar and attacks.
- *    The gate stays broken for the rest of the 9 days (loaded saves too), and every later day another giant comes in
- *    through it when that day's 4th wave starts.
+ *    The gate stays broken for the rest of the 9 days (loaded saves too), and every later day more giants come in
+ *    through it when that day's 4th wave starts: 1 on day 5, 2 on days 6-8, 3 on day 9 (GiantCountOnDay).
  *  - Day 9: the boss brute with the axe comes in through the broken gate in the 6th wave, once its first flyer is down.
  *  - All 14 weapons laid out on the courtyard floor (each pickup grants full level-0 ammo). The SHOP opens after
  *    day 3 and after day 5. Clearing day 9 = VICTORY.
@@ -195,6 +195,11 @@ namespace CastleSurvivalRules
 	constexpr int32 GiantBreaksWaveInDay = 6;
 	/** 4.2 m tall: fits under the Great Hall's 4.4 m gate arch and its ceiling beams. */
 	constexpr float GiantHeightMetres = 4.2f;
+	/** The castle's giants have this many times the health of any other giant of their height. */
+	constexpr float GiantHealthFactor = 3.f;
+	/** How many come on Day; one after the other, this far apart, so that they don't jam in the gateway. */
+	inline int32 GiantCountOnDay(int32 Day) { return Day < GiantDay ? 0 : IsLastDay(Day) ? 3 : Day >= 6 ? 2 : 1; }
+	constexpr float GiantGapSeconds = 2.5f;
 	/** Seconds between his blows on the gate. */
 	constexpr float GiantGateBlowSeconds = 2.4f;
 	inline bool GiantArrives(int32 Wave) { return DayOfWave(Wave) >= GiantDay && WaveInDay(Wave) == GiantArrivesWaveInDay; }
@@ -381,7 +386,7 @@ namespace CastleSurvivalRules
 
 	/** Castle saves kept (newest first; SAVE on the DAY N SURVIVED screen, LOAD restarts that day). */
 	constexpr int32 MaxSaves = 6;
-	/** The day-4 gate giant's health (his height). */
+	/** Health of each of the castle's giants (by their height, x GiantHealthFactor). */
 	ANDROIDGAME2_API float GiantHealth();
 
 	/** One line of a day's BRIEFING (shown before every day, CONTINUE starts its calm). */
@@ -390,7 +395,7 @@ namespace CastleSurvivalRules
 		FString Text;
 		bool bWarning = false; // red: the swift wave, the giant, grabbing flyers
 	};
-	/** What comes on Day: one line per wave (flyers, their health and claw damage), the gate giant on day 4, and a
+	/** What comes on Day: one line per wave (flyers, their health and claw damage), the giants from day 4 on, and a
 	 *  warning once big-winged flyers can grab. SwiftWaveInDay = the day's swift wave (RollSwiftWaveInDay). */
 	ANDROIDGAME2_API TArray<FBriefingLine> DayBriefing(int32 Day, int32 SwiftWaveInDay, float Scale = 1.f);
 
