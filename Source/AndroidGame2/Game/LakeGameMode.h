@@ -65,6 +65,8 @@ public:
 	void StartSurvival();
 	/** SURVIVAL 2 (main menu): shattered ruined arena ("?Survival2"), 6 spear enemies/wave, shop before wave 1 & after each wave, 0 EUR start, no allies. */
 	void StartSurvival2();
+	/** SURVIVAL -> BIG CASTLE: 7,200 m^2 torchlit RTCW fortress (Floor 1, Quarters 1 & 2, exploration with no enemies yet). */
+	void StartBigCastle();
 	/** TEST (main menu): plain square arena with ONLY the chosen enemies and counts. */
 	void StartTest(const TestRules::FTestConfig& Config);
 	/** CASTLE DEFENCE (main menu): 3D hilltop castle, 9 days of flyer waves (CastleSurvivalRules). */
@@ -84,14 +86,16 @@ public:
 	bool IsSurvival() const { return bSurvival; }
 	/** This is Survival 2 (shattered ruined arena, 6 spear enemies/wave, shop before wave 1 & after each wave, 0 EUR start, no allies). */
 	bool IsSurvival2() const { return bSurvival2; }
+	/** This is Big Castle (Survival map: 7,200 m^2 Floor 1 Q1+Q2 torchlit RTCW fortress, no enemies yet). */
+	bool IsBigCastle() const { return bBigCastle; }
 	/** This is a Test sandbox (plain square arena with only the chosen enemies). */
 	bool IsTest() const { return bTest; }
 	/** This is Castle Defence (open 3D hilltop castle map, currently exploration/sandbox with no enemies). */
 	bool IsCastle() const { return bCastle; }
 	/** Whose saved games LOAD offers here: only those of the map being played. */
-	ESaveKind GetSaveKind() const { return bCastle ? ESaveKind::Castle : bSurvival || bSurvival2 ? ESaveKind::Survival : ESaveKind::Lake; }
+	ESaveKind GetSaveKind() const { return bCastle ? ESaveKind::Castle : bSurvival || bSurvival2 || bBigCastle ? ESaveKind::Survival : ESaveKind::Lake; }
 	/** The Lake days (not any of the other modes). */
-	bool IsLakeCampaign() const { return !bSurvival && !bSurvival2 && !bCastle && !bTest && !bMulti; }
+	bool IsLakeCampaign() const { return !bSurvival && !bSurvival2 && !bBigCastle && !bCastle && !bTest && !bMulti; }
 	/** x every enemy's health in this mode, on top of the difficulty. */
 	float EnemyHealthFactor() const { return IsLakeCampaign() ? LevelPlans::LakeHealthFactor : 1.f; }
 	const TestRules::FTestConfig& GetTestConfig() const { return TestConfig; }
@@ -394,6 +398,7 @@ private:
 	bool bAutoStart = false;
 	bool bSurvival = false;
 	bool bSurvival2 = false;
+	bool bBigCastle = false;
 	bool bTest = false;
 	bool bCastle = false;
 	bool bMulti = false;

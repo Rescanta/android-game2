@@ -10,8 +10,9 @@ namespace SurvivalMaps
 {
 	enum class EMap : uint8
 	{
-		Fog,   // the flat square field in grey fog ("?Survival", SurvivalRules)
-		Ruins, // the shattered concrete arena ("?Survival2", Survival2Rules)
+		Fog,       // the flat square field in grey fog ("?Survival", SurvivalRules)
+		Ruins,     // the shattered concrete arena ("?Survival2", Survival2Rules)
+		BigCastle, // 7,200 m^2 Return-to-Castle-Wolfenstein fortress (Floor 1, Q1 + Q2, no enemies yet) ("?BigCastle")
 		Count
 	};
 
@@ -28,6 +29,8 @@ namespace SurvivalMaps
 		static const FInfo Maps[Num] = {
 			{ TEXT("FOG"), TEXT("/Game/UI/T_MapFog.T_MapFog") },
 			{ TEXT("RUINS"), TEXT("/Game/UI/T_MapRuins.T_MapRuins") },
+			// Reuses the already-cooked mossy castle wall texture (0 extra MB of image assets!).
+			{ TEXT("BIG CASTLE"), TEXT("/Game/Lake/Textures/T_LakeCastleStone.T_LakeCastleStone") },
 		};
 		return Maps[FMath::Clamp(int32(Map), 0, Num - 1)];
 	}

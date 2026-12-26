@@ -10,6 +10,8 @@
 #include "World/CastleLayout.h"
 #include "World/CastleNav.h"
 #include "World/RuinsLayout.h"
+#include "World/BigCastleLayout.h"
+#include "World/BigCastleTorches.h"
 #include "Game/SurvivalRules.h"
 #include "Game/TestRules.h"
 #include "World/GrassRing.h"
@@ -191,7 +193,11 @@ void ALakeWorld::PostInitializeComponents()
 		// TEST ("?Test" on the map URL): a totally plain flat square floor (no grass, no fog, nothing else).
 		// SURVIVAL ("?Survival" on the map URL): the same actor builds the flat square field in fog instead.
 		// CASTLE DEFENCE ("?Castle" on the map URL): open hilltop 3D castle courtyard overlooking an alpine valley.
-		if (World->URL.HasOption(TEXT("Survival2")))
+		if (World->URL.HasOption(TEXT("BigCastle")))
+		{
+			Terrain = FLakeTerrain::MakeBigCastle();
+		}
+		else if (World->URL.HasOption(TEXT("Survival2")))
 		{
 			Terrain = FLakeTerrain::MakeRuins();
 		}
@@ -532,7 +538,14 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 	if (Sun)
 	{
 		Sun->SetWorldRotation(FRotator(-S.Elevation, SunYawFor(StageIndex), 0.f));
-		if (Terrain.bRuins)
+		if (Terrain.bBigCastle)
+		{
+			// Dim cold midnight moonlight so shadows stay deeply mysterious while torchlight rules the interior!
+			Sun->SetWorldRotation(FRotator(-34.f, 145.f, 0.f));
+			Sun->SetIntensity(0.18f);
+			Sun->SetLightColor(FLinearColor(0.38f, 0.52f, 0.96f));
+		}
+		else if (Terrain.bRuins)
 		{
 			// Brooding overcast storm lighting with dramatic cool silver sunlight slicing from the cloud break!
 			Sun->SetWorldRotation(FRotator(-34.f, 128.f, 0.f));
@@ -558,7 +571,20 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 		// A low sun barely lights the flat ground, while the unlit grass stays bright: more sky light then, so the ground
 		// between the grass blades doesn't go black.
 		const float LowSun = 1.f - FMath::Clamp((S.Elevation - 6.f) / 30.f, 0.f, 1.f);
-		Sky->SetIntensity(Terrain.bRuins ? 1.25f : S.bNight ? 0.25f : 1.f + 2.5f * LowSun);
+		if (Terrain.bBigCastle)
+		{
+			// Deep mysterious RTCW midnight slate ambience so unlit vaults fall into dark blue-grey shadow between warm orange torch pools!
+			Sky->bLowerHemisphereIsBlack = false;
+			Sky->LowerHemisphereColor = FLinearColor(0.022f, 0.032f, 0.062f, 1.f);
+			Sky->SetLightColor(FLinearColor(0.46f, 0.60f, 1.0f));
+			Sky->SetIntensity(0.30f);
+			Sky->MarkRenderStateDirty();
+		}
+		else
+		{
+			Sky->SetLightColor(FLinearColor::White);
+			Sky->SetIntensity(Terrain.bRuins ? 1.25f : S.bNight ? 0.25f : 1.f + 2.5f * LowSun);
+		}
 		if (!Sky->bRealTimeCapture)
 		{
 			Sky->RecaptureSky();
@@ -569,10 +595,16 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 	if (PostProcess)
 	{
 		FPostProcessSettings& PP = PostProcess->Settings;
-		PP.bOverride_AutoExposureMinBrightness = S.bNight;
-		PP.bOverride_AutoExposureMaxBrightness = S.bNight;
-		PP.AutoExposureMinBrightness = NightExposure();
-		PP.AutoExposureMaxBrightness = NightExposure();
+		const bool bLockExposure = S.bNight || Terrain.bBigCastle;
+		// Big Castle: locked moody indoor EV100 (~0.65) so flickering orange torchlight pools pop vividly over dark mossy stone!
+		const IConsoleVariable* Extended = IConsoleManager::Get().FindConsoleVariable(TEXT("r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange"));
+		const bool bEV = !Extended || Extended->GetInt() != 0;
+		const float BigCastleEV = bEV ? 0.85f : FMath::Pow(2.f, 0.85f) * 0.125f;
+		const float TargetEV = Terrain.bBigCastle ? BigCastleEV : NightExposure();
+		PP.bOverride_AutoExposureMinBrightness = bLockExposure;
+		PP.bOverride_AutoExposureMaxBrightness = bLockExposure;
+		PP.AutoExposureMinBrightness = TargetEV;
+		PP.AutoExposureMaxBrightness = TargetEV;
 	}
 
 	// The drawn shadows on the ground, grass and water.
@@ -663,6 +695,10 @@ float ALakeWorld::GetGroundZ(const FVector2D& WorldXY) const
 
 float ALakeWorld::GetFloorZ(const FVector& World) const
 {
+	if (Terrain.bBigCastle)
+	{
+		return GetActorLocation().Z + BigCastleLayout::FloorZAt(ToMetres(World)) * M;
+	}
 	if (Terrain.bCastle)
 	{
 		const FVector P = ToMetres(World);
@@ -790,7 +826,7 @@ void ALakeWorld::LoadAssets()
 	if (MatTerrain)
 	{
 		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(MatTerrain, this, TEXT("M_Terrain_Shadowed"));
-		if (!Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins)
+		if (!Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins && !Terrain.bBigCastle)
 		{
 			// The Lake: the photo grass alone under every grass tuft (IsGrassSpot).
 			MID->SetScalarParameterValue(TEXT("GrassMaxGravel"), FLakeTerrain::GrassMaxGravel);
@@ -925,6 +961,7 @@ void ALakeWorld::ClearGenerated()
 	CastleGateWreck.Reset();
 	bCastleGateBroken = false;
 	FountainJets = nullptr;
+	BigCastleTorches = nullptr;
 	HouseShadowCasterIndex = INDEX_NONE;
 }
 
@@ -937,6 +974,21 @@ void ALakeWorld::Build()
 	ShadeMaterials.Reset();
 	ShadowTextures.Reset();
 	LoadAssets();
+	if (Terrain.bBigCastle)
+	{
+		BuildBigCastle();
+		BuildSky();
+		bBuilt = true;
+		if (CurrentStage != INDEX_NONE)
+		{
+			const int32 Stage = CurrentStage;
+			CurrentStage = INDEX_NONE;
+			SetSunStage(Stage);
+		}
+		UE_LOG(LogLakeWorld, Log, TEXT("Big Castle Floor 1 complete (Q1+Q2+Q3+Q4, 14400 m^2) built in %.2fs: %d components"),
+			FPlatformTime::Seconds() - Start, Generated.Num());
+		return;
+	}
 	if (Terrain.bRuins)
 	{
 		BuildRuins();
@@ -1076,7 +1128,7 @@ void ALakeWorld::BuildTerrain()
 
 	TArray<float> Heights;
 	TArray<FColor> Colors;
-	const bool bLake = !Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins;
+	const bool bLake = !Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins && !Terrain.bBigCastle;
 	TArray<bool> Deep; // out in the lake past the shore band: no lake bed there (an invisible floor instead)
 	Deep.SetNumUninitialized(VX * (NY + 1));
 	Heights.SetNumUninitialized(VX * (NY + 1));
@@ -2396,7 +2448,7 @@ void ALakeWorld::BuildSky()
 {
 	UMaterialInterface* SkyMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Sky.M_Sky"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	MatLakeSky = nullptr;
-	if (!Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins)
+	if (!Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins && !Terrain.bBigCastle)
 	{
 		if (UMaterialInterface* Photo = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_LakeSky.M_LakeSky"), nullptr, LOAD_NoWarn | LOAD_Quiet))
 		{

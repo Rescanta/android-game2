@@ -90,6 +90,9 @@ public:
 	bool IsCastle() const { return Terrain.bCastle; }
 	/** SURVIVAL 2: shattered circular concrete ruined arena from the reference video. */
 	bool IsRuins() const { return Terrain.bRuins; }
+	/** SURVIVAL -> BIG CASTLE: 7,200 m^2 torchlit RTCW fortress (Floor 1, Quarters 1 & 2, no enemies yet). */
+	bool IsBigCastle() const { return Terrain.bBigCastle; }
+	class UBigCastleTorchesComponent* GetBigCastleTorches() const { return BigCastleTorches; }
 	/** CASTLE DEFENCE: invisible outer cliff rail (blocks player/ground allies; flyers ignore it). */
 	UInstancedStaticMeshComponent* GetCastleBoundary() const { return CastleBoundary; }
 	/** SURVIVAL: the fog for a viewer there (thinnest in the middle of the field, SurvivalRules::VisibleMetres). */
@@ -312,6 +315,8 @@ private:
 	/** The indoor version of a material: what wears it gets no sunlight, only the sky's and the rooms' lamps. */
 	UMaterialInterface* Shade(UMaterialInterface* Mat);
 	static constexpr const TCHAR* ShadeSuffix = TEXT("_Shade");
+	/** SURVIVAL -> BIG CASTLE: Floor 1 (Quarters 1 & 2, 7,200 m^2) torchlit RTCW fortress (World/LakeWorldBigCastle.cpp). */
+	void BuildBigCastle();
 	/** SURVIVAL 2: shattered concrete ruined colosseum pit from the reference video (World/LakeWorldRuins.cpp). */
 	void BuildRuins();
 	void BuildRuinsTerrain();
@@ -467,6 +472,8 @@ private:
 	bool bCastleGateBroken = false;
 	/** The castle fountain's running water (droplets along the jets, moved every frame). */
 	UPROPERTY(Transient) TObjectPtr<class UFountainJetsComponent> FountainJets;
+	/** SURVIVAL -> BIG CASTLE: animated M_Flame torches & mobile-safe flickering point light pool. */
+	UPROPERTY(Transient) TObjectPtr<class UBigCastleTorchesComponent> BigCastleTorches;
 	UPROPERTY(VisibleAnywhere, Category = "Lake") TObjectPtr<class UPostProcessComponent> PostProcess;
 	int32 CurrentStage = INDEX_NONE;
 	bool bNight = false;

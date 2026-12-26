@@ -2198,7 +2198,8 @@ void AFPSCharacter::LoseHealth(float Amount, const TCHAR* By)
 void AFPSCharacter::UpdateTorch()
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	const bool bOn = Lake && Lake->IsNight() && !IsDead();
+	// Big Castle is lit purely by medieval wall torches & iron braziers (no modern flashlight spotlight).
+	const bool bOn = Lake && Lake->IsNight() && !Lake->IsBigCastle() && !IsDead();
 	if (Torch->IsVisible() != bOn)
 	{
 		Torch->SetVisibility(bOn);

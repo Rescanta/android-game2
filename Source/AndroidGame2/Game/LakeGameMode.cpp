@@ -117,10 +117,18 @@ void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 	bAutoStart = UGameplayStatics::HasOption(Options, TEXT("NewGame"));
 	bSurvival = UGameplayStatics::HasOption(Options, TEXT("Survival"));
 	bSurvival2 = UGameplayStatics::HasOption(Options, TEXT("Survival2"));
+	bBigCastle = UGameplayStatics::HasOption(Options, TEXT("BigCastle"));
 	bTest = UGameplayStatics::HasOption(Options, TEXT("Test"));
 	bCastle = UGameplayStatics::HasOption(Options, TEXT("Castle"));
 	bMulti = UGameplayStatics::HasOption(Options, TEXT("Multi"));
-	if (bSurvival2)
+	if (bBigCastle)
+	{
+		bSurvival = false;
+		bSurvival2 = false;
+		bTest = false;
+		bCastle = false;
+	}
+	else if (bSurvival2)
 	{
 		bSurvival = false;
 		bTest = false;
@@ -497,6 +505,12 @@ void ALakeGameMode::StartSurvival2()
 	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, TEXT("NewGame?Survival2"));
 }
 
+void ALakeGameMode::StartBigCastle()
+{
+	UGameplayStatics::SetGamePaused(this, false);
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, TEXT("NewGame?BigCastle"));
+}
+
 void ALakeGameMode::StartCastleSurvival()
 {
 	UGameplayStatics::SetGamePaused(this, false);
@@ -538,6 +552,11 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 			StartCastleSurvival();
 			return;
 		}
+		if (bBigCastle)
+		{
+			StartBigCastle();
+			return;
+		}
 		if (bSurvival2)
 		{
 			StartSurvival2();
@@ -576,7 +595,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	bCastleVictory = false;
 	bCastleMap = false;
 	bShopHealUsed = false;
-	Euros = bCastle ? 0 : bSurvival2 ? Survival2Rules::StartingEuros : bTest ? TestRules::StartingEuros : bSurvival ? SurvivalRules::StartingEuros : Shop::StartingEuros;
+	Euros = (bCastle || bBigCastle) ? 0 : bSurvival2 ? Survival2Rules::StartingEuros : bTest ? TestRules::StartingEuros : bSurvival ? SurvivalRules::StartingEuros : Shop::StartingEuros;
 	Score = 0;
 	bNewHighscore = false;
 	bAllyHired = false;
@@ -585,7 +604,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	{
 		SpawnCastlePickups();
 	}
-	else if (!bSurvival && !bSurvival2 && !bTest)
+	else if (!bSurvival && !bSurvival2 && !bBigCastle && !bTest)
 	{
 		SpawnPickups();
 	}
@@ -594,15 +613,15 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 		RestartPlayer(It->Get());
 		if (AFPSCharacter* Player = Cast<AFPSCharacter>(It->Get()->GetPawn()))
 		{
-			// Survival 2 starts with Handgun (Pistol) + Knife; other modes start with Knife only.
-			Player->GetArsenalMutable() = bMulti ? MultiRules::StartingArsenal() : bSurvival2 ? Survival2Rules::StartingArsenal() : FArsenal::Starting();
+			// Survival 2 and Big Castle start with Handgun (Pistol) + Knife; other modes start with Knife only.
+			Player->GetArsenalMutable() = bMulti ? MultiRules::StartingArsenal() : (bSurvival2 || bBigCastle) ? Survival2Rules::StartingArsenal() : FArsenal::Starting();
 			Player->WeaponsChanged();
 		}
 	}
 	SetMenuModeAll(false);
-	// The start shop first (then the level 1 briefing); Castle Defence drops straight into the courtyard (SHOP is in pause menu).
+	// The start shop first (then the level 1 briefing); Castle Defence and Big Castle drop straight into the map.
 	StartDay(1, false);
-	if (bStartShop && !bCastle && !bMulti)
+	if (bStartShop && !bCastle && !bMulti && !bBigCastle)
 	{
 		// The start shop: world paused until START.
 		SetPaused(true);
@@ -616,11 +635,11 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 			}
 		}
 	}
-	else if (!ALakeShotDirector::IsRequested() && !bSurvival && !bSurvival2 && !bTest && !bCastle)
+	else if (!ALakeShotDirector::IsRequested() && !bSurvival && !bSurvival2 && !bBigCastle && !bTest && !bCastle)
 	{
 		BeginBriefing();
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("New game%s"), bSurvival2 ? TEXT(" (survival 2)") : bCastle ? TEXT(" (castle defence)") : bTest ? TEXT(" (test)") : bSurvival ? TEXT(" (survival)") : TEXT(""));
+	UE_LOG(LogLakeGame, Log, TEXT("New game%s"), bBigCastle ? TEXT(" (big castle)") : bSurvival2 ? TEXT(" (survival 2)") : bCastle ? TEXT(" (castle defence)") : bTest ? TEXT(" (test)") : bSurvival ? TEXT(" (survival)") : TEXT(""));
 }
 
 void ALakeGameMode::ShowSpecialChoice()
@@ -850,6 +869,25 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 		UE_LOG(LogLakeGame, Log, TEXT("Test mode: %d chosen enemies (%d spawned, %d queued)"), TestConfig.Total(), GetAliveEnemies(), TestSpawnQueue.Num());
 		return;
 	}
+	if (bBigCastle)
+	{
+		// Big Castle: pure exploration mode (zero enemies spawned yet). Midnight lighting with flickering interior torches.
+		SpawnQueue.Reset();
+		UpdateSun();
+		if (IsValid(Ally))
+		{
+			Ally->Destroy();
+		}
+		Ally = nullptr;
+		if (IsValid(Fighter))
+		{
+			Fighter->Destroy();
+		}
+		Fighter = nullptr;
+		SetGunner(false);
+		UE_LOG(LogLakeGame, Log, TEXT("Big Castle exploration started (Floor 1 Q1+Q2, 0 enemies)"));
+		return;
+	}
 	if (bSurvival2)
 	{
 		// Survival 2 (ruined arena): 6 spear enemies per wave, zero allies, shop before wave 1 and after every wave.
@@ -1001,7 +1039,7 @@ void ALakeGameMode::SpawnAlly()
 
 Shop::EResult ALakeGameMode::HireAlly()
 {
-	if (bAllyHired || bTest || bCastle || bSurvival2)
+	if (bAllyHired || bTest || bCastle || bSurvival2 || bBigCastle)
 	{
 		return Shop::EResult::NotAvailable;
 	}
@@ -1051,8 +1089,8 @@ void ALakeGameMode::UpdateSun()
 {
 	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 	{
-		// Stays put all level; survival, survival 2 and test use fixed daylight/storm stage, castle uses golden morning sun (stage 7).
-		Lake->SetSunStage(bCastle ? 7 : (bSurvival || bSurvival2 || bTest) ? 0 : DayRules::StageForLevel(DayClock.Day));
+		// Stays put all level; big castle uses midnight (stage 5), castle uses golden morning sun (stage 7), survival/test use noon (stage 0).
+		Lake->SetSunStage(bBigCastle ? 5 : bCastle ? 7 : (bSurvival || bSurvival2 || bTest) ? 0 : DayRules::StageForLevel(DayClock.Day));
 	}
 }
 
@@ -1164,7 +1202,7 @@ void ALakeGameMode::EndDay()
 void ALakeGameMode::RecordScore()
 {
 	// Survival / Survival 2 / Castle have their own records; test does not record highscores.
-	if (bSurvival || bSurvival2 || bTest || bCastle || MatchState == ELakeMatchState::Menu || !Highscore.Offer(Score, DayClock.Day))
+	if (bSurvival || bSurvival2 || bBigCastle || bTest || bCastle || MatchState == ELakeMatchState::Menu || !Highscore.Offer(Score, DayClock.Day))
 	{
 		return;
 	}
@@ -1395,7 +1433,7 @@ bool ALakeGameMode::LoadGame(int32 Index)
 	// Castle Defence loads always come into a freshly built castle (the day-4 gate whole again, no leftovers), unless
 	// this is that fresh map already (still in the castle's first briefing / its menu).
 	const bool bFreshCastle = bCastle && (MatchState == ELakeMatchState::Menu || (MatchState == ELakeMatchState::Briefing && CastleDay == 1 && Kills == 0));
-	if (MatchState == ELakeMatchState::Dead || bTest || bSurvival2 || bMulti || S.bSurvival != bSurvival || S.bCastle != bCastle || (bCastle && !bFreshCastle))
+	if (MatchState == ELakeMatchState::Dead || bTest || bSurvival2 || bBigCastle || bMulti || S.bSurvival != bSurvival || S.bCastle != bCastle || (bCastle && !bFreshCastle))
 	{
 		// Clean slate (or the other mode's map): reload the map, then load (InitGame picks the options up).
 		UGameplayStatics::SetGamePaused(this, false);
@@ -1480,7 +1518,7 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 
 bool ALakeGameMode::CanSave() const
 {
-	if (bTest || bSurvival2 || bMulti || MatchState == ELakeMatchState::Menu || MatchState == ELakeMatchState::Dead)
+	if (bTest || bSurvival2 || bBigCastle || bMulti || MatchState == ELakeMatchState::Menu || MatchState == ELakeMatchState::Dead)
 	{
 		return false;
 	}
@@ -1548,6 +1586,10 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 	else if (bMulti || bTest)
 	{
 		State.Mode = EMusicMode::Nothingness;
+	}
+	else if (bBigCastle)
+	{
+		State.Mode = EMusicMode::Castle;
 	}
 	else if (bSurvival2)
 	{
@@ -1844,6 +1886,11 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		// Low health comes back slowly; with instinct any health does, and faster while it isn't low.
 		const bool bInstinct = Player->GetArsenal().bInstinct, bLow = MusicRules::IsLowHealth(GetMusicState());
 		Player->Heal(LowHealthRegen.Tick(DeltaSeconds, bInstinct || bLow, bInstinct ? InstinctRules::PerSecond(bLow) : FLowHealthRegen::PointsPerSecond));
+	}
+	if (bBigCastle)
+	{
+		// Big Castle: exploration only (no enemies yet).
+		return;
 	}
 	if (bCastle)
 	{

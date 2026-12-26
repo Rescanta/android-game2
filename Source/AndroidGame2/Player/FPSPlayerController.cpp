@@ -425,12 +425,18 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		break;
 	}
 	case EMenuButton::Survival:
+	{
 		if (!GM->IsSurvivalUnlocked()) // (locked cards aren't tappable; guarded here too)
 		{
 			break;
 		}
 		HUD->SetScreen(EMenuScreen::None);
-		if (SurvivalMaps::FromIndex(Index) == SurvivalMaps::EMap::Ruins)
+		const SurvivalMaps::EMap Chosen = SurvivalMaps::FromIndex(Index);
+		if (Chosen == SurvivalMaps::EMap::BigCastle)
+		{
+			GM->StartBigCastle();
+		}
+		else if (Chosen == SurvivalMaps::EMap::Ruins)
 		{
 			GM->StartSurvival2();
 		}
@@ -439,6 +445,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 			GM->StartSurvival();
 		}
 		break;
+	}
 	case EMenuButton::CastleSurvival:
 		if (GM->AreExtrasUnlocked())
 		{

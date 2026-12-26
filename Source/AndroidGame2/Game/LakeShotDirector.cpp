@@ -8,6 +8,8 @@
 #include "World/ChickenHut.h"
 #include "World/ChickenHutWalk.h"
 #include "World/RuinsLayout.h"
+#include "World/BigCastleLayout.h"
+#include "World/BigCastleTorches.h"
 
 #include "Ally/AllyFighter.h"
 
@@ -102,6 +104,53 @@ void ALakeShotDirector::Setup()
 	const FLakeTerrain& T = Lake->GetTerrain();
 	const FVector O = Lake->GetActorLocation();
 	auto W = [&](const FVector2D& XY, float ZAboveGround) { return FVector(O.X + XY.X * 100.f, O.Y + XY.Y * 100.f, Lake->GetGroundZ(FVector2D(O) + XY * 100.f) + ZAboveGround * 100.f); };
+	if (Lake->IsBigCastle())
+	{
+		// SURVIVAL -> BIG CASTLE ("?BigCastle"): showcase Quarter 1 & Quarter 2 (7,200 m^2) torchlit RTCW interior!
+		FActorSpawnParameters SP;
+		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const FTransform Start = Lake->GetPlayerSpawnTransform();
+		Camera = GetWorld()->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), Start, SP);
+		Camera->GetCameraComponent()->bConstrainAspectRatio = false;
+		Camera->GetCameraComponent()->SetFieldOfView(84.f);
+		if (ALakeWorld* LakeW = ALakeWorld::Find(GetWorld()))
+		{
+			LakeW->SetSunStage(5); // midnight sky + torchlit interior
+		}
+		auto Pt = [&](float X, float Y, float Z) { return O + FVector(X, Y, Z) * 100.f; };
+		// Quarter 1 shots
+		Shots.Add({ TEXT("90_bc_q1_dungeon_spawn"), Look(Pt(-52.f, -47.0f, 1.85f), Pt(-36.f, -47.5f, 1.75f)) });
+		Shots.Add({ TEXT("91_bc_q1_crypt"), Look(Pt(-55.5f, -25.5f, 1.35f), Pt(-33.f, -25.5f, 1.15f)) });
+		Shots.Add({ TEXT("92_bc_q1_guardhouse_hearth"), Look(Pt(-12.f, -29.0f, 1.95f), Pt(-28.f, -19.5f, 1.65f)) });
+		Shots.Add({ TEXT("93_bc_spine_crossing"), Look(Pt(-28.f, -8.0f, 2.25f), Pt(25.f, -8.0f, 2.15f)) });
+		// Quarter 2 shots
+		Shots.Add({ TEXT("94_bc_q2_war_hall"), Look(Pt(4.5f, -25.5f, 2.1f), Pt(26.f, -19.5f, 1.85f)) });
+		Shots.Add({ TEXT("95_bc_q2_cistern"), Look(Pt(3.5f, -47.5f, 2.15f), Pt(22.f, -44.5f, 0.95f)) });
+		Shots.Add({ TEXT("96_bc_q2_shadow_chapel"), Look(Pt(34.f, -25.5f, 2.05f), Pt(57.f, -25.5f, 2.1f)) });
+		Shots.Add({ TEXT("97_bc_q2_archive_tower"), Look(Pt(61.5f, -50.5f, 1.95f), Pt(69.f, -50.5f, 2.2f)) });
+		// Quarter 3 shots (Occult Alchemy Lab, Knight's Rotunda, Open-Sky Midnight Cloister, Sovereign's Throne Hall)
+		Shots.Add({ TEXT("97a_bc_q3_alchemy_lab"), Look(Pt(-56.5f, 4.5f, 2.0f), Pt(-36.f, 13.5f, 1.6f)) });
+		Shots.Add({ TEXT("97b_bc_q3_rotunda"), Look(Pt(-24.f, 3.5f, 2.15f), Pt(-11.f, 14.5f, 2.2f)) });
+		Shots.Add({ TEXT("97c_bc_q3_midnight_cloister"), Look(Pt(-53.f, 23.f, 2.1f), Pt(-36.f, 33.f, 3.6f)) });
+		Shots.Add({ TEXT("97d_bc_q3_throne_hall"), Look(Pt(-17.5f, 42.f, 2.15f), Pt(-17.5f, 57.5f, 2.4f)) });
+		// Quarter 4 shots (Grand Forge & Foundry, Sunken Abyssal Pillar Hall, Royal War Room)
+		Shots.Add({ TEXT("97e_bc_q4_foundry"), Look(Pt(4.5f, 5.5f, 2.1f), Pt(18.f, 11.5f, 1.85f)) });
+		Shots.Add({ TEXT("97f_bc_q4_abyssal_hall"), Look(Pt(3.5f, 30.f, 1.55f), Pt(28.f, 30.f, 1.65f)) });
+		Shots.Add({ TEXT("97g_bc_q4_war_room"), Look(Pt(7.5f, 46.5f, 2.15f), Pt(26.f, 53.5f, 1.95f)) });
+		// Live HUD with Big Castle complete 4-quarter floorplan minimap & room banner
+		FShot Hud{ TEXT("98_bc_hud"), Start };
+		Hud.HudMode = 2;
+		Hud.Delay = 1.4f;
+		Shots.Add(Hud);
+		FString Only;
+		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
+		{
+			TArray<FString> Prefixes;
+			Only.ParseIntoArray(Prefixes, TEXT(","));
+			Shots.RemoveAll([&](const FShot& S) { return !Prefixes.ContainsByPredicate([&](const FString& P) { return S.Name.StartsWith(P); }); });
+		}
+		return;
+	}
 	if (Lake->IsRuins())
 	{
 		// SURVIVAL 2 (map URL "?Survival2"): showcase the shattered ruined concrete colosseum pit from the video.
@@ -1111,6 +1160,13 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		return;
 	}
 	bHideHud = Shot.HudMode == 0;
+	if (ALakeWorld* LakeW = ALakeWorld::Find(GetWorld()))
+	{
+		if (UBigCastleTorchesComponent* Torches = LakeW->GetBigCastleTorches())
+		{
+			Torches->UpdateForView(Shot.View.GetLocation(), 0.05f);
+		}
+	}
 	if (Shot.HutSeconds >= 0.f)
 	{
 		for (TActorIterator<AChickenHut> It(GetWorld()); It; ++It)
