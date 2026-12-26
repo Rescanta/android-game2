@@ -1883,7 +1883,10 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	}
 	TickHutArchers(DeltaSeconds);
 	TickLakeFinale(DeltaSeconds);
-	TickCastleSpiders(DeltaSeconds);
+	if (!Finale.bBruteDead) // (then only the crocodile is left)
+	{
+		TickCastleSpiders(DeltaSeconds);
+	}
 	if (NightSpiders.Tick(DeltaSeconds, GetNightAlive()))
 	{
 		if (AEnemyBase* Extra = SpawnEnemy(NightSpiders.NextKind(), EEnemyVariant::Normal, true))

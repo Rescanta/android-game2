@@ -132,6 +132,7 @@ void ACrocodileEnemy::Tick(float DeltaSeconds)
 	BiteCooldown = FMath::Max(0.f, BiteCooldown - DeltaSeconds);
 	SnapAnim = FMath::Max(0.f, SnapAnim - DeltaSeconds * 2.f);
 	UpdateSense(DeltaSeconds, 30.f); // round the lake on land, never across it
+	RouteThroughLakeCastle();
 	APawn* Victim = GetTarget();
 	const FEnemySense In = SensePlayer();
 	if (Victim && In.bPlayerAlive)
