@@ -94,6 +94,15 @@ bool FCastleDefenceGiantTest::RunTest(const FString& Parameters)
 		}
 		TestEqual(*FString::Printf(TEXT("day %d: the briefing warns of him"), D), Giants, D >= 4 ? 1 : 0);
 	}
+	const int32 Counts[Days] = { 0, 0, 0, 1, 1, 2, 2, 2, 3 };
+	for (int32 D = 1; D <= Days; ++D)
+	{
+		TestEqual(*FString::Printf(TEXT("day %d: how many giants"), D), GiantCountOnDay(D), Counts[D - 1]);
+		const FString Said = FString::Printf(TEXT("+ %d GIANTS come in through the broken gate  -  6525 HP each"), Counts[D - 1]);
+		TestEqual(*FString::Printf(TEXT("day %d: the briefing says how many"), D),
+			DayBriefing(D, 1).ContainsByPredicate([&](const FBriefingLine& L) { return L.Text.Contains(Said); }), Counts[D - 1] > 1);
+	}
+	TestEqual(TEXT("3x the health of others his size"), GiantHealth(), 6525.f, 0.5f);
 	TestFalse(TEXT("later giants have no gate to break"), GiantBreaksIn(FirstWaveOfDay(5) + 5, 0, 8));
 	TestFalse(TEXT("not on day 4's wave 3"), GiantArrives(FirstWaveOfDay(4) + 2));
 	const int32 W6 = FirstWaveOfDay(4) + 5;

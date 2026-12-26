@@ -27,7 +27,7 @@ namespace CastleSurvivalRules
 
 	float GiantHealth()
 	{
-		return SpawnRules::GiantHealth(GiantHeightMetres);
+		return SpawnRules::GiantHealth(GiantHeightMetres) * GiantHealthFactor;
 	}
 
 	TArray<FVector> FireFlyer::TakeOffPoints(const FVector& PlayerM)
@@ -83,8 +83,10 @@ namespace CastleSurvivalRules
 			}
 			if (GateBrokenAtDayStart(Day) && i + 1 == GiantArrivesWaveInDay)
 			{
-				Out.Add({ FString::Printf(TEXT("+ a GIANT comes in through the broken gate  -  %d HP, one club hit kills"),
-					FMath::RoundToInt(GiantHealth())), true });
+				const int32 Giants = GiantCountOnDay(Day);
+				Out.Add({ FString::Printf(TEXT("+ %s in through the broken gate  -  %d HP%s, one club hit kills"),
+					Giants == 1 ? TEXT("a GIANT comes") : *FString::Printf(TEXT("%d GIANTS come"), Giants),
+					FMath::RoundToInt(GiantHealth()), Giants == 1 ? TEXT("") : TEXT(" each")), true });
 			}
 			else if (Day == GiantDay && i + 1 == GiantArrivesWaveInDay)
 			{

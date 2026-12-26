@@ -74,7 +74,7 @@ namespace CastleStoreysLocal
 			const float Scale = CastleSurvivalRules::GiantHeightMetres * 100.f / AEnemyCreature::HeightCm;
 			const FTransform T(FRotator::ZeroRotator, At(FloorM) + FVector(0, 0, 90.f * Scale + 15.f));
 			AEnemyCreature* G = World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), T);
-			G->SetKind(EEnemyKind::Giant, CastleSurvivalRules::GiantHeightMetres);
+			G->MakeCastleGiant();
 			G->FinishSpawning(T);
 			return G;
 		}
@@ -352,6 +352,40 @@ bool FCastleStoreysGiantTest::RunTest(const FString& Parameters)
 		AddInfo(FString::Printf(TEXT("%s, %s: %.1f s"), bBoss ? TEXT("boss brute") : TEXT("giant"), Run.Name, HitAt));
 		TestTrue(FString::Printf(TEXT("%s, %s: %s"), bBoss ? TEXT("boss brute") : TEXT("giant"), Run.Name, *Way), HitAt >= 0.f);
 		G->Destroy();
+	}
+	// Day 9: three of them, one after the other. None gets stuck on the others in the gateway or on the stairs.
+	for (const int32 r : { 0, 1, 3 })
+	{
+		T.Put(Prey, Runs[r].To);
+		TArray<AEnemyCreature*> All;
+		TArray<float> ThereAt;
+		const int32 Gap = FMath::RoundToInt(CastleSurvivalRules::GiantGapSeconds * 60.f);
+		for (int32 i = 0; i < 60 * 60 && (ThereAt.Num() < 3 || ThereAt.Contains(-1.f)); ++i)
+		{
+			if (All.Num() < 3 && i % Gap == 0)
+			{
+				if (All.Num() > 0)
+				{
+					TestTrue(FString::Printf(TEXT("three giants, %s: the spot is free for the next one"), Runs[r].Name), FVector::Dist(T.FeetM(All.Last()), Runs[r].From) > 2.5f);
+				}
+				All.Add(T.Giant(Runs[r].From));
+				ThereAt.Add(-1.f);
+			}
+			T.Tick();
+			for (int32 g = 0; g < All.Num(); ++g)
+			{
+				if (ThereAt[g] < 0.f && FVector::Dist(T.FeetM(All[g]), Runs[r].To) < 7.f)
+				{
+					ThereAt[g] = i / 60.f;
+				}
+			}
+		}
+		for (int32 g = 0; g < All.Num(); ++g)
+		{
+			TestTrue(FString::Printf(TEXT("three giants, %s: number %d is there after %.1f s, now at %s"), Runs[r].Name, g + 1, ThereAt[g], *S(T.FeetM(All[g]))), ThereAt[g] >= 0.f);
+			AddInfo(FString::Printf(TEXT("three giants, %s: number %d there at %.1f s"), Runs[r].Name, g + 1, ThereAt[g]));
+			All[g]->Destroy();
+		}
 	}
 	// Beating on the gate, he turns on somebody who comes out to him on the roof terrace, then goes back to it.
 	T.Castle->SetCastleGateBroken(false);

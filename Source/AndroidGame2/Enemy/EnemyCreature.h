@@ -488,6 +488,8 @@ public:
 	/** CASTLE DEFENCE days 7 and 8: the first creature of the game (built in code, with the face from the user's picture;
 	 *  never the 3D model), winged, breathing fire. Call before FinishSpawning, after SetKind(EEnemyKind::Flyer). */
 	void MakeFireFlyer(int32 Wave);
+	/** Castle Defence's giant: fits under the gate, 3x the health of others his size. Before FinishSpawning. */
+	void MakeCastleGiant();
 	bool IsFireFlyer() const { return bFireFlyer; }
 	void HoldFireForShots(const FVector& Aim);
 	const FFireBreath& GetFireBreath() const { return FireBreath; }
