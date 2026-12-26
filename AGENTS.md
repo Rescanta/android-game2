@@ -166,7 +166,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **DIFFICULTY screen** (`EMenuScreen::Difficulty`, `AFPSHUD::DrawDifficulty / AskDifficulty / StartsNewGame`): the first thing after NEW GAME, and before every other new game (PLAY AGAIN,
   FOG, RUINS, CASTLE DEFENCE, HOST GAME, TEST, mission 1 with the gear kept); nowhere else, not in SETTINGS or the main menu (user's wish). Kept in every save (`FLakeSaveEntry::StoreDifficulty`; a load brings it back).
   Two sliders with plain numbers, never a % (user's wish): ENEMY HEALTH AND DAMAGE -2.0..+2.0 (`FGameSettings::Difficulty`, + DEFAULT button) and
-  ENEMY COUNT 0.0..2.0 with a warning (maybe impossible to beat, can lag) (`FGameSettings::EnemyCount`, steps of 0.1, `EnemyCountScale` 1x .. 3x). Shots `19z4*`, `19z5*`. A slider only follows a finger put down on it (`IsSliderAt`). The count
+  ENEMY COUNT 0.0..2.0 with a warning (maybe impossible to play, can lag) (`FGameSettings::EnemyCount`, steps of 0.1, `EnemyCountScale` 1x .. 3x). Shots `19z4*`, `19z5*`. A slider only follows a finger put down on it (`IsSliderAt`). The count
   scales every wave of every mode (`LevelPlans::Scaled` same mix and number of waves, castle `WaveCount`, survival group sizes; multiplayer = the host's), also in the
   briefings / INFO. Not scaled: bosses, the castle's gate giants / fire breathers, hut archers, night spiders, snakes, mosquitoes.
 - **Menu**: NEW GAME -> DIFFICULTY -> the START SHOP (then, on the Lake, the special item choice; world paused, 5000 € (`Shop::StartingEuros`), only the KNIFE; its back button
@@ -185,7 +185,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`LevelPlans::GunnerHelps`; once he dies he is gone for the rest of that play (user's wish; `bGunnerFallen`, kept in the save), until NEW GAME / PLAY DAY 1), on no other level.
   NIGHT days (only day 6 of the 12): on top of the waves 20 SPIDERS, then 20 WALKING TREES, then 20 TWISTED TREES (user's wish, in that order), 5 of all these alive at a time
   (`Game/NightSpiderRules.h`, `FLevelPlan::NightExtras`, `AEnemyBase::bNightExtra`; not scaled by ENEMY COUNT); they must all be killed too (`ALakeGameMode::AreExtrasBeaten`).
-  At most 6 waves a day, big ones included (user's wish; `LevelPlans::MaxWaves`; not day 12): whatever would come after them is cut off, except one giant, who comes in wave 1 instead (days 6-11). Day 2 has no brutes, plain spear creatures instead (user's wish, `NoBruteLevel`), and one giant, the last enemy of its last wave (`FirstGiantLevel`).
+  At most 6 waves a day, big ones included (user's wish; `LevelPlans::MaxWaves`; not day 12): whatever would come after them is cut off, except one giant, who comes in wave 1 instead (days 6-11). Day 2 has no brutes, plain spear creatures instead (user's wish, `NoBruteLevel`), no walking trees (user's wish, `NoTreeLevel`), and one giant, the last enemy of its last wave (`FirstGiantLevel`).
   Every 3rd wave of a computed level is a BIG WAVE (`LevelPlans::BigWave`: 3 flyer trios, 4 RUNNERS (small, yellow,
   fast, weak), 2 BRUTES (big, dark red, 15x health), 2 WALKING TREES (`Enemy/TreeEnemy`)). Flyers always come in 3s; the lowest of each trio CARRIES a spear creature or a snake (counted
   enemies, shootable while carried, `AEnemyBase::PickUp/Release`, `AEnemyCreature::CarryPassenger`) and drops it

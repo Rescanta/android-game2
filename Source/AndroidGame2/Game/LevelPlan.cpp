@@ -359,6 +359,13 @@ FLevelPlan LevelPlans::Make(int32 Level)
 			}
 		}
 	}
+	if (Level == NoTreeLevel)
+	{
+		for (FWave& W : Plan.Waves)
+		{
+			W.Units.RemoveAll([](const FSpawnUnit& U) { return U.Kind == EEnemyKind::Tree; });
+		}
+	}
 	if (Level == FirstGiantLevel)
 	{
 		Plan.Waves.Last().Units.Add(Unit(EEnemyKind::Giant)); // the very last enemy of the day

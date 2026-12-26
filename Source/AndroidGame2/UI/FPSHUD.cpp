@@ -2758,7 +2758,7 @@ void AFPSHUD::DrawDifficulty()
 	// Numbers, never a % (user's wish).
 	const bool bMore = Settings.EnemyCount > 0.05f;
 	Row(H * 0.32f, ESlider::EnemyCount, TEXT("ENEMY COUNT:  ") + Settings.EnemyCountLabel(), bMore ? Hard : White, TEXT("0.0"), TEXT("2.0"), Settings.EnemyCountToSlider());
-	WrappedText(TEXT("WARNING: with more enemies the game may be impossible to beat, and it can slow down (lag)."),
+	WrappedText(TEXT("WARNING: with more enemies the game may be impossible to play, and it can slow down (lag)."),
 		FVector2D(W * 0.5f, H * 0.32f + 52.f * S), 1.05f, bMore ? FLinearColor(1.f, 0.3f, 0.2f, 1.f) : FLinearColor(1.f, 0.8f, 0.35f, 1.f), 1250.f * S);
 	const float Y = H * 0.6f;
 	Row(Y, ESlider::Difficulty, TEXT("ENEMY HEALTH AND DAMAGE:  ") + Settings.DifficultyLabel(), Settings.Difficulty > 0.05f ? Hard : Settings.Difficulty < -0.05f ? Easy : White,
