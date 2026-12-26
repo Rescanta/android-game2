@@ -194,6 +194,8 @@ public:
 
 	ELakeMatchState GetMatchState() const { return MatchState; }
 	int32 GetKills() const { return Kills; }
+	/** The player's own killing blow has fallen since this Lake day began (allies' kills don't count). */
+	bool HasPlayerKilledToday() const { return bPlayerKilledToday; }
 	/** Time played and headshot kills of this play (the Lake's VICTORY screen). */
 	const FRunStats& GetRunStats() const { return RunStats; }
 	/** Euros earned this game (Rewards::Payout per creature), minus what was spent in the shop. */
@@ -448,6 +450,7 @@ private:
 	TArray<CastleSurvivalRules::FCastleFlyerSpawn> CastleSpawnQueue;
 	float CastleSpawnDelay = 0.f;
 	int32 Kills = 0;
+	bool bPlayerKilledToday = false;
 	FRunStats RunStats;
 	bool bGunnerFallen = false;
 	FString ContinueLabel;

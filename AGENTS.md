@@ -179,7 +179,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   "12 flying enemies, 5 giants..."; `FLevelPlan::ObjectiveLines`), world paused, CONTINUE starts it. A level is a list of
   waves: the next wave comes once every enemy of the last one is dead, or 40 s after it began with 4 or fewer wave enemies left (`FWaveRun::EarlyNextWave*`; so at most 4 + one wave alive; day 12 too); all waves dead -> level won ("ALL ENEMIES
   KILLED!", 3 s, then the level-end screen). No timer: the HUD shows "Killed X / Y" + "Wave a / b". Levels the user
-  wrote down are `LevelPlans::Custom` (level 1 = 4 + 30 spear creatures: an OPENING WAVE (`FWave::bOpening`, `ALakeGameMode::SpawnOpeningWave`, `SpawnRules::OpeningSpawns`; test `Level.OpeningWave`) already on the map when the player can move, 1 arriving after ~30 s, 3 after ~60 s, wave 2 waits until all 4 are dead; then 3 waves of 10); the rest are computed
+  wrote down are `LevelPlans::Custom` (level 1 = 4 + 30 spear creatures: an OPENING WAVE (`FWave::bOpening`, `ALakeGameMode::SpawnOpeningWave`, `SpawnRules::OpeningSpawns`; test `Level.OpeningWave`) already on the map when the player can move, 1 arriving after ~30 s, 3 after ~60 s, wave 2 waits until all 4 are dead; then 3 waves of 10;
+  until the player's own first kill a red arrow at the top turns towards the closest enemy, "closest enemy: N m" under it: `Game/EnemyPointer.h`, `AFPSHUD::DrawEnemyPointer`, test `Level.EnemyPointer`, shots `36a`, `36b`); the rest are computed
   (`LevelPlans::Make`): what the old 7-minute day spawned (`SevenMinuteCount`, the old `SpawnRules` clocks over 5 min)
   in waves of 10, groups interleaved; old day -> level: 1->1, 2->2, old day 3 = levels 3, 4 AND 5, old 4 =
   levels 6 AND 7 (`GunnerCopyLevel`: level 6 = level 7 + the machine gunner), old 5 = level 8... (`LevelPlans::OldDay`). Levels 3-5 are the harder take (`LevelPlans::IsHard`): waves of 20 ("2x spawn

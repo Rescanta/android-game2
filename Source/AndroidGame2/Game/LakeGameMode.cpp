@@ -895,6 +895,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 		return;
 	}
 	PrepareSpecials(Day);
+	bPlayerKilledToday = false;
 	Waves.Start(LevelPlans::Scaled(LevelPlans::Make(Day), FGameSettings::Get().EnemyCountScale()));
 	NightSpiders.Start(Waves.Plan.NightSpiders, Waves.Plan.NightWalkingTrees, Waves.Plan.NightTwistedTrees);
 	SpawnQueue.Reset();
@@ -2098,6 +2099,7 @@ void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 	if (Enemy)
 	{
 		RunStats.OnKill(Enemy->WasKilledByPlayer(), Enemy->bKilledByHeadshot);
+		bPlayerKilledToday |= Enemy->WasKilledByPlayer();
 	}
 	if (bSurvival2)
 	{

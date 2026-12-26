@@ -950,6 +950,16 @@ void ALakeShotDirector::Setup()
 		Night.LakeDay = 6;
 		Night.Delay = 8.f;
 		Shots.Add(Night);
+		// Day 1 before the first kill: the red arrow to the closest enemy, looking ahead and to the side.
+		for (const bool bTurned : { false, true })
+		{
+			FShot Pointer{ bTurned ? TEXT("36b_day01_enemy_arrow_turned") : TEXT("36a_day01_enemy_arrow"), Brief.View };
+			Pointer.HudMode = 2;
+			Pointer.Special = bTurned ? 36 : 35;
+			Pointer.LakeDay = 1;
+			Pointer.Delay = 2.f;
+			Shots.Add(Pointer);
+		}
 		// Day 1 with its last 3 enemies left: the minimap comes up with their red dots.
 		FShot LastThree{ TEXT("36_day01_last_three"), Brief.View };
 		LastThree.HudMode = 2;
@@ -1278,7 +1288,11 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			else
 			{
 				GM->ContinueFromBriefing();
-				if (Shot.LakeDay == 1)
+				if (Shot.Special == 36)
+				{
+					PC->SetControlRotation(PC->GetControlRotation() + FRotator(0.f, 110.f, 0.f));
+				}
+				if (Shot.LakeDay == 1 && Shot.Special == 33)
 				{
 					GM->LeaveEnemiesForShots(3);
 				}

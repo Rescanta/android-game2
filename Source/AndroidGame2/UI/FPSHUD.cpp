@@ -30,6 +30,7 @@
 #include "Audio/GameAudio.h"
 #include "Audio/MusicRules.h"
 #include "Game/BuildInfo.h"
+#include "Game/EnemyPointer.h"
 #include "Game/GameSettings.h"
 #include "Game/LakeGameMode.h"
 #include "Game/LakeGameState.h"
@@ -726,6 +727,7 @@ void AFPSHUD::DrawGame()
 	if (GM)
 	{
 		DrawDayInfo(GM);
+		DrawEnemyPointer(GM, C);
 		// Money & score (top right, under the weapon slots): hidden in multiplayer (no shop).
 		if (!GM->IsMulti())
 		{
@@ -2633,6 +2635,44 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	Triangle(Me + Fwd * Dot * 2.3f, Me + Side * Dot * 0.85f, Me - Side * Dot * 0.85f, FLinearColor(0.2f, 0.5f, 1.f, 1.f));
 	Circle(Me, Dot + 2.f * UIScale, FLinearColor(1.f, 1.f, 1.f, 0.95f), 20);
 	Circle(Me, Dot, FLinearColor(0.1f, 0.35f, 1.f, 1.f), 20);
+}
+
+void AFPSHUD::DrawEnemyPointer(const ALakeGameMode* GM, const AFPSCharacter* C)
+{
+	if (!PlayerOwner || C->IsScoped() || !EnemyPointer::IsShown(GM->IsLakeCampaign(), GM->GetDayClock().Day, GM->HasPlayerKilledToday()))
+	{
+		return;
+	}
+	TArray<FVector> Places;
+	for (const AEnemyBase* E : GM->GetEnemies())
+	{
+		if (IsValid(E) && !E->IsDead())
+		{
+			Places.Add(E->GetActorLocation());
+		}
+	}
+	const FVector Me = C->GetActorLocation();
+	const int32 Best = EnemyPointer::Closest(Me, Places);
+	if (Best == INDEX_NONE)
+	{
+		return;
+	}
+	// Under the wave line; lower while the rage item's big "+N%" stands there.
+	const FVector2D Mid(Canvas->ClipX * 0.5f, (C->GetRage().Percent() > 0 ? 425.f : 250.f) * UIScale);
+	const FVector2D Dir = EnemyPointer::ScreenDirection(Me, Places[Best], PlayerOwner->GetControlRotation().Yaw);
+	const FVector2D Side(-Dir.Y, Dir.X);
+	// A dark, slightly bigger arrow behind the red one = its edge. Grow in pixels at 1080p.
+	auto Arrow = [&](float Grow, const FLinearColor& Color)
+	{
+		auto At = [&](float Along, float Across) { return Mid + (Dir * Along + Side * Across) * UIScale; };
+		const float Half = 13.f + Grow, Tail = -52.f - Grow, Neck = 2.f - Grow;
+		Triangle(At(56.f + Grow * 1.8f, 0.f), At(Neck, 40.f + Grow * 1.8f), At(Neck, -40.f - Grow * 1.8f), Color);
+		Triangle(At(Neck, Half), At(Tail, Half), At(Tail, -Half), Color);
+		Triangle(At(Neck, Half), At(Tail, -Half), At(Neck, -Half), Color);
+	};
+	Arrow(5.f, FLinearColor(0.f, 0.f, 0.f, 1.f));
+	Arrow(0.f, FLinearColor(1.f, 0.03f, 0.02f, 1.f));
+	OutlinedText(EnemyPointer::Label(Me, Places[Best]), Mid + FVector2D(0.f, 84.f * UIScale), 1.4f, FLinearColor::White, FLinearColor(0.f, 0.f, 0.f, 0.9f));
 }
 
 void AFPSHUD::DrawDamageArrows(const AFPSCharacter* C, const FVector2D& Mid)

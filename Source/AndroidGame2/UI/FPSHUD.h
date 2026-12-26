@@ -204,6 +204,8 @@ private:
 	void DrawCastleMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	void DrawDamageArrows(const class AFPSCharacter* C, const FVector2D& Mid);
 	void DrawMinimap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
+	/** Mission 1 until the player's first kill: a red arrow turning towards the closest enemy + how far away it is. */
+	void DrawEnemyPointer(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	void DrawBriefing(const class ALakeGameMode* GM);
 	void DrawAllyBar(const FVector& Head, float Health, float MaxHealth, const FString& Label, const FLinearColor& Color);
 	void Triangle(const FVector2D& A, const FVector2D& B, const FVector2D& C, const FLinearColor& Color);

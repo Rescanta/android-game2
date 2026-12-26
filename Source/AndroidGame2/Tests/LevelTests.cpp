@@ -16,6 +16,7 @@
 #include "Game/LakeSave.h"
 #include "Ally/FighterRules.h"
 #include "Game/CastleSurvivalRules.h"
+#include "Game/EnemyPointer.h"
 #include "Game/GameSettings.h"
 #include "Game/LakeGameMode.h"
 #include "Game/LevelPlan.h"
@@ -199,6 +200,25 @@ bool FWaveRunTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("not won while some live"), R.IsComplete(3, true));
 	TestFalse(TEXT("no wave after the last"), R.Advance(0, true));
 	TestTrue(TEXT("won when the last wave is dead"), R.IsComplete(0, true));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyPointerTest, "AndroidGame2.Level.EnemyPointer", LevelTestsLocal::Flags)
+bool FEnemyPointerTest::RunTest(const FString& Parameters)
+{
+	TestTrue(TEXT("mission 1 before the first kill"), EnemyPointer::IsShown(true, 1, false));
+	TestFalse(TEXT("gone after the first kill"), EnemyPointer::IsShown(true, 1, true));
+	TestFalse(TEXT("not on mission 2"), EnemyPointer::IsShown(true, 2, false));
+	TestFalse(TEXT("not in other modes"), EnemyPointer::IsShown(false, 1, false));
+	const FVector Me(1000.f, 2000.f, 100.f);
+	const TArray<FVector> Places = { Me + FVector(9000.f, 0.f, 0.f), Me + FVector(0.f, 4240.f, 0.f), Me - FVector(5000.f, 0.f, 0.f) };
+	TestEqual(TEXT("the closest one"), EnemyPointer::Closest(Me, Places), 1);
+	TestEqual(TEXT("nobody there"), EnemyPointer::Closest(Me, TArray<FVector>()), int32(INDEX_NONE));
+	TestEqual(TEXT("metres"), EnemyPointer::Label(Me, Places[1]), FString(TEXT("closest enemy: 42 m")));
+	TestTrue(TEXT("ahead = up"), EnemyPointer::ScreenDirection(Me, Places[0], 0.f).Equals(FVector2D(0, -1), 1e-3));
+	TestTrue(TEXT("to the right = right"), EnemyPointer::ScreenDirection(Me, Places[1], 0.f).Equals(FVector2D(1, 0), 1e-3));
+	TestTrue(TEXT("behind = down"), EnemyPointer::ScreenDirection(Me, Places[2], 0.f).Equals(FVector2D(0, 1), 1e-3));
+	TestTrue(TEXT("turned to it = up"), EnemyPointer::ScreenDirection(Me, Places[1], 90.f).Equals(FVector2D(0, -1), 1e-3));
 	return true;
 }
 
