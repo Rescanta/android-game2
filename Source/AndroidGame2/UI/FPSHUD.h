@@ -76,10 +76,12 @@ enum class EMenuButton : uint8
 	PhoneKeyboard, // code / save name: type it with the phone's own keyboard
 	ReplayDay1,   // Lake victory screen: play from day 1 keeping all weapons & money
 	DifficultyStart, // difficulty screen: the new game that asked for it begins
+	Labyrinth,       // main menu / pause / victory: open the Labyrinth level grid
+	LabyrinthLevel,  // Labyrinth level grid / restart / play again: Index = level (1..TotalLevels)
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, DayLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, DayLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
 
@@ -164,6 +166,8 @@ private:
 	void DrawLoad();
 	/** EXTRAS: the modes besides the Lake (the main one): SURVIVAL and CASTLE DEFENCE. */
 	void DrawExtras();
+	/** LABYRINTH: level selection grid (any level ever reached before is playable). */
+	void DrawLabyrinthLevels();
 	void DrawSpecialChoice();
 	/** Before mission 1 of a new game: thumbs and a bullet showing how to walk, look and shoot, and the AUTO FIRE button. */
 	void DrawHowToPlay();

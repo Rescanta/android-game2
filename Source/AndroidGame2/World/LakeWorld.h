@@ -90,6 +90,9 @@ public:
 	bool IsCastle() const { return Terrain.bCastle; }
 	/** SURVIVAL 2: shattered circular concrete ruined arena from the reference video. */
 	bool IsRuins() const { return Terrain.bRuins; }
+	/** LABYRINTH: 3-storey 4-zone helical braided stone labyrinth. */
+	bool IsLabyrinth() const { return Terrain.bLabyrinth; }
+	int32 GetLabyrinthLevel() const { return Terrain.LabyrinthLevel; }
 	/** CASTLE DEFENCE: invisible outer cliff rail (blocks player/ground allies; flyers ignore it). */
 	UInstancedStaticMeshComponent* GetCastleBoundary() const { return CastleBoundary; }
 	/** SURVIVAL: the fog for a viewer there (thinnest in the middle of the field, SurvivalRules::VisibleMetres). */
@@ -321,6 +324,8 @@ private:
 	void BuildRuinsArchitecture();
 	void BuildRuinsRubbleAndDust();
 	void BuildRuinsBoundary();
+	/** LABYRINTH: 3-storey 4-zone helical braided stone labyrinth (World/LakeWorldLabyrinth.cpp). */
+	void BuildLabyrinth();
 
 	/** World-space (cm) point on the ground at a metre-space XY. */
 	FVector GroundPoint(const FVector2D& MetresXY, float ZOffsetMetres = 0.f) const;
@@ -429,6 +434,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatMountain;
 	/** Lake map's big old castle walls (M_LakeCastleStone: the user's mossy stone block wall photo). */
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLakeCastleStone;
+	/** Labyrinth mode's towering stone walls (MI_LabyrinthWall: the user's natural fieldstone wall photo). */
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLabyrinthWall;
 	UPROPERTY(Transient) TObjectPtr<class UTexture2D> TexCastleGrass;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> CastleBoundary;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> Boundary;

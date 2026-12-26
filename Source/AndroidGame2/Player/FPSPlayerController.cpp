@@ -1,5 +1,6 @@
 #include "Player/FPSPlayerController.h"
 #include "Store/StoreBilling.h"
+#include "Game/LabyrinthRules.h"
 #include "Game/SurvivalMaps.h"
 
 #include "Audio/CustomMusicPicker.h"
@@ -444,6 +445,20 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		{
 			HUD->SetScreen(EMenuScreen::None);
 			GM->StartCastleSurvival();
+		}
+		break;
+	case EMenuButton::Labyrinth:
+		HUD->SetScreen(EMenuScreen::LabyrinthLevels);
+		break;
+	case EMenuButton::LabyrinthLevel:
+		if (LabyrinthRules::CanPlay(Index, GM->GetLabyrinthHighestReached()))
+		{
+			HUD->SetScreen(EMenuScreen::None);
+			GM->StartLabyrinthLevel(Index);
+		}
+		else if (LabyrinthRules::IsUnlocked(Index, GM->GetLabyrinthHighestReached()))
+		{
+			HUD->SetNotice(FString::Printf(TEXT("Level %d is not built yet"), Index), false);
 		}
 		break;
 	case EMenuButton::TestMode:

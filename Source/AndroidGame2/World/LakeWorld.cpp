@@ -1,4 +1,5 @@
 #include "World/LakeWorld.h"
+#include "World/LabyrinthLayout.h"
 #include "World/LakeCastleRules.h"
 #include "World/TreeShapes.h"
 #include "Async/Async.h"
@@ -191,7 +192,16 @@ void ALakeWorld::PostInitializeComponents()
 		// TEST ("?Test" on the map URL): a totally plain flat square floor (no grass, no fog, nothing else).
 		// SURVIVAL ("?Survival" on the map URL): the same actor builds the flat square field in fog instead.
 		// CASTLE DEFENCE ("?Castle" on the map URL): open hilltop 3D castle courtyard overlooking an alpine valley.
-		if (World->URL.HasOption(TEXT("Survival2")))
+		if (World->URL.HasOption(TEXT("Labyrinth")))
+		{
+			int32 LabLevel = 1;
+			if (const TCHAR* Opt = World->URL.GetOption(TEXT("LabyrinthLevel="), nullptr))
+			{
+				LabLevel = FMath::Max(1, FCString::Atoi(Opt));
+			}
+			Terrain = FLakeTerrain::MakeLabyrinth(LabLevel);
+		}
+		else if (World->URL.HasOption(TEXT("Survival2")))
 		{
 			Terrain = FLakeTerrain::MakeRuins();
 		}
@@ -532,7 +542,14 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 	if (Sun)
 	{
 		Sun->SetWorldRotation(FRotator(-S.Elevation, SunYawFor(StageIndex), 0.f));
-		if (Terrain.bRuins)
+		if (Terrain.bLabyrinth)
+		{
+			// Balanced warm afternoon sunlight on open-sky Floor 2 so pale stone walls & floors never blow out.
+			Sun->SetWorldRotation(FRotator(-44.f, 38.f, 0.f));
+			Sun->SetIntensity(5.0f);
+			Sun->SetLightColor(FLinearColor(1.0f, 0.94f, 0.84f));
+		}
+		else if (Terrain.bRuins)
 		{
 			// Brooding overcast storm lighting with dramatic cool silver sunlight slicing from the cloud break!
 			Sun->SetWorldRotation(FRotator(-34.f, 128.f, 0.f));
@@ -558,7 +575,7 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 		// A low sun barely lights the flat ground, while the unlit grass stays bright: more sky light then, so the ground
 		// between the grass blades doesn't go black.
 		const float LowSun = 1.f - FMath::Clamp((S.Elevation - 6.f) / 30.f, 0.f, 1.f);
-		Sky->SetIntensity(Terrain.bRuins ? 1.25f : S.bNight ? 0.25f : 1.f + 2.5f * LowSun);
+		Sky->SetIntensity(Terrain.bLabyrinth ? 0.75f : Terrain.bRuins ? 1.25f : S.bNight ? 0.25f : 1.f + 2.5f * LowSun);
 		if (!Sky->bRealTimeCapture)
 		{
 			Sky->RecaptureSky();
@@ -663,6 +680,11 @@ float ALakeWorld::GetGroundZ(const FVector2D& WorldXY) const
 
 float ALakeWorld::GetFloorZ(const FVector& World) const
 {
+	if (Terrain.bLabyrinth)
+	{
+		const FVector P = ToMetres(World);
+		return GetActorLocation().Z + LabyrinthLayout::GetMaze(Terrain.LabyrinthLevel).FloorBelow(P.X, P.Y, P.Z) * M;
+	}
 	if (Terrain.bCastle)
 	{
 		const FVector P = ToMetres(World);
@@ -700,9 +722,9 @@ FVector2D ALakeWorld::CastleWalkPoint(const FVector& FromFeet, const FVector& To
 
 bool ALakeWorld::IsOverWater(const FVector2D& WorldXY) const
 {
-	if (Terrain.bCastle)
+	if (Terrain.bCastle || Terrain.bLabyrinth)
 	{
-		return false; // valley water sits far below the cliff; no swimming/crocodile inside the castle
+		return false; // valley water sits far below the cliff; labyrinth has no lake water
 	}
 	return GetGroundZ(WorldXY) < GetWaterZ();
 }
@@ -725,6 +747,13 @@ bool ALakeWorld::IsOnHouseRoof(const FVector& WorldFeetPos) const
 
 FTransform ALakeWorld::GetPlayerSpawnTransform() const
 {
+	if (Terrain.bLabyrinth)
+	{
+		const LabyrinthLayout::FMaze& Maze = LabyrinthLayout::GetMaze(Terrain.LabyrinthLevel);
+		const FVector P = Maze.PlayerSpawnMetres();
+		const FVector Location = GetActorLocation() + FVector(P.X, P.Y, P.Z + 1.05f) * M;
+		return FTransform(FRotator(0.f, Maze.PlayerSpawnYawDeg(), 0.f), Location);
+	}
 	const FVector2D XY = Terrain.PlayerSpawnXY();
 	const FVector Location = GroundPoint(XY, 1.05f);
 	return FTransform(FRotator(0.f, Terrain.PlayerSpawnYawDegrees(), 0.f), Location);
@@ -742,7 +771,8 @@ void ALakeWorld::LoadAssets()
 	const bool bPlainField = Terrain.bArena || Terrain.bPlainArena;
 	const bool bCastle = Terrain.bCastle;
 	const bool bRuins = Terrain.bRuins;
-	const bool bLake = !bPlainField && !bCastle && !bRuins;
+	const bool bLabyrinth = Terrain.bLabyrinth;
+	const bool bLake = !bPlainField && !bCastle && !bRuins && !bLabyrinth;
 
 	auto LoadOptional = [](const FString& Name) -> UStaticMesh*
 	{
@@ -764,7 +794,7 @@ void ALakeWorld::LoadAssets()
 	CylinderMesh = LoadAsset<UStaticMesh>(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 
 	RockMeshes.Reset();
-	if (!bPlainField)
+	if (!bPlainField && !bLabyrinth)
 	{
 		for (int32 i = 0; i < 3; ++i)
 		{
@@ -853,6 +883,13 @@ void ALakeWorld::LoadAssets()
 		MatCastleBannerBlue = MatOptional(TEXT("MI_CastleBannerBlue"));
 		MatMountain = MatOptional(TEXT("M_Mountain"));
 		TexCastleGrass = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Lake/Textures/T_CastleGrass.T_CastleGrass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+
+	if (bLabyrinth)
+	{
+		MatLabyrinthWall = MatOptional(TEXT("MI_LabyrinthWall"));
+		MatCastleRailStone = MatOptional(TEXT("MI_CastleRailStone"));
+		MatMetal = MatOptional(TEXT("MI_Metal"));
 	}
 
 	// Survival 2 (Ruined Arena) meshes & materials.
@@ -990,6 +1027,29 @@ void ALakeWorld::Build()
 	ShadeMaterials.Reset();
 	ShadowTextures.Reset();
 	LoadAssets();
+	if (Terrain.bLabyrinth)
+	{
+		BuildLabyrinth();
+		BuildSky();
+		bBuilt = true;
+		if (CurrentStage != INDEX_NONE)
+		{
+			const int32 Stage = CurrentStage;
+			CurrentStage = INDEX_NONE;
+			SetSunStage(Stage);
+		}
+		int32 Instances = 0;
+		for (UActorComponent* Comp : Generated)
+		{
+			if (const UInstancedStaticMeshComponent* ISM = Cast<UInstancedStaticMeshComponent>(Comp))
+			{
+				Instances += ISM->GetInstanceCount();
+			}
+		}
+		UE_LOG(LogLakeWorld, Log, TEXT("Labyrinth level %d built in %.2fs: %d components, %d instances"),
+			Terrain.LabyrinthLevel, FPlatformTime::Seconds() - Start, Generated.Num(), Instances);
+		return;
+	}
 	if (Terrain.bRuins)
 	{
 		BuildRuins();
@@ -1129,7 +1189,7 @@ void ALakeWorld::BuildTerrain()
 
 	TArray<float> Heights;
 	TArray<FColor> Colors;
-	const bool bLake = !Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins;
+	const bool bLake = !Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins && !Terrain.bLabyrinth;
 	TArray<bool> Deep; // out in the lake past the shore band: no lake bed there (an invisible floor instead)
 	Deep.SetNumUninitialized(VX * (NY + 1));
 	Heights.SetNumUninitialized(VX * (NY + 1));
@@ -2449,7 +2509,7 @@ void ALakeWorld::BuildSky()
 {
 	UMaterialInterface* SkyMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Sky.M_Sky"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	MatLakeSky = nullptr;
-	if (!Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins)
+	if (!Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins && !Terrain.bLabyrinth)
 	{
 		if (UMaterialInterface* Photo = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_LakeSky.M_LakeSky"), nullptr, LOAD_NoWarn | LOAD_Quiet))
 		{

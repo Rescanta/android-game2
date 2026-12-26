@@ -120,6 +120,10 @@ public:
 	UPROPERTY() FDateTime DayWaitStart = FDateTime(0);
 	/** Store version: the code for Google's app reviewers was typed (DayLock::IsReviewCode). */
 	UPROPERTY() bool bReviewer = false;
+	/** Labyrinth mode progression (LabyrinthRules): highest level ever reached (min 1), highest beaten, best escape times (s). */
+	UPROPERTY() int32 LabyrinthHighestReached = 1;
+	UPROPERTY() int32 LabyrinthHighestBeaten = 0;
+	UPROPERTY() TArray<double> LabyrinthBestTimes;
 
 	static constexpr int32 MaxEntries = 12;
 	static const TCHAR* SlotName() { return TEXT("LakeSaves"); }

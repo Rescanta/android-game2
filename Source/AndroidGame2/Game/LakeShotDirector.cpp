@@ -7,6 +7,7 @@
 #include "World/HutArchers.h"
 #include "World/ChickenHut.h"
 #include "World/ChickenHutWalk.h"
+#include "World/LabyrinthLayout.h"
 #include "World/RuinsLayout.h"
 
 #include "Ally/AllyFighter.h"
@@ -102,6 +103,96 @@ void ALakeShotDirector::Setup()
 	const FLakeTerrain& T = Lake->GetTerrain();
 	const FVector O = Lake->GetActorLocation();
 	auto W = [&](const FVector2D& XY, float ZAboveGround) { return FVector(O.X + XY.X * 100.f, O.Y + XY.Y * 100.f, Lake->GetGroundZ(FVector2D(O) + XY * 100.f) + ZAboveGround * 100.f); };
+	if (Lake->IsLabyrinth())
+	{
+		// LABYRINTH (map URL "?Labyrinth"): showcase underground stone corridors, staircases, drop shafts,
+		// sunlit open-sky Floor 2 corridors, Golden Exit Portal Archway, live HUD (no minimap!), and Level Grid.
+		FActorSpawnParameters SP;
+		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const FTransform Start = Lake->GetPlayerSpawnTransform();
+		Camera = GetWorld()->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), Start, SP);
+		Camera->GetCameraComponent()->bConstrainAspectRatio = false;
+		Camera->GetCameraComponent()->SetFieldOfView(84.f);
+		if (ALakeWorld* LakeW = ALakeWorld::Find(GetWorld()))
+		{
+			LakeW->SetSunStage(0);
+		}
+		const LabyrinthLayout::FMaze& Maze = LabyrinthLayout::GetMaze(Lake->GetLabyrinthLevel());
+		auto Pt = [&](float X, float Y, float Z) { return O + FVector(X, Y, Z) * 100.f; };
+
+		// 1. Spawn corridor view on Floor 1 (underground fieldstone walls + blocky stone floor + torches).
+		const FVector SpawnM = Maze.PlayerSpawnMetres();
+		const float SpawnYawRad = FMath::DegreesToRadians(Maze.PlayerSpawnYawDeg());
+		const FVector SpawnLook = SpawnM + FVector(FMath::Cos(SpawnYawRad) * 8.f, FMath::Sin(SpawnYawRad) * 8.f, 1.55f);
+		Shots.Add({ TEXT("88a_labyrinth_corridor_f1"), Look(Pt(SpawnM.X, SpawnM.Y, SpawnM.Z + 1.65f), Pt(SpawnLook.X, SpawnLook.Y, SpawnLook.Z)) });
+
+		// 2. Looking UP a sunlit Floor 1 -> Floor 2 stone staircase!
+		for (const LabyrinthLayout::FStaircase& S : Maze.Stairs)
+		{
+			if (S.LowerFloor == 1)
+			{
+				const FVector2D EntryXY = LabyrinthLayout::FMaze::CellCenterXY(S.AX - LabyrinthLayout::DirDX[S.Dir], S.AY - LabyrinthLayout::DirDY[S.Dir]);
+				const FVector2D TopXY = LabyrinthLayout::FMaze::CellCenterXY(S.BX, S.BY);
+				const float ZLow = LabyrinthLayout::FMaze::FloorZ(S.LowerFloor);
+				const float ZHigh = LabyrinthLayout::FMaze::FloorZ(S.LowerFloor + 1);
+				Shots.Add({ TEXT("88b_labyrinth_staircase"), Look(Pt(EntryXY.X, EntryXY.Y, ZLow + 1.75f), Pt(TopXY.X, TopXY.Y, ZHigh + 0.6f)) });
+				break;
+			}
+		}
+
+		// 3. Peering down a one-way Drop Shaft opening on Floor 2!
+		for (const LabyrinthLayout::FDropShaft& D : Maze.Drops)
+		{
+			if (D.TopFloor == 2)
+			{
+				const int32 OpenSide = LabyrinthLayout::DirOpp[D.EntryDir];
+				const FVector2D EntryXY = LabyrinthLayout::FMaze::CellCenterXY(D.X + LabyrinthLayout::DirDX[OpenSide], D.Y + LabyrinthLayout::DirDY[OpenSide]);
+				const FVector2D HoleXY = LabyrinthLayout::FMaze::CellCenterXY(D.X, D.Y);
+				const float ZTop = LabyrinthLayout::FMaze::FloorZ(D.TopFloor);
+				Shots.Add({ TEXT("88c_labyrinth_drop_shaft"), Look(Pt(EntryXY.X, EntryXY.Y, ZTop + 1.85f), Pt(HoleXY.X, HoleXY.Y, ZTop - 2.2f)) });
+				break;
+			}
+		}
+
+		// 4. Floor 2 open-sky towering walls leading into the Golden Exit Portal Archway!
+		const FVector ExitM = Maze.ExitPositionMetres();
+		const LabyrinthLayout::FCell& ExitC = Maze.At(Maze.ExitCell.X, Maze.ExitCell.Y, Maze.ExitCell.Floor);
+		FVector2D ApproachXY(ExitM.X, ExitM.Y);
+		for (int32 D = 0; D < 4; ++D)
+		{
+			if (ExitC.IsOpen(D))
+			{
+				ApproachXY = LabyrinthLayout::FMaze::CellCenterXY(Maze.ExitCell.X + LabyrinthLayout::DirDX[D], Maze.ExitCell.Y + LabyrinthLayout::DirDY[D]);
+				break;
+			}
+		}
+		Shots.Add({ TEXT("88d_labyrinth_exit_portal"), Look(Pt(ApproachXY.X, ApproachXY.Y, ExitM.Z + 1.8f), Pt(ExitM.X, ExitM.Y, ExitM.Z + 2.2f)) });
+
+		// 5. High aerial overview showing the 3-storey stone fortress labyrinth!
+		Shots.Add({ TEXT("88e_labyrinth_overview"), Look(Pt(-64.f, -58.f, 72.f), Pt(0.f, 0.f, 10.f)) });
+
+		// 6. Live gameplay HUD in Labyrinth (verifying NO minimap + clean timer header!).
+		FShot Hud{ TEXT("88f_labyrinth_hud"), Start };
+		Hud.HudMode = 2;
+		Hud.Delay = 1.2f;
+		Shots.Add(Hud);
+
+		// 7. Labyrinth Level Grid screen!
+		FShot Grid{ TEXT("88g_labyrinth_grid"), Start };
+		Grid.HudMode = 2;
+		Grid.MenuScreen = 32;
+		Grid.Delay = 0.6f;
+		Shots.Add(Grid);
+
+		FString Only;
+		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
+		{
+			TArray<FString> Prefixes;
+			Only.ParseIntoArray(Prefixes, TEXT(","));
+			Shots.RemoveAll([&](const FShot& S) { return !Prefixes.ContainsByPredicate([&](const FString& P) { return S.Name.StartsWith(P); }); });
+		}
+		return;
+	}
 	if (Lake->IsRuins())
 	{
 		// SURVIVAL 2 (map URL "?Survival2"): showcase the shattered ruined concrete colosseum pit from the video.
@@ -668,7 +759,7 @@ void ALakeShotDirector::Setup()
 	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
 		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_day_locked"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save"),
-		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play"), TEXT("19y_new_game_after_death"), TEXT("19z_special_instinct"), TEXT("19z2_special_rage"), TEXT("19z3_shop_no_upgrades"), TEXT("19z4_difficulty"), TEXT("19z5_difficulty_more") };
+		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play"), TEXT("19y_new_game_after_death"), TEXT("19z_special_instinct"), TEXT("19z2_special_rage"), TEXT("19z3_shop_no_upgrades"), TEXT("19z4_difficulty"), TEXT("19z5_difficulty_more"), TEXT("19z6_labyrinth_grid") };
 	for (int32 Screen = 1; Screen <= UE_ARRAY_COUNT(MenuNames); ++Screen)
 	{
 		FShot M{ MenuNames[Screen - 1], Spawn };
@@ -1544,6 +1635,10 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					}
 					HUD->ShopTab = EShopTab::Upgrade;
 					HUD->SetScreen(EMenuScreen::Shop);
+				}
+				else if (M == 32)
+				{
+					HUD->SetScreen(EMenuScreen::LabyrinthLevels);
 				}
 				else if (M == 30 || M == 31)
 				{

@@ -148,6 +148,10 @@ bool FMusicRulesTest::RunTest(const FString& Parameters)
 	In.RemainingEnemies = 0;
 	TestTrue(TEXT("Castle prep / 0 enemies -> Castle normal"), MusicRules::SelectTrack(In) == EMusicTrack::Castle);
 
+	// Labyrinth mode plays suspenseful Fog track
+	In.Mode = EMusicMode::Labyrinth;
+	TestTrue(TEXT("Labyrinth -> Fog suspense track"), MusicRules::SelectTrack(In) == EMusicTrack::Fog);
+
 	// 3. FOG, RUINS and NOTHINGNESS: their own track, also at low HP (intense only for Lake and Castle Defence)
 	In.RemainingEnemies = 6;
 	In.Mode = EMusicMode::Fog;
