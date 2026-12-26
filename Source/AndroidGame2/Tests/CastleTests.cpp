@@ -236,12 +236,45 @@ bool FCastleWorldBuildTest::RunTest(const FString& Parameters)
 			{
 				++StepTreads;
 			}
-			StoneSides += PMC->GetNumSections() > 2 && GetNameSafe(PMC->GetMaterial(2)).StartsWith(TEXT("MI_CastleStairStone")) ? 1 : 0;
+			StoneSides += PMC->GetNumSections() > 2 && GetNameSafe(PMC->GetMaterial(2)).StartsWith(TEXT("MI_CastleRailStone")) ? 1 : 0;
 		}
 		TestEqual(TEXT("Every stair flight built as a CastleStair mesh"), FlightsFound, CastleLayout::Stairs().Num());
 		TestEqual(TEXT("Every stair flight uses lion stone below the steps"), LionBody, FlightsFound);
 		TestEqual(TEXT("Every stair flight keeps step stone on the treads"), StepTreads, FlightsFound);
 		TestEqual(TEXT("The side away from the middle in field stone, on all but the grand stairs in the middle"), StoneSides, FlightsFound - 1);
+
+		// ... and handrails in the same stone: 2 on each courtyard / terrace / south rampart flight, 1 on those along a wall. No gap beside any step.
+		int32 Rails = 0;
+		for (const UProceduralMeshComponent* PMC : PMCs)
+		{
+			Rails += PMC->ComponentHasTag(TEXT("CastleHandrail")) && GetNameSafe(PMC->GetMaterial(0)).StartsWith(TEXT("MI_CastleRailStone")) ? 1 : 0;
+		}
+		TestEqual(TEXT("Handrails in field stone"), Rails, 4 * 2 + 2 * 2 + 6);
+		for (const CastleLayout::FStairFlight& S : CastleLayout::Stairs())
+		{
+			if (S.bLower || S.Width > 10.f || S.StartZ > CastleLayout::TerraceZ + 0.5f)
+			{
+				continue;
+			}
+			const FVector2D Dir = (S.EndXY - S.StartXY).GetSafeNormal(), Side(-Dir.Y, Dir.X);
+			for (int32 i = 0; i < S.Steps; ++i)
+			{
+				for (const float LR : { -1.f, 1.f })
+				{
+					// From above the middle of the step sideways, just over its tread.
+					const FVector2D P = S.StartXY + Dir * ((i + 0.5f) * S.TreadDepth());
+					const FVector From = Castle->GetActorLocation() + FVector(P, S.StartZ + (i + 1) * S.RiserHeight() + 0.04f) * 100.f;
+					FHitResult Hit;
+					Test.World->LineTraceSingleByChannel(Hit, From, From + FVector(Side * LR * (S.Width * 0.5f + 0.2f) * 100.f, 0.f), ECC_Visibility);
+					// (Beside the lowest step the garden's kerb stands in front of it, beside the top ones the landing.)
+					TestTrue(FString::Printf(TEXT("Closed beside step %d / %d at %s"), i + 1, S.Steps, *P.ToString()), Hit.bBlockingHit);
+					if (i > 0 && i < S.Steps - 2)
+					{
+						TestTrue(TEXT("... by the handrail"), Hit.GetComponent() && Hit.GetComponent()->ComponentHasTag(TEXT("CastleHandrail")));
+					}
+				}
+			}
+		}
 	}
 
 	// 3. Shadow casters & phone performance budget (< 5000 always-drawn instances).

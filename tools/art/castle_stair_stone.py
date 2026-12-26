@@ -1,5 +1,5 @@
-"""T_CastleStairStone: the castle stairs' side away from the courtyard, from the user's photo of a field stone wall
-(SourceArt/Reference/castle_stair_side.jpg). Made seamless like the house's wall (house_stone.py: the cut winds between the stones).
+"""T_CastleRailStone: the castle stairs' handrails and their side away from the courtyard, from the user's photo of a stone wall
+(SourceArt/Reference/castle_handrail.jpg). Made seamless like the house's wall (house_stone.py: the cut winds between the stones).
 System Python (numpy + Pillow). Run by gen_art.py and tools/build-castle-extras.sh.
 """
 import os
@@ -10,8 +10,8 @@ from PIL import Image
 import house_stone
 import old_tree
 
-PHOTO = os.path.join(old_tree.ROOT, "SourceArt", "Reference", "castle_stair_side.jpg")
-OUT = os.path.join(old_tree.ROOT, "SourceArt", "Generated", "Textures", "T_CastleStairStone.png")
+PHOTO = os.path.join(old_tree.ROOT, "SourceArt", "Reference", "castle_handrail.jpg")
+OUT = os.path.join(old_tree.ROOT, "SourceArt", "Generated", "Textures", "T_CastleRailStone.png")
 N = 1024
 
 

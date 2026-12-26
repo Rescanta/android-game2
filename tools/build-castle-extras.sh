@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Castle Defence: the stairs' photo stone (T_CastleStairStone) and the fire breathers' flames (T_Flame), with their materials, without rebuilding all other content. Headless.
+# Castle Defence: the stairs' photo stone (T_CastleRailStone) and the fire breathers' flames (T_Flame), with their materials, without rebuilding all other content. Headless.
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 python3 "$PROJECT_DIR/tools/art/castle_stair_stone.py"
