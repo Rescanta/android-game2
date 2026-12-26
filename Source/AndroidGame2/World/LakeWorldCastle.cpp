@@ -212,6 +212,66 @@ namespace CastleBuildLocal
 		PMC->RegisterComponent();
 		return PMC;
 	}
+
+	/**
+	 * A flight's handrail on one side (LR -1 / 1): one sloping wall in the user's field stone, from below the steps' edge (or the
+	 * floor) to RailTopM above it all the way, so no gap is left beside the steps. It reaches 1 cm into them.
+	 */
+	UProceduralMeshComponent* AddHandrail(AActor* Owner, USceneComponent* Root, const FVector& OriginCm, const CastleLayout::FStairFlight& S,
+		float LR, float Thick, float PastEnds, UMaterialInterface* Mat, bool bIndoors)
+	{
+		constexpr float RailTopM = 1.05f, BelowM = 0.45f, IntoStepsM = 0.01f, IntoFloorM = 0.1f;
+		const FVector2D Dir = (S.EndXY - S.StartXY).GetSafeNormal();
+		const FVector2D Side = FVector2D(-Dir.Y, Dir.X) * LR;
+		const float Run = FVector2D::Distance(S.StartXY, S.EndXY), Slope = (S.EndZ - S.StartZ) / Run;
+		const float In = S.Width * 0.5f - IntoStepsM, Out = S.Width * 0.5f + Thick;
+		// The outline seen from the side: along the flight, height.
+		const float FloorZ = S.StartZ - IntoFloorM, X0 = -PastEnds, X1 = Run + PastEnds;
+		const float XFoot = (BelowM - IntoFloorM) / Slope; // where the lower edge leaves the floor
+		const FVector2D Outline[] = { { X0, FloorZ }, { XFoot, FloorZ }, { X1, S.StartZ + X1 * Slope - BelowM },
+			{ X1, S.StartZ + X1 * Slope + RailTopM }, { X0, S.StartZ + X0 * Slope + RailTopM } };
+		constexpr int32 Num = UE_ARRAY_COUNT(Outline);
+		auto At = [&](const FVector2D& P, float Across) { return OriginCm + FVector(S.StartXY + Dir * P.X + Side * Across, P.Y) * CM; };
+		TArray<FVector> V, N;
+		TArray<int32> T;
+		auto Face = [&](std::initializer_list<FVector> Points, const FVector& Normal) // a convex polygon
+		{
+			const int32 First = V.Num();
+			for (const FVector& P : Points)
+			{
+				V.Add(P);
+				N.Add(Normal);
+			}
+			// Unreal's front face: clockwise seen from outside.
+			const bool bTurn = (FVector::CrossProduct(V[First + 1] - V[First], V[First + 2] - V[First]) | Normal) > 0.f;
+			for (int32 i = First + 1; i + 1 < V.Num(); ++i)
+			{
+				T.Append({ First, bTurn ? i + 1 : i, bTurn ? i : i + 1 });
+			}
+		};
+		for (const float Across : { In, Out })
+		{
+			// (Fanned from the foot's bend, so no triangle is a sliver.)
+			Face({ At(Outline[1], Across), At(Outline[2], Across), At(Outline[3], Across), At(Outline[4], Across), At(Outline[0], Across) }, FVector(Side * (Across == Out ? 1.f : -1.f), 0.f));
+		}
+		for (int32 i = 0; i < Num; ++i)
+		{
+			const FVector2D &A = Outline[i], &B = Outline[(i + 1) % Num];
+			const FVector2D E = (B - A).GetSafeNormal();
+			Face({ At(A, In), At(B, In), At(B, Out), At(A, Out) }, FVector(Dir * E.Y, -E.X)); // (the outline runs anticlockwise)
+		}
+		UProceduralMeshComponent* PMC = NewObject<UProceduralMeshComponent>(Owner, NAME_None, RF_Transient);
+		PMC->SetupAttachment(Root);
+		PMC->bUseAsyncCooking = false;
+		PMC->SetMobility(EComponentMobility::Static);
+		PMC->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+		PMC->SetLightingChannels(!bIndoors, bIndoors, false); // see ALakeWorld::Shade
+		PMC->CreateMeshSection(0, V, T, N, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), true);
+		PMC->SetMaterial(0, Mat);
+		PMC->ComponentTags.Add(TEXT("CastleHandrail"));
+		PMC->RegisterComponent();
+		return PMC;
+	}
 }
 
 void ALakeWorld::BuildCastle()
@@ -223,7 +283,7 @@ void ALakeWorld::BuildCastle()
 	if (!MatCastleStoneDark) { MatCastleStoneDark = MatRock; }
 	if (!MatCastleCobble) { MatCastleCobble = MatConcrete; }
 	if (!MatCastleSteps) { MatCastleSteps = MatCastleCobble; }
-	if (!MatCastleStairStone) { MatCastleStairStone = MatCastleStone; }
+	if (!MatCastleRailStone) { MatCastleRailStone = MatCastleStoneTrim; }
 	if (!MatCastleTower) { MatCastleTower = MatCastleStone; }
 	if (!MatCastleTowerBox) { MatCastleTowerBox = MatCastleStone; }
 	if (!MatCastleFloor) { MatCastleFloor = MatCastleCobble; }
@@ -1387,20 +1447,17 @@ void ALakeWorld::BuildCastleStairs()
 		if (S.bLower)
 		{
 			// One of the lower storeys' flights: solid steps (one mesh with carved lion stone below and step stone on treads),
-			// plus a sloping cheek on the open side (the others stand against the outer wall; the one up to the rampart is open on both).
+			// plus a sloping handrail on the open side (the others stand against the outer wall; the one up to the rampart is open on both).
 			const bool bIndoors = FMath::Abs(S.StartXY.Y) > 25.f;
 			UMaterialInterface* const Stone = bIndoors ? Shade(MatCastleStone) : MatCastleStone.Get();
 			UMaterialInterface* const Steps = bIndoors ? Shade(MatCastleSteps) : MatCastleSteps.Get();
-			UMaterialInterface* const Trim = bIndoors ? Shade(MatCastleStoneTrim) : MatCastleStoneTrim.Get();
-			Generated.Add(AddFlight(this, Root, O, S, Stone, Steps, bIndoors ? Shade(MatCastleStairStone) : MatCastleStairStone.Get(), bIndoors));
-			const FVector Along(Delta.X, Delta.Y, S.EndZ - S.StartZ);
-			const FQuat Slope = FRotationMatrix::MakeFromXZ(Along, FVector::UpVector).ToQuat();
+			Generated.Add(AddFlight(this, Root, O, S, Stone, Steps, bIndoors ? Shade(MatCastleRailStone) : MatCastleRailStone.Get(), bIndoors));
 			for (const float LR : { -1.f, 1.f })
 			{
 				const FVector2D P = (S.StartXY + S.EndXY) * 0.5f + Side * (LR * (S.Width * 0.5f + 0.15f));
 				if (!bIndoors || FMath::Abs(P.Y) < FMath::Abs(S.StartXY.Y))
 				{
-					AddBox(Trim, O + FVector(P.X, P.Y, (S.StartZ + S.EndZ) * 0.5f + 0.35f) * CM, FVector(Along.Size(), 0.24f, 1.25f) * CM, Slope);
+					Generated.Add(AddHandrail(this, Root, O, S, LR, 0.27f, 0.03f, bIndoors ? Shade(MatCastleRailStone) : MatCastleRailStone.Get(), bIndoors));
 				}
 			}
 			continue;
@@ -1409,7 +1466,7 @@ void ALakeWorld::BuildCastleStairs()
 		// Upper flights: one seamless mesh with carved lion stone below the steps and step stone on treads.
 		// Elevated rampart-to-lookout flights use a vaulted 0.65 m stringer so there's open headroom underneath.
 		const bool bLookoutFlight = S.StartZ > CastleLayout::TerraceZ + 0.5f;
-		Generated.Add(AddFlight(this, Root, O, S, MatCastleStone, MatCastleSteps, MatCastleStairStone, false, bLookoutFlight));
+		Generated.Add(AddFlight(this, Root, O, S, MatCastleStone, MatCastleSteps, MatCastleRailStone, false, bLookoutFlight));
 
 		// Clean top landing platform connecting the top step seamlessly into the destination terrace/rampart/lookout!
 		const bool bGrandFlight = (f == 0 || f == 1);
@@ -1436,21 +1493,12 @@ void ALakeWorld::BuildCastleStairs()
 			AddBox(MatCastleSteps, O + FVector(BridgeC.X, BridgeC.Y, S.EndZ - 0.055f) * CM, FVector(4.6f, S.Width + 0.3f, 0.08f) * CM, Rot);
 		}
 
-		// Stepped carved stone cheek-wall balustrades flanking the staircase (for ground/terrace/grand stairs).
+		// Handrails on both sides (not on the grand stairs in the middle and up to the lookouts).
 		if (!bLookoutFlight && S.Width < 10.f)
 		{
-			const float RailThick = 0.36f;
-			const float RailH = 0.82f;
-			const int32 Segs = 4;
 			for (const float LR : { -1.f, 1.f })
 			{
-				for (int32 s = 0; s < Segs; ++s)
-				{
-					const float A = (s + 0.5f) / Segs;
-					const FVector2D P = S.StartXY + Dir * (A * Run) + Side * (LR * (S.Width * 0.5f + RailThick * 0.5f));
-					const float Z = FMath::Lerp(S.StartZ, S.EndZ, A);
-					AddBox(MatCastleStoneTrim, O + FVector(P.X, P.Y, Z + RailH * 0.5f) * CM, FVector(Run / Segs + 0.15f, RailThick, RailH + 0.45f) * CM, Rot);
-				}
+				Generated.Add(AddHandrail(this, Root, O, S, LR, 0.36f, 0.075f, MatCastleRailStone, false));
 			}
 		}
 	}

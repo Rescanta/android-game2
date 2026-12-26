@@ -2365,13 +2365,14 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 void AFPSHUD::DrawBowGiantBar(const ALakeGameMode* GM)
 {
 	const AEnemyCreature* Giant = GM->GetLakeBowGiant();
-	if (!Giant)
+	const AEnemyBase* Boss = Giant ? static_cast<const AEnemyBase*>(Giant) : GM->GetLakeCrocodile(); // (never both)
+	if (!Boss)
 	{
 		return;
 	}
 	// Under the day / killed / wave lines, in the top middle.
 	const float W = Canvas->ClipX, S = UIScale;
-	OutlinedText(TEXT("Giant with bow"), FVector2D(W * 0.5f, 203.f * S), 1.1f, FLinearColor(1.f, 0.86f, 0.55f, 1.f), FLinearColor(0.12f, 0.03f, 0.f, 0.95f));
+	OutlinedText(Giant ? TEXT("Giant with bow") : TEXT("Crocodile"), FVector2D(W * 0.5f, 203.f * S), 1.1f, FLinearColor(1.f, 0.86f, 0.55f, 1.f), FLinearColor(0.12f, 0.03f, 0.f, 0.95f));
 	const FVector2D Size(460.f * S, 24.f * S);
 	const FVector2D P(W * 0.5f - Size.X * 0.5f, 228.f * S);
 	const float Border = 3.f * S;
@@ -2382,11 +2383,11 @@ void AFPSHUD::DrawBowGiantBar(const ALakeGameMode* GM)
 		Canvas->DrawItem(Tile);
 	};
 	Bar(P - FVector2D(Border, Border), Size + FVector2D(Border, Border) * 2.f, FLinearColor(0.f, 0.f, 0.f, 0.75f));
-	const float Frac = FMath::Clamp(Giant->GetHealth() / FMath::Max(Giant->GetMaxHealth(), 1.f), 0.f, 1.f);
+	const float Frac = FMath::Clamp(Boss->GetHealth() / FMath::Max(Boss->GetMaxHealth(), 1.f), 0.f, 1.f);
 	Bar(P, FVector2D(Size.X * Frac, Size.Y), FLinearColor(0.78f, 0.07f, 0.04f, 1.f));
 	Bar(P, FVector2D(Size.X * Frac, Size.Y * 0.35f), FLinearColor(1.f, 0.4f, 0.3f, 0.5f));
 	// The drumsticks he still has: a brown blob of meat on a white bone each, right of the bar.
-	for (int32 i = 0; i < Giant->GetBowBrain().Drumsticks; ++i)
+	for (int32 i = 0; Giant && i < Giant->GetBowBrain().Drumsticks; ++i)
 	{
 		const FVector2D C(P.X + Size.X + (26.f + 27.f * i) * S, P.Y + Size.Y * 0.5f);
 		const FVector2D Knob = C + FVector2D(7.f, 10.f) * S;
@@ -2456,7 +2457,7 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 		// The last day's bosses, who come on top of the waves.
 		OutlinedText(FString::Printf(TEXT("+ the GIANT WITH BOW: %d HP, one arrow kills, shoots across the whole map"), FMath::RoundToInt(BowGiantRules::Health() * LevelPlans::LakeHealthFactor)),
 			FVector2D(W * 0.5f, H * 0.575f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
-		OutlinedText(FString::Printf(TEXT("then the BRUTE WITH THE AXE: %d HP, one blow kills - his death wins the mission"), FMath::RoundToInt(CastleSurvivalRules::BossBrute::Health * LevelPlans::LakeHealthFactor)),
+		OutlinedText(FString::Printf(TEXT("then the BRUTE WITH THE AXE: %d HP, one blow kills"), FMath::RoundToInt(CastleSurvivalRules::BossBrute::Health * LevelPlans::LakeHealthFactor)),
 			FVector2D(W * 0.5f, H * 0.617f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	}
 	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: the next comes when all are dead, or after %.0f s with %d or fewer left"), Plan.Total(), Plan.Waves.Num(),
@@ -2467,7 +2468,7 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 	}
 	if (Plan.bEndless)
 	{
-		Extra = TEXT("The waves and the archers keep coming until the brute with the axe is dead  -  beware of the lake behind you");
+		Extra = TEXT("The waves and the archers keep coming until the brute with the axe is dead  -  then beware of the lake behind you: its crocodile is the last enemy");
 	}
 	if (const int32 Big = Plan.NumBigWaves())
 	{
@@ -2551,19 +2552,19 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	// Day 1's opening wave is shown from the start. No map at all while there is no enemy to show on it.
 	// With the special item instinct: always there, with every enemy, counted for the level or not.
 	const bool bInstinct = C->GetArsenal().bInstinct;
-	const AEnemyCreature* const Bosses[] = { GM->GetLakeBowGiant(), GM->GetLakeBossBrute() };
+	const AEnemyBase* const Bosses[] = { GM->GetLakeBowGiant(), GM->GetLakeBossBrute(), GM->GetLakeCrocodile() };
 	TArray<const AEnemyBase*> Dots;
 	if (bInstinct || GM->GetWaves().RevealsEnemies())
 	{
 		for (const AEnemyBase* E : GM->GetEnemies())
 		{
-			if (IsValid(E) && !E->IsDead() && (E->bCountsForLevel || bInstinct) && E != Bosses[0] && E != Bosses[1])
+			if (IsValid(E) && !E->IsDead() && (E->bCountsForLevel || bInstinct) && E != Bosses[0] && E != Bosses[1] && E != Bosses[2])
 			{
 				Dots.Add(E);
 			}
 		}
 	}
-	if (Dots.Num() == 0 && !Bosses[0] && !Bosses[1] && !bInstinct)
+	if (Dots.Num() == 0 && !Bosses[0] && !Bosses[1] && !Bosses[2] && !bInstinct)
 	{
 		return;
 	}
@@ -2614,7 +2615,7 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 		Circle(P, 5.5f * UIScale, FLinearColor(1.f, 0.08f, 0.05f, 1.f), 12);
 	}
 	// Day 12's bosses always, bigger.
-	for (const AEnemyCreature* Boss : Bosses)
+	for (const AEnemyBase* Boss : Bosses)
 	{
 		if (Boss)
 		{

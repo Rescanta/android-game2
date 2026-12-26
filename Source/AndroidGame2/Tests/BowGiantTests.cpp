@@ -106,7 +106,7 @@ bool FBowGiantBrainTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("doesn't eat while well"), Well.Update(1.f / 60.f, In, 0.9f).bAte);
 	}
 
-	// Day 12's order: bow giant -> 5 s after his death the brute -> his death wins. Not on other days.
+	// Day 12's order: bow giant -> 5 s after his death the brute -> the crocodile (LastDay.Crocodile). Not on other days.
 	FLakeFinale F;
 	F.Start(false);
 	TestTrue(TEXT("other days end on their waves"), !F.BlocksDayEnd() && !F.Tick(100.f, false));
@@ -120,6 +120,8 @@ bool FBowGiantBrainTest::RunTest(const FString& Parameters)
 	TestTrue(FString::Printf(TEXT("the brute comes %.1f s after"), T), T > 4.f && T < 7.f);
 	F.bBruteCame = true;
 	TestTrue(TEXT("once"), !F.Tick(10.f, false) && F.BlocksDayEnd());
+	F.OnBruteDead();
+	TestTrue(TEXT("the crocodile is still to come"), F.BlocksDayEnd() && !F.Tick(10.f, false));
 	F.bWon = true;
 	TestFalse(TEXT("won"), F.BlocksDayEnd());
 

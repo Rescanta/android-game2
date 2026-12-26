@@ -4,6 +4,8 @@
 
 #include "Ally/AllyFighter.h"
 #include "Components/CapsuleComponent.h"
+#include "Enemy/BowGiant.h"
+#include "Enemy/CrocodileEnemy.h"
 #include "Enemy/EnemyCreature.h"
 #include "Enemy/SpearProjectile.h"
 #include "Engine/DamageEvents.h"
@@ -59,39 +61,30 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLastDayCrocodileTest, "AndroidGame2.LastDay.Cr
 bool FLastDayCrocodileTest::RunTest(const FString& Parameters)
 {
 	using namespace CrocodileRules;
-	auto ComesAt = [](float Random01, float GiantDiesAt)
+	// Only after the brute with the axe is dead, once; its death wins the day.
+	FLakeFinale F;
+	F.Start(true);
+	TestFalse(TEXT("not while the bosses live"), F.TickCrocodile(1000.f));
+	F.bBowGiantCame = F.bBruteCame = true;
+	TestFalse(TEXT("not when only the giant is dead"), F.TickCrocodile(1000.f));
+	F.OnBruteDead();
+	TestTrue(TEXT("the brute's death doesn't win the day yet"), F.BlocksDayEnd() && !F.bWon);
+	float After = 0.f;
+	while (After < 60.f && !F.TickCrocodile(0.1f))
 	{
-		FAmbush A;
-		A.Start(true, Random01);
-		float At = -1.f;
-		for (int32 i = 0; i < 4000; ++i)
-		{
-			if (A.Tick(0.1f, i * 0.1f >= GiantDiesAt))
-			{
-				if (At >= 0.f)
-				{
-					return -2.f; // twice
-				}
-				At = i * 0.1f;
-			}
-		}
-		return At;
-	};
-	for (const float R : { 0.f, 0.3f, 0.7f, 1.f })
-	{
-		const float At = ComesAt(R, 1.e6f);
-		TestTrue(FString::Printf(TEXT("comes once within 3 minutes (%.0f s)"), At), At >= 5.f && At <= 181.f);
+		After += 0.1f;
 	}
-	TestTrue(TEXT("different moments"), ComesAt(0.2f, 1.e6f) + 30.f < ComesAt(0.8f, 1.e6f));
-	TestTrue(TEXT("at once when the bow giant dies first"), FMath::IsNearlyEqual(ComesAt(0.9f, 40.f), 40.f, 0.3f));
-	FAmbush Other;
-	Other.Start(false, 0.f);
-	TestFalse(TEXT("not on other days"), Other.Tick(1000.f, true));
+	TestTrue(FString::Printf(TEXT("it comes %.1f s after the brute's death"), After), After > 3.f && After < 7.f);
+	F.bCrocodileCame = true;
+	TestTrue(TEXT("once, and no second brute"), !F.TickCrocodile(100.f) && !F.Tick(100.f, false));
+	FLakeFinale Other;
+	Other.Start(false);
+	TestFalse(TEXT("not on other days"), Other.TickCrocodile(1000.f));
 
 	// Out of the lake, near, never where the player looks.
 	const FLakeTerrain T;
 	FRandomStream Rng(3);
-	int32 Seen = 0, Far = 0, Dry = 0, Tried = 0;
+	int32 Seen = 0, Far = 0, Dry = 0, Tried = 0, NotBehind = 0;
 	for (int32 i = 0; i < 400; ++i)
 	{
 		const FVector2D P = T.PointAt(Rng.FRandRange(-UE_PI, UE_PI), Rng.FRandRange(1.f, 35.f));
@@ -105,12 +98,86 @@ bool FLastDayCrocodileTest::RunTest(const FString& Parameters)
 		const FVector2D C = ChooseAmbush(T, P, Look, Rng);
 		Dry += T.ShoreDistance(C.X, C.Y) >= 0.f ? 1 : 0;
 		Far += FVector2D::Distance(C, P) > 65.f ? 1 : 0;
+		// Behind them whenever there is any near shore there.
+		bool bCould = false;
+		for (int32 k = 0; k < 360; ++k)
+		{
+			const FVector2D S = T.PointAt(UE_TWO_PI * k / 360, -1.5f);
+			const float D = FVector2D::Distance(S, P);
+			bCould |= D > 8.f && D < 50.f && FVector2D::DotProduct((S - P) / D, Look) < FMath::Cos(FMath::DegreesToRadians(BehindAngleDeg));
+		}
+		NotBehind += bCould && FVector2D::DotProduct((C - P).GetSafeNormal(), Look) > FMath::Cos(FMath::DegreesToRadians(BehindAngleDeg - 1.f)) ? 1 : 0;
 		Seen += FVector2D::DotProduct((C - P).GetSafeNormal(), Look) > FMath::Cos(FMath::DegreesToRadians(50.f)) ? 1 : 0;
 	}
 	TestTrue(FString::Printf(TEXT("%d places tried"), Tried), Tried > 200);
 	TestEqual(TEXT("always from the water"), Dry, 0);
 	TestEqual(TEXT("always near"), Far, 0);
+	TestEqual(TEXT("behind the player whenever it can"), NotBehind, 0);
 	TestTrue(FString::Printf(TEXT("in front only for %d of %d"), Seen, Tried), Seen * 20 < Tried);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLastDayCrocodileHuntTest, "AndroidGame2.LastDay.CrocodileHunt", LastDayTestsLocal::Flags)
+bool FLastDayCrocodileHuntTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("CrocodileTestWorld"));
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+	World->InitializeActorsForPlay(FURL());
+	World->BeginPlay();
+	World->GetWorldSettings()->NotifyBeginPlay();
+	ON_SCOPE_EXIT
+	{
+		GEngine->DestroyWorldContext(World);
+		World->DestroyWorld(false);
+	};
+	ALakeWorld* Lake = World->SpawnActor<ALakeWorld>();
+	const FLakeTerrain& T = Lake->GetTerrain();
+	const FVector2D Origin(Lake->GetActorLocation());
+	FActorSpawnParameters Always;
+	Always.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	const float Theta = T.YardAngle + 1.3f;
+	auto Put = [&](float ShoreMetres, float Up) { const FVector2D XY = Origin + T.PointAt(Theta, ShoreMetres) * 100.f; return FVector(XY, Lake->GetGroundZ(XY) + Up); };
+	// Somebody to hunt: a player who is held where they are (no controller here: found as a target through the ally).
+	AAllyFighter* Victim = World->SpawnActor<AAllyFighter>(AAllyFighter::StaticClass(), Put(-3.f, 100.f), FRotator::ZeroRotator, Always);
+	Victim->GetCharacterMovement()->DisableMovement();
+	Victim->SetActorTickEnabled(false);
+	ACrocodileEnemy* Croc = World->SpawnActor<ACrocodileEnemy>(ACrocodileEnemy::StaticClass(), [&]() { const FVector2D XY = Origin + T.PointAt(Theta + 0.3f, -1.5f) * 100.f; return FVector(XY, Lake->GetGroundZ(XY) + 65.f); }(), FRotator::ZeroRotator, Always);
+	auto Steps = [&](int32 N)
+	{
+		for (int32 i = 0; i < N; ++i)
+		{
+			++GFrameCounter;
+			World->Tick(LEVELTICK_All, 1.f / 60.f);
+		}
+	};
+	auto Shore = [&](const AActor* A) { const FVector2D P = (FVector2D(A->GetActorLocation()) - Origin) / 100.f; return T.ShoreDistance(P.X, P.Y); };
+
+	TestTrue(TEXT("3 m out in the lake: in the water"), ACrocodileEnemy::IsInWater(Victim));
+	Steps(60 * 12);
+	AddInfo(FString::Printf(TEXT("waits %.1f m from the shore, %.1f m from the swimmer"), Shore(Croc), FVector::Dist2D(Croc->GetActorLocation(), Victim->GetActorLocation()) / 100.f));
+	TestTrue(TEXT("it came out on land"), Shore(Croc) > 0.f);
+	TestTrue(TEXT("and near"), FVector::Dist2D(Croc->GetActorLocation(), Victim->GetActorLocation()) < 1500.f);
+	TestFalse(TEXT("nobody in the water is bitten"), Victim->IsDead() || Victim->GetHealth() < Victim->GetMaxHealth());
+	// Right in front of its jaws, still in the water: not bitten either.
+	Croc->SetActorLocation(Victim->GetActorLocation() + FVector(120.f, 0, 0));
+	Steps(30);
+	TestTrue(TEXT("not even next to it"), Victim->GetHealth() == Victim->GetMaxHealth());
+
+	Victim->SetActorLocation(Put(16.f, 110.f));
+	TestFalse(TEXT("on land"), ACrocodileEnemy::IsInWater(Victim));
+	Steps(60 * 10);
+	TestTrue(TEXT("caught on land: one bite"), Victim->IsDead());
+
+	// It can be beaten.
+	const float Full = Croc->GetHealth();
+	TestTrue(TEXT("has health"), Full >= CrocodileRules::LandHealth * 0.4f);
+	FHitResult Hit;
+	const FVector Aim = Croc->GetAimPoint();
+	TestTrue(TEXT("shots hit its body"), World->LineTraceSingleByChannel(Hit, Aim + FVector(0, 0, 600.f), Aim, ECC_Visibility) && Hit.GetActor() == Croc);
+	Croc->TakeDamage(100.f, FDamageEvent(), nullptr, nullptr);
+	TestTrue(TEXT("hurt"), Croc->GetHealth() < Full && !Croc->IsDead());
+	Croc->TakeDamage(1.e6f, FDamageEvent(), nullptr, nullptr);
+	TestTrue(TEXT("dead"), Croc->IsDead());
 	return true;
 }
 

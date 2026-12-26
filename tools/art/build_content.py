@@ -55,7 +55,7 @@ def texture_settings(name, tex):
 	if name.startswith("T_Face"):
 		# Keep the creature's eyes and teeth crisp at a distance (smaller mips are sharpened, not just blurred).
 		tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN6)
-	if name in ("T_CastleStone", "T_CastleCobble", "T_CastleSteps", "T_Path", "T_Brick", "T_LakeCastleStone", "T_CastleStairStone"):
+	if name in ("T_CastleStone", "T_CastleCobble", "T_CastleSteps", "T_Path", "T_Brick", "T_LakeCastleStone", "T_CastleRailStone"):
 		# Keep the photo textures at full 1024px resolution on mobile (sg.TextureQuality=0 otherwise drops
 		# streamed textures by 2.5 mips down to 128-256px) and sharpen mips so stones stay crisp at distance.
 		tex.set_editor_property("never_stream", True)
@@ -803,10 +803,10 @@ def material_flame(textures):
 	return m
 
 
-def castle_stair_stone(world, textures):
-	"""The castle stairs' side away from the courtyard (the user's photo, castle_stair_stone.py)."""
-	return instance("MI_CastleStairStone", world, {"Tex": textures["T_CastleStairStone"]},
-		{"TileSize": 300.0, "Roughness": 0.9, "Metallic": 0.0}, {"TintA": (1, 1, 1, 1), "TintB": (0.96, 0.96, 0.96, 1)})
+def castle_rail_stone(world, textures):
+	"""The castle stairs' handrails and their side away from the courtyard (the user's photo, castle_stair_stone.py)."""
+	return instance("MI_CastleRailStone", world, {"Tex": textures["T_CastleRailStone"]},
+		{"TileSize": 200.0, "Roughness": 0.9, "Metallic": 0.0}, {"TintA": (1, 1, 1, 1), "TintB": (0.96, 0.96, 0.96, 1)})
 
 
 def material_sky():
@@ -1228,8 +1228,8 @@ def build_materials(tx):
 		material_ruins_floor(tx)
 		material_storm_sky(tx)
 		material_dust_wisp(tx)
-	if "T_CastleStairStone" in tx:
-		castle_stair_stone(world, tx)
+	if "T_CastleRailStone" in tx:
+		castle_rail_stone(world, tx)
 	if "T_Flame" in tx:
 		material_flame(tx)
 	if "T_LakeCastleStone" in tx:

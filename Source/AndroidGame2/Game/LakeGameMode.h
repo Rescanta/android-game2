@@ -18,7 +18,6 @@
 #include "Player/SpecialItems.h"
 #include "Audio/MusicRules.h"
 #include "Enemy/BowGiant.h"
-#include "World/Crocodile.h"
 #include "World/HutArchers.h"
 #include "World/LakeCastleNav.h"
 #include "LakeGameMode.generated.h"
@@ -124,6 +123,9 @@ public:
 	/** Lake day 12's bosses while they live (the HUD's bar + minimap dots); null otherwise. */
 	const class AEnemyCreature* GetLakeBowGiant() const;
 	const class AEnemyCreature* GetLakeBossBrute() const;
+	const AEnemyBase* GetLakeCrocodile() const;
+	/** The lake's crocodile has come out on land (or is dead already): nothing bites in the water any more. */
+	bool HasCrocodileLeftLake() const { return Finale.bCrocodileCame; }
 	/** Screenshot tool. */
 	void ShowBriefingForShots() { BeginBriefing(); }
 	/** Counts all but N of the level's enemies as killed. */
@@ -347,7 +349,8 @@ private:
 	FVector CastleGiantStart(const class ALakeWorld& Castle, const FVector2D& OutsideXY, float HalfHeightCm) const;
 	void SpawnCastleGiant();
 	/** Lake Day 12 (FLakeFinale): the 6 m "Giant with bow" walks out of the woods as the day starts; once he is dead the
-	 *  castle's boss brute with his axe comes out of the woods too, and his death wins the day. */
+	 *  castle's boss brute with his axe comes out of the woods too; once he is dead the crocodile
+	 *  comes out of the lake, and its death wins the day. */
 	void SpawnLakeBowGiant();
 	bool SpawnLakeBossBrute();
 	void TickLakeFinale(float DeltaSeconds);
@@ -357,8 +360,12 @@ private:
 	/** Lake days 2-12: the archers in the hut on chicken legs (HutArcherRules): the dead replaced, days 2-11 until all 18 have
 	 *  come, day 12 until the day is won. */
 	void TickHutArchers(float DeltaSeconds);
-	/** Lake Day 12: land-ambush crocodile emerging from the lake behind or beside the player. */
-	void SpawnLakeAmbushCrocodile();
+	/** Lake Day 12, the brute is dead: the enemies run off into the woods (those in the hut hide there). */
+	void SendLakeEnemiesAway();
+	/** Those who ran off are gone once they are deep in the fog. */
+	void RemoveFledEnemies();
+	/** Then the crocodile comes out of the lake, behind the player if it can. */
+	bool SpawnLakeCrocodile();
 	class AEnemyCreature* SpawnCastleFlyer(const CastleSurvivalRules::FCastleFlyerSpawn& Spec, int32 Wave);
 	/** Days 7 and 8: the fire breathers rise out of the closed yard. */
 	void SpawnFireFlyers(int32 Count);
@@ -431,7 +438,7 @@ private:
 	TWeakObjectPtr<class AEnemyCreature> LakeBowGiant;
 	TWeakObjectPtr<class AEnemyCreature> LakeBossBrute;
 	FLakeFinale Finale;
-	CrocodileRules::FAmbush LakeCroc;
+	TWeakObjectPtr<class ACrocodileEnemy> LakeCrocodile;
 	FHutGarrison Garrison;
 	int32 HutArchersCame = 0;
 	TWeakObjectPtr<class AEnemyCreature> HutArchers[HutArcherRules::Total];

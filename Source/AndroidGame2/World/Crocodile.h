@@ -6,6 +6,7 @@
 #include "Crocodile.generated.h"
 
 class AFPSCharacter;
+class UMaterialInterface;
 
 /**
  * The lake hides a crocodile: the moment the player's feet are CrocodileRules::AttackDepthCm or deeper in the lake,
@@ -44,35 +45,17 @@ namespace CrocodileRules
 		}
 	};
 
-	/** Lake day 12's one ambush: at a random moment of the first 3 minutes, or at once when the giant with the bow is dead
-	 *  before that. */
-	struct FAmbush
-	{
-		static constexpr float WithinSeconds = 180.f;
-		static constexpr float NotBefore = 8.f;
-		bool bOn = false;
-		float Wait = 0.f;
-		void Start(bool bLastDay, float Random01)
-		{
-			bOn = bLastDay;
-			Wait = FMath::Lerp(NotBefore, WithinSeconds, FMath::Clamp(Random01, 0.f, 1.f));
-		}
-		/** True on the frame it should come out (once). */
-		bool Tick(float DeltaSeconds, bool bBowGiantDead)
-		{
-			Wait -= DeltaSeconds;
-			if (!bOn || (Wait > 0.f && !bBowGiantDead))
-			{
-				return false;
-			}
-			bOn = false;
-			return true;
-		}
-	};
+	// The one that comes out of the lake on Lake day 12, once the brute with the axe is dead (FLakeFinale, ACrocodileEnemy).
+	constexpr float LandHealth = 5000.f;       // x1.5 on the Lake like everybody's
+	constexpr float LandSpeedCmS = 710.f;      // a little slower than the player walks
+	constexpr float BiteReachCm = 185.f;       // from its middle to the player's: one bite kills
+	constexpr float BiteHeightCm = 190.f;
 	/** Beyond this angle from where the player looks a spot counts as beside or behind them (out of the picture). */
 	constexpr float AmbushMinAngleDeg = 65.f;
-	/** Where in the lake (map metres, just off the shore) it comes out: a random spot behind or beside the player, not far
-	 *  away; the one furthest round when they look away from every bit of near shore. */
+	/** This far round from where the player looks (or further) is behind them. */
+	constexpr float BehindAngleDeg = 125.f;
+	/** Where in the lake (map metres, just off the shore) it comes out, not far away: a random spot behind the player; if there
+	 *  is none beside them; else the one furthest round. */
 	ANDROIDGAME2_API FVector2D ChooseAmbush(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, const FVector2D& Look, FRandomStream& Rng);
 
 	/** 0..1: how far the head has come out of the water / towards the camera (eases out, then sinks back). */
@@ -93,6 +76,26 @@ namespace CrocodileRules
 	}
 }
 
+/** The primitive crocodile's looks, shared by the one that strikes in the water and the one that comes on land. */
+namespace CrocodileModel
+{
+	struct FMaterials
+	{
+		UMaterialInterface* Scales = nullptr;
+		UMaterialInterface* Belly = nullptr;
+		UMaterialInterface* Mouth = nullptr;
+		UMaterialInterface* Teeth = nullptr;
+		UMaterialInterface* Eyes = nullptr;
+	};
+	FMaterials MakeMaterials(UObject* Outer);
+	/** Adds one part; bSolid: a big one (a hitbox where it can be shot). */
+	using FAddPart = TFunctionRef<void(USceneComponent* Parent, const TCHAR* Shape, UMaterialInterface* Mat, const FVector& Loc, const FVector& SizeCm, const FRotator& Rot, bool bSolid)>;
+	/** Skull, eyes and both jaws with their teeth, +X = forwards; LowerJaw hinges open by a negative pitch. */
+	void BuildHead(USceneComponent* Head, USceneComponent* LowerJaw, const FMaterials& Mats, FAddPart Part);
+	/** Where the lower jaw's hinge is on the head. */
+	inline const FVector JawHinge(-10.f, 0.f, -14.f);
+}
+
 /** One strike: a primitive crocodile (dark scaly body, long snout, white teeth, yellow eyes) spawned under the water
  *  in front of the player, lunging up at the camera; kills the player at CrocodileRules::SnapSeconds. */
 UCLASS()
@@ -105,9 +108,6 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	/** Starts a strike on Victim (freezes them, the kill follows at SnapSeconds). */
 	static ACrocodileAttack* Strike(AFPSCharacter* Victim, float WaterZ);
-	/** Lake Day 12 ambush: emerges from the water behind or beside the player and chases on land; instant kill on catch. */
-	static ACrocodileAttack* AmbushFromWater(AFPSCharacter* Victim, const FVector& SpawnLoc);
-	bool IsLandAmbush() const { return bLandAmbush; }
 
 private:
 	void Build();
@@ -118,5 +118,4 @@ private:
 	FVector End = FVector::ZeroVector;    // at the camera
 	float Age = 0.f;
 	bool bSnapped = false;
-	bool bLandAmbush = false;
 };

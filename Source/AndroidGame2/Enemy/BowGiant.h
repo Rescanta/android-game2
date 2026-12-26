@@ -164,14 +164,18 @@ struct ANDROIDGAME2_API FBowGiantBrain
 	}
 };
 
-/** Lake day 12, the last: first the giant with the bow, then the castle's brute with his axe; his death wins the day. */
+/** Lake day 12, the last: first the giant with the bow, then the castle's brute with his axe; once he is dead everybody flees
+ *  or hides, and only then the crocodile comes out of the lake (ACrocodileEnemy); its death wins the day. */
 struct ANDROIDGAME2_API FLakeFinale
 {
-	static constexpr float BruteAfterSeconds = 5.f; // from the bow giant's death
+	static constexpr float BruteAfterSeconds = 5.f;     // from the bow giant's death
+	static constexpr float CrocodileAfterSeconds = 5.f; // from the brute's death: the others are on their way out
 
 	bool bOn = false;
 	bool bBowGiantCame = false;
 	bool bBruteCame = false;
+	bool bBruteDead = false;
+	bool bCrocodileCame = false;
 	bool bWon = false;
 	float Wait = 0.f;
 
@@ -184,13 +188,28 @@ struct ANDROIDGAME2_API FLakeFinale
 	/** True when the brute should come out of the woods now (called again until BruteCame). */
 	bool Tick(float DeltaSeconds, bool bBowGiantAlive)
 	{
-		if (!bOn || bBruteCame || bWon || bBowGiantAlive)
+		if (!bOn || bBruteCame || bBruteDead || bWon || bBowGiantAlive)
 		{
 			return false;
 		}
 		Wait -= DeltaSeconds;
 		return Wait <= 0.f;
 	}
-	/** The day can't end on its waves alone while one of the two is still to be killed. */
+	void OnBruteDead()
+	{
+		bBruteDead = true;
+		Wait = CrocodileAfterSeconds;
+	}
+	/** True when the crocodile should come out of the lake now (called again until CrocodileCame). */
+	bool TickCrocodile(float DeltaSeconds)
+	{
+		if (!bOn || !bBruteDead || bCrocodileCame || bWon)
+		{
+			return false;
+		}
+		Wait -= DeltaSeconds;
+		return Wait <= 0.f;
+	}
+	/** The day can't end on its waves alone while one of them is still to be killed. */
 	bool BlocksDayEnd() const { return bOn && !bWon; }
 };

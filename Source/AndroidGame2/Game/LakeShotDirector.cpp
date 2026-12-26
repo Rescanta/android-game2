@@ -230,6 +230,8 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("71j_castle_stairs_stone_side"), Look(Pt(-9.f, -29.4f, 2.3f), Pt(1.f, -25.f, 2.4f)) });
 		Shots.Add({ TEXT("71k_castle_terrace_stairs_stone_side"), Look(Pt(32.3f, 13.5f, 4.f), Pt(28.5f, 21.f, 3.6f)) });
 		Shots.Add({ TEXT("71l_castle_south_stairs_stone_side"), Look(Pt(-50.f, -27.5f, 2.6f), Pt(-39.f, -22.f, 2.6f)) });
+		// Where the user saw a gap between the steps and the handrail.
+		Shots.Add({ TEXT("71m_castle_handrail"), Look(Pt(-9.8f, -23.6f, 2.6f), Pt(-6.5f, -21.f, 1.4f)) });
 		Shots.Add({ TEXT("77_castle_boulder"), Look(Pt(-6.6f, 15.2f, 1.9f), Pt(-5.4f, 17.1f, 0.8f)) });
 		Shots.Add({ TEXT("77b_castle_garden_boulders"), Look(Pt(-17.5f, 7.5f, 2.3f), Pt(-9.f, 14.f, 0.9f)) });
 		Shots.Add({ TEXT("71b_castle_stairs_roof"), Look(Pt(-52.f, -11.f, 3.4f), Pt(-36.f, -22.f, 3.f)) });
@@ -984,7 +986,7 @@ void ALakeShotDirector::Setup()
 			Hut.Delay = Special == 18 ? 6.f : 1.6f;
 			Shots.Add(Hut);
 		}
-		const struct { const TCHAR* Name; int32 Special; float Delay; } End[] = { { TEXT("33d_day12_giant_dead"), 13, 7.f }, { TEXT("33e_day12_brute_dead"), 14, 1.f }, { TEXT("33f_day12_victory"), 15, 4.f } };
+		const struct { const TCHAR* Name; int32 Special; float Delay; } End[] = { { TEXT("33d_day12_giant_dead"), 13, 7.f }, { TEXT("33e_day12_brute_dead"), 14, 1.5f }, { TEXT("33e2_day12_all_flee"), 15, 5.f }, { TEXT("33e3_day12_crocodile"), 50, 1.2f }, { TEXT("33e4_day12_crocodile_near"), 50, 0.8f }, { TEXT("33e5_day12_crocodile_dead"), 51, 1.2f }, { TEXT("33f_day12_victory"), 15, 4.f } };
 		for (const auto& E : End)
 		{
 			FShot X{ E.Name, Brief.View };
@@ -1210,6 +1212,23 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		if (Boss)
 		{
 			const_cast<AEnemyCreature*>(Boss)->TakeDamage(1.e6f, FDamageEvent(), nullptr, this);
+		}
+		return;
+	}
+	if (Shot.HudMode == 2 && (Shot.Special == 50 || Shot.Special == 51))
+	{
+		// The crocodile, looked at / killed.
+		ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+		AEnemyBase* Croc = GM ? const_cast<AEnemyBase*>(GM->GetLakeCrocodile()) : nullptr;
+		UE_LOG(LogTemp, Display, TEXT("[shots] day 12 crocodile: %s"), Croc ? *Croc->GetActorLocation().ToString() : TEXT("MISSING"));
+		if (Croc && PC->GetPawn())
+		{
+			PC->SetViewTarget(PC->GetPawn());
+			PC->SetControlRotation((Croc->GetActorLocation() - PC->GetPawn()->GetPawnViewLocation()).Rotation());
+			if (Shot.Special == 51)
+			{
+				Croc->TakeDamage(1.e6f, FDamageEvent(), nullptr, this);
+			}
 		}
 		return;
 	}

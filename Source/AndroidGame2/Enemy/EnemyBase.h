@@ -113,6 +113,8 @@ public:
 	/** Boss died: stop attacking and flee away (or hide inside the chicken hut). */
 	void StartFleeing(const FVector& AwayFrom);
 	void StartHidingInHut(const FVector& InsidePos);
+	/** Can walk through the invisible wall round the map (out of the woods, or back into them). */
+	void IgnoreBoundary();
 	bool IsFleeing() const { return bFleeing; }
 	bool IsHidingInHut() const { return bHidingInHut; }
 protected:
