@@ -404,7 +404,7 @@ float AEnemyCreature::GetHeightAboveGround() const
 
 void AEnemyCreature::BuildBody()
 {
-	if (!bFireFlyer && BuildModelBody())
+	if (BuildModelBody())
 	{
 		return;
 	}
@@ -631,7 +631,7 @@ bool AEnemyCreature::IsHeadHit(const FHitResult& Hit) const
 	if (Model && Hit.GetComponent() == Model)
 	{
 		const FString Bone = Hit.BoneName.ToString();
-		return Bone.Contains(TEXT("Head")) || Bone.Contains(TEXT("Neck")) || Hit.BoneName == TEXT("Bone_083");
+		return Bone.Contains(TEXT("Head")) || Bone.Contains(TEXT("Jaw")) || Bone.Contains(TEXT("Neck")) || Hit.BoneName == TEXT("Bone_083");
 	}
 	return Super::IsHeadHit(Hit);
 }
@@ -729,6 +729,17 @@ bool AEnemyCreature::BuildModelBody()
 	ModelYaw = Yaw;
 	Model->SetRelativeRotation(FRotator(0.f, Yaw, 0.f));
 	Model->SetRelativeScale3D(FVector(HeightCm / ModelHeight));
+	if (bFireFlyer)
+	{
+		// The Head bone starts at the top of the neck (tools/art/firewing.py).
+		FTransform Bone = FTransform::Identity;
+		for (int32 i = Ref.FindBoneIndex(TEXT("Head")); i != INDEX_NONE; i = Ref.GetParentIndex(i))
+		{
+			Bone = Bone * Ref.GetRefBonePose()[i];
+		}
+		const FQuat Look = FRotator(0.f, -Yaw, 0.f).Quaternion(); // the actor's +X in the mesh's own space
+		HeadInBone = FTransform(Bone.GetRotation().Inverse() * Look);
+	}
 	Model->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 	Model->SetAnimInstanceClass(UCreatureAnimInstance::StaticClass());
 	Model->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
@@ -928,6 +939,10 @@ void AEnemyCreature::PoseModel(const FPose& P, float DeltaSeconds)
 	ModelAnim->BeginPose();
 	ModelAnim->SetRotation(TEXT("Spine"), FRotator(P.SpineLean, 0, 0));
 	ModelAnim->SetRotation(TEXT("Head"), FRotator(P.HeadPitch, 0, 0));
+	if (bFireFlyer)
+	{
+		ModelAnim->SetRotation(TEXT("Jaw"), FRotator(-P.JawDeg, 0, 0)); // the chin drops
+	}
 	// Arms: always from the code (they hold the weapons), replacing the clip's arm swing.
 	// Swampling's bind pose spreads its arms ~39 deg out; tuck upper arm + forearm to match the relaxed "no pose" hang.
 	const float ArmTuck = CreatureAnimRules::ArmTuckDeg(Kind);
@@ -2662,10 +2677,20 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 	}
 }
 
+FTransform AEnemyCreature::HeadFrame() const
+{
+	if (Model)
+	{
+		const FTransform Bone = Model->GetSocketTransform(TEXT("Head"));
+		return FTransform(Bone.GetRotation() * HeadInBone.GetRotation(), Bone.GetLocation(), FVector(BodyScale));
+	}
+	// (the primitive body, without the 3D model)
+	return Head ? Head->GetComponentTransform() : FTransform(GetActorQuat(), GetActorLocation() + FVector(0.f, 0.f, 50.f));
+}
+
 FVector AEnemyCreature::FireMouth() const
 {
-	// The mouth of the picture on its face (BuildFaceMask).
-	return Head ? Head->GetComponentTransform().TransformPosition(FVector(24.f, 0.f, 2.f)) : GetActorLocation() + GetActorForwardVector() * 40.f;
+	return HeadFrame().TransformPosition(FVector(17.f, 0.f, 5.f));
 }
 
 bool AEnemyCreature::TickFireBreath(float DeltaSeconds, const FEnemySense& In)
@@ -2711,10 +2736,6 @@ void AEnemyCreature::UpdateFlames(float DeltaSeconds)
 	const float Glow = IsDead() ? 0.f : FireBreath.Glow();
 	if (!Flames)
 	{
-		if (Glow <= 0.f)
-		{
-			return;
-		}
 		Flames = NewObject<UFlameJetComponent>(this, NAME_None, RF_Transient);
 		Flames->SetupAttachment(GetRootComponent());
 		Flames->RegisterComponent();
@@ -2732,6 +2753,7 @@ void AEnemyCreature::UpdateFlames(float DeltaSeconds)
 			Length = Hit.Distance;
 		}
 	}
+	Flames->SetHead(HeadFrame(), GetVelocity());
 	Flames->Update(DeltaSeconds, bBlow, Lips, FireBreath.Aim, Length, Glow);
 }
 
@@ -3393,6 +3415,16 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 		FPose Pose;
 		Pose.SpineLean = SpineLean;
 		Pose.HeadPitch = -SpineLean * 0.6f;
+		if (bFireFlyer)
+		{
+			// Looks down the fire it is going to blow, its mouth wide open before the first flame comes; dead, it hangs open a little.
+			const float Open = IsDead() ? 0.35f : FireBreath.MouthOpen();
+			Pose.JawDeg = Open * 32.f;
+			if (!IsDead())
+			{
+				Pose.HeadPitch = FMath::Lerp(Pose.HeadPitch, FMath::Clamp(FireBreath.Aim.Rotation().Pitch - SpineLean + 10.f, -60.f, 60.f), Open);
+			}
+		}
 		Pose.ShL = ShL;
 		Pose.ElL = ElL;
 		Pose.ShR = ShR;

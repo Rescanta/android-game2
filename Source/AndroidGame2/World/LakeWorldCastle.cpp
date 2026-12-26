@@ -130,9 +130,13 @@ namespace CastleBuildLocal
 		return PMC;
 	}
 
-	/** A whole flight of steps as one mesh: risers, sides, back (and vaulted underside) in Stone, treads in Tread. */
+	/**
+	 * A whole flight of steps as one mesh: risers, sides, back (and vaulted underside) in Stone, treads in Tread. The big side
+	 * that faces away from the middle of the castle is in Away (the user's photo of a field stone wall); the grand stairs in the
+	 * very middle have no such side.
+	 */
 	UProceduralMeshComponent* AddFlight(AActor* Owner, USceneComponent* Root, const FVector& OriginCm, const CastleLayout::FStairFlight& S,
-		UMaterialInterface* Stone, UMaterialInterface* Tread, bool bIndoors, bool bVaulted = false)
+		UMaterialInterface* Stone, UMaterialInterface* Tread, UMaterialInterface* Away, bool bIndoors, bool bVaulted = false)
 	{
 		struct FSection
 		{
@@ -154,12 +158,13 @@ namespace CastleBuildLocal
 				}
 			}
 		};
-		FSection Body, Top;
+		FSection Body, Top, Outer;
 		const FVector2D Dir = (S.EndXY - S.StartXY).GetSafeNormal();
 		const FVector2D Side(-Dir.Y, Dir.X);
 		const float Run = S.TreadDepth(), Rise = S.RiserHeight(), Base = S.StartZ - 0.15f;
 		auto At = [&](float Along, float Across, float Z) { return OriginCm + FVector(S.StartXY + Dir * Along + Side * Across, Z) * CM; };
 		const float W = S.Width * 0.5f;
+		const float OffMiddle = FVector2D::DotProduct((S.StartXY + S.EndXY) * 0.5f, Side);
 		// The top step of the upper flights reaches a little into the landing's floor: just below it, or the two flicker.
 		const float TopZ = S.EndZ - (S.bLower ? 0.f : 0.015f);
 		for (int32 i = 0; i < S.Steps; ++i)
@@ -171,7 +176,7 @@ namespace CastleBuildLocal
 			Top.Quad(At(X0, -W, Z1), At(X0, W, Z1), At(X1, W, Z1), At(X1, -W, Z1), FVector::UpVector);
 			for (const float LR : { -1.f, 1.f })
 			{
-				Body.Quad(At(X0, LR * W, StepBase), At(X1, LR * W, StepBase), At(X1, LR * W, Z1), At(X0, LR * W, Z1), FVector(Side * LR, 0.f));
+				(OffMiddle * LR > 0.5f ? Outer : Body).Quad(At(X0, LR * W, StepBase), At(X1, LR * W, StepBase), At(X1, LR * W, Z1), At(X0, LR * W, Z1), FVector(Side * LR, 0.f));
 			}
 			if (bVaulted)
 			{
@@ -198,6 +203,11 @@ namespace CastleBuildLocal
 		PMC->CreateMeshSection(1, Top.V, Top.T, Top.N, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), true);
 		PMC->SetMaterial(0, Stone);
 		PMC->SetMaterial(1, Tread);
+		if (Outer.V.Num() > 0)
+		{
+			PMC->CreateMeshSection(2, Outer.V, Outer.T, Outer.N, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), true);
+			PMC->SetMaterial(2, Away);
+		}
 		PMC->ComponentTags.Add(TEXT("CastleStair"));
 		PMC->RegisterComponent();
 		return PMC;
@@ -213,6 +223,7 @@ void ALakeWorld::BuildCastle()
 	if (!MatCastleStoneDark) { MatCastleStoneDark = MatRock; }
 	if (!MatCastleCobble) { MatCastleCobble = MatConcrete; }
 	if (!MatCastleSteps) { MatCastleSteps = MatCastleCobble; }
+	if (!MatCastleStairStone) { MatCastleStairStone = MatCastleStone; }
 	if (!MatCastleTower) { MatCastleTower = MatCastleStone; }
 	if (!MatCastleTowerBox) { MatCastleTowerBox = MatCastleStone; }
 	if (!MatCastleFloor) { MatCastleFloor = MatCastleCobble; }
@@ -1381,7 +1392,7 @@ void ALakeWorld::BuildCastleStairs()
 			UMaterialInterface* const Stone = bIndoors ? Shade(MatCastleStone) : MatCastleStone.Get();
 			UMaterialInterface* const Steps = bIndoors ? Shade(MatCastleSteps) : MatCastleSteps.Get();
 			UMaterialInterface* const Trim = bIndoors ? Shade(MatCastleStoneTrim) : MatCastleStoneTrim.Get();
-			Generated.Add(AddFlight(this, Root, O, S, Stone, Steps, bIndoors));
+			Generated.Add(AddFlight(this, Root, O, S, Stone, Steps, bIndoors ? Shade(MatCastleStairStone) : MatCastleStairStone.Get(), bIndoors));
 			const FVector Along(Delta.X, Delta.Y, S.EndZ - S.StartZ);
 			const FQuat Slope = FRotationMatrix::MakeFromXZ(Along, FVector::UpVector).ToQuat();
 			for (const float LR : { -1.f, 1.f })
@@ -1398,7 +1409,7 @@ void ALakeWorld::BuildCastleStairs()
 		// Upper flights: one seamless mesh with carved lion stone below the steps and step stone on treads.
 		// Elevated rampart-to-lookout flights use a vaulted 0.65 m stringer so there's open headroom underneath.
 		const bool bLookoutFlight = S.StartZ > CastleLayout::TerraceZ + 0.5f;
-		Generated.Add(AddFlight(this, Root, O, S, MatCastleStone, MatCastleSteps, false, bLookoutFlight));
+		Generated.Add(AddFlight(this, Root, O, S, MatCastleStone, MatCastleSteps, MatCastleStairStone, false, bLookoutFlight));
 
 		// Clean top landing platform connecting the top step seamlessly into the destination terrace/rampart/lookout!
 		const bool bGrandFlight = (f == 0 || f == 1);

@@ -161,8 +161,10 @@ void ASpiderEnemy::Tick(float DeltaSeconds)
 	const FEnemySense In = SensePlayer();
 	if (In.bPlayerAlive)
 	{
-		if (In.DistanceToPlayer > SpiderRules::BiteReachCm * 0.85f)
+		// (close, but on the other side of a wall or a floor: on it goes)
+		if (In.DistanceToPlayer > SpiderRules::BiteReachCm * 0.85f || !In.bLineOfSight)
 		{
+			RouteThroughLakeCastle();
 			WalkToWaypoint(DeltaSeconds);
 		}
 		TurnTowardsPlayer(DeltaSeconds, 10.f);

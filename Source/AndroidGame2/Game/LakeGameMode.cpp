@@ -917,6 +917,8 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	SnakeClock = SpawnRules::FClock();
 	LakeSnakeClock = SpawnRules::FLakeSnakeClock();
 	NightMosquitoClock = SpawnRules::FNightMosquitoClock();
+	CastleNest = LakeCastleNav::FNest();
+	CastleSpiders.Reset();
 	SpawnFighter(Day);
 	SetGunner(LevelPlans::GunnerHelps(Day, bGunnerFallen));
 	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
@@ -1881,6 +1883,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	}
 	TickHutArchers(DeltaSeconds);
 	TickLakeFinale(DeltaSeconds);
+	TickCastleSpiders(DeltaSeconds);
 	if (NightSpiders.Tick(DeltaSeconds, GetNightAlive()))
 	{
 		if (AEnemyBase* Extra = SpawnEnemy(NightSpiders.NextKind(), EEnemyVariant::Normal, true))
@@ -1957,6 +1960,35 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	if (NightMosquitoClock.Tick(DeltaSeconds, bNight, Rng) && !SpawnEnemy(EEnemyKind::Mosquito))
 	{
 		NightMosquitoClock.Time = NightMosquitoClock.Wait - 1.f; // no spot right now: try again in a second
+	}
+}
+
+void ALakeGameMode::TickCastleSpiders(float DeltaSeconds)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (!Lake || !Player || !Lake->GetTerrain().HasLakeCastle())
+	{
+		return;
+	}
+	CastleSpiders.RemoveAll([](const TWeakObjectPtr<AEnemyBase>& S) { return !S.IsValid() || S->IsDead(); });
+	const FLakeTerrain::FFrame Frame = Lake->GetTerrain().LakeCastleFrame();
+	const float BaseZ = Lake->GetTerrain().LakeCastleBaseZ();
+	const FVector Origin = Lake->GetActorLocation();
+	const FVector P = (Player->GetActorLocation() - FVector(0.f, 0.f, Player->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()) - Origin) / 100.f;
+	const bool bCalled = !Player->IsDead() && AllKilledTime < 0.f && LakeCastleNav::CallsSpiders(FVector(Frame.ToLocal(FVector2D(P)), P.Z - BaseZ));
+	const int32 Come = CastleNest.Tick(DeltaSeconds, bCalled, CastleSpiders.Num());
+	TArray<FVector> Spots = LakeCastleNav::NestSpots();
+	for (int32 i = 0; i < Come && Spots.Num() > 0; ++i)
+	{
+		const int32 Pick = Rng.RandRange(0, Spots.Num() - 1);
+		const FVector2D XY = Frame.ToWorld(Spots[Pick].X, Spots[Pick].Y);
+		const FVector At = Origin + FVector(XY, BaseZ + Spots[Pick].Z + 0.75f) * 100.f;
+		Spots.RemoveAt(Pick);
+		if (AEnemyBase* Spider = SpawnEnemy(EEnemyKind::Spider, EEnemyVariant::Normal, false, 0.f, true, &At))
+		{
+			CastleSpiders.Add(Spider);
+		}
 	}
 }
 

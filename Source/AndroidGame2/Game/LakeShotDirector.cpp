@@ -225,6 +225,10 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("71g_castle_stairwell_cloister"), Look(Pt(6.5f, 24.f, -4.4f), Pt(13.f, 28.f, 0.3f)) });
 		Shots.Add({ TEXT("71h_castle_courtyard_stairs"), Look(Pt(11.f, -14.f, 2.6f), Pt(1.f, -23.f, 2.6f)) });
 		Shots.Add({ TEXT("71i_castle_terrace_stairs"), Look(Pt(17.f, 9.f, 3.f), Pt(26.f, 24.f, 3.6f)) });
+		// The stairs' other side, away from the middle of the castle: field stone.
+		Shots.Add({ TEXT("71j_castle_stairs_stone_side"), Look(Pt(-9.f, -29.4f, 2.3f), Pt(1.f, -25.f, 2.4f)) });
+		Shots.Add({ TEXT("71k_castle_terrace_stairs_stone_side"), Look(Pt(32.3f, 13.5f, 4.f), Pt(28.5f, 21.f, 3.6f)) });
+		Shots.Add({ TEXT("71l_castle_south_stairs_stone_side"), Look(Pt(-50.f, -27.5f, 2.6f), Pt(-39.f, -22.f, 2.6f)) });
 		Shots.Add({ TEXT("77_castle_boulder"), Look(Pt(-6.6f, 15.2f, 1.9f), Pt(-5.4f, 17.1f, 0.8f)) });
 		Shots.Add({ TEXT("77b_castle_garden_boulders"), Look(Pt(-17.5f, 7.5f, 2.3f), Pt(-9.f, 14.f, 0.9f)) });
 		Shots.Add({ TEXT("71b_castle_stairs_roof"), Look(Pt(-52.f, -11.f, 3.4f), Pt(-36.f, -22.f, 3.f)) });

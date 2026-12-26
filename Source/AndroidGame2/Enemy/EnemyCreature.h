@@ -564,8 +564,8 @@ public:
 		const FString N = FString(Prefix) + Name + Suffix;
 		return FString::Printf(TEXT("/Game/Models/%s/%s.%s"), Name, *N, *N);
 	}
-	/** This creature's model: its kind's, or the bow giant's own (the user's "Forest Sentinel" dressed, "BowGiant"). */
-	const TCHAR* MyModelName() const { return bBowGiant ? TEXT("BowGiant") : ModelName(Kind); }
+	/** This creature's model: its kind's, or the bow giant's own (the user's "Forest Sentinel" dressed, "BowGiant"), or the fire breather's (the Grimwing in black with a mouth that opens). */
+	const TCHAR* MyModelName() const { return bBowGiant ? TEXT("BowGiant") : bFireFlyer ? TEXT("Firewing") : ModelName(Kind); }
 	/** Archer (Grimwing): arms this long compared with the model's, fingers and nails this big. */
 	/** The giant's club head, times its original size (user: 1.5x the original). */
 	static constexpr float ClubHeadScale = 1.5f;
@@ -609,7 +609,7 @@ private:
 	bool BuildModelBody();
 	struct FPose
 	{
-		float SpineLean = 0.f, HeadPitch = 0.f;
+		float SpineLean = 0.f, HeadPitch = 0.f, JawDeg = 0.f;
 		float ShL = 0.f, ElL = 0.f, ShR = 0.f, ElR = 0.f;
 		float HandIn = 0.f; // the right hand at his mouth (bow giant eating, 0..1)
 		float HipL = 0.f, HipR = 0.f, KneeL = 0.f, KneeR = 0.f;
@@ -678,9 +678,13 @@ private:
 	void TickFlyer(float DeltaSeconds, const FEnemySense& In);
 	/** Fire flyer: true while it hangs in the air breathing in or blowing fire. */
 	bool TickFireBreath(float DeltaSeconds, const FEnemySense& In);
-	/** The flames themselves (also after its death, until the last one is out). */
+	/** Its fire: the burning head (always, dead too) and the breath. */
 	void UpdateFlames(float DeltaSeconds);
 	FVector FireMouth() const;
+	/** The head as it is held now: origin at the top of the neck, X = where it looks (world; scale = the creature's size). */
+	FTransform HeadFrame() const;
+	/** The head frame in the Head bone's own space (3D model). */
+	FTransform HeadInBone = FTransform::Identity;
 	bool bFireFlyer = false;
 	FFireBreath FireBreath;
 	UPROPERTY(Transient) TObjectPtr<UFlameJetComponent> Flames;

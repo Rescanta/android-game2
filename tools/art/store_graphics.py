@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Google Play pictures into store/: icon.png (512x512), banner.png (1024x500, no alpha) and screenshots/ (1920x1080).
-  SHOTS_W=1920 SHOTS_H=1080 tools/shots.sh -storebuild ...   (offscreen pictures of the game, copied to one folder)
-  tools/art/store_graphics.py FOLDER_WITH_SHOTS"""
+"""Google Play pictures into store/: icon.png (512x512), banner_giant.png + banner.png (1024x500, no alpha; the giant, or the
+logo + the fire breather) and screenshots/ (1920x1080). Made from
+  KEEP=1 tools/trailer.sh; KEEP=1 FRAMES=14 tools/trailer.sh banner banner_wide     (frames of the scenes the game plays by itself)
+  SHOTS_W=1920 SHOTS_H=1080 tools/shots.sh -storebuild -shots=84b                   (and SHOTS_MAP="/Game/Maps/Lake?Castle" ... -shots=75)
+copied together to Saved/StoreFrames."""
 import sys
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
@@ -10,9 +12,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_logo import add_white_outline, remove_white_bg
 
 ROOT = Path(__file__).resolve().parents[2]
-SHOTS, OUT = Path(sys.argv[1]), ROOT / "store"
-SCREENS = ["15_tracers", "10d4_giant_club_lands", "59_castle_hud", "10k_brute", "51_castle_keep", "73_ruins_hud",
-	"03g_hut_walking", "63_castle_gate_giant"]
+SHOTS, OUT = ROOT / "Saved/StoreFrames", ROOT / "store"
+# name of the file, picture
+SCREENS = [("giant", "banner/f_00012"), ("fire_breather", "75_castle_fire_breather"), ("spears", "spears/f_00159"), ("lake_castle", "84b_lake_castle_front"),
+	("night", "night/f_00071"), ("castle_defence", "castle/f_00071"), ("ruins", "ruins/f_00071"), ("walking_hut", "hut/f_00005")]
 
 logo = Image.open(ROOT / "SourceArt/MapPreviews/T_GameLogo.png").convert("RGBA")
 logo = logo.crop(logo.getchannel("A").getbbox())
@@ -36,8 +39,10 @@ def paste_logo(im, width, cx, cy):
 	im.paste(Image.new("RGB", im.size, (255, 255, 255)), (0, 0), a)
 	im.paste(l, (x, y), l)
 
-banner = ImageEnhance.Color(cover(shot("10d4_giant_club_lands"), 1024, 500, 0.5, 0.75)).enhance(1.1)
-paste_logo(banner, 470, 300, 240)
+shot("banner_wide/f_00012").resize((1024, 500), Image.LANCZOS).save(OUT / "banner_giant.png", optimize=True)
+fire = shot("75_castle_fire_breather")
+banner = ImageEnhance.Color(fire.crop((130, 20, 1830, 850)).resize((1024, 500), Image.LANCZOS)).enhance(1.1)
+paste_logo(banner, 430, 700, 330)
 banner.save(OUT / "banner.png", optimize=True)
 
 # The icon: the same face as the launcher icon on the phone, big, on a warm red.
@@ -58,7 +63,9 @@ face = face.resize((round(face.width * 470 / max(face.size)), round(face.height 
 icon.paste(face, ((512 - face.width) // 2, 512 - face.height), face)
 icon.convert("RGBA").save(OUT / "icon.png", optimize=True)
 
-for i, n in enumerate(SCREENS, 1):
+for old in (OUT / "screenshots").glob("*.jpg"):
+	old.unlink()
+for i, (name, n) in enumerate(SCREENS, 1):
 	im = shot(n)
 	assert im.size == (1920, 1080), n
-	im.save(OUT / "screenshots" / f"{i}_{n.split('_', 1)[1]}.jpg", quality=92)
+	im.save(OUT / "screenshots" / f"{i}_{name}.jpg", quality=92)

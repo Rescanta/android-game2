@@ -15,8 +15,9 @@
     Guns & Monsters is a first-person shooter for your phone. In every mission new waves attack: creatures with spears, archers, flying goblins, giant snakes and giants with spiked clubs. Beat them all, earn money, buy better weapons and take on the next mission.
 
     THE LAKE
-    • 12 missions, each with its own monsters to beat
-    • Fight all the way round a big lake, in the house, on the pier and in the forest edge
+    • 12 missions, each with its own monsters to beat, and two bosses at the end
+    • Fight all the way round a big lake, in the house, in the woods and in a big old castle you can climb to the top
+    • Choose one special item: a gun that confuses monsters, a wire that pulls you through the air, boots for double jumps and more
     • A hut on chicken legs that really walks
     • Don't swim: something lives in the water
     • Morning, noon, sunset and night, with fires and your own torch
@@ -24,7 +25,7 @@
     CASTLE DEFENCE
     • 9 days of flying monsters over the mountains
     • Two allies fight next to you
-    • A giant that breaks the castle gate
+    • A giant that breaks the castle gate, and black flyers with burning heads that breathe fire
 
     SURVIVAL
     • Two more maps, Fog and Ruins: how long can you last?
@@ -42,6 +43,21 @@
 **Category**: Game > Action. **Tags**: Shooter, First-person shooter, Action, Offline.
 **Contact email**: your choice; everybody can see it. **Website**: not needed.
 
-**Text for "What's new"**
+**Text for "What's new"** (max 500, paste it with the `<en-US>` lines; for the next update write what changed since the version testers have)
 
-    First version. Have fun!
+    <en-US>
+    • Days at the lake are now called missions
+    • New: a big old castle across the lake, with spiders inside
+    • New: black flyers with burning heads that breathe fire (Castle Defence)
+    • New: special items, a real shop room, reload sounds, a DASH button
+    • Cheaper bullets, better walls, trees and sky
+    • Monsters can't hit you through walls any more
+    • Many fixes. Thank you for testing!
+    </en-US>
+
+**The purchase** (Monetize > Products > One-time products > `full_game`)
+
+    Name:         Full game
+    Description:  Opens all Lake missions and EXTRAS for good, without waiting. EXTRAS also need Lake mission 4 beaten.
+
+Never write a price in any text: Google shows each player the price in their own country and currency.

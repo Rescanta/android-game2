@@ -132,6 +132,8 @@ protected:
 	/** Line of sight to the target and the next waypoint, refreshed 4x a second. bDirect: fly straight (no lake detour). */
 	void UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect = false);
 	FEnemySense SensePlayer() const;
+	/** In and about the Lake castle: the waypoint over its stairs and round its walls instead (LakeCastleNav). False = not there. */
+	bool RouteThroughLakeCastle();
 	/** Walk towards the waypoint, sidestepping for a moment when stuck on a trunk or wall. TurnDegrees: weave off the line. */
 	void WalkToWaypoint(float DeltaSeconds, float SidestepStrength = 1.5f, float TurnDegrees = 0.f);
 	void TurnTowardsPlayer(float DeltaSeconds, float Speed = 8.f);

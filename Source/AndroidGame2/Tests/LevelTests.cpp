@@ -116,6 +116,10 @@ bool FLevelComputedTest::RunTest(const FString& Parameters)
 		{
 			TestTrue(TEXT("day 2: one giant, the last enemy of the last wave"), P.CountOf(EEnemyKind::Giant) == 1 && P.Waves.Last().Units.Last().Kind == EEnemyKind::Giant);
 			TestEqual(TEXT("day 2: 99 enemies"), P.Total(), 99);
+			for (const FWave& W : P.Waves)
+			{
+				TestFalse(TEXT("day 2: no brutes"), W.Units.ContainsByPredicate([](const FSpawnUnit& U) { return U.Variant == EEnemyVariant::Brute; }));
+			}
 		}
 		FString Sizes;
 		for (const FWave& W : P.Waves)

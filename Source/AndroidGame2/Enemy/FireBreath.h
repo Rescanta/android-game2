@@ -5,7 +5,7 @@
 #include "Enemy/EnemyBrains.h"
 #include "FireBreath.generated.h"
 
-class UInstancedStaticMeshComponent;
+class UProceduralMeshComponent;
 
 /**
  * The fire flyer's breath (CASTLE DEFENCE days 7 and 8), plain C++: within reach and with a clear view it stops in the
@@ -45,20 +45,32 @@ struct ANDROIDGAME2_API FFireBreath
 	bool IsBreathing() const { return State == EState::Breathe; }
 	/** 0..1 while drawing breath, 1 while the fire comes. */
 	float Glow() const;
+	/** 0 (shut) .. 1 (wide open): the mouth opens while it draws breath, before any fire comes, and shuts afterwards. */
+	float MouthOpen() const;
+	static constexpr float MouthOpenedBy = 0.65f; // of InhaleSeconds
+	static constexpr float MouthShutSeconds = 0.35f;
 	static bool IsInJet(const FVector& Aim, const FVector& ToVictim);
 };
 
-/** The flames: glowing pointed tongues that grow and go from yellow to dark red along the jet (3 instanced meshes, one per colour). */
+/**
+ * The fire flyer's flames: its head always burns, and in a breath the same fire shoots out of its mouth. Pictures of a real
+ * flame (T_Flame, 32 frames going round; M_Flame) on quads turned to the camera, all in one small mesh with a fixed
+ * number of corners that is rewritten every frame.
+ */
 UCLASS()
 class ANDROIDGAME2_API UFlameJetComponent : public USceneComponent
 {
 	GENERATED_BODY()
 public:
-	static constexpr int32 MaxFlames = 110;
+	static constexpr int32 MaxFlames = 100; // of the breath
+	static constexpr int32 HeadFlames = 27;
 
 	void Setup();
-	/** Every frame. Mouth / Direction in the world, LengthCm = how far until a wall; Glow01 = ball in the mouth. */
+	/** Every frame, before Update: the burning head. HeadToWorld = the head turned as it is held (X = where it looks), in cm. */
+	void SetHead(const FTransform& HeadToWorld, const FVector& Velocity) { HeadAt = HeadToWorld; HeadVelocity = Velocity; }
+	/** Every frame. Mouth / Direction in the world, LengthCm = how far until a wall; Glow01 = the fire gathering in the mouth. */
 	void Update(float DeltaSeconds, bool bBlow, const FVector& Mouth, const FVector& Direction, float LengthCm, float Glow01);
+	/** Flames of the breath in the air now. */
 	int32 NumFlames() const { return Flames.Num(); }
 
 private:
@@ -66,11 +78,19 @@ private:
 	{
 		FVector Pos, Vel;
 		float Age = 0.f, Life = 0.6f, Size = 60.f, Left = 0.f;
-		float Tone = 0.f; // redder (+) / yellower (-) than its age says: the colours mix
-		float Roll = 0.f;
+		float Tone = 0.f;  // redder (+) / yellower (-) than its age says
+		float Frame = 0.f; // where in the going round it starts
 	};
+	struct FQuad
+	{
+		FVector Base, Along; // the flame's foot and, from there, its tip
+		float Width = 0.f, Frame = 0.f, Hot = 1.f, Strength = 1.f, Depth = 0.f;
+		bool bMirror = false;
+	};
+	void Draw(TArray<FQuad>& Quads, const FVector& Eye);
 	TArray<FFlame> Flames;
-	float EmitDebt = 0.f;
-	bool bShown = false;
-	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> Layers;
+	float EmitDebt = 0.f, Clock = 0.f;
+	FTransform HeadAt = FTransform::Identity;
+	FVector HeadVelocity = FVector::ZeroVector, Lean = FVector::ZeroVector;
+	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> Mesh;
 };

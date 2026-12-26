@@ -17,6 +17,11 @@ for dir in "$PROJECT_DIR"/SourceArt/Meshy/*/; do
 	blender -b --factory-startup -P "$PROJECT_DIR/tools/art/meshy_prep.py" -- "$dir/$name.fbx" \
 		"$PROJECT_DIR/SourceArt/Generated/Meshy/$name.fbx" "${extras[@]}" 2>&1 | grep "\[meshy_prep\]" || { echo "meshy_prep failed: $name"; exit 1; }
 done
+# Firewing (the castle's black fire breather): made from the Grimwing.
+if [ -z "${MODELS:-}" ] || [[ " $MODELS " == *" Firewing "* ]]; then
+	blender -b --factory-startup -P "$PROJECT_DIR/tools/art/meshy_prep.py" -- "$PROJECT_DIR/SourceArt/Meshy/Grimwing/Grimwing.fbx" \
+		"$PROJECT_DIR/SourceArt/Generated/Meshy/Firewing.fbx" 2>&1 | grep "\[meshy_prep\]" || { echo "meshy_prep failed: Firewing"; exit 1; }
+fi
 LOG="$PROJECT_DIR/Saved/Logs/build-models.log"
 mkdir -p "$(dirname "$LOG")"
 # Full editor (material compiler, importers), on a private virtual display and rendering offscreen.

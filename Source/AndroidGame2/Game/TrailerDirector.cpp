@@ -87,7 +87,20 @@ void ATrailerDirector::StartScene()
 		Home = O + FVector(12.f, 6.f, 2.f) * 100.f;
 		LookAt = FRotator(8.f, 0.f, 0.f);
 		Give(EWeapon::MachineGun);
-		GM->ForceCastleWaveForShots(5);
+		GM->ForceCastleWaveForShots(Scene == TEXT("fire") ? 48 : 5);
+		if (Scene == TEXT("fire"))
+		{
+			// A fire breather before the towers, near enough to breathe at once (the wave's own flyers are far behind).
+			const FTransform At(FRotator(0.f, 180.f, 0.f), Home + LookAt.Vector().GetSafeNormal2D() * 950.f + FVector(0.f, 60.f, 330.f));
+			if (AEnemyCreature* F = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+			{
+				F->SetKind(EEnemyKind::Flyer);
+				F->MakeFireFlyer(48);
+				F->FinishSpawning(At);
+				GM->RegisterEnemy(F);
+				Target = F;
+			}
+		}
 	}
 	else if (Lake->IsRuins())
 	{
@@ -153,8 +166,11 @@ void ATrailerDirector::StartScene()
 			// The store banner (day 8: morning, giants): a giant close by in the yard, his club up, being shot at.
 			const auto Yard = T.YardFrame();
 			auto At = [&](float X, float Y) { const FVector2D XY = Yard.ToWorld(X, Y) * 100.f + FVector2D(O); return FVector(XY, Lake->GetGroundZ(XY)); };
-			const FVector Feet = At(6.f, 16.f);
-			const FVector Front = (At(6.f, 12.f) - Feet).GetSafeNormal2D();
+			float X = 16.f, Y = 22.f; // (clear of the old tree)
+			FParse::Value(FCommandLine::Get(), TEXT("bannerx="), X);
+			FParse::Value(FCommandLine::Get(), TEXT("bannery="), Y);
+			const FVector Feet = At(X, Y);
+			const FVector Front = (At(X, Y - 4.f) - Feet).GetSafeNormal2D();
 			const FVector Side = FVector::CrossProduct(FVector::UpVector, Front);
 			float Away = 1.f;
 			FParse::Value(FCommandLine::Get(), TEXT("bannerdistance="), Away);

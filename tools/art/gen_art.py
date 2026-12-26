@@ -1391,6 +1391,10 @@ def main():
 	sky_texture.make_sky()  # the Lake's photo sky (T_LakeSky)
 	import lake_castle_wall
 	lake_castle_wall.make_wall()  # the Lake castle's mossy stone walls (T_LakeCastleStone)
+	import castle_stair_stone
+	castle_stair_stone.make_stair_stone()  # Castle Defence: the stairs' side away from the courtyard (T_CastleStairStone)
+	import flame_texture
+	flame_texture.make_flame()  # the fire breathers' flames (T_Flame)
 	print("Wrote", OUT)
 
 

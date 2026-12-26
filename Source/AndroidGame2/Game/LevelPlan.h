@@ -100,6 +100,8 @@ namespace LevelPlans
 	constexpr int32 MaxWaves = 6;
 	/** This day has one giant, the last enemy of its last wave. */
 	constexpr int32 FirstGiantLevel = 2;
+	/** This level's brutes come as plain spear creatures (user's wish). */
+	constexpr int32 NoBruteLevel = 2;
 	/** A computed level holds what used to come in a 7-minute level: spawns stopped 2 minutes before its end. */
 	constexpr float SpawnWindowSeconds = 420.f - 120.f;
 	/** The machine gunner joins from the start of level 3 (and is gone at the start of level 4). */

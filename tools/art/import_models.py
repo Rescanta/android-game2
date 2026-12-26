@@ -17,6 +17,9 @@ DEST = "/Game/Models"
 TEX_MAX = 1024  # phone: the 2K Meshy textures are shrunk on import
 TEX_MAX_BY_MODEL = {"Titan": 2048, "BowGiant": 2048}  # the giant is 4-16 m tall and comes close: full size
 
+# Models made from another one by meshy_prep.py: their colour texture lies next to their FBX, the normal map is the other's.
+DERIVED = {"Firewing": "Grimwing"}
+
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
 eal = unreal.EditorAssetLibrary
 mel = unreal.MaterialEditingLibrary
@@ -126,7 +129,7 @@ def import_task(filename, dest, pipeline=None):
 
 
 def import_model(name, skin_mat):
-	folder = os.path.join(SRC, name)
+	folder = PREP if name in DERIVED else os.path.join(SRC, name)
 	dest = DEST + "/" + name
 	raw = dest + "/Raw"
 	# Meshy exports 60 fps clips whose length isn't a whole number of frames at the default rate: sample at 60 fps
@@ -180,6 +183,9 @@ def import_model(name, skin_mat):
 			tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
 			tex.set_editor_property("srgb", False)
 		textures[normal] = tex
+	if name in DERIVED:
+		base = DERIVED[name]
+		textures[True] = eal.load_asset("%s/%s/T_%s_N" % (DEST, base, base))
 	mi = new_asset("MI_" + name, dest, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
 	mel.set_material_instance_parent(mi, skin_mat)
 	if False in textures:
@@ -225,7 +231,7 @@ def main():
 			eal.delete_directory(DEST)
 		skin = material_skin_tex()
 		material_skin_outline()
-	for name in sorted(os.listdir(SRC)):
+	for name in sorted(os.listdir(SRC)) + sorted(DERIVED):  # (derived ones after what they are made from)
 		if (not only or name in only) and os.path.isfile(os.path.join(PREP, name + ".fbx")):
 			import_model(name, skin)
 	for folder in ([DEST + "/" + n for n in only] if only else [DEST]):

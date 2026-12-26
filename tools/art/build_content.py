@@ -55,11 +55,13 @@ def texture_settings(name, tex):
 	if name.startswith("T_Face"):
 		# Keep the creature's eyes and teeth crisp at a distance (smaller mips are sharpened, not just blurred).
 		tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN6)
-	if name in ("T_CastleStone", "T_CastleCobble", "T_CastleSteps", "T_Path", "T_Brick", "T_LakeCastleStone"):
+	if name in ("T_CastleStone", "T_CastleCobble", "T_CastleSteps", "T_Path", "T_Brick", "T_LakeCastleStone", "T_CastleStairStone"):
 		# Keep the photo textures at full 1024px resolution on mobile (sg.TextureQuality=0 otherwise drops
 		# streamed textures by 2.5 mips down to 128-256px) and sharpen mips so stones stay crisp at distance.
 		tex.set_editor_property("never_stream", True)
 		tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN4)
+	if name == "T_Flame":
+		tex.set_editor_property("never_stream", True)
 	if name == "T_LakeSky":
 		# Always seen full size, smooth blue: no smaller versions, no blocky compression.
 		tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
@@ -766,6 +768,47 @@ def material_emissive():
 	return m
 
 
+def material_flame(textures):
+	"""The fire breathers' flames (UFlameJetComponent): T_Flame's frames, UV0 = this frame, UV1 = the next one, vertex colour
+	R = how far between the two, G = how hot (yellow .. dark red), A = strength. The fire's light is added, and it hides a
+	little of what is behind (additive alone vanished against the bright sky)."""
+	m = new_asset("M_Flame", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+	m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ALPHA_COMPOSITE)
+	m.set_editor_property("two_sided", True)
+	vc = expr(m, unreal.MaterialExpressionVertexColor, -900, 400)
+	taps = []
+	for i in (0, 1):
+		tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -1100, i * 200, coordinate_index=i)
+		t = tex_param(m, "Tex" if i == 0 else "TexNext", textures["T_Flame"], -900, i * 200)
+		connect(tc, "", t, "UVs")
+		taps.append(t)
+	gain = scalar(m, "Gain", 1.45, -900, 600)
+	col = custom(m, "float3 C = lerp(A, B, K); C *= lerp(float3(0.8, 0.2, 0.05), float3(1.0, 0.68, 0.3), Hot); return C * S * Gain;",
+		["A", "B", "K", "Hot", "S", "Gain"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -450, 0)
+	alpha = custom(m, "return saturate(lerp(A, B, K) * S) * 0.72;", ["A", "B", "K", "S"],
+		unreal.CustomMaterialOutputType.CMOT_FLOAT1, -450, 300)
+	connect(taps[0], "RGB", col, "A")
+	connect(taps[1], "RGB", col, "B")
+	connect(taps[0], "A", alpha, "A")
+	connect(taps[1], "A", alpha, "B")
+	for c in (col, alpha):
+		connect(vc, "R", c, "K")
+		connect(vc, "A", c, "S")
+	connect(vc, "G", col, "Hot")
+	connect(gain, "", col, "Gain")
+	mel.connect_material_property(col, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	mel.connect_material_property(alpha, "", unreal.MaterialProperty.MP_OPACITY)
+	mel.recompile_material(m)
+	return m
+
+
+def castle_stair_stone(world, textures):
+	"""The castle stairs' side away from the courtyard (the user's photo, castle_stair_stone.py)."""
+	return instance("MI_CastleStairStone", world, {"Tex": textures["T_CastleStairStone"]},
+		{"TileSize": 300.0, "Roughness": 0.9, "Metallic": 0.0}, {"TintA": (1, 1, 1, 1), "TintB": (0.96, 0.96, 0.96, 1)})
+
+
 def material_sky():
 	"""Sky dome (ALakeWorld::BuildSky): the mobile renderer only draws the SkyAtmosphere on a mesh whose material is
 	tagged IsSky and shows the atmosphere's sky colour (without it, a debug warning is printed on screen)."""
@@ -1185,6 +1228,10 @@ def build_materials(tx):
 		material_ruins_floor(tx)
 		material_storm_sky(tx)
 		material_dust_wisp(tx)
+	if "T_CastleStairStone" in tx:
+		castle_stair_stone(world, tx)
+	if "T_Flame" in tx:
+		material_flame(tx)
 	if "T_LakeCastleStone" in tx:
 		material_lake_castle_stone(tx)
 

@@ -54,7 +54,7 @@ def cut(cost, start=None):
 	return float(total[end]), path
 
 
-def wrap_x(a, closed):
+def wrap_x(a, closed, stoniness=stoniness):
 	"""Make a (wider than PERIOD) wrap round left-right; closed = the cut must end where it starts (a already wraps up-down)."""
 	best = None
 	for x0 in range(0, a.shape[1] - PERIOD - 160 + 1, 8):
