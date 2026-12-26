@@ -360,14 +360,7 @@ void AEnemyCreature::EnterFromWoods(const FVector2D& EntryXY)
 	{
 		Brain.Alert(); // he comes out running
 	}
-	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
-	{
-		if (UPrimitiveComponent* Boundary = Lake->GetBoundary())
-		{
-			GetCapsuleComponent()->IgnoreComponentWhenMoving(Boundary, true);
-			Boundary->IgnoreActorWhenMoving(this, true);
-		}
-	}
+	IgnoreBoundary();
 }
 
 void AEnemyCreature::HoldFlyerPhaseForShots(float PhaseRad, FFlyerBrain::EState State, float BankDeg)
@@ -1655,7 +1648,9 @@ void AEnemyCreature::TickFleeing(float DeltaSeconds)
 		Away = FVector::ForwardVector;
 	}
 	Move->MaxWalkSpeed = FCreatureBrain::ChaseSpeed * FMath::Max(0.7f, SpeedFactor);
-	AddMovementInput(Away, 1.f);
+	FlinchTime = 0.f;
+	Waypoint = FVector2D(GetActorLocation() + Away * 1000.f);
+	WalkToWaypoint(DeltaSeconds); // (round a tree or a rock in the way)
 	SetActorRotation(FMath::RInterpTo(GetActorRotation(), Away.Rotation(), DeltaSeconds, 6.f));
 }
 

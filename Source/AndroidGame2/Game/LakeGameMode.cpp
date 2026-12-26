@@ -3,6 +3,7 @@
 #include "Ally/AllyGunner.h"
 #include "Enemy/TreeEnemy.h"
 #include "Enemy/SlimeEnemy.h"
+#include "Enemy/CrocodileEnemy.h"
 #include "Enemy/SpiderEnemy.h"
 #include "Enemy/MosquitoEnemy.h"
 
@@ -902,7 +903,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	LakeBowGiant.Reset();
 	LakeBossBrute.Reset();
 	Finale.Start(Day >= LevelPlans::MaxLakeDays);
-	LakeCroc.Start(Finale.bOn, Rng.FRand());
+	LakeCrocodile.Reset();
 	Garrison.Start(Finale.bOn ? INDEX_NONE : Waves.Plan.HutArchers);
 	HutArchersCame = 0;
 	for (TWeakObjectPtr<AEnemyCreature>& A : HutArchers)
@@ -1564,7 +1565,7 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 	State.Day = bCastle ? CastleDay : DayClock.Day;
 	State.bBossActive = bCastle
 		? (CastleBossBrute.IsValid() && !CastleBossBrute->IsDead())
-		: (IsLakeCampaign() && (GetLakeBowGiant() || GetLakeBossBrute()));
+		: (IsLakeCampaign() && (GetLakeBowGiant() || GetLakeBossBrute() || GetLakeCrocodile()));
 	if (const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
 		State.bPlayerAlive = !Player->IsDead();
@@ -1880,14 +1881,12 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		}
 		return;
 	}
-	// Lake Day 12: the ambush crocodile, within 3 minutes or as soon as the giant with the bow is dead.
-	if (LakeCroc.Tick(DeltaSeconds, Finale.bBowGiantCame && !GetLakeBowGiant()))
-	{
-		SpawnLakeAmbushCrocodile();
-	}
 	TickHutArchers(DeltaSeconds);
 	TickLakeFinale(DeltaSeconds);
-	TickCastleSpiders(DeltaSeconds);
+	if (!Finale.bBruteDead) // (then only the crocodile is left)
+	{
+		TickCastleSpiders(DeltaSeconds);
+	}
 	if (NightSpiders.Tick(DeltaSeconds, GetNightAlive()))
 	{
 		if (AEnemyBase* Extra = SpawnEnemy(NightSpiders.NextKind(), EEnemyVariant::Normal, true))
@@ -1895,6 +1894,10 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 			Extra->bNightExtra = true;
 			NightSpiders.OnCame();
 		}
+	}
+	if (Finale.bBruteDead)
+	{
+		return; // no more waves: only the crocodile is left
 	}
 	const int32 AliveCounted = GetAliveCounted();
 	Waves.Tick(DeltaSeconds);
@@ -2134,31 +2137,15 @@ void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 	}
 	else if (IsLakeCampaign() && Enemy && Enemy == LakeBossBrute.Get())
 	{
-		// Lake Day 12: the brute with the axe is dead: hut stops walking, enemies flee (those inside hut hide inside), Victory!
-		Finale.bWon = true;
+		// Lake Day 12: the brute with the axe is dead: the hut stops, the others flee or hide; the crocodile is next.
+		Finale.OnBruteDead();
 		SpawnQueue.Reset();
-		AChickenHut* Hut = nullptr;
-		for (TActorIterator<AChickenHut> It(GetWorld()); It; ++It)
-		{
-			Hut = *It;
-			Hut->StopWalkingForever();
-		}
-		const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
-		const FVector AwayFrom = Player ? Player->GetActorLocation() : Enemy->GetActorLocation();
-		for (AEnemyBase* Other : Enemies)
-		{
-			if (IsValid(Other) && Other != Enemy && !Other->IsDead())
-			{
-				if (Hut && Hut->IsInsideHut(Other->GetActorLocation()))
-				{
-					Other->StartHidingInHut(Hut->GetInteriorHideSpot());
-				}
-				else
-				{
-					Other->StartFleeing(AwayFrom);
-				}
-			}
-		}
+		SendLakeEnemiesAway();
+	}
+	else if (IsLakeCampaign() && Enemy && Enemy == LakeCrocodile.Get())
+	{
+		// ...and with the crocodile the last day is won.
+		Finale.bWon = true;
 		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
 		{
 			Audio->PlayVictory();
@@ -2980,6 +2967,15 @@ void ALakeGameMode::TickLakeFinale(float DeltaSeconds)
 		Finale.bBowGiantCame = LakeBowGiant.IsValid();
 		return;
 	}
+	if (Finale.bBruteDead)
+	{
+		RemoveFledEnemies();
+		if (Finale.TickCrocodile(DeltaSeconds) || (Finale.bCrocodileCame && !LakeCrocodile.IsValid())) // (lost: another one)
+		{
+			Finale.bCrocodileCame = SpawnLakeCrocodile();
+		}
+		return;
+	}
 	if (Finale.Tick(DeltaSeconds, GetLakeBowGiant() != nullptr))
 	{
 		Finale.bBruteCame = SpawnLakeBossBrute();
@@ -2990,20 +2986,96 @@ void ALakeGameMode::TickLakeFinale(float DeltaSeconds)
 	}
 }
 
-void ALakeGameMode::SpawnLakeAmbushCrocodile()
+void ALakeGameMode::SendLakeEnemiesAway()
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
-	if (!Lake || !Player || Player->IsDead())
+	AChickenHut* Hut = Lake ? Lake->GetChickenHut() : nullptr;
+	if (Hut)
+	{
+		Hut->StopWalkingForever();
+	}
+	for (AEnemyBase* Other : Enemies)
+	{
+		if (!IsValid(Other) || Other->IsDead())
+		{
+			continue;
+		}
+		if (Hut && Hut->IsInsideHut(Other->GetActorLocation()))
+		{
+			Other->StartHidingInHut(Hut->GetInteriorHideSpot());
+		}
+		else
+		{
+			// Away from the lake, whichever side they are on: straight into the woods and out of sight.
+			Other->StartFleeing(Lake ? Lake->GetActorLocation() : FVector::ZeroVector);
+			Other->IgnoreBoundary();
+		}
+	}
+}
+
+void ALakeGameMode::RemoveFledEnemies()
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake)
 	{
 		return;
+	}
+	for (AEnemyBase* E : Enemies)
+	{
+		if (IsValid(E) && !E->IsDead() && E->IsFleeing() && !E->IsHidingInHut())
+		{
+			const FVector2D P = FVector2D(E->GetActorLocation() - Lake->GetActorLocation()) / 100.f;
+			if (Lake->GetTerrain().DistanceInsideBoundary(P.X, P.Y) < -SpawnRules::WoodsStart)
+			{
+				E->Destroy();
+			}
+		}
+	}
+}
+
+const AEnemyBase* ALakeGameMode::GetLakeCrocodile() const
+{
+	return LakeCrocodile.IsValid() && !LakeCrocodile->IsDead() ? LakeCrocodile.Get() : nullptr;
+}
+
+bool ALakeGameMode::SpawnLakeCrocodile()
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Lake || !Player)
+	{
+		return false;
 	}
 	const FVector2D Origin(Lake->GetActorLocation());
 	const FVector2D At = Origin + CrocodileRules::ChooseAmbush(Lake->GetTerrain(), (FVector2D(Player->GetActorLocation()) - Origin) / 100.f,
 		FVector2D(FRotator(0.f, Player->GetControlRotation().Yaw, 0.f).Vector()), Rng) * 100.f;
-	const FVector SpawnLoc(At, Lake->GetWaterZ() + 30.f);
-	ACrocodileAttack::AmbushFromWater(Player, SpawnLoc);
-	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 12: the crocodile comes out of the water, %.0f m from the player"), FVector::Dist2D(SpawnLoc, Player->GetActorLocation()) / 100.f);
+	const FRotator Facing = FVector(FVector2D(Player->GetActorLocation()) - At, 0.f).GetSafeNormal().Rotation();
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	const float Half = GetDefault<ACrocodileEnemy>()->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
+	ACrocodileEnemy* Croc = GetWorld()->SpawnActor<ACrocodileEnemy>(ACrocodileEnemy::StaticClass(), FVector(At, Lake->GetGroundZ(At) + Half + 10.f), Facing, Params);
+	if (!Croc)
+	{
+		return false;
+	}
+	Enemies.Add(Croc);
+	LakeCrocodile = Croc;
+	const FVector Surface(At, Lake->GetWaterZ());
+	if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))
+	{
+		FImpactInfo Splash;
+		Splash.Kind = EImpactKind::Water;
+		Splash.Point = Surface;
+		Splash.Color = FLinearColor(0.85f, 0.93f, 1.f);
+		Splash.Scale = 3.5f;
+		Fx->SpawnImpact(Splash);
+	}
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+	{
+		Audio->PlayImpact(SoundSynth::EImpactSound::Water, Surface);
+	}
+	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 12: the crocodile comes out of the water, %.0f m from the player"), FVector::Dist2D(Surface, Player->GetActorLocation()) / 100.f);
+	return true;
 }
 
 void ALakeGameMode::TickHutArchers(float DeltaSeconds)
@@ -3014,7 +3086,7 @@ void ALakeGameMode::TickHutArchers(float DeltaSeconds)
 	{
 		return; // none on this day, or all dead
 	}
-	if (Finale.bWon || !Hut || !Hut->HasModel())
+	if (Finale.bBruteDead || !Hut || !Hut->HasModel())
 	{
 		if (!Finale.bOn)
 		{

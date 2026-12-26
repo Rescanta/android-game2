@@ -985,7 +985,7 @@ void ALakeShotDirector::Setup()
 			Hut.Delay = Special == 18 ? 6.f : 1.6f;
 			Shots.Add(Hut);
 		}
-		const struct { const TCHAR* Name; int32 Special; float Delay; } End[] = { { TEXT("33d_day12_giant_dead"), 13, 7.f }, { TEXT("33e_day12_brute_dead"), 14, 1.f }, { TEXT("33f_day12_victory"), 15, 4.f } };
+		const struct { const TCHAR* Name; int32 Special; float Delay; } End[] = { { TEXT("33d_day12_giant_dead"), 13, 7.f }, { TEXT("33e_day12_brute_dead"), 14, 1.5f }, { TEXT("33e2_day12_all_flee"), 15, 5.f }, { TEXT("33e3_day12_crocodile"), 50, 1.2f }, { TEXT("33e4_day12_crocodile_near"), 50, 0.8f }, { TEXT("33e5_day12_crocodile_dead"), 51, 1.2f }, { TEXT("33f_day12_victory"), 15, 4.f } };
 		for (const auto& E : End)
 		{
 			FShot X{ E.Name, Brief.View };
@@ -1211,6 +1211,23 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		if (Boss)
 		{
 			const_cast<AEnemyCreature*>(Boss)->TakeDamage(1.e6f, FDamageEvent(), nullptr, this);
+		}
+		return;
+	}
+	if (Shot.HudMode == 2 && (Shot.Special == 50 || Shot.Special == 51))
+	{
+		// The crocodile, looked at / killed.
+		ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+		AEnemyBase* Croc = GM ? const_cast<AEnemyBase*>(GM->GetLakeCrocodile()) : nullptr;
+		UE_LOG(LogTemp, Display, TEXT("[shots] day 12 crocodile: %s"), Croc ? *Croc->GetActorLocation().ToString() : TEXT("MISSING"));
+		if (Croc && PC->GetPawn())
+		{
+			PC->SetViewTarget(PC->GetPawn());
+			PC->SetControlRotation((Croc->GetActorLocation() - PC->GetPawn()->GetPawnViewLocation()).Rotation());
+			if (Shot.Special == 51)
+			{
+				Croc->TakeDamage(1.e6f, FDamageEvent(), nullptr, this);
+			}
 		}
 		return;
 	}
