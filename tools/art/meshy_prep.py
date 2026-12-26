@@ -93,6 +93,11 @@ if arm is None:
 	sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 	import meshy_rig
 	arm = meshy_rig.rig(MODEL, scene)
+if os.path.basename(dst) == "Firewing.fbx":
+	# The black fire breather: the regular flyer (this Grimwing) with a mouth that opens.
+	sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+	import firewing
+	firewing.make(arm, next(o for o in scene.objects if o.type == "MESH"), os.path.join(os.path.dirname(dst), "T_Firewing.png"))
 if MODEL == "BowGiant":
 	sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 	import bow_giant

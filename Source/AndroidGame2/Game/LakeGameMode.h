@@ -20,6 +20,7 @@
 #include "Enemy/BowGiant.h"
 #include "World/Crocodile.h"
 #include "World/HutArchers.h"
+#include "World/LakeCastleNav.h"
 #include "LakeGameMode.generated.h"
 
 class AEnemyBase;
@@ -458,6 +459,10 @@ private:
 	SpawnRules::FClock SnakeClock;
 	SpawnRules::FLakeSnakeClock LakeSnakeClock;
 	SpawnRules::FNightMosquitoClock NightMosquitoClock;
+	/** The Lake castle's spiders (LakeCastleNav::FNest): two every 30 s while the player is on its ground storey. */
+	void TickCastleSpiders(float DeltaSeconds);
+	LakeCastleNav::FNest CastleNest;
+	TArray<TWeakObjectPtr<AEnemyBase>> CastleSpiders;
 	bool bPaused = false;
 	bool bInStartShop = false;
 	SpecialRules::FChoice Special;

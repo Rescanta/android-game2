@@ -348,6 +348,16 @@ FLevelPlan LevelPlans::Make(int32 Level)
 			Plan.Waves[0].Units.Add(Unit(EEnemyKind::Giant));
 		}
 	}
+	if (Level == NoBruteLevel)
+	{
+		for (FWave& W : Plan.Waves)
+		{
+			for (FSpawnUnit& U : W.Units)
+			{
+				U.Variant = U.Variant == EEnemyVariant::Brute ? EEnemyVariant::Normal : U.Variant;
+			}
+		}
+	}
 	if (Level == FirstGiantLevel)
 	{
 		Plan.Waves.Last().Units.Add(Unit(EEnemyKind::Giant)); // the very last enemy of the day

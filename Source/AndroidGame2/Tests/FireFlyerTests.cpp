@@ -8,6 +8,7 @@
 #include "Engine/World.h"
 #include "Enemy/EnemyCreature.h"
 #include "Enemy/FireBreath.h"
+#include "Materials/MaterialInterface.h"
 #include "Game/CastleSurvivalRules.h"
 #include "Game/GameSettings.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -70,6 +71,27 @@ bool FFireBreathTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a whole breath doesn't kill at full health"), Still * FFireBreath::BurnDamage < 100.f);
 	TestTrue(TEXT("running sideways gets out of it"), Running <= 1);
 	TestEqual(TEXT("not without seeing the victim"), Burns(0.f, false), 0);
+	// The mouth: shut, open before the first flame, shut again afterwards.
+	FFireBreath Mouth;
+	FEnemySense Sees;
+	Sees.bLineOfSight = true;
+	TestEqual(TEXT("mouth shut at first"), Mouth.MouthOpen(), 0.f);
+	bool bOpenBeforeFire = false;
+	for (int32 i = 0; i < 60 * 5; ++i)
+	{
+		const float Open = Mouth.MouthOpen();
+		if (Mouth.Update(1.f / 60.f, Sees, FVector(800.f, 0.f, 0.f)).bStarted)
+		{
+			bOpenBeforeFire = Open > 0.99f;
+			break;
+		}
+	}
+	TestTrue(TEXT("mouth wide open before the fire comes"), bOpenBeforeFire);
+	for (int32 i = 0; i < int32(60 * (FFireBreath::BreatheSeconds + 0.6f)); ++i)
+	{
+		Mouth.Update(1.f / 60.f, Sees, FVector(800.f, 0.f, 0.f));
+	}
+	TestEqual(TEXT("mouth shut after the fire"), Mouth.MouthOpen(), 0.f);
 	TestFalse(TEXT("nothing behind it"), FFireBreath::IsInJet(FVector::ForwardVector, FVector(-100.f, 0.f, 0.f)));
 	TestFalse(TEXT("nothing past the end"), FFireBreath::IsInJet(FVector::ForwardVector, FVector(FFireBreath::ReachCm + 50.f, 0.f, 0.f)));
 	return true;
@@ -109,10 +131,15 @@ bool FFireFlyerFightTest::RunTest(const FString& Parameters)
 		F->SetKind(EEnemyKind::Flyer);
 		F->MakeFireFlyer(Wave);
 		F->FinishSpawning(At);
-		TestNull(TEXT("the creature built in code, not the 3D model"), F->GetMesh()->GetSkeletalMeshAsset());
+		// The regular flyer's model in black (Firewing), with a mouth that opens and a head that burns from the start.
 		TArray<USkeletalMeshComponent*> Skins;
 		F->GetComponents(Skins);
-		TestEqual(TEXT("no other model on it either"), Skins.Num(), 1);
+		const USkeletalMeshComponent* const* Skin = Skins.FindByPredicate([](const USkeletalMeshComponent* S) { return GetNameSafe(S->GetSkeletalMeshAsset()) == TEXT("SK_Firewing"); });
+		TestTrue(TEXT("the Firewing model"), Skin != nullptr);
+		TestTrue(TEXT("with a jaw"), Skin && (*Skin)->GetBoneIndex(TEXT("Jaw")) != INDEX_NONE);
+		TestNotNull(TEXT("its flames' material"), LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Flame.M_Flame")));
+		Tick();
+		TestNotNull(TEXT("burns before it breathes"), F->FindComponentByClass<UFlameJetComponent>());
 		float BreathAt = -1.f, BurntAt = -1.f;
 		for (int32 i = 0; i < 60 * 40 && BurntAt < 0.f; ++i)
 		{

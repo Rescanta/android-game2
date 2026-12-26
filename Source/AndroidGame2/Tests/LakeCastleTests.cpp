@@ -9,6 +9,12 @@
 #include "ProceduralMeshComponent.h"
 #include "World/ChickenHutHunt.h"
 #include "World/ChickenHutWalk.h"
+#include "Enemy/SpiderEnemy.h"
+#include "Game/GameSettings.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/WorldSettings.h"
+#include "Player/FPSCharacter.h"
+#include "World/LakeCastleNav.h"
 #include "World/LakeCastleRules.h"
 #include "World/LakeTerrain.h"
 #include "World/LakeWorld.h"
@@ -317,6 +323,89 @@ bool FLakeCastleWalkableTest::RunTest(const FString& Parameters)
 	const float RoofFloorCm = Lake->GetFloorZ(At(0.f, 2.f, RoofZ + 0.5f));
 	TestNearlyEqual(TEXT("GetFloorZ returns Level 4 roof height"), RoofFloorCm, float(O.Z) + (BaseZ + RoofZ) * 100.f, 15.f);
 
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLakeCastleSpiderRulesTest, "AndroidGame2.LakeCastle.SpiderRules", LakeCastleTestsLocal::Flags)
+bool FLakeCastleSpiderRulesTest::RunTest(const FString& Parameters)
+{
+	using namespace LakeCastleRules;
+	// Two at once as the player comes in, two more every 30 s, none while away, and never more than MaxAlive.
+	LakeCastleNav::FNest Nest;
+	TestEqual(TEXT("none while the player is elsewhere"), Nest.Tick(1.f, false, 0), 0);
+	TestEqual(TEXT("two at once"), Nest.Tick(0.1f, true, 0), 2);
+	int32 Came = 0;
+	for (int32 i = 0; i < 299; ++i)
+	{
+		Came += Nest.Tick(0.1f, i % 20 < 10, 2); // (runs in and out)
+	}
+	TestEqual(TEXT("no more within 30 s"), Came, 0);
+	TestEqual(TEXT("two more after 30 s"), Nest.Tick(0.2f, true, 2), 2);
+	TestEqual(TEXT("not too many for the phone"), Nest.Tick(60.f, true, LakeCastleNav::FNest::MaxAlive), 0);
+	TestEqual(TEXT("then as soon as there is room"), Nest.Tick(0.1f, true, LakeCastleNav::FNest::MaxAlive - 1), 1);
+
+	TestTrue(TEXT("called in the ground hall"), LakeCastleNav::CallsSpiders(FVector(0.f, 0.f, FloorZ(0))));
+	TestTrue(TEXT("called in the gatehouse"), LakeCastleNav::CallsSpiders(FVector(0.f, 13.f, FloorZ(0))));
+	TestFalse(TEXT("not outside"), LakeCastleNav::CallsSpiders(FVector(0.f, 20.f, 0.f)));
+	TestFalse(TEXT("not on the storey above"), LakeCastleNav::CallsSpiders(FVector(0.f, 0.f, FloorZ(1))));
+	TestFalse(TEXT("not on the roof"), LakeCastleNav::CallsSpiders(FVector(0.f, 0.f, RoofZ)));
+	for (const FVector& S : LakeCastleNav::NestSpots())
+	{
+		TestEqual(TEXT("they come on the storey above"), LakeCastleNav::LevelAt(S), 1.f);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLakeCastleSpiderHuntTest, "AndroidGame2.LakeCastle.SpidersReachThePlayer", LakeCastleTestsLocal::Flags)
+bool FLakeCastleSpiderHuntTest::RunTest(const FString& Parameters)
+{
+	using namespace LakeCastleRules;
+	LakeCastleTestsLocal::FLakeCastleTestWorld Test;
+	UWorld* World = Test.World;
+	if (AWorldSettings* WS = World->GetWorldSettings())
+	{
+		WS->NotifyBeginPlay();
+	}
+	ALakeWorld* Lake = World->SpawnActor<ALakeWorld>();
+	auto Tick = [&]() { ++GFrameCounter; World->Tick(LEVELTICK_All, 1.f / 60.f); };
+	Tick();
+	const FLakeTerrain::FFrame F = Lake->GetTerrain().LakeCastleFrame();
+	const float BaseZ = Lake->GetTerrain().LakeCastleBaseZ();
+	const FVector O = Lake->GetActorLocation();
+	auto At = [&](const FVector& L, float Up) { return O + FVector(F.ToWorld(L.X, L.Y), BaseZ + L.Z + Up) * 100.f; };
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AFPSCharacter* Player = World->SpawnActor<AFPSCharacter>(AFPSCharacter::StaticClass(), FTransform(At(FVector(0.f, 0.f, FloorZ(0)), 1.f)), SP);
+	APlayerController* PC = World->SpawnActor<APlayerController>();
+	PC->SetAsLocalPlayerController();
+	PC->Possess(Player);
+	TGuardValue<bool> NoAutoFire(FGameSettings::Get().bAutoFire, false);
+	// Wherever the player waits on the ground storey, and also upstairs or out on the grass afterwards.
+	const FVector Places[] = { FVector(0.f, 0.f, FloorZ(0)), FVector(10.f, -9.f, FloorZ(0)), FVector(-10.f, 9.f, FloorZ(0)), FVector(0.f, 13.f, FloorZ(0)),
+		FVector(9.f, 0.f, FloorZ(1)), FVector(0.f, 6.f, FloorZ(2)), FVector(0.f, 2.f, RoofZ), FVector(10.f, 19.f, 0.f), FVector(-22.f, 0.f, 0.f) };
+	const TArray<FVector> Nest = LakeCastleNav::NestSpots();
+	for (int32 p = 0; p < UE_ARRAY_COUNT(Places); ++p)
+	{
+		for (const FVector& From : { Nest[p % Nest.Num()], Nest[(p + 3) % Nest.Num()] })
+		{
+			Player->Revive(FTransform(At(Places[p], 1.f)));
+			ASpiderEnemy* Spider = World->SpawnActor<ASpiderEnemy>(ASpiderEnemy::StaticClass(), FTransform(At(From, 0.75f)), SP);
+			float BittenAfter = -1.f;
+			const float Before = Player->GetHealth();
+			for (int32 i = 0; i < 60 * 30 && BittenAfter < 0.f; ++i)
+			{
+				Tick();
+				BittenAfter = Player->GetHealth() < Before ? i / 60.f : -1.f;
+			}
+			const FVector S = (Spider->GetActorLocation() - O) / 100.f;
+			const FVector2D SL = F.ToLocal(FVector2D(S));
+			const FString What = FString::Printf(TEXT("spider from (%.1f, %.1f) bites the player at %s after %.1f s (it is at %.1f, %.1f, %.1f)"), From.X, From.Y, *Places[p].ToString(), BittenAfter,
+				SL.X, SL.Y, S.Z - BaseZ);
+			AddInfo(What);
+			TestTrue(What, BittenAfter > 0.f && BittenAfter < 25.f);
+			Spider->Destroy();
+		}
+	}
 	return true;
 }
 

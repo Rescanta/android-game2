@@ -19,6 +19,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Player/FPSCharacter.h"
+#include "World/LakeCastleNav.h"
 #include "World/LakeWorld.h"
 #include "Net/UnrealNetwork.h"
 #include "EngineUtils.h"
@@ -454,6 +455,32 @@ void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 	{
 		Waypoint = FVector2D(Player->GetActorLocation());
 	}
+}
+
+bool AEnemyBase::RouteThroughLakeCastle()
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const APawn* To = GetTarget();
+	if (!Lake || !To || !Lake->GetTerrain().HasLakeCastle())
+	{
+		return false;
+	}
+	const FLakeTerrain::FFrame Frame = Lake->GetTerrain().LakeCastleFrame();
+	const FVector Origin = Lake->GetActorLocation();
+	auto Feet = [&](const APawn* P)
+	{
+		const ACharacter* C = Cast<ACharacter>(P);
+		const FVector M = (P->GetActorLocation() - Origin) / 100.f;
+		return FVector(Frame.ToLocal(FVector2D(M)), M.Z - (C ? C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() / 100.f : 0.9f) - Lake->GetTerrain().LakeCastleBaseZ());
+	};
+	const FVector Me = Feet(this), Goal = Feet(To);
+	if (!LakeCastleNav::Applies(Me, Goal))
+	{
+		return false;
+	}
+	const FVector2D Next = LakeCastleNav::WalkPoint(Me, Goal);
+	Waypoint = FVector2D(Origin) + Frame.ToWorld(Next.X, Next.Y) * 100.f;
+	return true;
 }
 
 FEnemySense AEnemyBase::SensePlayer() const

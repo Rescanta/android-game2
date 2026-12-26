@@ -218,7 +218,7 @@ bool FCastleWorldBuildTest::RunTest(const FString& Parameters)
 	{
 		TArray<UProceduralMeshComponent*> PMCs;
 		Castle->GetComponents(PMCs);
-		int32 FlightsFound = 0, LionBody = 0, StepTreads = 0;
+		int32 FlightsFound = 0, LionBody = 0, StepTreads = 0, StoneSides = 0;
 		for (const UProceduralMeshComponent* PMC : PMCs)
 		{
 			if (!PMC->ComponentHasTag(TEXT("CastleStair")))
@@ -236,10 +236,12 @@ bool FCastleWorldBuildTest::RunTest(const FString& Parameters)
 			{
 				++StepTreads;
 			}
+			StoneSides += PMC->GetNumSections() > 2 && GetNameSafe(PMC->GetMaterial(2)).StartsWith(TEXT("MI_CastleStairStone")) ? 1 : 0;
 		}
 		TestEqual(TEXT("Every stair flight built as a CastleStair mesh"), FlightsFound, CastleLayout::Stairs().Num());
 		TestEqual(TEXT("Every stair flight uses lion stone below the steps"), LionBody, FlightsFound);
 		TestEqual(TEXT("Every stair flight keeps step stone on the treads"), StepTreads, FlightsFound);
+		TestEqual(TEXT("The side away from the middle in field stone, on all but the grand stairs in the middle"), StoneSides, FlightsFound - 1);
 	}
 
 	// 3. Shadow casters & phone performance budget (< 5000 always-drawn instances).
