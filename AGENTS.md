@@ -220,8 +220,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   `ALakeGameMode::TickHutArchers`, `AEnemyCreature::StationInHut`): 2 shoot from the porch (across the whole lake), 2 wait inside and replace the dead ones, a
   new one appears inside 4 s later; attached to the hut (they ride along, no physics), never counted for the waves; once the day is won they go in.
   CROCODILE (`ACrocodileEnemy`, `FLakeFinale::TickCrocodile`, `CrocodileRules::ChooseAmbush`; user's wish: only after the brute's death): comes out behind the player if there is near shore there, else
-  beside them; a real enemy, 5000 health (x1.5), health bar, orange dot, one bite kills, a little slower than the player walks, goes only for the player. From then on the lake is safe (`HasCrocodileLeftLake`,
-  user's wish): no strike in the water, and it doesn't bite anybody 35 cm+ deep either but waits on the shore. Tests `Tests/LastDayTests.cpp`, shots `33e*` (need the `33` shots before them), `33g`, `33h`.
+  beside them; a real enemy, 5000 health (x1.5), health bar, orange dot, one bite kills, a little slower than the player walks, goes only for the player. From then on nothing strikes at once in the water (`HasCrocodileLeftLake`,
+  user's wish), but it SWIMS after the player (user's wish): straight across the lake, 4.5 m/s (the player swims 3), out of sight under water where it is deep enough, up at them within 4.5 m (`ACrocodileEnemy::UpdateSwimming`). Tests `Tests/LastDayTests.cpp`, shots `33e*` (need the `33` shots before them), `33g`, `33h`.
   With the special items: confused bosses hurt only other enemies (never the player / allies), a clear-headed boss ignores confused
   enemies while the player lives, and the swap gun does nothing to a boss still in the woods (`AEnemyBase::CanBeSwapped`).
 - **BOSS BRUTE WITH THE AXE** (`CastleSurvivalRules::BossBrute`, `AEnemyCreature::MakeCastleBossBrute`; castle day 9 wave 6, once that wave's flyers left = its size - 1 (`BossBruteComes`), and Lake

@@ -152,21 +152,42 @@ bool FLastDayCrocodileHuntTest::RunTest(const FString& Parameters)
 	};
 	auto Shore = [&](const AActor* A) { const FVector2D P = (FVector2D(A->GetActorLocation()) - Origin) / 100.f; return T.ShoreDistance(P.X, P.Y); };
 
-	TestTrue(TEXT("3 m out in the lake: in the water"), ACrocodileEnemy::IsInWater(Victim));
-	Steps(60 * 12);
-	AddInfo(FString::Printf(TEXT("waits %.1f m from the shore, %.1f m from the swimmer"), Shore(Croc), FVector::Dist2D(Croc->GetActorLocation(), Victim->GetActorLocation()) / 100.f));
-	TestTrue(TEXT("it came out on land"), Shore(Croc) > 0.f);
-	TestTrue(TEXT("and near"), FVector::Dist2D(Croc->GetActorLocation(), Victim->GetActorLocation()) < 1500.f);
-	TestFalse(TEXT("nobody in the water is bitten"), Victim->IsDead() || Victim->GetHealth() < Victim->GetMaxHealth());
-	// Right in front of its jaws, still in the water: not bitten either.
-	Croc->SetActorLocation(Victim->GetActorLocation() + FVector(120.f, 0, 0));
-	Steps(30);
-	TestTrue(TEXT("not even next to it"), Victim->GetHealth() == Victim->GetMaxHealth());
+	auto Caught = [&](float MaxSeconds, float& Deepest, bool& bSwam)
+	{
+		Deepest = 1.e6f;
+		bSwam = false;
+		for (float Time = 0.f; Time < MaxSeconds; Time += 1.f / 60.f)
+		{
+			Steps(1);
+			bSwam |= Croc->IsSwimming();
+			Deepest = FMath::Min(Deepest, float(Croc->GetActorLocation().Z) + 55.f - Lake->GetWaterZ()); // top of its capsule
+			if (Victim->IsDead())
+			{
+				return Time;
+			}
+		}
+		return -1.f;
+	};
+	// A swimmer 20 m out: swum after under water, and bitten.
+	float Deepest = 0.f;
+	bool bSwam = false;
+	const FVector2D Out = Origin + T.PointAt(Theta, -20.f) * 100.f;
+	Victim->SetActorLocation(FVector(Out, Lake->GetWaterZ() - 28.f));
+	float Took = Caught(25.f, Deepest, bSwam);
+	AddInfo(FString::Printf(TEXT("swimmer caught after %.1f s, back %.0f cm from the surface at the deepest, ends %.1f m from the shore"), Took, Deepest, Shore(Croc)));
+	TestTrue(TEXT("the swimmer is caught"), Took > 2.f && bSwam);
+	TestTrue(TEXT("it came under water"), Deepest < -40.f);
 
-	Victim->SetActorLocation(Put(16.f, 110.f));
-	TestFalse(TEXT("on land"), ACrocodileEnemy::IsInWater(Victim));
-	Steps(60 * 10);
-	TestTrue(TEXT("caught on land: one bite"), Victim->IsDead());
+	// And back out of the lake after somebody on the far side of it.
+	Victim->Destroy();
+	Steps(2);
+	const FVector2D Far = Origin + T.PointAt(Theta + 1.2f, 14.f) * 100.f;
+	Victim = World->SpawnActor<AAllyFighter>(AAllyFighter::StaticClass(), FVector(Far, Lake->GetGroundZ(Far) + 110.f), FRotator::ZeroRotator, Always);
+	Victim->GetCharacterMovement()->DisableMovement();
+	Victim->SetActorTickEnabled(false);
+	Took = Caught(60.f, Deepest, bSwam);
+	AddInfo(FString::Printf(TEXT("on land caught after %.1f s, %.1f m from the shore"), Took, Shore(Croc)));
+	TestTrue(TEXT("climbs out and catches them on land: one bite"), Took > 0.f && !Croc->IsSwimming() && Shore(Croc) > 5.f);
 
 	// It can be beaten.
 	const float Full = Croc->GetHealth();

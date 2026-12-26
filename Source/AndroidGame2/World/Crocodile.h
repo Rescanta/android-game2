@@ -48,6 +48,11 @@ namespace CrocodileRules
 	// The one that comes out of the lake on Lake day 12, once the brute with the axe is dead (FLakeFinale, ACrocodileEnemy).
 	constexpr float LandHealth = 5000.f;       // x1.5 on the Lake like everybody's
 	constexpr float LandSpeedCmS = 710.f;      // a little slower than the player walks
+	constexpr float SwimSpeedCmS = 450.f;      // half as fast again as the player swims
+	constexpr float SwimDepthCm = 165.f;       // its feet this far under the surface: nothing of it shows (where the lake is deep enough)
+	constexpr float SwimFromCm = 90.f;         // swims in water deeper than this, walks out again below SwimUntilCm
+	constexpr float SwimUntilCm = 70.f;
+	constexpr float RiseWithinCm = 450.f;      // this near it comes up at its victim
 	constexpr float BiteReachCm = 185.f;       // from its middle to the player's: one bite kills
 	constexpr float BiteHeightCm = 190.f;
 	/** Beyond this angle from where the player looks a spot counts as beside or behind them (out of the picture). */

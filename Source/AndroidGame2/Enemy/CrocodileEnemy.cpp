@@ -16,7 +16,7 @@ namespace CrocodileEnemyLocal
 	constexpr float Scale = 1.35f;     // ~5.5 m from the snout to the tip of the tail
 	constexpr float HalfHeight = 55.f;
 	constexpr float BackZ = 40.f;      // middle of the body over the ground (before Scale)
-	constexpr float Afloat = 45.f;     // this deep under the surface its feet hang when it swims
+	constexpr float Afloat = 45.f;     // this deep a dead one lies in the water
 }
 
 ACrocodileEnemy::ACrocodileEnemy()
@@ -27,6 +27,8 @@ ACrocodileEnemy::ACrocodileEnemy()
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	Move->MaxWalkSpeed = CrocodileRules::LandSpeedCmS;
 	Move->RotationRate = FRotator(0.f, 260.f, 0.f);
+	Move->MaxFlySpeed = CrocodileRules::SwimSpeedCmS; // (swimming)
+	Move->BrakingDecelerationFlying = 900.f;
 	Move->MaxStepHeight = 50.f;
 	Move->Mass = 900.f;
 }
@@ -103,15 +105,46 @@ void ACrocodileEnemy::BuildBody()
 	CrocodileModel::BuildHead(Head, LowerJaw, Mats, Add);
 }
 
-bool ACrocodileEnemy::IsInWater(const APawn* Pawn)
+void ACrocodileEnemy::UpdateSwimming(float DeltaSeconds, const APawn* Victim)
 {
-	const ALakeWorld* Lake = Pawn ? ALakeWorld::Find(Pawn->GetWorld()) : nullptr;
+	using namespace CrocodileRules;
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	if (!Lake)
 	{
-		return false;
+		return;
 	}
-	const FVector L = Pawn->GetActorLocation();
-	return CrocodileRules::InReach(Lake->IsOverWater(FVector2D(L)), Lake->GetWaterZ() - (L.Z - Pawn->GetSimpleCollisionHalfHeight()));
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	const float Half = CrocodileEnemyLocal::HalfHeight, WaterZ = Lake->GetWaterZ();
+	const FVector L = GetActorLocation();
+	auto Bed = [&](const FVector& At) { return FMath::Max(Lake->GetGroundZ(FVector2D(At)), WaterZ - FLakeTerrain::LakeFloorDepth * 100.f); };
+	const float Depth = WaterZ - Bed(L);
+	const bool bInIt = L.Z - Half < WaterZ; // (not on the pier)
+	if (!bSwimming && Depth > SwimFromCm && bInIt)
+	{
+		bSwimming = true;
+		Move->SetMovementMode(MOVE_Flying);
+	}
+	else if (bSwimming && Depth < SwimUntilCm)
+	{
+		bSwimming = false;
+		SwimClimb = 0.f;
+		Move->SetMovementMode(MOVE_Falling); // finds its feet on the bank
+	}
+	if (!bSwimming)
+	{
+		return;
+	}
+	// Hidden under water; near its victim up (or down) at them. Never into the bed or the rising bank ahead.
+	float WantZ = WaterZ - SwimDepthCm + Half;
+	if (Victim && FVector::Dist2D(Victim->GetActorLocation(), L) < RiseWithinCm)
+	{
+		WantZ = FMath::Min(Victim->GetActorLocation().Z - 30.f, WaterZ);
+	}
+	WantZ = FMath::Max(WantZ, FMath::Max(Bed(L), Bed(L + GetActorForwardVector() * 80.f)) + Half + 12.f);
+	const float Z = FMath::FInterpConstantTo(L.Z, WantZ, DeltaSeconds, 260.f);
+	SwimClimb = DeltaSeconds > 0.f ? (Z - L.Z) / DeltaSeconds : 0.f;
+	SetActorLocation(FVector(L.X, L.Y, Z), true);
+	Move->Velocity.Z = 0.f;
 }
 
 FVector ACrocodileEnemy::GetAimPoint() const
@@ -131,27 +164,24 @@ void ACrocodileEnemy::Tick(float DeltaSeconds)
 	FlinchTime = 0.f; // far too heavy to be stopped by a shot
 	BiteCooldown = FMath::Max(0.f, BiteCooldown - DeltaSeconds);
 	SnapAnim = FMath::Max(0.f, SnapAnim - DeltaSeconds * 2.f);
-	UpdateSense(DeltaSeconds, 30.f); // round the lake on land, never across it
+	UpdateSense(DeltaSeconds, 30.f, true); // straight at them, across the lake too
 	RouteThroughLakeCastle();
 	APawn* Victim = GetTarget();
+	UpdateSwimming(DeltaSeconds, Victim);
 	const FEnemySense In = SensePlayer();
 	if (Victim && In.bPlayerAlive)
 	{
-		const bool bSafe = IsInWater(Victim);
-		const bool bReached = In.HorizontalDistance < CrocodileRules::BiteReachCm && In.VerticalDistance < CrocodileRules::BiteHeightCm;
-		// Somebody in the water: up to the nearest place on the shore, and wait there.
-		const bool bThere = bSafe && FVector2D::Distance(Waypoint, FVector2D(GetActorLocation())) < 120.f;
-		if (bThere || (bReached && !bSafe))
+		if (In.HorizontalDistance < CrocodileRules::BiteReachCm && In.VerticalDistance < CrocodileRules::BiteHeightCm)
 		{
 			TurnTowardsPlayer(DeltaSeconds, 6.f);
+			if (BiteCooldown <= 0.f && PlayerInFront(0.2f) && HasClearReach(Victim))
+			{
+				Bite(Victim);
+			}
 		}
 		else
 		{
 			WalkToWaypoint(DeltaSeconds, 2.f);
-		}
-		if (bReached && !bSafe && BiteCooldown <= 0.f && PlayerInFront(0.2f) && HasClearReach(Victim))
-		{
-			Bite(Victim);
 		}
 	}
 	Animate(DeltaSeconds);
@@ -187,39 +217,50 @@ void ACrocodileEnemy::Animate(float DeltaSeconds)
 		// Rolls over onto its back, legs up, jaws open.
 		const float T = FMath::SmoothStep(0.f, 1.f, float(GetWorld()->GetTimeSeconds() - DeathTime) / 0.9f);
 		Body->SetRelativeRotation(FRotator(Pitch, 0.f, 172.f * T));
-		Body->SetRelativeLocation(FVector(0, 0, -HalfHeight + FMath::Sin(T * UE_PI) * 25.f + T * BackZ * 1.6f * Scale));
+		// (Killed in the lake: drifts up to the surface.)
+		const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+		const float Up = Lake ? FMath::Max(0.f, Lake->GetWaterZ() - Afloat - (GetActorLocation().Z - HalfHeight)) * T : 0.f;
+		Body->SetRelativeLocation(FVector(0, 0, -HalfHeight + Up + FMath::Sin(T * UE_PI) * 25.f + T * BackZ * 1.6f * Scale));
 		LowerJaw->SetRelativeRotation(FRotator(-28.f * T, 0.f, 0.f));
 		return;
 	}
 	const float Speed = GetVelocity().Size2D();
 	const float Moving = FMath::Clamp(Speed / 300.f, 0.f, 1.f);
 	Stride += DeltaSeconds * (Speed / 48.f + 1.f);
-	// Afloat at the surface while its feet are on the lake bed; its body along the slope of the bank.
-	float Lift = 0.f, WantPitch = 0.f;
-	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+	// Its body along the slope of the ground; in the water the way it swims.
+	float WantPitch = 0.f;
+	if (bSwimming)
+	{
+		WantPitch = FMath::Clamp(SwimClimb * 0.1f, -20.f, 25.f);
+	}
+	else if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 	{
 		const FVector L = GetActorLocation(), F = GetActorForwardVector();
-		const float Feet = L.Z - HalfHeight, Surface = Lake->GetWaterZ() - Afloat;
-		if (FMath::Abs(Feet - Lake->GetGroundZ(FVector2D(L))) < 80.f) // (not on a floor or a stone)
+		if (FMath::Abs(L.Z - HalfHeight - Lake->GetGroundZ(FVector2D(L))) < 80.f) // (not on a floor or a stone)
 		{
 			constexpr float Span = 130.f;
-			Lift = FMath::Max(0.f, Surface - Feet);
-			const float Front = FMath::Max(Lake->GetGroundZ(FVector2D(L + F * Span)), Surface), Back = FMath::Max(Lake->GetGroundZ(FVector2D(L - F * Span)), Surface);
+			const float Front = Lake->GetGroundZ(FVector2D(L + F * Span)), Back = Lake->GetGroundZ(FVector2D(L - F * Span));
 			WantPitch = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(Front - Back, 2.f * Span)), -35.f, 35.f);
 		}
 	}
 	Pitch = FMath::FInterpTo(Pitch, WantPitch, DeltaSeconds, 8.f);
 	const float Sway = FMath::Sin(Stride);
-	Body->SetRelativeLocation(FVector(0, 0, -HalfHeight + Lift + FMath::Abs(FMath::Cos(Stride)) * 5.f * Moving));
+	Body->SetRelativeLocation(FVector(0, 0, -HalfHeight + (bSwimming ? 0.f : FMath::Abs(FMath::Cos(Stride)) * 5.f * Moving)));
 	Body->SetRelativeRotation(FRotator(Pitch, Sway * 5.f * Moving, Sway * 3.f * Moving));
 	Head->SetRelativeRotation(FRotator(4.f + SnapAnim * 14.f, -Sway * 8.f * Moving, 0.f));
 	LowerJaw->SetRelativeRotation(FRotator(-(16.f + 14.f * FMath::Abs(FMath::Sin(Stride * 0.6f))) * (1.f - SnapAnim), 0.f, 0.f));
 	for (int32 i = 0; i < Tail.Num(); ++i)
 	{
-		Tail[i]->SetRelativeRotation(FRotator(0.f, FMath::Sin(Stride - 0.9f * (i + 1)) * (5.f + 11.f * Moving), 0.f));
+		Tail[i]->SetRelativeRotation(FRotator(0.f, FMath::Sin(Stride - 0.9f * (i + 1)) * (5.f + (bSwimming ? 17.f : 11.f) * Moving), 0.f));
 	}
 	for (int32 i = 0; i < Legs.Num(); ++i)
 	{
+		if (bSwimming)
+		{
+			// Laid back along its sides: the tail does the work.
+			Legs[i]->SetRelativeRotation(FRotator(0.f, (i % 2 == 0 ? -1.f : 1.f) * 55.f, 0.f));
+			continue;
+		}
 		// Diagonal pairs together, like a trotting lizard.
 		const float Phase = Stride + ((i == 0 || i == 3) ? 0.f : UE_PI);
 		const float Side = i % 2 == 0 ? -1.f : 1.f;
