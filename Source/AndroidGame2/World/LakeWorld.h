@@ -430,6 +430,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatMountain;
 	/** Lake map's big old castle walls (M_LakeCastleStone: the user's mossy stone block wall photo). */
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLakeCastleStone;
+	UPROPERTY(Transient) TObjectPtr<class UTexture2D> TexCastleGrass;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> CastleBoundary;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> Boundary;
 	// Survival 2 (Ruined Arena) meshes & materials (World/LakeWorldRuins.cpp).

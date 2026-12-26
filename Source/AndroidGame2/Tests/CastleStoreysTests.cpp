@@ -11,7 +11,9 @@
 #include "Engine/StaticMesh.h"
 #include "ProceduralMeshComponent.h"
 #include "Engine/Engine.h"
+#include "Engine/Texture.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Enemy/EnemyCreature.h"
 #include "Game/CastleSurvivalRules.h"
 #include "Game/GameSettings.h"
@@ -606,6 +608,46 @@ bool FCastleNoFlickerTest::RunTest(const FString&)
 		}
 	}
 	TestEqual(TEXT("Flickering pairs"), Bad, 0);
+	return true;
+}
+
+/** Castle Defence's garden beds (courtyard + lower yard) use T_CastleGrass with black vertex colour so M_Terrain shows pure grass, not gravel/dirt. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCastleGardenBedGrassTest, "AndroidGame2.Castle.GardenBedGrass", CastleStoreysLocal::Flags)
+bool FCastleGardenBedGrassTest::RunTest(const FString&)
+{
+	CastleStoreysLocal::FStoreysWorld W;
+	TArray<UProceduralMeshComponent*> Meshes;
+	W.Castle->GetComponents(Meshes);
+	int32 GrassBeds = 0;
+	for (UProceduralMeshComponent* M : Meshes)
+	{
+		if (M->GetNumSections() != 1)
+		{
+			continue;
+		}
+		const FProcMeshSection* Sec = M->GetProcMeshSection(0);
+		if (!Sec || Sec->ProcVertexBuffer.Num() != 4)
+		{
+			continue;
+		}
+		UMaterialInstanceDynamic* MID = Cast<UMaterialInstanceDynamic>(M->GetMaterial(0));
+		if (!MID || MID->GetName() != TEXT("M_Terrain_Shadowed"))
+		{
+			continue;
+		}
+		UTexture* GrassTex = nullptr;
+		TestTrue(TEXT("M_Terrain_Shadowed has Grass parameter"), MID->GetTextureParameterValue(FMaterialParameterInfo(TEXT("Grass")), GrassTex));
+		TestEqual(TEXT("Castle Grass parameter is T_CastleGrass"), GetNameSafe(GrassTex), FString(TEXT("T_CastleGrass")));
+		for (const FProcMeshVertex& V : Sec->ProcVertexBuffer)
+		{
+			TestEqual(TEXT("Grass slab vertex R is 0"), int32(V.Color.R), 0);
+			TestEqual(TEXT("Grass slab vertex G is 0"), int32(V.Color.G), 0);
+			TestEqual(TEXT("Grass slab vertex B is 0"), int32(V.Color.B), 0);
+		}
+		++GrassBeds;
+	}
+	TestEqual(TEXT("All 6 garden beds (4 courtyard + 2 lower yard) have grass slabs"), GrassBeds,
+		CastleLayout::GardenBeds().Num() + CastleLayout::YardBeds().Num());
 	return true;
 }
 

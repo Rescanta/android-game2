@@ -861,6 +861,7 @@ void ALakeWorld::LoadAssets()
 	MatCastleBannerBlue = MatOptional(TEXT("MI_CastleBannerBlue"));
 	MatMountain = MatOptional(TEXT("M_Mountain"));
 	MatLakeCastleStone = MatOptional(TEXT("M_LakeCastleStone"));
+	TexCastleGrass = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Lake/Textures/T_CastleGrass.T_CastleGrass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 
 	// Survival 2 (Ruined Arena) meshes & materials.
 	RuinsPillarMeshes.Reset();

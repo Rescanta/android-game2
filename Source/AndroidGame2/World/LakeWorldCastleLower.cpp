@@ -19,6 +19,8 @@ namespace CastleBuildLocal
 {
 	UProceduralMeshComponent* AddPrism(AActor* Owner, USceneComponent* Root, const FVector& CenterCm, float RadiusCm,
 		float Z0Cm, float Z1Cm, int32 Sides, UMaterialInterface* Mat, bool bCollide, float AngleOffsetRad);
+	UProceduralMeshComponent* AddGrassSlab(AActor* Owner, USceneComponent* Root, const FVector& OriginCm,
+		float X0M, float X1M, float Y0M, float Y1M, float ZTopM, UMaterialInterface* Mat);
 }
 
 namespace CastleLowerLocal
@@ -465,7 +467,7 @@ void ALakeWorld::BuildCastleYard()
 		CastleBox(MatCastleStoneTrim, Bed.X0, Bed.X1, Bed.Y1 - T, Bed.Y1, LowZ, Z1);
 		CastleBox(MatCastleStoneTrim, Bed.X0, Bed.X0 + T, Bed.Y0, Bed.Y1, LowZ, Z1);
 		CastleBox(MatCastleStoneTrim, Bed.X1 - T, Bed.X1, Bed.Y0, Bed.Y1, LowZ, Z1);
-		CastleBox(MatTerrain, Bed.X0 + T, Bed.X1 - T, Bed.Y0 + T, Bed.Y1 - T, LowZ - 0.05f, LowZ + 0.04f);
+		Generated.Add(CastleBuildLocal::AddGrassSlab(this, Root, GetActorLocation(), Bed.X0 + T, Bed.X1 - T, Bed.Y0 + T, Bed.Y1 - T, LowZ + 0.04f, MatTerrain));
 	}
 	const FVector2D Well = YardWell();
 	{
