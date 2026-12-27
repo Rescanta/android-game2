@@ -50,7 +50,7 @@ namespace LabyrinthFoes
 
 	FString ComingText(EFoe Foe)
 	{
-		return FString::Printf(TEXT("%s %s COMING!"), Name(Foe), Foe == EFoe::Axe ? TEXT("IS") : TEXT("ARE"));
+		return FString::Printf(TEXT("%s %s IN THE LABYRINTH!"), Name(Foe), Foe == EFoe::Axe ? TEXT("IS") : TEXT("ARE"));
 	}
 
 	FString BeatenText(EFoe Foe)
@@ -81,10 +81,10 @@ namespace LabyrinthFoes
 		return A;
 	}
 
-	bool FRun::Tick(float DeltaSeconds, int32 AliveNow, EFoe* OutNewKind)
+	bool FRun::Tick(float DeltaSeconds, int32 AfterPlayer, EFoe* OutNewKind)
 	{
 		Seconds += FMath::Max(0.f, DeltaSeconds);
-		if (Stage >= Stages().Num() || Queue.Num() > 0 || AliveNow > MaxAliveForMore)
+		if (Stage >= Stages().Num() || Queue.Num() > 0 || AfterPlayer > MaxAliveForMore)
 		{
 			return false;
 		}

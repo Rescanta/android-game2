@@ -389,8 +389,8 @@ bool FLabyrinthPlayTest::RunTest(const FString& Parameters)
 {
 	using namespace LabyrinthLayout;
 	using LabyrinthFoes::EFoe;
-	// The game mode itself: somebody walks the way out back and forth, shooting whoever they see after a while. All 27 come, always out
-	// of sight and never a crowd, everybody finds the player, and in the end nobody is left.
+	// The game mode itself: somebody walks the way out back and forth, shooting whoever they see after a while. All 27 appear, always out
+	// of sight; they stand where they are until they see the player and go after them from then on; in the end nobody is left.
 	for (const int32 Level : { 12, 13 })
 	{
 		UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("LabyrinthPlayWorld"));
@@ -436,10 +436,17 @@ bool FLabyrinthPlayTest::RunTest(const FString& Parameters)
 						}
 					}
 				}
+				struct FWatch
+				{
+					FVector From = FVector::ZeroVector;
+					bool bWoke = false;
+				};
+				TMap<TWeakObjectPtr<AEnemyBase>, FWatch> Watched;
+				int32 Strayed = 0, Woke = 0, Chased = 0, Asleep = 0, Sought = 0;
 				TMap<TWeakObjectPtr<AEnemyBase>, float> SeenFor; // (not by address: a new one can get a dead one's)
 				TSet<TWeakObjectPtr<AEnemyBase>> Buried;
 				int32 Came = 0, InSight = 0, TooNear = 0, Most = 0, Got = 0, ByGun = 0;
-				float Longest = 0.f, Seconds = 0.f;
+				float Seconds = 0.f;
 				constexpr float Dt = 1.f / 25.f;
 				for (int32 Frame = 0; Frame < 25 * 60 * 20 && !GM->GetLabyrinthFoes().IsAllBeaten(); ++Frame, Seconds += Dt)
 				{
@@ -468,14 +475,38 @@ bool FLabyrinthPlayTest::RunTest(const FString& Parameters)
 							InSight += !World->LineTraceSingleByObjectType(Hit, Player->GetPawnViewLocation(), E->GetActorLocation(), FCollisionObjectQueryParams(ECC_WorldStatic));
 							TooNear += FVector::Dist(E->GetActorLocation(), Player->GetActorLocation()) < 800.f;
 							SeenFor.Add(E, 0.f);
+							Watched.Add(E).From = E->GetActorLocation();
+							continue;
+						}
+						FWatch& Watch = Watched.FindOrAdd(E);
+						if (E->IsWaitingToSee())
+						{
+							if (!Watch.bWoke) // (one that has lost the player again stops where it is then)
+							{
+								++Asleep;
+								Strayed += FVector::Dist2D(Watch.From, E->GetActorLocation()) > 120.f;
+							}
+						}
+						else if (!Watch.bWoke)
+						{
+							Watch.bWoke = true;
+							++Woke;
+							TestTrue(Name + TEXT("it wakes because it sees the player"), E->CanSeeTarget());
+						}
+						// Never met for a minute: the player goes and finds it.
+						if (!Watch.bWoke && World->GetTimeSeconds() - E->CreationTime > 60.f)
+						{
+							++Sought;
+							E->TakeDamage(1e7f, FDamageEvent(), PC, Player);
+							Buried.Add(E);
 							continue;
 						}
 						// Seen for 3 s in all: shot dead.
 						float& Seen = SeenFor.FindOrAdd(E);
 						Seen += E->CanSeeTarget() ? Dt : 0.f;
-						Longest = FMath::Max(Longest, Seen > 0.f ? 0.f : float(World->GetTimeSeconds() - E->CreationTime));
 						if (Seen > 3.f)
 						{
+							Chased += FVector::Dist2D(Watch.From, E->GetActorLocation()) > 200.f;
 							++Got;
 							E->TakeDamage(1e7f, FDamageEvent(), PC, Player);
 							Buried.Add(E);
@@ -488,13 +519,14 @@ bool FLabyrinthPlayTest::RunTest(const FString& Parameters)
 						GM->SkipLabyrinthTime(Quiet - 1.f); // (nothing happens until then)
 					}
 				}
-				AddInfo(FString::Printf(TEXT("%s%d came, %d shot here and %d by auto fire in %.0f s, at most %d at a time, the longest search %.0f s"), *Name, Came, Got, ByGun, Seconds, Most, Longest));
+				AddInfo(FString::Printf(TEXT("%s%d came, %d shot here and %d by auto fire in %.0f s, %d never met, at most %d at a time; %d saw the player, %d came after them"), *Name, Came, Got, ByGun, Seconds, Sought, Most, Woke, Chased));
+				TestTrue(Name + TEXT("they wait"), Asleep > 1000);
+				TestEqual(Name + TEXT("nobody moves before seeing the player"), Strayed, 0);
+				TestTrue(Name + TEXT("those who see the player go after them"), Woke >= 4 && Chased >= 2);
 				TestEqual(Name + TEXT("all of them came"), Came, LabyrinthFoes::TotalFoes());
 				TestTrue(Name + TEXT("all beaten"), GM->GetLabyrinthFoes().IsAllBeaten() && GM->GetLabyrinthFoesLeft() == 0);
 				TestEqual(Name + TEXT("nobody appeared in sight"), InSight, 0);
 				TestEqual(Name + TEXT("nobody appeared too near"), TooNear, 0);
-				TestTrue(Name + TEXT("never a crowd"), Most <= LabyrinthFoes::MaxAliveForMore + 4);
-				TestTrue(Name + TEXT("nobody searches for the player for ever"), Longest < 60.f);
 				TestEqual(Name + TEXT("the grenades aren't filled up"), Player->GetGrenades(), Bag);
 				TestEqual(Name + TEXT("no money in there"), GM->GetKillPopups().Num(), 0);
 			}

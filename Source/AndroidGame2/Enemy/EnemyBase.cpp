@@ -454,6 +454,7 @@ void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(EnemySight), false, this);
 	bLineOfSight = !GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Params) || Hit.GetActor() == Player;
+	bWaitsToSee &= !(bLineOfSight && IsTargetAlive(Player) && FVector::Dist(From, To) < SeesWithinCm);
 
 	// Route: through the Grand Castle's doorways and up its stairs; around the lake when the straight line crosses water
 	// (unless flying).
@@ -523,7 +524,7 @@ FEnemySense AEnemyBase::SensePlayer() const
 {
 	const APawn* Player = GetTarget();
 	FEnemySense In;
-	In.bPlayerAlive = IsTargetAlive(Player);
+	In.bPlayerAlive = IsTargetAlive(Player) && !bWaitsToSee; // (nobody to go for yet)
 	if (Player)
 	{
 		In.DistanceToPlayer = FVector::Dist(Player->GetActorLocation(), GetActorLocation());
@@ -683,6 +684,7 @@ float AEnemyBase::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent
 		}
 	}
 	AlertAround(GetWorld(), GetActorLocation(), HurtAlertCm);
+	bWaitsToSee = false;
 	Health = FMath::Max(0.f, Health - Amount);
 	bKilledByHeadshot = bHeadshot && IsDead();
 	FlinchTime = 0.2f;

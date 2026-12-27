@@ -1,4 +1,4 @@
-// The labyrinth's enemies (rules: LabyrinthFoes): when they come, where they appear, and those the player has left behind.
+// The labyrinth's enemies (rules: LabyrinthFoes): when they come, where they appear, and those who have lost the player.
 
 #include "Game/LakeGameMode.h"
 
@@ -60,7 +60,7 @@ const AEnemyCreature* ALakeGameMode::GetLabyrinthBrute() const
 	for (const AEnemyBase* E : Enemies)
 	{
 		const AEnemyCreature* C = Cast<AEnemyCreature>(E);
-		if (bLabyrinth && IsValid(C) && !C->IsDead() && C->GetLabyrinthFoe() == LabyrinthFoes::EFoe::Axe)
+		if (bLabyrinth && IsValid(C) && !C->IsDead() && !C->IsWaitingToSee() && C->GetLabyrinthFoe() == LabyrinthFoes::EFoe::Axe)
 		{
 			return C;
 		}
@@ -81,7 +81,7 @@ bool ALakeGameMode::FindLabyrinthSpot(const ALakeWorld& Lake, const AFPSCharacte
 	const FLabyrinthNav& Nav = Lake.GetLabyrinthNav();
 	const FVector PlayerFeet = LabyrinthFeet(Player);
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(LabyrinthSpotRoom), false, Ignore);
-	const TPair<int32, int32> Ranges[] = { { LabyrinthFoes::SpawnMinSteps, LabyrinthFoes::SpawnMaxSteps }, { 3, 30 } };
+	const TPair<int32, int32> Ranges[] = { { LabyrinthFoes::SpawnMinSteps, LabyrinthFoes::SpawnMaxSteps }, { 3, 60 } };
 	for (const TPair<int32, int32>& Range : Ranges)
 	{
 		TArray<int32> Cells = Nav.CellsAround(Lake.ToMetres(PlayerFeet), Range.Key, Range.Value, bFly);
@@ -132,7 +132,12 @@ void ALakeGameMode::TickLabyrinthFoes(const ALakeWorld& Lake, AFPSCharacter& Pla
 
 	// The clock: who comes now.
 	EFoe NewKind = EFoe::Count;
-	if (LabyrinthFoeRun.Tick(DeltaSeconds, GetAliveEnemies(), &NewKind))
+	int32 AfterPlayer = 0;
+	for (const FLabyrinthTrack& T : LabyrinthTracks)
+	{
+		AfterPlayer += T.Foe.IsValid() && !T.Foe->IsDead() && !T.Foe->IsWaitingToSee();
+	}
+	if (LabyrinthFoeRun.Tick(DeltaSeconds, AfterPlayer, &NewKind))
 	{
 		SayLabyrinthNews(ComingText(NewKind), false, 5.f);
 		if (Audio && NewKind != EFoe::Spear)
@@ -153,15 +158,15 @@ void ALakeGameMode::TickLabyrinthFoes(const ALakeWorld& Lake, AFPSCharacter& Pla
 		LabyrinthFoeWait = BetweenSeconds;
 		if (FindLabyrinthSpot(Lake, Player, Radius, Half, bFly, nullptr, Feet))
 		{
-			const float Yaw = (Player.GetActorLocation() - Feet).GetSafeNormal2D().Rotation().Yaw;
-			if (PlaceLabyrinthFoe(Foe, Feet, Yaw, LabyrinthFoeNumber++))
+			if (AEnemyCreature* C = PlaceLabyrinthFoe(Foe, Feet, Rng.FRandRange(-180.f, 180.f), LabyrinthFoeNumber++))
 			{
+				C->WaitToSee();
 				LabyrinthFoeRun.Queue.RemoveAt(0);
 			}
 		}
 	}
 
-	// Left behind (no way to the player, far away, or held up by something) and out of sight: comes round from closer by.
+	// Lost the player (no way there, far behind, or held up by something): gives up, until the player comes in sight again.
 	const FLabyrinthNav& Nav = Lake.GetLabyrinthNav();
 	LabyrinthTracks.RemoveAll([](const FLabyrinthTrack& T) { return !T.Foe.IsValid() || T.Foe->IsDead(); });
 	int32 Alive[NumFoes] = {};
@@ -169,28 +174,19 @@ void ALakeGameMode::TickLabyrinthFoes(const ALakeWorld& Lake, AFPSCharacter& Pla
 	{
 		AEnemyCreature& C = *T.Foe;
 		++Alive[int32(C.GetLabyrinthFoe())];
-		const FVector Feet = LabyrinthFeet(C);
-		const int32 Cell = Nav.CellOf(Lake.ToMetres(Feet));
+		if (C.IsWaitingToSee())
+		{
+			T.Lost = T.InCell = 0.f;
+			continue;
+		}
+		const int32 Cell = Nav.CellOf(Lake.ToMetres(LabyrinthFeet(C)));
 		T.InCell = Cell == T.Cell ? T.InCell + DeltaSeconds : 0.f;
 		T.Cell = Cell;
 		const int32 Steps = C.GetMazeSteps();
-		const bool bHeldUp = T.InCell > StuckSeconds && !C.CanSeeTarget();
-		T.Lost = Steps < 0 || Steps > LostSteps || bHeldUp ? T.Lost + DeltaSeconds : 0.f;
-		if (T.Lost < (bHeldUp ? 0.5f : LostSeconds))
+		T.Lost = !C.CanSeeTarget() && (Steps < 0 || Steps > LostSteps) ? T.Lost + DeltaSeconds : 0.f;
+		if (T.Lost > LostSeconds || (T.InCell > StuckSeconds && !C.CanSeeTarget()))
 		{
-			continue;
-		}
-		T.Lost -= 1.f; // (not again before a second has passed)
-		const float Radius = C.GetCapsuleComponent()->GetScaledCapsuleRadius(), Half = C.GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-		const bool bFly = C.GetKind() == EEnemyKind::Flyer;
-		FVector To;
-		if (!SeesLabyrinthBody(*GetWorld(), Player, &C, Feet, Radius, Half) && FindLabyrinthSpot(Lake, Player, Radius, Half, bFly, &C, To))
-		{
-			C.GetCharacterMovement()->StopMovementImmediately();
-			C.SetActorLocation(To + FVector(0, 0, bFly ? FLabyrinthNav::FlyHeightM * 100.f : Half + 4.f), false, nullptr, ETeleportType::TeleportPhysics);
-			C.OnTeleported();
-			T.Lost = T.InCell = 0.f;
-			UE_LOG(LogTemp, Log, TEXT("Labyrinth: %s (left behind, %d cells away) comes round from closer by"), *C.GetName(), Steps);
+			C.WaitToSee();
 		}
 	}
 

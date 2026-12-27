@@ -8,7 +8,7 @@
  * other by the clock: spear creatures, flyers, giants, flying fire breathers, and last the red brute with the axe. Each
  * comes in a few groups; once all of them are dead nobody comes any more and the player can find the way out in peace.
  * Getting out before the strong ones come is just as good. The same in every level. Plain C++ (tests: Labyrinth.Foes);
- * ALakeGameMode places them (out of sight, near by on foot) and FLabyrinthNav shows them the way.
+ * ALakeGameMode places them (out of sight; they stand there until they see the player) and FLabyrinthNav shows them the way.
  */
 namespace LabyrinthFoes
 {
@@ -37,7 +37,7 @@ namespace LabyrinthFoes
 	ANDROIDGAME2_API FString BeatenText(EFoe Foe);
 	inline constexpr const TCHAR* AllBeatenText = TEXT("ALL ENEMIES DEFEATED  -  now find the way out in peace");
 
-	/** A group waits while more than this many are still alive (so that a slow start doesn't end in a crowd). */
+	/** A group waits while more than this many are after the player (so that a slow start doesn't end in a crowd). */
 	inline constexpr int32 MaxAliveForMore = 4;
 	/** Of one group, one after the other. */
 	inline constexpr float BetweenSeconds = 0.7f;
@@ -64,12 +64,13 @@ namespace LabyrinthFoes
 	inline constexpr int32 MaxGrenades = 8;
 	inline int32 RollGrenades(FRandomStream& Rng) { return Rng.RandRange(MinGrenades, MaxGrenades); }
 
-	// Where they appear: this many cells (5 m each) from the player on foot, out of sight.
+	// Where they appear: anywhere this many cells (5 m each) from the player on foot, out of sight. There they stand until they see
+	// the player (user's wish; AEnemyBase::WaitToSee), and only then go after them.
 	inline constexpr int32 SpawnMinSteps = 5;
-	inline constexpr int32 SpawnMaxSteps = 12;
+	inline constexpr int32 SpawnMaxSteps = 30;
 	/** Straight through the walls no nearer than this (metres). */
 	inline constexpr float SpawnMinMetres = 9.f;
-	/** Left behind (further away than this on foot, no way at all, or stuck) for this long, and out of sight: comes round from somewhere closer. */
+	/** Left behind (further away than this on foot, no way at all, or stuck) for this long: it gives up and stands there until it sees the player again. */
 	inline constexpr int32 LostSteps = 18;
 	inline constexpr float LostSeconds = 7.f;
 	inline constexpr float StuckSeconds = 9.f;
@@ -83,8 +84,8 @@ namespace LabyrinthFoes
 		TArray<EFoe> Queue;    // sent, not in the maze yet
 		bool bBeaten[NumFoes] = {};
 
-		/** AliveNow: all enemies in the maze. True: the next kind has just started to come (Queue has its first group). */
-		bool Tick(float DeltaSeconds, int32 AliveNow, EFoe* OutNewKind = nullptr);
+		/** AfterPlayer: the enemies that have seen the player. True: the next kind has just started to come (Queue has its first group). */
+		bool Tick(float DeltaSeconds, int32 AfterPlayer, EFoe* OutNewKind = nullptr);
 		/** AliveOf[kind] = in the maze. The kind all of whom have just been beaten (once each), or Count. */
 		EFoe TakeBeaten(const int32 (&AliveOf)[NumFoes]);
 		bool IsAllSent() const { return Stage >= Stages().Num() && Queue.Num() == 0; }

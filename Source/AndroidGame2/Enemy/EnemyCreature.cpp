@@ -301,7 +301,7 @@ void AEnemyCreature::MakeLabyrinthFoe(LabyrinthFoes::EFoe Foe, int32 Number)
 	{
 	case EFoe::Spear:
 		SetKind(EEnemyKind::Spear);
-		Brain.Alert(); // they have come for the player: running, wherever the player is
+		Brain.Alert(); // once they have seen the player (WaitToSee) they run
 		break;
 	case EFoe::Flyer:
 	case EFoe::Fire:
@@ -2687,7 +2687,7 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 	}
 	const float Height = GetHeightAboveGround();
 	// Hold about HeightCm above the ground or the water below.
-	const float Climb = FMath::Clamp((Out.HeightCm - Height) / 150.f, -1.f, 1.f);
+	const float Climb = FMath::Clamp(((IsWaitingToSee() ? 240.f : Out.HeightCm) - Height) / 150.f, -1.f, 1.f);
 	FVector Dir(0.f, 0.f, Climb);
 	if (Out.bDive && Player)
 	{
