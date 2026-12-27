@@ -42,10 +42,10 @@ namespace BigCastleLayout
 			R.Add({ TEXT("Q2 - GRAND GOTHIC GALLERY (EAST)"), EQuarter::Q2_SouthEast, 0.f, InMaxX, -14.5f, InMaxY, FloorZ, GrandCeilingZ });
 
 			// Quarter 1 (Southwest: X in [-60, 0], Y in [-60, 0], 3,600 m^2).
-			R.Add({ TEXT("Q1 - ANCIENT CRYPT"), EQuarter::Q1_SouthWest, InMinX, -30.5f, -35.5f, -15.5f, CryptFloorZ, VaultCeilingZ + 0.55f });
+			R.Add({ TEXT("Q1 - LOWER GRANARY VAULT"), EQuarter::Q1_SouthWest, InMinX, -30.5f, -35.5f, -15.5f, SunkenFloorZ, VaultCeilingZ + 0.55f });
 			R.Add({ TEXT("Q1 - WATCHMAN'S GUARDHOUSE"), EQuarter::Q1_SouthWest, -29.5f, -0.5f, -35.5f, -15.5f, FloorZ, GrandCeilingZ });
 			R.Add({ TEXT("Q1 - DUNGEON CELL BLOCK"), EQuarter::Q1_SouthWest, InMinX, -32.5f, InMinY, -36.5f, FloorZ, VaultCeilingZ });
-			R.Add({ TEXT("Q1 - WARDEN'S TORTURE VAULT"), EQuarter::Q1_SouthWest, -31.5f, -16.5f, InMinY, -36.5f, FloorZ, VaultCeilingZ });
+			R.Add({ TEXT("Q1 - GARRISON GUARDROOM"), EQuarter::Q1_SouthWest, -31.5f, -16.5f, InMinY, -36.5f, FloorZ, VaultCeilingZ });
 			R.Add({ TEXT("Q1 - VAULTED CELLAR"), EQuarter::Q1_SouthWest, -15.5f, -0.5f, InMinY, -36.5f, FloorZ, VaultCeilingZ });
 			{
 				const FVector2D C = SWBastionCenter();
@@ -54,7 +54,7 @@ namespace BigCastleLayout
 
 			// Quarter 2 (Southeast: X in [0, +60], Y in [-60, 0], 3,600 m^2).
 			R.Add({ TEXT("Q2 - GREAT WAR HALL"), EQuarter::Q2_SouthEast, 0.5f, 29.5f, -35.5f, -15.5f, FloorZ, GrandCeilingZ });
-			R.Add({ TEXT("Q2 - SHADOW CHAPEL"), EQuarter::Q2_SouthEast, 30.5f, InMaxX, -35.5f, -15.5f, FloorZ, GrandCeilingZ });
+			R.Add({ TEXT("Q2 - ROYAL COUNCIL CHAMBER"), EQuarter::Q2_SouthEast, 30.5f, InMaxX, -35.5f, -15.5f, FloorZ, GrandCeilingZ });
 			R.Add({ TEXT("Q2 - SUNKEN CISTERN"), EQuarter::Q2_SouthEast, 0.5f, 29.5f, InMinY, -36.5f, FloorZ, GrandCeilingZ });
 			R.Add({ TEXT("Q2 - LIBRARY ARCHIVE"), EQuarter::Q2_SouthEast, 30.5f, 45.5f, InMinY, -36.5f, FloorZ, VaultCeilingZ + 0.45f });
 			R.Add({ TEXT("Q2 - EAST ARMORY"), EQuarter::Q2_SouthEast, 46.5f, InMaxX, InMinY, -36.5f, FloorZ, VaultCeilingZ });
@@ -64,11 +64,11 @@ namespace BigCastleLayout
 			}
 
 			// Quarter 3 (Northwest: X in [-60, 0], Y in [0, +60], 3,600 m^2).
-			R.Add({ TEXT("Q3 - OCCULT ALCHEMY LAB"), EQuarter::Q3_NorthWest, InMinX, -30.5f, 0.f, 19.5f, FloorZ, VaultCeilingZ + 0.35f });
+			R.Add({ TEXT("Q3 - MASTER CARPENTER'S WORKSHOP"), EQuarter::Q3_NorthWest, InMinX, -30.5f, 0.f, 19.5f, FloorZ, VaultCeilingZ + 0.35f });
 			R.Add({ TEXT("Q3 - KNIGHT'S ROTUNDA"), EQuarter::Q3_NorthWest, -29.5f, Q3InMaxX, 0.f, 19.5f, FloorZ, GrandCeilingZ });
 			R.Add({ TEXT("Q3 - MIDNIGHT CLOISTER COURTYARD"), EQuarter::Q3_NorthWest, InMinX, -24.5f, 20.5f, 39.5f, FloorZ, GrandCeilingZ });
-			R.Add({ TEXT("Q3 - EXECUTIONER'S GAUNTLET"), EQuarter::Q3_NorthWest, -23.5f, Q3InMaxX, 20.5f, 39.5f, FloorZ, GrandCeilingZ });
-			R.Add({ TEXT("Q3 - CATACOMB OSSUARY"), EQuarter::Q3_NorthWest, InMinX, -34.5f, 40.5f, Q3InMaxY, FloorZ, VaultCeilingZ });
+			R.Add({ TEXT("Q3 - INNER GARRISON HALL"), EQuarter::Q3_NorthWest, -23.5f, Q3InMaxX, 20.5f, 39.5f, FloorZ, GrandCeilingZ });
+			R.Add({ TEXT("Q3 - NORTH BARRACKS QUARTERS"), EQuarter::Q3_NorthWest, InMinX, -34.5f, 40.5f, Q3InMaxY, FloorZ, VaultCeilingZ });
 			R.Add({ TEXT("Q3 - SOVEREIGN'S THRONE HALL"), EQuarter::Q3_NorthWest, -33.5f, Q3InMaxX, 40.5f, Q3InMaxY, FloorZ, GrandCeilingZ });
 			{
 				const FVector2D C = NWBastionCenter();
@@ -77,9 +77,9 @@ namespace BigCastleLayout
 
 			// Quarter 4 (Northeast: X in [0, +60], Y in [0, +60], 3,600 m^2 -> completes the full 14,400 m^2 Floor 1!).
 			R.Add({ TEXT("Q4 - GRAND FORGE & FOUNDRY"), EQuarter::Q4_NorthEast, 0.f, 30.0f, 0.f, 19.5f, FloorZ, GrandCeilingZ });
-			R.Add({ TEXT("Q4 - HAUNTED WINE CELLAR"), EQuarter::Q4_NorthEast, 31.0f, InMaxX, 0.f, 19.5f, FloorZ, VaultCeilingZ });
-			R.Add({ TEXT("Q4 - ABYSSAL PILLAR HALL"), EQuarter::Q4_NorthEast, 0.f, 32.0f, 20.5f, 39.5f, CryptFloorZ, GrandCeilingZ });
-			R.Add({ TEXT("Q4 - INQUISITOR'S RELIQUARY"), EQuarter::Q4_NorthEast, 33.0f, InMaxX, 20.5f, 39.5f, FloorZ, GrandCeilingZ });
+			R.Add({ TEXT("Q4 - ROYAL WINE CELLAR"), EQuarter::Q4_NorthEast, 31.0f, InMaxX, 0.f, 19.5f, FloorZ, VaultCeilingZ });
+			R.Add({ TEXT("Q4 - SUNKEN GRAND UNDERCROFT"), EQuarter::Q4_NorthEast, 0.f, 32.0f, 20.5f, 39.5f, SunkenFloorZ, GrandCeilingZ });
+			R.Add({ TEXT("Q4 - ROYAL TREASURY GALLERY"), EQuarter::Q4_NorthEast, 33.0f, InMaxX, 20.5f, 39.5f, FloorZ, GrandCeilingZ });
 			R.Add({ TEXT("Q4 - ROYAL WAR ROOM"), EQuarter::Q4_NorthEast, 0.f, 33.0f, 40.5f, Q3InMaxY, FloorZ, GrandCeilingZ });
 			R.Add({ TEXT("Q4 - NE KEEP GUARDROOM"), EQuarter::Q4_NorthEast, 34.0f, InMaxX, 40.5f, Q3InMaxY, FloorZ, VaultCeilingZ });
 			{
@@ -105,15 +105,15 @@ namespace BigCastleLayout
 				S.Openings = {
 					Door(-50.5f, 2.0f, 4.15f),              // SW Bastion Tower arch (Q1)
 					Slit(-41.0f, 2.0f, 3.85f),              // Dungeon Cell Block
-					Slit(-30.5f, 1.8f, 3.9f),               // Ancient Crypt
-					Slit(-25.5f, 1.8f, 3.9f),               // Ancient Crypt
-					Slit(-20.5f, 1.8f, 3.9f),               // Ancient Crypt
+					Slit(-30.5f, 1.8f, 3.9f),               // Lower Granary Vault
+					Slit(-25.5f, 1.8f, 3.9f),               // Lower Granary Vault
+					Slit(-20.5f, 1.8f, 3.9f),               // Lower Granary Vault
 					Slit(-8.0f, 1.6f, 4.85f, 0.42f),        // Grand Gothic Gallery West lancet
-					Slit(6.5f, 2.0f, 3.9f),                 // Q3 Alchemy Lab
-					Slit(13.5f, 2.0f, 3.9f),                // Q3 Alchemy Lab
+					Slit(6.5f, 2.0f, 3.9f),                 // Q3 Master Carpenter's Workshop
+					Slit(13.5f, 2.0f, 3.9f),                // Q3 Master Carpenter's Workshop
 					Slit(26.5f, 1.8f, 4.3f),                // Q3 Midnight Cloister West gallery
 					Slit(33.5f, 1.8f, 4.3f),                // Q3 Midnight Cloister West gallery
-					Slit(43.5f, 2.0f, 3.85f),               // Q3 Catacomb Ossuary
+					Slit(43.5f, 2.0f, 3.85f),               // Q3 North Barracks Quarters
 					Door(50.5f, 2.0f, 4.15f),               // NW Bastion Tower arch (Q3)
 				};
 				W.Add(MoveTemp(S));
@@ -131,14 +131,14 @@ namespace BigCastleLayout
 				S.Openings = {
 					Door(-50.5f, 2.0f, 4.15f),              // SE Bastion Tower arch (Q2)
 					Slit(-41.0f, 2.0f, 3.85f),              // East Armory
-					Slit(-27.5f, 1.75f, 4.85f, 0.42f),      // Shadow Chapel triple Gothic lancet (south)
-					Slit(-25.5f, 1.75f, 5.15f, 0.48f),      // Shadow Chapel triple Gothic lancet (center)
-					Slit(-23.5f, 1.75f, 4.85f, 0.42f),      // Shadow Chapel triple Gothic lancet (north)
+					Slit(-27.5f, 1.75f, 4.85f, 0.42f),      // Royal Council Chamber triple Gothic lancet (south)
+					Slit(-25.5f, 1.75f, 5.15f, 0.48f),      // Royal Council Chamber triple Gothic lancet (center)
+					Slit(-23.5f, 1.75f, 4.85f, 0.42f),      // Royal Council Chamber triple Gothic lancet (north)
 					Slit(-8.0f, 1.6f, 4.85f, 0.42f),        // Grand Gothic Gallery East lancet
-					Slit(6.5f, 2.0f, 3.9f),                 // Q4 Haunted Wine Cellar
-					Slit(13.5f, 2.0f, 3.9f),                // Q4 Haunted Wine Cellar
-					Slit(26.5f, 1.8f, 4.4f),                // Q4 Inquisitor's Reliquary
-					Slit(33.5f, 1.8f, 4.4f),                // Q4 Inquisitor's Reliquary
+					Slit(6.5f, 2.0f, 3.9f),                 // Q4 Royal Wine Cellar
+					Slit(13.5f, 2.0f, 3.9f),                // Q4 Royal Wine Cellar
+					Slit(26.5f, 1.8f, 4.4f),                // Q4 Royal Treasury Gallery
+					Slit(33.5f, 1.8f, 4.4f),                // Q4 Royal Treasury Gallery
 					Slit(43.5f, 2.0f, 3.85f),               // Q4 NE Keep Guardroom
 					Door(50.5f, 2.0f, 4.15f),               // NE Bastion Tower arch (Q4)
 				};
@@ -545,13 +545,13 @@ namespace BigCastleLayout
 		{
 			TArray<FStairFlight> S;
 
-			// 1-3. Broad stone steps descending into Quarter 1's sunken Ancient Crypt (-0.6 m).
-			S.Add({ FVector2D(-44.0f, -17.3f), FVector2D(-44.0f, -15.5f), CryptFloorZ, FloorZ, 2.4f, 3, false, false });
-			S.Add({ FVector2D(-45.0f, -33.7f), FVector2D(-45.0f, -35.5f), CryptFloorZ, FloorZ, 2.2f, 3, false, false });
-			S.Add({ FVector2D(-32.3f, -25.5f), FVector2D(-30.5f, -25.5f), CryptFloorZ, FloorZ, 2.4f, 3, false, false });
+			// 1-3. Broad stone steps descending into Quarter 1's sunken Lower Granary Vault (-0.6 m).
+			S.Add({ FVector2D(-44.0f, -17.3f), FVector2D(-44.0f, -15.5f), SunkenFloorZ, FloorZ, 2.4f, 3, false, false });
+			S.Add({ FVector2D(-45.0f, -33.7f), FVector2D(-45.0f, -35.5f), SunkenFloorZ, FloorZ, 2.2f, 3, false, false });
+			S.Add({ FVector2D(-32.3f, -25.5f), FVector2D(-30.5f, -25.5f), SunkenFloorZ, FloorZ, 2.4f, 3, false, false });
 
-			// 4. Broad ceremonial steps ascending to Quarter 2's Shadow Chapel Altar Dais (+0.6 m).
-			S.Add({ FVector2D(51.2f, -25.5f), FVector2D(53.0f, -25.5f), FloorZ, ChapelDaisZ, 4.4f, 3, false, false });
+			// 4. Broad ceremonial steps ascending to Quarter 2's Royal Council Chamber Dais (+0.6 m).
+			S.Add({ FVector2D(51.2f, -25.5f), FVector2D(53.0f, -25.5f), FloorZ, CouncilDaisZ, 4.4f, 3, false, false });
 
 			// 5-6. Quarter 1 Guardhouse Grand Dog-Leg Switchback Staircase -> Guard Overlook Balcony (+2.8 m) -> Floor 2 (+5.6 m).
 			//      Sits cleanly along the solid south wall X in [-20.5, -10.5] (between doorways at -24 and -8).
@@ -571,11 +571,11 @@ namespace BigCastleLayout
 			S.Add({ FVector2D(-22.5f, 43.7f), FVector2D(-27.7f, 43.7f), FloorZ, 2.8f, 1.0f, 12, true, false });
 			S.Add({ FVector2D(-27.7f, 41.55f), FVector2D(-22.5f, 41.55f), 2.8f, 5.6f, 0.95f, 12, true, true });
 
-			// 12-15. Quarter 4 Sunken Abyssal Pillar Hall (-0.6 m) 4 broad cardinal entrance stairs!
-			S.Add({ FVector2D(1.8f, 30.0f), FVector2D(0.0f, 30.0f), CryptFloorZ, FloorZ, 2.5f, 3, false, false });
-			S.Add({ FVector2D(15.0f, 22.3f), FVector2D(15.0f, 20.5f), CryptFloorZ, FloorZ, 2.5f, 3, false, false });
-			S.Add({ FVector2D(17.5f, 37.7f), FVector2D(17.5f, 39.5f), CryptFloorZ, FloorZ, 2.6f, 3, false, false });
-			S.Add({ FVector2D(30.2f, 30.0f), FVector2D(32.0f, 30.0f), CryptFloorZ, FloorZ, 2.5f, 3, false, false });
+			// 12-15. Quarter 4 Sunken Grand Undercroft (-0.6 m) 4 broad cardinal entrance stairs!
+			S.Add({ FVector2D(1.8f, 30.0f), FVector2D(0.0f, 30.0f), SunkenFloorZ, FloorZ, 2.5f, 3, false, false });
+			S.Add({ FVector2D(15.0f, 22.3f), FVector2D(15.0f, 20.5f), SunkenFloorZ, FloorZ, 2.5f, 3, false, false });
+			S.Add({ FVector2D(17.5f, 37.7f), FVector2D(17.5f, 39.5f), SunkenFloorZ, FloorZ, 2.6f, 3, false, false });
+			S.Add({ FVector2D(30.2f, 30.0f), FVector2D(32.0f, 30.0f), SunkenFloorZ, FloorZ, 2.5f, 3, false, false });
 
 			// 16-17. Quarter 4 Royal War Room Grand Dog-Leg Switchback Staircase -> Command Balcony (+2.8 m) -> Floor 2 (+5.6 m).
 			//        Sits cleanly along solid south wall X in [+1.5, +11.5], Y in [+40.5, +44.7] (west of +17.5 portal!).
@@ -674,8 +674,8 @@ namespace BigCastleLayout
 				Sconce(C.X + 4.8f, C.Y + 2.6f, 2.45f, -0.85f, -0.5f, 64.f, 14.f);
 			}
 
-			// ---- Q1: Warden's Torture Vault ----
-			Brazier(-24.0f, -47.5f, FloorZ, 95.f, 17.f, 1.55f);    // sunken central torture brazier
+			// ---- Q1: Garrison Guardroom ----
+			Brazier(-24.0f, -47.5f, FloorZ, 95.f, 17.f, 1.55f);    // central guardroom brazier
 			Sconce(-31.5f, -41.5f, 2.45f, 1.f, 0.f, 64.f, 14.5f);
 			Sconce(-16.5f, -41.5f, 2.45f, -1.f, 0.f, 64.f, 14.5f);
 			Sconce(-24.0f, -58.5f, 2.45f, 0.f, 1.f, 66.f, 14.5f);
@@ -686,15 +686,15 @@ namespace BigCastleLayout
 			Sconce(-0.5f, -51.5f, 2.45f, -1.f, 0.f, 66.f, 15.f);
 			Brazier(-8.0f, -54.5f, FloorZ, 78.f, 15.f, 1.25f);     // mysterious dark cellar alcove brazier
 
-			// ---- Q1: Ancient Crypt & Catacomb Hall (sunken -0.6 m) ----
-			Brazier(-51.5f, -20.5f, CryptFloorZ, 86.f, 16.5f, 1.35f);
-			Brazier(-36.5f, -20.5f, CryptFloorZ, 86.f, 16.5f, 1.35f);
-			Brazier(-51.5f, -30.5f, CryptFloorZ, 86.f, 16.5f, 1.35f);
-			Brazier(-36.5f, -30.5f, CryptFloorZ, 86.f, 16.5f, 1.35f);
-			Sconce(-58.5f, -28.0f, CryptFloorZ + 2.5f, 1.f, 0.f, 66.f, 15.f);
-			Sconce(-58.5f, -23.0f, CryptFloorZ + 2.5f, 1.f, 0.f, 66.f, 15.f);
-			Sconce(-30.5f, -21.5f, CryptFloorZ + 2.5f, -1.f, 0.f, 64.f, 14.5f);
-			Sconce(-30.5f, -29.5f, CryptFloorZ + 2.5f, -1.f, 0.f, 64.f, 14.5f);
+			// ---- Q1: Lower Granary Vault (sunken -0.6 m) ----
+			Brazier(-51.5f, -20.5f, SunkenFloorZ, 86.f, 16.5f, 1.35f);
+			Brazier(-36.5f, -20.5f, SunkenFloorZ, 86.f, 16.5f, 1.35f);
+			Brazier(-51.5f, -30.5f, SunkenFloorZ, 86.f, 16.5f, 1.35f);
+			Brazier(-36.5f, -30.5f, SunkenFloorZ, 86.f, 16.5f, 1.35f);
+			Sconce(-58.5f, -28.0f, SunkenFloorZ + 2.5f, 1.f, 0.f, 66.f, 15.f);
+			Sconce(-58.5f, -23.0f, SunkenFloorZ + 2.5f, 1.f, 0.f, 66.f, 15.f);
+			Sconce(-30.5f, -21.5f, SunkenFloorZ + 2.5f, -1.f, 0.f, 64.f, 14.5f);
+			Sconce(-30.5f, -29.5f, SunkenFloorZ + 2.5f, -1.f, 0.f, 64.f, 14.5f);
 
 			// ---- Q1: Watchman's Guardhouse, Hearth & Grand Stairwell ----
 			Hearth(-28.4f, -19.2f, FloorZ, 120.f, 19.f);           // blazing red-stone hearth on NW guard wall
@@ -730,10 +730,10 @@ namespace BigCastleLayout
 			Sconce(11.0f, -58.5f, 2.55f, 0.f, 1.f, 68.f, 15.5f);
 			Sconce(19.0f, -58.5f, 2.55f, 0.f, 1.f, 68.f, 15.5f);
 
-			// ---- Q2: Shadow Chapel & Occult Ritual Sanctum ----
-			Brazier(53.8f, -21.8f, ChapelDaisZ, 105.f, 18.f, 1.6f); // flanking altar dais
-			Brazier(53.8f, -29.2f, ChapelDaisZ, 105.f, 18.f, 1.6f);
-			Brazier(42.0f, -25.5f, FloorZ, 92.f, 17.f, 1.45f);      // central ritual ring brazier
+			// ---- Q2: Royal Council Chamber ----
+			Brazier(53.8f, -21.8f, CouncilDaisZ, 105.f, 18.f, 1.6f); // flanking council dais
+			Brazier(53.8f, -29.2f, CouncilDaisZ, 105.f, 18.f, 1.6f);
+			Brazier(42.0f, -25.5f, FloorZ, 92.f, 17.f, 1.45f);       // central chamber hearth brazier
 			Sconce(30.5f, -21.5f, 2.75f, 1.f, 0.f, 70.f, 15.5f);
 			Sconce(30.5f, -29.5f, 2.75f, 1.f, 0.f, 70.f, 15.5f);
 			Sconce(38.0f, -15.5f, 2.75f, 0.f, -1.f, 66.f, 15.f);
@@ -761,8 +761,8 @@ namespace BigCastleLayout
 			// QUARTER 3 (NORTHWEST: X in [-60, 0], Y in [0, +60]) TORCHES & BRAZIERS
 			// =========================================================================
 
-			// ---- Q3: Occult Alchemy Lab ----
-			Brazier(-44.5f, 10.0f, FloorZ, 96.f, 17.5f, 1.5f);      // central alchemy pit cauldron fire
+			// ---- Q3: Master Carpenter's Workshop ----
+			Brazier(-44.5f, 10.0f, FloorZ, 96.f, 17.5f, 1.5f);      // central workshop hearth brazier
 			Brazier(-53.5f, 10.0f, FloorZ, 84.f, 16.f, 1.3f);
 			Sconce(-49.0f, 0.0f, 2.55f, 0.f, 1.f, 68.f, 15.f);      // north side of lifted West portcullis
 			Sconce(-41.0f, 0.0f, 2.55f, 0.f, 1.f, 68.f, 15.f);
@@ -789,7 +789,7 @@ namespace BigCastleLayout
 			Sconce(-24.5f, 25.5f, 2.65f, -1.f, 0.f, 68.f, 15.f);    // flanking Gauntlet arch
 			Sconce(-24.5f, 34.5f, 2.65f, -1.f, 0.f, 68.f, 15.f);
 
-			// ---- Q3: Executioner's Gauntlet & Hearth ----
+			// ---- Q3: Inner Garrison Hall & Hearth ----
 			Hearth(-22.4f, 24.5f, FloorZ, 120.f, 19.f);             // blazing red-stone hearth along West Gauntlet wall!
 			Brazier(-12.5f, 30.0f, FloorZ, 94.f, 17.5f, 1.45f);
 			Sconce(-1.5f, 26.2f, 2.65f, -1.f, 0.f, 72.f, 16.f);     // flanking East Q4 portcullis #2 (Y=30)
@@ -797,7 +797,7 @@ namespace BigCastleLayout
 			Sconce(-11.5f, 20.5f, 2.65f, 0.f, 1.f, 66.f, 15.f);
 			Sconce(-11.5f, 39.5f, 2.65f, 0.f, -1.f, 66.f, 15.f);
 
-			// ---- Q3: Catacomb Ossuary & NW Bastion Tower ----
+			// ---- Q3: North Barracks Quarters & NW Bastion Tower ----
 			Brazier(-46.5f, 49.5f, FloorZ, 88.f, 16.5f, 1.35f);
 			Sconce(-58.5f, 46.8f, 2.45f, 1.f, 0.f, 66.f, 14.5f);    // flanking NW Bastion arch (Y=50.5)
 			Sconce(-58.5f, 54.2f, 2.45f, 1.f, 0.f, 66.f, 14.5f);
@@ -835,23 +835,23 @@ namespace BigCastleLayout
 			Sconce(0.0f, 6.2f, 2.65f, 1.f, 0.f, 68.f, 15.f);         // east side of lifted Rotunda portcullis
 			Sconce(0.0f, 13.8f, 2.65f, 1.f, 0.f, 68.f, 15.f);
 
-			// ---- Q4: Haunted Wine Cellar & Smuggler's Vault ----
+			// ---- Q4: Royal Wine Cellar ----
 			Brazier(45.0f, 10.0f, FloorZ, 88.f, 16.5f, 1.35f);
 			Sconce(41.0f, 0.0f, 2.45f, 0.f, 1.f, 66.f, 14.5f);       // flanking lifted Far-East portcullis
 			Sconce(49.0f, 0.0f, 2.45f, 0.f, 1.f, 66.f, 14.5f);
 			Sconce(31.0f, 5.5f, 2.45f, 1.f, 0.f, 64.f, 14.5f);
 			Sconce(58.5f, 10.0f, 2.45f, -1.f, 0.f, 66.f, 14.5f);     // between east cellar slits (6.5, 13.5)
 
-			// ---- Q4: Sunken Abyssal Pillar Hall (sunken -0.6 m) ----
-			Brazier(8.0f, 25.0f, CryptFloorZ, 92.f, 17.5f, 1.45f);
-			Brazier(24.0f, 25.0f, CryptFloorZ, 92.f, 17.5f, 1.45f);
-			Brazier(8.0f, 35.0f, CryptFloorZ, 92.f, 17.5f, 1.45f);
-			Brazier(24.0f, 35.0f, CryptFloorZ, 92.f, 17.5f, 1.45f);
-			Sconce(0.0f, 25.5f, CryptFloorZ + 2.6f, 1.f, 0.f, 68.f, 15.5f);
-			Sconce(0.0f, 34.5f, CryptFloorZ + 2.6f, 1.f, 0.f, 68.f, 15.5f);
-			Sconce(32.0f, 25.5f, CryptFloorZ + 2.6f, -1.f, 0.f, 68.f, 15.5f);
+			// ---- Q4: Sunken Grand Undercroft (sunken -0.6 m) ----
+			Brazier(8.0f, 25.0f, SunkenFloorZ, 92.f, 17.5f, 1.45f);
+			Brazier(24.0f, 25.0f, SunkenFloorZ, 92.f, 17.5f, 1.45f);
+			Brazier(8.0f, 35.0f, SunkenFloorZ, 92.f, 17.5f, 1.45f);
+			Brazier(24.0f, 35.0f, SunkenFloorZ, 92.f, 17.5f, 1.45f);
+			Sconce(0.0f, 25.5f, SunkenFloorZ + 2.6f, 1.f, 0.f, 68.f, 15.5f);
+			Sconce(0.0f, 34.5f, SunkenFloorZ + 2.6f, 1.f, 0.f, 68.f, 15.5f);
+			Sconce(32.0f, 25.5f, SunkenFloorZ + 2.6f, -1.f, 0.f, 68.f, 15.5f);
 
-			// ---- Q4: Inquisitor's Reliquary & Mirror Gallery ----
+			// ---- Q4: Royal Treasury & Banner Gallery ----
 			Brazier(45.5f, 30.0f, FloorZ, 94.f, 17.5f, 1.45f);
 			Sconce(33.0f, 25.5f, 2.65f, 1.f, 0.f, 68.f, 15.f);
 			Sconce(33.0f, 34.5f, 2.65f, 1.f, 0.f, 68.f, 15.f);
@@ -981,20 +981,20 @@ namespace BigCastleLayout
 
 	float GroundZAt(float X, float Y)
 	{
-		// Sunken Ancient Crypt in Quarter 1.
+		// Sunken Lower Granary Vault in Quarter 1.
 		if (X >= InMinX && X <= -30.5f && Y >= -35.5f && Y <= -15.5f)
 		{
-			return CryptFloorZ;
+			return SunkenFloorZ;
 		}
-		// Sunken Abyssal Pillar Hall in Quarter 4.
+		// Sunken Grand Undercroft in Quarter 4.
 		if (X >= 0.0f && X <= 32.0f && Y >= 20.5f && Y <= 39.5f)
 		{
-			return CryptFloorZ;
+			return SunkenFloorZ;
 		}
-		// Raised Altar Dais in Quarter 2's Shadow Chapel.
+		// Raised Council Dais in Quarter 2's Royal Council Chamber.
 		if (X >= 53.0f && X <= InMaxX && Y >= -32.0f && Y <= -19.0f)
 		{
-			return ChapelDaisZ;
+			return CouncilDaisZ;
 		}
 		// Raised Sovereign Throne Dais in Quarter 3's Throne Hall.
 		if (X >= -24.0f && X <= -11.0f && Y >= 53.5f && Y <= Q3InMaxY)

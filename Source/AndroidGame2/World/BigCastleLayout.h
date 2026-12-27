@@ -33,10 +33,10 @@ namespace BigCastleLayout
 
 	/** Master vertical dimensions (metres). Floor 2 starts cleanly at Z = StoreyHeight (6.0 m). */
 	constexpr float FloorZ = 0.f;
-	constexpr float CryptFloorZ = -0.6f;
+	constexpr float SunkenFloorZ = -0.6f;
 	constexpr float CisternWaterZ = -1.15f;
 	constexpr float CisternBedZ = -1.65f;
-	constexpr float ChapelDaisZ = 0.6f;
+	constexpr float CouncilDaisZ = 0.6f;
 	constexpr float ThroneDaisZ = 0.6f;
 	constexpr float GuardBalconyZ = 3.0f;
 	constexpr float StoreyHeight = 6.0f;
@@ -175,23 +175,23 @@ namespace BigCastleLayout
 	/** All main outer and interior walls with clean non-overlapping spans and Gothic arch openings. */
 	ANDROIDGAME2_API const TArray<FWallSpec>& Walls();
 
-	/** All climbable stone stairs (sunken Crypt steps, Chapel altar steps, Guard Balcony stairs, Floor 2 stairwells). */
+	/** All climbable stone stairs (sunken hall steps, council dais steps, Guard Balcony stairs, Floor 2 stairwells). */
 	ANDROIDGAME2_API const TArray<FStairFlight>& Stairs();
 
-	/** All wall torches, standing iron braziers, fireplace hearths, and tower fire cages across Q1 & Q2. */
+	/** All wall torches, standing iron braziers, fireplace hearths, and tower fire cages across all 4 quarters. */
 	ANDROIDGAME2_API const TArray<FTorchSpec>& Torches();
 
 	/** Named room containing XY (metres), or nullptr if outside/inside solid masonry. */
 	ANDROIDGAME2_API const FRoom* RoomAt(const FVector2D& XY);
 
-	/** Human-readable HUD location label ("Q1 - DUNGEON CELL BLOCK", "Q2 - SHADOW CHAPEL", etc.). */
+	/** Human-readable HUD location label ("Q1 - DUNGEON CELL BLOCK", "Q2 - ROYAL COUNCIL CHAMBER", etc.). */
 	ANDROIDGAME2_API FString RoomLabelAt(const FVector2D& XY);
 
-	/** True when XY (metres) lies inside the built playable castle interior (Q1, Q2, or bastion towers). */
+	/** True when XY (metres) lies inside the built playable castle interior (Q1-Q4, or bastion towers). */
 	ANDROIDGAME2_API bool IsInsideCastle(float X, float Y);
 
-	/** Floor elevation (metres) beneath a world-local point (feet/XY in metres), respecting sunken Crypt,
-	 *  raised Chapel dais, Guard Balcony, Cistern walkways, and stone staircases. */
+	/** Floor elevation (metres) beneath a world-local point (feet/XY in metres), respecting sunken stone halls,
+	 *  raised council/throne daises, Guard Balconies, Cistern walkways, and stone staircases. */
 	ANDROIDGAME2_API float FloorZAt(const FVector& PosM);
 	ANDROIDGAME2_API float GroundZAt(float X, float Y);
 

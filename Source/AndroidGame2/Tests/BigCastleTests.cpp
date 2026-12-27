@@ -94,10 +94,10 @@ bool FBigCastleLayoutTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Quarter 3 has >= 25 torches/braziers"), Q3Torches >= 25);
 	TestTrue(TEXT("Quarter 4 has >= 25 torches/braziers"), Q4Torches >= 25);
 
-	// Elevation checks: sunken Crypt & Abyssal Hall, raised Chapel & Throne daises, Cistern water vs bridges, 4 elevated balconies.
-	TestNearlyEqual(TEXT("Crypt floor sunken to -0.6 m"), GroundZAt(-44.f, -25.5f), CryptFloorZ, 0.01f);
-	TestNearlyEqual(TEXT("Q4 Abyssal Pillar Hall floor sunken to -0.6 m"), GroundZAt(16.f, 30.f), CryptFloorZ, 0.01f);
-	TestNearlyEqual(TEXT("Shadow Chapel altar dais raised to +0.6 m"), GroundZAt(55.f, -25.5f), ChapelDaisZ, 0.01f);
+	// Elevation checks: sunken Granary & Undercroft, raised Council & Throne daises, Cistern water vs bridges, 4 elevated balconies.
+	TestNearlyEqual(TEXT("Lower Granary Vault floor sunken to -0.6 m"), GroundZAt(-44.f, -25.5f), SunkenFloorZ, 0.01f);
+	TestNearlyEqual(TEXT("Q4 Sunken Grand Undercroft floor sunken to -0.6 m"), GroundZAt(16.f, 30.f), SunkenFloorZ, 0.01f);
+	TestNearlyEqual(TEXT("Royal Council Chamber dais raised to +0.6 m"), GroundZAt(55.f, -25.5f), CouncilDaisZ, 0.01f);
 	TestNearlyEqual(TEXT("Sovereign Throne dais raised to +0.6 m"), GroundZAt(-17.5f, 55.f), ThroneDaisZ, 0.01f);
 	TestTrue(TEXT("Cloister courtyard sky well detected"), IsInCloisterSkyWell(-41.5f, 30.f));
 	TestTrue(TEXT("Cistern pool detected as water"), IsOverCisternWater(8.f, -43.f));
@@ -140,33 +140,33 @@ bool FBigCastleWorldBuildTest::RunTest(const FString& Parameters)
 	const FRoomCheck Checks[] = {
 		{ TEXT("Q1 Dungeon Spawn"),        PlayerSpawnXY(),                            FloorZ, false },
 		{ TEXT("Q1 SW Bastion Tower"),     SWBastionCenter() + FVector2D(1.5f, 0.f),   FloorZ, false },
-		{ TEXT("Q1 Warden Vault"),         FVector2D(-24.f, -43.f),                    FloorZ, false },
+		{ TEXT("Q1 Garrison Guardroom"),   FVector2D(-24.f, -43.f),                    FloorZ, false },
 		{ TEXT("Q1 Vaulted Cellar"),       FVector2D(-8.f, -47.5f),                    FloorZ, false },
-		{ TEXT("Q1 Ancient Crypt"),        FVector2D(-44.f, -25.5f),                   CryptFloorZ, false },
+		{ TEXT("Q1 Lower Granary Vault"),  FVector2D(-44.f, -25.5f),                   SunkenFloorZ, false },
 		{ TEXT("Q1 Guardhouse"),           FVector2D(-15.f, -20.f),                    FloorZ, false },
 		{ TEXT("Q1 Spine West"),           FVector2D(-35.f, -8.0f),                    FloorZ, false },
 		{ TEXT("Q1/Q2 Spine Crossing"),    FVector2D(0.f, -11.5f),                     FloorZ, false },
 		{ TEXT("Q2 Spine East"),           FVector2D(35.f, -8.0f),                     FloorZ, false },
 		{ TEXT("Q2 Great War Hall"),       FVector2D(15.f, -20.5f),                    FloorZ, false },
 		{ TEXT("Q2 Cistern Bridge"),       FVector2D(15.f, -47.5f),                    FloorZ, false },
-		{ TEXT("Q2 Shadow Chapel Nave"),   FVector2D(36.f, -25.5f),                    FloorZ, false },
-		{ TEXT("Q2 Chapel Altar Dais"),    FVector2D(54.2f, -25.5f),                   ChapelDaisZ, false },
+		{ TEXT("Q2 Royal Council Nave"),   FVector2D(36.f, -25.5f),                    FloorZ, false },
+		{ TEXT("Q2 Royal Council Dais"),   FVector2D(54.2f, -25.5f),                   CouncilDaisZ, false },
 		{ TEXT("Q2 Library Archive"),      FVector2D(38.f, -43.5f),                    FloorZ, false },
 		{ TEXT("Q2 East Armory"),          FVector2D(52.5f, -43.5f),                   FloorZ, false },
 		{ TEXT("Q2 SE Bastion Tower"),     SEBastionCenter() + FVector2D(-1.5f, 0.f),  FloorZ, false },
-		{ TEXT("Q3 Occult Alchemy Lab"),   FVector2D(-44.5f, 4.5f),                    FloorZ, false },
+		{ TEXT("Q3 Carpenter Workshop"),   FVector2D(-44.5f, 4.5f),                    FloorZ, false },
 		{ TEXT("Q3 Knight's Rotunda"),     FVector2D(-15.5f, 4.5f),                    FloorZ, false },
 		{ TEXT("Q3 Cloister Gallery"),     FVector2D(-54.5f, 30.f),                    FloorZ, false },
 		{ TEXT("Q3 Cloister Open Sky"),    FVector2D(-45.5f, 30.f),                    FloorZ, true  },
-		{ TEXT("Q3 Executioner Gauntlet"), FVector2D(-12.5f, 25.f),                    FloorZ, false },
-		{ TEXT("Q3 Catacomb Ossuary"),     FVector2D(-46.5f, 44.f),                    FloorZ, false },
+		{ TEXT("Q3 Inner Garrison Hall"),  FVector2D(-12.5f, 25.f),                    FloorZ, false },
+		{ TEXT("Q3 North Barracks"),       FVector2D(-46.5f, 44.f),                    FloorZ, false },
 		{ TEXT("Q3 NW Bastion Tower"),     NWBastionCenter() + FVector2D(1.5f, 0.f),   FloorZ, false },
 		{ TEXT("Q3 Throne Hall Nave"),     FVector2D(-17.5f, 44.f),                    FloorZ, false },
 		{ TEXT("Q3 Sovereign Dais"),       FVector2D(-17.5f, 54.5f),                   ThroneDaisZ, false },
 		{ TEXT("Q4 Grand Foundry"),        FVector2D(15.f, 4.5f),                      FloorZ, false },
-		{ TEXT("Q4 Haunted Wine Cellar"),  FVector2D(41.f, 10.f),                      FloorZ, false },
-		{ TEXT("Q4 Abyssal Pillar Hall"),  FVector2D(11.f, 30.f),                      CryptFloorZ, false },
-		{ TEXT("Q4 Inquisitor Reliquary"), FVector2D(42.f, 30.f),                      FloorZ, false },
+		{ TEXT("Q4 Royal Wine Cellar"),    FVector2D(41.f, 10.f),                      FloorZ, false },
+		{ TEXT("Q4 Sunken Undercroft"),    FVector2D(11.f, 30.f),                      SunkenFloorZ, false },
+		{ TEXT("Q4 Royal Treasury"),       FVector2D(42.f, 30.f),                      FloorZ, false },
 		{ TEXT("Q4 Royal War Room"),       FVector2D(17.5f, 44.5f),                    FloorZ, false },
 		{ TEXT("Q4 NE Keep Guardroom"),    FVector2D(46.f, 44.5f),                     FloorZ, false },
 		{ TEXT("Q4 NE Bastion Tower"),     NEBastionCenter() + FVector2D(-1.5f, 0.f),  FloorZ, false },
@@ -205,11 +205,11 @@ bool FBigCastleWorldBuildTest::RunTest(const FString& Parameters)
 		{ TEXT("Q2<->Q4 Cellar Portcullis (lifted!)"), FVector(45.f, -3.5f, 1.0f),   FVector(45.f, 3.0f, 1.0f) },
 		{ TEXT("Q3<->Q4 Rotunda-Foundry (lifted!)"),   FVector(-3.5f, 10.0f, 1.0f),  FVector(3.0f, 10.0f, 1.0f) },
 		{ TEXT("Q3<->Q4 Throne-WarRoom (lifted!)"),    FVector(-3.5f, 49.5f, 1.0f),  FVector(3.0f, 49.5f, 1.0f) },
-		{ TEXT("Q4 Wine Cellar <-> Reliquary"),        FVector(45.f, 17.5f, 1.0f),   FVector(45.f, 22.5f, 1.0f) },
-		{ TEXT("Q4 Reliquary <-> NE Keep"),            FVector(45.f, 37.5f, 1.0f),   FVector(45.f, 42.5f, 1.0f) },
+		{ TEXT("Q4 Wine Cellar <-> Treasury"),         FVector(45.f, 17.5f, 1.0f),   FVector(45.f, 22.5f, 1.0f) },
+		{ TEXT("Q4 Treasury <-> NE Keep"),             FVector(45.f, 37.5f, 1.0f),   FVector(45.f, 42.5f, 1.0f) },
 		{ TEXT("Q4 War Room <-> NE Keep"),             FVector(31.f, 49.5f, 1.0f),   FVector(36.f, 49.5f, 1.0f) },
 		{ TEXT("Q4 NE Keep <-> NE Bastion Tower"),     FVector(56.f, 50.5f, 1.0f),   FVector(62.5f, 50.5f, 1.0f) },
-		{ TEXT("Q3 Ossuary <-> NW Bastion Tower"),     FVector(-56.f, 50.5f, 1.0f),  FVector(-62.5f, 50.5f, 1.0f) },
+		{ TEXT("Q3 Barracks <-> NW Bastion Tower"),    FVector(-56.f, 50.5f, 1.0f),  FVector(-62.5f, 50.5f, 1.0f) },
 		{ TEXT("Dungeon <-> SW Bastion Tower"),        FVector(-56.f, -50.5f, 1.0f), FVector(-62.5f, -50.5f, 1.0f) },
 		{ TEXT("East Armory <-> SE Bastion Tower"),    FVector(56.f, -50.5f, 1.0f),  FVector(62.5f, -50.5f, 1.0f) },
 	};

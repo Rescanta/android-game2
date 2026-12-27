@@ -472,7 +472,7 @@ void ALakeWorld::BuildBigCastle()
 
 	// Middle Wing floors (Y in [-36.5, -15.5]):
 	// - Q1 Ancient Crypt sunken floor (X in [-60, -30.5], Z = -0.6 m) with solid perimeter drop-curbs.
-	B.AddBox(EMatSlot::DarkStone, MinX, -30.0f, -36.0f, -15.5f, -1.2f, CryptFloorZ, true, false, true);
+	B.AddBox(EMatSlot::DarkStone, MinX, -30.0f, -36.0f, -15.5f, -1.2f, SunkenFloorZ, true, false, true);
 	// - Q1 Guardhouse + Q2 Great War Hall + Q2 Shadow Chapel (X in [-30.0, +60.0], Z = 0.0 m).
 	B.AddBox(EMatSlot::CobbleFloor, -30.0f, MaxX, -36.0f, -15.5f, -0.6f, FloorZ, true, false, true);
 
@@ -519,8 +519,8 @@ void ALakeWorld::BuildBigCastle()
 	// - Quarter 4 (Northeast: X in [0.0, +60.0], Y in [0.0, +60.0] = 3,600 m^2 -> completes the full 14,400 m^2 Floor 1!):
 	//   South band (Grand Forge & Haunted Wine Cellar: Y in [0.0, 20.0]) at FloorZ
 	B.AddBox(EMatSlot::CobbleFloor, 0.0f, MaxX, 0.0f, 20.0f, -0.6f, FloorZ, true, false, true);
-	//   Middle band: Sunken Abyssal Pillar Hall (X in [0.0, 32.0], Y in [20.0, 40.0]) at CryptFloorZ (-0.6 m) + Inquisitor's Reliquary at FloorZ!
-	B.AddBox(EMatSlot::DarkStone, 0.0f, 32.0f, 20.0f, 40.0f, -1.2f, CryptFloorZ, true, false, true);
+	//   Middle band: Sunken Grand Undercroft (X in [0.0, 32.0], Y in [20.0, 40.0]) at SunkenFloorZ (-0.6 m) + Royal Treasury Gallery at FloorZ!
+	B.AddBox(EMatSlot::DarkStone, 0.0f, 32.0f, 20.0f, 40.0f, -1.2f, SunkenFloorZ, true, false, true);
 	B.AddBox(EMatSlot::CobbleFloor, 32.0f, MaxX, 20.0f, 40.0f, -0.6f, FloorZ, true, false, true);
 	//   North band (Royal War Room & NE Keep Guardroom: Y in [40.0, +60.0]) at FloorZ
 	B.AddBox(EMatSlot::CobbleFloor, 0.0f, MaxX, 40.0f, Q3MaxY, -0.6f, FloorZ, true, false, true);
@@ -1001,10 +1001,10 @@ void ALakeWorld::BuildBigCastle()
 		B.AddBoxRaw(EMatSlot::Iron, GX - 0.65f, GX + 0.65f, -47.55f, -46.45f, FloorZ + 0.005f, FloorZ + 0.04f, false);
 	}
 
-	// --- 7B. Q1 Warden's Torture Vault (X in [-31.5, -16.5], Y in [-58.5, -36.5]) ---
+	// --- 7B. Q1 Garrison Guardroom (X in [-31.5, -16.5], Y in [-58.5, -36.5]) ---
 	// Central octagonal stone fire curb around the brazier at (-24, -47.5).
 	B.AddPrism(EMatSlot::DarkStone, -24.0f, -47.5f, 1.85f, FloorZ, 0.32f, 8, true);
-	// Two heavy dark oak torture/interrogation tables on north & south sides.
+	// Two heavy dark oak garrison guard tables on the south side.
 	auto AddOakTable = [&](float CX, float CY, float LenX, float WidY)
 	{
 		B.AddBoxRaw(EMatSlot::DarkTimber, CX - LenX * 0.5f, CX + LenX * 0.5f, CY - WidY * 0.5f, CY + WidY * 0.5f, 0.80f, 0.96f, true);
@@ -1013,25 +1013,17 @@ void ALakeWorld::BuildBigCastle()
 	};
 	AddOakTable(-28.0f, -53.5f, 3.2f, 1.3f);
 	AddOakTable(-20.0f, -53.5f, 3.2f, 1.3f);
-	// Iron holding cage in NW corner of the torture vault!
-	for (int32 k = 0; k < 7; ++k)
-	{
-		const float BX = FMath::Lerp(-31.1f, -27.5f, float(k) / 6.f);
-		B.AddBoxRaw(EMatSlot::Iron, BX - 0.04f, BX + 0.04f, -40.55f, -40.47f, FloorZ, 3.4f, true);
-	}
-	for (int32 k = 0; k < 7; ++k)
-	{
-		const float BY = FMath::Lerp(-40.5f, -36.9f, float(k) / 6.f);
-		B.AddBoxRaw(EMatSlot::Iron, -27.54f, -27.46f, BY - 0.04f, BY + 0.04f, FloorZ, 3.4f, true);
-	}
-	B.AddBoxRaw(EMatSlot::Iron, -31.2f, -27.4f, -40.6f, -36.8f, 3.4f, 3.52f, false);
-	// Vault ribs across Warden's Vault.
+	// Heavy timber weapon rack & supply crates in NW corner of the Guardroom!
+	B.AddBoxRaw(EMatSlot::DarkTimber, -31.1f, -27.8f, -38.6f, -37.2f, FloorZ, 0.95f, true);
+	B.AddBoxRaw(EMatSlot::DarkTimber, -30.8f, -29.6f, -40.2f, -39.0f, FloorZ, 1.10f, true);
+	B.AddBoxRaw(EMatSlot::DarkTimber, -29.4f, -28.2f, -40.1f, -38.9f, FloorZ, 0.92f, true);
+	// Vault ribs across Garrison Guardroom.
 	for (float RY : { -53.5f, -47.5f, -41.5f })
 	{
 		B.AddBoxRaw(EMatSlot::DarkStone, -31.48f, -16.52f, RY - 0.32f, RY + 0.32f, VaultCeilingZ - 0.40f, VaultCeilingZ - 0.01f, false);
 	}
 
-	// --- 7C. Q1 Vaulted Cellar & Mysterious Alcove (X in [-15.5, -0.5], Y in [-58.5, -36.5]) ---
+	// --- 7C. Q1 Vaulted Cellar & Storage Alcove (X in [-15.5, -0.5], Y in [-58.5, -36.5]) ---
 	// Stacked timber crates & wine cellar barrels along the west & north corners (clear of doorways at X=-8, X=-16, X=0).
 	auto AddCrateStack = [&](float X, float Y)
 	{
@@ -1042,30 +1034,32 @@ void ALakeWorld::BuildBigCastle()
 	AddCrateStack(-14.6f, -40.2f);
 	AddCrateStack(-14.6f, -56.5f);
 	AddCrateStack(-4.2f, -40.0f);
-	// Mysterious recessed south stone shrine plinth around the cellar brazier (-8, -54.5).
+	// Carved stone cellar hearth plinth behind the cellar brazier (-8, -54.5).
 	B.AddBoxRaw(EMatSlot::TrimStone, -10.4f, -5.6f, -58.2f, -56.4f, FloorZ, 0.85f, true);
 	B.AddStoneColumn(-11.2f, -52.5f, FloorZ, VaultCeilingZ, 0.42f);
 	B.AddStoneColumn(-4.8f, -52.5f, FloorZ, VaultCeilingZ, 0.42f);
 
-	// --- 7D. Q1 Ancient Crypt & Catacomb Hall (X in [-58.5, -30.5], Y in [-35.5, -15.5], floor at -0.6 m) ---
-	const float CryptCeil = VaultCeilingZ + 0.55f;
-	// 6 massive carved stone sarcophagi in two ominous rows!
+	// --- 7D. Q1 Lower Granary Vault (X in [-58.5, -30.5], Y in [-35.5, -15.5], floor at -0.6 m) ---
+	const float GranaryCeil = VaultCeilingZ + 0.55f;
+	// 6 heavy oak castle supply tables & stacked provision crates in two orderly rows!
 	for (float SX : { -51.5f, -44.0f, -36.5f })
 	{
 		for (float SY : { -21.5f, -29.5f })
 		{
-			// Stepped plinth + mossy stone tomb chest + bevelled pale stone lid.
-			B.AddBoxRaw(EMatSlot::DarkStone, SX - 1.45f, SX + 1.45f, SY - 0.95f, SY + 0.95f, CryptFloorZ, CryptFloorZ + 0.24f, true);
-			B.AddBoxRaw(EMatSlot::MossyStone, SX - 1.25f, SX + 1.25f, SY - 0.72f, SY + 0.72f, CryptFloorZ + 0.24f, CryptFloorZ + 1.05f, true);
-			B.AddBoxRaw(EMatSlot::TrimStone, SX - 1.32f, SX + 1.32f, SY - 0.78f, SY + 0.78f, CryptFloorZ + 1.05f, CryptFloorZ + 1.26f, true);
+			// Heavy oak storage table + iron-banded provision crate & oak barrel on top.
+			B.AddBoxRaw(EMatSlot::DarkTimber, SX - 1.45f, SX + 1.45f, SY - 0.78f, SY + 0.78f, SunkenFloorZ + 0.78f, SunkenFloorZ + 0.94f, true);
+			B.AddBoxRaw(EMatSlot::DarkTimber, SX - 1.25f, SX - 1.10f, SY - 0.68f, SY + 0.68f, SunkenFloorZ, SunkenFloorZ + 0.78f, true);
+			B.AddBoxRaw(EMatSlot::DarkTimber, SX + 1.10f, SX + 1.25f, SY - 0.68f, SY + 0.68f, SunkenFloorZ, SunkenFloorZ + 0.78f, true);
+			B.AddBoxRaw(EMatSlot::DarkTimber, SX - 1.05f, SX - 0.15f, SY - 0.45f, SY + 0.45f, SunkenFloorZ + 0.94f, SunkenFloorZ + 1.62f, true);
+			B.AddPrism(EMatSlot::DarkTimber, SX + 0.65f, SY, 0.42f, SunkenFloorZ + 0.94f, SunkenFloorZ + 1.82f, 10, true);
 		}
 	}
-	// 8 tall grooved columns framing the Crypt catacomb aisles + transverse ceiling vault ribs!
+	// 8 tall grooved columns framing the Lower Granary aisles + transverse ceiling vault ribs!
 	for (float CX : { -54.5f, -47.8f, -40.2f, -33.5f })
 	{
-		B.AddStoneColumn(CX, -25.5f + 5.8f, CryptFloorZ, CryptCeil, 0.48f);
-		B.AddStoneColumn(CX, -25.5f - 5.8f, CryptFloorZ, CryptCeil, 0.48f);
-		B.AddBoxRaw(EMatSlot::DarkStone, CX - 0.38f, CX + 0.38f, -35.48f, -15.52f, CryptCeil - 0.45f, CryptCeil - 0.01f, false);
+		B.AddStoneColumn(CX, -25.5f + 5.8f, SunkenFloorZ, GranaryCeil, 0.48f);
+		B.AddStoneColumn(CX, -25.5f - 5.8f, SunkenFloorZ, GranaryCeil, 0.48f);
+		B.AddBoxRaw(EMatSlot::DarkStone, CX - 0.38f, CX + 0.38f, -35.48f, -15.52f, GranaryCeil - 0.45f, GranaryCeil - 0.01f, false);
 	}
 
 	// --- 7E. Q1 Watchman's Guardhouse & Hearth (X in [-29.5, -0.5], Y in [-35.5, -15.5]) ---
@@ -1151,11 +1145,17 @@ void ALakeWorld::BuildBigCastle()
 	B.AddPointedArchSpandrel(EMatSlot::MossyStone, false, 12.6f, 13.3f, -54.0f, -41.0f, 3.85f, 5.25f, GrandCeilingZ - 0.02f, false, 10);
 	B.AddPointedArchSpandrel(EMatSlot::MossyStone, false, 16.7f, 17.4f, -54.0f, -41.0f, 3.85f, 5.25f, GrandCeilingZ - 0.02f, false, 10);
 
-	// --- 8C. Q2 Shadow Chapel & Occult Ritual Sanctum (X in [+30.5, +58.5], Y in [-35.5, -15.5]) ---
-	// Raised Stone Altar Dais (X in [53.0, 58.48], Y in [-32.0, -19.0], Z = +0.6 m) + High Altar Slab!
-	B.AddBox(EMatSlot::TrimStone, 53.0f, InMaxX - 0.02f, -32.0f, -19.0f, FloorZ, ChapelDaisZ, true, false, true);
-	B.AddBox(EMatSlot::DarkStone, 55.4f, 57.1f, -27.8f, -23.2f, ChapelDaisZ, ChapelDaisZ + 1.05f, true);
-	B.AddBox(EMatSlot::Gold, 55.3f, 57.2f, -27.95f, -23.05f, ChapelDaisZ + 1.05f, ChapelDaisZ + 1.18f, false);
+	// --- 8C. Q2 Royal Council Chamber (X in [+30.5, +58.5], Y in [-35.5, -15.5]) ---
+	// Raised Stone Council Dais (X in [53.0, 58.48], Y in [-32.0, -19.0], Z = +0.6 m) + Lord's High Council Table & Chairs!
+	B.AddBox(EMatSlot::TrimStone, 53.0f, InMaxX - 0.02f, -32.0f, -19.0f, FloorZ, CouncilDaisZ, true, false, true);
+	// Grand carved oak High Table on the raised council dais
+	B.AddBoxRaw(EMatSlot::DarkTimber, 55.2f, 56.8f, -29.0f, -22.0f, CouncilDaisZ + 0.80f, CouncilDaisZ + 0.98f, true);
+	B.AddBoxRaw(EMatSlot::DarkTimber, 55.4f, 56.6f, -28.6f, -28.2f, CouncilDaisZ, CouncilDaisZ + 0.80f, true);
+	B.AddBoxRaw(EMatSlot::DarkTimber, 55.4f, 56.6f, -22.8f, -22.4f, CouncilDaisZ, CouncilDaisZ + 0.80f, true);
+	// Carved high-back Lord's Chair behind the council table
+	B.AddBoxRaw(EMatSlot::DarkTimber, 57.1f, 58.0f, -26.2f, -24.8f, CouncilDaisZ, CouncilDaisZ + 0.55f, true);
+	B.AddBoxRaw(EMatSlot::DarkTimber, 57.7f, 58.0f, -26.2f, -24.8f, CouncilDaisZ + 0.55f, CouncilDaisZ + 1.95f, true);
+	B.AddBoxRaw(EMatSlot::Gold, 57.65f, 58.05f, -26.25f, -24.75f, CouncilDaisZ + 1.95f, CouncilDaisZ + 2.12f, false);
 	// Two soaring colonnaded aisles (8 tall octagonal stone columns + Gothic longitudinal arcade arches!).
 	for (float CX : { 35.5f, 41.5f, 47.5f, 52.5f })
 	{
@@ -1163,22 +1163,17 @@ void ALakeWorld::BuildBigCastle()
 		B.AddStoneColumn(CX, -31.8f, FloorZ, GrandCeilingZ, 0.50f);
 		B.AddPointedArchSpandrel(EMatSlot::TrimStone, false, CX - 0.35f, CX + 0.35f, -31.2f, -19.8f, 3.85f, 5.25f, GrandCeilingZ - 0.02f, false, 10);
 	}
-	// Occult Octagonal Stone & Antique Gold Ritual Ring inlaid in the Chapel nave floor at (42.0, -25.5)!
-	B.AddPrism(EMatSlot::DarkStone, 42.0f, -25.5f, 3.6f, FloorZ, FloorZ + 0.08f, 8, false, true, true);
-	B.AddPrism(EMatSlot::Gold, 42.0f, -25.5f, 2.4f, FloorZ + 0.08f, FloorZ + 0.13f, 8, false, true, true);
-	B.AddPrism(EMatSlot::DarkStone, 42.0f, -25.5f, 2.05f, FloorZ + 0.13f, FloorZ + 0.18f, 8, false, true, true);
-	// Dark oak chapel pews in both side aisles.
-	for (float PX : { 36.5f, 40.5f, 44.5f, 48.5f })
-	{
-		B.AddBoxRaw(EMatSlot::DarkTimber, PX - 0.35f, PX + 0.35f, -18.2f, -16.2f, FloorZ, 0.55f, true);
-		B.AddBoxRaw(EMatSlot::DarkTimber, PX - 0.35f, PX + 0.35f, -34.8f, -32.8f, FloorZ, 0.55f, true);
-	}
-	// Crimson Wolfenstein banners flanking the altar & Triple Gothic Lancet Window!
+	// Carved medieval stone hearth plinth beneath the central council chamber brazier at (42.0, -25.5).
+	B.AddPrism(EMatSlot::DarkStone, 42.0f, -25.5f, 1.95f, FloorZ, 0.24f, 8, true);
+	// Long medieval oak council tables & benches along both side aisles.
+	AddOakTable(42.0f, -17.2f, 9.0f, 1.35f);
+	AddOakTable(42.0f, -33.8f, 9.0f, 1.35f);
+	// Crimson & cobalt royal castle banners flanking the Triple Gothic Lancet Window!
 	B.AddBanner(EMatSlot::BannerRed, InMaxX - 0.04f, -20.5f, 4.85f, 1.15f, 2.75f, FVector2D(-1.f, 0.f));
-	B.AddBanner(EMatSlot::BannerRed, InMaxX - 0.04f, -30.5f, 4.85f, 1.15f, 2.75f, FVector2D(-1.f, 0.f));
+	B.AddBanner(EMatSlot::BannerBlue, InMaxX - 0.04f, -30.5f, 4.85f, 1.15f, 2.75f, FVector2D(-1.f, 0.f));
 
 	// --- 8D. Q2 Library Archive (X in [+30.5, +45.5], Y in [-58.5, -36.5]) ---
-	// 6 tall dark oak medieval bookcase bays creating shadowy occult research aisles!
+	// 6 tall dark oak medieval bookcase bays creating ancient castle library aisles!
 	auto AddBookcase = [&](float X0, float X1, float Y0, float Y1)
 	{
 		B.AddBoxRaw(EMatSlot::DarkTimber, X0, X1, Y0, Y1, FloorZ, 3.35f, true);
@@ -1240,28 +1235,25 @@ void ALakeWorld::BuildBigCastle()
 		}
 	}
 
-	// --- 8.5A. Q3 Occult Alchemy & Experimentation Lab (X in [-58.5, -30.5], Y in [0.0, 19.5]) ---
-	// Central octagonal stone alchemy pit curb around the blazing cauldron at (-44.5, 10.0).
-	B.AddPrism(EMatSlot::DarkStone, -44.5f, 10.0f, 2.35f, FloorZ, 0.36f, 8, true);
-	B.AddPrism(EMatSlot::Gold, -44.5f, 10.0f, 1.85f, 0.36f, 0.42f, 8, false);
-	// 4 long heavy oak alchemy workbenches topped with eerie iron/gold distillation apparatus!
-	auto AddAlchemyBench = [&](float CX, float CY)
+	// --- 8.5A. Q3 Master Carpenter's Workshop (X in [-58.5, -30.5], Y in [0.0, 19.5]) ---
+	// Central octagonal stone hearth curb around the workshop brazier at (-44.5, 10.0).
+	B.AddPrism(EMatSlot::DarkStone, -44.5f, 10.0f, 2.10f, FloorZ, 0.32f, 8, true);
+	// 4 heavy oak carpenter & armorer workbenches topped with stacked timber beams & iron tool chests!
+	auto AddWorkshopBench = [&](float CX, float CY)
 	{
 		AddOakTable(CX, CY, 4.2f, 1.35f);
-		B.AddPrism(EMatSlot::Iron, CX - 1.1f, CY, 0.24f, 0.96f, 1.65f, 8, false);
-		B.AddPrism(EMatSlot::Gold, CX + 0.0f, CY, 0.18f, 0.96f, 1.92f, 8, false);
-		B.AddPrism(EMatSlot::EmberGlow, CX + 0.0f, CY, 0.11f, 1.92f, 2.06f, 6, false);
-		B.AddPrism(EMatSlot::Iron, CX + 1.15f, CY, 0.20f, 0.96f, 1.52f, 8, false);
+		B.AddBoxRaw(EMatSlot::DarkTimber, CX - 1.55f, CX + 0.25f, CY - 0.42f, CY + 0.15f, 0.96f, 1.24f, false);
+		B.AddBoxRaw(EMatSlot::Iron, CX + 0.55f, CX + 1.45f, CY - 0.35f, CY + 0.35f, 0.96f, 1.48f, false);
 	};
-	AddAlchemyBench(-51.0f, 4.2f);
-	AddAlchemyBench(-37.5f, 4.2f);
-	AddAlchemyBench(-51.0f, 15.8f);
-	AddAlchemyBench(-37.5f, 15.8f);
-	// Overhead heavy stone vault ribs across the Alchemy Lab!
-	const float AlchCeil = VaultCeilingZ + 0.35f;
+	AddWorkshopBench(-51.0f, 4.2f);
+	AddWorkshopBench(-37.5f, 4.2f);
+	AddWorkshopBench(-51.0f, 15.8f);
+	AddWorkshopBench(-37.5f, 15.8f);
+	// Overhead heavy stone vault ribs across the Workshop!
+	const float WorkCeil = VaultCeilingZ + 0.35f;
 	for (float AX : { -53.0f, -44.5f, -36.0f })
 	{
-		B.AddBoxRaw(EMatSlot::DarkStone, AX - 0.34f, AX + 0.34f, 0.02f, 19.48f, AlchCeil - 0.42f, AlchCeil - 0.01f, false);
+		B.AddBoxRaw(EMatSlot::DarkStone, AX - 0.34f, AX + 0.34f, 0.02f, 19.48f, WorkCeil - 0.42f, WorkCeil - 0.01f, false);
 	}
 
 	// --- 8.5B. Q3 Knight's Rotunda & Hall of Banners (X in [-29.5, -1.5], Y in [0.0, 19.5]) ---
@@ -1322,7 +1314,7 @@ void ALakeWorld::BuildBigCastle()
 	B.AddPrism(EMatSlot::MossyStone, -41.5f, 30.0f, 2.35f, FloorZ, 0.45f, 8, true);
 	B.AddPrism(EMatSlot::TrimStone, -41.5f, 30.0f, 1.55f, 0.45f, 0.92f, 8, true);
 
-	// --- 8.5D. Q3 Executioner's Gauntlet & Hearth (X in [-23.5, -1.5], Y in [20.5, 39.5]) ---
+	// --- 8.5D. Q3 Inner Garrison Hall & Hearth (X in [-23.5, -1.5], Y in [20.5, 39.5]) ---
 	// Blazing Red Field-Stone Fireplace Hearth along West solid wall (X in [-23.48, -21.55], Y in [22.2, 26.8]):
 	{
 		B.AddBox(EMatSlot::BrickHearth, -23.48f, -21.55f, 22.2f, 23.2f, FloorZ, 2.55f, true);
@@ -1333,7 +1325,7 @@ void ALakeWorld::BuildBigCastle()
 		B.AddBoxRaw(EMatSlot::EmberGlow, -23.10f, -21.95f, 23.4f, 25.6f, 0.24f, 0.44f, false);
 		B.AddBoxRaw(EMatSlot::DarkTimber, -22.80f, -22.20f, 23.6f, 25.4f, 0.44f, 0.68f, false);
 	}
-	// Four chained executioner's piers flanking the central Gauntlet aisle + banners!
+	// Four sturdy stone hall piers flanking the central aisle + royal banners!
 	for (float GX : { -18.0f, -7.5f })
 	{
 		B.AddStoneColumn(GX, 25.5f, FloorZ, GrandCeilingZ, 0.52f);
@@ -1343,15 +1335,17 @@ void ALakeWorld::BuildBigCastle()
 	B.AddBanner(EMatSlot::BannerRed, -1.54f, 33.8f, 4.45f, 1.1f, 2.6f, FVector2D(-1.f, 0.f));
 	AddOakTable(-17.5f, 36.2f, 3.6f, 1.3f);
 
-	// --- 8.5E. Q3 Catacomb Ossuary (X in [-58.5, -34.5], Y in [40.5, 58.5]) ---
-	// 4 carved stone ossuary tombs flanking the shadowy passage to the NW Bastion Tower!
+	// --- 8.5E. Q3 North Barracks Quarters (X in [-58.5, -34.5], Y in [40.5, 58.5]) ---
+	// 4 medieval oak garrison bunk frames & iron-banded footlockers flanking the passage to the NW Bastion Tower!
 	for (float OX : { -51.5f, -41.5f })
 	{
 		for (float OY : { 43.8f, 55.2f })
 		{
-			B.AddBoxRaw(EMatSlot::DarkStone, OX - 1.55f, OX + 1.55f, OY - 0.95f, OY + 0.95f, FloorZ, 0.24f, true);
-			B.AddBoxRaw(EMatSlot::MossyStone, OX - 1.35f, OX + 1.35f, OY - 0.72f, OY + 0.72f, 0.24f, 1.05f, true);
-			B.AddBoxRaw(EMatSlot::TrimStone, OX - 1.42f, OX + 1.42f, OY - 0.78f, OY + 0.78f, 1.05f, 1.26f, true);
+			// Heavy oak cot bedframe + headboard + footlocker chest
+			B.AddBoxRaw(EMatSlot::DarkTimber, OX - 1.50f, OX + 1.50f, OY - 0.85f, OY + 0.85f, FloorZ + 0.42f, FloorZ + 0.58f, true);
+			B.AddBoxRaw(EMatSlot::DarkTimber, OX - 1.48f, OX - 1.32f, OY - 0.82f, OY + 0.82f, FloorZ, FloorZ + 1.05f, true);
+			B.AddBoxRaw(EMatSlot::DarkTimber, OX + 1.32f, OX + 1.48f, OY - 0.82f, OY + 0.82f, FloorZ, FloorZ + 0.72f, true);
+			B.AddBoxRaw(EMatSlot::DarkTimber, OX + 1.65f, OX + 2.35f, OY - 0.52f, OY + 0.52f, FloorZ, FloorZ + 0.62f, true);
 		}
 	}
 	for (float OX : { -54.0f, -46.5f, -39.0f })
@@ -1445,27 +1439,31 @@ void ALakeWorld::BuildBigCastle()
 		B.AddBoxRaw(EMatSlot::DarkStone, WX - 0.34f, WX + 0.34f, 0.02f, 19.48f, VaultCeilingZ - 0.42f, VaultCeilingZ - 0.01f, false);
 	}
 
-	// --- 8.8C. Q4 Sunken Abyssal Pillar Hall (X in [0.0, 32.0], Y in [20.5, 39.5], floor at -0.6 m) ---
-	// 10 monumental octagonal dark-stone pillars forming two ominous Gothic colonnades + overhead stone arches!
+	// --- 8.8C. Q4 Sunken Grand Undercroft (X in [0.0, 32.0], Y in [20.5, 39.5], floor at -0.6 m) ---
+	// 10 monumental octagonal dark-stone pillars forming two grand Gothic colonnades + overhead stone arches!
 	for (float PX : { 5.5f, 11.2f, 16.5f, 21.8f, 27.2f })
 	{
-		B.AddStoneColumn(PX, 25.0f, CryptFloorZ, GrandCeilingZ, 0.56f, true);
-		B.AddStoneColumn(PX, 35.0f, CryptFloorZ, GrandCeilingZ, 0.56f, true);
+		B.AddStoneColumn(PX, 25.0f, SunkenFloorZ, GrandCeilingZ, 0.56f, true);
+		B.AddStoneColumn(PX, 35.0f, SunkenFloorZ, GrandCeilingZ, 0.56f, true);
 		B.AddPointedArchSpandrel(EMatSlot::DarkStone, false, PX - 0.38f, PX + 0.38f, 25.6f, 34.4f, 3.65f, 5.25f, GrandCeilingZ - 0.02f, false, 10);
 	}
-	// Central sunken stone ceremonial sepulchre along the darkened nave!
-	B.AddBoxRaw(EMatSlot::DarkStone, 14.0f, 19.0f, 28.4f, 31.6f, CryptFloorZ, CryptFloorZ + 0.32f, true);
-	B.AddBoxRaw(EMatSlot::MossyStone, 14.5f, 18.5f, 28.9f, 31.1f, CryptFloorZ + 0.32f, CryptFloorZ + 1.15f, true);
-	B.AddBoxRaw(EMatSlot::TrimStone, 14.4f, 18.6f, 28.8f, 31.2f, CryptFloorZ + 1.15f, CryptFloorZ + 1.38f, true);
+	// Grand medieval oak feasting table & timber benches in the heart of the sunken undercroft!
+	B.AddBoxRaw(EMatSlot::DarkTimber, 12.0f, 21.0f, 28.8f, 31.2f, SunkenFloorZ + 0.82f, SunkenFloorZ + 1.00f, true);
+	B.AddBoxRaw(EMatSlot::DarkTimber, 12.6f, 13.0f, 29.0f, 31.0f, SunkenFloorZ, SunkenFloorZ + 0.82f, true);
+	B.AddBoxRaw(EMatSlot::DarkTimber, 16.3f, 16.7f, 29.0f, 31.0f, SunkenFloorZ, SunkenFloorZ + 0.82f, true);
+	B.AddBoxRaw(EMatSlot::DarkTimber, 20.0f, 20.4f, 29.0f, 31.0f, SunkenFloorZ, SunkenFloorZ + 0.82f, true);
+	B.AddBoxRaw(EMatSlot::DarkTimber, 12.2f, 20.8f, 27.8f, 28.4f, SunkenFloorZ, SunkenFloorZ + 0.50f, true);
+	B.AddBoxRaw(EMatSlot::DarkTimber, 12.2f, 20.8f, 31.6f, 32.2f, SunkenFloorZ, SunkenFloorZ + 0.50f, true);
 
-	// --- 8.8D. Q4 Inquisitor's Reliquary & Mirror Gallery (X in [33.0, 58.5], Y in [20.5, 39.5]) ---
-	// 6 carved stone & antique-gold reliquary display pedestals flanking the grand gallery!
+	// --- 8.8D. Q4 Royal Treasury & Banner Gallery (X in [33.0, 58.5], Y in [20.5, 39.5]) ---
+	// 6 iron-bound oak & gold-trimmed royal treasure chests on carved stone plinths flanking the grand gallery!
 	for (float RX : { 38.5f, 45.5f, 52.5f })
 	{
 		for (float RY : { 24.5f, 35.5f })
 		{
-			B.AddBoxRaw(EMatSlot::DarkStone, RX - 0.72f, RX + 0.72f, RY - 0.72f, RY + 0.72f, FloorZ, 1.15f, true);
-			B.AddBoxRaw(EMatSlot::Gold, RX - 0.42f, RX + 0.42f, RY - 0.42f, RY + 0.42f, 1.15f, 1.62f, false);
+			B.AddBoxRaw(EMatSlot::DarkStone, RX - 0.95f, RX + 0.95f, RY - 0.65f, RY + 0.65f, FloorZ, 0.30f, true);
+			B.AddBoxRaw(EMatSlot::DarkTimber, RX - 0.78f, RX + 0.78f, RY - 0.48f, RY + 0.48f, 0.30f, 1.02f, true);
+			B.AddBoxRaw(EMatSlot::Gold, RX - 0.82f, RX + 0.82f, RY - 0.52f, RY + 0.52f, 0.94f, 1.08f, false);
 		}
 	}
 	B.AddBanner(EMatSlot::BannerRed, 33.04f, 25.5f, 4.5f, 1.1f, 2.65f, FVector2D(1.f, 0.f));
