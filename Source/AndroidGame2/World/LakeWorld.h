@@ -90,6 +90,9 @@ public:
 	bool IsCastle() const { return Terrain.bCastle; }
 	/** SURVIVAL 2: shattered circular concrete ruined arena from the reference video. */
 	bool IsRuins() const { return Terrain.bRuins; }
+	/** LABYRINTH: 3-storey 4-zone helical braided stone labyrinth. */
+	bool IsLabyrinth() const { return Terrain.bLabyrinth; }
+	int32 GetLabyrinthLevel() const { return Terrain.LabyrinthLevel; }
 	/** GRAND CASTLE (Survival map): full 4/4 First Floor (16,384 m², 36 torchlit halls) of a huge medieval castle. */
 	bool IsGrandCastle() const { return Terrain.bGrandCastle; }
 	/** CASTLE DEFENCE: invisible outer cliff rail (blocks player/ground allies; flyers ignore it). */
@@ -323,6 +326,8 @@ private:
 	void BuildRuinsArchitecture();
 	void BuildRuinsRubbleAndDust();
 	void BuildRuinsBoundary();
+	/** LABYRINTH: 3-storey 4-zone helical braided stone labyrinth (World/LakeWorldLabyrinth.cpp). */
+	void BuildLabyrinth();
 	/** GRAND CASTLE (Survival map): Southwest 1/4 (~4,096 m²) of a colossal castle's first floor (World/LakeWorldGrandCastle.cpp). */
 	void BuildGrandCastle();
 
@@ -433,6 +438,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatMountain;
 	/** Lake map's big old castle walls (M_LakeCastleStone: the user's mossy stone block wall photo). */
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLakeCastleStone;
+	/** Labyrinth mode's towering stone walls (MI_LabyrinthWall: the user's natural fieldstone wall photo). */
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLabyrinthWall;
 	UPROPERTY(Transient) TObjectPtr<class UTexture2D> TexCastleGrass;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> CastleBoundary;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> Boundary;

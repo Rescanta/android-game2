@@ -732,6 +732,7 @@ bool FOnlyOwnSceneryTest::RunTest(const FString& Parameters)
 			{ TEXT("SM_QT_"), TEXT("SM_Rock"), TEXT("SM_MountainPeak"), TEXT("MI_Brick"), TEXT("M_Terrain"), TEXT("M_Water"), TEXT("Ruins"), TEXT("M_StormSky"), TEXT("T_CastleGrass") } },
 		{ TEXT("Fog"), { TEXT("Survival") }, {}, { TEXT("Castle"), TEXT("Ruins"), TEXT("SM_QT_"), TEXT("SM_Rock"), TEXT("MI_Brick"), TEXT("M_Terrain"), TEXT("M_Water") } },
 		{ TEXT("Multiplayer"), { TEXT("Survival"), TEXT("Multi") }, { TEXT("MI_Concrete") }, { TEXT("Castle"), TEXT("Ruins"), TEXT("SM_QT_"), TEXT("SM_Rock"), TEXT("MI_Brick"), TEXT("M_Terrain"), TEXT("M_Water") } },
+		{ TEXT("Labyrinth"), { TEXT("Labyrinth") }, { TEXT("MI_LabyrinthWall"), TEXT("MI_CastleRailStone") }, { TEXT("SM_QT_"), TEXT("SM_Rock"), TEXT("MI_Brick"), TEXT("M_Terrain"), TEXT("M_Water"), TEXT("Ruins"), TEXT("M_StormSky"), TEXT("M_LakeCastleStone") } },
 	};
 	for (const FMapCase& Map : Maps)
 	{

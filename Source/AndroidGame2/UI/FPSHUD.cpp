@@ -8,6 +8,7 @@
 #include "Game/GameInfo.h"
 #include "Game/SurvivalRules.h"
 #include "Game/CastleSurvivalRules.h"
+#include "Game/LabyrinthRules.h"
 #include "Game/SurvivalMaps.h"
 #include "Game/UnlockRules.h"
 #include "Game/DayLock.h"
@@ -734,8 +735,8 @@ void AFPSHUD::DrawGame()
 	{
 		DrawDayInfo(GM);
 		DrawEnemyPointer(GM, C);
-		// Money & score (top right, under the weapon slots): hidden in multiplayer (no shop).
-		if (!GM->IsMulti())
+		// Money & score (top right, under the weapon slots): hidden in multiplayer and labyrinth (no shop).
+		if (!GM->IsMulti() && !GM->IsLabyrinth())
 		{
 			Text(FString::Printf(TEXT("%d \u20AC"), GM->GetEuros()), FVector2D(W - SafeRight - 270.f * UIScale, 180.f * UIScale), 1.4f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
 			Text(FString::Printf(TEXT("Score: %d    Defeated: %d"), GM->GetScore(), GM->GetKills()), FVector2D(W - SafeRight - 270.f * UIScale, 232.f * UIScale), 0.75f, White);
@@ -955,6 +956,7 @@ void AFPSHUD::DrawMenu()
 		DrawTextEntry(TEXT("JOIN A GAME"), TEXT("The host's IP address, like 192.168.1.23"));
 		return;
 	case EMenuScreen::Extras: DrawExtras(); return;
+	case EMenuScreen::LabyrinthLevels: DrawLabyrinthLevels(); return;
 	case EMenuScreen::SpecialChoice: DrawSpecialChoice(); return;
 	case EMenuScreen::HowToPlay: DrawHowToPlay(); return;
 	case EMenuScreen::Difficulty: DrawDifficulty(); return;
@@ -1031,6 +1033,20 @@ void AFPSHUD::DrawMenu()
 		Text(TEXT("PAUSED"), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(0.95f, 0.92f, 0.8f));
 		const float Step = (100.f + 14.f) * UIScale;
 		const float Top = H * 0.19f;
+		if (GM && GM->IsLabyrinth())
+		{
+			// Labyrinth pause menu: restart level, level grid, settings, main menu.
+			const FVector2D Size(620.f * UIScale, 100.f * UIScale);
+			const float X0 = W * 0.5f - Size.X * 0.5f;
+			AddButton(FBox2D(FVector2D(X0, Top), FVector2D(X0 + Size.X, Top + Size.Y)), TEXT("CONTINUE"), EMenuButton::Continue, 0, true);
+			NewGameRect = FBox2D(FVector2D(X0, Top), FVector2D(X0 + Size.X, Top + Size.Y));
+			AddButton(FBox2D(FVector2D(X0, Top + Step), FVector2D(X0 + Size.X, Top + Step + Size.Y)), TEXT("RESTART LEVEL"), EMenuButton::LabyrinthLevel, GM->GetLabyrinthLevel(), false);
+			AddButton(FBox2D(FVector2D(X0, Top + 2.f * Step), FVector2D(X0 + Size.X, Top + 2.f * Step + Size.Y)), TEXT("LEVELS"), EMenuButton::Labyrinth, 0, false);
+			AddButton(FBox2D(FVector2D(X0, Top + 3.f * Step), FVector2D(X0 + Size.X, Top + 3.f * Step + Size.Y)), TEXT("SETTINGS"), EMenuButton::Settings, 0, false);
+			AddButton(FBox2D(FVector2D(X0, Top + 4.f * Step), FVector2D(X0 + Size.X, Top + 4.f * Step + Size.Y)), TEXT("MAIN MENU"), EMenuButton::Exit, 0, false);
+			DrawNotice(H * 0.93f);
+			return;
+		}
 		if (GM && GM->IsCastle())
 		{
 			// Castle Defence: LOAD here (SAVE only between days, on the DAY N SURVIVED screen).
@@ -1086,6 +1102,46 @@ void AFPSHUD::DrawMenu()
 	if (bBriefing)
 	{
 		DrawBriefing(GM);
+		return;
+	}
+	if (bDayEnd && GM && GM->IsLabyrinth())
+	{
+		const FLinearColor Dark(0.f, 0.f, 0.f, 0.9f), Gold(1.f, 0.85f, 0.2f);
+		const int32 Lvl = GM->GetLabyrinthLevel();
+		Text(TEXT("ESCAPED!"), FVector2D(W * 0.5f, H * 0.10f), 3.6f, Gold);
+		Text(FString::Printf(TEXT("LABYRINTH LEVEL %d  -  %s"), Lvl, *LabyrinthRules::LevelTitle(Lvl)), FVector2D(W * 0.5f, H * 0.19f), 1.15f, White);
+		OutlinedText(TEXT("TIME: ") + FRunStats::FormatExact(GM->GetLabyrinthElapsed()), FVector2D(W * 0.5f, H * 0.29f), 3.2f, Gold, Dark);
+		if (GM->IsLabyrinthNewBest())
+		{
+			OutlinedText(TEXT("NEW BEST TIME!"), FVector2D(W * 0.5f, H * 0.37f), 1.4f, FLinearColor(0.45f, 1.f, 0.35f, 1.f), Dark);
+		}
+		else if (const double Best = GM->GetLabyrinthBestTime(Lvl); Best > 0.0)
+		{
+			Text(TEXT("Best time: ") + FRunStats::FormatExact(Best), FVector2D(W * 0.5f, H * 0.37f), 1.1f, White);
+		}
+		const FVector2D Size(620.f * UIScale, 96.f * UIScale);
+		const float X0 = W * 0.5f - Size.X * 0.5f;
+		const float Gap = 14.f * UIScale;
+		float Y = H * 0.45f;
+		bool bPrimary = true;
+		if (LabyrinthRules::IsImplemented(Lvl + 1))
+		{
+			const FBox2D R(FVector2D(X0, Y), FVector2D(X0 + Size.X, Y + Size.Y));
+			AddButton(R, TEXT("NEXT LEVEL"), EMenuButton::NextDay, 0, true);
+			NewGameRect = R;
+			bPrimary = false;
+			Y += Size.Y + Gap;
+		}
+		{
+			const FBox2D R(FVector2D(X0, Y), FVector2D(X0 + Size.X, Y + Size.Y));
+			AddButton(R, TEXT("PLAY AGAIN"), EMenuButton::LabyrinthLevel, Lvl, bPrimary);
+			if (bPrimary) { NewGameRect = R; }
+			Y += Size.Y + Gap;
+		}
+		AddButton(FBox2D(FVector2D(X0, Y), FVector2D(X0 + Size.X, Y + Size.Y)), TEXT("LEVELS"), EMenuButton::Labyrinth, 0, false);
+		Y += Size.Y + Gap;
+		AddButton(FBox2D(FVector2D(X0, Y), FVector2D(X0 + Size.X, Y + Size.Y)), TEXT("MAIN MENU"), EMenuButton::Exit, 0, false);
+		DrawNotice(H * 0.93f);
 		return;
 	}
 	if (bDayEnd && GM && GM->IsTest())
@@ -1264,11 +1320,11 @@ void AFPSHUD::DrawMenu()
 		Text(TEXT("GUNS & MONSTERS"), FVector2D(W * 0.5f, H * 0.085f), 3.6f, FLinearColor(0.92f, 0.12f, 0.10f, 1.f));
 	}
 	{
-		// The Lake is the main game: NEW GAME | CONTINUE (its newest save); the other modes are in EXTRAS.
-		const float Top = H * 0.27f;
+		// The Lake is the main game: NEW GAME | CONTINUE (its newest save); LABYRINTH right under it; other modes in EXTRAS.
+		const float Top = H * 0.225f;
 		const float RowH = 96.f;
-		const float Step = (RowH + 14.f) * UIScale;
-		const float Gap = 14.f * UIScale;
+		const float Gap = 10.f * UIScale;
+		const float Step = RowH * UIScale + Gap;
 		const float HalfW = (620.f * UIScale - Gap) * 0.5f;
 		const float X0 = W * 0.5f - 310.f * UIScale;
 		const FString Last = GM ? GM->GetContinueLabel() : FString();
@@ -1279,32 +1335,42 @@ void AFPSHUD::DrawMenu()
 		AddButton(Right, TEXT("CONTINUE"), EMenuButton::ContinueLake, 0, bCanContinue, bCanContinue);
 		Text(bCanContinue ? Last : FString(TEXT("no saved game yet")), FVector2D(Right.GetCenter().X, Top + RowH * UIScale * 0.84f), 0.68f, White);
 		NewGameRect = bCanContinue ? Right : Left;
-		// A game mode still to be made: the button is there, a tap does nothing yet. Not in the Google Play version (a dead button).
-		float RowY = Top + Step;
-		if (!DayLock::IsStoreBuild())
+		// LABYRINTH mode directly in the main menu (opens its level grid).
+		// Beside it ESCAPE FROM CASTLE, a game mode still to be made: a tap does nothing yet. Not in the Google Play version (a dead button).
+		const bool bEscape = !DayLock::IsStoreBuild();
+		const FBox2D LabRect(FVector2D(X0, Top + Step), FVector2D(bEscape ? X0 + HalfW : X0 + 620.f * UIScale, Top + Step + RowH * UIScale));
+		AddButton(LabRect, TEXT("LABYRINTH"), EMenuButton::Labyrinth);
+		if (bEscape)
 		{
-			AddButton(FBox2D(FVector2D(X0, RowY), FVector2D(X0 + 620.f * UIScale, RowY + RowH * UIScale)), TEXT("ESCAPE FROM CASTLE"), EMenuButton::EscapeFromCastle);
-			RowY += Step;
+			AddButton(FBox2D(FVector2D(X0 + HalfW + Gap, Top + Step), FVector2D(X0 + 620.f * UIScale, Top + Step + RowH * UIScale)), TEXT("ESCAPE FROM CASTLE"), EMenuButton::EscapeFromCastle, 0, false, true, 0.92f);
+		}
+		if (GM)
+		{
+			const int32 Beaten = GM->GetLabyrinthHighestBeaten();
+			const FString LabHint = Beaten > 0
+				? FString::Printf(TEXT("%d level%s escaped"), Beaten, Beaten == 1 ? TEXT("") : TEXT("s"))
+				: FString(TEXT("no minimap  -  escape the maze"));
+			Text(LabHint, FVector2D(LabRect.GetCenter().X, Top + Step + RowH * UIScale * 0.84f), 0.68f, FLinearColor(1.f, 0.85f, 0.35f, 1.f));
 		}
 		// No EXTRAS button before 4 Lake days are beaten (UnlockRules): LOAD takes the whole row. In the store version they are
 		// paid content too (DayLock): not paid = tapping it shows the lock screen (wait or pay).
 		if (GM && GM->AreExtrasShown())
 		{
-			SplitRow(RowY, RowH, EMenuButton::Extras, TEXT("EXTRAS"), EMenuButton::Load, TEXT("LOAD"));
+			SplitRow(Top + 2.f * Step, RowH, EMenuButton::Extras, TEXT("EXTRAS"), EMenuButton::Load, TEXT("LOAD"));
 			if (!GM->AreExtrasUnlocked())
 			{
-				Text(TEXT("paid content"), FVector2D(Left.GetCenter().X, RowY + RowH * UIScale * 0.84f), 0.68f, FLinearColor(1.f, 0.75f, 0.3f, 1.f));
+				Text(TEXT("paid content"), FVector2D(Left.GetCenter().X, Top + 2.f * Step + RowH * UIScale * 0.84f), 0.68f, FLinearColor(1.f, 0.75f, 0.3f, 1.f));
 			}
 		}
 		else
 		{
-			AddButton(FBox2D(FVector2D(X0, RowY), FVector2D(X0 + 620.f * UIScale, RowY + RowH * UIScale)), TEXT("LOAD"), EMenuButton::Load);
+			AddButton(FBox2D(FVector2D(X0, Top + 2.f * Step), FVector2D(X0 + 620.f * UIScale, Top + 2.f * Step + RowH * UIScale)), TEXT("LOAD"), EMenuButton::Load);
 		}
-		SplitRow(RowY + Step, RowH, EMenuButton::TestMode, TEXT("TEST"), EMenuButton::Info, TEXT("INFO"));
-		SplitRow(RowY + 2.f * Step, RowH, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Quit, TEXT("QUIT"));
+		SplitRow(Top + 3.f * Step, RowH, EMenuButton::TestMode, TEXT("TEST"), EMenuButton::Info, TEXT("INFO"));
+		SplitRow(Top + 4.f * Step, RowH, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Quit, TEXT("QUIT"));
 		if (DayLock::IsStoreBuild())
 		{
-			AddButton(FBox2D(FVector2D(X0, RowY + 3.f * Step), FVector2D(X0 + 620.f * UIScale, RowY + 3.f * Step + RowH * UIScale)), TEXT("PRIVACY"), EMenuButton::Privacy);
+			AddButton(FBox2D(FVector2D(X0, Top + 5.f * Step), FVector2D(X0 + 620.f * UIScale, Top + 5.f * Step + RowH * UIScale)), TEXT("PRIVACY"), EMenuButton::Privacy);
 		}
 	}
 	DrawNotice(H * 0.92f);
@@ -1430,6 +1496,81 @@ void AFPSHUD::DrawExtras()
 	Text(GM ? GM->GetCastleRecordLine() : FString(), FVector2D(W * 0.5f, Y + Step + Size.Y * 0.84f), 0.85f, FLinearColor(1.f, 0.85f, 0.35f));
 	AddButton(FBox2D(FVector2D(X, Y + 2.f * Step), FVector2D(X, Y + 2.f * Step) + FVector2D(Size.X, 100.f * S)), TEXT("BACK"), EMenuButton::Back, 0, false);
 	DrawNotice(H * 0.92f);
+}
+
+void AFPSHUD::DrawLabyrinthLevels()
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const float S = UIScale;
+	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	const int32 Reached = GM ? GM->GetLabyrinthHighestReached() : 1;
+
+	Text(TEXT("LABYRINTH"), FVector2D(W * 0.5f, H * 0.085f), 2.8f, FLinearColor(1.f, 0.85f, 0.35f));
+	Text(TEXT("Choose any level you have reached  -  escape without a minimap"), FVector2D(W * 0.5f, H * 0.155f), 1.0f, White);
+
+	const int32 Cols = LabyrinthRules::GridCols;
+	const int32 Rows = LabyrinthRules::GridRows;
+	const float GapX = 22.f * S;
+	const float GapY = 20.f * S;
+	const float CellW = FMath::Min(250.f * S, (W * 0.84f - (Cols - 1) * GapX) / float(Cols));
+	const float CellH = 148.f * S;
+	const float TotalW = Cols * CellW + (Cols - 1) * GapX;
+	const float X0 = W * 0.5f - TotalW * 0.5f;
+	const float Y0 = H * 0.22f;
+
+	for (int32 i = 0; i < LabyrinthRules::TotalLevels; ++i)
+	{
+		const int32 Level = i + 1;
+		const int32 Col = i % Cols;
+		const int32 Row = i / Cols;
+		const FVector2D Pos(X0 + Col * (CellW + GapX), Y0 + Row * (CellH + GapY));
+		const FBox2D Rect(Pos, Pos + FVector2D(CellW, CellH));
+
+		const bool bUnlocked = LabyrinthRules::IsUnlocked(Level, Reached);
+		const bool bImplemented = LabyrinthRules::IsImplemented(Level);
+		const bool bPlayable = bUnlocked && bImplemented;
+		const double Best = GM ? GM->GetLabyrinthBestTime(Level) : 0.0;
+		const bool bBeaten = Best > 0.0;
+
+		const FLinearColor Fill = bPlayable
+			? (bBeaten ? FLinearColor(0.14f, 0.32f, 0.16f, 0.86f) : FLinearColor(0.76f, 0.48f, 0.10f, 0.90f))
+			: (bUnlocked ? FLinearColor(0.14f, 0.20f, 0.28f, 0.72f) : FLinearColor(0.08f, 0.09f, 0.10f, 0.55f));
+		FCanvasTileItem Tile(Rect.Min, Rect.GetSize(), Fill);
+		Tile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tile);
+
+		FCanvasBoxItem Border(Rect.Min, Rect.GetSize());
+		Border.SetColor(bPlayable ? FLinearColor(1.f, 0.92f, 0.65f, 0.95f) : (bUnlocked ? FLinearColor(0.65f, 0.8f, 1.f, 0.65f) : FLinearColor(1.f, 1.f, 1.f, 0.22f)));
+		Border.LineThickness = bPlayable ? 3.5f : 2.f;
+		Canvas->DrawItem(Border);
+
+		const FLinearColor NumCol = bPlayable ? FLinearColor::White : (bUnlocked ? FLinearColor(0.85f, 0.92f, 1.f, 0.9f) : FLinearColor(0.65f, 0.65f, 0.68f, 0.88f));
+		Text(FString::FromInt(Level), FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.40f), 2.3f, NumCol);
+
+		const FString Sub = bBeaten ? (TEXT("BEST ") + FRunStats::FormatExact(Best))
+			: bPlayable ? FString(TEXT("PLAY"))
+			: bUnlocked ? FString(TEXT("COMING SOON"))
+			: FString(TEXT("LOCKED"));
+		const FLinearColor SubCol = bBeaten ? FLinearColor(0.55f, 1.f, 0.5f, 1.f)
+			: bPlayable ? FLinearColor(1.f, 0.95f, 0.75f, 1.f)
+			: bUnlocked ? FLinearColor(0.7f, 0.85f, 1.f, 0.9f)
+			: FLinearColor(0.68f, 0.68f, 0.72f, 0.85f);
+		Text(Sub, FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.78f), 0.72f, SubCol);
+
+		if (bUnlocked)
+		{
+			MenuButtons.Add({ Rect, EMenuButton::LabyrinthLevel, Level });
+			if (Level == 1)
+			{
+				NewGameRect = Rect;
+			}
+		}
+	}
+
+	const FVector2D BackSize(620.f * S, 96.f * S);
+	const FVector2D BackPos(W * 0.5f - BackSize.X * 0.5f, Y0 + Rows * CellH + (Rows - 1) * GapY + 34.f * S);
+	AddButton(FBox2D(BackPos, BackPos + BackSize), TEXT("BACK"), EMenuButton::Back, 0, false);
+	DrawNotice(H * 0.94f);
 }
 
 float AFPSHUD::WrappedText(const FString& S, const FVector2D& TopCentre, float Scale, const FLinearColor& Color, float MaxWidth)
@@ -2287,6 +2428,19 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 	}
 	const FDayClock& Day = GM->GetDayClock();
 	const FWaveRun& Waves = GM->GetWaves();
+	if (GM->IsLabyrinth())
+	{
+		const FLinearColor Gold(1.f, 0.88f, 0.35f, 1.f), Dark(0.f, 0.f, 0.f, 0.88f);
+		OutlinedText(FString::Printf(TEXT("LABYRINTH  -  LEVEL %d"), GM->GetLabyrinthLevel()),
+			FVector2D(W * 0.5f, 44.f * UIScale), 1.85f, Gold, Dark);
+		OutlinedText(FRunStats::FormatExact(GM->GetLabyrinthElapsed()),
+			FVector2D(W * 0.5f, 104.f * UIScale), 1.35f, FLinearColor::White, Dark);
+		if (GM->IsLabyrinthEscaped())
+		{
+			OutlinedText(TEXT("ESCAPED!"), FVector2D(W * 0.5f, H * 0.25f), 3.4f, Gold, Dark);
+		}
+		return;
+	}
 	if (GM->IsCastle())
 	{
 		const int32 CDay = GM->GetCastleDay();
@@ -2598,6 +2752,10 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	if (!Lake || C->IsScoped())
 	{
 		return;
+	}
+	if (GM->IsLabyrinth())
+	{
+		return; // Labyrinth mode intentionally has no minimap
 	}
 	if (GM->IsCastle())
 	{
