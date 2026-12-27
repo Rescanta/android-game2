@@ -2877,11 +2877,10 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 		OutlinedText(FString::Printf(TEXT("then the BRUTE WITH THE AXE: %d HP, one blow kills"), FMath::RoundToInt(CastleSurvivalRules::BossBrute::Health * LevelPlans::LakeHealthFactor)),
 			FVector2D(W * 0.5f, H * 0.617f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	}
-	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: the next comes when all are dead, or after %.0f s with %d or fewer left"), Plan.Total(), Plan.Waves.Num(),
-		FWaveRun::EarlyNextWaveSeconds, FWaveRun::EarlyNextWaveMaxRemaining);
+	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: the next comes when all are dead"), Plan.Total(), Plan.Waves.Num());
 	if (Plan.Waves.Num() > 0 && Plan.Waves[0].bOpening)
 	{
-		Extra += FString::Printf(TEXT(" (wave 1: all %d must die, then %.0f s of quiet)"), Plan.Waves[0].Enemies(), FWaveRun::AfterOpeningSeconds);
+		Extra += FString::Printf(TEXT(" (after wave 1: %.0f s of quiet)"), FWaveRun::AfterOpeningSeconds);
 	}
 	if (Plan.bEndless)
 	{
@@ -2984,13 +2983,13 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 		return;
 	}
 	// The whole walkable map, north (+X) up: the lake, the player as a big blue dot with a pointer the way they face,
-	// the allies green, and the enemies of the level as red dots once fewer than 4 are left (FWaveRun::RevealsEnemies).
+	// the allies green, and the enemies of the wave as red dots once 3 or fewer are left (FWaveRun::RevealsEnemies).
 	// Day 1's opening wave is shown from the start. No map at all while there is no enemy to show on it.
 	// With the special item instinct: always there, with every enemy, counted for the level or not.
 	const bool bInstinct = C->GetArsenal().bInstinct;
 	const AEnemyBase* const Bosses[] = { GM->GetLakeBowGiant(), GM->GetLakeBossBrute(), GM->GetLakeCrocodile() };
 	TArray<const AEnemyBase*> Dots;
-	if (bInstinct || GM->GetWaves().RevealsEnemies())
+	if (bInstinct || GM->RevealsEnemies())
 	{
 		for (const AEnemyBase* E : GM->GetEnemies())
 		{

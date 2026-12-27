@@ -178,7 +178,7 @@ bool FWaveRunTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("first wave comes at once"), R.Advance(0, true) && R.Wave == 0);
 	TestFalse(TEXT("no second wave while the first is still being placed"), R.Advance(0, false));
 	TestFalse(TEXT("no second wave while some of the first live"), R.Advance(3, true));
-	TestTrue(TEXT("minimap shows the opening wave"), R.RevealsEnemies());
+	TestTrue(TEXT("minimap shows the opening wave"), R.RevealsEnemies(4, true));
 	R.Tick(500.f);
 	TestFalse(TEXT("the opening wave: not even one may be left, however long it takes"), R.Advance(1, true));
 	for (int32 i = 0; i < 4; ++i)
@@ -191,7 +191,9 @@ bool FWaveRunTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("still quiet after 19.5 s"), R.Advance(0, true));
 	R.Tick(1.f);
 	TestTrue(TEXT("the next wave after 20 s"), R.Advance(0, true) && R.Wave == 1);
-	TestFalse(TEXT("minimap hides enemies with 26 left"), R.RevealsEnemies());
+	TestFalse(TEXT("minimap hides enemies with 4 of a wave left"), R.RevealsEnemies(4, true));
+	TestTrue(TEXT("minimap shows the last 3 of every wave, not only the last one"), R.RevealsEnemies(3, true));
+	TestFalse(TEXT("not while the wave is still being placed"), R.RevealsEnemies(3, false));
 	R.Advance(0, true);
 	R.Advance(0, true);
 	TestEqual(TEXT("on the last wave"), R.Wave, 3);
@@ -200,7 +202,7 @@ bool FWaveRunTest::RunTest(const FString& Parameters)
 		R.OnKilled();
 	}
 	TestEqual(TEXT("3 left"), R.Remaining(), 3);
-	TestTrue(TEXT("minimap shows enemies with fewer than 4 left"), R.RevealsEnemies());
+	TestTrue(TEXT("minimap shows the last 3 of the level"), R.RevealsEnemies(3, true));
 	TestFalse(TEXT("not won while some live"), R.IsComplete(3, true));
 	TestFalse(TEXT("no wave after the last"), R.Advance(0, true));
 	TestTrue(TEXT("won when the last wave is dead"), R.IsComplete(0, true));
@@ -290,42 +292,27 @@ bool FOpeningWaveTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaveEarlyTest, "AndroidGame2.Level.WaveComesEarly", LevelTestsLocal::Flags)
-bool FWaveEarlyTest::RunTest(const FString& Parameters)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaveNeverEarlyTest, "AndroidGame2.Level.WaveNeverEarly", LevelTestsLocal::Flags)
+bool FWaveNeverEarlyTest::RunTest(const FString& Parameters)
 {
-	// On every Lake day: the next wave after 40 s with 4 or fewer left, who count towards the next wave's limit too.
+	// On every Lake day: no next wave while even one enemy of this one lives, however long it takes.
 	for (int32 Day = 1; Day <= LevelPlans::MaxLakeDays; ++Day)
 	{
 		FWaveRun R;
 		R.Start(LevelPlans::Make(Day));
-		R.Tick(100.f); // (nothing before the first wave counts)
 		R.Advance(0, true);
 		if (R.Current()->bOpening)
 		{
-			R.Advance(0, true); // day 1's first wave never lets the next one come early
+			R.Advance(0, true);
 			R.Tick(FWaveRun::AfterOpeningSeconds);
 			R.Advance(0, true);
 		}
 		const int32 Wave = R.Wave;
-		R.Tick(39.f);
-		TestFalse(FString::Printf(TEXT("day %d: not before 40 s"), Day), R.Advance(4, true));
-		R.Tick(1.5f);
-		TestFalse(TEXT("not with 5 left"), R.Advance(5, true));
-		TestFalse(TEXT("not while some are still being placed"), R.Advance(4, false));
-		const int32 First = R.Current()->Enemies();
-		for (int32 i = 0; i < First - 4; ++i)
-		{
-			R.OnKilled();
-		}
-		TestTrue(TEXT("4 left after 40 s: the next one"), R.Advance(4, true) && R.Wave == Wave + 1);
-		TestFalse(TEXT("the clock starts again with each wave"), R.Advance(4, true));
-		if (R.Plan.bEndless)
-		{
-			TestEqual(TEXT("the 4 left over are still to be killed"), R.Remaining(), R.Current()->Enemies() + 4);
-		}
-		R.Tick(41.f);
-		TestFalse(TEXT("those left over count: 5 in all is too many"), R.Advance(5, true));
-		TestTrue(TEXT("all dead: at once"), R.Advance(0, true));
+		R.Tick(1000.f);
+		TestFalse(FString::Printf(TEXT("day %d: not with 4 left"), Day), R.Advance(4, true));
+		TestFalse(TEXT("not with 1 left"), R.Advance(1, true));
+		TestFalse(TEXT("not while some are still being placed"), R.Advance(0, false));
+		TestTrue(TEXT("all dead: at once"), R.Advance(0, true) && R.Wave == Wave + 1);
 	}
 	FWaveRun Last;
 	Last.Start(LevelPlans::Make(1));

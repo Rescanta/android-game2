@@ -263,6 +263,8 @@ public:
 	const FDayClock& GetDayClock() const { return DayClock; }
 	/** The level's waves and how far through them the player is. */
 	const FWaveRun& GetWaves() const { return Waves; }
+	/** The minimap shows the enemies now (the last few of a wave). */
+	bool RevealsEnemies() const { return Waves.RevealsEnemies(GetAliveCounted(), SpawnQueue.Num() == 0); }
 	/** Seconds since the last enemy of the level was killed (< 0: not yet). */
 	float GetAllKilledTime() const { return AllKilledTime; }
 	/** Levels beaten in this game (the one on the end-of-level screen counts). */

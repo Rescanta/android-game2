@@ -156,10 +156,8 @@ namespace LevelPlans
 
 /**
  * A level being played (plain C++, unit tested): which wave is on, how many of its enemies were killed. The next wave
- * comes once every enemy of the waves so far is dead, or once EarlyNextWaveSeconds have passed since this one began and
- * at most EarlyNextWaveMaxRemaining of them live (all of it placed in both cases). Those left stay and count towards the
- * next wave's limit too, so never more than that many + one wave are alive. After an opening wave (FWave::bOpening) the
- * next one never comes early, but AfterOpeningSeconds after its last enemy died. The level is won when all are dead.
+ * comes only once every enemy of this one is placed and dead, however long that takes (user's wish); after an opening
+ * wave (FWave::bOpening) AfterOpeningSeconds later still. The level is won when all are dead.
  */
 struct ANDROIDGAME2_API FWaveRun
 {
@@ -167,7 +165,7 @@ struct ANDROIDGAME2_API FWaveRun
 	/** Which wave (-1 = not started); past the end of Plan.Waves on an endless day, which starts them over. */
 	int32 Wave = -1;
 	int32 Killed = 0;
-	/** Killed since this wave began (below 0 = enemies left over from the waves before, to be killed first). */
+	/** Killed since this wave began. */
 	int32 KilledInWave = 0;
 	/** Seconds since this wave began. */
 	float WaveElapsed = 0.f;
@@ -175,8 +173,6 @@ struct ANDROIDGAME2_API FWaveRun
 	float OpeningClearedAt = -1.f;
 	/** The quiet between the opening wave's last death and the next wave. */
 	static constexpr float AfterOpeningSeconds = 20.f;
-	static constexpr float EarlyNextWaveSeconds = 40.f;
-	static constexpr int32 EarlyNextWaveMaxRemaining = 4;
 
 	void Start(const FLevelPlan& InPlan);
 	void Tick(float DeltaSeconds) { WaveElapsed += Wave >= 0 ? DeltaSeconds : 0.f; }
@@ -201,7 +197,10 @@ struct ANDROIDGAME2_API FWaveRun
 		Killed = Plan.bEndless ? Killed + 1 : FMath::Min(Killed + 1, Total());
 		++KilledInWave;
 	}
-	/** The minimap shows the enemies once fewer than this are left to kill, and all through day 1's opening wave. */
-	static constexpr int32 RevealBelow = 4;
-	bool RevealsEnemies() const { return Wave >= 0 && (Remaining() < RevealBelow || (Current() && Current()->bOpening)); }
+	/** The minimap shows the enemies once this many or fewer of a wave are left, and all through day 1's opening wave. */
+	static constexpr int32 RevealMaxLeft = 3;
+	bool RevealsEnemies(int32 AliveCounted, bool bQueueEmpty) const
+	{
+		return Wave >= 0 && ((bQueueEmpty && AliveCounted <= RevealMaxLeft) || (Current() && Current()->bOpening));
+	}
 };

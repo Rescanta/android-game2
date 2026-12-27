@@ -228,7 +228,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Levels = waves** (shown on screen as "MISSION N" everywhere on the Lake: HUD, briefing, end screen, saves (`FLakeSaveEntry::DayLabel`); Castle Defence keeps "DAY N", its briefing "DAY N OF THE SIEGE"; the code and this file say level and day for both: `Game/LevelPlan.h` plain C++ + tests, `FLevelPlan`,
   `FWaveRun`, `ALakeGameMode`): before each level a BRIEFING lists what must be killed ("40 enemies with spears",
   "12 flying enemies, 5 giants..."; `FLevelPlan::ObjectiveLines`), world paused, CONTINUE starts it. A level is a list of
-  waves: the next wave comes once every enemy of the last one is dead, or 40 s after it began with 4 or fewer wave enemies left (`FWaveRun::EarlyNextWave*`; so at most 4 + one wave alive; day 12 too); all waves dead -> level won ("ALL ENEMIES
+  waves: the next wave comes once every enemy of the last one is dead, never earlier, however long it takes (user's wish; `FWaveRun::Advance`; day 12 too); all waves dead -> level won ("ALL ENEMIES
   KILLED!", 3 s, then the level-end screen). No timer: the HUD shows "Killed X / Y" + "Wave a / b". Levels the user
   wrote down are `LevelPlans::Custom` (level 1 = 4 + 26 spear creatures: an OPENING WAVE (`FWave::bOpening`, `ALakeGameMode::SpawnOpeningWave`, `SpawnRules::OpeningSpawns`; test `Level.OpeningWave`) already on the map when the player can move, 1 arriving after ~30 s, 3 after ~60 s, wave 2 comes 20 s after all 4 are dead (user's wish; `FWaveRun::AfterOpeningSeconds`); then waves of 6 (user's wish; `SecondWaveEnemies`), 10 and 10;
   until the player's own first kill a red arrow at the top turns towards the closest enemy, "closest enemy: N m" under it: `Game/EnemyPointer.h`, `AFPSHUD::DrawEnemyPointer`, test `Level.EnemyPointer`, shots `36a`, `36b`); the rest are computed
@@ -291,8 +291,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   level is won), kills, the player's own kills by headshot, euros; kept in the saves (older saves: only the days since are counted, said under the time; shot `19r`). PLAY DAY 1 / a save made
   there starts all three from 0. Shot `19p_lake_victory`.
 - **Minimap** (`AFPSHUD::DrawMinimap`, top, left of centre): the whole map north up, the lake, the player as a BIG
-  BLUE dot with a pointer the way they face, allies green; the level's enemies as red dots only once fewer than 4
-  are left, and all through day 1's opening wave (`FWaveRun::RevealsEnemies`; shot `36_day01_last_three`); on the Lake the whole map is hidden while it has no enemy (or day 12 boss) to show (user's wish). In SURVIVAL a square map of the field instead (`DrawSurvivalMap`).
+  BLUE dot with a pointer the way they face, allies green; the wave's enemies as red dots only once 3 or fewer
+  of ANY wave are left (user's wish), and all through day 1's opening wave (`FWaveRun::RevealsEnemies`; shot `36_day01_last_three`); on the Lake the whole map is hidden while it has no enemy (or day 12 boss) to show (user's wish). In SURVIVAL a square map of the field instead (`DrawSurvivalMap`).
 - **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Swampling` ("Worried Swampling", Dec
   2026 = the SPEAR CREATURE, its BRUTE + RUNNER variants too (same tint / size as before, `VariantRules`); clips Run,
   RunFast (the RUNNER's run, `CreatureAnimRules::RunFastClipSpeed`), Walk, Death (backwards) + DeathForward, one of the

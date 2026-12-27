@@ -459,11 +459,10 @@ bool FWaveRun::Advance(int32 AliveCounted, bool bQueueEmpty)
 			return false;
 		}
 	}
-	const bool bEarly = !bOpening && WaveElapsed >= EarlyNextWaveSeconds && AliveCounted <= EarlyNextWaveMaxRemaining;
-	if (Wave < 0 || ((AliveCounted <= 0 || bEarly) && bQueueEmpty))
+	if (Wave < 0 || (AliveCounted <= 0 && bQueueEmpty))
 	{
 		++Wave;
-		KilledInWave = -FMath::Max(0, AliveCounted);
+		KilledInWave = 0;
 		WaveElapsed = 0.f;
 		OpeningClearedAt = -1.f;
 		return true;

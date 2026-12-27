@@ -48,7 +48,7 @@ bool FLastDayWavesTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("not while some live"), R.Advance(1, true));
 		for (int32 k = 0; k < 10; ++k)
 		{
-			TestEqual(TEXT("minimap shows the last 3 of a wave"), R.RevealsEnemies(), k >= 7);
+			TestEqual(TEXT("minimap shows the last 3 of a wave"), R.RevealsEnemies(10 - k, true), k >= 7);
 			R.OnKilled();
 		}
 		TestFalse(TEXT("the waves never win the day"), R.IsComplete(0, true));
