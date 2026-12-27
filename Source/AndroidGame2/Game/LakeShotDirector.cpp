@@ -268,7 +268,7 @@ void ALakeShotDirector::Setup()
 		// 8. Labyrinth Escaped Victory screen with finish time & NEW RECORD!
 		FShot Vic{ TEXT("88h_labyrinth_victory"), Start };
 		Vic.HudMode = 2;
-		Vic.MenuScreen = 33;
+		Vic.MenuScreen = 35;
 		Vic.Delay = 0.6f;
 		Shots.Add(Vic);
 
@@ -1793,7 +1793,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					GM->SetLabyrinthPreviewForShots(FMath::Max(1, ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, false);
 					HUD->SetScreen(EMenuScreen::LabyrinthLevels);
 				}
-				else if (M == 33)
+				else if (M == 35)
 				{
 					GM->SetLabyrinthPreviewForShots(FMath::Max(1, ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, true);
 					HUD->SetScreen(EMenuScreen::None);

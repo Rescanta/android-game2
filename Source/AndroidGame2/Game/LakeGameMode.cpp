@@ -197,6 +197,8 @@ void ALakeGameMode::BeginPlay()
 		LabyrinthHighestReached = LabyrinthRules::NormalizeReached(Saves->LabyrinthHighestReached);
 		LabyrinthHighestBeaten = FMath::Max(0, Saves->LabyrinthHighestBeaten);
 		LabyrinthBestTimes = Saves->LabyrinthBestTimes;
+		LabyrinthOpened = Saves->LabyrinthOpened;
+		LabyrinthLockedPlayDay = Saves->LabyrinthLockedPlayDay;
 	}
 	if (DayLock::IsStoreBuild())
 	{
@@ -550,6 +552,27 @@ void ALakeGameMode::StartLabyrinthLevel(int32 Level)
 		FString::Printf(TEXT("NewGame?Labyrinth?LabyrinthLevel=%d"), PlayLevel));
 }
 
+bool ALakeGameMode::CanPlayLockedLabyrinth() const
+{
+	return LabyrinthRules::CanPlayLocked(LabyrinthLockedPlayDay, LabyrinthRules::DayNumber(FDateTime::Now()));
+}
+
+bool ALakeGameMode::StartLockedLabyrinthLevel(int32 Level)
+{
+	if (!CanPlayLockedLabyrinth())
+	{
+		return false;
+	}
+	LabyrinthLockedPlayDay = LabyrinthRules::DayNumber(FDateTime::Now());
+	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
+	{
+		Saves->LabyrinthLockedPlayDay = LabyrinthLockedPlayDay;
+		Saves->Write();
+	}
+	StartLabyrinthLevel(Level);
+	return true;
+}
+
 void ALakeGameMode::StartTest(const TestRules::FTestConfig& Config)
 {
 	if (bTest && MatchState != ELakeMatchState::Dead && MatchState != ELakeMatchState::Menu)
@@ -637,6 +660,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	bLabyrinthEscaped = false;
 	LabyrinthEscapeBanner = -1.f;
 	bLabyrinthNewBest = false;
+	bLabyrinthOpenedLocked = false;
 	LabyrinthMessage.Reset();
 	Euros = (bCastle || bLabyrinth) ? 0 : bGrandCastle ? SurvivalRules::StartingEuros : bSurvival2 ? Survival2Rules::StartingEuros : bTest ? TestRules::StartingEuros : bSurvival ? SurvivalRules::StartingEuros : Shop::StartingEuros;
 	Score = 0;
@@ -3558,13 +3582,15 @@ void ALakeGameMode::CompleteLabyrinthEscape(bool bOpenVictoryNow)
 	}
 	bLabyrinthEscaped = true;
 	LabyrinthEscapeBanner = 0.f;
+	bLabyrinthOpenedLocked = !IsLabyrinthLevelOpen(LabyrinthLevel);
 	bLabyrinthNewBest = LabyrinthRules::RecordEscape(LabyrinthHighestReached, LabyrinthHighestBeaten,
-		LabyrinthBestTimes, LabyrinthLevel, LabyrinthElapsed);
+		LabyrinthBestTimes, LabyrinthOpened, LabyrinthLevel, LabyrinthElapsed);
 	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
 	{
 		Saves->LabyrinthHighestReached = LabyrinthHighestReached;
 		Saves->LabyrinthHighestBeaten = LabyrinthHighestBeaten;
 		Saves->LabyrinthBestTimes = LabyrinthBestTimes;
+		Saves->LabyrinthOpened = LabyrinthOpened;
 		Saves->Write();
 	}
 	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
@@ -3587,8 +3613,11 @@ void ALakeGameMode::SetLabyrinthPreviewForShots(int32 Level, double ElapsedSecon
 	LabyrinthHighestReached = 1;
 	LabyrinthHighestBeaten = 0;
 	LabyrinthBestTimes.Reset();
+	LabyrinthOpened.Reset();
+	LabyrinthLockedPlayDay = 0;
+	bLabyrinthOpenedLocked = !IsLabyrinthLevelOpen(Level);
 	bLabyrinthNewBest = LabyrinthRules::RecordEscape(LabyrinthHighestReached, LabyrinthHighestBeaten,
-		LabyrinthBestTimes, Level, ElapsedSeconds);
+		LabyrinthBestTimes, LabyrinthOpened, Level, ElapsedSeconds);
 	if (bAsVictory)
 	{
 		LabyrinthElapsed = ElapsedSeconds;

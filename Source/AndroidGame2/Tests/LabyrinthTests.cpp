@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "Game/LabyrinthRules.h"
 #include "Game/LakeSave.h"
+#include "Kismet/GameplayStatics.h"
 #include "World/LabyrinthLayout.h"
 #include "World/LakeTerrain.h"
 #include "World/LakeWorld.h"
@@ -37,20 +38,21 @@ bool FLabyrinthRulesTest::RunTest(const FString& Parameters)
 
 	int32 Reached = 1, Beaten = 0;
 	TArray<double> BestTimes;
-	TestTrue(TEXT("first escape sets a best time"), RecordEscape(Reached, Beaten, BestTimes, 1, 245.5));
+	TArray<int32> Opened;
+	TestTrue(TEXT("first escape sets a best time"), RecordEscape(Reached, Beaten, BestTimes, Opened, 1, 245.5));
 	TestEqual(TEXT("highest beaten is now 1"), Beaten, 1);
 	TestEqual(TEXT("highest reached advances to 2"), Reached, 2);
 	TestNearlyEqual(TEXT("best time recorded"), float(BestTimeFor(BestTimes, 1)), 245.5f, 0.01f);
 	TestTrue(TEXT("level 1 remains replayable"), CanPlay(1, Reached));
 	TestTrue(TEXT("level 2 is now unlocked as reached"), IsUnlocked(2, Reached));
 
-	TestFalse(TEXT("slower escape is not a new best"), RecordEscape(Reached, Beaten, BestTimes, 1, 310.0));
+	TestFalse(TEXT("slower escape is not a new best"), RecordEscape(Reached, Beaten, BestTimes, Opened, 1, 310.0));
 	TestNearlyEqual(TEXT("best time kept"), float(BestTimeFor(BestTimes, 1)), 245.5f, 0.01f);
-	TestTrue(TEXT("faster escape sets a new best"), RecordEscape(Reached, Beaten, BestTimes, 1, 198.25));
+	TestTrue(TEXT("faster escape sets a new best"), RecordEscape(Reached, Beaten, BestTimes, Opened, 1, 198.25));
 	TestNearlyEqual(TEXT("best time updated"), float(BestTimeFor(BestTimes, 1)), 198.25f, 0.01f);
 
 	// Independent per-level finish-time records (e.g. Level 2 record does not overwrite Level 1 record).
-	TestTrue(TEXT("level 2 records its own finish time"), RecordEscape(Reached, Beaten, BestTimes, 2, 412.75));
+	TestTrue(TEXT("level 2 records its own finish time"), RecordEscape(Reached, Beaten, BestTimes, Opened, 2, 412.75));
 	TestEqual(TEXT("highest reached advances to 3"), Reached, 3);
 	TestNearlyEqual(TEXT("level 1 record untouched"), float(BestTimeFor(BestTimes, 1)), 198.25f, 0.01f);
 	TestNearlyEqual(TEXT("level 2 record stored"), float(BestTimeFor(BestTimes, 2)), 412.75f, 0.01f);
@@ -60,6 +62,52 @@ bool FLabyrinthRulesTest::RunTest(const FString& Parameters)
 	ULakeSaveGame* Save = NewObject<ULakeSaveGame>();
 	TestEqual(TEXT("save defaults to reaching level 1"), Save->LabyrinthHighestReached, 1);
 	TestEqual(TEXT("save defaults to 0 beaten"), Save->LabyrinthHighestBeaten, 0);
+	TestEqual(TEXT("levels played up to need no list"), Opened.Num(), 0);
+	return true;
+}
+
+// Once a day a locked level may be played; beaten in that play, it and the next one are unlocked (user's wish).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLabyrinthLockedADayTest, "AndroidGame2.Labyrinth.LockedLevelOnceADay", LabyrinthTestsLocal::Flags)
+bool FLabyrinthLockedADayTest::RunTest(const FString& Parameters)
+{
+	using namespace LabyrinthRules;
+	const int32 Today = DayNumber(FDateTime(2026, 12, 27, 0, 0, 0));
+	TestTrue(TEXT("never played one: allowed"), CanPlayLocked(ULakeSaveGame::StaticClass()->GetDefaultObject<ULakeSaveGame>()->LabyrinthLockedPlayDay, Today));
+	TestFalse(TEXT("not twice a day, up to midnight"), CanPlayLocked(Today, DayNumber(FDateTime(2026, 12, 27, 23, 59, 59))));
+	TestTrue(TEXT("again after midnight"), CanPlayLocked(Today, DayNumber(FDateTime(2026, 12, 28, 0, 0, 1))));
+	TestTrue(TEXT("and in the new year"), CanPlayLocked(DayNumber(FDateTime(2026, 12, 31, 12)), DayNumber(FDateTime(2027, 1, 1, 1))));
+	TestEqual(TEXT("the user's words"), FString(LockedPlayedToday), FString(TEXT("You can only play locked levels once a day.")));
+
+	int32 Reached = 2, Beaten = 1;
+	TArray<double> Best = { 100.0 };
+	TArray<int32> Opened;
+	TestFalse(TEXT("level 8 is locked"), CanPlay(8, Reached, Opened));
+	TestTrue(TEXT("beaten: a record of its own"), RecordEscape(Reached, Beaten, Best, Opened, 8, 300.0));
+	TestTrue(TEXT("it is open now"), CanPlay(8, Reached, Opened));
+	TestTrue(TEXT("and the next one"), CanPlay(9, Reached, Opened));
+	TestFalse(TEXT("not the one after"), CanPlay(10, Reached, Opened));
+	TestFalse(TEXT("nor those it jumped over"), CanPlay(3, Reached, Opened) || CanPlay(7, Reached, Opened));
+	TestEqual(TEXT("played up to level 2 as before"), Reached, 2);
+	TestEqual(TEXT("two levels beaten"), NumBeaten(Best), 2);
+	RecordEscape(Reached, Beaten, Best, Opened, 9, 200.0);
+	TestTrue(TEXT("level 9 beaten opens level 10"), CanPlay(10, Reached, Opened));
+	RecordEscape(Reached, Beaten, Best, Opened, 2, 50.0);
+	TestTrue(TEXT("the normal way goes on"), CanPlay(3, Reached, Opened) && !CanPlay(4, Reached, Opened));
+	RecordEscape(Reached, Beaten, Best, Opened, 12, 500.0);
+	TestTrue(TEXT("the last level opens only itself"), CanPlay(12, Reached, Opened) && !CanPlay(11, Reached, Opened) && !Opened.Contains(13));
+
+	// All of it is in the save file.
+	ULakeSaveGame* Save = NewObject<ULakeSaveGame>();
+	Save->LabyrinthOpened = Opened;
+	Save->LabyrinthLockedPlayDay = Today;
+	TArray<uint8> Bytes;
+	TestTrue(TEXT("saved"), UGameplayStatics::SaveGameToMemory(Save, Bytes));
+	const ULakeSaveGame* Loaded = Cast<ULakeSaveGame>(UGameplayStatics::LoadGameFromMemory(Bytes));
+	if (TestNotNull(TEXT("loaded"), Loaded))
+	{
+		TestTrue(TEXT("the opened levels"), Loaded->LabyrinthOpened == Opened);
+		TestEqual(TEXT("the day"), Loaded->LabyrinthLockedPlayDay, Today);
+	}
 	return true;
 }
 

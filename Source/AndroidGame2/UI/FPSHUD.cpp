@@ -1128,10 +1128,15 @@ void AFPSHUD::DrawMenu()
 		{
 			OutlinedText(TEXT("RECORD: ") + FRunStats::FormatExact(Best), FVector2D(W * 0.5f, H * 0.37f), 1.2f, White, Dark);
 		}
+		if (GM->HasOpenedLabyrinthLevel())
+		{
+			OutlinedText(Lvl < LabyrinthRules::TotalLevels ? FString::Printf(TEXT("LEVELS %d AND %d UNLOCKED"), Lvl, Lvl + 1) : FString::Printf(TEXT("LEVEL %d UNLOCKED"), Lvl),
+				FVector2D(W * 0.5f, H * 0.425f), 1.1f, FLinearColor(0.6f, 0.9f, 1.f), Dark);
+		}
 		const FVector2D Size(620.f * UIScale, 96.f * UIScale);
 		const float X0 = W * 0.5f - Size.X * 0.5f;
 		const float Gap = 14.f * UIScale;
-		float Y = H * 0.45f;
+		float Y = H * (GM->HasOpenedLabyrinthLevel() ? 0.47f : 0.45f);
 		bool bPrimary = true;
 		if (LabyrinthRules::IsImplemented(Lvl + 1))
 		{
@@ -1355,7 +1360,7 @@ void AFPSHUD::DrawMenu()
 		}
 		if (GM)
 		{
-			const int32 Beaten = GM->GetLabyrinthHighestBeaten();
+			const int32 Beaten = GM->GetLabyrinthLevelsBeaten();
 			const FString LabHint = Beaten > 0
 				? FString::Printf(TEXT("%d level%s escaped"), Beaten, Beaten == 1 ? TEXT("") : TEXT("s"))
 				: FString(TEXT("no minimap  -  escape the maze"));
@@ -1512,7 +1517,7 @@ void AFPSHUD::DrawLabyrinthLevels()
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const float S = UIScale;
 	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
-	const int32 Reached = GM ? GM->GetLabyrinthHighestReached() : 1;
+	const bool bLockedToday = GM && GM->CanPlayLockedLabyrinth();
 
 	Text(TEXT("LABYRINTH"), FVector2D(W * 0.5f, H * 0.085f), 2.8f, FLinearColor(1.f, 0.85f, 0.35f));
 	Text(TEXT("Choose any level you have reached  -  escape without a minimap"), FVector2D(W * 0.5f, H * 0.155f), 1.0f, White);
@@ -1535,7 +1540,7 @@ void AFPSHUD::DrawLabyrinthLevels()
 		const FVector2D Pos(X0 + Col * (CellW + GapX), Y0 + Row * (CellH + GapY));
 		const FBox2D Rect(Pos, Pos + FVector2D(CellW, CellH));
 
-		const bool bUnlocked = LabyrinthRules::IsUnlocked(Level, Reached);
+		const bool bUnlocked = GM ? GM->IsLabyrinthLevelOpen(Level) : Level == 1;
 		const bool bImplemented = LabyrinthRules::IsImplemented(Level);
 		const bool bPlayable = bUnlocked && bImplemented;
 		const double Best = GM ? GM->GetLabyrinthBestTime(Level) : 0.0;
@@ -1549,7 +1554,7 @@ void AFPSHUD::DrawLabyrinthLevels()
 		Canvas->DrawItem(Tile);
 
 		FCanvasBoxItem Border(Rect.Min, Rect.GetSize());
-		Border.SetColor(bPlayable ? FLinearColor(1.f, 0.92f, 0.65f, 0.95f) : (bUnlocked ? FLinearColor(0.65f, 0.8f, 1.f, 0.65f) : FLinearColor(1.f, 1.f, 1.f, 0.22f)));
+		Border.SetColor(bPlayable ? FLinearColor(1.f, 0.92f, 0.65f, 0.95f) : (bUnlocked ? FLinearColor(0.65f, 0.8f, 1.f, 0.65f) : FLinearColor(1.f, 1.f, 1.f, bLockedToday ? 0.55f : 0.22f)));
 		Border.LineThickness = bPlayable ? 3.5f : 2.f;
 		Canvas->DrawItem(Border);
 
@@ -1572,19 +1577,20 @@ void AFPSHUD::DrawLabyrinthLevels()
 			Text(Sub, FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.78f), 0.72f, SubCol);
 		}
 
-		if (bUnlocked)
+		// (Locked ones too: one a day may be played, and a second tap says so.)
+		MenuButtons.Add({ Rect, EMenuButton::LabyrinthLevel, Level });
+		if (Level == 1)
 		{
-			MenuButtons.Add({ Rect, EMenuButton::LabyrinthLevel, Level });
-			if (Level == 1)
-			{
-				NewGameRect = Rect;
-			}
+			NewGameRect = Rect;
 		}
 	}
 
 	const FVector2D BackSize(620.f * S, 96.f * S);
 	const FVector2D BackPos(W * 0.5f - BackSize.X * 0.5f, Y0 + Rows * CellH + (Rows - 1) * GapY + 34.f * S);
 	AddButton(FBox2D(BackPos, BackPos + BackSize), TEXT("BACK"), EMenuButton::Back, 0, false);
+	Text(bLockedToday ? TEXT("Once a day you can play a locked level: beat it, and it and the next one are unlocked")
+		: TEXT("Today's locked level has been played  -  the next one tomorrow"),
+		FVector2D(W * 0.5f, BackPos.Y + BackSize.Y + 44.f * S), 0.95f, bLockedToday ? FLinearColor(0.6f, 1.f, 0.55f) : FLinearColor(0.75f, 0.75f, 0.78f));
 	DrawNotice(H * 0.94f);
 }
 

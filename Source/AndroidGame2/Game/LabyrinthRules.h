@@ -7,6 +7,8 @@
  *
  * The grid has TotalLevels slots (4 x 3 = 12), all built (mazes: World/LabyrinthLayout; looks: World/LabyrinthThemes).
  * Any level ever reached before (1 .. HighestReached) is unlocked. No enemies in any of them for now.
+ * Once a day (the phone's own date) one locked level may be played too (user's wish). Starting it is the day's go; beaten in
+ * that play, it and the next one are unlocked for good (Opened), the locked ones before it stay locked.
  */
 namespace LabyrinthRules
 {
@@ -30,10 +32,10 @@ namespace LabyrinthRules
 		return FMath::Clamp(Level, 1, ImplementedLevels);
 	}
 
-	/** Level has ever been reached (Level 1 is always unlocked). */
-	inline bool IsUnlocked(int32 Level, int32 HighestReached)
+	/** Level has ever been reached (Level 1 is always unlocked) or was opened by beating a locked one (Opened). */
+	inline bool IsUnlocked(int32 Level, int32 HighestReached, const TArray<int32>& Opened = {})
 	{
-		return Level >= 1 && Level <= TotalLevels && Level <= NormalizeReached(HighestReached);
+		return Level >= 1 && Level <= TotalLevels && (Level <= NormalizeReached(HighestReached) || Opened.Contains(Level));
 	}
 
 	/** Level has geometry / rules built in this version. */
@@ -43,9 +45,24 @@ namespace LabyrinthRules
 	}
 
 	/** True when tapping this cell in the level grid launches into the labyrinth. */
-	inline bool CanPlay(int32 Level, int32 HighestReached)
+	inline bool CanPlay(int32 Level, int32 HighestReached, const TArray<int32>& Opened = {})
 	{
-		return IsUnlocked(Level, HighestReached) && IsImplemented(Level);
+		return IsUnlocked(Level, HighestReached, Opened) && IsImplemented(Level);
+	}
+
+	/** Shown when a second locked level is tapped on one day (the user's words). */
+	inline constexpr const TCHAR* LockedPlayedToday = TEXT("You can only play locked levels once a day.");
+
+	/** The calendar day of a (local) time, as a number for the save: a new day begins at midnight. */
+	inline int32 DayNumber(const FDateTime& LocalTime)
+	{
+		return int32(LocalTime.GetTicks() / ETimespan::TicksPerDay);
+	}
+
+	/** Is today's go at a locked level still there? LastDay = the day it was last taken (0 = never). */
+	inline bool CanPlayLocked(int32 LastDay, int32 Today)
+	{
+		return LastDay != Today;
 	}
 
 	/** True when this level spawns enemies (none has for now). */
@@ -61,10 +78,13 @@ namespace LabyrinthRules
 	ANDROIDGAME2_API double BestTimeFor(const TArray<double>& BestTimes, int32 Level);
 
 	/**
-	 * Records beating Level in Seconds: updates HighestBeaten, advances HighestReached so the next level is
-	 * permanently unlocked, and stores BestTimes[Level - 1] when faster (or first completion).
+	 * Records beating Level in Seconds: updates HighestBeaten, unlocks the next level for good (HighestReached; for a
+	 * level past it, itself and the next one in Opened), and stores BestTimes[Level - 1] when faster (or first completion).
 	 * Returns true if this escape set a new personal best time for Level.
 	 */
 	ANDROIDGAME2_API bool RecordEscape(int32& InOutHighestReached, int32& InOutHighestBeaten,
-		TArray<double>& InOutBestTimes, int32 Level, double Seconds);
+		TArray<double>& InOutBestTimes, TArray<int32>& InOutOpened, int32 Level, double Seconds);
+
+	/** How many different levels have been beaten. */
+	ANDROIDGAME2_API int32 NumBeaten(const TArray<double>& BestTimes);
 }
