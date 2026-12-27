@@ -181,10 +181,10 @@ public:
 	/** True while the start-of-game shop is open (its button says START). */
 	bool IsInStartShop() const { return bInStartShop; }
 	void ShowMenuCameraForShots() { ShowMenuCamera(GetWorld()->GetFirstPlayerController()); }
-	/** START in the start shop: on to the choice of a special item (Lake), then the level 1 briefing. */
+	/** START in the start shop: on to the level 1 briefing (Lake) or straight into the arena. */
 	void LeaveStartShop();
-	/** After the start shop a Lake game asks for this choice (EMenuScreen::SpecialChoice, world paused): one special item for half of the
-	 *  days, or none until the last day (SpecialRules). It goes on to the briefing. */
+	/** Before the start shop a new Lake game asks for this choice (EMenuScreen::SpecialChoice, world paused): one special item for half of the
+	 *  days, or none until the last day (SpecialRules). It goes on to the start shop, or (the gear kept: PLAY DAY 1) the briefing. */
 	bool IsChoosingSpecial() const { return bChoosingSpecial; }
 	void ChooseSpecial(SpecialRules::EPlan Plan, EWeapon Item);
 	const SpecialRules::FChoice& GetSpecialChoice() const { return Special; }
@@ -307,7 +307,8 @@ private:
 	void ShowMenuCamera(APlayerController* PC);
 	/** Fresh level: its waves, the snake clocks, the fighter (level 4), the hired soldier; then its briefing. */
 	void StartDay(int32 Day, bool bBriefing = true);
-	void ShowSpecialChoice();
+	void ShowSpecialChoice(bool bShopAfter = false);
+	void OpenStartShop();
 	/** The special items for this day: over ones taken away, due ones handed over or laid near the spawn, all refilled. */
 	void PrepareSpecials(int32 Day);
 	/** Something to take, lying AheadCm / RightCm from the player's spawn point. */
@@ -484,6 +485,7 @@ private:
 	bool bInStartShop = false;
 	SpecialRules::FChoice Special;
 	bool bChoosingSpecial = false;
+	bool bShopAfterChoice = false; // the start shop comes once the special item is chosen
 	/** A new Lake game: its first briefing goes on to EMenuScreen::HowToPlay before the mission starts. */
 	bool bHowToPlayDue = false;
 	float DeathTime = 0.f;
