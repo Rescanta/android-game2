@@ -327,6 +327,8 @@ void ALakeWorld::BuildCastle()
 
 	BuildCastleOutsideTerrain();
 	BuildCastleValleyWater();
+	// The two lower storeys (the hall and the courtyard on top have the sun).
+	UseBakedLight(TEXT("CastleLower"), FVector(-93.f, -29.f, CastleLayout::LowZ - 0.5f), FVector(115.5f, 58.f, 2.f * CastleLayout::StoreyHeight + 0.5f), FVector(0.5f), 0.3f);
 	BuildCastleLowerWalls();
 	BuildCastleYard();
 	BuildCastleLowerRooms();

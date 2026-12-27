@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Game/LabyrinthRules.h"
 #include "GameFramework/HUD.h"
 #include "Game/TestRules.h"
 #include "Player/Weapons.h"
@@ -83,7 +84,7 @@ enum class EMenuButton : uint8
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, DayLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, DayLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps, LabyrinthCode };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
 
@@ -103,8 +104,9 @@ public:
 	bool DragSlider(const FVector2D& ScreenPos);
 	/** A finger put down here takes hold of a slider (one that opened the screen by a button doesn't). */
 	bool IsSliderAt(const FVector2D& ScreenPos) const;
-	/** Does this button begin a new game (in any mode)? Then the DIFFICULTY screen comes first. */
-	static bool StartsNewGame(EMenuButton Button);
+	/** Does this button begin a new game of the Lake or Castle Defence? Then the DIFFICULTY screen comes first. Other modes are always
+	 *  at the default (user's wish); bModeHasDifficulty = ALakeGameMode::HasDifficulty (PLAY AGAIN starts the mode being played). */
+	static bool AsksDifficulty(EMenuButton Button, bool bModeHasDifficulty);
 	/** Opens the DIFFICULTY screen; its START does what Start / Index would have done. */
 	void AskDifficulty(EMenuButton Start, int32 Index);
 	/** The DIFFICULTY screen's START and BACK: closes it. */
@@ -121,8 +123,12 @@ public:
 	EMenuScreen GetScreen() const { return Screen; }
 	bool IsSettingsOpen() const { return Screen == EMenuScreen::Settings; }
 	/** Typing a save name, a code or a Test enemy count (taps and the real keyboard go to the text). */
-	bool IsTyping() const { return Screen == EMenuScreen::Save || Screen == EMenuScreen::Codes || Screen == EMenuScreen::TestCount || Screen == EMenuScreen::JoinIp; }
+	bool IsTyping() const { return Screen == EMenuScreen::Save || Screen == EMenuScreen::Codes || Screen == EMenuScreen::TestCount || Screen == EMenuScreen::JoinIp || Screen == EMenuScreen::LabyrinthCode; }
 	FString& GetTyped() { return Typed; }
+	/** The longest name / code that can be typed. */
+	static constexpr int32 MaxTyped = 24;
+	/** LABYRINTH grid: refused taps on locked levels in a row (any change of screen starts them over). */
+	LabyrinthRules::FSecretTapCounter LabyrinthTaps;
 	/** A key of the on-screen keyboard (SHIFT decides the case). */
 	void TypeChar(TCHAR Ch);
 	/** A character exactly as given (the real keyboard). */

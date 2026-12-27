@@ -32,6 +32,7 @@
 #include "Game/LakeGameMode.h"
 #include "Player/Explosives.h"
 #include "Player/FPSCharacter.h"
+#include "Player/FPSPlayerController.h"
 #include "UI/FPSHUD.h"
 #include "HighResScreenshot.h"
 #include "Kismet/GameplayStatics.h"
@@ -186,13 +187,65 @@ void ALakeShotDirector::Setup()
 		const FVector SpawnLook = SpawnM + FVector(FMath::Cos(SpawnYawRad) * 8.f, FMath::Sin(SpawnYawRad) * 8.f, 1.55f);
 		Shots.Add({ TEXT("88a_labyrinth_corridor_f1"), Look(Pt(SpawnM.X, SpawnM.Y, SpawnM.Z + 1.65f), Pt(SpawnLook.X, SpawnLook.Y, SpawnLook.Z)) });
 
-		// 2. Looking UP a sunlit Floor 1 -> Floor 2 stone staircase!
+		// 1b. Levels 2+: a crossing far along the way out, a landmark in a dead end, every kind of gate from both sides, a key.
+		auto AtCell = [&](const LabyrinthLayout::FCellCoord& C, float Z) { const FVector P = Maze.CellFloorPos(C); return Pt(P.X, P.Y, P.Z + Z); };
+		if (Maze.IsSketch())
+		{
+			const TArray<LabyrinthLayout::FCellCoord> Path = Maze.FindShortestPath();
+			for (int32 Part = 1; Part <= 2; ++Part)
+			{
+				const int32 i = Path.Num() * Part / 3;
+				if (Path.IsValidIndex(i + 2))
+				{
+					Shots.Add({ FString::Printf(TEXT("88a%d_labyrinth_on_the_way"), Part), Look(AtCell(Path[i], 1.65f), AtCell(Path[i + 1], 1.5f)) });
+				}
+			}
+			int32 DeadEnds = 0;
+			for (int32 Idx = 0; Idx < Maze.Cells.Num() && DeadEnds < 4; ++Idx)
+			{
+				const LabyrinthLayout::FCell& C = Maze.Cells[Idx];
+				for (int32 D = 0; D < 4 && C.Role == LabyrinthLayout::ECellRole::Normal; ++D)
+				{
+					if (C.OpenMask == LabyrinthLayout::DirBit[D] && ++DeadEnds)
+					{
+						const LabyrinthLayout::FCellCoord P = Maze.FromIndex(Idx);
+						Shots.Add({ FString::Printf(TEXT("88j%d_labyrinth_dead_end"), DeadEnds), Look(AtCell(Maze.FromIndex(Maze.Step(Idx, D)), 1.75f), AtCell(P, 1.f)) });
+					}
+				}
+			}
+			int32 Shown = 0;
+			for (const LabyrinthLayout::FGate& G : Maze.Gates)
+			{
+				if (Shown < 3)
+				{
+					const FVector At = Maze.GatePos(G), Dir(LabyrinthLayout::DirDX[G.Dir], LabyrinthLayout::DirDY[G.Dir], 0.f);
+					const FVector From = At - Dir * 4.2f, Back = At + Dir * 4.2f;
+					Shots.Add({ FString::Printf(TEXT("88k%d_labyrinth_gate"), Shown), Look(Pt(From.X, From.Y, From.Z + 1.7f), Pt(At.X, At.Y, At.Z + 2.f)) });
+					Shots.Add({ FString::Printf(TEXT("88k%d_labyrinth_gate_back"), Shown), Look(Pt(Back.X, Back.Y, Back.Z + 1.7f), Pt(At.X, At.Y, At.Z + 2.f)) });
+					++Shown;
+				}
+			}
+			for (const LabyrinthLayout::FMazeKey& K : Maze.Keys)
+			{
+				const int32 Idx = Maze.Index(K.X, K.Y, K.Floor);
+				for (int32 D = 0; D < 4; ++D)
+				{
+					if (const int32 Next = Maze.Step(Idx, D); Next >= 0)
+					{
+						Shots.Add({ FString::Printf(TEXT("88l%d_labyrinth_key"), K.Key), Look(AtCell(Maze.FromIndex(Next), 1.7f), AtCell(Maze.FromIndex(Idx), 1.3f)) });
+						break;
+					}
+				}
+			}
+		}
+
+		// 2. Looking UP a staircase to the open top storey!
 		for (const LabyrinthLayout::FStaircase& S : Maze.Stairs)
 		{
-			if (S.LowerFloor == 1)
+			if (S.LowerFloor == Maze.Floors - 2)
 			{
-				const FVector2D EntryXY = LabyrinthLayout::FMaze::CellCenterXY(S.AX - LabyrinthLayout::DirDX[S.Dir], S.AY - LabyrinthLayout::DirDY[S.Dir]);
-				const FVector2D TopXY = LabyrinthLayout::FMaze::CellCenterXY(S.BX, S.BY);
+				const FVector2D EntryXY = Maze.CellCenterXY(S.AX - LabyrinthLayout::DirDX[S.Dir], S.AY - LabyrinthLayout::DirDY[S.Dir]);
+				const FVector2D TopXY = Maze.CellCenterXY(S.BX, S.BY);
 				const float ZLow = LabyrinthLayout::FMaze::FloorZ(S.LowerFloor);
 				const float ZHigh = LabyrinthLayout::FMaze::FloorZ(S.LowerFloor + 1);
 				Shots.Add({ TEXT("88b_labyrinth_staircase"), Look(Pt(EntryXY.X, EntryXY.Y, ZLow + 1.75f), Pt(TopXY.X, TopXY.Y, ZHigh + 0.6f)) });
@@ -206,8 +259,8 @@ void ALakeShotDirector::Setup()
 			if (D.TopFloor == 2)
 			{
 				const int32 OpenSide = LabyrinthLayout::DirOpp[D.EntryDir];
-				const FVector2D EntryXY = LabyrinthLayout::FMaze::CellCenterXY(D.X + LabyrinthLayout::DirDX[OpenSide], D.Y + LabyrinthLayout::DirDY[OpenSide]);
-				const FVector2D HoleXY = LabyrinthLayout::FMaze::CellCenterXY(D.X, D.Y);
+				const FVector2D EntryXY = Maze.CellCenterXY(D.X + LabyrinthLayout::DirDX[OpenSide], D.Y + LabyrinthLayout::DirDY[OpenSide]);
+				const FVector2D HoleXY = Maze.CellCenterXY(D.X, D.Y);
 				const float ZTop = LabyrinthLayout::FMaze::FloorZ(D.TopFloor);
 				Shots.Add({ TEXT("88c_labyrinth_drop_shaft"), Look(Pt(EntryXY.X, EntryXY.Y, ZTop + 1.85f), Pt(HoleXY.X, HoleXY.Y, ZTop - 2.2f)) });
 				break;
@@ -222,27 +275,58 @@ void ALakeShotDirector::Setup()
 		{
 			if (ExitC.IsOpen(D))
 			{
-				ApproachXY = LabyrinthLayout::FMaze::CellCenterXY(Maze.ExitCell.X + LabyrinthLayout::DirDX[D], Maze.ExitCell.Y + LabyrinthLayout::DirDY[D]);
+				ApproachXY = Maze.CellCenterXY(Maze.ExitCell.X + LabyrinthLayout::DirDX[D], Maze.ExitCell.Y + LabyrinthLayout::DirDY[D]);
 				break;
 			}
 		}
 		Shots.Add({ TEXT("88d_labyrinth_exit_portal"), Look(Pt(ApproachXY.X, ApproachXY.Y, ExitM.Z + 1.8f), Pt(ExitM.X, ExitM.Y, ExitM.Z + 2.2f)) });
 
 		// 5. High aerial overview showing the 3-storey stone fortress labyrinth!
-		Shots.Add({ TEXT("88e_labyrinth_overview"), Look(Pt(-64.f, -58.f, 72.f), Pt(0.f, 0.f, 10.f)) });
+		Shots.Add({ TEXT("88e_labyrinth_overview"), Look(Pt(-1.35f * Maze.HalfX(), -1.22f * Maze.HalfY(), 24.f + Maze.HalfX()), Pt(0.f, 0.f, 0.f)) });
+		Shots.Add({ TEXT("88m_labyrinth_from_above"), FTransform(FRotator(-90.f, -90.f, 0.f), Pt(0.f, 0.f, Maze.HalfY() * 2.6f)) });
 
-		// 6. Live gameplay HUD in Labyrinth (verifying NO minimap + clean timer header!).
+		// 6. Live gameplay HUD in Labyrinth (verifying NO minimap + live timer + RECORD line!).
 		FShot Hud{ TEXT("88f_labyrinth_hud"), Start };
 		Hud.HudMode = 2;
+		Hud.Special = 46;
 		Hud.Delay = 1.2f;
 		Shots.Add(Hud);
 
-		// 7. Labyrinth Level Grid screen!
+		// 6b. Played: a key just taken, a locked door, a one-way gate opening for the player.
+		if (Maze.Keys.Num() > 0 || Maze.Gates.Num() > 0)
+		{
+			auto Played = [&](const TCHAR* Name, const FVector& AtM, const FVector& ToM)
+			{
+				FShot P{ Name, Look(Pt(AtM.X, AtM.Y, AtM.Z + 1.65f), Pt(ToM.X, ToM.Y, ToM.Z + 1.5f)) };
+				P.HudMode = 2;
+				P.Special = 52; // the player really stands there
+				P.Delay = 0.8f;
+				Shots.Add(P);
+			};
+			if (Maze.Keys.Num() > 0)
+			{
+				const LabyrinthLayout::FMazeKey& K = Maze.Keys[0];
+				const FVector At = Maze.CellFloorPos({ K.X, K.Y, K.Floor });
+				Played(TEXT("88n_labyrinth_key_taken"), At, At + FVector(3.f, 0.f, 0.f));
+			}
+			const LabyrinthLayout::FGate& G = Maze.Gates[0];
+			const FVector Gate = Maze.GatePos(G);
+			Played(TEXT("88o_labyrinth_at_gate"), Gate - FVector(LabyrinthLayout::DirDX[G.Dir], LabyrinthLayout::DirDY[G.Dir], 0.f) * 2.3f, Gate);
+		}
+
+		// 7. Labyrinth Level Grid screen (showing Level 1's recorded finish time + Level 2 reached)!
 		FShot Grid{ TEXT("88g_labyrinth_grid"), Start };
 		Grid.HudMode = 2;
 		Grid.MenuScreen = 32;
 		Grid.Delay = 0.6f;
 		Shots.Add(Grid);
+
+		// 8. Labyrinth Escaped Victory screen with finish time & NEW RECORD!
+		FShot Vic{ TEXT("88h_labyrinth_victory"), Start };
+		Vic.HudMode = 2;
+		Vic.MenuScreen = 37;
+		Vic.Delay = 0.6f;
+		Shots.Add(Vic);
 
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
@@ -274,10 +358,17 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("91_grand_castle_great_hall"), Look(Pt(-42.5f, -36.5f, 2.4f), Pt(-10.0f, -31.0f, 3.1f)) });
 		Shots.Add({ TEXT("92_grand_castle_rotunda"), Look(Pt(-18.5f, -18.5f, 2.4f), Pt(6.0f, 6.0f, 3.0f)) });
 		Shots.Add({ TEXT("93_grand_castle_stairwell"), Look(Pt(-47.0f, -11.25f, 2.3f), Pt(-61.5f, -11.25f, 4.3f)) });
+		Shots.Add({ TEXT("93b_grand_castle_nw_stairwell"), Look(Pt(-46.0f, 8.0f, 2.3f), Pt(-60.0f, 15.0f, 3.3f)) });
 		// Part 2 (NW Quarter): Grand Throne Hall, Royal Library, Vaulted Chapel, West Forge
 		Shots.Add({ TEXT("94_grand_castle_throne_hall"), Look(Pt(24.5f, -33.5f, 2.4f), Pt(35.0f, -33.5f, 2.6f)) });
 		Shots.Add({ TEXT("95_grand_castle_library"), Look(Pt(25.0f, -57.0f, 2.3f), Pt(42.0f, -49.0f, 2.7f)) });
 		Shots.Add({ TEXT("96_grand_castle_chapel"), Look(Pt(25.0f, -11.25f, 2.4f), Pt(41.0f, -11.25f, 2.5f)) });
+		// The user's black flicker (lights dropped by the phone's light grid): the cathedral nave, looking through the arches to the far halls.
+		// Only shows with the phone's limits: -mobileperf at 1120 x 504.
+		for (int32 i = 0; i < 8; ++i)
+		{
+			Shots.Add({ FString::Printf(TEXT("96b_grand_castle_far_lights_%02d"), i), FTransform(FRotator(2.f, 120.f + 15.f * i, 0.f), Pt(13.f, -36.f, 2.2f)) });
+		}
 		// Part 3 (SE Quarter): Grand Kitchen & Hearths, Knights' Tourney Hall, Royal Treasury Vault
 		Shots.Add({ TEXT("97_grand_castle_kitchen"), Look(Pt(-41.5f, 6.0f, 2.4f), Pt(-24.0f, 18.0f, 2.4f)) });
 		Shots.Add({ TEXT("98_grand_castle_tourney_hall"), Look(Pt(-42.0f, 30.0f, 2.4f), Pt(-14.0f, 36.0f, 3.0f)) });
@@ -285,10 +376,21 @@ void ALakeShotDirector::Setup()
 		// Part 4 (NE Quarter): Imperial Ballroom, NE Rotunda Hub, East Royal Archives
 		Shots.Add({ TEXT("98c_grand_castle_imperial_ballroom"), Look(Pt(24.5f, 33.5f, 2.4f), Pt(36.0f, 33.5f, 2.6f)) });
 		Shots.Add({ TEXT("98d_grand_castle_archives"), Look(Pt(25.0f, 57.0f, 2.3f), Pt(42.0f, 49.0f, 2.7f)) });
+		// Floor 2 Part 1 (SW Quarter, Z = 7.1 m): open double-height switchback staircase, upper stairwell well + Floor-3 gate,
+		// Royal Audience Hall, Scholars Scriptorium, and live Floor-2 HUD + minimap!
+		Shots.Add({ TEXT("99b_grand_castle_f1_switchback"), Look(Pt(-46.5f, -13.5f, 2.5f), Pt(-61.5f, -14.0f, 6.2f)) });
+		Shots.Add({ TEXT("99c_grand_castle_f2_stairwell"), Look(Pt(-47.0f, -15.5f, 9.0f), Pt(-60.5f, -10.0f, 8.2f)) });
+		Shots.Add({ TEXT("99d_grand_castle_f2_audience"), Look(Pt(-42.5f, -36.5f, 9.0f), Pt(-10.0f, -31.0f, 9.7f)) });
+		Shots.Add({ TEXT("99e_grand_castle_f2_scriptorium"), Look(Pt(-20.0f, -57.0f, 8.9f), Pt(-2.0f, -49.0f, 9.3f)) });
 		FShot Hud{ TEXT("99_grand_castle_hud"), Start };
 		Hud.HudMode = 2;
 		Hud.Delay = 1.2f;
 		Shots.Add(Hud);
+		FShot Hud2{ TEXT("99f_grand_castle_f2_hud"), FTransform(FRotator(0.f, 0.f, 0.f), Pt(-41.0f, -33.5f, 8.15f)) };
+		Hud2.HudMode = 2;
+		Hud2.Special = 40;
+		Hud2.Delay = 1.0f;
+		Shots.Add(Hud2);
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
 		{
@@ -670,6 +772,8 @@ void ALakeShotDirector::Setup()
 		const FVector2D In = T.InlandNormal(PierShore.X, PierShore.Y);
 		const FVector2D Side(In.Y, -In.X);
 		Shots.Add({ TEXT("07_pier"), Look(W(PierShore + In * 9.f + Side * 5.f, 1.7f), W(PierShore - In * 10.f, 0.f)) });
+		// Standing at its start, looking along the deck (the plank gaps made a moire there); its sides from the shore.
+		Shots.Add({ TEXT("07b_pier_deck"), Look(W(PierShore + In * 3.2f + Side * 1.2f, 2.1f), W(PierShore - In * 14.f - Side * 2.f, 0.f)) });
 	}
 
 	// Creature model shots: stand it on the lawn and frame it.
@@ -864,7 +968,7 @@ void ALakeShotDirector::Setup()
 	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
 		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_day_locked"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save"),
-		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play"), TEXT("19y_new_game_after_death"), TEXT("19z_special_instinct"), TEXT("19z2_special_rage"), TEXT("19z3_shop_no_upgrades"), TEXT("19z4_difficulty"), TEXT("19z5_difficulty_more"), TEXT("19z6_labyrinth_grid"), TEXT("19z7_multi"), TEXT("19z8_multi_maps") };
+		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play"), TEXT("19y_new_game_after_death"), TEXT("19z_special_instinct"), TEXT("19z2_special_rage"), TEXT("19z3_shop_no_upgrades"), TEXT("19z4_difficulty"), TEXT("19z5_difficulty_more"), TEXT("19z6_labyrinth_grid"), TEXT("19z7_multi"), TEXT("19z8_multi_maps"), TEXT("19z9_labyrinth_code"), TEXT("19za_labyrinth_all_open") };
 	for (int32 Screen = 1; Screen <= UE_ARRAY_COUNT(MenuNames); ++Screen)
 	{
 		FShot M{ MenuNames[Screen - 1], Spawn };
@@ -1750,7 +1854,25 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				else if (M == 32)
 				{
+					GM->SetLabyrinthPreviewForShots(FMath::Max(1, ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, false);
 					HUD->SetScreen(EMenuScreen::LabyrinthLevels);
+				}
+				else if (M == 35 || M == 36)
+				{
+					if (M == 35)
+					{
+						HUD->SetScreen(EMenuScreen::LabyrinthCode);
+						HUD->GetTyped() = LabyrinthRules::UnlockAllCode;
+					}
+					else if (AFPSPlayerController* Typist = Cast<AFPSPlayerController>(PC))
+					{
+						Typist->SubmitTypedSoon(LabyrinthRules::UnlockAllCode); // as from the phone's keyboard, on the screen of the shot before
+					}
+				}
+				else if (M == 37)
+				{
+					GM->SetLabyrinthPreviewForShots(FMath::Max(1, ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, true);
+					HUD->SetScreen(EMenuScreen::None);
 				}
 				else if (M == 30 || M == 31)
 				{
@@ -1945,6 +2067,15 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		if (GM)
 		{
 			GM->StartNewGame(false);
+			if (Shot.Special == 46)
+			{
+				GM->SetLabyrinthPreviewForShots(FMath::Max(1, ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, false);
+			}
+			if (Shot.Special == 52 && Player)
+			{
+				Player->SetActorLocation(Shot.View.GetLocation() - FVector(0.f, 0.f, 60.f), false, nullptr, ETeleportType::TeleportPhysics);
+				PC->SetControlRotation(Shot.View.Rotator());
+			}
 			if (Shot.Special == 7)
 			{
 				GM->WinCastleForShots(300.f);

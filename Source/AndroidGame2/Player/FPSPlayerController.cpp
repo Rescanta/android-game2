@@ -381,7 +381,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		Settings.Save();
 		Tapped = HUD->TakeDifficultyStart(Index); // now the button that wanted a new game
 	}
-	else if (AFPSHUD::StartsNewGame(Tapped))
+	else if (AFPSHUD::AsksDifficulty(Tapped, GM->HasDifficulty()))
 	{
 		HUD->AskDifficulty(Tapped, Index);
 		return;
@@ -461,14 +461,27 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		HUD->SetScreen(EMenuScreen::LabyrinthLevels);
 		break;
 	case EMenuButton::LabyrinthLevel:
-		if (LabyrinthRules::CanPlay(Index, GM->GetLabyrinthHighestReached()))
+		if (!LabyrinthRules::IsImplemented(Index))
+		{
+			HUD->SetNotice(FString::Printf(TEXT("Level %d is not built yet"), Index), false);
+		}
+		else if (GM->IsLabyrinthLevelOpen(Index))
 		{
 			HUD->SetScreen(EMenuScreen::None);
 			GM->StartLabyrinthLevel(Index);
 		}
-		else if (LabyrinthRules::IsUnlocked(Index, GM->GetLabyrinthHighestReached()))
+		else if (GM->StartLockedLabyrinthLevel(Index))
 		{
-			HUD->SetNotice(FString::Printf(TEXT("Level %d is not built yet"), Index), false);
+			HUD->SetScreen(EMenuScreen::None);
+		}
+		else if (HUD->LabyrinthTaps.Tap())
+		{
+			HUD->SetNotice(FString());
+			HUD->SetScreen(EMenuScreen::LabyrinthCode);
+		}
+		else
+		{
+			HUD->SetNotice(LabyrinthRules::LockedPlayedToday, false);
 		}
 		break;
 	case EMenuButton::TestMode:
@@ -570,6 +583,11 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		if (HUD->GetScreen() == EMenuScreen::TestCount)
 		{
 			HUD->SetScreen(EMenuScreen::TestSetup);
+			break;
+		}
+		if (HUD->GetScreen() == EMenuScreen::LabyrinthCode)
+		{
+			HUD->SetScreen(EMenuScreen::LabyrinthLevels);
 			break;
 		}
 		if (HUD->GetScreen() == EMenuScreen::JoinIp || HUD->GetScreen() == EMenuScreen::MultiMaps)
@@ -817,6 +835,20 @@ void AFPSPlayerController::SubmitTyped()
 		}
 		HUD->SetScreen(EMenuScreen::TestSetup);
 	}
+	else if (HUD->GetScreen() == EMenuScreen::LabyrinthCode)
+	{
+		if (Typed.IsEmpty())
+		{
+			return;
+		}
+		const bool bOk = GM->ApplyLabyrinthCode(Typed);
+		HUD->GetTyped().Reset();
+		HUD->SetNotice(bOk ? TEXT("All labyrinth levels are unlocked") : TEXT("Unknown code"), bOk);
+		if (bOk)
+		{
+			HUD->SetScreen(EMenuScreen::LabyrinthLevels);
+		}
+	}
 	else if (HUD->GetScreen() == EMenuScreen::Codes)
 	{
 		if (Typed.IsEmpty())
@@ -855,7 +887,8 @@ bool AFPSPlayerController::InputKey(const FInputKeyEventArgs& Params)
 		}
 		else if (K == EKeys::Escape)
 		{
-			HUD->SetScreen(HUD->GetScreen() == EMenuScreen::TestCount ? EMenuScreen::TestSetup : EMenuScreen::None);
+			HUD->SetScreen(HUD->GetScreen() == EMenuScreen::TestCount ? EMenuScreen::TestSetup
+				: HUD->GetScreen() == EMenuScreen::LabyrinthCode ? EMenuScreen::LabyrinthLevels : EMenuScreen::None);
 		}
 		else if (K == EKeys::SpaceBar)
 		{

@@ -4,6 +4,7 @@
 
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "Components/PointLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "ProceduralMeshComponent.h"
@@ -118,6 +119,28 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 		FHitResult Sweep;
 		const bool bSweep = Test.World->SweepSingleByChannel(Sweep, Top, Bottom, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(34.f, 90.f));
 		TestTrue(FString::Printf(TEXT("Capsule sweep lands on the ground at %s"), *P.ToString()), bSweep && Sweep.Location.Z > Expected);
+	}
+
+	// The pier's deck: one solid box (real gaps between boards made a moire on the phone), walkable from end to end.
+	{
+		const FVector2D Shore = T.ShorePoint(T.YardAngle + FLakeTerrain::PierAngleOffset);
+		const FVector2D In = T.InlandNormal(Shore.X, Shore.Y);
+		const FVector2D Along(In.Y, -In.X);
+		int32 Missed = 0;
+		for (float D = 0.1f; D < FLakeTerrain::PierLengthMetres - 0.1f; D += 0.05f)
+		{
+			const FVector2D P = Shore + In * (FLakeTerrain::PierInlandMetres - D) + Along * 0.4f;
+			for (const bool bComplex : { false, true })
+			{
+				FHitResult Hit;
+				FCollisionQueryParams Q;
+				Q.bTraceComplex = bComplex;
+				const float DeckTop = (FLakeTerrain::PierDeckZMetres + 0.025f) * 100.f;
+				const bool bHit = Test.World->LineTraceSingleByChannel(Hit, FVector(P.X * 100.f, P.Y * 100.f, DeckTop + 100.f), FVector(P.X * 100.f, P.Y * 100.f, DeckTop - 300.f), ECC_Visibility, Q);
+				Missed += bHit && Hit.Location.Z > DeckTop - 1.f ? 0 : 1;
+			}
+		}
+		TestEqual(TEXT("The pier's deck has no holes"), Missed, 0);
 	}
 
 	// Phone performance budget: the dense forest is one mesh, not thousands of tree instances.
@@ -453,7 +476,7 @@ bool FMobilePerfSettingsTest::RunTest(const FString& Parameters)
 			TEXT("r.LightShaftQuality"), TEXT("r.RefractionQuality"), TEXT("r.Tonemapper.Quality"),
 			TEXT("r.MaxAnisotropy"), TEXT("r.ShadowQuality"), TEXT("r.Shadow.CSM.MaxMobileCascades"),
 			TEXT("r.Shadow.MaxCSMResolution"), TEXT("r.Shadow.DistanceScale"), TEXT("r.Mobile.SupportInsetShadows"),
-			TEXT("r.SkeletalMeshLODBias"),
+			TEXT("r.SkeletalMeshLODBias"), TEXT("r.Forward.MaxCulledLightsPerCell"), TEXT("r.Forward.LightGridSizeZ"), TEXT("r.Forward.LightLinkedListCulling"),
 		};
 		TArray<FString> Prev;
 		for (const TCHAR* N : Names)
@@ -469,6 +492,7 @@ bool FMobilePerfSettingsTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Shadows stay on at low quality"), GetI(TEXT("r.ShadowQuality")), 1);
 		TestEqual(TEXT("512px CSM for enemies/allies"), GetI(TEXT("r.Shadow.MaxCSMResolution")), 512);
 		TestEqual(TEXT("Skeletal mesh LOD bias 1"), GetI(TEXT("r.SkeletalMeshLODBias")), 1);
+		TestEqual(TEXT("No lamps dropped (Unreal's 8 per tile left black patches in the Grand Castle)"), GetI(TEXT("r.Forward.MaxCulledLightsPerCell")), ALakeWorld::MaxLightsPerTile);
 		for (int32 i = 0; i < UE_ARRAY_COUNT(Names); ++i)
 		{
 			if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Names[i]); V && !Prev[i].IsEmpty())
@@ -737,6 +761,8 @@ bool FOnlyOwnSceneryTest::RunTest(const FString& Parameters)
 		{ TEXT("Multiplayer ruins"), { TEXT("Survival"), TEXT("Multi"), TEXT("MultiMap=Ruins") }, { TEXT("M_RuinsFloor"), TEXT("M_StormSky") }, { TEXT("Castle"), TEXT("SM_QT_"), TEXT("M_Terrain") } },
 		{ TEXT("Multiplayer"), { TEXT("Survival"), TEXT("Multi") }, { TEXT("MI_Concrete") }, { TEXT("Castle"), TEXT("Ruins"), TEXT("SM_QT_"), TEXT("SM_Rock"), TEXT("MI_Brick"), TEXT("M_Terrain"), TEXT("M_Water") } },
 		{ TEXT("Labyrinth"), { TEXT("Labyrinth") }, { TEXT("MI_LabyrinthWall"), TEXT("MI_CastleRailStone") }, { TEXT("SM_QT_"), TEXT("SM_Rock"), TEXT("MI_Brick"), TEXT("M_Terrain"), TEXT("M_Water"), TEXT("Ruins"), TEXT("M_StormSky"), TEXT("M_LakeCastleStone") } },
+		{ TEXT("Labyrinth 2"), { TEXT("Labyrinth"), TEXT("LabyrinthLevel=2") }, { TEXT("MI_QT_Blossom"), TEXT("SM_Boulder_0"), TEXT("SM_QT_TwistedTree_1") }, { TEXT("MI_CastleRailStone"), TEXT("MI_Brick"), TEXT("Ruins"), TEXT("SM_Rock") } },
+		{ TEXT("Labyrinth 7"), { TEXT("Labyrinth"), TEXT("LabyrinthLevel=7") }, { TEXT("MI_RuinsConcrete"), TEXT("SM_RuinsPillar_0") }, { TEXT("MI_LabyrinthWall"), TEXT("MI_Leaves"), TEXT("SM_QT_"), TEXT("SM_Rock") } },
 	};
 	for (const FMapCase& Map : Maps)
 	{
@@ -797,6 +823,26 @@ bool FOnlyOwnSceneryTest::RunTest(const FString& Parameters)
 					TestFalse(FString::Printf(TEXT("%s doesn't load %s"), Map.Name, *Name), bWord ? Name.Contains(Never) : Name == Never);
 				}
 			}
+			// Lamps: more in reach of one spot than the phone may use per screen tile = black patches that jump about (Grand Castle, Dec 2026).
+			TArray<UPointLightComponent*> Lamps;
+			Lake->GetComponents(Lamps);
+			int32 MostLamps = 0;
+			for (const UPointLightComponent* At : Lamps)
+			{
+				// Around every lamp, and halfway to every other: where they overlap most.
+				for (const UPointLightComponent* Other : Lamps)
+				{
+					const FVector Spot = (At->GetComponentLocation() + Other->GetComponentLocation()) * 0.5;
+					int32 Reaching = 0;
+					for (const UPointLightComponent* L : Lamps)
+					{
+						Reaching += FVector::Dist(L->GetComponentLocation(), Spot) < L->AttenuationRadius ? 1 : 0;
+					}
+					MostLamps = FMath::Max(MostLamps, Reaching);
+				}
+			}
+			AddInfo(FString::Printf(TEXT("%s: %d lamps, at most %d reach one spot (limit per tile %d)"), Map.Name, Lamps.Num(), MostLamps, ALakeWorld::MaxLightsPerTile));
+			TestTrue(FString::Printf(TEXT("%s: %d lamps on one spot, well under the limit"), Map.Name, MostLamps), MostLamps * 3 / 2 <= ALakeWorld::MaxLightsPerTile);
 			// Nothing shown may have lost its material.
 			TArray<UMeshComponent*> Meshes;
 			Lake->GetComponents(Meshes);

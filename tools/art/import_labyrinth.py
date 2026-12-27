@@ -16,6 +16,7 @@ def main():
 	bc.texture_settings("T_LabyrinthWall", tex["T_LabyrinthWall"])
 	bc.eal.save_loaded_asset(tex["T_LabyrinthWall"])
 	bc.eal.save_loaded_asset(bc.labyrinth_wall_stone(bc.eal.load_asset(bc.MAT_DIR + "/M_WorldTex"), tex))
+	bc.baked_materials()  # (their torch-lit versions are children of what was just made anew)
 	unreal.log("[import_labyrinth] DONE")
 
 

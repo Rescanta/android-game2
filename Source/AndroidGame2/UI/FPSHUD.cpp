@@ -1,6 +1,8 @@
 #include "UI/FPSHUD.h"
 #include "UI/PhoneKeyboard.h"
 #include "Enemy/EnemyCreature.h"
+#include "World/LabyrinthLayout.h"
+#include "World/LabyrinthThemes.h"
 #include "World/CastleLayout.h"
 #include "World/CastleNav.h"
 #include "World/RuinsLayout.h"
@@ -146,11 +148,12 @@ void AFPSHUD::AddButton(const FBox2D& Rect, const FString& Label, EMenuButton Wh
 
 void AFPSHUD::SetScreen(EMenuScreen InScreen)
 {
-	if (InScreen != Screen && (InScreen == EMenuScreen::Save || InScreen == EMenuScreen::Codes || InScreen == EMenuScreen::TestCount))
+	if (InScreen != Screen && (InScreen == EMenuScreen::Save || InScreen == EMenuScreen::Codes || InScreen == EMenuScreen::TestCount || InScreen == EMenuScreen::LabyrinthCode))
 	{
 		Typed.Reset();
 		bShift = InScreen == EMenuScreen::Save; // names start with a capital; codes are typed in lower case
 	}
+	LabyrinthTaps.Taps = 0;
 	Screen = InScreen;
 }
 
@@ -164,7 +167,7 @@ void AFPSHUD::TypeChar(TCHAR Ch)
 		}
 		return;
 	}
-	if (Typed.Len() >= 24)
+	if (Typed.Len() >= MaxTyped)
 	{
 		return;
 	}
@@ -964,6 +967,7 @@ void AFPSHUD::DrawMenu()
 		return;
 	case EMenuScreen::Extras: DrawExtras(); return;
 	case EMenuScreen::LabyrinthLevels: DrawLabyrinthLevels(); return;
+	case EMenuScreen::LabyrinthCode: DrawTextEntry(TEXT("SECRET CODE"), TEXT("Type a code")); return;
 	case EMenuScreen::SpecialChoice: DrawSpecialChoice(); return;
 	case EMenuScreen::HowToPlay: DrawHowToPlay(); return;
 	case EMenuScreen::Difficulty: DrawDifficulty(); return;
@@ -1050,7 +1054,13 @@ void AFPSHUD::DrawMenu()
 			AddButton(FBox2D(FVector2D(X0, Top + Step), FVector2D(X0 + Size.X, Top + Step + Size.Y)), TEXT("RESTART LEVEL"), EMenuButton::LabyrinthLevel, GM->GetLabyrinthLevel(), false);
 			AddButton(FBox2D(FVector2D(X0, Top + 2.f * Step), FVector2D(X0 + Size.X, Top + 2.f * Step + Size.Y)), TEXT("LEVELS"), EMenuButton::Labyrinth, 0, false);
 			AddButton(FBox2D(FVector2D(X0, Top + 3.f * Step), FVector2D(X0 + Size.X, Top + 3.f * Step + Size.Y)), TEXT("SETTINGS"), EMenuButton::Settings, 0, false);
-			AddButton(FBox2D(FVector2D(X0, Top + 4.f * Step), FVector2D(X0 + Size.X, Top + 4.f * Step + Size.Y)), TEXT("MAIN MENU"), EMenuButton::Exit, 0, false);
+			float Y = Top + 4.f * Step;
+			if (GM->AreCodesAllowed())
+			{
+				AddButton(FBox2D(FVector2D(X0, Y), FVector2D(X0 + Size.X, Y + Size.Y)), TEXT("CODES"), EMenuButton::Codes, 0, false);
+				Y += Step;
+			}
+			AddButton(FBox2D(FVector2D(X0, Y), FVector2D(X0 + Size.X, Y + Size.Y)), TEXT("MAIN MENU"), EMenuButton::Exit, 0, false);
 			DrawNotice(H * 0.93f);
 			return;
 		}
@@ -1120,16 +1130,21 @@ void AFPSHUD::DrawMenu()
 		OutlinedText(TEXT("TIME: ") + FRunStats::FormatExact(GM->GetLabyrinthElapsed()), FVector2D(W * 0.5f, H * 0.29f), 3.2f, Gold, Dark);
 		if (GM->IsLabyrinthNewBest())
 		{
-			OutlinedText(TEXT("NEW BEST TIME!"), FVector2D(W * 0.5f, H * 0.37f), 1.4f, FLinearColor(0.45f, 1.f, 0.35f, 1.f), Dark);
+			OutlinedText(TEXT("NEW RECORD!"), FVector2D(W * 0.5f, H * 0.37f), 1.45f, FLinearColor(0.45f, 1.f, 0.35f, 1.f), Dark);
 		}
 		else if (const double Best = GM->GetLabyrinthBestTime(Lvl); Best > 0.0)
 		{
-			Text(TEXT("Best time: ") + FRunStats::FormatExact(Best), FVector2D(W * 0.5f, H * 0.37f), 1.1f, White);
+			OutlinedText(TEXT("RECORD: ") + FRunStats::FormatExact(Best), FVector2D(W * 0.5f, H * 0.37f), 1.2f, White, Dark);
+		}
+		if (GM->HasOpenedLabyrinthLevel())
+		{
+			OutlinedText(Lvl < LabyrinthRules::TotalLevels ? FString::Printf(TEXT("LEVELS %d AND %d UNLOCKED"), Lvl, Lvl + 1) : FString::Printf(TEXT("LEVEL %d UNLOCKED"), Lvl),
+				FVector2D(W * 0.5f, H * 0.425f), 1.1f, FLinearColor(0.6f, 0.9f, 1.f), Dark);
 		}
 		const FVector2D Size(620.f * UIScale, 96.f * UIScale);
 		const float X0 = W * 0.5f - Size.X * 0.5f;
 		const float Gap = 14.f * UIScale;
-		float Y = H * 0.45f;
+		float Y = H * (GM->HasOpenedLabyrinthLevel() ? 0.47f : 0.45f);
 		bool bPrimary = true;
 		if (LabyrinthRules::IsImplemented(Lvl + 1))
 		{
@@ -1353,7 +1368,7 @@ void AFPSHUD::DrawMenu()
 		}
 		if (GM)
 		{
-			const int32 Beaten = GM->GetLabyrinthHighestBeaten();
+			const int32 Beaten = GM->GetLabyrinthLevelsBeaten();
 			const FString LabHint = Beaten > 0
 				? FString::Printf(TEXT("%d level%s escaped"), Beaten, Beaten == 1 ? TEXT("") : TEXT("s"))
 				: FString(TEXT("no minimap  -  escape the maze"));
@@ -1403,7 +1418,7 @@ void AFPSHUD::DrawMenu()
 		{ TEXT("skipTime8"), TEXT("the sun jumps 8 min ahead") },
 		{ TEXT("addHealth10<N>"), TEXT("+N health for 10 min") },
 		{ TEXT("moneyadd10000"), TEXT("+10000 \u20AC") },
-		{ TEXT("skipDay<N>"), TEXT("N missions / days ahead") },
+		{ TEXT("skipDay<N>"), TEXT("N missions / days / levels ahead") },
 	};
 	const float CodesX = W - (W * 0.5f - 310.f * UIScale) * 0.5f;
 	const FLinearColor CodeOutline(0.85f, 0.05f, 0.03f, 0.9f);
@@ -1510,7 +1525,7 @@ void AFPSHUD::DrawLabyrinthLevels()
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const float S = UIScale;
 	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
-	const int32 Reached = GM ? GM->GetLabyrinthHighestReached() : 1;
+	const bool bLockedToday = GM && GM->CanPlayLockedLabyrinth();
 
 	Text(TEXT("LABYRINTH"), FVector2D(W * 0.5f, H * 0.085f), 2.8f, FLinearColor(1.f, 0.85f, 0.35f));
 	Text(TEXT("Choose any level you have reached  -  escape without a minimap"), FVector2D(W * 0.5f, H * 0.155f), 1.0f, White);
@@ -1533,7 +1548,7 @@ void AFPSHUD::DrawLabyrinthLevels()
 		const FVector2D Pos(X0 + Col * (CellW + GapX), Y0 + Row * (CellH + GapY));
 		const FBox2D Rect(Pos, Pos + FVector2D(CellW, CellH));
 
-		const bool bUnlocked = LabyrinthRules::IsUnlocked(Level, Reached);
+		const bool bUnlocked = GM ? GM->IsLabyrinthLevelOpen(Level) : Level == 1;
 		const bool bImplemented = LabyrinthRules::IsImplemented(Level);
 		const bool bPlayable = bUnlocked && bImplemented;
 		const double Best = GM ? GM->GetLabyrinthBestTime(Level) : 0.0;
@@ -1547,36 +1562,48 @@ void AFPSHUD::DrawLabyrinthLevels()
 		Canvas->DrawItem(Tile);
 
 		FCanvasBoxItem Border(Rect.Min, Rect.GetSize());
-		Border.SetColor(bPlayable ? FLinearColor(1.f, 0.92f, 0.65f, 0.95f) : (bUnlocked ? FLinearColor(0.65f, 0.8f, 1.f, 0.65f) : FLinearColor(1.f, 1.f, 1.f, 0.22f)));
+		Border.SetColor(bPlayable ? FLinearColor(1.f, 0.92f, 0.65f, 0.95f) : (bUnlocked ? FLinearColor(0.65f, 0.8f, 1.f, 0.65f) : FLinearColor(1.f, 1.f, 1.f, bLockedToday ? 0.55f : 0.22f)));
 		Border.LineThickness = bPlayable ? 3.5f : 2.f;
 		Canvas->DrawItem(Border);
 
 		const FLinearColor NumCol = bPlayable ? FLinearColor::White : (bUnlocked ? FLinearColor(0.85f, 0.92f, 1.f, 0.9f) : FLinearColor(0.65f, 0.65f, 0.68f, 0.88f));
-		Text(FString::FromInt(Level), FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.40f), 2.3f, NumCol);
-
-		const FString Sub = bBeaten ? (TEXT("BEST ") + FRunStats::FormatExact(Best))
-			: bPlayable ? FString(TEXT("PLAY"))
-			: bUnlocked ? FString(TEXT("COMING SOON"))
-			: FString(TEXT("LOCKED"));
-		const FLinearColor SubCol = bBeaten ? FLinearColor(0.55f, 1.f, 0.5f, 1.f)
-			: bPlayable ? FLinearColor(1.f, 0.95f, 0.75f, 1.f)
-			: bUnlocked ? FLinearColor(0.7f, 0.85f, 1.f, 0.9f)
-			: FLinearColor(0.68f, 0.68f, 0.72f, 0.85f);
-		Text(Sub, FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.78f), 0.72f, SubCol);
-
-		if (bUnlocked)
+		if (bBeaten)
 		{
-			MenuButtons.Add({ Rect, EMenuButton::LabyrinthLevel, Level });
-			if (Level == 1)
-			{
-				NewGameRect = Rect;
-			}
+			Text(FString::FromInt(Level), FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.28f), 1.9f, NumCol);
+			Text(TEXT("RECORD"), FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.62f), 0.58f, FLinearColor(1.f, 0.88f, 0.45f, 1.f));
+			Text(FRunStats::FormatExact(Best), FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.83f), 0.82f, FLinearColor(0.55f, 1.f, 0.5f, 1.f));
+		}
+		else
+		{
+			Text(FString::FromInt(Level), FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.40f), 2.3f, NumCol);
+			const FString Sub = bPlayable ? FString(TEXT("PLAY"))
+				: bUnlocked ? FString(TEXT("COMING SOON"))
+				: FString(TEXT("LOCKED"));
+			const FLinearColor SubCol = bPlayable ? FLinearColor(1.f, 0.95f, 0.75f, 1.f)
+				: bUnlocked ? FLinearColor(0.7f, 0.85f, 1.f, 0.9f)
+				: FLinearColor(0.68f, 0.68f, 0.72f, 0.85f);
+			Text(Sub, FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.78f), 0.72f, SubCol);
+		}
+
+		// (Locked ones too: one a day may be played, and a second tap says so.)
+		MenuButtons.Add({ Rect, EMenuButton::LabyrinthLevel, Level });
+		if (Level == 1)
+		{
+			NewGameRect = Rect;
 		}
 	}
 
 	const FVector2D BackSize(620.f * S, 96.f * S);
 	const FVector2D BackPos(W * 0.5f - BackSize.X * 0.5f, Y0 + Rows * CellH + (Rows - 1) * GapY + 34.f * S);
 	AddButton(FBox2D(BackPos, BackPos + BackSize), TEXT("BACK"), EMenuButton::Back, 0, false);
+	if (GM && GM->AreAllLabyrinthLevelsOpen())
+	{
+		DrawNotice(H * 0.94f);
+		return; // no locked ones left to talk about
+	}
+	Text(bLockedToday ? TEXT("Once a day you can play a locked level: beat it, and it and the next one are unlocked")
+		: TEXT("Today's locked level has been played  -  the next one tomorrow"),
+		FVector2D(W * 0.5f, BackPos.Y + BackSize.Y + 44.f * S), 0.95f, bLockedToday ? FLinearColor(0.6f, 1.f, 0.55f) : FLinearColor(0.75f, 0.75f, 0.78f));
 	DrawNotice(H * 0.94f);
 }
 
@@ -1946,7 +1973,7 @@ void AFPSHUD::DrawSurvivalMaps()
 		const float X = RowX0 + float(i) * (CardW + Gap);
 		const FBox2D Card(FVector2D(X, Top), FVector2D(X + CardW, Top + CardH));
 		const int32 Best = !GM ? 0 : Map == SurvivalMaps::EMap::Fog ? GM->GetSurvivalBest() : Map == SurvivalMaps::EMap::Ruins ? GM->GetSurvival2Best() : 0;
-		const FString TopLabel = Map == SurvivalMaps::EMap::GrandCastle ? FString(TEXT("FLOOR 1 (16,000 m2) - EXPLORE"))
+		const FString TopLabel = Map == SurvivalMaps::EMap::GrandCastle ? FString(TEXT("2 FLOORS (20,000 m2) - EXPLORE"))
 			: Map == SurvivalMaps::EMap::BigCastle ? FString(TEXT("FLOOR 1 + 1/4 F2 - EXPLORE"))
 			: SurvivalMaps::RecordLine(Best);
 		const SurvivalMaps::FInfo& Info = SurvivalMaps::Get(Map);
@@ -2473,6 +2500,44 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 			FVector2D(W * 0.5f, 44.f * UIScale), 1.85f, Gold, Dark);
 		OutlinedText(FRunStats::FormatExact(GM->GetLabyrinthElapsed()),
 			FVector2D(W * 0.5f, 104.f * UIScale), 1.35f, FLinearColor::White, Dark);
+		if (const double Rec = GM->GetLabyrinthBestTime(GM->GetLabyrinthLevel()); Rec > 0.0)
+		{
+			OutlinedText(TEXT("RECORD: ") + FRunStats::FormatExact(Rec),
+				FVector2D(W * 0.5f, 154.f * UIScale), 0.85f, Gold, Dark);
+		}
+		// The level's name while one sets off.
+		if (GM->GetLabyrinthElapsed() < 4.0)
+		{
+			OutlinedText(LabyrinthRules::LevelTitle(GM->GetLabyrinthLevel()), FVector2D(W * 0.5f, H * 0.3f), 2.2f, Gold, Dark);
+		}
+		// The keys of this level: filled in once taken.
+		const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+		const LabyrinthLayout::FMaze& Maze = LabyrinthLayout::GetMaze(GM->GetLabyrinthLevel());
+		if (const int32 NumKeys = Maze.Keys.Num(); NumKeys > 0 && Lake && Lake->IsLabyrinth())
+		{
+			const float Size = 52.f * UIScale, Gap = 18.f * UIScale, KeyY = 192.f * UIScale;
+			const float KeyX = W * 0.5f - (NumKeys * Size + (NumKeys - 1) * Gap) * 0.5f;
+			for (int32 i = 0; i < NumKeys; ++i)
+			{
+				const FVector2D P(KeyX + i * (Size + Gap), KeyY);
+				const bool bHeld = Lake->GetLabyrinthRun().HasKey(i);
+				FLinearColor C = LabyrinthThemes::KeyColor(i);
+				C.A = bHeld ? 1.f : 0.16f;
+				FCanvasTileItem Fill(P, FVector2D(Size, Size), C);
+				Fill.BlendMode = SE_BLEND_Translucent;
+				Canvas->DrawItem(Fill);
+				FCanvasBoxItem Box(P, FVector2D(Size, Size));
+				Box.SetColor(bHeld ? FLinearColor::White : FLinearColor(C.R, C.G, C.B, 0.8f));
+				Box.LineThickness = 3.f;
+				Canvas->DrawItem(Box);
+			}
+			Text(TEXT("KEYS"), FVector2D(KeyX - 62.f * UIScale, KeyY + Size * 0.5f), 0.8f, FLinearColor::White);
+		}
+		if (!GM->GetLabyrinthMessage().IsEmpty() && !GM->IsLabyrinthEscaped())
+		{
+			const int32 Key = GM->GetLabyrinthMessageKey();
+			OutlinedText(GM->GetLabyrinthMessage(), FVector2D(W * 0.5f, H * 0.4f), 1.9f, Key >= 0 ? FLinearColor::LerpUsingHSV(LabyrinthThemes::KeyColor(Key), FLinearColor::White, 0.25f) : FLinearColor::White, Dark);
+		}
 		if (GM->IsLabyrinthEscaped())
 		{
 			OutlinedText(TEXT("ESCAPED!"), FVector2D(W * 0.5f, H * 0.25f), 3.4f, Gold, Dark);
@@ -2519,22 +2584,25 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 	}
 	if (GM->IsGrandCastle())
 	{
-		OutlinedText(TEXT("GRAND CASTLE  -  FLOOR 1"),
-			FVector2D(W * 0.5f, 42.f * UIScale), 1.75f, FLinearColor(1.f, 0.86f, 0.38f, 1.f), FLinearColor(0.08f, 0.05f, 0.02f, 0.92f));
-		FString Sub = TEXT("FULL FLOOR 1 (~16,000 m2)  -  NO ENEMIES YET");
+		int32 FloorIdx = 0;
+		FString Sub = TEXT("FLOOR 1 (FULL) + FLOOR 2 (PART 1 / 4)  -  NO ENEMIES YET");
 		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 		{
 			if (const APawn* P = GetOwningPawn())
 			{
 				const FVector LocalM = Lake->ToMetres(P->GetActorLocation());
-				const int32 RId = GrandCastleLayout::RoomAt(float(LocalM.X), float(LocalM.Y));
+				FloorIdx = GrandCastleLayout::FloorIndexAtZ(float(LocalM.Z));
+				const int32 RId = GrandCastleLayout::RoomAt(float(LocalM.X), float(LocalM.Y), float(LocalM.Z));
 				if (RId != INDEX_NONE)
 				{
 					const GrandCastleLayout::FRoomSpec& R = GrandCastleLayout::Room(RId);
-					Sub = FString::Printf(TEXT("%s   |   FLOOR 1  (PART %d / 4)"), R.Name, R.Quarter);
+					FloorIdx = R.Floor;
+					Sub = FString::Printf(TEXT("%s   |   FLOOR %d  (PART %d / 4)"), R.Name, R.Floor + 1, R.Quarter);
 				}
 			}
 		}
+		OutlinedText(FString::Printf(TEXT("GRAND CASTLE  -  FLOOR %d"), FloorIdx + 1),
+			FVector2D(W * 0.5f, 42.f * UIScale), 1.75f, FLinearColor(1.f, 0.86f, 0.38f, 1.f), FLinearColor(0.08f, 0.05f, 0.02f, 0.92f));
 		OutlinedText(Sub, FVector2D(W * 0.5f, 92.f * UIScale), 0.90f, FLinearColor(0.96f, 0.92f, 0.84f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.88f));
 		return;
 	}
@@ -2741,7 +2809,7 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 		FWaveRun::EarlyNextWaveSeconds, FWaveRun::EarlyNextWaveMaxRemaining);
 	if (Plan.Waves.Num() > 0 && Plan.Waves[0].bOpening)
 	{
-		Extra += FString::Printf(TEXT(" (wave 1: all %d must die)"), Plan.Waves[0].Enemies());
+		Extra += FString::Printf(TEXT(" (wave 1: all %d must die, then %.0f s of quiet)"), Plan.Waves[0].Enemies(), FWaveRun::AfterOpeningSeconds);
 	}
 	if (Plan.bEndless)
 	{
@@ -3025,15 +3093,13 @@ void AFPSHUD::Slider(const FBox2D& Track, float Value, bool bEnabled)
 	Circle(FVector2D(Track.Min.X + Size.X * FMath::Clamp(Value, 0.f, 1.f), Track.GetCenter().Y), 30.f * UIScale, bEnabled ? FLinearColor::White : FLinearColor(0.7f, 0.7f, 0.7f, 1.f));
 }
 
-bool AFPSHUD::StartsNewGame(EMenuButton Button)
+bool AFPSHUD::AsksDifficulty(EMenuButton Button, bool bModeHasDifficulty)
 {
 	switch (Button)
 	{
-	case EMenuButton::NewGame: // (also PLAY AGAIN / TRY AGAIN)
-	case EMenuButton::Survival:
+	case EMenuButton::NewGame: // (also PLAY AGAIN / TRY AGAIN, in every mode)
+		return bModeHasDifficulty;
 	case EMenuButton::CastleSurvival:
-	case EMenuButton::MultiHost:
-	case EMenuButton::TestStart:
 	case EMenuButton::ReplayDay1:
 		return true;
 	default:
@@ -3599,11 +3665,20 @@ void AFPSHUD::DrawGrandCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C
 	Canvas->DrawItem(Back);
 
 	const FVector PlayerM = Lake->ToMetres(C->GetActorLocation());
-	const int32 CurrentRoom = RoomAt(float(PlayerM.X), float(PlayerM.Y));
+	const int32 ActiveFloor = FloorIndexAtZ(float(PlayerM.Z));
+	const int32 CurrentRoom = RoomAt(float(PlayerM.X), float(PlayerM.Y), float(PlayerM.Z));
 
-	// All 36 built halls tinted subtly by quarter (current hall highlighted brightly)
+	// On Floor 2, show subtle dark silhouettes for the unbuilt future quarters (Parts 2-4) inside the 128 m shell.
+	if (ActiveFloor == 1)
+	{
+		Rect(0.5f, BandMax[GridN - 1], BandMin[0], BandMax[GridN - 1], FLinearColor(0.11f, 0.10f, 0.11f, 0.50f));
+		Rect(BandMin[0], -0.5f, 0.5f, BandMax[GridN - 1], FLinearColor(0.11f, 0.10f, 0.11f, 0.50f));
+	}
+
+	// All built halls on the active floor (tinted subtly by quarter; current hall highlighted warmly)
 	for (const FRoomSpec& R : Rooms())
 	{
+		if (R.Floor != ActiveFloor) { continue; }
 		const bool bHere = (R.Id == CurrentRoom);
 		const FLinearColor BaseCol = (R.Quarter == 1) ? FLinearColor(0.25f, 0.22f, 0.19f, 0.84f)
 			: (R.Quarter == 2) ? FLinearColor(0.23f, 0.21f, 0.24f, 0.84f)
@@ -3611,22 +3686,39 @@ void AFPSHUD::DrawGrandCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C
 			: FLinearColor(0.22f, 0.24f, 0.21f, 0.84f);
 		Rect(R.X0, R.X1, R.Y0, R.Y1, bHere ? FLinearColor(0.50f, 0.39f, 0.24f, 0.95f) : BaseCol);
 	}
-	// All 72 arched interior doorways
+	// Arched interior doorways on the active floor
 	for (const FDoorway& D : Doorways())
 	{
+		if (D.Floor != ActiveFloor) { continue; }
 		if (D.bAlongX) { Rect(D.SpanMin, D.SpanMax, D.WallMin, D.WallMax, FLinearColor(0.38f, 0.32f, 0.24f, 0.92f)); }
 		else           { Rect(D.WallMin, D.WallMax, D.SpanMin, D.SpanMax, FLinearColor(0.38f, 0.32f, 0.24f, 0.92f)); }
 	}
-	// All 4 Grand Staircases & Floor-2 mezzanine landings in warm gold
+	// Grand staircases on the active floor (bright gold = open switchback to Floor 2; warm bronze = gated; dark well on 2F)
 	for (const FGrandStairSpec& St : GrandStairs())
 	{
 		const float LoX = FMath::Min(St.StartX, St.EndX), HiX = FMath::Max(St.StartX, St.EndX);
-		Rect(LoX, HiX, St.Y0, St.Y1, FLinearColor(0.76f, 0.58f, 0.24f, 0.90f));
-		Rect(St.LandX0, St.LandX1, St.LandY0, St.LandY1, FLinearColor(0.88f, 0.70f, 0.30f, 0.95f));
+		if (St.Floor == ActiveFloor)
+		{
+			const FLinearColor FlightCol = St.bOpenToNextFloor ? FLinearColor(0.95f, 0.78f, 0.22f, 0.96f) : FLinearColor(0.72f, 0.54f, 0.24f, 0.85f);
+			const FLinearColor LandCol = St.bOpenToNextFloor ? FLinearColor(1.0f, 0.86f, 0.32f, 0.98f) : FLinearColor(0.84f, 0.66f, 0.28f, 0.90f);
+			Rect(LoX, HiX, St.Y0, St.Y1, FlightCol);
+			if (St.bOpenToNextFloor)
+			{
+				Rect(LoX, HiX, St.UpperY0, St.UpperY1, FLinearColor(1.0f, 0.88f, 0.36f, 0.98f));
+			}
+			Rect(St.LandX0, St.LandX1, St.LandY0, St.LandY1, LandCol);
+		}
+		else if (St.bOpenToNextFloor && St.Floor + 1 == ActiveFloor)
+		{
+			// Open stairwell well leading down to Floor 1!
+			Rect(St.HoleX0, St.HoleX1, St.HoleY0, St.HoleY1, FLinearColor(0.10f, 0.08f, 0.07f, 0.92f));
+			Rect(LoX, HiX, St.UpperY0, St.UpperY1, FLinearColor(0.95f, 0.78f, 0.22f, 0.96f));
+		}
 	}
-	// Standing braziers as tiny warm fire pips
+	// Standing braziers on the active floor as tiny warm fire pips
 	for (const FBrazierSpec& Br : Braziers())
 	{
+		if (Room(Br.RoomId).Floor != ActiveFloor) { continue; }
 		Circle(ToMapXY(float(Br.PosM.X), float(Br.PosM.Y)), 1.9f * UIScale, FLinearColor(1.f, 0.60f, 0.12f, 0.95f), 8);
 	}
 
@@ -3665,7 +3757,8 @@ void AFPSHUD::DrawGrandCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C
 	Circle(Me, Dot + 2.f * UIScale, FLinearColor(1.f, 1.f, 1.f, 0.95f), 16);
 	Circle(Me, Dot, FLinearColor(0.1f, 0.38f, 1.f, 1.f), 16);
 
-	OutlinedText(TEXT("FLOOR 1  (FULL)"), P + FVector2D(Size * 0.5f, Size + 18.f * UIScale), 0.72f, FLinearColor(1.f, 0.88f, 0.48f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
+	OutlinedText(ActiveFloor == 0 ? TEXT("FLOOR 1  (FULL)") : TEXT("FLOOR 2  (PART 1 / 4)"),
+		P + FVector2D(Size * 0.5f, Size + 18.f * UIScale), 0.72f, FLinearColor(1.f, 0.88f, 0.48f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 }
 
 void AFPSHUD::DrawCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)
@@ -4063,7 +4156,7 @@ void AFPSHUD::DrawInfo()
 		}
 		Y += HeadH + 3.f * S;
 
-		const TArray<GameInfo::FSurvivalWaveRow> Rows = GameInfo::SurvivalTable(InfoSurvivalStart, 10, FGameSettings::Get().EnemyCountScale());
+		const TArray<GameInfo::FSurvivalWaveRow> Rows = GameInfo::SurvivalTable(InfoSurvivalStart, 10);
 		const float RowH = 56.f * S;
 		for (int32 i = 0; i < Rows.Num(); ++i)
 		{

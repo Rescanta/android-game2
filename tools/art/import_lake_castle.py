@@ -16,6 +16,7 @@ def main():
 	bc.texture_settings("T_LakeCastleStone", tex["T_LakeCastleStone"])
 	bc.eal.save_loaded_asset(tex["T_LakeCastleStone"])
 	bc.eal.save_loaded_asset(bc.material_lake_castle_stone(tex))
+	bc.baked_materials()  # (their torch-lit versions are children of what was just made anew)
 	unreal.log("[import_lake_castle] DONE")
 
 

@@ -97,7 +97,8 @@ float FLakeTerrain::DistanceInsideBoundary(float X, float Y) const
 	}
 	if (bLabyrinth)
 	{
-		return LabyrinthLayout::HalfExtentM - FMath::Max(FMath::Abs(X), FMath::Abs(Y));
+		const LabyrinthLayout::FMaze& Maze = LabyrinthLayout::GetMaze(LabyrinthLevel);
+		return FMath::Min(Maze.HalfX() - FMath::Abs(X), Maze.HalfY() - FMath::Abs(Y));
 	}
 	if (bGrandCastle)
 	{
@@ -647,7 +648,9 @@ FLakeTerrain FLakeTerrain::MakeLabyrinth(int32 Level)
 	FLakeTerrain T;
 	T.bLabyrinth = true;
 	T.LabyrinthLevel = FMath::Max(1, Level);
-	T.HalfX = T.HalfY = LabyrinthLayout::WorldHalfM;
+	const LabyrinthLayout::FMaze& Maze = LabyrinthLayout::GetMaze(T.LabyrinthLevel);
+	T.HalfX = Maze.HalfX() + LabyrinthLayout::WorldMarginM;
+	T.HalfY = Maze.HalfY() + LabyrinthLayout::WorldMarginM;
 	return T;
 }
 

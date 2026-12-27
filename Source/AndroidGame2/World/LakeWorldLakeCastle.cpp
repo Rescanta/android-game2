@@ -4,10 +4,10 @@
 // corner bastion towers never stretch or distort the stonework.
 
 #include "World/LakeWorld.h"
+#include "World/CastleTorches.h"
 #include "World/LakeCastleRules.h"
 #include "World/ShadowPainter.h"
 
-#include "Components/PointLightComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -380,6 +380,10 @@ void ALakeWorld::BuildLakeCastle()
 	const float BaseZ = Terrain.LakeCastleBaseZ();
 	const FVector Origin = GetActorLocation();
 	const FQuat FrameRot(FVector::UpVector, FMath::DegreesToRadians(Frame.YawDegrees()));
+
+	const FVector2D LightCorner = Frame.ToWorld(-HalfW, -HalfD);
+	UseBakedLight(TEXT("LakeCastle"), FVector(LightCorner, BaseZ + GroundFloorZ - 0.45f), FVector(2.f * HalfW, HalfD + GateFrontY, NumInteriorStoreys * StoreyHeight + 0.9f),
+		FVector(0.4f, 0.4f, 0.45f), 4.5f, Frame.YawDegrees()); // (strong: the night is shown dark)
 
 	// Materials: the user's mossy stone wall photo (M_LakeCastleStone) for ALL castle walls, towers, gatehouse & battlements!
 	// Floors, steps, spires and trim use weathered dark/grey ancient stone & charcoal slate so they harmonize naturally
@@ -1215,10 +1219,12 @@ void ALakeWorld::BuildLakeCastle()
 			{
 				TorchBrackets.AddBox(LX - 0.09f, LX + 0.09f, LY - 0.09f, LY + 0.09f, LZ - 0.45f, LZ);
 			}
-			if (Cone && FlameMat)
+			if (FlameMat)
 			{
-				AddMeshInstance(Cone, FlameMat, FTransform(FrameRot, WorldAt(LX, LY, LZ + 0.24f), FVector(0.22f, 0.22f, 0.52f)), false);
+				AddMeshInstance(CubeMesh, FlameMat, FTransform(FrameRot, WorldAt(LX, LY, LZ + 0.03f), FVector(0.14f, 0.14f, 0.06f)), false); // embers
 			}
+			const FVector Fire = (WorldAt(LX, LY, LZ) - Origin) / 100.;
+			AddTorchFire(Fire + FVector(0., 0., 0.04), Fire + FVector(0., 0., 0.4), 5.f);
 		};
 
 		for (int32 Storey = 0; Storey < NumInteriorStoreys; ++Storey)
@@ -1256,25 +1262,10 @@ void ALakeWorld::BuildLakeCastle()
 				}
 				BeamsIn.AddBox(BX0, BX1, BY - 0.18f, BY + 0.18f, CeilZ - 0.34f, CeilZ + 0.02f);
 			}
-			// Two warm torchlight point lights per storey (lighting channel 1 only, zero shadow cost on mobile!).
-			for (const float LX : { -5.5f, 5.5f })
-			{
-				UPointLightComponent* Light = NewObject<UPointLightComponent>(this, NAME_None, RF_Transient);
-				Light->SetupAttachment(Root);
-				Light->SetWorldLocation(WorldAt(LX, 0.f, FZ + 3.2f));
-				Light->SetMobility(EComponentMobility::Movable);
-				Light->SetIntensityUnits(ELightUnits::Candelas);
-				Light->SetIntensity(48.f);
-				Light->SetAttenuationRadius(1800.f);
-				Light->SetLightColor(FLinearColor(1.f, 0.78f, 0.46f));
-				Light->SetCastShadows(false);
-				Light->SetLightingChannels(false, true, false);
-				Light->RegisterComponent();
-				Generated.Add(Light);
-			}
 		}
 		Commit(BeamsIn, OakWoodIn, false, true);
 		Commit(TorchBrackets, IronIn, false, true);
+		GetFlames()->BuildMesh();
 
 		// Twin fire braziers welcoming visitors at the Front Gatehouse entrance steps & atop the 2 Front Watchtowers!
 		const FVector BrazierSpots[] = {

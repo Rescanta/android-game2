@@ -847,6 +847,78 @@ def material_flame(textures):
 	return m
 
 
+def add_baked_light(mat):
+	"""The torch light worked out beforehand (World/BakedLight.h), for materials worn by rooms: static switch BakedLight (off; on in
+	the "_Baked" instances) adds base colour x that light to the glow. One 3D texture read per pixel; where to read is worked out per
+	corner of the mesh (full precision, cheaper). C++ sets the parameters (FBakedLight::Apply)."""
+	if "BakedLight" in [str(n) for n in mel.get_static_switch_parameter_names(mat)]:
+		return
+	base = mel.get_material_property_input_node(mat, unreal.MaterialProperty.MP_BASE_COLOR)
+	base_out = mel.get_material_property_input_node_output_name(mat, unreal.MaterialProperty.MP_BASE_COLOR)
+	glow = mel.get_material_property_input_node(mat, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	glow_out = mel.get_material_property_input_node_output_name(mat, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	if glow is None:
+		glow, glow_out = expr(mat, unreal.MaterialExpressionConstant3Vector, 0, 900), ""
+	wp = expr(mat, unreal.MaterialExpressionWorldPosition, -1400, 1000)
+	nrm = expr(mat, unreal.MaterialExpressionVertexNormalWS, -1400, 1120)
+	corner = vector(mat, "BakedCorner", (0, 0, 0, 30), -1400, 1240)
+	axes = vector(mat, "BakedAxes", (0.001, 0, 0, 0.001), -1400, 1400)
+	scale = vector(mat, "BakedScale", (0.001, 1, 0, 0), -1400, 1560)
+	uvw = custom(mat, "float3 L = P + N * C.w - C.xyz; return float3(dot(L.xy, A.xy), dot(L.xy, A.zw), L.z * S.x);",
+		["P", "N", "C", "A", "S"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -1050, 1050)
+	time = expr(mat, unreal.MaterialExpressionTime, -1400, 1720)
+	# The fires' unrest: the light of a place breathes a little, each place in its own time.
+	unrest = custom(mat, "float a = dot(P.xy, float2(0.0043, 0.0031)) + P.z * 0.002; return 1.0 + 0.035 * sin(T * 6.3 + a) + 0.025 * sin(T * 13.7 + a * 2.1);",
+		["P", "T"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, -1050, 1300)
+	for pin, node, out in (("P", wp, ""), ("N", nrm, ""), ("C", corner, "RGBA"), ("A", axes, "RGBA"), ("S", scale, "RGBA")):
+		connect(node, out, uvw, pin)
+	connect(wp, "", unrest, "P")
+	connect(time, "", unrest, "T")
+	uvw_ps = expr(mat, unreal.MaterialExpressionVertexInterpolator, -800, 1050)
+	connect(uvw, "", uvw_ps, "")
+	unrest_ps = expr(mat, unreal.MaterialExpressionVertexInterpolator, -800, 1300)
+	connect(unrest, "", unrest_ps, "")
+	default = eal.load_asset("/Engine/EngineResources/DefaultVolumeTexture")
+	tex = expr(mat, unreal.MaterialExpressionTextureSampleParameterVolume, -600, 1050, parameter_name="BakedTex", texture=default)
+	tex.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR if default.get_editor_property("srgb")
+		else unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+	connect(uvw_ps, "", tex, "UVs")
+	color = vector(mat, "BakedColor", (1.0, 0.66, 0.34, 1), -600, 1350)
+	light = custom(mat, "float3 F = (T.rgb * 2.0 - 1.0) * 2.0;\n"
+		"return Base * C.rgb * (T.a * T.a * S.y * max(0.0, 1.0 + dot(F, N)) * Unrest) + Glow;",
+		["T", "N", "S", "C", "Unrest", "Base", "Glow"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -250, 1050)
+	for pin, node, out in (("T", tex, "RGBA"), ("N", nrm, ""), ("S", scale, "RGBA"), ("C", color, "RGBA"), ("Unrest", unrest_ps, ""),
+			("Base", base, base_out), ("Glow", glow, glow_out)):
+		connect(node, out, light, pin)
+	switch = expr(mat, unreal.MaterialExpressionStaticSwitchParameter, 100, 950, parameter_name="BakedLight", default_value=False)
+	connect(light, "", switch, "True")
+	connect(glow, glow_out, switch, "False")
+	mel.connect_material_property(switch, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	mel.recompile_material(mat)
+
+
+# What the rooms lit by baked torch light wear (ALakeWorld::Torchlit / Shade look for "<name>_Baked").
+BAKED_PARENTS = ["M_WorldTex", "M_LakeCastleStone", "M_CastleBanner", "M_CastleSteps"]
+BAKED = ["M_LakeCastleStone", "MI_CastleStone", "MI_CastleStoneTrim", "MI_CastleStoneDark", "MI_CastleCobbleStone", "MI_CastleRailStone",
+	"MI_CastleSteps", "MI_CastleWood", "MI_CastleIronMetal", "MI_CastleGoldMetal", "MI_CastleBannerRed", "MI_CastleBannerBlue",
+	"MI_LabyrinthWall", "MI_Metal", "MI_Rock", "MI_Concrete", "MI_Wood"]
+
+
+def baked_materials():
+	"""Adds the baked light to the room materials and makes their "_Baked" children (the same but for the switch)."""
+	have = lambda name: eal.does_asset_exist(MAT_DIR + "/" + name)
+	for name in filter(have, BAKED_PARENTS):
+		mat = eal.load_asset(MAT_DIR + "/" + name)
+		add_baked_light(mat)
+		eal.save_loaded_asset(mat)
+	for name in filter(have, BAKED):
+		mi = instance(name + "_Baked", eal.load_asset(MAT_DIR + "/" + name))
+		mel.set_material_instance_static_switch_parameter_value(mi, "BakedLight", True)
+		mel.update_material_instance(mi)
+		eal.save_loaded_asset(mi)
+	log("baked light: %d materials" % len(BAKED))
+
+
 def castle_rail_stone(world, textures):
 	"""The castle stairs' handrails and their side away from the courtyard (the user's photo, castle_stair_stone.py)."""
 	return instance("MI_CastleRailStone", world, {"Tex": textures["T_CastleRailStone"]},
@@ -857,6 +929,12 @@ def labyrinth_wall_stone(world, textures):
 	"""The Labyrinth mode's towering stone walls (the user's natural fieldstone wall photo, labyrinth_wall.py)."""
 	return instance("MI_LabyrinthWall", world, {"Tex": textures["T_LabyrinthWall"]},
 		{"TileSize": 260.0, "Roughness": 0.92, "Metallic": 0.0}, {"TintA": (1, 1, 1, 1), "TintB": (0.95, 0.95, 0.94, 1)})
+
+
+def pier_deck(mesh, textures):
+	"""The Lake pier's deck (pier_deck.py; UVs from ALakeWorld::BuildPier)."""
+	return instance("MI_PierDeck", mesh, {"Tex": textures["T_PierDeck"]},
+		{"Tiling": 1.0, "Roughness": 0.85, "Metallic": 0.0, "Glow": 0.0}, {"Tint": (1, 1, 1, 1)})
 
 
 def material_sky():
@@ -1282,6 +1360,8 @@ def build_materials(tx):
 		castle_rail_stone(world, tx)
 	if "T_LabyrinthWall" in tx:
 		labyrinth_wall_stone(world, tx)
+	if "T_PierDeck" in tx:
+		pier_deck(mesh, tx)
 	if "T_Flame" in tx:
 		material_flame(tx)
 	if "T_LakeCastleStone" in tx:
@@ -1377,6 +1457,7 @@ def build_materials(tx):
 		instance("MI_QT_Pine", foliage, {"Tex": tx["T_QT_Pine"]}, vectors={"Tint": (0.9, 1.0, 0.9, 1)})
 		# The twisted trees' grey leaves tinted as a pink blossom tree.
 		instance("MI_QT_Blossom", foliage, {"Tex": tx["T_QT_LeavesTwisted"]}, vectors={"Tint": (1.0, 0.48, 0.68, 1)})
+	baked_materials()
 	log("materials done")
 
 

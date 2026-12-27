@@ -77,6 +77,14 @@ public:
 	void StartCastleSurvival();
 	/** LABYRINTH (main menu -> level grid): reloads the map with "?NewGame?Labyrinth?LabyrinthLevel=N". */
 	void StartLabyrinthLevel(int32 Level);
+	bool IsLabyrinthLevelOpen(int32 Level) const { return LabyrinthRules::IsUnlocked(Level, LabyrinthHighestReached, LabyrinthOpened); }
+	/** One locked level a day: may one be played now? */
+	bool CanPlayLockedLabyrinth() const;
+	/** Plays a locked level and takes the day's go (saved at once). False = it was taken already. */
+	bool StartLockedLabyrinthLevel(int32 Level);
+	bool AreAllLabyrinthLevelsOpen() const { return LabyrinthRules::AreAllUnlocked(LabyrinthHighestReached, LabyrinthOpened); }
+	/** The secret code: every level open for good (saved at once), no records. False = another code. */
+	bool ApplyLabyrinthCode(const FString& Typed);
 	/** SURVIVAL MULTIPLAYER, HOST: that map loads as a listen server (MultiRules::HostOptions); the game starts once
 	 *  player 2 has joined. */
 	void StartMultiHost(MultiRules::EMap Map);
@@ -106,17 +114,26 @@ public:
 	bool IsLabyrinth() const { return bLabyrinth; }
 	int32 GetLabyrinthLevel() const { return LabyrinthLevel; }
 	int32 GetLabyrinthHighestReached() const { return LabyrinthRules::NormalizeReached(LabyrinthHighestReached); }
-	int32 GetLabyrinthHighestBeaten() const { return LabyrinthHighestBeaten; }
+	int32 GetLabyrinthLevelsBeaten() const { return LabyrinthRules::NumBeaten(LabyrinthBestTimes); }
 	double GetLabyrinthBestTime(int32 Level) const { return LabyrinthRules::BestTimeFor(LabyrinthBestTimes, Level); }
 	double GetLabyrinthElapsed() const { return LabyrinthElapsed; }
+	/** What the labyrinth has just told the player ("RED KEY!", "LOCKED ..."), empty = nothing; Key = its colour (-1 = white). */
+	const FString& GetLabyrinthMessage() const { return LabyrinthMessage; }
+	int32 GetLabyrinthMessageKey() const { return LabyrinthMessageKey; }
 	bool IsLabyrinthEscaped() const { return bLabyrinth && bLabyrinthEscaped; }
 	bool IsLabyrinthNewBest() const { return bLabyrinth && bLabyrinthNewBest; }
+	/** The level just escaped was a locked one: it is open now, with the next. */
+	bool HasOpenedLabyrinthLevel() const { return bLabyrinth && bLabyrinthOpenedLocked; }
 	/** Marks the current labyrinth level escaped, updates & saves progress, and plays the victory fanfare. */
 	void CompleteLabyrinthEscape(bool bOpenVictoryNow = false);
+	/** Screenshot tool: previews a recorded finish time on the grid / victory screen without modifying disk saves. */
+	void SetLabyrinthPreviewForShots(int32 Level, double ElapsedSeconds, bool bAsVictory);
 	/** Whose saved games LOAD offers here: only those of the map being played. */
 	ESaveKind GetSaveKind() const { return bCastle ? ESaveKind::Castle : (bSurvival || bSurvival2 || bGrandCastle || bBigCastle) ? ESaveKind::Survival : ESaveKind::Lake; }
 	/** The Lake days (not any of the other modes). */
 	bool IsLakeCampaign() const { return !bSurvival && !bSurvival2 && !bGrandCastle && !bBigCastle && !bCastle && !bTest && !bMulti && !bLabyrinth; }
+	/** The DIFFICULTY sliders count only here (user's wish); every other mode is always at the default. */
+	bool HasDifficulty() const { return IsLakeCampaign() || bCastle; }
 	/** x every enemy's health in this mode, on top of the difficulty. */
 	float EnemyHealthFactor() const { return IsLakeCampaign() ? LevelPlans::LakeHealthFactor : 1.f; }
 	const TestRules::FTestConfig& GetTestConfig() const { return TestConfig; }
@@ -433,7 +450,13 @@ private:
 	int32 LabyrinthHighestReached = 1;
 	int32 LabyrinthHighestBeaten = 0;
 	TArray<double> LabyrinthBestTimes;
+	TArray<int32> LabyrinthOpened;
+	int32 LabyrinthLockedPlayDay = 0;
+	bool bLabyrinthOpenedLocked = false;
 	double LabyrinthElapsed = 0.0;
+	FString LabyrinthMessage;
+	int32 LabyrinthMessageKey = -1;
+	float LabyrinthMessageLeft = 0.f;
 	bool bLabyrinthEscaped = false;
 	float LabyrinthEscapeBanner = -1.f;
 	bool bLabyrinthNewBest = false;

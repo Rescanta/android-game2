@@ -2,14 +2,14 @@
 // away from the flyers); all of it from CastleLayout. The top storey (courtyard, keep, ramparts) is LakeWorldCastle.cpp.
 //
 // Rooms: the scenery casts no real sun shadows here, so indoors everything wears "_Shade" materials: those batches sit
-// in lighting channel 1, where there is no sun, only the sky's light and the rooms' own lamps (GetBatch).
+// in lighting channel 1, where there is no sun, only the sky's light and the torch light worked out beforehand (GetBatch, World/BakedLight.h).
 
 #include "World/LakeWorld.h"
+#include "World/CastleTorches.h"
 #include "World/CastleLayout.h"
 #include "World/ShadowPainter.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
-#include "Components/PointLightComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -106,7 +106,7 @@ UMaterialInterface* ALakeWorld::Shade(UMaterialInterface* Mat)
 	{
 		return *Found;
 	}
-	UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(Mat, this, *Name);
+	UMaterialInstanceDynamic* Made = Torchlit(Mat, Name);
 	for (const TCHAR* Param : { TEXT("TintA"), TEXT("TintB"), TEXT("Tint") })
 	{
 		// Nothing keeps the sky's light out of the rooms either: darker and warmer by hand.
@@ -590,28 +590,13 @@ void ALakeWorld::BuildCastleLowerRooms()
 	UMaterialInterface* const Red = Shade(MatCastleBannerRed);
 	UMaterialInterface* const Blue = Shade(MatCastleBannerBlue);
 	UMaterialInterface* const Emissive = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Emissive.M_Emissive"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	UStaticMesh* const Cone = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
+	UStaticMesh* const Cube = CubeMesh;
 	UMaterialInstanceDynamic* Flame = nullptr;
 	if (Emissive)
 	{
 		Flame = UMaterialInstanceDynamic::Create(Emissive, this);
 		Flame->SetVectorParameterValue(TEXT("Color"), FLinearColor(8.5f, 3.4f, 0.5f, 1.f));
 	}
-	auto Lamp = [&](const FVector& AtM, float Candelas, float RadiusM)
-	{
-		UPointLightComponent* Light = NewObject<UPointLightComponent>(this, NAME_None, RF_Transient);
-		Light->SetupAttachment(Root);
-		Light->SetWorldLocation(GetActorLocation() + AtM * 100.f);
-		Light->SetMobility(EComponentMobility::Movable);
-		Light->SetIntensityUnits(ELightUnits::Candelas);
-		Light->SetIntensity(Candelas);
-		Light->SetAttenuationRadius(RadiusM * 100.f);
-		Light->SetLightColor(FLinearColor(1.f, 0.74f, 0.42f));
-		Light->SetCastShadows(false);
-		Light->SetLightingChannels(false, true, false); // the rooms only, not the castle above
-		Light->RegisterComponent();
-		Generated.Add(Light);
-	};
 	// A torch on a wall; Dir = away from the wall.
 	auto Torch = [&](float X, float Y, float Z, const FVector2D& Dir)
 	{
@@ -619,8 +604,9 @@ void ALakeWorld::BuildCastleLowerRooms()
 		CastleBox(Iron, At.X - 0.09f, At.X + 0.09f, At.Y - 0.09f, At.Y + 0.09f, Z - 0.45f, Z);
 		if (Flame)
 		{
-			CastleMesh(Cone, Flame, FVector(At, Z + 0.24f), FVector(0.2f, 0.2f, 0.5f), 0.f, false);
+			CastleMesh(Cube, Flame, FVector(At, Z + 0.03f), FVector(0.14f, 0.14f, 0.07f), 0.f, false); // embers
 		}
+		AddTorchFire(FVector(At, Z + 0.04f), FVector(At + Dir * 0.8, Z + 0.4f), 6.f);
 	};
 	auto Column = [&](float X, float Y, float Floor, float Height, float Thick)
 	{
@@ -648,8 +634,9 @@ void ALakeWorld::BuildCastleLowerRooms()
 		CastleBox(Wood, HX - 1.f, HX - 0.4f, Y - 0.14f, Y + 0.14f, MidZ + 0.14f, MidZ + 0.38f);
 		if (Flame)
 		{
-			CastleMesh(Cone, Flame, FVector(HX - 0.7f, Y, MidZ + 0.75f), FVector(0.4f, 0.4f, Y == 0.05f ? 1.25f : 0.8f), 0.f, false);
+			CastleMesh(Cube, Flame, FVector(HX - 0.7f, Y, MidZ + 0.4f), FVector(0.4f, 0.3f, 0.05f), 0.f, false);
 		}
+		AddTorchFire(FVector(HX - 0.7f, Y, MidZ + 0.4f), FVector(HX - 1.6f, Y, MidZ + 0.9f), 6.f, Y == 0.05f ? 115.f : 82.f, Y == 0.05f ? 162.f : 124.f);
 	}
 	auto Table = [&](float X0, float X1, float Y0, float Y1)
 	{
@@ -758,8 +745,5 @@ void ALakeWorld::BuildCastleLowerRooms()
 	}
 	CastleMesh(CastleBannerMesh, Red, FVector(LowCoreX - 0.1f, 0.f, LowTop - 0.4f), FVector(1.f, 2.2f, 4.f), 180.f, false);
 
-	Lamp(FVector(HX - 3.f, 0.f, MidZ + 2.4f), 60.f, 17.f);
-	Lamp(FVector(-31.f, 0.f, MidZ + 4.f), 44.f, 17.f);
-	Lamp(FVector(-30.f, 0.f, LowZ + 4.f), 52.f, 19.f);
-	Lamp(FVector(WardInX + 4.f, 0.f, LowZ + 4.f), 40.f, 15.f);
+	GetFlames()->BuildMesh();
 }

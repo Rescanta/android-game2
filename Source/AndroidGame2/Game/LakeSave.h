@@ -124,6 +124,9 @@ public:
 	UPROPERTY() int32 LabyrinthHighestReached = 1;
 	UPROPERTY() int32 LabyrinthHighestBeaten = 0;
 	UPROPERTY() TArray<double> LabyrinthBestTimes;
+	/** Levels past LabyrinthHighestReached opened by beating a locked one, and the day one was last played (LabyrinthRules::DayNumber, 0 = never). */
+	UPROPERTY() TArray<int32> LabyrinthOpened;
+	UPROPERTY() int32 LabyrinthLockedPlayDay = 0;
 
 	static constexpr int32 MaxEntries = 12;
 	static const TCHAR* SlotName() { return TEXT("LakeSaves"); }

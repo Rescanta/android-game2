@@ -1,14 +1,16 @@
-// GRAND CASTLE (Survival Map): COMPLETE First Floor (all 4 parts = 4/4 = 16,384 m², 36 interconnected halls)
-// of a colossal medieval castle, with multi-floor vertical pitch and 4 grand stone staircases ready for Floor 2+.
+// GRAND CASTLE (Survival Map):
+//   - COMPLETE Floor 1 (all 4 parts = 4/4 = 16,384 m², 36 interconnected halls)
+//   - Floor 2 Part 1 (SW Quarter = 1/4 = 4,096 m², 9 upper-storey grand halls directly above Floor 1 Part 1)
+//     connected by a grand open double-height switchback stone staircase in SW Grand Stairwell!
+//   - Total built floor area: 20,480 m² across 45 torchlit medieval halls (Floor 2 Parts 2-4 & Floor 3 gated for expansion).
 //
 // Built 100% from existing in-game materials and meshes (zero new downloaded textures):
 //   - Outer fortress curtain walls & Part-4 expansion seams: M_LakeCastleStone (mossy stone wall photo)
 //   - Interior hall partitions: MI_CastleStone + MI_CastleStoneTrim (columns, arches, cornices, window sills, dais)
 //   - Floors: MI_CastleCobbleStone; vaulted ceilings & hearths: MI_CastleStoneDark; beams/tables/bookshelves/gates: MI_CastleWood
 //   - Grand staircases: MI_CastleRailStone balustrades + MI_CastleCobbleStone treads + wrought-iron balusters
-//   - Torches, braziers & hearths: MI_CastleIronMetal + SM_CastleBrazier + single-draw-call animated M_Flame!
-//   - Mobile forward-shading optimization: every room commits its own compact PMCs & ISMs so mobile ES3.1 assigns
-//     each room's 2-3 local warm torchlights cleanly (staying well under the 4-light-per-primitive hardware limit).
+//   - Torches, braziers & hearths: MI_CastleIronMetal + SM_CastleBrazier + animated M_Flame
+//   - No lamps at all: what the torches light was worked out beforehand (World/BakedLight.h, tools/bake-light.sh)
 
 #include "World/LakeWorld.h"
 #include "World/GrandCastleLayout.h"
@@ -16,7 +18,6 @@
 
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
-#include "Components/PointLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -229,6 +230,7 @@ namespace GrandCastleBuildLocal
 			PMC->bUseAsyncCooking = false;
 			PMC->SetMobility(EComponentMobility::Static);
 			PMC->SetCastShadow(false);
+			PMC->SetLightingChannels(false, true, false); // no lamp there: its light is baked
 			if (bCollide)
 			{
 				PMC->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
@@ -275,19 +277,23 @@ void ALakeWorld::BuildGrandCastle()
 	const FVector Origin = GetActorLocation();
 	const TArray<FRoomSpec>& AllRooms = Rooms();
 	const int32 NumRooms = AllRooms.Num();
+	// Cells of 0.5 m, 12 to a storey, their edges on the walls' faces and the floors.
+	UseBakedLight(TEXT("GrandCastle"), FVector(MinX, MinY, FloorZ(0) - 0.55f), FVector(MaxX - MinX, MaxY - MinY, NumFloors * StoreyHeight + 0.55f), FVector(0.5f, 0.5f, StoreyHeight / 12.f), 0.08f); // (dim and warm: the user's wish)
+	auto Lit = [&](UMaterialInterface* Mat) -> UMaterialInterface* { return Mat ? Torchlit(Mat, Mat->GetName() + TEXT("_Torchlit")) : nullptr; };
 
 	// 100% existing in-game materials ONLY (zero new downloaded textures!)
-	UMaterialInterface* const MossStone    = MatLakeCastleStone ? MatLakeCastleStone.Get() : MatCastleStone.Get();
-	UMaterialInterface* const AshlarStone  = MatCastleStone ? MatCastleStone.Get() : MossStone;
-	UMaterialInterface* const TrimStone    = MatCastleStoneTrim ? MatCastleStoneTrim.Get() : AshlarStone;
-	UMaterialInterface* const DarkStone    = MatCastleStoneDark ? MatCastleStoneDark.Get() : AshlarStone;
-	UMaterialInterface* const CobbleFloor  = MatCastleCobble ? MatCastleCobble.Get() : AshlarStone;
-	UMaterialInterface* const RailStoneMat = MatCastleRailStone ? MatCastleRailStone.Get() : DarkStone;
-	UMaterialInterface* const OakWood      = MatCastleWood ? MatCastleWood.Get() : DarkStone;
-	UMaterialInterface* const WroughtIron  = MatCastleIron ? MatCastleIron.Get() : DarkStone;
-	UMaterialInterface* const GoldMetal    = MatCastleGold ? MatCastleGold.Get() : TrimStone;
-	UMaterialInterface* const BannerRed    = MatCastleBannerRed.Get();
-	UMaterialInterface* const BannerBlue   = MatCastleBannerBlue.Get();
+	// ... in the versions lit by the baked torch light.
+	UMaterialInterface* const MossStone    = Lit(MatLakeCastleStone ? MatLakeCastleStone.Get() : MatCastleStone.Get());
+	UMaterialInterface* const AshlarStone  = MatCastleStone ? Lit(MatCastleStone) : MossStone;
+	UMaterialInterface* const TrimStone    = MatCastleStoneTrim ? Lit(MatCastleStoneTrim) : AshlarStone;
+	UMaterialInterface* const DarkStone    = MatCastleStoneDark ? Lit(MatCastleStoneDark) : AshlarStone;
+	UMaterialInterface* const CobbleFloor  = MatCastleCobble ? Lit(MatCastleCobble) : AshlarStone;
+	UMaterialInterface* const RailStoneMat = MatCastleRailStone ? Lit(MatCastleRailStone) : DarkStone;
+	UMaterialInterface* const OakWood      = MatCastleWood ? Lit(MatCastleWood) : DarkStone;
+	UMaterialInterface* const WroughtIron  = MatCastleIron ? Lit(MatCastleIron) : DarkStone;
+	UMaterialInterface* const GoldMetal    = MatCastleGold ? Lit(MatCastleGold) : TrimStone;
+	UMaterialInterface* const BannerRed    = Lit(MatCastleBannerRed);
+	UMaterialInterface* const BannerBlue   = Lit(MatCastleBannerBlue);
 
 	UMaterialInterface* const EmissiveBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Emissive.M_Emissive"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	UMaterialInstanceDynamic* EmberMat = nullptr;
@@ -300,10 +306,12 @@ void ALakeWorld::BuildGrandCastle()
 
 	// Deep solid royal-crimson velvet for the Throne Chair upholstery (avoids stretched banner border UVs on boxes).
 	UMaterialInterface* ThroneVelvet = BannerRed;
-	if (UMaterialInterface* BasicMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	if (UMaterialInstanceDynamic* Velvet = MatCastleWood ? Torchlit(MatCastleWood, TEXT("ThroneVelvet_Torchlit")) : nullptr)
 	{
-		UMaterialInstanceDynamic* Velvet = UMaterialInstanceDynamic::Create(BasicMat, this);
-		Velvet->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.32f, 0.025f, 0.025f, 1.f));
+		for (const TCHAR* Param : { TEXT("TintA"), TEXT("TintB") })
+		{
+			Velvet->SetVectorParameterValue(Param, FLinearColor(6.f, 0.4f, 0.45f, 1.f));
+		}
 		ThroneVelvet = Velvet;
 	}
 
@@ -341,6 +349,7 @@ void ALakeWorld::BuildGrandCastle()
 			if (Mat) { ISM->SetMaterial(0, Mat); }
 			ISM->SetMobility(EComponentMobility::Static);
 			ISM->SetCastShadow(false);
+			ISM->SetLightingChannels(false, true, false); // no lamp there: its light is baked
 			if (bCollide) { ISM->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName); }
 			else { ISM->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
 			ISM->RegisterComponent();
@@ -375,55 +384,129 @@ void ALakeWorld::BuildGrandCastle()
 	};
 
 	// =========================================================================
-	// 1. FLOORS, CEILINGS, OAK BEAMS & CORNICES ACROSS ALL 36 ROOMS (16,384 m²)
+	// 1. FLOORS, CEILINGS, OAK BEAMS & CORNICES ACROSS ALL ROOMS (FLOOR 1 + FLOOR 2 PART 1)
 	// =========================================================================
+	auto AddSlabWithOptionalHole = [](FGrandMeshBuilder& Target, float X0, float X1, float Y0, float Y1, float Z0, float Z1,
+		bool bSkipTop, bool bSkipBot, bool bHasHole, const FBox2D& Hole)
+	{
+		if (!bHasHole)
+		{
+			Target.AddBox(X0, X1, Y0, Y1, Z0, Z1, false, false, false, false, bSkipTop, bSkipBot);
+			return;
+		}
+		const float HX0 = FMath::Clamp(float(Hole.Min.X), X0, X1);
+		const float HX1 = FMath::Clamp(float(Hole.Max.X), X0, X1);
+		const float HY0 = FMath::Clamp(float(Hole.Min.Y), Y0, Y1);
+		const float HY1 = FMath::Clamp(float(Hole.Max.Y), Y0, Y1);
+		if (HX0 - X0 > 0.05f) { Target.AddBox(X0,  HX0, Y0,  Y1,  Z0, Z1, false, false, false, false, bSkipTop, bSkipBot); }
+		if (X1 - HX1 > 0.05f) { Target.AddBox(HX1, X1,  Y0,  Y1,  Z0, Z1, false, false, false, false, bSkipTop, bSkipBot); }
+		if (HY0 - Y0 > 0.05f) { Target.AddBox(HX0, HX1, Y0,  HY0, Z0, Z1, false, false, false, false, bSkipTop, bSkipBot); }
+		if (Y1 - HY1 > 0.05f) { Target.AddBox(HX0, HX1, HY1, Y1,  Z0, Z1, false, false, false, false, bSkipTop, bSkipBot); }
+	};
+
 	for (const FRoomSpec& R : AllRooms)
 	{
 		FRoomBuilders& B = RB[R.Id];
-		B.Floor.AddBox(R.X0 - 0.02f, R.X1 + 0.02f, R.Y0 - 0.02f, R.Y1 + 0.02f, BaseZ - FloorSlab, BaseZ, false, false, false, false, false, true);
-		B.CeilingDark.AddBox(R.X0 - 0.02f, R.X1 + 0.02f, R.Y0 - 0.02f, R.Y1 + 0.02f, CeilingZ, CeilingZ + FloorSlab, false, false, false, false, true, false);
+		const float FZ = R.BaseFloorZ();
+		const float CZ = R.TopCeilingZ();
+		// Split the 50 cm inter-floor slab cleanly at its midplane so Floor 1 ceiling [6.60..6.85] and
+		// Floor 2 floor [6.85..7.10] meet around open stairwell shafts with zero coplanar Z-fighting!
+		const float FloorBotZ = (R.Floor == 0) ? (FZ - FloorSlab) : (FZ - FloorSlab * 0.5f);
+		const float CeilTopZ = (R.Floor == 0) ? (CZ + FloorSlab * 0.5f) : (CZ + FloorSlab);
 
-		// Heavy dark oak ceiling trusses
+		FBox2D FloorHole(ForceInit), CeilHole(ForceInit);
+		const bool bHasFloorHole = GetStairHoleForRoom(R.Id, true, FloorHole);
+		const bool bHasCeilHole = GetStairHoleForRoom(R.Id, false, CeilHole);
+
+		AddSlabWithOptionalHole(B.Floor, R.X0 - 0.02f, R.X1 + 0.02f, R.Y0 - 0.02f, R.Y1 + 0.02f, FloorBotZ, FZ, false, true, bHasFloorHole, FloorHole);
+		AddSlabWithOptionalHole(B.CeilingDark, R.X0 - 0.02f, R.X1 + 0.02f, R.Y0 - 0.02f, R.Y1 + 0.02f, CZ, CeilTopZ, true, false, bHasCeilHole, CeilHole);
+
+		// Heavy dark oak ceiling trusses (clipped around any open stairwell well!)
 		const int32 BeamsX = (R.X1 - R.X0 > 19.f) ? 4 : 3;
 		for (int32 i = 1; i <= BeamsX; ++i)
 		{
 			const float BX = FMath::Lerp(R.X0, R.X1, float(i) / float(BeamsX + 1));
-			B.Wood.AddBox(BX - 0.22f, BX + 0.22f, R.Y0 + 0.02f, R.Y1 - 0.02f, CeilingZ - 0.42f, CeilingZ - 0.01f, false, false, false, false, true, false);
+			if (bHasCeilHole && BX > float(CeilHole.Min.X) - 0.25f && BX < float(CeilHole.Max.X) + 0.25f)
+			{
+				if (float(CeilHole.Min.Y) - R.Y0 > 0.35f)
+				{
+					B.Wood.AddBox(BX - 0.22f, BX + 0.22f, R.Y0 + 0.02f, float(CeilHole.Min.Y) - 0.02f, CZ - 0.42f, CZ - 0.01f, false, false, false, false, true, false);
+				}
+				if (R.Y1 - float(CeilHole.Max.Y) > 0.35f)
+				{
+					B.Wood.AddBox(BX - 0.22f, BX + 0.22f, float(CeilHole.Max.Y) + 0.02f, R.Y1 - 0.02f, CZ - 0.42f, CZ - 0.01f, false, false, false, false, true, false);
+				}
+			}
+			else
+			{
+				B.Wood.AddBox(BX - 0.22f, BX + 0.22f, R.Y0 + 0.02f, R.Y1 - 0.02f, CZ - 0.42f, CZ - 0.01f, false, false, false, false, true, false);
+			}
 		}
 		for (int32 j = 1; j <= 2; ++j)
 		{
 			const float BY = FMath::Lerp(R.Y0, R.Y1, float(j) / 3.f);
-			B.Wood.AddBox(R.X0 + 0.02f, R.X1 - 0.02f, BY - 0.18f, BY + 0.18f, CeilingZ - 0.30f, CeilingZ - 0.01f, false, false, false, false, true, false);
+			if (bHasCeilHole && BY > float(CeilHole.Min.Y) - 0.25f && BY < float(CeilHole.Max.Y) + 0.25f)
+			{
+				if (float(CeilHole.Min.X) - R.X0 > 0.35f)
+				{
+					B.Wood.AddBox(R.X0 + 0.02f, float(CeilHole.Min.X) - 0.02f, BY - 0.18f, BY + 0.18f, CZ - 0.30f, CZ - 0.01f, false, false, false, false, true, false);
+				}
+				if (R.X1 - float(CeilHole.Max.X) > 0.35f)
+				{
+					B.Wood.AddBox(float(CeilHole.Max.X) + 0.02f, R.X1 - 0.02f, BY - 0.18f, BY + 0.18f, CZ - 0.30f, CZ - 0.01f, false, false, false, false, true, false);
+				}
+			}
+			else
+			{
+				B.Wood.AddBox(R.X0 + 0.02f, R.X1 - 0.02f, BY - 0.18f, BY + 0.18f, CZ - 0.30f, CZ - 0.01f, false, false, false, false, true, false);
+			}
 		}
-		// Upper perimeter cornice molding (16 cm proud, zero coplanar overlap)
-		const float CZ0 = CeilingZ - 0.26f, CZ1 = CeilingZ - 0.01f;
-		B.DecorativeNoCol.AddBox(R.X0 + 0.01f, R.X0 + 0.17f, R.Y0 + 0.17f, R.Y1 - 0.17f, CZ0, CZ1);
+		// Upper perimeter cornice molding (16 cm proud, clipped cleanly around any stairwell well!)
+		const float CZ0 = CZ - 0.26f, CZ1 = CZ - 0.01f;
+		if (bHasCeilHole && float(CeilHole.Min.X) <= R.X0 + 0.25f)
+		{
+			if (float(CeilHole.Min.Y) - R.Y0 > 0.35f) { B.DecorativeNoCol.AddBox(R.X0 + 0.01f, R.X0 + 0.17f, R.Y0 + 0.17f, float(CeilHole.Min.Y) - 0.02f, CZ0, CZ1); }
+			if (R.Y1 - float(CeilHole.Max.Y) > 0.35f) { B.DecorativeNoCol.AddBox(R.X0 + 0.01f, R.X0 + 0.17f, float(CeilHole.Max.Y) + 0.02f, R.Y1 - 0.17f, CZ0, CZ1); }
+		}
+		else
+		{
+			B.DecorativeNoCol.AddBox(R.X0 + 0.01f, R.X0 + 0.17f, R.Y0 + 0.17f, R.Y1 - 0.17f, CZ0, CZ1);
+		}
 		B.DecorativeNoCol.AddBox(R.X1 - 0.17f, R.X1 - 0.01f, R.Y0 + 0.17f, R.Y1 - 0.17f, CZ0, CZ1);
 		B.DecorativeNoCol.AddBox(R.X0 + 0.01f, R.X1 - 0.01f, R.Y0 + 0.01f, R.Y0 + 0.17f, CZ0, CZ1);
 		B.DecorativeNoCol.AddBox(R.X0 + 0.01f, R.X1 - 0.01f, R.Y1 - 0.17f, R.Y1 - 0.01f, CZ0, CZ1);
 	}
 
-	// Seamless doorway cobble floor thresholds across all 72 interior partition passages
+	// Seamless doorway cobble floor thresholds across all interior partition passages on every built floor
 	for (const FDoorway& D : Doorways())
 	{
 		FRoomBuilders& B = RB[D.RoomA];
+		const float FZ = FloorZ(D.Floor);
+		const float BotZ = (D.Floor == 0) ? (FZ - FloorSlab) : (FZ - FloorSlab * 0.5f);
 		if (D.bAlongX)
 		{
-			B.Floor.AddBox(D.SpanMin - 0.02f, D.SpanMax + 0.02f, D.WallMin - 0.02f, D.WallMax + 0.02f, BaseZ - FloorSlab, BaseZ);
+			B.Floor.AddBox(D.SpanMin - 0.02f, D.SpanMax + 0.02f, D.WallMin - 0.02f, D.WallMax + 0.02f, BotZ, FZ);
 		}
 		else
 		{
-			B.Floor.AddBox(D.WallMin - 0.02f, D.WallMax + 0.02f, D.SpanMin - 0.02f, D.SpanMax + 0.02f, BaseZ - FloorSlab, BaseZ);
+			B.Floor.AddBox(D.WallMin - 0.02f, D.WallMax + 0.02f, D.SpanMin - 0.02f, D.SpanMax + 0.02f, BotZ, FZ);
 		}
 	}
 
 	// =========================================================================
-	// 2. DATA-DRIVEN PERIMETER WALLS (COMPLETE 128 x 128 m OUTER CURTAIN SHELL)
+	// 2. DATA-DRIVEN PERIMETER WALLS (OUTER CURTAINS + FLOOR-2 EXPANSION SEAMS)
 	// =========================================================================
 	auto BuildPerimeterEdge = [&](int32 RoomId, EWallSide Side, bool bAlongX, float WallF0, float WallF1, float A0, float A1, float InwardSign)
 	{
+		const FRoomSpec& R = Room(RoomId);
 		FRoomBuilders& B = RB[RoomId];
-		const float RecessDepth = 0.70f;
+		const float FZ = R.BaseFloorZ();
+		const float CZ = R.TopCeilingZ();
+		const float BackBotZ = (R.Floor == 0) ? (FZ - FloorSlab) : (FZ - FloorSlab * 0.5f);
+		const float BackTopZ = (R.Floor == 0) ? (CZ + FloorSlab * 0.5f) : (CZ + FloorSlab);
+
+		const float WallThick = FMath::Abs(WallF1 - WallF0);
+		const float RecessDepth = FMath::Min(0.70f, WallThick * 0.58f);
 		const float InnerFace = (InwardSign > 0.f) ? WallF1 : WallF0;
 		const float MidFace = InnerFace - InwardSign * RecessDepth;
 		const float BackF0 = (InwardSign > 0.f) ? WallF0 : MidFace;
@@ -432,8 +515,8 @@ void ALakeWorld::BuildGrandCastle()
 		const float FrontF1 = (InwardSign > 0.f) ? WallF1 : MidFace;
 
 		// Solid backing shell seals the castle completely airtight
-		if (bAlongX) { B.CeilingDark.AddBox(A0, A1, BackF0, BackF1, BaseZ - FloorSlab, CeilingZ + FloorSlab); }
-		else         { B.CeilingDark.AddBox(BackF0, BackF1, A0, A1, BaseZ - FloorSlab, CeilingZ + FloorSlab); }
+		if (bAlongX) { B.CeilingDark.AddBox(A0, A1, BackF0, BackF1, BackBotZ, BackTopZ); }
+		else         { B.CeilingDark.AddBox(BackF0, BackF1, A0, A1, BackBotZ, BackTopZ); }
 
 		TArray<FWallOpening> Openings;
 
@@ -470,22 +553,22 @@ void ALakeWorld::BuildGrandCastle()
 			}
 		}
 
-		// Monumental sealed gates (outer main fortress gates & 6 Part-4 expansion gates)
+		// Monumental sealed gates (Floor-1 outer gatehouses & Floor-2 expansion seam portals)
 		for (const FSealedGate& G : SealedGates())
 		{
 			if (G.RoomId != RoomId || G.Side != Side) { continue; }
 			const float HalfW = G.Width * 0.5f;
 			const float GA0 = G.CenterAlong - HalfW, GA1 = G.CenterAlong + HalfW;
-			const float ApexZ = BaseZ + G.Height;
+			const float ApexZ = FZ + G.Height;
 			const float SpringZ = ApexZ - FMath::Min(HalfW * 0.65f, 1.55f);
-			Openings.Add({ GA0, GA1, BaseZ, SpringZ, ApexZ });
+			Openings.Add({ GA0, GA1, FZ, SpringZ, ApexZ });
 
-			const float DF0 = FMath::Min(MidFace + InwardSign * 0.04f, MidFace + InwardSign * 0.24f);
-			const float DF1 = FMath::Max(MidFace + InwardSign * 0.04f, MidFace + InwardSign * 0.24f);
-			const float SF0 = FMath::Min(MidFace + InwardSign * 0.24f, MidFace + InwardSign * 0.30f);
-			const float SF1 = FMath::Max(MidFace + InwardSign * 0.24f, MidFace + InwardSign * 0.30f);
-			const float PF0 = FMath::Min(MidFace + InwardSign * 0.44f, MidFace + InwardSign * 0.54f);
-			const float PF1 = FMath::Max(MidFace + InwardSign * 0.44f, MidFace + InwardSign * 0.54f);
+			const float DF0 = FMath::Min(MidFace + InwardSign * 0.04f, MidFace + InwardSign * 0.22f);
+			const float DF1 = FMath::Max(MidFace + InwardSign * 0.04f, MidFace + InwardSign * 0.22f);
+			const float SF0 = FMath::Min(MidFace + InwardSign * 0.22f, MidFace + InwardSign * 0.28f);
+			const float SF1 = FMath::Max(MidFace + InwardSign * 0.22f, MidFace + InwardSign * 0.28f);
+			const float PF0 = FMath::Min(MidFace + InwardSign * 0.40f, MidFace + InwardSign * 0.50f);
+			const float PF1 = FMath::Max(MidFace + InwardSign * 0.40f, MidFace + InwardSign * 0.50f);
 
 			auto GateBox = [&](FGrandMeshBuilder& Target, float PA0, float PA1, float PFix0, float PFix1, float PZ0, float PZ1)
 			{
@@ -493,10 +576,10 @@ void ALakeWorld::BuildGrandCastle()
 				else         { Target.AddBox(PFix0, PFix1, PA0, PA1, PZ0, PZ1); }
 			};
 
-			GateBox(B.Wood, GA0 + 0.03f, G.CenterAlong - 0.03f, DF0, DF1, BaseZ, ApexZ - 0.05f);
-			GateBox(B.Wood, G.CenterAlong + 0.03f, GA1 - 0.03f, DF0, DF1, BaseZ, ApexZ - 0.05f);
-			GateBox(B.Iron, G.CenterAlong - 0.04f, G.CenterAlong + 0.04f, SF0, SF1, BaseZ, ApexZ - 0.25f);
-			for (const float HZ : { BaseZ + 0.85f, BaseZ + 1.95f, BaseZ + 3.05f })
+			GateBox(B.Wood, GA0 + 0.03f, G.CenterAlong - 0.03f, DF0, DF1, FZ, ApexZ - 0.05f);
+			GateBox(B.Wood, G.CenterAlong + 0.03f, GA1 - 0.03f, DF0, DF1, FZ, ApexZ - 0.05f);
+			GateBox(B.Iron, G.CenterAlong - 0.04f, G.CenterAlong + 0.04f, SF0, SF1, FZ, ApexZ - 0.25f);
+			for (const float HZ : { FZ + 0.85f, FZ + 1.95f, FZ + 3.05f })
 			{
 				GateBox(B.Iron, GA0 + 0.08f, GA1 - 0.08f, SF0, SF1, HZ - 0.07f, HZ + 0.07f);
 			}
@@ -504,9 +587,9 @@ void ALakeWorld::BuildGrandCastle()
 			{
 				for (float A = GA0 + 0.36f; A <= GA1 - 0.30f; A += 0.58f)
 				{
-					GateBox(B.Iron, A - 0.045f, A + 0.045f, PF0, PF1, BaseZ + 0.02f, ApexZ - 0.12f);
+					GateBox(B.Iron, A - 0.045f, A + 0.045f, PF0, PF1, FZ + 0.02f, ApexZ - 0.12f);
 				}
-				for (float Z = BaseZ + 0.65f; Z < SpringZ + 0.25f; Z += 0.72f)
+				for (float Z = FZ + 0.65f; Z < SpringZ + 0.25f; Z += 0.72f)
 				{
 					GateBox(B.Iron, GA0 + 0.04f, GA1 - 0.04f, PF0, PF1, Z - 0.045f, Z + 0.045f);
 				}
@@ -522,38 +605,76 @@ void ALakeWorld::BuildGrandCastle()
 				const float JA = G.CenterAlong + SideLR * (HalfW + 0.28f);
 				const float JF0 = FMath::Min(InnerFace, InnerFace + InwardSign * 0.22f);
 				const float JF1 = FMath::Max(InnerFace, InnerFace + InwardSign * 0.22f);
-				GateBox(B.Trim, JA - 0.28f, JA + 0.28f, JF0, JF1, BaseZ, SpringZ + 0.10f);
+				GateBox(B.Trim, JA - 0.28f, JA + 0.28f, JF0, JF1, FZ, SpringZ + 0.10f);
 			}
 		}
 
-		AddArchedWallRun(B.OuterStone, bAlongX, FrontF0, FrontF1, A0, A1, BaseZ, CeilingZ, Openings, InwardSign > 0.f, InwardSign < 0.f);
+		AddArchedWallRun(B.OuterStone, bAlongX, FrontF0, FrontF1, A0, A1, FZ, CZ, Openings, InwardSign > 0.f, InwardSign < 0.f);
 	};
 
-	// Emit the 4 outer fortress curtain walls directly from the complete 6 x 6 grid (zero gaps or overlaps!)
+	// Emit outer fortress curtain walls AND partial-floor expansion seams across all storeys!
 	for (const FRoomSpec& R : AllRooms)
 	{
-		if (R.GX == 0)         { BuildPerimeterEdge(R.Id, EWallSide::SouthOuter, false, MinX, BandMin[0], R.Y0, R.Y1,  1.f); }
-		if (R.GX == GridN - 1) { BuildPerimeterEdge(R.Id, EWallSide::NorthOuter, false, BandMax[GridN - 1], MaxX, R.Y0, R.Y1, -1.f); }
-		if (R.GY == 0)         { BuildPerimeterEdge(R.Id, EWallSide::WestOuter,  true,  MinY, BandMin[0], R.X0, R.X1,  1.f); }
-		if (R.GY == GridN - 1) { BuildPerimeterEdge(R.Id, EWallSide::EastOuter,  true,  BandMax[GridN - 1], MaxY, R.X0, R.X1, -1.f); }
+		if (R.GX == 0)
+		{
+			BuildPerimeterEdge(R.Id, EWallSide::SouthOuter, false, MinX, BandMin[0], R.Y0, R.Y1, 1.f);
+		}
+		if (R.GX == GridN - 1)
+		{
+			BuildPerimeterEdge(R.Id, EWallSide::NorthOuter, false, BandMax[GridN - 1], MaxX, R.Y0, R.Y1, -1.f);
+		}
+		else if (!HasCell(R.GX + 1, R.GY, R.Floor))
+		{
+			BuildPerimeterEdge(R.Id, EWallSide::NorthSeam, false, WallMinBetween(R.GX), WallMaxBetween(R.GX), R.Y0, R.Y1, -1.f);
+		}
+		if (R.GY == 0)
+		{
+			BuildPerimeterEdge(R.Id, EWallSide::WestOuter, true, MinY, BandMin[0], R.X0, R.X1, 1.f);
+		}
+		if (R.GY == GridN - 1)
+		{
+			BuildPerimeterEdge(R.Id, EWallSide::EastOuter, true, BandMax[GridN - 1], MaxY, R.X0, R.X1, -1.f);
+		}
+		else if (!HasCell(R.GX, R.GY + 1, R.Floor))
+		{
+			BuildPerimeterEdge(R.Id, EWallSide::EastSeam, true, WallMinBetween(R.GY), WallMaxBetween(R.GY), R.X0, R.X1, -1.f);
+		}
 	}
 
-	// Fill all 4 outer fortress corners + partition-to-curtain end-caps (100% airtight 128 x 128 m fortress shell!)
+	// Fill outer corners + partition-to-perimeter end-caps per floor (100% airtight fortress shells!)
 	auto FillCorner = [&](int32 RoomId, float X0, float X1, float Y0, float Y1)
 	{
-		RB[RoomId].OuterStone.AddBox(X0, X1, Y0, Y1, BaseZ - FloorSlab, CeilingZ + FloorSlab);
+		const FRoomSpec& R = Room(RoomId);
+		const float BotZ = (R.Floor == 0) ? (R.BaseFloorZ() - FloorSlab) : (R.BaseFloorZ() - FloorSlab * 0.5f);
+		const float TopZ = (R.Floor == 0) ? (R.TopCeilingZ() + FloorSlab * 0.5f) : (R.TopCeilingZ() + FloorSlab);
+		RB[RoomId].OuterStone.AddBox(X0, X1, Y0, Y1, BotZ, TopZ);
 	};
-	FillCorner(RoomIdAtCell(0, 0), MinX, BandMin[0], MinY, BandMin[0]);
-	FillCorner(RoomIdAtCell(5, 0), BandMax[5], MaxX, MinY, BandMin[0]);
-	FillCorner(RoomIdAtCell(0, 5), MinX, BandMin[0], BandMax[5], MaxY);
-	FillCorner(RoomIdAtCell(5, 5), BandMax[5], MaxX, BandMax[5], MaxY);
+	// Floor 1 corners & curtain end-caps
+	FillCorner(RoomIdAtCell(0, 0, 0), MinX, BandMin[0], MinY, BandMin[0]);
+	FillCorner(RoomIdAtCell(5, 0, 0), BandMax[5], MaxX, MinY, BandMin[0]);
+	FillCorner(RoomIdAtCell(0, 5, 0), MinX, BandMin[0], BandMax[5], MaxY);
+	FillCorner(RoomIdAtCell(5, 5, 0), BandMax[5], MaxX, BandMax[5], MaxY);
 	for (int32 k = 0; k < GridN - 1; ++k)
 	{
 		const float W0 = WallMinBetween(k), W1 = WallMaxBetween(k);
-		FillCorner(RoomIdAtCell(0, k), MinX, BandMin[0], W0, W1);
-		FillCorner(RoomIdAtCell(5, k), BandMax[5], MaxX, W0, W1);
-		FillCorner(RoomIdAtCell(k, 0), W0, W1, MinY, BandMin[0]);
-		FillCorner(RoomIdAtCell(k, 5), W0, W1, BandMax[5], MaxY);
+		FillCorner(RoomIdAtCell(0, k, 0), MinX, BandMin[0], W0, W1);
+		FillCorner(RoomIdAtCell(5, k, 0), BandMax[5], MaxX, W0, W1);
+		FillCorner(RoomIdAtCell(k, 0, 0), W0, W1, MinY, BandMin[0]);
+		FillCorner(RoomIdAtCell(k, 5, 0), W0, W1, BandMax[5], MaxY);
+	}
+	// Floor 2 Part 1 (SW Quarter 0..2 x 0..2) corners & seam end-caps
+	const float Seam0 = WallMinBetween(2), Seam1 = WallMaxBetween(2); // [-0.5, +0.5]
+	FillCorner(RoomIdAtCell(0, 0, 1), MinX, BandMin[0], MinY, BandMin[0]);
+	FillCorner(RoomIdAtCell(2, 0, 1), Seam0, Seam1, MinY, BandMin[0]);
+	FillCorner(RoomIdAtCell(0, 2, 1), MinX, BandMin[0], Seam0, Seam1);
+	FillCorner(RoomIdAtCell(2, 2, 1), Seam0, Seam1, Seam0, Seam1);
+	for (int32 k = 0; k < 2; ++k)
+	{
+		const float W0 = WallMinBetween(k), W1 = WallMaxBetween(k);
+		FillCorner(RoomIdAtCell(0, k, 1), MinX, BandMin[0], W0, W1);
+		FillCorner(RoomIdAtCell(2, k, 1), Seam0, Seam1, W0, W1);
+		FillCorner(RoomIdAtCell(k, 0, 1), W0, W1, MinY, BandMin[0]);
+		FillCorner(RoomIdAtCell(k, 2, 1), W0, W1, Seam0, Seam1);
 	}
 
 	// =========================================================================
@@ -561,15 +682,18 @@ void ALakeWorld::BuildGrandCastle()
 	// =========================================================================
 	auto BuildPartitionSegment = [&](bool bAlongX, float W0, float W1, float A0, float A1, int32 RoomNeg, int32 RoomPos)
 	{
+		const FRoomSpec& RNeg = Room(RoomNeg);
+		const float FZ = RNeg.BaseFloorZ();
+		const float CZ = RNeg.TopCeilingZ();
 		const float WMid = (W0 + W1) * 0.5f;
 		TArray<FWallOpening> Opens;
 		for (const FDoorway& D : Doorways())
 		{
 			if (D.bAlongX == bAlongX && D.RoomA == RoomNeg && D.RoomB == RoomPos)
 			{
-				const float ApexZ = BaseZ + D.Height;
+				const float ApexZ = FZ + D.Height;
 				const float SpringZ = ApexZ - FMath::Min(D.Width() * 0.34f, 1.45f);
-				Opens.Add({ D.SpanMin, D.SpanMax, BaseZ, SpringZ, ApexZ });
+				Opens.Add({ D.SpanMin, D.SpanMax, FZ, SpringZ, ApexZ });
 
 				for (const bool bPos : { false, true })
 				{
@@ -590,80 +714,87 @@ void ALakeWorld::BuildGrandCastle()
 						const float PA = (LR < 0.f ? D.SpanMin : D.SpanMax) + LR * 0.24f;
 						const float PF0 = FMath::Min(Face, Face + Dir * 0.18f);
 						const float PF1 = FMath::Max(Face, Face + Dir * 0.18f);
-						if (bAlongX) { SB.Trim.AddBox(PA - 0.24f, PA + 0.24f, PF0, PF1, BaseZ, SpringZ + 0.05f); }
-						else         { SB.Trim.AddBox(PF0, PF1, PA - 0.24f, PA + 0.24f, BaseZ, SpringZ + 0.05f); }
+						if (bAlongX) { SB.Trim.AddBox(PA - 0.24f, PA + 0.24f, PF0, PF1, FZ, SpringZ + 0.05f); }
+						else         { SB.Trim.AddBox(PF0, PF1, PA - 0.24f, PA + 0.24f, FZ, SpringZ + 0.05f); }
 					}
 				}
 			}
 		}
-		AddArchedWallRun(RB[RoomNeg].InnerStone, bAlongX, W0, WMid, A0, A1, BaseZ, CeilingZ, Opens, false, true);
-		AddArchedWallRun(RB[RoomPos].InnerStone, bAlongX, WMid, W1, A0, A1, BaseZ, CeilingZ, Opens, true, false);
+		AddArchedWallRun(RB[RoomNeg].InnerStone, bAlongX, W0, WMid, A0, A1, FZ, CZ, Opens, false, true);
+		AddArchedWallRun(RB[RoomPos].InnerStone, bAlongX, WMid, W1, A0, A1, FZ, CZ, Opens, true, false);
 	};
 
-	for (int32 GX = 0; GX < GridN; ++GX)
+	for (int32 F = 0; F < NumFloors; ++F)
 	{
-		for (int32 GY = 0; GY < GridN; ++GY)
+		for (int32 GX = 0; GX < GridN; ++GX)
 		{
-			const int32 Cur = RoomIdAtCell(GX, GY);
-			if (Cur == INDEX_NONE) { continue; }
-			const FRoomSpec& R = Room(Cur);
-			if (const int32 North = RoomIdAtCell(GX + 1, GY); North != INDEX_NONE)
+			for (int32 GY = 0; GY < GridN; ++GY)
 			{
-				BuildPartitionSegment(false, WallMinBetween(GX), WallMaxBetween(GX), R.Y0, R.Y1, Cur, North);
-			}
-			if (const int32 East = RoomIdAtCell(GX, GY + 1); East != INDEX_NONE)
-			{
-				BuildPartitionSegment(true, WallMinBetween(GY), WallMaxBetween(GY), R.X0, R.X1, Cur, East);
+				const int32 Cur = RoomIdAtCell(GX, GY, F);
+				if (Cur == INDEX_NONE) { continue; }
+				const FRoomSpec& R = Room(Cur);
+				if (const int32 North = RoomIdAtCell(GX + 1, GY, F); North != INDEX_NONE)
+				{
+					BuildPartitionSegment(false, WallMinBetween(GX), WallMaxBetween(GX), R.Y0, R.Y1, Cur, North);
+				}
+				if (const int32 East = RoomIdAtCell(GX, GY + 1, F); East != INDEX_NONE)
+				{
+					BuildPartitionSegment(true, WallMinBetween(GY), WallMaxBetween(GY), R.X0, R.X1, Cur, East);
+				}
 			}
 		}
-	}
-
-	// All 25 interior 1x1 m partition wall crossing junctions (including the castle's geometric heart (0, 0)!)
-	for (int32 GX = 0; GX < GridN - 1; ++GX)
-	{
-		for (int32 GY = 0; GY < GridN - 1; ++GY)
+		// Interior 1x1 m partition wall crossing junctions on every built floor
+		for (int32 GX = 0; GX < GridN - 1; ++GX)
 		{
-			const int32 OwnerRoom = RoomIdAtCell(GX, GY);
-			RB[OwnerRoom].InnerStone.AddBox(WallMinBetween(GX), WallMaxBetween(GX), WallMinBetween(GY), WallMaxBetween(GY), BaseZ, CeilingZ);
+			for (int32 GY = 0; GY < GridN - 1; ++GY)
+			{
+				if (HasCell(GX, GY, F) && HasCell(GX + 1, GY, F) && HasCell(GX, GY + 1, F) && HasCell(GX + 1, GY + 1, F))
+				{
+					const int32 OwnerRoom = RoomIdAtCell(GX, GY, F);
+					RB[OwnerRoom].InnerStone.AddBox(WallMinBetween(GX), WallMaxBetween(GX), WallMinBetween(GY), WallMaxBetween(GY), FloorZ(F), CeilingZOf(F));
+				}
+			}
 		}
 	}
 
 	// =========================================================================
 	// 4. COLUMNS, BASTION DRUMS & GOTHIC NAVE ARCADES
 	// =========================================================================
-	const float ColH = CeilingZ - BaseZ - 0.36f;
+	const float ColH = StoreyHeight - FloorSlab - 0.36f;
 	for (const FPillarSpec& P : Pillars())
 	{
+		const FRoomSpec& R = Room(P.RoomId);
+		const float FZ = R.BaseFloorZ(), CZ = R.TopCeilingZ();
 		FRoomBuilders& B = RB[P.RoomId];
 		if (P.bOctagonalDrum)
 		{
 			constexpr int32 Sides = 12;
 			const float Off = UE_PI / float(Sides);
-			B.CeilingDark.AddPrism(float(P.XY.X), float(P.XY.Y), P.RadiusM + 0.25f, BaseZ, BaseZ + 0.55f, Sides, Off, true, false);
-			B.OuterStone.AddPrism(float(P.XY.X), float(P.XY.Y), P.RadiusM, BaseZ + 0.55f, CeilingZ - 0.55f, Sides, Off, true, false);
-			B.Trim.AddPrism(float(P.XY.X), float(P.XY.Y), P.RadiusM + 0.22f, CeilingZ - 0.55f, CeilingZ, Sides, Off, true, true);
+			B.CeilingDark.AddPrism(float(P.XY.X), float(P.XY.Y), P.RadiusM + 0.25f, FZ, FZ + 0.55f, Sides, Off, true, false);
+			B.OuterStone.AddPrism(float(P.XY.X), float(P.XY.Y), P.RadiusM, FZ + 0.55f, CZ - 0.55f, Sides, Off, true, false);
+			B.Trim.AddPrism(float(P.XY.X), float(P.XY.Y), P.RadiusM + 0.22f, CZ - 0.55f, CZ, Sides, Off, true, true);
 		}
 		else
 		{
 			const float PlinthW = P.RadiusM * 1.18f;
-			B.CeilingDark.AddBox(float(P.XY.X) - PlinthW, float(P.XY.X) + PlinthW, float(P.XY.Y) - PlinthW, float(P.XY.Y) + PlinthW, BaseZ, BaseZ + 0.35f);
+			B.CeilingDark.AddBox(float(P.XY.X) - PlinthW, float(P.XY.X) + PlinthW, float(P.XY.Y) - PlinthW, float(P.XY.Y) + PlinthW, FZ, FZ + 0.35f);
 			if (CastleColumnMesh)
 			{
 				const float Thick = P.RadiusM * 1.75f;
-				AddRoomMesh(P.RoomId, CastleColumnMesh, TrimStone, FVector(P.XY.X, P.XY.Y, BaseZ + 0.35f), FVector(Thick, Thick, ColH - 0.35f), 0.f, true);
+				AddRoomMesh(P.RoomId, CastleColumnMesh, TrimStone, FVector(P.XY.X, P.XY.Y, FZ + 0.35f), FVector(Thick, Thick, ColH - 0.35f), 0.f, true);
 			}
 			else
 			{
-				B.Trim.AddBox(float(P.XY.X) - P.RadiusM, float(P.XY.X) + P.RadiusM, float(P.XY.Y) - P.RadiusM, float(P.XY.Y) + P.RadiusM, BaseZ + 0.35f, CeilingZ - 0.35f);
+				B.Trim.AddBox(float(P.XY.X) - P.RadiusM, float(P.XY.X) + P.RadiusM, float(P.XY.Y) - P.RadiusM, float(P.XY.Y) + P.RadiusM, FZ + 0.35f, CZ - 0.35f);
 			}
 		}
 	}
 
 	if (CastleArchMesh)
 	{
-		const float ArchZ = CeilingZ - 2.35f;
 		for (const FRoomSpec& R : AllRooms)
 		{
+			const float ArchZ = R.TopCeilingZ() - 2.35f;
 			const float MX = float(R.Center().X), MY = float(R.Center().Y);
 			if (R.Kind == ERoomKind::GreatHall || R.Kind == ERoomKind::Colonnade || R.Kind == ERoomKind::ThroneHall || R.Kind == ERoomKind::ImperialHall)
 			{
@@ -693,96 +824,144 @@ void ALakeWorld::BuildGrandCastle()
 	}
 
 	// =========================================================================
-	// 5. ALL FOUR GRAND WALKABLE STONE STAIRCASES TO FUTURE FLOOR 2
+	// 5. GRAND WALKABLE STONE STAIRCASES (OPEN SW SWITCHBACK TO FLOOR 2 + GATED STAIRS)
 	// =========================================================================
+	auto AddRailTo = [](FRoomBuilders& TargetB, const FVector& P0, const FVector& P1)
+	{
+		const FVector2D D2(P1.X - P0.X, P1.Y - P0.Y);
+		const float Len = D2.Size();
+		if (Len < 0.2f) { return; }
+		const FVector2D HDir = D2 / Len;
+		const FVector2D Side(-HDir.Y, HDir.X);
+		constexpr float RailH = 1.05f;
+		TargetB.RailStone.AddSlopedBeam(P0, P1, Side, 0.14f, -0.05f, 0.24f);
+		TargetB.Iron.AddSlopedBeam(P0, P1, Side, 0.035f, 0.38f, 0.44f);
+		TargetB.Iron.AddSlopedBeam(P0, P1, Side, 0.035f, 0.70f, 0.76f);
+		TargetB.Wood.AddSlopedBeam(P0, P1, Side, 0.11f, RailH - 0.07f, RailH + 0.05f);
+		auto Newel = [&](const FVector& NPos)
+		{
+			TargetB.RailStone.AddBox(NPos.X - 0.20f, NPos.X + 0.20f, NPos.Y - 0.20f, NPos.Y + 0.20f, NPos.Z - 0.06f, NPos.Z + RailH + 0.14f);
+			TargetB.Trim.AddBox(NPos.X - 0.24f, NPos.X + 0.24f, NPos.Y - 0.24f, NPos.Y + 0.24f, NPos.Z + RailH + 0.14f, NPos.Z + RailH + 0.22f);
+		};
+		Newel(P0);
+		Newel(P1);
+		const int32 Spans = FMath::Max(2, FMath::CeilToInt(Len / 0.45f));
+		for (int32 k = 1; k < Spans; ++k)
+		{
+			const FVector BP = FMath::Lerp(P0, P1, float(k) / float(Spans));
+			TargetB.Iron.AddBox(BP.X - 0.03f, BP.X + 0.03f, BP.Y - 0.03f, BP.Y + 0.03f, BP.Z + 0.22f, BP.Z + RailH - 0.06f);
+		}
+	};
+
 	for (const FGrandStairSpec& S : GrandStairs())
 	{
+		const FRoomSpec& SR = Room(S.RoomId);
+		const float FZ = S.StartZ;
+		const float CZ = SR.TopCeilingZ();
 		FRoomBuilders& SB = RB[S.RoomId];
 		const float DirX = S.bClimbNorth ? 1.f : -1.f;
 		const float Run = S.TreadDepth();
 		const float Rise = S.RiserHeight();
 
-		// 18 crisp walkable stone steps climbing along X toward the outer curtain wall
+		// Lower 18-step stone flight (StartZ -> LandingZ)
 		for (int32 i = 0; i < S.Steps; ++i)
 		{
 			const float XA = S.StartX + DirX * float(i) * Run;
 			const float XB = S.StartX + DirX * float(i + 1) * Run;
 			const float X0 = FMath::Min(XA, XB), X1 = FMath::Max(XA, XB);
 			const float ZTop = S.StartZ + float(i + 1) * Rise;
-			SB.RailStone.AddBox(X0, X1, S.Y0, S.Y1, BaseZ, ZTop - 0.05f, S.bClimbNorth, !S.bClimbNorth, false, false, true, true);
+			SB.RailStone.AddBox(X0, X1, S.Y0, S.Y1, FZ, ZTop - 0.05f, S.bClimbNorth, !S.bClimbNorth, false, false, true, true);
 			SB.Floor.AddBox(X0, X1, S.Y0 - 0.01f, S.Y1 + 0.01f, ZTop - 0.05f, ZTop);
 		}
-		// Solid elevated mezzanine landing against outer wall (Z = 3.80 m)
-		SB.RailStone.AddBox(S.LandX0, S.LandX1, S.LandY0, S.LandY1, BaseZ, S.LandingZ - 0.12f);
+		// Solid elevated mezzanine landing against outer wall
+		SB.RailStone.AddBox(S.LandX0, S.LandX1, S.LandY0, S.LandY1, FZ, S.LandingZ - 0.12f);
 		SB.Floor.AddBox(S.LandX0 - 0.02f, S.LandX1 + 0.02f, S.LandY0 - 0.02f, S.LandY1 + 0.02f, S.LandingZ - 0.12f, S.LandingZ);
 
-		auto AddRail = [&](const FVector& P0, const FVector& P1)
-		{
-			const FVector2D D2(P1.X - P0.X, P1.Y - P0.Y);
-			const float Len = D2.Size();
-			if (Len < 0.2f) { return; }
-			const FVector2D HDir = D2 / Len;
-			const FVector2D Side(-HDir.Y, HDir.X);
-			constexpr float RailH = 1.05f;
-			SB.RailStone.AddSlopedBeam(P0, P1, Side, 0.14f, -0.05f, 0.24f);
-			SB.Iron.AddSlopedBeam(P0, P1, Side, 0.035f, 0.38f, 0.44f);
-			SB.Iron.AddSlopedBeam(P0, P1, Side, 0.035f, 0.70f, 0.76f);
-			SB.Wood.AddSlopedBeam(P0, P1, Side, 0.11f, RailH - 0.07f, RailH + 0.05f);
-			auto Newel = [&](const FVector& NPos)
-			{
-				SB.RailStone.AddBox(NPos.X - 0.20f, NPos.X + 0.20f, NPos.Y - 0.20f, NPos.Y + 0.20f, NPos.Z - 0.06f, NPos.Z + RailH + 0.14f);
-				SB.Trim.AddBox(NPos.X - 0.24f, NPos.X + 0.24f, NPos.Y - 0.24f, NPos.Y + 0.24f, NPos.Z + RailH + 0.14f, NPos.Z + RailH + 0.22f);
-			};
-			Newel(P0);
-			Newel(P1);
-			const int32 Spans = FMath::Max(2, FMath::CeilToInt(Len / 0.45f));
-			for (int32 k = 1; k < Spans; ++k)
-			{
-				const FVector BP = FMath::Lerp(P0, P1, float(k) / float(Spans));
-				SB.Iron.AddBox(BP.X - 0.03f, BP.X + 0.03f, BP.Y - 0.03f, BP.Y + 0.03f, BP.Z + 0.22f, BP.Z + RailH - 0.06f);
-			}
-		};
+		// Sloped handrails on both sides of the lower flight
+		AddRailTo(SB, FVector(S.StartX + DirX * 0.15f, S.Y0 + 0.10f, S.StartZ + Rise), FVector(S.EndX, S.Y0 + 0.10f, S.LandingZ));
+		AddRailTo(SB, FVector(S.StartX + DirX * 0.15f, S.Y1 - 0.10f, S.StartZ + Rise), FVector(S.EndX, S.Y1 - 0.10f, S.LandingZ));
 
-		// Sloped handrails on both sides of the stone staircase
-		AddRail(FVector(S.StartX + DirX * 0.15f, S.Y0 + 0.10f, S.StartZ + Rise), FVector(S.EndX, S.Y0 + 0.10f, S.LandingZ));
-		AddRail(FVector(S.StartX + DirX * 0.15f, S.Y1 - 0.10f, S.StartZ + Rise), FVector(S.EndX, S.Y1 - 0.10f, S.LandingZ));
-		// Landing guard railings overlooking the stairwell hall
 		const float FrontX = S.bClimbNorth ? (S.LandX0 + 0.16f) : (S.LandX1 - 0.16f);
 		const float BackX = S.bClimbNorth ? (S.LandX1 - 0.16f) : (S.LandX0 + 0.16f);
-		AddRail(FVector(FrontX, S.LandY0 + 0.16f, S.LandingZ), FVector(FrontX, S.Y0 + 0.10f, S.LandingZ));
-		AddRail(FVector(FrontX, S.Y1 - 0.10f, S.LandingZ), FVector(FrontX, S.LandY1 - 0.16f, S.LandingZ));
-		// Open side of landing opposite the Floor-2 iron gate gets a balustrade railing
-		const float OpenRailY = S.bGateAtHighY ? (S.LandY0 + 0.16f) : (S.LandY1 - 0.16f);
-		AddRail(FVector(FrontX, OpenRailY, S.LandingZ), FVector(BackX, OpenRailY, S.LandingZ));
 
-		// Sealed Floor-2 Ascension Gate along Y = S.GateY (blocks continuing up to Floor 2 until upper floors are built!)
-		const float GX0 = S.LandX0, GX1 = S.LandX1;
-		SB.Trim.AddBox(GX0, GX0 + 0.55f, S.GateY - 0.24f, S.GateY + 0.24f, S.LandingZ, CeilingZ);
-		SB.Trim.AddBox(GX1 - 0.55f, GX1, S.GateY - 0.24f, S.GateY + 0.24f, S.LandingZ, CeilingZ);
-		SB.Trim.AddBox(GX0, GX1, S.GateY - 0.24f, S.GateY + 0.24f, CeilingZ - 0.55f, CeilingZ);
-		for (float X = GX0 + 0.72f; X <= GX1 - 0.68f; X += 0.36f)
+		if (S.bOpenToNextFloor)
 		{
-			SB.Iron.AddBox(X - 0.04f, X + 0.04f, S.GateY - 0.04f, S.GateY + 0.04f, S.LandingZ, CeilingZ - 0.52f);
+			// OPEN SWITCHBACK UPPER FLIGHT climbing back alongside lower flight from LandingZ -> UpperEndZ (Floor 2!)
+			const float UpDirX = -DirX;
+			const float UpRise = S.UpperRiserHeight();
+			for (int32 i = 0; i < S.Steps; ++i)
+			{
+				const float XA = S.EndX + UpDirX * float(i) * Run;
+				const float XB = S.EndX + UpDirX * float(i + 1) * Run;
+				const float X0 = FMath::Min(XA, XB), X1 = FMath::Max(XA, XB);
+				const float ZTop = S.LandingZ + float(i + 1) * UpRise;
+				const bool bNotLast = (i < S.Steps - 1);
+				SB.RailStone.AddBox(X0, X1, S.UpperY0, S.UpperY1, FZ, ZTop - 0.05f, !S.bClimbNorth && bNotLast, S.bClimbNorth && bNotLast, false, false, true, true);
+				SB.Floor.AddBox(X0, X1, S.UpperY0 - 0.01f, S.UpperY1 + 0.01f, ZTop - 0.05f, ZTop);
+			}
+			// Sloped handrails flanking the upper switchback flight
+			AddRailTo(SB, FVector(S.EndX + UpDirX * 0.15f, S.UpperY0 + 0.10f, S.LandingZ + UpRise), FVector(S.StartX, S.UpperY0 + 0.10f, S.UpperEndZ));
+			AddRailTo(SB, FVector(S.EndX + UpDirX * 0.15f, S.UpperY1 - 0.10f, S.LandingZ + UpRise), FVector(S.StartX, S.UpperY1 - 0.10f, S.UpperEndZ));
+
+			// Mezzanine landing outer guard railings (West end, East end, central spine cap, side wings)
+			AddRailTo(SB, FVector(FrontX, S.LandY0 + 0.14f, S.LandingZ), FVector(BackX, S.LandY0 + 0.14f, S.LandingZ));
+			AddRailTo(SB, FVector(FrontX, S.LandY1 - 0.14f, S.LandingZ), FVector(BackX, S.LandY1 - 0.14f, S.LandingZ));
+			AddRailTo(SB, FVector(FrontX, S.UpperY1 - 0.10f, S.LandingZ), FVector(FrontX, S.Y0 + 0.10f, S.LandingZ));
+			AddRailTo(SB, FVector(FrontX, S.Y1 - 0.10f, S.LandingZ), FVector(FrontX, S.LandY1 - 0.14f, S.LandingZ));
+			AddRailTo(SB, FVector(FrontX, S.LandY0 + 0.14f, S.LandingZ), FVector(FrontX, S.UpperY0 + 0.10f, S.LandingZ));
+
+			// Upper-floor stairwell well safety balustrades (leave top of upper flight [UpperY0..UpperY1] wide open!)
+			if (S.UpperRoomId != INDEX_NONE)
+			{
+				FRoomBuilders& UB = RB[S.UpperRoomId];
+				const float WellTopZ = S.UpperEndZ;
+				const float WellEdgeX = S.bClimbNorth ? (S.HoleX0 - 0.14f) : (S.HoleX1 + 0.14f);
+				const float WellBackX = S.bClimbNorth ? (S.HoleX1 - 0.18f) : (S.HoleX0 + 0.18f);
+				// West & East sides overlooking the double-height stairwell atrium
+				AddRailTo(UB, FVector(WellBackX, S.HoleY0 - 0.14f, WellTopZ), FVector(WellEdgeX, S.HoleY0 - 0.14f, WellTopZ));
+				AddRailTo(UB, FVector(WellBackX, S.HoleY1 + 0.14f, WellTopZ), FVector(WellEdgeX, S.HoleY1 + 0.14f, WellTopZ));
+				// Front balustrade guarding the lower-flight opening (leaving upper flight exit completely clear!)
+				AddRailTo(UB, FVector(WellEdgeX, S.UpperY1 - 0.10f, WellTopZ), FVector(WellEdgeX, S.HoleY1 + 0.14f, WellTopZ));
+				AddRailTo(UB, FVector(WellEdgeX, S.HoleY0 - 0.14f, WellTopZ), FVector(WellEdgeX, S.UpperY0 + 0.10f, WellTopZ));
+			}
 		}
-		for (const float GZ : { S.LandingZ + 0.75f, S.LandingZ + 1.55f, S.LandingZ + 2.15f })
+		else
 		{
-			SB.Iron.AddBox(GX0 + 0.52f, GX1 - 0.52f, S.GateY - 0.05f, S.GateY + 0.05f, GZ - 0.045f, GZ + 0.045f);
+			// Gated mezzanine landing overlooking the stairwell hall
+			AddRailTo(SB, FVector(FrontX, S.LandY0 + 0.16f, S.LandingZ), FVector(FrontX, S.Y0 + 0.10f, S.LandingZ));
+			AddRailTo(SB, FVector(FrontX, S.Y1 - 0.10f, S.LandingZ), FVector(FrontX, S.LandY1 - 0.16f, S.LandingZ));
+			const float OpenRailY = S.bGateAtHighY ? (S.LandY0 + 0.16f) : (S.LandY1 - 0.16f);
+			AddRailTo(SB, FVector(FrontX, OpenRailY, S.LandingZ), FVector(BackX, OpenRailY, S.LandingZ));
+
+			// Sealed next-floor ascension iron gate along Y = S.GateY
+			const float GX0 = S.LandX0, GX1 = S.LandX1;
+			SB.Trim.AddBox(GX0, GX0 + 0.55f, S.GateY - 0.24f, S.GateY + 0.24f, S.LandingZ, CZ);
+			SB.Trim.AddBox(GX1 - 0.55f, GX1, S.GateY - 0.24f, S.GateY + 0.24f, S.LandingZ, CZ);
+			SB.Trim.AddBox(GX0, GX1, S.GateY - 0.24f, S.GateY + 0.24f, CZ - 0.55f, CZ);
+			for (float X = GX0 + 0.72f; X <= GX1 - 0.68f; X += 0.36f)
+			{
+				SB.Iron.AddBox(X - 0.04f, X + 0.04f, S.GateY - 0.04f, S.GateY + 0.04f, S.LandingZ, CZ - 0.52f);
+			}
+			for (const float GZ : { S.LandingZ + 0.75f, S.LandingZ + 1.55f, S.LandingZ + 2.15f })
+			{
+				SB.Iron.AddBox(GX0 + 0.52f, GX1 - 0.52f, S.GateY - 0.05f, S.GateY + 0.05f, GZ - 0.045f, GZ + 0.045f);
+			}
+			SB.Iron.AddBox(GX0 + 0.50f, GX1 - 0.50f, S.GateY - 0.06f, S.GateY + 0.06f, S.LandingZ, S.LandingZ + 0.16f);
 		}
-		SB.Iron.AddBox(GX0 + 0.50f, GX1 - 0.50f, S.GateY - 0.06f, S.GateY + 0.06f, S.LandingZ, S.LandingZ + 0.16f);
 	}
 
 	// =========================================================================
 	// 6. UNIQUE ROOM FURNISHINGS, HEARTHS, THRONE, LIBRARY, CHAPEL, FORGE & BANNERS
 	// =========================================================================
-	UCastleFlameComponent* FlameComp = NewObject<UCastleFlameComponent>(this, TEXT("GrandCastleFlames"), RF_Transient);
-	FlameComp->SetupAttachment(Root);
-	FlameComp->RegisterComponent();
-	Generated.Add(FlameComp);
+	UCastleFlameComponent* FlameComp = GetFlames();
+	auto AddLight = [&](const FVector& AtM, float Power) { BakedLight.Emitters.Add({ Origin + AtM * CM, Power, 1600.f }); };
 	int32 FlameIndex = 0;
 
-	// Helper: carved stone fireplace / forge / cooking hearth flush against a wall
+	// Helper: carved stone fireplace / forge / cooking hearth flush against a wall (per-room storey Z!)
 	auto AddWallHearth = [&](int32 RoomId, bool bAlongX, float WallFace, float InwardSign, float CenterAlong, float HalfW = 2.2f)
 	{
+		const FRoomSpec& HR = Room(RoomId);
+		const float FZ = HR.BaseFloorZ(), CZ = HR.TopCeilingZ();
 		FRoomBuilders& B = RB[RoomId];
 		auto HBox = [&](FGrandMeshBuilder& Target, float PA0, float PA1, float D0, float D1, float PZ0, float PZ1)
 		{
@@ -791,23 +970,24 @@ void ALakeWorld::BuildGrandCastle()
 			if (bAlongX) { Target.AddBox(PA0, PA1, F0, F1, PZ0, PZ1); }
 			else         { Target.AddBox(F0, F1, PA0, PA1, PZ0, PZ1); }
 		};
-		HBox(B.Trim, CenterAlong - HalfW, CenterAlong - HalfW + 0.85f, 0.02f, 1.55f, BaseZ, BaseZ + 2.65f);
-		HBox(B.Trim, CenterAlong + HalfW - 0.85f, CenterAlong + HalfW, 0.02f, 1.55f, BaseZ, BaseZ + 2.65f);
-		HBox(B.Trim, CenterAlong - HalfW - 0.20f, CenterAlong + HalfW + 0.20f, 0.02f, 1.75f, BaseZ + 2.65f, BaseZ + 3.25f);
-		HBox(B.OuterStone, CenterAlong - HalfW + 0.25f, CenterAlong + HalfW - 0.25f, 0.02f, 1.25f, BaseZ + 3.25f, CeilingZ);
-		HBox(B.CeilingDark, CenterAlong - HalfW + 0.15f, CenterAlong + HalfW - 0.15f, 0.02f, 1.85f, BaseZ, BaseZ + 0.16f);
-		HBox(B.CeilingDark, CenterAlong - HalfW + 0.85f, CenterAlong + HalfW - 0.85f, 0.02f, 0.22f, BaseZ + 0.16f, BaseZ + 2.65f);
+		HBox(B.Trim, CenterAlong - HalfW, CenterAlong - HalfW + 0.85f, 0.02f, 1.55f, FZ, FZ + 2.65f);
+		HBox(B.Trim, CenterAlong + HalfW - 0.85f, CenterAlong + HalfW, 0.02f, 1.55f, FZ, FZ + 2.65f);
+		HBox(B.Trim, CenterAlong - HalfW - 0.20f, CenterAlong + HalfW + 0.20f, 0.02f, 1.75f, FZ + 2.65f, FZ + 3.25f);
+		HBox(B.OuterStone, CenterAlong - HalfW + 0.25f, CenterAlong + HalfW - 0.25f, 0.02f, 1.25f, FZ + 3.25f, CZ);
+		HBox(B.CeilingDark, CenterAlong - HalfW + 0.15f, CenterAlong + HalfW - 0.15f, 0.02f, 1.85f, FZ, FZ + 0.16f);
+		HBox(B.CeilingDark, CenterAlong - HalfW + 0.85f, CenterAlong + HalfW - 0.85f, 0.02f, 0.22f, FZ + 0.16f, FZ + 2.65f);
 		for (const float Off : { -0.58f, 0.f, 0.58f })
 		{
-			HBox(B.Wood, CenterAlong + Off - 0.15f, CenterAlong + Off + 0.15f, 0.45f, 1.15f, BaseZ + 0.16f, BaseZ + 0.42f);
+			HBox(B.Wood, CenterAlong + Off - 0.15f, CenterAlong + Off + 0.15f, 0.45f, 1.15f, FZ + 0.16f, FZ + 0.42f);
 		}
-		HBox(B.Embers, CenterAlong - 0.95f, CenterAlong + 0.95f, 0.40f, 1.20f, BaseZ + 0.17f, BaseZ + 0.29f);
-		// Animated roaring M_Flame tongues inside the hearth!
+		HBox(B.Embers, CenterAlong - 0.95f, CenterAlong + 0.95f, 0.40f, 1.20f, FZ + 0.17f, FZ + 0.29f);
 		const float FireD = WallFace + InwardSign * 0.82f;
+		const float LightD = WallFace + InwardSign * 1.7f;
+		AddLight(bAlongX ? FVector(CenterAlong, LightD, FZ + 1.1f) : FVector(LightD, CenterAlong, FZ + 1.1f), 22.f);
 		const float Phase = float(FlameIndex++) * 1.97f;
 		for (const float Off : { -0.52f, 0.f, 0.52f })
 		{
-			const FVector FPos = bAlongX ? FVector(CenterAlong + Off, FireD, BaseZ + 0.34f) : FVector(FireD, CenterAlong + Off, BaseZ + 0.34f);
+			const FVector FPos = bAlongX ? FVector(CenterAlong + Off, FireD, FZ + 0.34f) : FVector(FireD, CenterAlong + Off, FZ + 0.34f);
 			const bool bMid = FMath::IsNearlyZero(Off);
 			FlameComp->AddFlame({ Origin + FPos * CM, bMid ? 115.f : 82.f, bMid ? 162.f : 124.f, bMid ? 21.f : 26.f, Phase + Off * 2.5f, bMid ? 0.92f : 0.82f, bMid ? 1.15f : 1.0f });
 		}
@@ -815,15 +995,16 @@ void ALakeWorld::BuildGrandCastle()
 
 	auto AddSupplyCluster = [&](int32 RoomId, float CX, float CY, float DirX, float DirY)
 	{
+		const float FZ = Room(RoomId).BaseFloorZ();
 		FRoomBuilders& B = RB[RoomId];
-		B.Wood.AddBox(CX - 0.56f, CX + 0.56f, CY - 0.56f, CY + 0.56f, BaseZ, BaseZ + 1.02f);
-		B.Wood.AddBox(CX + DirX * 1.20f - 0.50f, CX + DirX * 1.20f + 0.50f, CY + DirY * 1.20f - 0.50f, CY + DirY * 1.20f + 0.50f, BaseZ, BaseZ + 0.90f);
-		B.Wood.AddBox(CX - 0.40f, CX + 0.40f, CY - 0.40f, CY + 0.40f, BaseZ + 1.02f, BaseZ + 1.72f);
-		B.Iron.AddBox(CX - 0.58f, CX + 0.58f, CY - 0.58f, CY + 0.58f, BaseZ + 0.94f, BaseZ + 1.01f);
+		B.Wood.AddBox(CX - 0.56f, CX + 0.56f, CY - 0.56f, CY + 0.56f, FZ, FZ + 1.02f);
+		B.Wood.AddBox(CX + DirX * 1.20f - 0.50f, CX + DirX * 1.20f + 0.50f, CY + DirY * 1.20f - 0.50f, CY + DirY * 1.20f + 0.50f, FZ, FZ + 0.90f);
+		B.Wood.AddBox(CX - 0.40f, CX + 0.40f, CY - 0.40f, CY + 0.40f, FZ + 1.02f, FZ + 1.72f);
+		B.Iron.AddBox(CX - 0.58f, CX + 0.58f, CY - 0.58f, CY + 0.58f, FZ + 0.94f, FZ + 1.01f);
 		const float BX = CX - DirY * 1.24f, BY = CY + DirX * 1.24f;
-		B.Wood.AddPrism(BX, BY, 0.46f, BaseZ, BaseZ + 1.12f, 10, 0.f, true, false);
-		B.Iron.AddPrism(BX, BY, 0.48f, BaseZ + 0.22f, BaseZ + 0.30f, 10, 0.f, false, false);
-		B.Iron.AddPrism(BX, BY, 0.48f, BaseZ + 0.82f, BaseZ + 0.90f, 10, 0.f, false, false);
+		B.Wood.AddPrism(BX, BY, 0.46f, FZ, FZ + 1.12f, 10, 0.f, true, false);
+		B.Iron.AddPrism(BX, BY, 0.48f, FZ + 0.22f, FZ + 0.30f, 10, 0.f, false, false);
+		B.Iron.AddPrism(BX, BY, 0.48f, FZ + 0.82f, FZ + 0.90f, 10, 0.f, false, false);
 	};
 
 	auto AddBanner = [&](int32 RoomId, bool bRed, float X, float Y, float TopZ, float Width, float Len, float YawDeg)
@@ -836,11 +1017,12 @@ void ALakeWorld::BuildGrandCastle()
 		}
 	};
 
-	const float BannerZ = CeilingZ - 0.65f;
 	for (const FRoomSpec& R : AllRooms)
 	{
 		FRoomBuilders& B = RB[R.Id];
 		const float MX = float(R.Center().X), MY = float(R.Center().Y);
+		const float FZ = R.BaseFloorZ();
+		const float BannerZ = R.TopCeilingZ() - 0.65f;
 
 		switch (R.Kind)
 		{
@@ -879,9 +1061,9 @@ void ALakeWorld::BuildGrandCastle()
 			{
 				const float BY0 = FMath::Min(OutY + InS * 0.12f, OutY + InS * 0.72f);
 				const float BY1 = FMath::Max(OutY + InS * 0.12f, OutY + InS * 0.72f);
-				B.Trim.AddBox(MX + OffX - 1.2f, MX + OffX + 1.2f, BY0, BY1, BaseZ + 0.42f, BaseZ + 0.54f);
-				B.CeilingDark.AddBox(MX + OffX - 1.0f, MX + OffX - 0.76f, BY0 + 0.06f, BY1 - 0.06f, BaseZ, BaseZ + 0.42f);
-				B.CeilingDark.AddBox(MX + OffX + 0.76f, MX + OffX + 1.0f, BY0 + 0.06f, BY1 - 0.06f, BaseZ, BaseZ + 0.42f);
+				B.Trim.AddBox(MX + OffX - 1.2f, MX + OffX + 1.2f, BY0, BY1, FZ + 0.42f, FZ + 0.54f);
+				B.CeilingDark.AddBox(MX + OffX - 1.0f, MX + OffX - 0.76f, BY0 + 0.06f, BY1 - 0.06f, FZ, FZ + 0.42f);
+				B.CeilingDark.AddBox(MX + OffX + 0.76f, MX + OffX + 1.0f, BY0 + 0.06f, BY1 - 0.06f, FZ, FZ + 0.42f);
 			}
 			break;
 		}
@@ -896,30 +1078,37 @@ void ALakeWorld::BuildGrandCastle()
 		case ERoomKind::Colonnade:
 			AddBanner(R.Id, true,  R.X1 - 0.16f, MY - 6.2f, BannerZ, 1.8f, 4.3f, 180.f);
 			AddBanner(R.Id, false, R.X1 - 0.16f, MY + 6.2f, BannerZ, 1.8f, 4.3f, 180.f);
-			AddBanner(R.Id, false, R.X0 + 0.16f, MY - 6.2f, BannerZ, 1.8f, 4.3f,   0.f);
-			AddBanner(R.Id, true,  R.X0 + 0.16f, MY + 6.2f, BannerZ, 1.8f, 4.3f,   0.f);
+			if (R.GX == 0)
+			{
+				// South outer wall has 3 lancet windows at MY +/- 5.2 and MY: hang banners cleanly between them!
+				AddBanner(R.Id, false, R.X0 + 0.16f, MY - 2.6f, BannerZ, 1.5f, 3.8f, 0.f);
+				AddBanner(R.Id, true,  R.X0 + 0.16f, MY + 2.6f, BannerZ, 1.5f, 3.8f, 0.f);
+			}
+			else
+			{
+				AddBanner(R.Id, false, R.X0 + 0.16f, MY - 6.2f, BannerZ, 1.8f, 4.3f, 0.f);
+				AddBanner(R.Id, true,  R.X0 + 0.16f, MY + 6.2f, BannerZ, 1.8f, 4.3f, 0.f);
+			}
 			break;
 		case ERoomKind::Rotunda:
-			// Ceremonial octagonal stone floor medallion in each of the 4 Central Rotunda lobes!
-			B.Trim.AddPrism(MX, MY, 3.2f, BaseZ, BaseZ + 0.12f, 8, UE_PI / 8.f, true, false);
-			B.CeilingDark.AddPrism(MX, MY, 2.45f, BaseZ + 0.12f, BaseZ + 0.16f, 8, UE_PI / 8.f, true, false);
+			B.Trim.AddPrism(MX, MY, 3.2f, FZ, FZ + 0.12f, 8, UE_PI / 8.f, true, false);
+			B.CeilingDark.AddPrism(MX, MY, 2.45f, FZ + 0.12f, FZ + 0.16f, 8, UE_PI / 8.f, true, false);
 			break;
 		case ERoomKind::BanquetHall:
 		{
-			// Four oak feasting tables (2x2 with wide clear central cross-aisles through all doorways!) + North blazing hearth
 			for (const float DX : { -5.0f, 4.0f })
 			{
 				for (const float DY : { -4.4f, 4.4f })
 				{
 					const float X0 = MX + DX - 2.1f, X1 = MX + DX + 2.1f;
 					const float Y0 = MY + DY - 0.7f, Y1 = MY + DY + 0.7f;
-					B.Wood.AddBox(X0, X1, Y0, Y1, BaseZ + 0.80f, BaseZ + 0.94f);
-					B.Wood.AddBox(X0 + 0.35f, X0 + 0.60f, Y0 + 0.18f, Y1 - 0.18f, BaseZ, BaseZ + 0.80f);
-					B.Wood.AddBox(X1 - 0.60f, X1 - 0.35f, Y0 + 0.18f, Y1 - 0.18f, BaseZ, BaseZ + 0.80f);
+					B.Wood.AddBox(X0, X1, Y0, Y1, FZ + 0.80f, FZ + 0.94f);
+					B.Wood.AddBox(X0 + 0.35f, X0 + 0.60f, Y0 + 0.18f, Y1 - 0.18f, FZ, FZ + 0.80f);
+					B.Wood.AddBox(X1 - 0.60f, X1 - 0.35f, Y0 + 0.18f, Y1 - 0.18f, FZ, FZ + 0.80f);
 					for (const float BOff : { -0.55f, 0.55f })
 					{
 						const float BY = (BOff < 0.f ? Y0 : Y1) + BOff;
-						B.Wood.AddBox(X0 + 0.25f, X1 - 0.25f, BY - 0.20f, BY + 0.20f, BaseZ + 0.38f, BaseZ + 0.48f);
+						B.Wood.AddBox(X0 + 0.25f, X1 - 0.25f, BY - 0.20f, BY + 0.20f, FZ + 0.38f, FZ + 0.48f);
 					}
 				}
 			}
@@ -928,14 +1117,13 @@ void ALakeWorld::BuildGrandCastle()
 		}
 		case ERoomKind::GrandKitchen:
 		{
-			// Twin blazing medieval castle cooking hearths + heavy oak butcher tables + stacked wine casks!
 			AddWallHearth(R.Id, false, R.X1, -1.f, R.Y1 - 3.8f, 2.1f);
 			AddWallHearth(R.Id, false, R.X0,  1.f, R.Y1 - 3.8f, 2.1f);
 			for (const float DY : { -4.6f, 4.6f })
 			{
-				B.Wood.AddBox(MX - 2.4f, MX + 2.4f, MY + DY - 0.85f, MY + DY + 0.85f, BaseZ + 0.84f, BaseZ + 0.98f);
-				B.Wood.AddBox(MX - 2.1f, MX - 1.85f, MY + DY - 0.7f, MY + DY + 0.7f, BaseZ, BaseZ + 0.84f);
-				B.Wood.AddBox(MX + 1.85f, MX + 2.1f, MY + DY - 0.7f, MY + DY + 0.7f, BaseZ, BaseZ + 0.84f);
+				B.Wood.AddBox(MX - 2.4f, MX + 2.4f, MY + DY - 0.85f, MY + DY + 0.85f, FZ + 0.84f, FZ + 0.98f);
+				B.Wood.AddBox(MX - 2.1f, MX - 1.85f, MY + DY - 0.7f, MY + DY + 0.7f, FZ, FZ + 0.84f);
+				B.Wood.AddBox(MX + 1.85f, MX + 2.1f, MY + DY - 0.7f, MY + DY + 0.7f, FZ, FZ + 0.84f);
 			}
 			AddSupplyCluster(R.Id, R.X0 + 2.2f, R.Y0 + 2.2f, 1.f, 0.f);
 			AddSupplyCluster(R.Id, R.X1 - 2.2f, R.Y0 + 2.2f, -1.f, 0.f);
@@ -946,58 +1134,68 @@ void ALakeWorld::BuildGrandCastle()
 			AddSupplyCluster(R.Id, R.X1 - 2.2f, R.Y0 + 2.4f, -1.f, 0.f);
 			for (const float DX : { -2.8f, 2.8f })
 			{
-				B.Wood.AddBox(MX + DX - 1.5f, MX + DX + 1.5f, MY - 0.85f, MY + 0.85f, BaseZ + 0.82f, BaseZ + 0.95f);
-				B.Wood.AddBox(MX + DX - 1.25f, MX + DX - 1.0f, MY - 0.7f, MY + 0.7f, BaseZ, BaseZ + 0.82f);
-				B.Wood.AddBox(MX + DX + 1.0f, MX + DX + 1.25f, MY - 0.7f, MY + 0.7f, BaseZ, BaseZ + 0.82f);
+				B.Wood.AddBox(MX + DX - 1.5f, MX + DX + 1.5f, MY - 0.85f, MY + 0.85f, FZ + 0.82f, FZ + 0.95f);
+				B.Wood.AddBox(MX + DX - 1.25f, MX + DX - 1.0f, MY - 0.7f, MY + 0.7f, FZ, FZ + 0.82f);
+				B.Wood.AddBox(MX + DX + 1.0f, MX + DX + 1.25f, MY - 0.7f, MY + 0.7f, FZ, FZ + 0.82f);
 			}
 			break;
 		case ERoomKind::ForgeVault:
 		{
-			// Blazing stone forge/alchemy furnace centered on the solid masonry pier between the twin nave portals + anvil + barrels!
 			const bool bWest = (R.GY == 0);
 			AddWallHearth(R.Id, true, bWest ? R.Y1 : R.Y0, bWest ? -1.f : 1.f, MX, 1.9f);
 			const float AnvilY = bWest ? (MY + 3.2f) : (MY - 3.2f);
-			B.CeilingDark.AddBox(MX - 0.6f, MX + 0.6f, AnvilY - 0.6f, AnvilY + 0.6f, BaseZ, BaseZ + 0.55f);
-			B.Iron.AddBox(MX - 0.4f, MX + 0.4f, AnvilY - 0.35f, AnvilY + 0.35f, BaseZ + 0.55f, BaseZ + 0.95f);
+			B.CeilingDark.AddBox(MX - 0.6f, MX + 0.6f, AnvilY - 0.6f, AnvilY + 0.6f, FZ, FZ + 0.55f);
+			B.Iron.AddBox(MX - 0.4f, MX + 0.4f, AnvilY - 0.35f, AnvilY + 0.35f, FZ + 0.55f, FZ + 0.95f);
 			AddSupplyCluster(R.Id, R.X0 + 2.4f, R.Y0 + 2.4f, 1.f, 0.f);
 			AddSupplyCluster(R.Id, R.X0 + 2.4f, R.Y1 - 2.4f, 1.f, 0.f);
 			break;
 		}
 		case ERoomKind::RoyalLibrary:
 		{
-			// Tall floor-to-ceiling medieval oak bookcases flanking walls & open reading desks (works for West & East archives!)
 			auto Bookcase = [&](float X0, float X1, float Y0, float Y1)
 			{
-				B.Wood.AddBox(X0, X1, Y0, Y1, BaseZ, BaseZ + 3.85f);
-				B.Trim.AddBox(X0 - 0.06f, X1 + 0.06f, Y0 - 0.06f, Y1 + 0.06f, BaseZ + 3.85f, BaseZ + 4.02f);
+				B.Wood.AddBox(X0, X1, Y0, Y1, FZ, FZ + 3.85f);
+				B.Trim.AddBox(X0 - 0.06f, X1 + 0.06f, Y0 - 0.06f, Y1 + 0.06f, FZ + 3.85f, FZ + 4.02f);
 			};
 			Bookcase(R.X0 + 0.05f, R.X0 + 0.75f, R.Y0 + 1.8f, MY - 3.6f);
 			Bookcase(R.X0 + 0.05f, R.X0 + 0.75f, MY + 3.6f, R.Y1 - 1.8f);
 			Bookcase(R.X1 - 0.75f, R.X1 - 0.05f, R.Y0 + 1.8f, MY - 3.6f);
 			Bookcase(R.X1 - 0.75f, R.X1 - 0.05f, MY + 3.6f, R.Y1 - 1.8f);
-			if (R.GY == 0) { Bookcase(MX - 2.0f, MX + 2.0f, R.Y1 - 0.75f, R.Y1 - 0.05f); }
-			else           { Bookcase(MX - 2.0f, MX + 2.0f, R.Y0 + 0.05f, R.Y0 + 0.75f); }
+			// Inner side wall: center bookcase if neighbor uses twin portals (solid middle pier), else twin flanking bookcases!
+			const int32 InnerNb = RoomIdAtCell(R.GX, (R.GY == 0) ? (R.GY + 1) : (R.GY - 1), R.Floor);
+			const bool bNeighborTwin = InnerNb != INDEX_NONE && (Room(InnerNb).Kind == ERoomKind::GreatHall
+				|| Room(InnerNb).Kind == ERoomKind::ThroneHall || Room(InnerNb).Kind == ERoomKind::ImperialHall);
+			const float BY0 = (R.GY == 0) ? (R.Y1 - 0.75f) : (R.Y0 + 0.05f);
+			const float BY1 = (R.GY == 0) ? (R.Y1 - 0.05f) : (R.Y0 + 0.75f);
+			if (bNeighborTwin)
+			{
+				Bookcase(MX - 2.0f, MX + 2.0f, BY0, BY1);
+			}
+			else
+			{
+				Bookcase(R.X0 + 1.8f, MX - 3.4f, BY0, BY1);
+				Bookcase(MX + 3.4f, R.X1 - 1.8f, BY0, BY1);
+			}
 			for (const float DX : { -3.2f, 3.2f })
 			{
-				B.Wood.AddBox(MX + DX - 1.5f, MX + DX + 1.5f, MY - 1.0f, MY + 1.0f, BaseZ + 0.78f, BaseZ + 0.92f);
-				B.Wood.AddBox(MX + DX - 1.2f, MX + DX - 0.95f, MY - 0.8f, MY + 0.8f, BaseZ, BaseZ + 0.78f);
-				B.Wood.AddBox(MX + DX + 0.95f, MX + DX + 1.2f, MY - 0.8f, MY + 0.8f, BaseZ, BaseZ + 0.78f);
+				B.Wood.AddBox(MX + DX - 1.5f, MX + DX + 1.5f, MY - 1.0f, MY + 1.0f, FZ + 0.78f, FZ + 0.92f);
+				B.Wood.AddBox(MX + DX - 1.2f, MX + DX - 0.95f, MY - 0.8f, MY + 0.8f, FZ, FZ + 0.78f);
+				B.Wood.AddBox(MX + DX + 0.95f, MX + DX + 1.2f, MY - 0.8f, MY + 0.8f, FZ, FZ + 0.78f);
 			}
 			break;
 		}
 		case ERoomKind::ImperialHall:
 		{
-			// Stepped octagonal imperial ballroom dais crowned with gilded corner finials & crimson/cobalt royal banners!
-			B.Trim.AddPrism(MX, MY, 4.2f, BaseZ, BaseZ + 0.16f, 8, UE_PI / 8.f, true, false);
-			B.Trim.AddPrism(MX, MY, 3.6f, BaseZ + 0.16f, BaseZ + 0.32f, 8, UE_PI / 8.f, true, false);
-			B.CeilingDark.AddPrism(MX, MY, 3.0f, BaseZ + 0.32f, BaseZ + 0.48f, 8, UE_PI / 8.f, true, false);
-			B.Gold.AddPrism(MX, MY, 1.35f, BaseZ + 0.48f, BaseZ + 0.56f, 8, UE_PI / 8.f, true, false);
+			B.Trim.AddPrism(MX, MY, 4.2f, FZ, FZ + 0.16f, 8, UE_PI / 8.f, true, false);
+			B.Trim.AddPrism(MX, MY, 3.6f, FZ + 0.16f, FZ + 0.32f, 8, UE_PI / 8.f, true, false);
+			B.CeilingDark.AddPrism(MX, MY, 3.0f, FZ + 0.32f, FZ + 0.48f, 8, UE_PI / 8.f, true, false);
+			B.Gold.AddPrism(MX, MY, 1.35f, FZ + 0.48f, FZ + 0.56f, 8, UE_PI / 8.f, true, false);
 			if (CastleFinialMesh)
 			{
 				for (int32 i = 0; i < 4; ++i)
 				{
 					const float Ang = UE_PI * 0.25f + UE_HALF_PI * float(i);
-					AddRoomMesh(R.Id, CastleFinialMesh, GoldMetal, FVector(MX + FMath::Cos(Ang) * 2.5f, MY + FMath::Sin(Ang) * 2.5f, BaseZ + 0.48f), FVector(0.55f, 0.55f, 1.15f), 0.f, false);
+					AddRoomMesh(R.Id, CastleFinialMesh, GoldMetal, FVector(MX + FMath::Cos(Ang) * 2.5f, MY + FMath::Sin(Ang) * 2.5f, FZ + 0.48f), FVector(0.55f, 0.55f, 1.15f), 0.f, false);
 				}
 			}
 			AddBanner(R.Id, false, R.X0 + 0.16f, MY - 6.4f, BannerZ, 1.9f, 4.4f,   0.f);
@@ -1010,19 +1208,16 @@ void ALakeWorld::BuildGrandCastle()
 		}
 		case ERoomKind::ThroneHall:
 		{
-			// Stepped 3-tier carved stone ceremonial royal dais right in the heart of the Throne Hall (clear of all 4 doorways!)
-			B.Trim.AddBox(MX - 3.6f, MX + 3.6f, MY - 3.6f, MY + 3.6f, BaseZ, BaseZ + 0.16f);
-			B.Trim.AddBox(MX - 3.2f, MX + 3.2f, MY - 3.2f, MY + 3.2f, BaseZ + 0.16f, BaseZ + 0.32f);
-			B.CeilingDark.AddBox(MX - 2.8f, MX + 2.8f, MY - 2.8f, MY + 2.8f, BaseZ + 0.32f, BaseZ + 0.48f);
-			// Grand Royal Throne Chair facing South (-X) toward the incoming player!
-			const float TZ = BaseZ + 0.48f;
+			B.Trim.AddBox(MX - 3.6f, MX + 3.6f, MY - 3.6f, MY + 3.6f, FZ, FZ + 0.16f);
+			B.Trim.AddBox(MX - 3.2f, MX + 3.2f, MY - 3.2f, MY + 3.2f, FZ + 0.16f, FZ + 0.32f);
+			B.CeilingDark.AddBox(MX - 2.8f, MX + 2.8f, MY - 2.8f, MY + 2.8f, FZ + 0.32f, FZ + 0.48f);
+			const float TZ = FZ + 0.48f;
 			B.Wood.AddBox(MX + 0.2f, MX + 1.35f, MY - 0.95f, MY + 0.95f, TZ, TZ + 0.65f);
 			B.Wood.AddBox(MX + 0.95f, MX + 1.45f, MY - 1.05f, MY + 1.05f, TZ + 0.65f, TZ + 2.85f);
 			B.Wood.AddBox(MX + 0.15f, MX + 1.25f, MY - 1.08f, MY - 0.82f, TZ + 0.65f, TZ + 1.05f);
 			B.Wood.AddBox(MX + 0.15f, MX + 1.25f, MY + 0.82f, MY + 1.08f, TZ + 0.65f, TZ + 1.05f);
 			B.Crimson.AddBox(MX + 0.25f, MX + 0.95f, MY - 0.80f, MY + 0.80f, TZ + 0.65f, TZ + 0.76f);
 			B.Crimson.AddBox(MX + 0.88f, MX + 0.96f, MY - 0.78f, MY + 0.78f, TZ + 0.76f, TZ + 2.65f);
-			// Gilded vertical trim strips & royal crown crest framing the crimson velvet backrest
 			B.Gold.AddBox(MX + 0.86f, MX + 0.98f, MY - 0.84f, MY - 0.74f, TZ + 0.74f, TZ + 2.72f);
 			B.Gold.AddBox(MX + 0.86f, MX + 0.98f, MY + 0.74f, MY + 0.84f, TZ + 0.74f, TZ + 2.72f);
 			B.Gold.AddBox(MX + 0.86f, MX + 0.98f, MY - 0.84f, MY + 0.84f, TZ + 2.62f, TZ + 2.74f);
@@ -1031,7 +1226,6 @@ void ALakeWorld::BuildGrandCastle()
 			{
 				AddRoomMesh(R.Id, CastleFinialMesh, GoldMetal, FVector(MX + 1.20f, MY, TZ + 3.05f), FVector(0.65f, 0.65f, 1.05f), 0.f, false);
 			}
-			// Royal crimson & blue heraldic banners framing the Throne Hall!
 			AddBanner(R.Id, true,  R.X0 + 0.16f, MY - 6.4f, BannerZ, 1.9f, 4.4f,   0.f);
 			AddBanner(R.Id, true,  R.X0 + 0.16f, MY + 6.4f, BannerZ, 1.9f, 4.4f,   0.f);
 			AddBanner(R.Id, true,  R.X1 - 0.16f, MY - 6.4f, BannerZ, 1.9f, 4.4f, 180.f);
@@ -1042,20 +1236,19 @@ void ALakeWorld::BuildGrandCastle()
 		}
 		case ERoomKind::Chapel:
 		{
-			// Raised stone chapel altar plinth + gilded reliquary finial + symmetrical oak pews!
-			B.Trim.AddBox(MX + 3.8f, MX + 6.4f, MY - 2.4f, MY + 2.4f, BaseZ, BaseZ + 0.24f);
-			B.Trim.AddBox(MX + 4.4f, MX + 5.7f, MY - 1.55f, MY + 1.55f, BaseZ + 0.24f, BaseZ + 1.26f);
-			B.Gold.AddBox(MX + 4.55f, MX + 5.55f, MY - 1.35f, MY + 1.35f, BaseZ + 1.26f, BaseZ + 1.34f);
+			B.Trim.AddBox(MX + 3.8f, MX + 6.4f, MY - 2.4f, MY + 2.4f, FZ, FZ + 0.24f);
+			B.Trim.AddBox(MX + 4.4f, MX + 5.7f, MY - 1.55f, MY + 1.55f, FZ + 0.24f, FZ + 1.26f);
+			B.Gold.AddBox(MX + 4.55f, MX + 5.55f, MY - 1.35f, MY + 1.35f, FZ + 1.26f, FZ + 1.34f);
 			if (CastleFinialMesh)
 			{
-				AddRoomMesh(R.Id, CastleFinialMesh, GoldMetal, FVector(MX + 5.05f, MY, BaseZ + 1.34f), FVector(0.65f, 0.65f, 1.35f), 0.f, false);
+				AddRoomMesh(R.Id, CastleFinialMesh, GoldMetal, FVector(MX + 5.05f, MY, FZ + 1.34f), FVector(0.65f, 0.65f, 1.35f), 0.f, false);
 			}
 			for (const float PX : { MX - 6.4f, MX - 4.4f, MX - 2.4f, MX - 0.4f })
 			{
 				for (const float SideY : { -3.5f, 3.5f })
 				{
-					B.Wood.AddBox(PX - 0.28f, PX + 0.28f, MY + SideY - 1.65f, MY + SideY + 1.65f, BaseZ + 0.40f, BaseZ + 0.50f);
-					B.Wood.AddBox(PX - 0.30f, PX - 0.18f, MY + SideY - 1.65f, MY + SideY + 1.65f, BaseZ + 0.50f, BaseZ + 1.02f);
+					B.Wood.AddBox(PX - 0.28f, PX + 0.28f, MY + SideY - 1.65f, MY + SideY + 1.65f, FZ + 0.40f, FZ + 0.50f);
+					B.Wood.AddBox(PX - 0.30f, PX - 0.18f, MY + SideY - 1.65f, MY + SideY + 1.65f, FZ + 0.50f, FZ + 1.02f);
 				}
 			}
 			AddBanner(R.Id, false, R.X1 - 0.16f, MY - 5.2f, BannerZ, 1.7f, 4.1f, 180.f);
@@ -1064,16 +1257,15 @@ void ALakeWorld::BuildGrandCastle()
 		}
 		case ERoomKind::TreasuryVault:
 		{
-			// Elevated stone vault pedestals with iron-bound oak treasure chests & gilded trim!
 			for (const float DX : { -3.2f, 3.2f })
 			{
 				for (const float DY : { -3.2f, 3.2f })
 				{
 					const float CX = MX + DX, CY = MY + DY;
-					B.Trim.AddBox(CX - 1.05f, CX + 1.05f, CY - 0.80f, CY + 0.80f, BaseZ, BaseZ + 0.28f);
-					B.Wood.AddBox(CX - 0.82f, CX + 0.82f, CY - 0.54f, CY + 0.54f, BaseZ + 0.28f, BaseZ + 1.06f);
-					B.Gold.AddBox(CX - 0.84f, CX + 0.84f, CY - 0.56f, CY + 0.56f, BaseZ + 0.96f, BaseZ + 1.08f);
-					B.Iron.AddBox(CX - 0.14f, CX + 0.14f, CY - 0.58f, CY + 0.58f, BaseZ + 0.60f, BaseZ + 0.96f);
+					B.Trim.AddBox(CX - 1.05f, CX + 1.05f, CY - 0.80f, CY + 0.80f, FZ, FZ + 0.28f);
+					B.Wood.AddBox(CX - 0.82f, CX + 0.82f, CY - 0.54f, CY + 0.54f, FZ + 0.28f, FZ + 1.06f);
+					B.Gold.AddBox(CX - 0.84f, CX + 0.84f, CY - 0.56f, CY + 0.56f, FZ + 0.96f, FZ + 1.08f);
+					B.Iron.AddBox(CX - 0.14f, CX + 0.14f, CY - 0.58f, CY + 0.58f, FZ + 0.60f, FZ + 0.96f);
 				}
 			}
 			AddBanner(R.Id, true, R.X1 - 0.16f, MY - 4.8f, BannerZ, 1.6f, 4.0f, 180.f);
@@ -1084,7 +1276,7 @@ void ALakeWorld::BuildGrandCastle()
 	}
 
 	// =========================================================================
-	// 7. WALL TORCHES, STANDING BRAZIERS, ANIMATED M_FLAME & WARM ROOM LIGHTS!
+	// 7. WALL TORCHES, STANDING BRAZIERS, ANIMATED M_FLAME & WHERE THEIR LIGHT STARTS (FOR THE BAKE)
 	// =========================================================================
 	for (const FTorchSpec& T : Torches())
 	{
@@ -1108,8 +1300,9 @@ void ALakeWorld::BuildGrandCastle()
 		B.Iron.AddBox(TX - 0.115f, TX + 0.115f, TY - 0.115f, TY + 0.115f, WZ - 0.16f, WZ + 0.02f);
 		B.Embers.AddBox(TX - 0.085f, TX + 0.085f, TY - 0.085f, TY + 0.085f, WZ + 0.01f, WZ + 0.10f);
 
+		AddLight(FVector(TX + NX * 0.8f, TY + NY * 0.8f, WZ + 0.4f), 7.f);
 		const float Phase = float(FlameIndex++) * 1.73f;
-		FlameComp->AddFlame({ Origin + FVector(TX, TY, WZ + 0.04f) * CM, 42.f, 76.f, 24.f, Phase, 0.92f, 1.08f });
+		FlameComp->AddFlame({ Origin + FVector(TX, TY, WZ + 0.04f) * CM, 42.f, 76.f, 24.f, Phase, 0.92f, 1.5f });
 	}
 
 	for (const FBrazierSpec& Br : Braziers())
@@ -1128,35 +1321,13 @@ void ALakeWorld::BuildGrandCastle()
 		// Embers nestled cleanly inside the iron brazier bowl rim
 		B.Embers.AddPrism(BX, BY, 0.39f, BZ + 1.31f, BZ + 1.40f, 8, 0.f, true, false);
 
+		AddLight(FVector(BX, BY, BZ + 2.1f), 12.f);
 		const float Phase = float(FlameIndex++) * 2.11f;
 		FlameComp->AddFlame({ Origin + FVector(BX, BY, BZ + 1.44f) * CM, 82.f, 134.f, 23.f, Phase, 0.92f, 1.14f });
 		FlameComp->AddFlame({ Origin + FVector(BX + 0.12f, BY - 0.10f, BZ + 1.44f) * CM, 54.f, 94.f, 28.f, Phase + 3.2f, 0.85f, 0.96f });
 	}
 
 	FlameComp->BuildMesh();
-
-	int32 LightIdx = 0;
-	for (const FRoomLightSpec& L : RoomLights())
-	{
-		UPointLightComponent* Light = NewObject<UPointLightComponent>(this, NAME_None, RF_Transient);
-		Light->SetupAttachment(Root);
-		Light->SetWorldLocation(Origin + L.PosM * CM);
-		Light->SetMobility(EComponentMobility::Movable);
-		// Non-inverse-squared falloff gives rich, even warm torchlight pools across 19 m halls in mobile forward shading
-		// without blowing out near the ceiling or vanishing on far walls.
-		Light->SetUseInverseSquaredFalloff(false);
-		Light->SetLightFalloffExponent(2.2f);
-		Light->SetIntensityUnits(ELightUnits::Unitless);
-		const float BaseIntensity = L.IntensityCd * 0.018f;
-		Light->SetIntensity(BaseIntensity);
-		Light->SetAttenuationRadius(L.RadiusM * CM);
-		Light->SetLightColor(L.Color);
-		Light->SetCastShadows(false);
-		Light->SetLightingChannels(true, false, false);
-		Light->RegisterComponent();
-		Generated.Add(Light);
-		FlameComp->AddFlickerLight(Light, BaseIntensity, float(LightIdx++) * 1.91f);
-	}
 
 	// =========================================================================
 	// 8. COMMIT ALL PER-ROOM PROCEDURAL MESHES

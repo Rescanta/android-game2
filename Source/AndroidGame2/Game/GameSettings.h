@@ -46,8 +46,11 @@ struct ANDROIDGAME2_API FGameSettings
 	/** Enemy health and damage, -2.0..+2.0 (0.0 = default; +2 = +200% enemy HP & dmg = 3x; -2 = 1/3x). This and EnemyCount are chosen
 	 *  only on the DIFFICULTY screen every new game begins with (user's wish), never in a game; saves keep both. */
 	float Difficulty = 0.f;
-	/** How many more enemies come in every wave of every mode: 0 (default) .. +2 (max, 3x as many), steps of 0.1. */
+	/** How many more enemies come in every wave (Lake, Castle Defence): 0 (default) .. +2 (max, 3x as many), steps of 0.1. */
 	float EnemyCount = 0.f;
+	/** Only the Lake and Castle Defence have a difficulty (user's wish): everywhere else both scales stay 1x, whatever was chosen
+	 *  last. Not saved; set by ALakeGameMode::InitGame for the mode being played. */
+	bool bDifficultyApplies = true;
 	bool bAutoFire = true;     // guns fire by themselves while the aim is on an enemy; off = only with FIRE
 	EGrassQuality Grass = EGrassQuality::High;
 	EGraphicsQuality Enemies = EGraphicsQuality::Highest;
@@ -109,7 +112,7 @@ struct ANDROIDGAME2_API FGameSettings
 	void ResetDifficulty() { Difficulty = 0.f; }
 	bool IsDefaultDifficulty() const { return FMath::IsNearlyZero(Difficulty, 0.05f); }
 	/** Enemy health & damage multiplier: +2 -> 3x (+200% more), 0 -> 1x, -2 -> 1/3x. */
-	float DifficultyScale() const { return ScaleOf(Difficulty); }
+	float DifficultyScale() const { return bDifficultyApplies ? ScaleOf(Difficulty) : 1.f; }
 	/** The -2..+2 scale both settings use. */
 	static float ScaleOf(float V) { return V >= 0.f ? (1.f + V) : (1.f / (1.f - V)); }
 	/** Formatted label: "0.0", "+1.3", "-1.5". */
@@ -122,7 +125,7 @@ struct ANDROIDGAME2_API FGameSettings
 	/** "0.0" .. "2.0", never a % (user's wish). */
 	FString EnemyCountLabel() const { return FString::Printf(TEXT("%.1f"), EnemyCount); }
 	/** Enemies per wave multiplier: +2 -> 3x, 0 -> 1x. */
-	float EnemyCountScale() const { return ScaleOf(EnemyCount); }
+	float EnemyCountScale() const { return bDifficultyApplies ? ScaleOf(EnemyCount) : 1.f; }
 	/** N enemies of a wave at that multiplier (never none). */
 	static int32 ScaledCount(int32 N, float Scale) { return N <= 0 ? 0 : FMath::Max(1, FMath::RoundToInt(N * Scale)); }
 

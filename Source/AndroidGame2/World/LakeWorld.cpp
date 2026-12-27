@@ -1,5 +1,6 @@
 #include "World/LakeWorld.h"
 #include "World/LabyrinthLayout.h"
+#include "World/LabyrinthThemes.h"
 #include "World/LakeCastleRules.h"
 #include "World/TreeShapes.h"
 #include "Async/Async.h"
@@ -175,6 +176,10 @@ void ALakeWorld::ApplyLowEndRenderingSettings()
 	Set(TEXT("r.Shadow.DistanceScale"), TEXT("0.5"));
 	Set(TEXT("r.Mobile.SupportInsetShadows"), TEXT("0"));
 	Set(TEXT("r.SkeletalMeshLODBias"), TEXT("1"));
+	// Lamps per screen tile (the other two are what Unreal uses on Android anyway: here so that -mobileperf shows the same).
+	Set(TEXT("r.Forward.MaxCulledLightsPerCell"), *FString::FromInt(MaxLightsPerTile));
+	Set(TEXT("r.Forward.LightGridSizeZ"), TEXT("8"));
+	Set(TEXT("r.Forward.LightLinkedListCulling"), TEXT("0"));
 }
 
 void ALakeWorld::OnConstruction(const FTransform& Transform)
@@ -261,6 +266,7 @@ void ALakeWorld::PostInitializeComponents()
 				Sky->RecaptureSky();
 			}
 		}
+		BakeLightIfAsked();
 		if (World->GetNetMode() == NM_Client)
 		{
 			SetSunStage(0); // the light and drawn shadows of the SURVIVAL maps: no game mode on the joining phone to set them
@@ -603,6 +609,11 @@ UTexture2D* ALakeWorld::GetShadowTexture(int32 StageIndex)
 void ALakeWorld::SetSunStage(int32 StageIndex)
 {
 	StageIndex = ((StageIndex % DayRules::NumStages) + DayRules::NumStages) % DayRules::NumStages;
+	const LabyrinthThemes::FTheme* const Maze = Terrain.bLabyrinth ? &LabyrinthThemes::Get(Terrain.LabyrinthLevel) : nullptr;
+	if (Maze)
+	{
+		StageIndex = Maze->bNight ? DayRules::NightStage : 0; // each labyrinth level has its own light
+	}
 	if (StageIndex == CurrentStage)
 	{
 		return;
@@ -622,20 +633,25 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 			Sun->SetIntensity(0.18f);
 			Sun->SetLightColor(FLinearColor(0.38f, 0.52f, 0.96f));
 		}
-		else if (Terrain.bLabyrinth)
+		else if (Maze)
 		{
-			// Balanced warm afternoon sunlight on open-sky Floor 2 so pale stone walls & floors never blow out.
-			Sun->SetWorldRotation(FRotator(-44.f, 38.f, 0.f));
-			Sun->SetIntensity(5.0f);
-			Sun->SetLightColor(FLinearColor(1.0f, 0.94f, 0.84f));
+			// On the open top storey (indoors is on lighting channel 1, which the sun isn't).
+			if (!Maze->bNight)
+			{
+				Sun->SetWorldRotation(Maze->Sun);
+			}
+			Sun->SetIntensity(Maze->SunIntensity);
+			Sun->SetLightColor(Maze->SunColor);
 		}
 		else if (Terrain.bGrandCastle)
 		{
-			// Enclosed torchlit medieval castle interior: very soft warm-neutral directional relief while the
-			// warm room point lights + bounced ambient skylight do the main illumination across all 6 faces.
+			// Indoors: the castle itself is lit by its baked torch light (lighting channel 1, no lamp there). This light only
+			// reaches what moves (UpdateMoversLight turns it into the torch light around the camera).
 			Sun->SetWorldRotation(FRotator(-55.f, 35.f, 0.f));
 			Sun->SetIntensity(0.14f);
-			Sun->SetLightColor(FLinearColor(0.95f, 0.88f, 0.80f));
+			Sun->SetLightColor(BakedTorchColor);
+			Sun->SetCastShadows(false);
+			MoversLight = -1.f;
 		}
 		else if (Terrain.bRuins)
 		{
@@ -690,8 +706,13 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 		}
 		else
 		{
+			if (Maze && Maze->Ambient.A > 0.f)
+			{
+				Sky->bLowerHemisphereIsBlack = false;
+				Sky->SetLowerHemisphereColor(Maze->Ambient);
+			}
 			Sky->SetLightColor(FLinearColor::White);
-			Sky->SetIntensity(Terrain.bLabyrinth ? 0.75f : Terrain.bRuins ? 1.25f : S.bNight ? 0.25f : 1.f + 2.5f * LowSun);
+			Sky->SetIntensity(Maze ? Maze->SkyIntensity : Terrain.bRuins ? 1.25f : S.bNight ? 0.25f : 1.f + 2.5f * LowSun);
 			if (!Sky->bRealTimeCapture)
 			{
 				Sky->RecaptureSky();
@@ -964,6 +985,7 @@ void ALakeWorld::LoadAssets()
 		MatBrick = Mat(TEXT("MI_Brick"));
 		MatRoof = Mat(TEXT("MI_Roof"));
 		MatWood = Mat(TEXT("MI_Wood"));
+		MatPierDeck = Mat(TEXT("MI_PierDeck"));
 		MatPlaster = Mat(TEXT("MI_Plaster"));
 		MatPlastic = Mat(TEXT("MI_Plastic"));
 		MatMetal = Mat(TEXT("MI_Metal"));
@@ -1041,9 +1063,8 @@ void ALakeWorld::LoadAssets()
 
 	if (bLabyrinth)
 	{
-		MatLabyrinthWall = MatOptional(TEXT("MI_LabyrinthWall"));
-		MatCastleRailStone = MatOptional(TEXT("MI_CastleRailStone"));
 		MatMetal = MatOptional(TEXT("MI_Metal"));
+		LoadLabyrinthAssets(); // the level's own
 	}
 
 	// Survival 2 (Ruined Arena) meshes & materials.
@@ -1171,6 +1192,10 @@ void ALakeWorld::ClearGenerated()
 {
 	ClearHouse();
 	GrandCastleNav = FGrandCastleNav();
+	BakedLight = FBakedLight();
+	BakedLightTexture = nullptr;
+	TorchFlames = nullptr;
+	MoversLight = -1.f;
 	for (UActorComponent* Comp : Generated)
 	{
 		if (IsValid(Comp))
@@ -1187,6 +1212,9 @@ void ALakeWorld::ClearGenerated()
 	BigStones.Reset();
 	CastleGateParts.Reset();
 	CastleGateWreck.Reset();
+	LabyrinthGateMovers.Reset();
+	LabyrinthGateBlocks.Reset();
+	LabyrinthKeyMovers.Reset();
 	bCastleGateBroken = false;
 	FountainJets = nullptr;
 	BigCastleTorches = nullptr;
@@ -1258,7 +1286,7 @@ void ALakeWorld::Build()
 				Instances += ISM->GetInstanceCount();
 			}
 		}
-		UE_LOG(LogLakeWorld, Log, TEXT("Grand Castle 1F (full 4/4, 16384 m2) built in %.2fs: %d components, %d instances"),
+		UE_LOG(LogLakeWorld, Log, TEXT("Grand Castle (Floor 1 full 4/4 + Floor 2 Part 1/4, 20480 m2, 45 halls) built in %.2fs: %d components, %d instances"),
 			FPlatformTime::Seconds() - Start, Generated.Num(), Instances);
 		return;
 	}
@@ -2686,10 +2714,54 @@ void ALakeWorld::BuildPier()
 	const float DeckZ = FLakeTerrain::PierDeckZMetres;
 	const float Start = FLakeTerrain::PierInlandMetres;
 	const float Length = FLakeTerrain::PierLengthMetres;
-	for (float D = 0.f; D < Length; D += 0.24f)
+	// The deck: ONE solid box with its boards and gaps drawn on it. It was 75 boards with real gaps, which far away were thinner than a
+	// pixel: they broke up into bent rows of dashes (the phone has no anti-aliasing). A picture's smaller versions just blur them.
 	{
-		const FVector2D P = Shore + In * (Start - D);
-		AddBox(MatWood, GetActorLocation() + FVector(P.X * M, P.Y * M, DeckZ * M), FVector(20, 200, 5), Rot);
+		constexpr float HalfW = 1.f, HalfThick = 0.025f;
+		const float PictureM = FLakeTerrain::PierBoardsPerPicture * FLakeTerrain::PierBoardMetres;
+		TArray<FVector> V, N;
+		TArray<FVector2D> UV;
+		TArray<int32> Tris;
+		// Along: metres from the inland end; Across: -1..1; the picture wraps over the sides, so the boards' ends show there.
+		auto At = [&](float D, float Across, float Z)
+		{
+			const FVector2D P = Shore + In * (Start + 0.12f - D) + Along * Across;
+			return FVector(P.X, P.Y, DeckZ + Z) * M;
+		};
+		auto Quad = [&](const FVector& A, const FVector& B, const FVector& C, const FVector& D, const FVector& Normal, const FVector2D& UvA, const FVector2D& UvC)
+		{
+			// A, B, C, D round the edge; A -> B runs along the pier (V), B -> C across it (U).
+			const int32 Base = V.Num();
+			V.Append({ A, B, C, D });
+			N.Append({ Normal, Normal, Normal, Normal });
+			UV.Append({ UvA, FVector2D(UvA.X, UvC.Y), UvC, FVector2D(UvC.X, UvA.Y) });
+			const bool bFlip = FVector::DotProduct(FVector::CrossProduct(B - A, C - A), Normal) > 0.f;
+			if (bFlip) { Tris.Append({ Base, Base + 2, Base + 1, Base, Base + 3, Base + 2 }); }
+			else       { Tris.Append({ Base, Base + 1, Base + 2, Base, Base + 2, Base + 3 }); }
+		};
+		const FVector Side(Along.X, Along.Y, 0.f), Out(-In.X, -In.Y, 0.f);
+		const float EndV = Length / PictureM;
+		const float T = HalfThick, L = Length;
+		Quad(At(0, -HalfW, T), At(L, -HalfW, T), At(L, HalfW, T), At(0, HalfW, T), FVector::UpVector, FVector2D(0, 0), FVector2D(1, EndV));
+		Quad(At(0, -HalfW, -T), At(L, -HalfW, -T), At(L, HalfW, -T), At(0, HalfW, -T), FVector::DownVector, FVector2D(0, 0), FVector2D(1, EndV));
+		Quad(At(0, HalfW, T), At(L, HalfW, T), At(L, HalfW, -T), At(0, HalfW, -T), Side, FVector2D(0, 0), FVector2D(0.025f, EndV));
+		Quad(At(0, -HalfW, T), At(L, -HalfW, T), At(L, -HalfW, -T), At(0, -HalfW, -T), -Side, FVector2D(0, 0), FVector2D(0.025f, EndV));
+		// The two ends: the edge of the first / last board (V inside one board, clear of its gap).
+		const float Mid = 0.5f / FLakeTerrain::PierBoardsPerPicture;
+		Quad(At(L, -HalfW, T), At(L, -HalfW, -T), At(L, HalfW, -T), At(L, HalfW, T), Out, FVector2D(0, Mid), FVector2D(1, Mid + 0.02f));
+		Quad(At(0, -HalfW, T), At(0, -HalfW, -T), At(0, HalfW, -T), At(0, HalfW, T), -Out, FVector2D(0, Mid), FVector2D(1, Mid + 0.02f));
+
+		UProceduralMeshComponent* Deck = NewObject<UProceduralMeshComponent>(this, TEXT("PierDeck"), RF_Transient);
+		Deck->SetupAttachment(Root);
+		Deck->SetMobility(EComponentMobility::Static);
+		Deck->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+		Deck->bUseComplexAsSimpleCollision = false;
+		Deck->SetCastShadow(false);
+		Deck->CreateMeshSection(0, V, Tris, N, UV, TArray<FColor>(), TArray<FProcMeshTangent>(), true);
+		Deck->AddCollisionConvexMesh(V);
+		Deck->SetMaterial(0, MatPierDeck);
+		Deck->RegisterComponent();
+		Generated.Add(Deck);
 	}
 	for (float D = 0.f; D <= Length; D += 2.f)
 	{
@@ -2719,7 +2791,8 @@ void ALakeWorld::ApplySkyStage()
 
 void ALakeWorld::BuildSky()
 {
-	UMaterialInterface* SkyMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Sky.M_Sky"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	const TCHAR* const SkyName = Terrain.bLabyrinth ? LabyrinthThemes::Get(Terrain.LabyrinthLevel).Sky : TEXT("M_Sky");
+	UMaterialInterface* SkyMat = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Lake/Materials/%s.%s"), SkyName, SkyName), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	MatLakeSky = nullptr;
 	if (!Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins && !Terrain.bGrandCastle && !Terrain.bBigCastle && !Terrain.bLabyrinth)
 	{

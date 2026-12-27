@@ -192,6 +192,9 @@ struct ANDROIDGAME2_API FLakeTerrain
 	static constexpr float PierLengthMetres = 18.f;
 	static constexpr float PierHalfWidthMetres = 1.15f;
 	static constexpr float PierDeckZMetres = 0.45f;
+	/** The deck is one box with the boards drawn on it (T_PierDeck, tools/art/pier_deck.py): how many boards one picture shows, and how far apart they are. */
+	static constexpr int32 PierBoardsPerPicture = 8;
+	static constexpr float PierBoardMetres = 0.24f;
 	/** True when MetresXY is on the wooden pier deck (from 0.5 m past its inland start out to its far tip). */
 	bool IsOnPier(const FVector2D& MetresXY) const;
 

@@ -3,7 +3,9 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Game/MultiRules.h"
+#include "World/BakedLight.h"
 #include "World/GrandCastleNav.h"
+#include "World/LabyrinthLayout.h"
 #include "World/LakeTerrain.h"
 #include "World/ShadowPainter.h"
 #include "LakeWorld.generated.h"
@@ -12,6 +14,7 @@ class UGrassRingComponent;
 class UProceduralMeshComponent;
 class UHierarchicalInstancedStaticMeshComponent;
 class UInstancedStaticMeshComponent;
+class UPointLightComponent;
 class UMaterialInterface;
 class UStaticMesh;
 
@@ -54,6 +57,11 @@ public:
 	 * (Adreno 610): GPU-bound by pixels, 14 fps at 1536x720 -> ~30 fps at 70 % resolution.
 	 */
 	static bool UseLowEndRendering();
+	/**
+	 * How many lamps may light one 64 px tile of the screen on the phone. Unreal's Android default is 8 and DROPS the rest, so in the
+	 * Grand Castle (97 lamps then, none since its torch light is baked) whole tiles of far halls turned black, others at every step. Only lamps that reach the tile are added up, so near views cost the same.
+	 */
+	static constexpr int32 MaxLightsPerTile = 32;
 	static void ApplyLowEndRenderingSettings();
 
 	/** Finds the lake world in a world (nullptr if the level has none). */
@@ -99,14 +107,21 @@ public:
 	bool IsCastle() const { return Terrain.bCastle; }
 	/** SURVIVAL 2: shattered circular concrete ruined arena from the reference video. */
 	bool IsRuins() const { return Terrain.bRuins; }
-	/** LABYRINTH: 3-storey 4-zone helical braided stone labyrinth. */
+	/** LABYRINTH: the stone mazes of World/LabyrinthLayout, one per level. */
 	bool IsLabyrinth() const { return Terrain.bLabyrinth; }
 	int32 GetLabyrinthLevel() const { return Terrain.LabyrinthLevel; }
+	/** One frame of a labyrinth being played: keys, doors and one-way gates for a player whose feet are here (world cm). */
+	LabyrinthLayout::FRun::FEvents TickLabyrinth(const FVector& PlayerFeet, float DeltaSeconds);
+	const LabyrinthLayout::FRun& GetLabyrinthRun() const { return LabyrinthRun; }
 	/** GRAND CASTLE (Survival map): full 4/4 First Floor (16,384 m², 36 torchlit halls) of a huge medieval castle. */
 	bool IsGrandCastle() const { return Terrain.bGrandCastle; }
-	/** SURVIVAL -> BIG CASTLE: 14,400 m² torchlit RTCW fortress (Floor 1, all 4 quarters, no enemies yet). */
+	/** SURVIVAL -> BIG CASTLE: 18,000 m² torchlit fortress (Floor 1 + Floor 2 Q1, no enemies yet). */
 	bool IsBigCastle() const { return Terrain.bBigCastle; }
 	class UBigCastleTorchesComponent* GetBigCastleTorches() const { return BigCastleTorches; }
+	/** The torch light worked out beforehand for this map's rooms (IsUsed() false: it has none). */
+	const FBakedLight& GetBakedLight() const { return BakedLight; }
+	/** GRAND CASTLE: nothing there is lit by a lamp, so the "sun" plays the torch light around the camera for everything that moves. */
+	void UpdateMoversLight(const FVector& Eye, float DeltaSeconds);
 	/** CASTLE DEFENCE: invisible outer cliff rail (blocks player/ground allies; flyers ignore it). */
 	UInstancedStaticMeshComponent* GetCastleBoundary() const { return CastleBoundary; }
 	/** SURVIVAL: the fog for a viewer there (thinnest in the middle of the field, SurvivalRules::VisibleMetres). */
@@ -331,11 +346,24 @@ private:
 	void CastleBox(UMaterialInterface* Mat, float X0, float X1, float Y0, float Y1, float Z0, float Z1);
 	void CastleBoxPair(UMaterialInterface* Mat, float X0, float X1, float A0, float A1, float Z0, float Z1);
 	void CastleMesh(UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& AtM, const FVector& Scale, float YawDegrees, bool bCollide);
-	/** The indoor version of a material: what wears it gets no sunlight, only the sky's and the rooms' lamps. */
+	/** The indoor version of a material: what wears it gets no sunlight, only the sky's and the baked torch light. */
 	UMaterialInterface* Shade(UMaterialInterface* Mat);
 	static constexpr const TCHAR* ShadeSuffix = TEXT("_Shade");
-	/** SURVIVAL -> BIG CASTLE: Floor 1 (Quarters 1 & 2, 7,200 m^2) torchlit RTCW fortress (World/LakeWorldBigCastle.cpp). */
+	/** SURVIVAL -> BIG CASTLE: Floor 1 (4/4) + Floor 2 (1/4) torchlit medieval fortress (World/LakeWorldBigCastle.cpp). */
 	void BuildBigCastle();
+	/** Torch light's colour in the baked materials (parameter BakedColor). */
+	static const FLinearColor BakedTorchColor;
+	/** Torch light worked out beforehand (World/BakedLight.h): the box it covers in this map, in metres from the actor (turned by
+	 *  YawDegrees about its lowest corner). Call before the first Shade / Torchlit of the rooms. */
+	void UseBakedLight(const FString& Name, const FVector& CornerM, const FVector& SizeM, const FVector& CellM, float Gain, float YawDegrees = 0.f);
+	/** -bakelight (tools/bake-light.sh): works the light out for this map, writes its file and quits. */
+	void BakeLightIfAsked();
+	/** The version of a material that is lit by the baked torch light and by no lamp (needs UseBakedLight). */
+	class UMaterialInstanceDynamic* Torchlit(UMaterialInterface* Mat, const FString& NewName);
+	/** A burning wall torch or fire: AtM = the foot of its flame (metres from the actor), LightM = where its light starts. Power 0 = no light. */
+	void AddTorchFire(const FVector& AtM, const FVector& LightM, float Power, float WidthCm = 42.f, float HeightCm = 76.f);
+	/** The map's flames, made on first use (BuildMesh once all are added). */
+	class UCastleFlameComponent* GetFlames();
 	/** SURVIVAL 2: shattered concrete ruined colosseum pit from the reference video (World/LakeWorldRuins.cpp). */
 	void BuildRuins();
 	void BuildRuinsTerrain();
@@ -343,8 +371,18 @@ private:
 	void BuildRuinsArchitecture();
 	void BuildRuinsRubbleAndDust();
 	void BuildRuinsBoundary();
-	/** LABYRINTH: 3-storey 4-zone helical braided stone labyrinth (World/LakeWorldLabyrinth.cpp). */
+	/** LABYRINTH: the level's maze in the level's own materials (World/LakeWorldLabyrinth.cpp, World/LabyrinthThemes). */
+	void LoadLabyrinthAssets();
 	void BuildLabyrinth();
+	void BuildLabyrinthGates();
+	void BuildLabyrinthProps(int32 TorchStoreys);
+	UPointLightComponent* AddLabyrinthLamp(const FVector& AtM, bool bIndoors, float Candelas, const FLinearColor& Color, float RadiusCm);
+	/** What moves (LabyrinthLayout::FRun), and per gate / key the parts that show it. */
+	LabyrinthLayout::FRun LabyrinthRun;
+	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> LabyrinthGateMovers;
+	UPROPERTY(Transient) TArray<TObjectPtr<class UBoxComponent>> LabyrinthGateBlocks;
+	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> LabyrinthKeyMovers;
+	float LabyrinthClock = 0.f;
 	/** GRAND CASTLE (Survival map): Southwest 1/4 (~4,096 m²) of a colossal castle's first floor (World/LakeWorldGrandCastle.cpp). */
 	void BuildGrandCastle();
 
@@ -422,6 +460,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatBrick;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatRoof;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatWood;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatPierDeck;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatPlaster;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatConcrete;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatPlastic;
@@ -457,8 +496,12 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatMountain;
 	/** Lake map's big old castle walls (M_LakeCastleStone: the user's mossy stone block wall photo). */
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLakeCastleStone;
-	/** Labyrinth mode's towering stone walls (MI_LabyrinthWall: the user's natural fieldstone wall photo). */
+	/** The labyrinth level's walls and floors (LabyrinthThemes) and what stands in its dead ends (materials: one per mesh). */
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLabyrinthWall;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLabyrinthFloor;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> LabyrinthPropMeshes;
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInterface>> LabyrinthPropMaterials;
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInterface>> LabyrinthPropLeaves;
 	UPROPERTY(Transient) TObjectPtr<class UTexture2D> TexCastleGrass;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> CastleBoundary;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> Boundary;
@@ -483,6 +526,11 @@ private:
 	/** CASTLE DEFENCE: the closed yard lies 13 m lower than the rest, so its shadows are drawn on their own. */
 	TArray<struct FShadowCaster> YardShadowCasters;
 	UPROPERTY(Transient) TMap<FString, TObjectPtr<UMaterialInterface>> ShadeMaterials;
+	FBakedLight BakedLight;
+	UPROPERTY(Transient) TObjectPtr<class UVolumeTexture> BakedLightTexture;
+	UPROPERTY(Transient) TObjectPtr<class UCastleFlameComponent> TorchFlames;
+	FVector3f MoversFrom = FVector3f(0.f, 0.f, 1.f);
+	float MoversLight = -1.f;
 	UPROPERTY(Transient) TMap<int32, TObjectPtr<class UTexture2D>> ShadowTextures;
 	/** SURVIVAL: the view distance the fog is set for now (metres). */
 	float ArenaVisible = -1.f;
