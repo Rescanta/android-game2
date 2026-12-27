@@ -394,6 +394,8 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::SurvivalMaps:
 		HUD->SetScreen(EMenuScreen::SurvivalMaps); // (its maps may still be locked)
 		break;
+	case EMenuButton::EscapeFromCastle:
+		break; // still to be made: nothing happens yet
 	case EMenuButton::Extras:
 		if (GM->AreExtrasUnlocked())
 		{
@@ -413,9 +415,16 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::Multi:
 		HUD->SetScreen(EMenuScreen::Multi);
 		break;
+	case EMenuButton::MultiMaps:
+		HUD->SetScreen(EMenuScreen::MultiMaps);
+		break;
 	case EMenuButton::MultiHost:
+		if (!MultiRules::IsOpen(MultiRules::FromIndex(Index), GM->IsSurvivalUnlocked())) // (locked cards aren't tappable; guarded here too)
+		{
+			break;
+		}
 		HUD->SetScreen(EMenuScreen::None);
-		GM->StartMultiHost();
+		GM->StartMultiHost(MultiRules::FromIndex(Index));
 		break;
 	case EMenuButton::MultiJoin:
 	{
@@ -560,7 +569,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 			HUD->SetScreen(EMenuScreen::TestSetup);
 			break;
 		}
-		if (HUD->GetScreen() == EMenuScreen::JoinIp)
+		if (HUD->GetScreen() == EMenuScreen::JoinIp || HUD->GetScreen() == EMenuScreen::MultiMaps)
 		{
 			HUD->SetScreen(EMenuScreen::Multi);
 			break;
@@ -1056,7 +1065,8 @@ void AFPSPlayerController::PlayerTick(float DeltaTime)
 		TickNetClient();
 	}
 	static const bool bBot = FParse::Param(FCommandLine::Get(), TEXT("mpbot"));
-	if (bBot && !bMenu)
+	const ALakeGameMode* BotMode = bBot ? GetWorld()->GetAuthGameMode<ALakeGameMode>() : nullptr;
+	if (bBot && (!bMenu || (BotMode && BotMode->GetMatchState() == ELakeMatchState::Dead)))
 	{
 		TickBot();
 	}
@@ -1142,6 +1152,10 @@ void AFPSPlayerController::TickNetClient()
 	AFPSHUD* HUD = GetHUD<AFPSHUD>();
 	const ALakeGameState* GS = ALakeGameState::Get(GetWorld());
 	const bool bOver = GS && GS->bGameOver;
+	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && PlayerCameraManager)
+	{
+		Lake->UpdateArenaFog(PlayerCameraManager->GetCameraLocation()); // FOG: as thick as where this player stands
+	}
 	// The menu (pause / game over) or the game: no game mode here to switch it.
 	const bool bWantMenu = !GetPawn() || bOver || (HUD && (HUD->bClientMenu || HUD->GetScreen() != EMenuScreen::None));
 	if (bWantMenu != bMenu)
@@ -1174,6 +1188,18 @@ void AFPSPlayerController::TickBot()
 	// Test hook (-mpbot, headless multiplayer check): turn to the nearest creature and keep firing the pistol. Run
 	// offscreen, it also takes a few screenshots (Saved/Screenshots/mp_*.png) of what this phone shows.
 	BotTime += GetWorld()->GetDeltaSeconds();
+	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); GM && GM->GetMatchState() == ELakeMatchState::Dead)
+	{
+		// Both down: the host presses PLAY AGAIN after 4 s.
+		BotOverTime += GetWorld()->GetDeltaSeconds();
+		if (BotOverTime > 4.f)
+		{
+			BotOverTime = -1000.f;
+			UE_LOG(LogTemp, Log, TEXT("Multiplayer bot: PLAY AGAIN"));
+			GM->StartNewGame(true);
+		}
+		return;
+	}
 	for (int32 i = 0; i < 3; ++i)
 	{
 		const float At = 10.f + i * 6.f;

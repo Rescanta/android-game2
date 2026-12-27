@@ -106,9 +106,9 @@ void AFPSCharacter::BeginPlay()
 		Health = MaxHealth; // a joined phone gets it from the host
 	}
 	bNetworked = GetNetMode() != NM_Standalone;
-	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->IsMultiArena())
+	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->IsMultiplayer())
 	{
-		bMultiArena = true;
+		bMultiplayer = true;
 		Arsenal = MultiRules::StartingArsenal();
 		Grenades = MultiRules::Grenades;
 	}
@@ -258,7 +258,7 @@ void AFPSCharacter::ClientRefill_Implementation()
 
 void AFPSCharacter::RefillAll()
 {
-	Grenades = bMultiArena ? MultiRules::Grenades : 0;
+	Grenades = bMultiplayer ? MultiRules::Grenades : 0;
 	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
 	{
 		const EWeapon W = Arsenal.GetWeaponInSlot(i);
@@ -949,7 +949,7 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	}
 	UpdateCodes(DeltaSeconds);
 	Arsenal.Tick(DeltaSeconds);
-	if (bMultiArena)
+	if (bMultiplayer)
 	{
 		MultiRules::KeepUnlimitedFull(Arsenal); // the pistol never runs out (the HUD shows only its magazine)
 	}
@@ -1883,7 +1883,7 @@ void AFPSCharacter::MulticastRaiseWall_Implementation(FVector_NetQuantize Base, 
 bool AFPSCharacter::ThrowGrenade()
 {
 	const double Now = GetWorld()->GetTimeSeconds();
-	if (!bMultiArena || IsDead() || Grenades <= 0 || Now - LastGrenade < MultiRules::GrenadeSeconds)
+	if (!bMultiplayer || IsDead() || Grenades <= 0 || Now - LastGrenade < MultiRules::GrenadeSeconds)
 	{
 		return false;
 	}
@@ -1924,6 +1924,14 @@ void AFPSCharacter::MulticastGrenade_Implementation(FVector_NetQuantize From, FV
 	if (Bomb && !HasAuthority())
 	{
 		Bomb->MakePicture();
+	}
+}
+
+void AFPSCharacter::MulticastWallDown_Implementation()
+{
+	if (!HasAuthority())
+	{
+		AWallBlock::CrumbleOf(GetWorld(), this);
 	}
 }
 

@@ -1,13 +1,83 @@
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Ally/AllyFighter.h"
+#include "Audio/MusicRules.h"
+#include "Components/CapsuleComponent.h"
+#include "Enemy/EnemyCreature.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "Game/LakeGameMode.h"
 #include "Game/MultiRules.h"
+#include "Game/Survival2Rules.h"
+#include "Game/SurvivalMaps.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/WorldSettings.h"
+#include "Player/FPSCharacter.h"
+#include "Player/WallBlock.h"
+#include "World/GrandCastleLayout.h"
+#include "World/GrandCastleNav.h"
+#include "World/LakeWorld.h"
+#include "World/RuinsLayout.h"
 #include "Game/SurvivalRules.h"
 #include "World/LakeTerrain.h"
 
 namespace MultiTestsLocal
 {
 	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
+
+	/** The world a host's phone loads for that map. */
+	struct FMultiWorld
+	{
+		UWorld* World = nullptr;
+		ALakeWorld* Lake = nullptr;
+		explicit FMultiWorld(MultiRules::EMap Map)
+		{
+			World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("MultiWorld"));
+			FWorldContext& Ctx = GEngine->CreateNewWorldContext(EWorldType::Game);
+			Ctx.SetCurrentWorld(World);
+			const FURL URL(nullptr, *(TEXT("/Game/Maps/Lake?") + MultiRules::HostOptions(Map)), TRAVEL_Absolute);
+			World->InitializeActorsForPlay(URL);
+			World->BeginPlay();
+			if (AWorldSettings* WS = World->GetWorldSettings())
+			{
+				WS->NotifyBeginPlay();
+			}
+			Lake = World->SpawnActor<ALakeWorld>();
+			Tick(3);
+		}
+		~FMultiWorld()
+		{
+			GEngine->DestroyWorldContext(World);
+			World->DestroyWorld(false);
+		}
+		void Tick(int32 Frames = 1)
+		{
+			for (int32 i = 0; i < Frames; ++i)
+			{
+				++GFrameCounter;
+				World->Tick(LEVELTICK_All, 1.f / 60.f);
+			}
+		}
+		FVector At(const FVector& M) const { return Lake->GetActorLocation() + M * 100.f; }
+		FVector FeetM(const APawn* P) const { return Lake->ToMetres(P->GetActorLocation() - FVector(0, 0, P->GetSimpleCollisionHalfHeight())); }
+		AEnemyCreature* Spear(const FVector& FloorM)
+		{
+			const FTransform T(FRotator::ZeroRotator, At(FloorM) + FVector(0, 0, 120.f));
+			AEnemyCreature* E = World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), T);
+			E->SetKind(EEnemyKind::Spear);
+			E->MakeSurvivor(1);
+			E->FinishSpawning(T);
+			return E;
+		}
+		/** Somebody for them to go for, who just stands there. */
+		AAllyFighter* Victim(const FVector& FloorM)
+		{
+			AAllyFighter* F = World->SpawnActor<AAllyFighter>(AAllyFighter::StaticClass(), FTransform(At(FloorM) + FVector(0, 0, 100.f)));
+			F->SetActorTickEnabled(false);
+			return F;
+		}
+	};
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMultiRulesTest, "AndroidGame2.Game.MultiRules", MultiTestsLocal::Flags)
@@ -141,6 +211,197 @@ bool FMultiFieldTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("flat"), T.Height(10.f, -20.f), T.Height(-40.f, 35.f));
 	TestTrue(TEXT("ground covers the fog band"), T.HalfX >= MultiRules::FloorHalfMetres);
 	TestEqual(TEXT("single player survival keeps its fog field"), FLakeTerrain::MakeArena(SurvivalRules::ArenaHalfMetres).bEdgeFog, false);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMultiMapsTest, "AndroidGame2.Game.MultiMaps", MultiTestsLocal::Flags)
+bool FMultiMapsTest::RunTest(const FString& Parameters)
+{
+	using namespace MultiRules;
+	// Every SURVIVAL map can be hosted (same order, name and picture), and the plain square.
+	TestEqual(TEXT("all survival maps + the plain square"), NumMaps, SurvivalMaps::Num + 1);
+	for (int32 i = 0; i < SurvivalMaps::Num; ++i)
+	{
+		TestEqual(TEXT("same map on the same card"), FString(Get(EMap(i)).Name), FString(SurvivalMaps::Get(SurvivalMaps::EMap(i)).Name));
+		TestFalse(TEXT("locked like for one player"), IsOpen(EMap(i), false));
+		TestTrue(TEXT("open like for one player"), IsOpen(EMap(i), true));
+	}
+	TestTrue(TEXT("the plain square is never locked"), IsOpen(EMap::Nothingness, false));
+	TestEqual(TEXT("bad index"), FromIndex(99), EMap::Nothingness);
+	TestEqual(TEXT("no map told"), FromOption(FString()), EMap::Nothingness);
+	for (int32 i = 0; i < NumMaps; ++i)
+	{
+		const EMap Map = EMap(i);
+		TestEqual(TEXT("option read back"), FromOption(Get(Map).Option), Map);
+		TestNotNull(FString::Printf(TEXT("picture of %s"), Get(Map).Name), LoadObject<UTexture2D>(nullptr, Get(Map).Texture, nullptr, LOAD_NoWarn | LOAD_Quiet));
+		// The host's world builds that map, multiplayer on.
+		MultiTestsLocal::FMultiWorld W(Map);
+		TestTrue(TEXT("multiplayer"), W.Lake->IsMultiplayer());
+		TestEqual(FString::Printf(TEXT("%s is built"), Get(Map).Name), W.Lake->GetMultiMap(), Map);
+		TestEqual(TEXT("host's map"), ALakeWorld::MultiMapOf(*W.World), Map);
+		// The same rules everywhere: survival waves, no shop, the same guns.
+		ALakeGameMode* GM = W.World->SpawnActor<ALakeGameMode>();
+		FString Error;
+		GM->InitGame(TEXT("/Game/Maps/Lake"), TEXT("?") + HostOptions(Map), Error);
+		TestTrue(TEXT("multiplayer game"), GM->IsMulti() && GM->IsSurvival() && !GM->IsSurvival2() && !GM->IsGrandCastle());
+		FString Told;
+		GM->GameWelcomePlayer(nullptr, Told);
+		TestEqual(TEXT("the joining phone is told the map"), FromOption(Told), Map);
+		GM->StartNewGame(true);
+		TestFalse(TEXT("no shop at the start"), GM->IsInStartShop());
+		TestTrue(TEXT("waits for player 2"), GM->IsWaitingForPlayer());
+		TestEqual(TEXT("nobody comes meanwhile"), GM->GetAliveEnemies(), 0);
+		AFPSCharacter* C = W.World->SpawnActor<AFPSCharacter>(AFPSCharacter::StaticClass(), W.Lake->GetPlayerSpawnTransform());
+		if (TestNotNull(TEXT("player"), C))
+		{
+			TestTrue(TEXT("unlimited pistol"), C->HasUnlimitedPistol());
+			TestEqual(TEXT("grenades"), C->GetGrenades(), Grenades);
+			TestTrue(TEXT("the multiplayer guns"), C->GetArsenal().Has(EWeapon::Shotgun) && C->GetArsenal().Has(EWeapon::WallGun) && C->GetArsenal().Has(EWeapon::Knife));
+		}
+	}
+	TestEqual(TEXT("fog's music"), ALakeGameMode::MusicModeOf(EMap::Fog), EMusicMode::Fog);
+	TestEqual(TEXT("ruins' music"), ALakeGameMode::MusicModeOf(EMap::Ruins), EMusicMode::Ruins);
+
+	// RUINS: a wave never appears next to either player, wherever the two are, and always inside the pit.
+	FRandomStream Rng(3);
+	const TArray<TArray<FVector2D>> Cases = { { FVector2D(0.f, -1.5f), FVector2D(0.f, 1.5f) }, { FVector2D(-30.f, 0.f), FVector2D(30.f, 0.f) },
+		{ FVector2D(0.f, 20.f), FVector2D(0.f, -8.f) }, { FVector2D(20.f, 20.f) } };
+	for (const TArray<FVector2D>& Players : Cases)
+	{
+		for (int32 Try = 0; Try < 20; ++Try)
+		{
+			const TArray<FVector2D> Spots = Survival2Rules::WaveSpawns(Players, MinEnemySpawnMetres, Rng, 6 + 6 * (Try % 3));
+			TestEqual(TEXT("everybody placed"), Spots.Num(), 6 + 6 * (Try % 3));
+			for (const FVector2D& P : Spots)
+			{
+				TestTrue(FString::Printf(TEXT("ruins spawn %.1f m from the nearest player"), NearestPlayerMetres(P, Players)), NearestPlayerMetres(P, Players) >= MinEnemySpawnMetres - 0.01f);
+				TestTrue(TEXT("in the pit"), RuinsLayout::IsInsideArena(P.X, P.Y));
+			}
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGrandCastleNavTest, "AndroidGame2.World.GrandCastleNav", MultiTestsLocal::Flags)
+bool FGrandCastleNavTest::RunTest(const FString& Parameters)
+{
+	using namespace GrandCastleLayout;
+	MultiTestsLocal::FMultiWorld W(MultiRules::EMap::GrandCastle);
+	FGrandCastleNav& Nav = W.Lake->GetGrandCastleNav();
+	const FVector Start(PlayerSpawnXY(), BaseZ);
+	TestTrue(TEXT("free at the start"), Nav.IsFreeAt(Start));
+
+	// A free spot in every hall, and every one of them can be reached from the start; the landings up the stairs too.
+	TArray<FVector> Spots;
+	for (const FRoomSpec& R : Rooms())
+	{
+		FVector Best(R.Center(), BaseZ);
+		float BestD = 1e9f;
+		for (float X = R.X0 + 1.f; X < R.X1; X += 1.f)
+		{
+			for (float Y = R.Y0 + 1.f; Y < R.Y1; Y += 1.f)
+			{
+				const FVector P(X, Y, BaseZ);
+				if (Nav.IsFreeAt(P) && FVector2D::Distance(FVector2D(P), R.Center()) < BestD)
+				{
+					BestD = FVector2D::Distance(FVector2D(P), R.Center());
+					Best = P;
+				}
+			}
+		}
+		Spots.Add(Best);
+	}
+	for (const FGrandStairSpec& St : GrandStairs())
+	{
+		Spots.Add(FVector((St.LandX0 + St.LandX1) * 0.5f, (St.Y0 + St.Y1) * 0.5f, St.LandingZ));
+	}
+	for (const FVector& P : Spots)
+	{
+		const float Metres = Nav.WalkMetres(Start, P);
+		TestTrue(FString::Printf(TEXT("way to %s: %.0f m"), *P.ToCompactString(), Metres), Metres >= 0.f && Metres < 260.f);
+	}
+
+	// Waves: never near a player, never inside a wall or a pillar.
+	FRandomStream Rng(5);
+	const TArray<TArray<FVector>> Cases = { { Start }, { Start, FVector(Room(35).Center() + FVector2D(4.f, 4.f), BaseZ) }, { Spots[14], Spots[21] } };
+	for (const TArray<FVector>& Players : Cases)
+	{
+		for (const int32 Count : { 6, 18 })
+		{
+			const TArray<FVector2D> Wave = Nav.SpawnPoints(Players, Count, Rng);
+			TestEqual(TEXT("everybody placed"), Wave.Num(), Count);
+			for (const FVector2D& P : Wave)
+			{
+				TestTrue(TEXT("free floor"), Nav.IsFreeAt(FVector(P, BaseZ)));
+				for (const FVector& Player : Players)
+				{
+					TestTrue(TEXT("20 m from every player"), FVector2D::Distance(P, FVector2D(Player)) >= 20.f);
+				}
+			}
+		}
+	}
+
+	// Real spear creatures get to somebody standing anywhere: far halls, the top of the stairs.
+	struct FWalk { FVector From, To; };
+	const FWalk Walks[] = { { Spots[35], Start }, { Spots[0], Spots[21] }, { Spots[30], Spots[8] }, { Spots[14], Spots[36] }, { Spots[20], Spots[39] }, { Spots[37], Spots[5] } };
+	for (const FWalk& Walk : Walks)
+	{
+		AAllyFighter* Victim = W.Victim(Walk.To);
+		AEnemyCreature* E = W.Spear(Walk.From);
+		const float Way = Nav.WalkMetres(Walk.From, Walk.To);
+		float Reached = -1.f;
+		for (int32 f = 0; f < 60 * 60 && Reached < 0.f; ++f)
+		{
+			W.Tick();
+			if (FVector::Dist(W.FeetM(E), W.FeetM(Victim)) < 2.f)
+			{
+				Reached = f / 60.f;
+			}
+		}
+		TestTrue(FString::Printf(TEXT("creature from %s to %s (%.0f m) there after %.1f s (at %s now)"), *Walk.From.ToCompactString(), *Walk.To.ToCompactString(), Way, Reached,
+			*W.FeetM(E).ToCompactString()), Reached >= 0.f && Reached < 6.f + Way / 3.f); // (walking pace is 3.4 m/s)
+		AddInfo(FString::Printf(TEXT("%.0f m in %.1f s"), Way, Reached));
+		E->Destroy();
+		Victim->Destroy();
+	}
+
+	// Somebody walled in: a corner bastion's doorways closed with wall-gun walls. They go round while one way is open,
+	// and break a wall down when none is.
+	{
+		const FRoomSpec& Bastion = Room(0);
+		const FVector Inside = Spots[0], Outside = Spots[7];
+		TArray<FTransform> Doors;
+		for (const FDoorway& D : Doorways())
+		{
+			if (D.RoomA == Bastion.Id || D.RoomB == Bastion.Id)
+			{
+				const float Across = (D.WallMin + D.WallMax) * 0.5f;
+				Doors.Add(FTransform(FRotator(0.f, D.bAlongX ? 0.f : 90.f, 0.f), D.bAlongX ? FVector(D.MidAlong(), Across, BaseZ) : FVector(Across, D.MidAlong(), BaseZ)));
+			}
+		}
+		TestEqual(TEXT("the bastion has two doorways"), Doors.Num(), 2);
+		TArray<AWallBlock*> Walls;
+		for (int32 i = 0; i < Doors.Num(); ++i)
+		{
+			bool bOff = false;
+			W.Lake->GetGrandCastleNav().NextPoint(Outside, Inside, &bOff);
+			TestFalse(TEXT("one way still open"), bOff);
+			Walls.Add(AWallBlock::Raise(W.World, W.At(Doors[i].GetLocation()), Doors[i].Rotator().Yaw, 0.f, WallRules::WidthCm, 10));
+			W.Tick(60);
+		}
+		bool bOff = false;
+		W.Lake->GetGrandCastleNav().NextPoint(Outside, Inside, &bOff);
+		TestTrue(TEXT("walled off"), bOff);
+		AAllyFighter* Victim = W.Victim(Inside);
+		AEnemyCreature* E = W.Spear(Outside);
+		bool bThere = false;
+		for (int32 f = 0; f < 60 * 60 && !bThere; ++f)
+		{
+			W.Tick();
+			bThere = FVector::Dist(W.FeetM(E), W.FeetM(Victim)) < 2.f;
+		}
+		TestTrue(FString::Printf(TEXT("breaks in (at %s)"), *W.FeetM(E).ToCompactString()), bThere);
+	}
 	return true;
 }
 

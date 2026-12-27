@@ -2,6 +2,8 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Game/MultiRules.h"
+#include "World/GrandCastleNav.h"
 #include "World/LakeTerrain.h"
 #include "World/ShadowPainter.h"
 #include "LakeWorld.generated.h"
@@ -84,8 +86,15 @@ public:
 	bool IsArena() const { return Terrain.bArena; }
 	/** TEST: totally plain flat square floor (no grass, no fog, nothing else at all). */
 	bool IsPlainArena() const { return Terrain.bPlainArena; }
-	/** SURVIVAL MULTIPLAYER: the plain square with the fog band only at its edges. */
+	/** SURVIVAL MULTIPLAYER on NOTHINGNESS: the plain square with the fog band only at its edges. */
 	bool IsMultiArena() const { return Terrain.bEdgeFog; }
+	/** A SURVIVAL MULTIPLAYER game, whichever map (known on both phones). */
+	bool IsMultiplayer() const { return bMultiplayer; }
+	/** The map of the multiplayer game this world is loaded for: the host's own "?MultiMap=", on the joining phone what
+	 *  the host told it (ALakeGameMode::GameWelcomePlayer). */
+	static MultiRules::EMap MultiMapOf(const UWorld& World);
+	/** The multiplayer map being shown. */
+	MultiRules::EMap GetMultiMap() const;
 	/** CASTLE DEFENCE: open 3D hilltop castle courtyard overlooking an alpine valley. */
 	bool IsCastle() const { return Terrain.bCastle; }
 	/** SURVIVAL 2: shattered circular concrete ruined arena from the reference video. */
@@ -176,6 +185,9 @@ public:
 	 *  stairs (CastleNav). The goal is first moved to the nearest spot of its room one can stand on. OutLengthCm: the
 	 *  whole way. */
 	FVector2D CastleWalkPoint(const FVector& FromFeet, const FVector& ToFeet, float* OutLengthCm = nullptr) const;
+	/** GRAND CASTLE: the way through its halls (made on first use; ALakeGameMode asks for it while the map loads), with the
+	 *  wall-gun walls standing now. */
+	FGrandCastleNav& GetGrandCastleNav() const;
 	/** The invisible wall round the lake map just inside the fog (bosses coming out of the woods walk through it). */
 	UInstancedStaticMeshComponent* GetBoundary() const { return Boundary; }
 
@@ -344,6 +356,8 @@ private:
 	UInstancedStaticMeshComponent* GetBatch(UStaticMesh* Mesh, UMaterialInterface* Material, bool bCollide = true);
 
 	FLakeTerrain Terrain;
+	bool bMultiplayer = false;
+	mutable FGrandCastleNav GrandCastleNav;
 
 	UPROPERTY(VisibleAnywhere, Category = "Lake")
 	TObjectPtr<USceneComponent> Root;

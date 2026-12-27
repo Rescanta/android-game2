@@ -50,6 +50,7 @@ enum class EMenuButton : uint8
 	SurvivalMaps, // extras: SURVIVAL opens the map choice (and MULTIPLAYER)
 	ContinueLake, // main menu: CONTINUE, the newest Lake save
 	Extras,       // main menu: opens EXTRAS (SURVIVAL, CASTLE DEFENCE)
+	EscapeFromCastle, // main menu: a game mode still to be made, does nothing yet
 	CastleSurvival, // extras: 3D castle defence map
 	TestMode,     // main menu / pause / end: open Test enemy setup
 	TestMinus10,  // Test setup: Index = enemy option (-10)
@@ -76,12 +77,13 @@ enum class EMenuButton : uint8
 	PhoneKeyboard, // code / save name: type it with the phone's own keyboard
 	ReplayDay1,   // Lake victory screen: play from day 1 keeping all weapons & money
 	DifficultyStart, // difficulty screen: the new game that asked for it begins
+	MultiMaps,    // multiplayer screen, HOST GAME: choose the map (MultiHost: Index = MultiRules::EMap)
 	Labyrinth,       // main menu / pause / victory: open the Labyrinth level grid
 	LabyrinthLevel,  // Labyrinth level grid / restart / play again: Index = level (1..TotalLevels)
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, DayLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, DayLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
 
@@ -184,6 +186,10 @@ private:
 	float WrappedText(const FString& S, const FVector2D& TopCentre, float Scale, const FLinearColor& Color, float MaxWidth);
 	/** SURVIVAL: choose the map (picture + record per map) or MULTIPLAYER. */
 	void DrawSurvivalMaps();
+	/** MULTIPLAYER -> HOST GAME: the map to play on. */
+	void DrawMultiMaps();
+	/** One map to choose: a picture with a line of text on it and its name under it (a tap = Which / Index). */
+	void DrawMapCard(const FBox2D& Card, const TCHAR* Texture, const FString& Name, const FString& Line, bool bOpen, EMenuButton Which, int32 Index, float NameScale, float LineScale);
 	/** Store version: LOCKED (last days + EXTRAS), the countdown and the payment button (DayLock). */
 	void DrawDayLocked();
 	/** Store version: the privacy policy in short (store/privacy-policy.html is the full one). */
@@ -210,6 +216,8 @@ private:
 	void DrawCastleMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	void DrawDamageArrows(const class AFPSCharacter* C, const FVector2D& Mid);
 	void DrawMinimap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
+	/** Multiplayer (both phones): the minimap of the map being played. */
+	void DrawMultiMinimap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	/** Mission 1 until the player's first kill: a red arrow turning towards the closest enemy + how far away it is. */
 	void DrawEnemyPointer(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	void DrawBriefing(const class ALakeGameMode* GM);
@@ -258,7 +266,7 @@ private:
 	float SafeLeft = 0.f, SafeRight = 0.f;
 	FFpsCounter FpsCounter;
 	/** The survival map pictures (loaded on first use; null if missing = a plain dark card). */
-	UPROPERTY(Transient) TArray<TObjectPtr<class UTexture2D>> MapPictures;
+	UPROPERTY(Transient) TMap<FName, TObjectPtr<class UTexture2D>> MapPictures;
 	/** Guns & Monsters main menu logo (/Game/UI/T_GameLogo). */
 	UPROPERTY(Transient) TObjectPtr<class UTexture2D> GameLogoTex;
 	bool bTriedLoadGameLogo = false;
