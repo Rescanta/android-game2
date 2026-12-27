@@ -108,18 +108,31 @@ bool FBigCastleLayoutTest::RunTest(const FString& Parameters)
 	TestNearlyEqual(TEXT("Q3 Royal overlook balcony floor at +2.8 m"), FloorZAt(FVector(-30.f, 42.5f, 3.0f)), 2.8f, 0.05f);
 	TestNearlyEqual(TEXT("Q4 Command overlook balcony floor at +2.8 m"), FloorZAt(FVector(4.f, 42.5f, 3.0f)), 2.8f, 0.05f);
 
-	// Floor 2 Quarter 1 (1/4 of Floor 2 = 3,600 m^2) layout & elevation checks!
-	TestEqual(TEXT("Floor 2 Quarter 1 built (1/4)"), Floor2BuiltQuarters, 1);
-	TestNearlyEqual(TEXT("Floor 2 built area = 3,600 m^2"), Floor2BuiltAreaSqM, 3600.f, 1.f);
+	// Complete Floor 2 (all 4 quarters = 14,400 m^2) layout & elevation checks!
+	TestEqual(TEXT("All four Floor 2 quarters built (4/4)"), Floor2BuiltQuarters, 4);
+	TestNearlyEqual(TEXT("Complete Floor 2 built area = 14,400 m^2"), Floor2BuiltAreaSqM, 14400.f, 1.f);
 	int32 F2Rooms = 0, F2Torches = 0;
 	for (const FRoom& R : Rooms()) { if (R.Floor == 2) { ++F2Rooms; } }
 	for (const FTorchSpec& Torch : Torches()) { if (Torch.PosM.Z >= Floor2Z) { ++F2Torches; } }
-	TestTrue(TEXT("Floor 2 Q1 has >= 7 rooms (6 halls + SW Bastion Upper Tower)"), F2Rooms >= 7);
-	TestTrue(TEXT("Floor 2 Q1 has >= 30 torches/braziers/fireplaces"), F2Torches >= 30);
-	TestTrue(TEXT("Floor 2 room label differs from Floor 1 at same XY"),
+	TestTrue(TEXT("Complete Floor 2 has >= 28 rooms (24 halls + 4 Upper Bastion Towers)"), F2Rooms >= 28);
+	TestTrue(TEXT("Complete Floor 2 has >= 120 torches/braziers/fireplaces"), F2Torches >= 120);
+	TestTrue(TEXT("Floor 2 room label differs from Floor 1 at same XY (Q1)"),
 		RoomLabelAt(FVector(-44.f, -25.5f, Floor2Z + 1.f)) != RoomLabelAt(FVector(-44.f, -25.5f, 1.f)));
-	TestNearlyEqual(TEXT("Floor 2 deck elevation is 6.0 m"), FloorZAt(FVector(-44.f, -25.5f, Floor2Z + 0.5f)), Floor2Z, 0.02f);
+	TestTrue(TEXT("Floor 2 room label differs from Floor 1 at same XY (Q2)"),
+		RoomLabelAt(FVector(44.f, -25.5f, Floor2Z + 1.f)) != RoomLabelAt(FVector(44.f, -25.5f, 1.f)));
+	TestTrue(TEXT("Floor 2 room label differs from Floor 1 at same XY (Q3)"),
+		RoomLabelAt(FVector(-17.5f, 48.f, Floor2Z + 1.f)) != RoomLabelAt(FVector(-17.5f, 48.f, 1.f)));
+	TestTrue(TEXT("Floor 2 room label differs from Floor 1 at same XY (Q4)"),
+		RoomLabelAt(FVector(17.5f, 48.f, Floor2Z + 1.f)) != RoomLabelAt(FVector(17.5f, 48.f, 1.f)));
+	TestNearlyEqual(TEXT("Floor 2 Q1 deck elevation is 6.0 m"), FloorZAt(FVector(-44.f, -25.5f, Floor2Z + 0.5f)), Floor2Z, 0.02f);
+	TestNearlyEqual(TEXT("Floor 2 Q2 deck elevation is 6.0 m"), FloorZAt(FVector(44.f, -25.5f, Floor2Z + 0.5f)), Floor2Z, 0.02f);
+	TestNearlyEqual(TEXT("Floor 2 Q3 deck elevation is 6.0 m"), FloorZAt(FVector(-15.5f, 4.5f, Floor2Z + 0.5f)), Floor2Z, 0.02f);
+	TestNearlyEqual(TEXT("Floor 2 Q3 Upper Crown dais elevation is 6.6 m"), FloorZAt(FVector(-17.5f, 55.f, Floor2CrownDaisZ + 0.5f)), Floor2CrownDaisZ, 0.02f);
+	TestNearlyEqual(TEXT("Floor 2 Q4 deck elevation is 6.0 m"), FloorZAt(FVector(17.5f, 46.f, Floor2Z + 0.5f)), Floor2Z, 0.02f);
 	TestTrue(TEXT("Q1 stair well is open down to stairs"), FloorZAt(FVector(-13.f, -34.45f, Floor2Z + 0.2f)) < Floor2Z - 0.5f);
+	TestTrue(TEXT("Q2 stair well is open down to stairs"), FloorZAt(FVector(9.f, -34.45f, Floor2Z + 0.2f)) < Floor2Z - 0.5f);
+	TestTrue(TEXT("Q3 stair well is open down to stairs"), FloorZAt(FVector(-25.f, 41.55f, Floor2Z + 0.2f)) < Floor2Z - 0.5f);
+	TestTrue(TEXT("Q4 stair well is open down to stairs"), FloorZAt(FVector(9.f, 41.55f, Floor2Z + 0.2f)) < Floor2Z - 0.5f);
 
 	return true;
 }
@@ -144,7 +157,8 @@ bool FBigCastleWorldBuildTest::RunTest(const FString& Parameters)
 	const UBigCastleTorchesComponent* Torches = WorldActor->GetBigCastleTorches();
 	if (TestNotNull(TEXT("BigCastleTorches component built"), Torches))
 	{
-		TestTrue(TEXT("At least 125 torches & braziers placed across all 4 quarters"), Torches->GetTorchCount() >= 125);
+		TestTrue(TEXT("At least 230 torches & braziers placed across complete Floor 1 + Floor 2"), Torches->GetTorchCount() >= 230);
+		TestTrue(TEXT("Flame quad capacity covers every Big Castle torch"), Torches->GetTorchCount() <= UBigCastleTorchesComponent::MaxFlameQuads);
 		TestEqual(TEXT("12 pooled flickering point lights"), Torches->GetLightPoolCount(), UBigCastleTorchesComponent::LightPoolSize);
 	}
 
@@ -191,6 +205,31 @@ bool FBigCastleWorldBuildTest::RunTest(const FString& Parameters)
 		{ TEXT("F2 Q1 Royal Cartography"),     FVector2D(-24.f, -43.f),                    Floor2Z, false },
 		{ TEXT("F2 Q1 Upper Armory"),          FVector2D(-8.f, -47.5f),                    Floor2Z, false },
 		{ TEXT("F2 Q1 SW Bastion Upper Tower"),SWBastionCenter() + FVector2D(1.5f, 0.f),   Floor2Z, false },
+		// Floor 2 Quarter 2 (all 6 halls + SE Bastion Upper Watchtower at Z = 6.0 m!)
+		{ TEXT("F2 Q2 Upper Gothic Gallery"),  FVector2D(35.f, -8.0f),                     Floor2Z, false },
+		{ TEXT("F2 Q2 Royal Ballroom"),        FVector2D(15.f, -20.0f),                    Floor2Z, false },
+		{ TEXT("F2 Q2 High Royal Library"),    FVector2D(44.f, -25.5f),                    Floor2Z, false },
+		{ TEXT("F2 Q2 Archery Gallery"),       FVector2D(15.f, -42.0f),                    Floor2Z, false },
+		{ TEXT("F2 Q2 Chancellor's Treasury"), FVector2D(38.f, -42.5f),                    Floor2Z, false },
+		{ TEXT("F2 Q2 East Captain's Quarters"),FVector2D(52.5f, -43.0f),                  Floor2Z, false },
+		{ TEXT("F2 Q2 SE Bastion Upper Tower"),SEBastionCenter() + FVector2D(-1.5f, 0.f),  Floor2Z, false },
+		// Floor 2 Quarter 3 (all 6 halls + NW Bastion Upper Watchtower at Z = 6.0 m + Upper Crown Dais at 6.6 m!)
+		{ TEXT("F2 Q3 Royal Tapestry Hall"),   FVector2D(-44.5f, 4.5f),                    Floor2Z, false },
+		{ TEXT("F2 Q3 Upper Knights' Rotunda"),FVector2D(-15.5f, 4.5f),                    Floor2Z, false },
+		{ TEXT("F2 Q3 Upper Cloister Skywalk"),FVector2D(-54.5f, 23.0f),                   Floor2Z, false },
+		{ TEXT("F2 Q3 Heralds' Hall & Hearth"),FVector2D(-12.5f, 25.0f),                   Floor2Z, false },
+		{ TEXT("F2 Q3 Royal Guest Chambers"),  FVector2D(-46.5f, 44.0f),                   Floor2Z, false },
+		{ TEXT("F2 Q3 Upper Crown Hall Nave"), FVector2D(-17.5f, 44.0f),                   Floor2Z, false },
+		{ TEXT("F2 Q3 Upper Crown Dais"),      FVector2D(-17.5f, 54.5f),                   Floor2CrownDaisZ, false },
+		{ TEXT("F2 Q3 NW Bastion Upper Tower"),NWBastionCenter() + FVector2D(1.5f, 0.f),   Floor2Z, false },
+		// Floor 2 Quarter 4 (all 6 halls + NE Bastion Upper Watchtower at Z = 6.0 m!)
+		{ TEXT("F2 Q4 Upper Armorsmith's"),    FVector2D(15.f, 4.5f),                      Floor2Z, false },
+		{ TEXT("F2 Q4 Upper Steward's Pantry"),FVector2D(41.f, 10.0f),                     Floor2Z, false },
+		{ TEXT("F2 Q4 Grand Upper Colonnade"), FVector2D(11.f, 30.0f),                     Floor2Z, false },
+		{ TEXT("F2 Q4 Royal Portrait Gallery"),FVector2D(42.f, 30.0f),                     Floor2Z, false },
+		{ TEXT("F2 Q4 High Command Council"),  FVector2D(17.5f, 44.5f),                    Floor2Z, false },
+		{ TEXT("F2 Q4 NE Watch Command"),      FVector2D(46.f, 44.5f),                     Floor2Z, false },
+		{ TEXT("F2 Q4 NE Bastion Upper Tower"),NEBastionCenter() + FVector2D(-1.5f, 0.f),  Floor2Z, false },
 	};
 	for (const FRoomCheck& C : Checks)
 	{
@@ -203,7 +242,8 @@ bool FBigCastleWorldBuildTest::RunTest(const FString& Parameters)
 			TestNearlyEqual(FString::Printf(TEXT("%s floor elevation"), C.Name), float(FloorHit.Location.Z), C.ExpectedFloorZ * 100.f, 25.f);
 		}
 		FHitResult CeilHit;
-		const bool bCeil = Test.World->LineTraceSingleByChannel(CeilHit, Start, Start + FVector(0.f, 0.f, 700.f), ECC_WorldStatic);
+		const float UpDistCm = C.bOpenSky ? 1400.f : 700.f;
+		const bool bCeil = Test.World->LineTraceSingleByChannel(CeilHit, Start, Start + FVector(0.f, 0.f, UpDistCm), ECC_WorldStatic);
 		if (C.bOpenSky)
 		{
 			TestFalse(FString::Printf(TEXT("%s opens to the midnight sky"), C.Name), bCeil);
@@ -239,11 +279,43 @@ bool FBigCastleWorldBuildTest::RunTest(const FString& Parameters)
 		{ TEXT("F2 Q1 Banquet Hall <-> Upper Gallery"),     FVector(-44.f, -17.5f, 7.0f),   FVector(-44.f, -12.5f, 7.0f) },
 		{ TEXT("F2 Q1 Grand Stair Hall <-> Upper Gallery"), FVector(-15.f, -17.5f, 7.0f),   FVector(-15.f, -12.5f, 7.0f) },
 		{ TEXT("F2 Q1 Grand Stair Hall <-> Cartography"),   FVector(-24.f, -33.5f, 7.0f),   FVector(-24.f, -38.5f, 7.0f) },
-		{ TEXT("F2 Q1 Grand Stair Hall <-> Upper Armory"),  FVector(-6.f, -33.5f, 7.0f),    FVector(-6.f, -38.5f, 7.0f) },
+		{ TEXT("F2 Q1 Grand Stair Hall <-> Upper Armory"),  FVector(-5.f, -33.5f, 7.0f),    FVector(-5.f, -38.5f, 7.0f) },
 		{ TEXT("F2 Q1 Cartography <-> Castellan's Solar"),  FVector(-29.5f, -47.5f, 7.0f),  FVector(-34.5f, -47.5f, 7.0f) },
 		{ TEXT("F2 Q1 Cartography <-> Upper Armory"),       FVector(-18.5f, -47.5f, 7.0f),  FVector(-13.5f, -47.5f, 7.0f) },
 		{ TEXT("F2 Q1 Solar <-> Banquet Hall"),             FVector(-45.f, -38.5f, 7.0f),   FVector(-45.f, -33.5f, 7.0f) },
 		{ TEXT("F2 Q1 Solar <-> SW Bastion Upper Tower"),   FVector(-56.f, -50.5f, 7.0f),   FVector(-62.5f, -50.5f, 7.0f) },
+		// Floor 2 Q1 <-> Q2 connections + OPEN Q2 Stair Exit + ALL Floor 2 Quarter 2 doorways!
+		{ TEXT("F2 Q1<->Q2 Upper Gothic Gallery Crossing"), FVector(-4.f, -8.0f, 7.0f),     FVector(4.f, -8.0f, 7.0f) },
+		{ TEXT("F2 Q1<->Q2 Triple Gothic Arch (center)"),   FVector(-3.f, -25.5f, 7.0f),    FVector(3.f, -25.5f, 7.0f) },
+		{ TEXT("F2 Q1<->Q2 Upper Armory <-> Archery"),      FVector(-3.f, -47.5f, 7.0f),    FVector(3.f, -47.5f, 7.0f) },
+		{ TEXT("F1->F2 Q2 Stair Exit to Royal Ballroom"),   FVector(11.0f, -34.45f, 7.0f),  FVector(14.5f, -34.45f, 7.0f) },
+		{ TEXT("F2 Q2 Royal Ballroom <-> Upper Gallery"),   FVector(15.f, -17.5f, 7.0f),    FVector(15.f, -12.5f, 7.0f) },
+		{ TEXT("F2 Q2 Royal Ballroom <-> High Library"),    FVector(27.f, -25.5f, 7.0f),    FVector(33.f, -25.5f, 7.0f) },
+		{ TEXT("F2 Q2 High Library <-> Upper Gallery"),     FVector(44.f, -17.5f, 7.0f),    FVector(44.f, -12.5f, 7.0f) },
+		{ TEXT("F2 Q2 Royal Ballroom <-> Archery Gallery"), FVector(16.f, -33.5f, 7.0f),    FVector(16.f, -38.5f, 7.0f) },
+		{ TEXT("F2 Q2 Archery <-> Chancellor's Treasury"),  FVector(27.5f, -47.5f, 7.0f),   FVector(32.5f, -47.5f, 7.0f) },
+		{ TEXT("F2 Q2 Treasury <-> High Royal Library"),    FVector(38.f, -38.5f, 7.0f),    FVector(38.f, -33.5f, 7.0f) },
+		{ TEXT("F2 Q2 Treasury <-> Captain's Quarters"),    FVector(43.5f, -47.5f, 7.0f),   FVector(48.5f, -47.5f, 7.0f) },
+		{ TEXT("F2 Q2 Captain's Quarters <-> Library"),     FVector(52.5f, -38.5f, 7.0f),   FVector(52.5f, -33.5f, 7.0f) },
+		{ TEXT("F2 Q2 Captain's <-> SE Bastion Tower"),     FVector(56.f, -50.5f, 7.0f),    FVector(62.5f, -50.5f, 7.0f) },
+		// Floor 2 Spine lifted portals -> F2 Q3 & Q4 + Q3<->Q4 portals + OPEN Q3 & Q4 stair exits + NW & NE Upper Towers!
+		{ TEXT("F2 Q1<->Q3 Tapestry Portal (lifted!)"),     FVector(-45.f, -3.5f, 7.0f),    FVector(-45.f, 3.0f, 7.0f) },
+		{ TEXT("F2 Q1<->Q3 Rotunda Portal (lifted!)"),      FVector(-15.f, -3.5f, 7.0f),    FVector(-15.f, 3.0f, 7.0f) },
+		{ TEXT("F2 Q2<->Q4 Armorsmith Portal (lifted!)"),   FVector(15.f, -3.5f, 7.0f),     FVector(15.f, 3.0f, 7.0f) },
+		{ TEXT("F2 Q2<->Q4 Pantry Portal (lifted!)"),       FVector(45.f, -3.5f, 7.0f),     FVector(45.f, 3.0f, 7.0f) },
+		{ TEXT("F2 Q3<->Q4 Rotunda <-> Armorsmith"),        FVector(-3.5f, 10.0f, 7.0f),    FVector(3.0f, 10.0f, 7.0f) },
+		{ TEXT("F2 Q3<->Q4 Heralds <-> Colonnade"),         FVector(-3.5f, 30.0f, 7.0f),    FVector(3.0f, 30.0f, 7.0f) },
+		{ TEXT("F2 Q3<->Q4 Crown Hall <-> High Command"),   FVector(-3.5f, 49.5f, 7.0f),    FVector(3.0f, 49.5f, 7.0f) },
+		{ TEXT("F1->F2 Q3 Stair Exit to Upper Crown Hall"), FVector(-23.0f, 41.55f, 7.0f),  FVector(-19.5f, 41.55f, 7.0f) },
+		{ TEXT("F1->F2 Q4 Stair Exit to High Command"),     FVector(11.0f, 41.55f, 7.0f),   FVector(14.5f, 41.55f, 7.0f) },
+		{ TEXT("F2 Q3 Tapestry <-> Upper Cloister"),        FVector(-44.5f, 17.5f, 7.0f),   FVector(-44.5f, 22.5f, 7.0f) },
+		{ TEXT("F2 Q3 Upper Cloister <-> Guest Chambers"),  FVector(-46.5f, 37.5f, 7.0f),   FVector(-46.5f, 42.5f, 7.0f) },
+		{ TEXT("F2 Q3 Heralds' <-> Upper Crown Hall"),      FVector(-17.5f, 37.5f, 7.0f),   FVector(-17.5f, 42.5f, 7.0f) },
+		{ TEXT("F2 Q3 Guest Chambers <-> NW Upper Tower"),  FVector(-56.f, 50.5f, 7.0f),    FVector(-62.5f, 50.5f, 7.0f) },
+		{ TEXT("F2 Q4 Pantry <-> Royal Portrait Gallery"),  FVector(45.f, 17.5f, 7.0f),     FVector(45.f, 22.5f, 7.0f) },
+		{ TEXT("F2 Q4 Portrait Gallery <-> NE Command"),    FVector(45.f, 37.5f, 7.0f),     FVector(45.f, 42.5f, 7.0f) },
+		{ TEXT("F2 Q4 High Command <-> NE Watch Command"),  FVector(31.f, 49.5f, 7.0f),     FVector(36.f, 49.5f, 7.0f) },
+		{ TEXT("F2 Q4 NE Command <-> NE Upper Tower"),      FVector(56.f, 50.5f, 7.0f),     FVector(62.5f, 50.5f, 7.0f) },
 	};
 	const FCollisionShape PlayerCap = FCollisionShape::MakeCapsule(34.f, 88.f);
 	for (const FPassageCheck& P : Passages)
@@ -262,13 +334,16 @@ bool FBigCastleWorldBuildTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("East outer curtain wall blocks leaving Q4"),
 			Test.World->SweepSingleByChannel(EastHit, FVector(56.5f * 100.f, 20.f * 100.f, 100.f),
 				FVector(62.f * 100.f, 20.f * 100.f, 100.f), FQuat::Identity, ECC_Pawn, PlayerCap));
-		FHitResult F2EastHit, F2NorthHit;
-		TestTrue(TEXT("Floor 2 East portcullis blocks walking into unbuilt F2 Q2"),
-			Test.World->SweepSingleByChannel(F2EastHit, FVector(-3.f * 100.f, -25.5f * 100.f, 700.f),
-				FVector(3.f * 100.f, -25.5f * 100.f, 700.f), FQuat::Identity, ECC_Pawn, PlayerCap));
-		TestTrue(TEXT("Floor 2 North portcullis blocks walking into unbuilt F2 Q3"),
-			Test.World->SweepSingleByChannel(F2NorthHit, FVector(-15.f * 100.f, -3.f * 100.f, 700.f),
-				FVector(-15.f * 100.f, 3.f * 100.f, 700.f), FQuat::Identity, ECC_Pawn, PlayerCap));
+		FHitResult F2Q3NorthHit, F2Q4NorthHit, F2Q4EastHit;
+		TestTrue(TEXT("Floor 2 Q3 North outer curtain wall blocks leaving Q3"),
+			Test.World->SweepSingleByChannel(F2Q3NorthHit, FVector(-38.f * 100.f, 56.5f * 100.f, 700.f),
+				FVector(-38.f * 100.f, 62.f * 100.f, 700.f), FQuat::Identity, ECC_Pawn, PlayerCap));
+		TestTrue(TEXT("Floor 2 Q4 North outer curtain wall blocks leaving Q4"),
+			Test.World->SweepSingleByChannel(F2Q4NorthHit, FVector(12.f * 100.f, 56.5f * 100.f, 700.f),
+				FVector(12.f * 100.f, 62.f * 100.f, 700.f), FQuat::Identity, ECC_Pawn, PlayerCap));
+		TestTrue(TEXT("Floor 2 Q4 East outer curtain wall blocks leaving Q4"),
+			Test.World->SweepSingleByChannel(F2Q4EastHit, FVector(56.5f * 100.f, 20.f * 100.f, 700.f),
+				FVector(62.f * 100.f, 20.f * 100.f, 700.f), FQuat::Identity, ECC_Pawn, PlayerCap));
 	}
 
 	// 4. Verify zero enemies are spawned in Big Castle mode.

@@ -628,9 +628,9 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 		Sun->SetWorldRotation(FRotator(-S.Elevation, SunYawFor(StageIndex), 0.f));
 		if (Terrain.bBigCastle)
 		{
-			// Dim cold midnight moonlight so shadows stay deeply mysterious while torchlight rules the interior!
+			// Subtle cold midnight moonlight through lancets & open Cloister while warm torchlight rules every hall!
 			Sun->SetWorldRotation(FRotator(-34.f, 145.f, 0.f));
-			Sun->SetIntensity(0.18f);
+			Sun->SetIntensity(0.10f);
 			Sun->SetLightColor(FLinearColor(0.38f, 0.52f, 0.96f));
 		}
 		else if (Maze)
@@ -681,11 +681,11 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 		const float LowSun = 1.f - FMath::Clamp((S.Elevation - 6.f) / 30.f, 0.f, 1.f);
 		if (Terrain.bBigCastle)
 		{
-			// Deep mysterious midnight slate ambience so unlit vaults fall into dark blue-grey shadow between warm orange torch pools!
+			// Deep mysterious midnight slate ambience so unlit vaults fall into dark blue-grey shadow between warm amber torch pools!
 			Sky->bLowerHemisphereIsBlack = false;
-			Sky->LowerHemisphereColor = FLinearColor(0.022f, 0.032f, 0.062f, 1.f);
-			Sky->SetLightColor(FLinearColor(0.46f, 0.60f, 1.0f));
-			Sky->SetIntensity(0.30f);
+			Sky->LowerHemisphereColor = FLinearColor(0.015f, 0.022f, 0.045f, 1.f);
+			Sky->SetLightColor(FLinearColor(0.42f, 0.56f, 0.98f));
+			Sky->SetIntensity(0.18f);
 			Sky->MarkRenderStateDirty();
 			if (!Sky->bRealTimeCapture)
 			{
@@ -1244,7 +1244,7 @@ void ALakeWorld::Build()
 			CurrentStage = INDEX_NONE;
 			SetSunStage(Stage);
 		}
-		UE_LOG(LogLakeWorld, Log, TEXT("Big Castle Floor 1 complete (Q1+Q2+Q3+Q4, 14400 m^2) built in %.2fs: %d components"),
+		UE_LOG(LogLakeWorld, Log, TEXT("Big Castle complete (Floor 1 + Floor 2, 28800 m^2) built in %.2fs: %d components"),
 			FPlatformTime::Seconds() - Start, Generated.Num());
 		return;
 	}

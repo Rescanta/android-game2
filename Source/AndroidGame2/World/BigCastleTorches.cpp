@@ -204,10 +204,11 @@ void UBigCastleTorchesComponent::UpdateForView(const FVector& EyeWorldCm, float 
 			const FVector LightPos = OriginCm + T.PosM * CM + FVector(T.WallOut.X * 55.f, T.WallOut.Y * 55.f, 52.f);
 
 			Light->SetWorldLocation(LightPos);
-			Light->SetAttenuationRadius((T.LightRadiusM + 5.f) * CM);
-			// Rich dramatic warm RTCW torchlight pools (x4.2 candela boost) contrasting sharply against cold midnight shadows!
-			Light->SetIntensity(T.LightIntensity * 4.2f * Flicker * DistFade);
-			Light->SetLightColor(FLinearColor(1.0f, 0.54f + 0.07f * Wave, 0.16f + 0.05f * Wave));
+			Light->SetAttenuationRadius((T.LightRadiusM - 1.5f) * CM);
+			// Physically balanced warm medieval torchlight pools (real mobile ES3.1 point lights at EV100 = 0.85):
+			// rich amber-orange fireglow (~18-36 cd) that highlights carved stone without blowing out to white!
+			Light->SetIntensity(T.LightIntensity * 0.26f * Flicker * DistFade);
+			Light->SetLightColor(FLinearColor(1.0f, 0.44f + 0.06f * Wave, 0.11f + 0.04f * Wave));
 		}
 	}
 
