@@ -294,6 +294,50 @@ void AEnemyCreature::MakeFireFlyer(int32 Wave)
 	SetFlyerStyle(CastleSurvivalRules::FireFlyer::FlyHeightM, true);
 }
 
+void AEnemyCreature::MakeLabyrinthFoe(LabyrinthFoes::EFoe Foe, int32 Number)
+{
+	using LabyrinthFoes::EFoe;
+	switch (Foe)
+	{
+	case EFoe::Spear:
+		SetKind(EEnemyKind::Spear);
+		Brain.Alert(); // they have come for the player: running, wherever the player is
+		break;
+	case EFoe::Flyer:
+	case EFoe::Fire:
+		SetKind(EEnemyKind::Flyer);
+		SetFlyerStyle(SpawnRules::FlyMinHeight, Number % 3 != 1); // (every third stays down after a swoop)
+		WingScale = LabyrinthFoes::WingScale;
+		bFireFlyer = Foe == EFoe::Fire;
+		break;
+	case EFoe::Giant:
+		SetKind(EEnemyKind::Giant, LabyrinthFoes::GiantMetres);
+		// A heavy walk: running, nobody could get away from him in these passages.
+		GiantSpeed = GiantGait::WalkRate * GiantGait::WalkPerMetre * GiantMetres;
+		break;
+	default:
+		MakeCastleBossBrute();
+		break;
+	}
+	MaxHealth = Health = LabyrinthFoes::Health(Foe);
+	LabyrinthFoe = Foe;
+}
+
+void AEnemyCreature::UpdateRoomLight()
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake || !Lake->IsLabyrinth())
+	{
+		return;
+	}
+	const int8 Now = !Lake->GetLabyrinthNav().IsOpenAbove(Lake->ToMetres(GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight())));
+	if (Now != InRoom)
+	{
+		InRoom = Now;
+		ForEachComponent<UPrimitiveComponent>(true, [Now](UPrimitiveComponent* C) { C->SetLightingChannels(!Now, Now != 0, false); });
+	}
+}
+
 void AEnemyCreature::HoldFireForShots(const FVector& Aim)
 {
 	bHeldForShots = true;
@@ -1450,6 +1494,10 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 		Model->bEnableUpdateRateOptimizations = FGameSettings::EnemyAnimThrottle(FGameSettings::Get().Enemies);
 	}
 	Super::Tick(DeltaSeconds);
+	if (LabyrinthFoe != LabyrinthFoes::EFoe::Count)
+	{
+		UpdateRoomLight();
+	}
 
 	if (IsDead())
 	{
@@ -1780,7 +1828,9 @@ void AEnemyCreature::TickCastleBossBrute(float DeltaSeconds, const FEnemySense& 
 	namespace B = CastleSurvivalRules::BossBrute;
 	// Distances as if both stood on the same floor: having landed on somebody's head he is not "too far away" to chop.
 	FEnemySense Sense = RealSense;
-	if (const APawn* Victim = GetTarget(); Victim && !Victim->IsA<AEnemyBase>())
+	const ALakeWorld* Map = ALakeWorld::Find(GetWorld());
+	const bool bBehindWall = !RealSense.bLineOfSight && Map && Map->IsLabyrinth(); // (as far as the way round is long)
+	if (const APawn* Victim = GetTarget(); Victim && !Victim->IsA<AEnemyBase>() && !bBehindWall)
 	{
 		const float Half = GetSimpleCollisionHalfHeight(), VictimHalf = Victim->GetSimpleCollisionHalfHeight();
 		if (B::SameHeight((GetActorLocation().Z - Half) - (Victim->GetActorLocation().Z - VictimHalf)))
@@ -1940,13 +1990,15 @@ void AEnemyCreature::LandLeap()
 void AEnemyCreature::UpdateStoop(float DeltaSeconds)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	if (!Lake || !Lake->IsCastle())
+	if (!Lake || !(Lake->IsCastle() || Lake->IsLabyrinth()))
 	{
 		return;
 	}
-	// The gate arch is 4.4 m high and the hall's beams hang at 4.85 m; he is 5.8 m tall. Bent low he gets through.
+	// The gate arch is 4.4 m high and the hall's beams hang at 4.85 m; he is 5.8 m tall. Bent low he gets through. In a
+	// labyrinth wherever there is a roof (4.3 m).
 	namespace B = CastleSurvivalRules::BossBrute;
-	const bool bWant = B::StoopsAt(Lake->ToMetres(GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight())));
+	const FVector FeetM = Lake->ToMetres(GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight()));
+	const bool bWant = Lake->IsLabyrinth() ? !Lake->GetLabyrinthNav().IsOpenAbove(FeetM) : B::StoopsAt(FeetM);
 	StoopAmount = FMath::FInterpTo(StoopAmount, bWant ? 1.f : 0.f, DeltaSeconds, 5.f);
 	if (bWant == bStooping)
 	{
@@ -2618,10 +2670,20 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 		bBelow = bRoom || Zone == CastleNav::EZone::Yard;
 		bRoute = CastleNav::NextFlyPoint(MeM, Castle->ToMetres(Player->GetActorLocation() - FVector(0, 0, Player->GetSimpleCollisionHalfHeight())), RoutePoint);
 		RoutePoint = Castle->GetActorLocation() + RoutePoint * 100.f;
-		if (bRoute && Out.bDive && !In.bLineOfSight)
-		{
-			FlyerBrain.State = FFlyerBrain::EState::Fly; // it has slipped behind a wall or down the stairs: after it, no use diving
-		}
+	}
+	else if (const ALakeWorld* Maze = ALakeWorld::Find(GetWorld()); Maze && Maze->IsLabyrinth() && Player)
+	{
+		// LABYRINTH: through its passages, stairs and shafts, over the walls where there is no roof.
+		const FLabyrinthNav& Nav = Maze->GetLabyrinthNav();
+		const FVector MeM = Maze->ToMetres(GetActorLocation());
+		bRoom = !Nav.IsOpenAbove(MeM);
+		bBelow = true;
+		bRoute = Nav.NextFlyPoint(MeM, Maze->ToMetres(Player->GetActorLocation()), RoutePoint);
+		RoutePoint = Maze->GetActorLocation() + RoutePoint * 100.f;
+	}
+	if (bRoute && Out.bDive && !In.bLineOfSight)
+	{
+		FlyerBrain.State = FFlyerBrain::EState::Fly; // it has slipped behind a wall or down the stairs: after it, no use diving
 	}
 	const float Height = GetHeightAboveGround();
 	// Hold about HeightCm above the ground or the water below.
@@ -2638,7 +2700,7 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 		FVector2D GoalXY = Waypoint;
 		if (bCastleFlyer)
 		{
-			if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+			if (const ALakeWorld* Lake = Castle)
 			{
 				const float LocalX = (GetActorLocation().X - Lake->GetActorLocation().X) / 100.f;
 				if (LocalX > CastleSurvivalRules::FarApproachThresholdM)
@@ -2674,7 +2736,7 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 		}
 		Dir += Across;
 		// Flying into trees or the house (it heads straight for the player)? Climb up and over them.
-		if (FlinchTime <= 0.f && GetVelocity().Size2D() < CruiseSpeed * 0.3f)
+		if (FlinchTime <= 0.f && (bRoute ? GetVelocity().Size() : GetVelocity().Size2D()) < CruiseSpeed * 0.3f)
 		{
 			FlyerBlocked += DeltaSeconds;
 			if (FlyerBlocked > 0.3f && bBelow)

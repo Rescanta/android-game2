@@ -21,6 +21,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Player/FPSCharacter.h"
 #include "World/LakeCastleNav.h"
+#include "World/LabyrinthLayout.h"
 #include "World/LakeWorld.h"
 #include "Net/UnrealNetwork.h"
 #include "EngineUtils.h"
@@ -463,6 +464,22 @@ void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 		auto Feet = [&](const APawn* P) { return Lake->ToMetres(P->GetActorLocation() - FVector(0, 0, P->GetSimpleCollisionHalfHeight())); };
 		Waypoint = FVector2D(Lake->GetActorLocation()) + Lake->GetGrandCastleNav().NextPoint(Feet(this), Feet(Player), &bWalledOff) * 100.f;
 	}
+	else if (Lake && Lake->IsLabyrinth())
+	{
+		SenseTimer = 0.1f; // a turn every 5 m
+		const FLabyrinthNav& Nav = Lake->GetLabyrinthNav();
+		const FVector Me = Lake->ToMetres(GetActorLocation()), Goal = Lake->ToMetres(Player->GetActorLocation());
+		if (Kind == EEnemyKind::Flyer)
+		{
+			FVector Next;
+			Waypoint = Nav.NextFlyPoint(Me, Goal, Next, &MazeSteps) ? FVector2D(Lake->GetActorLocation() + Next * 100.f) : FVector2D(Player->GetActorLocation());
+		}
+		else
+		{
+			const FVector Feet = Me - FVector(0, 0, GetSimpleCollisionHalfHeight() / 100.f), GoalFeet = Goal - FVector(0, 0, Player->GetSimpleCollisionHalfHeight() / 100.f);
+			Waypoint = FVector2D(Lake->GetActorLocation()) + Nav.NextPoint(Feet, GoalFeet, GetSimpleCollisionRadius() / 100.f, &MazeSteps) * 100.f;
+		}
+	}
 	else if (Lake && !bDirect)
 	{
 		const FVector2D Origin(Lake->GetActorLocation());
@@ -526,6 +543,14 @@ FEnemySense AEnemyBase::SensePlayer() const
 		}
 	}
 	In.bLineOfSight = bLineOfSight;
+	if (!bLineOfSight && Player)
+	{
+		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->IsLabyrinth())
+		{
+			const float Way = (MazeSteps < 0 ? 100 : MazeSteps) * LabyrinthLayout::CellSizeM * 100.f;
+			In.DistanceToPlayer = FMath::Max(In.DistanceToPlayer, Way);
+		}
+	}
 	return In;
 }
 

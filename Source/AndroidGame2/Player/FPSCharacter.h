@@ -100,9 +100,15 @@ public:
 	bool TakePickup();
 	/** Screenshot tool (-lakeshots): take Weapon in hand and fire it once right now. */
 	void FireForShots(EWeapon Weapon);
-	/** SURVIVAL MULTIPLAYER: the GRENADE button throws one (no weapon slot needed), as long as there are any this wave. */
+	/** SURVIVAL MULTIPLAYER, LABYRINTH: the GRENADE button throws one (no weapon slot needed), as long as there are any this wave. */
 	bool ThrowGrenade();
 	int32 GetGrenades() const { return Grenades; }
+	/** LABYRINTH: this many to throw, for the whole play (nothing fills them up again). */
+	void GiveGrenades(int32 Count) { Grenades = Count; bGrenadeBag = true; }
+	/** The GRENADE button is there (also when none are left). */
+	bool HasGrenadeButton() const { return bMultiplayer || bGrenadeBag; }
+	/** Every gun full again: in the hand and in reserve. */
+	void RefillWeapons();
 	/** A bomb of ours hurt an enemy: the hit marker on the phone of whoever threw it. */
 	void ShowBlastMarker();
 	/** The host's blast, seen and heard on the other phone. */
@@ -372,6 +378,7 @@ private:
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastRaiseWall(FVector_NetQuantize Base, float Yaw);
 	int32 Grenades = 0;
+	bool bGrenadeBag = false;
 	double LastGrenade = -10.0;
 	void RefillAll();
 	void AddDamageArrow(const FVector& From);

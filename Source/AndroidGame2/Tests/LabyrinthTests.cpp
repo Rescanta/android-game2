@@ -26,7 +26,6 @@ bool FLabyrinthRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("level 1 unlocked from the start"), IsUnlocked(1, 1));
 	TestTrue(TEXT("level 1 playable"), CanPlay(1, 1));
 	TestFalse(TEXT("level 2 locked before beating level 1"), IsUnlocked(2, 1));
-	TestFalse(TEXT("level 1 has no enemies for now"), HasEnemies(1));
 	TestEqual(TEXT("every slot has its maze"), LabyrinthLayout::NumLevels(), TotalLevels);
 	TestEqual(TEXT("... and is built"), ImplementedLevels, TotalLevels);
 	TSet<FString> Titles;

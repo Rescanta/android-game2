@@ -484,6 +484,11 @@ void AFPSHUD::DrawGame()
 					OutlinedText(TEXT("NEW RECORD!"), FVector2D(W * 0.5f, H * 0.075f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
 				}
 			}
+			else if (GM->IsLabyrinth())
+			{
+				Text(FString::Printf(TEXT("Labyrinth level %d   -   %s   -   enemies defeated: %d"), GM->GetLabyrinthLevel(), *FRunStats::FormatExact(GM->GetLabyrinthElapsed()), GM->GetKills()),
+					FVector2D(W * 0.5f, H * 0.25f), 1.3f, White);
+			}
 			else
 			{
 				Text(FString::Printf(TEXT("Mission %d   -   creatures defeated: %d"), GM->GetDayClock().Day, GM->GetKills()),
@@ -581,7 +586,10 @@ void AFPSHUD::DrawGame()
 			{
 				continue; // behind the camera
 			}
-			OutlinedText(Popup.Label(), FVector2D(S.X, S.Y), 1.f, FLinearColor(1.f, 0.85f, 0.1f, Popup.Alpha()), FLinearColor(0.f, 0.f, 0.f, 0.8f * Popup.Alpha()));
+			if (Popup.Euros > 0)
+			{
+				OutlinedText(Popup.Label(), FVector2D(S.X, S.Y), 1.f, FLinearColor(1.f, 0.85f, 0.1f, Popup.Alpha()), FLinearColor(0.f, 0.f, 0.f, 0.8f * Popup.Alpha()));
+			}
 			if (Popup.bHeadshot)
 			{
 				OutlinedText(Rewards::FKillPopup::HeadshotLabel(), FVector2D(S.X, S.Y - 38.f * UIScale), 1.3f, FLinearColor(1.f, 0.15f, 0.1f, Popup.Alpha()), FLinearColor(0.f, 0.f, 0.f, 0.8f * Popup.Alpha()));
@@ -890,8 +898,8 @@ void AFPSHUD::DrawTouchControls()
 		Triangle(Prev + FVector2D(-9.f, -6.f) * UIScale, Prev + FVector2D(9.f, -6.f) * UIScale, Prev + FVector2D(0.f, -18.f) * UIScale, White);
 	}
 
-	// GRENADE (multiplayer): how many are left this wave; grey when none.
-	if (C && C->HasUnlimitedPistol())
+	// GRENADE (multiplayer, labyrinth): how many are left; grey when none.
+	if (C && C->HasGrenadeButton())
 	{
 		const int32 N = C->GetGrenades();
 		const bool bDown = T.HasRole(FTouchControls::ERole::Grenade);
@@ -1273,6 +1281,24 @@ void AFPSHUD::DrawMenu()
 			C ? FMath::CeilToInt(C->GetHealth()) : 0, GM->IsSurvival() ? FMath::RoundToInt(SurvivalRules::HealAfterWave * 100.f) : 40, GM->GetKills()), FVector2D(W * 0.5f, H * 0.16f), 1.05f, White);
 		Column(H * 0.24f, 96.f, { { EMenuButton::NextDay, GM->IsSurvival() ? TEXT("NEXT WAVE") : TEXT("NEXT MISSION") }, { EMenuButton::Shop, TEXT("SHOP") }, { EMenuButton::Save, TEXT("SAVE") },
 			{ EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Codes, TEXT("CODES") }, { EMenuButton::Exit, TEXT("EXIT") } });
+		DrawNotice(H * 0.93f);
+		return;
+	}
+	if (bDead && GM && GM->IsLabyrinth())
+	{
+		// (PLAY AGAIN goes by the rules of the level grid: a locked level only once a day.)
+		const FVector2D Size(620.f * UIScale, 96.f * UIScale);
+		const float X0 = W * 0.5f - Size.X * 0.5f, Step = 110.f * UIScale, Top = H * 0.42f;
+		const TPair<const TCHAR*, EMenuButton> Rows[] = { { TEXT("PLAY AGAIN"), EMenuButton::LabyrinthLevel }, { TEXT("LEVELS"), EMenuButton::Labyrinth }, { TEXT("MAIN MENU"), EMenuButton::Exit } };
+		for (int32 i = 0; i < 3; ++i)
+		{
+			const FBox2D R(FVector2D(X0, Top + i * Step), FVector2D(X0 + Size.X, Top + i * Step + Size.Y));
+			AddButton(R, Rows[i].Key, Rows[i].Value, i == 0 ? GM->GetLabyrinthLevel() : 0, i == 0);
+			if (i == 0)
+			{
+				NewGameRect = R;
+			}
+		}
 		DrawNotice(H * 0.93f);
 		return;
 	}
@@ -2503,10 +2529,34 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 		if (const double Rec = GM->GetLabyrinthBestTime(GM->GetLabyrinthLevel()); Rec > 0.0)
 		{
 			OutlinedText(TEXT("RECORD: ") + FRunStats::FormatExact(Rec),
-				FVector2D(W * 0.5f, 154.f * UIScale), 0.85f, Gold, Dark);
+				FVector2D(W * 0.5f, 150.f * UIScale), 0.85f, Gold, Dark);
+		}
+		// Its enemies: how many are still to be killed, and which kind comes next.
+		if (!GM->IsLabyrinthEscaped())
+		{
+			const LabyrinthFoes::FRun& Foes = GM->GetLabyrinthFoes();
+			const int32 Left = GM->GetLabyrinthFoesLeft();
+			LabyrinthFoes::EFoe Next = LabyrinthFoes::EFoe::Count;
+			const float In = Foes.NextKindIn(Next);
+			FString Line = Left > 0 ? FString::Printf(TEXT("ENEMIES LEFT: %d"), Left) : FString(TEXT("ALL ENEMIES DEFEATED"));
+			if (In > 0.f)
+			{
+				const int32 Seconds = FMath::CeilToInt(In);
+				Line += FString::Printf(TEXT("   |   %s IN %d:%02d"), LabyrinthFoes::Name(Next), Seconds / 60, Seconds % 60);
+			}
+			else if (In == 0.f)
+			{
+				Line += FString::Printf(TEXT("   |   NEXT: %s"), LabyrinthFoes::Name(Next));
+			}
+			OutlinedText(Line, FVector2D(W * 0.5f, 190.f * UIScale), 0.95f, Left > 0 ? FLinearColor(1.f, 0.5f, 0.4f, 1.f) : FLinearColor(0.45f, 1.f, 0.35f, 1.f), Dark);
+			if (!GM->GetLabyrinthNews().IsEmpty())
+			{
+				const float Scale = FMath::Min(2.1f, 2.1f * 46.f / FMath::Max(1, GM->GetLabyrinthNews().Len()));
+				OutlinedText(GM->GetLabyrinthNews(), FVector2D(W * 0.5f, H * 0.33f), Scale, GM->IsLabyrinthNewsGood() ? FLinearColor(0.45f, 1.f, 0.35f, 1.f) : FLinearColor(1.f, 0.25f, 0.15f, 1.f), Dark);
+			}
 		}
 		// The level's name while one sets off.
-		if (GM->GetLabyrinthElapsed() < 4.0)
+		if (GM->GetLabyrinthElapsed() < 4.0 && GM->GetLabyrinthNews().IsEmpty())
 		{
 			OutlinedText(LabyrinthRules::LevelTitle(GM->GetLabyrinthLevel()), FVector2D(W * 0.5f, H * 0.3f), 2.2f, Gold, Dark);
 		}
@@ -2515,7 +2565,7 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 		const LabyrinthLayout::FMaze& Maze = LabyrinthLayout::GetMaze(GM->GetLabyrinthLevel());
 		if (const int32 NumKeys = Maze.Keys.Num(); NumKeys > 0 && Lake && Lake->IsLabyrinth())
 		{
-			const float Size = 52.f * UIScale, Gap = 18.f * UIScale, KeyY = 192.f * UIScale;
+			const float Size = 52.f * UIScale, Gap = 18.f * UIScale, KeyY = 222.f * UIScale;
 			const float KeyX = W * 0.5f - (NumKeys * Size + (NumKeys - 1) * Gap) * 0.5f;
 			for (int32 i = 0; i < NumKeys; ++i)
 			{
@@ -2536,12 +2586,13 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 		if (!GM->GetLabyrinthMessage().IsEmpty() && !GM->IsLabyrinthEscaped())
 		{
 			const int32 Key = GM->GetLabyrinthMessageKey();
-			OutlinedText(GM->GetLabyrinthMessage(), FVector2D(W * 0.5f, H * 0.4f), 1.9f, Key >= 0 ? FLinearColor::LerpUsingHSV(LabyrinthThemes::KeyColor(Key), FLinearColor::White, 0.25f) : FLinearColor::White, Dark);
+			OutlinedText(GM->GetLabyrinthMessage(), FVector2D(W * 0.5f, H * 0.42f), 1.9f, Key >= 0 ? FLinearColor::LerpUsingHSV(LabyrinthThemes::KeyColor(Key), FLinearColor::White, 0.25f) : FLinearColor::White, Dark);
 		}
 		if (GM->IsLabyrinthEscaped())
 		{
 			OutlinedText(TEXT("ESCAPED!"), FVector2D(W * 0.5f, H * 0.25f), 3.4f, Gold, Dark);
 		}
+		DrawBowGiantBar(GM);
 		return;
 	}
 	if (GM->IsCastle())
@@ -2710,16 +2761,18 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 void AFPSHUD::DrawBowGiantBar(const ALakeGameMode* GM)
 {
 	const AEnemyCreature* Giant = GM->GetLakeBowGiant();
-	const AEnemyBase* Boss = Giant ? static_cast<const AEnemyBase*>(Giant) : GM->GetLakeCrocodile(); // (never both)
+	const AEnemyBase* Boss = Giant ? static_cast<const AEnemyBase*>(Giant) : GM->IsLabyrinth() ? static_cast<const AEnemyBase*>(GM->GetLabyrinthBrute()) : GM->GetLakeCrocodile(); // (only ever one)
 	if (!Boss)
 	{
 		return;
 	}
 	// Under the day / killed / wave lines, in the top middle.
 	const float W = Canvas->ClipX, S = UIScale;
-	OutlinedText(Giant ? TEXT("Giant with bow") : TEXT("Crocodile"), FVector2D(W * 0.5f, 203.f * S), 1.1f, FLinearColor(1.f, 0.86f, 0.55f, 1.f), FLinearColor(0.12f, 0.03f, 0.f, 0.95f));
+	// (In a labyrinth under the line of enemies left, and under the keys where there are any.)
+	const float Top = !GM->IsLabyrinth() ? 203.f : LabyrinthLayout::GetMaze(GM->GetLabyrinthLevel()).Keys.Num() > 0 ? 306.f : 238.f;
+	OutlinedText(Giant ? TEXT("Giant with bow") : GM->IsLabyrinth() ? TEXT("Red brute with the axe") : TEXT("Crocodile"), FVector2D(W * 0.5f, Top * S), 1.1f, FLinearColor(1.f, 0.86f, 0.55f, 1.f), FLinearColor(0.12f, 0.03f, 0.f, 0.95f));
 	const FVector2D Size(460.f * S, 24.f * S);
-	const FVector2D P(W * 0.5f - Size.X * 0.5f, 228.f * S);
+	const FVector2D P(W * 0.5f - Size.X * 0.5f, (Top + 25.f) * S);
 	const float Border = 3.f * S;
 	auto Bar = [&](const FVector2D& At, const FVector2D& Extent, const FLinearColor& Color)
 	{

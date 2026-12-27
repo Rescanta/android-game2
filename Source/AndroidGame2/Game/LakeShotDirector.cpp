@@ -314,6 +314,62 @@ void ALakeShotDirector::Setup()
 			Played(TEXT("88o_labyrinth_at_gate"), Gate - FVector(LabyrinthLayout::DirDX[G.Dir], LabyrinthLayout::DirDY[G.Dir], 0.f) * 2.3f, Gate);
 		}
 
+		// 6c. Its enemies (LabyrinthFoes), one kind after the other coming down the longest straight passage of the top and of the
+		// bottom storey, then 25 s of real play from the giants on, and the screen after dying.
+		{
+			auto LongestPassage = [&](int32 Floor, LabyrinthLayout::FCellCoord& From, int32& Dir)
+			{
+				int32 Best = 0;
+				for (int32 Idx = 0; Idx < Maze.Cells.Num(); ++Idx)
+				{
+					const LabyrinthLayout::FCellCoord C = Maze.FromIndex(Idx);
+					for (int32 D = 0; D < 4 && C.Floor == Floor; ++D)
+					{
+						int32 N = 0;
+						for (int32 At = Idx, Next; (Next = Maze.Step(At, D)) >= 0 && Maze.FromIndex(Next).Floor == Floor && Maze.Cells[Next].Role == LabyrinthLayout::ECellRole::Normal && N < 12; At = Next)
+						{
+							++N;
+						}
+						if (N > Best && Maze.Cells[Idx].Role == LabyrinthLayout::ECellRole::Normal)
+						{
+							Best = N;
+							From = C;
+							Dir = D;
+						}
+					}
+				}
+				return Best;
+			};
+			for (int32 Storey = 0; Storey < FMath::Min(2, Maze.Floors); ++Storey)
+			{
+				LabyrinthLayout::FCellCoord From;
+				int32 Dir = 0;
+				LongestPassage(Storey == 0 ? Maze.Floors - 1 : 0, From, Dir);
+				const FVector A = Maze.CellFloorPos(From), To = A + FVector(LabyrinthLayout::DirDX[Dir], LabyrinthLayout::DirDY[Dir], 0.f) * 5.f;
+				for (int32 k = 0; k < LabyrinthFoes::NumFoes; ++k)
+				{
+					FShot F{ FString::Printf(TEXT("88p%d%s_labyrinth_foe"), k, Storey == 0 ? TEXT("a") : TEXT("b")), Look(Pt(A.X, A.Y, A.Z + 1.65f), Pt(To.X, To.Y, To.Z + 1.75f)) };
+					F.HudMode = 2;
+					F.Special = 60 + k;
+					F.Delay = k == int32(LabyrinthFoes::EFoe::Giant) ? 1.1f : 0.8f;
+					Shots.Add(F);
+				}
+			}
+			FShot Real{ TEXT("88q_labyrinth_foes_played"), Start };
+			Real.HudMode = 2;
+			Real.Special = 66;
+			Real.Delay = 25.f;
+			Shots.Add(Real);
+			FShot Died{ TEXT("88r_labyrinth_died"), Start };
+			Died.HudMode = 2;
+			Died.Special = 67;
+			Died.Delay = 1.5f;
+			if (FString Wanted; FParse::Value(FCommandLine::Get(), TEXT("shots="), Wanted, false) && Wanted.Contains(TEXT("88r")))
+			{
+				Shots.Add(Died); // (only when asked for: the shots after it would have to reload the map)
+			}
+		}
+
 		// 7. Labyrinth Level Grid screen (showing Level 1's recorded finish time + Level 2 reached)!
 		FShot Grid{ TEXT("88g_labyrinth_grid"), Start };
 		Grid.HudMode = 2;
@@ -1531,6 +1587,47 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		if (Boss)
 		{
 			const_cast<AEnemyCreature*>(Boss)->TakeDamage(1.e6f, FDamageEvent(), nullptr, this);
+		}
+		return;
+	}
+	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); Shot.HudMode == 2 && Shot.Special >= 60 && Shot.Special <= 67 && GM && PC)
+	{
+		// LABYRINTH: one of its enemies 11 m in front of the player / real play from the giants on / the player dies.
+		GM->StartNewGame(false); // (nothing if it is being played already)
+		AFPSCharacter* InMaze = Cast<AFPSCharacter>(PC->GetPawn());
+		if (!InMaze)
+		{
+			return;
+		}
+		if (Shot.Special < 65)
+		{
+			const FVector Ahead = Shot.View.Rotator().Vector().GetSafeNormal2D();
+			const FVector Feet = Shot.View.GetLocation() - FVector(0.f, 0.f, 165.f);
+			InMaze->SetInvincible(60.f);
+			InMaze->SetActorLocation(Feet + FVector(0.f, 0.f, 92.f), false, nullptr, ETeleportType::TeleportPhysics);
+			PC->SetControlRotation(Shot.View.Rotator());
+			for (AEnemyBase* E : TArray<TObjectPtr<AEnemyBase>>(GM->GetEnemies()))
+			{
+				if (IsValid(E))
+				{
+					E->Destroy();
+				}
+			}
+			const LabyrinthFoes::EFoe Foe = LabyrinthFoes::EFoe(Shot.Special - 60);
+			const float Skip = LabyrinthFoes::Stages()[int32(Foe)].FromSeconds + 1.f - GM->GetLabyrinthFoes().Seconds;
+			GM->SkipLabyrinthTime(FMath::Max(0.f, Skip));
+			GM->PlaceLabyrinthFoe(Foe, Feet + Ahead * 1100.f, (-Ahead).Rotation().Yaw);
+		}
+		else if (Shot.Special == 66)
+		{
+			InMaze->SetInvincible(600.f);
+			InMaze->SetActorLocation(Shot.View.GetLocation(), false, nullptr, ETeleportType::TeleportPhysics);
+			PC->SetControlRotation(Shot.View.Rotator());
+		}
+		else
+		{
+			InMaze->SetInvincible(0.f);
+			UGameplayStatics::ApplyDamage(InMaze, 1e6f, nullptr, nullptr, nullptr);
 		}
 		return;
 	}

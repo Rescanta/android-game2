@@ -35,7 +35,7 @@ float FWavInfo::DurationSeconds() const
 
 bool MusicRules::IsLowHealth(const FMusicStateInput& Input)
 {
-	if (Input.Mode != EMusicMode::Lake && Input.Mode != EMusicMode::Castle)
+	if (Input.Mode != EMusicMode::Lake && Input.Mode != EMusicMode::Castle && Input.Mode != EMusicMode::Labyrinth)
 	{
 		return false;
 	}
@@ -77,7 +77,7 @@ EMusicTrack MusicRules::SelectTrack(const FMusicStateInput& Input)
 	case EMusicMode::Fog:         return EMusicTrack::Fog;
 	case EMusicMode::Ruins:       return EMusicTrack::Ruins;
 	case EMusicMode::Nothingness: return EMusicTrack::Nothingness;
-	case EMusicMode::Labyrinth:   return EMusicTrack::Labyrinth;
+	case EMusicMode::Labyrinth:   return Input.bBossActive ? EMusicTrack::BossCastle : EMusicTrack::Labyrinth; // (the brute with the axe)
 	default:
 		if (Input.bInBriefing)
 		{
