@@ -103,7 +103,7 @@ void AEnemyCreature::SetKind(EEnemyKind NewKind, float GiantHeightMetres)
 		Move->Mass = 2000.f;
 		// Bigger giants reach further and stride faster.
 		GiantBrain.Reach = 210.f * BodyScale;
-		GiantSpeed = GiantGait::Speed(GiantMetres);
+		GiantSpeed = FGiantBrain::WalkSpeed;
 	}
 	else if (Kind == EEnemyKind::Flyer)
 	{

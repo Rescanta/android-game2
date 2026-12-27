@@ -68,17 +68,16 @@ struct ANDROIDGAME2_API FGiantBrain
 	float SmashTime = 0.18f;
 	float RecoverTime = 0.9f;
 	static constexpr float Speed = 460.f;
-	/** How fast every giant runs at the player: the player's own RUN speed (AFPSCharacter::WalkSpeed 770 x the
-	 *  energy bar's 2x run). */
-	static constexpr float RunSpeed = 1540.f;
+	/** Giants walk, never run, whatever their height: exactly as fast as the player walks (AFPSCharacter::WalkSpeed; user's wish). */
+	static constexpr float WalkSpeed = 770.f;
 
 	FOutput Update(float DeltaSeconds, const FEnemySense& In);
 	float Progress() const;
 };
 
 /**
- * How a giant moves by his height (plain C++, unit tested). The bigger he is the longer his strides, so at the same
- * speed the run plays slower: the biggest looked like slow motion. Those walk instead, at the speed their steps make.
+ * How a giant's steps play by his height (plain C++, unit tested). The bigger he is the longer his strides, so at the same
+ * speed the smaller ones take quicker steps.
  */
 namespace GiantGait
 {
@@ -87,11 +86,9 @@ namespace GiantGait
 	constexpr float WalkPerMetre = 84.f;
 	/** A run played slower than this looks like slow motion: walk. */
 	constexpr float SlowestRunRate = 0.85f;
-	/** The walk is played this much faster than made: a heavy, hurried stride. */
+	/** The bow giant's and the Labyrinth giants' walk is played this much faster than made: a heavy, hurried stride. */
 	constexpr float WalkRate = 1.5f;
-	/** TopSpeed: the bow giant's is lower than the others' (he only ever walks). */
-	inline bool Walks(float Metres, float TopSpeed = FGiantBrain::RunSpeed) { return TopSpeed < SlowestRunRate * RunPerMetre * Metres; }
-	inline float Speed(float Metres) { return Walks(Metres) ? WalkRate * WalkPerMetre * Metres : FGiantBrain::RunSpeed; }
+	inline bool Walks(float Metres, float TopSpeed = FGiantBrain::WalkSpeed) { return TopSpeed < SlowestRunRate * RunPerMetre * Metres; }
 	inline float ClipRate(float Speed, float Metres, bool bWalkClip)
 	{
 		return Speed / ((bWalkClip ? WalkPerMetre : RunPerMetre) * FMath::Max(Metres, 1.f));

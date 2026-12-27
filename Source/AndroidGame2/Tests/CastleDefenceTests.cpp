@@ -110,8 +110,8 @@ bool FCastleDefenceGiantTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("wave 6, 7 of 8 left: breaks in"), GiantBreaksIn(W6, 7, 8));
 	TestFalse(TEXT("wave 5 never"), GiantBreaksIn(W6 - 1, 0, 8));
 	TestTrue(TEXT("fits through the 4.4 m gate"), GiantHeightMetres < 4.4f);
-	// Giants run as fast as the player's RUN.
-	TestEqual(TEXT("giant run = player run"), FGiantBrain::RunSpeed, AFPSCharacter::WalkSpeed * FStamina::RunSpeedFactor);
+	// Giants walk as fast as the player walks.
+	TestEqual(TEXT("giant walk = player walk"), FGiantBrain::WalkSpeed, AFPSCharacter::WalkSpeed);
 	return true;
 }
 
@@ -197,15 +197,12 @@ bool FGiantStoneThrowTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("one rock out of the ground thrown"), FromGround, 1);
 
-	// Gait: giants small enough run at the player's run speed, the biggest walk; never in slow motion, never a scurry.
-	TestFalse(TEXT("castle giant runs"), GiantGait::Walks(CastleSurvivalRules::GiantHeightMetres));
-	TestEqual(TEXT("at the player's run speed"), GiantGait::Speed(5.f), FGiantBrain::RunSpeed);
-	TestTrue(TEXT("8 m giant walks"), GiantGait::Walks(8.f));
+	// Gait: every giant walks, at the player's walk speed; never in slow motion.
 	for (float M = 4.f; M <= 8.f; M += 0.25f)
 	{
-		const float Rate = GiantGait::ClipRate(GiantGait::Speed(M), M, GiantGait::Walks(M));
-		TestTrue(FString::Printf(TEXT("%.2f m giant's clip plays at a natural pace (%.2fx, %.0f cm/s)"), M, Rate, GiantGait::Speed(M)), Rate >= 0.85f && Rate <= 1.55f);
-		TestTrue(TEXT("still faster than the spear creature"), GiantGait::Speed(M) > FCreatureBrain::ChaseSpeed);
+		TestTrue(TEXT("walks"), GiantGait::Walks(M));
+		const float Rate = GiantGait::ClipRate(FGiantBrain::WalkSpeed, M, true);
+		TestTrue(FString::Printf(TEXT("%.2f m giant's steps play at %.2fx"), M, Rate), Rate >= 1.f && Rate <= 2.35f);
 	}
 
 	// The stone lands on its target under gravity.
