@@ -859,6 +859,12 @@ def labyrinth_wall_stone(world, textures):
 		{"TileSize": 260.0, "Roughness": 0.92, "Metallic": 0.0}, {"TintA": (1, 1, 1, 1), "TintB": (0.95, 0.95, 0.94, 1)})
 
 
+def pier_deck(mesh, textures):
+	"""The Lake pier's deck (pier_deck.py; UVs from ALakeWorld::BuildPier)."""
+	return instance("MI_PierDeck", mesh, {"Tex": textures["T_PierDeck"]},
+		{"Tiling": 1.0, "Roughness": 0.85, "Metallic": 0.0, "Glow": 0.0}, {"Tint": (1, 1, 1, 1)})
+
+
 def material_sky():
 	"""Sky dome (ALakeWorld::BuildSky): the mobile renderer only draws the SkyAtmosphere on a mesh whose material is
 	tagged IsSky and shows the atmosphere's sky colour (without it, a debug warning is printed on screen)."""
@@ -1282,6 +1288,8 @@ def build_materials(tx):
 		castle_rail_stone(world, tx)
 	if "T_LabyrinthWall" in tx:
 		labyrinth_wall_stone(world, tx)
+	if "T_PierDeck" in tx:
+		pier_deck(mesh, tx)
 	if "T_Flame" in tx:
 		material_flame(tx)
 	if "T_LakeCastleStone" in tx:

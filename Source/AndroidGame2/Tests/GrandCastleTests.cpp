@@ -97,6 +97,24 @@ bool FGrandCastleLayoutTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("At least 300 wall torches placed"), Torches().Num() >= 300);
 	TestTrue(TEXT("At least 60 standing fire braziers placed"), Braziers().Num() >= 60);
 	TestTrue(TEXT("At least 90 warm room point lights placed"), RoomLights().Num() >= 90);
+	// Lamps that reach one spot: well under what the phone may use per screen tile (a tile also catches lamps near its spot), or patches go black.
+	int32 MostLamps = 0;
+	for (float X = -62.f; X <= 62.f; X += 2.f)
+	{
+		for (float Y = -62.f; Y <= 62.f; Y += 2.f)
+		{
+			for (const float Z : { FloorZ(0), CeilingZOf(0), FloorZ(1), CeilingZOf(1) })
+			{
+				int32 Lamps = 0;
+				for (const FRoomLightSpec& L : RoomLights())
+				{
+					Lamps += FVector::Dist(L.PosM, FVector(X, Y, Z)) < L.RadiusM ? 1 : 0;
+				}
+				MostLamps = FMath::Max(MostLamps, Lamps);
+			}
+		}
+	}
+	TestTrue(FString::Printf(TEXT("At most %d lamps reach one spot (limit per tile %d)"), MostLamps, ALakeWorld::MaxLightsPerTile), MostLamps * 3 / 2 <= ALakeWorld::MaxLightsPerTile);
 	for (const FRoomSpec& R : Rooms())
 	{
 		const bool bHasTorch = Torches().ContainsByPredicate([Id = R.Id](const FTorchSpec& X) { return X.RoomId == Id; });

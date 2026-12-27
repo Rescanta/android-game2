@@ -95,6 +95,8 @@ namespace LevelPlans
 	constexpr int32 WaveSize = 10;
 	/** Day 1 opens with this many enemies with spears, before its waves (FWave::bOpening). */
 	constexpr int32 OpeningEnemies = 4;
+	/** ... and its second wave is a small one (user's wish); two of WaveSize follow. */
+	constexpr int32 SecondWaveEnemies = 6;
 	/** Every 3rd wave of a computed level is a big one (BigWave). */
 	constexpr int32 BigWaveEvery = 3;
 	/** No day has more waves than this, the big ones included (but the last day, whose waves never end). */
