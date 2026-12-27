@@ -135,10 +135,21 @@ void ALakeShotDirector::Setup()
 		// Part 4 (NE Quarter): Imperial Ballroom, NE Rotunda Hub, East Royal Archives
 		Shots.Add({ TEXT("98c_grand_castle_imperial_ballroom"), Look(Pt(24.5f, 33.5f, 2.4f), Pt(36.0f, 33.5f, 2.6f)) });
 		Shots.Add({ TEXT("98d_grand_castle_archives"), Look(Pt(25.0f, 57.0f, 2.3f), Pt(42.0f, 49.0f, 2.7f)) });
+		// Floor 2 Part 1 (SW Quarter, Z = 7.1 m): open double-height switchback staircase, upper stairwell well + Floor-3 gate,
+		// Royal Audience Hall, Scholars Scriptorium, and live Floor-2 HUD + minimap!
+		Shots.Add({ TEXT("99b_grand_castle_f1_switchback"), Look(Pt(-46.5f, -13.5f, 2.5f), Pt(-61.5f, -14.0f, 6.2f)) });
+		Shots.Add({ TEXT("99c_grand_castle_f2_stairwell"), Look(Pt(-47.0f, -15.5f, 9.0f), Pt(-60.5f, -10.0f, 8.2f)) });
+		Shots.Add({ TEXT("99d_grand_castle_f2_audience"), Look(Pt(-42.5f, -36.5f, 9.0f), Pt(-10.0f, -31.0f, 9.7f)) });
+		Shots.Add({ TEXT("99e_grand_castle_f2_scriptorium"), Look(Pt(-20.0f, -57.0f, 8.9f), Pt(-2.0f, -49.0f, 9.3f)) });
 		FShot Hud{ TEXT("99_grand_castle_hud"), Start };
 		Hud.HudMode = 2;
 		Hud.Delay = 1.2f;
 		Shots.Add(Hud);
+		FShot Hud2{ TEXT("99f_grand_castle_f2_hud"), FTransform(FRotator(0.f, 0.f, 0.f), Pt(-41.0f, -33.5f, 8.15f)) };
+		Hud2.HudMode = 2;
+		Hud2.Special = 40;
+		Hud2.Delay = 1.0f;
+		Shots.Add(Hud2);
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
 		{
