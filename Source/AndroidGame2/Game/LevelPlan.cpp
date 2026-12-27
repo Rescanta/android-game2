@@ -242,8 +242,8 @@ bool LevelPlans::Custom(int32 Level, FLevelPlan& Out)
 	switch (Level)
 	{
 	case 1:
-		// Day 1: 30 enemies with spears (after the 4 of the opening wave, below).
-		Groups = { Unit(EEnemyKind::Spear, 30) };
+		// Day 1: two full waves with spears (after the 4 of the opening wave and the small second wave, below).
+		Groups = { Unit(EEnemyKind::Spear, WaveSize * 2) };
 		break;
 	case MaxLakeDays:
 		// The last day: 10 with spears, 2 giants + 8 with spears, 10 with spears... until the main enemy is dead.
@@ -264,6 +264,7 @@ bool LevelPlans::Custom(int32 Level, FLevelPlan& Out)
 		FWave Opening;
 		Opening.bOpening = true;
 		Opening.Units.Init(Unit(EEnemyKind::Spear), OpeningEnemies);
+		Out.Waves.Insert(InOrder({ Unit(EEnemyKind::Spear, SecondWaveEnemies) }), 0);
 		Out.Waves.Insert(Opening, 0);
 	}
 	return true;
@@ -437,6 +438,7 @@ void FWaveRun::Start(const FLevelPlan& InPlan)
 	Killed = 0;
 	KilledInWave = 0;
 	WaveElapsed = 0.f;
+	OpeningClearedAt = -1.f;
 }
 
 bool FWaveRun::Advance(int32 AliveCounted, bool bQueueEmpty)
@@ -445,12 +447,25 @@ bool FWaveRun::Advance(int32 AliveCounted, bool bQueueEmpty)
 	{
 		return false;
 	}
-	const bool bEarly = !(Current() && Current()->bOpening) && WaveElapsed >= EarlyNextWaveSeconds && AliveCounted <= EarlyNextWaveMaxRemaining;
+	const bool bOpening = Current() && Current()->bOpening;
+	if (bOpening && AliveCounted <= 0 && bQueueEmpty)
+	{
+		if (OpeningClearedAt < 0.f)
+		{
+			OpeningClearedAt = WaveElapsed;
+		}
+		if (WaveElapsed - OpeningClearedAt < AfterOpeningSeconds)
+		{
+			return false;
+		}
+	}
+	const bool bEarly = !bOpening && WaveElapsed >= EarlyNextWaveSeconds && AliveCounted <= EarlyNextWaveMaxRemaining;
 	if (Wave < 0 || ((AliveCounted <= 0 || bEarly) && bQueueEmpty))
 	{
 		++Wave;
 		KilledInWave = -FMath::Max(0, AliveCounted);
 		WaveElapsed = 0.f;
+		OpeningClearedAt = -1.f;
 		return true;
 	}
 	return false;

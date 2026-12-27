@@ -2732,7 +2732,7 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 		FWaveRun::EarlyNextWaveSeconds, FWaveRun::EarlyNextWaveMaxRemaining);
 	if (Plan.Waves.Num() > 0 && Plan.Waves[0].bOpening)
 	{
-		Extra += FString::Printf(TEXT(" (wave 1: all %d must die)"), Plan.Waves[0].Enemies());
+		Extra += FString::Printf(TEXT(" (wave 1: all %d must die, then %.0f s of quiet)"), Plan.Waves[0].Enemies(), FWaveRun::AfterOpeningSeconds);
 	}
 	if (Plan.bEndless)
 	{
@@ -3011,15 +3011,13 @@ void AFPSHUD::Slider(const FBox2D& Track, float Value, bool bEnabled)
 	Circle(FVector2D(Track.Min.X + Size.X * FMath::Clamp(Value, 0.f, 1.f), Track.GetCenter().Y), 30.f * UIScale, bEnabled ? FLinearColor::White : FLinearColor(0.7f, 0.7f, 0.7f, 1.f));
 }
 
-bool AFPSHUD::StartsNewGame(EMenuButton Button)
+bool AFPSHUD::AsksDifficulty(EMenuButton Button, bool bModeHasDifficulty)
 {
 	switch (Button)
 	{
-	case EMenuButton::NewGame: // (also PLAY AGAIN / TRY AGAIN)
-	case EMenuButton::Survival:
+	case EMenuButton::NewGame: // (also PLAY AGAIN / TRY AGAIN, in every mode)
+		return bModeHasDifficulty;
 	case EMenuButton::CastleSurvival:
-	case EMenuButton::MultiHost:
-	case EMenuButton::TestStart:
 	case EMenuButton::ReplayDay1:
 		return true;
 	default:
@@ -3969,7 +3967,7 @@ void AFPSHUD::DrawInfo()
 		}
 		Y += HeadH + 3.f * S;
 
-		const TArray<GameInfo::FSurvivalWaveRow> Rows = GameInfo::SurvivalTable(InfoSurvivalStart, 10, FGameSettings::Get().EnemyCountScale());
+		const TArray<GameInfo::FSurvivalWaveRow> Rows = GameInfo::SurvivalTable(InfoSurvivalStart, 10);
 		const float RowH = 56.f * S;
 		for (int32 i = 0; i < Rows.Num(); ++i)
 		{

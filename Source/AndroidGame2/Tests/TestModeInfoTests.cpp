@@ -166,7 +166,7 @@ bool FGameInfoTablesTest::RunTest(const FString& Parameters)
 	const FLevelWaveTable L1 = WaveTableForLevel(1);
 	TestEqual(TEXT("L1 has 4 waves"), L1.Rows.Num(), 4);
 	TestEqual(TEXT("L1 wave 1 has 4 spears"), L1.Rows[0].Spear, 4);
-	TestEqual(TEXT("L1 wave 2 has 10 spears"), L1.Rows[1].Spear, 10);
+	TestEqual(TEXT("L1 wave 2 has 6 spears"), L1.Rows[1].Spear, 6);
 
 	// Table 2: Survival waves match SurvivalRules.
 	const TArray<FSurvivalWaveRow> Surv = SurvivalTable(1, 12);

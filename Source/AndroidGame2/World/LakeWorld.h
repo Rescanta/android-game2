@@ -55,6 +55,11 @@ public:
 	 * (Adreno 610): GPU-bound by pixels, 14 fps at 1536x720 -> ~30 fps at 70 % resolution.
 	 */
 	static bool UseLowEndRendering();
+	/**
+	 * How many lamps may light one 64 px tile of the screen on the phone. Unreal's Android default is 8 and DROPS the rest, so in the
+	 * Grand Castle (97 lamps then, none since its torch light is baked) whole tiles of far halls turned black, others at every step. Only lamps that reach the tile are added up, so near views cost the same.
+	 */
+	static constexpr int32 MaxLightsPerTile = 32;
 	static void ApplyLowEndRenderingSettings();
 
 	/** Finds the lake world in a world (nullptr if the level has none). */
@@ -435,6 +440,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatBrick;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatRoof;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatWood;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatPierDeck;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatPlaster;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatConcrete;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatPlastic;

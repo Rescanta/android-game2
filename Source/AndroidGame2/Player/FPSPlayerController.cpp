@@ -381,7 +381,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		Settings.Save();
 		Tapped = HUD->TakeDifficultyStart(Index); // now the button that wanted a new game
 	}
-	else if (AFPSHUD::StartsNewGame(Tapped))
+	else if (AFPSHUD::AsksDifficulty(Tapped, GM->HasDifficulty()))
 	{
 		HUD->AskDifficulty(Tapped, Index);
 		return;

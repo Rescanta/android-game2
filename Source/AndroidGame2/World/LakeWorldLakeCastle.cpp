@@ -383,7 +383,7 @@ void ALakeWorld::BuildLakeCastle()
 
 	const FVector2D LightCorner = Frame.ToWorld(-HalfW, -HalfD);
 	UseBakedLight(TEXT("LakeCastle"), FVector(LightCorner, BaseZ + GroundFloorZ - 0.45f), FVector(2.f * HalfW, HalfD + GateFrontY, NumInteriorStoreys * StoreyHeight + 0.9f),
-		FVector(0.4f, 0.4f, 0.45f), 1.5f, Frame.YawDegrees()); // (dimmer, the rooms are nearly black at night)
+		FVector(0.4f, 0.4f, 0.45f), 4.5f, Frame.YawDegrees()); // (strong: the night is shown dark)
 
 	// Materials: the user's mossy stone wall photo (M_LakeCastleStone) for ALL castle walls, towers, gatehouse & battlements!
 	// Floors, steps, spires and trim use weathered dark/grey ancient stone & charcoal slate so they harmonize naturally

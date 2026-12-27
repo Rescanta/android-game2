@@ -115,6 +115,8 @@ public:
 	ESaveKind GetSaveKind() const { return bCastle ? ESaveKind::Castle : (bSurvival || bSurvival2 || bGrandCastle) ? ESaveKind::Survival : ESaveKind::Lake; }
 	/** The Lake days (not any of the other modes). */
 	bool IsLakeCampaign() const { return !bSurvival && !bSurvival2 && !bGrandCastle && !bCastle && !bTest && !bMulti && !bLabyrinth; }
+	/** The DIFFICULTY sliders count only here (user's wish); every other mode is always at the default. */
+	bool HasDifficulty() const { return IsLakeCampaign() || bCastle; }
 	/** x every enemy's health in this mode, on top of the difficulty. */
 	float EnemyHealthFactor() const { return IsLakeCampaign() ? LevelPlans::LakeHealthFactor : 1.f; }
 	const TestRules::FTestConfig& GetTestConfig() const { return TestConfig; }

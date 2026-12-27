@@ -112,7 +112,7 @@ bool FBakedLightTest::RunTest(const FString& Parameters)
 				Darkest = FMath::Min(Darkest, Sum / 8.f);
 			}
 			AddInfo(FString::Printf(TEXT("Darkest hall: %.3f"), Darkest));
-			// (The lowest is the NW stairwell, 0.029: its sealed stairs stand on some of these places; shot 93b.)
+			// (The lowest is the NW stairwell: its sealed stairs stand on some of these places; shot 93b.)
 			TestTrue(TEXT("No hall is dark"), Darkest > 0.02f);
 			// What moves gets the light of the place (it is bright by a torch, less so far from all).
 			Lake->SetSunStage(0);

@@ -278,7 +278,7 @@ void ALakeWorld::BuildGrandCastle()
 	const TArray<FRoomSpec>& AllRooms = Rooms();
 	const int32 NumRooms = AllRooms.Num();
 	// Cells of 0.5 m, 12 to a storey, their edges on the walls' faces and the floors.
-	UseBakedLight(TEXT("GrandCastle"), FVector(MinX, MinY, FloorZ(0) - 0.55f), FVector(MaxX - MinX, MaxY - MinY, NumFloors * StoreyHeight + 0.55f), FVector(0.5f, 0.5f, StoreyHeight / 12.f), 0.13f);
+	UseBakedLight(TEXT("GrandCastle"), FVector(MinX, MinY, FloorZ(0) - 0.55f), FVector(MaxX - MinX, MaxY - MinY, NumFloors * StoreyHeight + 0.55f), FVector(0.5f, 0.5f, StoreyHeight / 12.f), 0.18f);
 	auto Lit = [&](UMaterialInterface* Mat) -> UMaterialInterface* { return Mat ? Torchlit(Mat, Mat->GetName() + TEXT("_Torchlit")) : nullptr; };
 
 	// 100% existing in-game materials ONLY (zero new downloaded textures!)

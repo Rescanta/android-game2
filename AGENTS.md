@@ -51,6 +51,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   on the death screen; invincibility survives it). The jellyfish it replaced are gone.
   LANDMINES (`World/LandmineRules.h`): on the pier and on the house roof, dead at once. The eyes are INSIDE that blast (a sphere isn't drawn from inside), so
   `AShotEffects::SpawnLandmineBlast` bursts clumps of fire in rings round the player (yellow -> red -> black smoke) + fire flash (`GetBlastFlash`) + view shake. Shots `85*`.
+  PIER: its deck is ONE box with the boards drawn on it (`T_PierDeck`, `tools/art/pier_deck.py` -> `tools/build-pier.sh`): real gaps between boards got thinner than a pixel far away and made a moire
+  of bent dashes (the phone has no anti-aliasing; the same goes for any row of thin gaps or bars). Shot `07b_pier_deck`.
   LAKE: real water + lake bed only in a 5 m band from the shore (`FLakeTerrain::ShoreBandMetres`), 3 m deep by then
   (`LakeFloorDepth`, steep, so the crocodile comes soon); further out one flat water sheet with nothing under it but an
   invisible floor ("LakeFloor" box, giants wade on it); shots still splash on it (`ShotFx::WaterCrossing`).
@@ -131,7 +133,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   -game -nullrhi` processes, host `"/Game/Maps/Lake?listen?NewGame?Survival?Multi"`, client `"127.0.0.1?Survival?Multi"
   -mpbot` (that player turns to the nearest creature and fires, `AFPSPlayerController::TickBot`; works on the host too; rendered offscreen under Xvfb it saves `Saved/Screenshots/mp_<client|host>_N.png`).
   ON EVERY SURVIVAL MAP (user's wish: the same weapons, no shop): HOST GAME -> `EMenuScreen::MultiMaps` (`AFPSHUD::DrawMultiMaps`): FOG / RUINS / GRAND CASTLE (locked like the
-  SURVIVAL cards) and NOTHINGNESS (the plain grey square above, always open) -> DIFFICULTY. `MultiRules::EMap`, host option `?MultiMap=<name>`; the joining phone learns the map from the
+  SURVIVAL cards) and NOTHINGNESS (the plain grey square above, always open). `MultiRules::EMap`, host option `?MultiMap=<name>`; the joining phone learns the map from the
   engine's welcome (`ALakeGameMode::GameWelcomePlayer` -> `RedirectURL`, read by `ALakeWorld::MultiMapOf`), so both phones need the same version. In multiplayer the game mode is always `bSurvival`
   (never `bSurvival2` / `bGrandCastle`): what depends on the map asks `ALakeWorld::GetMultiMap()`. Same melee waves everywhere (spears aren't replicated), each map its own music, minimap (partner orange) and
   fog (FOG: every phone's own, round the middle). GRAND CASTLE has enemies ONLY in multiplayer: they find the way through halls and stairs with `World/GrandCastleNav` (1 m grid, distances from each player,
@@ -152,7 +154,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (3D grid, ~11.5 MB in all, LFS, staged by `DirectoriesToAlwaysStageAsUFS`) and read by the rooms' materials with one texture read per pixel (static switch `BakedLight`, `MI_*_Baked`; `build_content.py` `add_baked_light` / `BAKED`; worn through
   `ALakeWorld::Torchlit / Shade`), with a slight flicker. MOVED A WALL OR A TORCH THERE -> `tools/bake-light.sh <Name>` (1-4 min; test `World.BakedLight` says so); brightness only = `Gain` in `UseBakedLight`, no baking. A new
   material worn by such rooms goes into `BAKED` (`tools/bake-light.sh --materials`). Moving things aren't lit by it, except in the Grand Castle, where the sun light stands in for the light round the camera (`UpdateMoversLight`).
-  Don't put point lights in rooms instead: in the Lake castle they never showed at all in the mobile renderer (pitch black at night). PC at 4K, Grand Castle's long view: 138 -> 182 fps (Dec 2026).
+  Judge its brightness only with the phone's settings (`-mobileperf`, see `tools/shots.sh`). PC at 4K, Grand Castle's long view: ~100 -> ~220 fps, GPU ~10 -> ~3.5 ms against the 97 lamps it had (Dec 2026).
 - **SURVIVAL 2 mode** (RUINS card of the SURVIVAL map choice; `World/RuinsLayout.h/cpp` + `World/LakeWorldRuins.cpp` + `Game/Survival2Rules.h/cpp` + `Tests/RuinsTests.cpp`): built from the user's reference video (`?Survival2` on `/Game/Maps/Lake`): a shattered circular concrete colosseum / ruined stadium combat pit (35 m walkable cracked concrete floor, 8 tilted broken concrete cover slabs, rising jagged rubble banks, 26 broken vertical stadium pillars + fractured curved horizontal ring-beams + 18 outer monolith silhouettes, brooding overcast storm-cloud sky dome `M_StormSky` with silver cloud break, and low drifting battle-dust wisps `M_DustWisp`). Gameplay: 6 spear enemies (`AEnemyCreature::MakeSurvival2`, wave-scaled +10% HP & +1% min +1 dmg per wave) spawn each wave; starting money = **0 €** with **Handgun (Pistol) + Knife** (`Survival2Rules::StartingArsenal`); soft ear-pleasing arena footsteps (`Footsteps::ESurface::Ruins`); shop opens **before Wave 1** and **after every wave** (with direct `NEXT WAVE` button in shop); **no allies**; record = enemies killed (`BestSurvival2Kills`), circular ruined-arena minimap (`DrawSurvival2Map`). Offscreen: `SHOTS_MAP="/Game/Maps/Lake?Survival2" tools/shots.sh`.
 - **GRAND CASTLE mode** (GRAND CASTLE card of the SURVIVAL map choice; `World/GrandCastleLayout.h/.cpp` + `World/LakeWorldGrandCastle.cpp` + `World/CastleTorches.h/.cpp` + `Tests/GrandCastleTests.cpp`):
   multi-storey medieval mega-castle (`?GrandCastle` on `/Game/Maps/Lake`, built 100% from existing in-game castle textures/materials/meshes, `World.OnlyOwnScenery` verified, zero downloaded images):
@@ -185,11 +187,11 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   LABYRINTH (opens the 4x3 level grid) | ESCAPE FROM CASTLE (a new game mode still EMPTY: a tap does nothing yet; not in the store version, where LABYRINTH takes the whole row), EXTRAS | LOAD, TEST | INFO, SETTINGS | QUIT; no records on it. EXTRAS (`EMenuScreen::Extras`, `DrawExtras`): SURVIVAL, CASTLE DEFENCE; hidden
   until Lake day 4 is beaten, in the store version then locked until paid / waited for (`ALakeGameMode::AreExtrasUnlocked`).
   SURVIVAL screen: FOG / RUINS cards with the record on top of the picture (greyed out while locked) + MULTIPLAYER with its record.
-- **DIFFICULTY screen** (`EMenuScreen::Difficulty`, `AFPSHUD::DrawDifficulty / AskDifficulty / StartsNewGame`): the first thing after NEW GAME, and before every other new game (PLAY AGAIN,
-  FOG, RUINS, CASTLE DEFENCE, HOST GAME, TEST, mission 1 with the gear kept); nowhere else, not in SETTINGS or the main menu (user's wish). Kept in every save (`FLakeSaveEntry::StoreDifficulty`; a load brings it back).
+- **DIFFICULTY screen** (`EMenuScreen::Difficulty`, `AFPSHUD::DrawDifficulty / AskDifficulty / AsksDifficulty`): the first thing after NEW GAME, PLAY AGAIN, mission 1 with the gear kept and CASTLE DEFENCE;
+  ONLY the Lake and Castle Defence have a difficulty (user's wish): SURVIVAL maps, MULTIPLAYER, LABYRINTH and TEST never ask and always play at the default (`ALakeGameMode::HasDifficulty` -> `FGameSettings::bDifficultyApplies`, which holds both scales at 1x). Not in SETTINGS or the main menu. Kept in every save (`FLakeSaveEntry::StoreDifficulty`; a load brings it back).
   Two sliders with plain numbers, never a % (user's wish): ENEMY HEALTH AND DAMAGE -2.0..+2.0 (`FGameSettings::Difficulty`, + DEFAULT button) and
   ENEMY COUNT 0.0..2.0 with a warning (maybe impossible to play, can lag) (`FGameSettings::EnemyCount`, steps of 0.1, `EnemyCountScale` 1x .. 3x). Shots `19z4*`, `19z5*`. A slider only follows a finger put down on it (`IsSliderAt`). The count
-  scales every wave of every mode (`LevelPlans::Scaled` same mix and number of waves, castle `WaveCount`, survival group sizes; multiplayer = the host's), also in the
+  scales every wave of those two modes (`LevelPlans::Scaled` same mix and number of waves, castle `WaveCount`), also in the
   briefings / INFO. Not scaled: bosses, the castle's gate giants / fire breathers, hut archers, night spiders, snakes, mosquitoes.
 - **Menu**: NEW GAME -> DIFFICULTY -> (on the Lake first the special item choice, user's wish) the START SHOP (world paused, 5000 € (`Shop::StartingEuros`), only the KNIFE; its back button
   says START) -> the level BRIEFING -> on the Lake HOW TO PLAY (`EMenuScreen::HowToPlay`, `AFPSHUD::DrawHowToPlay`: left thumb = walk, right thumb = look, bullet on FIRE = shoot, AUTO FIRE switch; every new game, not after a load; shot `19x`) -> the map. Death -> menu.
@@ -198,7 +200,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   "12 flying enemies, 5 giants..."; `FLevelPlan::ObjectiveLines`), world paused, CONTINUE starts it. A level is a list of
   waves: the next wave comes once every enemy of the last one is dead, or 40 s after it began with 4 or fewer wave enemies left (`FWaveRun::EarlyNextWave*`; so at most 4 + one wave alive; day 12 too); all waves dead -> level won ("ALL ENEMIES
   KILLED!", 3 s, then the level-end screen). No timer: the HUD shows "Killed X / Y" + "Wave a / b". Levels the user
-  wrote down are `LevelPlans::Custom` (level 1 = 4 + 30 spear creatures: an OPENING WAVE (`FWave::bOpening`, `ALakeGameMode::SpawnOpeningWave`, `SpawnRules::OpeningSpawns`; test `Level.OpeningWave`) already on the map when the player can move, 1 arriving after ~30 s, 3 after ~60 s, wave 2 waits until all 4 are dead; then 3 waves of 10;
+  wrote down are `LevelPlans::Custom` (level 1 = 4 + 26 spear creatures: an OPENING WAVE (`FWave::bOpening`, `ALakeGameMode::SpawnOpeningWave`, `SpawnRules::OpeningSpawns`; test `Level.OpeningWave`) already on the map when the player can move, 1 arriving after ~30 s, 3 after ~60 s, wave 2 comes 20 s after all 4 are dead (user's wish; `FWaveRun::AfterOpeningSeconds`); then waves of 6 (user's wish; `SecondWaveEnemies`), 10 and 10;
   until the player's own first kill a red arrow at the top turns towards the closest enemy, "closest enemy: N m" under it: `Game/EnemyPointer.h`, `AFPSHUD::DrawEnemyPointer`, test `Level.EnemyPointer`, shots `36a`, `36b`); the rest are computed
   (`LevelPlans::Make`): what the old 7-minute day spawned (`SevenMinuteCount`, the old `SpawnRules` clocks over 5 min)
   in waves of 10, groups interleaved; old day -> level: 1->1, 2->2, old day 3 = levels 3, 4 AND 5, old 4 =
@@ -549,7 +551,11 @@ What is inside: `UnrealPak Saved/StagedBuilds/Android_ASTC/AndroidGame2/Content/
 - `tools/build-lake-castle.sh` – the Lake castle's mossy stone wall texture and material (`T_LakeCastleStone`, `M_LakeCastleStone`), without the rest of the content
 - `tools/build-labyrinth.sh` – the Labyrinth mode's fieldstone wall texture and material (`T_LabyrinthWall`, `MI_LabyrinthWall`), without the rest of the content
 - `tools/bake-light.sh [GrandCastle|Labyrinth|CastleLower|LakeCastle ...]` – works the torch light of those maps out again (offscreen; all without a name); `--materials` = only the rooms' `_Baked` materials
-- `tools/shots.sh [-touchui] [-mobileperf]` – offscreen screenshot set (mobile renderer; `-mobileperf` = phone render settings) into `Saved/Screenshots/LinuxEditor/`
+- `tools/shots.sh [-touchui] [-mobileperf]` – offscreen screenshot set (mobile renderer; `-mobileperf` = phone render settings) into `Saved/Screenshots/LinuxEditor/`.
+  It sets `r.LightGridInjection.UseSpecializationConstants=0`: without that the PC draws NO point lights in the mobile renderer while the phone does. To see what the phone shows: `SHOTS_W=1120 SHOTS_H=504 tools/shots.sh -mobileperf`
+- LAMPS on the phone: Unreal's Android default lets only 8 light a 64 px tile and drops the rest = black patches that jump about as the view moves; `ALakeWorld::MaxLightsPerTile` (32, every map) lifts that. Test `World.OnlyOwnScenery` counts every map's lamps against it. Shots `96b*`
+- `tools/build-pier.sh` – the Lake pier's deck picture + material, without the rest of the content
+- STONE PHOTOS FOR LATER (from the user, used nowhere yet, not in the game): `SourceArt/Reference/stones_*.jpg` (colourful_mossy, colourful_vivid, colourful_fieldstone, sandstone_slabs, river_pebbles)
 - Source: `World/` (FLakeTerrain = pure map math; ALakeWorld builds terrain/forest/yard/house/boundary at load,
   nothing generated is saved in the map; the fog sheets and tree pictures are procedural meshes (8 sectors for
   culling; terrain chunks hidden in the fog aren't built), only meadow trees/bushes/rocks are instances: 26k instances lagged badly on the
