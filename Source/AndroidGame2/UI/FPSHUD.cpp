@@ -1613,7 +1613,16 @@ void AFPSHUD::DrawSpecialChoice()
 	{
 		// Its price must be read before it is taken.
 		OutlinedText(TEXT("BUT: YOU CAN'T UPGRADE ANY WEAPON, ALL GAME!"), FVector2D(W * 0.5f, H * 0.43f), 1.7f, FLinearColor(1.f, 0.25f, 0.15f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
-		Text(TEXT("Upgrades you already have are taken off and paid back."), FVector2D(W * 0.5f, H * 0.485f), 0.95f, Soft);
+		if (const AFPSCharacter* C = Cast<AFPSCharacter>(GetOwningPawn()))
+		{
+			// Only in a new round with the gear kept: a new game has no upgrades yet.
+			FArsenal Copy = C->GetArsenal();
+			int32 Money = 0;
+			if (Shop::RefundUpgrades(Copy, Money) > 0)
+			{
+				Text(TEXT("Upgrades you already have are taken off and paid back."), FVector2D(W * 0.5f, H * 0.485f), 0.95f, Soft);
+			}
+		}
 		const FVector2D P(W * 0.5f - Size.X * 0.5f, Y);
 		NewGameRect = FBox2D(P, P + Size);
 		AddButton(NewGameRect, FString::Printf(TEXT("ALL %d MISSIONS"), SpecialRules::LastDay), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::WholeGame), true, true, 2.f);
