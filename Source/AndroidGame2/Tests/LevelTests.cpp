@@ -186,7 +186,11 @@ bool FWaveRunTest::RunTest(const FString& Parameters)
 		R.OnKilled();
 	}
 	TestEqual(TEXT("remaining"), R.Remaining(), 30);
-	TestTrue(TEXT("next wave once all are dead"), R.Advance(0, true) && R.Wave == 1);
+	TestFalse(TEXT("all dead: 20 s of quiet first, however long the wave took"), R.Advance(0, true));
+	R.Tick(19.5f);
+	TestFalse(TEXT("still quiet after 19.5 s"), R.Advance(0, true));
+	R.Tick(1.f);
+	TestTrue(TEXT("the next wave after 20 s"), R.Advance(0, true) && R.Wave == 1);
 	TestFalse(TEXT("minimap hides enemies with 30 left"), R.RevealsEnemies());
 	R.Advance(0, true);
 	R.Advance(0, true);
@@ -299,6 +303,8 @@ bool FWaveEarlyTest::RunTest(const FString& Parameters)
 		if (R.Current()->bOpening)
 		{
 			R.Advance(0, true); // day 1's first wave never lets the next one come early
+			R.Tick(FWaveRun::AfterOpeningSeconds);
+			R.Advance(0, true);
 		}
 		const int32 Wave = R.Wave;
 		R.Tick(39.f);
@@ -323,7 +329,11 @@ bool FWaveEarlyTest::RunTest(const FString& Parameters)
 	}
 	FWaveRun Last;
 	Last.Start(LevelPlans::Make(1));
+	Last.Advance(0, true);
+	Last.Advance(0, true);
+	Last.Tick(FWaveRun::AfterOpeningSeconds);
 	while (Last.Advance(0, true)) {}
+	TestEqual(TEXT("on the last wave"), Last.Wave, Last.Plan.Waves.Num() - 1);
 	Last.Tick(100.f);
 	TestFalse(TEXT("nothing after the last wave"), Last.Advance(4, true));
 	TestFalse(TEXT("the day waits for the last 4"), Last.IsComplete(4, true));

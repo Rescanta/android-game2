@@ -2732,7 +2732,7 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 		FWaveRun::EarlyNextWaveSeconds, FWaveRun::EarlyNextWaveMaxRemaining);
 	if (Plan.Waves.Num() > 0 && Plan.Waves[0].bOpening)
 	{
-		Extra += FString::Printf(TEXT(" (wave 1: all %d must die)"), Plan.Waves[0].Enemies());
+		Extra += FString::Printf(TEXT(" (wave 1: all %d must die, then %.0f s of quiet)"), Plan.Waves[0].Enemies(), FWaveRun::AfterOpeningSeconds);
 	}
 	if (Plan.bEndless)
 	{
