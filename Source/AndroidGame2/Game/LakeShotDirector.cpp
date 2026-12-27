@@ -176,18 +176,26 @@ void ALakeShotDirector::Setup()
 		// 5. High aerial overview showing the 3-storey stone fortress labyrinth!
 		Shots.Add({ TEXT("88e_labyrinth_overview"), Look(Pt(-64.f, -58.f, 72.f), Pt(0.f, 0.f, 10.f)) });
 
-		// 6. Live gameplay HUD in Labyrinth (verifying NO minimap + clean timer header!).
+		// 6. Live gameplay HUD in Labyrinth (verifying NO minimap + live timer + RECORD line!).
 		FShot Hud{ TEXT("88f_labyrinth_hud"), Start };
 		Hud.HudMode = 2;
+		Hud.Special = 46;
 		Hud.Delay = 1.2f;
 		Shots.Add(Hud);
 
-		// 7. Labyrinth Level Grid screen!
+		// 7. Labyrinth Level Grid screen (showing Level 1's recorded finish time + Level 2 reached)!
 		FShot Grid{ TEXT("88g_labyrinth_grid"), Start };
 		Grid.HudMode = 2;
 		Grid.MenuScreen = 32;
 		Grid.Delay = 0.6f;
 		Shots.Add(Grid);
+
+		// 8. Labyrinth Escaped Victory screen with finish time & NEW RECORD!
+		FShot Vic{ TEXT("88h_labyrinth_victory"), Start };
+		Vic.HudMode = 2;
+		Vic.MenuScreen = 33;
+		Vic.Delay = 0.6f;
+		Shots.Add(Vic);
 
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
@@ -1699,7 +1707,13 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				else if (M == 32)
 				{
+					GM->SetLabyrinthPreviewForShots(1, 225.48, false);
 					HUD->SetScreen(EMenuScreen::LabyrinthLevels);
+				}
+				else if (M == 33)
+				{
+					GM->SetLabyrinthPreviewForShots(1, 225.48, true);
+					HUD->SetScreen(EMenuScreen::None);
 				}
 				else if (M == 30 || M == 31)
 				{
@@ -1894,6 +1908,10 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		if (GM)
 		{
 			GM->StartNewGame(false);
+			if (Shot.Special == 46)
+			{
+				GM->SetLabyrinthPreviewForShots(1, 225.48, false);
+			}
 			if (Shot.Special == 7)
 			{
 				GM->WinCastleForShots(300.f);
