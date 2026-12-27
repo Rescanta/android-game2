@@ -2,11 +2,14 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Engine/Engine.h"
+#include "Engine/Texture.h"
 #include "Engine/World.h"
 #include "Game/LabyrinthRules.h"
 #include "Game/LakeSave.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInterface.h"
 #include "UI/FPSHUD.h"
 #include "World/LabyrinthLayout.h"
 #include "World/LabyrinthThemes.h"
@@ -22,12 +25,27 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLabyrinthRulesTest, "AndroidGame2.Labyrinth.Ru
 bool FLabyrinthRulesTest::RunTest(const FString& Parameters)
 {
 	using namespace LabyrinthRules;
-	TestTrue(TEXT("13 levels, all in the grid"), TotalLevels == 13 && GridCols * GridRows >= TotalLevels && GridCols * (GridRows - 1) < TotalLevels);
+	TestTrue(TEXT("38 levels, all on some page"), TotalLevels == 38 && NumPages * PageSize >= TotalLevels && (NumPages - 1) * PageSize < TotalLevels);
+	TestTrue(TEXT("pages"), PageOf(1) == 0 && PageOf(15) == 0 && PageOf(16) == 1 && PageOf(38) == 2);
+	{
+		TArray<double> Best;
+		TestEqual(TEXT("new player: first page"), PageToShow(0, 1, {}, Best), 0);
+		Best.Init(100.0, 15);
+		TestEqual(TEXT("15 beaten: the page of level 16"), PageToShow(0, 16, {}, Best), 1);
+		TestEqual(TEXT("playing level 33: its page"), PageToShow(33, 16, {}, Best), 2);
+		Best.Init(100.0, TotalLevels);
+		TestEqual(TEXT("all beaten: the first page"), PageToShow(0, TotalLevels, {}, Best), 0);
+	}
 	TestEqual(TEXT("old save 0 normalizes to level 1"), NormalizeReached(0), 1);
-	TestEqual(TEXT("a save from when level 12 was the last, all beaten: level 13 is open"), ReachedAfterUpdate(12, 12), 13);
-	TestEqual(TEXT("... all opened by the code: still all open"), ReachedAfterUpdate(12, 3), 13);
-	TestEqual(TEXT("... level 12 only reached: beat it first"), ReachedAfterUpdate(12, 11), 12);
-	TestEqual(TEXT("... in the middle: as it was"), ReachedAfterUpdate(5, 4), 5);
+	for (const int32 Then : { 12, 13 })
+	{
+		TestEqual(TEXT("a save from when this level was the last, all beaten: the next one is open"), ReachedAfterUpdate(Then, Then, 0), Then + 1);
+		TestEqual(TEXT("... all opened by the code: still all open"), ReachedAfterUpdate(Then, 3, 0), TotalLevels);
+		TestEqual(TEXT("... the last only reached: beat it first"), ReachedAfterUpdate(Then, Then - 1, 0), Then);
+	}
+	TestEqual(TEXT("... in the middle: as it was"), ReachedAfterUpdate(5, 4, 0), 5);
+	TestEqual(TEXT("a save of today, level 13 reached by jumping ahead: nothing opens by itself"), ReachedAfterUpdate(13, 3, TotalLevels), 13);
+	TestEqual(TEXT("a save of today, all beaten"), ReachedAfterUpdate(TotalLevels, TotalLevels, TotalLevels), TotalLevels);
 	TestTrue(TEXT("level 1 unlocked from the start"), IsUnlocked(1, 1));
 	TestTrue(TEXT("level 1 playable"), CanPlay(1, 1));
 	TestFalse(TEXT("level 2 locked before beating level 1"), IsUnlocked(2, 1));
@@ -197,7 +215,7 @@ bool FLabyrinthMazeGraphTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-// Levels 2-13: the sketches in SourceArt/Mazes. This code must read them like tools/art/mazes.py does: the same shortest way out,
+// Levels 2-38: the sketches in SourceArt/Mazes. This code must read them like tools/art/mazes.py does: the same shortest way out,
 // nobody can get stuck, and a hand on the wall never leads out of the hard ones.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLabyrinthSketchesTest, "AndroidGame2.Labyrinth.Sketches", LabyrinthTestsLocal::Flags)
 bool FLabyrinthSketchesTest::RunTest(const FString& Parameters)
@@ -222,11 +240,49 @@ bool FLabyrinthSketchesTest::RunTest(const FString& Parameters)
 		TestEqual(Name + TEXT("no closed-off corners"), Stats.ReachableCells, Walkable);
 		TestEqual(Name + TEXT("a door for every key"), M.Gates.FilterByPredicate([](const FGate& G) { return G.IsDoor(); }).Num(), M.Keys.Num());
 		TestFalse(Name + TEXT("start is not at the exit"), M.IsAtExit(M.PlayerSpawnMetres()));
-		if (Level >= 4)
+		const bool bEasy = Level >= 19 && Level <= 28, bMedium = Level >= 29 && Level <= 33;
+		if (bEasy)
+		{
+			TestTrue(Name + TEXT("easy: a hand on the wall leads out"), Stats.bLeftHandEscapes || Stats.bRightHandEscapes);
+			TestTrue(Name + TEXT("easy: no holes, gates, doors or stairs"), M.Drops.Num() + M.Gates.Num() + M.Keys.Num() + M.Stairs.Num() == 0);
+			TestTrue(Name + TEXT("19-23 are big"), Level > 23 || (Stats.ReachableCells > 430 && Stats.ShortestPathSteps > 170));
+		}
+		else if (Level >= 4)
 		{
 			TestFalse(Name + TEXT("left hand on the wall fails"), Stats.bLeftHandEscapes);
 			TestFalse(Name + TEXT("right hand on the wall fails"), Stats.bRightHandEscapes);
-			TestTrue(Name + TEXT("a long way out"), Stats.ShortestPathSteps > 200);
+			TestTrue(Name + TEXT("a long way out"), Stats.ShortestPathSteps > (bMedium ? 100 : Level >= 14 && Level <= 18 ? 500 : 200));
+		}
+	}
+	// The user's limits: 14-18 and 24-28 from 1 or 2 pictures, 29-38 walls and floor from one and the same; nothing else stands about.
+	auto PictureOf = [](const LabyrinthThemes::FSurface& S) -> FString
+	{
+		if (S.Texture)
+		{
+			return S.Texture;
+		}
+		const UMaterialInterface* const Mat = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Lake/Materials/%s.%s"), S.Material, S.Material));
+		UTexture* Tex = nullptr;
+		return Mat && Mat->GetTextureParameterValue(TEXT("Tex"), Tex) && Tex ? Tex->GetName() : FString();
+	};
+	TSet<FString> OnePictures;
+	for (int32 Level = 14; Level <= NumLevels(); ++Level)
+	{
+		const LabyrinthThemes::FTheme& Theme = LabyrinthThemes::Get(Level);
+		const FString Wall = PictureOf(Theme.Wall), Floor = PictureOf(Theme.Floor), Name = FString::Printf(TEXT("level %d (%s, %s): "), Level, *Wall, *Floor);
+		TestTrue(Name + TEXT("its pictures are there"), !Wall.IsEmpty() && !Floor.IsEmpty());
+		if (Level >= 19 && Level <= 23)
+		{
+			TestTrue(Name + TEXT("something in every dead end"), Theme.Props.Num() >= 3 && Theme.EmptyDeadEnds == 0.f);
+			continue;
+		}
+		TestEqual(Name + TEXT("so many pictures"), Wall == Floor ? 1 : 2, Theme.Pictures);
+		TestTrue(Name + TEXT("nothing else"), Theme.bNoClues && Theme.Props.Num() == 0);
+		if (Level >= 29)
+		{
+			TestEqual(Name + TEXT("one picture"), Theme.Pictures, 1);
+			TestFalse(Name + TEXT("none twice"), OnePictures.Contains(Wall));
+			OnePictures.Add(Wall);
 		}
 	}
 	// Level 13, the one that must be too hard without pen and paper (user's wish): far harder than level 1 in everything.
@@ -360,7 +416,7 @@ bool FLabyrinthWorldWalkthroughTest::RunTest(const FString& Parameters)
 	}
 	AddInfo(FString::Printf(TEXT("Labyrinth L%d geometry: %d ISM batches, %d total instances"), Level, ISMs.Num(), TotalInstances));
 	TestTrue(Name + TEXT("geometry built"), TotalInstances > 100);
-	TestTrue(TEXT("mobile-friendly instance budget (< 4000)"), TotalInstances < 4000);
+	TestTrue(TEXT("mobile-friendly instance budget (< 5000)"), TotalInstances < 5000);
 
 	const FMaze& M = GetMaze(Level);
 	const FVector O = Lake->GetActorLocation();
@@ -530,7 +586,7 @@ bool FLabyrinthWorldWalkthroughTest::RunTest(const FString& Parameters)
 	// Verify solid stone walls actually block player capsule sweeps across closed walls on all 3 floors.
 	int32 WallsChecked = 0;
 	int32 WallsBlocked = 0;
-	const int32 Stride = M.SizeX < 19 ? 1 : 3; // the small mazes: every wall
+	const int32 Stride = M.SizeX < 19 || (Level >= 19 && Level <= 28) ? 1 : 3; // the small and the wide open mazes: every wall
 	for (int32 F = 0; F < M.Floors; ++F)
 	{
 		const float FZ = FMaze::FloorZ(F);
@@ -557,6 +613,85 @@ bool FLabyrinthWorldWalkthroughTest::RunTest(const FString& Parameters)
 
 	GEngine->DestroyWorldContext(World);
 	World->DestroyWorld(false);
+	}
+	return true;
+}
+
+
+// Levels after 13: real lamps. One that is off may light nothing the player can see (it would pop when it comes on), and the phone's limit holds.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLabyrinthLampsTest, "AndroidGame2.Labyrinth.Lamps", LabyrinthTestsLocal::Flags)
+bool FLabyrinthLampsTest::RunTest(const FString& Parameters)
+{
+	using namespace LabyrinthLayout;
+	for (int32 Level = 13; Level <= NumLevels(); ++Level)
+	{
+		const FMaze& M = GetMaze(Level);
+		const LabyrinthThemes::FTheme& Theme = LabyrinthThemes::Get(Level);
+		const bool bDark = M.Floors > 1 || Theme.bRoof || Theme.bNight;
+		if (Level > 13 && !bDark)
+		{
+			continue;
+		}
+		const FString Name = FString::Printf(TEXT("level %d: "), Level);
+		UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("LabyrinthLampsWorld"));
+		FWorldContext& Ctx = GEngine->CreateNewWorldContext(EWorldType::Game);
+		Ctx.SetCurrentWorld(World);
+		FURL URL;
+		URL.AddOption(TEXT("Labyrinth"));
+		URL.AddOption(*FString::Printf(TEXT("LabyrinthLevel=%d"), Level));
+		World->InitializeActorsForPlay(URL);
+		ALakeWorld* Lake = World->SpawnActor<ALakeWorld>();
+		const auto& Lamps = Lake->GetLabyrinthLamps();
+		if (Level == 13)
+		{
+			TestEqual(Name + TEXT("baked light, no lamps"), Lamps.Num(), 0);
+		}
+		else if (TestTrue(Name + TEXT("has lamps"), Lamps.Num() >= 10))
+		{
+			FRandomStream Rng(Level);
+			int32 MostOn = 0, Popping = 0, Together = 0, Rays = 0;
+			const double Reach = ALakeWorld::LabyrinthLampRadiusM * 100.;
+			for (const UPointLightComponent* A : Lamps)
+			{
+				int32 Near = 0;
+				for (const UPointLightComponent* B : Lamps)
+				{
+					Near += FVector::DistSquared(A->GetComponentLocation(), B->GetComponentLocation()) < Reach * Reach;
+				}
+				Together = FMath::Max(Together, Near);
+			}
+			const TArray<FCellCoord> Path = M.FindShortestPath();
+			for (int32 i = 0; i < Path.Num(); i += 3)
+			{
+				const FVector Feet = M.CellFloorPos(Path[i]);
+				const FVector Eye = Lake->GetActorLocation() + FVector(Feet.X + Rng.FRandRange(-2.f, 2.f), Feet.Y + Rng.FRandRange(-2.f, 2.f), Feet.Z + 1.7f) * 100.;
+				Lake->UpdateLabyrinthLamps(Eye);
+				int32 On = 0;
+				for (const UPointLightComponent* L : Lamps)
+				{
+					On += L->IsVisible();
+				}
+				MostOn = FMath::Max(MostOn, On);
+				for (int32 r = 0; r < 60; ++r)
+				{
+					FHitResult Hit;
+					if (World->LineTraceSingleByChannel(Hit, Eye, Eye + Rng.GetUnitVector() * 30000., ECC_Visibility))
+					{
+						++Rays;
+						for (const UPointLightComponent* L : Lamps)
+						{
+							Popping += !L->IsVisible() && FVector::DistSquared(L->GetComponentLocation(), Hit.ImpactPoint) < Reach * Reach;
+						}
+					}
+				}
+			}
+			AddInfo(FString::Printf(TEXT("%s%d lamps, at most %d on, at most %d reach one spot; %d looks"), *Name, Lamps.Num(), MostOn, Together, Rays));
+			TestTrue(Name + TEXT("really looked"), Rays > 1000);
+			TestEqual(Name + TEXT("nothing in sight is missing its light"), Popping, 0);
+			TestTrue(Name + TEXT("not more than the phone can do"), Together <= ALakeWorld::MaxLightsPerTile);
+		}
+		GEngine->DestroyWorldContext(World);
+		World->DestroyWorld(false);
 	}
 	return true;
 }

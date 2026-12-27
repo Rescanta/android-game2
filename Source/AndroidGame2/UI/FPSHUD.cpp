@@ -154,6 +154,7 @@ void AFPSHUD::SetScreen(EMenuScreen InScreen)
 		bShift = InScreen == EMenuScreen::Save; // names start with a capital; codes are typed in lower case
 	}
 	LabyrinthTaps.Taps = 0;
+	LabyrinthPage = -1;
 	Screen = InScreen;
 }
 
@@ -486,7 +487,7 @@ void AFPSHUD::DrawGame()
 			}
 			else if (GM->IsLabyrinth())
 			{
-				Text(FString::Printf(TEXT("Labyrinth level %d   -   %s   -   enemies defeated: %d"), GM->GetLabyrinthLevel(), *FRunStats::FormatExact(GM->GetLabyrinthElapsed()), GM->GetKills()),
+				Text(FString::Printf(TEXT("Labyrinth %d   -   %s   -   enemies defeated: %d"), GM->GetLabyrinthLevel(), *FRunStats::FormatExact(GM->GetLabyrinthElapsed()), GM->GetKills()),
 					FVector2D(W * 0.5f, H * 0.25f), 1.3f, White);
 			}
 			else
@@ -1134,7 +1135,7 @@ void AFPSHUD::DrawMenu()
 		const FLinearColor Dark(0.f, 0.f, 0.f, 0.9f), Gold(1.f, 0.85f, 0.2f);
 		const int32 Lvl = GM->GetLabyrinthLevel();
 		Text(TEXT("ESCAPED!"), FVector2D(W * 0.5f, H * 0.10f), 3.6f, Gold);
-		Text(FString::Printf(TEXT("LABYRINTH LEVEL %d  -  %s"), Lvl, *LabyrinthRules::LevelTitle(Lvl)), FVector2D(W * 0.5f, H * 0.19f), 1.15f, White);
+		Text(FString::Printf(TEXT("LABYRINTH %d  -  %s"), Lvl, *LabyrinthRules::LevelTitle(Lvl)), FVector2D(W * 0.5f, H * 0.19f), 1.15f, White);
 		OutlinedText(TEXT("TIME: ") + FRunStats::FormatExact(GM->GetLabyrinthElapsed()), FVector2D(W * 0.5f, H * 0.29f), 3.2f, Gold, Dark);
 		if (GM->IsLabyrinthNewBest())
 		{
@@ -1146,7 +1147,7 @@ void AFPSHUD::DrawMenu()
 		}
 		if (GM->HasOpenedLabyrinthLevel())
 		{
-			OutlinedText(Lvl < LabyrinthRules::TotalLevels ? FString::Printf(TEXT("LEVELS %d AND %d UNLOCKED"), Lvl, Lvl + 1) : FString::Printf(TEXT("LEVEL %d UNLOCKED"), Lvl),
+			OutlinedText(Lvl < LabyrinthRules::TotalLevels ? FString::Printf(TEXT("LABYRINTHS %d AND %d UNLOCKED"), Lvl, Lvl + 1) : FString::Printf(TEXT("LABYRINTH %d UNLOCKED"), Lvl),
 				FVector2D(W * 0.5f, H * 0.425f), 1.1f, FLinearColor(0.6f, 0.9f, 1.f), Dark);
 		}
 		const FVector2D Size(620.f * UIScale, 96.f * UIScale);
@@ -1554,7 +1555,7 @@ void AFPSHUD::DrawLabyrinthLevels()
 	const bool bLockedToday = GM && GM->CanPlayLockedLabyrinth();
 
 	Text(TEXT("LABYRINTH"), FVector2D(W * 0.5f, H * 0.085f), 2.8f, FLinearColor(1.f, 0.85f, 0.35f));
-	Text(TEXT("Choose any level you have reached  -  escape without a minimap"), FVector2D(W * 0.5f, H * 0.155f), 1.0f, White);
+	Text(TEXT("Choose any labyrinth you have reached  -  escape without a minimap"), FVector2D(W * 0.5f, H * 0.155f), 1.0f, White);
 
 	const int32 Cols = LabyrinthRules::GridCols;
 	const int32 Rows = LabyrinthRules::GridRows;
@@ -1566,13 +1567,16 @@ void AFPSHUD::DrawLabyrinthLevels()
 	const float X0 = W * 0.5f - TotalW * 0.5f;
 	const float Y0 = H * 0.22f;
 
-	for (int32 i = 0; i < LabyrinthRules::TotalLevels; ++i)
+	const int32 Page = FMath::Clamp(LabyrinthPage >= 0 ? LabyrinthPage : GM ? GM->GetLabyrinthPage() : 0, 0, LabyrinthRules::NumPages - 1);
+	const int32 First = Page * LabyrinthRules::PageSize;
+	const int32 OnPage = FMath::Min(LabyrinthRules::PageSize, LabyrinthRules::TotalLevels - First);
+	for (int32 i = 0; i < OnPage; ++i)
 	{
-		const int32 Level = i + 1;
+		const int32 Level = First + i + 1;
 		const int32 Col = i % Cols;
 		const int32 Row = i / Cols;
 		// (The last row, if it isn't full, in the middle.)
-		const int32 InRow = FMath::Min(Cols, LabyrinthRules::TotalLevels - Row * Cols);
+		const int32 InRow = FMath::Min(Cols, OnPage - Row * Cols);
 		const FVector2D Pos(X0 + (Col + (Cols - InRow) * 0.5f) * (CellW + GapX), Y0 + Row * (CellH + GapY));
 		const FBox2D Rect(Pos, Pos + FVector2D(CellW, CellH));
 
@@ -1615,7 +1619,7 @@ void AFPSHUD::DrawLabyrinthLevels()
 
 		// (Locked ones too: one a day may be played, and a second tap says so.)
 		MenuButtons.Add({ Rect, EMenuButton::LabyrinthLevel, Level });
-		if (Level == 1)
+		if (i == 0)
 		{
 			NewGameRect = Rect;
 		}
@@ -1624,13 +1628,26 @@ void AFPSHUD::DrawLabyrinthLevels()
 	const FVector2D BackSize(620.f * S, 96.f * S);
 	const FVector2D BackPos(W * 0.5f - BackSize.X * 0.5f, Y0 + Rows * CellH + (Rows - 1) * GapY + 34.f * S);
 	AddButton(FBox2D(BackPos, BackPos + BackSize), TEXT("BACK"), EMenuButton::Back, 0, false);
+	// The other pages, beside it: the levels one gets to.
+	for (const int32 Side : { -1, 1 })
+	{
+		const int32 To = Page + Side;
+		if (To < 0 || To >= LabyrinthRules::NumPages)
+		{
+			continue;
+		}
+		const int32 From = To * LabyrinthRules::PageSize + 1, Last = FMath::Min(From + LabyrinthRules::PageSize - 1, LabyrinthRules::TotalLevels);
+		const FVector2D Size(300.f * S, BackSize.Y);
+		const FVector2D Pos(Side < 0 ? BackPos.X - Size.X - 24.f * S : BackPos.X + BackSize.X + 24.f * S, BackPos.Y);
+		AddButton(FBox2D(Pos, Pos + Size), Side < 0 ? FString::Printf(TEXT("<  %d - %d"), From, Last) : FString::Printf(TEXT("%d - %d  >"), From, Last), EMenuButton::LabyrinthPage, To, false);
+	}
 	if (GM && GM->AreAllLabyrinthLevelsOpen())
 	{
 		DrawNotice(H * 0.94f);
 		return; // no locked ones left to talk about
 	}
-	Text(bLockedToday ? TEXT("Once a day you can play a locked level: beat it, and it and the next one are unlocked")
-		: TEXT("Today's locked level has been played  -  the next one tomorrow"),
+	Text(bLockedToday ? TEXT("Once a day you can play a locked labyrinth: beat it, and it and the next one are unlocked")
+		: TEXT("Today's locked labyrinth has been played  -  the next one tomorrow"),
 		FVector2D(W * 0.5f, BackPos.Y + BackSize.Y + 44.f * S), 0.95f, bLockedToday ? FLinearColor(0.6f, 1.f, 0.55f) : FLinearColor(0.75f, 0.75f, 0.78f));
 	DrawNotice(H * 0.94f);
 }
@@ -2524,7 +2541,7 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 	if (GM->IsLabyrinth())
 	{
 		const FLinearColor Gold(1.f, 0.88f, 0.35f, 1.f), Dark(0.f, 0.f, 0.f, 0.88f);
-		OutlinedText(FString::Printf(TEXT("LABYRINTH  -  LEVEL %d"), GM->GetLabyrinthLevel()),
+		OutlinedText(FString::Printf(TEXT("LABYRINTH %d"), GM->GetLabyrinthLevel()),
 			FVector2D(W * 0.5f, 44.f * UIScale), 1.85f, Gold, Dark);
 		OutlinedText(FRunStats::FormatExact(GM->GetLabyrinthElapsed()),
 			FVector2D(W * 0.5f, 104.f * UIScale), 1.35f, FLinearColor::White, Dark);

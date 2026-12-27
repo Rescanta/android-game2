@@ -81,6 +81,7 @@ enum class EMenuButton : uint8
 	MultiMaps,    // multiplayer screen, HOST GAME: choose the map (MultiHost: Index = MultiRules::EMap)
 	Labyrinth,       // main menu / pause / victory: open the Labyrinth level grid
 	LabyrinthLevel,  // Labyrinth level grid / restart / play again: Index = level (1..TotalLevels)
+	LabyrinthPage,   // Labyrinth level grid: Index = page to turn to
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
@@ -129,6 +130,8 @@ public:
 	static constexpr int32 MaxTyped = 24;
 	/** LABYRINTH grid: refused taps on locked levels in a row (any change of screen starts them over). */
 	LabyrinthRules::FSecretTapCounter LabyrinthTaps;
+	/** Page of the level grid turned to (-1 = the one the game mode suggests; so again whenever the grid is opened). */
+	int32 LabyrinthPage = -1;
 	/** A key of the on-screen keyboard (SHIFT decides the case). */
 	void TypeChar(TCHAR Ch);
 	/** A character exactly as given (the real keyboard). */

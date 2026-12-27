@@ -460,10 +460,13 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::Labyrinth:
 		HUD->SetScreen(EMenuScreen::LabyrinthLevels);
 		break;
+	case EMenuButton::LabyrinthPage:
+		HUD->LabyrinthPage = Index;
+		break;
 	case EMenuButton::LabyrinthLevel:
 		if (!LabyrinthRules::IsImplemented(Index))
 		{
-			HUD->SetNotice(FString::Printf(TEXT("Level %d is not built yet"), Index), false);
+			HUD->SetNotice(FString::Printf(TEXT("Labyrinth %d is not built yet"), Index), false);
 		}
 		else if (GM->IsLabyrinthLevelOpen(Index))
 		{
@@ -843,7 +846,7 @@ void AFPSPlayerController::SubmitTyped()
 		}
 		const bool bOk = GM->ApplyLabyrinthCode(Typed);
 		HUD->GetTyped().Reset();
-		HUD->SetNotice(bOk ? TEXT("All labyrinth levels are unlocked") : TEXT("Unknown code"), bOk);
+		HUD->SetNotice(bOk ? TEXT("All labyrinths are unlocked") : TEXT("Unknown code"), bOk);
 		if (bOk)
 		{
 			HUD->SetScreen(EMenuScreen::LabyrinthLevels);

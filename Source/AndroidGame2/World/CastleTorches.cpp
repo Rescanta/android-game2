@@ -138,6 +138,7 @@ void UCastleFlameComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	if (ALakeWorld* Lake = Cast<ALakeWorld>(GetOwner()))
 	{
 		Lake->UpdateMoversLight(Eye, DeltaTime);
+		Lake->UpdateLabyrinthLamps(Eye);
 	}
 }
 

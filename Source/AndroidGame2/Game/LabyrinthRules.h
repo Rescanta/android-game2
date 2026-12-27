@@ -12,9 +12,13 @@
  */
 namespace LabyrinthRules
 {
-	inline constexpr int32 TotalLevels = 13;
+	inline constexpr int32 TotalLevels = 38;
 	inline constexpr int32 GridCols = 5;
-	inline constexpr int32 GridRows = (TotalLevels + GridCols - 1) / GridCols;
+	inline constexpr int32 GridRows = 3;
+	/** The grid is shown a page at a time. */
+	inline constexpr int32 PageSize = GridCols * GridRows;
+	inline constexpr int32 NumPages = (TotalLevels + PageSize - 1) / PageSize;
+	inline int32 PageOf(int32 Level) { return FMath::Clamp((Level - 1) / PageSize, 0, NumPages - 1); }
 	inline constexpr int32 ImplementedLevels = TotalLevels;
 
 	/** Brief "ESCAPED!" celebration before opening the Victory screen (seconds). */
@@ -28,14 +32,17 @@ namespace LabyrinthRules
 
 	/**
 	 * Saves from when there were fewer levels: the last one beaten back then opens the one after it now, and whoever had opened every
-	 * level (with the code, without beating the last but one) still has them all.
+	 * level (with the code, without beating the last but one) still has them all. LevelsThen = how many there were when the save was
+	 * written (0 = it doesn't say: 12 or 13).
 	 */
-	inline constexpr int32 LevelsBefore = 12;
-	inline int32 ReachedAfterUpdate(int32 StoredHighestReached, int32 HighestBeaten)
+	inline int32 ReachedAfterUpdate(int32 StoredHighestReached, int32 HighestBeaten, int32 LevelsThen)
 	{
-		const bool bAllOpen = StoredHighestReached == LevelsBefore && HighestBeaten < LevelsBefore - 1;
-		const bool bLastBeaten = StoredHighestReached == LevelsBefore && HighestBeaten == LevelsBefore;
-		return bAllOpen || bLastBeaten ? TotalLevels : NormalizeReached(StoredHighestReached);
+		const bool bAtLast = LevelsThen > 0 ? LevelsThen < TotalLevels && StoredHighestReached == LevelsThen : StoredHighestReached == 12 || StoredHighestReached == 13;
+		if (bAtLast && HighestBeaten < StoredHighestReached - 1)
+		{
+			return TotalLevels;
+		}
+		return NormalizeReached(bAtLast && HighestBeaten == StoredHighestReached ? StoredHighestReached + 1 : StoredHighestReached);
 	}
 
 	/** Valid playable level number clamped to implemented levels. */
@@ -99,6 +106,19 @@ namespace LabyrinthRules
 	inline bool IsUnlockAllCode(const FString& Typed)
 	{
 		return Typed.Replace(TEXT(" "), TEXT("")).Equals(UnlockAllCode, ESearchCase::IgnoreCase);
+	}
+
+	/** The page to show first: the level being played (0 = none), else the first open one not beaten yet. */
+	inline int32 PageToShow(int32 Playing, int32 HighestReached, const TArray<int32>& Opened, const TArray<double>& BestTimes)
+	{
+		for (int32 Level = 1; Playing <= 0 && Level <= TotalLevels; ++Level)
+		{
+			if (IsUnlocked(Level, HighestReached, Opened) && !(BestTimes.IsValidIndex(Level - 1) && BestTimes[Level - 1] > 0.0))
+			{
+				Playing = Level;
+			}
+		}
+		return PageOf(Playing > 0 ? Playing : 1);
 	}
 
 	/** Counts the refused taps on locked levels. */

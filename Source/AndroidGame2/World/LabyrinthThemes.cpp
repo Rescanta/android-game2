@@ -10,7 +10,7 @@ namespace LabyrinthThemes
 		TArray<FTheme> MakeThemes()
 		{
 			TArray<FTheme> T;
-			T.SetNum(13);
+			T.SetNum(38);
 			const FProp Brazier{ PROP("SM_CastleBrazier"), TEXT("MI_CastleIronMetal"), 1.15f, true };
 
 			// 1 Three-tier stone labyrinth: field stones, chunky stone floor.
@@ -95,6 +95,96 @@ namespace LabyrinthThemes
 			T[12].Floor = { TEXT("MI_CastleRailStone"), nullptr, 250.f };
 			T[12].bRoof = true;
 			T[12].bNoClues = true;
+
+			// ---- 14-18, very hard: 1 or 2 pictures each, every cell alike (the pictures repeat with the cells of 5 m), nothing to find the way by.
+			auto Alike = [&T](int32 Level, int32 Pictures, const FSurface& Wall, const FSurface& Floor) -> FTheme&
+			{
+				FTheme& New = T[Level - 1];
+				New.Pictures = Pictures;
+				New.Wall = Wall;
+				New.Floor = Floor;
+				New.bNoClues = true;
+				return New;
+			};
+			auto Night = [](FTheme& New)
+			{
+				New.bNight = true;
+				New.SunIntensity = 0.8f;
+				New.SunColor = FLinearColor(0.55f, 0.65f, 1.f);
+				New.SkyIntensity = 1.f;
+				New.Ambient = FLinearColor(0.16f, 0.2f, 0.3f);
+				New.ExposureBias = 0.5f;
+			};
+			const TCHAR* const Any = TEXT("MI_LabyrinthWall"); // (rough stone: wears any picture)
+			Alike(14, 2, { TEXT("MI_CastleStoneTrim"), nullptr, 250.f }, { TEXT("MI_CastleCobbleStone"), nullptr, 250.f }).bRoof = true;
+			Alike(15, 2, { TEXT("MI_CastleWood"), nullptr, 250.f, FLinearColor(1.7f, 1.6f, 1.5f) }, { TEXT("MI_Wood"), nullptr, 250.f }).bRoof = true;
+			Night(Alike(16, 1, { TEXT("MI_CastleStoneDark"), nullptr, 250.f, FLinearColor(2.6f, 2.6f, 2.6f) }, { TEXT("MI_CastleStoneDark"), nullptr, 500.f, FLinearColor(1.5f, 1.55f, 1.7f) }));
+			Alike(17, 1, { TEXT("MI_Brick"), nullptr, 250.f }, { TEXT("MI_Brick"), nullptr, 500.f, FLinearColor(0.62f, 0.62f, 0.62f) }).bRoof = true;
+			Alike(18, 2, { TEXT("MI_Rock"), nullptr, 500.f }, { Any, TEXT("T_Gravel"), 250.f, FLinearColor(0.7f, 0.7f, 0.74f) }).bRoof = true;
+
+			// ---- 19-23, very easy and big: sunny, and something stands in every dead end, so one sees from the road that it is one.
+			for (int32 i = 18; i < 23; ++i)
+			{
+				T[i].EmptyDeadEnds = 0.f;
+			}
+			// 19 The park.
+			T[18].Wall = { Any, TEXT("T_Grass"), 230.f, FLinearColor(0.5f, 0.74f, 0.34f) };
+			T[18].Floor = { TEXT("MI_CastleCobbleStone"), TEXT("T_Path"), 300.f, FLinearColor(0.95f, 0.86f, 0.7f) };
+			T[18].Props = { { PROP("SM_QT_TwistedTree_1"), TEXT("MI_QT_BarkTwisted"), 7.5f, false, TEXT("MI_QT_Blossom") }, { BOULDER("SM_Boulder_0"), nullptr, 1.4f }, { PROP("SM_QT_Tree_1"), TEXT("MI_QT_Bark"), 8.f, false, TEXT("MI_QT_Leaves") }, { PROP("SM_CastleColumn"), TEXT("MI_CastleStoneTrim"), 2.6f }, { PROP("SM_QT_Pine_1"), TEXT("MI_QT_Bark"), 8.f, false, TEXT("MI_QT_Pine") } };
+			// 20 The orchard: wooden fences on a lawn, trees.
+			T[19].Wall = { TEXT("MI_Wood"), nullptr, 200.f };
+			T[19].Floor = { TEXT("MI_CastleCobbleStone"), TEXT("T_CastleGrass"), 260.f };
+			T[19].Props = { { PROP("SM_QT_Tree_2"), TEXT("MI_QT_Bark"), 7.f, false, TEXT("MI_QT_Leaves") }, { PROP("SM_QT_TwistedTree_3"), TEXT("MI_QT_BarkTwisted"), 7.f, false, TEXT("MI_QT_Blossom") }, { PROP("SM_Bush"), TEXT("MI_Leaves"), 1.7f } };
+			// 21 Castle walk.
+			T[20].Wall = { TEXT("MI_CastleStone") };
+			T[20].Floor = { TEXT("MI_CastleRailStone") };
+			T[20].Props = { Brazier, { PROP("SM_CastleColumn"), TEXT("MI_CastleStoneTrim"), 3.f }, { PROP("SM_CastleFinial"), TEXT("MI_CastleGoldMetal"), 2.4f }, { BOULDER("SM_Boulder_1"), nullptr, 1.3f } };
+			// 22 The old arena, in the sun this time.
+			T[21].Wall = { TEXT("MI_RuinsConcrete") };
+			T[21].Floor = { TEXT("MI_RuinsConcreteDark"), TEXT("T_RuinsFloor"), 500.f, FLinearColor(0.95f, 0.92f, 0.86f) };
+			T[21].Props = { { PROP("SM_RuinsPillar_0"), TEXT("MI_RuinsConcrete"), 4.8f }, { PROP("SM_RuinsRubble_0"), TEXT("MI_RuinsRubble"), 1.4f }, Brazier, { PROP("SM_RuinsPillar_1"), TEXT("MI_RuinsConcreteDark"), 3.6f }, { PROP("SM_QT_Pine_2"), TEXT("MI_QT_Bark"), 7.f, false, TEXT("MI_QT_Pine") } };
+			// 23 The canyon: red rock in the evening sun.
+			T[22].Wall = { TEXT("MI_Rock"), nullptr, 480.f, FLinearColor(1.5f, 0.78f, 0.5f) };
+			T[22].Floor = { TEXT("MI_CastleCobbleStone"), TEXT("T_Dirt"), 300.f, FLinearColor(1.3f, 1.f, 0.72f) };
+			T[22].Props = { { PROP("SM_Rock0"), TEXT("MI_Rock"), 2.f }, { PROP("SM_QT_Pine_2"), TEXT("MI_QT_Bark"), 5.5f, false, TEXT("MI_QT_Pine") }, { PROP("SM_Rock2"), TEXT("MI_Rock"), 1.7f }, Brazier };
+			T[22].Sun = FRotator(-22.f, 62.f, 0.f);
+			T[22].SunIntensity = 4.8f;
+			T[22].SunColor = FLinearColor(1.f, 0.74f, 0.48f);
+			T[22].SkyIntensity = 1.5f;
+
+			// ---- 24-28, easy: 1 or 2 pictures each.
+			Alike(24, 2, { Any, TEXT("T_Grass"), 230.f, FLinearColor(0.42f, 0.62f, 0.3f) }, { Any, TEXT("T_Path"), 300.f, FLinearColor(0.8f, 0.72f, 0.6f) });
+			Alike(25, 2, { TEXT("MI_Brick"), nullptr, 250.f, FLinearColor(0.85f, 0.85f, 0.85f) }, { Any, TEXT("T_Dirt"), 280.f });
+			Alike(26, 2, { TEXT("MI_CastleWood"), nullptr, 250.f, FLinearColor(1.9f, 1.75f, 1.6f) }, { TEXT("MI_Wood"), nullptr, 240.f }).bRoof = true;
+			Alike(27, 1, { TEXT("MI_CastleStone"), nullptr, 480.f, FLinearColor(1.15f, 0.98f, 0.72f) }, { TEXT("MI_CastleStone"), nullptr, 700.f, FLinearColor(0.95f, 0.76f, 0.5f) });
+			Alike(28, 2, { TEXT("MI_Rock"), nullptr, 420.f, FLinearColor(1.f, 0.97f, 0.92f) }, { Any, TEXT("T_Gravel"), 300.f });
+
+			// ---- 29-33, medium: one picture for walls and floor; the floor darker or lighter, so that one sees where it ends.
+			Alike(29, 1, { Any, TEXT("T_LakeCastleStone"), 420.f }, { Any, TEXT("T_LakeCastleStone"), 600.f, FLinearColor(0.6f, 0.64f, 0.56f) });
+			Alike(30, 1, { TEXT("MI_RuinsConcrete"), nullptr, 400.f }, { TEXT("MI_RuinsConcrete"), nullptr, 500.f, FLinearColor(0.55f, 0.57f, 0.6f) }).bRoof = true;
+			Alike(31, 1, { Any, TEXT("T_QT_Bark"), 300.f }, { Any, TEXT("T_QT_Bark"), 500.f, FLinearColor(0.62f, 0.55f, 0.48f) });
+			Alike(32, 1, { TEXT("MI_CastleCobbleStone"), nullptr, 260.f }, { TEXT("MI_CastleCobbleStone"), nullptr, 340.f, FLinearColor(0.62f, 0.62f, 0.64f) });
+			{
+				FTheme& Wall = Alike(33, 1, { Any }, { Any, nullptr, 420.f, FLinearColor(0.6f, 0.56f, 0.5f) });
+				Wall.Sun = FRotator(-20.f, 210.f, 0.f);
+				Wall.SunColor = FLinearColor(1.f, 0.78f, 0.55f);
+				Wall.SkyIntensity = 1.4f;
+			}
+
+			// ---- 34-38, hard: one picture for walls and floor.
+			Night(Alike(34, 1, { TEXT("MI_CastleStoneTrim"), nullptr, 250.f, FLinearColor(0.8f, 0.9f, 1.1f) }, { TEXT("MI_CastleStoneTrim"), nullptr, 500.f, FLinearColor(0.48f, 0.54f, 0.66f) }));
+			Alike(35, 1, { TEXT("MI_Wood"), nullptr, 250.f }, { TEXT("MI_Wood"), nullptr, 250.f, FLinearColor(0.6f, 0.56f, 0.52f) });
+			Alike(36, 1, { TEXT("MI_CastleRailStone"), nullptr, 250.f }, { TEXT("MI_CastleRailStone"), nullptr, 500.f, FLinearColor(0.6f, 0.6f, 0.62f) });
+			Alike(37, 1, { TEXT("MI_RuinsRubble"), nullptr, 250.f }, { TEXT("MI_RuinsRubble"), nullptr, 500.f, FLinearColor(0.58f, 0.56f, 0.54f) }).bRoof = true;
+			Alike(38, 1, { Any, TEXT("T_CastleSlate"), 250.f }, { Any, TEXT("T_CastleSlate"), 500.f, FLinearColor(0.55f, 0.58f, 0.66f) });
+			// Out in the sun the shaded sides aren't black (they are big and all one looks at in there).
+			for (int32 i = 18; i < T.Num(); ++i)
+			{
+				if (!T[i].bRoof && !T[i].bNight)
+				{
+					T[i].SkyIntensity *= 2.2f;
+				}
+			}
 			return T;
 		}
 	}

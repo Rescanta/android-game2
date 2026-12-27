@@ -36,6 +36,10 @@ namespace LabyrinthThemes
 		/** Nothing to find the way by: no landmarks, and the torches hang on any wall (elsewhere mostly on the east one: a compass). */
 		bool bNoClues = false;
 		TArray<FProp> Props;
+		/** This share of the dead ends has nothing in it (it looks like a way on until one is in it). */
+		float EmptyDeadEnds = 0.35f;
+		/** > 0: walls and floors are made from only so many pictures, and nothing else stands about (user's wish from level 14 on). */
+		int32 Pictures = 0;
 		/** Daylight on the open top storey. */
 		FRotator Sun = FRotator(-44.f, 38.f, 0.f);
 		float SunIntensity = 5.f;
@@ -48,6 +52,9 @@ namespace LabyrinthThemes
 	};
 
 	ANDROIDGAME2_API const FTheme& Get(int32 Level);
+
+	/** Levels after 13 have normal torches (real lamps, ALakeWorld::UpdateLabyrinthLamps), the others baked light (user's rule). */
+	inline bool HasLamps(int32 Level) { return Level > 13; }
 
 	/** The keys' and their doors' colours, and what they are called. */
 	ANDROIDGAME2_API FLinearColor KeyColor(int32 Key);

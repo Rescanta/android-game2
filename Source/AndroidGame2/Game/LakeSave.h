@@ -127,6 +127,8 @@ public:
 	/** Levels past LabyrinthHighestReached opened by beating a locked one, and the day one was last played (LabyrinthRules::DayNumber, 0 = never). */
 	UPROPERTY() TArray<int32> LabyrinthOpened;
 	UPROPERTY() int32 LabyrinthLockedPlayDay = 0;
+	/** How many levels there were when LabyrinthHighestReached was written (LabyrinthRules::ReachedAfterUpdate, 0 = an older save). */
+	UPROPERTY() int32 LabyrinthLevelsThen = 0;
 
 	static constexpr int32 MaxEntries = 12;
 	static const TCHAR* SlotName() { return TEXT("LakeSaves"); }

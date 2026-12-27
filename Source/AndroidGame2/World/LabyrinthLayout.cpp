@@ -1223,6 +1223,81 @@ namespace LabyrinthLayout
 		return HasWallBetween(EdgeY > 0 ? &At(X, EdgeY - 1, Floor) : nullptr, EdgeY < SizeY ? &At(X, EdgeY, Floor) : nullptr, DirN);
 	}
 
+	TArray<uint8> FMaze::CellsInSight(int32 Idx) const
+	{
+		TArray<uint8> Seen;
+		Seen.SetNumZeroed(Cells.Num());
+		if (!Cells.IsValidIndex(Idx))
+		{
+			return Seen;
+		}
+		// Looks round from the middle and near the corners of a cell, along the storey, until a wall.
+		TArray<uint8> Looked;
+		Looked.SetNumZeroed(Cells.Num());
+		auto Look = [&](int32 From)
+		{
+			if (Looked[From])
+			{
+				return;
+			}
+			Looked[From] = 1;
+			Seen[From] = 1;
+			const FCellCoord C = FromIndex(From);
+			constexpr int32 NumRays = 240;
+			for (const FVector2D& Off : { FVector2D(0.5, 0.5), FVector2D(0.08, 0.08), FVector2D(0.92, 0.08), FVector2D(0.08, 0.92), FVector2D(0.92, 0.92) })
+			{
+				for (int32 r = 0; r < NumRays; ++r)
+				{
+					const double A = UE_DOUBLE_TWO_PI * (r + 0.37) / NumRays, VX = FMath::Cos(A), VY = FMath::Sin(A);
+					int32 X = C.X, Y = C.Y;
+					double ToX = (VX > 0. ? 1. - Off.X : Off.X) / FMath::Abs(VX), ToY = (VY > 0. ? 1. - Off.Y : Off.Y) / FMath::Abs(VY);
+					while (true)
+					{
+						const bool bAlongX = ToX < ToY;
+						if (bAlongX ? HasWallX(C.Floor, VX > 0. ? X + 1 : X, Y) : HasWallY(C.Floor, X, VY > 0. ? Y + 1 : Y))
+						{
+							break;
+						}
+						(bAlongX ? X : Y) += (bAlongX ? VX : VY) > 0. ? 1 : -1;
+						(bAlongX ? ToX : ToY) += 1. / FMath::Abs(bAlongX ? VX : VY);
+						if (!InBounds(X, Y, C.Floor))
+						{
+							break;
+						}
+						Seen[Index(X, Y, C.Floor)] = 1;
+					}
+				}
+			}
+		};
+		Look(Idx);
+		TArray<int32> Next;
+		GetNeighbors(Idx, Next);
+		for (const int32 N : Next)
+		{
+			Look(N);
+		}
+		// Up and down the staircases and holes in sight.
+		const TArray<uint8> Here = Seen;
+		auto See = [&](int32 X, int32 Y, int32 F) { return Here[Index(X, Y, F)] != 0; };
+		for (const FStaircase& S : Stairs)
+		{
+			if (See(S.AX, S.AY, S.LowerFloor) || See(S.BX, S.BY, S.LowerFloor + 1))
+			{
+				Look(Index(S.AX, S.AY, S.LowerFloor));
+				Look(Index(S.BX, S.BY, S.LowerFloor + 1));
+			}
+		}
+		for (const FDropShaft& D : Drops)
+		{
+			if (See(D.X, D.Y, D.TopFloor) || See(D.X, D.Y, D.BottomFloor))
+			{
+				Look(Index(D.X, D.Y, D.TopFloor));
+				Look(Index(D.X, D.Y, D.BottomFloor));
+			}
+		}
+		return Seen;
+	}
+
 	void FMaze::GetNeighbors(int32 Idx, TArray<int32>& OutNeighbors) const
 	{
 		OutNeighbors.Reset();

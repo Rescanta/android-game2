@@ -123,6 +123,11 @@ public:
 	const FBakedLight& GetBakedLight() const { return BakedLight; }
 	/** GRAND CASTLE: nothing there is lit by a lamp, so the "sun" plays the torch light around the camera for everything that moves. */
 	void UpdateMoversLight(const FVector& Eye, float DeltaSeconds);
+	/** Labyrinth levels after 13: switches the torches' lamps for somebody looking from here (world cm). A lamp comes on a cell before
+	 *  anything it lights could be seen, so nothing pops. */
+	void UpdateLabyrinthLamps(const FVector& Eye);
+	const TArray<TObjectPtr<UPointLightComponent>>& GetLabyrinthLamps() const { return LabyrinthLamps; }
+	static constexpr float LabyrinthLampRadiusM = 10.5f;
 	/** CASTLE DEFENCE: invisible outer cliff rail (blocks player/ground allies; flyers ignore it). */
 	UInstancedStaticMeshComponent* GetCastleBoundary() const { return CastleBoundary; }
 	/** SURVIVAL: the fog for a viewer there (thinnest in the middle of the field, SurvivalRules::VisibleMetres). */
@@ -386,6 +391,10 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<class UBoxComponent>> LabyrinthGateBlocks;
 	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> LabyrinthKeyMovers;
 	float LabyrinthClock = 0.f;
+	/** Levels after 13: their torches are real lamps, on only where their light could be seen (UpdateLabyrinthLamps). */
+	UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> LabyrinthLamps;
+	int32 LabyrinthLampsCell = INDEX_NONE;
+	void AddLabyrinthTorchLamp(const FVector& AtM, float Candelas);
 	/** GRAND CASTLE (Survival map): Southwest 1/4 (~4,096 m²) of a colossal castle's first floor (World/LakeWorldGrandCastle.cpp). */
 	void BuildGrandCastle();
 

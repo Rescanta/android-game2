@@ -83,6 +83,8 @@ public:
 	bool CanPlayLockedLabyrinth() const;
 	/** Plays a locked level and takes the day's go (saved at once). False = it was taken already. */
 	bool StartLockedLabyrinthLevel(int32 Level);
+	/** The page of the level grid to show first. */
+	int32 GetLabyrinthPage() const { return LabyrinthRules::PageToShow(bLabyrinth ? LabyrinthLevel : 0, LabyrinthHighestReached, LabyrinthOpened, LabyrinthBestTimes); }
 	bool AreAllLabyrinthLevelsOpen() const { return LabyrinthRules::AreAllUnlocked(LabyrinthHighestReached, LabyrinthOpened); }
 	/** The secret code: every level open for good (saved at once), no records. False = another code. */
 	bool ApplyLabyrinthCode(const FString& Typed);

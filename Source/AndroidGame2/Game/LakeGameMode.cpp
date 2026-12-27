@@ -198,7 +198,7 @@ void ALakeGameMode::BeginPlay()
 		Lock = DayLock::FState::FromSave(Saves->bFullGame, Saves->LastOpenDay, Saves->DayWaitStart);
 		Lock.bReviewer = Saves->bReviewer;
 		LabyrinthHighestBeaten = FMath::Max(0, Saves->LabyrinthHighestBeaten);
-		LabyrinthHighestReached = LabyrinthRules::ReachedAfterUpdate(Saves->LabyrinthHighestReached, LabyrinthHighestBeaten);
+		LabyrinthHighestReached = LabyrinthRules::ReachedAfterUpdate(Saves->LabyrinthHighestReached, LabyrinthHighestBeaten, Saves->LabyrinthLevelsThen);
 		LabyrinthBestTimes = Saves->LabyrinthBestTimes;
 		LabyrinthOpened = Saves->LabyrinthOpened;
 		LabyrinthLockedPlayDay = Saves->LabyrinthLockedPlayDay;
@@ -592,6 +592,7 @@ bool ALakeGameMode::ApplyLabyrinthCode(const FString& Typed)
 	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
 	{
 		Saves->LabyrinthHighestReached = LabyrinthHighestReached;
+		Saves->LabyrinthLevelsThen = LabyrinthRules::TotalLevels;
 		Saves->Write();
 	}
 	return true;
@@ -1499,10 +1500,11 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 			if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
 			{
 				Saves->LabyrinthHighestReached = LabyrinthHighestReached;
+				Saves->LabyrinthLevelsThen = LabyrinthRules::TotalLevels;
 				Saves->Write();
 			}
 			StartLabyrinthLevel(Level);
-			return FString::Printf(TEXT("Labyrinth level %d"), Level);
+			return FString::Printf(TEXT("Labyrinth %d"), Level);
 		}
 		if (bCastle && bCastleVictory)
 		{
@@ -3663,6 +3665,7 @@ void ALakeGameMode::CompleteLabyrinthEscape(bool bOpenVictoryNow)
 	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
 	{
 		Saves->LabyrinthHighestReached = LabyrinthHighestReached;
+		Saves->LabyrinthLevelsThen = LabyrinthRules::TotalLevels;
 		Saves->LabyrinthHighestBeaten = LabyrinthHighestBeaten;
 		Saves->LabyrinthBestTimes = LabyrinthBestTimes;
 		Saves->LabyrinthOpened = LabyrinthOpened;

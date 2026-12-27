@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Designs the maze collection of the LABYRINTH levels -> SourceArt/Mazes (text, pictures, solutions, README).
 
-Levels 2-13 of the game are these mazes (GAME_LEVELS, `--game`). Seeded, so a rerun gives the same mazes. Every maze starts as a random spanning tree, is
+Levels 2-38 of the game are these mazes (GAME_LEVELS, `--game`). Seeded, so a rerun gives the same mazes. Every maze starts as a random spanning tree, is
 improved by simulated annealing (long way out + many DEEP wrong turnings), then gets extra openings (loops) that
 hardly shorten the way out, chosen so that keeping a hand on the left or right wall never leads to the exit.
 Each text file is read back in and solved again from scratch before the README is written (`check`).
@@ -736,6 +736,97 @@ def explore(m, rng, memory=None, limit=1000000):
     return steps, falls
 
 
+def design_road(m, rng, o):
+    """The easy ones: a winding main road and a few dead ends off it, each a corridor without turnings of its own, at most `deep` cells
+    long, so that a wrong way shows itself soon however big the maze is; whatever is left over is solid. The road runs over a coarse
+    grid of `pitch` cells, through `share` of it (more = longer). `broad` = it is 2 cells wide, the dead ends only one: one sees at
+    every crossing which way it goes on."""
+    pitch, broad = o["pitch"], o.get("broad", False)
+    cw, ch = (m.w - 1) // pitch + 1, (m.h - 1) // pitch + 1
+    a, b = o["start"][0] // pitch, o["exit"][0] // pitch
+    a, b = (a, o["start"][1] // pitch), (b, o["exit"][1] // pitch)
+    want = o["share"] * cw * ch
+    best = None
+    for _ in range(300):
+        # a random way over the coarse grid, made longer by bulges until it is as long as wanted
+        way, seen = [a], {a}
+        while way[-1] != b:
+            x, y = way[-1]
+            on = [(x + DX[d], y + DY[d]) for d in range(4) if 0 <= x + DX[d] < cw and 0 <= y + DY[d] < ch and (x + DX[d], y + DY[d]) not in seen]
+            if not on:
+                way = None
+                break
+            way.append(rng.choice(on))
+            seen.add(way[-1])
+        if not way:
+            continue
+        for _ in range(3000):
+            if len(way) >= want:
+                break
+            i = rng.randrange(len(way) - 1)
+            (x, y), (p, q) = way[i], way[i + 1]
+            k = rng.choice((-1, 1))
+            side = [(x + (q - y) * k, y + (p - x) * k), (p + (q - y) * k, q + (p - x) * k)]
+            if all(0 <= u < cw and 0 <= v < ch and (u, v) not in seen for u, v in side):
+                way[i + 1:i + 1] = side
+                seen |= set(side)
+        if best is None or abs(len(way) - want) < abs(len(best) - want):
+            best = way
+    m.open = [[False] * 4 for _ in m.solid]
+    road = []
+    wide = 2 if broad else 1
+    for n, (x, y) in enumerate(best):
+        ends = [best[n + 1]] if n + 1 < len(best) else [(x, y)]
+        for p, q in ends:                          # the piece from this corner to the next, both corners whole
+            x0, x1 = sorted((x * pitch, p * pitch))
+            y0, y1 = sorted((y * pitch, q * pitch))
+            piece = {m.at(u, v) for u in range(x0, x1 + wide) for v in range(y0, y1 + wide)}
+            for c in piece:
+                for d in (E, S):
+                    if m.nbr[c][d] in piece:
+                        m.set_open(c, d)
+            road += [c for c in piece if c not in road]
+    for c in (m.start, m.exit):                    # both at the closed end of a cell of their own
+        assert c in road
+        ways = [d for d in range(4) if m.open[c][d]]
+        for d in ways[1:]:
+            m.set_open(c, d, False)
+    used = set(road)
+    arms = 0
+    for shortest in (o["deep"], max(2, o["deep"] - 1), 2, 1):
+        for _ in range(4000):
+            if arms == o["arms"]:
+                break
+            c = rng.choice(road)
+            free = lambda c: [d for d in range(4) if m.nbr[c][d] >= 0 and m.nbr[c][d] not in used]
+            if c in (m.start, m.exit) or not free(c):
+                continue
+            # (not two mouths next to each other: that would look like a crossing of the road)
+            if any(m.open[t][d] and m.nbr[t][d] not in road for t in m.nbr[c] + [c] if t in road for d in range(4)):
+                continue
+            arm, d = [], rng.choice(free(c))
+            t = m.nbr[c][d]
+            arm.append((c, d))
+            taken = {t}
+            while len(arm) < o["deep"]:
+                on = [k for k in free(t) if m.nbr[t][k] not in taken]
+                if not on:
+                    break
+                d = d if d in on and rng.random() < .45 else rng.choice(on)
+                arm.append((t, d))
+                t = m.nbr[t][d]
+                taken.add(t)
+            if len(arm) < shortest:
+                continue
+            for t, d in arm:
+                m.set_open(t, d)
+            used |= taken
+            arms += 1
+    for c in range(len(m.solid)):
+        if c not in used and not m.solid[c]:
+            m.remove(c)
+
+
 # name, title, note, kind, options
 SPECS = [
     ("hard_1_long_way", "The long way", "Exit in the very middle.",
@@ -764,13 +855,73 @@ SPECS = [
      dict(w=10, h=10, start=(0, 9), exit=(9, 0), easy=2.2, seed=2)),
     ("easy_3_warm_up", "Warm-up", "The step up to the hard ones.",
      dict(w=14, h=14, start=(0, 13), exit=(13, 0), easy=3.2, seed=3)),
+    # 14-18: very hard, all corridors alike.
+    ("l14_endless", "Endless", "Very hard: by far the biggest, 60 loops.",
+     dict(w=49, h=49, start=(0, 48), exit=(27, 21), loops=60, rounds=160000, seed=1401)),
+    ("l15_stairways", "Stairways", "Very hard: 3 floors, 26 staircases.",
+     dict(w=27, h=27, floors=3, start=(0, 26), exit=(13, 13, 2), loops=36, stairs=13, rounds=160000, seed=1502)),
+    ("l16_one_way_only", "One way only", "Very hard: 5 one-way gates must be taken, 24 throw you far back.",
+     dict(w=37, h=37, start=(36, 0), exit=(15, 20), loops=26, gates=(5, 24), rounds=120000, seed=1603)),
+    ("l17_trapdoors", "Trapdoors", "Very hard: 3 closed areas on 2 floors, joined only by holes in the floor; most of them throw you back.",
+     dict(w=31, h=31, floors=2, stairs=16, zones=3, traps=9, loops=6, rounds=50000, seed=1700)),
+    ("l18_the_abyss", "The abyss", "Very hard: 7 closed areas on 3 floors, joined only by holes in the floor; most of them throw you back.",
+     dict(w=29, h=29, floors=3, stairs=19, zones=7, traps=11, loops=5, rounds=40000, seed=1803)),
+    # 19-23: big, but very easy.
+    ("l19_the_park", "The park", "Very easy, but big: a broad road, short narrow dead ends.",
+     dict(w=30, h=30, start=(0, 29), exit=(29, 0), easy=1, broad=True, pitch=4, deep=2, share=.72, arms=34, seed=1901)),
+    ("l20_orchard", "The orchard", "Very easy, but big: a broad road, short narrow dead ends.",
+     dict(w=34, h=26, start=(0, 12), exit=(33, 13), easy=1, broad=True, pitch=4, deep=2, share=.75, arms=36, seed=2002)),
+    ("l21_castle_walk", "Castle walk", "Very easy, but big: a broad road, short narrow dead ends.",
+     dict(w=34, h=34, start=(0, 0), exit=(33, 33), easy=1, broad=True, pitch=4, deep=3, share=.66, arms=38, seed=2103)),
+    ("l22_old_arena", "The old arena", "Very easy, but big: a broad road, short narrow dead ends.",
+     dict(w=30, h=34, start=(12, 33), exit=(17, 0), easy=1, broad=True, pitch=4, deep=3, share=.7, arms=36, seed=2204)),
+    ("l23_canyon", "The canyon", "Very easy, but big: a broad road, short narrow dead ends.",
+     dict(w=38, h=30, start=(0, 29), exit=(37, 0), easy=1, broad=True, pitch=4, deep=3, share=.7, arms=40, seed=2305)),
+    # 24-28: easy.
+    ("l24_hedges", "Hedges", "Easy: one road, dead ends without turnings.",
+     dict(w=16, h=16, start=(0, 15), exit=(15, 0), easy=1, pitch=3, deep=5, share=.68, arms=16, seed=2401)),
+    ("l25_brickyard", "The brickyard", "Easy: one road, dead ends without turnings.",
+     dict(w=19, h=16, start=(0, 0), exit=(18, 15), easy=1, pitch=3, deep=5, share=.68, arms=18, seed=2502)),
+    ("l26_barn", "The barn", "Easy: one road, dead ends without turnings.",
+     dict(w=16, h=19, start=(0, 18), exit=(15, 6), easy=1, pitch=3, deep=6, share=.7, arms=17, seed=2603)),
+    ("l27_sandcastle", "The sandcastle", "Easy: one road, dead ends without turnings.",
+     dict(w=19, h=19, start=(6, 18), exit=(12, 0), easy=1, pitch=3, deep=6, share=.68, arms=20, seed=2704)),
+    ("l28_quarry", "The quarry", "Easy: one road, dead ends without turnings.",
+     dict(w=19, h=19, start=(0, 9), exit=(18, 9), easy=1, pitch=3, deep=7, share=.72, arms=20, seed=2805)),
+    # 29-33: medium.
+    ("l29_moss", "Moss", "Medium: exit inside.",
+     dict(w=17, h=17, start=(0, 16), exit=(10, 5), loops=4, rounds=4000, seed=2901)),
+    ("l30_bunker", "The bunker", "Medium: exit inside.",
+     dict(w=18, h=18, start=(0, 0), exit=(11, 12), loops=5, rounds=4000, seed=3002)),
+    ("l31_hollow_tree", "The hollow tree", "Medium: round outline, exit inside.",
+     dict(w=20, h=20, start=(10, 19), exit=(9, 7), loops=5, rounds=4000, round=True, seed=3103)),
+    ("l32_cobbles", "Cobblestones", "Medium: exit inside.",
+     dict(w=19, h=18, start=(0, 9), exit=(13, 6), loops=6, rounds=4000, seed=3204)),
+    ("l33_old_wall", "The old wall", "Medium: exit inside.",
+     dict(w=20, h=18, start=(19, 17), exit=(7, 7), loops=5, rounds=5000, seed=3305)),
+    # 34-38: hard.
+    ("l34_stone_cold", "Stone cold", "Hard.",
+     dict(w=26, h=26, start=(0, 25), exit=(14, 11), loops=12, seed=3401)),
+    ("l35_two_decks", "Two decks", "Hard: 2 floors, 9 staircases.",
+     dict(w=19, h=19, floors=2, start=(18, 0), exit=(8, 10, 1), loops=14, stairs=9, seed=3502)),
+    ("l36_turnstiles", "Turnstiles", "Hard: 3 one-way gates must be taken, 8 throw you back.",
+     dict(w=25, h=25, start=(24, 24), exit=(11, 9), loops=12, gates=(3, 8), seed=3603)),
+    ("l37_the_knot", "The knot", "Hard: 40 loops, easy to walk in circles.",
+     dict(w=27, h=27, start=(26, 0), exit=(12, 14), loops=40, seed=3704)),
+    ("l38_the_coil", "The coil", "Hard: round outline, exit near the middle.",
+     dict(w=30, h=30, start=(0, 15), exit=(15, 14), loops=16, round=True, seed=3805)),
 ]
+
+# From level 14 on the files are named after their level.
+GROUPS = [("overview_easy", "easy_", 500), ("overview_hard", "hard_", 900), ("overview_14_18_very_hard", ("l14", "l15", "l16", "l17", "l18"), 900),
+          ("overview_19_23_very_easy", ("l19", "l20", "l21", "l22", "l23"), 700), ("overview_24_28_easy", ("l24", "l25", "l26", "l27", "l28"), 600),
+          ("overview_29_33_medium", ("l29", "l30", "l31", "l32", "l33"), 600), ("overview_34_38_hard", ("l34", "l35", "l36", "l37", "l38"), 700)]
 
 
 # Level 2, 3, 4 ... of the game, easiest first (level 1 is made in LabyrinthLayout.cpp). `First steps` is left out: too easy.
 GAME_LEVELS = ["easy_2_garden", "easy_3_warm_up", "hard_1_long_way", "hard_2_next_door", "hard_4_round_tower", "hard_3_roundabouts",
                "hard_5_three_keys", "hard_7_two_storeys", "hard_9_giant", "hard_8_three_storeys", "hard_6_no_way_back",
-               "hard_10_lost"]
+               "hard_10_lost"] + [s[0] for s in SPECS if s[0].startswith("l")]
 GAME_FILE = OUT.parents[1] / "Source" / "AndroidGame2" / "World" / "LabyrinthSketches.inl"
 
 
@@ -790,8 +941,13 @@ def write_game_file():
 def design(spec):
     name, _, _, o = spec
     if "zones" in o:
-        m = design_lost(name, o)
-        assert m, f"{name}: this seed doesn't work out"
+        m = None
+        for seed in range(o["seed"], o["seed"] + o.get("tries", 400)):  # (most seeds don't work out)
+            m = design_lost(name, dict(o, seed=seed))
+            if m:
+                print(name, "with seed", seed, flush=True)
+                break
+        assert m, f"{name}: no seed works out"
         (OUT / f"{name}.txt").write_text(m.text())
         print("made", name, flush=True)
         return
@@ -807,7 +963,9 @@ def design(spec):
                     m.remove(c)
         if "stairs" not in o or place_stairs(m, rng, o["stairs"]):
             break
-    if "easy" in o:
+    if "pitch" in o:
+        design_road(m, rng, o)
+    elif "easy" in o:
         # the random maze whose wanderer needs about `easy` times the shortest way
         best = None
         for _ in range(400):
@@ -824,7 +982,7 @@ def design(spec):
         while True:
             m.open = [[False] * 4 for _ in m.solid]
             forced = random_tree(m, rng)
-            anneal(m, rng, 60000, forced)
+            anneal(m, rng, o.get("rounds", 60000), forced)
             if add_loops(m, rng, o["loops"]):
                 break
             print("again:", name, flush=True)
@@ -984,16 +1142,15 @@ def main():
         (OUT / f"{r['name']}_dots.txt").write_text(r["m"].dots())
         plain[-1].save(OUT / f"{r['name']}.png", optimize=True)
         draw(r["m"], r["title"] + " - solution", r["path"]).save(OUT / f"{r['name']}_solution.png", optimize=True)
-    easy = [r["name"].startswith("easy") for r in results]
-    sheet([p for p, e in zip(plain, easy) if not e], 3, 900).save(OUT / "overview_hard.png", optimize=True)
-    sheet([p for p, e in zip(plain, easy) if e], 3, 500).save(OUT / "overview_easy.png", optimize=True)
+    for file, begins, tile in GROUPS:
+        sheet([p for p, r in zip(plain, results) if r["name"].startswith(begins)], 3, tile).save(OUT / f"{file}.png", optimize=True)
     rows = "\n".join(f"| `{r['name']}` | {r['m'].w} x {r['m'].h}{' x %d floors' % r['m'].floors if r['m'].floors > 1 else ''}"
                      f" | {r['steps']} | {'-' if r['mapped'] is None else '%.0f' % r['mapped']} | {'over 2000000' if r['lost'] == math.inf else '%.0f' % r['lost']} | {r['dead']} | {'works' if r['hand'] else 'fails'} | {r['note']} |"
                      for r in results)
     write_game_file()
     (OUT / "README.md").write_text(f"""# Mazes of the LABYRINTH levels
 
-Made by `tools/art/mazes.py` (don't edit by hand; `--check` solves all of them again). Levels 2-13 of the game are, in this order:
+Made by `tools/art/mazes.py` (don't edit by hand; `--check` solves all of them again). Levels 2-38 of the game are, in this order:
 {', '.join(f'{i} `{n}`' for i, n in enumerate(GAME_LEVELS, 2))} (`--game` -> `World/LabyrinthSketches.inl`).
 The pictures are true maps of those levels, seen from above.
 Per maze: `.txt` (the data), `.png`, `_solution.png` (shortest way out in red),

@@ -1216,6 +1216,8 @@ void ALakeWorld::ClearGenerated()
 	LabyrinthGateMovers.Reset();
 	LabyrinthGateBlocks.Reset();
 	LabyrinthKeyMovers.Reset();
+	LabyrinthLamps.Reset();
+	LabyrinthLampsCell = INDEX_NONE;
 	bCastleGateBroken = false;
 	FountainJets = nullptr;
 	BigCastleTorches = nullptr;

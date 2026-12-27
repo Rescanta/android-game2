@@ -322,7 +322,7 @@ bool FLabyrinthFoesWalkTest::RunTest(const FString& Parameters)
 	using LabyrinthFoes::EFoe;
 	// Real bodies in the real mazes: every kind gets to somebody standing far off, through corridors, up and down stairs and down shafts.
 	FRandomStream Rng(5);
-	for (const int32 Level : { 1, 2, 5, 6, 8, 9, 11, 12, 13 })
+	for (const int32 Level : { 1, 2, 5, 6, 8, 9, 11, 12, 13, 16, 18, 19, 35 })
 	{
 		LabyrinthFoesTestsLocal::FMazeWorld W(Level);
 		const FMaze& M = GetMaze(Level);
