@@ -5,6 +5,7 @@
 #include "Game/MultiRules.h"
 #include "World/BakedLight.h"
 #include "World/GrandCastleNav.h"
+#include "World/LabyrinthLayout.h"
 #include "World/LakeTerrain.h"
 #include "World/ShadowPainter.h"
 #include "LakeWorld.generated.h"
@@ -13,6 +14,7 @@ class UGrassRingComponent;
 class UProceduralMeshComponent;
 class UHierarchicalInstancedStaticMeshComponent;
 class UInstancedStaticMeshComponent;
+class UPointLightComponent;
 class UMaterialInterface;
 class UStaticMesh;
 
@@ -105,9 +107,12 @@ public:
 	bool IsCastle() const { return Terrain.bCastle; }
 	/** SURVIVAL 2: shattered circular concrete ruined arena from the reference video. */
 	bool IsRuins() const { return Terrain.bRuins; }
-	/** LABYRINTH: 3-storey 4-zone helical braided stone labyrinth. */
+	/** LABYRINTH: the stone mazes of World/LabyrinthLayout, one per level. */
 	bool IsLabyrinth() const { return Terrain.bLabyrinth; }
 	int32 GetLabyrinthLevel() const { return Terrain.LabyrinthLevel; }
+	/** One frame of a labyrinth being played: keys, doors and one-way gates for a player whose feet are here (world cm). */
+	LabyrinthLayout::FRun::FEvents TickLabyrinth(const FVector& PlayerFeet, float DeltaSeconds);
+	const LabyrinthLayout::FRun& GetLabyrinthRun() const { return LabyrinthRun; }
 	/** GRAND CASTLE (Survival map): full 4/4 First Floor (16,384 m², 36 torchlit halls) of a huge medieval castle. */
 	bool IsGrandCastle() const { return Terrain.bGrandCastle; }
 	/** The torch light worked out beforehand for this map's rooms (IsUsed() false: it has none). */
@@ -361,8 +366,18 @@ private:
 	void BuildRuinsArchitecture();
 	void BuildRuinsRubbleAndDust();
 	void BuildRuinsBoundary();
-	/** LABYRINTH: 3-storey 4-zone helical braided stone labyrinth (World/LakeWorldLabyrinth.cpp). */
+	/** LABYRINTH: the level's maze in the level's own materials (World/LakeWorldLabyrinth.cpp, World/LabyrinthThemes). */
+	void LoadLabyrinthAssets();
 	void BuildLabyrinth();
+	void BuildLabyrinthGates();
+	void BuildLabyrinthProps(int32 TorchStoreys);
+	UPointLightComponent* AddLabyrinthLamp(const FVector& AtM, bool bIndoors, float Candelas, const FLinearColor& Color, float RadiusCm);
+	/** What moves (LabyrinthLayout::FRun), and per gate / key the parts that show it. */
+	LabyrinthLayout::FRun LabyrinthRun;
+	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> LabyrinthGateMovers;
+	UPROPERTY(Transient) TArray<TObjectPtr<class UBoxComponent>> LabyrinthGateBlocks;
+	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> LabyrinthKeyMovers;
+	float LabyrinthClock = 0.f;
 	/** GRAND CASTLE (Survival map): Southwest 1/4 (~4,096 m²) of a colossal castle's first floor (World/LakeWorldGrandCastle.cpp). */
 	void BuildGrandCastle();
 
@@ -476,8 +491,12 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatMountain;
 	/** Lake map's big old castle walls (M_LakeCastleStone: the user's mossy stone block wall photo). */
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLakeCastleStone;
-	/** Labyrinth mode's towering stone walls (MI_LabyrinthWall: the user's natural fieldstone wall photo). */
+	/** The labyrinth level's walls and floors (LabyrinthThemes) and what stands in its dead ends (materials: one per mesh). */
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLabyrinthWall;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLabyrinthFloor;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> LabyrinthPropMeshes;
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInterface>> LabyrinthPropMaterials;
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInterface>> LabyrinthPropLeaves;
 	UPROPERTY(Transient) TObjectPtr<class UTexture2D> TexCastleGrass;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> CastleBoundary;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> Boundary;

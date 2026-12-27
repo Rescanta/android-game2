@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Works out the torch light of the maps with rooms (World/BakedLight.h) -> Content/BakedLight/*.bakedlight. Headless, no window.
 # Needed after moving a wall or a torch in one of them (test World.BakedLight says so).
-#   tools/bake-light.sh [GrandCastle|Labyrinth|CastleLower|LakeCastle ...]   (default: all)
+#   tools/bake-light.sh [GrandCastle|Labyrinth|Labyrinth5|CastleLower|LakeCastle ...]   (default: all; Labyrinth = all its levels)
 #   tools/bake-light.sh --materials                                          only the materials' torch-lit versions
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
@@ -16,11 +16,17 @@ if [ "${1:-}" = "--materials" ]; then
 	grep -q "\[import_baked_light\] DONE" "$LOG" || { echo "FAILED (log: $LOG)"; exit 1; }
 	exit 0
 fi
+MAZES="Labyrinth1 Labyrinth5 Labyrinth8 Labyrinth9 Labyrinth11 Labyrinth12" # the levels daylight doesn't reach everywhere
 [ $# -gt 0 ] || set -- GrandCastle Labyrinth CastleLower LakeCastle
+NAMES=()
+for NAME in "$@"; do
+	if [ "$NAME" = Labyrinth ]; then NAMES+=($MAZES); else NAMES+=("$NAME"); fi
+done
+set -- "${NAMES[@]}"
 for NAME in "$@"; do
 	case "$NAME" in
 		GrandCastle) URL="/Game/Maps/Lake?GrandCastle" ;;
-		Labyrinth) URL="/Game/Maps/Lake?Labyrinth" ;;
+		Labyrinth[0-9]*) URL="/Game/Maps/Lake?Labyrinth?LabyrinthLevel=${NAME#Labyrinth}" ;;
 		CastleLower) URL="/Game/Maps/Lake?Castle" ;;
 		LakeCastle) URL="/Game/Maps/Lake" ;;
 		*) echo "No such place: $NAME"; exit 1 ;;

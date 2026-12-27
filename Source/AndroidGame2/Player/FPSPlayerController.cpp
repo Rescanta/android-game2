@@ -458,14 +458,22 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		HUD->SetScreen(EMenuScreen::LabyrinthLevels);
 		break;
 	case EMenuButton::LabyrinthLevel:
-		if (LabyrinthRules::CanPlay(Index, GM->GetLabyrinthHighestReached()))
+		if (!LabyrinthRules::IsImplemented(Index))
+		{
+			HUD->SetNotice(FString::Printf(TEXT("Level %d is not built yet"), Index), false);
+		}
+		else if (GM->IsLabyrinthLevelOpen(Index))
 		{
 			HUD->SetScreen(EMenuScreen::None);
 			GM->StartLabyrinthLevel(Index);
 		}
-		else if (LabyrinthRules::IsUnlocked(Index, GM->GetLabyrinthHighestReached()))
+		else if (GM->StartLockedLabyrinthLevel(Index))
 		{
-			HUD->SetNotice(FString::Printf(TEXT("Level %d is not built yet"), Index), false);
+			HUD->SetScreen(EMenuScreen::None);
+		}
+		else
+		{
+			HUD->SetNotice(LabyrinthRules::LockedPlayedToday, false);
 		}
 		break;
 	case EMenuButton::TestMode:

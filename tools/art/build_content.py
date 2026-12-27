@@ -901,7 +901,7 @@ def add_baked_light(mat):
 BAKED_PARENTS = ["M_WorldTex", "M_LakeCastleStone", "M_CastleBanner", "M_CastleSteps"]
 BAKED = ["M_LakeCastleStone", "MI_CastleStone", "MI_CastleStoneTrim", "MI_CastleStoneDark", "MI_CastleCobbleStone", "MI_CastleRailStone",
 	"MI_CastleSteps", "MI_CastleWood", "MI_CastleIronMetal", "MI_CastleGoldMetal", "MI_CastleBannerRed", "MI_CastleBannerBlue",
-	"MI_LabyrinthWall", "MI_Metal", "MI_Rock", "MI_Concrete"]
+	"MI_LabyrinthWall", "MI_Metal", "MI_Rock", "MI_Concrete", "MI_Wood"]
 
 
 def baked_materials():

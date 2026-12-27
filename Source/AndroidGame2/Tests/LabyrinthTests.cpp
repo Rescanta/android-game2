@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "Game/LabyrinthRules.h"
 #include "Game/LakeSave.h"
+#include "Kismet/GameplayStatics.h"
 #include "World/LabyrinthLayout.h"
 #include "World/LakeTerrain.h"
 #include "World/LakeWorld.h"
@@ -25,23 +26,33 @@ bool FLabyrinthRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("level 1 playable"), CanPlay(1, 1));
 	TestFalse(TEXT("level 2 locked before beating level 1"), IsUnlocked(2, 1));
 	TestFalse(TEXT("level 1 has no enemies for now"), HasEnemies(1));
+	TestEqual(TEXT("every slot has its maze"), LabyrinthLayout::NumLevels(), TotalLevels);
+	TestEqual(TEXT("... and is built"), ImplementedLevels, TotalLevels);
+	TSet<FString> Titles;
+	for (int32 Level = 1; Level <= TotalLevels; ++Level)
+	{
+		Titles.Add(LevelTitle(Level));
+	}
+	TestEqual(TEXT("every level has a name of its own"), Titles.Num(), TotalLevels);
+	TestEqual(TEXT("level 4's name"), LevelTitle(4), FString(TEXT("THE LONG WAY")));
 
 	int32 Reached = 1, Beaten = 0;
 	TArray<double> BestTimes;
-	TestTrue(TEXT("first escape sets a best time"), RecordEscape(Reached, Beaten, BestTimes, 1, 245.5));
+	TArray<int32> Opened;
+	TestTrue(TEXT("first escape sets a best time"), RecordEscape(Reached, Beaten, BestTimes, Opened, 1, 245.5));
 	TestEqual(TEXT("highest beaten is now 1"), Beaten, 1);
 	TestEqual(TEXT("highest reached advances to 2"), Reached, 2);
 	TestNearlyEqual(TEXT("best time recorded"), float(BestTimeFor(BestTimes, 1)), 245.5f, 0.01f);
 	TestTrue(TEXT("level 1 remains replayable"), CanPlay(1, Reached));
 	TestTrue(TEXT("level 2 is now unlocked as reached"), IsUnlocked(2, Reached));
 
-	TestFalse(TEXT("slower escape is not a new best"), RecordEscape(Reached, Beaten, BestTimes, 1, 310.0));
+	TestFalse(TEXT("slower escape is not a new best"), RecordEscape(Reached, Beaten, BestTimes, Opened, 1, 310.0));
 	TestNearlyEqual(TEXT("best time kept"), float(BestTimeFor(BestTimes, 1)), 245.5f, 0.01f);
-	TestTrue(TEXT("faster escape sets a new best"), RecordEscape(Reached, Beaten, BestTimes, 1, 198.25));
+	TestTrue(TEXT("faster escape sets a new best"), RecordEscape(Reached, Beaten, BestTimes, Opened, 1, 198.25));
 	TestNearlyEqual(TEXT("best time updated"), float(BestTimeFor(BestTimes, 1)), 198.25f, 0.01f);
 
 	// Independent per-level finish-time records (e.g. Level 2 record does not overwrite Level 1 record).
-	TestTrue(TEXT("level 2 records its own finish time"), RecordEscape(Reached, Beaten, BestTimes, 2, 412.75));
+	TestTrue(TEXT("level 2 records its own finish time"), RecordEscape(Reached, Beaten, BestTimes, Opened, 2, 412.75));
 	TestEqual(TEXT("highest reached advances to 3"), Reached, 3);
 	TestNearlyEqual(TEXT("level 1 record untouched"), float(BestTimeFor(BestTimes, 1)), 198.25f, 0.01f);
 	TestNearlyEqual(TEXT("level 2 record stored"), float(BestTimeFor(BestTimes, 2)), 412.75f, 0.01f);
@@ -51,6 +62,52 @@ bool FLabyrinthRulesTest::RunTest(const FString& Parameters)
 	ULakeSaveGame* Save = NewObject<ULakeSaveGame>();
 	TestEqual(TEXT("save defaults to reaching level 1"), Save->LabyrinthHighestReached, 1);
 	TestEqual(TEXT("save defaults to 0 beaten"), Save->LabyrinthHighestBeaten, 0);
+	TestEqual(TEXT("levels played up to need no list"), Opened.Num(), 0);
+	return true;
+}
+
+// Once a day a locked level may be played; beaten in that play, it and the next one are unlocked (user's wish).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLabyrinthLockedADayTest, "AndroidGame2.Labyrinth.LockedLevelOnceADay", LabyrinthTestsLocal::Flags)
+bool FLabyrinthLockedADayTest::RunTest(const FString& Parameters)
+{
+	using namespace LabyrinthRules;
+	const int32 Today = DayNumber(FDateTime(2026, 12, 27, 0, 0, 0));
+	TestTrue(TEXT("never played one: allowed"), CanPlayLocked(ULakeSaveGame::StaticClass()->GetDefaultObject<ULakeSaveGame>()->LabyrinthLockedPlayDay, Today));
+	TestFalse(TEXT("not twice a day, up to midnight"), CanPlayLocked(Today, DayNumber(FDateTime(2026, 12, 27, 23, 59, 59))));
+	TestTrue(TEXT("again after midnight"), CanPlayLocked(Today, DayNumber(FDateTime(2026, 12, 28, 0, 0, 1))));
+	TestTrue(TEXT("and in the new year"), CanPlayLocked(DayNumber(FDateTime(2026, 12, 31, 12)), DayNumber(FDateTime(2027, 1, 1, 1))));
+	TestEqual(TEXT("the user's words"), FString(LockedPlayedToday), FString(TEXT("You can only play locked levels once a day.")));
+
+	int32 Reached = 2, Beaten = 1;
+	TArray<double> Best = { 100.0 };
+	TArray<int32> Opened;
+	TestFalse(TEXT("level 8 is locked"), CanPlay(8, Reached, Opened));
+	TestTrue(TEXT("beaten: a record of its own"), RecordEscape(Reached, Beaten, Best, Opened, 8, 300.0));
+	TestTrue(TEXT("it is open now"), CanPlay(8, Reached, Opened));
+	TestTrue(TEXT("and the next one"), CanPlay(9, Reached, Opened));
+	TestFalse(TEXT("not the one after"), CanPlay(10, Reached, Opened));
+	TestFalse(TEXT("nor those it jumped over"), CanPlay(3, Reached, Opened) || CanPlay(7, Reached, Opened));
+	TestEqual(TEXT("played up to level 2 as before"), Reached, 2);
+	TestEqual(TEXT("two levels beaten"), NumBeaten(Best), 2);
+	RecordEscape(Reached, Beaten, Best, Opened, 9, 200.0);
+	TestTrue(TEXT("level 9 beaten opens level 10"), CanPlay(10, Reached, Opened));
+	RecordEscape(Reached, Beaten, Best, Opened, 2, 50.0);
+	TestTrue(TEXT("the normal way goes on"), CanPlay(3, Reached, Opened) && !CanPlay(4, Reached, Opened));
+	RecordEscape(Reached, Beaten, Best, Opened, 12, 500.0);
+	TestTrue(TEXT("the last level opens only itself"), CanPlay(12, Reached, Opened) && !CanPlay(11, Reached, Opened) && !Opened.Contains(13));
+
+	// All of it is in the save file.
+	ULakeSaveGame* Save = NewObject<ULakeSaveGame>();
+	Save->LabyrinthOpened = Opened;
+	Save->LabyrinthLockedPlayDay = Today;
+	TArray<uint8> Bytes;
+	TestTrue(TEXT("saved"), UGameplayStatics::SaveGameToMemory(Save, Bytes));
+	const ULakeSaveGame* Loaded = Cast<ULakeSaveGame>(UGameplayStatics::LoadGameFromMemory(Bytes));
+	if (TestNotNull(TEXT("loaded"), Loaded))
+	{
+		TestTrue(TEXT("the opened levels"), Loaded->LabyrinthOpened == Opened);
+		TestEqual(TEXT("the day"), Loaded->LabyrinthLockedPlayDay, Today);
+	}
 	return true;
 }
 
@@ -114,16 +171,101 @@ bool FLabyrinthMazeGraphTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// Levels 2-12: the sketches in SourceArt/Mazes. This code must read them like tools/art/mazes.py does: the same shortest way out,
+// nobody can get stuck, and a hand on the wall never leads out of the hard ones.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLabyrinthSketchesTest, "AndroidGame2.Labyrinth.Sketches", LabyrinthTestsLocal::Flags)
+bool FLabyrinthSketchesTest::RunTest(const FString& Parameters)
+{
+	using namespace LabyrinthLayout;
+	const FMaze* const First = &GetMaze(1);
+	for (int32 Level = 2; Level <= NumLevels(); ++Level)
+	{
+		const FMaze& M = GetMaze(Level);
+		const FString Name = FString::Printf(TEXT("level %d (%s): "), Level, *SketchTitle(Level));
+		const FMetrics Stats = M.Analyze();
+		AddInfo(FString::Printf(TEXT("%s%d x %d x %d, way out %d, reachable %d, loops %d, stairs %d, gates %d, keys %d"), *Name, M.SizeX, M.SizeY, M.Floors,
+			Stats.ShortestPathSteps, Stats.ReachableCells, Stats.BraidedLoops, Stats.StaircaseCount, M.Gates.Num(), M.Keys.Num()));
+		TestTrue(Name + TEXT("can be solved"), Stats.bSolvable);
+		TestTrue(Name + TEXT("nobody can get stuck"), Stats.bZeroSoftlocks);
+		TestEqual(Name + TEXT("the way out the sketch promises"), Stats.ShortestPathSteps, M.SketchSteps);
+		int32 Walkable = 0;
+		for (const FCell& C : M.Cells)
+		{
+			Walkable += C.Role != ECellRole::Void && C.Role != ECellRole::StairLowerB && C.Role != ECellRole::StairUpperA;
+		}
+		TestEqual(Name + TEXT("no closed-off corners"), Stats.ReachableCells, Walkable);
+		TestEqual(Name + TEXT("a door for every key"), M.Gates.FilterByPredicate([](const FGate& G) { return G.IsDoor(); }).Num(), M.Keys.Num());
+		TestFalse(Name + TEXT("start is not at the exit"), M.IsAtExit(M.PlayerSpawnMetres()));
+		if (Level >= 4)
+		{
+			TestFalse(Name + TEXT("left hand on the wall fails"), Stats.bLeftHandEscapes);
+			TestFalse(Name + TEXT("right hand on the wall fails"), Stats.bRightHandEscapes);
+			TestTrue(Name + TEXT("a long way out"), Stats.ShortestPathSteps > 200);
+		}
+	}
+	TestTrue(TEXT("a level's maze stays where it is when others are made"), First == &GetMaze(1));
+	TestTrue(TEXT("past the last level: the last one"), &GetMaze(NumLevels() + 5) == &GetMaze(NumLevels()));
+
+	FMaze Bad;
+	FString Error;
+	TestFalse(TEXT("no exit"), FMaze::FromText(TEXT("#####\n#S..#\n#####\n"), Bad, Error));
+	TestFalse(TEXT("uneven rows"), FMaze::FromText(TEXT("#####\n#S.E#\n####\n"), Bad, Error));
+	return true;
+}
+
+// Keys, doors and one-way gates by themselves: S -> gate -> key a -> back is shut; door A only with the key.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLabyrinthRunTest, "AndroidGame2.Labyrinth.GatesAndKeys", LabyrinthTestsLocal::Flags)
+bool FLabyrinthRunTest::RunTest(const FString& Parameters)
+{
+	using namespace LabyrinthLayout;
+	FMaze M;
+	FString Error;
+	if (!TestTrue(TEXT("read"), FMaze::FromText(TEXT("###########\n#S>.....AE#\n###.#######\n###a#######\n###########\n"), M, Error)))
+	{
+		AddError(Error);
+		return false;
+	}
+	TestEqual(TEXT("a gate and a door"), M.Gates.Num(), 2);
+	TestEqual(TEXT("one key"), M.Keys.Num(), 1);
+	TestEqual(TEXT("the key has to be fetched first"), M.FindShortestPath().Num() - 1, 6);
+	const int32 Gate = M.Gates[0].IsDoor() ? 1 : 0, Door = 1 - Gate;
+
+	FRun Run;
+	Run.Begin(M);
+	auto At = [&M](float X, float Y) { const FVector2D P = M.CellCenterXY(0, 0) + FVector2D(X, Y) * CellSizeM; return FVector(P.X, P.Y, 0.f); };
+	TestEqual(TEXT("the gate opens for whoever stands before it"), Run.Tick(M, At(0.f, 0.f), 0.1f).GateOpened, Gate);
+	TestTrue(TEXT("open"), Run.bOpen[Gate]);
+	Run.Tick(M, At(0.f, 0.f), 1.f);
+	TestEqual(TEXT("sunk into the ground"), Run.Lowered[Gate], 1.f);
+	Run.Tick(M, At(0.6f, 0.f), 0.1f);
+	TestTrue(TEXT("still open while one is in the gateway"), Run.bOpen[Gate]);
+	TestEqual(TEXT("shuts behind"), Run.Tick(M, At(0.75f, 0.f), 0.1f).GateShut, Gate);
+	Run.Tick(M, At(0.6f, 0.f), 0.1f);
+	TestFalse(TEXT("doesn't open for the way back"), Run.bOpen[Gate]);
+
+	TestEqual(TEXT("the door is locked"), Run.Tick(M, At(3.1f, 0.f), 0.1f).LockedDoor, 0);
+	TestFalse(TEXT("and stays shut"), Run.bOpen[Door]);
+	TestEqual(TEXT("the key"), Run.Tick(M, At(1.f, 0.9f), 0.1f).KeyTaken, 0);
+	TestEqual(TEXT("only once"), Run.Tick(M, At(1.f, 0.9f), 0.1f).KeyTaken, -1);
+	TestEqual(TEXT("the door opens"), Run.Tick(M, At(3.f, 0.f), 0.1f).DoorOpened, 0);
+	Run.Tick(M, At(1.f, 0.f), 0.1f);
+	TestTrue(TEXT("for good"), Run.bOpen[Door]);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLabyrinthWorldWalkthroughTest, "AndroidGame2.Labyrinth.WorldCollisionAndWalkthrough", LabyrinthTestsLocal::Flags)
 bool FLabyrinthWorldWalkthroughTest::RunTest(const FString& Parameters)
 {
 	using namespace LabyrinthLayout;
+	for (int32 Level = 1; Level <= NumLevels(); ++Level)
+	{
+	const FString Name = FString::Printf(TEXT("level %d: "), Level);
 	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("LabyrinthTestWorld"));
 	FWorldContext& Ctx = GEngine->CreateNewWorldContext(EWorldType::Game);
 	Ctx.SetCurrentWorld(World);
 	FURL URL;
 	URL.AddOption(TEXT("Labyrinth"));
-	URL.AddOption(TEXT("LabyrinthLevel=1"));
+	URL.AddOption(*FString::Printf(TEXT("LabyrinthLevel=%d"), Level));
 	World->InitializeActorsForPlay(URL);
 
 	ALakeWorld* Lake = World->SpawnActor<ALakeWorld>();
@@ -135,7 +277,7 @@ bool FLabyrinthWorldWalkthroughTest::RunTest(const FString& Parameters)
 	}
 
 	TestTrue(TEXT("world built in Labyrinth mode"), Lake->IsLabyrinth());
-	TestEqual(TEXT("labyrinth level 1"), Lake->GetLabyrinthLevel(), 1);
+	TestEqual(Name + TEXT("its number"), Lake->GetLabyrinthLevel(), Level);
 	TestFalse(TEXT("no water in labyrinth"), Lake->IsOverWater(FVector2D::ZeroVector));
 	TestFalse(TEXT("no pier in labyrinth"), Lake->IsOnPier(FVector2D::ZeroVector));
 	TestFalse(TEXT("no house roof in labyrinth"), Lake->IsOnHouseRoof(FVector::ZeroVector));
@@ -147,12 +289,14 @@ bool FLabyrinthWorldWalkthroughTest::RunTest(const FString& Parameters)
 	for (const UInstancedStaticMeshComponent* ISM : ISMs)
 	{
 		TotalInstances += ISM->GetInstanceCount();
+		const UMaterialInstance* const Mat = Cast<UMaterialInstance>(ISM->GetMaterial(0));
+		TestTrue(Name + TEXT("no material without a parent (it would be plain grey)"), !Mat || Mat->Parent != nullptr);
 	}
-	AddInfo(FString::Printf(TEXT("Labyrinth L1 geometry: %d ISM batches, %d total instances"), ISMs.Num(), TotalInstances));
-	TestTrue(TEXT("geometry built (> 200 instances)"), TotalInstances > 200);
+	AddInfo(FString::Printf(TEXT("Labyrinth L%d geometry: %d ISM batches, %d total instances"), Level, ISMs.Num(), TotalInstances));
+	TestTrue(Name + TEXT("geometry built"), TotalInstances > 100);
 	TestTrue(TEXT("mobile-friendly instance budget (< 4000)"), TotalInstances < 4000);
 
-	const FMaze& M = GetMaze(1);
+	const FMaze& M = GetMaze(Level);
 	const FVector O = Lake->GetActorLocation();
 	auto ToWorld = [&](float X, float Y, float Z) { return O + FVector(X, Y, Z) * 100.f; };
 
@@ -173,7 +317,7 @@ bool FLabyrinthWorldWalkthroughTest::RunTest(const FString& Parameters)
 	// Real AFPSCharacter capsule sweep across the ENTIRE optimal escape path (all corridors, staircases & drop shafts!).
 	const FCollisionShape Capsule = FCollisionShape::MakeCapsule(34.f, 90.f);
 	const TArray<FCellCoord> Path = M.FindShortestPath();
-	TestTrue(TEXT("non-empty solution path"), Path.Num() > 50);
+	TestTrue(TEXT("non-empty solution path"), Path.Num() > (Level == 2 ? 20 : 30));
 
 	int32 BlockedCorridorSteps = 0;
 	int32 BlockedStairFlights = 0;
@@ -194,11 +338,24 @@ bool FLabyrinthWorldWalkthroughTest::RunTest(const FString& Parameters)
 		return !World->OverlapAnyTestByChannel(ToWorld(X, Y, OutFloorM + 0.99f), FQuat::Identity, ECC_Pawn, Capsule);
 	};
 
+	int32 OpenBehind = 0;
 	for (int32 i = 0; i < Path.Num(); ++i)
 	{
+		// The player gets here: keys are taken, gates and doors open.
+		Lake->TickLabyrinth(ToWorld(M.CellFloorPos(Path[i]).X, M.CellFloorPos(Path[i]).Y, M.CellFloorPos(Path[i]).Z), 1.f);
+		for (const FGate& G : M.Gates)
+		{
+			const FCellCoord Before{ G.X, G.Y, G.Floor }, After{ G.X + DirDX[G.Dir], G.Y + DirDY[G.Dir], G.Floor };
+			if (i > 0 && !G.IsDoor() && Path[i - 1] == Before && Path[i] == After)
+			{
+				const FVector A = M.CellFloorPos(After), B = M.CellFloorPos(Before);
+				FHitResult Hit;
+				OpenBehind += !World->SweepSingleByChannel(Hit, ToWorld(A.X, A.Y, A.Z + 1.05f), ToWorld(B.X, B.Y, B.Z + 1.05f), FQuat::Identity, ECC_Pawn, Capsule);
+			}
+		}
 		const FCellCoord& P = Path[i];
 		const FCell& C = M.At(P.X, P.Y, P.Floor);
-		const FVector2D XY = FMaze::CellCenterXY(P.X, P.Y);
+		const FVector2D XY = M.CellCenterXY(P.X, P.Y);
 		const float FZ = FMaze::FloorZ(P.Floor);
 
 		// Verify solid walkable floor under normal / landing / start / exit cells.
@@ -217,7 +374,7 @@ bool FLabyrinthWorldWalkthroughTest::RunTest(const FString& Parameters)
 		}
 		const FCellCoord& Next = Path[i + 1];
 		const FCell& NC = M.At(Next.X, Next.Y, Next.Floor);
-		const FVector2D NXY = FMaze::CellCenterXY(Next.X, Next.Y);
+		const FVector2D NXY = M.CellCenterXY(Next.X, Next.Y);
 		const float NFZ = FMaze::FloorZ(Next.Floor);
 
 		if (P.Floor == Next.Floor)
@@ -297,26 +454,28 @@ bool FLabyrinthWorldWalkthroughTest::RunTest(const FString& Parameters)
 		}
 	}
 
-	TestEqual(TEXT("all solution path cells have solid floor collision"), MissingFloors, 0);
-	TestEqual(TEXT("all horizontal corridor steps clear for player capsule"), BlockedCorridorSteps, 0);
-	TestEqual(TEXT("all staircase flights walkable with full player capsule headroom"), BlockedStairFlights, 0);
-	TestEqual(TEXT("all stair risers within player MaxStepHeight (<= 36 cm)"), SteepStairRisers, 0);
-	TestEqual(TEXT("all drop shafts clear for vertical fall"), BlockedDropShafts, 0);
+	TestEqual(Name + TEXT("one-way gates shut behind the player"), OpenBehind, 0);
+	TestEqual(Name + TEXT("all solution path cells have solid floor collision"), MissingFloors, 0);
+	TestEqual(Name + TEXT("all horizontal corridor steps clear for player capsule"), BlockedCorridorSteps, 0);
+	TestEqual(Name + TEXT("all staircase flights walkable with full player capsule headroom"), BlockedStairFlights, 0);
+	TestEqual(Name + TEXT("all stair risers within player MaxStepHeight (<= 36 cm)"), SteepStairRisers, 0);
+	TestEqual(Name + TEXT("all drop shafts clear for vertical fall"), BlockedDropShafts, 0);
 
 	// Verify solid stone walls actually block player capsule sweeps across closed walls on all 3 floors.
 	int32 WallsChecked = 0;
 	int32 WallsBlocked = 0;
-	for (int32 F = 0; F < NumFloors; ++F)
+	const int32 Stride = M.SizeX < 19 ? 1 : 3; // the small mazes: every wall
+	for (int32 F = 0; F < M.Floors; ++F)
 	{
 		const float FZ = FMaze::FloorZ(F);
-		for (int32 Y = 1; Y < GridY - 1 && WallsChecked < 30; Y += 3)
+		for (int32 Y = 1; Y < M.SizeY - 1 && WallsChecked < 30; Y += Stride)
 		{
-			for (int32 X = 1; X < GridX - 2 && WallsChecked < 30; X += 3)
+			for (int32 X = 1; X < M.SizeX - 2 && WallsChecked < 30; X += Stride)
 			{
-				if (M.HasWallX(F, X + 1, Y))
+				if (M.HasWallX(F, X + 1, Y) && M.At(X, Y, F).Role == ECellRole::Normal && M.At(X + 1, Y, F).Role == ECellRole::Normal)
 				{
-					const FVector2D A = FMaze::CellCenterXY(X, Y);
-					const FVector2D B = FMaze::CellCenterXY(X + 1, Y);
+					const FVector2D A = M.CellCenterXY(X, Y);
+					const FVector2D B = M.CellCenterXY(X + 1, Y);
 					FHitResult Hit;
 					++WallsChecked;
 					if (World->SweepSingleByChannel(Hit, ToWorld(A.X, A.Y, FZ + 1.1f), ToWorld(B.X, B.Y, FZ + 1.1f), FQuat::Identity, ECC_Pawn, Capsule))
@@ -327,11 +486,12 @@ bool FLabyrinthWorldWalkthroughTest::RunTest(const FString& Parameters)
 			}
 		}
 	}
-	TestTrue(TEXT("sampled closed walls (> 15)"), WallsChecked > 15);
-	TestEqual(TEXT("every closed stone wall blocks player capsule"), WallsBlocked, WallsChecked);
+	TestTrue(Name + TEXT("sampled closed walls"), WallsChecked >= 8);
+	TestEqual(Name + TEXT("every closed stone wall blocks player capsule"), WallsBlocked, WallsChecked);
 
 	GEngine->DestroyWorldContext(World);
 	World->DestroyWorld(false);
+	}
 	return true;
 }
 

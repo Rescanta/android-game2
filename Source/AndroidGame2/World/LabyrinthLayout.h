@@ -3,7 +3,10 @@
 #include "CoreMinimal.h"
 
 /**
- * Pure C++ deterministic 3-storey, 4-zone helical braided directed stone labyrinth generator and geometry math
+ * The Labyrinth levels' mazes: level 1 is generated here (below), levels 2-12 are the sketches in SourceArt/Mazes
+ * (LabyrinthSketches.inl, made by tools/art/mazes.py --game), of any size, with 1-3 storeys, locked doors + keys and one-way gates.
+ *
+ * Level 1: pure C++ deterministic 3-storey, 4-zone helical braided directed stone labyrinth generator and geometry math
  * (no engine objects, fully unit-tested in Tests/LabyrinthTests.cpp). All coordinates are in METRES.
  *
  * Why Level 1 is hard even with a minimap (and brutal without one):
@@ -23,6 +26,7 @@
  */
 namespace LabyrinthLayout
 {
+	/** Level 1's size (other levels: FMaze::SizeX / SizeY / Floors). */
 	inline constexpr int32 GridX = 19;
 	inline constexpr int32 GridY = 19;
 	inline constexpr int32 NumFloors = 3;
@@ -35,8 +39,7 @@ namespace LabyrinthLayout
 	inline constexpr float FloorHeightM = 4.80f;                 // 0.0 / 4.8 / 9.6 m
 	inline constexpr float SlabThickM = 0.50f;                   // headroom 4.30 m on Floors 0 & 1
 	inline constexpr float TopWallHeightM = 5.60f;               // open-sky walls on Floor 2: 9.6 .. 15.2 m
-	inline constexpr float HalfExtentM = GridX * CellSizeM * 0.5f; // 47.5 m
-	inline constexpr float WorldHalfM = HalfExtentM + 12.f;
+	inline constexpr float WorldMarginM = 12.f;                  // the world goes on this far past the outer walls
 
 	inline constexpr int32 StairSteps = 16;                      // 16 steps x 0.30 m rise x 0.50 m tread (~31 deg)
 	inline constexpr float StairLandingM = 1.00f;                // 1.0 m flat entry + 1.0 m flat top landing
@@ -66,7 +69,8 @@ namespace LabyrinthLayout
 		DropPassThrough, // enclosed vertical shaft on Floor 1 for a 2-storey plunge (all 4 walls closed)
 		DropLanding,     // normal walkable floor at bottom of a drop shaft (open ceiling hole above)
 		Start,
-		Exit
+		Exit,
+		Void             // not part of the maze (outside the round tower's walls)
 	};
 
 	struct FCell
@@ -110,6 +114,21 @@ namespace LabyrinthLayout
 		bool bTrap = false;   // true = regression trap to an earlier zone
 	};
 
+	/** A locked door or a one-way gate in the opening between cell (X, Y) and its neighbour in direction Dir. */
+	struct FGate
+	{
+		int32 X = 0, Y = 0, Floor = 0;
+		int32 Dir = 0;   // one-way gate: the only way through, (X, Y) -> neighbour
+		int32 Key = -1;  // door: the key it needs (0, 1, 2); -1 = one-way gate
+		bool IsDoor() const { return Key >= 0; }
+	};
+
+	struct FMazeKey
+	{
+		int32 X = 0, Y = 0, Floor = 0;
+		int32 Key = 0;
+	};
+
 	/** Summary of graph difficulty metrics (computed by Analyze and verified by automation tests). */
 	struct FMetrics
 	{
@@ -131,44 +150,57 @@ namespace LabyrinthLayout
 	struct ANDROIDGAME2_API FMaze
 	{
 		int32 Level = 1;
-		TArray<FCell> Cells; // size = GridX * GridY * NumFloors
+		int32 SizeX = GridX, SizeY = GridY, Floors = NumFloors;
+		/** Levels 2+: the shortest way out tools/art/mazes.py found (tests: this code must find the same). */
+		int32 SketchSteps = 0;
+		TArray<FCell> Cells; // size = SizeX * SizeY * Floors
 		FCellCoord StartCell;
 		FCellCoord ExitCell;
 		TArray<FStaircase> Stairs;
 		TArray<FDropShaft> Drops;
+		TArray<FGate> Gates;
+		TArray<FMazeKey> Keys;
 
-		static bool InBounds(int32 X, int32 Y, int32 Floor = 0)
+		float HalfX() const { return SizeX * CellSizeM * 0.5f; }
+		float HalfY() const { return SizeY * CellSizeM * 0.5f; }
+		bool IsSketch() const { return SketchSteps > 0; }
+
+		bool InBounds(int32 X, int32 Y, int32 Floor = 0) const
 		{
-			return X >= 0 && X < GridX && Y >= 0 && Y < GridY && Floor >= 0 && Floor < NumFloors;
+			return X >= 0 && X < SizeX && Y >= 0 && Y < SizeY && Floor >= 0 && Floor < Floors;
 		}
-		static int32 Index(int32 X, int32 Y, int32 Floor)
+		int32 Index(int32 X, int32 Y, int32 Floor) const
 		{
-			return (Floor * GridY + Y) * GridX + X;
+			return (Floor * SizeY + Y) * SizeX + X;
 		}
-		static FCellCoord FromIndex(int32 Idx)
+		FCellCoord FromIndex(int32 Idx) const
 		{
-			const int32 PerFloor = GridX * GridY;
+			const int32 PerFloor = SizeX * SizeY;
 			const int32 F = Idx / PerFloor;
 			const int32 Rem = Idx % PerFloor;
-			return { Rem % GridX, Rem / GridX, F };
+			return { Rem % SizeX, Rem / SizeX, F };
 		}
 
 		const FCell& At(int32 X, int32 Y, int32 Floor) const { return Cells[Index(X, Y, Floor)]; }
 		FCell& At(int32 X, int32 Y, int32 Floor) { return Cells[Index(X, Y, Floor)]; }
 
 		/** World-local metres: cell centre XY and floor surface Z. */
-		static FVector2D CellCenterXY(int32 X, int32 Y)
+		FVector2D CellCenterXY(int32 X, int32 Y) const
 		{
-			return FVector2D((X - (GridX - 1) * 0.5f) * CellSizeM, (Y - (GridY - 1) * 0.5f) * CellSizeM);
+			return FVector2D((X - (SizeX - 1) * 0.5f) * CellSizeM, (Y - (SizeY - 1) * 0.5f) * CellSizeM);
 		}
 		static float FloorZ(int32 Floor) { return Floor * FloorHeightM; }
-		static FVector CellFloorPos(const FCellCoord& C)
+		FVector CellFloorPos(const FCellCoord& C) const
 		{
 			const FVector2D XY = CellCenterXY(C.X, C.Y);
 			return FVector(XY.X, XY.Y, FloorZ(C.Floor));
 		}
 		/** Converts world-local XY metres into grid cell coordinates (clamped to [0..Grid-1]). */
-		static FIntPoint WorldToCell(float X, float Y);
+		FIntPoint WorldToCell(float X, float Y) const;
+		/** The storey somebody whose feet are this high walks on. */
+		int32 FloorAt(float Z) const;
+		/** The middle of a gate (metres, on the floor) and the direction through it. */
+		FVector GatePos(const FGate& G) const;
 
 		/** Player spawn position (metres, feet on floor) and initial yaw looking down an open passage. */
 		FVector PlayerSpawnMetres() const;
@@ -180,11 +212,21 @@ namespace LabyrinthLayout
 		float FloorBelow(float X, float Y, float Z) const;
 
 		/** True when a closed solid stone wall stands on the grid border between two cells (or outer perimeter). */
-		bool HasWallX(int32 Floor, int32 EdgeX, int32 Y) const; // vertical wall at X = EdgeX (0..GridX), spanning cell Y
-		bool HasWallY(int32 Floor, int32 X, int32 EdgeY) const; // horizontal wall at Y = EdgeY (0..GridY), spanning cell X
+		bool HasWallX(int32 Floor, int32 EdgeX, int32 Y) const; // vertical wall at X = EdgeX (0..SizeX), spanning cell Y
+		bool HasWallY(int32 Floor, int32 X, int32 EdgeY) const; // horizontal wall at Y = EdgeY (0..SizeY), spanning cell X
 
 		/** Directed outgoing navigation edges from cell Idx (corridors, bidirectional stairs, one-way drop shafts). */
 		void GetNeighbors(int32 Idx, TArray<int32>& OutNeighbors) const;
+
+		/** The key (0, 1, 2) needed to go from one cell to the next, -1 = none. */
+		int32 KeyNeeded(int32 FromIdx, int32 ToIdx) const;
+		/** Where one step in this direction leads (stairs too), -1 = nowhere (wall, or a gate against its direction). */
+		int32 Step(int32 Idx, int32 Dir) const;
+		/** A state = cell + Num() x the keys held (bits): what can be reached from it in one step. */
+		int32 NumStates() const { return Cells.Num() << Keys.Num(); }
+		int32 StartState() const { return PickUp(Index(StartCell.X, StartCell.Y, StartCell.Floor), 0); }
+		int32 PickUp(int32 Idx, int32 Held) const;
+		void GetNextStates(int32 State, TArray<int32>& Out) const;
 
 		/** Computes the exact shortest directed path from Start to Exit (empty if unsolvable). */
 		TArray<FCellCoord> FindShortestPath() const;
@@ -192,10 +234,46 @@ namespace LabyrinthLayout
 		/** Runs full mathematical verification: solvability, zero-softlocks, path length, loops & wall-follower tests. */
 		FMetrics Analyze() const;
 
-		/** Builds a deterministic Labyrinth level (Level 1 = the brutal 3-storey 4-zone helical labyrinth). */
+		/** The maze of this level: 1 = the brutal 3-storey 4-zone helical labyrinth, 2+ = the sketches. */
 		static FMaze Generate(int32 InLevel = 1);
+		/** Reads the text format of SourceArt/Mazes/README.md. False (+ OutError) if it isn't a proper maze. */
+		static bool FromText(const FString& Text, FMaze& Out, FString& OutError);
 	};
 
-	/** Cached Level 1 maze (fast singleton access for LakeTerrain / LakeWorld / tests without rebuilding each query). */
+	/** The level's maze, made once (levels past the last one: the last one). */
 	ANDROIDGAME2_API const FMaze& GetMaze(int32 Level = 1);
+	/** Levels there are (1 + the sketches), and a sketch's title ("The long way"). */
+	ANDROIDGAME2_API int32 NumLevels();
+	ANDROIDGAME2_API FString SketchTitle(int32 Level);
+
+	/**
+	 * What moves in a labyrinth while it is played: keys taken, doors opened, one-way gates opening for whoever stands in front of
+	 * them and shutting behind them. Plain C++; ALakeWorld shows it.
+	 */
+	struct ANDROIDGAME2_API FRun
+	{
+		/** A gate shuts once the player is this far past it (clear of the bars: half a wall + the player's own width). */
+		static constexpr float ShutPastM = 0.95f;
+		static constexpr float KeyReachM = 1.5f;
+		/** How far from a locked door one is told which key it needs. */
+		static constexpr float LockedHintM = 2.6f;
+		static constexpr float OpenSeconds = 0.3f;
+
+		struct FEvents
+		{
+			int32 KeyTaken = -1;     // this key was just picked up
+			int32 DoorOpened = -1;   // the door with this key just opened
+			int32 LockedDoor = -1;   // standing at this door without its key
+			int32 GateOpened = -1;   // one-way gate (index) starts to open / has just shut
+			int32 GateShut = -1;
+		};
+
+		int32 Held = 0;              // keys, bits
+		TArray<bool> bOpen;          // per gate: nothing in the way
+		TArray<float> Lowered;       // per gate: 0 = shut .. 1 = sunk into the ground (what is seen)
+
+		void Begin(const FMaze& Maze);
+		FEvents Tick(const FMaze& Maze, const FVector& FeetM, float DeltaSeconds);
+		bool HasKey(int32 Key) const { return (Held >> Key & 1) != 0; }
+	};
 }

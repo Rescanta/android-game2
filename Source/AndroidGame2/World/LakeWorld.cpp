@@ -1,5 +1,6 @@
 #include "World/LakeWorld.h"
 #include "World/LabyrinthLayout.h"
+#include "World/LabyrinthThemes.h"
 #include "World/LakeCastleRules.h"
 #include "World/TreeShapes.h"
 #include "Async/Async.h"
@@ -601,6 +602,11 @@ UTexture2D* ALakeWorld::GetShadowTexture(int32 StageIndex)
 void ALakeWorld::SetSunStage(int32 StageIndex)
 {
 	StageIndex = ((StageIndex % DayRules::NumStages) + DayRules::NumStages) % DayRules::NumStages;
+	const LabyrinthThemes::FTheme* const Maze = Terrain.bLabyrinth ? &LabyrinthThemes::Get(Terrain.LabyrinthLevel) : nullptr;
+	if (Maze)
+	{
+		StageIndex = Maze->bNight ? DayRules::NightStage : 0; // each labyrinth level has its own light
+	}
 	if (StageIndex == CurrentStage)
 	{
 		return;
@@ -613,12 +619,15 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 	if (Sun)
 	{
 		Sun->SetWorldRotation(FRotator(-S.Elevation, SunYawFor(StageIndex), 0.f));
-		if (Terrain.bLabyrinth)
+		if (Maze)
 		{
-			// Balanced warm afternoon sunlight on open-sky Floor 2 so pale stone walls & floors never blow out.
-			Sun->SetWorldRotation(FRotator(-44.f, 38.f, 0.f));
-			Sun->SetIntensity(5.0f);
-			Sun->SetLightColor(FLinearColor(1.0f, 0.94f, 0.84f));
+			// On the open top storey (indoors is on lighting channel 1, which the sun isn't).
+			if (!Maze->bNight)
+			{
+				Sun->SetWorldRotation(Maze->Sun);
+			}
+			Sun->SetIntensity(Maze->SunIntensity);
+			Sun->SetLightColor(Maze->SunColor);
 		}
 		else if (Terrain.bGrandCastle)
 		{
@@ -670,7 +679,12 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 		}
 		else
 		{
-			Sky->SetIntensity(Terrain.bLabyrinth ? 0.75f : Terrain.bRuins ? 1.25f : S.bNight ? 0.25f : 1.f + 2.5f * LowSun);
+			if (Maze && Maze->Ambient.A > 0.f)
+			{
+				Sky->bLowerHemisphereIsBlack = false;
+				Sky->SetLowerHemisphereColor(Maze->Ambient);
+			}
+			Sky->SetIntensity(Maze ? Maze->SkyIntensity : Terrain.bRuins ? 1.25f : S.bNight ? 0.25f : 1.f + 2.5f * LowSun);
 			if (!Sky->bRealTimeCapture)
 			{
 				Sky->RecaptureSky();
@@ -1016,9 +1030,8 @@ void ALakeWorld::LoadAssets()
 
 	if (bLabyrinth)
 	{
-		MatLabyrinthWall = MatOptional(TEXT("MI_LabyrinthWall"));
-		MatCastleRailStone = MatOptional(TEXT("MI_CastleRailStone"));
 		MatMetal = MatOptional(TEXT("MI_Metal"));
+		LoadLabyrinthAssets(); // the level's own
 	}
 
 	// Survival 2 (Ruined Arena) meshes & materials.
@@ -1147,6 +1160,9 @@ void ALakeWorld::ClearGenerated()
 	BigStones.Reset();
 	CastleGateParts.Reset();
 	CastleGateWreck.Reset();
+	LabyrinthGateMovers.Reset();
+	LabyrinthGateBlocks.Reset();
+	LabyrinthKeyMovers.Reset();
 	bCastleGateBroken = false;
 	FountainJets = nullptr;
 	HouseShadowCasterIndex = INDEX_NONE;
@@ -2707,7 +2723,8 @@ void ALakeWorld::ApplySkyStage()
 
 void ALakeWorld::BuildSky()
 {
-	UMaterialInterface* SkyMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Sky.M_Sky"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	const TCHAR* const SkyName = Terrain.bLabyrinth ? LabyrinthThemes::Get(Terrain.LabyrinthLevel).Sky : TEXT("M_Sky");
+	UMaterialInterface* SkyMat = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Lake/Materials/%s.%s"), SkyName, SkyName), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	MatLakeSky = nullptr;
 	if (!Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins && !Terrain.bGrandCastle && !Terrain.bLabyrinth)
 	{

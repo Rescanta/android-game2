@@ -24,9 +24,11 @@ namespace BakedLightTestsLocal
 			World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("BakedLightTestWorld"));
 			GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
 			FURL URL;
-			if (*Option)
+			TArray<FString> Options;
+			FString(Option).ParseIntoArray(Options, TEXT("?"));
+			for (const FString& O : Options)
 			{
-				URL.AddOption(Option);
+				URL.AddOption(*O);
 			}
 			World->InitializeActorsForPlay(URL);
 			World->BeginPlay();
@@ -51,6 +53,11 @@ bool FBakedLightTest::RunTest(const FString& Parameters)
 	const struct { const TCHAR* Option; const TCHAR* Name; int32 MinTorches; int32 MaxLamps; } Maps[] = {
 		{ TEXT("GrandCastle"), TEXT("GrandCastle"), 360, 0 },
 		{ TEXT("Labyrinth"), TEXT("Labyrinth1"), 25, 1 }, // (the exit's golden light)
+		{ TEXT("Labyrinth?LabyrinthLevel=5"), TEXT("Labyrinth5"), 20, 1 },
+		{ TEXT("Labyrinth?LabyrinthLevel=8"), TEXT("Labyrinth8"), 20, 4 }, // (and the three keys)
+		{ TEXT("Labyrinth?LabyrinthLevel=9"), TEXT("Labyrinth9"), 15, 1 },
+		{ TEXT("Labyrinth?LabyrinthLevel=11"), TEXT("Labyrinth11"), 30, 1 },
+		{ TEXT("Labyrinth?LabyrinthLevel=12"), TEXT("Labyrinth12"), 20, 1 },
 		{ TEXT("Castle"), TEXT("CastleLower"), 30, 3 },   // (the Great Hall upstairs)
 		{ TEXT(""), TEXT("LakeCastle"), 12, 8 },          // (the house, the hut, the fires at night)
 	};

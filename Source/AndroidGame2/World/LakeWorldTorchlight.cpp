@@ -35,21 +35,28 @@ UMaterialInstanceDynamic* ALakeWorld::Torchlit(UMaterialInterface* Mat, const FS
 	{
 		return nullptr;
 	}
-	UMaterialInterface* Base = Mat;
+	// An instance made while the game runs can't be the parent of another one: a second one like it instead.
+	UMaterialInstanceDynamic* const Dynamic = Cast<UMaterialInstanceDynamic>(Mat);
+	UMaterialInterface* const Own = Dynamic ? Dynamic->Parent.Get() : Mat;
+	UMaterialInterface* Base = Own;
 	if (BakedLightTexture)
 	{
-		const FString Name = Mat->GetName() + TEXT("_Baked");
+		const FString Name = Own->GetName().EndsWith(TEXT("_Baked")) ? Own->GetName() : Own->GetName() + TEXT("_Baked"); // (torchlit already)
 		if (UMaterialInterface* Found = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Lake/Materials/%s.%s"), *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet))
 		{
 			Base = Found;
 		}
 		else
 		{
-			UE_LOG(LogTorchlight, Warning, TEXT("%s has no _Baked version (build_content.py BAKED): it stays dark in the rooms"), *Mat->GetName());
+			UE_LOG(LogTorchlight, Warning, TEXT("%s has no _Baked version (build_content.py BAKED): it stays dark in the rooms"), *Own->GetName());
 		}
 	}
 	UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(Base, this, *NewName);
-	if (Base != Mat)
+	if (Dynamic)
+	{
+		Made->CopyParameterOverrides(Dynamic);
+	}
+	if (BakedLightTexture && Base->GetName().EndsWith(TEXT("_Baked")))
 	{
 		BakedLight.Apply(*Made, BakedLightTexture);
 		Made->SetVectorParameterValue(TEXT("BakedColor"), BakedTorchColor);
