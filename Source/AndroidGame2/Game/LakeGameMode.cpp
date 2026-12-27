@@ -158,6 +158,7 @@ void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 	// SURVIVAL MULTIPLAYER: survival waves on whichever map the host chose (ALakeWorld::MultiMapOf reads the same options).
 	bMulti = bMulti && bSurvival;
 	bMultiWaiting = bMulti;
+	FGameSettings::Get().bDifficultyApplies = HasDifficulty();
 	// "?Load=N": LOAD chosen from the death / main menu; the save is applied once the game has started.
 	if (UGameplayStatics::HasOption(Options, TEXT("Load")))
 	{
@@ -1538,7 +1539,10 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 	bInStartShop = false;
 	bChoosingSpecial = false;
 	Special = Entry.GetSpecialChoice();
-	Entry.RestoreDifficulty(FGameSettings::Get()); // before the waves are planned
+	if (HasDifficulty())
+	{
+		Entry.RestoreDifficulty(FGameSettings::Get()); // before the waves are planned
+	}
 	ClearField();
 	Euros = Entry.Money;
 	Kills = Entry.Kills;

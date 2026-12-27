@@ -103,8 +103,9 @@ public:
 	bool DragSlider(const FVector2D& ScreenPos);
 	/** A finger put down here takes hold of a slider (one that opened the screen by a button doesn't). */
 	bool IsSliderAt(const FVector2D& ScreenPos) const;
-	/** Does this button begin a new game (in any mode)? Then the DIFFICULTY screen comes first. */
-	static bool StartsNewGame(EMenuButton Button);
+	/** Does this button begin a new game of the Lake or Castle Defence? Then the DIFFICULTY screen comes first. Other modes are always
+	 *  at the default (user's wish); bModeHasDifficulty = ALakeGameMode::HasDifficulty (PLAY AGAIN starts the mode being played). */
+	static bool AsksDifficulty(EMenuButton Button, bool bModeHasDifficulty);
 	/** Opens the DIFFICULTY screen; its START does what Start / Index would have done. */
 	void AskDifficulty(EMenuButton Start, int32 Index);
 	/** The DIFFICULTY screen's START and BACK: closes it. */

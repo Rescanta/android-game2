@@ -497,14 +497,39 @@ bool FEnemyCountTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("an old save leaves it as it is"), Now.EnemyCount == 0.4f && Now.Difficulty == 2.f);
 	Entry.RestoreDifficulty(Now);
 	TestTrue(TEXT("a loaded game has its own"), Now.EnemyCount == 1.3f && Now.Difficulty == -0.7f);
-	// Every way to a new game asks for it, going on with one doesn't.
-	for (const EMenuButton B : { EMenuButton::NewGame, EMenuButton::Survival, EMenuButton::CastleSurvival, EMenuButton::MultiHost, EMenuButton::TestStart, EMenuButton::ReplayDay1 })
+	// A new game of the Lake or Castle Defence asks for it; other modes and going on with a game don't.
+	for (const EMenuButton B : { EMenuButton::NewGame, EMenuButton::CastleSurvival, EMenuButton::ReplayDay1 })
 	{
-		TestTrue(TEXT("a new game asks for the difficulty"), AFPSHUD::StartsNewGame(B));
+		TestTrue(TEXT("a new game asks for the difficulty"), AFPSHUD::AsksDifficulty(B, true));
 	}
-	for (const EMenuButton B : { EMenuButton::ContinueLake, EMenuButton::LoadEntry, EMenuButton::NextDay, EMenuButton::Continue, EMenuButton::Settings, EMenuButton::DifficultyStart })
+	TestFalse(TEXT("PLAY AGAIN in another mode doesn't"), AFPSHUD::AsksDifficulty(EMenuButton::NewGame, false));
+	for (const EMenuButton B : { EMenuButton::Survival, EMenuButton::MultiHost, EMenuButton::TestStart, EMenuButton::LabyrinthLevel,
+		EMenuButton::ContinueLake, EMenuButton::LoadEntry, EMenuButton::NextDay, EMenuButton::Continue, EMenuButton::Settings, EMenuButton::DifficultyStart })
 	{
-		TestFalse(TEXT("going on doesn't"), AFPSHUD::StartsNewGame(B));
+		TestFalse(TEXT("other modes and going on don't"), AFPSHUD::AsksDifficulty(B, true));
+	}
+	// The other modes play at the default whatever was chosen last, and the choice is still there afterwards.
+	{
+		FGameSettings& Live = FGameSettings::Get();
+		const FGameSettings Before = Live;
+		Live.EnemyCount = 2.f;
+		Live.Difficulty = 2.f;
+		UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+		const TPair<const TCHAR*, bool> Modes[] = { { TEXT("?NewGame"), true }, { TEXT("?NewGame?Castle"), true }, { TEXT("?NewGame?Survival"), false },
+			{ TEXT("?NewGame?Survival2"), false }, { TEXT("?NewGame?GrandCastle"), false }, { TEXT("?NewGame?Labyrinth?LabyrinthLevel=1"), false },
+			{ TEXT("?NewGame?Test"), false }, { TEXT("?listen?NewGame?Survival?Multi"), false }, { TEXT(""), true } };
+		for (const TPair<const TCHAR*, bool>& Mode : Modes)
+		{
+			ALakeGameMode* GM = World->SpawnActor<ALakeGameMode>();
+			FString Error;
+			GM->InitGame(TEXT("/Game/Maps/Lake"), Mode.Key, Error);
+			const float Expected = Mode.Value ? 3.f : 1.f;
+			TestEqual(FString::Printf(TEXT("enemy count in '%s'"), Mode.Key), Live.EnemyCountScale(), Expected);
+			TestEqual(FString::Printf(TEXT("health and damage in '%s'"), Mode.Key), Live.DifficultyScale(), Expected);
+			GM->Destroy();
+		}
+		World->DestroyWorld(false);
+		Live = Before;
 	}
 	// Lake: every wave, the same number of waves, flyers still in groups of up to three.
 	for (int32 Level = 1; Level <= LevelPlans::MaxLakeDays; ++Level)
