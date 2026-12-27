@@ -5,6 +5,25 @@ namespace Survival2Rules
 {
 	TArray<FVector2D> WaveSpawns(const FVector2D& PlayerXY, FRandomStream& Rng, int32 Count)
 	{
+		return WaveSpawns(TArray<FVector2D>{ PlayerXY }, 16.f, Rng, Count);
+	}
+
+	TArray<FVector2D> WaveSpawns(const TArray<FVector2D>& Players, float MinMetres, FRandomStream& Rng, int32 Count)
+	{
+		FVector2D PlayerXY = FVector2D::ZeroVector; // the middle of them
+		for (const FVector2D& P : Players)
+		{
+			PlayerXY += P / Players.Num();
+		}
+		auto Nearest = [&](const FVector2D& P)
+		{
+			float D = TNumericLimits<float>::Max();
+			for (const FVector2D& Player : Players)
+			{
+				D = FMath::Min(D, FVector2D::Distance(P, Player));
+			}
+			return D;
+		};
 		TArray<FVector2D> Out;
 		Out.Reserve(Count);
 		// Base direction away from the player (or random when player stands at the exact centre).
@@ -25,7 +44,7 @@ namespace Survival2Rules
 				const float Ang = AwayAng + Spread;
 				const float Rad = Rng.FRandRange(23.5f, RuinsLayout::ArenaRadius - 3.2f);
 				const FVector2D P(FMath::Cos(Ang) * Rad, FMath::Sin(Ang) * Rad);
-				if (FVector2D::Distance(P, PlayerXY) < 16.f)
+				if (Nearest(P) < MinMetres)
 				{
 					continue;
 				}
@@ -55,6 +74,12 @@ namespace Survival2Rules
 				// Guaranteed safe fallback inside the circular arena opposite the player.
 				const float Ang = AwayAng + T * 2.2f;
 				Best = FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * 28.f;
+				// (Two players apart: opposite the one can be right next to the other.)
+				for (int32 i2 = 0; i2 < 32 && Nearest(Best) < MinMetres; ++i2)
+				{
+					const FVector2D P = FVector2D(FMath::Cos(Ang + i2 * UE_TWO_PI / 32.f), FMath::Sin(Ang + i2 * UE_TWO_PI / 32.f)) * 30.f;
+					Best = Nearest(P) > Nearest(Best) ? P : Best;
+				}
 			}
 			Out.Add(Best);
 		}

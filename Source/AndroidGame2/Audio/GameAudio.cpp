@@ -5,6 +5,7 @@
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "World/LakeWorld.h"
 #include "Game/GameSettings.h"
 #include "Game/LakeGameMode.h"
 #include "HAL/FileManager.h"
@@ -427,7 +428,9 @@ void AGameAudio::UpdateMusic(float DeltaSeconds)
 	}
 	else
 	{
-		State.Mode = EMusicMode::Nothingness; // no game mode here: the phone that joined a MULTIPLAYER game
+		// No game mode here: the phone that joined a MULTIPLAYER game.
+		const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+		State.Mode = Lake ? ALakeGameMode::MusicModeOf(Lake->GetMultiMap()) : EMusicMode::Nothingness;
 	}
 
 	const FGameSettings& Settings = FGameSettings::Get();

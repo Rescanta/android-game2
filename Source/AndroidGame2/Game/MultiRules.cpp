@@ -1,5 +1,40 @@
 #include "Game/MultiRules.h"
 
+#include "Game/SurvivalMaps.h"
+
+const MultiRules::FMapInfo& MultiRules::Get(EMap Map)
+{
+	static const FMapInfo Maps[NumMaps] = {
+		{ SurvivalMaps::Get(SurvivalMaps::EMap::Fog).Name, TEXT("thick fog"), SurvivalMaps::Get(SurvivalMaps::EMap::Fog).Texture, TEXT("Fog") },
+		{ SurvivalMaps::Get(SurvivalMaps::EMap::Ruins).Name, TEXT("broken arena"), SurvivalMaps::Get(SurvivalMaps::EMap::Ruins).Texture, TEXT("Ruins") },
+		{ SurvivalMaps::Get(SurvivalMaps::EMap::GrandCastle).Name, TEXT("36 dark halls"), SurvivalMaps::Get(SurvivalMaps::EMap::GrandCastle).Texture, TEXT("GrandCastle") },
+		{ TEXT("NOTHINGNESS"), TEXT("plain empty square"), TEXT("/Game/UI/T_MapNothingness.T_MapNothingness"), TEXT("Nothingness") },
+	};
+	return Maps[FMath::Clamp(int32(Map), 0, NumMaps - 1)];
+}
+
+MultiRules::EMap MultiRules::FromIndex(int32 Index)
+{
+	return Index >= 0 && Index < NumMaps ? EMap(Index) : EMap::Nothingness;
+}
+
+MultiRules::EMap MultiRules::FromOption(const FString& Option)
+{
+	for (int32 i = 0; i < NumMaps; ++i)
+	{
+		if (Option.Equals(Get(EMap(i)).Option, ESearchCase::IgnoreCase))
+		{
+			return EMap(i);
+		}
+	}
+	return EMap::Nothingness;
+}
+
+FString MultiRules::HostOptions(EMap Map)
+{
+	return FString::Printf(TEXT("listen?NewGame?Survival?Multi?MultiMap=%s"), Get(Map).Option);
+}
+
 bool MultiRules::InFogBand(const FVector2D& XY)
 {
 	const float Edge = FMath::Max(FMath::Abs(XY.X), FMath::Abs(XY.Y));

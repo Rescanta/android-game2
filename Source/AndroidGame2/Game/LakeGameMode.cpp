@@ -144,7 +144,7 @@ void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 		bSurvival = false;
 		TestConfig = TestRules::FTestConfig::FromOptionString(UGameplayStatics::ParseOption(Options, TEXT("TestCounts")));
 	}
-	// SURVIVAL MULTIPLAYER: only with survival (the plain grey square, ALakeWorld reads the same options).
+	// SURVIVAL MULTIPLAYER: survival waves on whichever map the host chose (ALakeWorld::MultiMapOf reads the same options).
 	bMulti = bMulti && bSurvival;
 	bMultiWaiting = bMulti;
 	// "?Load=N": LOAD chosen from the death / main menu; the save is applied once the game has started.
@@ -480,17 +480,26 @@ TArray<AFPSCharacter*> ALakeGameMode::GetPlayerCharacters() const
 	return Out;
 }
 
-void ALakeGameMode::StartMultiHost()
+void ALakeGameMode::GameWelcomePlayer(UNetConnection* Connection, FString& RedirectURL)
+{
+	Super::GameWelcomePlayer(Connection, RedirectURL);
+	if (bMulti)
+	{
+		RedirectURL = MultiRules::Get(ALakeWorld::MultiMapOf(*GetWorld())).Option;
+	}
+}
+
+void ALakeGameMode::StartMultiHost(MultiRules::EMap Map)
 {
 	UGameplayStatics::SetGamePaused(this, false);
-	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, TEXT("listen?NewGame?Survival?Multi"));
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, MultiRules::HostOptions(Map));
 }
 
 void ALakeGameMode::JoinMulti(UObject* WorldContext, const FString& Ip)
 {
 	UGameplayStatics::SetGamePaused(WorldContext, false);
-	// The options tell the joining phone's ALakeWorld to build the multiplayer square (the host sends only its map).
-	UGameplayStatics::OpenLevel(WorldContext, FName(*MultiRules::ConnectAddress(Ip)), true, TEXT("Survival?Multi"));
+	// The options tell the joining phone's ALakeWorld that it is multiplayer; which map to build comes from the host.
+	UGameplayStatics::OpenLevel(WorldContext, FName(*MultiRules::ConnectAddress(Ip)), true, MultiRules::JoinOptions());
 }
 
 void ALakeGameMode::StartSurvival()
@@ -565,7 +574,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 		if (bMulti)
 		{
 			// PLAY AGAIN on the host: both phones go round again (player 2 follows the server travel).
-			GetWorld()->ServerTravel(FString::Printf(TEXT("/Game/Maps/%s?listen?NewGame?Survival?Multi"), *UGameplayStatics::GetCurrentLevelName(this)));
+			GetWorld()->ServerTravel(FString::Printf(TEXT("/Game/Maps/%s?%s"), *UGameplayStatics::GetCurrentLevelName(this), *MultiRules::HostOptions(ALakeWorld::MultiMapOf(*GetWorld()))));
 			return;
 		}
 		// Clean slate: reload the map and skip the menu (the same mode again).
@@ -925,6 +934,10 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 		}
 		if (bMulti && bMultiWaiting)
 		{
+			if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->IsGrandCastle())
+			{
+				Lake->GetGrandCastleNav(); // found now, while loading, not when the first wave comes
+			}
 			UE_LOG(LogLakeGame, Log, TEXT("Multiplayer: waiting for player 2"));
 			return; // TickMulti spawns the first group once both are in
 		}
@@ -1576,10 +1589,25 @@ int32 ALakeGameMode::GetAliveCounted() const
 	return N;
 }
 
+EMusicMode ALakeGameMode::MusicModeOf(MultiRules::EMap Map)
+{
+	switch (Map)
+	{
+	case MultiRules::EMap::Fog:         return EMusicMode::Fog;
+	case MultiRules::EMap::Ruins:       return EMusicMode::Ruins;
+	case MultiRules::EMap::GrandCastle: return EMusicMode::Castle;
+	default:                            return EMusicMode::Nothingness;
+	}
+}
+
 FMusicStateInput ALakeGameMode::GetMusicState() const
 {
 	FMusicStateInput State;
-	if (bCastle || bGrandCastle)
+	if (const ALakeWorld* Lake = bMulti ? ALakeWorld::Find(GetWorld()) : nullptr)
+	{
+		State.Mode = MusicModeOf(Lake->GetMultiMap());
+	}
+	else if (bCastle || bGrandCastle)
 	{
 		State.Mode = EMusicMode::Castle;
 	}
@@ -1877,7 +1905,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	{
 		return;
 	}
-	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+	if (AFPSCharacter* Player = bMulti ? nullptr : Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0))) // (not in multiplayer: the same for both)
 	{
 		// Low health comes back slowly; with instinct any health does, and faster while it isn't low.
 		const bool bInstinct = Player->GetArsenal().bInstinct, bLow = MusicRules::IsLowHealth(GetMusicState());
@@ -2334,20 +2362,38 @@ void ALakeGameMode::SpawnSurvivalGroup(int32 Level)
 	}
 	const FVector Origin = Lake->GetActorLocation();
 	const FVector2D Forward(Player->GetControlRotation().Vector());
-	TArray<FVector2D> Spots = SurvivalRules::GroupSpawn(FVector2D(Centre - Origin) / 100.f, Forward, Rng,
-		FGameSettings::ScaledCount(SurvivalRules::GroupSize, FGameSettings::Get().EnemyCountScale()));
+	const int32 Count = FGameSettings::ScaledCount(SurvivalRules::GroupSize, FGameSettings::Get().EnemyCountScale());
+	TArray<FVector2D> Spots;
 	if (bMulti)
 	{
-		// Never right next to a player (the group is placed round the middle of the two).
+		// Never right next to a player, wherever the two are.
 		TArray<FVector2D> PlayersXY;
+		TArray<FVector> PlayersFeet;
 		for (const AFPSCharacter* P : GetPlayerCharacters())
 		{
 			if (!P->IsDead())
 			{
 				PlayersXY.Add(FVector2D(P->GetActorLocation() - Origin) / 100.f);
+				PlayersFeet.Add(Lake->ToMetres(P->GetActorLocation() - FVector(0, 0, P->GetSimpleCollisionHalfHeight())));
 			}
 		}
-		MultiRules::KeepAwayFromPlayers(Spots, PlayersXY, MultiRules::WalkHalfMetres - 2.f);
+		switch (Lake->GetMultiMap())
+		{
+		case MultiRules::EMap::Ruins:
+			Spots = Survival2Rules::WaveSpawns(PlayersXY, MultiRules::MinEnemySpawnMetres, Rng, Count);
+			break;
+		case MultiRules::EMap::GrandCastle:
+			Spots = Lake->GetGrandCastleNav().SpawnPoints(PlayersFeet, Count, Rng, MultiRules::MinEnemySpawnMetres); // in the halls around
+			break;
+		default:
+			Spots = SurvivalRules::GroupSpawn(FVector2D(Centre - Origin) / 100.f, Forward, Rng, Count); // round the middle of the two
+			MultiRules::KeepAwayFromPlayers(Spots, PlayersXY, MultiRules::WalkHalfMetres - 2.f);
+			break;
+		}
+	}
+	else
+	{
+		Spots = SurvivalRules::GroupSpawn(FVector2D(Centre - Origin) / 100.f, Forward, Rng, Count);
 	}
 	for (const FVector2D& XY : Spots)
 	{
@@ -2386,6 +2432,13 @@ void ALakeGameMode::OfferSurvivalBest()
 
 void ALakeGameMode::TickMulti(float DeltaSeconds)
 {
+	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+	{
+		if (const APlayerController* PC = GetWorld()->GetFirstPlayerController(); PC && PC->PlayerCameraManager)
+		{
+			Lake->UpdateArenaFog(PC->PlayerCameraManager->GetCameraLocation()); // FOG: the host's own view (AFPSPlayerController::TickNetClient: the other phone's)
+		}
+	}
 	if (bMultiWaiting)
 	{
 		// The first group comes a moment after player 2 is in.

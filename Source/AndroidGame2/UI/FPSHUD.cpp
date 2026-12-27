@@ -614,7 +614,7 @@ void AFPSHUD::DrawGame()
 	}
 	else if (bMultiGame && !C->IsScoped())
 	{
-		DrawSurvivalMap(nullptr, C);
+		DrawMultiMinimap(nullptr, C);
 	}
 
 	// Pause button || in the very corner.
@@ -951,6 +951,7 @@ void AFPSHUD::DrawMenu()
 	case EMenuScreen::TestCount: DrawTestCount(); return;
 	case EMenuScreen::Info: DrawInfo(); return;
 	case EMenuScreen::Multi: DrawMultiScreen(); return;
+	case EMenuScreen::MultiMaps: DrawMultiMaps(); return;
 	case EMenuScreen::JoinIp:
 		DrawTextEntry(TEXT("JOIN A GAME"), TEXT("The host's IP address, like 192.168.1.23"));
 		return;
@@ -1765,14 +1766,6 @@ void AFPSHUD::DrawSurvivalMaps()
 	const FLinearColor HintColor(1.f, 0.75f, 0.3f, 1.f);
 	Text(bOpen ? FString(TEXT("Choose a map")) : TEXT("Maps locked: ") + UnlockRules::SurvivalHint(GM ? GM->GetCastleDaysBeaten() : 0),
 		FVector2D(W * 0.5f, H * 0.135f), 1.1f, bOpen ? FLinearColor(1.f, 1.f, 1.f, 0.85f) : HintColor);
-	if (MapPictures.Num() != SurvivalMaps::Num)
-	{
-		MapPictures.SetNum(SurvivalMaps::Num);
-		for (int32 i = 0; i < SurvivalMaps::Num; ++i)
-		{
-			MapPictures[i] = LoadObject<UTexture2D>(nullptr, SurvivalMaps::Get(SurvivalMaps::EMap(i)).Texture, nullptr, LOAD_NoWarn | LOAD_Quiet);
-		}
-	}
 	// Survival map cards side by side: 16:9 picture with record/status strip on top and map name underneath.
 	const int32 NumMaps = SurvivalMaps::Num;
 	const float Gap = (NumMaps <= 2 ? 60.f : 32.f) * S;
@@ -1789,39 +1782,10 @@ void AFPSHUD::DrawSurvivalMaps()
 		const SurvivalMaps::EMap Map = SurvivalMaps::EMap(i);
 		const float X = RowX0 + float(i) * (CardW + Gap);
 		const FBox2D Card(FVector2D(X, Top), FVector2D(X + CardW, Top + CardH));
-		if (bOpen)
-		{
-			MenuButtons.Add({ Card, EMenuButton::Survival, i });
-		}
-		FCanvasTileItem Back(Card.Min, Card.GetSize(), FLinearColor(0.08f, 0.09f, 0.08f, 0.85f));
-		Back.BlendMode = SE_BLEND_Translucent;
-		Canvas->DrawItem(Back);
-		const FVector2D PicPos(X + 12.f * S, Top + 12.f * S);
-		const FVector2D PicSize(CardW - 24.f * S, PicH - 24.f * S);
-		if (UTexture2D* Pic = MapPictures[i]; Pic && Pic->GetResource())
-		{
-			FCanvasTileItem Tile(PicPos, Pic->GetResource(), PicSize, bOpen ? FLinearColor::White : FLinearColor(0.3f, 0.3f, 0.3f, 1.f));
-			Tile.BlendMode = SE_BLEND_Opaque;
-			Canvas->DrawItem(Tile);
-		}
-		else
-		{
-			FCanvasTileItem Tile(PicPos, PicSize, FLinearColor(0.25f, 0.27f, 0.28f, 1.f));
-			Canvas->DrawItem(Tile);
-		}
 		const int32 Best = !GM ? 0 : Map == SurvivalMaps::EMap::Fog ? GM->GetSurvivalBest() : Map == SurvivalMaps::EMap::Ruins ? GM->GetSurvival2Best() : 0;
 		const FString TopLabel = Map == SurvivalMaps::EMap::GrandCastle ? FString(TEXT("FLOOR 1 (16,000 m2)  -  EXPLORE")) : SurvivalMaps::RecordLine(Best);
 		const SurvivalMaps::FInfo& Info = SurvivalMaps::Get(Map);
-		Text(Info.Name, FVector2D(X + CardW * 0.5f, Top + PicH + 40.f * S), NumMaps <= 2 ? 2.2f : 1.75f,
-			bOpen ? FLinearColor(1.f, 0.85f, 0.35f) : FLinearColor(0.6f, 0.6f, 0.6f, 1.f));
-		FCanvasTileItem Strip(PicPos, FVector2D(PicSize.X, 64.f * S), FLinearColor(0.f, 0.f, 0.f, 0.58f));
-		Strip.BlendMode = SE_BLEND_Translucent;
-		Canvas->DrawItem(Strip);
-		OutlinedText(TopLabel, PicPos + FVector2D(PicSize.X * 0.5f, 32.f * S), NumMaps <= 2 ? 1.4f : 1.1f, FLinearColor::White, FLinearColor(0.f, 0.f, 0.f, 0.9f));
-		FCanvasBoxItem Border(Card.Min, Card.GetSize());
-		Border.SetColor(FLinearColor(1.f, 1.f, 1.f, 0.8f));
-		Border.LineThickness = 3.f;
-		Canvas->DrawItem(Border);
+		DrawMapCard(Card, Info.Texture, Info.Name, TopLabel, bOpen, EMenuButton::Survival, i, NumMaps <= 2 ? 2.2f : 1.75f, NumMaps <= 2 ? 1.4f : 1.1f);
 	}
 	// MULTIPLAYER with its own record (kills of both players together), then BACK.
 	const float MultiW = FMath::Min(RowW, 1400.f * S);
@@ -1832,6 +1796,72 @@ void AFPSHUD::DrawSurvivalMaps()
 	const FVector2D Size(420.f * S, 96.f * S);
 	const FVector2D P(W * 0.5f - Size.X * 0.5f, Y + 140.f * S);
 	AddButton(FBox2D(P, P + Size), TEXT("BACK"), EMenuButton::Back, 0, false);
+}
+
+void AFPSHUD::DrawMapCard(const FBox2D& Card, const TCHAR* Texture, const FString& Name, const FString& Line, bool bOpen, EMenuButton Which, int32 Index, float NameScale, float LineScale)
+{
+	const float S = UIScale;
+	const float CardW = Card.GetSize().X, PicH = CardW * 9.f / 16.f;
+	if (bOpen)
+	{
+		MenuButtons.Add({ Card, Which, Index });
+	}
+	FCanvasTileItem Back(Card.Min, Card.GetSize(), FLinearColor(0.08f, 0.09f, 0.08f, 0.85f));
+	Back.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Back);
+	TObjectPtr<UTexture2D>* Loaded = MapPictures.Find(Texture);
+	if (!Loaded)
+	{
+		Loaded = &MapPictures.Add(Texture, LoadObject<UTexture2D>(nullptr, Texture, nullptr, LOAD_NoWarn | LOAD_Quiet));
+	}
+	const FVector2D PicPos = Card.Min + FVector2D(12.f, 12.f) * S;
+	const FVector2D PicSize(CardW - 24.f * S, PicH - 24.f * S);
+	if (UTexture2D* Pic = *Loaded; Pic && Pic->GetResource())
+	{
+		FCanvasTileItem Tile(PicPos, Pic->GetResource(), PicSize, bOpen ? FLinearColor::White : FLinearColor(0.3f, 0.3f, 0.3f, 1.f));
+		Tile.BlendMode = SE_BLEND_Opaque;
+		Canvas->DrawItem(Tile);
+	}
+	else
+	{
+		FCanvasTileItem Tile(PicPos, PicSize, FLinearColor(0.25f, 0.27f, 0.28f, 1.f));
+		Canvas->DrawItem(Tile);
+	}
+	Text(Name, FVector2D(Card.GetCenter().X, Card.Min.Y + PicH + 40.f * S), NameScale, bOpen ? FLinearColor(1.f, 0.85f, 0.35f) : FLinearColor(0.6f, 0.6f, 0.6f, 1.f));
+	FCanvasTileItem Strip(PicPos, FVector2D(PicSize.X, 64.f * S), FLinearColor(0.f, 0.f, 0.f, 0.58f));
+	Strip.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Strip);
+	OutlinedText(Line, PicPos + FVector2D(PicSize.X * 0.5f, 32.f * S), LineScale, FLinearColor::White, FLinearColor(0.f, 0.f, 0.f, 0.9f));
+	FCanvasBoxItem Border(Card.Min, Card.GetSize());
+	Border.SetColor(FLinearColor(1.f, 1.f, 1.f, 0.8f));
+	Border.LineThickness = 3.f;
+	Canvas->DrawItem(Border);
+}
+
+void AFPSHUD::DrawMultiMaps()
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY, S = UIScale;
+	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	const bool bSurvivalOpen = GM && GM->IsSurvivalUnlocked();
+	Text(TEXT("HOST GAME"), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(0.95f, 0.92f, 0.8f));
+	Text(bSurvivalOpen ? FString(TEXT("Choose a map: the phone that joins gets it too")) : TEXT("Survival maps locked: ") + UnlockRules::SurvivalHint(GM ? GM->GetCastleDaysBeaten() : 0),
+		FVector2D(W * 0.5f, H * 0.165f), 1.1f, bSurvivalOpen ? FLinearColor(1.f, 1.f, 1.f, 0.85f) : FLinearColor(1.f, 0.75f, 0.3f, 1.f));
+	const int32 Num = MultiRules::NumMaps;
+	const float Gap = 28.f * S;
+	const float CardW = FMath::Min(520.f * S, (W - SafeLeft - SafeRight - (Num + 1) * Gap) / Num);
+	const float CardH = CardW * 9.f / 16.f + 96.f * S;
+	const float X0 = W * 0.5f - (CardW * Num + Gap * (Num - 1)) * 0.5f, Y = H * 0.27f;
+	for (int32 i = 0; i < Num; ++i)
+	{
+		const MultiRules::FMapInfo& Info = MultiRules::Get(MultiRules::EMap(i));
+		const FVector2D P(X0 + i * (CardW + Gap), Y);
+		DrawMapCard(FBox2D(P, P + FVector2D(CardW, CardH)), Info.Texture, Info.Name, Info.About, MultiRules::IsOpen(MultiRules::EMap(i), bSurvivalOpen),
+			EMenuButton::MultiHost, i, 1.45f, 1.f);
+	}
+	const FVector2D Size(420.f * S, 96.f * S);
+	const FVector2D P(W * 0.5f - Size.X * 0.5f, FMath::Min(Y + CardH + 70.f * S, H * 0.86f));
+	AddButton(FBox2D(P, P + Size), TEXT("BACK"), EMenuButton::Back, 0, false);
+	NewGameRect = FBox2D(P, P + Size);
 }
 
 void AFPSHUD::PriceButton(const FBox2D& Rect, const FString& Label, EMenuButton Which, int32 Index, bool bAffordable, float TextScale, const FBox2D* Hit)
@@ -2583,6 +2613,11 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	{
 		return;
 	}
+	if (GM->IsMulti())
+	{
+		DrawMultiMinimap(GM, C);
+		return;
+	}
 	if (GM->IsCastle())
 	{
 		if (GM->HasCastleMap())
@@ -3100,6 +3135,23 @@ EMenuButton AFPSHUD::MenuButtonAt(const FVector2D& ScreenPos, int32* OutIndex) c
 	return EMenuButton::None;
 }
 
+void AFPSHUD::DrawMultiMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (Lake && Lake->IsGrandCastle())
+	{
+		DrawGrandCastleMap(GM, C);
+	}
+	else if (Lake && Lake->IsRuins())
+	{
+		DrawSurvival2Map(GM, C);
+	}
+	else
+	{
+		DrawSurvivalMap(GM, C);
+	}
+}
+
 void AFPSHUD::DrawSurvivalMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
@@ -3180,13 +3232,20 @@ void AFPSHUD::DrawSurvival2Map(const ALakeGameMode* GM, const AFPSCharacter* C)
 		Circle(ToMapXY(S.XY), 4.5f * UIScale, FLinearColor(0.46f, 0.48f, 0.52f, 0.9f), 8);
 	}
 	// Living spear enemies in bright red.
-	for (const AEnemyBase* E : GM->GetEnemies())
+	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It) // (GM is null on the joined multiplayer phone)
 	{
-		if (IsValid(E) && !E->IsDead())
+		if (const AEnemyBase* E = *It; !E->IsDead())
 		{
 			const FVector2D Ep = ToMapXY(FVector2D(E->GetActorLocation() - Lake->GetActorLocation()) / 100.f);
 			Circle(Ep, 7.f * UIScale, FLinearColor(0.f, 0.f, 0.f, 0.85f), 12);
 			Circle(Ep, 5.5f * UIScale, FLinearColor(1.f, 0.12f, 0.08f, 1.f), 12);
+		}
+	}
+	for (TActorIterator<AFPSCharacter> It(GetWorld()); It; ++It)
+	{
+		if (*It != C && !It->IsDead())
+		{
+			Circle(ToMapXY(FVector2D(It->GetActorLocation() - Lake->GetActorLocation()) / 100.f), 8.f * UIScale, FLinearColor(1.f, 0.45f, 0.05f, 1.f), 12); // multiplayer: the partner
 		}
 	}
 	// Player blue arrow + dot.
@@ -3268,6 +3327,24 @@ void AFPSHUD::DrawGrandCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C
 	Line(P + FVector2D(Size, 0.f), P + FVector2D(Size, Size), Edge, 2.5f);
 	Line(P + FVector2D(Size, Size), P + FVector2D(0.f, Size), Edge, 2.5f);
 	Line(P + FVector2D(0.f, Size), P, Edge, 2.5f);
+
+	// Multiplayer: the creatures (red) and the partner (orange).
+	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
+	{
+		if (!It->IsDead())
+		{
+			const FVector E = Lake->ToMetres(It->GetActorLocation());
+			Circle(ToMapXY(float(E.X), float(E.Y)), 6.f * UIScale, FLinearColor(1.f, 0.12f, 0.08f, 1.f), 12);
+		}
+	}
+	for (TActorIterator<AFPSCharacter> It(GetWorld()); It; ++It)
+	{
+		if (*It != C && !It->IsDead())
+		{
+			const FVector E = Lake->ToMetres(It->GetActorLocation());
+			Circle(ToMapXY(float(E.X), float(E.Y)), 7.f * UIScale, FLinearColor(1.f, 0.45f, 0.05f, 1.f), 12);
+		}
+	}
 
 	// Player blue dot + directional arrow
 	const FVector2D Me = ToMapXY(float(PlayerM.X), float(PlayerM.Y));
@@ -3782,7 +3859,7 @@ void AFPSHUD::DrawMultiScreen()
 	const float S = UIScale;
 	Text(TEXT("SURVIVAL MULTIPLAYER"), FVector2D(W * 0.5f, H * 0.08f), 2.4f, FLinearColor(1.f, 0.85f, 0.35f));
 	Text(TEXT("Two phones on the same Wi-Fi: one HOSTS, the other JOINS with the host's IP address."), FVector2D(W * 0.5f, H * 0.16f), 1.f, White);
-	Text(TEXT("Map: NOTHINGNESS, a plain empty square. Both have a pistol (never runs out), a knife, a shotgun, a wall gun (1 wall) and 5 grenades."), FVector2D(W * 0.5f, H * 0.21f), 0.85f, White);
+	Text(TEXT("The host chooses the map. Both have a pistol (never runs out), a knife, a shotgun, a wall gun (1 wall) and 5 grenades."), FVector2D(W * 0.5f, H * 0.21f), 0.85f, White);
 	Text(TEXT("No shop. A fallen player comes back at the next wave; when both fall, it is over."), FVector2D(W * 0.5f, H * 0.25f), 0.85f, White);
 	const FString Ip = GetLocalIp();
 	OutlinedText(Ip.IsEmpty() ? FString(TEXT("This phone's IP: (no Wi-Fi?)")) : FString::Printf(TEXT("This phone's IP:  %s"), *Ip),
@@ -3791,7 +3868,7 @@ void AFPSHUD::DrawMultiScreen()
 	const float Gap = 14.f * S;
 	float Y = H * 0.4f;
 	const FBox2D Host(FVector2D(W * 0.5f - Size.X * 0.5f, Y), FVector2D(W * 0.5f + Size.X * 0.5f, Y + Size.Y));
-	AddButton(Host, TEXT("HOST GAME"), EMenuButton::MultiHost, 0, true);
+	AddButton(Host, TEXT("HOST GAME"), EMenuButton::MultiMaps, 0, true);
 	NewGameRect = Host;
 	Y += Size.Y + Gap;
 	AddButton(FBox2D(FVector2D(W * 0.5f - Size.X * 0.5f, Y), FVector2D(W * 0.5f + Size.X * 0.5f, Y + Size.Y)), TEXT("JOIN GAME"), EMenuButton::MultiJoin, 0, false);

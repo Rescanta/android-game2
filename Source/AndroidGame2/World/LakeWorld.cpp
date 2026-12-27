@@ -6,7 +6,9 @@
 #include "World/FallenTree.h"
 #include "World/ChickenHut.h"
 #include "Game/GameSettings.h"
+#include "Engine/OverlapResult.h"
 #include "Game/MultiRules.h"
+#include "Player/WallBlock.h"
 #include "World/CastleLayout.h"
 #include "World/CastleNav.h"
 #include "World/RuinsLayout.h"
@@ -192,7 +194,19 @@ void ALakeWorld::PostInitializeComponents()
 		// TEST ("?Test" on the map URL): a totally plain flat square floor (no grass, no fog, nothing else).
 		// SURVIVAL ("?Survival" on the map URL): the same actor builds the flat square field in fog instead.
 		// CASTLE DEFENCE ("?Castle" on the map URL): open hilltop 3D castle courtyard overlooking an alpine valley.
-		if (World->URL.HasOption(TEXT("GrandCastle")))
+		bMultiplayer = World->URL.HasOption(TEXT("Survival")) && World->URL.HasOption(TEXT("Multi"));
+		if (bMultiplayer)
+		{
+			// SURVIVAL MULTIPLAYER (MultiRules::HostOptions, the joining phone "<ip>?Survival?Multi"): the map the host chose.
+			switch (MultiMapOf(*World))
+			{
+			case MultiRules::EMap::Fog:         Terrain = FLakeTerrain::MakeArena(SurvivalRules::ArenaHalfMetres); break;
+			case MultiRules::EMap::Ruins:       Terrain = FLakeTerrain::MakeRuins(); break;
+			case MultiRules::EMap::GrandCastle: Terrain = FLakeTerrain::MakeGrandCastle(); break;
+			default:                            Terrain = FLakeTerrain::MakeMultiArena(); break;
+			}
+		}
+		else if (World->URL.HasOption(TEXT("GrandCastle")))
 		{
 			Terrain = FLakeTerrain::MakeGrandCastle();
 		}
@@ -203,11 +217,6 @@ void ALakeWorld::PostInitializeComponents()
 		else if (World->URL.HasOption(TEXT("Castle")))
 		{
 			Terrain = FLakeTerrain::MakeCastle();
-		}
-		else if (World->URL.HasOption(TEXT("Survival")) && World->URL.HasOption(TEXT("Multi")))
-		{
-			// SURVIVAL MULTIPLAYER (host "?listen?Survival?Multi", the joining phone "<ip>?Survival?Multi").
-			Terrain = FLakeTerrain::MakeMultiArena();
 		}
 		else if (World->URL.HasOption(TEXT("Test")))
 		{
@@ -235,7 +244,59 @@ void ALakeWorld::PostInitializeComponents()
 				Sky->RecaptureSky();
 			}
 		}
+		if (World->GetNetMode() == NM_Client)
+		{
+			SetSunStage(0); // the light and drawn shadows of the SURVIVAL maps: no game mode on the joining phone to set them
+		}
 	}
+}
+
+MultiRules::EMap ALakeWorld::MultiMapOf(const UWorld& World)
+{
+	// (The host sends its choice as the "redirect URL" of the welcome message, which the engine keeps in the URL.)
+	return MultiRules::FromOption(World.GetNetMode() == NM_Client ? World.URL.RedirectURL : FString(World.URL.GetOption(TEXT("MultiMap="), TEXT(""))));
+}
+
+MultiRules::EMap ALakeWorld::GetMultiMap() const
+{
+	return Terrain.bGrandCastle ? MultiRules::EMap::GrandCastle : Terrain.bRuins ? MultiRules::EMap::Ruins
+		: Terrain.bEdgeFog ? MultiRules::EMap::Nothingness : MultiRules::EMap::Fog;
+}
+
+FGrandCastleNav& ALakeWorld::GetGrandCastleNav() const
+{
+	UWorld* World = GetWorld();
+	const FVector Origin = GetActorLocation();
+	if (!GrandCastleNav.IsBuilt())
+	{
+		const double Start = FPlatformTime::Seconds();
+		// A body with its feet a little off the floor (steps and thresholds aren't in the way). Only the castle itself counts.
+		constexpr float Half = 0.7f, Lift = 0.35f;
+		const FCollisionShape Body = FCollisionShape::MakeCapsule(FGrandCastleNav::BodyRadius * M, Half * M);
+		GrandCastleNav.Build([&](const FVector& Feet)
+		{
+			TArray<FOverlapResult> Hits;
+			World->OverlapMultiByObjectType(Hits, Origin + (Feet + FVector(0, 0, Lift + Half)) * M, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), Body);
+			return !Hits.ContainsByPredicate([this](const FOverlapResult& H) { return H.GetActor() == this; });
+		});
+		UE_LOG(LogLakeWorld, Log, TEXT("Grand Castle: ways through the halls found in %.2fs"), FPlatformTime::Seconds() - Start);
+	}
+	TArray<FGrandCastleNav::FWall> Walls;
+	for (TActorIterator<AWallBlock> It(World); It; ++It)
+	{
+		if (!It->IsCrumbling())
+		{
+			FGrandCastleNav::FWall W;
+			W.Centre = FVector2D(ToMetres(It->GetBase()));
+			W.Along = FVector2D(It->GetActorForwardVector());
+			W.HalfLength = It->GetWidth() / 200.f;
+			W.HalfThickness = WallRules::ThicknessCm / 200.f;
+			W.FloorZ = ToMetres(It->GetBase()).Z;
+			Walls.Add(W);
+		}
+	}
+	GrandCastleNav.SetWalls(Walls);
+	return GrandCastleNav;
 }
 
 float ALakeWorld::SunYawFor(int32 StageIndex) const
@@ -1020,6 +1081,7 @@ void ALakeWorld::LoadNatureAssets()
 void ALakeWorld::ClearGenerated()
 {
 	ClearHouse();
+	GrandCastleNav = FGrandCastleNav();
 	for (UActorComponent* Comp : Generated)
 	{
 		if (IsValid(Comp))

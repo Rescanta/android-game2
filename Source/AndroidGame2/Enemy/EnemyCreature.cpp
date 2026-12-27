@@ -1645,6 +1645,20 @@ void AEnemyCreature::TickSpear(float DeltaSeconds, const FEnemySense& Sense)
 	{
 		WalkToWaypoint(DeltaSeconds);
 	}
+	if (bWalledOff)
+	{
+		// The player is shut in behind wall-gun walls: no other way, so they beat one down.
+		ObstacleTimer -= DeltaSeconds;
+		if (ObstacleTimer <= 0.f)
+		{
+			const FObstacle Ahead = FindObstacle(FVector(Waypoint - FVector2D(GetActorLocation()), 0.f), 120.f);
+			ObstacleTimer = Ahead.Wall.IsValid() ? 2.5f : 0.3f;
+			if (Ahead.Wall.IsValid())
+			{
+				Ahead.Wall->Strike(Ahead.Where);
+			}
+		}
+	}
 	if (Out.bFacePlayer)
 	{
 		TurnTowardsPlayer(DeltaSeconds);

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
+#include "Game/MultiRules.h"
 #include "Game/SpawnRules.h"
 #include "Game/CastleSurvivalRules.h"
 #include "Game/DayCycle.h"
@@ -71,9 +72,11 @@ public:
 	void StartTest(const TestRules::FTestConfig& Config);
 	/** CASTLE DEFENCE (main menu): 3D hilltop castle, 9 days of flyer waves (CastleSurvivalRules). */
 	void StartCastleSurvival();
-	/** SURVIVAL MULTIPLAYER, HOST: the map reloads as a listen server ("?listen?Survival?Multi"); the game starts once
+	/** SURVIVAL MULTIPLAYER, HOST: that map loads as a listen server (MultiRules::HostOptions); the game starts once
 	 *  player 2 has joined. */
-	void StartMultiHost();
+	void StartMultiHost(MultiRules::EMap Map);
+	/** Multiplayer: tells the phone that joins which map to build. */
+	virtual void GameWelcomePlayer(UNetConnection* Connection, FString& RedirectURL) override;
 	/** SURVIVAL MULTIPLAYER, JOIN: connect to the host's phone (its IP). */
 	static void JoinMulti(UObject* WorldContext, const FString& Ip);
 	/** This is a SURVIVAL MULTIPLAYER game (on the host; the joining phone reads ALakeGameState). */
@@ -255,6 +258,8 @@ public:
 	bool AreExtrasBeaten() const { return Garrison.Left() <= 0 && NightSpiders.IsBeaten(GetNightAlive()); }
 	/** Snapshot of mode / player HP / remaining enemies for background music selection. */
 	FMusicStateInput GetMusicState() const;
+	/** A multiplayer map's track: its own, as in the game for one. */
+	static EMusicMode MusicModeOf(MultiRules::EMap Map);
 	/** An enemy spawned by another one (a slime's split): tracked like the rest (minimap, TEST mode's end). */
 	void RegisterEnemy(AEnemyBase* Enemy) { if (Enemy) { Enemies.Add(Enemy); } }
 	/** Every living enemy (for the minimap). */
