@@ -1279,25 +1279,32 @@ void AFPSHUD::DrawMenu()
 		AddButton(Right, TEXT("CONTINUE"), EMenuButton::ContinueLake, 0, bCanContinue, bCanContinue);
 		Text(bCanContinue ? Last : FString(TEXT("no saved game yet")), FVector2D(Right.GetCenter().X, Top + RowH * UIScale * 0.84f), 0.68f, White);
 		NewGameRect = bCanContinue ? Right : Left;
+		// A game mode still to be made: the button is there, a tap does nothing yet. Not in the Google Play version (a dead button).
+		float RowY = Top + Step;
+		if (!DayLock::IsStoreBuild())
+		{
+			AddButton(FBox2D(FVector2D(X0, RowY), FVector2D(X0 + 620.f * UIScale, RowY + RowH * UIScale)), TEXT("ESCAPE FROM CASTLE"), EMenuButton::EscapeFromCastle);
+			RowY += Step;
+		}
 		// No EXTRAS button before 4 Lake days are beaten (UnlockRules): LOAD takes the whole row. In the store version they are
 		// paid content too (DayLock): not paid = tapping it shows the lock screen (wait or pay).
 		if (GM && GM->AreExtrasShown())
 		{
-			SplitRow(Top + Step, RowH, EMenuButton::Extras, TEXT("EXTRAS"), EMenuButton::Load, TEXT("LOAD"));
+			SplitRow(RowY, RowH, EMenuButton::Extras, TEXT("EXTRAS"), EMenuButton::Load, TEXT("LOAD"));
 			if (!GM->AreExtrasUnlocked())
 			{
-				Text(TEXT("paid content"), FVector2D(Left.GetCenter().X, Top + Step + RowH * UIScale * 0.84f), 0.68f, FLinearColor(1.f, 0.75f, 0.3f, 1.f));
+				Text(TEXT("paid content"), FVector2D(Left.GetCenter().X, RowY + RowH * UIScale * 0.84f), 0.68f, FLinearColor(1.f, 0.75f, 0.3f, 1.f));
 			}
 		}
 		else
 		{
-			AddButton(FBox2D(FVector2D(X0, Top + Step), FVector2D(X0 + 620.f * UIScale, Top + Step + RowH * UIScale)), TEXT("LOAD"), EMenuButton::Load);
+			AddButton(FBox2D(FVector2D(X0, RowY), FVector2D(X0 + 620.f * UIScale, RowY + RowH * UIScale)), TEXT("LOAD"), EMenuButton::Load);
 		}
-		SplitRow(Top + 2.f * Step, RowH, EMenuButton::TestMode, TEXT("TEST"), EMenuButton::Info, TEXT("INFO"));
-		SplitRow(Top + 3.f * Step, RowH, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Quit, TEXT("QUIT"));
+		SplitRow(RowY + Step, RowH, EMenuButton::TestMode, TEXT("TEST"), EMenuButton::Info, TEXT("INFO"));
+		SplitRow(RowY + 2.f * Step, RowH, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Quit, TEXT("QUIT"));
 		if (DayLock::IsStoreBuild())
 		{
-			AddButton(FBox2D(FVector2D(X0, Top + 4.f * Step), FVector2D(X0 + 620.f * UIScale, Top + 4.f * Step + RowH * UIScale)), TEXT("PRIVACY"), EMenuButton::Privacy);
+			AddButton(FBox2D(FVector2D(X0, RowY + 3.f * Step), FVector2D(X0 + 620.f * UIScale, RowY + 3.f * Step + RowH * UIScale)), TEXT("PRIVACY"), EMenuButton::Privacy);
 		}
 	}
 	DrawNotice(H * 0.92f);

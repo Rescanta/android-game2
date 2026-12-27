@@ -393,6 +393,8 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::SurvivalMaps:
 		HUD->SetScreen(EMenuScreen::SurvivalMaps); // (its maps may still be locked)
 		break;
+	case EMenuButton::EscapeFromCastle:
+		break; // still to be made: nothing happens yet
 	case EMenuButton::Extras:
 		if (GM->AreExtrasUnlocked())
 		{
