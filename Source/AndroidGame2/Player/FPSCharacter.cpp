@@ -2083,6 +2083,14 @@ void AFPSCharacter::UpdateFootsteps(float DeltaSeconds)
 
 void AFPSCharacter::PlayFootstep()
 {
+	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->IsLabyrinth())
+	{
+		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		{
+			Audio->PlayFootstep(int32(Footsteps::ESurface::Floor));
+		}
+		return;
+	}
 	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->IsRuins())
 	{
 		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
@@ -2279,6 +2287,10 @@ void AFPSCharacter::UpdateSwimming(float DeltaSeconds)
 	}
 	const FVector L = GetActorLocation();
 	const float Feet = L.Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	if (Lake->IsLabyrinth())
+	{
+		return;
+	}
 	if (Lake->IsCastle())
 	{
 		// No invisible parapet safety: falling off the castle below the lowest storey kills the player on impact

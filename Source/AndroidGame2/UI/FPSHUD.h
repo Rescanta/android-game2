@@ -50,6 +50,7 @@ enum class EMenuButton : uint8
 	SurvivalMaps, // extras: SURVIVAL opens the map choice (and MULTIPLAYER)
 	ContinueLake, // main menu: CONTINUE, the newest Lake save
 	Extras,       // main menu: opens EXTRAS (SURVIVAL, CASTLE DEFENCE)
+	EscapeFromCastle, // main menu: a game mode still to be made, does nothing yet
 	CastleSurvival, // extras: 3D castle defence map
 	TestMode,     // main menu / pause / end: open Test enemy setup
 	TestMinus10,  // Test setup: Index = enemy option (-10)
@@ -77,10 +78,12 @@ enum class EMenuButton : uint8
 	ReplayDay1,   // Lake victory screen: play from day 1 keeping all weapons & money
 	DifficultyStart, // difficulty screen: the new game that asked for it begins
 	MultiMaps,    // multiplayer screen, HOST GAME: choose the map (MultiHost: Index = MultiRules::EMap)
+	Labyrinth,       // main menu / pause / victory: open the Labyrinth level grid
+	LabyrinthLevel,  // Labyrinth level grid / restart / play again: Index = level (1..TotalLevels)
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, DayLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, MultiMaps };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, DayLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
 
@@ -165,6 +168,8 @@ private:
 	void DrawLoad();
 	/** EXTRAS: the modes besides the Lake (the main one): SURVIVAL and CASTLE DEFENCE. */
 	void DrawExtras();
+	/** LABYRINTH: level selection grid (any level ever reached before is playable). */
+	void DrawLabyrinthLevels();
 	void DrawSpecialChoice();
 	/** Before mission 1 of a new game: thumbs and a bullet showing how to walk, look and shoot, and the AUTO FIRE button. */
 	void DrawHowToPlay();

@@ -7,6 +7,7 @@
 #include "Game/CastleSurvivalRules.h"
 #include "Game/DayCycle.h"
 #include "Game/DayLock.h"
+#include "Game/LabyrinthRules.h"
 #include "Game/LakeSave.h"
 #include "Game/LevelPlan.h"
 #include "Game/NightSpiderRules.h"
@@ -72,6 +73,8 @@ public:
 	void StartTest(const TestRules::FTestConfig& Config);
 	/** CASTLE DEFENCE (main menu): 3D hilltop castle, 9 days of flyer waves (CastleSurvivalRules). */
 	void StartCastleSurvival();
+	/** LABYRINTH (main menu -> level grid): reloads the map with "?NewGame?Labyrinth?LabyrinthLevel=N". */
+	void StartLabyrinthLevel(int32 Level);
 	/** SURVIVAL MULTIPLAYER, HOST: that map loads as a listen server (MultiRules::HostOptions); the game starts once
 	 *  player 2 has joined. */
 	void StartMultiHost(MultiRules::EMap Map);
@@ -95,10 +98,21 @@ public:
 	bool IsTest() const { return bTest; }
 	/** This is Castle Defence (open 3D hilltop castle map, currently exploration/sandbox with no enemies). */
 	bool IsCastle() const { return bCastle; }
+	/** This is Labyrinth mode (3-storey stone maze, no minimap, escape the labyrinth). */
+	bool IsLabyrinth() const { return bLabyrinth; }
+	int32 GetLabyrinthLevel() const { return LabyrinthLevel; }
+	int32 GetLabyrinthHighestReached() const { return LabyrinthRules::NormalizeReached(LabyrinthHighestReached); }
+	int32 GetLabyrinthHighestBeaten() const { return LabyrinthHighestBeaten; }
+	double GetLabyrinthBestTime(int32 Level) const { return LabyrinthRules::BestTimeFor(LabyrinthBestTimes, Level); }
+	double GetLabyrinthElapsed() const { return LabyrinthElapsed; }
+	bool IsLabyrinthEscaped() const { return bLabyrinth && bLabyrinthEscaped; }
+	bool IsLabyrinthNewBest() const { return bLabyrinth && bLabyrinthNewBest; }
+	/** Marks the current labyrinth level escaped, updates & saves progress, and plays the victory fanfare. */
+	void CompleteLabyrinthEscape(bool bOpenVictoryNow = false);
 	/** Whose saved games LOAD offers here: only those of the map being played. */
 	ESaveKind GetSaveKind() const { return bCastle ? ESaveKind::Castle : (bSurvival || bSurvival2 || bGrandCastle) ? ESaveKind::Survival : ESaveKind::Lake; }
 	/** The Lake days (not any of the other modes). */
-	bool IsLakeCampaign() const { return !bSurvival && !bSurvival2 && !bGrandCastle && !bCastle && !bTest && !bMulti; }
+	bool IsLakeCampaign() const { return !bSurvival && !bSurvival2 && !bGrandCastle && !bCastle && !bTest && !bMulti && !bLabyrinth; }
 	/** x every enemy's health in this mode, on top of the difficulty. */
 	float EnemyHealthFactor() const { return IsLakeCampaign() ? LevelPlans::LakeHealthFactor : 1.f; }
 	const TestRules::FTestConfig& GetTestConfig() const { return TestConfig; }
@@ -184,10 +198,10 @@ public:
 	/** True while the start-of-game shop is open (its button says START). */
 	bool IsInStartShop() const { return bInStartShop; }
 	void ShowMenuCameraForShots() { ShowMenuCamera(GetWorld()->GetFirstPlayerController()); }
-	/** START in the start shop: on to the choice of a special item (Lake), then the level 1 briefing. */
+	/** START in the start shop: on to the level 1 briefing (Lake) or straight into the arena. */
 	void LeaveStartShop();
-	/** After the start shop a Lake game asks for this choice (EMenuScreen::SpecialChoice, world paused): one special item for half of the
-	 *  days, or none until the last day (SpecialRules). It goes on to the briefing. */
+	/** Before the start shop a new Lake game asks for this choice (EMenuScreen::SpecialChoice, world paused): one special item for half of the
+	 *  days, or none until the last day (SpecialRules). It goes on to the start shop, or (the gear kept: PLAY DAY 1) the briefing. */
 	bool IsChoosingSpecial() const { return bChoosingSpecial; }
 	void ChooseSpecial(SpecialRules::EPlan Plan, EWeapon Item);
 	const SpecialRules::FChoice& GetSpecialChoice() const { return Special; }
@@ -312,7 +326,8 @@ private:
 	void ShowMenuCamera(APlayerController* PC);
 	/** Fresh level: its waves, the snake clocks, the fighter (level 4), the hired soldier; then its briefing. */
 	void StartDay(int32 Day, bool bBriefing = true);
-	void ShowSpecialChoice();
+	void ShowSpecialChoice(bool bShopAfter = false);
+	void OpenStartShop();
 	/** The special items for this day: over ones taken away, due ones handed over or laid near the spawn, all refilled. */
 	void PrepareSpecials(int32 Day);
 	/** Something to take, lying AheadCm / RightCm from the player's spawn point. */
@@ -382,6 +397,8 @@ private:
 	void SpawnFireFlyers(int32 Count);
 	void TickCastle(float DeltaSeconds);
 	void OfferCastleRecords();
+	/** Labyrinth: ticks elapsed escape timer and detects stepping into the Golden Exit Portal Archway. */
+	void TickLabyrinth(float DeltaSeconds);
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AEnemyBase>> Enemies;
@@ -406,6 +423,15 @@ private:
 	bool bGrandCastle = false;
 	bool bTest = false;
 	bool bCastle = false;
+	bool bLabyrinth = false;
+	int32 LabyrinthLevel = 1;
+	int32 LabyrinthHighestReached = 1;
+	int32 LabyrinthHighestBeaten = 0;
+	TArray<double> LabyrinthBestTimes;
+	double LabyrinthElapsed = 0.0;
+	bool bLabyrinthEscaped = false;
+	float LabyrinthEscapeBanner = -1.f;
+	bool bLabyrinthNewBest = false;
 	bool bMulti = false;
 	bool bMultiWaiting = false;
 	float MultiWaitTime = 0.f;
@@ -489,6 +515,7 @@ private:
 	bool bInStartShop = false;
 	SpecialRules::FChoice Special;
 	bool bChoosingSpecial = false;
+	bool bShopAfterChoice = false; // the start shop comes once the special item is chosen
 	/** A new Lake game: its first briefing goes on to EMenuScreen::HowToPlay before the mission starts. */
 	bool bHowToPlayDue = false;
 	float DeathTime = 0.f;

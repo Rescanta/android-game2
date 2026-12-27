@@ -46,13 +46,16 @@
 **Text for "What's new"** (max 500, paste it with the `<en-US>` lines; for the next update write what changed since the version testers have)
 
     <en-US>
-    • Days at the lake are now called missions
-    • New: a big old castle across the lake, with spiders inside
-    • New: black flyers with burning heads that breathe fire (Castle Defence)
-    • New: special items, a real shop room, reload sounds, a DASH button
-    • Cheaper bullets, better walls, trees and sky
-    • Monsters can't hit you through walls any more
-    • Many fixes. Thank you for testing!
+    • Fixed: saved games and unlocks are now kept
+    • Headshots work properly
+    • Choose the difficulty at every new game
+    • New machine gun look, better grass
+    • Mission 1: a red arrow shows the closest enemy
+    • The crocodile swims after you
+    • Castle Defence: stronger giants, flowers in the gardens
+    • New survival map to explore: Grand Castle
+    • Much smaller download, less phone memory used
+    Thank you for testing!
     </en-US>
 
 **The purchase** (Monetize > Products > One-time products > `full_game`)
