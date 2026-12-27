@@ -63,6 +63,7 @@ namespace DayRules
 		float Azimuth = 0.f;    // compass degrees relative to the noon direction (+ = afternoon side)
 		bool bNight = false;
 	};
+	inline constexpr int32 NightStage = 5;
 	ANDROIDGAME2_API const FSunStage& Stage(int32 Index);
 	inline int32 StageForLevel(int32 Level) { return ((FMath::Max(Level, 1) - 1) % NumStages); }
 	/** How bright the sun is (x the noon brightness): dimmer and warmer when low. */

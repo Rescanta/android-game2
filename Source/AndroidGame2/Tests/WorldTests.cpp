@@ -734,6 +734,8 @@ bool FOnlyOwnSceneryTest::RunTest(const FString& Parameters)
 		{ TEXT("Multiplayer ruins"), { TEXT("Survival"), TEXT("Multi"), TEXT("MultiMap=Ruins") }, { TEXT("M_RuinsFloor"), TEXT("M_StormSky") }, { TEXT("Castle"), TEXT("SM_QT_"), TEXT("M_Terrain") } },
 		{ TEXT("Multiplayer"), { TEXT("Survival"), TEXT("Multi") }, { TEXT("MI_Concrete") }, { TEXT("Castle"), TEXT("Ruins"), TEXT("SM_QT_"), TEXT("SM_Rock"), TEXT("MI_Brick"), TEXT("M_Terrain"), TEXT("M_Water") } },
 		{ TEXT("Labyrinth"), { TEXT("Labyrinth") }, { TEXT("MI_LabyrinthWall"), TEXT("MI_CastleRailStone") }, { TEXT("SM_QT_"), TEXT("SM_Rock"), TEXT("MI_Brick"), TEXT("M_Terrain"), TEXT("M_Water"), TEXT("Ruins"), TEXT("M_StormSky"), TEXT("M_LakeCastleStone") } },
+		{ TEXT("Labyrinth 2"), { TEXT("Labyrinth"), TEXT("LabyrinthLevel=2") }, { TEXT("MI_QT_Blossom"), TEXT("SM_Boulder_0"), TEXT("SM_QT_TwistedTree_1") }, { TEXT("MI_CastleRailStone"), TEXT("MI_Brick"), TEXT("Ruins"), TEXT("SM_Rock") } },
+		{ TEXT("Labyrinth 7"), { TEXT("Labyrinth"), TEXT("LabyrinthLevel=7") }, { TEXT("MI_RuinsConcrete"), TEXT("SM_RuinsPillar_0") }, { TEXT("MI_LabyrinthWall"), TEXT("MI_Leaves"), TEXT("SM_QT_"), TEXT("SM_Rock") } },
 	};
 	for (const FMapCase& Map : Maps)
 	{

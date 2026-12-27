@@ -1,5 +1,7 @@
 #include "Game/LabyrinthRules.h"
 
+#include "World/LabyrinthLayout.h"
+
 FString LabyrinthRules::LevelTitle(int32 Level)
 {
 	switch (Level)
@@ -7,7 +9,10 @@ FString LabyrinthRules::LevelTitle(int32 Level)
 	case 1:
 		return TEXT("THREE-TIER STONE LABYRINTH");
 	default:
-		return FString::Printf(TEXT("LABYRINTH %d"), Level);
+	{
+		const FString Title = LabyrinthLayout::SketchTitle(Level);
+		return Title.IsEmpty() ? FString::Printf(TEXT("LABYRINTH %d"), Level) : Title.ToUpper();
+	}
 	}
 }
 

@@ -5,16 +5,15 @@
 /**
  * Pure C++ rules for the Labyrinth game mode and its level-select grid (unit tested in Tests/LabyrinthTests.cpp).
  *
- * The grid exposes TotalLevels slots (4 x 3 = 12) so the user can plug in and reorder more levels later.
- * Any level ever reached before (1 .. HighestReached) is unlocked; currently Level 1 is implemented
- * (ImplementedLevels = 1, zero enemies for now, engineered as a brutally hard 3-storey braided stone labyrinth).
+ * The grid has TotalLevels slots (4 x 3 = 12), all built (mazes: World/LabyrinthLayout; looks: World/LabyrinthThemes).
+ * Any level ever reached before (1 .. HighestReached) is unlocked. No enemies in any of them for now.
  */
 namespace LabyrinthRules
 {
 	inline constexpr int32 GridCols = 4;
 	inline constexpr int32 GridRows = 3;
 	inline constexpr int32 TotalLevels = GridCols * GridRows;
-	inline constexpr int32 ImplementedLevels = 1;
+	inline constexpr int32 ImplementedLevels = 12;
 
 	/** Brief "ESCAPED!" celebration before opening the Victory screen (seconds). */
 	inline constexpr float EscapeBannerSeconds = 1.6f;
@@ -49,7 +48,7 @@ namespace LabyrinthRules
 		return IsUnlocked(Level, HighestReached) && IsImplemented(Level);
 	}
 
-	/** True when this level spawns enemies (Level 1 has none for now). */
+	/** True when this level spawns enemies (none has for now). */
 	inline bool HasEnemies(int32 Level)
 	{
 		return false;

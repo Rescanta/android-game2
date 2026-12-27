@@ -1,6 +1,8 @@
 #include "UI/FPSHUD.h"
 #include "UI/PhoneKeyboard.h"
 #include "Enemy/EnemyCreature.h"
+#include "World/LabyrinthLayout.h"
+#include "World/LabyrinthThemes.h"
 #include "World/CastleLayout.h"
 #include "World/CastleNav.h"
 #include "World/RuinsLayout.h"
@@ -1044,7 +1046,13 @@ void AFPSHUD::DrawMenu()
 			AddButton(FBox2D(FVector2D(X0, Top + Step), FVector2D(X0 + Size.X, Top + Step + Size.Y)), TEXT("RESTART LEVEL"), EMenuButton::LabyrinthLevel, GM->GetLabyrinthLevel(), false);
 			AddButton(FBox2D(FVector2D(X0, Top + 2.f * Step), FVector2D(X0 + Size.X, Top + 2.f * Step + Size.Y)), TEXT("LEVELS"), EMenuButton::Labyrinth, 0, false);
 			AddButton(FBox2D(FVector2D(X0, Top + 3.f * Step), FVector2D(X0 + Size.X, Top + 3.f * Step + Size.Y)), TEXT("SETTINGS"), EMenuButton::Settings, 0, false);
-			AddButton(FBox2D(FVector2D(X0, Top + 4.f * Step), FVector2D(X0 + Size.X, Top + 4.f * Step + Size.Y)), TEXT("MAIN MENU"), EMenuButton::Exit, 0, false);
+			float Y = Top + 4.f * Step;
+			if (GM->AreCodesAllowed())
+			{
+				AddButton(FBox2D(FVector2D(X0, Y), FVector2D(X0 + Size.X, Y + Size.Y)), TEXT("CODES"), EMenuButton::Codes, 0, false);
+				Y += Step;
+			}
+			AddButton(FBox2D(FVector2D(X0, Y), FVector2D(X0 + Size.X, Y + Size.Y)), TEXT("MAIN MENU"), EMenuButton::Exit, 0, false);
 			DrawNotice(H * 0.93f);
 			return;
 		}
@@ -1397,7 +1405,7 @@ void AFPSHUD::DrawMenu()
 		{ TEXT("skipTime8"), TEXT("the sun jumps 8 min ahead") },
 		{ TEXT("addHealth10<N>"), TEXT("+N health for 10 min") },
 		{ TEXT("moneyadd10000"), TEXT("+10000 \u20AC") },
-		{ TEXT("skipDay<N>"), TEXT("N missions / days ahead") },
+		{ TEXT("skipDay<N>"), TEXT("N missions / days / levels ahead") },
 	};
 	const float CodesX = W - (W * 0.5f - 310.f * UIScale) * 0.5f;
 	const FLinearColor CodeOutline(0.85f, 0.05f, 0.03f, 0.9f);
@@ -2475,6 +2483,39 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 		{
 			OutlinedText(TEXT("RECORD: ") + FRunStats::FormatExact(Rec),
 				FVector2D(W * 0.5f, 154.f * UIScale), 0.85f, Gold, Dark);
+		}
+		// The level's name while one sets off.
+		if (GM->GetLabyrinthElapsed() < 4.0)
+		{
+			OutlinedText(LabyrinthRules::LevelTitle(GM->GetLabyrinthLevel()), FVector2D(W * 0.5f, H * 0.3f), 2.2f, Gold, Dark);
+		}
+		// The keys of this level: filled in once taken.
+		const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+		const LabyrinthLayout::FMaze& Maze = LabyrinthLayout::GetMaze(GM->GetLabyrinthLevel());
+		if (const int32 NumKeys = Maze.Keys.Num(); NumKeys > 0 && Lake && Lake->IsLabyrinth())
+		{
+			const float Size = 52.f * UIScale, Gap = 18.f * UIScale, KeyY = 192.f * UIScale;
+			const float KeyX = W * 0.5f - (NumKeys * Size + (NumKeys - 1) * Gap) * 0.5f;
+			for (int32 i = 0; i < NumKeys; ++i)
+			{
+				const FVector2D P(KeyX + i * (Size + Gap), KeyY);
+				const bool bHeld = Lake->GetLabyrinthRun().HasKey(i);
+				FLinearColor C = LabyrinthThemes::KeyColor(i);
+				C.A = bHeld ? 1.f : 0.16f;
+				FCanvasTileItem Fill(P, FVector2D(Size, Size), C);
+				Fill.BlendMode = SE_BLEND_Translucent;
+				Canvas->DrawItem(Fill);
+				FCanvasBoxItem Box(P, FVector2D(Size, Size));
+				Box.SetColor(bHeld ? FLinearColor::White : FLinearColor(C.R, C.G, C.B, 0.8f));
+				Box.LineThickness = 3.f;
+				Canvas->DrawItem(Box);
+			}
+			Text(TEXT("KEYS"), FVector2D(KeyX - 62.f * UIScale, KeyY + Size * 0.5f), 0.8f, FLinearColor::White);
+		}
+		if (!GM->GetLabyrinthMessage().IsEmpty() && !GM->IsLabyrinthEscaped())
+		{
+			const int32 Key = GM->GetLabyrinthMessageKey();
+			OutlinedText(GM->GetLabyrinthMessage(), FVector2D(W * 0.5f, H * 0.4f), 1.9f, Key >= 0 ? FLinearColor::LerpUsingHSV(LabyrinthThemes::KeyColor(Key), FLinearColor::White, 0.25f) : FLinearColor::White, Dark);
 		}
 		if (GM->IsLabyrinthEscaped())
 		{

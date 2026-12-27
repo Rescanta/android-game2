@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Designs the maze collection for later LABYRINTH levels -> SourceArt/Mazes (text, pictures, solutions, README).
+"""Designs the maze collection of the LABYRINTH levels -> SourceArt/Mazes (text, pictures, solutions, README).
 
-Not used by the game yet. Seeded, so a rerun gives the same mazes. Every maze starts as a random spanning tree, is
+Levels 2-12 of the game are these mazes (GAME_LEVELS, `--game`). Seeded, so a rerun gives the same mazes. Every maze starts as a random spanning tree, is
 improved by simulated annealing (long way out + many DEEP wrong turnings), then gets extra openings (loops) that
 hardly shorten the way out, chosen so that keeping a hand on the left or right wall never leads to the exit.
 Each text file is read back in and solved again from scratch before the README is written (`check`).
 
     tools/art/mazes.py [name ...] all mazes, or only the named ones (~10 minutes for all)
     tools/art/mazes.py --draw     only the pictures, dots and README again, from the text files
+    tools/art/mazes.py --game     only Source/AndroidGame2/World/LabyrinthSketches.inl (what the game is compiled with), from the text files
     tools/art/mazes.py --check    only solve the existing text files again
 """
 import math
@@ -498,6 +499,25 @@ SPECS = [
 ]
 
 
+# Level 2, 3, 4 ... of the game, easiest first (level 1 is made in LabyrinthLayout.cpp). `First steps` is left out: too easy.
+GAME_LEVELS = ["easy_2_garden", "easy_3_warm_up", "hard_1_long_way", "hard_2_next_door", "hard_4_round_tower", "hard_3_roundabouts",
+               "hard_5_three_keys", "hard_7_two_storeys", "hard_9_giant", "hard_8_three_storeys", "hard_6_no_way_back"]
+GAME_FILE = OUT.parents[1] / "Source" / "AndroidGame2" / "World" / "LabyrinthSketches.inl"
+
+
+def write_game_file():
+    specs = {s[0]: s for s in SPECS}
+    out = ["// Made by tools/art/mazes.py --game from SourceArt/Mazes/*.txt (don't edit by hand; text format: README.md there).",
+           "// { title, steps of the shortest way out as tools/art/mazes.py found it, the maze }, levels 2, 3, 4 ..."]
+    for name in GAME_LEVELS:
+        text = (OUT / f"{name}.txt").read_text()
+        path, _ = Maze.parse(text).solve()
+        out.append(f'{{ TEXT("{specs[name][1]}"), {len(path) - 1}, // {name}')
+        out += [f'\tTEXT("{line}\\n")' for line in text.rstrip("\n").split("\n")]
+        out.append("},")
+    GAME_FILE.write_text("\n".join(out) + "\n")
+
+
 def design(spec):
     name, _, _, o = spec
     rng = random.Random(o["seed"])
@@ -657,6 +677,9 @@ def check(spec):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
+    if "--game" in sys.argv:
+        write_game_file()
+        return
     with Pool() as pool:
         if not {"--check", "--draw"} & set(sys.argv):
             named = [s for s in SPECS if s[0] in sys.argv]
@@ -678,9 +701,12 @@ def main():
     rows = "\n".join(f"| `{r['name']}` | {r['m'].w} x {r['m'].h}{' x %d floors' % r['m'].floors if r['m'].floors > 1 else ''}"
                      f" | {r['steps']} | {'over 2000000' if r['lost'] == math.inf else '%.0f' % r['lost']} | {r['dead']} | {'works' if r['hand'] else 'fails'} | {r['note']} |"
                      for r in results)
-    (OUT / "README.md").write_text(f"""# Mazes for later LABYRINTH levels
+    write_game_file()
+    (OUT / "README.md").write_text(f"""# Mazes of the LABYRINTH levels
 
-Made by `tools/art/mazes.py` (don't edit by hand; `--check` solves all of them again). NOT in the game yet.
+Made by `tools/art/mazes.py` (don't edit by hand; `--check` solves all of them again). Levels 2-12 of the game are, in this order:
+{', '.join(f'{i} `{n}`' for i, n in enumerate(GAME_LEVELS, 2))} (`--game` -> `World/LabyrinthSketches.inl`).
+The pictures are true maps of those levels, seen from above.
 Per maze: `.txt` (the data), `.png`, `_solution.png` (shortest way out in red),
 `_dots.txt` (to look at: dots = walls, a gap in the outer wall = entrance / exit). `overview_*.png` show them all.
 
@@ -693,8 +719,8 @@ dead ends. One step = one cell (5 m in Labyrinth level 1). From every place one 
 
 ## Text format
 
-A cell is at column `2x+1`, row `2y+1`; the characters between cells are the walls. Row 0 = the top of the picture
-(`LabyrinthLayout` counts Y upwards). Floors follow each other from the lowest up, with an empty line in between.
+A cell is at column `2x+1`, row `2y+1`; the characters between cells are the walls. Row 0 = the top of the picture;
+down the picture is +Y in the game. Floors follow each other from the lowest up, with an empty line in between.
 
 - `#` wall / solid, `.` open, `S` start, `E` exit
 - `>` `<` `^` `v` in a wall's place: one-way gate, passable only that way

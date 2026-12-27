@@ -1,6 +1,8 @@
-# Mazes for later LABYRINTH levels
+# Mazes of the LABYRINTH levels
 
-Made by `tools/art/mazes.py` (don't edit by hand; `--check` solves all of them again). NOT in the game yet.
+Made by `tools/art/mazes.py` (don't edit by hand; `--check` solves all of them again). Levels 2-12 of the game are, in this order:
+2 `easy_2_garden`, 3 `easy_3_warm_up`, 4 `hard_1_long_way`, 5 `hard_2_next_door`, 6 `hard_4_round_tower`, 7 `hard_3_roundabouts`, 8 `hard_5_three_keys`, 9 `hard_7_two_storeys`, 10 `hard_9_giant`, 11 `hard_8_three_storeys`, 12 `hard_6_no_way_back` (`--game` -> `World/LabyrinthSketches.inl`).
+The pictures are true maps of those levels, seen from above.
 Per maze: `.txt` (the data), `.png`, `_solution.png` (shortest way out in red),
 `_dots.txt` (to look at: dots = walls, a gap in the outer wall = entrance / exit). `overview_*.png` show them all.
 
@@ -24,8 +26,8 @@ dead ends. One step = one cell (5 m in Labyrinth level 1). From every place one 
 
 ## Text format
 
-A cell is at column `2x+1`, row `2y+1`; the characters between cells are the walls. Row 0 = the top of the picture
-(`LabyrinthLayout` counts Y upwards). Floors follow each other from the lowest up, with an empty line in between.
+A cell is at column `2x+1`, row `2y+1`; the characters between cells are the walls. Row 0 = the top of the picture;
+down the picture is +Y in the game. Floors follow each other from the lowest up, with an empty line in between.
 
 - `#` wall / solid, `.` open, `S` start, `E` exit
 - `>` `<` `^` `v` in a wall's place: one-way gate, passable only that way

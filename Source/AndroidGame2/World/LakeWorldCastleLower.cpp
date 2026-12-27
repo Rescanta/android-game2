@@ -106,7 +106,13 @@ UMaterialInterface* ALakeWorld::Shade(UMaterialInterface* Mat)
 	{
 		return *Found;
 	}
-	UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(Mat, this, *Name);
+	// An instance made while the game runs can't be the parent of another one: a second one like it instead.
+	UMaterialInstanceDynamic* const Dynamic = Cast<UMaterialInstanceDynamic>(Mat);
+	UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(Dynamic ? Dynamic->Parent.Get() : Mat, this, *Name);
+	if (Dynamic)
+	{
+		Made->CopyParameterOverrides(Dynamic);
+	}
 	for (const TCHAR* Param : { TEXT("TintA"), TEXT("TintB"), TEXT("Tint") })
 	{
 		// Nothing keeps the sky's light out of the rooms either: darker and warmer by hand.

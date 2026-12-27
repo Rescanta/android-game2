@@ -69,7 +69,7 @@ namespace LabyrinthGenLocal
 								for (int32 D = 0; D < 4; ++D)
 								{
 									const int32 NX = P.X + DirDX[D], NY = P.Y + DirDY[D];
-									if (FMaze::InBounds(NX, NY, F) && !Vis[NY * GridX + NX] && M.At(NX, NY, F).Zone == Z)
+									if (M.InBounds(NX, NY, F) && !Vis[NY * GridX + NX] && M.At(NX, NY, F).Zone == Z)
 									{
 										Vis[NY * GridX + NX] = 1;
 										Queue.Add(FIntPoint(NX, NY));
@@ -104,7 +104,7 @@ namespace LabyrinthGenLocal
 							for (int32 D = 0; D < 4; ++D)
 							{
 								const int32 NX = P.X + DirDX[D], NY = P.Y + DirDY[D];
-								if (FMaze::InBounds(NX, NY, F))
+								if (M.InBounds(NX, NY, F))
 								{
 									const uint8 NZ = M.At(NX, NY, F).Zone;
 									if (NZ != Z)
@@ -190,7 +190,7 @@ namespace LabyrinthGenLocal
 			for (int32 D = 0; D < 4; ++D)
 			{
 				const int32 NX = P.X + DirDX[D], NY = P.Y + DirDY[D];
-				if (FMaze::InBounds(NX, NY, Floor) && !Vis[NY * GridX + NX] && !IsBlocked(NX, NY))
+				if (M.InBounds(NX, NY, Floor) && !Vis[NY * GridX + NX] && !IsBlocked(NX, NY))
 				{
 					Vis[NY * GridX + NX] = 1;
 					Q.Add(FIntPoint(NX, NY));
@@ -207,7 +207,7 @@ namespace LabyrinthGenLocal
 		for (int32 D = 0; D < 4; ++D)
 		{
 			const int32 NX = X + DirDX[D], NY = Y + DirDY[D];
-			if (!FMaze::InBounds(NX, NY, Floor))
+			if (!M.InBounds(NX, NY, Floor))
 			{
 				continue;
 			}
@@ -285,7 +285,7 @@ namespace LabyrinthGenLocal
 				for (int32 D = 0; D < 4; ++D)
 				{
 					const int32 EX = X - DirDX[D], EY = Y - DirDY[D];
-					if (FMaze::InBounds(EX, EY, TopFloor) && M.At(EX, EY, TopFloor).Zone == FromZone
+					if (M.InBounds(EX, EY, TopFloor) && M.At(EX, EY, TopFloor).Zone == FromZone
 						&& IsFloorCorridorRole(M.At(EX, EY, TopFloor).Role))
 					{
 						ValidEntries.Add(D);
@@ -354,8 +354,8 @@ namespace LabyrinthGenLocal
 					const int32 BX = X + DirDX[D], BY = Y + DirDY[D];
 					const int32 EntryX = X - DirDX[D], EntryY = Y - DirDY[D];
 					const int32 ExitX = BX + DirDX[D], ExitY = BY + DirDY[D];
-					if (!FMaze::InBounds(BX, BY, LowerFloor) || !FMaze::InBounds(EntryX, EntryY, LowerFloor)
-						|| !FMaze::InBounds(ExitX, ExitY, UpperFloor))
+					if (!M.InBounds(BX, BY, LowerFloor) || !M.InBounds(EntryX, EntryY, LowerFloor)
+						|| !M.InBounds(ExitX, ExitY, UpperFloor))
 					{
 						continue;
 					}
@@ -491,7 +491,7 @@ namespace LabyrinthGenLocal
 			for (int32 D = 0; D < 4; ++D)
 			{
 				const int32 NX = Cur.P.X + DirDX[D], NY = Cur.P.Y + DirDY[D];
-				if (FMaze::InBounds(NX, NY, Floor) && !Vis[NY * GridX + NX]
+				if (M.InBounds(NX, NY, Floor) && !Vis[NY * GridX + NX]
 					&& M.At(NX, NY, Floor).Zone == Zone && IsFloorCorridorRole(M.At(NX, NY, Floor).Role))
 				{
 					Dirs.Add(D);
@@ -529,7 +529,7 @@ namespace LabyrinthGenLocal
 		// Only check the two 2x2 quads adjacent to edge (X, Y) -- (NX, NY).
 		auto QuadFull = [&](int32 QX, int32 QY) -> bool
 		{
-			if (!FMaze::InBounds(QX, QY, Floor) || !FMaze::InBounds(QX + 1, QY + 1, Floor))
+			if (!M.InBounds(QX, QY, Floor) || !M.InBounds(QX + 1, QY + 1, Floor))
 			{
 				return false;
 			}
@@ -551,8 +551,8 @@ namespace LabyrinthGenLocal
 	int32 ShortestPathLength(const FMaze& M)
 	{
 		const int32 Total = GridX * GridY * NumFloors;
-		const int32 StartIdx = FMaze::Index(M.StartCell.X, M.StartCell.Y, M.StartCell.Floor);
-		const int32 ExitIdx = FMaze::Index(M.ExitCell.X, M.ExitCell.Y, M.ExitCell.Floor);
+		const int32 StartIdx = M.Index(M.StartCell.X, M.StartCell.Y, M.StartCell.Floor);
+		const int32 ExitIdx = M.Index(M.ExitCell.X, M.ExitCell.Y, M.ExitCell.Floor);
 		TArray<int32> Dist;
 		Dist.Init(-1, Total);
 		TArray<int32> Q;
@@ -589,7 +589,7 @@ namespace LabyrinthGenLocal
 		TArray<FIntPoint> Q;
 		for (const FIntPoint& S : AvoidSeeds)
 		{
-			if (FMaze::InBounds(S.X, S.Y, Floor) && M.At(S.X, S.Y, Floor).Zone == Zone)
+			if (M.InBounds(S.X, S.Y, Floor) && M.At(S.X, S.Y, Floor).Zone == Zone)
 			{
 				Dist[S.Y * GridX + S.X] = 0;
 				Q.Add(S);
@@ -619,7 +619,7 @@ namespace LabyrinthGenLocal
 					continue;
 				}
 				const int32 NX = P.X + DirDX[D], NY = P.Y + DirDY[D];
-				if (FMaze::InBounds(NX, NY, Floor) && M.At(NX, NY, Floor).Zone == Zone
+				if (M.InBounds(NX, NY, Floor) && M.At(NX, NY, Floor).Zone == Zone
 					&& IsFloorCorridorRole(M.At(NX, NY, Floor).Role) && Dist[NY * GridX + NX] < 0)
 				{
 					Dist[NY * GridX + NX] = Dist[P.Y * GridX + P.X] + 1;
@@ -712,7 +712,7 @@ namespace LabyrinthGenLocal
 					continue;
 				}
 				const int32 NX = Cur.X + DirDX[NextDir], NY = Cur.Y + DirDY[NextDir];
-				if (!FMaze::InBounds(NX, NY, Cur.Floor))
+				if (!M.InBounds(NX, NY, Cur.Floor))
 				{
 					continue;
 				}
@@ -737,11 +737,333 @@ namespace LabyrinthGenLocal
 
 namespace LabyrinthLayout
 {
-	FIntPoint FMaze::WorldToCell(float X, float Y)
+	namespace
 	{
-		const int32 CX = FMath::Clamp(FMath::FloorToInt((X + HalfExtentM) / CellSizeM), 0, GridX - 1);
-		const int32 CY = FMath::Clamp(FMath::FloorToInt((Y + HalfExtentM) / CellSizeM), 0, GridY - 1);
+		struct FSketch
+		{
+			const TCHAR* Title;
+			int32 Steps;
+			const TCHAR* Text;
+		};
+		/** Levels 2, 3, 4 ... */
+		const FSketch Sketches[] = {
+#include "World/LabyrinthSketches.inl"
+		};
+
+		/** Does somebody who keeps one hand on the wall come to the exit, whichever way they set off? (Stairs, gates and keys too.) */
+		bool FollowsWallToExit(const FMaze& M, bool bRightHand)
+		{
+			// Clockwise seen from above: E -> +Y -> W -> -Y.
+			static constexpr int32 Clockwise[4] = { DirE, DirN, DirW, DirS };
+			const int32 Exit = M.Index(M.ExitCell.X, M.ExitCell.Y, M.ExitCell.Floor);
+			for (int32 First = 0; First < 4; ++First)
+			{
+				int32 State = M.StartState(), Facing = First;
+				TSet<int32> Seen;
+				while (!Seen.Contains(State * 4 + Facing))
+				{
+					Seen.Add(State * 4 + Facing);
+					const int32 Idx = State % M.Cells.Num(), Held = State / M.Cells.Num();
+					if (Idx == Exit)
+					{
+						return true;
+					}
+					for (int32 Turn : { bRightHand ? 1 : 3, 0, bRightHand ? 3 : 1, 2 })
+					{
+						const int32 F = (Facing + Turn) % 4;
+						const int32 Next = M.Step(Idx, Clockwise[F]);
+						const int32 Key = Next >= 0 ? M.KeyNeeded(Idx, Next) : -1;
+						if (Next >= 0 && (Key < 0 || (Held >> Key & 1)))
+						{
+							State = M.PickUp(Next, Held);
+							Facing = F;
+							break;
+						}
+					}
+				}
+			}
+			return false;
+		}
+	}
+
+	bool FMaze::FromText(const FString& Text, FMaze& Out, FString& OutError)
+	{
+		TArray<FString> Storeys;
+		Text.TrimEnd().ParseIntoArray(Storeys, TEXT("\n\n"));
+		TArray<TArray<FString>> Rows;
+		for (const FString& S : Storeys)
+		{
+			S.ParseIntoArrayLines(Rows.AddDefaulted_GetRef());
+		}
+		Out = FMaze();
+		if (Rows.Num() == 0 || Rows[0].Num() < 3)
+		{
+			OutError = TEXT("empty");
+			return false;
+		}
+		Out.SizeX = Rows[0][0].Len() / 2;
+		Out.SizeY = Rows[0].Num() / 2;
+		Out.Floors = Rows.Num();
+		for (const TArray<FString>& Storey : Rows)
+		{
+			for (const FString& Row : Storey)
+			{
+				if (Storey.Num() != 2 * Out.SizeY + 1 || Row.Len() != 2 * Out.SizeX + 1)
+				{
+					OutError = TEXT("rows of different length");
+					return false;
+				}
+			}
+		}
+		Out.Cells.SetNum(Out.SizeX * Out.SizeY * Out.Floors);
+		auto Sign = [&Rows](int32 X, int32 Y, int32 F, int32 Dir = -1) // of a cell, or of the wall on that side of it
+		{
+			return Rows[F][2 * Y + 1 + (Dir >= 0 ? DirDY[Dir] : 0)][2 * X + 1 + (Dir >= 0 ? DirDX[Dir] : 0)];
+		};
+		static constexpr TCHAR Arrow[4] = { TEXT('>'), TEXT('<'), TEXT('v'), TEXT('^') }; // row 0 = -Y
+		int32 Starts = 0, Exits = 0;
+		for (int32 Idx = 0; Idx < Out.Cells.Num(); ++Idx)
+		{
+			const FCellCoord P = Out.FromIndex(Idx);
+			FCell& C = Out.Cells[Idx];
+			const TCHAR S = Sign(P.X, P.Y, P.Floor);
+			if (S == TEXT('#'))
+			{
+				C.Role = ECellRole::Void; // (or part of a staircase, below)
+				continue;
+			}
+			if (S == TEXT('S'))
+			{
+				C.Role = ECellRole::Start;
+				Out.StartCell = P;
+				++Starts;
+			}
+			else if (S == TEXT('E'))
+			{
+				C.Role = ECellRole::Exit;
+				Out.ExitCell = P;
+				++Exits;
+			}
+			else if (S >= TEXT('a') && S <= TEXT('c'))
+			{
+				Out.Keys.Add({ P.X, P.Y, P.Floor, int32(S - TEXT('a')) });
+			}
+			for (int32 D = 0; D < 4; ++D)
+			{
+				const TCHAR W = Sign(P.X, P.Y, P.Floor, D);
+				const bool bGate = W == Arrow[0] || W == Arrow[1] || W == Arrow[2] || W == Arrow[3];
+				if (W == TEXT('#') || (bGate && W != Arrow[D]))
+				{
+					continue;
+				}
+				C.SetOpen(D);
+				const bool bDoor = W >= TEXT('A') && W <= TEXT('C');
+				if (bGate || (bDoor && (D == DirE || D == DirN))) // (a door is seen from both sides: note it once)
+				{
+					Out.Gates.Add({ P.X, P.Y, P.Floor, D, bDoor ? int32(W - TEXT('A')) : -1 });
+				}
+			}
+		}
+		if (Starts != 1 || Exits != 1)
+		{
+			OutError = TEXT("needs one start and one exit");
+			return false;
+		}
+		// Staircases: 'U' (one opening; the steps lead away from it), 'D' one cell further on the next storey.
+		for (int32 Idx = 0; Idx < Out.Cells.Num(); ++Idx)
+		{
+			const FCellCoord P = Out.FromIndex(Idx);
+			if (Sign(P.X, P.Y, P.Floor) != TEXT('U'))
+			{
+				continue;
+			}
+			int32 Entry = 0;
+			while (Entry < 4 && !Out.Cells[Idx].IsOpen(Entry))
+			{
+				++Entry;
+			}
+			const int32 D = Entry < 4 ? DirOpp[Entry] : 0;
+			const int32 BX = P.X + DirDX[D], BY = P.Y + DirDY[D];
+			if (Entry == 4 || Out.Cells[Idx].OpenMask != DirBit[Entry] || !Out.InBounds(BX, BY, P.Floor + 1)
+				|| Sign(BX, BY, P.Floor + 1) != TEXT('D') || Sign(BX, BY, P.Floor) != TEXT('#') || Sign(P.X, P.Y, P.Floor + 1) != TEXT('#')
+				|| Out.At(BX, BY, P.Floor + 1).OpenMask != DirBit[D])
+			{
+				OutError = FString::Printf(TEXT("broken staircase at %d, %d on storey %d"), P.X, P.Y, P.Floor);
+				return false;
+			}
+			auto Part = [&Out, D](int32 X, int32 Y, int32 F, ECellRole Role, std::initializer_list<int32> Open)
+			{
+				FCell& C = Out.At(X, Y, F);
+				C.Role = Role;
+				C.StairDir = int8(D);
+				for (int32 O : Open)
+				{
+					C.SetOpen(O);
+				}
+			};
+			Part(P.X, P.Y, P.Floor, ECellRole::StairLowerA, { DirOpp[D], D });
+			Part(BX, BY, P.Floor, ECellRole::StairLowerB, { DirOpp[D] });
+			Part(P.X, P.Y, P.Floor + 1, ECellRole::StairUpperA, { D });
+			Part(BX, BY, P.Floor + 1, ECellRole::StairUpperB, { DirOpp[D], D });
+			Out.Stairs.Add({ P.X, P.Y, BX, BY, P.Floor, D, 0 });
+		}
+		return true;
+	}
+
+	int32 NumLevels()
+	{
+		return 1 + UE_ARRAY_COUNT(Sketches);
+	}
+
+	FString SketchTitle(int32 Level)
+	{
+		return Level >= 2 && Level <= NumLevels() ? FString(Sketches[Level - 2].Title) : FString();
+	}
+
+	void FRun::Begin(const FMaze& Maze)
+	{
+		Held = 0;
+		bOpen.Init(false, Maze.Gates.Num());
+		Lowered.Init(0.f, Maze.Gates.Num());
+	}
+
+	FRun::FEvents FRun::Tick(const FMaze& Maze, const FVector& FeetM, float DeltaSeconds)
+	{
+		FEvents Events;
+		const FIntPoint Cell = Maze.WorldToCell(FeetM.X, FeetM.Y);
+		const int32 Floor = Maze.FloorAt(FeetM.Z);
+		for (const FMazeKey& K : Maze.Keys)
+		{
+			if (!HasKey(K.Key) && K.Floor == Floor && FVector2D::Distance(FVector2D(FeetM), Maze.CellCenterXY(K.X, K.Y)) < KeyReachM)
+			{
+				Held |= 1 << K.Key;
+				Events.KeyTaken = K.Key;
+			}
+		}
+		for (int32 i = 0; i < Maze.Gates.Num(); ++i)
+		{
+			const FGate& G = Maze.Gates[i];
+			const FVector2D Through(DirDX[G.Dir], DirDY[G.Dir]);
+			const FVector2D To = FVector2D(FeetM) - FVector2D(Maze.GatePos(G));
+			const float Past = FVector2D::DotProduct(To, Through), Beside = FMath::Abs(FVector2D::DotProduct(To, FVector2D(-Through.Y, Through.X)));
+			const bool bBefore = G.Floor == Floor && Cell == FIntPoint(G.X, G.Y);
+			const bool bInWay = G.Floor == Floor && Beside < CellSizeM * 0.5f && FMath::Abs(Past) < ShutPastM;
+			if (G.IsDoor())
+			{
+				const bool bNear = bBefore || (G.Floor == Floor && Cell == FIntPoint(G.X + DirDX[G.Dir], G.Y + DirDY[G.Dir]));
+				if (!bOpen[i] && bNear && HasKey(G.Key))
+				{
+					bOpen[i] = true; // for good
+					Events.DoorOpened = G.Key;
+				}
+				else if (!bOpen[i] && bNear && FMath::Abs(Past) < LockedHintM)
+				{
+					Events.LockedDoor = G.Key;
+				}
+			}
+			else
+			{
+				// Opens for whoever stands in the cell before it, and stays open while they are still in the gateway.
+				const bool bWant = bBefore || (bOpen[i] && bInWay);
+				if (bWant != bOpen[i])
+				{
+					(bWant ? Events.GateOpened : Events.GateShut) = i;
+					bOpen[i] = bWant;
+				}
+			}
+			const float Step = DeltaSeconds / OpenSeconds;
+			Lowered[i] = FMath::Clamp(Lowered[i] + (bOpen[i] ? Step : -Step), 0.f, 1.f);
+		}
+		return Events;
+	}
+
+	FIntPoint FMaze::WorldToCell(float X, float Y) const
+	{
+		const int32 CX = FMath::Clamp(FMath::FloorToInt((X + HalfX()) / CellSizeM), 0, SizeX - 1);
+		const int32 CY = FMath::Clamp(FMath::FloorToInt((Y + HalfY()) / CellSizeM), 0, SizeY - 1);
 		return FIntPoint(CX, CY);
+	}
+
+	int32 FMaze::FloorAt(float Z) const
+	{
+		return FMath::Clamp(FMath::FloorToInt((Z + 0.6f) / FloorHeightM), 0, Floors - 1);
+	}
+
+	FVector FMaze::GatePos(const FGate& G) const
+	{
+		const FVector2D C = CellCenterXY(G.X, G.Y) + FVector2D(DirDX[G.Dir], DirDY[G.Dir]) * (CellSizeM * 0.5f);
+		return FVector(C.X, C.Y, FloorZ(G.Floor));
+	}
+
+	int32 FMaze::KeyNeeded(int32 FromIdx, int32 ToIdx) const
+	{
+		for (const FGate& G : Gates)
+		{
+			if (G.IsDoor())
+			{
+				const int32 A = Index(G.X, G.Y, G.Floor), B = Index(G.X + DirDX[G.Dir], G.Y + DirDY[G.Dir], G.Floor);
+				if ((A == FromIdx && B == ToIdx) || (A == ToIdx && B == FromIdx))
+				{
+					return G.Key;
+				}
+			}
+		}
+		return -1;
+	}
+
+	int32 FMaze::PickUp(int32 Idx, int32 Held) const
+	{
+		for (const FMazeKey& K : Keys)
+		{
+			if (Index(K.X, K.Y, K.Floor) == Idx)
+			{
+				Held |= 1 << K.Key;
+			}
+		}
+		return Idx + Cells.Num() * Held;
+	}
+
+	void FMaze::GetNextStates(int32 State, TArray<int32>& Out) const
+	{
+		const int32 Idx = State % Cells.Num(), Held = State / Cells.Num();
+		GetNeighbors(Idx, Out);
+		if (Keys.Num() == 0)
+		{
+			return;
+		}
+		for (int32 i = Out.Num() - 1; i >= 0; --i)
+		{
+			const int32 Key = KeyNeeded(Idx, Out[i]);
+			if (Key >= 0 && !(Held >> Key & 1))
+			{
+				Out.RemoveAt(i);
+			}
+			else
+			{
+				Out[i] = PickUp(Out[i], Held);
+			}
+		}
+	}
+
+	int32 FMaze::Step(int32 Idx, int32 Dir) const
+	{
+		const FCellCoord P = FromIndex(Idx);
+		const FCell& C = Cells[Idx];
+		if (!C.IsOpen(Dir))
+		{
+			return -1;
+		}
+		int32 Floor = P.Floor;
+		if (C.Role == ECellRole::StairLowerA && Dir == C.StairDir)
+		{
+			++Floor;
+		}
+		else if (C.Role == ECellRole::StairUpperB && Dir == DirOpp[C.StairDir])
+		{
+			--Floor;
+		}
+		const int32 NX = P.X + DirDX[Dir], NY = P.Y + DirDY[Dir];
+		return InBounds(NX, NY, Floor) ? Index(NX, NY, Floor) : -1;
 	}
 
 	FVector FMaze::PlayerSpawnMetres() const
@@ -791,7 +1113,7 @@ namespace LabyrinthLayout
 			}
 		}
 		// Otherwise pick the highest floor surface <= Z + 0.45 m that is not a cutout hole.
-		for (int32 F = NumFloors - 1; F >= 0; --F)
+		for (int32 F = Floors - 1; F >= 0; --F)
 		{
 			const float FZ = FloorZ(F);
 			if (Z + 0.45f < FZ)
@@ -816,24 +1138,28 @@ namespace LabyrinthLayout
 		return 0.f;
 	}
 
+	namespace
+	{
+		/** The wall between two cells (nullptr = outside the grid), the second in direction Dir of the first. */
+		bool HasWallBetween(const FCell* A, const FCell* B, int32 Dir)
+		{
+			const bool bA = A && A->Role != ECellRole::Void, bB = B && B->Role != ECellRole::Void;
+			if (!bA || !bB)
+			{
+				return bA || bB; // the outer wall; none out in the void
+			}
+			return !A->IsOpen(Dir) && !B->IsOpen(DirOpp[Dir]); // (a one-way gate is open from one side only)
+		}
+	}
+
 	bool FMaze::HasWallX(int32 Floor, int32 EdgeX, int32 Y) const
 	{
-		if (EdgeX <= 0 || EdgeX >= GridX)
-		{
-			return true; // outer perimeter wall
-		}
-		const FCell& West = At(EdgeX - 1, Y, Floor);
-		return !West.IsOpen(DirE);
+		return HasWallBetween(EdgeX > 0 ? &At(EdgeX - 1, Y, Floor) : nullptr, EdgeX < SizeX ? &At(EdgeX, Y, Floor) : nullptr, DirE);
 	}
 
 	bool FMaze::HasWallY(int32 Floor, int32 X, int32 EdgeY) const
 	{
-		if (EdgeY <= 0 || EdgeY >= GridY)
-		{
-			return true; // outer perimeter wall
-		}
-		const FCell& South = At(X, EdgeY - 1, Floor);
-		return !South.IsOpen(DirN);
+		return HasWallBetween(EdgeY > 0 ? &At(X, EdgeY - 1, Floor) : nullptr, EdgeY < SizeY ? &At(X, EdgeY, Floor) : nullptr, DirN);
 	}
 
 	void FMaze::GetNeighbors(int32 Idx, TArray<int32>& OutNeighbors) const
@@ -842,7 +1168,7 @@ namespace LabyrinthLayout
 		const FCellCoord P = FromIndex(Idx);
 		const FCell& C = At(P.X, P.Y, P.Floor);
 
-		if (C.Role == ECellRole::DropPassThrough || C.Role == ECellRole::StairLowerB || C.Role == ECellRole::StairUpperA)
+		if (C.Role == ECellRole::DropPassThrough || C.Role == ECellRole::StairLowerB || C.Role == ECellRole::StairUpperA || C.Role == ECellRole::Void)
 		{
 			return; // non-walkable structural cells
 		}
@@ -912,8 +1238,8 @@ namespace LabyrinthLayout
 
 	TArray<FCellCoord> FMaze::FindShortestPath() const
 	{
-		const int32 Total = GridX * GridY * NumFloors;
-		const int32 StartIdx = Index(StartCell.X, StartCell.Y, StartCell.Floor);
+		const int32 Total = NumStates();
+		const int32 StartIdx = StartState();
 		const int32 ExitIdx = Index(ExitCell.X, ExitCell.Y, ExitCell.Floor);
 		TArray<int32> Prev;
 		Prev.Init(-1, Total);
@@ -924,16 +1250,16 @@ namespace LabyrinthLayout
 		Vis[StartIdx] = 1;
 		Q.Add(StartIdx);
 		TArray<int32> Nbs;
-		bool bFound = false;
+		int32 Last = -1;
 		for (int32 H = 0; H < Q.Num(); ++H)
 		{
 			const int32 U = Q[H];
-			if (U == ExitIdx)
+			if (U % Cells.Num() == ExitIdx)
 			{
-				bFound = true;
+				Last = U;
 				break;
 			}
-			GetNeighbors(U, Nbs);
+			GetNextStates(U, Nbs);
 			for (int32 V : Nbs)
 			{
 				if (!Vis[V])
@@ -945,13 +1271,9 @@ namespace LabyrinthLayout
 			}
 		}
 		TArray<FCellCoord> Path;
-		if (!bFound)
+		for (int32 Cur = Last; Cur != -1; Cur = Prev[Cur])
 		{
-			return Path;
-		}
-		for (int32 Cur = ExitIdx; Cur != -1; Cur = Prev[Cur])
-		{
-			Path.Add(FromIndex(Cur));
+			Path.Add(FromIndex(Cur % Cells.Num()));
 		}
 		Algo::Reverse(Path);
 		return Path;
@@ -987,8 +1309,9 @@ namespace LabyrinthLayout
 		}
 
 		// Forward BFS from Start (all reachable cells) + Reverse BFS from Exit (every cell that can still escape!).
-		const int32 Total = GridX * GridY * NumFloors;
-		const int32 StartIdx = Index(StartCell.X, StartCell.Y, StartCell.Floor);
+		const int32 NumCells = Cells.Num();
+		const int32 Total = NumStates();
+		const int32 StartIdx = StartState();
 		const int32 ExitIdx = Index(ExitCell.X, ExitCell.Y, ExitCell.Floor);
 
 		TArray<uint8> ForwardVis;
@@ -999,7 +1322,7 @@ namespace LabyrinthLayout
 		TArray<int32> Nbs;
 		for (int32 H = 0; H < Q.Num(); ++H)
 		{
-			GetNeighbors(Q[H], Nbs);
+			GetNextStates(Q[H], Nbs);
 			for (int32 V : Nbs)
 			{
 				if (!ForwardVis[V])
@@ -1009,7 +1332,12 @@ namespace LabyrinthLayout
 				}
 			}
 		}
-		Out.ReachableCells = Q.Num();
+		TSet<int32> CellsReached;
+		for (int32 State : Q)
+		{
+			CellsReached.Add(State % NumCells);
+		}
+		Out.ReachableCells = CellsReached.Num();
 
 		// Build reverse adjacency list and BFS backwards from Exit.
 		TArray<TArray<int32>> RevAdj;
@@ -1018,10 +1346,14 @@ namespace LabyrinthLayout
 		int32 CorridorNodes = 0;
 		for (int32 U = 0; U < Total; ++U)
 		{
-			GetNeighbors(U, Nbs);
+			GetNextStates(U, Nbs);
 			for (int32 V : Nbs)
 			{
 				RevAdj[V].Add(U);
+			}
+			if (U >= NumCells)
+			{
+				continue; // the same cell again with other keys in hand
 			}
 			const FCellCoord P = FromIndex(U);
 			const FCell& C = At(P.X, P.Y, P.Floor);
@@ -1041,8 +1373,11 @@ namespace LabyrinthLayout
 		TArray<uint8> CanEscape;
 		CanEscape.Init(0, Total);
 		TArray<int32> RQ;
-		RQ.Add(ExitIdx);
-		CanEscape[ExitIdx] = 1;
+		for (int32 State = ExitIdx; State < Total; State += NumCells)
+		{
+			RQ.Add(State);
+			CanEscape[State] = 1;
+		}
 		for (int32 H = 0; H < RQ.Num(); ++H)
 		{
 			for (int32 U : RevAdj[RQ[H]])
@@ -1063,8 +1398,34 @@ namespace LabyrinthLayout
 				break;
 			}
 		}
+		if (IsSketch())
+		{
+			// Openings between cells (gates and stairs too) - cells + 1.
+			TSet<int64> Openings;
+			int32 Walkable = 0;
+			for (int32 U = 0; U < NumCells; ++U)
+			{
+				const ECellRole Role = Cells[U].Role;
+				if (Role == ECellRole::Void || Role == ECellRole::StairLowerB || Role == ECellRole::StairUpperA)
+				{
+					continue;
+				}
+				++Walkable;
+				for (int32 D = 0; D < 4; ++D)
+				{
+					if (const int32 V = Step(U, D); V >= 0)
+					{
+						Openings.Add(int64(FMath::Min(U, V)) * NumCells + FMath::Max(U, V));
+					}
+				}
+			}
+			Out.BraidedLoops = Openings.Num() - Walkable + 1;
+			Out.bLeftHandEscapes = FollowsWallToExit(*this, false);
+			Out.bRightHandEscapes = FollowsWallToExit(*this, true);
+			return Out;
+		}
 		// Cyclomatic number across the 12 floor-zone corridor graphs (E - V + 12).
-		Out.BraidedLoops = FMath::Max(0, UndirectedCorridorEdges - CorridorNodes + NumZones * NumFloors);
+		Out.BraidedLoops = FMath::Max(0, UndirectedCorridorEdges - CorridorNodes + NumZones * Floors);
 		Out.bLeftHandEscapes = SimulateWallFollower(*this, false);
 		Out.bRightHandEscapes = SimulateWallFollower(*this, true);
 		return Out;
@@ -1074,7 +1435,19 @@ namespace LabyrinthLayout
 	{
 		using namespace LabyrinthGenLocal;
 		FMaze M;
-		M.Level = FMath::Max(1, InLevel);
+		if (InLevel >= 2)
+		{
+			const FSketch& Sketch = Sketches[FMath::Min(InLevel, NumLevels()) - 2];
+			FString Error;
+			if (!FromText(Sketch.Text, M, Error))
+			{
+				UE_LOG(LogTemp, Error, TEXT("Labyrinth level %d (%s): %s"), InLevel, Sketch.Title, *Error);
+			}
+			M.Level = InLevel;
+			M.SketchSteps = Sketch.Steps;
+			return M;
+		}
+		M.Level = 1;
 		M.Cells.SetNum(GridX * GridY * NumFloors);
 
 		// Deterministic tuned seed for Level 1 (produces a long multi-storey braided path with zero softlocks
@@ -1218,7 +1591,7 @@ namespace LabyrinthLayout
 							continue;
 						}
 						const int32 NX = X + DirDX[D], NY = Y + DirDY[D];
-						if (!InBounds(NX, NY, F))
+						if (!M.InBounds(NX, NY, F))
 						{
 							continue;
 						}
@@ -1303,12 +1676,13 @@ namespace LabyrinthLayout
 
 	const FMaze& GetMaze(int32 Level)
 	{
-		const int32 CleanLevel = FMath::Max(1, Level);
-		static TMap<int32, FMaze> Cache;
-		if (const FMaze* Found = Cache.Find(CleanLevel))
+		// (Each on the heap: a reference stays good when another level is made.)
+		static TMap<int32, TUniquePtr<FMaze>> Cache;
+		TUniquePtr<FMaze>& Maze = Cache.FindOrAdd(FMath::Clamp(Level, 1, NumLevels()));
+		if (!Maze)
 		{
-			return *Found;
+			Maze = MakeUnique<FMaze>(FMaze::Generate(FMath::Clamp(Level, 1, NumLevels())));
 		}
-		return Cache.Add(CleanLevel, FMaze::Generate(CleanLevel));
+		return *Maze;
 	}
 }

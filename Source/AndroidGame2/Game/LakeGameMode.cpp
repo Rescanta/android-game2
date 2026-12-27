@@ -39,6 +39,7 @@
 #include "Player/Explosives.h"
 #include "Store/StoreBilling.h"
 #include "UI/FPSHUD.h"
+#include "World/LabyrinthThemes.h"
 #include "World/CastleLayout.h"
 #include "World/CastleNav.h"
 #include "World/ChickenHut.h"
@@ -635,6 +636,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	bLabyrinthEscaped = false;
 	LabyrinthEscapeBanner = -1.f;
 	bLabyrinthNewBest = false;
+	LabyrinthMessage.Reset();
 	Euros = (bCastle || bLabyrinth) ? 0 : bGrandCastle ? SurvivalRules::StartingEuros : bSurvival2 ? Survival2Rules::StartingEuros : bTest ? TestRules::StartingEuros : bSurvival ? SurvivalRules::StartingEuros : Shop::StartingEuros;
 	Score = 0;
 	bNewHighscore = false;
@@ -1417,7 +1419,20 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 		}
 		if (bLabyrinth)
 		{
-			return TEXT("Cannot skip days in Labyrinth");
+			const int32 Level = LabyrinthRules::ClampPlayableLevel(LabyrinthLevel + FMath::Min(FMath::RoundToInt(Code.Value), LabyrinthRules::TotalLevels));
+			if (Level == LabyrinthLevel)
+			{
+				return TEXT("This is the last level");
+			}
+			// Counts as reached from now on, like a level one has played up to.
+			LabyrinthHighestReached = FMath::Max(GetLabyrinthHighestReached(), Level);
+			if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
+			{
+				Saves->LabyrinthHighestReached = LabyrinthHighestReached;
+				Saves->Write();
+			}
+			StartLabyrinthLevel(Level);
+			return FString::Printf(TEXT("Labyrinth level %d"), Level);
 		}
 		if (bCastle && bCastleVictory)
 		{
@@ -3596,7 +3611,11 @@ void ALakeGameMode::TickLabyrinth(float DeltaSeconds)
 		return;
 	}
 	LabyrinthElapsed += double(DeltaSeconds);
-	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (LabyrinthMessageLeft > 0.f && (LabyrinthMessageLeft -= DeltaSeconds) <= 0.f)
+	{
+		LabyrinthMessage.Reset();
+	}
+	ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	if (!Lake || !Player || Player->IsDead())
 	{
@@ -3605,7 +3624,40 @@ void ALakeGameMode::TickLabyrinth(float DeltaSeconds)
 	const float HalfH = Player->GetCapsuleComponent() ? Player->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.f;
 	const FVector FeetWorld = Player->GetActorLocation() - FVector(0.f, 0.f, HalfH);
 	const FVector LocalMetres = Lake->ToMetres(FeetWorld);
-	if (LabyrinthLayout::GetMaze(LabyrinthLevel).IsAtExit(LocalMetres))
+	const LabyrinthLayout::FMaze& Maze = LabyrinthLayout::GetMaze(LabyrinthLevel);
+	const LabyrinthLayout::FRun::FEvents Events = Lake->TickLabyrinth(FeetWorld, DeltaSeconds);
+	auto Say = [this](const FString& Text, int32 Key, float Seconds)
+	{
+		LabyrinthMessage = Text;
+		LabyrinthMessageKey = Key;
+		LabyrinthMessageLeft = Seconds;
+	};
+	AGameAudio* Audio = AGameAudio::Get(GetWorld());
+	if (Events.KeyTaken >= 0)
+	{
+		Say(FString::Printf(TEXT("%s KEY!"), LabyrinthThemes::KeyName(Events.KeyTaken)), Events.KeyTaken, 3.f);
+		if (Audio)
+		{
+			Audio->PlayShop(AGameAudio::EShopSound::Upgrade);
+		}
+	}
+	else if (Events.DoorOpened >= 0)
+	{
+		Say(FString::Printf(TEXT("%s DOOR OPENED"), LabyrinthThemes::KeyName(Events.DoorOpened)), Events.DoorOpened, 2.f);
+		if (Audio)
+		{
+			Audio->PlayWallRise(FeetWorld);
+		}
+	}
+	else if (Events.LockedDoor >= 0)
+	{
+		Say(FString::Printf(TEXT("LOCKED  -  find the %s key"), *FString(LabyrinthThemes::KeyName(Events.LockedDoor)).ToLower()), Events.LockedDoor, 0.4f);
+	}
+	if (const int32 Gate = Events.GateOpened >= 0 ? Events.GateOpened : Events.GateShut; Gate >= 0 && Audio)
+	{
+		Audio->PlayImpact(SoundSynth::EImpactSound::Wall, Lake->GetActorLocation() + Maze.GatePos(Maze.Gates[Gate]) * 100.f);
+	}
+	if (Maze.IsAtExit(LocalMetres))
 	{
 		CompleteLabyrinthEscape(false);
 	}

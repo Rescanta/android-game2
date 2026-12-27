@@ -105,6 +105,9 @@ public:
 	int32 GetLabyrinthHighestBeaten() const { return LabyrinthHighestBeaten; }
 	double GetLabyrinthBestTime(int32 Level) const { return LabyrinthRules::BestTimeFor(LabyrinthBestTimes, Level); }
 	double GetLabyrinthElapsed() const { return LabyrinthElapsed; }
+	/** What the labyrinth has just told the player ("RED KEY!", "LOCKED ..."), empty = nothing; Key = its colour (-1 = white). */
+	const FString& GetLabyrinthMessage() const { return LabyrinthMessage; }
+	int32 GetLabyrinthMessageKey() const { return LabyrinthMessageKey; }
 	bool IsLabyrinthEscaped() const { return bLabyrinth && bLabyrinthEscaped; }
 	bool IsLabyrinthNewBest() const { return bLabyrinth && bLabyrinthNewBest; }
 	/** Marks the current labyrinth level escaped, updates & saves progress, and plays the victory fanfare. */
@@ -431,6 +434,9 @@ private:
 	int32 LabyrinthHighestBeaten = 0;
 	TArray<double> LabyrinthBestTimes;
 	double LabyrinthElapsed = 0.0;
+	FString LabyrinthMessage;
+	int32 LabyrinthMessageKey = -1;
+	float LabyrinthMessageLeft = 0.f;
 	bool bLabyrinthEscaped = false;
 	float LabyrinthEscapeBanner = -1.f;
 	bool bLabyrinthNewBest = false;
