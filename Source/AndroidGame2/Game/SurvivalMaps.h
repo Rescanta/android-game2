@@ -10,9 +10,10 @@ namespace SurvivalMaps
 {
 	enum class EMap : uint8
 	{
-		Fog,       // the flat square field in grey fog ("?Survival", SurvivalRules)
-		Ruins,     // the shattered concrete arena ("?Survival2", Survival2Rules)
-		BigCastle, // 7,200 m^2 Return-to-Castle-Wolfenstein fortress (Floor 1, Q1 + Q2, no enemies yet) ("?BigCastle")
+		Fog,         // the flat square field in grey fog ("?Survival", SurvivalRules)
+		Ruins,       // the shattered concrete arena ("?Survival2", Survival2Rules)
+		GrandCastle, // full 4/4 First Floor (16,384 m²) of a colossal torchlit castle ("?GrandCastle", no enemies yet)
+		BigCastle,   // 14,400 m² Return-to-Castle-Wolfenstein fortress (Floor 1, all 4 quarters, no enemies yet) ("?BigCastle")
 		Count
 	};
 
@@ -29,6 +30,7 @@ namespace SurvivalMaps
 		static const FInfo Maps[Num] = {
 			{ TEXT("FOG"), TEXT("/Game/UI/T_MapFog.T_MapFog") },
 			{ TEXT("RUINS"), TEXT("/Game/UI/T_MapRuins.T_MapRuins") },
+			{ TEXT("GRAND CASTLE"), TEXT("/Game/UI/T_MapGrandCastle.T_MapGrandCastle") },
 			// Reuses the already-cooked mossy castle wall texture (0 extra MB of image assets!).
 			{ TEXT("BIG CASTLE"), TEXT("/Game/Lake/Textures/T_LakeCastleStone.T_LakeCastleStone") },
 		};

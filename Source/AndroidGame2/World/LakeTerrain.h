@@ -30,7 +30,9 @@ struct ANDROIDGAME2_API FLakeTerrain
 	bool bCastle = false;
 	/** SURVIVAL 2: shattered circular ruined concrete colosseum pit from the reference video (World/RuinsLayout). */
 	bool bRuins = false;
-	/** SURVIVAL -> BIG CASTLE: 7,200 m^2 torchlit RTCW fortress (Floor 1, Quarters 1 & 2, World/BigCastleLayout). */
+	/** GRAND CASTLE (Survival map): full 4/4 First Floor (16,384 m²) of a huge castle (World/GrandCastleLayout). */
+	bool bGrandCastle = false;
+	/** SURVIVAL -> BIG CASTLE: 14,400 m² torchlit fortress (Floor 1, all 4 quarters, World/BigCastleLayout). */
 	bool bBigCastle = false;
 	float ArenaHalf = 60.f;
 	static constexpr float ArenaGround = 0.5f;
@@ -40,6 +42,7 @@ struct ANDROIDGAME2_API FLakeTerrain
 	static FLakeTerrain MakeMultiArena();
 	static FLakeTerrain MakeCastle();
 	static FLakeTerrain MakeRuins();
+	static FLakeTerrain MakeGrandCastle();
 	static FLakeTerrain MakeBigCastle();
 
 	/** Half extents of the generated terrain rectangle. */
@@ -64,7 +67,7 @@ struct ANDROIDGAME2_API FLakeTerrain
 	/** Where the dirt footpath runs (ShoreDistance of its centre line) at angle Theta. */
 	float PathOffset(float Theta) const;
 
-	bool IsUnderWater(float X, float Y) const { return !bCastle && !bRuins && !bBigCastle && Height(X, Y) < 0.f; }
+	bool IsUnderWater(float X, float Y) const { return !bCastle && !bRuins && !bGrandCastle && !bBigCastle && Height(X, Y) < 0.f; }
 	/** Inside the area the player may walk (on land, inside the boundary). */
 	bool IsWalkable(float X, float Y) const;
 	/** Distance (metres) from (X, Y) to the boundary along the inland direction; < 0 means outside. */
@@ -194,8 +197,8 @@ struct ANDROIDGAME2_API FLakeTerrain
 	 */
 	TArray<FVector2D> BigStones() const;
 
-	/** The Lake map has the hut on chicken legs (not the survival / castle / ruins / big castle maps). */
-	bool HasHut() const { return !bArena && !bCastle && !bRuins && !bBigCastle; }
+	/** The Lake map has the hut on chicken legs (not the survival / castle / ruins / castle survival maps). */
+	bool HasHut() const { return !bArena && !bCastle && !bRuins && !bGrandCastle && !bBigCastle; }
 	/**
 	 * Frame of the hut on chicken legs (World/ChickenHutRules.h): origin on the ground under the cabin, +Y towards
 	 * the lake (its front), +X along the shore (the way its stair runs down).
@@ -204,8 +207,8 @@ struct ANDROIDGAME2_API FLakeTerrain
 	/** Within Margin metres of the hut's cleared ground (legs, stair) or the band it walks along: no trees or stones. */
 	bool IsNearHut(float X, float Y, float Margin = 0.f) const;
 
-	/** The Lake map has the big old mossy-stone castle across the lake (not survival / castle-defence / ruins / big castle). */
-	bool HasLakeCastle() const { return !bArena && !bCastle && !bRuins && !bBigCastle; }
+	/** The Lake map has the big old mossy-stone castle across the lake (not survival / castle-defence / ruins / castle survival maps). */
+	bool HasLakeCastle() const { return !bArena && !bCastle && !bRuins && !bGrandCastle && !bBigCastle; }
 	/**
 	 * Frame of the big old castle across the lake (World/LakeCastleRules.h): origin on the ground under its centre,
 	 * +Y towards the lake (grand front gatehouse), +X along the shore.

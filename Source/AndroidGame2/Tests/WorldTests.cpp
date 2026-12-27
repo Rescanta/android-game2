@@ -727,6 +727,9 @@ bool FOnlyOwnSceneryTest::RunTest(const FString& Parameters)
 		{ TEXT("Ruins"), { TEXT("Survival2") },
 			{ TEXT("M_RuinsFloor"), TEXT("MI_RuinsConcrete"), TEXT("M_StormSky"), TEXT("SM_Rock0") },
 			{ TEXT("Castle"), TEXT("SM_QT_"), TEXT("MI_Brick"), TEXT("M_Terrain"), TEXT("M_Water") } },
+		{ TEXT("GrandCastle"), { TEXT("GrandCastle") },
+			{ TEXT("M_LakeCastleStone"), TEXT("MI_CastleStone"), TEXT("MI_CastleCobbleStone"), TEXT("MI_CastleRailStone"), TEXT("MI_CastleWood"), TEXT("SM_CastleColumn"), TEXT("SM_CastleArch"), TEXT("SM_CastleBrazier"), TEXT("SM_CastleBanner") },
+			{ TEXT("SM_QT_"), TEXT("SM_Rock"), TEXT("SM_MountainPeak"), TEXT("MI_Brick"), TEXT("M_Terrain"), TEXT("M_Water"), TEXT("Ruins"), TEXT("M_StormSky"), TEXT("T_CastleGrass") } },
 		{ TEXT("Fog"), { TEXT("Survival") }, {}, { TEXT("Castle"), TEXT("Ruins"), TEXT("SM_QT_"), TEXT("SM_Rock"), TEXT("MI_Brick"), TEXT("M_Terrain"), TEXT("M_Water") } },
 		{ TEXT("Multiplayer"), { TEXT("Survival"), TEXT("Multi") }, { TEXT("MI_Concrete") }, { TEXT("Castle"), TEXT("Ruins"), TEXT("SM_QT_"), TEXT("SM_Rock"), TEXT("MI_Brick"), TEXT("M_Terrain"), TEXT("M_Water") } },
 	};

@@ -180,7 +180,7 @@ void ALakeWorld::AddHouseCylinder(UMaterialInterface* Material, const FVector& A
 
 void ALakeWorld::SetHouseRuined(bool bRuined)
 {
-	if (Terrain.bArena || Terrain.bPlainArena || Terrain.bCastle || Terrain.bRuins || Terrain.bBigCastle)
+	if (Terrain.bArena || Terrain.bPlainArena || Terrain.bCastle || Terrain.bRuins || Terrain.bGrandCastle || Terrain.bBigCastle)
 	{
 		return;
 	}

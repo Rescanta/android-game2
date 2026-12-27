@@ -5,6 +5,7 @@
 #include "World/CastleNav.h"
 #include "World/RuinsLayout.h"
 #include "World/BigCastleLayout.h"
+#include "World/GrandCastleLayout.h"
 #include "Game/GameInfo.h"
 #include "Game/SurvivalRules.h"
 #include "Game/CastleSurvivalRules.h"
@@ -448,6 +449,11 @@ void AFPSHUD::DrawGame()
 			if (GM->IsBigCastle())
 			{
 				Text(TEXT("Big Castle  -  Floor 1 Complete (4 / 4 Quarters)  -  14,400 m^2"), FVector2D(W * 0.5f, H * 0.25f), 1.3f, FLinearColor(1.f, 0.86f, 0.45f));
+				return;
+			}
+			if (GM->IsGrandCastle())
+			{
+				Text(TEXT("Grand Castle  -  Floor 1 (Full)"), FVector2D(W * 0.5f, H * 0.25f), 1.35f, White);
 				return;
 			}
 			if (GM->IsSurvival2())
@@ -1042,6 +1048,17 @@ void AFPSHUD::DrawMenu()
 			DrawNotice(H * 0.93f);
 			return;
 		}
+		if (GM && GM->IsGrandCastle())
+		{
+			// Grand Castle (Floor 1, exploration): CONTINUE / SHOP / CODES / SETTINGS / INFO / EXIT.
+			Column(Top, 100.f, { { EMenuButton::Continue, TEXT("CONTINUE") }, { EMenuButton::Shop, TEXT("SHOP") }, { EMenuButton::Codes, TEXT("CODES") } });
+			SplitRow(Top + 3.f * Step, 100.f, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Info, TEXT("INFO"));
+			const FVector2D Size(620.f * UIScale, 100.f * UIScale);
+			const FVector2D Pos(W * 0.5f - Size.X * 0.5f, Top + 4.f * Step);
+			AddButton(FBox2D(Pos, Pos + Size), TEXT("EXIT"), EMenuButton::Exit, 0, false);
+			DrawNotice(H * 0.93f);
+			return;
+		}
 		if (GM && (GM->IsSurvival2() || GM->IsBigCastle()))
 		{
 			// Survival 2 & Big Castle: clean pause menu (no save/load).
@@ -1197,6 +1214,13 @@ void AFPSHUD::DrawMenu()
 	if (bDead && GM && GM->IsCastle())
 	{
 		Column(H * 0.42f, 96.f, { { EMenuButton::NewGame, TEXT("PLAY AGAIN") }, { EMenuButton::Load, TEXT("LOAD") }, { EMenuButton::Exit, TEXT("MAIN MENU") },
+			{ EMenuButton::Quit, TEXT("QUIT") } });
+		DrawNotice(H * 0.93f);
+		return;
+	}
+	if (bDead && GM && GM->IsGrandCastle())
+	{
+		Column(H * 0.42f, 96.f, { { EMenuButton::NewGame, TEXT("PLAY AGAIN") }, { EMenuButton::Exit, TEXT("MAIN MENU") },
 			{ EMenuButton::Quit, TEXT("QUIT") } });
 		DrawNotice(H * 0.93f);
 		return;
@@ -1755,21 +1779,21 @@ void AFPSHUD::DrawSurvivalMaps()
 			MapPictures[i] = LoadObject<UTexture2D>(nullptr, SurvivalMaps::Get(SurvivalMaps::EMap(i)).Texture, nullptr, LOAD_NoWarn | LOAD_Quiet);
 		}
 	}
-	// Cards side by side (FOG, RUINS, BIG CASTLE): picture (16:9) with record/status on top and name below.
-	const int32 Count = SurvivalMaps::Num;
-	const float Gap = (Count >= 3 ? 36.f : 60.f) * S;
-	const float MaxW = (Count >= 3 ? 540.f : 760.f) * S;
-	const float CardW = FMath::Min(MaxW, (W - float(Count + 1) * Gap) / float(Count));
+	// Survival map cards side by side: 16:9 picture with record/status strip on top and map name underneath.
+	const int32 NumMaps = SurvivalMaps::Num;
+	const float Gap = (NumMaps <= 2 ? 60.f : NumMaps == 3 ? 32.f : 24.f) * S;
+	const float MaxCardW = (NumMaps <= 2 ? 760.f : NumMaps == 3 ? 540.f : 440.f) * S;
+	const float CardW = FMath::Min(MaxCardW, (W - float(NumMaps + 1) * Gap) / float(NumMaps));
 	const float PicH = CardW * 9.f / 16.f;
 	const float TextH = 92.f * S;
 	const float CardH = PicH + TextH;
 	const float Top = H * 0.19f;
-	const float RowW = CardW * float(Count) + Gap * float(Count - 1);
-	const float X0 = W * 0.5f - RowW * 0.5f;
-	for (int32 i = 0; i < Count; ++i)
+	const float RowW = CardW * float(NumMaps) + Gap * float(NumMaps - 1);
+	const float RowX0 = W * 0.5f - RowW * 0.5f;
+	for (int32 i = 0; i < NumMaps; ++i)
 	{
 		const SurvivalMaps::EMap Map = SurvivalMaps::EMap(i);
-		const float X = X0 + float(i) * (CardW + Gap);
+		const float X = RowX0 + float(i) * (CardW + Gap);
 		const FBox2D Card(FVector2D(X, Top), FVector2D(X + CardW, Top + CardH));
 		if (bOpen)
 		{
@@ -1794,24 +1818,27 @@ void AFPSHUD::DrawSurvivalMaps()
 			FCanvasTileItem Tile(PicPos, PicSize, FLinearColor(0.25f, 0.27f, 0.28f, 1.f));
 			Canvas->DrawItem(Tile);
 		}
+		const int32 Best = !GM ? 0 : Map == SurvivalMaps::EMap::Fog ? GM->GetSurvivalBest() : Map == SurvivalMaps::EMap::Ruins ? GM->GetSurvival2Best() : 0;
+		const FString TopLabel = Map == SurvivalMaps::EMap::GrandCastle ? FString(TEXT("FLOOR 1 (16,000 m2) - EXPLORE"))
+			: Map == SurvivalMaps::EMap::BigCastle ? FString(TEXT("FLOOR 1 (14,400 m2) - EXPLORE"))
+			: SurvivalMaps::RecordLine(Best);
 		const SurvivalMaps::FInfo& Info = SurvivalMaps::Get(Map);
-		Text(Info.Name, FVector2D(X + CardW * 0.5f, Top + PicH + 38.f * S), Count >= 3 ? 1.85f : 2.2f,
+		Text(Info.Name, FVector2D(X + CardW * 0.5f, Top + PicH + 38.f * S), NumMaps <= 2 ? 2.2f : NumMaps == 3 ? 1.75f : 1.45f,
 			bOpen ? FLinearColor(1.f, 0.85f, 0.35f) : FLinearColor(0.6f, 0.6f, 0.6f, 1.f));
-		FCanvasTileItem Strip(PicPos, FVector2D(PicSize.X, 62.f * S), FLinearColor(0.f, 0.f, 0.f, 0.60f));
+		FCanvasTileItem Strip(PicPos, FVector2D(PicSize.X, 58.f * S), FLinearColor(0.f, 0.f, 0.f, 0.58f));
 		Strip.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(Strip);
-		const FString TopLabel = Map == SurvivalMaps::EMap::BigCastle
-			? FString(TEXT("FLOOR 1 (FULL) - EXPLORE"))
-			: SurvivalMaps::RecordLine(!GM ? 0 : Map == SurvivalMaps::EMap::Fog ? GM->GetSurvivalBest() : GM->GetSurvival2Best());
-		OutlinedText(TopLabel, PicPos + FVector2D(PicSize.X * 0.5f, 31.f * S), Count >= 3 ? 1.12f : 1.4f, FLinearColor::White, FLinearColor(0.f, 0.f, 0.f, 0.9f));
+		OutlinedText(TopLabel, PicPos + FVector2D(PicSize.X * 0.5f, 29.f * S), NumMaps <= 2 ? 1.4f : NumMaps == 3 ? 1.1f : 0.92f, FLinearColor::White, FLinearColor(0.f, 0.f, 0.f, 0.9f));
 		FCanvasBoxItem Border(Card.Min, Card.GetSize());
 		Border.SetColor(FLinearColor(1.f, 1.f, 1.f, 0.8f));
 		Border.LineThickness = 3.f;
 		Canvas->DrawItem(Border);
 	}
 	// MULTIPLAYER with its own record (kills of both players together), then BACK.
-	const float Y = Top + CardH + 26.f * S;
-	AddButton(FBox2D(FVector2D(X0, Y), FVector2D(X0 + RowW, Y + 120.f * S)), TEXT("MULTIPLAYER"), EMenuButton::Multi, 0, false, true, 1.8f);
+	const float MultiW = FMath::Min(RowW, 1400.f * S);
+	const float X0 = W * 0.5f - MultiW * 0.5f;
+	const float Y = Top + CardH + 24.f * S;
+	AddButton(FBox2D(FVector2D(X0, Y), FVector2D(X0 + MultiW, Y + 120.f * S)), TEXT("MULTIPLAYER"), EMenuButton::Multi, 0, false, true, 1.8f);
 	Text(TEXT("two phones, one Wi-Fi   -   ") + SurvivalMaps::RecordLine(GM ? GM->GetMultiBest() : 0), FVector2D(W * 0.5f, Y + 100.f * S), 0.8f, White);
 	const FVector2D Size(420.f * S, 96.f * S);
 	const FVector2D P(W * 0.5f - Size.X * 0.5f, Y + 140.f * S);
@@ -2084,14 +2111,14 @@ void AFPSHUD::DrawShop()
 				Extra(RightX, TEXT("CASTLE MAP"), Blue, TEXT("A minimap of the castle with every flyer on it"), GM->HasCastleMap() ? TEXT("OWNED") : nullptr,
 					Shop::CastleMapPrice, EMenuButton::ShopCastleMap);
 			}
-			else if (!GM->IsTest() && !GM->IsSurvival2())
+			else if (!GM->IsTest() && !GM->IsSurvival2() && !GM->IsGrandCastle())
 			{
 				Extra(RightX, TEXT("SOLDIER ALLY"), Blue, TEXT("Fights with you for one mission; he may turn on you"), GM->IsAllyHired() ? TEXT("HIRED") : nullptr,
 					AllyRules::HirePrice, EMenuButton::HireAlly);
 			}
 		}
 		const FString Hint = !bFree ? FString(TEXT("All 4 slots are full: sell a weapon to make room"))
-			: (GM->IsInStartShop() && !GM->IsSurvival() && !GM->IsSurvival2() && !GM->IsTest()) ? FString(TEXT("The shotgun and sniper rifle are free: they lie on the ground ahead of you")) : FString();
+			: (GM->IsInStartShop() && !GM->IsSurvival() && !GM->IsSurvival2() && !GM->IsGrandCastle() && !GM->IsTest()) ? FString(TEXT("The shotgun and sniper rifle are free: they lie on the ground ahead of you")) : FString();
 		if (!Hint.IsEmpty())
 		{
 			Text(Hint, FVector2D(W * 0.5f, 141.f * S), 0.8f, Accent);
@@ -2291,6 +2318,27 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 		}
 		OutlinedText(TEXT("BIG CASTLE"), FVector2D(W * 0.5f, 40.f * UIScale), 1.75f, FLinearColor(1.f, 0.78f, 0.34f, 1.f), FLinearColor(0.05f, 0.04f, 0.04f, 0.92f));
 		OutlinedText(Room, FVector2D(W * 0.5f, 94.f * UIScale), 1.0f, FLinearColor(0.92f, 0.88f, 0.80f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.88f));
+		return;
+	}
+	if (GM->IsGrandCastle())
+	{
+		OutlinedText(TEXT("GRAND CASTLE  -  FLOOR 1"),
+			FVector2D(W * 0.5f, 42.f * UIScale), 1.75f, FLinearColor(1.f, 0.86f, 0.38f, 1.f), FLinearColor(0.08f, 0.05f, 0.02f, 0.92f));
+		FString Sub = TEXT("FULL FLOOR 1 (~16,000 m2)  -  NO ENEMIES YET");
+		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+		{
+			if (const APawn* P = GetOwningPawn())
+			{
+				const FVector LocalM = Lake->ToMetres(P->GetActorLocation());
+				const int32 RId = GrandCastleLayout::RoomAt(float(LocalM.X), float(LocalM.Y));
+				if (RId != INDEX_NONE)
+				{
+					const GrandCastleLayout::FRoomSpec& R = GrandCastleLayout::Room(RId);
+					Sub = FString::Printf(TEXT("%s   |   FLOOR 1  (PART %d / 4)"), R.Name, R.Quarter);
+				}
+			}
+		}
+		OutlinedText(Sub, FVector2D(W * 0.5f, 92.f * UIScale), 0.90f, FLinearColor(0.96f, 0.92f, 0.84f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.88f));
 		return;
 	}
 	if (GM->IsSurvival2())
@@ -2572,6 +2620,11 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	if (GM->IsBigCastle())
 	{
 		DrawBigCastleMap(GM, C);
+		return;
+	}
+	if (GM->IsGrandCastle())
+	{
+		DrawGrandCastleMap(GM, C);
 		return;
 	}
 	if (GM->IsSurvival2())
@@ -3185,7 +3238,7 @@ void AFPSHUD::DrawBigCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	{
 		return;
 	}
-	// Architectural 2D floorplan of Floor 1 Quarters 1, 2 & 3 (10,800 m^2 L-shape + 3 Bastion Towers) at top-left-of-centre.
+	// Architectural 2D floorplan of Floor 1 (all 4 quarters = 14,400 m^2 + 4 Bastion Towers) at top-left-of-centre.
 	const float MapW = 220.f * UIScale;
 	const float MapH = 200.f * UIScale;
 	const FVector2D TopLeft(Canvas->ClipX * 0.5f - 415.f * UIScale - MapW * 0.5f, 222.f * UIScale - MapH * 0.5f);
@@ -3218,7 +3271,7 @@ void AFPSHUD::DrawBigCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	Circle(ToMap(BigCastleLayout::NWBastionCenter()), 9.f * UIScale, FLinearColor(0.24f, 0.22f, 0.20f, 0.88f), 14);
 	Circle(ToMap(BigCastleLayout::NEBastionCenter()), 9.f * UIScale, FLinearColor(0.24f, 0.22f, 0.20f, 0.88f), 14);
 
-	// Landmark highlights: Crypt (Q1), Cistern water & bridges (Q2), Chapel dais (Q2), Cloister sky well (Q3), Throne dais (Q3), Abyssal Hall (Q4), Forge (Q4).
+	// Landmark highlights: Lower Granary Vault (Q1), Cistern water & bridges (Q2), Council dais (Q2), Cloister sky well (Q3), Throne dais (Q3), Sunken Pillar Hall (Q4), Forge (Q4).
 	Rect(-58.5f, -30.5f, -35.5f, -15.5f, FLinearColor(0.16f, 0.16f, 0.21f, 0.88f));
 	Rect(5.0f, 25.0f, -54.0f, -41.0f, FLinearColor(0.08f, 0.26f, 0.34f, 0.90f));
 	Rect(12.7f, 17.3f, -54.0f, -41.0f, FLinearColor(0.26f, 0.24f, 0.22f, 0.95f));
@@ -3226,7 +3279,7 @@ void AFPSHUD::DrawBigCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	Rect(53.0f, 58.5f, -32.0f, -19.0f, FLinearColor(0.42f, 0.34f, 0.18f, 0.88f));
 	Rect(-50.5f, -32.5f, 25.0f, 35.0f, FLinearColor(0.09f, 0.14f, 0.24f, 0.92f)); // Q3 open midnight cloister sky well
 	Rect(-24.0f, -11.0f, 53.5f, 58.5f, FLinearColor(0.46f, 0.32f, 0.16f, 0.90f)); // Q3 Sovereign Throne dais
-	Rect(0.0f, 32.0f, 20.5f, 39.5f, FLinearColor(0.15f, 0.15f, 0.20f, 0.88f));    // Q4 Sunken Abyssal Pillar Hall
+	Rect(0.0f, 32.0f, 20.5f, 39.5f, FLinearColor(0.15f, 0.15f, 0.20f, 0.88f));    // Q4 Sunken Pillar Hall
 	Rect(12.2f, 17.8f, 8.2f, 11.8f, FLinearColor(0.55f, 0.24f, 0.10f, 0.92f));   // Q4 Central Forge Furnace
 
 	// Solid castle walls (leaving clear gaps at every walkable Gothic doorway!).
@@ -3260,6 +3313,88 @@ void AFPSHUD::DrawBigCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	Triangle(Me + Fwd * Dot * 2.2f, Me + Side * Dot * 0.85f, Me - Side * Dot * 0.85f, FLinearColor(0.2f, 0.58f, 1.f, 1.f));
 	Circle(Me, Dot + 1.8f * UIScale, FLinearColor(1.f, 1.f, 1.f, 0.95f), 16);
 	Circle(Me, Dot, FLinearColor(0.1f, 0.40f, 1.f, 1.f), 16);
+}
+
+void AFPSHUD::DrawGrandCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)
+{
+	using namespace GrandCastleLayout;
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake || !C)
+	{
+		return;
+	}
+	const float Size = 200.f * UIScale;
+	const FVector2D P(Canvas->ClipX * 0.5f - 380.f * UIScale - Size * 0.5f, 128.f * UIScale);
+	const float FullSpan = MaxX - MinX; // full 128 m x 128 m First Floor (all 4 quarters, 36 halls!)
+	auto ToMapXY = [&](float X, float Y)
+	{
+		const float NX = (Y - MinY) / FullSpan;
+		const float NY = 1.f - (X - MinX) / FullSpan;
+		return P + FVector2D(NX, NY) * Size;
+	};
+	auto Rect = [&](float X0, float X1, float Y0, float Y1, const FLinearColor& Col)
+	{
+		const FVector2D A = ToMapXY(X1, Y0);
+		const FVector2D B = ToMapXY(X0, Y1);
+		FCanvasTileItem Tile(A, B - A, Col);
+		Tile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tile);
+	};
+
+	FCanvasTileItem Back(P, FVector2D(Size, Size), FLinearColor(0.06f, 0.05f, 0.05f, 0.80f));
+	Back.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Back);
+
+	const FVector PlayerM = Lake->ToMetres(C->GetActorLocation());
+	const int32 CurrentRoom = RoomAt(float(PlayerM.X), float(PlayerM.Y));
+
+	// All 36 built halls tinted subtly by quarter (current hall highlighted brightly)
+	for (const FRoomSpec& R : Rooms())
+	{
+		const bool bHere = (R.Id == CurrentRoom);
+		const FLinearColor BaseCol = (R.Quarter == 1) ? FLinearColor(0.25f, 0.22f, 0.19f, 0.84f)
+			: (R.Quarter == 2) ? FLinearColor(0.23f, 0.21f, 0.24f, 0.84f)
+			: (R.Quarter == 3) ? FLinearColor(0.26f, 0.21f, 0.18f, 0.84f)
+			: FLinearColor(0.22f, 0.24f, 0.21f, 0.84f);
+		Rect(R.X0, R.X1, R.Y0, R.Y1, bHere ? FLinearColor(0.50f, 0.39f, 0.24f, 0.95f) : BaseCol);
+	}
+	// All 72 arched interior doorways
+	for (const FDoorway& D : Doorways())
+	{
+		if (D.bAlongX) { Rect(D.SpanMin, D.SpanMax, D.WallMin, D.WallMax, FLinearColor(0.38f, 0.32f, 0.24f, 0.92f)); }
+		else           { Rect(D.WallMin, D.WallMax, D.SpanMin, D.SpanMax, FLinearColor(0.38f, 0.32f, 0.24f, 0.92f)); }
+	}
+	// All 4 Grand Staircases & Floor-2 mezzanine landings in warm gold
+	for (const FGrandStairSpec& St : GrandStairs())
+	{
+		const float LoX = FMath::Min(St.StartX, St.EndX), HiX = FMath::Max(St.StartX, St.EndX);
+		Rect(LoX, HiX, St.Y0, St.Y1, FLinearColor(0.76f, 0.58f, 0.24f, 0.90f));
+		Rect(St.LandX0, St.LandX1, St.LandY0, St.LandY1, FLinearColor(0.88f, 0.70f, 0.30f, 0.95f));
+	}
+	// Standing braziers as tiny warm fire pips
+	for (const FBrazierSpec& Br : Braziers())
+	{
+		Circle(ToMapXY(float(Br.PosM.X), float(Br.PosM.Y)), 1.9f * UIScale, FLinearColor(1.f, 0.60f, 0.12f, 0.95f), 8);
+	}
+
+	// Complete square fortress perimeter outline
+	const FLinearColor Edge(0.88f, 0.84f, 0.74f, 0.90f);
+	Line(P, P + FVector2D(Size, 0.f), Edge, 2.5f);
+	Line(P + FVector2D(Size, 0.f), P + FVector2D(Size, Size), Edge, 2.5f);
+	Line(P + FVector2D(Size, Size), P + FVector2D(0.f, Size), Edge, 2.5f);
+	Line(P + FVector2D(0.f, Size), P, Edge, 2.5f);
+
+	// Player blue dot + directional arrow
+	const FVector2D Me = ToMapXY(float(PlayerM.X), float(PlayerM.Y));
+	const float Yaw = FMath::DegreesToRadians(PlayerOwner ? PlayerOwner->GetControlRotation().Yaw : C->GetActorRotation().Yaw);
+	const FVector2D Fwd(FMath::Sin(Yaw), -FMath::Cos(Yaw));
+	const FVector2D Side(-Fwd.Y, Fwd.X);
+	const float Dot = 7.0f * UIScale;
+	Triangle(Me + Fwd * Dot * 2.2f, Me + Side * Dot * 0.85f, Me - Side * Dot * 0.85f, FLinearColor(0.2f, 0.55f, 1.f, 1.f));
+	Circle(Me, Dot + 2.f * UIScale, FLinearColor(1.f, 1.f, 1.f, 0.95f), 16);
+	Circle(Me, Dot, FLinearColor(0.1f, 0.38f, 1.f, 1.f), 16);
+
+	OutlinedText(TEXT("FLOOR 1  (FULL)"), P + FVector2D(Size * 0.5f, Size + 18.f * UIScale), 0.72f, FLinearColor(1.f, 0.88f, 0.48f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 }
 
 void AFPSHUD::DrawCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)

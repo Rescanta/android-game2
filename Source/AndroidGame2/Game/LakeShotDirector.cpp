@@ -10,6 +10,7 @@
 #include "World/RuinsLayout.h"
 #include "World/BigCastleLayout.h"
 #include "World/BigCastleTorches.h"
+#include "World/GrandCastleLayout.h"
 
 #include "Ally/AllyFighter.h"
 
@@ -106,7 +107,7 @@ void ALakeShotDirector::Setup()
 	auto W = [&](const FVector2D& XY, float ZAboveGround) { return FVector(O.X + XY.X * 100.f, O.Y + XY.Y * 100.f, Lake->GetGroundZ(FVector2D(O) + XY * 100.f) + ZAboveGround * 100.f); };
 	if (Lake->IsBigCastle())
 	{
-		// SURVIVAL -> BIG CASTLE ("?BigCastle"): showcase Quarter 1 & Quarter 2 (7,200 m^2) torchlit RTCW interior!
+		// SURVIVAL -> BIG CASTLE ("?BigCastle"): showcase Floor 1 (all 4 quarters = 14,400 m^2) torchlit interior!
 		FActorSpawnParameters SP;
 		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		const FTransform Start = Lake->GetPlayerSpawnTransform();
@@ -128,12 +129,12 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("95_bc_q2_cistern"), Look(Pt(3.5f, -47.5f, 2.15f), Pt(22.f, -44.5f, 0.95f)) });
 		Shots.Add({ TEXT("96_bc_q2_shadow_chapel"), Look(Pt(34.f, -25.5f, 2.05f), Pt(57.f, -25.5f, 2.1f)) });
 		Shots.Add({ TEXT("97_bc_q2_archive_tower"), Look(Pt(61.5f, -50.5f, 1.95f), Pt(69.f, -50.5f, 2.2f)) });
-		// Quarter 3 shots (Occult Alchemy Lab, Knight's Rotunda, Open-Sky Midnight Cloister, Sovereign's Throne Hall)
+		// Quarter 3 shots
 		Shots.Add({ TEXT("97a_bc_q3_alchemy_lab"), Look(Pt(-56.5f, 4.5f, 2.0f), Pt(-36.f, 13.5f, 1.6f)) });
 		Shots.Add({ TEXT("97b_bc_q3_rotunda"), Look(Pt(-24.f, 3.5f, 2.15f), Pt(-11.f, 14.5f, 2.2f)) });
 		Shots.Add({ TEXT("97c_bc_q3_midnight_cloister"), Look(Pt(-53.f, 23.f, 2.1f), Pt(-36.f, 33.f, 3.6f)) });
 		Shots.Add({ TEXT("97d_bc_q3_throne_hall"), Look(Pt(-17.5f, 42.f, 2.15f), Pt(-17.5f, 57.5f, 2.4f)) });
-		// Quarter 4 shots (Grand Forge & Foundry, Sunken Abyssal Pillar Hall, Royal War Room)
+		// Quarter 4 shots
 		Shots.Add({ TEXT("97e_bc_q4_foundry"), Look(Pt(4.5f, 5.5f, 2.1f), Pt(18.f, 11.5f, 1.85f)) });
 		Shots.Add({ TEXT("97f_bc_q4_abyssal_hall"), Look(Pt(3.5f, 30.f, 1.55f), Pt(28.f, 30.f, 1.65f)) });
 		Shots.Add({ TEXT("97g_bc_q4_war_room"), Look(Pt(7.5f, 46.5f, 2.15f), Pt(26.f, 53.5f, 1.95f)) });
@@ -141,6 +142,51 @@ void ALakeShotDirector::Setup()
 		FShot Hud{ TEXT("98_bc_hud"), Start };
 		Hud.HudMode = 2;
 		Hud.Delay = 1.4f;
+		Shots.Add(Hud);
+		FString Only;
+		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
+		{
+			TArray<FString> Prefixes;
+			Only.ParseIntoArray(Prefixes, TEXT(","));
+			Shots.RemoveAll([&](const FShot& S) { return !Prefixes.ContainsByPredicate([&](const FString& P) { return S.Name.StartsWith(P); }); });
+		}
+		return;
+	}
+	if (Lake->IsGrandCastle())
+	{
+		// GRAND CASTLE (map URL "?GrandCastle"): showcase the COMPLETE First Floor (all 4 parts = 16,384 m², 36 halls):
+		// 125 m axial vistas, torches, braziers, Throne Hall, Royal Library, Chapel, Central Rotunda, Grand Kitchen,
+		// Knights' Tourney Hall, Treasury Vault, Imperial Ballroom, East Archives, Grand Staircases to Floor 2, and live HUD.
+		FActorSpawnParameters SP;
+		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const FTransform Start = Lake->GetPlayerSpawnTransform();
+		Camera = GetWorld()->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), Start, SP);
+		Camera->GetCameraComponent()->bConstrainAspectRatio = false;
+		Camera->GetCameraComponent()->SetFieldOfView(84.f);
+		if (ALakeWorld* LakeW = ALakeWorld::Find(GetWorld()))
+		{
+			LakeW->SetSunStage(0);
+		}
+		auto Pt = [&](float X, float Y, float Z) { return O + FVector(X, Y, Z) * 100.f; };
+		// Part 1 (SW Quarter): Entry Vestibule 125 m vista, Great Hall, SW Grand Stairwell
+		Shots.Add({ TEXT("90_grand_castle_spawn"), Look(Pt(-58.0f, -33.5f, 2.3f), Pt(0.0f, -33.5f, 3.0f)) });
+		Shots.Add({ TEXT("91_grand_castle_great_hall"), Look(Pt(-42.5f, -36.5f, 2.4f), Pt(-10.0f, -31.0f, 3.1f)) });
+		Shots.Add({ TEXT("92_grand_castle_rotunda"), Look(Pt(-18.5f, -18.5f, 2.4f), Pt(6.0f, 6.0f, 3.0f)) });
+		Shots.Add({ TEXT("93_grand_castle_stairwell"), Look(Pt(-47.0f, -11.25f, 2.3f), Pt(-61.5f, -11.25f, 4.3f)) });
+		// Part 2 (NW Quarter): Grand Throne Hall, Royal Library, Vaulted Chapel, West Forge
+		Shots.Add({ TEXT("94_grand_castle_throne_hall"), Look(Pt(24.5f, -33.5f, 2.4f), Pt(35.0f, -33.5f, 2.6f)) });
+		Shots.Add({ TEXT("95_grand_castle_library"), Look(Pt(25.0f, -57.0f, 2.3f), Pt(42.0f, -49.0f, 2.7f)) });
+		Shots.Add({ TEXT("96_grand_castle_chapel"), Look(Pt(25.0f, -11.25f, 2.4f), Pt(41.0f, -11.25f, 2.5f)) });
+		// Part 3 (SE Quarter): Grand Kitchen & Hearths, Knights' Tourney Hall, Royal Treasury Vault
+		Shots.Add({ TEXT("97_grand_castle_kitchen"), Look(Pt(-41.5f, 6.0f, 2.4f), Pt(-24.0f, 18.0f, 2.4f)) });
+		Shots.Add({ TEXT("98_grand_castle_tourney_hall"), Look(Pt(-42.0f, 30.0f, 2.4f), Pt(-14.0f, 36.0f, 3.0f)) });
+		Shots.Add({ TEXT("98b_grand_castle_treasury"), Look(Pt(-20.0f, 48.0f, 2.4f), Pt(-2.0f, 56.0f, 2.5f)) });
+		// Part 4 (NE Quarter): Imperial Ballroom, NE Rotunda Hub, East Royal Archives
+		Shots.Add({ TEXT("98c_grand_castle_imperial_ballroom"), Look(Pt(24.5f, 33.5f, 2.4f), Pt(36.0f, 33.5f, 2.6f)) });
+		Shots.Add({ TEXT("98d_grand_castle_archives"), Look(Pt(25.0f, 57.0f, 2.3f), Pt(42.0f, 49.0f, 2.7f)) });
+		FShot Hud{ TEXT("99_grand_castle_hud"), Start };
+		Hud.HudMode = 2;
+		Hud.Delay = 1.2f;
 		Shots.Add(Hud);
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))

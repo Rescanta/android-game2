@@ -200,7 +200,9 @@ private:
 	void DrawSurvivalMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	/** SURVIVAL 2: circular shattered ruined-arena minimap (pit, cover slabs, player & spear enemies). */
 	void DrawSurvival2Map(const class ALakeGameMode* GM, const class AFPSCharacter* C);
-	/** SURVIVAL -> BIG CASTLE: architectural 2D floorplan minimap for Floor 1 Quarters 1 & 2. */
+	/** GRAND CASTLE: architectural floor-plan minimap of Floor 1 (4/4 quarters, 128 x 128 m). */
+	void DrawGrandCastleMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
+	/** SURVIVAL -> BIG CASTLE: architectural 2D floorplan minimap for Floor 1 (4/4 quarters, 120 x 120 m). */
 	void DrawBigCastleMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	/** CASTLE DEFENCE: architectural castle minimap (shown once bought in the shop, Shop::CastleMapPrice). */
 	void DrawCastleMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);

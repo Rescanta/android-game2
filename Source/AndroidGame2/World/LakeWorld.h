@@ -90,7 +90,9 @@ public:
 	bool IsCastle() const { return Terrain.bCastle; }
 	/** SURVIVAL 2: shattered circular concrete ruined arena from the reference video. */
 	bool IsRuins() const { return Terrain.bRuins; }
-	/** SURVIVAL -> BIG CASTLE: 7,200 m^2 torchlit RTCW fortress (Floor 1, Quarters 1 & 2, no enemies yet). */
+	/** GRAND CASTLE (Survival map): full 4/4 First Floor (16,384 m², 36 torchlit halls) of a huge medieval castle. */
+	bool IsGrandCastle() const { return Terrain.bGrandCastle; }
+	/** SURVIVAL -> BIG CASTLE: 14,400 m² torchlit RTCW fortress (Floor 1, all 4 quarters, no enemies yet). */
 	bool IsBigCastle() const { return Terrain.bBigCastle; }
 	class UBigCastleTorchesComponent* GetBigCastleTorches() const { return BigCastleTorches; }
 	/** CASTLE DEFENCE: invisible outer cliff rail (blocks player/ground allies; flyers ignore it). */
@@ -326,6 +328,8 @@ private:
 	void BuildRuinsArchitecture();
 	void BuildRuinsRubbleAndDust();
 	void BuildRuinsBoundary();
+	/** GRAND CASTLE (Survival map): Southwest 1/4 (~4,096 m²) of a colossal castle's first floor (World/LakeWorldGrandCastle.cpp). */
+	void BuildGrandCastle();
 
 	/** World-space (cm) point on the ground at a metre-space XY. */
 	FVector GroundPoint(const FVector2D& MetresXY, float ZOffsetMetres = 0.f) const;
