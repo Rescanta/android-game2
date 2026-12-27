@@ -143,7 +143,13 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("97e_bc_q4_foundry"), Look(Pt(4.5f, 5.5f, 2.1f), Pt(18.f, 11.5f, 1.85f)) });
 		Shots.Add({ TEXT("97f_bc_q4_undercroft"), Look(Pt(3.5f, 30.f, 1.55f), Pt(28.f, 30.f, 1.65f)) });
 		Shots.Add({ TEXT("97g_bc_q4_war_room"), Look(Pt(7.5f, 46.5f, 2.15f), Pt(26.f, 53.5f, 1.95f)) });
-		// Live HUD with Big Castle complete 4-quarter floorplan minimap & room banner
+		// Floor 2 Quarter 1 shots (1/4 of Floor 2 = 3,600 m^2, Z = 6.0..12.0 m!)
+		Shots.Add({ TEXT("99a_bc_f2_stair_hall"), Look(Pt(-8.0f, -33.8f, 7.95f), Pt(-21.f, -24.5f, 7.8f)) });
+		Shots.Add({ TEXT("99b_bc_f2_banquet_hall"), Look(Pt(-33.5f, -25.5f, 8.1f), Pt(-57.5f, -25.5f, 7.9f)) });
+		Shots.Add({ TEXT("99c_bc_f2_upper_gallery"), Look(Pt(-54.f, -8.0f, 8.15f), Pt(-6.f, -8.0f, 8.05f)) });
+		Shots.Add({ TEXT("99d_bc_f2_castellan_solar"), Look(Pt(-44.f, -43.5f, 7.9f), Pt(-53.f, -55.f, 7.6f)) });
+		Shots.Add({ TEXT("99e_bc_f2_cartography_room"), Look(Pt(-24.f, -41.5f, 7.95f), Pt(-24.f, -55.f, 7.3f)) });
+		// Live HUD with Big Castle complete Floor 1 + Floor 2 (1/4) floorplan minimap & room banner
 		FShot Hud{ TEXT("98_bc_hud"), Start };
 		Hud.HudMode = 2;
 		Hud.Delay = 1.4f;

@@ -45,18 +45,20 @@ namespace BigCastleBuildLocal
 	{
 		int32 CX = 0;
 		int32 CY = 0;
+		int32 CZ = 0;
 		EMatSlot Slot = EMatSlot::MossyStone;
 		bool bCollide = true;
 
 		bool operator==(const FChunkKey& O) const
 		{
-			return CX == O.CX && CY == O.CY && Slot == O.Slot && bCollide == O.bCollide;
+			return CX == O.CX && CY == O.CY && CZ == O.CZ && Slot == O.Slot && bCollide == O.bCollide;
 		}
 	};
 
 	FORCEINLINE uint32 GetTypeHash(const FChunkKey& K)
 	{
 		uint32 H = HashCombine(::GetTypeHash(K.CX), ::GetTypeHash(K.CY));
+		H = HashCombine(H, ::GetTypeHash(K.CZ));
 		H = HashCombine(H, ::GetTypeHash(uint8(K.Slot)));
 		return HashCombine(H, ::GetTypeHash(K.bCollide));
 	}
@@ -95,9 +97,10 @@ namespace BigCastleBuildLocal
 			}
 		}
 
-		FMeshBucket& BucketFor(float CXM, float CYM, EMatSlot Slot, bool bCollide)
+		FMeshBucket& BucketFor(float CXM, float CYM, float CZM, EMatSlot Slot, bool bCollide)
 		{
-			const FChunkKey Key{ FMath::FloorToInt(CXM / ChunkSizeM), FMath::FloorToInt(CYM / ChunkSizeM), Slot, bCollide };
+			const int32 Storey = (CZM >= 5.75f) ? 1 : 0;
+			const FChunkKey Key{ FMath::FloorToInt(CXM / ChunkSizeM), FMath::FloorToInt(CYM / ChunkSizeM), Storey, Slot, bCollide };
 			return Buckets.FindOrAdd(Key);
 		}
 
@@ -141,7 +144,7 @@ namespace BigCastleBuildLocal
 			}
 			float TileW, TileH;
 			TileScale(Slot, TileW, TileH);
-			FMeshBucket& B = BucketFor((X0 + X1) * 0.5f, (Y0 + Y1) * 0.5f, Slot, bCollide);
+			FMeshBucket& B = BucketFor((X0 + X1) * 0.5f, (Y0 + Y1) * 0.5f, (Z0 + Z1) * 0.5f, Slot, bCollide);
 
 			const FVector P000 = ToWorld(X0, Y0, Z0), P100 = ToWorld(X1, Y0, Z0);
 			const FVector P010 = ToWorld(X0, Y1, Z0), P110 = ToWorld(X1, Y1, Z0);
@@ -208,7 +211,7 @@ namespace BigCastleBuildLocal
 				{
 					const float SY0 = FMath::Max(Y0, IY * ChunkSizeM);
 					const float SY1 = FMath::Min(Y1, (IY + 1) * ChunkSizeM);
-					FMeshBucket& B = BucketFor((SX0 + SX1) * 0.5f, (SY0 + SY1) * 0.5f, Slot, bCollide);
+					FMeshBucket& B = BucketFor((SX0 + SX1) * 0.5f, (SY0 + SY1) * 0.5f, Z, Slot, bCollide);
 					const FVector P00 = ToWorld(SX0, SY0, Z), P10 = ToWorld(SX1, SY0, Z);
 					const FVector P11 = ToWorld(SX1, SY1, Z), P01 = ToWorld(SX0, SY1, Z);
 					const FVector2D U00(SX0 / TileW, SY0 / TileH), U10(SX1 / TileW, SY0 / TileH);
@@ -239,7 +242,7 @@ namespace BigCastleBuildLocal
 			float TileW, TileH;
 			TileScale(Slot, TileW, TileH);
 			const float MidF = (F0 + F1) * 0.5f;
-			FMeshBucket& B = BucketFor(bAlongX ? MidA : MidF, bAlongX ? MidF : MidA, Slot, bCollide);
+			FMeshBucket& B = BucketFor(bAlongX ? MidA : MidF, bAlongX ? MidF : MidA, (SpringZ + TopZ) * 0.5f, Slot, bCollide);
 
 			auto Pt = [&](float A, float F, float Z) { return bAlongX ? ToWorld(A, F, Z) : ToWorld(F, A, Z); };
 			auto CurveZ = [&](float A) -> float
@@ -283,7 +286,7 @@ namespace BigCastleBuildLocal
 		{
 			float TileW, TileH;
 			TileScale(Slot, TileW, TileH);
-			FMeshBucket& B = BucketFor(CX, CY, Slot, bCollide);
+			FMeshBucket& B = BucketFor(CX, CY, (Z0 + Z1) * 0.5f, Slot, bCollide);
 			const float Circum = UE_TWO_PI * Radius;
 			const float TilesAround = float(FMath::Max(2, FMath::RoundToInt(Circum / TileW)));
 			const float V0 = -Z0 / TileH, V1 = -Z1 / TileH;
@@ -338,7 +341,7 @@ namespace BigCastleBuildLocal
 			TileScale(Slot, TileW, TileH);
 			const float AMid = (A0 + A1) * 0.5f;
 			const float MidR = (InnerR + OuterR) * 0.5f;
-			FMeshBucket& B = BucketFor(CX + FMath::Cos(AMid) * MidR, CY + FMath::Sin(AMid) * MidR, Slot, bCollide);
+			FMeshBucket& B = BucketFor(CX + FMath::Cos(AMid) * MidR, CY + FMath::Sin(AMid) * MidR, (Z0 + Z1) * 0.5f, Slot, bCollide);
 
 			const float ULen = FMath::Abs(A1 - A0) * OuterR / TileW;
 			const float UT = (OuterR - InnerR) / TileW;
@@ -385,7 +388,7 @@ namespace BigCastleBuildLocal
 				FMath::Max(P.Y - Side.Y * (HW + 0.12f), P.Y + Side.Y * (HW + 0.12f)) + 0.04f,
 				TopZ - 0.04f, TopZ + 0.05f, false);
 
-			FMeshBucket& B = BucketFor(P.X, P.Y, Slot, false);
+			FMeshBucket& B = BucketFor(P.X, P.Y, TopZ - Drop * 0.5f, Slot, false);
 			const FVector TL = ToWorld(P.X - Side.X * HW, P.Y - Side.Y * HW, TopZ);
 			const FVector TR = ToWorld(P.X + Side.X * HW, P.Y + Side.Y * HW, TopZ);
 			const FVector BL = ToWorld(P.X - Side.X * HW, P.Y - Side.Y * HW, NotchZ);
@@ -526,18 +529,30 @@ void ALakeWorld::BuildBigCastle()
 	B.AddBox(EMatSlot::CobbleFloor, 0.0f, MaxX, 40.0f, Q3MaxY, -0.6f, FloorZ, true, false, true);
 
 	// =========================================================================
-	// 2. CEILINGS & FLOOR-2 SLAB (Z = 5.6..6.0 m, with clean stairwell wells & Q3 open-sky Cloister!)
+	// 2. CEILINGS, FLOOR-2 DECK (Q1 SPLIT INTO DARKSTONE UNDERSIDE + COBBLE FLOOR!) & ROOF SLABS
 	// =========================================================================
-	// Cut out the two South-half Floor 2 stairwell headrooms:
-	//   Q1 stairwell well: X in [-16.0, -9.8], Y in [-35.5, -33.3]
-	//   Q2 stairwell well: X in [ 6.0, 12.2], Y in [-35.5, -33.3]
-	// Everything north of Y = -33.3 (to Y = 0) and south of Y = -35.5 gets the continuous Floor-2 slab at Z = 5.6..6.0!
-	B.AddBox(EMatSlot::DarkStone, MinX, MaxX, -33.3f, MaxY, GrandCeilingZ, StoreyHeight, true, false, false);
-	B.AddBox(EMatSlot::DarkStone, MinX, MaxX, MinY, -35.5f, GrandCeilingZ, StoreyHeight, true, false, false);
-	// Strip Y in [-35.5, -33.3] broken around the two stairwell wells.
-	B.AddBox(EMatSlot::DarkStone, MinX, -16.0f, -35.5f, -33.3f, GrandCeilingZ, StoreyHeight, true, false, false);
-	B.AddBox(EMatSlot::DarkStone, -9.8f, 6.0f, -35.5f, -33.3f, GrandCeilingZ, StoreyHeight, true, false, false);
+	// Quarter 1 Floor-1 ceiling / Floor-2 walkable cobblestone deck (zero coplanar overlap, clean storey chunk split!):
+	auto AddQ1Floor2Deck = [&](float X0, float X1, float Y0, float Y1)
+	{
+		B.AddBox(EMatSlot::DarkStone, X0, X1, Y0, Y1, GrandCeilingZ, 5.82f, true, true, false);
+		B.AddBox(EMatSlot::CobbleFloor, X0, X1, Y0, Y1, 5.82f, StoreyHeight, true, false, true);
+	};
+	AddQ1Floor2Deck(MinX, 0.0f, -33.3f, MaxY);
+	AddQ1Floor2Deck(MinX, 0.0f, MinY, -35.5f);
+	AddQ1Floor2Deck(MinX, -16.0f, -35.5f, -33.3f);
+	AddQ1Floor2Deck(-9.8f, 0.0f, -35.5f, -33.3f);
+
+	// Quarter 2 Floor-1 ceiling slab (X in [0.0, +60.0], Y in [-60.0, 0.0]), cut around Q2 stairwell well (X in [6.0, 12.2], Y in [-35.5, -33.3]).
+	B.AddBox(EMatSlot::DarkStone, 0.0f, MaxX, -33.3f, MaxY, GrandCeilingZ, StoreyHeight, true, false, false);
+	B.AddBox(EMatSlot::DarkStone, 0.0f, MaxX, MinY, -35.5f, GrandCeilingZ, StoreyHeight, true, false, false);
+	B.AddBox(EMatSlot::DarkStone, 0.0f, 6.0f, -35.5f, -33.3f, GrandCeilingZ, StoreyHeight, true, false, false);
 	B.AddBox(EMatSlot::DarkStone, 12.2f, MaxX, -35.5f, -33.3f, GrandCeilingZ, StoreyHeight, true, false, false);
+
+	// Floor 2 Quarter 1 Roof Slab (Z = 11.6..12.0 m) + lower stone vault ceilings over F2 Q1 South chambers!
+	B.AddBox(EMatSlot::DarkStone, MinX, 0.0f, MinY, MaxY, Floor2GrandCeilingZ, Floor2TopZ, true, false, false);
+	B.AddBox(EMatSlot::DarkStone, InMinX, -32.5f, InMinY, -36.5f, Floor2VaultCeilingZ + 0.45f, Floor2GrandCeilingZ - 0.04f, true, true, false); // F2 Castellan's Solar
+	B.AddBox(EMatSlot::DarkStone, -31.5f, -16.5f, InMinY, -36.5f, Floor2VaultCeilingZ + 0.45f, Floor2GrandCeilingZ - 0.04f, true, true, false); // F2 Royal Cartography
+	B.AddBox(EMatSlot::DarkStone, -15.5f, -1.0f, InMinY, -36.5f, Floor2VaultCeilingZ + 0.45f, Floor2GrandCeilingZ - 0.04f, true, true, false);  // F2 Upper Armory
 
 	// Quarter 3 Floor-2 slab (X in [-60.0, 0.0], Y in [0.0, +60.0]), cut cleanly around:
 	//   - Open-Sky Midnight Cloister lightwell: X in [-50.5, -32.5], Y in [25.0, 35.0]
@@ -556,7 +571,8 @@ void ALakeWorld::BuildBigCastle()
 	B.AddBox(EMatSlot::DarkStone, 12.2f, MaxX, 40.5f, 42.7f, GrandCeilingZ, StoreyHeight, true, false, false);
 	B.AddBox(EMatSlot::DarkStone, 0.0f, MaxX, 42.7f, Q3MaxY, GrandCeilingZ, StoreyHeight, true, false, false);
 
-	// Tall vaulted stairwell enclosures above all three Floor-2 stair thresholds (Z = 6.0..8.6 m) with locked oak/iron double doors!
+	// Tall vaulted stairwell enclosures above the 3 still-locked Floor-2 stair thresholds (Q2, Q3, Q4);
+	// Q1's stairwell (-16.0..-9.8, -35.5..-33.3) is NOW OPEN directly into Floor 2 Quarter 1!
 	auto BuildStairwellCap = [&](float WX0, float WX1, float WY0, float WY1, float DoorX, bool bDoorOnEast)
 	{
 		constexpr float TopZ = 8.4f;
@@ -570,7 +586,7 @@ void ALakeWorld::BuildBigCastle()
 		const float LandX0 = bDoorOnEast ? DoorX : DoorX - 0.8f;
 		const float LandX1 = bDoorOnEast ? DoorX + 0.8f : DoorX;
 		B.AddBox(EMatSlot::CobbleFloor, LandX0, LandX1, WY0 + 0.02f, WY1 - 0.02f, 5.25f, 5.6f, true);
-		// Sealed Floor 2 reinforced oak door with wrought-iron straps (ready to open in the Floor 2 prompt!).
+		// Sealed Floor 2 reinforced oak door with wrought-iron straps (ready to open in future Floor 2 quarters!).
 		const float DX0 = bDoorOnEast ? DoorX + 0.55f : DoorX - 0.75f;
 		const float DX1 = bDoorOnEast ? DoorX + 0.75f : DoorX - 0.55f;
 		B.AddBox(EMatSlot::DarkTimber, DX0, DX1, WY0 + 0.08f, WY1 - 0.08f, 5.6f, 8.2f, true);
@@ -581,7 +597,6 @@ void ALakeWorld::BuildBigCastle()
 		const float MidY = (WY0 + WY1) * 0.5f;
 		B.AddBox(EMatSlot::Iron, DX0 - 0.05f, DX1 + 0.05f, MidY - 0.08f, MidY + 0.08f, 5.6f, 8.2f, false);
 	};
-	BuildStairwellCap(-16.0f, -9.8f, -35.5f, -33.3f, -10.5f, true);
 	BuildStairwellCap(6.0f, 12.2f, -35.5f, -33.3f, 11.5f, true);
 	BuildStairwellCap(-28.0f, -21.8f, 40.5f, 42.7f, -22.5f, true);
 	BuildStairwellCap(6.0f, 12.2f, 40.5f, 42.7f, 11.5f, true);
@@ -705,47 +720,56 @@ void ALakeWorld::BuildBigCastle()
 				}
 			}
 
-			// Sealed Gothic Portcullis Gateways awaiting future Quarter 4 (North seam at Y=0 AND Q3 East seam at X=0)!
+			// Sealed Gothic Portcullis Gateways awaiting future quarters (works cleanly on both Floor 1 & Floor 2!).
 			if (O.bPortcullis)
 			{
 				const int32 Verts = 9;
+				const float BaseZ = FMath::Max(W.Z0, 0.f);
+				const float CeilZ = W.Z1 - SlabThick;
+				const float TopZ = W.Z1;
 				if (W.bAlongX)
 				{
-					const float BarY = -0.55f;
+					const float BarY = W.Fixed + 0.12f;
 					for (int32 k = 0; k < Verts; ++k)
 					{
 						const float BX = FMath::Lerp(O0 + 0.22f, O1 - 0.22f, float(k) / float(Verts - 1));
-						B.AddBoxRaw(EMatSlot::Iron, BX - 0.05f, BX + 0.05f, BarY - 0.05f, BarY + 0.05f, 0.02f, O.TopZ - 0.1f, true);
+						B.AddBoxRaw(EMatSlot::Iron, BX - 0.05f, BX + 0.05f, BarY - 0.05f, BarY + 0.05f, BaseZ + 0.02f, O.TopZ - 0.1f, true);
 					}
-					for (float HZ : { 0.35f, 1.25f, 2.20f, 3.15f, 3.95f })
+					for (float DZ : { 0.35f, 1.25f, 2.20f, 3.15f, 3.95f })
 					{
-						B.AddBoxRaw(EMatSlot::Iron, O0, O1, BarY - 0.06f, BarY + 0.06f, HZ - 0.05f, HZ + 0.05f, true);
+						if (BaseZ + DZ < O.TopZ - 0.15f)
+						{
+							B.AddBoxRaw(EMatSlot::Iron, O0, O1, BarY - 0.06f, BarY + 0.06f, BaseZ + DZ - 0.05f, BaseZ + DZ + 0.05f, true);
+						}
 					}
-					// Deep dark stone shadow vestibule behind the North portcullis (Y in [0.0, +2.8]) hinting at Q4 beyond!
-					B.AddBox(EMatSlot::CobbleFloor, O0 - 0.5f, O1 + 0.5f, 0.0f, 2.8f, -0.4f, FloorZ, true);
-					B.AddBox(EMatSlot::DarkStone, O0 - 0.5f, O1 + 0.5f, 0.0f, 2.8f, GrandCeilingZ, StoreyHeight, true);
-					B.AddBox(EMatSlot::MossyStone, O0 - 0.8f, O0 - 0.02f, 0.0f, 2.8f, 0.0f, GrandCeilingZ, true);
-					B.AddBox(EMatSlot::MossyStone, O1 + 0.02f, O1 + 0.8f, 0.0f, 2.8f, 0.0f, GrandCeilingZ, true);
-					B.AddBox(EMatSlot::DarkStone, O0 - 0.8f, O1 + 0.8f, 2.6f, 3.2f, 0.0f, GrandCeilingZ, true);
+					// Deep dark stone shadow vestibule behind the North portcullis (Y in [0.0, +2.8]) hinting at next quarter!
+					B.AddBox(EMatSlot::CobbleFloor, O0 - 0.5f, O1 + 0.5f, 0.0f, 2.8f, BaseZ - 0.18f, BaseZ, true, false, true);
+					B.AddBox(EMatSlot::DarkStone, O0 - 0.5f, O1 + 0.5f, 0.0f, 2.8f, CeilZ, TopZ, true);
+					B.AddBox(EMatSlot::MossyStone, O0 - 0.8f, O0 - 0.02f, 0.0f, 2.8f, BaseZ, CeilZ, true);
+					B.AddBox(EMatSlot::MossyStone, O1 + 0.02f, O1 + 0.8f, 0.0f, 2.8f, BaseZ, CeilZ, true);
+					B.AddBox(EMatSlot::DarkStone, O0 - 0.8f, O1 + 0.8f, 2.6f, 3.2f, BaseZ, CeilZ, true);
 				}
 				else
 				{
-					const float BarX = -0.55f;
+					const float BarX = W.Fixed + 0.12f;
 					for (int32 k = 0; k < Verts; ++k)
 					{
 						const float BY = FMath::Lerp(O0 + 0.22f, O1 - 0.22f, float(k) / float(Verts - 1));
-						B.AddBoxRaw(EMatSlot::Iron, BarX - 0.05f, BarX + 0.05f, BY - 0.05f, BY + 0.05f, 0.02f, O.TopZ - 0.1f, true);
+						B.AddBoxRaw(EMatSlot::Iron, BarX - 0.05f, BarX + 0.05f, BY - 0.05f, BY + 0.05f, BaseZ + 0.02f, O.TopZ - 0.1f, true);
 					}
-					for (float HZ : { 0.35f, 1.25f, 2.20f, 3.15f, 3.95f })
+					for (float DZ : { 0.35f, 1.25f, 2.20f, 3.15f, 3.95f })
 					{
-						B.AddBoxRaw(EMatSlot::Iron, BarX - 0.06f, BarX + 0.06f, O0, O1, HZ - 0.05f, HZ + 0.05f, true);
+						if (BaseZ + DZ < O.TopZ - 0.15f)
+						{
+							B.AddBoxRaw(EMatSlot::Iron, BarX - 0.06f, BarX + 0.06f, O0, O1, BaseZ + DZ - 0.05f, BaseZ + DZ + 0.05f, true);
+						}
 					}
-					// Deep dark stone shadow vestibule behind Q3's East portcullises (X in [0.0, +2.8]) hinting at future Q4!
-					B.AddBox(EMatSlot::CobbleFloor, 0.0f, 2.8f, O0 - 0.5f, O1 + 0.5f, -0.4f, FloorZ, true);
-					B.AddBox(EMatSlot::DarkStone, 0.0f, 2.8f, O0 - 0.5f, O1 + 0.5f, GrandCeilingZ, StoreyHeight, true);
-					B.AddBox(EMatSlot::MossyStone, 0.0f, 2.8f, O0 - 0.8f, O0 - 0.02f, 0.0f, GrandCeilingZ, true);
-					B.AddBox(EMatSlot::MossyStone, 0.0f, 2.8f, O1 + 0.02f, O1 + 0.8f, 0.0f, GrandCeilingZ, true);
-					B.AddBox(EMatSlot::DarkStone, 2.6f, 3.2f, O0 - 0.8f, O1 + 0.8f, 0.0f, GrandCeilingZ, true);
+					// Deep dark stone shadow vestibule behind the East portcullis (X in [0.0, +2.8]) hinting at next quarter!
+					B.AddBox(EMatSlot::CobbleFloor, 0.0f, 2.8f, O0 - 0.5f, O1 + 0.5f, BaseZ - 0.18f, BaseZ, true, false, true);
+					B.AddBox(EMatSlot::DarkStone, 0.0f, 2.8f, O0 - 0.5f, O1 + 0.5f, CeilZ, TopZ, true);
+					B.AddBox(EMatSlot::MossyStone, 0.0f, 2.8f, O0 - 0.8f, O0 - 0.02f, BaseZ, CeilZ, true);
+					B.AddBox(EMatSlot::MossyStone, 0.0f, 2.8f, O1 + 0.02f, O1 + 0.8f, BaseZ, CeilZ, true);
+					B.AddBox(EMatSlot::DarkStone, 2.6f, 3.2f, O0 - 0.8f, O1 + 0.8f, BaseZ, CeilZ, true);
 				}
 			}
 
@@ -755,18 +779,21 @@ void ALakeWorld::BuildBigCastle()
 	}
 
 	// =========================================================================
-	// 4. SW, SE & NW OCTAGONAL/12-SIDED BASTION TOWERS (axis-aligned entry arches!)
+	// 4. CORNER 12-SIDED BASTION TOWERS (4 on Floor 1 + Upper SW Watchtower on Floor 2!)
 	// =========================================================================
-	auto BuildBastionTower = [&](const FVector2D& Center, bool bWestSide)
+	auto BuildBastionTower = [&](const FVector2D& Center, bool bWestSide, float BaseZ, bool bHasUpperDeck)
 	{
-		// Solid cylindrical floor & roof slab strictly outside X = +-60.0 (radius 5.98 m from +-66.0 reaches +-60.02, zero overlap with main floor!).
-		B.AddPrism(EMatSlot::CobbleFloor, Center.X, Center.Y, 5.98f, -0.6f, FloorZ, 12, true, true, false);
-		B.AddPrism(EMatSlot::DarkStone, Center.X, Center.Y, 5.98f, GrandCeilingZ, StoreyHeight, 12, true, true, true);
+		const float CeilZ = BaseZ + GrandCeilingZ;
+		const float RoofTopZ = bHasUpperDeck ? (BaseZ + 5.82f) : (BaseZ + StoreyHeight);
+		const float FloorBotZ = (BaseZ > 1.f) ? (BaseZ - 0.18f) : -0.6f;
+		// Solid cylindrical floor & roof slab strictly outside X = +-60.0 (zero overlap with main floor or upper tower deck!).
+		B.AddPrism(EMatSlot::CobbleFloor, Center.X, Center.Y, 5.98f, FloorBotZ, BaseZ, 12, true, true, false);
+		B.AddPrism(EMatSlot::DarkStone, Center.X, Center.Y, 5.98f, CeilZ, RoofTopZ, 12, true, !bHasUpperDeck, true);
 		// Connecting floor & ceiling threshold bridge spanning the 1.0 m doorway collar between tower drum and main curtain wall.
 		const float BX0 = bWestSide ? -60.95f : MaxX;
 		const float BX1 = bWestSide ? MinX : 60.95f;
-		B.AddBox(EMatSlot::CobbleFloor, BX0, BX1, Center.Y - 2.3f, Center.Y + 2.3f, -0.62f, FloorZ - 0.015f, true);
-		B.AddBox(EMatSlot::DarkStone, BX0, BX1, Center.Y - 2.3f, Center.Y + 2.3f, GrandCeilingZ + 0.015f, StoreyHeight + 0.02f, true);
+		B.AddBox(EMatSlot::CobbleFloor, BX0, BX1, Center.Y - 2.3f, Center.Y + 2.3f, FloorBotZ, BaseZ - 0.015f, true, false, BaseZ > 1.f);
+		B.AddBox(EMatSlot::DarkStone, BX0, BX1, Center.Y - 2.3f, Center.Y + 2.3f, CeilZ + 0.015f, RoofTopZ, true, bHasUpperDeck, false);
 
 		// 12 wall segments around the drum: skip the segment facing the castle doorway, cut narrow barred arrow slits on 5 outer faces!
 		constexpr int32 Sides = 12;
@@ -780,26 +807,26 @@ void ALakeWorld::BuildBigCastle()
 			if (Diff < 0.40f)
 			{
 				// Entry threshold header above the 4.15 m doorway arch!
-				B.AddRingWallSeg(EMatSlot::MossyStone, Center.X, Center.Y, TowerRadiusIn, TowerRadiusOut, 4.15f, GrandCeilingZ, A0, A1, true);
+				B.AddRingWallSeg(EMatSlot::MossyStone, Center.X, Center.Y, TowerRadiusIn, TowerRadiusOut, BaseZ + 4.15f, CeilZ, A0, A1, true);
 				continue;
 			}
 			const bool bSlit = (i % 2 == 1) && (Diff > 0.85f);
 			if (bSlit)
 			{
 				const float Gap = 0.08f;
-				B.AddRingWallSeg(EMatSlot::MossyStone, Center.X, Center.Y, TowerRadiusIn, TowerRadiusOut, FloorZ, GrandCeilingZ, A0, AMid - Gap, true);
-				B.AddRingWallSeg(EMatSlot::MossyStone, Center.X, Center.Y, TowerRadiusIn, TowerRadiusOut, FloorZ, GrandCeilingZ, AMid + Gap, A1, true);
-				B.AddRingWallSeg(EMatSlot::MossyStone, Center.X, Center.Y, TowerRadiusIn, TowerRadiusOut, FloorZ, 1.95f, AMid - Gap, AMid + Gap, true);
-				B.AddRingWallSeg(EMatSlot::MossyStone, Center.X, Center.Y, TowerRadiusIn, TowerRadiusOut, 3.95f, GrandCeilingZ, AMid - Gap, AMid + Gap, true);
+				B.AddRingWallSeg(EMatSlot::MossyStone, Center.X, Center.Y, TowerRadiusIn, TowerRadiusOut, BaseZ, CeilZ, A0, AMid - Gap, true);
+				B.AddRingWallSeg(EMatSlot::MossyStone, Center.X, Center.Y, TowerRadiusIn, TowerRadiusOut, BaseZ, CeilZ, AMid + Gap, A1, true);
+				B.AddRingWallSeg(EMatSlot::MossyStone, Center.X, Center.Y, TowerRadiusIn, TowerRadiusOut, BaseZ, BaseZ + 1.95f, AMid - Gap, AMid + Gap, true);
+				B.AddRingWallSeg(EMatSlot::MossyStone, Center.X, Center.Y, TowerRadiusIn, TowerRadiusOut, BaseZ + 3.95f, CeilZ, AMid - Gap, AMid + Gap, true);
 				// Iron vertical bar in slit.
 				const float MidR = (TowerRadiusIn + TowerRadiusOut) * 0.5f;
 				const float IX = Center.X + FMath::Cos(AMid) * MidR;
 				const float IY = Center.Y + FMath::Sin(AMid) * MidR;
-				B.AddBoxRaw(EMatSlot::Iron, IX - 0.04f, IX + 0.04f, IY - 0.04f, IY + 0.04f, 1.95f, 3.95f, true);
+				B.AddBoxRaw(EMatSlot::Iron, IX - 0.04f, IX + 0.04f, IY - 0.04f, IY + 0.04f, BaseZ + 1.95f, BaseZ + 3.95f, true);
 			}
 			else
 			{
-				B.AddRingWallSeg(EMatSlot::MossyStone, Center.X, Center.Y, TowerRadiusIn, TowerRadiusOut, FloorZ, GrandCeilingZ, A0, A1, true);
+				B.AddRingWallSeg(EMatSlot::MossyStone, Center.X, Center.Y, TowerRadiusIn, TowerRadiusOut, BaseZ, CeilZ, A0, A1, true);
 			}
 		}
 
@@ -817,24 +844,25 @@ void ALakeWorld::BuildBigCastle()
 				const float P0X = Center.X + DX * T0, P0Y = Center.Y + DY * T0;
 				const float P1X = Center.X + DX * T1, P1Y = Center.Y + DY * T1;
 				B.AddBoxRaw(EMatSlot::DarkTimber, FMath::Min(P0X, P1X) - 0.16f, FMath::Max(P0X, P1X) + 0.16f,
-					FMath::Min(P0Y, P1Y) - 0.16f, FMath::Max(P0Y, P1Y) + 0.16f, GrandCeilingZ - 0.34f, GrandCeilingZ - 0.02f, false);
+					FMath::Min(P0Y, P1Y) - 0.16f, FMath::Max(P0Y, P1Y) + 0.16f, CeilZ - 0.34f, CeilZ - 0.02f, false);
 			}
 		}
 		// Central hanging iron fire cage suspended from ceiling chain!
-		B.AddBoxRaw(EMatSlot::Iron, Center.X - 0.05f, Center.X + 0.05f, Center.Y - 0.05f, Center.Y + 0.05f, 2.35f, GrandCeilingZ - 0.02f, false);
-		B.AddPrism(EMatSlot::Iron, Center.X, Center.Y, 0.65f, 1.95f, 2.38f, 8, false, true, true);
-		B.AddPrism(EMatSlot::EmberGlow, Center.X, Center.Y, 0.48f, 2.28f, 2.42f, 8, false, true, false);
+		B.AddBoxRaw(EMatSlot::Iron, Center.X - 0.05f, Center.X + 0.05f, Center.Y - 0.05f, Center.Y + 0.05f, BaseZ + 2.35f, CeilZ - 0.02f, false);
+		B.AddPrism(EMatSlot::Iron, Center.X, Center.Y, 0.65f, BaseZ + 1.95f, BaseZ + 2.38f, 8, false, true, true);
+		B.AddPrism(EMatSlot::EmberGlow, Center.X, Center.Y, 0.48f, BaseZ + 2.28f, BaseZ + 2.42f, 8, false, true, false);
 		// Stone watch bench + heavy oak supply crates inside tower.
 		const float BenchX = Center.X + (bWestSide ? -3.4f : 2.2f);
-		B.AddBoxRaw(EMatSlot::TrimStone, BenchX, BenchX + 1.2f, Center.Y - 2.2f, Center.Y + 2.2f, FloorZ, 0.55f, true);
+		B.AddBoxRaw(EMatSlot::TrimStone, BenchX, BenchX + 1.2f, Center.Y - 2.2f, Center.Y + 2.2f, BaseZ, BaseZ + 0.55f, true);
 		const float CrateX = Center.X + (bWestSide ? -1.8f : 0.8f);
-		B.AddBoxRaw(EMatSlot::DarkTimber, CrateX, CrateX + 1.1f, Center.Y + 2.6f, Center.Y + 3.7f, FloorZ, 1.05f, true);
-		B.AddBoxRaw(EMatSlot::DarkTimber, CrateX + 0.15f, CrateX + 0.95f, Center.Y + 2.75f, Center.Y + 3.55f, 1.05f, 1.85f, true);
+		B.AddBoxRaw(EMatSlot::DarkTimber, CrateX, CrateX + 1.1f, Center.Y + 2.6f, Center.Y + 3.7f, BaseZ, BaseZ + 1.05f, true);
+		B.AddBoxRaw(EMatSlot::DarkTimber, CrateX + 0.15f, CrateX + 0.95f, Center.Y + 2.75f, Center.Y + 3.55f, BaseZ + 1.05f, BaseZ + 1.85f, true);
 	};
-	BuildBastionTower(SWBastionCenter(), true);
-	BuildBastionTower(SEBastionCenter(), false);
-	BuildBastionTower(NWBastionCenter(), true);
-	BuildBastionTower(NEBastionCenter(), false);
+	BuildBastionTower(SWBastionCenter(), true, FloorZ, true);
+	BuildBastionTower(SWBastionCenter(), true, Floor2Z, false);
+	BuildBastionTower(SEBastionCenter(), false, FloorZ, false);
+	BuildBastionTower(NWBastionCenter(), true, FloorZ, false);
+	BuildBastionTower(NEBastionCenter(), false, FloorZ, false);
 
 	// =========================================================================
 	// 5. STONE STAIRCASES & WALKABLE OVERLOOK BALCONIES
@@ -1511,6 +1539,160 @@ void ALakeWorld::BuildBigCastle()
 	AddCrateStack(54.2f, 41.2f);
 	AddCrateStack(35.2f, 41.2f);
 	AddOakTable(46.0f, 55.0f, 3.4f, 1.3f);
+
+	// =========================================================================
+	// 8.9. FLOOR 2 - QUARTER 1 ROOM DETAILS (1/4 of Floor 2 = 3,600 m^2, Z = 6.0..12.0 m!)
+	//      Pure ancient medieval castle halls: Upper Gothic Gallery, Knights' Banquet Hall,
+	//      Grand Stair Hall, Castellan's Solar, Royal Cartography Room & Upper Armory Gallery!
+	// =========================================================================
+	auto AddF2OakTable = [&](float CX, float CY, float LenX, float WidY)
+	{
+		B.AddBoxRaw(EMatSlot::DarkTimber, CX - LenX * 0.5f, CX + LenX * 0.5f, CY - WidY * 0.5f, CY + WidY * 0.5f, Floor2Z + 0.80f, Floor2Z + 0.96f, true);
+		B.AddBoxRaw(EMatSlot::DarkTimber, CX - LenX * 0.42f, CX - LenX * 0.34f, CY - WidY * 0.42f, CY + WidY * 0.42f, Floor2Z, Floor2Z + 0.80f, true);
+		B.AddBoxRaw(EMatSlot::DarkTimber, CX + LenX * 0.34f, CX + LenX * 0.42f, CY - WidY * 0.42f, CY + WidY * 0.42f, Floor2Z, Floor2Z + 0.80f, true);
+	};
+	auto AddF2Bookcase = [&](float X0, float X1, float Y0, float Y1)
+	{
+		B.AddBoxRaw(EMatSlot::DarkTimber, X0, X1, Y0, Y1, Floor2Z, Floor2Z + 3.25f, true);
+		for (float SZ : { 0.65f, 1.40f, 2.15f, 2.85f })
+		{
+			B.AddBoxRaw(EMatSlot::BrickHearth, X0 - 0.04f, X1 + 0.04f, Y0 + 0.14f, Y1 - 0.14f, Floor2Z + SZ, Floor2Z + SZ + 0.30f, false);
+		}
+	};
+
+	// --- 8.9A. F2 Q1 Upper Gothic Gallery (X in [-58.5, -1.0], Y in [-14.5, -1.5]) ---
+	for (int32 X = -50; X <= -10; X += 10)
+	{
+		const float FX = float(X);
+		B.AddStoneColumn(FX, -14.0f, Floor2Z, Floor2GrandCeilingZ, 0.52f);
+		B.AddStoneColumn(FX, -2.0f, Floor2Z, Floor2GrandCeilingZ, 0.52f);
+		B.AddPointedArchSpandrel(EMatSlot::TrimStone, false, FX - 0.36f, FX + 0.36f, -13.5f, -2.5f,
+			Floor2Z + 3.85f, Floor2Z + 5.25f, Floor2GrandCeilingZ - 0.02f, false, 10);
+		const EMatSlot BM = ((X / 10) % 2 == 0) ? EMatSlot::BannerRed : EMatSlot::BannerBlue;
+		B.AddBanner(BM, FX, -13.38f, Floor2Z + 4.35f, 1.0f, 2.5f, FVector2D(0.f, 1.f));
+		B.AddBanner(BM, FX, -2.62f, Floor2Z + 4.35f, 1.0f, 2.5f, FVector2D(0.f, -1.f));
+	}
+
+	// --- 8.9B. F2 Q1 Knights' Banquet Hall (X in [-58.5, -30.5], Y in [-35.5, -15.5]) ---
+	// Roaring Red Field-Stone Banquet Fireplace centered along the West solid wall between lancets (-30.5, -20.5)!
+	{
+		B.AddBox(EMatSlot::BrickHearth, InMinX + 0.02f, -56.4f, -28.0f, -26.9f, Floor2Z, Floor2Z + 2.75f, true);
+		B.AddBox(EMatSlot::BrickHearth, InMinX + 0.02f, -56.4f, -24.1f, -23.0f, Floor2Z, Floor2Z + 2.75f, true);
+		B.AddBox(EMatSlot::BrickHearth, InMinX + 0.02f, -56.4f, -28.0f, -23.0f, Floor2Z + 2.75f, Floor2GrandCeilingZ, true);
+		B.AddBox(EMatSlot::TrimStone, InMinX + 0.02f, -56.15f, -28.2f, -22.8f, Floor2Z + 2.65f, Floor2Z + 2.98f, false);
+		B.AddBox(EMatSlot::DarkStone, InMinX + 0.02f, -56.0f, -28.0f, -23.0f, Floor2Z, Floor2Z + 0.26f, true);
+		B.AddBoxRaw(EMatSlot::EmberGlow, -58.1f, -56.9f, -26.7f, -24.3f, Floor2Z + 0.26f, Floor2Z + 0.45f, false);
+		B.AddBoxRaw(EMatSlot::DarkTimber, -57.9f, -57.1f, -26.5f, -24.5f, Floor2Z + 0.45f, Floor2Z + 0.72f, false);
+	}
+	// 8 tall carved stone columns + heavy dark oak ceiling rafters!
+	for (float CX : { -54.0f, -47.5f, -41.0f, -34.5f })
+	{
+		B.AddStoneColumn(CX, -19.2f, Floor2Z, Floor2GrandCeilingZ, 0.48f);
+		B.AddStoneColumn(CX, -31.8f, Floor2Z, Floor2GrandCeilingZ, 0.48f);
+		B.AddBoxRaw(EMatSlot::DarkTimber, CX - 0.26f, CX + 0.26f, -35.48f, -15.52f, Floor2GrandCeilingZ - 0.42f, Floor2GrandCeilingZ - 0.02f, false);
+	}
+	// 2 grand royal oak feasting tables + timber benches flanking the central aisle (clear of all doorways & fireplace!).
+	AddF2OakTable(-44.0f, -22.0f, 11.0f, 1.85f);
+	B.AddBoxRaw(EMatSlot::DarkTimber, -49.2f, -38.8f, -23.7f, -23.15f, Floor2Z, Floor2Z + 0.50f, true);
+	B.AddBoxRaw(EMatSlot::DarkTimber, -49.2f, -38.8f, -20.85f, -20.3f, Floor2Z, Floor2Z + 0.50f, true);
+	AddF2OakTable(-44.0f, -29.0f, 11.0f, 1.85f);
+	B.AddBoxRaw(EMatSlot::DarkTimber, -49.2f, -38.8f, -30.7f, -30.15f, Floor2Z, Floor2Z + 0.50f, true);
+	B.AddBoxRaw(EMatSlot::DarkTimber, -49.2f, -38.8f, -27.85f, -27.3f, Floor2Z, Floor2Z + 0.50f, true);
+	// Royal crimson & cobalt banners along the east Banquet Hall wall!
+	B.AddBanner(EMatSlot::BannerRed, -30.54f, -20.0f, Floor2Z + 4.65f, 1.15f, 2.7f, FVector2D(-1.f, 0.f));
+	B.AddBanner(EMatSlot::BannerBlue, -30.54f, -31.0f, Floor2Z + 4.65f, 1.15f, 2.7f, FVector2D(-1.f, 0.f));
+
+	// --- 8.9C. F2 Q1 Grand Stair Hall & Portrait Gallery (X in [-29.5, -1.0], Y in [-35.5, -15.5]) ---
+	// Open carved stone balustrades safeguarding the Q1 Floor-1->Floor-2 stairwell opening (X in [-16.0, -9.8], Y in [-35.5, -33.3])!
+	// North balustrade (Y in [-33.3, -32.92], X in [-16.38, -9.8]) + West balustrade (X in [-16.38, -16.0], Y in [-35.5, -32.92])
+	// East side (X = -9.8, Y in [-35.5, -33.3]) is WIDE OPEN so players walk seamlessly off the top step onto Floor 2!
+	B.AddBox(EMatSlot::RailStone, -16.38f, -9.8f, -33.3f, -32.92f, Floor2Z, Floor2Z + 1.05f, true);
+	B.AddBox(EMatSlot::RailStone, -16.38f, -16.0f, -35.5f, -33.3f, Floor2Z, Floor2Z + 1.05f, true);
+	// Carved trim newel posts framing the stair arrival!
+	B.AddBoxRaw(EMatSlot::TrimStone, -10.12f, -9.62f, -33.36f, -32.86f, Floor2Z, Floor2Z + 1.32f, true);
+	B.AddBoxRaw(EMatSlot::TrimStone, -16.46f, -15.94f, -33.36f, -32.86f, Floor2Z, Floor2Z + 1.32f, true);
+	// Four grand hall columns + overhead oak trusses + royal banners!
+	for (float HX : { -23.5f, -7.5f })
+	{
+		B.AddStoneColumn(HX, -20.0f, Floor2Z, Floor2GrandCeilingZ, 0.52f);
+		B.AddStoneColumn(HX, -29.5f, Floor2Z, Floor2GrandCeilingZ, 0.52f);
+		B.AddBoxRaw(EMatSlot::DarkTimber, HX - 0.26f, HX + 0.26f, -35.48f, -15.52f, Floor2GrandCeilingZ - 0.44f, Floor2GrandCeilingZ - 0.02f, false);
+	}
+	// Carved medieval stone sitting benches along North flanking bays + central hearth plinth beneath brazier (-15.0, -24.5).
+	B.AddPrism(EMatSlot::DarkStone, -15.0f, -24.5f, 1.95f, Floor2Z, Floor2Z + 0.24f, 8, true);
+	B.AddBoxRaw(EMatSlot::TrimStone, -28.0f, -21.0f, -16.6f, -15.6f, Floor2Z, Floor2Z + 0.55f, true);
+	B.AddBoxRaw(EMatSlot::TrimStone, -9.0f, -2.2f, -16.6f, -15.6f, Floor2Z, Floor2Z + 0.55f, true);
+	B.AddBanner(EMatSlot::BannerRed, -1.04f, -19.5f, Floor2Z + 4.65f, 1.15f, 2.7f, FVector2D(-1.f, 0.f));
+	B.AddBanner(EMatSlot::BannerBlue, -1.04f, -31.5f, Floor2Z + 4.65f, 1.15f, 2.7f, FVector2D(-1.f, 0.f));
+
+	// --- 8.9D. F2 Q1 Castellan's Solar & Bedchamber (X in [-58.5, -32.5], Y in [-58.5, -36.5]) ---
+	// Warm Red Field-Stone Chamber Fireplace along East solid wall (X in [-34.4, -32.52], Y in [-45.3, -40.7])!
+	{
+		B.AddBox(EMatSlot::BrickHearth, -34.4f, -32.52f, -45.3f, -44.3f, Floor2Z, Floor2Z + 2.45f, true);
+		B.AddBox(EMatSlot::BrickHearth, -34.4f, -32.52f, -41.7f, -40.7f, Floor2Z, Floor2Z + 2.45f, true);
+		B.AddBox(EMatSlot::BrickHearth, -34.4f, -32.52f, -45.3f, -40.7f, Floor2Z + 2.45f, Floor2VaultCeilingZ + 0.45f, true);
+		B.AddBox(EMatSlot::TrimStone, -34.6f, -32.52f, -45.5f, -40.5f, Floor2Z + 2.35f, Floor2Z + 2.65f, false);
+		B.AddBox(EMatSlot::DarkStone, -34.8f, -32.52f, -45.3f, -40.7f, Floor2Z, Floor2Z + 0.24f, true);
+		B.AddBoxRaw(EMatSlot::EmberGlow, -34.1f, -32.9f, -44.1f, -41.9f, Floor2Z + 0.24f, Floor2Z + 0.42f, false);
+		B.AddBoxRaw(EMatSlot::DarkTimber, -33.9f, -33.1f, -43.9f, -42.1f, Floor2Z + 0.42f, Floor2Z + 0.66f, false);
+	}
+	// Grand medieval four-poster oak bed on carved stone dais in the quiet SW bay (-54..-49, -57.5..-53.5)!
+	B.AddBoxRaw(EMatSlot::TrimStone, -55.0f, -48.5f, -58.0f, -53.2f, Floor2Z, Floor2Z + 0.22f, true);
+	B.AddBoxRaw(EMatSlot::DarkTimber, -54.2f, -49.4f, -57.2f, -54.0f, Floor2Z + 0.22f, Floor2Z + 0.88f, true);
+	B.AddBoxRaw(EMatSlot::BannerRed, -54.0f, -49.6f, -57.0f, -54.2f, Floor2Z + 0.88f, Floor2Z + 1.02f, false); // royal quilt
+	for (float PX : { -54.1f, -49.5f })
+	{
+		for (float PY : { -57.1f, -54.1f })
+		{
+			B.AddBoxRaw(EMatSlot::DarkTimber, PX - 0.14f, PX + 0.14f, PY - 0.14f, PY + 0.14f, Floor2Z + 0.22f, Floor2Z + 3.25f, true);
+		}
+	}
+	B.AddBoxRaw(EMatSlot::DarkTimber, -54.25f, -49.35f, -57.25f, -53.95f, Floor2Z + 3.15f, Floor2Z + 3.35f, false); // canopy frame
+	// Castellan's heavy oak writing desk + bookcase along North wall (clear of doorway at X = -45!).
+	AddF2OakTable(-53.5f, -40.5f, 3.4f, 1.4f);
+	AddF2Bookcase(-39.5f, -38.6f, -57.8f, -53.2f);
+	// Overhead heavy stone vault ribs across Castellan's Solar.
+	const float F2SouthCeil = Floor2VaultCeilingZ + 0.45f;
+	for (float SX : { -53.5f, -45.5f, -37.5f })
+	{
+		B.AddBoxRaw(EMatSlot::DarkStone, SX - 0.34f, SX + 0.34f, InMinY + 0.02f, -36.52f, F2SouthCeil - 0.42f, F2SouthCeil - 0.01f, false);
+	}
+
+	// --- 8.9E. F2 Q1 Royal Cartography & Map Room (X in [-31.5, -16.5], Y in [-58.5, -36.5]) ---
+	// Central stone hearth plinth around the brazier (-24.0, -47.5).
+	B.AddPrism(EMatSlot::DarkStone, -24.0f, -47.5f, 1.85f, Floor2Z, Floor2Z + 0.28f, 8, true);
+	// Grand carved oak & gilded-stone Kingdom Map Table south of the brazier!
+	AddF2OakTable(-24.0f, -53.2f, 5.4f, 2.4f);
+	B.AddBoxRaw(EMatSlot::TrimStone, -26.2f, -21.8f, -54.1f, -52.3f, Floor2Z + 0.96f, Floor2Z + 1.04f, false);
+	B.AddBoxRaw(EMatSlot::Gold, -25.0f, -23.0f, -53.6f, -52.8f, Floor2Z + 1.04f, Floor2Z + 1.12f, false);
+	// 4 tall dark oak medieval map & chronicle bookcases along the side walls (clear of doorways at Y = -47.5 & X = -24!).
+	AddF2Bookcase(-31.3f, -30.4f, -43.5f, -38.5f);
+	AddF2Bookcase(-17.6f, -16.7f, -43.5f, -38.5f);
+	AddF2Bookcase(-31.3f, -30.4f, -56.5f, -51.5f);
+	AddF2Bookcase(-17.6f, -16.7f, -56.5f, -51.5f);
+	for (float RY : { -53.5f, -47.5f, -41.5f })
+	{
+		B.AddBoxRaw(EMatSlot::DarkStone, -31.48f, -16.52f, RY - 0.32f, RY + 0.32f, F2SouthCeil - 0.42f, F2SouthCeil - 0.01f, false);
+	}
+
+	// --- 8.9F. F2 Q1 Upper Armory & Shield Gallery (X in [-15.5, -1.0], Y in [-58.5, -36.5]) ---
+	// Columns, oak inspection table, weapon/shield racks & iron-bound royal supply chests!
+	B.AddStoneColumn(-11.2f, -44.0f, Floor2Z, F2SouthCeil, 0.44f);
+	B.AddStoneColumn(-11.2f, -53.0f, Floor2Z, F2SouthCeil, 0.44f);
+	AddF2OakTable(-10.5f, -41.0f, 3.6f, 1.35f);
+	// Oak & gold-banded armor/supply chests along the south wall
+	for (float CX : { -12.5f, -8.0f, -3.8f })
+	{
+		B.AddBoxRaw(EMatSlot::DarkStone, CX - 0.90f, CX + 0.90f, -58.1f, -56.8f, Floor2Z, Floor2Z + 0.24f, true);
+		B.AddBoxRaw(EMatSlot::DarkTimber, CX - 0.78f, CX + 0.78f, -57.95f, -56.95f, Floor2Z + 0.24f, Floor2Z + 0.92f, true);
+		B.AddBoxRaw(EMatSlot::Gold, CX - 0.80f, CX + 0.80f, -57.98f, -56.92f, Floor2Z + 0.84f, Floor2Z + 0.96f, false);
+	}
+	B.AddBanner(EMatSlot::BannerRed, -1.04f, -41.5f, Floor2Z + 4.15f, 1.0f, 2.35f, FVector2D(-1.f, 0.f));
+	B.AddBanner(EMatSlot::BannerBlue, -1.04f, -53.5f, Floor2Z + 4.15f, 1.0f, 2.35f, FVector2D(-1.f, 0.f));
+	for (float RY : { -53.5f, -47.5f, -41.5f })
+	{
+		B.AddBoxRaw(EMatSlot::DarkStone, -15.48f, -1.02f, RY - 0.32f, RY + 0.32f, F2SouthCeil - 0.42f, F2SouthCeil - 0.01f, false);
+	}
 
 	// =========================================================================
 	// 9. WALL TORCH SCONCES, IRON BRAZIER BOWLS & GLOWING EMBER CORES

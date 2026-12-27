@@ -26,10 +26,12 @@ namespace BigCastleLayout
 	constexpr float Q3InMaxY = Q3MaxY - 1.5f; // +58.5
 	constexpr float Q3InMaxX = -1.5f;  // Q3/Q4 divider wall west face
 
-	/** Footprint area of one quarter (3,600 m^2) and complete Floor 1 (4 quarters = 14,400 m^2). */
+	/** Footprint area of one quarter (3,600 m^2), complete Floor 1 (14,400 m^2), and Floor 2 built so far (1/4 = 3,600 m^2). */
 	constexpr float QuarterAreaSqM = 60.f * 60.f;
 	constexpr int32 BuiltQuarters = 4;
 	constexpr float BuiltAreaSqM = QuarterAreaSqM * float(BuiltQuarters);
+	constexpr int32 Floor2BuiltQuarters = 1;
+	constexpr float Floor2BuiltAreaSqM = QuarterAreaSqM * float(Floor2BuiltQuarters);
 
 	/** Master vertical dimensions (metres). Floor 2 starts cleanly at Z = StoreyHeight (6.0 m). */
 	constexpr float FloorZ = 0.f;
@@ -41,8 +43,12 @@ namespace BigCastleLayout
 	constexpr float GuardBalconyZ = 3.0f;
 	constexpr float StoreyHeight = 6.0f;
 	constexpr float SlabThick = 0.4f;
-	constexpr float GrandCeilingZ = StoreyHeight - SlabThick; // 5.6 m clear in grand halls
-	constexpr float VaultCeilingZ = 4.35f;                    // lower oppressive RTCW stone vault in dungeon/cellars
+	constexpr float GrandCeilingZ = StoreyHeight - SlabThick;          // 5.6 m clear in Floor 1 grand halls
+	constexpr float VaultCeilingZ = 4.35f;                             // lower stone vault in Floor 1 side chambers
+	constexpr float Floor2Z = StoreyHeight;                            // 6.0 m walkable Floor 2 deck
+	constexpr float Floor2TopZ = StoreyHeight * 2.f;                   // 12.0 m roof / future Floor 3 base
+	constexpr float Floor2GrandCeilingZ = Floor2TopZ - SlabThick;      // 11.6 m clear in Floor 2 grand halls
+	constexpr float Floor2VaultCeilingZ = Floor2Z + VaultCeilingZ;     // 10.35 m vaulted ceiling in Floor 2 side chambers
 
 	/** Wall thicknesses (metres). */
 	constexpr float OuterWallT = 1.5f;
@@ -61,6 +67,12 @@ namespace BigCastleLayout
 	inline FVector2D SEBastionCenter() { return FVector2D(66.0f, -50.5f); }
 	inline FVector2D NWBastionCenter() { return FVector2D(-66.0f, 50.5f); }
 	inline FVector2D NEBastionCenter() { return FVector2D(66.0f, 50.5f); }
+
+	/** True when XY lies inside Quarter 1's open Floor 1 -> Floor 2 switchback stairwell well. */
+	inline bool IsInQ1StairWell(float X, float Y)
+	{
+		return X >= -16.0f && X <= -9.8f && Y >= -35.5f && Y <= -33.3f;
+	}
 
 	/** True when XY lies inside Quarter 3's open-to-the-midnight-sky Inner Cloister Courtyard lightwell. */
 	inline bool IsInCloisterSkyWell(float X, float Y)
@@ -101,6 +113,7 @@ namespace BigCastleLayout
 		float CeilingLevel = GrandCeilingZ;
 		bool bCircle = false; // bastion towers
 		float Radius = 0.f;
+		int32 Floor = 1;      // 1 = Floor 1 (Z ~ 0 m), 2 = Floor 2 (Z ~ 6 m)
 
 		FVector2D Center() const { return FVector2D((X0 + X1) * 0.5f, (Y0 + Y1) * 0.5f); }
 		bool Contains(const FVector2D& XY, float Margin = 0.f) const
@@ -181,16 +194,21 @@ namespace BigCastleLayout
 	/** All wall torches, standing iron braziers, fireplace hearths, and tower fire cages across all 4 quarters. */
 	ANDROIDGAME2_API const TArray<FTorchSpec>& Torches();
 
-	/** Named room containing XY (metres), or nullptr if outside/inside solid masonry. */
+	/** Named room containing PosM (metres, floor-aware by Z) or XY (Floor 1), or nullptr if outside/inside solid masonry. */
+	ANDROIDGAME2_API const FRoom* RoomAt(const FVector& PosM);
 	ANDROIDGAME2_API const FRoom* RoomAt(const FVector2D& XY);
 
-	/** Human-readable HUD location label ("Q1 - DUNGEON CELL BLOCK", "Q2 - ROYAL COUNCIL CHAMBER", etc.). */
+	/** Human-readable HUD location label ("Q1 - DUNGEON CELL BLOCK", "F2 Q1 - KNIGHTS' BANQUET HALL", etc.). */
+	ANDROIDGAME2_API FString RoomLabelAt(const FVector& PosM);
 	ANDROIDGAME2_API FString RoomLabelAt(const FVector2D& XY);
 
-	/** True when XY (metres) lies inside the built playable castle interior (Q1-Q4, or bastion towers). */
+	/** True when XY (metres) lies inside the built playable castle interior (Floor 1 Q1-Q4 or bastion towers). */
 	ANDROIDGAME2_API bool IsInsideCastle(float X, float Y);
 
-	/** Floor elevation (metres) beneath a world-local point (feet/XY in metres), respecting sunken stone halls,
+	/** True when XY (metres) lies inside the built Floor 2 interior (currently Floor 2 Quarter 1 + SW Bastion Upper Tower). */
+	ANDROIDGAME2_API bool IsInsideFloor2(float X, float Y);
+
+	/** Floor elevation (metres) beneath a world-local point (feet/XY in metres), respecting Floor 2 deck, sunken stone halls,
 	 *  raised council/throne daises, Guard Balconies, Cistern walkways, and stone staircases. */
 	ANDROIDGAME2_API float FloorZAt(const FVector& PosM);
 	ANDROIDGAME2_API float GroundZAt(float X, float Y);
@@ -198,6 +216,6 @@ namespace BigCastleLayout
 	/** True if a point in Q2's Sunken Cistern lies over the dark water basin (between walkways and central bridge). */
 	ANDROIDGAME2_API bool IsOverCisternWater(float X, float Y);
 
-	/** Minimap solid wall rectangles (2D footprint in castle metres) for crisp architectural HUD rendering. */
-	ANDROIDGAME2_API TArray<FBox2D> WallFootprints2D();
+	/** Minimap solid wall rectangles (2D footprint in castle metres) for Floor 1 or Floor 2. */
+	ANDROIDGAME2_API TArray<FBox2D> WallFootprints2D(int32 Floor = 1);
 }

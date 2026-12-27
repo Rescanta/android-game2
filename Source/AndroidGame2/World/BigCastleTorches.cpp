@@ -164,19 +164,24 @@ void UBigCastleTorchesComponent::UpdateForView(const FVector& EyeWorldCm, float 
 	using namespace BigCastleTorchLocal;
 	Clock += FMath::Clamp(DeltaSeconds, 0.f, 0.1f);
 
-	// 1. Dynamically assign the 12 pooled point lights to the 12 closest torches around the camera.
+	// 1. Dynamically assign the 12 pooled point lights to the 12 closest torches around the camera,
+	//    strongly preferring torches on the same storey (weighted Z delta) so Floor 1 lights never steal Floor 2 slots!
 	if (LightPool.Num() > 0 && Torches.Num() > 0)
 	{
-		struct FTorchDist { int32 Index; float DistSq; };
+		struct FTorchDist { int32 Index; float SortSq; float TrueDistSq; };
 		TArray<FTorchDist> Ranked;
 		Ranked.Reserve(Torches.Num());
 		for (int32 i = 0; i < Torches.Num(); ++i)
 		{
 			const FVector Pos = OriginCm + Torches[i].PosM * CM;
-			Ranked.Add({ i, float(FVector::DistSquared(Pos, EyeWorldCm)) });
+			const FVector D = Pos - EyeWorldCm;
+			const float TrueSq = float(D.SizeSquared());
+			const float WeightedZ = float(D.Z) * 3.2f;
+			const float SortSq = float(D.X * D.X + D.Y * D.Y) + WeightedZ * WeightedZ;
+			Ranked.Add({ i, SortSq, TrueSq });
 		}
 		const int32 ActiveCount = FMath::Min(LightPool.Num(), Ranked.Num());
-		Ranked.Sort([](const FTorchDist& A, const FTorchDist& B) { return A.DistSq < B.DistSq; });
+		Ranked.Sort([](const FTorchDist& A, const FTorchDist& B) { return A.SortSq < B.SortSq; });
 
 		for (int32 slot = 0; slot < LightPool.Num(); ++slot)
 		{
@@ -191,7 +196,7 @@ void UBigCastleTorchesComponent::UpdateForView(const FVector& EyeWorldCm, float 
 				continue;
 			}
 			const BigCastleLayout::FTorchSpec& T = Torches[Ranked[slot].Index];
-			const float DistM = FMath::Sqrt(Ranked[slot].DistSq) / CM;
+			const float DistM = FMath::Sqrt(Ranked[slot].TrueDistSq) / CM;
 			// Smooth outer distance fade so lights never pop noticeably as you move down long galleries.
 			const float DistFade = FMath::Clamp(1.f - (DistM - 38.f) / 14.f, 0.f, 1.f);
 			const float Wave = FlickerWave(Clock, T.Seed);
@@ -217,7 +222,12 @@ void UBigCastleTorchesComponent::UpdateForView(const FVector& EyeWorldCm, float 
 	constexpr float MaxViewDistSq = (72.f * CM) * (72.f * CM);
 	for (int32 i = 0; i < FlameNodes.Num(); ++i)
 	{
-		const float DSq = float(FVector::DistSquared(FlameNodes[i].BaseWorldCm, EyeWorldCm));
+		const FVector D = FlameNodes[i].BaseWorldCm - EyeWorldCm;
+		if (FMath::Abs(D.Z) > 5.5f * CM)
+		{
+			continue; // skip flames sealed behind another storey's stone floor slab
+		}
+		const float DSq = float(D.SizeSquared());
 		if (DSq <= MaxViewDistSq)
 		{
 			Visible.Add({ i, DSq });

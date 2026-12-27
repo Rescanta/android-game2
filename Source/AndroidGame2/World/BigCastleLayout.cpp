@@ -15,9 +15,9 @@ namespace BigCastleLayout
 			return O;
 		}
 
-		FOpening Portcullis(float Center, float HalfWidth = 2.3f, float TopZ = 4.6f)
+		FOpening Portcullis(float Center, float HalfWidth = 2.3f, float TopZ = 4.6f, float BottomZ = 0.f)
 		{
-			FOpening O = Door(Center, HalfWidth, TopZ, 0.f);
+			FOpening O = Door(Center, HalfWidth, TopZ, BottomZ);
 			O.bPortcullis = true;
 			return O;
 		}
@@ -85,6 +85,20 @@ namespace BigCastleLayout
 			{
 				const FVector2D C = NEBastionCenter();
 				R.Add({ TEXT("Q4 - NE BASTION TOWER"), EQuarter::Q4_NorthEast, C.X - TowerRadiusIn, C.X + TowerRadiusIn, C.Y - TowerRadiusIn, C.Y + TowerRadiusIn, FloorZ, GrandCeilingZ, true, TowerRadiusIn });
+			}
+
+			// =========================================================================
+			// FLOOR 2 - QUARTER 1 (Southwest: X in [-60, 0], Y in [-60, 0], Z = 6.0..12.0 m = 3,600 m^2!)
+			// =========================================================================
+			R.Add({ TEXT("F2 Q1 - UPPER GOTHIC GALLERY"), EQuarter::Q1_SouthWest, InMinX, -1.0f, -14.5f, InMaxY, Floor2Z, Floor2GrandCeilingZ, false, 0.f, 2 });
+			R.Add({ TEXT("F2 Q1 - KNIGHTS' BANQUET HALL"), EQuarter::Q1_SouthWest, InMinX, -30.5f, -35.5f, -15.5f, Floor2Z, Floor2GrandCeilingZ, false, 0.f, 2 });
+			R.Add({ TEXT("F2 Q1 - GRAND STAIR HALL"), EQuarter::Q1_SouthWest, -29.5f, -1.0f, -35.5f, -15.5f, Floor2Z, Floor2GrandCeilingZ, false, 0.f, 2 });
+			R.Add({ TEXT("F2 Q1 - CASTELLAN'S SOLAR"), EQuarter::Q1_SouthWest, InMinX, -32.5f, InMinY, -36.5f, Floor2Z, Floor2VaultCeilingZ + 0.45f, false, 0.f, 2 });
+			R.Add({ TEXT("F2 Q1 - ROYAL CARTOGRAPHY ROOM"), EQuarter::Q1_SouthWest, -31.5f, -16.5f, InMinY, -36.5f, Floor2Z, Floor2VaultCeilingZ + 0.45f, false, 0.f, 2 });
+			R.Add({ TEXT("F2 Q1 - UPPER ARMORY GALLERY"), EQuarter::Q1_SouthWest, -15.5f, -1.0f, InMinY, -36.5f, Floor2Z, Floor2VaultCeilingZ + 0.45f, false, 0.f, 2 });
+			{
+				const FVector2D C = SWBastionCenter();
+				R.Add({ TEXT("F2 Q1 - SW BASTION UPPER TOWER"), EQuarter::Q1_SouthWest, C.X - TowerRadiusIn, C.X + TowerRadiusIn, C.Y - TowerRadiusIn, C.Y + TowerRadiusIn, Floor2Z, Floor2GrandCeilingZ, true, TowerRadiusIn, 2 });
 			}
 			return R;
 		}
@@ -538,6 +552,176 @@ namespace BigCastleLayout
 				W.Add(MoveTemp(S));
 			}
 
+			// =========================================================================
+			// FLOOR 2 - QUARTER 1 WALLS (X in [-60, 0], Y in [-60, 0], Z = 6.0..12.0 m)
+			// =========================================================================
+			// F2-0. West outer curtain wall for Floor 2 Q1 (X in [-60.0, -58.5], Y in [-60.0, 0.0]).
+			{
+				FWallSpec S;
+				S.bAlongX = false;
+				S.Fixed = MinX + OuterWallT * 0.5f;
+				S.HalfThick = OuterWallT * 0.5f;
+				S.A0 = MinY;
+				S.A1 = MaxY;
+				S.Z0 = Floor2Z;
+				S.Z1 = Floor2TopZ;
+				S.bMossy = true;
+				S.Openings = {
+					Door(-50.5f, 2.0f, Floor2Z + 4.15f, Floor2Z),           // Upper SW Bastion Watchtower arch
+					Slit(-41.0f, Floor2Z + 1.8f, Floor2Z + 4.1f),           // Castellan's Solar window
+					Slit(-30.5f, Floor2Z + 1.6f, Floor2Z + 4.6f, 0.40f),    // Knights' Banquet Hall south lancet
+					Slit(-20.5f, Floor2Z + 1.6f, Floor2Z + 4.6f, 0.40f),    // Knights' Banquet Hall north lancet
+					Slit(-8.0f, Floor2Z + 1.6f, Floor2Z + 4.85f, 0.44f),    // Upper Gothic Gallery west lancet
+				};
+				W.Add(MoveTemp(S));
+			}
+
+			// F2-1. South outer curtain wall for Floor 2 Q1 (Y in [-60.0, -58.5], X in [-58.5, 0.0]).
+			{
+				FWallSpec S;
+				S.bAlongX = true;
+				S.Fixed = MinY + OuterWallT * 0.5f;
+				S.HalfThick = OuterWallT * 0.5f;
+				S.A0 = InMinX;
+				S.A1 = 0.0f;
+				S.Z0 = Floor2Z;
+				S.Z1 = Floor2TopZ;
+				S.bMossy = true;
+				S.Openings = {
+					Slit(-52.5f, Floor2Z + 1.8f, Floor2Z + 4.1f),
+					Slit(-44.5f, Floor2Z + 1.8f, Floor2Z + 4.1f),
+					Slit(-36.5f, Floor2Z + 1.8f, Floor2Z + 4.1f),
+					Slit(-27.0f, Floor2Z + 1.8f, Floor2Z + 4.1f),
+					Slit(-21.0f, Floor2Z + 1.8f, Floor2Z + 4.1f),
+					Slit(-11.0f, Floor2Z + 1.8f, Floor2Z + 4.1f),
+					Slit(-5.0f, Floor2Z + 1.8f, Floor2Z + 4.1f),
+				};
+				W.Add(MoveTemp(S));
+			}
+
+			// F2-2. North seam wall for Floor 2 Q1 (Y in [-1.5, 0.0], X in [-58.5, 0.0]) with 2 sealed portcullises to future F2 Q3!
+			{
+				FWallSpec S;
+				S.bAlongX = true;
+				S.Fixed = MaxY - OuterWallT * 0.5f;
+				S.HalfThick = OuterWallT * 0.5f;
+				S.A0 = InMinX;
+				S.A1 = 0.0f;
+				S.Z0 = Floor2Z;
+				S.Z1 = Floor2TopZ;
+				S.bMossy = true;
+				S.Openings = {
+					Portcullis(-45.0f, 2.3f, Floor2Z + 4.6f, Floor2Z),
+					Portcullis(-15.0f, 2.3f, Floor2Z + 4.6f, Floor2Z),
+				};
+				W.Add(MoveTemp(S));
+			}
+
+			// F2-3. East seam wall for Floor 2 Q1 (X in [-1.0, 0.0], Y in [-58.5, -1.5]) with 3 sealed portcullises to future F2 Q2!
+			{
+				FWallSpec S;
+				S.bAlongX = false;
+				S.Fixed = -0.5f;
+				S.HalfThick = InnerWallT * 0.5f;
+				S.A0 = InMinY;
+				S.A1 = InMaxY;
+				S.Z0 = Floor2Z;
+				S.Z1 = Floor2TopZ;
+				S.bMossy = true;
+				S.Openings = {
+					Portcullis(-47.5f, 2.2f, Floor2Z + 4.2f, Floor2Z),
+					Portcullis(-25.5f, 2.5f, Floor2Z + 4.7f, Floor2Z),
+					Portcullis(-8.0f, 2.5f, Floor2Z + 4.7f, Floor2Z),
+				};
+				W.Add(MoveTemp(S));
+			}
+
+			// F2-4. Upper Gothic Gallery South Wall at Y = -15.0 (X in [-58.5, -1.0]).
+			{
+				FWallSpec S;
+				S.bAlongX = true;
+				S.Fixed = -15.0f;
+				S.HalfThick = InnerWallT * 0.5f;
+				S.A0 = InMinX;
+				S.A1 = -1.0f;
+				S.Z0 = Floor2Z;
+				S.Z1 = Floor2TopZ;
+				S.bMossy = true;
+				S.Openings = {
+					Door(-44.0f, 2.5f, Floor2Z + 4.6f, Floor2Z), // -> Knights' Banquet Hall
+					Door(-15.0f, 2.7f, Floor2Z + 4.7f, Floor2Z), // -> Grand Stair Hall
+				};
+				W.Add(MoveTemp(S));
+			}
+
+			// F2-5. Floor 2 Q1 Middle/South Divider Wall at Y = -36.0 (X in [-58.5, -1.0]):
+			//       Clear of Q1 stairwell well (X in [-16.0, -9.8])!
+			{
+				FWallSpec S;
+				S.bAlongX = true;
+				S.Fixed = -36.0f;
+				S.HalfThick = InnerWallT * 0.5f;
+				S.A0 = InMinX;
+				S.A1 = -1.0f;
+				S.Z0 = Floor2Z;
+				S.Z1 = Floor2TopZ;
+				S.bMossy = false;
+				S.bDarkStone = true;
+				S.Openings = {
+					Door(-45.0f, 2.2f, Floor2Z + 4.2f, Floor2Z), // Castellan's Solar <-> Banquet Hall
+					Door(-24.0f, 2.2f, Floor2Z + 4.2f, Floor2Z), // Cartography Room <-> Grand Stair Hall
+					Door(-6.0f, 2.2f, Floor2Z + 4.2f, Floor2Z),  // Upper Armory <-> Grand Stair Hall (east of stairwell!)
+				};
+				W.Add(MoveTemp(S));
+			}
+
+			// F2-6. Floor 2 Q1 N-S Partition at X = -30.0 (Y in [-35.5, -15.5]): Banquet Hall <-> Grand Stair Hall.
+			{
+				FWallSpec S;
+				S.bAlongX = false;
+				S.Fixed = -30.0f;
+				S.HalfThick = InnerWallT * 0.5f;
+				S.A0 = -35.5f;
+				S.A1 = -15.5f;
+				S.Z0 = Floor2Z;
+				S.Z1 = Floor2TopZ;
+				S.bMossy = true;
+				S.Openings = { Door(-25.5f, 2.6f, Floor2Z + 4.7f, Floor2Z) };
+				W.Add(MoveTemp(S));
+			}
+
+			// F2-7. Floor 2 Q1 N-S Partition at X = -32.0 (Y in [-58.5, -36.5]): Castellan's Solar <-> Royal Cartography Room.
+			{
+				FWallSpec S;
+				S.bAlongX = false;
+				S.Fixed = -32.0f;
+				S.HalfThick = InnerWallT * 0.5f;
+				S.A0 = InMinY;
+				S.A1 = -36.5f;
+				S.Z0 = Floor2Z;
+				S.Z1 = Floor2TopZ;
+				S.bMossy = false;
+				S.bDarkStone = true;
+				S.Openings = { Door(-47.5f, 2.1f, Floor2Z + 4.1f, Floor2Z) };
+				W.Add(MoveTemp(S));
+			}
+
+			// F2-8. Floor 2 Q1 N-S Partition at X = -16.0 (Y in [-58.5, -36.5]): Royal Cartography Room <-> Upper Armory Gallery.
+			{
+				FWallSpec S;
+				S.bAlongX = false;
+				S.Fixed = -16.0f;
+				S.HalfThick = InnerWallT * 0.5f;
+				S.A0 = InMinY;
+				S.A1 = -36.5f;
+				S.Z0 = Floor2Z;
+				S.Z1 = Floor2TopZ;
+				S.bMossy = false;
+				S.bDarkStone = true;
+				S.Openings = { Door(-47.5f, 2.1f, Floor2Z + 4.1f, Floor2Z) };
+				W.Add(MoveTemp(S));
+			}
+
 			return W;
 		}
 
@@ -553,10 +737,10 @@ namespace BigCastleLayout
 			// 4. Broad ceremonial steps ascending to Quarter 2's Royal Council Chamber Dais (+0.6 m).
 			S.Add({ FVector2D(51.2f, -25.5f), FVector2D(53.0f, -25.5f), FloorZ, CouncilDaisZ, 4.4f, 3, false, false });
 
-			// 5-6. Quarter 1 Guardhouse Grand Dog-Leg Switchback Staircase -> Guard Overlook Balcony (+2.8 m) -> Floor 2 (+5.6 m).
-			//      Sits cleanly along the solid south wall X in [-20.5, -10.5] (between doorways at -24 and -8).
+			// 5-6. Quarter 1 Guardhouse Grand Dog-Leg Switchback Staircase -> Guard Overlook Balcony (+2.8 m) -> OPEN Floor 2 Q1 (+6.0 m)!
+			//      Lands flush at X = -9.8, Y = -34.45, Z = 6.0 m inside F2 Q1 Grand Stair Hall!
 			S.Add({ FVector2D(-10.5f, -32.3f), FVector2D(-15.7f, -32.3f), FloorZ, 2.8f, 1.0f, 12, true, false });
-			S.Add({ FVector2D(-15.7f, -34.45f), FVector2D(-10.5f, -34.45f), 2.8f, 5.6f, 0.95f, 12, true, true });
+			S.Add({ FVector2D(-15.7f, -34.45f), FVector2D(-9.8f, -34.45f), 2.8f, Floor2Z, 0.95f, 14, true, true });
 
 			// 7-8. Quarter 2 Great War Hall Grand Dog-Leg Switchback Staircase -> War Hall Balcony (+2.8 m) -> Floor 2 (+5.6 m).
 			//      Sits cleanly along the solid south wall X in [+1.5, +11.5] (between X=0 and Cistern portal at +15).
@@ -881,6 +1065,65 @@ namespace BigCastleLayout
 				Sconce(C.X - 4.8f, C.Y + 2.6f, 2.45f, 0.85f, -0.5f, 64.f, 14.f);
 			}
 
+			// =========================================================================
+			// FLOOR 2 - QUARTER 1 TORCHES, BRAZIERS, FIREPLACES & UPPER BASTION CAGE
+			// =========================================================================
+			// ---- F2 Q1: Upper Gothic Gallery ----
+			Brazier(-48.0f, -8.0f, Floor2Z, 96.f, 18.f, 1.5f);
+			Brazier(-30.0f, -8.0f, Floor2Z, 96.f, 18.f, 1.5f);
+			Brazier(-12.0f, -8.0f, Floor2Z, 96.f, 18.f, 1.5f);
+			Sconce(-58.5f, -11.5f, Floor2Z + 2.75f, 1.f, 0.f, 70.f, 15.5f);
+			Sconce(-58.5f, -4.5f, Floor2Z + 2.75f, 1.f, 0.f, 70.f, 15.5f);
+			Sconce(-38.0f, -14.5f, Floor2Z + 2.75f, 0.f, 1.f, 70.f, 15.5f);
+			Sconce(-21.0f, -14.5f, Floor2Z + 2.75f, 0.f, 1.f, 70.f, 15.5f);
+			Sconce(-1.0f, -11.8f, Floor2Z + 2.75f, -1.f, 0.f, 70.f, 15.5f); // flanking East portcullis
+
+			// ---- F2 Q1: Knights' Banquet Hall ----
+			Hearth(-57.5f, -25.5f, Floor2Z, 128.f, 20.f);                   // roaring West Banquet Fireplace!
+			Brazier(-51.5f, -19.5f, Floor2Z, 92.f, 17.5f, 1.4f);
+			Brazier(-36.5f, -19.5f, Floor2Z, 92.f, 17.5f, 1.4f);
+			Brazier(-51.5f, -31.5f, Floor2Z, 92.f, 17.5f, 1.4f);
+			Brazier(-36.5f, -31.5f, Floor2Z, 92.f, 17.5f, 1.4f);
+			Sconce(-30.5f, -21.5f, Floor2Z + 2.75f, -1.f, 0.f, 70.f, 15.5f);
+			Sconce(-30.5f, -29.5f, Floor2Z + 2.75f, -1.f, 0.f, 70.f, 15.5f);
+
+			// ---- F2 Q1: Grand Stair Hall & Portrait Gallery ----
+			Brazier(-15.0f, -24.5f, Floor2Z, 102.f, 18.5f, 1.55f);          // central hall brazier
+			Brazier(-9.0f, -31.5f, Floor2Z, 94.f, 17.5f, 1.40f);            // welcoming Floor 2 stair arrival brazier!
+			Brazier(-5.0f, -21.5f, Floor2Z, 90.f, 17.f, 1.35f);
+			Sconce(-29.5f, -21.5f, Floor2Z + 2.75f, 1.f, 0.f, 70.f, 15.5f);
+			Sconce(-29.5f, -29.5f, Floor2Z + 2.75f, 1.f, 0.f, 70.f, 15.5f);
+			Sconce(-1.0f, -21.5f, Floor2Z + 2.75f, -1.f, 0.f, 70.f, 15.5f); // flanking East portcullis
+			Sconce(-1.0f, -29.5f, Floor2Z + 2.75f, -1.f, 0.f, 70.f, 15.5f);
+			Sconce(-12.5f, -35.5f, Floor2Z + 2.65f, 0.f, 1.f, 72.f, 16.f);  // right over the stair arrival landing!
+
+			// ---- F2 Q1: Castellan's Solar & Bedchamber ----
+			Hearth(-33.5f, -43.0f, Floor2Z, 118.f, 19.f);                   // warm East chamber fireplace
+			Brazier(-45.5f, -47.5f, Floor2Z, 90.f, 17.f, 1.38f);
+			Sconce(-58.5f, -46.8f, Floor2Z + 2.55f, 1.f, 0.f, 68.f, 15.f);  // flanking Upper SW Bastion arch
+			Sconce(-58.5f, -54.2f, Floor2Z + 2.55f, 1.f, 0.f, 68.f, 15.f);
+			Sconce(-48.5f, -36.5f, Floor2Z + 2.55f, 0.f, -1.f, 68.f, 15.f);
+
+			// ---- F2 Q1: Royal Cartography & Map Room ----
+			Brazier(-24.0f, -47.5f, Floor2Z, 96.f, 17.5f, 1.45f);
+			Sconce(-31.5f, -43.0f, Floor2Z + 2.55f, 1.f, 0.f, 68.f, 15.f);
+			Sconce(-16.5f, -52.5f, Floor2Z + 2.55f, -1.f, 0.f, 68.f, 15.f);
+			Sconce(-24.0f, -58.5f, Floor2Z + 2.55f, 0.f, 1.f, 68.f, 15.f);
+
+			// ---- F2 Q1: Upper Armory & Shield Gallery ----
+			Brazier(-8.0f, -52.0f, Floor2Z, 92.f, 17.f, 1.40f);
+			Sconce(-15.5f, -43.0f, Floor2Z + 2.55f, 1.f, 0.f, 68.f, 15.f);
+			Sconce(-1.0f, -43.5f, Floor2Z + 2.55f, -1.f, 0.f, 68.f, 15.f);
+			Sconce(-8.0f, -58.5f, Floor2Z + 2.55f, 0.f, 1.f, 68.f, 15.f);
+
+			// ---- F2 Q1: SW Bastion Upper Watchtower ----
+			{
+				const FVector2D C = SWBastionCenter();
+				Cage(C.X, C.Y, Floor2Z + 2.35f);
+				Sconce(C.X + 4.8f, C.Y - 2.6f, Floor2Z + 2.45f, -0.85f, 0.5f, 66.f, 14.5f);
+				Sconce(C.X + 4.8f, C.Y + 2.6f, Floor2Z + 2.45f, -0.85f, -0.5f, 66.f, 14.5f);
+			}
+
 			return T;
 		}
 	}
@@ -909,11 +1152,13 @@ namespace BigCastleLayout
 		return Data;
 	}
 
-	const FRoom* RoomAt(const FVector2D& XY)
+	const FRoom* RoomAt(const FVector& PosM)
 	{
+		const int32 TargetFloor = (PosM.Z >= 5.2f) ? 2 : 1;
+		const FVector2D XY(PosM.X, PosM.Y);
 		for (const FRoom& R : Rooms())
 		{
-			if (R.Contains(XY))
+			if (R.Floor == TargetFloor && R.Contains(XY))
 			{
 				return &R;
 			}
@@ -921,17 +1166,49 @@ namespace BigCastleLayout
 		return nullptr;
 	}
 
-	FString RoomLabelAt(const FVector2D& XY)
+	const FRoom* RoomAt(const FVector2D& XY)
 	{
-		if (const FRoom* R = RoomAt(XY))
+		return RoomAt(FVector(XY.X, XY.Y, 0.f));
+	}
+
+	FString RoomLabelAt(const FVector& PosM)
+	{
+		if (const FRoom* R = RoomAt(PosM))
 		{
 			return R->Name;
 		}
-		if (XY.Y >= 0.f)
+		if (PosM.Z >= 5.2f)
 		{
-			return XY.X < 0.f ? TEXT("Q3 - BIG CASTLE (FLOOR 1)") : TEXT("Q4 - BIG CASTLE (FLOOR 1)");
+			return TEXT("F2 Q1 - BIG CASTLE (FLOOR 2)");
 		}
-		return XY.X < 0.f ? TEXT("Q1 - BIG CASTLE (FLOOR 1)") : TEXT("Q2 - BIG CASTLE (FLOOR 1)");
+		if (PosM.Y >= 0.f)
+		{
+			return PosM.X < 0.f ? TEXT("Q3 - BIG CASTLE (FLOOR 1)") : TEXT("Q4 - BIG CASTLE (FLOOR 1)");
+		}
+		return PosM.X < 0.f ? TEXT("Q1 - BIG CASTLE (FLOOR 1)") : TEXT("Q2 - BIG CASTLE (FLOOR 1)");
+	}
+
+	FString RoomLabelAt(const FVector2D& XY)
+	{
+		return RoomLabelAt(FVector(XY.X, XY.Y, 0.f));
+	}
+
+	bool IsInsideFloor2(float X, float Y)
+	{
+		if (X >= InMinX && X <= -1.0f && Y >= InMinY && Y <= InMaxY)
+		{
+			return true;
+		}
+		const FVector2D P(X, Y);
+		if (FVector2D::DistSquared(P, SWBastionCenter()) <= FMath::Square(TowerRadiusIn))
+		{
+			return true;
+		}
+		if (FMath::Abs(Y - (-50.5f)) <= 2.0f && X >= -61.5f && X <= InMinX)
+		{
+			return true;
+		}
+		return false;
 	}
 
 	bool IsInsideCastle(float X, float Y)
@@ -1024,6 +1301,11 @@ namespace BigCastleLayout
 		{
 			Offer(2.8f);
 		}
+		// Floor 2 Quarter 1 walkable deck at Z = 6.0 m (everywhere inside F2 Q1 except the open Q1 stairwell well!).
+		if (IsInsideFloor2(PosM.X, PosM.Y) && !IsInQ1StairWell(PosM.X, PosM.Y))
+		{
+			Offer(Floor2Z);
+		}
 		if (PosM.X >= 1.5f && PosM.X <= 6.5f && PosM.Y >= -35.5f && PosM.Y <= -31.3f)
 		{
 			Offer(2.8f);
@@ -1062,16 +1344,22 @@ namespace BigCastleLayout
 		return Best;
 	}
 
-	TArray<FBox2D> WallFootprints2D()
+	TArray<FBox2D> WallFootprints2D(int32 Floor)
 	{
 		TArray<FBox2D> Out;
 		for (const FWallSpec& W : Walls())
 		{
-			// Collect sorted door openings (BottomZ <= 0.1 and not a sealed portcullis) so solid wall runs show doorways on the minimap.
+			const int32 WallFloor = (W.Z0 >= 5.0f) ? 2 : 1;
+			if (WallFloor != Floor)
+			{
+				continue;
+			}
+			// Collect sorted door openings (BottomZ <= FloorBase + 0.1 and not a sealed portcullis) so solid wall runs show doorways on the minimap.
+			const float BaseZ = (Floor == 2) ? Floor2Z : FloorZ;
 			TArray<FVector2D> Gaps;
 			for (const FOpening& O : W.Openings)
 			{
-				if (!O.bArrowSlit && !O.bPortcullis && O.BottomZ <= 0.1f)
+				if (!O.bArrowSlit && !O.bPortcullis && O.BottomZ <= BaseZ + 0.1f)
 				{
 					Gaps.Add(FVector2D(O.Center - O.HalfWidth, O.Center + O.HalfWidth));
 				}
