@@ -147,11 +147,12 @@ void AFPSHUD::AddButton(const FBox2D& Rect, const FString& Label, EMenuButton Wh
 
 void AFPSHUD::SetScreen(EMenuScreen InScreen)
 {
-	if (InScreen != Screen && (InScreen == EMenuScreen::Save || InScreen == EMenuScreen::Codes || InScreen == EMenuScreen::TestCount))
+	if (InScreen != Screen && (InScreen == EMenuScreen::Save || InScreen == EMenuScreen::Codes || InScreen == EMenuScreen::TestCount || InScreen == EMenuScreen::LabyrinthCode))
 	{
 		Typed.Reset();
 		bShift = InScreen == EMenuScreen::Save; // names start with a capital; codes are typed in lower case
 	}
+	LabyrinthTaps.Taps = 0;
 	Screen = InScreen;
 }
 
@@ -165,7 +166,7 @@ void AFPSHUD::TypeChar(TCHAR Ch)
 		}
 		return;
 	}
-	if (Typed.Len() >= 24)
+	if (Typed.Len() >= MaxTyped)
 	{
 		return;
 	}
@@ -960,6 +961,7 @@ void AFPSHUD::DrawMenu()
 		return;
 	case EMenuScreen::Extras: DrawExtras(); return;
 	case EMenuScreen::LabyrinthLevels: DrawLabyrinthLevels(); return;
+	case EMenuScreen::LabyrinthCode: DrawTextEntry(TEXT("SECRET CODE"), TEXT("Type a code")); return;
 	case EMenuScreen::SpecialChoice: DrawSpecialChoice(); return;
 	case EMenuScreen::HowToPlay: DrawHowToPlay(); return;
 	case EMenuScreen::Difficulty: DrawDifficulty(); return;
@@ -1588,6 +1590,11 @@ void AFPSHUD::DrawLabyrinthLevels()
 	const FVector2D BackSize(620.f * S, 96.f * S);
 	const FVector2D BackPos(W * 0.5f - BackSize.X * 0.5f, Y0 + Rows * CellH + (Rows - 1) * GapY + 34.f * S);
 	AddButton(FBox2D(BackPos, BackPos + BackSize), TEXT("BACK"), EMenuButton::Back, 0, false);
+	if (GM && GM->AreAllLabyrinthLevelsOpen())
+	{
+		DrawNotice(H * 0.94f);
+		return; // no locked ones left to talk about
+	}
 	Text(bLockedToday ? TEXT("Once a day you can play a locked level: beat it, and it and the next one are unlocked")
 		: TEXT("Today's locked level has been played  -  the next one tomorrow"),
 		FVector2D(W * 0.5f, BackPos.Y + BackSize.Y + 44.f * S), 0.95f, bLockedToday ? FLinearColor(0.6f, 1.f, 0.55f) : FLinearColor(0.75f, 0.75f, 0.78f));

@@ -80,6 +80,9 @@ public:
 	bool CanPlayLockedLabyrinth() const;
 	/** Plays a locked level and takes the day's go (saved at once). False = it was taken already. */
 	bool StartLockedLabyrinthLevel(int32 Level);
+	bool AreAllLabyrinthLevelsOpen() const { return LabyrinthRules::AreAllUnlocked(LabyrinthHighestReached, LabyrinthOpened); }
+	/** The secret code: every level open for good (saved at once), no records. False = another code. */
+	bool ApplyLabyrinthCode(const FString& Typed);
 	/** SURVIVAL MULTIPLAYER, HOST: that map loads as a listen server (MultiRules::HostOptions); the game starts once
 	 *  player 2 has joined. */
 	void StartMultiHost(MultiRules::EMap Map);

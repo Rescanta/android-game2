@@ -30,6 +30,7 @@
 #include "Game/LakeGameMode.h"
 #include "Player/Explosives.h"
 #include "Player/FPSCharacter.h"
+#include "Player/FPSPlayerController.h"
 #include "UI/FPSHUD.h"
 #include "HighResScreenshot.h"
 #include "Kismet/GameplayStatics.h"
@@ -268,7 +269,7 @@ void ALakeShotDirector::Setup()
 		// 8. Labyrinth Escaped Victory screen with finish time & NEW RECORD!
 		FShot Vic{ TEXT("88h_labyrinth_victory"), Start };
 		Vic.HudMode = 2;
-		Vic.MenuScreen = 35;
+		Vic.MenuScreen = 37;
 		Vic.Delay = 0.6f;
 		Shots.Add(Vic);
 
@@ -912,7 +913,7 @@ void ALakeShotDirector::Setup()
 	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
 		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_day_locked"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save"),
-		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play"), TEXT("19y_new_game_after_death"), TEXT("19z_special_instinct"), TEXT("19z2_special_rage"), TEXT("19z3_shop_no_upgrades"), TEXT("19z4_difficulty"), TEXT("19z5_difficulty_more"), TEXT("19z6_labyrinth_grid"), TEXT("19z7_multi"), TEXT("19z8_multi_maps") };
+		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play"), TEXT("19y_new_game_after_death"), TEXT("19z_special_instinct"), TEXT("19z2_special_rage"), TEXT("19z3_shop_no_upgrades"), TEXT("19z4_difficulty"), TEXT("19z5_difficulty_more"), TEXT("19z6_labyrinth_grid"), TEXT("19z7_multi"), TEXT("19z8_multi_maps"), TEXT("19z9_labyrinth_code"), TEXT("19za_labyrinth_all_open") };
 	for (int32 Screen = 1; Screen <= UE_ARRAY_COUNT(MenuNames); ++Screen)
 	{
 		FShot M{ MenuNames[Screen - 1], Spawn };
@@ -1794,7 +1795,19 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					GM->SetLabyrinthPreviewForShots(FMath::Max(1, ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, false);
 					HUD->SetScreen(EMenuScreen::LabyrinthLevels);
 				}
-				else if (M == 35)
+				else if (M == 35 || M == 36)
+				{
+					if (M == 35)
+					{
+						HUD->SetScreen(EMenuScreen::LabyrinthCode);
+						HUD->GetTyped() = LabyrinthRules::UnlockAllCode;
+					}
+					else if (AFPSPlayerController* Typist = Cast<AFPSPlayerController>(PC))
+					{
+						Typist->SubmitTypedSoon(LabyrinthRules::UnlockAllCode); // as from the phone's keyboard, on the screen of the shot before
+					}
+				}
+				else if (M == 37)
 				{
 					GM->SetLabyrinthPreviewForShots(FMath::Max(1, ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, true);
 					HUD->SetScreen(EMenuScreen::None);

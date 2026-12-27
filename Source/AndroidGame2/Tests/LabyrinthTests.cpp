@@ -7,6 +7,7 @@
 #include "Game/LabyrinthRules.h"
 #include "Game/LakeSave.h"
 #include "Kismet/GameplayStatics.h"
+#include "UI/FPSHUD.h"
 #include "World/LabyrinthLayout.h"
 #include "World/LakeTerrain.h"
 #include "World/LakeWorld.h"
@@ -95,6 +96,27 @@ bool FLabyrinthLockedADayTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("the normal way goes on"), CanPlay(3, Reached, Opened) && !CanPlay(4, Reached, Opened));
 	RecordEscape(Reached, Beaten, Best, Opened, 12, 500.0);
 	TestTrue(TEXT("the last level opens only itself"), CanPlay(12, Reached, Opened) && !CanPlay(11, Reached, Opened) && !Opened.Contains(13));
+
+	// The secret code after 7 refused taps in a row: everything open, no records.
+	FSecretTapCounter Taps;
+	for (int32 i = 1; i < SecretTaps; ++i)
+	{
+		TestFalse(TEXT("not yet"), Taps.Tap());
+	}
+	TestTrue(TEXT("the 7th tap asks for the code"), SecretTaps == 7 && Taps.Tap());
+	TestFalse(TEXT("then it starts over"), Taps.Tap());
+	TestTrue(TEXT("the code"), IsUnlockAllCode(TEXT("unlockAllLabyrinthLevels")) && IsUnlockAllCode(TEXT("unlockalllabyrinthlevels")));
+	TestFalse(TEXT("other codes"), IsUnlockAllCode(TEXT("")) || IsUnlockAllCode(TEXT("unlockAllLabyrinthLevel")) || IsUnlockAllCode(TEXT("skipLevel3")));
+	TestTrue(TEXT("it can be typed whole"), FCString::Strlen(UnlockAllCode) <= AFPSHUD::MaxTyped);
+	TestFalse(TEXT("some are still locked"), AreAllUnlocked(Reached, Opened));
+	TestTrue(TEXT("all open"), AreAllUnlocked(TotalLevels, {}));
+	{
+		int32 AllReached = TotalLevels, AllBeaten = 0;
+		TArray<double> AllBest;
+		TArray<int32> AllOpened;
+		RecordEscape(AllReached, AllBeaten, AllBest, AllOpened, 5, 90.0);
+		TestTrue(TEXT("they stay open after a level is beaten, and only that one has a record"), AreAllUnlocked(AllReached, AllOpened) && NumBeaten(AllBest) == 1);
+	}
 
 	// All of it is in the save file.
 	ULakeSaveGame* Save = NewObject<ULakeSaveGame>();

@@ -573,6 +573,21 @@ bool ALakeGameMode::StartLockedLabyrinthLevel(int32 Level)
 	return true;
 }
 
+bool ALakeGameMode::ApplyLabyrinthCode(const FString& Typed)
+{
+	if (!LabyrinthRules::IsUnlockAllCode(Typed))
+	{
+		return false;
+	}
+	LabyrinthHighestReached = LabyrinthRules::TotalLevels;
+	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
+	{
+		Saves->LabyrinthHighestReached = LabyrinthHighestReached;
+		Saves->Write();
+	}
+	return true;
+}
+
 void ALakeGameMode::StartTest(const TestRules::FTestConfig& Config)
 {
 	if (bTest && MatchState != ELakeMatchState::Dead && MatchState != ELakeMatchState::Menu)

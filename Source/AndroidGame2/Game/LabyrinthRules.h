@@ -65,6 +65,46 @@ namespace LabyrinthRules
 		return LastDay != Today;
 	}
 
+	/** Every level of the grid is open. */
+	inline bool AreAllUnlocked(int32 HighestReached, const TArray<int32>& Opened)
+	{
+		for (int32 Level = 1; Level <= TotalLevels; ++Level)
+		{
+			if (!IsUnlocked(Level, HighestReached, Opened))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** Secret (user's wish): the day's go taken, this many taps in a row on locked levels ask for a code... */
+	inline constexpr int32 SecretTaps = 7;
+	/** ...and this one opens every level for good, without any records. */
+	inline constexpr const TCHAR* UnlockAllCode = TEXT("unlockAllLabyrinthLevels");
+
+	/** Case and spaces don't matter, as with the other codes. */
+	inline bool IsUnlockAllCode(const FString& Typed)
+	{
+		return Typed.Replace(TEXT(" "), TEXT("")).Equals(UnlockAllCode, ESearchCase::IgnoreCase);
+	}
+
+	/** Counts the refused taps on locked levels. */
+	struct FSecretTapCounter
+	{
+		int32 Taps = 0;
+		/** True on the last of SecretTaps taps (then it starts over). */
+		bool Tap()
+		{
+			if (++Taps < SecretTaps)
+			{
+				return false;
+			}
+			Taps = 0;
+			return true;
+		}
+	};
+
 	/** True when this level spawns enemies (none has for now). */
 	inline bool HasEnemies(int32 Level)
 	{
