@@ -598,6 +598,16 @@ UPointLightComponent* ALakeWorld::AddLabyrinthLamp(const FVector& AtM, bool bInd
 	return Lamp;
 }
 
+const FLabyrinthNav& ALakeWorld::GetLabyrinthNav() const
+{
+	if (!LabyrinthNav.IsBuilt())
+	{
+		LabyrinthNav.Build(LabyrinthLayout::GetMaze(Terrain.LabyrinthLevel), !LabyrinthThemes::Get(Terrain.LabyrinthLevel).bRoof);
+	}
+	LabyrinthNav.SetOpenDoors(LabyrinthRun.bOpen);
+	return LabyrinthNav;
+}
+
 void ALakeWorld::BuildLabyrinthGates()
 {
 	using namespace LabyrinthLayout;

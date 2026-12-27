@@ -1192,6 +1192,7 @@ void ALakeWorld::ClearGenerated()
 {
 	ClearHouse();
 	GrandCastleNav = FGrandCastleNav();
+	LabyrinthNav = FLabyrinthNav();
 	BakedLight = FBakedLight();
 	BakedLightTexture = nullptr;
 	TorchFlames = nullptr;

@@ -84,6 +84,9 @@ public:
 	/** Engine basic shape (Sphere, Cylinder, Cube, Cone) and /Game/Lake/Materials material by name. */
 	static UStaticMesh* Shape(const TCHAR* Name);
 	static UMaterialInterface* LakeMaterial(const TCHAR* Name);
+	/** LABYRINTH: cells to go to its target through the passages, -1 = no way there. */
+	int32 GetMazeSteps() const { return MazeSteps; }
+	bool CanSeeTarget() const { return bLineOfSight; }
 	/** Can the gunner's kick throw it back? */
 	virtual bool CanBePushed() const { return true; }
 
@@ -131,6 +134,7 @@ protected:
 
 	/** Line of sight to the target and the next waypoint, refreshed 4x a second. bDirect: fly straight (no lake detour). */
 	void UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect = false);
+	/** (In a labyrinth somebody behind a wall is as far away as the way to them is long: nobody strikes at walls.) */
 	FEnemySense SensePlayer() const;
 	/** In and about the Lake castle: the waypoint over its stairs and round its walls instead (LakeCastleNav). False = not there. */
 	bool RouteThroughLakeCastle();
@@ -157,6 +161,8 @@ protected:
 	FVector2D Waypoint = FVector2D::ZeroVector;
 	/** GRAND CASTLE: wall-gun walls close every way to the target (the waypoint leads up to one of them). */
 	bool bWalledOff = false;
+	/** LABYRINTH: cells to go to the target through the passages (FLabyrinthNav), -1 = no way there. */
+	int32 MazeSteps = 0;
 	TWeakObjectPtr<APawn> Target;
 	FVector FleeOrigin = FVector::ZeroVector;
 	FVector HutHideTarget = FVector::ZeroVector;

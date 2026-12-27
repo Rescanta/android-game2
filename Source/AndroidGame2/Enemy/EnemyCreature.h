@@ -7,6 +7,7 @@
 #include "Enemy/EnemyBrains.h"
 #include "Enemy/FireBreath.h"
 #include "Game/CastleSurvivalRules.h"
+#include "Game/LabyrinthFoes.h"
 #include "Game/LevelPlan.h"
 #include "EnemyCreature.generated.h"
 
@@ -490,6 +491,9 @@ public:
 	void MakeFireFlyer(int32 Wave);
 	/** Castle Defence's giant: fits under the gate, 3x the health of others his size. Before FinishSpawning. */
 	void MakeCastleGiant();
+	/** LABYRINTH: one of its five kinds (LabyrinthFoes; Number: of its group), sized and paced for the passages. Before FinishSpawning. */
+	void MakeLabyrinthFoe(LabyrinthFoes::EFoe Foe, int32 Number = 0);
+	LabyrinthFoes::EFoe GetLabyrinthFoe() const { return LabyrinthFoe; }
 	bool IsFireFlyer() const { return bFireFlyer; }
 	void HoldFireForShots(const FVector& Aim);
 	const FFireBreath& GetFireBreath() const { return FireBreath; }
@@ -731,6 +735,10 @@ private:
 	UFUNCTION()
 	void OnRep_SpearState();
 	bool bCastleFlyer = false;
+	LabyrinthFoes::EFoe LabyrinthFoe = LabyrinthFoes::EFoe::Count; // (Count: none of them)
+	/** LABYRINTH: under a roof lit like the rooms (lighting channel 1, which the sun isn't), on an open storey by the sun. */
+	void UpdateRoomLight();
+	int8 InRoom = -1;
 	bool bBigWings = false;
 	float WingScale = 1.f;
 	float CastleApproachOffsetY = 0.f;

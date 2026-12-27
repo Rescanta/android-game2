@@ -151,6 +151,9 @@ bool FMusicRulesTest::RunTest(const FString& Parameters)
 	// Labyrinth mode plays suspenseful Fog track
 	In.Mode = EMusicMode::Labyrinth;
 	TestTrue(TEXT("Labyrinth -> Fog suspense track"), MusicRules::SelectTrack(In) == EMusicTrack::Fog);
+	In.bBossActive = true;
+	TestTrue(TEXT("... and the boss's while the brute with the axe is after the player"), MusicRules::SelectTrack(In) == EMusicTrack::BossCastle);
+	In.bBossActive = false;
 
 	// 3. FOG, RUINS and NOTHINGNESS: their own track, also at low HP (intense only for Lake and Castle Defence)
 	In.RemainingEnemies = 6;
@@ -314,6 +317,7 @@ bool FLowHealthRegenTest::RunTest(const FString& Parameters)
 	TestNearlyEqual(TEXT("castle, against the boss"), Run(EMusicMode::Castle, 20.f, 240.f, 9, true, 10.5f), 30.f, 0.01f);
 	TestNearlyEqual(TEXT("late Lake days, whose music never turns intense"), Run(EMusicMode::Lake, 20.f, 240.f, 12, true, 10.5f), 30.f, 0.01f);
 	TestNearlyEqual(TEXT("not above the limit"), Run(EMusicMode::Lake, 100.f, 240.f, 1, false, 10.f), 100.f, 0.01f);
+	TestNearlyEqual(TEXT("in a labyrinth"), Run(EMusicMode::Labyrinth, 20.f, 240.f, 1, false, 10.5f), 30.f, 0.01f);
 	TestNearlyEqual(TEXT("not on the maps without intense music"), Run(EMusicMode::Fog, 20.f, 240.f, 1, false, 10.f), 20.f, 0.01f);
 	FMusicStateInput Dead;
 	Dead.bPlaying = true;
