@@ -453,7 +453,7 @@ void AFPSHUD::DrawGame()
 			}
 			if (GM->IsBigCastle())
 			{
-				Text(TEXT("Big Castle  -  Floor 1 (4/4) + Floor 2 (1/4)  -  18,000 m^2"), FVector2D(W * 0.5f, H * 0.25f), 1.3f, FLinearColor(1.f, 0.86f, 0.45f));
+				Text(TEXT("Big Castle  -  Floor 1 & Floor 2 Complete  -  28,800 m^2"), FVector2D(W * 0.5f, H * 0.25f), 1.3f, FLinearColor(1.f, 0.86f, 0.45f));
 				return;
 			}
 			if (GM->IsGrandCastle())
@@ -2019,7 +2019,7 @@ void AFPSHUD::DrawSurvivalMaps()
 		const FBox2D Card(FVector2D(X, Top), FVector2D(X + CardW, Top + CardH));
 		const int32 Best = !GM ? 0 : Map == SurvivalMaps::EMap::Fog ? GM->GetSurvivalBest() : Map == SurvivalMaps::EMap::Ruins ? GM->GetSurvival2Best() : 0;
 		const FString TopLabel = Map == SurvivalMaps::EMap::GrandCastle ? FString(TEXT("2 FLOORS (20,000 m2) - EXPLORE"))
-			: Map == SurvivalMaps::EMap::BigCastle ? FString(TEXT("FLOOR 1 + 1/4 F2 - EXPLORE"))
+			: Map == SurvivalMaps::EMap::BigCastle ? FString(TEXT("2 FLOORS (28,800 m2) - EXPLORE"))
 			: SurvivalMaps::RecordLine(Best);
 		const SurvivalMaps::FInfo& Info = SurvivalMaps::Get(Map);
 		DrawMapCard(Card, Info.Texture, Info.Name, TopLabel, bOpen, EMenuButton::Survival, i, NumMaps <= 2 ? 2.2f : NumMaps == 3 ? 1.75f : 1.45f, NumMaps <= 2 ? 1.4f : NumMaps == 3 ? 1.1f : 0.92f);
@@ -3641,12 +3641,20 @@ void AFPSHUD::DrawBigCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 
 	if (bFloor2)
 	{
-		// Floor 2 architectural plan: dimmed footprint for unbuilt Q2/Q3/Q4, bright stone for built Floor 2 Quarter 1 (3,600 m^2 + SW Bastion Tower)!
-		Rect(BigCastleLayout::MinX, BigCastleLayout::MaxX, BigCastleLayout::MinY, BigCastleLayout::Q3MaxY, FLinearColor(0.11f, 0.11f, 0.13f, 0.55f));
-		Rect(BigCastleLayout::MinX, 0.0f, BigCastleLayout::MinY, 0.0f, FLinearColor(0.27f, 0.25f, 0.22f, 0.90f));
+		// Complete Floor 2 architectural plan: full 120 x 120 m Floor 2 (14,400 m^2) + all 4 Upper Corner Bastion Watchtowers!
+		Rect(BigCastleLayout::MinX, BigCastleLayout::MaxX, BigCastleLayout::MinY, BigCastleLayout::Q3MaxY, FLinearColor(0.27f, 0.25f, 0.22f, 0.90f));
 		Circle(ToMap(BigCastleLayout::SWBastionCenter()), 9.f * UIScale, FLinearColor(0.27f, 0.25f, 0.22f, 0.92f), 14);
-		// Open stairwell well down to Floor 1 in warm amber!
+		Circle(ToMap(BigCastleLayout::SEBastionCenter()), 9.f * UIScale, FLinearColor(0.27f, 0.25f, 0.22f, 0.92f), 14);
+		Circle(ToMap(BigCastleLayout::NWBastionCenter()), 9.f * UIScale, FLinearColor(0.27f, 0.25f, 0.22f, 0.92f), 14);
+		Circle(ToMap(BigCastleLayout::NEBastionCenter()), 9.f * UIScale, FLinearColor(0.27f, 0.25f, 0.22f, 0.92f), 14);
+		// Floor 2 landmarks: 2-storey open Cloister sky well (Q3) + Upper Crown Dais (Q3)!
+		Rect(-50.5f, -32.5f, 25.0f, 35.0f, FLinearColor(0.09f, 0.14f, 0.24f, 0.92f));
+		Rect(-24.0f, -11.0f, 53.5f, 58.5f, FLinearColor(0.46f, 0.32f, 0.16f, 0.90f));
+		// All 4 open stairwell wells down to Floor 1 in warm amber (Q1, Q2, Q3 & Q4)!
 		Rect(-16.0f, -9.8f, -35.5f, -33.3f, FLinearColor(0.85f, 0.62f, 0.18f, 0.95f));
+		Rect(6.0f, 12.2f, -35.5f, -33.3f, FLinearColor(0.85f, 0.62f, 0.18f, 0.95f));
+		Rect(-28.0f, -21.8f, 40.5f, 42.7f, FLinearColor(0.85f, 0.62f, 0.18f, 0.95f));
+		Rect(6.0f, 12.2f, 40.5f, 42.7f, FLinearColor(0.85f, 0.62f, 0.18f, 0.95f));
 		for (const FBox2D& WBox : BigCastleLayout::WallFootprints2D(2))
 		{
 			Rect(float(WBox.Min.X), float(WBox.Max.X), float(WBox.Min.Y), float(WBox.Max.Y), FLinearColor(0.82f, 0.78f, 0.68f, 0.96f));
@@ -3692,7 +3700,7 @@ void AFPSHUD::DrawBigCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	Frame.SetColor(FLinearColor(0.78f, 0.66f, 0.42f, 0.85f));
 	Frame.LineThickness = 2.5f;
 	Canvas->DrawItem(Frame);
-	Text(bFloor2 ? TEXT("FLOOR 2 (1/4)  -  3,600 m^2") : TEXT("FLOOR 1 (4/4)  |  FLOOR 2 (1/4)"),
+	Text(bFloor2 ? TEXT("FLOOR 2 (4/4)  -  14,400 m^2") : TEXT("FLOOR 1 (4/4)  |  FLOOR 2 (4/4)"),
 		TopLeft + FVector2D(MapW * 0.5f, MapH + 14.f * UIScale), 0.68f, FLinearColor(0.9f, 0.82f, 0.65f, 0.92f));
 
 	// Player position + facing arrow (+Y North up, +X East right!).

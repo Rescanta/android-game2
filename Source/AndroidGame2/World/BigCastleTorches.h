@@ -23,7 +23,7 @@ class ANDROIDGAME2_API UBigCastleTorchesComponent : public USceneComponent
 
 public:
 	static constexpr int32 LightPoolSize = 12;
-	static constexpr int32 MaxFlameQuads = 220;
+	static constexpr int32 MaxFlameQuads = 340;
 
 	UBigCastleTorchesComponent();
 

@@ -150,7 +150,18 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("99c_bc_f2_upper_gallery"), Look(Pt(-54.f, -8.0f, 8.15f), Pt(-6.f, -8.0f, 8.05f)) });
 		Shots.Add({ TEXT("99d_bc_f2_castellan_solar"), Look(Pt(-44.f, -43.5f, 7.9f), Pt(-53.f, -55.f, 7.6f)) });
 		Shots.Add({ TEXT("99e_bc_f2_cartography_room"), Look(Pt(-24.f, -41.5f, 7.95f), Pt(-24.f, -55.f, 7.3f)) });
-		// Live HUD with Big Castle complete Floor 1 + Floor 2 (1/4) floorplan minimap & room banner
+		// Floor 2 Quarter 2 shots (+3,600 m^2 -> 7,200 m^2 South half of Floor 2!)
+		Shots.Add({ TEXT("99f_bc_f2_q2_ballroom"), Look(Pt(13.5f, -33.5f, 8.0f), Pt(22.f, -18.5f, 7.9f)) });
+		Shots.Add({ TEXT("99g_bc_f2_q2_library"), Look(Pt(33.5f, -25.5f, 8.1f), Pt(57.5f, -25.5f, 8.1f)) });
+		Shots.Add({ TEXT("99h_bc_f2_q2_archery_gallery"), Look(Pt(21.f, -52.5f, 8.0f), Pt(7.5f, -37.5f, 7.8f)) });
+		Shots.Add({ TEXT("99i_bc_f2_q2_treasury"), Look(Pt(38.f, -40.5f, 7.95f), Pt(38.f, -55.5f, 7.3f)) });
+		Shots.Add({ TEXT("99j_bc_f2_q2_upper_spine"), Look(Pt(-28.f, -8.0f, 8.15f), Pt(30.f, -8.0f, 8.1f)) });
+		// Floor 2 Quarter 3 & Quarter 4 shots (Complete 4/4 Floor 2 = 14,400 m^2!)
+		Shots.Add({ TEXT("99k_bc_f2_q3_cloister"), Look(Pt(-54.f, 22.8f, 8.0f), Pt(-36.f, 33.5f, 8.2f)) });
+		Shots.Add({ TEXT("99l_bc_f2_q3_crown_hall"), Look(Pt(-17.5f, 42.5f, 8.1f), Pt(-17.5f, 57.5f, 8.3f)) });
+		Shots.Add({ TEXT("99m_bc_f2_q4_colonnade"), Look(Pt(3.5f, 30.f, 8.1f), Pt(28.f, 30.f, 8.0f)) });
+		Shots.Add({ TEXT("99n_bc_f2_q4_command_hall"), Look(Pt(13.5f, 43.2f, 8.05f), Pt(26.5f, 56.5f, 7.8f)) });
+		// Live HUD with Big Castle complete Floor 1 + Floor 2 (4/4) floorplan minimap & room banner
 		FShot Hud{ TEXT("98_bc_hud"), Start };
 		Hud.HudMode = 2;
 		Hud.Delay = 1.4f;

@@ -26,11 +26,11 @@ namespace BigCastleLayout
 	constexpr float Q3InMaxY = Q3MaxY - 1.5f; // +58.5
 	constexpr float Q3InMaxX = -1.5f;  // Q3/Q4 divider wall west face
 
-	/** Footprint area of one quarter (3,600 m^2), complete Floor 1 (14,400 m^2), and Floor 2 built so far (1/4 = 3,600 m^2). */
+	/** Footprint area of one quarter (3,600 m^2), complete Floor 1 (14,400 m^2), and complete Floor 2 (4/4 = 14,400 m^2, total 28,800 m^2!). */
 	constexpr float QuarterAreaSqM = 60.f * 60.f;
 	constexpr int32 BuiltQuarters = 4;
 	constexpr float BuiltAreaSqM = QuarterAreaSqM * float(BuiltQuarters);
-	constexpr int32 Floor2BuiltQuarters = 1;
+	constexpr int32 Floor2BuiltQuarters = 4;
 	constexpr float Floor2BuiltAreaSqM = QuarterAreaSqM * float(Floor2BuiltQuarters);
 
 	/** Master vertical dimensions (metres). Floor 2 starts cleanly at Z = StoreyHeight (6.0 m). */
@@ -46,6 +46,7 @@ namespace BigCastleLayout
 	constexpr float GrandCeilingZ = StoreyHeight - SlabThick;          // 5.6 m clear in Floor 1 grand halls
 	constexpr float VaultCeilingZ = 4.35f;                             // lower stone vault in Floor 1 side chambers
 	constexpr float Floor2Z = StoreyHeight;                            // 6.0 m walkable Floor 2 deck
+	constexpr float Floor2CrownDaisZ = Floor2Z + 0.6f;                 // 6.6 m raised dais in F2 Q3 Upper Crown Hall
 	constexpr float Floor2TopZ = StoreyHeight * 2.f;                   // 12.0 m roof / future Floor 3 base
 	constexpr float Floor2GrandCeilingZ = Floor2TopZ - SlabThick;      // 11.6 m clear in Floor 2 grand halls
 	constexpr float Floor2VaultCeilingZ = Floor2Z + VaultCeilingZ;     // 10.35 m vaulted ceiling in Floor 2 side chambers
@@ -72,6 +73,24 @@ namespace BigCastleLayout
 	inline bool IsInQ1StairWell(float X, float Y)
 	{
 		return X >= -16.0f && X <= -9.8f && Y >= -35.5f && Y <= -33.3f;
+	}
+
+	/** True when XY lies inside Quarter 2's open Floor 1 -> Floor 2 switchback stairwell well. */
+	inline bool IsInQ2StairWell(float X, float Y)
+	{
+		return X >= 6.0f && X <= 12.2f && Y >= -35.5f && Y <= -33.3f;
+	}
+
+	/** True when XY lies inside Quarter 3's open Floor 1 -> Floor 2 switchback stairwell well. */
+	inline bool IsInQ3StairWell(float X, float Y)
+	{
+		return X >= -28.0f && X <= -21.8f && Y >= 40.5f && Y <= 42.7f;
+	}
+
+	/** True when XY lies inside Quarter 4's open Floor 1 -> Floor 2 switchback stairwell well. */
+	inline bool IsInQ4StairWell(float X, float Y)
+	{
+		return X >= 6.0f && X <= 12.2f && Y >= 40.5f && Y <= 42.7f;
 	}
 
 	/** True when XY lies inside Quarter 3's open-to-the-midnight-sky Inner Cloister Courtyard lightwell. */
