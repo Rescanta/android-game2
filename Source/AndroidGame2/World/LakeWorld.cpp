@@ -11,6 +11,7 @@
 #include "World/CastleLayout.h"
 #include "World/CastleNav.h"
 #include "World/RuinsLayout.h"
+#include "World/GrandCastleLayout.h"
 #include "Game/SurvivalRules.h"
 #include "Game/TestRules.h"
 #include "World/GrassRing.h"
@@ -200,6 +201,10 @@ void ALakeWorld::PostInitializeComponents()
 				LabLevel = FMath::Max(1, FCString::Atoi(Opt));
 			}
 			Terrain = FLakeTerrain::MakeLabyrinth(LabLevel);
+		}
+		else if (World->URL.HasOption(TEXT("GrandCastle")))
+		{
+			Terrain = FLakeTerrain::MakeGrandCastle();
 		}
 		else if (World->URL.HasOption(TEXT("Survival2")))
 		{
@@ -549,6 +554,14 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 			Sun->SetIntensity(5.0f);
 			Sun->SetLightColor(FLinearColor(1.0f, 0.94f, 0.84f));
 		}
+		else if (Terrain.bGrandCastle)
+		{
+			// Enclosed torchlit medieval castle interior: very soft warm-neutral directional relief while the
+			// warm room point lights + bounced ambient skylight do the main illumination across all 6 faces.
+			Sun->SetWorldRotation(FRotator(-55.f, 35.f, 0.f));
+			Sun->SetIntensity(0.14f);
+			Sun->SetLightColor(FLinearColor(0.95f, 0.88f, 0.80f));
+		}
 		else if (Terrain.bRuins)
 		{
 			// Brooding overcast storm lighting with dramatic cool silver sunlight slicing from the cloud break!
@@ -575,21 +588,47 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 		// A low sun barely lights the flat ground, while the unlit grass stays bright: more sky light then, so the ground
 		// between the grass blades doesn't go black.
 		const float LowSun = 1.f - FMath::Clamp((S.Elevation - 6.f) / 30.f, 0.f, 1.f);
-		Sky->SetIntensity(Terrain.bLabyrinth ? 0.75f : Terrain.bRuins ? 1.25f : S.bNight ? 0.25f : 1.f + 2.5f * LowSun);
-		if (!Sky->bRealTimeCapture)
+		if (Terrain.bGrandCastle)
 		{
+			// Capture the enclosing warm GrandCastleAmbientDome once, with non-black lower hemisphere so vaulted
+			// ceilings, arch soffits, West/South walls, stair risers, and first-person weapons stay softly lit.
+			Sky->bRealTimeCapture = false;
+			Sky->SourceType = SLS_CapturedScene;
+			Sky->bLowerHemisphereIsBlack = false;
+			Sky->LowerHemisphereColor = FLinearColor(0.28f, 0.19f, 0.11f, 1.f);
+			Sky->SetLightColor(FLinearColor(1.f, 0.88f, 0.72f));
+			Sky->SetIntensity(0.55f);
 			Sky->RecaptureSky();
 		}
+		else
+		{
+			Sky->SetIntensity(Terrain.bLabyrinth ? 0.75f : Terrain.bRuins ? 1.25f : S.bNight ? 0.25f : 1.f + 2.5f * LowSun);
+			if (!Sky->bRealTimeCapture)
+			{
+				Sky->RecaptureSky();
+			}
+		}
 	}
-	// Night: hold the exposure where the day has it, so the dark actually looks dark (auto exposure would brighten
-	// the scene back up).
+	// Night (and Grand Castle's torchlit interior): hold exposure so torchlit shadows stay rich and warm.
 	if (PostProcess)
 	{
 		FPostProcessSettings& PP = PostProcess->Settings;
-		PP.bOverride_AutoExposureMinBrightness = S.bNight;
-		PP.bOverride_AutoExposureMaxBrightness = S.bNight;
-		PP.AutoExposureMinBrightness = NightExposure();
-		PP.AutoExposureMaxBrightness = NightExposure();
+		const bool bHold = S.bNight || Terrain.bGrandCastle;
+		PP.bOverride_AutoExposureMinBrightness = bHold;
+		PP.bOverride_AutoExposureMaxBrightness = bHold;
+		if (Terrain.bGrandCastle)
+		{
+			const IConsoleVariable* Extended = IConsoleManager::Get().FindConsoleVariable(TEXT("r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange"));
+			const bool bEV = !Extended || Extended->GetInt() != 0;
+			const float CastleEV = bEV ? 0.85f : FMath::Pow(2.f, 0.85f) * 0.125f;
+			PP.AutoExposureMinBrightness = CastleEV;
+			PP.AutoExposureMaxBrightness = CastleEV;
+		}
+		else
+		{
+			PP.AutoExposureMinBrightness = NightExposure();
+			PP.AutoExposureMaxBrightness = NightExposure();
+		}
 	}
 
 	// The drawn shadows on the ground, grass and water.
@@ -685,6 +724,11 @@ float ALakeWorld::GetFloorZ(const FVector& World) const
 		const FVector P = ToMetres(World);
 		return GetActorLocation().Z + LabyrinthLayout::GetMaze(Terrain.LabyrinthLevel).FloorBelow(P.X, P.Y, P.Z) * M;
 	}
+	if (Terrain.bGrandCastle)
+	{
+		const FVector P = ToMetres(World);
+		return GetActorLocation().Z + GrandCastleLayout::FloorHeightAt(P.X, P.Y, P.Z) * M;
+	}
 	if (Terrain.bCastle)
 	{
 		const FVector P = ToMetres(World);
@@ -722,9 +766,9 @@ FVector2D ALakeWorld::CastleWalkPoint(const FVector& FromFeet, const FVector& To
 
 bool ALakeWorld::IsOverWater(const FVector2D& WorldXY) const
 {
-	if (Terrain.bCastle || Terrain.bLabyrinth)
+	if (Terrain.bCastle || Terrain.bGrandCastle || Terrain.bLabyrinth)
 	{
-		return false; // valley water sits far below the cliff; labyrinth has no lake water
+		return false; // no swimming/crocodile inside castle or labyrinth maps
 	}
 	return GetGroundZ(WorldXY) < GetWaterZ();
 }
@@ -772,7 +816,8 @@ void ALakeWorld::LoadAssets()
 	const bool bCastle = Terrain.bCastle;
 	const bool bRuins = Terrain.bRuins;
 	const bool bLabyrinth = Terrain.bLabyrinth;
-	const bool bLake = !bPlainField && !bCastle && !bRuins && !bLabyrinth;
+	const bool bGrandCastle = Terrain.bGrandCastle;
+	const bool bLake = !bPlainField && !bCastle && !bRuins && !bGrandCastle && !bLabyrinth;
 
 	auto LoadOptional = [](const FString& Name) -> UStaticMesh*
 	{
@@ -794,7 +839,7 @@ void ALakeWorld::LoadAssets()
 	CylinderMesh = LoadAsset<UStaticMesh>(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 
 	RockMeshes.Reset();
-	if (!bPlainField && !bLabyrinth)
+	if (!bPlainField && !bGrandCastle && !bLabyrinth)
 	{
 		for (int32 i = 0; i < 3; ++i)
 		{
@@ -838,21 +883,36 @@ void ALakeWorld::LoadAssets()
 		MatConcrete = Mat(TEXT("MI_Concrete"));
 	}
 
-	if (bLake || bCastle)
+	if (bLake || bCastle || bGrandCastle)
 	{
-		// Made for Castle Defence, but the Lake's house and its castle across the water wear them too.
-		CastleRoofConeMesh = LoadOptional(TEXT("SM_CastleRoofCone"));
+		// Made for Castle Defence, also shared by the Lake's castle and the Grand Castle first-floor survival map.
+		if (!bGrandCastle)
+		{
+			CastleRoofConeMesh = LoadOptional(TEXT("SM_CastleRoofCone"));
+			MatCastleSlateRoof = MatOptional(TEXT("MI_CastleSlateRoof"));
+			MatCastleGlass = MatOptional(TEXT("MI_CastleGlass"));
+		}
 		CastleColumnMesh = LoadOptional(TEXT("SM_CastleColumn"));
 		CastleBrazierMesh = LoadOptional(TEXT("SM_CastleBrazier"));
 		CastleFinialMesh = LoadOptional(TEXT("SM_CastleFinial"));
 		MatCastleStoneTrim = MatOptional(TEXT("MI_CastleStoneTrim"));
 		MatCastleStoneDark = MatOptional(TEXT("MI_CastleStoneDark"));
-		MatCastleSlateRoof = MatOptional(TEXT("MI_CastleSlateRoof"));
 		MatCastleWood = MatOptional(TEXT("MI_CastleWood"));
 		MatCastleGold = MatOptional(TEXT("MI_CastleGoldMetal"));
 		MatCastleIron = MatOptional(TEXT("MI_CastleIronMetal"));
-		MatCastleGlass = MatOptional(TEXT("MI_CastleGlass"));
 		MatCastleBannerRed = MatOptional(TEXT("MI_CastleBannerRed"));
+	}
+
+	if (bGrandCastle)
+	{
+		// Reuses only existing in-game castle textures/meshes (no downloaded images, no nature/mountain/ruins assets).
+		CastleArchMesh = LoadOptional(TEXT("SM_CastleArch"));
+		CastleBannerMesh = LoadOptional(TEXT("SM_CastleBanner"));
+		MatLakeCastleStone = MatOptional(TEXT("M_LakeCastleStone"));
+		MatCastleStone = MatOptional(TEXT("MI_CastleStone"));
+		MatCastleCobble = MatOptional(TEXT("MI_CastleCobbleStone"));
+		MatCastleRailStone = MatOptional(TEXT("MI_CastleRailStone"));
+		MatCastleBannerBlue = MatOptional(TEXT("MI_CastleBannerBlue"));
 	}
 
 	MountainMeshes.Reset();
@@ -1050,6 +1110,28 @@ void ALakeWorld::Build()
 			Terrain.LabyrinthLevel, FPlatformTime::Seconds() - Start, Generated.Num(), Instances);
 		return;
 	}
+	if (Terrain.bGrandCastle)
+	{
+		BuildGrandCastle();
+		bBuilt = true;
+		if (CurrentStage != INDEX_NONE)
+		{
+			const int32 Stage = CurrentStage;
+			CurrentStage = INDEX_NONE;
+			SetSunStage(Stage);
+		}
+		int32 Instances = 0;
+		for (UActorComponent* Comp : Generated)
+		{
+			if (const UInstancedStaticMeshComponent* ISM = Cast<UInstancedStaticMeshComponent>(Comp))
+			{
+				Instances += ISM->GetInstanceCount();
+			}
+		}
+		UE_LOG(LogLakeWorld, Log, TEXT("Grand Castle 1F (full 4/4, 16384 m2) built in %.2fs: %d components, %d instances"),
+			FPlatformTime::Seconds() - Start, Generated.Num(), Instances);
+		return;
+	}
 	if (Terrain.bRuins)
 	{
 		BuildRuins();
@@ -1189,7 +1271,7 @@ void ALakeWorld::BuildTerrain()
 
 	TArray<float> Heights;
 	TArray<FColor> Colors;
-	const bool bLake = !Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins && !Terrain.bLabyrinth;
+	const bool bLake = !Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins && !Terrain.bGrandCastle && !Terrain.bLabyrinth;
 	TArray<bool> Deep; // out in the lake past the shore band: no lake bed there (an invisible floor instead)
 	Deep.SetNumUninitialized(VX * (NY + 1));
 	Heights.SetNumUninitialized(VX * (NY + 1));
@@ -2509,7 +2591,7 @@ void ALakeWorld::BuildSky()
 {
 	UMaterialInterface* SkyMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Sky.M_Sky"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	MatLakeSky = nullptr;
-	if (!Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins && !Terrain.bLabyrinth)
+	if (!Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins && !Terrain.bGrandCastle && !Terrain.bLabyrinth)
 	{
 		if (UMaterialInterface* Photo = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_LakeSky.M_LakeSky"), nullptr, LOAD_NoWarn | LOAD_Quiet))
 		{

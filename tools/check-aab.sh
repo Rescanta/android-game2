@@ -22,6 +22,13 @@ d=open(sys.argv[1],'rb').read(); i=d.find(b'debuggable')
 print(1 if i<0 or b'true' not in d[i:i+24] else 0)
 P
 )"
+# python: the value stands right after the name; without it the game can't read or write its saves
+check "saves work (bUseExternalFilesDir)" "$(python3 - "$M" <<'P'
+import sys
+d=open(sys.argv[1],'rb').read(); k=b'GameActivity.bUseExternalFilesDir'; i=d.find(k)
+print(1 if i>=0 and b'true' in d[i+len(k):i+len(k)+70] else 0)
+P
+)"
 check "key password not inside" "$(grep -rqaF -f "$KEY_DIR/password.txt" "$TMP/a" || echo 1)"
 [ ! -s "$KEY_DIR/review-code.txt" ] || check "review code not inside" "$(python3 - "$KEY_DIR/review-code.txt" "$TMP/a" <<'P'
 import sys,pathlib

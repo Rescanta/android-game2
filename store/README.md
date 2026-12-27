@@ -7,7 +7,7 @@ Everything to upload is here or in `build/`. Do the steps in this order.
 | The game (App Bundle) | `build/guns-and-monsters-<number>.aab`, made by `tools/build-aab.sh` |
 | Texts | [listing.md](listing.md) |
 | Icon, banner | `icon.png`, `banner_giant.png` (or `banner.png`, with the logo) |
-| Screenshots | `screenshots/` (all 8) |
+| Screenshots | `screenshots/` (both) |
 | Privacy policy | `privacy-policy.html` |
 
 ## Before you start
@@ -73,7 +73,7 @@ Same track, same testers, same join link; the 14 days go on. Purchases and saved
 When something in the game is renamed or a paid part changes, also check: the store page's texts and pictures, the `full_game` description, the sign-in details text (section 3), the trailer.
 
 ## New pictures and trailer
-    KEEP=1 tools/trailer.sh; KEEP=1 FRAMES=14 tools/trailer.sh banner banner_wide     (the game plays its scenes by itself)
-    SHOTS_W=1920 SHOTS_H=1080 tools/shots.sh -storebuild -shots=84b                   (and the castle's -shots=75, see store_graphics.py)
+    KEEP=1 tools/trailer.sh; KEEP=1 FRAMES=14 tools/trailer.sh banner_mg banner_wide     (the game plays its scenes by itself)
+    SHOTS_MAP="/Game/Maps/Lake?Castle" SHOTS_W=1920 SHOTS_H=1080 tools/shots.sh -storebuild -shots=75     (for banner.png)
     tools/art/store_graphics.py        (from Saved/StoreFrames: screenshots/, banner.png, banner_giant.png)
     tools/art/gen_music.py DIR S_Music_Lake && tools/art/trailer.py DIR/S_Music_Lake.wav

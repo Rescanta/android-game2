@@ -9,6 +9,7 @@
 #include "World/ChickenHutWalk.h"
 #include "World/LabyrinthLayout.h"
 #include "World/RuinsLayout.h"
+#include "World/GrandCastleLayout.h"
 
 #include "Ally/AllyFighter.h"
 
@@ -60,21 +61,25 @@ bool ALakeShotDirector::IsRequested()
 	return FParse::Param(FCommandLine::Get(), TEXT("lakeshots"));
 }
 
-void ALakeShotDirector::ShootAfterReload()
+void ALakeShotDirector::ShootAfterReload(ALakeGameMode* GM)
 {
 	bHideHud = false;
 	int32 Frame = 0;
 	// (the core ticker: the world is new and paused)
-	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Frame, Time = 0.f](float Dt) mutable
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Frame, Mode = TWeakObjectPtr<ALakeGameMode>(GM), Time = 0.f](float Dt) mutable
 	{
 		Time += Dt;
 		++Frame;
-		const TCHAR* Name = Frame == 3 ? TEXT("19y_new_game_after_death_first") : Time > 3.f && Frame > 0 ? TEXT("19y_new_game_after_death") : nullptr;
+		const TCHAR* Name = Frame == 3 ? TEXT("19y_new_game_after_death_choice") : Frame == 8 ? TEXT("19y_new_game_after_death_first") : Time > 3.f && Frame > 8 ? TEXT("19y_new_game_after_death") : nullptr;
 		if (Name)
 		{
 			FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir() / FString(Name) + TEXT(".png")), false, false);
 		}
-		if (Time > 3.f && Frame > 0)
+		if (Frame == 5 && Mode.IsValid())
+		{
+			Mode->ChooseSpecial(SpecialRules::EPlan::None, NoWeapon); // on to the start shop
+		}
+		if (Time > 3.f && Frame > 8)
 		{
 			Frame = -100000;
 		}
@@ -184,6 +189,51 @@ void ALakeShotDirector::Setup()
 		Grid.Delay = 0.6f;
 		Shots.Add(Grid);
 
+		FString Only;
+		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
+		{
+			TArray<FString> Prefixes;
+			Only.ParseIntoArray(Prefixes, TEXT(","));
+			Shots.RemoveAll([&](const FShot& S) { return !Prefixes.ContainsByPredicate([&](const FString& P) { return S.Name.StartsWith(P); }); });
+		}
+		return;
+	}
+	if (Lake->IsGrandCastle())
+	{
+		// GRAND CASTLE (map URL "?GrandCastle"): showcase the COMPLETE First Floor (all 4 parts = 16,384 m², 36 halls):
+		// 125 m axial vistas, torches, braziers, Throne Hall, Royal Library, Chapel, Central Rotunda, Grand Kitchen,
+		// Knights' Tourney Hall, Treasury Vault, Imperial Ballroom, East Archives, Grand Staircases to Floor 2, and live HUD.
+		FActorSpawnParameters SP;
+		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const FTransform Start = Lake->GetPlayerSpawnTransform();
+		Camera = GetWorld()->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), Start, SP);
+		Camera->GetCameraComponent()->bConstrainAspectRatio = false;
+		Camera->GetCameraComponent()->SetFieldOfView(84.f);
+		if (ALakeWorld* LakeW = ALakeWorld::Find(GetWorld()))
+		{
+			LakeW->SetSunStage(0);
+		}
+		auto Pt = [&](float X, float Y, float Z) { return O + FVector(X, Y, Z) * 100.f; };
+		// Part 1 (SW Quarter): Entry Vestibule 125 m vista, Great Hall, SW Grand Stairwell
+		Shots.Add({ TEXT("90_grand_castle_spawn"), Look(Pt(-58.0f, -33.5f, 2.3f), Pt(0.0f, -33.5f, 3.0f)) });
+		Shots.Add({ TEXT("91_grand_castle_great_hall"), Look(Pt(-42.5f, -36.5f, 2.4f), Pt(-10.0f, -31.0f, 3.1f)) });
+		Shots.Add({ TEXT("92_grand_castle_rotunda"), Look(Pt(-18.5f, -18.5f, 2.4f), Pt(6.0f, 6.0f, 3.0f)) });
+		Shots.Add({ TEXT("93_grand_castle_stairwell"), Look(Pt(-47.0f, -11.25f, 2.3f), Pt(-61.5f, -11.25f, 4.3f)) });
+		// Part 2 (NW Quarter): Grand Throne Hall, Royal Library, Vaulted Chapel, West Forge
+		Shots.Add({ TEXT("94_grand_castle_throne_hall"), Look(Pt(24.5f, -33.5f, 2.4f), Pt(35.0f, -33.5f, 2.6f)) });
+		Shots.Add({ TEXT("95_grand_castle_library"), Look(Pt(25.0f, -57.0f, 2.3f), Pt(42.0f, -49.0f, 2.7f)) });
+		Shots.Add({ TEXT("96_grand_castle_chapel"), Look(Pt(25.0f, -11.25f, 2.4f), Pt(41.0f, -11.25f, 2.5f)) });
+		// Part 3 (SE Quarter): Grand Kitchen & Hearths, Knights' Tourney Hall, Royal Treasury Vault
+		Shots.Add({ TEXT("97_grand_castle_kitchen"), Look(Pt(-41.5f, 6.0f, 2.4f), Pt(-24.0f, 18.0f, 2.4f)) });
+		Shots.Add({ TEXT("98_grand_castle_tourney_hall"), Look(Pt(-42.0f, 30.0f, 2.4f), Pt(-14.0f, 36.0f, 3.0f)) });
+		Shots.Add({ TEXT("98b_grand_castle_treasury"), Look(Pt(-20.0f, 48.0f, 2.4f), Pt(-2.0f, 56.0f, 2.5f)) });
+		// Part 4 (NE Quarter): Imperial Ballroom, NE Rotunda Hub, East Royal Archives
+		Shots.Add({ TEXT("98c_grand_castle_imperial_ballroom"), Look(Pt(24.5f, 33.5f, 2.4f), Pt(36.0f, 33.5f, 2.6f)) });
+		Shots.Add({ TEXT("98d_grand_castle_archives"), Look(Pt(25.0f, 57.0f, 2.3f), Pt(42.0f, 49.0f, 2.7f)) });
+		FShot Hud{ TEXT("99_grand_castle_hud"), Start };
+		Hud.HudMode = 2;
+		Hud.Delay = 1.2f;
+		Shots.Add(Hud);
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
 		{
@@ -1583,16 +1633,16 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				{
 					if (GM->GetMatchState() == ELakeMatchState::Menu)
 					{
-						// On its own (-shots=19s) it goes the real way: NEW GAME opens the start shop, then the choice, the
+						// On its own (-shots=19s) it goes the real way: NEW GAME asks for the choice, then the start shop, the
 						// briefing, the days.
 						GM->StartNewGame(true);
-						const bool bShop = GM->IsInStartShop() && HUD->GetScreen() == EMenuScreen::Shop && !GM->IsChoosingSpecial();
-						GM->LeaveStartShop();
-						const bool bAsked = GM->IsChoosingSpecial() && HUD->GetScreen() == EMenuScreen::SpecialChoice;
+						const bool bAsked = GM->IsChoosingSpecial() && !GM->IsInStartShop() && HUD->GetScreen() == EMenuScreen::SpecialChoice;
 						GM->LeaveStartShop();
 						const bool bNoSkip = GM->IsChoosingSpecial();
 						GM->ChooseSpecial(SpecialRules::EPlan::FirstHalf, EWeapon::WireGun);
 						auto HasIt = [&]() { const AFPSCharacter* C = Cast<AFPSCharacter>(PC->GetPawn()); return C && C->GetArsenal().Has(EWeapon::WireGun); };
+						const bool bShop = GM->IsInStartShop() && HUD->GetScreen() == EMenuScreen::Shop && !GM->IsChoosingSpecial() && HasIt();
+						GM->LeaveStartShop();
 						const bool bGotIt = GM->GetMatchState() == ELakeMatchState::Briefing && HasIt();
 						GM->ContinueFromBriefing();
 						const bool bHowTo = GM->GetMatchState() == ELakeMatchState::Briefing && HUD->GetScreen() == EMenuScreen::HowToPlay;
@@ -1607,8 +1657,8 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 						GM->GoToDay(12);
 						const bool bTwelve = HasIt();
 						const bool bLoaded = GM->LoadGame(0) && HasIt() && GM->GetSpecialChoice().Plan == SpecialRules::EPlan::FirstHalf;
-						UE_LOG(LogTemp, Display, TEXT("Special choice check: shop first %d, asked %d, can't skip %d, briefing with it %d, day 6 has it %d, day 7 %d, day 12 %d, loaded %d"),
-							bShop, bAsked, bNoSkip, bGotIt, bSix, bSeven, bTwelve, bLoaded);
+						UE_LOG(LogTemp, Display, TEXT("Special choice check: asked first %d, can't skip %d, then the shop %d, briefing with it %d, day 6 has it %d, day 7 %d, day 12 %d, loaded %d"),
+							bAsked, bNoSkip, bShop, bGotIt, bSix, bSeven, bTwelve, bLoaded);
 						GM->SetPaused(true);
 					}
 					HUD->SpecialPicked = NoWeapon;
@@ -1733,8 +1783,9 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				else if (M == 24)
 				{
-					GM->ShowMenuCameraForShots(); // the real way: main menu, NEW GAME
+					GM->ShowMenuCameraForShots(); // the real way: main menu, NEW GAME, the item choice
 					GM->StartNewGame(true);
+					GM->ChooseSpecial(SpecialRules::EPlan::None, NoWeapon);
 				}
 				else if (M == 26)
 				{

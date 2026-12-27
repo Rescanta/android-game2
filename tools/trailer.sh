@@ -2,7 +2,7 @@
 # Records the scenes of the store video offscreen (no window): the game plays itself (Game/TrailerDirector), 30 frames
 # per second of game -> Saved/Videos/trailer/<scene>.mp4. tools/art/trailer.py then cuts them together.
 #   tools/trailer.sh [scene ...]     scenes: spears giant rocket night hut boss castle fire ruins   (FRAMES=180, KEEP=1 keeps the frames as pictures)
-#   banner / banner_wide: the giant close up with the touch buttons, for store_graphics.py (KEEP=1 FRAMES=14)
+#   banner / banner_mg / banner_wide: the giant close up with the touch buttons, for store_graphics.py (KEEP=1 FRAMES=14)
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 "$PROJECT_DIR/tools/build-editor.sh" >/dev/null
@@ -14,6 +14,7 @@ for S in "$@"; do
 	SIZE="-ResX=1920 -ResY=1080"
 	SCENE=$S
 	case $S in banner) SIZE+=" -touchui" ;; banner_wide) SIZE="-ResX=2048 -ResY=1000 -touchui"; SCENE=banner ;; esac
+	case $S in banner_mg) SIZE+=" -touchui -bannerweapon=13"; SCENE=banner ;; esac # with the machine gun
 	case $S in castle|fire) MAP+="?Castle" ;; ruins) MAP+="?Survival2" ;; esac
 	DIR="$PROJECT_DIR/Saved/Screenshots/LinuxEditor/trailer_$SCENE"
 	rm -rf "$DIR"

@@ -93,6 +93,8 @@ public:
 	/** LABYRINTH: 3-storey 4-zone helical braided stone labyrinth. */
 	bool IsLabyrinth() const { return Terrain.bLabyrinth; }
 	int32 GetLabyrinthLevel() const { return Terrain.LabyrinthLevel; }
+	/** GRAND CASTLE (Survival map): full 4/4 First Floor (16,384 m², 36 torchlit halls) of a huge medieval castle. */
+	bool IsGrandCastle() const { return Terrain.bGrandCastle; }
 	/** CASTLE DEFENCE: invisible outer cliff rail (blocks player/ground allies; flyers ignore it). */
 	UInstancedStaticMeshComponent* GetCastleBoundary() const { return CastleBoundary; }
 	/** SURVIVAL: the fog for a viewer there (thinnest in the middle of the field, SurvivalRules::VisibleMetres). */
@@ -326,6 +328,8 @@ private:
 	void BuildRuinsBoundary();
 	/** LABYRINTH: 3-storey 4-zone helical braided stone labyrinth (World/LakeWorldLabyrinth.cpp). */
 	void BuildLabyrinth();
+	/** GRAND CASTLE (Survival map): Southwest 1/4 (~4,096 m²) of a colossal castle's first floor (World/LakeWorldGrandCastle.cpp). */
+	void BuildGrandCastle();
 
 	/** World-space (cm) point on the ground at a metre-space XY. */
 	FVector GroundPoint(const FVector2D& MetresXY, float ZOffsetMetres = 0.f) const;
