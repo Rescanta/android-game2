@@ -289,6 +289,24 @@ bool FGrandCastleWorldBuildTest::RunTest(const FString& Parameters)
 	{
 		TestTrue(TEXT("Flames cover all wall torches, braziers, and hearths"), Flames->NumFlames() >= Torches().Num() + Braziers().Num());
 		TestEqual(TEXT("Every room light flickers gently"), Flames->NumFlickerLights(), RoomLights().Num());
+
+		// Only what could be in the picture is animated (the phone's processor time).
+		using F = UCastleFlameComponent;
+		const FVector Eye(0.f, 0.f, 200.f), East(1.f, 0.f, 0.f);
+		TestTrue(TEXT("Ahead is in view"), F::IsInView(FVector(9000.f, 0.f, 200.f), 500.f, Eye, East));
+		TestTrue(TEXT("Beyond the picture's edge still counts (quick turns)"), F::IsInView(FVector(3000.f, 9000.f, 200.f), 100.f, Eye, East));
+		TestFalse(TEXT("Far behind is not"), F::IsInView(FVector(-9000.f, 0.f, 200.f), 500.f, Eye, East));
+		TestTrue(TEXT("Close behind is"), F::IsInView(FVector(-700.f, 0.f, 200.f), 100.f, Eye, East));
+		TestTrue(TEXT("Flames are split into a few groups"), Flames->NumGroups() >= 16 && Flames->NumGroups() <= 60);
+		Flames->Animate(0.03f, Eye, FVector::ZeroVector);
+		TestEqual(TEXT("No camera yet: every flame"), Flames->NumFlamesAnimated(), Flames->NumFlames());
+		TestEqual(TEXT("No camera yet: every light"), Flames->NumLightsAnimated(), Flames->NumFlickerLights());
+		const FVector Corner(-5700.f, -3100.f, 220.f);
+		Flames->Animate(0.03f, Corner, -East);
+		AddInfo(FString::Printf(TEXT("%d groups; looking away: %d of %d flames, %d of %d lights"), Flames->NumGroups(), Flames->NumFlamesAnimated(),
+			Flames->NumFlames(), Flames->NumLightsAnimated(), Flames->NumFlickerLights()));
+		TestTrue(TEXT("Looking away from the castle: few flames"), Flames->NumFlamesAnimated() > 0 && Flames->NumFlamesAnimated() < Flames->NumFlames() / 2);
+		TestTrue(TEXT("Looking away from the castle: few lights"), Flames->NumLightsAnimated() > 0 && Flames->NumLightsAnimated() < Flames->NumFlickerLights() / 2);
 	}
 	TArray<UPointLightComponent*> Lights;
 	Castle->GetComponents(Lights);

@@ -38,7 +38,8 @@ struct FWave
 	/** Every 3rd wave of a computed level: many more and much harder enemies, and the machine gunner comes to help. */
 	bool bBig = false;
 	/** Day 1's first wave: already on the map when the player can first move, walking up from far enough away to arrive
-	 *  at set times (SpawnRules::OpeningSpawns), and the next wave waits until every one of them is dead. */
+	 *  at set times (SpawnRules::OpeningSpawns), and the next wave waits until every one of them is dead
+	 *  and FWaveRun::AfterOpeningSeconds more have passed. */
 	bool bOpening = false;
 	int32 Enemies() const
 	{
@@ -154,7 +155,7 @@ namespace LevelPlans
  * comes once every enemy of the waves so far is dead, or once EarlyNextWaveSeconds have passed since this one began and
  * at most EarlyNextWaveMaxRemaining of them live (all of it placed in both cases). Those left stay and count towards the
  * next wave's limit too, so never more than that many + one wave are alive. After an opening wave (FWave::bOpening) the
- * next one never comes early. The level is won when all are dead.
+ * next one never comes early, but AfterOpeningSeconds after its last enemy died. The level is won when all are dead.
  */
 struct ANDROIDGAME2_API FWaveRun
 {
@@ -166,6 +167,10 @@ struct ANDROIDGAME2_API FWaveRun
 	int32 KilledInWave = 0;
 	/** Seconds since this wave began. */
 	float WaveElapsed = 0.f;
+	/** WaveElapsed when the last enemy of the opening wave was found dead (-1 = some still live). */
+	float OpeningClearedAt = -1.f;
+	/** The quiet between the opening wave's last death and the next wave. */
+	static constexpr float AfterOpeningSeconds = 20.f;
 	static constexpr float EarlyNextWaveSeconds = 40.f;
 	static constexpr int32 EarlyNextWaveMaxRemaining = 4;
 
