@@ -148,12 +148,13 @@ bool FMusicRulesTest::RunTest(const FString& Parameters)
 	In.RemainingEnemies = 0;
 	TestTrue(TEXT("Castle prep / 0 enemies -> Castle normal"), MusicRules::SelectTrack(In) == EMusicTrack::Castle);
 
-	// Labyrinth mode plays suspenseful Fog track
+	// Labyrinth mode plays its own slow 16-bit Labyrinth track (even at low HP with enemies)
 	In.Mode = EMusicMode::Labyrinth;
-	TestTrue(TEXT("Labyrinth -> Fog suspense track"), MusicRules::SelectTrack(In) == EMusicTrack::Fog);
+	TestTrue(TEXT("Labyrinth -> Labyrinth track"), MusicRules::SelectTrack(In) == EMusicTrack::Labyrinth);
+	In.RemainingEnemies = 6;
+	TestTrue(TEXT("Labyrinth at low HP with enemies -> still Labyrinth track"), MusicRules::SelectTrack(In) == EMusicTrack::Labyrinth);
 
 	// 3. FOG, RUINS and NOTHINGNESS: their own track, also at low HP (intense only for Lake and Castle Defence)
-	In.RemainingEnemies = 6;
 	In.Mode = EMusicMode::Fog;
 	TestTrue(TEXT("Fog -> Fog track"), MusicRules::SelectTrack(In) == EMusicTrack::Fog);
 	In.Mode = EMusicMode::Ruins;
@@ -184,6 +185,7 @@ bool FMusicRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Lake intense asset path set"), FCString::Strlen(MusicRules::AssetPath(EMusicTrack::LakeIntense)) > 0);
 	TestTrue(TEXT("Castle asset path set"), FCString::Strlen(MusicRules::AssetPath(EMusicTrack::Castle)) > 0);
 	TestTrue(TEXT("Castle intense asset path set"), FCString::Strlen(MusicRules::AssetPath(EMusicTrack::CastleIntense)) > 0);
+	TestTrue(TEXT("Labyrinth asset path set"), FCString::Strlen(MusicRules::AssetPath(EMusicTrack::Labyrinth)) > 0);
 	TestEqual(TEXT("Strips directory"), MusicRules::FormatDisplayName(TEXT("/storage/emulated/0/Music/my_song.mp3"), 24), FString(TEXT("my_song.mp3")));
 	TestEqual(TEXT("Truncates long filename"), MusicRules::FormatDisplayName(TEXT("a_very_long_retro_remix_track_name.mp3"), 16), FString(TEXT("a_very_long_r...")));
 	TestEqual(TEXT("Empty fallback"), MusicRules::FormatDisplayName(TEXT("   ")), FString(TEXT("Custom Music")));
@@ -275,6 +277,7 @@ bool FBuiltInMusicAssetsTest::RunTest(const FString& Parameters)
 		EMusicTrack::Fog,
 		EMusicTrack::Ruins,
 		EMusicTrack::Nothingness,
+		EMusicTrack::Labyrinth,
 	};
 	for (EMusicTrack Track : Tracks)
 	{
