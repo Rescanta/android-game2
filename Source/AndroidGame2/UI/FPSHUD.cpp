@@ -1967,7 +1967,7 @@ void AFPSHUD::DrawSurvivalMaps()
 		const float X = RowX0 + float(i) * (CardW + Gap);
 		const FBox2D Card(FVector2D(X, Top), FVector2D(X + CardW, Top + CardH));
 		const int32 Best = !GM ? 0 : Map == SurvivalMaps::EMap::Fog ? GM->GetSurvivalBest() : Map == SurvivalMaps::EMap::Ruins ? GM->GetSurvival2Best() : 0;
-		const FString TopLabel = Map == SurvivalMaps::EMap::GrandCastle ? FString(TEXT("2 FLOORS (20,000 m2)  -  EXPLORE")) : SurvivalMaps::RecordLine(Best);
+		const FString TopLabel = Map == SurvivalMaps::EMap::GrandCastle ? FString(TEXT("2 FLOORS (32,000 m2)  -  EXPLORE")) : SurvivalMaps::RecordLine(Best);
 		const SurvivalMaps::FInfo& Info = SurvivalMaps::Get(Map);
 		DrawMapCard(Card, Info.Texture, Info.Name, TopLabel, bOpen, EMenuButton::Survival, i, NumMaps <= 2 ? 2.2f : 1.75f, NumMaps <= 2 ? 1.4f : 1.1f);
 	}
@@ -2562,7 +2562,7 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 	if (GM->IsGrandCastle())
 	{
 		int32 FloorIdx = 0;
-		FString Sub = TEXT("FLOOR 1 (FULL) + FLOOR 2 (PART 1 / 4)  -  NO ENEMIES YET");
+		FString Sub = TEXT("FLOOR 1 & FLOOR 2 (FULL)  -  NO ENEMIES YET");
 		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 		{
 			if (const APawn* P = GetOwningPawn())
@@ -2574,7 +2574,9 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 				{
 					const GrandCastleLayout::FRoomSpec& R = GrandCastleLayout::Room(RId);
 					FloorIdx = R.Floor;
-					Sub = FString::Printf(TEXT("%s   |   FLOOR %d  (PART %d / 4)"), R.Name, R.Floor + 1, R.Quarter);
+					const TCHAR* Wing = (R.Quarter == 1) ? TEXT("SW WING") : (R.Quarter == 2) ? TEXT("NW WING")
+						: (R.Quarter == 3) ? TEXT("SE WING") : TEXT("NE WING");
+					Sub = FString::Printf(TEXT("%s   |   FLOOR %d  (%s)"), R.Name, R.Floor + 1, Wing);
 				}
 			}
 		}
@@ -3533,14 +3535,7 @@ void AFPSHUD::DrawGrandCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C
 	const int32 ActiveFloor = FloorIndexAtZ(float(PlayerM.Z));
 	const int32 CurrentRoom = RoomAt(float(PlayerM.X), float(PlayerM.Y), float(PlayerM.Z));
 
-	// On Floor 2, show subtle dark silhouettes for the unbuilt future quarters (Parts 2-4) inside the 128 m shell.
-	if (ActiveFloor == 1)
-	{
-		Rect(0.5f, BandMax[GridN - 1], BandMin[0], BandMax[GridN - 1], FLinearColor(0.11f, 0.10f, 0.11f, 0.50f));
-		Rect(BandMin[0], -0.5f, 0.5f, BandMax[GridN - 1], FLinearColor(0.11f, 0.10f, 0.11f, 0.50f));
-	}
-
-	// All built halls on the active floor (tinted subtly by quarter; current hall highlighted warmly)
+	// All 36 built halls on the active floor (tinted subtly by quarter; current hall highlighted warmly)
 	for (const FRoomSpec& R : Rooms())
 	{
 		if (R.Floor != ActiveFloor) { continue; }
@@ -3622,7 +3617,7 @@ void AFPSHUD::DrawGrandCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C
 	Circle(Me, Dot + 2.f * UIScale, FLinearColor(1.f, 1.f, 1.f, 0.95f), 16);
 	Circle(Me, Dot, FLinearColor(0.1f, 0.38f, 1.f, 1.f), 16);
 
-	OutlinedText(ActiveFloor == 0 ? TEXT("FLOOR 1  (FULL)") : TEXT("FLOOR 2  (PART 1 / 4)"),
+	OutlinedText(ActiveFloor == 0 ? TEXT("FLOOR 1  (FULL)") : TEXT("FLOOR 2  (FULL)"),
 		P + FVector2D(Size * 0.5f, Size + 18.f * UIScale), 0.72f, FLinearColor(1.f, 0.88f, 0.48f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 }
 

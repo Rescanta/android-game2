@@ -284,9 +284,9 @@ void ALakeShotDirector::Setup()
 	}
 	if (Lake->IsGrandCastle())
 	{
-		// GRAND CASTLE (map URL "?GrandCastle"): showcase the COMPLETE First Floor (all 4 parts = 16,384 m², 36 halls):
+		// GRAND CASTLE (map URL "?GrandCastle"): showcase COMPLETE Floor 1 + COMPLETE Floor 2 (32,768 m², 72 halls):
 		// 125 m axial vistas, torches, braziers, Throne Hall, Royal Library, Chapel, Central Rotunda, Grand Kitchen,
-		// Knights' Tourney Hall, Treasury Vault, Imperial Ballroom, East Archives, Grand Staircases to Floor 2, and live HUD.
+		// Knights' Tourney Hall, Treasury Vault, Imperial Ballroom, 4 open double-height staircases, Floor 2 halls & live HUD.
 		FActorSpawnParameters SP;
 		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		const FTransform Start = Lake->GetPlayerSpawnTransform();
@@ -321,12 +321,16 @@ void ALakeShotDirector::Setup()
 		// Part 4 (NE Quarter): Imperial Ballroom, NE Rotunda Hub, East Royal Archives
 		Shots.Add({ TEXT("98c_grand_castle_imperial_ballroom"), Look(Pt(24.5f, 33.5f, 2.4f), Pt(36.0f, 33.5f, 2.6f)) });
 		Shots.Add({ TEXT("98d_grand_castle_archives"), Look(Pt(25.0f, 57.0f, 2.3f), Pt(42.0f, 49.0f, 2.7f)) });
-		// Floor 2 Part 1 (SW Quarter, Z = 7.1 m): open double-height switchback staircase, upper stairwell well + Floor-3 gate,
-		// Royal Audience Hall, Scholars Scriptorium, and live Floor-2 HUD + minimap!
+		// Floor 2 COMPLETE (all 4 quarters, Z = 7.1 m): open double-height switchback staircases (SW/NW/SE/NE),
+		// Royal Audience Hall, Scholars Scriptorium, High Royal Council, Grand Imperial Ballroom, and live Floor-2 HUD!
 		Shots.Add({ TEXT("99b_grand_castle_f1_switchback"), Look(Pt(-46.5f, -13.5f, 2.5f), Pt(-61.5f, -14.0f, 6.2f)) });
 		Shots.Add({ TEXT("99c_grand_castle_f2_stairwell"), Look(Pt(-47.0f, -15.5f, 9.0f), Pt(-60.5f, -10.0f, 8.2f)) });
 		Shots.Add({ TEXT("99d_grand_castle_f2_audience"), Look(Pt(-42.5f, -36.5f, 9.0f), Pt(-10.0f, -31.0f, 9.7f)) });
 		Shots.Add({ TEXT("99e_grand_castle_f2_scriptorium"), Look(Pt(-20.0f, -57.0f, 8.9f), Pt(-2.0f, -49.0f, 9.3f)) });
+		Shots.Add({ TEXT("99g_grand_castle_f2_throne"), Look(Pt(24.5f, -33.5f, 9.0f), Pt(35.0f, -33.5f, 9.2f)) });
+		Shots.Add({ TEXT("99h_grand_castle_f2_ballroom"), Look(Pt(24.5f, 33.5f, 9.0f), Pt(36.0f, 33.5f, 9.2f)) });
+		Shots.Add({ TEXT("99i_grand_castle_f2_se_stair"), Look(Pt(-47.0f, 15.5f, 9.0f), Pt(-60.5f, 10.0f, 8.2f)) });
+		Shots.Add({ TEXT("99j_grand_castle_f1_nw_switchback"), Look(Pt(46.5f, -13.5f, 2.5f), Pt(61.5f, -14.0f, 6.2f)) });
 		FShot Hud{ TEXT("99_grand_castle_hud"), Start };
 		Hud.HudMode = 2;
 		Hud.Delay = 1.2f;

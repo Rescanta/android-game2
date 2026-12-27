@@ -1218,7 +1218,7 @@ void ALakeWorld::Build()
 				Instances += ISM->GetInstanceCount();
 			}
 		}
-		UE_LOG(LogLakeWorld, Log, TEXT("Grand Castle (Floor 1 full 4/4 + Floor 2 Part 1/4, 20480 m2, 45 halls) built in %.2fs: %d components, %d instances"),
+		UE_LOG(LogLakeWorld, Log, TEXT("Grand Castle (Floor 1 + Floor 2 full 4/4, 32768 m2, 72 halls) built in %.2fs: %d components, %d instances"),
 			FPlatformTime::Seconds() - Start, Generated.Num(), Instances);
 		return;
 	}
