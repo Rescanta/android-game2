@@ -106,6 +106,8 @@ public:
 	bool IsLabyrinthNewBest() const { return bLabyrinth && bLabyrinthNewBest; }
 	/** Marks the current labyrinth level escaped, updates & saves progress, and plays the victory fanfare. */
 	void CompleteLabyrinthEscape(bool bOpenVictoryNow = false);
+	/** Screenshot tool: previews a recorded finish time on the grid / victory screen without modifying disk saves. */
+	void SetLabyrinthPreviewForShots(int32 Level, double ElapsedSeconds, bool bAsVictory);
 	/** Whose saved games LOAD offers here: only those of the map being played. */
 	ESaveKind GetSaveKind() const { return bCastle ? ESaveKind::Castle : (bSurvival || bSurvival2 || bGrandCastle) ? ESaveKind::Survival : ESaveKind::Lake; }
 	/** The Lake days (not any of the other modes). */

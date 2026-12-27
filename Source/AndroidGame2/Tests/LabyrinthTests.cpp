@@ -40,6 +40,13 @@ bool FLabyrinthRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("faster escape sets a new best"), RecordEscape(Reached, Beaten, BestTimes, 1, 198.25));
 	TestNearlyEqual(TEXT("best time updated"), float(BestTimeFor(BestTimes, 1)), 198.25f, 0.01f);
 
+	// Independent per-level finish-time records (e.g. Level 2 record does not overwrite Level 1 record).
+	TestTrue(TEXT("level 2 records its own finish time"), RecordEscape(Reached, Beaten, BestTimes, 2, 412.75));
+	TestEqual(TEXT("highest reached advances to 3"), Reached, 3);
+	TestNearlyEqual(TEXT("level 1 record untouched"), float(BestTimeFor(BestTimes, 1)), 198.25f, 0.01f);
+	TestNearlyEqual(TEXT("level 2 record stored"), float(BestTimeFor(BestTimes, 2)), 412.75f, 0.01f);
+	TestEqual(TEXT("unbeaten level 3 has 0 record"), BestTimeFor(BestTimes, 3), 0.0);
+
 	// Save object defaults support Labyrinth progress cleanly.
 	ULakeSaveGame* Save = NewObject<ULakeSaveGame>();
 	TestEqual(TEXT("save defaults to reaching level 1"), Save->LabyrinthHighestReached, 1);

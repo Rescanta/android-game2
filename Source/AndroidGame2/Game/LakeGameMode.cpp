@@ -3503,6 +3503,25 @@ void ALakeGameMode::CompleteLabyrinthEscape(bool bOpenVictoryNow)
 		LabyrinthLevel, LabyrinthElapsed, LabyrinthHighestReached, bLabyrinthNewBest ? 1 : 0);
 	if (bOpenVictoryNow)
 	{
+		bPaused = false;
+		MatchState = ELakeMatchState::DayEnd;
+		UGameplayStatics::SetGamePaused(this, true);
+		SetMenuModeAll(true);
+	}
+}
+
+void ALakeGameMode::SetLabyrinthPreviewForShots(int32 Level, double ElapsedSeconds, bool bAsVictory)
+{
+	LabyrinthHighestReached = 1;
+	LabyrinthHighestBeaten = 0;
+	LabyrinthBestTimes.Reset();
+	bLabyrinthNewBest = LabyrinthRules::RecordEscape(LabyrinthHighestReached, LabyrinthHighestBeaten,
+		LabyrinthBestTimes, Level, ElapsedSeconds);
+	if (bAsVictory)
+	{
+		LabyrinthElapsed = ElapsedSeconds;
+		bLabyrinthEscaped = true;
+		bPaused = false;
 		MatchState = ELakeMatchState::DayEnd;
 		UGameplayStatics::SetGamePaused(this, true);
 		SetMenuModeAll(true);
@@ -3516,6 +3535,7 @@ void ALakeGameMode::TickLabyrinth(float DeltaSeconds)
 		LabyrinthEscapeBanner += DeltaSeconds;
 		if (LabyrinthEscapeBanner >= LabyrinthRules::EscapeBannerSeconds)
 		{
+			bPaused = false;
 			MatchState = ELakeMatchState::DayEnd;
 			UGameplayStatics::SetGamePaused(this, true);
 			SetMenuModeAll(true);

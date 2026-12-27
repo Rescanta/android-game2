@@ -1113,11 +1113,11 @@ void AFPSHUD::DrawMenu()
 		OutlinedText(TEXT("TIME: ") + FRunStats::FormatExact(GM->GetLabyrinthElapsed()), FVector2D(W * 0.5f, H * 0.29f), 3.2f, Gold, Dark);
 		if (GM->IsLabyrinthNewBest())
 		{
-			OutlinedText(TEXT("NEW BEST TIME!"), FVector2D(W * 0.5f, H * 0.37f), 1.4f, FLinearColor(0.45f, 1.f, 0.35f, 1.f), Dark);
+			OutlinedText(TEXT("NEW RECORD!"), FVector2D(W * 0.5f, H * 0.37f), 1.45f, FLinearColor(0.45f, 1.f, 0.35f, 1.f), Dark);
 		}
 		else if (const double Best = GM->GetLabyrinthBestTime(Lvl); Best > 0.0)
 		{
-			Text(TEXT("Best time: ") + FRunStats::FormatExact(Best), FVector2D(W * 0.5f, H * 0.37f), 1.1f, White);
+			OutlinedText(TEXT("RECORD: ") + FRunStats::FormatExact(Best), FVector2D(W * 0.5f, H * 0.37f), 1.2f, White, Dark);
 		}
 		const FVector2D Size(620.f * UIScale, 96.f * UIScale);
 		const float X0 = W * 0.5f - Size.X * 0.5f;
@@ -1538,17 +1538,23 @@ void AFPSHUD::DrawLabyrinthLevels()
 		Canvas->DrawItem(Border);
 
 		const FLinearColor NumCol = bPlayable ? FLinearColor::White : (bUnlocked ? FLinearColor(0.85f, 0.92f, 1.f, 0.9f) : FLinearColor(0.65f, 0.65f, 0.68f, 0.88f));
-		Text(FString::FromInt(Level), FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.40f), 2.3f, NumCol);
-
-		const FString Sub = bBeaten ? (TEXT("BEST ") + FRunStats::FormatExact(Best))
-			: bPlayable ? FString(TEXT("PLAY"))
-			: bUnlocked ? FString(TEXT("COMING SOON"))
-			: FString(TEXT("LOCKED"));
-		const FLinearColor SubCol = bBeaten ? FLinearColor(0.55f, 1.f, 0.5f, 1.f)
-			: bPlayable ? FLinearColor(1.f, 0.95f, 0.75f, 1.f)
-			: bUnlocked ? FLinearColor(0.7f, 0.85f, 1.f, 0.9f)
-			: FLinearColor(0.68f, 0.68f, 0.72f, 0.85f);
-		Text(Sub, FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.78f), 0.72f, SubCol);
+		if (bBeaten)
+		{
+			Text(FString::FromInt(Level), FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.28f), 1.9f, NumCol);
+			Text(TEXT("RECORD"), FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.62f), 0.58f, FLinearColor(1.f, 0.88f, 0.45f, 1.f));
+			Text(FRunStats::FormatExact(Best), FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.83f), 0.82f, FLinearColor(0.55f, 1.f, 0.5f, 1.f));
+		}
+		else
+		{
+			Text(FString::FromInt(Level), FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.40f), 2.3f, NumCol);
+			const FString Sub = bPlayable ? FString(TEXT("PLAY"))
+				: bUnlocked ? FString(TEXT("COMING SOON"))
+				: FString(TEXT("LOCKED"));
+			const FLinearColor SubCol = bPlayable ? FLinearColor(1.f, 0.95f, 0.75f, 1.f)
+				: bUnlocked ? FLinearColor(0.7f, 0.85f, 1.f, 0.9f)
+				: FLinearColor(0.68f, 0.68f, 0.72f, 0.85f);
+			Text(Sub, FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.78f), 0.72f, SubCol);
+		}
 
 		if (bUnlocked)
 		{
@@ -2428,6 +2434,11 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 			FVector2D(W * 0.5f, 44.f * UIScale), 1.85f, Gold, Dark);
 		OutlinedText(FRunStats::FormatExact(GM->GetLabyrinthElapsed()),
 			FVector2D(W * 0.5f, 104.f * UIScale), 1.35f, FLinearColor::White, Dark);
+		if (const double Rec = GM->GetLabyrinthBestTime(GM->GetLabyrinthLevel()); Rec > 0.0)
+		{
+			OutlinedText(TEXT("RECORD: ") + FRunStats::FormatExact(Rec),
+				FVector2D(W * 0.5f, 154.f * UIScale), 0.85f, Gold, Dark);
+		}
 		if (GM->IsLabyrinthEscaped())
 		{
 			OutlinedText(TEXT("ESCAPED!"), FVector2D(W * 0.5f, H * 0.25f), 3.4f, Gold, Dark);
