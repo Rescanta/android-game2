@@ -350,22 +350,9 @@ FLevelPlan LevelPlans::Make(int32 Level)
 			Plan.Waves[0].Units.Add(Unit(EEnemyKind::Giant));
 		}
 	}
-	if (Level == NoBruteLevel)
+	if (Level == NoBigWaveLevel)
 	{
-		for (FWave& W : Plan.Waves)
-		{
-			for (FSpawnUnit& U : W.Units)
-			{
-				U.Variant = U.Variant == EEnemyVariant::Brute ? EEnemyVariant::Normal : U.Variant;
-			}
-		}
-	}
-	if (Level == NoTreeLevel)
-	{
-		for (FWave& W : Plan.Waves)
-		{
-			W.Units.RemoveAll([](const FSpawnUnit& U) { return U.Kind == EEnemyKind::Tree; });
-		}
+		Plan.Waves.RemoveAll([](const FWave& W) { return W.bBig; });
 	}
 	if (Level == FirstGiantLevel)
 	{
