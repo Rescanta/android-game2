@@ -66,7 +66,7 @@ namespace Shop
 
 	/** Raise one stat of the weapon in Slot one level, paying from Money. */
 	ANDROIDGAME2_API EResult Upgrade(FArsenal& Arsenal, int32 Slot, EUpgrade Upgrade, int32& Money);
-	/** Takes every upgrade off and pays back all they cost (instinct is chosen after the start shop). Returns the euros. */
+	/** Takes every upgrade off and pays back all they cost (instinct chosen for a new round with the gear kept). Returns the euros. */
 	ANDROIDGAME2_API int32 RefundUpgrades(FArsenal& Arsenal, int32& Money);
 	/** What these upgrade levels cost. */
 	ANDROIDGAME2_API int32 UpgradesCost(EWeapon Weapon, const FWeaponUpgrades& Levels);

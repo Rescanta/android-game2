@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Audio/GameAudio.h"
+#include "Player/FPSCharacter.h"
 #include "Player/ShotEffects.h"
 #include "Player/Weapons.h"
 
@@ -95,9 +96,24 @@ bool AWallBlock::Strike(const FVector& Where, bool bAtOnce)
 	if (bAtOnce || Strikes >= WallRules::GiantStrikes)
 	{
 		Crumble();
+		if (AFPSCharacter* Builder = Cast<AFPSCharacter>(GetOwner()); Builder && Builder->HasAuthority() && GetNetMode() != NM_Standalone)
+		{
+			Builder->MulticastWallDown(); // the other phone has its own copy
+		}
 		return true;
 	}
 	return false;
+}
+
+void AWallBlock::CrumbleOf(UWorld* World, const AActor* Builder)
+{
+	for (TActorIterator<AWallBlock> It(World); It; ++It)
+	{
+		if (!It->bCrumbling && It->GetOwner() == Builder)
+		{
+			It->Crumble();
+		}
+	}
 }
 
 int32 AWallBlock::BlastNear(UWorld* World, const FVector& Where, float ReachCm)

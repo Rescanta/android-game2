@@ -77,6 +77,7 @@ EMusicTrack MusicRules::SelectTrack(const FMusicStateInput& Input)
 	case EMusicMode::Fog:         return EMusicTrack::Fog;
 	case EMusicMode::Ruins:       return EMusicTrack::Ruins;
 	case EMusicMode::Nothingness: return EMusicTrack::Nothingness;
+	case EMusicMode::Labyrinth:   return EMusicTrack::Fog;
 	default:
 		if (Input.bInBriefing)
 		{

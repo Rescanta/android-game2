@@ -46,4 +46,6 @@ namespace Survival2Rules
 	 * spread around the far rim (R = 23..32 m), at least 16 m from the player, clear of cover slabs.
 	 */
 	ANDROIDGAME2_API TArray<FVector2D> WaveSpawns(const FVector2D& PlayerXY, FRandomStream& Rng, int32 Count = GroupSize);
+	/** Multiplayer: the same, at least MinMetres from every one of Players. */
+	ANDROIDGAME2_API TArray<FVector2D> WaveSpawns(const TArray<FVector2D>& Players, float MinMetres, FRandomStream& Rng, int32 Count = GroupSize);
 }

@@ -10,7 +10,8 @@ enum class EMusicMode : uint8
 	Castle,
 	Fog,
 	Ruins,
-	Nothingness
+	Nothingness,
+	Labyrinth
 };
 
 /** Which background music track should currently play on repeat. */
