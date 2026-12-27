@@ -173,6 +173,10 @@ void ALakeWorld::ApplyLowEndRenderingSettings()
 	Set(TEXT("r.Shadow.DistanceScale"), TEXT("0.5"));
 	Set(TEXT("r.Mobile.SupportInsetShadows"), TEXT("0"));
 	Set(TEXT("r.SkeletalMeshLODBias"), TEXT("1"));
+	// Lamps per screen tile (the other two are what Unreal uses on Android anyway: here so that -mobileperf shows the same).
+	Set(TEXT("r.Forward.MaxCulledLightsPerCell"), *FString::FromInt(MaxLightsPerTile));
+	Set(TEXT("r.Forward.LightGridSizeZ"), TEXT("8"));
+	Set(TEXT("r.Forward.LightLinkedListCulling"), TEXT("0"));
 }
 
 void ALakeWorld::OnConstruction(const FTransform& Transform)
@@ -931,6 +935,7 @@ void ALakeWorld::LoadAssets()
 		MatBrick = Mat(TEXT("MI_Brick"));
 		MatRoof = Mat(TEXT("MI_Roof"));
 		MatWood = Mat(TEXT("MI_Wood"));
+		MatPierDeck = Mat(TEXT("MI_PierDeck"));
 		MatPlaster = Mat(TEXT("MI_Plaster"));
 		MatPlastic = Mat(TEXT("MI_Plastic"));
 		MatMetal = Mat(TEXT("MI_Metal"));
@@ -2618,10 +2623,54 @@ void ALakeWorld::BuildPier()
 	const float DeckZ = FLakeTerrain::PierDeckZMetres;
 	const float Start = FLakeTerrain::PierInlandMetres;
 	const float Length = FLakeTerrain::PierLengthMetres;
-	for (float D = 0.f; D < Length; D += 0.24f)
+	// The deck: ONE solid box with its boards and gaps drawn on it. It was 75 boards with real gaps, which far away were thinner than a
+	// pixel: they broke up into bent rows of dashes (the phone has no anti-aliasing). A picture's smaller versions just blur them.
 	{
-		const FVector2D P = Shore + In * (Start - D);
-		AddBox(MatWood, GetActorLocation() + FVector(P.X * M, P.Y * M, DeckZ * M), FVector(20, 200, 5), Rot);
+		constexpr float HalfW = 1.f, HalfThick = 0.025f;
+		const float PictureM = FLakeTerrain::PierBoardsPerPicture * FLakeTerrain::PierBoardMetres;
+		TArray<FVector> V, N;
+		TArray<FVector2D> UV;
+		TArray<int32> Tris;
+		// Along: metres from the inland end; Across: -1..1; the picture wraps over the sides, so the boards' ends show there.
+		auto At = [&](float D, float Across, float Z)
+		{
+			const FVector2D P = Shore + In * (Start + 0.12f - D) + Along * Across;
+			return FVector(P.X, P.Y, DeckZ + Z) * M;
+		};
+		auto Quad = [&](const FVector& A, const FVector& B, const FVector& C, const FVector& D, const FVector& Normal, const FVector2D& UvA, const FVector2D& UvC)
+		{
+			// A, B, C, D round the edge; A -> B runs along the pier (V), B -> C across it (U).
+			const int32 Base = V.Num();
+			V.Append({ A, B, C, D });
+			N.Append({ Normal, Normal, Normal, Normal });
+			UV.Append({ UvA, FVector2D(UvA.X, UvC.Y), UvC, FVector2D(UvC.X, UvA.Y) });
+			const bool bFlip = FVector::DotProduct(FVector::CrossProduct(B - A, C - A), Normal) > 0.f;
+			if (bFlip) { Tris.Append({ Base, Base + 2, Base + 1, Base, Base + 3, Base + 2 }); }
+			else       { Tris.Append({ Base, Base + 1, Base + 2, Base, Base + 2, Base + 3 }); }
+		};
+		const FVector Side(Along.X, Along.Y, 0.f), Out(-In.X, -In.Y, 0.f);
+		const float EndV = Length / PictureM;
+		const float T = HalfThick, L = Length;
+		Quad(At(0, -HalfW, T), At(L, -HalfW, T), At(L, HalfW, T), At(0, HalfW, T), FVector::UpVector, FVector2D(0, 0), FVector2D(1, EndV));
+		Quad(At(0, -HalfW, -T), At(L, -HalfW, -T), At(L, HalfW, -T), At(0, HalfW, -T), FVector::DownVector, FVector2D(0, 0), FVector2D(1, EndV));
+		Quad(At(0, HalfW, T), At(L, HalfW, T), At(L, HalfW, -T), At(0, HalfW, -T), Side, FVector2D(0, 0), FVector2D(0.025f, EndV));
+		Quad(At(0, -HalfW, T), At(L, -HalfW, T), At(L, -HalfW, -T), At(0, -HalfW, -T), -Side, FVector2D(0, 0), FVector2D(0.025f, EndV));
+		// The two ends: the edge of the first / last board (V inside one board, clear of its gap).
+		const float Mid = 0.5f / FLakeTerrain::PierBoardsPerPicture;
+		Quad(At(L, -HalfW, T), At(L, -HalfW, -T), At(L, HalfW, -T), At(L, HalfW, T), Out, FVector2D(0, Mid), FVector2D(1, Mid + 0.02f));
+		Quad(At(0, -HalfW, T), At(0, -HalfW, -T), At(0, HalfW, -T), At(0, HalfW, T), -Out, FVector2D(0, Mid), FVector2D(1, Mid + 0.02f));
+
+		UProceduralMeshComponent* Deck = NewObject<UProceduralMeshComponent>(this, TEXT("PierDeck"), RF_Transient);
+		Deck->SetupAttachment(Root);
+		Deck->SetMobility(EComponentMobility::Static);
+		Deck->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+		Deck->bUseComplexAsSimpleCollision = false;
+		Deck->SetCastShadow(false);
+		Deck->CreateMeshSection(0, V, Tris, N, UV, TArray<FColor>(), TArray<FProcMeshTangent>(), true);
+		Deck->AddCollisionConvexMesh(V);
+		Deck->SetMaterial(0, MatPierDeck);
+		Deck->RegisterComponent();
+		Generated.Add(Deck);
 	}
 	for (float D = 0.f; D <= Length; D += 2.f)
 	{

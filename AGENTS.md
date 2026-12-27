@@ -51,6 +51,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   on the death screen; invincibility survives it). The jellyfish it replaced are gone.
   LANDMINES (`World/LandmineRules.h`): on the pier and on the house roof, dead at once. The eyes are INSIDE that blast (a sphere isn't drawn from inside), so
   `AShotEffects::SpawnLandmineBlast` bursts clumps of fire in rings round the player (yellow -> red -> black smoke) + fire flash (`GetBlastFlash`) + view shake. Shots `85*`.
+  PIER: its deck is ONE box with the boards drawn on it (`T_PierDeck`, `tools/art/pier_deck.py` -> `tools/build-pier.sh`): real gaps between boards got thinner than a pixel far away and made a moire
+  of bent dashes (the phone has no anti-aliasing; the same goes for any row of thin gaps or bars). Shot `07b_pier_deck`.
   LAKE: real water + lake bed only in a 5 m band from the shore (`FLakeTerrain::ShoreBandMetres`), 3 m deep by then
   (`LakeFloorDepth`, steep, so the crocodile comes soon); further out one flat water sheet with nothing under it but an
   invisible floor ("LakeFloor" box, giants wade on it); shots still splash on it (`ShotFx::WaterCrossing`).
@@ -542,7 +544,12 @@ What is inside: `UnrealPak Saved/StagedBuilds/Android_ASTC/AndroidGame2/Content/
 - `tools/build-castle-extras.sh` – Castle Defence's stair-side and handrail stones and the fire breathers' flame (textures + materials), without the rest of the content
 - `tools/build-lake-castle.sh` – the Lake castle's mossy stone wall texture and material (`T_LakeCastleStone`, `M_LakeCastleStone`), without the rest of the content
 - `tools/build-labyrinth.sh` – the Labyrinth mode's fieldstone wall texture and material (`T_LabyrinthWall`, `MI_LabyrinthWall`), without the rest of the content
-- `tools/shots.sh [-touchui] [-mobileperf]` – offscreen screenshot set (mobile renderer; `-mobileperf` = phone render settings) into `Saved/Screenshots/LinuxEditor/`
+- `tools/shots.sh [-touchui] [-mobileperf]` – offscreen screenshot set (mobile renderer; `-mobileperf` = phone render settings) into `Saved/Screenshots/LinuxEditor/`.
+  It sets `r.LightGridInjection.UseSpecializationConstants=0`: without that the PC draws NO point lights in the mobile renderer while the phone does (the Grand Castle's
+  lamps were set up without anyone seeing them: on the phone it is washed out). To see what the phone shows: `SHOTS_W=1120 SHOTS_H=504 tools/shots.sh -mobileperf`
+- LAMPS on the phone: Unreal's Android default lets only 8 light a 64 px tile and drops the rest = black patches that jump about as the view moves; `ALakeWorld::MaxLightsPerTile` (32, every map) lifts that. Test `World.OnlyOwnScenery` counts every map's lamps against it. Shots `96b*`
+- `tools/build-pier.sh` – the Lake pier's deck picture + material, without the rest of the content
+- STONE PHOTOS FOR LATER (from the user, used nowhere yet, not in the game): `SourceArt/Reference/stones_*.jpg` (colourful_mossy, colourful_vivid, colourful_fieldstone, sandstone_slabs, river_pebbles)
 - Source: `World/` (FLakeTerrain = pure map math; ALakeWorld builds terrain/forest/yard/house/boundary at load,
   nothing generated is saved in the map; the fog sheets and tree pictures are procedural meshes (8 sectors for
   culling; terrain chunks hidden in the fog aren't built), only meadow trees/bushes/rocks are instances: 26k instances lagged badly on the

@@ -231,6 +231,12 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("94_grand_castle_throne_hall"), Look(Pt(24.5f, -33.5f, 2.4f), Pt(35.0f, -33.5f, 2.6f)) });
 		Shots.Add({ TEXT("95_grand_castle_library"), Look(Pt(25.0f, -57.0f, 2.3f), Pt(42.0f, -49.0f, 2.7f)) });
 		Shots.Add({ TEXT("96_grand_castle_chapel"), Look(Pt(25.0f, -11.25f, 2.4f), Pt(41.0f, -11.25f, 2.5f)) });
+		// The user's black flicker (lights dropped by the phone's light grid): the cathedral nave, looking through the arches to the far halls.
+		// Only shows with the phone's limits: -mobileperf at 1120 x 504.
+		for (int32 i = 0; i < 8; ++i)
+		{
+			Shots.Add({ FString::Printf(TEXT("96b_grand_castle_far_lights_%02d"), i), FTransform(FRotator(2.f, 120.f + 15.f * i, 0.f), Pt(13.f, -36.f, 2.2f)) });
+		}
 		// Part 3 (SE Quarter): Grand Kitchen & Hearths, Knights' Tourney Hall, Royal Treasury Vault
 		Shots.Add({ TEXT("97_grand_castle_kitchen"), Look(Pt(-41.5f, 6.0f, 2.4f), Pt(-24.0f, 18.0f, 2.4f)) });
 		Shots.Add({ TEXT("98_grand_castle_tourney_hall"), Look(Pt(-42.0f, 30.0f, 2.4f), Pt(-14.0f, 36.0f, 3.0f)) });
@@ -634,6 +640,8 @@ void ALakeShotDirector::Setup()
 		const FVector2D In = T.InlandNormal(PierShore.X, PierShore.Y);
 		const FVector2D Side(In.Y, -In.X);
 		Shots.Add({ TEXT("07_pier"), Look(W(PierShore + In * 9.f + Side * 5.f, 1.7f), W(PierShore - In * 10.f, 0.f)) });
+		// Standing at its start, looking along the deck (the plank gaps made a moire there); its sides from the shore.
+		Shots.Add({ TEXT("07b_pier_deck"), Look(W(PierShore + In * 3.2f + Side * 1.2f, 2.1f), W(PierShore - In * 14.f - Side * 2.f, 0.f)) });
 	}
 
 	// Creature model shots: stand it on the lawn and frame it.
