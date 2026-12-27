@@ -4,10 +4,11 @@
 #include "Player/Weapons.h"
 
 /**
- * SURVIVAL MULTIPLAYER (main menu "MULTIPLAYER"): two phones on the same Wi-Fi. One HOSTs (a listen server, "?listen"),
- * the other JOINs by typing the host's IP. The same survival waves (SurvivalRules: groups of 6 melee spear creatures,
- * +10% health / +1% damage per level), but on a plain grey square with no grass and no fog except a band at the very
- * edges, past an invisible wall. Both players only have the PISTOL (unlimited bullets: only the magazine is shown),
+ * SURVIVAL MULTIPLAYER (main menu "MULTIPLAYER"): two phones on the same Wi-Fi. One HOSTs (a listen server, "?listen")
+ * and chooses the map, the other JOINs by typing the host's IP and gets that map by itself. The same survival waves on
+ * every map (SurvivalRules: groups of 6 melee spear creatures, +10% health / +1% damage per level): the three SURVIVAL
+ * maps, or NOTHINGNESS, a plain grey square with no grass and no fog except a band at the very edges, past an invisible
+ * wall. Both players only have the PISTOL (unlimited bullets: only the magazine is shown),
  * the KNIFE, the SHOTGUN, a WALL GUN with one wall and 5 GRENADES (thrown with their own button: the four weapon slots
  * are full), all filled up again every wave; no shop, no saves. A dead player comes back at the next level; both dead = game over.
  * Plain C++ (tests).
@@ -17,6 +18,29 @@ namespace MultiRules
 	/** The game's UDP port (UE's default). */
 	constexpr int32 Port = 7777;
 	constexpr int32 MaxPlayers = 2;
+
+	/** The maps to host on: the SURVIVAL ones (same order as SurvivalMaps::EMap), then the plain square. */
+	enum class EMap : uint8 { Fog, Ruins, GrandCastle, Nothingness, Count };
+	constexpr int32 NumMaps = int32(EMap::Count);
+	struct FMapInfo
+	{
+		const TCHAR* Name;     // on its card
+		const TCHAR* About;    // on its picture
+		const TCHAR* Texture;  // object path of the picture
+		const TCHAR* Option;   // "?MultiMap=<this>" on the map URL
+	};
+	const FMapInfo& Get(EMap Map);
+	/** A card's tap index -> its map (anything out of range: the plain square). */
+	EMap FromIndex(int32 Index);
+	/** The other way round of FMapInfo::Option; anything unknown or empty: the plain square. */
+	EMap FromOption(const FString& Option);
+	/** The plain square is always open; the SURVIVAL maps as soon as they are open for one player (UnlockRules). */
+	inline bool IsOpen(EMap Map, bool bSurvivalUnlocked) { return Map == EMap::Nothingness || bSurvivalUnlocked; }
+	/** The URL options of the host's game on that map. */
+	FString HostOptions(EMap Map);
+	/** The joining phone's: the map isn't in them, the host tells it (ALakeGameMode::GameWelcomePlayer). */
+	inline const TCHAR* JoinOptions() { return TEXT("Survival?Multi"); }
+
 	/** Seconds after both players are in before the first group comes. */
 	constexpr float FirstWaveDelay = 3.f;
 

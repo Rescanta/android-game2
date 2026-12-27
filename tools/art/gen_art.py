@@ -1396,6 +1396,8 @@ def main():
 	lake_castle_wall.make_wall()  # the Lake castle's mossy stone walls (T_LakeCastleStone)
 	import castle_stair_stone
 	castle_stair_stone.make_stair_stone()  # Castle Defence: the stairs' handrails + side away from the courtyard (T_CastleRailStone)
+	import labyrinth_wall
+	labyrinth_wall.make_labyrinth_wall()  # Labyrinth mode: stone walls from the user's fieldstone photo (T_LabyrinthWall)
 	import flame_texture
 	flame_texture.make_flame()  # the fire breathers' flames (T_Flame)
 	print("Wrote", OUT)

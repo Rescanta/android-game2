@@ -91,6 +91,7 @@ private:
 	bool bMultiBestRecorded = false;
 	int32 LoggedLevel = 0;
 	float BotTime = 0.f;
+	float BotOverTime = 0.f;
 	int32 BotShots = 0;
 
 	FTouchControls Touch;

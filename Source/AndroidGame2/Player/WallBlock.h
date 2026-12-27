@@ -32,6 +32,11 @@ public:
 	static int32 BlastNear(UWorld* World, const FVector& Where, float ReachCm);
 	int32 GetStrikes() const { return Strikes; }
 	bool IsCrumbling() const { return bCrumbling; }
+	/** Where it stands (bottom centre) and how wide it is (cm). */
+	const FVector& GetBase() const { return Base; }
+	float GetWidth() const { return Width; }
+	/** Multiplayer, the joined phone: the host's creatures have broken this builder's wall down. */
+	static void CrumbleOf(UWorld* World, const AActor* Builder);
 
 private:
 	void ApplyRise(float Fraction);

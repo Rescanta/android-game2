@@ -54,7 +54,10 @@ public:
 	/** Networked game (host or joined phone): shots / hits go through the host, the other player is drawn. */
 	bool IsNetworked() const { return bNetworked; }
 	/** SURVIVAL MULTIPLAYER square: the pistol never runs out (the HUD shows only its magazine). */
-	bool HasUnlimitedPistol() const { return bMultiArena; }
+	bool HasUnlimitedPistol() const { return bMultiplayer; }
+	/** The host's creatures have broken this player's wall down: the other phone's copy goes too. */
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastWallDown();
 
 	void Move(const FVector2D& Input);
 	void Look(const FVector2D& DegreesYawPitch);
@@ -381,7 +384,7 @@ private:
 	TObjectPtr<USceneComponent> BodyGun;
 	bool bNetworked = false;
 	/** SURVIVAL MULTIPLAYER square: pistol + knife + shotgun, the pistol never runs out. */
-	bool bMultiArena = false;
+	bool bMultiplayer = false;
 	bool bWantsFire = false;
 	/** FIRE went down since the last tick (the wire gun and the swap gun shoot once per press). */
 	bool bFirePressed = false;

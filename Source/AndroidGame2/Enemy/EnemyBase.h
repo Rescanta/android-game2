@@ -155,6 +155,8 @@ protected:
 	float FlinchTime = 0.f;
 	bool bLineOfSight = false;
 	FVector2D Waypoint = FVector2D::ZeroVector;
+	/** GRAND CASTLE: wall-gun walls close every way to the target (the waypoint leads up to one of them). */
+	bool bWalledOff = false;
 	TWeakObjectPtr<APawn> Target;
 	FVector FleeOrigin = FVector::ZeroVector;
 	FVector HutHideTarget = FVector::ZeroVector;

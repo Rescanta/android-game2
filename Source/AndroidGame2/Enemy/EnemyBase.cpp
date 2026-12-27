@@ -454,8 +454,16 @@ void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(EnemySight), false, this);
 	bLineOfSight = !GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Params) || Hit.GetActor() == Player;
 
-	// Route: around the lake when the straight line crosses water (unless flying).
-	if (Lake && !bDirect)
+	// Route: through the Grand Castle's doorways and up its stairs; around the lake when the straight line crosses water
+	// (unless flying).
+	bWalledOff = false;
+	if (Lake && Lake->IsGrandCastle())
+	{
+		SenseTimer = 0.12f; // corners come up fast in there
+		auto Feet = [&](const APawn* P) { return Lake->ToMetres(P->GetActorLocation() - FVector(0, 0, P->GetSimpleCollisionHalfHeight())); };
+		Waypoint = FVector2D(Lake->GetActorLocation()) + Lake->GetGrandCastleNav().NextPoint(Feet(this), Feet(Player), &bWalledOff) * 100.f;
+	}
+	else if (Lake && !bDirect)
 	{
 		const FVector2D Origin(Lake->GetActorLocation());
 		const FVector2D Me = (FVector2D(GetActorLocation()) - Origin) / 100.f;
