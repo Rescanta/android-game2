@@ -242,8 +242,8 @@ bool LevelPlans::Custom(int32 Level, FLevelPlan& Out)
 	switch (Level)
 	{
 	case 1:
-		// Day 1: 30 enemies with spears (after the 4 of the opening wave, below).
-		Groups = { Unit(EEnemyKind::Spear, 30) };
+		// Day 1: two full waves with spears (after the 4 of the opening wave and the small second wave, below).
+		Groups = { Unit(EEnemyKind::Spear, WaveSize * 2) };
 		break;
 	case MaxLakeDays:
 		// The last day: 10 with spears, 2 giants + 8 with spears, 10 with spears... until the main enemy is dead.
@@ -264,6 +264,7 @@ bool LevelPlans::Custom(int32 Level, FLevelPlan& Out)
 		FWave Opening;
 		Opening.bOpening = true;
 		Opening.Units.Init(Unit(EEnemyKind::Spear), OpeningEnemies);
+		Out.Waves.Insert(InOrder({ Unit(EEnemyKind::Spear, SecondWaveEnemies) }), 0);
 		Out.Waves.Insert(Opening, 0);
 	}
 	return true;
