@@ -33,6 +33,8 @@ namespace LabyrinthThemes
 		/** Every storey has a ceiling, the top one too: only torchlight. */
 		bool bRoof = false;
 		bool bNight = false;
+		/** Nothing to find the way by: no landmarks, and the torches hang on any wall (elsewhere mostly on the east one: a compass). */
+		bool bNoClues = false;
 		TArray<FProp> Props;
 		/** Daylight on the open top storey. */
 		FRotator Sun = FRotator(-44.f, 38.f, 0.f);

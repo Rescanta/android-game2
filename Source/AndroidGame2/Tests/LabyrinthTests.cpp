@@ -9,6 +9,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "UI/FPSHUD.h"
 #include "World/LabyrinthLayout.h"
+#include "World/LabyrinthThemes.h"
 #include "World/LakeTerrain.h"
 #include "World/LakeWorld.h"
 
@@ -21,8 +22,12 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLabyrinthRulesTest, "AndroidGame2.Labyrinth.Ru
 bool FLabyrinthRulesTest::RunTest(const FString& Parameters)
 {
 	using namespace LabyrinthRules;
-	TestEqual(TEXT("4x3 level grid = 12 slots"), TotalLevels, 12);
+	TestTrue(TEXT("13 levels, all in the grid"), TotalLevels == 13 && GridCols * GridRows >= TotalLevels && GridCols * (GridRows - 1) < TotalLevels);
 	TestEqual(TEXT("old save 0 normalizes to level 1"), NormalizeReached(0), 1);
+	TestEqual(TEXT("a save from when level 12 was the last, all beaten: level 13 is open"), ReachedAfterUpdate(12, 12), 13);
+	TestEqual(TEXT("... all opened by the code: still all open"), ReachedAfterUpdate(12, 3), 13);
+	TestEqual(TEXT("... level 12 only reached: beat it first"), ReachedAfterUpdate(12, 11), 12);
+	TestEqual(TEXT("... in the middle: as it was"), ReachedAfterUpdate(5, 4), 5);
 	TestTrue(TEXT("level 1 unlocked from the start"), IsUnlocked(1, 1));
 	TestTrue(TEXT("level 1 playable"), CanPlay(1, 1));
 	TestFalse(TEXT("level 2 locked before beating level 1"), IsUnlocked(2, 1));
@@ -93,8 +98,8 @@ bool FLabyrinthLockedADayTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("level 9 beaten opens level 10"), CanPlay(10, Reached, Opened));
 	RecordEscape(Reached, Beaten, Best, Opened, 2, 50.0);
 	TestTrue(TEXT("the normal way goes on"), CanPlay(3, Reached, Opened) && !CanPlay(4, Reached, Opened));
-	RecordEscape(Reached, Beaten, Best, Opened, 12, 500.0);
-	TestTrue(TEXT("the last level opens only itself"), CanPlay(12, Reached, Opened) && !CanPlay(11, Reached, Opened) && !Opened.Contains(13));
+	RecordEscape(Reached, Beaten, Best, Opened, TotalLevels, 500.0);
+	TestTrue(TEXT("the last level opens only itself"), CanPlay(TotalLevels, Reached, Opened) && !CanPlay(TotalLevels - 1, Reached, Opened) && !Opened.Contains(TotalLevels + 1));
 
 	// The secret code after 7 refused taps in a row: everything open, no records.
 	FSecretTapCounter Taps;
@@ -192,7 +197,7 @@ bool FLabyrinthMazeGraphTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-// Levels 2-12: the sketches in SourceArt/Mazes. This code must read them like tools/art/mazes.py does: the same shortest way out,
+// Levels 2-13: the sketches in SourceArt/Mazes. This code must read them like tools/art/mazes.py does: the same shortest way out,
 // nobody can get stuck, and a hand on the wall never leads out of the hard ones.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLabyrinthSketchesTest, "AndroidGame2.Labyrinth.Sketches", LabyrinthTestsLocal::Flags)
 bool FLabyrinthSketchesTest::RunTest(const FString& Parameters)
@@ -212,7 +217,7 @@ bool FLabyrinthSketchesTest::RunTest(const FString& Parameters)
 		int32 Walkable = 0;
 		for (const FCell& C : M.Cells)
 		{
-			Walkable += C.Role != ECellRole::Void && C.Role != ECellRole::StairLowerB && C.Role != ECellRole::StairUpperA;
+			Walkable += C.Role != ECellRole::Void && C.Role != ECellRole::StairLowerB && C.Role != ECellRole::StairUpperA && C.Role != ECellRole::DropPassThrough;
 		}
 		TestEqual(Name + TEXT("no closed-off corners"), Stats.ReachableCells, Walkable);
 		TestEqual(Name + TEXT("a door for every key"), M.Gates.FilterByPredicate([](const FGate& G) { return G.IsDoor(); }).Num(), M.Keys.Num());
@@ -224,12 +229,52 @@ bool FLabyrinthSketchesTest::RunTest(const FString& Parameters)
 			TestTrue(Name + TEXT("a long way out"), Stats.ShortestPathSteps > 200);
 		}
 	}
+	// Level 13, the one that must be too hard without pen and paper (user's wish): far harder than level 1 in everything.
+	{
+		const FMaze& M = GetMaze(13);
+		const FMetrics Stats = M.Analyze(), Old = GetMaze(1).Analyze();
+		AddInfo(FString::Printf(TEXT("level 13: %d steps, %d changes of storey, %d falls on the way out, %d holes that throw one back"), Stats.ShortestPathSteps, Stats.ShortestPathFloorChanges, Stats.ShortestPathDrops, Stats.TrapDropCount));
+		TestEqual(TEXT("level 13: three storeys"), M.Floors, 3);
+		TestTrue(TEXT("level 13: the way out is 4 times as long as level 1's"), Stats.ShortestPathSteps >= 4 * Old.ShortestPathSteps);
+		TestTrue(TEXT("level 13: more ups and downs"), Stats.ShortestPathFloorChanges >= 2 * Old.ShortestPathFloorChanges - 2);
+		TestTrue(TEXT("level 13: some holes must be taken"), Stats.ShortestPathDrops >= 4 && Stats.ForwardDropCount == Stats.ShortestPathDrops);
+		TestTrue(TEXT("level 13: many more throw one back"), Stats.TrapDropCount >= 5 * Stats.ForwardDropCount);
+		TestTrue(TEXT("level 13: nothing to find the way by"), LabyrinthThemes::Get(13).bNoClues && LabyrinthThemes::Get(13).Props.Num() == 0 && LabyrinthThemes::Get(13).bRoof);
+		// Every wrong hole really costs: from where one lands it is further to the exit than from where one jumped.
+		TArray<int32> Out;
+		Out.Init(MAX_int32, M.Cells.Num());
+		TArray<int32> Next;
+		Out[M.Index(M.ExitCell.X, M.ExitCell.Y, M.ExitCell.Floor)] = 0;
+		for (bool bChanged = true; bChanged;)
+		{
+			bChanged = false;
+			for (int32 i = 0; i < M.Cells.Num(); ++i)
+			{
+				M.GetNeighbors(i, Next);
+				for (const int32 N : Next)
+				{
+					if (Out[N] != MAX_int32 && Out[N] + 1 < Out[i])
+					{
+						Out[i] = Out[N] + 1;
+						bChanged = true;
+					}
+				}
+			}
+		}
+		for (const FDropShaft& D : M.Drops)
+		{
+			const int32 Top = Out[M.Index(D.X, D.Y, D.TopFloor)], Bottom = Out[M.Index(D.X, D.Y, D.BottomFloor)];
+			TestTrue(FString::Printf(TEXT("level 13: hole at %d, %d on storey %d (%d steps to go, then %d)"), D.X, D.Y, D.TopFloor, Top, Bottom), D.bTrap ? Bottom > Top : Bottom == Top - 1);
+		}
+	}
 	TestTrue(TEXT("a level's maze stays where it is when others are made"), First == &GetMaze(1));
 	TestTrue(TEXT("past the last level: the last one"), &GetMaze(NumLevels() + 5) == &GetMaze(NumLevels()));
 
 	FMaze Bad;
 	FString Error;
 	TestFalse(TEXT("no exit"), FMaze::FromText(TEXT("#####\n#S..#\n#####\n"), Bad, Error));
+	TestTrue(TEXT("a hole in the floor"), FMaze::FromText(TEXT("#######\n#.....#\n###.###\n###E###\n#######\n\n#######\n#O...S#\n#######\n#######\n#######\n"), Bad, Error) && Bad.Drops.Num() == 1 && Bad.FindShortestPath().Num() == 6);
+	TestFalse(TEXT("a hole over nothing"), FMaze::FromText(TEXT("#######\n###..E#\n#######\n\n#######\n#O.S.##\n#######\n"), Bad, Error));
 	TestFalse(TEXT("uneven rows"), FMaze::FromText(TEXT("#####\n#S.E#\n####\n"), Bad, Error));
 	return true;
 }

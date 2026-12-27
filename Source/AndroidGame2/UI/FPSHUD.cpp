@@ -1571,7 +1571,9 @@ void AFPSHUD::DrawLabyrinthLevels()
 		const int32 Level = i + 1;
 		const int32 Col = i % Cols;
 		const int32 Row = i / Cols;
-		const FVector2D Pos(X0 + Col * (CellW + GapX), Y0 + Row * (CellH + GapY));
+		// (The last row, if it isn't full, in the middle.)
+		const int32 InRow = FMath::Min(Cols, LabyrinthRules::TotalLevels - Row * Cols);
+		const FVector2D Pos(X0 + (Col + (Cols - InRow) * 0.5f) * (CellW + GapX), Y0 + Row * (CellH + GapY));
 		const FBox2D Rect(Pos, Pos + FVector2D(CellW, CellH));
 
 		const bool bUnlocked = GM ? GM->IsLabyrinthLevelOpen(Level) : Level == 1;

@@ -756,17 +756,36 @@ namespace LabyrinthLayout
 			// Clockwise seen from above: E -> +Y -> W -> -Y.
 			static constexpr int32 Clockwise[4] = { DirE, DirN, DirW, DirS };
 			const int32 Exit = M.Index(M.ExitCell.X, M.ExitCell.Y, M.ExitCell.Floor);
-			for (int32 First = 0; First < 4; ++First)
+			// Holes in the floor: walking round them all, or falling into every one (and landing facing any way).
+			for (const bool bFalls : { false, true })
 			{
-				int32 State = M.StartState(), Facing = First;
-				TSet<int32> Seen;
-				while (!Seen.Contains(State * 4 + Facing))
+				TArray<int32> Todo;
+				for (int32 First = 0; First < 4; ++First)
 				{
-					Seen.Add(State * 4 + Facing);
-					const int32 Idx = State % M.Cells.Num(), Held = State / M.Cells.Num();
+					Todo.Add(M.StartState() * 4 + First);
+				}
+				TSet<int32> Seen;
+				while (Todo.Num() > 0)
+				{
+					const int32 Now = Todo.Pop();
+					if (Seen.Contains(Now))
+					{
+						continue;
+					}
+					Seen.Add(Now);
+					const int32 Facing = Now % 4, Idx = Now / 4 % M.Cells.Num(), Held = Now / 4 / M.Cells.Num();
 					if (Idx == Exit)
 					{
 						return true;
+					}
+					if (bFalls && M.Cells[Idx].Role == ECellRole::DropTop)
+					{
+						const FCellCoord P = M.FromIndex(Idx);
+						for (int32 F = 0; F < 4; ++F)
+						{
+							Todo.Add((M.Index(P.X, P.Y, M.Cells[Idx].DropTargetFloor) + Held * M.Cells.Num()) * 4 + F);
+						}
+						continue;
 					}
 					for (int32 Turn : { bRightHand ? 1 : 3, 0, bRightHand ? 3 : 1, 2 })
 					{
@@ -775,11 +794,14 @@ namespace LabyrinthLayout
 						const int32 Key = Next >= 0 ? M.KeyNeeded(Idx, Next) : -1;
 						if (Next >= 0 && (Key < 0 || (Held >> Key & 1)))
 						{
-							State = M.PickUp(Next, Held);
-							Facing = F;
+							Todo.Add(M.PickUp(Next, Held) * 4 + F);
 							break;
 						}
 					}
+				}
+				if (M.Drops.Num() == 0)
+				{
+					break;
 				}
 			}
 			return false;
@@ -830,6 +852,11 @@ namespace LabyrinthLayout
 			if (S == TEXT('#'))
 			{
 				C.Role = ECellRole::Void; // (or part of a staircase, below)
+				continue;
+			}
+			if (S == TEXT('o'))
+			{
+				C.Role = ECellRole::DropPassThrough; // one falls through here from the storey above to the one below
 				continue;
 			}
 			if (S == TEXT('S'))
@@ -906,6 +933,40 @@ namespace LabyrinthLayout
 			Part(P.X, P.Y, P.Floor + 1, ECellRole::StairUpperA, { D });
 			Part(BX, BY, P.Floor + 1, ECellRole::StairUpperB, { DirOpp[D], D });
 			Out.Stairs.Add({ P.X, P.Y, BX, BY, P.Floor, D, 0 });
+		}
+		// Holes in the floor: 'O' (a dead end), through an 'o' if there is one right under it.
+		for (int32 Idx = 0; Idx < Out.Cells.Num(); ++Idx)
+		{
+			const FCellCoord P = Out.FromIndex(Idx);
+			if (Sign(P.X, P.Y, P.Floor) != TEXT('O'))
+			{
+				continue;
+			}
+			const int32 Bottom = P.Floor < 1 ? -1 : Sign(P.X, P.Y, P.Floor - 1) == TEXT('o') ? P.Floor - 2 : P.Floor - 1;
+			int32 Entry = 0;
+			while (Entry < 4 && Out.Cells[Idx].OpenMask != DirBit[Entry])
+			{
+				++Entry;
+			}
+			if (Entry == 4 || Bottom < 0 || Sign(P.X, P.Y, Bottom) != TEXT('.'))
+			{
+				OutError = FString::Printf(TEXT("broken hole at %d, %d on storey %d"), P.X, P.Y, P.Floor);
+				return false;
+			}
+			Out.Cells[Idx].Role = ECellRole::DropTop;
+			Out.Cells[Idx].DropTargetFloor = int8(Bottom);
+			Out.At(P.X, P.Y, Bottom).Role = ECellRole::DropLanding;
+			Out.Drops.Add({ P.X, P.Y, P.Floor, Bottom, DirOpp[Entry], 0, 0, true });
+		}
+		if (Out.Drops.Num() > 0)
+		{
+			// Those on the way out lead on, all others throw one back.
+			const TArray<FCellCoord> Way = Out.FindShortestPath();
+			for (FDropShaft& Drop : Out.Drops)
+			{
+				Drop.bTrap = !Way.Contains(FCellCoord{ Drop.X, Drop.Y, Drop.TopFloor });
+				Out.At(Drop.X, Drop.Y, Drop.TopFloor).bTrapDrop = Drop.bTrap;
+			}
 		}
 		return true;
 	}

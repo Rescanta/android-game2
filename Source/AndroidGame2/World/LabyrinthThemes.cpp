@@ -10,7 +10,7 @@ namespace LabyrinthThemes
 		TArray<FTheme> MakeThemes()
 		{
 			TArray<FTheme> T;
-			T.SetNum(12);
+			T.SetNum(13);
 			const FProp Brazier{ PROP("SM_CastleBrazier"), TEXT("MI_CastleIronMetal"), 1.15f, true };
 
 			// 1 Three-tier stone labyrinth: field stones, chunky stone floor.
@@ -89,6 +89,12 @@ namespace LabyrinthThemes
 			T[11].Ambient = FLinearColor(0.16f, 0.2f, 0.3f);
 			T[11].ExposureBias = 0.5f;
 			T[11].Props = { Brazier, { PROP("SM_RuinsPillar_0"), TEXT("MI_CastleStoneDark"), 4.f }, { PROP("SM_Rock1"), TEXT("MI_Rock"), 1.5f } };
+
+			// 13 Lost: all three storeys look the same, and so does every cell: the pictures repeat exactly once (twice) per cell of 5 m.
+			T[12].Wall = { TEXT("MI_LabyrinthWall"), TEXT("T_LakeCastleStone"), 500.f, FLinearColor(0.78f, 0.8f, 0.86f) };
+			T[12].Floor = { TEXT("MI_CastleRailStone"), nullptr, 250.f };
+			T[12].bRoof = true;
+			T[12].bNoClues = true;
 			return T;
 		}
 	}

@@ -58,6 +58,7 @@ bool FBakedLightTest::RunTest(const FString& Parameters)
 		{ TEXT("Labyrinth?LabyrinthLevel=9"), TEXT("Labyrinth9"), 15, 1 },
 		{ TEXT("Labyrinth?LabyrinthLevel=11"), TEXT("Labyrinth11"), 30, 1 },
 		{ TEXT("Labyrinth?LabyrinthLevel=12"), TEXT("Labyrinth12"), 20, 1 },
+		{ TEXT("Labyrinth?LabyrinthLevel=13"), TEXT("Labyrinth13"), 60, 1 },
 		{ TEXT("Castle"), TEXT("CastleLower"), 30, 3 },   // (the Great Hall upstairs)
 		{ TEXT(""), TEXT("LakeCastle"), 12, 8 },          // (the house, the hut, the fires at night)
 	};

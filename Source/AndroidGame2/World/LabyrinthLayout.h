@@ -3,8 +3,9 @@
 #include "CoreMinimal.h"
 
 /**
- * The Labyrinth levels' mazes: level 1 is generated here (below), levels 2-12 are the sketches in SourceArt/Mazes
- * (LabyrinthSketches.inl, made by tools/art/mazes.py --game), of any size, with 1-3 storeys, locked doors + keys and one-way gates.
+ * The Labyrinth levels' mazes: level 1 is generated here (below), levels 2-13 are the sketches in SourceArt/Mazes
+ * (LabyrinthSketches.inl, made by tools/art/mazes.py --game), of any size, with 1-3 storeys, locked doors + keys, one-way gates and
+ * holes in the floor.
  *
  * Level 1: pure C++ deterministic 3-storey, 4-zone helical braided directed stone labyrinth generator and geometry math
  * (no engine objects, fully unit-tested in Tests/LabyrinthTests.cpp). All coordinates are in METRES.

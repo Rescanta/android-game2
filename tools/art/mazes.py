@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Designs the maze collection of the LABYRINTH levels -> SourceArt/Mazes (text, pictures, solutions, README).
 
-Levels 2-12 of the game are these mazes (GAME_LEVELS, `--game`). Seeded, so a rerun gives the same mazes. Every maze starts as a random spanning tree, is
+Levels 2-13 of the game are these mazes (GAME_LEVELS, `--game`). Seeded, so a rerun gives the same mazes. Every maze starts as a random spanning tree, is
 improved by simulated annealing (long way out + many DEEP wrong turnings), then gets extra openings (loops) that
 hardly shorten the way out, chosen so that keeping a hand on the left or right wall never leads to the exit.
 Each text file is read back in and solved again from scratch before the README is written (`check`).
@@ -11,6 +11,7 @@ Each text file is read back in and solved again from scratch before the README i
     tools/art/mazes.py --game     only Source/AndroidGame2/World/LabyrinthSketches.inl (what the game is compiled with), from the text files
     tools/art/mazes.py --check    only solve the existing text files again
 """
+import itertools
 import math
 import random
 import sys
@@ -25,6 +26,7 @@ E, S, W, N = 0, 1, 2, 3  # row 0 is the top of the picture
 DX, DY = (1, 0, -1, 0), (0, 1, 0, -1)
 ARROWS = ">v<^"
 ARROW = {ARROWS[d]: d for d in range(4)}
+FALL = 4  # the "direction" of a fall through a hole in the floor
 
 
 class Maze:
@@ -37,6 +39,7 @@ class Maze:
         self.stairs = []                          # (lower cell, direction up, upper cell)
         self.doors = {}                           # (cell, direction) -> key number, both sides
         self.keys = {}                            # cell -> key number
+        self.drops = {}                           # hole in the floor (a dead end) -> the cell one falls into, 1 or 2 storeys down
         self.start = self.exit = -1
         for c in range(n):
             x, y, f = self.xyf(c)
@@ -93,6 +96,8 @@ class Maze:
             if self.can_go(c, d, held):
                 t = self.nbr[c][d]
                 yield d, (t, self.taken(t, held))
+        if c in self.drops:
+            yield FALL, (self.drops[c], held)
 
     def solve(self):
         """Shortest way out as a list of cells, and whether one can ever get stuck."""
@@ -124,19 +129,30 @@ class Maze:
         return path[::-1], len(fine) != len(came)
 
     def hand_on_wall(self, turn):
-        """turn +1 = right hand on the wall, -1 = left hand. True if that finds the exit, whichever way one sets off."""
-        for d0 in range(4):
-            (c, held), d, seen = self.begin(), d0, set()
-            while (c, held, d) not in seen:
-                seen.add((c, held, d))
-                for k in (turn, 0, -turn, 2):
-                    if self.can_go(c, (d + k) % 4, held):
-                        d = (d + k) % 4
-                        c = self.nbr[c][d]
-                        held = self.taken(c, held)
-                        break
-                if c == self.exit:
-                    return True
+        """turn +1 = right hand on the wall, -1 = left hand. True if that finds the exit, whichever way one sets off, whether one
+        walks round the holes in the floor or falls into every one of them (and lands facing any way)."""
+        return any(self.follow_wall(turn, falls) for falls in ((False, True) if self.drops else (False,)))
+
+    def follow_wall(self, turn, falls):
+        first = self.begin()
+        todo, seen = [(*first, d) for d in range(4)], set()
+        while todo:
+            now = todo.pop()
+            if now in seen:
+                continue
+            seen.add(now)
+            c, held, d = now
+            if c == self.exit:
+                return True
+            if falls and c in self.drops:
+                todo += [(self.drops[c], held, k) for k in range(4)]
+                continue
+            for k in (turn, 0, -turn, 2):
+                if self.can_go(c, (d + k) % 4, held):
+                    d = (d + k) % 4
+                    c = self.nbr[c][d]
+                    todo.append((c, self.taken(c, held), d))
+                    break
         return False
 
     def wander(self, rng, runs):
@@ -147,7 +163,7 @@ class Maze:
             s, d, begun = self.begin(), -9, total
             while s[0] != self.exit:
                 ways = list(self.moves(s))
-                ahead = [m for m in ways if m[0] != (d + 2) % 4] if d >= 0 else ways
+                ahead = [m for m in ways if m[0] != (d + 2) % 4] if 0 <= d < 4 else ways
                 d, s = rng.choice(ahead or ways)
                 total += 1
                 if total - begun > 2000000:
@@ -163,8 +179,10 @@ class Maze:
                 for x in range(self.w):
                     c = self.at(x, y, f)
                     if self.solid[c]:
+                        if f and self.drops.get(self.at(x, y, f + 1) if f + 1 < self.floors else -1) == self.at(x, y, f - 1):
+                            g[2 * y + 1][2 * x + 1] = "o"  # one falls through here
                         continue
-                    g[2 * y + 1][2 * x + 1] = ("S" if c == self.start else "E" if c == self.exit else
+                    g[2 * y + 1][2 * x + 1] = ("S" if c == self.start else "E" if c == self.exit else "O" if c in self.drops else
                                                "abc"[self.keys[c]] if c in self.keys else ".")
                     for d in range(4):
                         t = self.nbr[c][d]
@@ -207,7 +225,9 @@ class Maze:
         for c in range(len(m.solid)):
             x, y, f = m.xyf(c)
             s = sign(2 * x + 1, 2 * y + 1, f)
-            m.solid[c] = s == "#"
+            m.solid[c] = s in "#o"
+            if s == "O":
+                m.drops[c] = m.at(x, y, f - 1 if sign(2 * x + 1, 2 * y + 1, f - 1) != "o" else f - 2)
             if s == "S":
                 m.start = c
             elif s == "E":
@@ -361,13 +381,13 @@ def distances(m, origin):
     return dist
 
 
-def add_loops(m, rng, count):
+def add_loops(m, rng, count, leave=()):
     """Opens walls, each making a loop of 12+ cells. The first one cuts the exit's walls off from the start's, so that both
     hand-on-wall rules fail (further openings can't undo that): the one that shortens the way out least. The others
     never shorten it. False if there is no good first one."""
     length = distances(m, m.start)[m.exit]
     walls = [(c, d) for c in m.cells() for d in (E, S)
-             if m.nbr[c][d] >= 0 and not m.open[c][d] and m.exit not in (c, m.nbr[c][d])]
+             if m.nbr[c][d] >= 0 and not m.open[c][d] and m.exit not in (c, m.nbr[c][d]) and c not in leave and m.nbr[c][d] not in leave]
     rng.shuffle(walls)
 
     def way_through(c, t, ds, de):
@@ -434,6 +454,8 @@ def distances_to_exit(m):
         for d in range(4):
             if m.open[c][d]:
                 into.setdefault(m.nbr[c][d], []).append(c)
+        if c in m.drops:
+            into.setdefault(m.drops[c], []).append(c)
     dist, todo = {m.exit: 0}, deque([m.exit])
     while todo:
         c = todo.popleft()
@@ -470,6 +492,250 @@ def add_keys(m, rng):
     _, m.doors, m.keys = best
 
 
+# --- lost: areas that only holes in the floor join --------------------------------------------------------------
+SNAKY = 6
+
+
+def grow_areas(m, rng, count):
+    """All cells in `count` connected areas of about the same size, each on two or all storeys and grown between the others.
+    -> area per cell (None: doesn't work out). A staircase and the cells before its two ends stay together."""
+    unit = {}
+    for low, d, up in m.stairs:
+        whole = {m.nbr[low][(d + 2) % 4], low, up, m.nbr[up][d]}
+        for c in list(whole):
+            whole |= unit.get(c, set())
+        for c in whole:
+            unit[c] = whole
+    cells = m.cells()
+    zone, edge, size = {}, [[] for _ in range(count)], [0] * count
+
+    def take(c, z):
+        for t in unit.get(c, (c,)):
+            zone[t] = z
+            size[z] += 1
+            edge[z] += [n for n in m.nbr[t] if n >= 0 and n not in zone]
+
+    for z in range(count):
+        take(rng.choice([c for c in unit if c not in zone]), z)
+    while len(zone) < len(cells):
+        for z in sorted(range(count), key=lambda z: size[z]):
+            edge[z] = [c for c in edge[z] if c not in zone]
+            if edge[z]:
+                take(rng.choice(edge[z][-SNAKY:] if rng.random() < .7 else edge[z]), z)  # (long arms, not round blobs)
+                break
+    want = len(cells) / count
+    for z in range(count):
+        on = [sum(zone[c] == z and m.xyf(c)[2] == f for c in cells) for f in range(m.floors)]
+        if not .75 * want < size[z] < 1.3 * want or sorted(on)[-2] < .2 * want:
+            return None
+    return zone
+
+
+def piece_of(adj, c):
+    seen, order = {c}, [c]
+    for a in order:
+        for t in adj[a]:
+            if t not in seen:
+                seen.add(t)
+                order.append(t)
+    return order
+
+
+def design_lost(name, o):
+    """`zones` closed areas, each winding over all storeys between the others. Only holes in the floor lead from one to the next:
+    each has several that look alike, one leads on, the others throw one back, mostly into the very first. The right hole of an
+    area (and the exit) stands on walls of its own, so that a hand on the wall never comes by it. Nobody can get stuck: an area
+    has no one-way ways inside. None if the dice don't fall right."""
+    rng = random.Random(o["seed"])
+    count = o["zones"]
+    while True:
+        m = Maze(o["w"], o["h"], o["floors"])
+        m.start = 0                               # (any cell, for place_stairs)
+        if not place_stairs(m, rng, o["stairs"]):
+            continue
+        zone = grow_areas(m, rng, count)
+        if zone:
+            break
+    stair_cells = {c for low, _, up in m.stairs for c in (low, up)}
+    by_stairs = {c for low, d, up in m.stairs for c in (m.nbr[low][(d + 2) % 4], m.nbr[up][d])}  # no hole there: the stairs would end blind
+    region = [{c for c in zone if zone[c] == z} for z in range(count)]
+    holes, landings, shafts = {}, set(), set()     # hole -> (cell one lands in, zone from, zone to)
+
+    def whole(z, without):
+        left = region[z] - without
+        near = {c: [t for t in m.nbr[c] if t in left] for c in left}
+        return bool(left) and len(piece_of(near, next(iter(left)))) == len(left)
+
+    def near_hole(c):
+        x, y, f = m.xyf(c)
+        return any(abs(m.xyf(h)[0] - x) + abs(m.xyf(h)[1] - y) < 3 for h in holes)
+
+    def spots_for(a, b, deep):
+        spots = []
+        for c in sorted(region[a] - stair_cells - by_stairs - landings):
+            x, y, f = m.xyf(c)
+            if f < 1 or near_hole(c):
+                continue
+            for down in ((2, 1) if deep else (1, 2)):
+                if f < down:
+                    continue
+                t = m.at(x, y, f - down)
+                mid = m.at(x, y, f - 1) if down == 2 else None
+                if zone.get(t) == b and t not in stair_cells and t not in landings and (
+                        mid is None or mid in zone and mid not in stair_cells | by_stairs and mid not in landings):
+                    spots.append((c, t, mid, down))
+        return spots
+
+    def dig(a, b, deep):
+        """A hole from area a into area b, two storeys deep if possible."""
+        spots = spots_for(a, b, deep)
+        rng.shuffle(spots)
+        spots.sort(key=lambda s: (s[3] == 2) != deep)
+        for c, t, mid, _ in spots:
+            if not whole(a, {c, mid} if mid in region[a] else {c}) or mid is not None and mid not in region[a] and not whole(zone[mid], {mid}):
+                continue
+            holes[c] = (t, a, b)
+            landings.add(t)
+            region[a].discard(c)
+            if mid is not None:
+                region[zone[mid]].discard(mid)
+                shafts.add(mid)
+            return c
+        return None
+
+    # The right order of the areas: the one that begins and ends anywhere and has holes to be dug all the way.
+    over = {(a, b): len(spots_for(a, b, True)) for a in range(count) for b in range(count)}
+    orders = [p for p in itertools.permutations(range(count)) if min(over[q] for q in zip(p, p[1:])) >= 6]
+    if not orders:
+        return None
+    order = max(rng.sample(orders, min(len(orders), 40)), key=lambda p: sum(min(over[a, p[0]], 12) for a in p[1:]))  # (much of the first area under the others)
+    right = {}
+    for a, b in zip(order, order[1:]):
+        right[a] = dig(a, b, rng.random() < .4)
+        if right[a] is None:
+            return None
+    for i, a in enumerate(order):
+        for k in range(o["traps"]):
+            back = order[0] if i < 2 or rng.random() < .65 else order[rng.randrange(i)]
+            dig(a, back, rng.random() < .4)
+    last = order[-1]
+    ends = [c for c in sorted(region[last] - stair_cells - by_stairs - landings) if whole(last, {c})]
+    entry = {b: holes[right[a]][0] for a, b in zip(order, order[1:])}
+    m.exit = right[last] = max(rng.sample(ends, min(len(ends), 12)), key=lambda c: sum(abs(p - q) for p, q in zip(m.xyf(c), m.xyf(entry[last]))))
+    region[last].discard(m.exit)
+    firsts = sorted(region[order[0]] - stair_cells - landings)
+    goal = right[order[0]]
+    m.start = entry[order[0]] = max(rng.sample(firsts, min(len(firsts), 12)), key=lambda c: sum(abs(p - q) for p, q in zip(m.xyf(c), m.xyf(goal))))
+
+    m.open = [[False] * 4 for _ in m.solid]
+    for c in shafts:
+        m.remove(c)
+    for z in order:
+        # The area on its own, from where one comes in to the hole that leads on.
+        part = Maze(m.w, m.h, m.floors)
+        leaves = [c for c in holes if holes[c][1] == z] + ([m.exit] if z == last else [])
+        inside = region[z] | set(leaves)
+        part.solid = [c not in region[z] for c in range(len(m.solid))]
+        part.nbr = [[t if c in region[z] and t in region[z] else -1 for t in m.nbr[c]] for c in range(len(m.solid))]
+        part.stairs = [s for s in m.stairs if s[0] in region[z]]
+        part.start = entry[z]
+        beside = [t for t in m.nbr[right[z]] if t in region[z]]
+        part.exit = rng.choice(beside)
+        for _ in range(4):
+            part.open = [[False] * 4 for _ in part.solid]
+            part_forced = random_tree(part, rng)
+            anneal(part, rng, o["rounds"], part_forced)
+            # the holes and the exit: dead ends beside it
+            tree = [list(p) for p in part.open]
+            for c in leaves:
+                part.solid[c] = False
+                sides = [d for d in range(4) if m.nbr[c][d] in region[z]]
+                d = m.nbr[c].index(part.exit) if c == right[z] else rng.choice(sides)
+                t = m.nbr[c][d]
+                part.nbr[c][d], part.nbr[t][(d + 2) % 4] = t, c
+                part.set_open(c, d)
+            inner, part.exit = part.exit, right[z]
+            done = add_loops(part, rng, o["loops"], set(leaves))
+            if done:
+                break
+            part.exit = inner
+            for c in leaves:
+                part.solid[c] = True
+                for d in range(4):
+                    t = part.nbr[c][d]
+                    if t >= 0:
+                        part.nbr[c][d] = part.nbr[t][(d + 2) % 4] = -1
+        else:
+            return None
+        for c in inside:
+            for d in range(4):
+                if part.open[c][d]:
+                    m.open[c][d] = True
+    m.drops = {c: t for c, (t, _, _) in holes.items()}
+    # Within the first area a hole must not be a short cut.
+    first = order[0]
+    out = distances_to_exit(m)
+    for c, (t, a, b) in holes.items():
+        if a == b and out[t] < out[c] + 10:
+            m.drops.pop(c)
+    path, stuck = m.solve()
+    if path is None or stuck or m.hand_on_wall(1) or m.hand_on_wall(-1):
+        return None
+    return m
+
+
+def explore(m, rng, memory=None, limit=1000000):
+    """Steps of somebody who explores with a plan: always on to the nearest place not looked at yet, holes only when no other is near.
+    `memory` None: keeps a perfect map in the head (or on paper); a number: knows only the last so many cells walked through."""
+    here, steps, known, falls = m.start, 0, {m.start: 0}, 0
+    fallen = {}                                    # hole -> when it was last tried
+    while here != m.exit:
+        # nearest cell not known, over known ones
+        came, todo, goal, hole = {here: None}, deque([here]), None, None
+        while todo and goal is None:
+            c = todo.popleft()
+            if c in m.drops and c not in fallen and hole is None and c != here:
+                hole = c
+            if c not in known:
+                goal = c
+                break
+            ways = [m.nbr[c][d] for d in range(4) if m.open[c][d]]
+            rng.shuffle(ways)
+            if c in fallen:
+                ways.append(m.drops[c])
+            for t in ways:
+                if t not in came:
+                    came[t] = c
+                    todo.append(t)
+        if here in m.drops and here not in fallen and goal is None:
+            goal = here
+        if goal is None:
+            goal = hole
+        if goal is None:                          # everything seen and forgotten again: any way on
+            known = {here: steps}
+            fallen = {}
+            continue
+        way = [goal]
+        while came[way[-1]] is not None:
+            way.append(came[way[-1]])
+        for c in way[::-1][1:]:
+            here = c
+            steps += 1
+            known[c] = steps
+        if goal == hole or (goal in m.drops and goal in known and goal == here and rng.random() < .35 and goal not in fallen):
+            fallen[here] = steps
+            here = m.drops[here]
+            steps += 1
+            falls += 1
+            known[here] = steps
+        if memory:
+            known = {c: s for c, s in known.items() if s > steps - memory}
+            fallen = {c: s for c, s in fallen.items() if s > steps - memory}
+        if steps > limit:
+            return math.inf, falls
+    return steps, falls
+
+
 # name, title, note, kind, options
 SPECS = [
     ("hard_1_long_way", "The long way", "Exit in the very middle.",
@@ -490,6 +756,8 @@ SPECS = [
      dict(w=19, h=19, floors=3, start=(0, 18), exit=(9, 9, 2), loops=22, stairs=8, seed=88)),
     ("hard_9_giant", "The giant", "The biggest on one floor.",
      dict(w=41, h=41, start=(0, 40), exit=(22, 18), loops=36, seed=99)),
+    ("hard_10_lost", "Lost", "6 closed areas that wind through each other on 3 floors, joined only by holes in the floor: 5 holes lead on, 40 that look the same throw you back.",
+     dict(w=25, h=25, floors=3, stairs=16, zones=6, traps=10, loops=5, rounds=40000, seed=309)),
     ("easy_1_first_steps", "First steps", "Hardly any wrong turnings.",
      dict(w=7, h=7, start=(0, 6), exit=(6, 0), easy=1.6, seed=1)),
     ("easy_2_garden", "Garden", "A few short dead ends.",
@@ -501,7 +769,8 @@ SPECS = [
 
 # Level 2, 3, 4 ... of the game, easiest first (level 1 is made in LabyrinthLayout.cpp). `First steps` is left out: too easy.
 GAME_LEVELS = ["easy_2_garden", "easy_3_warm_up", "hard_1_long_way", "hard_2_next_door", "hard_4_round_tower", "hard_3_roundabouts",
-               "hard_5_three_keys", "hard_7_two_storeys", "hard_9_giant", "hard_8_three_storeys", "hard_6_no_way_back"]
+               "hard_5_three_keys", "hard_7_two_storeys", "hard_9_giant", "hard_8_three_storeys", "hard_6_no_way_back",
+               "hard_10_lost"]
 GAME_FILE = OUT.parents[1] / "Source" / "AndroidGame2" / "World" / "LabyrinthSketches.inl"
 
 
@@ -520,6 +789,12 @@ def write_game_file():
 
 def design(spec):
     name, _, _, o = spec
+    if "zones" in o:
+        m = design_lost(name, o)
+        assert m, f"{name}: this seed doesn't work out"
+        (OUT / f"{name}.txt").write_text(m.text())
+        print("made", name, flush=True)
+        return
     rng = random.Random(o["seed"])
     while True:
         m = Maze(o["w"], o["h"], o.get("floors", 1))
@@ -630,6 +905,14 @@ def draw(m, title, path=None, cell=30):
         x, y = corner(c)
         g.ellipse((x + 4 * k, y + 4 * k, x + u - 4 * k, y + u - 4 * k), KEY_COLOURS[key])
         label(c, "abc"[key], (255, 255, 255))
+    # a hole (black) and the place one lands (ring) carry the same number
+    for i, (c, t) in enumerate(sorted(m.drops.items()), 1):
+        x, y = corner(c)
+        g.ellipse((x + 3 * k, y + 3 * k, x + u - 3 * k, y + u - 3 * k), (25, 25, 35))
+        g.text(mid(c), str(i), (255, 255, 255), font(int(u * .42)), anchor="mm")
+        x, y = corner(t)
+        g.ellipse((x + 3 * k, y + 3 * k, x + u - 3 * k, y + u - 3 * k), None, (200, 110, 40), 2 * k)
+        g.text(mid(t), str(i), (200, 110, 40), font(int(u * .42)), anchor="mm")
     # both ends of a staircase carry the same number
     for i, (low, d, up) in enumerate(m.stairs, 1):
         for c, sign in ((low, -1), (up, 1)):
@@ -657,10 +940,11 @@ def check(spec):
     assert m.text() == (OUT / f"{name}.txt").read_text(), name
     path, stuck = m.solve()
     assert path and not stuck, name
+    assert all(m.open[low][(d + 2) % 4] and m.open[up][d] for low, d, up in m.stairs), f"{name}: stairs that end blind"
     left, right = m.hand_on_wall(-1), m.hand_on_wall(1)
     assert "easy" in o or not (left or right), name
     walks = zip(path, path[1:])
-    assert all(m.nbr[a][d] == b and m.open[a][d] for a, b in walks for d in [m.nbr[a].index(b)]), name
+    assert all(m.drops.get(a) == b or m.open[a][m.nbr[a].index(b)] for a, b in walks), name
     reached = {m.start}
     todo = [m.start]
     while todo:
@@ -669,9 +953,13 @@ def check(spec):
             if m.open[c][d] and m.nbr[c][d] not in reached:
                 reached.add(m.nbr[c][d])
                 todo.append(m.nbr[c][d])
+        if m.drops.get(c, c) not in reached:
+            reached.add(m.drops[c])
+            todo.append(m.drops[c])
     assert len(reached) == len(m.cells()), f"{name}: closed-off cells"
     return dict(name=name, title=title, note=note, m=m, path=path, steps=len(path) - 1, cells=len(m.cells()),
                 lost=m.wander(random.Random(5), 100), hand=left or right,
+                mapped=None if m.doors else sum(explore(m, random.Random(i))[0] for i in range(24)) / 24,
                 dead=sum(sum(m.open[c]) == 1 for c in m.cells() if c not in (m.start, m.exit)))
 
 
@@ -686,7 +974,7 @@ def main():
             pool.map(design, named or SPECS, 1)
         results = pool.map(check, SPECS, 1)
     for r in results:
-        print(f"{r['name']:22} cells {r['cells']:5}  way out {r['steps']:4}  wanderer {r['lost']:7.0f}  "
+        print(f"{r['name']:22} cells {r['cells']:5}  way out {r['steps']:4}  with a map {r['mapped'] or 0:6.0f}  wanderer {r['lost']:7.0f}  "
               f"dead ends {r['dead']:4}  hand on wall finds it: {r['hand']}")
     if "--check" in sys.argv:
         return
@@ -696,25 +984,27 @@ def main():
         (OUT / f"{r['name']}_dots.txt").write_text(r["m"].dots())
         plain[-1].save(OUT / f"{r['name']}.png", optimize=True)
         draw(r["m"], r["title"] + " - solution", r["path"]).save(OUT / f"{r['name']}_solution.png", optimize=True)
-    sheet(plain[:9], 3, 900).save(OUT / "overview_hard.png", optimize=True)
-    sheet(plain[9:], 3, 500).save(OUT / "overview_easy.png", optimize=True)
+    easy = [r["name"].startswith("easy") for r in results]
+    sheet([p for p, e in zip(plain, easy) if not e], 3, 900).save(OUT / "overview_hard.png", optimize=True)
+    sheet([p for p, e in zip(plain, easy) if e], 3, 500).save(OUT / "overview_easy.png", optimize=True)
     rows = "\n".join(f"| `{r['name']}` | {r['m'].w} x {r['m'].h}{' x %d floors' % r['m'].floors if r['m'].floors > 1 else ''}"
-                     f" | {r['steps']} | {'over 2000000' if r['lost'] == math.inf else '%.0f' % r['lost']} | {r['dead']} | {'works' if r['hand'] else 'fails'} | {r['note']} |"
+                     f" | {r['steps']} | {'-' if r['mapped'] is None else '%.0f' % r['mapped']} | {'over 2000000' if r['lost'] == math.inf else '%.0f' % r['lost']} | {r['dead']} | {'works' if r['hand'] else 'fails'} | {r['note']} |"
                      for r in results)
     write_game_file()
     (OUT / "README.md").write_text(f"""# Mazes of the LABYRINTH levels
 
-Made by `tools/art/mazes.py` (don't edit by hand; `--check` solves all of them again). Levels 2-12 of the game are, in this order:
+Made by `tools/art/mazes.py` (don't edit by hand; `--check` solves all of them again). Levels 2-13 of the game are, in this order:
 {', '.join(f'{i} `{n}`' for i, n in enumerate(GAME_LEVELS, 2))} (`--game` -> `World/LabyrinthSketches.inl`).
 The pictures are true maps of those levels, seen from above.
 Per maze: `.txt` (the data), `.png`, `_solution.png` (shortest way out in red),
 `_dots.txt` (to look at: dots = walls, a gap in the outer wall = entrance / exit). `overview_*.png` show them all.
 
-| Maze | Cells | Shortest way out (steps) | Lost player (steps) | Dead ends | Hand on the wall | |
-|---|---|---|---|---|---|---|
+| Maze | Cells | Shortest way out (steps) | With a map drawn on the way (steps) | Lost player (steps) | Dead ends | Hand on the wall | |
+|---|---|---|---|---|---|---|---|
 {rows}
 
-*Lost player* = average of 100 simulated walks by somebody who remembers nothing, turns at random and turns back only at
+*With a map drawn on the way* = average of 24 walks by somebody who draws a perfect map while walking and always goes on to the nearest place
+not seen yet (without pen and paper it takes far longer). *Lost player* = average of 100 simulated walks by somebody who remembers nothing, turns at random and turns back only at
 dead ends. One step = one cell (5 m in Labyrinth level 1). From every place one can get to, the exit can still be reached.
 
 ## Text format
@@ -725,6 +1015,8 @@ down the picture is +Y in the game. Floors follow each other from the lowest up,
 - `#` wall / solid, `.` open, `S` start, `E` exit
 - `>` `<` `^` `v` in a wall's place: one-way gate, passable only that way
 - `a` `b` `c` keys, `A` `B` `C` the doors they open
+- `O` a hole in the floor (a dead end): one falls to the same place on the floor below, or, if there is an `o` (closed all round), through
+  that to the floor under it
 - `U` bottom of a staircase, `D` its top: one cell further AWAY from `U`'s only opening, on the next floor. Two cells
   long like the staircases of `LabyrinthLayout`; the cell under the top and the one over the bottom are solid here.
 """)

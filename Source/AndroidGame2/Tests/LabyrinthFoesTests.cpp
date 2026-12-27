@@ -322,7 +322,7 @@ bool FLabyrinthFoesWalkTest::RunTest(const FString& Parameters)
 	using LabyrinthFoes::EFoe;
 	// Real bodies in the real mazes: every kind gets to somebody standing far off, through corridors, up and down stairs and down shafts.
 	FRandomStream Rng(5);
-	for (const int32 Level : { 1, 2, 5, 6, 8, 9, 11, 12 })
+	for (const int32 Level : { 1, 2, 5, 6, 8, 9, 11, 12, 13 })
 	{
 		LabyrinthFoesTestsLocal::FMazeWorld W(Level);
 		const FMaze& M = GetMaze(Level);
@@ -391,7 +391,7 @@ bool FLabyrinthPlayTest::RunTest(const FString& Parameters)
 	using LabyrinthFoes::EFoe;
 	// The game mode itself: somebody walks the way out back and forth, shooting whoever they see after a while. All 27 come, always out
 	// of sight and never a crowd, everybody finds the player, and in the end nobody is left.
-	for (const int32 Level : { 1, 12 })
+	for (const int32 Level : { 12, 13 })
 	{
 		UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("LabyrinthPlayWorld"));
 		FWorldContext& Ctx = GEngine->CreateNewWorldContext(EWorldType::Game);

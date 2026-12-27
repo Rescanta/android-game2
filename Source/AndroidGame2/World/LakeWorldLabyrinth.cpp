@@ -155,7 +155,8 @@ void ALakeWorld::BuildLabyrinth()
 	if (Theme.bRoof)
 	{
 		const float RoofZ = FMaze::FloorZ(Maze.Floors);
-		BoxM(WallIn, FullSlab.Min.X, FullSlab.Max.X, FullSlab.Min.Y, FullSlab.Max.Y, RoofZ - SlabThickM, RoofZ);
+		// (Without clues: like the ceilings below, which are the next storey's floor. Else one could tell the top storey.)
+		BoxM(Theme.bNoClues ? FloorIn : WallIn, FullSlab.Min.X, FullSlab.Max.X, FullSlab.Min.Y, FullSlab.Max.Y, RoofZ - SlabThickM, RoofZ);
 	}
 
 	// Floors 1 and 2: subtract stairwell voids & drop-shaft holes, then emit merged non-overlapping rectangles.
@@ -200,6 +201,9 @@ void ALakeWorld::BuildLabyrinth()
 	}
 
 	// ------------------------------------------------------------------ 2. Merged Stone Walls & Junction Posts
+	// Walls along X go on through the corners they cross instead of ending at a post there: about a fifth fewer pieces. Only the newer
+	// levels: the older ones' torch light was worked out for the pieces they have (tools/bake-light.sh).
+	const bool bLongWalls = Terrain.LabyrinthLevel >= 13;
 	for (int32 F = 0; F < Maze.Floors; ++F)
 	{
 		const float Z0 = FMaze::FloorZ(F);
@@ -217,7 +221,7 @@ void ALakeWorld::BuildLabyrinth()
 				return false;
 			}
 			// Straight-through interior vertices merge directly into their horizontal or vertical wall run!
-			if (bW && bE && !bN && !bS) { return false; }
+			if (bW && bE && (bLongWalls || (!bN && !bS))) { return false; }
 			if (bN && bS && !bW && !bE) { return false; }
 			return true;
 		};
@@ -271,7 +275,9 @@ void ALakeWorld::BuildLabyrinth()
 				}
 				const int32 StartY = Y;
 				++Y;
-				while (Y < Maze.SizeY && Maze.HasWallX(F, EdgeX, Y) && !IsJunctionPost(EdgeX, Y))
+				// (A wall along X that goes on through here ends this one too.)
+				auto IsCrossed = [&](int32 VY) { return (EdgeX > 0 && Maze.HasWallY(F, EdgeX - 1, VY)) || (EdgeX < Maze.SizeX && Maze.HasWallY(F, EdgeX, VY)); };
+				while (Y < Maze.SizeY && Maze.HasWallX(F, EdgeX, Y) && !IsJunctionPost(EdgeX, Y) && !IsCrossed(Y))
 				{
 					++Y;
 				}
@@ -405,8 +411,10 @@ void ALakeWorld::BuildLabyrinth()
 					continue;
 				}
 				// Mount on the first closed wall of this cell.
-				for (int32 D = 0; D < 4; ++D)
+				const int32 First = Theme.bNoClues ? int32(GetTypeHash(FIntVector(X, Y, F)) % 4) : 0;
+				for (int32 Try = 0; Try < 4; ++Try)
 				{
+					const int32 D = (First + Try) % 4;
 					if (!C.IsOpen(D))
 					{
 						const FVector2D Center = Maze.CellCenterXY(X, Y);

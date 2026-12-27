@@ -197,8 +197,8 @@ void ALakeGameMode::BeginPlay()
 			: UnlockRules::CastleDaysFromOldRecord(Saves->BestCastleWave > 0 ? CastleSurvivalRules::DayOfWave(Saves->BestCastleWave) : 0);
 		Lock = DayLock::FState::FromSave(Saves->bFullGame, Saves->LastOpenDay, Saves->DayWaitStart);
 		Lock.bReviewer = Saves->bReviewer;
-		LabyrinthHighestReached = LabyrinthRules::NormalizeReached(Saves->LabyrinthHighestReached);
 		LabyrinthHighestBeaten = FMath::Max(0, Saves->LabyrinthHighestBeaten);
+		LabyrinthHighestReached = LabyrinthRules::ReachedAfterUpdate(Saves->LabyrinthHighestReached, LabyrinthHighestBeaten);
 		LabyrinthBestTimes = Saves->LabyrinthBestTimes;
 		LabyrinthOpened = Saves->LabyrinthOpened;
 		LabyrinthLockedPlayDay = Saves->LabyrinthLockedPlayDay;

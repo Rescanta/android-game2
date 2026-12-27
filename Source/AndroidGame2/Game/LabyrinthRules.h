@@ -5,17 +5,17 @@
 /**
  * Pure C++ rules for the Labyrinth game mode and its level-select grid (unit tested in Tests/LabyrinthTests.cpp).
  *
- * The grid has TotalLevels slots (4 x 3 = 12), all built (mazes: World/LabyrinthLayout; looks: World/LabyrinthThemes).
+ * The grid has TotalLevels slots in rows of GridCols, all built (mazes: World/LabyrinthLayout; looks: World/LabyrinthThemes).
  * Any level ever reached before (1 .. HighestReached) is unlocked. The same enemies come in all of them (LabyrinthFoes).
  * Once a day (the phone's own date) one locked level may be played too (user's wish). Starting it is the day's go; beaten in
  * that play, it and the next one are unlocked for good (Opened), the locked ones before it stay locked.
  */
 namespace LabyrinthRules
 {
-	inline constexpr int32 GridCols = 4;
-	inline constexpr int32 GridRows = 3;
-	inline constexpr int32 TotalLevels = GridCols * GridRows;
-	inline constexpr int32 ImplementedLevels = 12;
+	inline constexpr int32 TotalLevels = 13;
+	inline constexpr int32 GridCols = 5;
+	inline constexpr int32 GridRows = (TotalLevels + GridCols - 1) / GridCols;
+	inline constexpr int32 ImplementedLevels = TotalLevels;
 
 	/** Brief "ESCAPED!" celebration before opening the Victory screen (seconds). */
 	inline constexpr float EscapeBannerSeconds = 1.6f;
@@ -24,6 +24,18 @@ namespace LabyrinthRules
 	inline int32 NormalizeReached(int32 StoredHighestReached)
 	{
 		return FMath::Clamp(FMath::Max(1, StoredHighestReached), 1, TotalLevels);
+	}
+
+	/**
+	 * Saves from when there were fewer levels: the last one beaten back then opens the one after it now, and whoever had opened every
+	 * level (with the code, without beating the last but one) still has them all.
+	 */
+	inline constexpr int32 LevelsBefore = 12;
+	inline int32 ReachedAfterUpdate(int32 StoredHighestReached, int32 HighestBeaten)
+	{
+		const bool bAllOpen = StoredHighestReached == LevelsBefore && HighestBeaten < LevelsBefore - 1;
+		const bool bLastBeaten = StoredHighestReached == LevelsBefore && HighestBeaten == LevelsBefore;
+		return bAllOpen || bLastBeaten ? TotalLevels : NormalizeReached(StoredHighestReached);
 	}
 
 	/** Valid playable level number clamped to implemented levels. */

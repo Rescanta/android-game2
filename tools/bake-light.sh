@@ -16,7 +16,7 @@ if [ "${1:-}" = "--materials" ]; then
 	grep -q "\[import_baked_light\] DONE" "$LOG" || { echo "FAILED (log: $LOG)"; exit 1; }
 	exit 0
 fi
-MAZES="Labyrinth1 Labyrinth5 Labyrinth8 Labyrinth9 Labyrinth11 Labyrinth12" # the levels daylight doesn't reach everywhere
+MAZES="Labyrinth1 Labyrinth5 Labyrinth8 Labyrinth9 Labyrinth11 Labyrinth12 Labyrinth13" # the levels daylight doesn't reach everywhere
 [ $# -gt 0 ] || set -- GrandCastle Labyrinth CastleLower LakeCastle
 NAMES=()
 for NAME in "$@"; do
