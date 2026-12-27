@@ -125,7 +125,6 @@ void AEnemyCreature::SetVariant(EEnemyVariant NewVariant)
 	Variant = NewVariant;
 	BodyScale = VariantRules::Scale(Variant);
 	MaxHealth = Health = MaxHealthFor(Kind) * VariantRules::HealthFactor(Variant);
-	SpeedFactor = VariantRules::SpeedFactor(Variant);
 	StabDamage *= VariantRules::DamageFactor(Variant);
 	BashDamage *= VariantRules::DamageFactor(Variant);
 	GetCapsuleComponent()->SetCapsuleSize(36.f * BodyScale, 90.f * BodyScale, false);
@@ -368,7 +367,6 @@ void AEnemyCreature::MakeCastleBossBrute()
 	Brain.RecoverTime = B::ChopRecoverSeconds;
 	BodyScale = B::Scale;
 	MaxHealth = Health = B::Health;
-	SpeedFactor = 1.f;
 	StabDamage = B::OneHitDamage;
 	BashDamage = B::OneHitDamage;
 	GetCapsuleComponent()->SetCapsuleSize(36.f * BodyScale, 90.f * BodyScale, false);
@@ -1578,7 +1576,7 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 		EnterTime += DeltaSeconds;
 		Waypoint = EntryPoint;
 		GetCharacterMovement()->MaxWalkSpeed = Kind == EEnemyKind::Giant ? GiantSpeed
-			: bCastleBossBrute ? CastleSurvivalRules::BossBrute::RunSpeedCmS : FCreatureBrain::ChaseSpeed * SpeedFactor;
+			: bCastleBossBrute ? CastleSurvivalRules::BossBrute::RunSpeedCmS : FCreatureBrain::ChaseSpeed * GetSpeedFactor();
 		FlinchTime = FMath::Max(0.f, FlinchTime - DeltaSeconds);
 		WalkToWaypoint(DeltaSeconds);
 		if (EnterTime > 10.f)
@@ -1688,7 +1686,7 @@ void AEnemyCreature::TickSpear(float DeltaSeconds, const FEnemySense& Sense)
 	{
 		UE_LOG(LogCreature, Verbose, TEXT("%s: state %d -> %d (dist %.0f m, sight %d)"), *GetName(), int32(Before), int32(Brain.State), In.DistanceToPlayer / 100.f, In.bLineOfSight);
 	}
-	GetCharacterMovement()->MaxWalkSpeed = Brain.MoveSpeed() * SpeedFactor;
+	GetCharacterMovement()->MaxWalkSpeed = Brain.MoveSpeed() * GetSpeedFactor();
 	if (Out.bMove)
 	{
 		WalkToWaypoint(DeltaSeconds);
@@ -1757,7 +1755,7 @@ void AEnemyCreature::TickFleeing(float DeltaSeconds)
 	{
 		Away = FVector::ForwardVector;
 	}
-	Move->MaxWalkSpeed = FCreatureBrain::ChaseSpeed * FMath::Max(0.7f, SpeedFactor);
+	Move->MaxWalkSpeed = FCreatureBrain::ChaseSpeed * FMath::Max(0.7f, GetSpeedFactor());
 	FlinchTime = 0.f;
 	Waypoint = FVector2D(GetActorLocation() + Away * 1000.f);
 	WalkToWaypoint(DeltaSeconds); // (round a tree or a rock in the way)
@@ -3074,6 +3072,7 @@ void AEnemyCreature::ThrowSpear()
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	if (ASpearProjectile* Spear = GetWorld()->SpawnActor<ASpearProjectile>(ASpearProjectile::StaticClass(), Start, Velocity.Rotation(), Params))
 	{
+		Spear->Damage *= VariantRules::DamageFactor(Variant == EEnemyVariant::Runner ? Variant : EEnemyVariant::Normal); // (a brute's throw is a plain one)
 		Spear->Launch(Velocity, this);
 	}
 	HandSpear->SetVisibility(false, true);

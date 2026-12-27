@@ -159,7 +159,7 @@ public:
 	};
 	const TArray<FDamageArrow>& GetDamageArrows() const { return DamageArrows; }
 
-	/** Top walking speed (cm/s): as fast as the spear creature runs (FCreatureBrain::ChaseSpeed). */
+	/** Top walking speed (cm/s): FCreatureBrain::ChaseSpeed; the plain spear creature runs at 90% of it (VariantRules). */
 	static constexpr float WalkSpeed = 770.f;
 	/** Jumps run at twice the real-world pace: same height, up and down in half the time (gravity goes with the square).
 	 *  Every other fall that isn't a throw uses the same gravity, so coming down always looks the same. */

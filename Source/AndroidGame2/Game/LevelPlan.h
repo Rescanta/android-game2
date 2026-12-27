@@ -6,16 +6,18 @@
 /**
  * Stronger / faster takes on the spear creature, for the big waves (plain data, unit tested):
  *  - Brute ("very strong"): 1.45x as big, 15x the health, hits 2.5x as hard, a little slower.
- *  - Runner ("very fast and weak"): 0.75x as big, 30 health, 1.8x as fast.
+ *  - Runner ("very fast and weak"): 0.75x as big, 30% of the health, 1.8x as fast, a quarter of the damage (spear throw too; user's wish).
  */
 enum class EEnemyVariant : uint8 { Normal, Brute, Runner };
 
 namespace VariantRules
 {
+	/** The plain spear creature: 10% slower than FCreatureBrain's speeds (user's wish, Dec 2026), so the player outwalks it. */
+	constexpr float NormalSpeedFactor = 0.9f;
 	inline float Scale(EEnemyVariant V) { return V == EEnemyVariant::Brute ? 1.45f : V == EEnemyVariant::Runner ? 0.75f : 1.f; }
 	inline float HealthFactor(EEnemyVariant V) { return V == EEnemyVariant::Brute ? 15.f : V == EEnemyVariant::Runner ? 0.3f : 1.f; }
-	inline float SpeedFactor(EEnemyVariant V) { return V == EEnemyVariant::Brute ? 0.8f : V == EEnemyVariant::Runner ? 1.8f : 1.f; }
-	inline float DamageFactor(EEnemyVariant V) { return V == EEnemyVariant::Brute ? 2.5f : 1.f; }
+	inline float SpeedFactor(EEnemyVariant V) { return V == EEnemyVariant::Brute ? 0.8f : V == EEnemyVariant::Runner ? 1.8f : NormalSpeedFactor; }
+	inline float DamageFactor(EEnemyVariant V) { return V == EEnemyVariant::Brute ? 2.5f : V == EEnemyVariant::Runner ? 0.25f : 1.f; }
 }
 
 /** One thing to spawn: a single enemy, or a group of 3 flyers whose lowest carries a passenger (spear creature or snake). */
@@ -90,7 +92,7 @@ namespace LevelPlans
 	/** Last day of the Lake campaign (day 12 has the giant with the bow, then the brute with the axe, then the crocodile (FLakeFinale)). */
 	constexpr int32 MaxLakeDays = 12;
 	/** On the Lake days every enemy (bosses too) has this many times its normal health (AEnemyBase::ApplyDifficultyHealth). */
-	constexpr float LakeHealthFactor = 1.5f;
+	constexpr float LakeHealthFactor = 1.f; // (was 2, then 1.5; back to the original, user's wish)
 	/** Computed levels come in waves of this many (a level with "2x spawn speed" in waves twice as big). */
 	constexpr int32 WaveSize = 10;
 	/** Day 1 opens with this many enemies with spears, before its waves (FWave::bOpening). */

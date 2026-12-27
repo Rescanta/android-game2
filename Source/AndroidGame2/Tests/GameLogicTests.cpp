@@ -500,7 +500,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWeaponsTest, "AndroidGame2.Player.Weapons", Te
 bool FWeaponsTest::RunTest(const FString& Parameters)
 {
 	TestEqual(TEXT("At most 4 weapons carried"), FArsenal::MaxWeapons, 4);
-	TestEqual(TEXT("Player walks as fast as the spear creature runs"), AFPSCharacter::WalkSpeed, FCreatureBrain::ChaseSpeed);
+	TestEqual(TEXT("Player walks at the creatures' base run speed"), AFPSCharacter::WalkSpeed, FCreatureBrain::ChaseSpeed);
 
 	FArsenal A;
 	TestTrue(TEXT("Starts with the pistol"), A.GetCurrent() == EWeapon::Pistol);

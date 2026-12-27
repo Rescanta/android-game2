@@ -436,6 +436,9 @@ bool FPassengerAndVariantTest::RunTest(const FString& Parameters)
 {
 	TestTrue(TEXT("brutes are big and tough"), VariantRules::Scale(EEnemyVariant::Brute) > 1.f && VariantRules::HealthFactor(EEnemyVariant::Brute) >= 10.f);
 	TestTrue(TEXT("runners are fast and weak"), VariantRules::SpeedFactor(EEnemyVariant::Runner) > 1.5f && VariantRules::HealthFactor(EEnemyVariant::Runner) < 1.f);
+	TestEqual(TEXT("plain spear creature 10% slower"), VariantRules::SpeedFactor(EEnemyVariant::Normal), 0.9f);
+	TestEqual(TEXT("runners do 75% less damage"), VariantRules::DamageFactor(EEnemyVariant::Runner), 0.25f);
+	TestEqual(TEXT("plain damage unchanged"), VariantRules::DamageFactor(EEnemyVariant::Normal), 1.f);
 	// A passenger thrown from 10 m up lands near (just short of) the player.
 	const FVector From(0, 0, 1000.f), Target(1000.f, 0, 0);
 	const FVector V = AEnemyCreature::PassengerThrow(From, Target, 1000.f);
@@ -621,7 +624,7 @@ bool FLakeEnemyHealthTest::RunTest(const FString& Parameters)
 	// A game mode without any mode option is the Lake campaign.
 	const ALakeGameMode* Lake = GetDefault<ALakeGameMode>();
 	TestTrue(TEXT("lake days"), Lake->IsLakeCampaign());
-	TestEqual(TEXT("enemies there have 1.5x health"), Lake->EnemyHealthFactor(), 1.5f);
+	TestEqual(TEXT("enemies there have their original health"), Lake->EnemyHealthFactor(), 1.f);
 	return true;
 }
 

@@ -434,6 +434,8 @@ public:
 	/** Spear creature only (after SetKind, before FinishSpawning): a brute or a runner (VariantRules). */
 	void SetVariant(EEnemyVariant NewVariant);
 	EEnemyVariant GetVariant() const { return Variant; }
+	/** Walk / run speed x this (spear creatures by variant: VariantRules; every other kind 1). */
+	float GetSpeedFactor() const { return Kind == EEnemyKind::Spear && !bCastleBossBrute ? VariantRules::SpeedFactor(Variant) : 1.f; }
 	/** Spear creature: it runs (alerted) instead of walking up. */
 	bool IsRunning() const { return Brain.IsRunning(); }
 	/** Flyer: carries this enemy under it and drops it near the player (PassengerDropRange). */
@@ -760,8 +762,6 @@ private:
 	/** Flyer: time spent stuck against something (trees, the house) while trying to fly on; it then climbs over. */
 	float FlyerBlocked = 0.f;
 	EEnemyVariant Variant = EEnemyVariant::Normal;
-	/** Walk / run speed x this (runners are faster, brutes slower). */
-	float SpeedFactor = 1.f;
 	/** Castle SWIFT wave: flies this much faster (cruise, approach and dive). */
 	float FlySpeedFactor = 1.f;
 	bool bSwiftFlyer = false;

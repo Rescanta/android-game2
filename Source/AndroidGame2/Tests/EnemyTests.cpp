@@ -360,7 +360,7 @@ bool FEnemyBodiesTest::RunTest(const FString& Parameters)
 {
 	TestTrue(TEXT("Wings about the creature's size"), FMath::Abs(AEnemyCreature::WingLength - AEnemyCreature::HeightCm) <= 0.15f * AEnemyCreature::HeightCm);
 	TestTrue(TEXT("Claws about hand size (15-25 cm)"), AEnemyCreature::ClawLength >= 15.f && AEnemyCreature::ClawLength <= 25.f);
-	TestEqual(TEXT("Player walks as fast as the spear creature runs"), AFPSCharacter::WalkSpeed, FCreatureBrain::ChaseSpeed);
+	TestEqual(TEXT("Player walks at the creatures' base run speed"), AFPSCharacter::WalkSpeed, FCreatureBrain::ChaseSpeed);
 	TestEqual(TEXT("Player has 240 health points"), GetDefault<AFPSCharacter>()->GetMaxHealth(), 240.f);
 	TestEqual(TEXT("Giant club head 1.5x the original"), AEnemyCreature::ClubHeadScale, 1.5f);
 	{
@@ -467,6 +467,8 @@ bool FEnemyBodiesTest::RunTest(const FString& Parameters)
 			C->DispatchBeginPlay();
 		}
 		const TCHAR* VName = V == EEnemyVariant::Brute ? TEXT("Brute") : TEXT("Runner");
+		TestEqual(FString::Printf(TEXT("%s speed"), VName), C->GetSpeedFactor(), VariantRules::SpeedFactor(V));
+		TestNearlyEqual(FString::Printf(TEXT("%s stab damage"), VName), C->GetStabDamage(), 18.f * VariantRules::DamageFactor(V));
 		TestNearlyEqual(FString::Printf(TEXT("%s keeps its size"), VName), C->GetBodyScale(), VariantRules::Scale(V));
 		if (TestTrue(FString::Printf(TEXT("%s uses the Swampling model"), VName), C->UsesModel() && C->GetModel()->GetSkeletalMeshAsset()->GetName() == TEXT("SK_Swampling")))
 		{
