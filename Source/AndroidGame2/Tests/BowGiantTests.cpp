@@ -145,31 +145,6 @@ bool FBowGiantBrainTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWoodsEntryTest, "AndroidGame2.Game.WoodsEntry", BowGiantTestsLocal::Flags)
-bool FWoodsEntryTest::RunTest(const FString& Parameters)
-{
-	const FLakeTerrain T;
-	FRandomStream Rng(7);
-	const FVector2D Player = T.PlayerSpawnXY();
-	const float Yaw = FMath::DegreesToRadians(T.PlayerSpawnYawDegrees());
-	int32 InView = 0;
-	for (int32 i = 0; i < 60; ++i)
-	{
-		const bool bNear = i % 2 == 0;
-		SpawnRules::FWoodsEntry E;
-		if (!TestTrue(TEXT("found"), SpawnRules::ChooseWoodsEntry(T, Player, FVector2D(FMath::Cos(Yaw), FMath::Sin(Yaw)), bNear ? 45.f : 110.f, bNear ? 110.f : 330.f, Rng, E)))
-		{
-			return false;
-		}
-		TestTrue(TEXT("starts outside, in the fog, still on the ground"), T.DistanceInsideBoundary(E.From.X, E.From.Y) < -3.f && T.DistanceInsideBoundary(E.From.X, E.From.Y) > -FLakeTerrain::FogDepth);
-		TestTrue(TEXT("comes out on the grass"), T.IsWalkable(E.Entry.X, E.Entry.Y) && !T.IsNearHut(E.Entry.X, E.Entry.Y));
-		const FVector2D To = E.Entry - Player;
-		InView += FVector2D::DotProduct(To.GetSafeNormal(), FVector2D(FMath::Cos(Yaw), FMath::Sin(Yaw))) > 0.8f ? 1 : 0;
-	}
-	TestTrue(FString::Printf(TEXT("mostly where the player looks (%d / 60)"), InView), InView >= 30);
-	return true;
-}
-
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBowGiantLakeTest, "AndroidGame2.World.BowGiantAndTrees", BowGiantTestsLocal::Flags)
 bool FBowGiantLakeTest::RunTest(const FString& Parameters)
 {
@@ -328,13 +303,12 @@ bool FBowGiantLakeTest::RunTest(const FString& Parameters)
 
 	// The giant with the bow and the brute walk out of the woods, through the invisible wall, onto the grass.
 	const FVector2D Player = T.PlayerSpawnXY();
-	const float Yaw = FMath::DegreesToRadians(T.PlayerSpawnYawDegrees());
 	AAllyGunner* Victim = Target(Player);
 	for (const bool bBrute : { false, true })
 	{
 		FRandomStream Rng(bBrute ? 5 : 3);
 		SpawnRules::FWoodsEntry E;
-		SpawnRules::ChooseWoodsEntry(T, Player, FVector2D(FMath::Cos(Yaw), FMath::Sin(Yaw)), bBrute ? 45.f : 110.f, bBrute ? 110.f : 330.f, Rng, E);
+		SpawnRules::ChooseAcrossEntry(T, Rng, E);
 		AEnemyCreature* Boss = Spawn(E.From, bBrute ? CastleSurvivalRules::BossBrute::Scale : 6.f / 1.8f, [&](AEnemyCreature* C) { if (bBrute) { C->MakeCastleBossBrute(); } else { C->MakeBowGiant(); } });
 		Boss->EnterFromWoods(FVector2D(Origin) + E.Entry * 100.f);
 		float InAt = -1.f, ShotAt = -1.f;
@@ -408,110 +382,6 @@ bool FBowGiantLakeTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCloseWoodsTest, "AndroidGame2.World.SpearsFromWoods", BowGiantTestsLocal::Flags)
-bool FCloseWoodsTest::RunTest(const FString& Parameters)
-{
-	// 4 of every 5, mixed up.
-	{
-		FRandomStream Rng(11);
-		SpawnRules::FWoodsShare Share;
-		TSet<int32> Places;
-		for (int32 Five = 0; Five < 40; ++Five)
-		{
-			int32 Woods = 0;
-			for (int32 i = 0; i < 5; ++i)
-			{
-				const bool bWoods = Share.IsWoods(Rng);
-				TestEqual(TEXT("asked again before it is on the map: the same"), Share.IsWoods(Rng), bWoods);
-				Share.Spawned();
-				Woods += bWoods ? 1 : 0;
-				if (!bWoods)
-				{
-					Places.Add(i);
-				}
-			}
-			TestEqual(TEXT("80% out of the woods"), Woods, 4);
-		}
-		TestEqual(TEXT("mixed up"), Places.Num(), 5);
-	}
-
-	BowGiantTestsLocal::FBowTestWorld Test;
-	ALakeWorld* Lake = Test.World->SpawnActor<ALakeWorld>();
-	if (!TestNotNull(TEXT("lake world"), Lake))
-	{
-		return false;
-	}
-	const FVector2D Origin(Lake->GetActorLocation());
-	const FLakeTerrain& T = Lake->GetTerrain();
-	FRandomStream Rng(21);
-
-	// Wherever the player is on the ring there is a place close by, in the fog where the player can't go.
-	int32 Found = 0, Close = 0, Tries = 0;
-	FString Without;
-	for (int32 i = 0; i < 48; ++i)
-	{
-		const float Theta = -UE_PI + i * UE_TWO_PI / 48.f;
-		const FVector2D Player = i == 0 ? T.PlayerSpawnXY() : T.PointAt(Theta, T.PathOffset(Theta));
-		for (int32 k = 0; k < 5; ++k, ++Tries)
-		{
-			SpawnRules::FWoodsEntry E;
-			if (!SpawnRules::ChooseCloseWoodsEntry(T, Player, Rng, E))
-			{
-				Without += k == 0 ? FString::Printf(TEXT(" %d"), i) : FString();
-				TestTrue(TEXT("found at the spawn"), i > 0);
-				continue;
-			}
-			++Found;
-			const float D = FVector2D::Distance(E.Entry, Player);
-			TestTrue(TEXT("never nearer than 60 m, in the fog or out of it"), FMath::Min(D, FVector2D::Distance(E.From, Player)) >= 60.f);
-			Close += D >= SpawnRules::CloseWoodsMin && D <= SpawnRules::CloseWoodsMax ? 1 : 0;
-			TestTrue(TEXT("starts in the fog past the invisible wall"), T.DistanceInsideBoundary(E.From.X, E.From.Y) < -3.f);
-		}
-	}
-	TestTrue(FString::Printf(TEXT("found %d / %d, close %d, none at%s"), Found, Tries, Close, *Without), Found >= Tries * 8 / 10 && Close >= Tries * 6 / 10);
-
-	UE_LOG(LogTemp, Display, TEXT("Woods found %d / %d, close %d, none at%s"), Found, Tries, Close, *Without);
-	// They really run out through the trees and get to the player.
-	AAllyGunner* Victim = Test.World->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), Lake->GetPlayerSpawnTransform());
-	Victim->SetCastleAlly(true, 1.e6f);
-	Victim->GetCharacterMovement()->DisableMovement();
-	Victim->SetActorTickEnabled(false);
-	const EEnemyVariant Variants[] = { EEnemyVariant::Normal, EEnemyVariant::Runner, EEnemyVariant::Brute };
-	for (int32 i = 0; i < 15; ++i)
-	{
-		const float Theta = -UE_PI + i * UE_TWO_PI / 15.f;
-		const FVector2D Player = i < 3 ? T.PlayerSpawnXY() : T.PointAt(Theta, T.PathOffset(Theta));
-		const FVector2D PlayerCm = Origin + Player * 100.f;
-		Victim->SetActorLocation(FVector(PlayerCm, Lake->GetGroundZ(PlayerCm) + 110.f));
-		SpawnRules::FWoodsEntry E;
-		if (!SpawnRules::ChooseCloseWoodsEntry(T, Player, Rng, E))
-		{
-			continue;
-		}
-		const FVector2D From = Origin + E.From * 100.f;
-		const FTransform At(FRotator::ZeroRotator, FVector(From, Lake->GetGroundZ(From) + 120.f));
-		AEnemyCreature* C = Test.World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
-		C->SetKind(EEnemyKind::Spear);
-		C->SetVariant(Variants[i % 3]);
-		C->FinishSpawning(At);
-		C->EnterFromWoods(Origin + E.Entry * 100.f);
-		const FVector2D Start = FVector2D(C->GetActorLocation() - FVector(Origin, 0.f)) / 100.f;
-		TestTrue(TEXT("stands outside at first"), T.DistanceInsideBoundary(Start.X, Start.Y) < -3.f);
-		float InAt = -1.f, Came = -1.f;
-		for (int32 Frame = 0; Frame < 60 * 40 && Came < 0.f; ++Frame)
-		{
-			Test.Step();
-			InAt = InAt < 0.f && !C->IsEntering() ? Frame / 60.f : InAt;
-			Came = FVector::Dist2D(C->GetActorLocation(), Victim->GetActorLocation()) < 350.f ? Frame / 60.f : -1.f;
-		}
-		const FString What = FString::Printf(TEXT("%d (variant %d): in at %.1f s, at the player (%.0f m) at %.1f s"), i, i % 3, InAt, FVector2D::Distance(E.Entry, Player), Came);
-		UE_LOG(LogTemp, Display, TEXT("Woods %s"), *What);
-		TestTrue(What, InAt > 0.f && InAt < 6.f && Came > InAt);
-		C->Destroy();
-	}
-	return true;
-}
-
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAcrossFogTest, "AndroidGame2.World.AcrossFromFog", BowGiantTestsLocal::Flags)
 bool FAcrossFogTest::RunTest(const FString& Parameters)
 {
@@ -524,20 +394,41 @@ bool FAcrossFogTest::RunTest(const FString& Parameters)
 	const FVector2D Origin(Lake->GetActorLocation());
 	const FLakeTerrain& T = Lake->GetTerrain();
 	FRandomStream Rng(33);
-	// From all round the lake there is a place across it.
-	int32 Found = 0;
-	for (int32 i = 0; i < 48; ++i)
+	// Always across the lake from the starting point, many different places, and so deep in the fog that even a player standing right at
+	// it there sees nothing of the biggest ones (8 m giants, half as wide).
+	TSet<int32> Places;
+	const FVector2D Start = T.PlayerSpawnXY();
+	for (int32 i = 0; i < 200; ++i)
 	{
-		const float Theta = -UE_PI + i * UE_TWO_PI / 48.f;
-		const FVector2D P = T.PointAt(Theta, T.PathOffset(Theta));
 		SpawnRules::FWoodsEntry E;
-		if (SpawnRules::ChooseAcrossEntry(T, P, FVector2D(1.f, 0.f), Rng, E))
+		if (TestTrue(TEXT("a place"), SpawnRules::ChooseAcrossEntry(T, Rng, E)))
 		{
-			++Found;
-			TestTrue(TEXT("behind the solid fog"), T.DistanceInsideBoundary(E.From.X, E.From.Y) < -FLakeTerrain::FogDepth);
+			TestTrue(TEXT("well behind the solid fog"), T.DistanceInsideBoundary(E.From.X, E.From.Y) < -(FLakeTerrain::FogDepth + 6.f));
+			TestTrue(TEXT("across the lake from the start"), FVector2D::Distance(E.Entry, Start) > SpawnRules::MinDistance);
+			Places.Add(FMath::RoundToInt(E.From.X / 5.f) * 1000 + FMath::RoundToInt(E.From.Y / 5.f));
 		}
 	}
-	TestEqual(TEXT("found everywhere"), Found, 48);
+	TestTrue(FString::Printf(TEXT("many places (%d)"), Places.Num()), Places.Num() >= 8);
+	TestTrue(TEXT("flyers start below the top of the fog"), SpawnRules::FlyStartMaxHeight + 5.f < FLakeTerrain::FogSolidMetres);
+	// Day 6's trees: 20 at a time, all round the map, wherever the player stands.
+	for (int32 i = 0; i < 12; ++i)
+	{
+		const float Theta = -UE_PI + i * UE_TWO_PI / 12.f;
+		const FVector2D P = i == 0 ? T.PlayerSpawnXY() : T.PointAt(Theta, T.PathOffset(Theta));
+		TSet<int32> Eighths;
+		for (int32 k = 0; k < 20; ++k)
+		{
+			SpawnRules::FWoodsEntry E;
+			if (TestTrue(TEXT("a place for every tree"), SpawnRules::ChooseAroundEntry(T, P, i * 20 + k, E)))
+			{
+				TestTrue(TEXT("behind the solid fog, not at the player"), T.DistanceInsideBoundary(E.From.X, E.From.Y) < -FLakeTerrain::FogDepth && FVector2D::Distance(E.Entry, P) >= SpawnRules::AroundMinDistance);
+				float At = 0.f;
+				T.ShoreDistance(E.Entry.X, E.Entry.Y, &At);
+				Eighths.Add(FMath::FloorToInt((At + UE_PI) / UE_TWO_PI * 7.999f));
+			}
+		}
+		TestTrue(FString::Printf(TEXT("from all sides (%d of 8)"), Eighths.Num()), Eighths.Num() >= 7);
+	}
 
 	// Every kind that comes that way gets out of the fog by itself (not put on the grass) and stays in from then on.
 	AAllyGunner* Victim = Test.World->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), Lake->GetPlayerSpawnTransform());
@@ -551,7 +442,7 @@ bool FAcrossFogTest::RunTest(const FString& Parameters)
 		for (int32 i = 0; i < 4; ++i)
 		{
 			SpawnRules::FWoodsEntry E;
-			if (!TestTrue(TEXT("a place"), SpawnRules::ChooseAcrossEntry(T, Player, FVector2D(1.f, 0.f), Rng, E)))
+			if (!TestTrue(TEXT("a place"), SpawnRules::ChooseAcrossEntry(T, Rng, E)))
 			{
 				continue;
 			}
@@ -573,18 +464,11 @@ bool FAcrossFogTest::RunTest(const FString& Parameters)
 			FTransform Final = At;
 			Final.AddToTranslation(FVector(0, 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 30.f + (bFlies ? 500.f : 0.f)));
 			C->FinishSpawning(Final);
-			if (AEnemyCreature* Creature = Cast<AEnemyCreature>(C))
-			{
-				Creature->EnterFromWoods(Origin + E.Entry * 100.f, false);
-			}
-			else
-			{
-				C->EnterFromWoods(Origin + E.Entry * 100.f);
-			}
+			C->EnterFromWoods(Origin + E.Entry * 100.f);
 			auto Inside = [&]() { const FVector2D P = (FVector2D(C->GetActorLocation()) - Origin) / 100.f; return T.DistanceInsideBoundary(P.X, P.Y); };
 			TestTrue(TEXT("starts in the fog"), Inside() < -FLakeTerrain::FogDepth + 0.5f);
 			float InAt = -1.f, MaxStep = 0.f, Least = 100.f;
-			for (int32 Frame = 0; Frame < 60 * 18; ++Frame)
+			for (int32 Frame = 0; Frame < 60 * 24; ++Frame)
 			{
 				const FVector Before = C->GetActorLocation();
 				Test.Step();
@@ -594,7 +478,7 @@ bool FAcrossFogTest::RunTest(const FString& Parameters)
 			}
 			const FString What = FString::Printf(TEXT("kind %d, %d: in at %.1f s, longest step %.0f cm, then at least %.1f m inside"), int32(Kind), i, InAt, MaxStep, Least);
 			UE_LOG(LogTemp, Display, TEXT("Across %s"), *What);
-			TestTrue(What, InAt > 0.f && InAt < 10.f && MaxStep < 120.f && Least > 0.f);
+			TestTrue(What, InAt > 0.f && InAt < 15.f && MaxStep < 120.f && Least > 0.f);
 			C->Destroy();
 		}
 	}

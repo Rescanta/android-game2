@@ -103,7 +103,6 @@ void AEnemyCreature::SetKind(EEnemyKind NewKind, float GiantHeightMetres)
 		Move->Mass = 2000.f;
 		// Bigger giants reach further and stride faster.
 		GiantBrain.Reach = 210.f * BodyScale;
-		// They run as fast as the player does in RUN mode; the tallest, too big for that, walk (user, Dec 2026).
 		GiantSpeed = GiantGait::Speed(GiantMetres);
 	}
 	else if (Kind == EEnemyKind::Flyer)
@@ -397,15 +396,6 @@ void AEnemyCreature::HoldLeapForShots(float Air, float Landed)
 	bBossPouncing = Landed < 0.f;
 	BossAir = Air;
 	BossLanded = Landed;
-}
-
-void AEnemyCreature::EnterFromWoods(const FVector2D& EntryXY, bool bRun)
-{
-	Super::EnterFromWoods(EntryXY);
-	if (bRun && Kind == EEnemyKind::Spear && !bCastleBossBrute)
-	{
-		Brain.Alert(); // he comes out running
-	}
 }
 
 void AEnemyCreature::HoldFlyerPhaseForShots(float PhaseRad, FFlyerBrain::EState State, float BankDeg)

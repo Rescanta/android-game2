@@ -126,7 +126,7 @@ public:
 	 * Comes out of the fog round the lake: spawned past the invisible boundary, it goes to EntryXY (world cm, on the grass) first,
 	 * through the boundary, which is solid for it again once it is in. Flyers just fly in.
 	 */
-	virtual void EnterFromWoods(const FVector2D& EntryXY);
+	void EnterFromWoods(const FVector2D& EntryXY);
 	bool IsEntering() const { return bEntering; }
 	const FVector2D& GetEntryPoint() const { return EntryPoint; }
 	bool IsFleeing() const { return bFleeing; }

@@ -205,7 +205,7 @@ void ATrailerDirector::StartScene()
 	if (Scene == TEXT("boss"))
 	{
 		// (Only now: he comes out of the woods where the player looks.)
-		if (AEnemyCreature* Boss = GM->SpawnFromWoodsForShots(false))
+		if (AEnemyCreature* Boss = GM->SpawnBossForShots(false))
 		{
 			for (AEnemyBase* E : TArray<TObjectPtr<AEnemyBase>>(GM->GetEnemies()))
 			{

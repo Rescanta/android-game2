@@ -1459,13 +1459,13 @@ void ALakeWorld::BuildTerrain()
 			const int32 I1 = FMath::Min(CI + Chunk, NX);
 			const int32 J1 = FMath::Min(CJ + Chunk, NY);
 			const int32 W = I1 - CI + 1;
-			// Chunks entirely deep in the fog (past the solid fog sheet) are never seen: don't build them.
+			// Chunks entirely deep in the fog are never seen: don't build them (enemies start up to SpawnRules::AcrossStart past the boundary).
 			bool bVisible = false;
 			for (int32 J = CJ; J <= J1 && !bVisible; J += 2)
 			{
 				for (int32 I = CI; I <= I1 && !bVisible; I += 2)
 				{
-					bVisible = Terrain.DistanceInsideBoundary(X(I), Y(J)) > -(FLakeTerrain::FogDepth + 12.f);
+					bVisible = Terrain.DistanceInsideBoundary(X(I), Y(J)) > -(FLakeTerrain::FogDepth + 16.f);
 				}
 			}
 			if (!bVisible)

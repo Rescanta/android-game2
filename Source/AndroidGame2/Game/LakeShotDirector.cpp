@@ -1335,16 +1335,6 @@ void ALakeShotDirector::Setup()
 		LastThree.LakeDay = 1;
 		LastThree.Delay = 2.f;
 		Shots.Add(LastThree);
-		// Spear creatures running out of the woods close to the player: still among the trees, then on the grass.
-		for (const float Delay : { 0.9f, 1.8f })
-		{
-			FShot Woods{ Delay < 1.f ? TEXT("37a_spears_in_woods") : TEXT("37b_spears_out_of_woods"), Brief.View };
-			Woods.HudMode = 2;
-			Woods.Special = 34;
-			Woods.LakeDay = 2;
-			Woods.Delay = Delay;
-			Shots.Add(Woods);
-		}
 		FShot Day{ TEXT("33b_day12_bow_giant"), Brief.View };
 		Day.HudMode = 2;
 		Day.Special = 10;
@@ -1712,10 +1702,6 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				{
 					GM->LeaveEnemiesForShots(3);
 				}
-				if (Shot.Special == 34)
-				{
-					GM->SpawnWoodsSpearsForShots();
-				}
 			}
 		}
 		return;
@@ -1746,7 +1732,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		GM->ContinueFromBriefing();
 		Player->SetInvincible(100.f);
 		// Close by, so that he can be seen well in the picture.
-		if (AEnemyCreature* Boss = GM->SpawnFromWoodsForShots(Shot.Special == 11))
+		if (AEnemyCreature* Boss = GM->SpawnBossForShots(Shot.Special == 11))
 		{
 			if (Shot.Special == 10)
 			{

@@ -73,7 +73,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`DayRules::PhotoSky`). Other maps keep `M_Sky`. `tools/build-lake-photos.sh` redoes both (and the house walls). Shots `83*`.
   BIG OLD CASTLE ACROSS THE LAKE (Lake map only; user's mossy stone block wall photo `SourceArt/Reference/lake_castle_wall.jpg` -> `T_LakeCastleStone` / `M_LakeCastleStone`,
   `tools/art/lake_castle_wall.py` -> `tools/build-lake-castle.sh`; layout `World/LakeCastleRules.h`, geometry `World/LakeWorldLakeCastle.cpp`, tests `Tests/LakeCastleTests.cpp`):
-  stands across the lake (`FLakeTerrain::LakeCastleFrame`, flattened clearing `CastleFlatten`, widened shore behind it, clear front vista to the water, avoided by `ChooseWoodsEntry`
+  stands across the lake (`FLakeTerrain::LakeCastleFrame`, flattened clearing `CastleFlatten`, widened shore behind it, clear front vista to the water, avoided by `ChooseAcrossEntry`
   and `FHutHunt`); 3 full walkable enclosed interior storeys (4.5 m each, open arched front gatehouse with raised portcullis & back sally-port, arched lookout windows, pillars, oak beams,
   wall torches) + walkable 4th-level crenellated roof battlements (`13.95 m`) + gatehouse overlook (`15.45 m`) + 2 accessible front corner watchtowers (`18.45 m`, 6 climbable stone stairs
   with solid medieval stone/wrought-iron/dark-oak handrails across all flights, stairwell balustrades, gatehouse deck rear drop, watchtower bridge landings & back sally-port steps)
@@ -238,17 +238,15 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   speed") + one extra giant; level 4 also has the fighter ally; level 5 (`NoAllyLevel`) has NO allies unless bought
   (no fighter, no machine gunner). The machine GUNNER ally is there ALL level on every 3rd level: 3, 6, 9, 12...
   (`LevelPlans::GunnerHelps`; once he dies he is gone for the rest of that play (user's wish; `bGunnerFallen`, kept in the save), until NEW GAME / PLAY DAY 1), on no other level.
-  NIGHT days (only day 6 of the 12): on top of the waves 20 SPIDERS, then 20 WALKING TREES, then 20 TWISTED TREES (user's wish, in that order), 5 of all these alive at a time
+  NIGHT days (only day 6 of the 12): on top of the waves 20 SPIDERS, then 20 WALKING TREES, then 20 TWISTED TREES (user's wish, in that order): the spiders 5 alive at a time, each kind of tree all 20 together once everything before them is dead
   (`Game/NightSpiderRules.h`, `FLevelPlan::NightExtras`, `AEnemyBase::bNightExtra`; not scaled by ENEMY COUNT); they must all be killed too (`ALakeGameMode::AreExtrasBeaten`).
   At most 6 waves a day, big ones included (user's wish; `LevelPlans::MaxWaves`; not day 12): whatever would come after them is cut off, except one giant, who comes in wave 1 instead (days 6-11). Day 2 has no brutes, plain spear creatures instead (user's wish, `NoBruteLevel`), no walking trees (user's wish, `NoTreeLevel`), and one giant, the last enemy of its last wave (`FirstGiantLevel`).
   Every 3rd wave of a computed level is a BIG WAVE (`LevelPlans::BigWave`: 3 flyer trios, 4 RUNNERS (small, yellow,
   fast, weak, 1/4 damage), 2 BRUTES (big, dark red, 15x health), 2 WALKING TREES (`Enemy/TreeEnemy`)). Flyers always come in 3s; the lowest of each trio CARRIES a spear creature or a snake (counted
   enemies, shootable while carried, `AEnemyBase::PickUp/Release`, `AEnemyCreature::CarryPassenger`) and drops it
-  ~3.5 m short of the player once within 13 m. Snakes from the forest (old clock) and the lake come as always and
-  don't count. Spawns on the far side of the lake from wherever the player is, ALWAYS behind the solid fog (user's wish: nobody appears in the open; `SpawnRules::ChooseAcrossEntry`, `AcrossStart` 8.5 m past the boundary) and out of it onto the grass (`AEnemyBase::EnterFromWoods`, every kind, flyers fly out; test `World.AcrossFromFog`), except
-  4 of every 5 SPEAR CREATURES of the waves (their brutes / runners too; user's wish: 80%): out of the WOODS CLOSE BY, 60-80 m from the player, never nearer than 60 m (user's wish) (~90 m in the wide yard: the nearest fog), from any side with a clear run (none, e.g. inside the house / lake castle: across the lake): it starts in the fog where the
-  player can't go and runs out through the trees (`SpawnRules::FWoodsShare`, `ChooseCloseWoodsEntry`, `ALakeGameMode::SpawnSpear`, `EnterFromWoods`; test `World.SpearsFromWoods`, shots `37*`);
-  not day 1's opening 4 and not the ones flyers carry.
+  ~3.5 m short of the player once within 13 m. Snakes from the forest (old clock) and the lake come as always and don't count. EVERY enemy spawns across the lake from the STARTING POINT, wherever the player is (user's wish, 27 Dec 2026), ALWAYS far behind the solid fog (nobody can be seen appearing, not even by somebody standing right at it;
+  `SpawnRules::ChooseAcrossEntry`, `AcrossStart` 16 m past the boundary, flyers low, `FlyStartMaxHeight`) and out of it onto the grass (`AEnemyBase::EnterFromWoods`, every kind, flyers fly out; test `World.AcrossFromFog`); day 12's bosses too.
+  Exceptions: day 6's 40 night TREES come out of the fog all round the map (`ChooseAroundEntry`, >= 40 m from the player); day 1's opening 4, passengers, the snake that climbs out of the lake, the hut's archers, the lake castle's spiders and the crocodile have their own places.
   SCORE = euros earned by killing (spending doesn't lower it); HIGHSCORE (`FHighscore`: best score + the level it
   reached) is recorded on level end, death and exit (kept in "LakeSaves" as BestScore / BestScoreLevel), shown big
   in the main menu, "NEW HIGHSCORE!" on the level-end / death screens. Level won: +40% of max health. A level has one fixed sun stage (see Sun
@@ -256,11 +254,11 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   the player back at the spawn point, guns refilled (not rockets / explosives / pistol / shotgun / sniper: their
   magazines are bought). Giants roar across the map on first seeing the player (a very low, muffled, far-away roar
   with echoes off the forest and lake).
-- **LAKE ENEMY HEALTH: the original, x1** (`LevelPlans::LakeHealthFactor`, `ALakeGameMode::EnemyHealthFactor`, applied with the difficulty in `AEnemyBase::ApplyDifficultyHealth`):
-  it was x2, then x1.5 for some days (Dec 2026); the user wanted it back as it was. The factor covers every enemy of the Lake days, bosses / snakes / spiders / hut archers included, and what kills pay (`Rewards::Payout`); no other mode.
+- **LAKE ENEMY HEALTH x1.5** (user's wish; `LevelPlans::LakeHealthFactor`, `ALakeGameMode::EnemyHealthFactor`, applied with the difficulty in `AEnemyBase::ApplyDifficultyHealth`):
+  on the Lake days every enemy, bosses / snakes / spiders / hut archers included, has 1.5x the health written in this file (so kills pay 1.5x as much too, `Rewards::Payout`); no other mode.
 - **LAKE DAY 12 BOSSES** (`FLakeFinale` + `BowGiantRules` / `FBowGiantBrain` in `Enemy/BowGiant.h`, `ALakeGameMode::TickLakeFinale`,
   `Tests/BowGiantTests.cpp`): as the day starts the **GIANT WITH BOW** (6 m, 5x that height's health = 18750) walks OUT OF THE
-  WOODS (`SpawnRules::ChooseWoodsEntry`: starts in the fog 5 m past the invisible wall, `EnterFromWoods` lets him through it).
+  WOODS (`SpawnRules::ChooseAcrossEntry`: starts in the fog across the lake, `EnterFromWoods` lets him through it).
   Model `SourceArt/Meshy/BowGiant` = the Titan body dressed by `tools/art/bow_giant.py` (blue trousers, brown boots) with the
   user's clips `ShootNear` (under 40 m) / `ShootFar` / `Death`; bow, quiver and drumsticks are primitives. Arrows
   (`ASpearProjectile::LaunchGiantArrow`, 90 m/s, 3x size) reach across the whole map, kill the player with one hit, are aimed at where
@@ -275,7 +273,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   `ALakeGameMode::TickHutArchers`, `AEnemyCreature::StationInHut`): 2 shoot from the porch (across the whole lake), 2 wait inside and replace the dead ones, a
   new one appears inside 4 s later; attached to the hut (they ride along, no physics), never counted for the waves; once the day is won they go in.
   CROCODILE (`ACrocodileEnemy`, `FLakeFinale::TickCrocodile`, `CrocodileRules::ChooseAmbush`; user's wish: only after the brute's death): comes out behind the player if there is near shore there, else
-  beside them; a real enemy, 5000 health, health bar, orange dot, one bite kills, a little slower than the player walks, goes only for the player. From then on nothing strikes at once in the water (`HasCrocodileLeftLake`,
+  beside them; a real enemy, 5000 health (x1.5), health bar, orange dot, one bite kills, a little slower than the player walks, goes only for the player. From then on nothing strikes at once in the water (`HasCrocodileLeftLake`,
   user's wish), but it SWIMS after the player (user's wish): straight across the lake, 4.5 m/s (the player swims 3), out of sight under water where it is deep enough, up at them within 4.5 m (`ACrocodileEnemy::UpdateSwimming`). Tests `Tests/LastDayTests.cpp`, shots `33e*` (need the `33` shots before them), `33g`, `33h`.
   With the special items: confused bosses hurt only other enemies (never the player / allies), a clear-headed boss ignores confused
   enemies while the player lives, and the swap gun does nothing to a boss still in the woods (`AEnemyBase::CanBeSwapped`).
@@ -305,8 +303,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   textures (`TEX_MAX_BY_MODEL`), club in its right fist, club head 1.5x; clips Run / Walk / Attack; the jump it lacked,
   `Titan_anims_jump.fbx` -> `A_Titan_Jump`, was carried over from the older giant by `tools/art/retarget_clip.py`; made IN
   PLACE by `meshy_prep.py` (`IN_PLACE`: the hips' forward travel is cancelled, their rise kept); the giant plays it when a
-  big stone lies on his path, `FGiantJump`). GAIT (`GiantGait`): up to ~6.3 m he runs at the player's run speed; taller
-  ones, whose run looked like slow motion, WALK (8-10 m/s), and so does day 12's giant with the bow
+  big stone lies on his path, `FGiantJump`). GAIT (`GiantGait`): every giant WALKS, never runs, at the
+  player's walk speed (user's wish; `FGiantBrain::WalkSpeed` 770 cm/s); the Labyrinth's (5 m/s) and day 12's giant with the bow walk at their own
   and `SourceArt/Meshy/Shadow` ("Hunger's Shadow" = the FIGHTER ally; its slash / thrust clips are dropped at import,
   `meshy_prep.py` `SKIP`, the user never wants them used). `MODELS="Shadow" tools/build-models.sh` re-imports only
   the named models.
@@ -354,7 +352,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   gravity to the ground (`FallsWhenKilled` -> `AEnemyBase` corpse fall) and lies there; they come in groups of 3 spawned together: the highest and lowest of a group climb back up
   after each swoop, the middle one stays down and keeps attacking), giant with a
   spiked club (ONE club hit kills the player whatever their health, `AEnemyCreature::ClubHitDamage`; allies take 55; random
-  4-8 m tall, health 20x-55x the spear creature's by height; runs at the player's RUN speed 1540 cm/s, `FGiantBrain::RunSpeed`, the tallest walk, `GiantGait`;
+  4-8 m tall, health 20x-55x the spear creature's by height; WALKS as fast as the player walks, 770 cm/s, `FGiantBrain::WalkSpeed`, every map;
   below 50% health, seeing his target out of club reach, he THROWS a rock at it (`FGiantStoneThrow`: 1-3 throws in all,
   rolled per giant): a big stone within 5 m (walks to it; lands as a new pickable big stone), else one he rips out of the
   ground where he stands, in every mode (crumbles where it lands). Rock in both hands, club hidden meanwhile

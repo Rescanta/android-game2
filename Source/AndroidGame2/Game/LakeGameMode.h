@@ -187,9 +187,8 @@ public:
 	void ShowBriefingForShots() { BeginBriefing(); }
 	/** Counts all but N of the level's enemies as killed. */
 	void LeaveEnemiesForShots(int32 N) { Waves.Killed = FMath::Max(0, Waves.Total() - N); }
-	class AEnemyCreature* SpawnFromWoodsForShots(bool bBrute) { return SpawnFromWoods(bBrute, 30.f, 60.f); }
-	/** Four spear creatures out of the woods close by, the player looking at them. */
-	void SpawnWoodsSpearsForShots();
+	/** One of day 12's bosses, but close to the player (35 m), so that he can be seen well in the picture. */
+	class AEnemyCreature* SpawnBossForShots(bool bBrute);
 	void SetBowGiantForShots(class AEnemyCreature* Giant);
 	/** Shop: the castle minimap (Shop::CastleMapPrice), kept for the rest of the game. */
 	bool HasCastleMap() const { return bCastleMap; }
@@ -340,19 +339,14 @@ public:
 	virtual void BeginPlay() override;
 
 private:
-	/** One enemy: at a spawn point across the lake from the player, on the ground at GroundXY (metres, lake-local), or
+	/** One enemy: in the fog across the lake from the starting point (bAround: all round the map, day 6's trees), on the ground at GroundXY (metres, lake-local), or
 	 *  At (a flyer's passenger). */
 	AEnemyBase* SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant = EEnemyVariant::Normal, bool bCounted = false, float FlyHeightMetres = 0.f,
-		bool bFlyerClimbsBack = true, const FVector* At = nullptr, const FVector2D* GroundXY = nullptr);
+		bool bFlyerClimbsBack = true, const FVector* At = nullptr, const FVector2D* GroundXY = nullptr, bool bAround = false);
 	/** Day 1's first wave (FWave::bOpening) is put on the map at once, before the player can move. */
 	void SpawnOpeningWave();
 	/** One unit of a wave (a single enemy, or 3 flyers whose lowest carries a passenger). Returns how many were placed. */
 	int32 SpawnUnit(const FSpawnUnit& Unit);
-	/** One spear creature of a wave (its brute / runner too): 4 of 5 out of the woods close to the player
-	 *  (SpawnRules::FWoodsShare), the others across the lake. */
-	AEnemyBase* SpawnSpear(EEnemyVariant Variant);
-	/** A spear creature out of the woods at E. */
-	AEnemyBase* SpawnSpearInWoods(EEnemyVariant Variant, const SpawnRules::FWoodsEntry& E);
 	/** The sniper rifle and the pistol lying on the grass near the player spawn. */
 	void SpawnPickups();
 	/** Level 4 only (FighterRules): the fighter across the lake (any old one goes). */
@@ -419,8 +413,10 @@ private:
 	bool SpawnLakeBossBrute();
 	void TickLakeFinale(float DeltaSeconds);
 	NightSpiderRules::FRun NightSpiders;
+	/** How many of day 6's trees have come (SpawnRules::ChooseAroundEntry). */
+	int32 TreesAround = 0;
 	/** One of the two, hidden in the fog, walking out at the player. */
-	class AEnemyCreature* SpawnFromWoods(bool bBrute, float MinDist, float MaxDist);
+	class AEnemyCreature* SpawnBossAcross(bool bBrute);
 	/** Lake days 2-12: the archers in the hut on chicken legs (HutArcherRules): the dead replaced, days 2-11 until all 18 have
 	 *  come, day 12 until the day is won. */
 	void TickHutArchers(float DeltaSeconds);
@@ -560,7 +556,6 @@ private:
 	FWaveRun Waves;
 	/** Units of the current wave still to be placed (a few at a time). */
 	TArray<FSpawnUnit> SpawnQueue;
-	SpawnRules::FWoodsShare SpearWoods;
 	float SpawnDelay = 0.f;
 	float AllKilledTime = -1.f;
 	/** The soldier bought in the shop: joins at the start of the next level (in the start shop: level 1). */

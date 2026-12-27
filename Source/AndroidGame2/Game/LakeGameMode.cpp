@@ -1075,6 +1075,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	PrepareSpecials(Day);
 	bPlayerKilledToday = false;
 	Waves.Start(LevelPlans::Scaled(LevelPlans::Make(Day), FGameSettings::Get().EnemyCountScale()));
+	TreesAround = 0;
 	NightSpiders.Start(Waves.Plan.NightSpiders, Waves.Plan.NightWalkingTrees, Waves.Plan.NightTwistedTrees);
 	SpawnQueue.Reset();
 	SpawnDelay = 0.f;
@@ -1843,7 +1844,7 @@ int32 ALakeGameMode::SpawnUnit(const FSpawnUnit& Unit)
 		int32 Spawned = 0;
 		for (int32 i = 0; i < Unit.Count; ++i)
 		{
-			Spawned += (Unit.Kind == EEnemyKind::Spear ? SpawnSpear(Unit.Variant) : SpawnEnemy(Unit.Kind, Unit.Variant, true)) ? 1 : 0;
+			Spawned += SpawnEnemy(Unit.Kind, Unit.Variant, true) ? 1 : 0;
 		}
 		return Spawned;
 	}
@@ -1887,66 +1888,8 @@ int32 ALakeGameMode::SpawnUnit(const FSpawnUnit& Unit)
 	return Spawned;
 }
 
-AEnemyBase* ALakeGameMode::SpawnSpear(EEnemyVariant Variant)
-{
-	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	const APawn* Player = PC ? PC->GetPawn() : nullptr;
-	if (!Lake || !Player)
-	{
-		return nullptr;
-	}
-	SpawnRules::FWoodsEntry E;
-	const bool bWoods = SpearWoods.IsWoods(Rng)
-		&& SpawnRules::ChooseCloseWoodsEntry(Lake->GetTerrain(), FVector2D(Player->GetActorLocation() - Lake->GetActorLocation()) / 100.f, Rng, E);
-	AEnemyBase* Enemy = bWoods ? SpawnSpearInWoods(Variant, E) : SpawnEnemy(EEnemyKind::Spear, Variant, true);
-	if (Enemy)
-	{
-		SpearWoods.Spawned();
-	}
-	return Enemy;
-}
-
-AEnemyBase* ALakeGameMode::SpawnSpearInWoods(EEnemyVariant Variant, const SpawnRules::FWoodsEntry& E)
-{
-	AEnemyCreature* Spear = Cast<AEnemyCreature>(SpawnEnemy(EEnemyKind::Spear, Variant, true, 0.f, true, nullptr, &E.From));
-	if (Spear)
-	{
-		Spear->EnterFromWoods(FVector2D(ALakeWorld::Find(GetWorld())->GetActorLocation()) + E.Entry * 100.f);
-	}
-	return Spear;
-}
-
-void ALakeGameMode::SpawnWoodsSpearsForShots()
-{
-	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	APawn* Player = PC ? PC->GetPawn() : nullptr;
-	if (!Lake || !Player)
-	{
-		return;
-	}
-	// On the meadow (from the yard the woods are too far away for a picture).
-	const FLakeTerrain& Terrain = Lake->GetTerrain();
-	const float Theta = Terrain.YardAngle + 1.3f;
-	const FVector2D XY = FVector2D(Lake->GetActorLocation()) + Terrain.PointAt(Theta, Terrain.BoundaryDistance(Theta) - 22.f) * 100.f;
-	Player->SetActorLocation(FVector(XY, Lake->GetGroundZ(XY) + 120.f), false, nullptr, ETeleportType::TeleportPhysics);
-	SpawnRules::FWoodsEntry E;
-	if (!SpawnRules::ChooseCloseWoodsEntry(Lake->GetTerrain(), FVector2D(Player->GetActorLocation() - Lake->GetActorLocation()) / 100.f, Rng, E))
-	{
-		return;
-	}
-	const FVector2D Out = (E.From - E.Entry).GetSafeNormal(), Side(-Out.Y, Out.X);
-	for (int32 i = 0; i < 4; ++i)
-	{
-		const FVector2D Along = Side * (i - 1.5f) * 2.5f;
-		SpawnSpearInWoods(EEnemyVariant::Normal, { E.From + Along, E.Entry + Along });
-	}
-	PC->SetControlRotation((FVector(E.Entry * 100.f, 0.f) + Lake->GetActorLocation() - Player->GetActorLocation()).GetSafeNormal2D().Rotation());
-}
-
 AEnemyBase* ALakeGameMode::SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant, bool bCounted, float FlyHeightMetres, bool bFlyerClimbsBack, const FVector* At,
-	const FVector2D* GroundXY)
+	const FVector2D* GroundXY, bool bAround)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
@@ -1966,11 +1909,12 @@ AEnemyBase* ALakeGameMode::SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant, bo
 	else
 	{
 		const FVector2D PlayerXY = FVector2D(Player->GetActorLocation() - Origin) / 100.f;
-		const FVector2D Forward = FVector2D(PC->GetControlRotation().Vector());
 		FVector2D XY = GroundXY ? *GroundXY : FVector2D::ZeroVector;
 		if (!GroundXY)
 		{
-			if (!SpawnRules::ChooseAcrossEntry(Lake->GetTerrain(), PlayerXY, Forward, Rng, Across))
+			// Across the lake from the starting point; the night's 40 trees all round the map.
+			if (!(bAround ? SpawnRules::ChooseAroundEntry(Lake->GetTerrain(), PlayerXY, TreesAround++, Across)
+				: SpawnRules::ChooseAcrossEntry(Lake->GetTerrain(), Rng, Across)))
 			{
 				return nullptr;
 			}
@@ -2024,20 +1968,13 @@ AEnemyBase* ALakeGameMode::SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant, bo
 	// held.
 	if (!At)
 	{
-		Location.Z += Enemy->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 30.f + (Kind == EEnemyKind::Flyer ? Cast<AEnemyCreature>(Enemy)->GetFlyerBrain().FlyHeightCm : LakeGameModeLocal::SpawnLift(Enemy));
+		Location.Z += Enemy->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 30.f + (Kind == EEnemyKind::Flyer ? FMath::Min(Cast<AEnemyCreature>(Enemy)->GetFlyerBrain().FlyHeightCm, bAcross ? SpawnRules::FlyStartMaxHeight * 100.f : 1.e6f) : LakeGameModeLocal::SpawnLift(Enemy));
 	}
 	Enemy->FinishSpawning(FTransform(Facing, Location));
 	if (bAcross)
 	{
 		const FVector2D Entry = FVector2D(Origin) + Across.Entry * 100.f;
-		if (AEnemyCreature* Creature = Cast<AEnemyCreature>(Enemy))
-		{
-			Creature->EnterFromWoods(Entry, false); // (walks until it sees the player)
-		}
-		else
-		{
-			Enemy->EnterFromWoods(Entry);
-		}
+		Enemy->EnterFromWoods(Entry);
 	}
 	Enemies.Add(Enemy);
 	UE_LOG(LogLakeGame, Log, TEXT("Spawned %s%s%s (%d alive of that kind)"), SpawnRules::Spec(Kind).Name,
@@ -2163,7 +2100,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	}
 	if (NightSpiders.Tick(DeltaSeconds, GetNightAlive()))
 	{
-		if (AEnemyBase* Extra = SpawnEnemy(NightSpiders.NextKind(), EEnemyVariant::Normal, true))
+		if (AEnemyBase* Extra = SpawnEnemy(NightSpiders.NextKind(), EEnemyVariant::Normal, true, 0.f, true, nullptr, nullptr, NightSpiders.NextKind() != EEnemyKind::Spider))
 		{
 			Extra->bNightExtra = true;
 			NightSpiders.OnCame();
@@ -3213,7 +3150,7 @@ void ALakeGameMode::SetBowGiantForShots(AEnemyCreature* Giant)
 	LakeBowGiant = Giant;
 }
 
-AEnemyCreature* ALakeGameMode::SpawnFromWoods(bool bBrute, float MinDist, float MaxDist)
+AEnemyCreature* ALakeGameMode::SpawnBossAcross(bool bBrute)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
@@ -3223,9 +3160,8 @@ AEnemyCreature* ALakeGameMode::SpawnFromWoods(bool bBrute, float MinDist, float 
 		return nullptr;
 	}
 	const FVector Origin = Lake->GetActorLocation();
-	const FVector2D PlayerXY = FVector2D(Player->GetActorLocation() - Origin) / 100.f;
 	SpawnRules::FWoodsEntry E;
-	if (!SpawnRules::ChooseWoodsEntry(Lake->GetTerrain(), PlayerXY, FVector2D(PC->GetControlRotation().Vector()), MinDist, MaxDist, Rng, E))
+	if (!SpawnRules::ChooseAcrossEntry(Lake->GetTerrain(), Rng, E))
 	{
 		return nullptr;
 	}
@@ -3260,14 +3196,31 @@ AEnemyCreature* ALakeGameMode::SpawnFromWoods(bool bBrute, float MinDist, float 
 
 void ALakeGameMode::SpawnLakeBowGiant()
 {
-	LakeBowGiant = SpawnFromWoods(false, 110.f, 330.f);
+	LakeBowGiant = SpawnBossAcross(false);
 	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 12: the giant with the bow comes out of the woods (%s)"),
 		LakeBowGiant.IsValid() ? *FString::Printf(TEXT("%.0f health"), LakeBowGiant->GetMaxHealth()) : TEXT("no spot found yet"));
 }
 
+AEnemyCreature* ALakeGameMode::SpawnBossForShots(bool bBrute)
+{
+	AEnemyCreature* Boss = SpawnBossAcross(bBrute);
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const APawn* Player = PC ? PC->GetPawn() : nullptr;
+	if (Boss && Lake && Player)
+	{
+		// Beside the lake: the shore's way round, not straight at the water.
+		const FVector Origin = Lake->GetActorLocation(), P = Player->GetActorLocation() - Origin;
+		const float Height = Boss->GetActorLocation().Z - Lake->GetGroundZ(FVector2D(Boss->GetActorLocation()));
+		const FVector2D Near = FVector2D(Origin) + FVector2D(P).GetRotated(FMath::RadiansToDegrees(3500.f / FMath::Max(1.f, float(P.Size2D()))));
+		Boss->SetActorLocation(FVector(Near, Lake->GetGroundZ(Near) + Height), false, nullptr, ETeleportType::TeleportPhysics);
+	}
+	return Boss;
+}
+
 bool ALakeGameMode::SpawnLakeBossBrute()
 {
-	LakeBossBrute = SpawnFromWoods(true, 45.f, 110.f); // near enough to be met soon
+	LakeBossBrute = SpawnBossAcross(true);
 	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 12: the brute with the axe comes out of the woods (%s)"), LakeBossBrute.IsValid() ? TEXT("here he is") : TEXT("no spot found yet"));
 	return LakeBossBrute.IsValid();
 }
@@ -3336,6 +3289,7 @@ void ALakeGameMode::SendLakeEnemiesAway()
 
 void ALakeGameMode::RemoveFledEnemies()
 {
+	constexpr float FledDepthMetres = 5.f; // (this far past the boundary the fog hides them)
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	if (!Lake)
 	{
@@ -3346,7 +3300,7 @@ void ALakeGameMode::RemoveFledEnemies()
 		if (IsValid(E) && !E->IsDead() && E->IsFleeing() && !E->IsHidingInHut())
 		{
 			const FVector2D P = FVector2D(E->GetActorLocation() - Lake->GetActorLocation()) / 100.f;
-			if (Lake->GetTerrain().DistanceInsideBoundary(P.X, P.Y) < -SpawnRules::WoodsStart)
+			if (Lake->GetTerrain().DistanceInsideBoundary(P.X, P.Y) < -FledDepthMetres)
 			{
 				E->Destroy();
 			}

@@ -4,6 +4,7 @@
 #include "Ally/AllyGunner.h"
 #include "Ally/GunnerRules.h"
 #include "Enemy/EnemyCreature.h"
+#include "Enemy/SnakeEnemy.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -587,7 +588,7 @@ bool FNightSpidersTest::RunTest(const FString& Parameters)
 				++Alive;
 			}
 		}
-		TestEqual(FString::Printf(TEXT("%d killed: alive"), Killed), Alive, FMath::Min(5, 60 - Killed));
+		TestEqual(FString::Printf(TEXT("%d killed: alive"), Killed), Alive, Killed < 20 ? FMath::Min(5, 20 - Killed) : Killed < 40 ? 40 - Killed : 60 - Killed);
 		TestFalse(TEXT("not beaten yet"), Run.IsBeaten(Alive));
 		--Alive;
 		++Killed;
@@ -611,7 +612,7 @@ bool FLakeEnemyHealthTest::RunTest(const FString& Parameters)
 	// A game mode without any mode option is the Lake campaign.
 	const ALakeGameMode* Lake = GetDefault<ALakeGameMode>();
 	TestTrue(TEXT("lake days"), Lake->IsLakeCampaign());
-	TestEqual(TEXT("enemies there have their original health"), Lake->EnemyHealthFactor(), 1.f);
+	TestEqual(TEXT("enemies there have 1.5x health"), Lake->EnemyHealthFactor(), 1.5f);
 	return true;
 }
 
@@ -635,6 +636,15 @@ bool FGunnerFallenTest::RunTest(const FString& Parameters)
 	ALakeGameMode* GM = World->GetAuthGameMode<ALakeGameMode>();
 	if (TestNotNull(TEXT("game mode"), GM))
 	{
+		// The Lake's 1.5x health holds for the snakes too (also the one that climbs out of the lake).
+		if (ASnakeEnemy* Snake = World->SpawnActor<ASnakeEnemy>())
+		{
+			Snake->SetLength(6.f);
+			const float Before = Snake->GetMaxHealth();
+			Snake->Tick(0.01f);
+			TestEqual(TEXT("snake: 1.5x health"), Snake->GetMaxHealth(), Before * 1.5f * FGameSettings::Get().DifficultyScale(), 0.5f);
+			Snake->Destroy();
+		}
 		AEnemyCreature* Enemy = World->SpawnActor<AEnemyCreature>();
 		for (const bool bCastle : { true, false })
 		{

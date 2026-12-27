@@ -519,9 +519,6 @@ public:
 	void HoldBowForShots(FBowGiantBrain::EState State, float Progress);
 	/** Screenshots: the boss brute held in his leap (Air 0..1), or Landed seconds after it. */
 	void HoldLeapForShots(float Air, float Landed = -1.f);
-	/** Out of the fog; a spear creature comes out running (bRun) or walks until something alerts it. */
-	virtual void EnterFromWoods(const FVector2D& EntryXY) override { EnterFromWoods(EntryXY, true); }
-	void EnterFromWoods(const FVector2D& EntryXY, bool bRun);
 	/**
 	 * Lake days 2-12: this archer lives in the hut on chicken legs (HutArcherRules). It rides along with the hut, walks to its
 	 * slot (0-1 the porch, 2-3 waiting inside) and shoots from the porch only (or at somebody who came in). Called once

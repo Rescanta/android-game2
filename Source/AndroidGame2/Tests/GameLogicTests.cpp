@@ -608,14 +608,12 @@ bool FSpawnRulesTest::RunTest(const FString& Parameters)
 {
 	const FLakeTerrain T;
 	const FVector2D Player = T.PlayerSpawnXY();
-	const float Yaw = FMath::DegreesToRadians(T.PlayerSpawnYawDegrees());
-	const FVector2D Forward(FMath::Cos(Yaw), FMath::Sin(Yaw));
 	FRandomStream Rng(42);
 	int32 Found = 0;
 	for (int32 i = 0; i < 40; ++i)
 	{
 		SpawnRules::FWoodsEntry E;
-		if (SpawnRules::ChooseAcrossEntry(T, Player, Forward, Rng, E))
+		if (SpawnRules::ChooseAcrossEntry(T, Rng, E))
 		{
 			++Found;
 			const FVector2D P = E.From;
