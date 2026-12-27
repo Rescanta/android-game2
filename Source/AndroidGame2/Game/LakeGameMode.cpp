@@ -363,7 +363,7 @@ void ALakeGameMode::HandleStartingNewPlayer_Implementation(APlayerController* Ne
 		StartNewGame(PendingLoad == INDEX_NONE);
 		if (ALakeShotDirector::IsRequested())
 		{
-			ALakeShotDirector::ShootAfterReload(); // (NEW GAME after a death: the map is new, so is everything in it)
+			ALakeShotDirector::ShootAfterReload(this); // (NEW GAME after a death: the map is new, so is everything in it)
 		}
 		if (PendingLoad != INDEX_NONE)
 		{
@@ -619,20 +619,18 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 		}
 	}
 	SetMenuModeAll(false);
-	// The start shop first (then the level 1 briefing); Castle Defence and Grand Castle drop straight in (SHOP is in pause menu).
+	// The start shop first (on the Lake after the special item choice), then the level 1 briefing; Castle Defence and Grand Castle
+	// drop straight in (SHOP is in pause menu).
 	StartDay(1, false);
 	if (bStartShop && !bCastle && !bGrandCastle && !bMulti)
 	{
-		// The start shop: world paused until START.
-		SetPaused(true);
-		bInStartShop = true;
-		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		if (IsLakeCampaign())
 		{
-			if (AFPSHUD* HUD = It->Get()->GetHUD<AFPSHUD>())
-			{
-				HUD->ShopTab = EShopTab::Buy;
-				HUD->SetScreen(EMenuScreen::Shop);
-			}
+			ShowSpecialChoice(true);
+		}
+		else
+		{
+			OpenStartShop();
 		}
 	}
 	else if (!ALakeShotDirector::IsRequested() && !bSurvival && !bSurvival2 && !bGrandCastle && !bTest && !bCastle)
@@ -642,10 +640,29 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	UE_LOG(LogLakeGame, Log, TEXT("New game%s"), bGrandCastle ? TEXT(" (grand castle 1F)") : bSurvival2 ? TEXT(" (survival 2)") : bCastle ? TEXT(" (castle defence)") : bTest ? TEXT(" (test)") : bSurvival ? TEXT(" (survival)") : TEXT(""));
 }
 
-void ALakeGameMode::ShowSpecialChoice()
+void ALakeGameMode::OpenStartShop()
+{
+	// World paused until START.
+	if (!bPaused)
+	{
+		SetPaused(true);
+	}
+	bInStartShop = true;
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (AFPSHUD* HUD = It->Get()->GetHUD<AFPSHUD>())
+		{
+			HUD->ShopTab = EShopTab::Buy;
+			HUD->SetScreen(EMenuScreen::Shop);
+		}
+	}
+}
+
+void ALakeGameMode::ShowSpecialChoice(bool bShopAfter)
 {
 	Special = SpecialRules::FChoice();
 	bChoosingSpecial = true;
+	bShopAfterChoice = bShopAfter;
 	MatchState = ELakeMatchState::Playing;
 	if (!bPaused)
 	{
@@ -678,7 +695,7 @@ void ALakeGameMode::ChooseSpecial(SpecialRules::EPlan Plan, EWeapon Item)
 			Special.Plan = SpecialRules::EPlan::WholeGame;
 			if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 			{
-				Shop::RefundUpgrades(Player->GetArsenalMutable(), Euros); // no upgrades all game: none from the start shop either
+				Shop::RefundUpgrades(Player->GetArsenalMutable(), Euros); // no upgrades all game: those kept from the last round go too
 			}
 		}
 		else if (Special.Plan == SpecialRules::EPlan::WholeGame)
@@ -688,6 +705,12 @@ void ALakeGameMode::ChooseSpecial(SpecialRules::EPlan Plan, EWeapon Item)
 	}
 	PrepareSpecials(DayClock.Day);
 	UE_LOG(LogLakeGame, Log, TEXT("Special item: %s, plan %d"), FWeaponSpec::Get(Special.Item).Name, int32(Special.Plan));
+	if (bShopAfterChoice)
+	{
+		bShopAfterChoice = false;
+		OpenStartShop(); // START there goes on to the briefing
+		return;
+	}
 	BeginBriefing();
 }
 
@@ -744,11 +767,6 @@ void ALakeGameMode::LeaveStartShop()
 		MatchState = ELakeMatchState::Playing;
 		UGameplayStatics::SetGamePaused(this, false);
 		SetMenuModeAll(false);
-		return;
-	}
-	if (IsLakeCampaign())
-	{
-		ShowSpecialChoice(); // after the shop; the briefing follows it
 		return;
 	}
 	BeginBriefing();

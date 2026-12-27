@@ -174,7 +174,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   ENEMY COUNT 0.0..2.0 with a warning (maybe impossible to play, can lag) (`FGameSettings::EnemyCount`, steps of 0.1, `EnemyCountScale` 1x .. 3x). Shots `19z4*`, `19z5*`. A slider only follows a finger put down on it (`IsSliderAt`). The count
   scales every wave of every mode (`LevelPlans::Scaled` same mix and number of waves, castle `WaveCount`, survival group sizes; multiplayer = the host's), also in the
   briefings / INFO. Not scaled: bosses, the castle's gate giants / fire breathers, hut archers, night spiders, snakes, mosquitoes.
-- **Menu**: NEW GAME -> DIFFICULTY -> the START SHOP (then, on the Lake, the special item choice; world paused, 5000 € (`Shop::StartingEuros`), only the KNIFE; its back button
+- **Menu**: NEW GAME -> DIFFICULTY -> (on the Lake first the special item choice, user's wish) the START SHOP (world paused, 5000 € (`Shop::StartingEuros`), only the KNIFE; its back button
   says START) -> the level BRIEFING -> on the Lake HOW TO PLAY (`EMenuScreen::HowToPlay`, `AFPSHUD::DrawHowToPlay`: left thumb = walk, right thumb = look, bullet on FIRE = shoot, AUTO FIRE switch; every new game, not after a load; shot `19x`) -> the map. Death -> menu.
 - **Levels = waves** (shown on screen as "MISSION N" everywhere on the Lake: HUD, briefing, end screen, saves (`FLakeSaveEntry::DayLabel`); Castle Defence keeps "DAY N", its briefing "DAY N OF THE SIEGE"; the code and this file say level and day for both: `Game/LevelPlan.h` plain C++ + tests, `FLevelPlan`,
   `FWaveRun`, `ALakeGameMode`): before each level a BRIEFING lists what must be killed ("40 enemies with spears",
@@ -350,7 +350,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   a press up to 0.2 s before landing or just after leaving the ground still jumps, `AFPSCharacter::TryWantedJump`, `Player.Jump` test); refills after 1 s rest (12 s from empty).
 - **SPECIAL ITEMS (Lake days only)** (`Player/SpecialItems.h/.cpp` rules + `Tests/SpecialItemTests.cpp`; `SpecialRules::Items` / `IsSpecialItem`; new weapons go at
   the END of `EWeapon`, saves keep them by number, so the normal RIFLE comes after `Thighs`; `LooksLike(W)` = the normal gun whose model / shot / sound they share). NEW GAME (and PLAY DAY 1 after a
-  victory) asks AFTER the start shop, before the briefing (`EMenuScreen::SpecialChoice`, `ALakeGameMode::ShowSpecialChoice / ChooseSpecial`, can't be skipped; user's wish: "CHOOSE ONE" over 15 pictograms + the NONE sign, each with a one-word name (`SpecialRules::ShortName`);
+  victory) asks BEFORE the start shop (user's wish; `bShopAfterChoice`; PLAY DAY 1 has no start shop: the briefing follows) (`EMenuScreen::SpecialChoice`, `ALakeGameMode::ShowSpecialChoice / ChooseSpecial`, can't be skipped; user's wish: "CHOOSE ONE" over 15 pictograms + the NONE sign, each with a one-word name (`SpecialRules::ShortName`);
   what an item does and the days are told once it is tapped; `AFPSHUD::DrawSpecialSign`, silhouettes made from the weapon models by `Player/WeaponPictogram`): NONE = nothing for
   11 days, all but INSTINCT lie near the spawn on day 12 (`GroundSpot`, by hand: dry, clear of the yard's stones), or ONE = had on days 1-6 or 7-12 (`FChoice`,
   kept in the save; `PrepareSpecials` hands it over / takes it away each day; on the ground if no slot is free). Saves from before the choice count as NONE. Not in any shop, worth 0 €.
@@ -366,7 +366,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   RAGE (`RageRules::FRage`, perk without a slot; on days 1-6 or 7-12 like the rest): +5% of normal damage per second while a living, unconfused enemy is within 10 m, -20% per second while none is,
   no upper limit; applied to everything the player does in `AEnemyBase::TakeDamage`; "+N%" big in the top middle, white with a red edge,
   INSTINCT (`InstinctRules`, perk; ALL 12 days, `SpecialRules::IsForWholeGame` / `EPlan::WholeGame`, never on the ground): +6 health/s, only +1 while health is low (`MusicRules::IsLowHealth`, `InstinctRules::PerSecond`), the minimap always there with every enemy;
-  the price, written big on its screen: NO weapon upgrades all game (`FArsenal::CanUpgrade`; those from the start shop are paid back, `Shop::RefundUpgrades`; magazines are still sold).
+  the price, written big on its screen: NO weapon upgrades all game (`FArsenal::CanUpgrade`; those kept for PLAY DAY 1 are paid back, `Shop::RefundUpgrades`; magazines are still sold).
   Shots `66*`, `10z`, `19s-19u`, `19z*`; `tools/shots.sh -shots=19s` alone also runs the whole choice flow and logs "Special choice check" (all 1 except day 7 and 12).
 - **Sound**: all synthesised in code, no sound assets (`Audio/SoundSynth`, `Player/Footsteps`, played by `AGameAudio`
   through procedural sound waves): cartoon gun shots (the pistol a serious, realistic report), footsteps (grass / floor / dirt), bullet impacts (flesh / dirt /
@@ -381,7 +381,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`Audio/MusicRules.h/.cpp` + `Tests/MusicTests.cpp`, smooth crossfade in `AGameAudio`). Every other map has its own
   track without an intense variant: `S_Music_Fog` (FOG: creeping suspense, heartbeat), `S_Music_Ruins` (RUINS: heavy pit fight),
   `S_Music_Nothingness` (NOTHINGNESS = the user's name for the plain grey square of MULTIPLAYER + TEST: sparse, empty).
-  `S_Music_Lake_Briefing` = the screens before each Lake day (from NEW GAME on: start shop, item choice, briefing) until the player can move (very calm, no drums: the Lake theme at half speed). An actor that must tick while the world is paused must have NO `TickInterval` (the engine never wakes it up again; test `Audio.TickWhilePaused`).
+  `S_Music_Lake_Briefing` = the screens before each Lake day (from NEW GAME on: item choice, start shop, briefing) until the player can move (very calm, no drums: the Lake theme at half speed). An actor that must tick while the world is paused must have NO `TickInterval` (the engine never wakes it up again; test `Audio.TickWhilePaused`).
   `TRACKS="S_Music_Fog" tools/build-music.sh` re-imports only the named tracks. Custom user music:
   SETTINGS -> `ADD MUSIC` (`Audio/CustomMusicPicker`, Android `ACTION_OPEN_DOCUMENT` + `MediaExtractor`/`MediaCodec`
   via `Audio/CustomMusic_UPL.xml` + `Audio/Android/CustomMusicHelper.java`, desktop Linux `zenity` + `ffmpeg`) decodes

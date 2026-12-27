@@ -30,6 +30,7 @@ FWeaponModelKit FWeaponModelKit::Load(UObject* Outer)
 			MID->SetScalarParameterValue(TEXT("Glow"), Glow);
 			return MID;
 		};
+		K.Dynamite = MakeMetal(FLinearColor(0.76f, 0.055f, 0.035f, 1.f), 0.58f, 0.04f, 0.16f);
 		K.Steel = MakeMetal(FLinearColor(0.36f, 0.38f, 0.42f, 1.f), 0.28f, 0.9f, 0.10f);
 		K.Polymer = MakeMetal(FLinearColor(0.045f, 0.048f, 0.055f, 1.f), 0.85f, 0.05f, 0.04f);
 		K.Brass = MakeMetal(FLinearColor(0.96f, 0.72f, 0.20f, 1.f), 0.20f, 0.85f, 0.28f);
@@ -53,7 +54,6 @@ FWeaponModelKit FWeaponModelKit::Load(UObject* Outer)
 		K.Orange = Make(FLinearColor(1.1f, 0.38f, 0.04f, 1.f));
 		K.Olive = Make(FLinearColor(0.11f, 0.15f, 0.05f, 1.f));
 		K.Putty = Make(FLinearColor(0.62f, 0.55f, 0.36f, 1.f));
-		K.Dynamite = Make(FLinearColor(0.6f, 0.05f, 0.03f, 1.f));
 		K.Black = Make(FLinearColor(0.015f, 0.015f, 0.015f, 1.f));
 		K.Spark = Make(FLinearColor(18.f, 8.f, 1.5f, 1.f));
 		K.PinkGlow = Make(FLinearColor(1.5f, 0.03f, 0.75f, 1.f));
@@ -586,19 +586,91 @@ void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit&
 		AddPart(O, R, K.Cyl, Metal, FVector(-9.2f, 0, 0), FVector(3, 3, 1.2f), AlongX);                    // end cap
 		break;
 	case EWeapon::Dynamite:
-		// Three red sticks taped together, a fuse with a glowing tip.
-		for (int32 i = 0; i < 3; ++i)
+	{
+		// Classic 7-stick hexagonal bundle of red waxed-paper dynamite: crimped kraft-paper ends, cream label bands,
+		// brass blasting caps, two cylindrical black binding straps, converging fuse leads into a brass crimp, curved
+		// braided fuse and a crackling multi-petal spark at the tip.
+		UMaterialInterface* Poly = K.Polymer ? K.Polymer : K.Black;
+		UMaterialInterface* Brass = K.Brass ? K.Brass : K.Putty;
+		UMaterialInterface* Steel = K.Steel ? K.Steel : Metal;
+		UStaticMesh* SparkCone = K.Cone ? K.Cone : K.Sphere;
+
+		auto AddStick = [&](float Y, float Z, bool bOuter)
 		{
-			const FVector P(3, (i - 1) * 2.7f, i == 1 ? 1.5f : 0.f);
-			AddPart(O, R, K.Cyl, K.Dynamite, P, FVector(2.6f, 2.6f, 13), AlongX);                          // stick
+			AddPart(O, R, K.Cyl, K.Dynamite, FVector(3.0f, Y, Z), FVector(2.45f, 2.45f, 14.8f), AlongX);       // red waxed stick
+			AddPart(O, R, K.Cyl, Wood, FVector(-4.5f, Y, Z), FVector(2.05f, 2.05f, 0.65f), AlongX);            // rear kraft-paper crimp
+			AddPart(O, R, K.Cyl, Poly, FVector(-4.82f, Y, Z), FVector(0.75f, 0.75f, 0.25f), AlongX);           // rear crimp fold dimple
+			AddPart(O, R, K.Cyl, Wood, FVector(10.5f, Y, Z), FVector(2.05f, 2.05f, 0.65f), AlongX);            // front kraft-paper crimp
+			AddPart(O, R, K.Cyl, Brass, FVector(11.1f, Y, Z), FVector(0.75f, 0.75f, 1.3f), AlongX);            // brass blasting cap
+			if (bOuter)
+			{
+				AddPart(O, R, K.Cyl, K.Putty, FVector(3.0f, Y, Z), FVector(2.52f, 2.52f, 2.5f), AlongX);       // paper label band
+				AddPart(O, R, K.Cyl, K.Black, FVector(3.0f, Y, Z), FVector(2.56f, 2.56f, 0.35f), AlongX);      // label print stripe
+			}
+		};
+
+		// 1 centre stick + 6 tightly packed outer sticks
+		AddStick(0.f, 0.f, false);
+		for (int32 i = 0; i < 6; ++i)
+		{
+			const float A = UE_TWO_PI * i / 6.f;
+			const float Y = FMath::Cos(A) * 2.55f;
+			const float Z = FMath::Sin(A) * 2.55f;
+			AddStick(Y, Z, true);
+			// Short lead wire from each blasting cap to the central crimp ferrule
+			const FVector Start(11.4f, Y, Z);
+			const FVector End(12.8f, 0.f, 0.f);
+			const FVector Dir = End - Start;
+			AddPart(O, R, K.Cyl, Wood, (Start + End) * 0.5f, FVector(0.32f, 0.32f, Dir.Size()),
+				FRotationMatrix::MakeFromZ(Dir).Rotator());
 		}
+
+		// Two clean cylindrical electrical-tape binding straps with small steel cinch clips
 		for (int32 i = 0; i < 2; ++i)
 		{
-			AddPart(O, R, K.Cube, K.Black, FVector(-0.5f + i * 7.f, 0, 0.5f), FVector(1.f, 7.4f, 3.6f));    // tape
+			const float X = -0.8f + i * 7.6f;
+			AddPart(O, R, K.Cyl, Poly, FVector(X, 0, 0), FVector(7.85f, 7.85f, 1.7f), AlongX);                 // tape wrap
+			AddPart(O, R, K.Cube, Steel, FVector(X, 0, 4.0f), FVector(1.85f, 1.1f, 0.35f));                    // top seam clip
 		}
-		AddPart(O, R, K.Cyl, K.Black, FVector(10.5f, 0, 1.5f), FVector(0.4f, 0.4f, 5), FRotator(-60, 0, 0)); // fuse
-		AddPart(O, R, K.Sphere, K.Spark, FVector(12, 0, 3.6f), FVector(1.3f, 1.3f, 1.3f));                 // spark
+
+		// Central brass junction crimp + curved braided fuse rising up and forward
+		AddPart(O, R, K.Cyl, Brass, FVector(12.8f, 0, 0), FVector(1.55f, 1.55f, 1.5f), AlongX);                // fuse crimp collar
+		const FVector FusePts[] = {
+			FVector(13.2f, 0.f, 0.f),
+			FVector(14.5f, 0.1f, 1.1f),
+			FVector(14.9f, 0.25f, 2.7f),
+			FVector(14.4f, 0.35f, 4.1f),
+			FVector(15.2f, 0.4f, 5.1f),
+		};
+		for (int32 i = 0; i < 4; ++i)
+		{
+			const FVector Dir = FusePts[i + 1] - FusePts[i];
+			const FRotator Rot = FRotationMatrix::MakeFromZ(Dir).Rotator();
+			AddPart(O, R, K.Cyl, i == 3 ? K.Black : K.Putty, (FusePts[i] + FusePts[i + 1]) * 0.5f,
+				FVector(0.55f, 0.55f, Dir.Size() + 0.25f), Rot);                                               // braided cord
+			if (i < 3)
+			{
+				AddPart(O, R, K.Cyl, Poly, FMath::Lerp(FusePts[i], FusePts[i + 1], 0.5f),
+					FVector(0.62f, 0.62f, 0.28f), Rot);                                                        // braid ring
+			}
+		}
+
+		// Sizzling multi-layered burning spark at the fuse tip
+		const FVector Tip = FusePts[4];
+		AddPart(O, R, K.Sphere, K.FireCore, Tip, FVector(1.15f, 1.15f, 1.15f));                                // white-hot core
+		AddPart(O, R, K.Sphere, K.Spark, Tip, FVector(1.8f, 1.8f, 1.8f));                                      // bright spark glow
+		const FVector Rays[] = {
+			FVector(1.f, 0.3f, 1.f), FVector(-0.8f, 0.6f, 1.1f), FVector(0.3f, -1.f, 0.8f),
+			FVector(0.9f, -0.5f, -0.7f), FVector(-0.6f, -0.4f, 1.2f)
+		};
+		for (int32 i = 0; i < 5; ++i)
+		{
+			const FVector D = Rays[i].GetSafeNormal();
+			AddPart(O, R, SparkCone, i % 2 ? K.FireOuter : K.Spark, Tip + D * 1.15f,
+				FVector(0.45f, 0.45f, 1.7f), FRotationMatrix::MakeFromZ(D).Rotator());                         // spark flares
+		}
 		break;
+	}
 	default:
 		break;
 	}

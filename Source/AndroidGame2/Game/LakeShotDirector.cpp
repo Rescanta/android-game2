@@ -60,21 +60,25 @@ bool ALakeShotDirector::IsRequested()
 	return FParse::Param(FCommandLine::Get(), TEXT("lakeshots"));
 }
 
-void ALakeShotDirector::ShootAfterReload()
+void ALakeShotDirector::ShootAfterReload(ALakeGameMode* GM)
 {
 	bHideHud = false;
 	int32 Frame = 0;
 	// (the core ticker: the world is new and paused)
-	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Frame, Time = 0.f](float Dt) mutable
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Frame, Mode = TWeakObjectPtr<ALakeGameMode>(GM), Time = 0.f](float Dt) mutable
 	{
 		Time += Dt;
 		++Frame;
-		const TCHAR* Name = Frame == 3 ? TEXT("19y_new_game_after_death_first") : Time > 3.f && Frame > 0 ? TEXT("19y_new_game_after_death") : nullptr;
+		const TCHAR* Name = Frame == 3 ? TEXT("19y_new_game_after_death_choice") : Frame == 8 ? TEXT("19y_new_game_after_death_first") : Time > 3.f && Frame > 8 ? TEXT("19y_new_game_after_death") : nullptr;
 		if (Name)
 		{
 			FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir() / FString(Name) + TEXT(".png")), false, false);
 		}
-		if (Time > 3.f && Frame > 0)
+		if (Frame == 5 && Mode.IsValid())
+		{
+			Mode->ChooseSpecial(SpecialRules::EPlan::None, NoWeapon); // on to the start shop
+		}
+		if (Time > 3.f && Frame > 8)
 		{
 			Frame = -100000;
 		}
@@ -1538,16 +1542,16 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				{
 					if (GM->GetMatchState() == ELakeMatchState::Menu)
 					{
-						// On its own (-shots=19s) it goes the real way: NEW GAME opens the start shop, then the choice, the
+						// On its own (-shots=19s) it goes the real way: NEW GAME asks for the choice, then the start shop, the
 						// briefing, the days.
 						GM->StartNewGame(true);
-						const bool bShop = GM->IsInStartShop() && HUD->GetScreen() == EMenuScreen::Shop && !GM->IsChoosingSpecial();
-						GM->LeaveStartShop();
-						const bool bAsked = GM->IsChoosingSpecial() && HUD->GetScreen() == EMenuScreen::SpecialChoice;
+						const bool bAsked = GM->IsChoosingSpecial() && !GM->IsInStartShop() && HUD->GetScreen() == EMenuScreen::SpecialChoice;
 						GM->LeaveStartShop();
 						const bool bNoSkip = GM->IsChoosingSpecial();
 						GM->ChooseSpecial(SpecialRules::EPlan::FirstHalf, EWeapon::WireGun);
 						auto HasIt = [&]() { const AFPSCharacter* C = Cast<AFPSCharacter>(PC->GetPawn()); return C && C->GetArsenal().Has(EWeapon::WireGun); };
+						const bool bShop = GM->IsInStartShop() && HUD->GetScreen() == EMenuScreen::Shop && !GM->IsChoosingSpecial() && HasIt();
+						GM->LeaveStartShop();
 						const bool bGotIt = GM->GetMatchState() == ELakeMatchState::Briefing && HasIt();
 						GM->ContinueFromBriefing();
 						const bool bHowTo = GM->GetMatchState() == ELakeMatchState::Briefing && HUD->GetScreen() == EMenuScreen::HowToPlay;
@@ -1562,8 +1566,8 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 						GM->GoToDay(12);
 						const bool bTwelve = HasIt();
 						const bool bLoaded = GM->LoadGame(0) && HasIt() && GM->GetSpecialChoice().Plan == SpecialRules::EPlan::FirstHalf;
-						UE_LOG(LogTemp, Display, TEXT("Special choice check: shop first %d, asked %d, can't skip %d, briefing with it %d, day 6 has it %d, day 7 %d, day 12 %d, loaded %d"),
-							bShop, bAsked, bNoSkip, bGotIt, bSix, bSeven, bTwelve, bLoaded);
+						UE_LOG(LogTemp, Display, TEXT("Special choice check: asked first %d, can't skip %d, then the shop %d, briefing with it %d, day 6 has it %d, day 7 %d, day 12 %d, loaded %d"),
+							bAsked, bNoSkip, bShop, bGotIt, bSix, bSeven, bTwelve, bLoaded);
 						GM->SetPaused(true);
 					}
 					HUD->SpecialPicked = NoWeapon;
@@ -1684,8 +1688,9 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				else if (M == 24)
 				{
-					GM->ShowMenuCameraForShots(); // the real way: main menu, NEW GAME
+					GM->ShowMenuCameraForShots(); // the real way: main menu, NEW GAME, the item choice
 					GM->StartNewGame(true);
+					GM->ChooseSpecial(SpecialRules::EPlan::None, NoWeapon);
 				}
 				else if (M == 26)
 				{
