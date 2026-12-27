@@ -3074,22 +3074,22 @@ void AFPSHUD::DrawEnemyPointer(const ALakeGameMode* GM, const AFPSCharacter* C)
 	{
 		return;
 	}
-	// Under the wave line; lower while the rage item's big "+N%" stands there.
-	const FVector2D Mid(Canvas->ClipX * 0.5f, (C->GetRage().Percent() > 0 ? 425.f : 250.f) * UIScale);
+	// Under the wave line; to the right of it while the rage item's big "+N%" stands there.
+	const FVector2D Mid(Canvas->ClipX * 0.5f + (C->GetRage().Percent() > 0 ? 340.f * UIScale : 0.f), 268.f * UIScale);
 	const FVector2D Dir = EnemyPointer::ScreenDirection(Me, Places[Best], PlayerOwner->GetControlRotation().Yaw);
 	const FVector2D Side(-Dir.Y, Dir.X);
 	// A dark, slightly bigger arrow behind the red one = its edge. Grow in pixels at 1080p.
 	auto Arrow = [&](float Grow, const FLinearColor& Color)
 	{
 		auto At = [&](float Along, float Across) { return Mid + (Dir * Along + Side * Across) * UIScale; };
-		const float Half = 13.f + Grow, Tail = -52.f - Grow, Neck = 2.f - Grow;
-		Triangle(At(56.f + Grow * 1.8f, 0.f), At(Neck, 40.f + Grow * 1.8f), At(Neck, -40.f - Grow * 1.8f), Color);
+		const float Half = 13.f + Grow, Tail = -73.f - Grow, Neck = 3.f - Grow;
+		Triangle(At(78.f + Grow * 1.8f, 0.f), At(Neck, 40.f + Grow * 1.8f), At(Neck, -40.f - Grow * 1.8f), Color);
 		Triangle(At(Neck, Half), At(Tail, Half), At(Tail, -Half), Color);
 		Triangle(At(Neck, Half), At(Tail, -Half), At(Neck, -Half), Color);
 	};
 	Arrow(5.f, FLinearColor(0.f, 0.f, 0.f, 1.f));
 	Arrow(0.f, FLinearColor(1.f, 0.03f, 0.02f, 1.f));
-	OutlinedText(EnemyPointer::Label(Me, Places[Best]), Mid + FVector2D(0.f, 84.f * UIScale), 1.4f, FLinearColor::White, FLinearColor(0.f, 0.f, 0.f, 0.9f));
+	OutlinedText(EnemyPointer::Label(Me, Places[Best]), Mid + FVector2D(0.f, 106.f * UIScale), 1.4f, FLinearColor::White, FLinearColor(0.f, 0.f, 0.f, 0.9f));
 }
 
 void AFPSHUD::DrawDamageArrows(const AFPSCharacter* C, const FVector2D& Mid)

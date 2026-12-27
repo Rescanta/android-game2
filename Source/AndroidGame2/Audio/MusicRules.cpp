@@ -77,7 +77,7 @@ EMusicTrack MusicRules::SelectTrack(const FMusicStateInput& Input)
 	case EMusicMode::Fog:         return EMusicTrack::Fog;
 	case EMusicMode::Ruins:       return EMusicTrack::Ruins;
 	case EMusicMode::Nothingness: return EMusicTrack::Nothingness;
-	case EMusicMode::Labyrinth:   return Input.bBossActive ? EMusicTrack::BossCastle : EMusicTrack::Fog; // (the brute with the axe)
+	case EMusicMode::Labyrinth:   return Input.bBossActive ? EMusicTrack::BossCastle : EMusicTrack::Labyrinth; // (the brute with the axe)
 	default:
 		if (Input.bInBriefing)
 		{
@@ -111,6 +111,7 @@ const TCHAR* MusicRules::AssetPath(EMusicTrack Track)
 	case EMusicTrack::Fog:           return TEXT("/Game/Audio/S_Music_Fog.S_Music_Fog");
 	case EMusicTrack::Ruins:         return TEXT("/Game/Audio/S_Music_Ruins.S_Music_Ruins");
 	case EMusicTrack::Nothingness:   return TEXT("/Game/Audio/S_Music_Nothingness.S_Music_Nothingness");
+	case EMusicTrack::Labyrinth:     return TEXT("/Game/Audio/S_Music_Labyrinth.S_Music_Labyrinth");
 	default:                         return TEXT("");
 	}
 }
