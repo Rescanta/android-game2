@@ -259,6 +259,11 @@ void AFPSCharacter::ClientRefill_Implementation()
 void AFPSCharacter::RefillAll()
 {
 	Grenades = bMultiplayer ? MultiRules::Grenades : 0;
+	RefillWeapons();
+}
+
+void AFPSCharacter::RefillWeapons()
+{
 	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
 	{
 		const EWeapon W = Arsenal.GetWeaponInSlot(i);
@@ -1883,7 +1888,7 @@ void AFPSCharacter::MulticastRaiseWall_Implementation(FVector_NetQuantize Base, 
 bool AFPSCharacter::ThrowGrenade()
 {
 	const double Now = GetWorld()->GetTimeSeconds();
-	if (!bMultiplayer || IsDead() || Grenades <= 0 || Now - LastGrenade < MultiRules::GrenadeSeconds)
+	if (!HasGrenadeButton() || IsDead() || Grenades <= 0 || Now - LastGrenade < MultiRules::GrenadeSeconds)
 	{
 		return false;
 	}
@@ -2150,7 +2155,8 @@ float AFPSCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEv
 			ClientHurtFrom(From);
 		}
 	}
-	if (IsInvincible())
+	const ALakeGameMode* Mode = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	if (IsInvincible() || (Mode && Mode->IsLabyrinthEscaped())) // (out of the maze: nothing takes that away any more)
 	{
 		return 0.f;
 	}

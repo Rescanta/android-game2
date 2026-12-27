@@ -617,7 +617,14 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 {
 	if (bLabyrinth && (MatchState == ELakeMatchState::Dead || MatchState == ELakeMatchState::DayEnd))
 	{
-		StartLabyrinthLevel(LabyrinthLevel);
+		if (IsLabyrinthLevelOpen(LabyrinthLevel))
+		{
+			StartLabyrinthLevel(LabyrinthLevel);
+		}
+		else
+		{
+			StartLockedLabyrinthLevel(LabyrinthLevel); // (nothing if today's go has been taken)
+		}
 		return;
 	}
 	if (bCastle && bCastleVictory)
@@ -711,6 +718,10 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 		{
 			// Survival 2, Grand Castle and Big Castle start with Handgun (Pistol) + Knife; other modes start with Knife only.
 			Player->GetArsenalMutable() = bMulti ? MultiRules::StartingArsenal() : (bSurvival2 || bGrandCastle || bBigCastle) ? Survival2Rules::StartingArsenal() : FArsenal::Starting();
+			if (bLabyrinth)
+			{
+				BeginLabyrinthFoes(*Player); // pistol, shotgun, rifle, knife and some grenades
+			}
 			Player->WeaponsChanged();
 		}
 	}
@@ -1456,6 +1467,11 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 		{
 			return TEXT("Time can only be skipped while playing");
 		}
+		if (bLabyrinth)
+		{
+			SkipLabyrinthTime(Code.Value * 60.f);
+			return FString::Printf(TEXT("The enemies' clock jumps on %d minutes"), FMath::RoundToInt(Code.Value));
+		}
 		DayClock.Skip(Code.Value);
 		return TEXT("The sun stays put now: nothing to skip");
 	case Codes::EKind::AddHealth:
@@ -1785,6 +1801,7 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 	State.Day = bCastle ? CastleDay : DayClock.Day;
 	State.bBossActive = bCastle
 		? (CastleBossBrute.IsValid() && !CastleBossBrute->IsDead())
+		: bLabyrinth ? GetLabyrinthBrute() != nullptr
 		: (IsLakeCampaign() && (GetLakeBowGiant() || GetLakeBossBrute() || GetLakeCrocodile()));
 	if (const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
@@ -2390,10 +2407,10 @@ void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 		bBossVictoryBanner = true;
 		AllKilledTime = 0.f;
 	}
-	if (Enemy && Pay > 0)
+	if (Enemy && Pay > 0 && (!bLabyrinth || Enemy->bKilledByHeadshot)) // (no money in a labyrinth: only "HEADSHOT!")
 	{
 		Rewards::FKillPopup Popup;
-		Popup.Euros = Pay;
+		Popup.Euros = bLabyrinth ? 0 : Pay;
 		Popup.bHeadshot = Enemy->bKilledByHeadshot;
 		const UCapsuleComponent* Capsule = Enemy->GetCapsuleComponent();
 		Popup.Where = Enemy->GetActorLocation() + FVector(0, 0, Capsule ? Capsule->GetScaledCapsuleHalfHeight() + 40.f : 120.f);
@@ -3707,7 +3724,7 @@ void ALakeGameMode::TickLabyrinth(float DeltaSeconds)
 		LabyrinthMessage.Reset();
 	}
 	ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	if (!Lake || !Player || Player->IsDead())
 	{
 		return;
@@ -3751,5 +3768,7 @@ void ALakeGameMode::TickLabyrinth(float DeltaSeconds)
 	if (Maze.IsAtExit(LocalMetres))
 	{
 		CompleteLabyrinthEscape(false);
+		return;
 	}
+	TickLabyrinthFoes(*Lake, *Player, DeltaSeconds);
 }

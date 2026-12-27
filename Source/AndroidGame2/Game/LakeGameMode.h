@@ -7,6 +7,7 @@
 #include "Game/CastleSurvivalRules.h"
 #include "Game/DayCycle.h"
 #include "Game/DayLock.h"
+#include "Game/LabyrinthFoes.h"
 #include "Game/LabyrinthRules.h"
 #include "Game/LakeSave.h"
 #include "Game/LevelPlan.h"
@@ -121,6 +122,18 @@ public:
 	const FString& GetLabyrinthMessage() const { return LabyrinthMessage; }
 	int32 GetLabyrinthMessageKey() const { return LabyrinthMessageKey; }
 	bool IsLabyrinthEscaped() const { return bLabyrinth && bLabyrinthEscaped; }
+	/** The labyrinth's enemies (LabyrinthFoes): the clock they come by, how many are still to be killed, the brute with the axe while
+	 *  he lives, and what is written big for a few seconds (a new kind comes / one is beaten: good news). */
+	const LabyrinthFoes::FRun& GetLabyrinthFoes() const { return LabyrinthFoeRun; }
+	int32 GetLabyrinthFoesLeft() const;
+	const class AEnemyCreature* GetLabyrinthBrute() const;
+	const FString& GetLabyrinthNews() const { return LabyrinthNews; }
+	bool IsLabyrinthNewsGood() const { return bLabyrinthNewsGood; }
+	/** Unlocked, or today's go at a locked one is still there. */
+	bool CanStartLabyrinthLevel(int32 Level) const { return IsLabyrinthLevelOpen(Level) || CanPlayLockedLabyrinth(); }
+	/** Screenshots / tests: one of them, its feet here (world cm). */
+	class AEnemyCreature* PlaceLabyrinthFoe(LabyrinthFoes::EFoe Foe, const FVector& Feet, float Yaw, int32 Number = 0);
+	void SkipLabyrinthTime(float Seconds) { LabyrinthFoeRun.Skip(Seconds); }
 	bool IsLabyrinthNewBest() const { return bLabyrinth && bLabyrinthNewBest; }
 	/** The level just escaped was a locked one: it is open now, with the next. */
 	bool HasOpenedLabyrinthLevel() const { return bLabyrinth && bLabyrinthOpenedLocked; }
@@ -420,6 +433,12 @@ private:
 	void OfferCastleRecords();
 	/** Labyrinth: ticks elapsed escape timer and detects stepping into the Golden Exit Portal Archway. */
 	void TickLabyrinth(float DeltaSeconds);
+	/** Its enemies: they come by the clock out of sight not far away, and those left behind come round again (LakeGameModeLabyrinth.cpp). */
+	void BeginLabyrinthFoes(AFPSCharacter& Player);
+	void TickLabyrinthFoes(const ALakeWorld& Lake, AFPSCharacter& Player, float DeltaSeconds);
+	void SayLabyrinthNews(const FString& Text, bool bGood, float Seconds);
+	/** A place for a body this big (cm), MinSteps..MaxSteps cells from the player on foot, that the player can't see. */
+	bool FindLabyrinthSpot(const ALakeWorld& Lake, const AFPSCharacter& Player, float Radius, float HalfHeight, bool bFly, const AActor* Ignore, FVector& OutFeet);
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AEnemyBase>> Enemies;
@@ -460,6 +479,19 @@ private:
 	bool bLabyrinthEscaped = false;
 	float LabyrinthEscapeBanner = -1.f;
 	bool bLabyrinthNewBest = false;
+	LabyrinthFoes::FRun LabyrinthFoeRun;
+	float LabyrinthFoeWait = 0.f;
+	int32 LabyrinthFoeNumber = 0;
+	FString LabyrinthNews;
+	float LabyrinthNewsLeft = 0.f;
+	bool bLabyrinthNewsGood = false;
+	struct FLabyrinthTrack
+	{
+		TWeakObjectPtr<class AEnemyCreature> Foe;
+		int32 Cell = INDEX_NONE;
+		float InCell = 0.f, Lost = 0.f;
+	};
+	TArray<FLabyrinthTrack> LabyrinthTracks;
 	bool bMulti = false;
 	bool bMultiWaiting = false;
 	float MultiWaitTime = 0.f;

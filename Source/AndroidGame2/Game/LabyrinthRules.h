@@ -6,7 +6,7 @@
  * Pure C++ rules for the Labyrinth game mode and its level-select grid (unit tested in Tests/LabyrinthTests.cpp).
  *
  * The grid has TotalLevels slots (4 x 3 = 12), all built (mazes: World/LabyrinthLayout; looks: World/LabyrinthThemes).
- * Any level ever reached before (1 .. HighestReached) is unlocked. No enemies in any of them for now.
+ * Any level ever reached before (1 .. HighestReached) is unlocked. The same enemies come in all of them (LabyrinthFoes).
  * Once a day (the phone's own date) one locked level may be played too (user's wish). Starting it is the day's go; beaten in
  * that play, it and the next one are unlocked for good (Opened), the locked ones before it stay locked.
  */
@@ -104,12 +104,6 @@ namespace LabyrinthRules
 			return true;
 		}
 	};
-
-	/** True when this level spawns enemies (none has for now). */
-	inline bool HasEnemies(int32 Level)
-	{
-		return false;
-	}
 
 	/** Short level title shown on HUD / victory screen. */
 	ANDROIDGAME2_API FString LevelTitle(int32 Level);
