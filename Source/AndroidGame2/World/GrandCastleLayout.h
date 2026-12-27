@@ -216,15 +216,6 @@ namespace GrandCastleLayout
 		int32 RoomId = 0;
 	};
 
-	struct FRoomLightSpec
-	{
-		FVector PosM = FVector::ZeroVector;
-		float IntensityCd = 105.f;
-		float RadiusM = 18.5f;
-		FLinearColor Color = FLinearColor(1.f, 0.68f, 0.34f);
-		int32 RoomId = 0;
-	};
-
 	struct FPillarSpec
 	{
 		FVector2D XY = FVector2D::ZeroVector;
@@ -242,7 +233,6 @@ namespace GrandCastleLayout
 	ANDROIDGAME2_API const TArray<FGrandStairSpec>& GrandStairs();
 	ANDROIDGAME2_API const TArray<FTorchSpec>& Torches();
 	ANDROIDGAME2_API const TArray<FBrazierSpec>& Braziers();
-	ANDROIDGAME2_API const TArray<FRoomLightSpec>& RoomLights();
 	ANDROIDGAME2_API const TArray<FPillarSpec>& Pillars();
 
 	/** Returns the stairwell well opening cut into RoomId's ceiling (if lower room) or floor (if upper room), if any. */

@@ -254,6 +254,7 @@ void ALakeWorld::PostInitializeComponents()
 				Sky->RecaptureSky();
 			}
 		}
+		BakeLightIfAsked();
 		if (World->GetNetMode() == NM_Client)
 		{
 			SetSunStage(0); // the light and drawn shadows of the SURVIVAL maps: no game mode on the joining phone to set them
@@ -617,11 +618,13 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 		}
 		else if (Terrain.bGrandCastle)
 		{
-			// Enclosed torchlit medieval castle interior: very soft warm-neutral directional relief while the
-			// warm room point lights + bounced ambient skylight do the main illumination across all 6 faces.
+			// Indoors: the castle itself is lit by its baked torch light (lighting channel 1, no lamp there). This light only
+			// reaches what moves (UpdateMoversLight turns it into the torch light around the camera).
 			Sun->SetWorldRotation(FRotator(-55.f, 35.f, 0.f));
 			Sun->SetIntensity(0.14f);
-			Sun->SetLightColor(FLinearColor(0.95f, 0.88f, 0.80f));
+			Sun->SetLightColor(BakedTorchColor);
+			Sun->SetCastShadows(false);
+			MoversLight = -1.f;
 		}
 		else if (Terrain.bRuins)
 		{
@@ -1119,6 +1122,10 @@ void ALakeWorld::ClearGenerated()
 {
 	ClearHouse();
 	GrandCastleNav = FGrandCastleNav();
+	BakedLight = FBakedLight();
+	BakedLightTexture = nullptr;
+	TorchFlames = nullptr;
+	MoversLight = -1.f;
 	for (UActorComponent* Comp : Generated)
 	{
 		if (IsValid(Comp))

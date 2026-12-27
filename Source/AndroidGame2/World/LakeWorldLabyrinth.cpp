@@ -5,6 +5,7 @@
 // with towering 5.6 m stone walls hiding the Golden Exit Portal Archway until the final chamber.
 
 #include "World/LakeWorld.h"
+#include "World/CastleTorches.h"
 #include "World/LabyrinthLayout.h"
 
 #include "Components/DirectionalLightComponent.h"
@@ -90,6 +91,10 @@ void ALakeWorld::BuildLabyrinth()
 	const FMaze& Maze = GetMaze(Terrain.LabyrinthLevel);
 	const FVector O = GetActorLocation();
 
+	// The two storeys underground; the top one is open to the sky and has the sun.
+	UseBakedLight(FString::Printf(TEXT("Labyrinth%d"), Terrain.LabyrinthLevel), FVector(-HalfExtentM - 0.5f, -HalfExtentM - 0.5f, -0.4f),
+		FVector(2.f * HalfExtentM + 1.f, 2.f * HalfExtentM + 1.f, FloorHeightM * (NumFloors - 1) + 0.8f), FVector(0.5f, 0.5f, 0.4f), 0.3f);
+
 	UMaterialInterface* const WallSun = MatLabyrinthWall ? MatLabyrinthWall.Get() : MatCastleRailStone.Get();
 	UMaterialInterface* const FloorSun = MatCastleRailStone ? MatCastleRailStone.Get() : WallSun;
 	UMaterialInterface* const WallIn = Shade(WallSun);
@@ -98,7 +103,6 @@ void ALakeWorld::BuildLabyrinth()
 	UMaterialInterface* const IronIn = Shade(IronMat);
 
 	UMaterialInterface* EmissiveBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Emissive.M_Emissive"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	UStaticMesh* ConeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	UMaterialInstanceDynamic* FlameMat = nullptr;
 	UMaterialInstanceDynamic* PortalMat = nullptr;
 	UMaterialInstanceDynamic* GoldTrimMat = nullptr;
@@ -326,31 +330,13 @@ void ALakeWorld::BuildLabyrinth()
 	}
 
 	// ------------------------------------------------------------------ 4. Drop Shaft Rim Curbs & Wall Torches
-	auto AddTorch = [&](const FVector& WallPosM, const FVector2D& OutNormal, bool bWithLight)
+	auto AddTorch = [&](const FVector& WallPosM, const FVector2D& OutNormal, bool bUnderground)
 	{
 		const FVector P = WallPosM + FVector(OutNormal.X * 0.24f, OutNormal.Y * 0.24f, 0.f);
 		// Iron bracket + sconce cup (non-colliding visual detail).
 		BoxM(IronIn, P.X - 0.08f, P.X + 0.08f, P.Y - 0.08f, P.Y + 0.08f, P.Z - 0.42f, P.Z, false);
-		if (ConeMesh && FlameMat)
-		{
-			AddMeshInstance(ConeMesh, FlameMat,
-				FTransform(FQuat::Identity, O + FVector(P.X, P.Y, P.Z + 0.22f) * CM, FVector(0.18f, 0.18f, 0.44f)), false);
-		}
-		if (bWithLight)
-		{
-			UPointLightComponent* Lamp = NewObject<UPointLightComponent>(this, NAME_None, RF_Transient);
-			Lamp->SetupAttachment(Root);
-			Lamp->SetMobility(EComponentMobility::Movable);
-			Lamp->SetRelativeLocation(FVector(P.X + OutNormal.X * 0.55f, P.Y + OutNormal.Y * 0.55f, P.Z + 0.45f) * CM);
-			Lamp->SetIntensityUnits(ELightUnits::Candelas);
-			Lamp->SetIntensity(26.f);
-			Lamp->SetLightColor(FLinearColor(1.f, 0.70f, 0.36f));
-			Lamp->SetAttenuationRadius(1150.f);
-			Lamp->SetCastShadows(false);
-			Lamp->SetLightingChannels(false, true, false);
-			Lamp->RegisterComponent();
-			Generated.Add(Lamp);
-		}
+		BoxM(FlameMat, P.X - 0.07f, P.X + 0.07f, P.Y - 0.07f, P.Y + 0.07f, P.Z, P.Z + 0.06f, false); // embers
+		AddTorchFire(FVector(P.X, P.Y, P.Z + 0.03f), FVector(P.X + OutNormal.X * 0.8f, P.Y + OutNormal.Y * 0.8f, P.Z + 0.4f), bUnderground ? 6.f : 0.f);
 	};
 
 	// Low stone curb warning edges on drop-shaft openings + a torch on the back wall of each shaft alcove.
@@ -384,7 +370,6 @@ void ALakeWorld::BuildLabyrinth()
 		const FVector2D SideWall = AC + Perp * (ClearWidthM * 0.5f);
 		AddTorch(FVector(SideWall.X, SideWall.Y, FMaze::FloorZ(S.LowerFloor) + 2.4f), -Perp, S.LowerFloor < NumFloors - 1);
 	}
-	int32 ExtraLights = 0;
 	for (int32 F = 0; F < NumFloors - 1; ++F)
 	{
 		for (int32 Y = 2; Y < GridY - 2; Y += 4)
@@ -404,15 +389,15 @@ void ALakeWorld::BuildLabyrinth()
 						const FVector2D Center = FMaze::CellCenterXY(X, Y);
 						const FVector2D WallDir{ float(DirDX[D]), float(DirDY[D]) };
 						const FVector2D WallPt = Center + WallDir * (ClearWidthM * 0.5f);
-						const bool bLamp = (ExtraLights < 12) && ((X + Y + F * 3) % 8 == 0);
-						if (bLamp) { ++ExtraLights; }
-						AddTorch(FVector(WallPt.X, WallPt.Y, FMaze::FloorZ(F) + 2.45f), -WallDir, bLamp);
+						AddTorch(FVector(WallPt.X, WallPt.Y, FMaze::FloorZ(F) + 2.45f), -WallDir, true);
 						break;
 					}
 				}
 			}
 		}
 	}
+
+	GetFlames()->BuildMesh();
 
 	// ------------------------------------------------------------------ 5. Golden Stone Exit Portal Archway (Floor 2)
 	{

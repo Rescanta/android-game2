@@ -227,6 +227,7 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("91_grand_castle_great_hall"), Look(Pt(-42.5f, -36.5f, 2.4f), Pt(-10.0f, -31.0f, 3.1f)) });
 		Shots.Add({ TEXT("92_grand_castle_rotunda"), Look(Pt(-18.5f, -18.5f, 2.4f), Pt(6.0f, 6.0f, 3.0f)) });
 		Shots.Add({ TEXT("93_grand_castle_stairwell"), Look(Pt(-47.0f, -11.25f, 2.3f), Pt(-61.5f, -11.25f, 4.3f)) });
+		Shots.Add({ TEXT("93b_grand_castle_nw_stairwell"), Look(Pt(-46.0f, 8.0f, 2.3f), Pt(-60.0f, 15.0f, 3.3f)) });
 		// Part 2 (NW Quarter): Grand Throne Hall, Royal Library, Vaulted Chapel, West Forge
 		Shots.Add({ TEXT("94_grand_castle_throne_hall"), Look(Pt(24.5f, -33.5f, 2.4f), Pt(35.0f, -33.5f, 2.6f)) });
 		Shots.Add({ TEXT("95_grand_castle_library"), Look(Pt(25.0f, -57.0f, 2.3f), Pt(42.0f, -49.0f, 2.7f)) });

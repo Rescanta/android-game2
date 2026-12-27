@@ -93,16 +93,13 @@ bool FGrandCastleLayoutTest::RunTest(const FString& Parameters)
 	// 4 outer Floor-1 fortress gatehouses + 6 Floor-2 Part-1 expansion seam gates = 10 sealed gates.
 	TestEqual(TEXT("10 sealed gates (4 Floor-1 outer + 6 Floor-2 seam)"), SealedGates().Num(), 10);
 
-	// Every one of the 45 rooms has wall torches and warm torchlight!
+	// Every one of the 45 rooms has wall torches (their light: Tests/BakedLightTests.cpp).
 	TestTrue(TEXT("At least 300 wall torches placed"), Torches().Num() >= 300);
 	TestTrue(TEXT("At least 60 standing fire braziers placed"), Braziers().Num() >= 60);
-	TestTrue(TEXT("At least 90 warm room point lights placed"), RoomLights().Num() >= 90);
 	for (const FRoomSpec& R : Rooms())
 	{
 		const bool bHasTorch = Torches().ContainsByPredicate([Id = R.Id](const FTorchSpec& X) { return X.RoomId == Id; });
-		const bool bHasLight = RoomLights().ContainsByPredicate([Id = R.Id](const FRoomLightSpec& X) { return X.RoomId == Id; });
 		TestTrue(FString::Printf(TEXT("Room %s has wall torches"), R.Name), bHasTorch);
-		TestTrue(FString::Printf(TEXT("Room %s has torchlight"), R.Name), bHasLight);
 	}
 
 	// 5 staircases (1 open switchback Floor 1->2 + 3 gated Floor 1->2 + 1 gated Floor 2->3).
@@ -283,12 +280,11 @@ bool FGrandCastleWorldBuildTest::RunTest(const FString& Parameters)
 		}
 	}
 
-	// 6. Animated real flames (M_Flame) + warm point lights + lean mobile instance budget!
+	// 6. Animated real flames (M_Flame), no lamps + lean mobile instance budget!
 	UCastleFlameComponent* Flames = Castle->FindComponentByClass<UCastleFlameComponent>();
 	if (TestNotNull(TEXT("Animated castle torch flames component created"), Flames))
 	{
 		TestTrue(TEXT("Flames cover all wall torches, braziers, and hearths"), Flames->NumFlames() >= Torches().Num() + Braziers().Num());
-		TestEqual(TEXT("Every room light flickers gently"), Flames->NumFlickerLights(), RoomLights().Num());
 
 		// Only what could be in the picture is animated (the phone's processor time).
 		using F = UCastleFlameComponent;
@@ -300,17 +296,25 @@ bool FGrandCastleWorldBuildTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Flames are split into a few groups"), Flames->NumGroups() >= 16 && Flames->NumGroups() <= 60);
 		Flames->Animate(0.03f, Eye, FVector::ZeroVector);
 		TestEqual(TEXT("No camera yet: every flame"), Flames->NumFlamesAnimated(), Flames->NumFlames());
-		TestEqual(TEXT("No camera yet: every light"), Flames->NumLightsAnimated(), Flames->NumFlickerLights());
 		const FVector Corner(-5700.f, -3100.f, 220.f);
 		Flames->Animate(0.03f, Corner, -East);
-		AddInfo(FString::Printf(TEXT("%d groups; looking away: %d of %d flames, %d of %d lights"), Flames->NumGroups(), Flames->NumFlamesAnimated(),
-			Flames->NumFlames(), Flames->NumLightsAnimated(), Flames->NumFlickerLights()));
+		AddInfo(FString::Printf(TEXT("%d groups; looking away: %d of %d flames"), Flames->NumGroups(), Flames->NumFlamesAnimated(),
+			Flames->NumFlames()));
 		TestTrue(TEXT("Looking away from the castle: few flames"), Flames->NumFlamesAnimated() > 0 && Flames->NumFlamesAnimated() < Flames->NumFlames() / 2);
-		TestTrue(TEXT("Looking away from the castle: few lights"), Flames->NumLightsAnimated() > 0 && Flames->NumLightsAnimated() < Flames->NumFlickerLights() / 2);
+		// Straight down the castle's length: the far flames only every few frames.
+		int32 Most = 0, Least = MAX_int32;
+		for (int32 i = 0; i < 12; ++i)
+		{
+			Flames->Animate(0.03f, Corner, East);
+			Most = FMath::Max(Most, Flames->NumFlamesAnimated());
+			Least = FMath::Min(Least, Flames->NumFlamesAnimated());
+		}
+		AddInfo(FString::Printf(TEXT("Looking down the castle: %d to %d flames a frame"), Least, Most));
+		TestTrue(TEXT("Far flames move seldom"), Most < Flames->NumFlames() * 3 / 4);
 	}
 	TArray<UPointLightComponent*> Lights;
 	Castle->GetComponents(Lights);
-	TestEqual(TEXT("Exact warm room light count"), Lights.Num(), RoomLights().Num());
+	TestEqual(TEXT("No torch is a real light"), Lights.Num(), 0);
 
 	int32 Instances = 0;
 	TArray<UInstancedStaticMeshComponent*> ISMs;

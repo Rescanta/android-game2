@@ -19,6 +19,7 @@ def main():
 		bc.eal.save_loaded_asset(tex[n])
 	bc.eal.save_loaded_asset(bc.castle_rail_stone(bc.eal.load_asset(bc.MAT_DIR + "/M_WorldTex"), tex))
 	bc.eal.save_loaded_asset(bc.material_flame(tex))
+	bc.baked_materials()  # (their torch-lit versions are children of what was just made anew)
 	unreal.log("[import_castle_extras] DONE")
 
 

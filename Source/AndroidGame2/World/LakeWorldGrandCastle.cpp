@@ -9,9 +9,8 @@
 //   - Interior hall partitions: MI_CastleStone + MI_CastleStoneTrim (columns, arches, cornices, window sills, dais)
 //   - Floors: MI_CastleCobbleStone; vaulted ceilings & hearths: MI_CastleStoneDark; beams/tables/bookshelves/gates: MI_CastleWood
 //   - Grand staircases: MI_CastleRailStone balustrades + MI_CastleCobbleStone treads + wrought-iron balusters
-//   - Torches, braziers & hearths: MI_CastleIronMetal + SM_CastleBrazier + single-draw-call animated M_Flame!
-//   - Mobile forward-shading optimization: every room commits its own compact PMCs & ISMs so mobile ES3.1 assigns
-//     each room's 2-3 local warm torchlights cleanly (staying well under the 4-light-per-primitive hardware limit).
+//   - Torches, braziers & hearths: MI_CastleIronMetal + SM_CastleBrazier + animated M_Flame
+//   - No lamps at all: what the torches light was worked out beforehand (World/BakedLight.h, tools/bake-light.sh)
 
 #include "World/LakeWorld.h"
 #include "World/GrandCastleLayout.h"
@@ -19,7 +18,6 @@
 
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
-#include "Components/PointLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -232,6 +230,7 @@ namespace GrandCastleBuildLocal
 			PMC->bUseAsyncCooking = false;
 			PMC->SetMobility(EComponentMobility::Static);
 			PMC->SetCastShadow(false);
+			PMC->SetLightingChannels(false, true, false); // no lamp there: its light is baked
 			if (bCollide)
 			{
 				PMC->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
@@ -278,19 +277,23 @@ void ALakeWorld::BuildGrandCastle()
 	const FVector Origin = GetActorLocation();
 	const TArray<FRoomSpec>& AllRooms = Rooms();
 	const int32 NumRooms = AllRooms.Num();
+	// Cells of 0.5 m, 12 to a storey, their edges on the walls' faces and the floors.
+	UseBakedLight(TEXT("GrandCastle"), FVector(MinX, MinY, FloorZ(0) - 0.55f), FVector(MaxX - MinX, MaxY - MinY, NumFloors * StoreyHeight + 0.55f), FVector(0.5f, 0.5f, StoreyHeight / 12.f), 0.13f);
+	auto Lit = [&](UMaterialInterface* Mat) -> UMaterialInterface* { return Mat ? Torchlit(Mat, Mat->GetName() + TEXT("_Torchlit")) : nullptr; };
 
 	// 100% existing in-game materials ONLY (zero new downloaded textures!)
-	UMaterialInterface* const MossStone    = MatLakeCastleStone ? MatLakeCastleStone.Get() : MatCastleStone.Get();
-	UMaterialInterface* const AshlarStone  = MatCastleStone ? MatCastleStone.Get() : MossStone;
-	UMaterialInterface* const TrimStone    = MatCastleStoneTrim ? MatCastleStoneTrim.Get() : AshlarStone;
-	UMaterialInterface* const DarkStone    = MatCastleStoneDark ? MatCastleStoneDark.Get() : AshlarStone;
-	UMaterialInterface* const CobbleFloor  = MatCastleCobble ? MatCastleCobble.Get() : AshlarStone;
-	UMaterialInterface* const RailStoneMat = MatCastleRailStone ? MatCastleRailStone.Get() : DarkStone;
-	UMaterialInterface* const OakWood      = MatCastleWood ? MatCastleWood.Get() : DarkStone;
-	UMaterialInterface* const WroughtIron  = MatCastleIron ? MatCastleIron.Get() : DarkStone;
-	UMaterialInterface* const GoldMetal    = MatCastleGold ? MatCastleGold.Get() : TrimStone;
-	UMaterialInterface* const BannerRed    = MatCastleBannerRed.Get();
-	UMaterialInterface* const BannerBlue   = MatCastleBannerBlue.Get();
+	// ... in the versions lit by the baked torch light.
+	UMaterialInterface* const MossStone    = Lit(MatLakeCastleStone ? MatLakeCastleStone.Get() : MatCastleStone.Get());
+	UMaterialInterface* const AshlarStone  = MatCastleStone ? Lit(MatCastleStone) : MossStone;
+	UMaterialInterface* const TrimStone    = MatCastleStoneTrim ? Lit(MatCastleStoneTrim) : AshlarStone;
+	UMaterialInterface* const DarkStone    = MatCastleStoneDark ? Lit(MatCastleStoneDark) : AshlarStone;
+	UMaterialInterface* const CobbleFloor  = MatCastleCobble ? Lit(MatCastleCobble) : AshlarStone;
+	UMaterialInterface* const RailStoneMat = MatCastleRailStone ? Lit(MatCastleRailStone) : DarkStone;
+	UMaterialInterface* const OakWood      = MatCastleWood ? Lit(MatCastleWood) : DarkStone;
+	UMaterialInterface* const WroughtIron  = MatCastleIron ? Lit(MatCastleIron) : DarkStone;
+	UMaterialInterface* const GoldMetal    = MatCastleGold ? Lit(MatCastleGold) : TrimStone;
+	UMaterialInterface* const BannerRed    = Lit(MatCastleBannerRed);
+	UMaterialInterface* const BannerBlue   = Lit(MatCastleBannerBlue);
 
 	UMaterialInterface* const EmissiveBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Emissive.M_Emissive"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	UMaterialInstanceDynamic* EmberMat = nullptr;
@@ -303,10 +306,12 @@ void ALakeWorld::BuildGrandCastle()
 
 	// Deep solid royal-crimson velvet for the Throne Chair upholstery (avoids stretched banner border UVs on boxes).
 	UMaterialInterface* ThroneVelvet = BannerRed;
-	if (UMaterialInterface* BasicMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	if (UMaterialInstanceDynamic* Velvet = MatCastleWood ? Torchlit(MatCastleWood, TEXT("ThroneVelvet_Torchlit")) : nullptr)
 	{
-		UMaterialInstanceDynamic* Velvet = UMaterialInstanceDynamic::Create(BasicMat, this);
-		Velvet->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.32f, 0.025f, 0.025f, 1.f));
+		for (const TCHAR* Param : { TEXT("TintA"), TEXT("TintB") })
+		{
+			Velvet->SetVectorParameterValue(Param, FLinearColor(6.f, 0.4f, 0.45f, 1.f));
+		}
 		ThroneVelvet = Velvet;
 	}
 
@@ -344,6 +349,7 @@ void ALakeWorld::BuildGrandCastle()
 			if (Mat) { ISM->SetMaterial(0, Mat); }
 			ISM->SetMobility(EComponentMobility::Static);
 			ISM->SetCastShadow(false);
+			ISM->SetLightingChannels(false, true, false); // no lamp there: its light is baked
 			if (bCollide) { ISM->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName); }
 			else { ISM->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
 			ISM->RegisterComponent();
@@ -947,10 +953,8 @@ void ALakeWorld::BuildGrandCastle()
 	// =========================================================================
 	// 6. UNIQUE ROOM FURNISHINGS, HEARTHS, THRONE, LIBRARY, CHAPEL, FORGE & BANNERS
 	// =========================================================================
-	UCastleFlameComponent* FlameComp = NewObject<UCastleFlameComponent>(this, TEXT("GrandCastleFlames"), RF_Transient);
-	FlameComp->SetupAttachment(Root);
-	FlameComp->RegisterComponent();
-	Generated.Add(FlameComp);
+	UCastleFlameComponent* FlameComp = GetFlames();
+	auto AddLight = [&](const FVector& AtM, float Power) { BakedLight.Emitters.Add({ Origin + AtM * CM, Power, 1600.f }); };
 	int32 FlameIndex = 0;
 
 	// Helper: carved stone fireplace / forge / cooking hearth flush against a wall (per-room storey Z!)
@@ -978,6 +982,8 @@ void ALakeWorld::BuildGrandCastle()
 		}
 		HBox(B.Embers, CenterAlong - 0.95f, CenterAlong + 0.95f, 0.40f, 1.20f, FZ + 0.17f, FZ + 0.29f);
 		const float FireD = WallFace + InwardSign * 0.82f;
+		const float LightD = WallFace + InwardSign * 1.7f;
+		AddLight(bAlongX ? FVector(CenterAlong, LightD, FZ + 1.1f) : FVector(LightD, CenterAlong, FZ + 1.1f), 22.f);
 		const float Phase = float(FlameIndex++) * 1.97f;
 		for (const float Off : { -0.52f, 0.f, 0.52f })
 		{
@@ -1270,7 +1276,7 @@ void ALakeWorld::BuildGrandCastle()
 	}
 
 	// =========================================================================
-	// 7. WALL TORCHES, STANDING BRAZIERS, ANIMATED M_FLAME & WARM ROOM LIGHTS!
+	// 7. WALL TORCHES, STANDING BRAZIERS, ANIMATED M_FLAME & WHERE THEIR LIGHT STARTS (FOR THE BAKE)
 	// =========================================================================
 	for (const FTorchSpec& T : Torches())
 	{
@@ -1294,8 +1300,9 @@ void ALakeWorld::BuildGrandCastle()
 		B.Iron.AddBox(TX - 0.115f, TX + 0.115f, TY - 0.115f, TY + 0.115f, WZ - 0.16f, WZ + 0.02f);
 		B.Embers.AddBox(TX - 0.085f, TX + 0.085f, TY - 0.085f, TY + 0.085f, WZ + 0.01f, WZ + 0.10f);
 
+		AddLight(FVector(TX + NX * 0.8f, TY + NY * 0.8f, WZ + 0.4f), 7.f);
 		const float Phase = float(FlameIndex++) * 1.73f;
-		FlameComp->AddFlame({ Origin + FVector(TX, TY, WZ + 0.04f) * CM, 42.f, 76.f, 24.f, Phase, 0.92f, 1.08f });
+		FlameComp->AddFlame({ Origin + FVector(TX, TY, WZ + 0.04f) * CM, 42.f, 76.f, 24.f, Phase, 0.92f, 1.5f });
 	}
 
 	for (const FBrazierSpec& Br : Braziers())
@@ -1314,35 +1321,13 @@ void ALakeWorld::BuildGrandCastle()
 		// Embers nestled cleanly inside the iron brazier bowl rim
 		B.Embers.AddPrism(BX, BY, 0.39f, BZ + 1.31f, BZ + 1.40f, 8, 0.f, true, false);
 
+		AddLight(FVector(BX, BY, BZ + 2.1f), 12.f);
 		const float Phase = float(FlameIndex++) * 2.11f;
 		FlameComp->AddFlame({ Origin + FVector(BX, BY, BZ + 1.44f) * CM, 82.f, 134.f, 23.f, Phase, 0.92f, 1.14f });
 		FlameComp->AddFlame({ Origin + FVector(BX + 0.12f, BY - 0.10f, BZ + 1.44f) * CM, 54.f, 94.f, 28.f, Phase + 3.2f, 0.85f, 0.96f });
 	}
 
 	FlameComp->BuildMesh();
-
-	int32 LightIdx = 0;
-	for (const FRoomLightSpec& L : RoomLights())
-	{
-		UPointLightComponent* Light = NewObject<UPointLightComponent>(this, NAME_None, RF_Transient);
-		Light->SetupAttachment(Root);
-		Light->SetWorldLocation(Origin + L.PosM * CM);
-		Light->SetMobility(EComponentMobility::Movable);
-		// Non-inverse-squared falloff gives rich, even warm torchlight pools across 19 m halls in mobile forward shading
-		// without blowing out near the ceiling or vanishing on far walls.
-		Light->SetUseInverseSquaredFalloff(false);
-		Light->SetLightFalloffExponent(2.2f);
-		Light->SetIntensityUnits(ELightUnits::Unitless);
-		const float BaseIntensity = L.IntensityCd * 0.018f;
-		Light->SetIntensity(BaseIntensity);
-		Light->SetAttenuationRadius(L.RadiusM * CM);
-		Light->SetLightColor(L.Color);
-		Light->SetCastShadows(false);
-		Light->SetLightingChannels(true, false, false);
-		Light->RegisterComponent();
-		Generated.Add(Light);
-		FlameComp->AddFlickerLight(Light, BaseIntensity, float(LightIdx++) * 1.91f);
-	}
 
 	// =========================================================================
 	// 8. COMMIT ALL PER-ROOM PROCEDURAL MESHES

@@ -688,58 +688,6 @@ namespace GrandCastleLayout
 		return List;
 	}
 
-	const TArray<FRoomLightSpec>& RoomLights()
-	{
-		static const TArray<FRoomLightSpec> List = []()
-		{
-			TArray<FRoomLightSpec> L;
-			const FLinearColor WarmGold(1.f, 0.70f, 0.36f);
-			const FLinearColor DeepAmber(1.f, 0.62f, 0.28f);
-			const FLinearColor HearthGlow(1.f, 0.56f, 0.22f);
-
-			for (const FRoomSpec& R : Rooms())
-			{
-				const float MX = float(R.Center().X), MY = float(R.Center().Y);
-				const float FZ = R.BaseFloorZ();
-				const float Z = FZ + 3.70f;
-				switch (R.Kind)
-				{
-				case ERoomKind::GreatHall:
-				case ERoomKind::ThroneHall:
-				case ERoomKind::ImperialHall:
-					L.Add({ FVector(MX - 5.5f, MY, Z + 0.35f), 135.f, 20.f, WarmGold,  R.Id });
-					L.Add({ FVector(MX,        MY, Z + 0.45f), 130.f, 20.f, DeepAmber, R.Id });
-					L.Add({ FVector(MX + 5.5f, MY, Z + 0.35f), 135.f, 20.f, WarmGold,  R.Id });
-					break;
-				case ERoomKind::GrandStairwell:
-				{
-					const float ApproachX = (R.GX == 0) ? -49.5f : 49.5f;
-					const float LandX = (R.GX == 0) ? -60.2f : 60.2f;
-					L.Add({ FVector(ApproachX, MY, Z), 120.f, 19.f, WarmGold, R.Id });
-					L.Add({ FVector(LandX, (R.Floor == 1 && R.GY == 2) ? -4.5f : MY, FZ + 3.30f + 2.0f), 95.f, 16.f, DeepAmber, R.Id });
-					break;
-				}
-				case ERoomKind::Rotunda:
-					L.Add({ FVector(MX, MY, Z + 0.4f), 145.f, 22.f, WarmGold, R.Id });
-					L.Add({ FVector(MX + (R.GX == 2 ? 4.5f : -4.5f), MY + (R.GY == 2 ? 4.5f : -4.5f), Z), 105.f, 18.f, DeepAmber, R.Id });
-					break;
-				case ERoomKind::BanquetHall:
-				case ERoomKind::GrandKitchen:
-				case ERoomKind::ForgeVault:
-					L.Add({ FVector(MX - 4.5f, MY, Z), 115.f, 19.f, WarmGold,   R.Id });
-					L.Add({ FVector(MX + 4.5f, MY, Z), 125.f, 19.f, HearthGlow, R.Id });
-					break;
-				default:
-					L.Add({ FVector(MX - 4.5f, MY, Z), 110.f, 18.5f, WarmGold,  R.Id });
-					L.Add({ FVector(MX + 4.5f, MY, Z), 110.f, 18.5f, DeepAmber, R.Id });
-					break;
-				}
-			}
-			return L;
-		}();
-		return List;
-	}
-
 	float InteriorWalkableAreaM2(int32 FloorFilter)
 	{
 		float Sum = 0.f;

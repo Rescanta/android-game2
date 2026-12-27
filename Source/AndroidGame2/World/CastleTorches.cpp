@@ -1,10 +1,10 @@
 #include "World/CastleTorches.h"
 
-#include "Components/PointLightComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
+#include "World/LakeWorld.h"
 
 namespace CastleTorchLocal
 {
@@ -39,14 +39,6 @@ UCastleFlameComponent::UCastleFlameComponent()
 void UCastleFlameComponent::AddFlame(const FFlameEmitter& Emitter)
 {
 	Emitters.Add(Emitter);
-}
-
-void UCastleFlameComponent::AddFlickerLight(UPointLightComponent* Light, float BaseIntensity, float Phase)
-{
-	if (Light)
-	{
-		Lights.Add({ Light, BaseIntensity, Phase });
-	}
 }
 
 void UCastleFlameComponent::BuildMesh()
@@ -143,6 +135,10 @@ void UCastleFlameComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 		}
 	}
 	Animate(DeltaTime, Eye, Forward);
+	if (ALakeWorld* Lake = Cast<ALakeWorld>(GetOwner()))
+	{
+		Lake->UpdateMoversLight(Eye, DeltaTime);
+	}
 }
 
 void UCastleFlameComponent::Animate(float DeltaTime, const FVector& Eye, const FVector& Forward)
@@ -150,20 +146,7 @@ void UCastleFlameComponent::Animate(float DeltaTime, const FVector& Eye, const F
 	Clock += FMath::Clamp(DeltaTime, 0.f, 0.05f);
 	++FrameNumber;
 	FlamesAnimated = 0;
-	LightsAnimated = 0;
 	const bool bAll = Forward.IsNearlyZero();
-
-	// Subtle organic warm torchlight flicker on the room lights (gentle +/- 7% so walls stay cozy, never strobing).
-	for (const FFlickerLight& L : Lights)
-	{
-		UPointLightComponent* Comp = L.Light.Get();
-		if (Comp && (bAll || IsInView(Comp->GetComponentLocation(), Comp->AttenuationRadius, Eye, Forward)))
-		{
-			const float W = CastleTorchLocal::OrganicFlicker(Clock, L.Phase);
-			Comp->SetIntensity(L.BaseIntensity * (1.f + 0.07f * W));
-			++LightsAnimated;
-		}
-	}
 
 	for (int32 g = 0; g < Meshes.Num(); ++g)
 	{
@@ -177,6 +160,10 @@ void UCastleFlameComponent::Animate(float DeltaTime, const FVector& Eye, const F
 			// In that direction but not drawn lately = behind walls: seldom, taking turns (so it is never far out of date when it comes into view).
 			const bool bNear = FVector::Dist(Group.Center, Eye) <= Group.RadiusCm + AlwaysWithinCm;
 			if (!bNear && !Meshes[g]->WasRecentlyRendered(0.25f) && (FrameNumber + g) % HiddenEvery != 0)
+			{
+				continue;
+			}
+			if (FVector::Dist(Group.Center, Eye) - Group.RadiusCm > FarCm && (FrameNumber + g) % FarEvery != 0)
 			{
 				continue;
 			}
