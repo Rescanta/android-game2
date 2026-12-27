@@ -40,14 +40,14 @@ bool FLevelOneTest::RunTest(const FString& Parameters)
 {
 	const FLevelPlan P = LevelPlans::Make(1);
 	TestTrue(TEXT("level 1 is the user's own"), P.bCustom);
-	TestEqual(TEXT("4 + 30 enemies"), P.Total(), 34);
-	TestEqual(TEXT("all spear creatures"), P.CountOf(EEnemyKind::Spear), 34);
-	TestEqual(TEXT("briefing text"), P.ObjectiveText(), FString(TEXT("Kill 34 enemies with spears")));
-	TestEqual(TEXT("the opening wave + 3 of 10"), P.Waves.Num(), 4);
+	TestEqual(TEXT("4 + 6 + 10 + 10 enemies"), P.Total(), 30);
+	TestEqual(TEXT("all spear creatures"), P.CountOf(EEnemyKind::Spear), 30);
+	TestEqual(TEXT("briefing text"), P.ObjectiveText(), FString(TEXT("Kill 30 enemies with spears")));
+	TestEqual(TEXT("the opening wave + 3 more"), P.Waves.Num(), 4);
 	for (const FWave& W : P.Waves)
 	{
 		const bool bFirst = &W == &P.Waves[0];
-		TestEqual(TEXT("4, then 10 per wave"), W.Enemies(), bFirst ? 4 : 10);
+		TestEqual(TEXT("4, then 6, then 10 per wave"), W.Enemies(), bFirst ? 4 : &W == &P.Waves[1] ? 6 : 10);
 		TestEqual(TEXT("only the first is there from the start"), W.bOpening, bFirst);
 		TestFalse(TEXT("no big waves on level 1"), W.bBig);
 	}
@@ -185,13 +185,17 @@ bool FWaveRunTest::RunTest(const FString& Parameters)
 	{
 		R.OnKilled();
 	}
-	TestEqual(TEXT("remaining"), R.Remaining(), 30);
-	TestTrue(TEXT("next wave once all are dead"), R.Advance(0, true) && R.Wave == 1);
-	TestFalse(TEXT("minimap hides enemies with 30 left"), R.RevealsEnemies());
+	TestEqual(TEXT("remaining"), R.Remaining(), 26);
+	TestFalse(TEXT("all dead: 20 s of quiet first, however long the wave took"), R.Advance(0, true));
+	R.Tick(19.5f);
+	TestFalse(TEXT("still quiet after 19.5 s"), R.Advance(0, true));
+	R.Tick(1.f);
+	TestTrue(TEXT("the next wave after 20 s"), R.Advance(0, true) && R.Wave == 1);
+	TestFalse(TEXT("minimap hides enemies with 26 left"), R.RevealsEnemies());
 	R.Advance(0, true);
 	R.Advance(0, true);
 	TestEqual(TEXT("on the last wave"), R.Wave, 3);
-	for (int32 i = 0; i < 27; ++i)
+	for (int32 i = 0; i < 23; ++i)
 	{
 		R.OnKilled();
 	}
@@ -299,6 +303,8 @@ bool FWaveEarlyTest::RunTest(const FString& Parameters)
 		if (R.Current()->bOpening)
 		{
 			R.Advance(0, true); // day 1's first wave never lets the next one come early
+			R.Tick(FWaveRun::AfterOpeningSeconds);
+			R.Advance(0, true);
 		}
 		const int32 Wave = R.Wave;
 		R.Tick(39.f);
@@ -323,7 +329,11 @@ bool FWaveEarlyTest::RunTest(const FString& Parameters)
 	}
 	FWaveRun Last;
 	Last.Start(LevelPlans::Make(1));
+	Last.Advance(0, true);
+	Last.Advance(0, true);
+	Last.Tick(FWaveRun::AfterOpeningSeconds);
 	while (Last.Advance(0, true)) {}
+	TestEqual(TEXT("on the last wave"), Last.Wave, Last.Plan.Waves.Num() - 1);
 	Last.Tick(100.f);
 	TestFalse(TEXT("nothing after the last wave"), Last.Advance(4, true));
 	TestFalse(TEXT("the day waits for the last 4"), Last.IsComplete(4, true));
@@ -518,8 +528,8 @@ bool FEnemyCountTest::RunTest(const FString& Parameters)
 	}
 	const FLevelPlan Last = LevelPlans::Scaled(LevelPlans::Make(LevelPlans::MaxLakeDays), 3.f);
 	TestEqual(TEXT("3 times the giants too"), Last.CountOf(EEnemyKind::Giant), 6);
-	TestEqual(TEXT("day 1 at 3x"), LevelPlans::Scaled(LevelPlans::Make(1), 3.f).Total(), 102);
-	TestEqual(TEXT("day 1 at 1/3"), LevelPlans::Scaled(LevelPlans::Make(1), 1.f / 3.f).Total(), 10);
+	TestEqual(TEXT("day 1 at 3x"), LevelPlans::Scaled(LevelPlans::Make(1), 3.f).Total(), 90);
+	TestEqual(TEXT("day 1 at 1/3"), LevelPlans::Scaled(LevelPlans::Make(1), 1.f / 3.f).Total(), 9);
 	// Castle and the survival maps.
 	FRandomStream Rng(5);
 	TestEqual(TEXT("castle 3x"), CastleSurvivalRules::RollWave(10, Rng, false, 3.f).Num(), 24);
