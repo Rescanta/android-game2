@@ -1397,7 +1397,7 @@ void AFPSHUD::DrawMenu()
 		{
 			const int32 Beaten = GM->GetLabyrinthLevelsBeaten();
 			const FString LabHint = Beaten > 0
-				? FString::Printf(TEXT("%d level%s escaped"), Beaten, Beaten == 1 ? TEXT("") : TEXT("s"))
+				? FString::Printf(TEXT("%d Labyrinth%s escaped"), Beaten, Beaten == 1 ? TEXT("") : TEXT("s"))
 				: FString(TEXT("no minimap  -  escape the maze"));
 			Text(LabHint, FVector2D(LabRect.GetCenter().X, Top + Step + RowH * UIScale * 0.84f), 0.68f, FLinearColor(1.f, 0.85f, 0.35f, 1.f));
 		}
