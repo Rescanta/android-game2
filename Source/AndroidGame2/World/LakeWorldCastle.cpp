@@ -303,22 +303,6 @@ namespace CastleBuildLocal
 void ALakeWorld::BuildCastle()
 {
 	using namespace CastleBuildLocal;
-	// Fallback safety if castle assets were not regenerated yet.
-	if (!MatCastleStone) { MatCastleStone = MatPlaster; }
-	if (!MatCastleStoneTrim) { MatCastleStoneTrim = MatConcrete; }
-	if (!MatCastleStoneDark) { MatCastleStoneDark = MatRock; }
-	if (!MatCastleCobble) { MatCastleCobble = MatConcrete; }
-	if (!MatCastleSteps) { MatCastleSteps = MatCastleCobble; }
-	if (!MatCastleRailStone) { MatCastleRailStone = MatCastleStoneTrim; }
-	if (!MatCastleTower) { MatCastleTower = MatCastleStone; }
-	if (!MatCastleTowerBox) { MatCastleTowerBox = MatCastleStone; }
-	if (!MatCastleFloor) { MatCastleFloor = MatCastleCobble; }
-	if (!MatCastleSlateRoof) { MatCastleSlateRoof = MatRoof; }
-	if (!MatCastleSlateCone) { MatCastleSlateCone = MatRoof; }
-	if (!MatCastleWood) { MatCastleWood = MatWood; }
-	if (!MatCastleGold) { MatCastleGold = MatMetal; }
-	if (!MatCastleIron) { MatCastleIron = MatMetal; }
-	if (!MatCastleGlass) { MatCastleGlass = MatGlass; }
 	if (TexCastleGrass)
 	{
 		if (UMaterialInstanceDynamic* MID = Cast<UMaterialInstanceDynamic>(MatTerrain))

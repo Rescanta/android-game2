@@ -18,6 +18,24 @@ FWeaponModelKit FWeaponModelKit::Load(UObject* Outer)
 	K.Flash = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_MuzzleFlash.MI_MuzzleFlash"));
 	K.Glow = K.Red = K.RedGlow = K.FireCore = K.FireOuter = K.White = K.Orange = K.Flash;
 	K.Olive = K.Putty = K.Dynamite = K.Black = K.Spark = K.PinkGlow = K.Purple = K.Meat = K.Crust = K.Flash;
+	K.Steel = K.Polymer = K.Brass = K.Copper = K.OliveMetal = K.Metal;
+	if (K.Metal)
+	{
+		auto MakeMetal = [&](const FLinearColor& Tint, float Rough, float Metallic, float Glow)
+		{
+			UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(K.Metal, Outer);
+			MID->SetVectorParameterValue(TEXT("Tint"), Tint);
+			MID->SetScalarParameterValue(TEXT("Roughness"), Rough);
+			MID->SetScalarParameterValue(TEXT("Metallic"), Metallic);
+			MID->SetScalarParameterValue(TEXT("Glow"), Glow);
+			return MID;
+		};
+		K.Steel = MakeMetal(FLinearColor(0.36f, 0.38f, 0.42f, 1.f), 0.28f, 0.9f, 0.10f);
+		K.Polymer = MakeMetal(FLinearColor(0.045f, 0.048f, 0.055f, 1.f), 0.85f, 0.05f, 0.04f);
+		K.Brass = MakeMetal(FLinearColor(0.96f, 0.72f, 0.20f, 1.f), 0.20f, 0.85f, 0.28f);
+		K.Copper = MakeMetal(FLinearColor(0.84f, 0.38f, 0.14f, 1.f), 0.24f, 0.82f, 0.20f);
+		K.OliveMetal = MakeMetal(FLinearColor(0.14f, 0.19f, 0.09f, 1.f), 0.72f, 0.2f, 0.08f);
+	}
 	if (UMaterialInterface* Emissive = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Emissive.M_Emissive")))
 	{
 		auto Make = [&](const FLinearColor& Color)
@@ -82,7 +100,7 @@ FVector MuzzleOffset(EWeapon Weapon)
 	case EWeapon::Rifle: return FVector(57, 0, 1.5f);
 	case EWeapon::Blaster: return FVector(15, 0, 2.f);
 	case EWeapon::Laser: return FVector(29, 0, 2.f);
-	case EWeapon::MachineGun: return FVector(50, 0, 2.f);
+	case EWeapon::MachineGun: return FVector(53, 0, 2.2f);
 	case EWeapon::WallGun: return FVector(43, 0, 2.f);
 	case EWeapon::Rocket: return FVector(41, 0, 3.f);
 	case EWeapon::C4: case EWeapon::Grenade: case EWeapon::LongGrenade: case EWeapon::Dynamite: return FVector(6, 0, 0);
@@ -105,7 +123,7 @@ FVector ViewOffset(EWeapon Weapon)
 	case EWeapon::Rifle: return FVector(-14, 0, -2.f);
 	case EWeapon::Blaster: return FVector(2, 0, 0);
 	case EWeapon::Laser: return FVector(-4, 0, -1);
-	case EWeapon::MachineGun: return FVector(-12, 0, -2.5f);
+	case EWeapon::MachineGun: return FVector(-10, 0, -2.0f);
 	case EWeapon::WallGun: return FVector(-14, 1, -4);
 	case EWeapon::Rocket: return FVector(-4, 3, -1.5f);
 	// Thrown things are held up higher, so they show above the bottom of the screen.
@@ -342,28 +360,143 @@ void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit&
 		AddPart(O, R, K.Cube, Metal, FVector(2.8f, 0, -2.4f), FVector(4, 1, 0.7f));                      // trigger guard
 		break;
 	case EWeapon::MachineGun:
-		// Belt-fed machine gun: perforated barrel shroud, box receiver, ammo box under it with a belt, carry handle,
-		// folded bipod, skeleton stock.
-		AddPart(O, R, K.Cyl, Metal, FVector(30, 0, 2), FVector(2, 2, 38), AlongX);                        // barrel
-		AddPart(O, R, K.Cyl, Metal, FVector(22, 0, 2), FVector(4, 4, 20), AlongX);                        // shroud
-		for (int32 i = 0; i < 4; ++i)
+	{
+		// Tactical belt-fed light machine gun (M249 SAW / Mk 48 style): stepped steel receiver with hinged feed cover
+		// and Picatinny rail, iron sights, heavy barrel with perforated heat shield & birdcage flash hider, under-barrel
+		// gas system & folded bipod, side-mounted carry handle, olive 200-round ammo box with curved brass bullet belt,
+		// ergonomic polymer grip and tubular Para stock.
+		UMaterialInterface* Steel = K.Steel ? K.Steel : Metal;
+		UMaterialInterface* Poly = K.Polymer ? K.Polymer : Metal;
+		UMaterialInterface* Brass = K.Brass ? K.Brass : K.Putty;
+		UMaterialInterface* Copper = K.Copper ? K.Copper : K.Orange;
+		UMaterialInterface* BoxMat = K.OliveMetal ? K.OliveMetal : K.Olive;
+		UStaticMesh* TipMesh = K.Cone ? K.Cone : K.Sphere;
+
+		// Receiver & hinged top feed cover
+		AddPart(O, R, K.Cube, Metal, FVector(2.0f, 0, 1.0f), FVector(23.0f, 5.4f, 5.6f));                   // main receiver
+		AddPart(O, R, K.Cube, Poly, FVector(2.0f, 0, 4.1f), FVector(21.0f, 4.8f, 1.6f));                    // upper bevel
+		AddPart(O, R, K.Cube, Metal, FVector(1.5f, 0, 5.2f), FVector(18.0f, 4.4f, 1.2f));                   // feed cover
+		AddPart(O, R, K.Cube, Steel, FVector(-7.8f, 0, 5.1f), FVector(1.4f, 3.6f, 1.4f));                   // rear cover latch
+		AddPart(O, R, K.Cyl, Steel, FVector(11.0f, 0, 5.0f), FVector(1.6f, 1.6f, 5.2f), FRotator(0, 0, 90)); // front hinge pin
+		// Top Picatinny rail on feed cover
+		AddPart(O, R, K.Cube, Poly, FVector(1.5f, 0, 6.0f), FVector(16.5f, 1.8f, 0.6f));
+		for (int32 i = 0; i < 9; ++i)
 		{
-			AddPart(O, R, K.Cyl, Wood, FVector(15 + i * 4.5f, 0, 2), FVector(4.3f, 4.3f, 0.8f), AlongX); // cooling rings
+			AddPart(O, R, K.Cube, Steel, FVector(-5.5f + i * 1.75f, 0, 6.4f), FVector(0.9f, 2.2f, 0.45f));
 		}
-		AddPart(O, R, K.Cube, Metal, FVector(48, 0, 2), FVector(4, 3, 3));                                // flash hider
-		AddPart(O, R, K.Cube, Metal, FVector(2, 0, 1.5f), FVector(22, 6, 6.5f));                          // receiver
-		AddPart(O, R, K.Cube, Metal, FVector(2, 0, 5.5f), FVector(16, 5, 1.2f));                          // feed cover
-		AddPart(O, R, K.Cube, Wood, FVector(4, 0, -5.5f), FVector(10, 6.5f, 7));                          // ammo box
-		AddPart(O, R, K.Cube, K.Glow, FVector(4, -3.4f, -2.5f), FVector(7, 0.4f, 1.0f));                  // belt
-		AddPart(O, R, K.Cube, Metal, FVector(6, 0, 8.5f), FVector(8, 1.2f, 1.2f));                        // carry handle
-		AddPart(O, R, K.Cube, Metal, FVector(-6, 0, -5), FVector(4.5f, 3.6f, 9), FRotator(-22, 0, 0));    // grip
-		AddPart(O, R, K.Cube, Metal, FVector(-18, 0, 0), FVector(18, 2, 2));                              // stock bar
-		AddPart(O, R, K.Cube, Metal, FVector(-26, 0, -2), FVector(2.5f, 4, 8));                           // butt plate
+		// Side receiver ribs & pins
 		for (int32 Side = -1; Side <= 1; Side += 2)
 		{
-			AddPart(O, R, K.Cube, Metal, FVector(36, Side * 1.6f, -1.5f), FVector(1, 1, 8), FRotator(-60, 0, Side * 8.f)); // bipod legs
+			AddPart(O, R, K.Cube, Steel, FVector(1.5f, Side * 2.85f, 0.2f), FVector(20.0f, 0.35f, 0.9f));
+			for (int32 i = 0; i < 3; ++i)
+			{
+				AddPart(O, R, K.Cyl, Steel, FVector(-5.0f + i * 7.0f, Side * 2.85f, 2.6f), FVector(0.8f, 0.8f, 0.4f), FRotator(0, 0, 90));
+			}
+		}
+		// Right-side ejection port & reciprocating charging handle
+		AddPart(O, R, K.Cube, K.Black, FVector(4.5f, 2.75f, 2.2f), FVector(6.5f, 0.25f, 2.2f));             // ejection port
+		AddPart(O, R, K.Cube, Steel, FVector(8.5f, 3.4f, 2.0f), FVector(1.6f, 2.2f, 1.1f));                 // charging arm
+		AddPart(O, R, K.Cyl, Poly, FVector(8.5f, 4.4f, 2.0f), FVector(1.2f, 1.2f, 2.4f));                   // charging knob
+		// Left-side feed tray mouth (belt entry, forward on the receiver so the brass belt shows clearly in hand)
+		AddPart(O, R, K.Cube, Steel, FVector(9.2f, -3.2f, 3.3f), FVector(7.8f, 1.2f, 1.5f));                // feed tray lip
+		AddPart(O, R, K.Cube, Metal, FVector(9.2f, -2.9f, 4.4f), FVector(7.4f, 0.9f, 1.1f));                // feed pawl cover
+
+		// Iron sights (aligned along Z ~ 7.3 for aiming)
+		AddPart(O, R, K.Cube, Metal, FVector(-5.8f, 0, 7.0f), FVector(2.6f, 3.0f, 1.4f));                   // rear sight base
+		AddPart(O, R, K.Cyl, Steel, FVector(-5.8f, 1.85f, 7.1f), FVector(1.1f, 1.1f, 1.1f), FRotator(0, 0, 90)); // windage drum
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			AddPart(O, R, K.Cube, Steel, FVector(-5.8f, Side * 1.25f, 7.8f), FVector(2.2f, 0.45f, 1.4f));   // rear sight ears
+		}
+		AddPart(O, R, K.Cube, Metal, FVector(37.5f, 0, 4.6f), FVector(2.4f, 1.8f, 3.2f));                   // front sight tower
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			AddPart(O, R, K.Cube, Steel, FVector(37.5f, Side * 1.05f, 6.9f), FVector(1.8f, 0.4f, 2.0f));    // front sight wings
+		}
+		AddPart(O, R, K.Cube, Steel, FVector(37.5f, 0, 6.7f), FVector(0.45f, 0.45f, 1.6f));                 // front sight post
+		AddPart(O, R, K.Cube, K.Orange, FVector(37.2f, 0, 7.35f), FVector(0.35f, 0.45f, 0.45f));            // tritium dot
+
+		// Heavy barrel, ventilated heat shield, handguard, gas block & birdcage flash hider
+		AddPart(O, R, K.Cyl, Steel, FVector(32.0f, 0, 2.2f), FVector(2.2f, 2.2f, 37.0f), AlongX);           // heavy barrel
+		AddPart(O, R, K.Cyl, Metal, FVector(15.0f, 0, 2.2f), FVector(4.4f, 4.4f, 3.4f), AlongX);            // quick-change collar
+		AddPart(O, R, K.Cube, Metal, FVector(25.0f, 0, 3.1f), FVector(18.5f, 3.8f, 2.2f));                  // upper heat shield
+		for (int32 i = 0; i < 5; ++i)
+		{
+			for (int32 Side = -1; Side <= 1; Side += 2)
+			{
+				AddPart(O, R, K.Cube, K.Black, FVector(18.0f + i * 3.4f, Side * 1.55f, 3.6f), FVector(2.0f, 0.9f, 1.3f)); // vent ports
+			}
+		}
+		for (int32 i = 0; i < 4; ++i)
+		{
+			AddPart(O, R, K.Cyl, Steel, FVector(17.5f + i * 5.0f, 0, 2.6f), FVector(4.3f, 4.3f, 0.65f), AlongX); // cooling bands
+		}
+		AddPart(O, R, K.Cube, Poly, FVector(24.5f, 0, -0.4f), FVector(19.5f, 4.6f, 3.2f));                  // lower handguard
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			AddPart(O, R, K.Cube, Steel, FVector(24.5f, Side * 2.45f, -0.2f), FVector(15.5f, 0.45f, 1.2f)); // side handguard rails
+		}
+		AddPart(O, R, K.Cyl, Steel, FVector(26.5f, 0, -0.3f), FVector(1.5f, 1.5f, 22.0f), AlongX);          // gas tube
+		AddPart(O, R, K.Cube, Metal, FVector(37.5f, 0, 0.9f), FVector(3.6f, 3.0f, 4.6f));                   // gas block
+		AddPart(O, R, K.Cyl, Steel, FVector(39.6f, 0, -0.3f), FVector(1.8f, 1.8f, 1.6f), AlongX);           // gas regulator knob
+		AddPart(O, R, K.Cyl, Steel, FVector(48.2f, 0, 2.2f), FVector(3.0f, 3.0f, 1.4f), AlongX);            // muzzle collar
+		AddPart(O, R, K.Cyl, Metal, FVector(50.5f, 0, 2.2f), FVector(2.8f, 2.8f, 4.2f), AlongX);            // birdcage flash hider
+		AddPart(O, R, K.Cyl, K.Black, FVector(52.4f, 0, 2.2f), FVector(1.4f, 1.4f, 0.6f), AlongX);          // barrel bore
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			AddPart(O, R, K.Cube, K.Black, FVector(50.6f, Side * 1.25f, 2.2f), FVector(2.4f, 0.45f, 0.8f)); // side muzzle ports
+			AddPart(O, R, K.Cube, K.Black, FVector(50.6f, 0, 2.2f + Side * 1.25f), FVector(2.4f, 0.8f, 0.45f)); // top/bottom ports
+		}
+
+		// Side-mounted carry handle (angled right-up so it stays clear of the sight line)
+		AddPart(O, R, K.Cyl, Steel, FVector(15.5f, 2.4f, 4.8f), FVector(1.0f, 1.0f, 4.8f), FRotator(0, 0, 28));
+		AddPart(O, R, K.Cyl, Steel, FVector(21.5f, 2.4f, 4.8f), FVector(0.9f, 0.9f, 4.8f), FRotator(0, 0, 28));
+		AddPart(O, R, K.Cyl, Poly, FVector(18.5f, 3.5f, 6.8f), FVector(1.6f, 1.6f, 8.0f), AlongX);          // handle grip
+		AddPart(O, R, K.Cyl, Steel, FVector(14.5f, 3.5f, 6.8f), FVector(1.8f, 1.8f, 0.9f), AlongX);         // rear cap
+		AddPart(O, R, K.Cyl, Steel, FVector(22.5f, 3.5f, 6.8f), FVector(1.8f, 1.8f, 0.9f), AlongX);         // front cap
+
+		// Olive-drab 200-round ammo box + curved linked brass bullet belt feeding into the left side
+		AddPart(O, R, K.Cube, BoxMat, FVector(8.5f, 0, -6.2f), FVector(11.5f, 7.6f, 8.8f));                 // ammo box
+		AddPart(O, R, K.Cube, Metal, FVector(8.5f, 0, -1.6f), FVector(11.0f, 7.0f, 1.2f));                  // box top collar
+		AddPart(O, R, K.Cube, Poly, FVector(8.5f, 0, -10.4f), FVector(10.8f, 7.0f, 0.8f));                  // bottom latch
+		for (int32 i = 0; i < 3; ++i)
+		{
+			AddPart(O, R, K.Cube, Poly, FVector(5.0f + i * 3.5f, 0, -6.2f), FVector(0.7f, 7.9f, 8.2f));     // box ribs
+		}
+		for (int32 i = 0; i < 6; ++i)
+		{
+			const float T = i / 5.f;
+			const float Z = FMath::Lerp(-1.5f, 3.4f, T);
+			const float Y = -4.3f - FMath::Sin(T * UE_PI) * 1.15f + T * 0.75f;
+			const float X = 9.2f;
+			AddPart(O, R, K.Cube, Poly, FVector(X - 0.2f, Y, Z), FVector(1.2f, 1.25f, 0.75f));              // disintegrating link
+			AddPart(O, R, K.Cyl, Brass, FVector(X - 0.6f, Y, Z), FVector(1.0f, 1.0f, 4.2f), AlongX);        // brass casing
+			AddPart(O, R, TipMesh, Copper, FVector(X + 2.3f, Y, Z), FVector(0.95f, 0.95f, 1.8f), AlongX);   // copper bullet tip
+		}
+
+		// Trigger group, ergonomic polymer pistol grip & tactical tubular Para buttstock
+		AddPart(O, R, K.Cube, Metal, FVector(-1.2f, 0, -3.2f), FVector(5.2f, 1.1f, 0.7f));                  // trigger guard bottom
+		AddPart(O, R, K.Cube, Metal, FVector(1.2f, 0, -2.2f), FVector(0.7f, 1.1f, 2.2f));                   // trigger guard front
+		AddPart(O, R, K.Cube, Steel, FVector(-1.4f, 0, -1.9f), FVector(0.55f, 0.55f, 2.0f), FRotator(18, 0, 0)); // trigger
+		AddPart(O, R, K.Cube, Poly, FVector(-6.2f, 0, -5.2f), FVector(4.2f, 3.4f, 9.6f), FRotator(-22, 0, 0)); // pistol grip
+		AddPart(O, R, K.Cube, Metal, FVector(-7.9f, 0, -9.5f), FVector(4.5f, 3.6f, 0.9f), FRotator(-22, 0, 0)); // grip heel
+		AddPart(O, R, K.Cube, Metal, FVector(-10.5f, 0, 1.2f), FVector(3.0f, 4.4f, 4.8f));                  // stock hinge block
+		AddPart(O, R, K.Cyl, Steel, FVector(-18.5f, 0, 2.4f), FVector(1.3f, 1.3f, 15.5f), AlongX);          // upper stock tube
+		AddPart(O, R, K.Cube, Steel, FVector(-18.5f, 0, -1.6f), FVector(15.5f, 1.2f, 1.3f), FRotator(10, 0, 0)); // lower stock strut
+		AddPart(O, R, K.Cube, Poly, FVector(-17.0f, 0, 3.4f), FVector(10.5f, 3.0f, 1.6f));                  // cheek rest
+		AddPart(O, R, K.Cube, Metal, FVector(-25.8f, 0, -0.4f), FVector(1.4f, 3.8f, 9.2f));                 // buttplate
+		AddPart(O, R, K.Cube, Poly, FVector(-27.0f, 0, -0.4f), FVector(1.2f, 4.0f, 9.4f));                  // rubber buttpad
+		AddPart(O, R, K.Cube, Steel, FVector(-24.8f, 0, 4.4f), FVector(3.6f, 3.2f, 0.7f));                  // shoulder rest flip bar
+
+		// Folded steel bipod under handguard
+		AddPart(O, R, K.Cube, Metal, FVector(36.0f, 0, -2.0f), FVector(2.6f, 3.4f, 1.8f));                  // bipod pivot collar
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			AddPart(O, R, K.Cyl, Steel, FVector(27.5f, Side * 2.1f, -2.6f), FVector(1.1f, 1.1f, 16.5f), AlongX); // folded leg
+			AddPart(O, R, K.Cube, Poly, FVector(19.2f, Side * 2.3f, -2.8f), FVector(2.2f, 1.6f, 1.6f));     // bipod foot
 		}
 		break;
+	}
 	case EWeapon::Laser:
 		// Sleek laser gun: white body over a dark frame, a long thin emitter barrel ending in a glowing red lens, red
 		// light strips along the sides, a glowing power cell at the back.

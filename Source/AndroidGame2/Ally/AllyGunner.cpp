@@ -62,24 +62,6 @@ namespace GunnerModel
 		return T;
 	}
 
-	/** The machine gun (X forward, grip at the origin, cm): receiver, long barrel with a cooling jacket, drum
-	 *  magazine underneath, stock, carry handle and a folded bipod. */
-	void BuildMachineGun(AActor* Owner, USceneComponent* Root, const FWeaponModelKit& Kit)
-	{
-		using WeaponModels::AddPart;
-		const FRotator AlongX(-90.f, 0.f, 0.f);
-		AddPart(Owner, Root, Kit.Cube, Kit.Metal, FVector(14.f, 0, 7.f), FVector(46.f, 9.f, 12.f));            // receiver
-		AddPart(Owner, Root, Kit.Cyl, Kit.Metal, FVector(58.f, 0, 9.f), FVector(6.f, 6.f, 46.f), AlongX);      // cooling jacket
-		AddPart(Owner, Root, Kit.Cyl, Kit.Black ? Kit.Black : Kit.Metal, FVector(92.f, 0, 9.f), FVector(2.8f, 2.8f, 26.f), AlongX); // barrel
-		AddPart(Owner, Root, Kit.Cyl, Kit.Metal, FVector(105.f, 0, 9.f), FVector(4.f, 4.f, 4.f), AlongX);     // flash hider
-		AddPart(Owner, Root, Kit.Cyl, Kit.Olive ? Kit.Olive : Kit.Metal, FVector(18.f, 0, -8.f), FVector(20.f, 20.f, 8.f), FRotator(0.f, 0.f, 90.f)); // drum
-		AddPart(Owner, Root, Kit.Cube, Kit.Wood, FVector(-24.f, 0, 3.f), FVector(30.f, 7.f, 14.f), FRotator(-6.f, 0.f, 0.f)); // stock
-		AddPart(Owner, Root, Kit.Cube, Kit.Wood, FVector(0.f, 0, -7.f), FVector(6.f, 5.f, 14.f), FRotator(15.f, 0.f, 0.f));   // grip
-		AddPart(Owner, Root, Kit.Cube, Kit.Metal, FVector(18.f, 0, 17.f), FVector(16.f, 2.f, 5.f));            // carry handle
-		AddPart(Owner, Root, Kit.Cyl, Kit.Metal, FVector(72.f, 3.f, 2.f), FVector(1.5f, 1.5f, 26.f), AlongX); // bipod legs
-		AddPart(Owner, Root, Kit.Cyl, Kit.Metal, FVector(72.f, -3.f, 2.f), FVector(1.5f, 1.5f, 26.f), AlongX);
-	}
-
 	void BuildKnife(AActor* Owner, USceneComponent* Root, const FWeaponModelKit& Kit)
 	{
 		using WeaponModels::AddPart;
@@ -89,7 +71,10 @@ namespace GunnerModel
 		AddPart(Owner, Root, Kit.Cube, Kit.White ? Kit.White : Kit.Metal, FVector(22.f, 0, -1.8f), FVector(22.f, 1.2f, 0.6f)); // edge
 	}
 
-	const FVector MuzzleOffset(108.f, 0.f, 9.f);
+	FVector MuzzleOffset()
+	{
+		return WeaponModels::MuzzleOffset(EWeapon::MachineGun);
+	}
 }
 
 AAllyGunner::AAllyGunner()
@@ -243,9 +228,9 @@ void AAllyGunner::BuildGear()
 		return C;
 	};
 	GunPivot = MakePivot();
-	GunPivot->SetWorldScale3D(FVector(1.15f));
-	GunnerModel::BuildMachineGun(this, GunPivot, Kit);
-	Flash = WeaponModels::AddPart(this, GunPivot, Kit.Sphere, Kit.Flash, GunnerModel::MuzzleOffset + FVector(5, 0, 0), FVector(16, 11, 11));
+	GunPivot->SetWorldScale3D(FVector(2.15f));
+	WeaponModels::Build(this, GunPivot, EWeapon::MachineGun, Kit);
+	Flash = WeaponModels::AddPart(this, GunPivot, Kit.Sphere, Kit.Flash, GunnerModel::MuzzleOffset() + FVector(3.f, 0, 0), FVector(8.5f, 6.f, 6.f));
 	Flash->SetVisibility(false);
 	KnifePivot = MakePivot();
 	KnifePivot->SetWorldScale3D(FVector(1.3f));
@@ -289,7 +274,7 @@ FVector AAllyGunner::MuzzleLocation() const
 {
 	if (GunPivot)
 	{
-		return Cover::ClearStart(this, GunPivot->GetComponentTransform().TransformPosition(GunnerModel::MuzzleOffset));
+		return Cover::ClearStart(this, GunPivot->GetComponentTransform().TransformPosition(GunnerModel::MuzzleOffset()));
 	}
 	return Cover::ClearStart(this, GetActorLocation() + GetActorForwardVector() * 80.f + FVector(0, 0, 40.f));
 }

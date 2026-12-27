@@ -773,21 +773,190 @@ FVector ALakeWorld::GroundPoint(const FVector2D& MetresXY, float ZOffsetMetres) 
 
 void ALakeWorld::LoadAssets()
 {
-	CubeMesh = LoadAsset<UStaticMesh>(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	CylinderMesh = LoadAsset<UStaticMesh>(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	TrunkMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_Trunk.SM_Trunk"));
-	CanopyRoundMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_CanopyRound.SM_CanopyRound"));
-	CanopyTallMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_CanopyTall.SM_CanopyTall"));
-	CanopyFarMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_CanopyFar.SM_CanopyFar"));
-	BushMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_Bush.SM_Bush"));
+	// Every map is this same actor, so load ONLY what the map being built shows: whatever is held here stays in the phone's
+	// memory while that map is played. A new map gets its own block below (test World.OnlyOwnScenery).
+	const bool bPlainField = Terrain.bArena || Terrain.bPlainArena;
+	const bool bCastle = Terrain.bCastle;
+	const bool bRuins = Terrain.bRuins;
+	const bool bBigCastle = Terrain.bBigCastle;
+	const bool bLake = !bPlainField && !bCastle && !bRuins && !bBigCastle;
+
 	auto LoadOptional = [](const FString& Name) -> UStaticMesh*
 	{
 		const FString Path = FString::Printf(TEXT("/Game/Lake/Meshes/%s.%s"), *Name, *Name);
 		return LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
 	};
+	auto Mat = [](const TCHAR* Name) -> UMaterialInterface*
+	{
+		const FString Path = FString::Printf(TEXT("/Game/Lake/Materials/%s.%s"), Name, Name);
+		return LoadAsset<UMaterialInterface>(*Path);
+	};
+	auto MatOptional = [](const TCHAR* Name)
+	{
+		return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Lake/Materials/%s.%s"), Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	};
+
+	// ---- every map
+	CubeMesh = LoadAsset<UStaticMesh>(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	CylinderMesh = LoadAsset<UStaticMesh>(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+
+	RockMeshes.Reset();
+	if (!bPlainField && !bBigCastle)
+	{
+		for (int32 i = 0; i < 3; ++i)
+		{
+			const FString Path = FString::Printf(TEXT("/Game/Lake/Meshes/SM_Rock%d.SM_Rock%d"), i, i);
+			if (UStaticMesh* Rock = LoadAsset<UStaticMesh>(*Path))
+			{
+				RockMeshes.Add(Rock);
+			}
+		}
+	}
+
 	NiceLeafy.Reset();
 	NicePine.Reset();
 	NiceTwisted.Reset();
+	GrassMeshes.Reset();
+	if (bLake || bCastle)
+	{
+		LoadNatureAssets();
+	}
+
+	if (bLake)
+	{
+		CanopyRoundMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_CanopyRound.SM_CanopyRound"));
+		CanopyTallMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_CanopyTall.SM_CanopyTall"));
+		BushMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_Bush.SM_Bush"));
+		MatLeaves = Mat(TEXT("MI_Leaves"));
+		MatHydrangea = Mat(TEXT("MI_Hydrangea"));
+		MatBrick = Mat(TEXT("MI_Brick"));
+		MatRoof = Mat(TEXT("MI_Roof"));
+		MatWood = Mat(TEXT("MI_Wood"));
+		MatPlaster = Mat(TEXT("MI_Plaster"));
+		MatPlastic = Mat(TEXT("MI_Plastic"));
+		MatMetal = Mat(TEXT("MI_Metal"));
+		MatGlass = Mat(TEXT("MI_Glass"));
+		MatWhitePaint = Mat(TEXT("MI_WhitePaint"));
+		MatLakeCastleStone = MatOptional(TEXT("M_LakeCastleStone"));
+	}
+
+	if (bLake || Terrain.bPlainArena)
+	{
+		MatConcrete = Mat(TEXT("MI_Concrete"));
+	}
+
+	if (bLake || bCastle)
+	{
+		// Made for Castle Defence, but the Lake's house and its castle across the water wear them too.
+		CastleRoofConeMesh = LoadOptional(TEXT("SM_CastleRoofCone"));
+		CastleColumnMesh = LoadOptional(TEXT("SM_CastleColumn"));
+		CastleBrazierMesh = LoadOptional(TEXT("SM_CastleBrazier"));
+		CastleFinialMesh = LoadOptional(TEXT("SM_CastleFinial"));
+		MatCastleStoneTrim = MatOptional(TEXT("MI_CastleStoneTrim"));
+		MatCastleStoneDark = MatOptional(TEXT("MI_CastleStoneDark"));
+		MatCastleSlateRoof = MatOptional(TEXT("MI_CastleSlateRoof"));
+		MatCastleWood = MatOptional(TEXT("MI_CastleWood"));
+		MatCastleGold = MatOptional(TEXT("MI_CastleGoldMetal"));
+		MatCastleIron = MatOptional(TEXT("MI_CastleIronMetal"));
+		MatCastleGlass = MatOptional(TEXT("MI_CastleGlass"));
+		MatCastleBannerRed = MatOptional(TEXT("MI_CastleBannerRed"));
+	}
+
+	MountainMeshes.Reset();
+	if (bCastle)
+	{
+		CastleArchMesh = LoadOptional(TEXT("SM_CastleArch"));
+		CastleCrenelMesh = LoadOptional(TEXT("SM_CastleCrenel"));
+		CastleBannerMesh = LoadOptional(TEXT("SM_CastleBanner"));
+		for (int32 i = 0; i < 3; ++i)
+		{
+			if (UStaticMesh* Peak = LoadOptional(FString::Printf(TEXT("SM_MountainPeak_%d"), i)))
+			{
+				MountainMeshes.Add(Peak);
+			}
+		}
+		MatCastleFloor = MatOptional(TEXT("M_CastleFloor"));
+		if (MatCastleFloor)
+		{
+			MatCastleFloor = UMaterialInstanceDynamic::Create(MatCastleFloor, this, TEXT("M_CastleFloor_Shadowed"));
+		}
+		MatCastleStone = MatOptional(TEXT("MI_CastleStone"));
+		MatCastleCobble = MatOptional(TEXT("MI_CastleCobbleStone"));
+		MatCastleSteps = MatOptional(TEXT("MI_CastleSteps"));
+		MatCastleRailStone = MatOptional(TEXT("MI_CastleRailStone"));
+		MatCastleTower = MatOptional(TEXT("MI_CastleTower"));
+		MatCastleTowerBox = MatOptional(TEXT("MI_CastleTowerBox"));
+		MatCastleSlateCone = MatOptional(TEXT("MI_CastleSlateCone"));
+		MatCastleBannerBlue = MatOptional(TEXT("MI_CastleBannerBlue"));
+		MatMountain = MatOptional(TEXT("M_Mountain"));
+		TexCastleGrass = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Lake/Textures/T_CastleGrass.T_CastleGrass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+
+	// Survival 2 (Ruined Arena) meshes & materials.
+	RuinsPillarMeshes.Reset();
+	RuinsSlabMeshes.Reset();
+	RuinsRubbleMeshes.Reset();
+	if (bRuins)
+	{
+		for (int32 i = 0; i < 2; ++i)
+		{
+			if (UStaticMesh* P = LoadOptional(FString::Printf(TEXT("SM_RuinsPillar_%d"), i))) { RuinsPillarMeshes.Add(P); }
+			if (UStaticMesh* S = LoadOptional(FString::Printf(TEXT("SM_RuinsSlab_%d"), i))) { RuinsSlabMeshes.Add(S); }
+			if (UStaticMesh* R = LoadOptional(FString::Printf(TEXT("SM_RuinsRubble_%d"), i))) { RuinsRubbleMeshes.Add(R); }
+		}
+		RuinsBeamMesh = LoadOptional(TEXT("SM_RuinsBeam"));
+		SpriteQuadMesh = LoadOptional(TEXT("SM_Sprite"));
+		MatRuinsFloor = MatOptional(TEXT("M_RuinsFloor"));
+		if (MatRuinsFloor)
+		{
+			MatRuinsFloor = UMaterialInstanceDynamic::Create(MatRuinsFloor, this, TEXT("M_RuinsFloor_Shadowed"));
+		}
+		MatRuinsConcrete = MatOptional(TEXT("MI_RuinsConcrete"));
+		MatRuinsConcreteDark = MatOptional(TEXT("MI_RuinsConcreteDark"));
+		MatRuinsRubble = MatOptional(TEXT("MI_RuinsRubble"));
+		MatStormSky = MatOptional(TEXT("M_StormSky"));
+		MatDustWisp = MatOptional(TEXT("M_DustWisp"));
+	}
+
+	// Survival -> Big Castle (14,400 m^2 Floor 1): loads only the stone, timber, metal, banner and cistern water materials it uses.
+	if (bBigCastle)
+	{
+		MatLakeCastleStone = MatOptional(TEXT("M_LakeCastleStone"));
+		MatCastleStone = MatOptional(TEXT("MI_CastleStone"));
+		MatCastleStoneTrim = MatOptional(TEXT("MI_CastleStoneTrim"));
+		MatCastleStoneDark = MatOptional(TEXT("MI_CastleStoneDark"));
+		MatCastleCobble = MatOptional(TEXT("MI_CastleCobbleStone"));
+		MatCastleSteps = MatOptional(TEXT("MI_CastleSteps"));
+		MatCastleRailStone = MatOptional(TEXT("MI_CastleRailStone"));
+		MatBrick = Mat(TEXT("MI_Brick"));
+		MatCastleWood = MatOptional(TEXT("MI_CastleWood"));
+		MatCastleIron = MatOptional(TEXT("MI_CastleIronMetal"));
+		MatCastleGold = MatOptional(TEXT("MI_CastleGoldMetal"));
+		MatCastleBannerRed = MatOptional(TEXT("MI_CastleBannerRed"));
+		MatCastleBannerBlue = MatOptional(TEXT("MI_CastleBannerBlue"));
+		MatWater = Mat(TEXT("M_Water"));
+	}
+}
+
+/** The ground, water, trees and grass the Lake and Castle Defence share. */
+void ALakeWorld::LoadNatureAssets()
+{
+	auto LoadOptional = [](const FString& Name) -> UStaticMesh*
+	{
+		const FString Path = FString::Printf(TEXT("/Game/Lake/Meshes/%s.%s"), *Name, *Name);
+		return LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	};
+	auto Mat = [](const TCHAR* Name) -> UMaterialInterface*
+	{
+		const FString Path = FString::Printf(TEXT("/Game/Lake/Materials/%s.%s"), Name, Name);
+		return LoadAsset<UMaterialInterface>(*Path);
+	};
+	auto MatOptional = [](const TCHAR* Name)
+	{
+		return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Lake/Materials/%s.%s"), Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	};
+
+	TrunkMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_Trunk.SM_Trunk"));
 	for (int32 i = 1; i <= 5; ++i)
 	{
 		if (UStaticMesh* T = LoadOptional(FString::Printf(TEXT("SM_QT_Tree_%d"), i))) { NiceLeafy.Add(T); }
@@ -795,7 +964,6 @@ void ALakeWorld::LoadAssets()
 		if (UStaticMesh* T = LoadOptional(FString::Printf(TEXT("SM_QT_TwistedTree_%d"), i))) { NiceTwisted.Add(T); }
 	}
 	GrassCardMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_GrassCard.SM_GrassCard"));
-	GrassMeshes.Reset();
 	for (int32 i = 0; i < 3; ++i)
 	{
 		const FString Path = FString::Printf(TEXT("/Game/Lake/Meshes/SM_GrassTuft_%d.SM_GrassTuft_%d"), i, i);
@@ -804,21 +972,7 @@ void ALakeWorld::LoadAssets()
 			GrassMeshes.Add(Tuft);
 		}
 	}
-	RockMeshes.Reset();
-	for (int32 i = 0; i < 3; ++i)
-	{
-		const FString Path = FString::Printf(TEXT("/Game/Lake/Meshes/SM_Rock%d.SM_Rock%d"), i, i);
-		if (UStaticMesh* Rock = LoadAsset<UStaticMesh>(*Path))
-		{
-			RockMeshes.Add(Rock);
-		}
-	}
 
-	auto Mat = [](const TCHAR* Name) -> UMaterialInterface*
-	{
-		const FString Path = FString::Printf(TEXT("/Game/Lake/Materials/%s.%s"), Name, Name);
-		return LoadAsset<UMaterialInterface>(*Path);
-	};
 	// Own instances: the drawn shadows (ShadowTex) are set on them for each sun stage. Named after the material, so
 	// the shot effects still tell the ground and the water by name.
 	MatTerrain = Mat(TEXT("M_Terrain"));
@@ -826,7 +980,7 @@ void ALakeWorld::LoadAssets()
 	if (MatTerrain)
 	{
 		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(MatTerrain, this, TEXT("M_Terrain_Shadowed"));
-		if (!Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins && !Terrain.bBigCastle)
+		if (!Terrain.bCastle)
 		{
 			// The Lake: the photo grass alone under every grass tuft (IsGrassSpot).
 			MID->SetScalarParameterValue(TEXT("GrassMaxGravel"), FLakeTerrain::GrassMaxGravel);
@@ -848,96 +1002,15 @@ void ALakeWorld::LoadAssets()
 	{
 		MatWater = UMaterialInstanceDynamic::Create(MatWater, this, TEXT("M_Water_Shadowed"));
 	}
-	auto MatOptional = [](const TCHAR* Name)
-	{
-		return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Lake/Materials/%s.%s"), Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	};
 	MatNiceBark = MatOptional(TEXT("MI_QT_Bark"));
 	MatNiceBarkTwisted = MatOptional(TEXT("MI_QT_BarkTwisted"));
 	MatNiceLeaves = MatOptional(TEXT("MI_QT_Leaves"));
 	MatNicePine = MatOptional(TEXT("MI_QT_Pine"));
 	MatNiceBlossom = MatOptional(TEXT("MI_QT_Blossom"));
 	MatBark = Mat(TEXT("MI_Bark"));
-	MatLeaves = Mat(TEXT("MI_Leaves"));
-	MatLeavesFar = Mat(TEXT("MI_LeavesFar"));
 	MatGrass = Mat(TEXT("M_Grass"));
 	MatGrassFar = Mat(TEXT("M_GrassFar"));
-	MatHydrangea = Mat(TEXT("MI_Hydrangea"));
 	MatRock = Mat(TEXT("MI_Rock"));
-	MatBrick = Mat(TEXT("MI_Brick"));
-	MatRoof = Mat(TEXT("MI_Roof"));
-	MatWood = Mat(TEXT("MI_Wood"));
-	MatPlaster = Mat(TEXT("MI_Plaster"));
-	MatConcrete = Mat(TEXT("MI_Concrete"));
-	MatPlastic = Mat(TEXT("MI_Plastic"));
-	MatMetal = Mat(TEXT("MI_Metal"));
-	MatGlass = Mat(TEXT("MI_Glass"));
-	MatWhitePaint = Mat(TEXT("MI_WhitePaint"));
-
-	// Castle Defence meshes & materials (loaded quietly so older content packs stay safe).
-	CastleRoofConeMesh = LoadOptional(TEXT("SM_CastleRoofCone"));
-	CastleDomeMesh = LoadOptional(TEXT("SM_CastleDome"));
-	CastleArchMesh = LoadOptional(TEXT("SM_CastleArch"));
-	CastleColumnMesh = LoadOptional(TEXT("SM_CastleColumn"));
-	CastleCrenelMesh = LoadOptional(TEXT("SM_CastleCrenel"));
-	CastleBrazierMesh = LoadOptional(TEXT("SM_CastleBrazier"));
-	CastleFinialMesh = LoadOptional(TEXT("SM_CastleFinial"));
-	CastleBannerMesh = LoadOptional(TEXT("SM_CastleBanner"));
-	MountainMeshes.Reset();
-	for (int32 i = 0; i < 3; ++i)
-	{
-		if (UStaticMesh* Peak = LoadOptional(FString::Printf(TEXT("SM_MountainPeak_%d"), i)))
-		{
-			MountainMeshes.Add(Peak);
-		}
-	}
-	MatCastleFloor = MatOptional(TEXT("M_CastleFloor"));
-	if (MatCastleFloor)
-	{
-		MatCastleFloor = UMaterialInstanceDynamic::Create(MatCastleFloor, this, TEXT("M_CastleFloor_Shadowed"));
-	}
-	MatCastleStone = MatOptional(TEXT("MI_CastleStone"));
-	MatCastleStoneTrim = MatOptional(TEXT("MI_CastleStoneTrim"));
-	MatCastleStoneDark = MatOptional(TEXT("MI_CastleStoneDark"));
-	MatCastleCobble = MatOptional(TEXT("MI_CastleCobbleStone"));
-	MatCastleSteps = MatOptional(TEXT("MI_CastleSteps"));
-	MatCastleRailStone = MatOptional(TEXT("MI_CastleRailStone"));
-	MatCastleTower = MatOptional(TEXT("MI_CastleTower"));
-	MatCastleTowerBox = MatOptional(TEXT("MI_CastleTowerBox"));
-	MatCastleSlateRoof = MatOptional(TEXT("MI_CastleSlateRoof"));
-	MatCastleSlateCone = MatOptional(TEXT("MI_CastleSlateCone"));
-	MatCastleWood = MatOptional(TEXT("MI_CastleWood"));
-	MatCastleGold = MatOptional(TEXT("MI_CastleGoldMetal"));
-	MatCastleIron = MatOptional(TEXT("MI_CastleIronMetal"));
-	MatCastleGlass = MatOptional(TEXT("MI_CastleGlass"));
-	MatCastleBannerRed = MatOptional(TEXT("MI_CastleBannerRed"));
-	MatCastleBannerBlue = MatOptional(TEXT("MI_CastleBannerBlue"));
-	MatMountain = MatOptional(TEXT("M_Mountain"));
-	MatLakeCastleStone = MatOptional(TEXT("M_LakeCastleStone"));
-	TexCastleGrass = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Lake/Textures/T_CastleGrass.T_CastleGrass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-
-	// Survival 2 (Ruined Arena) meshes & materials.
-	RuinsPillarMeshes.Reset();
-	RuinsSlabMeshes.Reset();
-	RuinsRubbleMeshes.Reset();
-	for (int32 i = 0; i < 2; ++i)
-	{
-		if (UStaticMesh* P = LoadOptional(FString::Printf(TEXT("SM_RuinsPillar_%d"), i))) { RuinsPillarMeshes.Add(P); }
-		if (UStaticMesh* S = LoadOptional(FString::Printf(TEXT("SM_RuinsSlab_%d"), i))) { RuinsSlabMeshes.Add(S); }
-		if (UStaticMesh* R = LoadOptional(FString::Printf(TEXT("SM_RuinsRubble_%d"), i))) { RuinsRubbleMeshes.Add(R); }
-	}
-	RuinsBeamMesh = LoadOptional(TEXT("SM_RuinsBeam"));
-	SpriteQuadMesh = LoadOptional(TEXT("SM_Sprite"));
-	MatRuinsFloor = MatOptional(TEXT("M_RuinsFloor"));
-	if (MatRuinsFloor)
-	{
-		MatRuinsFloor = UMaterialInstanceDynamic::Create(MatRuinsFloor, this, TEXT("M_RuinsFloor_Shadowed"));
-	}
-	MatRuinsConcrete = MatOptional(TEXT("MI_RuinsConcrete"));
-	MatRuinsConcreteDark = MatOptional(TEXT("MI_RuinsConcreteDark"));
-	MatRuinsRubble = MatOptional(TEXT("MI_RuinsRubble"));
-	MatStormSky = MatOptional(TEXT("M_StormSky"));
-	MatDustWisp = MatOptional(TEXT("M_DustWisp"));
 }
 
 void ALakeWorld::ClearGenerated()

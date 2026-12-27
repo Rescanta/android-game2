@@ -11,6 +11,9 @@
 #include "World/GrassRing.h"
 #include "World/TreeImpostors.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "UObject/UnrealType.h"
 #include "Components/BoxComponent.h"
 #include "Game/GameSettings.h"
 #include "World/LakeWorld.h"
@@ -700,6 +703,108 @@ bool FLakeHouseAndRuinsTest::RunTest(const FString& Parameters)
 	const bool bBalconyDoorClosed = Test.World->SweepSingleByChannel(Hit, WorldAt(0.f, -1.0f, 4.6f), WorldAt(0.f, 1.5f, 4.6f),
 		FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(32.f, 80.f));
 	TestTrue(TEXT("2nd-floor balcony French doors are permanently closed and block player"), bBalconyDoorClosed);
+	return true;
+}
+// Every map is the same actor: it must load the scenery of the map being played and of no other (it used to load all of them,
+// which costs the phone more memory with every map added), and everything that map shows must be there.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOnlyOwnSceneryTest, "AndroidGame2.World.OnlyOwnScenery", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FOnlyOwnSceneryTest::RunTest(const FString& Parameters)
+{
+	struct FMapCase
+	{
+		const TCHAR* Name;
+		TArray<const TCHAR*> Options;
+		TArray<const TCHAR*> Needs;
+		TArray<const TCHAR*> Never;
+	};
+	const TArray<FMapCase> Maps = {
+		{ TEXT("Lake"), {},
+			{ TEXT("MI_Brick"), TEXT("M_LakeCastleStone"), TEXT("SM_QT_Tree_1"), TEXT("M_Terrain"), TEXT("MI_CastleWood"), TEXT("MI_CastleStoneTrim") },
+			{ TEXT("MI_CastleStone"), TEXT("MI_CastleCobbleStone"), TEXT("MI_CastleSteps"), TEXT("MI_CastleRailStone"), TEXT("M_CastleFloor"), TEXT("T_CastleGrass"), TEXT("M_Mountain"), TEXT("SM_MountainPeak_0"), TEXT("Ruins"), TEXT("M_StormSky") } },
+		{ TEXT("Castle"), { TEXT("Castle") },
+			{ TEXT("MI_CastleStone"), TEXT("MI_CastleRailStone"), TEXT("T_CastleGrass"), TEXT("SM_MountainPeak_0"), TEXT("SM_QT_Tree_1"), TEXT("M_Terrain") },
+			{ TEXT("MI_Brick"), TEXT("M_LakeCastleStone"), TEXT("MI_Hydrangea"), TEXT("Ruins"), TEXT("M_StormSky") } },
+		{ TEXT("Ruins"), { TEXT("Survival2") },
+			{ TEXT("M_RuinsFloor"), TEXT("MI_RuinsConcrete"), TEXT("M_StormSky"), TEXT("SM_Rock0") },
+			{ TEXT("Castle"), TEXT("SM_QT_"), TEXT("MI_Brick"), TEXT("M_Terrain"), TEXT("M_Water") } },
+		{ TEXT("Fog"), { TEXT("Survival") }, {}, { TEXT("Castle"), TEXT("Ruins"), TEXT("SM_QT_"), TEXT("SM_Rock"), TEXT("MI_Brick"), TEXT("M_Terrain"), TEXT("M_Water") } },
+		{ TEXT("Multiplayer"), { TEXT("Survival"), TEXT("Multi") }, { TEXT("MI_Concrete") }, { TEXT("Castle"), TEXT("Ruins"), TEXT("SM_QT_"), TEXT("SM_Rock"), TEXT("MI_Brick"), TEXT("M_Terrain"), TEXT("M_Water") } },
+	};
+	for (const FMapCase& Map : Maps)
+	{
+		UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("OwnSceneryWorld"));
+		FWorldContext& Ctx = GEngine->CreateNewWorldContext(EWorldType::Game);
+		Ctx.SetCurrentWorld(World);
+		FURL URL;
+		for (const TCHAR* Option : Map.Options)
+		{
+			URL.AddOption(Option);
+		}
+		World->InitializeActorsForPlay(URL);
+		ALakeWorld* Lake = World->SpawnActor<ALakeWorld>();
+		if (TestNotNull(TEXT("world built"), Lake))
+		{
+			// All the /Game assets the actor holds, straight or through its own material instances.
+			TSet<FString> Held;
+			auto Note = [&Held](const UObject* O)
+			{
+				if (const UMaterialInstanceDynamic* D = Cast<UMaterialInstanceDynamic>(O))
+				{
+					O = D->Parent;
+				}
+				if (O && O->GetPathName().StartsWith(TEXT("/Game/")))
+				{
+					Held.Add(O->GetName());
+				}
+			};
+			for (TFieldIterator<FProperty> It(ALakeWorld::StaticClass(), EFieldIteratorFlags::ExcludeSuper); It; ++It)
+			{
+				if (const FObjectProperty* P = CastField<FObjectProperty>(*It))
+				{
+					Note(P->GetObjectPropertyValue_InContainer(Lake));
+				}
+				else if (const FArrayProperty* A = CastField<FArrayProperty>(*It))
+				{
+					if (const FObjectProperty* Inner = CastField<FObjectProperty>(A->Inner))
+					{
+						FScriptArrayHelper Helper(A, A->ContainerPtrToValuePtr<void>(Lake));
+						for (int32 i = 0; i < Helper.Num(); ++i)
+						{
+							Note(Inner->GetObjectPropertyValue(Helper.GetRawPtr(i)));
+						}
+					}
+				}
+			}
+			AddInfo(FString::Printf(TEXT("%s holds %d assets: %s"), Map.Name, Held.Num(), *FString::Join(Held, TEXT(" "))));
+			for (const TCHAR* Need : Map.Needs)
+			{
+				TestTrue(FString::Printf(TEXT("%s loads %s"), Map.Name, Need), Held.Contains(Need));
+			}
+			for (const TCHAR* Never : Map.Never)
+			{
+				// A whole asset name, or a word / prefix that no asset of this map may have in its name.
+				const bool bWord = !FString(Never).StartsWith(TEXT("M")) && !FString(Never).StartsWith(TEXT("T_"));
+				for (const FString& Name : Held)
+				{
+					TestFalse(FString::Printf(TEXT("%s doesn't load %s"), Map.Name, *Name), bWord ? Name.Contains(Never) : Name == Never);
+				}
+			}
+			// Nothing shown may have lost its material.
+			TArray<UMeshComponent*> Meshes;
+			Lake->GetComponents(Meshes);
+			TestTrue(FString::Printf(TEXT("%s shows something"), Map.Name), Meshes.Num() > 0);
+			for (const UMeshComponent* Mesh : Meshes)
+			{
+				for (int32 i = 0; Mesh->IsVisible() && i < Mesh->GetNumMaterials(); ++i)
+				{
+					const UMaterialInterface* Used = Mesh->GetMaterial(i);
+					TestTrue(FString::Printf(TEXT("%s: %s has its material"), Map.Name, *Mesh->GetName()), Used && Used->GetMaterial() != UMaterial::GetDefaultMaterial(MD_Surface));
+				}
+			}
+		}
+		GEngine->DestroyWorldContext(World);
+		World->DestroyWorld(false);
+	}
 	return true;
 }
 #endif

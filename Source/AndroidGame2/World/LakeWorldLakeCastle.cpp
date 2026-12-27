@@ -384,7 +384,7 @@ void ALakeWorld::BuildLakeCastle()
 	// Materials: the user's mossy stone wall photo (M_LakeCastleStone) for ALL castle walls, towers, gatehouse & battlements!
 	// Floors, steps, spires and trim use weathered dark/grey ancient stone & charcoal slate so they harmonize naturally
 	// with the pale rough limestone blocks and woodland green moss/ivy of the user's photo.
-	UMaterialInterface* const StoneOut = MatLakeCastleStone ? MatLakeCastleStone.Get() : (MatCastleStone ? MatCastleStone.Get() : MatRock.Get());
+	UMaterialInterface* const StoneOut = MatLakeCastleStone ? MatLakeCastleStone.Get() : MatRock.Get();
 	UMaterialInterface* const StoneIn = Shade(StoneOut);
 	UMaterialInterface* const DarkStone = MatCastleStoneDark ? MatCastleStoneDark.Get() : MatRock.Get();
 	UMaterialInterface* const DarkStoneIn = Shade(DarkStone);
