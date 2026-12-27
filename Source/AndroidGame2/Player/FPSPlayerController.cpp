@@ -430,13 +430,11 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 			break;
 		}
 		HUD->SetScreen(EMenuScreen::None);
-		if (SurvivalMaps::FromIndex(Index) == SurvivalMaps::EMap::Ruins)
+		switch (SurvivalMaps::FromIndex(Index))
 		{
-			GM->StartSurvival2();
-		}
-		else
-		{
-			GM->StartSurvival();
+		case SurvivalMaps::EMap::Ruins:       GM->StartSurvival2(); break;
+		case SurvivalMaps::EMap::GrandCastle: GM->StartGrandCastle(); break;
+		default:                              GM->StartSurvival(); break;
 		}
 		break;
 	case EMenuButton::CastleSurvival:

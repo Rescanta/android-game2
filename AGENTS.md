@@ -90,10 +90,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   the player's TORCH (`TorchRules`, spotlight on the camera, casts real shadows; `r.Mobile.EnableMovableSpotlightsShadow`).
   Offscreen check: `tools/shots.sh -sunstage=N [-shots=01,30] [-dumpshadows]` (`Saved/shadows_N.pgm`).
 - **SURVIVAL map choice** (main menu EXTRAS -> SURVIVAL -> `EMenuScreen::SurvivalMaps`, `AFPSHUD::DrawSurvivalMaps`,
-  `Game/SurvivalMaps.h` + tests): two cards, each a picture of the map + its name + its record (most kills):
-  FOG (= SURVIVAL below) and RUINS (= SURVIVAL 2 below; placeholder name). No separate SURVIVAL 2 button any more.
+  `Game/SurvivalMaps.h` + tests): three cards side by side, each a picture of the map + its name + record/status:
+  FOG (= SURVIVAL below), RUINS (= SURVIVAL 2 below), and GRAND CASTLE (= complete 16,384 m² Floor 1 below).
   Pictures = offscreen renders cropped to 768x432 in `SourceArt/MapPreviews/T_Map*.jpg` -> `tools/build-previews.sh`
-  -> `/Game/UI/T_MapFog`, `T_MapRuins` (`/Game/UI` in `DirectoriesToAlwaysCook`).
+  -> `/Game/UI/T_MapFog`, `T_MapRuins`, `T_MapGrandCastle` (`/Game/UI` in `DirectoriesToAlwaysCook`).
 - **SURVIVAL mode** (FOG card; `Game/SurvivalRules.h` + tests): the map reloads with "?Survival" and the same
   `ALakeWorld` builds a flat square field instead (`FLakeTerrain::MakeArena`, 120 x 120 m, `bArena`; no lake, trees,
   house, NO grass at all: the floor is plain lit grey, `ALakeWorld::ArenaFloorMaterial` = the engine's
@@ -140,6 +140,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   air, breathes in (0.6 s, the mouth opens first: `FFireBreath::MouthOpen`), then blows fire for 1.6 s (`FFireBreath`: 18 per 0.4 s to the player and allies in the jet, not through walls; running sideways gets out of it), 3.5 s of claws in
   between. Flames all over the head from the jaw up (user's wish) and from the mouth = the same real fire: `UFlameJetComponent`, flipbook quads in `M_Flame` / `T_Flame` (`tools/art/flame_texture.py`, CC0 frames in `SourceArt/ThirdParty/unity_vfx`). Shots `75*`, `76`.
 - **SURVIVAL 2 mode** (RUINS card of the SURVIVAL map choice; `World/RuinsLayout.h/cpp` + `World/LakeWorldRuins.cpp` + `Game/Survival2Rules.h/cpp` + `Tests/RuinsTests.cpp`): built from the user's reference video (`?Survival2` on `/Game/Maps/Lake`): a shattered circular concrete colosseum / ruined stadium combat pit (35 m walkable cracked concrete floor, 8 tilted broken concrete cover slabs, rising jagged rubble banks, 26 broken vertical stadium pillars + fractured curved horizontal ring-beams + 18 outer monolith silhouettes, brooding overcast storm-cloud sky dome `M_StormSky` with silver cloud break, and low drifting battle-dust wisps `M_DustWisp`). Gameplay: 6 spear enemies (`AEnemyCreature::MakeSurvival2`, wave-scaled +10% HP & +1% min +1 dmg per wave) spawn each wave; starting money = **0 €** with **Handgun (Pistol) + Knife** (`Survival2Rules::StartingArsenal`); soft ear-pleasing arena footsteps (`Footsteps::ESurface::Ruins`); shop opens **before Wave 1** and **after every wave** (with direct `NEXT WAVE` button in shop); **no allies**; record = enemies killed (`BestSurvival2Kills`), circular ruined-arena minimap (`DrawSurvival2Map`). Offscreen: `SHOTS_MAP="/Game/Maps/Lake?Survival2" tools/shots.sh`.
+- **GRAND CASTLE mode** (GRAND CASTLE card of the SURVIVAL map choice; `World/GrandCastleLayout.h/.cpp` + `World/LakeWorldGrandCastle.cpp` + `World/CastleTorches.h/.cpp` + `Tests/GrandCastleTests.cpp`):
+  the COMPLETE First Floor (all 4/4 quarters = 128 × 128 m = 16,384 m² footprint, ~14,778 m² walkable interior across a symmetric 6 × 6 grid of 36 named torchlit halls) of a colossal medieval castle (`?GrandCastle` on `/Game/Maps/Lake`), built 100% from existing in-game castle textures/materials/meshes (`World.OnlyOwnScenery` verified, zero downloaded images). Features 4 corner bastions, 4 fortified outer gatehouses, 4 walkable 18-step grand stone staircases rising to gated Floor-2 mezzanine landings (`StoreyHeight = 6.6 m`, `FloorZ(1) = 7.1 m` ready for future upper floors), 72 pointed-Gothic arched doorways, 60 barred Gothic lancet windows, ~260 wall torches + 54 standing braziers + 4 blazing stone hearths rendered via single-draw-call animated `UCastleFlameComponent` (`M_Flame` flipbook) + 78 flickering warm room point lights + warm ambient capture dome (`GrandCastleAmbientDome`). Drops straight in (no start shop/briefing) with Pistol + Knife + 20,000 € (shop via pause menu), **no enemies yet**, `EMusicMode::Castle`, and a 36-hall square floor-plan minimap (`DrawGrandCastleMap`). Offscreen: `SHOTS_MAP="/Game/Maps/Lake?GrandCastle" tools/shots.sh` (shots `90..99_grand_castle*`).
 - **Enemy: spear creature** (user's concept picture: olive scaly skin, huge eyes, big ears, toothy grin; brown-tinted
   body (`MI_Skin` tint) for contrast with the grass, made 2x thicker than the original slim build, oval feet with toes). Runs at the player at 770 cm/s. Throws one spear, draws a second from its back and fights in melee; keeps running while it attacks, attacks 3x as often as the original timings (wind-ups cut the most: stab 0.05 s, throw 0.1 s). Pulls a
   surprised wide-eyed face when hit. 60 m+ away (and not where the sniper points) it is a flat running picture of the
@@ -172,7 +174,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   ENEMY COUNT 0.0..2.0 with a warning (maybe impossible to play, can lag) (`FGameSettings::EnemyCount`, steps of 0.1, `EnemyCountScale` 1x .. 3x). Shots `19z4*`, `19z5*`. A slider only follows a finger put down on it (`IsSliderAt`). The count
   scales every wave of every mode (`LevelPlans::Scaled` same mix and number of waves, castle `WaveCount`, survival group sizes; multiplayer = the host's), also in the
   briefings / INFO. Not scaled: bosses, the castle's gate giants / fire breathers, hut archers, night spiders, snakes, mosquitoes.
-- **Menu**: NEW GAME -> DIFFICULTY -> the START SHOP (then, on the Lake, the special item choice; world paused, 5000 € (`Shop::StartingEuros`), only the KNIFE; its back button
+- **Menu**: NEW GAME -> DIFFICULTY -> (on the Lake first the special item choice, user's wish) the START SHOP (world paused, 5000 € (`Shop::StartingEuros`), only the KNIFE; its back button
   says START) -> the level BRIEFING -> on the Lake HOW TO PLAY (`EMenuScreen::HowToPlay`, `AFPSHUD::DrawHowToPlay`: left thumb = walk, right thumb = look, bullet on FIRE = shoot, AUTO FIRE switch; every new game, not after a load; shot `19x`) -> the map. Death -> menu.
 - **Levels = waves** (shown on screen as "MISSION N" everywhere on the Lake: HUD, briefing, end screen, saves (`FLakeSaveEntry::DayLabel`); Castle Defence keeps "DAY N", its briefing "DAY N OF THE SIEGE"; the code and this file say level and day for both: `Game/LevelPlan.h` plain C++ + tests, `FLevelPlan`,
   `FWaveRun`, `ALakeGameMode`): before each level a BRIEFING lists what must be killed ("40 enemies with spears",
@@ -348,7 +350,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   a press up to 0.2 s before landing or just after leaving the ground still jumps, `AFPSCharacter::TryWantedJump`, `Player.Jump` test); refills after 1 s rest (12 s from empty).
 - **SPECIAL ITEMS (Lake days only)** (`Player/SpecialItems.h/.cpp` rules + `Tests/SpecialItemTests.cpp`; `SpecialRules::Items` / `IsSpecialItem`; new weapons go at
   the END of `EWeapon`, saves keep them by number, so the normal RIFLE comes after `Thighs`; `LooksLike(W)` = the normal gun whose model / shot / sound they share). NEW GAME (and PLAY DAY 1 after a
-  victory) asks AFTER the start shop, before the briefing (`EMenuScreen::SpecialChoice`, `ALakeGameMode::ShowSpecialChoice / ChooseSpecial`, can't be skipped; user's wish: "CHOOSE ONE" over 15 pictograms + the NONE sign, each with a one-word name (`SpecialRules::ShortName`);
+  victory) asks BEFORE the start shop (user's wish; `bShopAfterChoice`; PLAY DAY 1 has no start shop: the briefing follows) (`EMenuScreen::SpecialChoice`, `ALakeGameMode::ShowSpecialChoice / ChooseSpecial`, can't be skipped; user's wish: "CHOOSE ONE" over 15 pictograms + the NONE sign, each with a one-word name (`SpecialRules::ShortName`);
   what an item does and the days are told once it is tapped; `AFPSHUD::DrawSpecialSign`, silhouettes made from the weapon models by `Player/WeaponPictogram`): NONE = nothing for
   11 days, all but INSTINCT lie near the spawn on day 12 (`GroundSpot`, by hand: dry, clear of the yard's stones), or ONE = had on days 1-6 or 7-12 (`FChoice`,
   kept in the save; `PrepareSpecials` hands it over / takes it away each day; on the ground if no slot is free). Saves from before the choice count as NONE. Not in any shop, worth 0 €.
@@ -364,7 +366,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   RAGE (`RageRules::FRage`, perk without a slot; on days 1-6 or 7-12 like the rest): +5% of normal damage per second while a living, unconfused enemy is within 10 m, -20% per second while none is,
   no upper limit; applied to everything the player does in `AEnemyBase::TakeDamage`; "+N%" big in the top middle, white with a red edge,
   INSTINCT (`InstinctRules`, perk; ALL 12 days, `SpecialRules::IsForWholeGame` / `EPlan::WholeGame`, never on the ground): +6 health/s, only +1 while health is low (`MusicRules::IsLowHealth`, `InstinctRules::PerSecond`), the minimap always there with every enemy;
-  the price, written big on its screen: NO weapon upgrades all game (`FArsenal::CanUpgrade`; those from the start shop are paid back, `Shop::RefundUpgrades`; magazines are still sold).
+  the price, written big on its screen: NO weapon upgrades all game (`FArsenal::CanUpgrade`; those kept for PLAY DAY 1 are paid back, `Shop::RefundUpgrades`; magazines are still sold).
   Shots `66*`, `10z`, `19s-19u`, `19z*`; `tools/shots.sh -shots=19s` alone also runs the whole choice flow and logs "Special choice check" (all 1 except day 7 and 12).
 - **Sound**: all synthesised in code, no sound assets (`Audio/SoundSynth`, `Player/Footsteps`, played by `AGameAudio`
   through procedural sound waves): cartoon gun shots (the pistol a serious, realistic report), footsteps (grass / floor / dirt), bullet impacts (flesh / dirt /
@@ -379,7 +381,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`Audio/MusicRules.h/.cpp` + `Tests/MusicTests.cpp`, smooth crossfade in `AGameAudio`). Every other map has its own
   track without an intense variant: `S_Music_Fog` (FOG: creeping suspense, heartbeat), `S_Music_Ruins` (RUINS: heavy pit fight),
   `S_Music_Nothingness` (NOTHINGNESS = the user's name for the plain grey square of MULTIPLAYER + TEST: sparse, empty).
-  `S_Music_Lake_Briefing` = the screens before each Lake day (from NEW GAME on: start shop, item choice, briefing) until the player can move (very calm, no drums: the Lake theme at half speed). An actor that must tick while the world is paused must have NO `TickInterval` (the engine never wakes it up again; test `Audio.TickWhilePaused`).
+  `S_Music_Lake_Briefing` = the screens before each Lake day (from NEW GAME on: item choice, start shop, briefing) until the player can move (very calm, no drums: the Lake theme at half speed). An actor that must tick while the world is paused must have NO `TickInterval` (the engine never wakes it up again; test `Audio.TickWhilePaused`).
   `TRACKS="S_Music_Fog" tools/build-music.sh` re-imports only the named tracks. Custom user music:
   SETTINGS -> `ADD MUSIC` (`Audio/CustomMusicPicker`, Android `ACTION_OPEN_DOCUMENT` + `MediaExtractor`/`MediaCodec`
   via `Audio/CustomMusic_UPL.xml` + `Audio/Android/CustomMusicHelper.java`, desktop Linux `zenity` + `ffmpeg`) decodes
@@ -480,7 +482,8 @@ Thread branches are never pushed (a global hook refuses `t3code/*`); only `dev` 
 
 ## APK size
 190 -> ~139 MB (Dec 2026), nothing visible changed: `Source/AndroidGame2.Target.cs` turns all of Unreal's default plugins off for the phone game (they were 1/3 of the APK) and lists the few it needs: a
-feature that needs another plugin (Niagara, media ...) must ADD IT THERE, or it works in the editor and is missing on the phone. Cook / pack settings + never-cooked editor folders: `Config/DefaultGame.ini`;
+feature that needs another plugin (Niagara, media ...) must ADD IT THERE, or it works in the editor and is missing on the phone.
+SAVES need `bUseExternalFilesDir=True` (`Config/DefaultEngine.ini`): a dropped plugin used to set it, and for a few builds the phone kept no saves (`build-apk.sh` / `check-aab.sh` now check it). Cook / pack settings + never-cooked editor folders: `Config/DefaultGame.ini`;
 files left out of the pak: `Config/DefaultPakFileRules.ini`. Everything under the `DirectoriesToAlwaysCook` is packed whether used or not: delete assets that nothing uses any more.
 What is inside: `UnrealPak Saved/StagedBuilds/Android_ASTC/AndroidGame2/Content/Paks/AndroidGame2-Android_ASTC.utoc -List -csv=out.csv`. After changing the plugin list, run a Linux package (`BuildCookRun -platform=Linux
 -clientconfig=Development`), also as multiplayer host + client (IpNetDriver is a plugin). Unreal's own guide: `Engine/Extras/AgentTools/Skills/unreal-trim`.

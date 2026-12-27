@@ -5,6 +5,7 @@
 #include "Game/MultiRules.h"
 #include "World/CastleLayout.h"
 #include "World/RuinsLayout.h"
+#include "World/GrandCastleLayout.h"
 
 namespace
 {
@@ -47,7 +48,7 @@ float FLakeTerrain::ShoreWidth(float Theta) const
 
 float FLakeTerrain::ShoreDistance(float X, float Y, float* OutTheta) const
 {
-	if (bArena || bCastle || bRuins)
+	if (bArena || bCastle || bRuins || bGrandCastle)
 	{
 		// No lake: "far from any water" everywhere.
 		if (OutTheta)
@@ -88,6 +89,10 @@ float FLakeTerrain::PathOffset(float Theta) const
 
 float FLakeTerrain::DistanceInsideBoundary(float X, float Y) const
 {
+	if (bGrandCastle)
+	{
+		return GrandCastleLayout::DistanceInsideCastle(X, Y);
+	}
 	if (bRuins)
 	{
 		return RuinsLayout::ArenaRadius - FMath::Sqrt(X * X + Y * Y);
@@ -127,6 +132,10 @@ float FLakeTerrain::MaxShoreDistance(float Theta) const
 
 bool FLakeTerrain::IsWalkable(float X, float Y) const
 {
+	if (bGrandCastle)
+	{
+		return GrandCastleLayout::IsWalkableXY(X, Y);
+	}
 	return !IsUnderWater(X, Y) && DistanceInsideBoundary(X, Y) > 0.f;
 }
 
@@ -280,7 +289,7 @@ FLakeTerrain::FFrame FLakeTerrain::YardFrame() const
 
 TArray<FVector2D> FLakeTerrain::BigStones() const
 {
-	if (bArena || bCastle || bRuins)
+	if (bArena || bCastle || bRuins || bGrandCastle)
 	{
 		return {};
 	}
@@ -348,6 +357,10 @@ float FLakeTerrain::RawHeight(float X, float Y, float S, float Theta) const
 
 float FLakeTerrain::Height(float X, float Y) const
 {
+	if (bGrandCastle)
+	{
+		return GrandCastleLayout::FloorHeightAt(X, Y);
+	}
 	if (bRuins)
 	{
 		return RuinsLayout::TerrainHeight(X, Y);
@@ -414,6 +427,10 @@ float FLakeTerrain::PathEdgeMetres(float X, float Y) const
 
 FLinearColor FLakeTerrain::SurfaceWeights(float X, float Y) const
 {
+	if (bGrandCastle)
+	{
+		return FLinearColor(0.f, 0.f, 0.f, 1.f);
+	}
 	if (bRuins)
 	{
 		return FLinearColor(RuinsLayout::TerrainRubbleWeight(X, Y), 0.f, 0.f, 1.f);
@@ -481,7 +498,7 @@ TArray<FVector2D> FLakeTerrain::FirePlaces() const
 	{
 		return CastleLayout::PrimaryFirePlaces();
 	}
-	if (bArena || bRuins)
+	if (bArena || bRuins || bGrandCastle)
 	{
 		return {};
 	}
@@ -499,6 +516,10 @@ TArray<FVector2D> FLakeTerrain::FirePlaces() const
 
 FVector2D FLakeTerrain::PlayerSpawnXY() const
 {
+	if (bGrandCastle)
+	{
+		return GrandCastleLayout::PlayerSpawnXY();
+	}
 	if (bRuins)
 	{
 		return RuinsLayout::PlayerSpawnXY();
@@ -516,6 +537,10 @@ FVector2D FLakeTerrain::PlayerSpawnXY() const
 
 float FLakeTerrain::PlayerSpawnYawDegrees() const
 {
+	if (bGrandCastle)
+	{
+		return GrandCastleLayout::PlayerSpawnYawDeg;
+	}
 	if (bRuins)
 	{
 		return RuinsLayout::PlayerSpawnYawDeg;
@@ -574,9 +599,17 @@ FLakeTerrain FLakeTerrain::MakeRuins()
 	return T;
 }
 
+FLakeTerrain FLakeTerrain::MakeGrandCastle()
+{
+	FLakeTerrain T;
+	T.bGrandCastle = true;
+	T.HalfX = T.HalfY = GrandCastleLayout::WorldHalfM;
+	return T;
+}
+
 bool FLakeTerrain::IsOnPier(const FVector2D& MetresXY) const
 {
-	if (bArena || bPlainArena || bCastle || bRuins)
+	if (bArena || bPlainArena || bCastle || bRuins || bGrandCastle)
 	{
 		return false;
 	}
@@ -608,7 +641,7 @@ float FLakeTerrain::HouseBaseZ() const
 
 bool FLakeTerrain::IsOnHouseRoof(const FVector& MetresXYZ) const
 {
-	if (bArena || bPlainArena || bCastle || bRuins)
+	if (bArena || bPlainArena || bCastle || bRuins || bGrandCastle)
 	{
 		return false;
 	}

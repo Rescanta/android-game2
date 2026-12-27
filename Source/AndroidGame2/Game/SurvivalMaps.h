@@ -10,8 +10,9 @@ namespace SurvivalMaps
 {
 	enum class EMap : uint8
 	{
-		Fog,   // the flat square field in grey fog ("?Survival", SurvivalRules)
-		Ruins, // the shattered concrete arena ("?Survival2", Survival2Rules)
+		Fog,         // the flat square field in grey fog ("?Survival", SurvivalRules)
+		Ruins,       // the shattered concrete arena ("?Survival2", Survival2Rules)
+		GrandCastle, // 1/4 (~4,096 m²) of a colossal castle's torchlit first floor ("?GrandCastle", no enemies yet)
 		Count
 	};
 
@@ -28,6 +29,7 @@ namespace SurvivalMaps
 		static const FInfo Maps[Num] = {
 			{ TEXT("FOG"), TEXT("/Game/UI/T_MapFog.T_MapFog") },
 			{ TEXT("RUINS"), TEXT("/Game/UI/T_MapRuins.T_MapRuins") },
+			{ TEXT("GRAND CASTLE"), TEXT("/Game/UI/T_MapGrandCastle.T_MapGrandCastle") },
 		};
 		return Maps[FMath::Clamp(int32(Map), 0, Num - 1)];
 	}
