@@ -120,7 +120,8 @@ bool FBakedLightTest::RunTest(const FString& Parameters)
 			}
 			AddInfo(FString::Printf(TEXT("Darkest hall: %.3f"), Darkest));
 			// (The lowest is the NW stairwell: its sealed stairs stand on some of these places; shot 93b.)
-			TestTrue(TEXT("No hall is dark"), Darkest > 0.02f);
+			// Measured against Gain, the map's overall brightness: a hall its torches don't reach is what this looks for.
+			TestTrue(TEXT("No hall is dark"), Darkest > 0.15f * Light.Gain);
 			// What moves gets the light of the place (it is bright by a torch, less so far from all).
 			Lake->SetSunStage(0);
 			Lake->UpdateMoversLight(Light.Emitters[0].Pos, 0.f);
