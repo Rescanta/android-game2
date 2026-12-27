@@ -399,16 +399,13 @@ void AEnemyCreature::HoldLeapForShots(float Air, float Landed)
 	BossLanded = Landed;
 }
 
-void AEnemyCreature::EnterFromWoods(const FVector2D& EntryXY)
+void AEnemyCreature::EnterFromWoods(const FVector2D& EntryXY, bool bRun)
 {
-	bEntering = true;
-	EntryPoint = EntryXY;
-	EnterTime = 0.f;
-	if (Kind == EEnemyKind::Spear && !bCastleBossBrute)
+	Super::EnterFromWoods(EntryXY);
+	if (bRun && Kind == EEnemyKind::Spear && !bCastleBossBrute)
 	{
 		Brain.Alert(); // he comes out running
 	}
-	IgnoreBoundary();
 }
 
 void AEnemyCreature::HoldFlyerPhaseForShots(float PhaseRad, FFlyerBrain::EState State, float BankDeg)
@@ -1570,29 +1567,14 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	const bool bStraight = Kind == EEnemyKind::Flyer || HutHome.IsValid() || (bCastleBossBrute && Lake && Lake->IsCastle()) || (Kind == EEnemyKind::Giant && SpawnRules::GiantWadesLake(GiantMetres));
 	UpdateSense(DeltaSeconds, 75.f * BodyScale, bStraight);
-	if (bEntering && Lake)
+	if (IsEntering() && Kind != EEnemyKind::Flyer)
 	{
-		// Out of the woods first, through the invisible boundary; then he fights.
-		EnterTime += DeltaSeconds;
-		Waypoint = EntryPoint;
+		// Out of the woods first, through the invisible boundary (AEnemyBase::TickEntering); then he fights.
 		GetCharacterMovement()->MaxWalkSpeed = Kind == EEnemyKind::Giant ? GiantSpeed
-			: bCastleBossBrute ? CastleSurvivalRules::BossBrute::RunSpeedCmS : FCreatureBrain::ChaseSpeed * GetSpeedFactor();
+			: Kind == EEnemyKind::Archer ? FArcherBrain::RunSpeed
+			: bCastleBossBrute ? CastleSurvivalRules::BossBrute::RunSpeedCmS : Brain.MoveSpeed() * GetSpeedFactor();
 		FlinchTime = FMath::Max(0.f, FlinchTime - DeltaSeconds);
 		WalkToWaypoint(DeltaSeconds);
-		if (EnterTime > 10.f)
-		{
-			// Held up by something out there: he is in anyway.
-			SetActorLocation(FVector(EntryPoint, Lake->GetGroundZ(EntryPoint) + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 20.f), false, nullptr, ETeleportType::TeleportPhysics);
-		}
-		if (FVector2D::Distance(FVector2D(GetActorLocation()), EntryPoint) < 200.f)
-		{
-			bEntering = false;
-			if (UPrimitiveComponent* Boundary = Lake->GetBoundary())
-			{
-				GetCapsuleComponent()->IgnoreComponentWhenMoving(Boundary, false);
-				Boundary->IgnoreActorWhenMoving(this, false);
-			}
-		}
 		Animate(DeltaSeconds);
 		return;
 	}

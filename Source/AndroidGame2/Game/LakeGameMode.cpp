@@ -1879,6 +1879,7 @@ int32 ALakeGameMode::SpawnUnit(const FSpawnUnit& Unit)
 			if (AEnemyBase* Passenger = SpawnEnemy(Unit.Passenger, EEnemyVariant::Normal, true, 0.f, true, &Below))
 			{
 				Flyer->CarryPassenger(Passenger);
+				Passenger->EnterFromWoods(Flyer->GetEntryPoint()); // (dropped out there it still gets in)
 				++Spawned;
 			}
 		}
@@ -1956,6 +1957,8 @@ AEnemyBase* ALakeGameMode::SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant, bo
 	}
 	const FVector Origin = Lake->GetActorLocation();
 	FVector Location;
+	SpawnRules::FWoodsEntry Across;
+	bool bAcross = false;
 	if (At)
 	{
 		Location = *At;
@@ -1965,9 +1968,14 @@ AEnemyBase* ALakeGameMode::SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant, bo
 		const FVector2D PlayerXY = FVector2D(Player->GetActorLocation() - Origin) / 100.f;
 		const FVector2D Forward = FVector2D(PC->GetControlRotation().Vector());
 		FVector2D XY = GroundXY ? *GroundXY : FVector2D::ZeroVector;
-		if (!GroundXY && !SpawnRules::ChooseSpawn(Lake->GetTerrain(), PlayerXY, Forward, Rng, XY))
+		if (!GroundXY)
 		{
-			return nullptr;
+			if (!SpawnRules::ChooseAcrossEntry(Lake->GetTerrain(), PlayerXY, Forward, Rng, Across))
+			{
+				return nullptr;
+			}
+			bAcross = true;
+			XY = Across.From; // in the fog
 		}
 		const float GroundZ = Lake->GetGroundZ(FVector2D(Origin) + XY * 100.f);
 		Location = FVector(Origin.X + XY.X * 100.f, Origin.Y + XY.Y * 100.f, GroundZ);
@@ -2019,6 +2027,18 @@ AEnemyBase* ALakeGameMode::SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant, bo
 		Location.Z += Enemy->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 30.f + (Kind == EEnemyKind::Flyer ? Cast<AEnemyCreature>(Enemy)->GetFlyerBrain().FlyHeightCm : LakeGameModeLocal::SpawnLift(Enemy));
 	}
 	Enemy->FinishSpawning(FTransform(Facing, Location));
+	if (bAcross)
+	{
+		const FVector2D Entry = FVector2D(Origin) + Across.Entry * 100.f;
+		if (AEnemyCreature* Creature = Cast<AEnemyCreature>(Enemy))
+		{
+			Creature->EnterFromWoods(Entry, false); // (walks until it sees the player)
+		}
+		else
+		{
+			Enemy->EnterFromWoods(Entry);
+		}
+	}
 	Enemies.Add(Enemy);
 	UE_LOG(LogLakeGame, Log, TEXT("Spawned %s%s%s (%d alive of that kind)"), SpawnRules::Spec(Kind).Name,
 		Variant == EEnemyVariant::Brute ? TEXT(" (brute)") : Variant == EEnemyVariant::Runner ? TEXT(" (runner)") : TEXT(""), At ? TEXT(", carried") : TEXT(""), GetAlive(Kind));

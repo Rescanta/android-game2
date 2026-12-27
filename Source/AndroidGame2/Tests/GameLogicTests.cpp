@@ -614,15 +614,13 @@ bool FSpawnRulesTest::RunTest(const FString& Parameters)
 	int32 Found = 0;
 	for (int32 i = 0; i < 40; ++i)
 	{
-		FVector2D P;
-		if (SpawnRules::ChooseSpawn(T, Player, Forward, Rng, P))
+		SpawnRules::FWoodsEntry E;
+		if (SpawnRules::ChooseAcrossEntry(T, Player, Forward, Rng, E))
 		{
 			++Found;
-			TestTrue(TEXT("Spawn is inside the boundary"), T.DistanceInsideBoundary(P.X, P.Y) > 0.f);
-			TestFalse(TEXT("Spawn is not in the lake"), T.IsUnderWater(P.X, P.Y));
-			float Theta = 0.f;
-			const float S = T.ShoreDistance(P.X, P.Y, &Theta);
-			TestTrue(TEXT("Spawn is in the forest edge"), S > T.ShoreWidth(Theta));
+			const FVector2D P = E.From;
+			TestTrue(TEXT("Spawn is behind the solid fog"), T.DistanceInsideBoundary(P.X, P.Y) < -FLakeTerrain::FogDepth);
+			TestTrue(TEXT("Comes out on the grass"), T.IsWalkable(E.Entry.X, E.Entry.Y) && T.DistanceInsideBoundary(E.Entry.X, E.Entry.Y) > 2.f);
 			TestTrue(TEXT("Spawn is far from the player"), FVector2D::Distance(P, Player) > SpawnRules::MinDistance);
 		}
 	}

@@ -519,14 +519,9 @@ public:
 	void HoldBowForShots(FBowGiantBrain::EState State, float Progress);
 	/** Screenshots: the boss brute held in his leap (Air 0..1), or Landed seconds after it. */
 	void HoldLeapForShots(float Air, float Landed = -1.f);
-	/**
-	 * A boss or a spear creature coming out of the woods round the lake: spawned in the fog past the invisible boundary, he walks to EntryXY
-	 * (world cm, on the grass) first, through the boundary, and only then fights.
-	 */
-	void EnterFromWoods(const FVector2D& EntryXY);
-	bool IsEntering() const { return bEntering; }
-	/** Not while he is still in the woods: the player would end up outside the invisible wall. */
-	virtual bool CanBeSwapped() const override { return !bEntering; }
+	/** Out of the fog; a spear creature comes out running (bRun) or walks until something alerts it. */
+	virtual void EnterFromWoods(const FVector2D& EntryXY) override { EnterFromWoods(EntryXY, true); }
+	void EnterFromWoods(const FVector2D& EntryXY, bool bRun);
 	/**
 	 * Lake days 2-12: this archer lives in the hut on chicken legs (HutArcherRules). It rides along with the hut, walks to its
 	 * slot (0-1 the porch, 2-3 waiting inside) and shoots from the porch only (or at somebody who came in). Called once
@@ -810,9 +805,6 @@ private:
 	FBowGiantBrain BowBrain;
 	TWeakObjectPtr<class AChickenHut> HutHome;
 	int32 HutSlot = INDEX_NONE;
-	bool bEntering = false;
-	FVector2D EntryPoint = FVector2D::ZeroVector;
-	float EnterTime = 0.f;
 	float ObstacleTimer = 0.f;
 	bool bStrikingObstacle = false;
 	FVector ObstacleAt = FVector::ZeroVector;

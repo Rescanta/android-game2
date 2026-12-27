@@ -8,6 +8,10 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Enemy/BowGiant.h"
 #include "Enemy/EnemyCreature.h"
+#include "Enemy/MosquitoEnemy.h"
+#include "Enemy/SpiderEnemy.h"
+#include "Enemy/TreeEnemy.h"
+#include "Enemy/SnakeEnemy.h"
 #include "Enemy/SpearProjectile.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -504,6 +508,95 @@ bool FCloseWoodsTest::RunTest(const FString& Parameters)
 		UE_LOG(LogTemp, Display, TEXT("Woods %s"), *What);
 		TestTrue(What, InAt > 0.f && InAt < 6.f && Came > InAt);
 		C->Destroy();
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAcrossFogTest, "AndroidGame2.World.AcrossFromFog", BowGiantTestsLocal::Flags)
+bool FAcrossFogTest::RunTest(const FString& Parameters)
+{
+	BowGiantTestsLocal::FBowTestWorld Test;
+	ALakeWorld* Lake = Test.World->SpawnActor<ALakeWorld>();
+	if (!TestNotNull(TEXT("lake world"), Lake))
+	{
+		return false;
+	}
+	const FVector2D Origin(Lake->GetActorLocation());
+	const FLakeTerrain& T = Lake->GetTerrain();
+	FRandomStream Rng(33);
+	// From all round the lake there is a place across it.
+	int32 Found = 0;
+	for (int32 i = 0; i < 48; ++i)
+	{
+		const float Theta = -UE_PI + i * UE_TWO_PI / 48.f;
+		const FVector2D P = T.PointAt(Theta, T.PathOffset(Theta));
+		SpawnRules::FWoodsEntry E;
+		if (SpawnRules::ChooseAcrossEntry(T, P, FVector2D(1.f, 0.f), Rng, E))
+		{
+			++Found;
+			TestTrue(TEXT("behind the solid fog"), T.DistanceInsideBoundary(E.From.X, E.From.Y) < -FLakeTerrain::FogDepth);
+		}
+	}
+	TestEqual(TEXT("found everywhere"), Found, 48);
+
+	// Every kind that comes that way gets out of the fog by itself (not put on the grass) and stays in from then on.
+	AAllyGunner* Victim = Test.World->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), Lake->GetPlayerSpawnTransform());
+	Victim->SetCastleAlly(true, 1.e6f);
+	Victim->GetCharacterMovement()->DisableMovement();
+	Victim->SetActorTickEnabled(false);
+	const EEnemyKind Kinds[] = { EEnemyKind::Spear, EEnemyKind::Archer, EEnemyKind::Giant, EEnemyKind::Flyer, EEnemyKind::Snake, EEnemyKind::Tree, EEnemyKind::Sentinel, EEnemyKind::Spider, EEnemyKind::Mosquito };
+	const FVector2D Player = T.PlayerSpawnXY();
+	for (const EEnemyKind Kind : Kinds)
+	{
+		for (int32 i = 0; i < 4; ++i)
+		{
+			SpawnRules::FWoodsEntry E;
+			if (!TestTrue(TEXT("a place"), SpawnRules::ChooseAcrossEntry(T, Player, FVector2D(1.f, 0.f), Rng, E)))
+			{
+				continue;
+			}
+			UClass* Class = Kind == EEnemyKind::Snake ? ASnakeEnemy::StaticClass() : Kind == EEnemyKind::Tree || Kind == EEnemyKind::Sentinel ? ATreeEnemy::StaticClass()
+				: Kind == EEnemyKind::Spider ? ASpiderEnemy::StaticClass() : Kind == EEnemyKind::Mosquito ? AMosquitoEnemy::StaticClass() : AEnemyCreature::StaticClass();
+			const FVector2D From = Origin + E.From * 100.f;
+			const float GroundZ = Lake->GetGroundZ(From);
+			const FTransform At(FVector(E.Entry - E.From, 0.f).Rotation(), FVector(From, GroundZ));
+			AEnemyBase* C = Test.World->SpawnActorDeferred<AEnemyBase>(Class, At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+			if (AEnemyCreature* Creature = Cast<AEnemyCreature>(C))
+			{
+				Creature->SetKind(Kind, 4.f + i * 1.3f);
+			}
+			if (Kind == EEnemyKind::Sentinel)
+			{
+				CastChecked<ATreeEnemy>(C)->MakeSentinel();
+			}
+			const bool bFlies = Kind == EEnemyKind::Flyer || Kind == EEnemyKind::Mosquito;
+			FTransform Final = At;
+			Final.AddToTranslation(FVector(0, 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 30.f + (bFlies ? 500.f : 0.f)));
+			C->FinishSpawning(Final);
+			if (AEnemyCreature* Creature = Cast<AEnemyCreature>(C))
+			{
+				Creature->EnterFromWoods(Origin + E.Entry * 100.f, false);
+			}
+			else
+			{
+				C->EnterFromWoods(Origin + E.Entry * 100.f);
+			}
+			auto Inside = [&]() { const FVector2D P = (FVector2D(C->GetActorLocation()) - Origin) / 100.f; return T.DistanceInsideBoundary(P.X, P.Y); };
+			TestTrue(TEXT("starts in the fog"), Inside() < -FLakeTerrain::FogDepth + 0.5f);
+			float InAt = -1.f, MaxStep = 0.f, Least = 100.f;
+			for (int32 Frame = 0; Frame < 60 * 18; ++Frame)
+			{
+				const FVector Before = C->GetActorLocation();
+				Test.Step();
+				MaxStep = FMath::Max(MaxStep, float(FVector::Dist2D(Before, C->GetActorLocation())));
+				InAt = InAt < 0.f && !C->IsEntering() ? Frame / 60.f : InAt;
+				Least = InAt >= 0.f ? FMath::Min(Least, Inside()) : Least;
+			}
+			const FString What = FString::Printf(TEXT("kind %d, %d: in at %.1f s, longest step %.0f cm, then at least %.1f m inside"), int32(Kind), i, InAt, MaxStep, Least);
+			UE_LOG(LogTemp, Display, TEXT("Across %s"), *What);
+			TestTrue(What, InAt > 0.f && InAt < 10.f && MaxStep < 120.f && Least > 0.f);
+			C->Destroy();
+		}
 	}
 	return true;
 }

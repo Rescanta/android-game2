@@ -66,7 +66,7 @@ public:
 	/** Put somewhere else in one go (the SWAP GUN). */
 	virtual void OnTeleported() {}
 	/** False: the swap gun has no effect on it now. */
-	virtual bool CanBeSwapped() const { return true; }
+	virtual bool CanBeSwapped() const { return !bEntering; } // (outside the invisible wall the player would be stuck)
 
 	EEnemyKind GetKind() const { return Kind; }
 	/** One of a night day's extra spiders / trees, on top of the waves (NightSpiderRules). */
@@ -122,6 +122,13 @@ public:
 	void StartHidingInHut(const FVector& InsidePos);
 	/** Can walk through the invisible wall round the map (out of the woods, or back into them). */
 	void IgnoreBoundary();
+	/**
+	 * Comes out of the fog round the lake: spawned past the invisible boundary, it goes to EntryXY (world cm, on the grass) first,
+	 * through the boundary, which is solid for it again once it is in. Flyers just fly in.
+	 */
+	virtual void EnterFromWoods(const FVector2D& EntryXY);
+	bool IsEntering() const { return bEntering; }
+	const FVector2D& GetEntryPoint() const { return EntryPoint; }
 	bool IsFleeing() const { return bFleeing; }
 	bool IsHidingInHut() const { return bHidingInHut; }
 protected:
@@ -199,6 +206,12 @@ private:
 	FVector CorpseVelocity = FVector::ZeroVector;
 	bool bDifficultyApplied = false;
 	bool bFleeing = false;
+	bool bEntering = false;
+	FVector2D EntryPoint = FVector2D::ZeroVector;
+	float EnterTime = 0.f;
+	/** Seconds after which one held up out there is put on the grass. */
+	float EnterGiveUp = 10.f;
+	void TickEntering(float DeltaSeconds);
 	bool bHidingInHut = false;
 
 	double LastGruntTime = -100.0;

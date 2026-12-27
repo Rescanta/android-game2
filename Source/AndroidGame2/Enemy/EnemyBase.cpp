@@ -240,6 +240,43 @@ void AEnemyBase::IgnoreBoundary()
 	}
 }
 
+void AEnemyBase::EnterFromWoods(const FVector2D& EntryXY)
+{
+	bEntering = true;
+	EntryPoint = EntryXY;
+	EnterTime = 0.f;
+	EnterGiveUp = FMath::Max(10.f, 5.f * FVector2D::Distance(FVector2D(GetActorLocation()), EntryXY) / FMath::Max(100.f, GetCharacterMovement()->MaxWalkSpeed));
+	IgnoreBoundary();
+}
+
+void AEnemyBase::TickEntering(float DeltaSeconds)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!bEntering || bFleeing || IsDead() || !Lake)
+	{
+		return;
+	}
+	EnterTime += IsCarried() ? 0.f : DeltaSeconds;
+	if (EnterTime > EnterGiveUp)
+	{
+		// Held up by something out there: it is in anyway.
+		const bool bFlies = GetCharacterMovement()->IsFlying();
+		const float Z = Lake->GetGroundZ(EntryPoint) + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 20.f;
+		SetActorLocation(FVector(EntryPoint, bFlies ? FMath::Max(Z, GetActorLocation().Z) : Z), false, nullptr, ETeleportType::TeleportPhysics);
+	}
+	const FVector2D Me(GetActorLocation());
+	const FVector2D Metres = (Me - FVector2D(Lake->GetActorLocation())) / 100.f;
+	if (FVector2D::Distance(Me, EntryPoint) < 200.f || Lake->GetTerrain().DistanceInsideBoundary(Metres.X, Metres.Y) > 2.f)
+	{
+		bEntering = false;
+		if (UPrimitiveComponent* Boundary = Lake->GetBoundary())
+		{
+			GetCapsuleComponent()->IgnoreComponentWhenMoving(Boundary, false);
+			Boundary->IgnoreActorWhenMoving(this, false);
+		}
+	}
+}
+
 void AEnemyBase::StartHidingInHut(const FVector& InsidePos)
 {
 	if (IsDead())
@@ -258,6 +295,7 @@ void AEnemyBase::Tick(float DeltaSeconds)
 	{
 		ApplyDifficultyHealth();
 	}
+	TickEntering(DeltaSeconds);
 	if (bConfused)
 	{
 		UpdateConfusionStars(DeltaSeconds);
@@ -561,7 +599,8 @@ void AEnemyBase::WalkToWaypoint(float DeltaSeconds, float SidestepStrength, floa
 	{
 		return;
 	}
-	FVector Dir = FVector(Waypoint - FVector2D(GetActorLocation()), 0.f).GetSafeNormal().RotateAngleAxis(TurnDegrees, FVector::UpVector);
+	const FVector2D& Goal = bEntering && !bFleeing ? EntryPoint : Waypoint; // (out of the fog first)
+	FVector Dir = FVector(Goal - FVector2D(GetActorLocation()), 0.f).GetSafeNormal().RotateAngleAxis(TurnDegrees, FVector::UpVector);
 	// Unstick: if walking into a tree trunk or wall, sidestep for a moment.
 	if (SidestepTime > 0.f)
 	{

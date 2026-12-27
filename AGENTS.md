@@ -245,7 +245,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   fast, weak, 1/4 damage), 2 BRUTES (big, dark red, 15x health), 2 WALKING TREES (`Enemy/TreeEnemy`)). Flyers always come in 3s; the lowest of each trio CARRIES a spear creature or a snake (counted
   enemies, shootable while carried, `AEnemyBase::PickUp/Release`, `AEnemyCreature::CarryPassenger`) and drops it
   ~3.5 m short of the player once within 13 m. Snakes from the forest (old clock) and the lake come as always and
-  don't count. Spawns on the far side of the lake from wherever the player is (`SpawnRules::ChooseSpawn`), except
+  don't count. Spawns on the far side of the lake from wherever the player is, ALWAYS behind the solid fog (user's wish: nobody appears in the open; `SpawnRules::ChooseAcrossEntry`, `AcrossStart` 8.5 m past the boundary) and out of it onto the grass (`AEnemyBase::EnterFromWoods`, every kind, flyers fly out; test `World.AcrossFromFog`), except
   4 of every 5 SPEAR CREATURES of the waves (their brutes / runners too; user's wish: 80%): out of the WOODS CLOSE BY, 60-80 m from the player, never nearer than 60 m (user's wish) (~90 m in the wide yard: the nearest fog), from any side with a clear run (none, e.g. inside the house / lake castle: across the lake): it starts in the fog where the
   player can't go and runs out through the trees (`SpawnRules::FWoodsShare`, `ChooseCloseWoodsEntry`, `ALakeGameMode::SpawnSpear`, `EnterFromWoods`; test `World.SpearsFromWoods`, shots `37*`);
   not day 1's opening 4 and not the ones flyers carry.

@@ -201,16 +201,6 @@ namespace SpawnRules
 		}
 	};
 
-	/**
-	 * A spawn point inside the dense forest edge on the other side of the lake from where the player is now (within
-	 * ~35 degrees of straight across), preferably out of the player's view (not within ~55 degrees of where they
-	 * look). Returns false if nothing suitable was found.
-	 */
-	ANDROIDGAME2_API bool ChooseSpawn(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, const FVector2D& PlayerForward, FRandomStream& Rng, FVector2D& OutXY);
-
-	/** True if P is a valid spawn: inside the boundary but in the forest band, far enough and (bNeedHidden) not in view. */
-	ANDROIDGAME2_API bool IsValidSpawn(const FLakeTerrain& Terrain, const FVector2D& P, const FVector2D& PlayerXY, const FVector2D& PlayerForward, bool bNeedHidden = true);
-
 	/** Day 1's opening wave (FWave::bOpening): the first of every four enemies reaches a player who stays at the spawn
 	 *  after about this many seconds, the other three this many. */
 	constexpr float OpeningFirstArrival = 30.f;
@@ -234,6 +224,14 @@ namespace SpawnRules
 	/** A place for that, MinDist..MaxDist metres from the player, clear of the hut, the house and big stones; where the
 	 *  player is looking if there is one. */
 	ANDROIDGAME2_API bool ChooseWoodsEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, const FVector2D& PlayerForward, float MinDist, float MaxDist, FRandomStream& Rng, FWoodsEntry& Out);
+
+	/**
+	 * Whatever comes from across the lake (within ~35 degrees of straight across from the player, MinDistance or more away) starts this
+	 * far (metres) past the boundary: behind the last, solid fog sheet (FLakeTerrain::FogDepth), so nobody sees it appear (user's
+	 * wish). Preferably not where the player looks. False if there is no place right now.
+	 */
+	constexpr float AcrossStart = 8.5f;
+	ANDROIDGAME2_API bool ChooseAcrossEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, const FVector2D& PlayerForward, FRandomStream& Rng, FWoodsEntry& Out);
 
 	/** Most of the Lake's spear creatures (FWoodsShare) come out of the woods the same way, but closer to the player and from any side:
 	 *  the place they come out at is this far (metres) from the player (never nearer than CloseWoodsMin, user's wish), or
