@@ -13,6 +13,7 @@
 #include "World/GrassRing.h"
 #include "World/TreeImpostors.h"
 #include "Engine/StaticMesh.h"
+#include "StaticMeshResources.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/UnrealType.h"
@@ -347,6 +348,45 @@ bool FGrassRingRulesTest::RunTest(const FString& Parameters)
 #endif
 
 #if WITH_DEV_AUTOMATION_TESTS
+// The user saw a tree turn into "another kind of tree" on the way to it: its picture and its simpler 3D versions must be of the same tree.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTreePicturesTest, "AndroidGame2.Lake.TreePictures",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FTreePicturesTest::RunTest(const FString& Parameters)
+{
+	TestNotNull(TEXT("Picture material (tools/build-tree-views.sh)"), LoadObject<UObject>(nullptr, TEXT("/Game/Lake/Materials/M_TreeView.M_TreeView")));
+	TArray<FString> Paths = { TEXT("/Game/OldTree/SM_OldTree.SM_OldTree") };
+	for (const TCHAR* Kind : { TEXT("Pine"), TEXT("Tree"), TEXT("TwistedTree") })
+	{
+		for (int32 i = 1; i <= 5; ++i)
+		{
+			Paths.Add(FString::Printf(TEXT("/Game/Lake/Meshes/SM_QT_%s_%d.SM_QT_%s_%d"), Kind, i, Kind, i));
+		}
+	}
+	for (const FString& Path : Paths)
+	{
+		const UStaticMesh* Tree = LoadObject<UStaticMesh>(nullptr, *Path);
+		const int32 Picture = Tree ? FTreeImpostorRules::PictureFor(Tree->GetName()) : INDEX_NONE;
+		const UStaticMesh* Card = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Lake/Meshes/SM_TreeCard_%d.SM_TreeCard_%d"), Picture, Picture));
+		if (!TestNotNull(*(Path + TEXT(": model")), Tree) || !TestNotNull(*(Path + TEXT(": picture")), Card))
+		{
+			continue;
+		}
+		const FBox T = Tree->GetBoundingBox(), C = Card->GetBoundingBox();
+		TestTrue(*(Path + TEXT(": picture as tall as the tree")), FMath::Abs(T.Max.Z - C.Max.Z) < 0.03f * T.GetSize().Z && FMath::Abs(T.Min.Z - C.Min.Z) < 5.f);
+		TestTrue(*(Path + TEXT(": picture as wide as the tree")), C.Max.X >= FMath::Max(T.Max.X, -T.Min.X) - 1.f && C.Max.X <= 1.45f * FMath::Max3(T.Max.X, -T.Min.X, FMath::Max(T.Max.Y, -T.Min.Y)));
+		TestEqual(*(Path + TEXT(": only bark and leaves")), Tree->GetStaticMaterials().Num(), 2);
+		// The leaves (section 1) are never thinned out.
+		for (int32 Lod = 1; Lod < Tree->GetNumLODs(); ++Lod)
+		{
+			const FStaticMeshSectionArray& Full = Tree->GetRenderData()->LODResources[0].Sections;
+			const FStaticMeshSectionArray& Simple = Tree->GetRenderData()->LODResources[Lod].Sections;
+			TestTrue(*FString::Printf(TEXT("%s: every leaf in LOD %d"), *Path, Lod), Full.Num() == 2 && Simple.Num() == 2 && Simple[1].MaterialIndex == 1
+				&& Simple[1].NumTriangles >= Full[1].NumTriangles * 0.98f);
+		}
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGiantStoneTest, "AndroidGame2.Lake.GiantOverStones",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FGiantStoneTest::RunTest(const FString& Parameters)

@@ -11,7 +11,7 @@ class UStaticMesh;
 /**
  * Far trees are flat pictures (plain C++, unit tested): a downloaded tree is drawn as its real 3D model only within
  * Near3DMetres of the camera, or while the sniper rifle is in hand and points near it (with or without aiming, so the
- * scope always shows real trees); otherwise as two crossed pictures of it (SM_TreeCard_<n>), which is far cheaper.
+ * scope always shows real trees); otherwise as a flat picture of it that faces the camera (SM_TreeCard_<n>, 8 views, M_TreeView), which is far cheaper.
  */
 struct ANDROIDGAME2_API FTreeImpostorRules
 {
@@ -29,7 +29,7 @@ struct ANDROIDGAME2_API FTreeImpostorRules
 	static bool Wants3D(const FVector& TargetCm, const FVector& EyeCm, bool bSniperInHand, const FVector& AimDir, float NearMetres = Near3DMetres);
 	/** Trees are tested at this height above their base (their middle). */
 	static constexpr float TreeMiddleCm = 400.f;
-	/** Atlas picture (T_TreeCards cell) of a downloaded tree mesh by name (SM_QT_Pine_3 -> 2), INDEX_NONE if none. */
+	/** Picture (SM_TreeCard_<n>) of a downloaded tree mesh by name (SM_QT_Pine_3 -> 2), INDEX_NONE if none. */
 	static int32 PictureFor(const FString& MeshName);
 	static constexpr int32 NumPictures = 16;
 };

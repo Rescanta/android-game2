@@ -96,9 +96,9 @@ struct ANDROIDGAME2_API FLakeTerrain
 	static constexpr float FogDepth = 7.f;
 	// The first two thin sheets stand a little INSIDE the walkable area, so the fog thickens gradually from ~2 m
 	// before the boundary instead of starting all at once; everything still vanishes at FogDepth.
-	static constexpr int32 NumFogLayers = 7;
-	static constexpr float FogLayerDistance[NumFogLayers] = { -2.f, -0.6f, 1.f, 2.5f, 4.f, 5.5f, FogDepth };
-	static constexpr float FogLayerOpacity[NumFogLayers] = { 0.08f, 0.14f, 0.25f, 0.33f, 0.45f, 0.6f, 1.f };
+	static constexpr int32 NumFogLayers = 4;
+	static constexpr float FogLayerDistance[NumFogLayers] = { -2.f, 1.f, 4.f, FogDepth };
+	static constexpr float FogLayerOpacity[NumFogLayers] = { 0.08f, 0.30f, 0.55f, 1.f };
 	/** Fog sheets are solid up to this height above the ground, then fade out up to FogTopMetres. */
 	static constexpr float FogSolidMetres = 16.f;
 	static constexpr float FogTopMetres = 30.f;

@@ -1,9 +1,10 @@
-"""Blender helper: the far-away tree pictures (tree_cards.py, tree_clumps.py) wear the same bark as the trees in the game:
+"""Blender helper: the far-away tree pictures (tree_views.py, tree_clumps.py) wear the same bark as the trees in the game:
 the user's photo (T_QT_Bark, made by old_tree.py) x the tint of MI_QT_Bark (TINT, build_content.py uses it too)."""
 import os
 
 GEN = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "SourceArt", "Generated"))
 TINT = (0.66, 0.58, 0.50)
+RAW = False  # tree_views.py: pictures without colour management
 
 
 def _tinted(path, name):
@@ -13,6 +14,8 @@ def _tinted(path, name):
 	a = np.array(img.pixels[:], dtype=np.float32).reshape(-1, 4)
 	a[:, :3] *= np.array(TINT, np.float32) ** (1 / 2.2)  # the pixels are sRGB, the game's tint is linear
 	out = bpy.data.images.new(name, img.size[0], img.size[1])
+	if RAW:
+		out.colorspace_settings.name = "Non-Color"
 	out.pixels[:] = a.ravel().tolist()
 	return out
 

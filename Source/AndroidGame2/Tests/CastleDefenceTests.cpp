@@ -333,8 +333,18 @@ bool FGraphicsQualityTest::RunTest(const FString& Parameters)
 	S.Enemies = EGraphicsQuality(9);
 	S.Trees = EGraphicsQuality(7);
 	S.Resolution = EResolution(9);
+	S.Shadows = EShadowQuality(9);
+	S.Post = EPostQuality(9);
 	S.Clamp();
 	TestTrue(TEXT("resolution clamped"), int32(S.Resolution) < int32(EResolution::Count));
+	TestTrue(TEXT("shadows/post clamped"),
+		int32(S.Shadows) < int32(EShadowQuality::Count) && int32(S.Post) < int32(EPostQuality::Count));
+	TestEqual(TEXT("shadows off = cvar 0"), FGameSettings::ShadowQualityCVar(EShadowQuality::Off), 0);
+	TestEqual(TEXT("shadows low = 256px"), FGameSettings::ShadowResolutionCVar(EShadowQuality::Low), 256);
+	TestEqual(TEXT("shadows high = 512px"), FGameSettings::ShadowResolutionCVar(EShadowQuality::High), 512);
+	TestEqual(TEXT("post fast = tonemapper 0, aniso 1"), FGameSettings::TonemapperQualityCVar(EPostQuality::Fast), 0);
+	TestEqual(TEXT("post fast = aniso 1"), FGameSettings::MaxAnisotropyCVar(EPostQuality::Fast), 1);
+	TestEqual(TEXT("post high = aniso 4"), FGameSettings::MaxAnisotropyCVar(EPostQuality::High), 4);
 	TestEqual(TEXT("default resolution = the device profile's"), FGameSettings::ResolutionScale(FGameSettings().Resolution), 0.7f);
 	TestEqual(TEXT("full shows the phone's numbers, long side first"), FGameSettings::ResolutionLabel(EResolution::Full, FIntPoint(1080, 2400)), FString(TEXT("2400x1080")));
 	TestEqual(TEXT("full, screen unknown"), FGameSettings::ResolutionLabel(EResolution::Full, FIntPoint::ZeroValue), FString(TEXT("FULL")));

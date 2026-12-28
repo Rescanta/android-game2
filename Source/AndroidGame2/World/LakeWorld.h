@@ -164,8 +164,8 @@ public:
 
 	/** The grass: procedural tufts (SM_GrassTuft_<n>, M_Grass with wind) in a dense patch that follows the camera. */
 	UGrassRingComponent* GetGrassRing() const { return GrassRing; }
-	/** The 3D trees in the fog use this simple version of their model (3: 7% of the triangles, same bark picture; 0: by distance). */
-	static constexpr int32 FogTreeLod = 3;
+	/** The 3D trees in the fog use this simple version of their model (2: a tenth of the bark's triangles, every leaf, same bark picture, tools/art/tree_lods.py; 0: by distance). */
+	static constexpr int32 FogTreeLod = 2;
 	void SetFogTreeLod(int32 Lod);
 	const TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>>& GetFogTreeLayers() const { return FogTreeLayers; }
 	class UTreeImpostorComponent* GetTreeSwap() const { return TreeSwap; }

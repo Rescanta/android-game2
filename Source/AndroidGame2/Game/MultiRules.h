@@ -50,9 +50,9 @@ namespace MultiRules
 	 * The fog band at the edges: see-through sheets at these distances (metres) from the wall (negative = inside the
 	 * walkable square, so it thickens before the wall) and how much each hides; the last one is solid.
 	 */
-	constexpr int32 NumFogLayers = 7;
-	constexpr float FogLayerDistance[NumFogLayers] = { -4.f, -2.f, 0.f, 1.5f, 3.f, 5.f, 8.f };
-	constexpr float FogLayerOpacity[NumFogLayers] = { 0.1f, 0.16f, 0.26f, 0.36f, 0.48f, 0.65f, 1.f };
+	constexpr int32 NumFogLayers = 4;
+	constexpr float FogLayerDistance[NumFogLayers] = { -4.f, 0.f, 4.f, 8.f };
+	constexpr float FogLayerOpacity[NumFogLayers] = { 0.1f, 0.32f, 0.6f, 1.f };
 	/** The floor reaches past the solid sheet. */
 	constexpr float FloorHalfMetres = WalkHalfMetres + 10.f;
 	/** True if a point (metres from the middle) is in the fog band (the middle of the square is clear). */

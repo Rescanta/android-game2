@@ -72,6 +72,20 @@ bool FLakeSaveEntry::IsSlotFilled(int32 Index) const
 	return Slots.IsValidIndex(Index) && Slots[Index] < FMath::Min(Known, int32(EWeapon::Count));
 }
 
+int32 FLakeSaveEntry::GetStartGunsTaken() const
+{
+	if (StartGunsTaken >= 0)
+	{
+		return StartGunsTaken;
+	}
+	int32 Taken = 0;
+	for (int32 i = 0; i < Slots.Num(); ++i)
+	{
+		Taken |= IsSlotFilled(i) ? PickupRules::StartGunBit(EWeapon(Slots[i])) : 0;
+	}
+	return Taken;
+}
+
 void FLakeSaveEntry::RestoreArsenal(FArsenal& Arsenal) const
 {
 	Arsenal.bJumpBoots = bJumpBoots;

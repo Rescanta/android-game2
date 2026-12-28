@@ -78,9 +78,9 @@ void AFpsTestDirector::MakeVariants()
 		{
 			for (const bool bHigh : { false, true })
 			{
-				for (const int32 Lod : { 0, 2, 3 })
+				for (const int32 Lod : { 0, 1, 2 })
 				{
-					Add(*FString::Printf(TEXT("%s, fog trees %s"), bHigh ? TEXT("highest") : TEXT("lowest"), Lod == 0 ? TEXT("full") : Lod == 2 ? TEXT("a fifth") : TEXT("simplest")), bHigh);
+					Add(*FString::Printf(TEXT("%s, fog trees %s"), bHigh ? TEXT("highest") : TEXT("lowest"), Lod == 0 ? TEXT("full") : Lod == 1 ? TEXT("a third") : TEXT("simplest")), bHigh);
 					Variants.Last().FogTreeLod = Lod;
 				}
 			}

@@ -31,6 +31,9 @@ enum class EMenuButton : uint8
 	TreeQuality,  // settings: Index = EGraphicsQuality (Low / Medium / Highest)
 	Resolution,   // settings: Index = EResolution (360p / 504p / 720p / 1080p / the screen's own)
 	AdaptiveToggle, // settings: fewer lines while the phone can't keep up
+	SettingsTab,  // settings: Index = ESettingsTab (General / Graphics)
+	ShadowQuality,// settings: Index = EShadowQuality (Off / Low / High)
+	PostQuality,  // settings: Index = EPostQuality (Fast / High)
 	NextDay,      // end of day: next day
 	Shop,         // end of day: the shop
 	Codes,        // opens CODES (code entry)
@@ -90,6 +93,7 @@ enum class EMenuButton : uint8
 enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, ExtrasLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps, LabyrinthCode };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
+enum class ESettingsTab : uint8 { General, Graphics };
 
 /** Everything on screen, drawn with Canvas (no widget assets): game HUD, touch controls and the menus. */
 UCLASS()
@@ -145,6 +149,7 @@ public:
 	/** SURVIVAL MULTIPLAYER, the joined phone: its pause menu is open (the game goes on). */
 	bool bClientMenu = false;
 	EShopTab ShopTab = EShopTab::Upgrade;
+	ESettingsTab SettingsTab = ESettingsTab::General;
 	/** SPECIAL ITEM screen: the item picked (its days are asked next), or NONE about to be confirmed; neither = the list. */
 	EWeapon SpecialPicked = NoWeapon;
 	bool bSpecialNone = false;

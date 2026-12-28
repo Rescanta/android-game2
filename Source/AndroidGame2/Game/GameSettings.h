@@ -32,6 +32,23 @@ enum class EResolution : uint8
 	Count
 };
 
+/** Real-time sun shadow quality (SETTINGS -> GRAPHICS -> SHADOWS). Drawn ground shadows stay on either way. */
+enum class EShadowQuality : uint8
+{
+	Off = 0,
+	Low = 1,
+	High = 2,
+	Count
+};
+
+/** Tonemapper + texture filtering (SETTINGS -> GRAPHICS -> FILTERING): Fast = cheaper tonemapper & 1x anisotropy. */
+enum class EPostQuality : uint8
+{
+	Fast = 0,
+	High = 1,
+	Count
+};
+
 /**
  * Player settings from the SETTINGS screen: sounds on/off + volume, music on/off + volume, look sensitivity,
  * auto fire on/off, grass quality (high / medium / low / off).
@@ -59,6 +76,8 @@ struct ANDROIDGAME2_API FGameSettings
 	EResolution Resolution = EResolution::P504; // what a slow phone manages (DefaultDeviceProfiles.ini starts with it)
 	/** The 3D picture gets fewer lines than chosen while the phone can't keep up (FAdaptiveResolution). */
 	bool bAdaptive = true;
+	EShadowQuality Shadows = EShadowQuality::High;
+	EPostQuality Post = EPostQuality::High;
 	/** User-added custom music WAV path (replaces built-in music when non-empty). */
 	FString CustomMusicPath;
 	/** Friendly display filename of the user-added track (shown in Settings). */
@@ -109,6 +128,18 @@ struct ANDROIDGAME2_API FGameSettings
 	/** Phone: resize the picture if it isn't at the chosen resolution yet (called every tick, cheap; game thread, not while drawing).
 	 *  Also the picture inside it: 360p, and ADAPTIVE. */
 	void ApplyResolution(float DeltaSeconds) const;
+
+	static const TCHAR* ShadowLabel(EShadowQuality Quality);
+	static int32 ShadowQualityCVar(EShadowQuality Quality);
+	static int32 ShadowResolutionCVar(EShadowQuality Quality);
+	static float ShadowDistanceScaleCVar(EShadowQuality Quality);
+
+	static const TCHAR* PostLabel(EPostQuality Quality);
+	static int32 TonemapperQualityCVar(EPostQuality Quality);
+	static int32 MaxAnisotropyCVar(EPostQuality Quality);
+
+	/** Push live rendering CVars (shadows, tonemapper, anisotropy) to the engine. Safe on game thread. */
+	void ApplyGraphicsCVars() const;
 
 	/** Sensitivity <-> slider position 0..1. */
 	float SensitivityToSlider() const { return (Sensitivity - MinSensitivity) / (MaxSensitivity - MinSensitivity); }

@@ -46,6 +46,10 @@ def import_files(files, dest):
 	return out
 
 
+# Pictures cut out by their alpha -> the clip value of their material (M_Foliage, M_TreeView).
+LEAF_CUT = {"T_QT_Leaves": 0.45, "T_QT_Pine": 0.45, "T_QT_LeavesTwisted": 0.45, "T_OldLeaves": 0.45, "T_TreeViews": 0.4}
+
+
 def texture_settings(name, tex):
 	if name == "T_WaterN":
 		tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
@@ -63,6 +67,14 @@ def texture_settings(name, tex):
 	if name == "T_GrassCard":
 		# Not repeated: the dark roots showed as dotted lines along the tops of the pictures.
 		tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
+	if name in LEAF_CUT:
+		# Leaves cut out by alpha: without this the smaller mips lose their thin parts and trees get bare with distance.
+		tex.set_editor_property("do_scale_mips_for_alpha_coverage", True)
+		tex.set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0, 0, 0, LEAF_CUT[name]))
+	if name == "T_TreeViewsN":
+		tex.set_editor_property("srgb", False)
+	if name.startswith("T_TreeViews"):
+		tex.set_editor_property("never_stream", True)
 	if name == "T_Flame":
 		tex.set_editor_property("never_stream", True)
 	if name == "T_LakeSky":
@@ -90,6 +102,45 @@ def import_textures():
 		textures[name] = tex
 	log("textures: %d" % len(textures))
 	return textures
+
+
+def tree_lods(mesh, name):
+	"""Simpler versions of a tree further away: tools/art/tree_lods.py (every leaf stays, only the bark gets simpler)."""
+	sm_sub = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+	opts = unreal.StaticMeshReductionOptions()
+	opts.set_editor_property("auto_compute_lod_screen_size", False)
+	opts.set_editor_property("reduction_settings", [unreal.StaticMeshReductionSettings(1.0, 1.0)])
+	sm_sub.set_lods(mesh, opts)
+	tmp = "/Game/TreeLodImport"
+	screens = [1.0]
+	mesh.set_editor_property("static_materials", list(mesh.get_editor_property("static_materials"))[:2])  # 0 bark, 1 leaves
+	for lod, screen in ((1, 0.45), (2, 0.22)):
+		for p in import_files([os.path.join(GEN, "TreeLods", "%s_LOD%d.glb" % (name, lod))], tmp):
+			part = eal.load_asset(p.split(".")[0])
+			if isinstance(part, unreal.StaticMesh):
+				if sm_sub.set_lod_from_static_mesh(mesh, lod, part, 0, True) < 0:
+					raise RuntimeError("no LOD %d for %s" % (lod, name))
+				screens.append(screen)
+				# The import brings slots of its own: back to the tree's two.
+				slots = mesh.get_editor_property("static_materials")
+				for section in range(sm_sub.get_number_materials(part)):
+					slot = slots[sm_sub.get_lod_material_slot(mesh, lod, section)]
+					names = [str(slot.get_editor_property(p)) for p in ("material_slot_name", "imported_material_slot_name")]
+					sm_sub.set_lod_material_slot(mesh, 1 if any("Lea" in n for n in names) else 0, lod, section)
+	if len(screens) != 3:
+		raise RuntimeError("tree LODs not imported: " + name)
+	mesh.set_editor_property("static_materials", list(mesh.get_editor_property("static_materials"))[:2])
+	sm_sub.set_lod_screen_sizes(mesh, screens)
+	log("%s: %s triangles" % (name, [mesh.get_num_triangles(i) for i in range(mesh.get_num_lods())]))
+	eal.save_loaded_asset(mesh)
+	eal.delete_directory(tmp)
+
+
+def tree_card_bounds(mesh):
+	"""M_TreeView turns the flat picture to the camera: its bounds must hold it whichever way it stands."""
+	half = mesh.get_bounding_box().max.x
+	for side in ("positive_bounds_extension", "negative_bounds_extension"):
+		mesh.set_editor_property(side, unreal.Vector(0, half, 0))
 
 
 def import_meshes():
@@ -127,18 +178,9 @@ def import_meshes():
 		elif name.startswith("SM_Rock"):
 			sm_sub.add_simple_collisions(mesh, unreal.ScriptCollisionShapeType.NDOP18)
 		if name.startswith("SM_QT_"):
-			# Downloaded trees: simpler versions further away (LOD1 half, LOD2 a fifth, LOD3 a fifteenth of the
-			# triangles), switched by how big the tree is on screen.
-			opts = unreal.StaticMeshReductionOptions()
-			opts.set_editor_property("auto_compute_lod_screen_size", False)
-			levels = []
-			for pct, screen in ((1.0, 1.0), (0.5, 0.45), (0.2, 0.2), (0.07, 0.08)):
-				r = unreal.StaticMeshReductionSettings()
-				r.set_editor_property("percent_triangles", pct)
-				r.set_editor_property("screen_size", screen)
-				levels.append(r)
-			opts.set_editor_property("reduction_settings", levels)
-			sm_sub.set_lods(mesh, opts)
+			tree_lods(mesh, name)
+		if name.startswith("SM_TreeCard_"):
+			tree_card_bounds(mesh)
 		meshes[name] = mesh
 	# Interchange may create placeholder materials for the glTF files; they are unused (components override).
 	log("meshes: %d" % len(meshes))
@@ -357,7 +399,7 @@ def material_fog_sheet():
 
 
 def material_tree_card(textures):
-	"""Flat tree pictures (T_TreeCards atlas) in the fog and for trees far away (SM_TreeCard_<n>): alpha-masked,
+	"""Pictures of tree clumps deep in the fog (T_TreeClumps): alpha-masked,
 	UNLIT (the picture already has its light), x Bright x vertex colour (per-tree brightness; white on the meshes)."""
 	m = new_asset("M_TreeCard", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
 	m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
@@ -365,7 +407,7 @@ def material_tree_card(textures):
 	m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
 	m.set_editor_property("two_sided", True)
 	m.set_editor_property("opacity_mask_clip_value", 0.4)
-	tex = tex_param(m, "Tex", textures["T_TreeCards"], -900, 0)
+	tex = tex_param(m, "Tex", textures["T_TreeClumps"], -900, 0)
 	bright = scalar(m, "Bright", 0.25, -900, 250)
 	vc = expr(m, unreal.MaterialExpressionVertexColor, -900, 400)
 	mul = custom(m, "return T * B * V;", ["T", "B", "V"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -500, 100)
@@ -376,6 +418,80 @@ def material_tree_card(textures):
 	mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
 	mel.recompile_material(m)
 	return m
+
+
+def material_tree_view(textures):
+	"""The far-away picture of a tree (SM_TreeCard_<n>, tools/art/tree_views.py): the vertex shader turns it to the camera and
+	takes the one of the 8 views that is seen from there; lit by the sun like the model (T_TreeViewsN = which way each spot
+	faces), so nobody sees the switch between the two."""
+	m = new_asset("M_TreeView", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+	m.set_editor_property("used_with_instanced_static_meshes", True)
+	m.set_editor_property("two_sided", True)
+	m.set_editor_property("tangent_space_normal", False)
+	m.set_editor_property("opacity_mask_clip_value", LEAF_CUT["T_TreeViews"])
+	m.set_editor_property("num_customized_u_vs", 2)
+	F1, F2, F3 = (getattr(unreal.CustomMaterialOutputType, "CMOT_FLOAT%d" % i) for i in (1, 2, 3))
+	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1700, 0)
+	wp.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+	cam = expr(m, unreal.MaterialExpressionCameraPositionWS, -1700, 100)
+	loc = expr(m, unreal.MaterialExpressionPreSkinnedPosition, -1700, 200)
+	axis = instance_axis(m, -1700, 300)
+	# Unit vector along the ground from the tree's foot to the camera.
+	to_cam = custom(m, "float2 D = C.xy - (P.xy - A.xy * L.x);\nreturn D / max(length(D), 1.0);", ["P", "C", "L", "A"], F2, -1400, 100)
+	for e, pin in ((wp, "P"), (cam, "C"), (loc, "L"), (axis, "A")):
+		connect(e, "", to_cam, pin)
+	move = custom(m, "return float3(float2(D.y, -D.x) * L.x * length(A.xy) - A.xy * L.x, 0);", ["D", "L", "A"], F3, -1000, 500)
+	for e, pin in ((to_cam, "D"), (loc, "L"), (axis, "A")):
+		connect(e, "", move, pin)
+	mel.connect_material_property(move, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+	tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -1400, 300)
+	uv = custom(m, "float2 X = normalize(A.xy);\n"
+		"float V = fmod(floor(atan2(dot(D, float2(-X.y, X.x)), dot(D, X)) / 6.2831853 * 8.0 + 8.5), 8.0);\n"
+		"return UV + float2(fmod(V, 4.0) / 16.0, floor(V / 4.0) / 8.0);", ["D", "A", "UV"], F2, -1000, 200)
+	for e, pin in ((to_cam, "D"), (axis, "A"), (tc, "UV")):
+		connect(e, "", uv, pin)
+	mel.connect_material_property(uv, "", unreal.MaterialProperty.MP_CUSTOMIZED_U_VS0)
+	turn = custom(m, "return normalize(A.xy);", ["A"], F2, -1000, 350)
+	connect(axis, "", turn, "A")
+	mel.connect_material_property(turn, "", unreal.MaterialProperty.MP_CUSTOMIZED_U_VS1)
+	# Pixels.
+	tc0 = expr(m, unreal.MaterialExpressionTextureCoordinate, -900, -300)
+	tc1 = expr(m, unreal.MaterialExpressionTextureCoordinate, -900, -200, coordinate_index=1)
+	tex = tex_param(m, "Tex", textures["T_TreeViews"], -700, -400)
+	nrm = tex_param(m, "NormalTex", textures["T_TreeViewsN"], -700, -150, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+	connect(tc0, "", tex, "UVs")
+	connect(tc0, "", nrm, "UVs")
+	mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+	col = custom(m, "return T * lerp(1.0, " + TREE_SHADE + ", S);", ["T", "S", "X"], F3, -300, -350)
+	connect(tex, "RGB", col, "T")
+	connect(nrm, "A", col, "S")
+	connect(tc1, "", col, "X")
+	mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+	side = expr(m, unreal.MaterialExpressionTwoSidedSign, -700, 100)
+	n = custom(m, "float3 N = T * 2.0 - 1.0;\n"
+		"return normalize(float3(X * N.x + float2(-X.y, X.x) * N.y, N.z)) * F;", ["T", "X", "F"], F3, -300, -100)
+	connect(nrm, "RGB", n, "T")
+	connect(tc1, "", n, "X")
+	connect(side, "", n, "F")
+	mel.connect_material_property(n, "", unreal.MaterialProperty.MP_NORMAL)
+	mel.connect_material_property(expr(m, unreal.MaterialExpressionConstant, -300, 100, r=0.8), "", unreal.MaterialProperty.MP_ROUGHNESS)
+	mel.connect_material_property(expr(m, unreal.MaterialExpressionConstant, -300, 150, r=0.0), "", unreal.MaterialProperty.MP_SPECULAR)
+	mel.recompile_material(m)
+	return m
+
+
+# Trees of a kind are a little lighter or darker, by the way each is turned (X): so its model and its picture agree.
+TREE_SHADE = "(0.85 + 0.3 * abs(atan2(X.y, X.x)) / 3.14159265)"
+
+
+def instance_axis(mat, x, y):
+	"""The X axis of this instance (or component) in the world, as long as it is scaled. Vertex shader only."""
+	one = expr(mat, unreal.MaterialExpressionConstant3Vector, x - 200, y, constant=unreal.LinearColor(1, 0, 0, 0))
+	t = expr(mat, unreal.MaterialExpressionTransform, x, y, transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_INSTANCE,
+		transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+	connect(one, "", t, "")
+	return t
 
 
 def material_face(textures):
@@ -555,7 +671,7 @@ def material_sprite(textures):
 	return m
 
 
-def material_foliage():
+def material_foliage(textures):
 	"""Leaves of the downloaded trees: alpha-masked leaf cards, two-sided, Tex x Tint, with a gentle flutter in the
 	wind (vertex shader, travelling phase so neighbouring leaves don't move in step)."""
 	m = new_asset("M_Foliage", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
@@ -563,12 +679,16 @@ def material_foliage():
 	m.set_editor_property("two_sided", True)
 	m.set_editor_property("used_with_instanced_static_meshes", True)
 	m.set_editor_property("opacity_mask_clip_value", 0.45)
-	tex = expr(m, unreal.MaterialExpressionTextureSampleParameter2D, -900, 0, parameter_name="Tex")
+	tex = tex_param(m, "Tex", textures["T_QT_Leaves"], -900, 0)
 	tint = vector(m, "Tint", (1, 1, 1, 1), -900, 250)
-	rnd = expr(m, unreal.MaterialExpressionPerInstanceRandom, -900, 400)
-	var = custom(m, "return T.rgb * (0.85 + 0.3 * R);", ["T", "R"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -600, 300)
+	shade = custom(m, "float2 X = normalize(A.xy);\nreturn float2(" + TREE_SHADE + ", 0);", ["A"], unreal.CustomMaterialOutputType.CMOT_FLOAT2, -1100, 400)
+	connect(instance_axis(m, -1300, 400), "", shade, "A")
+	m.set_editor_property("num_customized_u_vs", 2)
+	mel.connect_material_property(expr(m, unreal.MaterialExpressionTextureCoordinate, -1100, 300), "", unreal.MaterialProperty.MP_CUSTOMIZED_U_VS0)
+	mel.connect_material_property(shade, "", unreal.MaterialProperty.MP_CUSTOMIZED_U_VS1)
+	var = custom(m, "return T.rgb * R.x;", ["T", "R"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -600, 300)
 	connect(tint, "", var, "T")
-	connect(rnd, "", var, "R")
+	connect(expr(m, unreal.MaterialExpressionTextureCoordinate, -900, 400, coordinate_index=1), "", var, "R")
 	mul = expr(m, unreal.MaterialExpressionMultiply, -350, 100)
 	connect(tex, "RGB", mul, "A")
 	connect(var, "", mul, "B")
@@ -1332,6 +1452,19 @@ def material_lake_castle_stone(textures):
 	return m
 
 
+def tree_materials(tx):
+	"""The trees' leaves and their far-away pictures (the leaves' tints are in tools/art/tree_views.py too). Returns M_Foliage."""
+	# Pictures of dense 5-tree clumps deep in the fog (tools/art/tree_clumps.py).
+	instance("MI_TreeClumps", material_tree_card(tx), {"Tex": tx["T_TreeClumps"]})
+	material_tree_view(tx)
+	foliage = material_foliage(tx)
+	instance("MI_QT_Leaves", foliage, {"Tex": tx["T_QT_Leaves"]}, vectors={"Tint": (1.0, 1.05, 0.9, 1)})
+	instance("MI_QT_Pine", foliage, {"Tex": tx["T_QT_Pine"]}, vectors={"Tint": (0.9, 1.0, 0.9, 1)})
+	# The twisted trees' grey leaves tinted as a pink blossom tree.
+	instance("MI_QT_Blossom", foliage, {"Tex": tx["T_QT_LeavesTwisted"]}, vectors={"Tint": (1.0, 0.48, 0.68, 1)})
+	return foliage
+
+
 def build_materials(tx):
 	TEXTURES.update(tx)
 	make_mpc()
@@ -1340,7 +1473,6 @@ def build_materials(tx):
 	material_terrain(tx)
 	material_lake_sky(tx)
 	material_fog_sheet()
-	tree_card = material_tree_card(tx)
 	material_sprite(tx)
 	face = material_face(tx)
 	material_grass()
@@ -1350,7 +1482,6 @@ def build_materials(tx):
 	material_sky()
 	material_outline()
 	face_outline = material_face_outline(tx)
-	foliage = material_foliage()
 	material_castle_floor(tx)
 	castle_steps = material_castle_steps(tx) if "T_CastleSteps" in tx else None
 	banner = material_castle_banner(tx)
@@ -1440,8 +1571,7 @@ def build_materials(tx):
 	mt("MI_SpearTip", "T_Rock", 1.0, 0.6, (0.7, 0.7, 0.72, 1))
 	mt("MI_GunMetal", "T_Metal", 1.0, 0.35, (0.12, 0.12, 0.13, 1), metallic=0.9)
 	mt("MI_GunWood", "T_Wood", 1.0, 0.6, (0.9, 0.75, 0.6, 1))
-	# Pictures of dense 5-tree clumps deep in the fog (tools/art/tree_clumps.py), same material as the tree pictures.
-	instance("MI_TreeClumps", tree_card, {"Tex": tx["T_TreeClumps"]})
+	tree_materials(tx)
 	instance("MI_Face", face, {"Tex": tx["T_Face"]})
 	instance("MI_FaceSurprised", face, {"Tex": tx["T_FaceSurprised"]})
 	instance("MI_FaceOutline", face_outline, {"Tex": tx["T_Face"]})
@@ -1456,10 +1586,6 @@ def build_materials(tx):
 		# The bark of every tree is the user's photo (tools/art/old_tree.py); two instances, one texture.
 		mesh_mi("MI_QT_Bark", "T_QT_Bark", (*photo_bark.TINT, 1))
 		mesh_mi("MI_QT_BarkTwisted", "T_QT_Bark", (*photo_bark.TINT, 1))
-		instance("MI_QT_Leaves", foliage, {"Tex": tx["T_QT_Leaves"]}, vectors={"Tint": (1.0, 1.05, 0.9, 1)})
-		instance("MI_QT_Pine", foliage, {"Tex": tx["T_QT_Pine"]}, vectors={"Tint": (0.9, 1.0, 0.9, 1)})
-		# The twisted trees' grey leaves tinted as a pink blossom tree.
-		instance("MI_QT_Blossom", foliage, {"Tex": tx["T_QT_LeavesTwisted"]}, vectors={"Tint": (1.0, 0.48, 0.68, 1)})
 	baked_materials()
 	log("materials done")
 

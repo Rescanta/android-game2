@@ -10,6 +10,7 @@
 #include "Game/CastleSurvivalRules.h"
 #include "Game/LabyrinthFoes.h"
 #include "Game/LevelPlan.h"
+#include "Enemy/CreatureShape.h"
 #include "EnemyCreature.generated.h"
 
 /** Which Meshy clip moves the legs, and how fast it plays (plain numbers, unit tested). */
@@ -567,6 +568,9 @@ protected:
 	virtual void OnHurt(float Amount) override;
 	virtual void OnAlerted() override;
 	virtual bool IsHeadHit(const FHitResult& Hit) const override;
+public:
+	virtual bool IsBodyCrossed(const FVector& From, const FVector& To, float ExtraCm = 0.f, FVector* OutAt = nullptr) const override;
+protected:
 	/** The bow giant is after the player, not the allies, as long as the player lives. */
 	virtual bool PrefersPlayer() const override { return bBowGiant || HutHome.IsValid(); }
 	virtual bool FallsWhenKilled() const override { return Kind == EEnemyKind::Flyer; }
@@ -669,6 +673,7 @@ private:
 	FTransform HeadFrame() const;
 	/** The 3D model's head for headshots, and its bone in the bind pose (the model's space). */
 	const FCreatureHead* ModelHead = nullptr;
+	const FCreatureShape* ModelShape = nullptr;
 	FTransform ModelHeadBind = FTransform::Identity;
 	/** The head frame in the Head bone's own space (3D model). */
 	FTransform HeadInBone = FTransform::Identity;
