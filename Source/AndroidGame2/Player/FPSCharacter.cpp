@@ -540,7 +540,7 @@ void AFPSCharacter::SetAiming(bool bAim)
 
 bool AFPSCharacter::IsScoped() const
 {
-	return Arsenal.GetSpec().bScope && AimBlend > 0.85f;
+	return Arsenal.GetSpec().bScope && AimBlend > ScopeBlend;
 }
 
 AWeaponPickup* AFPSCharacter::GetPickupInReach() const
@@ -1037,7 +1037,16 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	NearbyPickup = IsDead() ? nullptr : AWeaponPickup::FindInReach(GetWorld(), GetActorLocation());
 
 	// Aiming: zoom in and bring the sights to the eye; the sniper hides its model behind the scope view.
-	AimBlend = FMath::FInterpConstantTo(AimBlend, bAiming ? 1.f : 0.f, DeltaSeconds, 6.f);
+	// Reloading a gun with a scope: nothing to see through it, the view comes back from aiming. (Done here, after the shot: the last
+	// bullet of a magazine starts the reload and must still fly as aimed.) AIM pressed meanwhile counts once the gun is loaded.
+	const bool bScopeReload = Arsenal.GetSpec().bScope && Arsenal.State().IsReloading();
+	if (bScopeReload && !bWasScopeReload)
+	{
+		bAiming = false;
+		AimBlend = FMath::Min(AimBlend, ScopeBlend); // the scope is gone at once, the zoom runs back
+	}
+	bWasScopeReload = bScopeReload;
+	AimBlend = FMath::FInterpConstantTo(AimBlend, bAiming && !bScopeReload ? 1.f : 0.f, DeltaSeconds, 6.f);
 	const float Ease = AimBlend * AimBlend * (3.f - 2.f * AimBlend);
 	if (Camera)
 	{

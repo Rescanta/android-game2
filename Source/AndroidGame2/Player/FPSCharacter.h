@@ -348,6 +348,9 @@ private:
 	float SwitchDip = 0.f;
 	bool bAiming = false;
 	float AimBlend = 0.f;
+	/** Aimed further than this = looking through the scope. */
+	static constexpr float ScopeBlend = 0.85f;
+	bool bWasScopeReload = false;
 	TWeakObjectPtr<AWeaponPickup> NearbyPickup;
 	UPROPERTY(ReplicatedUsing = OnRep_Health)
 	float Health = 240.f;
