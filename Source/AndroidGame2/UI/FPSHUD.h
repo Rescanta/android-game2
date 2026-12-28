@@ -70,8 +70,9 @@ enum class EMenuButton : uint8
 	MultiHost,    // multiplayer screen: host a game on this phone
 	MultiJoin,    // multiplayer screen: type the host's IP
 	ShopHeal,     // shop: +40% health
+	ShopMaxHealth,// shop: +10% max health
 	ShopCastleMap,// Castle Defence shop: the minimap
-	BuyFullGame,  // store version, locked day: pay once, everything open
+	BuyFullGame,  // store version, locked EXTRAS: pay once, open for good
 	Privacy,      // store version, main menu: the privacy policy (Google Play wants it inside the app too)
 	SpecialItem,  // start of a Lake game: Index = special item (SpecialRules::Item), NumItems = NONE
 	SpecialPlan,  // then: Index = SpecialRules::EPlan
@@ -79,13 +80,13 @@ enum class EMenuButton : uint8
 	ReplayDay1,   // Lake victory screen: play from day 1 keeping all weapons & money
 	DifficultyStart, // difficulty screen: the new game that asked for it begins
 	MultiMaps,    // multiplayer screen, HOST GAME: choose the map (MultiHost: Index = MultiRules::EMap)
-	Labyrinth,       // main menu / pause / victory: open the Labyrinth level grid
+	Labyrinth,       // extras / pause / victory: open the Labyrinth level grid
 	LabyrinthLevel,  // Labyrinth level grid / restart / play again: Index = level (1..TotalLevels)
 	LabyrinthPage,   // Labyrinth level grid: Index = page to turn to
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, DayLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps, LabyrinthCode };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, ExtrasLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps, LabyrinthCode };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
 
@@ -200,7 +201,7 @@ private:
 	/** One map to choose: a picture with a line of text on it and its name under it (a tap = Which / Index). */
 	void DrawMapCard(const FBox2D& Card, const TCHAR* Texture, const FString& Name, const FString& Line, bool bOpen, EMenuButton Which, int32 Index, float NameScale, float LineScale);
 	/** Store version: LOCKED (last days + EXTRAS), the countdown and the payment button (DayLock). */
-	void DrawDayLocked();
+	void DrawExtrasLocked();
 	/** Store version: the privacy policy in short (store/privacy-policy.html is the full one). */
 	void DrawPrivacy();
 	void DrawNotice(float Y);

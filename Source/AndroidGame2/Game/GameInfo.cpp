@@ -80,7 +80,7 @@ GameInfo::FLevelWaveTable GameInfo::WaveTableForLevel(int32 Level, float Scale)
 	Table.Totals.Total += Plan.HutArchers + Plan.NightExtras();
 	if (L == 1)
 	{
-		Table.Note = TEXT("4 spear creatures already on the map (all must die first), 20 s of quiet, then waves of 6, 10 and 10. Forest & lake snakes spawn separately.");
+		Table.Note = TEXT("4 spear creatures already on the map (all must die first), then waves of 6, 10 and 10. Forest & lake snakes spawn separately.");
 	}
 	else if (L == LevelPlans::FighterLevel)
 	{
@@ -123,7 +123,7 @@ GameInfo::FSurvivalWaveRow GameInfo::SurvivalWave(int32 Wave, float Scale)
 	FSurvivalWaveRow Row;
 	Row.Wave = W;
 	Row.Enemies = FGameSettings::ScaledCount(SurvivalRules::GroupSize, Scale);
-	Row.Health = SpawnRules::SpearCreatureHealth * SurvivalRules::HealthScale(W);
+	Row.Health = SpawnRules::SpearCreatureHealth * SurvivalRules::HealthScale(W) * LevelPlans::EnemyHealthFactor;
 	Row.StabDamage = SurvivalRules::Damage(SurvivalRules::BaseStabDamage, W);
 	Row.BashDamage = SurvivalRules::Damage(SurvivalRules::BaseBashDamage, W);
 	Row.bShopAfter = SurvivalRules::ShopAfter(W);

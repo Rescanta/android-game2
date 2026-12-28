@@ -21,6 +21,7 @@
 #include "Game/GameSettings.h"
 #include "Game/LakeGameMode.h"
 #include "Game/LevelPlan.h"
+#include "Player/FPSCharacter.h"
 #include "Game/Survival2Rules.h"
 #include "Game/SurvivalRules.h"
 #include "Game/NightSpiderRules.h"
@@ -202,11 +203,7 @@ bool FWaveRunTest::RunTest(const FString& Parameters)
 		R.OnKilled();
 	}
 	TestEqual(TEXT("remaining"), R.Remaining(), 26);
-	TestFalse(TEXT("all dead: 20 s of quiet first, however long the wave took"), R.Advance(0, true));
-	R.Tick(19.5f);
-	TestFalse(TEXT("still quiet after 19.5 s"), R.Advance(0, true));
-	R.Tick(1.f);
-	TestTrue(TEXT("the next wave after 20 s"), R.Advance(0, true) && R.Wave == 1);
+	TestTrue(TEXT("all dead: the next wave at once, no pause"), R.Advance(0, true) && R.Wave == 1);
 	TestFalse(TEXT("minimap hides enemies with 4 of a wave left"), R.RevealsEnemies(4, true));
 	TestTrue(TEXT("minimap shows the last 3 of every wave, not only the last one"), R.RevealsEnemies(3, true));
 	TestFalse(TEXT("not while the wave is still being placed"), R.RevealsEnemies(3, false));
@@ -301,8 +298,8 @@ bool FOpeningWaveTest::RunTest(const FString& Parameters)
 			const FString What = FString::Printf(TEXT("side %.0f, enemy %d from %.0f m away: there after %.1f s (about %.0f wanted)"), Side, i + 1,
 				FVector2D::Distance(Spots[i], T.PlayerSpawnXY()), Came[i], Wanted);
 			AddInfo(What);
-			// (those behind the first of the three see the player later, past his back: they trail by a few seconds)
-			TestTrue(What, i <= 1 ? FMath::Abs(Came[i] - Wanted) <= 3.f : Came[i] > Wanted - 3.f && Came[i] < Wanted + 12.f);
+			// (those behind the first of the three see the player later, past his back, and walk until then: they trail by a few seconds)
+			TestTrue(What, i <= 1 ? FMath::Abs(Came[i] - Wanted) <= 3.f : Came[i] > Wanted - 3.f && Came[i] < Wanted + 16.f);
 		}
 	}
 	return true;
@@ -317,12 +314,6 @@ bool FWaveNeverEarlyTest::RunTest(const FString& Parameters)
 		FWaveRun R;
 		R.Start(LevelPlans::Make(Day));
 		R.Advance(0, true);
-		if (R.Current()->bOpening)
-		{
-			R.Advance(0, true);
-			R.Tick(FWaveRun::AfterOpeningSeconds);
-			R.Advance(0, true);
-		}
 		const int32 Wave = R.Wave;
 		R.Tick(1000.f);
 		TestFalse(FString::Printf(TEXT("day %d: not with 4 left"), Day), R.Advance(4, true));
@@ -332,9 +323,7 @@ bool FWaveNeverEarlyTest::RunTest(const FString& Parameters)
 	}
 	FWaveRun Last;
 	Last.Start(LevelPlans::Make(1));
-	Last.Advance(0, true);
-	Last.Advance(0, true);
-	Last.Tick(FWaveRun::AfterOpeningSeconds);
+	TestTrue(TEXT("no pause after mission 1's opening wave"), Last.Advance(0, true) && Last.Current()->bOpening && Last.Advance(0, true) && Last.Wave == 1);
 	while (Last.Advance(0, true)) {}
 	TestEqual(TEXT("on the last wave"), Last.Wave, Last.Plan.Waves.Num() - 1);
 	Last.Tick(100.f);
@@ -439,8 +428,9 @@ bool FPassengerAndVariantTest::RunTest(const FString& Parameters)
 {
 	TestTrue(TEXT("brutes are big and tough"), VariantRules::Scale(EEnemyVariant::Brute) > 1.f && VariantRules::HealthFactor(EEnemyVariant::Brute) >= 10.f);
 	TestTrue(TEXT("runners are fast and weak"), VariantRules::SpeedFactor(EEnemyVariant::Runner) > 1.5f && VariantRules::HealthFactor(EEnemyVariant::Runner) < 1.f);
-	TestEqual(TEXT("plain spear creature 10% slower"), VariantRules::SpeedFactor(EEnemyVariant::Normal), 0.9f);
-	TestEqual(TEXT("runners do 75% less damage"), VariantRules::DamageFactor(EEnemyVariant::Runner), 0.25f);
+	TestEqual(TEXT("plain spear creature: its own pace"), VariantRules::SpeedFactor(EEnemyVariant::Normal), 1.f);
+	TestNearlyEqual(TEXT("brutes run as fast as the player walks"), VariantRules::SpeedFactor(EEnemyVariant::Brute) * FCreatureBrain::ChaseSpeed, AFPSCharacter::WalkSpeed, 0.1f);
+	TestEqual(TEXT("runners do full damage"), VariantRules::DamageFactor(EEnemyVariant::Runner), 1.f);
 	TestEqual(TEXT("plain damage unchanged"), VariantRules::DamageFactor(EEnemyVariant::Normal), 1.f);
 	// A passenger thrown from 10 m up lands near (just short of) the player.
 	const FVector From(0, 0, 1000.f), Target(1000.f, 0, 0);
@@ -627,7 +617,8 @@ bool FLakeEnemyHealthTest::RunTest(const FString& Parameters)
 	// A game mode without any mode option is the Lake campaign.
 	const ALakeGameMode* Lake = GetDefault<ALakeGameMode>();
 	TestTrue(TEXT("lake days"), Lake->IsLakeCampaign());
-	TestEqual(TEXT("enemies there have 1.5x health"), Lake->EnemyHealthFactor(), 1.5f);
+	TestEqual(TEXT("enemies there have 1.5 x 1.5 the health"), Lake->EnemyHealthFactor(), 2.25f);
+	TestEqual(TEXT("everywhere else 1.5x"), LevelPlans::EnemyHealthFactor, 1.5f);
 	return true;
 }
 
@@ -651,13 +642,13 @@ bool FGunnerFallenTest::RunTest(const FString& Parameters)
 	ALakeGameMode* GM = World->GetAuthGameMode<ALakeGameMode>();
 	if (TestNotNull(TEXT("game mode"), GM))
 	{
-		// The Lake's 1.5x health holds for the snakes too (also the one that climbs out of the lake).
+		// The Lake's 2.25x health holds for the snakes too (also the one that climbs out of the lake).
 		if (ASnakeEnemy* Snake = World->SpawnActor<ASnakeEnemy>())
 		{
 			Snake->SetLength(6.f);
 			const float Before = Snake->GetMaxHealth();
 			Snake->Tick(0.01f);
-			TestEqual(TEXT("snake: 1.5x health"), Snake->GetMaxHealth(), Before * 1.5f * FGameSettings::Get().DifficultyScale(), 0.5f);
+			TestEqual(TEXT("snake: 2.25x health"), Snake->GetMaxHealth(), Before * 2.25f * FGameSettings::Get().DifficultyScale(), 0.5f);
 			Snake->Destroy();
 		}
 		AEnemyCreature* Enemy = World->SpawnActor<AEnemyCreature>();

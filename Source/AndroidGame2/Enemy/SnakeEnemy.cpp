@@ -44,7 +44,6 @@ ASnakeEnemy::ASnakeEnemy()
 	Kind = EEnemyKind::Snake;
 	GetCapsuleComponent()->InitCapsuleSize(30.f, 30.f);
 	UCharacterMovementComponent* Move = GetCharacterMovement();
-	Move->MaxWalkSpeed = FSnakeBrain::Speed;
 	Move->RotationRate = FRotator(0.f, 300.f, 0.f);
 	Move->MaxAcceleration = 4000.f;
 	Move->MaxStepHeight = 30.f;
@@ -56,6 +55,7 @@ void ASnakeEnemy::SetLength(float Metres)
 	LengthCm = FMath::Clamp(Metres, SpawnRules::SnakeMinLength, SpawnRules::SnakeMaxLength) * 100.f;
 	Radius = RadiusForLength(LengthCm);
 	Brain.LengthCm = LengthCm;
+	GetCharacterMovement()->MaxWalkSpeed = Brain.Speed();
 	MaxHealth = Health = HealthForLength(LengthCm);
 	// The capsule is the head: a ball as thick as the body, resting on the ground.
 	GetCapsuleComponent()->SetCapsuleSize(Radius * 1.1f, Radius * 1.1f, false);
@@ -67,6 +67,7 @@ void ASnakeEnemy::MakeAnaconda(float Metres)
 	// Not held to the forest snakes' 4-9 m: the anaconda is far longer (AnacondaMetres).
 	LengthCm = FMath::Max(Metres, 1.f) * 100.f;
 	Brain.LengthCm = LengthCm;
+	GetCharacterMovement()->MaxWalkSpeed = Brain.Speed();
 	MaxHealth = Health = HealthForLength(LengthCm);
 	Radius = AnacondaRadius(LengthCm);
 	GetCapsuleComponent()->SetCapsuleSize(Radius * 1.1f, Radius * 1.1f, false);
@@ -482,7 +483,7 @@ void ASnakeEnemy::Tick(float DeltaSeconds)
 	}
 	else if (Out.bMove)
 	{
-		Move->MaxWalkSpeed = FSnakeBrain::Speed;
+		Move->MaxWalkSpeed = Brain.Speed();
 		WeaveTime += DeltaSeconds;
 		// Anaconda glides with a broad, smooth predator sway (the lush S-curves travel down its 36-bone spine);
 		// the smaller primitive forest snakes keep their tighter weave.

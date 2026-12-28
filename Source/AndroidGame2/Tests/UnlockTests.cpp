@@ -9,11 +9,6 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUnlockChainTest, "AndroidGame2.Game.UnlockChai
 bool FUnlockChainTest::RunTest(const FString& Parameters)
 {
 	using namespace UnlockRules;
-	TestFalse(TEXT("extras not in the menu after 3 Lake days"), AreExtrasShown(3));
-	TestTrue(TEXT("extras in the menu after 4 Lake days"), AreExtrasShown(4));
-	TestFalse(TEXT("extras locked after 3 Lake days, even paid"), AreExtrasUnlocked(true, 3));
-	TestFalse(TEXT("extras locked after 4 Lake days, not paid"), AreExtrasUnlocked(false, 4));
-	TestTrue(TEXT("extras open: paid and 4 Lake days"), AreExtrasUnlocked(true, 4));
 	TestFalse(TEXT("survival locked at first"), IsSurvivalUnlocked(0));
 	TestFalse(TEXT("survival locked after 2 castle days"), IsSurvivalUnlocked(2));
 	TestTrue(TEXT("survival opens after 3 castle days"), IsSurvivalUnlocked(3));

@@ -150,7 +150,7 @@ public:
 	/** The DIFFICULTY sliders count only here (user's wish); every other mode is always at the default. */
 	bool HasDifficulty() const { return IsLakeCampaign() || bCastle; }
 	/** x every enemy's health in this mode, on top of the difficulty. */
-	float EnemyHealthFactor() const { return IsLakeCampaign() ? LevelPlans::LakeHealthFactor : 1.f; }
+	float EnemyHealthFactor() const { return IsLakeCampaign() ? LevelPlans::LakeHealthFactor : LevelPlans::EnemyHealthFactor; }
 	const TestRules::FTestConfig& GetTestConfig() const { return TestConfig; }
 	int32 GetTestTotal() const { return TestConfig.Total(); }
 	int32 GetTestKilled() const { return TestKilled; }
@@ -196,6 +196,8 @@ public:
 	/** Shop: HEAL (Shop::HealPrice: 40% of the max health), in every mode; once each time the shop comes up
 	 *  (start shop, end of a day / wave), however often it is closed and opened again. */
 	Shop::EResult BuyHeal();
+	/** Shop: MAX HEALTH (Shop::MaxHealthCost: +10% of the max health now), in every mode, no limit. */
+	Shop::EResult BuyMaxHealth();
 	bool IsShopHealUsed() const { return bShopHealUsed; }
 	int32 GetCastleBestKills() const { return CastleBestKills; }
 	int32 GetCastleBestWave() const { return CastleBestWave; }
@@ -203,23 +205,17 @@ public:
 	FString GetCastleRecordLine() const { return CastleSurvivalRules::RecordLine(CastleBestWave, CastleDaysBeaten); }
 	/** Screenshot tool: all days beaten, SecondsPerDay each. */
 	void WinCastleForShots(float SecondsPerDay);
-	/** Lake levels / castle days ever beaten. EXTRAS need Lake days, SURVIVAL's maps castle days (UnlockRules);
-	 *  in the store version EXTRAS are paid content too (DayLock: pay or wait). */
-	int32 GetLakeLevelsBeaten() const { return LakeLevelsBeaten; }
+	/** Castle days ever beaten: SURVIVAL's maps need them (UnlockRules). */
 	int32 GetCastleDaysBeaten() const { return CastleDaysBeaten; }
 	/** Store version with the review code typed: everything is open and the cheat codes work (else none there). */
 	bool IsReviewer() const { return DayLock::IsStoreBuild() && Lock.bReviewer; }
 	bool AreCodesAllowed() const { return !DayLock::IsStoreBuild() || Lock.bReviewer; }
-	bool AreExtrasPaidFor() const { return !DayLock::IsStoreBuild() || Lock.AreExtrasPaidFor(); }
-	bool AreExtrasShown() const { return IsReviewer() || UnlockRules::AreExtrasShown(LakeLevelsBeaten); }
-	bool AreExtrasUnlocked() const { return IsReviewer() || UnlockRules::AreExtrasUnlocked(AreExtrasPaidFor(), LakeLevelsBeaten); }
-	/** The locked EXTRAS button: the lock screen (its wait begins only if day 10 is beaten). */
-	void ShowExtrasLocked() { ShowLocked(LakeLevelsBeaten); }
+	/** EXTRAS (every mode but the Lake): in the store version paid content, the only thing locked there (DayLock). */
+	bool AreExtrasUnlocked() const { return !DayLock::IsStoreBuild() || Lock.IsOpen(); }
+	void ShowExtrasLocked();
 	bool IsSurvivalUnlocked() const { return IsReviewer() || UnlockRules::IsSurvivalUnlocked(CastleDaysBeaten); }
-	/** Store version (DayLock): is this Lake day still locked, the lock itself, the price to show, and the once-a-frame
-	 *  look at the clock and at Google Play (called by the HUD, so it also runs in the paused menus). */
-	bool IsLakeDayLocked(int32 Day) const { return DayLock::IsStoreBuild() && !Lock.IsOpen(Day); }
-	const DayLock::FState& GetDayLock() const { return Lock; }
+	/** Store version: the price to show, and the once-a-frame look at Google Play (called by the HUD, so it also runs in the
+	 *  paused menus). */
 	const FString& GetFullGamePrice() const { return FullGamePrice; }
 	void TickStore();
 	bool IsNewCastleKillsRecord() const { return bNewCastleKillsRecord; }
@@ -512,10 +508,7 @@ private:
 	void OfferCastleDayBeaten(int32 Day);
 	DayLock::FState Lock;
 	FString FullGamePrice; // empty until Google Play has told it
-	void SaveDayLock();
-	/** Shows the lock screen; its wait starts now if it hasn't yet and BeatenDay is the last free one. */
-	void ShowLocked(int32 BeatenDay);
-	void ShowDayLocked() { ShowLocked(Lock.LastOpenDay); }
+	void SaveLock();
 	bool bNewCastleKillsRecord = false;
 	bool bNewCastleWaveRecord = false;
 	float CastlePrepElapsed = 0.f;

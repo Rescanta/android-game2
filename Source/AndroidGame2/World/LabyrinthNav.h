@@ -38,6 +38,10 @@ public:
 
 	/** Cells one can stand in whose way to there is MinSteps..MaxSteps cells long, nearest first. */
 	TArray<int32> CellsAround(const FVector& Feet, int32 MinSteps, int32 MaxSteps, bool bFly) const;
+	/** Somebody waiting there paces to and fro between his cell and this one: at most PatrolCells down one of its corridors,
+	 *  Random01 picks which. INDEX_NONE = nowhere to go. */
+	static constexpr int32 PatrolCells = 2;
+	int32 PatrolCell(const FVector& Feet, float Random01) const;
 	/** The middle of a cell, on its floor. */
 	FVector CellFloor(int32 Cell) const;
 	/** Has this storey the sky over it? */

@@ -124,8 +124,11 @@ public:
 	void ResetToSpawn(const FTransform& Spawn);
 	void SetHealth(float InHealth) { Health = FMath::Clamp(InHealth, 1.f, MaxHealth); }
 	/** Health without the timed bonuses (what a save keeps). */
-	float GetBaseMaxHealth() const { return BaseMaxHealth; }
-	float GetHealthToSave() const { return FMath::Min(Health, BaseMaxHealth); }
+	float GetBaseMaxHealth() const;
+	float GetHealthToSave() const { return FMath::Min(Health, GetBaseMaxHealth()); }
+	/** MAX HEALTH upgrades bought in the shop (Shop::MaxHealthWith). A higher level gives the added health at once too. */
+	int32 GetMaxHealthLevel() const { return MaxHealthLevel; }
+	void SetMaxHealthLevel(int32 Level);
 	/** Code invincibility10: on for Seconds (0 = off). */
 	void SetInvincible(float Seconds) { InvincibleLeft = FMath::Max(0.f, Seconds); }
 	bool IsInvincible() const { return InvincibleLeft > 0.f; }
@@ -201,6 +204,7 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Player")
 	float MaxHealth = 240.f;
+	int32 MaxHealthLevel = 0;
 	/** The lake's crocodile: strikes the moment the feet are 35 cm+ deep in the lake (CrocodileRules). */
 	CrocodileRules::FWatch CrocWatch;
 	/** Hidden landmines on the Lake map (wooden pier and top of the brick house). */

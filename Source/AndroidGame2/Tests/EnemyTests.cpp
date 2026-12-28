@@ -355,7 +355,6 @@ bool FEnemyBodiesTest::RunTest(const FString& Parameters)
 {
 	TestTrue(TEXT("Wings about the creature's size"), FMath::Abs(AEnemyCreature::WingLength - AEnemyCreature::HeightCm) <= 0.15f * AEnemyCreature::HeightCm);
 	TestTrue(TEXT("Claws about hand size (15-25 cm)"), AEnemyCreature::ClawLength >= 15.f && AEnemyCreature::ClawLength <= 25.f);
-	TestEqual(TEXT("Player walks at the creatures' base run speed"), AFPSCharacter::WalkSpeed, FCreatureBrain::ChaseSpeed);
 	TestEqual(TEXT("Player has 240 health points"), GetDefault<AFPSCharacter>()->GetMaxHealth(), 240.f);
 	TestEqual(TEXT("Giant club head 1.5x the original"), AEnemyCreature::ClubHeadScale, 1.5f);
 	{

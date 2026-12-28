@@ -87,8 +87,8 @@ public:
 	/** LABYRINTH: cells to go to its target through the passages, -1 = no way there. */
 	int32 GetMazeSteps() const { return MazeSteps; }
 	bool CanSeeTarget() const { return bLineOfSight; }
-	/** LABYRINTH: it stands where it is until it sees somebody to go for (or is hurt), and is after them from then on. */
-	void WaitToSee() { bWaitsToSee = true; }
+	/** LABYRINTH: it stays about where it is until it sees somebody to go for (or is hurt), and is after them from then on. */
+	virtual void WaitToSee() { bWaitsToSee = true; }
 	bool IsWaitingToSee() const { return bWaitsToSee; }
 	static constexpr float SeesWithinCm = 7000.f;
 	/** Can the gunner's kick throw it back? */

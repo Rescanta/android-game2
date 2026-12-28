@@ -11,7 +11,7 @@ float SpawnRules::ArrivalSeconds(const FLakeTerrain& Terrain, const FVector2D& F
 	for (float T = 0.f; T < GiveUp; T += Step)
 	{
 		const float Left = FVector2D::Distance(P, To);
-		const float Speed = (Left * 100.f <= FCreatureBrain::AlertSightRange ? FCreatureBrain::ChaseSpeed : FCreatureBrain::WalkSpeed) * VariantRules::NormalSpeedFactor / 100.f;
+		const float Speed = (Left * 100.f <= FCreatureBrain::AlertSightRange ? FCreatureBrain::ChaseSpeed : FCreatureBrain::WalkSpeed) / 100.f;
 		if (Left - Reach <= Speed * Step)
 		{
 			return T + FMath::Max(0.f, Left - Reach) / Speed;

@@ -195,8 +195,7 @@ void ALakeGameMode::BeginPlay()
 			: UnlockRules::LakeLevelsFromOldRecord(Saves->BestScoreLevel);
 		CastleDaysBeaten = Saves->BestCastleDayBeaten >= 0 ? Saves->BestCastleDayBeaten
 			: UnlockRules::CastleDaysFromOldRecord(Saves->BestCastleWave > 0 ? CastleSurvivalRules::DayOfWave(Saves->BestCastleWave) : 0);
-		Lock = DayLock::FState::FromSave(Saves->bFullGame, Saves->LastOpenDay, Saves->DayWaitStart);
-		Lock.bReviewer = Saves->bReviewer;
+		Lock = DayLock::FState::FromSave(Saves->bFullGame, Saves->bReviewer, Saves->LastOpenDay);
 		LabyrinthHighestBeaten = FMath::Max(0, Saves->LabyrinthHighestBeaten);
 		LabyrinthHighestReached = LabyrinthRules::ReachedAfterUpdate(Saves->LabyrinthHighestReached, LabyrinthHighestBeaten, Saves->LabyrinthLevelsThen);
 		LabyrinthBestTimes = Saves->LabyrinthBestTimes;
@@ -209,29 +208,23 @@ void ALakeGameMode::BeginPlay()
 	}
 }
 
-void ALakeGameMode::SaveDayLock()
+void ALakeGameMode::SaveLock()
 {
 	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
 	{
 		Saves->bFullGame = Lock.bOwned;
 		Saves->bReviewer = Lock.bReviewer;
-		Saves->LastOpenDay = Lock.LastOpenDay;
-		Saves->DayWaitStart = Lock.WaitStart;
 		Saves->Write();
 	}
 }
 
-void ALakeGameMode::ShowLocked(int32 BeatenDay)
+void ALakeGameMode::ShowExtrasLocked()
 {
-	if (Lock.BeginWait(BeatenDay, FDateTime::UtcNow()))
-	{
-		SaveDayLock();
-	}
 	if (const APlayerController* PC = GetWorld()->GetFirstPlayerController())
 	{
 		if (AFPSHUD* HUD = PC->GetHUD<AFPSHUD>())
 		{
-			HUD->SetScreen(EMenuScreen::DayLocked);
+			HUD->SetScreen(EMenuScreen::ExtrasLocked);
 		}
 	}
 }
@@ -244,17 +237,6 @@ void ALakeGameMode::TickStore()
 	}
 	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	AFPSHUD* HUD = PC ? PC->GetHUD<AFPSHUD>() : nullptr;
-	bool bChanged = false;
-	const int32 WaitedFor = Lock.NextLockedDay();
-	if (Lock.Update(FDateTime::UtcNow()))
-	{
-		bChanged = true;
-		if (HUD && Lock.IsOpen(WaitedFor) && HUD->GetScreen() == EMenuScreen::DayLocked)
-		{
-			HUD->SetScreen(EMenuScreen::None);
-			HUD->SetNotice(TEXT("The wait is over: the last Lake missions and EXTRAS are open!"));
-		}
-	}
 	StoreBilling::FNews News;
 	if (StoreBilling::Consume(News))
 	{
@@ -265,20 +247,16 @@ void ALakeGameMode::TickStore()
 		if (News.bOwnershipKnown && News.bOwned != Lock.bOwned)
 		{
 			Lock.bOwned = News.bOwned;
-			bChanged = true;
-			if (HUD && Lock.bOwned && HUD->GetScreen() == EMenuScreen::DayLocked)
+			SaveLock();
+			if (HUD && Lock.bOwned && HUD->GetScreen() == EMenuScreen::ExtrasLocked)
 			{
-				HUD->SetScreen(EMenuScreen::None);
+				HUD->SetScreen(EMenuScreen::Extras);
 			}
 		}
 		if (HUD && !News.Message.IsEmpty())
 		{
 			HUD->SetNotice(News.Message, News.bOwned);
 		}
-	}
-	if (bChanged)
-	{
-		SaveDayLock();
 	}
 }
 
@@ -719,6 +697,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 		{
 			// Survival 2, Grand Castle and Big Castle start with Handgun (Pistol) + Knife; other modes start with Knife only.
 			Player->GetArsenalMutable() = bMulti ? MultiRules::StartingArsenal() : (bSurvival2 || bGrandCastle || bBigCastle) ? Survival2Rules::StartingArsenal() : FArsenal::Starting();
+			Player->SetMaxHealthLevel(0);
 			if (bLabyrinth)
 			{
 				BeginLabyrinthFoes(*Player); // pistol, shotgun, rifle, knife and some grenades
@@ -1321,12 +1300,6 @@ void ALakeGameMode::EndDay()
 	RecordScore();
 	UGameplayStatics::SetGamePaused(this, true);
 	SetMenuModeAll(true);
-	if (IsLakeCampaign() && !bLakeVictory && IsLakeDayLocked(DayClock.Day + 1))
-	{
-		// Store version: the next day is locked. Saved by itself, so nobody has to beat these days again after the wait.
-		SaveGame(FString());
-		ShowDayLocked();
-	}
 	if (bSurvival2)
 	{
 		// Survival 2: shop opens automatically after every single wave!
@@ -1374,11 +1347,6 @@ void ALakeGameMode::NextDay()
 		Kills = 0;
 		TestKilled = 0;
 		GoToDay(1);
-		return;
-	}
-	if (IsLakeCampaign() && IsLakeDayLocked(DayClock.Day + 1))
-	{
-		ShowDayLocked();
 		return;
 	}
 	GoToDay(DayClock.Day + 1);
@@ -1445,7 +1413,7 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 	if (DayLock::IsStoreBuild() && DayLock::IsReviewCode(Typed))
 	{
 		Lock.bReviewer = true;
-		SaveDayLock();
+		SaveLock();
 		return TEXT("Review code accepted: everything is unlocked");
 	}
 	const Codes::FCode Code = AreCodesAllowed() ? Codes::Parse(Typed) : Codes::FCode(); // no cheats in the store version
@@ -1543,6 +1511,7 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 	// Saved at the end of a day: the next load starts the following day (or Day 1 after the Lake's victory for New Game+).
 	E.Day = bLakeVictory ? 1 : (MatchState == ELakeMatchState::DayEnd ? DayClock.Day + 1 : DayClock.Day);
 	E.Health = bLakeVictory ? Player->GetMaxHealth() : Player->GetHealthToSave();
+	E.MaxHealthLevel = Player->GetMaxHealthLevel();
 	E.Money = Euros;
 	// (After the Lake's victory the save is a new play from day 1: its time, kills and headshots start over.)
 	E.Kills = bLakeVictory ? 0 : Kills;
@@ -1590,12 +1559,7 @@ bool ALakeGameMode::LoadGame(int32 Index)
 		return false;
 	}
 	const FLakeSaveEntry& S = Saves[Index];
-	if (!S.bSurvival && !S.bCastle && IsLakeDayLocked(S.Day))
-	{
-		ShowDayLocked();
-		return true;
-	}
-	if ((S.bSurvival || S.bCastle) && !AreExtrasPaidFor())
+	if ((S.bSurvival || S.bCastle) && !AreExtrasUnlocked())
 	{
 		ShowExtrasLocked();
 		return true;
@@ -1642,6 +1606,7 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 	{
 		Entry.RestoreArsenal(Player->GetArsenalMutable());
 		Player->WeaponsChanged();
+		Player->SetMaxHealthLevel(Entry.MaxHealthLevel);
 		Player->SetHealth(Entry.Health);
 		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 		{
@@ -3583,6 +3548,22 @@ Shop::EResult ALakeGameMode::BuyHeal()
 	if (R == Shop::EResult::Ok)
 	{
 		Player->Heal(Health - Player->GetHealth());
+	}
+	return R;
+}
+
+Shop::EResult ALakeGameMode::BuyMaxHealth()
+{
+	AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (!Player || Player->IsDead())
+	{
+		return Shop::EResult::NotAvailable;
+	}
+	int32 Level = Player->GetMaxHealthLevel();
+	const Shop::EResult R = Shop::BuyMaxHealth(Level, Euros);
+	if (R == Shop::EResult::Ok)
+	{
+		Player->SetMaxHealthLevel(Level);
 	}
 	return R;
 }

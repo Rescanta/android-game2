@@ -22,8 +22,8 @@ namespace SlimeRules
 	inline float WidthCm(int32 Generation) { return Generation <= 0 ? 170.f : 85.f; }
 	inline float Health(int32 Generation) { return Generation <= 0 ? 200.f : 50.f; }
 	inline float BiteDamage(int32 Generation) { return Generation <= 0 ? 20.f : 8.f; }
-	/** Ground speed while in the air (cm/s); small ones are quicker. */
-	inline float HopSpeed(int32 Generation) { return Generation <= 0 ? 700.f : 820.f; }
+	/** Ground speed while in the air (cm/s): half as wide, so slower (the square root of its size). */
+	inline float HopSpeed(int32 Generation) { return Generation <= 0 ? 700.f : 495.f; }
 
 	/** One hop: squash, then in the air (moving), then the landing splat (bites here). Seconds. */
 	constexpr float SquashS = 0.28f;

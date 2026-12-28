@@ -1,4 +1,5 @@
 #include "Player/FPSCharacter.h"
+#include "Game/Shop.h"
 #include "Components/SpotLightComponent.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialParameterCollection.h"
@@ -223,7 +224,7 @@ void AFPSCharacter::Revive(const FTransform& Spawn)
 	{
 		return;
 	}
-	MaxHealth = BaseMaxHealth;
+	MaxHealth = GetBaseMaxHealth();
 	Health = MaxHealth;
 	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 	ResetToSpawn(Spawn);
@@ -724,6 +725,20 @@ float AFPSCharacter::GetHealthBonusLeft() const
 	return Left;
 }
 
+float AFPSCharacter::GetBaseMaxHealth() const
+{
+	return Shop::MaxHealthWith(BaseMaxHealth, MaxHealthLevel);
+}
+
+void AFPSCharacter::SetMaxHealthLevel(int32 Level)
+{
+	const float Before = GetBaseMaxHealth();
+	MaxHealthLevel = FMath::Max(0, Level);
+	const float Added = GetBaseMaxHealth() - Before; // (a timed bonus stays on top)
+	MaxHealth += Added;
+	Health = FMath::Clamp(Health + FMath::Max(0.f, Added), 0.f, MaxHealth);
+}
+
 void AFPSCharacter::UpdateCodes(float DeltaSeconds)
 {
 	InvincibleLeft = FMath::Max(0.f, InvincibleLeft - DeltaSeconds);
@@ -734,7 +749,7 @@ void AFPSCharacter::UpdateCodes(float DeltaSeconds)
 		if (B.Left <= 0.f)
 		{
 			// The bonus wears off: the max goes back down (health only drops if it is now over the max).
-			MaxHealth = FMath::Max(BaseMaxHealth, MaxHealth - B.Amount);
+			MaxHealth = FMath::Max(GetBaseMaxHealth(), MaxHealth - B.Amount);
 			Health = FMath::Min(Health, MaxHealth);
 			HealthBonuses.RemoveAt(i);
 		}

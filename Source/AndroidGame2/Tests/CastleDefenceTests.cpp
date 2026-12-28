@@ -9,6 +9,7 @@
 #include "Enemy/EnemyBrains.h"
 #include "Enemy/CreatureBrain.h"
 #include "Game/CastleSurvivalRules.h"
+#include "Game/LevelPlan.h"
 #include "Game/DayCycle.h"
 #include "Game/GameSettings.h"
 #include "Game/Rewards.h"
@@ -98,7 +99,7 @@ bool FCastleDefenceGiantTest::RunTest(const FString& Parameters)
 	for (int32 D = 1; D <= Days; ++D)
 	{
 		TestEqual(*FString::Printf(TEXT("day %d: how many giants"), D), GiantCountOnDay(D), Counts[D - 1]);
-		const FString Said = FString::Printf(TEXT("+ %d GIANTS come in through the broken gate  -  6525 HP each"), Counts[D - 1]);
+		const FString Said = FString::Printf(TEXT("+ %d GIANTS come in through the broken gate  -  %d HP each"), Counts[D - 1], FMath::RoundToInt(GiantHealth() * LevelPlans::EnemyHealthFactor));
 		TestEqual(*FString::Printf(TEXT("day %d: the briefing says how many"), D),
 			DayBriefing(D, 1).ContainsByPredicate([&](const FBriefingLine& L) { return L.Text.Contains(Said); }), Counts[D - 1] > 1);
 	}
@@ -110,8 +111,6 @@ bool FCastleDefenceGiantTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("wave 6, 7 of 8 left: breaks in"), GiantBreaksIn(W6, 7, 8));
 	TestFalse(TEXT("wave 5 never"), GiantBreaksIn(W6 - 1, 0, 8));
 	TestTrue(TEXT("fits through the 4.4 m gate"), GiantHeightMetres < 4.4f);
-	// Giants walk as fast as the player walks.
-	TestEqual(TEXT("giant walk = player walk"), FGiantBrain::WalkSpeed, AFPSCharacter::WalkSpeed);
 	return true;
 }
 
@@ -197,12 +196,16 @@ bool FGiantStoneThrowTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("one rock out of the ground thrown"), FromGround, 1);
 
-	// Gait: every giant walks, at the player's walk speed; never in slow motion.
+	// Gait: a bigger giant walks and runs faster, his steps always at their natural pace; a walk can be outwalked, a run only outrun.
 	for (float M = 4.f; M <= 8.f; M += 0.25f)
 	{
-		TestTrue(TEXT("walks"), GiantGait::Walks(M));
-		const float Rate = GiantGait::ClipRate(FGiantBrain::WalkSpeed, M, true);
-		TestTrue(FString::Printf(TEXT("%.2f m giant's steps play at %.2fx"), M, Rate), Rate >= 1.f && Rate <= 2.35f);
+		const float Walk = GiantGait::WalkSpeed(M), Run = GiantGait::RunSpeed(M);
+		TestTrue(TEXT("bigger = faster"), GiantGait::WalkSpeed(M + 0.25f) > Walk && GiantGait::RunSpeed(M + 0.25f) > Run);
+		TestTrue(TEXT("walks slower than the player"), Walk < AFPSCharacter::WalkSpeed);
+		TestTrue(TEXT("runs faster than the player walks"), Run > AFPSCharacter::WalkSpeed);
+		TestTrue(TEXT("walk clip for the walk, run clip for the run"), GiantGait::PlaysWalk(Walk, M) && !GiantGait::PlaysWalk(Run, M));
+		TestNearlyEqual(TEXT("walk clip at 1x"), GiantGait::ClipRate(Walk, M, true), 1.f, 0.001f);
+		TestNearlyEqual(TEXT("run clip a little heavier"), GiantGait::ClipRate(Run, M, false), GiantGait::RunRate, 0.001f);
 	}
 
 	// The stone lands on its target under gravity.
@@ -238,6 +241,21 @@ bool FMoneyShopRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("tops up to max only"), Shop::BuyHeal(Health, 240.f, Money, bUsed) == Shop::EResult::Ok && FMath::IsNearlyEqual(Health, 240.f));
 	bUsed = false;
 	TestTrue(TEXT("full: nothing to heal, not used up"), Shop::BuyHeal(Health, 240.f, Money, bUsed) == Shop::EResult::Maxed && Money == 600 && !bUsed);
+
+	// MAX HEALTH: +10% of the health now for 10000, each further one 10% dearer than the last; no limit.
+	int32 Level = 0;
+	Money = 9999;
+	TestTrue(TEXT("max health: can't afford it"), Shop::BuyMaxHealth(Level, Money) == Shop::EResult::NotEnoughMoney && Level == 0 && Money == 9999);
+	Money = 10000 + 11000 + 12100;
+	const float Wanted[] = { 240.f, 264.f, 290.f, 319.f };
+	for (int32 i = 0; i < 3; ++i)
+	{
+		TestEqual(FString::Printf(TEXT("max health after %d"), i), Shop::MaxHealthWith(240.f, Level), Wanted[i]);
+		TestTrue(TEXT("bought"), Shop::BuyMaxHealth(Level, Money) == Shop::EResult::Ok);
+	}
+	TestEqual(TEXT("max health after 3"), Shop::MaxHealthWith(240.f, Level), Wanted[3]);
+	TestEqual(TEXT("10000 + 11000 + 12100 paid"), Money, 0);
+	TestTrue(TEXT("never a broken price"), Shop::MaxHealthCost(1000) > Shop::MaxHealthCost(50) && Shop::MaxHealthCost(50) > 1000000);
 
 	TestEqual(TEXT("castle map 20000"), Shop::CastleMapPrice, 20000);
 	TestEqual(TEXT("upgrades start at 400"), Shop::UpgradeCost(0), 400);
