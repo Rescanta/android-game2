@@ -76,7 +76,7 @@ namespace SpawnRules
 		case EEnemyKind::Mosquito:
 		case EEnemyKind::Sentinel:
 		case EEnemyKind::Crocodile:
-		case EEnemyKind::Spider: return false; // not in the waves (spiders come at night: NightSpiderRules)
+		case EEnemyKind::Spider: return false; // not in the computed waves
 		default: return true;
 		}
 	}
@@ -221,7 +221,7 @@ namespace SpawnRules
 		FVector2D Entry = FVector2D::ZeroVector; // on the grass
 	};
 	/**
-	 * Every enemy that comes onto the Lake map (day 12's bosses too; not day 6's 40 trees nor the lake's own snake) comes from across the
+	 * Every enemy that comes onto the Lake map (day 12's bosses too; not day 6's last waves nor the lake's own snake) comes from across the
 	 * lake from the STARTING POINT, wherever the player is (user's wish; within ~35 degrees of straight across). It starts this far
 	 * (metres) past the boundary: 9 m behind the last, solid fog sheet (FLakeTerrain::FogDepth), so that even the biggest giant isn't
 	 * seen appearing by somebody who stands right at the fog there (user's wish). False if there is no place right now.
@@ -231,7 +231,7 @@ namespace SpawnRules
 	/** Flyers start no higher than this (metres; the fog is solid up to FLakeTerrain::FogSolidMetres) and climb to their own height on the way. */
 	constexpr float FlyStartMaxHeight = 9.f;
 
-	/** Day 6's trees come out of the fog all round the map instead (user's wish): number Turn (0, 1, 2...) of them, well spread whatever their
+	/** Day 6's last waves (FSpawnUnit::bAround) come out of the fog all round the map instead (user's wish): number Turn (0, 1, 2...) of them, well spread whatever their
 	 *  number, at the nearest free place to its own direction that is AroundMinDistance or more from the player. */
 	constexpr float AroundMinDistance = 40.f;
 	ANDROIDGAME2_API bool ChooseAroundEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, int32 Turn, FWoodsEntry& Out);

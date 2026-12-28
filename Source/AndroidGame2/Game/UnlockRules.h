@@ -4,7 +4,7 @@
 
 /**
  * Mode unlock chain: beat 3 Castle Defence days -> SURVIVAL's maps (FOG / RUINS) unlock. Progress is kept in "LakeSaves"
- * (BestCastleDayBeaten). EXTRAS itself needs nothing beaten (in the store version it is paid content: DayLock). Plain C++, unit tested (Tests/UnlockTests.cpp).
+ * (BestCastleDayBeaten). EXTRAS itself needs nothing beaten (the store version has its own lock: DayLock). Plain C++, unit tested (Tests/UnlockTests.cpp).
  */
 namespace UnlockRules
 {

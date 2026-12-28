@@ -11,13 +11,16 @@
 #endif
 
 /**
- * The Google Play version's lock: every Lake mission is free; EXTRAS (all other modes) is paid content, opened for good with one
- * payment. The user's own phone build has no lock. Plain C++, unit tested (Tests/DayLockTests.cpp).
+ * The Google Play version's lock: every Lake mission is free; EXTRAS (all other modes) opens for good with one payment, or by itself
+ * 14 days after Lake mission 4 was first beaten. The user's own phone build has no lock. Plain C++, unit tested (Tests/DayLockTests.cpp).
  */
 namespace DayLock
 {
-	/** Older versions opened everything after a 41-day wait too: ULakeSaveGame::LastOpenDay is this once it was over. */
+	/** ULakeSaveGame::LastOpenDay is this once the wait is over (also the 41-day one of older versions). */
 	inline constexpr int32 WaitedOut = 1000000;
+	/** Beating this Lake mission starts the wait; when it is over EXTRAS is open without paying. */
+	inline constexpr int32 WaitMission = 4;
+	inline constexpr int32 WaitDays = 14;
 	/** The one-time product in Play Console (must have exactly this id). */
 	inline constexpr const TCHAR* ProductId = TEXT("full_game");
 	/** The buy button. Price = what Google Play told, in the player's own currency; not known (yet) = no price at all: it differs
@@ -58,18 +61,69 @@ namespace DayLock
 		bool bReviewer = false;
 		/** Paid: open for good. */
 		bool bOwned = false;
-		/** Waited for in an older version: stays open. */
+		/** The wait is over: open for good. */
 		bool bWaited = false;
+		/** When the wait began (UTC, the phone's clock); 0 = it isn't running. */
+		FDateTime WaitStart = FDateTime(0);
 
-		static FState FromSave(bool bOwned, bool bReviewer, int32 LastOpenDay)
+		static FState FromSave(bool bOwned, bool bReviewer, int32 LastOpenDay, FDateTime WaitStart = FDateTime(0))
 		{
 			FState S;
 			S.bOwned = bOwned;
 			S.bReviewer = bReviewer;
 			S.bWaited = LastOpenDay >= WaitedOut;
+			S.WaitStart = S.bWaited ? FDateTime(0) : WaitStart;
 			return S;
 		}
 
 		bool IsOpen() const { return bOwned || bReviewer || bWaited; }
+		bool IsWaiting() const { return !bWaited && WaitStart.GetTicks() > 0; }
+
+		/** Starts the wait once mission WaitMission has been beaten (never again after that). True = it began now. */
+		bool BeginWait(int32 MissionsBeaten, FDateTime Now)
+		{
+			if (MissionsBeaten < WaitMission || bWaited || IsWaiting())
+			{
+				return false;
+			}
+			WaitStart = Now;
+			return true;
+		}
+
+		/** True = something changed that must be saved: the wait is over, or the clock was turned back (it starts again from now,
+		 *  or it could last for years). */
+		bool Update(FDateTime Now)
+		{
+			if (!IsWaiting())
+			{
+				return false;
+			}
+			if (Now < WaitStart)
+			{
+				WaitStart = Now;
+				return true;
+			}
+			if (Now - WaitStart < FTimespan::FromDays(WaitDays))
+			{
+				return false;
+			}
+			bWaited = true;
+			WaitStart = FDateTime(0);
+			return true;
+		}
+
+		FTimespan TimeLeft(FDateTime Now) const
+		{
+			return IsWaiting() ? FMath::Max(FTimespan::Zero(), WaitStart + FTimespan::FromDays(WaitDays) - Now) : FTimespan::Zero();
+		}
 	};
+
+	/** "13 days 05:12:33", "1 day 00:00:01", "05:12:33": whole seconds, rounded up. */
+	inline FString FormatLeft(FTimespan Left)
+	{
+		const int64 Seconds = FMath::Max<int64>(0, (Left.GetTicks() + ETimespan::TicksPerSecond - 1) / ETimespan::TicksPerSecond);
+		const int32 Days = int32(Seconds / 86400), Rest = int32(Seconds % 86400);
+		const FString Clock = FString::Printf(TEXT("%02d:%02d:%02d"), Rest / 3600, Rest / 60 % 60, Rest % 60);
+		return Days == 0 ? Clock : FString::Printf(TEXT("%d %s %s"), Days, Days == 1 ? TEXT("day") : TEXT("days"), *Clock);
+	}
 }

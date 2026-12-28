@@ -7,6 +7,7 @@
 #include "EngineUtils.h"
 #include "World/FallenTree.h"
 #include "World/ChickenHut.h"
+#include "World/HutArchers.h"
 #include "Game/GameSettings.h"
 #include "Engine/OverlapResult.h"
 #include "Game/MultiRules.h"
@@ -2708,6 +2709,11 @@ void ALakeWorld::BuildChickenHut()
 	{
 		ChickenHut->StartWalking(this);
 	}
+}
+
+bool ALakeWorld::IsChickenHutOnDay(int32 Day)
+{
+	return HutArcherRules::IsHutOnDay(Day);
 }
 
 void ALakeWorld::SetChickenHutPresent(bool bPresent)

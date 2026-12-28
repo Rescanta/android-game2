@@ -1312,7 +1312,7 @@ void ALakeShotDirector::Setup()
 		Brief.HudMode = 2;
 		Brief.Special = 9;
 		Shots.Add(Brief);
-		for (const int32 D : { 1, 6, 11 })
+		for (const int32 D : { 1, 4, 5, 6, 7, 8, 11 })
 		{
 			FShot Other{ FString::Printf(TEXT("35_day%02d_briefing"), D), Brief.View };
 			Other.HudMode = 2;
@@ -2230,7 +2230,8 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 						{
 							Me->SetInvincible(60.f); // (the game runs on, among the giants posed for other shots)
 						}
-						UE_LOG(LogTemp, Display, TEXT("Extras lock check: locked %d, after mission 10 comes %d"), bLocked, GM->GetDayClock().Day);
+						UE_LOG(LogTemp, Display, TEXT("Extras lock check: locked %d, after mission 10 comes %d, waiting %d, left %s"), bLocked, GM->GetDayClock().Day,
+							GM->GetExtrasLock().IsWaiting(), *DayLock::FormatLeft(GM->GetExtrasLock().TimeLeft(FDateTime::UtcNow())));
 					}
 				}
 				else if (M == 24)

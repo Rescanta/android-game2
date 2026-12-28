@@ -1387,8 +1387,11 @@ void AFPSHUD::DrawMenu()
 		SplitRow(Top + Step, RowH, EMenuButton::Extras, TEXT("EXTRAS"), EMenuButton::Load, TEXT("LOAD"));
 		if (GM)
 		{
-			// (Store version, not paid: tapping it shows the lock screen.)
-			Text(GM->AreExtrasUnlocked() ? TEXT("Labyrinth, Castle Defence, Survival") : TEXT("paid content"), FVector2D(Left.GetCenter().X, Top + Step + RowH * UIScale * 0.84f),
+			// (Store version, locked: tapping it shows the lock screen.)
+			const FString Hint = GM->AreExtrasUnlocked() ? FString(TEXT("Labyrinth, Castle Defence, Survival"))
+				: GM->GetExtrasLock().IsWaiting() ? TEXT("free in ") + DayLock::FormatLeft(GM->GetExtrasLock().TimeLeft(FDateTime::UtcNow()))
+				: FString(TEXT("paid content"));
+			Text(Hint, FVector2D(Left.GetCenter().X, Top + Step + RowH * UIScale * 0.84f),
 				0.62f, FLinearColor(1.f, 0.8f, 0.35f, 1.f));
 		}
 		SplitRow(Top + 2.f * Step, RowH, EMenuButton::TestMode, TEXT("TEST"), EMenuButton::Info, TEXT("INFO"));
@@ -1454,7 +1457,7 @@ void AFPSHUD::DrawExtrasLocked()
 	}
 	const FLinearColor Gold(1.f, 0.85f, 0.35f);
 	Text(TEXT("EXTRAS ARE LOCKED"), FVector2D(W * 0.5f, H * 0.13f), 3.f, Gold);
-	Text(TEXT("This is paid content. All missions at the Lake are free."), FVector2D(W * 0.5f, H * 0.24f), 1.2f, White);
+	Text(TEXT("All missions at the Lake are free."), FVector2D(W * 0.5f, H * 0.24f), 1.2f, White);
 	Text(TEXT("You get four more game modes:"), FVector2D(W * 0.5f, H * 0.33f), 1.2f, White);
 	Text(TEXT("Labyrinth, Castle Defence, Survival and Multiplayer"), FVector2D(W * 0.5f, H * 0.395f), 1.5f, Gold);
 	const FVector2D Size(900.f * S, 130.f * S);
@@ -1462,8 +1465,12 @@ void AFPSHUD::DrawExtrasLocked()
 	const FBox2D Buy(Pos, Pos + Size);
 	AddButton(Buy, DayLock::BuyLabel(GM->GetFullGamePrice()), EMenuButton::BuyFullGame, 0, true);
 	NewGameRect = Buy;
-	Text(TEXT("Pay once, yours for good."), FVector2D(W * 0.5f, H * 0.66f), 1.05f, White);
-	const FVector2D BackPos(W * 0.5f - 220.f * S, H * 0.74f);
+	Text(TEXT("Pay once, yours for good."), FVector2D(W * 0.5f, H * 0.645f), 1.05f, White);
+	const DayLock::FState& Lock = GM->GetExtrasLock();
+	Text(Lock.IsWaiting() ? TEXT("Or free in ") + DayLock::FormatLeft(Lock.TimeLeft(FDateTime::UtcNow()))
+		: FString::Printf(TEXT("Or free %d days after you beat mission %d at the Lake."), DayLock::WaitDays, DayLock::WaitMission),
+		FVector2D(W * 0.5f, H * 0.715f), 1.3f, Gold);
+	const FVector2D BackPos(W * 0.5f - 220.f * S, H * 0.78f);
 	AddButton(FBox2D(BackPos, BackPos + FVector2D(440.f * S, 96.f * S)), TEXT("BACK"), EMenuButton::Back);
 	DrawNotice(H * 0.93f);
 }
@@ -2723,18 +2730,6 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 	{
 		Extras.Add(FString::Printf(TEXT("Archers in the hut on legs: %d left"), HutLeft));
 	}
-	if (const int32 SpidersLeft = GM->GetNightSpidersLeft())
-	{
-		Extras.Add(FString::Printf(TEXT("Spiders: %d left"), SpidersLeft));
-	}
-	if (const int32 TreesLeft = GM->GetNightLeft(EEnemyKind::Tree))
-	{
-		Extras.Add(FString::Printf(TEXT("Walking trees: %d left"), TreesLeft));
-	}
-	if (const int32 TwistedLeft = GM->GetNightLeft(EEnemyKind::Sentinel))
-	{
-		Extras.Add(FString::Printf(TEXT("Twisted trees: %d left"), TwistedLeft));
-	}
 	if (Extras.Num() > 0)
 	{
 		Text(FString::Join(Extras, TEXT("  -  ")), FVector2D(W * 0.5f, 194.f * UIScale), 0.85f, FLinearColor(1.f, 0.85f, 0.35f, 1.f));
@@ -2862,7 +2857,7 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 		OutlinedText(FString::Printf(TEXT("then the BRUTE WITH THE AXE: %d HP, one blow kills"), FMath::RoundToInt(CastleSurvivalRules::BossBrute::Health * LevelPlans::LakeHealthFactor)),
 			FVector2D(W * 0.5f, H * 0.617f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	}
-	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: the next comes when all are dead"), Plan.Total(), Plan.Waves.Num());
+	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: %s"), Plan.Total(), Plan.Waves.Num(), *Plan.NextWaveText());
 	if (Plan.bEndless)
 	{
 		Extra = TEXT("The waves and the archers keep coming until the brute with the axe is dead  -  then beware of the lake behind you: its crocodile is the last enemy");
@@ -2877,15 +2872,11 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 			FLinearColor(1.f, 0.85f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	}
 	Text(Extra, FVector2D(W * 0.5f, H * 0.66f), 0.85f, FLinearColor(0.85f, 0.85f, 0.85f, 0.95f));
-	if (Plan.Level == LevelPlans::NoAllyLevel)
-	{
-		Text(TEXT("No allies in this mission (unless you bought one)"), FVector2D(W * 0.5f, H * 0.71f), 0.85f, FLinearColor(1.f, 0.4f, 0.3f, 1.f));
-	}
-	else if (LevelPlans::GunnerHelps(Plan.Level))
+	if (GM->GetAllies().GunnerHelps(Plan.Level))
 	{
 		const bool bFallen = GM->HasGunnerFallen();
 		Text(bFallen ? TEXT("Your machine gunner has fallen: he only comes back in a new game from mission 1")
-			: TEXT("A machine gunner ally covers your back the whole mission (if he dies, he is gone for the rest of this game)"),
+			: TEXT("A machine gunner ally covers your back the whole mission (this mission only)"),
 			FVector2D(W * 0.5f, H * 0.71f), 0.85f, bFallen ? FLinearColor(1.f, 0.4f, 0.3f, 1.f) : FLinearColor(0.15f, 1.f, 0.25f, 1.f));
 	}
 	else if (Plan.bFighter)

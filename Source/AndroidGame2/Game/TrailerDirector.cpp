@@ -186,6 +186,7 @@ void ATrailerDirector::StartScene()
 		}
 		if (Scene == TEXT("hut"))
 		{
+			Lake->SetChickenHutPresent(true); // (no hut on day 2)
 			if (const AChickenHut* Hut = Lake->GetChickenHut())
 			{
 				const FVector Eye0 = Hut->GetActorTransform().TransformPosition(FVector(19.f, 24.f, 0.f) * 100.f);
