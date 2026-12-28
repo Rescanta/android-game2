@@ -350,9 +350,29 @@ FLevelPlan LevelPlans::Make(int32 Level)
 			Plan.Waves[0].Units.Add(Unit(EEnemyKind::Giant));
 		}
 	}
-	if (Level == NoBigWaveLevel)
+	if (!HasBigWaves(Level))
 	{
 		Plan.Waves.RemoveAll([](const FWave& W) { return W.bBig; });
+	}
+	if (IsHard(Level))
+	{
+		for (FWave& W : Plan.Waves)
+		{
+			// The carried ones stay (every flyer trio carries somebody), the last of the others go.
+			int32 InWave = 0;
+			for (const FSpawnUnit& U : W.Units)
+			{
+				InWave += U.Kind == EEnemyKind::Spear ? U.Count : U.HasPassenger() && U.Passenger == EEnemyKind::Spear ? 1 : 0;
+			}
+			for (int32 i = W.Units.Num() - 1; i >= 0 && InWave > MaxSpearsInHardWave; --i)
+			{
+				if (W.Units[i].Kind == EEnemyKind::Spear)
+				{
+					InWave -= W.Units[i].Count;
+					W.Units.RemoveAt(i);
+				}
+			}
+		}
 	}
 	if (Level == FirstGiantLevel)
 	{
