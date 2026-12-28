@@ -29,7 +29,7 @@ namespace FpsTestLocal
 {
 	constexpr float SettleSeconds = 1.6f;
 	constexpr float MeasureSeconds = 3.f;
-	const TCHAR* const Views[] = { TEXT("yard"), TEXT("forest"), TEXT("fight"), TEXT("scope"), TEXT("walk") };
+	const TCHAR* const Views[] = { TEXT("yard"), TEXT("forest"), TEXT("fight"), TEXT("scope"), TEXT("walk"), TEXT("fog") };
 }
 
 AFpsTestDirector::AFpsTestDirector()
@@ -68,6 +68,21 @@ void AFpsTestDirector::MakeVariants()
 				Variants.Last().Name += FString(i >= 3 ? TEXT(", black ring") : TEXT("")) + (bHigh ? TEXT(", highest") : TEXT(", lowest"));
 				Variants.Last().Scope = i % 3 + 1;
 				Variants.Last().bScopeMask = i >= 3;
+			}
+		}
+		return;
+	}
+	if (View == 5)
+	{
+		for (int32 i = 0; i < 2; ++i)
+		{
+			for (const bool bHigh : { false, true })
+			{
+				for (const int32 Lod : { 0, 2, 3 })
+				{
+					Add(*FString::Printf(TEXT("%s, fog trees %s"), bHigh ? TEXT("highest") : TEXT("lowest"), Lod == 0 ? TEXT("full") : Lod == 2 ? TEXT("a fifth") : TEXT("simplest")), bHigh);
+					Variants.Last().FogTreeLod = Lod;
+				}
 			}
 		}
 		return;
@@ -112,6 +127,13 @@ void AFpsTestDirector::SetView(int32 InView)
 		Home = On(1.7f, 15.f) + FVector(0, 0, 100.f);
 		LookAt = InView == 3 ? (On(2.45f, 20.f) - On(1.7f, 15.f) - FVector(0.f, 0.f, 170.f)).Rotation() : InView == 1 ? (On(1.75f, 40.f) - On(1.7f, 15.f)).GetSafeNormal2D().Rotation() : (On(2.f, 17.f) - On(1.7f, 15.f)).GetSafeNormal2D().Rotation();
 	}
+	if (InView == 5)
+	{
+		// At the invisible wall, looking along the trees in the fog.
+		const float Edge = T.BoundaryDistance(1.7f);
+		Home = On(1.7f, Edge - 1.f) + FVector(0, 0, 100.f);
+		LookAt = (On(1.78f, Edge + 3.f) - On(1.7f, Edge - 1.f)).GetSafeNormal2D().Rotation();
+	}
 	if (InView >= 3)
 	{
 		// (The fight's creatures would stand in the way.)
@@ -154,6 +176,7 @@ void AFpsTestDirector::Apply(const FVariant& V)
 	{
 		Lake->ApplyGrassQuality();
 		Lake->ApplyTreeQuality();
+		Lake->SetFogTreeLod(V.FogTreeLod);
 		for (UGrassRingComponent* G : { Lake->GetGrassRing(), Lake->GetAimGrass() })
 		{
 			if (G)

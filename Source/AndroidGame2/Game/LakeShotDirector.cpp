@@ -1014,6 +1014,25 @@ void ALakeShotDirector::Setup()
 		F.Delay = 1.5f;
 		Shots.Add(F);
 	}
+	for (int32 i = 0; i < 6; ++i)
+	{
+		// The 3D trees in the fog, from the invisible wall and from the meadow: as detailed as any, a fifth of the triangles, the simplest (as in the game).
+		static const TCHAR* const Names[] = { TEXT("87i_fog_trees_full"), TEXT("87j_fog_trees_fifth"), TEXT("87k_fog_trees_simplest"), TEXT("87l_fog_far_full"), TEXT("87m_fog_far_fifth"), TEXT("87n_fog_far_simplest") };
+		const FLakeTerrain& Land = Lake->GetTerrain();
+		const float Edge = Land.BoundaryDistance(1.7f);
+		auto At = [&](float Th, float D)
+		{
+			const FVector2D S = Land.ShorePoint(Th);
+			const FVector2D XY = (S + Land.InlandNormal(S.X, S.Y) * D) * 100.f + FVector2D(Lake->GetActorLocation());
+			return FVector(XY, Lake->GetGroundZ(XY));
+		};
+		const FVector From = At(1.7f, Edge - (i < 3 ? 1.f : 14.f)) + FVector(0, 0, 100.f);
+		FShot F{ Names[i], FTransform((At(1.78f, Edge + 3.f) + FVector(0, 0, 250.f) - From).Rotation(), From) };
+		F.HudMode = 2;
+		F.Special = 990 + i % 3;
+		F.Delay = 1.5f;
+		Shots.Add(F);
+	}
 	for (const int32 Which : { 74, 75, 72, 73, 70, 71 })
 	{
 		// The meadow far away through the sniper's scope: the 2D grass of the whole map; 72, 73 the 3D patch it had before; 74, 75 bare ground.
@@ -2004,6 +2023,16 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->GetGrassRing())
 			{
 				Lake->GetGrassRing()->SetSimpleTufts(Shot.Special == 77);
+			}
+			return;
+		}
+		if (Shot.Special >= 990 && Shot.Special <= 992 && Player)
+		{
+			Player->SetActorLocation(Shot.View.GetLocation(), false, nullptr, ETeleportType::TeleportPhysics);
+			PC->SetControlRotation(Shot.View.Rotator());
+			if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+			{
+				Lake->SetFogTreeLod(Shot.Special == 990 ? 0 : Shot.Special == 991 ? 2 : 3);
 			}
 			return;
 		}

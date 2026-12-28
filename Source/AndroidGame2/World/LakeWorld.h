@@ -164,6 +164,10 @@ public:
 
 	/** The grass: procedural tufts (SM_GrassTuft_<n>, M_Grass with wind) in a dense patch that follows the camera. */
 	UGrassRingComponent* GetGrassRing() const { return GrassRing; }
+	/** The 3D trees in the fog use this simple version of their model (3: 7% of the triangles, same bark picture; 0: by distance). */
+	static constexpr int32 FogTreeLod = 3;
+	void SetFogTreeLod(int32 Lod);
+	const TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>>& GetFogTreeLayers() const { return FogTreeLayers; }
 	class UTreeImpostorComponent* GetTreeSwap() const { return TreeSwap; }
 	UGrassRingComponent* GetAimGrass() const { return AimGrass; }
 	UGrassRingComponent* GetFarGrass() const { return FarGrass; }
@@ -462,6 +466,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatNiceBlossom;
 	UPROPERTY(Transient) TObjectPtr<UGrassRingComponent> GrassRing;
 	/** Downloaded trees: 3D near the camera / where the sniper points, pictures elsewhere. */
+	UPROPERTY(Transient) TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> FogTreeLayers;
 	UPROPERTY(Transient) TObjectPtr<class UTreeImpostorComponent> TreeSwap;
 	/** The same dense grass where the sniper rifle points (while it is in hand). */
 	UPROPERTY(Transient) TObjectPtr<UGrassRingComponent> AimGrass;

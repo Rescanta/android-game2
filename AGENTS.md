@@ -10,7 +10,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   walkable all the way round (no bushes: the user took the low-poly ones for rocks one can walk through; solid rocks stand there instead, `AddBushRock`; shot `02c_meadow_edge`) (forest kept >= 30 m from the water, unlike the video's far shore), invisible boundary
   at the edge, past it a FOG bank (`FLakeTerrain::FogLayer*`: 7 see-through unlit sheets one behind the other, the
   first two thin ones ~2 m and 0.6 m INSIDE the walkable area so it thickens gradually, sheets fade out within ~4 m of
-  the camera (`M_FogSheet`), the last solid 7 m past the boundary): a close row of real 3D trees in its first 0.4-3.6 m, behind them overlapping pictures of
+  the camera (`M_FogSheet`), the last solid 7 m past the boundary): a close row of 3D trees in its first 0.4-3.6 m (always the simplest version of each model, 7% of the triangles, same bark photo: `ALakeWorld::FogTreeLod`, shots `87i`-`87n`), behind them overlapping pictures of
   dense 5-tree clumps (`T_TreeClumps`: 8 pictures, repeated, never one picture per tree; Blender `tools/art/tree_clumps.py`,
   `FLakeTerrain::ClumpRows`); no hills. Bumpy ground (`FLakeTerrain::BumpMetres`, yard flat; no extra triangles). Big ~1 m stones by the house, across the
   lake and in 3 spots of 3 (`FLakeTerrain::BigStones`; each its own mesh + invisible BOX collider, `ALakeWorld::MakeStoneCollider` /

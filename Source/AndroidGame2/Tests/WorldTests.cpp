@@ -253,6 +253,13 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("2D grass round the spawn, within budget"), Far > 1000 && Far <= FGrassFarRules::Spec().ExpectedCount() * 1.1f);
 	}
 	TestTrue(TEXT("All grass within the phone budget"), RingInstances < 25000);
+	// The 3D trees in the fog are the simplest version of their model.
+	TestTrue(TEXT("Trees in the fog"), Lake->GetFogTreeLayers().Num() > 0);
+	for (const UHierarchicalInstancedStaticMeshComponent* Layer : Lake->GetFogTreeLayers())
+	{
+		TestEqual(TEXT("Simplest version"), Layer->ForcedLodModel, ALakeWorld::FogTreeLod);
+		TestTrue(TEXT("The model has it"), Layer->GetStaticMesh()->GetNumLODs() > ALakeWorld::FogTreeLod);
+	}
 	// Through a scope: flat 2D grass on every grass spot of the map, laid out bit by bit and hidden until then.
 	if (UGrassFieldComponent* Field = Lake->GetGrassField(); TestNotNull(TEXT("2D grass for the scope"), Field))
 	{
