@@ -9,7 +9,7 @@ class USceneComponent;
 class UStaticMeshComponent;
 
 /**
- * A weapon lying on the ground (the sniper rifle near the spawn point). Walking up to it shows a big TAKE button;
+ * A weapon lying on the ground (the rifle near the spawn point). Walking up to it shows a big TAKE button;
  * taking it swaps it with the weapon in hand, which is left lying here instead.
  */
 UCLASS()
@@ -33,6 +33,8 @@ public:
 	/** Bullets it comes with; 0 = the usual (one magazine for the guns sold by the magazine). */
 	void SetBullets(int32 InBullets) { Bullets = InBullets; }
 	int32 GetBullets() const { return Bullets; }
+	/** One of the Lake's two free guns, not taken yet (PickupRules::StartGuns; only these come with a set number of bullets). */
+	bool IsStartGun() const { return Bullets > 0; }
 
 	/** Nearest pick-up within PickupRules::TakeRadius of Location, if any. */
 	static AWeaponPickup* FindInReach(const UWorld* World, const FVector& Location);

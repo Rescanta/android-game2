@@ -695,6 +695,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	Kills = 0;
 	RunStats = FRunStats();
 	bGunnerFallen = false;
+	StartGunsTaken = 0;
 	Allies = FLakeAllies::Draw(Rng);
 	TestKilled = 0;
 	CastleWave = 0;
@@ -724,10 +725,6 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	if (bCastle)
 	{
 		SpawnCastlePickups();
-	}
-	else if (!bSurvival && !bSurvival2 && !bGrandCastle && !bBigCastle && !bTest && !bLabyrinth)
-	{
-		SpawnPickups();
 	}
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
@@ -1090,6 +1087,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 		UE_LOG(LogLakeGame, Log, TEXT("Survival level %d: %d enemies"), Day, GetAliveEnemies());
 		return;
 	}
+	LayStartGuns();
 	PrepareSpecials(Day);
 	bPlayerKilledToday = false;
 	Waves.Start(LevelPlans::Scaled(LevelPlans::Make(Day), FGameSettings::Get().EnemyCountScale()));
@@ -1559,6 +1557,7 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 	E.Headshots = bLakeVictory ? 0 : RunStats.Headshots;
 	E.DaySeconds = bLakeVictory ? TArray<double>() : RunStats.DaySeconds;
 	E.bGunnerFallen = !bLakeVictory && bGunnerFallen;
+	E.StartGunsTaken = StartGunsTaken; // (after the victory too: the weapons are kept)
 	E.FighterMission = bLakeVictory ? 0 : Allies.FighterMission; // (0: drawn when it is loaded)
 	E.GunnerMission = bLakeVictory ? 0 : Allies.GunnerMission;
 	E.Score = Score;
@@ -1643,6 +1642,7 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 	RunStats.Headshots = Entry.Headshots;
 	RunStats.DaySeconds = Entry.DaySeconds;
 	bGunnerFallen = Entry.bGunnerFallen;
+	StartGunsTaken = Entry.GetStartGunsTaken();
 	Allies.FighterMission = Entry.FighterMission;
 	Allies.GunnerMission = Entry.GunnerMission;
 	if (!Allies.IsSet())
@@ -2245,12 +2245,24 @@ bool ALakeGameMode::SpawnLakeSnake()
 	return true;
 }
 
-void ALakeGameMode::SpawnPickups()
+void ALakeGameMode::LayStartGuns()
 {
-	// On the grass a few steps ahead of where the player starts: sniper rifle to the right, shotgun to the left (the only
+	for (TActorIterator<AWeaponPickup> It(GetWorld()); It; ++It)
+	{
+		if (It->IsStartGun() || (StartGunsTaken & PickupRules::StartGunBit(It->GetWeapon())) != 0)
+		{
+			It->Destroy();
+		}
+	}
+	// On the grass a few steps ahead of where the player starts: rifle to the right, shotgun to the left (the only
 	// free weapons; everything else is bought in the shop).
-	PlacePickup(EWeapon::Sniper, 380.f, 150.f, PickupRules::Day1Bullets(EWeapon::Sniper));
-	PlacePickup(EWeapon::Shotgun, 380.f, -150.f, PickupRules::Day1Bullets(EWeapon::Shotgun));
+	for (const EWeapon Gun : PickupRules::StartGuns)
+	{
+		if ((StartGunsTaken & PickupRules::StartGunBit(Gun)) == 0)
+		{
+			PlacePickup(Gun, 380.f, Gun == EWeapon::Shotgun ? -150.f : 150.f, PickupRules::StartGunBullets);
+		}
+	}
 }
 
 void ALakeGameMode::PlacePickup(EWeapon Weapon, float AheadCm, float RightCm, int32 Bullets)

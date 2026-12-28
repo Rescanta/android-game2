@@ -332,7 +332,7 @@ void AFPSCharacter::MulticastShot_Implementation(uint8 Weapon, const TArray<FVec
 		const FVector Dir = (End - Muzzle).GetSafeNormal();
 		const FVector TraceEnd = End + Dir * 30.f;
 		FHitResult Hit;
-		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Muzzle, TraceEnd, ECC_Visibility, Params);
+		const bool bHit = AEnemyBase::TraceShot(GetWorld(), Hit, Muzzle, TraceEnd, Params);
 		FVector FxEnd;
 		FImpactInfo Impact = AShotEffects::Classify(GetWorld(), Hit, bHit, Muzzle, TraceEnd, FxEnd);
 		Impact.Scale = Ends.Num() > 1 ? 0.7f : 1.f;
@@ -570,7 +570,11 @@ bool AFPSCharacter::TakePickup()
 	}
 	const TOptional<FRifleState> LeftAmmo = P->GetLeftAmmo();
 	const int32 Bullets = P->GetBullets();
-	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	if (GM && P->IsStartGun())
+	{
+		GM->OnStartGunTaken(Weapon);
+	}
 	// In Castle Defence (no shop), every floor weapon grants exact full level-0 ammo.
 	const bool bCastleFullAmmo = GM && GM->IsCastle();
 	if (const int32 Have = Arsenal.FindSlot(Weapon); Have != INDEX_NONE)
@@ -1414,7 +1418,7 @@ bool AFPSCharacter::IsAimingAtEnemy(float RangeCm) const
 		return false;
 	}
 	const AEnemyBase* Enemy = Cast<AEnemyBase>(Hit.GetActor());
-	return Enemy && !Enemy->IsDead() && !Enemy->IsConfused();
+	return Enemy && !Enemy->IsDead() && !Enemy->IsConfused() && Enemy->IsBodyCrossed(Start, Start + Camera->GetForwardVector() * RangeCm, Arsenal.GetSpec().IsMelee() ? 22.f : 12.f);
 }
 
 bool AFPSCharacter::IsAimingAtFriendly() const
@@ -1481,7 +1485,7 @@ void AFPSCharacter::FireTraces(const FWeaponSpec& Spec)
 		const FVector Dir = Spread > 0.f ? FMath::VRandCone(Aim, Spread) : Aim;
 		const FVector TraceEnd = Start + Dir * Spec.RangeCm;
 		FHitResult Hit;
-		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, TraceEnd, ECC_Visibility, Params);
+		const bool bHit = AEnemyBase::TraceShot(GetWorld(), Hit, Start, TraceEnd, Params);
 		if (bHit)
 		{
 			DealPointDamage(Hit, Arsenal.Damage(), Dir);
@@ -1711,7 +1715,7 @@ void AFPSCharacter::FireBlast(const FWeaponSpec& Spec)
 	FHitResult Hit;
 	FVector End = Start + Aim * Spec.RangeCm;
 	const FVector TraceEnd = End;
-	const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
+	const bool bHit = AEnemyBase::TraceShot(GetWorld(), Hit, Start, End, Params);
 	if (bHit)
 	{
 		End = Hit.ImpactPoint;

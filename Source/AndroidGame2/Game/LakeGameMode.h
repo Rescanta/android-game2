@@ -242,6 +242,8 @@ public:
 	void OnEnemyKilled(AEnemyBase* Enemy);
 	/** Lake: the machine gunner died; he stays gone until a play starts again from day 1. */
 	void OnGunnerFell() { bGunnerFallen = true; }
+	/** The player took one of the two free guns: it never lies there again in this play. */
+	void OnStartGunTaken(EWeapon Weapon) { StartGunsTaken |= PickupRules::StartGunBit(Weapon); }
 	bool HasGunnerFallen() const { return bGunnerFallen; }
 	/** On which missions the two allies help in this play. */
 	const FLakeAllies& GetAllies() const { return Allies; }
@@ -337,8 +339,9 @@ private:
 	void SpawnOpeningWave();
 	/** One unit of a wave (a single enemy, or 3 flyers whose lowest carries a passenger). Returns how many were placed. */
 	int32 SpawnUnit(const FSpawnUnit& Unit);
-	/** The sniper rifle and the pistol lying on the grass near the player spawn. */
-	void SpawnPickups();
+	/** The rifle and the shotgun on the grass near the player spawn, those never taken yet (each Lake day afresh). One that
+	 *  was taken and left lying somewhere is gone the next day. */
+	void LayStartGuns();
 	/** The one level he helps on (FLakeAllies): the fighter across the lake (any old one goes). */
 	void SpawnFighter(int32 Day);
 	/** The machine gunner behind the player (his days, until he falls), or gone (bOn false). */
@@ -537,6 +540,7 @@ private:
 	bool bPlayerKilledToday = false;
 	FRunStats RunStats;
 	bool bGunnerFallen = false;
+	int32 StartGunsTaken = 0; // PickupRules::StartGunBit
 	FLakeAllies Allies;
 	FString ContinueLabel;
 	int32 Euros = 0;

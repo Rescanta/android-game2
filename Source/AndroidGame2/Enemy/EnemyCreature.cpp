@@ -707,6 +707,11 @@ bool AEnemyCreature::IsHeadHit(const FHitResult& Hit) const
 	return Super::IsHeadHit(Hit);
 }
 
+bool AEnemyCreature::IsBodyCrossed(const FVector& From, const FVector& To, float ExtraCm, FVector* OutAt) const
+{
+	return !Model || !ModelShape || ModelShape->IsCrossedBy(*Model, From, To, bFlat ? FCreatureShape::FlatFactor : 1.f, ExtraCm, OutAt);
+}
+
 bool AEnemyCreature::BuildModelBody()
 {
 	USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, *ModelAsset(MyModelName(), TEXT("SK_")));
@@ -782,6 +787,7 @@ bool AEnemyCreature::BuildModelBody()
 		Forward = (BindPos(TEXT("Head")) - BindPos(TEXT("Hips"))).GetSafeNormal2D();
 	}
 	ModelHead = FCreatureHead::Find(MyModelName());
+	ModelShape = FCreatureShape::Find(MyModelName());
 	if (ModelHead)
 	{
 		ModelHeadBind = FTransform::Identity;

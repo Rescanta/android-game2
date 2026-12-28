@@ -356,8 +356,11 @@ namespace PickupRules
 	}
 	/** These come with only one magazine when picked up (the rest is bought in the shop, Shop::MagazinePrice). */
 	inline bool GivesOneMagazine(EWeapon Weapon) { return Weapon == EWeapon::Sniper || Weapon == EWeapon::Rifle || Weapon == EWeapon::Shotgun; }
-	/** Bullets with the two guns lying at the start of Lake day 1 (user's wish): a full magazine and one reload. */
-	inline int32 Day1Bullets(EWeapon Weapon) { return 2 * FWeaponSpec::Get(Weapon).MagazineSize; }
+	/** The two free guns lying near the Lake's spawn until they are taken (user's wish), and the bullets in all with each. */
+	constexpr EWeapon StartGuns[] = { EWeapon::Rifle, EWeapon::Shotgun };
+	constexpr int32 StartGunBullets = 40;
+	/** The bit of a start gun in ALakeGameMode's / a save's StartGunsTaken (0 = not one of them). */
+	inline int32 StartGunBit(EWeapon Weapon) { return Weapon == StartGuns[0] ? 1 : Weapon == StartGuns[1] ? 2 : 0; }
 	inline bool InReach(const FVector& Player, const FVector& Pickup)
 	{
 		return FVector::DistSquared2D(Player, Pickup) <= TakeRadius * TakeRadius && FMath::Abs(Player.Z - Pickup.Z) < 250.f;

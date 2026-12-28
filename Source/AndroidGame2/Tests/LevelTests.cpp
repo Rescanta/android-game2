@@ -9,6 +9,7 @@
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/WorldSettings.h"
 #include "Ally/AllyFighter.h"
@@ -28,6 +29,7 @@
 #include "Player/AllyRules.h"
 #include "UI/FPSHUD.h"
 #include "Player/TouchControls.h"
+#include "Player/WeaponPickup.h"
 #include "Player/Weapons.h"
 #include "Enemy/EnemyCreature.h"
 
@@ -421,10 +423,9 @@ bool FWeaponEconomyTest::RunTest(const FString& Parameters)
 	A.LoadOneMagazine(2);
 	A.RefillGuns();
 	TestEqual(TEXT("shotgun is not refilled by a new level (magazines are bought)"), A.StateOfSlot(2).TotalAmmo(), 6);
-	// The two guns of day 1: what is in them and one reload.
-	TestTrue(TEXT("day 1: shotgun 12, sniper 10"), PickupRules::Day1Bullets(EWeapon::Shotgun) == 12 && PickupRules::Day1Bullets(EWeapon::Sniper) == 10);
-	A.LoadBullets(2, PickupRules::Day1Bullets(EWeapon::Shotgun));
-	TestTrue(TEXT("6 in the shotgun, 6 besides"), A.StateOfSlot(2).Ammo == 6 && A.StateOfSlot(2).Reserve == 6);
+	// The two free guns near the spawn: 40 bullets each.
+	A.LoadBullets(2, PickupRules::StartGunBullets);
+	TestTrue(TEXT("6 in the shotgun, 34 besides"), A.StateOfSlot(2).Ammo == 6 && A.StateOfSlot(2).Reserve == 34);
 	A.LoadBullets(1, 35);
 	TestTrue(TEXT("a full magazine, the rest in reserve"), A.StateOfSlot(1).Ammo == 5 && A.StateOfSlot(1).TotalAmmo() == 35);
 	A.AddBullets(1, 35);
@@ -640,6 +641,81 @@ bool FGunnerFallenTest::RunTest(const FString& Parameters)
 				TestTrue(TEXT("dead"), Gunner->IsDead());
 				TestEqual(TEXT("remembered only on the Lake"), GM->HasGunnerFallen(), !bCastle);
 			}
+		}
+	}
+	GEngine->DestroyWorldContext(World);
+	World->DestroyWorld(false);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FStartGunsTest, "AndroidGame2.Level.StartGuns", LevelTestsLocal::Flags)
+bool FStartGunsTest::RunTest(const FString& Parameters)
+{
+	// Older saves: the ones they carry were taken.
+	FLakeSaveEntry Old;
+	FArsenal Carried = FArsenal::Starting();
+	Carried.SetSlot(1, EWeapon::Shotgun);
+	Old.StoreArsenal(Carried);
+	TestEqual(TEXT("older save with a shotgun"), Old.GetStartGunsTaken(), PickupRules::StartGunBit(EWeapon::Shotgun));
+	Old.StartGunsTaken = 0;
+	TestEqual(TEXT("a bought one was not taken"), Old.GetStartGunsTaken(), 0);
+
+	// The Lake itself: both lie there, each until it is taken.
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("StartGunsWorld"));
+	FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
+	Context.SetCurrentWorld(World);
+	World->SetGameInstance(NewObject<UGameInstance>(GEngine));
+	World->GetWorldSettings()->DefaultGameMode = ALakeGameMode::StaticClass();
+	const FURL URL;
+	World->SetGameMode(URL);
+	World->InitializeActorsForPlay(URL);
+	World->BeginPlay();
+	World->GetWorldSettings()->NotifyBeginPlay();
+	const ALakeWorld* Lake = World->SpawnActor<ALakeWorld>();
+	ALakeGameMode* GM = World->GetAuthGameMode<ALakeGameMode>();
+	APlayerController* PC = World->SpawnActor<APlayerController>();
+	if (TestTrue(TEXT("game mode"), Lake && GM && GM->IsLakeCampaign() && PC))
+	{
+		PC->Possess(World->SpawnActor<AFPSCharacter>(AFPSCharacter::StaticClass(), Lake->GetPlayerSpawnTransform()));
+		GM->StartNewGame(false);
+		AFPSCharacter* Player = Cast<AFPSCharacter>(PC->GetPawn());
+		auto Lying = [World]
+		{
+			TArray<EWeapon> Out;
+			for (TActorIterator<AWeaponPickup> It(World); It; ++It)
+			{
+				Out.Add(It->GetWeapon());
+			}
+			Out.Sort();
+			return Out;
+		};
+		auto Take = [World, Player](EWeapon Weapon)
+		{
+			for (TActorIterator<AWeaponPickup> It(World); It; ++It)
+			{
+				if (It->GetWeapon() == Weapon)
+				{
+					Player->SetActorLocation(It->GetActorLocation() + FVector(0.f, 0.f, 90.f));
+					Player->Tick(0.01f);
+					return Player->TakePickup();
+				}
+			}
+			return false;
+		};
+		TArray<EWeapon> Both = { EWeapon::Rifle, EWeapon::Shotgun };
+		Both.Sort();
+		if (TestNotNull(TEXT("player"), Player))
+		{
+			const FArsenal& A = Player->GetArsenal();
+			TestTrue(TEXT("mission 1: rifle and shotgun, no sniper"), Lying() == Both);
+			TestTrue(TEXT("take the shotgun"), Take(EWeapon::Shotgun) && A.Has(EWeapon::Shotgun));
+			TestEqual(TEXT("40 shells"), A.StateOfSlot(A.FindSlot(EWeapon::Shotgun)).TotalAmmo(), 40);
+			GM->GoToDay(2);
+			TestTrue(TEXT("mission 2: only the rifle"), Lying() == TArray<EWeapon>{ EWeapon::Rifle });
+			TestTrue(TEXT("take the rifle"), Take(EWeapon::Rifle) && A.Has(EWeapon::Rifle));
+			TestEqual(TEXT("40 bullets"), A.StateOfSlot(A.FindSlot(EWeapon::Rifle)).TotalAmmo(), 40);
+			GM->GoToDay(3);
+			TestEqual(TEXT("mission 3: nothing"), Lying().Num(), 0);
 		}
 	}
 	GEngine->DestroyWorldContext(World);

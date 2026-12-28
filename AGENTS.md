@@ -16,7 +16,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   lake and in 3 spots of 3 (`FLakeTerrain::BigStones`; each its own mesh + invisible BOX collider, `ALakeWorld::MakeStoneCollider` /
   `FBigStone`: the player walked through the rocks' convex hulls on the phone; meadow rocks >= 0.55 scale and yard boulders (mossy ones too) get
   boxes too, `Lake.StonesBlock` test). Sky dome `M_Sky` (IsSky: mobile draws the SkyAtmosphere only on one). Trees are 3D only within 50 m or
-  where the sniper rifle points (`World/TreeImpostors`), crossed pictures (`SM_TreeCard_<n>`) elsewhere (each tree has
+  where the sniper rifle points (`World/TreeImpostors`), flat pictures (`SM_TreeCard_<n>`) elsewhere (each tree has
   its own instance in both layers, the unused one shrunk to nothing; only switching trees change, layers are never rebuilt, so nothing blinks). Grass: very dense coded tufts only in a patch centred 5 m ahead of the camera (`FGrassRingRules::AheadM`: they sink away 18-23 m in front, 8-13 m behind)
   (`World/GrassRing`: dense near / sparse far, sinks into the ground at the edge, unlit, wind sway in the vertex
   shader); a second dense patch where the sniper rifle points whenever it is in hand (ready before aiming); flat 2D
@@ -57,13 +57,14 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`LakeFloorDepth`, steep, so the crocodile comes soon); further out one flat water sheet with nothing under it but an
   invisible floor ("LakeFloor" box, giants wade on it); shots still splash on it (`ShotFx::WaterCrossing`).
   Trees just inside the fog are half as many as before (forest strip `R < 0.09`).
-  Tree pictures (cards, clumps) render the twisted trees' leaves GREY then pink-tinted exactly like `MI_QT_Blossom`
-  (`grey_twisted_leaves` in `tree_cards.py` / `tree_clumps.py`; the download's red leaves made far trees red that
-  turned purple up close).
+  TREE PICTURES MUST LOOK LIKE THE 3D TREES (the user saw a tree turn into "another kind of tree" at 50 m): `tools/art/tree_views.py` renders each tree's bare colours + directions from 8 sides
+  (`T_TreeViews`, `T_TreeViewsN`), `M_TreeView` turns the picture to the camera, picks the side and lets the game's own sun light it; the simpler 3D versions keep every leaf (`tree_lods.py`), and the leaves' mips keep their
+  coverage. All by `tools/build-tree-views.sh`; test `Lake.TreePictures`; compare shots `80c`, `80d` with `-treenear=5` (all pictures) and `-treenear=300` (all models). Clumps in the fog: `M_TreeCard` / `T_TreeClumps`
+  (`tree_clumps.py`: the twisted trees' leaves grey, then pink-tinted like `MI_QT_Blossom`).
   BARK (user's photo `SourceArt/Reference/old_tree_bark.jpg`): EVERY tree on every map (lake, castle, fog pictures, the walking tree) wears it:
   `T_QT_Bark` (plain parts quilted into a seamless tile) + tint `photo_bark.TINT`; no extra triangles. The OLD TREE (`SM_OldTree`, `/Game/OldTree`, 12.6 m, modelled
   round the whole photo incl. the bare wood, ~14.5k triangles) stands once in the yard behind the spawn (`ALakeWorld::OldTreeLocal`): solid, fellable,
-  picture 15 of `T_TreeCards` far away. `tools/art/old_tree.py`, `photo_bark.py` -> `tools/build-old-tree.sh` (also redoes the tree pictures). Shots `80*`-`82`.
+  picture 15 (`SM_TreeCard_15`) far away. `tools/art/old_tree.py`, `photo_bark.py` -> `tools/build-old-tree.sh` (also redoes the tree pictures). Shots `80*`-`82`.
   GROUND UNDER THE GRASS = the user's photo (`SourceArt/Reference/lake_grass.jpg` -> `T_Grass`, `tools/art/lake_grass.py`, 1.7 m per picture; user's wish: wherever tufts grow, nothing else shows
   under them): `M_Terrain` lets gravel / dirt in only past `FLakeTerrain::GrassMaxGravel / GrassMaxDirt` (the same limits as `IsGrassSpot`) and draws the footpaths per pixel (`PathEdgeMetres`, `PathStrips`,
   `PathAlpha` = the ground's vertex alpha; test `Lake.PathEdge`). `GrassTint` near, `GrassTintFar` (the tufts' green) from 20 to 45 m. Castle Defence sets its own grass picture + tints. Shot `02a_grass_ground`.
@@ -73,7 +74,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`DayRules::PhotoSky`). Other maps keep `M_Sky`. `tools/build-lake-photos.sh` redoes both (and the house walls). Shots `83*`.
   BIG OLD CASTLE ACROSS THE LAKE (Lake map only; user's mossy stone block wall photo `SourceArt/Reference/lake_castle_wall.jpg` -> `T_LakeCastleStone` / `M_LakeCastleStone`,
   `tools/art/lake_castle_wall.py` -> `tools/build-lake-castle.sh`; layout `World/LakeCastleRules.h`, geometry `World/LakeWorldLakeCastle.cpp`, tests `Tests/LakeCastleTests.cpp`):
-  stands across the lake (`FLakeTerrain::LakeCastleFrame`, flattened clearing `CastleFlatten`, widened shore behind it, clear front vista to the water, avoided by `ChooseAcrossEntry`
+  stands across the lake (`FLakeTerrain::LakeCastleFrame`, flattened clearing `CastleFlatten`, widened shore behind it, clear front vista to the water, avoided by `ChooseAcrossEntry`; walkers go round its walls, `EnemyNavLocal::RoundLakeCastle`: a quarter of them used to be stuck behind it for good, test `Level.EveryoneArrives`
   and `FHutHunt`); 3 full walkable enclosed interior storeys (4.5 m each, open arched front gatehouse with raised portcullis & back sally-port, arched lookout windows, pillars, oak beams,
   wall torches) + walkable 4th-level crenellated roof battlements (`13.95 m`) + gatehouse overlook (`15.45 m`) + 2 accessible front corner watchtowers (`18.45 m`, 6 climbable stone stairs
   with solid medieval stone/wrought-iron/dark-oak handrails across all flights, stairwell balustrades, gatehouse deck rear drop, watchtower bridge landings & back sally-port steps)
@@ -199,7 +200,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   a RUNNER 1386 (`VariantRules::SpeedFactor`), giants see GAIT. Throws one spear, draws a second from its back and fights in melee with the game's ORIGINAL SLOW ATTACKS (user's wish: throw 0.75 s, stab 0.4 s wind-up, one every 1.4 s) and STANDS STILL meanwhile;
   a brute has the same slow attacks but WALKS on (`FCreatureBrain::AttackMoveSpeed`), only the runner attacks 3x as often at a run (`MakeQuick`). Pulls a
   surprised wide-eyed face when hit. 60 m+ away (and not where the sniper points) it is a flat running picture of the
-  model (`T_SpearSprite`, Blender `tools/art/creature_sprite.py`, `AEnemyCreature::UpdateFlat`). Headshots x2.5 (`Rewards::HeadshotMultiplier`; the models' physics assets have NO head body, only a few big blobs, so for all `AEnemyCreature` models the shot's line is tested against a measured head ellipsoid, `FCreatureHead`, test `Enemy.Headshots`; a kill by headshot shows a red "HEADSHOT!" over the "+100 €"). It WALKS up (the model's WALK clip) until alerted, then RUNS for the rest of its life (user's wish; `FCreatureBrain::bAlerted`): it sees the player within 70 m, is hurt, another enemy is hurt within 12 m, a player's / ally's bullet passes or lands within 5 m, or a blast goes off near (`AEnemyBase::AlertAlongShot / AlertAround`, test `Enemy.ShotAlert`) (`CreatureAnimRules`: the run played at half speed looked like slow motion). No dark outlines any more (user removed them; `AEnemyBase::bDrawOutlines`, the `M_Outline` code stays); its skin/clothes glow (`CREATURE_GLOW`) and the face picture is shown punchier and self-lit, so colours stay bright whatever the lighting. The face IS the user's picture
+  model (`T_SpearSprite`, Blender `tools/art/creature_sprite.py`, `AEnemyCreature::UpdateFlat`). ONLY WHAT HITS THE BODY ONE SEES IS A HIT (the user saw blood on misses: the physics blobs reach up to 60 cm past the body): the blobs are only the first
+  test, then `AEnemyBase::TraceShot` / `IsBodyCrossed` checks the shot against balls fitted to the model's skin (`Enemy/CreatureShape.h`, test `Enemy.HitShape`; a shot past the body flies on; auto fire waits for the body too). Headshots x2.5 (`Rewards::HeadshotMultiplier`; the models' physics assets have NO head body, only a few big blobs, so for all `AEnemyCreature` models the shot's line is tested against a measured head ellipsoid, `FCreatureHead`, test `Enemy.Headshots`; a kill by headshot shows a red "HEADSHOT!" over the "+100 €"). It WALKS up (the model's WALK clip) until alerted, then RUNS for the rest of its life (user's wish; `FCreatureBrain::bAlerted`): it sees the player within 70 m, is hurt, another enemy is hurt within 12 m, a player's / ally's bullet passes or lands within 5 m, or a blast goes off near (`AEnemyBase::AlertAlongShot / AlertAround`, test `Enemy.ShotAlert`) (`CreatureAnimRules`: the run played at half speed looked like slow motion). No dark outlines any more (user removed them; `AEnemyBase::bDrawOutlines`, the `M_Outline` code stays); its skin/clothes glow (`CREATURE_GLOW`) and the face picture is shown punchier and self-lit, so colours stay bright whatever the lighting. The face IS the user's picture
   (`SourceArt/Reference/creature_face.jpg`, cut out by `gen_art.py` -> `T_Face`, warped copy `T_FaceSurprised`) on a
   curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (can't swim).
 - **UNLOCK CHAIN** (`Game/UnlockRules.h` + `Tests/UnlockTests.cpp`): SURVIVAL's maps (FOG / RUINS) open once 3 Castle Defence days have
@@ -371,8 +373,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   flyer); an ASSIST (the player hurt it, the kill was someone else's) pays that - 50 €; never touched = 0 (euros everywhere;
   a yellow "+N €" rises over each paid kill, `Rewards::FKillPopup`). Menu lists the last 3 features; the newest in red, twice as big; left of the buttons the APK size on the phone (`FBuildInfo::InstallSizeBytes`, red, twice the newest feature; hidden on desktop), right of them the codes list (white, red outline; each code with its explanation under it, both 0.9 scale).
 - **Weapons** (`Player/Weapons.h`, plain C++ + tests): carry 4. A new game starts with only the KNIFE
-  (`FArsenal::Starting`); a SHOTGUN and a SNIPER rifle (scope) lie near the spawn (level 1) with two
-  magazines each: shotgun 12, sniper 10 bullets (`PickupRules::Day1Bullets`); picked up later (left on the ground) they come with ONE magazine (`PickupRules::GivesOneMagazine`; both max 120 rounds), more magazines in the shop (pistol 25 €,
+  (`FArsenal::Starting`); a SHOTGUN and a RIFLE (no scope; the sniper must be bought or chosen as the special item, user's wish) lie near the Lake's spawn with
+  40 bullets each (`PickupRules::StartGuns / StartGunBullets`), every mission until taken, then never again in that play (`ALakeGameMode::LayStartGuns`, `StartGunsTaken`, kept in the save and for PLAY DAY 1; one taken and
+  left on the ground is gone the next mission; test `Level.StartGuns`); picked up later (left on the ground) guns sold by the magazine come with ONE magazine (`PickupRules::GivesOneMagazine`; shotgun / sniper max 120 rounds), more magazines in the shop (pistol 25 €,
   shotgun / sniper / machine gun 100 €, rifle 50 €, `Shop::MagazinePrice`). Shop prices: PISTOL 4000 €, LASER 40000 €, every other weapon 12000 €
   (`Shop::WeaponPrice`): MACHINE GUN (`EWeapon::MachineGun`, 60-round belt, automatic while FIRE is held), SHOCK
   electricity gun = wide cone zapping every creature in it, a continuous stream while FIRE is held (10 zaps/s, 7 each,
@@ -579,6 +582,8 @@ What is inside: `UnrealPak Saved/StagedBuilds/Android_ASTC/AndroidGame2/Content/
 - `tools/build-models.sh` – Blender clean-up + headless import of the Meshy models (`SourceArt/Meshy/*`)
 - `tools/build-content.sh` – regenerate procedural art + rebuild `/Game/Lake` and `/Game/Maps/Lake` (headless)
 - `tools/build-hut.sh [--preview]` – Blender (headless) models the chicken-leg hut, then imports it into `/Game/Hut`
+- `tools/build-tree-views.sh` – how the trees look further away: pictures from 8 sides, simpler 3D versions, leaf material, without the rest of the content
+- `tools/build-hit-shapes.sh` – the creatures' exact hit shapes (`Enemy/CreatureShapes.inl`) from their models; run it after changing a model
 - `tools/build-old-tree.sh` – the old tree + the photo bark on all trees (texture, far-away pictures), without the rest of the content
 - `tools/build-lake-photos.sh` – the Lake's photo ground under the grass, photo footpaths, photo sky and the house's stone walls (textures + their materials), without the rest of the content
 - `tools/build-boulder.sh [--preview]` – the castle gardens' boulders: stone + moss from the user's wall photo, modelled and baked (colour + normal map) in Blender, into `/Game/Boulder`

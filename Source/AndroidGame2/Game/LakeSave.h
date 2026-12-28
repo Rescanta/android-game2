@@ -39,6 +39,10 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	/** Lake only: the missions the two allies help on (FLakeAllies; 0 = not drawn yet). */
 	UPROPERTY() int32 FighterMission = 0;
 	UPROPERTY() int32 GunnerMission = 0;
+	/** Lake only: which of the free guns near the spawn were taken (PickupRules::StartGunBit); -1 = saved before it was kept. */
+	UPROPERTY() int32 StartGunsTaken = -1;
+	/** The same; an older save's: those it carries. */
+	int32 GetStartGunsTaken() const;
 	/** Euros earned by killing so far (the score; spending never lowers it). */
 	UPROPERTY() int32 Score = 0;
 	/** The difficulty this game was begun with (FGameSettings::Difficulty / EnemyCount); NoDifficulty = saved before it was kept. */

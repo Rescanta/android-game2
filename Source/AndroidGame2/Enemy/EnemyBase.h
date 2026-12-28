@@ -63,6 +63,10 @@ public:
 	/** A player's or ally's shot flew From -> To (where it landed). */
 	static void AlertAlongShot(UWorld* World, const FVector& From, const FVector& To, float WithinCm = ShotAlertCm);
 	static void AlertAround(UWorld* World, const FVector& Where, float WithinCm) { AlertAlongShot(World, Where, Where, WithinCm); }
+	/** Does the line From -> To pass through its visible body (ExtraCm: or this close by)? The hitboxes may be rougher. OutAt: where it goes in. */
+	virtual bool IsBodyCrossed(const FVector& From, const FVector& To, float ExtraCm = 0.f, FVector* OutAt = nullptr) const { return true; }
+	/** A bullet's way: the first thing hit, flying on past creatures whose hitboxes it touches but not their bodies. */
+	static bool TraceShot(const UWorld* World, FHitResult& Hit, const FVector& From, const FVector& To, const struct FCollisionQueryParams& Params);
 	/** Put somewhere else in one go (the SWAP GUN). */
 	virtual void OnTeleported() {}
 	/** False: the swap gun has no effect on it now. */

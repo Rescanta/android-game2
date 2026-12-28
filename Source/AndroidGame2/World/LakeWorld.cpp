@@ -1971,7 +1971,7 @@ void ALakeWorld::BuildVegetation()
 		const FString Path = FString::Printf(TEXT("/Game/Lake/Meshes/SM_TreeCard_%d.SM_TreeCard_%d"), i, i);
 		PictureMeshes.Add(LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet));
 	}
-	UMaterialInterface* CardMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_TreeCard.M_TreeCard"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UMaterialInterface* CardMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_TreeView.M_TreeView"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	for (int32 i = 0; i < PictureMeshes.Num(); ++i)
 	{
 		UInstancedStaticMeshComponent* Layer = nullptr;
@@ -1995,11 +1995,6 @@ void ALakeWorld::BuildVegetation()
 		}
 		const int32 Model = ModelLayers.Add(Layer);
 		const int32 Picture = FTreeImpostorRules::PictureFor(Pair.Key->GetName());
-		// The picture: square, as big as the tree's larger side (like tools/art/tree_cards.py frames it), base at
-		// the bottom of the model's bounds.
-		const FBox Box = Pair.Key->GetBoundingBox();
-		const FVector Size = Box.GetSize();
-		const float Extent = FMath::Max(Size.Z, FMath::Max(Size.X, Size.Y)) * 1.02f;
 		for (const FTransform& T : Pair.Value)
 		{
 			const bool bHasPicture = PictureLayers.IsValidIndex(Picture) && PictureLayers[Picture];
@@ -2019,8 +2014,7 @@ void ALakeWorld::BuildVegetation()
 			Tree.Model = Model;
 			Tree.Picture = Picture;
 			Tree.Transform = T;
-			const float S = T.GetScale3D().Z;
-			Tree.CardTransform = FTransform(T.GetRotation(), T.GetLocation() + FVector(0, 0, Box.Min.Z * S), FVector(Extent * S / 100.f));
+			Tree.CardTransform = T; // the picture has the model's true size and foot (tools/art/tree_views.py)
 			Trees.Add(Tree);
 		}
 	}
@@ -2030,7 +2024,9 @@ void ALakeWorld::BuildVegetation()
 		Swap->RegisterComponent();
 		Generated.Add(Swap);
 		Swap->Init(ModelLayers, PictureLayers, MoveTemp(Trees));
-		Swap->SetNearMetres(FGameSettings::TreeNearMetres(FGameSettings::Get().Trees));
+		float NearMetres = FGameSettings::TreeNearMetres(FGameSettings::Get().Trees);
+		FParse::Value(FCommandLine::Get(), TEXT("-treenear="), NearMetres); // offscreen checks: all pictures (5) or all models (300)
+		Swap->SetNearMetres(NearMetres);
 		Swap->Update(GetPlayerSpawnTransform().GetLocation() + FVector(0, 0, 170.f), false, FVector::ForwardVector);
 		TreeSwap = Swap;
 	}

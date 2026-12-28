@@ -1396,6 +1396,10 @@ void ALakeShotDirector::Setup()
 		const FVector2D Tree = Yard.ToWorld(At.X, At.Y);
 		Shots.Add({ TEXT("80_old_tree"), Look(W(Yard.ToWorld(At.X - 4.f, At.Y - 16.f), 1.7f), W(Tree, 5.6f)) });
 		Shots.Add({ TEXT("80b_old_tree_side"), Look(W(Yard.ToWorld(At.X - 1.5f, At.Y + 13.f), 1.7f), W(Tree, 6.3f)) });
+		// The yard's trees from the footpath: with -treenear=5 all of them are pictures, with -treenear=300 all are models; both must look alike.
+		const float PathAt = T.YardAngle + 0.55f, PathAt2 = T.YardAngle - 0.45f;
+		Shots.Add({ TEXT("80c_trees"), Look(W(T.PointAt(PathAt, T.PathOffset(PathAt)), 1.7f), W(Tree, 5.f)) });
+		Shots.Add({ TEXT("80d_trees"), Look(W(T.PointAt(PathAt2, T.PathOffset(PathAt2)), 1.7f), W(Tree, 5.f)) });
 		Shots.Add({ TEXT("81_old_tree_trunk"), Look(W(Yard.ToWorld(At.X - 1.2f, At.Y - 4.2f), 1.7f), W(Tree, 1.7f)) });
 		Shots.Add({ TEXT("81b_old_tree_trunk_lit"), Look(W(Yard.ToWorld(At.X - 1.5f, At.Y + 4.f), 1.7f), W(Tree, 1.8f)) });
 		Shots.Add({ TEXT("82_old_tree_up"), Look(W(Yard.ToWorld(At.X - 1.5f, At.Y - 3.f), 1.7f), W(Tree, 6.f)) });

@@ -2366,7 +2366,7 @@ void AFPSHUD::DrawShop()
 			}
 		}
 		const FString Hint = !bFree ? FString(TEXT("All 4 slots are full: sell a weapon to make room"))
-			: (GM->IsInStartShop() && !GM->IsSurvival() && !GM->IsSurvival2() && !GM->IsGrandCastle() && !GM->IsTest()) ? FString(TEXT("The shotgun and sniper rifle are free: they lie on the ground ahead of you")) : FString();
+			: (GM->IsInStartShop() && !GM->IsSurvival() && !GM->IsSurvival2() && !GM->IsGrandCastle() && !GM->IsTest()) ? FString(TEXT("The shotgun and rifle are free: they lie on the ground ahead of you")) : FString();
 		if (!Hint.IsEmpty())
 		{
 			Text(Hint, FVector2D(W * 0.5f, 141.f * S), 0.8f, Accent);

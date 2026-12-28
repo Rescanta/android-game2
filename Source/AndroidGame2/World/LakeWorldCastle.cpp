@@ -1756,7 +1756,7 @@ void ALakeWorld::BuildCastleOutsideScenery()
 	{
 		PictureMeshes.Add(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Lake/Meshes/SM_TreeCard_%d.SM_TreeCard_%d"), i, i), nullptr, LOAD_NoWarn | LOAD_Quiet));
 	}
-	UMaterialInterface* CardMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_TreeCard.M_TreeCard"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UMaterialInterface* CardMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_TreeView.M_TreeView"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	for (int32 i = 0; i < PictureMeshes.Num(); ++i)
 	{
 		PictureLayers.Add(PictureMeshes[i] && CardMat ? MakeFoliage(PictureMeshes[i], CardMat, false, false, 0.f) : nullptr);
@@ -1770,9 +1770,6 @@ void ALakeWorld::BuildCastleOutsideScenery()
 		Layer->SetMaterial(1, Leaves ? Leaves : MatNiceLeaves.Get());
 		const int32 Model = ModelLayers.Add(Layer);
 		const int32 Picture = FTreeImpostorRules::PictureFor(Pair.Key->GetName());
-		const FBox Box = Pair.Key->GetBoundingBox();
-		const FVector Size = Box.GetSize();
-		const float Extent = FMath::Max(Size.Z, FMath::Max(Size.X, Size.Y)) * 1.02f;
 		for (const FTransform& T : Pair.Value)
 		{
 			if (!PictureLayers.IsValidIndex(Picture) || !PictureLayers[Picture])
@@ -1784,8 +1781,7 @@ void ALakeWorld::BuildCastleOutsideScenery()
 			Tree.Model = Model;
 			Tree.Picture = Picture;
 			Tree.Transform = T;
-			const float S = T.GetScale3D().Z;
-			Tree.CardTransform = FTransform(T.GetRotation(), T.GetLocation() + FVector(0, 0, Box.Min.Z * S), FVector(Extent * S / 100.f));
+			Tree.CardTransform = T; // the picture has the model's true size and foot (tools/art/tree_views.py)
 			Trees.Add(Tree);
 		}
 	}

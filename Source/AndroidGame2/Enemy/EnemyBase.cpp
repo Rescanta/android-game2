@@ -525,6 +525,10 @@ void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 		const FVector2D Me = (FVector2D(GetActorLocation()) - Origin) / 100.f;
 		const FVector2D Goal = (FVector2D(Player->GetActorLocation()) - Origin) / 100.f;
 		Waypoint = Origin + EnemyNav::NextWaypoint(Lake->GetTerrain(), Me, Goal) * 100.f;
+		if (RouteThroughLakeCastle())
+		{
+			SenseTimer = FMath::Min(SenseTimer, 0.12f); // doorways and stairs come up fast in there
+		}
 	}
 	else
 	{
@@ -670,6 +674,24 @@ bool AEnemyBase::HasClearReach(const AActor* Victim) const
 }
 
 // ------------------------------------------------------------------ damage
+
+bool AEnemyBase::TraceShot(const UWorld* World, FHitResult& Hit, const FVector& From, const FVector& To, const FCollisionQueryParams& Params)
+{
+	FCollisionQueryParams Past = Params;
+	while (World && World->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Past))
+	{
+		const AEnemyBase* Enemy = Cast<AEnemyBase>(Hit.GetActor());
+		FVector At = Hit.ImpactPoint;
+		if (!Enemy || Enemy->IsBodyCrossed(From, To, 0.f, &At))
+		{
+			Hit.ImpactPoint = At; // (the blood comes out of the body, not out of the air in front of it)
+			return true;
+		}
+		Past.AddIgnoredActor(Enemy);
+	}
+	Hit = FHitResult(From, To);
+	return false;
+}
 
 void AEnemyBase::AlertAlongShot(UWorld* World, const FVector& From, const FVector& To, float WithinCm)
 {

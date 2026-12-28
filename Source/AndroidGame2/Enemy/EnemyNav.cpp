@@ -1,5 +1,34 @@
 #include "Enemy/EnemyNav.h"
 
+#include "World/LakeCastleNav.h"
+
+namespace EnemyNavLocal
+{
+	/** Within this of its middle a walker minds the castle across the lake (its walls reach 27 m). */
+	constexpr float LakeCastleNear = 60.f;
+
+	/** The big castle across the lake stands in the straight ways there: round its walls to Next, or to a gate if To is inside. */
+	FVector2D RoundLakeCastle(const FLakeTerrain& Terrain, const FVector2D& From, const FVector2D& To, const FVector2D& Next)
+	{
+		if (!Terrain.HasLakeCastle())
+		{
+			return Next;
+		}
+		const FLakeTerrain::FFrame Frame = Terrain.LakeCastleFrame();
+		if (FVector2D::DistSquared(Frame.Origin, From) > FMath::Square(LakeCastleNear))
+		{
+			return Next;
+		}
+		const FVector2D Me = Frame.ToLocal(From), Goal = Frame.ToLocal(To);
+		if (LakeCastleNav::IsIndoors(Me))
+		{
+			return Next; // (which storey? AEnemyBase::RouteThroughLakeCastle knows)
+		}
+		const FVector2D P = LakeCastleNav::WalkPoint(FVector(Me, 0.f), FVector(LakeCastleNav::IsIndoors(Goal) ? Goal : Frame.ToLocal(Next), 0.f));
+		return Frame.ToWorld(P.X, P.Y);
+	}
+}
+
 bool EnemyNav::IsDryLine(const FLakeTerrain& Terrain, const FVector2D& A, const FVector2D& B)
 {
 	const float Len = FVector2D::Distance(A, B);
@@ -24,7 +53,7 @@ FVector2D EnemyNav::NextWaypoint(const FLakeTerrain& Terrain, const FVector2D& F
 {
 	if (IsDryLine(Terrain, From, To))
 	{
-		return To;
+		return EnemyNavLocal::RoundLakeCastle(Terrain, From, To, To);
 	}
 	const float A = AngleOf(Terrain, From);
 	float Delta = AngleOf(Terrain, To) - A;
@@ -34,5 +63,5 @@ FVector2D EnemyNav::NextWaypoint(const FLakeTerrain& Terrain, const FVector2D& F
 	const float Theta = A + Step;
 	const FVector2D Shore = Terrain.ShorePoint(Theta);
 	const FVector2D In = Terrain.InlandNormal(Shore.X, Shore.Y);
-	return Shore + In * Terrain.PathOffset(Theta);
+	return EnemyNavLocal::RoundLakeCastle(Terrain, From, To, Shore + In * Terrain.PathOffset(Theta));
 }
