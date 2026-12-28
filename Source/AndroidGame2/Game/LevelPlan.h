@@ -68,7 +68,7 @@ struct ANDROIDGAME2_API FLevelPlan
 	bool bFighter = false;
 	/** True for levels the user wrote down (an exact order of groups); false = computed from the old 7-minute spawns. */
 	bool bCustom = false;
-	/** Archers holding the hut on chicken legs (HutArcherRules, days 2-11), on top of the waves. */
+	/** Archers holding the hut on chicken legs (HutArcherRules, days 3-11), on top of the waves. */
 	int32 HutArchers = 0;
 	/** Spiders of a night day (NightSpiderRules), on top of the waves. */
 	int32 NightSpiders = 0;
@@ -112,7 +112,7 @@ namespace LevelPlans
 	/** This day has one giant, the last enemy of its last wave. */
 	constexpr int32 FirstGiantLevel = 2;
 	/** These levels have only their normal waves, no big ones (user's wish), so no brutes, runners or walking trees either. */
-	inline bool HasBigWaves(int32 Level) { return Level > 5; }
+	inline bool HasBigWaves(int32 Level) { return Level > 6; }
 	/** ... and no wave of levels 3-5 (IsHard) has more spear creatures than this, carried ones included (user's wish). */
 	constexpr int32 MaxSpearsInHardWave = 10;
 	/** A computed level holds what used to come in a 7-minute level: spawns stopped 2 minutes before its end. */
@@ -126,7 +126,7 @@ namespace LevelPlans
 
 	/** A copy of level 4 with no allies (unless bought): no fighter, no machine gunner. */
 	constexpr int32 NoAllyLevel = 5;
-	/** Level 6 is level 7 again (the old day 4) with the machine gunner all level. */
+	/** Level 6 is level 7 again (the old day 4) without its big waves (HasBigWaves), with the machine gunner all level. */
 	constexpr int32 GunnerCopyLevel = 6;
 	/** The old day whose enemies a level has: levels 1-2 as before, then the old day 3 three times (levels 3, 4 and 5,
 	 *  all the harder take: IsHard), the old day 4 twice (levels 6 and 7), old day 5 = level 8 and so on. */

@@ -468,7 +468,7 @@ public:
 	/** Screenshots: the boss brute held in his leap (Air 0..1), or Landed seconds after it. */
 	void HoldLeapForShots(float Air, float Landed = -1.f);
 	/**
-	 * Lake days 2-12: this archer lives in the hut on chicken legs (HutArcherRules). It rides along with the hut, walks to its
+	 * Lake days 3-12: this archer lives in the hut on chicken legs (HutArcherRules). It rides along with the hut, walks to its
 	 * slot (0-1 the porch, 2-3 waiting inside) and shoots from the porch only (or at somebody who came in). Called once
 	 * it is spawned; SetHutSlot sends it to another slot.
 	 */

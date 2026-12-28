@@ -238,9 +238,9 @@ bool FHutGarrisonTest::RunTest(const FString& Parameters)
 	Run(2.f * NewOneAfterSeconds + 0.5f, false);
 	TestEqual(TEXT("and two new ones wait"), G.Num(), 4);
 
-	// Days 2-11: 18 in all. Killed one by one, each replaced while there are any; the last two come out as well.
-	TestTrue(TEXT("none on day 1, no limit on day 12"), CountOnDay(1) == 0 && CountOnDay(12) == 0);
-	for (int32 Day = 2; Day <= 11; ++Day)
+	// Days 3-11: 18 in all. Killed one by one, each replaced while there are any; the last two come out as well.
+	TestTrue(TEXT("none on days 1 and 2, no limit on day 12"), CountOnDay(1) == 0 && CountOnDay(2) == 0 && CountOnDay(12) == 0);
+	for (int32 Day = 3; Day <= 11; ++Day)
 	{
 		TestEqual(FString::Printf(TEXT("18 on day %d"), Day), CountOnDay(Day), 18);
 	}

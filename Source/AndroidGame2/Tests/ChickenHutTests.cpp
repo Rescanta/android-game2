@@ -330,9 +330,10 @@ bool FChickenHutWalkableTest::RunTest(const FString& Parameters)
 	AddInfo(FString::Printf(TEXT("After walking: hut %.1f m from where it stood"),
 		FVector::Dist2D(Hut->GetActorLocation(), Base) / 100.f));
 	TestTrue(TEXT("The hut walked off"), FVector::Dist2D(Hut->GetActorLocation(), Base) > 1000.f);
-	// Day 1 has no hut; every other day does, back at its dock and walking.
+	// Days 1 and 2 have no hut; every other day does, back at its dock and walking.
 	TestFalse(TEXT("No hut on day 1"), ALakeWorld::IsChickenHutOnDay(1));
-	for (int32 Day = 2; Day <= 12; ++Day)
+	TestFalse(TEXT("No hut on day 2"), ALakeWorld::IsChickenHutOnDay(2));
+	for (int32 Day = 3; Day <= 12; ++Day)
 	{
 		TestTrue(FString::Printf(TEXT("Hut on day %d"), Day), ALakeWorld::IsChickenHutOnDay(Day));
 	}
