@@ -3223,7 +3223,7 @@ void AFPSHUD::DrawSettings()
 {
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const FGameSettings& S = FGameSettings::Get();
-	Text(TEXT("SETTINGS"), FVector2D(W * 0.5f, H * 0.055f), 2.2f, FLinearColor(0.95f, 0.92f, 0.8f));
+	Text(TEXT("SETTINGS"), FVector2D(W * 0.5f, H * 0.045f), 2.2f, FLinearColor(0.95f, 0.92f, 0.8f));
 	const float LabelX = W * 0.5f - 640.f * UIScale;
 	const FVector2D ToggleSize(190.f * UIScale, 82.f * UIScale);
 	const float TrackX0 = W * 0.5f - 120.f * UIScale, TrackX1 = W * 0.5f + 430.f * UIScale;
@@ -3242,11 +3242,11 @@ void AFPSHUD::DrawSettings()
 		Slider(Track, Value, bEnabled);
 		Text(ValueText, FVector2D(TrackX1 + 110.f * UIScale, Y), 1.45f, bEnabled ? White : FLinearColor(0.7f, 0.7f, 0.7f, 1.f));
 	};
-	Row(H * 0.115f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
-	Row(H * 0.2f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
+	Row(H * 0.11f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
+	Row(H * 0.19f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
 	{
 		// Custom music: ADD MUSIC button + active filename + X button to remove it.
-		const float Y = H * 0.285f;
+		const float Y = H * 0.27f;
 		const float BtnH = 82.f * UIScale;
 		const bool bPicking = CustomMusicPicker::IsPicking();
 		Text(TEXT("CUSTOM"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
@@ -3287,10 +3287,10 @@ void AFPSHUD::DrawSettings()
 				FVector2D(InfoX, Y - 18.f * UIScale), 1.15f, FLinearColor(0.82f, 0.82f, 0.82f, 1.f), false);
 		}
 	}
-	Row(H * 0.37f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
+	Row(H * 0.35f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
 	{
 		// Auto fire: no slider, the toggle and what it means.
-		const float Y = H * 0.455f;
+		const float Y = H * 0.43f;
 		Text(TEXT("AUTO FIRE"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
 		const FVector2D P(W * 0.5f - 360.f * UIScale, Y - ToggleSize.Y * 0.5f);
 		AddButton(FBox2D(P, P + ToggleSize), S.bAutoFire ? TEXT("ON") : TEXT("OFF"), EMenuButton::AutoFireToggle, 0, S.bAutoFire);
@@ -3299,7 +3299,7 @@ void AFPSHUD::DrawSettings()
 	}
 	{
 		// Grass quality: HIGH (full) / MEDIUM / LOW / LOWEST (flat pictures only) — applies live.
-		const float Y = H * 0.54f;
+		const float Y = H * 0.51f;
 		Text(TEXT("GRASS"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
 		const EGrassQuality Order[] = { EGrassQuality::High, EGrassQuality::Medium, EGrassQuality::Low, EGrassQuality::Lowest };
 		const float Gap = 14.f * UIScale;
@@ -3334,29 +3334,39 @@ void AFPSHUD::DrawSettings()
 				AddButton(FBox2D(P, P + FVector2D(BtnW, BtnH)), FGameSettings::GraphicsLabel(Q), Which, int32(Q), Current == Q, true, 1.35f);
 			}
 		};
-		QualityRow(H * 0.625f, TEXT("ENEMIES"), EMenuButton::EnemyQuality, S.Enemies);
-		QualityRow(H * 0.71f, TEXT("TREES"), EMenuButton::TreeQuality, S.Trees);
+		QualityRow(H * 0.59f, TEXT("ENEMIES"), EMenuButton::EnemyQuality, S.Enemies);
+		QualityRow(H * 0.67f, TEXT("TREES"), EMenuButton::TreeQuality, S.Trees);
 	}
 	{
-		// Resolution of the whole picture (lines), the last one = every pixel the screen has, shown as its numbers. Applies live.
-		const float Y = H * 0.795f;
+		// Resolution of the picture (lines), the last one = every pixel the screen has, shown as its numbers. Applies live.
+		const float Y = H * 0.75f;
 		Text(TEXT("RESOLUTION"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
+		const TConstArrayView<EResolution> Order = FGameSettings::ResolutionOrder();
 		const float Gap = 14.f * UIScale;
 		const float StartX = W * 0.5f - 360.f * UIScale;
-		const float BtnW = ((TrackX1 + 190.f * UIScale) - StartX - 3.f * Gap) * 0.25f;
-		for (int32 i = 0; i < int32(EResolution::Count); ++i)
+		const float BtnW = ((TrackX1 + 190.f * UIScale) - StartX - (Order.Num() - 1) * Gap) / Order.Num();
+		for (int32 i = 0; i < Order.Num(); ++i)
 		{
 			const FVector2D P(StartX + i * (BtnW + Gap), Y - 41.f * UIScale);
-			AddButton(FBox2D(P, P + FVector2D(BtnW, 82.f * UIScale)), FGameSettings::ResolutionLabel(EResolution(i), FGameSettings::ScreenPixels()), EMenuButton::Resolution, i, int32(S.Resolution) == i, true, 1.35f);
+			AddButton(FBox2D(P, P + FVector2D(BtnW, 82.f * UIScale)), FGameSettings::ResolutionLabel(Order[i], FGameSettings::ScreenPixels()), EMenuButton::Resolution, int32(Order[i]), S.Resolution == Order[i], true, 1.3f);
 		}
+	}
+	{
+		// Adaptive: the resolution above is the most it uses.
+		const float Y = H * 0.83f;
+		Text(TEXT("ADAPTIVE"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
+		const FVector2D P(W * 0.5f - 360.f * UIScale, Y - ToggleSize.Y * 0.5f);
+		AddButton(FBox2D(P, P + ToggleSize), S.bAdaptive ? TEXT("ON") : TEXT("OFF"), EMenuButton::AdaptiveToggle, 0, S.bAdaptive);
+		Text(S.bAdaptive ? TEXT("lower resolution only while the game is slow") : TEXT("always the resolution above"),
+			FVector2D(TrackX0, Y - 18.f * UIScale), 1.15f, White, false);
 	}
 
 	const FVector2D Size(620.f * UIScale, 84.f * UIScale);
-	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.862f);
+	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.884f);
 	const FBox2D BackRect(Pos, Pos + Size);
 	AddButton(BackRect, TEXT("BACK"), EMenuButton::Back, 0, true);
 	NewGameRect = BackRect;
-	DrawNotice(H * 0.968f);
+	DrawNotice(H * 0.982f);
 }
 
 FBox2D AFPSHUD::SliderGrab(int32 i) const

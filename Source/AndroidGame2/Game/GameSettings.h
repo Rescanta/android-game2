@@ -28,6 +28,7 @@ enum class EResolution : uint8
 	P720 = 1,
 	P1080 = 2,
 	Full = 3,
+	P360 = 4, // (last: settings are saved by number)
 	Count
 };
 
@@ -56,6 +57,8 @@ struct ANDROIDGAME2_API FGameSettings
 	EGraphicsQuality Enemies = EGraphicsQuality::Highest;
 	EGraphicsQuality Trees = EGraphicsQuality::Highest;
 	EResolution Resolution = EResolution::P504; // what a slow phone manages (DefaultDeviceProfiles.ini starts with it)
+	/** The 3D picture gets fewer lines than chosen while the phone can't keep up (FAdaptiveResolution). */
+	bool bAdaptive = true;
 	/** User-added custom music WAV path (replaces built-in music when non-empty). */
 	FString CustomMusicPath;
 	/** Friendly display filename of the user-added track (shown in Settings). */
@@ -96,8 +99,16 @@ struct ANDROIDGAME2_API FGameSettings
 	static FIntPoint ScreenPixels();
 	/** r.MobileContentScaleFactor: x 720 lines, 0 = the screen's own resolution. */
 	static float ResolutionScale(EResolution R);
-	/** Phone: resize the picture if it isn't at the chosen resolution yet (called every tick, cheap; game thread, not while drawing). */
-	void ApplyResolution() const;
+	/** The 3D picture's lines, in % of the window's (r.ScreenPercentage): 360p is a 504p window with a smaller picture in it, so the
+	 *  buttons and texts stay readable. */
+	static float PicturePercent(EResolution R);
+	/** Lines of the 3D picture at this setting on that screen. */
+	static float PictureLines(EResolution R, const FIntPoint& Screen);
+	/** From the fewest to the most, as the settings screen shows them. */
+	static TConstArrayView<EResolution> ResolutionOrder();
+	/** Phone: resize the picture if it isn't at the chosen resolution yet (called every tick, cheap; game thread, not while drawing).
+	 *  Also the picture inside it: 360p, and ADAPTIVE. */
+	void ApplyResolution(float DeltaSeconds) const;
 
 	/** Sensitivity <-> slider position 0..1. */
 	float SensitivityToSlider() const { return (Sensitivity - MinSensitivity) / (MaxSensitivity - MinSensitivity); }

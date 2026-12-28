@@ -762,6 +762,10 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		Settings.Clamp();
 		Settings.Save(); // (PlayerTick applies it)
 		break;
+	case EMenuButton::AdaptiveToggle:
+		Settings.bAdaptive = !Settings.bAdaptive;
+		Settings.Save();
+		break;
 	case EMenuButton::EnemyQuality:
 		Settings.Enemies = EGraphicsQuality(Index);
 		Settings.Clamp();
@@ -1098,7 +1102,7 @@ void AFPSPlayerController::OnDetonate()
 void AFPSPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
-	FGameSettings::Get().ApplyResolution();
+	FGameSettings::Get().ApplyResolution(float(FApp::GetDeltaTime()));
 	if (PhoneText.IsSet())
 	{
 		const FString Text = PhoneText.GetValue();
