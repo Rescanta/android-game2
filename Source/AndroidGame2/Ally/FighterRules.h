@@ -6,7 +6,7 @@
 struct FLakeTerrain;
 
 /**
- * The allied fighter (the user's Meshy model "Hunger's Shadow"): only on level 4 (the old level 3), starts on the far
+ * The allied fighter (the user's Meshy model "Hunger's Shadow"): only on one random level of 5-8 (FLakeAllies), starts on the far
  * side of the lake and comes over to the player, shotgun as his main weapon (58 shells in all, then only the axe), an
  * axe up close. Friendly fire never hurts him
  * (only enemies can), he never hurts the player. Plain C++ (unit tested).
@@ -14,9 +14,6 @@ struct FLakeTerrain;
 namespace FighterRules
 {
 	constexpr float MaxHealth = 1020.f;
-	/** He fights on this level only (the old level 3, now 4) and is gone after it. */
-	constexpr int32 Level = LevelPlans::FighterLevel;
-	inline bool PresentOnDay(int32 Day) { return Day == Level; }
 	/** Shotgun shells he has in all; then he fights with the axe only. */
 	constexpr int32 Shells = LevelPlans::FighterShells;
 

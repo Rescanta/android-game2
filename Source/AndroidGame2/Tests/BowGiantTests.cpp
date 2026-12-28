@@ -435,7 +435,7 @@ bool FAcrossFogTest::RunTest(const FString& Parameters)
 	Victim->SetCastleAlly(true, 1.e6f);
 	Victim->GetCharacterMovement()->DisableMovement();
 	Victim->SetActorTickEnabled(false);
-	const EEnemyKind Kinds[] = { EEnemyKind::Spear, EEnemyKind::Archer, EEnemyKind::Giant, EEnemyKind::Flyer, EEnemyKind::Snake, EEnemyKind::Tree, EEnemyKind::Sentinel, EEnemyKind::Spider, EEnemyKind::Mosquito };
+	const EEnemyKind Kinds[] = { EEnemyKind::Spear, EEnemyKind::Archer, EEnemyKind::Giant, EEnemyKind::Flyer, EEnemyKind::Snake, EEnemyKind::Tree, EEnemyKind::Sentinel, EEnemyKind::Spider, EEnemyKind::Mosquito, EEnemyKind::Anaconda };
 	const FVector2D Player = T.PlayerSpawnXY();
 	for (const EEnemyKind Kind : Kinds)
 	{
@@ -446,7 +446,7 @@ bool FAcrossFogTest::RunTest(const FString& Parameters)
 			{
 				continue;
 			}
-			UClass* Class = Kind == EEnemyKind::Snake ? ASnakeEnemy::StaticClass() : Kind == EEnemyKind::Tree || Kind == EEnemyKind::Sentinel ? ATreeEnemy::StaticClass()
+			UClass* Class = Kind == EEnemyKind::Snake || Kind == EEnemyKind::Anaconda ? ASnakeEnemy::StaticClass() : Kind == EEnemyKind::Tree || Kind == EEnemyKind::Sentinel ? ATreeEnemy::StaticClass()
 				: Kind == EEnemyKind::Spider ? ASpiderEnemy::StaticClass() : Kind == EEnemyKind::Mosquito ? AMosquitoEnemy::StaticClass() : AEnemyCreature::StaticClass();
 			const FVector2D From = Origin + E.From * 100.f;
 			const float GroundZ = Lake->GetGroundZ(From);
@@ -459,6 +459,10 @@ bool FAcrossFogTest::RunTest(const FString& Parameters)
 			if (Kind == EEnemyKind::Sentinel)
 			{
 				CastChecked<ATreeEnemy>(C)->MakeSentinel();
+			}
+			if (Kind == EEnemyKind::Anaconda)
+			{
+				CastChecked<ASnakeEnemy>(C)->MakeAnaconda();
 			}
 			const bool bFlies = Kind == EEnemyKind::Flyer || Kind == EEnemyKind::Mosquito;
 			FTransform Final = At;

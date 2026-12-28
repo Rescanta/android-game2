@@ -36,6 +36,9 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	UPROPERTY() bool bCastleMap = false;
 	/** Lake only: the machine gunner fell earlier in this play and stays gone. */
 	UPROPERTY() bool bGunnerFallen = false;
+	/** Lake only: the missions the two allies help on (FLakeAllies; 0 = not drawn yet). */
+	UPROPERTY() int32 FighterMission = 0;
+	UPROPERTY() int32 GunnerMission = 0;
 	/** Euros earned by killing so far (the score; spending never lowers it). */
 	UPROPERTY() int32 Score = 0;
 	/** The difficulty this game was begun with (FGameSettings::Difficulty / EnemyCount); NoDifficulty = saved before it was kept. */

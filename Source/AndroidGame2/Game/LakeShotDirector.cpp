@@ -1307,7 +1307,7 @@ void ALakeShotDirector::Setup()
 		Brief.HudMode = 2;
 		Brief.Special = 9;
 		Shots.Add(Brief);
-		for (const int32 D : { 1, 6, 11 })
+		for (const int32 D : { 1, 4, 5, 6, 7, 8, 11 })
 		{
 			FShot Other{ FString::Printf(TEXT("35_day%02d_briefing"), D), Brief.View };
 			Other.HudMode = 2;

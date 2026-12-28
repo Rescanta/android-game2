@@ -255,8 +255,8 @@ public:
 	/** Lake map house: always stands intact on every day (never turns into ruins). */
 	static bool IsHouseRuinedOnDay(int32 Day) { return false; }
 	void SetHouseRuined(bool bRuined);
-	/** The hut on chicken legs is missing on days 1 and 2 of the Lake (user's wish) and there on every other day. */
-	static bool IsChickenHutOnDay(int32 Day) { return Day > 2; }
+	/** The hut on chicken legs is there only on days with archers in it (HutArcherRules::IsHutOnDay). */
+	static bool IsChickenHutOnDay(int32 Day);
 	void SetChickenHutPresent(bool bPresent);
 	bool IsHouseRuined() const { return bHouseRuined; }
 

@@ -2730,18 +2730,6 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 	{
 		Extras.Add(FString::Printf(TEXT("Archers in the hut on legs: %d left"), HutLeft));
 	}
-	if (const int32 SpidersLeft = GM->GetNightSpidersLeft())
-	{
-		Extras.Add(FString::Printf(TEXT("Spiders: %d left"), SpidersLeft));
-	}
-	if (const int32 TreesLeft = GM->GetNightLeft(EEnemyKind::Tree))
-	{
-		Extras.Add(FString::Printf(TEXT("Walking trees: %d left"), TreesLeft));
-	}
-	if (const int32 TwistedLeft = GM->GetNightLeft(EEnemyKind::Sentinel))
-	{
-		Extras.Add(FString::Printf(TEXT("Twisted trees: %d left"), TwistedLeft));
-	}
 	if (Extras.Num() > 0)
 	{
 		Text(FString::Join(Extras, TEXT("  -  ")), FVector2D(W * 0.5f, 194.f * UIScale), 0.85f, FLinearColor(1.f, 0.85f, 0.35f, 1.f));
@@ -2869,7 +2857,7 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 		OutlinedText(FString::Printf(TEXT("then the BRUTE WITH THE AXE: %d HP, one blow kills"), FMath::RoundToInt(CastleSurvivalRules::BossBrute::Health * LevelPlans::LakeHealthFactor)),
 			FVector2D(W * 0.5f, H * 0.617f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	}
-	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: the next comes when all are dead"), Plan.Total(), Plan.Waves.Num());
+	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: %s"), Plan.Total(), Plan.Waves.Num(), *Plan.NextWaveText());
 	if (Plan.bEndless)
 	{
 		Extra = TEXT("The waves and the archers keep coming until the brute with the axe is dead  -  then beware of the lake behind you: its crocodile is the last enemy");
@@ -2884,15 +2872,11 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 			FLinearColor(1.f, 0.85f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	}
 	Text(Extra, FVector2D(W * 0.5f, H * 0.66f), 0.85f, FLinearColor(0.85f, 0.85f, 0.85f, 0.95f));
-	if (Plan.Level == LevelPlans::NoAllyLevel)
-	{
-		Text(TEXT("No allies in this mission (unless you bought one)"), FVector2D(W * 0.5f, H * 0.71f), 0.85f, FLinearColor(1.f, 0.4f, 0.3f, 1.f));
-	}
-	else if (LevelPlans::GunnerHelps(Plan.Level))
+	if (GM->GetAllies().GunnerHelps(Plan.Level))
 	{
 		const bool bFallen = GM->HasGunnerFallen();
 		Text(bFallen ? TEXT("Your machine gunner has fallen: he only comes back in a new game from mission 1")
-			: TEXT("A machine gunner ally covers your back the whole mission (if he dies, he is gone for the rest of this game)"),
+			: TEXT("A machine gunner ally covers your back the whole mission (this mission only)"),
 			FVector2D(W * 0.5f, H * 0.71f), 0.85f, bFallen ? FLinearColor(1.f, 0.4f, 0.3f, 1.f) : FLinearColor(0.15f, 1.f, 0.25f, 1.f));
 	}
 	else if (Plan.bFighter)

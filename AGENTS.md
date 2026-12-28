@@ -31,10 +31,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (ready to animate a walk later). The meshes don't collide; invisible boxes (`ChickenHutRules::CollisionBoxes`:
   walls, roof, ramp under the steps) and leg capsules do (per-triangle collision isn't built in the -nullrhi tests).
   Casts real sun shadows (cinematic flag) so the room is shaded; warm point light inside.
-  NOT there on Lake days 1 and 2 (user's wish), there on every other day (`ALakeWorld::IsChickenHutOnDay`, `AChickenHut::SetPresent`; hut shots bring it back).
-  DAYS 3-11: 18 ARCHERS hold it (day 12's system with a limit: `World/HutArchers.h`, `FHutGarrison::ToCome`, `HutArcherRules::CountOnDay`): 2 on the porch shoot, 2 wait
-  inside; a fallen one outside is replaced from inside and a new one appears inside until all 18 have come. On top of the waves (which go on around them,
-  `FLevelPlan::HutArchers`), but the day can't end before all are dead; objective in the briefing, "N left" on the HUD. Shots `03i_hut_archers`, `35*` (briefings of days 1, 6 and 11, day 6 played).
+  There ONLY on Lake days with archers in it (user's wish: days 5-12; `HutArcherRules::IsHutOnDay`, `ALakeWorld::IsChickenHutOnDay`, `AChickenHut::SetPresent`; hut shots bring it back).
+  ARCHERS hold it (`World/HutArchers.h`, `FHutGarrison::ToCome`, how many: `HutArcherRules::CountOnDay` = 14 on day 5, 18 on day 6, 12 on day 7, 18 on days 8-11; day 12 without end): 2 on the porch shoot, 2 wait
+  inside; a fallen one outside is replaced from inside and a new one appears inside until all have come. On top of the waves (which go on around them,
+  `FLevelPlan::HutArchers`), but the day can't end before all are dead; objective in the briefing, "N left" on the HUD. Shots `03i_hut_archers`, `35*` (briefings of days 1, 4-8 and 11, day 6 played).
   It WALKS (`World/ChickenHutWalk.h/.cpp` plain C++ + tests; `AChickenHut::Tick`): from where it was built it walks
   1.6 m/s along the meadow (`FHutRoute`, `WalkAngle` 0.4 rad round the lake at the hut's shore distance), turns round
   on the spot, walks back, turns round and goes again, forever, NEVER standing still (user's wish), on every day but the last.
@@ -228,25 +228,23 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Levels = waves** (shown on screen as "MISSION N" everywhere on the Lake: HUD, briefing, end screen, saves (`FLakeSaveEntry::DayLabel`); Castle Defence keeps "DAY N", its briefing "DAY N OF THE SIEGE"; the code and this file say level and day for both: `Game/LevelPlan.h` plain C++ + tests, `FLevelPlan`,
   `FWaveRun`, `ALakeGameMode`): before each level a BRIEFING lists what must be killed ("40 enemies with spears",
   "12 flying enemies, 5 giants..."; `FLevelPlan::ObjectiveLines`), world paused, CONTINUE starts it. A level is a list of
-  waves: the next wave comes once every enemy of the last one is dead, never earlier, however long it takes (user's wish; `FWaveRun::Advance`; day 12 too); all waves dead -> level won ("ALL ENEMIES
+  waves: the next wave comes once no more than `FWave::NextAt` enemies are left (0 = all dead; `FWaveRun::Advance`), at most `FWave::MaxAlive` live at once (`FWaveRun::CanPlace`; the rest wait in the queue); all waves dead -> level won ("ALL ENEMIES
   KILLED!", 3 s, then the level-end screen). No timer: the HUD shows "Killed X / Y" + "Wave a / b". Levels the user
-  wrote down are `LevelPlans::Custom` (level 1 = 4 + 26 spear creatures: an OPENING WAVE (`FWave::bOpening`, `ALakeGameMode::SpawnOpeningWave`, `SpawnRules::OpeningSpawns`; test `Level.OpeningWave`) already on the map when the player can move, 1 arriving after ~30 s, 3 after ~60 s, wave 2 comes as soon as all 4 are dead (user's wish: no pause any more); then waves of 6 (user's wish; `SecondWaveEnemies`), 10 and 10;
-  until the player's own first kill a red arrow at the top turns towards the closest enemy, "closest enemy: N m" under it: `Game/EnemyPointer.h`, `AFPSHUD::DrawEnemyPointer`, test `Level.EnemyPointer`, shots `36a`, `36b`); the rest are computed
-  (`LevelPlans::Make`): what the old 7-minute day spawned (`SevenMinuteCount`, the old `SpawnRules` clocks over 5 min)
-  in waves of 10, groups interleaved; old day -> level: 1->1, 2->2, old day 3 = levels 3, 4 AND 5, old 4 =
-  levels 6 AND 7 (`GunnerCopyLevel`: level 6 = level 7 without the big waves + the machine gunner), old 5 = level 8... (`LevelPlans::OldDay`). Levels 3-5 are the harder take (`LevelPlans::IsHard`): waves of up to 20 ("2x spawn
-  speed") + one extra giant; level 4 also has the fighter ally; level 5 (`NoAllyLevel`) has NO allies unless bought
-  (no fighter, no machine gunner). The machine GUNNER ally is there ALL level on every 3rd level: 3, 6, 9, 12...
-  (`LevelPlans::GunnerHelps`; once he dies he is gone for the rest of that play (user's wish; `bGunnerFallen`, kept in the save), until NEW GAME / PLAY DAY 1), on no other level.
-  NIGHT days (only day 6 of the 12): on top of the waves 20 SPIDERS, then 20 WALKING TREES, then 20 TWISTED TREES (user's wish, in that order): the spiders 5 alive at a time, each kind of tree all 20 together once everything before them is dead
-  (`Game/NightSpiderRules.h`, `FLevelPlan::NightExtras`, `AEnemyBase::bNightExtra`; not scaled by ENEMY COUNT); they must all be killed too (`ALakeGameMode::AreExtrasBeaten`).
-  At most 6 waves a day, big ones included (user's wish; `LevelPlans::MaxWaves`; not day 12): whatever would come after them is cut off, except one giant, who comes in wave 1 instead (days 6-11). Days 2-6 have NO big waves (user's wish, `HasBigWaves`), only 4 normal ones; on days 3-5 with at most 10 spear creatures in each (user's wish, `MaxSpearsInHardWave`). Day 2 has one giant, the last enemy of its last wave (`FirstGiantLevel`).
-  Every 3rd wave of a computed level (from day 7) is a BIG WAVE (`LevelPlans::BigWave`: 3 flyer trios, 4 RUNNERS (small, yellow,
+  wrote down are `LevelPlans::Custom`: DAYS 1-8 ARE THE USER'S OWN LIST (28 Dec 2026), kept in the user's shorthand in `LevelPlan.cpp` (`Missions`, `LevelPlans::Parse`; test `Level.One` = the same list as numbers). SHORTHAND (the user writes missions like this): waves apart by commas;
+  a number alone = spear enemies, x archers, y flyers, z giants, t1 walking trees, t2 twisted trees, a golden anaconda, b giant with bow, c the big brute with the axe (b, c: day 12 only, not in `Parse`), d archers in the hut (on top of the waves), e brutes, s spiders; "6aaa(max14)" = the next
+  wave comes when 6 are left, at most 14 of the waves alive at once. Day 1: `4, 6, 10, 8 2x` 4aaa(max10); 2: `6 3x, 8 2x, 5 5x, 3 7x` 6aaa(max14); 3: `8 3y, 4 6y, 5 6y, 3 9y, 9y` 6aaa(max14); 4: `1z 8, 9y, 9y, 2z 9y` 3aaa; 5: 5 times `1z 9y`, 14d 6aaa(max12);
+  6 (night): `8 3y, 5 6y, 8 6x, 1z, 20t1, 20t2 1a`, 18d 6aaa(max11), from wave 4 on 0aaa(max21), from wave 5 on out of the fog all round the lake (`FSpawnUnit::bAround`); 7: `3e 8x, 6e 4x, 10e, 10x 1z`, 12d 6aaa(max12); 8: `18, 12, 10 2z, 10, 3z 10`, 18d 10aaa(max18).
+  On days 1 and 4 the whole first wave must die first. ENEMY COUNT scales both limits too. Flyers' passengers (`LevelPlans::AddPassengers`): by turns one of the wave's own spear creatures and a snake, an extra enemy (user's wish to keep them).
+  Day 1's first 4 = an OPENING WAVE (`FWave::bOpening`, `ALakeGameMode::SpawnOpeningWave`, `SpawnRules::OpeningSpawns`; test `Level.OpeningWave`) already on the map when the player can move, 1 arriving after ~30 s, 3 after ~60 s;
+  until the player's own first kill a red arrow at the top turns towards the closest enemy, "closest enemy: N m" under it: `Game/EnemyPointer.h`, `AFPSHUD::DrawEnemyPointer`, test `Level.EnemyPointer`, shots `36a`, `36b`); days 9-11 are computed
+  (`LevelPlans::Make`): what the old 7-minute day spawned (`SevenMinuteCount`, the old `SpawnRules` clocks over 5 min; old day = level - 3, `OldDay`) in waves of 10, groups interleaved, at most 6 waves (`MaxWaves`), one giant in wave 1, the next wave once all are dead.
+  ALLIES (user's wish; `FLakeAllies`, test `Level.Allies`): the FIGHTER and the MACHINE GUNNER each help on ONE random mission of 5-8, never the same one, and on no other; drawn at every new game, kept in the save (`FighterMission`, `GunnerMission`; older saves draw when loaded).
+  Every 3rd wave of a computed level is a BIG WAVE (`LevelPlans::BigWave`: 3 flyer trios, 4 RUNNERS (small, yellow,
   fast, weak, full damage (user's wish)), 2 BRUTES (big, dark red, 15x health), 2 WALKING TREES (`Enemy/TreeEnemy`)). Flyers always come in 3s; the lowest of each trio CARRIES a spear creature or a snake (counted
   enemies, shootable while carried, `AEnemyBase::PickUp/Release`, `AEnemyCreature::CarryPassenger`) and drops it
   ~3.5 m short of the player once within 13 m. Snakes from the forest (old clock) and the lake come as always and don't count. EVERY enemy spawns across the lake from the STARTING POINT, wherever the player is (user's wish, 27 Dec 2026), ALWAYS far behind the solid fog (nobody can be seen appearing, not even by somebody standing right at it;
   `SpawnRules::ChooseAcrossEntry`, `AcrossStart` 16 m past the boundary, flyers low, `FlyStartMaxHeight`) and out of it onto the grass (`AEnemyBase::EnterFromWoods`, every kind, flyers fly out; test `World.AcrossFromFog`); day 12's bosses too.
-  Exceptions: day 6's 40 night TREES come out of the fog all round the map (`ChooseAroundEntry`, >= 40 m from the player); day 1's opening 4, passengers, the snake that climbs out of the lake, the hut's archers, the lake castle's spiders and the crocodile have their own places.
+  Exceptions: day 6's waves 5 and 6 come out of the fog all round the map (`ChooseAroundEntry`, >= 40 m from the player); day 1's opening 4, passengers, the snake that climbs out of the lake, the hut's archers, the lake castle's spiders and the crocodile have their own places.
   SCORE = euros earned by killing (spending doesn't lower it); HIGHSCORE (`FHighscore`: best score + the level it
   reached) is recorded on level end, death and exit (kept in "LakeSaves" as BestScore / BestScoreLevel), shown big
   in the main menu, "NEW HIGHSCORE!" on the level-end / death screens. Level won: +40% of max health. A level has one fixed sun stage (see Sun
@@ -328,7 +326,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   ally's machine gun is 1.35x (`MachineGunScale`; was 2.15x = 1.65 m long, no hand fitted round it). Gear on the body (spare spear across the back, quivers) hangs on the bones (`BonePivot`), so it falls with the dead (test `Weapons.GearFallsWithTheDead`). A new weapon or clip = a new handle / hold + a line in that test (`-gripnumbers` prints each pose's distances, wrist angles and the spare spear's clearance).
   Look: `tools/shots.sh -shots=grip` (only when named; `-shots=grip_giant`: `grip_<who>_<n pose>_a_front .. e_lefthand`, 39 poses x 5 views, both hands close up).
 - **Fighter ally** (the Meshy one; `Ally/FighterRules.h` plain C++ + tests, `AAllyFighter`; a second ally next to
-  the primitive soldier below): on level 4 ONLY (`FighterRules::Level` = `LevelPlans::FighterLevel`), gone after it, on the grass across the
+  the primitive soldier below): on one random level of 5-8 (`FLakeAllies`), gone after it, on the grass across the
   lake (`FighterRules::SpawnXY`), comes over to the player (lake route like the
   creatures), 1020 health; shotgun (9 pellets, 1 shot/s, only 58 shells in all, then axe only; tracers, spatial shot sound) at the nearest enemy he can
   see, an AXE (on his back otherwise; Meshy "Attack" clip + chop) within 2.4 m. Tagged `Friendly::Tag` (green
@@ -339,10 +337,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   Both Meshy allies (fighter, gunner) hardly take the sun's light (`Ally/AllyLook.h`: skin Tint 0.15, self-lit Glow
   dimmed by stage like the unlit grass, Roughness 1 = no shine) but still cast real sun shadows.
 - **Machine gunner ally** (`Ally/AllyGunner`, rules `Ally/GunnerRules.h` + tests; Meshy model `Gunner`, primitive
-  machine gun + knife): all level on levels 3, 6, 9... (comes behind the player, leaves when the level is won). Covers the player's
+  machine gun + knife): all level on one random level of 5-8 (`FLakeAllies`; comes behind the player, leaves when the level is won). Covers the player's
   BACK: shoots the nearest visible enemy behind the player, the front only if none is behind (`PickTarget`); bursts
   (14 per bullet), a knife stab or a kick (alternating) up close. 900 health, friendly tag, only enemies hurt him.
-- **New Meshy enemies, in NO level yet (only TEST mode options, `TestRules`)**: static Meshy models rigged from code
+- **New Meshy enemies, only TEST mode options (`TestRules`) but for the twisted trees and the anaconda of Lake day 6 and the night's mosquito**: static Meshy models rigged from code
   (`tools/art/meshy_rig.py`, called by `meshy_prep.py` when the FBX has no armature; every rig has Root + a weightless
   Front bone for facing, `Enemy/MeshyModel` spawns them; `Tests/MeshyEnemyTests.cpp`): SLIME (`ASlimeEnemy`, hops,
   squash/stretch; on death splits into 3 small slimes that don't split again and don't count for the level,

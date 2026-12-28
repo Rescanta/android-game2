@@ -36,7 +36,7 @@ bool FLastDayWavesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("endless"), R.Plan.bEndless);
 	for (int32 i = 0; i < 12; ++i)
 	{
-		TestTrue(TEXT("the next wave comes"), R.Advance(0, true) && R.Wave == i);
+		TestTrue(TEXT("the next wave comes"), R.Advance(0, 0) && R.Wave == i);
 		int32 Spears = 0, Giants = 0;
 		for (const FSpawnUnit& U : R.Current()->Units)
 		{
@@ -45,7 +45,7 @@ bool FLastDayWavesTest::RunTest(const FString& Parameters)
 		}
 		const bool bGiants = i % 2 == 1;
 		TestTrue(FString::Printf(TEXT("wave %d: %d spears, %d giants"), i + 1, Spears, Giants), Spears == (bGiants ? 8 : 10) && Giants == (bGiants ? 2 : 0) && R.Current()->Enemies() == 10);
-		TestFalse(TEXT("not while some live"), R.Advance(1, true));
+		TestFalse(TEXT("not while some live"), R.Advance(1, 0));
 		for (int32 k = 0; k < 10; ++k)
 		{
 			TestEqual(TEXT("minimap shows the last 3 of a wave"), R.RevealsEnemies(10 - k, true), k >= 7);
@@ -238,11 +238,12 @@ bool FHutGarrisonTest::RunTest(const FString& Parameters)
 	Run(2.f * NewOneAfterSeconds + 0.5f, false);
 	TestEqual(TEXT("and two new ones wait"), G.Num(), 4);
 
-	// Days 3-11: 18 in all. Killed one by one, each replaced while there are any; the last two come out as well.
-	TestTrue(TEXT("none on days 1 and 2, no limit on day 12"), CountOnDay(1) == 0 && CountOnDay(2) == 0 && CountOnDay(12) == 0);
-	for (int32 Day = 3; Day <= 11; ++Day)
+	// So many in all (the user's list). Killed one by one, each replaced while there are any; the last two come out as well.
+	const int32 Archers[] = { 0, 0, 0, 0, 14, 18, 12, 18, 18, 18, 18, 0 }; // (day 12's have no limit)
+	for (int32 Day = 1; Day <= 12; ++Day)
 	{
-		TestEqual(FString::Printf(TEXT("18 on day %d"), Day), CountOnDay(Day), 18);
+		TestEqual(FString::Printf(TEXT("archers on day %d"), Day), CountOnDay(Day), Archers[Day - 1]);
+		TestEqual(FString::Printf(TEXT("the hut on day %d"), Day), IsHutOnDay(Day), Day >= 5);
 	}
 	G.Start(18);
 	TestEqual(TEXT("18 to kill"), G.Left(), 18);

@@ -69,8 +69,6 @@ public:
 	virtual bool CanBeSwapped() const { return !bEntering; } // (outside the invisible wall the player would be stuck)
 
 	EEnemyKind GetKind() const { return Kind; }
-	/** One of a night day's extra spiders / trees, on top of the waves (NightSpiderRules). */
-	bool bNightExtra = false;
 	bool IsDead() const { return Health <= 0.f; }
 	/** True if the last damage dealt to this enemy came from the player (not an ally). */
 	bool WasKilledByPlayer() const { return bLastHitByPlayer; }

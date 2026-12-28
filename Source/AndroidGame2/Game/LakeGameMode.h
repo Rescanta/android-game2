@@ -11,7 +11,6 @@
 #include "Game/LabyrinthRules.h"
 #include "Game/LakeSave.h"
 #include "Game/LevelPlan.h"
-#include "Game/NightSpiderRules.h"
 #include "Game/Shop.h"
 #include "Game/Rewards.h"
 #include "Game/SurvivalRules.h"
@@ -244,6 +243,8 @@ public:
 	/** Lake: the machine gunner died; he stays gone until a play starts again from day 1. */
 	void OnGunnerFell() { bGunnerFallen = true; }
 	bool HasGunnerFallen() const { return bGunnerFallen; }
+	/** On which missions the two allies help in this play. */
+	const FLakeAllies& GetAllies() const { return Allies; }
 
 	ELakeMatchState GetMatchState() const { return MatchState; }
 	int32 GetKills() const { return Kills; }
@@ -292,18 +293,10 @@ public:
 	void EndDayForShots(int32 Bonus) { Euros += Bonus; EndDay(); }
 	int32 GetAliveEnemies() const;
 	int32 GetAlive(EEnemyKind Kind) const;
-	/** Living enemies of the level's waves (bCountsForLevel; not the archers in the hut or the night's spiders and trees). */
+	/** Living enemies of the level's waves (bCountsForLevel; not the archers in the hut). */
 	int32 GetAliveCounted() const;
-	/** Lake days 3-11: archers of the hut on chicken legs still to be killed (0 on other days). */
+	/** Archers of the hut on chicken legs still to be killed (0 on days without them, and on day 12). */
 	int32 GetHutArchersLeft() const { return Garrison.Left(); }
-	/** Lake night days: spiders still to be killed (0 on other days). */
-	int32 GetNightSpidersLeft() const { return GetNightLeft(EEnemyKind::Spider); }
-	/** The same for each kind of the night's extra enemies: spiders, walking trees (not the waves' ones), twisted trees. */
-	int32 GetNightLeft(EEnemyKind Kind) const { return NightSpiders.Size > 0 ? NightSpiders.ToCome(Kind) + GetNightAlive(Kind) : 0; }
-	/** Living night extras of a kind (EEnemyKind::Count = all of them). */
-	int32 GetNightAlive(EEnemyKind Kind = EEnemyKind::Count) const;
-	/** The day's enemies outside the waves (hut archers, night spiders and trees) are all dead. */
-	bool AreExtrasBeaten() const { return Garrison.Left() <= 0 && NightSpiders.IsBeaten(GetNightAlive()); }
 	/** Snapshot of mode / player HP / remaining enemies for background music selection. */
 	FMusicStateInput GetMusicState() const;
 	/** A multiplayer map's track: its own, as in the game for one. */
@@ -336,7 +329,7 @@ public:
 	virtual void BeginPlay() override;
 
 private:
-	/** One enemy: in the fog across the lake from the starting point (bAround: all round the map, day 6's trees), on the ground at GroundXY (metres, lake-local), or
+	/** One enemy: in the fog across the lake from the starting point (bAround: all round the map, day 6's last waves), on the ground at GroundXY (metres, lake-local), or
 	 *  At (a flyer's passenger). */
 	AEnemyBase* SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant = EEnemyVariant::Normal, bool bCounted = false, float FlyHeightMetres = 0.f,
 		bool bFlyerClimbsBack = true, const FVector* At = nullptr, const FVector2D* GroundXY = nullptr, bool bAround = false);
@@ -346,7 +339,7 @@ private:
 	int32 SpawnUnit(const FSpawnUnit& Unit);
 	/** The sniper rifle and the pistol lying on the grass near the player spawn. */
 	void SpawnPickups();
-	/** Level 4 only (FighterRules): the fighter across the lake (any old one goes). */
+	/** The one level he helps on (FLakeAllies): the fighter across the lake (any old one goes). */
 	void SpawnFighter(int32 Day);
 	/** The machine gunner behind the player (his days, until he falls), or gone (bOn false). */
 	void SetGunner(bool bOn);
@@ -409,12 +402,11 @@ private:
 	void SpawnLakeBowGiant();
 	bool SpawnLakeBossBrute();
 	void TickLakeFinale(float DeltaSeconds);
-	NightSpiderRules::FRun NightSpiders;
-	/** How many of day 6's trees have come (SpawnRules::ChooseAroundEntry). */
-	int32 TreesAround = 0;
+	/** How many of the day's enemies came from all round the map (SpawnRules::ChooseAroundEntry). */
+	int32 CameAround = 0;
 	/** One of the two, hidden in the fog, walking out at the player. */
 	class AEnemyCreature* SpawnBossAcross(bool bBrute);
-	/** Lake days 3-12: the archers in the hut on chicken legs (HutArcherRules): the dead replaced, days 3-11 until all 18 have
+	/** The archers in the hut on chicken legs (HutArcherRules): the dead replaced, until all of the day's have
 	 *  come, day 12 until the day is won. */
 	void TickHutArchers(float DeltaSeconds);
 	/** Lake Day 12, the brute is dead: the enemies run off into the woods (those in the hut hide there). */
@@ -545,6 +537,7 @@ private:
 	bool bPlayerKilledToday = false;
 	FRunStats RunStats;
 	bool bGunnerFallen = false;
+	FLakeAllies Allies;
 	FString ContinueLabel;
 	int32 Euros = 0;
 	int32 Score = 0;
