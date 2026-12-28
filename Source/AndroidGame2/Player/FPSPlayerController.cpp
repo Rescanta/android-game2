@@ -760,7 +760,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::Resolution:
 		Settings.Resolution = EResolution(Index);
 		Settings.Clamp();
-		Settings.Save(); // (PlayerTick applies it)
+		Settings.Save();
 		break;
 	case EMenuButton::EnemyQuality:
 		Settings.Enemies = EGraphicsQuality(Index);
@@ -775,6 +775,21 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		{
 			Lake->ApplyTreeQuality();
 		}
+		break;
+	case EMenuButton::SettingsTab:
+		HUD->SettingsTab = Index == int32(ESettingsTab::Graphics) ? ESettingsTab::Graphics : ESettingsTab::General;
+		break;
+	case EMenuButton::ShadowQuality:
+		Settings.Shadows = EShadowQuality(Index);
+		Settings.Clamp();
+		Settings.Save();
+		Settings.ApplyGraphicsCVars();
+		break;
+	case EMenuButton::PostQuality:
+		Settings.Post = EPostQuality(Index);
+		Settings.Clamp();
+		Settings.Save();
+		Settings.ApplyGraphicsCVars();
 		break;
 	case EMenuButton::MusicToggle:
 		Settings.bMusic = !Settings.bMusic;
@@ -1345,6 +1360,40 @@ void AFPSPlayerController::HandleClientMenuTap(const FVector2D& ScreenPos)
 		{
 			Lake->ApplyGrassQuality();
 		}
+		break;
+	case EMenuButton::Resolution:
+		Settings.Resolution = EResolution(Index);
+		Settings.Clamp();
+		Settings.Save();
+		break;
+	case EMenuButton::EnemyQuality:
+		Settings.Enemies = EGraphicsQuality(Index);
+		Settings.Clamp();
+		Settings.Save();
+		break;
+	case EMenuButton::TreeQuality:
+		Settings.Trees = EGraphicsQuality(Index);
+		Settings.Clamp();
+		Settings.Save();
+		if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+		{
+			Lake->ApplyTreeQuality();
+		}
+		break;
+	case EMenuButton::SettingsTab:
+		HUD->SettingsTab = Index == int32(ESettingsTab::Graphics) ? ESettingsTab::Graphics : ESettingsTab::General;
+		break;
+	case EMenuButton::ShadowQuality:
+		Settings.Shadows = EShadowQuality(Index);
+		Settings.Clamp();
+		Settings.Save();
+		Settings.ApplyGraphicsCVars();
+		break;
+	case EMenuButton::PostQuality:
+		Settings.Post = EPostQuality(Index);
+		Settings.Clamp();
+		Settings.Save();
+		Settings.ApplyGraphicsCVars();
 		break;
 	case EMenuButton::AddCustomMusic:
 		if (CustomMusicPicker::LaunchPicker())

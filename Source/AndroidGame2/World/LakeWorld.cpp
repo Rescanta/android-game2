@@ -259,6 +259,7 @@ void ALakeWorld::PostInitializeComponents()
 				Sky->SourceType = SLS_CapturedScene;
 			}
 		}
+		FGameSettings::Get().ApplyGraphicsCVars();
 		Build();
 		if (UseLowEndRendering())
 		{

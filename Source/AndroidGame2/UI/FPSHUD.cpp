@@ -3223,131 +3223,172 @@ void AFPSHUD::DrawSettings()
 {
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const FGameSettings& S = FGameSettings::Get();
-	Text(TEXT("SETTINGS"), FVector2D(W * 0.5f, H * 0.055f), 2.2f, FLinearColor(0.95f, 0.92f, 0.8f));
+	Text(TEXT("SETTINGS"), FVector2D(W * 0.5f, H * 0.052f), 2.15f, FLinearColor(0.95f, 0.92f, 0.8f));
 	const float LabelX = W * 0.5f - 640.f * UIScale;
-	const FVector2D ToggleSize(190.f * UIScale, 82.f * UIScale);
+	const FVector2D ToggleSize(190.f * UIScale, 80.f * UIScale);
 	const float TrackX0 = W * 0.5f - 120.f * UIScale, TrackX1 = W * 0.5f + 430.f * UIScale;
 	const float TrackH = 22.f * UIScale;
-	auto Row = [&](float Y, const TCHAR* Label, ESlider Which, float Value, const FString& ValueText, bool bEnabled, EMenuButton Toggle, bool bOn)
-	{
-		Text(Label, FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
-		if (Toggle != EMenuButton::None)
-		{
-			const FVector2D P(W * 0.5f - 360.f * UIScale, Y - ToggleSize.Y * 0.5f);
-			const FBox2D R(P, P + ToggleSize);
-			AddButton(R, bOn ? TEXT("ON") : TEXT("OFF"), Toggle, 0, bOn);
-		}
-		const FBox2D Track(FVector2D(TrackX0, Y - TrackH * 0.5f), FVector2D(TrackX1, Y + TrackH * 0.5f));
-		SliderTracks[int32(Which)] = Track;
-		Slider(Track, Value, bEnabled);
-		Text(ValueText, FVector2D(TrackX1 + 110.f * UIScale, Y), 1.45f, bEnabled ? White : FLinearColor(0.7f, 0.7f, 0.7f, 1.f));
-	};
-	Row(H * 0.115f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
-	Row(H * 0.2f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
-	{
-		// Custom music: ADD MUSIC button + active filename + X button to remove it.
-		const float Y = H * 0.285f;
-		const float BtnH = 82.f * UIScale;
-		const bool bPicking = CustomMusicPicker::IsPicking();
-		Text(TEXT("CUSTOM"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
-		const float AddX = W * 0.5f - 360.f * UIScale;
-		const float AddW = 240.f * UIScale;
-		const FBox2D AddRect(FVector2D(AddX, Y - BtnH * 0.5f), FVector2D(AddX + AddW, Y + BtnH * 0.5f));
-		AddButton(AddRect, bPicking ? TEXT("LOADING...") : TEXT("ADD MUSIC"), EMenuButton::AddCustomMusic, 0, !S.HasCustomMusic(), !bPicking, 1.3f);
+	const float StartX = W * 0.5f - 360.f * UIScale;
+	const float RightEnd = TrackX1 + 190.f * UIScale;
+	const float TotalW = RightEnd - StartX;
 
-		const float RightEnd = TrackX1 + 190.f * UIScale;
-		const float InfoX = AddX + AddW + 20.f * UIScale;
-		if (S.HasCustomMusic())
-		{
-			const float RemoveW = 96.f * UIScale;
-			const FBox2D RemoveRect(FVector2D(RightEnd - RemoveW, Y - BtnH * 0.5f), FVector2D(RightEnd, Y + BtnH * 0.5f));
-			const FBox2D ChipRect(FVector2D(InfoX, Y - BtnH * 0.5f), FVector2D(RemoveRect.Min.X - 10.f * UIScale, Y + BtnH * 0.5f));
-
-			FCanvasTileItem ChipBg(ChipRect.Min, ChipRect.GetSize(), FLinearColor(0.10f, 0.14f, 0.20f, 0.85f));
-			ChipBg.BlendMode = SE_BLEND_Translucent;
-			Canvas->DrawItem(ChipBg);
-			const FString Label = MusicRules::FormatDisplayName(S.CustomMusicName, 24);
-			Text(Label, FVector2D(ChipRect.Min.X + 20.f * UIScale, Y - 18.f * UIScale), 1.25f, FLinearColor(0.98f, 0.88f, 0.45f, 1.f), false);
-
-			// Bold red X button to remove custom music and restore built-in music.
-			FCanvasTileItem XBg(RemoveRect.Min, RemoveRect.GetSize(), FLinearColor(0.72f, 0.16f, 0.14f, 0.94f));
-			XBg.BlendMode = SE_BLEND_Translucent;
-			Canvas->DrawItem(XBg);
-			const FLinearColor Border(1.f, 0.85f, 0.85f, 0.85f);
-			Line(RemoveRect.Min, FVector2D(RemoveRect.Max.X, RemoveRect.Min.Y), Border, 2.f * UIScale);
-			Line(FVector2D(RemoveRect.Max.X, RemoveRect.Min.Y), RemoveRect.Max, Border, 2.f * UIScale);
-			Line(RemoveRect.Max, FVector2D(RemoveRect.Min.X, RemoveRect.Max.Y), Border, 2.f * UIScale);
-			Line(FVector2D(RemoveRect.Min.X, RemoveRect.Max.Y), RemoveRect.Min, Border, 2.f * UIScale);
-			Text(TEXT("X"), RemoveRect.GetCenter(), 1.9f, White, true);
-			MenuButtons.Add({ RemoveRect, EMenuButton::RemoveCustomMusic, 0 });
-		}
-		else
-		{
-			Text(TEXT("Built-in music (tap ADD MUSIC to use your own)"),
-				FVector2D(InfoX, Y - 18.f * UIScale), 1.15f, FLinearColor(0.82f, 0.82f, 0.82f, 1.f), false);
-		}
-	}
-	Row(H * 0.37f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
+	// Two tabs: GENERAL (audio, sensitivity, auto-fire) and GRAPHICS (all live FPS / visual switches).
 	{
-		// Auto fire: no slider, the toggle and what it means.
-		const float Y = H * 0.455f;
-		Text(TEXT("AUTO FIRE"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
-		const FVector2D P(W * 0.5f - 360.f * UIScale, Y - ToggleSize.Y * 0.5f);
-		AddButton(FBox2D(P, P + ToggleSize), S.bAutoFire ? TEXT("ON") : TEXT("OFF"), EMenuButton::AutoFireToggle, 0, S.bAutoFire);
-		Text(S.bAutoFire ? TEXT("fires by itself when the aim is on an enemy") : TEXT("fires only when you press FIRE"),
-			FVector2D(TrackX0, Y - 18.f * UIScale), 1.15f, White, false);
-	}
-	{
-		// Grass quality: HIGH (full) / MEDIUM / LOW / LOWEST (flat pictures only) — applies live.
-		const float Y = H * 0.54f;
-		Text(TEXT("GRASS"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
-		const EGrassQuality Order[] = { EGrassQuality::High, EGrassQuality::Medium, EGrassQuality::Low, EGrassQuality::Lowest };
-		const float Gap = 14.f * UIScale;
-		const float StartX = W * 0.5f - 360.f * UIScale;
-		const float TotalW = (TrackX1 + 190.f * UIScale) - StartX;
-		const float BtnW = (TotalW - 3.f * Gap) * 0.25f;
-		const float BtnH = 82.f * UIScale;
-		for (int32 i = 0; i < 4; ++i)
-		{
-			const EGrassQuality Q = Order[i];
-			const FVector2D P(StartX + i * (BtnW + Gap), Y - BtnH * 0.5f);
-			AddButton(FBox2D(P, P + FVector2D(BtnW, BtnH)), FGameSettings::GrassLabel(Q), EMenuButton::GrassQuality, int32(Q), S.Grass == Q, true, 1.35f);
-		}
+		const float TabY = H * 0.132f;
+		const float TabW = 360.f * UIScale;
+		const float TabH = 72.f * UIScale;
+		const float TabGap = 24.f * UIScale;
+		const float TabX0 = W * 0.5f - TabW - TabGap * 0.5f;
+		AddButton(FBox2D(FVector2D(TabX0, TabY - TabH * 0.5f), FVector2D(TabX0 + TabW, TabY + TabH * 0.5f)),
+			TEXT("GENERAL"), EMenuButton::SettingsTab, int32(ESettingsTab::General), SettingsTab == ESettingsTab::General, true, 1.45f);
+		const float TabX1 = W * 0.5f + TabGap * 0.5f;
+		AddButton(FBox2D(FVector2D(TabX1, TabY - TabH * 0.5f), FVector2D(TabX1 + TabW, TabY + TabH * 0.5f)),
+			TEXT("GRAPHICS"), EMenuButton::SettingsTab, int32(ESettingsTab::Graphics), SettingsTab == ESettingsTab::Graphics, true, 1.45f);
 	}
 
+	if (SettingsTab == ESettingsTab::General)
 	{
-		// Enemies / trees quality: LOW / MEDIUM / HIGHEST (cheaper creatures: flat pictures nearer, no shadows,
-		// throttled animation; trees: 3D only closer). Applies live.
-		const EGraphicsQuality Order[] = { EGraphicsQuality::Low, EGraphicsQuality::Medium, EGraphicsQuality::Highest };
-		const float Gap = 14.f * UIScale;
-		const float StartX = W * 0.5f - 360.f * UIScale;
-		const float TotalW = (TrackX1 + 190.f * UIScale) - StartX;
-		const float BtnW = (TotalW - 2.f * Gap) / 3.f;
-		const float BtnH = 82.f * UIScale;
-		auto QualityRow = [&](float Y, const TCHAR* Label, EMenuButton Which, EGraphicsQuality Current)
+		auto Row = [&](float Y, const TCHAR* Label, ESlider Which, float Value, const FString& ValueText, bool bEnabled, EMenuButton Toggle, bool bOn)
 		{
 			Text(Label, FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
-			for (int32 i = 0; i < 3; ++i)
+			if (Toggle != EMenuButton::None)
 			{
-				const EGraphicsQuality Q = Order[i];
-				const FVector2D P(StartX + i * (BtnW + Gap), Y - BtnH * 0.5f);
-				AddButton(FBox2D(P, P + FVector2D(BtnW, BtnH)), FGameSettings::GraphicsLabel(Q), Which, int32(Q), Current == Q, true, 1.35f);
+				const FVector2D P(StartX, Y - ToggleSize.Y * 0.5f);
+				AddButton(FBox2D(P, P + ToggleSize), bOn ? TEXT("ON") : TEXT("OFF"), Toggle, 0, bOn);
 			}
+			const FBox2D Track(FVector2D(TrackX0, Y - TrackH * 0.5f), FVector2D(TrackX1, Y + TrackH * 0.5f));
+			SliderTracks[int32(Which)] = Track;
+			Slider(Track, Value, bEnabled);
+			Text(ValueText, FVector2D(TrackX1 + 110.f * UIScale, Y), 1.45f, bEnabled ? White : FLinearColor(0.7f, 0.7f, 0.7f, 1.f));
 		};
-		QualityRow(H * 0.625f, TEXT("ENEMIES"), EMenuButton::EnemyQuality, S.Enemies);
-		QualityRow(H * 0.71f, TEXT("TREES"), EMenuButton::TreeQuality, S.Trees);
-	}
-	{
-		// Resolution of the whole picture (lines), the last one = every pixel the screen has, shown as its numbers. Applies live.
-		const float Y = H * 0.795f;
-		Text(TEXT("RESOLUTION"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
-		const float Gap = 14.f * UIScale;
-		const float StartX = W * 0.5f - 360.f * UIScale;
-		const float BtnW = ((TrackX1 + 190.f * UIScale) - StartX - 3.f * Gap) * 0.25f;
-		for (int32 i = 0; i < int32(EResolution::Count); ++i)
+		Row(H * 0.255f, TEXT("SOUNDS"), ESlider::Sound, S.SoundVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.SoundVolume * 100.f)), S.bSounds, EMenuButton::SoundToggle, S.bSounds);
+		Row(H * 0.365f, TEXT("MUSIC"), ESlider::Music, S.MusicVolume, FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S.MusicVolume * 100.f)), S.bMusic, EMenuButton::MusicToggle, S.bMusic);
 		{
-			const FVector2D P(StartX + i * (BtnW + Gap), Y - 41.f * UIScale);
-			AddButton(FBox2D(P, P + FVector2D(BtnW, 82.f * UIScale)), FGameSettings::ResolutionLabel(EResolution(i), FGameSettings::ScreenPixels()), EMenuButton::Resolution, i, int32(S.Resolution) == i, true, 1.35f);
+			// Custom music: ADD MUSIC button + active filename + X button to remove it.
+			const float Y = H * 0.475f;
+			const float BtnH = 82.f * UIScale;
+			const bool bPicking = CustomMusicPicker::IsPicking();
+			Text(TEXT("CUSTOM"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
+			const float AddW = 240.f * UIScale;
+			const FBox2D AddRect(FVector2D(StartX, Y - BtnH * 0.5f), FVector2D(StartX + AddW, Y + BtnH * 0.5f));
+			AddButton(AddRect, bPicking ? TEXT("LOADING...") : TEXT("ADD MUSIC"), EMenuButton::AddCustomMusic, 0, !S.HasCustomMusic(), !bPicking, 1.3f);
+
+			const float InfoX = StartX + AddW + 20.f * UIScale;
+			if (S.HasCustomMusic())
+			{
+				const float RemoveW = 96.f * UIScale;
+				const FBox2D RemoveRect(FVector2D(RightEnd - RemoveW, Y - BtnH * 0.5f), FVector2D(RightEnd, Y + BtnH * 0.5f));
+				const FBox2D ChipRect(FVector2D(InfoX, Y - BtnH * 0.5f), FVector2D(RemoveRect.Min.X - 10.f * UIScale, Y + BtnH * 0.5f));
+
+				FCanvasTileItem ChipBg(ChipRect.Min, ChipRect.GetSize(), FLinearColor(0.10f, 0.14f, 0.20f, 0.85f));
+				ChipBg.BlendMode = SE_BLEND_Translucent;
+				Canvas->DrawItem(ChipBg);
+				const FString Label = MusicRules::FormatDisplayName(S.CustomMusicName, 24);
+				Text(Label, FVector2D(ChipRect.Min.X + 20.f * UIScale, Y - 18.f * UIScale), 1.25f, FLinearColor(0.98f, 0.88f, 0.45f, 1.f), false);
+
+				// Bold red X button to remove custom music and restore built-in music.
+				FCanvasTileItem XBg(RemoveRect.Min, RemoveRect.GetSize(), FLinearColor(0.72f, 0.16f, 0.14f, 0.94f));
+				XBg.BlendMode = SE_BLEND_Translucent;
+				Canvas->DrawItem(XBg);
+				const FLinearColor Border(1.f, 0.85f, 0.85f, 0.85f);
+				Line(RemoveRect.Min, FVector2D(RemoveRect.Max.X, RemoveRect.Min.Y), Border, 2.f * UIScale);
+				Line(FVector2D(RemoveRect.Max.X, RemoveRect.Min.Y), RemoveRect.Max, Border, 2.f * UIScale);
+				Line(RemoveRect.Max, FVector2D(RemoveRect.Min.X, RemoveRect.Max.Y), Border, 2.f * UIScale);
+				Line(FVector2D(RemoveRect.Min.X, RemoveRect.Max.Y), RemoveRect.Min, Border, 2.f * UIScale);
+				Text(TEXT("X"), RemoveRect.GetCenter(), 1.9f, White, true);
+				MenuButtons.Add({ RemoveRect, EMenuButton::RemoveCustomMusic, 0 });
+			}
+			else
+			{
+				Text(TEXT("Built-in music (tap ADD MUSIC to use your own)"),
+					FVector2D(InfoX, Y - 18.f * UIScale), 1.15f, FLinearColor(0.82f, 0.82f, 0.82f, 1.f), false);
+			}
+		}
+		Row(H * 0.585f, TEXT("SENSITIVITY"), ESlider::Sensitivity, S.SensitivityToSlider(), S.SensitivityLabel(), true, EMenuButton::None, true);
+		{
+			// Auto fire: no slider, the toggle and what it means.
+			const float Y = H * 0.695f;
+			Text(TEXT("AUTO FIRE"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
+			const FVector2D P(StartX, Y - ToggleSize.Y * 0.5f);
+			AddButton(FBox2D(P, P + ToggleSize), S.bAutoFire ? TEXT("ON") : TEXT("OFF"), EMenuButton::AutoFireToggle, 0, S.bAutoFire);
+			Text(S.bAutoFire ? TEXT("fires by itself when the aim is on an enemy") : TEXT("fires only when you press FIRE"),
+				FVector2D(TrackX0, Y - 18.f * UIScale), 1.15f, White, false);
+		}
+	}
+	else
+	{
+		const float Gap = 14.f * UIScale;
+		const float BtnH = 78.f * UIScale;
+		auto RowY = [&](int32 RowIdx) { return H * (0.240f + RowIdx * 0.106f); };
+
+		// 0: Grass quality (HIGH / MEDIUM / LOW / LOWEST)
+		{
+			const float Y = RowY(0);
+			Text(TEXT("GRASS"), FVector2D(LabelX, Y - 22.f * UIScale), 1.4f, White, false);
+			const EGrassQuality Order[] = { EGrassQuality::High, EGrassQuality::Medium, EGrassQuality::Low, EGrassQuality::Lowest };
+			const float BtnW = (TotalW - 3.f * Gap) * 0.25f;
+			for (int32 i = 0; i < 4; ++i)
+			{
+				const EGrassQuality Q = Order[i];
+				const FVector2D P(StartX + i * (BtnW + Gap), Y - BtnH * 0.5f);
+				AddButton(FBox2D(P, P + FVector2D(BtnW, BtnH)), FGameSettings::GrassLabel(Q), EMenuButton::GrassQuality, int32(Q), S.Grass == Q, true, 1.3f);
+			}
+		}
+
+		// 1-2: Enemies & Trees (LOW / MEDIUM / HIGHEST)
+		{
+			const EGraphicsQuality Order[] = { EGraphicsQuality::Low, EGraphicsQuality::Medium, EGraphicsQuality::Highest };
+			const float BtnW = (TotalW - 2.f * Gap) / 3.f;
+			auto QualityRow = [&](float Y, const TCHAR* Label, EMenuButton Which, EGraphicsQuality Current)
+			{
+				Text(Label, FVector2D(LabelX, Y - 22.f * UIScale), 1.4f, White, false);
+				for (int32 i = 0; i < 3; ++i)
+				{
+					const EGraphicsQuality Q = Order[i];
+					const FVector2D P(StartX + i * (BtnW + Gap), Y - BtnH * 0.5f);
+					AddButton(FBox2D(P, P + FVector2D(BtnW, BtnH)), FGameSettings::GraphicsLabel(Q), Which, int32(Q), Current == Q, true, 1.3f);
+				}
+			};
+			QualityRow(RowY(1), TEXT("ENEMIES"), EMenuButton::EnemyQuality, S.Enemies);
+			QualityRow(RowY(2), TEXT("TREES"), EMenuButton::TreeQuality, S.Trees);
+		}
+
+		// 3: Shadows (OFF / LOW / HIGH)
+		{
+			const float Y = RowY(3);
+			Text(TEXT("SHADOWS"), FVector2D(LabelX, Y - 22.f * UIScale), 1.4f, White, false);
+			const float BtnW = (TotalW - 2.f * Gap) / 3.f;
+			for (int32 i = 0; i < int32(EShadowQuality::Count); ++i)
+			{
+				const EShadowQuality Q = EShadowQuality(i);
+				const FVector2D P(StartX + i * (BtnW + Gap), Y - BtnH * 0.5f);
+				AddButton(FBox2D(P, P + FVector2D(BtnW, BtnH)), FGameSettings::ShadowLabel(Q), EMenuButton::ShadowQuality, i, S.Shadows == Q, true, 1.3f);
+			}
+		}
+
+		// 4: Post / texture filtering (FAST / HIGH)
+		{
+			const float Y = RowY(4);
+			Text(TEXT("FILTERING"), FVector2D(LabelX, Y - 22.f * UIScale), 1.4f, White, false);
+			const float BtnW = (TotalW - Gap) * 0.5f;
+			for (int32 i = 0; i < int32(EPostQuality::Count); ++i)
+			{
+				const EPostQuality Q = EPostQuality(i);
+				const FVector2D P(StartX + i * (BtnW + Gap), Y - BtnH * 0.5f);
+				AddButton(FBox2D(P, P + FVector2D(BtnW, BtnH)), FGameSettings::PostLabel(Q), EMenuButton::PostQuality, i, S.Post == Q, true, 1.3f);
+			}
+		}
+
+		// 5: Resolution (504p / 720p / 1080p / Full)
+		{
+			const float Y = RowY(5);
+			Text(TEXT("RESOLUTION"), FVector2D(LabelX, Y - 22.f * UIScale), 1.4f, White, false);
+			const float BtnW = (TotalW - 3.f * Gap) * 0.25f;
+			for (int32 i = 0; i < int32(EResolution::Count); ++i)
+			{
+				const FVector2D P(StartX + i * (BtnW + Gap), Y - BtnH * 0.5f);
+				AddButton(FBox2D(P, P + FVector2D(BtnW, BtnH)), FGameSettings::ResolutionLabel(EResolution(i), FGameSettings::ScreenPixels()), EMenuButton::Resolution, i, int32(S.Resolution) == i, true, 1.3f);
+			}
 		}
 	}
 

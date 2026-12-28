@@ -208,6 +208,75 @@ float FGameSettings::TreeNearMetres(EGraphicsQuality Quality)
 	}
 }
 
+const TCHAR* FGameSettings::ShadowLabel(EShadowQuality Quality)
+{
+	switch (Quality)
+	{
+	case EShadowQuality::Off: return TEXT("OFF");
+	case EShadowQuality::Low: return TEXT("LOW");
+	default: return TEXT("HIGH");
+	}
+}
+
+int32 FGameSettings::ShadowQualityCVar(EShadowQuality Quality)
+{
+	return Quality == EShadowQuality::Off ? 0 : 1;
+}
+
+int32 FGameSettings::ShadowResolutionCVar(EShadowQuality Quality)
+{
+	return Quality == EShadowQuality::Low ? 256 : 512;
+}
+
+float FGameSettings::ShadowDistanceScaleCVar(EShadowQuality Quality)
+{
+	return Quality == EShadowQuality::Low ? 0.35f : 0.5f;
+}
+
+const TCHAR* FGameSettings::PostLabel(EPostQuality Quality)
+{
+	return Quality == EPostQuality::Fast ? TEXT("FAST") : TEXT("HIGH");
+}
+
+int32 FGameSettings::TonemapperQualityCVar(EPostQuality Quality)
+{
+	return Quality == EPostQuality::Fast ? 0 : 1;
+}
+
+int32 FGameSettings::MaxAnisotropyCVar(EPostQuality Quality)
+{
+	return Quality == EPostQuality::Fast ? 1 : 4;
+}
+
+void FGameSettings::ApplyGraphicsCVars() const
+{
+	auto SetInt = [](const TCHAR* Name, int32 Value)
+	{
+		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Name))
+		{
+			if (Var->GetInt() != Value)
+			{
+				Var->Set(Value, ECVF_SetByConsole);
+			}
+		}
+	};
+	auto SetFloat = [](const TCHAR* Name, float Value)
+	{
+		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Name))
+		{
+			if (!FMath::IsNearlyEqual(Var->GetFloat(), Value, 0.001f))
+			{
+				Var->Set(Value, ECVF_SetByConsole);
+			}
+		}
+	};
+	SetInt(TEXT("r.ShadowQuality"), ShadowQualityCVar(Shadows));
+	SetInt(TEXT("r.Shadow.MaxCSMResolution"), ShadowResolutionCVar(Shadows));
+	SetFloat(TEXT("r.Shadow.DistanceScale"), ShadowDistanceScaleCVar(Shadows));
+	SetInt(TEXT("r.Tonemapper.Quality"), TonemapperQualityCVar(Post));
+	SetInt(TEXT("r.MaxAnisotropy"), MaxAnisotropyCVar(Post));
+}
+
 void FGameSettings::SetCustomMusic(const FString& InPath, const FString& InName)
 {
 	CustomMusicPath = InPath.TrimStartAndEnd();
@@ -235,6 +304,8 @@ void FGameSettings::Clamp()
 	Enemies = EGraphicsQuality(FMath::Clamp(int32(Enemies), 0, int32(EGraphicsQuality::Count) - 1));
 	Trees = EGraphicsQuality(FMath::Clamp(int32(Trees), 0, int32(EGraphicsQuality::Count) - 1));
 	Resolution = EResolution(FMath::Clamp(int32(Resolution), 0, int32(EResolution::Count) - 1));
+	Shadows = EShadowQuality(FMath::Clamp(int32(Shadows), 0, int32(EShadowQuality::Count) - 1));
+	Post = EPostQuality(FMath::Clamp(int32(Post), 0, int32(EPostQuality::Count) - 1));
 }
 
 FGameSettings& FGameSettings::Get()
@@ -283,6 +354,16 @@ void FGameSettings::Load()
 	{
 		Resolution = EResolution(ResolutionInt);
 	}
+	int32 ShadowsInt = int32(Shadows);
+	if (GConfig->GetInt(Section, TEXT("Shadows"), ShadowsInt, GGameUserSettingsIni))
+	{
+		Shadows = EShadowQuality(ShadowsInt);
+	}
+	int32 PostInt = int32(Post);
+	if (GConfig->GetInt(Section, TEXT("Post"), PostInt, GGameUserSettingsIni))
+	{
+		Post = EPostQuality(PostInt);
+	}
 	GConfig->GetString(Section, TEXT("CustomMusicPath"), CustomMusicPath, GGameUserSettingsIni);
 	GConfig->GetString(Section, TEXT("CustomMusicName"), CustomMusicName, GGameUserSettingsIni);
 	CustomMusicPath = CustomMusicPath.TrimStartAndEnd();
@@ -312,6 +393,8 @@ void FGameSettings::Save() const
 	GConfig->SetInt(Section, TEXT("Enemies"), int32(Enemies), GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Trees"), int32(Trees), GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Resolution"), int32(Resolution), GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("Shadows"), int32(Shadows), GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("Post"), int32(Post), GGameUserSettingsIni);
 	GConfig->SetString(Section, TEXT("CustomMusicPath"), *CustomMusicPath, GGameUserSettingsIni);
 	GConfig->SetString(Section, TEXT("CustomMusicName"), *CustomMusicName, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
