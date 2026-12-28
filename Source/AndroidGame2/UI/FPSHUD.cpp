@@ -1387,8 +1387,11 @@ void AFPSHUD::DrawMenu()
 		SplitRow(Top + Step, RowH, EMenuButton::Extras, TEXT("EXTRAS"), EMenuButton::Load, TEXT("LOAD"));
 		if (GM)
 		{
-			// (Store version, not paid: tapping it shows the lock screen.)
-			Text(GM->AreExtrasUnlocked() ? TEXT("Labyrinth, Castle Defence, Survival") : TEXT("paid content"), FVector2D(Left.GetCenter().X, Top + Step + RowH * UIScale * 0.84f),
+			// (Store version, locked: tapping it shows the lock screen.)
+			const FString Hint = GM->AreExtrasUnlocked() ? FString(TEXT("Labyrinth, Castle Defence, Survival"))
+				: GM->GetExtrasLock().IsWaiting() ? TEXT("free in ") + DayLock::FormatLeft(GM->GetExtrasLock().TimeLeft(FDateTime::UtcNow()))
+				: FString(TEXT("paid content"));
+			Text(Hint, FVector2D(Left.GetCenter().X, Top + Step + RowH * UIScale * 0.84f),
 				0.62f, FLinearColor(1.f, 0.8f, 0.35f, 1.f));
 		}
 		SplitRow(Top + 2.f * Step, RowH, EMenuButton::TestMode, TEXT("TEST"), EMenuButton::Info, TEXT("INFO"));
@@ -1454,7 +1457,7 @@ void AFPSHUD::DrawExtrasLocked()
 	}
 	const FLinearColor Gold(1.f, 0.85f, 0.35f);
 	Text(TEXT("EXTRAS ARE LOCKED"), FVector2D(W * 0.5f, H * 0.13f), 3.f, Gold);
-	Text(TEXT("This is paid content. All missions at the Lake are free."), FVector2D(W * 0.5f, H * 0.24f), 1.2f, White);
+	Text(TEXT("All missions at the Lake are free."), FVector2D(W * 0.5f, H * 0.24f), 1.2f, White);
 	Text(TEXT("You get four more game modes:"), FVector2D(W * 0.5f, H * 0.33f), 1.2f, White);
 	Text(TEXT("Labyrinth, Castle Defence, Survival and Multiplayer"), FVector2D(W * 0.5f, H * 0.395f), 1.5f, Gold);
 	const FVector2D Size(900.f * S, 130.f * S);
@@ -1462,8 +1465,12 @@ void AFPSHUD::DrawExtrasLocked()
 	const FBox2D Buy(Pos, Pos + Size);
 	AddButton(Buy, DayLock::BuyLabel(GM->GetFullGamePrice()), EMenuButton::BuyFullGame, 0, true);
 	NewGameRect = Buy;
-	Text(TEXT("Pay once, yours for good."), FVector2D(W * 0.5f, H * 0.66f), 1.05f, White);
-	const FVector2D BackPos(W * 0.5f - 220.f * S, H * 0.74f);
+	Text(TEXT("Pay once, yours for good."), FVector2D(W * 0.5f, H * 0.645f), 1.05f, White);
+	const DayLock::FState& Lock = GM->GetExtrasLock();
+	Text(Lock.IsWaiting() ? TEXT("Or free in ") + DayLock::FormatLeft(Lock.TimeLeft(FDateTime::UtcNow()))
+		: FString::Printf(TEXT("Or free %d days after you beat mission %d at the Lake."), DayLock::WaitDays, DayLock::WaitMission),
+		FVector2D(W * 0.5f, H * 0.715f), 1.3f, Gold);
+	const FVector2D BackPos(W * 0.5f - 220.f * S, H * 0.78f);
 	AddButton(FBox2D(BackPos, BackPos + FVector2D(440.f * S, 96.f * S)), TEXT("BACK"), EMenuButton::Back);
 	DrawNotice(H * 0.93f);
 }

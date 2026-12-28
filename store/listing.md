@@ -42,7 +42,7 @@
     • Pistol, shotgun, sniper rifle, machine gun, laser, electricity gun, rockets, grenades, C4, dynamite and even a gun that builds walls
     • Upgrade damage, reload speed, firing speed and ammo
 
-    NO ADS. All 12 lake missions are free. EXTRAS (Labyrinth, Castle Defence, Survival and Multiplayer) open with a single purchase.
+    NO ADS. All 12 lake missions are free. EXTRAS (Labyrinth, Castle Defence, Survival and Multiplayer) open with a single purchase, or for free 14 days after you beat mission 4.
 
 **Category**: Game > Action. **Tags**: Shooter, First-person shooter, Action, Offline.
 **Contact email**: your choice; everybody can see it. **Website**: not needed.

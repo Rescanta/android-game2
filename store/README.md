@@ -50,7 +50,7 @@ Text for the sign-in details (max 500 characters; needs a bundle that has the RE
 1. Testing > Closed testing > make a track, upload the `.aab`. Say yes to Play App Signing.
 2. Monetize > Products > **One-time products** > create: product ID **`full_game`** (exactly this, it can't be changed later), name `Full game`, description `Opens EXTRAS for good: Labyrinth, Castle Defence, Survival and Multiplayer.`, base price 1.00 EUR (Google turns it into each country's own price, so never write a price in any text). Activate it.
 3. **Settings > License testing**: add your own Google address **and those of all your testers**. They press EXTRAS in the main menu, then UNLOCK EXTRAS, and choose "Test card, always approves": it opens at once and nobody pays. (Without this, testers would have to pay like everybody else.)
-4. Install the game **from the Play link** and check: EXTRAS in the main menu shows the lock screen with a price, buying opens it, and it stays open after installing the game again. Buying can't work in a copy installed over USB.
+4. Install the game **from the Play link** and check: EXTRAS in the main menu shows the lock screen with a price (and the 14-day countdown once mission 4 is beaten), buying opens it, and it stays open after installing the game again. Buying can't work in a copy installed over USB.
 
 ## 5. The 12 testers
 New personal accounts need 12 people who join the closed test and stay in it for **14 days in a row**. Get about 20, some always leave. After that, press "Apply for production".
@@ -60,7 +60,7 @@ Text to send them:
     Hi! I made an Android game, Guns & Monsters, and Google needs 12 testers before I can publish it.
     It is free. Please: 1) open this link and press "Become a tester": <LINK>
     2) install the game from Google Play, 3) play a little and keep it installed for at least 14 days.
-    EXTRAS is locked until you pay. Press EXTRAS in the main menu, then UNLOCK EXTRAS, and choose the TEST CARD that
+    EXTRAS is locked until you pay (or until 14 days after you beat mission 4). Press EXTRAS in the main menu, then UNLOCK EXTRAS, and choose the TEST CARD that
     "always approves": it costs nothing. If you see your own real card there instead, don't buy, write to me.
     Tell me what was bad or broken. Thank you!
 

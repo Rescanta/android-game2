@@ -201,13 +201,13 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (can't swim).
 - **UNLOCK CHAIN** (`Game/UnlockRules.h` + `Tests/UnlockTests.cpp`): SURVIVAL's maps (FOG / RUINS) open once 3 Castle Defence days have
   been beaten; until then the cards are greyed out with "beat castle day 3 (n/3)". Progress =
-  `BestCastleDayBeaten` in "LakeSaves" (-1 in older saves: filled once from the best castle wave minus one). NO mission unlocks anything
-  (user's wish): EXTRAS is always in the main menu; in the store version it is paid content ("paid content" under it).
+  `BestCastleDayBeaten` in "LakeSaves" (-1 in older saves: filled once from the best castle wave minus one). No other mode needs a mission beaten
+  (user's wish): EXTRAS is always in the main menu; the store version has its own lock on it (below).
 - **STORE VERSION** (Google Play; a separate build target, the phone build has NO lock and keeps its codes):
   `AndroidGame2Store.Target.cs` defines `GUNS_STORE_BUILD=1` -> `DayLock::IsStoreBuild()` (`Game/DayLock.h` + `Tests/DayLockTests.cpp`;
-  development builds: `-storebuild`). ONLY EXTRAS (every mode but the Lake) is locked, and only PAYING opens it (user's wish; all 12 Lake missions
-  are free, no waiting any more): 1 € (`UNLOCK EXTRAS`, `DayLock::BuyLabel`: the price only as Google Play tells it, by country, never a made-up one; `EMenuScreen::ExtrasLocked`; shot `19v`). TEST open. State in "LakeSaves" (`bFullGame`; `LastOpenDay`: who had
-  waited the older versions' 41 days out keeps it open). No cheat codes, code list, size or build / feature lines in it; PRIVACY screen in its main menu (Google wants the policy in the app).
+  development builds: `-storebuild`). ONLY EXTRAS (every mode but the Lake) is locked, opened by PAYING or, for free, 14 days after Lake MISSION 4 was first beaten (user's wish; all 12 Lake missions
+  are free; `DayLock::FState::BeginWait / Update`, phone clock, `DayWaitStart` in "LakeSaves"; who had beaten it before starts waiting at the next launch; countdown on the lock screen and under EXTRAS). The payment: 1 € (`UNLOCK EXTRAS`, `DayLock::BuyLabel`: the price only as Google Play tells it, by country, never a made-up one; `EMenuScreen::ExtrasLocked`; shot `19v`). TEST open. State in "LakeSaves" (`bFullGame`; `LastOpenDay` = `DayLock::WaitedOut`: the wait is over, also the
+  older versions' 41 days). No cheat codes, code list, size or build / feature lines in it; PRIVACY screen in its main menu (Google wants the policy in the app).
   REVIEW CODE (button on PRIVACY; for Google's reviewers, who must see the paid parts without paying): the right code opens everything and makes the cheat codes work
   (`DayLock::IsReviewCode`, `bReviewer`); git has only its hash, the code is in `~/.android-keys/guns-and-monsters/review-code.txt`. Check: `tools/shots.sh -shots=19n -storebuild -reviewcode=<code>`. Payments: `Store/StoreBilling` (JNI) <-> `Store/Android/BillingHelper.java`
   (Play Billing Library, `Store_UPL.xml`, only added for that target); product id `full_game` (one-time, must be created in Play Console). Real
@@ -215,7 +215,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   `~/.android-keys/guns-and-monsters` (never in git, must be backed up). Shots: `tools/shots.sh -shots=19m,19v -storebuild` (19m: mission 11 comes free after mission 10).
 - **Main menu**: NEW GAME | CONTINUE (`ALakeGameMode::ContinueLake`: the newest LAKE save, the Lake is the main game; greyed out without one),
   EXTRAS | LOAD, TEST | INFO, SETTINGS | QUIT, ESCAPE FROM CASTLE (a new game mode still EMPTY: a tap does nothing yet; the store version has PRIVACY there); no records on it. EXTRAS (`EMenuScreen::Extras`, `DrawExtras`): LABYRINTH
-  (opens the level grid), CASTLE DEFENCE, SURVIVAL; in the store version locked until paid (`ALakeGameMode::AreExtrasUnlocked`).
+  (opens the level grid), CASTLE DEFENCE, SURVIVAL; in the store version locked until paid or waited for (`ALakeGameMode::AreExtrasUnlocked`).
   SURVIVAL screen: FOG / RUINS cards with the record on top of the picture (greyed out while locked) + MULTIPLAYER with its record.
 - **DIFFICULTY screen** (`EMenuScreen::Difficulty`, `AFPSHUD::DrawDifficulty / AskDifficulty / AsksDifficulty`): the first thing after NEW GAME, PLAY AGAIN, mission 1 with the gear kept and CASTLE DEFENCE;
   ONLY the Lake and Castle Defence have a difficulty (user's wish): SURVIVAL maps, MULTIPLAYER, LABYRINTH and TEST never ask and always play at the default (`ALakeGameMode::HasDifficulty` -> `FGameSettings::bDifficultyApplies`, which holds both scales at 1x). Not in SETTINGS or the main menu. Kept in every save (`FLakeSaveEntry::StoreDifficulty`; a load brings it back).

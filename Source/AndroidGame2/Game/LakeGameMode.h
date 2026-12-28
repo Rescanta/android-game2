@@ -216,6 +216,7 @@ public:
 	bool IsSurvivalUnlocked() const { return IsReviewer() || UnlockRules::IsSurvivalUnlocked(CastleDaysBeaten); }
 	/** Store version: the price to show, and the once-a-frame look at Google Play (called by the HUD, so it also runs in the
 	 *  paused menus). */
+	const DayLock::FState& GetExtrasLock() const { return Lock; }
 	const FString& GetFullGamePrice() const { return FullGamePrice; }
 	void TickStore();
 	bool IsNewCastleKillsRecord() const { return bNewCastleKillsRecord; }
@@ -509,6 +510,8 @@ private:
 	DayLock::FState Lock;
 	FString FullGamePrice; // empty until Google Play has told it
 	void SaveLock();
+	/** Store version: the 14-day wait for EXTRAS begins once Lake mission 4 is beaten. True = it began now. */
+	bool BeginExtrasWait();
 	bool bNewCastleKillsRecord = false;
 	bool bNewCastleWaveRecord = false;
 	float CastlePrepElapsed = 0.f;

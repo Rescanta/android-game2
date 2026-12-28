@@ -115,8 +115,8 @@ public:
 	 *  the chain (filled from the old records once, UnlockRules::*FromOldRecord). */
 	UPROPERTY() int32 BestLakeLevelBeaten = -1; // (unlocks nothing any more)
 	UPROPERTY() int32 BestCastleDayBeaten = -1;
-	/** Store version (DayLock): the full game was paid for, and, only in older saves, the last Lake day open without
-	 *  paying (DayLock::WaitedOut = the wait there used to be was over: still open) and when that wait began (no longer used). */
+	/** Store version (DayLock): the full game was paid for; LastOpenDay = DayLock::WaitedOut: the wait is over, EXTRAS is open
+	 *  (other values are from older versions and mean nothing); when the wait began (UTC, 0 = not running). */
 	UPROPERTY() bool bFullGame = false;
 	UPROPERTY() int32 LastOpenDay = 3;
 	UPROPERTY() FDateTime DayWaitStart = FDateTime(0);

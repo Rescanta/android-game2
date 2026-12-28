@@ -195,7 +195,7 @@ void ALakeGameMode::BeginPlay()
 			: UnlockRules::LakeLevelsFromOldRecord(Saves->BestScoreLevel);
 		CastleDaysBeaten = Saves->BestCastleDayBeaten >= 0 ? Saves->BestCastleDayBeaten
 			: UnlockRules::CastleDaysFromOldRecord(Saves->BestCastleWave > 0 ? CastleSurvivalRules::DayOfWave(Saves->BestCastleWave) : 0);
-		Lock = DayLock::FState::FromSave(Saves->bFullGame, Saves->bReviewer, Saves->LastOpenDay);
+		Lock = DayLock::FState::FromSave(Saves->bFullGame, Saves->bReviewer, Saves->LastOpenDay, Saves->DayWaitStart);
 		LabyrinthHighestBeaten = FMath::Max(0, Saves->LabyrinthHighestBeaten);
 		LabyrinthHighestReached = LabyrinthRules::ReachedAfterUpdate(Saves->LabyrinthHighestReached, LabyrinthHighestBeaten, Saves->LabyrinthLevelsThen);
 		LabyrinthBestTimes = Saves->LabyrinthBestTimes;
@@ -204,6 +204,7 @@ void ALakeGameMode::BeginPlay()
 	}
 	if (DayLock::IsStoreBuild())
 	{
+		BeginExtrasWait(); // (mission 4 was beaten in a version without the wait)
 		StoreBilling::Start();
 	}
 }
@@ -214,8 +215,24 @@ void ALakeGameMode::SaveLock()
 	{
 		Saves->bFullGame = Lock.bOwned;
 		Saves->bReviewer = Lock.bReviewer;
+		if (Lock.bWaited)
+		{
+			Saves->LastOpenDay = DayLock::WaitedOut;
+		}
+		Saves->DayWaitStart = Lock.WaitStart;
 		Saves->Write();
 	}
+}
+
+bool ALakeGameMode::BeginExtrasWait()
+{
+	if (!DayLock::IsStoreBuild() || !Lock.BeginWait(LakeLevelsBeaten, FDateTime::UtcNow()))
+	{
+		return false;
+	}
+	SaveLock();
+	UE_LOG(LogLakeGame, Log, TEXT("The %d-day wait for EXTRAS begins"), DayLock::WaitDays);
+	return true;
 }
 
 void ALakeGameMode::ShowExtrasLocked()
@@ -237,6 +254,19 @@ void ALakeGameMode::TickStore()
 	}
 	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	AFPSHUD* HUD = PC ? PC->GetHUD<AFPSHUD>() : nullptr;
+	const bool bWasOpen = Lock.IsOpen();
+	if (Lock.Update(FDateTime::UtcNow()))
+	{
+		SaveLock();
+		if (HUD && !bWasOpen && Lock.IsOpen())
+		{
+			HUD->SetNotice(TEXT("The wait is over: EXTRAS is open!"), true);
+			if (HUD->GetScreen() == EMenuScreen::ExtrasLocked)
+			{
+				HUD->SetScreen(EMenuScreen::Extras);
+			}
+		}
+	}
 	StoreBilling::FNews News;
 	if (StoreBilling::Consume(News))
 	{
@@ -274,6 +304,14 @@ void ALakeGameMode::OfferLakeLevelBeaten(int32 Level)
 		Saves->Write();
 	}
 	UE_LOG(LogLakeGame, Log, TEXT("Unlock chain: Lake level %d beaten"), Level);
+	if (BeginExtrasWait() && !Lock.IsOpen())
+	{
+		const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+		if (AFPSHUD* HUD = PC ? PC->GetHUD<AFPSHUD>() : nullptr)
+		{
+			HUD->SetNotice(FString::Printf(TEXT("EXTRAS in the main menu opens for free in %d days!"), DayLock::WaitDays), true);
+		}
+	}
 }
 
 void ALakeGameMode::OfferCastleDayBeaten(int32 Day)
