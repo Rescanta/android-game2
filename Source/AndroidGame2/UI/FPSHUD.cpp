@@ -981,7 +981,7 @@ void AFPSHUD::DrawMenu()
 	case EMenuScreen::HowToPlay: DrawHowToPlay(); return;
 	case EMenuScreen::Difficulty: DrawDifficulty(); return;
 	case EMenuScreen::SurvivalMaps: DrawSurvivalMaps(); return;
-	case EMenuScreen::DayLocked: DrawDayLocked(); return;
+	case EMenuScreen::ExtrasLocked: DrawExtrasLocked(); return;
 	case EMenuScreen::Privacy: DrawPrivacy(); return;
 	default:
 		break;
@@ -1369,7 +1369,7 @@ void AFPSHUD::DrawMenu()
 		Text(TEXT("GUNS & MONSTERS"), FVector2D(W * 0.5f, H * 0.085f), 3.6f, FLinearColor(0.92f, 0.12f, 0.10f, 1.f));
 	}
 	{
-		// The Lake is the main game: NEW GAME | CONTINUE (its newest save); LABYRINTH right under it; other modes in EXTRAS.
+		// The Lake is the main game: NEW GAME | CONTINUE (its newest save); every other mode is in EXTRAS.
 		const float Top = H * 0.225f;
 		const float RowH = 96.f;
 		const float Gap = 10.f * UIScale;
@@ -1384,42 +1384,24 @@ void AFPSHUD::DrawMenu()
 		AddButton(Right, TEXT("CONTINUE"), EMenuButton::ContinueLake, 0, bCanContinue, bCanContinue);
 		Text(bCanContinue ? Last : FString(TEXT("no saved game yet")), FVector2D(Right.GetCenter().X, Top + RowH * UIScale * 0.84f), 0.68f, White);
 		NewGameRect = bCanContinue ? Right : Left;
-		// LABYRINTH mode directly in the main menu (opens its level grid).
-		// Beside it ESCAPE FROM CASTLE, a game mode still to be made: a tap does nothing yet. Not in the Google Play version (a dead button).
-		const bool bEscape = !DayLock::IsStoreBuild();
-		const FBox2D LabRect(FVector2D(X0, Top + Step), FVector2D(bEscape ? X0 + HalfW : X0 + 620.f * UIScale, Top + Step + RowH * UIScale));
-		AddButton(LabRect, TEXT("LABYRINTH"), EMenuButton::Labyrinth);
-		if (bEscape)
-		{
-			AddButton(FBox2D(FVector2D(X0 + HalfW + Gap, Top + Step), FVector2D(X0 + 620.f * UIScale, Top + Step + RowH * UIScale)), TEXT("ESCAPE FROM CASTLE"), EMenuButton::EscapeFromCastle, 0, false, true, 0.92f);
-		}
+		SplitRow(Top + Step, RowH, EMenuButton::Extras, TEXT("EXTRAS"), EMenuButton::Load, TEXT("LOAD"));
 		if (GM)
 		{
-			const int32 Beaten = GM->GetLabyrinthLevelsBeaten();
-			const FString LabHint = Beaten > 0
-				? FString::Printf(TEXT("%d Labyrinth%s escaped"), Beaten, Beaten == 1 ? TEXT("") : TEXT("s"))
-				: FString(TEXT("no minimap  -  escape the maze"));
-			Text(LabHint, FVector2D(LabRect.GetCenter().X, Top + Step + RowH * UIScale * 0.84f), 0.68f, FLinearColor(1.f, 0.85f, 0.35f, 1.f));
+			// (Store version, not paid: tapping it shows the lock screen.)
+			Text(GM->AreExtrasUnlocked() ? TEXT("Labyrinth, Castle Defence, Survival") : TEXT("paid content"), FVector2D(Left.GetCenter().X, Top + Step + RowH * UIScale * 0.84f),
+				0.62f, FLinearColor(1.f, 0.8f, 0.35f, 1.f));
 		}
-		// No EXTRAS button before 4 Lake days are beaten (UnlockRules): LOAD takes the whole row. In the store version they are
-		// paid content too (DayLock): not paid = tapping it shows the lock screen (wait or pay).
-		if (GM && GM->AreExtrasShown())
+		SplitRow(Top + 2.f * Step, RowH, EMenuButton::TestMode, TEXT("TEST"), EMenuButton::Info, TEXT("INFO"));
+		SplitRow(Top + 3.f * Step, RowH, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Quit, TEXT("QUIT"));
+		// ESCAPE FROM CASTLE, a game mode still to be made: a tap does nothing yet. Not in the Google Play version (a dead button), which has PRIVACY there.
+		const FBox2D Last5(FVector2D(X0, Top + 4.f * Step), FVector2D(X0 + 620.f * UIScale, Top + 4.f * Step + RowH * UIScale));
+		if (DayLock::IsStoreBuild())
 		{
-			SplitRow(Top + 2.f * Step, RowH, EMenuButton::Extras, TEXT("EXTRAS"), EMenuButton::Load, TEXT("LOAD"));
-			if (!GM->AreExtrasUnlocked())
-			{
-				Text(TEXT("paid content"), FVector2D(Left.GetCenter().X, Top + 2.f * Step + RowH * UIScale * 0.84f), 0.68f, FLinearColor(1.f, 0.75f, 0.3f, 1.f));
-			}
+			AddButton(Last5, TEXT("PRIVACY"), EMenuButton::Privacy);
 		}
 		else
 		{
-			AddButton(FBox2D(FVector2D(X0, Top + 2.f * Step), FVector2D(X0 + 620.f * UIScale, Top + 2.f * Step + RowH * UIScale)), TEXT("LOAD"), EMenuButton::Load);
-		}
-		SplitRow(Top + 3.f * Step, RowH, EMenuButton::TestMode, TEXT("TEST"), EMenuButton::Info, TEXT("INFO"));
-		SplitRow(Top + 4.f * Step, RowH, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Quit, TEXT("QUIT"));
-		if (DayLock::IsStoreBuild())
-		{
-			AddButton(FBox2D(FVector2D(X0, Top + 5.f * Step), FVector2D(X0 + 620.f * UIScale, Top + 5.f * Step + RowH * UIScale)), TEXT("PRIVACY"), EMenuButton::Privacy);
+			AddButton(Last5, TEXT("ESCAPE FROM CASTLE"), EMenuButton::EscapeFromCastle);
 		}
 	}
 	DrawNotice(H * 0.92f);
@@ -1461,7 +1443,7 @@ void AFPSHUD::DrawMenu()
 	}
 }
 
-void AFPSHUD::DrawDayLocked()
+void AFPSHUD::DrawExtrasLocked()
 {
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const float S = UIScale;
@@ -1470,35 +1452,19 @@ void AFPSHUD::DrawDayLocked()
 	{
 		return;
 	}
-	const DayLock::FState& Lock = GM->GetDayLock();
-	const bool bWaiting = Lock.IsWaiting(); // begun by beating the last free day; before that only the menu's EXTRAS lead here
-	const int32 Day = Lock.NextLockedDay();
-	const FString Days = FString::Printf(TEXT("%d - %d"), Day, LevelPlans::MaxLakeDays);
-	Text(FString::Printf(TEXT("MISSIONS %s AND EXTRAS ARE LOCKED"), *Days), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(1.f, 0.85f, 0.35f));
-	Text(bWaiting ? FString::Printf(TEXT("Well done, you completed mission %d! Your game is saved: come back with LOAD."), Day - 1)
-		: FString(TEXT("This is paid content.")), FVector2D(W * 0.5f, H * 0.19f), 1.2f, White);
-	Text(bWaiting ? FString(TEXT("They all open for free in")) : FString::Printf(TEXT("Complete mission %d at the Lake, then they all open for free in"), Day - 1), FVector2D(W * 0.5f, H * 0.28f), 1.3f, White);
-	OutlinedText(DayLock::FormatLeft(Lock.TimeLeft(FDateTime::UtcNow())), FVector2D(W * 0.5f, H * 0.37f), 3.f, FLinearColor(1.f, 1.f, 1.f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
-	Text(bWaiting ? TEXT("or play on right now:") : TEXT("or without waiting:"), FVector2D(W * 0.5f, H * 0.46f), 1.3f, White);
+	const FLinearColor Gold(1.f, 0.85f, 0.35f);
+	Text(TEXT("EXTRAS ARE LOCKED"), FVector2D(W * 0.5f, H * 0.13f), 3.f, Gold);
+	Text(TEXT("This is paid content. All missions at the Lake are free."), FVector2D(W * 0.5f, H * 0.24f), 1.2f, White);
+	Text(TEXT("You get four more game modes:"), FVector2D(W * 0.5f, H * 0.33f), 1.2f, White);
+	Text(TEXT("Labyrinth, Castle Defence, Survival and Multiplayer"), FVector2D(W * 0.5f, H * 0.395f), 1.5f, Gold);
 	const FVector2D Size(900.f * S, 130.f * S);
-	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.51f);
+	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.48f);
 	const FBox2D Buy(Pos, Pos + Size);
 	AddButton(Buy, DayLock::BuyLabel(GM->GetFullGamePrice()), EMenuButton::BuyFullGame, 0, true);
 	NewGameRect = Buy;
-	Text(FString::Printf(TEXT("You get %d more Lake missions (%s) and EXTRAS: Castle Defence, Survival and Multiplayer."), LevelPlans::MaxLakeDays - Day + 1, *Days),
-		FVector2D(W * 0.5f, H * 0.68f), 1.2f, FLinearColor(1.f, 0.85f, 0.35f));
-	Text(TEXT("Pay once, yours for good, no waiting."), FVector2D(W * 0.5f, H * 0.73f), 1.05f, White);
-	// SAVE under an own name next to BACK (the game was saved as "Mission N" already); from the main menu only BACK.
-	const FVector2D RowPos(Pos.X, H * 0.78f);
-	const float Gap = 14.f * S, RowH = 96.f * S;
-	const float HalfW = (Size.X - Gap) * 0.5f;
-	const bool bSave = GM->CanSave();
-	if (bSave)
-	{
-		AddButton(FBox2D(RowPos, RowPos + FVector2D(HalfW, RowH)), TEXT("SAVE"), EMenuButton::Save);
-	}
-	const float BackX = bSave ? RowPos.X + HalfW + Gap : W * 0.5f - HalfW * 0.5f;
-	AddButton(FBox2D(FVector2D(BackX, RowPos.Y), FVector2D(BackX + HalfW, RowPos.Y + RowH)), TEXT("BACK"), EMenuButton::Back);
+	Text(TEXT("Pay once, yours for good."), FVector2D(W * 0.5f, H * 0.66f), 1.05f, White);
+	const FVector2D BackPos(W * 0.5f - 220.f * S, H * 0.74f);
+	AddButton(FBox2D(BackPos, BackPos + FVector2D(440.f * S, 96.f * S)), TEXT("BACK"), EMenuButton::Back);
 	DrawNotice(H * 0.93f);
 }
 
@@ -1537,13 +1503,21 @@ void AFPSHUD::DrawExtras()
 	Text(TEXT("EXTRAS"), FVector2D(W * 0.5f, H * 0.12f), 2.6f, FLinearColor(0.95f, 0.92f, 0.8f));
 	const FVector2D Size(760.f * S, 130.f * S);
 	const float X = W * 0.5f - Size.X * 0.5f, Step = Size.Y + 20.f * S;
-	const float Y = H * 0.28f;
-	const FBox2D First(FVector2D(X, Y), FVector2D(X, Y) + Size);
-	AddButton(First, TEXT("SURVIVAL"), EMenuButton::SurvivalMaps, 0, true, true, 1.8f);
-	NewGameRect = First;
-	AddButton(FBox2D(FVector2D(X, Y + Step), FVector2D(X, Y + Step) + Size), TEXT("CASTLE DEFENCE"), EMenuButton::CastleSurvival, 0, false, true, 1.8f); // (opens together with EXTRAS)
-	Text(GM ? GM->GetCastleRecordLine() : FString(), FVector2D(W * 0.5f, Y + Step + Size.Y * 0.84f), 0.85f, FLinearColor(1.f, 0.85f, 0.35f));
-	AddButton(FBox2D(FVector2D(X, Y + 2.f * Step), FVector2D(X, Y + 2.f * Step) + FVector2D(Size.X, 100.f * S)), TEXT("BACK"), EMenuButton::Back, 0, false);
+	const float Y = H * 0.22f;
+	const FLinearColor Gold(1.f, 0.85f, 0.35f);
+	auto Mode = [&](int32 Row, const TCHAR* Name, EMenuButton Which, const FString& Hint)
+	{
+		const FVector2D Pos(X, Y + Row * Step);
+		AddButton(FBox2D(Pos, Pos + Size), Name, Which, 0, Row == 0, true, 1.8f);
+		Text(Hint, FVector2D(W * 0.5f, Pos.Y + Size.Y * 0.84f), 0.85f, Gold);
+	};
+	const int32 Beaten = GM ? GM->GetLabyrinthLevelsBeaten() : 0;
+	Mode(0, TEXT("LABYRINTH"), EMenuButton::Labyrinth, Beaten > 0 ? FString::Printf(TEXT("%d Labyrinth%s escaped"), Beaten, Beaten == 1 ? TEXT("") : TEXT("s"))
+		: FString(TEXT("no minimap  -  escape the maze")));
+	Mode(1, TEXT("CASTLE DEFENCE"), EMenuButton::CastleSurvival, GM ? GM->GetCastleRecordLine() : FString());
+	Mode(2, TEXT("SURVIVAL"), EMenuButton::SurvivalMaps, FString(TEXT("alone or two phones together")));
+	NewGameRect = FBox2D(FVector2D(X, Y), FVector2D(X, Y) + Size);
+	AddButton(FBox2D(FVector2D(X, Y + 3.f * Step), FVector2D(X, Y + 3.f * Step) + FVector2D(Size.X, 100.f * S)), TEXT("BACK"), EMenuButton::Back, 0, false);
 	DrawNotice(H * 0.92f);
 }
 
@@ -2272,7 +2246,7 @@ void AFPSHUD::DrawShop()
 		const bool bFree = Arsenal.FirstEmptySlot() != INDEX_NONE;
 		const float ScreenW = W / S;
 		const float WideW = ShopRoomRules::GridWidth(ScreenW) * S, BuyX0 = W * 0.5f - WideW * 0.5f;
-		const float BuyW = 300.f * S, BuyH = RowH;
+		const float BuyH = RowH;
 		for (int32 i = 0; i < List.Num(); ++i)
 		{
 			const EWeapon Wp = List[i];
@@ -2330,47 +2304,58 @@ void AFPSHUD::DrawShop()
 			}
 			PriceButton(Plate, (bHave ? FString(TEXT("REFILL ")) : FString()) + FString::Printf(TEXT("%d \u20AC"), Price), EMenuButton::ShopBuy, i, bAffordable, bHave ? 0.8f : 1.1f, &Hit);
 		}
-		// Extras row under the weapons: HEAL (every mode) on the left; on the right the SOLDIER (one day; he can
+		// Extras row under the weapons, from the left: HEAL and MAX HEALTH (every mode), then the SOLDIER (one day; he can
 		// turn on you; not in Test, Castle Defence or Survival 2) or, in Castle Defence, the CASTLE MAP.
 		{
-			const float Y = (ShopRoomRules::GridTop + ShopRoomRules::Rows * ShopRoomRules::RowHeight + 24.f) * S, HalfW = WideW * 0.5f;
-			const FLinearColor Grey(0.8f, 0.8f, 0.8f, 0.9f);
+			const float Y = (ShopRoomRules::GridTop + ShopRoomRules::Rows * ShopRoomRules::RowHeight + 24.f) * S;
+			const FLinearColor Grey(0.8f, 0.8f, 0.8f, 0.9f), Red(1.f, 0.45f, 0.45f, 1.f), Blue(0.4f, 0.7f, 1.f, 1.f);
+			struct FExtra { const TCHAR* Name; FLinearColor Color; FString What; const TCHAR* Gone; int32 Price; EMenuButton Which; float TextW = 0.f; };
+			TArray<FExtra, TInlineAllocator<3>> Extras;
 			const int32 HealHp = FMath::RoundToInt(Shop::HealAmount(C->GetHealth(), C->GetMaxHealth()));
-			// One plate for each: what it is, and right of it its button (user's wish).
-			auto Extra = [&](float X, const TCHAR* Name, const FLinearColor& NameColor, const FString& What, const TCHAR* Gone, int32 Price, EMenuButton Which)
-			{
-				float NameW = 0.f, WhatW = 0.f, TextH = 0.f;
-				Canvas->TextSize(GEngine->GetLargeFont(), Name, NameW, TextH, 1.2f * S * 2.2f, 1.2f * S * 2.2f);
-				Canvas->TextSize(GEngine->GetLargeFont(), What, WhatW, TextH, 0.75f * S * 2.2f, 0.75f * S * 2.2f);
-				const float TextX = X + 14.f * S, ButtonX = TextX + FMath::Max(NameW, WhatW) + 22.f * S;
-				FCanvasTileItem Plate(FVector2D(X - 8.f * S, Y - 8.f * S), FVector2D(ButtonX + BuyW + 16.f * S - X, BuyH + 16.f * S), FLinearColor(0.f, 0.f, 0.f, 0.55f));
-				Plate.BlendMode = SE_BLEND_Translucent;
-				Canvas->DrawItem(Plate);
-				const FBox2D R(FVector2D(ButtonX, Y), FVector2D(ButtonX + BuyW, Y + BuyH));
-				if (Gone)
-				{
-					AddButton(R, Gone, Which, 0, false, false, 1.05f);
-				}
-				else
-				{
-					PriceButton(R, FString::Printf(TEXT("%d \u20AC"), Price), Which, 0, GM->GetEuros() >= Price, 1.2f);
-				}
-				Text(Name, FVector2D(TextX, Y + 2.f * S), 1.2f, NameColor, false);
-				Text(What, FVector2D(TextX, Y + BuyH * 0.6f), 0.75f, Grey, false);
-			};
-			const FLinearColor Blue(0.4f, 0.7f, 1.f, 1.f);
-			Extra(BuyX0 + 10.f * S, TEXT("HEAL"), FLinearColor(1.f, 0.45f, 0.45f, 1.f), FString::Printf(TEXT("+40%% of max health (+%d), once per shop"), HealHp),
-				GM->IsShopHealUsed() ? TEXT("USED") : HealHp <= 0 ? TEXT("FULL") : nullptr, Shop::HealPrice, EMenuButton::ShopHeal);
-			const float RightX = BuyX0 + HalfW + 10.f * S;
+			Extras.Add({ TEXT("HEAL"), Red, FString::Printf(TEXT("+40%% (+%d), once per shop"), HealHp),
+				GM->IsShopHealUsed() ? TEXT("USED") : HealHp <= 0 ? TEXT("FULL") : nullptr, Shop::HealPrice, EMenuButton::ShopHeal });
+			const int32 HealthLevel = C->GetMaxHealthLevel();
+			Extras.Add({ TEXT("MAX HEALTH"), Red, FString::Printf(TEXT("+10%%: %.0f > %.0f"), C->GetBaseMaxHealth(), Shop::MaxHealthWith(AFPSCharacter::BaseMaxHealth, HealthLevel + 1)),
+				nullptr, Shop::MaxHealthCost(HealthLevel), EMenuButton::ShopMaxHealth });
 			if (GM->IsCastle())
 			{
-				Extra(RightX, TEXT("CASTLE MAP"), Blue, TEXT("A minimap of the castle with every flyer on it"), GM->HasCastleMap() ? TEXT("OWNED") : nullptr,
-					Shop::CastleMapPrice, EMenuButton::ShopCastleMap);
+				Extras.Add({ TEXT("CASTLE MAP"), Blue, TEXT("Minimap with every flyer"), GM->HasCastleMap() ? TEXT("OWNED") : nullptr, Shop::CastleMapPrice, EMenuButton::ShopCastleMap });
 			}
 			else if (!GM->IsTest() && !GM->IsSurvival2() && !GM->IsGrandCastle())
 			{
-				Extra(RightX, TEXT("SOLDIER ALLY"), Blue, TEXT("Fights with you for one mission; he may turn on you"), GM->IsAllyHired() ? TEXT("HIRED") : nullptr,
-					AllyRules::HirePrice, EMenuButton::HireAlly);
+				Extras.Add({ TEXT("SOLDIER ALLY"), Blue, TEXT("One mission; may turn on you"), GM->IsAllyHired() ? TEXT("HIRED") : nullptr, AllyRules::HirePrice, EMenuButton::HireAlly });
+			}
+			// One plate for each: what it is, and right of it its button (user's wish). The free width is shared out between them.
+			const float PriceW = 215.f * S, Pad = 14.f * S;
+			float Used = 0.f;
+			for (FExtra& E : Extras)
+			{
+				float NameW = 0.f, WhatW = 0.f, TextH = 0.f;
+				Canvas->TextSize(GEngine->GetLargeFont(), E.Name, NameW, TextH, 1.2f * S * 2.2f, 1.2f * S * 2.2f);
+				Canvas->TextSize(GEngine->GetLargeFont(), E.What, WhatW, TextH, 0.7f * S * 2.2f, 0.7f * S * 2.2f);
+				E.TextW = FMath::Max(NameW, WhatW);
+				Used += Pad + E.TextW + Pad + PriceW + 8.f * S;
+			}
+			const float Gap = Extras.Num() > 1 ? FMath::Clamp((WideW - Used) / (Extras.Num() - 1), 8.f * S, 60.f * S) : 0.f;
+			float X = W * 0.5f - (Used + Gap * (Extras.Num() - 1)) * 0.5f;
+			for (const FExtra& E : Extras)
+			{
+				const float ButtonX = X + Pad + E.TextW + Pad, Right = ButtonX + PriceW + 8.f * S;
+				FCanvasTileItem Plate(FVector2D(X, Y - 8.f * S), FVector2D(Right - X, BuyH + 16.f * S), FLinearColor(0.f, 0.f, 0.f, 0.55f));
+				Plate.BlendMode = SE_BLEND_Translucent;
+				Canvas->DrawItem(Plate);
+				const FBox2D R(FVector2D(ButtonX, Y), FVector2D(ButtonX + PriceW, Y + BuyH));
+				if (E.Gone)
+				{
+					AddButton(R, E.Gone, E.Which, 0, false, false, 1.05f);
+				}
+				else
+				{
+					PriceButton(R, FString::Printf(TEXT("%d \u20AC"), E.Price), E.Which, 0, GM->GetEuros() >= E.Price, 1.1f);
+				}
+				Text(E.Name, FVector2D(X + Pad, Y + 2.f * S), 1.2f, E.Color, false);
+				Text(E.What, FVector2D(X + Pad, Y + BuyH * 0.6f), 0.7f, Grey, false);
+				X = Right + Gap;
 			}
 		}
 		const FString Hint = !bFree ? FString(TEXT("All 4 slots are full: sell a weapon to make room"))
@@ -2878,10 +2863,6 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 			FVector2D(W * 0.5f, H * 0.617f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	}
 	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: the next comes when all are dead"), Plan.Total(), Plan.Waves.Num());
-	if (Plan.Waves.Num() > 0 && Plan.Waves[0].bOpening)
-	{
-		Extra += FString::Printf(TEXT(" (after wave 1: %.0f s of quiet)"), FWaveRun::AfterOpeningSeconds);
-	}
 	if (Plan.bEndless)
 	{
 		Extra = TEXT("The waves and the archers keep coming until the brute with the axe is dead  -  then beware of the lake behind you: its crocodile is the last enemy");

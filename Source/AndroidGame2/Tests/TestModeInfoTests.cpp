@@ -171,10 +171,10 @@ bool FGameInfoTablesTest::RunTest(const FString& Parameters)
 	// Table 2: Survival waves match SurvivalRules.
 	const TArray<FSurvivalWaveRow> Surv = SurvivalTable(1, 12);
 	TestEqual(TEXT("12 survival rows"), Surv.Num(), 12);
-	TestEqual(TEXT("wave 1 HP = 100"), Surv[0].Health, 100.f);
+	TestEqual(TEXT("wave 1 HP = 100 x 1.5"), Surv[0].Health, 150.f);
 	TestEqual(TEXT("wave 1 stab = 18"), Surv[0].StabDamage, 18.f);
 	TestEqual(TEXT("wave 1 bash = 10"), Surv[0].BashDamage, 10.f);
-	TestTrue(TEXT("wave 2 HP = 110"), FMath::IsNearlyEqual(Surv[1].Health, 110.f, 0.01f));
+	TestTrue(TEXT("wave 2 HP = 110 x 1.5"), FMath::IsNearlyEqual(Surv[1].Health, 165.f, 0.01f));
 	TestEqual(TEXT("wave 2 stab = 19"), Surv[1].StabDamage, 19.f);
 	TestTrue(TEXT("shop after wave 1"), Surv[0].bShopAfter);
 	TestTrue(TEXT("shop after wave 5"), Surv[4].bShopAfter);

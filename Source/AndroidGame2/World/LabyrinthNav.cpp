@@ -342,6 +342,19 @@ TArray<int32> FLabyrinthNav::CellsAround(const FVector& Feet, int32 MinSteps, in
 	return Cells;
 }
 
+int32 FLabyrinthNav::PatrolCell(const FVector& Feet, float Random01) const
+{
+	const int32 Home = CellOf(Feet);
+	const TArray<int32> Near = Home != INDEX_NONE ? CellsAround(Feet, 1, PatrolCells, false) : TArray<int32>();
+	// The far ends of the corridors that lead away from here (and back: a one-way gate may not).
+	TArray<int32> Ends;
+	for (int32 Steps = PatrolCells; Steps > 0 && Ends.Num() == 0; --Steps)
+	{
+		Ends = Near.FilterByPredicate([&](int32 C) { return StepsBetween(Home, C, false) == Steps && IsStraightTo(Home, C) && IsStraightTo(C, Home); });
+	}
+	return Ends.Num() > 0 ? Ends[FMath::Clamp(int32(Random01 * Ends.Num()), 0, Ends.Num() - 1)] : INDEX_NONE;
+}
+
 FVector FLabyrinthNav::CellFloor(int32 Cell) const
 {
 	return Maze->CellFloorPos(Maze->FromIndex(Cell));

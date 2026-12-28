@@ -3,19 +3,13 @@
 #include "CoreMinimal.h"
 
 /**
- * Mode unlock chain (main menu): beat 4 Lake days -> EXTRAS with CASTLE DEFENCE and MULTIPLAYER appears (in the store version
- * it is paid content too: DayLock, pay or wait); beat 3 Castle Defence days -> SURVIVAL's maps (FOG / RUINS) unlock. Progress is kept in "LakeSaves" (BestLakeLevelBeaten /
- * BestCastleDayBeaten). TEST stays open. Plain C++, unit tested (Tests/UnlockTests.cpp).
+ * Mode unlock chain: beat 3 Castle Defence days -> SURVIVAL's maps (FOG / RUINS) unlock. Progress is kept in "LakeSaves"
+ * (BestCastleDayBeaten). EXTRAS itself needs nothing beaten (in the store version it is paid content: DayLock). Plain C++, unit tested (Tests/UnlockTests.cpp).
  */
 namespace UnlockRules
 {
-	inline constexpr int32 LakeDaysForExtras = 4;
 	inline constexpr int32 CastleDaysForSurvival = 3;
 
-	/** The main menu has no EXTRAS button at all before that. */
-	inline bool AreExtrasShown(int32 BestLakeLevelBeaten) { return BestLakeLevelBeaten >= LakeDaysForExtras; }
-	/** bPaidFor: paid or waited for (DayLock); always true outside the store version. */
-	inline bool AreExtrasUnlocked(bool bPaidFor, int32 BestLakeLevelBeaten) { return bPaidFor && AreExtrasShown(BestLakeLevelBeaten); }
 	inline bool IsSurvivalUnlocked(int32 BestCastleDayBeaten) { return BestCastleDayBeaten >= CastleDaysForSurvival; }
 
 	/** Hint for the locked maps: "beat castle day 3 (1/3)". */

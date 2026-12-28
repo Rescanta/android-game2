@@ -36,7 +36,7 @@ Create app: name `Guns & Monsters`, language English, **Game**, **Free**. (A fre
 
 Text for the sign-in details (max 500 characters; needs a bundle that has the REVIEW CODE button). Keep the code secret, it opens the paid parts for free:
 
-    No login. To unlock all paid content for free: main menu > PRIVACY > REVIEW CODE, type <CODE>, press OK, then BACK. All 12 Lake missions and EXTRAS (Castle Defence, Survival, Multiplayer) are then open. To jump to the paid Lake missions: NEW GAME, start mission 1, press the pause button (top left) > CODES, type skipDay10 (goes to mission 11) and OK. The code invincibility10 makes you invincible for 10 minutes. Multiplayer needs two phones on the same Wi-Fi.
+    No login. To unlock all paid content for free: main menu > PRIVACY > REVIEW CODE, type <CODE>, press OK, then BACK. EXTRAS in the main menu (Labyrinth, Castle Defence, Survival, Multiplayer) is then open; the Lake missions are free for everybody. In a game, the pause button (top left) > CODES takes codes: skipDay10 jumps 10 missions ahead, invincibility10 makes you invincible for 10 minutes. Multiplayer needs two phones on the same Wi-Fi.
 
 **Content rating** (category Game). Answer what is true:
 - Violence: **yes**, the player shoots monsters with guns, in first person. The monsters are fantasy creatures; some of the player's allies look human and can be hurt too.
@@ -48,9 +48,9 @@ Text for the sign-in details (max 500 characters; needs a bundle that has the RE
 
 ## 4. Upload and the purchase
 1. Testing > Closed testing > make a track, upload the `.aab`. Say yes to Play App Signing.
-2. Monetize > Products > **One-time products** > create: product ID **`full_game`** (exactly this, it can't be changed later), name `Full game`, description `Opens all Lake missions and EXTRAS for good, without waiting. EXTRAS also need Lake mission 4 beaten.`, base price 1.00 EUR (Google turns it into each country's own price, so never write a price in any text). Activate it.
-3. **Settings > License testing**: add your own Google address **and those of all your testers**. They beat Lake mission 4, press EXTRAS in the main menu, then UNLOCK EVERYTHING, and choose "Test card, always approves": everything opens at once and nobody pays. (Without this, testers wait 41 days like everybody else.)
-4. Install the game **from the Play link** and check: EXTRAS appears in the main menu after beating Lake mission 4 and shows the lock screen with a price, buying opens missions 11-12 and EXTRAS, and it stays open after installing the game again. Buying can't work in a copy installed over USB.
+2. Monetize > Products > **One-time products** > create: product ID **`full_game`** (exactly this, it can't be changed later), name `Full game`, description `Opens EXTRAS for good: Labyrinth, Castle Defence, Survival and Multiplayer.`, base price 1.00 EUR (Google turns it into each country's own price, so never write a price in any text). Activate it.
+3. **Settings > License testing**: add your own Google address **and those of all your testers**. They press EXTRAS in the main menu, then UNLOCK EXTRAS, and choose "Test card, always approves": it opens at once and nobody pays. (Without this, testers would have to pay like everybody else.)
+4. Install the game **from the Play link** and check: EXTRAS in the main menu shows the lock screen with a price, buying opens it, and it stays open after installing the game again. Buying can't work in a copy installed over USB.
 
 ## 5. The 12 testers
 New personal accounts need 12 people who join the closed test and stay in it for **14 days in a row**. Get about 20, some always leave. After that, press "Apply for production".
@@ -60,7 +60,7 @@ Text to send them:
     Hi! I made an Android game, Guns & Monsters, and Google needs 12 testers before I can publish it.
     It is free. Please: 1) open this link and press "Become a tester": <LINK>
     2) install the game from Google Play, 3) play a little and keep it installed for at least 14 days.
-    EXTRAS and the last 2 missions are locked until you wait or pay. Beat mission 4, press EXTRAS in the main menu, then UNLOCK EVERYTHING, and choose the TEST CARD that
+    EXTRAS is locked until you pay. Press EXTRAS in the main menu, then UNLOCK EXTRAS, and choose the TEST CARD that
     "always approves": it costs nothing. If you see your own real card there instead, don't buy, write to me.
     Tell me what was bad or broken. Thank you!
 

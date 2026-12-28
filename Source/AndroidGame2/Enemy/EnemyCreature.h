@@ -21,6 +21,10 @@ namespace CreatureAnimRules
 	constexpr float WalkClipSpeed = 300.f;
 	/** Slower than this the walk clip is used (walking up at FCreatureBrain::WalkSpeed); faster, the run. */
 	constexpr float WalkClipBelow = 550.f;
+	/** A bigger body (BodyScale) takes longer steps, and it changes from a walk to a run only at a higher speed (by nature the
+	 *  square root of its size: the boss brute strides where a man would run). */
+	inline bool PlaysWalk(float Speed, float Scale) { return Speed < WalkClipBelow * FMath::Sqrt(Scale); }
+	inline float ClipRate(float Speed, float Scale, bool bWalk) { return Speed / ((bWalk ? WalkClipSpeed : RunClipSpeed) * Scale); }
 	/** Swampling (spear creature, brute, runner) bind pose has arms splayed ~39 deg out; tuck upper arm to a natural
 	 *  shoulder-to-elbow angle (~18 deg) and forearm straight down (~4 deg), matching the relaxed "no pose" model. */
 	constexpr float SpearUpperArmTuckDeg = 21.f;
@@ -436,8 +440,11 @@ public:
 	EEnemyVariant GetVariant() const { return Variant; }
 	/** Walk / run speed x this (spear creatures by variant: VariantRules; every other kind 1). */
 	float GetSpeedFactor() const { return Kind == EEnemyKind::Spear && !bCastleBossBrute ? VariantRules::SpeedFactor(Variant) : 1.f; }
-	/** Spear creature: it runs (alerted) instead of walking up. */
-	bool IsRunning() const { return Brain.IsRunning(); }
+	/** It runs (alerted) instead of walking up: spear creature, giant. */
+	bool IsRunning() const { return Kind == EEnemyKind::Giant ? bGiantRuns : Brain.IsRunning(); }
+	const FCreatureBrain& GetSpearBrain() const { return Brain; }
+	/** Paces to and fro there meanwhile (TickPatrol). */
+	virtual void WaitToSee() override;
 	/** Flyer: carries this enemy under it and drops it near the player (PassengerDropRange). */
 	void CarryPassenger(AEnemyBase* InPassenger);
 	AEnemyBase* GetPassenger() const { return Passenger.Get(); }
@@ -617,7 +624,7 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void OnHurt(float Amount) override;
-	virtual void OnAlerted() override { Brain.Alert(); }
+	virtual void OnAlerted() override;
 	virtual bool IsHeadHit(const FHitResult& Hit) const override;
 	/** The bow giant is after the player, not the allies, as long as the player lives. */
 	virtual bool PrefersPlayer() const override { return bBowGiant || HutHome.IsValid(); }
@@ -662,6 +669,16 @@ private:
 	void TickSpear(float DeltaSeconds, const FEnemySense& In);
 	void TickCastleBossBrute(float DeltaSeconds, const FEnemySense& In);
 	void TickFleeing(float DeltaSeconds);
+	/** LABYRINTH, before it has seen anybody: a few steps down the corridor and back again, without end. */
+	void TickPatrol(float DeltaSeconds);
+	int32 PatrolEnds[2] = { INDEX_NONE, INDEX_NONE };
+	int32 PatrolLeg = 0;
+	float PatrolLegTime = 0.f;
+	/** The giant's speed now: his walk or his run (GiantGait). */
+	float GiantSpeed() const { return bGiantRuns ? GiantGait::RunSpeed(GiantMetres) : GiantGait::WalkSpeed(GiantMetres); }
+	/** Running for good (GiantGait::RunWithinCm, hurt, somebody near him hurt or shot at). */
+	bool bGiantRuns = false;
+	void UpdateGiantPace(const FEnemySense& In);
 	void TickBowGiant(float DeltaSeconds, const FEnemySense& In);
 	void ShootGiantArrow();
 	/** Boss brute's blow: kills the player and every ally for whom Hits(offset from him, his forward) says so (another enemy,
@@ -747,7 +764,6 @@ private:
 	float FlapPhase = 0.f;
 	float DeathZ = 0.f;
 	float BodyScale = 1.f;
-	float GiantSpeed = FGiantBrain::Speed;
 	float GiantMetres = 0.f;
 	/** Giants roar on first sight, when hurt past thresholds, and periodically while alive. */
 	FGiantRoar GiantRoar;

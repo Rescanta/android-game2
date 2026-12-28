@@ -500,7 +500,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWeaponsTest, "AndroidGame2.Player.Weapons", Te
 bool FWeaponsTest::RunTest(const FString& Parameters)
 {
 	TestEqual(TEXT("At most 4 weapons carried"), FArsenal::MaxWeapons, 4);
-	TestEqual(TEXT("Player walks at the creatures' base run speed"), AFPSCharacter::WalkSpeed, FCreatureBrain::ChaseSpeed);
+	TestTrue(TEXT("Player walks faster than the spear creature runs"), AFPSCharacter::WalkSpeed > FCreatureBrain::ChaseSpeed);
 
 	FArsenal A;
 	TestTrue(TEXT("Starts with the pistol"), A.GetCurrent() == EWeapon::Pistol);
@@ -668,7 +668,6 @@ bool FCreatureBrainTest::RunTest(const FString& Parameters)
 		Hears.Alert();
 		TestTrue(TEXT("Hurt or alerted: runs"), Hurt.IsRunning() && Hears.IsRunning());
 	}
-	TestEqual(TEXT("Chase run is 1.75x the old 440"), FCreatureBrain::ChaseSpeed, 440.f * 1.75f);
 	TestTrue(TEXT("Runs faster than it walks"), FCreatureBrain::ChaseSpeed > FCreatureBrain::WalkSpeed);
 	TestEqual(TEXT("Body twice as thick as the slim original"), AEnemyCreature::BodyThickness, 2.f);
 
@@ -677,7 +676,7 @@ bool FCreatureBrainTest::RunTest(const FString& Parameters)
 	In.bLineOfSight = true;
 	B.Update(0.1f, In);
 	TestEqual(TEXT("Winds up the throw"), B.State, EState::ThrowWindup);
-	TestTrue(TEXT("Keeps running while winding up the throw"), B.Update(0.01f, In).bMove && B.IsRunning());
+	TestTrue(TEXT("Stands still while winding up the throw"), !B.Update(0.01f, In).bMove && B.IsAttacking());
 	int32 Throws = 0;
 	for (int32 i = 0; i < 40; ++i)
 	{
@@ -687,22 +686,38 @@ bool FCreatureBrainTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Throw spear is gone"), B.bHasThrowSpear);
 	TestEqual(TEXT("Then charges with the second spear"), B.State, EState::Chase);
 
-	// Close in: stab, 3x as often as the original 1.4 s cycle (about 2 stabs a second), never stopping.
+	// Close in: a slow stab every 1.4 s that one sees coming, standing still.
 	In.DistanceToPlayer = 150.f;
-	int32 Hits = 0;
-	bool bAlwaysMoving = true;
-	for (int32 i = 0; i < 300; ++i)
+	auto Stabs = [&In](FCreatureBrain& Who, float Seconds, bool& bAlwaysMoving, bool& bEverMoving)
 	{
-		const FCreatureBrain::FOutput Out = B.Update(0.01f, In);
-		Hits += Out.bStabHit ? 1 : 0;
-		bAlwaysMoving &= Out.bMove && B.IsRunning();
-	}
-	TestTrue(FString::Printf(TEXT("Stabs 3x as often as before (%d stabs in 3 s)"), Hits), Hits >= 6 && Hits <= 7);
-	TestTrue(TEXT("Keeps running while it stabs"), bAlwaysMoving);
-	TestNearlyEqual(TEXT("Stab cycle is a third of the original 1.4 s"), B.StabWindup + B.StabTime + B.RecoverTime, 1.4f / 3.f, 0.001f);
-	TestNearlyEqual(TEXT("Throw + draw take a third of the original 1.65 s"), B.ThrowWindup + B.DrawTime, 1.65f / 3.f, 0.001f);
-	TestTrue(TEXT("Wind-ups shrank the most (8x stab, 7.5x throw)"), B.StabWindup <= 0.4f / 8.f + 1e-4f && B.ThrowWindup <= 0.75f / 7.5f + 1e-4f
-		&& B.RecoverTime > 0.85f / 3.f);
+		int32 Hits = 0;
+		bAlwaysMoving = true;
+		bEverMoving = false;
+		for (int32 i = 0; i < FMath::RoundToInt(Seconds * 100.f); ++i)
+		{
+			const FCreatureBrain::FOutput Out = Who.Update(0.01f, In);
+			Hits += Out.bStabHit ? 1 : 0;
+			bAlwaysMoving &= Out.bMove;
+			bEverMoving |= Out.bMove && Who.IsAttacking();
+		}
+		return Hits;
+	};
+	bool bAlways = false, bEver = false;
+	int32 Hits = Stabs(B, 7.f, bAlways, bEver);
+	TestTrue(FString::Printf(TEXT("Stabs every 1.4 s (%d in 7 s)"), Hits), Hits >= 4 && Hits <= 5);
+	TestFalse(TEXT("Stands still while it stabs"), bEver);
+	TestNearlyEqual(TEXT("Stab cycle"), B.StabWindup + B.StabTime + B.RecoverTime, 1.4f, 0.001f);
+	TestNearlyEqual(TEXT("Throw + draw"), B.ThrowWindup + B.DrawTime, 1.65f, 0.001f);
+	// A brute: the same slow attacks, but it walks on meanwhile.
+	FCreatureBrain Brute = B;
+	Brute.AttackMoveSpeed = FCreatureBrain::WalkSpeed;
+	Hits = Stabs(Brute, 7.f, bAlways, bEver);
+	TestTrue(TEXT("Brute: as slow, always walking"), Hits >= 4 && Hits <= 5 && bAlways && !Brute.IsRunning());
+	// The runner: three times as many, at a run.
+	FCreatureBrain Quick = B;
+	Quick.MakeQuick();
+	Hits = Stabs(Quick, 7.f, bAlways, bEver);
+	TestTrue(FString::Printf(TEXT("Runner: 3x as many (%d in 7 s), never stopping"), Hits), Hits >= 14 && Hits <= 16 && bAlways && Quick.IsRunning());
 
 	In.bPlayerAlive = false;
 	B.Update(0.1f, In);
@@ -710,7 +725,7 @@ bool FCreatureBrainTest::RunTest(const FString& Parameters)
 	// Multiplayer: the target it was after fell, the other player still stands: back at them.
 	In.bPlayerAlive = true;
 	const FCreatureBrain::FOutput Again = B.Update(0.1f, In);
-	TestTrue(TEXT("Goes for a living target again"), B.State != EState::Idle && Again.bMove);
+	TestTrue(TEXT("Goes for a living target again"), B.State != EState::Idle && (Again.bMove || B.IsAttacking()));
 	return true;
 }
 

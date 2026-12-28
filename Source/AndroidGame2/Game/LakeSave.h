@@ -57,6 +57,8 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	UPROPERTY() bool bInstinct = false;
 	UPROPERTY() bool bRage = false;
 	UPROPERTY() int32 HeadhunterBonus = 0;
+	/** MAX HEALTH upgrades bought in the shop. */
+	UPROPERTY() int32 MaxHealthLevel = 0;
 
 	void StoreSpecialChoice(const SpecialRules::FChoice& Choice);
 	SpecialRules::FChoice GetSpecialChoice() const;
@@ -111,12 +113,12 @@ public:
 	UPROPERTY() int32 BestScoreLevel = 0;
 	/** Unlock chain (UnlockRules): highest Lake level and Castle Defence day ever beaten. -1 = a save from before
 	 *  the chain (filled from the old records once, UnlockRules::*FromOldRecord). */
-	UPROPERTY() int32 BestLakeLevelBeaten = -1;
+	UPROPERTY() int32 BestLakeLevelBeaten = -1; // (unlocks nothing any more)
 	UPROPERTY() int32 BestCastleDayBeaten = -1;
-	/** Store version (DayLock): the full game was paid for, the last Lake day open without paying, when the wait for
-	 *  the others began (UTC, 0 = not begun). */
+	/** Store version (DayLock): the full game was paid for, and, only in older saves, the last Lake day open without
+	 *  paying (DayLock::WaitedOut = the wait there used to be was over: still open) and when that wait began (no longer used). */
 	UPROPERTY() bool bFullGame = false;
-	UPROPERTY() int32 LastOpenDay = 3; // (keep the 3: it marks saves of older versions, FState::FromSave)
+	UPROPERTY() int32 LastOpenDay = 3;
 	UPROPERTY() FDateTime DayWaitStart = FDateTime(0);
 	/** Store version: the code for Google's app reviewers was typed (DayLock::IsReviewCode). */
 	UPROPERTY() bool bReviewer = false;

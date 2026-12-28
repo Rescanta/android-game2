@@ -5,8 +5,8 @@
 /**
  * Behaviour of the spear creature as a plain state machine (unit tested):
  * approach -> throw the spear once the player is in range and visible -> draw the second spear from the back
- * -> chase and stab in melee (wind-up, stab, recover) for the rest of its life. It keeps running at the player
- * while it throws, draws and stabs (attacks never stop it). Distances in cm.
+ * -> chase and stab in melee (wind-up, stab, recover) for the rest of its life. The spear creature stands still while
+ * it throws, draws and stabs; a brute walks on meanwhile, a runner runs on (AttackMoveSpeed). Distances in cm.
  */
 struct ANDROIDGAME2_API FCreatureBrain
 {
@@ -33,18 +33,24 @@ struct ANDROIDGAME2_API FCreatureBrain
 
 	float ThrowMinRange = 350.f;
 	float ThrowMaxRange = 2600.f;
-	/**
-	 * Attacks per second relative to the original timings: a stab cycle (wind-up + stab + recover, 1.4 s) and the
-	 * throw (wind-up + draw, 1.65 s) take a third of the time. Most of the cut is in the wind-ups, so attacks come
-	 * almost without warning.
-	 */
-	static constexpr float AttackRate = 3.f;
-	float ThrowWindup = 0.1f;                                     // was 0.75
-	float DrawTime = 1.65f / AttackRate - 0.1f;                   // was 0.9
+	/** The game's original, slow attacks, which one sees coming (user's wish: back to them). */
+	float ThrowWindup = 0.75f;
+	float DrawTime = 0.9f;
 	float StabRange = 200.f;
-	float StabWindup = 0.05f;                                     // was 0.4
-	float StabTime = 0.05f;                                       // was 0.15
-	float RecoverTime = 1.4f / AttackRate - 0.05f - 0.05f;        // was 0.85
+	float StabWindup = 0.4f;
+	float StabTime = 0.15f;
+	float RecoverTime = 0.85f;
+	/** How fast it goes on towards the player while it attacks (cm/s, 0 = it stands still). */
+	float AttackMoveSpeed = 0.f;
+	/** The runner: three times as many attacks, almost without warning, at a run. */
+	void MakeQuick()
+	{
+		ThrowWindup = 0.1f;
+		DrawTime = 0.45f;
+		StabWindup = StabTime = 0.05f;
+		RecoverTime = 0.37f;
+		AttackMoveSpeed = ChaseSpeed;
+	}
 
 	FOutput Update(float DeltaSeconds, const FInput& In);
 	/** Getting shot staggers wind-ups a little. */
@@ -62,11 +68,14 @@ struct ANDROIDGAME2_API FCreatureBrain
 	static constexpr float AlertSightRange = 7000.f;
 	void Alert() { bAlerted = true; }
 
-	/** Running at the player: everything except walking up unalerted (Approach) and Idle, attacks included. */
-	bool IsRunning() const { return State != EState::Idle && (State != EState::Approach || bAlerted); }
+	/** Running at the player: everything except walking up unalerted (Approach), attacking slower than that, and Idle. */
+	bool IsRunning() const { return MoveSpeed() >= ChaseSpeed; }
+	/** Throwing, drawing the next spear or stabbing. */
+	bool IsAttacking() const { return State != EState::Idle && State != EState::Approach && State != EState::Chase; }
 
-	/** Ground speeds (cm/s): walking up unalerted vs. running at the player. */
-	static constexpr float WalkSpeed = 340.f;
-	static constexpr float ChaseSpeed = 770.f;
-	float MoveSpeed() const { return IsRunning() ? ChaseSpeed : WalkSpeed; }
+	/** Ground speeds (cm/s) of the 1.8 m spear creature, walking up unalerted and running at the player: what its walk and
+	 *  run clips really cover (CreatureAnimRules), so its feet don't slide. Its variants: VariantRules::SpeedFactor. */
+	static constexpr float WalkSpeed = 300.f;
+	static constexpr float ChaseSpeed = 650.f;
+	float MoveSpeed() const { return IsAttacking() ? AttackMoveSpeed : State == EState::Chase || (State == EState::Approach && bAlerted) ? ChaseSpeed : WalkSpeed; }
 };

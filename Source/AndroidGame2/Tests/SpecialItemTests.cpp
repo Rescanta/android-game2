@@ -549,6 +549,17 @@ bool FShotAlertTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Hurt: it and the one 10 m from it run"), Hit->IsRunning() && Fellow->IsRunning());
 	TestFalse(TEXT("One 30 m away still walks"), FarOff->IsRunning());
 
+	// Giants walk up too, and run for good once they or somebody near them is hurt.
+	AEnemyCreature* Giant = Test.Creature(EEnemyKind::Giant, FVector(40000.f, 0.f, 0.f), 180.f);
+	AEnemyCreature* Friend = Spear(40000.f, 900.f);
+	AEnemyCreature* Other = Test.Creature(EEnemyKind::Giant, FVector(60000.f, 0.f, 0.f), 180.f);
+	TestFalse(TEXT("Giants walk at first"), Giant->IsRunning() || Other->IsRunning());
+	Friend->TakeDamage(1.f, FDamageEvent(), nullptr, nullptr);
+	TestTrue(TEXT("Somebody hurt 9 m from him: the giant runs"), Giant->IsRunning());
+	TestFalse(TEXT("The other giant still walks"), Other->IsRunning());
+	Other->TakeDamage(1.f, FDamageEvent(), nullptr, nullptr);
+	TestTrue(TEXT("Hurt himself: runs"), Other->IsRunning());
+
 	// A real shot from the player's gun that misses.
 	AFPSCharacter* Player = Test.Player(FVector(0, 50000.f, 0));
 	AEnemyCreature* Missed = Spear(3000.f, 50300.f);

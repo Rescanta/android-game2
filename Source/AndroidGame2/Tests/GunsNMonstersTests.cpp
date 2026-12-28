@@ -57,7 +57,7 @@ bool FCastleBossBruteTest::RunTest(const FString& Parameters)
 	namespace B = CastleSurvivalRules::BossBrute;
 	TestNearlyEqual(TEXT("2x brute scale"), B::Scale, VariantRules::Scale(EEnemyVariant::Brute) * 2.f, 0.001f);
 	TestNearlyEqual(TEXT("100x brute health"), B::Health, 100.f * VariantRules::HealthFactor(EEnemyVariant::Brute) * 100.f, 0.1f);
-	TestNearlyEqual(TEXT("15% faster than brute"), B::RunSpeedCmS, 770.f * VariantRules::SpeedFactor(EEnemyVariant::Brute) * 1.15f, 0.1f);
+	TestNearlyEqual(TEXT("15% faster than brute"), B::RunSpeedCmS, FCreatureBrain::ChaseSpeed * VariantRules::SpeedFactor(EEnemyVariant::Brute) * 1.15f, 0.1f);
 
 	// Ballistic jump reaches 3 m high and 5 m horizontal distance.
 	const FVector V = B::JumpVelocity(FVector2D(1.f, 0.f));

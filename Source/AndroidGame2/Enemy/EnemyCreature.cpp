@@ -101,9 +101,7 @@ void AEnemyCreature::SetKind(EEnemyKind NewKind, float GiantHeightMetres)
 		Move->MaxStepHeight = 45.f * BodyScale;
 		Move->RotationRate = FRotator(0.f, 200.f, 0.f);
 		Move->Mass = 2000.f;
-		// Bigger giants reach further and stride faster.
-		GiantBrain.Reach = 210.f * BodyScale;
-		GiantSpeed = FGiantBrain::WalkSpeed;
+		GiantBrain.Reach = 210.f * BodyScale; // bigger giants reach further
 	}
 	else if (Kind == EEnemyKind::Flyer)
 	{
@@ -124,6 +122,14 @@ void AEnemyCreature::SetVariant(EEnemyVariant NewVariant)
 	Variant = NewVariant;
 	BodyScale = VariantRules::Scale(Variant);
 	MaxHealth = Health = MaxHealthFor(Kind) * VariantRules::HealthFactor(Variant);
+	if (Variant == EEnemyVariant::Runner)
+	{
+		Brain.MakeQuick();
+	}
+	else
+	{
+		Brain.AttackMoveSpeed = FCreatureBrain::WalkSpeed; // walks on at its victim while it attacks
+	}
 	StabDamage *= VariantRules::DamageFactor(Variant);
 	BashDamage *= VariantRules::DamageFactor(Variant);
 	GetCapsuleComponent()->SetCapsuleSize(36.f * BodyScale, 90.f * BodyScale, false);
@@ -310,8 +316,6 @@ void AEnemyCreature::MakeLabyrinthFoe(LabyrinthFoes::EFoe Foe, int32 Number)
 		break;
 	case EFoe::Giant:
 		SetKind(EEnemyKind::Giant, LabyrinthFoes::GiantMetres);
-		// A heavy walk: running, nobody could get away from him in these passages.
-		GiantSpeed = GiantGait::WalkRate * GiantGait::WalkPerMetre * GiantMetres;
 		break;
 	default:
 		MakeCastleBossBrute();
@@ -364,6 +368,7 @@ void AEnemyCreature::MakeCastleBossBrute()
 	Brain.StabWindup = B::ChopWindupSeconds;
 	Brain.StabTime = B::ChopLandSeconds;
 	Brain.RecoverTime = B::ChopRecoverSeconds;
+	Brain.AttackMoveSpeed = FCreatureBrain::ChaseSpeed; // (where he stands still: TickCastleBossBrute)
 	BodyScale = B::Scale;
 	MaxHealth = Health = B::Health;
 	StabDamage = B::OneHitDamage;
@@ -379,8 +384,6 @@ void AEnemyCreature::MakeBowGiant()
 	bBowGiant = true;
 	SetKind(EEnemyKind::Giant, BowGiantRules::HeightMetres);
 	MaxHealth = Health = BowGiantRules::Health();
-	// Never runs: he comes on at a heavy walk, shooting.
-	GiantSpeed = GiantGait::WalkRate * GiantGait::WalkPerMetre * GiantMetres;
 }
 
 void AEnemyCreature::HoldBowForShots(FBowGiantBrain::EState State, float Progress)
@@ -1560,7 +1563,7 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 	if (IsEntering() && Kind != EEnemyKind::Flyer)
 	{
 		// Out of the woods first, through the invisible boundary (AEnemyBase::TickEntering); then he fights.
-		GetCharacterMovement()->MaxWalkSpeed = Kind == EEnemyKind::Giant ? GiantSpeed
+		GetCharacterMovement()->MaxWalkSpeed = Kind == EEnemyKind::Giant ? GiantSpeed()
 			: Kind == EEnemyKind::Archer ? FArcherBrain::RunSpeed
 			: bCastleBossBrute ? CastleSurvivalRules::BossBrute::RunSpeedCmS : Brain.MoveSpeed() * GetSpeedFactor();
 		FlinchTime = FMath::Max(0.f, FlinchTime - DeltaSeconds);
@@ -1633,6 +1636,10 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 			}
 			break;
 		}
+		if (IsWaitingToSee())
+		{
+			TickPatrol(DeltaSeconds);
+		}
 	}
 	if (Sprite)
 	{
@@ -1692,6 +1699,61 @@ void AEnemyCreature::TickSpear(float DeltaSeconds, const FEnemySense& Sense)
 	RepSpearState = uint8(Brain.State);
 }
 
+void AEnemyCreature::OnAlerted()
+{
+	Brain.Alert();
+	bGiantRuns |= !IsWaitingToSee();
+}
+
+void AEnemyCreature::WaitToSee()
+{
+	Super::WaitToSee();
+	bGiantRuns = false;
+	PatrolEnds[0] = PatrolEnds[1] = INDEX_NONE; // about the place where it is now
+}
+
+void AEnemyCreature::TickPatrol(float DeltaSeconds)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake || !Lake->IsLabyrinth())
+	{
+		return;
+	}
+	const FLabyrinthNav& Nav = Lake->GetLabyrinthNav();
+	const bool bFlies = Kind == EEnemyKind::Flyer;
+	const FVector Feet = Lake->ToMetres(GetActorLocation() - FVector(0, 0, bFlies ? FLabyrinthNav::FlyHeightM * 100.f : GetSimpleCollisionHalfHeight()));
+	if (PatrolEnds[0] == INDEX_NONE)
+	{
+		PatrolEnds[0] = Nav.CellOf(Feet);
+		PatrolEnds[1] = Nav.PatrolCell(Feet, FMath::FRand());
+		PatrolLeg = 1;
+		PatrolLegTime = 0.f;
+	}
+	if (PatrolEnds[0] == INDEX_NONE || PatrolEnds[1] == INDEX_NONE)
+	{
+		return; // a cell nobody gets out of: it stands there
+	}
+	PatrolLegTime += DeltaSeconds;
+	const FVector To = Nav.CellFloor(PatrolEnds[PatrolLeg]);
+	// Turns round once there, or when something holds it up.
+	if (FVector2D::Distance(FVector2D(To), FVector2D(Feet)) < 0.8f || PatrolLegTime > 8.f)
+	{
+		PatrolLeg = 1 - PatrolLeg;
+		PatrolLegTime = 0.f;
+		return;
+	}
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (bFlies)
+	{
+		Move->MaxFlySpeed = FCreatureBrain::WalkSpeed;
+		AddMovementInput(FVector(FVector2D(To - Feet).GetSafeNormal(), 0.f), 1.f);
+		return;
+	}
+	Move->MaxWalkSpeed = Kind == EEnemyKind::Giant ? GiantGait::WalkSpeed(GiantMetres) : bCastleBossBrute ? CastleSurvivalRules::BossBrute::WalkSpeedCmS : FCreatureBrain::WalkSpeed;
+	Waypoint = FVector2D(Lake->GetActorLocation()) + Nav.NextPoint(Feet, To, GetSimpleCollisionRadius() / 100.f) * 100.f;
+	WalkToWaypoint(DeltaSeconds);
+}
+
 void AEnemyCreature::TickFleeing(float DeltaSeconds)
 {
 	UCharacterMovementComponent* Move = GetCharacterMovement();
@@ -1727,7 +1789,7 @@ void AEnemyCreature::TickFleeing(float DeltaSeconds)
 	{
 		Away = FVector::ForwardVector;
 	}
-	Move->MaxWalkSpeed = FCreatureBrain::ChaseSpeed * FMath::Max(0.7f, GetSpeedFactor());
+	Move->MaxWalkSpeed = Kind == EEnemyKind::Giant ? GiantGait::RunSpeed(GiantMetres) : FCreatureBrain::ChaseSpeed * GetSpeedFactor();
 	FlinchTime = 0.f;
 	Waypoint = FVector2D(GetActorLocation() + Away * 1000.f);
 	WalkToWaypoint(DeltaSeconds); // (round a tree or a rock in the way)
@@ -2056,9 +2118,17 @@ bool AEnemyCreature::WantsToStrikeObstacle(float DeltaSeconds, bool bFree)
 	return Ahead.IsSet();
 }
 
+void AEnemyCreature::UpdateGiantPace(const FEnemySense& In)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	bGiantRuns |= In.bPlayerAlive && In.bLineOfSight && In.DistanceToPlayer < (Lake && Lake->IsLabyrinth() ? GiantGait::LabyrinthRunWithinCm : GiantGait::RunWithinCm);
+	// (Indoors in the castle there are tight corners and stairs.)
+	GetCharacterMovement()->MaxWalkSpeed = FMath::Min(GiantSpeed(), bCastleRoute ? 450.f : UE_MAX_FLT);
+}
+
 void AEnemyCreature::TickBowGiant(float DeltaSeconds, const FEnemySense& In)
 {
-	GetCharacterMovement()->MaxWalkSpeed = GiantSpeed;
+	UpdateGiantPace(In);
 	const float Before = BowBrain.State == FBowGiantBrain::EState::Eat ? BowBrain.Progress() : 0.f;
 	const FBowGiantBrain::FOutput Out = BowBrain.Update(DeltaSeconds, In, Health / FMath::Max(MaxHealth, 1.f));
 	if (Out.bMove)
@@ -2512,7 +2582,7 @@ bool AEnemyCreature::FightsOutsideGate(const FEnemySense& In) const
 
 void AEnemyCreature::TickGiant(float DeltaSeconds, const FEnemySense& In)
 {
-	GetCharacterMovement()->MaxWalkSpeed = GiantSpeed * (bCastleRoute ? 0.5f : 1.f); // (tight corners and stairs)
+	UpdateGiantPace(In);
 	if (bAtGate)
 	{
 		const bool bFight = FightsOutsideGate(In);
@@ -2537,7 +2607,7 @@ void AEnemyCreature::TickGiant(float DeltaSeconds, const FEnemySense& In)
 			if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 			{
 				const FVector Down(0, 0, GetSimpleCollisionHalfHeight());
-				GetCharacterMovement()->MaxWalkSpeed = GiantSpeed * 0.4f;
+				GetCharacterMovement()->MaxWalkSpeed = GiantGait::WalkSpeed(GiantMetres);
 				Waypoint = FVector::Dist2D(GetActorLocation(), GateSpot) < 800.f ? FVector2D(GateSpot)
 					: Lake->CastleWalkPoint(GetActorLocation() - Down, FVector(GateSpot.X, GateSpot.Y, GetActorLocation().Z - Down.Z));
 				WalkToWaypoint(DeltaSeconds, 2.f);
@@ -2854,7 +2924,9 @@ void AEnemyCreature::UpdateFlames(float DeltaSeconds)
 bool AEnemyCreature::TryGrab(APawn* Victim)
 {
 	namespace G = CastleSurvivalRules::Grab;
-	if (!G::CanGrab(bCastleFlyer, bBigWings, MaxHealth, Health) || IsDead() || GrabbedVictim.IsValid() || Passenger.IsValid()
+	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	const float Factor = GM ? GM->EnemyHealthFactor() : 1.f; // (the rule is about the health of its wave, without it)
+	if (!G::CanGrab(bCastleFlyer, bBigWings, MaxHealth / Factor, Health / Factor) || IsDead() || GrabbedVictim.IsValid() || Passenger.IsValid()
 		|| !Victim || !IsTargetAlive(Victim) || Victim->ActorHasTag(GrabbedTag()))
 	{
 		return false;
@@ -3015,6 +3087,7 @@ void AEnemyCreature::OnHurt(float Amount)
 	if (Kind == EEnemyKind::Giant || bCastleBossBrute)
 	{
 		FlinchTime = 0.f; // too big to be pushed around, or to stop for a hit
+		bGiantRuns = true;
 	}
 	if (IsDead())
 	{
@@ -3044,7 +3117,6 @@ void AEnemyCreature::ThrowSpear()
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	if (ASpearProjectile* Spear = GetWorld()->SpawnActor<ASpearProjectile>(ASpearProjectile::StaticClass(), Start, Velocity.Rotation(), Params))
 	{
-		Spear->Damage *= VariantRules::DamageFactor(Variant == EEnemyVariant::Runner ? Variant : EEnemyVariant::Normal); // (a brute's throw is a plain one)
 		Spear->Launch(Velocity, this);
 	}
 	HandSpear->SetVisibility(false, true);
@@ -3538,12 +3610,11 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 		if (Pose.bLegsFromClip)
 		{
 			BodyRoot->SetRelativeLocation(FVector(0, 0, -Half));
-			// Slow (walking about) -> the walk clip at its own pace; fast -> the run clip.
-			// A giant: by his height (GiantGait: the biggest always walk).
-			bWalkingClip = WalkClip && (Kind == EEnemyKind::Giant ? GiantGait::Walks(GiantMetres, GiantSpeed) : Speed < CreatureAnimRules::WalkClipBelow);
+			// Slow (walking about) -> the walk clip at its own pace; fast -> the run clip; both by how big it is.
+			const float Size = bFastRunClip ? 1.f : BodyScale; // (the small, fast runner: just quick)
+			bWalkingClip = WalkClip && (Kind == EEnemyKind::Giant ? GiantGait::PlaysWalk(Speed, GiantMetres) : CreatureAnimRules::PlaysWalk(Speed, Size));
 			RunClipTime += DeltaSeconds * (Kind == EEnemyKind::Giant ? GiantGait::ClipRate(Speed, GiantMetres, bWalkingClip)
-				: Speed / (bWalkingClip ? CreatureAnimRules::WalkClipSpeed
-				: bFastRunClip ? CreatureAnimRules::RunFastClipSpeed : CreatureAnimRules::RunClipSpeed));
+				: bFastRunClip && !bWalkingClip ? Speed / CreatureAnimRules::RunFastClipSpeed : CreatureAnimRules::ClipRate(Speed, Size, bWalkingClip));
 		}
 		if (bCastleBossBrute)
 		{

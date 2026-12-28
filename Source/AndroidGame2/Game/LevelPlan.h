@@ -1,23 +1,28 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Enemy/CreatureBrain.h"
 #include "Game/SpawnRules.h"
 
 /**
  * Stronger / faster takes on the spear creature, for the big waves (plain data, unit tested):
- *  - Brute ("very strong"): 1.45x as big, 15x the health, hits 2.5x as hard, a little slower.
- *  - Runner ("very fast and weak"): 0.75x as big, 30% of the health, 1.8x as fast, a quarter of the damage (spear throw too; user's wish).
+ *  - Brute ("very strong"): 1.45x as big, 15x the health, hits 2.5x as hard; runs as fast as the player walks and walks on
+ *    while it attacks (user's wish).
+ *  - Runner ("very fast and weak"): 0.75x as big, 30% of the health, twice as fast, quick attacks at a run.
  */
 enum class EEnemyVariant : uint8 { Normal, Brute, Runner };
 
 namespace VariantRules
 {
-	/** The plain spear creature: 10% slower than FCreatureBrain's speeds (user's wish, Dec 2026), so the player outwalks it. */
-	constexpr float NormalSpeedFactor = 0.9f;
+	/** Its run (cm/s): the player's walk (AFPSCharacter::WalkSpeed); just what a body 1.45x as big does by nature (the square
+	 *  root of its size). */
+	constexpr float BruteRunSpeed = 770.f;
+	constexpr float RunnerRunSpeed = 1386.f;
 	inline float Scale(EEnemyVariant V) { return V == EEnemyVariant::Brute ? 1.45f : V == EEnemyVariant::Runner ? 0.75f : 1.f; }
 	inline float HealthFactor(EEnemyVariant V) { return V == EEnemyVariant::Brute ? 15.f : V == EEnemyVariant::Runner ? 0.3f : 1.f; }
-	inline float SpeedFactor(EEnemyVariant V) { return V == EEnemyVariant::Brute ? 0.8f : V == EEnemyVariant::Runner ? 1.8f : NormalSpeedFactor; }
-	inline float DamageFactor(EEnemyVariant V) { return V == EEnemyVariant::Brute ? 2.5f : V == EEnemyVariant::Runner ? 0.25f : 1.f; }
+	/** Walk and run x this (FCreatureBrain::WalkSpeed / ChaseSpeed). */
+	inline float SpeedFactor(EEnemyVariant V) { return (V == EEnemyVariant::Brute ? BruteRunSpeed : V == EEnemyVariant::Runner ? RunnerRunSpeed : FCreatureBrain::ChaseSpeed) / FCreatureBrain::ChaseSpeed; }
+	inline float DamageFactor(EEnemyVariant V) { return V == EEnemyVariant::Brute ? 2.5f : 1.f; }
 }
 
 /** One thing to spawn: a single enemy, or a group of 3 flyers whose lowest carries a passenger (spear creature or snake). */
@@ -40,8 +45,7 @@ struct FWave
 	/** Every 3rd wave of a computed level: many more and much harder enemies, and the machine gunner comes to help. */
 	bool bBig = false;
 	/** Day 1's first wave: already on the map when the player can first move, walking up from far enough away to arrive
-	 *  at set times (SpawnRules::OpeningSpawns), and the next wave waits until every one of them is dead
-	 *  and FWaveRun::AfterOpeningSeconds more have passed. */
+	 *  at set times (SpawnRules::OpeningSpawns). */
 	bool bOpening = false;
 	int32 Enemies() const
 	{
@@ -91,8 +95,10 @@ namespace LevelPlans
 {
 	/** Last day of the Lake campaign (day 12 has the giant with the bow, then the brute with the axe, then the crocodile (FLakeFinale)). */
 	constexpr int32 MaxLakeDays = 12;
-	/** On the Lake days every enemy (bosses too) has this many times its normal health (AEnemyBase::ApplyDifficultyHealth). */
-	constexpr float LakeHealthFactor = 1.5f; // (user's wish)
+	/** Every enemy of every mode (bosses too) has this many times the health written in its rules, on the Lake days that much
+	 *  again (user's wish; ALakeGameMode::EnemyHealthFactor, AEnemyBase::ApplyDifficultyHealth). */
+	constexpr float EnemyHealthFactor = 1.5f;
+	constexpr float LakeHealthFactor = EnemyHealthFactor * 1.5f;
 	/** Computed levels come in waves of this many (a level with "2x spawn speed" in waves twice as big). */
 	constexpr int32 WaveSize = 10;
 	/** Day 1 opens with this many enemies with spears, before its waves (FWave::bOpening). */
@@ -156,8 +162,8 @@ namespace LevelPlans
 
 /**
  * A level being played (plain C++, unit tested): which wave is on, how many of its enemies were killed. The next wave
- * comes only once every enemy of this one is placed and dead, however long that takes (user's wish); after an opening
- * wave (FWave::bOpening) AfterOpeningSeconds later still. The level is won when all are dead.
+ * comes only once every enemy of this one is placed and dead, however long that takes, and then at once (user's wish). The
+ * level is won when all are dead.
  */
 struct ANDROIDGAME2_API FWaveRun
 {
@@ -169,10 +175,6 @@ struct ANDROIDGAME2_API FWaveRun
 	int32 KilledInWave = 0;
 	/** Seconds since this wave began. */
 	float WaveElapsed = 0.f;
-	/** WaveElapsed when the last enemy of the opening wave was found dead (-1 = some still live). */
-	float OpeningClearedAt = -1.f;
-	/** The quiet between the opening wave's last death and the next wave. */
-	static constexpr float AfterOpeningSeconds = 20.f;
 
 	void Start(const FLevelPlan& InPlan);
 	void Tick(float DeltaSeconds) { WaveElapsed += Wave >= 0 ? DeltaSeconds : 0.f; }

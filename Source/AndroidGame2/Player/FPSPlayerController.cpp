@@ -401,9 +401,9 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		{
 			HUD->SetScreen(EMenuScreen::Extras);
 		}
-		else if (GM->AreExtrasShown())
+		else
 		{
-			GM->ShowExtrasLocked(); // store version: how long to wait, or pay
+			GM->ShowExtrasLocked(); // store version: paid content
 		}
 		break;
 	case EMenuButton::ContinueLake:
@@ -458,7 +458,10 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		}
 		break;
 	case EMenuButton::Labyrinth:
-		HUD->SetScreen(EMenuScreen::LabyrinthLevels);
+		if (GM->AreExtrasUnlocked())
+		{
+			HUD->SetScreen(EMenuScreen::LabyrinthLevels);
+		}
 		break;
 	case EMenuButton::LabyrinthPage:
 		HUD->LabyrinthPage = Index;
@@ -604,6 +607,11 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 			HUD->SetScreen(HUD->GetScreen() == EMenuScreen::Multi ? EMenuScreen::SurvivalMaps : EMenuScreen::Extras);
 			break;
 		}
+		if (HUD->GetScreen() == EMenuScreen::LabyrinthLevels && GM->GetMatchState() == ELakeMatchState::Menu)
+		{
+			HUD->SetScreen(EMenuScreen::Extras); // (from a game's pause / end menu: back to that)
+			break;
+		}
 		Settings.Save();
 		HUD->SetScreen(EMenuScreen::None);
 		if (GM->IsInStartShop())
@@ -623,6 +631,12 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::ShopHeal:
 		Report(GM->BuyHeal(), AGameAudio::EShopSound::Upgrade, TEXT("Healed +40%"));
 		break;
+	case EMenuButton::ShopMaxHealth:
+	{
+		const Shop::EResult R = GM->BuyMaxHealth();
+		Report(R, AGameAudio::EShopSound::Upgrade, C ? FString::Printf(TEXT("Max health: %.0f"), C->GetBaseMaxHealth()) : FString());
+		break;
+	}
 	case EMenuButton::ShopCastleMap:
 		Report(GM->BuyCastleMap(), AGameAudio::EShopSound::Buy, TEXT("Castle map bought"));
 		break;

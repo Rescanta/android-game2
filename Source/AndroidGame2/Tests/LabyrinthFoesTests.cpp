@@ -384,13 +384,61 @@ bool FLabyrinthFoesWalkTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLabyrinthPatrolTest, "AndroidGame2.Labyrinth.Patrol", LabyrinthFoesTestsLocal::Flags)
+bool FLabyrinthPatrolTest::RunTest(const FString& Parameters)
+{
+	using namespace LabyrinthFoesTestsLocal;
+	using namespace LabyrinthLayout;
+	using LabyrinthFoes::EFoe;
+	// Every kind, waiting to see the player: to and fro the whole time, never further than 2 cells from where it was put.
+	const int32 Level = 12;
+	FMazeWorld W(Level);
+	const FMaze& M = GetMaze(Level);
+	const FLabyrinthNav& Nav = W.Lake->GetLabyrinthNav();
+	const TArray<FCellCoord> Path = M.FindShortestPath();
+	for (int32 k = 0; k < LabyrinthFoes::NumFoes; ++k)
+	{
+		const EFoe Kind = EFoe(k);
+		const FVector Home = M.CellFloorPos(Path[Path.Num() * (k + 1) / (LabyrinthFoes::NumFoes + 1)]);
+		AEnemyCreature* E = W.Foe(Kind, Home);
+		E->WaitToSee();
+		const FVector From = E->GetActorLocation();
+		float Furthest = 0.f, Walked = 0.f;
+		int32 Turns = 0;
+		bool bOut = false;
+		FVector Last = From;
+		for (int32 i = 0; i < 60 * 40; i += 6)
+		{
+			W.Tick(6);
+			const float Off = FVector::Dist2D(From, E->GetActorLocation());
+			Furthest = FMath::Max(Furthest, Off);
+			Walked += FVector::Dist2D(Last, E->GetActorLocation());
+			Last = E->GetActorLocation();
+			if (bOut ? Off < 120.f : Off > 350.f)
+			{
+				bOut = !bOut;
+				++Turns;
+			}
+		}
+		const TCHAR* Name = LabyrinthFoes::Name(Kind);
+		AddInfo(FString::Printf(TEXT("%s: %.0f m in 40 s, at most %.1f m away, %d times there or back"), Name, Walked / 100.f, Furthest / 100.f, Turns));
+		TestTrue(FString::Printf(TEXT("%s still waits"), Name), E->IsWaitingToSee());
+		TestTrue(FString::Printf(TEXT("%s stays within 2 cells"), Name), Furthest <= FLabyrinthNav::PatrolCells * CellSizeM * 100.f + 100.f);
+		TestTrue(FString::Printf(TEXT("%s keeps pacing to and fro"), Name), Turns >= 3);
+		E->Destroy();
+		W.Tick(1);
+	}
+	TestTrue(TEXT("the corridor picked is at most 2 cells long"), Nav.Steps(M.CellFloorPos(Path[8]), Nav.CellFloor(Nav.PatrolCell(M.CellFloorPos(Path[8]), 0.5f)), false) <= FLabyrinthNav::PatrolCells);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLabyrinthPlayTest, "AndroidGame2.Labyrinth.WholePlay", LabyrinthFoesTestsLocal::Flags)
 bool FLabyrinthPlayTest::RunTest(const FString& Parameters)
 {
 	using namespace LabyrinthLayout;
 	using LabyrinthFoes::EFoe;
 	// The game mode itself: somebody walks the way out back and forth, shooting whoever they see after a while. All 27 appear, always out
-	// of sight; they stand where they are until they see the player and go after them from then on; in the end nobody is left.
+	// of sight; they pace about at most 2 cells from there until they see the player and go after them from then on; in the end nobody is left.
 	int32 WokeInAll = 0, ChasedInAll = 0; // (of both mazes: in the big one it is luck how many are ever met, 2-7 of 27)
 	for (const int32 Level : { 12, 13 })
 	{
@@ -443,7 +491,7 @@ bool FLabyrinthPlayTest::RunTest(const FString& Parameters)
 					bool bWoke = false;
 				};
 				TMap<TWeakObjectPtr<AEnemyBase>, FWatch> Watched;
-				int32 Strayed = 0, Woke = 0, Chased = 0, Asleep = 0, Sought = 0;
+				int32 Strayed = 0, Paced = 0, Woke = 0, Chased = 0, Asleep = 0, Sought = 0;
 				TMap<TWeakObjectPtr<AEnemyBase>, float> SeenFor; // (not by address: a new one can get a dead one's)
 				TSet<TWeakObjectPtr<AEnemyBase>> Buried;
 				int32 Came = 0, InSight = 0, TooNear = 0, Most = 0, Got = 0, ByGun = 0;
@@ -485,7 +533,9 @@ bool FLabyrinthPlayTest::RunTest(const FString& Parameters)
 							if (!Watch.bWoke) // (one that has lost the player again stops where it is then)
 							{
 								++Asleep;
-								Strayed += FVector::Dist2D(Watch.From, E->GetActorLocation()) > 120.f;
+								const float Off = FVector::Dist2D(Watch.From, E->GetActorLocation());
+								Strayed += Off > FLabyrinthNav::PatrolCells * CellSizeM * 100.f + 150.f;
+								Paced += Off > 250.f;
 							}
 						}
 						else if (!Watch.bWoke)
@@ -522,7 +572,8 @@ bool FLabyrinthPlayTest::RunTest(const FString& Parameters)
 				}
 				AddInfo(FString::Printf(TEXT("%s%d came, %d shot here and %d by auto fire in %.0f s, %d never met, at most %d at a time; %d saw the player, %d came after them"), *Name, Came, Got, ByGun, Seconds, Sought, Most, Woke, Chased));
 				TestTrue(Name + TEXT("they wait"), Asleep > 1000);
-				TestEqual(Name + TEXT("nobody moves before seeing the player"), Strayed, 0);
+				TestEqual(Name + TEXT("nobody leaves his 2 cells before seeing the player"), Strayed, 0);
+				TestTrue(FString::Printf(TEXT("%sthey pace about meanwhile (%d of %d frames half a cell or more away)"), *Name, Paced, Asleep), Paced > Asleep / 4);
 				WokeInAll += Woke;
 				ChasedInAll += Chased;
 				TestEqual(Name + TEXT("all of them came"), Came, LabyrinthFoes::TotalFoes());

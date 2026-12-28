@@ -1034,7 +1034,7 @@ void ALakeShotDirector::Setup()
 		Shots.Add(F);
 	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
-		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_day_locked"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save"),
+		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_mission_11_free"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save"),
 		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play"), TEXT("19y_new_game_after_death"), TEXT("19z_special_instinct"), TEXT("19z2_special_rage"), TEXT("19z3_shop_no_upgrades"), TEXT("19z4_difficulty"), TEXT("19z5_difficulty_more"), TEXT("19z6_labyrinth_grid"), TEXT("19z7_multi"), TEXT("19z8_multi_maps"), TEXT("19z9_labyrinth_code"), TEXT("19za_labyrinth_all_open") };
 	for (int32 Screen = 1; Screen <= UE_ARRAY_COUNT(MenuNames); ++Screen)
 	{
@@ -1984,7 +1984,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				else if (M == 23)
 				{
-					HUD->SetScreen(EMenuScreen::DayLocked); // (-storebuild, before day 10 is beaten: what the locked EXTRAS button shows)
+					HUD->SetScreen(EMenuScreen::ExtrasLocked); // (-storebuild: what the locked EXTRAS button shows)
 				}
 				else if (M == 18)
 				{
@@ -2020,8 +2020,8 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					// -storebuild -reviewcode=<the code>: it must open everything, a wrong one nothing.
 					if (FString Review; FParse::Value(FCommandLine::Get(), TEXT("reviewcode="), Review))
 					{
-						auto State = [&]() { return FString::Printf(TEXT("day 12 %d, extras shown %d open %d, survival %d, codes %d"), !GM->IsLakeDayLocked(12),
-							GM->AreExtrasShown(), GM->AreExtrasUnlocked(), GM->IsSurvivalUnlocked(), GM->AreCodesAllowed()); };
+						auto State = [&]() { return FString::Printf(TEXT("extras open %d, survival %d, codes %d"), GM->AreExtrasUnlocked(),
+							 GM->IsSurvivalUnlocked(), GM->AreCodesAllowed()); };
 						const FString Before = State();
 						GM->ApplyCode(TEXT("wrong1"));
 						const FString Wrong = State();
@@ -2039,8 +2039,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				else if (M == 14)
 				{
-					// With -storebuild: EXTRAS are locked without a wait, then
-					// day 10 is really beaten, which must end on the locked day 11 (and stay there).
+					// With -storebuild: EXTRAS are locked, but mission 11 follows mission 10 as in the phone version.
 					if (DayLock::IsStoreBuild())
 					{
 						if (GM->GetMatchState() == ELakeMatchState::Menu)
@@ -2048,20 +2047,18 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 							GM->StartNewGame(false);
 						}
 						GM->ShowExtrasLocked();
-						UE_LOG(LogTemp, Display, TEXT("Extras lock check: locked %d, shown %d, waiting %d"), !GM->AreExtrasUnlocked(),
-							HUD->GetScreen() == EMenuScreen::DayLocked, GM->GetDayLock().IsWaiting());
-						GM->GoToDay(DayLock::FreeDays);
+						const bool bLocked = !GM->AreExtrasUnlocked() && HUD->GetScreen() == EMenuScreen::ExtrasLocked;
+						HUD->SetScreen(EMenuScreen::None);
+						GM->GoToDay(10);
 						GM->ContinueFromBriefing();
 						GM->EndDayForShots(5200);
-						const bool bShown = HUD->GetScreen() == EMenuScreen::DayLocked;
-						HUD->SetScreen(EMenuScreen::None);
 						GM->NextDay();
-						const TArray<FLakeSaveEntry> Saves = GM->GetSaves();
-						UE_LOG(LogTemp, Display, TEXT("Day lock check: shown %d, still day %d, day-end %d, lock screen again %d, saved day %d, loading it stays locked %d"),
-							bShown, GM->GetDayClock().Day, GM->GetMatchState() == ELakeMatchState::DayEnd, HUD->GetScreen() == EMenuScreen::DayLocked,
-							Saves.Num() > 0 ? Saves[0].Day : 0, GM->LoadGame(0) && GM->GetDayClock().Day == DayLock::FreeDays);
+						if (AFPSCharacter* Me = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+						{
+							Me->SetInvincible(60.f); // (the game runs on, among the giants posed for other shots)
+						}
+						UE_LOG(LogTemp, Display, TEXT("Extras lock check: locked %d, after mission 10 comes %d"), bLocked, GM->GetDayClock().Day);
 					}
-					HUD->SetScreen(EMenuScreen::DayLocked);
 				}
 				else if (M == 24)
 				{

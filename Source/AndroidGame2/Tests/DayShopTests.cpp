@@ -7,6 +7,7 @@
 #include "Game/Shop.h"
 #include "Game/SpawnRules.h"
 #include "Player/Explosives.h"
+#include "Player/FPSCharacter.h"
 #include "Player/FPSPlayerController.h"
 #include "Player/TouchControls.h"
 #include "Player/Weapons.h"
@@ -323,6 +324,17 @@ bool FSaveEntryTest::RunTest(const FString& Parameters)
 	E2.RestoreArsenal(C);
 	TestTrue(TEXT("Sold slot stays empty"), C.IsSlotEmpty(0));
 	TestTrue(TEXT("Hand on a carried weapon"), C.GetCurrent() != NoWeapon);
+
+	// MAX HEALTH bought in the shop: older saves have none; a loaded level raises the character's health.
+	TestEqual(TEXT("No max health upgrades in a new / old save"), E2.MaxHealthLevel, 0);
+	AFPSCharacter* Body = NewObject<AFPSCharacter>();
+	Body->SetHealth(100.f);
+	Body->SetMaxHealthLevel(1);
+	TestTrue(TEXT("+10% max health, and those 24 at once"), Body->GetMaxHealth() == 264.f && Body->GetBaseMaxHealth() == 264.f && Body->GetHealth() == 124.f);
+	Body->SetHealth(1000.f);
+	TestEqual(TEXT("A save keeps the raised health"), Body->GetHealthToSave(), 264.f);
+	Body->SetMaxHealthLevel(0);
+	TestTrue(TEXT("A new game starts from 240 again"), Body->GetMaxHealth() == 240.f && Body->GetHealth() == 240.f);
 
 	// Saved before buying anything: loads with empty hands (not the old default weapons).
 	FLakeSaveEntry E3;
