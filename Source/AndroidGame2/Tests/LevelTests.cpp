@@ -67,7 +67,7 @@ bool FLevelComputedTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("old day 4 is now level 7"), LevelPlans::OldDay(7), 4);
 	TestEqual(TEXT("old day 5 is now level 8"), LevelPlans::OldDay(8), 5);
 	TestEqual(TEXT("old day 6 is now level 9"), LevelPlans::OldDay(9), 6);
-	TestEqual(TEXT("level 6 has level 7's enemies"), LevelPlans::Make(6).Total() - LevelPlans::Make(6).NightExtras(), LevelPlans::Make(7).Total());
+	TestEqual(TEXT("level 6 has level 7's enemies, but no big waves"), LevelPlans::Make(6).Total() - LevelPlans::Make(6).NightExtras(), LevelPlans::Make(7).Total() - 2 * LevelPlans::BigWave().Enemies());
 	TestEqual(TEXT("no snakes in the 7-minute count (they come on their own)"), LevelPlans::SevenMinuteCount(EEnemyKind::Snake, 1), 0);
 	TestTrue(TEXT("day 1 had spear creatures"), LevelPlans::SevenMinuteCount(EEnemyKind::Spear, 1) > 10);
 
@@ -82,7 +82,7 @@ bool FLevelComputedTest::RunTest(const FString& Parameters)
 			const FWave& W = P.Waves[i];
 			Sum += W.Enemies();
 			// Every 3rd wave is big (after two normal ones); big waves have flyers, brutes, runners and trees.
-			TestEqual(FString::Printf(TEXT("level %d wave %d big every 3rd"), Level, i + 1), W.bBig, Level > 5 && (i + 1) % LevelPlans::BigWaveEvery == 0);
+			TestEqual(FString::Printf(TEXT("level %d wave %d big every 3rd"), Level, i + 1), W.bBig, Level > 6 && (i + 1) % LevelPlans::BigWaveEvery == 0);
 			for (const FSpawnUnit& U : W.Units)
 			{
 				if (U.Kind == EEnemyKind::Flyer)
@@ -98,15 +98,15 @@ bool FLevelComputedTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("then 20 walking trees"), P.NightWalkingTrees, Level == 6 ? 20 : 0);
 		TestEqual(TEXT("then 20 twisted trees"), P.NightTwistedTrees, Level == 6 ? 20 : 0);
 		TestEqual(TEXT("objective tells their order"), P.ObjectiveText().Contains(TEXT("20 spiders, then 20 walking trees, then 20 twisted trees")), Level == 6);
-		TestEqual(TEXT("archers in the hut"), P.HutArchers, 18);
-		TestEqual(TEXT("objective names the hut"), P.ObjectiveText().Contains(TEXT("all 18 archers in the hut")), true);
+		TestEqual(TEXT("archers in the hut"), P.HutArchers, Level == 2 ? 0 : 18);
+		TestEqual(TEXT("objective names the hut"), P.ObjectiveText().Contains(TEXT("archers in the hut")), Level != 2);
 		TestTrue(TEXT("objective names something"), P.ObjectiveText().StartsWith(TEXT("Kill ")));
 	}
 	for (int32 Level = 1; Level < LevelPlans::MaxLakeDays; ++Level)
 	{
 		const FLevelPlan P = LevelPlans::Make(Level);
-		TestEqual(FString::Printf(TEXT("day %d: waves (6 at most)"), Level), P.Waves.Num(), Level <= 5 ? 4 : LevelPlans::MaxWaves);
-		if (Level >= 2 && Level <= 5)
+		TestEqual(FString::Printf(TEXT("day %d: waves (6 at most)"), Level), P.Waves.Num(), Level <= 6 ? 4 : LevelPlans::MaxWaves);
+		if (Level >= 2 && Level <= 6)
 		{
 			TestEqual(FString::Printf(TEXT("day %d: no big waves"), Level), P.NumBigWaves(), 0);
 		}

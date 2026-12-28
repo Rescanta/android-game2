@@ -781,7 +781,7 @@ void ALakeShotDirector::Setup()
 		}
 		FShot Archers{ TEXT("03i_hut_archers"), Look(W(F.ToWorld(6.f, 14.f), 15.f), W(F.ToWorld(0.8f, 2.f), 13.6f)) };
 		Archers.HutSeconds = 0.f;
-		Archers.Special = 31; // the archers (days 2-11) on the porch and in the room
+		Archers.Special = 31; // the archers (days 3-11) on the porch and in the room
 		// Walking (World/ChickenHutWalk.h): where the route has it then, seen from its side.
 		const float WalkT = 32.f;
 		ChickenHutWalk::FHutRoute Route = ChickenHutWalk::FHutRoute::Make(T);

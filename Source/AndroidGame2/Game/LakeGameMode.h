@@ -297,7 +297,7 @@ public:
 	int32 GetAlive(EEnemyKind Kind) const;
 	/** Living enemies of the level's waves (bCountsForLevel; not the archers in the hut or the night's spiders and trees). */
 	int32 GetAliveCounted() const;
-	/** Lake days 2-11: archers of the hut on chicken legs still to be killed (0 on other days). */
+	/** Lake days 3-11: archers of the hut on chicken legs still to be killed (0 on other days). */
 	int32 GetHutArchersLeft() const { return Garrison.Left(); }
 	/** Lake night days: spiders still to be killed (0 on other days). */
 	int32 GetNightSpidersLeft() const { return GetNightLeft(EEnemyKind::Spider); }
@@ -417,7 +417,7 @@ private:
 	int32 TreesAround = 0;
 	/** One of the two, hidden in the fog, walking out at the player. */
 	class AEnemyCreature* SpawnBossAcross(bool bBrute);
-	/** Lake days 2-12: the archers in the hut on chicken legs (HutArcherRules): the dead replaced, days 2-11 until all 18 have
+	/** Lake days 3-12: the archers in the hut on chicken legs (HutArcherRules): the dead replaced, days 3-11 until all 18 have
 	 *  come, day 12 until the day is won. */
 	void TickHutArchers(float DeltaSeconds);
 	/** Lake Day 12, the brute is dead: the enemies run off into the woods (those in the hut hide there). */

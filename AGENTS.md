@@ -31,8 +31,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (ready to animate a walk later). The meshes don't collide; invisible boxes (`ChickenHutRules::CollisionBoxes`:
   walls, roof, ramp under the steps) and leg capsules do (per-triangle collision isn't built in the -nullrhi tests).
   Casts real sun shadows (cinematic flag) so the room is shaded; warm point light inside.
-  NOT there on Lake day 1, there on every other day (`ALakeWorld::IsChickenHutOnDay`, `AChickenHut::SetPresent`; hut shots bring it back).
-  DAYS 2-11: 18 ARCHERS hold it (day 12's system with a limit: `World/HutArchers.h`, `FHutGarrison::ToCome`, `HutArcherRules::CountOnDay`): 2 on the porch shoot, 2 wait
+  NOT there on Lake days 1 and 2 (user's wish), there on every other day (`ALakeWorld::IsChickenHutOnDay`, `AChickenHut::SetPresent`; hut shots bring it back).
+  DAYS 3-11: 18 ARCHERS hold it (day 12's system with a limit: `World/HutArchers.h`, `FHutGarrison::ToCome`, `HutArcherRules::CountOnDay`): 2 on the porch shoot, 2 wait
   inside; a fallen one outside is replaced from inside and a new one appears inside until all 18 have come. On top of the waves (which go on around them,
   `FLevelPlan::HutArchers`), but the day can't end before all are dead; objective in the briefing, "N left" on the HUD. Shots `03i_hut_archers`, `35*` (briefings of days 1, 6 and 11, day 6 played).
   It WALKS (`World/ChickenHutWalk.h/.cpp` plain C++ + tests; `AChickenHut::Tick`): from where it was built it walks
@@ -234,14 +234,14 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   until the player's own first kill a red arrow at the top turns towards the closest enemy, "closest enemy: N m" under it: `Game/EnemyPointer.h`, `AFPSHUD::DrawEnemyPointer`, test `Level.EnemyPointer`, shots `36a`, `36b`); the rest are computed
   (`LevelPlans::Make`): what the old 7-minute day spawned (`SevenMinuteCount`, the old `SpawnRules` clocks over 5 min)
   in waves of 10, groups interleaved; old day -> level: 1->1, 2->2, old day 3 = levels 3, 4 AND 5, old 4 =
-  levels 6 AND 7 (`GunnerCopyLevel`: level 6 = level 7 + the machine gunner), old 5 = level 8... (`LevelPlans::OldDay`). Levels 3-5 are the harder take (`LevelPlans::IsHard`): waves of up to 20 ("2x spawn
+  levels 6 AND 7 (`GunnerCopyLevel`: level 6 = level 7 without the big waves + the machine gunner), old 5 = level 8... (`LevelPlans::OldDay`). Levels 3-5 are the harder take (`LevelPlans::IsHard`): waves of up to 20 ("2x spawn
   speed") + one extra giant; level 4 also has the fighter ally; level 5 (`NoAllyLevel`) has NO allies unless bought
   (no fighter, no machine gunner). The machine GUNNER ally is there ALL level on every 3rd level: 3, 6, 9, 12...
   (`LevelPlans::GunnerHelps`; once he dies he is gone for the rest of that play (user's wish; `bGunnerFallen`, kept in the save), until NEW GAME / PLAY DAY 1), on no other level.
   NIGHT days (only day 6 of the 12): on top of the waves 20 SPIDERS, then 20 WALKING TREES, then 20 TWISTED TREES (user's wish, in that order): the spiders 5 alive at a time, each kind of tree all 20 together once everything before them is dead
   (`Game/NightSpiderRules.h`, `FLevelPlan::NightExtras`, `AEnemyBase::bNightExtra`; not scaled by ENEMY COUNT); they must all be killed too (`ALakeGameMode::AreExtrasBeaten`).
-  At most 6 waves a day, big ones included (user's wish; `LevelPlans::MaxWaves`; not day 12): whatever would come after them is cut off, except one giant, who comes in wave 1 instead (days 6-11). Days 2-5 have NO big waves (user's wish, `HasBigWaves`), only 4 normal ones; on days 3-5 with at most 10 spear creatures in each (user's wish, `MaxSpearsInHardWave`). Day 2 has one giant, the last enemy of its last wave (`FirstGiantLevel`).
-  Every 3rd wave of a computed level (from day 6) is a BIG WAVE (`LevelPlans::BigWave`: 3 flyer trios, 4 RUNNERS (small, yellow,
+  At most 6 waves a day, big ones included (user's wish; `LevelPlans::MaxWaves`; not day 12): whatever would come after them is cut off, except one giant, who comes in wave 1 instead (days 6-11). Days 2-6 have NO big waves (user's wish, `HasBigWaves`), only 4 normal ones; on days 3-5 with at most 10 spear creatures in each (user's wish, `MaxSpearsInHardWave`). Day 2 has one giant, the last enemy of its last wave (`FirstGiantLevel`).
+  Every 3rd wave of a computed level (from day 7) is a BIG WAVE (`LevelPlans::BigWave`: 3 flyer trios, 4 RUNNERS (small, yellow,
   fast, weak, 1/4 damage), 2 BRUTES (big, dark red, 15x health), 2 WALKING TREES (`Enemy/TreeEnemy`)). Flyers always come in 3s; the lowest of each trio CARRIES a spear creature or a snake (counted
   enemies, shootable while carried, `AEnemyBase::PickUp/Release`, `AEnemyCreature::CarryPassenger`) and drops it
   ~3.5 m short of the player once within 13 m. Snakes from the forest (old clock) and the lake come as always and don't count. EVERY enemy spawns across the lake from the STARTING POINT, wherever the player is (user's wish, 27 Dec 2026), ALWAYS far behind the solid fog (nobody can be seen appearing, not even by somebody standing right at it;

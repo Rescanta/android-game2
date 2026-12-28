@@ -3397,7 +3397,7 @@ void ALakeGameMode::TickHutArchers(float DeltaSeconds)
 		return;
 	}
 	Archer->SetKind(EEnemyKind::Archer);
-	Archer->bCountsForLevel = !Finale.bOn; // days 2-11: all to be killed (GetAliveCounted: the waves don't wait for them)
+	Archer->bCountsForLevel = !Finale.bOn; // days 3-11: all to be killed (GetAliveCounted: the waves don't wait for them)
 	Archer->FinishSpawning(At);
 	Archer->StationInHut(Hut, Slot, HutArcherRules::NewOneAt());
 	Enemies.Add(Archer);
