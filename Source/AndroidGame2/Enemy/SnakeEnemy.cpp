@@ -1,6 +1,7 @@
 #include "Enemy/SnakeEnemy.h"
 #include "Enemy/CreatureAnimInstance.h"
 #include "Enemy/MeshyModel.h"
+#include "Enemy/EnemyCreature.h"
 #include "Enemy/SnakeMotion.h"
 #include "World/CinematicShadows.h"
 #include "World/LakeWorld.h"
@@ -56,7 +57,7 @@ void ASnakeEnemy::SetLength(float Metres)
 	Radius = RadiusForLength(LengthCm);
 	Brain.LengthCm = LengthCm;
 	GetCharacterMovement()->MaxWalkSpeed = Brain.Speed();
-	MaxHealth = Health = HealthForLength(LengthCm);
+	MaxHealth = Health = AEnemyCreature::MaxHealthFor(EEnemyKind::Spear);
 	// The capsule is the head: a ball as thick as the body, resting on the ground.
 	GetCapsuleComponent()->SetCapsuleSize(Radius * 1.1f, Radius * 1.1f, false);
 }
@@ -68,7 +69,7 @@ void ASnakeEnemy::MakeAnaconda(float Metres)
 	LengthCm = FMath::Max(Metres, 1.f) * 100.f;
 	Brain.LengthCm = LengthCm;
 	GetCharacterMovement()->MaxWalkSpeed = Brain.Speed();
-	MaxHealth = Health = HealthForLength(LengthCm);
+	MaxHealth = Health = AnacondaHealth(LengthCm);
 	Radius = AnacondaRadius(LengthCm);
 	GetCapsuleComponent()->SetCapsuleSize(Radius * 1.1f, Radius * 1.1f, false);
 }

@@ -19,8 +19,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   where the sniper rifle points (`World/TreeImpostors`), flat pictures (`SM_TreeCard_<n>`) elsewhere (each tree has
   its own instance in both layers, the unused one shrunk to nothing; only switching trees change, layers are never rebuilt, so nothing blinks). Grass: very dense coded tufts only in a patch centred 5 m ahead of the camera (`FGrassRingRules::AheadM`: they sink away 18-23 m in front, 8-13 m behind)
   (`World/GrassRing`: dense near / sparse far, sinks into the ground at the edge, unlit, wind sway in the vertex
-  shader); tufts > 9 m from the patch's centre have a third of the blades, each wider (`SM_GrassTuftFar_*`, `tools/build-grass-tufts.sh`); THROUGH THE SCOPE flat 2D grass on every grass spot of the map (`World/GrassField`, laid out
-  once, drawn only while looking through it) instead of the old 3D patch where the rifle points (`AimGrass`, switched off, only there to compare; delete the slower one once measured on the phone); flat 2D
+  shader); tufts > 9 m from the patch's centre have a third of the blades, each wider (`SM_GrassTuftFar_*`, `tools/build-grass-tufts.sh`); WHILE AIMING, with any gun, flat 2D grass on every grass spot of the map (`World/GrassField`, laid out
+  once, drawn only then; user's wish: no bare green ground beyond the grass; shots `87o`-`87q`) instead of the old 3D patch where the rifle points (`AimGrass`, switched off, only there to compare; delete the slower one once measured on the phone); flat 2D
   grass cards (`SM_GrassCard`, `M_GrassFar`) in a ring out to 45 m, rising where the tufts sink away. Made-up extras: 2-storey house of red field stones (the user's photo `SourceArt/Reference/house_stone.jpg` -> `tools/art/house_stone.py` -> `T_Brick` / `MI_Brick`, longest stones 6 cm (user's wish, `HOUSE_STONE_TILE`); the code still says brick)
   (enterable, stairs), pier, footpath round the lake.
   HUT ON CHICKEN LEGS (user's picture `SourceArt/Reference/chicken_hut.jpg`; `World/ChickenHut`, rules + layout in
@@ -369,7 +369,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   `AEnemyCreature::SetKind`;
   giants place their feet on the ground / stones under them (`FFootPlacement`, `AEnemyCreature::UpdateFootPlacement`:
   body lowered to the lower foot when the capsule rides up on a stone, the other knee bent up onto it);
-  giant snake (`ASnakeEnemy`, random 4-9 m long, body segments follow the head's path, rears and lunges to bite).
+  giant snake (`ASnakeEnemy`, random 4-9 m long, a spear creature's health whatever its length (user's wish), body segments follow the head's path, rears and lunges to bite).
   MONEY per kill, every mode (`Rewards::Payout`): 100 € x the enemy's max health / 200 (the first castle wave's small-winged
   flyer); an ASSIST (the player hurt it, the kill was someone else's) pays that - 50 €; never touched = 0 (euros everywhere;
   a yellow "+N €" rises over each paid kill, `Rewards::FKillPopup`). Menu lists the last 3 features; the newest in red, twice as big; left of the buttons the APK size on the phone (`FBuildInfo::InstallSizeBytes`, red, twice the newest feature; hidden on desktop), right of them the codes list (white, red outline; each code with its explanation under it, both 0.9 scale).
@@ -401,7 +401,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   the reload is (`SoundSynth::Reload`, `AGameAudio::PlayReload`; cut off when the gun is put away). Meanwhile no shooting; RELOADING under the crosshair in not big, 60% see-through red letters (user's wish) with a green bar filling up (`FRifleState::ReloadShare`; not for thrown explosives). FIRE with no bullets left at all: big red NO AMMO in the middle for as long as it
   is held (`AFPSCharacter::IsOutOfAmmo`). Shots `86*`.
   Shots: glowing tracers fly muzzle -> impact, then a splash by surface (dirt / water / blood / sparks / dust in the
-  wall's colour; `AShotEffects`, pooled primitives, no particle assets); muzzle fire = cone flames. AIM toggles zoom. Crosshair white, GREEN on a friendly (non-enemy) creature (actor tag `Friendly::Tag`, `Game/Friendly.h`; none in the game yet). Player walks 770 cm/s (a little faster than the spear creature runs), 240 health (more with the shop's MAX HEALTH).
+  wall's colour; `AShotEffects`, pooled primitives, no particle assets); muzzle fire = cone flames. AIM toggles zoom; the gun goes down out of the picture meanwhile (user's wish). Crosshair white, GREEN on a friendly (non-enemy) creature (actor tag `Friendly::Tag`, `Game/Friendly.h`; none in the game yet). Player walks 770 cm/s (a little faster than the spear creature runs), 240 health (more with the shop's MAX HEALTH).
   ENERGY bar (`Player/Stamina.h`): RUN toggles running at 2x speed; a full bar = 10 s of running or 10 high jumps
   (jumps 2x the old height, at 2x the real-world pace: `JumpPace`, 4x gravity in every jump and fall (stepping off an edge too), except when thrown (blaster kick, a flyer's throw: `bThrown`); with no energy a jump is the old low one, free;
   a press up to 0.2 s before landing or just after leaving the ground still jumps, `AFPSCharacter::TryWantedJump`, `Player.Jump` test); refills after 1 s rest (12 s from empty).

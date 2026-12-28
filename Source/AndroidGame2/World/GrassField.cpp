@@ -132,7 +132,7 @@ void UGrassFieldComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 		return;
 	}
 	const AFPSCharacter* Player = Cast<AFPSCharacter>(PC->GetPawn());
-	const bool bWant = ForceShown >= 0 ? ForceShown > 0 : Player && Player->IsLookingThroughScope() && PC->GetViewTarget() == Player;
+	const bool bWant = ForceShown >= 0 ? ForceShown > 0 : Player && Player->IsZoomedIn() && PC->GetViewTarget() == Player;
 	if (bWant != bShown || ShownFor.Get() != PC)
 	{
 		Show(PC, bWant);

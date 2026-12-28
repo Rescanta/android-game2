@@ -20,9 +20,9 @@ struct ANDROIDGAME2_API FGrassFieldRules
 };
 
 /**
- * Flat 2D grass on every grass spot of the map, for looking through a scope (user's wish: nothing may appear where the sniper
- * rifle points). Laid out once, a little every frame from the start of the map on (also while the menus pause it), and then
- * never touched again; it is only DRAWN while the player looks through a scope, so it costs nothing otherwise. It begins where
+ * Flat 2D grass on every grass spot of the map, for aiming with any gun (user's wish: nothing may appear where the sniper
+ * rifle points, and no bare green ground beyond the grass). Laid out once, a little every frame from the start of the map on (also while the menus pause it), and then
+ * never touched again; it is only DRAWN while the player aims, so it costs nothing otherwise. It begins where
  * the grass round the camera ends (M_GrassFar's InStart..InEnd).
  */
 UCLASS()

@@ -1014,6 +1014,24 @@ void ALakeShotDirector::Setup()
 		F.Delay = 1.5f;
 		Shots.Add(F);
 	}
+	for (const int32 Which : { 994, 995, 993 })
+	{
+		// Along the shore with the rifle: aiming, not aiming, not aiming with the 2D grass on the whole map.
+		static const TCHAR* const Names[] = { TEXT("87o_rifle_aim"), TEXT("87p_rifle"), TEXT("87q_rifle_grass_field") };
+		const FLakeTerrain& Land = Lake->GetTerrain();
+		auto At = [&](float Th, float D)
+		{
+			const FVector2D S = Land.ShorePoint(Th);
+			const FVector2D XY = (S + Land.InlandNormal(S.X, S.Y) * D) * 100.f + FVector2D(Lake->GetActorLocation());
+			return FVector(XY, Lake->GetGroundZ(XY));
+		};
+		const FVector From = At(1.7f, 9.f) + FVector(0, 0, 100.f);
+		FShot F{ Names[Which - 993], FTransform((At(2.3f, 14.f) + FVector(0, 0, 100.f) - From).Rotation(), From) };
+		F.HudMode = 2;
+		F.Special = Which;
+		F.Delay = 2.f;
+		Shots.Add(F);
+	}
 	for (int32 i = 0; i < 6; ++i)
 	{
 		// The 3D trees in the fog, from the invisible wall and from the meadow: as detailed as any, a third of the bark's triangles, the simplest (as in the game).
@@ -2027,6 +2045,23 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->GetGrassRing())
 			{
 				Lake->GetGrassRing()->SetSimpleTufts(Shot.Special == 77);
+			}
+			return;
+		}
+		if (Shot.Special >= 993 && Shot.Special <= 995 && Player)
+		{
+			Player->GetArsenalMutable().TakeWeapon(EWeapon::Rifle);
+			Player->WeaponsChanged();
+			Player->SetActorLocation(Shot.View.GetLocation(), false, nullptr, ETeleportType::TeleportPhysics);
+			PC->SetControlRotation(Shot.View.Rotator());
+			if (Player->IsAiming() != (Shot.Special == 993))
+			{
+				Player->ToggleAim();
+			}
+			if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->GetGrassField())
+			{
+				while (!Lake->GetGrassField()->Build(1.0)) {}
+				Lake->GetGrassField()->ForceShown = Shot.Special == 995 ? 1 : -1;
 			}
 			return;
 		}

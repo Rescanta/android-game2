@@ -41,7 +41,7 @@ namespace
 	// Gun anchor in camera space when not aiming, and when aiming down the sights (sights just under the eye line).
 	// The models are shown at WeaponModels::DisplayScale (2x), so they sit lower and further right than before.
 	const FVector HipPos(36.f, 17.f, -21.f);
-	const FVector AimPos(30.f, 0.f, -9.5f);
+	const FVector AimPos(30.f, 8.f, -48.f); // aiming: right down out of the picture (user's wish: the gun's back filled the middle of it)
 	constexpr int32 MaxDamageArrows = 6;
 	constexpr float DamageArrowTime = 1.6f; // seconds a red arrow stays
 	constexpr float HipFov = 85.f;
@@ -1103,7 +1103,7 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	UpdateDarkness();
 	NearbyPickup = IsDead() ? nullptr : AWeaponPickup::FindInReach(GetWorld(), GetActorLocation());
 
-	// Aiming: zoom in and bring the sights to the eye; the sniper hides its model behind the scope view.
+	// Aiming: zoom in, the gun goes down out of the way (AimPos).
 	AimBlend = FMath::FInterpConstantTo(AimBlend, bAiming ? 1.f : 0.f, DeltaSeconds, 6.f);
 	const float Ease = AimBlend * AimBlend * (3.f - 2.f * AimBlend);
 	if (Camera)

@@ -96,6 +96,11 @@ void AFpsTestDirector::MakeVariants()
 	}
 	Add(TEXT("highest, 360p"), true, EResolution::P360);
 	Add(TEXT("lowest"), false);
+	for (const bool bHigh : { true, false })
+	{
+		Add(bHigh ? TEXT("highest, 2D grass to the trees") : TEXT("lowest, 2D grass to the trees"), bHigh);
+		Variants.Last().Scope = 4;
+	}
 	Add(TEXT("highest - grass"), true, EResolution::P504, { TEXT("Grass") });
 }
 

@@ -97,6 +97,8 @@ public:
 	/** Zooming in with a scoped rifle: true from the first moment on, before the scope itself is in the picture. */
 	/** For measurements: false = no black ring in front of the camera. */
 	bool bScopeMask = true;
+	/** Aiming with any gun, or the view still going back afterwards. */
+	bool IsZoomedIn() const { return Arsenal.GetSpec().CanAim() && (bAiming || AimBlend > 0.05f); }
 	bool IsLookingThroughScope() const { return Arsenal.GetSpec().bScope && (bAiming || AimBlend > 0.05f); }
 	/** A weapon on the ground close enough to take (HUD shows the TAKE button), or null. */
 	AWeaponPickup* GetPickupInReach() const;
