@@ -1,5 +1,5 @@
 // Made by tools/art/mazes.py --game from SourceArt/Mazes/*.txt (don't edit by hand; text format: README.md there).
-// { title, steps of the shortest way out as tools/art/mazes.py found it, the maze }, levels 2, 3, 4 ...
+// { title, steps of the shortest way out as tools/art/mazes.py found it, the maze }, mazes 2, 3, 4 ...
 { TEXT("Garden"), 26, // easy_2_garden
 	TEXT("#####################\n")
 	TEXT("#...#.#...#.....#..E#\n")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Designs the maze collection of the LABYRINTH levels -> SourceArt/Mazes (text, pictures, solutions, README).
 
-Levels 2-38 of the game are these mazes (GAME_LEVELS, `--game`). Seeded, so a rerun gives the same mazes. Every maze starts as a random spanning tree, is
+Mazes 2-38 of the game are these (GAME_LEVELS, `--game`). Seeded, so a rerun gives the same mazes. Every maze starts as a random spanning tree, is
 improved by simulated annealing (long way out + many DEEP wrong turnings), then gets extra openings (loops) that
 hardly shorten the way out, chosen so that keeping a hand on the left or right wall never leads to the exit.
 Each text file is read back in and solved again from scratch before the README is written (`check`).
@@ -9,6 +9,7 @@ Each text file is read back in and solved again from scratch before the README i
     tools/art/mazes.py [name ...] all mazes, or only the named ones (~10 minutes for all)
     tools/art/mazes.py --draw     only the pictures, dots and README again, from the text files
     tools/art/mazes.py --game     only Source/AndroidGame2/World/LabyrinthSketches.inl (what the game is compiled with), from the text files
+    tools/art/mazes.py --rank     how hard each maze of the game is, easiest first (-> LabyrinthRules::MazeOrder)
     tools/art/mazes.py --check    only solve the existing text files again
 """
 import itertools
@@ -736,6 +737,96 @@ def explore(m, rng, memory=None, limit=1000000):
     return steps, falls
 
 
+def seen_from(m):
+    """Per cell: the cells whose inside one sees from there: straight on in every direction until a wall, and beside that what is wide
+    open to it (the other half of a broad road)."""
+    out = []
+    for c in range(len(m.solid)):
+        cells = {c}
+        for d in range(4):
+            a = c
+            while m.open[a][d]:
+                b = m.nbr[a][d]
+                for k in ((d + 1) % 4, (d + 3) % 4):
+                    if m.open[a][k] and m.open[b][k] and m.open[m.nbr[a][k]][d]:
+                        cells |= {m.nbr[a][k], m.nbr[b][k]}
+                a = b
+                cells.add(a)
+        out.append(cells)
+    return out
+
+
+def search(m, rng, sight, memory=None, limit=1000000):
+    """Steps of somebody with eyes: goes on to the nearest place not seen yet, takes keys in sight, doesn't walk into dead ends seen to
+    be empty, tries a hole when nothing else is left (or now and then when one is nearer than that). `memory`: forgets every
+    place again after so many steps on average (some sooner, some later, like people); None = a perfect map."""
+    until = lambda: steps + (rng.expovariate(1 / memory) if memory else math.inf)
+    here, steps = m.start, 0
+    held = m.taken(here, 0)
+    known, fallen = {c: until() for c in sight[here]}, {}   # -> the step at which it is forgotten
+    while here != m.exit:
+        came, todo, goal, hole = {here: None}, deque([here]), None, None
+        while todo and goal is None:
+            c = todo.popleft()
+            if c not in known or c == m.exit or (c in m.keys and not held >> m.keys[c] & 1):
+                goal = c
+                break
+            if c in m.drops and c not in fallen and hole is None:
+                hole = c
+            ways = [m.nbr[c][d] for d in range(4) if m.can_go(c, d, held)]
+            rng.shuffle(ways)
+            if c in fallen:
+                ways.append(m.drops[c])            # where that one leads is known
+            for t in ways:
+                if t not in came:
+                    came[t] = c
+                    todo.append(t)
+        jump = hole is not None and (goal is None or rng.random() < .1)
+        if jump:
+            goal = hole
+        if goal is None:                           # everything seen, the rest forgotten: look again
+            known, fallen = {c: until() for c in sight[here]}, {}
+            ways = [m.nbr[here][d] for d in range(4) if m.can_go(here, d, held)]
+            here = rng.choice(ways)
+            steps += 1
+            held = m.taken(here, held)
+            continue
+        way = [goal]
+        while came[way[-1]] is not None:
+            way.append(came[way[-1]])
+        for c in way[::-1][1:]:
+            here = c
+            steps += 1
+            held = m.taken(here, held)
+            for v in sight[here]:
+                known[v] = max(known.get(v, 0), until())
+            if not jump and goal in known and goal != m.exit and goal not in m.keys:
+                break                              # seen from here already
+        if jump:
+            fallen[here] = until()
+            here = m.drops[here]
+            steps += 1
+            for v in sight[here]:
+                known[v] = max(known.get(v, 0), until())
+        if memory:
+            known = {c: s for c, s in known.items() if s > steps}
+            fallen = {c: s for c, s in fallen.items() if s > steps}
+        if steps > limit:
+            return limit
+    return steps
+
+
+MEMORY = 300  # steps after which somebody without pen and paper has forgotten a place, on average
+
+
+def difficulty(name):
+    """(steps with a perfect map, steps from memory), averages of many walks; what the order in the game goes by."""
+    m = Maze.parse((OUT / f"{name}.txt").read_text())
+    sight = seen_from(m)
+    runs = 60
+    return tuple(sum(search(m, random.Random(i), sight, mem) for i in range(runs)) / runs for mem in (None, MEMORY))
+
+
 def design_road(m, rng, o):
     """The easy ones: a winding main road and a few dead ends off it, each a corridor without turnings of its own, at most `deep` cells
     long, so that a wrong way shows itself soon however big the maze is; whatever is left over is solid. The road runs over a coarse
@@ -912,13 +1003,14 @@ SPECS = [
      dict(w=30, h=30, start=(0, 15), exit=(15, 14), loops=16, round=True, seed=3805)),
 ]
 
-# From level 14 on the files are named after their level.
+# From 14 on the files are named after the maze's number.
 GROUPS = [("overview_easy", "easy_", 500), ("overview_hard", "hard_", 900), ("overview_14_18_very_hard", ("l14", "l15", "l16", "l17", "l18"), 900),
           ("overview_19_23_very_easy", ("l19", "l20", "l21", "l22", "l23"), 700), ("overview_24_28_easy", ("l24", "l25", "l26", "l27", "l28"), 600),
           ("overview_29_33_medium", ("l29", "l30", "l31", "l32", "l33"), 600), ("overview_34_38_hard", ("l34", "l35", "l36", "l37", "l38"), 700)]
 
 
-# Level 2, 3, 4 ... of the game, easiest first (level 1 is made in LabyrinthLayout.cpp). `First steps` is left out: too easy.
+# Maze 2, 3, 4 ... of the game (maze 1 is made in LabyrinthLayout.cpp; its text here, maze_1_three_tier.txt, is only for --rank). The numbers stay
+# for good; the levels are the mazes in the order of LabyrinthRules::MazeOrder (--rank). `First steps` is left out: too easy.
 GAME_LEVELS = ["easy_2_garden", "easy_3_warm_up", "hard_1_long_way", "hard_2_next_door", "hard_4_round_tower", "hard_3_roundabouts",
                "hard_5_three_keys", "hard_7_two_storeys", "hard_9_giant", "hard_8_three_storeys", "hard_6_no_way_back",
                "hard_10_lost"] + [s[0] for s in SPECS if s[0].startswith("l")]
@@ -928,7 +1020,7 @@ GAME_FILE = OUT.parents[1] / "Source" / "AndroidGame2" / "World" / "LabyrinthSke
 def write_game_file():
     specs = {s[0]: s for s in SPECS}
     out = ["// Made by tools/art/mazes.py --game from SourceArt/Mazes/*.txt (don't edit by hand; text format: README.md there).",
-           "// { title, steps of the shortest way out as tools/art/mazes.py found it, the maze }, levels 2, 3, 4 ..."]
+           "// { title, steps of the shortest way out as tools/art/mazes.py found it, the maze }, mazes 2, 3, 4 ..."]
     for name in GAME_LEVELS:
         text = (OUT / f"{name}.txt").read_text()
         path, _ = Maze.parse(text).solve()
@@ -1121,8 +1213,22 @@ def check(spec):
                 dead=sum(sum(m.open[c]) == 1 for c in m.cells() if c not in (m.start, m.exit)))
 
 
+def rank():
+    """All mazes of the game, easiest first: by the middle (geometric) of the steps with a perfect map and with a normal memory."""
+    names = ["maze_1_three_tier"] + GAME_LEVELS
+    with Pool() as pool:
+        rated = pool.map(difficulty, names, 1)
+    rows = sorted((math.sqrt(a * b), a, b, i, n) for i, (n, (a, b)) in enumerate(zip(names, rated), 1))
+    for place, (score, a, b, i, n) in enumerate(rows, 1):
+        print(f"{place:2}  maze {i:2} {n:24} score {score:7.0f}   with a map {a:6.0f}   from memory {b:7.0f}")
+    print("order:", ", ".join(str(r[3]) for r in rows))
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
+    if "--rank" in sys.argv:
+        rank()
+        return
     if "--game" in sys.argv:
         write_game_file()
         return
@@ -1150,8 +1256,8 @@ def main():
     write_game_file()
     (OUT / "README.md").write_text(f"""# Mazes of the LABYRINTH levels
 
-Made by `tools/art/mazes.py` (don't edit by hand; `--check` solves all of them again). Levels 2-38 of the game are, in this order:
-{', '.join(f'{i} `{n}`' for i, n in enumerate(GAME_LEVELS, 2))} (`--game` -> `World/LabyrinthSketches.inl`).
+Made by `tools/art/mazes.py` (don't edit by hand; `--check` solves all of them again). Mazes 2-38 of the game are:
+{', '.join(f'{i} `{n}`' for i, n in enumerate(GAME_LEVELS, 2))} (`--game` -> `World/LabyrinthSketches.inl`). Which LEVEL a maze is in the menu, easiest first: `LabyrinthRules::MazeOrder`, found with `--rank`.
 The pictures are true maps of those levels, seen from above.
 Per maze: `.txt` (the data), `.png`, `_solution.png` (shortest way out in red),
 `_dots.txt` (to look at: dots = walls, a gap in the outer wall = entrance / exit). `overview_*.png` show them all.

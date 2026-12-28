@@ -169,6 +169,26 @@ void UGrassRingComponent::SetDensityScale(float InScale)
 	}
 }
 
+void UGrassRingComponent::SetReachesIn(bool bIn)
+{
+	const float Inner = bIn ? 0.f : FGrassFarRules::InnerM;
+	if (Spec.InnerM == Inner)
+	{
+		return;
+	}
+	Spec.InnerM = Inner; // (the cached cells hold candidates for everywhere, the hole is only cut in Refresh)
+	if (Material)
+	{
+		// Below zero: fully risen at every distance.
+		Material->SetScalarParameterValue(TEXT("InStart"), bIn ? -200.f : FGrassFarRules::InStartM * 100.f);
+		Material->SetScalarParameterValue(TEXT("InEnd"), bIn ? -100.f : FGrassFarRules::InEndM * 100.f);
+	}
+	if (bHasCenter && DensityScale > 0.f)
+	{
+		Refresh(LastCenter, true, LastSkip, LastSkipRadiusM);
+	}
+}
+
 void UGrassRingComponent::Refresh(const FVector& Center, bool bForce, const FVector& SkipNear, float SkipRadiusM)
 {
 	if (Layers.Num() == 0)

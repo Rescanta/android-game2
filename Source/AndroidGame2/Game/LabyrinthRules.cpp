@@ -2,15 +2,78 @@
 
 #include "World/LabyrinthLayout.h"
 
+const int32 LabyrinthRules::MazeOrder[TotalLevels] = {
+	2, 3, 24, 25, 26, 27, 19, 28, 20, 31, 30, 33, 29, 32, 23, 21, 22, 38,
+	4, 5, 7, 6, 37, 9, 34, 11, 35, 8, 10, 36, 15, 12, 1, 14, 16, 17, 18, 13
+};
+
+int32 LabyrinthRules::MazeOf(int32 Level)
+{
+	return MazeOrder[FMath::Clamp(Level, 1, TotalLevels) - 1];
+}
+
+int32 LabyrinthRules::LevelOf(int32 Maze)
+{
+	for (int32 Level = 1; Level <= TotalLevels; ++Level)
+	{
+		if (MazeOf(Level) == Maze)
+		{
+			return Level;
+		}
+	}
+	return 1;
+}
+
+void LabyrinthRules::SortProgress(int32& InOutHighestReached, int32& InOutHighestBeaten, TArray<double>& InOutBestTimes, TArray<int32>& InOutOpened)
+{
+	const int32 WasReached = NormalizeReached(InOutHighestReached);
+	const TArray<double> WasBest = InOutBestTimes;
+	TSet<int32> Open = { 1 };
+	for (int32 Maze = 1; Maze <= TotalLevels; ++Maze)
+	{
+		// (Maze 1 was open for everybody: that alone opens nothing now.)
+		if (IsUnlocked(Maze, WasReached, InOutOpened) && (Maze > 1 || WasReached > 1 || BestTimeFor(WasBest, 1) > 0.0))
+		{
+			Open.Add(LevelOf(Maze));
+		}
+	}
+	InOutBestTimes.Reset();
+	InOutHighestBeaten = 0;
+	for (int32 Level = 1; Level <= TotalLevels; ++Level)
+	{
+		if (const double Best = BestTimeFor(WasBest, MazeOf(Level)); Best > 0.0)
+		{
+			InOutBestTimes.SetNumZeroed(Level);
+			InOutBestTimes[Level - 1] = Best;
+			InOutHighestBeaten = Level;
+			Open.Add(FMath::Min(Level + 1, TotalLevels)); // beaten: the next one is open, as always
+		}
+	}
+	InOutHighestReached = 1;
+	while (Open.Contains(InOutHighestReached + 1))
+	{
+		++InOutHighestReached;
+	}
+	InOutOpened.Reset();
+	for (int32 Level = InOutHighestReached + 1; Level <= TotalLevels; ++Level)
+	{
+		if (Open.Contains(Level))
+		{
+			InOutOpened.Add(Level);
+		}
+	}
+}
+
 FString LabyrinthRules::LevelTitle(int32 Level)
 {
-	switch (Level)
+	const int32 Maze = MazeOf(Level);
+	switch (Maze)
 	{
 	case 1:
 		return TEXT("THREE-TIER STONE LABYRINTH");
 	default:
 	{
-		const FString Title = LabyrinthLayout::SketchTitle(Level);
+		const FString Title = LabyrinthLayout::SketchTitle(Maze);
 		return Title.IsEmpty() ? FString::Printf(TEXT("LABYRINTH %d"), Level) : Title.ToUpper();
 	}
 	}

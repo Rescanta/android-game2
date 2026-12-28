@@ -753,6 +753,11 @@ void ALakeShotDirector::Setup()
 	const FTransform Spawn = Lake->GetPlayerSpawnTransform();
 	Shots.Add({ TEXT("01_yard_view"), FTransform(Spawn.Rotator(), Spawn.GetLocation() + FVector(0, 0, 60)) });
 	Shots.Add({ TEXT("02a_grass_ground"), Look(W(Yard.ToWorld(-1.f, 6.f), 1.7f), W(Yard.ToWorld(-2.f, 8.5f), 0.f)) });
+	{
+		// Out on the meadow towards the fog: the rocks where bushes used to stand.
+		const float Theta = T.YardAngle + 0.75f, S = T.ShoreWidth(Theta);
+		Shots.Add({ TEXT("02c_meadow_edge"), Look(W(T.PointAt(Theta, S - 9.f), 1.7f), W(T.PointAt(Theta + 0.2f, S - 1.f), 0.6f)) });
+	}
 	Shots.Add({ TEXT("02_yard_props"), Look(W(Yard.ToWorld(-2.f, 3.f), 1.7f), W(Yard.ToWorld(-9.f, 9.f), 0.8f)) });
 	Shots.Add({ TEXT("02b_yard_boulders"), Look(W(Yard.ToWorld(-4.6f, 7.2f), 1.7f), W(Yard.ToWorld(-8.f, 8.4f), 0.4f)) });
 	FShot HouseShot{ TEXT("03_house"), Look(W(Yard.ToWorld(H.X + 9.f, H.Y - 16.f), 2.2f), W(Yard.ToWorld(H.X, H.Y + 2.5f), 4.2f)) };
@@ -2116,7 +2121,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				else if (M == 32)
 				{
-					GM->SetLabyrinthPreviewForShots(FMath::Max(1, ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, false);
+					GM->SetLabyrinthPreviewForShots(LabyrinthRules::LevelOf(ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, false);
 					HUD->SetScreen(EMenuScreen::LabyrinthLevels);
 				}
 				else if (M == 35 || M == 36)
@@ -2133,7 +2138,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				else if (M == 37)
 				{
-					GM->SetLabyrinthPreviewForShots(FMath::Max(1, ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, true);
+					GM->SetLabyrinthPreviewForShots(LabyrinthRules::LevelOf(ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, true);
 					HUD->SetScreen(EMenuScreen::None);
 				}
 				else if (M == 30 || M == 31)
@@ -2328,7 +2333,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			GM->StartNewGame(false);
 			if (Shot.Special == 46)
 			{
-				GM->SetLabyrinthPreviewForShots(FMath::Max(1, ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, false);
+				GM->SetLabyrinthPreviewForShots(LabyrinthRules::LevelOf(ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, false);
 			}
 			if (Shot.Special == 52 && Player)
 			{

@@ -979,7 +979,6 @@ void ALakeWorld::LoadAssets()
 	{
 		CanopyRoundMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_CanopyRound.SM_CanopyRound"));
 		CanopyTallMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_CanopyTall.SM_CanopyTall"));
-		BushMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_Bush.SM_Bush"));
 		MatLeaves = Mat(TEXT("MI_Leaves"));
 		MatHydrangea = Mat(TEXT("MI_Hydrangea"));
 		MatBrick = Mat(TEXT("MI_Brick"));
@@ -1693,7 +1692,6 @@ void ALakeWorld::BuildVegetation()
 	UHierarchicalInstancedStaticMeshComponent* Trunks = MakeFoliage(TrunkMesh, MatBark, true, true, 0.f);
 	UHierarchicalInstancedStaticMeshComponent* Round = MakeFoliage(CanopyRoundMesh, MatLeaves, false, true, 0.f);
 	UHierarchicalInstancedStaticMeshComponent* Tall = MakeFoliage(CanopyTallMesh, MatLeaves, false, true, 0.f);
-	UHierarchicalInstancedStaticMeshComponent* Bushes = BushMesh ? MakeFoliage(BushMesh, MatLeaves, false, true, 140.f) : nullptr;
 	TArray<UHierarchicalInstancedStaticMeshComponent*> Rocks;
 	for (UStaticMesh* Rock : RockMeshes)
 	{
@@ -1704,9 +1702,10 @@ void ALakeWorld::BuildVegetation()
 	const float NearCull = NearDetailMetres * 0.8f; // MakeFoliage fades out between 0.8x and 1.0x of this
 	UHierarchicalInstancedStaticMeshComponent* NearClumps = MakeFoliage(CanopyRoundMesh, MatLeaves, false, false, NearCull);
 	UHierarchicalInstancedStaticMeshComponent* NearBranches = CylinderMesh ? MakeFoliage(CylinderMesh, MatBark, false, false, NearCull) : nullptr;
-	TArray<FTransform> TrunkT, RoundT, TallT, BushT, ClumpT, BranchT;
+	TArray<FTransform> TrunkT, RoundT, TallT, ClumpT, BranchT;
 	TArray<TArray<FTransform>> RockT;
 	RockT.SetNum(Rocks.Num());
+	int32 BushRocks = 0;
 
 	FRandomStream Rng(Seed);
 	const FLakeTerrain::FFrame Yard = Terrain.YardFrame();
@@ -1794,6 +1793,19 @@ void ALakeWorld::BuildVegetation()
 		RockT[Index].Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P, -Sink * Size), Scale));
 	};
 
+	// Rocks where low-poly green bushes used to stand (the user took those for rocks one can walk through): always big
+	// enough for a collider. Own random stream, so the trees stay where they were.
+	FRandomStream BushRockRng(Seed + 53);
+	auto AddBushRock = [&](const FVector2D& P, float Yaw, float Size)
+	{
+		if (RockT.Num() > 0)
+		{
+			const FVector Scale(Size, Size * BushRockRng.FRandRange(0.8f, 1.1f), Size * BushRockRng.FRandRange(0.7f, 1.f));
+			RockT[BushRockRng.RandRange(0, RockT.Num() - 1)].Add(FTransform(YawQuat(Yaw), GroundPoint(P, -0.15f * Size), Scale));
+			++BushRocks;
+		}
+	};
+
 	// Areas kept clear for the hand-placed yard, the house and the pier approach.
 	auto InYardReserve = [&](const FVector2D& P)
 	{
@@ -1828,7 +1840,7 @@ void ALakeWorld::BuildVegetation()
 			}
 			if (Beyond < -2.f)
 			{
-				// Open meadow: scattered trees, rocks and bushes like the yard in the video.
+				// Open meadow: scattered trees and rocks like the yard in the video.
 				if (InYardReserve(P) || FMath::Abs(S - Terrain.PathOffset(Theta)) < 3.5f)
 				{
 					continue;
@@ -1853,16 +1865,18 @@ void ALakeWorld::BuildVegetation()
 				{
 					AddRock(P, Rng.FRandRange(0.35f, 1.1f), 0.25f);
 				}
-				else if (Bushes && R < 0.09f && Beyond > -15.f)
+				else if (R < 0.09f && Beyond > -15.f)
 				{
-					BushT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P, -0.1f), FVector(Rng.FRandRange(1.f, 1.8f))));
+					const float Yaw = Rng.FRandRange(0.f, 360.f);
+					AddBushRock(P, Yaw, Rng.FRandRange(0.7f, 1.2f));
 				}
 			}
 			else if (Beyond < Terrain.BoundaryInset - 1.f && S < Width + Terrain.BoundaryInset - 0.5f)
 			{
-				// Strip between the meadow and the forest wall: a loose row of separate trees and bushes in front of
+				// Strip between the meadow and the forest wall: a loose row of separate trees and rocks in front of
 				// the wall gives it depth (and cover for creatures arriving from the forest).
-				// Half as many trees here as before (user: 0.18 -> 0.09); the gap is left open, not filled with bushes.
+				// Half as many trees here as before (user: 0.18 -> 0.09); the gap is left open. Few rocks: they are solid,
+				// and enemies come out of the fog through here.
 				const float R = Rng.FRand();
 				if (R < 0.09f)
 				{
@@ -1875,9 +1889,14 @@ void ALakeWorld::BuildVegetation()
 						AddTree(P, Rng.FRandRange(10.f, 16.f), Rng.FRandRange(2.8f, 4.f), true);
 					}
 				}
-				else if (Bushes && R >= 0.18f && R < 0.65f)
+				else if (R >= 0.18f && R < 0.65f)
 				{
-					BushT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P, -0.1f), FVector(Rng.FRandRange(1.4f, 2.4f))));
+					const float Yaw = Rng.FRandRange(0.f, 360.f);
+					const float Size = Rng.FRandRange(0.8f, 1.4f); // (drawn for each, or the trees would move)
+					if (R < 0.26f)
+					{
+						AddBushRock(P, Yaw, Size);
+					}
 				}
 			}
 		}
@@ -2031,11 +2050,7 @@ void ALakeWorld::BuildVegetation()
 	}
 	Round->AddInstances(RoundT, false, true, false);
 	Tall->AddInstances(TallT, false, true, false);
-	if (Bushes)
-	{
-		Bushes->AddInstances(BushT, false, true, false);
-	}
-	// Drawn shadows (World/ShadowPainter): what each tree, bush and rock would throw on the ground.
+	// Drawn shadows (World/ShadowPainter): what each tree and rock would throw on the ground.
 	{
 		const FVector Origin = GetActorLocation();
 		auto Local = [&](const FVector& W) { return FVector2D(W - Origin) / M; };
@@ -2068,11 +2083,6 @@ void ALakeWorld::BuildVegetation()
 		{
 			const float R = T.GetScale3D().X, H = AboveGround(T.GetLocation());
 			ShadowCasters.Add(FShadowCaster::MakeBlob(Local(T.GetLocation()), R * 0.8f, H - R * 1.3f, H + R * 1.3f, 0.45f));
-		}
-		for (const FTransform& T : BushT)
-		{
-			const float S = T.GetScale3D().X;
-			ShadowCasters.Add(FShadowCaster::MakeBlob(Local(T.GetLocation()), 0.5f * S, 0.f, 0.75f * S, 0.4f));
 		}
 		for (const TArray<FTransform>& Set : RockT)
 		{
@@ -2124,8 +2134,8 @@ void ALakeWorld::BuildVegetation()
 		const FVector Sc = Big.Value.GetScale3D();
 		AddBigStone(C, Box, 0.5f * Mesh->GetBoundingBox().GetSize().GetMax() * FMath::Max(Sc.X, Sc.Y) * 0.85f);
 	}
-	UE_LOG(LogLakeWorld, Log, TEXT("Vegetation: %d separate trees (%d downloaded models, %d kinds), %d bushes"),
-		TrunkT.Num() + NiceCount, NiceCount, NiceT.Num(), BushT.Num());
+	UE_LOG(LogLakeWorld, Log, TEXT("Vegetation: %d separate trees (%d downloaded models, %d kinds), %d rocks where bushes were"),
+		TrunkT.Num() + NiceCount, NiceCount, NiceT.Num(), BushRocks);
 }
 
 void ALakeWorld::BuildForest()
@@ -2508,6 +2518,8 @@ void ALakeWorld::ApplyGrassQuality()
 	}
 	if (FarGrass)
 	{
+		// LOWEST: the flat grass pictures stand everywhere, right up to the player, instead of the 3D tufts.
+		FarGrass->SetReachesIn(Q == EGrassQuality::Lowest);
 		FarGrass->SetDensityScale(FarScale);
 	}
 }

@@ -15,10 +15,55 @@
 #include "World/LabyrinthThemes.h"
 #include "World/LakeTerrain.h"
 #include "World/LakeWorld.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
 
 namespace LabyrinthTestsLocal
 {
 	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
+
+	/** Maze 1 in the text format of SourceArt/Mazes/README.md, so that tools/art/mazes.py --rank can measure it like the others. */
+	FString MazeText(const LabyrinthLayout::FMaze& M)
+	{
+		using namespace LabyrinthLayout;
+		auto Solid = [](const FCell& C)
+		{
+			return C.Role == ECellRole::Void || C.Role == ECellRole::StairLowerB || C.Role == ECellRole::StairUpperA || C.Role == ECellRole::DropPassThrough;
+		};
+		FString Out;
+		for (int32 F = 0; F < M.Floors; ++F)
+		{
+			TArray<FString> Rows;
+			Rows.Init(FString::ChrN(2 * M.SizeX + 1, TEXT('#')), 2 * M.SizeY + 1);
+			for (int32 Y = 0; Y < M.SizeY; ++Y)
+			{
+				for (int32 X = 0; X < M.SizeX; ++X)
+				{
+					const FCell& C = M.At(X, Y, F);
+					TCHAR& Sign = Rows[2 * Y + 1][2 * X + 1];
+					if (Solid(C))
+					{
+						Sign = C.Role == ECellRole::DropPassThrough ? TEXT('o') : TEXT('#');
+						continue;
+					}
+					Sign = C.Role == ECellRole::Start ? TEXT('S') : C.Role == ECellRole::Exit ? TEXT('E') : C.Role == ECellRole::DropTop ? TEXT('O')
+						: C.Role == ECellRole::StairLowerA ? TEXT('U') : C.Role == ECellRole::StairUpperB ? TEXT('D') : TEXT('.');
+					for (int32 D = 0; D < 4; ++D)
+					{
+						const int32 NX = X + DirDX[D], NY = Y + DirDY[D];
+						if (C.IsOpen(D) && M.InBounds(NX, NY, F) && !Solid(M.At(NX, NY, F)))
+						{
+							Rows[2 * Y + 1 + DirDY[D]][2 * X + 1 + DirDX[D]] = TEXT('.');
+						}
+					}
+				}
+			}
+			Out += (F > 0 ? TEXT("\n") : TEXT("")) + FString::Join(Rows, TEXT("\n")) + TEXT("\n");
+		}
+		return Out;
+	}
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLabyrinthRulesTest, "AndroidGame2.Labyrinth.Rules", LabyrinthTestsLocal::Flags)
@@ -57,7 +102,57 @@ bool FLabyrinthRulesTest::RunTest(const FString& Parameters)
 		Titles.Add(LevelTitle(Level));
 	}
 	TestEqual(TEXT("every level has a name of its own"), Titles.Num(), TotalLevels);
-	TestEqual(TEXT("level 4's name"), LevelTitle(4), FString(TEXT("THE LONG WAY")));
+	TestEqual(TEXT("maze 4's name"), LevelTitle(LevelOf(4)), FString(TEXT("THE LONG WAY")));
+
+	// Easiest first: every maze once. Records and open levels from before go with their maze.
+	{
+		TSet<int32> Mazes;
+		for (int32 Level = 1; Level <= TotalLevels; ++Level)
+		{
+			Mazes.Add(MazeOf(Level));
+			TestEqual(TEXT("there and back"), LevelOf(MazeOf(Level)), Level);
+		}
+		TestTrue(TEXT("every maze once"), Mazes.Num() == TotalLevels && !Mazes.Contains(0) && !Mazes.Contains(TotalLevels + 1));
+		TestTrue(TEXT("the garden first, the one nobody finds out of last"), MazeOf(1) == 2 && MazeOf(TotalLevels) == 13);
+
+		int32 WasReached = 1, WasBeaten = 0;
+		TArray<double> Times;
+		TArray<int32> Open;
+		SortProgress(WasReached, WasBeaten, Times, Open);
+		TestTrue(TEXT("nothing played: level 1 open"), WasReached == 1 && WasBeaten == 0 && Open.Num() == 0 && NumBeaten(Times) == 0);
+
+		WasReached = 5, WasBeaten = 20; // mazes 1-5 open, 1-4 beaten; 20 beaten as the day's locked one, so 21 is open too
+		Times.SetNumZeroed(20);
+		for (const int32 Maze : { 1, 2, 3, 4, 20 })
+		{
+			Times[Maze - 1] = 100.0 + Maze;
+		}
+		Open = { 20, 21 };
+		SortProgress(WasReached, WasBeaten, Times, Open);
+		for (const int32 Maze : { 1, 2, 3, 4, 5, 20, 21 })
+		{
+			TestTrue(TEXT("still open"), IsUnlocked(LevelOf(Maze), WasReached, Open));
+			TestEqual(TEXT("its own record"), BestTimeFor(Times, LevelOf(Maze)), Maze == 5 || Maze == 21 ? 0.0 : 100.0 + Maze);
+		}
+		TestEqual(TEXT("5 beaten"), NumBeaten(Times), 5);
+		TestTrue(TEXT("after a beaten one the next is open"), IsUnlocked(LevelOf(1) + 1, WasReached, Open));
+		TestFalse(TEXT("the last one isn't"), IsUnlocked(TotalLevels, WasReached, Open));
+
+		WasReached = TotalLevels;
+		SortProgress(WasReached, WasBeaten, Times, Open);
+		TestTrue(TEXT("all open: all still open"), AreAllUnlocked(WasReached, Open));
+
+		// Once only.
+		ULakeSaveGame* Old = NewObject<ULakeSaveGame>();
+		Old->LabyrinthHighestReached = 2;
+		Old->LabyrinthHighestBeaten = 1;
+		Old->LabyrinthBestTimes = { 77.0 };
+		Old->LabyrinthLevelsThen = TotalLevels;
+		Old->SortLabyrinth();
+		Old->SortLabyrinth();
+		TestEqual(TEXT("an old save's record of maze 1"), BestTimeFor(Old->LabyrinthBestTimes, LevelOf(1)), 77.0);
+		TestEqual(TEXT("... and only that"), NumBeaten(Old->LabyrinthBestTimes), 1);
+	}
 
 	int32 Reached = 1, Beaten = 0;
 	TArray<double> BestTimes;
@@ -184,6 +279,18 @@ bool FLabyrinthMazeGraphTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("heavily braided loops (>= 20 cycles)"), Stats.BraidedLoops >= 20);
 	TestFalse(TEXT("left-hand wall-following rule fails"), Stats.bLeftHandEscapes);
 	TestFalse(TEXT("right-hand wall-following rule fails"), Stats.bRightHandEscapes);
+
+	// SourceArt/Mazes has it as text too (-writemaze1 writes it), for tools/art/mazes.py --rank.
+	{
+		const FString File = FPaths::ProjectDir() / TEXT("SourceArt/Mazes/maze_1_three_tier.txt"), Text = LabyrinthTestsLocal::MazeText(M);
+		if (FParse::Param(FCommandLine::Get(), TEXT("writemaze1")))
+		{
+			FFileHelper::SaveStringToFile(Text, *File, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+		}
+		FString Known;
+		TestTrue(TEXT("the text of maze 1 is there"), FFileHelper::LoadFileToString(Known, *File));
+		TestTrue(TEXT("... and is this maze"), Known == Text);
+	}
 
 	// Shortest path must visit all 3 floors and all 4 zones.
 	const TArray<FCellCoord> Path = M.FindShortestPath();

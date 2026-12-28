@@ -146,6 +146,8 @@ public:
 	void Clear();
 	/** Scale density in [0..1] (0 = grass off); updates the visible instances immediately. */
 	void SetDensityScale(float InScale);
+	/** The 2D ring: true = no hole in the middle for the 3D tufts, its pictures cover the ground right up to the camera. */
+	void SetReachesIn(bool bIn);
 	float GetDensityScale() const { return DensityScale; }
 	int32 GetVisibleCount() const { return Visible; }
 	const FGrassPatchSpec& GetSpec() const { return Spec; }

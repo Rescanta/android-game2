@@ -134,7 +134,7 @@ void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 		bBigCastle = false;
 		bTest = false;
 		bCastle = false;
-		LabyrinthLevel = LabyrinthRules::ClampPlayableLevel(UGameplayStatics::GetIntOption(Options, TEXT("LabyrinthLevel"), 1));
+		LabyrinthLevel = LabyrinthRules::LevelOf(FMath::Clamp(UGameplayStatics::GetIntOption(Options, TEXT("LabyrinthLevel"), 1), 1, LabyrinthRules::TotalLevels)); // (the option is the maze)
 	}
 	else if (bGrandCastle || bBigCastle)
 	{
@@ -536,7 +536,7 @@ void ALakeGameMode::StartLabyrinthLevel(int32 Level)
 	const int32 PlayLevel = LabyrinthRules::ClampPlayableLevel(Level);
 	UGameplayStatics::SetGamePaused(this, false);
 	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true,
-		FString::Printf(TEXT("NewGame?Labyrinth?LabyrinthLevel=%d"), PlayLevel));
+		FString::Printf(TEXT("NewGame?Labyrinth?LabyrinthLevel=%d"), LabyrinthRules::MazeOf(PlayLevel)));
 }
 
 bool ALakeGameMode::CanPlayLockedLabyrinth() const
@@ -3690,7 +3690,7 @@ void ALakeGameMode::TickLabyrinth(float DeltaSeconds)
 	const float HalfH = Player->GetCapsuleComponent() ? Player->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.f;
 	const FVector FeetWorld = Player->GetActorLocation() - FVector(0.f, 0.f, HalfH);
 	const FVector LocalMetres = Lake->ToMetres(FeetWorld);
-	const LabyrinthLayout::FMaze& Maze = LabyrinthLayout::GetMaze(LabyrinthLevel);
+	const LabyrinthLayout::FMaze& Maze = LabyrinthLayout::GetMaze(LabyrinthRules::MazeOf(LabyrinthLevel));
 	const LabyrinthLayout::FRun::FEvents Events = Lake->TickLabyrinth(FeetWorld, DeltaSeconds);
 	auto Say = [this](const FString& Text, int32 Key, float Seconds)
 	{

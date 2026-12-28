@@ -58,7 +58,7 @@ const TCHAR* FGameSettings::GrassLabel(EGrassQuality Quality)
 {
 	switch (Quality)
 	{
-	case EGrassQuality::Off: return TEXT("OFF");
+	case EGrassQuality::Lowest: return TEXT("LOWEST");
 	case EGrassQuality::Low: return TEXT("LOW");
 	case EGrassQuality::Medium: return TEXT("MEDIUM");
 	default: return TEXT("HIGH");
@@ -69,7 +69,7 @@ float FGameSettings::GrassDensityScale(EGrassQuality Quality)
 {
 	switch (Quality)
 	{
-	case EGrassQuality::Off: return 0.f;
+	case EGrassQuality::Lowest: return 0.f;
 	case EGrassQuality::Low: return 0.25f;
 	case EGrassQuality::Medium: return 0.5f;
 	default: return 1.f;
@@ -80,7 +80,6 @@ float FGameSettings::FarGrassDensityScale(EGrassQuality Quality)
 {
 	switch (Quality)
 	{
-	case EGrassQuality::Off:
 	case EGrassQuality::Low: return 0.f;
 	case EGrassQuality::Medium: return 0.5f;
 	default: return 1.f;

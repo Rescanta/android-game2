@@ -5,7 +5,7 @@
 /** Grass density / draw level on the Lake and Castle maps (SETTINGS -> GRASS). */
 enum class EGrassQuality : uint8
 {
-	Off = 0,
+	Lowest = 0, // no 3D tufts, only the flat grass pictures (HIGH shows them further away)
 	Low = 1,
 	Medium = 2,
 	High = 3,

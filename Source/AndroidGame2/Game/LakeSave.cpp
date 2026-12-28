@@ -1,4 +1,5 @@
 #include "Game/LakeSave.h"
+#include "Game/LabyrinthRules.h"
 #include "Game/GameSettings.h"
 #include "Game/SurvivalRules.h"
 #include "Game/CastleSurvivalRules.h"
@@ -190,7 +191,23 @@ ULakeSaveGame* ULakeSaveGame::LoadOrCreate()
 	{
 		Saves->Entries = Merge(Saves->Entries, Castle->Entries);
 	}
+	if (Saves)
+	{
+		Saves->SortLabyrinth();
+	}
 	return Saves;
+}
+
+void ULakeSaveGame::SortLabyrinth()
+{
+	if (bLabyrinthSorted)
+	{
+		return;
+	}
+	bLabyrinthSorted = true; // (in the file from the next write on; until then every load does the same again)
+	LabyrinthHighestReached = LabyrinthRules::ReachedAfterUpdate(LabyrinthHighestReached, LabyrinthHighestBeaten, LabyrinthLevelsThen);
+	LabyrinthLevelsThen = LabyrinthRules::TotalLevels;
+	LabyrinthRules::SortProgress(LabyrinthHighestReached, LabyrinthHighestBeaten, LabyrinthBestTimes, LabyrinthOpened);
 }
 
 int32 ULakeSaveGame::Newest(const TArray<FLakeSaveEntry>& All, ESaveKind Kind)

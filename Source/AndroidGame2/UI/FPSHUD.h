@@ -26,7 +26,7 @@ enum class EMenuButton : uint8
 	RemoveCustomMusic, // settings: click X to remove custom music and restore built-in music
 	DifficultyDefault, // difficulty screen: health and damage back to the default (the middle of its slider is hard to hit)
 	AutoFireToggle, // settings: auto fire on the aim / only with the FIRE button
-	GrassQuality, // settings: Index = EGrassQuality (High / Medium / Low / Off)
+	GrassQuality, // settings: Index = EGrassQuality (High / Medium / Low / Lowest)
 	EnemyQuality, // settings: Index = EGraphicsQuality (Low / Medium / Highest)
 	TreeQuality,  // settings: Index = EGraphicsQuality (Low / Medium / Highest)
 	Resolution,   // settings: Index = EResolution (504p / 720p / 1080p / the screen's own)

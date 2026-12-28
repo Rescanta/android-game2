@@ -110,6 +110,7 @@ public:
 	bool IsRuins() const { return Terrain.bRuins; }
 	/** LABYRINTH: the stone mazes of World/LabyrinthLayout, one per level. */
 	bool IsLabyrinth() const { return Terrain.bLabyrinth; }
+	/** Which MAZE it is (the level it is in the menu: LabyrinthRules::LevelOf). */
 	int32 GetLabyrinthLevel() const { return Terrain.LabyrinthLevel; }
 	/** One frame of a labyrinth being played: keys, doors and one-way gates for a player whose feet are here (world cm). */
 	LabyrinthLayout::FRun::FEvents TickLabyrinth(const FVector& PlayerFeet, float DeltaSeconds);
@@ -151,7 +152,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Lake")
 	bool bPreviewInEditor = true;
 
-	/** Density multiplier for the separate trees, rocks and bushes in the meadow (the dense forest is one mesh). */
+	/** Density multiplier for the separate trees and rocks in the meadow (the dense forest is one mesh). */
 	UPROPERTY(EditAnywhere, Category = "Lake", meta = (ClampMin = "0.2", ClampMax = "2.0"))
 	float ForestDensity = 1.f;
 
@@ -440,7 +441,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> TrunkMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CanopyRoundMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CanopyTallMesh;
-	UPROPERTY(Transient) TObjectPtr<UStaticMesh> BushMesh;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> RockMeshes;
 
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatTerrain;

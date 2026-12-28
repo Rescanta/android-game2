@@ -520,15 +520,15 @@ bool FMobilePerfSettingsTest::RunTest(const FString& Parameters)
 		}
 	}
 
-	// 4. Grass quality setting (High / Medium / Low / Off) scales and clears live grass patches.
+	// 4. Grass quality setting (High / Medium / Low / Lowest) scales live grass patches.
 	{
 		TestEqual(TEXT("Grass label High"), FString(FGameSettings::GrassLabel(EGrassQuality::High)), FString(TEXT("HIGH")));
-		TestEqual(TEXT("Grass label Off"), FString(FGameSettings::GrassLabel(EGrassQuality::Off)), FString(TEXT("OFF")));
+		TestEqual(TEXT("Grass label Lowest"), FString(FGameSettings::GrassLabel(EGrassQuality::Lowest)), FString(TEXT("LOWEST")));
 		TestNearlyEqual(TEXT("High density 1.0"), FGameSettings::GrassDensityScale(EGrassQuality::High), 1.f, 0.001f);
 		TestNearlyEqual(TEXT("Medium density 0.5"), FGameSettings::GrassDensityScale(EGrassQuality::Medium), 0.5f, 0.001f);
 		TestNearlyEqual(TEXT("Low density 0.25"), FGameSettings::GrassDensityScale(EGrassQuality::Low), 0.25f, 0.001f);
 		TestNearlyEqual(TEXT("Low far grass off"), FGameSettings::FarGrassDensityScale(EGrassQuality::Low), 0.f, 0.001f);
-		TestNearlyEqual(TEXT("Off density 0.0"), FGameSettings::GrassDensityScale(EGrassQuality::Off), 0.f, 0.001f);
+		TestNearlyEqual(TEXT("Lowest: no 3D tufts"), FGameSettings::GrassDensityScale(EGrassQuality::Lowest), 0.f, 0.001f);
 
 		FGameSettings& S = FGameSettings::Get();
 		const EGrassQuality SavedGrass = S.Grass;
@@ -552,10 +552,10 @@ bool FMobilePerfSettingsTest::RunTest(const FString& Parameters)
 			TestTrue(TEXT("Low cuts near grass further"), LowNear > 0 && LowNear < MedNear * 0.75f);
 			TestEqual(TEXT("Low disables far 2D grass"), Lake->GetFarGrass()->GetVisibleCount(), 0);
 
-			S.Grass = EGrassQuality::Off;
+			S.Grass = EGrassQuality::Lowest;
 			Lake->ApplyGrassQuality();
-			TestEqual(TEXT("Off clears near grass"), Lake->GetGrassRing()->GetVisibleCount(), 0);
-			TestEqual(TEXT("Off clears far grass"), Lake->GetFarGrass()->GetVisibleCount(), 0);
+			TestEqual(TEXT("Lowest clears the 3D tufts"), Lake->GetGrassRing()->GetVisibleCount(), 0);
+			TestTrue(TEXT("Lowest: flat grass pictures right up to the player too"), Lake->GetFarGrass()->GetVisibleCount() > HighFar);
 
 			S.Grass = EGrassQuality::High;
 			Lake->ApplyGrassQuality();
@@ -619,7 +619,7 @@ bool FLakeStonesBlockTest::RunTest(const FString& Parameters)
 	for (const ALakeWorld::FBigStone& St : Stones)
 	{
 		const FVector C = St.Location;
-		// Capsule (34 x 90) walking in from 4 m (4 sides: one may start inside a bush), its feet 20 cm over the higher
+		// Capsule (34 x 90) walking in from 4 m (4 sides: one may start inside a rock), its feet 20 cm over the higher
 		// of the ground there and the stone's base.
 		bool bStopped = false;
 		FHitResult Hit;

@@ -76,7 +76,7 @@ public:
 	void StartTest(const TestRules::FTestConfig& Config);
 	/** CASTLE DEFENCE (main menu): 3D hilltop castle, 9 days of flyer waves (CastleSurvivalRules). */
 	void StartCastleSurvival();
-	/** LABYRINTH (main menu -> level grid): reloads the map with "?NewGame?Labyrinth?LabyrinthLevel=N". */
+	/** LABYRINTH (main menu -> level grid): reloads the map with "?NewGame?Labyrinth?LabyrinthLevel=<its maze, LabyrinthRules::MazeOf>". */
 	void StartLabyrinthLevel(int32 Level);
 	bool IsLabyrinthLevelOpen(int32 Level) const { return LabyrinthRules::IsUnlocked(Level, LabyrinthHighestReached, LabyrinthOpened); }
 	/** One locked level a day: may one be played now? */

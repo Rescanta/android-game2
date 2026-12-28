@@ -2566,7 +2566,7 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 		}
 		// The keys of this level: filled in once taken.
 		const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-		const LabyrinthLayout::FMaze& Maze = LabyrinthLayout::GetMaze(GM->GetLabyrinthLevel());
+		const LabyrinthLayout::FMaze& Maze = LabyrinthLayout::GetMaze(LabyrinthRules::MazeOf(GM->GetLabyrinthLevel()));
 		if (const int32 NumKeys = Maze.Keys.Num(); NumKeys > 0 && Lake && Lake->IsLabyrinth())
 		{
 			const float Size = 52.f * UIScale, Gap = 18.f * UIScale, KeyY = 222.f * UIScale;
@@ -2773,7 +2773,7 @@ void AFPSHUD::DrawBowGiantBar(const ALakeGameMode* GM)
 	// Under the day / killed / wave lines, in the top middle.
 	const float W = Canvas->ClipX, S = UIScale;
 	// (In a labyrinth under the line of enemies left, and under the keys where there are any.)
-	const float Top = !GM->IsLabyrinth() ? 203.f : LabyrinthLayout::GetMaze(GM->GetLabyrinthLevel()).Keys.Num() > 0 ? 306.f : 238.f;
+	const float Top = !GM->IsLabyrinth() ? 203.f : LabyrinthLayout::GetMaze(LabyrinthRules::MazeOf(GM->GetLabyrinthLevel())).Keys.Num() > 0 ? 306.f : 238.f;
 	OutlinedText(Giant ? TEXT("Giant with bow") : GM->IsLabyrinth() ? TEXT("Red brute with the axe") : TEXT("Crocodile"), FVector2D(W * 0.5f, Top * S), 1.1f, FLinearColor(1.f, 0.86f, 0.55f, 1.f), FLinearColor(0.12f, 0.03f, 0.f, 0.95f));
 	const FVector2D Size(460.f * S, 24.f * S);
 	const FVector2D P(W * 0.5f - Size.X * 0.5f, (Top + 25.f) * S);
@@ -3307,10 +3307,10 @@ void AFPSHUD::DrawSettings()
 			FVector2D(TrackX0, Y - 18.f * UIScale), 1.15f, White, false);
 	}
 	{
-		// Grass quality: HIGH (full) / MEDIUM / LOW / OFF (no grass) — applies live.
+		// Grass quality: HIGH (full) / MEDIUM / LOW / LOWEST (flat pictures only) — applies live.
 		const float Y = H * 0.54f;
 		Text(TEXT("GRASS"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
-		const EGrassQuality Order[] = { EGrassQuality::High, EGrassQuality::Medium, EGrassQuality::Low, EGrassQuality::Off };
+		const EGrassQuality Order[] = { EGrassQuality::High, EGrassQuality::Medium, EGrassQuality::Low, EGrassQuality::Lowest };
 		const float Gap = 14.f * UIScale;
 		const float StartX = W * 0.5f - 360.f * UIScale;
 		const float TotalW = (TrackX1 + 190.f * UIScale) - StartX;

@@ -131,6 +131,9 @@ public:
 	UPROPERTY() int32 LabyrinthLockedPlayDay = 0;
 	/** How many levels there were when LabyrinthHighestReached was written (LabyrinthRules::ReachedAfterUpdate, 0 = an older save). */
 	UPROPERTY() int32 LabyrinthLevelsThen = 0;
+	/** The labyrinth numbers above are those of the levels sorted by difficulty (LoadOrCreate sorts an older save's once). */
+	UPROPERTY() bool bLabyrinthSorted = false;
+	void SortLabyrinth();
 
 	static constexpr int32 MaxEntries = 12;
 	static const TCHAR* SlotName() { return TEXT("LakeSaves"); }

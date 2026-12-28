@@ -21,6 +21,17 @@ namespace LabyrinthRules
 	inline int32 PageOf(int32 Level) { return FMath::Clamp((Level - 1) / PageSize, 0, NumPages - 1); }
 	inline constexpr int32 ImplementedLevels = TotalLevels;
 
+	/**
+	 * The levels go from the easiest maze to the hardest (user's wish). MazeOrder[Level - 1] = which maze that level is, found with
+	 * `tools/art/mazes.py --rank`. A maze keeps its number for good, whatever level it is: layout, look (LabyrinthThemes), baked light,
+	 * "?LabyrinthLevel=" in the map's options and everything in World/ go by the MAZE; menus, records and unlocking by the LEVEL.
+	 */
+	ANDROIDGAME2_API extern const int32 MazeOrder[TotalLevels];
+	ANDROIDGAME2_API int32 MazeOf(int32 Level);
+	ANDROIDGAME2_API int32 LevelOf(int32 Maze);
+	/** Progress from before the levels were sorted (level = maze then): records go with their maze, whatever was open stays open. */
+	ANDROIDGAME2_API void SortProgress(int32& InOutHighestReached, int32& InOutHighestBeaten, TArray<double>& InOutBestTimes, TArray<int32>& InOutOpened);
+
 	/** Brief "ESCAPED!" celebration before opening the Victory screen (seconds). */
 	inline constexpr float EscapeBannerSeconds = 1.6f;
 
