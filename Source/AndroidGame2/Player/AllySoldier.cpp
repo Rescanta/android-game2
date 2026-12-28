@@ -8,6 +8,7 @@
 #include "Engine/DamageEvents.h"
 #include "Engine/StaticMesh.h"
 #include "Enemy/EnemyBase.h"
+#include "Enemy/HandGrip.h"
 #include "Enemy/EnemyNav.h"
 #include "EngineUtils.h"
 #include "Game/Friendly.h"
@@ -25,7 +26,8 @@ namespace AllySoldierLocal
 	constexpr float HalfHeight = 90.f;
 	/** The rifle is the sniper rifle's model, a bit bigger than life so it reads from afar. */
 	constexpr float GunScale = 1.6f;
-	const FVector GunAt(34.f, 12.f, 128.f); // from the feet
+	const FVector GunAt(49.f, 15.f, 153.f); // from the feet: the butt at his right shoulder, the scope before his eye
+	constexpr float ChestYaw = 24.f;        // he stands behind it a little side-on, the left shoulder forward
 	const FVector Eye(0.f, 0.f, 75.f);       // from the capsule centre
 }
 
@@ -219,9 +221,10 @@ void AAllySoldier::BuildBody()
 		Part(Hip, Cube, Boots, FVector(6, 0, -89.f), FVector(30, 16, 12));
 		(Side < 0 ? LegL : LegR) = Hip;
 	}
-	Part(Body, Cube, Uniform, FVector(0, 0, 124.f), FVector(28, 42, 56));          // jacket
+	Part(Body, Cube, Uniform, FVector(0, 0, 124.f), FVector(28, 42, 56), FRotator(0.f, ChestYaw, 0.f)); // jacket
 	Part(Body, Cube, Boots, FVector(0, 0, 98.f), FVector(30, 44, 7));              // belt
-	Part(Body, Cube, Trousers, FVector(-18, 0, 128.f), FVector(10, 30, 34));       // backpack
+	const FQuat Chest = FRotator(0.f, ChestYaw, 0.f).Quaternion();
+	Part(Body, Cube, Trousers, Chest.RotateVector(FVector(-18, 0, 128.f)), FVector(10, 30, 34), Chest.Rotator()); // backpack
 	Part(Body, Cyl, Skin, FVector(0, 0, 155.f), FVector(12, 12, 10));              // neck
 	Part(Body, Sphere, Skin, FVector(0, 0, 168.f), FVector(25, 23, 27));           // head
 	Part(Body, Sphere, Dark, FVector(11.f, -5.f, 170.f), FVector(4, 4, 4));        // eyes
@@ -229,18 +232,27 @@ void AAllySoldier::BuildBody()
 	Part(Body, Sphere, Helmet, FVector(0, 0, 176.f), FVector(31, 29, 20));         // helmet
 	Part(Body, Cyl, Helmet, FVector(1, 0, 173.f), FVector(35, 33, 3));             // its rim
 
-	// Arms reach forward to the rifle (the left one swings a little as he walks).
-	USceneComponent* ArmR = Pivot(Body, FVector(0, 24.f, 146.f));
-	ArmR->SetRelativeRotation(FRotator(62.f, -12.f, 0.f));
-	Part(ArmR, Cyl, Uniform, FVector(0, 0, -25.f), FVector(12, 12, 50));
-	Part(ArmR, Sphere, Skin, FVector(0, 0, -52.f), FVector(10, 10, 10));
-	ArmL = Pivot(Body, FVector(0, -24.f, 146.f));
-	ArmL->SetRelativeRotation(FRotator(72.f, 28.f, 0.f));
-	Part(ArmL, Cyl, Uniform, FVector(0, 0, -28.f), FVector(12, 12, 56));
-	Part(ArmL, Sphere, Skin, FVector(0, 0, -57.f), FVector(10, 10, 10));
-
+	// The rifle at his right shoulder; both hands on it: the right one round the grip, the left one under the fore-stock.
 	Gun = Pivot(Body, GunAt);
 	Gun->SetRelativeScale3D(FVector(GunScale));
+	auto Arm = [&](const FVector& Shoulder, const FVector& HandAt, const FVector& Elbow)
+	{
+		constexpr float Upper = 33.f, Fore = 31.f;
+		FVector Wrist = HandAt;
+		const FVector E = FWeaponHold::SolveElbow(Shoulder, Wrist, Upper, Fore, Elbow);
+		auto Limb = [&](const FVector& From, const FVector& To, float Thick)
+		{
+			Part(Body, Cyl, Uniform, (From + To) * 0.5f, FVector(Thick, Thick, FVector::Dist(From, To)), FRotationMatrix::MakeFromZ(To - From).Rotator());
+		};
+		Limb(Shoulder, E, 13.f);
+		Limb(E, FMath::Lerp(E, Wrist, 0.88f), 11.f);
+		Part(Body, Sphere, Uniform, E, FVector(12.5f));
+		Part(Body, Sphere, Uniform, Shoulder, FVector(15.f));
+		Part(Body, Sphere, Skin, Wrist, FVector(13.f, 11.5f, 12.f));
+	};
+	Arm(Chest.RotateVector(FVector(0.f, 25.f, 146.f)), GunAt + FVector(-7.f, 0.f, -5.f) * GunScale, FVector(-0.2f, 0.8f, -1.f));
+	Arm(Chest.RotateVector(FVector(0.f, -25.f, 146.f)), GunAt + FVector(8.f, -1.f, -3.4f) * GunScale, FVector(0.f, -0.35f, -1.f));
+
 	const FWeaponModelKit Kit = FWeaponModelKit::Load(this);
 	if (Kit.IsValid())
 	{
@@ -274,7 +286,7 @@ void AAllySoldier::Tick(float DeltaSeconds)
 		}
 		return;
 	}
-	if (!Player || Player->IsDead())
+	if (!Player || Player->IsDead() || bShowcase)
 	{
 		Animate(DeltaSeconds);
 		return;
@@ -479,10 +491,6 @@ void AAllySoldier::Animate(float DeltaSeconds)
 	{
 		LegL->SetRelativeRotation(FRotator(Swing, 0.f, 0.f));
 		LegR->SetRelativeRotation(FRotator(-Swing, 0.f, 0.f));
-	}
-	if (ArmL)
-	{
-		ArmL->SetRelativeRotation(FRotator(72.f - Swing * 0.15f, 28.f, 0.f));
 	}
 	if (Body)
 	{

@@ -234,14 +234,14 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   until the player's own first kill a red arrow at the top turns towards the closest enemy, "closest enemy: N m" under it: `Game/EnemyPointer.h`, `AFPSHUD::DrawEnemyPointer`, test `Level.EnemyPointer`, shots `36a`, `36b`); the rest are computed
   (`LevelPlans::Make`): what the old 7-minute day spawned (`SevenMinuteCount`, the old `SpawnRules` clocks over 5 min)
   in waves of 10, groups interleaved; old day -> level: 1->1, 2->2, old day 3 = levels 3, 4 AND 5, old 4 =
-  levels 6 AND 7 (`GunnerCopyLevel`: level 6 = level 7 + the machine gunner), old 5 = level 8... (`LevelPlans::OldDay`). Levels 3-5 are the harder take (`LevelPlans::IsHard`): waves of 20 ("2x spawn
+  levels 6 AND 7 (`GunnerCopyLevel`: level 6 = level 7 + the machine gunner), old 5 = level 8... (`LevelPlans::OldDay`). Levels 3-5 are the harder take (`LevelPlans::IsHard`): waves of up to 20 ("2x spawn
   speed") + one extra giant; level 4 also has the fighter ally; level 5 (`NoAllyLevel`) has NO allies unless bought
   (no fighter, no machine gunner). The machine GUNNER ally is there ALL level on every 3rd level: 3, 6, 9, 12...
   (`LevelPlans::GunnerHelps`; once he dies he is gone for the rest of that play (user's wish; `bGunnerFallen`, kept in the save), until NEW GAME / PLAY DAY 1), on no other level.
   NIGHT days (only day 6 of the 12): on top of the waves 20 SPIDERS, then 20 WALKING TREES, then 20 TWISTED TREES (user's wish, in that order): the spiders 5 alive at a time, each kind of tree all 20 together once everything before them is dead
   (`Game/NightSpiderRules.h`, `FLevelPlan::NightExtras`, `AEnemyBase::bNightExtra`; not scaled by ENEMY COUNT); they must all be killed too (`ALakeGameMode::AreExtrasBeaten`).
-  At most 6 waves a day, big ones included (user's wish; `LevelPlans::MaxWaves`; not day 12): whatever would come after them is cut off, except one giant, who comes in wave 1 instead (days 6-11). Day 2 has no brutes, plain spear creatures instead (user's wish, `NoBruteLevel`), no walking trees (user's wish, `NoTreeLevel`), and one giant, the last enemy of its last wave (`FirstGiantLevel`).
-  Every 3rd wave of a computed level is a BIG WAVE (`LevelPlans::BigWave`: 3 flyer trios, 4 RUNNERS (small, yellow,
+  At most 6 waves a day, big ones included (user's wish; `LevelPlans::MaxWaves`; not day 12): whatever would come after them is cut off, except one giant, who comes in wave 1 instead (days 6-11). Days 2-5 have NO big waves (user's wish, `HasBigWaves`), only 4 normal ones; on days 3-5 with at most 10 spear creatures in each (user's wish, `MaxSpearsInHardWave`). Day 2 has one giant, the last enemy of its last wave (`FirstGiantLevel`).
+  Every 3rd wave of a computed level (from day 6) is a BIG WAVE (`LevelPlans::BigWave`: 3 flyer trios, 4 RUNNERS (small, yellow,
   fast, weak, full damage (user's wish)), 2 BRUTES (big, dark red, 15x health), 2 WALKING TREES (`Enemy/TreeEnemy`)). Flyers always come in 3s; the lowest of each trio CARRIES a spear creature or a snake (counted
   enemies, shootable while carried, `AEnemyBase::PickUp/Release`, `AEnemyCreature::CarryPassenger`) and drops it
   ~3.5 m short of the player once within 13 m. Snakes from the forest (old clock) and the lake come as always and don't count. EVERY enemy spawns across the lake from the STARTING POINT, wherever the player is (user's wish, 27 Dec 2026), ALWAYS far behind the solid fog (nobody can be seen appearing, not even by somebody standing right at it;
@@ -312,7 +312,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   same model re-exported from Meshy with more animations): only their MOTION is used (`meshy_prep.py` puts the clips
   on the original skeleton, drops their mesh; same bone names required) -> `A_<Name>_Attack / _Shoot / _Death / _Walk`.
   Played over the coded pose by `FActionClip` (`UCreatureAnimInstance::SetOverlay`): giant club swing (A_Titan_Attack,
-  timed so the club lands on the hit; the club follows the arm, `GiantClubPitch`), archer shot (A_Grimwing_Shoot,
+  timed so the club lands on the hit), archer shot (A_Grimwing_Shoot,
   side-on: the body turns 90 deg while drawing), death falls (spear creature A_Swampling_Death / _DeathForward, archer
   A_Grimwing_Death).
   `tools/build-models.sh`
@@ -322,6 +322,11 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   per-bone edits, no AnimBP); outline = follower mesh with `M_SkinOutline`; hitboxes = physics asset, minus the wing bones (`Bone_026` / `Bone_029` and below: their rough
   shapes filled the air round the wings, and the spear creature's hidden ones, so near misses counted as hits). Without the
   assets the creatures fall back to the primitive bodies below.
+- **HANDS ON WEAPONS** (user's wish; `Enemy/HandGrip.h/.cpp` plain geometry, handles in `WeaponGripRules` (`Enemy/EnemyCreature.h`) and `Ally/AllyGrip.h`, tests `Weapons.HandGripGeometry`, `Weapons.HandsOnWeapons`): every Meshy figure's weapon is
+  fixed in its closed fist (`FWeaponGrip::WeaponInHand`); to point it somewhere the arm and wrist are bent, never the weapon turned in the hand (`UCreatureAnimInstance::SetHold`, worked out last, after clip and edits). Two-handed ones (shotgun, machine
+  gun, axe, raised club, the soldier's rifle) have the second hand on them too; the collar bone shrugs when an arm is too short. The hand meshes can't close by finger, so a handle must be about as thick as the hole in the fist: the
+  ally's machine gun is 1.35x (`MachineGunScale`; was 2.15x = 1.65 m long, no hand fitted round it). Gear on the body (spare spear across the back, quivers) hangs on the bones (`BonePivot`), so it falls with the dead (test `Weapons.GearFallsWithTheDead`). A new weapon or clip = a new handle / hold + a line in that test (`-gripnumbers` prints each pose's distances, wrist angles and the spare spear's clearance).
+  Look: `tools/shots.sh -shots=grip` (only when named; `-shots=grip_giant`: `grip_<who>_<n pose>_a_front .. e_lefthand`, 39 poses x 5 views, both hands close up).
 - **Fighter ally** (the Meshy one; `Ally/FighterRules.h` plain C++ + tests, `AAllyFighter`; a second ally next to
   the primitive soldier below): on level 4 ONLY (`FighterRules::Level` = `LevelPlans::FighterLevel`), gone after it, on the grass across the
   lake (`FighterRules::SpawnXY`), comes over to the player (lake route like the

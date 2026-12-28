@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Ally/GunnerRules.h"
+#include "Enemy/HandGrip.h"
 #include "AllyGunner.generated.h"
 
 class AEnemyBase;
@@ -48,6 +49,9 @@ public:
 	/** The living gunner in the world, if any. */
 	static AAllyGunner* Find(const UWorld* World);
 
+	/** Screenshots (-lakeshots): held in one pose, see AAllyFighter::HoldForShots. */
+	void HoldForShots(FGunnerBrain::EState State, float Progress, float Speed, float Phase);
+
 private:
 	bool BuildModel();
 	void BuildGear();
@@ -57,6 +61,8 @@ private:
 	void CatchUp(const FVector2D& Spot);
 	float SpotFloorZ = 0.f; // castle: the floor at his spot (three storeys)
 	void Animate(float DeltaSeconds);
+	/** Both hands on the machine gun, or the knife in his fist (AllyGrip). MeleeWeight: how much a knife / kick clip moves him. */
+	void HoldGear(float DeltaSeconds, float Speed, float MeleeWeight);
 	FVector MuzzleLocation() const;
 
 	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> Model;
@@ -68,10 +74,12 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> KnifeClip;
 	UPROPERTY(Transient) TArray<TObjectPtr<UAnimSequence>> KickClips;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> CurrentKick;
-	/** Machine gun in the right fist (world rotation set every frame) and the knife (shown while slashing). */
+	/** Machine gun in the right fist and the knife (shown while slashing). */
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> GunPivot;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> KnifePivot;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Flash;
+	FWeaponGripPtr GunGrip, GunForeEnd, KnifeGrip;
+	float AimAlpha = 0.f, RunAlpha = 0.f, AimPitch = 0.f; // how he holds the gun: at the shoulder, across the chest, else low before him
 
 	TWeakObjectPtr<AEnemyBase> Target;
 	FVector2D Waypoint = FVector2D::ZeroVector;
@@ -82,6 +90,8 @@ private:
 	float Health = GunnerRules::MaxHealth;
 	bool bCastleAlly = false;
 	float LegTime = 0.f;
+	float HeldSpeed = 0.f, HeldPhase = 0.f;
+	bool bHeldForShots = false;
 	float DeathTime = -1.f;
 	float FlashTime = 0.f;
 	int32 ShotCount = 0;

@@ -111,10 +111,10 @@ namespace LevelPlans
 	constexpr int32 MaxWaves = 6;
 	/** This day has one giant, the last enemy of its last wave. */
 	constexpr int32 FirstGiantLevel = 2;
-	/** This level's brutes come as plain spear creatures (user's wish). */
-	constexpr int32 NoBruteLevel = 2;
-	/** This level's big waves come without their walking trees (user's wish). */
-	constexpr int32 NoTreeLevel = 2;
+	/** These levels have only their normal waves, no big ones (user's wish), so no brutes, runners or walking trees either. */
+	inline bool HasBigWaves(int32 Level) { return Level > 5; }
+	/** ... and no wave of levels 3-5 (IsHard) has more spear creatures than this, carried ones included (user's wish). */
+	constexpr int32 MaxSpearsInHardWave = 10;
 	/** A computed level holds what used to come in a 7-minute level: spawns stopped 2 minutes before its end. */
 	constexpr float SpawnWindowSeconds = 420.f - 120.f;
 	/** The machine gunner joins from the start of level 3 (and is gone at the start of level 4). */

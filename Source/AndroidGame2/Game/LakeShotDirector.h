@@ -47,10 +47,15 @@ private:
 		float HutSeconds = -1.f; // >= 0: the hut on chicken legs is shown frozen this far into its walk (AChickenHut::ShowAt)
 		int32 Special = 0;     // playing: 1 = get hit by two creatures (damage arrows), 2 = skip to the last 2 minutes; 5 = Castle Defence gate giant (camera), 6 = the broken gate a day later, 8 = strike a tree down, 9-11 = Lake day 12: briefing, bow giant, brute; 12 = the castle's boss brute at the gate, 13-15 = Lake day 12's ending, 16 = a giant's arrow, 17 = the player at View with the castle map, 18-19 = day 12's archers in the hut, 20 = castle day 8's fire breathers, 21-22 = the dash button, ready and used, 50-51 = day 12's crocodile looked at / killed, 31 = the archers in the hut (days 2-11), 32-33 = LakeDay's briefing / that day being played, 60-64 = one of the labyrinth's enemies, 66 = its enemies in real play, 67 = the player dies there
 		int32 LakeDay = 0;     // Special 32, 33
+		float Fov = 80.f;
+		int32 CloseHand = 0; // the camera goes to the Extra's hand: 1 = right, 2 = left; View = where it looks from, relative to that hand
 		int32 HouseRuined = -1; // -1 = unchanged, 0 = intact 2-storey brick house, 1 = day-3+ giant-destroyed ruins
 	};
 	void Setup();
 	void ApplyShot(const FShot& Shot);
+	void AimAtHand(const FShot& Shot);
+	/** Shots grip_* (only when named: -shots=grip): everybody who carries a weapon, close up from the front and both sides. */
+	void AddGripShots(const FVector& Feet, const FVector& Front);
 
 	static bool bHideHud;
 	int32 TreeToFell = -1;

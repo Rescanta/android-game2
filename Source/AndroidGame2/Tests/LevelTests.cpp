@@ -83,7 +83,7 @@ bool FLevelComputedTest::RunTest(const FString& Parameters)
 			const FWave& W = P.Waves[i];
 			Sum += W.Enemies();
 			// Every 3rd wave is big (after two normal ones); big waves have flyers, brutes, runners and trees.
-			TestEqual(FString::Printf(TEXT("level %d wave %d big every 3rd"), Level, i + 1), W.bBig, (i + 1) % LevelPlans::BigWaveEvery == 0);
+			TestEqual(FString::Printf(TEXT("level %d wave %d big every 3rd"), Level, i + 1), W.bBig, Level > 5 && (i + 1) % LevelPlans::BigWaveEvery == 0);
 			for (const FSpawnUnit& U : W.Units)
 			{
 				if (U.Kind == EEnemyKind::Flyer)
@@ -106,7 +106,23 @@ bool FLevelComputedTest::RunTest(const FString& Parameters)
 	for (int32 Level = 1; Level < LevelPlans::MaxLakeDays; ++Level)
 	{
 		const FLevelPlan P = LevelPlans::Make(Level);
-		TestEqual(FString::Printf(TEXT("day %d: waves (6 at most)"), Level), P.Waves.Num(), Level == 1 ? 4 : LevelPlans::MaxWaves);
+		TestEqual(FString::Printf(TEXT("day %d: waves (6 at most)"), Level), P.Waves.Num(), Level <= 5 ? 4 : LevelPlans::MaxWaves);
+		if (Level >= 2 && Level <= 5)
+		{
+			TestEqual(FString::Printf(TEXT("day %d: no big waves"), Level), P.NumBigWaves(), 0);
+		}
+		if (Level >= 3 && Level <= 5)
+		{
+			for (const FWave& W : P.Waves)
+			{
+				int32 Spears = 0;
+				for (const FSpawnUnit& U : W.Units)
+				{
+					Spears += U.Kind == EEnemyKind::Spear ? U.Count : U.HasPassenger() && U.Passenger == EEnemyKind::Spear ? 1 : 0;
+				}
+				TestTrue(FString::Printf(TEXT("day %d: %d spear creatures in a wave, 10 at most"), Level, Spears), Spears <= 10 && Spears > 0);
+			}
+		}
 		const int32 GiantsInWave1 = P.Waves[0].Units.FilterByPredicate([](const FSpawnUnit& U) { return U.Kind == EEnemyKind::Giant; }).Num();
 		if (Level == 6 || Level == 7 || Level >= 9)
 		{
@@ -119,11 +135,10 @@ bool FLevelComputedTest::RunTest(const FString& Parameters)
 		else if (Level == 2)
 		{
 			TestTrue(TEXT("day 2: one giant, the last enemy of the last wave"), P.CountOf(EEnemyKind::Giant) == 1 && P.Waves.Last().Units.Last().Kind == EEnemyKind::Giant);
-			TestEqual(TEXT("day 2: 95 enemies"), P.Total(), 95);
 			TestEqual(TEXT("day 2: no walking trees"), P.CountOf(EEnemyKind::Tree), 0);
 			for (const FWave& W : P.Waves)
 			{
-				TestFalse(TEXT("day 2: no brutes"), W.Units.ContainsByPredicate([](const FSpawnUnit& U) { return U.Variant == EEnemyVariant::Brute; }));
+				TestFalse(TEXT("day 2: no brutes or runners"), W.Units.ContainsByPredicate([](const FSpawnUnit& U) { return U.Variant != EEnemyVariant::Normal; }));
 			}
 		}
 		FString Sizes;
