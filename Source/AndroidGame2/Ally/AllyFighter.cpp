@@ -1,4 +1,5 @@
 #include "Ally/AllyFighter.h"
+#include "Ally/AllyGrip.h"
 #include "Ally/AllyLook.h"
 #include "Game/Cover.h"
 #include "Ally/AllyGunner.h"
@@ -50,15 +51,16 @@ namespace AllyModel
 		return NAME_None;
 	}
 
-	FVector BindPos(const FReferenceSkeleton& Ref, FName Bone)
+	FTransform Bind(const FReferenceSkeleton& Ref, FName Bone)
 	{
 		FTransform T = FTransform::Identity;
 		for (int32 i = Ref.FindBoneIndex(Bone); i != INDEX_NONE; i = Ref.GetParentIndex(i))
 		{
 			T = T * Ref.GetRefBonePose()[i];
 		}
-		return T.GetLocation();
+		return T;
 	}
+	FVector BindPos(const FReferenceSkeleton& Ref, FName Bone) { return Bind(Ref, Bone).GetLocation(); }
 }
 
 AAllyFighter::AAllyFighter()
@@ -191,45 +193,40 @@ void AAllyFighter::BuildGear()
 {
 	const FWeaponModelKit Kit = FWeaponModelKit::Load(this);
 	FName Hand = NAME_None, Spine = NAME_None;
-	FVector FistOffset = FVector::ZeroVector;
 	if (Model && Model->GetSkeletalMeshAsset())
 	{
 		const FReferenceSkeleton& Ref = Model->GetSkeletalMeshAsset()->GetRefSkeleton();
 		Hand = AllyModel::FindBone(Ref, TEXT("RightHand"));
 		Spine = AllyModel::FindBone(Ref, TEXT("Spine2"));
-		// In the fist: halfway from the hand bone to the middle finger's knuckle (in the hand bone's space).
-		const FName Knuckle = AllyModel::FindBone(Ref, TEXT("RightHandMiddle1"));
-		if (Hand != NAME_None && Knuckle != NAME_None)
-		{
-			FTransform HandCS = FTransform::Identity;
-			for (int32 i = Ref.FindBoneIndex(Hand); i != INDEX_NONE; i = Ref.GetParentIndex(i))
-			{
-				HandCS = HandCS * Ref.GetRefBonePose()[i];
-			}
-			FistOffset = HandCS.InverseTransformPosition((HandCS.GetLocation() + AllyModel::BindPos(Ref, Knuckle)) * 0.5f);
-		}
+		const float Scale = Model->GetRelativeScale3D().X;
+		GunGrip = FWeaponGrip::Make(Ref, false, AllyGrip::ShotgunGrip, AllyGrip::ShotgunScale, Scale);
+		GunForeEnd = FWeaponGrip::Make(Ref, true, AllyGrip::ShotgunForeEnd, AllyGrip::ShotgunScale, Scale);
+		AxeGrip = FWeaponGrip::Make(Ref, false, AllyGrip::Axe, 1.f, Scale);
+		AxeLeft = FWeaponGrip::Make(Ref, true, AllyGrip::AxeLeft, 1.f, Scale);
 	}
-	auto MakePivot = [&](FName Bone, const FVector& Offset)
+	auto MakePivot = [&](FName Bone, const FWeaponGripPtr& Grip)
 	{
 		USceneComponent* C = NewObject<USceneComponent>(this);
 		if (Model && Bone != NAME_None)
 		{
 			C->SetupAttachment(Model, Bone);
-			C->SetRelativeLocation(Offset);
+			if (Grip)
+			{
+				C->SetRelativeLocationAndRotation(Grip->WeaponInHand.GetLocation(), Grip->WeaponInHand.GetRotation());
+			}
 		}
 		else
 		{
 			C->SetupAttachment(GetCapsuleComponent());
 			C->SetRelativeLocation(FVector(30.f, 20.f, 10.f));
 		}
-		C->SetUsingAbsoluteRotation(true);
 		C->SetUsingAbsoluteScale(true); // the skeleton carries the FBX unit scale; gear keeps its own size
 		C->RegisterComponent();
 		return C;
 	};
 	// Shotgun: the game's own model (grip at the origin, muzzle along +X).
-	GunPivot = MakePivot(Hand, FistOffset);
-	GunPivot->SetWorldScale3D(FVector(1.3f));
+	GunPivot = MakePivot(Hand, GunGrip);
+	GunPivot->SetWorldScale3D(FVector(AllyGrip::ShotgunScale));
 	WeaponModels::Build(this, GunPivot, EWeapon::Shotgun, Kit);
 
 	// Axe: wooden haft along +X from the fist, steel head with a pale edge at the far end.
@@ -241,11 +238,24 @@ void AAllyFighter::BuildGear()
 		WeaponModels::AddPart(this, Root, Kit.Cube, Kit.White, FVector(52.f, 0, 15.5f), FVector(11.f, 1.2f, 1.6f));
 		WeaponModels::AddPart(this, Root, Kit.Cube, Kit.Metal, FVector(52.f, 0, -3.f), FVector(6.f, 3.f, 5.f));
 	};
-	AxePivot = MakePivot(Hand, FistOffset);
+	AxePivot = MakePivot(Hand, AxeGrip);
 	BuildAxe(AxePivot);
 	AxePivot->SetVisibility(false, true);
-	BackAxe = MakePivot(Spine, FVector::ZeroVector);
+	// On his back: across it, the head behind the right shoulder, the edge outwards.
+	BackAxe = MakePivot(Spine, nullptr);
+	if (Model && Spine != NAME_None)
+	{
+		const FTransform ToActor(Model->GetRelativeRotation().Quaternion(), FVector::ZeroVector, FVector(Model->GetRelativeScale3D().X));
+		FTransform Bone = AllyModel::Bind(Model->GetSkeletalMeshAsset()->GetRefSkeleton(), Spine) * ToActor;
+		Bone.SetScale3D(FVector::OneVector * Bone.GetScale3D().X);
+		const FTransform Across(FRotationMatrix::MakeFromXZ(FVector(-0.05f, 0.42f, 0.9f), FVector(0.f, 0.9f, -0.42f)).ToQuat(), Bone.GetLocation() + FVector(-16.f, -15.f, -22.f));
+		BackAxe->SetRelativeLocationAndRotation(Bone.InverseTransformPosition(Across.GetLocation()), Bone.InverseTransformRotation(Across.GetRotation()));
+	}
 	BuildAxe(BackAxe);
+	if (ModelAnim)
+	{
+		RunShootTravel = ModelAnim->HipsTravel(RunShootClip);
+	}
 }
 
 // ------------------------------------------------------------------ damage
@@ -363,6 +373,11 @@ void AAllyFighter::Tick(float DeltaSeconds)
 {
 	CinematicShadows::Mark(this); // the sun's real shadows: creatures and allies only
 	Super::Tick(DeltaSeconds);
+	if (HeldSpeed >= 0.f)
+	{
+		Animate(DeltaSeconds, HeldSpeed);
+		return;
+	}
 	if (!IsDead() && !bShowcase)
 	{
 		UpdateSense(DeltaSeconds);
@@ -452,6 +467,18 @@ void AAllyFighter::Tick(float DeltaSeconds)
 	Animate(DeltaSeconds, GetVelocity().Size2D());
 }
 
+void AAllyFighter::HoldForShots(FFighterBrain::EState State, float Progress, float Speed, float Phase, bool bNoShells)
+{
+	bShowcase = true;
+	Health = 1.e9f;
+	HeldSpeed = Speed;
+	HeldPhase = Phase;
+	Brain.State = State;
+	Brain.SwingLeft = State == FFighterBrain::EState::Melee ? (1.f - Progress) * FighterRules::AxeSwingTime : 0.f;
+	Shells = bNoShells ? 0 : Shells;
+	GetCharacterMovement()->DisableMovement();
+}
+
 FVector AAllyFighter::MuzzleLocation() const
 {
 	return Cover::ClearStart(this, GetActorLocation() + GetActorForwardVector() * 60.f + FVector(0, 0, 35.f));
@@ -468,7 +495,7 @@ void AAllyFighter::FireShotgun()
 	{
 		--Shells;
 	}
-	const FVector Start = MuzzleLocation();
+	const FVector Start = GunPivot ? Cover::ClearStart(this, GunPivot->GetComponentTransform().TransformPosition(WeaponModels::MuzzleOffset(EWeapon::Shotgun))) : MuzzleLocation();
 	const FVector Aim = (Target->GetAimPoint() - Start).GetSafeNormal();
 	AShotEffects* Fx = AShotEffects::Get(GetWorld());
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(AllyShot), true, this);
@@ -522,7 +549,7 @@ void AAllyFighter::LandAxe()
 void AAllyFighter::Animate(float DeltaSeconds, float Speed)
 {
 	const bool bSwing = Brain.State == FFighterBrain::EState::Melee && Brain.SwingLeft > 0.f;
-	// Gear: shotgun in the fist (axe on his back), the axe instead while swinging; pointed by the actor's facing.
+	// Gear: shotgun in his hands (axe on his back), the axe instead while swinging.
 	if (GunPivot && AxePivot && BackAxe)
 	{
 		const bool bShowGun = !IsDead() && !bSwing && Shells > 0;
@@ -537,20 +564,6 @@ void AAllyFighter::Animate(float DeltaSeconds, float Speed)
 			AxePivot->SetVisibility(bAxeOut, true);
 			BackAxe->SetVisibility(!bAxeOut, true);
 		}
-		const FRotator Facing = GetActorRotation();
-		float GunPitch = 0.f;
-		if (const AEnemyBase* Target = Enemy.Get(); Target && Brain.State == FFighterBrain::EState::Fight)
-		{
-			GunPitch = FMath::Clamp((Target->GetAimPoint() - MuzzleLocation()).Rotation().Pitch, -40.f, 60.f);
-		}
-		GunPivot->SetWorldRotation(FRotator(GunPitch, Facing.Yaw, 0.f));
-		// Axe: raised over the shoulder, then chopped down through the swing.
-		const float P = Brain.SwingProgress();
-		const float Chop = P < FighterRules::AxeHitFraction ? FMath::Lerp(70.f, 100.f, P / FighterRules::AxeHitFraction)
-			: FMath::Lerp(-40.f, -60.f, (P - FighterRules::AxeHitFraction) / (1.f - FighterRules::AxeHitFraction));
-		AxePivot->SetWorldRotation(FRotator(Chop, Facing.Yaw, 0.f));
-		// On the back: head up behind the shoulder, haft slanting down.
-		BackAxe->SetWorldRotation(FRotator(-70.f, Facing.Yaw + 180.f, 20.f));
 	}
 	if (!ModelAnim)
 	{
@@ -562,6 +575,7 @@ void AAllyFighter::Animate(float DeltaSeconds, float Speed)
 		const float T = GetWorld()->GetTimeSeconds() - DeathTime;
 		ModelAnim->SetClip(nullptr, 0.f);
 		ModelAnim->SetOverlay(DeathClip, T, 1.f);
+		ModelAnim->SetHold(FWeaponHold()); // (the gear is gone with him)
 		return;
 	}
 	// Legs: run / walk clips paced by the speed; standing = the walk clip held still.
@@ -583,8 +597,8 @@ void AAllyFighter::Animate(float DeltaSeconds, float Speed)
 	{
 		Rate = 0.45f; // turning on the spot: slow steps
 	}
-	ClipTime += DeltaSeconds * Rate;
-	ModelAnim->SetClip(Legs, ClipTime);
+	ClipTime = HeldSpeed >= 0.f && Legs ? HeldPhase * Legs->GetPlayLength() : ClipTime + DeltaSeconds * Rate;
+	ModelAnim->SetClipInPlace(Legs, ClipTime, Legs && Legs == RunShootClip ? RunShootTravel : FVector::ZeroVector);
 	if (Speed <= 30.f && !bSwing)
 	{
 		// Standing: breathing, a slow weight shift and glances with the head (never a frozen statue).
@@ -601,15 +615,49 @@ void AAllyFighter::Animate(float DeltaSeconds, float Speed)
 		Turn(BoneHead, FRotator(2.f * Breath, Idle.HeadYaw * 0.75f, -1.f * Sway));
 		Turn(BoneHips, FRotator(0.f, 0.f, -2.f * Sway));
 	}
+	float SwingWeight = 0.f;
 	if (bSwing && AttackClip)
 	{
 		// The axe blow (Meshy "Attack" clip), stretched over the swing, faded in and out.
 		const float P = Brain.SwingProgress();
-		const float Weight = FMath::Min(1.f, FMath::Min(P, 1.f - P) * 6.f);
-		ModelAnim->SetOverlay(AttackClip, P * AttackClip->GetPlayLength(), Weight);
+		SwingWeight = FMath::Min(1.f, FMath::Min(P, 1.f - P) * 6.f);
+		ModelAnim->SetOverlay(AttackClip, P * AttackClip->GetPlayLength(), SwingWeight);
 	}
 	else
 	{
 		ModelAnim->SetOverlay(nullptr, 0.f, 0.f);
 	}
+	HoldGear(DeltaSeconds, Speed, SwingWeight);
+}
+
+void AAllyFighter::HoldGear(float DeltaSeconds, float Speed, float SwingWeight)
+{
+	using AllyGrip::FPose;
+	FWeaponHold Hold;
+	Hold.ActorToMesh = Model->GetRelativeRotation().Quaternion().Inverse();
+	Hold.ModelScale = Model->GetComponentScale().X;
+	if (AxePivot && AxePivot->IsVisible())
+	{
+		// Before his right shoulder in both hands, the edge forward; in the blow the clip's right hand swings it, the left stays on.
+		Hold.Main = AxeGrip;
+		Hold.Other = AxeLeft;
+		Hold.bOtherFreeRoll = true;
+		AllyGrip::AxeReady.Put(Hold, 1.f - SwingWeight);
+		AimAlpha = 0.f;
+	}
+	else
+	{
+		const AEnemyBase* Target = Enemy.Get();
+		const bool bAim = Brain.State == FFighterBrain::EState::Fight;
+		const float Pitch = bAim && Target ? FMath::Clamp((Target->GetAimPoint() - MuzzleLocation()).Rotation().Pitch, -40.f, 60.f) : 0.f;
+		const float Want = bAim ? 1.f : 0.f;
+		AimAlpha = HeldSpeed >= 0.f ? Want : FMath::FInterpTo(AimAlpha, Want, DeltaSeconds, 14.f);
+		AimPitch = HeldSpeed >= 0.f ? Pitch : FMath::FInterpTo(AimPitch, Pitch, DeltaSeconds, 14.f);
+		// Low and across the body, the muzzle down to his left; up to the shoulder to shoot.
+		const FPose Carry{ FVector(29.f, -12.f, -27.f), FRotator(-22.f, -38.f, 0.f).Quaternion(), 0.5f };
+		Hold.Main = GunGrip;
+		Hold.Other = GunForeEnd;
+		FPose::Mix(Carry, AllyGrip::Shouldered(FVector(31.f, 0.f, 8.f), AimPitch), AimAlpha).Put(Hold, 1.f);
+	}
+	ModelAnim->SetHold(Hold);
 }

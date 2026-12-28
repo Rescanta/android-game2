@@ -312,7 +312,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   same model re-exported from Meshy with more animations): only their MOTION is used (`meshy_prep.py` puts the clips
   on the original skeleton, drops their mesh; same bone names required) -> `A_<Name>_Attack / _Shoot / _Death / _Walk`.
   Played over the coded pose by `FActionClip` (`UCreatureAnimInstance::SetOverlay`): giant club swing (A_Titan_Attack,
-  timed so the club lands on the hit; the club follows the arm, `GiantClubPitch`), archer shot (A_Grimwing_Shoot,
+  timed so the club lands on the hit), archer shot (A_Grimwing_Shoot,
   side-on: the body turns 90 deg while drawing), death falls (spear creature A_Swampling_Death / _DeathForward, archer
   A_Grimwing_Death).
   `tools/build-models.sh`
@@ -322,6 +322,11 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   per-bone edits, no AnimBP); outline = follower mesh with `M_SkinOutline`; hitboxes = physics asset, minus the wing bones (`Bone_026` / `Bone_029` and below: their rough
   shapes filled the air round the wings, and the spear creature's hidden ones, so near misses counted as hits). Without the
   assets the creatures fall back to the primitive bodies below.
+- **HANDS ON WEAPONS** (user's wish; `Enemy/HandGrip.h/.cpp` plain geometry, handles in `WeaponGripRules` (`Enemy/EnemyCreature.h`) and `Ally/AllyGrip.h`, tests `Weapons.HandGripGeometry`, `Weapons.HandsOnWeapons`): every Meshy figure's weapon is
+  fixed in its closed fist (`FWeaponGrip::WeaponInHand`); to point it somewhere the arm and wrist are bent, never the weapon turned in the hand (`UCreatureAnimInstance::SetHold`, worked out last, after clip and edits). Two-handed ones (shotgun, machine
+  gun, axe, raised club, the soldier's rifle) have the second hand on them too; the collar bone shrugs when an arm is too short. The hand meshes can't close by finger, so a handle must be about as thick as the hole in the fist: the
+  ally's machine gun is 1.35x (`MachineGunScale`; was 2.15x = 1.65 m long, no hand fitted round it). Gear on the body (spare spear across the back, quivers) hangs on the bones (`BonePivot`), so it falls with the dead (test `Weapons.GearFallsWithTheDead`). A new weapon or clip = a new handle / hold + a line in that test (`-gripnumbers` prints each pose's distances, wrist angles and the spare spear's clearance).
+  Look: `tools/shots.sh -shots=grip` (only when named; `-shots=grip_giant`: `grip_<who>_<n pose>_a_front .. e_lefthand`, 39 poses x 5 views, both hands close up).
 - **Fighter ally** (the Meshy one; `Ally/FighterRules.h` plain C++ + tests, `AAllyFighter`; a second ally next to
   the primitive soldier below): on level 4 ONLY (`FighterRules::Level` = `LevelPlans::FighterLevel`), gone after it, on the grass across the
   lake (`FighterRules::SpawnXY`), comes over to the player (lake route like the

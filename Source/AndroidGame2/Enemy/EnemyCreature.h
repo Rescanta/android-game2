@@ -6,6 +6,7 @@
 #include "Enemy/CreatureBrain.h"
 #include "Enemy/EnemyBrains.h"
 #include "Enemy/FireBreath.h"
+#include "Enemy/HandGrip.h"
 #include "Game/CastleSurvivalRules.h"
 #include "Game/LabyrinthFoes.h"
 #include "Game/LevelPlan.h"
@@ -43,81 +44,32 @@ namespace CreatureAnimRules
 }
 
 /**
- * Where a held weapon sits in a Meshy hand bone (plain C++, unit tested):
- * Halfway between Hand (wrist) and HandMiddle1 (knuckle) buried the shaft inside the palm / wrist bones while
- * the fingers hung empty in front of it. Placing it at the knuckle crease and out along the inner-palm normal
- * (from the bind-pose finger curl) puts the handle cleanly in the curled-finger grip pocket.
+ * Where the hands go on the enemies' weapons (weapon cm; HandGrip.h closes the fists round them). The hand pivots:
+ * spear, axe and club along +Z (the axe's edge +X), the bow upright along X with its string towards +Z.
  */
 namespace WeaponGripRules
 {
-	struct FHandGrip
-	{
-		float AlongPalm = 1.0f;     // fraction of (Wrist -> Middle1) along the hand (1.0 = knuckle crease)
-		float OutOfPalm = 0.35f;    // fraction of PalmLen out of the inner palm surface toward the curled fingers
-		float TowardThumb = 0.f;    // fraction of PalmLen sideways toward the thumb
-		float FingerCurlDeg = 55.f; // per-joint finger flexion around the weapon shaft
-	};
-
-	inline FHandGrip ForKind(EEnemyKind Kind)
-	{
-		switch (Kind)
-		{
-		case EEnemyKind::Spear:  return { 1.08f, 0.30f, 0.02f, 52.f };
-		case EEnemyKind::Archer: return { 0.96f, 0.44f, 0.00f, 55.f };
-		case EEnemyKind::Giant:  return { 1.15f, 0.36f, 0.22f, 58.f };
-		default:                 return { 1.00f, 0.35f, 0.00f, 50.f };
-		}
-	}
-
-	/** Unit vector pointing out of the inner palm (toward the curled fingertips) in component space. */
-	inline FVector PalmOutCS(const FVector& Wrist, const FVector& M1, const FVector& M2, const FVector& M3, const FVector& Thumb)
-	{
-		const FVector Along = (M1 - Wrist).GetSafeNormal();
-		if (Along.IsNearlyZero())
-		{
-			return FVector::ZeroVector;
-		}
-		const FVector Seg1 = (M2 - M1).GetSafeNormal();
-		const FVector Seg2 = (M3 - M2).GetSafeNormal();
-		FVector Curl = Seg2 - Seg1;
-		Curl -= Along * FVector::DotProduct(Curl, Along);
-		FVector Out = Curl.GetSafeNormal();
-		if (Out.IsNearlyZero())
-		{
-			FVector ToThumb = Thumb - Wrist;
-			ToThumb -= Along * FVector::DotProduct(ToThumb, Along);
-			Out = ToThumb.GetSafeNormal();
-		}
-		return Out;
-	}
-
-	/** Component-space grip point inside the curled fingers (bind pose). */
-	inline FVector GripPointCS(
-		const FVector& Wrist, const FVector& M1, const FVector& M2, const FVector& M3,
-		const FVector& Thumb, const FHandGrip& Grip)
-	{
-		const FVector PalmVec = M1 - Wrist;
-		const float PalmLen = PalmVec.Size();
-		if (PalmLen < KINDA_SMALL_NUMBER)
-		{
-			return Wrist;
-		}
-		const FVector Along = PalmVec / PalmLen;
-		const FVector PalmOut = PalmOutCS(Wrist, M1, M2, M3, Thumb);
-		FVector Side = Thumb - Wrist;
-		Side -= Along * FVector::DotProduct(Side, Along);
-		Side -= PalmOut * FVector::DotProduct(Side, PalmOut);
-		Side = Side.GetSafeNormal();
-		return Wrist + Along * (PalmLen * Grip.AlongPalm) + PalmOut * (PalmLen * Grip.OutOfPalm) + Side * (PalmLen * Grip.TowardThumb);
-	}
-
-	/** Component-space axis such that FQuat(Axis, +Angle) curls fingers from Along toward PalmOut. */
-	inline FVector FingerCurlAxisCS(const FVector& Wrist, const FVector& M1, const FVector& M2, const FVector& M3, const FVector& Thumb)
-	{
-		const FVector Along = (M1 - Wrist).GetSafeNormal();
-		const FVector PalmOut = PalmOutCS(Wrist, M1, M2, M3, Thumb);
-		return FVector::CrossProduct(Along, PalmOut).GetSafeNormal();
-	}
+	const FHandle Spear{ FVector::ZeroVector, FVector::UpVector, FVector::ForwardVector, 1.6f };
+	/** Thrown from above the head: the thumb's side towards the butt, as a javelin is held. */
+	const FHandle SpearOverhand{ FVector::ZeroVector, FVector::DownVector, FVector::ForwardVector, 1.6f };
+	const FHandle Club{ FVector::ZeroVector, FVector::UpVector, FVector::ForwardVector, 3.5f };
+	const FHandle Axe{ FVector::ZeroVector, FVector::UpVector, FVector::ForwardVector, 3.2f };
+	const FHandle Bow{ FVector::ZeroVector, FVector::ForwardVector, FVector::DownVector, 3.4f };
+	/** The fingers on the string, at the arrow's end; they pull it back along +Z. */
+	const FHandle BowString{ FVector(0.f, 0.f, 18.f), FVector::ForwardVector, FVector::DownVector, 0.8f };
+	const FHandle Drumstick{ FVector(0.f, 0.f, 3.5f), FVector::DownVector, FVector::ForwardVector, 1.6f };
+	constexpr float MaxPull = 62.f;
+	/** The second hand holds a haft at least this far from the first (weapon cm). */
+	constexpr float HandsApart = 13.f;
+	/** Carried, a bow is turned this much (towards his body) so that its string runs beside the forearm, not through it. */
+	constexpr float BowCarryYaw = -52.f;
+	/** A spear pointing forward lies askew in the fist (its tip towards the knuckles), so the wrist needn't bend all the way. */
+	constexpr float SpearCantDeg = 18.f;
+	/** The club leans out to the right, off his face. */
+	constexpr float ClubRollDeg = 14.f;
+	/** The boss brute's axe, carried upright beside his head, clear of his face: from the right shoulder (cm at body scale 1), and its lean to the right. */
+	const FVector BossAxeAt(30.f, 9.f, -36.f);
+	constexpr float BossAxeRollDeg = 20.f;
 }
 
 class UStaticMeshComponent;
@@ -253,22 +205,6 @@ struct ANDROIDGAME2_API FActionClip
 		return A;
 	}
 
-	/**
-	 * Giant: the club's tilt (pitch about the actor's right axis, degrees; 0 = straight up, + = back, -90 = pointing
-	 * forward) from the arm's pitch (shoulder -> hand, degrees above the forward horizontal) at clip time Time: while
-	 * raised the wrist is cocked (club across the forearm, head back over the shoulder); as the swing comes down the
-	 * club swings out to LandPitch (head on the ground in front, the arms hang straight down then) and stays there
-	 * while it is down; cocked again as it recovers.
-	 */
-	static constexpr float GiantLandPitch = -110.f;
-	static float GiantClubPitch(float ArmPitchDeg, float Time)
-	{
-		constexpr float Cocked = 105.f;
-		const float F = Time * 60.f; // clip frame
-		const float Down = F < 105.f ? FMath::SmoothStep(57.f, 66.f, F) : 1.f - FMath::SmoothStep(105.f, 150.f, F);
-		return FMath::Lerp(ArmPitchDeg + Cocked - 90.f, GiantLandPitch, Down);
-	}
-
 	/** Death (A_Swampling_Death 3.5 s backwards / _DeathForward 2.2 s on its face, A_Grimwing_Death 4.4 s): plays once from the moment of
 	 * death and stays on its last frame (lying on the ground), faded in quickly from the pose it died in. */
 	static FActionClip Death(float SecondsDead, float ClipLength)
@@ -339,6 +275,9 @@ struct ANDROIDGAME2_API FActionClip
 	static constexpr float BowFarLooseS = 358.f / 60.f;
 	static constexpr float BowFarEndS = 470.f / 60.f;
 	static constexpr float BowFarTurnDeg = 59.f;
+	/** The small archer: the part of the draw in which the arrow goes onto the string (0..1 of it). */
+	static constexpr float ArcherNockFrom = 0.45f;
+	static constexpr float ArcherNockTo = 0.58f;
 	/** The string hand holds the arrow on the string from these moments on (seconds into each clip). */
 	static constexpr float BowNearNockS = 32.f / 60.f;
 	static constexpr float BowFarNockS = 175.f / 60.f;
@@ -449,6 +388,8 @@ public:
 	static FVector PassengerThrow(const FVector& From, const FVector& Target, float FallHeightCm);
 	/** Screenshots (-lakeshots): freeze the giant / archer brain in a state (EState as uint8) at a progress 0..1. */
 	void HoldActionForShots(uint8 State, float Progress);
+	/** ...as if walking / running at Speed (cm/s), Phase (0..1) through the leg clip. */
+	void HoldGaitForShots(float Speed, float Phase) { HeldSpeed = Speed; HeldPhase = Phase; }
 	/** Giant held Seconds into a jump over a stone (screenshots). */
 	/** Screenshots: a giant with a rock lifted over his head. */
 	void HoldStoneForShots();
@@ -639,8 +580,14 @@ private:
 		bool bLegsFromClip = false;
 		FActionClip Action; // the kind's action clip over all of the above
 		UAnimSequence* ActionSeq = nullptr; // which clip that is
+		float HeldPitch = 0.f;              // the held weapon's tilt (0 = upright, -90 = pointing forward)
 	};
 	void PoseModel(const FPose& P, float DeltaSeconds);
+	/** The hands on the weapon (after the arms and clips of PoseModel). ActionWeight: how much the action clip moves the arms. */
+	void HoldWeapon(const FPose& P, float ActionWeight);
+	/** Bow: is the arrow on the string (the right hand at it), and how far has it drawn it (last frame's pose)? */
+	float BowNocked(const FPose& P) const;
+	float BowPull() const;
 	/** Giant: feet on the ground under them (stones): lower the body to the lower foot, bend the other knee up. */
 	void UpdateFootPlacement(float DeltaSeconds);
 	void BuildFaceMask(USceneComponent* Parent);
@@ -655,7 +602,7 @@ private:
 	/** A pivot that follows Bone, placed at an actor-space spot of the bind pose (cm of a HeightCm creature, feet at 0). */
 	USceneComponent* BonePivot(const TCHAR* Bone, const FVector& At, const FRotator& Rot);
 	void SetBowString(float Pull, bool bArrow);
-	void AnimateBow(float DeltaSeconds, const FActionClip& Clip);
+	void AnimateBow(float DeltaSeconds, const FPose& P);
 	void BuildWing(USceneComponent* Parent, float Side, UMaterialInterface* Bone, UMaterialInterface* Membrane);
 	void BuildClaws(USceneComponent* Hand, UMaterialInterface* Claw);
 	void Animate(float DeltaSeconds);
@@ -842,9 +789,11 @@ private:
 	/** Spear creature + archer + bow giant: the death fall (spear creature: one of its two, at random), null if not imported. */
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> DeathClip;
 	float ModelYaw = 0.f;
-	FVector WeaponCurlAxisActor = FVector::ZeroVector;
-	FString WeaponHandSide;
+	// The hands on the weapon: MainGrip holds it, OtherGrip is the second hand (club, axe, bow string).
+	FWeaponGripPtr MainGrip, OverhandGrip, OtherGrip, DrumstickGrip;
+	float ShownPitch = -15.f; // the held weapon's tilt, eased
 	bool bHeldForShots = false;
+	float HeldSpeed = 0.f, HeldPhase = 0.f;
 	/** Spear creature far away: a flat running picture instead of the 3D model (see UpdateFlat). */
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Sprite;
 	UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> SpriteMaterial;
@@ -872,8 +821,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Club;
 	// Boss brute: the axe, and how it lies in the fist (the shaft's and the edge's direction in the hand bone's frame).
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Axe;
-	FVector FistShaftBone = FVector::UpVector;
-	FVector FistKnucklesBone = FVector::ForwardVector;
 	// Bow giant: drumsticks on the belt and the one he is eating.
 	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> BeltDrumsticks;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> HeldDrumstick;

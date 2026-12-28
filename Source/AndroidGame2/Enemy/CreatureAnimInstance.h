@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "Enemy/HandGrip.h"
 #include "CreatureAnimInstance.generated.h"
 
 class UAnimSequence;
@@ -16,7 +17,8 @@ class UAnimSequence;
  *  - move a bone closer to its parent (shorter arms).
  * An action clip (the giant's club swing, the archer's shot) can be laid over all of that with a weight (fading
  * in / out). Scales and reaches stay on top (the
- * wings stay hidden); SetPostRotation edits (feet on stones) go on after the overlay.
+ * wings stay hidden); SetPostRotation edits (feet on stones) go on after the overlay, and the hands on the weapons (SetHold)
+ * last of all.
  */
 UCLASS(Transient, NotBlueprintable)
 class ANDROIDGAME2_API UCreatureAnimInstance : public UAnimInstance
@@ -34,7 +36,11 @@ public:
 	};
 
 	/** Clip to sample (null: bind pose) at Time seconds (looped). */
-	void SetClip(UAnimSequence* InClip, float InTime) { Clip = InClip; ClipTime = InTime; }
+	void SetClip(UAnimSequence* InClip, float InTime) { Clip = InClip; ClipTime = InTime; ClipTravel = FVector::ZeroVector; }
+	/** The same for a clip whose hips travel (it was not made on the spot): Travel = HipsTravel(Clip), taken out again. */
+	void SetClipInPlace(UAnimSequence* InClip, float InTime, const FVector& Travel) { SetClip(InClip, InTime); ClipTravel = Travel; }
+	/** How far the hips are from where they started at the end of the clip (in their parent bone's frame). */
+	FVector HipsTravel(const UAnimSequence* InClip) const;
 	/** Clears last frame's rotations (scales and reaches are kept). */
 	void BeginPose();
 	/** Rotate Bone by ActorRot (actor frame). bReplace: ignore the clip for this bone. */
@@ -51,6 +57,8 @@ public:
 	}
 	void SetScale(FName Bone, const FVector& Scale);
 	void SetReach(FName Bone, float Reach);
+	/** The hands on a weapon this frame (Slot 1: a second thing, held by the other hand). An empty hold lets go. */
+	void SetHold(const FWeaponHold& Hold, int32 Slot = 0) { Holds[Slot] = Hold; }
 
 	/** Yaw of the mesh component relative to the actor (the model's forward turned to the actor's +X). */
 	void SetMeshYaw(float Degrees) { MeshToActor = FRotator(0.f, Degrees, 0.f).Quaternion(); }
@@ -62,6 +70,8 @@ public:
 	TObjectPtr<UAnimSequence> Overlay;
 	float OverlayTime = 0.f, OverlayWeight = 0.f;
 	TArray<FEdit> PostEdits;
+	FVector ClipTravel = FVector::ZeroVector;
+	FWeaponHold Holds[2];
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
@@ -90,4 +100,6 @@ struct FCreatureAnimProxy : public FAnimInstanceProxy
 	TObjectPtr<UAnimSequence> Overlay;
 	float OverlayTime = 0.f, OverlayWeight = 0.f;
 	TArray<UCreatureAnimInstance::FEdit> PostEdits;
+	FVector ClipTravel = FVector::ZeroVector;
+	FWeaponHold Holds[2];
 };

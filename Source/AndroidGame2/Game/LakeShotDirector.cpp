@@ -14,11 +14,14 @@
 #include "World/GrandCastleLayout.h"
 
 #include "Ally/AllyFighter.h"
+#include "Ally/AllyGunner.h"
+#include "Player/AllySoldier.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Containers/Ticker.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Enemy/EnemyCreature.h"
@@ -1369,6 +1372,10 @@ void ALakeShotDirector::Setup()
 		Arrow.Delay = 1.5f;
 		Shots.Insert(Arrow, 0);
 	}
+	if (FString Wanted; FParse::Value(FCommandLine::Get(), TEXT("shots="), Wanted, false) && Wanted.Contains(TEXT("grip")))
+	{
+		AddGripShots(Feet, Front);
+	}
 	// Several of them share the spot (hidden ones still collide): they must not stand on each other's heads.
 	for (AActor* E : Extras)
 	{
@@ -1459,6 +1466,167 @@ void ALakeShotDirector::Setup()
 	{
 		Shots.RemoveAll([](const FShot& S) { return S.Name.StartsWith(TEXT("19y")); }); // reloads the map and quits: only when asked for
 	}
+}
+
+void ALakeShotDirector::AddGripShots(const FVector& Feet, const FVector& Front)
+{
+	using EBrute = FCreatureBrain::EState;
+	using EArcher = FArcherBrain::EState;
+	using EGiant = FGiantBrain::EState;
+	using EBow = FBowGiantBrain::EState;
+	using EFight = FFighterBrain::EState;
+	using EGun = FGunnerBrain::EState;
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, Front); // their right
+	auto AddViews = [&](const TCHAR* Name, AActor* A, float Tall, const FVector& From)
+	{
+		if (!A)
+		{
+			return;
+		}
+		A->SetActorHiddenInGame(true);
+		const int32 Extra = Extras.Add(A);
+		const FVector At = From + FVector(0, 0, Tall * 0.52f);
+		const struct { const TCHAR* Suffix; FVector Dir; } Views[] = {
+			{ TEXT("a_front"), (Front + Side * 0.25f).GetSafeNormal() }, { TEXT("b_right"), (Side + Front * 0.2f).GetSafeNormal() }, { TEXT("c_left"), (-Side + Front * 0.2f).GetSafeNormal() } };
+		for (const auto& V : Views)
+		{
+			const FVector Eye = At + V.Dir * Tall * 2.6f + FVector(0, 0, Tall * 0.1f);
+			FShot S{ FString::Printf(TEXT("grip_%s_%s"), Name, V.Suffix), FTransform((At - Eye).Rotation(), Eye) };
+			S.Extra = Extra;
+			S.Fov = 38.f;
+			S.Delay = 0.5f;
+			Shots.Add(S);
+		}
+		for (int32 Hand = 1; Hand <= 2; ++Hand)
+		{
+			const FVector Out = Hand == 1 ? Side : -Side;
+			FShot S{ FString::Printf(TEXT("grip_%s_%s"), Name, Hand == 1 ? TEXT("d_righthand") : TEXT("e_lefthand")), FTransform((Out + Front * 0.7f + FVector(0, 0, 0.35f)).GetSafeNormal() * Tall * 0.65f) };
+			S.Extra = Extra;
+			S.Fov = 38.f;
+			S.Delay = 0.5f;
+			S.CloseHand = Hand;
+			Shots.Add(S);
+		}
+	};
+	FActorSpawnParameters P;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	const FVector Lifted = Feet + FVector(0, 0, 2500.f); // nothing but the sky behind them, and no enemy gets there
+	enum class EWho { Spear, Archer, Giant, BowGiant, AxeBrute };
+	const struct { const TCHAR* Name; EWho Who; uint8 State; float Progress; float Speed; float Phase; } Creatures[] = {
+		{ TEXT("spear_1stand"), EWho::Spear, uint8(EBrute::Approach), 0.f, 0.f, 0.f },
+		{ TEXT("spear_2walk"), EWho::Spear, uint8(EBrute::Approach), 0.f, 306.f, 0.2f },
+		{ TEXT("spear_3run"), EWho::Spear, uint8(EBrute::Chase), 0.f, 693.f, 0.2f },
+		{ TEXT("spear_4throw"), EWho::Spear, uint8(EBrute::ThrowWindup), 1.f, 693.f, 0.2f },
+		{ TEXT("spear_5stab_back"), EWho::Spear, uint8(EBrute::StabWindup), 1.f, 693.f, 0.2f },
+		{ TEXT("spear_6stab"), EWho::Spear, uint8(EBrute::Stab), 1.f, 693.f, 0.2f },
+		{ TEXT("archer_1stand"), EWho::Archer, uint8(EArcher::Approach), 0.f, 0.f, 0.f },
+		{ TEXT("archer_2run"), EWho::Archer, uint8(EArcher::Approach), 0.f, 600.f, 0.2f },
+		{ TEXT("archer_3draw_half"), EWho::Archer, uint8(EArcher::Draw), 0.6f, 0.f, 0.f },
+		{ TEXT("archer_4draw"), EWho::Archer, uint8(EArcher::Draw), 1.f, 0.f, 0.f },
+		{ TEXT("giant_1stand"), EWho::Giant, uint8(EGiant::Approach), 0.f, 0.f, 0.f },
+		{ TEXT("giant_2walk"), EWho::Giant, uint8(EGiant::Approach), 0.f, 770.f, 0.2f },
+		{ TEXT("giant_3club_up"), EWho::Giant, uint8(EGiant::Windup), 1.f, 0.f, 0.f },
+		{ TEXT("giant_4club_lands"), EWho::Giant, uint8(EGiant::Smash), 1.f, 0.f, 0.f },
+		{ TEXT("bowgiant_1walk"), EWho::BowGiant, uint8(EBow::Approach), 0.f, 600.f, 0.2f },
+		{ TEXT("bowgiant_2near"), EWho::BowGiant, uint8(EBow::DrawNear), 0.92f, 0.f, 0.f },
+		{ TEXT("bowgiant_3far"), EWho::BowGiant, uint8(EBow::DrawFar), 0.92f, 0.f, 0.f },
+		{ TEXT("bowgiant_4eat"), EWho::BowGiant, uint8(EBow::Eat), 0.5f, 0.f, 0.f },
+		{ TEXT("axe_1run"), EWho::AxeBrute, uint8(EBrute::Chase), 0.f, 700.f, 0.2f },
+		{ TEXT("axe_2chop_up"), EWho::AxeBrute, uint8(EBrute::StabWindup), 0.6f, 0.f, 0.f },
+		{ TEXT("axe_3chop_lands"), EWho::AxeBrute, uint8(EBrute::Stab), 1.f, 0.f, 0.f },
+	};
+	for (const auto& Pose : Creatures)
+	{
+		AEnemyCreature* C = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Front.Rotation(), Feet), nullptr, nullptr, P.SpawnCollisionHandlingOverride);
+		if (!C)
+		{
+			continue;
+		}
+		float Tall = 215.f;
+		switch (Pose.Who)
+		{
+		case EWho::Archer: C->SetKind(EEnemyKind::Archer); break;
+		case EWho::Giant: C->SetKind(EEnemyKind::Giant, 5.f); Tall = 700.f; break;
+		case EWho::BowGiant: C->MakeBowGiant(); Tall = 720.f; break;
+		case EWho::AxeBrute: C->MakeCastleBossBrute(); Tall = 640.f; break;
+		default: break;
+		}
+		const FVector At = Lifted;
+		C->FinishSpawning(FTransform(Front.Rotation(), At + FVector(0, 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f)));
+		C->GetCharacterMovement()->DisableMovement();
+		if (Pose.Who == EWho::BowGiant)
+		{
+			C->HoldBowForShots(EBow(Pose.State), Pose.Progress);
+		}
+		else
+		{
+			C->HoldActionForShots(Pose.State, Pose.Progress);
+		}
+		C->HoldGaitForShots(Pose.Speed, Pose.Phase);
+		AddViews(Pose.Name, C, Tall, At);
+	}
+	const struct { const TCHAR* Name; EFight State; float Progress; float Speed; bool bNoShells; } Fighters[] = {
+		{ TEXT("shotgunner_1stand"), EFight::Follow, 0.f, 0.f, false },
+		{ TEXT("shotgunner_2walk"), EFight::Follow, 0.f, 260.f, false },
+		{ TEXT("shotgunner_3run"), EFight::Follow, 0.f, 720.f, false },
+		{ TEXT("shotgunner_4shoot"), EFight::Fight, 0.f, 0.f, false },
+		{ TEXT("shotgunner_5shoot_run"), EFight::Fight, 0.f, 720.f, false },
+		{ TEXT("shotgunner_6axe_up"), EFight::Melee, 0.3f, 0.f, false },
+		{ TEXT("shotgunner_7axe_hits"), EFight::Melee, 0.5f, 0.f, false },
+		{ TEXT("shotgunner_8axe_down"), EFight::Melee, 0.7f, 0.f, false },
+		{ TEXT("shotgunner_9axe_run"), EFight::Fight, 0.f, 720.f, true },
+	};
+	for (const auto& Pose : Fighters)
+	{
+		if (AAllyFighter* A = GetWorld()->SpawnActor<AAllyFighter>(AAllyFighter::StaticClass(), Lifted + FVector(0, 0, FighterRules::HeightCm * 0.5f), Front.Rotation(), P))
+		{
+			A->HoldForShots(Pose.State, Pose.Progress, Pose.Speed, 0.2f, Pose.bNoShells);
+			AddViews(Pose.Name, A, 200.f, Lifted);
+		}
+	}
+	const struct { const TCHAR* Name; EGun State; float Progress; float Speed; } Gunners[] = {
+		{ TEXT("machinegunner_1stand"), EGun::Cover, 0.f, 0.f },
+		{ TEXT("machinegunner_2walk"), EGun::Cover, 0.f, 280.f },
+		{ TEXT("machinegunner_3run"), EGun::Cover, 0.f, 700.f },
+		{ TEXT("machinegunner_4shoot"), EGun::Shoot, 0.f, 0.f },
+		{ TEXT("machinegunner_5knife_back"), EGun::Knife, 0.25f, 0.f },
+		{ TEXT("machinegunner_6knife_hits"), EGun::Knife, 0.45f, 0.f },
+		{ TEXT("machinegunner_7knife_after"), EGun::Knife, 0.65f, 0.f },
+		{ TEXT("machinegunner_8kick"), EGun::Kick, 0.45f, 0.f },
+	};
+	for (const auto& Pose : Gunners)
+	{
+		if (AAllyGunner* A = GetWorld()->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), Lifted + FVector(0, 0, GunnerRules::HeightCm * 0.5f), Front.Rotation(), P))
+		{
+			A->HoldForShots(Pose.State, Pose.Progress, Pose.Speed, 0.2f);
+			AddViews(Pose.Name, A, 200.f, Lifted);
+		}
+	}
+	if (AAllySoldier* A = GetWorld()->SpawnActor<AAllySoldier>(AAllySoldier::StaticClass(), Lifted + FVector(0, 0, 90.f), Front.Rotation(), P))
+	{
+		A->bShowcase = true;
+		A->GetCharacterMovement()->DisableMovement();
+		AddViews(TEXT("soldier_1stand"), A, 190.f, Lifted);
+	}
+}
+
+void ALakeShotDirector::AimAtHand(const FShot& Shot)
+{
+	const AActor* A = Extras.IsValidIndex(Shot.Extra) ? Extras[Shot.Extra].Get() : nullptr;
+	const USkeletalMeshComponent* Body = A ? A->FindComponentByClass<USkeletalMeshComponent>() : nullptr;
+	const ACharacter* Who = Cast<ACharacter>(A);
+	for (TInlineComponentArray<USkeletalMeshComponent*> Bodies(A); const USkeletalMeshComponent* B : Bodies)
+	{
+		Body = B->GetSkeletalMeshAsset() ? B : Body; // (a character's own, empty mesh component comes first)
+	}
+	if (!Who)
+	{
+		return;
+	}
+	const FVector At = Body && Body->GetSkeletalMeshAsset() ? Body->GetSocketLocation(Shot.CloseHand == 1 ? TEXT("RightHandMiddle1") : TEXT("LeftHandMiddle1"))
+		: A->GetActorTransform().TransformPosition(FVector(48.f, 15.f, 58.f));
+	const FVector Eye = At + Shot.View.GetLocation();
+	Camera->SetActorLocationAndRotation(Eye, (At - Eye).Rotation());
 }
 
 void ALakeShotDirector::ApplyShot(const FShot& Shot)
@@ -2258,6 +2426,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		GM->SpawnCastleBossBrute();
 	}
 	Camera->SetActorTransform(Shot.View);
+	Camera->GetCameraComponent()->SetFieldOfView(Shot.Fov);
 	PC->SetViewTarget(Camera);
 	if (Shot.Special == 3)
 	{
@@ -2366,6 +2535,10 @@ void ALakeShotDirector::Tick(float DeltaSeconds)
 			bCaptured = false;
 		}
 		return;
+	}
+	if (Shots[Index].CloseHand > 0 && Camera)
+	{
+		AimAtHand(Shots[Index]);
 	}
 	if (Timer > 0.f)
 	{
