@@ -39,6 +39,9 @@ public:
 	/** The living soldier in the world, if any. */
 	static AAllySoldier* Find(const UWorld* World);
 
+	/** Screenshots (-lakeshots): just stands there. */
+	bool bShowcase = false;
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -62,7 +65,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Body;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> LegL;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> LegR;
-	UPROPERTY(Transient) TObjectPtr<USceneComponent> ArmL;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Gun;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Marker;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Flash;

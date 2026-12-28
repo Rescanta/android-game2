@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Ally/FighterRules.h"
+#include "Enemy/HandGrip.h"
 #include "AllyFighter.generated.h"
 
 class AEnemyBase;
@@ -37,6 +38,8 @@ public:
 
 	/** Screenshots (-lakeshots): ignores enemies and just stands there. */
 	bool bShowcase = false;
+	/** ...held in one pose: State, Progress through the axe swing, walking / running at Speed, Phase (0..1) through the leg clip. */
+	void HoldForShots(FFighterBrain::EState State, float Progress, float Speed, float Phase, bool bNoShells = false);
 	/** CASTLE DEFENCE: stays with the player across waves for as long as he survives (unlimited shells, wide anti-air range, custom health). */
 	void SetCastleAlly(bool bEnable, float InMaxHealth = FighterRules::MaxHealth)
 	{
@@ -63,6 +66,9 @@ private:
 	void FireShotgun();
 	void LandAxe();
 	void Animate(float DeltaSeconds, float Speed);
+	/** Both hands on the shotgun or the axe (AllyGrip). SwingWeight: how much the axe clip moves his arms. */
+	void HoldGear(float DeltaSeconds, float Speed, float SwingWeight);
+	/** Roughly his eyes: what he can see from. */
 	FVector MuzzleLocation() const;
 
 	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> Model;
@@ -72,11 +78,15 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> RunShootClip;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> AttackClip;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> DeathClip;
-	/** Gear in the right fist (world rotation set every frame): the shotgun, swapped for the axe up close. */
+	/** Gear in the right fist: the shotgun, swapped for the axe up close. */
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> GunPivot;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> AxePivot;
 	/** Where the axe hangs while the shotgun is out (on his back). */
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> BackAxe;
+	FWeaponGripPtr GunGrip, GunForeEnd, AxeGrip, AxeLeft;
+	FVector RunShootTravel = FVector::ZeroVector; // that clip runs ahead of him: taken out again
+	float AimAlpha = 0.f;                         // 0 = carried across the body, 1 = at the shoulder
+	float AimPitch = 0.f;
 
 	TWeakObjectPtr<AEnemyBase> Enemy;
 	bool bEnemyVisible = false;
@@ -92,6 +102,7 @@ private:
 	int32 Shells = FighterRules::Shells;
 	bool bCastleAlly = false;
 	float ClipTime = 0.f;
+	float HeldSpeed = -1.f, HeldPhase = 0.f; // >= 0: HoldForShots
 	float DeathTime = -1.f;
 	float StuckTime = 0.f;
 	float SidestepTime = 0.f;
