@@ -24,5 +24,15 @@ adb shell rm -f /data/local/tmp/game.apk
 adb logcat -c
 adb shell am force-stop "$PACKAGE"
 adb shell "am start -n $PACKAGE/com.epicgames.unreal.SplashActivity --es cmdline '/Game/Maps/Lake $ARGS'" >/dev/null
-timeout 900 adb logcat -s UE | grep --line-buffered "\[fpstest\]" | sed -u 's/.*\[fpstest\]/[fpstest]/' | tee "$OUT" | sed '/done/q'
+# Ends when the test is done, or when the game is gone (closed on the phone).
+adb logcat -s UE 9>&- >"$OUT.log" 2>/dev/null &
+READER=$!
+trap 'kill $READER 2>/dev/null || true' EXIT
+sleep 20
+for _ in $(seq 170); do
+	grep -q "\[fpstest\] done" "$OUT.log" && break
+	adb shell pidof "$PACKAGE" >/dev/null || { echo "The game was closed before the test was done."; break; }
+	sleep 5
+done
+sed -n 's/.*\[fpstest\]/[fpstest]/p' "$OUT.log" | tee "$OUT"
 echo "$OUT"
