@@ -167,6 +167,7 @@ public:
 	class UTreeImpostorComponent* GetTreeSwap() const { return TreeSwap; }
 	UGrassRingComponent* GetAimGrass() const { return AimGrass; }
 	UGrassRingComponent* GetFarGrass() const { return FarGrass; }
+	class UGrassFieldComponent* GetGrassField() const { return GrassField; }
 	/** Applies FGameSettings::Get().Grass to the 3D/2D grass patches immediately (SETTINGS -> GRASS). */
 	void ApplyGrassQuality();
 
@@ -449,7 +450,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatBark;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLeaves;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatGrass;
-	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> GrassMeshes;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> GrassMeshes; // SM_GrassTuft_<n>, then as many SM_GrassTuftFar_<n>
 	/** Downloaded trees (Quaternius MegaKit, SM_QT_*; slot 0 bark, 1 leaves): leafy, pine, twisted (blossom). */
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> NiceLeafy;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> NicePine;
@@ -466,6 +467,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UGrassRingComponent> AimGrass;
 	/** Flat 2D grass in a wide ring past the dense tufts. */
 	UPROPERTY(Transient) TObjectPtr<UGrassRingComponent> FarGrass;
+	/** Flat 2D grass on the whole map, drawn only through a scope. */
+	UPROPERTY(Transient) TObjectPtr<class UGrassFieldComponent> GrassField;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> GrassCardMesh;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatGrassFar;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatHydrangea;

@@ -27,6 +27,10 @@ private:
 		bool bHighest = false;            // settings: all HIGHEST, else all as low as they go
 		uint8 Resolution = 0;             // EResolution
 		bool bAdaptive = false;
+		bool bSimpleTufts = true;
+		bool bScopeMask = true;
+		bool bTrees3D = false;            // every tree a 3D model all the time, however far
+		int32 Scope = 0;                  // the grass where the sniper rifle points: 1 = none, 2 = the 3D patch, 3 = the 2D field; 4 = no scope, the 2D field drawn all the time
 		TArray<FString> HideMaterials;    // things whose material's name contains one of these aren't drawn
 		TArray<TPair<FString, FString>> CVars;
 	};
@@ -41,6 +45,9 @@ private:
 	TArray<TPair<FString, FString>> OldCVars;
 	FVector Home = FVector::ZeroVector;
 	FRotator LookAt = FRotator::ZeroRotator;
+	float LookedFor = 0.f;
+	float Worst = 0.f; // ms
+	TArray<float> Longest;
 	float Time = -8.f; // the world settles first
 	int32 View = 0;
 	int32 Variant = -1;

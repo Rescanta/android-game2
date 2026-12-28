@@ -18,9 +18,7 @@ fi
 exec 9>"$MAIN_DIR/Saved/.phone.lock"
 flock 9
 pick_phone
-adb push "$PROJECT_DIR/build/game.apk" /data/local/tmp/game.apk >/dev/null
-adb shell pm install -r /data/local/tmp/game.apk
-adb shell rm -f /data/local/tmp/game.apk
+"$PROJECT_DIR/tools/phone-install.sh" "$PROJECT_DIR/build/game.apk"
 adb logcat -c
 adb shell am force-stop "$PACKAGE"
 adb shell "am start -n $PACKAGE/com.epicgames.unreal.SplashActivity --es cmdline '/Game/Maps/Lake $ARGS'" >/dev/null

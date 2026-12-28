@@ -60,6 +60,9 @@ def texture_settings(name, tex):
 		# streamed textures by 2.5 mips down to 128-256px) and sharpen mips so stones stay crisp at distance.
 		tex.set_editor_property("never_stream", True)
 		tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN4)
+	if name == "T_GrassCard":
+		# Not repeated: the dark roots showed as dotted lines along the tops of the pictures.
+		tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
 	if name == "T_Flame":
 		tex.set_editor_property("never_stream", True)
 	if name == "T_LakeSky":
@@ -512,7 +515,7 @@ float fout = saturate((d - FadeStart) / max(FadeEnd - FadeStart, 1.0));
 float h = saturate(1.0 - UV.y);
 float ph = dot(Pos.xy, float2(0.0045, 0.0021));
 float sway = (sin(T * 2.3 - ph) * 0.6 + sin(T * 3.7 - ph * 1.7 + 1.3) * 0.25) * h * h * 8.0;
-return float3(sway * 0.8, sway * 0.6, -max(fin, fout) * 60.0);""",
+return float3(sway * 0.8, sway * 0.6, -max(fin, fout) * 115.0);""",
 		["Cam", "Pos", "T", "UV", "InStart", "InEnd", "FadeStart", "FadeEnd"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -800, 900)
 	connect(cam, "", off, "Cam")
 	connect(wp, "", off, "Pos")

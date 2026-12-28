@@ -20,6 +20,7 @@
 #include "World/GrandCastleLayout.h"
 #include "Game/SurvivalRules.h"
 #include "Game/TestRules.h"
+#include "World/GrassField.h"
 #include "World/GrassRing.h"
 #include "World/TreeImpostors.h"
 
@@ -762,6 +763,10 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 			ApplyTex(G->GetMaterialInstance());
 		}
 	}
+	if (GrassField)
+	{
+		ApplyTex(GrassField->GetMaterialInstance());
+	}
 	if (UMaterialParameterCollection* MPC = GetLakeParameters(); MPC && GetWorld())
 	{
 		const FVector O = GetActorLocation();
@@ -1139,12 +1144,15 @@ void ALakeWorld::LoadNatureAssets()
 		if (UStaticMesh* T = LoadOptional(FString::Printf(TEXT("SM_QT_TwistedTree_%d"), i))) { NiceTwisted.Add(T); }
 	}
 	GrassCardMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_GrassCard.SM_GrassCard"));
-	for (int32 i = 0; i < 3; ++i)
+	for (const TCHAR* Kind : { TEXT("SM_GrassTuft"), TEXT("SM_GrassTuftFar") })
 	{
-		const FString Path = FString::Printf(TEXT("/Game/Lake/Meshes/SM_GrassTuft_%d.SM_GrassTuft_%d"), i, i);
-		if (UStaticMesh* Tuft = LoadAsset<UStaticMesh>(*Path))
+		for (int32 i = 0; i < 3; ++i)
 		{
-			GrassMeshes.Add(Tuft);
+			const FString Path = FString::Printf(TEXT("/Game/Lake/Meshes/%s_%d.%s_%d"), Kind, i, Kind, i);
+			if (UStaticMesh* Tuft = LoadAsset<UStaticMesh>(*Path))
+			{
+				GrassMeshes.Add(Tuft);
+			}
 		}
 	}
 
@@ -2376,6 +2384,7 @@ void ALakeWorld::BuildGrassRing()
 	GrassRing = nullptr;
 	AimGrass = nullptr;
 	FarGrass = nullptr;
+	GrassField = nullptr;
 	if (GrassMeshes.Num() == 0)
 	{
 		return;
@@ -2389,7 +2398,7 @@ void ALakeWorld::BuildGrassRing()
 	{
 		UGrassRingComponent* Ring = NewObject<UGrassRingComponent>(this, NAME_None, RF_Transient);
 		Ring->RegisterComponent();
-		const int32 Variants = InMeshes.Num();
+		const int32 Variants = Spec.SimpleFromM < Spec.RadiusM ? InMeshes.Num() / 2 : InMeshes.Num(); // (the simple versions aren't kinds of their own)
 		Ring->Init(Root, InMeshes, Mat, [this, Spec, Variants, Salt](const FIntPoint& Cell, TArray<FGrassCandidate>& Out) { GenerateGrassCell(Cell, Spec, Variants, Salt, Out); }, Spec, Mode);
 		Generated.Add(Ring);
 		for (UInstancedStaticMeshComponent* L : Ring->GetLayers())
@@ -2404,6 +2413,12 @@ void ALakeWorld::BuildGrassRing()
 	if (GrassCardMesh && MatGrassFar)
 	{
 		FarGrass = Make({ GrassCardMesh.Get() }, MatGrassFar, FGrassFarRules::Spec(), EGrassPatchMode::Camera, 101);
+		AimGrass->SetComponentTickEnabled(false); // (to compare: AFpsTestDirector)
+		GrassField = NewObject<UGrassFieldComponent>(this, NAME_None, RF_Transient);
+		GrassField->Init(Root, GrassCardMesh, MatGrassFar, [this](const FIntPoint& Cell, TArray<FGrassCandidate>& Out)
+			{ GenerateGrassCell(Cell, FGrassFieldRules::Spec(), 1, 202, Out); }, FVector2D(Terrain.HalfX, Terrain.HalfY));
+		GrassField->RegisterComponent();
+		Generated.Add(GrassField);
 	}
 	// Start around the player's spawn (the patches then follow the camera in game).
 	ApplyGrassQuality();
@@ -2522,6 +2537,13 @@ void ALakeWorld::ApplyGrassQuality()
 		// LOWEST: the flat grass pictures stand everywhere, right up to the player, instead of the 3D tufts.
 		FarGrass->SetReachesIn(Q == EGrassQuality::Lowest);
 		FarGrass->SetDensityScale(FarScale);
+	}
+	if (GrassField)
+	{
+		// Through a scope: from where the grass round the camera ends (LOW has no 2D ring: from the tufts' edge).
+		const bool bRing = FarScale > 0.f;
+		const FGrassPatchSpec Spec = bRing ? FGrassFarRules::Spec() : FGrassRingRules::Spec();
+		GrassField->SetInner(bRing ? FarGrass : GrassRing, Spec.FadeStartM(), Spec.FadeEndM());
 	}
 }
 

@@ -494,6 +494,15 @@ def mesh_sprite():
 	return m
 
 
+def thin_tuft(tuft, keep=3, wider=2.1):
+	"""The same tuft from further away: every keep-th blade only, that much wider (SM_GrassTuftFar_<i>, far fewer triangles)."""
+	m = MeshBuilder(up_normals=True)
+	for a, b, tip in tuft.tris[::keep]:
+		mid = (a + b) / 2
+		m.add([mid + (a - mid) * wider, mid + (b - mid) * wider, tip], [(0, 1, 2)])
+	return m
+
+
 # Grass tuft variants (index = SM_GrassTuft_<i>): 0 thick short carpet, 1 medium, 2 tall stalks.
 GRASS_TUFTS = [
 	dict(blades=26, h_min=0.16, h_max=0.30, spread=0.16, width=0.020),
@@ -1348,7 +1357,9 @@ def main():
 	tris["SM_CanopyFar"] = mesh_canopy(rng, "round", 0).write("SM_CanopyFar")
 	tris["SM_Bush"] = mesh_canopy(rng, "bush", 1).write("SM_Bush")
 	for i, kw in enumerate(GRASS_TUFTS):
-		tris["SM_GrassTuft_%d" % i] = mesh_grass_tuft(rng, **kw).write("SM_GrassTuft_%d" % i)
+		tuft = mesh_grass_tuft(rng, **kw)
+		tris["SM_GrassTuft_%d" % i] = tuft.write("SM_GrassTuft_%d" % i)
+		tris["SM_GrassTuftFar_%d" % i] = thin_tuft(tuft).write("SM_GrassTuftFar_%d" % i)
 	tris["SM_GrassCard"] = mesh_grass_card().write("SM_GrassCard")
 	tris["SM_Sprite"] = mesh_sprite().write("SM_Sprite")
 	for i in range(16):

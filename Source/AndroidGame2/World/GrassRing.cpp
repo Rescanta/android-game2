@@ -54,6 +54,7 @@ FGrassPatchSpec FGrassRingRules::Spec()
 	S.NearDensity = NearDensity;
 	S.FarDensity = FarDensity;
 	S.HeavyVariantM = HeavyVariantM;
+	S.SimpleFromM = SimpleFromM;
 	S.RebuildMoveM = RebuildMoveM;
 	return S;
 }
@@ -169,6 +170,18 @@ void UGrassRingComponent::SetDensityScale(float InScale)
 	}
 }
 
+void UGrassRingComponent::SetSimpleTufts(bool bOn)
+{
+	if (bSimpleTufts != bOn)
+	{
+		bSimpleTufts = bOn;
+		if (bHasCenter)
+		{
+			Refresh(LastCenter, true, LastSkip, LastSkipRadiusM);
+		}
+	}
+}
+
 void UGrassRingComponent::SetReachesIn(bool bIn)
 {
 	const float Inner = bIn ? 0.f : FGrassFarRules::InnerM;
@@ -233,7 +246,8 @@ void UGrassRingComponent::Refresh(const FVector& Center, bool bForce, const FVec
 			{
 				const FVector2D P(G.Location.X / 100.f, G.Location.Y / 100.f);
 				const float Dist = FVector2D::Distance(C, P);
-				if (G.Keep >= Spec.KeepChance(Dist) * DensityScale || G.Variant >= Scratch.Num())
+				const int32 Layer = G.Variant + (Dist > Spec.SimpleFromM && bSimpleTufts ? Scratch.Num() / 2 : 0);
+				if (G.Keep >= Spec.KeepChance(Dist) * DensityScale || Layer >= Scratch.Num())
 				{
 					continue;
 				}
@@ -245,7 +259,7 @@ void UGrassRingComponent::Refresh(const FVector& Center, bool bForce, const FVec
 				{
 					continue;
 				}
-				Scratch[G.Variant].Add(FTransform(FRotator(0.f, G.Yaw, 0.f), G.Location, FVector(G.Scale * Spec.ScaleAt(Dist))));
+				Scratch[Layer].Add(FTransform(FRotator(0.f, G.Yaw, 0.f), G.Location, FVector(G.Scale * Spec.ScaleAt(Dist))));
 				++Visible;
 			}
 		}

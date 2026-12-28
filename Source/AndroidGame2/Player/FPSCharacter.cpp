@@ -538,6 +538,73 @@ void AFPSCharacter::SetAiming(bool bAim)
 	bAiming = bAim && !IsDead() && Arsenal.GetSpec().CanAim();
 }
 
+void AFPSCharacter::UpdateScopeMask()
+{
+	const bool bShow = bScopeMask && IsScoped() && IsLocallyControlled();
+	if (!bShow)
+	{
+		if (ScopeMask && ScopeMask->IsVisible())
+		{
+			ScopeMask->SetVisibility(false);
+		}
+		return;
+	}
+	if (!ScopeMask)
+	{
+		ScopeMask = NewObject<UProceduralMeshComponent>(this, NAME_None, RF_Transient);
+		ScopeMask->SetupAttachment(Camera);
+		ScopeMask->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		ScopeMask->SetCastShadow(false);
+		ScopeMask->SetOnlyOwnerSee(true);
+		// A ring in the YZ plane, inner radius 1, out past the corners of the widest phone.
+		constexpr int32 Sides = 48;
+		TArray<FVector> V;
+		TArray<int32> T;
+		for (int32 i = 0; i <= Sides; ++i)
+		{
+			const float A = UE_TWO_PI * i / Sides;
+			const FVector D(0.f, FMath::Cos(A), FMath::Sin(A));
+			V.Add(D);
+			V.Add(D * 7.f);
+			if (i < Sides)
+			{
+				const int32 B = i * 2;
+				T.Append({ B, B + 1, B + 2, B + 2, B + 1, B + 3, B, B + 2, B + 1, B + 2, B + 3, B + 1 }); // (both sides)
+			}
+		}
+		ScopeMask->CreateMeshSection(0, V, T, TArray<FVector>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+		if (UMaterialInterface* Emissive = AEnemyBase::LakeMaterial(TEXT("M_Emissive")))
+		{
+			UMaterialInstanceDynamic* Black = UMaterialInstanceDynamic::Create(Emissive, this);
+			Black->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.f, 0.f, 0.f, 1.f));
+			ScopeMask->SetMaterial(0, Black);
+		}
+		ScopeMask->RegisterComponent();
+	}
+	// As big as the HUD's round view (its radius: 0.46 of the screen's height, AFPSHUD), a little outside it.
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	int32 W = 0, H = 0;
+	FVector At, Middle, Edge;
+	if (PC)
+	{
+		PC->GetViewportSize(W, H);
+	}
+	if (H <= 0 || !PC->DeprojectScreenPositionToWorld(W * 0.5f, H * 0.5f, At, Middle) || !PC->DeprojectScreenPositionToWorld(W * 0.5f, H * 0.5f - H * 0.46f, At, Edge))
+	{
+		ScopeMask->SetVisibility(false);
+		return;
+	}
+	constexpr float Ahead = 20.f; // cm, past the near clipping plane
+	const float Cos = FMath::Clamp(float(Middle | Edge), 0.1f, 1.f);
+	const float Radius = Ahead * FMath::Sqrt(1.f - Cos * Cos) / Cos * 1.05f;
+	ScopeMask->SetRelativeLocation(FVector(Ahead, 0.f, 0.f));
+	ScopeMask->SetRelativeScale3D(FVector(1.f, Radius, Radius));
+	if (!ScopeMask->IsVisible())
+	{
+		ScopeMask->SetVisibility(true);
+	}
+}
+
 bool AFPSCharacter::IsScoped() const
 {
 	return Arsenal.GetSpec().bScope && AimBlend > 0.85f;
@@ -1041,6 +1108,7 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 		const float Rush = 10.f * Dash.Left / DashRules::Seconds * (1.f - Ease); // the view widens for a moment while dashing
 		Camera->SetFieldOfView(FMath::Lerp(HipFov, AimFov, Ease) + Rush);
 	}
+	UpdateScopeMask();
 	ShowWeapon();
 
 	HurtFlash = FMath::Max(0.f, HurtFlash - DeltaSeconds * 1.5f);

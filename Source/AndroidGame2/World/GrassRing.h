@@ -26,6 +26,8 @@ struct ANDROIDGAME2_API FGrassPatchSpec
 	/** The heaviest variant (0) is only used this close. */
 	float HeavyVariantM = 1e9f;
 	float RebuildMoveM = 3.f;
+	/** From here on a tuft is its simple version (the meshes after the first half: a third of the blades, each wider). */
+	float SimpleFromM = 1e9f;
 
 	/** The material sinks tufts between these distances from the centre: fully gone just before the edge. */
 	float FadeEndM() const { return RadiusM - 0.5f; }
@@ -70,6 +72,8 @@ struct ANDROIDGAME2_API FGrassRingRules
 	static constexpr float FarDensity = 6.f;
 	/** The heaviest tuft variant (0, the thick carpet) is only used this close. */
 	static constexpr float HeavyVariantM = 10.f;
+	/** Tufts further than this from the centre are the simple ones (SM_GrassTuftFar_<n>): the blades are what costs the phone most. */
+	static constexpr float SimpleFromM = 9.f;
 	/** Re-place the patch after the camera moved this far. */
 	static constexpr float RebuildMoveM = 3.f;
 	/** The material sinks tufts between these distances from the patch centre: fully gone just before its edge. */
@@ -148,9 +152,12 @@ public:
 	void SetDensityScale(float InScale);
 	/** The 2D ring: true = no hole in the middle for the 3D tufts, its pictures cover the ground right up to the camera. */
 	void SetReachesIn(bool bIn);
+	/** For measurements: the full tufts everywhere (false). */
+	void SetSimpleTufts(bool bOn);
 	float GetDensityScale() const { return DensityScale; }
 	int32 GetVisibleCount() const { return Visible; }
 	const FGrassPatchSpec& GetSpec() const { return Spec; }
+	const FVector& GetCenter() const { return LastCenter; }
 	EGrassPatchMode GetMode() const { return Mode; }
 	const TArray<TObjectPtr<UInstancedStaticMeshComponent>>& GetLayers() const { return Layers; }
 	/** Its own material instance (the drawn shadows are set on it, ALakeWorld::SetSunStage). */
@@ -175,6 +182,7 @@ private:
 	FVector LastSkip = FVector::ZeroVector;
 	float LastSkipRadiusM = 0.f;
 	float DensityScale = 1.f;
+	bool bSimpleTufts = true;
 	bool bHasCenter = false;
 	int32 Visible = 0;
 	TArray<TArray<FTransform>> Scratch;

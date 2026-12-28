@@ -19,7 +19,9 @@
 #include "Player/FPSCharacter.h"
 #include "RenderTimer.h"
 #include "UnrealClient.h"
+#include "World/GrassField.h"
 #include "World/LakeWorld.h"
+#include "World/TreeImpostors.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogFpsTest, Log, All);
 
@@ -27,7 +29,7 @@ namespace FpsTestLocal
 {
 	constexpr float SettleSeconds = 1.6f;
 	constexpr float MeasureSeconds = 3.f;
-	const TCHAR* const Views[] = { TEXT("yard"), TEXT("forest"), TEXT("fight") };
+	const TCHAR* const Views[] = { TEXT("yard"), TEXT("forest"), TEXT("fight"), TEXT("scope"), TEXT("walk") };
 }
 
 AFpsTestDirector::AFpsTestDirector()
@@ -44,25 +46,42 @@ void AFpsTestDirector::MakeVariants()
 {
 	auto Add = [this](const TCHAR* Name, bool bHighest, EResolution R = EResolution::P504, TArray<FString> Hide = {}, TArray<TPair<FString, FString>> CVars = {})
 	{
-		Variants.Add({ Name, bHighest, uint8(R), false, MoveTemp(Hide), MoveTemp(CVars) });
+		FVariant& V = Variants.AddDefaulted_GetRef();
+		V.Name = Name;
+		V.bHighest = bHighest;
+		V.Resolution = uint8(R);
+		V.HideMaterials = MoveTemp(Hide);
+		V.CVars = MoveTemp(CVars);
 	};
+	if (View == 3)
+	{
+		for (const bool bHigh : { false, true })
+		{
+			const TCHAR* const Names[] = { TEXT("no grass there"), TEXT("3D patch (as before)"), TEXT("2D field") };
+			for (int32 i = 0; i < 6; ++i)
+			{
+				if (!bHigh && i % 3 == 1)
+				{
+					continue; // (LOWEST has no 3D patch)
+				}
+				Add(Names[i % 3], bHigh);
+				Variants.Last().Name += FString(i >= 3 ? TEXT(", black ring") : TEXT("")) + (bHigh ? TEXT(", highest") : TEXT(", lowest"));
+				Variants.Last().Scope = i % 3 + 1;
+				Variants.Last().bScopeMask = i >= 3;
+			}
+		}
+		return;
+	}
+	for (int32 i = 0; i < 2; ++i)
+	{
+		// (twice in turn: the phone gets warm)
+		Add(TEXT("highest, full tufts"), true);
+		Variants.Last().bSimpleTufts = false;
+		Add(TEXT("highest"), true);
+	}
+	Add(TEXT("highest, 360p"), true, EResolution::P360);
 	Add(TEXT("lowest"), false);
-	Add(TEXT("highest"), true);
-	Add(TEXT("highest 720p"), true, EResolution::P720);
-	Add(TEXT("highest full"), true, EResolution::Full);
-	Add(TEXT("highest 360p"), true, EResolution::P360);
-	Add(TEXT("highest, adaptive"), true);
-	Variants.Last().bAdaptive = true;
-	Add(TEXT("lowest 360p"), false, EResolution::P360);
 	Add(TEXT("highest - grass"), true, EResolution::P504, { TEXT("Grass") });
-	Add(TEXT("highest - trees"), true, EResolution::P504, { TEXT("QT_"), TEXT("TreeC"), TEXT("OldTree") });
-	Add(TEXT("highest - fog sheets"), true, EResolution::P504, { TEXT("FogSheet") });
-	Add(TEXT("highest - ground"), true, EResolution::P504, { TEXT("Terrain") });
-	Add(TEXT("highest - water"), true, EResolution::P504, { TEXT("Water") });
-	Add(TEXT("highest - sky"), true, EResolution::P504, { TEXT("Sky") });
-	Add(TEXT("highest - shadows"), true, EResolution::P504, {}, { { TEXT("r.ShadowQuality"), TEXT("0") } });
-	Add(TEXT("highest - anything"), true, EResolution::P504, { TEXT("") });
-	Add(TEXT("highest again"), true); // the phone gets warm: how much slower than at the start
 }
 
 void AFpsTestDirector::SetView(int32 InView)
@@ -91,7 +110,18 @@ void AFpsTestDirector::SetView(int32 InView)
 	else
 	{
 		Home = On(1.7f, 15.f) + FVector(0, 0, 100.f);
-		LookAt = InView == 1 ? (On(1.75f, 40.f) - On(1.7f, 15.f)).GetSafeNormal2D().Rotation() : (On(2.f, 17.f) - On(1.7f, 15.f)).GetSafeNormal2D().Rotation();
+		LookAt = InView == 3 ? (On(2.45f, 20.f) - On(1.7f, 15.f) - FVector(0.f, 0.f, 170.f)).Rotation() : InView == 1 ? (On(1.75f, 40.f) - On(1.7f, 15.f)).GetSafeNormal2D().Rotation() : (On(2.f, 17.f) - On(1.7f, 15.f)).GetSafeNormal2D().Rotation();
+	}
+	if (InView >= 3)
+	{
+		// (The fight's creatures would stand in the way.)
+		for (AEnemyBase* E : GM->GetEnemies())
+		{
+			if (IsValid(E))
+			{
+				E->SetActorHiddenInGame(true);
+			}
+		}
 	}
 	Player->ResetToSpawn(FTransform(LookAt, Home));
 	PC->SetViewTarget(Player);
@@ -124,6 +154,37 @@ void AFpsTestDirector::Apply(const FVariant& V)
 	{
 		Lake->ApplyGrassQuality();
 		Lake->ApplyTreeQuality();
+		for (UGrassRingComponent* G : { Lake->GetGrassRing(), Lake->GetAimGrass() })
+		{
+			if (G)
+			{
+				G->SetSimpleTufts(V.bSimpleTufts);
+			}
+		}
+		if (V.bTrees3D && Lake->GetTreeSwap())
+		{
+			Lake->GetTreeSwap()->SetNearMetres(100000.f);
+		}
+		if (Lake->GetGrassField() && Lake->GetAimGrass())
+		{
+			Lake->GetGrassField()->ForceShown = V.Scope == 3 || V.Scope == 4 ? 1 : 0;
+			Lake->GetAimGrass()->SetComponentTickEnabled(V.Scope == 2);
+			Lake->GetAimGrass()->Clear();
+		}
+	}
+	if (AFPSCharacter* Player = Cast<AFPSCharacter>(GetWorld()->GetFirstPlayerController()->GetPawn()))
+	{
+		Player->bScopeMask = V.bScopeMask;
+		const bool bScope = V.Scope >= 1 && V.Scope <= 3;
+		if (V.Scope > 0)
+		{
+			Player->GetArsenalMutable().TakeWeapon(EWeapon::Sniper);
+			Player->WeaponsChanged();
+		}
+		if (Player->IsAiming() != bScope)
+		{
+			Player->ToggleAim();
+		}
 	}
 	for (const TPair<FString, FString>& C : V.CVars)
 	{
@@ -233,9 +294,25 @@ void AFpsTestDirector::Tick(float DeltaSeconds)
 	}
 	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
 	{
-		PC->SetControlRotation(LookAt);
+		// Through the scope the view wanders over the meadow far away, as when looking for somebody.
+		LookedFor += Real;
+		PC->SetControlRotation(LookAt + FRotator(0.f, View == 3 ? 7.f * FMath::Sin(LookedFor * 0.9f) : 0.f, 0.f));
 		if (AFPSCharacter* Player = Cast<AFPSCharacter>(PC->GetPawn()))
 		{
+			if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && View == 4)
+			{
+				// Running round the lake, looking a little to both sides: the same way for every variant.
+				const FLakeTerrain& T = Lake->GetTerrain();
+				const float Way = FMath::Max(Time, 0.f) * 0.11f;
+				auto At = [&](float Th)
+				{
+					const FVector2D S = T.ShorePoint(Th);
+					const FVector2D XY = (S + T.InlandNormal(S.X, S.Y) * 15.f) * 100.f + FVector2D(Lake->GetActorLocation());
+					return FVector(XY, Lake->GetGroundZ(XY) + 100.f);
+				};
+				Player->SetActorLocation(At(1.7f + Way), false, nullptr, ETeleportType::TeleportPhysics);
+				PC->SetControlRotation((At(1.75f + Way) - At(1.7f + Way)).GetSafeNormal2D().Rotation() + FRotator(0.f, 25.f * FMath::Sin(FMath::Max(Time, 0.f) * 1.5f), 0.f));
+			}
 			Player->Heal(1000.f);
 		}
 	}
@@ -245,6 +322,7 @@ void AFpsTestDirector::Tick(float DeltaSeconds)
 	}
 	++Frames;
 	Seconds += Real;
+	Longest.Add(Real * 1000.f);
 	GameMs += FPlatformTime::ToMilliseconds(GGameThreadTime);
 	RenderMs += FPlatformTime::ToMilliseconds(GRenderThreadTime);
 	RhiMs += FPlatformTime::ToMilliseconds(GRHIThreadTime);
@@ -258,8 +336,12 @@ void AFpsTestDirector::Tick(float DeltaSeconds)
 	{
 		Size = GEngine->GameViewport->Viewport->GetSizeXY();
 	}
-	UE_LOG(LogFpsTest, Log, TEXT("[fpstest] %-7s | %-24s | %5.1f fps | frame %5.1f ms | game %5.1f | render %5.1f | rhi %5.1f | gpu %5.1f | %dx%d"),
-		Views[View], *Variants[Variant].Name, Frames / Seconds, Seconds / Frames * 1000.0, GameMs / Frames, RenderMs / Frames, RhiMs / Frames, GpuMs / Frames, Size.X, Size.Y);
+	Longest.Sort();
+	const float Slow = Longest[FMath::Max(0, FMath::FloorToInt(Longest.Num() * 0.97f) - 1)];
+	Worst = Longest.Last();
+	Longest.Reset();
+	UE_LOG(LogFpsTest, Log, TEXT("[fpstest] %-7s | %-34s | %5.1f fps | frame %5.1f, 3%% over %5.1f, worst %5.1f ms | game %5.1f | render %5.1f | rhi %5.1f | gpu %5.1f | %dx%d"),
+		Views[View], *Variants[Variant].Name, Frames / Seconds, Seconds / Frames * 1000.0, Slow, Worst, GameMs / Frames, RenderMs / Frames, RhiMs / Frames, GpuMs / Frames, Size.X, Size.Y);
 	Frames = 0;
 	Seconds = GameMs = RenderMs = RhiMs = GpuMs = 0.0;
 	Time = 0.f;
@@ -274,6 +356,8 @@ void AFpsTestDirector::Tick(float DeltaSeconds)
 			UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
 			return;
 		}
+		Variants.Reset();
+		MakeVariants();
 		SetView(View);
 		Time = -2.f;
 	}

@@ -19,7 +19,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   where the sniper rifle points (`World/TreeImpostors`), crossed pictures (`SM_TreeCard_<n>`) elsewhere (each tree has
   its own instance in both layers, the unused one shrunk to nothing; only switching trees change, layers are never rebuilt, so nothing blinks). Grass: very dense coded tufts only in a patch centred 5 m ahead of the camera (`FGrassRingRules::AheadM`: they sink away 18-23 m in front, 8-13 m behind)
   (`World/GrassRing`: dense near / sparse far, sinks into the ground at the edge, unlit, wind sway in the vertex
-  shader); a second dense patch where the sniper rifle points whenever it is in hand (ready before aiming); flat 2D
+  shader); tufts > 9 m from the patch's centre have a third of the blades, each wider (`SM_GrassTuftFar_*`, `tools/build-grass-tufts.sh`); THROUGH THE SCOPE flat 2D grass on every grass spot of the map (`World/GrassField`, laid out
+  once, drawn only while looking through it) instead of the old 3D patch where the rifle points (`AimGrass`, switched off, only there to compare; delete the slower one once measured on the phone); flat 2D
   grass cards (`SM_GrassCard`, `M_GrassFar`) in a ring out to 45 m, rising where the tufts sink away. Made-up extras: 2-storey house of red field stones (the user's photo `SourceArt/Reference/house_stone.jpg` -> `tools/art/house_stone.py` -> `T_Brick` / `MI_Brick`, longest stones 6 cm (user's wish, `HOUSE_STONE_TILE`); the code still says brick)
   (enterable, stairs), pier, footpath round the lake.
   HUT ON CHICKEN LEGS (user's picture `SourceArt/Reference/chicken_hut.jpg`; `World/ChickenHut`, rules + layout in
@@ -488,6 +489,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`EGraphicsQuality`; enemies: flat-picture distance 20 / 35 / 60 m, no real shadows on LOW, animation throttled below
   HIGHEST; trees: 3D within 15 / 30 / 50 m, `ALakeWorld::ApplyTreeQuality`) (`FGameSettings`, saved in GameUserSettings.ini),
   RESOLUTION 504p (default: the user's Redmi Note 11 made only 14 fps at 1536x720) / 720p / 1080p / the phone's own, written as its numbers like 2400x1080 (`ScreenPixels`) (`EResolution`, `ApplyResolution` from `PlayerTick`: `r.MobileContentScaleFactor` set "by console", the only way the engine resizes the window live).
+  360p (`EResolution::P360`, last because it is saved by number) = the 504p window with `r.ScreenPercentage` 71.4, so the HUD stays sharp. ADAPTIVE (default ON, `Game/AdaptiveResolution.h`, test `Game.AdaptiveResolution`):
+  when the GPU needs more than 25 ms a frame only the 3D picture gets fewer pixels (never under 250 lines), and gets them back when there is room.
   CAMERA CUTOUT: the engine moves the HUD canvas out of the cutout but not the touches, so `DrawHUD` undoes that (`FFullScreenCanvas`): everything is in whole-screen pixels; things at the left / right edge
   add `SafeLeft` / `SafeRight` (HUD and `FTouchControls::SetViewport`). Check: `tools/shots.sh -shots=... -ExecCmds="SafeZone.EnableOverrides 1,SafeZone.Ratio.Left 0.9,r.DebugSafeZone.TitleRatio 0.99,r.DebugActionZone.ActionRatio 0.99"` (both of the last two are needed).
 - Controls: floating left stick, drag to look (a finger slot reused by another finger within one frame restarts the
@@ -564,6 +567,10 @@ What is inside: `UnrealPak Saved/StagedBuilds/Android_ASTC/AndroidGame2/Content/
   (`tools/art/store_graphics.py`, from frames of `KEEP=1 tools/trailer.sh`), privacy policy (keep it the same as `AFPSHUD::DrawPrivacy`)
 - `tools/trailer.sh [scene ...]` – store video: the game plays short scenes by itself offscreen (`Game/TrailerDirector`, `-lakeshots -trailer=<scene>`)
   -> `Saved/Videos/trailer/*.mp4`; `tools/art/trailer.py MUSIC.wav` cuts them together (captions, music, no game sounds)
+- `tools/fps-test.sh [--pc]` – fps on the real phone (`Game/FpsTestDirector`, needs a Development APK in `build/game.apk`, and the phone UNLOCKED by the user; ~3 min) -> `Saved/fps-test-*.txt`.
+  Measured 28 Dec 2026 on the Redmi Note 11: the GPU is the limit; at highest settings the 3D grass costs most (forest 34 fps, 60 without grass), then pixels; fog, water, sky and shadows hardly anything.
+  Trees ALWAYS in 3D are SLOWER than switching to pictures (lowest 47 against 55 fps, highest 33.5 against 36.7): keep switching
+- `tools/phone-install.sh` – installs `build/game.apk` and answers the phone's own install question, only if it names this game
 - `tools/run-on-phone.sh` – build APK, install, launch on the real phone
 - `tools/ship.sh [--no-phone]`, `tools/worktree-setup.sh`, `tools/cleanup-worktrees.sh [--dry-run]`,
   `tools/install-cleanup-timer.sh` – parallel-thread workflow (see Workflow)

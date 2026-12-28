@@ -9,6 +9,7 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "ProceduralMeshComponent.h"
 #include "Game/DayCycle.h"
+#include "World/GrassField.h"
 #include "World/GrassRing.h"
 #include "World/TreeImpostors.h"
 #include "Engine/StaticMesh.h"
@@ -252,6 +253,30 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("2D grass round the spawn, within budget"), Far > 1000 && Far <= FGrassFarRules::Spec().ExpectedCount() * 1.1f);
 	}
 	TestTrue(TEXT("All grass within the phone budget"), RingInstances < 25000);
+	// Through a scope: flat 2D grass on every grass spot of the map, laid out bit by bit and hidden until then.
+	if (UGrassFieldComponent* Field = Lake->GetGrassField(); TestNotNull(TEXT("2D grass for the scope"), Field))
+	{
+		int32 FieldBits = 0;
+		while (!Field->Build(0.002) && FieldBits < 100000)
+		{
+			++FieldBits;
+		}
+		TestTrue(TEXT("Laid out in the end, a little at a time"), Field->IsBuilt() && FieldBits > 1);
+		int32 FieldCards = 0;
+		bool bFieldOnGround = true;
+		for (const UInstancedStaticMeshComponent* Tile : Field->GetTiles())
+		{
+			FieldCards += Tile->GetInstanceCount();
+			FTransform CardAt;
+			Tile->GetInstanceTransform(0, CardAt, true);
+			const float Off = CardAt.GetLocation().Z - Lake->GetGroundZ(FVector2D(CardAt.GetLocation()));
+			bFieldOnGround &= FMath::Abs(Off) < 10.f;
+		}
+		TestEqual(TEXT("All of it in the tiles"), FieldCards, Field->GetCount());
+		TestTrue(TEXT("It stands on the ground"), bFieldOnGround);
+		TestTrue(TEXT("Everywhere, but bounded"), FieldCards > 20000 && FieldCards < 60000 && Field->GetTiles().Num() < 90);
+		TestFalse(TEXT("Not drawn without a scope"), Field->IsShown());
+	}
 	Lake->Destroy();
 	return true;
 }
