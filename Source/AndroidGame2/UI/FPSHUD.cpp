@@ -1535,8 +1535,12 @@ void AFPSHUD::DrawLabyrinthLevels()
 	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
 	const bool bLockedToday = GM && GM->CanPlayLockedLabyrinth();
 
-	Text(TEXT("LABYRINTH"), FVector2D(W * 0.5f, H * 0.085f), 2.8f, FLinearColor(1.f, 0.85f, 0.35f));
-	Text(TEXT("Choose any labyrinth you have reached  -  escape without a minimap"), FVector2D(W * 0.5f, H * 0.155f), 1.0f, White);
+	Text(TEXT("LABYRINTH"), FVector2D(W * 0.5f, H * 0.06f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
+	Text(TEXT("Choose any labyrinth you have reached  -  escape without a minimap"), FVector2D(W * 0.5f, H * 0.12f), 1.0f, White);
+	// The scores (how hard each labyrinth is) of those beaten, out of all.
+	auto Number = [](int32 N) { return N < 1000 ? FString::FromInt(N) : FString::Printf(TEXT("%d,%03d"), N / 1000, N % 1000); };
+	Text(FString::Printf(TEXT("TOTAL SCORE:  %s / %s"), *Number(GM ? GM->GetLabyrinthScore() : 0), *Number(LabyrinthRules::MaxScore())),
+		FVector2D(W * 0.5f, H * 0.175f), 1.45f, FLinearColor(0.55f, 1.f, 0.5f));
 
 	const int32 Cols = LabyrinthRules::GridCols;
 	const int32 Rows = LabyrinthRules::GridRows;
@@ -1582,21 +1586,22 @@ void AFPSHUD::DrawLabyrinthLevels()
 		const FLinearColor NumCol = bPlayable ? FLinearColor::White : (bUnlocked ? FLinearColor(0.85f, 0.92f, 1.f, 0.9f) : FLinearColor(0.65f, 0.65f, 0.68f, 0.88f));
 		if (bBeaten)
 		{
-			Text(FString::FromInt(Level), FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.28f), 1.9f, NumCol);
-			Text(TEXT("RECORD"), FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.62f), 0.58f, FLinearColor(1.f, 0.88f, 0.45f, 1.f));
-			Text(FRunStats::FormatExact(Best), FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.83f), 0.82f, FLinearColor(0.55f, 1.f, 0.5f, 1.f));
+			Text(FString::FromInt(Level), FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.25f), 1.8f, NumCol);
+			Text(TEXT("RECORD ") + FRunStats::FormatExact(Best), FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.56f), 0.75f, FLinearColor(0.55f, 1.f, 0.5f, 1.f));
 		}
 		else
 		{
-			Text(FString::FromInt(Level), FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.40f), 2.3f, NumCol);
+			Text(FString::FromInt(Level), FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.25f), 1.8f, NumCol);
 			const FString Sub = bPlayable ? FString(TEXT("PLAY"))
 				: bUnlocked ? FString(TEXT("COMING SOON"))
 				: FString(TEXT("LOCKED"));
 			const FLinearColor SubCol = bPlayable ? FLinearColor(1.f, 0.95f, 0.75f, 1.f)
 				: bUnlocked ? FLinearColor(0.7f, 0.85f, 1.f, 0.9f)
 				: FLinearColor(0.68f, 0.68f, 0.72f, 0.85f);
-			Text(Sub, FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.78f), 0.72f, SubCol);
+			Text(Sub, FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.56f), 0.75f, SubCol);
 		}
+		Text(TEXT("SCORE ") + Number(LabyrinthRules::LevelScores[Level - 1]), FVector2D(Rect.GetCenter().X, Rect.Min.Y + CellH * 0.82f), 0.9f,
+			bBeaten ? FLinearColor(0.55f, 1.f, 0.5f) : FLinearColor(1.f, 0.88f, 0.45f));
 
 		// (Locked ones too: one a day may be played, and a second tap says so.)
 		MenuButtons.Add({ Rect, EMenuButton::LabyrinthLevel, Level });
