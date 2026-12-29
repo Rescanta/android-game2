@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "World/LakeTerrain.h"
 #include "Enemy/EnemyBrains.h"
 #include "Player/Weapons.h"
 #include "World/CastleLayout.h"
@@ -287,6 +288,18 @@ namespace CastleSurvivalRules
 		{
 			return WaveInDay(Wave) == WavesPerDay && RemainingFlyers <= WaveSize - 1 ? CountOnDay(DayOfWave(Wave)) : 0;
 		}
+		/** LAKE day 14: two come with the brute with the axe (user's wish), as strong as day 7's (about the giant with the bow's health; day 8's are nearly twice that). */
+		constexpr int32 LakeCount = 2;
+		constexpr int32 LakeWave = 7 * WavesPerDay;
+		constexpr float LakeBesideM = 6.f; // to either side of him
+		/**
+		 * They come over the tops of the trees in the fog (user's wish), not out from under them: up behind the fog where nobody sees them,
+		 * across at OverTreesM (their feet above the ground), then down along a slope to their own height as they get near.
+		 */
+		constexpr float OverTreesM = FLakeTerrain::FogTreeTopMetres + 2.f;
+		constexpr float GlideSlope = 0.2f;
+		constexpr float GlideEndsM = 20.f;
+		inline float GlideHeightM(float DistanceM) { return FMath::Clamp(FlyHeightM + GlideSlope * (DistanceM - GlideEndsM), FlyHeightM, OverTreesM); }
 		/** Where they take off: corners of the yard (metres, castle frame), the ones furthest from the player first. */
 		ANDROIDGAME2_API TArray<FVector> TakeOffPoints(const FVector& PlayerM);
 	}

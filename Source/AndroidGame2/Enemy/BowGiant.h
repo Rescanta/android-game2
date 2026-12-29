@@ -174,6 +174,7 @@ struct ANDROIDGAME2_API FLakeFinale
 	bool bOn = false;
 	bool bBowGiantCame = false;
 	bool bBruteCame = false;
+	bool bFireCame = false; // the fire breathers who come with him, once
 	bool bBruteDead = false;
 	bool bCrocodileCame = false;
 	bool bWon = false;

@@ -275,6 +275,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`AFPSHUD::DrawBowGiantBar`). 5 s after his death the castle's BOSS BRUTE WITH THE AXE comes out of the woods too; once HE is
   dead the hut stops and the enemies flee into the woods (gone once in the fog) or hide in it; 5 s later the CROCODILE comes out of the lake, and ITS death wins the day (fanfare, banner, victory). Both bosses are extra
   (`bCountsForLevel` false: the waves go on around them) and always shown as orange dots on the minimap. Shots `33*`, `34`, `10m*`, `10n*`.
+  With the brute come 2 FIRE BREATHERS of Castle Defence (user's wish; `CastleSurvivalRules::FireFlyer::Lake*`, day 7's health x2.25, extra, `ALakeGameMode::SpawnLakeFireFlyers`): up behind the solid fog, then ACROSS OVER THE TOPS of the
+  trees in the fog (user's wish; `FLakeTerrain::FogTreeTopMetres`, `AEnemyCreature::EnterOverTrees / TickOverTrees`) and down a long glide to the player; they needn't be killed, they flee with the others once he is dead. Test `LastDay.FireBreathers`, shots `33d2`, `33d3`.
   The day's waves are ENDLESS (`FLevelPlan::bEndless`: 10 spears, 2 giants + 8 spears, 10 spears...; the next as on every Lake day) until the brute
   with the axe is dead; no snakes / flyers / mosquitoes that day. ARCHERS IN THE HUT ON LEGS (`World/HutArchers.h` rules + `FHutGarrison`,
   `ALakeGameMode::TickHutArchers`, `AEnemyCreature::StationInHut`): 2 shoot from the porch (across the whole lake), 2 wait inside and replace the dead ones, a
