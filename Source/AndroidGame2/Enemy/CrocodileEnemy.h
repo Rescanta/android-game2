@@ -5,7 +5,7 @@
 #include "CrocodileEnemy.generated.h"
 
 /**
- * Lake day 12's last enemy (FLakeFinale): once the brute with the axe is dead and the others have run off, the lake's
+ * Lake day 14's last enemy (FLakeFinale): once the brute with the axe is dead and the others have run off, the lake's
  * crocodile comes out on land behind the player and runs after them; one bite kills (CrocodileRules). Its death wins the
  * day. Whoever goes into the lake is swum after: straight there, under water where it is deep enough, and up at them for
  * the bite. (The one that strikes at once in the water is this one: it is gone from the lake.)

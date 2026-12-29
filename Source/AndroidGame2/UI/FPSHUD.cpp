@@ -1207,9 +1207,9 @@ void AFPSHUD::DrawMenu()
 	}
 	if (bDayEnd && GM && GM->IsLakeVictory())
 	{
-		// Lake Day 12 cleared: campaign victory + New Game+ save & replay from Day 1 with all gear & money.
+		// Lake Day 14 cleared: campaign victory + New Game+ save & replay from Day 1 with all gear & money.
 		Text(TEXT("VICTORY!"), FVector2D(W * 0.5f, H * 0.07f), 3.4f, FLinearColor(1.f, 0.85f, 0.2f));
-		Text(TEXT("The Lake is safe: all 12 missions done!"), FVector2D(W * 0.5f, H * 0.145f), 1.1f, White);
+		Text(FString::Printf(TEXT("The Lake is safe: all %d missions done!"), LevelPlans::MaxLakeDays), FVector2D(W * 0.5f, H * 0.145f), 1.1f, White);
 		const FRunStats& Run = GM->GetRunStats();
 		const FLinearColor Dark(0.f, 0.f, 0.f, 0.9f), Gold(1.f, 0.85f, 0.2f);
 		// The time, the biggest line; then every day's own.
@@ -2723,11 +2723,9 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 	{
 		Text(FString::Printf(TEXT("Wave %d"), Waves.Wave + 1), FVector2D(W * 0.5f, 158.f * UIScale), 0.85f, FLinearColor(1.f, 1.f, 1.f, 0.75f));
 	}
-	else if (Waves.Current())
+	else if (Waves.WaveNumber() > 0)
 	{
-		const bool bBig = Waves.IsBigWave();
-		Text(FString::Printf(TEXT("Wave %d / %d%s"), Waves.Wave + 1, Waves.Plan.Waves.Num(), bBig ? TEXT("  -  BIG WAVE") : TEXT("")), FVector2D(W * 0.5f, 158.f * UIScale), 0.85f,
-			bBig ? FLinearColor(1.f, 0.35f, 0.2f, 1.f) : FLinearColor(1.f, 1.f, 1.f, 0.75f));
+		Text(FString::Printf(TEXT("Wave %d / %d"), Waves.WaveNumber(), Waves.Plan.NumWaves()), FVector2D(W * 0.5f, 158.f * UIScale), 0.85f, FLinearColor(1.f, 1.f, 1.f, 0.75f));
 	}
 	// The day's enemies outside the waves.
 	TArray<FString> Extras;
@@ -2862,14 +2860,14 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 		OutlinedText(FString::Printf(TEXT("then the BRUTE WITH THE AXE: %d HP, one blow kills"), FMath::RoundToInt(CastleSurvivalRules::BossBrute::Health * LevelPlans::LakeHealthFactor)),
 			FVector2D(W * 0.5f, H * 0.617f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	}
-	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: %s"), Plan.Total(), Plan.Waves.Num(), *Plan.NextWaveText());
+	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: %s"), Plan.Total(), Plan.NumWaves(), *Plan.NextWaveText());
 	if (Plan.bEndless)
 	{
 		Extra = TEXT("The waves and the archers keep coming until the brute with the axe is dead  -  then beware of the lake behind you: its crocodile is the last enemy");
 	}
-	if (const int32 Big = Plan.NumBigWaves())
+	if (const float Calm = Plan.Waves[0].Delay; Calm > 0.f)
 	{
-		Extra += FString::Printf(TEXT("  -  %d big wave%s"), Big, Big == 1 ? TEXT("") : TEXT("s"));
+		Extra += FString::Printf(TEXT("  -  %.0f s of calm first"), Calm);
 	}
 	if (Plan.HutArchers > 0)
 	{
@@ -3026,7 +3024,7 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 		Circle(P, 7.f * UIScale, FLinearColor(0.f, 0.f, 0.f, 0.8f), 12);
 		Circle(P, 5.5f * UIScale, FLinearColor(1.f, 0.08f, 0.05f, 1.f), 12);
 	}
-	// Day 12's bosses always, bigger.
+	// Day 14's bosses always, bigger.
 	for (const AEnemyBase* Boss : Bosses)
 	{
 		if (Boss)
@@ -4159,18 +4157,17 @@ void AFPSHUD::DrawInfo()
 
 	if (InfoTab == EInfoTab::Waves)
 	{
-		InfoLevel = FMath::Clamp(InfoLevel, 1, GameInfo::NumDistinctLevels);
-		// Level selector buttons: L1 .. L9+.
+		InfoLevel = FMath::Clamp(InfoLevel, 1, LevelPlans::MaxLakeDays);
+		// Level selector buttons.
 		const float LBtnGap = 12.f * S;
-		const float NBtn = float(GameInfo::NumDistinctLevels);
+		const float NBtn = float(LevelPlans::MaxLakeDays);
 		const float LBtnW = (TableW - (NBtn - 1.f) * LBtnGap) / NBtn;
 		const float LBtnY = H * 0.19f;
 		const float LBtnH = 96.f * S;
-		for (int32 L = 1; L <= GameInfo::NumDistinctLevels; ++L)
+		for (int32 L = 1; L <= LevelPlans::MaxLakeDays; ++L)
 		{
 			const float LX = X0 + (L - 1) * (LBtnW + LBtnGap);
-			const FString Lbl = L == GameInfo::NumDistinctLevels ? FString::Printf(TEXT("M%d+"), L) : FString::Printf(TEXT("M%d"), L);
-			AddButton(FBox2D(FVector2D(LX, LBtnY), FVector2D(LX + LBtnW, LBtnY + LBtnH)), Lbl, EMenuButton::InfoLevel, L, InfoLevel == L, true, 1.3f);
+			AddButton(FBox2D(FVector2D(LX, LBtnY), FVector2D(LX + LBtnW, LBtnY + LBtnH)), FString::Printf(TEXT("M%d"), L), EMenuButton::InfoLevel, L, InfoLevel == L, true, 1.3f);
 		}
 
 		const GameInfo::FLevelWaveTable Table = GameInfo::WaveTableForLevel(InfoLevel, FGameSettings::Get().EnemyCountScale());
@@ -4226,10 +4223,8 @@ void AFPSHUD::DrawInfo()
 		for (int32 i = StartIdx; i < EndIdx; ++i)
 		{
 			const GameInfo::FWaveInfoRow& R = Table.Rows[i];
-			const FString Lbl = R.bBig ? FString::Printf(TEXT("Wave %d (BIG)"), R.WaveNumber) : FString::Printf(TEXT("Wave %d"), R.WaveNumber);
-			const FLinearColor Bg = R.bBig ? FLinearColor(0.28f, 0.08f, 0.06f, 0.65f) : ((i - StartIdx) % 2 == 0 ? EvenBg : OddBg);
-			const FLinearColor Col = R.bBig ? FLinearColor(1.f, 0.42f, 0.25f, 1.f) : FLinearColor::White;
-			DrawWaveRow(Lbl, R, RowH, Bg, Col);
+			const FString Lbl = R.WaveNumber > 0 ? FString::Printf(TEXT("Wave %d"), R.WaveNumber) : FString(TEXT("Before wave 1"));
+			DrawWaveRow(Lbl, R, RowH, (i - StartIdx) % 2 == 0 ? EvenBg : OddBg, FLinearColor::White);
 		}
 		Y += 4.f * S;
 		DrawWaveRow(TEXT("TOTAL"), Table.Totals, 48.f * S, HeaderBg, Accent);

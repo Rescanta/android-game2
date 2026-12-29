@@ -41,14 +41,17 @@ namespace LevelTestsLocal
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLevelOneTest, "AndroidGame2.Level.One", LevelTestsLocal::Flags)
 bool FLevelOneTest::RunTest(const FString& Parameters)
 {
-	// The user's list for missions 1-8: per wave how many of each kind, and when the next one comes.
-	enum { Spear, Bow, Fly, Giant, Tree, Twisted, Anaconda, Brute, Kinds };
+	// The user's list: per wave how many of each kind, and when the next one comes.
+	enum { Spear, Bow, Fly, Giant, Tree, Twisted, Anaconda, Brute, Runner, Kinds };
 	struct FWant
 	{
-		TArray<TArray<int32>> Waves; // {spear, bow, fly, giant, tree, twisted, anaconda, brute}
+		TArray<TArray<int32>> Waves; // {spear, bow, fly, giant, tree, twisted, anaconda, brute, runner}
 		TArray<int32> NextAt;
 		TArray<int32> MaxAlive;
 		int32 Hut;
+		ESpawnFrom From = ESpawnFrom::Start;
+		int32 Intro = 0;
+		TArray<float> Delays;
 	};
 	const TArray<FWant> Want = {
 		{ { { 4 }, { 6 }, { 10 }, { 8, 2 } }, { 0, 4, 4, 4 }, { 10, 10, 10, 10 }, 0 },
@@ -59,13 +62,23 @@ bool FLevelOneTest::RunTest(const FString& Parameters)
 		{ { { 8, 0, 3 }, { 5, 0, 6 }, { 8, 6 }, { 0, 0, 0, 1 }, { 0, 0, 0, 0, 20 }, { 0, 0, 0, 0, 0, 20, 1 } }, { 6, 6, 6, 0, 0, 0 }, { 11, 11, 11, 21, 21, 21 }, 18 },
 		{ { { 0, 8, 0, 0, 0, 0, 0, 3 }, { 0, 4, 0, 0, 0, 0, 0, 6 }, { 0, 0, 0, 0, 0, 0, 0, 10 }, { 0, 10, 0, 1 } }, { 6, 6, 6, 6 }, { 12, 12, 12, 12 }, 12 },
 		{ { { 18 }, { 12 }, { 10, 0, 0, 2 }, { 10 }, { 10, 0, 0, 3 } }, { 10, 10, 10, 10, 10 }, { 18, 18, 18, 18, 18 }, 18 },
+		{ { { 0, 0, 0, 0, 0, 0, 0, 0, 1 }, { 0, 0, 0, 0, 0, 0, 0, 0, 3 }, { 0, 3, 0, 0, 0, 0, 0, 7 }, { 0, 3, 0, 0, 0, 0, 0, 7 }, { 0, 3, 0, 0, 0, 0, 0, 7 }, { 0, 7, 0, 0, 0, 0, 0, 4 } },
+			{ 0, 0, 5, 5, 5, 5 }, { 12, 12, 12, 12, 12, 12 }, 18, ESpawnFrom::Player, 2, { 15.f, 10.f, 10.f } },
+		{ { { 30 }, { 30 }, { 30 }, { 30 }, { 30 } }, { 29, 29, 29, 29, 29 }, { 30, 30, 30, 30, 30 }, 0 },
+		{ { { 0, 0, 0, 4 }, { 0, 0, 0, 4 }, { 0, 0, 0, 4 }, { 0, 0, 0, 4 }, { 0, 0, 0, 4 } }, { 3, 3, 3, 3, 3 }, { 4, 4, 4, 4, 4 }, 0 },
+		{ { { 0, 0, 0, 0, 0, 0, 0, 0, 1 }, { 0, 6, 0, 0, 0, 0, 0, 10 }, { 0, 6, 0, 0, 0, 0, 1, 10 }, { 0, 6, 0, 0, 0, 0, 0, 10 }, { 0, 6, 0, 0, 0, 0, 1, 10 }, { 0, 6, 0, 0, 0, 0, 0, 10 } },
+			{ 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, 0, ESpawnFrom::Player, 0, { 10.f, 10.f } },
+		{ { { 0, 0, 0, 0, 0, 0, 0, 0, 2 }, { 0, 0, 6, 0, 0, 0, 0, 10 }, { 0, 0, 6, 1, 0, 0, 0, 10 }, { 0, 0, 6, 0, 0, 0, 0, 10 }, { 0, 0, 6, 1, 0, 0, 0, 10 }, { 0, 0, 6, 0, 0, 0, 0, 10 } },
+			{ 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, 0, ESpawnFrom::Player, 0, { 10.f, 10.f } },
 	};
-	for (int32 Level = 1; Level <= 8; ++Level)
+	TestEqual(TEXT("all but the last (LastDay.Waves)"), Want.Num(), LevelPlans::MaxLakeDays - 1);
+	for (int32 Level = 1; Level <= Want.Num(); ++Level)
 	{
 		const FLevelPlan P = LevelPlans::Make(Level);
 		const FWant& W = Want[Level - 1];
 		const FString Name = FString::Printf(TEXT("mission %d"), Level);
-		TestTrue(Name + TEXT(" is the user's own"), P.bCustom && !P.bEndless);
+		TestTrue(Name + TEXT(" ends"), !P.bEndless);
+		TestTrue(Name + TEXT(": waves before wave 1"), P.Intro == W.Intro && P.NumWaves() == W.Waves.Num() - W.Intro);
 		TestEqual(Name + TEXT(": archers in the hut"), P.HutArchers, W.Hut);
 		if (!TestEqual(Name + TEXT(": waves"), P.Waves.Num(), W.Waves.Num()))
 		{
@@ -80,7 +93,7 @@ bool FLevelOneTest::RunTest(const FString& Parameters)
 			const bool bSpears = W.Waves[i][Spear] > 0;
 			for (const FSpawnUnit& U : Wave.Units)
 			{
-				const int32 K = U.Variant == EEnemyVariant::Brute ? Brute : U.Kind == EEnemyKind::Spear ? Spear : U.Kind == EEnemyKind::Archer ? Bow : U.Kind == EEnemyKind::Flyer ? Fly
+				const int32 K = U.Variant == EEnemyVariant::Brute ? Brute : U.Variant == EEnemyVariant::Runner ? Runner : U.Kind == EEnemyKind::Spear ? Spear : U.Kind == EEnemyKind::Archer ? Bow : U.Kind == EEnemyKind::Flyer ? Fly
 					: U.Kind == EEnemyKind::Giant ? Giant : U.Kind == EEnemyKind::Tree ? Tree : U.Kind == EEnemyKind::Sentinel ? Twisted : U.Kind == EEnemyKind::Anaconda ? Anaconda : INDEX_NONE;
 				if (TestTrue(At + TEXT(": a kind of the list"), K != INDEX_NONE))
 				{
@@ -99,7 +112,9 @@ bool FLevelOneTest::RunTest(const FString& Parameters)
 				{
 					TestFalse(At + TEXT(": only flyers carry"), U.HasPassenger());
 				}
-				TestEqual(At + TEXT(": from all round the lake"), U.bAround, Level == 6 && i >= 4);
+				const ESpawnFrom From = Level == 6 && i >= 4 ? ESpawnFrom::AllRound : i < P.Intro ? ESpawnFrom::PlayerNearest
+					: Level == 13 && U.Kind == EEnemyKind::Giant ? (i == 2 ? ESpawnFrom::PlayerAcross : ESpawnFrom::PlayerClose) : W.From;
+				TestTrue(At + TEXT(": where from"), U.From == From);
 			}
 			for (int32 k = 0; k < Kinds; ++k)
 			{
@@ -108,7 +123,7 @@ bool FLevelOneTest::RunTest(const FString& Parameters)
 			TestEqual(At + TEXT(": the next at"), Wave.NextAt, W.NextAt[i]);
 			TestEqual(At + TEXT(": at once"), Wave.MaxAlive, W.MaxAlive[i]);
 			TestEqual(At + TEXT(": there from the start"), Wave.bOpening, Level == 1 && i == 0);
-			TestFalse(At + TEXT(": no big waves"), Wave.bBig);
+			TestEqual(At + TEXT(": calm before it"), Wave.Delay, W.Delays.IsValidIndex(i) ? W.Delays[i] : 0.f);
 			int32 Listed = Snakes;
 			for (const int32 N : W.Waves[i])
 			{
@@ -126,7 +141,8 @@ bool FLevelOneTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("mission 1's waves"), LevelPlans::Make(1).NextWaveText(), FString(TEXT("the next comes when 4 or fewer are left (after the first: when all are dead)")));
 	TestEqual(TEXT("mission 2's waves"), LevelPlans::Make(2).NextWaveText(), FString(TEXT("the next comes when 6 or fewer are left")));
 	TestEqual(TEXT("mission 6's waves"), LevelPlans::Make(6).NextWaveText(), FString(TEXT("the next comes when 6 or fewer are left, from wave 4 on only when all are dead")));
-	TestEqual(TEXT("mission 9's waves"), LevelPlans::Make(9).NextWaveText(), FString(TEXT("the next comes when all are dead")));
+	TestEqual(TEXT("mission 9's waves"), LevelPlans::Make(9).NextWaveText(), FString(TEXT("the next comes when 5 or fewer are left")));
+	TestEqual(TEXT("mission 12's waves"), LevelPlans::Make(12).NextWaveText(), FString(TEXT("the next comes when all are dead")));
 	// The rest of the shorthand, spaces or not.
 	const TArray<FWave> Short = LevelPlans::Parse(TEXT("1z9y, 16s 1a"));
 	TestTrue(TEXT("shorthand"), Short.Num() == 2 && Short[0].Enemies() == 10 && Short[1].Enemies() == 17 && Short[1].Units[0].Kind == EEnemyKind::Spider);
@@ -137,12 +153,12 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLevelAlliesTest, "AndroidGame2.Level.Allies", 
 bool FLevelAlliesTest::RunTest(const FString& Parameters)
 {
 	FRandomStream Rng(7);
-	int32 Fighter[13] = {}, Gunner[13] = {};
+	int32 Fighter[LevelPlans::MaxLakeDays + 1] = {}, Gunner[LevelPlans::MaxLakeDays + 1] = {};
 	for (int32 i = 0; i < 1200; ++i)
 	{
 		const FLakeAllies A = FLakeAllies::Draw(Rng);
 		TestTrue(TEXT("each on another one of missions 5-8"), A.IsSet());
-		for (int32 Level = 1; Level <= 12; ++Level)
+		for (int32 Level = 1; Level <= LevelPlans::MaxLakeDays; ++Level)
 		{
 			Fighter[Level] += A.FighterHelps(Level) ? 1 : 0;
 			Gunner[Level] += A.GunnerHelps(Level) ? 1 : 0;
@@ -150,7 +166,7 @@ bool FLevelAlliesTest::RunTest(const FString& Parameters)
 			TestFalse(TEXT("a fallen gunner never comes back"), A.GunnerHelps(Level, true));
 		}
 	}
-	for (int32 Level = 1; Level <= 12; ++Level)
+	for (int32 Level = 1; Level <= LevelPlans::MaxLakeDays; ++Level)
 	{
 		const bool bDrawn = Level >= 5 && Level <= 8;
 		TestTrue(FString::Printf(TEXT("fighter on mission %d: %d of 1200"), Level, Fighter[Level]), bDrawn ? FMath::Abs(Fighter[Level] - 300) < 75 : Fighter[Level] == 0);
@@ -161,38 +177,47 @@ bool FLevelAlliesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLevelComputedTest, "AndroidGame2.Level.Computed", LevelTestsLocal::Flags)
-bool FLevelComputedTest::RunTest(const FString& Parameters)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCalmStartTest, "AndroidGame2.Level.CalmStart", LevelTestsLocal::Flags)
+bool FCalmStartTest::RunTest(const FString& Parameters)
 {
-	TestEqual(TEXT("no snakes in the 7-minute count (they come on their own)"), LevelPlans::SevenMinuteCount(EEnemyKind::Snake, 1), 0);
-	for (int32 Level = 9; Level <= 11; ++Level)
+	// Mission 9: 15 s of calm, a runner; 10 s after its death three more; 10 s after theirs wave 1.
+	auto CalmFor = [this](FWaveRun& R, float Seconds, const TCHAR* What)
 	{
-		const FLevelPlan P = LevelPlans::Make(Level);
-		TestFalse(FString::Printf(TEXT("level %d computed"), Level), P.bCustom);
-		TestEqual(TEXT("6 waves"), P.Waves.Num(), LevelPlans::MaxWaves);
-		int32 Sum = 0;
-		for (int32 i = 0; i < P.Waves.Num(); ++i)
-		{
-			const FWave& W = P.Waves[i];
-			Sum += W.Enemies();
-			TestEqual(FString::Printf(TEXT("level %d wave %d big every 3rd"), Level, i + 1), W.bBig, (i + 1) % LevelPlans::BigWaveEvery == 0);
-			TestTrue(TEXT("the next once all are dead"), W.NextAt == 0 && W.MaxAlive == 0);
-			for (const FSpawnUnit& U : W.Units)
-			{
-				if (U.Kind == EEnemyKind::Flyer)
-				{
-					TestEqual(TEXT("flyers always in threes"), U.Count, 3);
-					TestTrue(TEXT("each flyer group carries a spear creature or a snake"), U.Passenger == EEnemyKind::Spear || U.Passenger == EEnemyKind::Snake);
-				}
-			}
-		}
-		TestEqual(FString::Printf(TEXT("level %d waves add up"), Level), Sum + P.HutArchers, P.Total());
-		TestEqual(TEXT("archers in the hut"), P.HutArchers, 18);
-		const int32 GiantsInWave1 = P.Waves[0].Units.FilterByPredicate([](const FSpawnUnit& U) { return U.Kind == EEnemyKind::Giant; }).Num();
-		TestTrue(FString::Printf(TEXT("day %d: its one giant comes in wave 1"), Level), GiantsInWave1 == 1 && P.CountOf(EEnemyKind::Giant) == 1);
+		R.Tick(Seconds - 0.1f);
+		TestFalse(FString::Printf(TEXT("%s: not yet"), What), R.Advance(0, 0));
+		TestTrue(FString::Printf(TEXT("%s: nothing else comes"), What), R.IsQuiet());
+		R.Tick(0.2f);
+		TestTrue(FString::Printf(TEXT("%s: now"), What), R.Advance(0, 0));
+	};
+	FWaveRun R;
+	R.Start(LevelPlans::Make(9));
+	CalmFor(R, 15.f, TEXT("the first runner"));
+	TestTrue(TEXT("one runner, before wave 1"), R.Current()->Enemies() == 1 && R.WaveNumber() < 1);
+	R.Tick(300.f);
+	TestFalse(TEXT("while it lives nothing comes, however long"), R.Advance(1, 0));
+	CalmFor(R, 10.f, TEXT("three runners"));
+	TestTrue(TEXT("three of them"), R.Current()->Enemies() == 3 && R.WaveNumber() < 1);
+	TestFalse(TEXT("one left"), R.Advance(1, 0));
+	CalmFor(R, 10.f, TEXT("wave 1"));
+	TestTrue(TEXT("wave 1 of 4, the calm is over"), R.WaveNumber() == 1 && R.Plan.NumWaves() == 4 && !R.IsQuiet());
+	TestTrue(TEXT("wave 2 at once with 5 left"), !R.Advance(6, 0) && R.Advance(5, 0));
+
+	// Missions 12 and 13: 10 s before and after the first wave.
+	for (const int32 Level : { 12, 13 })
+	{
+		R.Start(LevelPlans::Make(Level));
+		CalmFor(R, 10.f, TEXT("wave 1"));
+		TestTrue(TEXT("wave 1: only runners"), R.WaveNumber() == 1 && R.Current()->Enemies() == Level - 11 && R.Current()->Units[0].Variant == EEnemyVariant::Runner);
+		TestFalse(TEXT("wave 1 lives"), R.Advance(1, 0));
+		CalmFor(R, 10.f, TEXT("wave 2"));
+		TestTrue(TEXT("then no more calm"), !R.IsQuiet() && !R.Advance(1, 0) && R.Advance(0, 0));
 	}
-	const FWave Big = LevelPlans::BigWave();
-	TestTrue(TEXT("big wave is bigger"), Big.bBig && Big.Enemies() > LevelPlans::WaveSize);
+	// Every other mission starts at once.
+	for (const int32 Level : { 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 14 })
+	{
+		R.Start(LevelPlans::Make(Level));
+		TestTrue(FString::Printf(TEXT("mission %d starts at once"), Level), !R.IsQuiet() && R.Advance(0, 0));
+	}
 	return true;
 }
 
@@ -241,6 +266,7 @@ bool FWaveRunTest::RunTest(const FString& Parameters)
 				{
 					Queued += U.Enemies();
 				}
+				G.Tick(1.f);
 				const int32 At = G.Current() ? G.Current()->NextAt : 0;
 				if (G.Advance(Alive, Queued))
 				{
@@ -553,10 +579,10 @@ bool FEnemyCountTest::RunTest(const FString& Parameters)
 		for (const float Scale : { 1.f / 3.f, 0.5f, 1.3f, 2.f, 3.f })
 		{
 			const FLevelPlan Q = LevelPlans::Scaled(P, Scale);
-			bool bOk = Q.Waves.Num() == P.Waves.Num() && Q.bEndless == P.bEndless && Q.bFighter == P.bFighter;
+			bool bOk = Q.Waves.Num() == P.Waves.Num() && Q.bEndless == P.bEndless && Q.bFighter == P.bFighter && Q.Intro == P.Intro;
 			for (int32 i = 0; bOk && i < P.Waves.Num(); ++i)
 			{
-				bOk &= Q.Waves[i].Enemies() == FGameSettings::ScaledCount(P.Waves[i].Enemies(), Scale) && Q.Waves[i].bBig == P.Waves[i].bBig;
+				bOk &= Q.Waves[i].Enemies() == FGameSettings::ScaledCount(P.Waves[i].Enemies(), Scale) && Q.Waves[i].Delay == P.Waves[i].Delay;
 				for (const FSpawnUnit& U : Q.Waves[i].Units)
 				{
 					bOk &= U.Count >= 1 && U.Count <= (U.Kind == EEnemyKind::Flyer ? 3 : 1);
@@ -717,6 +743,108 @@ bool FStartGunsTest::RunTest(const FString& Parameters)
 			TestEqual(TEXT("40 bullets"), A.StateOfSlot(A.FindSlot(EWeapon::Rifle)).TotalAmmo(), 40);
 			GM->GoToDay(3);
 			TestEqual(TEXT("mission 3: nothing"), Lying().Num(), 0);
+		}
+	}
+	GEngine->DestroyWorldContext(World);
+	World->DestroyWorld(false);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCalmStartPlayedTest, "AndroidGame2.Level.CalmStartPlayed", LevelTestsLocal::Flags)
+bool FCalmStartPlayedTest::RunTest(const FString& Parameters)
+{
+	// Missions 9 and 13 as the game itself plays them, their first enemies killed as they come.
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("CalmStartWorld"));
+	FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
+	Context.SetCurrentWorld(World);
+	World->SetGameInstance(NewObject<UGameInstance>(GEngine));
+	World->GetWorldSettings()->DefaultGameMode = ALakeGameMode::StaticClass();
+	const FURL URL;
+	World->SetGameMode(URL);
+	World->InitializeActorsForPlay(URL);
+	World->BeginPlay();
+	World->GetWorldSettings()->NotifyBeginPlay();
+	const ALakeWorld* Lake = World->SpawnActor<ALakeWorld>();
+	ALakeGameMode* GM = World->GetAuthGameMode<ALakeGameMode>();
+	APlayerController* PC = World->SpawnActor<APlayerController>();
+	if (TestTrue(TEXT("game mode"), Lake && GM && PC))
+	{
+		PC->Possess(World->SpawnActor<AFPSCharacter>(AFPSCharacter::StaticClass(), Lake->GetPlayerSpawnTransform()));
+		GM->StartNewGame(false);
+		AFPSCharacter* Player = Cast<AFPSCharacter>(PC->GetPawn());
+		auto Alive = [GM]
+		{
+			TArray<AEnemyBase*> Out;
+			for (AEnemyBase* E : GM->GetEnemies())
+			{
+				if (IsValid(E) && !E->IsDead())
+				{
+					Out.Add(E);
+				}
+			}
+			return Out;
+		};
+		// Seconds until somebody comes (-1 = nobody within Max).
+		auto NextIn = [&](float Max)
+		{
+			for (float T = 0.f; T < Max; T += 1.f / 30.f)
+			{
+				++GFrameCounter;
+				World->Tick(LEVELTICK_All, 1.f / 30.f);
+				if (Alive().Num() > 0)
+				{
+					return T;
+				}
+			}
+			return -1.f;
+		};
+		auto RunFor = [&](float Seconds)
+		{
+			for (float T = 0.f; T < Seconds; T += 1.f / 30.f)
+			{
+				++GFrameCounter;
+				World->Tick(LEVELTICK_All, 1.f / 30.f);
+			}
+		};
+		auto Runners = [&](int32 Want, bool bNearest, const TCHAR* What)
+		{
+			RunFor(1.f); // (one every 0.2 s)
+			const TArray<AEnemyBase*> All = Alive();
+			TestEqual(FString::Printf(TEXT("%s: how many"), What), All.Num(), Want);
+			for (AEnemyBase* E : All)
+			{
+				const AEnemyCreature* C = Cast<AEnemyCreature>(E);
+				const float Away = FVector::Dist2D(E->GetActorLocation(), Player->GetActorLocation()) / 100.f;
+				TestTrue(FString::Printf(TEXT("%s: a runner, %.0f m away"), What, Away), C && C->GetVariant() == EEnemyVariant::Runner && (!bNearest || Away < 125.f));
+				E->TakeDamage(1.e7f, FDamageEvent(), nullptr, nullptr);
+			}
+			TestEqual(FString::Printf(TEXT("%s: all dead"), What), Alive().Num(), 0);
+		};
+		if (TestNotNull(TEXT("player"), Player))
+		{
+			Player->SetInvincible(1000.f);
+			GM->GoToDay(9);
+			GM->ContinueFromBriefing();
+			TestNearlyEqual(TEXT("mission 9: the first after 15 s, no snake or archer before"), NextIn(30.f), 15.f, 0.3f);
+			Runners(1, true, TEXT("mission 9, the first"));
+			TestNearlyEqual(TEXT("three more 10 s later"), NextIn(30.f), 10.f, 0.3f);
+			Runners(3, true, TEXT("mission 9, the next"));
+			TestEqual(TEXT("still before wave 1"), GM->GetWaves().WaveNumber(), 0);
+			TestNearlyEqual(TEXT("wave 1 10 s later"), NextIn(30.f), 10.f, 0.3f);
+			RunFor(4.f);
+			TestEqual(TEXT("wave 1"), GM->GetWaves().WaveNumber(), 1);
+			TestTrue(FString::Printf(TEXT("its 10 and the first archers in the hut (%d)"), Alive().Num()), Alive().Num() >= 10);
+			TestEqual(TEXT("archers in the hut to kill"), GM->GetHutArchersLeft(), 18);
+
+			GM->GoToDay(13);
+			GM->ContinueFromBriefing();
+			TestNearlyEqual(TEXT("mission 13: the first after 10 s"), NextIn(30.f), 10.f, 0.3f);
+			Runners(2, false, TEXT("mission 13, wave 1"));
+			TestNearlyEqual(TEXT("wave 2 10 s later"), NextIn(30.f), 10.f, 0.3f);
+			TestEqual(TEXT("no hut"), GM->GetHutArchersLeft(), 0);
+
+			GM->GoToDay(99);
+			TestEqual(TEXT("no mission after the last"), GM->GetDayClock().Day, LevelPlans::MaxLakeDays);
 		}
 	}
 	GEngine->DestroyWorldContext(World);

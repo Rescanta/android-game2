@@ -15,7 +15,7 @@
     Guns & Monsters is a first-person shooter for your phone. In every mission new waves attack: creatures with spears, archers, flying goblins, giant snakes and giants with spiked clubs. Beat them all, earn money, buy better weapons and take on the next mission.
 
     THE LAKE
-    • 12 missions, each with its own monsters to beat, and two bosses at the end
+    • 14 missions, each with its own monsters to beat, and two bosses at the end
     • Fight all the way round a big lake, in the house, in the woods and in a big old castle you can climb to the top
     • Choose one special item: a gun that confuses monsters, a wire that pulls you through the air, boots for double jumps and more
     • A hut on chicken legs that really walks

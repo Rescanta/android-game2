@@ -5,7 +5,7 @@
 
 /**
  * Archers live in the hut on chicken legs on some Lake days (CountOnDay): so many in all, who must all be killed for the day to end;
- * day 12: ever new ones until the main enemy (the brute with the axe) is dead. Two stand
+ * day 14: ever new ones until the main enemy (the brute with the axe) is dead. Two stand
  * on the porch and shoot, two wait inside; when one on the porch dies a waiting one walks out and takes his place, and a
  * new one appears inside a little later. Plain C++, unit tested. Metres in the hut's frame (ChickenHutRules).
  */
@@ -16,9 +16,9 @@ namespace HutArcherRules
 	constexpr int32 Waiting = 2;
 	constexpr int32 Total = Posts + Waiting;
 	/** The last day but one: after it they never end. */
-	constexpr int32 LastLimitedDay = 11;
-	/** How many must be killed on this day (user's list; 0 = the hut isn't there; day 12's never end and don't count). */
-	inline int32 CountOnDay(int32 Day) { return Day == 5 ? 14 : Day == 7 ? 12 : Day >= 6 && Day <= LastLimitedDay ? 18 : 0; }
+	constexpr int32 LastLimitedDay = 13;
+	/** How many must be killed on this day (user's list; 0 = the hut isn't there; day 14's never end and don't count). */
+	inline int32 CountOnDay(int32 Day) { return Day == 5 ? 14 : Day == 7 ? 12 : Day >= 6 && Day <= 9 ? 18 : 0; }
 	/** The hut is on the map only when archers are in it. */
 	inline bool IsHutOnDay(int32 Day) { return Day > LastLimitedDay || CountOnDay(Day) > 0; }
 	/** A new archer in the hut this long after there was room for one (one at a time). */

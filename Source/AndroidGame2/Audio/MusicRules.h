@@ -23,7 +23,7 @@ enum class EMusicTrack : uint8
 	LakeIntense,
 	LakeBriefing,  // the screen before each Lake day (calm, no drums)
 	LakeLate,      // Lake Day 6 onward (Ancient Fortress Dirge)
-	BossLake,      // Lake Day 12's bosses (giant with bow, brute with axe)
+	BossLake,      // Lake Day 14's bosses (giant with bow, brute with axe)
 	Castle,
 	CastleIntense,
 	BossCastle,    // Castle Defence Day 9 final boss (Super-Brute)
@@ -51,7 +51,7 @@ struct FMusicStateInput
 	int32 RemainingEnemies = 0;
 	/** Current day (Lake Day 6+ plays LakeLate). */
 	int32 Day = 1;
-	/** True while the map's final main boss is alive (Lake Day 12 Giant or Castle Day 9 Super-Brute). */
+	/** True while the map's final main boss is alive (Lake Day 14 Giant or Castle Day 9 Super-Brute). */
 	bool bBossActive = false;
 	/** True when the player has added their own custom music in Settings. */
 	bool bHasCustomMusic = false;

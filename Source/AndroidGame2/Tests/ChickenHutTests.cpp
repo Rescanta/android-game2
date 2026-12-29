@@ -331,9 +331,9 @@ bool FChickenHutWalkableTest::RunTest(const FString& Parameters)
 		FVector::Dist2D(Hut->GetActorLocation(), Base) / 100.f));
 	TestTrue(TEXT("The hut walked off"), FVector::Dist2D(Hut->GetActorLocation(), Base) > 1000.f);
 	// Only the days with archers in it have a hut, back at its dock and walking.
-	for (int32 Day = 1; Day <= 12; ++Day)
+	for (int32 Day = 1; Day <= 14; ++Day)
 	{
-		TestEqual(FString::Printf(TEXT("Hut on day %d"), Day), ALakeWorld::IsChickenHutOnDay(Day), Day >= 5);
+		TestEqual(FString::Printf(TEXT("Hut on day %d"), Day), ALakeWorld::IsChickenHutOnDay(Day), (Day >= 5 && Day <= 9) || Day == 14);
 	}
 	auto HitsHut = [&]()
 	{

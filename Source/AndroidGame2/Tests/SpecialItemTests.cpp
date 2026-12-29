@@ -90,24 +90,24 @@ bool FSpecialChoiceTest::RunTest(const FString& Parameters)
 
 	for (int32 Day = 1; Day <= SpecialRules::LastDay; ++Day)
 	{
-		// None: nothing for 11 days, all but instinct on the ground on day 12 (an old save without a choice too).
+		// None: nothing for 13 days, all but instinct on the ground on day 14 (an old save without a choice too).
 		for (const EPlan Plan : { EPlan::None, EPlan::NotChosen })
 		{
 			FArsenal A = FArsenal::Starting();
 			const TArray<EWeapon> Ground = SpecialRules::BeginDay(A, Choice(Plan), Day);
-			TestEqual(FString::Printf(TEXT("None: on the ground on day %d"), Day), Ground.Num(), Day == 12 ? SpecialRules::NumGroundItems : 0);
+			TestEqual(FString::Printf(TEXT("None: on the ground on day %d"), Day), Ground.Num(), Day == 14 ? SpecialRules::NumGroundItems : 0);
 			TestFalse(TEXT("None: never instinct"), Ground.Contains(EWeapon::Instinct) || Choice(Plan).Allows(EWeapon::Instinct, Day));
 			TestEqual(TEXT("None: nothing handed over"), A.NumCarried(), 1);
 			TestFalse(TEXT("None: no boots, no dash"), A.bJumpBoots || A.bDash);
 		}
-		// One: the item on its 6 days only, and never the rest.
+		// One: the item on its 7 days only, and never the rest.
 		for (int32 i = 0; i < SpecialRules::NumItems; ++i)
 		{
 			const EWeapon W = SpecialRules::Item(i);
 			for (const EPlan Plan : { EPlan::FirstHalf, EPlan::LastHalf })
 			{
 				FArsenal A = FArsenal::Starting();
-				const bool bDue = Plan == EPlan::FirstHalf ? Day <= 6 : Day >= 7;
+				const bool bDue = Plan == EPlan::FirstHalf ? Day <= 7 : Day >= 8;
 				const TArray<EWeapon> Ground = SpecialRules::BeginDay(A, Choice(Plan, W), Day);
 				const bool bHas = FArsenal::IsPerk(W) ? A.HasPerk(W) : A.Has(W);
 				TestEqual(FString::Printf(TEXT("%s on day %d (plan %d)"), FWeaponSpec::Get(W).Name, Day, int32(Plan)), bHas, bDue);
@@ -116,11 +116,11 @@ bool FSpecialChoiceTest::RunTest(const FString& Parameters)
 		}
 	}
 
-	// Day 7: the first-half item goes; as the only weapon it leaves the knife behind.
+	// Day 8: the first-half item goes; as the only weapon it leaves the knife behind.
 	FArsenal A = FArsenal::Empty();
 	A.SetSlot(0, EWeapon::DeathKnife);
-	SpecialRules::BeginDay(A, Choice(EPlan::FirstHalf, EWeapon::DeathKnife), 7);
-	TestFalse(TEXT("Taken away on day 7"), A.Has(EWeapon::DeathKnife));
+	SpecialRules::BeginDay(A, Choice(EPlan::FirstHalf, EWeapon::DeathKnife), 8);
+	TestFalse(TEXT("Taken away on day 8"), A.Has(EWeapon::DeathKnife));
 	TestTrue(TEXT("Never bare-handed"), A.Has(EWeapon::Knife));
 
 	// No free slot: it lies on the ground instead.
@@ -130,7 +130,7 @@ bool FSpecialChoiceTest::RunTest(const FString& Parameters)
 	{
 		Full.SetSlot(i, Four[i]);
 	}
-	const TArray<EWeapon> Ground = SpecialRules::BeginDay(Full, Choice(EPlan::LastHalf, EWeapon::SwapGun), 7);
+	const TArray<EWeapon> Ground = SpecialRules::BeginDay(Full, Choice(EPlan::LastHalf, EWeapon::SwapGun), 8);
 	TestTrue(TEXT("Hands full: on the ground"), Ground.Num() == 1 && Ground[0] == EWeapon::SwapGun);
 
 	const FLakeTerrain Terrain;
@@ -205,7 +205,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FInstinctTest, "AndroidGame2.Special.Instinct",
 bool FInstinctTest::RunTest(const FString& Parameters)
 {
 	using namespace SpecialItemTestsLocal;
-	// All 12 days, and no weapon can be upgraded on any of them.
+	// All 14 days, and no weapon can be upgraded on any of them.
 	for (int32 Day = 1; Day <= SpecialRules::LastDay; ++Day)
 	{
 		FArsenal A = FArsenal::Starting();
@@ -247,7 +247,7 @@ bool FInstinctTest::RunTest(const FString& Parameters)
 	E.StoreSpecialChoice(Choice(EPlan::WholeGame, EWeapon::Instinct));
 	FArsenal C;
 	E.RestoreArsenal(C);
-	TestTrue(TEXT("Saved"), C.bInstinct && !C.bRage && E.GetSpecialChoice().Plan == EPlan::WholeGame && E.GetSpecialChoice().HasItemOn(12));
+	TestTrue(TEXT("Saved"), C.bInstinct && !C.bRage && E.GetSpecialChoice().Plan == EPlan::WholeGame && E.GetSpecialChoice().HasItemOn(14));
 	return true;
 }
 

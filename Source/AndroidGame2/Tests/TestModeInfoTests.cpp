@@ -152,7 +152,7 @@ bool FGameInfoTablesTest::RunTest(const FString& Parameters)
 {
 	using namespace GameInfo;
 	// Table 1: Normal-mode waves match LevelPlans::Make.
-	for (int32 L = 1; L <= NumDistinctLevels; ++L)
+	for (int32 L = 1; L <= LevelPlans::MaxLakeDays; ++L)
 	{
 		const FLevelPlan Plan = LevelPlans::Make(L);
 		const FLevelWaveTable Table = WaveTableForLevel(L);
@@ -167,6 +167,8 @@ bool FGameInfoTablesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("L1 has 4 waves"), L1.Rows.Num(), 4);
 	TestEqual(TEXT("L1 wave 1 has 4 spears"), L1.Rows[0].Spear, 4);
 	TestEqual(TEXT("L1 wave 2 has 6 spears"), L1.Rows[1].Spear, 6);
+	const FLevelWaveTable L9 = WaveTableForLevel(9);
+	TestTrue(TEXT("L9: two before wave 1"), L9.Rows[0].WaveNumber < 1 && L9.Rows[1].WaveNumber < 1 && L9.Rows[2].WaveNumber == 1 && L9.Rows.Last().WaveNumber == 4);
 
 	// Table 2: Survival waves match SurvivalRules.
 	const TArray<FSurvivalWaveRow> Surv = SurvivalTable(1, 12);
