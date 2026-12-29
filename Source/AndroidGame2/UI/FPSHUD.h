@@ -55,7 +55,6 @@ enum class EMenuButton : uint8
 	SurvivalMaps, // extras: SURVIVAL opens the map choice (and MULTIPLAYER)
 	ContinueLake, // main menu: CONTINUE, the newest Lake save
 	Extras,       // main menu: opens EXTRAS (SURVIVAL, CASTLE DEFENCE)
-	EscapeFromCastle, // main menu: a game mode still to be made, does nothing yet
 	CastleSurvival, // extras: 3D castle defence map
 	TestMode,     // main menu / pause / end: open Test enemy setup
 	TestMinus10,  // Test setup: Index = enemy option (-10)

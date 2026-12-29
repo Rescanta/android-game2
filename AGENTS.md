@@ -221,7 +221,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   purchases can only be tested from a Play test track. `tools/build-aab.sh` -> signed `build/guns-and-monsters-<version>.aab`; upload key + password in
   `~/.android-keys/guns-and-monsters` (never in git, must be backed up). Shots: `tools/shots.sh -shots=19m,19v -storebuild` (19m: mission 11 comes free after mission 10).
 - **Main menu**: NEW GAME | CONTINUE (`ALakeGameMode::ContinueLake`: the newest LAKE save, the Lake is the main game; greyed out without one),
-  EXTRAS | LOAD, TEST | INFO, SETTINGS | QUIT, ESCAPE FROM CASTLE (a new game mode still EMPTY: a tap does nothing yet; the store version has PRIVACY there); no records on it. EXTRAS (`EMenuScreen::Extras`, `DrawExtras`): LABYRINTH
+  EXTRAS | LOAD, TEST | INFO, SETTINGS | QUIT (the store version has PRIVACY under them); no records on it. EXTRAS (`EMenuScreen::Extras`, `DrawExtras`): LABYRINTH
   (opens the level grid), CASTLE DEFENCE, SURVIVAL; in the store version locked until paid or waited for (`ALakeGameMode::AreExtrasUnlocked`).
   SURVIVAL screen: FOG / RUINS cards with the record on top of the picture (greyed out while locked) + MULTIPLAYER with its record.
 - **DIFFICULTY screen** (`EMenuScreen::Difficulty`, `AFPSHUD::DrawDifficulty / AskDifficulty / AsksDifficulty`): the first thing after NEW GAME, PLAY AGAIN, mission 1 with the gear kept and CASTLE DEFENCE;

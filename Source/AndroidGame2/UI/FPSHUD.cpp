@@ -1404,15 +1404,9 @@ void AFPSHUD::DrawMenu()
 		}
 		SplitRow(Top + 2.f * Step, RowH, EMenuButton::TestMode, TEXT("TEST"), EMenuButton::Info, TEXT("INFO"));
 		SplitRow(Top + 3.f * Step, RowH, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Quit, TEXT("QUIT"));
-		// ESCAPE FROM CASTLE, a game mode still to be made: a tap does nothing yet. Not in the Google Play version (a dead button), which has PRIVACY there.
-		const FBox2D Last5(FVector2D(X0, Top + 4.f * Step), FVector2D(X0 + 620.f * UIScale, Top + 4.f * Step + RowH * UIScale));
-		if (DayLock::IsStoreBuild())
+		if (DayLock::IsStoreBuild()) // Google wants the policy in the app
 		{
-			AddButton(Last5, TEXT("PRIVACY"), EMenuButton::Privacy);
-		}
-		else
-		{
-			AddButton(Last5, TEXT("ESCAPE FROM CASTLE"), EMenuButton::EscapeFromCastle);
+			AddButton(FBox2D(FVector2D(X0, Top + 4.f * Step), FVector2D(X0 + 620.f * UIScale, Top + 4.f * Step + RowH * UIScale)), TEXT("PRIVACY"), EMenuButton::Privacy);
 		}
 	}
 	DrawNotice(H * 0.92f);
