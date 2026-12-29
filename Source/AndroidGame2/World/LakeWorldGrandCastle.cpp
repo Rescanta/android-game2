@@ -1,9 +1,9 @@
 // GRAND CASTLE (Survival Map):
 //   - COMPLETE Floor 1 (all 4 parts = 4/4 = 16,384 m², 36 interconnected halls)
 //   - COMPLETE Floor 2 (all 4 parts = 4/4 = 16,384 m², 36 upper-storey grand halls directly above Floor 1)
-//   - Floor 3 Part 1 (SW Quarter = 1/4 = 4,096 m², 9 crown-tier halls directly above Floor 2 Part 1)
-//     connected by 5 open double-height switchback staircases (4 F1->F2 + SW F2->F3)!
-//   - Total built floor area: 36,864 m² across 81 torchlit medieval halls (Floor 3 Parts 2-4 & Floor 4 gated for expansion).
+//   - Floor 3 Parts 1-2 (SW + NW West Half = 2/4 = 8,192 m², 18 crown-tier halls directly above Floor 2 West Half)
+//     connected by 6 open double-height switchback staircases (4 F1->F2 + SW & NW F2->F3)!
+//   - Total built floor area: 40,960 m² across 90 torchlit medieval halls (Floor 3 Parts 3-4 & Floor 4 gated for expansion).
 //
 // Built 100% from existing in-game materials and meshes (zero new downloaded textures):
 //   - Outer fortress curtain walls & Part-4 expansion seams: M_LakeCastleStone (mossy stone wall photo)
@@ -385,7 +385,7 @@ void ALakeWorld::BuildGrandCastle()
 	};
 
 	// =========================================================================
-	// 1. FLOORS, CEILINGS, OAK BEAMS & CORNICES ACROSS ALL 81 ROOMS (FLOORS 1-2 FULL + FLOOR 3 PART 1)
+	// 1. FLOORS, CEILINGS, OAK BEAMS & CORNICES ACROSS ALL 90 ROOMS (FLOORS 1-2 FULL + FLOOR 3 PARTS 1-2)
 	// =========================================================================
 	auto AddSlabWithOptionalHole = [](FGrandMeshBuilder& Target, float X0, float X1, float Y0, float Y1, float Z0, float Z1,
 		bool bSkipTop, bool bSkipBot, bool bHasHole, const FBox2D& Hole)
@@ -693,17 +693,21 @@ void ALakeWorld::BuildGrandCastle()
 			FillCorner(RoomIdAtCell(k, 5, F), W0, W1, BandMax[5], MaxY);
 		}
 	}
-	// Floor 3 Part 1 (SW Quarter 0..2 x 0..2): SW outer corner + North/East expansion seam corners & end-caps
+	// Floor 3 Parts 1-2 (West Half 0..5 x 0..2): SW/NW outer corners + East expansion seam corners & end-caps
 	const float Seam0 = WallMinBetween(2), Seam1 = WallMaxBetween(2); // [-0.5, +0.5]
 	FillCorner(RoomIdAtCell(0, 0, 2), MinX, BandMin[0], MinY, BandMin[0]);
-	FillCorner(RoomIdAtCell(2, 0, 2), Seam0, Seam1, MinY, BandMin[0]);
+	FillCorner(RoomIdAtCell(5, 0, 2), BandMax[5], MaxX, MinY, BandMin[0]);
 	FillCorner(RoomIdAtCell(0, 2, 2), MinX, BandMin[0], Seam0, Seam1);
-	FillCorner(RoomIdAtCell(2, 2, 2), Seam0, Seam1, Seam0, Seam1);
+	FillCorner(RoomIdAtCell(5, 2, 2), BandMax[5], MaxX, Seam0, Seam1);
 	for (int32 k = 0; k < 2; ++k)
 	{
 		const float W0 = WallMinBetween(k), W1 = WallMaxBetween(k);
 		FillCorner(RoomIdAtCell(0, k, 2), MinX, BandMin[0], W0, W1);
-		FillCorner(RoomIdAtCell(2, k, 2), Seam0, Seam1, W0, W1);
+		FillCorner(RoomIdAtCell(5, k, 2), BandMax[5], MaxX, W0, W1);
+	}
+	for (int32 k = 0; k < GridN - 1; ++k)
+	{
+		const float W0 = WallMinBetween(k), W1 = WallMaxBetween(k);
 		FillCorner(RoomIdAtCell(k, 0, 2), W0, W1, MinY, BandMin[0]);
 		FillCorner(RoomIdAtCell(k, 2, 2), W0, W1, Seam0, Seam1);
 	}

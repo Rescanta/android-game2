@@ -2652,7 +2652,7 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 	if (GM->IsGrandCastle())
 	{
 		int32 FloorIdx = 0;
-		FString Sub = TEXT("FLOORS 1-2 (FULL) + FLOOR 3 (PART 1 / 4)  -  NO ENEMIES YET");
+		FString Sub = TEXT("FLOORS 1-2 (FULL) + FLOOR 3 (PARTS 1-2 / 4)  -  NO ENEMIES YET");
 		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 		{
 			if (const APawn* P = GetOwningPawn())
@@ -2664,16 +2664,9 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 				{
 					const GrandCastleLayout::FRoomSpec& R = GrandCastleLayout::Room(RId);
 					FloorIdx = R.Floor;
-					if (R.Floor == 2)
-					{
-						Sub = FString::Printf(TEXT("%s   |   FLOOR 3  (PART %d / 4)"), R.Name, R.Quarter);
-					}
-					else
-					{
-						const TCHAR* Wing = (R.Quarter == 1) ? TEXT("SW WING") : (R.Quarter == 2) ? TEXT("NW WING")
-							: (R.Quarter == 3) ? TEXT("SE WING") : TEXT("NE WING");
-						Sub = FString::Printf(TEXT("%s   |   FLOOR %d  (%s)"), R.Name, R.Floor + 1, Wing);
-					}
+					const TCHAR* Wing = (R.Quarter == 1) ? TEXT("SW WING") : (R.Quarter == 2) ? TEXT("NW WING")
+						: (R.Quarter == 3) ? TEXT("SE WING") : TEXT("NE WING");
+					Sub = FString::Printf(TEXT("%s   |   FLOOR %d  (%s)"), R.Name, R.Floor + 1, Wing);
 				}
 			}
 		}
@@ -3784,11 +3777,10 @@ void AFPSHUD::DrawGrandCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C
 	const int32 ActiveFloor = FloorIndexAtZ(float(PlayerM.Z));
 	const int32 CurrentRoom = RoomAt(float(PlayerM.X), float(PlayerM.Y), float(PlayerM.Z));
 
-	// On Floor 3 Part 1, show subtle dark silhouettes for the unbuilt future quarters (Parts 2-4) inside the 128 m shell.
+	// On Floor 3 Parts 1-2 (West half), show a subtle dark silhouette for the unbuilt East half (Parts 3-4: SE + NE).
 	if (ActiveFloor == 2)
 	{
-		Rect(0.5f, BandMax[GridN - 1], BandMin[0], BandMax[GridN - 1], FLinearColor(0.11f, 0.10f, 0.11f, 0.50f));
-		Rect(BandMin[0], -0.5f, 0.5f, BandMax[GridN - 1], FLinearColor(0.11f, 0.10f, 0.11f, 0.50f));
+		Rect(BandMin[0], BandMax[GridN - 1], 0.5f, BandMax[GridN - 1], FLinearColor(0.11f, 0.10f, 0.11f, 0.50f));
 	}
 
 	// All built halls on the active floor (tinted subtly by quarter; current hall highlighted warmly)
@@ -3875,7 +3867,7 @@ void AFPSHUD::DrawGrandCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C
 
 	const TCHAR* FloorLabel = (ActiveFloor == 0) ? TEXT("FLOOR 1  (FULL)")
 		: (ActiveFloor == 1) ? TEXT("FLOOR 2  (FULL)")
-		: TEXT("FLOOR 3  (PART 1 / 4)");
+		: TEXT("FLOOR 3  (2 / 4)");
 	OutlinedText(FloorLabel,
 		P + FVector2D(Size * 0.5f, Size + 18.f * UIScale), 0.72f, FLinearColor(1.f, 0.88f, 0.48f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 }
