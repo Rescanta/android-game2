@@ -94,15 +94,27 @@ public:
 	bool IsOutOfAmmo() const { return bNoAmmo; }
 	/** Looking through the sniper scope right now (HUD draws the scope, the gun model is hidden). */
 	bool IsScoped() const;
+	/** Zooming in with a scoped rifle: true from the first moment on, before the scope itself is in the picture. */
+	/** For measurements: false = no black ring in front of the camera. */
+	bool bScopeMask = true;
+	/** Aiming with any gun, or the view still going back afterwards. */
+	bool IsZoomedIn() const { return Arsenal.GetSpec().CanAim() && (bAiming || AimBlend > 0.05f); }
+	bool IsLookingThroughScope() const { return Arsenal.GetSpec().bScope && (bAiming || AimBlend > 0.05f); }
 	/** A weapon on the ground close enough to take (HUD shows the TAKE button), or null. */
 	AWeaponPickup* GetPickupInReach() const;
 	/** Take the weapon in reach: it replaces the one in hand, which is left on the ground. */
 	bool TakePickup();
 	/** Screenshot tool (-lakeshots): take Weapon in hand and fire it once right now. */
 	void FireForShots(EWeapon Weapon);
-	/** SURVIVAL MULTIPLAYER: the GRENADE button throws one (no weapon slot needed), as long as there are any this wave. */
+	/** SURVIVAL MULTIPLAYER, LABYRINTH: the GRENADE button throws one (no weapon slot needed), as long as there are any this wave. */
 	bool ThrowGrenade();
 	int32 GetGrenades() const { return Grenades; }
+	/** LABYRINTH: this many to throw, for the whole play (nothing fills them up again). */
+	void GiveGrenades(int32 Count) { Grenades = Count; bGrenadeBag = true; }
+	/** The GRENADE button is there (also when none are left). */
+	bool HasGrenadeButton() const { return bMultiplayer || bGrenadeBag; }
+	/** Every gun full again: in the hand and in reserve. */
+	void RefillWeapons();
 	/** A bomb of ours hurt an enemy: the hit marker on the phone of whoever threw it. */
 	void ShowBlastMarker();
 	/** The host's blast, seen and heard on the other phone. */
@@ -118,8 +130,11 @@ public:
 	void ResetToSpawn(const FTransform& Spawn);
 	void SetHealth(float InHealth) { Health = FMath::Clamp(InHealth, 1.f, MaxHealth); }
 	/** Health without the timed bonuses (what a save keeps). */
-	float GetBaseMaxHealth() const { return BaseMaxHealth; }
-	float GetHealthToSave() const { return FMath::Min(Health, BaseMaxHealth); }
+	float GetBaseMaxHealth() const;
+	float GetHealthToSave() const { return FMath::Min(Health, GetBaseMaxHealth()); }
+	/** MAX HEALTH upgrades bought in the shop (Shop::MaxHealthWith). A higher level gives the added health at once too. */
+	int32 GetMaxHealthLevel() const { return MaxHealthLevel; }
+	void SetMaxHealthLevel(int32 Level);
 	/** Code invincibility10: on for Seconds (0 = off). */
 	void SetInvincible(float Seconds) { InvincibleLeft = FMath::Max(0.f, Seconds); }
 	bool IsInvincible() const { return InvincibleLeft > 0.f; }
@@ -153,7 +168,7 @@ public:
 	};
 	const TArray<FDamageArrow>& GetDamageArrows() const { return DamageArrows; }
 
-	/** Top walking speed (cm/s): as fast as the spear creature runs (FCreatureBrain::ChaseSpeed). */
+	/** Top walking speed (cm/s): FCreatureBrain::ChaseSpeed; the plain spear creature runs at 90% of it (VariantRules). */
 	static constexpr float WalkSpeed = 770.f;
 	/** Jumps run at twice the real-world pace: same height, up and down in half the time (gravity goes with the square).
 	 *  Every other fall that isn't a throw uses the same gravity, so coming down always looks the same. */
@@ -195,6 +210,7 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Player")
 	float MaxHealth = 240.f;
+	int32 MaxHealthLevel = 0;
 	/** The lake's crocodile: strikes the moment the feet are 35 cm+ deep in the lake (CrocodileRules). */
 	CrocodileRules::FWatch CrocWatch;
 	/** Hidden landmines on the Lake map (wooden pier and top of the brick house). */
@@ -280,6 +296,12 @@ private:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UCameraComponent> Camera;
 
+	/** A black ring just in front of the camera where the HUD paints the black round the sniper's scope: the graphics chip
+	 *  then leaves out everything behind it (more than half of the picture). Made at the first look through a scope. */
+	UPROPERTY(Transient)
+	TObjectPtr<class UProceduralMeshComponent> ScopeMask;
+	void UpdateScopeMask();
+
 	/** The torch: at night a beam lights (and throws real shadows) where the player looks. */
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<class USpotLightComponent> Torch;
@@ -338,6 +360,9 @@ private:
 	float SwitchDip = 0.f;
 	bool bAiming = false;
 	float AimBlend = 0.f;
+	/** Aimed further than this = looking through the scope. */
+	static constexpr float ScopeBlend = 0.85f;
+	bool bWasScopeReload = false;
 	TWeakObjectPtr<AWeaponPickup> NearbyPickup;
 	UPROPERTY(ReplicatedUsing = OnRep_Health)
 	float Health = 240.f;
@@ -372,6 +397,7 @@ private:
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastRaiseWall(FVector_NetQuantize Base, float Yaw);
 	int32 Grenades = 0;
+	bool bGrenadeBag = false;
 	double LastGrenade = -10.0;
 	void RefillAll();
 	void AddDamageArrow(const FVector& From);

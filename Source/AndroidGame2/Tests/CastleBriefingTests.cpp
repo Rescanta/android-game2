@@ -4,6 +4,7 @@
 
 #include "Game/CastleSurvivalRules.h"
 #include "Game/LakeSave.h"
+#include "Game/LevelPlan.h"
 #include "Game/SurvivalRules.h"
 
 namespace CastleBriefingTestsLocal
@@ -19,10 +20,10 @@ bool FCastleBriefingTest::RunTest(const FString& Parameters)
 	const TArray<FBriefingLine> D1 = DayBriefing(1, 2);
 	TestTrue(TEXT("a line per wave"), D1.Num() >= WavesPerDay);
 	TestTrue(TEXT("wave 1: 3 flyers"), D1[0].Text.StartsWith(TEXT("Wave 1:  3 flyers")));
-	TestTrue(TEXT("wave 1 shows small 200 HP"), D1[0].Text.Contains(TEXT("small wings 200 HP")));
-	TestTrue(TEXT("wave 1 shows big 375 HP"), D1[0].Text.Contains(TEXT("big wings 375 HP")));
+	TestTrue(TEXT("wave 1 shows small 200 x 1.5 = 300 HP"), D1[0].Text.Contains(TEXT("small wings 300 HP")));
+	TestTrue(TEXT("wave 1 shows big 375 x 1.5 = 563 HP"), D1[0].Text.Contains(TEXT("big wings 563 HP")));
 	TestTrue(TEXT("wave 2 is swift"), D1[1].Text.Contains(TEXT("SWIFT")) && D1[1].bWarning);
-	TestTrue(TEXT("swift health is half"), D1[1].Text.Contains(TEXT("100 HP")));
+	TestTrue(TEXT("swift health is half"), D1[1].Text.Contains(TEXT("150 HP")));
 	// Wave 6 big flyers have 412 HP (>= 400): they can grab, so day 1 ends with the warning.
 	TestTrue(TEXT("grab warning on day 1"), D1.Last().Text.Contains(TEXT("GRAB")) && D1.Last().Text.Contains(TEXT("wave 6")));
 	// Day 4: the giant line after wave 4, with his health.
@@ -30,7 +31,7 @@ bool FCastleBriefingTest::RunTest(const FString& Parameters)
 	bool bGiant = false;
 	for (const FBriefingLine& L : D4)
 	{
-		bGiant |= L.Text.Contains(TEXT("GIANT")) && L.Text.Contains(FString::Printf(TEXT("%d HP"), FMath::RoundToInt(GiantHealth())));
+		bGiant |= L.Text.Contains(TEXT("GIANT")) && L.Text.Contains(FString::Printf(TEXT("%d HP"), FMath::RoundToInt(GiantHealth() * LevelPlans::EnemyHealthFactor)));
 	}
 	TestTrue(TEXT("giant on day 4"), bGiant);
 	TestTrue(TEXT("day 4 grabs from wave 1"), D4.Last().Text.Contains(TEXT("From wave 1")));
@@ -53,7 +54,7 @@ bool FCastleBriefingTest::RunTest(const FString& Parameters)
 		TestEqual(FString::Printf(TEXT("wave %d, one down"), Wave), BossBruteComes(Wave, Size - 1, Size), Wave == TotalWaves);
 	}
 	// Health shown matches the flyers spawned (wave 18 = day 3's last).
-	TestTrue(TEXT("day 3 wave 6 health"), DayBriefing(3, 1)[5].Text.Contains(FString::Printf(TEXT("big wings %d HP"), FMath::RoundToInt(WaveHealth(true, 18)))));
+	TestTrue(TEXT("day 3 wave 6 health"), DayBriefing(3, 1)[5].Text.Contains(FString::Printf(TEXT("big wings %d HP"), FMath::RoundToInt(WaveHealth(true, 18) * LevelPlans::EnemyHealthFactor))));
 	return true;
 }
 

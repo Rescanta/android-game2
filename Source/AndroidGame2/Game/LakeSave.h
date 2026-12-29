@@ -36,6 +36,13 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	UPROPERTY() bool bCastleMap = false;
 	/** Lake only: the machine gunner fell earlier in this play and stays gone. */
 	UPROPERTY() bool bGunnerFallen = false;
+	/** Lake only: the missions the two allies help on (FLakeAllies; 0 = not drawn yet). */
+	UPROPERTY() int32 FighterMission = 0;
+	UPROPERTY() int32 GunnerMission = 0;
+	/** Lake only: which of the free guns near the spawn were taken (PickupRules::StartGunBit); -1 = saved before it was kept. */
+	UPROPERTY() int32 StartGunsTaken = -1;
+	/** The same; an older save's: those it carries. */
+	int32 GetStartGunsTaken() const;
 	/** Euros earned by killing so far (the score; spending never lowers it). */
 	UPROPERTY() int32 Score = 0;
 	/** The difficulty this game was begun with (FGameSettings::Difficulty / EnemyCount); NoDifficulty = saved before it was kept. */
@@ -57,6 +64,8 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	UPROPERTY() bool bInstinct = false;
 	UPROPERTY() bool bRage = false;
 	UPROPERTY() int32 HeadhunterBonus = 0;
+	/** MAX HEALTH upgrades bought in the shop. */
+	UPROPERTY() int32 MaxHealthLevel = 0;
 
 	void StoreSpecialChoice(const SpecialRules::FChoice& Choice);
 	SpecialRules::FChoice GetSpecialChoice() const;
@@ -111,12 +120,12 @@ public:
 	UPROPERTY() int32 BestScoreLevel = 0;
 	/** Unlock chain (UnlockRules): highest Lake level and Castle Defence day ever beaten. -1 = a save from before
 	 *  the chain (filled from the old records once, UnlockRules::*FromOldRecord). */
-	UPROPERTY() int32 BestLakeLevelBeaten = -1;
+	UPROPERTY() int32 BestLakeLevelBeaten = -1; // (unlocks nothing any more)
 	UPROPERTY() int32 BestCastleDayBeaten = -1;
-	/** Store version (DayLock): the full game was paid for, the last Lake day open without paying, when the wait for
-	 *  the others began (UTC, 0 = not begun). */
+	/** Store version (DayLock): the full game was paid for; LastOpenDay = DayLock::WaitedOut: the wait is over, EXTRAS is open
+	 *  (other values are from older versions and mean nothing); when the wait began (UTC, 0 = not running). */
 	UPROPERTY() bool bFullGame = false;
-	UPROPERTY() int32 LastOpenDay = 3; // (keep the 3: it marks saves of older versions, FState::FromSave)
+	UPROPERTY() int32 LastOpenDay = 3;
 	UPROPERTY() FDateTime DayWaitStart = FDateTime(0);
 	/** Store version: the code for Google's app reviewers was typed (DayLock::IsReviewCode). */
 	UPROPERTY() bool bReviewer = false;
@@ -127,6 +136,11 @@ public:
 	/** Levels past LabyrinthHighestReached opened by beating a locked one, and the day one was last played (LabyrinthRules::DayNumber, 0 = never). */
 	UPROPERTY() TArray<int32> LabyrinthOpened;
 	UPROPERTY() int32 LabyrinthLockedPlayDay = 0;
+	/** How many levels there were when LabyrinthHighestReached was written (LabyrinthRules::ReachedAfterUpdate, 0 = an older save). */
+	UPROPERTY() int32 LabyrinthLevelsThen = 0;
+	/** The labyrinth numbers above are those of the levels sorted by difficulty (LoadOrCreate sorts an older save's once). */
+	UPROPERTY() bool bLabyrinthSorted = false;
+	void SortLabyrinth();
 
 	static constexpr int32 MaxEntries = 12;
 	static const TCHAR* SlotName() { return TEXT("LakeSaves"); }

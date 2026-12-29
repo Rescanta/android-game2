@@ -1,4 +1,5 @@
 #include "Game/CastleSurvivalRules.h"
+#include "Game/LevelPlan.h"
 #include "Game/GameSettings.h"
 #include "Game/SpawnRules.h"
 #include "Game/SurvivalRules.h"
@@ -51,6 +52,7 @@ namespace CastleSurvivalRules
 		TArray<FBriefingLine> Out;
 		const int32 First = FirstWaveOfDay(FMath::Clamp(Day, 1, Days));
 		int32 FirstGrabWave = 0;
+		auto HP = [](float Health) { return FMath::RoundToInt(Health * LevelPlans::EnemyHealthFactor); }; // what they really have
 		for (int32 i = 0; i < WavesPerDay; ++i)
 		{
 			const int32 Wave = First + i;
@@ -58,13 +60,13 @@ namespace CastleSurvivalRules
 			if (i + 1 == SwiftWaveInDay)
 			{
 				Out.Add({ FString::Printf(TEXT("Wave %d:  %d SWIFT flyers  -  %d HP, %d damage, 1.5x faster"), i + 1, N,
-					FMath::RoundToInt(SwiftHealth(Wave)), FMath::RoundToInt(SwiftDamage(Wave))), true });
+					HP(SwiftHealth(Wave)), FMath::RoundToInt(SwiftDamage(Wave))), true });
 			}
 			else
 			{
 				Out.Add({ FString::Printf(TEXT("Wave %d:  %d flyers  -  small wings %d HP (%d dmg)  /  big wings %d HP (%d dmg)"), i + 1, N,
-					FMath::RoundToInt(WaveHealth(false, Wave)), FMath::RoundToInt(WaveDamage(false, Wave)),
-					FMath::RoundToInt(WaveHealth(true, Wave)), FMath::RoundToInt(WaveDamage(true, Wave))), false });
+					HP(WaveHealth(false, Wave)), FMath::RoundToInt(WaveDamage(false, Wave)),
+					HP(WaveHealth(true, Wave)), FMath::RoundToInt(WaveDamage(true, Wave))), false });
 				if (!FirstGrabWave && WaveHealth(true, Wave) >= Grab::MinMaxHealth)
 				{
 					FirstGrabWave = i + 1;
@@ -73,25 +75,25 @@ namespace CastleSurvivalRules
 			if (IsLastDay(Day) && i + 1 == WavesPerDay)
 			{
 				Out.Add({ FString::Printf(TEXT("+ the BRUTE WITH THE AXE comes in through the broken gate  -  %d HP, one blow kills, his death wins"),
-					FMath::RoundToInt(BossBrute::Health)), true });
+					HP(BossBrute::Health)), true });
 			}
 			if (const int32 Fire = FireFlyer::CountOnDay(Day); Fire > 0 && i + 1 == WavesPerDay)
 			{
 				Out.Add({ FString::Printf(TEXT("+ %s from INSIDE the castle  -  %d HP, keep out of the fire"),
 					Fire == 1 ? TEXT("a FIRE BREATHER flies in") : *FString::Printf(TEXT("%d FIRE BREATHERS fly in"), Fire),
-					FMath::RoundToInt(FireFlyer::Health(Wave))), true });
+					HP(FireFlyer::Health(Wave))), true });
 			}
 			if (GateBrokenAtDayStart(Day) && i + 1 == GiantArrivesWaveInDay)
 			{
 				const int32 Giants = GiantCountOnDay(Day);
 				Out.Add({ FString::Printf(TEXT("+ %s in through the broken gate  -  %d HP%s, one club hit kills"),
 					Giants == 1 ? TEXT("a GIANT comes") : *FString::Printf(TEXT("%d GIANTS come"), Giants),
-					FMath::RoundToInt(GiantHealth()), Giants == 1 ? TEXT("") : TEXT(" each")), true });
+					HP(GiantHealth()), Giants == 1 ? TEXT("") : TEXT(" each")), true });
 			}
 			else if (Day == GiantDay && i + 1 == GiantArrivesWaveInDay)
 			{
 				Out.Add({ FString::Printf(TEXT("+ a GIANT at the gate  -  %d HP, breaks in during wave %d, one club hit kills"),
-					FMath::RoundToInt(GiantHealth()), GiantBreaksWaveInDay), true });
+					HP(GiantHealth()), GiantBreaksWaveInDay), true });
 			}
 		}
 		if (FirstGrabWave)

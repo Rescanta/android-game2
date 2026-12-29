@@ -14,8 +14,6 @@ FCreatureBrain::FOutput FCreatureBrain::Update(float DeltaSeconds, const FInput&
 	}
 	Timer -= DeltaSeconds;
 	bAlerted |= In.bPlayerAlive && In.bLineOfSight && In.DistanceToPlayer <= AlertSightRange;
-	// Moves in every active state: it attacks on the run.
-	Out.bMove = State != EState::Idle;
 
 	switch (State)
 	{
@@ -93,6 +91,7 @@ FCreatureBrain::FOutput FCreatureBrain::Update(float DeltaSeconds, const FInput&
 		}
 		break;
 	}
+	Out.bMove = State != EState::Idle && MoveSpeed() > 0.f;
 	return Out;
 }
 

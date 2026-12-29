@@ -9,14 +9,19 @@
 #include "World/ChickenHutWalk.h"
 #include "World/LabyrinthLayout.h"
 #include "World/RuinsLayout.h"
+#include "World/BigCastleLayout.h"
+#include "World/BigCastleTorches.h"
 #include "World/GrandCastleLayout.h"
 
 #include "Ally/AllyFighter.h"
+#include "Ally/AllyGunner.h"
+#include "Player/AllySoldier.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Containers/Ticker.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Enemy/EnemyCreature.h"
@@ -38,6 +43,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+#include "World/GrassField.h"
 #include "World/LakeWorld.h"
 
 bool ALakeShotDirector::bHideHud = true;
@@ -109,6 +115,70 @@ void ALakeShotDirector::Setup()
 	const FLakeTerrain& T = Lake->GetTerrain();
 	const FVector O = Lake->GetActorLocation();
 	auto W = [&](const FVector2D& XY, float ZAboveGround) { return FVector(O.X + XY.X * 100.f, O.Y + XY.Y * 100.f, Lake->GetGroundZ(FVector2D(O) + XY * 100.f) + ZAboveGround * 100.f); };
+	if (Lake->IsBigCastle())
+	{
+		// SURVIVAL -> BIG CASTLE ("?BigCastle"): showcase Floor 1 (all 4 quarters = 14,400 m^2) torchlit interior!
+		FActorSpawnParameters SP;
+		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const FTransform Start = Lake->GetPlayerSpawnTransform();
+		Camera = GetWorld()->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), Start, SP);
+		Camera->GetCameraComponent()->bConstrainAspectRatio = false;
+		Camera->GetCameraComponent()->SetFieldOfView(84.f);
+		if (ALakeWorld* LakeW = ALakeWorld::Find(GetWorld()))
+		{
+			LakeW->SetSunStage(5); // midnight sky + torchlit interior
+		}
+		auto Pt = [&](float X, float Y, float Z) { return O + FVector(X, Y, Z) * 100.f; };
+		// Quarter 1 shots
+		Shots.Add({ TEXT("90_bc_q1_dungeon_spawn"), Look(Pt(-52.f, -47.0f, 1.85f), Pt(-36.f, -47.5f, 1.75f)) });
+		Shots.Add({ TEXT("91_bc_q1_granary"), Look(Pt(-55.5f, -25.5f, 1.35f), Pt(-33.f, -25.5f, 1.15f)) });
+		Shots.Add({ TEXT("92_bc_q1_guardhouse_hearth"), Look(Pt(-12.f, -29.0f, 1.95f), Pt(-28.f, -19.5f, 1.65f)) });
+		Shots.Add({ TEXT("93_bc_spine_crossing"), Look(Pt(-28.f, -8.0f, 2.25f), Pt(25.f, -8.0f, 2.15f)) });
+		// Quarter 2 shots
+		Shots.Add({ TEXT("94_bc_q2_war_hall"), Look(Pt(4.5f, -25.5f, 2.1f), Pt(26.f, -19.5f, 1.85f)) });
+		Shots.Add({ TEXT("95_bc_q2_cistern"), Look(Pt(3.5f, -47.5f, 2.15f), Pt(22.f, -44.5f, 0.95f)) });
+		Shots.Add({ TEXT("96_bc_q2_council_chamber"), Look(Pt(34.f, -25.5f, 2.05f), Pt(57.f, -25.5f, 2.1f)) });
+		Shots.Add({ TEXT("97_bc_q2_archive_tower"), Look(Pt(61.5f, -50.5f, 1.95f), Pt(69.f, -50.5f, 2.2f)) });
+		// Quarter 3 shots
+		Shots.Add({ TEXT("97a_bc_q3_workshop"), Look(Pt(-56.5f, 4.5f, 2.0f), Pt(-36.f, 13.5f, 1.6f)) });
+		Shots.Add({ TEXT("97b_bc_q3_rotunda"), Look(Pt(-24.f, 3.5f, 2.15f), Pt(-11.f, 14.5f, 2.2f)) });
+		Shots.Add({ TEXT("97c_bc_q3_midnight_cloister"), Look(Pt(-53.f, 23.f, 2.1f), Pt(-36.f, 33.f, 3.6f)) });
+		Shots.Add({ TEXT("97d_bc_q3_throne_hall"), Look(Pt(-17.5f, 42.f, 2.15f), Pt(-17.5f, 57.5f, 2.4f)) });
+		// Quarter 4 shots
+		Shots.Add({ TEXT("97e_bc_q4_foundry"), Look(Pt(4.5f, 5.5f, 2.1f), Pt(18.f, 11.5f, 1.85f)) });
+		Shots.Add({ TEXT("97f_bc_q4_undercroft"), Look(Pt(3.5f, 30.f, 1.55f), Pt(28.f, 30.f, 1.65f)) });
+		Shots.Add({ TEXT("97g_bc_q4_war_room"), Look(Pt(7.5f, 46.5f, 2.15f), Pt(26.f, 53.5f, 1.95f)) });
+		// Floor 2 Quarter 1 shots (1/4 of Floor 2 = 3,600 m^2, Z = 6.0..12.0 m!)
+		Shots.Add({ TEXT("99a_bc_f2_stair_hall"), Look(Pt(-8.0f, -33.8f, 7.95f), Pt(-21.f, -24.5f, 7.8f)) });
+		Shots.Add({ TEXT("99b_bc_f2_banquet_hall"), Look(Pt(-33.5f, -25.5f, 8.1f), Pt(-57.5f, -25.5f, 7.9f)) });
+		Shots.Add({ TEXT("99c_bc_f2_upper_gallery"), Look(Pt(-54.f, -8.0f, 8.15f), Pt(-6.f, -8.0f, 8.05f)) });
+		Shots.Add({ TEXT("99d_bc_f2_castellan_solar"), Look(Pt(-44.f, -43.5f, 7.9f), Pt(-53.f, -55.f, 7.6f)) });
+		Shots.Add({ TEXT("99e_bc_f2_cartography_room"), Look(Pt(-24.f, -41.5f, 7.95f), Pt(-24.f, -55.f, 7.3f)) });
+		// Floor 2 Quarter 2 shots (+3,600 m^2 -> 7,200 m^2 South half of Floor 2!)
+		Shots.Add({ TEXT("99f_bc_f2_q2_ballroom"), Look(Pt(13.5f, -33.5f, 8.0f), Pt(22.f, -18.5f, 7.9f)) });
+		Shots.Add({ TEXT("99g_bc_f2_q2_library"), Look(Pt(33.5f, -25.5f, 8.1f), Pt(57.5f, -25.5f, 8.1f)) });
+		Shots.Add({ TEXT("99h_bc_f2_q2_archery_gallery"), Look(Pt(21.f, -52.5f, 8.0f), Pt(7.5f, -37.5f, 7.8f)) });
+		Shots.Add({ TEXT("99i_bc_f2_q2_treasury"), Look(Pt(38.f, -40.5f, 7.95f), Pt(38.f, -55.5f, 7.3f)) });
+		Shots.Add({ TEXT("99j_bc_f2_q2_upper_spine"), Look(Pt(-28.f, -8.0f, 8.15f), Pt(30.f, -8.0f, 8.1f)) });
+		// Floor 2 Quarter 3 & Quarter 4 shots (Complete 4/4 Floor 2 = 14,400 m^2!)
+		Shots.Add({ TEXT("99k_bc_f2_q3_cloister"), Look(Pt(-54.f, 22.8f, 8.0f), Pt(-36.f, 33.5f, 8.2f)) });
+		Shots.Add({ TEXT("99l_bc_f2_q3_crown_hall"), Look(Pt(-17.5f, 42.5f, 8.1f), Pt(-17.5f, 57.5f, 8.3f)) });
+		Shots.Add({ TEXT("99m_bc_f2_q4_colonnade"), Look(Pt(3.5f, 30.f, 8.1f), Pt(28.f, 30.f, 8.0f)) });
+		Shots.Add({ TEXT("99n_bc_f2_q4_command_hall"), Look(Pt(13.5f, 43.2f, 8.05f), Pt(26.5f, 56.5f, 7.8f)) });
+		// Live HUD with Big Castle complete Floor 1 + Floor 2 (4/4) floorplan minimap & room banner
+		FShot Hud{ TEXT("98_bc_hud"), Start };
+		Hud.HudMode = 2;
+		Hud.Delay = 1.4f;
+		Shots.Add(Hud);
+		FString Only;
+		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
+		{
+			TArray<FString> Prefixes;
+			Only.ParseIntoArray(Prefixes, TEXT(","));
+			Shots.RemoveAll([&](const FShot& S) { return !Prefixes.ContainsByPredicate([&](const FString& P) { return S.Name.StartsWith(P); }); });
+		}
+		return;
+	}
 	if (Lake->IsLabyrinth())
 	{
 		// LABYRINTH (map URL "?Labyrinth"): showcase underground stone corridors, staircases, drop shafts,
@@ -257,6 +327,62 @@ void ALakeShotDirector::Setup()
 			const LabyrinthLayout::FGate& G = Maze.Gates[0];
 			const FVector Gate = Maze.GatePos(G);
 			Played(TEXT("88o_labyrinth_at_gate"), Gate - FVector(LabyrinthLayout::DirDX[G.Dir], LabyrinthLayout::DirDY[G.Dir], 0.f) * 2.3f, Gate);
+		}
+
+		// 6c. Its enemies (LabyrinthFoes), one kind after the other coming down the longest straight passage of the top and of the
+		// bottom storey, then 25 s of real play from the giants on, and the screen after dying.
+		{
+			auto LongestPassage = [&](int32 Floor, LabyrinthLayout::FCellCoord& From, int32& Dir)
+			{
+				int32 Best = 0;
+				for (int32 Idx = 0; Idx < Maze.Cells.Num(); ++Idx)
+				{
+					const LabyrinthLayout::FCellCoord C = Maze.FromIndex(Idx);
+					for (int32 D = 0; D < 4 && C.Floor == Floor; ++D)
+					{
+						int32 N = 0;
+						for (int32 At = Idx, Next; (Next = Maze.Step(At, D)) >= 0 && Maze.FromIndex(Next).Floor == Floor && Maze.Cells[Next].Role == LabyrinthLayout::ECellRole::Normal && N < 12; At = Next)
+						{
+							++N;
+						}
+						if (N > Best && Maze.Cells[Idx].Role == LabyrinthLayout::ECellRole::Normal)
+						{
+							Best = N;
+							From = C;
+							Dir = D;
+						}
+					}
+				}
+				return Best;
+			};
+			for (int32 Storey = 0; Storey < FMath::Min(2, Maze.Floors); ++Storey)
+			{
+				LabyrinthLayout::FCellCoord From;
+				int32 Dir = 0;
+				LongestPassage(Storey == 0 ? Maze.Floors - 1 : 0, From, Dir);
+				const FVector A = Maze.CellFloorPos(From), To = A + FVector(LabyrinthLayout::DirDX[Dir], LabyrinthLayout::DirDY[Dir], 0.f) * 5.f;
+				for (int32 k = 0; k < LabyrinthFoes::NumFoes; ++k)
+				{
+					FShot F{ FString::Printf(TEXT("88p%d%s_labyrinth_foe"), k, Storey == 0 ? TEXT("a") : TEXT("b")), Look(Pt(A.X, A.Y, A.Z + 1.65f), Pt(To.X, To.Y, To.Z + 1.75f)) };
+					F.HudMode = 2;
+					F.Special = 60 + k;
+					F.Delay = k == int32(LabyrinthFoes::EFoe::Giant) ? 1.1f : 0.8f;
+					Shots.Add(F);
+				}
+			}
+			FShot Real{ TEXT("88q_labyrinth_foes_played"), Start };
+			Real.HudMode = 2;
+			Real.Special = 66;
+			Real.Delay = 25.f;
+			Shots.Add(Real);
+			FShot Died{ TEXT("88r_labyrinth_died"), Start };
+			Died.HudMode = 2;
+			Died.Special = 67;
+			Died.Delay = 1.5f;
+			if (FString Wanted; FParse::Value(FCommandLine::Get(), TEXT("shots="), Wanted, false) && Wanted.Contains(TEXT("88r")))
+			{
+				Shots.Add(Died); // (only when asked for: the shots after it would have to reload the map)
+			}
 		}
 
 		// 7. Labyrinth Level Grid screen (showing Level 1's recorded finish time + Level 2 reached)!
@@ -632,6 +758,11 @@ void ALakeShotDirector::Setup()
 	const FTransform Spawn = Lake->GetPlayerSpawnTransform();
 	Shots.Add({ TEXT("01_yard_view"), FTransform(Spawn.Rotator(), Spawn.GetLocation() + FVector(0, 0, 60)) });
 	Shots.Add({ TEXT("02a_grass_ground"), Look(W(Yard.ToWorld(-1.f, 6.f), 1.7f), W(Yard.ToWorld(-2.f, 8.5f), 0.f)) });
+	{
+		// Out on the meadow towards the fog: the rocks where bushes used to stand.
+		const float Theta = T.YardAngle + 0.75f, S = T.ShoreWidth(Theta);
+		Shots.Add({ TEXT("02c_meadow_edge"), Look(W(T.PointAt(Theta, S - 9.f), 1.7f), W(T.PointAt(Theta + 0.2f, S - 1.f), 0.6f)) });
+	}
 	Shots.Add({ TEXT("02_yard_props"), Look(W(Yard.ToWorld(-2.f, 3.f), 1.7f), W(Yard.ToWorld(-9.f, 9.f), 0.8f)) });
 	Shots.Add({ TEXT("02b_yard_boulders"), Look(W(Yard.ToWorld(-4.6f, 7.2f), 1.7f), W(Yard.ToWorld(-8.f, 8.4f), 0.4f)) });
 	FShot HouseShot{ TEXT("03_house"), Look(W(Yard.ToWorld(H.X + 9.f, H.Y - 16.f), 2.2f), W(Yard.ToWorld(H.X, H.Y + 2.5f), 4.2f)) };
@@ -660,7 +791,7 @@ void ALakeShotDirector::Setup()
 		}
 		FShot Archers{ TEXT("03i_hut_archers"), Look(W(F.ToWorld(6.f, 14.f), 15.f), W(F.ToWorld(0.8f, 2.f), 13.6f)) };
 		Archers.HutSeconds = 0.f;
-		Archers.Special = 31; // the archers (days 2-11) on the porch and in the room
+		Archers.Special = 31; // the archers (days 3-11) on the porch and in the room
 		// Walking (World/ChickenHutWalk.h): where the route has it then, seen from its side.
 		const float WalkT = 32.f;
 		ChickenHutWalk::FHutRoute Route = ChickenHutWalk::FHutRoute::Make(T);
@@ -742,6 +873,8 @@ void ALakeShotDirector::Setup()
 	Shots.Add({ TEXT("10b_creature_far"), Look(Feet + Front * 3500.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
 	// From 80 m: a flat running picture of itself (spear creatures 60 m+ away, see AEnemyCreature::UpdateFlat).
 	Shots.Add({ TEXT("10b2_creature_flat"), Look(Feet + Front * 8000.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
+	// From 24 m: 3D, or with -enemyflat=20 (as with ENEMIES on LOW) the picture: its face must still be one.
+	Shots.Add({ TEXT("10b3_creature_24m"), Look(Feet + Front * 2400.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
 	// The other enemy kinds, one at a time on the same spot.
 	const FVector Side = FVector::CrossProduct(FVector::UpVector, Front);
 	{
@@ -879,6 +1012,69 @@ void ALakeShotDirector::Setup()
 	Firing(TEXT("66c_special_swap"), EWeapon::SwapGun, 2.f, 0.1f);
 	Firing(TEXT("66d_special_dark_laser"), EWeapon::DarkLaser, -5.f, 0.1f);
 	Firing(TEXT("66d2_special_chicken"), EWeapon::Thighs, 0.f, 0.8f);
+	for (const int32 Which : { 76, 77 })
+	{
+		FShot F{ Which == 76 ? TEXT("87g_grass_full_tufts") : TEXT("87h_grass_simple_tufts"), Spawn };
+		F.HudMode = 2;
+		F.Special = Which;
+		F.Delay = 1.5f;
+		Shots.Add(F);
+	}
+	for (const int32 Which : { 994, 995, 993 })
+	{
+		// Along the shore with the rifle: aiming, not aiming, not aiming with the 2D grass on the whole map.
+		static const TCHAR* const Names[] = { TEXT("87o_rifle_aim"), TEXT("87p_rifle"), TEXT("87q_rifle_grass_field") };
+		const FLakeTerrain& Land = Lake->GetTerrain();
+		auto At = [&](float Th, float D)
+		{
+			const FVector2D S = Land.ShorePoint(Th);
+			const FVector2D XY = (S + Land.InlandNormal(S.X, S.Y) * D) * 100.f + FVector2D(Lake->GetActorLocation());
+			return FVector(XY, Lake->GetGroundZ(XY));
+		};
+		const FVector From = At(1.7f, 9.f) + FVector(0, 0, 100.f);
+		FShot F{ Names[Which - 993], FTransform((At(2.3f, 14.f) + FVector(0, 0, 100.f) - From).Rotation(), From) };
+		F.HudMode = 2;
+		F.Special = Which;
+		F.Delay = 2.f;
+		Shots.Add(F);
+	}
+	for (int32 i = 0; i < 6; ++i)
+	{
+		// The 3D trees in the fog, from the invisible wall and from the meadow: as detailed as any, a third of the bark's triangles, the simplest (as in the game).
+		static const TCHAR* const Names[] = { TEXT("87i_fog_trees_full"), TEXT("87j_fog_trees_third"), TEXT("87k_fog_trees_simplest"), TEXT("87l_fog_far_full"), TEXT("87m_fog_far_third"), TEXT("87n_fog_far_simplest") };
+		const FLakeTerrain& Land = Lake->GetTerrain();
+		const float Edge = Land.BoundaryDistance(1.7f);
+		auto At = [&](float Th, float D)
+		{
+			const FVector2D S = Land.ShorePoint(Th);
+			const FVector2D XY = (S + Land.InlandNormal(S.X, S.Y) * D) * 100.f + FVector2D(Lake->GetActorLocation());
+			return FVector(XY, Lake->GetGroundZ(XY));
+		};
+		const FVector From = At(1.7f, Edge - (i < 3 ? 1.f : 14.f)) + FVector(0, 0, 100.f);
+		FShot F{ Names[i], FTransform((At(1.78f, Edge + 3.f) + FVector(0, 0, 250.f) - From).Rotation(), From) };
+		F.HudMode = 2;
+		F.Special = 990 + i % 3;
+		F.Delay = 1.5f;
+		Shots.Add(F);
+	}
+	for (const int32 Which : { 74, 75, 70, 71 })
+	{
+		// The meadow far away through the sniper's scope: the 2D grass of the whole map; 74, 75 bare ground.
+		static const TCHAR* const Names[] = { TEXT("87a_scope_grass"), TEXT("87b_scope_grass_2"), nullptr, nullptr, TEXT("87e_scope_bare"), TEXT("87f_scope_bare_2") };
+		auto On = [&](float Th, float D)
+		{
+			const FVector2D S = Lake->GetTerrain().ShorePoint(Th);
+			const FVector2D XY = (S + Lake->GetTerrain().InlandNormal(S.X, S.Y) * D) * 100.f + FVector2D(Lake->GetActorLocation());
+			return FVector(XY, Lake->GetGroundZ(XY));
+		};
+		const FVector From = On(1.7f, 15.f) + FVector(0, 0, 100.f);
+		const FVector To = Which % 2 == 0 ? On(2.45f, 20.f) : On(2.1f, 18.f);
+		FShot F{ Names[Which - 70], FTransform((To - From - FVector(0, 0, 70.f)).Rotation(), From) };
+		F.HudMode = 2;
+		F.Special = Which;
+		F.Delay = 2.5f;
+		Shots.Add(F);
+	}
 	for (const int32 Which : { 42, 43, 44, 45 })
 	{
 		// Reloading: out of sight (the longest guns too), coming up again; FIRE held with no bullets left.
@@ -916,7 +1112,7 @@ void ALakeShotDirector::Setup()
 		Shots.Add(F);
 	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
-		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_day_locked"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save"),
+		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_mission_11_free"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save"),
 		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play"), TEXT("19y_new_game_after_death"), TEXT("19z_special_instinct"), TEXT("19z2_special_rage"), TEXT("19z3_shop_no_upgrades"), TEXT("19z4_difficulty"), TEXT("19z5_difficulty_more"), TEXT("19z6_labyrinth_grid"), TEXT("19z7_multi"), TEXT("19z8_multi_maps"), TEXT("19z9_labyrinth_code"), TEXT("19za_labyrinth_all_open") };
 	for (int32 Screen = 1; Screen <= UE_ARRAY_COUNT(MenuNames); ++Screen)
 	{
@@ -1186,7 +1382,7 @@ void ALakeShotDirector::Setup()
 		Brief.HudMode = 2;
 		Brief.Special = 9;
 		Shots.Add(Brief);
-		for (const int32 D : { 1, 6, 11 })
+		for (const int32 D : { 1, 4, 5, 6, 7, 8, 11 })
 		{
 			FShot Other{ FString::Printf(TEXT("35_day%02d_briefing"), D), Brief.View };
 			Other.HudMode = 2;
@@ -1217,16 +1413,6 @@ void ALakeShotDirector::Setup()
 		LastThree.LakeDay = 1;
 		LastThree.Delay = 2.f;
 		Shots.Add(LastThree);
-		// Spear creatures running out of the woods close to the player: still among the trees, then on the grass.
-		for (const float Delay : { 0.9f, 1.8f })
-		{
-			FShot Woods{ Delay < 1.f ? TEXT("37a_spears_in_woods") : TEXT("37b_spears_out_of_woods"), Brief.View };
-			Woods.HudMode = 2;
-			Woods.Special = 34;
-			Woods.LakeDay = 2;
-			Woods.Delay = Delay;
-			Shots.Add(Woods);
-		}
 		FShot Day{ TEXT("33b_day12_bow_giant"), Brief.View };
 		Day.HudMode = 2;
 		Day.Special = 10;
@@ -1261,6 +1447,10 @@ void ALakeShotDirector::Setup()
 		Arrow.Delay = 1.5f;
 		Shots.Insert(Arrow, 0);
 	}
+	if (FString Wanted; FParse::Value(FCommandLine::Get(), TEXT("shots="), Wanted, false) && Wanted.Contains(TEXT("grip")))
+	{
+		AddGripShots(Feet, Front);
+	}
 	// Several of them share the spot (hidden ones still collide): they must not stand on each other's heads.
 	for (AActor* E : Extras)
 	{
@@ -1276,6 +1466,10 @@ void ALakeShotDirector::Setup()
 		const FVector2D Tree = Yard.ToWorld(At.X, At.Y);
 		Shots.Add({ TEXT("80_old_tree"), Look(W(Yard.ToWorld(At.X - 4.f, At.Y - 16.f), 1.7f), W(Tree, 5.6f)) });
 		Shots.Add({ TEXT("80b_old_tree_side"), Look(W(Yard.ToWorld(At.X - 1.5f, At.Y + 13.f), 1.7f), W(Tree, 6.3f)) });
+		// The yard's trees from the footpath: with -treenear=5 all of them are pictures, with -treenear=300 all are models; both must look alike.
+		const float PathAt = T.YardAngle + 0.55f, PathAt2 = T.YardAngle - 0.45f;
+		Shots.Add({ TEXT("80c_trees"), Look(W(T.PointAt(PathAt, T.PathOffset(PathAt)), 1.7f), W(Tree, 5.f)) });
+		Shots.Add({ TEXT("80d_trees"), Look(W(T.PointAt(PathAt2, T.PathOffset(PathAt2)), 1.7f), W(Tree, 5.f)) });
 		Shots.Add({ TEXT("81_old_tree_trunk"), Look(W(Yard.ToWorld(At.X - 1.2f, At.Y - 4.2f), 1.7f), W(Tree, 1.7f)) });
 		Shots.Add({ TEXT("81b_old_tree_trunk_lit"), Look(W(Yard.ToWorld(At.X - 1.5f, At.Y + 4.f), 1.7f), W(Tree, 1.8f)) });
 		Shots.Add({ TEXT("82_old_tree_up"), Look(W(Yard.ToWorld(At.X - 1.5f, At.Y - 3.f), 1.7f), W(Tree, 6.f)) });
@@ -1353,6 +1547,167 @@ void ALakeShotDirector::Setup()
 	}
 }
 
+void ALakeShotDirector::AddGripShots(const FVector& Feet, const FVector& Front)
+{
+	using EBrute = FCreatureBrain::EState;
+	using EArcher = FArcherBrain::EState;
+	using EGiant = FGiantBrain::EState;
+	using EBow = FBowGiantBrain::EState;
+	using EFight = FFighterBrain::EState;
+	using EGun = FGunnerBrain::EState;
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, Front); // their right
+	auto AddViews = [&](const TCHAR* Name, AActor* A, float Tall, const FVector& From)
+	{
+		if (!A)
+		{
+			return;
+		}
+		A->SetActorHiddenInGame(true);
+		const int32 Extra = Extras.Add(A);
+		const FVector At = From + FVector(0, 0, Tall * 0.52f);
+		const struct { const TCHAR* Suffix; FVector Dir; } Views[] = {
+			{ TEXT("a_front"), (Front + Side * 0.25f).GetSafeNormal() }, { TEXT("b_right"), (Side + Front * 0.2f).GetSafeNormal() }, { TEXT("c_left"), (-Side + Front * 0.2f).GetSafeNormal() } };
+		for (const auto& V : Views)
+		{
+			const FVector Eye = At + V.Dir * Tall * 2.6f + FVector(0, 0, Tall * 0.1f);
+			FShot S{ FString::Printf(TEXT("grip_%s_%s"), Name, V.Suffix), FTransform((At - Eye).Rotation(), Eye) };
+			S.Extra = Extra;
+			S.Fov = 38.f;
+			S.Delay = 0.5f;
+			Shots.Add(S);
+		}
+		for (int32 Hand = 1; Hand <= 2; ++Hand)
+		{
+			const FVector Out = Hand == 1 ? Side : -Side;
+			FShot S{ FString::Printf(TEXT("grip_%s_%s"), Name, Hand == 1 ? TEXT("d_righthand") : TEXT("e_lefthand")), FTransform((Out + Front * 0.7f + FVector(0, 0, 0.35f)).GetSafeNormal() * Tall * 0.65f) };
+			S.Extra = Extra;
+			S.Fov = 38.f;
+			S.Delay = 0.5f;
+			S.CloseHand = Hand;
+			Shots.Add(S);
+		}
+	};
+	FActorSpawnParameters P;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	const FVector Lifted = Feet + FVector(0, 0, 2500.f); // nothing but the sky behind them, and no enemy gets there
+	enum class EWho { Spear, Archer, Giant, BowGiant, AxeBrute };
+	const struct { const TCHAR* Name; EWho Who; uint8 State; float Progress; float Speed; float Phase; } Creatures[] = {
+		{ TEXT("spear_1stand"), EWho::Spear, uint8(EBrute::Approach), 0.f, 0.f, 0.f },
+		{ TEXT("spear_2walk"), EWho::Spear, uint8(EBrute::Approach), 0.f, 306.f, 0.2f },
+		{ TEXT("spear_3run"), EWho::Spear, uint8(EBrute::Chase), 0.f, 693.f, 0.2f },
+		{ TEXT("spear_4throw"), EWho::Spear, uint8(EBrute::ThrowWindup), 1.f, 693.f, 0.2f },
+		{ TEXT("spear_5stab_back"), EWho::Spear, uint8(EBrute::StabWindup), 1.f, 693.f, 0.2f },
+		{ TEXT("spear_6stab"), EWho::Spear, uint8(EBrute::Stab), 1.f, 693.f, 0.2f },
+		{ TEXT("archer_1stand"), EWho::Archer, uint8(EArcher::Approach), 0.f, 0.f, 0.f },
+		{ TEXT("archer_2run"), EWho::Archer, uint8(EArcher::Approach), 0.f, 600.f, 0.2f },
+		{ TEXT("archer_3draw_half"), EWho::Archer, uint8(EArcher::Draw), 0.6f, 0.f, 0.f },
+		{ TEXT("archer_4draw"), EWho::Archer, uint8(EArcher::Draw), 1.f, 0.f, 0.f },
+		{ TEXT("giant_1stand"), EWho::Giant, uint8(EGiant::Approach), 0.f, 0.f, 0.f },
+		{ TEXT("giant_2walk"), EWho::Giant, uint8(EGiant::Approach), 0.f, 770.f, 0.2f },
+		{ TEXT("giant_3club_up"), EWho::Giant, uint8(EGiant::Windup), 1.f, 0.f, 0.f },
+		{ TEXT("giant_4club_lands"), EWho::Giant, uint8(EGiant::Smash), 1.f, 0.f, 0.f },
+		{ TEXT("bowgiant_1walk"), EWho::BowGiant, uint8(EBow::Approach), 0.f, 600.f, 0.2f },
+		{ TEXT("bowgiant_2near"), EWho::BowGiant, uint8(EBow::DrawNear), 0.92f, 0.f, 0.f },
+		{ TEXT("bowgiant_3far"), EWho::BowGiant, uint8(EBow::DrawFar), 0.92f, 0.f, 0.f },
+		{ TEXT("bowgiant_4eat"), EWho::BowGiant, uint8(EBow::Eat), 0.5f, 0.f, 0.f },
+		{ TEXT("axe_1run"), EWho::AxeBrute, uint8(EBrute::Chase), 0.f, 700.f, 0.2f },
+		{ TEXT("axe_2chop_up"), EWho::AxeBrute, uint8(EBrute::StabWindup), 0.6f, 0.f, 0.f },
+		{ TEXT("axe_3chop_lands"), EWho::AxeBrute, uint8(EBrute::Stab), 1.f, 0.f, 0.f },
+	};
+	for (const auto& Pose : Creatures)
+	{
+		AEnemyCreature* C = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Front.Rotation(), Feet), nullptr, nullptr, P.SpawnCollisionHandlingOverride);
+		if (!C)
+		{
+			continue;
+		}
+		float Tall = 215.f;
+		switch (Pose.Who)
+		{
+		case EWho::Archer: C->SetKind(EEnemyKind::Archer); break;
+		case EWho::Giant: C->SetKind(EEnemyKind::Giant, 5.f); Tall = 700.f; break;
+		case EWho::BowGiant: C->MakeBowGiant(); Tall = 720.f; break;
+		case EWho::AxeBrute: C->MakeCastleBossBrute(); Tall = 640.f; break;
+		default: break;
+		}
+		const FVector At = Lifted;
+		C->FinishSpawning(FTransform(Front.Rotation(), At + FVector(0, 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f)));
+		C->GetCharacterMovement()->DisableMovement();
+		if (Pose.Who == EWho::BowGiant)
+		{
+			C->HoldBowForShots(EBow(Pose.State), Pose.Progress);
+		}
+		else
+		{
+			C->HoldActionForShots(Pose.State, Pose.Progress);
+		}
+		C->HoldGaitForShots(Pose.Speed, Pose.Phase);
+		AddViews(Pose.Name, C, Tall, At);
+	}
+	const struct { const TCHAR* Name; EFight State; float Progress; float Speed; bool bNoShells; } Fighters[] = {
+		{ TEXT("shotgunner_1stand"), EFight::Follow, 0.f, 0.f, false },
+		{ TEXT("shotgunner_2walk"), EFight::Follow, 0.f, 260.f, false },
+		{ TEXT("shotgunner_3run"), EFight::Follow, 0.f, 720.f, false },
+		{ TEXT("shotgunner_4shoot"), EFight::Fight, 0.f, 0.f, false },
+		{ TEXT("shotgunner_5shoot_run"), EFight::Fight, 0.f, 720.f, false },
+		{ TEXT("shotgunner_6axe_up"), EFight::Melee, 0.3f, 0.f, false },
+		{ TEXT("shotgunner_7axe_hits"), EFight::Melee, 0.5f, 0.f, false },
+		{ TEXT("shotgunner_8axe_down"), EFight::Melee, 0.7f, 0.f, false },
+		{ TEXT("shotgunner_9axe_run"), EFight::Fight, 0.f, 720.f, true },
+	};
+	for (const auto& Pose : Fighters)
+	{
+		if (AAllyFighter* A = GetWorld()->SpawnActor<AAllyFighter>(AAllyFighter::StaticClass(), Lifted + FVector(0, 0, FighterRules::HeightCm * 0.5f), Front.Rotation(), P))
+		{
+			A->HoldForShots(Pose.State, Pose.Progress, Pose.Speed, 0.2f, Pose.bNoShells);
+			AddViews(Pose.Name, A, 200.f, Lifted);
+		}
+	}
+	const struct { const TCHAR* Name; EGun State; float Progress; float Speed; } Gunners[] = {
+		{ TEXT("machinegunner_1stand"), EGun::Cover, 0.f, 0.f },
+		{ TEXT("machinegunner_2walk"), EGun::Cover, 0.f, 280.f },
+		{ TEXT("machinegunner_3run"), EGun::Cover, 0.f, 700.f },
+		{ TEXT("machinegunner_4shoot"), EGun::Shoot, 0.f, 0.f },
+		{ TEXT("machinegunner_5knife_back"), EGun::Knife, 0.25f, 0.f },
+		{ TEXT("machinegunner_6knife_hits"), EGun::Knife, 0.45f, 0.f },
+		{ TEXT("machinegunner_7knife_after"), EGun::Knife, 0.65f, 0.f },
+		{ TEXT("machinegunner_8kick"), EGun::Kick, 0.45f, 0.f },
+	};
+	for (const auto& Pose : Gunners)
+	{
+		if (AAllyGunner* A = GetWorld()->SpawnActor<AAllyGunner>(AAllyGunner::StaticClass(), Lifted + FVector(0, 0, GunnerRules::HeightCm * 0.5f), Front.Rotation(), P))
+		{
+			A->HoldForShots(Pose.State, Pose.Progress, Pose.Speed, 0.2f);
+			AddViews(Pose.Name, A, 200.f, Lifted);
+		}
+	}
+	if (AAllySoldier* A = GetWorld()->SpawnActor<AAllySoldier>(AAllySoldier::StaticClass(), Lifted + FVector(0, 0, 90.f), Front.Rotation(), P))
+	{
+		A->bShowcase = true;
+		A->GetCharacterMovement()->DisableMovement();
+		AddViews(TEXT("soldier_1stand"), A, 190.f, Lifted);
+	}
+}
+
+void ALakeShotDirector::AimAtHand(const FShot& Shot)
+{
+	const AActor* A = Extras.IsValidIndex(Shot.Extra) ? Extras[Shot.Extra].Get() : nullptr;
+	const USkeletalMeshComponent* Body = A ? A->FindComponentByClass<USkeletalMeshComponent>() : nullptr;
+	const ACharacter* Who = Cast<ACharacter>(A);
+	for (TInlineComponentArray<USkeletalMeshComponent*> Bodies(A); const USkeletalMeshComponent* B : Bodies)
+	{
+		Body = B->GetSkeletalMeshAsset() ? B : Body; // (a character's own, empty mesh component comes first)
+	}
+	if (!Who)
+	{
+		return;
+	}
+	const FVector At = Body && Body->GetSkeletalMeshAsset() ? Body->GetSocketLocation(Shot.CloseHand == 1 ? TEXT("RightHandMiddle1") : TEXT("LeftHandMiddle1"))
+		: A->GetActorTransform().TransformPosition(FVector(48.f, 15.f, 58.f));
+	const FVector Eye = At + Shot.View.GetLocation();
+	Camera->SetActorLocationAndRotation(Eye, (At - Eye).Rotation());
+}
+
 void ALakeShotDirector::ApplyShot(const FShot& Shot)
 {
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
@@ -1361,6 +1716,13 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		return;
 	}
 	bHideHud = Shot.HudMode == 0;
+	if (ALakeWorld* LakeW = ALakeWorld::Find(GetWorld()))
+	{
+		if (UBigCastleTorchesComponent* Torches = LakeW->GetBigCastleTorches())
+		{
+			Torches->UpdateForView(Shot.View.GetLocation(), 0.05f);
+		}
+	}
 	if (Shot.HutSeconds >= 0.f)
 	{
 		for (TActorIterator<AChickenHut> It(GetWorld()); It; ++It)
@@ -1476,6 +1838,47 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		}
 		return;
 	}
+	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); Shot.HudMode == 2 && Shot.Special >= 60 && Shot.Special <= 67 && GM && PC)
+	{
+		// LABYRINTH: one of its enemies 11 m in front of the player / real play from the giants on / the player dies.
+		GM->StartNewGame(false); // (nothing if it is being played already)
+		AFPSCharacter* InMaze = Cast<AFPSCharacter>(PC->GetPawn());
+		if (!InMaze)
+		{
+			return;
+		}
+		if (Shot.Special < 65)
+		{
+			const FVector Ahead = Shot.View.Rotator().Vector().GetSafeNormal2D();
+			const FVector Feet = Shot.View.GetLocation() - FVector(0.f, 0.f, 165.f);
+			InMaze->SetInvincible(60.f);
+			InMaze->SetActorLocation(Feet + FVector(0.f, 0.f, 92.f), false, nullptr, ETeleportType::TeleportPhysics);
+			PC->SetControlRotation(Shot.View.Rotator());
+			for (AEnemyBase* E : TArray<TObjectPtr<AEnemyBase>>(GM->GetEnemies()))
+			{
+				if (IsValid(E))
+				{
+					E->Destroy();
+				}
+			}
+			const LabyrinthFoes::EFoe Foe = LabyrinthFoes::EFoe(Shot.Special - 60);
+			const float Skip = LabyrinthFoes::Stages()[int32(Foe)].FromSeconds + 1.f - GM->GetLabyrinthFoes().Seconds;
+			GM->SkipLabyrinthTime(FMath::Max(0.f, Skip));
+			GM->PlaceLabyrinthFoe(Foe, Feet + Ahead * 1100.f, (-Ahead).Rotation().Yaw);
+		}
+		else if (Shot.Special == 66)
+		{
+			InMaze->SetInvincible(600.f);
+			InMaze->SetActorLocation(Shot.View.GetLocation(), false, nullptr, ETeleportType::TeleportPhysics);
+			PC->SetControlRotation(Shot.View.Rotator());
+		}
+		else
+		{
+			InMaze->SetInvincible(0.f);
+			UGameplayStatics::ApplyDamage(InMaze, 1e6f, nullptr, nullptr, nullptr);
+		}
+		return;
+	}
 	if (Shot.HudMode == 2 && (Shot.Special == 50 || Shot.Special == 51))
 	{
 		// The crocodile, looked at / killed.
@@ -1546,10 +1949,6 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				{
 					GM->LeaveEnemiesForShots(3);
 				}
-				if (Shot.Special == 34)
-				{
-					GM->SpawnWoodsSpearsForShots();
-				}
 			}
 		}
 		return;
@@ -1580,7 +1979,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		GM->ContinueFromBriefing();
 		Player->SetInvincible(100.f);
 		// Close by, so that he can be seen well in the picture.
-		if (AEnemyCreature* Boss = GM->SpawnFromWoodsForShots(Shot.Special == 11))
+		if (AEnemyCreature* Boss = GM->SpawnBossForShots(Shot.Special == 11))
 		{
 			if (Shot.Special == 10)
 			{
@@ -1645,6 +2044,59 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			FRotator R = PC->GetControlRotation();
 			R.Pitch = Shot.Pitch;
 			PC->SetControlRotation(R);
+			return;
+		}
+		if (Shot.Special == 76 || Shot.Special == 77)
+		{
+			if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->GetGrassRing())
+			{
+				Lake->GetGrassRing()->SetSimpleTufts(Shot.Special == 77);
+			}
+			return;
+		}
+		if (Shot.Special >= 993 && Shot.Special <= 995 && Player)
+		{
+			Player->GetArsenalMutable().TakeWeapon(EWeapon::Rifle);
+			Player->WeaponsChanged();
+			Player->SetActorLocation(Shot.View.GetLocation(), false, nullptr, ETeleportType::TeleportPhysics);
+			PC->SetControlRotation(Shot.View.Rotator());
+			if (Player->IsAiming() != (Shot.Special == 993))
+			{
+				Player->ToggleAim();
+			}
+			if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->GetGrassField())
+			{
+				while (!Lake->GetGrassField()->Build(1.0)) {}
+				Lake->GetGrassField()->ForceShown = Shot.Special == 995 ? 1 : -1;
+			}
+			return;
+		}
+		if (Shot.Special >= 990 && Shot.Special <= 992 && Player)
+		{
+			Player->SetActorLocation(Shot.View.GetLocation(), false, nullptr, ETeleportType::TeleportPhysics);
+			PC->SetControlRotation(Shot.View.Rotator());
+			if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+			{
+				Lake->SetFogTreeLod(Shot.Special - 990);
+			}
+			return;
+		}
+		if (Shot.Special >= 70 && Shot.Special <= 75 && Player)
+		{
+			Player->GetArsenalMutable().TakeWeapon(EWeapon::Sniper);
+			Player->WeaponsChanged();
+			Player->SetActorLocation(Shot.View.GetLocation(), false, nullptr, ETeleportType::TeleportPhysics);
+			PC->SetControlRotation(Shot.View.Rotator());
+			if (!Player->IsAiming())
+			{
+				Player->ToggleAim();
+			}
+			if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->GetGrassField())
+			{
+				while (!Lake->GetGrassField()->Build(1.0)) {}
+				UE_LOG(LogTemp, Display, TEXT("[shots] 2D grass on the whole map: %d in %d tiles"), Lake->GetGrassField()->GetCount(), Lake->GetGrassField()->GetTiles().Num());
+				Lake->GetGrassField()->ForceShown = Shot.Special < 72 ? 1 : 0;
+			}
 			return;
 		}
 		if (Shot.Special >= 42 && Shot.Special <= 45 && Player)
@@ -1796,7 +2248,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				else if (M == 32)
 				{
-					GM->SetLabyrinthPreviewForShots(FMath::Max(1, ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, false);
+					GM->SetLabyrinthPreviewForShots(LabyrinthRules::LevelOf(ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, false);
 					HUD->SetScreen(EMenuScreen::LabyrinthLevels);
 				}
 				else if (M == 35 || M == 36)
@@ -1813,7 +2265,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				else if (M == 37)
 				{
-					GM->SetLabyrinthPreviewForShots(FMath::Max(1, ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, true);
+					GM->SetLabyrinthPreviewForShots(LabyrinthRules::LevelOf(ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, true);
 					HUD->SetScreen(EMenuScreen::None);
 				}
 				else if (M == 30 || M == 31)
@@ -1832,7 +2284,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				else if (M == 23)
 				{
-					HUD->SetScreen(EMenuScreen::DayLocked); // (-storebuild, before day 10 is beaten: what the locked EXTRAS button shows)
+					HUD->SetScreen(EMenuScreen::ExtrasLocked); // (-storebuild: what the locked EXTRAS button shows)
 				}
 				else if (M == 18)
 				{
@@ -1868,8 +2320,8 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					// -storebuild -reviewcode=<the code>: it must open everything, a wrong one nothing.
 					if (FString Review; FParse::Value(FCommandLine::Get(), TEXT("reviewcode="), Review))
 					{
-						auto State = [&]() { return FString::Printf(TEXT("day 12 %d, extras shown %d open %d, survival %d, codes %d"), !GM->IsLakeDayLocked(12),
-							GM->AreExtrasShown(), GM->AreExtrasUnlocked(), GM->IsSurvivalUnlocked(), GM->AreCodesAllowed()); };
+						auto State = [&]() { return FString::Printf(TEXT("extras open %d, survival %d, codes %d"), GM->AreExtrasUnlocked(),
+							 GM->IsSurvivalUnlocked(), GM->AreCodesAllowed()); };
 						const FString Before = State();
 						GM->ApplyCode(TEXT("wrong1"));
 						const FString Wrong = State();
@@ -1887,8 +2339,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				else if (M == 14)
 				{
-					// With -storebuild: EXTRAS are locked without a wait, then
-					// day 10 is really beaten, which must end on the locked day 11 (and stay there).
+					// With -storebuild: EXTRAS are locked, but mission 11 follows mission 10 as in the phone version.
 					if (DayLock::IsStoreBuild())
 					{
 						if (GM->GetMatchState() == ELakeMatchState::Menu)
@@ -1896,20 +2347,19 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 							GM->StartNewGame(false);
 						}
 						GM->ShowExtrasLocked();
-						UE_LOG(LogTemp, Display, TEXT("Extras lock check: locked %d, shown %d, waiting %d"), !GM->AreExtrasUnlocked(),
-							HUD->GetScreen() == EMenuScreen::DayLocked, GM->GetDayLock().IsWaiting());
-						GM->GoToDay(DayLock::FreeDays);
+						const bool bLocked = !GM->AreExtrasUnlocked() && HUD->GetScreen() == EMenuScreen::ExtrasLocked;
+						HUD->SetScreen(EMenuScreen::None);
+						GM->GoToDay(10);
 						GM->ContinueFromBriefing();
 						GM->EndDayForShots(5200);
-						const bool bShown = HUD->GetScreen() == EMenuScreen::DayLocked;
-						HUD->SetScreen(EMenuScreen::None);
 						GM->NextDay();
-						const TArray<FLakeSaveEntry> Saves = GM->GetSaves();
-						UE_LOG(LogTemp, Display, TEXT("Day lock check: shown %d, still day %d, day-end %d, lock screen again %d, saved day %d, loading it stays locked %d"),
-							bShown, GM->GetDayClock().Day, GM->GetMatchState() == ELakeMatchState::DayEnd, HUD->GetScreen() == EMenuScreen::DayLocked,
-							Saves.Num() > 0 ? Saves[0].Day : 0, GM->LoadGame(0) && GM->GetDayClock().Day == DayLock::FreeDays);
+						if (AFPSCharacter* Me = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+						{
+							Me->SetInvincible(60.f); // (the game runs on, among the giants posed for other shots)
+						}
+						UE_LOG(LogTemp, Display, TEXT("Extras lock check: locked %d, after mission 10 comes %d, waiting %d, left %s"), bLocked, GM->GetDayClock().Day,
+							GM->GetExtrasLock().IsWaiting(), *DayLock::FormatLeft(GM->GetExtrasLock().TimeLeft(FDateTime::UtcNow())));
 					}
-					HUD->SetScreen(EMenuScreen::DayLocked);
 				}
 				else if (M == 24)
 				{
@@ -1946,6 +2396,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				const EMenuScreen Screens[] = { EMenuScreen::None, EMenuScreen::Settings, EMenuScreen::Codes, EMenuScreen::Save };
 				HUD->SetScreen(Screens[M - 1]);
+				HUD->SettingsTab = ESettingsTab::Graphics; // the fuller one
 				if (M == 3)
 				{
 					HUD->GetTyped() = TEXT("invincibility10");
@@ -2011,7 +2462,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			GM->StartNewGame(false);
 			if (Shot.Special == 46)
 			{
-				GM->SetLabyrinthPreviewForShots(FMath::Max(1, ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, false);
+				GM->SetLabyrinthPreviewForShots(LabyrinthRules::LevelOf(ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, false);
 			}
 			if (Shot.Special == 52 && Player)
 			{
@@ -2106,6 +2557,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		GM->SpawnCastleBossBrute();
 	}
 	Camera->SetActorTransform(Shot.View);
+	Camera->GetCameraComponent()->SetFieldOfView(Shot.Fov);
 	PC->SetViewTarget(Camera);
 	if (Shot.Special == 3)
 	{
@@ -2214,6 +2666,10 @@ void ALakeShotDirector::Tick(float DeltaSeconds)
 			bCaptured = false;
 		}
 		return;
+	}
+	if (Shots[Index].CloseHand > 0 && Camera)
+	{
+		AimAtHand(Shots[Index]);
 	}
 	if (Timer > 0.f)
 	{

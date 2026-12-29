@@ -8,12 +8,7 @@ mkdir -p "$MAIN_DIR/Saved"
 exec 9>"$MAIN_DIR/Saved/.phone.lock"
 flock 9
 pick_phone
-# MIUI rejects plain `adb install` (INSTALL_FAILED_USER_RESTRICTED) unless someone taps a prompt on
-# the phone; installing from the phone's own package manager after a push gets through.
-if ! adb install -r "$PROJECT_DIR/build/game.apk" >/dev/null 2>&1; then
-	adb push "$PROJECT_DIR/build/game.apk" /data/local/tmp/game.apk >/dev/null
-	adb shell pm install -r /data/local/tmp/game.apk >/dev/null
-	adb shell rm -f /data/local/tmp/game.apk
-fi
+# MIUI rejects plain `adb install`: goes through the phone's own package manager, its question about this game is answered.
+"$PROJECT_DIR/tools/phone-install.sh" "$PROJECT_DIR/build/game.apk"
 adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 echo "Installed and launched on phone."

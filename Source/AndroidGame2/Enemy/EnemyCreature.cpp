@@ -101,10 +101,7 @@ void AEnemyCreature::SetKind(EEnemyKind NewKind, float GiantHeightMetres)
 		Move->MaxStepHeight = 45.f * BodyScale;
 		Move->RotationRate = FRotator(0.f, 200.f, 0.f);
 		Move->Mass = 2000.f;
-		// Bigger giants reach further and stride faster.
-		GiantBrain.Reach = 210.f * BodyScale;
-		// They run as fast as the player does in RUN mode; the tallest, too big for that, walk (user, Dec 2026).
-		GiantSpeed = GiantGait::Speed(GiantMetres);
+		GiantBrain.Reach = 210.f * BodyScale; // bigger giants reach further
 	}
 	else if (Kind == EEnemyKind::Flyer)
 	{
@@ -125,7 +122,14 @@ void AEnemyCreature::SetVariant(EEnemyVariant NewVariant)
 	Variant = NewVariant;
 	BodyScale = VariantRules::Scale(Variant);
 	MaxHealth = Health = MaxHealthFor(Kind) * VariantRules::HealthFactor(Variant);
-	SpeedFactor = VariantRules::SpeedFactor(Variant);
+	if (Variant == EEnemyVariant::Runner)
+	{
+		Brain.MakeQuick();
+	}
+	else
+	{
+		Brain.AttackMoveSpeed = FCreatureBrain::WalkSpeed; // walks on at its victim while it attacks
+	}
 	StabDamage *= VariantRules::DamageFactor(Variant);
 	BashDamage *= VariantRules::DamageFactor(Variant);
 	GetCapsuleComponent()->SetCapsuleSize(36.f * BodyScale, 90.f * BodyScale, false);
@@ -294,6 +298,48 @@ void AEnemyCreature::MakeFireFlyer(int32 Wave)
 	SetFlyerStyle(CastleSurvivalRules::FireFlyer::FlyHeightM, true);
 }
 
+void AEnemyCreature::MakeLabyrinthFoe(LabyrinthFoes::EFoe Foe, int32 Number)
+{
+	using LabyrinthFoes::EFoe;
+	switch (Foe)
+	{
+	case EFoe::Spear:
+		SetKind(EEnemyKind::Spear);
+		Brain.Alert(); // once they have seen the player (WaitToSee) they run
+		break;
+	case EFoe::Flyer:
+	case EFoe::Fire:
+		SetKind(EEnemyKind::Flyer);
+		SetFlyerStyle(SpawnRules::FlyMinHeight, Number % 3 != 1); // (every third stays down after a swoop)
+		WingScale = LabyrinthFoes::WingScale;
+		bFireFlyer = Foe == EFoe::Fire;
+		break;
+	case EFoe::Giant:
+		SetKind(EEnemyKind::Giant, LabyrinthFoes::GiantMetres);
+		break;
+	default:
+		MakeCastleBossBrute();
+		break;
+	}
+	MaxHealth = Health = LabyrinthFoes::Health(Foe);
+	LabyrinthFoe = Foe;
+}
+
+void AEnemyCreature::UpdateRoomLight()
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake || !Lake->IsLabyrinth())
+	{
+		return;
+	}
+	const int8 Now = !Lake->GetLabyrinthNav().IsOpenAbove(Lake->ToMetres(GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight())));
+	if (Now != InRoom)
+	{
+		InRoom = Now;
+		ForEachComponent<UPrimitiveComponent>(true, [Now](UPrimitiveComponent* C) { C->SetLightingChannels(!Now, Now != 0, false); });
+	}
+}
+
 void AEnemyCreature::HoldFireForShots(const FVector& Aim)
 {
 	bHeldForShots = true;
@@ -322,9 +368,9 @@ void AEnemyCreature::MakeCastleBossBrute()
 	Brain.StabWindup = B::ChopWindupSeconds;
 	Brain.StabTime = B::ChopLandSeconds;
 	Brain.RecoverTime = B::ChopRecoverSeconds;
+	Brain.AttackMoveSpeed = FCreatureBrain::ChaseSpeed; // (where he stands still: TickCastleBossBrute)
 	BodyScale = B::Scale;
 	MaxHealth = Health = B::Health;
-	SpeedFactor = 1.f;
 	StabDamage = B::OneHitDamage;
 	BashDamage = B::OneHitDamage;
 	GetCapsuleComponent()->SetCapsuleSize(36.f * BodyScale, 90.f * BodyScale, false);
@@ -338,8 +384,6 @@ void AEnemyCreature::MakeBowGiant()
 	bBowGiant = true;
 	SetKind(EEnemyKind::Giant, BowGiantRules::HeightMetres);
 	MaxHealth = Health = BowGiantRules::Health();
-	// Never runs: he comes on at a heavy walk, shooting.
-	GiantSpeed = GiantGait::WalkRate * GiantGait::WalkPerMetre * GiantMetres;
 }
 
 void AEnemyCreature::HoldBowForShots(FBowGiantBrain::EState State, float Progress)
@@ -355,18 +399,6 @@ void AEnemyCreature::HoldLeapForShots(float Air, float Landed)
 	bBossPouncing = Landed < 0.f;
 	BossAir = Air;
 	BossLanded = Landed;
-}
-
-void AEnemyCreature::EnterFromWoods(const FVector2D& EntryXY)
-{
-	bEntering = true;
-	EntryPoint = EntryXY;
-	EnterTime = 0.f;
-	if (Kind == EEnemyKind::Spear && !bCastleBossBrute)
-	{
-		Brain.Alert(); // he comes out running
-	}
-	IgnoreBoundary();
 }
 
 void AEnemyCreature::HoldFlyerPhaseForShots(float PhaseRad, FFlyerBrain::EState State, float BankDeg)
@@ -675,6 +707,11 @@ bool AEnemyCreature::IsHeadHit(const FHitResult& Hit) const
 	return Super::IsHeadHit(Hit);
 }
 
+bool AEnemyCreature::IsBodyCrossed(const FVector& From, const FVector& To, float ExtraCm, FVector* OutAt) const
+{
+	return !Model || !ModelShape || ModelShape->IsCrossedBy(*Model, From, To, bFlat ? FCreatureShape::FlatFactor : 1.f, ExtraCm, OutAt);
+}
+
 bool AEnemyCreature::BuildModelBody()
 {
 	USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, *ModelAsset(MyModelName(), TEXT("SK_")));
@@ -750,6 +787,7 @@ bool AEnemyCreature::BuildModelBody()
 		Forward = (BindPos(TEXT("Head")) - BindPos(TEXT("Hips"))).GetSafeNormal2D();
 	}
 	ModelHead = FCreatureHead::Find(MyModelName());
+	ModelShape = FCreatureShape::Find(MyModelName());
 	if (ModelHead)
 	{
 		ModelHeadBind = FTransform::Identity;
@@ -872,43 +910,18 @@ bool AEnemyCreature::BuildModelBody()
 	UMaterialInterface* ClothWhite = LakeMaterial(TEXT("MI_ClothWhite"));
 	UMaterialInterface* Wood = LakeMaterial(TEXT("MI_SpearWood"));
 	UStaticMesh* Cyl = Shape(TEXT("Cylinder"));
-	auto HandPivot = [&](const TCHAR* Bone)
+	const float ModelScale = BodyScale * HeightCm / ModelHeight;
+	const float FingerScale = Kind == EEnemyKind::Archer ? SmallNailScale : 1.f;
+	auto Grip = [&](bool bLeft, const FHandle& Handle, float CantDeg = 0.f) { return FWeaponGrip::Make(Ref, bLeft, Handle, BodyScale, ModelScale, FingerScale, CantDeg); };
+	// Fixed in the closed fist (HandGrip.h): the hand turns the weapon, never the other way round.
+	auto HandPivot = [&](const TCHAR* Bone, const FWeaponGripPtr& Held)
 	{
 		USceneComponent* C = NewObject<USceneComponent>(this);
 		C->SetupAttachment(Model, Bone);
-		// In the curled-finger grip pocket, not inside the wrist / palm bones (WeaponGripRules).
-		const FString Side = FString(Bone).StartsWith(TEXT("Left")) ? TEXT("Left") : TEXT("Right");
-		const FString Knuckle = Side + TEXT("HandMiddle1");
-		if (Ref.FindBoneIndex(*Knuckle) != INDEX_NONE)
+		if (Held)
 		{
-			FTransform HandCS = FTransform::Identity;
-			for (int32 i = Ref.FindBoneIndex(Bone); i != INDEX_NONE; i = Ref.GetParentIndex(i))
-			{
-				HandCS = HandCS * Ref.GetRefBonePose()[i];
-			}
-			const FVector Wrist = HandCS.GetLocation();
-			const FVector M1 = BindPos(*Knuckle);
-			const FString M2Name = Side + TEXT("HandMiddle2");
-			const FString M3Name = Side + TEXT("HandMiddle3");
-			const FString ThumbName = Side + TEXT("HandThumb2");
-			const FVector M2 = Ref.FindBoneIndex(*M2Name) != INDEX_NONE ? BindPos(*M2Name) : M1;
-			const FVector M3 = Ref.FindBoneIndex(*M3Name) != INDEX_NONE ? BindPos(*M3Name) : M2;
-			const FVector Thumb = Ref.FindBoneIndex(*ThumbName) != INDEX_NONE ? BindPos(*ThumbName) : Wrist;
-			const FVector GripCS = WeaponGripRules::GripPointCS(Wrist, M1, M2, M3, Thumb, WeaponGripRules::ForKind(Kind));
-			C->SetRelativeLocation(HandCS.InverseTransformPosition(GripCS));
-			const FVector CurlCS = WeaponGripRules::FingerCurlAxisCS(Wrist, M1, M2, M3, Thumb);
-			if (!CurlCS.IsNearlyZero())
-			{
-				WeaponCurlAxisActor = FRotator(0.f, Yaw, 0.f).Quaternion().RotateVector(CurlCS);
-				WeaponHandSide = Side;
-				// The same axis in the hand bone's own frame, towards the thumb, and where the knuckles point: a clip that
-				// swings the hand swings a weapon held there with it (the axe).
-				const float ToThumb = FVector::DotProduct(CurlCS, Thumb - M1) >= 0.f ? 1.f : -1.f;
-				FistShaftBone = HandCS.InverseTransformVectorNoScale(CurlCS * ToThumb);
-				FistKnucklesBone = HandCS.InverseTransformVectorNoScale((M1 - Wrist).GetSafeNormal());
-			}
+			C->SetRelativeLocationAndRotation(Held->WeaponInHand.GetLocation(), Held->WeaponInHand.GetRotation());
 		}
-		C->SetUsingAbsoluteRotation(true);
 		C->SetUsingAbsoluteScale(true); // the skeleton carries the FBX unit scale; gear keeps its own size
 		C->SetRelativeScale3D(FVector(BodyScale));
 		C->RegisterComponent();
@@ -916,10 +929,12 @@ bool AEnemyCreature::BuildModelBody()
 	};
 	if (Kind == EEnemyKind::Archer)
 	{
-		Bow = HandPivot(TEXT("LeftHand"));
+		MainGrip = Grip(true, WeaponGripRules::Bow);
+		OtherGrip = Grip(false, WeaponGripRules::BowString);
+		Bow = HandPivot(TEXT("LeftHand"), MainGrip);
 		BuildBow(Bow, Tinted(Wood, FLinearColor(0.5f, 0.28f, 0.1f)));
 		UMaterialInterface* Leather = Tinted(LakeMaterial(TEXT("MI_Cloth")), FLinearColor(0.16f, 0.06f, 0.015f));
-		USceneComponent* Quiver = Pivot(BodyRoot, FVector(-6.f, 26.f, 88.f), FRotator(-12, 0, -14));
+		USceneComponent* Quiver = BonePivot(TEXT("Hips"), FVector(-17.f, 25.f, 86.f), FRotator(14, 0, 4)); // on the belt, behind the arm: it falls with him
 		Part(Quiver, Cyl, Leather, FVector::ZeroVector, FVector(13, 13, 60), FRotator::ZeroRotator, true);
 		Part(Quiver, Cyl, ClothWhite, FVector(0, 0, 28), FVector(14, 14, 3));
 		for (int32 i = 0; i < 5; ++i)
@@ -931,28 +946,37 @@ bool AEnemyCreature::BuildModelBody()
 	}
 	else if (bBowGiant)
 	{
-		HeldDrumstick = HandPivot(TEXT("RightHand"));
+		DrumstickGrip = Grip(false, WeaponGripRules::Drumstick);
+		HeldDrumstick = HandPivot(TEXT("RightHand"), DrumstickGrip);
 		BuildDrumstick(HeldDrumstick);
 		HeldDrumstick->SetVisibility(false, true);
-		Bow = HandPivot(TEXT("LeftHand"));
+		MainGrip = Grip(true, WeaponGripRules::Bow);
+		OtherGrip = Grip(false, WeaponGripRules::BowString);
+		Bow = HandPivot(TEXT("LeftHand"), MainGrip);
 		BuildBow(Bow, Tinted(Wood, FLinearColor(0.42f, 0.2f, 0.07f)));
 		BuildBowGiantGear();
 	}
 	else if (bCastleBossBrute)
 	{
-		Axe = HandPivot(TEXT("RightHand"));
+		MainGrip = Grip(false, WeaponGripRules::Axe);
+		OtherGrip = Grip(true, WeaponGripRules::Axe);
+		Axe = HandPivot(TEXT("RightHand"), MainGrip);
 		BuildAxe(Axe, Wood);
 	}
 	else if (Kind == EEnemyKind::Giant)
 	{
-		Club = HandPivot(TEXT("RightHand"));
+		MainGrip = Grip(false, WeaponGripRules::Club);
+		OtherGrip = Grip(true, WeaponGripRules::Club);
+		Club = HandPivot(TEXT("RightHand"), MainGrip);
 		BuildClub(Club, Wood, LakeMaterial(TEXT("MI_SpearTip")));
 	}
 	else if (Kind == EEnemyKind::Spear)
 	{
-		HandSpear = HandPivot(TEXT("RightHand"));
+		MainGrip = Grip(false, WeaponGripRules::Spear, WeaponGripRules::SpearCantDeg);
+		OverhandGrip = Grip(false, WeaponGripRules::SpearOverhand);
+		HandSpear = HandPivot(TEXT("RightHand"), MainGrip);
 		ASpearProjectile::BuildSpearMesh(this, HandSpear, FVector::ZeroVector, false);
-		BackSpear = Pivot(BodyRoot, FVector(-20.f, 0.f, 125.f), FRotator(0, 0, 25));
+		BackSpear = BonePivot(TEXT("Spine2"), FVector(-26.f, -16.f, 125.f), FRotator(4, 0, -45)); // across its back, also when it lies dead; past the head on the left, clear of the arms in every pose
 		ASpearProjectile::BuildSpearMesh(this, BackSpear, FVector::ZeroVector, false);
 		// Far away: a flat picture of itself (hidden until UpdateFlat switches to it).
 		UStaticMesh* Quad = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Lake/Meshes/SM_Sprite.SM_Sprite"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -1000,24 +1024,6 @@ void AEnemyCreature::PoseModel(const FPose& P, float DeltaSeconds)
 	// (HandIn turns the whole arm in across the chest: hand at the mouth)
 	ModelAnim->SetRotation(TEXT("RightArm"), FRotator(0.f, -67.f * P.HandIn, 0.f).Quaternion() * CreatureAnimRules::UpperArmRotation(P.ShR, 1.f, ArmTuck), true);
 	ModelAnim->SetRotation(TEXT("RightForeArm"), CreatureAnimRules::ForeArmRotation(P.ElR, 1.f, ArmTuck, ForeTuck), true);
-	// Curl the weapon hand's fingers around the handle whenever a weapon is in hand (overlay clips like
-	// A_Titan_Attack / A_Grimwing_Shoot supply their own fist curl and blend cleanly on top).
-	const bool bHoldingWeapon = !WeaponHandSide.IsEmpty() && !WeaponCurlAxisActor.IsNearlyZero()
-		&& (Kind != EEnemyKind::Spear || Axe || (HandSpear && HandSpear->IsVisible()));
-	if (bHoldingWeapon)
-	{
-		const float CurlDeg = WeaponGripRules::ForKind(Kind).FingerCurlDeg;
-		static const TCHAR* const Fingers[] = { TEXT("Index"), TEXT("Middle"), TEXT("Ring"), TEXT("Pinky") };
-		static const float JointFactor[3] = { 1.0f, 1.15f, 0.85f };
-		for (const TCHAR* Finger : Fingers)
-		{
-			for (int32 J = 0; J < 3; ++J)
-			{
-				const FName Bone(*FString::Printf(TEXT("%sHand%s%d"), *WeaponHandSide, Finger, J + 1));
-				ModelAnim->SetRotation(Bone, FQuat(WeaponCurlAxisActor, FMath::DegreesToRadians(CurlDeg * JointFactor[J])), true);
-			}
-		}
-	}
 	if (!P.bLegsFromClip)
 	{
 		ModelAnim->SetRotation(TEXT("LeftUpLeg"), FRotator(P.HipL, 0, 0), true);
@@ -1039,6 +1045,7 @@ void AEnemyCreature::PoseModel(const FPose& P, float DeltaSeconds)
 	{
 		Model->SetRelativeRotation(FRotator(0.f, Yaw, 0.f));
 	}
+	HoldWeapon(P, JumpTime >= 0.f && JumpClip ? FGiantJump::Weight(JumpTime, JumpClip->GetPlayLength()) : P.ActionSeq ? P.Action.Weight : 0.f);
 	if (Kind == EEnemyKind::Flyer)
 	{
 		if (P.bBigWingPose)
@@ -1087,6 +1094,97 @@ void AEnemyCreature::PoseModel(const FPose& P, float DeltaSeconds)
 			}
 		}
 	}
+}
+
+float AEnemyCreature::BowNocked(const FPose& P) const
+{
+	if (bBowGiant)
+	{
+		if (!BowBrain.IsDrawing())
+		{
+			return 0.f;
+		}
+		const float From = BowBrain.State == FBowGiantBrain::EState::DrawFar ? FActionClip::BowFarNockS : FActionClip::BowNearNockS;
+		return FMath::SmoothStep(From, From + 0.12f, P.Action.Time);
+	}
+	return ArcherBrain.State == FArcherBrain::EState::Draw ? FMath::SmoothStep(FActionClip::ArcherNockFrom, FActionClip::ArcherNockTo, ArcherBrain.Progress()) : 0.f;
+}
+
+float AEnemyCreature::BowPull() const
+{
+	if (!Bow || !Model || !OtherGrip)
+	{
+		return 0.f;
+	}
+	const FVector Fingers = Bow->GetComponentTransform().InverseTransformPosition(Model->GetSocketTransform(TEXT("RightHand")).TransformPosition(OtherGrip->Fist.Grip));
+	return FMath::Clamp(static_cast<float>(Fingers.Z - OtherGrip->Handle.At.Z), 0.f, WeaponGripRules::MaxPull);
+}
+
+void AEnemyCreature::HoldWeapon(const FPose& P, float ActionWeight)
+{
+	FWeaponHold Hold;
+	FWeaponHold Food;
+	const FTransform Body = Model->GetRelativeTransform() * BodyRoot->GetRelativeTransform();
+	Hold.ActorToMesh = Food.ActorToMesh = Body.GetRotation().Inverse();
+	Hold.ModelScale = Food.ModelScale = FMath::Max(Model->GetComponentScale().X, UE_KINDA_SMALL_NUMBER);
+	Hold.Main = MainGrip;
+	if (HandSpear)
+	{
+		// Over the head in the throw, else from below; its direction is all that counts.
+		const bool bThrow = Brain.State == FCreatureBrain::EState::ThrowWindup;
+		Hold.Main = bThrow ? OverhandGrip : MainGrip;
+		Hold.CantDeg = bThrow ? 0.f : WeaponGripRules::SpearCantDeg * FMath::SmoothStep(35.f, 75.f, -P.HeldPitch);
+		if (Hold.Main)
+		{
+			const FTransform T = Hold.Main->Canted(Hold.CantDeg);
+			HandSpear->SetRelativeLocationAndRotation(T.GetLocation(), T.GetRotation());
+		}
+		Hold.Aim = FRotator(P.HeldPitch, 0.f, 0.f).Quaternion();
+		Hold.bFreeRoll = true;
+		Hold.Turn = Hold.MainFist = HandSpear->IsVisible() ? 1.f : 0.f;
+	}
+	else if (Axe || Club)
+	{
+		const bool bHeld = !IsHoldingStone();
+		Hold.Other = OtherGrip;
+		Hold.Aim = FRotator(P.HeldPitch, 0.f, Axe ? WeaponGripRules::BossAxeRollDeg : WeaponGripRules::ClubRollDeg).Quaternion();
+		Hold.bFreeRoll = Hold.bOtherFreeRoll = true;
+		Hold.Turn = bHeld ? 1.f - ActionWeight : 0.f; // in the user's clips the hands swing it themselves...
+		Hold.MainFist = bHeld ? 1.f : 0.f;
+		Hold.OtherReach = Hold.OtherFist = bHeld ? P.ActionSeq ? P.Action.Weight : 0.f : 0.f; // ...both of them
+		Hold.SlideAxis = FVector::UpVector;
+		Hold.SlideMin = Hold.SlideMax = -WeaponGripRules::HandsApart;
+		if (Axe)
+		{
+			Hold.Reach = Hold.Turn;
+			Hold.Offset = WeaponGripRules::BossAxeAt * BodyScale;
+			Hold.bFreeRoll = false; // (the edge forward)
+			Hold.MaxBendDeg = 80.f;
+		}
+	}
+	else if (Bow)
+	{
+		// Upright, its belly towards the target, whatever the arm does; carried, a little turned (the string beside the arm).
+		Hold.Other = OtherGrip;
+		Hold.Aim = (FRotator(0.f, WeaponGripRules::BowCarryYaw * (1.f - ActionWeight), 0.f).Quaternion() * FRotator(90.f, 0.f, 0.f).Quaternion());
+		Hold.Turn = Hold.MainFist = 1.f;
+		const float Nocked = BowNocked(P);
+		Hold.LevelWithOther = bBowGiant ? Nocked : 0.f;
+		Hold.OtherReach = Hold.OtherFist = Nocked;
+		Hold.bOtherKeepsTurn = true;
+		Hold.OtherElbow = FVector(-0.6f, 0.8f, 0.3f); // drawn: the elbow up and back
+		Hold.SlideAxis = FVector::UpVector;
+		Hold.SlideMax = WeaponGripRules::MaxPull;
+		if (HeldDrumstick && HeldDrumstick->IsVisible())
+		{
+			Food.Main = DrumstickGrip;
+			Food.Aim = FRotator(-140.f, 0.f, 0.f).Quaternion(); // the meat at his mouth
+			Food.bFreeRoll = true;
+			Food.Turn = Food.MainFist = 1.f;
+		}
+	}
+	ModelAnim->SetHold(Hold);
+	ModelAnim->SetHold(Food, 1);
 }
 
 void AEnemyCreature::UpdateFootPlacement(float DeltaSeconds)
@@ -1450,6 +1548,10 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 		Model->bEnableUpdateRateOptimizations = FGameSettings::EnemyAnimThrottle(FGameSettings::Get().Enemies);
 	}
 	Super::Tick(DeltaSeconds);
+	if (LabyrinthFoe != LabyrinthFoes::EFoe::Count)
+	{
+		UpdateRoomLight();
+	}
 
 	if (IsDead())
 	{
@@ -1524,29 +1626,14 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	const bool bStraight = Kind == EEnemyKind::Flyer || HutHome.IsValid() || (bCastleBossBrute && Lake && Lake->IsCastle()) || (Kind == EEnemyKind::Giant && SpawnRules::GiantWadesLake(GiantMetres));
 	UpdateSense(DeltaSeconds, 75.f * BodyScale, bStraight);
-	if (bEntering && Lake)
+	if (IsEntering() && Kind != EEnemyKind::Flyer)
 	{
-		// Out of the woods first, through the invisible boundary; then he fights.
-		EnterTime += DeltaSeconds;
-		Waypoint = EntryPoint;
-		GetCharacterMovement()->MaxWalkSpeed = Kind == EEnemyKind::Giant ? GiantSpeed
-			: bCastleBossBrute ? CastleSurvivalRules::BossBrute::RunSpeedCmS : FCreatureBrain::ChaseSpeed * SpeedFactor;
+		// Out of the woods first, through the invisible boundary (AEnemyBase::TickEntering); then he fights.
+		GetCharacterMovement()->MaxWalkSpeed = Kind == EEnemyKind::Giant ? GiantSpeed()
+			: Kind == EEnemyKind::Archer ? FArcherBrain::RunSpeed
+			: bCastleBossBrute ? CastleSurvivalRules::BossBrute::RunSpeedCmS : Brain.MoveSpeed() * GetSpeedFactor();
 		FlinchTime = FMath::Max(0.f, FlinchTime - DeltaSeconds);
 		WalkToWaypoint(DeltaSeconds);
-		if (EnterTime > 10.f)
-		{
-			// Held up by something out there: he is in anyway.
-			SetActorLocation(FVector(EntryPoint, Lake->GetGroundZ(EntryPoint) + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 20.f), false, nullptr, ETeleportType::TeleportPhysics);
-		}
-		if (FVector2D::Distance(FVector2D(GetActorLocation()), EntryPoint) < 200.f)
-		{
-			bEntering = false;
-			if (UPrimitiveComponent* Boundary = Lake->GetBoundary())
-			{
-				GetCapsuleComponent()->IgnoreComponentWhenMoving(Boundary, false);
-				Boundary->IgnoreActorWhenMoving(this, false);
-			}
-		}
 		Animate(DeltaSeconds);
 		return;
 	}
@@ -1615,12 +1702,16 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 			}
 			break;
 		}
+		if (IsWaitingToSee())
+		{
+			TickPatrol(DeltaSeconds);
+		}
 	}
 	if (Sprite)
 	{
 		const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
 		const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
-		if (Cam && UpdateFlat(Cam->GetCameraLocation(), Player && Player->GetArsenal().GetSpec().bScope, Cam->GetCameraRotation().Vector(), DeltaSeconds))
+		if (Cam && UpdateFlat(Cam->GetCameraLocation(), Player && (Player->GetArsenal().GetSpec().bScope || Player->IsZoomedIn()), Cam->GetCameraRotation().Vector(), DeltaSeconds))
 		{
 			return; // flat picture: no 3D pose to work out
 		}
@@ -1640,7 +1731,7 @@ void AEnemyCreature::TickSpear(float DeltaSeconds, const FEnemySense& Sense)
 	{
 		UE_LOG(LogCreature, Verbose, TEXT("%s: state %d -> %d (dist %.0f m, sight %d)"), *GetName(), int32(Before), int32(Brain.State), In.DistanceToPlayer / 100.f, In.bLineOfSight);
 	}
-	GetCharacterMovement()->MaxWalkSpeed = Brain.MoveSpeed() * SpeedFactor;
+	GetCharacterMovement()->MaxWalkSpeed = Brain.MoveSpeed() * GetSpeedFactor();
 	if (Out.bMove)
 	{
 		WalkToWaypoint(DeltaSeconds);
@@ -1672,6 +1763,61 @@ void AEnemyCreature::TickSpear(float DeltaSeconds, const FEnemySense& Sense)
 		HurtPlayer(StabDamage);
 	}
 	RepSpearState = uint8(Brain.State);
+}
+
+void AEnemyCreature::OnAlerted()
+{
+	Brain.Alert();
+	bGiantRuns |= !IsWaitingToSee();
+}
+
+void AEnemyCreature::WaitToSee()
+{
+	Super::WaitToSee();
+	bGiantRuns = false;
+	PatrolEnds[0] = PatrolEnds[1] = INDEX_NONE; // about the place where it is now
+}
+
+void AEnemyCreature::TickPatrol(float DeltaSeconds)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake || !Lake->IsLabyrinth())
+	{
+		return;
+	}
+	const FLabyrinthNav& Nav = Lake->GetLabyrinthNav();
+	const bool bFlies = Kind == EEnemyKind::Flyer;
+	const FVector Feet = Lake->ToMetres(GetActorLocation() - FVector(0, 0, bFlies ? FLabyrinthNav::FlyHeightM * 100.f : GetSimpleCollisionHalfHeight()));
+	if (PatrolEnds[0] == INDEX_NONE)
+	{
+		PatrolEnds[0] = Nav.CellOf(Feet);
+		PatrolEnds[1] = Nav.PatrolCell(Feet, FMath::FRand());
+		PatrolLeg = 1;
+		PatrolLegTime = 0.f;
+	}
+	if (PatrolEnds[0] == INDEX_NONE || PatrolEnds[1] == INDEX_NONE)
+	{
+		return; // a cell nobody gets out of: it stands there
+	}
+	PatrolLegTime += DeltaSeconds;
+	const FVector To = Nav.CellFloor(PatrolEnds[PatrolLeg]);
+	// Turns round once there, or when something holds it up.
+	if (FVector2D::Distance(FVector2D(To), FVector2D(Feet)) < 0.8f || PatrolLegTime > 8.f)
+	{
+		PatrolLeg = 1 - PatrolLeg;
+		PatrolLegTime = 0.f;
+		return;
+	}
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (bFlies)
+	{
+		Move->MaxFlySpeed = FCreatureBrain::WalkSpeed;
+		AddMovementInput(FVector(FVector2D(To - Feet).GetSafeNormal(), 0.f), 1.f);
+		return;
+	}
+	Move->MaxWalkSpeed = Kind == EEnemyKind::Giant ? GiantGait::WalkSpeed(GiantMetres) : bCastleBossBrute ? CastleSurvivalRules::BossBrute::WalkSpeedCmS : FCreatureBrain::WalkSpeed;
+	Waypoint = FVector2D(Lake->GetActorLocation()) + Nav.NextPoint(Feet, To, GetSimpleCollisionRadius() / 100.f) * 100.f;
+	WalkToWaypoint(DeltaSeconds);
 }
 
 void AEnemyCreature::TickFleeing(float DeltaSeconds)
@@ -1709,7 +1855,7 @@ void AEnemyCreature::TickFleeing(float DeltaSeconds)
 	{
 		Away = FVector::ForwardVector;
 	}
-	Move->MaxWalkSpeed = FCreatureBrain::ChaseSpeed * FMath::Max(0.7f, SpeedFactor);
+	Move->MaxWalkSpeed = Kind == EEnemyKind::Giant ? GiantGait::RunSpeed(GiantMetres) : FCreatureBrain::ChaseSpeed * GetSpeedFactor();
 	FlinchTime = 0.f;
 	Waypoint = FVector2D(GetActorLocation() + Away * 1000.f);
 	WalkToWaypoint(DeltaSeconds); // (round a tree or a rock in the way)
@@ -1780,7 +1926,9 @@ void AEnemyCreature::TickCastleBossBrute(float DeltaSeconds, const FEnemySense& 
 	namespace B = CastleSurvivalRules::BossBrute;
 	// Distances as if both stood on the same floor: having landed on somebody's head he is not "too far away" to chop.
 	FEnemySense Sense = RealSense;
-	if (const APawn* Victim = GetTarget(); Victim && !Victim->IsA<AEnemyBase>())
+	const ALakeWorld* Map = ALakeWorld::Find(GetWorld());
+	const bool bBehindWall = !RealSense.bLineOfSight && Map && Map->IsLabyrinth(); // (as far as the way round is long)
+	if (const APawn* Victim = GetTarget(); Victim && !Victim->IsA<AEnemyBase>() && !bBehindWall)
 	{
 		const float Half = GetSimpleCollisionHalfHeight(), VictimHalf = Victim->GetSimpleCollisionHalfHeight();
 		if (B::SameHeight((GetActorLocation().Z - Half) - (Victim->GetActorLocation().Z - VictimHalf)))
@@ -1940,13 +2088,15 @@ void AEnemyCreature::LandLeap()
 void AEnemyCreature::UpdateStoop(float DeltaSeconds)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	if (!Lake || !Lake->IsCastle())
+	if (!Lake || !(Lake->IsCastle() || Lake->IsLabyrinth()))
 	{
 		return;
 	}
-	// The gate arch is 4.4 m high and the hall's beams hang at 4.85 m; he is 5.8 m tall. Bent low he gets through.
+	// The gate arch is 4.4 m high and the hall's beams hang at 4.85 m; he is 5.8 m tall. Bent low he gets through. In a
+	// labyrinth wherever there is a roof (4.3 m).
 	namespace B = CastleSurvivalRules::BossBrute;
-	const bool bWant = B::StoopsAt(Lake->ToMetres(GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight())));
+	const FVector FeetM = Lake->ToMetres(GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight()));
+	const bool bWant = Lake->IsLabyrinth() ? !Lake->GetLabyrinthNav().IsOpenAbove(FeetM) : B::StoopsAt(FeetM);
 	StoopAmount = FMath::FInterpTo(StoopAmount, bWant ? 1.f : 0.f, DeltaSeconds, 5.f);
 	if (bWant == bStooping)
 	{
@@ -2034,9 +2184,17 @@ bool AEnemyCreature::WantsToStrikeObstacle(float DeltaSeconds, bool bFree)
 	return Ahead.IsSet();
 }
 
+void AEnemyCreature::UpdateGiantPace(const FEnemySense& In)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	bGiantRuns |= In.bPlayerAlive && In.bLineOfSight && In.DistanceToPlayer < (Lake && Lake->IsLabyrinth() ? GiantGait::LabyrinthRunWithinCm : GiantGait::RunWithinCm);
+	// (Indoors in the castle there are tight corners and stairs.)
+	GetCharacterMovement()->MaxWalkSpeed = FMath::Min(GiantSpeed(), bCastleRoute ? 450.f : UE_MAX_FLT);
+}
+
 void AEnemyCreature::TickBowGiant(float DeltaSeconds, const FEnemySense& In)
 {
-	GetCharacterMovement()->MaxWalkSpeed = GiantSpeed;
+	UpdateGiantPace(In);
 	const float Before = BowBrain.State == FBowGiantBrain::EState::Eat ? BowBrain.Progress() : 0.f;
 	const FBowGiantBrain::FOutput Out = BowBrain.Update(DeltaSeconds, In, Health / FMath::Max(MaxHealth, 1.f));
 	if (Out.bMove)
@@ -2069,7 +2227,7 @@ void AEnemyCreature::HoldActionForShots(uint8 State, float Progress)
 {
 	bHeldForShots = true;
 	const float Left = 1.f - FMath::Clamp(Progress, 0.f, 1.f);
-	if (bCastleBossBrute)
+	if (Kind == EEnemyKind::Spear)
 	{
 		Brain.State = FCreatureBrain::EState(State);
 		Brain.Timer = Left * Brain.StateTime(Brain.State);
@@ -2490,7 +2648,7 @@ bool AEnemyCreature::FightsOutsideGate(const FEnemySense& In) const
 
 void AEnemyCreature::TickGiant(float DeltaSeconds, const FEnemySense& In)
 {
-	GetCharacterMovement()->MaxWalkSpeed = GiantSpeed * (bCastleRoute ? 0.5f : 1.f); // (tight corners and stairs)
+	UpdateGiantPace(In);
 	if (bAtGate)
 	{
 		const bool bFight = FightsOutsideGate(In);
@@ -2515,7 +2673,7 @@ void AEnemyCreature::TickGiant(float DeltaSeconds, const FEnemySense& In)
 			if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 			{
 				const FVector Down(0, 0, GetSimpleCollisionHalfHeight());
-				GetCharacterMovement()->MaxWalkSpeed = GiantSpeed * 0.4f;
+				GetCharacterMovement()->MaxWalkSpeed = GiantGait::WalkSpeed(GiantMetres);
 				Waypoint = FVector::Dist2D(GetActorLocation(), GateSpot) < 800.f ? FVector2D(GateSpot)
 					: Lake->CastleWalkPoint(GetActorLocation() - Down, FVector(GateSpot.X, GateSpot.Y, GetActorLocation().Z - Down.Z));
 				WalkToWaypoint(DeltaSeconds, 2.f);
@@ -2618,14 +2776,24 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 		bBelow = bRoom || Zone == CastleNav::EZone::Yard;
 		bRoute = CastleNav::NextFlyPoint(MeM, Castle->ToMetres(Player->GetActorLocation() - FVector(0, 0, Player->GetSimpleCollisionHalfHeight())), RoutePoint);
 		RoutePoint = Castle->GetActorLocation() + RoutePoint * 100.f;
-		if (bRoute && Out.bDive && !In.bLineOfSight)
-		{
-			FlyerBrain.State = FFlyerBrain::EState::Fly; // it has slipped behind a wall or down the stairs: after it, no use diving
-		}
+	}
+	else if (const ALakeWorld* Maze = ALakeWorld::Find(GetWorld()); Maze && Maze->IsLabyrinth() && Player)
+	{
+		// LABYRINTH: through its passages, stairs and shafts, over the walls where there is no roof.
+		const FLabyrinthNav& Nav = Maze->GetLabyrinthNav();
+		const FVector MeM = Maze->ToMetres(GetActorLocation());
+		bRoom = !Nav.IsOpenAbove(MeM);
+		bBelow = true;
+		bRoute = Nav.NextFlyPoint(MeM, Maze->ToMetres(Player->GetActorLocation()), RoutePoint);
+		RoutePoint = Maze->GetActorLocation() + RoutePoint * 100.f;
+	}
+	if (bRoute && Out.bDive && !In.bLineOfSight)
+	{
+		FlyerBrain.State = FFlyerBrain::EState::Fly; // it has slipped behind a wall or down the stairs: after it, no use diving
 	}
 	const float Height = GetHeightAboveGround();
 	// Hold about HeightCm above the ground or the water below.
-	const float Climb = FMath::Clamp((Out.HeightCm - Height) / 150.f, -1.f, 1.f);
+	const float Climb = FMath::Clamp(((IsWaitingToSee() ? 240.f : Out.HeightCm) - Height) / 150.f, -1.f, 1.f);
 	FVector Dir(0.f, 0.f, Climb);
 	if (Out.bDive && Player)
 	{
@@ -2638,7 +2806,7 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 		FVector2D GoalXY = Waypoint;
 		if (bCastleFlyer)
 		{
-			if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+			if (const ALakeWorld* Lake = Castle)
 			{
 				const float LocalX = (GetActorLocation().X - Lake->GetActorLocation().X) / 100.f;
 				if (LocalX > CastleSurvivalRules::FarApproachThresholdM)
@@ -2674,7 +2842,7 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 		}
 		Dir += Across;
 		// Flying into trees or the house (it heads straight for the player)? Climb up and over them.
-		if (FlinchTime <= 0.f && GetVelocity().Size2D() < CruiseSpeed * 0.3f)
+		if (FlinchTime <= 0.f && (bRoute ? GetVelocity().Size() : GetVelocity().Size2D()) < CruiseSpeed * 0.3f)
 		{
 			FlyerBlocked += DeltaSeconds;
 			if (FlyerBlocked > 0.3f && bBelow)
@@ -2822,7 +2990,9 @@ void AEnemyCreature::UpdateFlames(float DeltaSeconds)
 bool AEnemyCreature::TryGrab(APawn* Victim)
 {
 	namespace G = CastleSurvivalRules::Grab;
-	if (!G::CanGrab(bCastleFlyer, bBigWings, MaxHealth, Health) || IsDead() || GrabbedVictim.IsValid() || Passenger.IsValid()
+	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	const float Factor = GM ? GM->EnemyHealthFactor() : 1.f; // (the rule is about the health of its wave, without it)
+	if (!G::CanGrab(bCastleFlyer, bBigWings, MaxHealth / Factor, Health / Factor) || IsDead() || GrabbedVictim.IsValid() || Passenger.IsValid()
 		|| !Victim || !IsTargetAlive(Victim) || Victim->ActorHasTag(GrabbedTag()))
 	{
 		return false;
@@ -2983,6 +3153,7 @@ void AEnemyCreature::OnHurt(float Amount)
 	if (Kind == EEnemyKind::Giant || bCastleBossBrute)
 	{
 		FlinchTime = 0.f; // too big to be pushed around, or to stop for a hit
+		bGiantRuns = true;
 	}
 	if (IsDead())
 	{
@@ -3138,12 +3309,12 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 			// The user's death fall (it brings the body down to the ground itself).
 			const FActionClip Fall = FActionClip::Death(T, DeathClip->GetPlayLength());
 			ModelAnim->SetOverlay(DeathClip, Fall.Time, Fall.Weight);
-			if (Axe)
-			{
-				const FTransform Hand = Model->GetSocketTransform(TEXT("RightHand")); // falls with him, still in his fist
-				Axe->SetWorldRotation(FQuat::Slerp(Axe->GetComponentQuat(), FRotationMatrix::MakeFromZX(Hand.TransformVectorNoScale(FistShaftBone),
-					Hand.TransformVectorNoScale(FistKnucklesBone)).ToQuat(), Fall.Weight));
-			}
+			// Whatever he holds falls with him, still in his fist.
+			FWeaponHold Hold = ModelAnim->Holds[0];
+			Hold.Turn = FMath::Min(Hold.Turn, 1.f - Fall.Weight);
+			Hold.OtherReach = Hold.LevelWithOther = 0.f;
+			ModelAnim->SetHold(Hold);
+			ModelAnim->SetHold(FWeaponHold(), 1);
 			if (bBowGiant)
 			{
 				if (!FMath::IsNearlyEqual(Model->GetRelativeRotation().Yaw, ModelYaw, 0.01f))
@@ -3157,6 +3328,7 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 				if (Bow)
 				{
 					// The bow tips over with him and ends up flat on the ground.
+					Bow->SetUsingAbsoluteRotation(true);
 					const float Down = FMath::SmoothStep(FActionClip::BowFallFromS, FActionClip::BowFallToS, T);
 					Bow->SetWorldRotation(FQuat::Slerp(GetActorQuat() * FRotator(90.f, 0.f, 0.f).Quaternion(), GetActorQuat() * FRotator(0.f, 60.f, 90.f).Quaternion(), Down));
 					SetBowString(0.f, false);
@@ -3173,8 +3345,8 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 	// Walk cycle (a giant's stride is longer).
 	const float Scale = BodyScale;
 	const bool bFlying = Kind == EEnemyKind::Flyer;
-	const float Speed = bFlying ? 0.f : GetVelocity().Size2D();
-	WalkPhase += DeltaSeconds * Speed / (38.f * Scale);
+	const float Speed = bFlying ? 0.f : bHeldForShots ? HeldSpeed : GetVelocity().Size2D();
+	WalkPhase = bHeldForShots ? HeldPhase * UE_TWO_PI : WalkPhase + DeltaSeconds * Speed / (38.f * Scale);
 	const float Amount = FMath::Min(Speed / (300.f * Scale), 1.f);
 	const float Swing = FMath::Sin(WalkPhase) * Amount;
 	float HipLP = Swing * 32.f, HipRP = -Swing * 32.f;
@@ -3230,20 +3402,20 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 			break;
 		default:
 			ShR = 10.f + Swing * 25.f;
+			ShL = 6.f - Swing * 14.f;
+			ElL = 50.f; // the bow carried upright in front of the hip
 			break;
 		}
 		if (Bow)
 		{
-			if (Model)
-			{
-				// Held in the model's hand: upright, belly towards the player, whatever the hand bone does.
-				Bow->SetWorldRotation((GetActorQuat() * FRotator(90.f, 0.f, 0.f).Quaternion()).Rotator());
-			}
-			else
+			if (!Model)
 			{
 				Bow->SetRelativeRotation(FRotator(BowPitch, 0.f, 0.f));
 			}
-			SetBowString(Pull, bArrow);
+			if (!Model) // (the model's: AnimateBow)
+			{
+				SetBowString(Pull, bArrow);
+			}
 		}
 		break;
 	}
@@ -3432,25 +3604,25 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 			break;
 		case FCreatureBrain::EState::Chase:
 			SpineLean = -14.f * Amount;
-			ShR = 35.f + Swing * 8.f;
-			ElR = 50.f;
-			HeldPitch = -80.f; // spear levelled while charging
+			ShR = -14.f + Swing * 8.f;
+			ElR = 66.f;
+			HeldPitch = -78.f; // spear levelled at the hip while charging
 			break;
 		case FCreatureBrain::EState::StabWindup:
-			ShR = FMath::Lerp(35.f, -25.f, Ease(P));
-			ElR = FMath::Lerp(50.f, 95.f, Ease(P));
+			ShR = FMath::Lerp(-14.f, -50.f, Ease(P));
+			ElR = FMath::Lerp(66.f, 92.f, Ease(P));
 			SpineLean = FMath::Lerp(-6.f, 8.f, Ease(P));
 			HeldPitch = -90.f;
 			break;
 		case FCreatureBrain::EState::Stab:
-			ShR = FMath::Lerp(-25.f, 88.f, Ease(P));
-			ElR = FMath::Lerp(95.f, 0.f, Ease(P));
+			ShR = FMath::Lerp(-50.f, 68.f, Ease(P));
+			ElR = FMath::Lerp(92.f, 6.f, Ease(P));
 			SpineLean = FMath::Lerp(8.f, -18.f, Ease(P));
 			HeldPitch = -90.f;
 			break;
 		case FCreatureBrain::EState::Recover:
-			ShR = FMath::Lerp(88.f, 35.f, Ease(P));
-			ElR = FMath::Lerp(0.f, 50.f, Ease(P));
+			ShR = FMath::Lerp(68.f, -14.f, Ease(P));
+			ElR = FMath::Lerp(6.f, 66.f, Ease(P));
 			SpineLean = FMath::Lerp(-18.f, -6.f, Ease(P));
 			HeldPitch = -85.f;
 			break;
@@ -3466,7 +3638,7 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 		// castle's gate and hall he runs bent low.
 		ShR = 12.f + Swing * 10.f;
 		ElR = 78.f;
-		HeldPitch = 30.f - 88.f * StoopAmount;
+		HeldPitch = 8.f - 66.f * StoopAmount;
 		SpineLean = FMath::Lerp(-10.f * Amount, -62.f, StoopAmount);
 	}
 	// Flinch backwards when shot.
@@ -3505,12 +3677,15 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 		if (Pose.bLegsFromClip)
 		{
 			BodyRoot->SetRelativeLocation(FVector(0, 0, -Half));
-			// Slow (walking about) -> the walk clip at its own pace; fast -> the run clip.
-			// A giant: by his height (GiantGait: the biggest always walk).
-			bWalkingClip = WalkClip && (Kind == EEnemyKind::Giant ? GiantGait::Walks(GiantMetres, GiantSpeed) : Speed < CreatureAnimRules::WalkClipBelow);
+			// Slow (walking about) -> the walk clip at its own pace; fast -> the run clip; both by how big it is.
+			const float Size = bFastRunClip ? 1.f : BodyScale; // (the small, fast runner: just quick)
+			bWalkingClip = WalkClip && (Kind == EEnemyKind::Giant ? GiantGait::PlaysWalk(Speed, GiantMetres) : CreatureAnimRules::PlaysWalk(Speed, Size));
 			RunClipTime += DeltaSeconds * (Kind == EEnemyKind::Giant ? GiantGait::ClipRate(Speed, GiantMetres, bWalkingClip)
-				: Speed / (bWalkingClip ? CreatureAnimRules::WalkClipSpeed
-				: bFastRunClip ? CreatureAnimRules::RunFastClipSpeed : CreatureAnimRules::RunClipSpeed));
+				: bFastRunClip && !bWalkingClip ? Speed / CreatureAnimRules::RunFastClipSpeed : CreatureAnimRules::ClipRate(Speed, Size, bWalkingClip));
+			if (bHeldForShots)
+			{
+				RunClipTime = HeldPhase * (bWalkingClip ? WalkClip : RunClip)->GetPlayLength();
+			}
 		}
 		if (bCastleBossBrute)
 		{
@@ -3531,17 +3706,12 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 			Pose.Action = Kind == EEnemyKind::Giant ? FActionClip::Giant(GiantBrain.State, GiantBrain.Progress(), Length)
 				: FActionClip::Archer(ArcherBrain.State, ArcherBrain.Progress(), Length);
 		}
+		ShownPitch = bHeldForShots ? HeldPitch : FMath::FInterpTo(ShownPitch, HeldPitch, DeltaSeconds, 18.f);
+		Pose.HeldPitch = ShownPitch;
 		PoseModel(Pose, DeltaSeconds);
 		if (Kind == EEnemyKind::Giant && JumpTime < 0.f)
 		{
 			UpdateFootPlacement(DeltaSeconds); // (in the air while jumping: no feet to place)
-		}
-		if (Club && Pose.Action.Weight > 0.f && JumpTime < 0.f)
-		{
-			// The club follows the swing: tilted from the arm (shoulder -> hand, last frame's pose), see GiantClubPitch.
-			const FVector Arm = GetActorQuat().UnrotateVector(Model->GetSocketLocation(TEXT("RightHand")) - Model->GetSocketLocation(TEXT("RightArm")));
-			const float ArmPitch = FMath::RadiansToDegrees(FMath::Atan2(Arm.Z, Arm.X));
-			HeldPitch = FMath::Lerp(HeldPitch, FActionClip::GiantClubPitch(ArmPitch, Pose.Action.Time), Pose.Action.Weight);
 		}
 		if (Club && Kind == EEnemyKind::Giant && Club->IsVisible() == IsHoldingStone())
 		{
@@ -3551,25 +3721,9 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 		{
 			HeldStone->SetRelativeLocation(StoneHighPoint());
 		}
-		if (bBowGiant)
+		if (Bow)
 		{
-			AnimateBow(DeltaSeconds, Pose.Action);
-		}
-		if (Axe)
-		{
-			// Carried over the right shoulder, clear of his face; in a chop or a leap it swings with the hand (last frame's pose).
-			FQuat Held = GetActorQuat() * FRotator(HeldPitch, 0.f, 24.f).Quaternion();
-			if (Pose.ActionSeq && Pose.Action.Weight > 0.f)
-			{
-				const FTransform Hand = Model->GetSocketTransform(TEXT("RightHand"));
-				Held = FQuat::Slerp(Held, FRotationMatrix::MakeFromZX(Hand.TransformVectorNoScale(FistShaftBone),
-					Hand.TransformVectorNoScale(FistKnucklesBone)).ToQuat(), Pose.Action.Weight);
-			}
-			Axe->SetWorldRotation(Held);
-		}
-		else if (USceneComponent* Held = HandSpear ? HandSpear.Get() : Club.Get())
-		{
-			Held->SetWorldRotation((GetActorQuat() * FRotator(HeldPitch, 0.f, 0.f).Quaternion()).Rotator());
+			AnimateBow(DeltaSeconds, Pose);
 		}
 		return;
 	}
@@ -3613,21 +3767,14 @@ void AEnemyCreature::SetBowString(float Pull, bool bArrow)
 	}
 }
 
-void AEnemyCreature::AnimateBow(float DeltaSeconds, const FActionClip& Clip)
+void AEnemyCreature::AnimateBow(float DeltaSeconds, const FPose& P)
 {
-	if (Bow)
+	// The bow is in his fist (HoldWeapon); the string follows the fingers that draw it.
+	const float Nocked = BowNocked(P);
+	SetBowString(Nocked > 0.5f ? BowPull() : 0.f, Nocked > 0.5f);
+	if (!bBowGiant)
 	{
-		// Upright, belly towards the target, whatever the hand bone does; the string follows the drawing hand.
-		Bow->SetWorldRotation(GetActorQuat() * FRotator(90.f, 0.f, 0.f).Quaternion());
-		const bool bFar = BowBrain.State == FBowGiantBrain::EState::DrawFar;
-		const bool bNocked = BowBrain.IsDrawing() && Clip.Time >= (bFar ? FActionClip::BowFarNockS : FActionClip::BowNearNockS);
-		float Pull = 0.f;
-		if (bNocked)
-		{
-			const FVector Hand = Bow->GetComponentTransform().InverseTransformPosition(Model->GetSocketLocation(TEXT("RightHandMiddle1")));
-			Pull = FMath::Clamp(Hand.Z - 18.f, 0.f, 62.f);
-		}
-		SetBowString(Pull, bNocked);
+		return;
 	}
 	const bool bEating = BowBrain.State == FBowGiantBrain::EState::Eat;
 	const int32 OnBelt = BowBrain.Drumsticks - (bEating ? 1 : 0);
@@ -3647,7 +3794,6 @@ void AEnemyCreature::AnimateBow(float DeltaSeconds, const FActionClip& Clip)
 		if (bEating)
 		{
 			// Held by the bone, the meat at his mouth: smaller with every bite.
-			HeldDrumstick->SetWorldRotation(GetActorQuat() * FRotator(-140.f, 0.f, 0.f).Quaternion());
 			HeldDrumstick->SetRelativeScale3D(FVector(BodyScale * FMath::Lerp(1.25f, 0.7f, BowBrain.Progress())));
 		}
 	}

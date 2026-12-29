@@ -549,6 +549,17 @@ bool FShotAlertTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Hurt: it and the one 10 m from it run"), Hit->IsRunning() && Fellow->IsRunning());
 	TestFalse(TEXT("One 30 m away still walks"), FarOff->IsRunning());
 
+	// Giants walk up too, and run for good once they or somebody near them is hurt.
+	AEnemyCreature* Giant = Test.Creature(EEnemyKind::Giant, FVector(40000.f, 0.f, 0.f), 180.f);
+	AEnemyCreature* Friend = Spear(40000.f, 900.f);
+	AEnemyCreature* Other = Test.Creature(EEnemyKind::Giant, FVector(60000.f, 0.f, 0.f), 180.f);
+	TestFalse(TEXT("Giants walk at first"), Giant->IsRunning() || Other->IsRunning());
+	Friend->TakeDamage(1.f, FDamageEvent(), nullptr, nullptr);
+	TestTrue(TEXT("Somebody hurt 9 m from him: the giant runs"), Giant->IsRunning());
+	TestFalse(TEXT("The other giant still walks"), Other->IsRunning());
+	Other->TakeDamage(1.f, FDamageEvent(), nullptr, nullptr);
+	TestTrue(TEXT("Hurt himself: runs"), Other->IsRunning());
+
 	// A real shot from the player's gun that misses.
 	AFPSCharacter* Player = Test.Player(FVector(0, 50000.f, 0));
 	AEnemyCreature* Missed = Spear(3000.f, 50300.f);
@@ -890,3 +901,53 @@ bool FPlayerJumpTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Thrown off the ground: ordinary gravity"), Move->GravityScale, 1.f);
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FScopeReloadTest, "AndroidGame2.Weapons.ScopeReload", SpecialItemTestsLocal::Flags)
+bool FScopeReloadTest::RunTest(const FString& Parameters)
+{
+	using namespace SpecialItemTestsLocal;
+	FSpecialTestWorld W;
+	AFPSCharacter* P = W.Player(FVector(0, 0, 5000));
+	UCameraComponent* Cam = P ? P->FindComponentByClass<UCameraComponent>() : nullptr;
+	if (!TestNotNull(TEXT("Camera"), Cam))
+	{
+		return false;
+	}
+	FArsenal& A = P->GetArsenalMutable();
+	auto Run = [P](float Seconds) { for (float T = 0.f; T < Seconds; T += 0.02f) { P->Tick(0.02f); } };
+	for (const EWeapon Gun : { EWeapon::Sniper, EWeapon::Rifle })
+	{
+		const bool bScope = Gun == EWeapon::Sniper;
+		A.SetSlot(A.GetSlot(), Gun);
+		P->SetAiming(false);
+		Run(1.f);
+		const float Hip = Cam->FieldOfView;
+		P->SetAiming(true);
+		Run(1.f);
+		const float Aimed = Cam->FieldOfView;
+		TestTrue(TEXT("Zoomed in"), Aimed < Hip - 1.f);
+		TestEqual(TEXT("Through the scope"), P->IsScoped(), bScope);
+		// The magazine's last bullet: the reload starts by itself.
+		A.State().Ammo = 1;
+		P->SetFiring(true);
+		P->Tick(0.02f);
+		P->SetFiring(false);
+		TestTrue(TEXT("Reloading"), A.State().IsReloading());
+		TestFalse(TEXT("No scope from the first moment"), P->IsScoped());
+		TestEqual(TEXT("Only a scope ends the aiming"), P->IsAiming(), !bScope);
+		Run(0.4f);
+		TestTrue(TEXT("Still reloading"), A.State().IsReloading());
+		TestNearlyEqual(TEXT("The view while reloading"), Cam->FieldOfView, bScope ? Hip : Aimed, 0.01f);
+		// AIM pressed meanwhile: only once it is loaded.
+		P->SetAiming(true);
+		while (A.State().IsReloading())
+		{
+			TestFalse(TEXT("No scope while reloading"), P->IsScoped());
+			P->Tick(0.02f);
+		}
+		Run(1.f);
+		TestEqual(TEXT("The scope again when loaded"), P->IsScoped(), bScope);
+	}
+	return true;
+}
+

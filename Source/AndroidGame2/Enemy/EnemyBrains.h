@@ -49,7 +49,7 @@ struct ANDROIDGAME2_API FArcherBrain
 	void OnHurt() { if (State == EState::Draw) { Timer += 0.3f; } }
 };
 
-/** Giant with a club: lumbers at the player, raises the club overhead and smashes it down. */
+/** Giant with a club: walks, then runs (GiantGait) at the player, raises the club overhead and smashes it down. */
 struct ANDROIDGAME2_API FGiantBrain
 {
 	enum class EState : uint8 { Approach, Windup, Smash, Recover, Idle };
@@ -67,31 +67,31 @@ struct ANDROIDGAME2_API FGiantBrain
 	float WindupTime = 0.75f;
 	float SmashTime = 0.18f;
 	float RecoverTime = 0.9f;
-	static constexpr float Speed = 460.f;
-	/** How fast every giant runs at the player: the player's own RUN speed (AFPSCharacter::WalkSpeed 770 x the
-	 *  energy bar's 2x run). */
-	static constexpr float RunSpeed = 1540.f;
 
 	FOutput Update(float DeltaSeconds, const FEnemySense& In);
 	float Progress() const;
 };
 
 /**
- * How a giant moves by his height (plain C++, unit tested). The bigger he is the longer his strides, so at the same
- * speed the run plays slower: the biggest looked like slow motion. Those walk instead, at the speed their steps make.
+ * How fast a giant goes by his height (plain C++, unit tested): as his model's clips cover the ground, so the bigger he is
+ * the longer his strides and the faster he is. He walks up; once he sees his target near, is hurt, or somebody near him is,
+ * he runs for the rest of his life (user's wish).
  */
 namespace GiantGait
 {
 	/** Ground speed (cm/s) per metre of height at which the model's run / walk clip plays at 1x (measured on its feet). */
 	constexpr float RunPerMetre = 286.f;
 	constexpr float WalkPerMetre = 84.f;
-	/** A run played slower than this looks like slow motion: walk. */
-	constexpr float SlowestRunRate = 0.85f;
-	/** The walk is played this much faster than made: a heavy, hurried stride. */
-	constexpr float WalkRate = 1.5f;
-	/** TopSpeed: the bow giant's is lower than the others' (he only ever walks). */
-	inline bool Walks(float Metres, float TopSpeed = FGiantBrain::RunSpeed) { return TopSpeed < SlowestRunRate * RunPerMetre * Metres; }
-	inline float Speed(float Metres) { return Walks(Metres) ? WalkRate * WalkPerMetre * Metres : FGiantBrain::RunSpeed; }
+	/** His run plays this much slower than made: heavy. (Slower still looks like slow motion.) */
+	constexpr float RunRate = 0.85f;
+	/** 4 m: 336 / 972, 6 m: 504 / 1459, 8 m: 672 / 1945 cm/s. (The player walks 770 and runs 1540.) */
+	inline float WalkSpeed(float Metres) { return WalkPerMetre * Metres; }
+	inline float RunSpeed(float Metres) { return RunRate * RunPerMetre * Metres; }
+	/** Seeing his target this near he starts to run; in a labyrinth's narrow passages later, so that one can still get away. */
+	constexpr float RunWithinCm = 5000.f;
+	constexpr float LabyrinthRunWithinCm = 1500.f;
+	/** Which clip his legs play at this speed (speeding up or held back on stairs too). */
+	inline bool PlaysWalk(float Speed, float Metres) { return Speed < 0.5f * (WalkSpeed(Metres) + RunSpeed(Metres)); }
 	inline float ClipRate(float Speed, float Metres, bool bWalkClip)
 	{
 		return Speed / ((bWalkClip ? WalkPerMetre : RunPerMetre) * FMath::Max(Metres, 1.f));
@@ -230,7 +230,8 @@ struct ANDROIDGAME2_API FSnakeBrain
 	float CoilTime = 0.45f;
 	float LungeTime = 0.22f;
 	float RecoverTime = 0.6f;
-	static constexpr float Speed = 540.f;
+	/** By length like every body (the square root of its size): 4 m 424, 9 m 635 cm/s. */
+	float Speed() const { return 540.f * FMath::Sqrt(LengthCm / 650.f); }
 
 	/** How far the lunge reaches: 1.6 m + a quarter of the body length. */
 	float LungeRange() const { return 160.f + LengthCm * 0.25f; }

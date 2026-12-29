@@ -63,14 +63,16 @@ public:
 	/** A player's or ally's shot flew From -> To (where it landed). */
 	static void AlertAlongShot(UWorld* World, const FVector& From, const FVector& To, float WithinCm = ShotAlertCm);
 	static void AlertAround(UWorld* World, const FVector& Where, float WithinCm) { AlertAlongShot(World, Where, Where, WithinCm); }
+	/** Does the line From -> To pass through its visible body (ExtraCm: or this close by)? The hitboxes may be rougher. OutAt: where it goes in. */
+	virtual bool IsBodyCrossed(const FVector& From, const FVector& To, float ExtraCm = 0.f, FVector* OutAt = nullptr) const { return true; }
+	/** A bullet's way: the first thing hit, flying on past creatures whose hitboxes it touches but not their bodies. */
+	static bool TraceShot(const UWorld* World, FHitResult& Hit, const FVector& From, const FVector& To, const struct FCollisionQueryParams& Params);
 	/** Put somewhere else in one go (the SWAP GUN). */
 	virtual void OnTeleported() {}
 	/** False: the swap gun has no effect on it now. */
-	virtual bool CanBeSwapped() const { return true; }
+	virtual bool CanBeSwapped() const { return !bEntering; } // (outside the invisible wall the player would be stuck)
 
 	EEnemyKind GetKind() const { return Kind; }
-	/** One of a night day's extra spiders / trees, on top of the waves (NightSpiderRules). */
-	bool bNightExtra = false;
 	bool IsDead() const { return Health <= 0.f; }
 	/** True if the last damage dealt to this enemy came from the player (not an ally). */
 	bool WasKilledByPlayer() const { return bLastHitByPlayer; }
@@ -84,6 +86,13 @@ public:
 	/** Engine basic shape (Sphere, Cylinder, Cube, Cone) and /Game/Lake/Materials material by name. */
 	static UStaticMesh* Shape(const TCHAR* Name);
 	static UMaterialInterface* LakeMaterial(const TCHAR* Name);
+	/** LABYRINTH: cells to go to its target through the passages, -1 = no way there. */
+	int32 GetMazeSteps() const { return MazeSteps; }
+	bool CanSeeTarget() const { return bLineOfSight; }
+	/** LABYRINTH: it stays about where it is until it sees somebody to go for (or is hurt), and is after them from then on. */
+	virtual void WaitToSee() { bWaitsToSee = true; }
+	bool IsWaitingToSee() const { return bWaitsToSee; }
+	static constexpr float SeesWithinCm = 7000.f;
 	/** Can the gunner's kick throw it back? */
 	virtual bool CanBePushed() const { return true; }
 
@@ -108,13 +117,20 @@ protected:
 public:
 	/** The body is still dropping to the ground. */
 	bool IsCorpseFalling() const { return bCorpseFalling; }
-	/** Apply the difficulty and the mode's factor (ALakeGameMode::EnemyHealthFactor: Lake 1.5x) to MaxHealth & Health once after spawn/setup. */
+	/** Apply the difficulty and the mode's factor (ALakeGameMode::EnemyHealthFactor) to MaxHealth & Health once after spawn/setup. */
 	void ApplyDifficultyHealth();
 	/** Boss died: stop attacking and flee away (or hide inside the chicken hut). */
 	void StartFleeing(const FVector& AwayFrom);
 	void StartHidingInHut(const FVector& InsidePos);
 	/** Can walk through the invisible wall round the map (out of the woods, or back into them). */
 	void IgnoreBoundary();
+	/**
+	 * Comes out of the fog round the lake: spawned past the invisible boundary, it goes to EntryXY (world cm, on the grass) first,
+	 * through the boundary, which is solid for it again once it is in. Flyers just fly in.
+	 */
+	void EnterFromWoods(const FVector2D& EntryXY);
+	bool IsEntering() const { return bEntering; }
+	const FVector2D& GetEntryPoint() const { return EntryPoint; }
 	bool IsFleeing() const { return bFleeing; }
 	bool IsHidingInHut() const { return bHidingInHut; }
 protected:
@@ -131,6 +147,7 @@ protected:
 
 	/** Line of sight to the target and the next waypoint, refreshed 4x a second. bDirect: fly straight (no lake detour). */
 	void UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect = false);
+	/** (In a labyrinth somebody behind a wall is as far away as the way to them is long: nobody strikes at walls.) */
 	FEnemySense SensePlayer() const;
 	/** In and about the Lake castle: the waypoint over its stairs and round its walls instead (LakeCastleNav). False = not there. */
 	bool RouteThroughLakeCastle();
@@ -157,6 +174,9 @@ protected:
 	FVector2D Waypoint = FVector2D::ZeroVector;
 	/** GRAND CASTLE: wall-gun walls close every way to the target (the waypoint leads up to one of them). */
 	bool bWalledOff = false;
+	/** LABYRINTH: cells to go to the target through the passages (FLabyrinthNav), -1 = no way there. */
+	int32 MazeSteps = 0;
+	bool bWaitsToSee = false;
 	TWeakObjectPtr<APawn> Target;
 	FVector FleeOrigin = FVector::ZeroVector;
 	FVector HutHideTarget = FVector::ZeroVector;
@@ -188,6 +208,12 @@ private:
 	FVector CorpseVelocity = FVector::ZeroVector;
 	bool bDifficultyApplied = false;
 	bool bFleeing = false;
+	bool bEntering = false;
+	FVector2D EntryPoint = FVector2D::ZeroVector;
+	float EnterTime = 0.f;
+	/** Seconds after which one held up out there is put on the grass. */
+	float EnterGiveUp = 10.f;
+	void TickEntering(float DeltaSeconds);
 	bool bHidingInHut = false;
 
 	double LastGruntTime = -100.0;

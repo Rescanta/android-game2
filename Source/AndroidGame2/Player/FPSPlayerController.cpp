@@ -401,9 +401,9 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		{
 			HUD->SetScreen(EMenuScreen::Extras);
 		}
-		else if (GM->AreExtrasShown())
+		else
 		{
-			GM->ShowExtrasLocked(); // store version: how long to wait, or pay
+			GM->ShowExtrasLocked(); // store version: paid content
 		}
 		break;
 	case EMenuButton::ContinueLake:
@@ -435,6 +435,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		break;
 	}
 	case EMenuButton::Survival:
+	{
 		if (!GM->IsSurvivalUnlocked()) // (locked cards aren't tappable; guarded here too)
 		{
 			break;
@@ -444,9 +445,11 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		{
 		case SurvivalMaps::EMap::Ruins:       GM->StartSurvival2(); break;
 		case SurvivalMaps::EMap::GrandCastle: GM->StartGrandCastle(); break;
+		case SurvivalMaps::EMap::BigCastle:   GM->StartBigCastle(); break;
 		default:                              GM->StartSurvival(); break;
 		}
 		break;
+	}
 	case EMenuButton::CastleSurvival:
 		if (GM->AreExtrasUnlocked())
 		{
@@ -455,12 +458,18 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		}
 		break;
 	case EMenuButton::Labyrinth:
-		HUD->SetScreen(EMenuScreen::LabyrinthLevels);
+		if (GM->AreExtrasUnlocked())
+		{
+			HUD->SetScreen(EMenuScreen::LabyrinthLevels);
+		}
+		break;
+	case EMenuButton::LabyrinthPage:
+		HUD->LabyrinthPage = Index;
 		break;
 	case EMenuButton::LabyrinthLevel:
 		if (!LabyrinthRules::IsImplemented(Index))
 		{
-			HUD->SetNotice(FString::Printf(TEXT("Level %d is not built yet"), Index), false);
+			HUD->SetNotice(FString::Printf(TEXT("Labyrinth %d is not built yet"), Index), false);
 		}
 		else if (GM->IsLabyrinthLevelOpen(Index))
 		{
@@ -598,6 +607,11 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 			HUD->SetScreen(HUD->GetScreen() == EMenuScreen::Multi ? EMenuScreen::SurvivalMaps : EMenuScreen::Extras);
 			break;
 		}
+		if (HUD->GetScreen() == EMenuScreen::LabyrinthLevels && GM->GetMatchState() == ELakeMatchState::Menu)
+		{
+			HUD->SetScreen(EMenuScreen::Extras); // (from a game's pause / end menu: back to that)
+			break;
+		}
 		Settings.Save();
 		HUD->SetScreen(EMenuScreen::None);
 		if (GM->IsInStartShop())
@@ -617,6 +631,12 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::ShopHeal:
 		Report(GM->BuyHeal(), AGameAudio::EShopSound::Upgrade, TEXT("Healed +40%"));
 		break;
+	case EMenuButton::ShopMaxHealth:
+	{
+		const Shop::EResult R = GM->BuyMaxHealth();
+		Report(R, AGameAudio::EShopSound::Upgrade, C ? FString::Printf(TEXT("Max health: %.0f"), C->GetBaseMaxHealth()) : FString());
+		break;
+	}
 	case EMenuButton::ShopCastleMap:
 		Report(GM->BuyCastleMap(), AGameAudio::EShopSound::Buy, TEXT("Castle map bought"));
 		break;
@@ -740,7 +760,11 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::Resolution:
 		Settings.Resolution = EResolution(Index);
 		Settings.Clamp();
-		Settings.Save(); // (PlayerTick applies it)
+		Settings.Save();
+		break;
+	case EMenuButton::AdaptiveToggle:
+		Settings.bAdaptive = !Settings.bAdaptive;
+		Settings.Save();
 		break;
 	case EMenuButton::EnemyQuality:
 		Settings.Enemies = EGraphicsQuality(Index);
@@ -755,6 +779,21 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		{
 			Lake->ApplyTreeQuality();
 		}
+		break;
+	case EMenuButton::SettingsTab:
+		HUD->SettingsTab = Index == int32(ESettingsTab::Graphics) ? ESettingsTab::Graphics : ESettingsTab::General;
+		break;
+	case EMenuButton::ShadowQuality:
+		Settings.Shadows = EShadowQuality(Index);
+		Settings.Clamp();
+		Settings.Save();
+		Settings.ApplyGraphicsCVars();
+		break;
+	case EMenuButton::PostQuality:
+		Settings.Post = EPostQuality(Index);
+		Settings.Clamp();
+		Settings.Save();
+		Settings.ApplyGraphicsCVars();
 		break;
 	case EMenuButton::MusicToggle:
 		Settings.bMusic = !Settings.bMusic;
@@ -840,7 +879,7 @@ void AFPSPlayerController::SubmitTyped()
 		}
 		const bool bOk = GM->ApplyLabyrinthCode(Typed);
 		HUD->GetTyped().Reset();
-		HUD->SetNotice(bOk ? TEXT("All labyrinth levels are unlocked") : TEXT("Unknown code"), bOk);
+		HUD->SetNotice(bOk ? TEXT("All labyrinths are unlocked") : TEXT("Unknown code"), bOk);
 		if (bOk)
 		{
 			HUD->SetScreen(EMenuScreen::LabyrinthLevels);
@@ -1078,7 +1117,7 @@ void AFPSPlayerController::OnDetonate()
 void AFPSPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
-	FGameSettings::Get().ApplyResolution();
+	FGameSettings::Get().ApplyResolution(float(FApp::GetDeltaTime()));
 	if (PhoneText.IsSet())
 	{
 		const FString Text = PhoneText.GetValue();
@@ -1325,6 +1364,44 @@ void AFPSPlayerController::HandleClientMenuTap(const FVector2D& ScreenPos)
 		{
 			Lake->ApplyGrassQuality();
 		}
+		break;
+	case EMenuButton::Resolution:
+		Settings.Resolution = EResolution(Index);
+		Settings.Clamp();
+		Settings.Save();
+		break;
+	case EMenuButton::AdaptiveToggle:
+		Settings.bAdaptive = !Settings.bAdaptive;
+		Settings.Save();
+		break;
+	case EMenuButton::EnemyQuality:
+		Settings.Enemies = EGraphicsQuality(Index);
+		Settings.Clamp();
+		Settings.Save();
+		break;
+	case EMenuButton::TreeQuality:
+		Settings.Trees = EGraphicsQuality(Index);
+		Settings.Clamp();
+		Settings.Save();
+		if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+		{
+			Lake->ApplyTreeQuality();
+		}
+		break;
+	case EMenuButton::SettingsTab:
+		HUD->SettingsTab = Index == int32(ESettingsTab::Graphics) ? ESettingsTab::Graphics : ESettingsTab::General;
+		break;
+	case EMenuButton::ShadowQuality:
+		Settings.Shadows = EShadowQuality(Index);
+		Settings.Clamp();
+		Settings.Save();
+		Settings.ApplyGraphicsCVars();
+		break;
+	case EMenuButton::PostQuality:
+		Settings.Post = EPostQuality(Index);
+		Settings.Clamp();
+		Settings.Save();
+		Settings.ApplyGraphicsCVars();
 		break;
 	case EMenuButton::AddCustomMusic:
 		if (CustomMusicPicker::LaunchPicker())

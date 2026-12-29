@@ -26,6 +26,8 @@ struct ANDROIDGAME2_API FGrassPatchSpec
 	/** The heaviest variant (0) is only used this close. */
 	float HeavyVariantM = 1e9f;
 	float RebuildMoveM = 3.f;
+	/** From here on a tuft is its simple version (the meshes after the first half: a third of the blades, each wider). */
+	float SimpleFromM = 1e9f;
 
 	/** The material sinks tufts between these distances from the centre: fully gone just before the edge. */
 	float FadeEndM() const { return RadiusM - 0.5f; }
@@ -45,10 +47,9 @@ struct ANDROIDGAME2_API FGrassPatchSpec
  *    than behind: the tufts sink away 18-23 m in front, 8-13 m behind), generated in CellM cells as you walk
  *    or turn (and cached),
  *  - dense up close, thinner further out (tufts there are bigger, so it still reads as full),
- *  - over the last FadeM the material sinks tufts into the ground, so the edge melts away instead of popping,
- *  - with the sniper rifle in hand a second patch lies where it points (even before aiming), so the zoomed-in
- *    ground already has grass the moment the scope comes up.
- * Further out (FGrassFarRules) flat 2D grass pictures cover a wide ring, fading in where the dense tufts fade out.
+ *  - over the last FadeM the material sinks tufts into the ground, so the edge melts away instead of popping.
+ * Further out (FGrassFarRules) flat 2D grass pictures cover a wide ring, fading in where the dense tufts fade out;
+ * while aiming UGrassFieldComponent goes on from there to the trees.
  */
 struct ANDROIDGAME2_API FGrassRingRules
 {
@@ -70,15 +71,13 @@ struct ANDROIDGAME2_API FGrassRingRules
 	static constexpr float FarDensity = 6.f;
 	/** The heaviest tuft variant (0, the thick carpet) is only used this close. */
 	static constexpr float HeavyVariantM = 10.f;
+	/** Tufts further than this from the centre are the simple ones (SM_GrassTuftFar_<n>): the blades are what costs the phone most. */
+	static constexpr float SimpleFromM = 9.f;
 	/** Re-place the patch after the camera moved this far. */
 	static constexpr float RebuildMoveM = 3.f;
 	/** The material sinks tufts between these distances from the patch centre: fully gone just before its edge. */
 	static constexpr float FadeEndM = RadiusM - 0.5f;
 	static constexpr float FadeStartM = FadeEndM - FadeM;
-	/** The sniper's patch lies where the rifle points (up to this far). */
-	static constexpr float ScopeReachM = 400.f;
-	/** The sniper's patch leaves out what the camera's own patch (round PatchCenter) already covers (it fades out from FadeStartM). */
-	static constexpr float AimSkipNearCameraM = FadeStartM + FadeM * 0.5f;
 
 	static FGrassPatchSpec Spec();
 	static float Density(float DistM) { return Spec().Density(DistM); }
@@ -118,12 +117,6 @@ struct FGrassCandidate
 /** Fills a cell (world-metre cell coordinates, see FGrassPatchSpec::CellOf) with candidates at the spec's NearDensity. */
 using FGrassCellGenerator = TFunction<void(const FIntPoint& Cell, TArray<FGrassCandidate>& Out)>;
 
-enum class EGrassPatchMode : uint8
-{
-	Camera, // round the camera
-	Aim,    // where the sniper rifle points, while it is in hand (nothing otherwise)
-};
-
 /** Keeps a grass patch up to date (one instanced mesh per clump variant). */
 UCLASS()
 class ANDROIDGAME2_API UGrassRingComponent : public UActorComponent
@@ -136,20 +129,21 @@ public:
 	static const FName LayerTag;
 
 	void Init(USceneComponent* AttachTo, const TArray<UStaticMesh*>& Meshes, UMaterialInterface* InMaterial, FGrassCellGenerator InGenerator,
-		const FGrassPatchSpec& InSpec = FGrassRingRules::Spec(), EGrassPatchMode InMode = EGrassPatchMode::Camera);
-	/**
-	 * Re-place the patch around this point (world cm) if it moved enough (or always, with bForce). SkipNear (world cm)
-	 * + SkipRadiusM: leave out clumps that close to that point (0 = none).
-	 */
-	void Refresh(const FVector& Center, bool bForce = false, const FVector& SkipNear = FVector::ZeroVector, float SkipRadiusM = 0.f);
-	/** Remove every clump (the sniper's patch while the rifle isn't in hand). */
+		const FGrassPatchSpec& InSpec = FGrassRingRules::Spec());
+	/** Re-place the patch around this point (world cm) if it moved enough (or always, with bForce). */
+	void Refresh(const FVector& Center, bool bForce = false);
+	/** Remove every clump. */
 	void Clear();
 	/** Scale density in [0..1] (0 = grass off); updates the visible instances immediately. */
 	void SetDensityScale(float InScale);
+	/** The 2D ring: true = no hole in the middle for the 3D tufts, its pictures cover the ground right up to the camera. */
+	void SetReachesIn(bool bIn);
+	/** For measurements: the full tufts everywhere (false). */
+	void SetSimpleTufts(bool bOn);
 	float GetDensityScale() const { return DensityScale; }
 	int32 GetVisibleCount() const { return Visible; }
 	const FGrassPatchSpec& GetSpec() const { return Spec; }
-	EGrassPatchMode GetMode() const { return Mode; }
+	const FVector& GetCenter() const { return LastCenter; }
 	const TArray<TObjectPtr<UInstancedStaticMeshComponent>>& GetLayers() const { return Layers; }
 	/** Its own material instance (the drawn shadows are set on it, ALakeWorld::SetSunStage). */
 	class UMaterialInstanceDynamic* GetMaterialInstance() const { return Material; }
@@ -166,13 +160,11 @@ private:
 	TObjectPtr<class UMaterialInstanceDynamic> Material;
 
 	FGrassPatchSpec Spec;
-	EGrassPatchMode Mode = EGrassPatchMode::Camera;
 	FGrassCellGenerator Generator;
 	TMap<FIntPoint, TArray<FGrassCandidate>> Cache;
 	FVector LastCenter = FVector::ZeroVector;
-	FVector LastSkip = FVector::ZeroVector;
-	float LastSkipRadiusM = 0.f;
 	float DensityScale = 1.f;
+	bool bSimpleTufts = true;
 	bool bHasCenter = false;
 	int32 Visible = 0;
 	TArray<TArray<FTransform>> Scratch;

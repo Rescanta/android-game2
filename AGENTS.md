@@ -7,19 +7,20 @@ Not published yet; a Google Play version is being prepared (see STORE VERSION). 
 Single-player first-person shooter, landscape, touch first. Size budget: ideally < 400 MB (more is OK).
 - **Map `Lake`** (only map so far): built from the user's reference video (sunny yard on a lake shore: IBC tank
   in a cage, mossy boulders (`/Game/Boulder`; were white hydrangeas), wooden tripod, planks, stone-lined bank) + the whole lake around it (natural egg shape, ~111 x 85 m radii with bays; map 564 x 600 m). Grass ring
-  walkable all the way round (forest kept >= 30 m from the water, unlike the video's far shore), invisible boundary
-  at the edge, past it a FOG bank (`FLakeTerrain::FogLayer*`: 7 see-through unlit sheets one behind the other, the
+  walkable all the way round (no bushes: the user took the low-poly ones for rocks one can walk through; solid rocks stand there instead, `AddBushRock`; shot `02c_meadow_edge`) (forest kept >= 30 m from the water, unlike the video's far shore), invisible boundary
+  at the edge, past it a FOG bank (`FLakeTerrain::FogLayer*`: 4 see-through unlit sheets one behind the other, the
   first two thin ones ~2 m and 0.6 m INSIDE the walkable area so it thickens gradually, sheets fade out within ~4 m of
-  the camera (`M_FogSheet`), the last solid 7 m past the boundary): a close row of real 3D trees in its first 0.4-3.6 m, behind them overlapping pictures of
+  the camera (`M_FogSheet`), the last solid 7 m past the boundary): a close row of 3D trees in its first 0.4-3.6 m (always the simplest version of each model, a tenth of the bark's triangles, every leaf, same bark photo: `ALakeWorld::FogTreeLod`, shots `87i`-`87n`), behind them overlapping pictures of
   dense 5-tree clumps (`T_TreeClumps`: 8 pictures, repeated, never one picture per tree; Blender `tools/art/tree_clumps.py`,
   `FLakeTerrain::ClumpRows`); no hills. Bumpy ground (`FLakeTerrain::BumpMetres`, yard flat; no extra triangles). Big ~1 m stones by the house, across the
   lake and in 3 spots of 3 (`FLakeTerrain::BigStones`; each its own mesh + invisible BOX collider, `ALakeWorld::MakeStoneCollider` /
   `FBigStone`: the player walked through the rocks' convex hulls on the phone; meadow rocks >= 0.55 scale and yard boulders (mossy ones too) get
   boxes too, `Lake.StonesBlock` test). Sky dome `M_Sky` (IsSky: mobile draws the SkyAtmosphere only on one). Trees are 3D only within 50 m or
-  where the sniper rifle points (`World/TreeImpostors`), crossed pictures (`SM_TreeCard_<n>`) elsewhere (each tree has
+  where the sniper rifle points (`World/TreeImpostors`), flat pictures (`SM_TreeCard_<n>`) elsewhere (each tree has
   its own instance in both layers, the unused one shrunk to nothing; only switching trees change, layers are never rebuilt, so nothing blinks). Grass: very dense coded tufts only in a patch centred 5 m ahead of the camera (`FGrassRingRules::AheadM`: they sink away 18-23 m in front, 8-13 m behind)
   (`World/GrassRing`: dense near / sparse far, sinks into the ground at the edge, unlit, wind sway in the vertex
-  shader); a second dense patch where the sniper rifle points whenever it is in hand (ready before aiming); flat 2D
+  shader); tufts > 9 m from the patch's centre have a third of the blades, each wider (`SM_GrassTuftFar_*`, `tools/build-grass-tufts.sh`); WHILE AIMING, with any gun, flat 2D grass on every grass spot of the map (`World/GrassField`, laid out
+  once, drawn only then; user's wish: no bare green ground beyond the grass; shots `87o`-`87q`) (faster than the 3D patch it replaced: 43 against 37 fps; drawn ALL the time it is far too slow: 42 -> 28 fps in the yard); through the sniper's scope a black ring (`ScopeMask`) keeps everything outside its circle from being drawn (+5 fps); flat 2D
   grass cards (`SM_GrassCard`, `M_GrassFar`) in a ring out to 45 m, rising where the tufts sink away. Made-up extras: 2-storey house of red field stones (the user's photo `SourceArt/Reference/house_stone.jpg` -> `tools/art/house_stone.py` -> `T_Brick` / `MI_Brick`, longest stones 6 cm (user's wish, `HOUSE_STONE_TILE`); the code still says brick)
   (enterable, stairs), pier, footpath round the lake.
   HUT ON CHICKEN LEGS (user's picture `SourceArt/Reference/chicken_hut.jpg`; `World/ChickenHut`, rules + layout in
@@ -31,10 +32,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (ready to animate a walk later). The meshes don't collide; invisible boxes (`ChickenHutRules::CollisionBoxes`:
   walls, roof, ramp under the steps) and leg capsules do (per-triangle collision isn't built in the -nullrhi tests).
   Casts real sun shadows (cinematic flag) so the room is shaded; warm point light inside.
-  NOT there on Lake day 1, there on every other day (`ALakeWorld::IsChickenHutOnDay`, `AChickenHut::SetPresent`; hut shots bring it back).
-  DAYS 2-11: 18 ARCHERS hold it (day 12's system with a limit: `World/HutArchers.h`, `FHutGarrison::ToCome`, `HutArcherRules::CountOnDay`): 2 on the porch shoot, 2 wait
-  inside; a fallen one outside is replaced from inside and a new one appears inside until all 18 have come. On top of the waves (which go on around them,
-  `FLevelPlan::HutArchers`), but the day can't end before all are dead; objective in the briefing, "N left" on the HUD. Shots `03i_hut_archers`, `35*` (briefings of days 1, 6 and 11, day 6 played).
+  There ONLY on Lake days with archers in it (user's wish: days 5-12; `HutArcherRules::IsHutOnDay`, `ALakeWorld::IsChickenHutOnDay`, `AChickenHut::SetPresent`; hut shots bring it back).
+  ARCHERS hold it (`World/HutArchers.h`, `FHutGarrison::ToCome`, how many: `HutArcherRules::CountOnDay` = 14 on day 5, 18 on day 6, 12 on day 7, 18 on days 8-11; day 12 without end): 2 on the porch shoot, 2 wait
+  inside; a fallen one outside is replaced from inside and a new one appears inside until all have come. On top of the waves (which go on around them,
+  `FLevelPlan::HutArchers`), but the day can't end before all are dead; objective in the briefing, "N left" on the HUD. Shots `03i_hut_archers`, `35*` (briefings of days 1, 4-8 and 11, day 6 played).
   It WALKS (`World/ChickenHutWalk.h/.cpp` plain C++ + tests; `AChickenHut::Tick`): from where it was built it walks
   1.6 m/s along the meadow (`FHutRoute`, `WalkAngle` 0.4 rad round the lake at the hut's shore distance), turns round
   on the spot, walks back, turns round and goes again, forever, NEVER standing still (user's wish), on every day but the last.
@@ -57,13 +58,14 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`LakeFloorDepth`, steep, so the crocodile comes soon); further out one flat water sheet with nothing under it but an
   invisible floor ("LakeFloor" box, giants wade on it); shots still splash on it (`ShotFx::WaterCrossing`).
   Trees just inside the fog are half as many as before (forest strip `R < 0.09`).
-  Tree pictures (cards, clumps) render the twisted trees' leaves GREY then pink-tinted exactly like `MI_QT_Blossom`
-  (`grey_twisted_leaves` in `tree_cards.py` / `tree_clumps.py`; the download's red leaves made far trees red that
-  turned purple up close).
+  TREE PICTURES MUST LOOK LIKE THE 3D TREES (the user saw a tree turn into "another kind of tree" at 50 m): `tools/art/tree_views.py` renders each tree's bare colours + directions from 8 sides
+  (`T_TreeViews`, `T_TreeViewsN`), `M_TreeView` turns the picture to the camera, picks the side and lets the game's own sun light it; the simpler 3D versions keep every leaf (`tree_lods.py`), and the leaves' mips keep their
+  coverage. All by `tools/build-tree-views.sh`; test `Lake.TreePictures`; compare shots `80c`, `80d` with `-treenear=5` (all pictures) and `-treenear=300` (all models). Clumps in the fog: `M_TreeCard` / `T_TreeClumps`
+  (`tree_clumps.py`: the twisted trees' leaves grey, then pink-tinted like `MI_QT_Blossom`).
   BARK (user's photo `SourceArt/Reference/old_tree_bark.jpg`): EVERY tree on every map (lake, castle, fog pictures, the walking tree) wears it:
   `T_QT_Bark` (plain parts quilted into a seamless tile) + tint `photo_bark.TINT`; no extra triangles. The OLD TREE (`SM_OldTree`, `/Game/OldTree`, 12.6 m, modelled
   round the whole photo incl. the bare wood, ~14.5k triangles) stands once in the yard behind the spawn (`ALakeWorld::OldTreeLocal`): solid, fellable,
-  picture 15 of `T_TreeCards` far away. `tools/art/old_tree.py`, `photo_bark.py` -> `tools/build-old-tree.sh` (also redoes the tree pictures). Shots `80*`-`82`.
+  picture 15 (`SM_TreeCard_15`) far away. `tools/art/old_tree.py`, `photo_bark.py` -> `tools/build-old-tree.sh` (also redoes the tree pictures). Shots `80*`-`82`.
   GROUND UNDER THE GRASS = the user's photo (`SourceArt/Reference/lake_grass.jpg` -> `T_Grass`, `tools/art/lake_grass.py`, 1.7 m per picture; user's wish: wherever tufts grow, nothing else shows
   under them): `M_Terrain` lets gravel / dirt in only past `FLakeTerrain::GrassMaxGravel / GrassMaxDirt` (the same limits as `IsGrassSpot`) and draws the footpaths per pixel (`PathEdgeMetres`, `PathStrips`,
   `PathAlpha` = the ground's vertex alpha; test `Lake.PathEdge`). `GrassTint` near, `GrassTintFar` (the tufts' green) from 20 to 45 m. Castle Defence sets its own grass picture + tints. Shot `02a_grass_ground`.
@@ -73,7 +75,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`DayRules::PhotoSky`). Other maps keep `M_Sky`. `tools/build-lake-photos.sh` redoes both (and the house walls). Shots `83*`.
   BIG OLD CASTLE ACROSS THE LAKE (Lake map only; user's mossy stone block wall photo `SourceArt/Reference/lake_castle_wall.jpg` -> `T_LakeCastleStone` / `M_LakeCastleStone`,
   `tools/art/lake_castle_wall.py` -> `tools/build-lake-castle.sh`; layout `World/LakeCastleRules.h`, geometry `World/LakeWorldLakeCastle.cpp`, tests `Tests/LakeCastleTests.cpp`):
-  stands across the lake (`FLakeTerrain::LakeCastleFrame`, flattened clearing `CastleFlatten`, widened shore behind it, clear front vista to the water, avoided by `ChooseWoodsEntry`
+  stands across the lake (`FLakeTerrain::LakeCastleFrame`, flattened clearing `CastleFlatten`, widened shore behind it, clear front vista to the water, avoided by `ChooseAcrossEntry`; walkers go round its walls, `EnemyNavLocal::RoundLakeCastle`: a quarter of them used to be stuck behind it for good, test `Level.EveryoneArrives`
   and `FHutHunt`); 3 full walkable enclosed interior storeys (4.5 m each, open arched front gatehouse with raised portcullis & back sally-port, arched lookout windows, pillars, oak beams,
   wall torches) + walkable 4th-level crenellated roof battlements (`13.95 m`) + gatehouse overlook (`15.45 m`) + 2 accessible front corner watchtowers (`18.45 m`, 6 climbable stone stairs
   with solid medieval stone/wrought-iron/dark-oak handrails across all flights, stairwell balustrades, gatehouse deck rear drop, watchtower bridge landings & back sally-port steps)
@@ -148,19 +150,37 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   last wave has started and one of its flyers is down (as `GiantBreaksIn`), out of the closed yard INSIDE the castle, with a roar. 1.5x a big-winged flyer's health, never grabs. Within 11.5 m it stops in the
   air, breathes in (0.6 s, the mouth opens first: `FFireBreath::MouthOpen`), then blows fire for 1.6 s (`FFireBreath`: 18 per 0.4 s to the player and allies in the jet, not through walls; running sideways gets out of it), 3.5 s of claws in
   between. Flames all over the head from the jaw up (user's wish) and from the mouth = the same real fire: `UFlameJetComponent`, flipbook quads in `M_Flame` / `T_Flame` (`tools/art/flame_texture.py`, CC0 frames in `SourceArt/ThirdParty/unity_vfx`). Shots `75*`, `76`.
-- **LABYRINTH mode** (main menu `LABYRINTH` -> 4x3 level grid `EMenuScreen::LabyrinthLevels`, `AFPSHUD::DrawLabyrinthLevels`; `Game/LabyrinthRules.h/cpp` + `World/LabyrinthLayout.h/cpp` + `World/LakeWorldLabyrinth.cpp` + `Tests/LabyrinthTests.cpp`): reloads the map with `?NewGame?Labyrinth?LabyrinthLevel=N`. Any level ever reached before (`ULakeSaveGame::LabyrinthHighestReached`, `LabyrinthHighestBeaten`, `LabyrinthBestTimes`) is replayable from the grid; all 12 are implemented (0 enemies for now, **NO minimap** on screen). LEVEL 1 (designed to be brutally hard even with a minimap; its generated maze must stay as it is): walls wear the user's natural fieldstone photo (`SourceArt/Reference/labyrinth_wall.jpg` -> `tools/art/labyrinth_wall.py` -> `T_LabyrinthWall` / `MI_LabyrinthWall`, `tools/build-labyrinth.sh`); floors reuse `MI_CastleRailStone` (`castle_handrail.jpg`). 3 stacked overlapping storeys (`19 x 19 x 3` = 1,083 cells, 5 m cells, 4.8 m storey height, 5.6 m open-sky Floor 2 walls) split into 4 interleaved helical wall-sealed zones connected by 12 bidirectional 16-step enclosed stone staircases (smooth 31-deg ramp colliders), 3 mandatory one-way drop shafts (including a 2-storey plunge from Floor 2 straight down to Floor 0), 5 identical-looking regression trap drop shafts (zero softlocks: every reachable cell can still escape), and 72 path-preserving braided loops (159-cell shortest path across 8 floor changes; both Left-Hand and Right-Hand wall-following rules defeated). Floors 0 & 1 have full stone ceilings on channel 1 (non-directional downward fill + wall torches, no compass); stepping through Floor 2's Golden Exit Portal Archway triggers escape victory, plays victory fanfare, saves the fastest finish-time record per level (`LabyrinthBestTimes`, shown as `RECORD` on the level grid, live HUD, and victory screen) & advances `LabyrinthHighestReached`. Offscreen: `SHOTS_MAP="/Game/Maps/Lake?Labyrinth" tools/shots.sh` (shots `88*`, menu grid `19z6`; `?Labyrinth?LabyrinthLevel=N` for another level).
+- **LABYRINTH mode** (main menu EXTRAS -> `LABYRINTH` -> level grid (5 x 3 a page, 3 pages, buttons beside BACK; opens on the page of the first open level not beaten yet, `LabyrinthRules::PageToShow`) `EMenuScreen::LabyrinthLevels`, `AFPSHUD::DrawLabyrinthLevels`; on screen a level is called "LABYRINTH 17", never "level 17" (user's wish); `Game/LabyrinthRules.h/cpp` + `World/LabyrinthLayout.h/cpp` + `World/LakeWorldLabyrinth.cpp` + `Tests/LabyrinthTests.cpp`): reloads the map with `?NewGame?Labyrinth?LabyrinthLevel=N`. Any level ever reached before (`ULakeSaveGame::LabyrinthHighestReached`, `LabyrinthHighestBeaten`, `LabyrinthBestTimes`) is replayable from the grid; all 38 are implemented (**NO minimap** on screen). LEVEL 1 (designed to be brutally hard even with a minimap; its generated maze must stay as it is): walls wear the user's natural fieldstone photo (`SourceArt/Reference/labyrinth_wall.jpg` -> `tools/art/labyrinth_wall.py` -> `T_LabyrinthWall` / `MI_LabyrinthWall`, `tools/build-labyrinth.sh`); floors reuse `MI_CastleRailStone` (`castle_handrail.jpg`). 3 stacked overlapping storeys (`19 x 19 x 3` = 1,083 cells, 5 m cells, 4.8 m storey height, 5.6 m open-sky Floor 2 walls) split into 4 interleaved helical wall-sealed zones connected by 12 bidirectional 16-step enclosed stone staircases (smooth 31-deg ramp colliders), 3 mandatory one-way drop shafts (including a 2-storey plunge from Floor 2 straight down to Floor 0), 5 identical-looking regression trap drop shafts (zero softlocks: every reachable cell can still escape), and 72 path-preserving braided loops (159-cell shortest path across 8 floor changes; both Left-Hand and Right-Hand wall-following rules defeated). Floors 0 & 1 have full stone ceilings on channel 1 (non-directional downward fill + wall torches, no compass); stepping through Floor 2's Golden Exit Portal Archway triggers escape victory, plays victory fanfare, saves the fastest finish-time record per level (`LabyrinthBestTimes`, shown as `RECORD` on the level grid, live HUD, and victory screen) & advances `LabyrinthHighestReached`. Offscreen: `SHOTS_MAP="/Game/Maps/Lake?Labyrinth" tools/shots.sh` (shots `88*`, menu grid `19z6`; `?Labyrinth?LabyrinthLevel=N` for another level).
+  LEVELS SORTED BY DIFFICULTY (user's wish, 28 Dec 2026): the menu's levels go from the easiest maze to the hardest, `LabyrinthRules::MazeOrder` (`MazeOf(level)`, `LevelOf(maze)`), measured with `python3 tools/art/mazes.py --rank` (~9 min: average steps of simulated players who
+  can see, one with a perfect map, one who forgets). A MAZE KEEPS ITS NUMBER: everywhere in this file, in the code of `World/`, the bakes, the shots and `?LabyrinthLevel=N`, "level N" of the Labyrinth means MAZE N; only menus, records, unlocking and what the player reads go by the sorted level
+  (level 1 = maze 2 Garden, level 33 = maze 1, level 38 = maze 13 Lost). The measured scores (`LevelScores`) stand in every box of the grid, over it TOTAL SCORE = those of the levels beaten / of all (user's wish). Older saves are converted once (`ULakeSaveGame::SortLabyrinth`: records go with their maze, what was open stays open). A new maze gets the next free number and a place in `MazeOrder`; that shifts later levels, so saves need converting again.
   ONE LOCKED LEVEL A DAY (user's wish; `LabyrinthRules::CanPlayLocked`, `ALakeGameMode::StartLockedLabyrinthLevel`, test `Labyrinth.LockedLevelOnceADay`): any locked level can be tapped once per calendar day of the phone; starting it takes the day's go.
   Beaten in that play, it and the next level are unlocked for good (`LabyrinthOpened` in "LakeSaves"), those jumped over stay locked. A second locked level that day: "You can only play locked levels once a day." (the user's words).
+  ENEMIES (user's wish; `Game/LabyrinthFoes.h/.cpp` rules, `World/LabyrinthNav` the way, `Game/LakeGameModeLabyrinth.cpp`, tests `Labyrinth.Foes / Nav / FoesFindTheWay / WholePlay`): the longer a maze takes, the stronger those who come, the
+  same in every level: 9 SPEAR creatures from 0:25, 8 FLYERS from 3:00, 4 GIANTS (4 m, running only within 15 m) from 5:30, 5 FIRE BREATHERS from 8:30, the RED BRUTE WITH THE AXE (9000 health there (all x1.5, ENEMY HEALTH), health bar, boss music) at 11:30; in small groups, a group waits while
+  more than 4 are after the player. All dead = nobody comes any more; getting out before the strong ones come is just as good. They appear out of sight anywhere 5-30 cells away and PACE TO AND FRO there, at most 2 cells from their place (`AEnemyCreature::TickPatrol`, `FLabyrinthNav::PatrolCell`; so it is the player who runs into them), until they SEE the player (user's wish;
+  `AEnemyBase::WaitToSee`: 70 m, a free line of sight, or being hurt; noise and shots near by don't wake them), then go after them through corridors, stairs and shafts (flyers over the walls of an open storey too); one-way gates and locked doors are
+  walls for them; one that has lost the player (no way, > 18 cells, stuck) gives up and paces about there until it sees them again. Nobody is ever moved closer. The brute's health bar and music only once he has seen the player. A kind beaten = guns full + 40% health; no money. The player starts with PISTOL, SHOTGUN, RIFLE, KNIFE and 4-8 GRENADES
+  (random, once; the GRENADE button of the multiplayer). HUD: enemies left + the next kind and when; dying = PLAY AGAIN / LEVELS / MAIN MENU (a locked level again only the next day). Code `skipTime5` / `skipTime8` = the enemies' clock jumps on that many MINUTES.
+  Under a roof they are lit like the rooms (`AEnemyCreature::UpdateRoomLight`). Shots `88p*`, `88q`, `88r` (only when named).
   SECRET CODE (user's wish; the store version has it too): once that day's go is taken, 7 taps in a row on locked levels open `EMenuScreen::LabyrinthCode`; `unlockAllLabyrinthLevels` opens every level for good, without records
   (`LabyrinthRules::UnlockAllCode`, `ALakeGameMode::ApplyLabyrinthCode`). Shots `19z9`, `19za` (together).
-  LEVELS 2-12 = the maze sketches in `SourceArt/Mazes` (`tools/art/mazes.py`; `--game` rewrites `World/LabyrinthSketches.inl`, which `LabyrinthLayout::FMaze::FromText` reads; never edit that file by hand), easiest first: 2 Garden, 3 Warm-up,
-  4 The long way, 5 Next door, 6 Round tower, 7 Roundabouts, 8 Three keys, 9 Two storeys, 10 The giant (41 x 41), 11 Three storeys, 12 No way back. The solution pictures there are true maps of them. From level 4 on a hand on the wall never leads out; nobody can get
+  LEVELS 2-38 = the maze sketches in `SourceArt/Mazes` (`tools/art/mazes.py`; `--game` rewrites `World/LabyrinthSketches.inl`, which `LabyrinthLayout::FMaze::FromText` reads; never edit that file by hand), numbered: 2 Garden, 3 Warm-up,
+  4 The long way, 5 Next door, 6 Round tower, 7 Roundabouts, 8 Three keys, 9 Two storeys, 10 The giant (41 x 41), 11 Three storeys, 12 No way back, 13 Lost. The solution pictures there are true maps of them. From level 4 on a hand on the wall never leads out; nobody can get
   stuck (test `Labyrinth.Sketches` for all; `Labyrinth.WorldCollisionAndWalkthrough` walks every level's whole way out with the player's capsule). Each has its own look, only from materials / textures / meshes the game has
   (`World/LabyrinthThemes`: walls, floor, roof, light, landmarks in ~2/3 of the dead ends): hedges, red house stone, mossy blocks, timber mine, lion walls, storm concrete, dungeon, pale blocks, sunset canyon, bark, night.
+  LEVEL 13 "Lost" (user's wish: as hard as can be, too hard without pen and paper; `design_lost` in `mazes.py`): 25 x 25 x 3, 6 closed areas winding through each other on all storeys, joined ONLY by holes in the floor (`O` / `o` in the text format):
+  5 lead on, 40 that look the same throw one back, 36 of them into the very first area. Way out 688 steps with 18 changes of storey; somebody who draws a perfect map while walking needs ~15000 (the giant: 2500). The right holes and the exit stand on walls of
+  their own (no hand on the wall comes by them); a roof everywhere, every storey and every cell look exactly the same (pictures repeat per 5 m cell), no landmarks, torches on any wall (`FTheme::bNoClues`). Nobody can get stuck, a wrong hole always costs steps (test `Labyrinth.Sketches`). More levels: `ReachedAfterUpdate` keeps the next one open for older saves (`LabyrinthLevelsThen` in the save = how many there were).
+  LEVELS 14-38 (user's wish, `l14_`..`l38_` in `mazes.py`; `LabyrinthThemes`, picture limits checked by test `Labyrinth.Sketches`): 14-18 VERY HARD (49 x 49; 3 storeys; one-way gates; holes on 2 storeys; 7 areas on 3 storeys), made from
+  only 1-2 of the game's pictures (`FTheme::Pictures`: no props, `bNoClues`); 19-23 VERY EASY but big (`design_road`: a 2 cells broad road, short dead ends with a landmark in each, a hand on the wall leads out); 24-28 EASY, 1-2 pictures; 29-33 MEDIUM and
+  34-38 HARD, walls and floor from ONE picture, another one in each level.
+  They have REAL LAMPS at their torches, no baked light (`LabyrinthThemes::HasLamps`): `ALakeWorld::UpdateLabyrinthLamps` switches on only those whose light could reach a cell in sight from the player's cell or the next one
+  (`FMaze::CellsInSight`), so nothing pops; test `Labyrinth.Lamps` looks round every dark maze with real traces.
   KEYS + DOORS (level 8) and ONE-WAY GATES (level 12: 18, the user wants them all; a green arrow on the side they open from, a red bar on the other; open for whoever stands before them, shut behind): rules in `LabyrinthLayout::FRun` (plain C++, test `Labyrinth.GatesAndKeys`),
   shown and blocked by `ALakeWorld::BuildLabyrinthGates / TickLabyrinth`, messages by `ALakeGameMode::TickLabyrinth`. They sink through the floor, so only in mazes of one storey.
   The pause menu has CODES here too (not in the store version): `skipLevel<N>` goes N levels ahead and opens them on the grid.
-  Torches = BAKED TORCH LIGHT in the storeys daylight doesn't reach (levels 1, 5, 8, 9, 11, 12); changing a maze there needs a new bake.
+  Torches = BAKED TORCH LIGHT in the storeys daylight doesn't reach (levels 1, 5, 8, 9, 11, 12, 13); changing a maze there needs a new bake.
 - **BAKED TORCH LIGHT** (user's wish; `World/BakedLight.h/.cpp`, `World/LakeWorldTorchlight.cpp`, `Tests/BakedLightTests.cpp`): the torches of the Grand Castle, the Labyrinth, Castle Defence's two lower storeys and the
   Lake castle only BURN (`AddTorchFire`: flat flame pictures that turn to the camera, `World/CastleTorches`); their light on the walls, bounces included, is worked out beforehand on the PC into `Content/BakedLight/<Name>.bakedlight`
   (3D grid, ~25 MB in all, LFS, staged by `DirectoriesToAlwaysStageAsUFS`) and read by the rooms' materials with one texture read per pixel (static switch `BakedLight`, `MI_*_Baked`; `build_content.py` `add_baked_light` / `BAKED`; worn through
@@ -168,7 +188,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   material worn by such rooms goes into `BAKED` (`tools/bake-light.sh --materials`). Moving things aren't lit by it, except in the Grand Castle, where the sun light stands in for the light round the camera (`UpdateMoversLight`).
   Judge its brightness only with the phone's settings (`-mobileperf`, see `tools/shots.sh`). PC at 4K, Grand Castle's long view: ~100 -> ~220 fps, GPU ~10 -> ~3.5 ms against the 97 lamps it had (Dec 2026).
   WHICH LIGHT WHERE (user's rule, 27 Dec 2026): BAKED on every map that has it now, in Labyrinth levels up to and including 13 (the very hard 3-floor one) and in all other game modes, new ones too. Labyrinth levels AFTER 13 (14, 15...):
-  NORMAL torches = real lamps (`AddLabyrinthLamp`), nothing baked: `BuildLabyrinth` bakes for every level by itself, so it needs a switch for them (each baked level costs 2-4 MB). Their fire is the same flat 2D flames (`AddTorchFire`, power 0), and torches the player
+  NORMAL torches = real lamps (`AddLabyrinthTorchLamp`), nothing baked: (`LabyrinthThemes::HasLamps`; a baked level costs 2-4 MB). Their fire is the same flat 2D flames (`AddTorchFire`, power 0), and torches the player
   won't reach soon are only that (user's wish): their lamps are off while far away and out of sight, and come on before their light could be seen, so nothing visibly pops. If the user names a kind of light for a map, that wins.
 - **SURVIVAL 2 mode** (RUINS card of the SURVIVAL map choice; `World/RuinsLayout.h/cpp` + `World/LakeWorldRuins.cpp` + `Game/Survival2Rules.h/cpp` + `Tests/RuinsTests.cpp`): built from the user's reference video (`?Survival2` on `/Game/Maps/Lake`): a shattered circular concrete colosseum / ruined stadium combat pit (35 m walkable cracked concrete floor, 8 tilted broken concrete cover slabs, rising jagged rubble banks, 26 broken vertical stadium pillars + fractured curved horizontal ring-beams + 18 outer monolith silhouettes, brooding overcast storm-cloud sky dome `M_StormSky` with silver cloud break, and low drifting battle-dust wisps `M_DustWisp`). Gameplay: 6 spear enemies (`AEnemyCreature::MakeSurvival2`, wave-scaled +10% HP & +1% min +1 dmg per wave) spawn each wave; starting money = **0 €** with **Handgun (Pistol) + Knife** (`Survival2Rules::StartingArsenal`); soft ear-pleasing arena footsteps (`Footsteps::ESurface::Ruins`); shop opens **before Wave 1** and **after every wave** (with direct `NEXT WAVE` button in shop); **no allies**; record = enemies killed (`BestSurvival2Kills`), circular ruined-arena minimap (`DrawSurvival2Map`). Offscreen: `SHOTS_MAP="/Game/Maps/Lake?Survival2" tools/shots.sh`.
 - **GRAND CASTLE mode** (GRAND CASTLE card of the SURVIVAL map choice; `World/GrandCastleLayout.h/.cpp` + `World/LakeWorldGrandCastle.cpp` + `World/CastleTorches.h/.cpp` + `Tests/GrandCastleTests.cpp`):
@@ -177,30 +197,31 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   **Floor 2 (complete 4/4)** = 128 × 128 m = 16,384 m² directly above Floor 1 (36 named upper-storey halls across all 4 quarters — SW/NW/SE/NE, including Royal Audience Hall, High Cathedral Gallery, High Royal Council, Upper Royal Chapel, Crown Treasury Hall, Grand Imperial Ballroom, and all 4 Upper Rotunda lobes; **total 32,768 m², 72 halls**).
   Connected by **4 open double-height switchback grand stone staircases** (`SW`, `NW`, `SE`, `NE` Grand Stairwells, `Z = 0.50 -> 3.80 -> 7.10 m`) with Floor-2 stairwell well balustrades, plus **4 gated starter staircases** in the Floor-2 Upper Stairwells rising toward Floor 3 (`Z = 7.10 -> 10.40 m`, `FloorZ(2) = 13.7 m`). Features 144 pointed-Gothic arched doorways, barred Gothic lancet windows, 500+ wall torches + 100+ standing braziers + 10 blazing stone hearths (882 flames rendered via animated `UCastleFlameComponent` `M_Flame` flipbook in 32 view-culled groups — one mesh per 32 m square and storey, past 45 m every 3rd frame) + BAKED TORCH LIGHT (`Content/BakedLight/GrandCastle.bakedlight`, 736 emitters), no lamp at all + warm ambient capture dome (`GrandCastleAmbientDome`). Drops straight in (no start shop/briefing) with Pistol + Knife + 20,000 € (shop via pause menu), **no enemies yet** (single player; MULTIPLAYER has waves here), `EMusicMode::Castle`, and a floor-aware square floor-plan minimap (`DrawGrandCastleMap`) that switches automatically between `FLOOR 1 (FULL)` and `FLOOR 2 (FULL)` by player height. Offscreen: `SHOTS_MAP="/Game/Maps/Lake?GrandCastle" tools/shots.sh` (shots `90..99j_grand_castle*`).
 - **Enemy: spear creature** (user's concept picture: olive scaly skin, huge eyes, big ears, toothy grin; brown-tinted
-  body (`MI_Skin` tint) for contrast with the grass, made 2x thicker than the original slim build, oval feet with toes). Runs at the player at 770 cm/s. Throws one spear, draws a second from its back and fights in melee; keeps running while it attacks, attacks 3x as often as the original timings (wind-ups cut the most: stab 0.05 s, throw 0.1 s). Pulls a
-  surprised wide-eyed face when hit. 60 m+ away (and not where the sniper points) it is a flat running picture of the
-  model (`T_SpearSprite`, Blender `tools/art/creature_sprite.py`, `AEnemyCreature::UpdateFlat`). Headshots x2.5 (`Rewards::HeadshotMultiplier`; the models' physics assets have NO head body, only a few big blobs, so for all `AEnemyCreature` models the shot's line is tested against a measured head ellipsoid, `FCreatureHead`, test `Enemy.Headshots`; a kill by headshot shows a red "HEADSHOT!" over the "+100 €"). It WALKS up (340 cm/s, the model's WALK clip) until alerted, then RUNS for the rest of its life (user's wish; `FCreatureBrain::bAlerted`): it sees the player within 70 m, is hurt, another enemy is hurt within 12 m, a player's / ally's bullet passes or lands within 5 m, or a blast goes off near (`AEnemyBase::AlertAlongShot / AlertAround`, test `Enemy.ShotAlert`) (`CreatureAnimRules`: the run played at half speed looked like slow motion). No dark outlines any more (user removed them; `AEnemyBase::bDrawOutlines`, the `M_Outline` code stays); its skin/clothes glow (`CREATURE_GLOW`) and the face picture is shown punchier and self-lit, so colours stay bright whatever the lighting. The face IS the user's picture
+  body (`MI_Skin` tint) for contrast with the grass, made 2x thicker than the original slim build, oval feet with toes). NATURAL SPEEDS (user's wish: what the clips really cover at each one's size, no sliding feet, no slow motion): walks 300, runs 650 cm/s (`FCreatureBrain::WalkSpeed / ChaseSpeed`), a BRUTE runs 770 = the player's walk,
+  a RUNNER 1386 (`VariantRules::SpeedFactor`), giants see GAIT. Throws one spear, draws a second from its back and fights in melee with the game's ORIGINAL SLOW ATTACKS (user's wish: throw 0.75 s, stab 0.4 s wind-up, one every 1.4 s) and STANDS STILL meanwhile;
+  a brute has the same slow attacks but WALKS on (`FCreatureBrain::AttackMoveSpeed`), only the runner attacks 3x as often at a run (`MakeQuick`). Pulls a
+  surprised wide-eyed face when hit. 60 m+ away (and not where the sniper, or any gun while aiming, points) it is a flat running picture of the
+  model (`T_SpearSprite`, never streamed, a sharper mip + darker skin (`MipBias`, `creature_sprite.py`): the face was a blank blob; `tools/build-sprite.sh`, check with `-enemyflat=20`, shot `10b3`, Blender `tools/art/creature_sprite.py`, `AEnemyCreature::UpdateFlat`). ONLY WHAT HITS THE BODY ONE SEES IS A HIT (the user saw blood on misses: the physics blobs reach up to 60 cm past the body): the blobs are only the first
+  test, then `AEnemyBase::TraceShot` / `IsBodyCrossed` checks the shot against balls fitted to the model's skin (`Enemy/CreatureShape.h`, test `Enemy.HitShape`; a shot past the body flies on; auto fire waits for the body too). Headshots x2.5 (`Rewards::HeadshotMultiplier`; the models' physics assets have NO head body, only a few big blobs, so for all `AEnemyCreature` models the shot's line is tested against a measured head ellipsoid, `FCreatureHead`, test `Enemy.Headshots`; a kill by headshot shows a red "HEADSHOT!" over the "+100 €"). It WALKS up (the model's WALK clip) until alerted, then RUNS for the rest of its life (user's wish; `FCreatureBrain::bAlerted`): it sees the player within 70 m, is hurt, another enemy is hurt within 12 m, a player's / ally's bullet passes or lands within 5 m, or a blast goes off near (`AEnemyBase::AlertAlongShot / AlertAround`, test `Enemy.ShotAlert`) (`CreatureAnimRules`: the run played at half speed looked like slow motion). No dark outlines any more (user removed them; `AEnemyBase::bDrawOutlines`, the `M_Outline` code stays); its skin/clothes glow (`CREATURE_GLOW`) and the face picture is shown punchier and self-lit, so colours stay bright whatever the lighting. The face IS the user's picture
   (`SourceArt/Reference/creature_face.jpg`, cut out by `gen_art.py` -> `T_Face`, warped copy `T_FaceSurprised`) on a
   curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (can't swim).
 - **UNLOCK CHAIN** (`Game/UnlockRules.h` + `Tests/UnlockTests.cpp`): SURVIVAL's maps (FOG / RUINS) open once 3 Castle Defence days have
-  been beaten; until then the cards are greyed out with "beat castle day 3 (n/3)". Progress = `BestLakeLevelBeaten` /
-  `BestCastleDayBeaten` in "LakeSaves" (-1 in older saves: filled once from the highscore level / best castle wave
-  minus one). EXTRAS (CASTLE DEFENCE, MULTIPLAYER): the button is NOT in the main menu at all
-  until 4 Lake days have been beaten (`AreExtrasShown`; LOAD takes the whole row); in the store version it is paid content too ("paid content" under it).
+  been beaten; until then the cards are greyed out with "beat castle day 3 (n/3)". Progress =
+  `BestCastleDayBeaten` in "LakeSaves" (-1 in older saves: filled once from the best castle wave minus one). No other mode needs a mission beaten
+  (user's wish): EXTRAS is always in the main menu; the store version has its own lock on it (below).
 - **STORE VERSION** (Google Play; a separate build target, the phone build has NO lock and keeps its codes):
   `AndroidGame2Store.Target.cs` defines `GUNS_STORE_BUILD=1` -> `DayLock::IsStoreBuild()` (`Game/DayLock.h` + `Tests/DayLockTests.cpp`;
-  development builds: `-storebuild`). Lake days 1-10 free (`FreeDays`); days 11-12 AND EXTRAS (these also need Lake day 4 beaten) open together after
-  ONE wait of 41 days (`DayLock::WaitTime`, begun by beating day 10, which saves by itself and shows `EMenuScreen::DayLocked`) or at once, any
-  time, for 1 € (`UNLOCK EVERYTHING`, `DayLock::BuyLabel`: the price only as Google Play tells it, by country, never a made-up one; the locked EXTRAS button leads to the same screen; shot `19v`). TEST open. State in "LakeSaves" (`bFullGame`, `LastOpenDay`,
-  `DayWaitStart`). The lock screen has SAVE too. No cheat codes, code list, size or build / feature lines in it; PRIVACY screen in its main menu (Google wants the policy in the app).
+  development builds: `-storebuild`). ONLY EXTRAS (every mode but the Lake) is locked, opened by PAYING or, for free, 14 days after Lake MISSION 4 was first beaten (user's wish; all 12 Lake missions
+  are free; `DayLock::FState::BeginWait / Update`, phone clock, `DayWaitStart` in "LakeSaves"; who had beaten it before starts waiting at the next launch; countdown on the lock screen and under EXTRAS). The payment: 1 € (`UNLOCK EXTRAS`, `DayLock::BuyLabel`: the price only as Google Play tells it, by country, never a made-up one; `EMenuScreen::ExtrasLocked`; shot `19v`). TEST open. State in "LakeSaves" (`bFullGame`; `LastOpenDay` = `DayLock::WaitedOut`: the wait is over, also the
+  older versions' 41 days). No cheat codes, code list, size or build / feature lines in it; PRIVACY screen in its main menu (Google wants the policy in the app).
   REVIEW CODE (button on PRIVACY; for Google's reviewers, who must see the paid parts without paying): the right code opens everything and makes the cheat codes work
   (`DayLock::IsReviewCode`, `bReviewer`); git has only its hash, the code is in `~/.android-keys/guns-and-monsters/review-code.txt`. Check: `tools/shots.sh -shots=19n -storebuild -reviewcode=<code>`. Payments: `Store/StoreBilling` (JNI) <-> `Store/Android/BillingHelper.java`
   (Play Billing Library, `Store_UPL.xml`, only added for that target); product id `full_game` (one-time, must be created in Play Console). Real
   purchases can only be tested from a Play test track. `tools/build-aab.sh` -> signed `build/guns-and-monsters-<version>.aab`; upload key + password in
-  `~/.android-keys/guns-and-monsters` (never in git, must be backed up). Shot: `tools/shots.sh -shots=19m -storebuild`.
+  `~/.android-keys/guns-and-monsters` (never in git, must be backed up). Shots: `tools/shots.sh -shots=19m,19v -storebuild` (19m: mission 11 comes free after mission 10).
 - **Main menu**: NEW GAME | CONTINUE (`ALakeGameMode::ContinueLake`: the newest LAKE save, the Lake is the main game; greyed out without one),
-  LABYRINTH (opens the 4x3 level grid) | ESCAPE FROM CASTLE (a new game mode still EMPTY: a tap does nothing yet; not in the store version, where LABYRINTH takes the whole row), EXTRAS | LOAD, TEST | INFO, SETTINGS | QUIT; no records on it. EXTRAS (`EMenuScreen::Extras`, `DrawExtras`): SURVIVAL, CASTLE DEFENCE; hidden
-  until Lake day 4 is beaten, in the store version then locked until paid / waited for (`ALakeGameMode::AreExtrasUnlocked`).
+  EXTRAS | LOAD, TEST | INFO, SETTINGS | QUIT, ESCAPE FROM CASTLE (a new game mode still EMPTY: a tap does nothing yet; the store version has PRIVACY there); no records on it. EXTRAS (`EMenuScreen::Extras`, `DrawExtras`): LABYRINTH
+  (opens the level grid), CASTLE DEFENCE, SURVIVAL; in the store version locked until paid or waited for (`ALakeGameMode::AreExtrasUnlocked`).
   SURVIVAL screen: FOG / RUINS cards with the record on top of the picture (greyed out while locked) + MULTIPLAYER with its record.
 - **DIFFICULTY screen** (`EMenuScreen::Difficulty`, `AFPSHUD::DrawDifficulty / AskDifficulty / AsksDifficulty`): the first thing after NEW GAME, PLAY AGAIN, mission 1 with the gear kept and CASTLE DEFENCE;
   ONLY the Lake and Castle Defence have a difficulty (user's wish): SURVIVAL maps, MULTIPLAYER, LABYRINTH and TEST never ask and always play at the default (`ALakeGameMode::HasDifficulty` -> `FGameSettings::bDifficultyApplies`, which holds both scales at 1x). Not in SETTINGS or the main menu. Kept in every save (`FLakeSaveEntry::StoreDifficulty`; a load brings it back).
@@ -213,27 +234,23 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Levels = waves** (shown on screen as "MISSION N" everywhere on the Lake: HUD, briefing, end screen, saves (`FLakeSaveEntry::DayLabel`); Castle Defence keeps "DAY N", its briefing "DAY N OF THE SIEGE"; the code and this file say level and day for both: `Game/LevelPlan.h` plain C++ + tests, `FLevelPlan`,
   `FWaveRun`, `ALakeGameMode`): before each level a BRIEFING lists what must be killed ("40 enemies with spears",
   "12 flying enemies, 5 giants..."; `FLevelPlan::ObjectiveLines`), world paused, CONTINUE starts it. A level is a list of
-  waves: the next wave comes once every enemy of the last one is dead, or 40 s after it began with 4 or fewer wave enemies left (`FWaveRun::EarlyNextWave*`; so at most 4 + one wave alive; day 12 too); all waves dead -> level won ("ALL ENEMIES
+  waves: the next wave comes once no more than `FWave::NextAt` enemies are left (0 = all dead; `FWaveRun::Advance`), at most `FWave::MaxAlive` live at once (`FWaveRun::CanPlace`; the rest wait in the queue); all waves dead -> level won ("ALL ENEMIES
   KILLED!", 3 s, then the level-end screen). No timer: the HUD shows "Killed X / Y" + "Wave a / b". Levels the user
-  wrote down are `LevelPlans::Custom` (level 1 = 4 + 26 spear creatures: an OPENING WAVE (`FWave::bOpening`, `ALakeGameMode::SpawnOpeningWave`, `SpawnRules::OpeningSpawns`; test `Level.OpeningWave`) already on the map when the player can move, 1 arriving after ~30 s, 3 after ~60 s, wave 2 comes 20 s after all 4 are dead (user's wish; `FWaveRun::AfterOpeningSeconds`); then waves of 6 (user's wish; `SecondWaveEnemies`), 10 and 10;
-  until the player's own first kill a red arrow at the top turns towards the closest enemy, "closest enemy: N m" under it: `Game/EnemyPointer.h`, `AFPSHUD::DrawEnemyPointer`, test `Level.EnemyPointer`, shots `36a`, `36b`); the rest are computed
-  (`LevelPlans::Make`): what the old 7-minute day spawned (`SevenMinuteCount`, the old `SpawnRules` clocks over 5 min)
-  in waves of 10, groups interleaved; old day -> level: 1->1, 2->2, old day 3 = levels 3, 4 AND 5, old 4 =
-  levels 6 AND 7 (`GunnerCopyLevel`: level 6 = level 7 + the machine gunner), old 5 = level 8... (`LevelPlans::OldDay`). Levels 3-5 are the harder take (`LevelPlans::IsHard`): waves of 20 ("2x spawn
-  speed") + one extra giant; level 4 also has the fighter ally; level 5 (`NoAllyLevel`) has NO allies unless bought
-  (no fighter, no machine gunner). The machine GUNNER ally is there ALL level on every 3rd level: 3, 6, 9, 12...
-  (`LevelPlans::GunnerHelps`; once he dies he is gone for the rest of that play (user's wish; `bGunnerFallen`, kept in the save), until NEW GAME / PLAY DAY 1), on no other level.
-  NIGHT days (only day 6 of the 12): on top of the waves 20 SPIDERS, then 20 WALKING TREES, then 20 TWISTED TREES (user's wish, in that order), 5 of all these alive at a time
-  (`Game/NightSpiderRules.h`, `FLevelPlan::NightExtras`, `AEnemyBase::bNightExtra`; not scaled by ENEMY COUNT); they must all be killed too (`ALakeGameMode::AreExtrasBeaten`).
-  At most 6 waves a day, big ones included (user's wish; `LevelPlans::MaxWaves`; not day 12): whatever would come after them is cut off, except one giant, who comes in wave 1 instead (days 6-11). Day 2 has no brutes, plain spear creatures instead (user's wish, `NoBruteLevel`), no walking trees (user's wish, `NoTreeLevel`), and one giant, the last enemy of its last wave (`FirstGiantLevel`).
+  wrote down are `LevelPlans::Custom`: DAYS 1-8 ARE THE USER'S OWN LIST (28 Dec 2026), kept in the user's shorthand in `LevelPlan.cpp` (`Missions`, `LevelPlans::Parse`; test `Level.One` = the same list as numbers). SHORTHAND (the user writes missions like this): waves apart by commas;
+  a number alone = spear enemies, x archers, y flyers, z giants, t1 walking trees, t2 twisted trees, a golden anaconda, b giant with bow, c the big brute with the axe (b, c: day 12 only, not in `Parse`), d archers in the hut (on top of the waves), e brutes, s spiders; "6aaa(max14)" = the next
+  wave comes when 6 are left, at most 14 of the waves alive at once. Day 1: `4, 6, 10, 8 2x` 4aaa(max10); 2: `6 3x, 8 2x, 5 5x, 3 7x` 6aaa(max14); 3: `8 3y, 4 6y, 5 6y, 3 9y, 9y` 6aaa(max14); 4: `1z 8, 9y, 9y, 2z 9y` 3aaa; 5: 5 times `1z 9y`, 14d 6aaa(max12);
+  6 (night): `8 3y, 5 6y, 8 6x, 1z, 20t1, 20t2 1a`, 18d 6aaa(max11), from wave 4 on 0aaa(max21), from wave 5 on out of the fog all round the lake (`FSpawnUnit::bAround`); 7: `3e 8x, 6e 4x, 10e, 10x 1z`, 12d 6aaa(max12); 8: `18, 12, 10 2z, 10, 3z 10`, 18d 10aaa(max18).
+  On days 1 and 4 the whole first wave must die first. ENEMY COUNT scales both limits too. Flyers' passengers (`LevelPlans::AddPassengers`): by turns one of the wave's own spear creatures and a snake, an extra enemy (user's wish to keep them).
+  Day 1's first 4 = an OPENING WAVE (`FWave::bOpening`, `ALakeGameMode::SpawnOpeningWave`, `SpawnRules::OpeningSpawns`; test `Level.OpeningWave`) already on the map when the player can move, 1 arriving after ~30 s, 3 after ~60 s;
+  until the player's own first kill a red arrow at the top turns towards the closest enemy, "closest enemy: N m" under it: `Game/EnemyPointer.h`, `AFPSHUD::DrawEnemyPointer`, test `Level.EnemyPointer`, shots `36a`, `36b`); days 9-11 are computed
+  (`LevelPlans::Make`): what the old 7-minute day spawned (`SevenMinuteCount`, the old `SpawnRules` clocks over 5 min; old day = level - 3, `OldDay`) in waves of 10, groups interleaved, at most 6 waves (`MaxWaves`), one giant in wave 1, the next wave once all are dead.
+  ALLIES (user's wish; `FLakeAllies`, test `Level.Allies`): the FIGHTER and the MACHINE GUNNER each help on ONE random mission of 5-8, never the same one, and on no other; drawn at every new game, kept in the save (`FighterMission`, `GunnerMission`; older saves draw when loaded).
   Every 3rd wave of a computed level is a BIG WAVE (`LevelPlans::BigWave`: 3 flyer trios, 4 RUNNERS (small, yellow,
-  fast, weak), 2 BRUTES (big, dark red, 15x health), 2 WALKING TREES (`Enemy/TreeEnemy`)). Flyers always come in 3s; the lowest of each trio CARRIES a spear creature or a snake (counted
+  fast, weak, full damage (user's wish)), 2 BRUTES (big, dark red, 15x health), 2 WALKING TREES (`Enemy/TreeEnemy`)). Flyers always come in 3s; the lowest of each trio CARRIES a spear creature or a snake (counted
   enemies, shootable while carried, `AEnemyBase::PickUp/Release`, `AEnemyCreature::CarryPassenger`) and drops it
-  ~3.5 m short of the player once within 13 m. Snakes from the forest (old clock) and the lake come as always and
-  don't count. Spawns on the far side of the lake from wherever the player is (`SpawnRules::ChooseSpawn`), except
-  4 of every 5 SPEAR CREATURES of the waves (their brutes / runners too; user's wish: 80%): out of the WOODS CLOSE BY, 60-80 m from the player, never nearer than 60 m (user's wish) (~90 m in the wide yard: the nearest fog), from any side with a clear run (none, e.g. inside the house / lake castle: across the lake): it starts in the fog where the
-  player can't go and runs out through the trees (`SpawnRules::FWoodsShare`, `ChooseCloseWoodsEntry`, `ALakeGameMode::SpawnSpear`, `EnterFromWoods`; test `World.SpearsFromWoods`, shots `37*`);
-  not day 1's opening 4 and not the ones flyers carry.
+  ~3.5 m short of the player once within 13 m. Snakes from the forest (old clock) and the lake come as always and don't count. EVERY enemy spawns across the lake from the STARTING POINT, wherever the player is (user's wish, 27 Dec 2026), ALWAYS far behind the solid fog (nobody can be seen appearing, not even by somebody standing right at it;
+  `SpawnRules::ChooseAcrossEntry`, `AcrossStart` 16 m past the boundary, flyers low, `FlyStartMaxHeight`) and out of it onto the grass (`AEnemyBase::EnterFromWoods`, every kind, flyers fly out; test `World.AcrossFromFog`); day 12's bosses too.
+  Exceptions: day 6's waves 5 and 6 come out of the fog all round the map (`ChooseAroundEntry`, >= 40 m from the player); day 1's opening 4, passengers, the snake that climbs out of the lake, the hut's archers, the lake castle's spiders and the crocodile have their own places.
   SCORE = euros earned by killing (spending doesn't lower it); HIGHSCORE (`FHighscore`: best score + the level it
   reached) is recorded on level end, death and exit (kept in "LakeSaves" as BestScore / BestScoreLevel), shown big
   in the main menu, "NEW HIGHSCORE!" on the level-end / death screens. Level won: +40% of max health. A level has one fixed sun stage (see Sun
@@ -241,11 +258,11 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   the player back at the spawn point, guns refilled (not rockets / explosives / pistol / shotgun / sniper: their
   magazines are bought). Giants roar across the map on first seeing the player (a very low, muffled, far-away roar
   with echoes off the forest and lake).
-- **LAKE ENEMY HEALTH x1.5** (`LevelPlans::LakeHealthFactor`, `ALakeGameMode::EnemyHealthFactor`, applied with the difficulty in `AEnemyBase::ApplyDifficultyHealth`):
-  on the Lake days every enemy, bosses / snakes / spiders / hut archers included, has 1.5x the health written in this file (so kills pay 1.5x as much too, `Rewards::Payout`); no other mode.
+- **ENEMY HEALTH x1.5 IN EVERY MODE, x2.25 ON THE LAKE DAYS** (user's wish; `LevelPlans::EnemyHealthFactor / LakeHealthFactor`, `ALakeGameMode::EnemyHealthFactor`, applied with the difficulty in `AEnemyBase::ApplyDifficultyHealth`):
+  every enemy, bosses / snakes / spiders / hut archers included, has that many times the health written in this file (so kills pay as much more too, `Rewards::Payout`). Briefings and INFO show the real health. Which castle flyers can grab goes by the health without it.
 - **LAKE DAY 12 BOSSES** (`FLakeFinale` + `BowGiantRules` / `FBowGiantBrain` in `Enemy/BowGiant.h`, `ALakeGameMode::TickLakeFinale`,
   `Tests/BowGiantTests.cpp`): as the day starts the **GIANT WITH BOW** (6 m, 5x that height's health = 18750) walks OUT OF THE
-  WOODS (`SpawnRules::ChooseWoodsEntry`: starts in the fog 5 m past the invisible wall, `EnterFromWoods` lets him through it).
+  WOODS (`SpawnRules::ChooseAcrossEntry`: starts in the fog across the lake, `EnterFromWoods` lets him through it).
   Model `SourceArt/Meshy/BowGiant` = the Titan body dressed by `tools/art/bow_giant.py` (blue trousers, brown boots) with the
   user's clips `ShootNear` (under 40 m) / `ShootFar` / `Death`; bow, quiver and drumsticks are primitives. Arrows
   (`ASpearProjectile::LaunchGiantArrow`, 90 m/s, 3x size) reach across the whole map, kill the player with one hit, are aimed at where
@@ -260,7 +277,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   `ALakeGameMode::TickHutArchers`, `AEnemyCreature::StationInHut`): 2 shoot from the porch (across the whole lake), 2 wait inside and replace the dead ones, a
   new one appears inside 4 s later; attached to the hut (they ride along, no physics), never counted for the waves; once the day is won they go in.
   CROCODILE (`ACrocodileEnemy`, `FLakeFinale::TickCrocodile`, `CrocodileRules::ChooseAmbush`; user's wish: only after the brute's death): comes out behind the player if there is near shore there, else
-  beside them; a real enemy, 5000 health (x1.5), health bar, orange dot, one bite kills, a little slower than the player walks, goes only for the player. From then on nothing strikes at once in the water (`HasCrocodileLeftLake`,
+  beside them; a real enemy, 5000 health (x2.25), health bar, orange dot, one bite kills, a little slower than the player walks, goes only for the player. From then on nothing strikes at once in the water (`HasCrocodileLeftLake`,
   user's wish), but it SWIMS after the player (user's wish): straight across the lake, 4.5 m/s (the player swims 3), out of sight under water where it is deep enough, up at them within 4.5 m (`ACrocodileEnemy::UpdateSwimming`). Tests `Tests/LastDayTests.cpp`, shots `33e*` (need the `33` shots before them), `33g`, `33h`.
   With the special items: confused bosses hurt only other enemies (never the player / allies), a clear-headed boss ignores confused
   enemies while the player lives, and the swap gun does nothing to a boss still in the woods (`AEnemyBase::CanBeSwapped`).
@@ -276,8 +293,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   level is won), kills, the player's own kills by headshot, euros; kept in the saves (older saves: only the days since are counted, said under the time; shot `19r`). PLAY DAY 1 / a save made
   there starts all three from 0. Shot `19p_lake_victory`.
 - **Minimap** (`AFPSHUD::DrawMinimap`, top, left of centre): the whole map north up, the lake, the player as a BIG
-  BLUE dot with a pointer the way they face, allies green; the level's enemies as red dots only once fewer than 4
-  are left, and all through day 1's opening wave (`FWaveRun::RevealsEnemies`; shot `36_day01_last_three`); on the Lake the whole map is hidden while it has no enemy (or day 12 boss) to show (user's wish). In SURVIVAL a square map of the field instead (`DrawSurvivalMap`).
+  BLUE dot with a pointer the way they face, allies green; the wave's enemies as red dots only once 3 or fewer
+  of ANY wave are left (user's wish), and all through day 1's opening wave (`FWaveRun::RevealsEnemies`; shot `36_day01_last_three`); on the Lake the whole map is hidden while it has no enemy (or day 12 boss) to show (user's wish). In SURVIVAL a square map of the field instead (`DrawSurvivalMap`).
 - **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Swampling` ("Worried Swampling", Dec
   2026 = the SPEAR CREATURE, its BRUTE + RUNNER variants too (same tint / size as before, `VariantRules`); clips Run,
   RunFast (the RUNNER's run, `CreatureAnimRules::RunFastClipSpeed`), Walk, Death (backwards) + DeathForward, one of the
@@ -290,8 +307,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   textures (`TEX_MAX_BY_MODEL`), club in its right fist, club head 1.5x; clips Run / Walk / Attack; the jump it lacked,
   `Titan_anims_jump.fbx` -> `A_Titan_Jump`, was carried over from the older giant by `tools/art/retarget_clip.py`; made IN
   PLACE by `meshy_prep.py` (`IN_PLACE`: the hips' forward travel is cancelled, their rise kept); the giant plays it when a
-  big stone lies on his path, `FGiantJump`). GAIT (`GiantGait`): up to ~6.3 m he runs at the player's run speed; taller
-  ones, whose run looked like slow motion, WALK (8-10 m/s), and so does day 12's giant with the bow
+  big stone lies on his path, `FGiantJump`). GAIT (`GiantGait`): natural to his size, the bigger the faster (user's wish; `GiantGait::WalkSpeed / RunSpeed`: 4 m 3.4 / 9.7 m/s, 6 m 5 / 14.6,
+  8 m 6.7 / 19.5; the player walks 7.7, runs 15.4). He WALKS up and RUNS for good once he sees his target within 50 m (in the Labyrinth 15 m), is hurt, or a shot / a hurt fellow is near (`AEnemyCreature::UpdateGiantPace`, `OnAlerted`; day 12's giant with the bow too); 4.5 m/s in the castle's rooms;
   and `SourceArt/Meshy/Shadow` ("Hunger's Shadow" = the FIGHTER ally; its slash / thrust clips are dropped at import,
   `meshy_prep.py` `SKIP`, the user never wants them used). `MODELS="Shadow" tools/build-models.sh` re-imports only
   the named models.
@@ -299,7 +316,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   same model re-exported from Meshy with more animations): only their MOTION is used (`meshy_prep.py` puts the clips
   on the original skeleton, drops their mesh; same bone names required) -> `A_<Name>_Attack / _Shoot / _Death / _Walk`.
   Played over the coded pose by `FActionClip` (`UCreatureAnimInstance::SetOverlay`): giant club swing (A_Titan_Attack,
-  timed so the club lands on the hit; the club follows the arm, `GiantClubPitch`), archer shot (A_Grimwing_Shoot,
+  timed so the club lands on the hit), archer shot (A_Grimwing_Shoot,
   side-on: the body turns 90 deg while drawing), death falls (spear creature A_Swampling_Death / _DeathForward, archer
   A_Grimwing_Death).
   `tools/build-models.sh`
@@ -309,8 +326,13 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   per-bone edits, no AnimBP); outline = follower mesh with `M_SkinOutline`; hitboxes = physics asset, minus the wing bones (`Bone_026` / `Bone_029` and below: their rough
   shapes filled the air round the wings, and the spear creature's hidden ones, so near misses counted as hits). Without the
   assets the creatures fall back to the primitive bodies below.
+- **HANDS ON WEAPONS** (user's wish; `Enemy/HandGrip.h/.cpp` plain geometry, handles in `WeaponGripRules` (`Enemy/EnemyCreature.h`) and `Ally/AllyGrip.h`, tests `Weapons.HandGripGeometry`, `Weapons.HandsOnWeapons`): every Meshy figure's weapon is
+  fixed in its closed fist (`FWeaponGrip::WeaponInHand`); to point it somewhere the arm and wrist are bent, never the weapon turned in the hand (`UCreatureAnimInstance::SetHold`, worked out last, after clip and edits). Two-handed ones (shotgun, machine
+  gun, axe, raised club, the soldier's rifle) have the second hand on them too; the collar bone shrugs when an arm is too short. The hand meshes can't close by finger, so a handle must be about as thick as the hole in the fist: the
+  ally's machine gun is 1.35x (`MachineGunScale`; was 2.15x = 1.65 m long, no hand fitted round it). Gear on the body (spare spear across the back, quivers) hangs on the bones (`BonePivot`), so it falls with the dead (test `Weapons.GearFallsWithTheDead`). A new weapon or clip = a new handle / hold + a line in that test (`-gripnumbers` prints each pose's distances, wrist angles and the spare spear's clearance).
+  Look: `tools/shots.sh -shots=grip` (only when named; `-shots=grip_giant`: `grip_<who>_<n pose>_a_front .. e_lefthand`, 39 poses x 5 views, both hands close up).
 - **Fighter ally** (the Meshy one; `Ally/FighterRules.h` plain C++ + tests, `AAllyFighter`; a second ally next to
-  the primitive soldier below): on level 4 ONLY (`FighterRules::Level` = `LevelPlans::FighterLevel`), gone after it, on the grass across the
+  the primitive soldier below): on one random level of 5-8 (`FLakeAllies`), gone after it, on the grass across the
   lake (`FighterRules::SpawnXY`), comes over to the player (lake route like the
   creatures), 1020 health; shotgun (9 pellets, 1 shot/s, only 58 shells in all, then axe only; tracers, spatial shot sound) at the nearest enemy he can
   see, an AXE (on his back otherwise; Meshy "Attack" clip + chop) within 2.4 m. Tagged `Friendly::Tag` (green
@@ -321,10 +343,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   Both Meshy allies (fighter, gunner) hardly take the sun's light (`Ally/AllyLook.h`: skin Tint 0.15, self-lit Glow
   dimmed by stage like the unlit grass, Roughness 1 = no shine) but still cast real sun shadows.
 - **Machine gunner ally** (`Ally/AllyGunner`, rules `Ally/GunnerRules.h` + tests; Meshy model `Gunner`, primitive
-  machine gun + knife): all level on levels 3, 6, 9... (comes behind the player, leaves when the level is won). Covers the player's
+  machine gun + knife): all level on one random level of 5-8 (`FLakeAllies`; comes behind the player, leaves when the level is won). Covers the player's
   BACK: shoots the nearest visible enemy behind the player, the front only if none is behind (`PickTarget`); bursts
   (14 per bullet), a knife stab or a kick (alternating) up close. 900 health, friendly tag, only enemies hurt him.
-- **New Meshy enemies, in NO level yet (only TEST mode options, `TestRules`)**: static Meshy models rigged from code
+- **New Meshy enemies, only TEST mode options (`TestRules`) but for the twisted trees and the anaconda of Lake day 6 and the night's mosquito**: static Meshy models rigged from code
   (`tools/art/meshy_rig.py`, called by `meshy_prep.py` when the FBX has no armature; every rig has Root + a weightless
   Front bone for facing, `Enemy/MeshyModel` spawns them; `Tests/MeshyEnemyTests.cpp`): SLIME (`ASlimeEnemy`, hops,
   squash/stretch; on death splits into 3 small slimes that don't split again and don't count for the level,
@@ -339,7 +361,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   gravity to the ground (`FallsWhenKilled` -> `AEnemyBase` corpse fall) and lies there; they come in groups of 3 spawned together: the highest and lowest of a group climb back up
   after each swoop, the middle one stays down and keeps attacking), giant with a
   spiked club (ONE club hit kills the player whatever their health, `AEnemyCreature::ClubHitDamage`; allies take 55; random
-  4-8 m tall, health 20x-55x the spear creature's by height; runs at the player's RUN speed 1540 cm/s, `FGiantBrain::RunSpeed`, the tallest walk, `GiantGait`;
+  4-8 m tall, health 20x-55x the spear creature's by height; walks, then runs, by his size: GAIT above;
   below 50% health, seeing his target out of club reach, he THROWS a rock at it (`FGiantStoneThrow`: 1-3 throws in all,
   rolled per giant): a big stone within 5 m (walks to it; lands as a new pickable big stone), else one he rips out of the
   ground where he stands, in every mode (crumbles where it lands). Rock in both hands, club hidden meanwhile
@@ -347,13 +369,14 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   `AEnemyCreature::SetKind`;
   giants place their feet on the ground / stones under them (`FFootPlacement`, `AEnemyCreature::UpdateFootPlacement`:
   body lowered to the lower foot when the capsule rides up on a stone, the other knee bent up onto it);
-  giant snake (`ASnakeEnemy`, random 4-9 m long, body segments follow the head's path, rears and lunges to bite).
+  giant snake (`ASnakeEnemy`, random 4-9 m long, a spear creature's health whatever its length (user's wish), body segments follow the head's path, rears and lunges to bite).
   MONEY per kill, every mode (`Rewards::Payout`): 100 € x the enemy's max health / 200 (the first castle wave's small-winged
   flyer); an ASSIST (the player hurt it, the kill was someone else's) pays that - 50 €; never touched = 0 (euros everywhere;
   a yellow "+N €" rises over each paid kill, `Rewards::FKillPopup`). Menu lists the last 3 features; the newest in red, twice as big; left of the buttons the APK size on the phone (`FBuildInfo::InstallSizeBytes`, red, twice the newest feature; hidden on desktop), right of them the codes list (white, red outline; each code with its explanation under it, both 0.9 scale).
 - **Weapons** (`Player/Weapons.h`, plain C++ + tests): carry 4. A new game starts with only the KNIFE
-  (`FArsenal::Starting`); a SHOTGUN and a SNIPER rifle (scope) lie near the spawn (level 1) with two
-  magazines each: shotgun 12, sniper 10 bullets (`PickupRules::Day1Bullets`); picked up later (left on the ground) they come with ONE magazine (`PickupRules::GivesOneMagazine`; both max 120 rounds), more magazines in the shop (pistol 25 €,
+  (`FArsenal::Starting`); a SHOTGUN and a RIFLE (no scope; the sniper must be bought or chosen as the special item, user's wish) lie near the Lake's spawn with
+  40 bullets each (`PickupRules::StartGuns / StartGunBullets`), every mission until taken, then never again in that play (`ALakeGameMode::LayStartGuns`, `StartGunsTaken`, kept in the save and for PLAY DAY 1; one taken and
+  left on the ground is gone the next mission; test `Level.StartGuns`); picked up later (left on the ground) guns sold by the magazine come with ONE magazine (`PickupRules::GivesOneMagazine`; shotgun / sniper max 120 rounds), more magazines in the shop (pistol 25 €,
   shotgun / sniper / machine gun 100 €, rifle 50 €, `Shop::MagazinePrice`). Shop prices: PISTOL 4000 €, LASER 40000 €, every other weapon 12000 €
   (`Shop::WeaponPrice`): MACHINE GUN (`EWeapon::MachineGun`, 60-round belt, automatic while FIRE is held), SHOCK
   electricity gun = wide cone zapping every creature in it, a continuous stream while FIRE is held (10 zaps/s, 7 each,
@@ -378,7 +401,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   the reload is (`SoundSynth::Reload`, `AGameAudio::PlayReload`; cut off when the gun is put away). Meanwhile no shooting; RELOADING under the crosshair in not big, 60% see-through red letters (user's wish) with a green bar filling up (`FRifleState::ReloadShare`; not for thrown explosives). FIRE with no bullets left at all: big red NO AMMO in the middle for as long as it
   is held (`AFPSCharacter::IsOutOfAmmo`). Shots `86*`.
   Shots: glowing tracers fly muzzle -> impact, then a splash by surface (dirt / water / blood / sparks / dust in the
-  wall's colour; `AShotEffects`, pooled primitives, no particle assets); muzzle fire = cone flames. AIM toggles zoom. Crosshair white, GREEN on a friendly (non-enemy) creature (actor tag `Friendly::Tag`, `Game/Friendly.h`; none in the game yet). Player walks 770 cm/s (as fast as the spear creature runs), 240 health.
+  wall's colour; `AShotEffects`, pooled primitives, no particle assets); muzzle fire = cone flames. AIM toggles zoom; the gun stays in sight, its sights at the eye (user's wish); reloading a gun with a scope ends it at once (user's wish: no looking through the scope meanwhile; test `Weapons.ScopeReload`). Crosshair white, GREEN on a friendly (non-enemy) creature (actor tag `Friendly::Tag`, `Game/Friendly.h`; none in the game yet). Player walks 770 cm/s (a little faster than the spear creature runs), 240 health (more with the shop's MAX HEALTH).
   ENERGY bar (`Player/Stamina.h`): RUN toggles running at 2x speed; a full bar = 10 s of running or 10 high jumps
   (jumps 2x the old height, at 2x the real-world pace: `JumpPace`, 4x gravity in every jump and fall (stepping off an edge too), except when thrown (blaster kick, a flyer's throw: `bThrown`); with no energy a jump is the old low one, free;
   a press up to 0.2 s before landing or just after leaving the ground still jumps, `AFPSCharacter::TryWantedJump`, `Player.Jump` test); refills after 1 s rest (12 s from empty).
@@ -407,21 +430,22 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   wall / water / glass), dying yells (giants much deeper), hurt grunts (giants only below 40% health or >10% in one hit),
   snake hiss. A snake also climbs out of the lake every 2 min while the player is on the ground (`FLakeSnakeClock`);
   giants 7 m+ wade across the lake; flyers climb over trees they bump into.
-- **Music**: 9 instrumental 16-bit console style (YM2612 FM + SN76489 PSG + DAC/war drums, no lyrics)
+- **Music**: 10 instrumental 16-bit console style (YM2612 FM + SN76489 PSG + DAC/war drums, no lyrics)
   seamless looping tracks generated by `tools/art/gen_music.py` -> `tools/build-music.sh` -> `/Game/Audio`
   (in `DirectoriesToAlwaysCook`): `S_Music_Menu` (Main Menu upbeat theme), `S_Music_Lake` (fast action Lake map),
   `S_Music_Castle` (serious gothic Castle Defence: organ, dark strings, war timpani, bells), and their intense variants
   `S_Music_Lake_Intense` / `S_Music_Castle_Intense` when the player is below 30% HP with remaining enemies in the level
   (`Audio/MusicRules.h/.cpp` + `Tests/MusicTests.cpp`, smooth crossfade in `AGameAudio`). Every other map has its own
   track without an intense variant: `S_Music_Fog` (FOG: creeping suspense, heartbeat), `S_Music_Ruins` (RUINS: heavy pit fight),
-  `S_Music_Nothingness` (NOTHINGNESS = the user's name for the plain grey square of MULTIPLAYER + TEST: sparse, empty).
+  `S_Music_Nothingness` (NOTHINGNESS = the user's name for the plain grey square of MULTIPLAYER + TEST: sparse, empty),
+  `S_Music_Labyrinth` (LABYRINTH: slow 88 BPM G-minor catchy 16-bit FM groove — fretless/slap bass, crystal chime hook, warm synth-brass lead, lush 7th/9th keys).
   `S_Music_Lake_Briefing` = the screens before each Lake day (from NEW GAME on: item choice, start shop, briefing) until the player can move (very calm, no drums: the Lake theme at half speed). An actor that must tick while the world is paused must have NO `TickInterval` (the engine never wakes it up again; test `Audio.TickWhilePaused`).
   `TRACKS="S_Music_Fog" tools/build-music.sh` re-imports only the named tracks. Custom user music:
   SETTINGS -> `ADD MUSIC` (`Audio/CustomMusicPicker`, Android `ACTION_OPEN_DOCUMENT` + `MediaExtractor`/`MediaCodec`
   via `Audio/CustomMusic_UPL.xml` + `Audio/Android/CustomMusicHelper.java`, desktop Linux `zenity` + `ffmpeg`) decodes
   any audio file into persistent 16-bit PCM WAV streamed on repeat instead of all built-in tracks; click `X` in
   Settings to remove it and restore built-in music immediately.
-- **Low health regeneration** (`Player/HealthRegen.h`): on the Lake and in Castle Defence, below the intense music's limit
+- **Low health regeneration** (`Player/HealthRegen.h`): on the Lake, in Castle Defence and in the Labyrinth, below the intense music's limit
   (30%, `MusicRules::IsLowHealth`; also on late / boss days with their own track and between waves) +1 health a second up to that limit.
 - **Shop room** (user's wish; `World/ShopRoom`, `World/ShopRoomRules.h`, `Tests/ShopRoomTests.cpp`, `AFPSHUD::DrawShop`): while the shop screen is open the camera (`AFPSCameraManager`) stands in a real 3D shop 2 km above the map:
   2 shelves, every weapon for sale turning UPRIGHT on its stand (user's wish; those on the ground lie on their side); too expensive now = the weapon black / white / grey and its price outlined RED, else in colour and GREEN (`PriceButton`: all prices, upgrades too; tapping a red one
@@ -432,14 +456,14 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Shop** (`Game/Shop.h`): UPGRADE (per weapon kind: damage, reload speed, firing speed, total bullets; each level +10%
   of the current value, costs 400, 440, 484... (`Shop::FirstUpgradeCost`); reload / firing speed max level 5, damage / bullets unlimited), SELL
   (half the value + half the upgrade spend; never the last weapon; the slot empties), BUY (the weapons above,
-  into a free slot; buying one carried refills it: only the missing ammo is paid for (`Shop::RefillPrice`: at the magazines' price, else the missing share of half the weapon's price); full = its bullets "240 / 240" stand there instead of a price; an empty hand takes it; under them HEAL +40% of max health 200 €, once each time the shop comes up (`bShopHealUsed`; every mode, `Shop::BuyHeal`) and HIRE the SOLDIER 30000 € / in Castle Defence the
+  into a free slot; buying one carried refills it: only the missing ammo is paid for (`Shop::RefillPrice`: at the magazines' price, else the missing share of half the weapon's price); full = its bullets "240 / 240" stand there instead of a price; an empty hand takes it; under them HEAL +40% of max health 200 €, once each time the shop comes up (`bShopHealUsed`; every mode, `Shop::BuyHeal`), MAX HEALTH (user's wish; every mode, no limit: +10% of the max health now, 10000 €, each further one +10% of the last price; `Shop::MaxHealthCost / MaxHealthWith`, `AFPSCharacter::SetMaxHealthLevel`, kept in the save and for PLAY DAY 1; also with INSTINCT) and HIRE the SOLDIER 30000 € / in Castle Defence the
   CASTLE MAP 20000 €; their price buttons stand right of their names, user's wish), magazines
   in the UPGRADE tab. Sounds: coins
   (sell), bag of gold pouring (buy), clank + sparkle (upgrade). Every weapon carries ~240 bullets in all (mag / reserve).
 - **Save / load / codes** (`Game/LakeSave.h`; castle games in their own file "CastleSaves", all the rest + records + unlocks in "LakeSaves"; `ESaveKind`: in a game LOAD
   offers ONLY the saves of the map being played, the main menu's LOAD has a tab per map): SAVE asks for a name (on-screen
   keyboard, real keyboard too) and keeps day, health, euros, kills, weapons + ammo + upgrades; LOAD restarts that
-  day at the spawn. CODES (`Codes::Parse`, case/spaces ignored): invincibility10 (toggle, 10 min), skipTime5 / skipTime8 (the sun jumps on),
+  day at the spawn. CODES (`Codes::Parse`, case/spaces ignored): invincibility10 (toggle, 10 min), skipTime5 / skipTime8 (nothing any more, except in the Labyrinth: its enemies' clock),
   addHealth10<N> (+N health and max health for 10 min), moneyadd10000 (+10000 €), skipLevel<N> / skipDay<N> (whole N > 0; in Castle Defence it jumps days:
   level + N starts at once like NEXT DAY, `ALakeGameMode::GoToDay`; in the Labyrinth N levels ahead).
   MY KEYBOARD (on the code / review code and save name screens; Android only): the phone's own keyboard in the engine's text box (`UI/PhoneKeyboard`); its OK submits at once.
@@ -464,10 +488,12 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   remove), look sensitivity 0.2-3.0, AUTO FIRE on/off (`FGameSettings::bAutoFire`, default ON: guns fire by themselves
   while the crosshair is on or right next to a living enemy, a 30 cm sweep, `AFPSCharacter::IsAimingAtEnemy`; only
   hitscan guns + knife, never explosives / blaster / wall gun, `FWeaponSpec::CanAutoFire`; OFF = fire only with the
-  FIRE button), grass quality (`High` / `Medium` / `Low` / `Off`), ENEMIES and TREES graphics LOW / MEDIUM / HIGHEST
+  FIRE button), grass quality (`High` / `Medium` / `Low` / `Lowest` = no 3D tufts, the flat grass pictures right up to the player instead, `UGrassRingComponent::SetReachesIn`), ENEMIES and TREES graphics LOW / MEDIUM / HIGHEST
   (`EGraphicsQuality`; enemies: flat-picture distance 20 / 35 / 60 m, no real shadows on LOW, animation throttled below
   HIGHEST; trees: 3D within 15 / 30 / 50 m, `ALakeWorld::ApplyTreeQuality`) (`FGameSettings`, saved in GameUserSettings.ini),
   RESOLUTION 504p (default: the user's Redmi Note 11 made only 14 fps at 1536x720) / 720p / 1080p / the phone's own, written as its numbers like 2400x1080 (`ScreenPixels`) (`EResolution`, `ApplyResolution` from `PlayerTick`: `r.MobileContentScaleFactor` set "by console", the only way the engine resizes the window live).
+  360p (`EResolution::P360`, last because it is saved by number) = the 504p window with `r.ScreenPercentage` 71.4, so the HUD stays sharp. ADAPTIVE (default ON, `Game/AdaptiveResolution.h`, test `Game.AdaptiveResolution`):
+  when the GPU needs more than 25 ms a frame only the 3D picture gets fewer pixels (never under 250 lines), and gets them back when there is room.
   CAMERA CUTOUT: the engine moves the HUD canvas out of the cutout but not the touches, so `DrawHUD` undoes that (`FFullScreenCanvas`): everything is in whole-screen pixels; things at the left / right edge
   add `SafeLeft` / `SafeRight` (HUD and `FTouchControls::SetViewport`). Check: `tools/shots.sh -shots=... -ExecCmds="SafeZone.EnableOverrides 1,SafeZone.Ratio.Left 0.9,r.DebugSafeZone.TitleRatio 0.99,r.DebugActionZone.ActionRatio 0.99"` (both of the last two are needed).
 - Controls: floating left stick, drag to look (a finger slot reused by another finger within one frame restarts the
@@ -544,6 +570,10 @@ What is inside: `UnrealPak Saved/StagedBuilds/Android_ASTC/AndroidGame2/Content/
   (`tools/art/store_graphics.py`, from frames of `KEEP=1 tools/trailer.sh`), privacy policy (keep it the same as `AFPSHUD::DrawPrivacy`)
 - `tools/trailer.sh [scene ...]` – store video: the game plays short scenes by itself offscreen (`Game/TrailerDirector`, `-lakeshots -trailer=<scene>`)
   -> `Saved/Videos/trailer/*.mp4`; `tools/art/trailer.py MUSIC.wav` cuts them together (captions, music, no game sounds)
+- `tools/fps-test.sh [--pc]` – fps on the real phone (`Game/FpsTestDirector`, needs a Development APK in `build/game.apk`, and the phone UNLOCKED by the user; ~3 min) -> `Saved/fps-test-*.txt`.
+  Measured 28 Dec 2026 on the Redmi Note 11: the GPU is the limit; at highest settings the 3D grass costs most (forest 34 fps, 60 without grass), then pixels; fog, water, sky and shadows hardly anything. Simple far tufts +2-3 fps, simple fog trees ~+1.
+  Trees ALWAYS in 3D are SLOWER than switching to pictures (lowest 47 against 55 fps, highest 33.5 against 36.7): keep switching
+- `tools/phone-install.sh` – installs `build/game.apk` and answers the phone's own install question, only if it names this game
 - `tools/run-on-phone.sh` – build APK, install, launch on the real phone
 - `tools/ship.sh [--no-phone]`, `tools/worktree-setup.sh`, `tools/cleanup-worktrees.sh [--dry-run]`,
   `tools/install-cleanup-timer.sh` – parallel-thread workflow (see Workflow)
@@ -559,6 +589,8 @@ What is inside: `UnrealPak Saved/StagedBuilds/Android_ASTC/AndroidGame2/Content/
 - `tools/build-models.sh` – Blender clean-up + headless import of the Meshy models (`SourceArt/Meshy/*`)
 - `tools/build-content.sh` – regenerate procedural art + rebuild `/Game/Lake` and `/Game/Maps/Lake` (headless)
 - `tools/build-hut.sh [--preview]` – Blender (headless) models the chicken-leg hut, then imports it into `/Game/Hut`
+- `tools/build-tree-views.sh` – how the trees look further away: pictures from 8 sides, simpler 3D versions, leaf material, without the rest of the content
+- `tools/build-hit-shapes.sh` – the creatures' exact hit shapes (`Enemy/CreatureShapes.inl`) from their models; run it after changing a model
 - `tools/build-old-tree.sh` – the old tree + the photo bark on all trees (texture, far-away pictures), without the rest of the content
 - `tools/build-lake-photos.sh` – the Lake's photo ground under the grass, photo footpaths, photo sky and the house's stone walls (textures + their materials), without the rest of the content
 - `tools/build-boulder.sh [--preview]` – the castle gardens' boulders: stone + moss from the user's wall photo, modelled and baked (colour + normal map) in Blender, into `/Game/Boulder`

@@ -8,7 +8,9 @@
 #include "Player/ViewShake.h"
 #include "Enemy/EnemyBrains.h"
 #include "Enemy/CreatureBrain.h"
+#include "Game/AdaptiveResolution.h"
 #include "Game/CastleSurvivalRules.h"
+#include "Game/LevelPlan.h"
 #include "Game/DayCycle.h"
 #include "Game/GameSettings.h"
 #include "Game/Rewards.h"
@@ -98,7 +100,7 @@ bool FCastleDefenceGiantTest::RunTest(const FString& Parameters)
 	for (int32 D = 1; D <= Days; ++D)
 	{
 		TestEqual(*FString::Printf(TEXT("day %d: how many giants"), D), GiantCountOnDay(D), Counts[D - 1]);
-		const FString Said = FString::Printf(TEXT("+ %d GIANTS come in through the broken gate  -  6525 HP each"), Counts[D - 1]);
+		const FString Said = FString::Printf(TEXT("+ %d GIANTS come in through the broken gate  -  %d HP each"), Counts[D - 1], FMath::RoundToInt(GiantHealth() * LevelPlans::EnemyHealthFactor));
 		TestEqual(*FString::Printf(TEXT("day %d: the briefing says how many"), D),
 			DayBriefing(D, 1).ContainsByPredicate([&](const FBriefingLine& L) { return L.Text.Contains(Said); }), Counts[D - 1] > 1);
 	}
@@ -110,8 +112,6 @@ bool FCastleDefenceGiantTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("wave 6, 7 of 8 left: breaks in"), GiantBreaksIn(W6, 7, 8));
 	TestFalse(TEXT("wave 5 never"), GiantBreaksIn(W6 - 1, 0, 8));
 	TestTrue(TEXT("fits through the 4.4 m gate"), GiantHeightMetres < 4.4f);
-	// Giants run as fast as the player's RUN.
-	TestEqual(TEXT("giant run = player run"), FGiantBrain::RunSpeed, AFPSCharacter::WalkSpeed * FStamina::RunSpeedFactor);
 	return true;
 }
 
@@ -197,15 +197,16 @@ bool FGiantStoneThrowTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("one rock out of the ground thrown"), FromGround, 1);
 
-	// Gait: giants small enough run at the player's run speed, the biggest walk; never in slow motion, never a scurry.
-	TestFalse(TEXT("castle giant runs"), GiantGait::Walks(CastleSurvivalRules::GiantHeightMetres));
-	TestEqual(TEXT("at the player's run speed"), GiantGait::Speed(5.f), FGiantBrain::RunSpeed);
-	TestTrue(TEXT("8 m giant walks"), GiantGait::Walks(8.f));
+	// Gait: a bigger giant walks and runs faster, his steps always at their natural pace; a walk can be outwalked, a run only outrun.
 	for (float M = 4.f; M <= 8.f; M += 0.25f)
 	{
-		const float Rate = GiantGait::ClipRate(GiantGait::Speed(M), M, GiantGait::Walks(M));
-		TestTrue(FString::Printf(TEXT("%.2f m giant's clip plays at a natural pace (%.2fx, %.0f cm/s)"), M, Rate, GiantGait::Speed(M)), Rate >= 0.85f && Rate <= 1.55f);
-		TestTrue(TEXT("still faster than the spear creature"), GiantGait::Speed(M) > FCreatureBrain::ChaseSpeed);
+		const float Walk = GiantGait::WalkSpeed(M), Run = GiantGait::RunSpeed(M);
+		TestTrue(TEXT("bigger = faster"), GiantGait::WalkSpeed(M + 0.25f) > Walk && GiantGait::RunSpeed(M + 0.25f) > Run);
+		TestTrue(TEXT("walks slower than the player"), Walk < AFPSCharacter::WalkSpeed);
+		TestTrue(TEXT("runs faster than the player walks"), Run > AFPSCharacter::WalkSpeed);
+		TestTrue(TEXT("walk clip for the walk, run clip for the run"), GiantGait::PlaysWalk(Walk, M) && !GiantGait::PlaysWalk(Run, M));
+		TestNearlyEqual(TEXT("walk clip at 1x"), GiantGait::ClipRate(Walk, M, true), 1.f, 0.001f);
+		TestNearlyEqual(TEXT("run clip a little heavier"), GiantGait::ClipRate(Run, M, false), GiantGait::RunRate, 0.001f);
 	}
 
 	// The stone lands on its target under gravity.
@@ -241,6 +242,21 @@ bool FMoneyShopRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("tops up to max only"), Shop::BuyHeal(Health, 240.f, Money, bUsed) == Shop::EResult::Ok && FMath::IsNearlyEqual(Health, 240.f));
 	bUsed = false;
 	TestTrue(TEXT("full: nothing to heal, not used up"), Shop::BuyHeal(Health, 240.f, Money, bUsed) == Shop::EResult::Maxed && Money == 600 && !bUsed);
+
+	// MAX HEALTH: +10% of the health now for 10000, each further one 10% dearer than the last; no limit.
+	int32 Level = 0;
+	Money = 9999;
+	TestTrue(TEXT("max health: can't afford it"), Shop::BuyMaxHealth(Level, Money) == Shop::EResult::NotEnoughMoney && Level == 0 && Money == 9999);
+	Money = 10000 + 11000 + 12100;
+	const float Wanted[] = { 240.f, 264.f, 290.f, 319.f };
+	for (int32 i = 0; i < 3; ++i)
+	{
+		TestEqual(FString::Printf(TEXT("max health after %d"), i), Shop::MaxHealthWith(240.f, Level), Wanted[i]);
+		TestTrue(TEXT("bought"), Shop::BuyMaxHealth(Level, Money) == Shop::EResult::Ok);
+	}
+	TestEqual(TEXT("max health after 3"), Shop::MaxHealthWith(240.f, Level), Wanted[3]);
+	TestEqual(TEXT("10000 + 11000 + 12100 paid"), Money, 0);
+	TestTrue(TEXT("never a broken price"), Shop::MaxHealthCost(1000) > Shop::MaxHealthCost(50) && Shop::MaxHealthCost(50) > 1000000);
 
 	TestEqual(TEXT("castle map 20000"), Shop::CastleMapPrice, 20000);
 	TestEqual(TEXT("upgrades start at 400"), Shop::UpgradeCost(0), 400);
@@ -317,13 +333,70 @@ bool FGraphicsQualityTest::RunTest(const FString& Parameters)
 	S.Enemies = EGraphicsQuality(9);
 	S.Trees = EGraphicsQuality(7);
 	S.Resolution = EResolution(9);
+	S.Shadows = EShadowQuality(9);
+	S.Post = EPostQuality(9);
 	S.Clamp();
 	TestTrue(TEXT("resolution clamped"), int32(S.Resolution) < int32(EResolution::Count));
+	TestTrue(TEXT("shadows/post clamped"),
+		int32(S.Shadows) < int32(EShadowQuality::Count) && int32(S.Post) < int32(EPostQuality::Count));
+	TestEqual(TEXT("shadows off = cvar 0"), FGameSettings::ShadowQualityCVar(EShadowQuality::Off), 0);
+	TestEqual(TEXT("shadows low = 256px"), FGameSettings::ShadowResolutionCVar(EShadowQuality::Low), 256);
+	TestEqual(TEXT("shadows high = 512px"), FGameSettings::ShadowResolutionCVar(EShadowQuality::High), 512);
+	TestEqual(TEXT("post fast = tonemapper 0, aniso 1"), FGameSettings::TonemapperQualityCVar(EPostQuality::Fast), 0);
+	TestEqual(TEXT("post fast = aniso 1"), FGameSettings::MaxAnisotropyCVar(EPostQuality::Fast), 1);
+	TestEqual(TEXT("post high = aniso 4"), FGameSettings::MaxAnisotropyCVar(EPostQuality::High), 4);
 	TestEqual(TEXT("default resolution = the device profile's"), FGameSettings::ResolutionScale(FGameSettings().Resolution), 0.7f);
 	TestEqual(TEXT("full shows the phone's numbers, long side first"), FGameSettings::ResolutionLabel(EResolution::Full, FIntPoint(1080, 2400)), FString(TEXT("2400x1080")));
 	TestEqual(TEXT("full, screen unknown"), FGameSettings::ResolutionLabel(EResolution::Full, FIntPoint::ZeroValue), FString(TEXT("FULL")));
 	TestEqual(TEXT("full = the screen's own"), FGameSettings::ResolutionScale(EResolution::Full), 0.f);
+	const FIntPoint Redmi(1080, 2400);
+	float Before = 0.f;
+	for (const EResolution R : FGameSettings::ResolutionOrder())
+	{
+		TestTrue(TEXT("shown from the fewest lines to the most"), FGameSettings::PictureLines(R, Redmi) >= Before);
+		Before = FGameSettings::PictureLines(R, Redmi);
+	}
+	TestEqual(TEXT("every resolution has its button"), FGameSettings::ResolutionOrder().Num(), int32(EResolution::Count));
+	TestTrue(TEXT("360p has 360 lines"), FMath::IsNearlyEqual(FGameSettings::PictureLines(EResolution::P360, Redmi), 360.f, 0.5f));
 	TestTrue(TEXT("clamped into range"), int32(S.Enemies) < int32(Q::Count) && int32(S.Trees) < int32(Q::Count));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAdaptiveResolutionTest, "AndroidGame2.Game.AdaptiveResolution", CastleDefenceFlags)
+bool FAdaptiveResolutionTest::RunTest(const FString& Parameters)
+{
+	// A phone whose graphics chip needs FixedMs + PixelMs (at the chosen resolution) for a frame.
+	auto Play = [](FAdaptiveResolution& A, float Seconds, float FixedMs, float PixelMs, float Lines)
+	{
+		int32 Changes = 0;
+		for (float T = 0.f; T < Seconds;)
+		{
+			const float Ms = FixedMs + PixelMs * FMath::Square(A.GetShare());
+			const float Old = A.GetShare();
+			A.Tick(Ms / 1000.f, Ms, Lines);
+			Changes += A.GetShare() != Old;
+			T += Ms / 1000.f;
+		}
+		return Changes;
+	};
+	const float Goal = FAdaptiveResolution::GoalMs;
+	FAdaptiveResolution A;
+	Play(A, 10.f, 3.f, Goal * 0.6f, 1080.f);
+	TestEqual(TEXT("fast enough: the resolution chosen"), A.GetShare(), 1.f);
+	Play(A, 3.f, 3.f, Goal * 1.7f, 1080.f);
+	TestTrue(TEXT("a heavy fight: lower within 3 s"), A.GetShare() < 1.f);
+	TestTrue(TEXT("and fast again"), 3.f + Goal * 1.7f * FMath::Square(A.GetShare()) <= Goal);
+	TestTrue(TEXT("no see-saw"), Play(A, 60.f, 3.f, Goal * 1.7f, 1080.f) <= 1);
+	Play(A, 30.f, 3.f, Goal * 0.6f, 1080.f);
+	TestEqual(TEXT("the fight is over: all lines again"), A.GetShare(), 1.f);
+	Play(A, 20.f, 3.f, Goal * 40.f / 8.f, 504.f);
+	TestTrue(TEXT("never fewer lines than the least"), A.GetShare() < 1.f && 504.f * A.GetShare() >= FAdaptiveResolution::MinLines);
+	FAdaptiveResolution B;
+	for (int32 i = 0; i < 200; ++i)
+	{
+		B.Tick(0.05f, i % 2 ? 0.f : 8.f, 1080.f);
+	}
+	TestEqual(TEXT("the processor is slow, not the graphics chip: no blur for nothing"), B.GetShare(), 1.f);
 	return true;
 }
 

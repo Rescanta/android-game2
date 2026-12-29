@@ -186,6 +186,7 @@ void ATrailerDirector::StartScene()
 		}
 		if (Scene == TEXT("hut"))
 		{
+			Lake->SetChickenHutPresent(true); // (no hut on day 2)
 			if (const AChickenHut* Hut = Lake->GetChickenHut())
 			{
 				const FVector Eye0 = Hut->GetActorTransform().TransformPosition(FVector(19.f, 24.f, 0.f) * 100.f);
@@ -205,7 +206,7 @@ void ATrailerDirector::StartScene()
 	if (Scene == TEXT("boss"))
 	{
 		// (Only now: he comes out of the woods where the player looks.)
-		if (AEnemyCreature* Boss = GM->SpawnFromWoodsForShots(false))
+		if (AEnemyCreature* Boss = GM->SpawnBossForShots(false))
 		{
 			for (AEnemyBase* E : TArray<TObjectPtr<AEnemyBase>>(GM->GetEnemies()))
 			{

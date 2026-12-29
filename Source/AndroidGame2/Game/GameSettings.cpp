@@ -1,6 +1,9 @@
 #include "Game/GameSettings.h"
 
+#include "DynamicRHI.h"
+#include "Game/AdaptiveResolution.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "UnrealEngine.h"
 
@@ -12,6 +15,17 @@
 namespace
 {
 	const TCHAR* Section = TEXT("/Script/AndroidGame2.GameSettings");
+
+	/** On the PC the picture stays as it is (the screenshots too), but with -mobileperf. */
+	bool UsesPhonePicture()
+	{
+#if PLATFORM_ANDROID
+		return true;
+#else
+		static const bool bPreview = FParse::Param(FCommandLine::Get(), TEXT("mobileperf"));
+		return bPreview;
+#endif
+	}
 }
 
 void FGameSettings::SetSensitivityFromSlider(float T)
@@ -58,7 +72,7 @@ const TCHAR* FGameSettings::GrassLabel(EGrassQuality Quality)
 {
 	switch (Quality)
 	{
-	case EGrassQuality::Off: return TEXT("OFF");
+	case EGrassQuality::Lowest: return TEXT("LOWEST");
 	case EGrassQuality::Low: return TEXT("LOW");
 	case EGrassQuality::Medium: return TEXT("MEDIUM");
 	default: return TEXT("HIGH");
@@ -69,7 +83,7 @@ float FGameSettings::GrassDensityScale(EGrassQuality Quality)
 {
 	switch (Quality)
 	{
-	case EGrassQuality::Off: return 0.f;
+	case EGrassQuality::Lowest: return 0.f;
 	case EGrassQuality::Low: return 0.25f;
 	case EGrassQuality::Medium: return 0.5f;
 	default: return 1.f;
@@ -80,7 +94,6 @@ float FGameSettings::FarGrassDensityScale(EGrassQuality Quality)
 {
 	switch (Quality)
 	{
-	case EGrassQuality::Off:
 	case EGrassQuality::Low: return 0.f;
 	case EGrassQuality::Medium: return 0.5f;
 	default: return 1.f;
@@ -101,6 +114,7 @@ FString FGameSettings::ResolutionLabel(EResolution R, const FIntPoint& Screen)
 {
 	switch (R)
 	{
+	case EResolution::P360: return TEXT("360p");
 	case EResolution::P504: return TEXT("504p");
 	case EResolution::P720: return TEXT("720p");
 	case EResolution::P1080: return TEXT("1080p");
@@ -168,6 +182,7 @@ float FGameSettings::ResolutionScale(EResolution R)
 {
 	switch (R)
 	{
+	case EResolution::P360: // (see PicturePercent)
 	case EResolution::P504: return 0.7f;
 	case EResolution::P720: return 1.f;
 	case EResolution::P1080: return 1.5f;
@@ -175,8 +190,43 @@ float FGameSettings::ResolutionScale(EResolution R)
 	}
 }
 
-void FGameSettings::ApplyResolution() const
+float FGameSettings::PicturePercent(EResolution R)
 {
+	return R == EResolution::P360 ? 100.f * 360.f / 504.f : 100.f;
+}
+
+float FGameSettings::PictureLines(EResolution R, const FIntPoint& Screen)
+{
+	const float Scale = ResolutionScale(R);
+	const float ScreenLines = Screen.GetMin() > 0 ? float(Screen.GetMin()) : 1080.f;
+	return (Scale > 0.f ? FMath::Min(720.f * Scale, ScreenLines) : ScreenLines) * PicturePercent(R) / 100.f;
+}
+
+TConstArrayView<EResolution> FGameSettings::ResolutionOrder()
+{
+	static const EResolution Order[] = { EResolution::P360, EResolution::P504, EResolution::P720, EResolution::P1080, EResolution::Full };
+	return Order;
+}
+
+void FGameSettings::ApplyResolution(float DeltaSeconds) const
+{
+	static FAdaptiveResolution Adaptive;
+	static EResolution AdaptiveFor = Resolution;
+	if (!bAdaptive || AdaptiveFor != Resolution)
+	{
+		AdaptiveFor = Resolution;
+		Adaptive.Reset();
+	}
+	else
+	{
+		Adaptive.Tick(DeltaSeconds, FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles(0)), PictureLines(Resolution, ScreenPixels()));
+	}
+	static IConsoleVariable* Percent = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
+	const float Want = PicturePercent(Resolution) * Adaptive.GetShare();
+	if (Percent && UsesPhonePicture() && !FMath::IsNearlyEqual(Percent->GetFloat(), Want, 0.01f))
+	{
+		Percent->Set(*FString::SanitizeFloat(Want), ECVF_SetByCode);
+	}
 #if PLATFORM_ANDROID
 	ScreenPixels(); // asked once, at the start, so it is ready (and in the log) before SETTINGS is opened
 	static IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("r.MobileContentScaleFactor"));
@@ -191,6 +241,11 @@ void FGameSettings::ApplyResolution() const
 
 float FGameSettings::EnemyFlatMetres(EGraphicsQuality Quality)
 {
+	static const float Forced = [] { float M = 0.f; FParse::Value(FCommandLine::Get(), TEXT("-enemyflat="), M); return M; }(); // offscreen checks
+	if (Forced > 0.f)
+	{
+		return Forced;
+	}
 	switch (Quality)
 	{
 	case EGraphicsQuality::Low: return 20.f;
@@ -207,6 +262,75 @@ float FGameSettings::TreeNearMetres(EGraphicsQuality Quality)
 	case EGraphicsQuality::Medium: return 30.f;
 	default: return 50.f;
 	}
+}
+
+const TCHAR* FGameSettings::ShadowLabel(EShadowQuality Quality)
+{
+	switch (Quality)
+	{
+	case EShadowQuality::Off: return TEXT("OFF");
+	case EShadowQuality::Low: return TEXT("LOW");
+	default: return TEXT("HIGH");
+	}
+}
+
+int32 FGameSettings::ShadowQualityCVar(EShadowQuality Quality)
+{
+	return Quality == EShadowQuality::Off ? 0 : 1;
+}
+
+int32 FGameSettings::ShadowResolutionCVar(EShadowQuality Quality)
+{
+	return Quality == EShadowQuality::Low ? 256 : 512;
+}
+
+float FGameSettings::ShadowDistanceScaleCVar(EShadowQuality Quality)
+{
+	return Quality == EShadowQuality::Low ? 0.35f : 0.5f;
+}
+
+const TCHAR* FGameSettings::PostLabel(EPostQuality Quality)
+{
+	return Quality == EPostQuality::Fast ? TEXT("FAST") : TEXT("HIGH");
+}
+
+int32 FGameSettings::TonemapperQualityCVar(EPostQuality Quality)
+{
+	return Quality == EPostQuality::Fast ? 0 : 1;
+}
+
+int32 FGameSettings::MaxAnisotropyCVar(EPostQuality Quality)
+{
+	return Quality == EPostQuality::Fast ? 1 : 4;
+}
+
+void FGameSettings::ApplyGraphicsCVars() const
+{
+	auto SetInt = [](const TCHAR* Name, int32 Value)
+	{
+		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Name))
+		{
+			if (Var->GetInt() != Value)
+			{
+				Var->Set(Value, ECVF_SetByConsole);
+			}
+		}
+	};
+	auto SetFloat = [](const TCHAR* Name, float Value)
+	{
+		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Name))
+		{
+			if (!FMath::IsNearlyEqual(Var->GetFloat(), Value, 0.001f))
+			{
+				Var->Set(Value, ECVF_SetByConsole);
+			}
+		}
+	};
+	SetInt(TEXT("r.ShadowQuality"), ShadowQualityCVar(Shadows));
+	SetInt(TEXT("r.Shadow.MaxCSMResolution"), ShadowResolutionCVar(Shadows));
+	SetFloat(TEXT("r.Shadow.DistanceScale"), ShadowDistanceScaleCVar(Shadows));
+	SetInt(TEXT("r.Tonemapper.Quality"), TonemapperQualityCVar(Post));
+	SetInt(TEXT("r.MaxAnisotropy"), MaxAnisotropyCVar(Post));
 }
 
 void FGameSettings::SetCustomMusic(const FString& InPath, const FString& InName)
@@ -236,6 +360,8 @@ void FGameSettings::Clamp()
 	Enemies = EGraphicsQuality(FMath::Clamp(int32(Enemies), 0, int32(EGraphicsQuality::Count) - 1));
 	Trees = EGraphicsQuality(FMath::Clamp(int32(Trees), 0, int32(EGraphicsQuality::Count) - 1));
 	Resolution = EResolution(FMath::Clamp(int32(Resolution), 0, int32(EResolution::Count) - 1));
+	Shadows = EShadowQuality(FMath::Clamp(int32(Shadows), 0, int32(EShadowQuality::Count) - 1));
+	Post = EPostQuality(FMath::Clamp(int32(Post), 0, int32(EPostQuality::Count) - 1));
 }
 
 FGameSettings& FGameSettings::Get()
@@ -263,6 +389,7 @@ void FGameSettings::Load()
 	GConfig->GetFloat(Section, TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("Difficulty"), Difficulty, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("EnemyCount"), EnemyCount, GGameUserSettingsIni);
+	GConfig->GetBool(Section, TEXT("bAdaptive"), bAdaptive, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("bAutoFire"), bAutoFire, GGameUserSettingsIni);
 	int32 GrassInt = int32(Grass);
 	if (GConfig->GetInt(Section, TEXT("Grass"), GrassInt, GGameUserSettingsIni))
@@ -283,6 +410,16 @@ void FGameSettings::Load()
 	if (GConfig->GetInt(Section, TEXT("Resolution"), ResolutionInt, GGameUserSettingsIni))
 	{
 		Resolution = EResolution(ResolutionInt);
+	}
+	int32 ShadowsInt = int32(Shadows);
+	if (GConfig->GetInt(Section, TEXT("Shadows"), ShadowsInt, GGameUserSettingsIni))
+	{
+		Shadows = EShadowQuality(ShadowsInt);
+	}
+	int32 PostInt = int32(Post);
+	if (GConfig->GetInt(Section, TEXT("Post"), PostInt, GGameUserSettingsIni))
+	{
+		Post = EPostQuality(PostInt);
 	}
 	GConfig->GetString(Section, TEXT("CustomMusicPath"), CustomMusicPath, GGameUserSettingsIni);
 	GConfig->GetString(Section, TEXT("CustomMusicName"), CustomMusicName, GGameUserSettingsIni);
@@ -308,11 +445,14 @@ void FGameSettings::Save() const
 	GConfig->SetFloat(Section, TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("Difficulty"), Difficulty, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("EnemyCount"), EnemyCount, GGameUserSettingsIni);
+	GConfig->SetBool(Section, TEXT("bAdaptive"), bAdaptive, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("bAutoFire"), bAutoFire, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Grass"), int32(Grass), GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Enemies"), int32(Enemies), GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Trees"), int32(Trees), GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Resolution"), int32(Resolution), GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("Shadows"), int32(Shadows), GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("Post"), int32(Post), GGameUserSettingsIni);
 	GConfig->SetString(Section, TEXT("CustomMusicPath"), *CustomMusicPath, GGameUserSettingsIni);
 	GConfig->SetString(Section, TEXT("CustomMusicName"), *CustomMusicName, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);

@@ -3,7 +3,7 @@
 Procedural 16-bit console (YM2612 FM + SN76489 PSG + DAC drums)
 instrumental music generator for AndroidGame2.
 
-No singing or lyrics. Produces 9 distinct, seamlessly looping 32 kHz mono 16-bit PCM WAV files:
+No singing or lyrics. Produces 10 distinct, seamlessly looping 32 kHz mono 16-bit PCM WAV files:
   - S_Music_Menu.wav           (Main Menu: classic upbeat 128 BPM D-major 16-bit adventure)
   - S_Music_Lake.wav           (Lake Map: fast 150 BPM A-minor action combat soundtrack)
   - S_Music_Lake_Intense.wav   (Lake Map Intense <30% HP: blistering 174 BPM hyper-action chase)
@@ -12,7 +12,8 @@ No singing or lyrics. Produces 9 distinct, seamlessly looping 32 kHz mono 16-bit
   - S_Music_Fog.wav            (FOG survival map: creeping 96 BPM C-minor suspense — heartbeat, cold pads, lost bells)
   - S_Music_Nothingness.wav    (NOTHINGNESS, the plain grey square: sparse hypnotic 108 BPM E-Dorian pulse in empty space)
   - S_Music_Ruins.wav          (RUINS arena: heavy 138 BPM E-Phrygian pit-fight — toms, power chords, grim lead)
-  - S_Music_Lake_Briefing.wav (screen before each Lake day: very calm 75 BPM A minor = the Lake theme at half speed, no drums)
+  - S_Music_Lake_Briefing.wav  (screen before each Lake day: very calm 75 BPM A minor = the Lake theme at half speed, no drums)
+  - S_Music_Labyrinth.wav      (Labyrinth mode: slow catchy 88 BPM G-minor 16-bit FM groove — fretless bass, crystal chime, warm lead, lush 7th/9th keys)
 
 Usage: gen_music.py [out_dir] [track names without .wav ...]   (no names = all of them)
 
@@ -1315,6 +1316,335 @@ def compose_lake_briefing() -> np.ndarray:
 	return master_track(dry + echo_wrapped(wet, 3 * step, 0.30, 4), target_rms=0.105)
 
 
+def fm_labyrinth_bass(freq: float, dur_s: float, vel: float = 1.0, accent: bool = False) -> np.ndarray:
+	"""Warm, rubbery 16-bit FM fretless/slap groove bass for slow Labyrinth exploration."""
+	rel = 0.08
+	n = int((dur_s + rel) * SR)
+	t = np.arange(n, dtype=np.float64) / SR
+	dur_n = int(dur_s * SR)
+
+	ph = 2.0 * np.pi * freq * t
+	# Smooth woody sustain with crisp metallic pop on accented octave hits (audible on small speakers too).
+	pop = (3.6 if accent else 2.0) * np.exp(-t / (0.042 if accent else 0.065))
+	mod_idx = 0.85 + pop
+	mod = np.sin(ph * 2.0 + 0.45 * np.sin(ph * 2.0))
+	bite = (1.1 if accent else 0.45) * np.exp(-t / 0.022) * np.sin(ph * 3.0)
+	carrier = np.sin(ph + mod_idx * mod + bite)
+	sub = 0.34 * np.sin(ph)
+	env = adsr_env(n, dur_n, 0.002, 0.11, 0.66, rel)
+	return np.tanh((carrier * 0.85 + sub) * env * vel * 1.25) * 0.84
+
+
+def fm_crystal_bell(freq: float, dur_s: float, vel: float = 1.0) -> np.ndarray:
+	"""Classic shimmering 16-bit FM crystal chime / marimba hook voice."""
+	rel = 0.24
+	n = int((dur_s + rel) * SR)
+	t = np.arange(n, dtype=np.float64) / SR
+	dur_n = int(dur_s * SR)
+
+	vib = 0.0038 * np.clip((t - 0.14) / 0.18, 0.0, 1.0) * np.sin(2.0 * np.pi * 5.2 * t)
+	ph = 2.0 * np.pi * np.cumsum(freq * (1.0 + vib)) / SR
+	# Crisp metallic FM chime attack melting into a sweet singing bell body.
+	sparkle = 2.4 * np.exp(-t / 0.045) * np.sin(ph * 4.0)
+	warmth = (0.75 + 1.15 * np.exp(-t / 0.14)) * np.sin(ph * 2.0)
+	sig = np.sin(ph + warmth + sparkle) + 0.22 * np.sin(ph * 2.0) * np.exp(-t / 0.16)
+	env = adsr_env(n, dur_n, 0.002, 0.22, 0.46, rel)
+	fade = np.clip((n - np.arange(n)) / (0.025 * SR), 0.0, 1.0)
+	return sig * env * fade * vel * 0.82
+
+
+def fm_labyrinth_lead(freq: float, dur_s: float, vel: float = 1.0) -> np.ndarray:
+	"""Expressive, velvety 16-bit FM synth-brass / fusion lead for the Labyrinth hook."""
+	rel = 0.16
+	n = int((dur_s + rel) * SR)
+	t = np.arange(n, dtype=np.float64) / SR
+	dur_n = int(dur_s * SR)
+
+	vib_ramp = np.clip((t - 0.12) / 0.18, 0.0, 1.0)
+	inst_f = freq * (1.0 + 0.0068 * vib_ramp * np.sin(2.0 * np.pi * 5.4 * t))
+	ph1 = 2.0 * np.pi * np.cumsum(inst_f) / SR
+	ph2 = 2.0 * np.pi * np.cumsum(inst_f * 1.0042) / SR
+
+	# Gentle brassy swell in the FM modulation index (signature 16-bit smooth lead feel).
+	m_env = 1.05 + 1.85 * (1.0 - np.exp(-t / 0.045)) * np.exp(-t / 0.42)
+	v1 = np.sin(ph1 + m_env * np.sin(ph1 + 0.40 * np.sin(ph1 * 2.0)))
+	v2 = np.sin(ph2 + (m_env * 0.78) * np.sin(ph2 * 2.0))
+	env = adsr_env(n, dur_n, 0.014, 0.18, 0.76, rel)
+	fade = np.clip((n - np.arange(n)) / (0.025 * SR), 0.0, 1.0)
+	return (0.58 * v1 + 0.42 * v2) * env * fade * vel * 0.85
+
+
+def fm_labyrinth_ep(notes, dur_s: float, vel: float = 1.0) -> np.ndarray:
+	"""Lush 16-bit FM electric-piano / jazz-fusion chord pad (7th & 9th voicings)."""
+	rel = 0.30
+	n = int((dur_s + rel) * SR)
+	t = np.arange(n, dtype=np.float64) / SR
+	dur_n = int(dur_s * SR)
+
+	mix = np.zeros(n, dtype=np.float64)
+	tine = 1.45 * np.exp(-t / 0.075)
+	body = 0.55 + 0.55 * np.exp(-t / 0.35)
+	for k, midi in enumerate(notes):
+		f = midi_hz(midi)
+		det = 1.0 + (0.0018 if k % 2 == 0 else -0.0016)
+		ph = 2.0 * np.pi * f * det * t + 0.35 * k
+		mix += np.sin(ph + body * np.sin(ph) + tine * np.sin(ph * 7.0) * 0.16)
+	mix /= max(1, len(notes))
+	env = adsr_env(n, dur_n, 0.010, 0.32, 0.58, rel)
+	fade = np.clip((n - np.arange(n)) / (0.03 * SR), 0.0, 1.0)
+	return mix * env * fade * vel * 0.85
+
+
+def make_labyrinth_perc(rng: np.random.Generator):
+	"""Crisp 16-bit DAC slow-groove kit plus woody FM rimshot & conga taps."""
+	kit = make_drum_kit(rng, heavy=False)
+
+	# Hollow wooden FM rim / maze clave
+	n_r = int(0.065 * SR)
+	t = np.arange(n_r, dtype=np.float64) / SR
+	ph_r = 2.0 * np.pi * 680.0 * t
+	rim = np.sin(ph_r + 1.8 * np.exp(-t / 0.008) * np.sin(ph_r * 2.42)) * np.exp(-t / 0.016)
+	kit["RIM"] = quantize_dac(np.tanh(rim * 1.35) * 0.78, hold=2, bits=8)
+
+	# Pitched FM hand-congas (hi & lo) for hypnotic slow-groove labyrinth pocket
+	for key, f0, f1 in (("CH", 310.0, 235.0), ("CL", 215.0, 162.0)):
+		n_c = int(0.14 * SR)
+		t = np.arange(n_c, dtype=np.float64) / SR
+		fc = f1 + (f0 - f1) * np.exp(-t / 0.018)
+		ph = 2.0 * np.pi * np.cumsum(fc) / SR
+		slap = rng.uniform(-1.0, 1.0, n_c) * np.exp(-t / 0.005) * 0.18
+		cg = (np.sin(ph + 0.85 * np.exp(-t / 0.025) * np.sin(ph * 1.5)) + slap) * np.exp(-t / 0.055)
+		kit[key] = quantize_dac(np.tanh(cg * 1.35) * 0.80, hold=2, bits=8)
+	return kit
+
+
+def compose_labyrinth() -> np.ndarray:
+	"""Labyrinth: slow (88 BPM), mysterious, catchy 16-bit FM console groove in G minor.
+	Fretless/slap FM bass, shimmering crystal-bell hook, warm FM synth-brass lead,
+	lush 7th/9th electric-piano chords, sparkling PSG pulse arpeggios, and tight DAC groove drums."""
+	rng = np.random.default_rng(19920519)
+	bpm = 88.0
+	step = int(round(SR * 60.0 / bpm / 4.0))
+	step_s = step / SR
+	bars = 24  # ~65.5 s seamless loop (A: 0-7, A': 8-15, B: 16-23)
+	n = bars * 16 * step
+	dry, wet = np.zeros(n), np.zeros(n)
+	kit = make_labyrinth_perc(rng)
+
+	# Rich 16-bit fusion-mystery harmony in G minor (min9, maj7, dom7, half-dim7):
+	Gm9   = (43, [58, 62, 65, 69])  # G2 + Bb D F A
+	F6    = (41, [57, 60, 62, 65])  # F2 + A C D F
+	EbM7  = (39, [55, 58, 62, 63])  # Eb2 + G Bb D Eb
+	D7    = (38, [54, 57, 60, 62])  # D2 + F# A C D
+	D7hi  = (38, [54, 57, 60, 66])  # D2 + F# A C F#
+	Cm9   = (48, [55, 58, 62, 63])  # C3 + G Bb D Eb
+	F9    = (41, [57, 60, 63, 67])  # F2 + A C Eb G
+	BbM7  = (46, [53, 57, 58, 62])  # Bb2 + F A Bb D
+	Am7b5 = (45, [55, 57, 60, 63])  # A2 + G A C Eb
+
+	chords = [
+		# A (0-7): Iconic labyrinth groove
+		Gm9, F6, EbM7, D7,
+		Gm9, F6, Cm9, D7hi,
+		# A' (8-15): Hook expanded with FM lead + lift into Eb/Cm/Am7b5
+		Gm9, F6, EbM7, D7,
+		EbM7, Cm9, Am7b5, D7hi,
+		# B (16-23): Soaring, memorable deep-maze chorus + turnaround back to bar 0
+		Cm9, F9, BbM7, EbM7,
+		Am7b5, D7hi, Gm9, D7,
+	]
+
+	# 1. Syncopated 16-bit FM fretless/slap groove bass with walking approach notes
+	for b, (root, _voicing) in enumerate(chords):
+		s = b * 16
+		next_root = chords[(b + 1) % bars][0]
+		# Pick a smooth scale/chromatic lead-in note into the next bar's root.
+		if next_root > root:
+			lead_in = next_root - 1 if (next_root - root) > 2 else root + 2
+		elif next_root < root:
+			lead_in = next_root + 1 if (root - next_root) > 2 else root - 1
+		else:
+			lead_in = root + 7
+		r = root if root <= 46 else root - 12
+		oct_up = r + 12
+		fifth = r + 7 if (r + 7) <= 55 else r - 5
+
+		if 8 <= b < 16:
+			pat = [
+				(0, r, 2.6, 1.00, False),
+				(3, oct_up, 1.4, 0.90, True),
+				(5, r + 5, 1.0, 0.72, False),
+				(6, r, 1.8, 0.92, False),
+				(8, fifth, 2.2, 0.88, False),
+				(10, r, 1.8, 0.86, False),
+				(12, oct_up, 1.6, 0.94, True),
+				(14, lead_in if lead_in <= 48 else lead_in - 12, 1.8, 0.86, False),
+			]
+		else:
+			pat = [
+				(0, r, 2.8, 1.00, False),
+				(3, oct_up, 1.5, 0.88, True),
+				(6, r, 1.9, 0.92, False),
+				(8, fifth, 2.0, 0.86, False),
+				(10, r, 1.9, 0.88, False),
+				(12, oct_up, 1.5, 0.92, True),
+				(14, lead_in if lead_in <= 48 else lead_in - 12, 1.9, 0.85, False),
+			]
+		for off, note, ln, vel, acc in pat:
+			add_wrapped(dry, int(round((s + off) * step)),
+			            fm_labyrinth_bass(midi_hz(note), ln * step_s * 0.92, vel, accent=acc), 0.34)
+
+	# 2. Lush 16-bit FM Electric-Piano Chords (syncopated rhythmic comps + sustained beds)
+	for b, (_root, voicing) in enumerate(chords):
+		s = b * 16
+		if b >= 16:
+			# Warmer sustained chords in Section B chorus with gentle offbeat shimmer
+			for off, ln, vel in ((0, 7.2, 0.90), (8, 5.2, 0.82), (14, 1.8, 0.68)):
+				add_wrapped(wet, (s + off) * step, fm_labyrinth_ep(voicing, ln * step_s, vel), 0.24)
+		else:
+			# Groovy syncopated 16-bit comping in A & A'
+			for off, ln, vel in ((0, 5.5, 0.88), (6, 3.5, 0.74), (10, 5.2, 0.80)):
+				add_wrapped(wet, (s + off) * step, fm_labyrinth_ep(voicing, ln * step_s, vel), 0.23)
+
+	# 3. Main Catchy Crystal-Bell Hook (plays Section A lead, then glittering counter-echoes in A' & B)
+	bell_lead = bars_to_events([
+		# A (0-3): Unforgettable syncopated G-minor labyrinth motif
+		(0, [(0, 74, 2.8, 1.0), (3, 77, 2.8, 0.96), (6, 79, 2.0, 1.0), (8, 77, 2.0, 0.92), (10, 74, 2.0, 0.92), (12, 70, 2.0, 0.88), (14, 72, 2.0, 0.90)]),
+		(1, [(0, 74, 2.0, 0.95), (2, 72, 3.8, 0.96), (6, 69, 3.8, 0.90), (10, 72, 2.0, 0.92), (12, 74, 3.4, 0.96)]),
+		(2, [(0, 70, 2.8, 0.95), (3, 74, 2.8, 0.98), (6, 79, 2.0, 1.0), (8, 77, 2.0, 0.94), (10, 74, 2.0, 0.92), (12, 70, 3.6, 0.92)]),
+		(3, [(0, 69, 2.8, 0.94), (3, 72, 2.8, 0.96), (6, 70, 2.0, 0.92), (8, 69, 3.8, 0.94), (12, 66, 2.0, 0.92), (14, 69, 2.0, 0.94)]),
+		# A (4-7): Hook returns and climbs up to Bb5 -> A5 -> G5!
+		(4, [(0, 74, 2.8, 1.0), (3, 77, 2.8, 0.98), (6, 79, 2.0, 1.0), (8, 82, 3.8, 1.0), (12, 81, 2.0, 0.96), (14, 79, 2.0, 0.95)]),
+		(5, [(0, 77, 3.8, 0.98), (4, 74, 2.0, 0.92), (6, 72, 3.8, 0.92), (10, 74, 2.0, 0.94), (12, 77, 3.6, 0.98)]),
+		(6, [(0, 75, 2.8, 0.98), (3, 74, 2.8, 0.95), (6, 72, 2.0, 0.92), (8, 70, 2.0, 0.90), (10, 72, 2.0, 0.94), (12, 75, 3.6, 0.98)]),
+		(7, [(0, 74, 5.5, 1.0), (6, 72, 2.0, 0.92), (8, 70, 2.0, 0.90), (10, 69, 2.0, 0.90), (12, 66, 3.6, 0.95)]),
+	])
+	render_melody(wet, bell_lead, step, fm_crystal_bell, 0.34)
+
+	# Delicate crystal-bell high counter-answers in A' & B (call-and-response with the warm FM lead)
+	bell_echo = bars_to_events([
+		(8,  [(6, 86, 1.8, 0.65), (14, 84, 1.8, 0.60)]),
+		(9,  [(6, 81, 2.0, 0.62), (14, 86, 1.8, 0.65)]),
+		(10, [(6, 86, 1.8, 0.65), (12, 82, 2.2, 0.62)]),
+		(11, [(6, 81, 2.0, 0.65), (12, 78, 2.4, 0.68)]),
+		(12, [(6, 86, 2.0, 0.66), (14, 82, 1.8, 0.62)]),
+		(13, [(6, 84, 2.0, 0.66), (14, 79, 1.8, 0.62)]),
+		(14, [(6, 84, 2.0, 0.66), (12, 81, 2.4, 0.66)]),
+		(15, [(4, 86, 2.0, 0.65), (8, 90, 2.4, 0.70), (12, 86, 2.0, 0.66)]),
+		(16, [(6, 86, 1.8, 0.62), (10, 84, 2.0, 0.60)]),
+		(17, [(6, 84, 1.8, 0.62), (10, 82, 2.0, 0.60)]),
+		(18, [(6, 86, 2.0, 0.65), (12, 81, 2.0, 0.62)]),
+		(19, [(6, 82, 2.0, 0.65), (10, 79, 2.2, 0.62)]),
+		(20, [(6, 84, 2.0, 0.65), (12, 81, 2.0, 0.62)]),
+		(21, [(6, 81, 2.0, 0.66), (12, 78, 2.4, 0.68)]),
+		(22, [(6, 86, 2.0, 0.66), (12, 82, 2.2, 0.65)]),
+		(23, [(8, 81, 2.0, 0.65), (12, 78, 2.2, 0.68)]),
+	])
+	render_melody(wet, bell_echo, step, fm_crystal_bell, 0.19)
+
+	# 4. Warm Singing 16-bit FM Synth-Brass Lead (takes over A' & soaring B chorus, plus subtle echo on A bars 4-7)
+	synth_lead = bars_to_events([
+		# Gentle harmony swell in second half of A (bars 4-7)
+		(4, [(8, 79, 3.8, 0.65), (12, 77, 2.0, 0.60), (14, 74, 2.0, 0.60)]),
+		(5, [(0, 72, 3.8, 0.62), (12, 74, 3.4, 0.64)]),
+		(6, [(0, 72, 5.5, 0.64), (12, 72, 3.4, 0.64)]),
+		(7, [(0, 70, 5.5, 0.64), (12, 66, 3.6, 0.66)]),
+		# A' (8-15): Full singing FM lead on the hook + mysterious climb
+		(8,  [(0, 74, 2.8, 1.0), (3, 77, 2.8, 0.98), (6, 79, 2.0, 1.0), (8, 77, 2.0, 0.94), (10, 74, 2.0, 0.92), (12, 70, 2.0, 0.90), (14, 72, 2.0, 0.94)]),
+		(9,  [(0, 74, 2.0, 0.98), (2, 72, 3.8, 0.98), (6, 69, 3.8, 0.92), (10, 72, 2.0, 0.94), (12, 74, 3.6, 0.98)]),
+		(10, [(0, 70, 2.8, 0.96), (3, 74, 2.8, 0.98), (6, 79, 2.0, 1.0), (8, 77, 2.0, 0.95), (10, 74, 2.0, 0.94), (12, 70, 3.6, 0.94)]),
+		(11, [(0, 69, 2.8, 0.95), (3, 72, 2.8, 0.96), (6, 70, 2.0, 0.94), (8, 69, 3.8, 0.95), (12, 66, 2.0, 0.94), (14, 69, 2.0, 0.96)]),
+		(12, [(0, 79, 2.8, 1.0), (3, 77, 2.8, 0.96), (6, 74, 2.0, 0.94), (8, 75, 3.8, 0.98), (12, 79, 3.8, 1.0)]),
+		(13, [(0, 82, 2.8, 1.0), (3, 79, 2.8, 0.96), (6, 75, 2.0, 0.94), (8, 74, 3.8, 0.96), (12, 72, 3.8, 0.95)]),
+		(14, [(0, 75, 3.8, 0.98), (4, 72, 2.0, 0.94), (6, 69, 2.0, 0.92), (8, 72, 3.8, 0.96), (12, 75, 3.8, 0.98)]),
+		(15, [(0, 74, 3.8, 0.98), (4, 78, 3.8, 1.0), (8, 81, 3.8, 1.0), (12, 78, 2.0, 0.96), (14, 81, 2.0, 1.0)]),
+		# B (16-23): Soaring, memorable deep-maze chorus
+		(16, [(0, 79, 5.8, 1.0), (6, 77, 2.0, 0.96), (8, 75, 3.8, 0.98), (12, 74, 2.0, 0.94), (14, 72, 2.0, 0.94)]),
+		(17, [(0, 77, 5.8, 1.0), (6, 75, 2.0, 0.96), (8, 74, 3.8, 0.98), (12, 72, 2.0, 0.94), (14, 70, 2.0, 0.92)]),
+		(18, [(0, 74, 3.8, 1.0), (4, 77, 2.0, 0.96), (6, 81, 2.0, 1.0), (8, 79, 3.8, 1.0), (12, 77, 3.8, 0.96)]),
+		(19, [(0, 79, 2.8, 1.0), (3, 77, 2.8, 0.96), (6, 74, 2.0, 0.94), (8, 70, 5.6, 0.95), (14, 74, 2.0, 0.96)]),
+		(20, [(0, 75, 5.8, 1.0), (6, 74, 2.0, 0.95), (8, 72, 3.8, 0.96), (12, 69, 3.8, 0.94)]),
+		(21, [(0, 78, 3.8, 1.0), (4, 74, 2.0, 0.94), (6, 72, 2.0, 0.94), (8, 74, 3.8, 0.98), (12, 78, 3.8, 1.0)]),
+		(22, [(0, 79, 3.8, 1.0), (4, 76, 2.0, 0.98), (6, 74, 2.0, 0.96), (8, 79, 3.8, 1.0), (12, 74, 3.8, 0.96)]),
+		(23, [(0, 78, 2.8, 1.0), (3, 74, 2.8, 0.96), (6, 72, 2.0, 0.94), (8, 70, 2.0, 0.92), (10, 69, 2.0, 0.92), (12, 66, 2.0, 0.92), (14, 69, 2.0, 0.95)]),
+	])
+	render_melody(wet, synth_lead, step, fm_labyrinth_lead, 0.30)
+
+	# Gentle lower-third/sixth harmony pad on Section B chorus so the lift feels lush and memorable
+	chorus_harm = bars_to_events([
+		(16, [(0, 75, 5.8, 0.72), (8, 72, 7.2, 0.68)]),
+		(17, [(0, 72, 5.8, 0.72), (8, 69, 7.2, 0.68)]),
+		(18, [(0, 70, 5.8, 0.72), (8, 74, 7.2, 0.70)]),
+		(19, [(0, 74, 5.8, 0.72), (8, 67, 7.2, 0.68)]),
+		(20, [(0, 72, 5.8, 0.72), (8, 69, 7.2, 0.68)]),
+		(21, [(0, 72, 5.8, 0.72), (8, 70, 7.2, 0.70)]),
+		(22, [(0, 74, 7.5, 0.74), (8, 70, 7.2, 0.70)]),
+		(23, [(0, 72, 5.8, 0.72), (8, 66, 7.2, 0.70)]),
+	])
+	render_melody(wet, chorus_harm, step, fm_soft_flute, 0.14)
+
+	# 5. Sparkling SN76489 PSG Pulse Counter-Arpeggios (authentic 16-bit console shimmer)
+	arp = []
+	for b, (_root, voicing) in enumerate(chords):
+		s = b * 16
+		seq = [voicing[0] + 12, voicing[1] + 12, voicing[2] + 12, voicing[3] + 12]
+		if b < 4:
+			# Subtle pulse shimmer on offbeats in opening 4 bars
+			for st, idx in ((2, 0), (6, 2), (10, 1), (14, 3)):
+				arp.append((s + st, seq[idx], 0.9, 0.38))
+		else:
+			# Flowing 8th-note sparkling 16-bit arpeggio pattern
+			pat = [0, 2, 1, 3, 2, 1, 3, 2]
+			vel_hi = 0.56 if b >= 16 else 0.48
+			for k, idx in enumerate(pat):
+				arp.append((s + k * 2, seq[idx], 0.85, vel_hi if k % 2 == 0 else vel_hi * 0.72))
+	render_melody(wet, arp, step, lambda f, d, v: psg_square(f, d, v, duty=0.25), 0.115)
+
+	# 6. Slow-Groove 16-bit DAC Drums + Woody Rim/Conga Pocket
+	for b in range(bars):
+		s = b * 16
+		if b % 8 == 0:
+			add_wrapped(dry, s * step, kit["C"], 0.30)
+		if b % 8 == 7:
+			# Tasteful slow 16-bit tom + snare turnaround fill into the next section
+			for st, name, g in (
+				(0, "K", 0.48), (4, "S", 0.40), (6, "K", 0.34), (8, "T1", 0.36),
+				(10, "T1", 0.36), (11, "T2", 0.38), (12, "T2", 0.40), (13, "T3", 0.42),
+				(14, "S", 0.42), (15, "S", 0.46),
+			):
+				add_wrapped(dry, (s + st) * step, kit[name], g)
+			continue
+		for st in range(16):
+			pos = (s + st) * step
+			# Laid-back, head-nodding syncopated kick pocket
+			if st in (0, 6, 10) or (b >= 8 and b % 2 == 1 and st == 3):
+				add_wrapped(dry, pos, kit["K"], 0.48 if st == 0 else 0.38)
+			# Crisp 16-bit backbeat snare + subtle ghost snare
+			if st in (4, 12):
+				add_wrapped(dry, pos, kit["S"], 0.40)
+			elif st == 15 and b % 2 == 1:
+				add_wrapped(dry, pos, kit["S"], 0.18)
+			# Crisp 16th-note closed hats + breathing open hat
+			if st == 14 and b % 2 == 1:
+				add_wrapped(dry, pos, kit["O"], 0.20)
+			elif st % 2 == 0:
+				add_wrapped(dry, pos, kit["H"], 0.19 if st % 4 == 0 else 0.13)
+			elif b >= 8 and st in (3, 7, 11):
+				add_wrapped(dry, pos, kit["H"], 0.09)
+			# Woody rim + pitched hand-conga labyrinth syncopation
+			if st == 2:
+				add_wrapped(wet, pos, kit["RIM"], 0.20)
+			if st == 7:
+				add_wrapped(wet, pos, kit["CH"], 0.24)
+			if st == 11 and b % 2 == 0:
+				add_wrapped(wet, pos, kit["CL"], 0.22)
+			elif st == 13 and b % 2 == 1:
+				add_wrapped(wet, pos, kit["CH"], 0.20)
+
+	# Clean dotted-eighth wrapped labyrinth cavern echo on melodic/chime wet bus
+	return master_track(dry + echo_wrapped(wet, 3 * step, 0.30, 4), target_rms=0.215)
+
+
 def main() -> int:
 	out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
 		os.path.dirname(__file__), "..", "..", "SourceArt", "Generated", "Music"
@@ -1330,6 +1660,7 @@ def main() -> int:
 		("S_Music_Nothingness.wav", compose_nothingness),
 		("S_Music_Ruins.wav", compose_ruins),
 		("S_Music_Lake_Briefing.wav", compose_lake_briefing),
+		("S_Music_Labyrinth.wav", compose_labyrinth),
 	]
 	only = sys.argv[2:]
 	unknown = set(only) - {name[:-4] for name, _ in tracks}

@@ -12,7 +12,8 @@ namespace SurvivalMaps
 	{
 		Fog,         // the flat square field in grey fog ("?Survival", SurvivalRules)
 		Ruins,       // the shattered concrete arena ("?Survival2", Survival2Rules)
-		GrandCastle, // 1/4 (~4,096 m²) of a colossal castle's torchlit first floor ("?GrandCastle", no enemies yet)
+		GrandCastle, // full 4/4 First Floor (16,384 m²) of a colossal torchlit castle ("?GrandCastle", no enemies yet)
+		BigCastle,   // 14,400 m² Return-to-Castle-Wolfenstein fortress (Floor 1, all 4 quarters, no enemies yet) ("?BigCastle")
 		Count
 	};
 
@@ -30,6 +31,8 @@ namespace SurvivalMaps
 			{ TEXT("FOG"), TEXT("/Game/UI/T_MapFog.T_MapFog") },
 			{ TEXT("RUINS"), TEXT("/Game/UI/T_MapRuins.T_MapRuins") },
 			{ TEXT("GRAND CASTLE"), TEXT("/Game/UI/T_MapGrandCastle.T_MapGrandCastle") },
+			// Reuses the already-cooked mossy castle wall texture (0 extra MB of image assets!).
+			{ TEXT("BIG CASTLE"), TEXT("/Game/Lake/Textures/T_LakeCastleStone.T_LakeCastleStone") },
 		};
 		return Maps[FMath::Clamp(int32(Map), 0, Num - 1)];
 	}

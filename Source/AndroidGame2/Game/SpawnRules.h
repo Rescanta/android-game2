@@ -76,7 +76,7 @@ namespace SpawnRules
 		case EEnemyKind::Mosquito:
 		case EEnemyKind::Sentinel:
 		case EEnemyKind::Crocodile:
-		case EEnemyKind::Spider: return false; // not in the waves (spiders come at night: NightSpiderRules)
+		case EEnemyKind::Spider: return false; // not in the computed waves
 		default: return true;
 		}
 	}
@@ -201,16 +201,6 @@ namespace SpawnRules
 		}
 	};
 
-	/**
-	 * A spawn point inside the dense forest edge on the other side of the lake from where the player is now (within
-	 * ~35 degrees of straight across), preferably out of the player's view (not within ~55 degrees of where they
-	 * look). Returns false if nothing suitable was found.
-	 */
-	ANDROIDGAME2_API bool ChooseSpawn(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, const FVector2D& PlayerForward, FRandomStream& Rng, FVector2D& OutXY);
-
-	/** True if P is a valid spawn: inside the boundary but in the forest band, far enough and (bNeedHidden) not in view. */
-	ANDROIDGAME2_API bool IsValidSpawn(const FLakeTerrain& Terrain, const FVector2D& P, const FVector2D& PlayerXY, const FVector2D& PlayerForward, bool bNeedHidden = true);
-
 	/** Day 1's opening wave (FWave::bOpening): the first of every four enemies reaches a player who stays at the spawn
 	 *  after about this many seconds, the other three this many. */
 	constexpr float OpeningFirstArrival = 30.f;
@@ -222,53 +212,29 @@ namespace SpawnRules
 	 *  Side = +1 / -1), the early ones first. */
 	ANDROIDGAME2_API TArray<FVector2D> OpeningSpawns(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, int32 Count, float Side);
 
-	/** Lake day 12's bosses walk OUT OF THE WOODS: they start hidden in the fog this far (metres) past the invisible
-	 *  boundary, straight behind the spot on the grass they come out at. */
-	constexpr float WoodsStart = 5.f;
+	/** Enemies come out of the fog: they start hidden in it, straight behind the spot on the grass they come out at, this far (metres) inside the
+	 *  invisible boundary. */
 	constexpr float WoodsEntryInside = 4.f;
 	struct FWoodsEntry
 	{
 		FVector2D From = FVector2D::ZeroVector;  // in the fog
 		FVector2D Entry = FVector2D::ZeroVector; // on the grass
 	};
-	/** A place for that, MinDist..MaxDist metres from the player, clear of the hut, the house and big stones; where the
-	 *  player is looking if there is one. */
-	ANDROIDGAME2_API bool ChooseWoodsEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, const FVector2D& PlayerForward, float MinDist, float MaxDist, FRandomStream& Rng, FWoodsEntry& Out);
+	/**
+	 * Every enemy that comes onto the Lake map (day 12's bosses too; not day 6's last waves nor the lake's own snake) comes from across the
+	 * lake from the STARTING POINT, wherever the player is (user's wish; within ~35 degrees of straight across). It starts this far
+	 * (metres) past the boundary: 9 m behind the last, solid fog sheet (FLakeTerrain::FogDepth), so that even the biggest giant isn't
+	 * seen appearing by somebody who stands right at the fog there (user's wish). False if there is no place right now.
+	 */
+	constexpr float AcrossStart = 16.f;
+	ANDROIDGAME2_API bool ChooseAcrossEntry(const FLakeTerrain& Terrain, FRandomStream& Rng, FWoodsEntry& Out);
+	/** Flyers start no higher than this (metres; the fog is solid up to FLakeTerrain::FogSolidMetres) and climb to their own height on the way. */
+	constexpr float FlyStartMaxHeight = 9.f;
 
-	/** Most of the Lake's spear creatures (FWoodsShare) come out of the woods the same way, but closer to the player and from any side:
-	 *  the place they come out at is this far (metres) from the player (never nearer than CloseWoodsMin, user's wish), or
-	 *  the nearest there is beyond that (the fog is ~90 m from the yard), with a clear run to the player. False (they come across the lake) if there is none within
-	 *  CloseWoodsGiveUp, e.g. with the player inside the house or the lake castle. The others come from across the lake. */
-	constexpr float CloseWoodsMin = 60.f;
-	constexpr float CloseWoodsMax = 80.f;
-	constexpr float CloseWoodsGiveUp = 110.f;
-	ANDROIDGAME2_API bool ChooseCloseWoodsEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, FRandomStream& Rng, FWoodsEntry& Out);
-	/** Whose turn it is: of every WoodsOf spear creatures all but one come from the woods close by (80%, user's wish);
-	 *  which one doesn't is random. */
-	constexpr int32 WoodsOf = 5;
-	struct FWoodsShare
-	{
-		bool IsWoods(FRandomStream& Rng)
-		{
-			if (Across == INDEX_NONE)
-			{
-				Across = Rng.RandRange(0, WoodsOf - 1);
-			}
-			return Turn != Across;
-		}
-		/** That one is on the map: on to the next. */
-		void Spawned()
-		{
-			if (++Turn == WoodsOf)
-			{
-				Turn = 0;
-				Across = INDEX_NONE;
-			}
-		}
-
-	private:
-		int32 Turn = 0, Across = INDEX_NONE;
-	};
+	/** Day 6's last waves (FSpawnUnit::bAround) come out of the fog all round the map instead (user's wish): number Turn (0, 1, 2...) of them, well spread whatever their
+	 *  number, at the nearest free place to its own direction that is AroundMinDistance or more from the player. */
+	constexpr float AroundMinDistance = 40.f;
+	ANDROIDGAME2_API bool ChooseAroundEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, int32 Turn, FWoodsEntry& Out);
 
 	/** How far either side of straight across the lake a spawn may be (radians, round the lake). */
 	constexpr float AcrossSpread = 0.6f;

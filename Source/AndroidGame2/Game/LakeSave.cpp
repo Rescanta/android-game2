@@ -1,4 +1,5 @@
 #include "Game/LakeSave.h"
+#include "Game/LabyrinthRules.h"
 #include "Game/GameSettings.h"
 #include "Game/SurvivalRules.h"
 #include "Game/CastleSurvivalRules.h"
@@ -69,6 +70,20 @@ bool FLakeSaveEntry::IsSlotFilled(int32 Index) const
 	// gun came): only weapons that existed when the game was saved count (one set of upgrades was saved per weapon).
 	const int32 Known = Upgrades.Num() >= int32(EUpgrade::Count) ? Upgrades.Num() / int32(EUpgrade::Count) : int32(EWeapon::Count);
 	return Slots.IsValidIndex(Index) && Slots[Index] < FMath::Min(Known, int32(EWeapon::Count));
+}
+
+int32 FLakeSaveEntry::GetStartGunsTaken() const
+{
+	if (StartGunsTaken >= 0)
+	{
+		return StartGunsTaken;
+	}
+	int32 Taken = 0;
+	for (int32 i = 0; i < Slots.Num(); ++i)
+	{
+		Taken |= IsSlotFilled(i) ? PickupRules::StartGunBit(EWeapon(Slots[i])) : 0;
+	}
+	return Taken;
 }
 
 void FLakeSaveEntry::RestoreArsenal(FArsenal& Arsenal) const
@@ -190,7 +205,23 @@ ULakeSaveGame* ULakeSaveGame::LoadOrCreate()
 	{
 		Saves->Entries = Merge(Saves->Entries, Castle->Entries);
 	}
+	if (Saves)
+	{
+		Saves->SortLabyrinth();
+	}
 	return Saves;
+}
+
+void ULakeSaveGame::SortLabyrinth()
+{
+	if (bLabyrinthSorted)
+	{
+		return;
+	}
+	bLabyrinthSorted = true; // (in the file from the next write on; until then every load does the same again)
+	LabyrinthHighestReached = LabyrinthRules::ReachedAfterUpdate(LabyrinthHighestReached, LabyrinthHighestBeaten, LabyrinthLevelsThen);
+	LabyrinthLevelsThen = LabyrinthRules::TotalLevels;
+	LabyrinthRules::SortProgress(LabyrinthHighestReached, LabyrinthHighestBeaten, LabyrinthBestTimes, LabyrinthOpened);
 }
 
 int32 ULakeSaveGame::Newest(const TArray<FLakeSaveEntry>& All, ESaveKind Kind)

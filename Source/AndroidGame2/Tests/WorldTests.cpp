@@ -9,9 +9,11 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "ProceduralMeshComponent.h"
 #include "Game/DayCycle.h"
+#include "World/GrassField.h"
 #include "World/GrassRing.h"
 #include "World/TreeImpostors.h"
 #include "Engine/StaticMesh.h"
+#include "StaticMeshResources.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/UnrealType.h"
@@ -243,8 +245,6 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Dense grass round the spawn"), Near->GetVisibleCount() > 4000);
 		TestTrue(TEXT("Grass patch within budget"), Near->GetVisibleCount() <= FGrassRingRules::ExpectedCount() * 1.1f);
 	}
-	TestTrue(TEXT("Sniper grass patch exists"), Lake->GetAimGrass() && Lake->GetAimGrass()->GetMode() == EGrassPatchMode::Aim);
-	TestEqual(TEXT("No sniper grass without the sniper in hand"), Lake->GetAimGrass() ? Lake->GetAimGrass()->GetVisibleCount() : -1, 0);
 	if (TestNotNull(TEXT("2D grass ring exists (tools/build-content.sh)"), Lake->GetFarGrass()))
 	{
 		const int32 Far = Lake->GetFarGrass()->GetVisibleCount();
@@ -252,6 +252,37 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("2D grass round the spawn, within budget"), Far > 1000 && Far <= FGrassFarRules::Spec().ExpectedCount() * 1.1f);
 	}
 	TestTrue(TEXT("All grass within the phone budget"), RingInstances < 25000);
+	// The 3D trees in the fog are the simplest version of their model.
+	TestTrue(TEXT("Trees in the fog"), Lake->GetFogTreeLayers().Num() > 0);
+	for (const UHierarchicalInstancedStaticMeshComponent* Layer : Lake->GetFogTreeLayers())
+	{
+		TestEqual(TEXT("Simplest version"), Layer->ForcedLodModel, ALakeWorld::FogTreeLod);
+		TestTrue(TEXT("The model has it"), Layer->GetStaticMesh()->GetNumLODs() > ALakeWorld::FogTreeLod);
+	}
+	// While aiming: flat 2D grass on every grass spot of the map, laid out bit by bit and hidden until then.
+	if (UGrassFieldComponent* Field = Lake->GetGrassField(); TestNotNull(TEXT("2D grass for aiming"), Field))
+	{
+		int32 FieldBits = 0;
+		while (!Field->Build(0.002) && FieldBits < 100000)
+		{
+			++FieldBits;
+		}
+		TestTrue(TEXT("Laid out in the end, a little at a time"), Field->IsBuilt() && FieldBits > 1);
+		int32 FieldCards = 0;
+		bool bFieldOnGround = true;
+		for (const UInstancedStaticMeshComponent* Tile : Field->GetTiles())
+		{
+			FieldCards += Tile->GetInstanceCount();
+			FTransform CardAt;
+			Tile->GetInstanceTransform(0, CardAt, true);
+			const float Off = CardAt.GetLocation().Z - Lake->GetGroundZ(FVector2D(CardAt.GetLocation()));
+			bFieldOnGround &= FMath::Abs(Off) < 10.f;
+		}
+		TestEqual(TEXT("All of it in the tiles"), FieldCards, Field->GetCount());
+		TestTrue(TEXT("It stands on the ground"), bFieldOnGround);
+		TestTrue(TEXT("Everywhere, but bounded"), FieldCards > 20000 && FieldCards < 60000 && Field->GetTiles().Num() < 90);
+		TestFalse(TEXT("Not drawn without aiming"), Field->IsShown());
+	}
 	Lake->Destroy();
 	return true;
 }
@@ -294,8 +325,7 @@ bool FGrassRingRulesTest::RunTest(const FString& Parameters)
 		TestNearlyEqual(TEXT("Fade ends 13 m behind"), R::FadeEndM + Behind, 13.f, 0.01f);
 		TestTrue(TEXT("Full density round the player even looking away"), R::NearM >= R::AheadM);
 	}
-	// 6: the sniper patch leaves out what the camera's own patch covers.
-	// 7: far trees are pictures, except near the camera and where the sniper points.
+	// 6: far trees are pictures, except near the camera and where the sniper points.
 	using TR = FTreeImpostorRules;
 	const FVector Eye(0, 0, 170.f);
 	TestTrue(TEXT("Tree 30 m away: 3D"), TR::Wants3D(FVector(0, 0, 0) + FVector(3000, 0, 0), Eye, false, FVector::ForwardVector));
@@ -307,14 +337,51 @@ bool FGrassRingRulesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Twisted 5 picture"), TR::PictureFor(TEXT("SM_QT_TwistedTree_5")), 14);
 	TestEqual(TEXT("Old tree picture"), TR::PictureFor(TEXT("SM_OldTree")), 15);
 	TestEqual(TEXT("Unknown mesh: no picture"), TR::PictureFor(TEXT("SM_Rock0")), INDEX_NONE);
-	TestTrue(TEXT("Sniper patch skips the camera's patch"), R::AimSkipNearCameraM > R::FadeStartM && R::AimSkipNearCameraM < R::RadiusM);
-	TestTrue(TEXT("Sniper scope: grass where it points, far away"), R::ScopeReachM >= 200.f);
 	return true;
 }
 
 #endif
 
 #if WITH_DEV_AUTOMATION_TESTS
+// The user saw a tree turn into "another kind of tree" on the way to it: its picture and its simpler 3D versions must be of the same tree.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTreePicturesTest, "AndroidGame2.Lake.TreePictures",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FTreePicturesTest::RunTest(const FString& Parameters)
+{
+	TestNotNull(TEXT("Picture material (tools/build-tree-views.sh)"), LoadObject<UObject>(nullptr, TEXT("/Game/Lake/Materials/M_TreeView.M_TreeView")));
+	TArray<FString> Paths = { TEXT("/Game/OldTree/SM_OldTree.SM_OldTree") };
+	for (const TCHAR* Kind : { TEXT("Pine"), TEXT("Tree"), TEXT("TwistedTree") })
+	{
+		for (int32 i = 1; i <= 5; ++i)
+		{
+			Paths.Add(FString::Printf(TEXT("/Game/Lake/Meshes/SM_QT_%s_%d.SM_QT_%s_%d"), Kind, i, Kind, i));
+		}
+	}
+	for (const FString& Path : Paths)
+	{
+		const UStaticMesh* Tree = LoadObject<UStaticMesh>(nullptr, *Path);
+		const int32 Picture = Tree ? FTreeImpostorRules::PictureFor(Tree->GetName()) : INDEX_NONE;
+		const UStaticMesh* Card = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Lake/Meshes/SM_TreeCard_%d.SM_TreeCard_%d"), Picture, Picture));
+		if (!TestNotNull(*(Path + TEXT(": model")), Tree) || !TestNotNull(*(Path + TEXT(": picture")), Card))
+		{
+			continue;
+		}
+		const FBox T = Tree->GetBoundingBox(), C = Card->GetBoundingBox();
+		TestTrue(*(Path + TEXT(": picture as tall as the tree")), FMath::Abs(T.Max.Z - C.Max.Z) < 0.03f * T.GetSize().Z && FMath::Abs(T.Min.Z - C.Min.Z) < 5.f);
+		TestTrue(*(Path + TEXT(": picture as wide as the tree")), C.Max.X >= FMath::Max(T.Max.X, -T.Min.X) - 1.f && C.Max.X <= 1.45f * FMath::Max3(T.Max.X, -T.Min.X, FMath::Max(T.Max.Y, -T.Min.Y)));
+		TestEqual(*(Path + TEXT(": only bark and leaves")), Tree->GetStaticMaterials().Num(), 2);
+		// The leaves (section 1) are never thinned out.
+		for (int32 Lod = 1; Lod < Tree->GetNumLODs(); ++Lod)
+		{
+			const FStaticMeshSectionArray& Full = Tree->GetRenderData()->LODResources[0].Sections;
+			const FStaticMeshSectionArray& Simple = Tree->GetRenderData()->LODResources[Lod].Sections;
+			TestTrue(*FString::Printf(TEXT("%s: every leaf in LOD %d"), *Path, Lod), Full.Num() == 2 && Simple.Num() == 2 && Simple[1].MaterialIndex == 1
+				&& Simple[1].NumTriangles >= Full[1].NumTriangles * 0.98f);
+		}
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGiantStoneTest, "AndroidGame2.Lake.GiantOverStones",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FGiantStoneTest::RunTest(const FString& Parameters)
@@ -520,15 +587,15 @@ bool FMobilePerfSettingsTest::RunTest(const FString& Parameters)
 		}
 	}
 
-	// 4. Grass quality setting (High / Medium / Low / Off) scales and clears live grass patches.
+	// 4. Grass quality setting (High / Medium / Low / Lowest) scales live grass patches.
 	{
 		TestEqual(TEXT("Grass label High"), FString(FGameSettings::GrassLabel(EGrassQuality::High)), FString(TEXT("HIGH")));
-		TestEqual(TEXT("Grass label Off"), FString(FGameSettings::GrassLabel(EGrassQuality::Off)), FString(TEXT("OFF")));
+		TestEqual(TEXT("Grass label Lowest"), FString(FGameSettings::GrassLabel(EGrassQuality::Lowest)), FString(TEXT("LOWEST")));
 		TestNearlyEqual(TEXT("High density 1.0"), FGameSettings::GrassDensityScale(EGrassQuality::High), 1.f, 0.001f);
 		TestNearlyEqual(TEXT("Medium density 0.5"), FGameSettings::GrassDensityScale(EGrassQuality::Medium), 0.5f, 0.001f);
 		TestNearlyEqual(TEXT("Low density 0.25"), FGameSettings::GrassDensityScale(EGrassQuality::Low), 0.25f, 0.001f);
 		TestNearlyEqual(TEXT("Low far grass off"), FGameSettings::FarGrassDensityScale(EGrassQuality::Low), 0.f, 0.001f);
-		TestNearlyEqual(TEXT("Off density 0.0"), FGameSettings::GrassDensityScale(EGrassQuality::Off), 0.f, 0.001f);
+		TestNearlyEqual(TEXT("Lowest: no 3D tufts"), FGameSettings::GrassDensityScale(EGrassQuality::Lowest), 0.f, 0.001f);
 
 		FGameSettings& S = FGameSettings::Get();
 		const EGrassQuality SavedGrass = S.Grass;
@@ -552,10 +619,10 @@ bool FMobilePerfSettingsTest::RunTest(const FString& Parameters)
 			TestTrue(TEXT("Low cuts near grass further"), LowNear > 0 && LowNear < MedNear * 0.75f);
 			TestEqual(TEXT("Low disables far 2D grass"), Lake->GetFarGrass()->GetVisibleCount(), 0);
 
-			S.Grass = EGrassQuality::Off;
+			S.Grass = EGrassQuality::Lowest;
 			Lake->ApplyGrassQuality();
-			TestEqual(TEXT("Off clears near grass"), Lake->GetGrassRing()->GetVisibleCount(), 0);
-			TestEqual(TEXT("Off clears far grass"), Lake->GetFarGrass()->GetVisibleCount(), 0);
+			TestEqual(TEXT("Lowest clears the 3D tufts"), Lake->GetGrassRing()->GetVisibleCount(), 0);
+			TestTrue(TEXT("Lowest: flat grass pictures right up to the player too"), Lake->GetFarGrass()->GetVisibleCount() > HighFar);
 
 			S.Grass = EGrassQuality::High;
 			Lake->ApplyGrassQuality();
@@ -619,7 +686,7 @@ bool FLakeStonesBlockTest::RunTest(const FString& Parameters)
 	for (const ALakeWorld::FBigStone& St : Stones)
 	{
 		const FVector C = St.Location;
-		// Capsule (34 x 90) walking in from 4 m (4 sides: one may start inside a bush), its feet 20 cm over the higher
+		// Capsule (34 x 90) walking in from 4 m (4 sides: one may start inside a rock), its feet 20 cm over the higher
 		// of the ground there and the stone's base.
 		bool bStopped = false;
 		FHitResult Hit;
@@ -754,6 +821,9 @@ bool FOnlyOwnSceneryTest::RunTest(const FString& Parameters)
 		{ TEXT("GrandCastle"), { TEXT("GrandCastle") },
 			{ TEXT("M_LakeCastleStone"), TEXT("MI_CastleStone"), TEXT("MI_CastleCobbleStone"), TEXT("MI_CastleRailStone"), TEXT("MI_CastleWood"), TEXT("SM_CastleColumn"), TEXT("SM_CastleArch"), TEXT("SM_CastleBrazier"), TEXT("SM_CastleBanner") },
 			{ TEXT("SM_QT_"), TEXT("SM_Rock"), TEXT("SM_MountainPeak"), TEXT("MI_Brick"), TEXT("M_Terrain"), TEXT("M_Water"), TEXT("Ruins"), TEXT("M_StormSky"), TEXT("T_CastleGrass") } },
+		{ TEXT("BigCastle"), { TEXT("BigCastle") },
+			{ TEXT("M_LakeCastleStone"), TEXT("MI_CastleStone"), TEXT("MI_CastleCobbleStone"), TEXT("MI_CastleSteps"), TEXT("MI_CastleRailStone"), TEXT("MI_CastleWood"), TEXT("MI_Brick"), TEXT("M_Water") },
+			{ TEXT("SM_QT_"), TEXT("SM_Rock"), TEXT("SM_MountainPeak"), TEXT("M_Terrain"), TEXT("Ruins"), TEXT("M_StormSky"), TEXT("T_CastleGrass") } },
 		{ TEXT("Fog"), { TEXT("Survival") }, {}, { TEXT("Castle"), TEXT("Ruins"), TEXT("SM_QT_"), TEXT("SM_Rock"), TEXT("MI_Brick"), TEXT("M_Terrain"), TEXT("M_Water") } },
 		{ TEXT("Multiplayer ruins"), { TEXT("Survival"), TEXT("Multi"), TEXT("MultiMap=Ruins") }, { TEXT("M_RuinsFloor"), TEXT("M_StormSky") }, { TEXT("Castle"), TEXT("SM_QT_"), TEXT("M_Terrain") } },
 		{ TEXT("Multiplayer"), { TEXT("Survival"), TEXT("Multi") }, { TEXT("MI_Concrete") }, { TEXT("Castle"), TEXT("Ruins"), TEXT("SM_QT_"), TEXT("SM_Rock"), TEXT("MI_Brick"), TEXT("M_Terrain"), TEXT("M_Water") } },

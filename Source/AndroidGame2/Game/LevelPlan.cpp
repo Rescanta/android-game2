@@ -1,5 +1,4 @@
 #include "Game/LevelPlan.h"
-#include "Game/NightSpiderRules.h"
 #include "World/HutArchers.h"
 
 #include "Game/GameSettings.h"
@@ -21,6 +20,9 @@ namespace LevelPlanLocal
 		{ EEnemyKind::Spear, EEnemyVariant::Brute },
 		{ EEnemyKind::Spear, EEnemyVariant::Runner },
 		{ EEnemyKind::Tree, EEnemyVariant::Normal },
+		{ EEnemyKind::Sentinel, EEnemyVariant::Normal },
+		{ EEnemyKind::Spider, EEnemyVariant::Normal },
+		{ EEnemyKind::Anaconda, EEnemyVariant::Normal },
 	};
 
 	FSpawnUnit Unit(EEnemyKind Kind, int32 Count = 1, EEnemyVariant Variant = EEnemyVariant::Normal, EEnemyKind Passenger = EEnemyKind::Count)
@@ -38,7 +40,7 @@ namespace LevelPlanLocal
 
 int32 FLevelPlan::Total() const
 {
-	int32 N = HutArchers + NightExtras();
+	int32 N = HutArchers;
 	for (const FWave& W : Waves)
 	{
 		N += W.Enemies();
@@ -104,20 +106,6 @@ TArray<FString> FLevelPlan::ObjectiveLines() const
 	{
 		Out.Add(FString::Printf(TEXT("all %d archers in the hut on chicken legs"), HutArchers));
 	}
-	if (NightSpiders > 0)
-	{
-		// One line, in the order they come.
-		FString Night = FString::Printf(TEXT("%d %s"), NightSpiders, *LevelPlans::Name(EEnemyKind::Spider, EEnemyVariant::Normal, NightSpiders));
-		if (NightWalkingTrees > 0)
-		{
-			Night += FString::Printf(TEXT(", then %d %s"), NightWalkingTrees, *LevelPlans::Name(EEnemyKind::Tree, EEnemyVariant::Normal, NightWalkingTrees));
-		}
-		if (NightTwistedTrees > 0)
-		{
-			Night += FString::Printf(TEXT(", then %d %s"), NightTwistedTrees, *LevelPlans::Name(EEnemyKind::Sentinel, EEnemyVariant::Normal, NightTwistedTrees));
-		}
-		Out.Add(Night);
-	}
 	return Out;
 }
 
@@ -125,6 +113,45 @@ FString FLevelPlan::ObjectiveText() const
 {
 	const TArray<FString> Lines = ObjectiveLines();
 	return Lines.Num() == 0 ? FString(TEXT("Nothing to kill")) : TEXT("Kill ") + FString::Join(Lines, TEXT(", "));
+}
+
+FString FLevelPlan::NextWaveText() const
+{
+	int32 At = 0, AllDeadFrom = INDEX_NONE;
+	const int32 Last = Waves.Num() - 1; // (nothing comes after it)
+	for (int32 i = 0; i < Last; ++i)
+	{
+		At = FMath::Max(At, Waves[i].NextAt);
+	}
+	if (At == 0)
+	{
+		return TEXT("the next comes when all are dead");
+	}
+	for (int32 i = Last - 1; i > 0 && Waves[i].NextAt == 0; --i)
+	{
+		AllDeadFrom = i + 1;
+	}
+	FString Out = FString::Printf(TEXT("the next comes when %d or fewer are left"), At);
+	if (Waves[0].NextAt == 0)
+	{
+		Out += TEXT(" (after the first: when all are dead)");
+	}
+	if (AllDeadFrom != INDEX_NONE)
+	{
+		Out += FString::Printf(TEXT(", from wave %d on only when all are dead"), AllDeadFrom);
+	}
+	return Out;
+}
+
+// ------------------------------------------------------------------ FLakeAllies
+
+FLakeAllies FLakeAllies::Draw(FRandomStream& Rng)
+{
+	FLakeAllies A;
+	A.FighterMission = Rng.RandRange(First, Last);
+	A.GunnerMission = Rng.RandRange(First, Last - 1);
+	A.GunnerMission += A.GunnerMission >= A.FighterMission ? 1 : 0; // never the same one
+	return A;
 }
 
 // ------------------------------------------------------------------ LevelPlans
@@ -235,37 +262,173 @@ TArray<FWave> LevelPlans::InOrder(const TArray<FSpawnUnit>& Groups, int32 Size)
 	return Waves;
 }
 
+namespace LevelPlanLocal
+{
+	/** Mixes groups evenly: each kind spread over the whole length (ties: the group listed first). */
+	TArray<FSpawnUnit> Mix(const TArray<TArray<FSpawnUnit>>& Kinds)
+	{
+		struct FKeyed
+		{
+			float Key;
+			int32 Order;
+			FSpawnUnit Unit;
+		};
+		TArray<FKeyed> Keyed;
+		for (int32 k = 0; k < Kinds.Num(); ++k)
+		{
+			for (int32 i = 0; i < Kinds[k].Num(); ++i)
+			{
+				Keyed.Add({ (i + 0.5f) / Kinds[k].Num(), k, Kinds[k][i] });
+			}
+		}
+		Keyed.StableSort([](const FKeyed& A, const FKeyed& B) { return A.Key != B.Key ? A.Key < B.Key : A.Order < B.Order; });
+		TArray<FSpawnUnit> Out;
+		for (const FKeyed& K : Keyed)
+		{
+			Out.Add(K.Unit);
+		}
+		return Out;
+	}
+
+	/** The user's missions 1-8 (FWave::NextAt, FWave::MaxAlive for all of a mission's waves; the exceptions are in Custom). */
+	struct FListed
+	{
+		const TCHAR* Waves;
+		int32 NextAt;
+		int32 MaxAlive;
+	};
+	const FListed Missions[LevelPlans::ListedLevels] = {
+		{ TEXT("4, 6, 10, 8 2x"), 4, 10 },
+		{ TEXT("6 3x, 8 2x, 5 5x, 3 7x"), 6, 14 },
+		{ TEXT("8 3y, 4 6y, 5 6y, 3 9y, 9y"), 6, 14 },
+		{ TEXT("1z 8, 9y, 9y, 2z 9y"), 3, 0 },
+		{ TEXT("1z 9y, 1z 9y, 1z 9y, 1z 9y, 1z 9y"), 6, 12 },
+		{ TEXT("8 3y, 5 6y, 8 6x, 1z, 20t1, 20t2 1a"), 6, 11 },
+		{ TEXT("3e 8x, 6e 4x, 10e, 10x 1z"), 6, 12 },
+		{ TEXT("18, 12, 10 2z, 10, 3z 10"), 10, 18 },
+	};
+}
+
+TArray<FWave> LevelPlans::Parse(const TCHAR* List)
+{
+	using namespace LevelPlanLocal;
+	TArray<FWave> Out;
+	TArray<FString> Parts;
+	FString(List).ParseIntoArray(Parts, TEXT(","));
+	for (const FString& Part : Parts)
+	{
+		TArray<TArray<FSpawnUnit>> Kinds;
+		for (int32 i = 0; i < Part.Len();)
+		{
+			if (!FChar::IsDigit(Part[i]))
+			{
+				++i;
+				continue;
+			}
+			int32 N = 0;
+			for (; i < Part.Len() && FChar::IsDigit(Part[i]); ++i)
+			{
+				N = N * 10 + (Part[i] - TEXT('0'));
+			}
+			FSpawnUnit U = Unit(EEnemyKind::Spear);
+			const TCHAR Sign = i < Part.Len() ? Part[i] : TEXT(' ');
+			switch (Sign)
+			{
+			case TEXT('x'): U.Kind = EEnemyKind::Archer; break;
+			case TEXT('y'): U.Kind = EEnemyKind::Flyer; break;
+			case TEXT('z'): U.Kind = EEnemyKind::Giant; break;
+			case TEXT('a'): U.Kind = EEnemyKind::Anaconda; break;
+			case TEXT('e'): U.Variant = EEnemyVariant::Brute; break;
+			case TEXT('s'): U.Kind = EEnemyKind::Spider; break;
+			case TEXT('t'):
+				++i;
+				U.Kind = i < Part.Len() && Part[i] == TEXT('2') ? EEnemyKind::Sentinel : EEnemyKind::Tree;
+				break;
+			default: break;
+			}
+			i += Sign == TEXT(' ') ? 0 : 1;
+			// Flyers in threes, everything else one by one.
+			TArray<FSpawnUnit>& Units = Kinds.AddDefaulted_GetRef();
+			const int32 Step = U.Kind == EEnemyKind::Flyer ? 3 : 1;
+			for (; N > 0; N -= Step)
+			{
+				U.Count = FMath::Min(Step, N);
+				Units.Add(U);
+			}
+		}
+		Out.AddDefaulted_GetRef().Units = Mix(Kinds);
+	}
+	return Out;
+}
+
+void LevelPlans::AddPassengers(FWave& Wave, int32& Group)
+{
+	for (int32 i = 0; i < Wave.Units.Num(); ++i)
+	{
+		if (Wave.Units[i].Kind != EEnemyKind::Flyer)
+		{
+			continue;
+		}
+		Wave.Units[i].Passenger = EEnemyKind::Snake;
+		const int32 Spear = Group++ % 2 ? int32(INDEX_NONE) : Wave.Units.FindLastByPredicate([](const FSpawnUnit& U) { return U.Kind == EEnemyKind::Spear && U.Variant == EEnemyVariant::Normal; });
+		if (Spear != INDEX_NONE)
+		{
+			Wave.Units[i].Passenger = EEnemyKind::Spear;
+			Wave.Units.RemoveAt(Spear);
+			i -= Spear < i ? 1 : 0;
+		}
+	}
+}
+
 bool LevelPlans::Custom(int32 Level, FLevelPlan& Out)
 {
 	using namespace LevelPlanLocal;
-	TArray<FSpawnUnit> Groups;
-	switch (Level)
+	const bool bListed = Level >= 1 && Level <= ListedLevels;
+	if (!bListed && Level != MaxLakeDays)
 	{
-	case 1:
-		// Day 1: two full waves with spears (after the 4 of the opening wave and the small second wave, below).
-		Groups = { Unit(EEnemyKind::Spear, WaveSize * 2) };
-		break;
-	case MaxLakeDays:
-		// The last day: 10 with spears, 2 giants + 8 with spears, 10 with spears... until the main enemy is dead.
-		// (The archers in the hut, the two bosses and the crocodile after them are extra.)
-		Groups = { Unit(EEnemyKind::Spear, WaveSize), Unit(EEnemyKind::Giant, 2), Unit(EEnemyKind::Spear, WaveSize - 2) };
-		break;
-	default:
 		return false;
 	}
 	Out = FLevelPlan();
 	Out.Level = Level;
 	Out.bCustom = true;
-	Out.bEndless = Level == MaxLakeDays;
-	Out.bFighter = Level == FighterLevel;
-	Out.Waves = InOrder(Groups);
+	Out.HutArchers = HutArcherRules::CountOnDay(Level);
+	if (!bListed)
+	{
+		// The last day: 10 with spears, 2 giants + 8 with spears, 10 with spears... until the main enemy is dead.
+		// (The archers in the hut, the two bosses and the crocodile after them are extra.)
+		Out.bEndless = true;
+		Out.Waves = InOrder({ Unit(EEnemyKind::Spear, WaveSize), Unit(EEnemyKind::Giant, 2), Unit(EEnemyKind::Spear, WaveSize - 2) });
+		return true;
+	}
+	const FListed& M = Missions[Level - 1];
+	Out.Waves = Parse(M.Waves);
+	int32 Group = 0;
+	for (FWave& W : Out.Waves)
+	{
+		AddPassengers(W, Group);
+		W.NextAt = M.NextAt;
+		W.MaxAlive = M.MaxAlive;
+	}
+	if (Level == 1 || Level == 4)
+	{
+		Out.Waves[0].NextAt = 0; // all of the first wave must die
+	}
 	if (Level == 1)
 	{
-		FWave Opening;
-		Opening.bOpening = true;
-		Opening.Units.Init(Unit(EEnemyKind::Spear), OpeningEnemies);
-		Out.Waves.Insert(InOrder({ Unit(EEnemyKind::Spear, SecondWaveEnemies) }), 0);
-		Out.Waves.Insert(Opening, 0);
+		Out.Waves[0].bOpening = true;
+	}
+	if (Level == 6)
+	{
+		// From wave 4 on all must be dead before the next comes; from wave 5 on they come from all round the lake.
+		for (int32 i = 3; i < Out.Waves.Num(); ++i)
+		{
+			Out.Waves[i].NextAt = 0;
+			Out.Waves[i].MaxAlive = 21;
+			for (FSpawnUnit& U : Out.Waves[i].Units)
+			{
+				U.bAround = i >= 4;
+			}
+		}
 	}
 	return true;
 }
@@ -280,34 +443,14 @@ FLevelPlan LevelPlans::Make(int32 Level)
 	}
 	Plan.Level = Level;
 	Plan.HutArchers = HutArcherRules::CountOnDay(Level);
-	Plan.NightSpiders = NightSpiderRules::CountOnDay(Level);
-	Plan.NightWalkingTrees = NightSpiderRules::WalkingTreesOnDay(Level);
-	Plan.NightTwistedTrees = NightSpiderRules::TwistedTreesOnDay(Level);
-	Plan.bFighter = Level == FighterLevel;
 	const int32 Day = OldDay(Level);
 	int32 Spears = SevenMinuteCount(EEnemyKind::Spear, Day);
-	const int32 Archers = SevenMinuteCount(EEnemyKind::Archer, Day);
-	const int32 Flyers = SevenMinuteCount(EEnemyKind::Flyer, Day);
-	const int32 Giants = SevenMinuteCount(EEnemyKind::Giant, Day) + (IsHard(Level) ? 1 : 0);
+	const int32 Giants = SevenMinuteCount(EEnemyKind::Giant, Day);
 
 	// Each three flyers carry one: every other group a snake (an extra enemy), the rest a spear creature (one of the
 	// level's own, while there are any).
-	struct FKeyed
-	{
-		float Key;
-		int32 Order;
-		FSpawnUnit Unit;
-	};
-	TArray<FKeyed> Keyed;
-	auto AddSpread = [&Keyed](const TArray<FSpawnUnit>& Units, int32 Order)
-	{
-		for (int32 i = 0; i < Units.Num(); ++i)
-		{
-			Keyed.Add({ (i + 0.5f) / Units.Num(), Order, Units[i] });
-		}
-	};
 	TArray<FSpawnUnit> FlyerUnits;
-	for (int32 Left = Flyers, i = 0; Left > 0; Left -= 3, ++i)
+	for (int32 Left = SevenMinuteCount(EEnemyKind::Flyer, Day), i = 0; Left > 0; Left -= 3, ++i)
 	{
 		EEnemyKind Passenger = EEnemyKind::Snake;
 		if (i % 2 == 0 && Spears > 0)
@@ -319,19 +462,9 @@ FLevelPlan LevelPlans::Make(int32 Level)
 	}
 	TArray<FSpawnUnit> SpearUnits, ArcherUnits, GiantUnits;
 	SpearUnits.Init(Unit(EEnemyKind::Spear), Spears);
-	ArcherUnits.Init(Unit(EEnemyKind::Archer), Archers);
+	ArcherUnits.Init(Unit(EEnemyKind::Archer), SevenMinuteCount(EEnemyKind::Archer, Day));
 	GiantUnits.Init(Unit(EEnemyKind::Giant), Giants);
-	AddSpread(SpearUnits, 0);
-	AddSpread(ArcherUnits, 1);
-	AddSpread(FlyerUnits, 2);
-	AddSpread(GiantUnits, 3);
-	Keyed.StableSort([](const FKeyed& A, const FKeyed& B) { return A.Key != B.Key ? A.Key < B.Key : A.Order < B.Order; });
-	TArray<FSpawnUnit> Ordered;
-	for (const FKeyed& K : Keyed)
-	{
-		Ordered.Add(K.Unit);
-	}
-	const TArray<FWave> Normal = InOrder(Ordered, WaveSizeFor(Level));
+	const TArray<FWave> Normal = InOrder(Mix({ SpearUnits, ArcherUnits, FlyerUnits, GiantUnits }));
 	// Every 3rd wave is a big one.
 	for (int32 i = 0; i < Normal.Num(); ++i)
 	{
@@ -350,27 +483,6 @@ FLevelPlan LevelPlans::Make(int32 Level)
 			Plan.Waves[0].Units.Add(Unit(EEnemyKind::Giant));
 		}
 	}
-	if (Level == NoBruteLevel)
-	{
-		for (FWave& W : Plan.Waves)
-		{
-			for (FSpawnUnit& U : W.Units)
-			{
-				U.Variant = U.Variant == EEnemyVariant::Brute ? EEnemyVariant::Normal : U.Variant;
-			}
-		}
-	}
-	if (Level == NoTreeLevel)
-	{
-		for (FWave& W : Plan.Waves)
-		{
-			W.Units.RemoveAll([](const FSpawnUnit& U) { return U.Kind == EEnemyKind::Tree; });
-		}
-	}
-	if (Level == FirstGiantLevel)
-	{
-		Plan.Waves.Last().Units.Add(Unit(EEnemyKind::Giant)); // the very last enemy of the day
-	}
 	return Plan;
 }
 
@@ -385,6 +497,8 @@ FLevelPlan LevelPlans::Scaled(const FLevelPlan& Plan, float Scale)
 	{
 		const int32 From = Plan.Waves[w].Enemies();
 		const int32 To = FGameSettings::ScaledCount(From, Scale);
+		Out.Waves[w].NextAt = FMath::RoundToInt(Plan.Waves[w].NextAt * Scale);
+		Out.Waves[w].MaxAlive = FGameSettings::ScaledCount(Plan.Waves[w].MaxAlive, Scale);
 		TArray<FSpawnUnit>& Units = Out.Waves[w].Units;
 		Units.Reset();
 		// Each enemy in order gets its even share of the new total, so the mix stays the same.
@@ -438,37 +552,28 @@ void FWaveRun::Start(const FLevelPlan& InPlan)
 	Killed = 0;
 	KilledInWave = 0;
 	WaveElapsed = 0.f;
-	OpeningClearedAt = -1.f;
 }
 
-bool FWaveRun::Advance(int32 AliveCounted, bool bQueueEmpty)
+bool FWaveRun::Advance(int32 AliveCounted, int32 Queued)
 {
 	if (Plan.Waves.Num() == 0 || (!Plan.bEndless && Wave + 1 >= Plan.Waves.Num()))
 	{
 		return false;
 	}
-	const bool bOpening = Current() && Current()->bOpening;
-	if (bOpening && AliveCounted <= 0 && bQueueEmpty)
-	{
-		if (OpeningClearedAt < 0.f)
-		{
-			OpeningClearedAt = WaveElapsed;
-		}
-		if (WaveElapsed - OpeningClearedAt < AfterOpeningSeconds)
-		{
-			return false;
-		}
-	}
-	const bool bEarly = !bOpening && WaveElapsed >= EarlyNextWaveSeconds && AliveCounted <= EarlyNextWaveMaxRemaining;
-	if (Wave < 0 || ((AliveCounted <= 0 || bEarly) && bQueueEmpty))
+	if (Wave < 0 || AliveCounted + Queued <= Current()->NextAt)
 	{
 		++Wave;
-		KilledInWave = -FMath::Max(0, AliveCounted);
+		KilledInWave = 0;
 		WaveElapsed = 0.f;
-		OpeningClearedAt = -1.f;
 		return true;
 	}
 	return false;
+}
+
+bool FWaveRun::CanPlace(const FSpawnUnit& Unit, int32 AliveCounted) const
+{
+	const int32 Max = Current() ? Current()->MaxAlive : 0;
+	return Max <= 0 || AliveCounted <= 0 || AliveCounted + Unit.Enemies() <= Max;
 }
 
 bool FWaveRun::IsComplete(int32 AliveCounted, bool bQueueEmpty) const

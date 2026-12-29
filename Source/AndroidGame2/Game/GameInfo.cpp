@@ -32,8 +32,10 @@ namespace GameInfoLocal
 			case EEnemyKind::Archer: Row.Archer += Count; break;
 			case EEnemyKind::Flyer:  Row.Flyer += Count;  break;
 			case EEnemyKind::Giant:  Row.Giant += Count;  break;
-			case EEnemyKind::Snake:  Row.Snake += Count;  break;
-			case EEnemyKind::Tree:   Row.Tree += Count;   break;
+			case EEnemyKind::Snake:
+			case EEnemyKind::Anaconda: Row.Snake += Count; break;
+			case EEnemyKind::Tree:
+			case EEnemyKind::Sentinel: Row.Tree += Count; break;
 			default: break;
 			}
 		}
@@ -76,39 +78,25 @@ GameInfo::FLevelWaveTable GameInfo::WaveTableForLevel(int32 Level, float Scale)
 	}
 
 	Table.Totals.Archer += Plan.HutArchers;
-	Table.Totals.Tree += Plan.NightWalkingTrees;
-	Table.Totals.Total += Plan.HutArchers + Plan.NightExtras();
-	if (L == 1)
+	Table.Totals.Total += Plan.HutArchers;
+	if (L <= LevelPlans::ListedLevels)
 	{
-		Table.Note = TEXT("4 spear creatures already on the map (all must die first), 20 s of quiet, then waves of 6, 10 and 10. Forest & lake snakes spawn separately.");
-	}
-	else if (L == LevelPlans::FighterLevel)
-	{
-		Table.Note = TEXT("Hard waves (20/wave). Ally fighter waits across the lake (this mission only).");
-	}
-	else if (L == LevelPlans::NoAllyLevel)
-	{
-		Table.Note = TEXT("Hard waves (20/wave). No allies in this mission (unless soldier bought in shop).");
-	}
-	else if (L == LevelPlans::GunnerLevel)
-	{
-		Table.Note = TEXT("Hard waves (20/wave) + 1 giant. Machine gunner covers your back the whole mission.");
-	}
-	else if (L == LevelPlans::GunnerCopyLevel)
-	{
-		Table.Note = TEXT("Night: mission 7's enemies + 20 spiders, 20 walking trees, 20 twisted trees (in the total). Machine gunner helps.");
-	}
-	else if (L == 8)
-	{
-		Table.Note = TEXT("Giants mission (flyers & giants). Forest & lake snakes spawn separately.");
-	}
-	else if (L >= NumDistinctLevels)
-	{
-		Table.Note = TEXT("Missions 9-11 (all enemy types); machine gunner in mission 9. Mission 12: 10 spears, then 2 giants + 8 spears, over and over until the main enemy is dead.");
+		FString Next = Plan.NextWaveText();
+		Next[0] = FChar::ToUpper(Next[0]);
+		Table.Note = Next + TEXT(".");
+		int32 MaxAlive = 0;
+		for (const FWave& W : Plan.Waves)
+		{
+			MaxAlive = FMath::Max(MaxAlive, W.MaxAlive);
+		}
+		if (MaxAlive > 0)
+		{
+			Table.Note += FString::Printf(TEXT(" At most %d at once."), MaxAlive);
+		}
 	}
 	else
 	{
-		Table.Note = TEXT("Every 3rd wave is a BIG wave. Forest & lake snakes spawn separately.");
+		Table.Note = TEXT("Missions 9-11 (all enemy types). Mission 12: 10 spears, then 2 giants + 8 spears, over and over until the main enemy is dead.");
 	}
 	if (Plan.HutArchers > 0)
 	{
@@ -123,7 +111,7 @@ GameInfo::FSurvivalWaveRow GameInfo::SurvivalWave(int32 Wave, float Scale)
 	FSurvivalWaveRow Row;
 	Row.Wave = W;
 	Row.Enemies = FGameSettings::ScaledCount(SurvivalRules::GroupSize, Scale);
-	Row.Health = SpawnRules::SpearCreatureHealth * SurvivalRules::HealthScale(W);
+	Row.Health = SpawnRules::SpearCreatureHealth * SurvivalRules::HealthScale(W) * LevelPlans::EnemyHealthFactor;
 	Row.StabDamage = SurvivalRules::Damage(SurvivalRules::BaseStabDamage, W);
 	Row.BashDamage = SurvivalRules::Damage(SurvivalRules::BaseBashDamage, W);
 	Row.bShopAfter = SurvivalRules::ShopAfter(W);

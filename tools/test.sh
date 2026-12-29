@@ -7,7 +7,9 @@ FILTER="${1:-$PROJECT_NAME.}"
 "$PROJECT_DIR/tools/build-editor.sh" >/dev/null
 LOG="$PROJECT_DIR/Saved/Logs/tests.log"
 mkdir -p "$(dirname "$LOG")"
-"$EDITOR_CMD" "$UPROJECT" -nullrhi -unattended -nopause -nosplash -nosound -stdout -FullStdOutLogOutput \
+# (LogHttpConnection: the editor's own web server on port 8000 logs an error whenever something else on the PC drops a
+# connection to it, and an error logged while a test runs fails that test.)
+"$EDITOR_CMD" "$UPROJECT" -LogCmds="LogHttpConnection off, LogHttpConnectionResponseWriteContext off" -nullrhi -unattended -nopause -nosplash -nosound -stdout -FullStdOutLogOutput \
 	-ExecCmds="Automation RunTests $FILTER; Quit" -TestExit="Automation Test Queue Empty" \
 	>"$LOG" 2>&1 || true
 grep -E "Test Completed\. Result=|TEST COMPLETE" "$LOG" | sed -E "s/^.*(Display: )?(Test Completed)/\2/" || true

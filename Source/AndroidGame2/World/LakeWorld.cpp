@@ -7,6 +7,7 @@
 #include "EngineUtils.h"
 #include "World/FallenTree.h"
 #include "World/ChickenHut.h"
+#include "World/HutArchers.h"
 #include "Game/GameSettings.h"
 #include "Engine/OverlapResult.h"
 #include "Game/MultiRules.h"
@@ -14,9 +15,12 @@
 #include "World/CastleLayout.h"
 #include "World/CastleNav.h"
 #include "World/RuinsLayout.h"
+#include "World/BigCastleLayout.h"
+#include "World/BigCastleTorches.h"
 #include "World/GrandCastleLayout.h"
 #include "Game/SurvivalRules.h"
 #include "Game/TestRules.h"
+#include "World/GrassField.h"
 #include "World/GrassRing.h"
 #include "World/TreeImpostors.h"
 
@@ -209,8 +213,13 @@ void ALakeWorld::PostInitializeComponents()
 			case MultiRules::EMap::Fog:         Terrain = FLakeTerrain::MakeArena(SurvivalRules::ArenaHalfMetres); break;
 			case MultiRules::EMap::Ruins:       Terrain = FLakeTerrain::MakeRuins(); break;
 			case MultiRules::EMap::GrandCastle: Terrain = FLakeTerrain::MakeGrandCastle(); break;
+			case MultiRules::EMap::BigCastle:   Terrain = FLakeTerrain::MakeBigCastle(); break;
 			default:                            Terrain = FLakeTerrain::MakeMultiArena(); break;
 			}
+		}
+		else if (World->URL.HasOption(TEXT("BigCastle")))
+		{
+			Terrain = FLakeTerrain::MakeBigCastle();
 		}
 		else if (World->URL.HasOption(TEXT("Labyrinth")))
 		{
@@ -251,6 +260,7 @@ void ALakeWorld::PostInitializeComponents()
 				Sky->SourceType = SLS_CapturedScene;
 			}
 		}
+		FGameSettings::Get().ApplyGraphicsCVars();
 		Build();
 		if (UseLowEndRendering())
 		{
@@ -275,7 +285,7 @@ MultiRules::EMap ALakeWorld::MultiMapOf(const UWorld& World)
 
 MultiRules::EMap ALakeWorld::GetMultiMap() const
 {
-	return Terrain.bGrandCastle ? MultiRules::EMap::GrandCastle : Terrain.bRuins ? MultiRules::EMap::Ruins
+	return Terrain.bBigCastle ? MultiRules::EMap::BigCastle : Terrain.bGrandCastle ? MultiRules::EMap::GrandCastle : Terrain.bRuins ? MultiRules::EMap::Ruins
 		: Terrain.bEdgeFog ? MultiRules::EMap::Nothingness : MultiRules::EMap::Fog;
 }
 
@@ -619,7 +629,14 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 	if (Sun)
 	{
 		Sun->SetWorldRotation(FRotator(-S.Elevation, SunYawFor(StageIndex), 0.f));
-		if (Maze)
+		if (Terrain.bBigCastle)
+		{
+			// Subtle cold midnight moonlight through lancets & open Cloister while warm torchlight rules every hall!
+			Sun->SetWorldRotation(FRotator(-34.f, 145.f, 0.f));
+			Sun->SetIntensity(0.10f);
+			Sun->SetLightColor(FLinearColor(0.38f, 0.52f, 0.96f));
+		}
+		else if (Maze)
 		{
 			// On the open top storey (indoors is on lighting channel 1, which the sun isn't).
 			if (!Maze->bNight)
@@ -665,7 +682,20 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 		// A low sun barely lights the flat ground, while the unlit grass stays bright: more sky light then, so the ground
 		// between the grass blades doesn't go black.
 		const float LowSun = 1.f - FMath::Clamp((S.Elevation - 6.f) / 30.f, 0.f, 1.f);
-		if (Terrain.bGrandCastle)
+		if (Terrain.bBigCastle)
+		{
+			// Deep mysterious midnight slate ambience so unlit vaults fall into dark blue-grey shadow between warm amber torch pools!
+			Sky->bLowerHemisphereIsBlack = false;
+			Sky->LowerHemisphereColor = FLinearColor(0.015f, 0.022f, 0.045f, 1.f);
+			Sky->SetLightColor(FLinearColor(0.42f, 0.56f, 0.98f));
+			Sky->SetIntensity(0.18f);
+			Sky->MarkRenderStateDirty();
+			if (!Sky->bRealTimeCapture)
+			{
+				Sky->RecaptureSky();
+			}
+		}
+		else if (Terrain.bGrandCastle)
 		{
 			// Capture the enclosing warm GrandCastleAmbientDome once, with non-black lower hemisphere so vaulted
 			// ceilings, arch soffits, West/South walls, stair risers, and first-person weapons stay softly lit.
@@ -684,6 +714,7 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 				Sky->bLowerHemisphereIsBlack = false;
 				Sky->SetLowerHemisphereColor(Maze->Ambient);
 			}
+			Sky->SetLightColor(FLinearColor::White);
 			Sky->SetIntensity(Maze ? Maze->SkyIntensity : Terrain.bRuins ? 1.25f : S.bNight ? 0.25f : 1.f + 2.5f * LowSun);
 			if (!Sky->bRealTimeCapture)
 			{
@@ -695,10 +726,10 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 	if (PostProcess)
 	{
 		FPostProcessSettings& PP = PostProcess->Settings;
-		const bool bHold = S.bNight || Terrain.bGrandCastle;
+		const bool bHold = S.bNight || Terrain.bGrandCastle || Terrain.bBigCastle;
 		PP.bOverride_AutoExposureMinBrightness = bHold;
 		PP.bOverride_AutoExposureMaxBrightness = bHold;
-		if (Terrain.bGrandCastle)
+		if (Terrain.bGrandCastle || Terrain.bBigCastle)
 		{
 			const IConsoleVariable* Extended = IConsoleManager::Get().FindConsoleVariable(TEXT("r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange"));
 			const bool bEV = !Extended || Extended->GetInt() != 0;
@@ -726,12 +757,16 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 	ApplyTex(MatWater);
 	ApplyTex(MatCastleFloor);
 	ApplyTex(MatRuinsFloor);
-	for (UGrassRingComponent* G : { GrassRing.Get(), AimGrass.Get(), FarGrass.Get() })
+	for (UGrassRingComponent* G : { GrassRing.Get(), FarGrass.Get() })
 	{
 		if (G)
 		{
 			ApplyTex(G->GetMaterialInstance());
 		}
+	}
+	if (GrassField)
+	{
+		ApplyTex(GrassField->GetMaterialInstance());
 	}
 	if (UMaterialParameterCollection* MPC = GetLakeParameters(); MPC && GetWorld())
 	{
@@ -801,6 +836,10 @@ float ALakeWorld::GetGroundZ(const FVector2D& WorldXY) const
 
 float ALakeWorld::GetFloorZ(const FVector& World) const
 {
+	if (Terrain.bBigCastle)
+	{
+		return GetActorLocation().Z + BigCastleLayout::FloorZAt(ToMetres(World)) * M;
+	}
 	if (Terrain.bLabyrinth)
 	{
 		const FVector P = ToMetres(World);
@@ -899,7 +938,8 @@ void ALakeWorld::LoadAssets()
 	const bool bRuins = Terrain.bRuins;
 	const bool bLabyrinth = Terrain.bLabyrinth;
 	const bool bGrandCastle = Terrain.bGrandCastle;
-	const bool bLake = !bPlainField && !bCastle && !bRuins && !bGrandCastle && !bLabyrinth;
+	const bool bBigCastle = Terrain.bBigCastle;
+	const bool bLake = !bPlainField && !bCastle && !bRuins && !bGrandCastle && !bBigCastle && !bLabyrinth;
 
 	auto LoadOptional = [](const FString& Name) -> UStaticMesh*
 	{
@@ -921,7 +961,7 @@ void ALakeWorld::LoadAssets()
 	CylinderMesh = LoadAsset<UStaticMesh>(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 
 	RockMeshes.Reset();
-	if (!bPlainField && !bGrandCastle && !bLabyrinth)
+	if (!bPlainField && !bGrandCastle && !bBigCastle && !bLabyrinth)
 	{
 		for (int32 i = 0; i < 3; ++i)
 		{
@@ -946,7 +986,6 @@ void ALakeWorld::LoadAssets()
 	{
 		CanopyRoundMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_CanopyRound.SM_CanopyRound"));
 		CanopyTallMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_CanopyTall.SM_CanopyTall"));
-		BushMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_Bush.SM_Bush"));
 		MatLeaves = Mat(TEXT("MI_Leaves"));
 		MatHydrangea = Mat(TEXT("MI_Hydrangea"));
 		MatBrick = Mat(TEXT("MI_Brick"));
@@ -1059,6 +1098,25 @@ void ALakeWorld::LoadAssets()
 		MatStormSky = MatOptional(TEXT("M_StormSky"));
 		MatDustWisp = MatOptional(TEXT("M_DustWisp"));
 	}
+
+	// Survival -> Big Castle (14,400 m^2 Floor 1): loads only the stone, timber, metal, banner and cistern water materials it uses.
+	if (bBigCastle)
+	{
+		MatLakeCastleStone = MatOptional(TEXT("M_LakeCastleStone"));
+		MatCastleStone = MatOptional(TEXT("MI_CastleStone"));
+		MatCastleStoneTrim = MatOptional(TEXT("MI_CastleStoneTrim"));
+		MatCastleStoneDark = MatOptional(TEXT("MI_CastleStoneDark"));
+		MatCastleCobble = MatOptional(TEXT("MI_CastleCobbleStone"));
+		MatCastleSteps = MatOptional(TEXT("MI_CastleSteps"));
+		MatCastleRailStone = MatOptional(TEXT("MI_CastleRailStone"));
+		MatBrick = Mat(TEXT("MI_Brick"));
+		MatCastleWood = MatOptional(TEXT("MI_CastleWood"));
+		MatCastleIron = MatOptional(TEXT("MI_CastleIronMetal"));
+		MatCastleGold = MatOptional(TEXT("MI_CastleGoldMetal"));
+		MatCastleBannerRed = MatOptional(TEXT("MI_CastleBannerRed"));
+		MatCastleBannerBlue = MatOptional(TEXT("MI_CastleBannerBlue"));
+		MatWater = Mat(TEXT("M_Water"));
+	}
 }
 
 /** The ground, water, trees and grass the Lake and Castle Defence share. */
@@ -1087,12 +1145,15 @@ void ALakeWorld::LoadNatureAssets()
 		if (UStaticMesh* T = LoadOptional(FString::Printf(TEXT("SM_QT_TwistedTree_%d"), i))) { NiceTwisted.Add(T); }
 	}
 	GrassCardMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_GrassCard.SM_GrassCard"));
-	for (int32 i = 0; i < 3; ++i)
+	for (const TCHAR* Kind : { TEXT("SM_GrassTuft"), TEXT("SM_GrassTuftFar") })
 	{
-		const FString Path = FString::Printf(TEXT("/Game/Lake/Meshes/SM_GrassTuft_%d.SM_GrassTuft_%d"), i, i);
-		if (UStaticMesh* Tuft = LoadAsset<UStaticMesh>(*Path))
+		for (int32 i = 0; i < 3; ++i)
 		{
-			GrassMeshes.Add(Tuft);
+			const FString Path = FString::Printf(TEXT("/Game/Lake/Meshes/%s_%d.%s_%d"), Kind, i, Kind, i);
+			if (UStaticMesh* Tuft = LoadAsset<UStaticMesh>(*Path))
+			{
+				GrassMeshes.Add(Tuft);
+			}
 		}
 	}
 
@@ -1140,6 +1201,7 @@ void ALakeWorld::ClearGenerated()
 {
 	ClearHouse();
 	GrandCastleNav = FGrandCastleNav();
+	LabyrinthNav = FLabyrinthNav();
 	BakedLight = FBakedLight();
 	BakedLightTexture = nullptr;
 	TorchFlames = nullptr;
@@ -1163,8 +1225,11 @@ void ALakeWorld::ClearGenerated()
 	LabyrinthGateMovers.Reset();
 	LabyrinthGateBlocks.Reset();
 	LabyrinthKeyMovers.Reset();
+	LabyrinthLamps.Reset();
+	LabyrinthLampsCell = INDEX_NONE;
 	bCastleGateBroken = false;
 	FountainJets = nullptr;
+	BigCastleTorches = nullptr;
 	HouseShadowCasterIndex = INDEX_NONE;
 }
 
@@ -1177,6 +1242,21 @@ void ALakeWorld::Build()
 	ShadeMaterials.Reset();
 	ShadowTextures.Reset();
 	LoadAssets();
+	if (Terrain.bBigCastle)
+	{
+		BuildBigCastle();
+		BuildSky();
+		bBuilt = true;
+		if (CurrentStage != INDEX_NONE)
+		{
+			const int32 Stage = CurrentStage;
+			CurrentStage = INDEX_NONE;
+			SetSunStage(Stage);
+		}
+		UE_LOG(LogLakeWorld, Log, TEXT("Big Castle complete (Floor 1 + Floor 2, 28800 m^2) built in %.2fs: %d components"),
+			FPlatformTime::Seconds() - Start, Generated.Num());
+		return;
+	}
 	if (Terrain.bLabyrinth)
 	{
 		BuildLabyrinth();
@@ -1361,7 +1441,7 @@ void ALakeWorld::BuildTerrain()
 
 	TArray<float> Heights;
 	TArray<FColor> Colors;
-	const bool bLake = !Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins && !Terrain.bGrandCastle && !Terrain.bLabyrinth;
+	const bool bLake = !Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins && !Terrain.bGrandCastle && !Terrain.bBigCastle && !Terrain.bLabyrinth;
 	TArray<bool> Deep; // out in the lake past the shore band: no lake bed there (an invisible floor instead)
 	Deep.SetNumUninitialized(VX * (NY + 1));
 	Heights.SetNumUninitialized(VX * (NY + 1));
@@ -1388,13 +1468,13 @@ void ALakeWorld::BuildTerrain()
 			const int32 I1 = FMath::Min(CI + Chunk, NX);
 			const int32 J1 = FMath::Min(CJ + Chunk, NY);
 			const int32 W = I1 - CI + 1;
-			// Chunks entirely deep in the fog (past the solid fog sheet) are never seen: don't build them.
+			// Chunks entirely deep in the fog are never seen: don't build them (enemies start up to SpawnRules::AcrossStart past the boundary).
 			bool bVisible = false;
 			for (int32 J = CJ; J <= J1 && !bVisible; J += 2)
 			{
 				for (int32 I = CI; I <= I1 && !bVisible; I += 2)
 				{
-					bVisible = Terrain.DistanceInsideBoundary(X(I), Y(J)) > -(FLakeTerrain::FogDepth + 12.f);
+					bVisible = Terrain.DistanceInsideBoundary(X(I), Y(J)) > -(FLakeTerrain::FogDepth + 16.f);
 				}
 			}
 			if (!bVisible)
@@ -1622,7 +1702,6 @@ void ALakeWorld::BuildVegetation()
 	UHierarchicalInstancedStaticMeshComponent* Trunks = MakeFoliage(TrunkMesh, MatBark, true, true, 0.f);
 	UHierarchicalInstancedStaticMeshComponent* Round = MakeFoliage(CanopyRoundMesh, MatLeaves, false, true, 0.f);
 	UHierarchicalInstancedStaticMeshComponent* Tall = MakeFoliage(CanopyTallMesh, MatLeaves, false, true, 0.f);
-	UHierarchicalInstancedStaticMeshComponent* Bushes = BushMesh ? MakeFoliage(BushMesh, MatLeaves, false, true, 140.f) : nullptr;
 	TArray<UHierarchicalInstancedStaticMeshComponent*> Rocks;
 	for (UStaticMesh* Rock : RockMeshes)
 	{
@@ -1633,9 +1712,10 @@ void ALakeWorld::BuildVegetation()
 	const float NearCull = NearDetailMetres * 0.8f; // MakeFoliage fades out between 0.8x and 1.0x of this
 	UHierarchicalInstancedStaticMeshComponent* NearClumps = MakeFoliage(CanopyRoundMesh, MatLeaves, false, false, NearCull);
 	UHierarchicalInstancedStaticMeshComponent* NearBranches = CylinderMesh ? MakeFoliage(CylinderMesh, MatBark, false, false, NearCull) : nullptr;
-	TArray<FTransform> TrunkT, RoundT, TallT, BushT, ClumpT, BranchT;
+	TArray<FTransform> TrunkT, RoundT, TallT, ClumpT, BranchT;
 	TArray<TArray<FTransform>> RockT;
 	RockT.SetNum(Rocks.Num());
+	int32 BushRocks = 0;
 
 	FRandomStream Rng(Seed);
 	const FLakeTerrain::FFrame Yard = Terrain.YardFrame();
@@ -1643,10 +1723,10 @@ void ALakeWorld::BuildVegetation()
 	// Downloaded trees (each tree one mesh: bark + leaves, LODs further away), one instanced component per model.
 	// Kinds: 0 leafy meadow tree, 1 pink blossom (twisted tree), 2 pine (in front of the forest wall).
 	const bool bNice = NiceLeafy.Num() > 0 && NicePine.Num() > 0 && NiceTwisted.Num() > 0 && MatNiceBark && MatNiceLeaves;
-	TMap<UStaticMesh*, TArray<FTransform>> NiceT;
+	TMap<UStaticMesh*, TArray<FTransform>> NiceT, FogT; // (FogT: those behind the boundary, in layers of their own: SetFogTreeLod)
 	TArray<FTransform> TrunkCollideT; // invisible trunks so the player and creatures bump into the trees
 	int32 NiceCount = 0;
-	auto AddNiceTree = [&](const FVector2D& P, int32 Kind, bool bCollide = true)
+	auto AddNiceTree = [&](const FVector2D& P, int32 Kind, bool bInFog = false)
 	{
 		const TArray<TObjectPtr<UStaticMesh>>& Pool = Kind == 0 ? NiceLeafy : (Kind == 1 ? NiceTwisted : NicePine);
 		UStaticMesh* Mesh = Pool[Rng.RandRange(0, Pool.Num() - 1)];
@@ -1654,8 +1734,8 @@ void ALakeWorld::BuildVegetation()
 		const float Scale = Kind == 0 ? Rng.FRandRange(1.0f, 1.45f) : (Kind == 1 ? Rng.FRandRange(0.5f, 0.65f) : Rng.FRandRange(1.3f, 1.8f));
 		const FQuat Yaw = YawQuat(Rng.FRandRange(0.f, 360.f));
 		const FVector Base = GroundPoint(P, -0.1f);
-		NiceT.FindOrAdd(Mesh).Add(FTransform(Yaw, Base, FVector(Scale)));
-		if (bCollide)
+		(bInFog ? FogT : NiceT).FindOrAdd(Mesh).Add(FTransform(Yaw, Base, FVector(Scale)));
+		if (!bInFog)
 		{
 			// SM_Trunk (radius 1, tapering; its collision tapers too) widened per kind to the model's trunk where a
 			// player bumps into it (Quaternius: twisted trunks are ~2x as thick per unit of scale; one 0.35 for all
@@ -1723,6 +1803,19 @@ void ALakeWorld::BuildVegetation()
 		RockT[Index].Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P, -Sink * Size), Scale));
 	};
 
+	// Rocks where low-poly green bushes used to stand (the user took those for rocks one can walk through): always big
+	// enough for a collider. Own random stream, so the trees stay where they were.
+	FRandomStream BushRockRng(Seed + 53);
+	auto AddBushRock = [&](const FVector2D& P, float Yaw, float Size)
+	{
+		if (RockT.Num() > 0)
+		{
+			const FVector Scale(Size, Size * BushRockRng.FRandRange(0.8f, 1.1f), Size * BushRockRng.FRandRange(0.7f, 1.f));
+			RockT[BushRockRng.RandRange(0, RockT.Num() - 1)].Add(FTransform(YawQuat(Yaw), GroundPoint(P, -0.15f * Size), Scale));
+			++BushRocks;
+		}
+	};
+
 	// Areas kept clear for the hand-placed yard, the house and the pier approach.
 	auto InYardReserve = [&](const FVector2D& P)
 	{
@@ -1757,7 +1850,7 @@ void ALakeWorld::BuildVegetation()
 			}
 			if (Beyond < -2.f)
 			{
-				// Open meadow: scattered trees, rocks and bushes like the yard in the video.
+				// Open meadow: scattered trees and rocks like the yard in the video.
 				if (InYardReserve(P) || FMath::Abs(S - Terrain.PathOffset(Theta)) < 3.5f)
 				{
 					continue;
@@ -1782,16 +1875,18 @@ void ALakeWorld::BuildVegetation()
 				{
 					AddRock(P, Rng.FRandRange(0.35f, 1.1f), 0.25f);
 				}
-				else if (Bushes && R < 0.09f && Beyond > -15.f)
+				else if (R < 0.09f && Beyond > -15.f)
 				{
-					BushT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P, -0.1f), FVector(Rng.FRandRange(1.f, 1.8f))));
+					const float Yaw = Rng.FRandRange(0.f, 360.f);
+					AddBushRock(P, Yaw, Rng.FRandRange(0.7f, 1.2f));
 				}
 			}
 			else if (Beyond < Terrain.BoundaryInset - 1.f && S < Width + Terrain.BoundaryInset - 0.5f)
 			{
-				// Strip between the meadow and the forest wall: a loose row of separate trees and bushes in front of
+				// Strip between the meadow and the forest wall: a loose row of separate trees and rocks in front of
 				// the wall gives it depth (and cover for creatures arriving from the forest).
-				// Half as many trees here as before (user: 0.18 -> 0.09); the gap is left open, not filled with bushes.
+				// Half as many trees here as before (user: 0.18 -> 0.09); the gap is left open. Few rocks: they are solid,
+				// and enemies come out of the fog through here.
 				const float R = Rng.FRand();
 				if (R < 0.09f)
 				{
@@ -1804,15 +1899,20 @@ void ALakeWorld::BuildVegetation()
 						AddTree(P, Rng.FRandRange(10.f, 16.f), Rng.FRandRange(2.8f, 4.f), true);
 					}
 				}
-				else if (Bushes && R >= 0.18f && R < 0.65f)
+				else if (R >= 0.18f && R < 0.65f)
 				{
-					BushT.Add(FTransform(YawQuat(Rng.FRandRange(0.f, 360.f)), GroundPoint(P, -0.1f), FVector(Rng.FRandRange(1.4f, 2.4f))));
+					const float Yaw = Rng.FRandRange(0.f, 360.f);
+					const float Size = Rng.FRandRange(0.8f, 1.4f); // (drawn for each, or the trees would move)
+					if (R < 0.26f)
+					{
+						AddBushRock(P, Yaw, Size);
+					}
 				}
 			}
 		}
 	}
 
-	// Real 3D trees in the first metres of the fog, close together all the way round (pictures of tree clumps
+	// 3D trees (the simplest version of each model: SetFogTreeLod) in the first metres of the fog, close together all the way round (pictures of tree clumps
 	// stand behind them, BuildForest). Past the boundary nobody reaches them: no trunk collision.
 	if (bNice)
 	{
@@ -1821,7 +1921,7 @@ void ALakeWorld::BuildVegetation()
 		{
 			const float SBound = Terrain.BoundaryDistance(Theta);
 			const float D = Rng.FRandRange(FLakeTerrain::FogTreesFrom, FLakeTerrain::FogTreesTo);
-			AddNiceTree(Terrain.PointAt(Theta, SBound + D), Rng.FRand() < 0.72f ? 2 : 0, false);
+			AddNiceTree(Terrain.PointAt(Theta, SBound + D), Rng.FRand() < 0.72f ? 2 : 0, true);
 			// Metres -> radians along the ring (its local radius here).
 			const float Radius = FMath::Max(Terrain.PointAt(Theta, SBound + D).Size(), 10.f);
 			Theta += Rng.FRandRange(FLakeTerrain::FogTreeSpacingMin, FLakeTerrain::FogTreeSpacingMax) / Radius;
@@ -1880,7 +1980,7 @@ void ALakeWorld::BuildVegetation()
 		const FString Path = FString::Printf(TEXT("/Game/Lake/Meshes/SM_TreeCard_%d.SM_TreeCard_%d"), i, i);
 		PictureMeshes.Add(LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet));
 	}
-	UMaterialInterface* CardMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_TreeCard.M_TreeCard"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UMaterialInterface* CardMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_TreeView.M_TreeView"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	for (int32 i = 0; i < PictureMeshes.Num(); ++i)
 	{
 		UInstancedStaticMeshComponent* Layer = nullptr;
@@ -1890,56 +1990,61 @@ void ALakeWorld::BuildVegetation()
 		}
 		PictureLayers.Add(Layer);
 	}
-	for (TPair<UStaticMesh*, TArray<FTransform>>& Pair : NiceT)
+	FogTreeLayers.Reset();
+	for (TMap<UStaticMesh*, TArray<FTransform>>* Set : { &NiceT, &FogT })
 	{
-		const bool bPine = NicePine.Contains(Pair.Key);
-		const bool bTwisted = NiceTwisted.Contains(Pair.Key);
-		UHierarchicalInstancedStaticMeshComponent* Layer = MakeFoliage(Pair.Key, bTwisted && MatNiceBarkTwisted ? MatNiceBarkTwisted.Get() : MatNiceBark.Get(), false, true, 0.f);
-		UMaterialInterface* Leaves = bPine ? MatNicePine.Get() : (bTwisted ? MatNiceBlossom.Get() : MatNiceLeaves.Get());
-		Layer->SetMaterial(1, Leaves ? Leaves : MatNiceLeaves.Get());
-		if (Pair.Key == OldTree)
+		for (TPair<UStaticMesh*, TArray<FTransform>>& Pair : *Set)
 		{
-			Layer->SetMaterial(0, OldTree->GetMaterial(0));
-			Layer->SetMaterial(1, OldTree->GetMaterial(1));
-		}
-		const int32 Model = ModelLayers.Add(Layer);
-		const int32 Picture = FTreeImpostorRules::PictureFor(Pair.Key->GetName());
-		// The picture: square, as big as the tree's larger side (like tools/art/tree_cards.py frames it), base at
-		// the bottom of the model's bounds.
-		const FBox Box = Pair.Key->GetBoundingBox();
-		const FVector Size = Box.GetSize();
-		const float Extent = FMath::Max(Size.Z, FMath::Max(Size.X, Size.Y)) * 1.02f;
-		for (const FTransform& T : Pair.Value)
-		{
-			const bool bHasPicture = PictureLayers.IsValidIndex(Picture) && PictureLayers[Picture];
-			FFellableTree& Known = TreesByFoot.Add(FootKey(T.GetLocation()));
-			Known.Mesh = Pair.Key;
-			Known.MeshT = T;
-			Known.Bark = Layer->GetMaterial(0);
-			Known.Leaves = Layer->GetMaterial(1);
-			if (!bHasPicture)
+			const bool bPine = NicePine.Contains(Pair.Key);
+			const bool bTwisted = NiceTwisted.Contains(Pair.Key);
+			UHierarchicalInstancedStaticMeshComponent* Layer = MakeFoliage(Pair.Key, bTwisted && MatNiceBarkTwisted ? MatNiceBarkTwisted.Get() : MatNiceBark.Get(), false, true, 0.f);
+			UMaterialInterface* Leaves = bPine ? MatNicePine.Get() : (bTwisted ? MatNiceBlossom.Get() : MatNiceLeaves.Get());
+			Layer->SetMaterial(1, Leaves ? Leaves : MatNiceLeaves.Get());
+			if (Pair.Key == OldTree)
 			{
-				Known.Layer = Layer;
-				Known.LayerInstance = Layer->AddInstance(T, true); // no picture of this one: always 3D
-				continue;
+				Layer->SetMaterial(0, OldTree->GetMaterial(0));
+				Layer->SetMaterial(1, OldTree->GetMaterial(1));
 			}
-			Known.Swap = Trees.Num();
-			UTreeImpostorComponent::FTree Tree;
-			Tree.Model = Model;
-			Tree.Picture = Picture;
-			Tree.Transform = T;
-			const float S = T.GetScale3D().Z;
-			Tree.CardTransform = FTransform(T.GetRotation(), T.GetLocation() + FVector(0, 0, Box.Min.Z * S), FVector(Extent * S / 100.f));
-			Trees.Add(Tree);
+			if (Set == &FogT)
+			{
+				FogTreeLayers.Add(Layer);
+			}
+			const int32 Model = ModelLayers.Add(Layer);
+			const int32 Picture = FTreeImpostorRules::PictureFor(Pair.Key->GetName());
+			for (const FTransform& T : Pair.Value)
+			{
+				const bool bHasPicture = PictureLayers.IsValidIndex(Picture) && PictureLayers[Picture];
+				FFellableTree& Known = TreesByFoot.Add(FootKey(T.GetLocation()));
+				Known.Mesh = Pair.Key;
+				Known.MeshT = T;
+				Known.Bark = Layer->GetMaterial(0);
+				Known.Leaves = Layer->GetMaterial(1);
+				if (!bHasPicture)
+				{
+					Known.Layer = Layer;
+					Known.LayerInstance = Layer->AddInstance(T, true); // no picture of this one: always 3D
+					continue;
+				}
+				Known.Swap = Trees.Num();
+				UTreeImpostorComponent::FTree Tree;
+				Tree.Model = Model;
+				Tree.Picture = Picture;
+				Tree.Transform = T;
+				Tree.CardTransform = T; // the picture has the model's true size and foot (tools/art/tree_views.py)
+				Trees.Add(Tree);
+			}
 		}
 	}
+	SetFogTreeLod(FogTreeLod);
 	if (Trees.Num() > 0)
 	{
 		UTreeImpostorComponent* Swap = NewObject<UTreeImpostorComponent>(this, NAME_None, RF_Transient);
 		Swap->RegisterComponent();
 		Generated.Add(Swap);
 		Swap->Init(ModelLayers, PictureLayers, MoveTemp(Trees));
-		Swap->SetNearMetres(FGameSettings::TreeNearMetres(FGameSettings::Get().Trees));
+		float NearMetres = FGameSettings::TreeNearMetres(FGameSettings::Get().Trees);
+		FParse::Value(FCommandLine::Get(), TEXT("-treenear="), NearMetres); // offscreen checks: all pictures (5) or all models (300)
+		Swap->SetNearMetres(NearMetres);
 		Swap->Update(GetPlayerSpawnTransform().GetLocation() + FVector(0, 0, 170.f), false, FVector::ForwardVector);
 		TreeSwap = Swap;
 	}
@@ -1960,28 +2065,27 @@ void ALakeWorld::BuildVegetation()
 	}
 	Round->AddInstances(RoundT, false, true, false);
 	Tall->AddInstances(TallT, false, true, false);
-	if (Bushes)
-	{
-		Bushes->AddInstances(BushT, false, true, false);
-	}
-	// Drawn shadows (World/ShadowPainter): what each tree, bush and rock would throw on the ground.
+	// Drawn shadows (World/ShadowPainter): what each tree and rock would throw on the ground.
 	{
 		const FVector Origin = GetActorLocation();
 		auto Local = [&](const FVector& W) { return FVector2D(W - Origin) / M; };
 		auto AboveGround = [&](const FVector& W) { const FVector2D P = Local(W); return (W.Z - Origin.Z) / M - Terrain.Height(P.X, P.Y); };
-		for (const TPair<UStaticMesh*, TArray<FTransform>>& Pair : NiceT)
+		for (const TMap<UStaticMesh*, TArray<FTransform>>* Set : { &NiceT, &FogT })
 		{
-			const FBox Box = Pair.Key->GetBoundingBox();
-			const bool bPine = NicePine.Contains(Pair.Key);
-			for (const FTransform& T : Pair.Value)
+			for (const TPair<UStaticMesh*, TArray<FTransform>>& Pair : *Set)
 			{
-				const float S = T.GetScale3D().Z;
-				const float Top = Box.Max.Z * S / M + AboveGround(T.GetLocation());
-				const float Radius = FMath::Max(Box.GetSize().X, Box.GetSize().Y) * 0.5f * S / M * (bPine ? 0.7f : 0.8f);
-				const float Centre = FMath::Max(Top - Radius, Radius * 0.9f);
-				const FVector2D P = Local(T.GetLocation());
-				ShadowCasters.Add(FShadowCaster::MakeBlob(P, Radius, Centre - Radius, Centre + Radius * (bPine ? 1.2f : 1.f), bPine ? 0.5f : 0.45f));
-				ShadowCasters.Add(FShadowCaster::MakeTrunk(P, Pair.Key == OldTree ? 0.75f : 0.22f * S, Centre, 0.5f));
+				const FBox Box = Pair.Key->GetBoundingBox();
+				const bool bPine = NicePine.Contains(Pair.Key);
+				for (const FTransform& T : Pair.Value)
+				{
+					const float S = T.GetScale3D().Z;
+					const float Top = Box.Max.Z * S / M + AboveGround(T.GetLocation());
+					const float Radius = FMath::Max(Box.GetSize().X, Box.GetSize().Y) * 0.5f * S / M * (bPine ? 0.7f : 0.8f);
+					const float Centre = FMath::Max(Top - Radius, Radius * 0.9f);
+					const FVector2D P = Local(T.GetLocation());
+					ShadowCasters.Add(FShadowCaster::MakeBlob(P, Radius, Centre - Radius, Centre + Radius * (bPine ? 1.2f : 1.f), bPine ? 0.5f : 0.45f));
+					ShadowCasters.Add(FShadowCaster::MakeTrunk(P, Pair.Key == OldTree ? 0.75f : 0.22f * S, Centre, 0.5f));
+				}
 			}
 		}
 		for (const FTransform& T : TrunkT)
@@ -1997,11 +2101,6 @@ void ALakeWorld::BuildVegetation()
 		{
 			const float R = T.GetScale3D().X, H = AboveGround(T.GetLocation());
 			ShadowCasters.Add(FShadowCaster::MakeBlob(Local(T.GetLocation()), R * 0.8f, H - R * 1.3f, H + R * 1.3f, 0.45f));
-		}
-		for (const FTransform& T : BushT)
-		{
-			const float S = T.GetScale3D().X;
-			ShadowCasters.Add(FShadowCaster::MakeBlob(Local(T.GetLocation()), 0.5f * S, 0.f, 0.75f * S, 0.4f));
 		}
 		for (const TArray<FTransform>& Set : RockT)
 		{
@@ -2053,8 +2152,17 @@ void ALakeWorld::BuildVegetation()
 		const FVector Sc = Big.Value.GetScale3D();
 		AddBigStone(C, Box, 0.5f * Mesh->GetBoundingBox().GetSize().GetMax() * FMath::Max(Sc.X, Sc.Y) * 0.85f);
 	}
-	UE_LOG(LogLakeWorld, Log, TEXT("Vegetation: %d separate trees (%d downloaded models, %d kinds), %d bushes"),
-		TrunkT.Num() + NiceCount, NiceCount, NiceT.Num(), BushT.Num());
+	UE_LOG(LogLakeWorld, Log, TEXT("Vegetation: %d separate trees (%d downloaded models, %d kinds), %d rocks where bushes were"),
+		TrunkT.Num() + NiceCount, NiceCount, NiceT.Num(), BushRocks);
+}
+
+void ALakeWorld::SetFogTreeLod(int32 Lod)
+{
+	for (UHierarchicalInstancedStaticMeshComponent* Layer : FogTreeLayers)
+	{
+		// (Instanced trees take this number as the version itself, 0 = "by distance", not as version + 1.)
+		Layer->SetForcedLodModel(Lod);
+	}
 }
 
 void ALakeWorld::BuildForest()
@@ -2292,8 +2400,8 @@ void ALakeWorld::GenerateGrassCell(const FIntPoint& Cell, const FGrassPatchSpec&
 void ALakeWorld::BuildGrassRing()
 {
 	GrassRing = nullptr;
-	AimGrass = nullptr;
 	FarGrass = nullptr;
+	GrassField = nullptr;
 	if (GrassMeshes.Num() == 0)
 	{
 		return;
@@ -2303,12 +2411,12 @@ void ALakeWorld::BuildGrassRing()
 	{
 		Meshes.Add(Mesh);
 	}
-	auto Make = [this](const TArray<UStaticMesh*>& InMeshes, UMaterialInterface* Mat, const FGrassPatchSpec& Spec, EGrassPatchMode Mode, uint32 Salt)
+	auto Make = [this](const TArray<UStaticMesh*>& InMeshes, UMaterialInterface* Mat, const FGrassPatchSpec& Spec, uint32 Salt)
 	{
 		UGrassRingComponent* Ring = NewObject<UGrassRingComponent>(this, NAME_None, RF_Transient);
 		Ring->RegisterComponent();
-		const int32 Variants = InMeshes.Num();
-		Ring->Init(Root, InMeshes, Mat, [this, Spec, Variants, Salt](const FIntPoint& Cell, TArray<FGrassCandidate>& Out) { GenerateGrassCell(Cell, Spec, Variants, Salt, Out); }, Spec, Mode);
+		const int32 Variants = Spec.SimpleFromM < Spec.RadiusM ? InMeshes.Num() / 2 : InMeshes.Num(); // (the simple versions aren't kinds of their own)
+		Ring->Init(Root, InMeshes, Mat, [this, Spec, Variants, Salt](const FIntPoint& Cell, TArray<FGrassCandidate>& Out) { GenerateGrassCell(Cell, Spec, Variants, Salt, Out); }, Spec);
 		Generated.Add(Ring);
 		for (UInstancedStaticMeshComponent* L : Ring->GetLayers())
 		{
@@ -2316,12 +2424,16 @@ void ALakeWorld::BuildGrassRing()
 		}
 		return Ring;
 	};
-	// Dense 3D tufts round the camera, the same where the sniper rifle points, flat 2D grass in a wide ring further out.
-	GrassRing = Make(Meshes, MatGrass, FGrassRingRules::Spec(), EGrassPatchMode::Camera, 0);
-	AimGrass = Make(Meshes, MatGrass, FGrassRingRules::Spec(), EGrassPatchMode::Aim, 0);
+	// Dense 3D tufts round the camera, flat 2D grass in a wide ring further out.
+	GrassRing = Make(Meshes, MatGrass, FGrassRingRules::Spec(), 0);
 	if (GrassCardMesh && MatGrassFar)
 	{
-		FarGrass = Make({ GrassCardMesh.Get() }, MatGrassFar, FGrassFarRules::Spec(), EGrassPatchMode::Camera, 101);
+		FarGrass = Make({ GrassCardMesh.Get() }, MatGrassFar, FGrassFarRules::Spec(), 101);
+		GrassField = NewObject<UGrassFieldComponent>(this, NAME_None, RF_Transient);
+		GrassField->Init(Root, GrassCardMesh, MatGrassFar, [this](const FIntPoint& Cell, TArray<FGrassCandidate>& Out)
+			{ GenerateGrassCell(Cell, FGrassFieldRules::Spec(), 1, 202, Out); }, FVector2D(Terrain.HalfX, Terrain.HalfY));
+		GrassField->RegisterComponent();
+		Generated.Add(GrassField);
 	}
 	// Start around the player's spawn (the patches then follow the camera in game).
 	ApplyGrassQuality();
@@ -2431,13 +2543,18 @@ void ALakeWorld::ApplyGrassQuality()
 	{
 		GrassRing->SetDensityScale(NearScale);
 	}
-	if (AimGrass)
-	{
-		AimGrass->SetDensityScale(NearScale);
-	}
 	if (FarGrass)
 	{
+		// LOWEST: the flat grass pictures stand everywhere, right up to the player, instead of the 3D tufts.
+		FarGrass->SetReachesIn(Q == EGrassQuality::Lowest);
 		FarGrass->SetDensityScale(FarScale);
+	}
+	if (GrassField)
+	{
+		// Through a scope: from where the grass round the camera ends (LOW has no 2D ring: from the tufts' edge).
+		const bool bRing = FarScale > 0.f;
+		const FGrassPatchSpec Spec = bRing ? FGrassFarRules::Spec() : FGrassRingRules::Spec();
+		GrassField->SetInner(bRing ? FarGrass : GrassRing, Spec.FadeStartM(), Spec.FadeEndM());
 	}
 }
 
@@ -2627,6 +2744,11 @@ void ALakeWorld::BuildChickenHut()
 	}
 }
 
+bool ALakeWorld::IsChickenHutOnDay(int32 Day)
+{
+	return HutArcherRules::IsHutOnDay(Day);
+}
+
 void ALakeWorld::SetChickenHutPresent(bool bPresent)
 {
 	if (IsValid(ChickenHut))
@@ -2726,7 +2848,7 @@ void ALakeWorld::BuildSky()
 	const TCHAR* const SkyName = Terrain.bLabyrinth ? LabyrinthThemes::Get(Terrain.LabyrinthLevel).Sky : TEXT("M_Sky");
 	UMaterialInterface* SkyMat = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Lake/Materials/%s.%s"), SkyName, SkyName), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	MatLakeSky = nullptr;
-	if (!Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins && !Terrain.bGrandCastle && !Terrain.bLabyrinth)
+	if (!Terrain.bArena && !Terrain.bCastle && !Terrain.bRuins && !Terrain.bGrandCastle && !Terrain.bBigCastle && !Terrain.bLabyrinth)
 	{
 		if (UMaterialInterface* Photo = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_LakeSky.M_LakeSky"), nullptr, LOAD_NoWarn | LOAD_Quiet))
 		{

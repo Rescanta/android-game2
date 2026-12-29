@@ -117,6 +117,20 @@ void UCreatureAnimInstance::SetReach(FName Bone, float Reach)
 	EditFor(Bone, Edits).Reach = Reach;
 }
 
+FVector UCreatureAnimInstance::HipsTravel(const UAnimSequence* InClip) const
+{
+	const USkeleton* Bones = InClip ? InClip->GetSkeleton() : nullptr;
+	const int32 Hips = Bones ? Bones->GetReferenceSkeleton().FindBoneIndex(TEXT("Hips")) : INDEX_NONE;
+	if (Hips == INDEX_NONE)
+	{
+		return FVector::ZeroVector;
+	}
+	FTransform First, Last;
+	InClip->GetBoneTransform(First, FSkeletonPoseBoneIndex(Hips), FAnimExtractContext(0.0, false), false);
+	InClip->GetBoneTransform(Last, FSkeletonPoseBoneIndex(Hips), FAnimExtractContext(double(InClip->GetPlayLength()), false), false);
+	return Last.GetTranslation() - First.GetTranslation();
+}
+
 // ------------------------------------------------------------------ proxy
 
 void FCreatureAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
@@ -131,6 +145,9 @@ void FCreatureAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSec
 		OverlayTime = A->OverlayTime;
 		OverlayWeight = A->OverlayWeight;
 		PostEdits = A->PostEdits;
+		ClipTravel = A->ClipTravel;
+		Holds[0] = A->Holds[0];
+		Holds[1] = A->Holds[1];
 	}
 }
 
@@ -159,7 +176,17 @@ bool FCreatureAnimProxy::Evaluate(FPoseContext& Output)
 	if (Clip && Clip->GetPlayLength() > 0.f)
 	{
 		FAnimationPoseData Data(Output);
-		Clip->GetAnimationPose(Data, FAnimExtractContext(double(FMath::Fmod(ClipTime, Clip->GetPlayLength())), false));
+		const float Time = FMath::Fmod(ClipTime, Clip->GetPlayLength());
+		Clip->GetAnimationPose(Data, FAnimExtractContext(double(Time), false));
+		if (!ClipTravel.IsZero())
+		{
+			const FBoneContainer& B = Output.Pose.GetBoneContainer();
+			const FCompactPoseBoneIndex Hips = B.MakeCompactPoseIndex(FMeshPoseBoneIndex(B.GetReferenceSkeleton().FindBoneIndex(TEXT("Hips"))));
+			if (Hips.IsValid())
+			{
+				Output.Pose[Hips].AddToTranslation(-ClipTravel * (Time / Clip->GetPlayLength()));
+			}
+		}
 	}
 	const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
 	auto Compact = [&](int32 Bone) { return Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Bone)); };
@@ -202,6 +229,10 @@ bool FCreatureAnimProxy::Evaluate(FPoseContext& Output)
 			T.SetScale3D(T.GetScale3D() * E.Scale);
 			T.SetTranslation(T.GetTranslation() * E.Reach);
 		}
+	}
+	for (const FWeaponHold& Hold : Holds)
+	{
+		Hold.Apply(Output.Pose);
 	}
 	return true;
 }

@@ -44,6 +44,11 @@ namespace Shop
 	constexpr float HealFraction = 0.4f;
 	/** How much a HEAL gives (never past the max); 0 = already full. */
 	inline float HealAmount(float Health, float MaxHealth) { return FMath::Clamp(MaxHealth - Health, 0.f, MaxHealth * HealFraction); }
+	/** MAX HEALTH (every mode's shop, no limit): +10% of the max health now; the first costs this, each further one 10% more than the last. */
+	constexpr int32 FirstMaxHealthCost = 10000;
+	ANDROIDGAME2_API int32 MaxHealthCost(int32 CurrentLevel);
+	/** The max health with Level such upgrades, in whole points (240, 264, 290, 319...). */
+	ANDROIDGAME2_API float MaxHealthWith(float Base, int32 Level);
 	/** CASTLE DEFENCE: the minimap of the castle, for the rest of the game. */
 	constexpr int32 CastleMapPrice = 20000;
 
@@ -81,4 +86,6 @@ namespace Shop
 	/** HEAL: Health goes up by HealAmount (Maxed when already full). bUsed = already bought in this shop
 	 *  (AlreadyUsed then); set by a heal that goes through. */
 	ANDROIDGAME2_API EResult BuyHeal(float& Health, float MaxHealth, int32& Money, bool& bUsed);
+	/** MAX HEALTH: Level goes up by one, paid from Money. */
+	ANDROIDGAME2_API EResult BuyMaxHealth(int32& Level, int32& Money);
 }

@@ -6,6 +6,7 @@
 #include "World/CastleLayout.h"
 #include "World/LabyrinthLayout.h"
 #include "World/RuinsLayout.h"
+#include "World/BigCastleLayout.h"
 #include "World/GrandCastleLayout.h"
 
 namespace
@@ -49,7 +50,7 @@ float FLakeTerrain::ShoreWidth(float Theta) const
 
 float FLakeTerrain::ShoreDistance(float X, float Y, float* OutTheta) const
 {
-	if (bArena || bCastle || bRuins || bGrandCastle || bLabyrinth)
+	if (bArena || bCastle || bRuins || bGrandCastle || bBigCastle || bLabyrinth)
 	{
 		// No lake: "far from any water" everywhere.
 		if (OutTheta)
@@ -90,6 +91,10 @@ float FLakeTerrain::PathOffset(float Theta) const
 
 float FLakeTerrain::DistanceInsideBoundary(float X, float Y) const
 {
+	if (bBigCastle)
+	{
+		return BigCastleLayout::IsInsideCastle(X, Y) ? 10.f : -10.f;
+	}
 	if (bLabyrinth)
 	{
 		const LabyrinthLayout::FMaze& Maze = LabyrinthLayout::GetMaze(LabyrinthLevel);
@@ -295,7 +300,7 @@ FLakeTerrain::FFrame FLakeTerrain::YardFrame() const
 
 TArray<FVector2D> FLakeTerrain::BigStones() const
 {
-	if (bArena || bCastle || bRuins || bGrandCastle || bLabyrinth)
+	if (bArena || bCastle || bRuins || bGrandCastle || bBigCastle || bLabyrinth)
 	{
 		return {};
 	}
@@ -363,6 +368,10 @@ float FLakeTerrain::RawHeight(float X, float Y, float S, float Theta) const
 
 float FLakeTerrain::Height(float X, float Y) const
 {
+	if (bBigCastle)
+	{
+		return BigCastleLayout::GroundZAt(X, Y);
+	}
 	if (bLabyrinth)
 	{
 		return 0.f;
@@ -437,7 +446,7 @@ float FLakeTerrain::PathEdgeMetres(float X, float Y) const
 
 FLinearColor FLakeTerrain::SurfaceWeights(float X, float Y) const
 {
-	if (bLabyrinth || bGrandCastle)
+	if (bLabyrinth || bGrandCastle || bBigCastle)
 	{
 		return FLinearColor(0.f, 0.f, 0.f, 1.f);
 	}
@@ -508,7 +517,7 @@ TArray<FVector2D> FLakeTerrain::FirePlaces() const
 	{
 		return CastleLayout::PrimaryFirePlaces();
 	}
-	if (bArena || bRuins || bGrandCastle || bLabyrinth)
+	if (bArena || bRuins || bGrandCastle || bBigCastle || bLabyrinth)
 	{
 		return {};
 	}
@@ -526,6 +535,10 @@ TArray<FVector2D> FLakeTerrain::FirePlaces() const
 
 FVector2D FLakeTerrain::PlayerSpawnXY() const
 {
+	if (bBigCastle)
+	{
+		return BigCastleLayout::PlayerSpawnXY();
+	}
 	if (bLabyrinth)
 	{
 		const FVector P = LabyrinthLayout::GetMaze(LabyrinthLevel).PlayerSpawnMetres();
@@ -552,6 +565,10 @@ FVector2D FLakeTerrain::PlayerSpawnXY() const
 
 float FLakeTerrain::PlayerSpawnYawDegrees() const
 {
+	if (bBigCastle)
+	{
+		return BigCastleLayout::PlayerSpawnYawDeg;
+	}
 	if (bLabyrinth)
 	{
 		return LabyrinthLayout::GetMaze(LabyrinthLevel).PlayerSpawnYawDeg();
@@ -618,6 +635,14 @@ FLakeTerrain FLakeTerrain::MakeRuins()
 	return T;
 }
 
+FLakeTerrain FLakeTerrain::MakeBigCastle()
+{
+	FLakeTerrain T;
+	T.bBigCastle = true;
+	T.HalfX = T.HalfY = BigCastleLayout::WorldHalfM;
+	return T;
+}
+
 FLakeTerrain FLakeTerrain::MakeLabyrinth(int32 Level)
 {
 	FLakeTerrain T;
@@ -639,7 +664,7 @@ FLakeTerrain FLakeTerrain::MakeGrandCastle()
 
 bool FLakeTerrain::IsOnPier(const FVector2D& MetresXY) const
 {
-	if (bArena || bPlainArena || bCastle || bRuins || bGrandCastle || bLabyrinth)
+	if (bArena || bPlainArena || bCastle || bRuins || bGrandCastle || bBigCastle || bLabyrinth)
 	{
 		return false;
 	}
@@ -671,7 +696,7 @@ float FLakeTerrain::HouseBaseZ() const
 
 bool FLakeTerrain::IsOnHouseRoof(const FVector& MetresXYZ) const
 {
-	if (bArena || bPlainArena || bCastle || bRuins || bGrandCastle || bLabyrinth)
+	if (bArena || bPlainArena || bCastle || bRuins || bGrandCastle || bBigCastle || bLabyrinth)
 	{
 		return false;
 	}

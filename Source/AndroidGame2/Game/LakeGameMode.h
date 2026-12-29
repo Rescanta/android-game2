@@ -7,10 +7,10 @@
 #include "Game/CastleSurvivalRules.h"
 #include "Game/DayCycle.h"
 #include "Game/DayLock.h"
+#include "Game/LabyrinthFoes.h"
 #include "Game/LabyrinthRules.h"
 #include "Game/LakeSave.h"
 #include "Game/LevelPlan.h"
-#include "Game/NightSpiderRules.h"
 #include "Game/Shop.h"
 #include "Game/Rewards.h"
 #include "Game/SurvivalRules.h"
@@ -67,19 +67,23 @@ public:
 	void StartSurvival();
 	/** SURVIVAL 2 (main menu): shattered ruined arena ("?Survival2"), 6 spear enemies/wave, shop before wave 1 & after each wave, 0 EUR start, no allies. */
 	void StartSurvival2();
-	/** GRAND CASTLE (Survival map): 1/4 (~4,096 m²) of a colossal castle's torchlit first floor ("?GrandCastle", no enemies yet). */
+	/** GRAND CASTLE (Survival map): full 4/4 First Floor (16,384 m²) of a colossal torchlit castle ("?GrandCastle", no enemies yet). */
 	void StartGrandCastle();
+	/** SURVIVAL -> BIG CASTLE: 14,400 m² torchlit fortress (Floor 1, all 4 quarters, exploration with no enemies yet). */
+	void StartBigCastle();
 	/** TEST (main menu): plain square arena with ONLY the chosen enemies and counts. */
 	void StartTest(const TestRules::FTestConfig& Config);
 	/** CASTLE DEFENCE (main menu): 3D hilltop castle, 9 days of flyer waves (CastleSurvivalRules). */
 	void StartCastleSurvival();
-	/** LABYRINTH (main menu -> level grid): reloads the map with "?NewGame?Labyrinth?LabyrinthLevel=N". */
+	/** LABYRINTH (main menu -> level grid): reloads the map with "?NewGame?Labyrinth?LabyrinthLevel=<its maze, LabyrinthRules::MazeOf>". */
 	void StartLabyrinthLevel(int32 Level);
 	bool IsLabyrinthLevelOpen(int32 Level) const { return LabyrinthRules::IsUnlocked(Level, LabyrinthHighestReached, LabyrinthOpened); }
 	/** One locked level a day: may one be played now? */
 	bool CanPlayLockedLabyrinth() const;
 	/** Plays a locked level and takes the day's go (saved at once). False = it was taken already. */
 	bool StartLockedLabyrinthLevel(int32 Level);
+	/** The page of the level grid to show first. */
+	int32 GetLabyrinthPage() const { return LabyrinthRules::PageToShow(bLabyrinth ? LabyrinthLevel : 0, LabyrinthHighestReached, LabyrinthOpened, LabyrinthBestTimes); }
 	bool AreAllLabyrinthLevelsOpen() const { return LabyrinthRules::AreAllUnlocked(LabyrinthHighestReached, LabyrinthOpened); }
 	/** The secret code: every level open for good (saved at once), no records. False = another code. */
 	bool ApplyLabyrinthCode(const FString& Typed);
@@ -100,8 +104,10 @@ public:
 	bool IsSurvival() const { return bSurvival; }
 	/** This is Survival 2 (shattered ruined arena, 6 spear enemies/wave, shop before wave 1 & after each wave, 0 EUR start, no allies). */
 	bool IsSurvival2() const { return bSurvival2; }
-	/** This is Grand Castle (Survival map: 1/4 of huge castle first floor, torchlit exploration, no enemies yet). */
+	/** This is Grand Castle (Survival map: full 4/4 First Floor, torchlit exploration, no enemies yet). */
 	bool IsGrandCastle() const { return bGrandCastle; }
+	/** This is Big Castle (Survival map: 14,400 m² Floor 1 all 4 quarters, torchlit exploration, no enemies yet). */
+	bool IsBigCastle() const { return bBigCastle; }
 	/** This is a Test sandbox (plain square arena with only the chosen enemies). */
 	bool IsTest() const { return bTest; }
 	/** This is Castle Defence (open 3D hilltop castle map, currently exploration/sandbox with no enemies). */
@@ -111,12 +117,25 @@ public:
 	int32 GetLabyrinthLevel() const { return LabyrinthLevel; }
 	int32 GetLabyrinthHighestReached() const { return LabyrinthRules::NormalizeReached(LabyrinthHighestReached); }
 	int32 GetLabyrinthLevelsBeaten() const { return LabyrinthRules::NumBeaten(LabyrinthBestTimes); }
+	int32 GetLabyrinthScore() const { return LabyrinthRules::TotalScore(LabyrinthBestTimes); }
 	double GetLabyrinthBestTime(int32 Level) const { return LabyrinthRules::BestTimeFor(LabyrinthBestTimes, Level); }
 	double GetLabyrinthElapsed() const { return LabyrinthElapsed; }
 	/** What the labyrinth has just told the player ("RED KEY!", "LOCKED ..."), empty = nothing; Key = its colour (-1 = white). */
 	const FString& GetLabyrinthMessage() const { return LabyrinthMessage; }
 	int32 GetLabyrinthMessageKey() const { return LabyrinthMessageKey; }
 	bool IsLabyrinthEscaped() const { return bLabyrinth && bLabyrinthEscaped; }
+	/** The labyrinth's enemies (LabyrinthFoes): the clock they come by, how many are still to be killed, the brute with the axe while
+	 *  he lives, and what is written big for a few seconds (a new kind comes / one is beaten: good news). */
+	const LabyrinthFoes::FRun& GetLabyrinthFoes() const { return LabyrinthFoeRun; }
+	int32 GetLabyrinthFoesLeft() const;
+	const class AEnemyCreature* GetLabyrinthBrute() const;
+	const FString& GetLabyrinthNews() const { return LabyrinthNews; }
+	bool IsLabyrinthNewsGood() const { return bLabyrinthNewsGood; }
+	/** Unlocked, or today's go at a locked one is still there. */
+	bool CanStartLabyrinthLevel(int32 Level) const { return IsLabyrinthLevelOpen(Level) || CanPlayLockedLabyrinth(); }
+	/** Screenshots / tests: one of them, its feet here (world cm). */
+	class AEnemyCreature* PlaceLabyrinthFoe(LabyrinthFoes::EFoe Foe, const FVector& Feet, float Yaw, int32 Number = 0);
+	void SkipLabyrinthTime(float Seconds) { LabyrinthFoeRun.Skip(Seconds); }
 	bool IsLabyrinthNewBest() const { return bLabyrinth && bLabyrinthNewBest; }
 	/** The level just escaped was a locked one: it is open now, with the next. */
 	bool HasOpenedLabyrinthLevel() const { return bLabyrinth && bLabyrinthOpenedLocked; }
@@ -125,13 +144,13 @@ public:
 	/** Screenshot tool: previews a recorded finish time on the grid / victory screen without modifying disk saves. */
 	void SetLabyrinthPreviewForShots(int32 Level, double ElapsedSeconds, bool bAsVictory);
 	/** Whose saved games LOAD offers here: only those of the map being played. */
-	ESaveKind GetSaveKind() const { return bCastle ? ESaveKind::Castle : (bSurvival || bSurvival2 || bGrandCastle) ? ESaveKind::Survival : ESaveKind::Lake; }
+	ESaveKind GetSaveKind() const { return bCastle ? ESaveKind::Castle : (bSurvival || bSurvival2 || bGrandCastle || bBigCastle) ? ESaveKind::Survival : ESaveKind::Lake; }
 	/** The Lake days (not any of the other modes). */
-	bool IsLakeCampaign() const { return !bSurvival && !bSurvival2 && !bGrandCastle && !bCastle && !bTest && !bMulti && !bLabyrinth; }
+	bool IsLakeCampaign() const { return !bSurvival && !bSurvival2 && !bGrandCastle && !bBigCastle && !bCastle && !bTest && !bMulti && !bLabyrinth; }
 	/** The DIFFICULTY sliders count only here (user's wish); every other mode is always at the default. */
 	bool HasDifficulty() const { return IsLakeCampaign() || bCastle; }
 	/** x every enemy's health in this mode, on top of the difficulty. */
-	float EnemyHealthFactor() const { return IsLakeCampaign() ? LevelPlans::LakeHealthFactor : 1.f; }
+	float EnemyHealthFactor() const { return IsLakeCampaign() ? LevelPlans::LakeHealthFactor : LevelPlans::EnemyHealthFactor; }
 	const TestRules::FTestConfig& GetTestConfig() const { return TestConfig; }
 	int32 GetTestTotal() const { return TestConfig.Total(); }
 	int32 GetTestKilled() const { return TestKilled; }
@@ -168,9 +187,8 @@ public:
 	void ShowBriefingForShots() { BeginBriefing(); }
 	/** Counts all but N of the level's enemies as killed. */
 	void LeaveEnemiesForShots(int32 N) { Waves.Killed = FMath::Max(0, Waves.Total() - N); }
-	class AEnemyCreature* SpawnFromWoodsForShots(bool bBrute) { return SpawnFromWoods(bBrute, 30.f, 60.f); }
-	/** Four spear creatures out of the woods close by, the player looking at them. */
-	void SpawnWoodsSpearsForShots();
+	/** One of day 12's bosses, but close to the player (35 m), so that he can be seen well in the picture. */
+	class AEnemyCreature* SpawnBossForShots(bool bBrute);
 	void SetBowGiantForShots(class AEnemyCreature* Giant);
 	/** Shop: the castle minimap (Shop::CastleMapPrice), kept for the rest of the game. */
 	bool HasCastleMap() const { return bCastleMap; }
@@ -178,6 +196,8 @@ public:
 	/** Shop: HEAL (Shop::HealPrice: 40% of the max health), in every mode; once each time the shop comes up
 	 *  (start shop, end of a day / wave), however often it is closed and opened again. */
 	Shop::EResult BuyHeal();
+	/** Shop: MAX HEALTH (Shop::MaxHealthCost: +10% of the max health now), in every mode, no limit. */
+	Shop::EResult BuyMaxHealth();
 	bool IsShopHealUsed() const { return bShopHealUsed; }
 	int32 GetCastleBestKills() const { return CastleBestKills; }
 	int32 GetCastleBestWave() const { return CastleBestWave; }
@@ -185,23 +205,18 @@ public:
 	FString GetCastleRecordLine() const { return CastleSurvivalRules::RecordLine(CastleBestWave, CastleDaysBeaten); }
 	/** Screenshot tool: all days beaten, SecondsPerDay each. */
 	void WinCastleForShots(float SecondsPerDay);
-	/** Lake levels / castle days ever beaten. EXTRAS need Lake days, SURVIVAL's maps castle days (UnlockRules);
-	 *  in the store version EXTRAS are paid content too (DayLock: pay or wait). */
-	int32 GetLakeLevelsBeaten() const { return LakeLevelsBeaten; }
+	/** Castle days ever beaten: SURVIVAL's maps need them (UnlockRules). */
 	int32 GetCastleDaysBeaten() const { return CastleDaysBeaten; }
 	/** Store version with the review code typed: everything is open and the cheat codes work (else none there). */
 	bool IsReviewer() const { return DayLock::IsStoreBuild() && Lock.bReviewer; }
 	bool AreCodesAllowed() const { return !DayLock::IsStoreBuild() || Lock.bReviewer; }
-	bool AreExtrasPaidFor() const { return !DayLock::IsStoreBuild() || Lock.AreExtrasPaidFor(); }
-	bool AreExtrasShown() const { return IsReviewer() || UnlockRules::AreExtrasShown(LakeLevelsBeaten); }
-	bool AreExtrasUnlocked() const { return IsReviewer() || UnlockRules::AreExtrasUnlocked(AreExtrasPaidFor(), LakeLevelsBeaten); }
-	/** The locked EXTRAS button: the lock screen (its wait begins only if day 10 is beaten). */
-	void ShowExtrasLocked() { ShowLocked(LakeLevelsBeaten); }
+	/** EXTRAS (every mode but the Lake): in the store version paid content, the only thing locked there (DayLock). */
+	bool AreExtrasUnlocked() const { return !DayLock::IsStoreBuild() || Lock.IsOpen(); }
+	void ShowExtrasLocked();
 	bool IsSurvivalUnlocked() const { return IsReviewer() || UnlockRules::IsSurvivalUnlocked(CastleDaysBeaten); }
-	/** Store version (DayLock): is this Lake day still locked, the lock itself, the price to show, and the once-a-frame
-	 *  look at the clock and at Google Play (called by the HUD, so it also runs in the paused menus). */
-	bool IsLakeDayLocked(int32 Day) const { return DayLock::IsStoreBuild() && !Lock.IsOpen(Day); }
-	const DayLock::FState& GetDayLock() const { return Lock; }
+	/** Store version: the price to show, and the once-a-frame look at Google Play (called by the HUD, so it also runs in the
+	 *  paused menus). */
+	const DayLock::FState& GetExtrasLock() const { return Lock; }
 	const FString& GetFullGamePrice() const { return FullGamePrice; }
 	void TickStore();
 	bool IsNewCastleKillsRecord() const { return bNewCastleKillsRecord; }
@@ -228,7 +243,11 @@ public:
 	void OnEnemyKilled(AEnemyBase* Enemy);
 	/** Lake: the machine gunner died; he stays gone until a play starts again from day 1. */
 	void OnGunnerFell() { bGunnerFallen = true; }
+	/** The player took one of the two free guns: it never lies there again in this play. */
+	void OnStartGunTaken(EWeapon Weapon) { StartGunsTaken |= PickupRules::StartGunBit(Weapon); }
 	bool HasGunnerFallen() const { return bGunnerFallen; }
+	/** On which missions the two allies help in this play. */
+	const FLakeAllies& GetAllies() const { return Allies; }
 
 	ELakeMatchState GetMatchState() const { return MatchState; }
 	int32 GetKills() const { return Kills; }
@@ -244,6 +263,8 @@ public:
 	const FDayClock& GetDayClock() const { return DayClock; }
 	/** The level's waves and how far through them the player is. */
 	const FWaveRun& GetWaves() const { return Waves; }
+	/** The minimap shows the enemies now (the last few of a wave). */
+	bool RevealsEnemies() const { return Waves.RevealsEnemies(GetAliveCounted(), SpawnQueue.Num() == 0); }
 	/** Seconds since the last enemy of the level was killed (< 0: not yet). */
 	float GetAllKilledTime() const { return AllKilledTime; }
 	/** Levels beaten in this game (the one on the end-of-level screen counts). */
@@ -275,18 +296,10 @@ public:
 	void EndDayForShots(int32 Bonus) { Euros += Bonus; EndDay(); }
 	int32 GetAliveEnemies() const;
 	int32 GetAlive(EEnemyKind Kind) const;
-	/** Living enemies of the level's waves (bCountsForLevel; not the archers in the hut or the night's spiders and trees). */
+	/** Living enemies of the level's waves (bCountsForLevel; not the archers in the hut). */
 	int32 GetAliveCounted() const;
-	/** Lake days 2-11: archers of the hut on chicken legs still to be killed (0 on other days). */
+	/** Archers of the hut on chicken legs still to be killed (0 on days without them, and on day 12). */
 	int32 GetHutArchersLeft() const { return Garrison.Left(); }
-	/** Lake night days: spiders still to be killed (0 on other days). */
-	int32 GetNightSpidersLeft() const { return GetNightLeft(EEnemyKind::Spider); }
-	/** The same for each kind of the night's extra enemies: spiders, walking trees (not the waves' ones), twisted trees. */
-	int32 GetNightLeft(EEnemyKind Kind) const { return NightSpiders.Size > 0 ? NightSpiders.ToCome(Kind) + GetNightAlive(Kind) : 0; }
-	/** Living night extras of a kind (EEnemyKind::Count = all of them). */
-	int32 GetNightAlive(EEnemyKind Kind = EEnemyKind::Count) const;
-	/** The day's enemies outside the waves (hut archers, night spiders and trees) are all dead. */
-	bool AreExtrasBeaten() const { return Garrison.Left() <= 0 && NightSpiders.IsBeaten(GetNightAlive()); }
 	/** Snapshot of mode / player HP / remaining enemies for background music selection. */
 	FMusicStateInput GetMusicState() const;
 	/** A multiplayer map's track: its own, as in the game for one. */
@@ -319,22 +332,18 @@ public:
 	virtual void BeginPlay() override;
 
 private:
-	/** One enemy: at a spawn point across the lake from the player, on the ground at GroundXY (metres, lake-local), or
+	/** One enemy: in the fog across the lake from the starting point (bAround: all round the map, day 6's last waves), on the ground at GroundXY (metres, lake-local), or
 	 *  At (a flyer's passenger). */
 	AEnemyBase* SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant = EEnemyVariant::Normal, bool bCounted = false, float FlyHeightMetres = 0.f,
-		bool bFlyerClimbsBack = true, const FVector* At = nullptr, const FVector2D* GroundXY = nullptr);
+		bool bFlyerClimbsBack = true, const FVector* At = nullptr, const FVector2D* GroundXY = nullptr, bool bAround = false);
 	/** Day 1's first wave (FWave::bOpening) is put on the map at once, before the player can move. */
 	void SpawnOpeningWave();
 	/** One unit of a wave (a single enemy, or 3 flyers whose lowest carries a passenger). Returns how many were placed. */
 	int32 SpawnUnit(const FSpawnUnit& Unit);
-	/** One spear creature of a wave (its brute / runner too): 4 of 5 out of the woods close to the player
-	 *  (SpawnRules::FWoodsShare), the others across the lake. */
-	AEnemyBase* SpawnSpear(EEnemyVariant Variant);
-	/** A spear creature out of the woods at E. */
-	AEnemyBase* SpawnSpearInWoods(EEnemyVariant Variant, const SpawnRules::FWoodsEntry& E);
-	/** The sniper rifle and the pistol lying on the grass near the player spawn. */
-	void SpawnPickups();
-	/** Level 4 only (FighterRules): the fighter across the lake (any old one goes). */
+	/** The rifle and the shotgun on the grass near the player spawn, those never taken yet (each Lake day afresh). One that
+	 *  was taken and left lying somewhere is gone the next day. */
+	void LayStartGuns();
+	/** The one level he helps on (FLakeAllies): the fighter across the lake (any old one goes). */
 	void SpawnFighter(int32 Day);
 	/** The machine gunner behind the player (his days, until he falls), or gone (bOn false). */
 	void SetGunner(bool bOn);
@@ -397,10 +406,11 @@ private:
 	void SpawnLakeBowGiant();
 	bool SpawnLakeBossBrute();
 	void TickLakeFinale(float DeltaSeconds);
-	NightSpiderRules::FRun NightSpiders;
+	/** How many of the day's enemies came from all round the map (SpawnRules::ChooseAroundEntry). */
+	int32 CameAround = 0;
 	/** One of the two, hidden in the fog, walking out at the player. */
-	class AEnemyCreature* SpawnFromWoods(bool bBrute, float MinDist, float MaxDist);
-	/** Lake days 2-12: the archers in the hut on chicken legs (HutArcherRules): the dead replaced, days 2-11 until all 18 have
+	class AEnemyCreature* SpawnBossAcross(bool bBrute);
+	/** The archers in the hut on chicken legs (HutArcherRules): the dead replaced, until all of the day's have
 	 *  come, day 12 until the day is won. */
 	void TickHutArchers(float DeltaSeconds);
 	/** Lake Day 12, the brute is dead: the enemies run off into the woods (those in the hut hide there). */
@@ -416,6 +426,12 @@ private:
 	void OfferCastleRecords();
 	/** Labyrinth: ticks elapsed escape timer and detects stepping into the Golden Exit Portal Archway. */
 	void TickLabyrinth(float DeltaSeconds);
+	/** Its enemies: they come by the clock out of sight not far away, and those left behind come round again (LakeGameModeLabyrinth.cpp). */
+	void BeginLabyrinthFoes(AFPSCharacter& Player);
+	void TickLabyrinthFoes(const ALakeWorld& Lake, AFPSCharacter& Player, float DeltaSeconds);
+	void SayLabyrinthNews(const FString& Text, bool bGood, float Seconds);
+	/** A place for a body this big (cm), MinSteps..MaxSteps cells from the player on foot, that the player can't see. */
+	bool FindLabyrinthSpot(const ALakeWorld& Lake, const AFPSCharacter& Player, float Radius, float HalfHeight, bool bFly, const AActor* Ignore, FVector& OutFeet);
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AEnemyBase>> Enemies;
@@ -438,6 +454,7 @@ private:
 	bool bSurvival = false;
 	bool bSurvival2 = false;
 	bool bGrandCastle = false;
+	bool bBigCastle = false;
 	bool bTest = false;
 	bool bCastle = false;
 	bool bLabyrinth = false;
@@ -455,6 +472,19 @@ private:
 	bool bLabyrinthEscaped = false;
 	float LabyrinthEscapeBanner = -1.f;
 	bool bLabyrinthNewBest = false;
+	LabyrinthFoes::FRun LabyrinthFoeRun;
+	float LabyrinthFoeWait = 0.f;
+	int32 LabyrinthFoeNumber = 0;
+	FString LabyrinthNews;
+	float LabyrinthNewsLeft = 0.f;
+	bool bLabyrinthNewsGood = false;
+	struct FLabyrinthTrack
+	{
+		TWeakObjectPtr<class AEnemyCreature> Foe;
+		int32 Cell = INDEX_NONE;
+		float InCell = 0.f, Lost = 0.f;
+	};
+	TArray<FLabyrinthTrack> LabyrinthTracks;
 	bool bMulti = false;
 	bool bMultiWaiting = false;
 	float MultiWaitTime = 0.f;
@@ -475,10 +505,9 @@ private:
 	void OfferCastleDayBeaten(int32 Day);
 	DayLock::FState Lock;
 	FString FullGamePrice; // empty until Google Play has told it
-	void SaveDayLock();
-	/** Shows the lock screen; its wait starts now if it hasn't yet and BeatenDay is the last free one. */
-	void ShowLocked(int32 BeatenDay);
-	void ShowDayLocked() { ShowLocked(Lock.LastOpenDay); }
+	void SaveLock();
+	/** Store version: the 14-day wait for EXTRAS begins once Lake mission 4 is beaten. True = it began now. */
+	bool BeginExtrasWait();
 	bool bNewCastleKillsRecord = false;
 	bool bNewCastleWaveRecord = false;
 	float CastlePrepElapsed = 0.f;
@@ -512,6 +541,8 @@ private:
 	bool bPlayerKilledToday = false;
 	FRunStats RunStats;
 	bool bGunnerFallen = false;
+	int32 StartGunsTaken = 0; // PickupRules::StartGunBit
+	FLakeAllies Allies;
 	FString ContinueLabel;
 	int32 Euros = 0;
 	int32 Score = 0;
@@ -519,7 +550,6 @@ private:
 	FWaveRun Waves;
 	/** Units of the current wave still to be placed (a few at a time). */
 	TArray<FSpawnUnit> SpawnQueue;
-	SpawnRules::FWoodsShare SpearWoods;
 	float SpawnDelay = 0.f;
 	float AllKilledTime = -1.f;
 	/** The soldier bought in the shop: joins at the start of the next level (in the start shop: level 1). */

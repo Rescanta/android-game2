@@ -473,24 +473,21 @@ def tex_grass_card(rng):
 	img.save(os.path.join(TEX, "T_GrassCard.png"))
 
 
-def mesh_tree_card(cell, cols=4, rows=4):
-	"""2D stand-in for a downloaded tree far away (or deep in the fog): two crossed pictures of it (T_TreeCards
-	atlas cell `cell`), 1 x 1 m with the base at z = 0 (C++ scales it to the tree's size)."""
-	m = MeshBuilder(up_normals=False)
-	u0, v0 = (cell % cols) / cols, (cell // cols) / rows
-	u1, v1 = u0 + 1 / cols, v0 + 1 / rows
-	for ax in (np.array([1.0, 0, 0]), np.array([0, 1.0, 0])):
-		v = [-ax * 0.5, ax * 0.5, -ax * 0.5 + np.array([0, 0, 1.0]), ax * 0.5 + np.array([0, 0, 1.0])]
-		m.add(v, [(0, 2, 1), (1, 2, 3)], [(u0, v1), (u1, v1), (u0, v0), (u1, v0)])
-	return m
-
-
 def mesh_sprite():
 	"""Flat picture of a far-away creature (C++ turns it to face the camera): one quad in the YZ plane facing +X,
 	1 x 1 m, base at z = 0; U runs right to left along +Y so the picture reads the right way round from the front."""
 	m = MeshBuilder(up_normals=False)
 	v = [np.array([0, -0.5, 0.0]), np.array([0, 0.5, 0.0]), np.array([0, -0.5, 1.0]), np.array([0, 0.5, 1.0])]
 	m.add(v, [(0, 1, 2), (1, 3, 2)], [(1, 1), (0, 1), (1, 0), (0, 0)])
+	return m
+
+
+def thin_tuft(tuft, keep=3, wider=2.1):
+	"""The same tuft from further away: every keep-th blade only, that much wider (SM_GrassTuftFar_<i>, far fewer triangles)."""
+	m = MeshBuilder(up_normals=True)
+	for a, b, tip in tuft.tris[::keep]:
+		mid = (a + b) / 2
+		m.add([mid + (a - mid) * wider, mid + (b - mid) * wider, tip], [(0, 1, 2)])
 	return m
 
 
@@ -1348,11 +1345,11 @@ def main():
 	tris["SM_CanopyFar"] = mesh_canopy(rng, "round", 0).write("SM_CanopyFar")
 	tris["SM_Bush"] = mesh_canopy(rng, "bush", 1).write("SM_Bush")
 	for i, kw in enumerate(GRASS_TUFTS):
-		tris["SM_GrassTuft_%d" % i] = mesh_grass_tuft(rng, **kw).write("SM_GrassTuft_%d" % i)
+		tuft = mesh_grass_tuft(rng, **kw)
+		tris["SM_GrassTuft_%d" % i] = tuft.write("SM_GrassTuft_%d" % i)
+		tris["SM_GrassTuftFar_%d" % i] = thin_tuft(tuft).write("SM_GrassTuftFar_%d" % i)
 	tris["SM_GrassCard"] = mesh_grass_card().write("SM_GrassCard")
 	tris["SM_Sprite"] = mesh_sprite().write("SM_Sprite")
-	for i in range(16):
-		tris["SM_TreeCard_%d" % i] = mesh_tree_card(i).write("SM_TreeCard_%d" % i)
 	for i in range(3):
 		tris["SM_Rock%d" % i] = mesh_rock(rng).write("SM_Rock%d" % i)
 	# Castle Defence textures & architectural meshes (own RNG stream so Lake art stays bit-identical).

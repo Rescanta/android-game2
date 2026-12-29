@@ -2,39 +2,7 @@
 
 #include "Enemy/CreatureBrain.h"
 #include "Enemy/EnemyNav.h"
-
-bool SpawnRules::IsValidSpawn(const FLakeTerrain& Terrain, const FVector2D& P, const FVector2D& PlayerXY, const FVector2D& PlayerForward, bool bNeedHidden)
-{
-	float Theta = 0.f;
-	const float S = Terrain.ShoreDistance(P.X, P.Y, &Theta);
-	const bool bInForestEdge = S > Terrain.ShoreWidth(Theta) + 0.5f;
-	const bool bInsideBoundary = Terrain.DistanceInsideBoundary(P.X, P.Y) > 1.2f;
-	const FVector2D ToSpawn = P - PlayerXY;
-	const float Dist = ToSpawn.Size();
-	const bool bFar = Dist > MinDistance;
-	const bool bInView = FVector2D::DotProduct(ToSpawn / FMath::Max(Dist, 1.f), PlayerForward.GetSafeNormal()) > 0.57f;
-	return bInForestEdge && bInsideBoundary && bFar && (!bNeedHidden || !bInView);
-}
-
-bool SpawnRules::ChooseSpawn(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, const FVector2D& PlayerForward, FRandomStream& Rng, FVector2D& OutXY)
-{
-	const float PlayerTheta = FMath::Atan2(PlayerXY.Y / Terrain.LakeRadiusY, PlayerXY.X / Terrain.LakeRadiusX);
-	for (int32 Try = 0; Try < 80; ++Try)
-	{
-		// Always across the lake from wherever the player is now (never round the side); out of view if possible (the
-		// player may be looking straight across).
-		const float Theta = PlayerTheta + UE_PI + Rng.FRandRange(-AcrossSpread, AcrossSpread);
-		const FVector2D Shore = Terrain.ShorePoint(Theta);
-		const FVector2D In = Terrain.InlandNormal(Shore.X, Shore.Y);
-		FVector2D P = Shore + In * (Terrain.ShoreWidth(Theta) + Rng.FRandRange(1.5f, 4.f));
-		if (IsValidSpawn(Terrain, P, PlayerXY, PlayerForward, Try < 40))
-		{
-			OutXY = P;
-			return true;
-		}
-	}
-	return false;
-}
+#include "Game/LevelPlan.h"
 
 float SpawnRules::ArrivalSeconds(const FLakeTerrain& Terrain, const FVector2D& From, const FVector2D& To)
 {
@@ -96,7 +64,7 @@ namespace SpawnRulesLocal
 	SpawnRules::FWoodsEntry WoodsAt(const FLakeTerrain& Terrain, float Theta)
 	{
 		const float Edge = Terrain.BoundaryDistance(Theta);
-		return { Terrain.PointAt(Theta, Edge + SpawnRules::WoodsStart), Terrain.PointAt(Theta, Edge - SpawnRules::WoodsEntryInside) };
+		return { Terrain.PointAt(Theta, Edge + SpawnRules::AcrossStart), Terrain.PointAt(Theta, Edge - SpawnRules::WoodsEntryInside) };
 	}
 
 	FVector2D HouseXY(const FLakeTerrain& Terrain)
@@ -128,42 +96,16 @@ namespace SpawnRulesLocal
 		}
 		return true;
 	}
-
-	/** The straight run from A to B doesn't end at a wall of the lake castle or the house. */
-	bool IsClearRun(const FLakeTerrain& Terrain, const FVector2D& A, const FVector2D& B)
-	{
-		if (DistToLine(HouseXY(Terrain), A, B) < 13.f)
-		{
-			return false;
-		}
-		const int32 Steps = FMath::CeilToInt(FVector2D::Distance(A, B) / 3.f);
-		for (int32 i = 0; i <= Steps; ++i)
-		{
-			const FVector2D P = FMath::Lerp(A, B, float(i) / FMath::Max(Steps, 1));
-			if (Terrain.IsNearLakeCastle(P.X, P.Y, 1.f))
-			{
-				return false;
-			}
-		}
-		return true;
-	}
 }
 
-bool SpawnRules::ChooseWoodsEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, const FVector2D& PlayerForward, float MinDist, float MaxDist, FRandomStream& Rng, FWoodsEntry& Out)
+bool SpawnRules::ChooseAcrossEntry(const FLakeTerrain& Terrain, FRandomStream& Rng, FWoodsEntry& Out)
 {
 	const TArray<FVector2D> Stones = Terrain.BigStones();
-	const FVector2D Forward = PlayerForward.GetSafeNormal();
-	for (int32 Try = 0; Try < 240; ++Try)
+	const FVector2D Start = Terrain.PlayerSpawnXY();
+	const float StartTheta = FMath::Atan2(Start.Y / Terrain.LakeRadiusY, Start.X / Terrain.LakeRadiusX);
+	for (int32 Try = 0; Try < 80; ++Try)
 	{
-		const FWoodsEntry E = SpawnRulesLocal::WoodsAt(Terrain, Rng.FRandRange(-UE_PI, UE_PI));
-		const FVector2D To = E.Entry - PlayerXY;
-		const float Dist = To.Size();
-		// (in the middle of the picture first, then anywhere, then nearer or further than asked)
-		const float Slack = Try < 160 ? 0.f : (Try - 160) * 1.f;
-		if (Dist < FMath::Max(15.f, MinDist - Slack) || Dist > MaxDist + Slack || (Try < 80 && FVector2D::DotProduct(To / Dist, Forward) < 0.8f))
-		{
-			continue;
-		}
+		const FWoodsEntry E = SpawnRulesLocal::WoodsAt(Terrain, StartTheta + UE_PI + Rng.FRandRange(-AcrossSpread, AcrossSpread));
 		if (SpawnRulesLocal::IsFree(Terrain, E, Stones))
 		{
 			Out = E;
@@ -173,31 +115,21 @@ bool SpawnRules::ChooseWoodsEntry(const FLakeTerrain& Terrain, const FVector2D& 
 	return false;
 }
 
-bool SpawnRules::ChooseCloseWoodsEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, FRandomStream& Rng, FWoodsEntry& Out)
+bool SpawnRules::ChooseAroundEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, int32 Turn, FWoodsEntry& Out)
 {
-	// Every place all round the map that would do, then one of the close ones.
-	constexpr int32 Places = 360;
 	const TArray<FVector2D> Stones = Terrain.BigStones();
-	const float Phase = Rng.FRand();
-	TArray<TPair<float, FWoodsEntry>> Found;
-	float Nearest = CloseWoodsGiveUp;
-	for (int32 i = 0; i < Places; ++i)
+	const float Theta = UE_TWO_PI * FMath::Frac(Turn * 0.618034f); // (the golden ratio: each one falls into the widest gap)
+	constexpr int32 Steps = 120;
+	for (int32 i = 0; i <= Steps; ++i)
 	{
-		const FWoodsEntry E = SpawnRulesLocal::WoodsAt(Terrain, -UE_PI + (i + Phase) * UE_TWO_PI / Places);
-		const float Dist = FVector2D::Distance(E.Entry, PlayerXY);
-		if (FMath::Min(Dist, FVector2D::Distance(E.From, PlayerXY)) >= CloseWoodsMin && Dist < CloseWoodsGiveUp && SpawnRulesLocal::IsFree(Terrain, E, Stones) && SpawnRulesLocal::IsClearRun(Terrain, E.Entry, PlayerXY))
+		// Its own direction, then ever further to either side.
+		const float Off = ((i + 1) / 2) * (i % 2 ? 1.f : -1.f) * UE_TWO_PI / Steps;
+		const FWoodsEntry E = SpawnRulesLocal::WoodsAt(Terrain, FMath::UnwindRadians(Theta + Off));
+		if (FMath::Min(FVector2D::Distance(E.Entry, PlayerXY), FVector2D::Distance(E.From, PlayerXY)) >= AroundMinDistance && SpawnRulesLocal::IsFree(Terrain, E, Stones))
 		{
-			Found.Add({ Dist, E });
-			Nearest = FMath::Min(Nearest, Dist);
+			Out = E;
+			return true;
 		}
 	}
-	// (in the wide yard the fog is ~90 m away at the nearest)
-	const float Max = FMath::Max(CloseWoodsMax, Nearest + 10.f);
-	Found.RemoveAll([Max](const TPair<float, FWoodsEntry>& F) { return F.Key > Max; });
-	if (Found.Num() == 0)
-	{
-		return false;
-	}
-	Out = Found[Rng.RandRange(0, Found.Num() - 1)].Value;
-	return true;
+	return false;
 }

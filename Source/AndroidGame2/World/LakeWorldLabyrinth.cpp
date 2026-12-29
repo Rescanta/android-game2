@@ -98,7 +98,8 @@ void ALakeWorld::BuildLabyrinth()
 
 	// The torches' light, worked out beforehand (tools/bake-light.sh): every storey that daylight doesn't reach.
 	const int32 TorchStoreys = Theme.bRoof || Theme.bNight ? Maze.Floors : Maze.Floors - 1;
-	if (TorchStoreys > 0)
+	const bool bLamps = LabyrinthThemes::HasLamps(Terrain.LabyrinthLevel);
+	if (TorchStoreys > 0 && !bLamps)
 	{
 		const float TopM = FMaze::FloorZ(TorchStoreys - 1) + (IsIndoors(TorchStoreys - 1) ? FloorHeightM : TopWallHeightM);
 		UseBakedLight(FString::Printf(TEXT("Labyrinth%d"), Terrain.LabyrinthLevel), FVector(-Maze.HalfX() - 0.5f, -Maze.HalfY() - 0.5f, -0.4f),
@@ -155,7 +156,8 @@ void ALakeWorld::BuildLabyrinth()
 	if (Theme.bRoof)
 	{
 		const float RoofZ = FMaze::FloorZ(Maze.Floors);
-		BoxM(WallIn, FullSlab.Min.X, FullSlab.Max.X, FullSlab.Min.Y, FullSlab.Max.Y, RoofZ - SlabThickM, RoofZ);
+		// (Without clues: like the ceilings below, which are the next storey's floor. Else one could tell the top storey.)
+		BoxM(Theme.bNoClues ? FloorIn : WallIn, FullSlab.Min.X, FullSlab.Max.X, FullSlab.Min.Y, FullSlab.Max.Y, RoofZ - SlabThickM, RoofZ);
 	}
 
 	// Floors 1 and 2: subtract stairwell voids & drop-shaft holes, then emit merged non-overlapping rectangles.
@@ -200,6 +202,9 @@ void ALakeWorld::BuildLabyrinth()
 	}
 
 	// ------------------------------------------------------------------ 2. Merged Stone Walls & Junction Posts
+	// Walls along X go on through the corners they cross instead of ending at a post there: about a fifth fewer pieces. Only the newer
+	// levels: the older ones' torch light was worked out for the pieces they have (tools/bake-light.sh).
+	const bool bLongWalls = Terrain.LabyrinthLevel >= 13;
 	for (int32 F = 0; F < Maze.Floors; ++F)
 	{
 		const float Z0 = FMaze::FloorZ(F);
@@ -217,7 +222,7 @@ void ALakeWorld::BuildLabyrinth()
 				return false;
 			}
 			// Straight-through interior vertices merge directly into their horizontal or vertical wall run!
-			if (bW && bE && !bN && !bS) { return false; }
+			if (bW && bE && (bLongWalls || (!bN && !bS))) { return false; }
 			if (bN && bS && !bW && !bE) { return false; }
 			return true;
 		};
@@ -271,7 +276,9 @@ void ALakeWorld::BuildLabyrinth()
 				}
 				const int32 StartY = Y;
 				++Y;
-				while (Y < Maze.SizeY && Maze.HasWallX(F, EdgeX, Y) && !IsJunctionPost(EdgeX, Y))
+				// (A wall along X that goes on through here ends this one too.)
+				auto IsCrossed = [&](int32 VY) { return (EdgeX > 0 && Maze.HasWallY(F, EdgeX - 1, VY)) || (EdgeX < Maze.SizeX && Maze.HasWallY(F, EdgeX, VY)); };
+				while (Y < Maze.SizeY && Maze.HasWallX(F, EdgeX, Y) && !IsJunctionPost(EdgeX, Y) && !IsCrossed(Y))
 				{
 					++Y;
 				}
@@ -354,7 +361,11 @@ void ALakeWorld::BuildLabyrinth()
 		// Iron bracket + sconce cup (non-colliding visual detail).
 		BoxM(IsIndoors(Storey) ? IronIn : IronMat, P.X - 0.08f, P.X + 0.08f, P.Y - 0.08f, P.Y + 0.08f, P.Z - 0.42f, P.Z, false);
 		BoxM(FlameMat, P.X - 0.07f, P.X + 0.07f, P.Y - 0.07f, P.Y + 0.07f, P.Z, P.Z + 0.06f, false); // embers
-		AddTorchFire(FVector(P.X, P.Y, P.Z + 0.03f), FVector(P.X + OutNormal.X * 0.8f, P.Y + OutNormal.Y * 0.8f, P.Z + 0.4f), Storey < TorchStoreys ? 6.f : 0.f);
+		AddTorchFire(FVector(P.X, P.Y, P.Z + 0.03f), FVector(P.X + OutNormal.X * 0.8f, P.Y + OutNormal.Y * 0.8f, P.Z + 0.4f), Storey < TorchStoreys && !bLamps ? 6.f : 0.f);
+		if (bLamps && Storey < TorchStoreys)
+		{
+			AddLabyrinthTorchLamp(FVector(P.X + OutNormal.X * 0.7f, P.Y + OutNormal.Y * 0.7f, P.Z + 0.4f), 26.f);
+		}
 	};
 
 	// Low stone curb warning edges on drop-shaft openings + a torch on the back wall of each shaft alcove.
@@ -405,8 +416,10 @@ void ALakeWorld::BuildLabyrinth()
 					continue;
 				}
 				// Mount on the first closed wall of this cell.
-				for (int32 D = 0; D < 4; ++D)
+				const int32 First = Theme.bNoClues ? int32(GetTypeHash(FIntVector(X, Y, F)) % 4) : 0;
+				for (int32 Try = 0; Try < 4; ++Try)
 				{
+					const int32 D = (First + Try) % 4;
 					if (!C.IsOpen(D))
 					{
 						const FVector2D Center = Maze.CellCenterXY(X, Y);
@@ -598,6 +611,73 @@ UPointLightComponent* ALakeWorld::AddLabyrinthLamp(const FVector& AtM, bool bInd
 	return Lamp;
 }
 
+void ALakeWorld::AddLabyrinthTorchLamp(const FVector& AtM, float Candelas)
+{
+	const LabyrinthLayout::FMaze& Maze = LabyrinthLayout::GetMaze(Terrain.LabyrinthLevel);
+	const bool bIndoors = Maze.FloorAt(AtM.Z) < Maze.Floors - 1 || LabyrinthThemes::Get(Terrain.LabyrinthLevel).bRoof;
+	UPointLightComponent* const Lamp = AddLabyrinthLamp(AtM, bIndoors, Candelas, BakedTorchColor, LabyrinthLampRadiusM * 100.f);
+	Lamp->SetVisibility(false);
+	LabyrinthLamps.Add(Lamp);
+}
+
+void ALakeWorld::UpdateLabyrinthLamps(const FVector& Eye)
+{
+	using namespace LabyrinthLayout;
+	if (LabyrinthLamps.Num() == 0)
+	{
+		return;
+	}
+	const FMaze& Maze = GetMaze(Terrain.LabyrinthLevel);
+	const FVector At = ToMetres(Eye);
+	const FIntPoint XY = Maze.WorldToCell(At.X, At.Y);
+	const int32 Cell = Maze.Index(XY.X, XY.Y, Maze.FloorAt(At.Z - 1.6f));
+	if (Cell == LabyrinthLampsCell)
+	{
+		return;
+	}
+	LabyrinthLampsCell = Cell;
+	const TArray<uint8> Seen = Maze.CellsInSight(Cell);
+	constexpr int32 Reach = 3; // cells
+	static_assert(LabyrinthLampRadiusM < (Reach - 0.5f) * CellSizeM);
+	for (UPointLightComponent* Lamp : LabyrinthLamps)
+	{
+		// Its light goes through walls and floors (no shadows): on if any cell within its reach is in sight.
+		const FVector L = Lamp->GetRelativeLocation() / 100.;
+		const FIntPoint C = Maze.WorldToCell(L.X, L.Y);
+		bool bOn = false;
+		for (int32 F = 0; F < Maze.Floors && !bOn; ++F)
+		{
+			const double DZ = FMath::Max3(0., FMaze::FloorZ(F) - L.Z, L.Z - FMaze::FloorZ(F) - TopWallHeightM);
+			for (int32 Y = FMath::Max(0, C.Y - Reach); Y <= FMath::Min(Maze.SizeY - 1, C.Y + Reach) && !bOn; ++Y)
+			{
+				for (int32 X = FMath::Max(0, C.X - Reach); X <= FMath::Min(Maze.SizeX - 1, C.X + Reach) && !bOn; ++X)
+				{
+					if (Seen[Maze.Index(X, Y, F)])
+					{
+						const FVector2D Mid = Maze.CellCenterXY(X, Y);
+						const double DX = FMath::Max(0., FMath::Abs(L.X - Mid.X) - CellSizeM * 0.5), DY = FMath::Max(0., FMath::Abs(L.Y - Mid.Y) - CellSizeM * 0.5);
+						bOn = DX * DX + DY * DY + DZ * DZ < FMath::Square(LabyrinthLampRadiusM);
+					}
+				}
+			}
+		}
+		if (Lamp->IsVisible() != bOn)
+		{
+			Lamp->SetVisibility(bOn);
+		}
+	}
+}
+
+const FLabyrinthNav& ALakeWorld::GetLabyrinthNav() const
+{
+	if (!LabyrinthNav.IsBuilt())
+	{
+		LabyrinthNav.Build(LabyrinthLayout::GetMaze(Terrain.LabyrinthLevel), !LabyrinthThemes::Get(Terrain.LabyrinthLevel).bRoof);
+	}
+	LabyrinthNav.SetOpenDoors(LabyrinthRun.bOpen);
+	return LabyrinthNav;
+}
+
 void ALakeWorld::BuildLabyrinthGates()
 {
 	using namespace LabyrinthLayout;
@@ -684,7 +764,8 @@ void ALakeWorld::BuildLabyrinthGates()
 		USceneComponent* const Panel = Mover(At, Turn);
 		LabyrinthGateMovers.Add(Panel);
 		const float W = ClearWidthM;
-		UMaterialInterface* const BeamMat = bIndoors ? Shade(Wood) : Wood;
+		UMaterialInterface* const Beam = Theme.Pictures > 0 ? MatLabyrinthWall.Get() : Wood; // (no other picture in there)
+		UMaterialInterface* const BeamMat = bIndoors ? Shade(Beam) : Beam;
 		UMaterialInterface* const Iron = bIndoors ? Shade(MatMetal) : MatMetal.Get();
 		Add(Frame, CubeMesh, BeamMat, bIndoors, { { FVector(0.f, 0.f, BeamZ + BeamH * 0.5f), FVector(0.5f, W, BeamH) },
 			{ FVector(0.f, W * 0.5f - 0.14f, BeamZ * 0.5f), FVector(0.42f, 0.28f, BeamZ) }, { FVector(0.f, -W * 0.5f + 0.14f, BeamZ * 0.5f), FVector(0.42f, 0.28f, BeamZ) } });
@@ -811,7 +892,7 @@ void ALakeWorld::BuildLabyrinthProps(int32 TorchStoreys)
 		{
 			return G.Floor == P.Floor && ((G.X == P.X && G.Y == P.Y) || (G.X + DirDX[G.Dir] == P.X && G.Y + DirDY[G.Dir] == P.Y));
 		});
-		if (bGate || Rng.FRand() < 0.35f)
+		if (bGate || Rng.FRand() < Theme.EmptyDeadEnds)
 		{
 			continue;
 		}
@@ -853,7 +934,12 @@ void ALakeWorld::BuildLabyrinthProps(int32 TorchStoreys)
 		if (Prop.bFire)
 		{
 			const FVector Bowl(XY.X, XY.Y, FMaze::FloorZ(P.Floor) + Prop.HeightM * 0.96f);
-			AddTorchFire(Bowl, Bowl + FVector(0.f, 0.f, 0.5f), P.Floor < TorchStoreys ? 9.f : 0.f, 74.f, 120.f);
+			const bool bLamp = LabyrinthThemes::HasLamps(Terrain.LabyrinthLevel);
+			AddTorchFire(Bowl, Bowl + FVector(0.f, 0.f, 0.5f), P.Floor < TorchStoreys && !bLamp ? 9.f : 0.f, 74.f, 120.f);
+			if (bLamp && P.Floor < TorchStoreys)
+			{
+				AddLabyrinthTorchLamp(Bowl + FVector(0.f, 0.f, 0.8f), 30.f);
+			}
 		}
 	}
 }

@@ -135,9 +135,9 @@ bool FLakeCastlePlacementTest::RunTest(const FString& Parameters)
 	for (int32 i = 0; i < 20; ++i)
 	{
 		SpawnRules::FWoodsEntry Entry;
-		if (SpawnRules::ChooseWoodsEntry(T, Spawn, FVector2D(0.f, 1.f), 60.f, 220.f, Rng, Entry))
+		if (SpawnRules::ChooseAcrossEntry(T, Rng, Entry))
 		{
-			TestFalse(TEXT("Woods boss entry avoids castle"), T.IsNearLakeCastle(Entry.Entry.X, Entry.Entry.Y, 7.5f));
+			TestFalse(TEXT("Entry across the lake avoids castle"), T.IsNearLakeCastle(Entry.Entry.X, Entry.Entry.Y, 7.5f));
 		}
 	}
 	return true;

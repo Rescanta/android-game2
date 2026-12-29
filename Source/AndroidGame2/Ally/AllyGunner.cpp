@@ -1,4 +1,5 @@
 #include "Ally/AllyGunner.h"
+#include "Ally/AllyGrip.h"
 
 #include "Game/Cover.h"
 #include "Ally/AllyLook.h"
@@ -65,7 +66,7 @@ namespace GunnerModel
 	void BuildKnife(AActor* Owner, USceneComponent* Root, const FWeaponModelKit& Kit)
 	{
 		using WeaponModels::AddPart;
-		AddPart(Owner, Root, Kit.Cube, Kit.Black ? Kit.Black : Kit.Wood, FVector(4.f, 0, 0), FVector(11.f, 3.f, 3.5f)); // handle
+		AddPart(Owner, Root, Kit.Cube, Kit.Black ? Kit.Black : Kit.Wood, FVector(4.f, 0, 0), FVector(11.f, 2.2f, 2.8f)); // handle
 		AddPart(Owner, Root, Kit.Cube, Kit.Metal, FVector(10.f, 0, 0), FVector(2.f, 6.f, 5.f));                         // guard
 		AddPart(Owner, Root, Kit.Cube, Kit.Metal, FVector(22.f, 0, 0.5f), FVector(22.f, 1.f, 4.f));                    // blade
 		AddPart(Owner, Root, Kit.Cube, Kit.White ? Kit.White : Kit.Metal, FVector(22.f, 0, -1.8f), FVector(22.f, 1.2f, 0.6f)); // edge
@@ -197,43 +198,42 @@ void AAllyGunner::BuildGear()
 		return;
 	}
 	FName Hand = NAME_None;
-	FVector Fist = FVector::ZeroVector;
 	if (Model && Model->GetSkeletalMeshAsset())
 	{
 		const FReferenceSkeleton& Ref = Model->GetSkeletalMeshAsset()->GetRefSkeleton();
 		Hand = GunnerModel::FindBone(Ref, TEXT("RightHand"));
-		const FName Knuckle = GunnerModel::FindBone(Ref, TEXT("RightHandMiddle1"));
-		if (Hand != NAME_None && Knuckle != NAME_None)
-		{
-			const FTransform HandCS = GunnerModel::BindTransform(Ref, Hand);
-			Fist = HandCS.InverseTransformPosition((HandCS.GetLocation() + GunnerModel::BindTransform(Ref, Knuckle).GetLocation()) * 0.5f);
-		}
+		const float Scale = Model->GetRelativeScale3D().X;
+		GunGrip = FWeaponGrip::Make(Ref, false, AllyGrip::MachineGunGrip, AllyGrip::MachineGunScale, Scale);
+		GunForeEnd = FWeaponGrip::Make(Ref, true, AllyGrip::MachineGunForeEnd, AllyGrip::MachineGunScale, Scale);
+		KnifeGrip = FWeaponGrip::Make(Ref, false, AllyGrip::Knife, AllyGrip::KnifeScale, Scale);
 	}
-	auto MakePivot = [&]()
+	auto MakePivot = [&](const FWeaponGripPtr& Grip)
 	{
 		USceneComponent* C = NewObject<USceneComponent>(this);
 		if (Model && Hand != NAME_None)
 		{
 			C->SetupAttachment(Model, Hand);
-			C->SetRelativeLocation(Fist);
+			if (Grip)
+			{
+				C->SetRelativeLocationAndRotation(Grip->WeaponInHand.GetLocation(), Grip->WeaponInHand.GetRotation());
+			}
 		}
 		else
 		{
 			C->SetupAttachment(GetCapsuleComponent());
 			C->SetRelativeLocation(FVector(30.f, 18.f, 20.f));
 		}
-		C->SetUsingAbsoluteRotation(true);
 		C->SetUsingAbsoluteScale(true); // the skeleton carries the FBX unit scale; gear keeps its own size
 		C->RegisterComponent();
 		return C;
 	};
-	GunPivot = MakePivot();
-	GunPivot->SetWorldScale3D(FVector(2.15f));
+	GunPivot = MakePivot(GunGrip);
+	GunPivot->SetWorldScale3D(FVector(AllyGrip::MachineGunScale));
 	WeaponModels::Build(this, GunPivot, EWeapon::MachineGun, Kit);
 	Flash = WeaponModels::AddPart(this, GunPivot, Kit.Sphere, Kit.Flash, GunnerModel::MuzzleOffset() + FVector(3.f, 0, 0), FVector(8.5f, 6.f, 6.f));
 	Flash->SetVisibility(false);
-	KnifePivot = MakePivot();
-	KnifePivot->SetWorldScale3D(FVector(1.3f));
+	KnifePivot = MakePivot(KnifeGrip);
+	KnifePivot->SetWorldScale3D(FVector(AllyGrip::KnifeScale));
 	GunnerModel::BuildKnife(this, KnifePivot, Kit);
 	KnifePivot->SetVisibility(false, true);
 }
@@ -268,6 +268,19 @@ float AAllyGunner::TakeDamage(float DamageAmount, const FDamageEvent& DamageEven
 		UE_LOG(LogAllyGunner, Log, TEXT("Gunner fell"));
 	}
 	return DamageAmount;
+}
+
+void AAllyGunner::HoldForShots(FGunnerBrain::EState State, float Progress, float Speed, float Phase)
+{
+	bHeldForShots = true;
+	Health = 1.e9f;
+	HeldSpeed = Speed;
+	HeldPhase = Phase;
+	Brain.State = State;
+	const bool bMelee = State == FGunnerBrain::EState::Knife || State == FGunnerBrain::EState::Kick;
+	Brain.MeleeLeft = bMelee ? (1.f - Progress) * GunnerRules::MeleeTime : 0.f;
+	CurrentKick = KickClips.Num() > 0 ? KickClips[0] : nullptr;
+	GetCharacterMovement()->DisableMovement();
 }
 
 FVector AAllyGunner::MuzzleLocation() const
@@ -360,6 +373,11 @@ void AAllyGunner::CatchUp(const FVector2D& To)
 void AAllyGunner::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (bHeldForShots)
+	{
+		Animate(DeltaSeconds);
+		return;
+	}
 	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
 	if (!IsDead())
 	{
@@ -527,14 +545,6 @@ void AAllyGunner::Animate(float DeltaSeconds)
 			}
 			KnifePivot->SetVisibility(bKnife, true);
 		}
-		const FRotator Facing = GetActorRotation();
-		float Pitch = 0.f;
-		if (const AEnemyBase* Enemy = Target.Get(); Enemy && Brain.State == FGunnerBrain::EState::Shoot)
-		{
-			Pitch = FMath::Clamp((Enemy->GetAimPoint() - MuzzleLocation()).Rotation().Pitch, -40.f, 60.f);
-		}
-		GunPivot->SetWorldRotation(FRotator(Pitch, Facing.Yaw, 0.f));
-		KnifePivot->SetWorldRotation(FRotator(FMath::Lerp(40.f, -50.f, Brain.MeleeProgress()), Facing.Yaw - 30.f, 0.f));
 	}
 	if (Flash && FlashTime > 0.f)
 	{
@@ -560,7 +570,7 @@ void AAllyGunner::Animate(float DeltaSeconds)
 	}
 	ModelAnim->BeginPose();
 	// Legs: forwards or backwards (he often walks backwards while watching the player's back), shooting or not.
-	const FVector V = GetVelocity();
+	const FVector V = bHeldForShots ? GetActorForwardVector() * HeldSpeed : GetVelocity();
 	const float Speed = V.Size2D();
 	const float Along = FVector::DotProduct(V.GetSafeNormal2D(), GetActorForwardVector());
 	const bool bShooting = Brain.State == FGunnerBrain::EState::Shoot;
@@ -584,18 +594,49 @@ void AAllyGunner::Animate(float DeltaSeconds)
 			Rate = Speed / GunnerRules::WalkSpeed;
 		}
 	}
-	LegTime += DeltaSeconds * Rate;
+	LegTime = bHeldForShots && Legs ? HeldPhase * Legs->GetPlayLength() : LegTime + DeltaSeconds * Rate;
 	ModelAnim->SetClip(Legs, LegTime);
 	// Knife slash / kick over the top, faded in and out.
 	UAnimSequence* Melee = Brain.MeleeLeft > 0.f ? (Brain.State == FGunnerBrain::EState::Kick ? CurrentKick.Get() : KnifeClip.Get()) : nullptr;
+	float MeleeWeight = 0.f;
 	if (Melee)
 	{
 		const float P = Brain.MeleeProgress();
-		const float Weight = FMath::Min(1.f, FMath::Min(P, 1.f - P) * 6.f);
-		ModelAnim->SetOverlay(Melee, P * Melee->GetPlayLength(), Weight);
+		MeleeWeight = FMath::Min(1.f, FMath::Min(P, 1.f - P) * 6.f);
+		ModelAnim->SetOverlay(Melee, P * Melee->GetPlayLength(), MeleeWeight);
 	}
 	else
 	{
 		ModelAnim->SetOverlay(nullptr, 0.f, 0.f);
 	}
+	HoldGear(DeltaSeconds, Speed, MeleeWeight);
+}
+
+void AAllyGunner::HoldGear(float DeltaSeconds, float Speed, float MeleeWeight)
+{
+	using AllyGrip::FPose;
+	FWeaponHold Hold;
+	Hold.ActorToMesh = Model->GetRelativeRotation().Quaternion().Inverse();
+	Hold.ModelScale = Model->GetComponentScale().X;
+	if (KnifePivot && KnifePivot->IsVisible())
+	{
+		Hold.Main = KnifeGrip; // the clip's hand cuts with it
+		Hold.MainFist = 1.f;
+		ModelAnim->SetHold(Hold);
+		return;
+	}
+	const AEnemyBase* Enemy = Target.Get();
+	const bool bAim = Brain.State == FGunnerBrain::EState::Shoot;
+	const float Pitch = bAim && Enemy ? FMath::Clamp((Enemy->GetAimPoint() - GetActorLocation() - FVector(0, 0, 45.f)).Rotation().Pitch, -40.f, 60.f) : 0.f;
+	const float Aim = bAim ? 1.f : 0.f, Run = Speed > 450.f && !bAim ? 1.f : 0.f;
+	AimAlpha = bHeldForShots ? Aim : FMath::FInterpTo(AimAlpha, Aim, DeltaSeconds, 14.f);
+	RunAlpha = bHeldForShots ? Run : FMath::FInterpTo(RunAlpha, Run, DeltaSeconds, 8.f);
+	AimPitch = bHeldForShots ? Pitch : FMath::FInterpTo(AimPitch, Pitch, DeltaSeconds, 14.f);
+	const FPose Ready{ FVector(24.f, -8.f, -30.f), FRotator(-12.f, -22.f, 0.f).Quaternion(), FMath::Max(0.3f, MeleeWeight) };
+	const FPose Across{ FVector(26.f, -14.f, -30.f), FRotator(18.f, -58.f, 0.f).Quaternion(), 0.6f };
+	FPose Pose = FPose::Mix(FPose::Mix(Ready, Across, RunAlpha), AllyGrip::Shouldered(FVector(37.f, 0.f, 1.f), AimPitch), AimAlpha);
+	Hold.Main = GunGrip;
+	Hold.Other = GunForeEnd;
+	Pose.Put(Hold, 1.f);
+	ModelAnim->SetHold(Hold);
 }

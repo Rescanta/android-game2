@@ -21,7 +21,7 @@ int32 FTreeImpostorRules::PictureFor(const FString& MeshName)
 	{
 		return 15;
 	}
-	// Atlas order (tools/art/tree_cards.py via build-content.sh): Pine_1..5, Tree_1..5, TwistedTree_1..5, the old tree.
+	// Order of the pictures (tools/build-tree-views.sh): Pine_1..5, Tree_1..5, TwistedTree_1..5, the old tree.
 	const TCHAR* Kinds[] = { TEXT("SM_QT_Pine_"), TEXT("SM_QT_Tree_"), TEXT("SM_QT_TwistedTree_") };
 	for (int32 K = 0; K < 3; ++K)
 	{

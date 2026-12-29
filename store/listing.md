@@ -31,6 +31,10 @@
     • Two more maps, Fog and Ruins: how long can you last?
     • Opens when you beat day 3 in the castle
 
+    LABYRINTH
+    • 38 mazes without a minimap, from a quick warm-up to really lost
+    • The longer you take, the stronger the monsters inside
+
     MULTIPLAYER
     • Two phones on the same Wi-Fi, one team
 
@@ -38,7 +42,7 @@
     • Pistol, shotgun, sniper rifle, machine gun, laser, electricity gun, rockets, grenades, C4, dynamite and even a gun that builds walls
     • Upgrade damage, reload speed, firing speed and ammo
 
-    NO ADS. The first 10 lake missions are free. The last 2 missions, Castle Defence, Survival and Multiplayer open 41 days after you complete mission 10, or right away with a single purchase (Castle Defence, Survival and Multiplayer appear in the menu once Lake mission 4 is completed).
+    NO ADS. All 12 lake missions are free. EXTRAS (Labyrinth, Castle Defence, Survival and Multiplayer) open with a single purchase, or for free 14 days after you beat mission 4.
 
 **Category**: Game > Action. **Tags**: Shooter, First-person shooter, Action, Offline.
 **Contact email**: your choice; everybody can see it. **Website**: not needed.
@@ -61,6 +65,6 @@
 **The purchase** (Monetize > Products > One-time products > `full_game`)
 
     Name:         Full game
-    Description:  Opens all Lake missions and EXTRAS for good, without waiting. EXTRAS also need Lake mission 4 beaten.
+    Description:  Opens EXTRAS for good: Labyrinth, Castle Defence, Survival and Multiplayer.
 
 Never write a price in any text: Google shows each player the price in their own country and currency.

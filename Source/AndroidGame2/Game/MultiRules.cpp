@@ -8,6 +8,7 @@ const MultiRules::FMapInfo& MultiRules::Get(EMap Map)
 		{ SurvivalMaps::Get(SurvivalMaps::EMap::Fog).Name, TEXT("thick fog"), SurvivalMaps::Get(SurvivalMaps::EMap::Fog).Texture, TEXT("Fog") },
 		{ SurvivalMaps::Get(SurvivalMaps::EMap::Ruins).Name, TEXT("broken arena"), SurvivalMaps::Get(SurvivalMaps::EMap::Ruins).Texture, TEXT("Ruins") },
 		{ SurvivalMaps::Get(SurvivalMaps::EMap::GrandCastle).Name, TEXT("36 dark halls"), SurvivalMaps::Get(SurvivalMaps::EMap::GrandCastle).Texture, TEXT("GrandCastle") },
+		{ SurvivalMaps::Get(SurvivalMaps::EMap::BigCastle).Name, TEXT("ancient fortress"), SurvivalMaps::Get(SurvivalMaps::EMap::BigCastle).Texture, TEXT("BigCastle") },
 		{ TEXT("NOTHINGNESS"), TEXT("plain empty square"), TEXT("/Game/UI/T_MapNothingness.T_MapNothingness"), TEXT("Nothingness") },
 	};
 	return Maps[FMath::Clamp(int32(Map), 0, NumMaps - 1)];

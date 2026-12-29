@@ -5,6 +5,7 @@
 #include "Game/MultiRules.h"
 #include "World/BakedLight.h"
 #include "World/GrandCastleNav.h"
+#include "World/LabyrinthNav.h"
 #include "World/LabyrinthLayout.h"
 #include "World/LakeTerrain.h"
 #include "World/ShadowPainter.h"
@@ -109,16 +110,25 @@ public:
 	bool IsRuins() const { return Terrain.bRuins; }
 	/** LABYRINTH: the stone mazes of World/LabyrinthLayout, one per level. */
 	bool IsLabyrinth() const { return Terrain.bLabyrinth; }
+	/** Which MAZE it is (the level it is in the menu: LabyrinthRules::LevelOf). */
 	int32 GetLabyrinthLevel() const { return Terrain.LabyrinthLevel; }
 	/** One frame of a labyrinth being played: keys, doors and one-way gates for a player whose feet are here (world cm). */
 	LabyrinthLayout::FRun::FEvents TickLabyrinth(const FVector& PlayerFeet, float DeltaSeconds);
 	const LabyrinthLayout::FRun& GetLabyrinthRun() const { return LabyrinthRun; }
 	/** GRAND CASTLE (Survival map): full 4/4 First Floor (16,384 m², 36 torchlit halls) of a huge medieval castle. */
 	bool IsGrandCastle() const { return Terrain.bGrandCastle; }
+	/** SURVIVAL -> BIG CASTLE: 18,000 m² torchlit fortress (Floor 1 + Floor 2 Q1, no enemies yet). */
+	bool IsBigCastle() const { return Terrain.bBigCastle; }
+	class UBigCastleTorchesComponent* GetBigCastleTorches() const { return BigCastleTorches; }
 	/** The torch light worked out beforehand for this map's rooms (IsUsed() false: it has none). */
 	const FBakedLight& GetBakedLight() const { return BakedLight; }
 	/** GRAND CASTLE: nothing there is lit by a lamp, so the "sun" plays the torch light around the camera for everything that moves. */
 	void UpdateMoversLight(const FVector& Eye, float DeltaSeconds);
+	/** Labyrinth levels after 13: switches the torches' lamps for somebody looking from here (world cm). A lamp comes on a cell before
+	 *  anything it lights could be seen, so nothing pops. */
+	void UpdateLabyrinthLamps(const FVector& Eye);
+	const TArray<TObjectPtr<UPointLightComponent>>& GetLabyrinthLamps() const { return LabyrinthLamps; }
+	static constexpr float LabyrinthLampRadiusM = 10.5f;
 	/** CASTLE DEFENCE: invisible outer cliff rail (blocks player/ground allies; flyers ignore it). */
 	UInstancedStaticMeshComponent* GetCastleBoundary() const { return CastleBoundary; }
 	/** SURVIVAL: the fog for a viewer there (thinnest in the middle of the field, SurvivalRules::VisibleMetres). */
@@ -142,7 +152,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Lake")
 	bool bPreviewInEditor = true;
 
-	/** Density multiplier for the separate trees, rocks and bushes in the meadow (the dense forest is one mesh). */
+	/** Density multiplier for the separate trees and rocks in the meadow (the dense forest is one mesh). */
 	UPROPERTY(EditAnywhere, Category = "Lake", meta = (ClampMin = "0.2", ClampMax = "2.0"))
 	float ForestDensity = 1.f;
 
@@ -154,9 +164,13 @@ public:
 
 	/** The grass: procedural tufts (SM_GrassTuft_<n>, M_Grass with wind) in a dense patch that follows the camera. */
 	UGrassRingComponent* GetGrassRing() const { return GrassRing; }
+	/** The 3D trees in the fog use this simple version of their model (2: a tenth of the bark's triangles, every leaf, same bark picture, tools/art/tree_lods.py; 0: by distance). */
+	static constexpr int32 FogTreeLod = 2;
+	void SetFogTreeLod(int32 Lod);
+	const TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>>& GetFogTreeLayers() const { return FogTreeLayers; }
 	class UTreeImpostorComponent* GetTreeSwap() const { return TreeSwap; }
-	UGrassRingComponent* GetAimGrass() const { return AimGrass; }
 	UGrassRingComponent* GetFarGrass() const { return FarGrass; }
+	class UGrassFieldComponent* GetGrassField() const { return GrassField; }
 	/** Applies FGameSettings::Get().Grass to the 3D/2D grass patches immediately (SETTINGS -> GRASS). */
 	void ApplyGrassQuality();
 
@@ -203,6 +217,8 @@ public:
 	/** GRAND CASTLE: the way through its halls (made on first use; ALakeGameMode asks for it while the map loads), with the
 	 *  wall-gun walls standing now. */
 	FGrandCastleNav& GetGrandCastleNav() const;
+	/** LABYRINTH: the enemies' way through it (made on first use), with the doors opened so far. */
+	const FLabyrinthNav& GetLabyrinthNav() const;
 	/** The invisible wall round the lake map just inside the fog (bosses coming out of the woods walk through it). */
 	UInstancedStaticMeshComponent* GetBoundary() const { return Boundary; }
 
@@ -244,8 +260,8 @@ public:
 	/** Lake map house: always stands intact on every day (never turns into ruins). */
 	static bool IsHouseRuinedOnDay(int32 Day) { return false; }
 	void SetHouseRuined(bool bRuined);
-	/** The hut on chicken legs is missing on day 1 of the Lake and there on every other day. */
-	static bool IsChickenHutOnDay(int32 Day) { return Day > 1; }
+	/** The hut on chicken legs is there only on days with archers in it (HutArcherRules::IsHutOnDay). */
+	static bool IsChickenHutOnDay(int32 Day);
 	void SetChickenHutPresent(bool bPresent);
 	bool IsHouseRuined() const { return bHouseRuined; }
 
@@ -346,6 +362,8 @@ private:
 	/** The indoor version of a material: what wears it gets no sunlight, only the sky's and the baked torch light. */
 	UMaterialInterface* Shade(UMaterialInterface* Mat);
 	static constexpr const TCHAR* ShadeSuffix = TEXT("_Shade");
+	/** SURVIVAL -> BIG CASTLE: Floor 1 (4/4) + Floor 2 (1/4) torchlit medieval fortress (World/LakeWorldBigCastle.cpp). */
+	void BuildBigCastle();
 	/** Torch light's colour in the baked materials (parameter BakedColor). */
 	static const FLinearColor BakedTorchColor;
 	/** Torch light worked out beforehand (World/BakedLight.h): the box it covers in this map, in metres from the actor (turned by
@@ -378,6 +396,10 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<class UBoxComponent>> LabyrinthGateBlocks;
 	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> LabyrinthKeyMovers;
 	float LabyrinthClock = 0.f;
+	/** Levels after 13: their torches are real lamps, on only where their light could be seen (UpdateLabyrinthLamps). */
+	UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> LabyrinthLamps;
+	int32 LabyrinthLampsCell = INDEX_NONE;
+	void AddLabyrinthTorchLamp(const FVector& AtM, float Candelas);
 	/** GRAND CASTLE (Survival map): Southwest 1/4 (~4,096 m²) of a colossal castle's first floor (World/LakeWorldGrandCastle.cpp). */
 	void BuildGrandCastle();
 
@@ -396,6 +418,7 @@ private:
 	FLakeTerrain Terrain;
 	bool bMultiplayer = false;
 	mutable FGrandCastleNav GrandCastleNav;
+	mutable FLabyrinthNav LabyrinthNav;
 
 	UPROPERTY(VisibleAnywhere, Category = "Lake")
 	TObjectPtr<USceneComponent> Root;
@@ -422,7 +445,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> TrunkMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CanopyRoundMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CanopyTallMesh;
-	UPROPERTY(Transient) TObjectPtr<UStaticMesh> BushMesh;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> RockMeshes;
 
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatTerrain;
@@ -431,7 +453,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatBark;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLeaves;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatGrass;
-	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> GrassMeshes;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> GrassMeshes; // SM_GrassTuft_<n>, then as many SM_GrassTuftFar_<n>
 	/** Downloaded trees (Quaternius MegaKit, SM_QT_*; slot 0 bark, 1 leaves): leafy, pine, twisted (blossom). */
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> NiceLeafy;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> NicePine;
@@ -443,11 +465,13 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatNiceBlossom;
 	UPROPERTY(Transient) TObjectPtr<UGrassRingComponent> GrassRing;
 	/** Downloaded trees: 3D near the camera / where the sniper points, pictures elsewhere. */
+	UPROPERTY(Transient) TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> FogTreeLayers;
 	UPROPERTY(Transient) TObjectPtr<class UTreeImpostorComponent> TreeSwap;
 	/** The same dense grass where the sniper rifle points (while it is in hand). */
-	UPROPERTY(Transient) TObjectPtr<UGrassRingComponent> AimGrass;
 	/** Flat 2D grass in a wide ring past the dense tufts. */
 	UPROPERTY(Transient) TObjectPtr<UGrassRingComponent> FarGrass;
+	/** Flat 2D grass on the whole map, drawn only through a scope. */
+	UPROPERTY(Transient) TObjectPtr<class UGrassFieldComponent> GrassField;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> GrassCardMesh;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatGrassFar;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatHydrangea;
@@ -539,6 +563,8 @@ private:
 	bool bCastleGateBroken = false;
 	/** The castle fountain's running water (droplets along the jets, moved every frame). */
 	UPROPERTY(Transient) TObjectPtr<class UFountainJetsComponent> FountainJets;
+	/** SURVIVAL -> BIG CASTLE: animated M_Flame torches & mobile-safe flickering point light pool. */
+	UPROPERTY(Transient) TObjectPtr<class UBigCastleTorchesComponent> BigCastleTorches;
 	UPROPERTY(VisibleAnywhere, Category = "Lake") TObjectPtr<class UPostProcessComponent> PostProcess;
 	int32 CurrentStage = INDEX_NONE;
 	bool bNight = false;

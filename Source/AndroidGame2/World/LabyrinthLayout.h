@@ -3,8 +3,9 @@
 #include "CoreMinimal.h"
 
 /**
- * The Labyrinth levels' mazes: level 1 is generated here (below), levels 2-12 are the sketches in SourceArt/Mazes
- * (LabyrinthSketches.inl, made by tools/art/mazes.py --game), of any size, with 1-3 storeys, locked doors + keys and one-way gates.
+ * The Labyrinth levels' mazes: level 1 is generated here (below), levels 2-38 are the sketches in SourceArt/Mazes
+ * (LabyrinthSketches.inl, made by tools/art/mazes.py --game), of any size, with 1-3 storeys, locked doors + keys, one-way gates and
+ * holes in the floor.
  *
  * Level 1: pure C++ deterministic 3-storey, 4-zone helical braided directed stone labyrinth generator and geometry math
  * (no engine objects, fully unit-tested in Tests/LabyrinthTests.cpp). All coordinates are in METRES.
@@ -227,6 +228,12 @@ namespace LabyrinthLayout
 		int32 StartState() const { return PickUp(Index(StartCell.X, StartCell.Y, StartCell.Floor), 0); }
 		int32 PickUp(int32 Idx, int32 Held) const;
 		void GetNextStates(int32 State, TArray<int32>& Out) const;
+
+		/**
+		 * Every cell of which something could be seen from somewhere in this cell or one step further (all storeys: through staircases
+		 * and holes too). Rather too many than too few: walls count as thin. Per cell 1 = yes.
+		 */
+		TArray<uint8> CellsInSight(int32 Idx) const;
 
 		/** Computes the exact shortest directed path from Start to Exit (empty if unsolvable). */
 		TArray<FCellCoord> FindShortestPath() const;

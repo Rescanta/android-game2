@@ -227,6 +227,29 @@ Shop::EResult Shop::BuyHeal(float& Health, float MaxHealth, int32& Money, bool& 
 	return EResult::Ok;
 }
 
+int32 Shop::MaxHealthCost(int32 CurrentLevel)
+{
+	// (Past any money there could be it stops growing: whole euros in 32 bits.)
+	return int32(FMath::Min(2000000000.0, FMath::RoundToDouble(FirstMaxHealthCost * FMath::Pow(1.1, double(FMath::Max(0, CurrentLevel))))));
+}
+
+float Shop::MaxHealthWith(float Base, int32 Level)
+{
+	return float(FMath::RoundToDouble(Base * FMath::Pow(1.1, double(FMath::Max(0, Level)))));
+}
+
+Shop::EResult Shop::BuyMaxHealth(int32& Level, int32& Money)
+{
+	const int32 Cost = MaxHealthCost(Level);
+	if (Money < Cost)
+	{
+		return EResult::NotEnoughMoney;
+	}
+	Money -= Cost;
+	++Level;
+	return EResult::Ok;
+}
+
 const TCHAR* Shop::ResultText(EResult Result)
 {
 	switch (Result)

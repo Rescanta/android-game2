@@ -5,17 +5,37 @@
 /**
  * Pure C++ rules for the Labyrinth game mode and its level-select grid (unit tested in Tests/LabyrinthTests.cpp).
  *
- * The grid has TotalLevels slots (4 x 3 = 12), all built (mazes: World/LabyrinthLayout; looks: World/LabyrinthThemes).
- * Any level ever reached before (1 .. HighestReached) is unlocked. No enemies in any of them for now.
+ * The grid has TotalLevels slots in rows of GridCols, all built (mazes: World/LabyrinthLayout; looks: World/LabyrinthThemes).
+ * Any level ever reached before (1 .. HighestReached) is unlocked. The same enemies come in all of them (LabyrinthFoes).
  * Once a day (the phone's own date) one locked level may be played too (user's wish). Starting it is the day's go; beaten in
  * that play, it and the next one are unlocked for good (Opened), the locked ones before it stay locked.
  */
 namespace LabyrinthRules
 {
-	inline constexpr int32 GridCols = 4;
+	inline constexpr int32 TotalLevels = 38;
+	inline constexpr int32 GridCols = 5;
 	inline constexpr int32 GridRows = 3;
-	inline constexpr int32 TotalLevels = GridCols * GridRows;
-	inline constexpr int32 ImplementedLevels = 12;
+	/** The grid is shown a page at a time. */
+	inline constexpr int32 PageSize = GridCols * GridRows;
+	inline constexpr int32 NumPages = (TotalLevels + PageSize - 1) / PageSize;
+	inline int32 PageOf(int32 Level) { return FMath::Clamp((Level - 1) / PageSize, 0, NumPages - 1); }
+	inline constexpr int32 ImplementedLevels = TotalLevels;
+
+	/**
+	 * The levels go from the easiest maze to the hardest (user's wish). MazeOrder[Level - 1] = which maze that level is, found with
+	 * `tools/art/mazes.py --rank`. A maze keeps its number for good, whatever level it is: layout, look (LabyrinthThemes), baked light,
+	 * "?LabyrinthLevel=" in the map's options and everything in World/ go by the MAZE; menus, records and unlocking by the LEVEL.
+	 */
+	ANDROIDGAME2_API extern const int32 MazeOrder[TotalLevels];
+	ANDROIDGAME2_API int32 MazeOf(int32 Level);
+	/** How hard each level is, as `--rank` measured it (same order as MazeOrder): shown in the grid (user's wish), earned by beating it. */
+	ANDROIDGAME2_API extern const int32 LevelScores[TotalLevels];
+	/** The scores of all levels beaten so far, and of all there are. */
+	ANDROIDGAME2_API int32 TotalScore(const TArray<double>& BestTimes);
+	ANDROIDGAME2_API int32 MaxScore();
+	ANDROIDGAME2_API int32 LevelOf(int32 Maze);
+	/** Progress from before the levels were sorted (level = maze then): records go with their maze, whatever was open stays open. */
+	ANDROIDGAME2_API void SortProgress(int32& InOutHighestReached, int32& InOutHighestBeaten, TArray<double>& InOutBestTimes, TArray<int32>& InOutOpened);
 
 	/** Brief "ESCAPED!" celebration before opening the Victory screen (seconds). */
 	inline constexpr float EscapeBannerSeconds = 1.6f;
@@ -24,6 +44,21 @@ namespace LabyrinthRules
 	inline int32 NormalizeReached(int32 StoredHighestReached)
 	{
 		return FMath::Clamp(FMath::Max(1, StoredHighestReached), 1, TotalLevels);
+	}
+
+	/**
+	 * Saves from when there were fewer levels: the last one beaten back then opens the one after it now, and whoever had opened every
+	 * level (with the code, without beating the last but one) still has them all. LevelsThen = how many there were when the save was
+	 * written (0 = it doesn't say: 12 or 13).
+	 */
+	inline int32 ReachedAfterUpdate(int32 StoredHighestReached, int32 HighestBeaten, int32 LevelsThen)
+	{
+		const bool bAtLast = LevelsThen > 0 ? LevelsThen < TotalLevels && StoredHighestReached == LevelsThen : StoredHighestReached == 12 || StoredHighestReached == 13;
+		if (bAtLast && HighestBeaten < StoredHighestReached - 1)
+		{
+			return TotalLevels;
+		}
+		return NormalizeReached(bAtLast && HighestBeaten == StoredHighestReached ? StoredHighestReached + 1 : StoredHighestReached);
 	}
 
 	/** Valid playable level number clamped to implemented levels. */
@@ -89,6 +124,19 @@ namespace LabyrinthRules
 		return Typed.Replace(TEXT(" "), TEXT("")).Equals(UnlockAllCode, ESearchCase::IgnoreCase);
 	}
 
+	/** The page to show first: the level being played (0 = none), else the first open one not beaten yet. */
+	inline int32 PageToShow(int32 Playing, int32 HighestReached, const TArray<int32>& Opened, const TArray<double>& BestTimes)
+	{
+		for (int32 Level = 1; Playing <= 0 && Level <= TotalLevels; ++Level)
+		{
+			if (IsUnlocked(Level, HighestReached, Opened) && !(BestTimes.IsValidIndex(Level - 1) && BestTimes[Level - 1] > 0.0))
+			{
+				Playing = Level;
+			}
+		}
+		return PageOf(Playing > 0 ? Playing : 1);
+	}
+
 	/** Counts the refused taps on locked levels. */
 	struct FSecretTapCounter
 	{
@@ -104,12 +152,6 @@ namespace LabyrinthRules
 			return true;
 		}
 	};
-
-	/** True when this level spawns enemies (none has for now). */
-	inline bool HasEnemies(int32 Level)
-	{
-		return false;
-	}
 
 	/** Short level title shown on HUD / victory screen. */
 	ANDROIDGAME2_API FString LevelTitle(int32 Level);

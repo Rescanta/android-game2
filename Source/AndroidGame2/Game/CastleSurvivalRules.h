@@ -59,7 +59,7 @@ namespace CastleSurvivalRules
 	 * Day-9 Boss Brute (plain C++, unit tested):
 	 *  - 2x bigger than a normal Brute (2.90x scale)
 	 *  - 100x a Brute's health (150,000 HP); being hit never slows, stops or pushes him
-	 *  - Runs 15% faster than a Brute (~708.4 cm/s)
+	 *  - Strides 15% faster than a Brute runs (885.5 cm/s): for one as tall as him that is a walk
 	 *  - Jumps 3 m high and up to 5 m forward (LeapDistance) when close to catch the player
 	 *  - Can only run 60 m straight before getting tired -> walks and recovers fully in 12 s, then runs/jumps again
 	 *  - Kills the player or an ally in 1 hit (axe, or landing on them from a jump); whoever stands too close for the
@@ -70,8 +70,8 @@ namespace CastleSurvivalRules
 	{
 		constexpr float Scale = 1.45f * 2.f;                // 2x normal Brute (2.90x)
 		constexpr float Health = 100.f * 15.f * 100.f;      // 100x Brute health (150,000 HP)
-		constexpr float RunSpeedCmS = 770.f * 0.8f * 1.15f; // 15% faster than Brute (708.4 cm/s)
-		constexpr float WalkSpeedCmS = 340.f * 0.8f;        // walking speed while recovering (272 cm/s)
+		constexpr float RunSpeedCmS = 770.f * 1.15f;        // 15% faster than a brute (VariantRules::BruteRunSpeed)
+		constexpr float WalkSpeedCmS = 500.f;               // tired: slow steps while recovering
 		constexpr float MaxRunDistanceCm = 6000.f;          // 60 m straight run limit
 		constexpr float RecoverSeconds = 12.f;              // full recovery time while walking
 		constexpr float JumpHeightCm = 300.f;               // 3 m jump height

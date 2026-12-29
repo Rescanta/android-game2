@@ -1,4 +1,5 @@
 #include "Player/FPSCharacter.h"
+#include "Game/Shop.h"
 #include "Components/SpotLightComponent.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialParameterCollection.h"
@@ -223,7 +224,7 @@ void AFPSCharacter::Revive(const FTransform& Spawn)
 	{
 		return;
 	}
-	MaxHealth = BaseMaxHealth;
+	MaxHealth = GetBaseMaxHealth();
 	Health = MaxHealth;
 	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 	ResetToSpawn(Spawn);
@@ -259,6 +260,11 @@ void AFPSCharacter::ClientRefill_Implementation()
 void AFPSCharacter::RefillAll()
 {
 	Grenades = bMultiplayer ? MultiRules::Grenades : 0;
+	RefillWeapons();
+}
+
+void AFPSCharacter::RefillWeapons()
+{
 	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
 	{
 		const EWeapon W = Arsenal.GetWeaponInSlot(i);
@@ -326,7 +332,7 @@ void AFPSCharacter::MulticastShot_Implementation(uint8 Weapon, const TArray<FVec
 		const FVector Dir = (End - Muzzle).GetSafeNormal();
 		const FVector TraceEnd = End + Dir * 30.f;
 		FHitResult Hit;
-		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Muzzle, TraceEnd, ECC_Visibility, Params);
+		const bool bHit = AEnemyBase::TraceShot(GetWorld(), Hit, Muzzle, TraceEnd, Params);
 		FVector FxEnd;
 		FImpactInfo Impact = AShotEffects::Classify(GetWorld(), Hit, bHit, Muzzle, TraceEnd, FxEnd);
 		Impact.Scale = Ends.Num() > 1 ? 0.7f : 1.f;
@@ -532,9 +538,76 @@ void AFPSCharacter::SetAiming(bool bAim)
 	bAiming = bAim && !IsDead() && Arsenal.GetSpec().CanAim();
 }
 
+void AFPSCharacter::UpdateScopeMask()
+{
+	const bool bShow = bScopeMask && IsScoped() && IsLocallyControlled();
+	if (!bShow)
+	{
+		if (ScopeMask && ScopeMask->IsVisible())
+		{
+			ScopeMask->SetVisibility(false);
+		}
+		return;
+	}
+	if (!ScopeMask)
+	{
+		ScopeMask = NewObject<UProceduralMeshComponent>(this, NAME_None, RF_Transient);
+		ScopeMask->SetupAttachment(Camera);
+		ScopeMask->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		ScopeMask->SetCastShadow(false);
+		ScopeMask->SetOnlyOwnerSee(true);
+		// A ring in the YZ plane, inner radius 1, out past the corners of the widest phone.
+		constexpr int32 Sides = 48;
+		TArray<FVector> V;
+		TArray<int32> T;
+		for (int32 i = 0; i <= Sides; ++i)
+		{
+			const float A = UE_TWO_PI * i / Sides;
+			const FVector D(0.f, FMath::Cos(A), FMath::Sin(A));
+			V.Add(D);
+			V.Add(D * 7.f);
+			if (i < Sides)
+			{
+				const int32 B = i * 2;
+				T.Append({ B, B + 1, B + 2, B + 2, B + 1, B + 3, B, B + 2, B + 1, B + 2, B + 3, B + 1 }); // (both sides)
+			}
+		}
+		ScopeMask->CreateMeshSection(0, V, T, TArray<FVector>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+		if (UMaterialInterface* Emissive = AEnemyBase::LakeMaterial(TEXT("M_Emissive")))
+		{
+			UMaterialInstanceDynamic* Black = UMaterialInstanceDynamic::Create(Emissive, this);
+			Black->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.f, 0.f, 0.f, 1.f));
+			ScopeMask->SetMaterial(0, Black);
+		}
+		ScopeMask->RegisterComponent();
+	}
+	// As big as the HUD's round view (its radius: 0.46 of the screen's height, AFPSHUD), a little outside it.
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	int32 W = 0, H = 0;
+	FVector At, Middle, Edge;
+	if (PC)
+	{
+		PC->GetViewportSize(W, H);
+	}
+	if (H <= 0 || !PC->DeprojectScreenPositionToWorld(W * 0.5f, H * 0.5f, At, Middle) || !PC->DeprojectScreenPositionToWorld(W * 0.5f, H * 0.5f - H * 0.46f, At, Edge))
+	{
+		ScopeMask->SetVisibility(false);
+		return;
+	}
+	constexpr float Ahead = 20.f; // cm, past the near clipping plane
+	const float Cos = FMath::Clamp(float(Middle | Edge), 0.1f, 1.f);
+	const float Radius = Ahead * FMath::Sqrt(1.f - Cos * Cos) / Cos * 1.05f;
+	ScopeMask->SetRelativeLocation(FVector(Ahead, 0.f, 0.f));
+	ScopeMask->SetRelativeScale3D(FVector(1.f, Radius, Radius));
+	if (!ScopeMask->IsVisible())
+	{
+		ScopeMask->SetVisibility(true);
+	}
+}
+
 bool AFPSCharacter::IsScoped() const
 {
-	return Arsenal.GetSpec().bScope && AimBlend > 0.85f;
+	return Arsenal.GetSpec().bScope && AimBlend > ScopeBlend;
 }
 
 AWeaponPickup* AFPSCharacter::GetPickupInReach() const
@@ -564,7 +637,11 @@ bool AFPSCharacter::TakePickup()
 	}
 	const TOptional<FRifleState> LeftAmmo = P->GetLeftAmmo();
 	const int32 Bullets = P->GetBullets();
-	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	if (GM && P->IsStartGun())
+	{
+		GM->OnStartGunTaken(Weapon);
+	}
 	// In Castle Defence (no shop), every floor weapon grants exact full level-0 ammo.
 	const bool bCastleFullAmmo = GM && GM->IsCastle();
 	if (const int32 Have = Arsenal.FindSlot(Weapon); Have != INDEX_NONE)
@@ -719,6 +796,20 @@ float AFPSCharacter::GetHealthBonusLeft() const
 	return Left;
 }
 
+float AFPSCharacter::GetBaseMaxHealth() const
+{
+	return Shop::MaxHealthWith(BaseMaxHealth, MaxHealthLevel);
+}
+
+void AFPSCharacter::SetMaxHealthLevel(int32 Level)
+{
+	const float Before = GetBaseMaxHealth();
+	MaxHealthLevel = FMath::Max(0, Level);
+	const float Added = GetBaseMaxHealth() - Before; // (a timed bonus stays on top)
+	MaxHealth += Added;
+	Health = FMath::Clamp(Health + FMath::Max(0.f, Added), 0.f, MaxHealth);
+}
+
 void AFPSCharacter::UpdateCodes(float DeltaSeconds)
 {
 	InvincibleLeft = FMath::Max(0.f, InvincibleLeft - DeltaSeconds);
@@ -729,7 +820,7 @@ void AFPSCharacter::UpdateCodes(float DeltaSeconds)
 		if (B.Left <= 0.f)
 		{
 			// The bonus wears off: the max goes back down (health only drops if it is now over the max).
-			MaxHealth = FMath::Max(BaseMaxHealth, MaxHealth - B.Amount);
+			MaxHealth = FMath::Max(GetBaseMaxHealth(), MaxHealth - B.Amount);
 			Health = FMath::Min(Health, MaxHealth);
 			HealthBonuses.RemoveAt(i);
 		}
@@ -1013,7 +1104,16 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	NearbyPickup = IsDead() ? nullptr : AWeaponPickup::FindInReach(GetWorld(), GetActorLocation());
 
 	// Aiming: zoom in and bring the sights to the eye; the sniper hides its model behind the scope view.
-	AimBlend = FMath::FInterpConstantTo(AimBlend, bAiming ? 1.f : 0.f, DeltaSeconds, 6.f);
+	// Reloading a gun with a scope: nothing to see through it, the view comes back from aiming. (Done here, after the shot: the last
+	// bullet of a magazine starts the reload and must still fly as aimed.) AIM pressed meanwhile counts once the gun is loaded.
+	const bool bScopeReload = Arsenal.GetSpec().bScope && Arsenal.State().IsReloading();
+	if (bScopeReload && !bWasScopeReload)
+	{
+		bAiming = false;
+		AimBlend = FMath::Min(AimBlend, ScopeBlend); // the scope is gone at once, the zoom runs back
+	}
+	bWasScopeReload = bScopeReload;
+	AimBlend = FMath::FInterpConstantTo(AimBlend, bAiming && !bScopeReload ? 1.f : 0.f, DeltaSeconds, 6.f);
 	const float Ease = AimBlend * AimBlend * (3.f - 2.f * AimBlend);
 	if (Camera)
 	{
@@ -1021,6 +1121,7 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 		const float Rush = 10.f * Dash.Left / DashRules::Seconds * (1.f - Ease); // the view widens for a moment while dashing
 		Camera->SetFieldOfView(FMath::Lerp(HipFov, AimFov, Ease) + Rush);
 	}
+	UpdateScopeMask();
 	ShowWeapon();
 
 	HurtFlash = FMath::Max(0.f, HurtFlash - DeltaSeconds * 1.5f);
@@ -1394,7 +1495,7 @@ bool AFPSCharacter::IsAimingAtEnemy(float RangeCm) const
 		return false;
 	}
 	const AEnemyBase* Enemy = Cast<AEnemyBase>(Hit.GetActor());
-	return Enemy && !Enemy->IsDead() && !Enemy->IsConfused();
+	return Enemy && !Enemy->IsDead() && !Enemy->IsConfused() && Enemy->IsBodyCrossed(Start, Start + Camera->GetForwardVector() * RangeCm, Arsenal.GetSpec().IsMelee() ? 22.f : 12.f);
 }
 
 bool AFPSCharacter::IsAimingAtFriendly() const
@@ -1461,7 +1562,7 @@ void AFPSCharacter::FireTraces(const FWeaponSpec& Spec)
 		const FVector Dir = Spread > 0.f ? FMath::VRandCone(Aim, Spread) : Aim;
 		const FVector TraceEnd = Start + Dir * Spec.RangeCm;
 		FHitResult Hit;
-		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, TraceEnd, ECC_Visibility, Params);
+		const bool bHit = AEnemyBase::TraceShot(GetWorld(), Hit, Start, TraceEnd, Params);
 		if (bHit)
 		{
 			DealPointDamage(Hit, Arsenal.Damage(), Dir);
@@ -1691,7 +1792,7 @@ void AFPSCharacter::FireBlast(const FWeaponSpec& Spec)
 	FHitResult Hit;
 	FVector End = Start + Aim * Spec.RangeCm;
 	const FVector TraceEnd = End;
-	const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
+	const bool bHit = AEnemyBase::TraceShot(GetWorld(), Hit, Start, End, Params);
 	if (bHit)
 	{
 		End = Hit.ImpactPoint;
@@ -1883,7 +1984,7 @@ void AFPSCharacter::MulticastRaiseWall_Implementation(FVector_NetQuantize Base, 
 bool AFPSCharacter::ThrowGrenade()
 {
 	const double Now = GetWorld()->GetTimeSeconds();
-	if (!bMultiplayer || IsDead() || Grenades <= 0 || Now - LastGrenade < MultiRules::GrenadeSeconds)
+	if (!HasGrenadeButton() || IsDead() || Grenades <= 0 || Now - LastGrenade < MultiRules::GrenadeSeconds)
 	{
 		return false;
 	}
@@ -2150,7 +2251,8 @@ float AFPSCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEv
 			ClientHurtFrom(From);
 		}
 	}
-	if (IsInvincible())
+	const ALakeGameMode* Mode = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	if (IsInvincible() || (Mode && Mode->IsLabyrinthEscaped())) // (out of the maze: nothing takes that away any more)
 	{
 		return 0.f;
 	}
@@ -2214,7 +2316,8 @@ void AFPSCharacter::LoseHealth(float Amount, const TCHAR* By)
 void AFPSCharacter::UpdateTorch()
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	const bool bOn = Lake && Lake->IsNight() && !IsDead();
+	// Big Castle is lit purely by medieval wall torches & iron braziers (no modern flashlight spotlight).
+	const bool bOn = Lake && Lake->IsNight() && !Lake->IsBigCastle() && !IsDead();
 	if (Torch->IsVisible() != bOn)
 	{
 		Torch->SetVisibility(bOn);

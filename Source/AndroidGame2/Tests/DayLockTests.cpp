@@ -9,59 +9,53 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDayLockTest, "AndroidGame2.Game.DayLock",
 bool FDayLockTest::RunTest(const FString& Parameters)
 {
 	using namespace DayLock;
-	const FDateTime T0(2027, 1, 1, 12, 0, 0);
 	FState L;
-	TestTrue(TEXT("day 10 is free"), L.IsOpen(10));
-	TestFalse(TEXT("days 11 and 12 are locked"), L.IsOpen(11) || L.IsOpen(12));
-	TestFalse(TEXT("extras are locked"), L.AreExtrasPaidFor());
-	TestFalse(TEXT("no wait after day 9"), L.BeginWait(9, T0));
-	TestEqual(TEXT("the full wait is shown before it begins"), FormatLeft(L.TimeLeft(T0)), FString(TEXT("41 days 00:00:00")));
-	TestTrue(TEXT("beating day 10 starts the wait"), L.BeginWait(10, T0));
-	TestFalse(TEXT("beating it again doesn't restart it"), L.BeginWait(10, T0 + FTimespan(5, 0, 0, 0)));
-	TestEqual(TEXT("one day and a second later"), FormatLeft(L.TimeLeft(T0 + FTimespan(1, 0, 0, 1))), FString(TEXT("39 days 23:59:59")));
-	TestFalse(TEXT("a second too early"), L.Update(T0 + WaitTime() - FTimespan(0, 0, 1)));
-	TestFalse(TEXT("...still locked"), L.IsOpen(11) || L.AreExtrasPaidFor());
-	TestTrue(TEXT("the wait is over"), L.Update(T0 + WaitTime()));
-	TestTrue(TEXT("day 11 is open"), L.IsOpen(11));
-	TestTrue(TEXT("only one wait: day 12 and extras are open too"), L.IsOpen(12) && L.AreExtrasPaidFor());
-	TestFalse(TEXT("no other wait begins"), L.BeginWait(11, T0) || L.BeginWait(12, T0) || L.IsWaiting());
-
-	// The phone's clock turned back: never more than the full wait.
-	L = FState();
-	L.BeginWait(10, T0);
-	TestTrue(TEXT("clock turned back restarts from now"), L.Update(T0 - FTimespan(100, 0, 0, 0)));
-	TestTrue(TEXT("...at most the full wait"), L.TimeLeft(T0 - FTimespan(100, 0, 0, 0)) == WaitTime());
-
-	// Paid: everything is open, no wait. A refund locks it again.
+	TestFalse(TEXT("extras are locked at first"), L.IsOpen());
 	L.bOwned = true;
-	TestTrue(TEXT("paid: day 12 and extras are open"), L.IsOpen(12) && L.AreExtrasPaidFor());
-	TestFalse(TEXT("paid: no waiting"), L.IsWaiting() || L.BeginWait(12, T0));
+	TestTrue(TEXT("paid: open"), L.IsOpen());
 	L.bOwned = false;
-	TestFalse(TEXT("refunded: locked again"), L.IsOpen(12) || L.AreExtrasPaidFor());
-
-	// Paying works before any day is beaten.
-	L = FState();
-	L.bOwned = true;
-	TestTrue(TEXT("paid at once: extras are open"), L.AreExtrasPaidFor());
-
-	// Google's reviewers: everything open, also when Google Play says "not bought".
-	L = FState();
+	TestFalse(TEXT("refunded: locked again"), L.IsOpen());
+	// Google's reviewers: open, also when Google Play says "not bought".
 	L.bReviewer = true;
-	TestTrue(TEXT("reviewer: all open"), L.IsOpen(12) && L.AreExtrasPaidFor() && !L.BeginWait(10, T0));
+	TestTrue(TEXT("reviewer: open"), L.IsOpen());
 	TestEqual(TEXT("a review code's case and spaces don't matter"), HashReviewCode(TEXT("AB 12c")), HashReviewCode(TEXT("ab12c")));
 	TestFalse(TEXT("other codes don't work"), IsReviewCode(TEXT("")) || IsReviewCode(TEXT("invincibility10")) || IsReviewCode(ReviewCodeHash));
 
 	// From the save file.
-	L = FState::FromSave(false, 3, T0);
-	TestTrue(TEXT("a wait begun after day 3 (older version) is dropped"), !L.IsWaiting() && L.IsOpen(10) && !L.IsOpen(11));
-	TestTrue(TEXT("a wait begun after day 10 goes on"), FState::FromSave(false, 10, T0).IsWaiting());
-	TestTrue(TEXT("a finished wait stays finished"), FState::FromSave(false, AllDays, FDateTime(0)).AreExtrasPaidFor());
-	TestTrue(TEXT("a purchase is kept"), FState::FromSave(true, 3, FDateTime(0)).AreExtrasPaidFor());
-	TestEqual(TEXT("1 day"), FormatLeft(FTimespan(1, 2, 3, 4)), FString(TEXT("1 day 02:03:04")));
+	TestFalse(TEXT("a new save"), FState::FromSave(false, false, 3).IsOpen());
+	TestFalse(TEXT("an older save whose wait wasn't over"), FState::FromSave(false, false, 10).IsOpen());
+	TestTrue(TEXT("an older save whose wait was over stays open"), FState::FromSave(false, false, WaitedOut).IsOpen());
+	TestTrue(TEXT("a purchase is kept"), FState::FromSave(true, false, 3).IsOpen());
+	TestTrue(TEXT("a typed review code is kept"), FState::FromSave(false, true, 3).IsOpen());
 	TestFalse(TEXT("the phone / editor build has no lock"), IsStoreBuild());
+
+	// 14 days after mission 4 was beaten EXTRAS opens without paying.
+	const FDateTime Start(2026, 12, 28, 10, 0, 0);
+	const FTimespan Second = FTimespan::FromSeconds(1), Wait = FTimespan::FromDays(14);
+	FState P;
+	TestFalse(TEXT("mission 3 starts nothing"), P.BeginWait(3, Start) || P.IsWaiting() || P.Update(Start + Wait * 2));
+	TestTrue(TEXT("mission 4 starts the wait"), P.BeginWait(4, Start) && P.IsWaiting());
+	TestFalse(TEXT("still locked"), P.IsOpen());
+	TestFalse(TEXT("later missions don't start it again"), P.BeginWait(5, Start + Second));
+	TestEqual(TEXT("time left"), P.TimeLeft(Start + Second), Wait - Second);
+	TestFalse(TEXT("a second too early"), P.Update(Start + Wait - Second) || P.IsOpen());
+	FState Loaded = FState::FromSave(false, false, 3, P.WaitStart);
+	TestTrue(TEXT("goes on after a restart of the game"), Loaded.IsWaiting() && Loaded.WaitStart == Start);
+	TestTrue(TEXT("over: open"), P.Update(Start + Wait) && P.IsOpen() && !P.IsWaiting());
+	TestFalse(TEXT("open for good, whatever the clock says"), P.Update(Start) || P.BeginWait(12, Start) || !P.IsOpen());
+	TestTrue(TEXT("clock turned back: from now on"), Loaded.Update(Start - Wait) && Loaded.TimeLeft(Start - Wait) == Wait);
+	FState Paid;
+	Paid.bOwned = true;
+	Paid.BeginWait(4, Start);
+	TestTrue(TEXT("paid: open while the wait runs"), Paid.IsOpen());
+	Paid.bOwned = false;
+	TestTrue(TEXT("refunded: the wait goes on"), !Paid.IsOpen() && Paid.Update(Start + Wait) && Paid.IsOpen());
+	TestEqual(TEXT("days"), FormatLeft(FTimespan(13, 5, 12, 33)), FString(TEXT("13 days 05:12:33")));
+	TestEqual(TEXT("one day, rounded up"), FormatLeft(FTimespan(1, 0, 0, 0) + FTimespan(1)), FString(TEXT("1 day 00:00:01")));
+	TestEqual(TEXT("the last day"), FormatLeft(FTimespan(0, 0, 0, 9)), FString(TEXT("00:00:09")));
 	// The price differs by country: only what Google Play told is ever shown.
-	TestEqual(TEXT("price not known (yet): none on the button"), BuyLabel(FString()), FString(TEXT("UNLOCK EVERYTHING")));
-	TestEqual(TEXT("the player's own price"), BuyLabel(TEXT("$1.29")), FString(TEXT("UNLOCK EVERYTHING  -  $1.29")));
+	TestEqual(TEXT("price not known (yet): none on the button"), BuyLabel(FString()), FString(TEXT("UNLOCK EXTRAS")));
+	TestEqual(TEXT("the player's own price"), BuyLabel(TEXT("$1.29")), FString(TEXT("UNLOCK EXTRAS  -  $1.29")));
 	return true;
 }
 

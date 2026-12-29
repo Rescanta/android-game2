@@ -80,14 +80,14 @@ bool FMeshyEnemyRulesTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("club on an ally: base damage"), AEnemyCreature::ClubHitDamage(55.f, -1.f), 55.f);
 
-	// Not in any level yet: the level plans never ask for them.
+	// In no level but mission 6 (20 twisted trees and an anaconda, the user's list).
 	for (const EEnemyKind K : { EEnemyKind::Slime, EEnemyKind::Anaconda, EEnemyKind::Mosquito, EEnemyKind::Sentinel })
 	{
 		for (int32 Day = 1; Day <= 12; ++Day)
 		{
 			TestFalse(FString::Printf(TEXT("%s not on day %d"), SpawnRules::Spec(K).Name, Day), SpawnRules::AppearsOn(K, Day));
 		}
-		for (int32 Level = 1; Level <= 15; ++Level)
+		for (int32 Level = K == EEnemyKind::Anaconda || K == EEnemyKind::Sentinel ? 7 : 1; Level <= 12; ++Level)
 		{
 			for (const FWave& W : LevelPlans::Make(Level).Waves)
 			{

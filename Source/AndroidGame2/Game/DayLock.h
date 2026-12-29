@@ -11,25 +11,24 @@
 #endif
 
 /**
- * The Google Play version's lock: Lake days 1-10 are free; the last two days AND the main menu's EXTRAS open together,
- * for good, after ONE long wait (counted from beating day 10) or at once with one payment (possible any time). The user's own
- * phone build has no lock. Plain C++, unit tested (Tests/DayLockTests.cpp).
+ * The Google Play version's lock: every Lake mission is free; EXTRAS (all other modes) opens for good with one payment, or by itself
+ * 14 days after Lake mission 4 was first beaten. The user's own phone build has no lock. Plain C++, unit tested (Tests/DayLockTests.cpp).
  */
 namespace DayLock
 {
-	inline constexpr int32 FreeDays = 10;
-	/** FState::LastOpenDay once the wait is over: every day and EXTRAS are open. */
-	inline constexpr int32 AllDays = 1000000;
+	/** ULakeSaveGame::LastOpenDay is this once the wait is over (also the 41-day one of older versions). */
+	inline constexpr int32 WaitedOut = 1000000;
+	/** Beating this Lake mission starts the wait; when it is over EXTRAS is open without paying. */
+	inline constexpr int32 WaitMission = 4;
+	inline constexpr int32 WaitDays = 14;
 	/** The one-time product in Play Console (must have exactly this id). */
 	inline constexpr const TCHAR* ProductId = TEXT("full_game");
 	/** The buy button. Price = what Google Play told, in the player's own currency; not known (yet) = no price at all: it differs
 	 *  by country, so a made-up one could be wrong. */
 	inline FString BuyLabel(const FString& Price)
 	{
-		return Price.IsEmpty() ? FString(TEXT("UNLOCK EVERYTHING")) : FString::Printf(TEXT("UNLOCK EVERYTHING  -  %s"), *Price);
+		return Price.IsEmpty() ? FString(TEXT("UNLOCK EXTRAS")) : FString::Printf(TEXT("UNLOCK EXTRAS  -  %s"), *Price);
 	}
-
-	inline FTimespan WaitTime() { return FTimespan(41, 0, 0, 0); }
 
 	/** The store version (locks on, cheat codes off). Development builds can try it with -storebuild. */
 	inline bool IsStoreBuild()
@@ -60,34 +59,30 @@ namespace DayLock
 	{
 		/** The reviewers' code was typed: everything is open. Apart from bOwned, which Google Play's answer overwrites. */
 		bool bReviewer = false;
-		/** Paid: everything is open for good. */
+		/** Paid: open for good. */
 		bool bOwned = false;
-		/** The last day open without paying. */
-		int32 LastOpenDay = FreeDays;
-		/** When the wait for day LastOpenDay + 1 began (UTC; 0 ticks = not begun). */
+		/** The wait is over: open for good. */
+		bool bWaited = false;
+		/** When the wait began (UTC, the phone's clock); 0 = it isn't running. */
 		FDateTime WaitStart = FDateTime(0);
 
-		/** What the save file holds. A wait begun by a version with fewer free days doesn't count: it starts with beating day 10. */
-		static FState FromSave(bool bOwned, int32 LastOpenDay, const FDateTime& WaitStart)
+		static FState FromSave(bool bOwned, bool bReviewer, int32 LastOpenDay, FDateTime WaitStart = FDateTime(0))
 		{
 			FState S;
 			S.bOwned = bOwned;
-			S.LastOpenDay = FMath::Max(LastOpenDay, FreeDays);
-			S.WaitStart = LastOpenDay < FreeDays ? FDateTime(0) : WaitStart;
+			S.bReviewer = bReviewer;
+			S.bWaited = LastOpenDay >= WaitedOut;
+			S.WaitStart = S.bWaited ? FDateTime(0) : WaitStart;
 			return S;
 		}
 
-		/** The paid part of EXTRAS: paid for, or the wait is over (they need beaten days too, UnlockRules). */
-		bool IsPaidFor() const { return bOwned || bReviewer; }
-		bool AreExtrasPaidFor() const { return IsPaidFor() || LastOpenDay >= AllDays; }
-		bool IsOpen(int32 Day) const { return IsPaidFor() || Day <= LastOpenDay; }
-		int32 NextLockedDay() const { return LastOpenDay + 1; }
-		bool IsWaiting() const { return !IsPaidFor() && WaitStart.GetTicks() > 0; }
+		bool IsOpen() const { return bOwned || bReviewer || bWaited; }
+		bool IsWaiting() const { return !bWaited && WaitStart.GetTicks() > 0; }
 
-		/** Day was beaten: starts the wait if the next one is locked, unless it runs already. */
-		bool BeginWait(int32 BeatenDay, const FDateTime& Now)
+		/** Starts the wait once mission WaitMission has been beaten (never again after that). True = it began now. */
+		bool BeginWait(int32 MissionsBeaten, FDateTime Now)
 		{
-			if (IsPaidFor() || IsWaiting() || BeatenDay < LastOpenDay)
+			if (MissionsBeaten < WaitMission || bWaited || IsWaiting())
 			{
 				return false;
 			}
@@ -95,8 +90,9 @@ namespace DayLock
 			return true;
 		}
 
-		/** Opens all days once the wait is over. True if something changed (save it). */
-		bool Update(const FDateTime& Now)
+		/** True = something changed that must be saved: the wait is over, or the clock was turned back (it starts again from now,
+		 *  or it could last for years). */
+		bool Update(FDateTime Now)
 		{
 			if (!IsWaiting())
 			{
@@ -104,32 +100,30 @@ namespace DayLock
 			}
 			if (Now < WaitStart)
 			{
-				WaitStart = Now; // the phone's clock was turned back: never wait longer than the full time
+				WaitStart = Now;
 				return true;
 			}
-			if (Now - WaitStart < WaitTime())
+			if (Now - WaitStart < FTimespan::FromDays(WaitDays))
 			{
 				return false;
 			}
-			LastOpenDay = AllDays;
+			bWaited = true;
 			WaitStart = FDateTime(0);
 			return true;
 		}
 
-		FTimespan TimeLeft(const FDateTime& Now) const
+		FTimespan TimeLeft(FDateTime Now) const
 		{
-			if (!IsWaiting())
-			{
-				return WaitTime();
-			}
-			return FMath::Clamp(WaitTime() - (Now - WaitStart), FTimespan::Zero(), WaitTime());
+			return IsWaiting() ? FMath::Max(FTimespan::Zero(), WaitStart + FTimespan::FromDays(WaitDays) - Now) : FTimespan::Zero();
 		}
 	};
 
-	/** "41 days 00:00:00". */
-	inline FString FormatLeft(const FTimespan& Left)
+	/** "13 days 05:12:33", "1 day 00:00:01", "05:12:33": whole seconds, rounded up. */
+	inline FString FormatLeft(FTimespan Left)
 	{
-		const int32 Days = Left.GetDays();
-		return FString::Printf(TEXT("%d %s %02d:%02d:%02d"), Days, Days == 1 ? TEXT("day") : TEXT("days"), Left.GetHours(), Left.GetMinutes(), Left.GetSeconds());
+		const int64 Seconds = FMath::Max<int64>(0, (Left.GetTicks() + ETimespan::TicksPerSecond - 1) / ETimespan::TicksPerSecond);
+		const int32 Days = int32(Seconds / 86400), Rest = int32(Seconds % 86400);
+		const FString Clock = FString::Printf(TEXT("%02d:%02d:%02d"), Rest / 3600, Rest / 60 % 60, Rest % 60);
+		return Days == 0 ? Clock : FString::Printf(TEXT("%d %s %s"), Days, Days == 1 ? TEXT("day") : TEXT("days"), *Clock);
 	}
 }

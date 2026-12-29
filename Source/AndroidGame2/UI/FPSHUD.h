@@ -26,10 +26,14 @@ enum class EMenuButton : uint8
 	RemoveCustomMusic, // settings: click X to remove custom music and restore built-in music
 	DifficultyDefault, // difficulty screen: health and damage back to the default (the middle of its slider is hard to hit)
 	AutoFireToggle, // settings: auto fire on the aim / only with the FIRE button
-	GrassQuality, // settings: Index = EGrassQuality (High / Medium / Low / Off)
+	GrassQuality, // settings: Index = EGrassQuality (High / Medium / Low / Lowest)
 	EnemyQuality, // settings: Index = EGraphicsQuality (Low / Medium / Highest)
 	TreeQuality,  // settings: Index = EGraphicsQuality (Low / Medium / Highest)
-	Resolution,   // settings: Index = EResolution (504p / 720p / 1080p / the screen's own)
+	Resolution,   // settings: Index = EResolution (360p / 504p / 720p / 1080p / the screen's own)
+	AdaptiveToggle, // settings: fewer lines while the phone can't keep up
+	SettingsTab,  // settings: Index = ESettingsTab (General / Graphics)
+	ShadowQuality,// settings: Index = EShadowQuality (Off / Low / High)
+	PostQuality,  // settings: Index = EPostQuality (Fast / High)
 	NextDay,      // end of day: next day
 	Shop,         // end of day: the shop
 	Codes,        // opens CODES (code entry)
@@ -70,8 +74,9 @@ enum class EMenuButton : uint8
 	MultiHost,    // multiplayer screen: host a game on this phone
 	MultiJoin,    // multiplayer screen: type the host's IP
 	ShopHeal,     // shop: +40% health
+	ShopMaxHealth,// shop: +10% max health
 	ShopCastleMap,// Castle Defence shop: the minimap
-	BuyFullGame,  // store version, locked day: pay once, everything open
+	BuyFullGame,  // store version, locked EXTRAS: pay once, open for good
 	Privacy,      // store version, main menu: the privacy policy (Google Play wants it inside the app too)
 	SpecialItem,  // start of a Lake game: Index = special item (SpecialRules::Item), NumItems = NONE
 	SpecialPlan,  // then: Index = SpecialRules::EPlan
@@ -79,14 +84,16 @@ enum class EMenuButton : uint8
 	ReplayDay1,   // Lake victory screen: play from day 1 keeping all weapons & money
 	DifficultyStart, // difficulty screen: the new game that asked for it begins
 	MultiMaps,    // multiplayer screen, HOST GAME: choose the map (MultiHost: Index = MultiRules::EMap)
-	Labyrinth,       // main menu / pause / victory: open the Labyrinth level grid
+	Labyrinth,       // extras / pause / victory: open the Labyrinth level grid
 	LabyrinthLevel,  // Labyrinth level grid / restart / play again: Index = level (1..TotalLevels)
+	LabyrinthPage,   // Labyrinth level grid: Index = page to turn to
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, DayLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps, LabyrinthCode };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, ExtrasLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps, LabyrinthCode };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
+enum class ESettingsTab : uint8 { General, Graphics };
 
 /** Everything on screen, drawn with Canvas (no widget assets): game HUD, touch controls and the menus. */
 UCLASS()
@@ -129,6 +136,8 @@ public:
 	static constexpr int32 MaxTyped = 24;
 	/** LABYRINTH grid: refused taps on locked levels in a row (any change of screen starts them over). */
 	LabyrinthRules::FSecretTapCounter LabyrinthTaps;
+	/** Page of the level grid turned to (-1 = the one the game mode suggests; so again whenever the grid is opened). */
+	int32 LabyrinthPage = -1;
 	/** A key of the on-screen keyboard (SHIFT decides the case). */
 	void TypeChar(TCHAR Ch);
 	/** A character exactly as given (the real keyboard). */
@@ -140,6 +149,7 @@ public:
 	/** SURVIVAL MULTIPLAYER, the joined phone: its pause menu is open (the game goes on). */
 	bool bClientMenu = false;
 	EShopTab ShopTab = EShopTab::Upgrade;
+	ESettingsTab SettingsTab = ESettingsTab::General;
 	/** SPECIAL ITEM screen: the item picked (its days are asked next), or NONE about to be confirmed; neither = the list. */
 	EWeapon SpecialPicked = NoWeapon;
 	bool bSpecialNone = false;
@@ -197,7 +207,7 @@ private:
 	/** One map to choose: a picture with a line of text on it and its name under it (a tap = Which / Index). */
 	void DrawMapCard(const FBox2D& Card, const TCHAR* Texture, const FString& Name, const FString& Line, bool bOpen, EMenuButton Which, int32 Index, float NameScale, float LineScale);
 	/** Store version: LOCKED (last days + EXTRAS), the countdown and the payment button (DayLock). */
-	void DrawDayLocked();
+	void DrawExtrasLocked();
 	/** Store version: the privacy policy in short (store/privacy-policy.html is the full one). */
 	void DrawPrivacy();
 	void DrawNotice(float Y);
@@ -216,8 +226,10 @@ private:
 	void DrawSurvivalMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	/** SURVIVAL 2: circular shattered ruined-arena minimap (pit, cover slabs, player & spear enemies). */
 	void DrawSurvival2Map(const class ALakeGameMode* GM, const class AFPSCharacter* C);
-	/** GRAND CASTLE: architectural floor-plan minimap of Quadrant 1 (1/4 of Floor 1, 64 x 64 m). */
+	/** GRAND CASTLE: architectural floor-plan minimap of Floor 1 (4/4 quarters, 128 x 128 m). */
 	void DrawGrandCastleMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
+	/** SURVIVAL -> BIG CASTLE: architectural 2D floorplan minimap for Floor 1 (4/4 quarters, 120 x 120 m). */
+	void DrawBigCastleMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	/** CASTLE DEFENCE: architectural castle minimap (shown once bought in the shop, Shop::CastleMapPrice). */
 	void DrawCastleMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	void DrawDamageArrows(const class AFPSCharacter* C, const FVector2D& Mid);

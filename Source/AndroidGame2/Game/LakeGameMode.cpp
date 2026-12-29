@@ -13,6 +13,7 @@
 #include "Enemy/EnemyCreature.h"
 #include "Enemy/SnakeEnemy.h"
 #include "Game/GameSettings.h"
+#include "Game/FpsTestDirector.h"
 #include "Game/LakeShotDirector.h"
 #include "Game/TrailerDirector.h"
 #include "Game/LakeGameState.h"
@@ -39,6 +40,7 @@
 #include "Player/Explosives.h"
 #include "Store/StoreBilling.h"
 #include "UI/FPSHUD.h"
+#include "World/BigCastleLayout.h"
 #include "World/LabyrinthThemes.h"
 #include "World/CastleLayout.h"
 #include "World/CastleNav.h"
@@ -120,6 +122,7 @@ void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 	bSurvival = UGameplayStatics::HasOption(Options, TEXT("Survival"));
 	bSurvival2 = UGameplayStatics::HasOption(Options, TEXT("Survival2"));
 	bGrandCastle = UGameplayStatics::HasOption(Options, TEXT("GrandCastle"));
+	bBigCastle = UGameplayStatics::HasOption(Options, TEXT("BigCastle"));
 	bTest = UGameplayStatics::HasOption(Options, TEXT("Test"));
 	bCastle = UGameplayStatics::HasOption(Options, TEXT("Castle"));
 	bLabyrinth = UGameplayStatics::HasOption(Options, TEXT("Labyrinth"));
@@ -129,11 +132,12 @@ void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 		bSurvival = false;
 		bSurvival2 = false;
 		bGrandCastle = false;
+		bBigCastle = false;
 		bTest = false;
 		bCastle = false;
-		LabyrinthLevel = LabyrinthRules::ClampPlayableLevel(UGameplayStatics::GetIntOption(Options, TEXT("LabyrinthLevel"), 1));
+		LabyrinthLevel = LabyrinthRules::LevelOf(FMath::Clamp(UGameplayStatics::GetIntOption(Options, TEXT("LabyrinthLevel"), 1), 1, LabyrinthRules::TotalLevels)); // (the option is the maze)
 	}
-	else if (bGrandCastle)
+	else if (bGrandCastle || bBigCastle)
 	{
 		bSurvival = false;
 		bSurvival2 = false;
@@ -192,43 +196,53 @@ void ALakeGameMode::BeginPlay()
 			: UnlockRules::LakeLevelsFromOldRecord(Saves->BestScoreLevel);
 		CastleDaysBeaten = Saves->BestCastleDayBeaten >= 0 ? Saves->BestCastleDayBeaten
 			: UnlockRules::CastleDaysFromOldRecord(Saves->BestCastleWave > 0 ? CastleSurvivalRules::DayOfWave(Saves->BestCastleWave) : 0);
-		Lock = DayLock::FState::FromSave(Saves->bFullGame, Saves->LastOpenDay, Saves->DayWaitStart);
-		Lock.bReviewer = Saves->bReviewer;
-		LabyrinthHighestReached = LabyrinthRules::NormalizeReached(Saves->LabyrinthHighestReached);
+		Lock = DayLock::FState::FromSave(Saves->bFullGame, Saves->bReviewer, Saves->LastOpenDay, Saves->DayWaitStart);
 		LabyrinthHighestBeaten = FMath::Max(0, Saves->LabyrinthHighestBeaten);
+		LabyrinthHighestReached = LabyrinthRules::ReachedAfterUpdate(Saves->LabyrinthHighestReached, LabyrinthHighestBeaten, Saves->LabyrinthLevelsThen);
 		LabyrinthBestTimes = Saves->LabyrinthBestTimes;
 		LabyrinthOpened = Saves->LabyrinthOpened;
 		LabyrinthLockedPlayDay = Saves->LabyrinthLockedPlayDay;
 	}
 	if (DayLock::IsStoreBuild())
 	{
+		BeginExtrasWait(); // (mission 4 was beaten in a version without the wait)
 		StoreBilling::Start();
 	}
 }
 
-void ALakeGameMode::SaveDayLock()
+void ALakeGameMode::SaveLock()
 {
 	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
 	{
 		Saves->bFullGame = Lock.bOwned;
 		Saves->bReviewer = Lock.bReviewer;
-		Saves->LastOpenDay = Lock.LastOpenDay;
+		if (Lock.bWaited)
+		{
+			Saves->LastOpenDay = DayLock::WaitedOut;
+		}
 		Saves->DayWaitStart = Lock.WaitStart;
 		Saves->Write();
 	}
 }
 
-void ALakeGameMode::ShowLocked(int32 BeatenDay)
+bool ALakeGameMode::BeginExtrasWait()
 {
-	if (Lock.BeginWait(BeatenDay, FDateTime::UtcNow()))
+	if (!DayLock::IsStoreBuild() || !Lock.BeginWait(LakeLevelsBeaten, FDateTime::UtcNow()))
 	{
-		SaveDayLock();
+		return false;
 	}
+	SaveLock();
+	UE_LOG(LogLakeGame, Log, TEXT("The %d-day wait for EXTRAS begins"), DayLock::WaitDays);
+	return true;
+}
+
+void ALakeGameMode::ShowExtrasLocked()
+{
 	if (const APlayerController* PC = GetWorld()->GetFirstPlayerController())
 	{
 		if (AFPSHUD* HUD = PC->GetHUD<AFPSHUD>())
 		{
-			HUD->SetScreen(EMenuScreen::DayLocked);
+			HUD->SetScreen(EMenuScreen::ExtrasLocked);
 		}
 	}
 }
@@ -241,15 +255,17 @@ void ALakeGameMode::TickStore()
 	}
 	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	AFPSHUD* HUD = PC ? PC->GetHUD<AFPSHUD>() : nullptr;
-	bool bChanged = false;
-	const int32 WaitedFor = Lock.NextLockedDay();
+	const bool bWasOpen = Lock.IsOpen();
 	if (Lock.Update(FDateTime::UtcNow()))
 	{
-		bChanged = true;
-		if (HUD && Lock.IsOpen(WaitedFor) && HUD->GetScreen() == EMenuScreen::DayLocked)
+		SaveLock();
+		if (HUD && !bWasOpen && Lock.IsOpen())
 		{
-			HUD->SetScreen(EMenuScreen::None);
-			HUD->SetNotice(TEXT("The wait is over: the last Lake missions and EXTRAS are open!"));
+			HUD->SetNotice(TEXT("The wait is over: EXTRAS is open!"), true);
+			if (HUD->GetScreen() == EMenuScreen::ExtrasLocked)
+			{
+				HUD->SetScreen(EMenuScreen::Extras);
+			}
 		}
 	}
 	StoreBilling::FNews News;
@@ -262,20 +278,16 @@ void ALakeGameMode::TickStore()
 		if (News.bOwnershipKnown && News.bOwned != Lock.bOwned)
 		{
 			Lock.bOwned = News.bOwned;
-			bChanged = true;
-			if (HUD && Lock.bOwned && HUD->GetScreen() == EMenuScreen::DayLocked)
+			SaveLock();
+			if (HUD && Lock.bOwned && HUD->GetScreen() == EMenuScreen::ExtrasLocked)
 			{
-				HUD->SetScreen(EMenuScreen::None);
+				HUD->SetScreen(EMenuScreen::Extras);
 			}
 		}
 		if (HUD && !News.Message.IsEmpty())
 		{
 			HUD->SetNotice(News.Message, News.bOwned);
 		}
-	}
-	if (bChanged)
-	{
-		SaveDayLock();
 	}
 }
 
@@ -293,6 +305,14 @@ void ALakeGameMode::OfferLakeLevelBeaten(int32 Level)
 		Saves->Write();
 	}
 	UE_LOG(LogLakeGame, Log, TEXT("Unlock chain: Lake level %d beaten"), Level);
+	if (BeginExtrasWait() && !Lock.IsOpen())
+	{
+		const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+		if (AFPSHUD* HUD = PC ? PC->GetHUD<AFPSHUD>() : nullptr)
+		{
+			HUD->SetNotice(FString::Printf(TEXT("EXTRAS in the main menu opens for free in %d days!"), DayLock::WaitDays), true);
+		}
+	}
 }
 
 void ALakeGameMode::OfferCastleDayBeaten(int32 Day)
@@ -395,6 +415,11 @@ void ALakeGameMode::HandleStartingNewPlayer_Implementation(APlayerController* Ne
 	MatchState = ELakeMatchState::Menu;
 	if (ALakeShotDirector::IsRequested())
 	{
+		if (AFpsTestDirector::IsRequested())
+		{
+			GetWorld()->SpawnActor<AFpsTestDirector>();
+			return;
+		}
 		if (ATrailerDirector::IsRequested())
 		{
 			GetWorld()->SpawnActor<ATrailerDirector>();
@@ -538,6 +563,12 @@ void ALakeGameMode::StartGrandCastle()
 	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, TEXT("NewGame?GrandCastle"));
 }
 
+void ALakeGameMode::StartBigCastle()
+{
+	UGameplayStatics::SetGamePaused(this, false);
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, TEXT("NewGame?BigCastle"));
+}
+
 void ALakeGameMode::StartCastleSurvival()
 {
 	UGameplayStatics::SetGamePaused(this, false);
@@ -549,7 +580,7 @@ void ALakeGameMode::StartLabyrinthLevel(int32 Level)
 	const int32 PlayLevel = LabyrinthRules::ClampPlayableLevel(Level);
 	UGameplayStatics::SetGamePaused(this, false);
 	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true,
-		FString::Printf(TEXT("NewGame?Labyrinth?LabyrinthLevel=%d"), PlayLevel));
+		FString::Printf(TEXT("NewGame?Labyrinth?LabyrinthLevel=%d"), LabyrinthRules::MazeOf(PlayLevel)));
 }
 
 bool ALakeGameMode::CanPlayLockedLabyrinth() const
@@ -583,6 +614,7 @@ bool ALakeGameMode::ApplyLabyrinthCode(const FString& Typed)
 	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
 	{
 		Saves->LabyrinthHighestReached = LabyrinthHighestReached;
+		Saves->LabyrinthLevelsThen = LabyrinthRules::TotalLevels;
 		Saves->Write();
 	}
 	return true;
@@ -608,7 +640,14 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 {
 	if (bLabyrinth && (MatchState == ELakeMatchState::Dead || MatchState == ELakeMatchState::DayEnd))
 	{
-		StartLabyrinthLevel(LabyrinthLevel);
+		if (IsLabyrinthLevelOpen(LabyrinthLevel))
+		{
+			StartLabyrinthLevel(LabyrinthLevel);
+		}
+		else
+		{
+			StartLockedLabyrinthLevel(LabyrinthLevel); // (nothing if today's go has been taken)
+		}
 		return;
 	}
 	if (bCastle && bCastleVictory)
@@ -631,6 +670,11 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 		if (bGrandCastle)
 		{
 			StartGrandCastle();
+			return;
+		}
+		if (bBigCastle)
+		{
+			StartBigCastle();
 			return;
 		}
 		if (bSurvival2)
@@ -657,6 +701,8 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	Kills = 0;
 	RunStats = FRunStats();
 	bGunnerFallen = false;
+	StartGunsTaken = 0;
+	Allies = FLakeAllies::Draw(Rng);
 	TestKilled = 0;
 	CastleWave = 0;
 	CastleDay = 1;
@@ -677,7 +723,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	bLabyrinthNewBest = false;
 	bLabyrinthOpenedLocked = false;
 	LabyrinthMessage.Reset();
-	Euros = (bCastle || bLabyrinth) ? 0 : bGrandCastle ? SurvivalRules::StartingEuros : bSurvival2 ? Survival2Rules::StartingEuros : bTest ? TestRules::StartingEuros : bSurvival ? SurvivalRules::StartingEuros : Shop::StartingEuros;
+	Euros = (bCastle || bBigCastle || bLabyrinth) ? 0 : bGrandCastle ? SurvivalRules::StartingEuros : bSurvival2 ? Survival2Rules::StartingEuros : bTest ? TestRules::StartingEuros : bSurvival ? SurvivalRules::StartingEuros : Shop::StartingEuros;
 	Score = 0;
 	bNewHighscore = false;
 	bAllyHired = false;
@@ -686,25 +732,26 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	{
 		SpawnCastlePickups();
 	}
-	else if (!bSurvival && !bSurvival2 && !bGrandCastle && !bTest && !bLabyrinth)
-	{
-		SpawnPickups();
-	}
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		RestartPlayer(It->Get());
 		if (AFPSCharacter* Player = Cast<AFPSCharacter>(It->Get()->GetPawn()))
 		{
-			// Survival 2 & Grand Castle start with Handgun (Pistol) + Knife; other modes start with Knife only.
-			Player->GetArsenalMutable() = bMulti ? MultiRules::StartingArsenal() : (bSurvival2 || bGrandCastle) ? Survival2Rules::StartingArsenal() : FArsenal::Starting();
+			// Survival 2, Grand Castle and Big Castle start with Handgun (Pistol) + Knife; other modes start with Knife only.
+			Player->GetArsenalMutable() = bMulti ? MultiRules::StartingArsenal() : (bSurvival2 || bGrandCastle || bBigCastle) ? Survival2Rules::StartingArsenal() : FArsenal::Starting();
+			Player->SetMaxHealthLevel(0);
+			if (bLabyrinth)
+			{
+				BeginLabyrinthFoes(*Player); // pistol, shotgun, rifle, knife and some grenades
+			}
 			Player->WeaponsChanged();
 		}
 	}
 	SetMenuModeAll(false);
-	// The start shop first (on the Lake after the special item choice), then the level 1 briefing; Castle Defence, Grand Castle
-	// and Labyrinth drop straight in (SHOP is in pause menu).
+	// The start shop first (on the Lake after the special item choice), then the level 1 briefing; Castle Defence, Grand Castle,
+	// Big Castle and Labyrinth drop straight in (SHOP is in pause menu).
 	StartDay(1, false);
-	if (bStartShop && !bCastle && !bGrandCastle && !bMulti && !bLabyrinth)
+	if (bStartShop && !bCastle && !bGrandCastle && !bBigCastle && !bMulti && !bLabyrinth)
 	{
 		if (IsLakeCampaign())
 		{
@@ -715,11 +762,11 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 			OpenStartShop();
 		}
 	}
-	else if (!ALakeShotDirector::IsRequested() && !bSurvival && !bSurvival2 && !bGrandCastle && !bTest && !bCastle && !bLabyrinth)
+	else if (!ALakeShotDirector::IsRequested() && !bSurvival && !bSurvival2 && !bGrandCastle && !bBigCastle && !bTest && !bCastle && !bLabyrinth)
 	{
 		BeginBriefing();
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("New game%s"), bLabyrinth ? TEXT(" (labyrinth)") : bGrandCastle ? TEXT(" (grand castle 1F)") : bSurvival2 ? TEXT(" (survival 2)") : bCastle ? TEXT(" (castle defence)") : bTest ? TEXT(" (test)") : bSurvival ? TEXT(" (survival)") : TEXT(""));
+	UE_LOG(LogLakeGame, Log, TEXT("New game%s"), bLabyrinth ? TEXT(" (labyrinth)") : bBigCastle ? TEXT(" (big castle)") : bGrandCastle ? TEXT(" (grand castle 1F)") : bSurvival2 ? TEXT(" (survival 2)") : bCastle ? TEXT(" (castle defence)") : bTest ? TEXT(" (test)") : bSurvival ? TEXT(" (survival)") : TEXT(""));
 }
 
 void ALakeGameMode::OpenStartShop()
@@ -979,9 +1026,9 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 		UE_LOG(LogLakeGame, Log, TEXT("Test mode: %d chosen enemies (%d spawned, %d queued)"), TestConfig.Total(), GetAliveEnemies(), TestSpawnQueue.Num());
 		return;
 	}
-	if (bGrandCastle)
+	if (bGrandCastle || bBigCastle)
 	{
-		// Grand Castle 1F (1/4): torchlit exploration for now — no enemies, allies, or snakes spawned yet.
+		// Grand Castle / Big Castle: torchlit exploration mode (zero enemies spawned yet).
 		SpawnQueue.Reset();
 		UpdateSun();
 		if (IsValid(Ally))
@@ -995,7 +1042,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 		}
 		Fighter = nullptr;
 		SetGunner(false);
-		UE_LOG(LogLakeGame, Log, TEXT("Grand Castle 1F (full 4/4): ready (0 enemies)"));
+		UE_LOG(LogLakeGame, Log, TEXT("%s exploration started (Floor 1, 0 enemies)"), bBigCastle ? TEXT("Big Castle") : TEXT("Grand Castle"));
 		return;
 	}
 	if (bSurvival2)
@@ -1046,10 +1093,12 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 		UE_LOG(LogLakeGame, Log, TEXT("Survival level %d: %d enemies"), Day, GetAliveEnemies());
 		return;
 	}
+	LayStartGuns();
 	PrepareSpecials(Day);
 	bPlayerKilledToday = false;
 	Waves.Start(LevelPlans::Scaled(LevelPlans::Make(Day), FGameSettings::Get().EnemyCountScale()));
-	NightSpiders.Start(Waves.Plan.NightSpiders, Waves.Plan.NightWalkingTrees, Waves.Plan.NightTwistedTrees);
+	Waves.Plan.bFighter = Allies.FighterHelps(Day);
+	CameAround = 0;
 	SpawnQueue.Reset();
 	SpawnDelay = 0.f;
 	bLakeVictory = false;
@@ -1074,7 +1123,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	CastleNest = LakeCastleNav::FNest();
 	CastleSpiders.Reset();
 	SpawnFighter(Day);
-	SetGunner(LevelPlans::GunnerHelps(Day, bGunnerFallen));
+	SetGunner(Allies.GunnerHelps(Day, bGunnerFallen));
 	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 	{
 		Lake->SetHouseRuined(ALakeWorld::IsHouseRuinedOnDay(Day));
@@ -1113,7 +1162,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 void ALakeGameMode::SpawnOpeningWave()
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	if (!Lake || Waves.Plan.Waves.Num() == 0 || !Waves.Plan.Waves[0].bOpening || !Waves.Advance(0, true))
+	if (!Lake || Waves.Plan.Waves.Num() == 0 || !Waves.Plan.Waves[0].bOpening || !Waves.Advance(0, 0))
 	{
 		return;
 	}
@@ -1153,7 +1202,7 @@ void ALakeGameMode::SpawnAlly()
 
 Shop::EResult ALakeGameMode::HireAlly()
 {
-	if (bAllyHired || bTest || bCastle || bSurvival2 || bGrandCastle)
+	if (bAllyHired || bTest || bCastle || bSurvival2 || bGrandCastle || bBigCastle)
 	{
 		return Shop::EResult::NotAvailable;
 	}
@@ -1203,8 +1252,8 @@ void ALakeGameMode::UpdateSun()
 {
 	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 	{
-		// Stays put all level; survival, survival 2 and test use fixed daylight/storm stage, castle uses golden morning sun (stage 7).
-		Lake->SetSunStage(bCastle ? 7 : (bSurvival || bSurvival2 || bGrandCastle || bTest) ? 0 : DayRules::StageForLevel(DayClock.Day));
+		// Stays put all level; big castle uses midnight (stage 5), castle uses golden morning sun (stage 7), survival/grand castle/test use noon (stage 0).
+		Lake->SetSunStage(bBigCastle ? 5 : bCastle ? 7 : (bSurvival || bSurvival2 || bGrandCastle || bTest) ? 0 : DayRules::StageForLevel(DayClock.Day));
 	}
 }
 
@@ -1216,7 +1265,7 @@ void ALakeGameMode::SpawnFighter(int32 Day)
 	}
 	Fighter = nullptr;
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	if (!FighterRules::PresentOnDay(Day) || !Lake)
+	if (!Waves.Plan.bFighter || !Lake)
 	{
 		return;
 	}
@@ -1294,12 +1343,6 @@ void ALakeGameMode::EndDay()
 	RecordScore();
 	UGameplayStatics::SetGamePaused(this, true);
 	SetMenuModeAll(true);
-	if (IsLakeCampaign() && !bLakeVictory && IsLakeDayLocked(DayClock.Day + 1))
-	{
-		// Store version: the next day is locked. Saved by itself, so nobody has to beat these days again after the wait.
-		SaveGame(FString());
-		ShowDayLocked();
-	}
 	if (bSurvival2)
 	{
 		// Survival 2: shop opens automatically after every single wave!
@@ -1316,7 +1359,7 @@ void ALakeGameMode::EndDay()
 void ALakeGameMode::RecordScore()
 {
 	// Survival / Survival 2 / Castle / Labyrinth have their own records; test does not record highscores.
-	if (bSurvival || bSurvival2 || bGrandCastle || bTest || bCastle || bLabyrinth || MatchState == ELakeMatchState::Menu || !Highscore.Offer(Score, DayClock.Day))
+	if (bSurvival || bSurvival2 || bGrandCastle || bBigCastle || bTest || bCastle || bLabyrinth || MatchState == ELakeMatchState::Menu || !Highscore.Offer(Score, DayClock.Day))
 	{
 		return;
 	}
@@ -1349,11 +1392,6 @@ void ALakeGameMode::NextDay()
 		GoToDay(1);
 		return;
 	}
-	if (IsLakeCampaign() && IsLakeDayLocked(DayClock.Day + 1))
-	{
-		ShowDayLocked();
-		return;
-	}
 	GoToDay(DayClock.Day + 1);
 }
 
@@ -1368,6 +1406,7 @@ void ALakeGameMode::ReplayFromDay1()
 	Kills = 0;
 	RunStats = FRunStats();
 	bGunnerFallen = false;
+	Allies = FLakeAllies::Draw(Rng);
 	UGameplayStatics::SetGamePaused(this, false);
 	bPaused = false;
 	bInStartShop = false;
@@ -1418,7 +1457,7 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 	if (DayLock::IsStoreBuild() && DayLock::IsReviewCode(Typed))
 	{
 		Lock.bReviewer = true;
-		SaveDayLock();
+		SaveLock();
 		return TEXT("Review code accepted: everything is unlocked");
 	}
 	const Codes::FCode Code = AreCodesAllowed() ? Codes::Parse(Typed) : Codes::FCode(); // no cheats in the store version
@@ -1441,6 +1480,11 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 		if (MatchState != ELakeMatchState::Playing)
 		{
 			return TEXT("Time can only be skipped while playing");
+		}
+		if (bLabyrinth)
+		{
+			SkipLabyrinthTime(Code.Value * 60.f);
+			return FString::Printf(TEXT("The enemies' clock jumps on %d minutes"), FMath::RoundToInt(Code.Value));
 		}
 		DayClock.Skip(Code.Value);
 		return TEXT("The sun stays put now: nothing to skip");
@@ -1469,10 +1513,11 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 			if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
 			{
 				Saves->LabyrinthHighestReached = LabyrinthHighestReached;
+				Saves->LabyrinthLevelsThen = LabyrinthRules::TotalLevels;
 				Saves->Write();
 			}
 			StartLabyrinthLevel(Level);
-			return FString::Printf(TEXT("Labyrinth level %d"), Level);
+			return FString::Printf(TEXT("Labyrinth %d"), Level);
 		}
 		if (bCastle && bCastleVictory)
 		{
@@ -1510,6 +1555,7 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 	// Saved at the end of a day: the next load starts the following day (or Day 1 after the Lake's victory for New Game+).
 	E.Day = bLakeVictory ? 1 : (MatchState == ELakeMatchState::DayEnd ? DayClock.Day + 1 : DayClock.Day);
 	E.Health = bLakeVictory ? Player->GetMaxHealth() : Player->GetHealthToSave();
+	E.MaxHealthLevel = Player->GetMaxHealthLevel();
 	E.Money = Euros;
 	// (After the Lake's victory the save is a new play from day 1: its time, kills and headshots start over.)
 	E.Kills = bLakeVictory ? 0 : Kills;
@@ -1517,6 +1563,9 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 	E.Headshots = bLakeVictory ? 0 : RunStats.Headshots;
 	E.DaySeconds = bLakeVictory ? TArray<double>() : RunStats.DaySeconds;
 	E.bGunnerFallen = !bLakeVictory && bGunnerFallen;
+	E.StartGunsTaken = StartGunsTaken; // (after the victory too: the weapons are kept)
+	E.FighterMission = bLakeVictory ? 0 : Allies.FighterMission; // (0: drawn when it is loaded)
+	E.GunnerMission = bLakeVictory ? 0 : Allies.GunnerMission;
 	E.Score = Score;
 	E.bSurvival = bSurvival;
 	E.bCastle = bCastle;
@@ -1557,12 +1606,7 @@ bool ALakeGameMode::LoadGame(int32 Index)
 		return false;
 	}
 	const FLakeSaveEntry& S = Saves[Index];
-	if (!S.bSurvival && !S.bCastle && IsLakeDayLocked(S.Day))
-	{
-		ShowDayLocked();
-		return true;
-	}
-	if ((S.bSurvival || S.bCastle) && !AreExtrasPaidFor())
+	if ((S.bSurvival || S.bCastle) && !AreExtrasUnlocked())
 	{
 		ShowExtrasLocked();
 		return true;
@@ -1570,7 +1614,7 @@ bool ALakeGameMode::LoadGame(int32 Index)
 	// Castle Defence loads always come into a freshly built castle (the day-4 gate whole again, no leftovers), unless
 	// this is that fresh map already (still in the castle's first briefing / its menu).
 	const bool bFreshCastle = bCastle && (MatchState == ELakeMatchState::Menu || (MatchState == ELakeMatchState::Briefing && CastleDay == 1 && Kills == 0));
-	if (MatchState == ELakeMatchState::Dead || bTest || bSurvival2 || bGrandCastle || bMulti || S.bSurvival != bSurvival || S.bCastle != bCastle || (bCastle && !bFreshCastle))
+	if (MatchState == ELakeMatchState::Dead || bTest || bSurvival2 || bGrandCastle || bBigCastle || bMulti || S.bSurvival != bSurvival || S.bCastle != bCastle || (bCastle && !bFreshCastle))
 	{
 		// Clean slate (or the other mode's map): reload the map, then load (InitGame picks the options up).
 		UGameplayStatics::SetGamePaused(this, false);
@@ -1604,11 +1648,19 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 	RunStats.Headshots = Entry.Headshots;
 	RunStats.DaySeconds = Entry.DaySeconds;
 	bGunnerFallen = Entry.bGunnerFallen;
+	StartGunsTaken = Entry.GetStartGunsTaken();
+	Allies.FighterMission = Entry.FighterMission;
+	Allies.GunnerMission = Entry.GunnerMission;
+	if (!Allies.IsSet())
+	{
+		Allies = FLakeAllies::Draw(Rng); // from before they were drawn
+	}
 	Score = FMath::Max(Entry.Score, 0);
 	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
 		Entry.RestoreArsenal(Player->GetArsenalMutable());
 		Player->WeaponsChanged();
+		Player->SetMaxHealthLevel(Entry.MaxHealthLevel);
 		Player->SetHealth(Entry.Health);
 		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 		{
@@ -1658,7 +1710,7 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 
 bool ALakeGameMode::CanSave() const
 {
-	if (bTest || bSurvival2 || bGrandCastle || bMulti || bLabyrinth || MatchState == ELakeMatchState::Menu || MatchState == ELakeMatchState::Dead)
+	if (bTest || bSurvival2 || bGrandCastle || bBigCastle || bMulti || bLabyrinth || MatchState == ELakeMatchState::Menu || MatchState == ELakeMatchState::Dead)
 	{
 		return false;
 	}
@@ -1692,23 +1744,13 @@ int32 ALakeGameMode::GetAlive(EEnemyKind Kind) const
 	return N;
 }
 
-int32 ALakeGameMode::GetNightAlive(EEnemyKind Kind) const
-{
-	int32 N = 0;
-	for (const AEnemyBase* E : Enemies)
-	{
-		N += IsValid(E) && !E->IsDead() && E->bNightExtra && (Kind == EEnemyKind::Count || E->GetKind() == Kind) ? 1 : 0;
-	}
-	return N;
-}
-
 int32 ALakeGameMode::GetAliveCounted() const
 {
 	int32 N = 0;
 	for (const AEnemyBase* E : Enemies)
 	{
 		const AEnemyCreature* C = Cast<AEnemyCreature>(E);
-		if (IsValid(E) && !E->IsDead() && E->bCountsForLevel && !E->bNightExtra && !(C && C->IsStationedInHut()))
+		if (IsValid(E) && !E->IsDead() && E->bCountsForLevel && !(C && C->IsStationedInHut()))
 		{
 			++N;
 		}
@@ -1723,6 +1765,7 @@ EMusicMode ALakeGameMode::MusicModeOf(MultiRules::EMap Map)
 	case MultiRules::EMap::Fog:         return EMusicMode::Fog;
 	case MultiRules::EMap::Ruins:       return EMusicMode::Ruins;
 	case MultiRules::EMap::GrandCastle: return EMusicMode::Castle;
+	case MultiRules::EMap::BigCastle:   return EMusicMode::Castle;
 	default:                            return EMusicMode::Nothingness;
 	}
 }
@@ -1746,6 +1789,10 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 	{
 		State.Mode = EMusicMode::Nothingness;
 	}
+	else if (bBigCastle)
+	{
+		State.Mode = EMusicMode::Castle;
+	}
 	else if (bSurvival2)
 	{
 		State.Mode = EMusicMode::Ruins;
@@ -1766,6 +1813,7 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 	State.Day = bCastle ? CastleDay : DayClock.Day;
 	State.bBossActive = bCastle
 		? (CastleBossBrute.IsValid() && !CastleBossBrute->IsDead())
+		: bLabyrinth ? GetLabyrinthBrute() != nullptr
 		: (IsLakeCampaign() && (GetLakeBowGiant() || GetLakeBossBrute() || GetLakeCrocodile()));
 	if (const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
@@ -1781,7 +1829,7 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 	else if (State.Mode == EMusicMode::Lake)
 	{
 		const int32 AliveCounted = GetAliveCounted();
-		if (AllKilledTime >= 0.f || (Waves.IsComplete(AliveCounted, SpawnQueue.Num() == 0) && AreExtrasBeaten()))
+		if (AllKilledTime >= 0.f || (Waves.IsComplete(AliveCounted, SpawnQueue.Num() == 0) && Garrison.Left() <= 0))
 		{
 			State.RemainingEnemies = 0;
 		}
@@ -1805,7 +1853,7 @@ int32 ALakeGameMode::SpawnUnit(const FSpawnUnit& Unit)
 		int32 Spawned = 0;
 		for (int32 i = 0; i < Unit.Count; ++i)
 		{
-			Spawned += (Unit.Kind == EEnemyKind::Spear ? SpawnSpear(Unit.Variant) : SpawnEnemy(Unit.Kind, Unit.Variant, true)) ? 1 : 0;
+			Spawned += SpawnEnemy(Unit.Kind, Unit.Variant, true, 0.f, true, nullptr, nullptr, Unit.bAround) ? 1 : 0;
 		}
 		return Spawned;
 	}
@@ -1829,7 +1877,7 @@ int32 ALakeGameMode::SpawnUnit(const FSpawnUnit& Unit)
 	int32 Spawned = 0;
 	for (int32 i = 0; i < Unit.Count; ++i)
 	{
-		AEnemyCreature* Flyer = Cast<AEnemyCreature>(SpawnEnemy(EEnemyKind::Flyer, EEnemyVariant::Normal, true, Heights[i], Climbs[i]));
+		AEnemyCreature* Flyer = Cast<AEnemyCreature>(SpawnEnemy(EEnemyKind::Flyer, EEnemyVariant::Normal, true, Heights[i], Climbs[i], nullptr, nullptr, Unit.bAround));
 		if (!Flyer)
 		{
 			continue;
@@ -1841,6 +1889,7 @@ int32 ALakeGameMode::SpawnUnit(const FSpawnUnit& Unit)
 			if (AEnemyBase* Passenger = SpawnEnemy(Unit.Passenger, EEnemyVariant::Normal, true, 0.f, true, &Below))
 			{
 				Flyer->CarryPassenger(Passenger);
+				Passenger->EnterFromWoods(Flyer->GetEntryPoint()); // (dropped out there it still gets in)
 				++Spawned;
 			}
 		}
@@ -1848,66 +1897,8 @@ int32 ALakeGameMode::SpawnUnit(const FSpawnUnit& Unit)
 	return Spawned;
 }
 
-AEnemyBase* ALakeGameMode::SpawnSpear(EEnemyVariant Variant)
-{
-	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	const APawn* Player = PC ? PC->GetPawn() : nullptr;
-	if (!Lake || !Player)
-	{
-		return nullptr;
-	}
-	SpawnRules::FWoodsEntry E;
-	const bool bWoods = SpearWoods.IsWoods(Rng)
-		&& SpawnRules::ChooseCloseWoodsEntry(Lake->GetTerrain(), FVector2D(Player->GetActorLocation() - Lake->GetActorLocation()) / 100.f, Rng, E);
-	AEnemyBase* Enemy = bWoods ? SpawnSpearInWoods(Variant, E) : SpawnEnemy(EEnemyKind::Spear, Variant, true);
-	if (Enemy)
-	{
-		SpearWoods.Spawned();
-	}
-	return Enemy;
-}
-
-AEnemyBase* ALakeGameMode::SpawnSpearInWoods(EEnemyVariant Variant, const SpawnRules::FWoodsEntry& E)
-{
-	AEnemyCreature* Spear = Cast<AEnemyCreature>(SpawnEnemy(EEnemyKind::Spear, Variant, true, 0.f, true, nullptr, &E.From));
-	if (Spear)
-	{
-		Spear->EnterFromWoods(FVector2D(ALakeWorld::Find(GetWorld())->GetActorLocation()) + E.Entry * 100.f);
-	}
-	return Spear;
-}
-
-void ALakeGameMode::SpawnWoodsSpearsForShots()
-{
-	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	APawn* Player = PC ? PC->GetPawn() : nullptr;
-	if (!Lake || !Player)
-	{
-		return;
-	}
-	// On the meadow (from the yard the woods are too far away for a picture).
-	const FLakeTerrain& Terrain = Lake->GetTerrain();
-	const float Theta = Terrain.YardAngle + 1.3f;
-	const FVector2D XY = FVector2D(Lake->GetActorLocation()) + Terrain.PointAt(Theta, Terrain.BoundaryDistance(Theta) - 22.f) * 100.f;
-	Player->SetActorLocation(FVector(XY, Lake->GetGroundZ(XY) + 120.f), false, nullptr, ETeleportType::TeleportPhysics);
-	SpawnRules::FWoodsEntry E;
-	if (!SpawnRules::ChooseCloseWoodsEntry(Lake->GetTerrain(), FVector2D(Player->GetActorLocation() - Lake->GetActorLocation()) / 100.f, Rng, E))
-	{
-		return;
-	}
-	const FVector2D Out = (E.From - E.Entry).GetSafeNormal(), Side(-Out.Y, Out.X);
-	for (int32 i = 0; i < 4; ++i)
-	{
-		const FVector2D Along = Side * (i - 1.5f) * 2.5f;
-		SpawnSpearInWoods(EEnemyVariant::Normal, { E.From + Along, E.Entry + Along });
-	}
-	PC->SetControlRotation((FVector(E.Entry * 100.f, 0.f) + Lake->GetActorLocation() - Player->GetActorLocation()).GetSafeNormal2D().Rotation());
-}
-
 AEnemyBase* ALakeGameMode::SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant, bool bCounted, float FlyHeightMetres, bool bFlyerClimbsBack, const FVector* At,
-	const FVector2D* GroundXY)
+	const FVector2D* GroundXY, bool bAround)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
@@ -1918,6 +1909,8 @@ AEnemyBase* ALakeGameMode::SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant, bo
 	}
 	const FVector Origin = Lake->GetActorLocation();
 	FVector Location;
+	SpawnRules::FWoodsEntry Across;
+	bool bAcross = false;
 	if (At)
 	{
 		Location = *At;
@@ -1925,11 +1918,17 @@ AEnemyBase* ALakeGameMode::SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant, bo
 	else
 	{
 		const FVector2D PlayerXY = FVector2D(Player->GetActorLocation() - Origin) / 100.f;
-		const FVector2D Forward = FVector2D(PC->GetControlRotation().Vector());
 		FVector2D XY = GroundXY ? *GroundXY : FVector2D::ZeroVector;
-		if (!GroundXY && !SpawnRules::ChooseSpawn(Lake->GetTerrain(), PlayerXY, Forward, Rng, XY))
+		if (!GroundXY)
 		{
-			return nullptr;
+			// Across the lake from the starting point; mission 6's last waves all round the map.
+			if (!(bAround ? SpawnRules::ChooseAroundEntry(Lake->GetTerrain(), PlayerXY, CameAround++, Across)
+				: SpawnRules::ChooseAcrossEntry(Lake->GetTerrain(), Rng, Across)))
+			{
+				return nullptr;
+			}
+			bAcross = true;
+			XY = Across.From; // in the fog
 		}
 		const float GroundZ = Lake->GetGroundZ(FVector2D(Origin) + XY * 100.f);
 		Location = FVector(Origin.X + XY.X * 100.f, Origin.Y + XY.Y * 100.f, GroundZ);
@@ -1978,9 +1977,14 @@ AEnemyBase* ALakeGameMode::SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant, bo
 	// held.
 	if (!At)
 	{
-		Location.Z += Enemy->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 30.f + (Kind == EEnemyKind::Flyer ? Cast<AEnemyCreature>(Enemy)->GetFlyerBrain().FlyHeightCm : LakeGameModeLocal::SpawnLift(Enemy));
+		Location.Z += Enemy->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 30.f + (Kind == EEnemyKind::Flyer ? FMath::Min(Cast<AEnemyCreature>(Enemy)->GetFlyerBrain().FlyHeightCm, bAcross ? SpawnRules::FlyStartMaxHeight * 100.f : 1.e6f) : LakeGameModeLocal::SpawnLift(Enemy));
 	}
 	Enemy->FinishSpawning(FTransform(Facing, Location));
+	if (bAcross)
+	{
+		const FVector2D Entry = FVector2D(Origin) + Across.Entry * 100.f;
+		Enemy->EnterFromWoods(Entry);
+	}
 	Enemies.Add(Enemy);
 	UE_LOG(LogLakeGame, Log, TEXT("Spawned %s%s%s (%d alive of that kind)"), SpawnRules::Spec(Kind).Name,
 		Variant == EEnemyVariant::Brute ? TEXT(" (brute)") : Variant == EEnemyVariant::Runner ? TEXT(" (runner)") : TEXT(""), At ? TEXT(", carried") : TEXT(""), GetAlive(Kind));
@@ -2042,6 +2046,11 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		const bool bInstinct = Player->GetArsenal().bInstinct, bLow = MusicRules::IsLowHealth(GetMusicState());
 		Player->Heal(LowHealthRegen.Tick(DeltaSeconds, bInstinct || bLow, bInstinct ? InstinctRules::PerSecond(bLow) : FLowHealthRegen::PointsPerSecond));
 	}
+	if (bBigCastle)
+	{
+		// Big Castle: exploration only (no enemies yet).
+		return;
+	}
 	if (bLabyrinth)
 	{
 		TickLabyrinth(DeltaSeconds);
@@ -2077,7 +2086,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		TickSurvival(DeltaSeconds);
 		return;
 	}
-	// The sun stands still; the waves come one after another, each once the last one is all killed.
+	// The sun stands still; the waves come one after another, FWaveRun::Advance says when.
 	DayClock.Tick(DeltaSeconds);
 	if (AllKilledTime < 0.f)
 	{
@@ -2098,34 +2107,31 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	{
 		TickCastleSpiders(DeltaSeconds);
 	}
-	if (NightSpiders.Tick(DeltaSeconds, GetNightAlive()))
-	{
-		if (AEnemyBase* Extra = SpawnEnemy(NightSpiders.NextKind(), EEnemyVariant::Normal, true))
-		{
-			Extra->bNightExtra = true;
-			NightSpiders.OnCame();
-		}
-	}
 	if (Finale.bBruteDead)
 	{
 		return; // no more waves: only the crocodile is left
 	}
 	const int32 AliveCounted = GetAliveCounted();
 	Waves.Tick(DeltaSeconds);
-	if (Waves.Advance(AliveCounted, SpawnQueue.Num() == 0))
+	int32 Queued = 0;
+	for (const FSpawnUnit& U : SpawnQueue)
+	{
+		Queued += U.Enemies();
+	}
+	if (Waves.Advance(AliveCounted, Queued))
 	{
 		SpawnQueue.Append(Waves.Current()->Units);
 		SpawnDelay = 0.f;
 		if (!bGunnerFallen) // (fallen: his body is left to lie there until it goes by itself)
 		{
-			SetGunner(LevelPlans::GunnerHelps(DayClock.Day));
+			SetGunner(Allies.GunnerHelps(DayClock.Day));
 		}
 		UE_LOG(LogLakeGame, Log, TEXT("Level %d wave %d/%d%s: %d enemies"), DayClock.Day, Waves.Wave + 1, Waves.Plan.Waves.Num(),
 			Waves.IsBigWave() ? TEXT(" (BIG)") : TEXT(""), Waves.Current()->Enemies());
 	}
 	// A few at a time (spawning many in one frame stutters on the phone).
 	SpawnDelay -= DeltaSeconds;
-	if (SpawnQueue.Num() > 0 && SpawnDelay <= 0.f)
+	if (SpawnQueue.Num() > 0 && SpawnDelay <= 0.f && Waves.CanPlace(SpawnQueue[0], AliveCounted))
 	{
 		if (SpawnUnit(SpawnQueue[0]) > 0)
 		{
@@ -2137,7 +2143,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 			SpawnDelay = 1.f; // no spot right now: try again in a second
 		}
 	}
-	if (Waves.IsComplete(AliveCounted, SpawnQueue.Num() == 0) && AreExtrasBeaten() && !Finale.BlocksDayEnd())
+	if (Waves.IsComplete(AliveCounted, SpawnQueue.Num() == 0) && Garrison.Left() <= 0 && !Finale.BlocksDayEnd())
 	{
 		Waves.Killed = Waves.Total(); // (any that got lost count as killed)
 		SetGunner(false);
@@ -2245,12 +2251,24 @@ bool ALakeGameMode::SpawnLakeSnake()
 	return true;
 }
 
-void ALakeGameMode::SpawnPickups()
+void ALakeGameMode::LayStartGuns()
 {
-	// On the grass a few steps ahead of where the player starts: sniper rifle to the right, shotgun to the left (the only
+	for (TActorIterator<AWeaponPickup> It(GetWorld()); It; ++It)
+	{
+		if (It->IsStartGun() || (StartGunsTaken & PickupRules::StartGunBit(It->GetWeapon())) != 0)
+		{
+			It->Destroy();
+		}
+	}
+	// On the grass a few steps ahead of where the player starts: rifle to the right, shotgun to the left (the only
 	// free weapons; everything else is bought in the shop).
-	PlacePickup(EWeapon::Sniper, 380.f, 150.f, PickupRules::Day1Bullets(EWeapon::Sniper));
-	PlacePickup(EWeapon::Shotgun, 380.f, -150.f, PickupRules::Day1Bullets(EWeapon::Shotgun));
+	for (const EWeapon Gun : PickupRules::StartGuns)
+	{
+		if ((StartGunsTaken & PickupRules::StartGunBit(Gun)) == 0)
+		{
+			PlacePickup(Gun, 380.f, Gun == EWeapon::Shotgun ? -150.f : 150.f, PickupRules::StartGunBullets);
+		}
+	}
 }
 
 void ALakeGameMode::PlacePickup(EWeapon Weapon, float AheadCm, float RightCm, int32 Bullets)
@@ -2366,10 +2384,10 @@ void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 		bBossVictoryBanner = true;
 		AllKilledTime = 0.f;
 	}
-	if (Enemy && Pay > 0)
+	if (Enemy && Pay > 0 && (!bLabyrinth || Enemy->bKilledByHeadshot)) // (no money in a labyrinth: only "HEADSHOT!")
 	{
 		Rewards::FKillPopup Popup;
-		Popup.Euros = Pay;
+		Popup.Euros = bLabyrinth ? 0 : Pay;
 		Popup.bHeadshot = Enemy->bKilledByHeadshot;
 		const UCapsuleComponent* Capsule = Enemy->GetCapsuleComponent();
 		Popup.Where = Enemy->GetActorLocation() + FVector(0, 0, Capsule ? Capsule->GetScaledCapsuleHalfHeight() + 40.f : 120.f);
@@ -2521,6 +2539,25 @@ void ALakeGameMode::SpawnSurvivalGroup(int32 Level)
 		case MultiRules::EMap::GrandCastle:
 			Spots = Lake->GetGrandCastleNav().SpawnPoints(PlayersFeet, Count, Rng, MultiRules::MinEnemySpawnMetres); // in the halls around
 			break;
+		case MultiRules::EMap::BigCastle:
+		{
+			// Pick clear interior room centres at least MinEnemySpawnMetres away from the players.
+			TArray<FVector2D> Candidates;
+			for (const BigCastleLayout::FRoom& Room : BigCastleLayout::Rooms())
+			{
+				const FVector2D C = Room.Center();
+				if (!BigCastleLayout::IsOverCisternWater(C.X, C.Y) && MultiRules::NearestPlayerMetres(C, PlayersXY) >= MultiRules::MinEnemySpawnMetres)
+				{
+					Candidates.Add(C);
+				}
+			}
+			for (int32 i = 0; i < Count && Candidates.Num() > 0; ++i)
+			{
+				const FVector2D Base = Candidates[Rng.RandHelper(Candidates.Num())];
+				Spots.Add(Base + FVector2D(Rng.FRandRange(-2.f, 2.f), Rng.FRandRange(-2.f, 2.f)));
+			}
+			break;
+		}
 		default:
 			Spots = SurvivalRules::GroupSpawn(FVector2D(Centre - Origin) / 100.f, Forward, Rng, Count); // round the middle of the two
 			MultiRules::KeepAwayFromPlayers(Spots, PlayersXY, MultiRules::WalkHalfMetres - 2.f);
@@ -3131,7 +3168,7 @@ void ALakeGameMode::SetBowGiantForShots(AEnemyCreature* Giant)
 	LakeBowGiant = Giant;
 }
 
-AEnemyCreature* ALakeGameMode::SpawnFromWoods(bool bBrute, float MinDist, float MaxDist)
+AEnemyCreature* ALakeGameMode::SpawnBossAcross(bool bBrute)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
@@ -3141,9 +3178,8 @@ AEnemyCreature* ALakeGameMode::SpawnFromWoods(bool bBrute, float MinDist, float 
 		return nullptr;
 	}
 	const FVector Origin = Lake->GetActorLocation();
-	const FVector2D PlayerXY = FVector2D(Player->GetActorLocation() - Origin) / 100.f;
 	SpawnRules::FWoodsEntry E;
-	if (!SpawnRules::ChooseWoodsEntry(Lake->GetTerrain(), PlayerXY, FVector2D(PC->GetControlRotation().Vector()), MinDist, MaxDist, Rng, E))
+	if (!SpawnRules::ChooseAcrossEntry(Lake->GetTerrain(), Rng, E))
 	{
 		return nullptr;
 	}
@@ -3178,14 +3214,31 @@ AEnemyCreature* ALakeGameMode::SpawnFromWoods(bool bBrute, float MinDist, float 
 
 void ALakeGameMode::SpawnLakeBowGiant()
 {
-	LakeBowGiant = SpawnFromWoods(false, 110.f, 330.f);
+	LakeBowGiant = SpawnBossAcross(false);
 	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 12: the giant with the bow comes out of the woods (%s)"),
 		LakeBowGiant.IsValid() ? *FString::Printf(TEXT("%.0f health"), LakeBowGiant->GetMaxHealth()) : TEXT("no spot found yet"));
 }
 
+AEnemyCreature* ALakeGameMode::SpawnBossForShots(bool bBrute)
+{
+	AEnemyCreature* Boss = SpawnBossAcross(bBrute);
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const APawn* Player = PC ? PC->GetPawn() : nullptr;
+	if (Boss && Lake && Player)
+	{
+		// Beside the lake: the shore's way round, not straight at the water.
+		const FVector Origin = Lake->GetActorLocation(), P = Player->GetActorLocation() - Origin;
+		const float Height = Boss->GetActorLocation().Z - Lake->GetGroundZ(FVector2D(Boss->GetActorLocation()));
+		const FVector2D Near = FVector2D(Origin) + FVector2D(P).GetRotated(FMath::RadiansToDegrees(3500.f / FMath::Max(1.f, float(P.Size2D()))));
+		Boss->SetActorLocation(FVector(Near, Lake->GetGroundZ(Near) + Height), false, nullptr, ETeleportType::TeleportPhysics);
+	}
+	return Boss;
+}
+
 bool ALakeGameMode::SpawnLakeBossBrute()
 {
-	LakeBossBrute = SpawnFromWoods(true, 45.f, 110.f); // near enough to be met soon
+	LakeBossBrute = SpawnBossAcross(true);
 	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 12: the brute with the axe comes out of the woods (%s)"), LakeBossBrute.IsValid() ? TEXT("here he is") : TEXT("no spot found yet"));
 	return LakeBossBrute.IsValid();
 }
@@ -3254,6 +3307,7 @@ void ALakeGameMode::SendLakeEnemiesAway()
 
 void ALakeGameMode::RemoveFledEnemies()
 {
+	constexpr float FledDepthMetres = 5.f; // (this far past the boundary the fog hides them)
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	if (!Lake)
 	{
@@ -3264,7 +3318,7 @@ void ALakeGameMode::RemoveFledEnemies()
 		if (IsValid(E) && !E->IsDead() && E->IsFleeing() && !E->IsHidingInHut())
 		{
 			const FVector2D P = FVector2D(E->GetActorLocation() - Lake->GetActorLocation()) / 100.f;
-			if (Lake->GetTerrain().DistanceInsideBoundary(P.X, P.Y) < -SpawnRules::WoodsStart)
+			if (Lake->GetTerrain().DistanceInsideBoundary(P.X, P.Y) < -FledDepthMetres)
 			{
 				E->Destroy();
 			}
@@ -3361,7 +3415,7 @@ void ALakeGameMode::TickHutArchers(float DeltaSeconds)
 		return;
 	}
 	Archer->SetKind(EEnemyKind::Archer);
-	Archer->bCountsForLevel = !Finale.bOn; // days 2-11: all to be killed (GetAliveCounted: the waves don't wait for them)
+	Archer->bCountsForLevel = !Finale.bOn; // all to be killed (GetAliveCounted: the waves don't wait for them)
 	Archer->FinishSpawning(At);
 	Archer->StationInHut(Hut, Slot, HutArcherRules::NewOneAt());
 	Enemies.Add(Archer);
@@ -3551,6 +3605,22 @@ Shop::EResult ALakeGameMode::BuyHeal()
 	return R;
 }
 
+Shop::EResult ALakeGameMode::BuyMaxHealth()
+{
+	AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (!Player || Player->IsDead())
+	{
+		return Shop::EResult::NotAvailable;
+	}
+	int32 Level = Player->GetMaxHealthLevel();
+	const Shop::EResult R = Shop::BuyMaxHealth(Level, Euros);
+	if (R == Shop::EResult::Ok)
+	{
+		Player->SetMaxHealthLevel(Level);
+	}
+	return R;
+}
+
 void ALakeGameMode::WinCastleForShots(float SecondsPerDay)
 {
 	for (int32 Day = 1; Day <= CastleSurvivalRules::Days; ++Day)
@@ -3603,6 +3673,7 @@ void ALakeGameMode::CompleteLabyrinthEscape(bool bOpenVictoryNow)
 	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
 	{
 		Saves->LabyrinthHighestReached = LabyrinthHighestReached;
+		Saves->LabyrinthLevelsThen = LabyrinthRules::TotalLevels;
 		Saves->LabyrinthHighestBeaten = LabyrinthHighestBeaten;
 		Saves->LabyrinthBestTimes = LabyrinthBestTimes;
 		Saves->LabyrinthOpened = LabyrinthOpened;
@@ -3664,7 +3735,7 @@ void ALakeGameMode::TickLabyrinth(float DeltaSeconds)
 		LabyrinthMessage.Reset();
 	}
 	ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	if (!Lake || !Player || Player->IsDead())
 	{
 		return;
@@ -3672,7 +3743,7 @@ void ALakeGameMode::TickLabyrinth(float DeltaSeconds)
 	const float HalfH = Player->GetCapsuleComponent() ? Player->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.f;
 	const FVector FeetWorld = Player->GetActorLocation() - FVector(0.f, 0.f, HalfH);
 	const FVector LocalMetres = Lake->ToMetres(FeetWorld);
-	const LabyrinthLayout::FMaze& Maze = LabyrinthLayout::GetMaze(LabyrinthLevel);
+	const LabyrinthLayout::FMaze& Maze = LabyrinthLayout::GetMaze(LabyrinthRules::MazeOf(LabyrinthLevel));
 	const LabyrinthLayout::FRun::FEvents Events = Lake->TickLabyrinth(FeetWorld, DeltaSeconds);
 	auto Say = [this](const FString& Text, int32 Key, float Seconds)
 	{
@@ -3708,5 +3779,7 @@ void ALakeGameMode::TickLabyrinth(float DeltaSeconds)
 	if (Maze.IsAtExit(LocalMetres))
 	{
 		CompleteLabyrinthEscape(false);
+		return;
 	}
+	TickLabyrinthFoes(*Lake, *Player, DeltaSeconds);
 }
