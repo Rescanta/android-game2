@@ -6,7 +6,7 @@
 #include "TreeEnemy.generated.h"
 
 /**
- * A walking tree (big waves only, LevelPlans::BigWave): a bark trunk on two root legs, a leafy crown, two branch arms
+ * A walking tree: a bark trunk on two root legs, a leafy crown, two branch arms
  * and a pair of glowing eyes in the trunk. Slow and very tough; walks round the lake to the player, raises both
  * branches and smashes them down (FGiantBrain timings). Shots to the face (upper trunk) do double damage.
  */

@@ -176,7 +176,7 @@ public:
 	bool CanSave() const;
 	/** The day-4 giant: still beating on the gate / broken in. */
 	class AEnemyCreature* GetCastleGiant() const { return CastleGiant.Get(); }
-	/** Lake day 12's bosses while they live (the HUD's bar + minimap dots); null otherwise. */
+	/** Lake day 14's bosses while they live (the HUD's bar + minimap dots); null otherwise. */
 	const class AEnemyCreature* GetLakeBowGiant() const;
 	const class AEnemyCreature* GetLakeBossBrute() const;
 	const AEnemyBase* GetLakeCrocodile() const;
@@ -186,7 +186,7 @@ public:
 	void ShowBriefingForShots() { BeginBriefing(); }
 	/** Counts all but N of the level's enemies as killed. */
 	void LeaveEnemiesForShots(int32 N) { Waves.Killed = FMath::Max(0, Waves.Total() - N); }
-	/** One of day 12's bosses, but close to the player (35 m), so that he can be seen well in the picture. */
+	/** One of day 14's bosses, but close to the player (35 m), so that he can be seen well in the picture. */
 	class AEnemyCreature* SpawnBossForShots(bool bBrute);
 	void SetBowGiantForShots(class AEnemyCreature* Giant);
 	/** Shop: the castle minimap (Shop::CastleMapPrice), kept for the rest of the game. */
@@ -274,7 +274,7 @@ public:
 
 	/** NEXT DAY: day + 1, back at the spawn point, guns refilled, a fresh wave of creatures. */
 	void NextDay();
-	/** New Game+ (the Lake only): after Day 12's Victory, replay from Day 1 keeping all weapons and money. */
+	/** New Game+ (the Lake only): after Day 14's Victory, replay from Day 1 keeping all weapons and money. */
 	void ReplayFromDay1();
 	bool IsLakeVictory() const { return bLakeVictory; }
 	bool IsBossVictoryBanner() const { return bBossVictoryBanner; }
@@ -297,7 +297,7 @@ public:
 	int32 GetAlive(EEnemyKind Kind) const;
 	/** Living enemies of the level's waves (bCountsForLevel; not the archers in the hut). */
 	int32 GetAliveCounted() const;
-	/** Archers of the hut on chicken legs still to be killed (0 on days without them, and on day 12). */
+	/** Archers of the hut on chicken legs still to be killed (0 on days without them, and on day 14). */
 	int32 GetHutArchersLeft() const { return Garrison.Left(); }
 	/** Snapshot of mode / player HP / remaining enemies for background music selection. */
 	FMusicStateInput GetMusicState() const;
@@ -331,10 +331,10 @@ public:
 	virtual void BeginPlay() override;
 
 private:
-	/** One enemy: in the fog across the lake from the starting point (bAround: all round the map, day 6's last waves), on the ground at GroundXY (metres, lake-local), or
+	/** One enemy: in the fog across the lake from the starting point (or wherever From says), on the ground at GroundXY (metres, lake-local), or
 	 *  At (a flyer's passenger). */
 	AEnemyBase* SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant = EEnemyVariant::Normal, bool bCounted = false, float FlyHeightMetres = 0.f,
-		bool bFlyerClimbsBack = true, const FVector* At = nullptr, const FVector2D* GroundXY = nullptr, bool bAround = false);
+		bool bFlyerClimbsBack = true, const FVector* At = nullptr, const FVector2D* GroundXY = nullptr, ESpawnFrom From = ESpawnFrom::Start);
 	/** Day 1's first wave (FWave::bOpening) is put on the map at once, before the player can move. */
 	void SpawnOpeningWave();
 	/** One unit of a wave (a single enemy, or 3 flyers whose lowest carries a passenger). Returns how many were placed. */
@@ -399,7 +399,7 @@ private:
 	 *  is out there on the roof terrace. */
 	FVector CastleGiantStart(const class ALakeWorld& Castle, const FVector2D& OutsideXY, float HalfHeightCm) const;
 	void SpawnCastleGiant();
-	/** Lake Day 12 (FLakeFinale): the 6 m "Giant with bow" walks out of the woods as the day starts; once he is dead the
+	/** Lake Day 14 (FLakeFinale): the 6 m "Giant with bow" walks out of the woods as the day starts; once he is dead the
 	 *  castle's boss brute with his axe comes out of the woods too; once he is dead the crocodile
 	 *  comes out of the lake, and its death wins the day. */
 	void SpawnLakeBowGiant();
@@ -407,12 +407,13 @@ private:
 	void TickLakeFinale(float DeltaSeconds);
 	/** How many of the day's enemies came from all round the map (SpawnRules::ChooseAroundEntry). */
 	int32 CameAround = 0;
+	SpawnRules::FCloseShare CloseShare;
 	/** One of the two, hidden in the fog, walking out at the player. */
 	class AEnemyCreature* SpawnBossAcross(bool bBrute);
 	/** The archers in the hut on chicken legs (HutArcherRules): the dead replaced, until all of the day's have
-	 *  come, day 12 until the day is won. */
+	 *  come, day 14 until the day is won. */
 	void TickHutArchers(float DeltaSeconds);
-	/** Lake Day 12, the brute is dead: the enemies run off into the woods (those in the hut hide there). */
+	/** Lake Day 14, the brute is dead: the enemies run off into the woods (those in the hut hide there). */
 	void SendLakeEnemiesAway();
 	/** Those who ran off are gone once they are deep in the fog. */
 	void RemoveFledEnemies();

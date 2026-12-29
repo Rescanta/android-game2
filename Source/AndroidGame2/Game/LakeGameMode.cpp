@@ -913,7 +913,7 @@ void ALakeGameMode::BeginBriefing()
 		UE_LOG(LogLakeGame, Log, TEXT("Castle Defence day %d briefing"), CastleDay);
 		return;
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("Level %d briefing: %s (%d waves, %d big)"), DayClock.Day, *Waves.Plan.ObjectiveText(), Waves.Plan.Waves.Num(), Waves.Plan.NumBigWaves());
+	UE_LOG(LogLakeGame, Log, TEXT("Level %d briefing: %s (%d waves)"), DayClock.Day, *Waves.Plan.ObjectiveText(), Waves.Plan.NumWaves());
 }
 
 void ALakeGameMode::ContinueFromBriefing()
@@ -1093,6 +1093,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	Waves.Start(LevelPlans::Scaled(LevelPlans::Make(Day), FGameSettings::Get().EnemyCountScale()));
 	Waves.Plan.bFighter = Allies.FighterHelps(Day);
 	CameAround = 0;
+	CloseShare = SpawnRules::FCloseShare();
 	SpawnQueue.Reset();
 	SpawnDelay = 0.f;
 	bLakeVictory = false;
@@ -1130,7 +1131,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	}
 	UpdateSun();
 	// The forest snake that was always there at the start (not part of the waves).
-	for (int32 i = 0; !Finale.bOn && i < SpawnRules::Spec(EEnemyKind::Snake).Initial; ++i)
+	for (int32 i = 0; !Finale.bOn && !Waves.IsQuiet() && i < SpawnRules::Spec(EEnemyKind::Snake).Initial; ++i)
 	{
 		SpawnEnemy(EEnemyKind::Snake);
 	}
@@ -1146,7 +1147,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 		SpawnAlly();
 	}
 	SpawnOpeningWave();
-	UE_LOG(LogLakeGame, Log, TEXT("Level %d: %d enemies in %d waves"), Day, Waves.Total(), Waves.Plan.Waves.Num());
+	UE_LOG(LogLakeGame, Log, TEXT("Level %d: %d enemies in %d waves"), Day, Waves.Total(), Waves.Plan.NumWaves());
 	if (bBriefing && !ALakeShotDirector::IsRequested())
 	{
 		BeginBriefing();
@@ -1443,7 +1444,7 @@ void ALakeGameMode::GoToDay(int32 Day)
 	}
 	MatchState = ELakeMatchState::Playing;
 	SetMenuModeAll(false);
-	StartDay(bCastle ? FMath::Clamp(Day, 2, CastleSurvivalRules::Days) : Day);
+	StartDay(bCastle ? FMath::Clamp(Day, 2, CastleSurvivalRules::Days) : IsLakeCampaign() ? FMath::Min(Day, LevelPlans::MaxLakeDays) : Day);
 }
 
 FString ALakeGameMode::ApplyCode(const FString& Typed)
@@ -1842,12 +1843,13 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 
 int32 ALakeGameMode::SpawnUnit(const FSpawnUnit& Unit)
 {
+	const ESpawnFrom From = Unit.From == ESpawnFrom::Player ? CloseShare.Next(Rng) : Unit.From;
 	if (Unit.Kind != EEnemyKind::Flyer)
 	{
 		int32 Spawned = 0;
 		for (int32 i = 0; i < Unit.Count; ++i)
 		{
-			Spawned += SpawnEnemy(Unit.Kind, Unit.Variant, true, 0.f, true, nullptr, nullptr, Unit.bAround) ? 1 : 0;
+			Spawned += SpawnEnemy(Unit.Kind, Unit.Variant, true, 0.f, true, nullptr, nullptr, From) ? 1 : 0;
 		}
 		return Spawned;
 	}
@@ -1871,7 +1873,7 @@ int32 ALakeGameMode::SpawnUnit(const FSpawnUnit& Unit)
 	int32 Spawned = 0;
 	for (int32 i = 0; i < Unit.Count; ++i)
 	{
-		AEnemyCreature* Flyer = Cast<AEnemyCreature>(SpawnEnemy(EEnemyKind::Flyer, EEnemyVariant::Normal, true, Heights[i], Climbs[i], nullptr, nullptr, Unit.bAround));
+		AEnemyCreature* Flyer = Cast<AEnemyCreature>(SpawnEnemy(EEnemyKind::Flyer, EEnemyVariant::Normal, true, Heights[i], Climbs[i], nullptr, nullptr, From));
 		if (!Flyer)
 		{
 			continue;
@@ -1892,7 +1894,7 @@ int32 ALakeGameMode::SpawnUnit(const FSpawnUnit& Unit)
 }
 
 AEnemyBase* ALakeGameMode::SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant, bool bCounted, float FlyHeightMetres, bool bFlyerClimbsBack, const FVector* At,
-	const FVector2D* GroundXY, bool bAround)
+	const FVector2D* GroundXY, ESpawnFrom From)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
@@ -1915,9 +1917,7 @@ AEnemyBase* ALakeGameMode::SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant, bo
 		FVector2D XY = GroundXY ? *GroundXY : FVector2D::ZeroVector;
 		if (!GroundXY)
 		{
-			// Across the lake from the starting point; mission 6's last waves all round the map.
-			if (!(bAround ? SpawnRules::ChooseAroundEntry(Lake->GetTerrain(), PlayerXY, CameAround++, Across)
-				: SpawnRules::ChooseAcrossEntry(Lake->GetTerrain(), Rng, Across)))
+			if (!SpawnRules::ChooseEntry(Lake->GetTerrain(), PlayerXY, From, CameAround, Rng, Across))
 			{
 				return nullptr;
 			}
@@ -2095,7 +2095,10 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		}
 		return;
 	}
-	TickHutArchers(DeltaSeconds);
+	if (!Waves.IsQuiet())
+	{
+		TickHutArchers(DeltaSeconds);
+	}
 	TickLakeFinale(DeltaSeconds);
 	if (!Finale.bBruteDead) // (then only the crocodile is left)
 	{
@@ -2120,8 +2123,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		{
 			SetGunner(Allies.GunnerHelps(DayClock.Day));
 		}
-		UE_LOG(LogLakeGame, Log, TEXT("Level %d wave %d/%d%s: %d enemies"), DayClock.Day, Waves.Wave + 1, Waves.Plan.Waves.Num(),
-			Waves.IsBigWave() ? TEXT(" (BIG)") : TEXT(""), Waves.Current()->Enemies());
+		UE_LOG(LogLakeGame, Log, TEXT("Level %d wave %d/%d: %d enemies"), DayClock.Day, Waves.WaveNumber(), Waves.Plan.NumWaves(), Waves.Current()->Enemies());
 	}
 	// A few at a time (spawning many in one frame stutters on the phone).
 	SpawnDelay -= DeltaSeconds;
@@ -2148,9 +2150,9 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 			return;
 		}
 	}
-	if (Finale.bOn)
+	if (Finale.bOn || Waves.IsQuiet())
 	{
-		return; // the last day has no other enemies than its own: no snakes, no mosquitoes
+		return; // the last day has no other enemies than its own: no snakes, no mosquitoes; nor does a calm start
 	}
 	// Snakes come as they always did: from the forest on their clock, and out of the lake.
 	int32 ForestSnakes = 0;
@@ -2158,7 +2160,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	{
 		ForestSnakes += IsValid(E) && !E->IsDead() && !E->bCountsForLevel && E->GetKind() == EEnemyKind::Snake ? 1 : 0;
 	}
-	if (SnakeClock.Tick(EEnemyKind::Snake, 0, ForestSnakes, DeltaSeconds) && !SpawnEnemy(EEnemyKind::Snake))
+	if (SnakeClock.Tick(EEnemyKind::Snake, ForestSnakes, DeltaSeconds) && !SpawnEnemy(EEnemyKind::Snake))
 	{
 		SnakeClock.Time = SpawnRules::Spec(EEnemyKind::Snake).Interval - 1.f;
 	}
@@ -2362,7 +2364,7 @@ void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 	}
 	else if (IsLakeCampaign() && Enemy && Enemy == LakeBossBrute.Get())
 	{
-		// Lake Day 12: the brute with the axe is dead: the hut stops, the others flee or hide; the crocodile is next.
+		// Lake Day 14: the brute with the axe is dead: the hut stops, the others flee or hide; the crocodile is next.
 		Finale.OnBruteDead();
 		SpawnQueue.Reset();
 		SendLakeEnemiesAway();
@@ -3209,7 +3211,7 @@ AEnemyCreature* ALakeGameMode::SpawnBossAcross(bool bBrute)
 void ALakeGameMode::SpawnLakeBowGiant()
 {
 	LakeBowGiant = SpawnBossAcross(false);
-	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 12: the giant with the bow comes out of the woods (%s)"),
+	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 14: the giant with the bow comes out of the woods (%s)"),
 		LakeBowGiant.IsValid() ? *FString::Printf(TEXT("%.0f health"), LakeBowGiant->GetMaxHealth()) : TEXT("no spot found yet"));
 }
 
@@ -3233,7 +3235,7 @@ AEnemyCreature* ALakeGameMode::SpawnBossForShots(bool bBrute)
 bool ALakeGameMode::SpawnLakeBossBrute()
 {
 	LakeBossBrute = SpawnBossAcross(true);
-	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 12: the brute with the axe comes out of the woods (%s)"), LakeBossBrute.IsValid() ? TEXT("here he is") : TEXT("no spot found yet"));
+	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 14: the brute with the axe comes out of the woods (%s)"), LakeBossBrute.IsValid() ? TEXT("here he is") : TEXT("no spot found yet"));
 	return LakeBossBrute.IsValid();
 }
 
@@ -3361,7 +3363,7 @@ bool ALakeGameMode::SpawnLakeCrocodile()
 	{
 		Audio->PlayImpact(SoundSynth::EImpactSound::Water, Surface);
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 12: the crocodile comes out of the water, %.0f m from the player"), FVector::Dist2D(Surface, Player->GetActorLocation()) / 100.f);
+	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 14: the crocodile comes out of the water, %.0f m from the player"), FVector::Dist2D(Surface, Player->GetActorLocation()) / 100.f);
 	return true;
 }
 

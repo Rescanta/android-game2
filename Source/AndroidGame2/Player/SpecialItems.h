@@ -6,7 +6,7 @@
 /**
  * The special items of the Lake days (plain C++, unit tested): 10 weapons, the jump boots, the dash, the chicken thighs, rage
  * and instinct. When a Lake game starts the player either takes NONE of them and finds them lying near the spawn on the
- * last day, or picks ONE and has it on the first 6 days or on the last 6. Instinct is different: it is for all 12 days,
+ * last day, or picks ONE and has it on the first 7 days or on the last 7. Instinct is different: it is for all 14 days,
  * costs all weapon upgrades, and so never lies on the ground.
  */
 namespace SpecialRules
@@ -22,9 +22,9 @@ namespace SpecialRules
 	/** How many lie on the ground on the last day if none was chosen (the first ones of Items). */
 	constexpr int32 NumGroundItems = NumItems - 1;
 	static_assert(IsForWholeGame(Items[NumItems - 1]));
-	/** The Lake has 12 days: the first half is days 1-6. */
-	constexpr int32 HalfDays = 6;
-	constexpr int32 LastDay = 12;
+	/** The Lake has 14 days: the first half is days 1-7. */
+	constexpr int32 HalfDays = 7;
+	constexpr int32 LastDay = 14;
 
 	/** The death knife: more than the biggest boss has. */
 	constexpr float InstantKillDamage = 1.0e7f;
@@ -38,8 +38,8 @@ namespace SpecialRules
 	{
 		NotChosen, // an old save from before there was a choice: like None
 		None,      // nothing until the last day, then everything
-		FirstHalf, // the item on days 1-6
-		LastHalf,  // the item on days 7-12
+		FirstHalf, // the item on days 1-7
+		LastHalf,  // the item on days 8-14
 		WholeGame  // the item on all days (IsForWholeGame)
 	};
 

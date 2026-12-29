@@ -80,22 +80,13 @@ bool FMeshyEnemyRulesTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("club on an ally: base damage"), AEnemyCreature::ClubHitDamage(55.f, -1.f), 55.f);
 
-	// In no level but mission 6 (20 twisted trees and an anaconda, the user's list).
+	// In no level but the user's list: 20 twisted trees on mission 6, a golden anaconda there and two on mission 12.
 	for (const EEnemyKind K : { EEnemyKind::Slime, EEnemyKind::Anaconda, EEnemyKind::Mosquito, EEnemyKind::Sentinel })
 	{
-		for (int32 Day = 1; Day <= 12; ++Day)
+		for (int32 Level = 1; Level <= LevelPlans::MaxLakeDays; ++Level)
 		{
-			TestFalse(FString::Printf(TEXT("%s not on day %d"), SpawnRules::Spec(K).Name, Day), SpawnRules::AppearsOn(K, Day));
-		}
-		for (int32 Level = K == EEnemyKind::Anaconda || K == EEnemyKind::Sentinel ? 7 : 1; Level <= 12; ++Level)
-		{
-			for (const FWave& W : LevelPlans::Make(Level).Waves)
-			{
-				for (const FSpawnUnit& U : W.Units)
-				{
-					TestTrue(FString::Printf(TEXT("level %d has no %s"), Level, SpawnRules::Spec(K).Name), U.Kind != K && U.Passenger != K);
-				}
-			}
+			const int32 Want = K == EEnemyKind::Sentinel ? (Level == 6 ? 20 : 0) : K == EEnemyKind::Anaconda ? (Level == 6 ? 1 : Level == 12 ? 2 : 0) : 0;
+			TestEqual(FString::Printf(TEXT("level %d: %s"), Level, SpawnRules::Spec(K).Name), LevelPlans::Make(Level).CountOf(K), Want);
 		}
 	}
 

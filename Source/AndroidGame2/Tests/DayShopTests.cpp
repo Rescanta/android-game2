@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Audio/SoundSynth.h"
 #include "Game/DayCycle.h"
+#include "Game/LevelPlan.h"
 #include "Game/LakeSave.h"
 #include "Game/Shop.h"
 #include "Game/SpawnRules.h"
@@ -75,6 +76,8 @@ bool FDayClockTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("level 1: noon"), StageForLevel(1), 0);
 	TestEqual(TEXT("level 6: night"), StageForLevel(6), 5);
 	TestEqual(TEXT("level 9: noon again"), StageForLevel(9), 0);
+	TestEqual(TEXT("the last level is the Lake's last"), LastLevel, LevelPlans::MaxLakeDays);
+	TestTrue(TEXT("... by day"), StageForLevel(LastLevel) == 3 && !Stage(StageForLevel(LastLevel)).bNight);
 	TestTrue(TEXT("noon: nearly overhead"), Stage(0).Elevation > 75.f);
 	TestTrue(TEXT("then lower every 3 hours"), Stage(1).Elevation < Stage(0).Elevation && Stage(2).Elevation < Stage(1).Elevation && Stage(3).Elevation < Stage(2).Elevation);
 	TestTrue(TEXT("about to set: just above the horizon"), Stage(4).Elevation > 0.f && Stage(4).Elevation <= 10.f && Stage(4).Elevation < Stage(3).Elevation && !Stage(4).bNight);
@@ -396,54 +399,6 @@ bool FShopSoundsTest::RunTest(const FString& Parameters)
 	{
 		TestTrue(TEXT("New weapons have a sound"), SoundSynth::GunShot(EWeapon(W)).Num() > 1000);
 	}
-	return true;
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDaySpawnsTest, "AndroidGame2.Game.DaySpawns", DayTestFlags)
-bool FDaySpawnsTest::RunTest(const FString& Parameters)
-{
-	using namespace SpawnRules;
-	auto Kinds = [](int32 Day)
-	{
-		FString Out;
-		for (int32 K = 0; K < int32(EEnemyKind::Count); ++K)
-		{
-			if (AppearsOn(EEnemyKind(K), Day))
-			{
-				Out += Out.IsEmpty() ? TEXT("") : TEXT(",");
-				Out += Spec(EEnemyKind(K)).Name;
-			}
-		}
-		return Out;
-	};
-	TestEqual(TEXT("day 1: spear creatures + snakes"), Kinds(1), FString(TEXT("Spear creature,Snake")));
-	TestEqual(TEXT("day 2: + archers"), Kinds(2), FString(TEXT("Spear creature,Archer,Snake")));
-	TestEqual(TEXT("day 3: flyers instead of archers"), Kinds(3), FString(TEXT("Spear creature,Snake,Flyer")));
-	TestEqual(TEXT("day 4: + giants"), Kinds(4), FString(TEXT("Spear creature,Snake,Giant,Flyer")));
-	TestEqual(TEXT("day 5: giants, flyers, snakes"), Kinds(5), FString(TEXT("Snake,Giant,Flyer")));
-	TestEqual(TEXT("day 6: everything"), Kinds(6), FString(TEXT("Spear creature,Archer,Snake,Giant,Flyer")));
-
-	TestEqual(TEXT("day 1: no flyers at all"), InitialCount(EEnemyKind::Flyer, 1), 0);
-	TestEqual(TEXT("day 1: no flyer spawns"), GroupToSpawn(EEnemyKind::Flyer, 1, 0), 0);
-	FClock Archer;
-	TestFalse(TEXT("day 3: no archers even after an hour"), Archer.Tick(EEnemyKind::Archer, 3, 0, 3600.f));
-	TestEqual(TEXT("day 1: 3 spear creatures at the start"), InitialCount(EEnemyKind::Spear, 1), 3);
-	TestEqual(TEXT("day 5: no spear creatures"), InitialCount(EEnemyKind::Spear, 5), 0);
-	TestEqual(TEXT("day 3: 3 flyers at the start"), InitialCount(EEnemyKind::Flyer, 3), 3);
-
-	// Giants: one at the start and one every 5 minutes (alive or not) - except day 5: one every 30 s, up to 7.
-	TestEqual(TEXT("day 3: no giant"), InitialCount(EEnemyKind::Giant, 3) + ScheduledGroups(EEnemyKind::Giant, 3, 0.f, 600.f), 0);
-	TestEqual(TEXT("day 4: one giant at the start"), InitialCount(EEnemyKind::Giant, 4), 1);
-	TestFalse(TEXT("day 4: giants only on the 5-min schedule"), UsesNormalClock(EEnemyKind::Giant, 4));
-	TestEqual(TEXT("no giant before 5:00"), ScheduledGroups(EEnemyKind::Giant, 4, 0.f, 299.f), 0);
-	TestEqual(TEXT("giant at 5:00"), ScheduledGroups(EEnemyKind::Giant, 4, 299.9f, 300.1f), 1);
-	TestEqual(TEXT("skipping 8 min from the start brings one giant"), ScheduledGroups(EEnemyKind::Giant, 7, 0.f, 480.f), 1);
-	TestTrue(TEXT("day 5: giants on the 30 s clock"), UsesNormalClock(EEnemyKind::Giant, 5) && DaySpec(EEnemyKind::Giant, 5).Interval == 30.f);
-	TestEqual(TEXT("day 5: up to 7 giants"), DaySpec(EEnemyKind::Giant, 5).MaxAlive, 7);
-	TestEqual(TEXT("day 5: nothing on the 5-min schedule"), ScheduledGroups(EEnemyKind::Giant, 5, 0.f, 600.f), 0);
-	FClock Giant;
-	TestTrue(TEXT("day 5: a giant 30 s in"), Giant.Tick(EEnemyKind::Giant, 5, 1, 30.f));
-	TestTrue(TEXT("day 5: and another 30 s later"), Giant.Tick(EEnemyKind::Giant, 5, 2, 30.f));
 	return true;
 }
 
