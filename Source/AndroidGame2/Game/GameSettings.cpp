@@ -10,6 +10,7 @@
 #if PLATFORM_ANDROID
 #include "Android/AndroidJavaEnv.h"
 #include "Android/AndroidJNI.h"
+#include "Android/AndroidPlatformMisc.h"
 #endif
 
 namespace
@@ -72,6 +73,7 @@ const TCHAR* FGameSettings::GrassLabel(EGrassQuality Quality)
 {
 	switch (Quality)
 	{
+	case EGrassQuality::Off: return TEXT("OFF");
 	case EGrassQuality::Lowest: return TEXT("LOWEST");
 	case EGrassQuality::Low: return TEXT("LOW");
 	case EGrassQuality::Medium: return TEXT("MEDIUM");
@@ -83,6 +85,7 @@ float FGameSettings::GrassDensityScale(EGrassQuality Quality)
 {
 	switch (Quality)
 	{
+	case EGrassQuality::Off:
 	case EGrassQuality::Lowest: return 0.f;
 	case EGrassQuality::Low: return 0.25f;
 	case EGrassQuality::Medium: return 0.5f;
@@ -94,10 +97,95 @@ float FGameSettings::FarGrassDensityScale(EGrassQuality Quality)
 {
 	switch (Quality)
 	{
+	case EGrassQuality::Off:
 	case EGrassQuality::Low: return 0.f;
 	case EGrassQuality::Medium: return 0.5f;
 	default: return 1.f;
 	}
+}
+
+namespace
+{
+	/** Parse the first decimal integer after Prefix (case-insensitive) in Text; -1 if not found. */
+	int32 ParseNumberAfter(const FString& Lower, const TCHAR* Prefix)
+	{
+		const int32 Pos = Lower.Find(Prefix, ESearchCase::CaseSensitive);
+		if (Pos == INDEX_NONE)
+		{
+			return -1;
+		}
+		int32 i = Pos + FCString::Strlen(Prefix);
+		while (i < Lower.Len() && !FChar::IsDigit(Lower[i]))
+		{
+			// Skip "(tm)", spaces, hyphens, etc. before the model digits (stop if another word starts).
+			if (Lower.Mid(i, 2) == TEXT("tm"))
+			{
+				i += 2;
+				continue;
+			}
+			if (FChar::IsAlpha(Lower[i]))
+			{
+				return -1;
+			}
+			++i;
+		}
+		int32 Val = 0;
+		bool bHasDigit = false;
+		while (i < Lower.Len() && FChar::IsDigit(Lower[i]))
+		{
+			Val = Val * 10 + (Lower[i] - TEXT('0'));
+			bHasDigit = true;
+			++i;
+		}
+		return bHasDigit ? Val : -1;
+	}
+}
+
+bool FGameSettings::IsWeakestPhoneGpu(const FString& GpuName)
+{
+	const FString Lower = GpuName.ToLower();
+	if (Lower.IsEmpty())
+	{
+		return false;
+	}
+	// Qualcomm Adreno: 3xx, 4xx, 5xx, entry-level 6xx (< 620, e.g. 610/612/616/618/619), and entry-level 702.
+	if (const int32 Adreno = ParseNumberAfter(Lower, TEXT("adreno")); Adreno > 0)
+	{
+		return Adreno < 620 || Adreno == 702;
+	}
+	// ARM Mali: legacy 4xx / T-series, and entry-level G31 / G51 / G52 / G57.
+	if (Lower.Contains(TEXT("mali")))
+	{
+		if (Lower.Contains(TEXT("mali-t")) || Lower.Contains(TEXT("mali-4")))
+		{
+			return true;
+		}
+		if (const int32 G = ParseNumberAfter(Lower, TEXT("mali-g")); G > 0)
+		{
+			return G == 31 || G == 51 || G == 52 || G == 57;
+		}
+	}
+	// Imagination PowerVR (entry-level GE/GM/Rogue/IMG BXM/AXE).
+	if (Lower.Contains(TEXT("powervr")) || Lower.Contains(TEXT("rogue ge")) || Lower.Contains(TEXT("rogue gm"))
+		|| Lower.Contains(TEXT("img bxm")) || Lower.Contains(TEXT("img axe")))
+	{
+		return true;
+	}
+	return false;
+}
+
+EGrassQuality FGameSettings::DefaultGrassQuality()
+{
+#if PLATFORM_ANDROID
+	FString Gpu = FAndroidMisc::GetGPUFamily();
+	if (Gpu.IsEmpty())
+	{
+		Gpu = FPlatformMisc::GetPrimaryGPUBrand();
+	}
+	return IsWeakestPhoneGpu(Gpu) ? EGrassQuality::Off : EGrassQuality::High;
+#else
+	return EGrassQuality::High;
+#endif
 }
 
 const TCHAR* FGameSettings::GraphicsLabel(EGraphicsQuality Quality)
@@ -395,6 +483,10 @@ void FGameSettings::Load()
 	if (GConfig->GetInt(Section, TEXT("Grass"), GrassInt, GGameUserSettingsIni))
 	{
 		Grass = EGrassQuality(GrassInt);
+	}
+	else
+	{
+		Grass = DefaultGrassQuality();
 	}
 	int32 EnemiesInt = int32(Enemies);
 	if (GConfig->GetInt(Section, TEXT("Enemies"), EnemiesInt, GGameUserSettingsIni))

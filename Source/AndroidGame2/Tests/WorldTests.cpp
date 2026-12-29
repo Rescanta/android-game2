@@ -587,15 +587,30 @@ bool FMobilePerfSettingsTest::RunTest(const FString& Parameters)
 		}
 	}
 
-	// 4. Grass quality setting (High / Medium / Low / Lowest) scales live grass patches.
+	// 4. Grass quality setting (High / Medium / Low / Lowest / Off) scales live grass patches + weakest-phone default.
 	{
 		TestEqual(TEXT("Grass label High"), FString(FGameSettings::GrassLabel(EGrassQuality::High)), FString(TEXT("HIGH")));
 		TestEqual(TEXT("Grass label Lowest"), FString(FGameSettings::GrassLabel(EGrassQuality::Lowest)), FString(TEXT("LOWEST")));
+		TestEqual(TEXT("Grass label Off"), FString(FGameSettings::GrassLabel(EGrassQuality::Off)), FString(TEXT("OFF")));
 		TestNearlyEqual(TEXT("High density 1.0"), FGameSettings::GrassDensityScale(EGrassQuality::High), 1.f, 0.001f);
 		TestNearlyEqual(TEXT("Medium density 0.5"), FGameSettings::GrassDensityScale(EGrassQuality::Medium), 0.5f, 0.001f);
 		TestNearlyEqual(TEXT("Low density 0.25"), FGameSettings::GrassDensityScale(EGrassQuality::Low), 0.25f, 0.001f);
 		TestNearlyEqual(TEXT("Low far grass off"), FGameSettings::FarGrassDensityScale(EGrassQuality::Low), 0.f, 0.001f);
 		TestNearlyEqual(TEXT("Lowest: no 3D tufts"), FGameSettings::GrassDensityScale(EGrassQuality::Lowest), 0.f, 0.001f);
+		TestNearlyEqual(TEXT("Off: no 3D tufts"), FGameSettings::GrassDensityScale(EGrassQuality::Off), 0.f, 0.001f);
+		TestNearlyEqual(TEXT("Off: no far grass cards"), FGameSettings::FarGrassDensityScale(EGrassQuality::Off), 0.f, 0.001f);
+
+		// Weakest phone GPU detection (defaults to Grass Off on Android).
+		TestTrue(TEXT("Adreno 610 is weakest"), FGameSettings::IsWeakestPhoneGpu(TEXT("Adreno (TM) 610")));
+		TestTrue(TEXT("Adreno 506 is weakest"), FGameSettings::IsWeakestPhoneGpu(TEXT("Adreno (TM) 506")));
+		TestTrue(TEXT("Adreno 702 is weakest"), FGameSettings::IsWeakestPhoneGpu(TEXT("Adreno (TM) 702")));
+		TestTrue(TEXT("Mali-G52 is weakest"), FGameSettings::IsWeakestPhoneGpu(TEXT("Mali-G52 MC2")));
+		TestTrue(TEXT("Mali-G57 is weakest"), FGameSettings::IsWeakestPhoneGpu(TEXT("Mali-G57")));
+		TestTrue(TEXT("PowerVR GE8320 is weakest"), FGameSettings::IsWeakestPhoneGpu(TEXT("PowerVR Rogue GE8320")));
+		TestFalse(TEXT("Adreno 750 is not weakest"), FGameSettings::IsWeakestPhoneGpu(TEXT("Adreno (TM) 750")));
+		TestFalse(TEXT("Adreno 650 is not weakest"), FGameSettings::IsWeakestPhoneGpu(TEXT("Adreno (TM) 650")));
+		TestFalse(TEXT("Mali-G78 is not weakest"), FGameSettings::IsWeakestPhoneGpu(TEXT("Mali-G78")));
+		TestFalse(TEXT("Desktop RTX is not weakest"), FGameSettings::IsWeakestPhoneGpu(TEXT("NVIDIA GeForce RTX 4050")));
 
 		FGameSettings& S = FGameSettings::Get();
 		const EGrassQuality SavedGrass = S.Grass;
@@ -624,10 +639,23 @@ bool FMobilePerfSettingsTest::RunTest(const FString& Parameters)
 			TestEqual(TEXT("Lowest clears the 3D tufts"), Lake->GetGrassRing()->GetVisibleCount(), 0);
 			TestTrue(TEXT("Lowest: flat grass pictures right up to the player too"), Lake->GetFarGrass()->GetVisibleCount() > HighFar);
 
+			S.Grass = EGrassQuality::Off;
+			Lake->ApplyGrassQuality();
+			TestEqual(TEXT("Off clears the 3D tufts"), Lake->GetGrassRing()->GetVisibleCount(), 0);
+			TestEqual(TEXT("Off clears the 2D far grass cards"), Lake->GetFarGrass()->GetVisibleCount(), 0);
+			if (Lake->GetGrassField())
+			{
+				TestFalse(TEXT("Off disables the aiming 2D grass field"), Lake->GetGrassField()->IsEnabled());
+			}
+
 			S.Grass = EGrassQuality::High;
 			Lake->ApplyGrassQuality();
 			TestEqual(TEXT("High restores exact near grass count"), Lake->GetGrassRing()->GetVisibleCount(), HighNear);
 			TestEqual(TEXT("High restores exact far grass count"), Lake->GetFarGrass()->GetVisibleCount(), HighFar);
+			if (Lake->GetGrassField())
+			{
+				TestTrue(TEXT("High re-enables the aiming 2D grass field"), Lake->GetGrassField()->IsEnabled());
+			}
 		}
 		S.Grass = SavedGrass;
 	}
