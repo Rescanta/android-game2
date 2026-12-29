@@ -262,6 +262,12 @@ void UGrassRingComponent::Refresh(const FVector& Center, bool bForce)
 	}
 }
 
+namespace GrassRingLocal
+{
+	/** At most one grass ring (3D near, 2D far, or sniper patch) rebuilds its ISM buffer on any single frame. */
+	uint64 LastRebuildFrame = MAX_uint64;
+}
+
 void UGrassRingComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
@@ -276,5 +282,15 @@ void UGrassRingComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	}
 	const FVector Eye = Cam->GetCameraLocation();
 	// Further ahead of the player than behind (both the 3D patch and the 2D ring round it).
-	Refresh(FGrassRingRules::PatchCenter(Eye, Cam->GetCameraRotation().Vector()));
+	const FVector Center = FGrassRingRules::PatchCenter(Eye, Cam->GetCameraRotation().Vector());
+	const float MoveSq = FMath::Square(Spec.RebuildMoveM * 100.f);
+	if (!bHasCenter || FVector::DistSquared2D(Center, LastCenter) >= MoveSq)
+	{
+		if (GrassRingLocal::LastRebuildFrame == GFrameCounter)
+		{
+			return; // another grass ring already rebuilt this frame; wait until next tick
+		}
+		GrassRingLocal::LastRebuildFrame = GFrameCounter;
+		Refresh(Center);
+	}
 }

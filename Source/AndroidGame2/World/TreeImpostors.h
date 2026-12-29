@@ -16,8 +16,11 @@ class UStaticMesh;
 struct ANDROIDGAME2_API FTreeImpostorRules
 {
 	static constexpr float Near3DMetres = 50.f;
+	/** Extra distance before a 3D tree drops back to a 2D picture (stops HISM rebuild thrashing when strafing near the cutoff). */
+	static constexpr float HysteresisMetres = 4.f;
 	/** Half-angle of the cone round where the sniper points (its scope shows 16 degrees across) that keeps 3D trees. */
 	static constexpr float SniperConeDegrees = 13.f;
+	static constexpr float SniperHysteresisDegrees = 2.f;
 	/** Re-check this often (seconds), faster while the sniper is in hand (the cone moves with the view). */
 	static constexpr float CheckInterval = 0.25f;
 	static constexpr float SniperCheckInterval = 0.1f;
@@ -27,6 +30,8 @@ struct ANDROIDGAME2_API FTreeImpostorRules
 	 * view direction (only used with the sniper in hand). Also used for the spear creatures (NearMetres 60).
 	 */
 	static bool Wants3D(const FVector& TargetCm, const FVector& EyeCm, bool bSniperInHand, const FVector& AimDir, float NearMetres = Near3DMetres);
+	/** Same as Wants3D, with a buffer band so a tree already in 3D stays 3D until HysteresisMetres further out. */
+	static bool Wants3DWithHysteresis(const FVector& TargetCm, const FVector& EyeCm, bool bSniperInHand, const FVector& AimDir, bool bCurrently3D, float NearMetres = Near3DMetres);
 	/** Trees are tested at this height above their base (their middle). */
 	static constexpr float TreeMiddleCm = 400.f;
 	/** Picture (SM_TreeCard_<n>) of a downloaded tree mesh by name (SM_QT_Pine_3 -> 2), INDEX_NONE if none. */
