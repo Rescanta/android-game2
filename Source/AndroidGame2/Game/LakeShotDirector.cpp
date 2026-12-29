@@ -869,6 +869,8 @@ void ALakeShotDirector::Setup()
 	Shots.Add({ TEXT("10b_creature_far"), Look(Feet + Front * 3500.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
 	// From 80 m: a flat running picture of itself (spear creatures 60 m+ away, see AEnemyCreature::UpdateFlat).
 	Shots.Add({ TEXT("10b2_creature_flat"), Look(Feet + Front * 8000.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
+	// From 24 m: 3D, or with -enemyflat=20 (as with ENEMIES on LOW) the picture: its face must still be one.
+	Shots.Add({ TEXT("10b3_creature_24m"), Look(Feet + Front * 2400.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
 	// The other enemy kinds, one at a time on the same spot.
 	const FVector Side = FVector::CrossProduct(FVector::UpVector, Front);
 	{
@@ -1051,10 +1053,10 @@ void ALakeShotDirector::Setup()
 		F.Delay = 1.5f;
 		Shots.Add(F);
 	}
-	for (const int32 Which : { 74, 75, 72, 73, 70, 71 })
+	for (const int32 Which : { 74, 75, 70, 71 })
 	{
-		// The meadow far away through the sniper's scope: the 2D grass of the whole map; 72, 73 the 3D patch it had before; 74, 75 bare ground.
-		static const TCHAR* const Names[] = { TEXT("87a_scope_grass"), TEXT("87b_scope_grass_2"), TEXT("87c_scope_3d"), TEXT("87d_scope_3d_2"), TEXT("87e_scope_bare"), TEXT("87f_scope_bare_2") };
+		// The meadow far away through the sniper's scope: the 2D grass of the whole map; 74, 75 bare ground.
+		static const TCHAR* const Names[] = { TEXT("87a_scope_grass"), TEXT("87b_scope_grass_2"), nullptr, nullptr, TEXT("87e_scope_bare"), TEXT("87f_scope_bare_2") };
 		auto On = [&](float Th, float D)
 		{
 			const FVector2D S = Lake->GetTerrain().ShorePoint(Th);
@@ -2090,8 +2092,6 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				while (!Lake->GetGrassField()->Build(1.0)) {}
 				UE_LOG(LogTemp, Display, TEXT("[shots] 2D grass on the whole map: %d in %d tiles"), Lake->GetGrassField()->GetCount(), Lake->GetGrassField()->GetTiles().Num());
 				Lake->GetGrassField()->ForceShown = Shot.Special < 72 ? 1 : 0;
-				Lake->GetAimGrass()->SetComponentTickEnabled(Shot.Special == 72 || Shot.Special == 73);
-				Lake->GetAimGrass()->Clear();
 			}
 			return;
 		}

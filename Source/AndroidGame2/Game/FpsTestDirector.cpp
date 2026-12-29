@@ -57,17 +57,12 @@ void AFpsTestDirector::MakeVariants()
 	{
 		for (const bool bHigh : { false, true })
 		{
-			const TCHAR* const Names[] = { TEXT("no grass there"), TEXT("3D patch (as before)"), TEXT("2D field") };
-			for (int32 i = 0; i < 6; ++i)
+			for (int32 i = 0; i < 4; ++i)
 			{
-				if (!bHigh && i % 3 == 1)
-				{
-					continue; // (LOWEST has no 3D patch)
-				}
-				Add(Names[i % 3], bHigh);
-				Variants.Last().Name += FString(i >= 3 ? TEXT(", black ring") : TEXT("")) + (bHigh ? TEXT(", highest") : TEXT(", lowest"));
-				Variants.Last().Scope = i % 3 + 1;
-				Variants.Last().bScopeMask = i >= 3;
+				Add(i % 2 == 0 ? TEXT("no grass there") : TEXT("2D field"), bHigh);
+				Variants.Last().Name += FString(i >= 2 ? TEXT(", black ring") : TEXT("")) + (bHigh ? TEXT(", highest") : TEXT(", lowest"));
+				Variants.Last().Scope = i % 2 == 0 ? 1 : 3;
+				Variants.Last().bScopeMask = i >= 2;
 			}
 		}
 		return;
@@ -182,22 +177,17 @@ void AFpsTestDirector::Apply(const FVariant& V)
 		Lake->ApplyGrassQuality();
 		Lake->ApplyTreeQuality();
 		Lake->SetFogTreeLod(V.FogTreeLod);
-		for (UGrassRingComponent* G : { Lake->GetGrassRing(), Lake->GetAimGrass() })
+		if (Lake->GetGrassRing())
 		{
-			if (G)
-			{
-				G->SetSimpleTufts(V.bSimpleTufts);
-			}
+			Lake->GetGrassRing()->SetSimpleTufts(V.bSimpleTufts);
 		}
 		if (V.bTrees3D && Lake->GetTreeSwap())
 		{
 			Lake->GetTreeSwap()->SetNearMetres(100000.f);
 		}
-		if (Lake->GetGrassField() && Lake->GetAimGrass())
+		if (Lake->GetGrassField())
 		{
 			Lake->GetGrassField()->ForceShown = V.Scope == 3 || V.Scope == 4 ? 1 : 0;
-			Lake->GetAimGrass()->SetComponentTickEnabled(V.Scope == 2);
-			Lake->GetAimGrass()->Clear();
 		}
 	}
 	if (AFPSCharacter* Player = Cast<AFPSCharacter>(GetWorld()->GetFirstPlayerController()->GetPawn()))

@@ -241,6 +241,11 @@ void FGameSettings::ApplyResolution(float DeltaSeconds) const
 
 float FGameSettings::EnemyFlatMetres(EGraphicsQuality Quality)
 {
+	static const float Forced = [] { float M = 0.f; FParse::Value(FCommandLine::Get(), TEXT("-enemyflat="), M); return M; }(); // offscreen checks
+	if (Forced > 0.f)
+	{
+		return Forced;
+	}
 	switch (Quality)
 	{
 	case EGraphicsQuality::Low: return 20.f;

@@ -757,7 +757,7 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 	ApplyTex(MatWater);
 	ApplyTex(MatCastleFloor);
 	ApplyTex(MatRuinsFloor);
-	for (UGrassRingComponent* G : { GrassRing.Get(), AimGrass.Get(), FarGrass.Get() })
+	for (UGrassRingComponent* G : { GrassRing.Get(), FarGrass.Get() })
 	{
 		if (G)
 		{
@@ -2400,7 +2400,6 @@ void ALakeWorld::GenerateGrassCell(const FIntPoint& Cell, const FGrassPatchSpec&
 void ALakeWorld::BuildGrassRing()
 {
 	GrassRing = nullptr;
-	AimGrass = nullptr;
 	FarGrass = nullptr;
 	GrassField = nullptr;
 	if (GrassMeshes.Num() == 0)
@@ -2412,12 +2411,12 @@ void ALakeWorld::BuildGrassRing()
 	{
 		Meshes.Add(Mesh);
 	}
-	auto Make = [this](const TArray<UStaticMesh*>& InMeshes, UMaterialInterface* Mat, const FGrassPatchSpec& Spec, EGrassPatchMode Mode, uint32 Salt)
+	auto Make = [this](const TArray<UStaticMesh*>& InMeshes, UMaterialInterface* Mat, const FGrassPatchSpec& Spec, uint32 Salt)
 	{
 		UGrassRingComponent* Ring = NewObject<UGrassRingComponent>(this, NAME_None, RF_Transient);
 		Ring->RegisterComponent();
 		const int32 Variants = Spec.SimpleFromM < Spec.RadiusM ? InMeshes.Num() / 2 : InMeshes.Num(); // (the simple versions aren't kinds of their own)
-		Ring->Init(Root, InMeshes, Mat, [this, Spec, Variants, Salt](const FIntPoint& Cell, TArray<FGrassCandidate>& Out) { GenerateGrassCell(Cell, Spec, Variants, Salt, Out); }, Spec, Mode);
+		Ring->Init(Root, InMeshes, Mat, [this, Spec, Variants, Salt](const FIntPoint& Cell, TArray<FGrassCandidate>& Out) { GenerateGrassCell(Cell, Spec, Variants, Salt, Out); }, Spec);
 		Generated.Add(Ring);
 		for (UInstancedStaticMeshComponent* L : Ring->GetLayers())
 		{
@@ -2425,13 +2424,11 @@ void ALakeWorld::BuildGrassRing()
 		}
 		return Ring;
 	};
-	// Dense 3D tufts round the camera, the same where the sniper rifle points, flat 2D grass in a wide ring further out.
-	GrassRing = Make(Meshes, MatGrass, FGrassRingRules::Spec(), EGrassPatchMode::Camera, 0);
-	AimGrass = Make(Meshes, MatGrass, FGrassRingRules::Spec(), EGrassPatchMode::Aim, 0);
+	// Dense 3D tufts round the camera, flat 2D grass in a wide ring further out.
+	GrassRing = Make(Meshes, MatGrass, FGrassRingRules::Spec(), 0);
 	if (GrassCardMesh && MatGrassFar)
 	{
-		FarGrass = Make({ GrassCardMesh.Get() }, MatGrassFar, FGrassFarRules::Spec(), EGrassPatchMode::Camera, 101);
-		AimGrass->SetComponentTickEnabled(false); // (to compare: AFpsTestDirector)
+		FarGrass = Make({ GrassCardMesh.Get() }, MatGrassFar, FGrassFarRules::Spec(), 101);
 		GrassField = NewObject<UGrassFieldComponent>(this, NAME_None, RF_Transient);
 		GrassField->Init(Root, GrassCardMesh, MatGrassFar, [this](const FIntPoint& Cell, TArray<FGrassCandidate>& Out)
 			{ GenerateGrassCell(Cell, FGrassFieldRules::Spec(), 1, 202, Out); }, FVector2D(Terrain.HalfX, Terrain.HalfY));
@@ -2545,10 +2542,6 @@ void ALakeWorld::ApplyGrassQuality()
 	if (GrassRing)
 	{
 		GrassRing->SetDensityScale(NearScale);
-	}
-	if (AimGrass)
-	{
-		AimGrass->SetDensityScale(NearScale);
 	}
 	if (FarGrass)
 	{

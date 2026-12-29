@@ -64,6 +64,12 @@ def texture_settings(name, tex):
 		# streamed textures by 2.5 mips down to 128-256px) and sharpen mips so stones stay crisp at distance.
 		tex.set_editor_property("never_stream", True)
 		tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN4)
+	if name == "T_SpearSprite":
+		# Shown 30-60 pixels tall: streamed, the phone shrank it further and the face became a blank blob.
+		tex.set_editor_property("never_stream", True)
+		tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN6)
+		tex.set_editor_property("do_scale_mips_for_alpha_coverage", True)
+		tex.set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0, 0, 0, 0.4))
 	if name == "T_GrassCard":
 		# Not repeated: the dark roots showed as dotted lines along the tops of the pictures.
 		tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)

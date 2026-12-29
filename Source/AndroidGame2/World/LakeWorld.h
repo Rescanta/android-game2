@@ -169,7 +169,6 @@ public:
 	void SetFogTreeLod(int32 Lod);
 	const TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>>& GetFogTreeLayers() const { return FogTreeLayers; }
 	class UTreeImpostorComponent* GetTreeSwap() const { return TreeSwap; }
-	UGrassRingComponent* GetAimGrass() const { return AimGrass; }
 	UGrassRingComponent* GetFarGrass() const { return FarGrass; }
 	class UGrassFieldComponent* GetGrassField() const { return GrassField; }
 	/** Applies FGameSettings::Get().Grass to the 3D/2D grass patches immediately (SETTINGS -> GRASS). */
@@ -469,7 +468,6 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> FogTreeLayers;
 	UPROPERTY(Transient) TObjectPtr<class UTreeImpostorComponent> TreeSwap;
 	/** The same dense grass where the sniper rifle points (while it is in hand). */
-	UPROPERTY(Transient) TObjectPtr<UGrassRingComponent> AimGrass;
 	/** Flat 2D grass in a wide ring past the dense tufts. */
 	UPROPERTY(Transient) TObjectPtr<UGrassRingComponent> FarGrass;
 	/** Flat 2D grass on the whole map, drawn only through a scope. */
