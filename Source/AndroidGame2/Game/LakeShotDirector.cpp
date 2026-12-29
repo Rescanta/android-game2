@@ -43,6 +43,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+#include "World/GrassField.h"
 #include "World/LakeWorld.h"
 
 bool ALakeShotDirector::bHideHud = true;
@@ -868,6 +869,8 @@ void ALakeShotDirector::Setup()
 	Shots.Add({ TEXT("10b_creature_far"), Look(Feet + Front * 3500.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
 	// From 80 m: a flat running picture of itself (spear creatures 60 m+ away, see AEnemyCreature::UpdateFlat).
 	Shots.Add({ TEXT("10b2_creature_flat"), Look(Feet + Front * 8000.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
+	// From 24 m: 3D, or with -enemyflat=20 (as with ENEMIES on LOW) the picture: its face must still be one.
+	Shots.Add({ TEXT("10b3_creature_24m"), Look(Feet + Front * 2400.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
 	// The other enemy kinds, one at a time on the same spot.
 	const FVector Side = FVector::CrossProduct(FVector::UpVector, Front);
 	{
@@ -1005,6 +1008,69 @@ void ALakeShotDirector::Setup()
 	Firing(TEXT("66c_special_swap"), EWeapon::SwapGun, 2.f, 0.1f);
 	Firing(TEXT("66d_special_dark_laser"), EWeapon::DarkLaser, -5.f, 0.1f);
 	Firing(TEXT("66d2_special_chicken"), EWeapon::Thighs, 0.f, 0.8f);
+	for (const int32 Which : { 76, 77 })
+	{
+		FShot F{ Which == 76 ? TEXT("87g_grass_full_tufts") : TEXT("87h_grass_simple_tufts"), Spawn };
+		F.HudMode = 2;
+		F.Special = Which;
+		F.Delay = 1.5f;
+		Shots.Add(F);
+	}
+	for (const int32 Which : { 994, 995, 993 })
+	{
+		// Along the shore with the rifle: aiming, not aiming, not aiming with the 2D grass on the whole map.
+		static const TCHAR* const Names[] = { TEXT("87o_rifle_aim"), TEXT("87p_rifle"), TEXT("87q_rifle_grass_field") };
+		const FLakeTerrain& Land = Lake->GetTerrain();
+		auto At = [&](float Th, float D)
+		{
+			const FVector2D S = Land.ShorePoint(Th);
+			const FVector2D XY = (S + Land.InlandNormal(S.X, S.Y) * D) * 100.f + FVector2D(Lake->GetActorLocation());
+			return FVector(XY, Lake->GetGroundZ(XY));
+		};
+		const FVector From = At(1.7f, 9.f) + FVector(0, 0, 100.f);
+		FShot F{ Names[Which - 993], FTransform((At(2.3f, 14.f) + FVector(0, 0, 100.f) - From).Rotation(), From) };
+		F.HudMode = 2;
+		F.Special = Which;
+		F.Delay = 2.f;
+		Shots.Add(F);
+	}
+	for (int32 i = 0; i < 6; ++i)
+	{
+		// The 3D trees in the fog, from the invisible wall and from the meadow: as detailed as any, a third of the bark's triangles, the simplest (as in the game).
+		static const TCHAR* const Names[] = { TEXT("87i_fog_trees_full"), TEXT("87j_fog_trees_third"), TEXT("87k_fog_trees_simplest"), TEXT("87l_fog_far_full"), TEXT("87m_fog_far_third"), TEXT("87n_fog_far_simplest") };
+		const FLakeTerrain& Land = Lake->GetTerrain();
+		const float Edge = Land.BoundaryDistance(1.7f);
+		auto At = [&](float Th, float D)
+		{
+			const FVector2D S = Land.ShorePoint(Th);
+			const FVector2D XY = (S + Land.InlandNormal(S.X, S.Y) * D) * 100.f + FVector2D(Lake->GetActorLocation());
+			return FVector(XY, Lake->GetGroundZ(XY));
+		};
+		const FVector From = At(1.7f, Edge - (i < 3 ? 1.f : 14.f)) + FVector(0, 0, 100.f);
+		FShot F{ Names[i], FTransform((At(1.78f, Edge + 3.f) + FVector(0, 0, 250.f) - From).Rotation(), From) };
+		F.HudMode = 2;
+		F.Special = 990 + i % 3;
+		F.Delay = 1.5f;
+		Shots.Add(F);
+	}
+	for (const int32 Which : { 74, 75, 70, 71 })
+	{
+		// The meadow far away through the sniper's scope: the 2D grass of the whole map; 74, 75 bare ground.
+		static const TCHAR* const Names[] = { TEXT("87a_scope_grass"), TEXT("87b_scope_grass_2"), nullptr, nullptr, TEXT("87e_scope_bare"), TEXT("87f_scope_bare_2") };
+		auto On = [&](float Th, float D)
+		{
+			const FVector2D S = Lake->GetTerrain().ShorePoint(Th);
+			const FVector2D XY = (S + Lake->GetTerrain().InlandNormal(S.X, S.Y) * D) * 100.f + FVector2D(Lake->GetActorLocation());
+			return FVector(XY, Lake->GetGroundZ(XY));
+		};
+		const FVector From = On(1.7f, 15.f) + FVector(0, 0, 100.f);
+		const FVector To = Which % 2 == 0 ? On(2.45f, 20.f) : On(2.1f, 18.f);
+		FShot F{ Names[Which - 70], FTransform((To - From - FVector(0, 0, 70.f)).Rotation(), From) };
+		F.HudMode = 2;
+		F.Special = Which;
+		F.Delay = 2.5f;
+		Shots.Add(F);
+	}
 	for (const int32 Which : { 42, 43, 44, 45 })
 	{
 		// Reloading: out of sight (the longest guns too), coming up again; FIRE held with no bullets left.
@@ -1976,6 +2042,59 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			PC->SetControlRotation(R);
 			return;
 		}
+		if (Shot.Special == 76 || Shot.Special == 77)
+		{
+			if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->GetGrassRing())
+			{
+				Lake->GetGrassRing()->SetSimpleTufts(Shot.Special == 77);
+			}
+			return;
+		}
+		if (Shot.Special >= 993 && Shot.Special <= 995 && Player)
+		{
+			Player->GetArsenalMutable().TakeWeapon(EWeapon::Rifle);
+			Player->WeaponsChanged();
+			Player->SetActorLocation(Shot.View.GetLocation(), false, nullptr, ETeleportType::TeleportPhysics);
+			PC->SetControlRotation(Shot.View.Rotator());
+			if (Player->IsAiming() != (Shot.Special == 993))
+			{
+				Player->ToggleAim();
+			}
+			if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->GetGrassField())
+			{
+				while (!Lake->GetGrassField()->Build(1.0)) {}
+				Lake->GetGrassField()->ForceShown = Shot.Special == 995 ? 1 : -1;
+			}
+			return;
+		}
+		if (Shot.Special >= 990 && Shot.Special <= 992 && Player)
+		{
+			Player->SetActorLocation(Shot.View.GetLocation(), false, nullptr, ETeleportType::TeleportPhysics);
+			PC->SetControlRotation(Shot.View.Rotator());
+			if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+			{
+				Lake->SetFogTreeLod(Shot.Special - 990);
+			}
+			return;
+		}
+		if (Shot.Special >= 70 && Shot.Special <= 75 && Player)
+		{
+			Player->GetArsenalMutable().TakeWeapon(EWeapon::Sniper);
+			Player->WeaponsChanged();
+			Player->SetActorLocation(Shot.View.GetLocation(), false, nullptr, ETeleportType::TeleportPhysics);
+			PC->SetControlRotation(Shot.View.Rotator());
+			if (!Player->IsAiming())
+			{
+				Player->ToggleAim();
+			}
+			if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->GetGrassField())
+			{
+				while (!Lake->GetGrassField()->Build(1.0)) {}
+				UE_LOG(LogTemp, Display, TEXT("[shots] 2D grass on the whole map: %d in %d tiles"), Lake->GetGrassField()->GetCount(), Lake->GetGrassField()->GetTiles().Num());
+				Lake->GetGrassField()->ForceShown = Shot.Special < 72 ? 1 : 0;
+			}
+			return;
+		}
 		if (Shot.Special >= 42 && Shot.Special <= 45 && Player)
 		{
 			FArsenal& A = Player->GetArsenalMutable();
@@ -2273,6 +2392,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				const EMenuScreen Screens[] = { EMenuScreen::None, EMenuScreen::Settings, EMenuScreen::Codes, EMenuScreen::Save };
 				HUD->SetScreen(Screens[M - 1]);
+				HUD->SettingsTab = ESettingsTab::Graphics; // the fuller one
 				if (M == 3)
 				{
 					HUD->GetTyped() = TEXT("invincibility10");

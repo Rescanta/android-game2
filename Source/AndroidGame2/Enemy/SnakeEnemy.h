@@ -28,12 +28,13 @@ class ANDROIDGAME2_API ASnakeEnemy : public AEnemyBase
 public:
 	ASnakeEnemy();
 
-	/** Body length in metres (SpawnRules::SnakeMinLength..SnakeMaxLength); thickness and health follow it. */
+	/** Body length in metres (SpawnRules::SnakeMinLength..SnakeMaxLength); thickness follows it (health: always a spear creature's, user's wish). */
 	void SetLength(float Metres);
 	float GetLengthCm() const { return LengthCm; }
 	/** Thickest body radius (cm): a 4 m snake is ~40 cm thick, a 9 m one ~68 cm. */
 	static float RadiusForLength(float LengthCm) { return 9.f + LengthCm * 0.028f; }
-	static float HealthForLength(float LengthCm) { return 100.f + LengthCm * 0.33f; }
+	/** The golden anaconda's only. */
+	static float AnacondaHealth(float LengthCm) { return 100.f + LengthCm * 0.33f; }
 	int32 NumSegments() const { return Segments.Num(); }
 	/** The golden anaconda's length (m): always this long, much longer than the forest snakes. */
 	static constexpr float AnacondaMetres = 16.f;

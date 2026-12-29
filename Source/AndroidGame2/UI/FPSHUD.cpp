@@ -3317,7 +3317,7 @@ void AFPSHUD::DrawSettings()
 	{
 		const float Gap = 14.f * UIScale;
 		const float BtnH = 78.f * UIScale;
-		auto RowY = [&](int32 RowIdx) { return H * (0.240f + RowIdx * 0.106f); };
+		auto RowY = [&](int32 RowIdx) { return H * (0.232f + RowIdx * 0.095f); };
 
 		// 0: Grass quality (HIGH / MEDIUM / LOW / LOWEST)
 		{
@@ -3377,16 +3377,27 @@ void AFPSHUD::DrawSettings()
 			}
 		}
 
-		// 5: Resolution (504p / 720p / 1080p / Full)
+		// 5: Resolution (360p / 504p / 720p / 1080p / every pixel the screen has)
 		{
 			const float Y = RowY(5);
 			Text(TEXT("RESOLUTION"), FVector2D(LabelX, Y - 22.f * UIScale), 1.4f, White, false);
-			const float BtnW = (TotalW - 3.f * Gap) * 0.25f;
-			for (int32 i = 0; i < int32(EResolution::Count); ++i)
+			const TConstArrayView<EResolution> Order = FGameSettings::ResolutionOrder();
+			const float BtnW = (TotalW - (Order.Num() - 1) * Gap) / Order.Num();
+			for (int32 i = 0; i < Order.Num(); ++i)
 			{
 				const FVector2D P(StartX + i * (BtnW + Gap), Y - BtnH * 0.5f);
-				AddButton(FBox2D(P, P + FVector2D(BtnW, BtnH)), FGameSettings::ResolutionLabel(EResolution(i), FGameSettings::ScreenPixels()), EMenuButton::Resolution, i, int32(S.Resolution) == i, true, 1.3f);
+				AddButton(FBox2D(P, P + FVector2D(BtnW, BtnH)), FGameSettings::ResolutionLabel(Order[i], FGameSettings::ScreenPixels()), EMenuButton::Resolution, int32(Order[i]), S.Resolution == Order[i], true, 1.25f);
 			}
+		}
+
+		// 6: Adaptive: the resolution above is the most it uses.
+		{
+			const float Y = RowY(6);
+			Text(TEXT("ADAPTIVE"), FVector2D(LabelX, Y - 22.f * UIScale), 1.4f, White, false);
+			const FVector2D P(StartX, Y - BtnH * 0.5f);
+			AddButton(FBox2D(P, P + FVector2D(ToggleSize.X, BtnH)), S.bAdaptive ? TEXT("ON") : TEXT("OFF"), EMenuButton::AdaptiveToggle, 0, S.bAdaptive);
+			Text(S.bAdaptive ? TEXT("lower resolution only while the game is slow") : TEXT("always the resolution above"),
+				FVector2D(TrackX0, Y - 18.f * UIScale), 1.15f, White, false);
 		}
 	}
 
@@ -3395,7 +3406,7 @@ void AFPSHUD::DrawSettings()
 	const FBox2D BackRect(Pos, Pos + Size);
 	AddButton(BackRect, TEXT("BACK"), EMenuButton::Back, 0, true);
 	NewGameRect = BackRect;
-	DrawNotice(H * 0.968f);
+	DrawNotice(H * 0.982f);
 }
 
 FBox2D AFPSHUD::SliderGrab(int32 i) const

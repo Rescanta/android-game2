@@ -13,6 +13,7 @@
 #include "Enemy/EnemyCreature.h"
 #include "Enemy/SnakeEnemy.h"
 #include "Game/GameSettings.h"
+#include "Game/FpsTestDirector.h"
 #include "Game/LakeShotDirector.h"
 #include "Game/TrailerDirector.h"
 #include "Game/LakeGameState.h"
@@ -414,6 +415,11 @@ void ALakeGameMode::HandleStartingNewPlayer_Implementation(APlayerController* Ne
 	MatchState = ELakeMatchState::Menu;
 	if (ALakeShotDirector::IsRequested())
 	{
+		if (AFpsTestDirector::IsRequested())
+		{
+			GetWorld()->SpawnActor<AFpsTestDirector>();
+			return;
+		}
 		if (ATrailerDirector::IsRequested())
 		{
 			GetWorld()->SpawnActor<ATrailerDirector>();

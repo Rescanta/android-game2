@@ -12,7 +12,7 @@ blender -b --factory-startup -P "$PROJECT_DIR/tools/art/tree_clumps.py" -- "$CLU
 	| grep "\[tree_clumps\]" || { echo "tree_clumps FAILED"; exit 1; }
 # The spear creature (the user's Meshy model) as a flat running picture for far away.
 blender -b --factory-startup -P "$PROJECT_DIR/tools/art/creature_sprite.py" -- "$PROJECT_DIR/SourceArt/Meshy/Swampling/Swampling.fbx" \
-	"$PROJECT_DIR/SourceArt/Meshy/Swampling/T_Swampling.png" "$PROJECT_DIR/SourceArt/Generated/Textures/T_SpearSprite.png" 256 2>&1 \
+	"$PROJECT_DIR/SourceArt/Meshy/Swampling/T_Swampling.png" "$PROJECT_DIR/SourceArt/Generated/Textures/T_SpearSprite.png" 512 2>&1 \
 	| grep "\[creature_sprite\]" || { echo "creature_sprite FAILED"; exit 1; }
 python3 "$PROJECT_DIR/tools/art/tree_atlas.py" "$CLUMPS" "$PROJECT_DIR/SourceArt/Generated/Textures/T_TreeClumps.png"
 "$PROJECT_DIR/tools/build-editor.sh" >/dev/null

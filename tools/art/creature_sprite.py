@@ -126,6 +126,10 @@ for n, p in enumerate(parts):
 	for y in range(w):
 		row = src_px[y * w * 4:(y + 1) * w * 4]
 		px[(y * w * 2 + n * w) * 4:(y * w * 2 + n * w + w) * 4] = row
+# Darker skin, the eyes stay white: at 30-60 pixels tall pale eyes on pale skin can't be told apart.
+for i in range(len(px)):
+	if i % 4 != 3:
+		px[i] = px[i] ** 1.9
 sheet.pixels = px
 sheet.filepath_raw = out
 sheet.file_format = "PNG"

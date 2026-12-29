@@ -64,6 +64,15 @@ def texture_settings(name, tex):
 		# streamed textures by 2.5 mips down to 128-256px) and sharpen mips so stones stay crisp at distance.
 		tex.set_editor_property("never_stream", True)
 		tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN4)
+	if name == "T_SpearSprite":
+		# Shown 30-60 pixels tall: streamed, the phone shrank it further and the face became a blank blob.
+		tex.set_editor_property("never_stream", True)
+		tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN6)
+		tex.set_editor_property("do_scale_mips_for_alpha_coverage", True)
+		tex.set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0, 0, 0, 0.4))
+	if name == "T_GrassCard":
+		# Not repeated: the dark roots showed as dotted lines along the tops of the pictures.
+		tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
 	if name in LEAF_CUT:
 		# Leaves cut out by alpha: without this the smaller mips lose their thin parts and trees get bare with distance.
 		tex.set_editor_property("do_scale_mips_for_alpha_coverage", True)
@@ -628,7 +637,7 @@ float fout = saturate((d - FadeStart) / max(FadeEnd - FadeStart, 1.0));
 float h = saturate(1.0 - UV.y);
 float ph = dot(Pos.xy, float2(0.0045, 0.0021));
 float sway = (sin(T * 2.3 - ph) * 0.6 + sin(T * 3.7 - ph * 1.7 + 1.3) * 0.25) * h * h * 8.0;
-return float3(sway * 0.8, sway * 0.6, -max(fin, fout) * 60.0);""",
+return float3(sway * 0.8, sway * 0.6, -max(fin, fout) * 115.0);""",
 		["Cam", "Pos", "T", "UV", "InStart", "InEnd", "FadeStart", "FadeEnd"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -800, 900)
 	connect(cam, "", off, "Cam")
 	connect(wp, "", off, "Pos")
@@ -658,7 +667,10 @@ def material_sprite(textures):
 	connect(frame, "", uv, "Frame")
 	tex = tex_param(m, "Tex", textures["T_SpearSprite"], -700, 0)
 	connect(uv, "", tex, "UVs")
-	bright = scalar(m, "Bright", 0.3, -700, 250)
+	# A sharper mip than the engine would take: at 30-60 pixels tall the eyes melted into the face.
+	tex.set_editor_property("mip_value_mode", unreal.TextureMipValueMode.TMVM_MIP_BIAS)
+	connect(scalar(m, "MipBias", -1.5, -950, 250), "", tex, "MipBias")
+	bright = scalar(m, "Bright", 0.42, -700, 250)
 	mul = expr(m, unreal.MaterialExpressionMultiply, -400, 100)
 	connect(tex, "RGB", mul, "A")
 	connect(bright, "", mul, "B")
