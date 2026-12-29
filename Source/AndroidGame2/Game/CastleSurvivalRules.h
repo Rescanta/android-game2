@@ -83,7 +83,6 @@ namespace CastleSurvivalRules
 		constexpr float JumpCooldownSeconds = 1.8f;
 		constexpr float LandKillRadiusCm = 240.f;           // kills player if landing on them
 		constexpr float OneHitDamage = 10000.f;             // 1-hit kill on the player and the allies
-		constexpr float CreatureHitDamage = 120.f;          // on other enemies (a confused one's fight)
 
 		// His weapon is a big axe (the user's two attack clips, FActionClip::AxeChop / AxeLeap): a chop from overhead, for
 		// which he stops, and the same blow out of the pounce as he lands.

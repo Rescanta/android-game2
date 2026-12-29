@@ -99,6 +99,8 @@ public:
 	void FireLaser(const FVector& From, const FVector& To, const FImpactInfo& Impact);
 	/** A splash right now. */
 	void SpawnImpact(const FImpactInfo& Impact);
+	/** One enemy struck another: a spray of dark red drops (Scale 1 = from somebody as big as a man) and the sound of a hit. */
+	void SpawnBloodSpray(const FVector& Point, const FVector& Normal, float Scale);
 	/** A ball of fire the size of the blast, dirt and smoke flying, sparks. */
 	void SpawnExplosion(const FVector& Center, float Radius);
 	/** The landmine under the player's own feet: SpawnExplosion plus fire, smoke and debris all round them (LandmineRules::FireRings). */

@@ -201,11 +201,11 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   body (`MI_Skin` tint) for contrast with the grass, made 2x thicker than the original slim build, oval feet with toes). NATURAL SPEEDS (user's wish: what the clips really cover at each one's size, no sliding feet, no slow motion): walks 300, runs 650 cm/s (`FCreatureBrain::WalkSpeed / ChaseSpeed`), a BRUTE runs 770 = the player's walk,
   a RUNNER 1386 (`VariantRules::SpeedFactor`), giants see GAIT. Throws one spear, draws a second from its back and fights in melee with the game's ORIGINAL SLOW ATTACKS (user's wish: throw 0.75 s, stab 0.4 s wind-up, one every 1.4 s) and STANDS STILL meanwhile;
   a brute has the same slow attacks but WALKS on (`FCreatureBrain::AttackMoveSpeed`), only the runner attacks 3x as often at a run (`MakeQuick`). Pulls a
-  surprised wide-eyed face when hit. 60 m+ away (and not where the sniper, or any gun while aiming, points) it is a flat running picture of the
-  model (`T_SpearSprite`, never streamed, a sharper mip + darker skin (`MipBias`, `creature_sprite.py`): the face was a blank blob; `tools/build-sprite.sh`, check with `-enemyflat=20`, shot `10b3`, Blender `tools/art/creature_sprite.py`, `AEnemyCreature::UpdateFlat`). ONLY WHAT HITS THE BODY ONE SEES IS A HIT (the user saw blood on misses: the physics blobs reach up to 60 cm past the body): the blobs are only the first
+  surprised wide-eyed face when hit. ALWAYS THE 3D MODEL, however far away (user's wish: the flat picture it turned into past 60 m flickered; no other enemy ever had one): past 60 / 45 / 35 m (ENEMIES setting, `FGameSettings::EnemyFarMetres`) it only poses ~20x a second and
+  Unreal skips more of its animation (`AEnemyCreature::PosesNow`); 30 of them far away cost the PC no more than the pictures did (`tools/fps-test.sh` view "crowd"; shot `10b2`). ONLY WHAT HITS THE BODY ONE SEES IS A HIT (the user saw blood on misses: the physics blobs reach up to 60 cm past the body): the blobs are only the first
   test, then `AEnemyBase::TraceShot` / `IsBodyCrossed` checks the shot against balls fitted to the model's skin (`Enemy/CreatureShape.h`, test `Enemy.HitShape`; a shot past the body flies on; auto fire waits for the body too). Headshots x2.5 (`Rewards::HeadshotMultiplier`; the models' physics assets have NO head body, only a few big blobs, so for all `AEnemyCreature` models the shot's line is tested against a measured head ellipsoid, `FCreatureHead`, test `Enemy.Headshots`; a kill by headshot shows a red "HEADSHOT!" over the "+100 €"). It WALKS up (the model's WALK clip) until alerted, then RUNS for the rest of its life (user's wish; `FCreatureBrain::bAlerted`): it sees the player within 70 m, is hurt, another enemy is hurt within 12 m, a player's / ally's bullet passes or lands within 5 m, or a blast goes off near (`AEnemyBase::AlertAlongShot / AlertAround`, test `Enemy.ShotAlert`) (`CreatureAnimRules`: the run played at half speed looked like slow motion). No dark outlines any more (user removed them; `AEnemyBase::bDrawOutlines`, the `M_Outline` code stays); its skin/clothes glow (`CREATURE_GLOW`) and the face picture is shown punchier and self-lit, so colours stay bright whatever the lighting. The face IS the user's picture
   (`SourceArt/Reference/creature_face.jpg`, cut out by `gen_art.py` -> `T_Face`, warped copy `T_FaceSurprised`) on a
-  curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (can't swim).
+  curved mask; the body is primitives. A real 3D head from the picture (image-to-3D) is planned as a later step. Walks around the lake (swims only after somebody in it).
 - **UNLOCK CHAIN** (`Game/UnlockRules.h` + `Tests/UnlockTests.cpp`): SURVIVAL's maps (FOG / RUINS) open once 3 Castle Defence days have
   been beaten; until then the cards are greyed out with "beat castle day 3 (n/3)". Progress =
   `BestCastleDayBeaten` in "LakeSaves" (-1 in older saves: filled once from the best castle wave minus one). No other mode needs a mission beaten
@@ -304,8 +304,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Swampling` ("Worried Swampling", Dec
   2026 = the SPEAR CREATURE, its BRUTE + RUNNER variants too (same tint / size as before, `VariantRules`); clips Run,
   RunFast (the RUNNER's run, `CreatureAnimRules::RunFastClipSpeed`), Walk, Death (backwards) + DeathForward, one of the
-  two deaths picked at random per creature; its travelling "walking_2" is dropped, `meshy_prep.py` `PER_MODEL`; the
-  far-away picture `T_SpearSprite` is rendered from it), `SourceArt/Meshy/Grimwing` (winged goblin in denim shorts:
+  two deaths picked at random per creature; its travelling "walking_2" is dropped, `meshy_prep.py` `PER_MODEL`), `SourceArt/Meshy/Grimwing` (winged goblin in denim shorts:
   flyer as is; the archer uses it with wings hidden, arms shortened and nails 0.4x via bone edits) and
   `SourceArt/Meshy/Gunner` (the machine-gun ally, Mixamo clips: `meshy_prep.py` `PER_MODEL` keeps Run / Walk /
   ShootWalk / ShootBack / Knife (the sword slash) / Kick / Kick2 / Kick3) and
@@ -358,6 +357,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   squash/stretch; on death splits into 3 small slimes that don't split again and don't count for the level,
   `SlimeRules`), GOLDEN ANACONDA (`ASnakeEnemy::MakeAnaconda`: always 16 m long, `AnacondaMetres`, bite 130 `AnacondaBiteDamage`, the snake brain, model smoothly straightened into a 36-bone
   chain with denser head/neck bones and glossy gold scales, posed twist-free by `Enemy/SnakeMotion.h` with traveling S-waves, ground-hugging, raised prowling head, S-neck coil strike, and flicking forked tongue), GIANT MOSQUITO (`AMosquitoEnemy`, flyer brain, beating wings; the one exception to "no level": on the Lake map at NIGHT one comes every 1.5-3 min (random each time, `SpawnRules::FNightMosquitoClock`, not counted for the level) from the forest across the lake; it BUZZES (`SoundSynth::MosquitoBuzz` seamless 1 s loop on its own spatial audio component, heard ~35 m, pitch rises with speed, `MosquitoRules::Buzz*`); on sting deals 10 HP `InitialStingDamage` and latches glued onto the player draining 25 HP/s `DrainPerSecond` while pulsing its abdomen until killed, then detaches and falls), TWISTED TREE (`ATreeEnemy::MakeSentinel`; 20 come on Lake day 6; a separate enemy: the old primitive WALKING TREE stays as it was, user wants both). `EEnemyKind::Slime..Sentinel`, `AppearsOn` false.
+- THE BIG ONES AGAINST OTHER ENEMIES (one of the two confused; `BigFight` in `Enemy/EnemyBrains.h`, `AEnemyCreature::MakeRoomToStrike / TurnToStrike`, test `Enemy.BigOnesFight`): club and axe land ~25 deg to the LEFT of where a giant / the brute with the axe faces,
+  so against an enemy they turn that much to the right, and as the weapon goes up they push one who stands too near out to where it lands (the brute can't be pushed: the giant steps back). A club takes 200 from another enemy, 55 from an ally, a thrown rock 70, all x height / 4 m (`BigFight::Might`, user's wish: 10% taller = 10% more), the axe 450; a confused one's blows 4x that. Whoever another enemy hurts bleeds (`AEnemyBase::Bleed`). Pictures of real fights: `tools/shots.sh -shots=fight`.
+- INTO THE LAKE ONLY WHEN THERE IS NO OTHER WAY (user's wish): whoever an enemy goes for is itself in the water (a confused one ...): round the lake on land as always, then in from the nearest shore (`EnemyNav::NextWaypoint` `bMayWade`; allies don't).
+  Too deep to stand: it floats chest-deep and swims at 60% speed (`AEnemyBase::TickWading / IsWading`), hops out over the bank's stones; the crocodile never touches enemies. Tests `Enemy.Navigation`, `Enemy.FightInTheLake`, shot `fight_lake`.
 - NOBODY IS HURT THROUGH ANYTHING SOLID (`Game/Cover.h`, `Tests/CoverTests.cpp`; use it for every new attack): melee (`Cover::CanReach`, also the allies' axe / knife /
   kick; at the victim's height, so giants don't club down over a wall), where shots and missiles start (`Cover::ClearStart`: a muzzle or hand poking through a wall),
   blasts (`Cover::BlastReaches`), a giant's flying rock. Only the world is cover, never other creatures. The soldier who has turned waits until he sees the player.
@@ -366,12 +369,12 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   as long as itself + hand-sized curved claws, flies at its own random 4-22 m height straight over the lake, swoops down to claw; killed in the air it drops under
   gravity to the ground (`FallsWhenKilled` -> `AEnemyBase` corpse fall) and lies there; they come in groups of 3 spawned together: the highest and lowest of a group climb back up
   after each swoop, the middle one stays down and keeps attacking), giant with a
-  spiked club (ONE club hit kills the player whatever their health, `AEnemyCreature::ClubHitDamage`; allies take 55; random
+  spiked club (ONE club hit kills the player whatever their health, `AEnemyCreature::ClubHitDamage`; allies take 55 at 4 m .. 110 at 8 m; random
   4-8 m tall, health 20x-55x the spear creature's by height; walks, then runs, by his size: GAIT above;
   below 50% health, seeing his target out of club reach, he THROWS a rock at it (`FGiantStoneThrow`: 1-3 throws in all,
   rolled per giant): a big stone within 5 m (walks to it; lands as a new pickable big stone), else one he rips out of the
   ground where he stands, in every mode (crumbles where it lands). Rock in both hands, club hidden meanwhile
-  (`StoneHighPoint`; `Enemy/GiantStone` = the flying stone, 70 damage; shot `10d6_giant_rock`)) - all
+  (`StoneHighPoint`; `Enemy/GiantStone` = the flying stone, 70 damage at 4 m .. 140 at 8 m; shot `10d6_giant_rock`)) - all
   `AEnemyCreature::SetKind`;
   giants place their feet on the ground / stones under them (`FFootPlacement`, `AEnemyCreature::UpdateFootPlacement`:
   body lowered to the lower foot when the capsule rides up on a stone, the other knee bent up onto it);
@@ -495,7 +498,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   while the crosshair is on or right next to a living enemy, a 30 cm sweep, `AFPSCharacter::IsAimingAtEnemy`; only
   hitscan guns + knife, never explosives / blaster / wall gun, `FWeaponSpec::CanAutoFire`; OFF = fire only with the
   FIRE button), grass quality (`High` / `Medium` / `Low` / `Lowest` = no 3D tufts, the flat grass pictures right up to the player instead, `UGrassRingComponent::SetReachesIn`), ENEMIES and TREES graphics LOW / MEDIUM / HIGHEST
-  (`EGraphicsQuality`; enemies: flat-picture distance 20 / 35 / 60 m, no real shadows on LOW, animation throttled below
+  (`EGraphicsQuality`; enemies: animated less often from 35 / 45 / 60 m, no real shadows on LOW, animation throttled below
   HIGHEST; trees: 3D within 15 / 30 / 50 m, `ALakeWorld::ApplyTreeQuality`) (`FGameSettings`, saved in GameUserSettings.ini),
   RESOLUTION 504p (default: the user's Redmi Note 11 made only 14 fps at 1536x720) / 720p / 1080p / the phone's own, written as its numbers like 2400x1080 (`ScreenPixels`) (`EResolution`, `ApplyResolution` from `PlayerTick`: `r.MobileContentScaleFactor` set "by console", the only way the engine resizes the window live).
   360p (`EResolution::P360`, last because it is saved by number) = the 504p window with `r.ScreenPercentage` 71.4, so the HUD stays sharp. ADAPTIVE (default ON, `Game/AdaptiveResolution.h`, test `Game.AdaptiveResolution`):

@@ -26,6 +26,7 @@ protected:
 	virtual void BeginPlay() override;
 	/** The player, never the allies. */
 	virtual bool PrefersPlayer() const override { return true; }
+	virtual bool CanWade() const override { return false; } // (swims its own way, UpdateSwimming)
 
 private:
 	void BuildBody();

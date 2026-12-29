@@ -327,17 +327,12 @@ void FGameSettings::ApplyResolution(float DeltaSeconds) const
 #endif
 }
 
-float FGameSettings::EnemyFlatMetres(EGraphicsQuality Quality)
+float FGameSettings::EnemyFarMetres(EGraphicsQuality Quality)
 {
-	static const float Forced = [] { float M = 0.f; FParse::Value(FCommandLine::Get(), TEXT("-enemyflat="), M); return M; }(); // offscreen checks
-	if (Forced > 0.f)
-	{
-		return Forced;
-	}
 	switch (Quality)
 	{
-	case EGraphicsQuality::Low: return 20.f;
-	case EGraphicsQuality::Medium: return 35.f;
+	case EGraphicsQuality::Low: return 35.f;
+	case EGraphicsQuality::Medium: return 45.f;
 	default: return 60.f;
 	}
 }

@@ -73,6 +73,38 @@ struct ANDROIDGAME2_API FGiantBrain
 };
 
 /**
+ * The big ones (a giant with his club, the brute with the axe) against another enemy, when one of the two is confused (plain
+ * C++, unit tested). Their weapons come down well in front of them and to their LEFT (measured on the models), so close up
+ * a blow straight ahead went past the other one: they turn that much to the right, and whoever is too near is pushed out to
+ * where the weapon lands.
+ */
+namespace BigFight
+{
+	/** The bigger a giant, the harder he hits, club and stones: 10% taller = 10% more (user's wish); 1 for the smallest (4 m). */
+	inline float Might(float Metres) { return Metres / 4.f; }
+	/** From the giant to the thick end of his club as it lands, cm per unit of body scale (2 m of height). */
+	constexpr float ClubReachPerScale = 170.f;
+	constexpr float ClubLeftDeg = 26.f;
+	/** The brute's axe: its blade as it lands. */
+	constexpr float AxeReachCm = 360.f;
+	constexpr float AxeLeftDeg = 25.f;
+	/** Pushed (or stepping back) no faster than this; nearer than this to the right place: not at all. */
+	constexpr float PushSpeedCmS = 700.f;
+	constexpr float SlackCm = 25.f;
+	/** A club's blow on another enemy: about 1/12 of the health of a giant of the same size (a confused one's counts
+	 *  ConfusionRules::DamageFactor times). The 55 it does to an ally was under 1%. */
+	inline float ClubDamage(float Metres) { return 200.f * Might(Metres); }
+	/** The brute's axe on another enemy: a little more than the biggest giant's club. */
+	constexpr float AxeDamage = 450.f;
+	/** How far apart (centres) two of them should stand for a blow: where the striker's weapon lands, but not so far that the
+	 *  other one, who strikes back, can't reach (OtherReach, 0 = doesn't matter); never closer than touching. */
+	inline float Apart(float WeaponReach, float OtherReach, float Touching)
+	{
+		return FMath::Max(OtherReach > 0.f ? FMath::Min(WeaponReach, OtherReach) : WeaponReach, Touching);
+	}
+}
+
+/**
  * How fast a giant goes by his height (plain C++, unit tested): as his model's clips cover the ground, so the bigger he is
  * the longer his strides and the faster he is. He walks up; once he sees his target near, is hurt, or somebody near him is,
  * he runs for the rest of his life (user's wish).

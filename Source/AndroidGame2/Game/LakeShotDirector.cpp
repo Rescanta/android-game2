@@ -871,9 +871,9 @@ void ALakeShotDirector::Setup()
 	Shots.Add(Surprised);
 	// From 35 m away (over the water).
 	Shots.Add({ TEXT("10b_creature_far"), Look(Feet + Front * 3500.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
-	// From 80 m: a flat running picture of itself (spear creatures 60 m+ away, see AEnemyCreature::UpdateFlat).
-	Shots.Add({ TEXT("10b2_creature_flat"), Look(Feet + Front * 8000.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
-	// From 24 m: 3D, or with -enemyflat=20 (as with ENEMIES on LOW) the picture: its face must still be one.
+	// From 80 m: still the 3D model.
+	Shots.Add({ TEXT("10b2_creature_80m"), Look(Feet + Front * 8000.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
+	// From 24 m.
 	Shots.Add({ TEXT("10b3_creature_24m"), Look(Feet + Front * 2400.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
 	// The other enemy kinds, one at a time on the same spot.
 	const FVector Side = FVector::CrossProduct(FVector::UpVector, Front);
@@ -1447,6 +1447,30 @@ void ALakeShotDirector::Setup()
 		Arrow.Delay = 1.5f;
 		Shots.Insert(Arrow, 0);
 	}
+	if (FString Wanted; FParse::Value(FCommandLine::Get(), TEXT("shots="), Wanted, false) && Wanted.Contains(TEXT("fight")))
+	{
+		// Two of the big ones fighting each other for real (one is confused), each picture as a blow lands.
+		const TCHAR* const Names[] = { TEXT("4v8"), TEXT("6v6"), TEXT("8v4"), TEXT("brute_v6"), TEXT("6vbrute"), TEXT("lake") };
+		for (int32 i = 0; i < int32(UE_ARRAY_COUNT(Names)); ++i)
+		{
+			for (int32 k = 0; k < 4; ++k)
+			{
+				const FVector From = k % 2 == 0 ? Front * 1500.f + FVector(0, 0, 400.f) : Front * 900.f + FVector(0, 0, 1500.f);
+				FShot S{ FString::Printf(TEXT("fight_%s_%d"), Names[i], k), Look(Feet + From, Feet + FVector(0, 0, 250.f)) };
+				if (i == 5)
+				{
+					// Two spear enemies swimming in the lake.
+					const FVector Water = W(T.PointAt(0.4f, -18.f), 0.f);
+					S.View = Look(Water + Front * 1500.f + FVector(0, 0, 400.f), Water + FVector(0, 0, 250.f));
+					S.Fov = 35.f;
+				}
+				S.Special = 70 + i;
+				S.bCreature = k > 0; // (the same two go on)
+				S.Delay = k == 0 ? 4.f : 0.9f;
+				Shots.Add(S);
+			}
+		}
+	}
 	if (FString Wanted; FParse::Value(FCommandLine::Get(), TEXT("shots="), Wanted, false) && Wanted.Contains(TEXT("grip")))
 	{
 		AddGripShots(Feet, Front);
@@ -1710,6 +1734,43 @@ void ALakeShotDirector::AimAtHand(const FShot& Shot)
 
 void ALakeShotDirector::ApplyShot(const FShot& Shot)
 {
+	if (Shot.Special >= 70 && !Shot.bCreature)
+	{
+		for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
+		{
+			It->Destroy();
+		}
+		Extras.Reset();
+		static const float Pairs[][2] = { { 4.f, 8.f }, { 6.f, 6.f }, { 8.f, 4.f }, { -1.f, 6.f }, { 6.f, -1.f }, { 0.f, 0.f } };
+		const FVector Mid = FVector(Shot.View.GetLocation() + Shot.View.GetRotation().GetForwardVector() * 1507.f);
+		const FVector Side = Shot.View.GetRotation().GetRightVector();
+		for (int32 i = 0; i < 2; ++i)
+		{
+			const float Metres = Pairs[Shot.Special - 70][i];
+			FVector At = Mid + Side * (i == 0 ? -500.f : 500.f);
+			At.Z = ALakeWorld::Find(GetWorld())->GetGroundZ(FVector2D(At)) + 50.f * FMath::Max(Metres, 6.f);
+			const FTransform T(At);
+			AEnemyCreature* C = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			if (Metres == 0.f)
+			{
+				C->SetKind(EEnemyKind::Spear);
+			}
+			else if (Metres < 0.f)
+			{
+				C->MakeCastleBossBrute();
+			}
+			else
+			{
+				C->SetKind(EEnemyKind::Giant, Metres);
+			}
+			C->FinishSpawning(T);
+			if (i == 0)
+			{
+				C->Confuse();
+				Fighter = C;
+			}
+		}
+	}
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	if (!PC || !Camera)
 	{
@@ -2703,6 +2764,10 @@ void ALakeShotDirector::Tick(float DeltaSeconds)
 		AimAtHand(Shots[Index]);
 	}
 	if (Timer > 0.f)
+	{
+		return;
+	}
+	if (!bCaptured && Shots[Index].Special >= 70 && Fighter.IsValid() && !Fighter->IsDead() && !Fighter->IsBlowLanding() && Timer > -4.f)
 	{
 		return;
 	}

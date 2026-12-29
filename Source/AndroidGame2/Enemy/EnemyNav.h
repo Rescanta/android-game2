@@ -15,6 +15,11 @@ namespace EnemyNav
 	/** Lake-relative angle of a point (same parameterisation as FLakeTerrain::ShorePoint). */
 	ANDROIDGAME2_API float AngleOf(const FLakeTerrain& Terrain, const FVector2D& P);
 
-	/** Next point to walk towards on the way from From to To. */
-	ANDROIDGAME2_API FVector2D NextWaypoint(const FLakeTerrain& Terrain, const FVector2D& From, const FVector2D& To);
+	/**
+	 * Next point to walk towards on the way from From to To: always on land, round the lake. bMayWade (the enemies): when To itself is
+	 * in the lake there is no dry way to it, so from the shore nearest to it (and from in the water) straight there, through the water.
+	 */
+	ANDROIDGAME2_API FVector2D NextWaypoint(const FLakeTerrain& Terrain, const FVector2D& From, const FVector2D& To, bool bMayWade = false);
+	/** This close (radians round the lake) to a target in the water a walker leaves the path and goes in. */
+	constexpr float WadeWithinRad = 0.12f;
 }

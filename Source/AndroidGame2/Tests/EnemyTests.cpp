@@ -412,17 +412,27 @@ bool FEnemyBodiesTest::RunTest(const FString& Parameters)
 			TestNearlyEqual(TEXT("8 m giant is 8 m tall"), C->GetBodyScale() * AEnemyCreature::HeightCm, 800.f, 1.f);
 			TestNearlyEqual(TEXT("Giant capsule scaled"), C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), 90.f * C->GetBodyScale(), 1.f);
 		}
-		if (K == EEnemyKind::Spear && TestTrue(TEXT("Spear creature has its far-away picture (tools/build-content.sh)"), C->HasSprite()))
+		if (K == EEnemyKind::Spear)
 		{
-			// Flat picture 60 m or further away, unless the sniper rifle points at it; 3D close up.
+			// Always the 3D model; from 60 m on it only poses a little less often, unless a scope points at it.
 			const FVector Pos = C->GetActorLocation();
 			const FVector FarEye = Pos + FVector(0, 9000.f, 0);
-			TestTrue(TEXT("90 m away: flat picture"), C->UpdateFlat(FarEye, false, FVector(1, 0, 0), 0.1f));
-			TestFalse(TEXT("90 m away, sniper pointing at it: 3D"), C->UpdateFlat(FarEye, true, (Pos - FarEye).GetSafeNormal(), 0.1f));
-			TestTrue(TEXT("90 m away, sniper pointing elsewhere: flat"), C->UpdateFlat(FarEye, true, FVector(1, 0, 0), 0.1f));
-			TestFalse(TEXT("model hidden while flat"), C->GetModel()->IsVisible());
-			TestFalse(TEXT("30 m away: 3D"), C->UpdateFlat(Pos + FVector(0, 3000.f, 0), false, FVector(1, 0, 0), 0.1f));
-			TestTrue(TEXT("model shown again"), C->GetModel()->IsVisible());
+			float Seconds = 0.f, Sum = 0.f;
+			int32 Poses = 0;
+			C->PosesNow(Pos, FVector(1, 0, 0), false, 0.1f, Seconds);
+			for (int32 i = 0; i < 60; ++i)
+			{
+				if (C->PosesNow(FarEye, FVector(1, 0, 0), false, 1.f / 60.f, Seconds))
+				{
+					++Poses;
+					Sum += Seconds;
+				}
+			}
+			TestTrue(FString::Printf(TEXT("90 m away: %d poses a second"), Poses), C->IsFar() && Poses >= 15 && Poses <= 25);
+			TestNearlyEqual(TEXT("... which still take a whole second"), Sum, 1.f, 0.06f);
+			TestTrue(TEXT("still the 3D model"), C->GetModel() && C->GetModel()->IsVisible() && C->GetModel()->IsComponentTickEnabled());
+			TestTrue(TEXT("90 m away, a scope pointing at it: every frame"), C->PosesNow(FarEye, (Pos - FarEye).GetSafeNormal(), true, 0.001f, Seconds) && !C->IsFar());
+			TestTrue(TEXT("30 m away: every frame"), C->PosesNow(Pos + FVector(0, 3000.f, 0), FVector(1, 0, 0), false, 0.001f, Seconds) && !C->IsFar());
 		}
 		if (K == EEnemyKind::Flyer)
 		{
