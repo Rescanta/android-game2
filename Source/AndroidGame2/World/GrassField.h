@@ -45,6 +45,10 @@ public:
 	class UMaterialInstanceDynamic* GetMaterialInstance() const { return Material; }
 	bool IsShown() const { return bShown; }
 
+	/** Enable/disable the aiming 2D grass field (disabled when Grass quality is Off). */
+	void SetEnabled(bool bInEnabled) { bEnabled = bInEnabled; }
+	bool IsEnabled() const { return bEnabled; }
+
 	/** For measurements: -1 = as in the game, 0 = never, 1 = always drawn. */
 	int32 ForceShown = -1;
 
@@ -70,4 +74,5 @@ private:
 	FVector Center = FVector(1e9f);
 	int32 Count = 0;
 	bool bShown = false;
+	bool bEnabled = true;
 };

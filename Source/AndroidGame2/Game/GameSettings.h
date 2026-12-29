@@ -9,6 +9,7 @@ enum class EGrassQuality : uint8
 	Low = 1,
 	Medium = 2,
 	High = 3,
+	Off = 4, // no 3D tufts and no 2D grass cards (ground texture only); last: saved by number
 	Count
 };
 
@@ -101,6 +102,10 @@ struct ANDROIDGAME2_API FGameSettings
 	static const TCHAR* GrassLabel(EGrassQuality Quality);
 	static float GrassDensityScale(EGrassQuality Quality);
 	static float FarGrassDensityScale(EGrassQuality Quality);
+	/** True for entry-level / weakest mobile GPUs (e.g. Adreno 610/5xx/4xx, Mali-G31/G51/G52/G57/T-series, PowerVR GE/GM). */
+	static bool IsWeakestPhoneGpu(const FString& GpuName);
+	/** Default grass quality for a new install on this device (Off on weakest phones, High otherwise). */
+	static EGrassQuality DefaultGrassQuality();
 
 	static const TCHAR* GraphicsLabel(EGraphicsQuality Quality);
 	/** ENEMIES: spear creatures further than this are drawn as a flat running picture (60 / 35 / 20 m). */

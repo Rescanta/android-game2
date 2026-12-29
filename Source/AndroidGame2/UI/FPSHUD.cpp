@@ -3324,17 +3324,17 @@ void AFPSHUD::DrawSettings()
 		const float BtnH = 78.f * UIScale;
 		auto RowY = [&](int32 RowIdx) { return H * (0.232f + RowIdx * 0.095f); };
 
-		// 0: Grass quality (HIGH / MEDIUM / LOW / LOWEST)
+		// 0: Grass quality (HIGH / MEDIUM / LOW / LOWEST / OFF)
 		{
 			const float Y = RowY(0);
 			Text(TEXT("GRASS"), FVector2D(LabelX, Y - 22.f * UIScale), 1.4f, White, false);
-			const EGrassQuality Order[] = { EGrassQuality::High, EGrassQuality::Medium, EGrassQuality::Low, EGrassQuality::Lowest };
-			const float BtnW = (TotalW - 3.f * Gap) * 0.25f;
-			for (int32 i = 0; i < 4; ++i)
+			const EGrassQuality Order[] = { EGrassQuality::High, EGrassQuality::Medium, EGrassQuality::Low, EGrassQuality::Lowest, EGrassQuality::Off };
+			const float BtnW = (TotalW - 4.f * Gap) / 5.f;
+			for (int32 i = 0; i < 5; ++i)
 			{
 				const EGrassQuality Q = Order[i];
 				const FVector2D P(StartX + i * (BtnW + Gap), Y - BtnH * 0.5f);
-				AddButton(FBox2D(P, P + FVector2D(BtnW, BtnH)), FGameSettings::GrassLabel(Q), EMenuButton::GrassQuality, int32(Q), S.Grass == Q, true, 1.3f);
+				AddButton(FBox2D(P, P + FVector2D(BtnW, BtnH)), FGameSettings::GrassLabel(Q), EMenuButton::GrassQuality, int32(Q), S.Grass == Q, true, 1.25f);
 			}
 		}
 

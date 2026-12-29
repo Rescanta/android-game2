@@ -2555,6 +2555,7 @@ void ALakeWorld::ApplyGrassQuality()
 	}
 	if (GrassField)
 	{
+		GrassField->SetEnabled(Q != EGrassQuality::Off);
 		// Through a scope: from where the grass round the camera ends (LOW has no 2D ring: from the tufts' edge).
 		const bool bRing = FarScale > 0.f;
 		const FGrassPatchSpec Spec = bRing ? FGrassFarRules::Spec() : FGrassRingRules::Spec();
