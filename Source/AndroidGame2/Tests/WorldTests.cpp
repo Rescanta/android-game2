@@ -304,6 +304,10 @@ bool FGrassRingRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Tree 80 m away where the sniper points: 3D"), TR::Wants3D(FVector(0, 0, 0) + FVector(0, 8000, 0), Eye, true, FVector(0, 1, 0)));
 	TestFalse(TEXT("Tree 80 m away beside where the sniper points: picture"), TR::Wants3D(FVector(0, 0, 0) + FVector(8000, 8000, 0), Eye, true, FVector(0, 1, 0)));
 	TestFalse(TEXT("Sniper not in hand: picture"), TR::Wants3D(FVector(0, 0, 0) + FVector(0, 8000, 0), Eye, false, FVector(0, 1, 0)));
+	// Hysteresis band (50..54 m): a tree already 3D stays 3D, a picture stays a picture, preventing thrash at the cutoff.
+	TestTrue(TEXT("Hysteresis: 52 m stays 3D if already 3D"), TR::Wants3DWithHysteresis(FVector(5200, 0, 0), Eye, false, FVector::ForwardVector, true));
+	TestFalse(TEXT("Hysteresis: 52 m stays picture if already picture"), TR::Wants3DWithHysteresis(FVector(5200, 0, 0), Eye, false, FVector::ForwardVector, false));
+	TestFalse(TEXT("Hysteresis: 56 m drops back to picture"), TR::Wants3DWithHysteresis(FVector(5600, 0, 0), Eye, false, FVector::ForwardVector, true));
 	TestEqual(TEXT("Pine 3 picture"), TR::PictureFor(TEXT("SM_QT_Pine_3")), 2);
 	TestEqual(TEXT("Twisted 5 picture"), TR::PictureFor(TEXT("SM_QT_TwistedTree_5")), 14);
 	TestEqual(TEXT("Old tree picture"), TR::PictureFor(TEXT("SM_OldTree")), 15);

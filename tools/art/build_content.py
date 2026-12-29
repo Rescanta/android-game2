@@ -279,10 +279,12 @@ def mpc_param(mat, name, x, y):
 	return expr(mat, unreal.MaterialExpressionCollectionParameter, x, y, collection=MPC, parameter_name=name)
 
 
-def drawn_shadow(mat, textures, x, y):
+def drawn_shadow(mat, textures, x, y, exclude_wpo=False):
 	"""The drawn shadows (C++ paints them per sun stage into ShadowTex): 1 = lit .. darker = in shadow, at this
 	pixel's world position. Returns the texture sample (use output "R")."""
 	wp = expr(mat, unreal.MaterialExpressionWorldPosition, x - 400, y)
+	if exclude_wpo:
+		wp.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
 	rect = mpc_param(mat, "ShadowRect", x - 400, y + 120)
 	uv = custom(mat, "return (W.xy - R.xy) * R.zw;", ["W", "R"], unreal.CustomMaterialOutputType.CMOT_FLOAT2, x - 200, y)
 	connect(wp, "", uv, "W")
@@ -322,6 +324,30 @@ def lake_light(mat, color, color_out, shadow, x, y):
 	out = expr(mat, unreal.MaterialExpressionMultiply, x + 250, y)
 	connect(color, color_out, out, "A")
 	connect(light, "", out, "B")
+	mel.connect_material_property(out, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+	return out
+
+
+def lake_light_vertex(mat, color, color_out, shadow, x, y):
+	"""Same as lake_light(), evaluated per-vertex via VertexInterpolator so grass blades skip
+	the ShadowTex fetch and 11-parameter lighting math in the pixel shader."""
+	names = ["P", "S", "U", "N", "FA", "FB", "FAP", "FBP", "TP", "TD", "TPW"]
+	light = custom(mat, LAKE_LIGHT_HLSL, names, unreal.CustomMaterialOutputType.CMOT_FLOAT3, x, y)
+	wp = expr(mat, unreal.MaterialExpressionWorldPosition, x - 300, y - 100)
+	wp.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+	connect(wp, "", light, "P")
+	if shadow is not None:
+		connect(shadow, "R", light, "S")
+	else:
+		connect(expr(mat, unreal.MaterialExpressionConstant, x - 300, y - 50, r=1.0), "", light, "S")
+	for i, (pin, pname) in enumerate([("U", "Unlit"), ("N", "Night"), ("FA", "FireA"), ("FB", "FireB"), ("FAP", "FireAPower"),
+			("FBP", "FireBPower"), ("TP", "TorchPos"), ("TD", "TorchDir"), ("TPW", "TorchPower")]):
+		connect(mpc_param(mat, pname, x - 300, y + i * 60), "", light, pin)
+	vi = expr(mat, unreal.MaterialExpressionVertexInterpolator, x + 220, y)
+	connect(light, "", vi, "VS")
+	out = expr(mat, unreal.MaterialExpressionMultiply, x + 420, y)
+	connect(color, color_out, out, "A")
+	connect(vi, "", out, "B")
 	mel.connect_material_property(out, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 	return out
 
@@ -422,6 +448,7 @@ def material_tree_view(textures):
 	takes the one of the 8 views that is seen from there; lit by the sun like the model (T_TreeViewsN = which way each spot
 	faces), so nobody sees the switch between the two."""
 	m = new_asset("M_TreeView", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("fully_rough", True)
 	m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
 	m.set_editor_property("used_with_instanced_static_meshes", True)
 	m.set_editor_property("two_sided", True)
@@ -554,7 +581,7 @@ def material_grass():
 	mul = expr(m, unreal.MaterialExpressionMultiply, -350, 300)
 	connect(lerp, "", mul, "A")
 	connect(var, "", mul, "B")
-	lake_light(m, mul, "", drawn_shadow(m, TEXTURES, -400, -500), -100, -300)
+	lake_light_vertex(m, mul, "", drawn_shadow(m, TEXTURES, -400, -500, exclude_wpo=True), -100, -300)
 	# The patch centre (camera, or where the sniper scope points), set by UGrassRingComponent.
 	cam = vector(m, "FadeCenter", (0, 0, 0, 0), -1100, 900)
 	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1100, 1000)
@@ -612,7 +639,7 @@ return c * float3(0.8 + 0.4 * R, 0.82 + 0.36 * R, 0.72 + 0.5 * frac(R * 7.31));"
 	connect(tip, "", col, "Tip")
 	connect(tex, "RGB", col, "T")
 	connect(rnd, "", col, "R")
-	lake_light(m, col, "", drawn_shadow(m, textures, -500, -600), -200, -400)
+	lake_light_vertex(m, col, "", drawn_shadow(m, textures, -500, -600, exclude_wpo=True), -200, -400)
 	mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
 	cam = vector(m, "FadeCenter", (0, 0, 0, 0), -1200, 700)
 	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1200, 800)
@@ -672,6 +699,7 @@ def material_foliage(textures):
 	"""Leaves of the downloaded trees: alpha-masked leaf cards, two-sided, Tex x Tint, with a gentle flutter in the
 	wind (vertex shader, travelling phase so neighbouring leaves don't move in step)."""
 	m = new_asset("M_Foliage", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("fully_rough", True)
 	m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
 	m.set_editor_property("two_sided", True)
 	m.set_editor_property("used_with_instanced_static_meshes", True)
@@ -745,6 +773,7 @@ def material_terrain(textures):
 	"""Vertex colour blend: R = gravel/sand, B = dirt, G = the Lake's footpaths (T_Path, the user's photo; read only where
 	there is a path, so the rest of the ground costs no more); grass elsewhere. Macro variation breaks up tiling."""
 	m = new_asset("M_Terrain", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("fully_rough", True)
 	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1600, 0)
 	xy = expr(m, unreal.MaterialExpressionComponentMask, -1400, 0, r=True, g=True, b=False, a=False)
 	connect(wp, "", xy, "")
@@ -866,7 +895,7 @@ def material_water(textures):
 	xy = expr(m, unreal.MaterialExpressionComponentMask, -1400, 0, r=True, g=True, b=False, a=False)
 	connect(wp, "", xy, "")
 	layers = []
-	for i, (scale, sx, sy) in enumerate([(900.0, 0.012, 0.007), (1500.0, -0.008, 0.01), (300.0, 0.02, -0.015)]):
+	for i, (scale, sx, sy) in enumerate([(900.0, 0.012, 0.007), (1500.0, -0.008, 0.01)]):
 		d = expr(m, unreal.MaterialExpressionDivide, -1200, i * 300)
 		c = expr(m, unreal.MaterialExpressionConstant, -1400, i * 300 + 100, r=scale)
 		connect(xy, "", d, "A")
@@ -888,8 +917,9 @@ def material_water(textures):
 	shallow = vector(m, "Shallow", (0.09, 0.15, 0.10, 1), -750, 1300)
 	mid = vector(m, "Mid", (0.015, 0.12, 0.12, 1), -750, 1400)
 	deep = vector(m, "Deep", (0.006, 0.035, 0.065, 1), -750, 1500)
-	# Foam mask (0..1) from depth + a wobble in time + the fine wave layer breaking it up.
-	foam = custom(m, """float wob = 0.012 * sin(T * 1.3 + N.x * 6.0) + 0.01 * N.y;
+	# Foam mask (0..1) from depth + a wobble in time + the first wave layer breaking it up (reused to save a 3rd texture fetch).
+	foam = custom(m, """if (D > 0.09) { return 0.0; }
+float wob = 0.012 * sin(T * 1.3 + N.x * 6.0) + 0.01 * N.y;
 float band = 1.0 - smoothstep(0.0, 0.025, D + wob);
 float edge = 1.0 - smoothstep(0.025, 0.06, D + wob * 2.0);
 float breakup = saturate(N.x * 2.5 + 0.55);
@@ -897,7 +927,7 @@ return saturate(band * 0.85 + edge * breakup * 0.45);""",
 		["D", "T", "N"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, -400, 1000)
 	connect(vc, "R", foam, "D")
 	connect(time, "", foam, "T")
-	connect(layers[2], "RGB", foam, "N")
+	connect(layers[0], "RGB", foam, "N")
 	col = custom(m, """float3 c = lerp(Shallow.rgb, Mid.rgb, smoothstep(0.0, 0.25, D));
 c = lerp(c, Deep.rgb, smoothstep(0.3, 1.0, D));
 return lerp(c, float3(0.85, 0.9, 0.9), F);""",
@@ -1202,6 +1232,7 @@ def material_castle_floor(textures):
 	"""Sunlit castle courtyard flagstones: world-space cobblestone + subtle macro variation x drawn shadows
 	(ShadowTex, painted at high resolution over the castle by ALakeWorld::PaintShadows)."""
 	m = new_asset("M_CastleFloor", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("fully_rough", True)
 	m.set_editor_property("used_with_instanced_static_meshes", True)
 	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1500, 0)
 	nrm = expr(m, unreal.MaterialExpressionVertexNormalWS, -1500, 150)
@@ -1245,6 +1276,7 @@ def material_castle_steps(textures):
 	"""Castle stair & dais steps: T_CastleSteps photo on top walking surfaces (N.z > 0.7), single uniform
 	matching greenish stone colour on all vertical risers and sides."""
 	m = new_asset("M_CastleSteps", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("fully_rough", True)
 	m.set_editor_property("used_with_instanced_static_meshes", True)
 	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1400, 0)
 	nrm = expr(m, unreal.MaterialExpressionVertexNormalWS, -1400, 160)
@@ -1272,6 +1304,7 @@ def material_castle_steps(textures):
 def material_castle_banner(textures):
 	"""Two-sided woven royal castle banner with live wind ripple pinned at the top crossbar (UV.y = 0)."""
 	m = new_asset("M_CastleBanner", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("fully_rough", True)
 	m.set_editor_property("two_sided", True)
 	m.set_editor_property("used_with_instanced_static_meshes", True)
 	tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -1100, 0)
@@ -1307,6 +1340,7 @@ def material_mountain(textures):
 	"""Distant 3D alpine peaks surrounding the castle valley: UV.y encodes height (0 base .. 1 summit),
 	blending deep alpine forest -> cool sunlit granite rock -> jagged snow-capped summit."""
 	m = new_asset("M_Mountain", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("fully_rough", True)
 	m.set_editor_property("used_with_instanced_static_meshes", True)
 	tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -1200, 0)
 	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1200, 180)
@@ -1342,6 +1376,7 @@ def material_ruins_floor(textures):
 	"""Survival 2 ruined arena combat floor: world-mapped cracked dusty grey concrete + drawn architectural shadows +
 	high-contrast rubble slope blend via vertex colour R (0 = arena concrete floor, 1 = steep jagged rubble banks)."""
 	m = new_asset("M_RuinsFloor", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("fully_rough", True)
 	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1100, 0)
 	uv_fl = custom(m, "return P.xy / 360.0;", ["P"], unreal.CustomMaterialOutputType.CMOT_FLOAT2, -880, -80)
 	connect(wp, "", uv_fl, "P")
@@ -1424,6 +1459,7 @@ def material_lake_castle_stone(textures):
 	metre-scale UVs (so rotated walls and cylindrical towers never stretch the stones) with subtle world-space
 	macro weathering to break up repetition across tall 3+ storey facades."""
 	m = new_asset("M_LakeCastleStone", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m.set_editor_property("fully_rough", True)
 	m.set_editor_property("used_with_instanced_static_meshes", True)
 	tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -1100, 0)
 	tex = tex_param(m, "Tex", textures["T_LakeCastleStone"], -800, 0)

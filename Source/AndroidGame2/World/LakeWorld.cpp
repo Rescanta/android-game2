@@ -152,8 +152,6 @@ bool ALakeWorld::UseLowEndRendering()
 
 void ALakeWorld::ApplyLowEndRenderingSettings()
 {
-	// Mirror Config/DefaultDeviceProfiles.ini so -mobileperf matches the phone and any unlisted Android profile
-	// gets the same settings. SetByCode beats the device profile, while -ExecCmds / the console still win.
 	auto Set = [](const TCHAR* Name, const TCHAR* Value)
 	{
 		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Name))
@@ -161,7 +159,9 @@ void ALakeWorld::ApplyLowEndRenderingSettings()
 			Var->Set(Value, ECVF_SetByCode);
 		}
 	};
-	// (The resolution is a setting: FGameSettings::ApplyResolution.)
+#if !PLATFORM_ANDROID
+	// Desktop -mobileperf: mirror Android_Low in Config/DefaultDeviceProfiles.ini.
+	// On Android, DefaultDeviceProfiles.ini already sets the right tier for Low / Mid / High GPUs.
 	Set(TEXT("r.Mobile.AntiAliasing"), TEXT("0"));
 	Set(TEXT("r.BloomQuality"), TEXT("0"));
 	Set(TEXT("r.AmbientOcclusionLevels"), TEXT("0"));
@@ -170,13 +170,14 @@ void ALakeWorld::ApplyLowEndRenderingSettings()
 	Set(TEXT("r.LightShaftQuality"), TEXT("0"));
 	Set(TEXT("r.RefractionQuality"), TEXT("0"));
 	Set(TEXT("r.Tonemapper.Quality"), TEXT("1"));
-	Set(TEXT("r.MaxAnisotropy"), TEXT("4"));
+	Set(TEXT("r.MaxAnisotropy"), TEXT("2"));
 	Set(TEXT("r.ShadowQuality"), TEXT("1"));
 	Set(TEXT("r.Shadow.CSM.MaxMobileCascades"), TEXT("1"));
 	Set(TEXT("r.Shadow.MaxCSMResolution"), TEXT("512"));
 	Set(TEXT("r.Shadow.DistanceScale"), TEXT("0.5"));
 	Set(TEXT("r.Mobile.SupportInsetShadows"), TEXT("0"));
 	Set(TEXT("r.SkeletalMeshLODBias"), TEXT("1"));
+#endif
 	// Lamps per screen tile (the other two are what Unreal uses on Android anyway: here so that -mobileperf shows the same).
 	Set(TEXT("r.Forward.MaxCulledLightsPerCell"), *FString::FromInt(MaxLightsPerTile));
 	Set(TEXT("r.Forward.LightGridSizeZ"), TEXT("8"));
@@ -259,7 +260,10 @@ void ALakeWorld::PostInitializeComponents()
 				Sky->SourceType = SLS_CapturedScene;
 			}
 		}
-		FGameSettings::Get().ApplyGraphicsCVars();
+		if (FGameSettings::Get().Shadows != EShadowQuality::High || FGameSettings::Get().Post != EPostQuality::High)
+		{
+			FGameSettings::Get().ApplyGraphicsCVars();
+		}
 		Build();
 		if (UseLowEndRendering())
 		{
