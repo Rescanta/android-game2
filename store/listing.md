@@ -43,7 +43,7 @@
     • Pistol, shotgun, sniper rifle, machine gun, laser, electricity gun, rockets, grenades, C4, dynamite and even a gun that builds walls
     • Upgrade damage, reload speed, firing speed and ammo
 
-    NO ADS. All 14 lake missions are free. EXTRAS (Labyrinth, Castle Defence, Survival and Multiplayer) open with a single purchase, or for free 14 days after you beat mission 4.
+    NO ADS. All 14 lake missions are free. EXTRAS (Labyrinth, Castle Defence, Survival and Multiplayer) appear in the main menu once you beat mission 4: they open for free 21 days later, or at once with a single purchase.
 
 **Category**: Game > Action. **Tags**: Shooter, First-person shooter, Action, Offline.
 **Contact email**: your choice; everybody can see it. **Website**: not needed.
@@ -53,7 +53,7 @@
     <en-US>
     • New game mode: LABYRINTH, 38 mazes with monsters inside
     • 14 lake missions, all with new waves of monsters
-    • EXTRAS now also open for free 14 days after you beat mission 4
+    • EXTRAS appear after mission 4: free 21 days later, or buy at once
     • Monsters move, fight and hold their weapons more naturally
     • Shots hit exactly what you see
     • Two free guns near the start, more health in the shop

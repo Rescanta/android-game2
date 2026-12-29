@@ -29,19 +29,23 @@ bool FDayLockTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a typed review code is kept"), FState::FromSave(false, true, 3).IsOpen());
 	TestFalse(TEXT("the phone / editor build has no lock"), IsStoreBuild());
 
-	// 14 days after mission 4 was beaten EXTRAS opens without paying.
+	// 21 days after mission 4 was beaten EXTRAS opens without paying.
 	const FDateTime Start(2026, 12, 28, 10, 0, 0);
-	const FTimespan Second = FTimespan::FromSeconds(1), Wait = FTimespan::FromDays(14);
+	const FTimespan Second = FTimespan::FromSeconds(1), Wait = FTimespan::FromDays(21);
 	FState P;
 	TestFalse(TEXT("mission 3 starts nothing"), P.BeginWait(3, Start) || P.IsWaiting() || P.Update(Start + Wait * 2));
+	TestFalse(TEXT("EXTRAS isn't in the main menu yet"), P.IsShown());
 	TestTrue(TEXT("mission 4 starts the wait"), P.BeginWait(4, Start) && P.IsWaiting());
+	TestTrue(TEXT("and brings EXTRAS into the main menu"), P.IsShown());
+	TestTrue(TEXT("already paid (game installed again) or reviewer: there from the start"),
+		FState::FromSave(true, false, 3).IsShown() && FState::FromSave(false, true, 3).IsShown());
 	TestFalse(TEXT("still locked"), P.IsOpen());
 	TestFalse(TEXT("later missions don't start it again"), P.BeginWait(5, Start + Second));
 	TestEqual(TEXT("time left"), P.TimeLeft(Start + Second), Wait - Second);
 	TestFalse(TEXT("a second too early"), P.Update(Start + Wait - Second) || P.IsOpen());
 	FState Loaded = FState::FromSave(false, false, 3, P.WaitStart);
 	TestTrue(TEXT("goes on after a restart of the game"), Loaded.IsWaiting() && Loaded.WaitStart == Start);
-	TestTrue(TEXT("over: open"), P.Update(Start + Wait) && P.IsOpen() && !P.IsWaiting());
+	TestTrue(TEXT("over: open"), P.Update(Start + Wait) && P.IsOpen() && P.IsShown() && !P.IsWaiting());
 	TestFalse(TEXT("open for good, whatever the clock says"), P.Update(Start) || P.BeginWait(12, Start) || !P.IsOpen());
 	TestTrue(TEXT("clock turned back: from now on"), Loaded.Update(Start - Wait) && Loaded.TimeLeft(Start - Wait) == Wait);
 	FState Paid;

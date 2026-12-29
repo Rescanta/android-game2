@@ -310,7 +310,7 @@ void ALakeGameMode::OfferLakeLevelBeaten(int32 Level)
 		const APlayerController* PC = GetWorld()->GetFirstPlayerController();
 		if (AFPSHUD* HUD = PC ? PC->GetHUD<AFPSHUD>() : nullptr)
 		{
-			HUD->SetNotice(FString::Printf(TEXT("EXTRAS in the main menu opens for free in %d days!"), DayLock::WaitDays), true);
+			HUD->SetNotice(FString::Printf(TEXT("New in the main menu: EXTRAS! Free in %d days, or unlock it now"), DayLock::WaitDays), true);
 		}
 	}
 }
