@@ -410,9 +410,9 @@ void ALakeShotDirector::Setup()
 	}
 	if (Lake->IsGrandCastle())
 	{
-		// GRAND CASTLE (map URL "?GrandCastle"): showcase COMPLETE Floor 1 + COMPLETE Floor 2 (32,768 m², 72 halls):
+		// GRAND CASTLE (map URL "?GrandCastle"): showcase Floor 1 (4/4) + Floor 2 (4/4) + Floor 3 Part 1 (SW 1/4) = 36,864 m², 81 halls:
 		// 125 m axial vistas, torches, braziers, Throne Hall, Royal Library, Chapel, Central Rotunda, Grand Kitchen,
-		// Knights' Tourney Hall, Treasury Vault, Imperial Ballroom, 4 open double-height staircases, Floor 2 halls & live HUD.
+		// Knights' Tourney Hall, Treasury Vault, Imperial Ballroom, 5 open switchback staircases, Floor 2-3 halls & live HUD.
 		FActorSpawnParameters SP;
 		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		const FTransform Start = Lake->GetPlayerSpawnTransform();
@@ -457,6 +457,12 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("99h_grand_castle_f2_ballroom"), Look(Pt(24.5f, 33.5f, 9.0f), Pt(36.0f, 33.5f, 9.2f)) });
 		Shots.Add({ TEXT("99i_grand_castle_f2_se_stair"), Look(Pt(-47.0f, 15.5f, 9.0f), Pt(-60.5f, 10.0f, 8.2f)) });
 		Shots.Add({ TEXT("99j_grand_castle_f1_nw_switchback"), Look(Pt(46.5f, -13.5f, 2.5f), Pt(61.5f, -14.0f, 6.2f)) });
+		// Floor 3 Part 1 (SW Quarter, Z = 13.7 m): open Floor 2->3 switchback, SW Spire Stairwell + Floor-4 gate,
+		// High Sovereign Hall, Skyline Chapel, and live Floor-3 HUD + minimap!
+		Shots.Add({ TEXT("99k_grand_castle_f2_to_f3_switchback"), Look(Pt(-46.5f, -6.5f, 9.2f), Pt(-61.5f, -4.5f, 12.8f)) });
+		Shots.Add({ TEXT("99l_grand_castle_f3_stairwell"), Look(Pt(-49.2f, -4.5f, 15.6f), Pt(-60.5f, -11.5f, 14.8f)) });
+		Shots.Add({ TEXT("99m_grand_castle_f3_sovereign"), Look(Pt(-42.5f, -33.5f, 15.6f), Pt(-26.0f, -33.5f, 15.6f)) });
+		Shots.Add({ TEXT("99n_grand_castle_f3_chapel"), Look(Pt(-42.0f, -11.25f, 15.6f), Pt(-25.0f, -11.25f, 15.4f)) });
 		FShot Hud{ TEXT("99_grand_castle_hud"), Start };
 		Hud.HudMode = 2;
 		Hud.Delay = 1.2f;
@@ -466,6 +472,11 @@ void ALakeShotDirector::Setup()
 		Hud2.Special = 40;
 		Hud2.Delay = 1.0f;
 		Shots.Add(Hud2);
+		FShot Hud3{ TEXT("99o_grand_castle_f3_hud"), FTransform(FRotator(0.f, 0.f, 0.f), Pt(-41.0f, -33.5f, 14.75f)) };
+		Hud3.HudMode = 2;
+		Hud3.Special = 40;
+		Hud3.Delay = 1.0f;
+		Shots.Add(Hud3);
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
 		{
