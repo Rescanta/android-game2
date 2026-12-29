@@ -667,7 +667,10 @@ def material_sprite(textures):
 	connect(frame, "", uv, "Frame")
 	tex = tex_param(m, "Tex", textures["T_SpearSprite"], -700, 0)
 	connect(uv, "", tex, "UVs")
-	bright = scalar(m, "Bright", 0.3, -700, 250)
+	# A sharper mip than the engine would take: at 30-60 pixels tall the eyes melted into the face.
+	tex.set_editor_property("mip_value_mode", unreal.TextureMipValueMode.TMVM_MIP_BIAS)
+	connect(scalar(m, "MipBias", -1.5, -950, 250), "", tex, "MipBias")
+	bright = scalar(m, "Bright", 0.42, -700, 250)
 	mul = expr(m, unreal.MaterialExpressionMultiply, -400, 100)
 	connect(tex, "RGB", mul, "A")
 	connect(bright, "", mul, "B")
