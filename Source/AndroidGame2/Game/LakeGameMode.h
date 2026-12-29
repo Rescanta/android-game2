@@ -212,6 +212,8 @@ public:
 	bool AreCodesAllowed() const { return !DayLock::IsStoreBuild() || Lock.bReviewer; }
 	/** EXTRAS (every mode but the Lake): in the store version paid content, the only thing locked there (DayLock). */
 	bool AreExtrasUnlocked() const { return !DayLock::IsStoreBuild() || Lock.IsOpen(); }
+	/** EXTRAS is in the main menu: always, but in the store version only once Lake mission 4 is beaten. */
+	bool AreExtrasShown() const { return !DayLock::IsStoreBuild() || Lock.IsShown(); }
 	void ShowExtrasLocked();
 	bool IsSurvivalUnlocked() const { return IsReviewer() || UnlockRules::IsSurvivalUnlocked(CastleDaysBeaten); }
 	/** Store version: the price to show, and the once-a-frame look at Google Play (called by the HUD, so it also runs in the
@@ -507,7 +509,7 @@ private:
 	DayLock::FState Lock;
 	FString FullGamePrice; // empty until Google Play has told it
 	void SaveLock();
-	/** Store version: the 14-day wait for EXTRAS begins once Lake mission 4 is beaten. True = it began now. */
+	/** Store version: the wait (DayLock::WaitDays) for EXTRAS begins once Lake mission 4 is beaten. True = it began now. */
 	bool BeginExtrasWait();
 	bool bNewCastleKillsRecord = false;
 	bool bNewCastleWaveRecord = false;

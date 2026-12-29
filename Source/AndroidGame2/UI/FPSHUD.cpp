@@ -1384,8 +1384,16 @@ void AFPSHUD::DrawMenu()
 		AddButton(Right, TEXT("CONTINUE"), EMenuButton::ContinueLake, 0, bCanContinue, bCanContinue);
 		Text(bCanContinue ? Last : FString(TEXT("no saved game yet")), FVector2D(Right.GetCenter().X, Top + RowH * UIScale * 0.84f), 0.68f, White);
 		NewGameRect = bCanContinue ? Right : Left;
-		SplitRow(Top + Step, RowH, EMenuButton::Extras, TEXT("EXTRAS"), EMenuButton::Load, TEXT("LOAD"));
-		if (GM)
+		const bool bExtras = !GM || GM->AreExtrasShown();
+		if (bExtras)
+		{
+			SplitRow(Top + Step, RowH, EMenuButton::Extras, TEXT("EXTRAS"), EMenuButton::Load, TEXT("LOAD"));
+		}
+		else // store version before mission 4 is beaten: no EXTRAS yet
+		{
+			AddButton(FBox2D(FVector2D(X0, Top + Step), FVector2D(X0 + 620.f * UIScale, Top + Step + RowH * UIScale)), TEXT("LOAD"), EMenuButton::Load);
+		}
+		if (GM && bExtras)
 		{
 			// (Store version, locked: tapping it shows the lock screen.)
 			const FString Hint = GM->AreExtrasUnlocked() ? FString(TEXT("Labyrinth, Castle Defence, Survival"))
@@ -1455,6 +1463,7 @@ void AFPSHUD::DrawExtrasLocked()
 	{
 		return;
 	}
+	const DayLock::FState& Lock = GM->GetExtrasLock();
 	const FLinearColor Gold(1.f, 0.85f, 0.35f);
 	Text(TEXT("EXTRAS ARE LOCKED"), FVector2D(W * 0.5f, H * 0.13f), 3.f, Gold);
 	Text(TEXT("All missions at the Lake are free."), FVector2D(W * 0.5f, H * 0.24f), 1.2f, White);
@@ -1465,8 +1474,7 @@ void AFPSHUD::DrawExtrasLocked()
 	const FBox2D Buy(Pos, Pos + Size);
 	AddButton(Buy, DayLock::BuyLabel(GM->GetFullGamePrice()), EMenuButton::BuyFullGame, 0, true);
 	NewGameRect = Buy;
-	Text(TEXT("Pay once, yours for good."), FVector2D(W * 0.5f, H * 0.645f), 1.05f, White);
-	const DayLock::FState& Lock = GM->GetExtrasLock();
+	Text(Lock.IsWaiting() ? TEXT("No more waiting: pay once, yours for good.") : TEXT("Pay once, yours for good."), FVector2D(W * 0.5f, H * 0.645f), 1.05f, White);
 	Text(Lock.IsWaiting() ? TEXT("Or free in ") + DayLock::FormatLeft(Lock.TimeLeft(FDateTime::UtcNow()))
 		: FString::Printf(TEXT("Or free %d days after you beat mission %d at the Lake."), DayLock::WaitDays, DayLock::WaitMission),
 		FVector2D(W * 0.5f, H * 0.715f), 1.3f, Gold);

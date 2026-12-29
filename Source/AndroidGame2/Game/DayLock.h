@@ -11,8 +11,8 @@
 #endif
 
 /**
- * The Google Play version's lock: every Lake mission is free; EXTRAS (all other modes) opens for good with one payment, or by itself
- * 14 days after Lake mission 4 was first beaten. The user's own phone build has no lock. Plain C++, unit tested (Tests/DayLockTests.cpp).
+ * The Google Play version's lock: every Lake mission is free; EXTRAS (all other modes) isn't even in the main menu until Lake
+ * mission 4 is beaten. Then it appears, locked, and opens by itself 21 days later, or at once with one payment. The user's own phone build has no lock. Plain C++, unit tested (Tests/DayLockTests.cpp).
  */
 namespace DayLock
 {
@@ -20,7 +20,7 @@ namespace DayLock
 	inline constexpr int32 WaitedOut = 1000000;
 	/** Beating this Lake mission starts the wait; when it is over EXTRAS is open without paying. */
 	inline constexpr int32 WaitMission = 4;
-	inline constexpr int32 WaitDays = 14;
+	inline constexpr int32 WaitDays = 21;
 	/** The one-time product in Play Console (must have exactly this id). */
 	inline constexpr const TCHAR* ProductId = TEXT("full_game");
 	/** The buy button. Price = what Google Play told, in the player's own currency; not known (yet) = no price at all: it differs
@@ -78,6 +78,8 @@ namespace DayLock
 
 		bool IsOpen() const { return bOwned || bReviewer || bWaited; }
 		bool IsWaiting() const { return !bWaited && WaitStart.GetTicks() > 0; }
+		/** EXTRAS is in the main menu: open, or the wait has begun (so payment is offered only from then on). */
+		bool IsShown() const { return IsOpen() || IsWaiting(); }
 
 		/** Starts the wait once mission WaitMission has been beaten (never again after that). True = it began now. */
 		bool BeginWait(int32 MissionsBeaten, FDateTime Now)
