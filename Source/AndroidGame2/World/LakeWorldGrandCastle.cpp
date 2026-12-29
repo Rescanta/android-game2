@@ -1,8 +1,9 @@
 // GRAND CASTLE (Survival Map):
 //   - COMPLETE Floor 1 (all 4 parts = 4/4 = 16,384 m², 36 interconnected halls)
 //   - COMPLETE Floor 2 (all 4 parts = 4/4 = 16,384 m², 36 upper-storey grand halls directly above Floor 1)
-//     connected by 4 open double-height switchback grand stone staircases (SW, NW, SE, NE)!
-//   - Total built floor area: 32,768 m² across 72 torchlit medieval halls (4 gated Floor 2->3 staircases ready for Floor 3).
+//   - Floor 3 Part 1 (SW Quarter = 1/4 = 4,096 m², 9 crown-tier halls directly above Floor 2 Part 1)
+//     connected by 5 open double-height switchback staircases (4 F1->F2 + SW F2->F3)!
+//   - Total built floor area: 36,864 m² across 81 torchlit medieval halls (Floor 3 Parts 2-4 & Floor 4 gated for expansion).
 //
 // Built 100% from existing in-game materials and meshes (zero new downloaded textures):
 //   - Outer fortress curtain walls & Part-4 expansion seams: M_LakeCastleStone (mossy stone wall photo)
@@ -384,7 +385,7 @@ void ALakeWorld::BuildGrandCastle()
 	};
 
 	// =========================================================================
-	// 1. FLOORS, CEILINGS, OAK BEAMS & CORNICES ACROSS ALL 72 ROOMS (FLOOR 1 + FLOOR 2 FULL)
+	// 1. FLOORS, CEILINGS, OAK BEAMS & CORNICES ACROSS ALL 81 ROOMS (FLOORS 1-2 FULL + FLOOR 3 PART 1)
 	// =========================================================================
 	auto AddSlabWithOptionalHole = [](FGrandMeshBuilder& Target, float X0, float X1, float Y0, float Y1, float Z0, float Z1,
 		bool bSkipTop, bool bSkipBot, bool bHasHole, const FBox2D& Hole)
@@ -409,10 +410,11 @@ void ALakeWorld::BuildGrandCastle()
 		FRoomBuilders& B = RB[R.Id];
 		const float FZ = R.BaseFloorZ();
 		const float CZ = R.TopCeilingZ();
-		// Split the 50 cm inter-floor slab cleanly at its midplane so Floor 1 ceiling [6.60..6.85] and
-		// Floor 2 floor [6.85..7.10] meet around open stairwell shafts with zero coplanar Z-fighting!
+		// Split every 50 cm inter-floor slab cleanly at its midplane so lower ceiling and upper floor
+		// meet around open stairwell shafts across ALL storeys with zero coplanar Z-fighting!
+		const bool bRoomAbove = HasCell(R.GX, R.GY, R.Floor + 1);
 		const float FloorBotZ = (R.Floor == 0) ? (FZ - FloorSlab) : (FZ - FloorSlab * 0.5f);
-		const float CeilTopZ = (R.Floor == 0) ? (CZ + FloorSlab * 0.5f) : (CZ + FloorSlab);
+		const float CeilTopZ = bRoomAbove ? (CZ + FloorSlab * 0.5f) : (CZ + FloorSlab);
 
 		FBox2D FloorHole(ForceInit), CeilHole(ForceInit);
 		const bool bHasFloorHole = GetStairHoleForRoom(R.Id, true, FloorHole);
@@ -461,7 +463,7 @@ void ALakeWorld::BuildGrandCastle()
 				B.Wood.AddBox(R.X0 + 0.02f, R.X1 - 0.02f, BY - 0.18f, BY + 0.18f, CZ - 0.30f, CZ - 0.01f, false, false, false, false, true, false);
 			}
 		}
-		// Upper perimeter cornice molding (16 cm proud, clipped cleanly around any stairwell well on South or North!)
+		// Upper perimeter cornice molding (16 cm proud, clipped cleanly around any stairwell well on ALL 4 walls!)
 		const float CZ0 = CZ - 0.26f, CZ1 = CZ - 0.01f;
 		if (bHasCeilHole && float(CeilHole.Min.X) <= R.X0 + 0.25f)
 		{
@@ -481,8 +483,24 @@ void ALakeWorld::BuildGrandCastle()
 		{
 			B.DecorativeNoCol.AddBox(R.X1 - 0.17f, R.X1 - 0.01f, R.Y0 + 0.17f, R.Y1 - 0.17f, CZ0, CZ1);
 		}
-		B.DecorativeNoCol.AddBox(R.X0 + 0.01f, R.X1 - 0.01f, R.Y0 + 0.01f, R.Y0 + 0.17f, CZ0, CZ1);
-		B.DecorativeNoCol.AddBox(R.X0 + 0.01f, R.X1 - 0.01f, R.Y1 - 0.17f, R.Y1 - 0.01f, CZ0, CZ1);
+		if (bHasCeilHole && float(CeilHole.Min.Y) <= R.Y0 + 0.25f)
+		{
+			if (float(CeilHole.Min.X) - R.X0 > 0.35f) { B.DecorativeNoCol.AddBox(R.X0 + 0.01f, float(CeilHole.Min.X) - 0.02f, R.Y0 + 0.01f, R.Y0 + 0.17f, CZ0, CZ1); }
+			if (R.X1 - float(CeilHole.Max.X) > 0.35f) { B.DecorativeNoCol.AddBox(float(CeilHole.Max.X) + 0.02f, R.X1 - 0.01f, R.Y0 + 0.01f, R.Y0 + 0.17f, CZ0, CZ1); }
+		}
+		else
+		{
+			B.DecorativeNoCol.AddBox(R.X0 + 0.01f, R.X1 - 0.01f, R.Y0 + 0.01f, R.Y0 + 0.17f, CZ0, CZ1);
+		}
+		if (bHasCeilHole && float(CeilHole.Max.Y) >= R.Y1 - 0.25f)
+		{
+			if (float(CeilHole.Min.X) - R.X0 > 0.35f) { B.DecorativeNoCol.AddBox(R.X0 + 0.01f, float(CeilHole.Min.X) - 0.02f, R.Y1 - 0.17f, R.Y1 - 0.01f, CZ0, CZ1); }
+			if (R.X1 - float(CeilHole.Max.X) > 0.35f) { B.DecorativeNoCol.AddBox(float(CeilHole.Max.X) + 0.02f, R.X1 - 0.01f, R.Y1 - 0.17f, R.Y1 - 0.01f, CZ0, CZ1); }
+		}
+		else
+		{
+			B.DecorativeNoCol.AddBox(R.X0 + 0.01f, R.X1 - 0.01f, R.Y1 - 0.17f, R.Y1 - 0.01f, CZ0, CZ1);
+		}
 	}
 
 	// Seamless doorway cobble floor thresholds across all interior partition passages on every built floor
@@ -510,8 +528,9 @@ void ALakeWorld::BuildGrandCastle()
 		FRoomBuilders& B = RB[RoomId];
 		const float FZ = R.BaseFloorZ();
 		const float CZ = R.TopCeilingZ();
+		const bool bRoomAbove = HasCell(R.GX, R.GY, R.Floor + 1);
 		const float BackBotZ = (R.Floor == 0) ? (FZ - FloorSlab) : (FZ - FloorSlab * 0.5f);
-		const float BackTopZ = (R.Floor == 0) ? (CZ + FloorSlab * 0.5f) : (CZ + FloorSlab);
+		const float BackTopZ = bRoomAbove ? (CZ + FloorSlab * 0.5f) : (CZ + FloorSlab);
 
 		const float WallThick = FMath::Abs(WallF1 - WallF0);
 		const float RecessDepth = FMath::Min(0.70f, WallThick * 0.58f);
@@ -649,15 +668,17 @@ void ALakeWorld::BuildGrandCastle()
 		}
 	}
 
-	// Fill outer corners + partition-to-perimeter end-caps on EVERY full storey (100% airtight fortress shells!)
+	// Fill outer corners + partition-to-perimeter end-caps on EVERY storey (100% airtight fortress shells!)
 	auto FillCorner = [&](int32 RoomId, float X0, float X1, float Y0, float Y1)
 	{
 		const FRoomSpec& R = Room(RoomId);
+		const bool bRoomAbove = HasCell(R.GX, R.GY, R.Floor + 1);
 		const float BotZ = (R.Floor == 0) ? (R.BaseFloorZ() - FloorSlab) : (R.BaseFloorZ() - FloorSlab * 0.5f);
-		const float TopZ = (R.Floor == 0) ? (R.TopCeilingZ() + FloorSlab * 0.5f) : (R.TopCeilingZ() + FloorSlab);
+		const float TopZ = bRoomAbove ? (R.TopCeilingZ() + FloorSlab * 0.5f) : (R.TopCeilingZ() + FloorSlab);
 		RB[RoomId].OuterStone.AddBox(X0, X1, Y0, Y1, BotZ, TopZ);
 	};
-	for (int32 F = 0; F < NumFloors; ++F)
+	// Full storeys: Floor 1 (0) and Floor 2 (1)
+	for (int32 F = 0; F < 2; ++F)
 	{
 		FillCorner(RoomIdAtCell(0, 0, F), MinX, BandMin[0], MinY, BandMin[0]);
 		FillCorner(RoomIdAtCell(5, 0, F), BandMax[5], MaxX, MinY, BandMin[0]);
@@ -671,6 +692,20 @@ void ALakeWorld::BuildGrandCastle()
 			FillCorner(RoomIdAtCell(k, 0, F), W0, W1, MinY, BandMin[0]);
 			FillCorner(RoomIdAtCell(k, 5, F), W0, W1, BandMax[5], MaxY);
 		}
+	}
+	// Floor 3 Part 1 (SW Quarter 0..2 x 0..2): SW outer corner + North/East expansion seam corners & end-caps
+	const float Seam0 = WallMinBetween(2), Seam1 = WallMaxBetween(2); // [-0.5, +0.5]
+	FillCorner(RoomIdAtCell(0, 0, 2), MinX, BandMin[0], MinY, BandMin[0]);
+	FillCorner(RoomIdAtCell(2, 0, 2), Seam0, Seam1, MinY, BandMin[0]);
+	FillCorner(RoomIdAtCell(0, 2, 2), MinX, BandMin[0], Seam0, Seam1);
+	FillCorner(RoomIdAtCell(2, 2, 2), Seam0, Seam1, Seam0, Seam1);
+	for (int32 k = 0; k < 2; ++k)
+	{
+		const float W0 = WallMinBetween(k), W1 = WallMaxBetween(k);
+		FillCorner(RoomIdAtCell(0, k, 2), MinX, BandMin[0], W0, W1);
+		FillCorner(RoomIdAtCell(2, k, 2), Seam0, Seam1, W0, W1);
+		FillCorner(RoomIdAtCell(k, 0, 2), W0, W1, MinY, BandMin[0]);
+		FillCorner(RoomIdAtCell(k, 2, 2), W0, W1, Seam0, Seam1);
 	}
 
 	// =========================================================================
@@ -899,31 +934,58 @@ void ALakeWorld::BuildGrandCastle()
 			AddRailTo(SB, FVector(S.EndX + UpDirX * 0.15f, S.UpperY0 + 0.10f, S.LandingZ + UpRise), FVector(S.StartX, S.UpperY0 + 0.10f, S.UpperEndZ));
 			AddRailTo(SB, FVector(S.EndX + UpDirX * 0.15f, S.UpperY1 - 0.10f, S.LandingZ + UpRise), FVector(S.StartX, S.UpperY1 - 0.10f, S.UpperEndZ));
 
-			// Mezzanine landing outer guard railings (handles BOTH West-side SW/NW & East-side SE/NE mirror layouts!)
+			// Mezzanine landing outer guard railings (handles West-side, East-side, and wall-flush Floor 2->3 stairwells!)
 			const bool bUpperHighY = (S.UpperY0 > S.Y1);
 			const float SpineA = bUpperHighY ? (S.Y1 - 0.10f) : (S.UpperY1 - 0.10f);
 			const float SpineB = bUpperHighY ? (S.UpperY0 + 0.10f) : (S.Y0 + 0.10f);
 			const float MinFlightY = FMath::Min(S.Y0, S.UpperY0);
 			const float MaxFlightY = FMath::Max(S.Y1, S.UpperY1);
-			AddRailTo(SB, FVector(FrontX, S.LandY0 + 0.14f, S.LandingZ), FVector(BackX, S.LandY0 + 0.14f, S.LandingZ));
-			AddRailTo(SB, FVector(FrontX, S.LandY1 - 0.14f, S.LandingZ), FVector(BackX, S.LandY1 - 0.14f, S.LandingZ));
-			AddRailTo(SB, FVector(FrontX, SpineA,           S.LandingZ), FVector(FrontX, SpineB,            S.LandingZ));
-			AddRailTo(SB, FVector(FrontX, MaxFlightY - 0.10f, S.LandingZ), FVector(FrontX, S.LandY1 - 0.14f, S.LandingZ));
-			AddRailTo(SB, FVector(FrontX, S.LandY0 + 0.14f,   S.LandingZ), FVector(FrontX, MinFlightY + 0.10f, S.LandingZ));
+			if (S.LandY0 > SR.Y0 + 0.30f)
+			{
+				AddRailTo(SB, FVector(FrontX, S.LandY0 + 0.14f, S.LandingZ), FVector(BackX, S.LandY0 + 0.14f, S.LandingZ));
+			}
+			if (S.LandY1 < SR.Y1 - 0.30f)
+			{
+				AddRailTo(SB, FVector(FrontX, S.LandY1 - 0.14f, S.LandingZ), FVector(BackX, S.LandY1 - 0.14f, S.LandingZ));
+			}
+			AddRailTo(SB, FVector(FrontX, SpineA, S.LandingZ), FVector(FrontX, SpineB, S.LandingZ));
+			if (S.LandY1 - MaxFlightY > 0.35f)
+			{
+				AddRailTo(SB, FVector(FrontX, MaxFlightY - 0.10f, S.LandingZ), FVector(FrontX, S.LandY1 - 0.14f, S.LandingZ));
+			}
+			if (MinFlightY - S.LandY0 > 0.35f)
+			{
+				AddRailTo(SB, FVector(FrontX, S.LandY0 + 0.14f, S.LandingZ), FVector(FrontX, MinFlightY + 0.10f, S.LandingZ));
+			}
 
 			// Upper-floor stairwell well safety balustrades (leave top of upper flight [UpperY0..UpperY1] wide open!)
 			if (S.UpperRoomId != INDEX_NONE)
 			{
+				const FRoomSpec& UR = Room(S.UpperRoomId);
 				FRoomBuilders& UB = RB[S.UpperRoomId];
 				const float WellTopZ = S.UpperEndZ;
 				const float WellEdgeX = S.bClimbNorth ? (S.HoleX0 - 0.14f) : (S.HoleX1 + 0.14f);
 				const float WellBackX = S.bClimbNorth ? (S.HoleX1 - 0.18f) : (S.HoleX0 + 0.18f);
-				// West & East sides overlooking the double-height stairwell atrium
-				AddRailTo(UB, FVector(WellBackX, S.HoleY0 - 0.14f, WellTopZ), FVector(WellEdgeX, S.HoleY0 - 0.14f, WellTopZ));
-				AddRailTo(UB, FVector(WellBackX, S.HoleY1 + 0.14f, WellTopZ), FVector(WellEdgeX, S.HoleY1 + 0.14f, WellTopZ));
+				// Open sides overlooking the double-height stairwell atrium (skip if flush against a solid room wall!)
+				if (S.HoleY0 > UR.Y0 + 0.30f)
+				{
+					AddRailTo(UB, FVector(WellBackX, S.HoleY0 - 0.14f, WellTopZ), FVector(WellEdgeX, S.HoleY0 - 0.14f, WellTopZ));
+				}
+				if (S.HoleY1 < UR.Y1 - 0.30f)
+				{
+					AddRailTo(UB, FVector(WellBackX, S.HoleY1 + 0.14f, WellTopZ), FVector(WellEdgeX, S.HoleY1 + 0.14f, WellTopZ));
+				}
 				// Front balustrade guarding the lower-flight opening (leaving upper flight exit completely clear!)
-				AddRailTo(UB, FVector(WellEdgeX, S.UpperY1 - 0.10f, WellTopZ), FVector(WellEdgeX, S.HoleY1 + 0.14f, WellTopZ));
-				AddRailTo(UB, FVector(WellEdgeX, S.HoleY0 - 0.14f, WellTopZ), FVector(WellEdgeX, S.UpperY0 + 0.10f, WellTopZ));
+				const float HighGuardEnd = FMath::Min(S.HoleY1 + 0.14f, UR.Y1 - 0.24f);
+				if (HighGuardEnd - (S.UpperY1 - 0.10f) > 0.25f)
+				{
+					AddRailTo(UB, FVector(WellEdgeX, S.UpperY1 - 0.10f, WellTopZ), FVector(WellEdgeX, HighGuardEnd, WellTopZ));
+				}
+				const float LowGuardStart = FMath::Max(S.HoleY0 - 0.14f, UR.Y0 + 0.24f);
+				if ((S.UpperY0 + 0.10f) - LowGuardStart > 0.25f)
+				{
+					AddRailTo(UB, FVector(WellEdgeX, LowGuardStart, WellTopZ), FVector(WellEdgeX, S.UpperY0 + 0.10f, WellTopZ));
+				}
 			}
 		}
 		else
