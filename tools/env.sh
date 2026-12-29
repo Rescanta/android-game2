@@ -36,9 +36,11 @@ pick_phone() {
 	local phones
 	phones=$(_list_phones)
 	local ipfile="$MAIN_DIR/Saved/phone-wifi-ip"
-	if [ -z "$phones" ] && [ -s "$ipfile" ]; then
+	local usual=""
+	[ ! -s "$ipfile" ] || usual="$(cat "$ipfile"):5555"
+	if [ -n "$usual" ] && ! echo "$phones" | grep -qxF "$usual"; then
 		# Plain ADB over Wi-Fi (adb tcpip 5555, set up below while on USB; lasts until the phone reboots).
-		timeout 5 adb connect "$(cat "$ipfile"):5555" >/dev/null 2>&1
+		timeout 5 adb connect "$usual" >/dev/null 2>&1
 		phones=$(_list_phones)
 	fi
 	if [ -z "$phones" ]; then
@@ -57,6 +59,8 @@ pick_phone() {
 	fi
 	# USB serials have no ':' and no '._adb-tls' suffix.
 	ANDROID_SERIAL=$(echo "$phones" | grep -v -e ':' -e '_adb-tls' | head -1 || true)
+	# Several over Wi-Fi: the usual test phone, not e.g. one that has the game from Google Play.
+	[ -n "$ANDROID_SERIAL" ] || [ -z "$usual" ] || ANDROID_SERIAL=$(echo "$phones" | grep -xF "$usual" || true)
 	[ -n "$ANDROID_SERIAL" ] || ANDROID_SERIAL=$(echo "$phones" | head -1)
 	export ANDROID_SERIAL
 	echo "Using phone: $ANDROID_SERIAL"

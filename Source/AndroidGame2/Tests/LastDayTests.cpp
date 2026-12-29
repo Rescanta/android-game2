@@ -12,6 +12,12 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/GameInstance.h"
+#include "Engine/StaticMesh.h"
+#include "Game/CastleSurvivalRules.h"
+#include "Game/GameSettings.h"
+#include "Game/LakeGameMode.h"
 #include "Game/LevelPlan.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/WorldSettings.h"
@@ -21,6 +27,7 @@
 #include "World/Crocodile.h"
 #include "World/HutArchers.h"
 #include "World/LakeWorld.h"
+#include "World/TreeImpostors.h"
 
 namespace LastDayTestsLocal
 {
@@ -499,6 +506,135 @@ bool FHutHuntTest::RunTest(const FString& Parameters)
 	// Any other day: its old walk again, from its old place.
 	Hut->SetHunting(false);
 	TestTrue(TEXT("the old walk"), !Hut->IsHunting() && Hut->IsWalking() && FVector2D::Distance(FVector2D(Hut->GetActorLocation()), Origin + T.HutFrame().Origin * 100.f) < 50.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLastDayFireBreathersTest, "AndroidGame2.LastDay.FireBreathers", LastDayTestsLocal::Flags)
+bool FLastDayFireBreathersTest::RunTest(const FString& Parameters)
+{
+	namespace F = CastleSurvivalRules::FireFlyer;
+	TestEqual(TEXT("as strong as castle day 7's"), CastleSurvivalRules::DayOfWave(F::LakeWave), 7);
+	TestTrue(TEXT("no picture of trees in the fog reaches higher"), FLakeTerrain::ClumpCardHeight * 1.1f <= FLakeTerrain::FogTreeTopMetres);
+	TestTrue(TEXT("over the trees = still in the fog's thin top"), F::OverTreesM > FLakeTerrain::FogTreeTopMetres && F::OverTreesM < FLakeTerrain::FogTopMetres);
+
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("LakeFireWorld"));
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+	World->SetGameInstance(NewObject<UGameInstance>(GEngine));
+	World->GetWorldSettings()->DefaultGameMode = ALakeGameMode::StaticClass();
+	const FURL URL;
+	World->SetGameMode(URL);
+	World->InitializeActorsForPlay(URL);
+	World->BeginPlay();
+	World->GetWorldSettings()->NotifyBeginPlay();
+	ON_SCOPE_EXIT
+	{
+		GEngine->DestroyWorldContext(World);
+		World->DestroyWorld(false);
+	};
+	const ALakeWorld* Lake = World->SpawnActor<ALakeWorld>();
+	ALakeGameMode* GM = World->GetAuthGameMode<ALakeGameMode>();
+	APlayerController* PC = World->SpawnActor<APlayerController>();
+	PC->Possess(World->SpawnActor<AFPSCharacter>(AFPSCharacter::StaticClass(), Lake->GetPlayerSpawnTransform()));
+	TGuardValue<bool> NoAutoFire(FGameSettings::Get().bAutoFire, false);
+	const FLakeTerrain& T = Lake->GetTerrain();
+	const FVector Origin = Lake->GetActorLocation();
+	// The real trees in the fog.
+	float Tallest = 0.f;
+	const UTreeImpostorComponent* Trees = Lake->FindComponentByClass<UTreeImpostorComponent>();
+	for (const UTreeImpostorComponent::FTree& Tree : Trees ? Trees->GetTrees() : TArray<UTreeImpostorComponent::FTree>())
+	{
+		const FVector2D Foot = FVector2D(Tree.Transform.GetLocation()) / 100.f;
+		const UInstancedStaticMeshComponent* Layer = Trees->GetModelLayer(Tree.Model);
+		if (Layer && T.DistanceInsideBoundary(Foot.X, Foot.Y) < 0.f)
+		{
+			Tallest = FMath::Max(Tallest, float(Layer->GetStaticMesh()->GetBoundingBox().TransformBy(Tree.Transform).Max.Z - Tree.Transform.GetLocation().Z) / 100.f);
+		}
+	}
+	TestTrue(FString::Printf(TEXT("the tallest tree in the fog: %.1f m"), Tallest), Tallest > 5.f && Tallest <= FLakeTerrain::FogTreeTopMetres);
+
+	auto Tick = [World] { ++GFrameCounter; World->Tick(LEVELTICK_All, 1.f / 30.f); };
+	auto Fire = [GM]
+	{
+		TArray<AEnemyCreature*> Out;
+		for (AEnemyBase* E : GM->GetEnemies())
+		{
+			AEnemyCreature* C = Cast<AEnemyCreature>(E);
+			if (IsValid(C) && !C->IsDead() && C->IsFireFlyer())
+			{
+				Out.Add(C);
+			}
+		}
+		return Out;
+	};
+	GM->StartNewGame(false);
+	GM->GoToDay(LevelPlans::MaxLakeDays);
+	GM->ContinueFromBriefing();
+	CastChecked<AFPSCharacter>(PC->GetPawn())->SetInvincible(1000.f);
+	for (int32 i = 0; i < 60; ++i)
+	{
+		Tick();
+	}
+	TestEqual(TEXT("none before the brute"), Fire().Num(), 0);
+	if (!TestTrue(TEXT("the giant with the bow"), GM->GetLakeBowGiant() != nullptr))
+	{
+		return false;
+	}
+	const_cast<AEnemyCreature*>(GM->GetLakeBowGiant())->TakeDamage(1.e7f, FDamageEvent(), nullptr, nullptr);
+	for (int32 i = 0; i < 30 * 8 && !GM->GetLakeBossBrute(); ++i)
+	{
+		Tick();
+	}
+	TArray<AEnemyCreature*> Two = Fire();
+	TestTrue(TEXT("the brute is there"), GM->GetLakeBossBrute() != nullptr);
+	if (!TestEqual(TEXT("two with him"), Two.Num(), 2))
+	{
+		return false;
+	}
+	auto Inside = [&](const AActor* A) { const FVector2D P = FVector2D(A->GetActorLocation() - Origin) / 100.f; return T.DistanceInsideBoundary(P.X, P.Y); };
+	auto Feet = [&](const AEnemyCreature* A) { return (A->GetActorLocation().Z - A->GetSimpleCollisionHalfHeight() - Lake->GetGroundZ(FVector2D(A->GetActorLocation()))) / 100.f; };
+	for (const AEnemyCreature* C : Two)
+	{
+		TestTrue(TEXT("hidden behind the solid fog at first"), Inside(C) < -FLakeTerrain::FogDepth - 6.f && Feet(C) + 3.f < FLakeTerrain::FogSolidMetres);
+		TestTrue(TEXT("extra, like him"), !C->bCountsForLevel);
+	}
+	float Lowest[2] = { 1000.f, 1000.f }, InAt[2] = { -1.f, -1.f }, Down[2] = { -1.f, -1.f }, Breath[2] = { -1.f, -1.f }, Highest = 0.f;
+	for (int32 Frame = 0; Frame < 30 * 60; ++Frame)
+	{
+		Tick();
+		for (int32 i = 0; i < 2; ++i)
+		{
+			if (!IsValid(Two[i]) || Two[i]->IsDead())
+			{
+				continue;
+			}
+			const float Beyond = -Inside(Two[i]), Now = Frame / 30.f;
+			if (InAt[i] < 0.f && Beyond < FLakeTerrain::ClumpRows[1] + 2.f) // where the trees are
+			{
+				Lowest[i] = FMath::Min(Lowest[i], Feet(Two[i]));
+			}
+			Highest = FMath::Max(Highest, Feet(Two[i]));
+			InAt[i] = InAt[i] < 0.f && !Two[i]->IsEntering() ? Now : InAt[i];
+			Down[i] = Down[i] < 0.f && !Two[i]->IsComingOverTrees() ? Now : Down[i];
+			Breath[i] = Breath[i] < 0.f && Two[i]->GetFireBreath().IsBreathing() ? Now : Breath[i];
+		}
+	}
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const FString What = FString::Printf(TEXT("fire breather %d: over the trees at %.1f m or more, in after %.1f s, down after %.1f s, breathes fire after %.1f s, never above %.1f m"),
+			i, Lowest[i], InAt[i], Down[i], Breath[i], Highest);
+		AddInfo(What);
+		TestTrue(What, Lowest[i] >= FLakeTerrain::FogTreeTopMetres && Lowest[i] < 100.f && InAt[i] > 0.f && InAt[i] < 12.f && Down[i] > InAt[i] && Breath[i] > 0.f && Highest < FLakeTerrain::FogTopMetres);
+	}
+	// They don't have to be killed: with the brute dead they flee like all the others.
+	if (GM->GetLakeBossBrute())
+	{
+		const_cast<AEnemyCreature*>(GM->GetLakeBossBrute())->TakeDamage(1.e8f, FDamageEvent(), nullptr, nullptr);
+		for (int32 i = 0; i < 30 * 60 && Fire().Num() > 0; ++i)
+		{
+			Tick();
+		}
+		TestEqual(TEXT("gone after the brute's death"), Fire().Num(), 0);
+	}
 	return true;
 }
 

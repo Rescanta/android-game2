@@ -407,12 +407,14 @@ private:
 	 *  comes out of the lake, and its death wins the day. */
 	void SpawnLakeBowGiant();
 	bool SpawnLakeBossBrute();
+	/** The fire breathers who come with him, on both sides of where he comes out, over the trees. */
+	void SpawnLakeFireFlyers(const SpawnRules::FWoodsEntry& Where);
 	void TickLakeFinale(float DeltaSeconds);
 	/** How many of the day's enemies came from all round the map (SpawnRules::ChooseAroundEntry). */
 	int32 CameAround = 0;
 	SpawnRules::FCloseShare CloseShare;
 	/** One of the two, hidden in the fog, walking out at the player. */
-	class AEnemyCreature* SpawnBossAcross(bool bBrute);
+	class AEnemyCreature* SpawnBossAcross(bool bBrute, SpawnRules::FWoodsEntry* OutWhere = nullptr);
 	/** The archers in the hut on chicken legs (HutArcherRules): the dead replaced, until all of the day's have
 	 *  come, day 14 until the day is won. */
 	void TickHutArchers(float DeltaSeconds);
@@ -518,6 +520,8 @@ private:
 	bool bCastlePrep = true;
 	int32 CastleSwiftWaveInDay = 1;
 	bool bFireFlyersCame = false; // (this day)
+	/** Lake day 14: its fire breathers' model, there before they come. */
+	UPROPERTY(Transient) TArray<TObjectPtr<UObject>> FireFlyerAssets;
 	bool bCastleBossCame = false; // (this day)
 	int32 CastleWaveSize = 0;
 	int32 CastleGiantsToCome = 0; // this day's giants still to come in through the gate, one after the other

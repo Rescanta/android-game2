@@ -77,6 +77,8 @@ public:
 	void SetNearMetres(float InMetres) { NearMetres = FMath::Max(InMetres, 1.f); Wait = 0.f; }
 	float GetNearMetres() const { return NearMetres; }
 	int32 NumTrees() const { return Trees.Num(); }
+	const TArray<FTree>& GetTrees() const { return Trees; }
+	const UInstancedStaticMeshComponent* GetModelLayer(int32 Model) const { return Models.IsValidIndex(Model) ? Models[Model].Get() : nullptr; }
 	/** Trees that switched in the last Update (for tests). */
 	int32 LastSwitched() const { return Switched; }
 

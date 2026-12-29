@@ -1108,6 +1108,14 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	LakeBossBrute.Reset();
 	Finale.Start(Day >= LevelPlans::MaxLakeDays);
 	LakeCrocodile.Reset();
+	FireFlyerAssets.Reset();
+	if (Finale.bOn)
+	{
+		for (UObject* Asset : AEnemyCreature::LoadFireFlyer())
+		{
+			FireFlyerAssets.Add(Asset);
+		}
+	}
 	Garrison.Start(Finale.bOn ? INDEX_NONE : Waves.Plan.HutArchers);
 	HutArchersCame = 0;
 	for (TWeakObjectPtr<AEnemyCreature>& A : HutArchers)
@@ -3170,7 +3178,7 @@ void ALakeGameMode::SetBowGiantForShots(AEnemyCreature* Giant)
 	LakeBowGiant = Giant;
 }
 
-AEnemyCreature* ALakeGameMode::SpawnBossAcross(bool bBrute)
+AEnemyCreature* ALakeGameMode::SpawnBossAcross(bool bBrute, SpawnRules::FWoodsEntry* OutWhere)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
@@ -3184,6 +3192,10 @@ AEnemyCreature* ALakeGameMode::SpawnBossAcross(bool bBrute)
 	if (!SpawnRules::ChooseAcrossEntry(Lake->GetTerrain(), Rng, E))
 	{
 		return nullptr;
+	}
+	if (OutWhere)
+	{
+		*OutWhere = E;
 	}
 	const FVector2D From = FVector2D(Origin) + E.From * 100.f, Entry = FVector2D(Origin) + E.Entry * 100.f;
 	const float Scale = bBrute ? CastleSurvivalRules::BossBrute::Scale : BowGiantRules::HeightMetres * 100.f / AEnemyCreature::HeightCm;
@@ -3240,9 +3252,45 @@ AEnemyCreature* ALakeGameMode::SpawnBossForShots(bool bBrute)
 
 bool ALakeGameMode::SpawnLakeBossBrute()
 {
-	LakeBossBrute = SpawnBossAcross(true);
+	SpawnRules::FWoodsEntry Where;
+	LakeBossBrute = SpawnBossAcross(true, &Where);
+	if (LakeBossBrute.IsValid() && !Finale.bFireCame)
+	{
+		Finale.bFireCame = true;
+		SpawnLakeFireFlyers(Where);
+	}
 	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 14: the brute with the axe comes out of the woods (%s)"), LakeBossBrute.IsValid() ? TEXT("here he is") : TEXT("no spot found yet"));
 	return LakeBossBrute.IsValid();
+}
+
+void ALakeGameMode::SpawnLakeFireFlyers(const SpawnRules::FWoodsEntry& Where)
+{
+	namespace F = CastleSurvivalRules::FireFlyer;
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake)
+	{
+		return;
+	}
+	const FVector2D Origin(Lake->GetActorLocation()), In = (Where.Entry - Where.From).GetSafeNormal(), Along(-In.Y, In.X);
+	for (int32 i = 0; i < F::LakeCount; ++i)
+	{
+		const FVector2D Aside = Along * (i % 2 ? -1.f : 1.f) * F::LakeBesideM;
+		const FVector2D From = Origin + (Where.From + Aside) * 100.f;
+		// Hidden low behind the solid fog like every flyer; from there it goes up and over the trees.
+		const FTransform At(FVector(In, 0.f).Rotation(), FVector(From, Lake->GetGroundZ(From) + SpawnRules::FlyStartMaxHeight * 100.f));
+		AEnemyCreature* Flyer = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!Flyer)
+		{
+			continue;
+		}
+		Flyer->SetKind(EEnemyKind::Flyer);
+		Flyer->MakeFireFlyer(F::LakeWave);
+		Flyer->bCountsForLevel = false; // on top of the waves, like the bosses
+		Flyer->FinishSpawning(At);
+		Flyer->EnterOverTrees(Origin + (Where.Entry + Aside) * 100.f);
+		Enemies.Add(Flyer);
+	}
+	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 14: %d fire breathers come over the trees with the brute"), F::LakeCount);
 }
 
 void ALakeGameMode::TickLakeFinale(float DeltaSeconds)

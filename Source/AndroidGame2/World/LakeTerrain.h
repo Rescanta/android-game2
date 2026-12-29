@@ -117,6 +117,8 @@ struct ANDROIDGAME2_API FLakeTerrain
 	static constexpr int32 NumClumpPictures = 8;
 	static constexpr float ClumpCardWidth = 32.f;
 	static constexpr float ClumpCardHeight = 16.f;
+	/** No tree in the fog is higher than this above its ground (test LastDay.FireBreathers): lower than the fog's own top. */
+	static constexpr float FogTreeTopMetres = 18.5f;
 	static constexpr float ClumpSpacingMin = 8.f;
 	static constexpr float ClumpSpacingMax = 12.f;
 	/**
