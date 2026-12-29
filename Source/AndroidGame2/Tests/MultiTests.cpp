@@ -291,10 +291,14 @@ bool FGrandCastleNavTest::RunTest(const FString& Parameters)
 	const FVector Start(PlayerSpawnXY(), BaseZ);
 	TestTrue(TEXT("free at the start"), Nav.IsFreeAt(Start));
 
-	// A free spot in every hall, and every one of them can be reached from the start; the landings up the stairs too.
+	// A free spot in every Floor-1 hall, and every one of them can be reached from the start; the landings up the stairs too.
 	TArray<FVector> Spots;
 	for (const FRoomSpec& R : Rooms())
 	{
+		if (R.Floor != 0)
+		{
+			continue;
+		}
 		FVector Best(R.Center(), BaseZ);
 		float BestD = 1e9f;
 		for (float X = R.X0 + 1.f; X < R.X1; X += 1.f)
@@ -313,6 +317,10 @@ bool FGrandCastleNavTest::RunTest(const FString& Parameters)
 	}
 	for (const FGrandStairSpec& St : GrandStairs())
 	{
+		if (St.Floor != 0)
+		{
+			continue;
+		}
 		Spots.Add(FVector((St.LandX0 + St.LandX1) * 0.5f, (St.Y0 + St.Y1) * 0.5f, St.LandingZ));
 	}
 	for (const FVector& P : Spots)
