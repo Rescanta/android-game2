@@ -565,7 +565,7 @@ What is inside: `UnrealPak Saved/StagedBuilds/Android_ASTC/AndroidGame2/Content/
   default) and SDK/NDK/JDK paths
 - `Content/` – assets (.uasset/.umap are Git LFS, see `.gitattributes`)
 - `tools/env.sh` – sourced helper: toolchain env, project vars, `MAIN_DIR` (main checkout, shared `Saved/` state), `pick_phone` (real phone only: USB
-  preferred, else Wi-Fi: `adb connect` to the IP saved in `Saved/phone-wifi-ip` (on USB it runs
+  preferred, else Wi-Fi: `adb connect` to the IP saved in `Saved/phone-wifi-ip`, the usual test phone, which wins when several are connected over Wi-Fi (on USB it runs
   `adb tcpip 5555` so the cable can go; lasts until the phone reboots), else mDNS; sets `ANDROID_SERIAL`), `emulator_serial`, `game_in_focus`
 - `tools/build-editor.sh` – compile the editor module (Linux)
 - `tools/test.sh [filter]` – build + run automation tests headless (default filter `AndroidGame2.`)
