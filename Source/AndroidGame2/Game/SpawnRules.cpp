@@ -96,17 +96,40 @@ namespace SpawnRulesLocal
 		}
 		return true;
 	}
+
+	/** The straight run from A to B doesn't end at a wall of the lake castle or the house. */
+	bool IsClearRun(const FLakeTerrain& Terrain, const FVector2D& A, const FVector2D& B)
+	{
+		if (DistToLine(HouseXY(Terrain), A, B) < 13.f)
+		{
+			return false;
+		}
+		const int32 Steps = FMath::CeilToInt(FVector2D::Distance(A, B) / 3.f);
+		for (int32 i = 0; i <= Steps; ++i)
+		{
+			const FVector2D P = FMath::Lerp(A, B, float(i) / FMath::Max(Steps, 1));
+			if (Terrain.IsNearLakeCastle(P.X, P.Y, 1.f))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
 }
 
 bool SpawnRules::ChooseAcrossEntry(const FLakeTerrain& Terrain, FRandomStream& Rng, FWoodsEntry& Out)
 {
+	return ChooseAcrossEntry(Terrain, Terrain.PlayerSpawnXY(), Rng, Out);
+}
+
+bool SpawnRules::ChooseAcrossEntry(const FLakeTerrain& Terrain, const FVector2D& Start, FRandomStream& Rng, FWoodsEntry& Out)
+{
 	const TArray<FVector2D> Stones = Terrain.BigStones();
-	const FVector2D Start = Terrain.PlayerSpawnXY();
 	const float StartTheta = FMath::Atan2(Start.Y / Terrain.LakeRadiusY, Start.X / Terrain.LakeRadiusX);
 	for (int32 Try = 0; Try < 80; ++Try)
 	{
 		const FWoodsEntry E = SpawnRulesLocal::WoodsAt(Terrain, StartTheta + UE_PI + Rng.FRandRange(-AcrossSpread, AcrossSpread));
-		if (SpawnRulesLocal::IsFree(Terrain, E, Stones))
+		if (FVector2D::Distance(E.Entry, Start) > MinDistance && SpawnRulesLocal::IsFree(Terrain, E, Stones))
 		{
 			Out = E;
 			return true;
@@ -132,4 +155,54 @@ bool SpawnRules::ChooseAroundEntry(const FLakeTerrain& Terrain, const FVector2D&
 		}
 	}
 	return false;
+}
+
+bool SpawnRules::ChooseCloseEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, bool bNearest, FRandomStream& Rng, FWoodsEntry& Out)
+{
+	// Every place all round the map that would do, then one of the close ones.
+	constexpr int32 Places = 360;
+	const TArray<FVector2D> Stones = Terrain.BigStones();
+	const float Min = bNearest ? AroundMinDistance : CloseMin;
+	const float Phase = Rng.FRand();
+	TArray<TPair<float, FWoodsEntry>> Found;
+	float Nearest = CloseGiveUp;
+	for (int32 i = 0; i < Places; ++i)
+	{
+		const FWoodsEntry E = SpawnRulesLocal::WoodsAt(Terrain, -UE_PI + (i + Phase) * UE_TWO_PI / Places);
+		const float Dist = FVector2D::Distance(E.Entry, PlayerXY);
+		if (FMath::Min(Dist, FVector2D::Distance(E.From, PlayerXY)) >= Min && Dist < CloseGiveUp && SpawnRulesLocal::IsFree(Terrain, E, Stones) && SpawnRulesLocal::IsClearRun(Terrain, E.Entry, PlayerXY))
+		{
+			Found.Add({ Dist, E });
+			Nearest = FMath::Min(Nearest, Dist);
+		}
+	}
+	const float Max = bNearest ? Nearest + 2.f : FMath::Max(CloseMax, Nearest + 10.f);
+	Found.RemoveAll([Max](const TPair<float, FWoodsEntry>& F) { return F.Key > Max; });
+	if (Found.Num() == 0)
+	{
+		return false;
+	}
+	Out = Found[Rng.RandRange(0, Found.Num() - 1)].Value;
+	return true;
+}
+
+bool SpawnRules::ChooseEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, ESpawnFrom From, int32& CameAround, FRandomStream& Rng, FWoodsEntry& Out)
+{
+	switch (From)
+	{
+	case ESpawnFrom::Start:
+		return ChooseAcrossEntry(Terrain, Rng, Out);
+	case ESpawnFrom::AllRound:
+		return ChooseAroundEntry(Terrain, PlayerXY, CameAround++, Out);
+	case ESpawnFrom::PlayerClose:
+	case ESpawnFrom::PlayerNearest:
+		if (ChooseCloseEntry(Terrain, PlayerXY, From == ESpawnFrom::PlayerNearest, Rng, Out))
+		{
+			return true;
+		}
+		break;
+	default:
+		break;
+	}
+	return ChooseAcrossEntry(Terrain, PlayerXY, Rng, Out) || ChooseAcrossEntry(Terrain, Rng, Out);
 }

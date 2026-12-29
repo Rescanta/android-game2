@@ -105,7 +105,7 @@ bool FContinuousShockAndSpiderTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("shock gun continuous battery = 600"), Shock.MagazineSize, 600);
 	TestEqual(TEXT("shock gun total ammo = 600"), Shock.TotalAmmo, 600);
 
-	TestEqual(TEXT("Lake max day is 12"), LevelPlans::MaxLakeDays, 12);
+	TestEqual(TEXT("Lake max day is 14"), LevelPlans::MaxLakeDays, 14);
 	TestEqual(TEXT("Spider listed in TestRules"), TestRules::Option(12).Kind, EEnemyKind::Spider);
 	return true;
 }
@@ -125,10 +125,10 @@ bool FLateAndBossMusicTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Lake Day 5 plays normal Lake track"), MusicRules::SelectTrack(In) == EMusicTrack::Lake);
 	In.Day = 6;
 	TestTrue(TEXT("Lake Day 6 plays Track 3 (LakeLate)"), MusicRules::SelectTrack(In) == EMusicTrack::LakeLate);
-	In.Day = 12;
-	TestTrue(TEXT("Lake Day 12 plays LakeLate before boss"), MusicRules::SelectTrack(In) == EMusicTrack::LakeLate);
+	In.Day = 14;
+	TestTrue(TEXT("Lake Day 14 plays LakeLate before boss"), MusicRules::SelectTrack(In) == EMusicTrack::LakeLate);
 	In.bBossActive = true;
-	TestTrue(TEXT("Lake Day 12 plays BossLake while one of its bosses is alive"), MusicRules::SelectTrack(In) == EMusicTrack::BossLake);
+	TestTrue(TEXT("Lake Day 14 plays BossLake while one of its bosses is alive"), MusicRules::SelectTrack(In) == EMusicTrack::BossLake);
 
 	In.Mode = EMusicMode::Castle;
 	In.Day = 9;

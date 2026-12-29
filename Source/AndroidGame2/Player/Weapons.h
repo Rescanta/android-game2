@@ -35,7 +35,7 @@ enum class EWeapon : uint8
 	Rifle,          // an ordinary weapon (IsSpecialItem): the game's very first gun, brought back
 	EndlessRifle,   // special: a rifle with endless bullets, but the magazine has to be reloaded
 	Dash,           // special, never in a slot: a button that shoots the player forward (DashRules)
-	Instinct,       // special, never in a slot, all 12 days: health comes back, the map shows every enemy; no upgrades (InstinctRules)
+	Instinct,       // special, never in a slot, all 14 days: health comes back, the map shows every enemy; no upgrades (InstinctRules)
 	Rage,           // special, never in a slot: enemies close by raise the player's damage (RageRules)
 	Count
 };

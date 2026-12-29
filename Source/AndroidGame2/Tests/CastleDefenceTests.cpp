@@ -243,11 +243,11 @@ bool FMoneyShopRulesTest::RunTest(const FString& Parameters)
 	bUsed = false;
 	TestTrue(TEXT("full: nothing to heal, not used up"), Shop::BuyHeal(Health, 240.f, Money, bUsed) == Shop::EResult::Maxed && Money == 600 && !bUsed);
 
-	// MAX HEALTH: +10% of the health now for 10000, each further one 10% dearer than the last; no limit.
+	// MAX HEALTH: +10% of the health now for 4000, each further one 10% dearer than the last; no limit.
 	int32 Level = 0;
-	Money = 9999;
-	TestTrue(TEXT("max health: can't afford it"), Shop::BuyMaxHealth(Level, Money) == Shop::EResult::NotEnoughMoney && Level == 0 && Money == 9999);
-	Money = 10000 + 11000 + 12100;
+	Money = 3999;
+	TestTrue(TEXT("max health: can't afford it"), Shop::BuyMaxHealth(Level, Money) == Shop::EResult::NotEnoughMoney && Level == 0 && Money == 3999);
+	Money = 4000 + 4400 + 4840;
 	const float Wanted[] = { 240.f, 264.f, 290.f, 319.f };
 	for (int32 i = 0; i < 3; ++i)
 	{
@@ -255,8 +255,8 @@ bool FMoneyShopRulesTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("bought"), Shop::BuyMaxHealth(Level, Money) == Shop::EResult::Ok);
 	}
 	TestEqual(TEXT("max health after 3"), Shop::MaxHealthWith(240.f, Level), Wanted[3]);
-	TestEqual(TEXT("10000 + 11000 + 12100 paid"), Money, 0);
-	TestTrue(TEXT("never a broken price"), Shop::MaxHealthCost(1000) > Shop::MaxHealthCost(50) && Shop::MaxHealthCost(50) > 1000000);
+	TestEqual(TEXT("4000 + 4400 + 4840 paid"), Money, 0);
+	TestTrue(TEXT("never a broken price"), Shop::MaxHealthCost(1000) > Shop::MaxHealthCost(50) && Shop::MaxHealthCost(50) > 400000);
 
 	TestEqual(TEXT("castle map 20000"), Shop::CastleMapPrice, 20000);
 	TestEqual(TEXT("upgrades start at 400"), Shop::UpgradeCost(0), 400);

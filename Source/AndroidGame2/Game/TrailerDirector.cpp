@@ -116,7 +116,7 @@ void ATrailerDirector::StartScene()
 			const FVector2D XY = (S + T.InlandNormal(S.X, S.Y) * D) * 100.f + FVector2D(O);
 			return FVector(XY, Lake->GetGroundZ(XY));
 		};
-		const int32 Day = Scene == TEXT("spears") ? 1 : Scene == TEXT("banner") ? 8 : Scene == TEXT("giant") ? 4 : Scene == TEXT("rocket") ? 2 : Scene == TEXT("night") ? 6 : Scene == TEXT("hut") ? 2 : 12;
+		const int32 Day = Scene == TEXT("spears") ? 1 : Scene == TEXT("banner") ? 8 : Scene == TEXT("giant") ? 4 : Scene == TEXT("rocket") ? 2 : Scene == TEXT("night") ? 6 : Scene == TEXT("hut") ? 2 : LevelPlans::MaxLakeDays;
 		if (Day > 1)
 		{
 			GM->GoToDay(Day);

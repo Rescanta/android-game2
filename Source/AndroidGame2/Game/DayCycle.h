@@ -65,7 +65,10 @@ namespace DayRules
 	};
 	inline constexpr int32 NightStage = 5;
 	ANDROIDGAME2_API const FSunStage& Stage(int32 Index);
-	inline int32 StageForLevel(int32 Level) { return ((FMath::Max(Level, 1) - 1) % NumStages); }
+	/** The Lake's last level and its sun: the afternoon it had as level 12, not the night whose turn it would be. */
+	inline constexpr int32 LastLevel = 14;
+	inline constexpr int32 LastLevelStage = 3;
+	inline int32 StageForLevel(int32 Level) { return Level == LastLevel ? LastLevelStage : (FMath::Max(Level, 1) - 1) % NumStages; }
 	/** How bright the sun is (x the noon brightness): dimmer and warmer when low. */
 	ANDROIDGAME2_API float SunBrightness(float Elevation);
 	/** Brightness of everything that ignores lighting (grass, fog, tree pictures): 1 by day, dark at night. */

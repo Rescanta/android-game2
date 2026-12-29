@@ -33,8 +33,8 @@ struct FSpawnUnit
 	int32 Count = 1;
 	/** Flyers: what the lowest of the group carries (EEnemyKind::Count = nothing). */
 	EEnemyKind Passenger = EEnemyKind::Count;
-	/** Comes out of the fog anywhere round the lake (SpawnRules::ChooseAroundEntry), not only across it from the starting point. */
-	bool bAround = false;
+	/** Where in the fog it comes out. */
+	ESpawnFrom From = ESpawnFrom::Start;
 
 	bool HasPassenger() const { return Passenger != EEnemyKind::Count; }
 	/** Enemies to kill in it, passenger included. */
@@ -44,8 +44,6 @@ struct FSpawnUnit
 struct FWave
 {
 	TArray<FSpawnUnit> Units;
-	/** Every 3rd wave of a computed level: many more and much harder enemies, and the machine gunner comes to help. */
-	bool bBig = false;
 	/** Day 1's first wave: already on the map when the player can first move, walking up from far enough away to arrive
 	 *  at set times (SpawnRules::OpeningSpawns). */
 	bool bOpening = false;
@@ -53,6 +51,8 @@ struct FWave
 	int32 NextAt = 0;
 	/** While this is the newest wave no more than so many enemies of the waves live at once, the others wait (0 = no limit). */
 	int32 MaxAlive = 0;
+	/** Seconds of calm before this wave, from the moment the one before lets it come (the first: from the start of the level). */
+	float Delay = 0.f;
 	int32 Enemies() const
 	{
 		int32 N = 0;
@@ -72,8 +72,8 @@ struct ANDROIDGAME2_API FLevelPlan
 	TArray<FWave> Waves;
 	/** The Meshy fighter fights on the far side of the lake this level (FLakeAllies; set by the game mode). */
 	bool bFighter = false;
-	/** True for levels the user wrote down; false = computed from the old 7-minute spawns. */
-	bool bCustom = false;
+	/** So many waves come before "wave 1" (day 9's runners): not counted as waves on screen. */
+	int32 Intro = 0;
 	/** Archers holding the hut on chicken legs (HutArcherRules), on top of the waves. */
 	int32 HutArchers = 0;
 	/** The waves come round again and again until something else ends the day (the last day: its main enemy's death). */
@@ -87,7 +87,8 @@ struct ANDROIDGAME2_API FLevelPlan
 	TArray<FString> ObjectiveLines() const;
 	/** The whole objective in one line: "Kill 40 enemies with spears" / "Kill 45 enemies with spears, 13 archers". */
 	FString ObjectiveText() const;
-	int32 NumBigWaves() const;
+	/** Without those before wave 1. */
+	int32 NumWaves() const { return Waves.Num() - Intro; }
 	/** "the next comes when 6 or fewer are left, from wave 4 on when all are dead" (FWave::NextAt). */
 	FString NextWaveText() const;
 };
@@ -113,44 +114,21 @@ struct ANDROIDGAME2_API FLakeAllies
 /** How levels are made (plain C++, unit tested). */
 namespace LevelPlans
 {
-	/** Last day of the Lake campaign (day 12 has the giant with the bow, then the brute with the axe, then the crocodile (FLakeFinale)). */
-	constexpr int32 MaxLakeDays = 12;
+	/** Last day of the Lake campaign (it has the giant with the bow, then the brute with the axe, then the crocodile (FLakeFinale)). */
+	constexpr int32 MaxLakeDays = 14;
 	/** Every enemy of every mode (bosses too) has this many times the health written in its rules, on the Lake days that much
 	 *  again (user's wish; ALakeGameMode::EnemyHealthFactor, AEnemyBase::ApplyDifficultyHealth). */
 	constexpr float EnemyHealthFactor = 1.5f;
 	constexpr float LakeHealthFactor = EnemyHealthFactor * 1.5f;
-	/** Levels 1-8 are the user's own list, wave by wave (Custom); 9-11 are computed; the last day is Custom too. */
-	constexpr int32 ListedLevels = 8;
-	/** Computed levels come in waves of this many. */
-	constexpr int32 WaveSize = 10;
-	/** Every 3rd wave of a computed level is a big one (BigWave). */
-	constexpr int32 BigWaveEvery = 3;
-	/** No computed level has more waves than this, the big ones included. */
-	constexpr int32 MaxWaves = 6;
-	/** A computed level holds what used to come in a 7-minute level: spawns stopped 2 minutes before its end. */
-	constexpr float SpawnWindowSeconds = 420.f - 120.f;
-	constexpr int32 FighterShells = 58;
-	/** The old day whose enemies a computed level has. */
-	inline int32 OldDay(int32 Level) { return FMath::Max(1, Level - 3); }
-
-	/** How many of a kind came (at most) in the old 7-minute level: the ones placed at the start plus every reinforcement
-	 *  in SpawnWindowSeconds (the old SpawnRules clocks, as if each was killed at once). Never snakes (they come on their
-	 *  own). */
-	ANDROIDGAME2_API int32 SevenMinuteCount(EEnemyKind Kind, int32 OldDay);
-	/** The big wave: lots of flyers (carrying spear creatures and snakes), brutes, runners and walking trees. */
-	ANDROIDGAME2_API FWave BigWave();
-	/** Groups in exactly this order, cut into waves of WaveSize (a flyer group is never split). */
-	ANDROIDGAME2_API TArray<FWave> InOrder(const TArray<FSpawnUnit>& Groups, int32 Size = WaveSize);
 	/**
 	 * Waves in the user's shorthand: "8 3y, 1z 9y, 20t2 1a": waves apart by commas, in each how many of what: just a number = with a spear,
-	 * x archer, y flyer, z giant, t1 walking tree, t2 twisted tree, a golden anaconda, e brute, s spider. The kinds of a wave are mixed evenly.
+	 * x archer, y flyer, z giant, t1 walking tree, t2 twisted tree, a golden anaconda, e brute, f runner, s spider. The kinds of a wave are mixed evenly.
 	 */
 	ANDROIDGAME2_API TArray<FWave> Parse(const TCHAR* List);
 	/** Every three flyers carry somebody: every other group one of the spear creatures of its own wave (while there are any), the rest a
 	 *  snake (one enemy more). Group counts them through the whole level. */
 	ANDROIDGAME2_API void AddPassengers(FWave& Wave, int32& Group);
-	/** The user's own levels; false when the level is not one of them. */
-	ANDROIDGAME2_API bool Custom(int32 Level, FLevelPlan& Out);
+	/** The user's own list, wave by wave (levels past the last one: the last). */
 	ANDROIDGAME2_API FLevelPlan Make(int32 Level);
 	/** The same waves with Scale x as many enemies in each (never none), the same mix in the same order (the main menu's
 	 *  ENEMY COUNT, FGameSettings::EnemyCountScale). */
@@ -161,7 +139,8 @@ namespace LevelPlans
 
 /**
  * A level being played (plain C++, unit tested): which wave is on, how many of its enemies were killed. The next wave
- * comes once no more than FWave::NextAt enemies are left (0: every one is placed and dead), however long that takes, and then at once (user's wish). The
+ * comes once no more than FWave::NextAt enemies are left (0: every one is placed and dead), however long that takes, and then at once (user's wish),
+ * or after its FWave::Delay. The
  * level is won when all are dead.
  */
 struct ANDROIDGAME2_API FWaveRun
@@ -174,9 +153,15 @@ struct ANDROIDGAME2_API FWaveRun
 	int32 KilledInWave = 0;
 	/** Seconds since this wave began. */
 	float WaveElapsed = 0.f;
+	/** Seconds the next wave could have come but for its FWave::Delay. */
+	float Calm = 0.f;
 
 	void Start(const FLevelPlan& InPlan);
-	void Tick(float DeltaSeconds) { WaveElapsed += Wave >= 0 ? DeltaSeconds : 0.f; }
+	void Tick(float DeltaSeconds)
+	{
+		WaveElapsed += Wave >= 0 ? DeltaSeconds : 0.f;
+		Calm += DeltaSeconds;
+	}
 	/** True when the next wave should be placed now (Wave moves on to it). AliveCounted = living enemies of the plan,
 	 *  Queued = those still waiting to be placed. */
 	bool Advance(int32 AliveCounted, int32 Queued);
@@ -189,7 +174,10 @@ struct ANDROIDGAME2_API FWaveRun
 		const int32 I = Plan.bEndless && Plan.Waves.Num() > 0 && Wave >= 0 ? Wave % Plan.Waves.Num() : Wave;
 		return Plan.Waves.IsValidIndex(I) ? &Plan.Waves[I] : nullptr;
 	}
-	bool IsBigWave() const { return Current() && Current()->bBig; }
+	/** "Wave 3" (0 or less = none yet, or one before wave 1). */
+	int32 WaveNumber() const { return Wave + 1 - Plan.Intro; }
+	/** A calm start: some later wave still has its seconds of calm before it, so nothing but the waves comes yet (no snakes, no archers in the hut). */
+	bool IsQuiet() const;
 	int32 Total() const { return Plan.Total(); }
 	/** Enemies of the level (endless: of this wave) still to kill (placed or not). */
 	int32 Remaining() const

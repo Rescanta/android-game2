@@ -15,6 +15,18 @@ bool FTreeImpostorRules::Wants3D(const FVector& TargetCm, const FVector& EyeCm, 
 	return bSniperInHand && FVector::DotProduct(To.GetSafeNormal(), AimDir) > FMath::Cos(FMath::DegreesToRadians(SniperConeDegrees));
 }
 
+bool FTreeImpostorRules::Wants3DWithHysteresis(const FVector& TargetCm, const FVector& EyeCm, bool bSniperInHand, const FVector& AimDir, bool bCurrently3D, float NearMetres)
+{
+	const float DistM = bCurrently3D ? NearMetres + HysteresisMetres : NearMetres;
+	const FVector To = TargetCm - EyeCm;
+	if (To.SizeSquared() < FMath::Square(DistM * 100.f))
+	{
+		return true;
+	}
+	const float ConeDeg = bCurrently3D ? SniperConeDegrees + SniperHysteresisDegrees : SniperConeDegrees;
+	return bSniperInHand && FVector::DotProduct(To.GetSafeNormal(), AimDir) > FMath::Cos(FMath::DegreesToRadians(ConeDeg));
+}
+
 int32 FTreeImpostorRules::PictureFor(const FString& MeshName)
 {
 	if (MeshName == TEXT("SM_OldTree"))
@@ -142,7 +154,7 @@ void UTreeImpostorComponent::Update(const FVector& EyeCm, bool bSniperInHand, co
 	Switched = 0;
 	for (FTree& T : Trees)
 	{
-		const bool b3D = FTreeImpostorRules::Wants3D(T.Transform.GetLocation() + FVector(0, 0, FTreeImpostorRules::TreeMiddleCm), EyeCm, bSniperInHand, AimDir, NearMetres);
+		const bool b3D = FTreeImpostorRules::Wants3DWithHysteresis(T.Transform.GetLocation() + FVector(0, 0, FTreeImpostorRules::TreeMiddleCm), EyeCm, bSniperInHand, AimDir, T.b3D, NearMetres);
 		if (b3D == T.b3D || T.bGone)
 		{
 			continue;

@@ -6,7 +6,7 @@
 struct FLakeTerrain;
 
 /**
- * Lake day 12: the hut on chicken legs no longer walks to and fro, it serves its archers (plain C++, unit tested; driven by
+ * Lake day 14: the hut on chicken legs no longer walks to and fro, it serves its archers (plain C++, unit tested; driven by
  * AChickenHut::Step). Metres, lake coordinates.
  *  - Both archers on the porch can shoot the player, not too far: it stands still.
  *  - They can't for a moment (behind the house, a tree, a wall, the hut's own back, too far or right under it): it turns
