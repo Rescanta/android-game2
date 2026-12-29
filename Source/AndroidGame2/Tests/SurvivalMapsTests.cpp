@@ -22,6 +22,8 @@ bool FSurvivalMapsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("card 0 -> FOG"), FromIndex(0), EMap::Fog);
 	TestEqual(TEXT("card 1 -> RUINS"), FromIndex(1), EMap::Ruins);
 	TestEqual(TEXT("card 2 -> GRAND CASTLE"), FromIndex(2), EMap::GrandCastle);
+	TestTrue(TEXT("FOG and RUINS have enemies"), HasEnemies(EMap::Fog) && HasEnemies(EMap::Ruins));
+	TestFalse(TEXT("the castles say they have none yet"), HasEnemies(EMap::GrandCastle) || HasEnemies(EMap::BigCastle));
 	TestEqual(TEXT("card 3 -> BIG CASTLE"), FromIndex(3), EMap::BigCastle);
 	TestEqual(TEXT("bad index -> FOG"), FromIndex(7), EMap::Fog);
 	TestEqual(TEXT("no record yet"), RecordLine(0), FString(TEXT("RECORD: -")));

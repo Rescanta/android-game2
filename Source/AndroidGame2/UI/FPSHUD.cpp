@@ -2004,9 +2004,7 @@ void AFPSHUD::DrawSurvivalMaps()
 		const float X = RowX0 + float(i) * (CardW + Gap);
 		const FBox2D Card(FVector2D(X, Top), FVector2D(X + CardW, Top + CardH));
 		const int32 Best = !GM ? 0 : Map == SurvivalMaps::EMap::Fog ? GM->GetSurvivalBest() : Map == SurvivalMaps::EMap::Ruins ? GM->GetSurvival2Best() : 0;
-		const FString TopLabel = Map == SurvivalMaps::EMap::GrandCastle ? FString(TEXT("2 FLOORS (32,000 m2) - EXPLORE"))
-			: Map == SurvivalMaps::EMap::BigCastle ? FString(TEXT("2 FLOORS (28,800 m2) - EXPLORE"))
-			: SurvivalMaps::RecordLine(Best);
+		const FString TopLabel = SurvivalMaps::HasEnemies(Map) ? SurvivalMaps::RecordLine(Best) : FString(SurvivalMaps::NoEnemiesLine);
 		const SurvivalMaps::FInfo& Info = SurvivalMaps::Get(Map);
 		DrawMapCard(Card, Info.Texture, Info.Name, TopLabel, bOpen, EMenuButton::Survival, i, NumMaps <= 2 ? 2.2f : NumMaps == 3 ? 1.75f : 1.45f, NumMaps <= 2 ? 1.4f : NumMaps == 3 ? 1.1f : 0.92f);
 	}

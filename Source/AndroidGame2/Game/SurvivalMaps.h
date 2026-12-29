@@ -43,6 +43,14 @@ namespace SurvivalMaps
 		return Index >= 0 && Index < Num ? EMap(Index) : EMap::Fog;
 	}
 
+	/** The two castles are only there to look round in for now: their cards say so instead of a record (user's wish).
+	 *  Not in MULTIPLAYER, where every map has its waves. */
+	inline bool HasEnemies(EMap Map)
+	{
+		return Map != EMap::GrandCastle && Map != EMap::BigCastle;
+	}
+	inline constexpr const TCHAR* NoEnemiesLine = TEXT("NO ENEMIES CREATED YET");
+
 	/** The line under a card's name. */
 	inline FString RecordLine(int32 BestKills)
 	{

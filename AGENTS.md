@@ -96,6 +96,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **SURVIVAL map choice** (main menu EXTRAS -> SURVIVAL -> `EMenuScreen::SurvivalMaps`, `AFPSHUD::DrawSurvivalMaps`,
   `Game/SurvivalMaps.h` + tests): three cards side by side, each a picture of the map + its name + record/status:
   FOG (= SURVIVAL below), RUINS (= SURVIVAL 2 below), and GRAND CASTLE (= Floor 1 full + Floor 2 full below).
+  The castles' cards (GRAND CASTLE, BIG CASTLE) say "NO ENEMIES CREATED YET" instead of a record (user's wish; `SurvivalMaps::HasEnemies`: change it once they have some).
   Pictures = offscreen renders cropped to 768x432 in `SourceArt/MapPreviews/T_Map*.jpg` -> `tools/build-previews.sh`
   -> `/Game/UI/T_MapFog`, `T_MapRuins`, `T_MapGrandCastle`, `T_MapNothingness` (`/Game/UI` in `DirectoriesToAlwaysCook`).
 - **SURVIVAL mode** (FOG card; `Game/SurvivalRules.h` + tests): the map reloads with "?Survival" and the same
