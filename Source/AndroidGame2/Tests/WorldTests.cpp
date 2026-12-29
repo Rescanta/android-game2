@@ -9,6 +9,7 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "ProceduralMeshComponent.h"
 #include "Game/DayCycle.h"
+#include "World/GrassField.h"
 #include "World/GrassRing.h"
 #include "World/TreeImpostors.h"
 #include "Engine/StaticMesh.h"
@@ -244,8 +245,6 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Dense grass round the spawn"), Near->GetVisibleCount() > 4000);
 		TestTrue(TEXT("Grass patch within budget"), Near->GetVisibleCount() <= FGrassRingRules::ExpectedCount() * 1.1f);
 	}
-	TestTrue(TEXT("Sniper grass patch exists"), Lake->GetAimGrass() && Lake->GetAimGrass()->GetMode() == EGrassPatchMode::Aim);
-	TestEqual(TEXT("No sniper grass without the sniper in hand"), Lake->GetAimGrass() ? Lake->GetAimGrass()->GetVisibleCount() : -1, 0);
 	if (TestNotNull(TEXT("2D grass ring exists (tools/build-content.sh)"), Lake->GetFarGrass()))
 	{
 		const int32 Far = Lake->GetFarGrass()->GetVisibleCount();
@@ -253,6 +252,37 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("2D grass round the spawn, within budget"), Far > 1000 && Far <= FGrassFarRules::Spec().ExpectedCount() * 1.1f);
 	}
 	TestTrue(TEXT("All grass within the phone budget"), RingInstances < 25000);
+	// The 3D trees in the fog are the simplest version of their model.
+	TestTrue(TEXT("Trees in the fog"), Lake->GetFogTreeLayers().Num() > 0);
+	for (const UHierarchicalInstancedStaticMeshComponent* Layer : Lake->GetFogTreeLayers())
+	{
+		TestEqual(TEXT("Simplest version"), Layer->ForcedLodModel, ALakeWorld::FogTreeLod);
+		TestTrue(TEXT("The model has it"), Layer->GetStaticMesh()->GetNumLODs() > ALakeWorld::FogTreeLod);
+	}
+	// While aiming: flat 2D grass on every grass spot of the map, laid out bit by bit and hidden until then.
+	if (UGrassFieldComponent* Field = Lake->GetGrassField(); TestNotNull(TEXT("2D grass for aiming"), Field))
+	{
+		int32 FieldBits = 0;
+		while (!Field->Build(0.002) && FieldBits < 100000)
+		{
+			++FieldBits;
+		}
+		TestTrue(TEXT("Laid out in the end, a little at a time"), Field->IsBuilt() && FieldBits > 1);
+		int32 FieldCards = 0;
+		bool bFieldOnGround = true;
+		for (const UInstancedStaticMeshComponent* Tile : Field->GetTiles())
+		{
+			FieldCards += Tile->GetInstanceCount();
+			FTransform CardAt;
+			Tile->GetInstanceTransform(0, CardAt, true);
+			const float Off = CardAt.GetLocation().Z - Lake->GetGroundZ(FVector2D(CardAt.GetLocation()));
+			bFieldOnGround &= FMath::Abs(Off) < 10.f;
+		}
+		TestEqual(TEXT("All of it in the tiles"), FieldCards, Field->GetCount());
+		TestTrue(TEXT("It stands on the ground"), bFieldOnGround);
+		TestTrue(TEXT("Everywhere, but bounded"), FieldCards > 20000 && FieldCards < 60000 && Field->GetTiles().Num() < 90);
+		TestFalse(TEXT("Not drawn without aiming"), Field->IsShown());
+	}
 	Lake->Destroy();
 	return true;
 }
@@ -295,8 +325,7 @@ bool FGrassRingRulesTest::RunTest(const FString& Parameters)
 		TestNearlyEqual(TEXT("Fade ends 13 m behind"), R::FadeEndM + Behind, 13.f, 0.01f);
 		TestTrue(TEXT("Full density round the player even looking away"), R::NearM >= R::AheadM);
 	}
-	// 6: the sniper patch leaves out what the camera's own patch covers.
-	// 7: far trees are pictures, except near the camera and where the sniper points.
+	// 6: far trees are pictures, except near the camera and where the sniper points.
 	using TR = FTreeImpostorRules;
 	const FVector Eye(0, 0, 170.f);
 	TestTrue(TEXT("Tree 30 m away: 3D"), TR::Wants3D(FVector(0, 0, 0) + FVector(3000, 0, 0), Eye, false, FVector::ForwardVector));
@@ -312,8 +341,6 @@ bool FGrassRingRulesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Twisted 5 picture"), TR::PictureFor(TEXT("SM_QT_TwistedTree_5")), 14);
 	TestEqual(TEXT("Old tree picture"), TR::PictureFor(TEXT("SM_OldTree")), 15);
 	TestEqual(TEXT("Unknown mesh: no picture"), TR::PictureFor(TEXT("SM_Rock0")), INDEX_NONE);
-	TestTrue(TEXT("Sniper patch skips the camera's patch"), R::AimSkipNearCameraM > R::FadeStartM && R::AimSkipNearCameraM < R::RadiusM);
-	TestTrue(TEXT("Sniper scope: grass where it points, far away"), R::ScopeReachM >= 200.f);
 	return true;
 }
 

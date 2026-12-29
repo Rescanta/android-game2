@@ -28,6 +28,11 @@ namespace LabyrinthRules
 	 */
 	ANDROIDGAME2_API extern const int32 MazeOrder[TotalLevels];
 	ANDROIDGAME2_API int32 MazeOf(int32 Level);
+	/** How hard each level is, as `--rank` measured it (same order as MazeOrder): shown in the grid (user's wish), earned by beating it. */
+	ANDROIDGAME2_API extern const int32 LevelScores[TotalLevels];
+	/** The scores of all levels beaten so far, and of all there are. */
+	ANDROIDGAME2_API int32 TotalScore(const TArray<double>& BestTimes);
+	ANDROIDGAME2_API int32 MaxScore();
 	ANDROIDGAME2_API int32 LevelOf(int32 Maze);
 	/** Progress from before the levels were sorted (level = maze then): records go with their maze, whatever was open stays open. */
 	ANDROIDGAME2_API void SortProgress(int32& InOutHighestReached, int32& InOutHighestBeaten, TArray<double>& InOutBestTimes, TArray<int32>& InOutOpened);

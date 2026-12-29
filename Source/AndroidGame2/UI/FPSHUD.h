@@ -29,7 +29,8 @@ enum class EMenuButton : uint8
 	GrassQuality, // settings: Index = EGrassQuality (High / Medium / Low / Lowest)
 	EnemyQuality, // settings: Index = EGraphicsQuality (Low / Medium / Highest)
 	TreeQuality,  // settings: Index = EGraphicsQuality (Low / Medium / Highest)
-	Resolution,   // settings: Index = EResolution (504p / 720p / 1080p / the screen's own)
+	Resolution,   // settings: Index = EResolution (360p / 504p / 720p / 1080p / the screen's own)
+	AdaptiveToggle, // settings: fewer lines while the phone can't keep up
 	SettingsTab,  // settings: Index = ESettingsTab (General / Graphics)
 	ShadowQuality,// settings: Index = EShadowQuality (Off / Low / High)
 	PostQuality,  // settings: Index = EPostQuality (Fast / High)

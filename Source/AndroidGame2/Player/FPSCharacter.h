@@ -94,6 +94,12 @@ public:
 	bool IsOutOfAmmo() const { return bNoAmmo; }
 	/** Looking through the sniper scope right now (HUD draws the scope, the gun model is hidden). */
 	bool IsScoped() const;
+	/** Zooming in with a scoped rifle: true from the first moment on, before the scope itself is in the picture. */
+	/** For measurements: false = no black ring in front of the camera. */
+	bool bScopeMask = true;
+	/** Aiming with any gun, or the view still going back afterwards. */
+	bool IsZoomedIn() const { return Arsenal.GetSpec().CanAim() && (bAiming || AimBlend > 0.05f); }
+	bool IsLookingThroughScope() const { return Arsenal.GetSpec().bScope && (bAiming || AimBlend > 0.05f); }
 	/** A weapon on the ground close enough to take (HUD shows the TAKE button), or null. */
 	AWeaponPickup* GetPickupInReach() const;
 	/** Take the weapon in reach: it replaces the one in hand, which is left on the ground. */
@@ -289,6 +295,12 @@ private:
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UCameraComponent> Camera;
+
+	/** A black ring just in front of the camera where the HUD paints the black round the sniper's scope: the graphics chip
+	 *  then leaves out everything behind it (more than half of the picture). Made at the first look through a scope. */
+	UPROPERTY(Transient)
+	TObjectPtr<class UProceduralMeshComponent> ScopeMask;
+	void UpdateScopeMask();
 
 	/** The torch: at night a beam lights (and throws real shadows) where the player looks. */
 	UPROPERTY(VisibleAnywhere)

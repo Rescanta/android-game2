@@ -8,6 +8,7 @@
 #include "Player/ViewShake.h"
 #include "Enemy/EnemyBrains.h"
 #include "Enemy/CreatureBrain.h"
+#include "Game/AdaptiveResolution.h"
 #include "Game/CastleSurvivalRules.h"
 #include "Game/LevelPlan.h"
 #include "Game/DayCycle.h"
@@ -348,7 +349,54 @@ bool FGraphicsQualityTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("full shows the phone's numbers, long side first"), FGameSettings::ResolutionLabel(EResolution::Full, FIntPoint(1080, 2400)), FString(TEXT("2400x1080")));
 	TestEqual(TEXT("full, screen unknown"), FGameSettings::ResolutionLabel(EResolution::Full, FIntPoint::ZeroValue), FString(TEXT("FULL")));
 	TestEqual(TEXT("full = the screen's own"), FGameSettings::ResolutionScale(EResolution::Full), 0.f);
+	const FIntPoint Redmi(1080, 2400);
+	float Before = 0.f;
+	for (const EResolution R : FGameSettings::ResolutionOrder())
+	{
+		TestTrue(TEXT("shown from the fewest lines to the most"), FGameSettings::PictureLines(R, Redmi) >= Before);
+		Before = FGameSettings::PictureLines(R, Redmi);
+	}
+	TestEqual(TEXT("every resolution has its button"), FGameSettings::ResolutionOrder().Num(), int32(EResolution::Count));
+	TestTrue(TEXT("360p has 360 lines"), FMath::IsNearlyEqual(FGameSettings::PictureLines(EResolution::P360, Redmi), 360.f, 0.5f));
 	TestTrue(TEXT("clamped into range"), int32(S.Enemies) < int32(Q::Count) && int32(S.Trees) < int32(Q::Count));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAdaptiveResolutionTest, "AndroidGame2.Game.AdaptiveResolution", CastleDefenceFlags)
+bool FAdaptiveResolutionTest::RunTest(const FString& Parameters)
+{
+	// A phone whose graphics chip needs FixedMs + PixelMs (at the chosen resolution) for a frame.
+	auto Play = [](FAdaptiveResolution& A, float Seconds, float FixedMs, float PixelMs, float Lines)
+	{
+		int32 Changes = 0;
+		for (float T = 0.f; T < Seconds;)
+		{
+			const float Ms = FixedMs + PixelMs * FMath::Square(A.GetShare());
+			const float Old = A.GetShare();
+			A.Tick(Ms / 1000.f, Ms, Lines);
+			Changes += A.GetShare() != Old;
+			T += Ms / 1000.f;
+		}
+		return Changes;
+	};
+	const float Goal = FAdaptiveResolution::GoalMs;
+	FAdaptiveResolution A;
+	Play(A, 10.f, 3.f, Goal * 0.6f, 1080.f);
+	TestEqual(TEXT("fast enough: the resolution chosen"), A.GetShare(), 1.f);
+	Play(A, 3.f, 3.f, Goal * 1.7f, 1080.f);
+	TestTrue(TEXT("a heavy fight: lower within 3 s"), A.GetShare() < 1.f);
+	TestTrue(TEXT("and fast again"), 3.f + Goal * 1.7f * FMath::Square(A.GetShare()) <= Goal);
+	TestTrue(TEXT("no see-saw"), Play(A, 60.f, 3.f, Goal * 1.7f, 1080.f) <= 1);
+	Play(A, 30.f, 3.f, Goal * 0.6f, 1080.f);
+	TestEqual(TEXT("the fight is over: all lines again"), A.GetShare(), 1.f);
+	Play(A, 20.f, 3.f, Goal * 40.f / 8.f, 504.f);
+	TestTrue(TEXT("never fewer lines than the least"), A.GetShare() < 1.f && 504.f * A.GetShare() >= FAdaptiveResolution::MinLines);
+	FAdaptiveResolution B;
+	for (int32 i = 0; i < 200; ++i)
+	{
+		B.Tick(0.05f, i % 2 ? 0.f : 8.f, 1080.f);
+	}
+	TestEqual(TEXT("the processor is slow, not the graphics chip: no blur for nothing"), B.GetShare(), 1.f);
 	return true;
 }
 

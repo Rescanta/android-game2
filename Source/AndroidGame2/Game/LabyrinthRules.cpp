@@ -7,6 +7,31 @@ const int32 LabyrinthRules::MazeOrder[TotalLevels] = {
 	4, 5, 7, 6, 37, 9, 34, 11, 35, 8, 10, 36, 15, 12, 1, 14, 16, 17, 18, 13
 };
 
+const int32 LabyrinthRules::LevelScores[TotalLevels] = {
+	59, 129, 147, 173, 184, 190, 225, 228, 229, 233, 243, 285, 314, 332, 343, 349, 374, 520,
+	547, 557, 621, 677, 678, 719, 815, 915, 936, 1165, 1410, 1855, 2198, 3506, 4020, 5752, 7448, 40837, 92716, 106452
+};
+
+int32 LabyrinthRules::TotalScore(const TArray<double>& BestTimes)
+{
+	int32 Sum = 0;
+	for (int32 Level = 1; Level <= TotalLevels; ++Level)
+	{
+		Sum += BestTimeFor(BestTimes, Level) > 0.0 ? LevelScores[Level - 1] : 0;
+	}
+	return Sum;
+}
+
+int32 LabyrinthRules::MaxScore()
+{
+	int32 Sum = 0;
+	for (const int32 Score : LevelScores)
+	{
+		Sum += Score;
+	}
+	return Sum;
+}
+
 int32 LabyrinthRules::MazeOf(int32 Level)
 {
 	return MazeOrder[FMath::Clamp(Level, 1, TotalLevels) - 1];

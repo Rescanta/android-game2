@@ -1711,7 +1711,7 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 	{
 		const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
 		const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
-		if (Cam && UpdateFlat(Cam->GetCameraLocation(), Player && Player->GetArsenal().GetSpec().bScope, Cam->GetCameraRotation().Vector(), DeltaSeconds))
+		if (Cam && UpdateFlat(Cam->GetCameraLocation(), Player && (Player->GetArsenal().GetSpec().bScope || Player->IsZoomedIn()), Cam->GetCameraRotation().Vector(), DeltaSeconds))
 		{
 			return; // flat picture: no 3D pose to work out
 		}

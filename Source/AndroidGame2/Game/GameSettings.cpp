@@ -1,6 +1,9 @@
 #include "Game/GameSettings.h"
 
+#include "DynamicRHI.h"
+#include "Game/AdaptiveResolution.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "UnrealEngine.h"
 
@@ -12,6 +15,17 @@
 namespace
 {
 	const TCHAR* Section = TEXT("/Script/AndroidGame2.GameSettings");
+
+	/** On the PC the picture stays as it is (the screenshots too), but with -mobileperf. */
+	bool UsesPhonePicture()
+	{
+#if PLATFORM_ANDROID
+		return true;
+#else
+		static const bool bPreview = FParse::Param(FCommandLine::Get(), TEXT("mobileperf"));
+		return bPreview;
+#endif
+	}
 }
 
 void FGameSettings::SetSensitivityFromSlider(float T)
@@ -100,6 +114,7 @@ FString FGameSettings::ResolutionLabel(EResolution R, const FIntPoint& Screen)
 {
 	switch (R)
 	{
+	case EResolution::P360: return TEXT("360p");
 	case EResolution::P504: return TEXT("504p");
 	case EResolution::P720: return TEXT("720p");
 	case EResolution::P1080: return TEXT("1080p");
@@ -167,6 +182,7 @@ float FGameSettings::ResolutionScale(EResolution R)
 {
 	switch (R)
 	{
+	case EResolution::P360: // (see PicturePercent)
 	case EResolution::P504: return 0.7f;
 	case EResolution::P720: return 1.f;
 	case EResolution::P1080: return 1.5f;
@@ -174,8 +190,43 @@ float FGameSettings::ResolutionScale(EResolution R)
 	}
 }
 
-void FGameSettings::ApplyResolution() const
+float FGameSettings::PicturePercent(EResolution R)
 {
+	return R == EResolution::P360 ? 100.f * 360.f / 504.f : 100.f;
+}
+
+float FGameSettings::PictureLines(EResolution R, const FIntPoint& Screen)
+{
+	const float Scale = ResolutionScale(R);
+	const float ScreenLines = Screen.GetMin() > 0 ? float(Screen.GetMin()) : 1080.f;
+	return (Scale > 0.f ? FMath::Min(720.f * Scale, ScreenLines) : ScreenLines) * PicturePercent(R) / 100.f;
+}
+
+TConstArrayView<EResolution> FGameSettings::ResolutionOrder()
+{
+	static const EResolution Order[] = { EResolution::P360, EResolution::P504, EResolution::P720, EResolution::P1080, EResolution::Full };
+	return Order;
+}
+
+void FGameSettings::ApplyResolution(float DeltaSeconds) const
+{
+	static FAdaptiveResolution Adaptive;
+	static EResolution AdaptiveFor = Resolution;
+	if (!bAdaptive || AdaptiveFor != Resolution)
+	{
+		AdaptiveFor = Resolution;
+		Adaptive.Reset();
+	}
+	else
+	{
+		Adaptive.Tick(DeltaSeconds, FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles(0)), PictureLines(Resolution, ScreenPixels()));
+	}
+	static IConsoleVariable* Percent = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
+	const float Want = PicturePercent(Resolution) * Adaptive.GetShare();
+	if (Percent && UsesPhonePicture() && !FMath::IsNearlyEqual(Percent->GetFloat(), Want, 0.01f))
+	{
+		Percent->Set(*FString::SanitizeFloat(Want), ECVF_SetByCode);
+	}
 #if PLATFORM_ANDROID
 	ScreenPixels(); // asked once, at the start, so it is ready (and in the log) before SETTINGS is opened
 	static IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("r.MobileContentScaleFactor"));
@@ -190,6 +241,11 @@ void FGameSettings::ApplyResolution() const
 
 float FGameSettings::EnemyFlatMetres(EGraphicsQuality Quality)
 {
+	static const float Forced = [] { float M = 0.f; FParse::Value(FCommandLine::Get(), TEXT("-enemyflat="), M); return M; }(); // offscreen checks
+	if (Forced > 0.f)
+	{
+		return Forced;
+	}
 	switch (Quality)
 	{
 	case EGraphicsQuality::Low: return 20.f;
@@ -333,6 +389,7 @@ void FGameSettings::Load()
 	GConfig->GetFloat(Section, TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("Difficulty"), Difficulty, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("EnemyCount"), EnemyCount, GGameUserSettingsIni);
+	GConfig->GetBool(Section, TEXT("bAdaptive"), bAdaptive, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("bAutoFire"), bAutoFire, GGameUserSettingsIni);
 	int32 GrassInt = int32(Grass);
 	if (GConfig->GetInt(Section, TEXT("Grass"), GrassInt, GGameUserSettingsIni))
@@ -399,6 +456,7 @@ void FGameSettings::Save() const
 	GConfig->SetFloat(Section, TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("Difficulty"), Difficulty, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("EnemyCount"), EnemyCount, GGameUserSettingsIni);
+	GConfig->SetBool(Section, TEXT("bAdaptive"), bAdaptive, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("bAutoFire"), bAutoFire, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Grass"), int32(Grass), GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Enemies"), int32(Enemies), GGameUserSettingsIni);
