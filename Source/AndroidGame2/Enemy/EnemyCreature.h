@@ -460,7 +460,7 @@ public:
 	void MakeCastleBossBrute();
 	bool IsCastleBossBrute() const { return bCastleBossBrute; }
 	virtual bool CanBePushed() const override { return !bCastleBossBrute; }
-	/** Lake day 12: the 6 m "Giant with bow" (BowGiantRules): blue trousers, brown boots, 5 drumsticks, no club. */
+	/** Lake day 14: the 6 m "Giant with bow" (BowGiantRules): blue trousers, brown boots, 5 drumsticks, no club. */
 	void MakeBowGiant();
 	bool IsBowGiant() const { return bBowGiant; }
 	const FBowGiantBrain& GetBowBrain() const { return BowBrain; }
@@ -469,7 +469,7 @@ public:
 	/** Screenshots: the boss brute held in his leap (Air 0..1), or Landed seconds after it. */
 	void HoldLeapForShots(float Air, float Landed = -1.f);
 	/**
-	 * Lake days 3-12: this archer lives in the hut on chicken legs (HutArcherRules). It rides along with the hut, walks to its
+	 * Lake days 5-14: this archer lives in the hut on chicken legs (HutArcherRules). It rides along with the hut, walks to its
 	 * slot (0-1 the porch, 2-3 waiting inside) and shoots from the porch only (or at somebody who came in). Called once
 	 * it is spawned; SetHutSlot sends it to another slot.
 	 */

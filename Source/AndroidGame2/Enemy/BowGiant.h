@@ -5,7 +5,7 @@
 #include "Game/SpawnRules.h"
 
 /**
- * Lake day 12's "Giant with bow" (plain C++, unit tested): a 6 m giant in blue trousers and brown boots who walks out
+ * Lake day 14's "Giant with bow" (plain C++, unit tested): a 6 m giant in blue trousers and brown boots who walks out
  * of the woods as the day starts and shoots huge arrows across the whole map. One arrow kills the player; it stays in the
  * ground for 30 s and shakes the ground when it lands near them. He has 5 chicken drumsticks on his belt and eats one
  * when hurt, for 20% of his max health each. Once he is dead the castle's brute comes out of the woods (LakeFinale).
@@ -164,7 +164,7 @@ struct ANDROIDGAME2_API FBowGiantBrain
 	}
 };
 
-/** Lake day 12, the last: first the giant with the bow, then the castle's brute with his axe; once he is dead everybody flees
+/** Lake day 14, the last: first the giant with the bow, then the castle's brute with his axe; once he is dead everybody flees
  *  or hides, and only then the crocodile comes out of the lake (ACrocodileEnemy); its death wins the day. */
 struct ANDROIDGAME2_API FLakeFinale
 {

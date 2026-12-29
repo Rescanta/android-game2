@@ -110,7 +110,7 @@ bool FBowGiantBrainTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("doesn't eat while well"), Well.Update(1.f / 60.f, In, 0.9f).bAte);
 	}
 
-	// Day 12's order: bow giant -> 5 s after his death the brute -> the crocodile (LastDay.Crocodile). Not on other days.
+	// Day 14's order: bow giant -> 5 s after his death the brute -> the crocodile (LastDay.Crocodile). Not on other days.
 	FLakeFinale F;
 	F.Start(false);
 	TestTrue(TEXT("other days end on their waves"), !F.BlocksDayEnd() && !F.Tick(100.f, false));
@@ -428,6 +428,43 @@ bool FAcrossFogTest::RunTest(const FString& Parameters)
 			}
 		}
 		TestTrue(FString::Printf(TEXT("from all sides (%d of 8)"), Eighths.Num()), Eighths.Num() >= 7);
+	}
+
+	// Missions 9, 12, 13: 4 of 5 from the fog near the player, the rest across the lake from them, wherever they stand on the grass.
+	for (int32 i = 0; i < 25; ++i)
+	{
+		const float Theta = -UE_PI + i / 2 * UE_TWO_PI / 12.f;
+		const FVector2D P = i == 24 ? T.PlayerSpawnXY() : T.PointAt(Theta, i % 2 ? T.PathOffset(Theta) : T.BoundaryDistance(Theta) - 5.f);
+		if (T.IsNearLakeCastle(P.X, P.Y, 15.f))
+		{
+			continue; // (inside its walls they come from across the lake)
+		}
+		SpawnRules::FCloseShare Share;
+		int32 Close = 0, Turn = 0;
+		float Nearest = 1.e6f;
+		for (int32 k = 0; k < 360; ++k)
+		{
+			Nearest = FMath::Min(Nearest, float(FVector2D::Distance(T.PointAt(k * UE_TWO_PI / 360.f, T.BoundaryDistance(k * UE_TWO_PI / 360.f) - SpawnRules::WoodsEntryInside), P)));
+		}
+		for (int32 k = 0; k < 20; ++k)
+		{
+			const ESpawnFrom From = Share.Next(Rng);
+			SpawnRules::FWoodsEntry E;
+			if (TestTrue(TEXT("a place"), SpawnRules::ChooseEntry(T, P, From, Turn, Rng, E)))
+			{
+				const float Dist = FVector2D::Distance(E.Entry, P);
+				TestTrue(TEXT("well behind the solid fog"), T.DistanceInsideBoundary(E.From.X, E.From.Y) < -FLakeTerrain::FogDepth);
+				TestTrue(FString::Printf(TEXT("place %d: %.0f m away"), i, Dist), From == ESpawnFrom::PlayerClose ? Dist >= SpawnRules::CloseMin : Dist > SpawnRules::MinDistance);
+				Close += From == ESpawnFrom::PlayerClose && Dist < SpawnRules::CloseGiveUp ? 1 : 0;
+			}
+		}
+		// The nearest fog of all (mission 9's runners).
+		SpawnRules::FWoodsEntry N;
+		const bool bNear = SpawnRules::ChooseCloseEntry(T, P, true, Rng, N);
+		const float Dist = bNear ? FVector2D::Distance(N.Entry, P) : -1.f;
+		AddInfo(FString::Printf(TEXT("place %d: %d of 20 close, the nearest fog %.0f m, the runner's %.0f m"), i, Close, Nearest, Dist));
+		TestTrue(FString::Printf(TEXT("place %d: 80%% close (%d of 20)"), i, Close), Close == 16);
+		TestTrue(FString::Printf(TEXT("place %d: the runner's %.0f m (nearest %.0f)"), i, Dist, Nearest), Dist >= SpawnRules::AroundMinDistance && Dist < FMath::Max(Nearest, SpawnRules::AroundMinDistance) + 25.f);
 	}
 
 	// Every kind that comes that way gets out of the fog by itself (not put on the grass) and stays in from then on.

@@ -45,7 +45,7 @@ namespace CrocodileRules
 		}
 	};
 
-	// The one that comes out of the lake on Lake day 12, once the brute with the axe is dead (FLakeFinale, ACrocodileEnemy).
+	// The one that comes out of the lake on Lake day 14, once the brute with the axe is dead (FLakeFinale, ACrocodileEnemy).
 	constexpr float LandHealth = 5000.f;       // x1.5 on the Lake like everybody's
 	constexpr float LandSpeedCmS = 710.f;      // a little slower than the player walks
 	constexpr float SwimSpeedCmS = 450.f;      // half as fast again as the player swims

@@ -31,10 +31,10 @@ public:
 
 	/** Start walking its route on this map (ALakeWorld::BuildChickenHut). */
 	void StartWalking(class ALakeWorld* InLake);
-	/** Lake Day 12 boss killed: freeze the chicken-leg hut in place so it stops walking. */
+	/** Lake Day 14 boss killed: freeze the chicken-leg hut in place so it stops walking. */
 	void StopWalkingForever();
 	bool IsWalking() const { return bWalking; }
-	/** Lake day 12 (true): stands where its archers can shoot the player and walks there if they can't (FHutHunt), from its
+	/** Lake day 14 (true): stands where its archers can shoot the player and walks there if they can't (FHutHunt), from its
 	 *  usual starting place. False: its usual walk to and fro (starts it again if it was hunting or stopped). */
 	void SetHunting(bool bHunt);
 	bool IsHunting() const { return bHunting; }

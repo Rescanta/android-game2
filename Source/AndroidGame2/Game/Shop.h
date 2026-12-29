@@ -45,7 +45,7 @@ namespace Shop
 	/** How much a HEAL gives (never past the max); 0 = already full. */
 	inline float HealAmount(float Health, float MaxHealth) { return FMath::Clamp(MaxHealth - Health, 0.f, MaxHealth * HealFraction); }
 	/** MAX HEALTH (every mode's shop, no limit): +10% of the max health now; the first costs this, each further one 10% more than the last. */
-	constexpr int32 FirstMaxHealthCost = 10000;
+	constexpr int32 FirstMaxHealthCost = 4000;
 	ANDROIDGAME2_API int32 MaxHealthCost(int32 CurrentLevel);
 	/** The max health with Level such upgrades, in whole points (240, 264, 290, 319...). */
 	ANDROIDGAME2_API float MaxHealthWith(float Base, int32 Level);

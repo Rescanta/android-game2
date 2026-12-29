@@ -67,7 +67,7 @@ enum class EMenuButton : uint8
 	TestStart,    // Test setup: launch Test mode
 	Info,         // main menu / pause: open Info tables
 	InfoTab,      // Info: Index = EInfoTab
-	InfoLevel,    // Info Waves tab: Index = level (1..8)
+	InfoLevel,    // Info Waves tab: Index = level
 	InfoPrev,     // Info: previous page / level range
 	InfoNext,     // Info: next page / level range
 	Multi,        // survival screen: SURVIVAL MULTIPLAYER (host / join)
@@ -212,7 +212,7 @@ private:
 	void DrawPrivacy();
 	void DrawNotice(float Y);
 	void DrawDayInfo(const class ALakeGameMode* GM);
-	/** Lake day 12: "Giant with bow", his health and the drumsticks he has left (top middle). */
+	/** Lake day 14: "Giant with bow", his health and the drumsticks he has left (top middle). */
 	void DrawBowGiantBar(const ALakeGameMode* GM);
 	/** SURVIVAL MULTIPLAYER: level / kills on the joined phone, waiting for player 2, the partner's health bar. */
 	void DrawMultiInfo(const class ALakeGameMode* GM, const class AFPSCharacter* C);
