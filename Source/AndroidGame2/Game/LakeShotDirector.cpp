@@ -1444,7 +1444,7 @@ void ALakeShotDirector::Setup()
 			Hut.Delay = Special == 18 ? 6.f : 1.6f;
 			Shots.Add(Hut);
 		}
-		const struct { const TCHAR* Name; int32 Special; float Delay; } End[] = { { TEXT("33d_day14_giant_dead"), 13, 7.f }, { TEXT("33e_day14_brute_dead"), 14, 1.5f }, { TEXT("33e2_day14_all_flee"), 15, 5.f }, { TEXT("33e3_day14_crocodile"), 50, 1.2f }, { TEXT("33e4_day14_crocodile_near"), 50, 0.8f }, { TEXT("33e5_day14_crocodile_dead"), 51, 1.2f }, { TEXT("33f_day14_victory"), 15, 4.f } };
+		const struct { const TCHAR* Name; int32 Special; float Delay; } End[] = { { TEXT("33d_day14_giant_dead"), 13, 7.f }, { TEXT("33d2_day14_fire_breathers"), 53, 0.05f }, { TEXT("33d3_day14_fire_breathers_near"), 53, 0.05f }, { TEXT("33e_day14_brute_dead"), 14, 1.5f }, { TEXT("33e2_day14_all_flee"), 15, 5.f }, { TEXT("33e3_day14_crocodile"), 50, 1.2f }, { TEXT("33e4_day14_crocodile_near"), 50, 0.8f }, { TEXT("33e5_day14_crocodile_dead"), 51, 1.2f }, { TEXT("33f_day14_victory"), 15, 4.f } };
 		for (const auto& E : End)
 		{
 			FShot X{ E.Name, Brief.View };
@@ -1887,6 +1887,32 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		{
 			InMaze->SetInvincible(0.f);
 			UGameplayStatics::ApplyDamage(InMaze, 1e6f, nullptr, nullptr, nullptr);
+		}
+		return;
+	}
+	if (Shot.HudMode == 2 && Shot.Special == 53)
+	{
+		// The fire breathers who come with the brute, seen from the grass in front of them.
+		for (TActorIterator<AEnemyCreature> It(GetWorld()); It; ++It)
+		{
+			if (It->IsFireFlyer() && !It->IsDead() && !It->IsHidden())
+			{
+				const FVector At = It->GetActorLocation();
+				if (Shot.Name.EndsWith(TEXT("_near")))
+				{
+					const FVector Close = At + It->GetActorForwardVector().GetSafeNormal2D() * 900.f - FVector(0.f, 0.f, 250.f);
+					Camera->SetActorLocationAndRotation(Close, (At - Close).Rotation());
+					PC->SetViewTarget(Camera);
+					break;
+				}
+				const FVector Eye = At + It->GetActorForwardVector().GetSafeNormal2D() * 3500.f;
+				const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+				const FVector Low(Eye.X, Eye.Y, FMath::Max(Lake->GetGroundZ(FVector2D(Eye)), Lake->GetWaterZ()) + 170.f);
+				UE_LOG(LogTemp, Display, TEXT("[shots] day 14 fire breather: over the trees %d, still coming %d"), It->IsComingOverTrees(), It->IsEntering());
+				Camera->SetActorLocationAndRotation(Low, (At - FVector(0.f, 0.f, 500.f) - Low).Rotation());
+				PC->SetViewTarget(Camera);
+				break;
+			}
 		}
 		return;
 	}

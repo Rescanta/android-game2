@@ -1404,15 +1404,9 @@ void AFPSHUD::DrawMenu()
 		}
 		SplitRow(Top + 2.f * Step, RowH, EMenuButton::TestMode, TEXT("TEST"), EMenuButton::Info, TEXT("INFO"));
 		SplitRow(Top + 3.f * Step, RowH, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Quit, TEXT("QUIT"));
-		// ESCAPE FROM CASTLE, a game mode still to be made: a tap does nothing yet. Not in the Google Play version (a dead button), which has PRIVACY there.
-		const FBox2D Last5(FVector2D(X0, Top + 4.f * Step), FVector2D(X0 + 620.f * UIScale, Top + 4.f * Step + RowH * UIScale));
-		if (DayLock::IsStoreBuild())
+		if (DayLock::IsStoreBuild()) // Google wants the policy in the app
 		{
-			AddButton(Last5, TEXT("PRIVACY"), EMenuButton::Privacy);
-		}
-		else
-		{
-			AddButton(Last5, TEXT("ESCAPE FROM CASTLE"), EMenuButton::EscapeFromCastle);
+			AddButton(FBox2D(FVector2D(X0, Top + 4.f * Step), FVector2D(X0 + 620.f * UIScale, Top + 4.f * Step + RowH * UIScale)), TEXT("PRIVACY"), EMenuButton::Privacy);
 		}
 	}
 	DrawNotice(H * 0.92f);
@@ -2872,7 +2866,8 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 		// The last day's bosses, who come on top of the waves.
 		OutlinedText(FString::Printf(TEXT("+ the GIANT WITH BOW: %d HP, one arrow kills, shoots across the whole map"), FMath::RoundToInt(BowGiantRules::Health() * LevelPlans::LakeHealthFactor)),
 			FVector2D(W * 0.5f, H * 0.575f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
-		OutlinedText(FString::Printf(TEXT("then the BRUTE WITH THE AXE: %d HP, one blow kills"), FMath::RoundToInt(CastleSurvivalRules::BossBrute::Health * LevelPlans::LakeHealthFactor)),
+		OutlinedText(FString::Printf(TEXT("then the BRUTE WITH THE AXE: %d HP, one blow kills, with %d FIRE BREATHERS: %d HP each"), FMath::RoundToInt(CastleSurvivalRules::BossBrute::Health * LevelPlans::LakeHealthFactor),
+			CastleSurvivalRules::FireFlyer::LakeCount, FMath::RoundToInt(CastleSurvivalRules::FireFlyer::Health(CastleSurvivalRules::FireFlyer::LakeWave) * LevelPlans::LakeHealthFactor)),
 			FVector2D(W * 0.5f, H * 0.617f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	}
 	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: %s"), Plan.Total(), Plan.NumWaves(), *Plan.NextWaveText());

@@ -2743,8 +2743,49 @@ void AEnemyCreature::TickGiant(float DeltaSeconds, const FEnemySense& In)
 	}
 }
 
+TArray<UObject*> AEnemyCreature::LoadFireFlyer()
+{
+	const TCHAR* Name = TEXT("Firewing");
+	return { LoadObject<USkeletalMesh>(nullptr, *ModelAsset(Name, TEXT("SK_")), nullptr, LOAD_NoWarn | LOAD_Quiet),
+		LoadObject<UAnimSequence>(nullptr, *ModelAsset(Name, TEXT("A_"), TEXT("_Run")), nullptr, LOAD_NoWarn | LOAD_Quiet),
+		LoadObject<UMaterialInterface>(nullptr, *ModelAsset(Name, TEXT("MI_")), nullptr, LOAD_NoWarn | LOAD_Quiet),
+		LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Flame.M_Flame"), nullptr, LOAD_NoWarn | LOAD_Quiet) };
+}
+
+void AEnemyCreature::EnterOverTrees(const FVector2D& EntryXY)
+{
+	EnterFromWoods(EntryXY);
+	bOverTrees = true;
+}
+
+bool AEnemyCreature::TickOverTrees(float DeltaSeconds)
+{
+	if (!IsEntering())
+	{
+		return false;
+	}
+	const float Missing = CastleSurvivalRules::FireFlyer::OverTreesM * 100.f - GetHeightAboveGround();
+	const FVector Ahead = FVector(GetEntryPoint() - FVector2D(GetActorLocation()), 0.f).GetSafeNormal();
+	FVector Dir(0.f, 0.f, FMath::Clamp(Missing / 150.f, -1.f, 1.f));
+	if (Missing < 60.f)
+	{
+		Dir += Ahead; // (high enough: not before, or it would fly through the crowns)
+	}
+	GetCharacterMovement()->MaxFlySpeed = FFlyerBrain::FlySpeed;
+	if (FlinchTime <= 0.f)
+	{
+		AddMovementInput(Dir.GetClampedToMaxSize(1.f), 1.f);
+	}
+	SetActorRotation(FMath::RInterpTo(GetActorRotation(), Ahead.Rotation(), DeltaSeconds, 5.f));
+	return true;
+}
+
 void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 {
+	if (bOverTrees && TickOverTrees(DeltaSeconds))
+	{
+		return;
+	}
 	if (bFireFlyer && TickFireBreath(DeltaSeconds, Sensed))
 	{
 		return;
@@ -2756,9 +2797,15 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 		In.HorizontalDistance = FMath::Max(In.HorizontalDistance, FlyerBrain.DiveStartRange + 200.f);
 		In.DistanceToPlayer = FMath::Max(In.DistanceToPlayer, In.HorizontalDistance);
 	}
-	const FFlyerBrain::FOutput Out = FlyerBrain.Update(DeltaSeconds, In);
+	FFlyerBrain::FOutput Out = FlyerBrain.Update(DeltaSeconds, In);
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	const APawn* Player = GetTarget();
+	if (bOverTrees)
+	{
+		const float Glide = CastleSurvivalRules::FireFlyer::GlideHeightM(In.HorizontalDistance / 100.f) * 100.f;
+		bOverTrees = Glide > Out.HeightCm;
+		Out.HeightCm = FMath::Max(Out.HeightCm, Glide);
+	}
 	// CASTLE DEFENCE: a target on a storey below, or on the other side of the keep, is reached through the closed yard and
 	// its arcades (CastleNav); in the rooms it flies low under the ceiling.
 	const ALakeWorld* Castle = ALakeWorld::Find(GetWorld());
@@ -2842,7 +2889,9 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 		}
 		Dir += Across;
 		// Flying into trees or the house (it heads straight for the player)? Climb up and over them.
-		if (FlinchTime <= 0.f && (bRoute ? GetVelocity().Size() : GetVelocity().Size2D()) < CruiseSpeed * 0.3f)
+		// (Straight above its goal it isn't stuck: with something between them it used to climb there for ever.)
+		const bool bOverhead = !bRoute && FVector2D::Distance(GoalXY, FVector2D(GetActorLocation())) < 200.f;
+		if (FlinchTime <= 0.f && !bOverhead && (bRoute ? GetVelocity().Size() : GetVelocity().Size2D()) < CruiseSpeed * 0.3f)
 		{
 			FlyerBlocked += DeltaSeconds;
 			if (FlyerBlocked > 0.3f && bBelow)

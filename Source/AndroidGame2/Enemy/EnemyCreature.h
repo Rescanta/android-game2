@@ -446,6 +446,11 @@ public:
 	void MakeLabyrinthFoe(LabyrinthFoes::EFoe Foe, int32 Number = 0);
 	LabyrinthFoes::EFoe GetLabyrinthFoe() const { return LabyrinthFoe; }
 	bool IsFireFlyer() const { return bFireFlyer; }
+	/** LAKE day 14: a fire breather that comes in over the tops of the trees in the fog (FireFlyer::OverTreesM). After FinishSpawning, instead of EnterFromWoods. */
+	void EnterOverTrees(const FVector2D& EntryXY);
+	bool IsComingOverTrees() const { return bOverTrees; }
+	/** Everything a fire breather is made of, loaded beforehand (its arrival would stutter otherwise). */
+	static TArray<UObject*> LoadFireFlyer();
 	void HoldFireForShots(const FVector& Aim);
 	const FFireBreath& GetFireBreath() const { return FireBreath; }
 	/** CASTLE DEFENCE: the day-4 giant waits outside the Great Hall's back gate, roaring and clubbing it (FaceDir: at
@@ -664,6 +669,8 @@ private:
 	void TickHutArcher(float DeltaSeconds, const FEnemySense& In);
 	void TickGiant(float DeltaSeconds, const FEnemySense& In);
 	void TickFlyer(float DeltaSeconds, const FEnemySense& In);
+	/** Up behind the fog, then across over its trees; false once it is in. */
+	bool TickOverTrees(float DeltaSeconds);
 	/** Fire flyer: true while it hangs in the air breathing in or blowing fire. */
 	bool TickFireBreath(float DeltaSeconds, const FEnemySense& In);
 	/** Its fire: the burning head (always, dead too) and the breath. */
@@ -678,6 +685,7 @@ private:
 	/** The head frame in the Head bone's own space (3D model). */
 	FTransform HeadInBone = FTransform::Identity;
 	bool bFireFlyer = false;
+	bool bOverTrees = false; // (until it has glided down to its own height)
 	FFireBreath FireBreath;
 	UPROPERTY(Transient) TObjectPtr<UFlameJetComponent> Flames;
 	/** Giant: the stone throw (FGiantStoneThrow) while it runs; false = not busy, fight as usual. */
