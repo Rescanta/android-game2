@@ -3254,7 +3254,7 @@ bool ALakeGameMode::SpawnLakeBossBrute()
 {
 	SpawnRules::FWoodsEntry Where;
 	LakeBossBrute = SpawnBossAcross(true, &Where);
-	if (LakeBossBrute.IsValid() && !Finale.bFireCame)
+	if (LakeBossBrute.IsValid() && !Finale.bFireCame && CastleSurvivalRules::FireFlyer::LakeCount > 0)
 	{
 		Finale.bFireCame = true;
 		SpawnLakeFireFlyers(Where);

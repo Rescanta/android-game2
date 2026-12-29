@@ -15,6 +15,8 @@ namespace EnemyNav
 	/** Lake-relative angle of a point (same parameterisation as FLakeTerrain::ShorePoint). */
 	ANDROIDGAME2_API float AngleOf(const FLakeTerrain& Terrain, const FVector2D& P);
 
+	/** To stands on the pier's deck: to its end on the shore first, then along it (swimming, one ended up under the deck and stayed there). bOnDeck: already up there. */
+	ANDROIDGAME2_API FVector2D PierWaypoint(const FLakeTerrain& Terrain, const FVector2D& From, const FVector2D& To, bool bOnDeck);
 	/**
 	 * Next point to walk towards on the way from From to To: always on land, round the lake. bMayWade (the enemies): when To itself is
 	 * in the lake there is no dry way to it, so from the shore nearest to it (and from in the water) straight there, through the water.

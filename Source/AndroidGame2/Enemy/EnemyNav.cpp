@@ -69,3 +69,16 @@ FVector2D EnemyNav::NextWaypoint(const FLakeTerrain& Terrain, const FVector2D& F
 	const FVector2D In = Terrain.InlandNormal(Shore.X, Shore.Y);
 	return EnemyNavLocal::RoundLakeCastle(Terrain, From, To, Shore + In * Terrain.PathOffset(Theta));
 }
+
+FVector2D EnemyNav::PierWaypoint(const FLakeTerrain& Terrain, const FVector2D& From, const FVector2D& To, bool bOnDeck)
+{
+	const FVector2D Shore = Terrain.ShorePoint(Terrain.YardAngle + FLakeTerrain::PierAngleOffset), In = Terrain.InlandNormal(Shore.X, Shore.Y);
+	const FVector2D Start = Shore + In * (FLakeTerrain::PierInlandMetres + 1.5f);
+	const FVector2D Me = From - Start;
+	const float Along = -FVector2D::DotProduct(Me, In), Beside = FMath::Abs(FVector2D::DotProduct(Me, FVector2D(In.Y, -In.X)));
+	if (bOnDeck || (Beside < 0.6f && Along > -1.5f && Along < 2.5f))
+	{
+		return To;
+	}
+	return NextWaypoint(Terrain, From, Start, true);
+}

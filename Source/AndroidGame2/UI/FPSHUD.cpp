@@ -2866,8 +2866,13 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 		// The last day's bosses, who come on top of the waves.
 		OutlinedText(FString::Printf(TEXT("+ the GIANT WITH BOW: %d HP, one arrow kills, shoots across the whole map"), FMath::RoundToInt(BowGiantRules::Health() * LevelPlans::LakeHealthFactor)),
 			FVector2D(W * 0.5f, H * 0.575f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
-		OutlinedText(FString::Printf(TEXT("then the BRUTE WITH THE AXE: %d HP, one blow kills, with %d FIRE BREATHERS: %d HP each"), FMath::RoundToInt(CastleSurvivalRules::BossBrute::Health * LevelPlans::LakeHealthFactor),
-			CastleSurvivalRules::FireFlyer::LakeCount, FMath::RoundToInt(CastleSurvivalRules::FireFlyer::Health(CastleSurvivalRules::FireFlyer::LakeWave) * LevelPlans::LakeHealthFactor)),
+		FString Brute = FString::Printf(TEXT("then the BRUTE WITH THE AXE: %d HP, one blow kills"), FMath::RoundToInt(CastleSurvivalRules::BossBrute::Health * LevelPlans::LakeHealthFactor));
+		if (CastleSurvivalRules::FireFlyer::LakeCount > 0)
+		{
+			Brute += FString::Printf(TEXT(", with %d FIRE BREATHERS: %d HP each"), CastleSurvivalRules::FireFlyer::LakeCount,
+				FMath::RoundToInt(CastleSurvivalRules::FireFlyer::Health(CastleSurvivalRules::FireFlyer::LakeWave) * LevelPlans::LakeHealthFactor));
+		}
+		OutlinedText(Brute,
 			FVector2D(W * 0.5f, H * 0.617f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	}
 	FString Extra = FString::Printf(TEXT("%d enemies in all, in %d waves: %s"), Plan.Total(), Plan.NumWaves(), *Plan.NextWaveText());

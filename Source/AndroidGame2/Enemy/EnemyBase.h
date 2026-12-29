@@ -224,6 +224,10 @@ private:
 	bool bFleeing = false;
 	bool bEntering = false;
 	FVector2D EntryPoint = FVector2D::ZeroVector;
+	/** That close to its entry point (metres) it has arrived there. */
+	static constexpr float EntryReached = 2.f;
+	/** How far inside the boundary wall (metres) its body no longer touches it. */
+	float BoundaryRoom() const;
 	float EnterTime = 0.f;
 	/** Seconds after which one held up out there is put on the grass. */
 	float EnterGiveUp = 10.f;

@@ -1447,6 +1447,10 @@ void ALakeShotDirector::Setup()
 		const struct { const TCHAR* Name; int32 Special; float Delay; } End[] = { { TEXT("33d_day14_giant_dead"), 13, 7.f }, { TEXT("33d2_day14_fire_breathers"), 53, 0.05f }, { TEXT("33d3_day14_fire_breathers_near"), 53, 0.05f }, { TEXT("33e_day14_brute_dead"), 14, 1.5f }, { TEXT("33e2_day14_all_flee"), 15, 5.f }, { TEXT("33e3_day14_crocodile"), 50, 1.2f }, { TEXT("33e4_day14_crocodile_near"), 50, 0.8f }, { TEXT("33e5_day14_crocodile_dead"), 51, 1.2f }, { TEXT("33f_day14_victory"), 15, 4.f } };
 		for (const auto& E : End)
 		{
+			if (E.Special == 53 && CastleSurvivalRules::FireFlyer::LakeCount == 0)
+			{
+				continue; // no fire breathers on the Lake for now
+			}
 			FShot X{ E.Name, Brief.View };
 			X.HudMode = 2;
 			X.Special = E.Special;
@@ -1513,14 +1517,13 @@ void ALakeShotDirector::Setup()
 		// The landmines going off under the player: on the pier, on the house's roof (Special 40; the last one kills).
 		const float A = T.YardAngle + FLakeTerrain::PierAngleOffset;
 		const FVector2D S = T.ShorePoint(A), In = T.InlandNormal(S.X, S.Y);
-		const FTransform Pier = Look(W(S - In * 3.f, 0.f) * FVector(1, 1, 0) + FVector(0, 0, O.Z + (FLakeTerrain::PierDeckZMetres + 1.1f) * 100.f), W(S - In * 20.f, 1.f));
 		const FVector2D RoofAt = Yard.ToWorld(H.X, H.Y + 4.f);
 		const FTransform Roof = Look(O + FVector(RoofAt.X, RoofAt.Y, T.HouseBaseZ() + 11.f) * 100.f, W(Yard.ToWorld(H.X, H.Y - 30.f), 0.f));
-		const struct { const TCHAR* Name; bool bRoof; float Delay; } Mines[] = { { TEXT("85a_mine_pier"), false, 0.12f }, { TEXT("85b_mine_pier"), false, 0.35f },
-			{ TEXT("85c_mine_pier"), false, 0.7f }, { TEXT("85d_mine_pier"), false, 1.4f }, { TEXT("85e_mine_roof"), true, 0.7f }, { TEXT("85f_mine_death"), false, 0.6f } };
+		const struct { const TCHAR* Name; float Delay; } Mines[] = { { TEXT("85a_mine_roof"), 0.12f }, { TEXT("85b_mine_roof"), 0.35f },
+			{ TEXT("85c_mine_roof"), 0.7f }, { TEXT("85d_mine_roof"), 1.4f }, { TEXT("85f_mine_death"), 0.6f } };
 		for (const auto& Mine : Mines)
 		{
-			FShot F{ Mine.Name, Mine.bRoof ? Roof : Pier };
+			FShot F{ Mine.Name, Roof };
 			F.HudMode = 2;
 			F.Special = 40;
 			F.Delay = Mine.Delay;

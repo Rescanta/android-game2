@@ -245,9 +245,20 @@ void AEnemyBase::EnterFromWoods(const FVector2D& EntryXY)
 {
 	bEntering = true;
 	EntryPoint = EntryXY;
+	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+	{
+		// (two flying side by side, a slanting edge: the point could lie at the wall or even outside it)
+		const FVector2D Origin(Lake->GetActorLocation());
+		EntryPoint = Origin + Lake->GetTerrain().MovedInside((EntryXY - Origin) / 100.f, BoundaryRoom() + EntryReached + 0.3f) * 100.f;
+	}
 	EnterTime = 0.f;
 	EnterGiveUp = FMath::Max(10.f, 5.f * FVector2D::Distance(FVector2D(GetActorLocation()), EntryXY) / FMath::Max(100.f, GetCharacterMovement()->MaxWalkSpeed));
 	IgnoreBoundary();
+}
+
+float AEnemyBase::BoundaryRoom() const
+{
+	return GetCapsuleComponent()->GetScaledCapsuleRadius() / 100.f + 0.5f + 0.3f; // half the wall's thickness, a little to spare
 }
 
 void AEnemyBase::TickEntering(float DeltaSeconds)
@@ -267,7 +278,9 @@ void AEnemyBase::TickEntering(float DeltaSeconds)
 	}
 	const FVector2D Me(GetActorLocation());
 	const FVector2D Metres = (Me - FVector2D(Lake->GetActorLocation())) / 100.f;
-	if (FVector2D::Distance(Me, EntryPoint) < 200.f || Lake->GetTerrain().DistanceInsideBoundary(Metres.X, Metres.Y) > 2.f)
+	// The wall is solid for it again only once its whole body is inside: shut out, it slid round the map along the wall for good.
+	const float Clear = Lake->GetTerrain().ClearOfBoundary(Metres);
+	if (Clear > BoundaryRoom() && (Clear > 2.f || FVector2D::Distance(Me, EntryPoint) < EntryReached * 100.f))
 	{
 		bEntering = false;
 		if (UPrimitiveComponent* Boundary = Lake->GetBoundary())
@@ -579,7 +592,10 @@ void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 		const FVector2D Origin(Lake->GetActorLocation());
 		const FVector2D Me = (FVector2D(GetActorLocation()) - Origin) / 100.f;
 		const FVector2D Goal = (FVector2D(Player->GetActorLocation()) - Origin) / 100.f;
-		Waypoint = Origin + EnemyNav::NextWaypoint(Lake->GetTerrain(), Me, Goal, true) * 100.f;
+		// (a giant is too wide for the pier: he walks up beside it)
+		auto IsOnDeck = [&](const APawn* P) { return Lake->IsOnPier(FVector2D(P->GetActorLocation())) && P->GetActorLocation().Z > Lake->GetActorLocation().Z + FLakeTerrain::PierDeckZMetres * 100.f; };
+		Waypoint = Origin + (IsOnDeck(Player) && GetSimpleCollisionRadius() < 70.f ? EnemyNav::PierWaypoint(Lake->GetTerrain(), Me, Goal, IsOnDeck(this))
+			: EnemyNav::NextWaypoint(Lake->GetTerrain(), Me, Goal, true)) * 100.f;
 		if (RouteThroughLakeCastle())
 		{
 			SenseTimer = FMath::Min(SenseTimer, 0.12f); // doorways and stairs come up fast in there

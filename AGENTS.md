@@ -50,7 +50,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   deep in the lake (`CrocodileRules::AttackDepthCm`, `FWatch`): no warning, never seen before, the player is frozen
   as it bursts out of the water in front of the camera and its jaws shut 0.35 s later = dead ("Eaten by a crocodile"
   on the death screen; invincibility survives it). The jellyfish it replaced are gone.
-  LANDMINES (`World/LandmineRules.h`): on the pier and on the house roof, dead at once. The eyes are INSIDE that blast (a sphere isn't drawn from inside), so
+  LANDMINES (`World/LandmineRules.h`): on the house roof, dead at once (none on the pier any more, user's wish: enemies walk out along it, `EnemyNav::PierWaypoint`; test `Enemy.PlayerOnThePier`). The eyes are INSIDE that blast (a sphere isn't drawn from inside), so
   `AShotEffects::SpawnLandmineBlast` bursts clumps of fire in rings round the player (yellow -> red -> black smoke) + fire flash (`GetBlastFlash`) + view shake. Shots `85*`.
   PIER: its deck is ONE box with the boards drawn on it (`T_PierDeck`, `tools/art/pier_deck.py` -> `tools/build-pier.sh`): real gaps between boards got thinner than a pixel far away and made a moire
   of bent dashes (the phone has no anti-aliasing; the same goes for any row of thin gaps or bars). Shot `07b_pier_deck`.
@@ -255,6 +255,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   enemies, shootable while carried, `AEnemyBase::PickUp/Release`, `AEnemyCreature::CarryPassenger`) and drops it
   ~3.5 m short of the player once within 13 m. Snakes from the forest (`SpawnRules::FClock`) and the lake come as always and don't count. EVERY enemy spawns across the lake from the STARTING POINT, wherever the player is (user's wish, 27 Dec 2026; but days 9, 12, 13, above), ALWAYS far behind the solid fog (nobody can be seen appearing, not even by somebody standing right at it;
   `SpawnRules::ChooseAcrossEntry`, `AcrossStart` 16 m past the boundary, flyers low, `FlyStartMaxHeight`) and out of it onto the grass (`AEnemyBase::EnterFromWoods`, every kind, flyers fly out; test `World.AcrossFromFog`); day 14's bosses too.
+  The edge's invisible wall lets each in until its whole body is inside (`AEnemyBase::BoundaryRoom`, `FLakeTerrain::ClearOfBoundary / MovedInside`: at a slanting edge some were shut out and slid round the map).
   Exceptions: day 6's waves 5 and 6 come out of the fog all round the map (`ESpawnFrom::AllRound`, `ChooseAroundEntry`, >= 40 m from the player); day 1's opening 4, passengers, the snake that climbs out of the lake, the hut's archers, the lake castle's spiders and the crocodile have their own places.
   SCORE = euros earned by killing (spending doesn't lower it); HIGHSCORE (`FHighscore`: best score + the level it
   reached) is recorded on level end, death and exit (kept in "LakeSaves" as BestScore / BestScoreLevel), shown big
@@ -277,7 +278,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`AFPSHUD::DrawBowGiantBar`). 5 s after his death the castle's BOSS BRUTE WITH THE AXE comes out of the woods too; once HE is
   dead the hut stops and the enemies flee into the woods (gone once in the fog) or hide in it; 5 s later the CROCODILE comes out of the lake, and ITS death wins the day (fanfare, banner, victory). Both bosses are extra
   (`bCountsForLevel` false: the waves go on around them) and always shown as orange dots on the minimap. Shots `33*`, `34`, `10m*`, `10n*`.
-  With the brute come 2 FIRE BREATHERS of Castle Defence (user's wish; `CastleSurvivalRules::FireFlyer::Lake*`, day 7's health x2.25, extra, `ALakeGameMode::SpawnLakeFireFlyers`): up behind the solid fog, then ACROSS OVER THE TOPS of the
+  NO FIRE BREATHERS ON THE LAKE FOR NOW (user's wish, 30 Dec 2026: `FireFlyer::LakeCount` 0; 2 brings them back, but then ~1 run in 5 one still flew far too high (35 m) on its way, test `LastDay.FireBreathers`). They came with the brute (`CastleSurvivalRules::FireFlyer::Lake*`, day 7's health x2.25, extra, `ALakeGameMode::SpawnLakeFireFlyers`): up behind the solid fog, then ACROSS OVER THE TOPS of the
   trees in the fog (user's wish; `FLakeTerrain::FogTreeTopMetres`, `AEnemyCreature::EnterOverTrees / TickOverTrees`) and down a long glide to the player; they needn't be killed, they flee with the others once he is dead. Test `LastDay.FireBreathers`, shots `33d2`, `33d3`.
   The day's waves are ENDLESS (`FLevelPlan::bEndless`: 10 spears, 2 giants + 8 spears, 10 spears...; the next as on every Lake day) until the brute
   with the axe is dead; no snakes / flyers / mosquitoes that day. ARCHERS IN THE HUT ON LEGS (`World/HutArchers.h` rules + `FHutGarrison`,

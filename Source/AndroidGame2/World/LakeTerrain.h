@@ -76,9 +76,15 @@ struct ANDROIDGAME2_API FLakeTerrain
 	bool IsWalkable(float X, float Y) const;
 	/** Distance (metres) from (X, Y) to the boundary along the inland direction; < 0 means outside. */
 	float DistanceInsideBoundary(float X, float Y) const;
+	/** Metres from P straight to the boundary wall (negative outside). */
+	float ClearOfBoundary(const FVector2D& P) const;
+	/** P itself, or moved in just far enough to be that many metres inside the boundary wall. */
+	FVector2D MovedInside(FVector2D P, float Metres) const;
 
 	/** Lake radius of the base ellipse in direction Theta (metres). */
 	float LocalRadius(float Theta) const;
+	/** The direction in from the boundary at P, and how far inside it P is. */
+	FVector2D BoundaryInward(const FVector2D& P, float& OutClear) const;
 	/**
 	 * Point at shore distance S along the ray at angle Theta. ShoreDistance() is linear along these rays, so a
 	 * grid of (Theta, S) never folds over itself (used for the forest shell mesh).
@@ -188,7 +194,7 @@ struct ANDROIDGAME2_API FLakeTerrain
 	/** True when MetresXYZ (feet position in metres) is on top of the brick house roof (not the wooden chicken hut). */
 	bool IsOnHouseRoof(const FVector& MetresXYZ) const;
 
-	/** The small wooden pier jutting out into the lake (BuildPier + landmine trigger). */
+	/** The small wooden pier jutting out into the lake (BuildPier). */
 	static constexpr float PierAngleOffset = 0.75f;
 	static constexpr float PierInlandMetres = 3.f;
 	static constexpr float PierLengthMetres = 18.f;

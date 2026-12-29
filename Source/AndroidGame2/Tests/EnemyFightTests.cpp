@@ -14,6 +14,8 @@
 #include "Game/CastleSurvivalRules.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/WorldSettings.h"
+#include "GameFramework/PlayerController.h"
+#include "Player/FPSCharacter.h"
 #include "World/LakeWorld.h"
 
 namespace EnemyFightTestsLocal
@@ -214,6 +216,78 @@ bool FFightInLakeTest::RunTest(const FString& Parameters)
 		AddInfo(FString::Printf(TEXT("%s goes in: hit at %.1f s, %.2f over water, %.0f cm/s, out at %.1f s"), K.Name, HitAt, Lowest, Speed, OutAt));
 		Foe->Destroy();
 		Ashore->Destroy();
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlayerOnPierTest, "AndroidGame2.Enemy.PlayerOnThePier", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FPlayerOnPierTest::RunTest(const FString& Parameters)
+{
+	using namespace EnemyFightTestsLocal;
+	FFightWorld Test;
+	const FLakeTerrain& T = Test.Lake->GetTerrain();
+	const FVector2D Origin(Test.Lake->GetActorLocation());
+	const FVector2D Shore = T.ShorePoint(T.YardAngle + FLakeTerrain::PierAngleOffset), In = T.InlandNormal(Shore.X, Shore.Y), Along(In.Y, -In.X);
+	APlayerController* PC = Test.World->SpawnActor<APlayerController>();
+	AFPSCharacter* Player = Test.World->SpawnActor<AFPSCharacter>(AFPSCharacter::StaticClass(), Test.Lake->GetPlayerSpawnTransform());
+	PC->Possess(Player);
+	const struct { TSubclassOf<AEnemyBase> Class; float Metres; const TCHAR* Name; } Kinds[] = {
+		{ AEnemyCreature::StaticClass(), 0.f, TEXT("spear enemy") }, { AEnemyCreature::StaticClass(), 4.f, TEXT("4 m giant") }, { AEnemyCreature::StaticClass(), 8.f, TEXT("8 m giant") },
+		{ AEnemyCreature::StaticClass(), -1.f, TEXT("brute with the axe") }, { ASnakeEnemy::StaticClass(), 0.f, TEXT("snake") }, { ASpiderEnemy::StaticClass(), 0.f, TEXT("spider") } };
+	// The player at the very end of the pier and half way; they come from the grass straight behind it and from the shore well beside it.
+	for (const auto& K : Kinds)
+	{
+		for (const float Out : { 14.f, 6.f })
+		{
+			for (const float Beside : { 0.f, 25.f })
+			{
+				const float DeckZ = Test.Lake->GetActorLocation().Z + FLakeTerrain::PierDeckZMetres * 100.f;
+				const FVector Stand(Origin + (Shore - In * Out) * 100.f, DeckZ + Player->GetSimpleCollisionHalfHeight() + 6.f);
+				Player->SetActorLocation(Stand, false, nullptr, ETeleportType::TeleportPhysics);
+				Player->GetCharacterMovement()->StopMovementImmediately();
+				Player->SetHealth(1000.f);
+				const FVector2D XY = Origin + (Shore + In * 16.f + Along * Beside) * 100.f;
+				const float Scale = K.Metres < 0.f ? CastleSurvivalRules::BossBrute::Scale : FMath::Max(1.f, K.Metres / 2.f);
+				const FTransform At(FVector(XY, Test.Lake->GetGroundZ(XY) + 90.f * Scale + 25.f));
+				AEnemyBase* E = Test.World->SpawnActorDeferred<AEnemyBase>(K.Class, At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+				if (AEnemyCreature* C = Cast<AEnemyCreature>(E))
+				{
+					if (K.Metres < 0.f)
+					{
+						C->MakeCastleBossBrute();
+					}
+					else if (K.Metres > 0.f)
+					{
+						C->SetKind(EEnemyKind::Giant, K.Metres);
+					}
+				}
+				E->FinishSpawning(At);
+				float CloseHit = -1.f, Nearest = 1000.f;
+				bool bOnDeck = true;
+				for (int32 i = 0; i < 60 * 40 && CloseHit < 0.f; ++i)
+				{
+					Test.Step();
+					const float Apart = FVector::Dist2D(E->GetActorLocation(), Player->GetActorLocation()) / 100.f;
+					Nearest = FMath::Min(Nearest, Apart);
+					// A blow, not the spear or stone thrown from the bank.
+					CloseHit = Apart < 2.f + 2.f * Scale && Player->GetHealth() < Player->GetMaxHealth() ? i / 60.f : CloseHit;
+					if (i == 30)
+					{
+						bOnDeck = Player->GetHealth() > 0.f && Player->GetActorLocation().Z > DeckZ;
+					}
+					if (CloseHit < 0.f && !Player->IsDead())
+					{
+						Player->SetHealth(1000.f);
+					}
+				}
+				TestTrue(TEXT("the player stands on the pier unharmed"), bOnDeck);
+				const FString What = FString::Printf(TEXT("%s hits the player %.0f m out on the pier (from %.0f m beside it): after %.1f s, nearest %.1f m, wading %d, dead %d"), K.Name, Out, Beside, CloseHit, Nearest, E->IsWading(), Player->IsDead());
+				AddInfo(What);
+				TestTrue(What, CloseHit > 0.f);
+				E->Destroy();
+				Player->Revive(Test.Lake->GetPlayerSpawnTransform());
+			}
+		}
 	}
 	return true;
 }
