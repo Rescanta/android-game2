@@ -112,6 +112,15 @@ bool FLabyrinthRulesTest::RunTest(const FString& Parameters)
 			Mazes.Add(MazeOf(Level));
 			TestEqual(TEXT("there and back"), LevelOf(MazeOf(Level)), Level);
 		}
+		for (int32 Level = 2; Level <= TotalLevels; ++Level)
+		{
+			TestTrue(TEXT("each scores more than the one before"), LevelScores[Level - 1] > LevelScores[Level - 2]);
+		}
+		TestEqual(TEXT("nothing beaten: no score"), TotalScore({}), 0);
+		TestEqual(TEXT("levels 1 and 3 beaten"), TotalScore({ 50.0, 0.0, 70.0 }), LevelScores[0] + LevelScores[2]);
+		TArray<double> AllTimes;
+		AllTimes.Init(10.0, TotalLevels);
+		TestEqual(TEXT("all beaten"), TotalScore(AllTimes), MaxScore());
 		TestTrue(TEXT("every maze once"), Mazes.Num() == TotalLevels && !Mazes.Contains(0) && !Mazes.Contains(TotalLevels + 1));
 		TestTrue(TEXT("the garden first, the one nobody finds out of last"), MazeOf(1) == 2 && MazeOf(TotalLevels) == 13);
 

@@ -117,6 +117,7 @@ public:
 	int32 GetLabyrinthLevel() const { return LabyrinthLevel; }
 	int32 GetLabyrinthHighestReached() const { return LabyrinthRules::NormalizeReached(LabyrinthHighestReached); }
 	int32 GetLabyrinthLevelsBeaten() const { return LabyrinthRules::NumBeaten(LabyrinthBestTimes); }
+	int32 GetLabyrinthScore() const { return LabyrinthRules::TotalScore(LabyrinthBestTimes); }
 	double GetLabyrinthBestTime(int32 Level) const { return LabyrinthRules::BestTimeFor(LabyrinthBestTimes, Level); }
 	double GetLabyrinthElapsed() const { return LabyrinthElapsed; }
 	/** What the labyrinth has just told the player ("RED KEY!", "LOCKED ..."), empty = nothing; Key = its colour (-1 = white). */
