@@ -32,14 +32,14 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (ready to animate a walk later). The meshes don't collide; invisible boxes (`ChickenHutRules::CollisionBoxes`:
   walls, roof, ramp under the steps) and leg capsules do (per-triangle collision isn't built in the -nullrhi tests).
   Casts real sun shadows (cinematic flag) so the room is shaded; warm point light inside.
-  There ONLY on Lake days with archers in it (user's wish: days 5-12; `HutArcherRules::IsHutOnDay`, `ALakeWorld::IsChickenHutOnDay`, `AChickenHut::SetPresent`; hut shots bring it back).
-  ARCHERS hold it (`World/HutArchers.h`, `FHutGarrison::ToCome`, how many: `HutArcherRules::CountOnDay` = 14 on day 5, 18 on day 6, 12 on day 7, 18 on days 8-11; day 12 without end): 2 on the porch shoot, 2 wait
+  There ONLY on Lake days with archers in it (user's wish: days 5-9 and 14, only missions with "d" in the user's list; `HutArcherRules::IsHutOnDay`, `ALakeWorld::IsChickenHutOnDay`, `AChickenHut::SetPresent`; hut shots bring it back).
+  ARCHERS hold it (`World/HutArchers.h`, `FHutGarrison::ToCome`, how many: `HutArcherRules::CountOnDay` = 14 on day 5, 18 on day 6, 12 on day 7, 18 on days 8 and 9; day 14 without end): 2 on the porch shoot, 2 wait
   inside; a fallen one outside is replaced from inside and a new one appears inside until all have come. On top of the waves (which go on around them,
-  `FLevelPlan::HutArchers`), but the day can't end before all are dead; objective in the briefing, "N left" on the HUD. Shots `03i_hut_archers`, `35*` (briefings of days 1, 4-8 and 11, day 6 played).
+  `FLevelPlan::HutArchers`), but the day can't end before all are dead; objective in the briefing, "N left" on the HUD. Shots `03i_hut_archers`, `35*` (briefings of days 1 and 4-13, day 6 played).
   It WALKS (`World/ChickenHutWalk.h/.cpp` plain C++ + tests; `AChickenHut::Tick`): from where it was built it walks
   1.6 m/s along the meadow (`FHutRoute`, `WalkAngle` 0.4 rad round the lake at the hut's shore distance), turns round
   on the spot, walks back, turns round and goes again, forever, NEVER standing still (user's wish), on every day but the last.
-  DAY 12 it HUNTS the player (user's wish; `World/ChickenHutHunt.h/.cpp` `FHutHunt`, plain C++; `AChickenHut::SetHunting`, test `LastDay.HutHunt`): it stands still while both archers' posts on the porch
+  DAY 14 it HUNTS the player (user's wish; `World/ChickenHutHunt.h/.cpp` `FHutHunt`, plain C++; `AChickenHut::SetHunting`, test `LastDay.HutHunt`): it stands still while both archers' posts on the porch
   see the player from a comfortable distance (goes for 200 m, moves again past 250 m, though arrows reach further, so one step away never helps); hidden for 1 s or too far, it turns or walks (2.5x pace, fells trees
   in its way) to the nearest place where both do; if there is none (inside the house) it prowls close by. The STAIR WAS
   REMOVED (user's wish; the porch can't be reached on foot; `Stair*` numbers in the rules are leftovers).
@@ -95,7 +95,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   Offscreen check: `tools/shots.sh -sunstage=N [-shots=01,30] [-dumpshadows]` (`Saved/shadows_N.pgm`).
 - **SURVIVAL map choice** (main menu EXTRAS -> SURVIVAL -> `EMenuScreen::SurvivalMaps`, `AFPSHUD::DrawSurvivalMaps`,
   `Game/SurvivalMaps.h` + tests): three cards side by side, each a picture of the map + its name + record/status:
-  FOG (= SURVIVAL below), RUINS (= SURVIVAL 2 below), and GRAND CASTLE (= Floor 1 full + Floor 2 Part 1 below).
+  FOG (= SURVIVAL below), RUINS (= SURVIVAL 2 below), and GRAND CASTLE (= Floor 1 full + Floor 2 full below).
   The castles' cards (GRAND CASTLE, BIG CASTLE) say "NO ENEMIES CREATED YET" instead of a record (user's wish; `SurvivalMaps::HasEnemies`: change it once they have some).
   Pictures = offscreen renders cropped to 768x432 in `SourceArt/MapPreviews/T_Map*.jpg` -> `tools/build-previews.sh`
   -> `/Game/UI/T_MapFog`, `T_MapRuins`, `T_MapGrandCastle`, `T_MapNothingness` (`/Game/UI` in `DirectoriesToAlwaysCook`).
@@ -195,8 +195,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **GRAND CASTLE mode** (GRAND CASTLE card of the SURVIVAL map choice; `World/GrandCastleLayout.h/.cpp` + `World/LakeWorldGrandCastle.cpp` + `World/CastleTorches.h/.cpp` + `Tests/GrandCastleTests.cpp`):
   multi-storey medieval mega-castle (`?GrandCastle` on `/Game/Maps/Lake`, built 100% from existing in-game castle textures/materials/meshes, `World.OnlyOwnScenery` verified, zero downloaded images):
   **Floor 1 (complete 4/4)** = 128 × 128 m = 16,384 m² footprint (~14,778 m² walkable interior across 36 named torchlit halls in a 6 × 6 grid) +
-  **Floor 2 (Part 1 / 4 — SW Quarter)** = 64 × 64 m = 4,096 m² directly above Floor 1 Part 1 (9 upper-storey halls: SW Upper Bastion, South Barbican Gallery, SW Upper Stairwell, West Upper Cloister, Royal Audience Hall, Lords Dining Gallery, Scholars Scriptorium, Upper Grand Colonnade, Upper Rotunda SW; total 20,480 m², 45 halls).
-  Connected by an open double-height switchback grand stone staircase in `SW Grand Stairwell` (`Z = 0.50 -> 3.80 -> 7.10 m`) with Floor-2 stairwell well balustrades, plus 3 gated Floor 1->2 staircases (NW/SE/NE), 6 sealed Floor-2 North/East expansion portals (ready for Floor 2 Parts 2–4), and a gated starter staircase in `SW Upper Stairwell` rising toward Floor 3 (`Z = 7.10 -> 10.40 m`, `FloorZ(2) = 13.7 m`). Features 84 pointed-Gothic arched doorways, barred Gothic lancet windows, 300+ wall torches + 60+ standing braziers + 5 blazing stone hearths rendered via animated `UCastleFlameComponent` (`M_Flame` flipbook; one mesh per 32 m square and storey, only those that could be in the picture are animated, past 45 m every 3rd frame) + BAKED TORCH LIGHT (below), no lamp at all + warm ambient capture dome (`GrandCastleAmbientDome`). Drops straight in (no start shop/briefing) with Pistol + Knife + 20,000 € (shop via pause menu), **no enemies yet** (single player; MULTIPLAYER has waves here), `EMusicMode::Castle`, and a floor-aware square floor-plan minimap (`DrawGrandCastleMap`) that switches automatically between Floor 1 and Floor 2 by player height. Offscreen: `SHOTS_MAP="/Game/Maps/Lake?GrandCastle" tools/shots.sh` (shots `90..99f_grand_castle*`).
+  **Floor 2 (complete 4/4)** = 128 × 128 m = 16,384 m² directly above Floor 1 (36 named upper-storey halls across all 4 quarters — SW/NW/SE/NE, including Royal Audience Hall, High Cathedral Gallery, High Royal Council, Upper Royal Chapel, Crown Treasury Hall, Grand Imperial Ballroom, and all 4 Upper Rotunda lobes; **total 32,768 m², 72 halls**).
+  Connected by **4 open double-height switchback grand stone staircases** (`SW`, `NW`, `SE`, `NE` Grand Stairwells, `Z = 0.50 -> 3.80 -> 7.10 m`) with Floor-2 stairwell well balustrades, plus **4 gated starter staircases** in the Floor-2 Upper Stairwells rising toward Floor 3 (`Z = 7.10 -> 10.40 m`, `FloorZ(2) = 13.7 m`). Features 144 pointed-Gothic arched doorways, barred Gothic lancet windows, 500+ wall torches + 100+ standing braziers + 10 blazing stone hearths (882 flames rendered via animated `UCastleFlameComponent` `M_Flame` flipbook in 32 view-culled groups — one mesh per 32 m square and storey, past 45 m every 3rd frame) + BAKED TORCH LIGHT (`Content/BakedLight/GrandCastle.bakedlight`, 736 emitters), no lamp at all + warm ambient capture dome (`GrandCastleAmbientDome`). Drops straight in (no start shop/briefing) with Pistol + Knife + 20,000 € (shop via pause menu), **no enemies yet** (single player; MULTIPLAYER has waves here), `EMusicMode::Castle`, and a floor-aware square floor-plan minimap (`DrawGrandCastleMap`) that switches automatically between `FLOOR 1 (FULL)` and `FLOOR 2 (FULL)` by player height. Offscreen: `SHOTS_MAP="/Game/Maps/Lake?GrandCastle" tools/shots.sh` (shots `90..99j_grand_castle*`).
 - **Enemy: spear creature** (user's concept picture: olive scaly skin, huge eyes, big ears, toothy grin; brown-tinted
   body (`MI_Skin` tint) for contrast with the grass, made 2x thicker than the original slim build, oval feet with toes). NATURAL SPEEDS (user's wish: what the clips really cover at each one's size, no sliding feet, no slow motion): walks 300, runs 650 cm/s (`FCreatureBrain::WalkSpeed / ChaseSpeed`), a BRUTE runs 770 = the player's walk,
   a RUNNER 1386 (`VariantRules::SpeedFactor`), giants see GAIT. Throws one spear, draws a second from its back and fights in melee with the game's ORIGINAL SLOW ATTACKS (user's wish: throw 0.75 s, stab 0.4 s wind-up, one every 1.4 s) and STANDS STILL meanwhile;
@@ -212,7 +212,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (user's wish): EXTRAS is always in the main menu; the store version has its own lock on it (below).
 - **STORE VERSION** (Google Play; a separate build target, the phone build has NO lock and keeps its codes):
   `AndroidGame2Store.Target.cs` defines `GUNS_STORE_BUILD=1` -> `DayLock::IsStoreBuild()` (`Game/DayLock.h` + `Tests/DayLockTests.cpp`;
-  development builds: `-storebuild`). ONLY EXTRAS (every mode but the Lake) is locked, opened by PAYING or, for free, 14 days after Lake MISSION 4 was first beaten (user's wish; all 12 Lake missions
+  development builds: `-storebuild`). ONLY EXTRAS (every mode but the Lake) is locked, opened by PAYING or, for free, 14 days after Lake MISSION 4 was first beaten (user's wish; all 14 Lake missions
   are free; `DayLock::FState::BeginWait / Update`, phone clock, `DayWaitStart` in "LakeSaves"; who had beaten it before starts waiting at the next launch; countdown on the lock screen and under EXTRAS). The payment: 1 € (`UNLOCK EXTRAS`, `DayLock::BuyLabel`: the price only as Google Play tells it, by country, never a made-up one; `EMenuScreen::ExtrasLocked`; shot `19v`). TEST open. State in "LakeSaves" (`bFullGame`; `LastOpenDay` = `DayLock::WaitedOut`: the wait is over, also the
   older versions' 41 days). No cheat codes, code list, size or build / feature lines in it; PRIVACY screen in its main menu (Google wants the policy in the app).
   REVIEW CODE (button on PRIVACY; for Google's reviewers, who must see the paid parts without paying): the right code opens everything and makes the cheat codes work
@@ -236,22 +236,25 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   `FWaveRun`, `ALakeGameMode`): before each level a BRIEFING lists what must be killed ("40 enemies with spears",
   "12 flying enemies, 5 giants..."; `FLevelPlan::ObjectiveLines`), world paused, CONTINUE starts it. A level is a list of
   waves: the next wave comes once no more than `FWave::NextAt` enemies are left (0 = all dead; `FWaveRun::Advance`), at most `FWave::MaxAlive` live at once (`FWaveRun::CanPlace`; the rest wait in the queue); all waves dead -> level won ("ALL ENEMIES
-  KILLED!", 3 s, then the level-end screen). No timer: the HUD shows "Killed X / Y" + "Wave a / b". Levels the user
-  wrote down are `LevelPlans::Custom`: DAYS 1-8 ARE THE USER'S OWN LIST (28 Dec 2026), kept in the user's shorthand in `LevelPlan.cpp` (`Missions`, `LevelPlans::Parse`; test `Level.One` = the same list as numbers). SHORTHAND (the user writes missions like this): waves apart by commas;
-  a number alone = spear enemies, x archers, y flyers, z giants, t1 walking trees, t2 twisted trees, a golden anaconda, b giant with bow, c the big brute with the axe (b, c: day 12 only, not in `Parse`), d archers in the hut (on top of the waves), e brutes, s spiders; "6aaa(max14)" = the next
+  KILLED!", 3 s, then the level-end screen). No timer: the HUD shows "Killed X / Y" + "Wave a / b". `LevelPlans::Make`: ALL 14 DAYS ARE THE USER'S OWN LIST (28-29 Dec 2026), kept in the user's shorthand in `LevelPlan.cpp` (`Missions`, `LevelPlans::Parse`; test `Level.One` = the same list as numbers). SHORTHAND (the user writes missions like this): waves apart by commas;
+  a number alone = spear enemies, x archers, y flyers, z giants, t1 walking trees, t2 twisted trees, a golden anaconda, b giant with bow, c the big brute with the axe (b, c: day 14 only, not in `Parse`), d archers in the hut (on top of the waves; no d = no hut that day), e brutes, f runners (the user's "speedster"), s spiders; "6aaa(max14)" = the next
   wave comes when 6 are left, at most 14 of the waves alive at once. Day 1: `4, 6, 10, 8 2x` 4aaa(max10); 2: `6 3x, 8 2x, 5 5x, 3 7x` 6aaa(max14); 3: `8 3y, 4 6y, 5 6y, 3 9y, 9y` 6aaa(max14); 4: `1z 8, 9y, 9y, 2z 9y` 3aaa; 5: 5 times `1z 9y`, 14d 6aaa(max12);
-  6 (night): `8 3y, 5 6y, 8 6x, 1z, 20t1, 20t2 1a`, 18d 6aaa(max11), from wave 4 on 0aaa(max21), from wave 5 on out of the fog all round the lake (`FSpawnUnit::bAround`); 7: `3e 8x, 6e 4x, 10e, 10x 1z`, 12d 6aaa(max12); 8: `18, 12, 10 2z, 10, 3z 10`, 18d 10aaa(max18).
+  6 (night): `8 3y, 5 6y, 8 6x, 1z, 20t1, 20t2 1a`, 18d 6aaa(max11), from wave 4 on 0aaa(max21), from wave 5 on out of the fog all round the lake (`ESpawnFrom::AllRound`); 7: `3e 8x, 6e 4x, 10e, 10x 1z`, 12d 6aaa(max12); 8: `18, 12, 10 2z, 10, 3z 10`, 18d 10aaa(max18);
+  9: 3 times `7e 3x`, `4e 7x`, 18d 5aaa(max12); 10: 5 times `30` 29aaa(max30); 11: 5 times `4z` 3aaa(max4); 12: `1f, 10e 6x, 10e 1a 6x, 10e 6x, 10e 6x 1a, 10e 6x`; 13: `2f, 10e 6y, 1z 10e 6y, 10e 6y, 10e 6y 1z, 10e 6y` (12 and 13: the next once all are dead);
+  14 (was 12): LAKE DAY 14 BOSSES below; it keeps the afternoon sun it had as the 12th (`DayRules::LastLevelStage`).
+  CALM STARTS (`FWave::Delay`, `FWaveRun::Calm / IsQuiet`; test `Level.CalmStart`, `Level.CalmStartPlayed`): day 9: 15 s, 1 runner out of the nearest fog, 10 s after its death 3 more, 10 s after theirs wave 1 (`FLevelPlan::Intro`: those two aren't counted as waves on screen); days 12 and 13: 10 s before and after wave 1.
+  Until the calm is over nothing else comes either: no snakes, no archers in the hut.
+  DAYS 9, 12, 13 COME FROM NEAR THE PLAYER (user's wish; `ESpawnFrom::Player`, `SpawnRules::FCloseShare`, `ChooseCloseEntry`): 4 of every 5 units of the waves out of the fog 60-80 m from the player (~90 m in the wide yard: the nearest fog), with a clear run to them, the
+  fifth across the lake from the PLAYER; none near (inside the house / lake castle): across too. Day 13's giants: wave 3's across, wave 5's near. Day 9's runners: the nearest fog of all that is at least 40 m away. All kinds start 16 m past the boundary (`AcrossStart`). Test `World.AcrossFromFog`.
   On days 1 and 4 the whole first wave must die first. ENEMY COUNT scales both limits too. Flyers' passengers (`LevelPlans::AddPassengers`): by turns one of the wave's own spear creatures and a snake, an extra enemy (user's wish to keep them).
   Day 1's first 4 = an OPENING WAVE (`FWave::bOpening`, `ALakeGameMode::SpawnOpeningWave`, `SpawnRules::OpeningSpawns`; test `Level.OpeningWave`) already on the map when the player can move, 1 arriving after ~30 s, 3 after ~60 s;
-  until the player's own first kill a red arrow at the top turns towards the closest enemy, "closest enemy: N m" under it: `Game/EnemyPointer.h`, `AFPSHUD::DrawEnemyPointer`, test `Level.EnemyPointer`, shots `36a`, `36b`); days 9-11 are computed
-  (`LevelPlans::Make`): what the old 7-minute day spawned (`SevenMinuteCount`, the old `SpawnRules` clocks over 5 min; old day = level - 3, `OldDay`) in waves of 10, groups interleaved, at most 6 waves (`MaxWaves`), one giant in wave 1, the next wave once all are dead.
+  until the player's own first kill a red arrow at the top turns towards the closest enemy, "closest enemy: N m" under it: `Game/EnemyPointer.h`, `AFPSHUD::DrawEnemyPointer`, test `Level.EnemyPointer`, shots `36a`, `36b`).
   ALLIES (user's wish; `FLakeAllies`, test `Level.Allies`): the FIGHTER and the MACHINE GUNNER each help on ONE random mission of 5-8, never the same one, and on no other; drawn at every new game, kept in the save (`FighterMission`, `GunnerMission`; older saves draw when loaded).
-  Every 3rd wave of a computed level is a BIG WAVE (`LevelPlans::BigWave`: 3 flyer trios, 4 RUNNERS (small, yellow,
-  fast, weak, full damage (user's wish)), 2 BRUTES (big, dark red, 15x health), 2 WALKING TREES (`Enemy/TreeEnemy`)). Flyers always come in 3s; the lowest of each trio CARRIES a spear creature or a snake (counted
+  Flyers always come in 3s; the lowest of each trio CARRIES a spear creature or a snake (counted
   enemies, shootable while carried, `AEnemyBase::PickUp/Release`, `AEnemyCreature::CarryPassenger`) and drops it
-  ~3.5 m short of the player once within 13 m. Snakes from the forest (old clock) and the lake come as always and don't count. EVERY enemy spawns across the lake from the STARTING POINT, wherever the player is (user's wish, 27 Dec 2026), ALWAYS far behind the solid fog (nobody can be seen appearing, not even by somebody standing right at it;
-  `SpawnRules::ChooseAcrossEntry`, `AcrossStart` 16 m past the boundary, flyers low, `FlyStartMaxHeight`) and out of it onto the grass (`AEnemyBase::EnterFromWoods`, every kind, flyers fly out; test `World.AcrossFromFog`); day 12's bosses too.
-  Exceptions: day 6's waves 5 and 6 come out of the fog all round the map (`ChooseAroundEntry`, >= 40 m from the player); day 1's opening 4, passengers, the snake that climbs out of the lake, the hut's archers, the lake castle's spiders and the crocodile have their own places.
+  ~3.5 m short of the player once within 13 m. Snakes from the forest (`SpawnRules::FClock`) and the lake come as always and don't count. EVERY enemy spawns across the lake from the STARTING POINT, wherever the player is (user's wish, 27 Dec 2026; but days 9, 12, 13, above), ALWAYS far behind the solid fog (nobody can be seen appearing, not even by somebody standing right at it;
+  `SpawnRules::ChooseAcrossEntry`, `AcrossStart` 16 m past the boundary, flyers low, `FlyStartMaxHeight`) and out of it onto the grass (`AEnemyBase::EnterFromWoods`, every kind, flyers fly out; test `World.AcrossFromFog`); day 14's bosses too.
+  Exceptions: day 6's waves 5 and 6 come out of the fog all round the map (`ESpawnFrom::AllRound`, `ChooseAroundEntry`, >= 40 m from the player); day 1's opening 4, passengers, the snake that climbs out of the lake, the hut's archers, the lake castle's spiders and the crocodile have their own places.
   SCORE = euros earned by killing (spending doesn't lower it); HIGHSCORE (`FHighscore`: best score + the level it
   reached) is recorded on level end, death and exit (kept in "LakeSaves" as BestScore / BestScoreLevel), shown big
   in the main menu, "NEW HIGHSCORE!" on the level-end / death screens. Level won: +40% of max health. A level has one fixed sun stage (see Sun
@@ -261,7 +264,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   with echoes off the forest and lake).
 - **ENEMY HEALTH x1.5 IN EVERY MODE, x2.25 ON THE LAKE DAYS** (user's wish; `LevelPlans::EnemyHealthFactor / LakeHealthFactor`, `ALakeGameMode::EnemyHealthFactor`, applied with the difficulty in `AEnemyBase::ApplyDifficultyHealth`):
   every enemy, bosses / snakes / spiders / hut archers included, has that many times the health written in this file (so kills pay as much more too, `Rewards::Payout`). Briefings and INFO show the real health. Which castle flyers can grab goes by the health without it.
-- **LAKE DAY 12 BOSSES** (`FLakeFinale` + `BowGiantRules` / `FBowGiantBrain` in `Enemy/BowGiant.h`, `ALakeGameMode::TickLakeFinale`,
+- **LAKE DAY 14 BOSSES** (`FLakeFinale` + `BowGiantRules` / `FBowGiantBrain` in `Enemy/BowGiant.h`, `ALakeGameMode::TickLakeFinale`,
   `Tests/BowGiantTests.cpp`): as the day starts the **GIANT WITH BOW** (6 m, 5x that height's health = 18750) walks OUT OF THE
   WOODS (`SpawnRules::ChooseAcrossEntry`: starts in the fog across the lake, `EnterFromWoods` lets him through it).
   Model `SourceArt/Meshy/BowGiant` = the Titan body dressed by `tools/art/bow_giant.py` (blue trousers, brown boots) with the
@@ -283,19 +286,19 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   With the special items: confused bosses hurt only other enemies (never the player / allies), a clear-headed boss ignores confused
   enemies while the player lives, and the swap gun does nothing to a boss still in the woods (`AEnemyBase::CanBeSwapped`).
 - **BOSS BRUTE WITH THE AXE** (`CastleSurvivalRules::BossBrute`, `AEnemyCreature::MakeCastleBossBrute`; castle day 9 wave 6, once that wave's flyers left = its size - 1 (`BossBruteComes`), and Lake
-  day 12): 2x a brute's size, 150000 HP, one blow kills (player and allies);
+  day 14): 2x a brute's size, 150000 HP, one blow kills (player and allies);
   being hit never slows, stops or pushes him (no flinch, `CanBePushed` false: the gunner's kick too). Two attacks with the user's clips (`A_Swampling_AxeChop / _AxeLeap`,
   carried over by `tools/art/retarget_clip.py`): an overhead CHOP (he stops for it, 0.45 s) and his long pounce (3 m high, 5 m
   far) ending in the same blow as he LANDS. The pounce is aimed
   right in front of the victim (`LeapDistance`, up to 5 m; it used to fly over anyone near). Whoever stands closer than the axe comes down is shoved out
   under it in the last 0.2 s of the wind-up (`ShoveUnderAxe`, root motion; `StrikeWithAxe`, test `Enemy.BossBruteAxe`). In the castle he comes in through the broken back gate, bent low under its arch and through the
   hall, and so he walks through the cloisters and the storeys below after whoever hides there (`StoopsAt`, smaller capsule). Shots `66*`.
-- **Lake VICTORY screen** (day 12 beaten): exact time played to 1/100 s in the biggest letters + each day's own time (`FRunStats`, `DaySeconds`, only while playing, stops the moment the
+- **Lake VICTORY screen** (day 14 beaten): exact time played to 1/100 s in the biggest letters + each day's own time (`FRunStats`, `DaySeconds`, only while playing, stops the moment the
   level is won), kills, the player's own kills by headshot, euros; kept in the saves (older saves: only the days since are counted, said under the time; shot `19r`). PLAY DAY 1 / a save made
   there starts all three from 0. Shot `19p_lake_victory`.
 - **Minimap** (`AFPSHUD::DrawMinimap`, top, left of centre): the whole map north up, the lake, the player as a BIG
   BLUE dot with a pointer the way they face, allies green; the wave's enemies as red dots only once 3 or fewer
-  of ANY wave are left (user's wish), and all through day 1's opening wave (`FWaveRun::RevealsEnemies`; shot `36_day01_last_three`); on the Lake the whole map is hidden while it has no enemy (or day 12 boss) to show (user's wish). In SURVIVAL a square map of the field instead (`DrawSurvivalMap`).
+  of ANY wave are left (user's wish), and all through day 1's opening wave (`FWaveRun::RevealsEnemies`; shot `36_day01_last_three`); on the Lake the whole map is hidden while it has no enemy (or day 14 boss) to show (user's wish). In SURVIVAL a square map of the field instead (`DrawSurvivalMap`).
 - **3D models (user-made in Meshy, rigged + running clip)**: `SourceArt/Meshy/Swampling` ("Worried Swampling", Dec
   2026 = the SPEAR CREATURE, its BRUTE + RUNNER variants too (same tint / size as before, `VariantRules`); clips Run,
   RunFast (the RUNNER's run, `CreatureAnimRules::RunFastClipSpeed`), Walk, Death (backwards) + DeathForward, one of the
@@ -309,7 +312,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   `Titan_anims_jump.fbx` -> `A_Titan_Jump`, was carried over from the older giant by `tools/art/retarget_clip.py`; made IN
   PLACE by `meshy_prep.py` (`IN_PLACE`: the hips' forward travel is cancelled, their rise kept); the giant plays it when a
   big stone lies on his path, `FGiantJump`). GAIT (`GiantGait`): natural to his size, the bigger the faster (user's wish; `GiantGait::WalkSpeed / RunSpeed`: 4 m 3.4 / 9.7 m/s, 6 m 5 / 14.6,
-  8 m 6.7 / 19.5; the player walks 7.7, runs 15.4). He WALKS up and RUNS for good once he sees his target within 50 m (in the Labyrinth 15 m), is hurt, or a shot / a hurt fellow is near (`AEnemyCreature::UpdateGiantPace`, `OnAlerted`; day 12's giant with the bow too); 4.5 m/s in the castle's rooms;
+  8 m 6.7 / 19.5; the player walks 7.7, runs 15.4). He WALKS up and RUNS for good once he sees his target within 50 m (in the Labyrinth 15 m), is hurt, or a shot / a hurt fellow is near (`AEnemyCreature::UpdateGiantPace`, `OnAlerted`; day 14's giant with the bow too); 4.5 m/s in the castle's rooms;
   and `SourceArt/Meshy/Shadow` ("Hunger's Shadow" = the FIGHTER ally; its slash / thrust clips are dropped at import,
   `meshy_prep.py` `SKIP`, the user never wants them used). `MODELS="Shadow" tools/build-models.sh` re-imports only
   the named models.
@@ -410,7 +413,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   the END of `EWeapon`, saves keep them by number, so the normal RIFLE comes after `Thighs`; `LooksLike(W)` = the normal gun whose model / shot / sound they share). NEW GAME (and PLAY DAY 1 after a
   victory) asks BEFORE the start shop (user's wish; `bShopAfterChoice`; PLAY DAY 1 has no start shop: the briefing follows) (`EMenuScreen::SpecialChoice`, `ALakeGameMode::ShowSpecialChoice / ChooseSpecial`, can't be skipped; user's wish: "CHOOSE ONE" over 15 pictograms + the NONE sign, each with a one-word name (`SpecialRules::ShortName`);
   what an item does and the days are told once it is tapped; `AFPSHUD::DrawSpecialSign`, silhouettes made from the weapon models by `Player/WeaponPictogram`): NONE = nothing for
-  11 days, all but INSTINCT lie near the spawn on day 12 (`GroundSpot`, by hand: dry, clear of the yard's stones), or ONE = had on days 1-6 or 7-12 (`FChoice`,
+  13 days, all but INSTINCT lie near the spawn on day 14 (`GroundSpot`, by hand: dry, clear of the yard's stones), or ONE = had on days 1-7 or 8-14 (`FChoice`,
   kept in the save; `PrepareSpecials` hands it over / takes it away each day; on the ground if no slot is free). Saves from before the choice count as NONE. Not in any shop, worth 0 €.
   1 ENDLESS BLASTER (no heat, no reload, 1/4 damage, flies back 2x as far), 2 ENDLESS WALL GUN (12 walls stand at once), 3 ENDLESS SNIPER (endless reserve, still reloads; likewise the ENDLESS RIFLE),
   4 CONFUSION GUN (1 shot a day; only upgrade = TOTAL BULLETS, +1 shot a day for 30000 € each time, `Shop::ConfusionUpgradeCost`: `AEnemyBase::Confuse`: until it dies the enemy fights the others, 4x damage, and they fight it; still counts, so the player must
@@ -421,11 +424,11 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   11 CHICKEN THIGHS (5 a day, hold FIRE 4 s each = +50 health; can't be sold or left for another weapon, `FArsenal::IsBoundItem`),
   DASH (`DashRules`, no slot (`FArsenal::IsPerk`, like the boots): DASH button right of R / C key / right shoulder; 9 m level ahead in 0.22 s, ground or air, every 3 s;
   a root motion source, `AFPSCharacter::TryDash`),
-  RAGE (`RageRules::FRage`, perk without a slot; on days 1-6 or 7-12 like the rest): +5% of normal damage per second while a living, unconfused enemy is within 10 m, -20% per second while none is,
+  RAGE (`RageRules::FRage`, perk without a slot; on days 1-7 or 8-14 like the rest): +5% of normal damage per second while a living, unconfused enemy is within 10 m, -20% per second while none is,
   no upper limit; applied to everything the player does in `AEnemyBase::TakeDamage`; "+N%" big in the top middle, white with a red edge,
-  INSTINCT (`InstinctRules`, perk; ALL 12 days, `SpecialRules::IsForWholeGame` / `EPlan::WholeGame`, never on the ground): +6 health/s, only +1 while health is low (`MusicRules::IsLowHealth`, `InstinctRules::PerSecond`), the minimap always there with every enemy;
+  INSTINCT (`InstinctRules`, perk; ALL 14 days, `SpecialRules::IsForWholeGame` / `EPlan::WholeGame`, never on the ground): +6 health/s, only +1 while health is low (`MusicRules::IsLowHealth`, `InstinctRules::PerSecond`), the minimap always there with every enemy;
   the price, written big on its screen: NO weapon upgrades all game (`FArsenal::CanUpgrade`; those kept for PLAY DAY 1 are paid back, `Shop::RefundUpgrades`; magazines are still sold).
-  Shots `66*`, `10z`, `19s-19u`, `19z*`; `tools/shots.sh -shots=19s` alone also runs the whole choice flow and logs "Special choice check" (all 1 except day 7 and 12).
+  Shots `66*`, `10z`, `19s-19u`, `19z*`; `tools/shots.sh -shots=19s` alone also runs the whole choice flow and logs "Special choice check" (all 1 except day 8 and 14).
 - **Sound**: all synthesised in code, no sound assets (`Audio/SoundSynth`, `Player/Footsteps`, played by `AGameAudio`
   through procedural sound waves): cartoon gun shots (the pistol a serious, realistic report), footsteps (grass / floor / dirt), bullet impacts (flesh / dirt /
   wall / water / glass), dying yells (giants much deeper), hurt grunts (giants only below 40% health or >10% in one hit),
@@ -457,7 +460,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Shop** (`Game/Shop.h`): UPGRADE (per weapon kind: damage, reload speed, firing speed, total bullets; each level +10%
   of the current value, costs 400, 440, 484... (`Shop::FirstUpgradeCost`); reload / firing speed max level 5, damage / bullets unlimited), SELL
   (half the value + half the upgrade spend; never the last weapon; the slot empties), BUY (the weapons above,
-  into a free slot; buying one carried refills it: only the missing ammo is paid for (`Shop::RefillPrice`: at the magazines' price, else the missing share of half the weapon's price); full = its bullets "240 / 240" stand there instead of a price; an empty hand takes it; under them HEAL +40% of max health 200 €, once each time the shop comes up (`bShopHealUsed`; every mode, `Shop::BuyHeal`), MAX HEALTH (user's wish; every mode, no limit: +10% of the max health now, 10000 €, each further one +10% of the last price; `Shop::MaxHealthCost / MaxHealthWith`, `AFPSCharacter::SetMaxHealthLevel`, kept in the save and for PLAY DAY 1; also with INSTINCT) and HIRE the SOLDIER 30000 € / in Castle Defence the
+  into a free slot; buying one carried refills it: only the missing ammo is paid for (`Shop::RefillPrice`: at the magazines' price, else the missing share of half the weapon's price); full = its bullets "240 / 240" stand there instead of a price; an empty hand takes it; under them HEAL +40% of max health 200 €, once each time the shop comes up (`bShopHealUsed`; every mode, `Shop::BuyHeal`), MAX HEALTH (user's wish; every mode, no limit: +10% of the max health now, 4000 €, each further one +10% of the last price; `Shop::MaxHealthCost / MaxHealthWith`, `AFPSCharacter::SetMaxHealthLevel`, kept in the save and for PLAY DAY 1; also with INSTINCT) and HIRE the SOLDIER 30000 € / in Castle Defence the
   CASTLE MAP 20000 €; their price buttons stand right of their names, user's wish), magazines
   in the UPGRADE tab. Sounds: coins
   (sell), bag of gold pouring (buy), clank + sparkle (upgrade). Every weapon carries ~240 bullets in all (mag / reserve).

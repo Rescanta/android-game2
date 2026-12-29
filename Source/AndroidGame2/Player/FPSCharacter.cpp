@@ -2421,7 +2421,7 @@ void AFPSCharacter::UpdateSwimming(float DeltaSeconds)
 			return;
 		}
 	}
-	// The crocodile: 35 cm+ deep in the lake — bursts out and snaps, no escape. Not once it is out on land (Lake day 12).
+	// The crocodile: 35 cm+ deep in the lake — bursts out and snaps, no escape. Not once it is out on land (Lake day 14).
 	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
 	const bool bCrocInLake = !GM || !GM->HasCrocodileLeftLake();
 	if (bCrocHolding)

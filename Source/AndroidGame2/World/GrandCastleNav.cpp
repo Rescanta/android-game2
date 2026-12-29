@@ -43,11 +43,17 @@ void FGrandCastleNav::Build(TFunctionRef<bool(const FVector&)> IsFree)
 		EZone Zone = EZone::Floor;
 		for (const GrandCastleLayout::FGrandStairSpec& S : GrandCastleLayout::GrandStairs())
 		{
+			if (S.Floor != 0)
+			{
+				continue;
+			}
+			const float LoX = FMath::Min(S.StartX, S.EndX), HiX = FMath::Max(S.StartX, S.EndX);
 			if (P.X >= S.LandX0 && P.X <= S.LandX1 && P.Y >= S.LandY0 && P.Y <= S.LandY1)
 			{
 				Zone = EZone::Landing;
 			}
-			else if (P.X >= FMath::Min(S.StartX, S.EndX) && P.X <= FMath::Max(S.StartX, S.EndX) && P.Y >= S.Y0 && P.Y <= S.Y1)
+			else if (P.X >= LoX && P.X <= HiX
+				&& ((P.Y >= S.Y0 && P.Y <= S.Y1) || (S.bOpenToNextFloor && P.Y >= S.UpperY0 && P.Y <= S.UpperY1)))
 			{
 				Zone = EZone::Stairs;
 			}

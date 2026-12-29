@@ -12,13 +12,10 @@
  */
 namespace GameInfo
 {
-	/** Distinct level templates in normal mode (levels 8+ share level 8's enemy composition). */
-	constexpr int32 NumDistinctLevels = 9;
-
 	struct FWaveInfoRow
 	{
+		/** 0 or less: one that comes before wave 1. */
 		int32 WaveNumber = 1;
-		bool bBig = false;
 		int32 Spear = 0;
 		int32 Archer = 0;
 		int32 Flyer = 0;
@@ -38,7 +35,7 @@ namespace GameInfo
 		FString Note;
 	};
 
-	/** Table 1: every wave of Level (1..8+) and its exact enemy breakdown (including flyer passengers). */
+	/** Table 1: every wave of Level (1..LevelPlans::MaxLakeDays) and its exact enemy breakdown (including flyer passengers). */
 	ANDROIDGAME2_API FLevelWaveTable WaveTableForLevel(int32 Level, float Scale = 1.f);
 
 	struct FSurvivalWaveRow

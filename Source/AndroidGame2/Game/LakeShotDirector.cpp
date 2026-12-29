@@ -410,9 +410,9 @@ void ALakeShotDirector::Setup()
 	}
 	if (Lake->IsGrandCastle())
 	{
-		// GRAND CASTLE (map URL "?GrandCastle"): showcase the COMPLETE First Floor (all 4 parts = 16,384 m², 36 halls):
+		// GRAND CASTLE (map URL "?GrandCastle"): showcase COMPLETE Floor 1 + COMPLETE Floor 2 (32,768 m², 72 halls):
 		// 125 m axial vistas, torches, braziers, Throne Hall, Royal Library, Chapel, Central Rotunda, Grand Kitchen,
-		// Knights' Tourney Hall, Treasury Vault, Imperial Ballroom, East Archives, Grand Staircases to Floor 2, and live HUD.
+		// Knights' Tourney Hall, Treasury Vault, Imperial Ballroom, 4 open double-height staircases, Floor 2 halls & live HUD.
 		FActorSpawnParameters SP;
 		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		const FTransform Start = Lake->GetPlayerSpawnTransform();
@@ -447,12 +447,16 @@ void ALakeShotDirector::Setup()
 		// Part 4 (NE Quarter): Imperial Ballroom, NE Rotunda Hub, East Royal Archives
 		Shots.Add({ TEXT("98c_grand_castle_imperial_ballroom"), Look(Pt(24.5f, 33.5f, 2.4f), Pt(36.0f, 33.5f, 2.6f)) });
 		Shots.Add({ TEXT("98d_grand_castle_archives"), Look(Pt(25.0f, 57.0f, 2.3f), Pt(42.0f, 49.0f, 2.7f)) });
-		// Floor 2 Part 1 (SW Quarter, Z = 7.1 m): open double-height switchback staircase, upper stairwell well + Floor-3 gate,
-		// Royal Audience Hall, Scholars Scriptorium, and live Floor-2 HUD + minimap!
+		// Floor 2 COMPLETE (all 4 quarters, Z = 7.1 m): open double-height switchback staircases (SW/NW/SE/NE),
+		// Royal Audience Hall, Scholars Scriptorium, High Royal Council, Grand Imperial Ballroom, and live Floor-2 HUD!
 		Shots.Add({ TEXT("99b_grand_castle_f1_switchback"), Look(Pt(-46.5f, -13.5f, 2.5f), Pt(-61.5f, -14.0f, 6.2f)) });
 		Shots.Add({ TEXT("99c_grand_castle_f2_stairwell"), Look(Pt(-47.0f, -15.5f, 9.0f), Pt(-60.5f, -10.0f, 8.2f)) });
 		Shots.Add({ TEXT("99d_grand_castle_f2_audience"), Look(Pt(-42.5f, -36.5f, 9.0f), Pt(-10.0f, -31.0f, 9.7f)) });
 		Shots.Add({ TEXT("99e_grand_castle_f2_scriptorium"), Look(Pt(-20.0f, -57.0f, 8.9f), Pt(-2.0f, -49.0f, 9.3f)) });
+		Shots.Add({ TEXT("99g_grand_castle_f2_throne"), Look(Pt(24.5f, -33.5f, 9.0f), Pt(35.0f, -33.5f, 9.2f)) });
+		Shots.Add({ TEXT("99h_grand_castle_f2_ballroom"), Look(Pt(24.5f, 33.5f, 9.0f), Pt(36.0f, 33.5f, 9.2f)) });
+		Shots.Add({ TEXT("99i_grand_castle_f2_se_stair"), Look(Pt(-47.0f, 15.5f, 9.0f), Pt(-60.5f, 10.0f, 8.2f)) });
+		Shots.Add({ TEXT("99j_grand_castle_f1_nw_switchback"), Look(Pt(46.5f, -13.5f, 2.5f), Pt(61.5f, -14.0f, 6.2f)) });
 		FShot Hud{ TEXT("99_grand_castle_hud"), Start };
 		Hud.HudMode = 2;
 		Hud.Delay = 1.2f;
@@ -1002,7 +1006,7 @@ void ALakeShotDirector::Setup()
 		Shots.Add(C4);
 	}
 	// The special items of the Lake (SpecialItems.h): the new models in hand, the dark laser, the chicken being eaten, all
-	// 14 lying near the spawn on day 12.
+	// 14 lying near the spawn on day 14.
 	Firing(TEXT("66_special_confusion"), EWeapon::Confusion, 0.f, 0.15f);
 	Firing(TEXT("66b_special_wire"), EWeapon::WireGun, -4.f, 0.12f);
 	Firing(TEXT("66c_special_swap"), EWeapon::SwapGun, 2.f, 0.1f);
@@ -1091,7 +1095,7 @@ void ALakeShotDirector::Setup()
 	}
 	for (const int32 Which : { 8, 25 })
 	{
-		FShot F{ Which == 8 ? TEXT("66e_special_eating") : TEXT("66f_special_day12"), Spawn };
+		FShot F{ Which == 8 ? TEXT("66e_special_eating") : TEXT("66f_special_day14"), Spawn };
 		F.HudMode = 2;
 		F.Special = Which;
 		F.Pitch = Which == 25 ? -12.f : 0.f;
@@ -1297,7 +1301,7 @@ void ALakeShotDirector::Setup()
 		S.Extra = Extras.Add(Spider);
 		Shots.Add(S);
 	}
-	// Day 12's bosses: the brute with the axe (carried, chop up / landing, leap in the air / landed) and the giant with the
+	// Day 14's bosses: the brute with the axe (carried, chop up / landing, leap in the air / landed) and the giant with the
 	// bow (front, back, short + long draw, eating a drumstick, dying, dead).
 	{
 		auto Add = [&](const TCHAR* Name, bool bBow, const FVector& Facing, float Right, TFunctionRef<void(AEnemyCreature*)> Pose)
@@ -1372,13 +1376,13 @@ void ALakeShotDirector::Setup()
 			TreeToFell = Nearest;
 		}
 	}
-	// Day 12 as it is played: the briefing, the giant with the bow on his way with his health bar, an arrow in the ground.
+	// Day 14 as it is played: the briefing, the giant with the bow on his way with his health bar, an arrow in the ground.
 	{
-		FShot Brief{ TEXT("33_day12_briefing"), Look(Feet, Feet + Front) };
+		FShot Brief{ TEXT("33_day14_briefing"), Look(Feet, Feet + Front) };
 		Brief.HudMode = 2;
 		Brief.Special = 9;
 		Shots.Add(Brief);
-		for (const int32 D : { 1, 4, 5, 6, 7, 8, 11 })
+		for (const int32 D : { 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 })
 		{
 			FShot Other{ FString::Printf(TEXT("35_day%02d_briefing"), D), Brief.View };
 			Other.HudMode = 2;
@@ -1409,12 +1413,12 @@ void ALakeShotDirector::Setup()
 		LastThree.LakeDay = 1;
 		LastThree.Delay = 2.f;
 		Shots.Add(LastThree);
-		FShot Day{ TEXT("33b_day12_bow_giant"), Brief.View };
+		FShot Day{ TEXT("33b_day14_bow_giant"), Brief.View };
 		Day.HudMode = 2;
 		Day.Special = 10;
 		Day.Delay = 5.6f;
 		Shots.Add(Day);
-		FShot Brute{ TEXT("33c_day12_brute"), Brief.View };
+		FShot Brute{ TEXT("33c_day14_brute"), Brief.View };
 		Brute.HudMode = 2;
 		Brute.Special = 11;
 		Brute.Delay = 2.6f;
@@ -1424,12 +1428,12 @@ void ALakeShotDirector::Setup()
 		for (const int32 Special : { 18, 19 })
 		{
 			FShot Hut = Brute;
-			Hut.Name = Special == 18 ? TEXT("33g_day12_hut_archers") : TEXT("33h_day12_hut_relief");
+			Hut.Name = Special == 18 ? TEXT("33g_day14_hut_archers") : TEXT("33h_day14_hut_relief");
 			Hut.Special = Special;
 			Hut.Delay = Special == 18 ? 6.f : 1.6f;
 			Shots.Add(Hut);
 		}
-		const struct { const TCHAR* Name; int32 Special; float Delay; } End[] = { { TEXT("33d_day12_giant_dead"), 13, 7.f }, { TEXT("33e_day12_brute_dead"), 14, 1.5f }, { TEXT("33e2_day12_all_flee"), 15, 5.f }, { TEXT("33e3_day12_crocodile"), 50, 1.2f }, { TEXT("33e4_day12_crocodile_near"), 50, 0.8f }, { TEXT("33e5_day12_crocodile_dead"), 51, 1.2f }, { TEXT("33f_day12_victory"), 15, 4.f } };
+		const struct { const TCHAR* Name; int32 Special; float Delay; } End[] = { { TEXT("33d_day14_giant_dead"), 13, 7.f }, { TEXT("33e_day14_brute_dead"), 14, 1.5f }, { TEXT("33e2_day14_all_flee"), 15, 5.f }, { TEXT("33e3_day14_crocodile"), 50, 1.2f }, { TEXT("33e4_day14_crocodile_near"), 50, 0.8f }, { TEXT("33e5_day14_crocodile_dead"), 51, 1.2f }, { TEXT("33f_day14_victory"), 15, 4.f } };
 		for (const auto& E : End)
 		{
 			FShot X{ E.Name, Brief.View };
@@ -1819,7 +1823,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			return;
 		}
 		const AEnemyCreature* Boss = Shot.Special == 13 ? GM->GetLakeBowGiant() : GM->GetLakeBossBrute();
-		UE_LOG(LogTemp, Display, TEXT("[shots] day 12 finale: %s %s"), Shot.Special == 13 ? TEXT("bow giant") : TEXT("brute"), Boss ? TEXT("there, dies now") : TEXT("MISSING"));
+		UE_LOG(LogTemp, Display, TEXT("[shots] day 14 finale: %s %s"), Shot.Special == 13 ? TEXT("bow giant") : TEXT("brute"), Boss ? TEXT("there, dies now") : TEXT("MISSING"));
 		for (AEnemyBase* E : TArray<TObjectPtr<AEnemyBase>>(GM->GetEnemies()))
 		{
 			const AEnemyCreature* C = Cast<AEnemyCreature>(E);
@@ -1880,7 +1884,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		// The crocodile, looked at / killed.
 		ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
 		AEnemyBase* Croc = GM ? const_cast<AEnemyBase*>(GM->GetLakeCrocodile()) : nullptr;
-		UE_LOG(LogTemp, Display, TEXT("[shots] day 12 crocodile: %s"), Croc ? *Croc->GetActorLocation().ToString() : TEXT("MISSING"));
+		UE_LOG(LogTemp, Display, TEXT("[shots] day 14 crocodile: %s"), Croc ? *Croc->GetActorLocation().ToString() : TEXT("MISSING"));
 		if (Croc && PC->GetPawn())
 		{
 			PC->SetViewTarget(PC->GetPawn());
@@ -2205,16 +2209,16 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 						GM->ContinueFromBriefing();
 						const bool bStarted = GM->GetMatchState() == ELakeMatchState::Playing && HUD->GetScreen() == EMenuScreen::None;
 						UE_LOG(LogTemp, Display, TEXT("How to play check: after the briefing %d, then the mission starts %d"), bHowTo, bStarted);
-						GM->GoToDay(6);
-						const bool bSix = HasIt();
+						GM->GoToDay(SpecialRules::HalfDays);
+						const bool bHalf = HasIt();
 						GM->SaveGame(TEXT("Special"));
-						GM->GoToDay(7);
-						const bool bSeven = HasIt();
-						GM->GoToDay(12);
-						const bool bTwelve = HasIt();
+						GM->GoToDay(SpecialRules::HalfDays + 1);
+						const bool bAfter = HasIt();
+						GM->GoToDay(SpecialRules::LastDay);
+						const bool bLast = HasIt();
 						const bool bLoaded = GM->LoadGame(0) && HasIt() && GM->GetSpecialChoice().Plan == SpecialRules::EPlan::FirstHalf;
-						UE_LOG(LogTemp, Display, TEXT("Special choice check: asked first %d, can't skip %d, then the shop %d, briefing with it %d, day 6 has it %d, day 7 %d, day 12 %d, loaded %d"),
-							bAsked, bNoSkip, bShop, bGotIt, bSix, bSeven, bTwelve, bLoaded);
+						UE_LOG(LogTemp, Display, TEXT("Special choice check: asked first %d, can't skip %d, then the shop %d, briefing with it %d, day 7 has it %d, day 8 %d, day 14 %d, loaded %d"),
+							bAsked, bNoSkip, bShop, bGotIt, bHalf, bAfter, bLast, bLoaded);
 						GM->SetPaused(true);
 					}
 					HUD->SpecialPicked = NoWeapon;
@@ -2288,20 +2292,20 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				else if (M == 17 || M == 19)
 				{
-					// The Lake beaten: a saved day 12 is loaded and won.
+					// The Lake beaten: a saved day 14 is loaded and won.
 					if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
 					{
 						FLakeSaveEntry E;
 						E.Name = TEXT("Last day");
 						E.Day = LevelPlans::MaxLakeDays;
 						E.Kills = 1284;
-						// (19: begun before the time was counted, days 9-12 since then.)
+						// (19: begun before the time was counted, days 9-14 since then.)
 						E.PlaySeconds = M == 17 ? 0.0 : -1.0;
 						E.Headshots = M == 17 ? 317 : -1;
 						E.DaySeconds.SetNumZeroed(LevelPlans::MaxLakeDays);
 						for (int32 Day = M == 17 ? 1 : 9; Day <= LevelPlans::MaxLakeDays; ++Day)
 						{
-							E.DaySeconds[Day - 1] = 200.37 + 61.5 * Day + (Day == 12 ? 3300.0 : 0.0);
+							E.DaySeconds[Day - 1] = 200.37 + 61.5 * Day + (Day == LevelPlans::MaxLakeDays ? 3300.0 : 0.0);
 							E.PlaySeconds += M == 17 ? E.DaySeconds[Day - 1] : 0.0;
 						}
 						Saves->Add(E);

@@ -45,7 +45,7 @@ namespace GameInfoLocal
 
 GameInfo::FLevelWaveTable GameInfo::WaveTableForLevel(int32 Level, float Scale)
 {
-	const int32 L = FMath::Max(1, Level);
+	const int32 L = FMath::Clamp(Level, 1, LevelPlans::MaxLakeDays);
 	const FLevelPlan Plan = LevelPlans::Scaled(LevelPlans::Make(L), Scale);
 	FLevelWaveTable Table;
 	Table.Level = L;
@@ -55,8 +55,7 @@ GameInfo::FLevelWaveTable GameInfo::WaveTableForLevel(int32 Level, float Scale)
 	{
 		const FWave& W = Plan.Waves[i];
 		FWaveInfoRow Row;
-		Row.WaveNumber = i + 1;
-		Row.bBig = W.bBig;
+		Row.WaveNumber = i + 1 - Plan.Intro;
 		for (const FSpawnUnit& U : W.Units)
 		{
 			GameInfoLocal::AddToRow(Row, U.Kind, U.Variant, U.Count);
@@ -79,7 +78,7 @@ GameInfo::FLevelWaveTable GameInfo::WaveTableForLevel(int32 Level, float Scale)
 
 	Table.Totals.Archer += Plan.HutArchers;
 	Table.Totals.Total += Plan.HutArchers;
-	if (L <= LevelPlans::ListedLevels)
+	if (!Plan.bEndless)
 	{
 		FString Next = Plan.NextWaveText();
 		Next[0] = FChar::ToUpper(Next[0]);
@@ -96,7 +95,7 @@ GameInfo::FLevelWaveTable GameInfo::WaveTableForLevel(int32 Level, float Scale)
 	}
 	else
 	{
-		Table.Note = TEXT("Missions 9-11 (all enemy types). Mission 12: 10 spears, then 2 giants + 8 spears, over and over until the main enemy is dead.");
+		Table.Note = TEXT("The two waves come over and over until the main enemy is dead.");
 	}
 	if (Plan.HutArchers > 0)
 	{

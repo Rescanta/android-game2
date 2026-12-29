@@ -411,6 +411,17 @@ void FGameSettings::Load()
 	{
 		Resolution = EResolution(ResolutionInt);
 	}
+#if PLATFORM_ANDROID
+	else if (const IConsoleVariable* ScaleVar = IConsoleManager::Get().FindConsoleVariable(TEXT("r.MobileContentScaleFactor")))
+	{
+		// First launch on a phone: match the tier chosen by DefaultDeviceProfiles.ini (0.7 = 504p, 1.0 = 720p, 1.5 = 1080p).
+		const float Scale = ScaleVar->GetFloat();
+		Resolution = Scale <= 0.f ? EResolution::Full
+			: Scale <= 0.85f ? EResolution::P504
+			: Scale <= 1.25f ? EResolution::P720
+			: EResolution::P1080;
+	}
+#endif
 	int32 ShadowsInt = int32(Shadows);
 	if (GConfig->GetInt(Section, TEXT("Shadows"), ShadowsInt, GGameUserSettingsIni))
 	{

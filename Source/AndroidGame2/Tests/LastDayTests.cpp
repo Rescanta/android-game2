@@ -30,7 +30,7 @@ namespace LastDayTestsLocal
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLastDayWavesTest, "AndroidGame2.LastDay.Waves", LastDayTestsLocal::Flags)
 bool FLastDayWavesTest::RunTest(const FString& Parameters)
 {
-	TestFalse(TEXT("day 11 ends on its waves"), LevelPlans::Make(LevelPlans::MaxLakeDays - 1).bEndless);
+	TestFalse(TEXT("the day before ends on its waves"), LevelPlans::Make(LevelPlans::MaxLakeDays - 1).bEndless);
 	FWaveRun R;
 	R.Start(LevelPlans::Make(LevelPlans::MaxLakeDays));
 	TestTrue(TEXT("endless"), R.Plan.bEndless);
@@ -239,11 +239,11 @@ bool FHutGarrisonTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("and two new ones wait"), G.Num(), 4);
 
 	// So many in all (the user's list). Killed one by one, each replaced while there are any; the last two come out as well.
-	const int32 Archers[] = { 0, 0, 0, 0, 14, 18, 12, 18, 18, 18, 18, 0 }; // (day 12's have no limit)
-	for (int32 Day = 1; Day <= 12; ++Day)
+	const int32 Archers[] = { 0, 0, 0, 0, 14, 18, 12, 18, 18, 0, 0, 0, 0, 0 }; // (day 14's have no limit)
+	for (int32 Day = 1; Day <= 14; ++Day)
 	{
 		TestEqual(FString::Printf(TEXT("archers on day %d"), Day), CountOnDay(Day), Archers[Day - 1]);
-		TestEqual(FString::Printf(TEXT("the hut on day %d"), Day), IsHutOnDay(Day), Day >= 5);
+		TestEqual(FString::Printf(TEXT("the hut on day %d"), Day), IsHutOnDay(Day), (Day >= 5 && Day <= 9) || Day == 14);
 	}
 	G.Start(18);
 	TestEqual(TEXT("18 to kill"), G.Left(), 18);

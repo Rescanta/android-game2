@@ -15,7 +15,7 @@ namespace FighterRules
 {
 	constexpr float MaxHealth = 1020.f;
 	/** Shotgun shells he has in all; then he fights with the axe only. */
-	constexpr int32 Shells = LevelPlans::FighterShells;
+	constexpr int32 Shells = 58;
 
 	constexpr float HeightCm = 183.f;
 	constexpr float RunSpeed = 720.f;
