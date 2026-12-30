@@ -461,6 +461,13 @@ public:
 	bool IsHeldAtGate() const { return bAtGate && FVector::Dist2D(GetActorLocation(), GateSpot) < 200.f; }
 	/** A terrifying close roar that shakes the player's view a little (bLoud: as he breaks / comes in). */
 	void RoarAtGate(bool bLoud);
+	/** Clear of the fog when this far inside the boundary (the thin sheets begin ~2 m inside), or this long after getting in (s). */
+	static constexpr float ClearOfFogMetres = 5.f;
+	static constexpr float ClearOfFogSeconds = 3.f;
+	/** A boss of Lake day 14: one loud roar as he steps out of the fog, whether he sees anybody or not. */
+	void RoarOnArrival() { bRoarsOnArrival = true; }
+	/** Roars so far (tests); not those at the castle gate. */
+	int32 NumRoars() const { return Roars; }
 	/** Castle Defence Day 9 Boss: 2x-sized Super-Brute with 100x health, 60m sprint / 12s recovery, 3m x 5m pounce, 1-hit kill. */
 	void MakeCastleBossBrute();
 	bool IsCastleBossBrute() const { return bCastleBossBrute; }
@@ -727,6 +734,12 @@ private:
 	float GiantMetres = 0.f;
 	/** Giants roar on first sight, when hurt past thresholds, and periodically while alive. */
 	FGiantRoar GiantRoar;
+	void PlayRoar(const FVector& Where, float Volume);
+	int32 Roars = 0;
+	/** Came out of the woods (EnterFromWoods) and isn't clear of the fog yet: no roaring. */
+	bool bInFog = false;
+	float FogEdgeTime = 0.f;
+	bool bRoarsOnArrival = false;
 	/** Flyer: time spent stuck against something (trees, the house) while trying to fly on; it then climbs over. */
 	float FlyerBlocked = 0.f;
 	EEnemyVariant Variant = EEnemyVariant::Normal;

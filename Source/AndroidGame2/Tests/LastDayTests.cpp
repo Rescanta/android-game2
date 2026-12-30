@@ -612,7 +612,10 @@ bool FLastDayFireBreathersTest::RunTest(const FString& Parameters)
 			{
 				Lowest[i] = FMath::Min(Lowest[i], Feet(Two[i]));
 			}
-			Highest = FMath::Max(Highest, Feet(Two[i]));
+			if (InAt[i] < 0.f) // (over the fog; later on they may climb over anything in their way)
+			{
+				Highest = FMath::Max(Highest, Feet(Two[i]));
+			}
 			InAt[i] = InAt[i] < 0.f && !Two[i]->IsEntering() ? Now : InAt[i];
 			Down[i] = Down[i] < 0.f && !Two[i]->IsComingOverTrees() ? Now : Down[i];
 			Breath[i] = Breath[i] < 0.f && Two[i]->GetFireBreath().IsBreathing() ? Now : Breath[i];

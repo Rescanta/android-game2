@@ -304,6 +304,34 @@ bool FBowGiantLakeTest::RunTest(const FString& Parameters)
 	// The giant with the bow and the brute walk out of the woods, through the invisible wall, onto the grass.
 	const FVector2D Player = T.PlayerSpawnXY();
 	AAllyGunner* Victim = Target(Player);
+	// Nobody roars before he is out of the fog: an ordinary giant, then the two bosses below.
+	auto FirstRoar = [&](AEnemyCreature* C, float Seconds)
+	{
+		for (int32 i = 0; i < 60 * Seconds && C->NumRoars() == 0; ++i)
+		{
+			Test.Step();
+		}
+		const FVector P = (C->GetActorLocation() - Origin) / 100.f;
+		const float Inside = T.DistanceInsideBoundary(P.X, P.Y);
+		TestTrue(FString::Printf(TEXT("first roar (%d) %.1f m inside, out of the fog"), C->NumRoars(), Inside), C->NumRoars() == 1 && !C->IsEntering() && Inside > 2.f);
+	};
+	for (const int32 Who : { 0, 1, 2 })
+	{
+		FRandomStream Rng(5);
+		SpawnRules::FWoodsEntry E;
+		SpawnRules::ChooseAcrossEntry(T, Rng, E);
+		AEnemyCreature* C = Spawn(E.From, Who == 2 ? CastleSurvivalRules::BossBrute::Scale : 6.f / 1.8f, [&](AEnemyCreature* G)
+		{
+			if (Who == 0) { G->SetKind(EEnemyKind::Giant, 6.f); } else if (Who == 1) { G->MakeBowGiant(); } else { G->MakeCastleBossBrute(); }
+		});
+		C->EnterFromWoods(FVector2D(Origin) + E.Entry * 100.f);
+		if (Who > 0)
+		{
+			C->RoarOnArrival();
+		}
+		FirstRoar(C, 40.f);
+		C->Destroy();
+	}
 	for (const bool bBrute : { false, true })
 	{
 		FRandomStream Rng(bBrute ? 5 : 3);

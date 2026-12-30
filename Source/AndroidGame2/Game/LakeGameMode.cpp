@@ -3218,11 +3218,8 @@ AEnemyCreature* ALakeGameMode::SpawnBossAcross(bool bBrute, SpawnRules::FWoodsEn
 	Boss->bCountsForLevel = false; // the day's waves go on around them
 	Boss->FinishSpawning(FTransform(Facing, At));
 	Boss->EnterFromWoods(Entry);
+	Boss->RoarOnArrival(); // (user's wish: nobody roars while still in the fog)
 	Enemies.Add(Boss);
-	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
-	{
-		Audio->PlayRoar(At + FVector(0, 0, 200.f), 2.f);
-	}
 	return Boss;
 }
 

@@ -1629,6 +1629,8 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 	if (IsEntering() && Kind != EEnemyKind::Flyer)
 	{
 		// Out of the woods first, through the invisible boundary (AEnemyBase::TickEntering); then he fights.
+		bInFog = true;
+		FogEdgeTime = 0.f;
 		GetCharacterMovement()->MaxWalkSpeed = Kind == EEnemyKind::Giant ? GiantSpeed()
 			: Kind == EEnemyKind::Archer ? FArcherBrain::RunSpeed
 			: bCastleBossBrute ? CastleSurvivalRules::BossBrute::RunSpeedCmS : Brain.MoveSpeed() * GetSpeedFactor();
@@ -1636,6 +1638,19 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 		WalkToWaypoint(DeltaSeconds);
 		Animate(DeltaSeconds);
 		return;
+	}
+	if (bInFog)
+	{
+		FogEdgeTime += DeltaSeconds;
+		const FVector At = Lake ? (GetActorLocation() - Lake->GetActorLocation()) / 100.f : FVector::ZeroVector;
+		bInFog = Lake && FogEdgeTime < ClearOfFogSeconds && Lake->GetTerrain().DistanceInsideBoundary(At.X, At.Y) < ClearOfFogMetres;
+	}
+	if (bRoarsOnArrival && !bInFog)
+	{
+		bRoarsOnArrival = false;
+		PlayRoar(GetActorLocation() + FVector(0, 0, 200.f), 2.f);
+		GiantRoar.bSpotted = true; // (that was his first one; the next after the usual time)
+		GiantRoar.SinceLast = 0.f;
 	}
 	if (Kind == EEnemyKind::Giant || bCastleBossBrute)
 	{
@@ -1657,12 +1672,9 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 					(FVector2D(Victim->GetActorLocation()) - Origin) / 100.f) * 100.f;
 		}
 	}
-	if (Kind == EEnemyKind::Giant && !bAtGate && GiantRoar.Tick(DeltaSeconds, bLineOfSight, Health / FMath::Max(MaxHealth, 1.f), FMath::FRand()))
+	if (Kind == EEnemyKind::Giant && !bAtGate && !bInFog && GiantRoar.Tick(DeltaSeconds, bLineOfSight, Health / FMath::Max(MaxHealth, 1.f), FMath::FRand()))
 	{
-		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
-		{
-			Audio->PlayRoar(GetActorLocation() + FVector(0, 0, GiantMetres * 80.f));
-		}
+		PlayRoar(GetActorLocation() + FVector(0, 0, GiantMetres * 80.f), 1.6f);
 	}
 	FlinchTime = FMath::Max(0.f, FlinchTime - DeltaSeconds);
 	const FEnemySense In = SensePlayer();
@@ -1988,10 +2000,7 @@ void AEnemyCreature::TickCastleBossBrute(float DeltaSeconds, const FEnemySense& 
 			BossAirTime = BossAir = 0.f;
 			BossLanded = -1.f;
 			SetActorRotation(FVector(Dir2D.X, Dir2D.Y, 0.f).Rotation());
-			if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
-			{
-				Audio->PlayRoar(Loc + FVector(0.f, 0.f, 220.f), 1.4f);
-			}
+			PlayRoar(Loc + FVector(0.f, 0.f, 220.f), 1.4f);
 			return;
 		}
 	}
@@ -2370,6 +2379,15 @@ void AEnemyCreature::ReleaseFromGate()
 	GiantBrain.State = FGiantBrain::EState::Approach;
 	GiantBrain.Timer = 0.f;
 	RoarAtGate(true); // the gate gives way: heard all over the castle
+}
+
+void AEnemyCreature::PlayRoar(const FVector& Where, float Volume)
+{
+	++Roars;
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+	{
+		Audio->PlayRoar(Where, Volume);
+	}
 }
 
 void AEnemyCreature::RoarAtGate(bool bLoud)

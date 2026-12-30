@@ -261,7 +261,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   in the main menu, "NEW HIGHSCORE!" on the level-end / death screens. Level won: +40% of max health. A level has one fixed sun stage (see Sun
   stages). End of level (world paused): NEXT LEVEL / SHOP / SAVE / LOAD / CODES / EXIT; a new level (and a load) puts
   the player back at the spawn point, guns refilled (not rockets / explosives / pistol / shotgun / sniper: their
-  magazines are bought). Giants roar across the map on first seeing the player (a very low, muffled, far-away roar
+  magazines are bought). Giants (day 14's bosses too) never roar before they are out of the fog (user's wish; `AEnemyCreature::bInFog`); they roar across the map on first seeing the player (a very low, muffled, far-away roar
   with echoes off the forest and lake).
 - **ENEMY HEALTH x1.5 IN EVERY MODE, x2.25 ON THE LAKE DAYS** (user's wish; `LevelPlans::EnemyHealthFactor / LakeHealthFactor`, `ALakeGameMode::EnemyHealthFactor`, applied with the difficulty in `AEnemyBase::ApplyDifficultyHealth`):
   every enemy, bosses / snakes / spiders / hut archers included, has that many times the health written in this file (so kills pay as much more too, `Rewards::Payout`). Briefings and INFO show the real health. Which castle flyers can grab goes by the health without it.
