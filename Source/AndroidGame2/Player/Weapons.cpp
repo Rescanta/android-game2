@@ -19,7 +19,7 @@ const FWeaponSpec& FWeaponSpec::Get(EWeapon Weapon)
 		{ TEXT("LONG GRENADE"), 1, 0.6f, 0.5f, 0.f, 1, 0.f,     0.f, 0.f,   0.f, false, 560.f, 1800.f, 0.f, false, 10, 2300.f, 3.f },
 		{ TEXT("DYNAMITE"), 1, 0.6f,  0.5f,   0.f, 1, 0.f,      0.f, 0.f,   0.f, false, 750.f, 2500.f, 0.f, false, 8, 1500.f, 3.f },
 		{ TEXT("LASER"),   10, 0.3f,  1.6f, 240.f, 1, 0.f,  30000.f, 0.f,  50.f, false },
-		{ TEXT("MACHINE GUN"), 60, 0.09f, 2.8f, 24.f, 1, 1.8f, 15000.f, 0.f, 55.f, false, 0.f, 0.f, 0.f, false, 360 },
+		{ TEXT("MACHINE GUN"), 60, 0.09f, 2.8f, 72.f, 1, 1.8f, 15000.f, 0.f, 55.f, false, 0.f, 0.f, 0.f, false, 360 },
 		// The special items (SpecialRules). Speed Fuse, then: endless magazine, endless reserve, no auto fire.
 		// Endless blaster: a quarter of the blaster's damage; the distance flown goes with the speed squared, so twice
 		// the distance = sqrt(2) x its kick.

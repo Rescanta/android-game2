@@ -1300,9 +1300,10 @@ void AFPSCharacter::FireShot()
 		FireTraces(Spec);
 		break;
 	case EWeapon::MachineGun:
-		Recoil = 0.45f;
+		// Strong recoil (user's wish, 4x what it was): held down, the aim climbs and has to be pulled back.
+		Recoil = 1.8f;
 		StartMuzzleFire(0.05f, 1.3f);
-		Look(FVector2D(FMath::FRandRange(-0.12f, 0.12f), 0.22f));
+		Look(FVector2D(FMath::FRandRange(-0.48f, 0.48f), 0.88f));
 		FireTraces(Spec);
 		break;
 	case EWeapon::Shotgun:

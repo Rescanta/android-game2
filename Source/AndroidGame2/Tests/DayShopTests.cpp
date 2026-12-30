@@ -179,6 +179,9 @@ bool FShopTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("First upgrade 400"), Shop::UpgradeCost(0), 400);
 	TestEqual(TEXT("Then 440"), Shop::UpgradeCost(1), 440);
 	TestEqual(TEXT("Then 484"), Shop::UpgradeCost(2), 484);
+	TestEqual(TEXT("Machine gun: first upgrade 800"), Shop::UpgradeCost(EWeapon::MachineGun, 0), 800);
+	TestEqual(TEXT("... then 880"), Shop::UpgradeCost(EWeapon::MachineGun, 1), 880);
+	TestEqual(TEXT("Other guns still 400"), Shop::UpgradeCost(EWeapon::Rifle, 0), 400);
 
 	FArsenal A;
 	int32 Money = 2000;
@@ -258,7 +261,7 @@ bool FShopTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Can't afford the refill"), Shop::Buy(A, EWeapon::Grenade, Money, Slot) == Shop::EResult::NotEnoughMoney && Money == 2999);
 	Money = 3000;
 	TestTrue(TEXT("Refilled"), Shop::Buy(A, EWeapon::Grenade, Money, Slot) == Shop::EResult::Ok && Slot == 2 && Money == 0 && A.StateOfSlot(2).TotalAmmo() == 10);
-	const TPair<EWeapon, int32> FromEmpty[] = { { EWeapon::Pistol, 500 }, { EWeapon::MachineGun, 600 }, { EWeapon::Rifle, 1000 }, { EWeapon::Shotgun, 2000 },
+	const TPair<EWeapon, int32> FromEmpty[] = { { EWeapon::Pistol, 500 }, { EWeapon::MachineGun, 900 }, { EWeapon::Rifle, 1000 }, { EWeapon::Shotgun, 2000 },
 		{ EWeapon::Sniper, 2400 }, { EWeapon::Shock, 6000 }, { EWeapon::Laser, 20000 }, { EWeapon::Rocket, 6000 }, { EWeapon::Knife, 0 } };
 	for (const TPair<EWeapon, int32>& P : FromEmpty)
 	{
