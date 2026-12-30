@@ -20,6 +20,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Player/FPSCharacter.h"
+#include "Player/ShotEffects.h"
 #include "World/LakeCastleNav.h"
 #include "World/LabyrinthLayout.h"
 #include "World/LakeWorld.h"
@@ -244,9 +245,20 @@ void AEnemyBase::EnterFromWoods(const FVector2D& EntryXY)
 {
 	bEntering = true;
 	EntryPoint = EntryXY;
+	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
+	{
+		// (two flying side by side, a slanting edge: the point could lie at the wall or even outside it)
+		const FVector2D Origin(Lake->GetActorLocation());
+		EntryPoint = Origin + Lake->GetTerrain().MovedInside((EntryXY - Origin) / 100.f, BoundaryRoom() + EntryReached + 0.3f) * 100.f;
+	}
 	EnterTime = 0.f;
 	EnterGiveUp = FMath::Max(10.f, 5.f * FVector2D::Distance(FVector2D(GetActorLocation()), EntryXY) / FMath::Max(100.f, GetCharacterMovement()->MaxWalkSpeed));
 	IgnoreBoundary();
+}
+
+float AEnemyBase::BoundaryRoom() const
+{
+	return GetCapsuleComponent()->GetScaledCapsuleRadius() / 100.f + 0.5f + 0.3f; // half the wall's thickness, a little to spare
 }
 
 void AEnemyBase::TickEntering(float DeltaSeconds)
@@ -266,7 +278,9 @@ void AEnemyBase::TickEntering(float DeltaSeconds)
 	}
 	const FVector2D Me(GetActorLocation());
 	const FVector2D Metres = (Me - FVector2D(Lake->GetActorLocation())) / 100.f;
-	if (FVector2D::Distance(Me, EntryPoint) < 200.f || Lake->GetTerrain().DistanceInsideBoundary(Metres.X, Metres.Y) > 2.f)
+	// The wall is solid for it again only once its whole body is inside: shut out, it slid round the map along the wall for good.
+	const float Clear = Lake->GetTerrain().ClearOfBoundary(Metres);
+	if (Clear > BoundaryRoom() && (Clear > 2.f || FVector2D::Distance(Me, EntryPoint) < EntryReached * 100.f))
 	{
 		bEntering = false;
 		if (UPrimitiveComponent* Boundary = Lake->GetBoundary())
@@ -296,6 +310,7 @@ void AEnemyBase::Tick(float DeltaSeconds)
 		ApplyDifficultyHealth();
 	}
 	TickEntering(DeltaSeconds);
+	TickWading(DeltaSeconds);
 	if (bConfused)
 	{
 		UpdateConfusionStars(DeltaSeconds);
@@ -323,6 +338,59 @@ void AEnemyBase::Tick(float DeltaSeconds)
 		bCorpseFalling = false;
 	}
 	SetActorLocation(P);
+}
+
+void AEnemyBase::TickWading(float DeltaSeconds)
+{
+	if (!CanWade() || IsDead() || IsCarried() || !HasAuthority())
+	{
+		return;
+	}
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const FVector L = GetActorLocation();
+	const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	if (!Lake || (!bWading && !Lake->IsOverWater(FVector2D(L))))
+	{
+		return;
+	}
+	const float WaterZ = Lake->GetWaterZ(), FloatFeetZ = WaterZ - WadeSunk * 2.f * Half;
+	auto Bed = [&](const FVector& At) { return FMath::Max(Lake->GetGroundZ(FVector2D(At)), WaterZ - FLakeTerrain::LakeFloorDepth * 100.f); };
+	const FVector Way = Move->GetCurrentAcceleration().GetSafeNormal2D();
+	const bool bHeldUp = L.Z - Half < WaterZ - 10.f && Bed(L) > WaterZ - 200.f && !Way.IsNearlyZero() && GetVelocity().Size2D() < 80.f && FlinchTime <= 0.f && Move->MovementMode != MOVE_Falling;
+	BankTime = bHeldUp ? BankTime + DeltaSeconds : 0.f;
+	if (BankTime > 0.35f)
+	{
+		BankTime = 0.f;
+		bWading = false;
+		LaunchCharacter(Way * 350.f + FVector(0, 0, 560.f), true, true); // 1.6 m up
+		return;
+	}
+	if (!bWading)
+	{
+		const bool bWalksOrSinks = Move->MovementMode == MOVE_Walking || (Move->MovementMode == MOVE_Falling && Move->Velocity.Z <= 0.f);
+		if (!bWalksOrSinks || L.Z - Half > FloatFeetZ || Bed(L) > FloatFeetZ - 5.f)
+		{
+			return; // (on its feet: shallow, or tall enough; or up on the pier)
+		}
+		bWading = true;
+		Move->SetMovementMode(MOVE_Flying);
+	}
+	else if (Bed(L) > FloatFeetZ + 10.f || Move->MovementMode != MOVE_Flying)
+	{
+		bWading = false;
+		if (Move->MovementMode == MOVE_Flying)
+		{
+			Move->SetMovementMode(MOVE_Falling); // finds its feet on the bank
+		}
+		return;
+	}
+	Move->MaxFlySpeed = Move->MaxWalkSpeed * WadeSpeed;
+	Move->BrakingDecelerationFlying = 1500.f;
+	Move->Velocity.Z = 0.f;
+	// At the surface, over the rising bank ahead.
+	const float WantZ = FMath::Max(FloatFeetZ, Bed(L + GetVelocity().GetSafeNormal2D() * (GetCapsuleComponent()->GetScaledCapsuleRadius() + 20.f)) + 5.f) + Half;
+	SetActorLocation(FVector(L.X, L.Y, FMath::FInterpConstantTo(L.Z, WantZ, DeltaSeconds, 260.f)), true);
 }
 
 // ------------------------------------------------------------------ confused
@@ -524,7 +592,10 @@ void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 		const FVector2D Origin(Lake->GetActorLocation());
 		const FVector2D Me = (FVector2D(GetActorLocation()) - Origin) / 100.f;
 		const FVector2D Goal = (FVector2D(Player->GetActorLocation()) - Origin) / 100.f;
-		Waypoint = Origin + EnemyNav::NextWaypoint(Lake->GetTerrain(), Me, Goal) * 100.f;
+		// (a giant is too wide for the pier: he walks up beside it)
+		auto IsOnDeck = [&](const APawn* P) { return Lake->IsOnPier(FVector2D(P->GetActorLocation())) && P->GetActorLocation().Z > Lake->GetActorLocation().Z + FLakeTerrain::PierDeckZMetres * 100.f; };
+		Waypoint = Origin + (IsOnDeck(Player) && GetSimpleCollisionRadius() < 70.f ? EnemyNav::PierWaypoint(Lake->GetTerrain(), Me, Goal, IsOnDeck(this))
+			: EnemyNav::NextWaypoint(Lake->GetTerrain(), Me, Goal, true)) * 100.f;
 		if (RouteThroughLakeCastle())
 		{
 			SenseTimer = FMath::Min(SenseTimer, 0.12f); // doorways and stairs come up fast in there
@@ -750,12 +821,39 @@ float AEnemyBase::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent
 	bKilledByHeadshot = bHeadshot && IsDead();
 	FlinchTime = 0.2f;
 	PlayHurtSound(Amount);
+	Bleed(DamageCauser);
 	OnHurt(Amount);
 	if (IsDead())
 	{
 		Die();
 	}
 	return Amount;
+}
+
+void AEnemyBase::Bleed(const AActor* By)
+{
+	const AEnemyBase* Enemy = Cast<AEnemyBase>(By);
+	if (!Enemy && By)
+	{
+		Enemy = Cast<AEnemyBase>(By->GetInstigator()); // its arrow or spear
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (!Enemy || Enemy == this || Now - LastBleedTime < 0.2) // (fire and the mosquito hurt many times a second)
+	{
+		return;
+	}
+	LastBleedTime = Now;
+	AShotEffects* Fx = AShotEffects::Get(GetWorld());
+	if (!Fx)
+	{
+		return;
+	}
+	// On the side of the body the blow came from, at its height, sticking out a little so that the body doesn't hide it.
+	const FVector C = GetActorLocation(), From = By->GetActorLocation();
+	const float Half = GetSimpleCollisionHalfHeight();
+	const FVector Side = (From - C).GetSafeNormal2D();
+	Fx->SpawnBloodSpray(FVector(C.X, C.Y, FMath::Clamp(From.Z, C.Z - Half * 0.4f, C.Z + Half * 0.6f)) + Side * GetSimpleCollisionRadius(),
+		Side + FVector(0, 0, 0.4f), FMath::Clamp(Half / 90.f, 1.f, 4.5f));
 }
 
 void AEnemyBase::PlayHurtSound(float Damage)

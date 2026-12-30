@@ -444,7 +444,7 @@ void ASnakeEnemy::Tick(float DeltaSeconds)
 	}
 	if (bDropped)
 	{
-		if (!GetCharacterMovement()->IsMovingOnGround())
+		if (!GetCharacterMovement()->IsMovingOnGround() && !IsWading())
 		{
 			LayTrail(FVector::UpVector); // falling head first, the tail above
 			Animate(DeltaSeconds);

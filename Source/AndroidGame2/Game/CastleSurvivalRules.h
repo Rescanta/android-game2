@@ -83,7 +83,6 @@ namespace CastleSurvivalRules
 		constexpr float JumpCooldownSeconds = 1.8f;
 		constexpr float LandKillRadiusCm = 240.f;           // kills player if landing on them
 		constexpr float OneHitDamage = 10000.f;             // 1-hit kill on the player and the allies
-		constexpr float CreatureHitDamage = 120.f;          // on other enemies (a confused one's fight)
 
 		// His weapon is a big axe (the user's two attack clips, FActionClip::AxeChop / AxeLeap): a chop from overhead, for
 		// which he stops, and the same blow out of the pounce as he lands.
@@ -288,8 +287,8 @@ namespace CastleSurvivalRules
 		{
 			return WaveInDay(Wave) == WavesPerDay && RemainingFlyers <= WaveSize - 1 ? CountOnDay(DayOfWave(Wave)) : 0;
 		}
-		/** LAKE day 14: two come with the brute with the axe (user's wish), as strong as day 7's (about the giant with the bow's health; day 8's are nearly twice that). */
-		constexpr int32 LakeCount = 2;
+		/** LAKE day 14: how many come with the brute with the axe: none for now (user's wish, 30 Dec 2026; it was 2, set that to have them back), as strong as day 7's (about the giant with the bow's health; day 8's are nearly twice that). */
+		constexpr int32 LakeCount = 0;
 		constexpr int32 LakeWave = 7 * WavesPerDay;
 		constexpr float LakeBesideM = 6.f; // to either side of him
 		/**

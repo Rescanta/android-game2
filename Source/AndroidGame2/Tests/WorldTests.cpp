@@ -573,21 +573,15 @@ bool FMobilePerfSettingsTest::RunTest(const FString& Parameters)
 		}
 	}
 
-	// 3. Distant flat-sprite enemies pause skeletal animation and ticking, and resume when close.
+	// 3. Enemies pose only when seen.
 	{
 		FTestGameWorld Test;
 		AEnemyCreature* C = Test.World->SpawnActor<AEnemyCreature>(AEnemyCreature::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
-		if (TestNotNull(TEXT("Creature spawned"), C) && C->UsesModel() && C->HasSprite())
+		if (TestNotNull(TEXT("Creature spawned"), C) && C->UsesModel())
 		{
 			USkeletalMeshComponent* M = C->GetModel();
 			TestTrue(TEXT("URO enabled on creature model"), M->bEnableUpdateRateOptimizations);
 			TestEqual(TEXT("Only tick pose when rendered"), M->VisibilityBasedAnimTickOption, EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered);
-			TestTrue(TEXT("Far away switches to flat sprite"), C->UpdateFlat(FVector(10000.f, 0.f, 170.f), false, FVector::ForwardVector, 0.03f));
-			TestTrue(TEXT("Hidden 3D model pauses anims"), M->bPauseAnims);
-			TestFalse(TEXT("Hidden 3D model disables component tick"), M->IsComponentTickEnabled());
-			TestFalse(TEXT("Close up returns to 3D"), C->UpdateFlat(FVector(500.f, 0.f, 170.f), false, FVector::ForwardVector, 0.03f));
-			TestFalse(TEXT("Visible 3D model resumes anims"), M->bPauseAnims);
-			TestTrue(TEXT("Visible 3D model re-enables tick"), M->IsComponentTickEnabled());
 		}
 	}
 

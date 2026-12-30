@@ -29,7 +29,7 @@ namespace FpsTestLocal
 {
 	constexpr float SettleSeconds = 1.6f;
 	constexpr float MeasureSeconds = 3.f;
-	const TCHAR* const Views[] = { TEXT("yard"), TEXT("forest"), TEXT("fight"), TEXT("scope"), TEXT("walk"), TEXT("fog") };
+	const TCHAR* const Views[] = { TEXT("yard"), TEXT("forest"), TEXT("fight"), TEXT("scope"), TEXT("walk"), TEXT("fog"), TEXT("crowd") };
 }
 
 AFpsTestDirector::AFpsTestDirector()
@@ -64,6 +64,16 @@ void AFpsTestDirector::MakeVariants()
 				Variants.Last().Scope = i % 2 == 0 ? 1 : 3;
 				Variants.Last().bScopeMask = i >= 2;
 			}
+		}
+		return;
+	}
+	if (View == 6)
+	{
+		// 30 spear enemies 65-90 m away.
+		for (int32 i = 0; i < 2; ++i)
+		{
+			Add(TEXT("highest"), true);
+			Add(TEXT("lowest"), false);
 		}
 		return;
 	}
@@ -147,11 +157,15 @@ void AFpsTestDirector::SetView(int32 InView)
 	}
 	Player->ResetToSpawn(FTransform(LookAt, Home));
 	PC->SetViewTarget(Player);
-	if (InView == 2)
+	if (InView == 6)
 	{
-		for (int32 i = 0; i < 12; ++i)
+		LookAt = (On(2.35f, 15.f) - On(1.7f, 15.f)).GetSafeNormal2D().Rotation();
+	}
+	if (InView == 2 || InView == 6)
+	{
+		for (int32 i = 0; i < (InView == 6 ? 30 : 12); ++i)
 		{
-			const FVector Feet = On(1.7f + 0.12f + 0.025f * i, 8.f + (i * 7) % 15);
+			const FVector Feet = InView == 6 ? On(2.3f + 0.01f * i, 5.f + (i * 7) % 22) : On(1.7f + 0.12f + 0.025f * i, 8.f + (i * 7) % 15);
 			const FTransform At((Home - Feet).GetSafeNormal2D().Rotation(), Feet + FVector(0, 0, 110.f));
 			if (AEnemyCreature* C = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
 			{

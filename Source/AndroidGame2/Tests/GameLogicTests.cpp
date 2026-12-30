@@ -729,6 +729,8 @@ bool FCreatureBrainTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+static float AngleOfYard(const FLakeTerrain& T) { return EnemyNav::AngleOf(T, T.PlayerSpawnXY()); }
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyNavTest, "AndroidGame2.Enemy.Navigation", TestFlags)
 bool FEnemyNavTest::RunTest(const FString& Parameters)
 {
@@ -751,6 +753,23 @@ bool FEnemyNavTest::RunTest(const FString& Parameters)
 		bArrived = FVector2D::Distance(P, Yard) < 5.f;
 	}
 	TestTrue(TEXT("Reaches the player around the lake"), bArrived);
+
+	// Somebody in the lake: round it on land first, in only from the nearest shore; allies never go in.
+	const FVector2D Wet = T.PointAt(AngleOfYard(T), -15.f);
+	TestTrue(TEXT("In the lake"), T.IsUnderWater(Wet.X, Wet.Y));
+	P = Far;
+	float DryWay = 0.f, WetWay = 0.f;
+	for (int32 Step = 0; Step < 400 && FVector2D::Distance(P, Wet) > 1.f; ++Step)
+	{
+		TestTrue(TEXT("Same way as before while on land"), T.IsUnderWater(P.X, P.Y) || EnemyNav::NextWaypoint(T, P, Wet, true) == Wet
+			|| EnemyNav::NextWaypoint(T, P, Wet, true) == EnemyNav::NextWaypoint(T, P, Wet));
+		const FVector2D D = (EnemyNav::NextWaypoint(T, P, Wet, true) - P).GetClampedToMaxSize(5.f);
+		P += D;
+		(T.IsUnderWater(P.X, P.Y) ? WetWay : DryWay) += D.Size();
+	}
+	TestTrue(FString::Printf(TEXT("Gets to somebody in the lake (%.0f m on land, %.0f m in water)"), DryWay, WetWay), FVector2D::Distance(P, Wet) <= 1.f && DryWay > 100.f && WetWay < 40.f);
+	const FVector2D Stay = EnemyNav::NextWaypoint(T, T.PlayerSpawnXY(), Wet);
+	TestFalse(TEXT("Not without bMayWade"), T.IsUnderWater(Stay.X, Stay.Y));
 	return true;
 }
 

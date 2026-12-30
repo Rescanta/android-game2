@@ -112,6 +112,8 @@ protected:
 	virtual void OnReleased() {}
 	/** Killed in mid-air (flyers): the body falls under gravity to the ground (Tick). */
 	virtual bool FallsWhenKilled() const { return false; }
+	/** Goes on legs (or its belly): floats when it gets into deep water. Not flyers and those who swim by themselves. */
+	virtual bool CanWade() const { return true; }
 	/** Goes for the player even when an ally is nearer. */
 	virtual bool PrefersPlayer() const { return false; }
 public:
@@ -130,6 +132,11 @@ public:
 	 */
 	void EnterFromWoods(const FVector2D& EntryXY);
 	bool IsEntering() const { return bEntering; }
+	/** Swimming in the lake, because whoever it goes for is in there (TickWading). */
+	bool IsWading() const { return bWading; }
+	/** It floats with this share of its height under water, at this share of its speed on land. */
+	static constexpr float WadeSunk = 0.6f;
+	static constexpr float WadeSpeed = 0.6f;
 	const FVector2D& GetEntryPoint() const { return EntryPoint; }
 	bool IsFleeing() const { return bFleeing; }
 	bool IsHidingInHut() const { return bHidingInHut; }
@@ -202,6 +209,13 @@ private:
 	/** Cries of pain and the dying yell (AGameAudio). */
 	void PlayHurtSound(float Damage);
 
+	/** Blood where another enemy (or its missile) hit it. The player's shots make their own (AShotEffects). */
+	void Bleed(const AActor* By);
+	double LastBleedTime = -100.0;
+public:
+	double GetLastBleedTime() const { return LastBleedTime; }
+private:
+
 	TWeakObjectPtr<AActor> Carrier;
 	/** Killed while carried (or let go dead): the body drops to the ground by hand (its capsule no longer collides). */
 	bool bCorpseFalling = false;
@@ -210,10 +224,19 @@ private:
 	bool bFleeing = false;
 	bool bEntering = false;
 	FVector2D EntryPoint = FVector2D::ZeroVector;
+	/** That close to its entry point (metres) it has arrived there. */
+	static constexpr float EntryReached = 2.f;
+	/** How far inside the boundary wall (metres) its body no longer touches it. */
+	float BoundaryRoom() const;
 	float EnterTime = 0.f;
 	/** Seconds after which one held up out there is put on the grass. */
 	float EnterGiveUp = 10.f;
 	void TickEntering(float DeltaSeconds);
+	/** A walker in water too deep for it floats, up to its chest in it, and swims slowly; on the bank it walks again. */
+	void TickWading(float DeltaSeconds);
+	bool bWading = false;
+	/** Seconds it has been held up in the water, by the stones along the bank: then it hops out over them. */
+	float BankTime = 0.f;
 	bool bHidingInHut = false;
 
 	double LastGruntTime = -100.0;

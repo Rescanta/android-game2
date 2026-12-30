@@ -15,8 +15,6 @@ struct ANDROIDGAME2_API FCreatureShape
 {
 	/** The points are this share of the model's height apart, and the balls as big: no gaps between them. */
 	static constexpr float PointShare = 0.04f;
-	/** Far away the creature is a flat picture, its hidden model stands still in some other pose: more room. */
-	static constexpr float FlatFactor = 3.f;
 
 	const TCHAR* Model = nullptr;
 	float RadiusCm = 0.f;  // model's own size

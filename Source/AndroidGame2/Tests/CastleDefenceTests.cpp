@@ -321,9 +321,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGraphicsQualityTest, "AndroidGame2.Game.Graphi
 bool FGraphicsQualityTest::RunTest(const FString& Parameters)
 {
 	using Q = EGraphicsQuality;
-	TestTrue(TEXT("enemies: flat pictures nearer on lower settings"),
-		FGameSettings::EnemyFlatMetres(Q::Low) < FGameSettings::EnemyFlatMetres(Q::Medium) && FGameSettings::EnemyFlatMetres(Q::Medium) < FGameSettings::EnemyFlatMetres(Q::Highest));
-	TestEqual(TEXT("highest = as before (60 m)"), FGameSettings::EnemyFlatMetres(Q::Highest), 60.f);
+	TestTrue(TEXT("enemies: animate less often from nearer on lower settings"),
+		FGameSettings::EnemyFarMetres(Q::Low) < FGameSettings::EnemyFarMetres(Q::Medium) && FGameSettings::EnemyFarMetres(Q::Medium) < FGameSettings::EnemyFarMetres(Q::Highest));
+	TestEqual(TEXT("highest: from 60 m"), FGameSettings::EnemyFarMetres(Q::Highest), 60.f);
 	TestTrue(TEXT("low: no enemy shadows"), !FGameSettings::EnemyShadows(Q::Low) && FGameSettings::EnemyShadows(Q::Highest));
 	TestTrue(TEXT("highest: full-rate animation"), !FGameSettings::EnemyAnimThrottle(Q::Highest) && FGameSettings::EnemyAnimThrottle(Q::Low));
 	TestTrue(TEXT("trees: 3D closer on lower settings"),

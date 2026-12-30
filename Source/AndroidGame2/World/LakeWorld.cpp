@@ -2764,7 +2764,7 @@ void ALakeWorld::SetChickenHutPresent(bool bPresent)
 
 void ALakeWorld::BuildPier()
 {
-	// A small wooden pier further along the shore (walking onto it triggers a landmine explosion).
+	// A small wooden pier further along the shore.
 	const float Theta = Terrain.YardAngle + FLakeTerrain::PierAngleOffset;
 	const FVector2D Shore = Terrain.ShorePoint(Theta);
 	const FVector2D In = Terrain.InlandNormal(Shore.X, Shore.Y);

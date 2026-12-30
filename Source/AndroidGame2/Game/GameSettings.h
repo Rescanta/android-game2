@@ -108,8 +108,8 @@ struct ANDROIDGAME2_API FGameSettings
 	static EGrassQuality DefaultGrassQuality();
 
 	static const TCHAR* GraphicsLabel(EGraphicsQuality Quality);
-	/** ENEMIES: spear creatures further than this are drawn as a flat running picture (60 / 35 / 20 m). */
-	static float EnemyFlatMetres(EGraphicsQuality Quality);
+	/** ENEMIES: spear creatures further than this animate a little less often (60 / 45 / 35 m). */
+	static float EnemyFarMetres(EGraphicsQuality Quality);
 	/** ENEMIES: creatures and allies cast real sun shadows (not on LOW). */
 	static bool EnemyShadows(EGraphicsQuality Quality) { return Quality != EGraphicsQuality::Low; }
 	/** ENEMIES: the 3D creature models animate every frame up close, less often further off on lower settings. */

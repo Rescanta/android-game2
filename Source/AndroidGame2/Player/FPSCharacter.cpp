@@ -1300,9 +1300,10 @@ void AFPSCharacter::FireShot()
 		FireTraces(Spec);
 		break;
 	case EWeapon::MachineGun:
-		Recoil = 0.45f;
+		// Strong recoil (user's wish, 4x what it was): held down, the aim climbs and has to be pulled back.
+		Recoil = 1.8f;
 		StartMuzzleFire(0.05f, 1.3f);
-		Look(FVector2D(FMath::FRandRange(-0.12f, 0.12f), 0.22f));
+		Look(FVector2D(FMath::FRandRange(-0.48f, 0.48f), 0.88f));
 		FireTraces(Spec);
 		break;
 	case EWeapon::Shotgun:
@@ -2410,10 +2411,9 @@ void AFPSCharacter::UpdateSwimming(float DeltaSeconds)
 	const float WaterZ = Lake->GetWaterZ();
 	const float Depth = WaterZ - Feet;
 	const bool bOver = Lake->IsOverWater(FVector2D(L));
-	const bool bOnPier = Lake->IsOnPier(FVector2D(L)) && (Feet > WaterZ - CrocodileRules::AttackDepthCm) && (Feet <= WaterZ + 180.f);
 	const bool bOnHouseRoof = Lake->IsOnHouseRoof(FVector(L.X, L.Y, Feet));
-	// Landmines on the wooden pier (bridge) and on top of the brick house: instant explosion death.
-	if (LandmineWatch.Tick(DeltaSeconds, LandmineRules::ShouldDetonate(bOnPier, bOnHouseRoof)))
+	// Landmines on top of the brick house: instant explosion death.
+	if (LandmineWatch.Tick(DeltaSeconds, bOnHouseRoof))
 	{
 		KilledByLandmine(FVector(L.X, L.Y, Feet + 15.f));
 		if (IsDead())

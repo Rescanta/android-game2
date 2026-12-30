@@ -713,6 +713,25 @@ void AShotEffects::Emit(const FVector& Pos, const FVector& Vel, const FLinearCol
 	(bCube ? CubeMats : SphereMats)[Index]->SetVectorParameterValue(TEXT("Color"), Color);
 }
 
+void AShotEffects::SpawnBloodSpray(const FVector& Point, const FVector& Normal, float Scale)
+{
+	EnsurePools();
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+	{
+		Audio->PlayImpact(SoundSynth::EImpactSound::Flesh, Point);
+	}
+	// Many small drops, no puff: on a giant that was one big pink ball. Far away a little bigger, so that they can be seen.
+	const float Far = FMath::Clamp(FVector::Dist(CameraLocation(), Point) / 2000.f, 1.f, 3.f);
+	const FVector N = Normal.GetSafeNormal();
+	const float Speed = FMath::Sqrt(Scale);
+	for (int32 i = 0; i < 26; ++i)
+	{
+		const float Dark = FMath::FRandRange(0.5f, 1.3f);
+		Emit(Point + FMath::VRand() * 14.f * Scale, (N * FMath::FRandRange(60.f, 420.f) + FMath::VRand() * FMath::FRandRange(100.f, 330.f) + FVector(0, 0, 120.f)) * Speed,
+			FLinearColor(0.16f * Dark, 0.002f, 0.002f), FMath::FRandRange(5.f, 12.f) * Speed * Far, FMath::FRandRange(0.5f, 1.f), 980.f, false, 1.7f);
+	}
+}
+
 void AShotEffects::SpawnImpact(const FImpactInfo& I)
 {
 	if (I.Kind == EImpactKind::None)
