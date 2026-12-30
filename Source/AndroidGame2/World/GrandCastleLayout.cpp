@@ -11,7 +11,7 @@ namespace GrandCastleLayout
 			const TCHAR* Name;
 		};
 
-		// Floor 1 (36 rooms = full 4/4, 16,384 m²) + Floor 2 (36 rooms = full 4/4, 16,384 m²) = 72 rooms, 32,768 m²!
+		// Floors 1-4 (36 rooms each = full 4/4 on every storey) = 144 rooms, 65,536 m²!
 		static const FCellMeta CellTable[] = {
 			// ==================== FLOOR 1 (0..35) ====================
 			// --- Floor 1 Part 1: Southwest Quarter (gx 0..2, gy 0..2) ---
@@ -146,6 +146,50 @@ namespace GrandCastleLayout
 			{ 2, 5, 3, 4, ERoomKind::GrandStairwell, TEXT("NE SPIRE STAIRWELL")     }, // 105 (OPEN WELL + FLOOR 4 GATE)
 			{ 2, 5, 4, 4, ERoomKind::Colonnade,      TEXT("HIGH NE GALLERY")        }, // 106
 			{ 2, 5, 5, 4, ERoomKind::Bastion,        TEXT("NE CROWN BASTION")       }, // 107
+
+			// ==================== FLOOR 4 — PART 1: SW QUARTER (108..116) ====================
+			{ 3, 0, 0, 1, ERoomKind::Bastion,        TEXT("SW ZENITH BASTION")      }, // 108
+			{ 3, 0, 1, 1, ERoomKind::Colonnade,      TEXT("ZENITH SOUTH GALLERY")   }, // 109
+			{ 3, 0, 2, 1, ERoomKind::GrandStairwell, TEXT("SW ZENITH STAIRWELL")    }, // 110 (OPEN WELL + FLOOR 5 GATE)
+			{ 3, 1, 0, 1, ERoomKind::Cloister,       TEXT("ZENITH WEST CLOISTER")   }, // 111
+			{ 3, 1, 1, 1, ERoomKind::ThroneHall,     TEXT("HIGH CITADEL THRONE")    }, // 112
+			{ 3, 1, 2, 1, ERoomKind::BanquetHall,    TEXT("ZENITH BANQUET HALL")    }, // 113
+			{ 3, 2, 0, 1, ERoomKind::RoyalLibrary,   TEXT("CITADEL STAR ARCHIVES")  }, // 114
+			{ 3, 2, 1, 1, ERoomKind::Colonnade,      TEXT("ZENITH GRAND COLONNADE") }, // 115
+			{ 3, 2, 2, 1, ERoomKind::Rotunda,        TEXT("ZENITH ROTUNDA SW")      }, // 116
+
+			// ==================== FLOOR 4 — PART 2: NW QUARTER (117..125) ====================
+			{ 3, 3, 0, 2, ERoomKind::ForgeVault,     TEXT("ZENITH ALCHEMY CHAMBER") }, // 117
+			{ 3, 3, 1, 2, ERoomKind::GreatHall,      TEXT("ZENITH CATHEDRAL NAVE")  }, // 118
+			{ 3, 3, 2, 2, ERoomKind::Rotunda,        TEXT("ZENITH ROTUNDA NW")      }, // 119
+			{ 3, 4, 0, 2, ERoomKind::RoyalLibrary,   TEXT("ASTRAL ROYAL LIBRARY")   }, // 120
+			{ 3, 4, 1, 2, ERoomKind::ImperialHall,   TEXT("ZENITH IMPERIAL HALL")   }, // 121
+			{ 3, 4, 2, 2, ERoomKind::Chapel,         TEXT("ZENITH SKY CHAPEL")      }, // 122
+			{ 3, 5, 0, 2, ERoomKind::Bastion,        TEXT("NW ZENITH BASTION")      }, // 123
+			{ 3, 5, 1, 2, ERoomKind::Colonnade,      TEXT("ZENITH NORTH GALLERY")   }, // 124
+			{ 3, 5, 2, 2, ERoomKind::GrandStairwell, TEXT("NW ZENITH STAIRWELL")    }, // 125 (OPEN WELL + FLOOR 5 GATE)
+
+			// ==================== FLOOR 4 — PART 3: SE QUARTER (126..134) ====================
+			{ 3, 0, 3, 3, ERoomKind::GrandStairwell, TEXT("SE ZENITH STAIRWELL")    }, // 126 (OPEN WELL + FLOOR 5 GATE)
+			{ 3, 0, 4, 3, ERoomKind::Colonnade,      TEXT("ZENITH SE GALLERY")      }, // 127
+			{ 3, 0, 5, 3, ERoomKind::Bastion,        TEXT("SE ZENITH BASTION")      }, // 128
+			{ 3, 1, 3, 3, ERoomKind::BanquetHall,    TEXT("ASTRAL FEASTING HALL")   }, // 129
+			{ 3, 1, 4, 3, ERoomKind::GreatHall,      TEXT("ZENITH TOURNEY HALL")    }, // 130
+			{ 3, 1, 5, 3, ERoomKind::Cloister,       TEXT("ZENITH EAST CLOISTER")   }, // 131
+			{ 3, 2, 3, 3, ERoomKind::Rotunda,        TEXT("ZENITH ROTUNDA SE")      }, // 132
+			{ 3, 2, 4, 3, ERoomKind::Colonnade,      TEXT("ZENITH EAST COLONNADE")  }, // 133
+			{ 3, 2, 5, 3, ERoomKind::TreasuryVault,  TEXT("ZENITH CROWN TREASURY")  }, // 134
+
+			// ==================== FLOOR 4 — PART 4: NE QUARTER (135..143) ====================
+			{ 3, 3, 3, 4, ERoomKind::Rotunda,        TEXT("ZENITH ROTUNDA NE")      }, // 135
+			{ 3, 3, 4, 4, ERoomKind::GreatHall,      TEXT("ZENITH COUNCIL NAVE")    }, // 136
+			{ 3, 3, 5, 4, ERoomKind::ForgeVault,     TEXT("ZENITH EAST SANCTUM")    }, // 137
+			{ 3, 4, 3, 4, ERoomKind::BanquetHall,    TEXT("ZENITH TAPESTRY HALL")   }, // 138
+			{ 3, 4, 4, 4, ERoomKind::ThroneHall,     TEXT("SOVEREIGN SKY THRONE")   }, // 139
+			{ 3, 4, 5, 4, ERoomKind::RoyalLibrary,   TEXT("ZENITH CODEX ARCHIVES")  }, // 140
+			{ 3, 5, 3, 4, ERoomKind::GrandStairwell, TEXT("NE ZENITH STAIRWELL")    }, // 141 (OPEN WELL + FLOOR 5 GATE)
+			{ 3, 5, 4, 4, ERoomKind::Colonnade,      TEXT("ZENITH NE GALLERY")      }, // 142
+			{ 3, 5, 5, 4, ERoomKind::Bastion,        TEXT("NE ZENITH BASTION")      }, // 143
 		};
 
 		bool IsTwinPortalHall(ERoomKind K)
@@ -355,38 +399,78 @@ namespace GrandCastleLayout
 			AddOpenFloor2To3(0, 3); // 6: SE Upper Stairwell (Floor 2 -> Floor 3)
 			AddOpenFloor2To3(5, 3); // 7: NE Upper Stairwell (Floor 2 -> Floor 3)
 
-			// 9..12. Floor 3 -> Floor 4: ALL 4 Spire Stairwells (SW, NW, SE, NE) have gated starter staircases on the outer deck!
-			auto AddGatedFloor3To4 = [&](int32 GX, int32 GY)
+			// 9..12. Floor 3 -> Floor 4: ALL 4 Spire Stairwells (SW, NW, SE, NE) are OPEN double-height switchback staircases!
+			// Alternates back to the outer deck |Y| in [8.6, 18.0] (ZERO overlap against Floor 2->3's inner well |Y| in [0.5, 8.0]!).
+			auto AddOpenEvenFloor = [&](int32 FloorIdx, int32 GX, int32 GY)
 			{
-				const FRoomSpec& R = Room(RoomIdAtCell(GX, GY, 2));
+				const FRoomSpec& R = Room(RoomIdAtCell(GX, GY, FloorIdx));
+				const bool bClimbNorth = (GX == GridN - 1);
+				const bool bEastSide = (GY == 3);
+				const float SgnX = bClimbNorth ? 1.f : -1.f;
+				const float MY = float(R.Center().Y);
+				FGrandStairSpec S;
+				S.RoomId = R.Id;
+				S.Floor = FloorIdx;
+				S.bClimbNorth = bClimbNorth;
+				S.StartX = SgnX * 51.6f;
+				S.EndX = SgnX * 58.2f;
+				S.Y0 = MY - 2.0f;           // 4.0 m wide lower flight
+				S.Y1 = MY + 2.0f;
+				S.StartZ = FloorZ(FloorIdx);
+				S.LandingZ = FloorZ(FloorIdx) + 3.30f;
+				S.Steps = 18;
+				S.LandX0 = bClimbNorth ? 58.2f : R.X0;
+				S.LandX1 = bClimbNorth ? R.X1 : -58.2f;
+				S.LandY0 = bEastSide ?   8.6f : -18.0f;
+				S.LandY1 = bEastSide ?  18.0f :  -8.6f;
+				S.bOpenToNextFloor = true;
+				S.UpperRoomId = RoomIdAtCell(GX, GY, FloorIdx + 1);
+				S.UpperY0 = bEastSide ? 13.8f : -17.6f;
+				S.UpperY1 = bEastSide ? 17.6f : -13.8f;
+				S.UpperEndZ = FloorZ(FloorIdx + 1);
+				S.HoleX0 = bClimbNorth ? 51.6f : R.X0;
+				S.HoleX1 = bClimbNorth ? R.X1 : -51.6f;
+				S.HoleY0 = S.LandY0;
+				S.HoleY1 = S.LandY1;
+				Out.Add(S);
+			};
+			AddOpenEvenFloor(2, 0, 2); // 8:  SW Spire Stairwell (Floor 3 -> Floor 4 OPEN!)
+			AddOpenEvenFloor(2, 5, 2); // 9:  NW Spire Stairwell (Floor 3 -> Floor 4 OPEN!)
+			AddOpenEvenFloor(2, 0, 3); // 10: SE Spire Stairwell (Floor 3 -> Floor 4 OPEN!)
+			AddOpenEvenFloor(2, 5, 3); // 11: NE Spire Stairwell (Floor 3 -> Floor 4 OPEN!)
+
+			// 13..16. Floor 4 SW, NW, SE & NE Zenith Stairwells: gated starter staircases on the solid inner deck rising toward Floor 5!
+			auto AddGatedFloor4To5 = [&](int32 GX, int32 GY)
+			{
+				const FRoomSpec& R = Room(RoomIdAtCell(GX, GY, 3));
 				const bool bClimbNorth = (GX == GridN - 1);
 				const bool bEastSide = (GY == 3);
 				const float SgnX = bClimbNorth ? 1.f : -1.f;
 				FGrandStairSpec S;
 				S.RoomId = R.Id;
-				S.Floor = 2;
+				S.Floor = 3;
 				S.bClimbNorth = bClimbNorth;
 				S.StartX = SgnX * 51.6f;
 				S.EndX = SgnX * 58.2f;
-				// Sits cleanly on the solid outer deck (|Y| in [8.0, 22.0]), 1.25 m clear of Floor-3 well!
-				S.Y0 = bEastSide ?  9.25f : -13.25f;
-				S.Y1 = bEastSide ? 13.25f :  -9.25f;
-				S.StartZ = FloorZ(2);       // 13.70 m
-				S.LandingZ = FloorZ(2) + 3.30f; // 17.00 m Floor-4 mezzanine
+				// Sits cleanly on the solid inner deck (|Y| in [0.5, 8.6]), 1.8 m clear of Floor-4 outer well!
+				S.Y0 = bEastSide ?  3.2f : -6.8f;
+				S.Y1 = bEastSide ?  6.8f : -3.2f;
+				S.StartZ = FloorZ(3);       // 20.30 m
+				S.LandingZ = FloorZ(3) + 3.30f; // 23.60 m Floor-5 mezzanine
 				S.Steps = 18;
 				S.LandX0 = bClimbNorth ? 58.2f : R.X0;
 				S.LandX1 = bClimbNorth ? R.X1 : -58.2f;
-				S.LandY0 = bEastSide ?  8.8f : -17.4f;
-				S.LandY1 = bEastSide ? 17.4f :  -8.8f;
-				S.GateY = bEastSide ? 17.1f : -17.1f; // wrought-iron Floor-4 gate on outer side of mezzanine
-				S.bGateAtHighY = bEastSide;
+				S.LandY0 = bEastSide ?  1.4f : -7.4f;
+				S.LandY1 = bEastSide ?  7.4f : -1.4f;
+				S.GateY = bEastSide ? 1.7f : -1.7f; // wrought-iron Floor-5 gate on inner side of mezzanine
+				S.bGateAtHighY = !bEastSide;
 				S.bOpenToNextFloor = false;
 				Out.Add(S);
 			};
-			AddGatedFloor3To4(0, 2); // 8: SW Spire Stairwell (Floor 3 -> Floor 4 gate)
-			AddGatedFloor3To4(5, 2); // 9: NW Spire Stairwell (Floor 3 -> Floor 4 gate)
-			AddGatedFloor3To4(0, 3); // 10: SE Spire Stairwell (Floor 3 -> Floor 4 gate)
-			AddGatedFloor3To4(5, 3); // 11: NE Spire Stairwell (Floor 3 -> Floor 4 gate)
+			AddGatedFloor4To5(0, 2); // 12: SW Zenith Stairwell (Floor 4 -> Floor 5 gate)
+			AddGatedFloor4To5(5, 2); // 13: NW Zenith Stairwell (Floor 4 -> Floor 5 gate)
+			AddGatedFloor4To5(0, 3); // 14: SE Zenith Stairwell (Floor 4 -> Floor 5 gate)
+			AddGatedFloor4To5(5, 3); // 15: NE Zenith Stairwell (Floor 4 -> Floor 5 gate)
 
 			return Out;
 		}();
@@ -413,7 +497,7 @@ namespace GrandCastleLayout
 		{
 			TArray<FSealedGate> Out;
 			// Floor 1: 4 monumental fortified outer fortress gatehouses (SW, NW, SE, NE).
-			// Floors 1, 2 & 3 are ALL COMPLETE 4/4 (zero internal expansion seams!).
+			// Floors 1-4 are all complete 4/4 — zero interior expansion seam gates remain!
 			Out.Add({ EWallSide::SouthOuter, float(Room(RoomIdAtCell(0, 1, 0)).Center().Y), 5.6f, 5.0f, true, RoomIdAtCell(0, 1, 0) });
 			Out.Add({ EWallSide::NorthOuter, float(Room(RoomIdAtCell(5, 1, 0)).Center().Y), 5.6f, 5.0f, true, RoomIdAtCell(5, 1, 0) });
 			Out.Add({ EWallSide::SouthOuter, float(Room(RoomIdAtCell(0, 4, 0)).Center().Y), 5.6f, 5.0f, true, RoomIdAtCell(0, 4, 0) });
@@ -454,14 +538,14 @@ namespace GrandCastleLayout
 							// Clear of the wider open switchback mezzanine landing (|Y| in [8.6, 18.0]) on all 4 corners!
 							AddAlong(Side, R, { SgnY * 20.1f, SgnY * 4.5f }, 0.85f);
 						}
-						else if (R.Floor == 1)
+						else if ((R.Floor % 2) == 1)
 						{
-							// Twin dramatic upper lancet windows illuminating all 4 Floor 1->2 double-height stairwell wells!
+							// Odd storeys (Floor 2, Floor 4): twin upper lancet windows illuminating the outer-deck stairwell well!
 							AddAlong(Side, R, { SgnY * 15.6f, SgnY * 11.0f }, 0.90f);
 						}
 						else
 						{
-							// Floor 3 Spire Stairwell: twin windows illuminating the Floor 2->3 open well + outer promenade window!
+							// Upper even storeys (Floor 3+): twin windows illuminating the inner-deck well + outer promenade window!
 							AddAlong(Side, R, { SgnY * 20.1f, SgnY * 6.0f, SgnY * 2.5f }, 0.85f);
 						}
 					}
@@ -508,15 +592,15 @@ namespace GrandCastleLayout
 				{
 					const float SgnX = (R.GX == 0) ? -1.f : 1.f;
 					const float SgnY = (R.GY == 2) ? -1.f : 1.f;
-					if (R.Floor == 1)
+					if ((R.Floor % 2) == 1)
 					{
-						// Floor 2 Upper Stairwells (SW/NW/SE/NE): columns frame the open stairwell well & Floor-3 stair cleanly!
+						// Odd storeys (Floor 2, Floor 4): columns frame the outer-deck well & inner-deck stair cleanly!
 						P.Add({ FVector2D(SgnX * 48.2f, SgnY * 19.2f), 0.62f, false, R.Id });
 						P.Add({ FVector2D(SgnX * 48.2f, SgnY *  8.4f), 0.62f, false, R.Id });
 					}
-					else if (R.Floor == 2)
+					else if (R.Floor > 0)
 					{
-						// Floor 3 Spire Stairwell: columns frame the Floor-2->3 open well & Floor-4 stair approach cleanly!
+						// Upper even storeys (Floor 3+): columns frame the inner-deck well & outer-deck stair cleanly!
 						P.Add({ FVector2D(SgnX * 48.2f, SgnY * 18.8f), 0.62f, false, R.Id });
 						P.Add({ FVector2D(SgnX * 48.2f, SgnY *  8.4f), 0.62f, false, R.Id });
 					}
@@ -645,13 +729,13 @@ namespace GrandCastleLayout
 					const float OuterSideN = (R.GY == 2) ? 1.f : -1.f;
 					const float SeamSideY  = (R.GY == 2) ? R.Y1 : R.Y0;
 					const float SeamSideN  = -OuterSideN;
-					if (R.Floor == 1)
+					const bool bOpenUp = HasCell(R.GX, R.GY, R.Floor + 1);
+					if ((R.Floor % 2) == 1)
 					{
-						const bool bOpenF2To3 = HasCell(R.GX, R.GY, 2);
+						// Odd storeys (Floor 2, Floor 4): outer-deck well from below + inner-deck stair going up!
 						Add(OuterX, SgnY * 13.3f, OuterN, 0.f, R);
-						if (bOpenF2To3)
+						if (bOpenUp)
 						{
-							// Open switchback to Floor 3: twin torches over the wide Floor 2->3 mezzanine landing!
 							Add(OuterX, SgnY * 6.2f, OuterN, 0.f, R, FZ + 3.30f + 2.05f);
 							Add(OuterX, SgnY * 2.4f, OuterN, 0.f, R, FZ + 3.30f + 2.05f);
 						}
@@ -662,17 +746,25 @@ namespace GrandCastleLayout
 						Add(InnerX, MY - 4.4f, InnerN, 0.f, R);
 						Add(InnerX, MY + 4.4f, InnerN, 0.f, R);
 						Add(MX, OuterSideY, 0.f, OuterSideN, R);
-						if (!bOpenF2To3)
+						if (!bOpenUp)
 						{
-							// When open to Floor 3, upper switchback masonry runs right along SeamSideY (skip wall sconce there!).
+							// When open upward, inner-deck upper switchback masonry runs right along SeamSideY (skip wall sconce there!).
 							Add(SgnX * 55.0f, SeamSideY, 0.f, SeamSideN, R);
 						}
 					}
-					else if (R.Floor == 2)
+					else if (R.Floor > 0)
 					{
-						// Floor 3 Spire Stairwell: flank twin Floor 2->3 well windows + illuminate Floor-4 landing!
-						Add(OuterX, SgnY *  4.25f, OuterN, 0.f, R);
-						Add(OuterX, SgnY * 13.20f, OuterN, 0.f, R, FZ + 3.30f + 2.05f);
+						// Upper even storeys (Floor 3+): inner-deck well from below + outer-deck stair going up!
+						Add(OuterX, SgnY * 4.25f, OuterN, 0.f, R);
+						if (bOpenUp)
+						{
+							Add(OuterX, SgnY * 11.25f, OuterN, 0.f, R, FZ + 3.30f + 2.05f);
+							Add(OuterX, SgnY * 15.70f, OuterN, 0.f, R, FZ + 3.30f + 2.05f);
+						}
+						else
+						{
+							Add(OuterX, SgnY * 13.20f, OuterN, 0.f, R, FZ + 3.30f + 2.05f);
+						}
 						Add(InnerX, MY - 4.4f, InnerN, 0.f, R);
 						Add(InnerX, MY + 4.4f, InnerN, 0.f, R);
 						Add(SgnX * 55.0f, OuterSideY, 0.f, OuterSideN, R);
@@ -766,22 +858,23 @@ namespace GrandCastleLayout
 				{
 					const float SgnX = (R.GX == 0) ? -1.f : 1.f;
 					const float SgnY = (R.GY == 2) ? -1.f : 1.f;
+					const bool bOpenUp = HasCell(R.GX, R.GY, R.Floor + 1);
 					if (R.Floor == 0)
 					{
 						// Clear of BOTH the lower flight and upper switchback masonry on all 4 corners!
 						B.Add({ FVector(SgnX * 50.4f, SgnY * 18.8f, FZ), R.Id });
 						B.Add({ FVector(SgnX * 50.4f, SgnY *  7.8f, FZ), R.Id });
 					}
-					else if (R.Floor == 1)
+					else if ((R.Floor % 2) == 1)
 					{
-						// Floor 2 Upper Stairwells: clear of open Floor 2->3 lower flight (-7.8..-4.6) when Floor 3 exists!
+						// Odd storeys (Floor 2, Floor 4): clear of inner-deck open flight when next floor exists!
 						B.Add({ FVector(SgnX * 50.4f, SgnY * 19.2f, FZ), R.Id });
-						B.Add({ FVector(SgnX * 50.0f, SgnY * (HasCell(R.GX, R.GY, 2) ? 9.2f : 7.8f), FZ), R.Id });
+						B.Add({ FVector(SgnX * 50.0f, SgnY * (bOpenUp ? 9.2f : 7.8f), FZ), R.Id });
 					}
 					else
 					{
-						// Floor 3 Spire Stairwell: welcome arriving Floor-3 climbers & flank Floor-4 starter stair!
-						B.Add({ FVector(SgnX * 50.4f, SgnY * 16.2f, FZ), R.Id });
+						// Upper even storeys (Floor 3+): clear of outer-deck open switchback when Floor 4 exists!
+						B.Add({ FVector(SgnX * 50.4f, SgnY * (bOpenUp ? 18.8f : 16.2f), FZ), R.Id });
 						B.Add({ FVector(SgnX * 50.0f, SgnY *  6.2f, FZ), R.Id });
 					}
 					break;
@@ -919,6 +1012,20 @@ namespace GrandCastleLayout
 					return FMath::Lerp(S.StartZ, S.LandingZ, T);
 				}
 			}
+		}
+
+		// Floor 4 rooms (including elevated ceremonial daises in High Citadel Throne, Zenith Imperial Hall & Sovereign Sky Throne!)
+		if (FeetZ >= FloorZ(3) - 1.2f && IsWalkableXY(X, Y, 3))
+		{
+			for (const int32 DaisRoom : { RoomIdAtCell(1, 1, 3), RoomIdAtCell(4, 1, 3), RoomIdAtCell(4, 4, 3) })
+			{
+				const FVector2D C = Room(DaisRoom).Center();
+				if (X >= C.X - 3.0f && X <= C.X + 3.0f && Y >= C.Y - 3.0f && Y <= C.Y + 3.0f)
+				{
+					return FloorZ(3) + 0.48f;
+				}
+			}
+			return FloorZ(3);
 		}
 
 		// Floor 3 rooms (including elevated ceremonial daises in High Sovereign Hall, High Imperial Throne & Celestial Ballroom!)

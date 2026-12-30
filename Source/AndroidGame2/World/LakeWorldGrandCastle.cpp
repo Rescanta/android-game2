@@ -1,9 +1,7 @@
 // GRAND CASTLE (Survival Map):
-//   - COMPLETE Floor 1 (all 4 parts = 4/4 = 16,384 m², 36 interconnected halls)
-//   - COMPLETE Floor 2 (all 4 parts = 4/4 = 16,384 m², 36 upper-storey grand halls directly above Floor 1)
-//   - COMPLETE Floor 3 (all 4 parts = 4/4 = 16,384 m², 36 crown-tier grand halls directly above Floor 2)
-//     connected by 8 open double-height switchback staircases (4 F1->F2 + 4 F2->F3)!
-//   - Total built floor area: 49,152 m² across 108 torchlit medieval halls (4 gated Floor 3->4 staircases ready for Floor 4).
+//   - COMPLETE Floors 1, 2, 3 & 4 (all 4 parts each = 65,536 m², 144 interconnected torchlit medieval halls)
+//     connected by 12 open double-height switchback staircases (4 F1->F2 + 4 F2->F3 + 4 F3->F4)!
+//   - 4 gated Floor 4->5 starter staircases ready for Floor 5 expansion.
 //
 // Built 100% from existing in-game materials and meshes (zero new downloaded textures):
 //   - Outer fortress curtain walls & Part-4 expansion seams: M_LakeCastleStone (mossy stone wall photo)
@@ -385,7 +383,7 @@ void ALakeWorld::BuildGrandCastle()
 	};
 
 	// =========================================================================
-	// 1. FLOORS, CEILINGS, OAK BEAMS & CORNICES ACROSS ALL 108 ROOMS (FLOORS 1, 2 & 3 FULL)
+	// 1. FLOORS, CEILINGS, OAK BEAMS & CORNICES ACROSS ALL 144 ROOMS (FLOORS 1-4 FULL)
 	// =========================================================================
 	auto AddSlabWithOptionalHole = [](FGrandMeshBuilder& Target, float X0, float X1, float Y0, float Y1, float Z0, float Z1,
 		bool bSkipTop, bool bSkipBot, bool bHasHole, const FBox2D& Hole)
@@ -677,7 +675,7 @@ void ALakeWorld::BuildGrandCastle()
 		const float TopZ = bRoomAbove ? (R.TopCeilingZ() + FloorSlab * 0.5f) : (R.TopCeilingZ() + FloorSlab);
 		RB[RoomId].OuterStone.AddBox(X0, X1, Y0, Y1, BotZ, TopZ);
 	};
-	// Full storeys: Floor 1 (0), Floor 2 (1), and Floor 3 (2) — all 3 complete 128 x 128 m shells!
+	// Full storeys: Floors 1-4 (0..3) — all 4 complete 128 x 128 m shells!
 	for (int32 F = 0; F < NumFloors; ++F)
 	{
 		FillCorner(RoomIdAtCell(0, 0, F), MinX, BandMin[0], MinY, BandMin[0]);

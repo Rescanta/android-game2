@@ -48,20 +48,24 @@ bool FGrandCastleLayoutTest::RunTest(const FString& Parameters)
 {
 	using namespace GrandCastleLayout;
 
-	// Floor 1 (4/4) + Floor 2 (4/4) + Floor 3 (4/4) = 49,152 m², 108 rooms across 3 complete storeys!
+	// Floors 1-4 (COMPLETE 4/4 each = 16,384 m², 36 rooms per floor) = 65,536 m², 144 rooms across 4 storeys!
 	TestEqual(TEXT("Floor 1: all 4 quarters built"), BuiltQuarters, 4);
 	TestEqual(TEXT("Floor 2: all 4 quarters built"), Floor2BuiltQuarters, 4);
 	TestEqual(TEXT("Floor 3: all 4 quarters built"), Floor3BuiltQuarters, 4);
+	TestEqual(TEXT("Floor 4: all 4 quarters built"), Floor4BuiltQuarters, 4);
 	TestNearlyEqual(TEXT("Floor 1 footprint is 16,384 m²"), FootprintAreaM2, 16384.f, 1.f);
 	TestNearlyEqual(TEXT("Floor 2 footprint is 16,384 m²"), Floor2FootprintAreaM2, 16384.f, 1.f);
 	TestNearlyEqual(TEXT("Floor 3 footprint is 16,384 m²"), Floor3FootprintAreaM2, 16384.f, 1.f);
-	TestNearlyEqual(TEXT("Total footprint is 49,152 m²"), TotalFootprintAreaM2, 49152.f, 1.f);
+	TestNearlyEqual(TEXT("Floor 4 footprint is 16,384 m²"), Floor4FootprintAreaM2, 16384.f, 1.f);
+	TestNearlyEqual(TEXT("Total footprint is 65,536 m²"), TotalFootprintAreaM2, 65536.f, 1.f);
 	TestTrue(TEXT("Floor 1 walkable area exceeds 14,500 m²"), InteriorWalkableAreaM2(0) >= 14500.f && InteriorWalkableAreaM2(0) <= 16500.f);
 	TestTrue(TEXT("Floor 2 walkable area exceeds 14,000 m²"), InteriorWalkableAreaM2(1) >= 14000.f && InteriorWalkableAreaM2(1) <= 16500.f);
 	TestTrue(TEXT("Floor 3 walkable area exceeds 14,000 m²"), InteriorWalkableAreaM2(2) >= 14000.f && InteriorWalkableAreaM2(2) <= 16500.f);
+	TestTrue(TEXT("Floor 4 walkable area exceeds 14,000 m²"), InteriorWalkableAreaM2(3) >= 14000.f && InteriorWalkableAreaM2(3) <= 16500.f);
 	TestTrue(TEXT("Floor 2 elevation cleanly clears Floor 1 ceiling"), FloorZ(1) > CeilingZOf(0) && FloorZ(1) - FloorZ(0) >= 6.f);
 	TestTrue(TEXT("Floor 3 elevation cleanly clears Floor 2 ceiling"), FloorZ(2) > CeilingZOf(1) && FloorZ(2) - FloorZ(1) >= 6.f);
 	TestTrue(TEXT("Floor 4 elevation cleanly clears Floor 3 ceiling"), FloorZ(3) > CeilingZOf(2) && FloorZ(3) - FloorZ(2) >= 6.f);
+	TestTrue(TEXT("Floor 5 elevation cleanly clears Floor 4 ceiling"), FloorZ(4) > CeilingZOf(3) && FloorZ(4) - FloorZ(3) >= 6.f);
 
 	const FLakeTerrain T = FLakeTerrain::MakeGrandCastle();
 	TestTrue(TEXT("GrandCastle flag set"), T.bGrandCastle);
@@ -78,20 +82,26 @@ bool FGrandCastleLayoutTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Floor 3 High Imperial Throne lookup by Z"), RoomAt(33.5f, -33.5f, FloorZ(2) + 1.f), RoomIdAtCell(4, 1, 2));
 	TestEqual(TEXT("Floor 3 Grand Heraldic Hall lookup by Z"), RoomAt(-33.5f, 33.5f, FloorZ(2) + 1.f), RoomIdAtCell(1, 4, 2));
 	TestEqual(TEXT("Floor 3 Celestial Ballroom lookup by Z"), RoomAt(33.5f, 33.5f, FloorZ(2) + 1.f), RoomIdAtCell(4, 4, 2));
+	TestEqual(TEXT("Floor 4 High Citadel Throne lookup by Z"), RoomAt(-33.5f, -33.5f, FloorZ(3) + 1.f), RoomIdAtCell(1, 1, 3));
+	TestEqual(TEXT("Floor 4 Zenith Imperial Hall lookup by Z"), RoomAt(33.5f, -33.5f, FloorZ(3) + 1.f), RoomIdAtCell(4, 1, 3));
+	TestEqual(TEXT("Floor 4 Zenith Tourney Hall lookup by Z"), RoomAt(-33.5f, 33.5f, FloorZ(3) + 1.f), RoomIdAtCell(1, 4, 3));
+	TestEqual(TEXT("Floor 4 Sovereign Sky Throne lookup by Z"), RoomAt(33.5f, 33.5f, FloorZ(3) + 1.f), RoomIdAtCell(4, 4, 3));
 	TestTrue(TEXT("Spawn is walkable"), T.IsWalkable(float(T.PlayerSpawnXY().X), float(T.PlayerSpawnXY().Y)));
 	TestTrue(TEXT("Part 4 Imperial Ballroom center is walkable"), T.IsWalkable(33.5f, 33.5f));
 	TestFalse(TEXT("Outside outer curtain wall is not walkable"), T.IsWalkable(66.f, 0.f));
 
-	// 108 total rooms: 36 on Floor 1 + 36 on Floor 2 + 36 on Floor 3 (9 per quarter on every storey)!
-	TestEqual(TEXT("108 total halls/chambers across complete Floors 1, 2 & 3"), Rooms().Num(), 108);
+	// 144 total rooms: 36 on Floor 1 + 36 on Floor 2 + 36 on Floor 3 + 36 on Floor 4!
+	TestEqual(TEXT("144 total halls/chambers across complete Floors 1-4"), Rooms().Num(), 144);
 	int32 Floor1PerQ[5] = {};
 	int32 Floor2PerQ[5] = {};
 	int32 Floor3PerQ[5] = {};
+	int32 Floor4PerQ[5] = {};
 	for (const FRoomSpec& R : Rooms())
 	{
 		if (R.Floor == 0) { Floor1PerQ[R.Quarter]++; }
 		else if (R.Floor == 1) { Floor2PerQ[R.Quarter]++; }
 		else if (R.Floor == 2) { Floor3PerQ[R.Quarter]++; }
+		else if (R.Floor == 3) { Floor4PerQ[R.Quarter]++; }
 		TestTrue(FString::Printf(TEXT("Room %s has positive area"), R.Name), R.AreaM2() > 300.f);
 		const FVector2D C = R.Center();
 		TestEqual(FString::Printf(TEXT("Center maps back to %s"), R.Name), RoomAt(float(C.X), float(C.Y), R.BaseFloorZ() + 1.f), R.Id);
@@ -101,22 +111,23 @@ bool FGrandCastleLayoutTest::RunTest(const FString& Parameters)
 		TestEqual(FString::Printf(TEXT("Floor 1 Part %d has 9 rooms"), Q), Floor1PerQ[Q], 9);
 		TestEqual(FString::Printf(TEXT("Floor 2 Part %d has 9 rooms"), Q), Floor2PerQ[Q], 9);
 		TestEqual(FString::Printf(TEXT("Floor 3 Part %d has 9 rooms"), Q), Floor3PerQ[Q], 9);
+		TestEqual(FString::Printf(TEXT("Floor 4 Part %d has 9 rooms"), Q), Floor4PerQ[Q], 9);
 	}
 
-	// 4 outer Floor-1 fortress gatehouses (zero internal expansion seams left on Floors 1-3!).
+	// Only the 4 outer Floor-1 fortress gatehouses remain (all 4 floors complete 4/4!).
 	TestEqual(TEXT("4 sealed outer fortress gatehouses"), SealedGates().Num(), 4);
 
-	// Every one of the 108 rooms has wall torches (their light: Tests/BakedLightTests.cpp).
-	TestTrue(TEXT("At least 700 wall torches placed"), Torches().Num() >= 700);
-	TestTrue(TEXT("At least 140 standing fire braziers placed"), Braziers().Num() >= 140);
+	// Every one of the 144 rooms has wall torches (their light: Tests/BakedLightTests.cpp).
+	TestTrue(TEXT("At least 900 wall torches placed"), Torches().Num() >= 900);
+	TestTrue(TEXT("At least 180 standing fire braziers placed"), Braziers().Num() >= 180);
 	for (const FRoomSpec& R : Rooms())
 	{
 		const bool bHasTorch = Torches().ContainsByPredicate([Id = R.Id](const FTorchSpec& X) { return X.RoomId == Id; });
 		TestTrue(FString::Printf(TEXT("Room %s has wall torches"), R.Name), bHasTorch);
 	}
 
-	// 12 grand staircases (4 open F1->F2 + 4 open F2->F3 + 4 gated F3->F4).
-	TestEqual(TEXT("12 grand staircases (8 open + 4 gated)"), GrandStairs().Num(), 12);
+	// 16 grand staircases (4 open F1->F2 + 4 open F2->F3 + 4 open F3->F4 + 4 gated F4->F5).
+	TestEqual(TEXT("16 grand staircases (12 open + 4 gated)"), GrandStairs().Num(), 16);
 	int32 OpenCount = 0, GatedCount = 0;
 	for (const FGrandStairSpec& St : GrandStairs())
 	{
@@ -139,8 +150,8 @@ bool FGrandCastleLayoutTest::RunTest(const FString& Parameters)
 			++GatedCount;
 		}
 	}
-	TestEqual(TEXT("8 open switchback staircases (4 F1->F2 + 4 F2->F3)"), OpenCount, 8);
-	TestEqual(TEXT("4 gated starter staircases (4 F3->F4)"), GatedCount, 4);
+	TestEqual(TEXT("12 open switchback staircases (4 F1->F2 + 4 F2->F3 + 4 F3->F4)"), OpenCount, 12);
+	TestEqual(TEXT("4 gated Floor 4->5 starter staircases (SW, NW, SE, NE)"), GatedCount, 4);
 	TestNearlyEqual(TEXT("Floor 2 Royal Audience Hall elevation"),
 		FloorHeightAt(-33.5f, -33.5f, FloorZ(1) + 1.f), FloorZ(1), 0.05f);
 	TestNearlyEqual(TEXT("Floor 2 High Royal Council dais elevation"),
@@ -155,6 +166,14 @@ bool FGrandCastleLayoutTest::RunTest(const FString& Parameters)
 		FloorHeightAt(33.5f, 33.5f, FloorZ(2) + 1.f), FloorZ(2) + 0.48f, 0.05f);
 	TestNearlyEqual(TEXT("Floor 3 High South Gallery elevation"),
 		FloorHeightAt(-53.8f, -33.5f, FloorZ(2) + 1.f), FloorZ(2), 0.05f);
+	TestNearlyEqual(TEXT("Floor 4 High Citadel Throne dais elevation"),
+		FloorHeightAt(-33.5f, -33.5f, FloorZ(3) + 1.f), FloorZ(3) + 0.48f, 0.05f);
+	TestNearlyEqual(TEXT("Floor 4 Zenith Imperial Hall dais elevation"),
+		FloorHeightAt(33.5f, -33.5f, FloorZ(3) + 1.f), FloorZ(3) + 0.48f, 0.05f);
+	TestNearlyEqual(TEXT("Floor 4 Sovereign Sky Throne dais elevation"),
+		FloorHeightAt(33.5f, 33.5f, FloorZ(3) + 1.f), FloorZ(3) + 0.48f, 0.05f);
+	TestNearlyEqual(TEXT("Floor 4 Zenith South Gallery elevation"),
+		FloorHeightAt(-53.8f, -33.5f, FloorZ(3) + 1.f), FloorZ(3), 0.05f);
 	return true;
 }
 
@@ -199,8 +218,8 @@ bool FGrandCastleWorldBuildTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("Room %s (F%d) has solid ceiling"), R.Name, R.Floor + 1), bCeil);
 	}
 
-	// 2. EVERY SINGLE ONE of the 216 interior doorways (72 F1 + 72 F2 + 72 F3) is unobstructed for a walking capsule!
-	TestEqual(TEXT("216 interior doorways connect complete Floors 1, 2 & 3"), Doorways().Num(), 216);
+	// 2. EVERY SINGLE ONE of the 288 interior doorways (72 per floor across all 4 floors!) is unobstructed for a walking capsule!
+	TestEqual(TEXT("288 interior doorways connect complete Floors 1-4"), Doorways().Num(), 288);
 	for (int32 i = 0; i < Doorways().Num(); ++i)
 	{
 		const FDoorway& D = Doorways()[i];
@@ -217,11 +236,12 @@ bool FGrandCastleWorldBuildTest::RunTest(const FString& Parameters)
 		TestFalse(FString::Printf(TEXT("Doorway %d F%d (%s <-> %s) unobstructed"), i, D.Floor + 1, Room(D.RoomA).Name, Room(D.RoomB).Name), bBlocked);
 	}
 
-	// 3. Outer curtain walls on ALL 3 complete floors solidly contain the player on all 4 sides!
+	// 3. All 16 outer curtain walls (South/North/West/East on Floors 1-4) solidly contain the player!
 	{
 		const float Z1 = (FloorZ(0) + 1.2f) * 100.f;
 		const float Z2 = (FloorZ(1) + 1.2f) * 100.f;
 		const float Z3 = (FloorZ(2) + 1.2f) * 100.f;
+		const float Z4 = (FloorZ(3) + 1.2f) * 100.f;
 		struct FWallCheck { const TCHAR* Name; FVector From, To; };
 		const FWallCheck Checks[] = {
 			{ TEXT("F1 South outer gate blocks leaving South"),         FVector(-6100.f, -3350.f, Z1), FVector(-6500.f, -3350.f, Z1) },
@@ -236,6 +256,10 @@ bool FGrandCastleWorldBuildTest::RunTest(const FString& Parameters)
 			{ TEXT("F3 North outer wall blocks leaving North"),         FVector( 6100.f,  3350.f, Z3), FVector( 6500.f,  3350.f, Z3) },
 			{ TEXT("F3 West outer wall blocks leaving West"),           FVector( 3350.f, -6100.f, Z3), FVector( 3350.f, -6500.f, Z3) },
 			{ TEXT("F3 East outer wall blocks leaving East"),           FVector( 3350.f,  6100.f, Z3), FVector( 3350.f,  6500.f, Z3) },
+			{ TEXT("F4 South outer wall blocks leaving South"),         FVector(-6100.f, -3350.f, Z4), FVector(-6500.f, -3350.f, Z4) },
+			{ TEXT("F4 North outer wall blocks leaving North"),         FVector( 6100.f,  3350.f, Z4), FVector( 6500.f,  3350.f, Z4) },
+			{ TEXT("F4 West outer wall blocks leaving West"),           FVector(-3350.f, -6100.f, Z4), FVector(-3350.f, -6500.f, Z4) },
+			{ TEXT("F4 East outer wall blocks leaving East"),           FVector( 3350.f,  6100.f, Z4), FVector( 3350.f,  6500.f, Z4) },
 		};
 		for (const FWallCheck& C : Checks)
 		{
@@ -338,7 +362,7 @@ bool FGrandCastleWorldBuildTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Beyond the picture's edge still counts (quick turns)"), F::IsInView(FVector(3000.f, 9000.f, 200.f), 100.f, Eye, East));
 		TestFalse(TEXT("Far behind is not"), F::IsInView(FVector(-9000.f, 0.f, 200.f), 500.f, Eye, East));
 		TestTrue(TEXT("Close behind is"), F::IsInView(FVector(-700.f, 0.f, 200.f), 100.f, Eye, East));
-		TestTrue(TEXT("Flames are split into a few groups"), Flames->NumGroups() >= 16 && Flames->NumGroups() <= 60);
+		TestTrue(TEXT("Flames are split into a few groups"), Flames->NumGroups() >= 16 && Flames->NumGroups() <= 80);
 		Flames->Animate(0.03f, Eye, FVector::ZeroVector);
 		TestEqual(TEXT("No camera yet: every flame"), Flames->NumFlamesAnimated(), Flames->NumFlames());
 		const FVector Corner(-5700.f, -3100.f, 220.f);
@@ -368,7 +392,7 @@ bool FGrandCastleWorldBuildTest::RunTest(const FString& Parameters)
 	{
 		Instances += ISM->GetInstanceCount();
 	}
-	AddInfo(FString::Printf(TEXT("Grand Castle (Floors 1-3 full 4/4, 49152 m2, 108 halls): %d ISM components (%d instances), %d point lights"), ISMs.Num(), Instances, Lights.Num()));
+	AddInfo(FString::Printf(TEXT("Grand Castle (Floors 1-4 full 4/4, 65536 m2, 144 halls): %d ISM components (%d instances), %d point lights"), ISMs.Num(), Instances, Lights.Num()));
 	TestTrue(TEXT("Grand Castle stays well within mobile instance budget"), Instances > 400 && Instances < 3000);
 
 	// 7. Game mode spawns ZERO enemies in Grand Castle mode.

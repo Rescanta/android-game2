@@ -410,9 +410,9 @@ void ALakeShotDirector::Setup()
 	}
 	if (Lake->IsGrandCastle())
 	{
-		// GRAND CASTLE (map URL "?GrandCastle"): showcase COMPLETE Floors 1, 2 & 3 (49,152 m², 108 halls):
+		// GRAND CASTLE (map URL "?GrandCastle"): showcase COMPLETE Floors 1-4 (65,536 m², 144 halls):
 		// 125 m axial vistas, torches, braziers, Throne Halls, Royal Libraries, Chapels, Central Rotundas, Grand Kitchen,
-		// Knights' Tourney Hall, Treasury Vaults, Imperial & Celestial Ballrooms, 8 open switchback staircases & live HUD.
+		// Knights' Tourney Hall, Treasury Vaults, Imperial & Celestial Ballrooms, 12 open switchback staircases & live HUD.
 		FActorSpawnParameters SP;
 		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		const FTransform Start = Lake->GetPlayerSpawnTransform();
@@ -471,6 +471,14 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("99u_grand_castle_f3_crown_vault"), Look(Pt(-20.0f, 48.0f, 15.6f), Pt(-2.0f, 56.0f, 15.6f)) });
 		Shots.Add({ TEXT("99v_grand_castle_f3_celestial"), Look(Pt(24.5f, 33.5f, 15.6f), Pt(36.0f, 33.5f, 15.8f)) });
 		Shots.Add({ TEXT("99w_grand_castle_f3_ne_stair"), Look(Pt(49.2f, 4.5f, 15.6f), Pt(60.5f, 11.5f, 14.8f)) });
+		// Floor 4 (ALL 4/4 Quarters, Z = 20.3 m): open Floor 3->4 switchbacks, SW & SE Zenith Stairwells + Floor-5 gates,
+		// High Citadel Throne (SW), Zenith Imperial Hall (NW), Sovereign Sky Throne (NE), and live Floor-4 FULL HUD + minimap!
+		Shots.Add({ TEXT("99x_grand_castle_f3_to_f4_switchback"), Look(Pt(-46.5f, -13.5f, 15.7f), Pt(-61.5f, -14.0f, 19.4f)) });
+		Shots.Add({ TEXT("99y_grand_castle_f4_stairwell"), Look(Pt(-47.0f, -15.5f, 22.2f), Pt(-60.5f, -10.0f, 21.4f)) });
+		Shots.Add({ TEXT("99z_grand_castle_f4_throne"), Look(Pt(-42.5f, -33.5f, 22.2f), Pt(-31.0f, -33.5f, 22.4f)) });
+		Shots.Add({ TEXT("99z3_grand_castle_f4_imperial"), Look(Pt(24.5f, -33.5f, 22.2f), Pt(36.0f, -33.5f, 22.4f)) });
+		Shots.Add({ TEXT("99z4_grand_castle_f4_sky_throne"), Look(Pt(24.5f, 33.5f, 22.2f), Pt(35.0f, 33.5f, 22.4f)) });
+		Shots.Add({ TEXT("99z5_grand_castle_f4_se_stair"), Look(Pt(-47.0f, 15.5f, 22.2f), Pt(-60.5f, 10.0f, 21.4f)) });
 		FShot Hud{ TEXT("99_grand_castle_hud"), Start };
 		Hud.HudMode = 2;
 		Hud.Delay = 1.2f;
@@ -485,6 +493,11 @@ void ALakeShotDirector::Setup()
 		Hud3.Special = 40;
 		Hud3.Delay = 1.0f;
 		Shots.Add(Hud3);
+		FShot Hud4{ TEXT("99z2_grand_castle_f4_hud"), FTransform(FRotator(0.f, 0.f, 0.f), Pt(-41.0f, -33.5f, 21.35f)) };
+		Hud4.HudMode = 2;
+		Hud4.Special = 40;
+		Hud4.Delay = 1.0f;
+		Shots.Add(Hud4);
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
 		{
