@@ -1,14 +1,27 @@
 #include "Game/Shop.h"
 #include "Player/SpecialItems.h"
 
+namespace
+{
+	int32 UpgradeCostFrom(int32 First, int32 CurrentLevel)
+	{
+		return FMath::RoundToInt(First * FMath::Pow(1.1f, float(FMath::Max(0, CurrentLevel))));
+	}
+}
+
 int32 Shop::UpgradeCost(int32 CurrentLevel)
 {
-	return FMath::RoundToInt(FirstUpgradeCost * FMath::Pow(1.1f, float(FMath::Max(0, CurrentLevel))));
+	return UpgradeCostFrom(FirstUpgradeCost, CurrentLevel);
 }
 
 int32 Shop::UpgradeCost(EWeapon Weapon, int32 CurrentLevel)
 {
-	return Weapon == EWeapon::Confusion ? ConfusionUpgradeCost : UpgradeCost(CurrentLevel);
+	switch (Weapon)
+	{
+	case EWeapon::Confusion: return ConfusionUpgradeCost;
+	case EWeapon::MachineGun: return UpgradeCostFrom(MachineGunFirstUpgradeCost, CurrentLevel);
+	default: return UpgradeCost(CurrentLevel);
+	}
 }
 
 bool Shop::HasUpgrade(EWeapon Weapon, EUpgrade Upgrade)
@@ -161,7 +174,7 @@ int32 Shop::MagazinePrice(EWeapon Weapon)
 	case EWeapon::Shotgun: return 100;
 	case EWeapon::Sniper: return 100;
 	case EWeapon::Rifle: return 50; // half the sniper's, for twice the bullets
-	case EWeapon::MachineGun: return 100;
+	case EWeapon::MachineGun: return 150;
 	case EWeapon::WallGun: return 2000; // one wall; it never holds more
 	default: return 0;
 	}

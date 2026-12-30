@@ -388,8 +388,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`FArsenal::Starting`); a SHOTGUN and a RIFLE (no scope; the sniper must be bought or chosen as the special item, user's wish) lie near the Lake's spawn with
   40 bullets each (`PickupRules::StartGuns / StartGunBullets`), every mission until taken, then never again in that play (`ALakeGameMode::LayStartGuns`, `StartGunsTaken`, kept in the save and for PLAY DAY 1; one taken and
   left on the ground is gone the next mission; test `Level.StartGuns`); picked up later (left on the ground) guns sold by the magazine come with ONE magazine (`PickupRules::GivesOneMagazine`; shotgun / sniper max 120 rounds), more magazines in the shop (pistol 25 €,
-  shotgun / sniper / machine gun 100 €, rifle 50 €, `Shop::MagazinePrice`). Shop prices: PISTOL 4000 €, LASER 40000 €, every other weapon 12000 €
-  (`Shop::WeaponPrice`): MACHINE GUN (`EWeapon::MachineGun`, 60-round belt, automatic while FIRE is held), SHOCK
+  shotgun / sniper 100 €, machine gun 150 €, rifle 50 €, `Shop::MagazinePrice`). Shop prices: PISTOL 4000 €, LASER 40000 €, every other weapon 12000 €
+  (`Shop::WeaponPrice`): MACHINE GUN (`EWeapon::MachineGun`, 60-round belt, automatic while FIRE is held, 72 damage, strong recoil: the aim climbs), SHOCK
   electricity gun = wide cone zapping every creature in it, a continuous stream while FIRE is held (10 zaps/s, 7 each,
   60 per charge, 600 in all; its crackle restarts every 0.3 s, splashes on every 3rd zap), shotgun, sniper, knife, red BLASTER (explosive, 3x the old damage (450 + 270 blast), 20 shots in all, knocks
   the shooter ~5 m back / up when aiming down; OVERHEATS: `FBlasterHeat`, ~16 shots without stopping (reloads don't count as
@@ -465,7 +465,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   NEW GAME after a death reloads the map, paused at time 0: the engine ignores a camera updated at time 0, hence `AFPSCameraManager::UpdateCamera` (test `Shop.CameraAtTimeZero`).
   Shots `19e`, `19f`, `19w_new_game_shop`, `19y_new_game_after_death` (alone: `-shots=19y`; it quits after the reload), `44_survival_shop` (`-shopeuros=N` = the money).
 - **Shop** (`Game/Shop.h`): UPGRADE (per weapon kind: damage, reload speed, firing speed, total bullets; each level +10%
-  of the current value, costs 400, 440, 484... (`Shop::FirstUpgradeCost`); reload / firing speed max level 5, damage / bullets unlimited), SELL
+  of the current value, costs 400, 440, 484... (`Shop::FirstUpgradeCost`; the machine gun from 800); reload / firing speed max level 5, damage / bullets unlimited), SELL
   (half the value + half the upgrade spend; never the last weapon; the slot empties), BUY (the weapons above,
   into a free slot; buying one carried refills it: only the missing ammo is paid for (`Shop::RefillPrice`: at the magazines' price, else the missing share of half the weapon's price); full = its bullets "240 / 240" stand there instead of a price; an empty hand takes it; under them HEAL +40% of max health 200 €, once each time the shop comes up (`bShopHealUsed`; every mode, `Shop::BuyHeal`), MAX HEALTH (user's wish; every mode, no limit: +10% of the max health now, 4000 €, each further one +10% of the last price; `Shop::MaxHealthCost / MaxHealthWith`, `AFPSCharacter::SetMaxHealthLevel`, kept in the save and for PLAY DAY 1; also with INSTINCT) and HIRE the SOLDIER 30000 € / in Castle Defence the
   CASTLE MAP 20000 €; their price buttons stand right of their names, user's wish), magazines
