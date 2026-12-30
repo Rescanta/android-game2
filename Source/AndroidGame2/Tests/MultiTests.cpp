@@ -261,6 +261,7 @@ bool FMultiMapsTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("fog's music"), ALakeGameMode::MusicModeOf(EMap::Fog), EMusicMode::Fog);
 	TestEqual(TEXT("ruins' music"), ALakeGameMode::MusicModeOf(EMap::Ruins), EMusicMode::Ruins);
+	TestEqual(TEXT("grand castle's music"), ALakeGameMode::MusicModeOf(EMap::GrandCastle), EMusicMode::GrandCastle);
 
 	// RUINS: a wave never appears next to either player, wherever the two are, and always inside the pit.
 	FRandomStream Rng(3);

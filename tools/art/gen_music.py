@@ -3,7 +3,7 @@
 Procedural 16-bit console (YM2612 FM + SN76489 PSG + DAC drums)
 instrumental music generator for AndroidGame2.
 
-No singing or lyrics. Produces 10 distinct, seamlessly looping 32 kHz mono 16-bit PCM WAV files:
+No singing or lyrics. Produces 11 distinct, seamlessly looping 32 kHz 16-bit PCM WAV files:
   - S_Music_Menu.wav           (Main Menu: classic upbeat 128 BPM D-major 16-bit adventure)
   - S_Music_Lake.wav           (Lake Map: fast 150 BPM A-minor action combat soundtrack)
   - S_Music_Lake_Intense.wav   (Lake Map Intense <30% HP: blistering 174 BPM hyper-action chase)
@@ -14,6 +14,7 @@ No singing or lyrics. Produces 10 distinct, seamlessly looping 32 kHz mono 16-bi
   - S_Music_Ruins.wav          (RUINS arena: heavy 138 BPM E-Phrygian pit-fight — toms, power chords, grim lead)
   - S_Music_Lake_Briefing.wav  (screen before each Lake day: very calm 75 BPM A minor = the Lake theme at half speed, no drums)
   - S_Music_Labyrinth.wav      (Labyrinth mode: slow catchy 88 BPM G-minor 16-bit FM groove — fretless bass, crystal chime, warm lead, lush 7th/9th keys)
+  - S_Music_GrandCastle.wav    (Grand Castle 4-floor survival: energetic 144 BPM E-minor Sega/Tekken arcade fighter — stereo breakbeats, distorted guitars, acid synth, brass & castle strings)
 
 Usage: gen_music.py [out_dir] [track names without .wav ...]   (no names = all of them)
 
@@ -425,7 +426,7 @@ def master_track(buf: np.ndarray, target_rms: float = 0.22) -> np.ndarray:
 def write_wav(path: str, samples: np.ndarray) -> None:
 	os.makedirs(os.path.dirname(path), exist_ok=True)
 	with wave.open(path, "wb") as wf:
-		wf.setnchannels(1)
+		wf.setnchannels(2 if samples.ndim == 2 else 1)
 		wf.setsampwidth(2)
 		wf.setframerate(SR)
 		wf.writeframes(samples.tobytes())
@@ -1646,6 +1647,9 @@ def compose_labyrinth() -> np.ndarray:
 
 
 def main() -> int:
+	sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+	from music_grand_castle import compose_grand_castle
+
 	out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
 		os.path.dirname(__file__), "..", "..", "SourceArt", "Generated", "Music"
 	)
@@ -1661,6 +1665,7 @@ def main() -> int:
 		("S_Music_Ruins.wav", compose_ruins),
 		("S_Music_Lake_Briefing.wav", compose_lake_briefing),
 		("S_Music_Labyrinth.wav", compose_labyrinth),
+		("S_Music_GrandCastle.wav", compose_grand_castle),
 	]
 	only = sys.argv[2:]
 	unknown = set(only) - {name[:-4] for name, _ in tracks}
@@ -1676,7 +1681,7 @@ def main() -> int:
 		dur = len(pcm) / SR
 		peak = int(np.max(np.abs(pcm)))
 		rms = float(np.sqrt(np.mean(pcm.astype(np.float64) ** 2))) / 32768.0
-		seam = abs(int(pcm[0]) - int(pcm[-1]))
+		seam = int(np.max(np.abs(np.asarray(pcm[0], dtype=np.int32) - np.asarray(pcm[-1], dtype=np.int32))))
 		print(f"[gen_music] {name}: {dur:.2f}s, peak={peak}, rms={rms:.3f}, seam_delta={seam}")
 	return 0
 

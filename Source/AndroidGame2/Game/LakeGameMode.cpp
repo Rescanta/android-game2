@@ -1773,7 +1773,7 @@ EMusicMode ALakeGameMode::MusicModeOf(MultiRules::EMap Map)
 	{
 	case MultiRules::EMap::Fog:         return EMusicMode::Fog;
 	case MultiRules::EMap::Ruins:       return EMusicMode::Ruins;
-	case MultiRules::EMap::GrandCastle: return EMusicMode::Castle;
+	case MultiRules::EMap::GrandCastle: return EMusicMode::GrandCastle;
 	case MultiRules::EMap::BigCastle:   return EMusicMode::Castle;
 	default:                            return EMusicMode::Nothingness;
 	}
@@ -1790,7 +1790,11 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 	{
 		State.Mode = EMusicMode::Labyrinth;
 	}
-	else if (bCastle || bGrandCastle)
+	else if (bGrandCastle)
+	{
+		State.Mode = EMusicMode::GrandCastle;
+	}
+	else if (bCastle)
 	{
 		State.Mode = EMusicMode::Castle;
 	}

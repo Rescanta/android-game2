@@ -74,6 +74,7 @@ EMusicTrack MusicRules::SelectTrack(const FMusicStateInput& Input)
 			return EMusicTrack::BossCastle;
 		}
 		return bIntense ? EMusicTrack::CastleIntense : EMusicTrack::Castle;
+	case EMusicMode::GrandCastle: return EMusicTrack::GrandCastle;
 	case EMusicMode::Fog:         return EMusicTrack::Fog;
 	case EMusicMode::Ruins:       return EMusicTrack::Ruins;
 	case EMusicMode::Nothingness: return EMusicTrack::Nothingness;
@@ -108,6 +109,7 @@ const TCHAR* MusicRules::AssetPath(EMusicTrack Track)
 	case EMusicTrack::Castle:        return TEXT("/Game/Audio/S_Music_Castle.S_Music_Castle");
 	case EMusicTrack::CastleIntense: return TEXT("/Game/Audio/S_Music_Castle_Intense.S_Music_Castle_Intense");
 	case EMusicTrack::BossCastle:    return TEXT("/Game/Audio/S_Boss_Castle.S_Boss_Castle");
+	case EMusicTrack::GrandCastle:   return TEXT("/Game/Audio/S_Music_GrandCastle.S_Music_GrandCastle");
 	case EMusicTrack::Fog:           return TEXT("/Game/Audio/S_Music_Fog.S_Music_Fog");
 	case EMusicTrack::Ruins:         return TEXT("/Game/Audio/S_Music_Ruins.S_Music_Ruins");
 	case EMusicTrack::Nothingness:   return TEXT("/Game/Audio/S_Music_Nothingness.S_Music_Nothingness");

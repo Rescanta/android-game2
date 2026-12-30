@@ -158,11 +158,13 @@ bool FMusicRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("... and the boss's while the brute with the axe is after the player"), MusicRules::SelectTrack(In) == EMusicTrack::BossCastle);
 	In.bBossActive = false;
 
-	// 3. FOG, RUINS and NOTHINGNESS: their own track, also at low HP (intense only for Lake and Castle Defence)
+	// 3. FOG, RUINS, GRAND CASTLE and NOTHINGNESS: their own track, also at low HP (intense only for Lake and Castle Defence)
 	In.Mode = EMusicMode::Fog;
 	TestTrue(TEXT("Fog -> Fog track"), MusicRules::SelectTrack(In) == EMusicTrack::Fog);
 	In.Mode = EMusicMode::Ruins;
 	TestTrue(TEXT("Ruins -> Ruins track"), MusicRules::SelectTrack(In) == EMusicTrack::Ruins);
+	In.Mode = EMusicMode::GrandCastle;
+	TestTrue(TEXT("GrandCastle -> GrandCastle track"), MusicRules::SelectTrack(In) == EMusicTrack::GrandCastle);
 	In.Mode = EMusicMode::Nothingness;
 	TestTrue(TEXT("Nothingness -> Nothingness track"), MusicRules::SelectTrack(In) == EMusicTrack::Nothingness);
 	In.bInMenu = true;
@@ -189,6 +191,7 @@ bool FMusicRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Lake intense asset path set"), FCString::Strlen(MusicRules::AssetPath(EMusicTrack::LakeIntense)) > 0);
 	TestTrue(TEXT("Castle asset path set"), FCString::Strlen(MusicRules::AssetPath(EMusicTrack::Castle)) > 0);
 	TestTrue(TEXT("Castle intense asset path set"), FCString::Strlen(MusicRules::AssetPath(EMusicTrack::CastleIntense)) > 0);
+	TestTrue(TEXT("GrandCastle asset path set"), FCString::Strlen(MusicRules::AssetPath(EMusicTrack::GrandCastle)) > 0);
 	TestTrue(TEXT("Labyrinth asset path set"), FCString::Strlen(MusicRules::AssetPath(EMusicTrack::Labyrinth)) > 0);
 	TestEqual(TEXT("Strips directory"), MusicRules::FormatDisplayName(TEXT("/storage/emulated/0/Music/my_song.mp3"), 24), FString(TEXT("my_song.mp3")));
 	TestEqual(TEXT("Truncates long filename"), MusicRules::FormatDisplayName(TEXT("a_very_long_retro_remix_track_name.mp3"), 16), FString(TEXT("a_very_long_r...")));
@@ -278,6 +281,7 @@ bool FBuiltInMusicAssetsTest::RunTest(const FString& Parameters)
 		EMusicTrack::LakeBriefing,
 		EMusicTrack::Castle,
 		EMusicTrack::CastleIntense,
+		EMusicTrack::GrandCastle,
 		EMusicTrack::Fog,
 		EMusicTrack::Ruins,
 		EMusicTrack::Nothingness,
@@ -323,6 +327,7 @@ bool FLowHealthRegenTest::RunTest(const FString& Parameters)
 	TestNearlyEqual(TEXT("not above the limit"), Run(EMusicMode::Lake, 100.f, 240.f, 1, false, 10.f), 100.f, 0.01f);
 	TestNearlyEqual(TEXT("in a labyrinth"), Run(EMusicMode::Labyrinth, 20.f, 240.f, 1, false, 10.5f), 30.f, 0.01f);
 	TestNearlyEqual(TEXT("not on the maps without intense music"), Run(EMusicMode::Fog, 20.f, 240.f, 1, false, 10.f), 20.f, 0.01f);
+	TestNearlyEqual(TEXT("not on Grand Castle survival"), Run(EMusicMode::GrandCastle, 20.f, 240.f, 1, false, 10.f), 20.f, 0.01f);
 	FMusicStateInput Dead;
 	Dead.bPlaying = true;
 	Dead.PlayerMaxHealth = 240.f;

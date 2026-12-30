@@ -473,7 +473,7 @@ bool FGrandCastleWorldBuildTest::RunTest(const FString& Parameters)
 		}
 		TestEqual(TEXT("Still zero enemies after ticking"), GM->GetAliveEnemies(), 0);
 		TestEqual(TEXT("Never auto-ends exploration match"), int32(GM->GetMatchState()), int32(ELakeMatchState::Playing));
-		TestTrue(TEXT("Uses gothic castle music"), GM->GetMusicState().Mode == EMusicMode::Castle);
+		TestTrue(TEXT("Uses Grand Castle arcade music"), GM->GetMusicState().Mode == EMusicMode::GrandCastle);
 		GM->Destroy();
 	}
 
