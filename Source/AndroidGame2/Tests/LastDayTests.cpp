@@ -566,6 +566,23 @@ bool FLastDayFireBreathersTest::RunTest(const FString& Parameters)
 		}
 		return Out;
 	};
+	// Wherever they and a tall giant come out, side by side too: the entry point is well inside the wall (they used to be shut out where the edge slants).
+	{
+		AEnemyCreature* Any = World->SpawnActor<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(FVector(0, 0, 5000.f)));
+		float Least = 1000.f;
+		for (int32 i = 0; i < 360; ++i)
+		{
+			const float Theta = UE_TWO_PI * i / 360.f, Edge = T.BoundaryDistance(Theta);
+			const FVector2D From = T.PointAt(Theta, Edge + SpawnRules::AcrossStart), Entry = T.PointAt(Theta, Edge - SpawnRules::WoodsEntryInside), In = (Entry - From).GetSafeNormal();
+			for (const float Side : { -F::LakeBesideM, 0.f, F::LakeBesideM })
+			{
+				Any->EnterFromWoods(FVector2D(Origin) + (Entry + FVector2D(-In.Y, In.X) * Side) * 100.f);
+				Least = FMath::Min(Least, T.ClearOfBoundary((Any->GetEntryPoint() - FVector2D(Origin)) / 100.f));
+			}
+		}
+		TestTrue(FString::Printf(TEXT("entry points at least %.1f m inside the wall"), Least), Least >= 3.f);
+		Any->Destroy();
+	}
 	GM->StartNewGame(false);
 	GM->GoToDay(LevelPlans::MaxLakeDays);
 	GM->ContinueFromBriefing();
@@ -586,9 +603,13 @@ bool FLastDayFireBreathersTest::RunTest(const FString& Parameters)
 	}
 	TArray<AEnemyCreature*> Two = Fire();
 	TestTrue(TEXT("the brute is there"), GM->GetLakeBossBrute() != nullptr);
-	if (!TestEqual(TEXT("two with him"), Two.Num(), 2))
+	if (!TestEqual(TEXT("with him"), Two.Num(), F::LakeCount))
 	{
 		return false;
+	}
+	if (F::LakeCount == 0)
+	{
+		return true; // none for now (user's wish); what follows is for when they are back
 	}
 	auto Inside = [&](const AActor* A) { const FVector2D P = FVector2D(A->GetActorLocation() - Origin) / 100.f; return T.DistanceInsideBoundary(P.X, P.Y); };
 	auto Feet = [&](const AEnemyCreature* A) { return (A->GetActorLocation().Z - A->GetSimpleCollisionHalfHeight() - Lake->GetGroundZ(FVector2D(A->GetActorLocation()))) / 100.f; };
@@ -598,6 +619,7 @@ bool FLastDayFireBreathersTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("extra, like him"), !C->bCountsForLevel);
 	}
 	float Lowest[2] = { 1000.f, 1000.f }, InAt[2] = { -1.f, -1.f }, Down[2] = { -1.f, -1.f }, Breath[2] = { -1.f, -1.f }, Highest = 0.f;
+	bool bShutOut = false;
 	for (int32 Frame = 0; Frame < 30 * 60; ++Frame)
 	{
 		Tick();
@@ -616,6 +638,7 @@ bool FLastDayFireBreathersTest::RunTest(const FString& Parameters)
 			{
 				Highest = FMath::Max(Highest, Feet(Two[i]));
 			}
+			bShutOut |= InAt[i] >= 0.f && Beyond > 0.f;
 			InAt[i] = InAt[i] < 0.f && !Two[i]->IsEntering() ? Now : InAt[i];
 			Down[i] = Down[i] < 0.f && !Two[i]->IsComingOverTrees() ? Now : Down[i];
 			Breath[i] = Breath[i] < 0.f && Two[i]->GetFireBreath().IsBreathing() ? Now : Breath[i];
@@ -628,6 +651,7 @@ bool FLastDayFireBreathersTest::RunTest(const FString& Parameters)
 		AddInfo(What);
 		TestTrue(What, Lowest[i] >= FLakeTerrain::FogTreeTopMetres && Lowest[i] < 100.f && InAt[i] > 0.f && InAt[i] < 12.f && Down[i] > InAt[i] && Breath[i] > 0.f && Highest < FLakeTerrain::FogTopMetres);
 	}
+	TestFalse(TEXT("once in, never outside the wall again"), bShutOut);
 	// They don't have to be killed: with the brute dead they flee like all the others.
 	if (GM->GetLakeBossBrute())
 	{

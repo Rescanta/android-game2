@@ -104,6 +104,7 @@ protected:
 	virtual void OnHurt(float Amount) override { if (!bLatched) { Brain.OnHurt(); } }
 	virtual void OnConfused() override { Unlatch(); }
 	virtual bool FallsWhenKilled() const override { return true; }
+	virtual bool CanWade() const override { return false; }
 
 private:
 	void BuildBody();

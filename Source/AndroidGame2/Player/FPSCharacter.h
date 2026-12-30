@@ -213,13 +213,13 @@ public:
 	int32 MaxHealthLevel = 0;
 	/** The lake's crocodile: strikes the moment the feet are 35 cm+ deep in the lake (CrocodileRules). */
 	CrocodileRules::FWatch CrocWatch;
-	/** Hidden landmines on the Lake map (wooden pier and top of the brick house). */
+	/** Hidden landmines on the Lake map (top of the brick house). */
 	LandmineRules::FWatch LandmineWatch;
 	/** Called by the crocodile when its jaws shut: dead at once (unless invincible: then let go again). */
 	void EatenByCrocodile(AActor* Croc);
 	/** True once the crocodile got the player (the death screen says so). */
 	bool WasEatenByCrocodile() const { return bEatenByCroc; }
-	/** Lake map landmine explosion (pier or brick house roof): dead at once unless invincible. */
+	/** Lake map landmine explosion (brick house roof): dead at once unless invincible. */
 	void KilledByLandmine(const FVector& BlastCenter);
 	bool WasKilledByLandmine() const { return bKilledByLandmine; }
 	/** CASTLE DEFENCE: a big-winged flyer threw the player off the castle (dead; invincible: back to the spawn). */

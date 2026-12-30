@@ -1302,7 +1302,7 @@ void ALakeWorld::Build()
 				Instances += ISM->GetInstanceCount();
 			}
 		}
-		UE_LOG(LogLakeWorld, Log, TEXT("Grand Castle (Floors 1-2 full + Floor 3 Part 1/4, 36864 m2, 81 halls) built in %.2fs: %d components, %d instances"),
+		UE_LOG(LogLakeWorld, Log, TEXT("Grand Castle (Floors 1-3 full 4/4, 49152 m2, 108 halls) built in %.2fs: %d components, %d instances"),
 			FPlatformTime::Seconds() - Start, Generated.Num(), Instances);
 		return;
 	}
@@ -2764,7 +2764,7 @@ void ALakeWorld::SetChickenHutPresent(bool bPresent)
 
 void ALakeWorld::BuildPier()
 {
-	// A small wooden pier further along the shore (walking onto it triggers a landmine explosion).
+	// A small wooden pier further along the shore.
 	const float Theta = Terrain.YardAngle + FLakeTerrain::PierAngleOffset;
 	const FVector2D Shore = Terrain.ShorePoint(Theta);
 	const FVector2D In = Terrain.InlandNormal(Shore.X, Shore.Y);

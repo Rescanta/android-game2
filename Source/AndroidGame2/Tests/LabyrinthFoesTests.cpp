@@ -542,7 +542,8 @@ bool FLabyrinthPlayTest::RunTest(const FString& Parameters)
 						{
 							Watch.bWoke = true;
 							++Woke;
-							TestTrue(Name + TEXT("it wakes because it sees the player"), E->CanSeeTarget());
+							// (or because auto fire hit it a moment before its next look round)
+							TestTrue(Name + TEXT("it wakes because it sees the player or is hurt"), E->CanSeeTarget() || E->WasHurtByPlayer());
 						}
 						// Never met for a minute: the player goes and finds it.
 						if (!Watch.bWoke && World->GetTimeSeconds() - E->CreationTime > 60.f)

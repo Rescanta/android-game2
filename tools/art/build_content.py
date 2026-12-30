@@ -64,12 +64,6 @@ def texture_settings(name, tex):
 		# streamed textures by 2.5 mips down to 128-256px) and sharpen mips so stones stay crisp at distance.
 		tex.set_editor_property("never_stream", True)
 		tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN4)
-	if name == "T_SpearSprite":
-		# Shown 30-60 pixels tall: streamed, the phone shrank it further and the face became a blank blob.
-		tex.set_editor_property("never_stream", True)
-		tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN6)
-		tex.set_editor_property("do_scale_mips_for_alpha_coverage", True)
-		tex.set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0, 0, 0, 0.4))
 	if name == "T_GrassCard":
 		# Not repeated: the dark roots showed as dotted lines along the tops of the pictures.
 		tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
@@ -675,34 +669,6 @@ return float3(sway * 0.8, sway * 0.6, -max(fin, fout) * 115.0);""",
 	connect(fs, "", off, "FadeStart")
 	connect(fe, "", off, "FadeEnd")
 	mel.connect_material_property(off, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
-	mel.recompile_material(m)
-	return m
-
-
-def material_sprite(textures):
-	"""Far-away spear creature: its picture (T_SpearSprite, two running frames side by side; Frame 0/1 picks one),
-	alpha-masked, UNLIT, x Bright, two-sided."""
-	m = new_asset("M_Sprite", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
-	m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
-	m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
-	m.set_editor_property("two_sided", True)
-	m.set_editor_property("opacity_mask_clip_value", 0.4)
-	tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -1200, 0)
-	frame = scalar(m, "Frame", 0.0, -1200, 150)
-	uv = custom(m, "return float2((UV.x + Frame) * 0.5, UV.y);", ["UV", "Frame"], unreal.CustomMaterialOutputType.CMOT_FLOAT2, -950, 50)
-	connect(tc, "", uv, "UV")
-	connect(frame, "", uv, "Frame")
-	tex = tex_param(m, "Tex", textures["T_SpearSprite"], -700, 0)
-	connect(uv, "", tex, "UVs")
-	# A sharper mip than the engine would take: at 30-60 pixels tall the eyes melted into the face.
-	tex.set_editor_property("mip_value_mode", unreal.TextureMipValueMode.TMVM_MIP_BIAS)
-	connect(scalar(m, "MipBias", -1.5, -950, 250), "", tex, "MipBias")
-	bright = scalar(m, "Bright", 0.42, -700, 250)
-	mul = expr(m, unreal.MaterialExpressionMultiply, -400, 100)
-	connect(tex, "RGB", mul, "A")
-	connect(bright, "", mul, "B")
-	unlit_dim(m, mul, "", -200, 100)
-	mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
 	mel.recompile_material(m)
 	return m
 
@@ -1518,7 +1484,6 @@ def build_materials(tx):
 	material_terrain(tx)
 	material_lake_sky(tx)
 	material_fog_sheet()
-	material_sprite(tx)
 	face = material_face(tx)
 	material_grass()
 	material_grass_far(tx)

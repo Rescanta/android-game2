@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 
 /**
- * Hidden landmines on the Lake map: walking onto the wooden pier (bridge) or standing on top of the brick house
+ * Hidden landmines on the Lake map: standing on top of the brick house (not the pier any more: enemies reach the player there)
  * triggers an immediate landmine explosion (instant kill unless invincible). Plain C++ rules, unit tested.
  */
 namespace LandmineRules
@@ -50,11 +50,6 @@ namespace LandmineRules
 	constexpr float Shake = 1.f;
 	/** After a blast (only survivable with invincibility) wait this long before detonating again. */
 	constexpr float RearmSeconds = 2.f;
-
-	inline bool ShouldDetonate(bool bOnPier, bool bOnHouseRoof)
-	{
-		return bOnPier || bOnHouseRoof;
-	}
 
 	/** Watches whether the player is on a mined zone: Tick returns true on the frame the mine explodes. */
 	struct FWatch

@@ -395,6 +395,12 @@ public:
 	/** Where a thrown passenger is let go at (velocity, cm/s): lands LandShort short of Target from FallHeight above the ground. */
 	static FVector PassengerThrow(const FVector& From, const FVector& Target, float FallHeightCm);
 	/** Screenshots (-lakeshots): freeze the giant / archer brain in a state (EState as uint8) at a progress 0..1. */
+	/** The club / the axe has just come down (for pictures and tests). */
+	bool IsBlowLanding() const
+	{
+		return Kind == EEnemyKind::Giant ? GiantBrain.State == FGiantBrain::EState::Recover && GiantBrain.Progress() < 0.1f
+			: Brain.State == FCreatureBrain::EState::Stab && Brain.Progress() > 0.5f;
+	}
 	void HoldActionForShots(uint8 State, float Progress);
 	/** ...as if walking / running at Speed (cm/s), Phase (0..1) through the leg clip. */
 	void HoldGaitForShots(float Speed, float Phase) { HeldSpeed = Speed; HeldPhase = Phase; }
@@ -519,13 +525,13 @@ public:
 	int32 GetWingBodiesOff() const { return WingBodiesOff; }
 	bool HasModelOutline() const { return ModelOutline != nullptr; }
 	/**
-	 * Spear creatures 60 m or further away (and not where the sniper rifle points, aimed or not) are drawn as a flat
-	 * picture of themselves running (T_SpearSprite, two frames, always facing the camera) instead of the 3D model.
-	 * Called every frame with the camera; returns true while flat.
+	 * Always the 3D model, however far away (user's wish: the flat pictures it once turned into flickered as it came near).
+	 * A spear creature far off (FGameSettings::EnemyFarMetres; not where a scope or a zoomed gun points) only moves its limbs
+	 * a little less often. Is a new pose due this frame, and for how many seconds since the last one?
 	 */
-	bool UpdateFlat(const FVector& EyeCm, bool bSniperInHand, const FVector& AimDir, float DeltaSeconds);
-	bool IsFlat() const { return bFlat; }
-	bool HasSprite() const { return Sprite != nullptr; }
+	bool PosesNow(const FVector& EyeCm, const FVector& AimDir, bool bAiming, float DeltaSeconds, float& OutSeconds);
+	bool IsFar() const { return bFar; }
+	static constexpr float FarPoseSeconds = 0.045f;
 	static constexpr float FlatFromMetres = 60.f;
 	USkeletalMeshComponent* GetModel() const { return Model; }
 	USceneComponent* GetHeldWeaponPivot() const { return HandSpear ? HandSpear.Get() : Bow ? Bow.Get() : Axe ? Axe.Get() : Club.Get(); }
@@ -559,7 +565,7 @@ public:
 	float ThrowSpeed = 2300.f;
 	float ArrowSpeed = 4200.f;
 	float BashDamage = 10.f;
-	/** The giant's club against an ally; the PLAYER it always kills in one hit (ClubHitDamage). */
+	/** The smallest giant's club against an ally (x BigFight::Might); the PLAYER it always kills in one hit (ClubHitDamage). */
 	float ClubDamage = 55.f;
 	/** Club damage on a hit: enough to kill the player outright whatever their health (PlayerHealth < 0 = not the
 	 * player, e.g. an ally: just Base). Invincibility (code) still saves the player. */
@@ -586,6 +592,7 @@ protected:
 	/** The bow giant is after the player, not the allies, as long as the player lives. */
 	virtual bool PrefersPlayer() const override { return bBowGiant || HutHome.IsValid(); }
 	virtual bool FallsWhenKilled() const override { return Kind == EEnemyKind::Flyer; }
+	virtual bool CanWade() const override { return Kind != EEnemyKind::Flyer && !HutHome.IsValid(); }
 
 private:
 	void BuildBody();
@@ -630,6 +637,8 @@ private:
 	void BuildWing(USceneComponent* Parent, float Side, UMaterialInterface* Bone, UMaterialInterface* Membrane);
 	void BuildClaws(USceneComponent* Hand, UMaterialInterface* Claw);
 	void Animate(float DeltaSeconds);
+	/** Animate, less often when far away (PosesNow). */
+	void AnimateByDistance(float DeltaSeconds);
 	void TickSpear(float DeltaSeconds, const FEnemySense& In);
 	void TickCastleBossBrute(float DeltaSeconds, const FEnemySense& In);
 	void TickFleeing(float DeltaSeconds);
@@ -650,6 +659,18 @@ private:
 	void StrikeWithAxe(bool (*Hits)(const FVector2D& Offset, const FVector2D& Forward));
 	/** Boss brute: pushes whoever is too close for the axe out to where it lands, within Seconds. */
 	void ShoveUnderAxe(float Seconds);
+	/** A giant or the brute with the axe going for another enemy (BigFight): that one, else null. */
+	AEnemyBase* FoeToFight() const;
+	/** How far from Foe (centres, cm) its blow should fall. */
+	float FightDistance(const AEnemyBase* Foe) const;
+	/** Pushes a foe who is too near out to that distance within Seconds; one nobody can push: steps back itself. */
+	void MakeRoomToStrike(float Seconds);
+	/** Turns so that the weapon, which lands to its left, comes down on the foe. */
+	void TurnToStrike(float DeltaSeconds, float Speed);
+	/** Moves Who along the ground by Way within Seconds, whatever they are doing. */
+	static void Shove(ACharacter* Who, const FVector2D& Way, float Seconds);
+	/** Being pushed / stepping back until then (world time). */
+	double ShovedUntil = -1.0;
 	/** Everyone his axe is meant for: the target, the player, the allies (alive, at his height). */
 	TArray<APawn*> AxeVictims() const;
 	/** Boss brute landing from his leap: dust, a shake, whoever is under him or the axe. */
@@ -837,11 +858,9 @@ private:
 	float ShownPitch = -15.f; // the held weapon's tilt, eased
 	bool bHeldForShots = false;
 	float HeldSpeed = 0.f, HeldPhase = 0.f;
-	/** Spear creature far away: a flat running picture instead of the 3D model (see UpdateFlat). */
-	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Sprite;
-	UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> SpriteMaterial;
-	bool bFlat = false;
-	float SpriteStride = 0.f;
+	/** Spear creature far away: animates less often (PosesNow). */
+	bool bFar = false;
+	float PoseWait = 0.f;
 	// Skeleton pivots.
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> BodyRoot;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Spine;

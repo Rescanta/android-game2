@@ -121,6 +121,37 @@ float FLakeTerrain::DistanceInsideBoundary(float X, float Y) const
 	return ShoreWidth(Theta) + BoundaryInset - S;
 }
 
+FVector2D FLakeTerrain::BoundaryInward(const FVector2D& P, float& OutClear) const
+{
+	// DistanceInsideBoundary is measured from the lake's middle outwards: where the edge runs at a slant, the way straight to the wall is shorter.
+	constexpr float Eps = 0.5f;
+	const FVector2D G(DistanceInsideBoundary(P.X + Eps, P.Y) - DistanceInsideBoundary(P.X - Eps, P.Y), DistanceInsideBoundary(P.X, P.Y + Eps) - DistanceInsideBoundary(P.X, P.Y - Eps));
+	OutClear = DistanceInsideBoundary(P.X, P.Y) / FMath::Max(1.f, float(G.Size()) / (2.f * Eps));
+	return G.GetSafeNormal();
+}
+
+float FLakeTerrain::ClearOfBoundary(const FVector2D& P) const
+{
+	float Clear = 0.f;
+	BoundaryInward(P, Clear);
+	return Clear;
+}
+
+FVector2D FLakeTerrain::MovedInside(FVector2D P, float Metres) const
+{
+	for (int32 i = 0; i < 12; ++i)
+	{
+		float Clear = 0.f;
+		const FVector2D In = BoundaryInward(P, Clear);
+		if (Clear >= Metres)
+		{
+			break;
+		}
+		P += In * (Metres - Clear + 0.1f);
+	}
+	return P;
+}
+
 float FLakeTerrain::LocalRadius(float Theta) const
 {
 	return FMath::Sqrt(FMath::Square(LakeRadiusX * FMath::Cos(Theta)) + FMath::Square(LakeRadiusY * FMath::Sin(Theta)));

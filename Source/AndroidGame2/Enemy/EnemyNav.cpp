@@ -49,7 +49,7 @@ float EnemyNav::AngleOf(const FLakeTerrain& Terrain, const FVector2D& P)
 	return FMath::Atan2(P.Y / Terrain.LakeRadiusY, P.X / Terrain.LakeRadiusX);
 }
 
-FVector2D EnemyNav::NextWaypoint(const FLakeTerrain& Terrain, const FVector2D& From, const FVector2D& To)
+FVector2D EnemyNav::NextWaypoint(const FLakeTerrain& Terrain, const FVector2D& From, const FVector2D& To, bool bMayWade)
 {
 	if (IsDryLine(Terrain, From, To))
 	{
@@ -59,9 +59,26 @@ FVector2D EnemyNav::NextWaypoint(const FLakeTerrain& Terrain, const FVector2D& F
 	float Delta = AngleOf(Terrain, To) - A;
 	while (Delta > UE_PI) Delta -= UE_TWO_PI;
 	while (Delta < -UE_PI) Delta += UE_TWO_PI;
+	if (bMayWade && Terrain.Height(To.X, To.Y) < 0.05f && (FMath::Abs(Delta) < WadeWithinRad || Terrain.Height(From.X, From.Y) < 0.05f))
+	{
+		return To;
+	}
 	const float Step = FMath::Sign(Delta) * FMath::Min(FMath::Abs(Delta), 0.22f);
 	const float Theta = A + Step;
 	const FVector2D Shore = Terrain.ShorePoint(Theta);
 	const FVector2D In = Terrain.InlandNormal(Shore.X, Shore.Y);
 	return EnemyNavLocal::RoundLakeCastle(Terrain, From, To, Shore + In * Terrain.PathOffset(Theta));
+}
+
+FVector2D EnemyNav::PierWaypoint(const FLakeTerrain& Terrain, const FVector2D& From, const FVector2D& To, bool bOnDeck)
+{
+	const FVector2D Shore = Terrain.ShorePoint(Terrain.YardAngle + FLakeTerrain::PierAngleOffset), In = Terrain.InlandNormal(Shore.X, Shore.Y);
+	const FVector2D Start = Shore + In * (FLakeTerrain::PierInlandMetres + 1.5f);
+	const FVector2D Me = From - Start;
+	const float Along = -FVector2D::DotProduct(Me, In), Beside = FMath::Abs(FVector2D::DotProduct(Me, FVector2D(In.Y, -In.X)));
+	if (bOnDeck || (Beside < 0.6f && Along > -1.5f && Along < 2.5f))
+	{
+		return To;
+	}
+	return NextWaypoint(Terrain, From, Start, true);
 }

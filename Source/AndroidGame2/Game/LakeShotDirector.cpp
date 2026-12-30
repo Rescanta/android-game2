@@ -410,9 +410,9 @@ void ALakeShotDirector::Setup()
 	}
 	if (Lake->IsGrandCastle())
 	{
-		// GRAND CASTLE (map URL "?GrandCastle"): showcase Floor 1 (4/4) + Floor 2 (4/4) + Floor 3 Part 1 (SW 1/4) = 36,864 m², 81 halls:
-		// 125 m axial vistas, torches, braziers, Throne Hall, Royal Library, Chapel, Central Rotunda, Grand Kitchen,
-		// Knights' Tourney Hall, Treasury Vault, Imperial Ballroom, 5 open switchback staircases, Floor 2-3 halls & live HUD.
+		// GRAND CASTLE (map URL "?GrandCastle"): showcase COMPLETE Floors 1, 2 & 3 (49,152 m², 108 halls):
+		// 125 m axial vistas, torches, braziers, Throne Halls, Royal Libraries, Chapels, Central Rotundas, Grand Kitchen,
+		// Knights' Tourney Hall, Treasury Vaults, Imperial & Celestial Ballrooms, 8 open switchback staircases & live HUD.
 		FActorSpawnParameters SP;
 		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		const FTransform Start = Lake->GetPlayerSpawnTransform();
@@ -457,12 +457,20 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("99h_grand_castle_f2_ballroom"), Look(Pt(24.5f, 33.5f, 9.0f), Pt(36.0f, 33.5f, 9.2f)) });
 		Shots.Add({ TEXT("99i_grand_castle_f2_se_stair"), Look(Pt(-47.0f, 15.5f, 9.0f), Pt(-60.5f, 10.0f, 8.2f)) });
 		Shots.Add({ TEXT("99j_grand_castle_f1_nw_switchback"), Look(Pt(46.5f, -13.5f, 2.5f), Pt(61.5f, -14.0f, 6.2f)) });
-		// Floor 3 Part 1 (SW Quarter, Z = 13.7 m): open Floor 2->3 switchback, SW Spire Stairwell + Floor-4 gate,
-		// High Sovereign Hall, Skyline Chapel, and live Floor-3 HUD + minimap!
+		// Floor 3 Parts 1-2 (West Half, Z = 13.7 m): open SW & NW Floor 2->3 switchbacks, Spire Stairwells + Floor-4 gates,
+		// High Sovereign Hall, Skyline Chapel, 125 m West-axis vista, High Imperial Throne, and live Floor-3 HUD + minimap!
 		Shots.Add({ TEXT("99k_grand_castle_f2_to_f3_switchback"), Look(Pt(-46.5f, -6.5f, 9.2f), Pt(-61.5f, -4.5f, 12.8f)) });
 		Shots.Add({ TEXT("99l_grand_castle_f3_stairwell"), Look(Pt(-49.2f, -4.5f, 15.6f), Pt(-60.5f, -11.5f, 14.8f)) });
 		Shots.Add({ TEXT("99m_grand_castle_f3_sovereign"), Look(Pt(-42.5f, -33.5f, 15.6f), Pt(-26.0f, -33.5f, 15.6f)) });
 		Shots.Add({ TEXT("99n_grand_castle_f3_chapel"), Look(Pt(-42.0f, -11.25f, 15.6f), Pt(-25.0f, -11.25f, 15.4f)) });
+		Shots.Add({ TEXT("99p_grand_castle_f3_throne"), Look(Pt(24.5f, -33.5f, 15.6f), Pt(35.0f, -33.5f, 15.8f)) });
+		Shots.Add({ TEXT("99q_grand_castle_f3_nw_stair"), Look(Pt(49.2f, -4.5f, 15.6f), Pt(60.5f, -11.5f, 14.8f)) });
+		Shots.Add({ TEXT("99r_grand_castle_f3_vista"), Look(Pt(-58.0f, -33.5f, 15.6f), Pt(10.0f, -33.5f, 16.0f)) });
+		Shots.Add({ TEXT("99s_grand_castle_f3_se_stair"), Look(Pt(-49.2f, 4.5f, 15.6f), Pt(-60.5f, 11.5f, 14.8f)) });
+		Shots.Add({ TEXT("99t_grand_castle_f3_heraldic"), Look(Pt(-42.5f, 30.0f, 15.6f), Pt(-14.0f, 36.0f, 16.0f)) });
+		Shots.Add({ TEXT("99u_grand_castle_f3_crown_vault"), Look(Pt(-20.0f, 48.0f, 15.6f), Pt(-2.0f, 56.0f, 15.6f)) });
+		Shots.Add({ TEXT("99v_grand_castle_f3_celestial"), Look(Pt(24.5f, 33.5f, 15.6f), Pt(36.0f, 33.5f, 15.8f)) });
+		Shots.Add({ TEXT("99w_grand_castle_f3_ne_stair"), Look(Pt(49.2f, 4.5f, 15.6f), Pt(60.5f, 11.5f, 14.8f)) });
 		FShot Hud{ TEXT("99_grand_castle_hud"), Start };
 		Hud.HudMode = 2;
 		Hud.Delay = 1.2f;
@@ -882,9 +890,9 @@ void ALakeShotDirector::Setup()
 	Shots.Add(Surprised);
 	// From 35 m away (over the water).
 	Shots.Add({ TEXT("10b_creature_far"), Look(Feet + Front * 3500.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
-	// From 80 m: a flat running picture of itself (spear creatures 60 m+ away, see AEnemyCreature::UpdateFlat).
-	Shots.Add({ TEXT("10b2_creature_flat"), Look(Feet + Front * 8000.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
-	// From 24 m: 3D, or with -enemyflat=20 (as with ENEMIES on LOW) the picture: its face must still be one.
+	// From 80 m: still the 3D model.
+	Shots.Add({ TEXT("10b2_creature_80m"), Look(Feet + Front * 8000.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
+	// From 24 m.
 	Shots.Add({ TEXT("10b3_creature_24m"), Look(Feet + Front * 2400.f + FVector(0, 0, 170.f), Feet + FVector(0, 0, 100.f)), true, false });
 	// The other enemy kinds, one at a time on the same spot.
 	const FVector Side = FVector::CrossProduct(FVector::UpVector, Front);
@@ -1447,6 +1455,10 @@ void ALakeShotDirector::Setup()
 		const struct { const TCHAR* Name; int32 Special; float Delay; } End[] = { { TEXT("33d_day14_giant_dead"), 13, 7.f }, { TEXT("33d2_day14_fire_breathers"), 53, 0.05f }, { TEXT("33d3_day14_fire_breathers_near"), 53, 0.05f }, { TEXT("33e_day14_brute_dead"), 14, 1.5f }, { TEXT("33e2_day14_all_flee"), 15, 5.f }, { TEXT("33e3_day14_crocodile"), 50, 1.2f }, { TEXT("33e4_day14_crocodile_near"), 50, 0.8f }, { TEXT("33e5_day14_crocodile_dead"), 51, 1.2f }, { TEXT("33f_day14_victory"), 15, 4.f } };
 		for (const auto& E : End)
 		{
+			if (E.Special == 53 && CastleSurvivalRules::FireFlyer::LakeCount == 0)
+			{
+				continue; // no fire breathers on the Lake for now
+			}
 			FShot X{ E.Name, Brief.View };
 			X.HudMode = 2;
 			X.Special = E.Special;
@@ -1457,6 +1469,30 @@ void ALakeShotDirector::Setup()
 		Arrow.Special = 16;
 		Arrow.Delay = 1.5f;
 		Shots.Insert(Arrow, 0);
+	}
+	if (FString Wanted; FParse::Value(FCommandLine::Get(), TEXT("shots="), Wanted, false) && Wanted.Contains(TEXT("fight")))
+	{
+		// Two of the big ones fighting each other for real (one is confused), each picture as a blow lands.
+		const TCHAR* const Names[] = { TEXT("4v8"), TEXT("6v6"), TEXT("8v4"), TEXT("brute_v6"), TEXT("6vbrute"), TEXT("lake") };
+		for (int32 i = 0; i < int32(UE_ARRAY_COUNT(Names)); ++i)
+		{
+			for (int32 k = 0; k < 4; ++k)
+			{
+				const FVector From = k % 2 == 0 ? Front * 1500.f + FVector(0, 0, 400.f) : Front * 900.f + FVector(0, 0, 1500.f);
+				FShot S{ FString::Printf(TEXT("fight_%s_%d"), Names[i], k), Look(Feet + From, Feet + FVector(0, 0, 250.f)) };
+				if (i == 5)
+				{
+					// Two spear enemies swimming in the lake.
+					const FVector Water = W(T.PointAt(0.4f, -18.f), 0.f);
+					S.View = Look(Water + Front * 1500.f + FVector(0, 0, 400.f), Water + FVector(0, 0, 250.f));
+					S.Fov = 35.f;
+				}
+				S.Special = 70 + i;
+				S.bCreature = k > 0; // (the same two go on)
+				S.Delay = k == 0 ? 4.f : 0.9f;
+				Shots.Add(S);
+			}
+		}
 	}
 	if (FString Wanted; FParse::Value(FCommandLine::Get(), TEXT("shots="), Wanted, false) && Wanted.Contains(TEXT("grip")))
 	{
@@ -1489,14 +1525,13 @@ void ALakeShotDirector::Setup()
 		// The landmines going off under the player: on the pier, on the house's roof (Special 40; the last one kills).
 		const float A = T.YardAngle + FLakeTerrain::PierAngleOffset;
 		const FVector2D S = T.ShorePoint(A), In = T.InlandNormal(S.X, S.Y);
-		const FTransform Pier = Look(W(S - In * 3.f, 0.f) * FVector(1, 1, 0) + FVector(0, 0, O.Z + (FLakeTerrain::PierDeckZMetres + 1.1f) * 100.f), W(S - In * 20.f, 1.f));
 		const FVector2D RoofAt = Yard.ToWorld(H.X, H.Y + 4.f);
 		const FTransform Roof = Look(O + FVector(RoofAt.X, RoofAt.Y, T.HouseBaseZ() + 11.f) * 100.f, W(Yard.ToWorld(H.X, H.Y - 30.f), 0.f));
-		const struct { const TCHAR* Name; bool bRoof; float Delay; } Mines[] = { { TEXT("85a_mine_pier"), false, 0.12f }, { TEXT("85b_mine_pier"), false, 0.35f },
-			{ TEXT("85c_mine_pier"), false, 0.7f }, { TEXT("85d_mine_pier"), false, 1.4f }, { TEXT("85e_mine_roof"), true, 0.7f }, { TEXT("85f_mine_death"), false, 0.6f } };
+		const struct { const TCHAR* Name; float Delay; } Mines[] = { { TEXT("85a_mine_roof"), 0.12f }, { TEXT("85b_mine_roof"), 0.35f },
+			{ TEXT("85c_mine_roof"), 0.7f }, { TEXT("85d_mine_roof"), 1.4f }, { TEXT("85f_mine_death"), 0.6f } };
 		for (const auto& Mine : Mines)
 		{
-			FShot F{ Mine.Name, Mine.bRoof ? Roof : Pier };
+			FShot F{ Mine.Name, Roof };
 			F.HudMode = 2;
 			F.Special = 40;
 			F.Delay = Mine.Delay;
@@ -1723,6 +1758,43 @@ void ALakeShotDirector::AimAtHand(const FShot& Shot)
 
 void ALakeShotDirector::ApplyShot(const FShot& Shot)
 {
+	if (Shot.Special >= 70 && !Shot.bCreature)
+	{
+		for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
+		{
+			It->Destroy();
+		}
+		Extras.Reset();
+		static const float Pairs[][2] = { { 4.f, 8.f }, { 6.f, 6.f }, { 8.f, 4.f }, { -1.f, 6.f }, { 6.f, -1.f }, { 0.f, 0.f } };
+		const FVector Mid = FVector(Shot.View.GetLocation() + Shot.View.GetRotation().GetForwardVector() * 1507.f);
+		const FVector Side = Shot.View.GetRotation().GetRightVector();
+		for (int32 i = 0; i < 2; ++i)
+		{
+			const float Metres = Pairs[Shot.Special - 70][i];
+			FVector At = Mid + Side * (i == 0 ? -500.f : 500.f);
+			At.Z = ALakeWorld::Find(GetWorld())->GetGroundZ(FVector2D(At)) + 50.f * FMath::Max(Metres, 6.f);
+			const FTransform T(At);
+			AEnemyCreature* C = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			if (Metres == 0.f)
+			{
+				C->SetKind(EEnemyKind::Spear);
+			}
+			else if (Metres < 0.f)
+			{
+				C->MakeCastleBossBrute();
+			}
+			else
+			{
+				C->SetKind(EEnemyKind::Giant, Metres);
+			}
+			C->FinishSpawning(T);
+			if (i == 0)
+			{
+				C->Confuse();
+				Fighter = C;
+			}
+		}
+	}
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	if (!PC || !Camera)
 	{
@@ -2716,6 +2788,10 @@ void ALakeShotDirector::Tick(float DeltaSeconds)
 		AimAtHand(Shots[Index]);
 	}
 	if (Timer > 0.f)
+	{
+		return;
+	}
+	if (!bCaptured && Shots[Index].Special >= 70 && Fighter.IsValid() && !Fighter->IsDead() && !Fighter->IsBlowLanding() && Timer > -4.f)
 	{
 		return;
 	}

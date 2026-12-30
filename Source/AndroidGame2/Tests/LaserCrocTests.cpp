@@ -45,21 +45,17 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLandmineTest, "AndroidGame2.World.Landmine", L
 bool FLandmineTest::RunTest(const FString& Parameters)
 {
 	using namespace LandmineRules;
-	TestFalse(TEXT("neither pier nor house roof: safe"), ShouldDetonate(false, false));
-	TestTrue(TEXT("on pier: detonates"), ShouldDetonate(true, false));
-	TestTrue(TEXT("on brick house roof: detonates"), ShouldDetonate(false, true));
-
 	const FLakeTerrain T;
-	// Wooden pier (bridge) triggers landmine, not crocodile.
+	// Where the wooden pier is (no landmines on it: test Enemy.PlayerOnThePier).
 	{
 		const FVector2D Shore = T.ShorePoint(T.YardAngle + FLakeTerrain::PierAngleOffset);
 		const FVector2D In = T.InlandNormal(Shore.X, Shore.Y);
 		const FVector2D Along(In.Y, -In.X);
-		TestFalse(TEXT("grass inland of the pier: safe"), T.IsOnPier(Shore + In * 4.5f));
-		TestFalse(TEXT("beside the pier: safe"), T.IsOnPier(Shore + Along * 3.f));
-		TestTrue(TEXT("stepping onto the start of the pier: landmine triggers"), T.IsOnPier(Shore + In * 2.0f));
-		TestTrue(TEXT("middle of the pier over the lake: landmine triggers"), T.IsOnPier(Shore - In * 6.f));
-		TestTrue(TEXT("far tip of the pier: landmine triggers"), T.IsOnPier(Shore - In * 14.5f));
+		TestFalse(TEXT("grass inland of the pier"), T.IsOnPier(Shore + In * 4.5f));
+		TestFalse(TEXT("beside the pier"), T.IsOnPier(Shore + Along * 3.f));
+		TestTrue(TEXT("the start of the pier"), T.IsOnPier(Shore + In * 2.0f));
+		TestTrue(TEXT("middle of the pier over the lake"), T.IsOnPier(Shore - In * 6.f));
+		TestTrue(TEXT("far tip of the pier"), T.IsOnPier(Shore - In * 14.5f));
 	}
 
 	// Brick house roof triggers landmine; ground, 2nd-floor balcony and wooden chicken hut stay safe.
