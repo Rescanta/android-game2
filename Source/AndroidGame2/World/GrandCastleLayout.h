@@ -5,22 +5,21 @@
 /**
  * Pure-C++ architectural layout for the GRAND CASTLE Survival map:
  *   - Floor 1 (COMPLETE 4/4): 128 x 128 m = 16,384 m², 36 interconnected torchlit grand halls
- *   - Floor 2 (COMPLETE 4/4): 128 x 128 m = 16,384 m², 36 upper-storey grand halls directly above Floor 1,
- *     connected by 4 open double-height switchback grand staircases (SW, NW, SE, NE)
- *   - Floor 3 (Parts 1-2 / 4 — SW + NW West Half): 128 x 64 m = 8,192 m², 18 crown-tier grand halls directly above
- *     Floor 2's West Half, connected by open double-height switchback staircases in SW & NW Upper Stairwells — 40,960 m², 90 halls total!
+ *   - Floor 2 (COMPLETE 4/4): 128 x 128 m = 16,384 m², 36 upper-storey grand halls directly above Floor 1
+ *   - Floor 3 (COMPLETE 4/4): 128 x 128 m = 16,384 m², 36 crown-tier grand halls directly above Floor 2
+ *     Connected by 8 open double-height switchback staircases (4 F1->F2 + 4 F2->F3) — 49,152 m², 108 halls total!
  *
  * Symmetric 6 x 6 hall grid spanning X in [-64, +64] m (South -> North) and Y in [-64, +64] m (West -> East):
- *   - Part 1 (SW Quarter): gx in 0..2, gy in 0..2  (X in [-64,   0], Y in [-64,   0], 4,096 m², 9 halls) — Floors 1, 2 & 3!
- *   - Part 2 (NW Quarter): gx in 3..5, gy in 0..2  (X in [  0, +64], Y in [-64,   0], 4,096 m², 9 halls) — Floors 1, 2 & 3!
- *   - Part 3 (SE Quarter): gx in 0..2, gy in 3..5  (X in [-64,   0], Y in [  0, +64], 4,096 m², 9 halls) — Floors 1 & 2 (Floor 3 gated)
- *   - Part 4 (NE Quarter): gx in 3..5, gy in 3..5  (X in [  0, +64], Y in [  0, +64], 4,096 m², 9 halls) — Floors 1 & 2 (Floor 3 gated)
+ *   - Part 1 (SW Quarter): gx in 0..2, gy in 0..2  (X in [-64,   0], Y in [-64,   0], 4,096 m², 9 halls) — Floors 1, 2 & 3
+ *   - Part 2 (NW Quarter): gx in 3..5, gy in 0..2  (X in [  0, +64], Y in [-64,   0], 4,096 m², 9 halls) — Floors 1, 2 & 3
+ *   - Part 3 (SE Quarter): gx in 0..2, gy in 3..5  (X in [-64,   0], Y in [  0, +64], 4,096 m², 9 halls) — Floors 1, 2 & 3
+ *   - Part 4 (NE Quarter): gx in 3..5, gy in 3..5  (X in [  0, +64], Y in [  0, +64], 4,096 m², 9 halls) — Floors 1, 2 & 3
  *
  * Multi-floor vertical pitch:
  *   - FloorZ(0) =  0.50 m (Floor 1), CeilingZOf(0) =  6.60 m (6.1 m tall halls; slab [ 6.60,  7.10])
  *   - FloorZ(1) =  7.10 m (Floor 2), CeilingZOf(1) = 13.20 m (6.1 m tall halls; slab [13.20, 13.70])
  *   - FloorZ(2) = 13.70 m (Floor 3), CeilingZOf(2) = 19.80 m (6.1 m tall halls; slab [19.80, 20.30])
- *   - FloorZ(3) = 20.30 m (Floor 4 ready via gated starter staircases in SW & NW Spire Stairwells!)
+ *   - FloorZ(3) = 20.30 m (Floor 4 ready via 4 gated starter staircases in SW, NW, SE & NE Spire Stairwells!)
  */
 namespace GrandCastleLayout
 {
@@ -29,14 +28,14 @@ namespace GrandCastleLayout
 	inline constexpr int32 NumFloors = 3;                      // Floor 1 (0) + Floor 2 (1) + Floor 3 (2)
 	inline constexpr int32 BuiltQuarters = 4;                  // Floor 1: all 4 quarters (SW, NW, SE, NE)
 	inline constexpr int32 Floor2BuiltQuarters = 4;            // Floor 2: all 4 quarters (SW, NW, SE, NE)
-	inline constexpr int32 Floor3BuiltQuarters = 2;            // Floor 3: Parts 1-2 (SW + NW Quarters)
+	inline constexpr int32 Floor3BuiltQuarters = 4;            // Floor 3: all 4 quarters (SW, NW, SE, NE)
 	inline constexpr float HalfCastle = QuadSize;              // full castle spans [-64, +64] x [-64, +64]
 	inline constexpr float MinX = -HalfCastle, MaxX = HalfCastle;
 	inline constexpr float MinY = -HalfCastle, MaxY = HalfCastle;
 	inline constexpr float FootprintAreaM2 = float(BuiltQuarters) * QuadSize * QuadSize;             // Floor 1: 16,384 m²
 	inline constexpr float Floor2FootprintAreaM2 = float(Floor2BuiltQuarters) * QuadSize * QuadSize; // Floor 2: 16,384 m²
-	inline constexpr float Floor3FootprintAreaM2 = float(Floor3BuiltQuarters) * QuadSize * QuadSize; // Floor 3 Parts 1-2: 8,192 m²
-	inline constexpr float TotalFootprintAreaM2 = FootprintAreaM2 + Floor2FootprintAreaM2 + Floor3FootprintAreaM2; // Total: 40,960 m²
+	inline constexpr float Floor3FootprintAreaM2 = float(Floor3BuiltQuarters) * QuadSize * QuadSize; // Floor 3: 16,384 m²
+	inline constexpr float TotalFootprintAreaM2 = FootprintAreaM2 + Floor2FootprintAreaM2 + Floor3FootprintAreaM2; // Total: 49,152 m²
 
 	inline constexpr float BaseZ = 0.5f;                       // Floor 1 walkable flagstone height
 	inline constexpr float StoreyHeight = 6.6f;                // Floor-to-floor vertical pitch (Floor 2 at 7.1 m)
@@ -60,18 +59,10 @@ namespace GrandCastleLayout
 	inline constexpr float WallMinBetween(int32 BandLow) { return BandMax[BandLow]; }
 	inline constexpr float WallMaxBetween(int32 BandLow) { return BandMin[BandLow + 1]; }
 
-	/** True when cell (GX, GY) is built on the given floor (Floors 1 & 2: all 36; Floor 3 Parts 1-2: SW+NW 18 cells). */
+	/** True when cell (GX, GY) is built on the given floor (Floors 1, 2 & 3: all 36 cells each!). */
 	inline constexpr bool HasCell(int32 GX, int32 GY, int32 Floor = 0)
 	{
-		if (Floor == 0 || Floor == 1)
-		{
-			return GX >= 0 && GX < GridN && GY >= 0 && GY < GridN;
-		}
-		if (Floor == 2)
-		{
-			return GX >= 0 && GX < GridN && GY >= 0 && GY < 3;
-		}
-		return false;
+		return Floor >= 0 && Floor < NumFloors && GX >= 0 && GX < GridN && GY >= 0 && GY < GridN;
 	}
 
 	/** Player spawn: South Entry Vestibule (Floor 1 Part 1), looking straight North (+X) down the 125 m Grand Axis! */
@@ -102,7 +93,7 @@ namespace GrandCastleLayout
 
 	struct FRoomSpec
 	{
-		int32 Id = 0;            // 0..35 (Floor 1), 36..71 (Floor 2), 72..89 (Floor 3 Parts 1-2)
+		int32 Id = 0;            // 0..35 (Floor 1), 36..71 (Floor 2), 72..107 (Floor 3)
 		int32 Floor = 0;         // 0 = Floor 1, 1 = Floor 2, 2 = Floor 3
 		int32 GX = 0, GY = 0;    // grid cell in 0..5
 		int32 Quarter = 1;       // 1 = SW, 2 = NW, 3 = SE, 4 = NE
