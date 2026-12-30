@@ -37,11 +37,10 @@ pick_phone() {
 	phones=$(_list_phones)
 	local ipfile="$MAIN_DIR/Saved/phone-wifi-ip"
 	local usual=""
-	[ ! -s "$ipfile" ] || usual="$(cat "$ipfile")"
-	# Nothing over Wi-Fi while a phone is on USB (tools/phone-wifi-watch.sh switches Wi-Fi debugging off then).
-	if [ -n "$usual" ] && ! echo "$phones" | grep -v -e '_adb-tls' | grep -q -e '^[^:]\+$' -e "^${usual//./\\.}:"; then
-		# Plain ADB over Wi-Fi, if somebody switched it on by hand (adb tcpip 5555).
-		timeout 5 adb connect "$usual:5555" >/dev/null 2>&1 || true
+	[ ! -s "$ipfile" ] || usual="$(cat "$ipfile"):5555"
+	if [ -n "$usual" ] && ! echo "$phones" | grep -qxF "$usual"; then
+		# Plain ADB over Wi-Fi (adb tcpip 5555, set up below while on USB; lasts until the phone reboots).
+		timeout 5 adb connect "$usual" >/dev/null 2>&1 || true
 		phones=$(_list_phones)
 	fi
 	if [ -z "$phones" ]; then
@@ -61,8 +60,21 @@ pick_phone() {
 	# USB serials have no ':' and no '._adb-tls' suffix.
 	ANDROID_SERIAL=$(echo "$phones" | grep -v -e ':' -e '_adb-tls' | head -1 || true)
 	# Several over Wi-Fi: the usual test phone, not e.g. one that has the game from Google Play.
-	[ -n "$ANDROID_SERIAL" ] || [ -z "$usual" ] || ANDROID_SERIAL=$(echo "$phones" | grep "^${usual//./\\.}:" | head -1 || true)
+	[ -n "$ANDROID_SERIAL" ] || [ -z "$usual" ] || ANDROID_SERIAL=$(echo "$phones" | grep -xF "$usual" || true)
 	[ -n "$ANDROID_SERIAL" ] || ANDROID_SERIAL=$(echo "$phones" | head -1)
 	export ANDROID_SERIAL
 	echo "Using phone: $ANDROID_SERIAL"
+	# On USB: also switch on ADB over Wi-Fi, so the next runs work without the cable.
+	if ! echo "$ANDROID_SERIAL" | grep -q -e ':' -e '_adb-tls'; then
+		local ip
+		ip=$(adb shell ip -f inet addr show wlan0 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1)
+		if [ -n "$ip" ]; then
+			mkdir -p "$(dirname "$ipfile")"
+			echo "$ip" >"$ipfile"
+			if ! adb devices | grep -q "^$ip:5555"; then
+				adb tcpip 5555 >/dev/null 2>&1 && sleep 2 && timeout 5 adb connect "$ip:5555" >/dev/null 2>&1 || true
+				adb -s "$ANDROID_SERIAL" wait-for-device >/dev/null 2>&1
+			fi
+		fi
+	fi
 }

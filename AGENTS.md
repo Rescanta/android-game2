@@ -569,7 +569,8 @@ What is inside: `UnrealPak Saved/StagedBuilds/Android_ASTC/AndroidGame2/Content/
   default) and SDK/NDK/JDK paths
 - `Content/` – assets (.uasset/.umap are Git LFS, see `.gitattributes`)
 - `tools/env.sh` – sourced helper: toolchain env, project vars, `MAIN_DIR` (main checkout, shared `Saved/` state), `pick_phone` (real phone only: USB
-  preferred, else Wi-Fi: `adb connect` to the IP saved in `Saved/phone-wifi-ip`, the usual test phone, which wins when several are connected over Wi-Fi, else mDNS; sets `ANDROID_SERIAL`), `emulator_serial`, `game_in_focus`
+  preferred, else Wi-Fi: `adb connect` to the IP saved in `Saved/phone-wifi-ip`, the usual test phone, which wins when several are connected over Wi-Fi (on USB it runs
+  `adb tcpip 5555` so the cable can go; lasts until the phone reboots), else mDNS; sets `ANDROID_SERIAL`), `emulator_serial`, `game_in_focus`
 - `tools/build-editor.sh` – compile the editor module (Linux)
 - `tools/test.sh [filter]` – build + run automation tests headless (default filter `AndroidGame2.`)
 - `tools/build-apk.sh [Development|Shipping]` – BuildCookRun -> `build/game.apk`
@@ -586,9 +587,9 @@ What is inside: `UnrealPak Saved/StagedBuilds/Android_ASTC/AndroidGame2/Content/
 - `tools/run-on-phone.sh` – build APK, install, launch on the real phone
 - `tools/ship.sh [--no-phone]`, `tools/worktree-setup.sh`, `tools/cleanup-worktrees.sh [--dry-run]`,
   `tools/install-cleanup-timer.sh` – parallel-thread workflow (see Workflow)
-- `tools/phone-wifi-watch.sh` (systemd user timer every 30 s, installed by `tools/install-phone-wifi-timer.sh`):
-  (runs a copy in `~/.local/share/android-game2/`, so it works whatever branch is checked out) while the phone is plugged in over USB, switches debugging over Wi-Fi OFF (user's wish, 30 Dec 2026: `adb usb` and the phone's own
-  Wireless debugging; the phone's Wi-Fi stays on; IP saved in `Saved/phone-wifi-ip`). Without the cable the user must switch Wireless debugging on in the phone's Developer options first; skips while an install holds
+- `tools/phone-wifi-watch.sh` (systemd user timer every 30 s, installed by `tools/install-phone-wifi-timer.sh`; user's wish, 30 Dec 2026: plugging in turns Wi-Fi debugging ON):
+  (runs a copy in `~/.local/share/android-game2/`, so it works whatever branch is checked out) whenever the phone is plugged in over USB, switches ADB over Wi-Fi on (`adb tcpip 5555`, IP saved in
+  `Saved/phone-wifi-ip`) so everything works without the cable until the phone reboots; skips while an install holds
   `Saved/.phone.lock`
 - `tools/phone-logs.sh` – follow `UE` logcat output; `tools/phone-screenshot.sh OUT.png` (only when asked)
 - `tools/editor.sh` – opens the editor for the user (window!)
