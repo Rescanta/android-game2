@@ -604,6 +604,7 @@ private:
 		FActionClip Action; // the kind's action clip over all of the above
 		UAnimSequence* ActionSeq = nullptr; // which clip that is
 		float HeldPitch = 0.f;              // the held weapon's tilt (0 = upright, -90 = pointing forward)
+		float SpineTurn = 0.f;              // the chest turned (degrees, > 0: the right shoulder back)
 	};
 	void PoseModel(const FPose& P, float DeltaSeconds);
 	/** The hands on the weapon (after the arms and clips of PoseModel). ActionWeight: how much the action clip moves the arms. */

@@ -287,6 +287,8 @@ bool FHandsOnWeaponsTest::RunTest(const FString& Parameters)
 		{ TEXT("spear, reaching back"), EWho::Spear, uint8(EBrute::Drawing), 0.6f, 0.f, false },
 		{ TEXT("spear, stab back"), EWho::Spear, uint8(EBrute::StabWindup), 1.f, 693.f, false },
 		{ TEXT("spear, stab"), EWho::Spear, uint8(EBrute::Stab), 1.f, 693.f, false },
+		{ TEXT("spear, stab back, standing"), EWho::Spear, uint8(EBrute::StabWindup), 1.f, 0.f, false },
+		{ TEXT("spear, stab, standing"), EWho::Spear, uint8(EBrute::Stab), 1.f, 0.f, false },
 		{ TEXT("archer, standing"), EWho::Archer, uint8(EArcher::Approach), 0.f, 0.f, false },
 		{ TEXT("archer, running"), EWho::Archer, uint8(EArcher::Approach), 0.f, 600.f, false },
 		{ TEXT("archer, half drawn"), EWho::Archer, uint8(EArcher::Draw), 0.6f, 0.f, true },
@@ -334,6 +336,28 @@ bool FHandsOnWeaponsTest::RunTest(const FString& Parameters)
 			C->HoldGaitForShots(T.Speed, Phase);
 			Check(FString::Printf(TEXT("%s %.1f"), T.Name, Phase), C, T.bBoth);
 		}
+	}
+	{
+		// A stab is a big movement (user's wish): from drawn back to thrust out the hand with the spear goes well over a metre forward.
+		float HandX[2] = {};
+		for (int32 i = 0; i < 2; ++i)
+		{
+			AEnemyCreature* C = W.World->SpawnActor<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform::Identity, P);
+			if (!C->HasActorBegunPlay())
+			{
+				C->DispatchBeginPlay();
+			}
+			C->GetCharacterMovement()->DisableMovement();
+			C->HoldActionForShots(uint8(i == 0 ? EBrute::StabWindup : EBrute::Stab), 1.f);
+			C->HoldGaitForShots(0.f, 0.f);
+			if (const USkeletalMeshComponent* Model = Pose(C))
+			{
+				HandX[i] = Model->GetSocketLocation(TEXT("RightHand")).X;
+			}
+			C->Destroy();
+		}
+		TestTrue(FString::Printf(TEXT("the stab moves the hand %.0f cm forward (%.0f to %.0f)"), HandX[1] - HandX[0], HandX[0], HandX[1]), HandX[1] - HandX[0] > 120.f);
+		AddInfo(FString::Printf(TEXT("stab %.0f to %.0f"), HandX[0], HandX[1]));
 	}
 	const struct { const TCHAR* Name; FFighterBrain::EState State; float Progress, Speed; bool bNoShells; } Fighters[] = {
 		{ TEXT("shotgun, standing"), FFighterBrain::EState::Follow, 0.f, 0.f, false },

@@ -36,6 +36,19 @@ FVector ExplosiveRules::Bounce(const FVector& Velocity, const FVector& N)
 	return Along * BounceKeep - Into * Normal * BounceKeep * 0.6f;
 }
 
+FVector ExplosiveRules::Touch(const FVector& Velocity, const FVector& N, float DeltaSeconds)
+{
+	const FVector Normal = N.GetSafeNormal();
+	const float Into = FVector::DotProduct(Velocity, Normal);
+	if (Into < -BounceMinSpeed)
+	{
+		return Bounce(Velocity, Normal);
+	}
+	const FVector Along = Velocity - FMath::Min(Into, 0.f) * Normal;
+	const float Slowed = Friction * Gravity * FMath::Max(0.f, static_cast<float>(Normal.Z)) * DeltaSeconds;
+	return Along.GetSafeNormal() * FMath::Max(0.f, static_cast<float>(Along.Size()) - Slowed);
+}
+
 float ExplosiveRules::DamageAt(float Damage, float Radius, float Distance)
 {
 	if (Distance > Radius)
@@ -231,6 +244,7 @@ void AExplosive::Rest(const FHitResult& Hit)
 {
 	bResting = true;
 	Velocity = FVector::ZeroVector;
+	RestNormal = Hit.ImpactNormal;
 	SetActorLocation(Hit.ImpactPoint + Hit.ImpactNormal * 4.f);
 	// C4 sticks flat on what it hit, and rides along if that moves (a creature).
 	if (Kind == EWeapon::C4)
@@ -239,6 +253,7 @@ void AExplosive::Rest(const FHitResult& Hit)
 		if (AActor* On = Hit.GetActor(); On && On->IsRootComponentMovable())
 		{
 			AttachToActor(On, FAttachmentTransformRules::KeepWorldTransform);
+			bStuckToActor = true;
 		}
 	}
 	else
@@ -246,6 +261,24 @@ void AExplosive::Rest(const FHitResult& Hit)
 		const FRotator R = GetActorRotation();
 		SetActorRotation(FRotator(0.f, R.Yaw, 90.f)); // lying on its side
 	}
+}
+
+bool AExplosive::IsHeld() const
+{
+	if (bStuckToActor)
+	{
+		const AActor* On = GetAttachParentActor();
+		return IsValid(On) && On->GetActorEnableCollision();
+	}
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(ExplosiveRest), false, this);
+	if (AActor* By = Thrower.Get())
+	{
+		Params.AddIgnoredActor(By);
+	}
+	FHitResult Hit;
+	const FVector At = GetActorLocation();
+	return GetWorld()->SweepSingleByChannel(Hit, At + RestNormal * 6.f, At - RestNormal * 8.f, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(5.f), Params)
+		&& (Kind == EWeapon::C4 || !Cast<APawn>(Hit.GetActor()));
 }
 
 void AExplosive::Tick(float DeltaSeconds)
@@ -293,9 +326,22 @@ void AExplosive::Tick(float DeltaSeconds)
 	}
 	if (bResting)
 	{
-		return;
+		if (IsHeld())
+		{
+			return;
+		}
+		// What it lay on is gone: it falls.
+		if (bStuckToActor)
+		{
+			DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+		}
+		bResting = bStuckToActor = false;
 	}
+	Fly(DeltaSeconds);
+}
 
+void AExplosive::Fly(float DeltaSeconds)
+{
 	const bool bRocket = Kind == EWeapon::Rocket;
 	FVector V = Velocity;
 	if (!bRocket)
@@ -316,16 +362,23 @@ void AExplosive::Tick(float DeltaSeconds)
 			V.Z = FMath::Max(V.Z, -120.f);
 		}
 	}
-	const FVector From = GetActorLocation();
-	const FVector To = From + V * DeltaSeconds;
-	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(Explosive), false, this);
 	if (AActor* By = Thrower.Get())
 	{
 		Params.AddIgnoredActor(By);
 	}
-	if (GetWorld()->SweepSingleByChannel(Hit, From, To, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(bRocket ? 10.f : 6.f), Params))
+	const FCollisionShape Ball = FCollisionShape::MakeSphere(bRocket ? 10.f : 6.f);
+	float Left = DeltaSeconds;
+	for (int32 Touches = 0; Touches < 4 && Left > UE_KINDA_SMALL_NUMBER; ++Touches)
 	{
+		const FVector From = GetActorLocation();
+		const FVector To = From + V * Left;
+		FHitResult Hit;
+		if (!GetWorld()->SweepSingleByChannel(Hit, From, To, FQuat::Identity, ECC_Visibility, Ball, Params))
+		{
+			SetActorLocation(To);
+			break;
+		}
 		if (bRocket || Fuse == 0.f)
 		{
 			SetActorLocation(Hit.Location);
@@ -337,17 +390,38 @@ void AExplosive::Tick(float DeltaSeconds)
 			Rest(Hit);
 			return;
 		}
-		V = ExplosiveRules::Bounce(V, Hit.ImpactNormal);
-		SetActorLocation(Hit.Location + Hit.ImpactNormal * 2.f);
-		if (V.Size() < 90.f && Hit.ImpactNormal.Z > 0.6f)
+		const APawn* Creature = Cast<APawn>(Hit.GetActor());
+		// (the ball's own normal: at an edge it rolls off, where the surface's normal would hold it up)
+		FVector N = Hit.Normal.IsNearlyZero() ? FVector(Hit.ImpactNormal) : FVector(Hit.Normal);
+		if (Hit.bStartPenetrating)
+		{
+			if (Creature)
+			{
+				Params.AddIgnoredActor(Creature); // it walked into it: straight on, out of its body
+				continue;
+			}
+			SetActorLocation(From + N * (Hit.PenetrationDepth + 1.f));
+			V = ExplosiveRules::Touch(V, N, Left);
+			break;
+		}
+		Left *= 1.f - Hit.Time;
+		V = ExplosiveRules::Touch(V, N, Left);
+		SetActorLocation(Hit.Location + N * 0.5f);
+		if (Creature)
+		{
+			// Nobody carries it about on their head or shoulders: it slips off, away from their middle.
+			if (N.Z > 0.3f)
+			{
+				FVector Off = FVector(Hit.Location - Creature->GetActorLocation()).GetSafeNormal2D();
+				Off = Off.IsNearlyZero() ? Creature->GetActorRightVector() : Off;
+				V += Off * FMath::Max(0.f, 150.f - static_cast<float>(FVector::DotProduct(V, Off)));
+			}
+		}
+		else if (ExplosiveRules::CanRest(V, Hit.ImpactNormal) && N.Z >= ExplosiveRules::RestNormalZ)
 		{
 			Rest(Hit);
 			return;
 		}
-	}
-	else
-	{
-		SetActorLocation(To);
 	}
 	Velocity = V;
 	if (bRocket)

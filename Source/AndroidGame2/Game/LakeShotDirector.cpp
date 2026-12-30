@@ -1609,6 +1609,8 @@ void ALakeShotDirector::AddGripShots(const FVector& Feet, const FVector& Front)
 		{ TEXT("spear_4throw"), EWho::Spear, uint8(EBrute::ThrowWindup), 1.f, 693.f, 0.2f },
 		{ TEXT("spear_5stab_back"), EWho::Spear, uint8(EBrute::StabWindup), 1.f, 693.f, 0.2f },
 		{ TEXT("spear_6stab"), EWho::Spear, uint8(EBrute::Stab), 1.f, 693.f, 0.2f },
+		{ TEXT("spear_7stab_back_still"), EWho::Spear, uint8(EBrute::StabWindup), 1.f, 0.f, 0.f },
+		{ TEXT("spear_8stab_still"), EWho::Spear, uint8(EBrute::Stab), 1.f, 0.f, 0.f },
 		{ TEXT("archer_1stand"), EWho::Archer, uint8(EArcher::Approach), 0.f, 0.f, 0.f },
 		{ TEXT("archer_2run"), EWho::Archer, uint8(EArcher::Approach), 0.f, 600.f, 0.2f },
 		{ TEXT("archer_3draw_half"), EWho::Archer, uint8(EArcher::Draw), 0.6f, 0.f, 0.f },

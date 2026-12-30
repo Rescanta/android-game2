@@ -61,6 +61,15 @@ namespace CreatureAnim
 		return FMath::InterpEaseInOut(0.f, 1.f, FMath::Clamp(A, 0.f, 1.f), 2.f);
 	}
 
+	/** The spear stab (user's wish: a big movement): drawn right back, then thrust out with a long step. Degrees and cm of a 1.8 m creature. */
+	namespace StabPose
+	{
+		constexpr float BackArm = -35.f, BackElbow = 118.f, BackLean = 12.f, BackTurn = 35.f, BackCm = 12.f, BackWide = 0.2f;
+		constexpr float OutArm = 104.f, OutElbow = 4.f, OutLean = -34.f, OutTurn = -35.f;
+		constexpr float StepCm = 45.f, StepHip = 42.f, DropCm = 12.f;
+		constexpr float KeepAwayCm = 130.f; // the step ends this far from the one it stabs
+	}
+
 	/** Rotation that turns a cylinder/cone (built along +Z) to point from A to B. */
 	inline FRotator AlongZ(const FVector& A, const FVector& B)
 	{
@@ -1009,8 +1018,8 @@ void AEnemyCreature::PoseModel(const FPose& P, float DeltaSeconds)
 	}
 	ModelAnim->SetClip(P.bLegsFromClip ? (bWalkingClip ? WalkClip.Get() : RunClip.Get()) : nullptr, RunClipTime);
 	ModelAnim->BeginPose();
-	ModelAnim->SetRotation(TEXT("Spine"), FRotator(P.SpineLean, 0, 0));
-	ModelAnim->SetRotation(TEXT("Head"), FRotator(P.HeadPitch, 0, 0));
+	ModelAnim->SetRotation(TEXT("Spine"), FRotator(P.SpineLean, P.SpineTurn, 0));
+	ModelAnim->SetRotation(TEXT("Head"), FRotator(P.HeadPitch, -P.SpineTurn * 0.9f, 0)); // (it keeps looking ahead)
 	if (bFireFlyer)
 	{
 		ModelAnim->SetRotation(TEXT("Jaw"), FRotator(-P.JawDeg, 0, 0)); // the chin drops
@@ -3427,6 +3436,7 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 	float ShR = 15.f + Swing * 10.f, ElR = 30.f;
 	float HandIn = 0.f;                      // bow giant eating: 0..1 the right hand is at his mouth
 	float HeldPitch = -15.f;                 // total pitch of the held spear/club (0 = upright, -90 = pointing forward)
+	float SpineTurn = 0.f, Lunge = 0.f;      // spear stab: the chest turned, and -1 = weight right back .. 1 = a long step forward
 	float WingFlap = 0.f, WingSweep = 0.f;
 	bool bUseBigWingPose = false;
 	CastleSurvivalRules::FBigWingFlightPose BigWingPose;
@@ -3676,23 +3686,40 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 			HeldPitch = -78.f; // spear levelled at the hip while charging
 			break;
 		case FCreatureBrain::EState::StabWindup:
-			ShR = FMath::Lerp(-14.f, -50.f, Ease(P));
-			ElR = FMath::Lerp(66.f, 92.f, Ease(P));
-			SpineLean = FMath::Lerp(-6.f, 8.f, Ease(P));
+			// (user's wish: a big stab) Leans and turns right back, the spear drawn far behind...
+			ShR = FMath::Lerp(-14.f, CreatureAnim::StabPose::BackArm, Ease(P));
+			ElR = FMath::Lerp(66.f, CreatureAnim::StabPose::BackElbow, Ease(P));
+			SpineLean = FMath::Lerp(-6.f, CreatureAnim::StabPose::BackLean, Ease(P));
+			SpineTurn = CreatureAnim::StabPose::BackTurn * Ease(P);
+			Lunge = -Ease(P);
+			HandIn = -CreatureAnim::StabPose::BackWide * Ease(P); // (the arm held out: clear of the spare spear on the back)
+			ShL = FMath::Lerp(0.f, 65.f, Ease(P)); // the free arm out at the player
 			HeldPitch = -90.f;
 			break;
 		case FCreatureBrain::EState::Stab:
-			ShR = FMath::Lerp(-50.f, 68.f, Ease(P));
-			ElR = FMath::Lerp(92.f, 6.f, Ease(P));
-			SpineLean = FMath::Lerp(8.f, -18.f, Ease(P));
+			// ...then the whole body goes into it: a long step, the chest round and forward, the arm out straight.
+			ShR = FMath::Lerp(CreatureAnim::StabPose::BackArm, CreatureAnim::StabPose::OutArm, Ease(P));
+			ElR = FMath::Lerp(CreatureAnim::StabPose::BackElbow, CreatureAnim::StabPose::OutElbow, Ease(P));
+			SpineLean = FMath::Lerp(CreatureAnim::StabPose::BackLean, CreatureAnim::StabPose::OutLean, Ease(P));
+			SpineTurn = FMath::Lerp(CreatureAnim::StabPose::BackTurn, CreatureAnim::StabPose::OutTurn, Ease(P));
+			Lunge = FMath::Lerp(-1.f, 1.f, Ease(P));
+			HandIn = -CreatureAnim::StabPose::BackWide * (1.f - Ease(P));
+			ShL = FMath::Lerp(65.f, -40.f, Ease(P));
 			HeldPitch = -90.f;
 			break;
 		case FCreatureBrain::EState::Recover:
-			ShR = FMath::Lerp(68.f, -14.f, Ease(P));
-			ElR = FMath::Lerp(6.f, 66.f, Ease(P));
-			SpineLean = FMath::Lerp(-18.f, -6.f, Ease(P));
-			HeldPitch = -85.f;
+		{
+			// Stays out there for a moment, so that one sees it, then draws back.
+			const float Q = Ease((P - 0.2f) / 0.8f);
+			ShR = FMath::Lerp(CreatureAnim::StabPose::OutArm, -14.f, Q);
+			ElR = FMath::Lerp(CreatureAnim::StabPose::OutElbow, 66.f, Q);
+			SpineLean = FMath::Lerp(CreatureAnim::StabPose::OutLean, -6.f, Q);
+			SpineTurn = FMath::Lerp(CreatureAnim::StabPose::OutTurn, 0.f, Q);
+			Lunge = 1.f - Q;
+			ShL = FMath::Lerp(-40.f, 0.f, Q);
+			HeldPitch = FMath::Lerp(-90.f, -80.f, Q);
 			break;
+		}
 		default:
 			break;
 		}
@@ -3708,12 +3735,30 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 		HeldPitch = 8.f - 66.f * StoopAmount;
 		SpineLean = FMath::Lerp(-10.f * Amount, -62.f, StoopAmount);
 	}
+	if (bCastleBossBrute || !Model)
+	{
+		SpineTurn = Lunge = HandIn = 0.f;
+		ShL = bCastleBossBrute ? -Swing * 28.f : ShL;
+	}
 	// Flinch backwards when shot.
 	SpineLean += FlinchTime * 60.f;
 
 	if (Model)
 	{
 		FPose Pose;
+		Pose.SpineTurn = SpineTurn;
+		if (Lunge != 0.f)
+		{
+			// Standing: the left foot steps out, the right one stays; on the move the clip goes on running underneath.
+			if (Speed <= 30.f)
+			{
+				const float Out = FMath::Max(Lunge, 0.f), Back = FMath::Max(-Lunge, 0.f);
+				HipLP = FMath::Lerp(HipLP, CreatureAnim::StabPose::StepHip, Out) + 14.f * Back;
+				KneeLP = FMath::Lerp(KneeLP, -CreatureAnim::StabPose::StepHip, Out) - 6.f * Back;
+				HipRP = FMath::Lerp(HipRP, -CreatureAnim::StabPose::StepHip * 0.75f, Out) + 6.f * Back;
+				KneeRP = FMath::Lerp(KneeRP, -4.f, Out) - 14.f * Back;
+			}
+		}
 		Pose.SpineLean = SpineLean;
 		Pose.HeadPitch = -SpineLean * 0.6f;
 		if (bFireFlyer)
@@ -3775,6 +3820,14 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 		}
 		ShownPitch = bHeldForShots ? HeldPitch : FMath::FInterpTo(ShownPitch, HeldPitch, DeltaSeconds, 18.f);
 		Pose.HeldPitch = ShownPitch;
+		if (Lunge != 0.f)
+		{
+			// The step: the body goes along (never into the one it stabs), and down a little.
+			const APawn* Victim = bHeldForShots ? nullptr : GetTarget();
+			const float Room = Victim ? FMath::Max(0.f, static_cast<float>(FVector::Dist2D(GetActorLocation(), Victim->GetActorLocation())) - CreatureAnim::StabPose::KeepAwayCm * BodyScale) / BodyScale : CreatureAnim::StabPose::StepCm;
+			const float Step = Lunge > 0.f ? FMath::Min(CreatureAnim::StabPose::StepCm, Room) * Lunge : CreatureAnim::StabPose::BackCm * Lunge;
+			BodyRoot->AddRelativeLocation(FVector(Step, 0.f, Pose.bLegsFromClip ? 0.f : -CreatureAnim::StabPose::DropCm * FMath::Max(Lunge, 0.f)));
+		}
 		PoseModel(Pose, DeltaSeconds);
 		if (Kind == EEnemyKind::Giant && JumpTime < 0.f)
 		{

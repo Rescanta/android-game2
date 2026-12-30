@@ -13,6 +13,7 @@
 #include "Enemy/GiantStone.h"
 #include "Enemy/SpearProjectile.h"
 #include "Game/Cover.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Player/AllyRules.h"
 #include "Player/Explosives.h"
 #include "Player/FPSCharacter.h"
@@ -217,6 +218,73 @@ bool FCoverBlastTest::RunTest(const FString& Parameters)
 	B.OnPlayerHit(1000.f, true);
 	TestFalse(TEXT("20 s unwatched, but a wall in between"), B.Tick(AllyRules::BetrayAfterUnwatched + 1.f, false, [] { return false; }));
 	TestTrue(TEXT("As soon as he sees the player"), B.Tick(0.1f, false, [] { return true; }));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGrenadesFallTest, "AndroidGame2.Player.GrenadesFall", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FGrenadesFallTest::RunTest(const FString& Parameters)
+{
+	// Nothing thrown ever hangs in the air or on a wall, whatever it hits and whatever goes away under it.
+	CoverTestsLocal::FCoverWorld T;
+	auto Run = [](AExplosive* E, float Seconds)
+	{
+		for (int32 i = 0; i < FMath::RoundToInt(Seconds * 60.f) && IsValid(E); ++i)
+		{
+			E->Tick(1.f / 60.f);
+		}
+	};
+	auto Throw = [&](const FVector& From, const FVector& Velocity, EWeapon W = EWeapon::LongGrenade) { return AExplosive::Launch(T.World, W, From, Velocity, 1.f, nullptr); };
+	auto OnFloor = [&](const FString& What, AExplosive* E)
+	{
+		if (TestTrue(What + TEXT(": still there"), IsValid(E)))
+		{
+			TestTrue(FString::Printf(TEXT("%s: lies on the floor (%.0f cm up)"), *What, E->GetActorLocation().Z), E->IsResting() && E->GetActorLocation().Z < 10.f);
+			E->Destroy();
+		}
+	};
+	AExplosive* E = Throw(FVector(300.f, 0, 200.f), FVector(-900.f, 0, 100.f));
+	Run(E, 2.8f);
+	OnFloor(TEXT("against a wall"), E);
+	E = Throw(FVector(300.f, 1500.f, 100.f), FVector(200.f, 0, 0));
+	Run(E, 2.8f);
+	OnFloor(TEXT("on the ground"), E);
+	// A steep roof (60 deg): it slides right down.
+	UBoxComponent* Roof = T.Box(FVector(1500.f, 0, 200.f), FVector(200.f, 200.f, 10.f));
+	Roof->GetOwner()->SetActorRotation(FRotator(60.f, 0, 0));
+	E = Throw(FVector(1500.f, 0, 330.f), FVector::ZeroVector);
+	Run(E, 2.8f);
+	OnFloor(TEXT("on a steep roof"), E);
+	Roof->GetOwner()->Destroy();
+	// A shelf it lies on vanishes; the same for C4 stuck to its side and to something that moves.
+	for (const EWeapon W : { EWeapon::LongGrenade, EWeapon::C4 })
+	{
+		UBoxComponent* Shelf = T.Box(FVector(1500.f, 0, 200.f), FVector(100.f, 100.f, 10.f));
+		E = Throw(FVector(1500.f, 0, 230.f), FVector::ZeroVector, W);
+		Run(E, 1.2f);
+		TestTrue(TEXT("lies on the shelf"), E->IsResting() && E->GetActorLocation().Z > 205.f);
+		Shelf->GetOwner()->Destroy();
+		Run(E, 1.5f);
+		OnFloor(TEXT("the shelf is gone"), E);
+	}
+	E = Throw(FVector(300.f, 0, 150.f), FVector(-900.f, 0, 0), EWeapon::C4);
+	Run(E, 2.f);
+	TestTrue(TEXT("C4 sticks to a wall"), E->IsResting() && E->GetActorLocation().Z > 50.f);
+	T.Wall->Destroy();
+	Run(E, 2.f);
+	OnFloor(TEXT("C4 on a wall that is gone"), E);
+	// Dropped on a creature's head: off it, onto the floor; C4 stays on it until it is gone.
+	AEnemyCreature* C = T.Spawn<AEnemyCreature>(2500.f);
+	C->GetCharacterMovement()->DisableMovement();
+	const FVector Over = C->GetActorLocation() + FVector(0, 0, 250.f);
+	E = Throw(Over, FVector::ZeroVector);
+	Run(E, 2.8f);
+	OnFloor(TEXT("on a creature's head"), E);
+	E = Throw(Over, FVector::ZeroVector, EWeapon::C4);
+	Run(E, 2.f);
+	TestTrue(TEXT("C4 sticks to a creature"), E->IsResting() && E->GetActorLocation().Z > 50.f);
+	C->Destroy();
+	Run(E, 2.f);
+	OnFloor(TEXT("C4 on a creature that is gone"), E);
 	return true;
 }
 
