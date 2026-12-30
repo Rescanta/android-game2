@@ -1,7 +1,8 @@
 // GRAND CASTLE (Survival Map):
-//   - COMPLETE Floors 1, 2, 3 & 4 (all 4 parts each = 65,536 m², 144 interconnected torchlit medieval halls)
-//     connected by 12 open double-height switchback staircases (4 F1->F2 + 4 F2->F3 + 4 F3->F4)!
-//   - 4 gated Floor 4->5 starter staircases ready for Floor 5 expansion.
+//   - COMPLETE Floors 1, 2, 3, 4 & 5 (FINAL INTERIOR FLOOR — all 4 parts each = 81,920 m², 180 interconnected torchlit halls)
+//   - OPEN-AIR GRAND CASTLE ROOFTOP (128 x 128 m = 16,384 m² crenellated battlement deck at Z = 33.50 m, open golden-hour sky)
+//     connected by ALL 20 open double-height switchback staircases (4 F1->F2 + 4 F2->F3 + 4 F3->F4 + 4 F4->F5 + 4 F5->Rooftop)!
+//   - Total walkable castle footprint: 98,304 m² (zero gated dead-end stairs!).
 //
 // Built 100% from existing in-game materials and meshes (zero new downloaded textures):
 //   - Outer fortress curtain walls & Part-4 expansion seams: M_LakeCastleStone (mossy stone wall photo)
@@ -221,7 +222,7 @@ namespace GrandCastleBuildLocal
 			AddQuad(B1, B0, B3, B2, { 0, 0 }, { UW, 0 }, { UW, VH }, { 0, VH }, WEnd);
 		}
 
-		UProceduralMeshComponent* Commit(AActor* Owner, USceneComponent* Root, UMaterialInterface* Mat, bool bCollide) const
+		UProceduralMeshComponent* Commit(AActor* Owner, USceneComponent* Root, UMaterialInterface* Mat, bool bCollide, bool bSunlit = false) const
 		{
 			if (V.Num() == 0) { return nullptr; }
 			UProceduralMeshComponent* PMC = NewObject<UProceduralMeshComponent>(Owner, NAME_None, RF_Transient);
@@ -229,7 +230,7 @@ namespace GrandCastleBuildLocal
 			PMC->bUseAsyncCooking = false;
 			PMC->SetMobility(EComponentMobility::Static);
 			PMC->SetCastShadow(false);
-			PMC->SetLightingChannels(false, true, false); // no lamp there: its light is baked
+			PMC->SetLightingChannels(bSunlit, !bSunlit, false); // channel 1 = indoor baked torch light; channel 0 = sunlit open-air rooftop
 			if (bCollide)
 			{
 				PMC->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
@@ -333,12 +334,12 @@ void ALakeWorld::BuildGrandCastle()
 		InitB(RB[r].DecorativeNoCol, 3.0f, 2.6f);
 	}
 
-	// Per-room ISM helper so every room's columns/arches/braziers/banners pick up that room's own warm torchlights!
+	// Per-room ISM helper (RoomId < 0 => sunlit open-air Rooftop channel 0; RoomId >= 0 => indoor baked torch light channel 1!)
 	TMap<FString, UInstancedStaticMeshComponent*> RoomISMs;
-	auto AddRoomMesh = [&](int32 RoomId, UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& AtM, const FVector& Scale, float YawDeg, bool bCollide)
+	auto AddRoomMesh = [&](int32 RoomId, UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& AtM, const FVector& Scale, float YawDeg, bool bCollide, bool bSunlit = false)
 	{
 		if (!Mesh) { return; }
-		const FString Key = FString::Printf(TEXT("GC_R%d_%s_%s_%d"), RoomId, *Mesh->GetName(), Mat ? *Mat->GetName() : TEXT("None"), bCollide ? 1 : 0);
+		const FString Key = FString::Printf(TEXT("GC_R%d_%s_%s_%d_%d"), RoomId, *Mesh->GetName(), Mat ? *Mat->GetName() : TEXT("None"), bCollide ? 1 : 0, bSunlit ? 1 : 0);
 		UInstancedStaticMeshComponent*& ISM = RoomISMs.FindOrAdd(Key);
 		if (!ISM)
 		{
@@ -348,7 +349,7 @@ void ALakeWorld::BuildGrandCastle()
 			if (Mat) { ISM->SetMaterial(0, Mat); }
 			ISM->SetMobility(EComponentMobility::Static);
 			ISM->SetCastShadow(false);
-			ISM->SetLightingChannels(false, true, false); // no lamp there: its light is baked
+			ISM->SetLightingChannels(bSunlit, !bSunlit, false);
 			if (bCollide) { ISM->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName); }
 			else { ISM->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
 			ISM->RegisterComponent();
@@ -383,7 +384,7 @@ void ALakeWorld::BuildGrandCastle()
 	};
 
 	// =========================================================================
-	// 1. FLOORS, CEILINGS, OAK BEAMS & CORNICES ACROSS ALL 144 ROOMS (FLOORS 1-4 FULL)
+	// 1. FLOORS, CEILINGS, OAK BEAMS & CORNICES ACROSS ALL 180 ROOMS (FLOORS 1-5 FULL)
 	// =========================================================================
 	auto AddSlabWithOptionalHole = [](FGrandMeshBuilder& Target, float X0, float X1, float Y0, float Y1, float Z0, float Z1,
 		bool bSkipTop, bool bSkipBot, bool bHasHole, const FBox2D& Hole)
@@ -409,10 +410,9 @@ void ALakeWorld::BuildGrandCastle()
 		const float FZ = R.BaseFloorZ();
 		const float CZ = R.TopCeilingZ();
 		// Split every 50 cm inter-floor slab cleanly at its midplane so lower ceiling and upper floor
-		// meet around open stairwell shafts across ALL storeys with zero coplanar Z-fighting!
-		const bool bRoomAbove = HasCell(R.GX, R.GY, R.Floor + 1);
+		// (including Floor 5's ceiling meeting the sunlit Rooftop deck at Z = 33.25 m!) have zero coplanar Z-fighting!
 		const float FloorBotZ = (R.Floor == 0) ? (FZ - FloorSlab) : (FZ - FloorSlab * 0.5f);
-		const float CeilTopZ = bRoomAbove ? (CZ + FloorSlab * 0.5f) : (CZ + FloorSlab);
+		const float CeilTopZ = CZ + FloorSlab * 0.5f;
 
 		FBox2D FloorHole(ForceInit), CeilHole(ForceInit);
 		const bool bHasFloorHole = GetStairHoleForRoom(R.Id, true, FloorHole);
@@ -526,9 +526,8 @@ void ALakeWorld::BuildGrandCastle()
 		FRoomBuilders& B = RB[RoomId];
 		const float FZ = R.BaseFloorZ();
 		const float CZ = R.TopCeilingZ();
-		const bool bRoomAbove = HasCell(R.GX, R.GY, R.Floor + 1);
 		const float BackBotZ = (R.Floor == 0) ? (FZ - FloorSlab) : (FZ - FloorSlab * 0.5f);
-		const float BackTopZ = bRoomAbove ? (CZ + FloorSlab * 0.5f) : (CZ + FloorSlab);
+		const float BackTopZ = CZ + FloorSlab * 0.5f; // meets upper storey / rooftop parapet cleanly at midplane!
 
 		const float WallThick = FMath::Abs(WallF1 - WallF0);
 		const float RecessDepth = FMath::Min(0.70f, WallThick * 0.58f);
@@ -670,12 +669,11 @@ void ALakeWorld::BuildGrandCastle()
 	auto FillCorner = [&](int32 RoomId, float X0, float X1, float Y0, float Y1)
 	{
 		const FRoomSpec& R = Room(RoomId);
-		const bool bRoomAbove = HasCell(R.GX, R.GY, R.Floor + 1);
 		const float BotZ = (R.Floor == 0) ? (R.BaseFloorZ() - FloorSlab) : (R.BaseFloorZ() - FloorSlab * 0.5f);
-		const float TopZ = bRoomAbove ? (R.TopCeilingZ() + FloorSlab * 0.5f) : (R.TopCeilingZ() + FloorSlab);
+		const float TopZ = R.TopCeilingZ() + FloorSlab * 0.5f;
 		RB[RoomId].OuterStone.AddBox(X0, X1, Y0, Y1, BotZ, TopZ);
 	};
-	// Full storeys: Floors 1-4 (0..3) — all 4 complete 128 x 128 m shells!
+	// Full storeys: Floors 1-5 (0..4) — all 5 complete 128 x 128 m shells!
 	for (int32 F = 0; F < NumFloors; ++F)
 	{
 		FillCorner(RoomIdAtCell(0, 0, F), MinX, BandMin[0], MinY, BandMin[0]);
@@ -1383,16 +1381,321 @@ void ALakeWorld::BuildGrandCastle()
 		FlameComp->AddFlame({ Origin + FVector(BX + 0.12f, BY - 0.10f, BZ + 1.44f) * CM, 54.f, 94.f, 28.f, Phase + 3.2f, 0.85f, 0.96f });
 	}
 
+	// =========================================================================
+	// 8. OPEN-AIR GRAND CASTLE ROOFTOP & CRENELLATED BATTLEMENTS (Z = 33.50 m, SUNLIT CHANNEL 0!)
+	// =========================================================================
+	{
+		UMaterialInterface* const RoofMoss   = MatLakeCastleStone ? MatLakeCastleStone.Get() : MatCastleStone.Get();
+		UMaterialInterface* const RoofAshlar = MatCastleStone ? MatCastleStone.Get() : RoofMoss;
+		UMaterialInterface* const RoofTrim   = MatCastleStoneTrim ? MatCastleStoneTrim.Get() : RoofAshlar;
+		UMaterialInterface* const RoofDark   = MatCastleStoneDark ? MatCastleStoneDark.Get() : RoofAshlar;
+		UMaterialInterface* const RoofCobble = MatCastleCobble ? MatCastleCobble.Get() : RoofAshlar;
+		UMaterialInterface* const RoofRail   = MatCastleRailStone ? MatCastleRailStone.Get() : RoofDark;
+		UMaterialInterface* const RoofWood   = MatCastleWood ? MatCastleWood.Get() : RoofDark;
+		UMaterialInterface* const RoofIron   = MatCastleIron ? MatCastleIron.Get() : RoofDark;
+		UMaterialInterface* const RoofGold   = MatCastleGold ? MatCastleGold.Get() : RoofTrim;
+		UMaterialInterface* const RoofRed    = MatCastleBannerRed.Get();
+		UMaterialInterface* const RoofBlue   = MatCastleBannerBlue.Get();
+
+		FRoomBuilders RoofB;
+		auto InitRB = [&](FGrandMeshBuilder& B, float TW, float TH) { B.OriginCm = Origin; B.TileW = TW; B.TileH = TH; };
+		InitRB(RoofB.OuterStone,      4.2f, 3.2f);
+		InitRB(RoofB.InnerStone,      4.6f, 3.6f);
+		InitRB(RoofB.Floor,           3.4f, 3.4f);
+		InitRB(RoofB.CeilingDark,     4.0f, 4.0f);
+		InitRB(RoofB.Trim,            3.0f, 2.6f);
+		InitRB(RoofB.RailStone,       2.6f, 2.2f);
+		InitRB(RoofB.Wood,            2.4f, 2.0f);
+		InitRB(RoofB.Iron,            1.5f, 1.5f);
+		InitRB(RoofB.Gold,            1.5f, 1.5f);
+		InitRB(RoofB.Embers,          1.0f, 1.0f);
+		InitRB(RoofB.DecorativeNoCol, 6.0f, 6.0f);
+
+		auto AddRoofMesh = [&](UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& AtM, const FVector& Scale, float YawDeg, bool bCollide)
+		{
+			AddRoomMesh(-1, Mesh, Mat, AtM, Scale, YawDeg, bCollide, true);
+		};
+		auto AddRoofBanner = [&](bool bRed, float X, float Y, float TopZ, float Width, float Len, float YawDeg)
+		{
+			if (!CastleBannerMesh || !RoofRed || !RoofBlue) { return; }
+			AddRoofMesh(CastleBannerMesh, bRed ? RoofRed : RoofBlue, FVector(X, Y, TopZ), FVector(1.f, Width, Len), YawDeg, false);
+			if (CastleFinialMesh)
+			{
+				AddRoofMesh(CastleFinialMesh, RoofGold, FVector(X, Y, TopZ + 0.05f), FVector(0.32f, 0.32f, 0.42f), YawDeg, false);
+			}
+		};
+
+		const float InnerMin = BandMin[0];          // -62.6 m
+		const float InnerMax = BandMax[GridN - 1];  // +62.6 m
+		const float DeckBot  = RoofZ - FloorSlab * 0.5f; // 33.25 m (meets Floor 5's ceiling slab cleanly at midplane!)
+
+		// 8.1 Watertight 7-slab flagstone roof deck with 4 laser-cut Floor 5 -> Rooftop stairwell openings!
+		RoofB.Floor.AddBox(-51.6f, 51.6f, InnerMin, InnerMax, DeckBot, RoofZ, false, false, false, false, false, true);
+		for (const float SgnX : { -1.f, 1.f })
+		{
+			const float SX0 = (SgnX < 0.f) ? InnerMin : 51.6f;
+			const float SX1 = (SgnX < 0.f) ? -51.6f : InnerMax;
+			RoofB.Floor.AddBox(SX0, SX1, InnerMin, -18.0f, DeckBot, RoofZ, false, false, false, false, false, true);
+			RoofB.Floor.AddBox(SX0, SX1,  -8.6f,     8.6f, DeckBot, RoofZ, false, false, false, false, false, true);
+			RoofB.Floor.AddBox(SX0, SX1,  18.0f, InnerMax, DeckBot, RoofZ, false, false, false, false, false, true);
+		}
+
+		// 8.2 512 m crenellated mossy-stone perimeter battlements (breastwork + coping + merlons) around [-64, +64]
+		const float ParapetZ = RoofZ + 1.15f; // 34.65 m
+		const float CopingZ  = ParapetZ + 0.12f; // 34.77 m
+		const float MerlonZ  = CopingZ + 1.00f;  // 35.77 m
+		// Solid lower breastwork on all 4 curtain walls (South & North own the 4 corners; zero overlap!)
+		RoofB.OuterStone.AddBox(MinX, InnerMin, MinY, MaxY, DeckBot, ParapetZ);
+		RoofB.OuterStone.AddBox(InnerMax, MaxX, MinY, MaxY, DeckBot, ParapetZ);
+		RoofB.OuterStone.AddBox(InnerMin, InnerMax, MinY, InnerMin, DeckBot, ParapetZ);
+		RoofB.OuterStone.AddBox(InnerMin, InnerMax, InnerMax, MaxY, DeckBot, ParapetZ);
+		// Pale limestone embrasure coping ledges along all 4 sides
+		RoofB.Trim.AddBox(MinX - 0.05f, InnerMin + 0.06f, MinY - 0.05f, MaxY + 0.05f, ParapetZ, CopingZ);
+		RoofB.Trim.AddBox(InnerMax - 0.06f, MaxX + 0.05f, MinY - 0.05f, MaxY + 0.05f, ParapetZ, CopingZ);
+		RoofB.Trim.AddBox(InnerMin + 0.06f, InnerMax - 0.06f, MinY - 0.05f, InnerMin + 0.06f, ParapetZ, CopingZ);
+		RoofB.Trim.AddBox(InnerMin + 0.06f, InnerMax - 0.06f, InnerMax - 0.06f, MaxY + 0.05f, ParapetZ, CopingZ);
+		// Alternating stone merlons (1.8 m wide every 3.6 m) between the 4 Corner Watch-Bastions ([-52.0, +52.0])
+		for (float A = -50.4f; A <= 48.8f; A += 3.6f)
+		{
+			const float M0 = A, M1 = A + 1.8f;
+			// South & North battlements
+			RoofB.OuterStone.AddBox(MinX, InnerMin, M0, M1, CopingZ, MerlonZ);
+			RoofB.Trim.AddBox(MinX - 0.05f, InnerMin + 0.05f, M0 - 0.05f, M1 + 0.05f, MerlonZ, MerlonZ + 0.12f);
+			RoofB.OuterStone.AddBox(InnerMax, MaxX, M0, M1, CopingZ, MerlonZ);
+			RoofB.Trim.AddBox(InnerMax - 0.05f, MaxX + 0.05f, M0 - 0.05f, M1 + 0.05f, MerlonZ, MerlonZ + 0.12f);
+			// West & East battlements
+			RoofB.OuterStone.AddBox(M0, M1, MinY, InnerMin, CopingZ, MerlonZ);
+			RoofB.Trim.AddBox(M0 - 0.05f, M1 + 0.05f, MinY - 0.05f, InnerMin + 0.05f, MerlonZ, MerlonZ + 0.12f);
+			RoofB.OuterStone.AddBox(M0, M1, InnerMax, MaxY, CopingZ, MerlonZ);
+			RoofB.Trim.AddBox(M0 - 0.05f, M1 + 0.05f, InnerMax - 0.05f, MaxY + 0.05f, MerlonZ, MerlonZ + 0.12f);
+		}
+
+		// Invisible pawn-only safety parapet barrier so the player can peer/shoot over battlements without ever falling 33.5 m!
+		if (CubeMesh)
+		{
+			UInstancedStaticMeshComponent* ParapetGuard = NewObject<UInstancedStaticMeshComponent>(this, TEXT("GrandCastleRoofBoundary"), RF_Transient);
+			ParapetGuard->SetupAttachment(Root);
+			ParapetGuard->SetStaticMesh(CubeMesh);
+			ParapetGuard->SetMobility(EComponentMobility::Static);
+			ParapetGuard->SetCollisionObjectType(ECC_WorldStatic);
+			ParapetGuard->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+			ParapetGuard->SetCollisionResponseToAllChannels(ECR_Block);
+			ParapetGuard->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+			ParapetGuard->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+			ParapetGuard->SetVisibility(false);
+			ParapetGuard->SetHiddenInGame(true);
+			ParapetGuard->SetCastShadow(false);
+			ParapetGuard->RegisterComponent();
+			Generated.Add(ParapetGuard);
+			auto GuardBox = [&](float X0, float X1, float Y0, float Y1, float Z0, float Z1)
+			{
+				const FVector C = Origin + FVector((X0 + X1) * 0.5f, (Y0 + Y1) * 0.5f, (Z0 + Z1) * 0.5f) * CM;
+				ParapetGuard->AddInstance(FTransform(FQuat::Identity, C, FVector(X1 - X0, Y1 - Y0, Z1 - Z0)), true);
+			};
+			GuardBox(MinX, InnerMin, MinY, MaxY, ParapetZ, RoofZ + 5.5f);
+			GuardBox(InnerMax, MaxX, MinY, MaxY, ParapetZ, RoofZ + 5.5f);
+			GuardBox(InnerMin, InnerMax, MinY, InnerMin, ParapetZ, RoofZ + 5.5f);
+			GuardBox(InnerMin, InnerMax, InnerMax, MaxY, ParapetZ, RoofZ + 5.5f);
+		}
+
+		// 8.3 Four Elevated Corner Watch-Bastion Turrets (SW, NW, SE, NE at |X|, |Y| in [52.6, 62.6], Z = 34.50 m!)
+		const float BastionZ = RoofZ + 1.0f; // 34.50 m
+		for (const float SgnX : { -1.f, 1.f })
+		{
+			for (const float SgnY : { -1.f, 1.f })
+			{
+				const float BX0 = (SgnX < 0.f) ? InnerMin : 52.6f;
+				const float BX1 = (SgnX < 0.f) ? -52.6f : InnerMax;
+				const float BY0 = (SgnY < 0.f) ? InnerMin : 52.6f;
+				const float BY1 = (SgnY < 0.f) ? -52.6f : InnerMax;
+				// Solid raised stone watch platform
+				RoofB.InnerStone.AddBox(BX0, BX1, BY0, BY1, RoofZ, BastionZ - 0.08f, false, false, false, false, true, true);
+				RoofB.Floor.AddBox(BX0, BX1, BY0, BY1, BastionZ - 0.08f, BastionZ, false, false, false, false, false, true);
+				// 4 wide stone steps along the inner X face (|X| in [50.6, 52.6], |Y| in [54.6, 60.6])
+				const float StepY0 = (SgnY < 0.f) ? -60.6f : 54.6f;
+				const float StepY1 = (SgnY < 0.f) ? -54.6f : 60.6f;
+				for (int32 s = 0; s < 4; ++s)
+				{
+					const float A = 50.6f + float(s) * 0.50f;
+					const float B = A + 0.50f;
+					const float SX0 = (SgnX < 0.f) ? -B : A;
+					const float SX1 = (SgnX < 0.f) ? -A : B;
+					const float ZTop = RoofZ + float(s + 1) * 0.25f;
+					RoofB.RailStone.AddBox(SX0, SX1, StepY0, StepY1, RoofZ, ZTop - 0.05f, false, false, false, false, true, true);
+					RoofB.Floor.AddBox(SX0, SX1, StepY0, StepY1, ZTop - 0.05f, ZTop);
+				}
+				// Corner turret battlements (taller corner stone turret capping the outer corner up to Z = 36.85 m!)
+				const float TurretZ = RoofZ + 3.35f; // 36.85 m
+				const float OX0 = (SgnX < 0.f) ? MinX : InnerMax, OX1 = (SgnX < 0.f) ? InnerMin : MaxX;
+				const float OY0 = (SgnY < 0.f) ? MinY : InnerMax, OY1 = (SgnY < 0.f) ? InnerMin : MaxY;
+				const float SpanX0 = (SgnX < 0.f) ? MinX : 52.0f, SpanX1 = (SgnX < 0.f) ? -52.0f : MaxX;
+				const float SpanY0 = (SgnY < 0.f) ? MinY : 52.0f, SpanY1 = (SgnY < 0.f) ? -52.0f : MaxY;
+				RoofB.OuterStone.AddBox(OX0, OX1, SpanY0, SpanY1, CopingZ, TurretZ);
+				RoofB.OuterStone.AddBox(SpanX0, SpanX1, OY0, OY1, CopingZ, TurretZ);
+				RoofB.Trim.AddBox(OX0 - 0.06f, OX1 + 0.06f, SpanY0 - 0.06f, SpanY1 + 0.06f, TurretZ, TurretZ + 0.16f);
+				RoofB.Trim.AddBox(SpanX0 - 0.06f, SpanX1 + 0.06f, OY0 - 0.06f, OY1 + 0.06f, TurretZ, TurretZ + 0.16f);
+				// Golden corner spire finial & heraldic watch banners!
+				if (CastleFinialMesh)
+				{
+					AddRoofMesh(CastleFinialMesh, RoofGold, FVector(SgnX * 63.3f, SgnY * 63.3f, TurretZ + 0.16f), FVector(0.95f, 0.95f, 1.85f), 0.f, false);
+				}
+				const bool bRed = ((SgnX > 0.f) == (SgnY > 0.f));
+				AddRoofBanner(bRed,  SgnX * 62.42f, SgnY * 57.6f, TurretZ - 0.15f, 1.7f, 3.0f, SgnX < 0.f ? 0.f : 180.f);
+				AddRoofBanner(!bRed, SgnX * 57.6f, SgnY * 62.42f, TurretZ - 0.15f, 1.7f, 3.0f, SgnY < 0.f ? 90.f : -90.f);
+				// Safety railings guarding the raised platform's non-stair inner edges
+				const float InX = SgnX * 52.74f;
+				const float InY = SgnY * 52.74f;
+				AddRailTo(RoofB, FVector(SgnX * 62.4f, InY, BastionZ), FVector(InX, InY, BastionZ));
+				AddRailTo(RoofB, FVector(InX, InY, BastionZ), FVector(InX, SgnY * 54.45f, BastionZ));
+				AddRailTo(RoofB, FVector(InX, SgnY * 60.75f, BastionZ), FVector(InX, SgnY * 62.4f, BastionZ));
+			}
+		}
+
+		// 8.4 Four Open-Air Stairwell Exit Pavilions (safety balustrades + Gothic exit arches framing Floor 5 -> Rooftop stairs!)
+		for (const FGrandStairSpec& S : GrandStairs())
+		{
+			if (!S.bOpensToRoof) { continue; }
+			const float WellEdgeX = S.bClimbNorth ? (S.HoleX0 - 0.14f) : (S.HoleX1 + 0.14f);
+			const float WellBackX = S.bClimbNorth ? (S.HoleX1 - 0.18f) : (S.HoleX0 + 0.18f);
+			// Safety balustrades on both long sides + front lower-flight drop (leaving UpperY0..UpperY1 exit wide open!)
+			AddRailTo(RoofB, FVector(WellBackX, S.HoleY0 - 0.14f, RoofZ), FVector(WellEdgeX, S.HoleY0 - 0.14f, RoofZ));
+			AddRailTo(RoofB, FVector(WellBackX, S.HoleY1 + 0.14f, RoofZ), FVector(WellEdgeX, S.HoleY1 + 0.14f, RoofZ));
+			if (S.HoleY1 + 0.14f - (S.UpperY1 - 0.10f) > 0.25f)
+			{
+				AddRailTo(RoofB, FVector(WellEdgeX, S.UpperY1 - 0.10f, RoofZ), FVector(WellEdgeX, S.HoleY1 + 0.14f, RoofZ));
+			}
+			if ((S.UpperY0 + 0.10f) - (S.HoleY0 - 0.14f) > 0.25f)
+			{
+				AddRailTo(RoofB, FVector(WellEdgeX, S.HoleY0 - 0.14f, RoofZ), FVector(WellEdgeX, S.UpperY0 + 0.10f, RoofZ));
+			}
+			// Monumental pointed Gothic portal archway framing the stairwell exit onto the Rooftop!
+			const float SgnX = S.bClimbNorth ? 1.f : -1.f;
+			const float MidY = (S.UpperY0 + S.UpperY1) * 0.5f; // +/- 15.70 m
+			const float PortalX = SgnX * 50.9f;
+			const float ColY0 = MidY - 2.65f, ColY1 = MidY + 2.65f; // 4.2 m clear width for the 3.8 m flight!
+			for (const float CY : { ColY0, ColY1 })
+			{
+				RoofB.CeilingDark.AddBox(PortalX - 0.65f, PortalX + 0.65f, CY - 0.65f, CY + 0.65f, RoofZ, RoofZ + 0.35f);
+				if (CastleColumnMesh)
+				{
+					AddRoofMesh(CastleColumnMesh, RoofTrim, FVector(PortalX, CY, RoofZ + 0.35f), FVector(1.05f, 1.05f, 4.55f), 0.f, true);
+				}
+				else
+				{
+					RoofB.Trim.AddBox(PortalX - 0.50f, PortalX + 0.50f, CY - 0.50f, CY + 0.50f, RoofZ + 0.35f, RoofZ + 4.90f);
+				}
+			}
+			if (CastleArchMesh)
+			{
+				AddRoofMesh(CastleArchMesh, RoofTrim, FVector(PortalX, MidY, RoofZ + 3.55f), FVector(0.85f, 5.30f, 2.15f), 0.f, false);
+			}
+			if (CastleFinialMesh)
+			{
+				AddRoofMesh(CastleFinialMesh, RoofGold, FVector(PortalX, MidY, RoofZ + 5.75f), FVector(0.75f, 0.75f, 1.45f), 0.f, false);
+			}
+		}
+
+		// 8.5 Central Sovereign Sky Sanctuary at (0, 0): 3-step octagonal platform + 8-column Gothic crown colonnade!
+		RoofB.Trim.AddPrism(0.f, 0.f, 10.0f, RoofZ,         RoofZ + 0.16f, 8, UE_PI / 8.f, true, false);
+		RoofB.Trim.AddPrism(0.f, 0.f,  9.1f, RoofZ + 0.16f, RoofZ + 0.32f, 8, UE_PI / 8.f, true, false);
+		RoofB.CeilingDark.AddPrism(0.f, 0.f, 8.2f, RoofZ + 0.32f, RoofZ + 0.48f, 8, UE_PI / 8.f, true, false);
+		const float SanctZ = RoofZ + 0.48f; // 33.98 m
+		// Central gilded royal beacon monument
+		RoofB.Trim.AddPrism(0.f, 0.f, 2.15f, SanctZ, SanctZ + 0.45f, 8, UE_PI / 8.f, true, false);
+		RoofB.CeilingDark.AddPrism(0.f, 0.f, 1.55f, SanctZ + 0.45f, SanctZ + 1.55f, 8, UE_PI / 8.f, true, false);
+		RoofB.Gold.AddPrism(0.f, 0.f, 1.70f, SanctZ + 1.55f, SanctZ + 1.75f, 8, UE_PI / 8.f, true, false);
+		if (CastleFinialMesh)
+		{
+			AddRoofMesh(CastleFinialMesh, RoofGold, FVector(0.f, 0.f, SanctZ + 1.75f), FVector(1.35f, 1.35f, 2.35f), 0.f, false);
+		}
+		// 8 grand columns + 8 pointed Gothic arches encircling the Sky Sanctuary (open to the sky overhead!)
+		constexpr float ColR = 6.8f;
+		const float ArchR = ColR * FMath::Cos(UE_PI / 8.f); // 6.282 m
+		for (int32 i = 0; i < 8; ++i)
+		{
+			const float ColAng = UE_PI / 8.f + float(i) * (UE_TWO_PI / 8.f);
+			const float CX = FMath::Cos(ColAng) * ColR, CY = FMath::Sin(ColAng) * ColR;
+			RoofB.CeilingDark.AddBox(CX - 0.72f, CX + 0.72f, CY - 0.72f, CY + 0.72f, SanctZ, SanctZ + 0.35f);
+			if (CastleColumnMesh)
+			{
+				AddRoofMesh(CastleColumnMesh, RoofTrim, FVector(CX, CY, SanctZ + 0.35f), FVector(1.18f, 1.18f, 4.95f), 0.f, true);
+			}
+			else
+			{
+				RoofB.Trim.AddBox(CX - 0.55f, CX + 0.55f, CY - 0.55f, CY + 0.55f, SanctZ + 0.35f, SanctZ + 5.30f);
+			}
+			const float MidAng = float(i) * (UE_TWO_PI / 8.f);
+			if (CastleArchMesh)
+			{
+				AddRoofMesh(CastleArchMesh, RoofTrim,
+					FVector(FMath::Cos(MidAng) * ArchR, FMath::Sin(MidAng) * ArchR, SanctZ + 3.45f),
+					FVector(0.75f, 5.25f, 2.05f), FMath::RadiansToDegrees(MidAng), false);
+			}
+			if (CastleFinialMesh)
+			{
+				AddRoofMesh(CastleFinialMesh, RoofGold, FVector(CX, CY, SanctZ + 5.30f), FVector(0.60f, 0.60f, 1.15f), 0.f, false);
+			}
+			AddRoofBanner((i & 1) == 0, FMath::Cos(ColAng) * (ColR + 0.55f), FMath::Sin(ColAng) * (ColR + 0.55f),
+				SanctZ + 4.75f, 1.35f, 3.3f, FMath::RadiansToDegrees(ColAng));
+		}
+
+		// 8.6 24 Blazing Rooftop Iron Watch-Braziers (animated M_Flame + embers; sunlit Channel 0, zero BakedLight emitters!)
+		for (const FVector2D& Pos : RoofBraziers())
+		{
+			const float BX = float(Pos.X), BY = float(Pos.Y);
+			const float BZ = FloorHeightAt(BX, BY, RoofZ + 0.5f);
+			RoofB.Trim.AddPrism(BX, BY, 0.72f, BZ, BZ + 0.32f, 8, UE_PI / 8.f, true, false);
+			if (CastleBrazierMesh)
+			{
+				AddRoofMesh(CastleBrazierMesh, RoofIron, FVector(BX, BY, BZ + 0.32f), FVector(1.05f, 1.05f, 1.15f), 0.f, true);
+			}
+			else
+			{
+				RoofB.Iron.AddPrism(BX, BY, 0.45f, BZ + 0.32f, BZ + 1.45f, 8, 0.f, true, false);
+			}
+			RoofB.Embers.AddPrism(BX, BY, 0.39f, BZ + 1.31f, BZ + 1.40f, 8, 0.f, true, false);
+			const float Phase = float(FlameIndex++) * 2.11f;
+			FlameComp->AddFlame({ Origin + FVector(BX, BY, BZ + 1.44f) * CM, 88.f, 146.f, 23.f, Phase, 0.94f, 1.20f });
+			FlameComp->AddFlame({ Origin + FVector(BX + 0.12f, BY - 0.10f, BZ + 1.44f) * CM, 58.f, 102.f, 28.f, Phase + 3.2f, 0.86f, 1.00f });
+		}
+
+		// 8.7 Distant dark-slate valley floor surrounding the castle base at Z = 0 m (visual horizon below the 33.5 m battlements!)
+		constexpr float Horizon = 700.f;
+		RoofB.DecorativeNoCol.AddBox(-Horizon, MinX, -Horizon, Horizon, -1.0f, 0.0f, true, true, true, true, false, true);
+		RoofB.DecorativeNoCol.AddBox(MaxX, Horizon, -Horizon, Horizon, -1.0f, 0.0f, true, true, true, true, false, true);
+		RoofB.DecorativeNoCol.AddBox(MinX, MaxX, -Horizon, MinY, -1.0f, 0.0f, true, true, true, true, false, true);
+		RoofB.DecorativeNoCol.AddBox(MinX, MaxX, MaxY, Horizon, -1.0f, 0.0f, true, true, true, true, false, true);
+
+		auto CommitRoof = [&](const FGrandMeshBuilder& B, UMaterialInterface* Mat, bool bCollide)
+		{
+			if (UProceduralMeshComponent* PMC = B.Commit(this, Root, Mat, bCollide, true))
+			{
+				Generated.Add(PMC);
+			}
+		};
+		CommitRoof(RoofB.OuterStone,      RoofMoss,   true);
+		CommitRoof(RoofB.InnerStone,      RoofAshlar, true);
+		CommitRoof(RoofB.Floor,           RoofCobble, true);
+		CommitRoof(RoofB.CeilingDark,     RoofDark,   true);
+		CommitRoof(RoofB.Trim,            RoofTrim,   true);
+		CommitRoof(RoofB.RailStone,       RoofRail,   true);
+		CommitRoof(RoofB.Wood,            RoofWood,   true);
+		CommitRoof(RoofB.Iron,            RoofIron,   true);
+		CommitRoof(RoofB.Gold,            RoofGold,   true);
+		CommitRoof(RoofB.Embers,          EmberMat,   false);
+		CommitRoof(RoofB.DecorativeNoCol, RoofDark,   false);
+	}
+
 	FlameComp->BuildMesh();
 
 	// =========================================================================
-	// 8. COMMIT ALL PER-ROOM PROCEDURAL MESHES
+	// 9. COMMIT ALL PER-ROOM PROCEDURAL MESHES (INDOOR CHANNEL 1 BAKED TORCHLIGHT)
 	// =========================================================================
 	for (int32 r = 0; r < NumRooms; ++r)
 	{
 		auto CommitOne = [&](const FGrandMeshBuilder& B, UMaterialInterface* Mat, bool bCollide)
 		{
-			if (UProceduralMeshComponent* PMC = B.Commit(this, Root, Mat, bCollide))
+			if (UProceduralMeshComponent* PMC = B.Commit(this, Root, Mat, bCollide, false))
 			{
 				Generated.Add(PMC);
 			}
@@ -1412,44 +1715,23 @@ void ALakeWorld::BuildGrandCastle()
 	}
 
 	// =========================================================================
-	// 9. WARM AMBIENT SKY CAPTURE DOME + SUBTLE CHARCOAL DEPTH HAZE
+	// 10. OPEN GOLDEN-HOUR SKY ATMOSPHERE (ROOFTOP) + SUBTLE DEPTH HAZE
 	// =========================================================================
-	// Enclosing inside-out warm ambient dome (2,250 m radius > SkyDistanceThreshold) so USkyLightComponent captures
-	// soft warm bounced torchlight for ceilings, shaded wall faces, stair risers, and first-person weapons on ES3.1.
-	if (UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"), nullptr, LOAD_NoWarn | LOAD_Quiet))
-	{
-		UStaticMeshComponent* Dome = NewObject<UStaticMeshComponent>(this, TEXT("GrandCastleAmbientDome"), RF_Transient);
-		Dome->SetupAttachment(Root);
-		Dome->SetStaticMesh(Sphere);
-		Dome->SetMobility(EComponentMobility::Static);
-		Dome->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Dome->SetCastShadow(false);
-		Dome->bVisibleInRealTimeSkyCaptures = true;
-		Dome->SetRelativeScale3D(FVector(-4500.f, 4500.f, 4500.f)); // 2,250 m radius; negative X faces inward
-		if (EmissiveBase)
-		{
-			UMaterialInstanceDynamic* AmbientMat = UMaterialInstanceDynamic::Create(EmissiveBase, this);
-			AmbientMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.32f, 0.22f, 0.13f, 1.f));
-			Dome->SetMaterial(0, AmbientMat);
-		}
-		Dome->RegisterComponent();
-		Generated.Add(Dome);
-	}
 	if (UExponentialHeightFogComponent* Fog = FindComponentByClass<UExponentialHeightFogComponent>())
 	{
 		Fog->SetVisibility(true);
 		Fog->SetRelativeLocation(FVector(0.f, 0.f, BaseZ * CM));
-		Fog->SetFogDensity(0.0010f);
-		Fog->SetFogHeightFalloff(0.08f);
-		Fog->SetFogMaxOpacity(0.38f);
-		Fog->SetStartDistance(1800.f);
-		Fog->SetFogInscatteringColor(FLinearColor(0.055f, 0.040f, 0.028f));
-		Fog->SetDirectionalInscatteringColor(FLinearColor::Black);
-		Fog->SkyAtmosphereAmbientContributionColorScale = FLinearColor::Black;
+		Fog->SetFogDensity(0.0012f);
+		Fog->SetFogHeightFalloff(0.05f);
+		Fog->SetFogMaxOpacity(0.55f);
+		Fog->SetStartDistance(2600.f);
+		Fog->SetFogInscatteringColor(FLinearColor(0.24f, 0.21f, 0.18f));
+		Fog->SetDirectionalInscatteringColor(FLinearColor(0.55f, 0.42f, 0.26f));
+		Fog->SkyAtmosphereAmbientContributionColorScale = FLinearColor(0.20f, 0.20f, 0.20f);
 		Fog->MarkRenderStateDirty();
 	}
 	if (USkyAtmosphereComponent* Atmosphere = FindComponentByClass<USkyAtmosphereComponent>())
 	{
-		Atmosphere->SetVisibility(false);
+		Atmosphere->SetVisibility(true);
 	}
 }

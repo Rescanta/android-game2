@@ -410,9 +410,9 @@ void ALakeShotDirector::Setup()
 	}
 	if (Lake->IsGrandCastle())
 	{
-		// GRAND CASTLE (map URL "?GrandCastle"): showcase COMPLETE Floors 1-4 (65,536 m², 144 halls):
+		// GRAND CASTLE (map URL "?GrandCastle"): showcase COMPLETE Floors 1-5 + Open-Air Rooftop (98,304 m², 180 halls):
 		// 125 m axial vistas, torches, braziers, Throne Halls, Royal Libraries, Chapels, Central Rotundas, Grand Kitchen,
-		// Knights' Tourney Hall, Treasury Vaults, Imperial & Celestial Ballrooms, 12 open switchback staircases & live HUD.
+		// Knights' Tourney Hall, Treasury Vaults, Imperial & Celestial Ballrooms, 20 open switchbacks & crenellated rooftop!
 		FActorSpawnParameters SP;
 		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		const FTransform Start = Lake->GetPlayerSpawnTransform();
@@ -479,6 +479,12 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("99z3_grand_castle_f4_imperial"), Look(Pt(24.5f, -33.5f, 22.2f), Pt(36.0f, -33.5f, 22.4f)) });
 		Shots.Add({ TEXT("99z4_grand_castle_f4_sky_throne"), Look(Pt(24.5f, 33.5f, 22.2f), Pt(35.0f, 33.5f, 22.4f)) });
 		Shots.Add({ TEXT("99z5_grand_castle_f4_se_stair"), Look(Pt(-47.0f, 15.5f, 22.2f), Pt(-60.5f, 10.0f, 21.4f)) });
+		// Floor 5 (FINAL interior floor, Z = 26.9 m) + Open-Air Grand Castle Rooftop (Z = 33.5 m)!
+		Shots.Add({ TEXT("99z6_grand_castle_f5_throne"), Look(Pt(24.5f, -33.5f, 28.8f), Pt(35.0f, -33.5f, 29.0f)) });
+		Shots.Add({ TEXT("99z7_grand_castle_f5_to_roof_stair"), Look(Pt(-46.5f, -13.5f, 28.9f), Pt(-61.0f, -14.5f, 33.6f)) });
+		Shots.Add({ TEXT("99z8_grand_castle_roof_stair_exit"), Look(Pt(-43.0f, -20.5f, 35.6f), Pt(-58.0f, -12.5f, 34.4f)) });
+		Shots.Add({ TEXT("99z9_grand_castle_roof_sanctuary"), Look(Pt(-28.0f, -22.0f, 36.2f), Pt(0.0f, 0.0f, 36.0f)) });
+		Shots.Add({ TEXT("99z9a_grand_castle_roof_bastion"), Look(Pt(-55.5f, -55.5f, 36.5f), Pt(0.0f, 0.0f, 35.2f)) });
 		FShot Hud{ TEXT("99_grand_castle_hud"), Start };
 		Hud.HudMode = 2;
 		Hud.Delay = 1.2f;
@@ -498,6 +504,11 @@ void ALakeShotDirector::Setup()
 		Hud4.Special = 40;
 		Hud4.Delay = 1.0f;
 		Shots.Add(Hud4);
+		FShot HudRoof{ TEXT("99z9b_grand_castle_roof_hud"), FTransform(FRotator(0.f, 36.f, 0.f), Pt(-28.0f, -22.0f, 34.55f)) };
+		HudRoof.HudMode = 2;
+		HudRoof.Special = 40;
+		HudRoof.Delay = 1.0f;
+		Shots.Add(HudRoof);
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
 		{

@@ -10,6 +10,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "World/CastleTorches.h"
+#include "World/GrandCastleLayout.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogTorchlight, Log, All);
 
@@ -103,24 +104,44 @@ void ALakeWorld::UpdateMoversLight(const FVector& Eye, float DeltaSeconds)
 	{
 		return;
 	}
+	const float LocalEyeZ = float((Eye.Z - GetActorLocation().Z) / 100.0);
+	// On Floor 5 (where the 4 stairwell hatches open straight to the sky), smoothly transition the sky/sun toward
+	// crisp golden-hour sunlight so both looking up through a hatch and walking out onto the Rooftop look vibrant!
+	const float Floor5Z = GrandCastleLayout::FloorZ(GrandCastleLayout::NumFloors - 1);
+	const float RoofT = (LocalEyeZ >= Floor5Z - 0.5f)
+		? FMath::Max(0.75f, FMath::Clamp((LocalEyeZ - (GrandCastleLayout::RoofZ - 3.3f)) / 2.8f, 0.f, 1.f))
+		: 0.f;
+
 	const FBakedLight::FSample Here = BakedLight.At(Eye);
 	const float SideLight = Here.From.Size();
-	const FVector3f From = SideLight > 0.05f ? Here.From / SideLight : FVector3f(0.f, 0.f, 1.f);
+	const FVector3f TorchFrom = SideLight > 0.05f ? Here.From / SideLight : FVector3f(0.f, 0.f, 1.f);
 	// (A lamp gives a surface facing it intensity / pi.)
-	const float Bright = UE_PI * Here.All * (1.f + SideLight);
-	const float K = MoversLight < 0.f ? 1.f : 1.f - FMath::Exp(-5.f * DeltaSeconds);
-	const float NewLight = FMath::Lerp(FMath::Max(MoversLight, 0.f), Bright, K);
-	const FVector3f NewFrom = FMath::Lerp(MoversFrom, From, K).GetSafeNormal(UE_SMALL_NUMBER, FVector3f(0.f, 0.f, 1.f));
-	if (MoversLight < 0.f || FMath::Abs(NewLight - Light->Intensity) > 0.02f * NewLight)
+	const float TorchBright = UE_PI * Here.All * (1.f + SideLight);
+
+	const FVector3f RoofSunFrom = FVector3f(-FRotator(-15.f, 38.f, 0.f).Vector()).GetSafeNormal();
+	constexpr float RoofSunBright = 1.25f;
+	const FLinearColor RoofSunColor(1.f, 0.82f, 0.56f);
+
+	const float TargetBright = FMath::Lerp(TorchBright, RoofSunBright, RoofT);
+	const FVector3f TargetFrom = FMath::Lerp(TorchFrom, RoofSunFrom, RoofT).GetSafeNormal(UE_SMALL_NUMBER, FVector3f(0.f, 0.f, 1.f));
+	const FLinearColor TargetColor = FLinearColor::LerpUsingHSV(BakedTorchColor, RoofSunColor, RoofT);
+
+	const bool bSnap = MoversLight < 0.f || DeltaSeconds <= 0.f || FVector::DistSquared(Eye, LastMoversEye) > 400.f * 400.f;
+	const float K = bSnap ? 1.f : 1.f - FMath::Exp(-5.f * DeltaSeconds);
+	const float NewLight = FMath::Lerp(FMath::Max(MoversLight, 0.f), TargetBright, K);
+	const FVector3f NewFrom = FMath::Lerp(MoversFrom, TargetFrom, K).GetSafeNormal(UE_SMALL_NUMBER, FVector3f(0.f, 0.f, 1.f));
+	if (bSnap || FMath::Abs(NewLight - Light->Intensity) > 0.02f * FMath::Max(NewLight, 0.05f))
 	{
 		Light->SetIntensity(NewLight);
 	}
-	if (FVector::DotProduct(-Light->GetForwardVector(), FVector(NewFrom)) < 0.9995)
+	if (bSnap || FVector::DotProduct(-Light->GetForwardVector(), FVector(NewFrom)) < 0.9995)
 	{
 		Light->SetWorldRotation((-FVector(NewFrom)).Rotation());
 	}
+	Light->SetLightColor(TargetColor);
 	MoversLight = NewLight;
 	MoversFrom = NewFrom;
+	LastMoversEye = Eye;
 }
 
 void ALakeWorld::BakeLightIfAsked()

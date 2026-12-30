@@ -652,11 +652,11 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 		}
 		else if (Terrain.bGrandCastle)
 		{
-			// Indoors: the castle itself is lit by its baked torch light (lighting channel 1, no lamp there). This light only
-			// reaches what moves (UpdateMoversLight turns it into the torch light around the camera).
-			Sun->SetWorldRotation(FRotator(-55.f, 35.f, 0.f));
-			Sun->SetIntensity(0.14f);
-			Sun->SetLightColor(BakedTorchColor);
+			// Indoors (Floors 1-5): baked torch light on channel 1. Open-air Rooftop (Z >= 33.5 m): golden-hour sunlight on channel 0.
+			// Calibrated for locked CastleEV = 0.85 so limestone arches stay richly detailed and M_Sky shows warm golden-hour blue!
+			Sun->SetWorldRotation(FRotator(-15.f, 38.f, 0.f));
+			Sun->SetIntensity(1.25f);
+			Sun->SetLightColor(FLinearColor(1.f, 0.82f, 0.56f));
 			Sun->SetCastShadows(false);
 			MoversLight = -1.f;
 		}
@@ -701,14 +701,14 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 		}
 		else if (Terrain.bGrandCastle)
 		{
-			// Capture the enclosing warm GrandCastleAmbientDome once, with non-black lower hemisphere so vaulted
-			// ceilings, arch soffits, West/South walls, stair risers, and first-person weapons stay softly lit.
+			// Capture the golden-hour SkyAtmosphere once at low warm intensity so Floors 1-5 keep rich dim torchlight
+			// while the open-air Rooftop battlements enjoy crisp natural sky fill in shadows!
 			Sky->bRealTimeCapture = false;
 			Sky->SourceType = SLS_CapturedScene;
 			Sky->bLowerHemisphereIsBlack = false;
 			Sky->LowerHemisphereColor = FLinearColor(0.28f, 0.19f, 0.11f, 1.f);
 			Sky->SetLightColor(FLinearColor(1.f, 0.88f, 0.72f));
-			Sky->SetIntensity(0.55f);
+			Sky->SetIntensity(0.18f);
 			Sky->RecaptureSky();
 		}
 		else
@@ -1287,6 +1287,7 @@ void ALakeWorld::Build()
 	if (Terrain.bGrandCastle)
 	{
 		BuildGrandCastle();
+		BuildSky();
 		bBuilt = true;
 		if (CurrentStage != INDEX_NONE)
 		{
@@ -1302,7 +1303,7 @@ void ALakeWorld::Build()
 				Instances += ISM->GetInstanceCount();
 			}
 		}
-		UE_LOG(LogLakeWorld, Log, TEXT("Grand Castle (Floors 1-4 full 4/4, 65536 m2, 144 halls) built in %.2fs: %d components, %d instances"),
+		UE_LOG(LogLakeWorld, Log, TEXT("Grand Castle (Floors 1-5 full + Open-Air Rooftop, 98304 m2, 180 halls) built in %.2fs: %d components, %d instances"),
 			FPlatformTime::Seconds() - Start, Generated.Num(), Instances);
 		return;
 	}

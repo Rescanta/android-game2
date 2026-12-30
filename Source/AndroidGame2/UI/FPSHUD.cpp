@@ -2652,15 +2652,19 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 	if (GM->IsGrandCastle())
 	{
 		int32 FloorIdx = 0;
-		FString Sub = TEXT("FLOORS 1-4 (FULL)  -  NO ENEMIES YET");
+		FString Sub = TEXT("FLOORS 1-5 + ROOFTOP  -  NO ENEMIES YET");
 		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 		{
 			if (const APawn* P = GetOwningPawn())
 			{
 				const FVector LocalM = Lake->ToMetres(P->GetActorLocation());
 				FloorIdx = GrandCastleLayout::FloorIndexAtZ(float(LocalM.Z));
-				const int32 RId = GrandCastleLayout::RoomAt(float(LocalM.X), float(LocalM.Y), float(LocalM.Z));
-				if (RId != INDEX_NONE)
+				if (FloorIdx == GrandCastleLayout::RoofFloorIndex)
+				{
+					Sub = FString::Printf(TEXT("%s   |   OPEN SKY ROOFTOP"),
+						GrandCastleLayout::RoofZoneName(float(LocalM.X), float(LocalM.Y)));
+				}
+				else if (const int32 RId = GrandCastleLayout::RoomAt(float(LocalM.X), float(LocalM.Y), float(LocalM.Z)); RId != INDEX_NONE)
 				{
 					const GrandCastleLayout::FRoomSpec& R = GrandCastleLayout::Room(RId);
 					FloorIdx = R.Floor;
@@ -2670,7 +2674,10 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 				}
 			}
 		}
-		OutlinedText(FString::Printf(TEXT("GRAND CASTLE  -  FLOOR %d"), FloorIdx + 1),
+		const FString Title = (FloorIdx == GrandCastleLayout::RoofFloorIndex)
+			? TEXT("GRAND CASTLE  -  ROOFTOP")
+			: FString::Printf(TEXT("GRAND CASTLE  -  FLOOR %d"), FloorIdx + 1);
+		OutlinedText(Title,
 			FVector2D(W * 0.5f, 42.f * UIScale), 1.75f, FLinearColor(1.f, 0.86f, 0.38f, 1.f), FLinearColor(0.08f, 0.05f, 0.02f, 0.92f));
 		OutlinedText(Sub, FVector2D(W * 0.5f, 92.f * UIScale), 0.90f, FLinearColor(0.96f, 0.92f, 0.84f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.88f));
 		return;
@@ -3782,25 +3789,44 @@ void AFPSHUD::DrawGrandCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C
 	const int32 ActiveFloor = FloorIndexAtZ(float(PlayerM.Z));
 	const int32 CurrentRoom = RoomAt(float(PlayerM.X), float(PlayerM.Y), float(PlayerM.Z));
 
-	// All 36 built halls on the active floor (tinted subtly by quarter; current hall highlighted warmly)
-	for (const FRoomSpec& R : Rooms())
+	if (ActiveFloor == RoofFloorIndex)
 	{
-		if (R.Floor != ActiveFloor) { continue; }
-		const bool bHere = (R.Id == CurrentRoom);
-		const FLinearColor BaseCol = (R.Quarter == 1) ? FLinearColor(0.25f, 0.22f, 0.19f, 0.84f)
-			: (R.Quarter == 2) ? FLinearColor(0.23f, 0.21f, 0.24f, 0.84f)
-			: (R.Quarter == 3) ? FLinearColor(0.26f, 0.21f, 0.18f, 0.84f)
-			: FLinearColor(0.22f, 0.24f, 0.21f, 0.84f);
-		Rect(R.X0, R.X1, R.Y0, R.Y1, bHere ? FLinearColor(0.50f, 0.39f, 0.24f, 0.95f) : BaseCol);
+		// Open-air Grand Castle Rooftop battlement floor plan: full courtyard, 4 corner watch-bastions & central Sky Sanctuary!
+		Rect(BandMin[0], BandMax[GridN - 1], BandMin[0], BandMax[GridN - 1], FLinearColor(0.29f, 0.31f, 0.33f, 0.88f));
+		for (const float SX : { -1.f, 1.f })
+		{
+			for (const float SY : { -1.f, 1.f })
+			{
+				const float X0 = (SX < 0.f) ? BandMin[0] : 52.6f, X1 = (SX < 0.f) ? -52.6f : BandMax[GridN - 1];
+				const float Y0 = (SY < 0.f) ? BandMin[0] : 52.6f, Y1 = (SY < 0.f) ? -52.6f : BandMax[GridN - 1];
+				Rect(X0, X1, Y0, Y1, FLinearColor(0.42f, 0.39f, 0.34f, 0.94f));
+			}
+		}
+		Circle(ToMapXY(0.f, 0.f), (10.0f / (MaxX - MinX)) * Size, FLinearColor(0.54f, 0.45f, 0.30f, 0.92f), 16);
+		Circle(ToMapXY(0.f, 0.f), (2.4f / (MaxX - MinX)) * Size, FLinearColor(0.98f, 0.84f, 0.34f, 0.98f), 12);
 	}
-	// Arched interior doorways on the active floor
-	for (const FDoorway& D : Doorways())
+	else
 	{
-		if (D.Floor != ActiveFloor) { continue; }
-		if (D.bAlongX) { Rect(D.SpanMin, D.SpanMax, D.WallMin, D.WallMax, FLinearColor(0.38f, 0.32f, 0.24f, 0.92f)); }
-		else           { Rect(D.WallMin, D.WallMax, D.SpanMin, D.SpanMax, FLinearColor(0.38f, 0.32f, 0.24f, 0.92f)); }
+		// All 36 built halls on the active floor (tinted subtly by quarter; current hall highlighted warmly)
+		for (const FRoomSpec& R : Rooms())
+		{
+			if (R.Floor != ActiveFloor) { continue; }
+			const bool bHere = (R.Id == CurrentRoom);
+			const FLinearColor BaseCol = (R.Quarter == 1) ? FLinearColor(0.25f, 0.22f, 0.19f, 0.84f)
+				: (R.Quarter == 2) ? FLinearColor(0.23f, 0.21f, 0.24f, 0.84f)
+				: (R.Quarter == 3) ? FLinearColor(0.26f, 0.21f, 0.18f, 0.84f)
+				: FLinearColor(0.22f, 0.24f, 0.21f, 0.84f);
+			Rect(R.X0, R.X1, R.Y0, R.Y1, bHere ? FLinearColor(0.50f, 0.39f, 0.24f, 0.95f) : BaseCol);
+		}
+		// Arched interior doorways on the active floor
+		for (const FDoorway& D : Doorways())
+		{
+			if (D.Floor != ActiveFloor) { continue; }
+			if (D.bAlongX) { Rect(D.SpanMin, D.SpanMax, D.WallMin, D.WallMax, FLinearColor(0.38f, 0.32f, 0.24f, 0.92f)); }
+			else           { Rect(D.WallMin, D.WallMax, D.SpanMin, D.SpanMax, FLinearColor(0.38f, 0.32f, 0.24f, 0.92f)); }
+		}
 	}
-	// Grand staircases on the active floor (bright gold = open switchback to Floor 2; warm bronze = gated; dark well on 2F)
+	// Grand staircases on the active floor (bright gold = open switchback; dark well = opening down to lower storey!)
 	for (const FGrandStairSpec& St : GrandStairs())
 	{
 		const float LoX = FMath::Min(St.StartX, St.EndX), HiX = FMath::Max(St.StartX, St.EndX);
@@ -3817,16 +3843,26 @@ void AFPSHUD::DrawGrandCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C
 		}
 		else if (St.bOpenToNextFloor && St.Floor + 1 == ActiveFloor)
 		{
-			// Open stairwell well leading down to Floor 1!
+			// Open stairwell well leading down to the floor below (including Floor 5 wells on the Rooftop!)
 			Rect(St.HoleX0, St.HoleX1, St.HoleY0, St.HoleY1, FLinearColor(0.10f, 0.08f, 0.07f, 0.92f));
 			Rect(LoX, HiX, St.UpperY0, St.UpperY1, FLinearColor(0.95f, 0.78f, 0.22f, 0.96f));
 		}
 	}
-	// Standing braziers on the active floor as tiny warm fire pips
-	for (const FBrazierSpec& Br : Braziers())
+	// Standing braziers on the active floor (or 24 watch-braziers on the Rooftop!) as tiny warm fire pips
+	if (ActiveFloor == RoofFloorIndex)
 	{
-		if (Room(Br.RoomId).Floor != ActiveFloor) { continue; }
-		Circle(ToMapXY(float(Br.PosM.X), float(Br.PosM.Y)), 1.9f * UIScale, FLinearColor(1.f, 0.60f, 0.12f, 0.95f), 8);
+		for (const FVector2D& B : RoofBraziers())
+		{
+			Circle(ToMapXY(float(B.X), float(B.Y)), 2.2f * UIScale, FLinearColor(1.f, 0.60f, 0.12f, 0.98f), 8);
+		}
+	}
+	else
+	{
+		for (const FBrazierSpec& Br : Braziers())
+		{
+			if (Room(Br.RoomId).Floor != ActiveFloor) { continue; }
+			Circle(ToMapXY(float(Br.PosM.X), float(Br.PosM.Y)), 1.9f * UIScale, FLinearColor(1.f, 0.60f, 0.12f, 0.95f), 8);
+		}
 	}
 
 	// Complete square fortress perimeter outline
@@ -3867,7 +3903,9 @@ void AFPSHUD::DrawGrandCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C
 	const TCHAR* FloorLabel = (ActiveFloor == 0) ? TEXT("FLOOR 1  (FULL)")
 		: (ActiveFloor == 1) ? TEXT("FLOOR 2  (FULL)")
 		: (ActiveFloor == 2) ? TEXT("FLOOR 3  (FULL)")
-		: TEXT("FLOOR 4  (FULL)");
+		: (ActiveFloor == 3) ? TEXT("FLOOR 4  (FULL)")
+		: (ActiveFloor == 4) ? TEXT("FLOOR 5  (FULL)")
+		: TEXT("ROOFTOP  (OPEN SKY)");
 	OutlinedText(FloorLabel,
 		P + FVector2D(Size * 0.5f, Size + 18.f * UIScale), 0.72f, FLinearColor(1.f, 0.88f, 0.48f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 }

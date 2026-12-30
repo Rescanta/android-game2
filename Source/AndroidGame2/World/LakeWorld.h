@@ -549,6 +549,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<class UVolumeTexture> BakedLightTexture;
 	UPROPERTY(Transient) TObjectPtr<class UCastleFlameComponent> TorchFlames;
 	FVector3f MoversFrom = FVector3f(0.f, 0.f, 1.f);
+	FVector LastMoversEye = FVector::ZeroVector;
 	float MoversLight = -1.f;
 	UPROPERTY(Transient) TMap<int32, TObjectPtr<class UTexture2D>> ShadowTextures;
 	/** SURVIVAL: the view distance the fog is set for now (metres). */
