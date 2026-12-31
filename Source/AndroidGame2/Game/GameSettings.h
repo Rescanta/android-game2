@@ -19,6 +19,7 @@ enum class EGraphicsQuality : uint8
 	Low = 0,
 	Medium = 1,
 	Highest = 2,
+	Higher = 3, // only for the trees, between Medium and Highest (last because it is saved by number)
 	Count
 };
 
@@ -114,7 +115,8 @@ struct ANDROIDGAME2_API FGameSettings
 	static bool EnemyShadows(EGraphicsQuality Quality) { return Quality != EGraphicsQuality::Low; }
 	/** ENEMIES: the 3D creature models animate every frame up close, less often further off on lower settings. */
 	static bool EnemyAnimThrottle(EGraphicsQuality Quality) { return Quality != EGraphicsQuality::Highest; }
-	/** TREES: downloaded trees are real 3D models within this many metres (HIGHEST 200 on the Lake (user's wish), 50 in Castle Defence; 30 / 15), simple models (Lake) or pictures further. */
+	static constexpr float WholeMapMetres = 1000.f; // (the Lake map is 564 x 600 m)
+	/** TREES: downloaded trees are real 3D models within this many metres (user's wish on the Lake: HIGHEST the whole map, HIGHER 125; both 50 in Castle Defence; 30 / 15), simple models (Lake) or pictures further. */
 	static float TreeNearMetres(EGraphicsQuality Quality, bool bLake = true);
 
 	/** Button text; Full shows the screen's own numbers ("2400x1080"), or FULL while they aren't known. */

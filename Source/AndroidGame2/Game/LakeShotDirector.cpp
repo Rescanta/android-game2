@@ -132,6 +132,9 @@ void ALakeShotDirector::Setup()
 		auto Pt = [&](float X, float Y, float Z) { return O + FVector(X, Y, Z) * 100.f; };
 		// Quarter 1 shots
 		Shots.Add({ TEXT("90_bc_q1_dungeon_spawn"), Look(Pt(-52.f, -47.0f, 1.85f), Pt(-36.f, -47.5f, 1.75f)) });
+		// (door frames, sills and floor edges in the walls: they flickered where two surfaces lay in one plane)
+		Shots.Add({ TEXT("90b_bc_q1_dungeon_door"), Look(Pt(-36.2f, -45.6f, 1.75f), Pt(-31.f, -48.6f, 1.5f)) });
+		Shots.Add({ TEXT("90c_bc_q1_dungeon_door_floor"), Look(Pt(-34.6f, -47.0f, 1.75f), Pt(-31.6f, -47.8f, 0.f)) });
 		Shots.Add({ TEXT("91_bc_q1_granary"), Look(Pt(-55.5f, -25.5f, 1.35f), Pt(-33.f, -25.5f, 1.15f)) });
 		Shots.Add({ TEXT("92_bc_q1_guardhouse_hearth"), Look(Pt(-12.f, -29.0f, 1.95f), Pt(-28.f, -19.5f, 1.65f)) });
 		Shots.Add({ TEXT("93_bc_spine_crossing"), Look(Pt(-28.f, -8.0f, 2.25f), Pt(25.f, -8.0f, 2.15f)) });

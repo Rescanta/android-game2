@@ -3448,22 +3448,23 @@ void AFPSHUD::DrawSettings()
 			}
 		}
 
-		// 1-2: Enemies & Trees (LOW / MEDIUM / HIGHEST)
+		// 1-2: Enemies (LOW / MEDIUM / HIGHEST) & Trees (LOW / MEDIUM / HIGHER / HIGHEST)
 		{
-			const EGraphicsQuality Order[] = { EGraphicsQuality::Low, EGraphicsQuality::Medium, EGraphicsQuality::Highest };
-			const float BtnW = (TotalW - 2.f * Gap) / 3.f;
-			auto QualityRow = [&](float Y, const TCHAR* Label, EMenuButton Which, EGraphicsQuality Current)
+			using EQ = EGraphicsQuality;
+			auto QualityRow = [&](float Y, const TCHAR* Label, EMenuButton Which, EGraphicsQuality Current, std::initializer_list<EGraphicsQuality> Choices)
 			{
+				const TArray<EGraphicsQuality> Order(Choices);
+				const float BtnW = (TotalW - (Order.Num() - 1) * Gap) / Order.Num();
 				Text(Label, FVector2D(LabelX, Y - 22.f * UIScale), 1.4f, White, false);
-				for (int32 i = 0; i < 3; ++i)
+				for (int32 i = 0; i < Order.Num(); ++i)
 				{
 					const EGraphicsQuality Q = Order[i];
 					const FVector2D P(StartX + i * (BtnW + Gap), Y - BtnH * 0.5f);
 					AddButton(FBox2D(P, P + FVector2D(BtnW, BtnH)), FGameSettings::GraphicsLabel(Q), Which, int32(Q), Current == Q, true, 1.3f);
 				}
 			};
-			QualityRow(RowY(1), TEXT("ENEMIES"), EMenuButton::EnemyQuality, S.Enemies);
-			QualityRow(RowY(2), TEXT("TREES"), EMenuButton::TreeQuality, S.Trees);
+			QualityRow(RowY(1), TEXT("ENEMIES"), EMenuButton::EnemyQuality, S.Enemies, { EQ::Low, EQ::Medium, EQ::Highest });
+			QualityRow(RowY(2), TEXT("TREES"), EMenuButton::TreeQuality, S.Trees, { EQ::Low, EQ::Medium, EQ::Higher, EQ::Highest });
 		}
 
 		// 3: Shadows (OFF / LOW / HIGH)

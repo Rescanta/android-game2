@@ -2185,7 +2185,7 @@ void ALakeWorld::BuildVegetation()
 		Swap->RegisterComponent();
 		Generated.Add(Swap);
 		Swap->Init(ModelLayers, PictureLayers, MoveTemp(Trees));
-		float NearMetres = FGameSettings::TreeNearMetres(FGameSettings::Get().Trees);
+		float NearMetres = FGameSettings::TreeNearMetres(FGameSettings::Get().Trees, !Terrain.bCastle);
 		FParse::Value(FCommandLine::Get(), TEXT("-treenear="), NearMetres); // offscreen checks: all pictures (5) or all models (300)
 		Swap->SetNearMetres(NearMetres);
 		Swap->Update(GetPlayerSpawnTransform().GetLocation() + FVector(0, 0, 170.f), false, FVector::ForwardVector);
