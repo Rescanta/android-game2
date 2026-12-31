@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Enemy/EnemyCreature.h"
@@ -181,6 +182,46 @@ bool FBigOnesFightTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Both bleed: ") + Name, (Hits[0] == 0 || B->GetLastBleedTime() > 0.0) && (Hits[1] == 0 || A->GetLastBleedTime() > 0.0));
 		A->Destroy();
 		B->Destroy();
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBruteOnStoneTest, "AndroidGame2.Enemy.BruteOnStone", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FBruteOnStoneTest::RunTest(const FString& Parameters)
+{
+	using namespace EnemyFightTestsLocal;
+	FFightWorld Test;
+	// The confused brute with the axe stands on a stone, another enemy on the ground right before him: he used to be near enough to
+	// stop walking but, measured down to it, too far away to chop, and stood there for good.
+	for (const float Apart : { 2.4f, 3.f, 3.5f })
+	{
+		for (const float High : { 0.f, 50.f, 100.f })
+		{
+			AEnemyCreature* Brute = Test.Spawn(-1.f, 0.f);
+			AEnemyCreature* Foe = Test.Spawn(0.f, Apart);
+			const FVector At = Brute->GetActorLocation();
+			const float Ground = Test.Lake->GetGroundZ(FVector2D(At));
+			AActor* Stone = Test.World->SpawnActor<AActor>();
+			UBoxComponent* Box = NewObject<UBoxComponent>(Stone);
+			Box->SetBoxExtent(FVector(90.f, 90.f, 100.f));
+			Box->SetCollisionProfileName(TEXT("BlockAll"));
+			Stone->SetRootComponent(Box);
+			Box->RegisterComponent();
+			Stone->SetActorLocation(FVector(At.X, At.Y, Ground + High - 100.f));
+			Brute->SetActorLocation(FVector(At.X, At.Y, Ground + High + Brute->GetSimpleCollisionHalfHeight() + 5.f), false, nullptr, ETeleportType::TeleportPhysics);
+			Foe->SetActorLocation(FVector(FVector2D(Foe->GetActorLocation()), Test.Lake->GetGroundZ(FVector2D(Foe->GetActorLocation())) + Foe->GetSimpleCollisionHalfHeight() + 2.f));
+			Foe->CustomTimeDilation = 0.f; // (stays where it is)
+			Brute->Confuse();
+			float Seconds = 0.f;
+			for (; Seconds < 8.f && !Foe->IsDead(); Seconds += 1.f / 60.f)
+			{
+				Test.Step();
+			}
+			TestTrue(FString::Printf(TEXT("On a stone %.0f cm high he kills an enemy %.1f m away (%.1f s)"), High, Apart, Seconds), Foe->IsDead());
+			Brute->Destroy();
+			Foe->Destroy();
+			Stone->Destroy();
+		}
 	}
 	return true;
 }

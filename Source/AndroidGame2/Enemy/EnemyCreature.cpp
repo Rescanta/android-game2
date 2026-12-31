@@ -2319,9 +2319,17 @@ void AEnemyCreature::TickCastleBossBrute(float DeltaSeconds, const FEnemySense& 
 	In.bPlayerAlive = Sense.bPlayerAlive;
 	In.DistanceToPlayer = bStrikingObstacle ? 0.f : Sense.DistanceToPlayer;
 	In.bLineOfSight = Sense.bLineOfSight;
+	// Near enough to another enemy he stops walking, so there he must chop as well, whatever the height between them: standing on
+	// a stone he was "too far away" for the chop and stood there for good.
+	const AEnemyBase* Foe = bStrikingObstacle ? nullptr : FoeToFight();
+	const bool bNearEnough = Foe && Sense.bLineOfSight && FVector::Dist2D(Foe->GetActorLocation(), Loc) < FightDistance(Foe)
+		&& B::SameHeight((Loc.Z - GetSimpleCollisionHalfHeight()) - (Foe->GetActorLocation().Z - Foe->GetSimpleCollisionHalfHeight()));
+	if (bNearEnough)
+	{
+		In.DistanceToPlayer = FMath::Min(In.DistanceToPlayer, Brain.StabRange - 1.f);
+	}
 	const bool bWasSwinging = Brain.State == FCreatureBrain::EState::StabWindup;
 	const FCreatureBrain::FOutput Out = Brain.Update(DeltaSeconds, In);
-	const AEnemyBase* Foe = bStrikingObstacle ? nullptr : FoeToFight();
 	if (Foe && !bWasSwinging && Brain.State == FCreatureBrain::EState::StabWindup)
 	{
 		MakeRoomToStrike(B::ChopWindupSeconds);
@@ -2335,7 +2343,6 @@ void AEnemyCreature::TickCastleBossBrute(float DeltaSeconds, const FEnemySense& 
 		bBossShoved = true;
 		ShoveUnderAxe(FMath::Max(Brain.Timer, 0.05f));
 	}
-	const bool bNearEnough = Foe && Sense.bLineOfSight && FVector::Dist2D(Foe->GetActorLocation(), Loc) < FightDistance(Foe);
 	if (Out.bMove && !bChopping && !bNearEnough && Brain.State != FCreatureBrain::EState::StabWindup)
 	{
 		WalkToWaypoint(DeltaSeconds); // he stands still for the chop
