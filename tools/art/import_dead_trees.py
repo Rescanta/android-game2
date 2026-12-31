@@ -44,11 +44,12 @@ def main():
 		mesh.set_editor_property("nanite_settings", nanite)
 		sm_sub.remove_collisions(mesh)
 		sm_sub.set_lods(mesh, opts)
-		if sm_sub.set_lod_from_static_mesh(mesh, 1, eal.load_asset(meshes_from(name + "_LOD1")), 0, True) < 0:
-			raise RuntimeError("no far version of " + name)
-		sm_sub.set_lod_material_slot(mesh, 0, 1, 0)
+		for lod in (1, 2):
+			if sm_sub.set_lod_from_static_mesh(mesh, lod, eal.load_asset(meshes_from("%s_LOD%d" % (name, lod))), 0, True) < 0:
+				raise RuntimeError("no far version of " + name)
+			sm_sub.set_lod_material_slot(mesh, 0, lod, 0)
 		mesh.set_editor_property("static_materials", list(mesh.get_editor_property("static_materials"))[:1])
-		sm_sub.set_lod_screen_sizes(mesh, [1.0, 0.25])
+		sm_sub.set_lod_screen_sizes(mesh, [1.0, 0.999, 0.4])
 		mesh.set_material(0, bark)
 		eal.save_loaded_asset(mesh)
 		unreal.log("[import_dead_trees] %s: %s triangles" % (name, [mesh.get_num_triangles(i) for i in range(mesh.get_num_lods())]))

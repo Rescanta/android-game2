@@ -4,7 +4,7 @@
 
 /**
  * The Lake map's leaf colours (user's wish): green, pink-white, red, violet, violet-blue and blue, each with the same chance on every leafy
- * and twisted tree. The conifers ("Pine"; the user's "eglės") are ALL green, and so is the old tree from the user's photo. Plain C++, unit tested. A tree carries its colour as 3 floats of custom data on its
+ * and twisted tree. The conifers ("Pine"; the user's "eglės") are ALL green (none on the Lake now), and so is the old tree from the user's photo. Plain C++, unit tested. A tree carries its colour as 3 floats of custom data on its
  * instances (3D model and picture alike), read by M_Foliage / M_TreeView: leaf colour = brightness of the texture x these; 0 = as the texture is.
  */
 struct ANDROIDGAME2_API FTreeColours

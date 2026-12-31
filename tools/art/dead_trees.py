@@ -1,6 +1,6 @@
 """The bare, dead trees of the Lake's fog (user's wish: simpler than the old ones, no leaves, scary): crooked trunks on claw-like roots,
 branches like claws. Modelled from code, seeded; /Game/DeadTree (tools/build-dead-trees.sh).
-  blender -b --factory-startup -P dead_trees.py -- OUT_DIR     -> OUT_DIR/SM_DeadTree_<n>.glb and _LOD1.glb (far away: few, thicker branches,
+  blender -b --factory-startup -P dead_trees.py -- OUT_DIR     -> OUT_DIR/SM_DeadTree_<n>.glb, _LOD1.glb and _LOD2.glb (further away: fewer, thicker branches,
                                                                   or they would be thinner than a pixel and flicker)
 """
 import math
@@ -61,7 +61,7 @@ def _tube(mesh, points, radii, sides):
 				faces.append(((a, b, b + sides, a + sides), ((u0, va), (u1, va), (u1, vb), (u0, vb))))
 
 
-def build(n, far=False):
+def build(n, far=0):
 	"""Tree n (0 .. NUM - 1), 8-10.5 m tall, foot at the origin: (vertices, [(corner indices, corner uvs)])."""
 	rng = random.Random(4100 + n)
 	mesh = ([], [], [])
@@ -75,7 +75,9 @@ def build(n, far=False):
 		bend = 1.8 * k * k
 		trunk.append((bend * math.cos(lean) + 0.6 * math.cos(wobble) * min(1, 2 * k), bend * math.sin(lean) + 0.6 * math.sin(wobble) * min(1, 2 * k), height * k))
 		radii.append(0.29 * (1 - k) ** 0.9 + 0.04)
-	if far:
+	if far == 2:
+		_tube(mesh, [trunk[0], trunk[4], trunk[7]], [0.42, 0.26, 0.0], 3)
+	elif far:
 		keep = [0, 1, 3, 5, 7]
 		_tube(mesh, [trunk[i] for i in keep], [radii[i] * 1.1 for i in keep], 4)
 	else:
@@ -102,6 +104,10 @@ def build(n, far=False):
 		wrist = _add(_add(_add(elbow, out, 0.36 * length), UP, rng.uniform(-0.1, 0.12) * length), side, -sway * length)
 		tip = _add(_add(wrist, out, 0.2 * length), UP, (rng.uniform(-0.32, -0.15) if k < 0.7 else rng.uniform(0.1, 0.3)) * length)
 		r = 0.15 * (1 - 0.55 * k)
+		if far == 2:
+			if i % 2 == 0:
+				_tube(mesh, [start, _add(wrist, UP, 0.05 * length)], [r * 2.2, 0.0], 3)
+			continue
 		if far:
 			if i % 4 != 3:
 				_tube(mesh, [start, elbow, tip], [r * 1.5, r * 1.2, 0.0], 3)
@@ -114,7 +120,7 @@ def build(n, far=False):
 	return mesh[0], mesh[1]
 
 
-def add_to_scene(n, name, far=False):
+def add_to_scene(n, name, far=0):
 	"""The tree as a Blender object with an empty "Bark" material slot."""
 	import bpy
 	verts, faces = build(n, far)
@@ -136,14 +142,14 @@ def main(out_dir):
 	os.makedirs(out_dir, exist_ok=True)
 	for n in range(NUM):
 		tris = []
-		for far in (False, True):
+		for far in range(3):
 			bpy.ops.wm.read_factory_settings(use_empty=True)
-			name = "SM_DeadTree_%d%s" % (n, "_LOD1" if far else "")
+			name = "SM_DeadTree_%d%s" % (n, "_LOD%d" % far if far else "")
 			ob = add_to_scene(n, name, far)
 			ob.select_set(True)
 			tris.append(sum(len(p.vertices) - 2 for p in ob.data.polygons))
 			bpy.ops.export_scene.gltf(filepath=os.path.join(out_dir, name + ".glb"), export_format="GLB", use_selection=True)
-		print("[dead_trees] %d: %d triangles, far away %d, %.1f m" % (n, *tris, ob.dimensions.z))
+		print("[dead_trees] %d: %d triangles, further away %d, far away %d, %.1f m" % (n, *tris, ob.dimensions.z))
 
 
 if __name__ == "__main__":

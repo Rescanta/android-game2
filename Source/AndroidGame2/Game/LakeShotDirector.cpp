@@ -1118,7 +1118,7 @@ void ALakeShotDirector::Setup()
 		const FVector From = At(1.7f, Edge - (i < 2 ? 1.f : 14.f)) + FVector(0, 0, 100.f);
 		FShot F{ Names[i], FTransform((At(1.78f, Edge + 3.f) + FVector(0, 0, 250.f) - From).Rotation(), From) };
 		F.HudMode = 2;
-		F.Special = 990 + i % 2;
+		F.Special = 990 + 2 * (i % 2);
 		F.Delay = 1.5f;
 		Shots.Add(F);
 	}

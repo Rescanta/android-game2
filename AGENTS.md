@@ -59,10 +59,11 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   TREE PICTURES MUST LOOK LIKE THE 3D TREES (the user saw a tree turn into "another kind of tree" at 50 m): `tools/art/tree_views.py` renders each tree's bare colours + directions from 8 sides
   (`T_TreeViews`, `T_TreeViewsN`), `M_TreeView` turns the picture to the camera, picks the side and lets the game's own sun light it; the simpler 3D versions keep every leaf (`tree_lods.py`), and the leaves' mips keep their
   coverage. All by `tools/build-tree-views.sh`; test `Lake.TreePictures`; compare shots `80c`, `80d` with `-treenear=5` (all pictures) and `-treenear=300` (all models).
-  FOG TREES (user's wish, 31 Dec 2026: simple, scary, no leaves): 5 bare, dead trees modelled from code (`tools/art/dead_trees.py` -> `tools/build-dead-trees.sh` -> `/Game/DeadTree`; ~290 triangles, 82 far away with thicker branches), ALL real 3D in two rows
-  (`FLakeTerrain::FogTrees*`, layers `GetFogTreeLayers`). The flat pictures of tree clumps that stood behind the first row are gone: seen from the side they looked squashed. Shots `87i`-`87m`, `06b`.
+  FOG TREES (user's wish, 31 Dec 2026: simple, scary, no leaves): 5 bare, dead trees modelled from code (`tools/art/dead_trees.py` -> `tools/build-dead-trees.sh` -> `/Game/DeadTree`; ~290 triangles, 82 from ~15 m, 21 from ~37 m, with thicker branches), ALL 852 real 3D in two rows
+  (`FLakeTerrain::FogTrees*`, layers `GetFogTreeLayers`). The flat pictures of tree clumps that stood behind the first row are gone: seen from the side they looked squashed.
+  Triangles of the fog + those 28 trees, all directions, mean of 217 places, TREES HIGHEST: ~50k before, ~36k now, the heaviest place 79k as before (without the 21-triangle version it was ~94k: a far-away tree used to be a picture of 2). Shots `87i`-`87m`, `06b`.
   SIX LEAF COLOURS (user's wish, Lake map only; `World/TreeColours.h`, test `Lake.TreeColours`): green, pink-white, red, violet, violet-blue, blue, the same chance for every leafy and twisted tree.
-  The CONIFERS (`Pine`, the user's "eglės") are ALL GREEN (user's wish, 31 Dec 2026; `FBag::DrawFor`, they take no card from the pack), and so is the old tree.
+  NO CONIFERS on the Lake any more (user's wish, 31 Dec 2026: all 28 became twisted trees, paid for by the triangles the fog trees save; one would be green, `FBag::DrawFor`). The old tree is always green.
   Drawn from shuffled packs of six (`FBag`, own random streams); each tree carries its colour as 3 floats of custom instance data, read by `M_Foliage` / `M_TreeView` (0 = as the texture; a falling tree gets it as parameter `Recolour`), so no extra draw calls.
   All by `tools/build-tree-colours.sh`. Shots `80c`, `80d`, `06b`.
   BARK (user's photo `SourceArt/Reference/old_tree_bark.jpg`): EVERY tree on every map (lake, castle, fog pictures, the walking tree) wears it:
@@ -531,7 +532,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   touch, `AFPSPlayerController::InputTouch`; a look step > 35% of the screen height in one frame is ignored), FIRE (drag also aims) / JUMP buttons, above FIRE a close group (user's wish): RUN | R | DASH, under them AIM | SWAP
   (R right above SWAP; the nearest one gets the finger, `FTouchControls::GroupButtonAt`), 180° (turn round, left edge; T key / right stick click), TAKE when near a weapon; SWAP skips empty slots (`FArsenal::NextCarriedSlot`); WASD+mouse (Shift run, Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
   Quaternius "Stylized Nature MegaKit" (CC0, `SourceArt/ThirdParty/quaternius/*.glb` in LFS -> `tools/art/thirdparty_trees.py`:
-  one mesh per tree, 512 px textures, LODs on import; leafy + twisted on the meadow, pines in front of the forest; colours: SIX LEAF COLOURS).
+  one mesh per tree, 512 px textures, LODs on import; leafy + twisted on the meadow, twisted in front of the forest; colours: SIX LEAF COLOURS).
 
 ## Workflow (user's preferences)
 Branches: `main` = always the runnable game (what is on the phone; the main checkout

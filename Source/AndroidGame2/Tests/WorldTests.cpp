@@ -259,7 +259,7 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 	{
 		const UStaticMesh* Mesh = Layer->GetStaticMesh();
 		TestTrue(TEXT("A bare tree"), Mesh->GetName().StartsWith(TEXT("SM_DeadTree_")) && Layer->GetNumMaterials() == 1);
-		TestTrue(TEXT("Few triangles"), Mesh->GetNumLODs() == 2 && Mesh->GetNumTriangles(0) <= 500 && Mesh->GetNumTriangles(1) <= 130);
+		TestTrue(TEXT("Few triangles"), Mesh->GetNumLODs() == 3 && Mesh->GetNumTriangles(0) <= 350 && Mesh->GetNumTriangles(1) <= 100 && Mesh->GetNumTriangles(2) <= 24);
 		for (int32 i = 0; i < Layer->GetInstanceCount(); ++i, ++FogTrees)
 		{
 			FTransform At;
@@ -397,7 +397,7 @@ bool FTreePicturesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-// User's wish: green, pink-white, red, violet, violet-blue and blue trees, the same chance for each; the conifers all green.
+// User's wish: green, pink-white, red, violet, violet-blue and blue trees, the same chance for each. (A conifer would be green.)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTreeColoursTest, "AndroidGame2.Lake.TreeColours",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FTreeColoursTest::RunTest(const FString& Parameters)
@@ -426,7 +426,7 @@ bool FTreeColoursTest::RunTest(const FString& Parameters)
 		const EK Kind = Mesh.Contains(TEXT("Pine")) ? EK::Pine : (Mesh.Contains(TEXT("Twisted")) ? EK::Twisted : EK::Leafy);
 		if (Kind == EK::Pine)
 		{
-			TestTrue(TEXT("Every conifer is green"), T.Leaves.Equals(FTreeColours::InstanceData(EC::Green, EK::Pine)));
+			TestTrue(TEXT("Every conifer is green (there are none any more)"), T.Leaves.Equals(FTreeColours::InstanceData(EC::Green, EK::Pine)));
 		}
 		for (int32 C = 0; Kind != EK::Pine && C < FTreeColours::NumColours; ++C)
 		{
@@ -438,7 +438,7 @@ bool FTreeColoursTest::RunTest(const FString& Parameters)
 			&& Layer->PerInstanceSMCustomData[At + 1] == T.Leaves.G && Layer->PerInstanceSMCustomData[At + 2] == T.Leaves.B);
 	}
 	AddInfo(FString::Printf(TEXT("%d green conifers, %d other trees: green %d, pink-white %d, red %d, violet %d, violet-blue %d, blue %d"), Pines, All, Count[0], Count[1], Count[2], Count[3], Count[4], Count[5]));
-	TestTrue(TEXT("There are conifers"), Pines > 0);
+	TestEqual(TEXT("No conifers any more: twisted trees stand there (user's wish)"), Pines, 0);
 	for (int32 C = 0; C < FTreeColours::NumColours; ++C)
 	{
 		TestTrue(TEXT("Every colour as often as the others"), FMath::Abs(Count[C] - All / FTreeColours::NumColours) <= 2);

@@ -1743,7 +1743,7 @@ void ALakeWorld::BuildVegetation()
 	const FLakeTerrain::FFrame Yard = Terrain.YardFrame();
 
 	// Downloaded trees (each tree one mesh: bark + leaves, LODs further away), one instanced component per model.
-	// Kinds: 0 leafy meadow tree, 1 pink blossom (twisted tree), 2 pine (in front of the forest wall).
+	// Kinds: 0 leafy meadow tree, 1 pink blossom (twisted tree), 2 pine (none on the Lake any more).
 	const bool bNice = NiceLeafy.Num() > 0 && NicePine.Num() > 0 && NiceTwisted.Num() > 0 && MatNiceBark && MatNiceLeaves;
 	TMap<UStaticMesh*, TArray<FTransform>> NiceT, FogT; // (FogT: the bare trees in the fog)
 	TArray<FTransform> TrunkCollideT; // invisible trunks so the player and creatures bump into the trees
@@ -1916,7 +1916,7 @@ void ALakeWorld::BuildVegetation()
 				{
 					if (bNice)
 					{
-						AddNiceTree(P, 2);
+						AddNiceTree(P, 1); // twisted (spruces, kind 2, until the bare trees in the fog saved the triangles: user's wish)
 					}
 					else
 					{

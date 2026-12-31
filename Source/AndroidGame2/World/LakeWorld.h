@@ -164,7 +164,7 @@ public:
 
 	/** The grass: procedural tufts (SM_GrassTuft_<n>, M_Grass with wind) in a dense patch that follows the camera. */
 	UGrassRingComponent* GetGrassRing() const { return GrassRing; }
-	/** Which version of their model the bare trees in the fog use: 0 = by distance (~290 triangles near, 82 far away, tools/art/dead_trees.py), 1 = always the far one. */
+	/** Which version of their model the bare trees in the fog use: 0 = by distance (~290 triangles near, 82 from ~15 m, 21 from ~37 m, tools/art/dead_trees.py), 1, 2 = always that one. */
 	static constexpr int32 FogTreeLod = 0;
 	void SetFogTreeLod(int32 Lod);
 	const TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>>& GetFogTreeLayers() const { return FogTreeLayers; }
