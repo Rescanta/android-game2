@@ -9,8 +9,6 @@ Q="$PROJECT_DIR/SourceArt/ThirdParty/quaternius"
 mkdir -p "$GEN/Meshes" "$GEN/Textures"
 python3 "$ART/old_tree.py"
 python3 "$ART/tree_shapes.py" | tail -1
-blender -b --factory-startup -P "$ART/tree_clumps.py" -- "$GEN/TreeClumps" 512 "$Q" 2>&1 | grep "\[tree_clumps\]"
-python3 "$ART/tree_atlas.py" "$GEN/TreeClumps" "$GEN/Textures/T_TreeClumps.png"
 "$PROJECT_DIR/tools/build-editor.sh" >/dev/null
 LOG="$PROJECT_DIR/Saved/Logs/build-old-tree.log"
 mkdir -p "$(dirname "$LOG")"

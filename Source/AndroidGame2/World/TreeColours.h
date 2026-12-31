@@ -3,8 +3,8 @@
 #include "CoreMinimal.h"
 
 /**
- * The Lake map's leaf colours (user's wish): green, pink-white, red, violet, violet-blue and blue, each with the same chance on every tree
- * (the old tree from the user's photo stays green). Plain C++, unit tested. A tree carries its colour as 3 floats of custom data on its
+ * The Lake map's leaf colours (user's wish): green, pink-white, red, violet, violet-blue and blue, each with the same chance on every leafy
+ * and twisted tree. The conifers ("Pine"; the user's "eglės") are ALL green (none on the Lake now), and so is the old tree from the user's photo. Plain C++, unit tested. A tree carries its colour as 3 floats of custom data on its
  * instances (3D model and picture alike), read by M_Foliage / M_TreeView: leaf colour = brightness of the texture x these; 0 = as the texture is.
  */
 struct ANDROIDGAME2_API FTreeColours
@@ -14,7 +14,7 @@ struct ANDROIDGAME2_API FTreeColours
 	static constexpr int32 NumColours = int32(EColour::Num);
 	static constexpr int32 NumFloats = 3;
 
-	/** What the leaves shall look like (linear). tools/art/tree_clumps.py has the same numbers for the pictures in the fog. */
+	/** What the leaves shall look like (linear). */
 	static FLinearColor Leaf(EColour C)
 	{
 		switch (C)
@@ -56,6 +56,9 @@ struct ANDROIDGAME2_API FTreeColours
 			Left.RemoveAtSwap(i);
 			return C;
 		}
+
+		/** The colour of the next tree: a conifer is always green and takes no card, so the others still get all six evenly. */
+		EColour DrawFor(EKind Kind) { return Kind == EKind::Pine ? EColour::Green : Draw(); }
 
 	private:
 		FRandomStream Rng;

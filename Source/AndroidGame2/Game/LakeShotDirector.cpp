@@ -1103,10 +1103,10 @@ void ALakeShotDirector::Setup()
 		F.Delay = 2.f;
 		Shots.Add(F);
 	}
-	for (int32 i = 0; i < 6; ++i)
+	for (int32 i = 0; i < 4; ++i)
 	{
-		// The 3D trees in the fog, from the invisible wall and from the meadow: as detailed as any, a third of the bark's triangles, the simplest (as in the game).
-		static const TCHAR* const Names[] = { TEXT("87i_fog_trees_full"), TEXT("87j_fog_trees_third"), TEXT("87k_fog_trees_simplest"), TEXT("87l_fog_far_full"), TEXT("87m_fog_far_third"), TEXT("87n_fog_far_simplest") };
+		// The bare trees in the fog, from the invisible wall and from the meadow, as in the game and all in their simplest version.
+		static const TCHAR* const Names[] = { TEXT("87i_fog_trees"), TEXT("87j_fog_trees_simplest"), TEXT("87l_fog_far"), TEXT("87m_fog_far_simplest") };
 		const FLakeTerrain& Land = Lake->GetTerrain();
 		const float Edge = Land.BoundaryDistance(1.7f);
 		auto At = [&](float Th, float D)
@@ -1115,10 +1115,10 @@ void ALakeShotDirector::Setup()
 			const FVector2D XY = (S + Land.InlandNormal(S.X, S.Y) * D) * 100.f + FVector2D(Lake->GetActorLocation());
 			return FVector(XY, Lake->GetGroundZ(XY));
 		};
-		const FVector From = At(1.7f, Edge - (i < 3 ? 1.f : 14.f)) + FVector(0, 0, 100.f);
+		const FVector From = At(1.7f, Edge - (i < 2 ? 1.f : 14.f)) + FVector(0, 0, 100.f);
 		FShot F{ Names[i], FTransform((At(1.78f, Edge + 3.f) + FVector(0, 0, 250.f) - From).Rotation(), From) };
 		F.HudMode = 2;
-		F.Special = 990 + i % 3;
+		F.Special = 990 + i % 2;
 		F.Delay = 1.5f;
 		Shots.Add(F);
 	}
@@ -1617,10 +1617,6 @@ void ALakeShotDirector::Setup()
 		Shots.Add({ TEXT("84g_lake_castle_handrails"), Look(CAt(4.5f, 1.2f, LakeCastleRules::RoofZ + 2.5f), CAt(-9.5f, 10.2f, LakeCastleRules::RoofZ + 3.2f)) });
 		// 8. Interior close-up on Storey 2 landing showing stairwell balustrade, shared stone landing pier & stair handrails.
 		Shots.Add({ TEXT("84h_lake_castle_stair_close"), Look(CAt(-8.2f, 7.6f, LakeCastleRules::FloorZ(1) + 1.85f), CAt(-12.6f, 0.5f, LakeCastleRules::FloorZ(1) - 0.5f)) });
-	}
-	if (ALakeWorld* LakeW = FParse::Param(FCommandLine::Get(), TEXT("photowater")) ? ALakeWorld::Find(GetWorld()) : nullptr)
-	{
-		LakeW->SetPhotoWater(true); // the water of missions 8-14
 	}
 	// -sunstage=N: that time of day (DayRules::Stage; 5 = night with the fires). Adds views of the yard fire and the
 	// drawn shadows. -shots=01,05,...: only the shots whose names start with these.

@@ -198,8 +198,9 @@ def crown(bark, leaves, rng, limbs=5, bunches=16):
 		for x, y in ((0, 1), (0, 2)):
 			hx, hy = far[x], max(far[y], 0.72 * far[x])
 			c = [C[k] + i * hx * ax[x] + j * hy * ax[y] for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-			# Lit like the round bunch it stands for.
-			n = [unit(N[who == k].mean(0)) * 0.5 + 0.55 * unit(e - C[k]) + 0.35 * unit(C[k] - mid) + [0, 0.25, 0] for e in c]
+			# Lit like the round bunch it stands for, on its side of the crown: the side away from the sun is dark, as on the full tree.
+			own = 0.45 * unit(rng.normal(size=3))  # (no two cards quite alike: light and dark mixed, as among the real leaves)
+			n = [unit(N[who == k].mean(0)) * 0.35 + 0.6 * unit(e - C[k]) + 0.55 * unit(C[k] - mid) + [0, 0.12, 0] + own for e in c]
 			l.poly(c, n, [(0, 0), (1, 0), (1, 1), (0, 1)])
 	return b, l
 

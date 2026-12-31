@@ -1385,8 +1385,6 @@ def main():
 	path_texture.make_path()  # the footpaths' photo ground (T_Path)
 	import lake_grass
 	lake_grass.make_grass()  # the photo ground under the Lake's grass tufts (T_Grass, instead of the coded one)
-	import lake_water
-	lake_water.make_water()  # the photo water of missions 8-14 (T_WaterPhoto)
 	import house_stone
 	house_stone.make_house_stone()  # the house's photo stone wall (T_Brick, instead of the coded bricks)
 	import sky_texture

@@ -1,6 +1,6 @@
 """Unreal Editor Python (headless, tools/build-old-tree.sh): import the OLD TREE made by tools/art/old_tree.py
-(SourceArt/Generated/OldTree) into /Game/OldTree, and put the photo bark on every other tree in /Game/Lake: T_QT_Bark and the clumps in the
-fog (T_TreeClumps). build_content.py does the /Game/Lake part too; tools/build-tree-views.sh the simpler versions and far-away pictures.
+(SourceArt/Generated/OldTree) into /Game/OldTree, and put the photo bark on every other tree in /Game/Lake: T_QT_Bark.
+build_content.py does the /Game/Lake part too; tools/build-tree-views.sh the simpler versions and far-away pictures.
 """
 import os
 
@@ -51,7 +51,7 @@ def material(name, parent, tex, tint, scalars):
 def bark_everywhere():
 	gen = os.path.join(ROOT, "SourceArt", "Generated")
 	tex = "/Game/Lake/Textures"
-	names = ("T_QT_Bark", "T_TreeClumps")
+	names = ("T_QT_Bark",)
 	import_files([os.path.join(gen, "Textures", t + ".png") for t in names], tex)  # over the old ones: settings stay
 	for t in names:
 		eal.save_asset(tex + "/" + t, only_if_is_dirty=False)

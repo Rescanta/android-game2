@@ -29,7 +29,7 @@ private:
 		bool bAdaptive = false;
 		bool bSimpleTufts = true;
 		bool bScopeMask = true;
-		int32 FogTreeLod = 2;             // which version of the models the trees in the fog are
+		int32 FogTreeLod = 0;             // the bare trees in the fog: 0 = by distance, 1 = always the simple one
 		bool bTrees3D = false;            // every tree a 3D model all the time, however far
 		int32 Scope = 0;                  // the grass where the sniper rifle points: 1 = none, 3 = the 2D field; 4 = no scope, the 2D field drawn all the time
 		TArray<FString> HideMaterials;    // things whose material's name contains one of these aren't drawn

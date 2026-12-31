@@ -6,11 +6,6 @@ source "$(dirname "$0")/env.sh"
 python3 "$PROJECT_DIR/tools/art/gen_art.py"
 "$PROJECT_DIR/tools/build-tree-views.sh" --pictures-only
 Q="$PROJECT_DIR/SourceArt/ThirdParty/quaternius"
-# Pictures of dense clumps of 5 trees for deep in the fog (a few repeated clump pictures, T_TreeClumps).
-CLUMPS="$PROJECT_DIR/SourceArt/Generated/TreeClumps"
-blender -b --factory-startup -P "$PROJECT_DIR/tools/art/tree_clumps.py" -- "$CLUMPS" 512 "$Q" 2>&1 \
-	| grep "\[tree_clumps\]" || { echo "tree_clumps FAILED"; exit 1; }
-python3 "$PROJECT_DIR/tools/art/tree_atlas.py" "$CLUMPS" "$PROJECT_DIR/SourceArt/Generated/Textures/T_TreeClumps.png"
 "$PROJECT_DIR/tools/build-editor.sh" >/dev/null
 LOG="$PROJECT_DIR/Saved/Logs/build-content.log"
 mkdir -p "$(dirname "$LOG")"

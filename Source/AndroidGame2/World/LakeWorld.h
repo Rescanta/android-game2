@@ -73,9 +73,6 @@ public:
 	 * pictures are, and at night the two fires (AFireplace) and a darker exposure.
 	 */
 	void SetSunStage(int32 StageIndex);
-	/** The Lake's water: the user's photo (M_WaterPhoto) on the last 7 missions, as it always was on the first 7 (user's wish). */
-	static bool IsPhotoWaterOnDay(int32 Day) { return Day >= 8; }
-	void SetPhotoWater(bool bPhoto);
 	int32 GetSunStage() const { return CurrentStage; }
 	bool IsNight() const { return bNight; }
 	/** The shared material parameters (MPC_Lake: Unlit, Night, ShadowRect, fires, the torch); nullptr without content. */
@@ -167,10 +164,12 @@ public:
 
 	/** The grass: procedural tufts (SM_GrassTuft_<n>, M_Grass with wind) in a dense patch that follows the camera. */
 	UGrassRingComponent* GetGrassRing() const { return GrassRing; }
-	/** The 3D trees in the fog use this simple version of their model (2: a tenth of the bark's triangles, every leaf, same bark picture, tools/art/tree_lods.py; 0: by distance). */
-	static constexpr int32 FogTreeLod = 2;
+	/** Which version of their model the bare trees in the fog use: 0 = by distance (100 triangles near, 21 from ~37 m, tools/art/dead_trees.py), 1 = always the simple one. */
+	static constexpr int32 FogTreeLod = 0;
 	void SetFogTreeLod(int32 Lod);
 	const TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>>& GetFogTreeLayers() const { return FogTreeLayers; }
+	/** The second row of them, deep in the fog: flat pictures that turn to the camera. */
+	const TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>>& GetFogPictureLayers() const { return FogPictureLayers; }
 	class UTreeImpostorComponent* GetTreeSwap() const { return TreeSwap; }
 	UGrassRingComponent* GetFarGrass() const { return FarGrass; }
 	class UGrassFieldComponent* GetGrassField() const { return GrassField; }
@@ -454,8 +453,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatTerrain;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> ArenaFloorMat;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatWater;
-	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatWaterPhoto; // the Lake map only (SetPhotoWater)
-	UPROPERTY(Transient) TObjectPtr<class UProceduralMeshComponent> LakeWater;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatBark;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatLeaves;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatGrass;
@@ -464,6 +461,9 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> NiceLeafy;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> NicePine;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> NiceTwisted;
+	/** The fog's bare, dead trees (/Game/DeadTree, the Lake map only). */
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> DeadTrees;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> DeadTreeCards;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatNiceBark;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatNiceBarkTwisted;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatNiceLeaves;
@@ -472,6 +472,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UGrassRingComponent> GrassRing;
 	/** Downloaded trees: 3D near the camera / where the sniper points, pictures elsewhere. */
 	UPROPERTY(Transient) TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> FogTreeLayers;
+	UPROPERTY(Transient) TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> FogPictureLayers;
 	UPROPERTY(Transient) TObjectPtr<class UTreeImpostorComponent> TreeSwap;
 	/** The same dense grass where the sniper rifle points (while it is in hand). */
 	/** Flat 2D grass in a wide ring past the dense tufts. */

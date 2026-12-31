@@ -216,8 +216,9 @@ void ASnakeEnemy::BuildModel()
 			CastChecked<UPrimitiveComponent>(Rough)->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		}
 	}
-	HeadHitboxes[0]->SetRelativeScale3D(FVector(1.64f, 1.44f, 1.06f) * Radius / 100.f); // skull
-	HeadHitboxes[1]->SetRelativeScale3D(FVector(1.18f, 1.06f, 0.74f) * Radius / 100.f); // snout
+	const float BaseR = Radius / AnacondaThickness;
+	HeadHitboxes[0]->SetRelativeScale3D(FVector(1.64f * BaseR, 1.48f * Radius, 1.18f * Radius) / 100.f); // skull
+	HeadHitboxes[1]->SetRelativeScale3D(FVector(1.18f * BaseR, 1.10f * Radius, 0.86f * Radius) / 100.f); // snout
 
 	// Sleek forked crimson tongue at the anaconda's snout, placed in world space by PoseModel().
 	if (UStaticMesh* Cyl = Shape(TEXT("Cylinder")))
@@ -228,7 +229,7 @@ void ASnakeEnemy::BuildModel()
 			AnacondaTongue = Pivot(GetCapsuleComponent(), FVector::ZeroVector);
 			AnacondaTongue->SetUsingAbsoluteLocation(true);
 			AnacondaTongue->SetUsingAbsoluteRotation(true);
-			const float R = Radius;
+			const float R = BaseR * 1.15f;
 			Part(AnacondaTongue, Cyl, Crimson, FVector(R * 0.35f, 0.f, 0.f), FVector(R * 0.055f, R * 0.055f, R * 0.72f), FRotator(-90.f, 0.f, 0.f));
 			for (const float S : { -1.f, 1.f })
 			{
@@ -301,6 +302,7 @@ void ASnakeEnemy::PoseModel()
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	const float P = Brain.Progress();
 	const bool bAlive = !IsDead();
+	const float BaseR = Radius / AnacondaThickness;
 	// Prowling head glides ~44 cm above the grass; coiling rears the front ~4.5 m up to ~175 cm in an S-arch.
 	const float ProwlLift = bAlive && !bHung && !bDropped ? FMath::Min(Radius * 0.9f, 46.f) : 0.f;
 	float StrikeLift = 0.f;
@@ -311,11 +313,11 @@ void ASnakeEnemy::PoseModel()
 		{
 		case FSnakeBrain::EState::Coil:
 			StrikeLift = SnakeLocal::SnakeEase(P) * 165.f;
-			HeadBack = SnakeLocal::SnakeEase(P) * Radius * 1.4f;
+			HeadBack = SnakeLocal::SnakeEase(P) * BaseR * 1.4f;
 			break;
 		case FSnakeBrain::EState::Lunge:
 			StrikeLift = FMath::Lerp(165.f, 55.f, P);
-			HeadBack = FMath::Lerp(Radius * 1.4f, -Radius * 0.8f, P);
+			HeadBack = FMath::Lerp(BaseR * 1.4f, -BaseR * 0.8f, P);
 			break;
 		case FSnakeBrain::EState::Recover:
 			StrikeLift = (1.f - SnakeLocal::SnakeEase(P)) * 55.f;
@@ -327,7 +329,7 @@ void ASnakeEnemy::PoseModel()
 	// Sample every bone's world position along the serpentine, ground-hugging spine, then convert to actor space.
 	const FTransform& Actor = GetActorTransform();
 	const FVector Fwd2D = GetActorForwardVector().GetSafeNormal2D();
-	const float NoseAhead = Radius * 1.4f - HeadBack;
+	const float NoseAhead = BaseR * 1.4f - HeadBack;
 	TArray<FVector, TInlineAllocator<40>> PointsActor;
 	PointsActor.Reserve(ChainBones.Num());
 	FVector NoseWorld = FVector::ZeroVector;
@@ -385,19 +387,20 @@ void ASnakeEnemy::PoseModel()
 	};
 	if (HeadHitboxes.Num() >= 2)
 	{
-		LayOn(HeadHitboxes[0], Radius * 1.21f);
-		LayOn(HeadHitboxes[1], Radius * 0.43f);
+		LayOn(HeadHitboxes[0], BaseR * 1.21f);
+		LayOn(HeadHitboxes[1], BaseR * 0.43f);
 	}
 	for (int32 i = 0; i < Segments.Num(); ++i)
 	{
-		LayOn(Segments[i], FMath::Min(Radius * 2.3f + i * Spacing, LengthCm));
+		// Start segments behind the skull (Radius * 2.1 accounts for the thicker segment sphere's forward reach).
+		LayOn(Segments[i], FMath::Min(Radius * 2.1f + i * Spacing, LengthCm));
 	}
 
 	// Position and flick the forked crimson tongue emerging right from the mouth.
 	if (AnacondaTongue)
 	{
 		const FVector HeadFwd = (NoseWorld - NeckWorld).GetSafeNormal();
-		const FVector Snout = NoseWorld - HeadFwd * (Radius * 0.18f) - FVector(0.f, 0.f, ChainZ * 0.32f);
+		const FVector Snout = NoseWorld - HeadFwd * (BaseR * 0.18f) - FVector(0.f, 0.f, ChainZ * 0.32f);
 		const bool bStrike = Brain.State == FSnakeBrain::EState::Coil || Brain.State == FSnakeBrain::EState::Lunge;
 		const float Period = bStrike ? 0.65f : 1.7f;
 		const float Active = bStrike ? 0.45f : 0.6f;
@@ -494,10 +497,32 @@ void ASnakeEnemy::Tick(float DeltaSeconds)
 		LayTrail(-GetActorForwardVector().GetSafeNormal2D());
 	}
 	UpdateSense(DeltaSeconds, Radius * 1.5f);
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (IsEntering())
+	{
+		bInFog = true;
+		FogEdgeTime = 0.f;
+	}
+	else if (bInFog)
+	{
+		FogEdgeTime += DeltaSeconds;
+		const FVector At = Lake ? (GetActorLocation() - Lake->GetActorLocation()) / 100.f : FVector::ZeroVector;
+		bInFog = Lake && FogEdgeTime < AEnemyCreature::ClearOfFogSeconds
+			&& Lake->GetTerrain().DistanceInsideBoundary(At.X, At.Y) < AEnemyCreature::ClearOfFogMetres;
+	}
 	FlinchTime = FMath::Max(0.f, FlinchTime - DeltaSeconds);
 	const FEnemySense In = SensePlayer();
 	const FSnakeBrain::FOutput Out = Brain.Update(DeltaSeconds, In);
 	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (Kind == EEnemyKind::Anaconda && !bInFog && In.bPlayerAlive
+		&& AnacondaRoar.Tick(DeltaSeconds, In.bLineOfSight, Health / FMath::Max(MaxHealth, 1.f), FMath::FRand()))
+	{
+		HissTimer = FMath::Max(HissTimer, 4.5f);
+		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		{
+			Audio->PlayAnacondaRoar(GetAimPoint(), 1.6f);
+		}
+	}
 	HissTimer -= DeltaSeconds;
 	const bool bRearing = Brain.State == FSnakeBrain::EState::Coil && LastState != FSnakeBrain::EState::Coil;
 	const bool bNear = In.bPlayerAlive && In.DistanceToPlayer < 2500.f && HissTimer <= 0.f;

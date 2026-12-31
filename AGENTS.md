@@ -10,9 +10,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   walkable all the way round (no bushes: the user took the low-poly ones for rocks one can walk through; solid rocks stand there instead, `AddBushRock`; shot `02c_meadow_edge`) (forest kept >= 30 m from the water, unlike the video's far shore), invisible boundary
   at the edge, past it a FOG bank (`FLakeTerrain::FogLayer*`: 4 see-through unlit sheets one behind the other, the
   first two thin ones ~2 m and 0.6 m INSIDE the walkable area so it thickens gradually, sheets fade out within ~4 m of
-  the camera (`M_FogSheet`), the last solid 7 m past the boundary): a close row of 3D trees in its first 0.4-3.6 m (always the simplest version of each model, a tenth of the bark's triangles, every leaf, same bark photo: `ALakeWorld::FogTreeLod`, shots `87i`-`87n`), behind them overlapping pictures of
-  dense 5-tree clumps (`T_TreeClumps`: 8 pictures, repeated, never one picture per tree; Blender `tools/art/tree_clumps.py`,
-  `FLakeTerrain::ClumpRows`); no hills. Bumpy ground (`FLakeTerrain::BumpMetres`, yard flat; no extra triangles). Big ~1 m stones by the house, across the
+  the camera (`M_FogSheet`), the last solid 7 m past the boundary): bare, dead 3D trees in it (FOG TREES below), no hills. Bumpy ground (`FLakeTerrain::BumpMetres`, yard flat; no extra triangles). Big ~1 m stones by the house, across the
   lake and in 3 spots of 3 (`FLakeTerrain::BigStones`; each its own mesh + invisible BOX collider, `ALakeWorld::MakeStoneCollider` /
   `FBigStone`: the player walked through the rocks' convex hulls on the phone; meadow rocks >= 0.55 scale and yard boulders (mossy ones too) get
   boxes too, `Lake.StonesBlock` test). Sky dome `M_Sky` (IsSky: mobile draws the SkyAtmosphere only on one). Trees are 3D only within 50 m or
@@ -60,16 +58,18 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   Trees just inside the fog are half as many as before (forest strip `R < 0.09`).
   TREE PICTURES MUST LOOK LIKE THE 3D TREES (the user saw a tree turn into "another kind of tree" at 50 m): `tools/art/tree_views.py` renders each tree's bare colours + directions from 8 sides
   (`T_TreeViews`, `T_TreeViewsN`), `M_TreeView` turns the picture to the camera, picks the side and lets the game's own sun light it; the simpler 3D versions keep every leaf (`tree_lods.py`), and the leaves' mips keep their
-  coverage. All by `tools/build-tree-views.sh`; test `Lake.TreePictures`; compare shots `80c`, `80d` with `-treenear=5` (all pictures) and `-treenear=300` (all models). Clumps in the fog: `M_TreeCard` / `T_TreeClumps`
-  (`tree_clumps.py`: the twisted trees' leaves grey, then pink-tinted like `MI_QT_Blossom`).
+  coverage. All by `tools/build-tree-views.sh`; test `Lake.TreePictures`; compare shots `80c`, `80d` with `-treenear=5` (all pictures) and `-treenear=300` (all models).
   NO TREE OUTSIDE THE FOG IS EVER A FLAT PICTURE (user's wish, 31 Dec 2026): past the TREES setting's distance (50 / 30 / 15 m) each of them is a simple 3D model of at most 100 triangles made from its own full model
   (`SM_TreeFar_<n>`, `FTreeImpostorRules::FarMesh`, `tools/art/tree_far.py` -> `tools/build-tree-far.sh`: pines = jagged skirts, the others = bunches of two crossed pictures of their own leaves, `M_FoliageFar`), swapped like the pictures were
   (nothing is rebuilt). Castle Defence still uses the pictures. Compare: shots `80c`, `80d` with `-treenear=300` (full models) and `-treenear=5` (simple ones; + `-flattrees` = the old pictures); tests `Lake.TreePictures`, `Lake.GroundCollision`.
-  SIX LEAF COLOURS (user's wish, Lake map only; `World/TreeColours.h`, test `Lake.TreeColours`): green, pink-white, red, violet, violet-blue, blue, the same chance for every tree (pines and the fog's trees too; only the old tree is always green).
+  FOG TREES (user's wish, 31 Dec 2026: simple, scary, no leaves): 5 bare, dead trees modelled from code (`tools/art/dead_trees.py` -> `tools/build-dead-trees.sh` -> `/Game/DeadTree`; 100 triangles near, 21 from ~37 m with thicker branches: user's numbers).
+  ONE row of ~420 real 3D ones (`GetFogTreeLayers`), behind it, deep in the fog, a row of ~430 flat pictures of the same trees (`GetFogPictureLayers`, `dead_tree_pictures.py`, `M_DeadTreeView`; user's wish: not 850 real ones). Those pictures TURN TO THE CAMERA:
+  the older fixed ones of whole clumps looked squashed from the side ("2d in a bad way").
+  Shots `87i`-`87m`, `06b`.
+  SIX LEAF COLOURS (user's wish, Lake map only; `World/TreeColours.h`, test `Lake.TreeColours`): green, pink-white, red, violet, violet-blue, blue, the same chance for every leafy and twisted tree.
+  NO CONIFERS on the Lake any more (user's wish, 31 Dec 2026: all 28 became twisted trees, paid for by the triangles the fog trees save; one would be green, `FBag::DrawFor`). The old tree is always green.
   Drawn from shuffled packs of six (`FBag`, own random streams); each tree carries its colour as 3 floats of custom instance data, read by `M_Foliage` / `M_TreeView` (0 = as the texture; a falling tree gets it as parameter `Recolour`), so no extra draw calls.
-  The clump pictures deep in the fog have the same colours in `tree_clumps.py` (keep in step). All by `tools/build-tree-colours.sh`. Shots `80c`, `80d`, `06b`.
-  WATER: missions 1-7 `M_Water` as it always was, missions 8-14 the user's photo (`M_WaterPhoto`, `SourceArt/Reference/lake_water.jpg` -> `T_WaterPhoto`, `tools/art/lake_water.py` -> `tools/build-lake-water.sh`; `ALakeWorld::IsPhotoWaterOnDay / SetPhotoWater`, test `Lake.PhotoWater`;
-  drawn darker (x 0.36), the game's sun made it pale). Shots `07b`, `01` with `-photowater`.
+  All by `tools/build-tree-colours.sh`. Shots `80c`, `80d`, `06b`.
   BARK (user's photo `SourceArt/Reference/old_tree_bark.jpg`): EVERY tree on every map (lake, castle, fog pictures, the walking tree) wears it:
   `T_QT_Bark` (plain parts quilted into a seamless tile) + tint `photo_bark.TINT`; no extra triangles. The OLD TREE (`SM_OldTree`, `/Game/OldTree`, 12.6 m, modelled
   round the whole photo incl. the bare wood, ~14.5k triangles) stands once in the yard behind the spawn (`ALakeWorld::OldTreeLocal`): solid, fellable,
@@ -536,7 +536,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   touch, `AFPSPlayerController::InputTouch`; a look step > 35% of the screen height in one frame is ignored), FIRE (drag also aims) / JUMP buttons, above FIRE a close group (user's wish): RUN | R | DASH, under them AIM | SWAP
   (R right above SWAP; the nearest one gets the finger, `FTouchControls::GroupButtonAt`), 180° (turn round, left edge; T key / right stick click), TAKE when near a weapon; SWAP skips empty slots (`FArsenal::NextCarriedSlot`); WASD+mouse (Shift run, Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
   Quaternius "Stylized Nature MegaKit" (CC0, `SourceArt/ThirdParty/quaternius/*.glb` in LFS -> `tools/art/thirdparty_trees.py`:
-  one mesh per tree, 512 px textures, LODs on import; leafy + twisted on the meadow, pines in front of the forest; colours: SIX LEAF COLOURS).
+  one mesh per tree, 512 px textures, LODs on import; leafy + twisted on the meadow, twisted in front of the forest; colours: SIX LEAF COLOURS).
 
 ## Workflow (user's preferences)
 Branches: `main` = always the runnable game (what is on the phone; the main checkout
@@ -629,8 +629,8 @@ What is inside: `UnrealPak Saved/StagedBuilds/Android_ASTC/AndroidGame2/Content/
 - `tools/build-hut.sh [--preview]` – Blender (headless) models the chicken-leg hut, then imports it into `/Game/Hut`
 - `tools/build-tree-views.sh` – how the trees look further away: pictures from 8 sides, simpler 3D versions, leaf material, without the rest of the content
 - `tools/build-tree-far.sh` – the simple 3D models the Lake's trees outside the fog are further away, without the rest of the content
-- `tools/build-tree-colours.sh` – the Lake trees' six leaf colours (leaf / picture materials, the pictures in the fog), without the rest of the content
-- `tools/build-lake-water.sh` – the photo water of missions 8-14 (texture + material), without the rest of the content
+- `tools/build-dead-trees.sh` – the bare trees in the Lake's fog, without the rest of the content
+- `tools/build-tree-colours.sh` – the Lake trees' six leaf colours (leaf / picture materials), without the rest of the content
 - `tools/build-hit-shapes.sh` – the creatures' exact hit shapes (`Enemy/CreatureShapes.inl`) from their models; run it after changing a model
 - `tools/build-old-tree.sh` – the old tree + the photo bark on all trees (texture, far-away pictures), without the rest of the content
 - `tools/build-lake-photos.sh` – the Lake's photo ground under the grass, photo footpaths, photo sky and the house's stone walls (textures + their materials), without the rest of the content

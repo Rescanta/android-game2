@@ -18,7 +18,7 @@ def main():
 	tex_dir = os.path.join(bc.GEN, "Textures")
 	bc.import_files([os.path.join(tex_dir, t + ".png") for t in ("T_TreeViews", "T_TreeViewsN")], bc.TEX_DIR)
 	bc.MPC = eal.load_asset(bc.MAT_DIR + "/MPC_Lake")
-	tx = {t: eal.load_asset(bc.TEX_DIR + "/" + t) for t in ("T_TreeViews", "T_TreeViewsN", "T_TreeClumps", "T_QT_Leaves", "T_QT_Pine", "T_QT_LeavesTwisted")}
+	tx = {t: eal.load_asset(bc.TEX_DIR + "/" + t) for t in ("T_TreeViews", "T_TreeViewsN", "T_QT_Leaves", "T_QT_Pine", "T_QT_LeavesTwisted")}
 	for name, tex in list(tx.items()) + [("T_OldLeaves", eal.load_asset(OLD + "T_OldLeaves"))]:
 		bc.texture_settings(name, tex)
 		eal.save_loaded_asset(tex, only_if_is_dirty=False)
@@ -27,7 +27,7 @@ def main():
 	bc.mel.set_material_instance_parent(old_leaves, foliage)
 	bc.mel.update_material_instance(old_leaves)
 	eal.save_loaded_asset(old_leaves, only_if_is_dirty=False)
-	for name in ("M_TreeCard", "M_TreeView", "M_Foliage", "MI_TreeClumps", "MI_QT_Leaves", "MI_QT_Pine", "MI_QT_Blossom"):
+	for name in ("M_TreeView", "M_Foliage", "MI_QT_Leaves", "MI_QT_Pine", "MI_QT_Blossom"):
 		eal.save_asset(bc.MAT_DIR + "/" + name, only_if_is_dirty=False)
 	# Picture meshes, over the old ones.
 	view = eal.load_asset(bc.MAT_DIR + "/M_TreeView")

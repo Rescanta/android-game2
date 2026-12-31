@@ -744,6 +744,71 @@ TArray<int16> SoundSynth::GiantRoar(int32 Variant)
 	return Finish(B, 0.95f);
 }
 
+TArray<int16> SoundSynth::AnacondaRoar(int32 Variant)
+{
+	// A colossal 16 m serpent's roar: deep, guttural reptilian bellow fused with a ferocious rushing hiss,
+	// pushed with saturation and mid-band presence so it carries menacingly even on a phone speaker.
+	FRandomStream Rng(6200 + Variant);
+	const float Voice = 2.4f;
+	const float Tail = 1.5f;
+	TArray<float> Dry = Blank(Voice);
+	FOsc Glottis, Wobble, Sub, Flutter;
+	FResonator F1, F2, F3, Sibilant;
+	FLowPass Breath(1800.f), HissLo(1800.f), HissHi(6800.f);
+	const float Pitch = Rng.FRandRange(56.f, 66.f);
+	const float SibCentre = Rng.FRandRange(3400.f, 4200.f);
+	for (int32 i = 0; i < Dry.Num(); ++i)
+	{
+		const float T = i / Fs;
+		const float A = T / Voice;
+		// Pitch swells up into a fierce snarl, then drops into a low, hissing exhale.
+		const float Contour = A < 0.28f ? FMath::Lerp(0.85f, 1.35f, A / 0.28f)
+			: A < 0.62f ? FMath::Lerp(1.35f, 0.95f, (A - 0.28f) / 0.34f)
+			: FMath::Lerp(0.95f, 0.58f, (A - 0.62f) / 0.38f);
+		const float F0 = Pitch * Contour * (1.f + 0.06f * Wobble.Sine(5.5f) + Rng.FRandRange(-0.04f, 0.04f));
+		const float Snarl = FMath::Clamp(1.f - FMath::Abs(A - 0.42f) / 0.24f, 0.f, 1.f);
+		const float Rattle = 1.f + 0.42f * Flutter.Sine(F0 * 0.35f);
+		const float N = Rng.FRandRange(-1.f, 1.f);
+		// Guttural reptilian throat + breathy rasp.
+		const float X = Glottis.Saw(F0) * Rattle * (0.85f + 0.35f * Snarl) + Breath.Run(N) * (0.65f + 0.85f * Snarl);
+		const float Throat = F1.Run(X, FMath::Lerp(320.f, 560.f, Snarl), 110.f)
+			+ F2.Run(X, FMath::Lerp(820.f, 1280.f, Snarl), 160.f) * 0.7f
+			+ F3.Run(X, 2100.f, 240.f) * 0.3f;
+		const float Rumble = Sub.Sine(F0 * 0.5f) * 0.55f;
+		// Ferocious high-pressure serpent hiss surging at the start and tailing out at the end.
+		const float HissBand = (HissHi.Run(N) - HissLo.Run(N)) + Sibilant.Run(N, SibCentre, 1400.f) * 1.4f;
+		const float HissEnv = 0.38f + 0.45f * FMath::SmoothStep(0.55f, 0.85f, A) + 0.35f * (1.f - FMath::SmoothStep(0.f, 0.25f, A));
+		const float BellowAmp = FMath::Min(T / 0.14f, 1.f) * (A < 0.65f ? 1.f : FMath::Lerp(1.f, 0.12f, (A - 0.65f) / 0.35f));
+		const float OverallAmp = FMath::Min(T / 0.10f, 1.f) * (A < 0.78f ? 1.f : FMath::Lerp(1.f, 0.f, (A - 0.78f) / 0.22f));
+		Dry[i] = ((Throat + Rumble) * BellowAmp + HissBand * HissEnv * 0.42f) * OverallAmp;
+	}
+	// Saturate & lift mid-highs slightly so the reptilian roar punches through clearly on mobile speakers.
+	float DryPeak = 1e-5f;
+	for (const float V : Dry)
+	{
+		DryPeak = FMath::Max(DryPeak, FMath::Abs(V));
+	}
+	for (float& V : Dry)
+	{
+		V = FMath::Tanh(V / DryPeak * 2.1f);
+	}
+	// Outdoor echoes across the lake and treeline.
+	TArray<float> B = Blank(Voice + Tail);
+	static const float Delays[] = { 0.f, 0.24f, 0.49f, 0.82f };
+	static const float Gains[] = { 1.f, 0.36f, 0.22f, 0.12f };
+	for (int32 e = 0; e < 4; ++e)
+	{
+		const int32 Off = int32((Delays[e] + Rng.FRandRange(0.f, 0.025f)) * Fs);
+		FLowPass Dull(FMath::Max(1600.f - 320.f * e, 420.f));
+		for (int32 i = 0; i < Dry.Num() && Off + i < B.Num(); ++i)
+		{
+			const float V = e == 0 ? Dry[i] : Dull.Run(Dry[i]);
+			B[Off + i] += V * Gains[e];
+		}
+	}
+	return Finish(B, 0.95f);
+}
+
 float SoundSynth::Loudness(const TArray<int16>& Pcm)
 {
 	double Sum = 0.0;

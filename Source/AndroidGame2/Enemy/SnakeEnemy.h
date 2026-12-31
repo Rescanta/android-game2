@@ -42,11 +42,14 @@ public:
 	static constexpr float AnacondaBiteDamage = 130.f;
 	/** The golden anaconda (EEnemyKind::Anaconda), Metres long. Call before FinishSpawning. */
 	void MakeAnaconda(float Metres = AnacondaMetres);
-	/** Thickest body radius of the anaconda (cm): the model is ~26 cm wide for 4.14 m. */
-	static float AnacondaRadius(float LengthCm) { return LengthCm * 0.032f; }
+	/** Cross-sectional thickening of the anaconda (1.5x wider and taller while keeping 16 m length and clean S-curves). */
+	static constexpr float AnacondaThickness = 1.5f;
+	/** Thickest body radius of the anaconda (cm): the model is ~26 cm wide for 4.14 m, thickened by AnacondaThickness. */
+	static float AnacondaRadius(float LengthCm) { return LengthCm * 0.032f * AnacondaThickness; }
 	bool UsesModel() const { return Model != nullptr; }
 	int32 NumModelBones() const { return ChainBones.Num(); }
 	const FSnakeBrain& GetBrain() const { return Brain; }
+	const FGiantRoar& GetAnacondaRoar() const { return AnacondaRoar; }
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual FVector GetAimPoint() const override;
@@ -74,6 +77,10 @@ private:
 	FVector SampleSpineWorld(float AlongCm, float BellyOffsetCm, float ProwlLiftCm, float StrikeLiftCm, const class ALakeWorld* Lake) const;
 
 	FSnakeBrain Brain;
+	/** Anaconda roar schedule (first sight, enraged at 65%/30% HP, and periodic during combat). */
+	FGiantRoar AnacondaRoar;
+	bool bInFog = false;
+	float FogEdgeTime = 0.f;
 	/** Hisses when it rears up to strike, and now and then while closing in. */
 	float HissTimer = 2.f;
 	FSnakeBrain::EState LastState = FSnakeBrain::EState::Approach;
