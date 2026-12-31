@@ -74,9 +74,8 @@ struct ANDROIDGAME2_API FGiantBrain
 
 /**
  * The big ones (a giant with his club, the brute with the axe) against another enemy, when one of the two is confused (plain
- * C++, unit tested). Their weapons come down well in front of them and to their LEFT (measured on the models), so close up
- * a blow straight ahead went past the other one: they turn that much to the right, and whoever is too near is pushed out to
- * where the weapon lands.
+ * C++, unit tested). Their weapons come down well in front of them (measured on the models), the club straight ahead, the axe
+ * to the LEFT: the brute turns that much to the right, and whoever is too near is pushed out to where the weapon lands.
  */
 namespace BigFight
 {
@@ -84,7 +83,6 @@ namespace BigFight
 	inline float Might(float Metres) { return Metres / 4.f; }
 	/** From the giant to the thick end of his club as it lands, cm per unit of body scale (2 m of height). */
 	constexpr float ClubReachPerScale = 170.f;
-	constexpr float ClubLeftDeg = 26.f;
 	/** The brute's axe: its blade as it lands. */
 	constexpr float AxeReachCm = 360.f;
 	constexpr float AxeLeftDeg = 25.f;

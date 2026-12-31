@@ -74,7 +74,7 @@ bool FBigOnesFightTest::RunTest(const FString& Parameters)
 {
 	using namespace EnemyFightTestsLocal;
 	FFightWorld Test;
-	// Where the weapons really land on the models: in front and to the left, as BigFight says (new models or clips change that).
+	// Where the weapons really land on the models: in front (the axe to the left), as BigFight says (new models or clips change that).
 	for (const float M : { 6.f, -1.f })
 	{
 		AEnemyCreature* C = Test.Spawn(M, 0.f);
@@ -91,13 +91,52 @@ bool FBigOnesFightTest::RunTest(const FString& Parameters)
 			{
 				const FVector L = C->GetActorTransform().InverseTransformPosition(W->GetComponentTransform().TransformPosition(FVector(0, 0, M > 0.f ? 99.f : 66.f)));
 				const float Left = FMath::RadiansToDegrees(FMath::Atan2(-L.Y, L.X)), Reach = L.Size2D();
-				const float WantLeft = M > 0.f ? BigFight::ClubLeftDeg : BigFight::AxeLeftDeg, WantReach = M > 0.f ? BigFight::ClubReachPerScale * C->GetBodyScale() : BigFight::AxeReachCm;
+				const float WantLeft = M > 0.f ? 0.f : BigFight::AxeLeftDeg, WantReach = M > 0.f ? BigFight::ClubReachPerScale * C->GetBodyScale() : BigFight::AxeReachCm;
 				TestTrue(FString::Printf(TEXT("%s lands %.0f cm away, %.0f deg to the left (BigFight: %.0f, %.0f)"), M > 0.f ? TEXT("club") : TEXT("axe"), Reach, Left, WantReach, WantLeft),
 					FMath::Abs(Left - WantLeft) < 6.f && FMath::Abs(Reach - WantReach) < 50.f);
 				bFound = true;
 			}
 		}
 		TestTrue(TEXT("holds a weapon"), bFound);
+		C->Destroy();
+	}
+
+	// The giant's whole swing: straight over his head and down in front of him, never round a side (the user saw that), onto the ground.
+	{
+		AEnemyCreature* C = Test.Spawn(6.f, 0.f);
+		C->GetModel()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+		C->GetCharacterMovement()->DisableMovement();
+		const float Scale = C->GetBodyScale();
+		for (int32 Step = 0; Step <= 24; ++Step)
+		{
+			const bool bUp = Step <= 8;
+			const float Part = bUp ? Step / 8.f : (Step - 8) / 16.f;
+			C->HoldActionForShots(uint8(bUp ? FGiantBrain::EState::Windup : FGiantBrain::EState::Smash), Part);
+			for (int32 i = 0; i < 6; ++i)
+			{
+				Test.Step();
+			}
+			for (TInlineComponentArray<USceneComponent*> All(C); USceneComponent* W : All)
+			{
+				if (W->GetAttachParent() == C->GetModel() && W->GetAttachSocketName() == TEXT("RightHand"))
+				{
+					const FVector Hand = C->GetActorTransform().InverseTransformPosition(W->GetComponentLocation()) / Scale;
+					const FVector Head = C->GetActorTransform().InverseTransformPosition(W->GetComponentTransform().TransformPosition(FVector(0, 0, 99.f))) / Scale;
+					const float Floor = Head.Z + C->GetSimpleCollisionHalfHeight() / Scale;
+					const FVector Dir = (Head - Hand).GetSafeNormal();
+					const FString Line = FString::Printf(TEXT("%s %.2f: hand %.0f %.0f %.0f, club %.0f %.0f, %.0f over the ground, sideways %.2f, tilt %.0f"), bUp ? TEXT("up") : TEXT("down"), Part, Hand.X, Hand.Y, Hand.Z, Head.X, Head.Y, Floor, Dir.Y, FMath::RadiansToDegrees(FMath::Atan2(-Dir.X, Dir.Z)));
+					AddInfo(Line);
+					if (Step >= 4)
+					{
+						TestTrue(TEXT("The club swings straight: ") + Line, FMath::Abs(Dir.Y) < 0.3f && FMath::Abs(Head.Y) < 45.f);
+					}
+					if (Step == 24)
+					{
+						TestTrue(TEXT("The club lands on the ground right in front of him: ") + Line, FMath::Abs(Head.Y) < 10.f && Floor > -5.f && Floor < 28.f);
+					}
+				}
+			}
+		}
 		C->Destroy();
 	}
 

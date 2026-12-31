@@ -443,6 +443,10 @@ void FWeaponHold::Apply(FCompactPose& Pose) const
 	else if (Turn > 0.f)
 	{
 		TurnHand(Pose, A, Turn, MaxBendDeg, MainWish);
+		if (Rebend > 0.f)
+		{
+			ReachArm(Pose, A, InHand.GetLocation(), (InHand * ToComponent(Pose, A.Hand)).GetLocation(), Pole(MainElbow, G.Fist.bLeft), Rebend, MaxBendDeg, MainWish);
+		}
 	}
 	CloseFist(Pose, G.Fist, MainFist, CantDeg);
 	if (!G2)

@@ -186,6 +186,41 @@ struct ANDROIDGAME2_API FActionClip
 	static constexpr float GiantLandS = 67.f / 60.f;
 	static constexpr float ArcherTurnDeg = 90.f;
 
+	/**
+	 * Which way the club points as the user's clip swings it (the line from the left hand to the right one in it): its tilt
+	 * (0 = upright, + = back over the shoulder, -90 = pointing forward), always straight ahead of him, never to a side. The
+	 * wrists alone can't tell: they twist through the swing, and the club, fixed in the fist, came down to his left.
+	 */
+	static constexpr float GiantLandPitch = -104.f; // the thick end on the ground
+	static float GiantClubPitch(float Time)
+	{
+		static constexpr float Keys[][2] = { { 0.f, -35.f }, { 20.f, -30.f }, { 28.f, 28.f }, { 36.f, 53.f }, { 44.f, 75.f }, { 50.f, 90.f }, { 57.f, 85.f }, { 60.f, 72.f },
+			{ 64.f, -20.f }, { 67.f, GiantLandPitch }, { 105.f, GiantLandPitch }, { 140.f, -35.f } };
+		const float F = Time * 60.f; // clip frame
+		for (int32 i = 1; i < UE_ARRAY_COUNT(Keys); ++i)
+		{
+			if (F < Keys[i][0])
+			{
+				return FMath::Lerp(Keys[i - 1][1], Keys[i][1], FMath::Clamp((F - Keys[i - 1][0]) / (Keys[i][0] - Keys[i - 1][0]), 0.f, 1.f));
+			}
+		}
+		return Keys[UE_ARRAY_COUNT(Keys) - 1][1];
+	}
+	/** His hands come down a little left of his middle: the club points this much to the right then, so that it lands right in front. */
+	static constexpr float GiantLandYaw = 4.f;
+	static float GiantClubYaw(float Time)
+	{
+		const float F = Time * 60.f;
+		return GiantLandYaw * FMath::SmoothStep(60.f, 67.f, F) * (1.f - FMath::SmoothStep(105.f, 140.f, F));
+	}
+
+	/** While the club is down his right elbow points down and back (in the clip outwards: the wrist couldn't bend that far). */
+	static float GiantRebend(float Time)
+	{
+		const float F = Time * 60.f;
+		return FMath::SmoothStep(64.f, 67.f, F) * (1.f - FMath::SmoothStep(105.f, 140.f, F));
+	}
+
 	static FActionClip Giant(FGiantBrain::EState State, float Progress, float ClipLength)
 	{
 		FActionClip A;

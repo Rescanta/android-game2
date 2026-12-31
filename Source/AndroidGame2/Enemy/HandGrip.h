@@ -87,6 +87,9 @@ struct ANDROIDGAME2_API FWeaponHold
 	/** 0..1: the main hand goes up / down to the other hand's height (a bow drawn at the cheek). */
 	float LevelWithOther = 0.f;
 
+	/** 0..1: the main hand stays where the clip has it, but the elbow goes to MainElbow, so that the wrist can point the weapon there. */
+	float Rebend = 0.f;
+
 	/** The other hand: 0 = as the clip has it, 1 = on its handle, which it may slide along (weapon cm). */
 	float OtherReach = 0.f;
 	FVector SlideAxis = FVector::ZeroVector;

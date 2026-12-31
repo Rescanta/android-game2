@@ -1368,6 +1368,15 @@ void AEnemyCreature::HoldWeapon(const FPose& P, float ActionWeight)
 		Hold.Aim = FRotator(P.HeldPitch, 0.f, Axe ? WeaponGripRules::BossAxeRollDeg : WeaponGripRules::ClubRollDeg).Quaternion();
 		Hold.bFreeRoll = Hold.bOtherFreeRoll = true;
 		Hold.Turn = bHeld ? 1.f - ActionWeight : 0.f; // in the user's clips the hands swing it themselves...
+		if (Club && bHeld && P.ActionSeq && JumpTime < 0.f)
+		{
+			// ...but the club goes straight over his head and down in front of him.
+			const float W = P.Action.Weight;
+			Hold.Aim = FRotator(FMath::Lerp(P.HeldPitch, FActionClip::GiantClubPitch(P.Action.Time), W), FActionClip::GiantClubYaw(P.Action.Time) * W, WeaponGripRules::ClubRollDeg * (1.f - W)).Quaternion();
+			Hold.Turn = 1.f;
+			Hold.Rebend = FActionClip::GiantRebend(P.Action.Time) * W;
+			Hold.MaxBendDeg = 80.f;
+		}
 		Hold.MainFist = bHeld ? 1.f : 0.f;
 		Hold.OtherReach = Hold.OtherFist = bHeld ? P.ActionSeq ? P.Action.Weight : 0.f : 0.f; // ...both of them
 		Hold.SlideAxis = FVector::UpVector;
@@ -2196,7 +2205,7 @@ void AEnemyCreature::TurnToStrike(float DeltaSeconds, float Speed)
 	if (const AEnemyBase* Foe = FoeToFight())
 	{
 		FRotator Want = (Foe->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation();
-		Want.Yaw += bCastleBossBrute ? BigFight::AxeLeftDeg : BigFight::ClubLeftDeg;
+		Want.Yaw += bCastleBossBrute ? BigFight::AxeLeftDeg : 0.f;
 		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Want, DeltaSeconds, Speed));
 	}
 }
