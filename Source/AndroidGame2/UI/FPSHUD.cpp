@@ -1884,8 +1884,8 @@ void AFPSHUD::DrawSpecialChoice()
 		Text(TEXT("When do you want it?"), FVector2D(W * 0.5f, H * 0.475f), 1.5f, FLinearColor::White);
 		const FVector2D A(W * 0.5f - Size.X - 20.f * S, Y), B(W * 0.5f + 20.f * S, Y);
 		NewGameRect = FBox2D(A, A + Size);
-		AddButton(NewGameRect, FString::Printf(TEXT("MISSIONS 1 - %d"), SpecialRules::HalfDays), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::FirstHalf), true, true, 2.f);
-		AddButton(FBox2D(B, B + Size), FString::Printf(TEXT("MISSIONS %d - %d"), SpecialRules::HalfDays + 1, SpecialRules::LastDay), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::LastHalf), true, true, 2.f);
+		AddButton(NewGameRect, FString::Printf(TEXT("First %d missions"), SpecialRules::HalfDays), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::FirstHalf), true, true, 2.f);
+		AddButton(FBox2D(B, B + Size), FString::Printf(TEXT("Last %d missions"), SpecialRules::LastDay - SpecialRules::HalfDays), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::LastHalf), true, true, 2.f);
 		Text(TEXT("gone after that"), FVector2D(A.X + Size.X * 0.5f, Y + Size.Y + 30.f * S), 0.95f, Soft);
 		Text(TEXT("not before that"), FVector2D(B.X + Size.X * 0.5f, Y + Size.Y + 30.f * S), 0.95f, Soft);
 	}
@@ -3448,22 +3448,23 @@ void AFPSHUD::DrawSettings()
 			}
 		}
 
-		// 1-2: Enemies & Trees (LOW / MEDIUM / HIGHEST)
+		// 1-2: Enemies (LOW / MEDIUM / HIGHEST) & Trees (LOW / MEDIUM / HIGHER / HIGHEST)
 		{
-			const EGraphicsQuality Order[] = { EGraphicsQuality::Low, EGraphicsQuality::Medium, EGraphicsQuality::Highest };
-			const float BtnW = (TotalW - 2.f * Gap) / 3.f;
-			auto QualityRow = [&](float Y, const TCHAR* Label, EMenuButton Which, EGraphicsQuality Current)
+			using EQ = EGraphicsQuality;
+			auto QualityRow = [&](float Y, const TCHAR* Label, EMenuButton Which, EGraphicsQuality Current, std::initializer_list<EGraphicsQuality> Choices)
 			{
+				const TArray<EGraphicsQuality> Order(Choices);
+				const float BtnW = (TotalW - (Order.Num() - 1) * Gap) / Order.Num();
 				Text(Label, FVector2D(LabelX, Y - 22.f * UIScale), 1.4f, White, false);
-				for (int32 i = 0; i < 3; ++i)
+				for (int32 i = 0; i < Order.Num(); ++i)
 				{
 					const EGraphicsQuality Q = Order[i];
 					const FVector2D P(StartX + i * (BtnW + Gap), Y - BtnH * 0.5f);
 					AddButton(FBox2D(P, P + FVector2D(BtnW, BtnH)), FGameSettings::GraphicsLabel(Q), Which, int32(Q), Current == Q, true, 1.3f);
 				}
 			};
-			QualityRow(RowY(1), TEXT("ENEMIES"), EMenuButton::EnemyQuality, S.Enemies);
-			QualityRow(RowY(2), TEXT("TREES"), EMenuButton::TreeQuality, S.Trees);
+			QualityRow(RowY(1), TEXT("ENEMIES"), EMenuButton::EnemyQuality, S.Enemies, { EQ::Low, EQ::Medium, EQ::Highest });
+			QualityRow(RowY(2), TEXT("TREES"), EMenuButton::TreeQuality, S.Trees, { EQ::Low, EQ::Medium, EQ::Higher, EQ::Highest });
 		}
 
 		// 3: Shadows (OFF / LOW / HIGH)

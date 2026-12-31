@@ -3,27 +3,27 @@
 #include "CoreMinimal.h"
 
 /**
- * The Lake map's leaf colours (user's wish): green, pink-white, red, violet, violet-blue and blue, each with the same chance on every leafy
+ * The Lake map's leaf colours (user's wish): green, pink-white, deep green, golden yellow, orange and maple red (natural ones only; bright red, violets and blue looked weird), each with the same chance on every leafy
  * and twisted tree. The conifers ("Pine"; the user's "eglės") are ALL green (10 on the Lake), and so is the old tree from the user's photo. Plain C++, unit tested. A tree carries its colour as 3 floats of custom data on its
  * instances (3D model and picture alike), read by M_Foliage / M_TreeView: leaf colour = brightness of the texture x these; 0 = as the texture is.
  */
 struct ANDROIDGAME2_API FTreeColours
 {
-	enum class EColour : uint8 { Green, PinkWhite, Red, Violet, VioletBlue, Blue, Num };
+	enum class EColour : uint8 { Green, PinkWhite, DeepGreen, Gold, Orange, MapleRed, Num };
 	enum class EKind : uint8 { Leafy, Twisted, Pine };
 	static constexpr int32 NumColours = int32(EColour::Num);
 	static constexpr int32 NumFloats = 3;
 
-	/** The leaves' own colour (linear); the sun makes them lighter on screen (the user's numbers themselves came out lilac: tuned on mission 1's pictures). */
+	/** The leaves' own colour (linear); the sun makes them lighter on screen. */
 	static FLinearColor Leaf(EColour C)
 	{
 		switch (C)
 		{
 		case EColour::PinkWhite: return FLinearColor(0.786f, 0.378f, 0.535f);
-		case EColour::Red: return FLinearColor(0.29f, 0.f, 0.f); // in full sun on screen the user's rgb(225, 33, 32)
-		case EColour::Violet: return FLinearColor(0.054f, 0.001f, 0.24f); // in full sun on screen the user's rgb(129, 7, 221)
-		case EColour::VioletBlue: return FLinearColor(0.0135f, 0.001f, 0.17f); // in full sun on screen the user's rgb(65, 13, 204)
-		case EColour::Blue: return FLinearColor(0.003f, 0.055f, 0.33f);
+		case EColour::DeepGreen: return FLinearColor(0.035f, 0.105f, 0.012f);
+		case EColour::Gold: return FLinearColor(0.42f, 0.215f, 0.008f);
+		case EColour::Orange: return FLinearColor(0.35f, 0.092f, 0.006f);
+		case EColour::MapleRed: return FLinearColor(0.17f, 0.018f, 0.009f);
 		default: return FLinearColor(0.097f, 0.207f, 0.f);
 		}
 	}

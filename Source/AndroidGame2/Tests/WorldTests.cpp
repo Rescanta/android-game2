@@ -194,7 +194,7 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 	if (TestNotNull(TEXT("Tree 3D/2D swapper exists"), Lake->GetTreeSwap()))
 	{
 		const UTreeImpostorComponent* Swap = Lake->GetTreeSwap();
-		// (HIGHEST shows full models up to 200 m, nearly the whole map: checked here with 50 m)
+		// (HIGHEST shows full models on the whole map: checked here with 50 m)
 		Lake->GetTreeSwap()->SetNearMetres(50.f);
 		Lake->GetTreeSwap()->Update(Lake->GetPlayerSpawnTransform().GetLocation() + FVector(0, 0, 170.f), false, FVector::ForwardVector);
 		AddInfo(FString::Printf(TEXT("Trees: %d, %d as 3D models round the spawn"), Swap->NumTrees(), Swap->Num3D()));

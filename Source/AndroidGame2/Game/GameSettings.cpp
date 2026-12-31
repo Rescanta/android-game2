@@ -194,6 +194,7 @@ const TCHAR* FGameSettings::GraphicsLabel(EGraphicsQuality Quality)
 	{
 	case EGraphicsQuality::Low: return TEXT("LOW");
 	case EGraphicsQuality::Medium: return TEXT("MEDIUM");
+	case EGraphicsQuality::Higher: return TEXT("HIGHER");
 	default: return TEXT("HIGHEST");
 	}
 }
@@ -343,7 +344,8 @@ float FGameSettings::TreeNearMetres(EGraphicsQuality Quality, bool bLake)
 	{
 	case EGraphicsQuality::Low: return 15.f;
 	case EGraphicsQuality::Medium: return 30.f;
-	default: return bLake ? 200.f : 50.f;
+	case EGraphicsQuality::Higher: return bLake ? 125.f : 50.f;
+	default: return bLake ? WholeMapMetres : 50.f;
 	}
 }
 
@@ -441,6 +443,7 @@ void FGameSettings::Clamp()
 	EnemyCount = FMath::Clamp(EnemyCount, 0.f, MaxEnemyCount);
 	Grass = EGrassQuality(FMath::Clamp(int32(Grass), 0, int32(EGrassQuality::Count) - 1));
 	Enemies = EGraphicsQuality(FMath::Clamp(int32(Enemies), 0, int32(EGraphicsQuality::Count) - 1));
+	if (Enemies == EGraphicsQuality::Higher) { Enemies = EGraphicsQuality::Highest; } // (they have no HIGHER)
 	Trees = EGraphicsQuality(FMath::Clamp(int32(Trees), 0, int32(EGraphicsQuality::Count) - 1));
 	Resolution = EResolution(FMath::Clamp(int32(Resolution), 0, int32(EResolution::Count) - 1));
 	Shadows = EShadowQuality(FMath::Clamp(int32(Shadows), 0, int32(EShadowQuality::Count) - 1));
