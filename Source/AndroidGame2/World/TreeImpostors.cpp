@@ -46,6 +46,11 @@ int32 FTreeImpostorRules::PictureFor(const FString& MeshName)
 	return INDEX_NONE;
 }
 
+FString FTreeImpostorRules::FarMesh(int32 Picture)
+{
+	return Picture >= 0 && Picture < NumPictures ? FString::Printf(TEXT("/Game/Lake/Meshes/SM_TreeFar_%d.SM_TreeFar_%d"), Picture, Picture) : FString();
+}
+
 UTreeImpostorComponent::UTreeImpostorComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;

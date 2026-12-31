@@ -992,6 +992,7 @@ void ALakeWorld::LoadAssets()
 	NicePine.Reset();
 	NiceTwisted.Reset();
 	DeadTrees.Reset();
+	DeadTreeCards.Reset();
 	GrassMeshes.Reset();
 	if (bLake || bCastle)
 	{
@@ -1164,6 +1165,8 @@ void ALakeWorld::LoadNatureAssets()
 	{
 		const FString Path = FString::Printf(TEXT("/Game/DeadTree/SM_DeadTree_%d.SM_DeadTree_%d"), i, i);
 		if (UStaticMesh* T = LoadAsset<UStaticMesh>(*Path)) { DeadTrees.Add(T); }
+		const FString Card = FString::Printf(TEXT("/Game/DeadTree/SM_DeadTreeCard_%d.SM_DeadTreeCard_%d"), i, i);
+		if (UStaticMesh* T = LoadAsset<UStaticMesh>(*Card)) { DeadTreeCards.Add(T); }
 	}
 	GrassCardMesh = LoadAsset<UStaticMesh>(TEXT("/Game/Lake/Meshes/SM_GrassCard.SM_GrassCard"));
 	for (const TCHAR* Kind : { TEXT("SM_GrassTuft"), TEXT("SM_GrassTuftFar") })
@@ -1745,7 +1748,7 @@ void ALakeWorld::BuildVegetation()
 	// Downloaded trees (each tree one mesh: bark + leaves, LODs further away), one instanced component per model.
 	// Kinds: 0 leafy meadow tree, 1 pink blossom (twisted tree), 2 pine (none on the Lake any more).
 	const bool bNice = NiceLeafy.Num() > 0 && NicePine.Num() > 0 && NiceTwisted.Num() > 0 && MatNiceBark && MatNiceLeaves;
-	TMap<UStaticMesh*, TArray<FTransform>> NiceT, FogT; // (FogT: the bare trees in the fog)
+	TMap<UStaticMesh*, TArray<FTransform>> NiceT, FogT, FogPictureT; // (FogT: the bare trees in the fog, FogPictureT: those behind them, only pictures)
 	TArray<FTransform> TrunkCollideT; // invisible trunks so the player and creatures bump into the trees
 	int32 NiceCount = 0;
 	// Leaf colours (user's wish: six, the same chance for each; pines always green), from packs of their own so the trees themselves stay where they are.
@@ -1941,7 +1944,7 @@ void ALakeWorld::BuildVegetation()
 		}
 	}
 
-	// Bare, dead 3D trees in the fog, close together all the way round, in two rows (FLakeTerrain::FogTrees*). Past the boundary nobody
+	// Bare, dead trees in the fog, close together all the way round: a row of 3D ones, behind it one of pictures (user's wish; FLakeTerrain::FogTrees*). Past the boundary nobody
 	// reaches them: no trunk collision.
 	if (bNice)
 	{
@@ -1956,7 +1959,14 @@ void ALakeWorld::BuildVegetation()
 				const FVector2D P = Terrain.PointAt(Theta, Terrain.BoundaryDistance(Theta) + D);
 				const int32 Which = FMath::Min(int32(R.FRand() * DeadTrees.Num()), DeadTrees.Num() - 1);
 				const float Lean = R.FRandRange(-5.f, 5.f), Scale = R.FRandRange(0.95f, 1.4f), Yaw = R.FRandRange(0.f, 360.f); // (as many numbers as ever, or the trees in the yard would move)
-				if (DeadTrees.IsValidIndex(Which))
+				if (bDeep)
+				{
+					if (DeadTreeCards.IsValidIndex(Which))
+					{
+						FogPictureT.FindOrAdd(DeadTreeCards[Which]).Add(FTransform(FRotator(0.f, Yaw, 0.f), GroundPoint(P, -0.1f), FVector(Scale)));
+					}
+				}
+				else if (DeadTrees.IsValidIndex(Which))
 				{
 					FogT.FindOrAdd(DeadTrees[Which]).Add(FTransform(FRotator(Lean, Yaw, 0.f), GroundPoint(P, -0.1f), FVector(Scale)));
 				}
@@ -2009,27 +2019,35 @@ void ALakeWorld::BuildVegetation()
 		++NiceCount;
 	}
 
-	// Each downloaded tree is its real 3D model near the camera (and where the sniper points), a picture elsewhere.
+	// Each downloaded tree is its real 3D model near the camera (and where the sniper points), a simple 3D one of ~100 triangles
+	// elsewhere (user's wish: no tree outside the fog turns into a flat picture; tools/art/tree_far.py). Without these models, or
+	// with -flattrees to compare, it is a picture as before.
+	auto MakeFarLayer = [&](int32 Picture) -> UInstancedStaticMeshComponent*
+	{
+		const FString Path = FTreeImpostorRules::FarMesh(Picture);
+		if (Path.IsEmpty())
+		{
+			return nullptr;
+		}
+		UMaterialInterface* CardMat = nullptr; // (the simple model brings its two materials)
+		UStaticMesh* Mesh = FParse::Param(FCommandLine::Get(), TEXT("flattrees")) ? nullptr : LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!Mesh)
+		{
+			Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Lake/Meshes/SM_TreeCard_%d.SM_TreeCard_%d"), Picture, Picture), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			CardMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_TreeView.M_TreeView"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			if (!Mesh || !CardMat)
+			{
+				return nullptr;
+			}
+		}
+		UInstancedStaticMeshComponent* Layer = MakeFoliage(Mesh, CardMat, false, false, 0.f);
+		Layer->SetNumCustomDataFloats(FTreeColours::NumFloats);
+		return Layer;
+	};
 	TArray<UInstancedStaticMeshComponent*> ModelLayers, PictureLayers;
 	TArray<UTreeImpostorComponent::FTree> Trees;
-	TArray<UStaticMesh*> PictureMeshes;
-	for (int32 i = 0; i < FTreeImpostorRules::NumPictures; ++i)
-	{
-		const FString Path = FString::Printf(TEXT("/Game/Lake/Meshes/SM_TreeCard_%d.SM_TreeCard_%d"), i, i);
-		PictureMeshes.Add(LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet));
-	}
-	UMaterialInterface* CardMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_TreeView.M_TreeView"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	for (int32 i = 0; i < PictureMeshes.Num(); ++i)
-	{
-		UInstancedStaticMeshComponent* Layer = nullptr;
-		if (PictureMeshes[i] && CardMat)
-		{
-			Layer = MakeFoliage(PictureMeshes[i], CardMat, false, false, 0.f);
-			Layer->SetNumCustomDataFloats(FTreeColours::NumFloats);
-		}
-		PictureLayers.Add(Layer);
-	}
 	FogTreeLayers.Reset();
+	FogPictureLayers.Reset();
 	int32 FogCount = 0;
 	for (const TPair<UStaticMesh*, TArray<FTransform>>& Pair : FogT)
 	{
@@ -2037,6 +2055,12 @@ void ALakeWorld::BuildVegetation()
 		Layer->AddInstances(Pair.Value, false, true, false);
 		FogTreeLayers.Add(Layer);
 		FogCount += Pair.Value.Num();
+	}
+	for (const TPair<UStaticMesh*, TArray<FTransform>>& Pair : FogPictureT)
+	{
+		UHierarchicalInstancedStaticMeshComponent* Layer = MakeFoliage(Pair.Key, Pair.Key->GetMaterial(0), false, false, 0.f);
+		Layer->AddInstances(Pair.Value, false, true, false);
+		FogPictureLayers.Add(Layer);
 	}
 	{
 		for (TPair<UStaticMesh*, TArray<FTransform>>& Pair : NiceT)
@@ -2053,7 +2077,9 @@ void ALakeWorld::BuildVegetation()
 				Layer->SetMaterial(1, OldTree->GetMaterial(1));
 			}
 			const int32 Model = ModelLayers.Add(Layer);
-			const int32 Picture = FTreeImpostorRules::PictureFor(Pair.Key->GetName());
+			// (none: always 3D)
+			UInstancedStaticMeshComponent* Far = MakeFarLayer(FTreeImpostorRules::PictureFor(Pair.Key->GetName()));
+			const int32 Picture = Far ? PictureLayers.Add(Far) : INDEX_NONE;
 			const TArray<FLinearColor>* Leafage = NiceColour.Find(Pair.Key); // (none: the old tree, green)
 			for (int32 i = 0; i < Pair.Value.Num(); ++i)
 			{
@@ -2079,7 +2105,7 @@ void ALakeWorld::BuildVegetation()
 				Tree.Picture = Picture;
 				Tree.Transform = T;
 				Tree.Leaves = Colour;
-				Tree.CardTransform = T; // the picture has the model's true size and foot (tools/art/tree_views.py)
+				Tree.CardTransform = T; // the simple model (or picture) has the model's true size and foot
 				Trees.Add(Tree);
 			}
 		}

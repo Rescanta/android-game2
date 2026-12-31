@@ -59,9 +59,13 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   TREE PICTURES MUST LOOK LIKE THE 3D TREES (the user saw a tree turn into "another kind of tree" at 50 m): `tools/art/tree_views.py` renders each tree's bare colours + directions from 8 sides
   (`T_TreeViews`, `T_TreeViewsN`), `M_TreeView` turns the picture to the camera, picks the side and lets the game's own sun light it; the simpler 3D versions keep every leaf (`tree_lods.py`), and the leaves' mips keep their
   coverage. All by `tools/build-tree-views.sh`; test `Lake.TreePictures`; compare shots `80c`, `80d` with `-treenear=5` (all pictures) and `-treenear=300` (all models).
-  FOG TREES (user's wish, 31 Dec 2026: simple, scary, no leaves): 5 bare, dead trees modelled from code (`tools/art/dead_trees.py` -> `tools/build-dead-trees.sh` -> `/Game/DeadTree`; ~290 triangles, 82 from ~15 m, 21 from ~37 m, with thicker branches), ALL 852 real 3D in two rows
-  (`FLakeTerrain::FogTrees*`, layers `GetFogTreeLayers`). The flat pictures of tree clumps that stood behind the first row are gone: seen from the side they looked squashed.
-  Triangles of the fog + those 28 trees, all directions, mean of 217 places, TREES HIGHEST: ~50k before, ~36k now, the heaviest place 79k as before; with all round + turned trees ~59k -> ~52k, heaviest 99k -> 85k (without the 21-triangle version it was ~94k: a far-away tree used to be a picture of 2). Shots `87i`-`87m`, `06b`.
+  NO TREE OUTSIDE THE FOG IS EVER A FLAT PICTURE (user's wish, 31 Dec 2026): past the TREES setting's distance (50 / 30 / 15 m) each of them is a simple 3D model of at most 100 triangles made from its own full model
+  (`SM_TreeFar_<n>`, `FTreeImpostorRules::FarMesh`, `tools/art/tree_far.py` -> `tools/build-tree-far.sh`: pines = jagged skirts, the others = bunches of two crossed pictures of their own leaves, `M_FoliageFar`), swapped like the pictures were
+  (nothing is rebuilt). Castle Defence still uses the pictures. Compare: shots `80c`, `80d` with `-treenear=300` (full models) and `-treenear=5` (simple ones; + `-flattrees` = the old pictures); tests `Lake.TreePictures`, `Lake.GroundCollision`.
+  FOG TREES (user's wish, 31 Dec 2026: simple, scary, no leaves): 5 bare, dead trees modelled from code (`tools/art/dead_trees.py` -> `tools/build-dead-trees.sh` -> `/Game/DeadTree`; 100 triangles near, 21 from ~37 m with thicker branches: user's numbers).
+  ONE row of ~420 real 3D ones (`GetFogTreeLayers`), behind it, deep in the fog, a row of ~430 flat pictures of the same trees (`GetFogPictureLayers`, `dead_tree_pictures.py`, `M_DeadTreeView`; user's wish: not 850 real ones). Those pictures TURN TO THE CAMERA:
+  the older fixed ones of whole clumps looked squashed from the side ("2d in a bad way").
+  Shots `87i`-`87m`, `06b`.
   SIX LEAF COLOURS (user's wish, Lake map only; `World/TreeColours.h`, test `Lake.TreeColours`): green, pink-white, red, violet, violet-blue, blue, the same chance for every leafy and twisted tree.
   NO CONIFERS on the Lake any more (user's wish, 31 Dec 2026: all 28 became twisted trees, paid for by the triangles the fog trees save; one would be green, `FBag::DrawFor`). Of the round leafy trees 2 of every 3 became twisted too (`RoundTrees` in `BuildVegetation`): 56 twisted, 10 round. The old tree is always green.
   Drawn from shuffled packs of six (`FBag`, own random streams); each tree carries its colour as 3 floats of custom instance data, read by `M_Foliage` / `M_TreeView` (0 = as the texture; a falling tree gets it as parameter `Recolour`), so no extra draw calls.
@@ -624,6 +628,7 @@ What is inside: `UnrealPak Saved/StagedBuilds/Android_ASTC/AndroidGame2/Content/
 - `tools/build-content.sh` – regenerate procedural art + rebuild `/Game/Lake` and `/Game/Maps/Lake` (headless)
 - `tools/build-hut.sh [--preview]` – Blender (headless) models the chicken-leg hut, then imports it into `/Game/Hut`
 - `tools/build-tree-views.sh` – how the trees look further away: pictures from 8 sides, simpler 3D versions, leaf material, without the rest of the content
+- `tools/build-tree-far.sh` – the simple 3D models the Lake's trees outside the fog are further away, without the rest of the content
 - `tools/build-dead-trees.sh` – the bare trees in the Lake's fog, without the rest of the content
 - `tools/build-tree-colours.sh` – the Lake trees' six leaf colours (leaf / picture materials), without the rest of the content
 - `tools/build-hit-shapes.sh` – the creatures' exact hit shapes (`Enemy/CreatureShapes.inl`) from their models; run it after changing a model

@@ -53,8 +53,10 @@ namespace
 
 namespace WorldTestsLocal
 {
+	bool IsFarTree(const FString& Name) { return Name.StartsWith(TEXT("SM_TreeCard_")) || Name.StartsWith(TEXT("SM_TreeFar_")); }
 	bool IsTreeModel(const FString& Name) { return Name.StartsWith(TEXT("SM_QT_")) || Name == TEXT("SM_OldTree"); }
 }
+using WorldTestsLocal::IsFarTree;
 using WorldTestsLocal::IsTreeModel;
 
 /** The footpaths are drawn right up to where the grass tufts begin (FLakeTerrain::PathEdgeMetres): no brown under the grass, no grass photo on the path. */
@@ -165,7 +167,7 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 			RingInstances += ISM->GetInstanceCount(); // the grass patch round the camera, budgeted below
 			continue;
 		}
-		if (ISM->GetStaticMesh() && ISM->GetStaticMesh()->GetName().StartsWith(TEXT("SM_TreeCard_")))
+		if (ISM->GetStaticMesh() && IsFarTree(ISM->GetStaticMesh()->GetName()))
 		{
 			PictureInstances += ISM->GetInstanceCount();
 		}
@@ -207,10 +209,24 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 			for (const UInstancedStaticMeshComponent* ISM : All)
 			{
 				const FString Name = ISM->GetStaticMesh() ? ISM->GetStaticMesh()->GetName() : FString();
-				N += (IsTreeModel(Name) || Name.StartsWith(TEXT("SM_TreeCard_"))) ? ISM->GetInstanceCount() : 0;
+				N += (IsTreeModel(Name) || IsFarTree(Name)) ? ISM->GetInstanceCount() : 0;
 			}
 			return N;
 		};
+		// User's wish: no tree outside the fog is ever a flat picture.
+		int32 Outside = 0;
+		for (const UTreeImpostorComponent::FTree& Standing : Swap->GetTrees())
+		{
+			const FVector Spot = Standing.Transform.GetLocation() - Lake->GetActorLocation();
+			if (Lake->GetTerrain().IsWalkable(Spot.X / 100.f, Spot.Y / 100.f))
+			{
+				const UInstancedStaticMeshComponent* FarLayer = Swap->GetPictureLayer(Standing.Picture);
+				const UStaticMesh* FarModel = FarLayer ? FarLayer->GetStaticMesh() : nullptr;
+				TestTrue(TEXT("A tree outside the fog stays 3D far away"), FarModel && FarModel->GetName().StartsWith(TEXT("SM_TreeFar_")));
+				++Outside;
+			}
+		}
+		TestTrue(*FString::Printf(TEXT("%d trees outside the fog"), Outside), Outside > 40);
 		const int32 Before = CountTrees();
 		Mut->Update(FVector(0, 0, 500000.f), false, FVector::ForwardVector);
 		TestEqual(TEXT("Far away: every tree is a picture"), Mut->Num3D(), 0);
@@ -228,7 +244,7 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 			{
 				const FString Name = H->GetStaticMesh() ? H->GetStaticMesh()->GetName() : FString();
 				// Up to date, or rebuilding (async: the engine loop finishes it); never left with the stale tree.
-				if ((IsTreeModel(Name) || Name.StartsWith(TEXT("SM_TreeCard_"))) && !H->IsTreeFullyBuilt() && !H->IsAsyncBuilding())
+				if ((IsTreeModel(Name) || IsFarTree(Name)) && !H->IsTreeFullyBuilt() && !H->IsAsyncBuilding())
 				{
 					return false;
 				}
@@ -253,13 +269,13 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("2D grass round the spawn, within budget"), Far > 1000 && Far <= FGrassFarRules::Spec().ExpectedCount() * 1.1f);
 	}
 	TestTrue(TEXT("All grass within the phone budget"), RingInstances < 25000);
-	// The trees in the fog: bare, dead 3D ones (user's wish), no leaves, no pictures; very simple, simpler still far away.
+	// The trees in the fog: bare, dead 3D ones (user's wish), no leaves; 100 triangles, simpler still far away.
 	int32 FogTrees = 0;
 	for (const UHierarchicalInstancedStaticMeshComponent* Layer : Lake->GetFogTreeLayers())
 	{
 		const UStaticMesh* Mesh = Layer->GetStaticMesh();
 		TestTrue(TEXT("A bare tree"), Mesh->GetName().StartsWith(TEXT("SM_DeadTree_")) && Layer->GetNumMaterials() == 1);
-		TestTrue(TEXT("Few triangles"), Mesh->GetNumLODs() == 3 && Mesh->GetNumTriangles(0) <= 350 && Mesh->GetNumTriangles(1) <= 100 && Mesh->GetNumTriangles(2) <= 24);
+		TestTrue(TEXT("Few triangles"), Mesh->GetNumLODs() == 2 && Mesh->GetNumTriangles(0) <= 100 && Mesh->GetNumTriangles(1) <= 24);
 		for (int32 i = 0; i < Layer->GetInstanceCount(); ++i, ++FogTrees)
 		{
 			FTransform At;
@@ -268,7 +284,14 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 		}
 	}
 	AddInfo(FString::Printf(TEXT("%d bare trees in the fog"), FogTrees));
-	TestTrue(TEXT("Trees in the fog all the way round (tools/build-dead-trees.sh)"), FogTrees > 400);
+	TestTrue(TEXT("Trees in the fog all the way round (tools/build-dead-trees.sh)"), FogTrees > 380 && FogTrees < 460);
+	int32 FogPictures = 0;
+	for (const UHierarchicalInstancedStaticMeshComponent* Layer : Lake->GetFogPictureLayers())
+	{
+		TestTrue(TEXT("A picture of a bare tree"), Layer->GetStaticMesh()->GetName().StartsWith(TEXT("SM_DeadTreeCard_")) && Layer->GetStaticMesh()->GetNumTriangles(0) == 2);
+		FogPictures += Layer->GetInstanceCount();
+	}
+	TestTrue(TEXT("Behind them a row of pictures"), FogPictures > 380);
 	TestEqual(TEXT("Five kinds"), Lake->GetFogTreeLayers().Num(), 5);
 	// While aiming: flat 2D grass on every grass spot of the map, laid out bit by bit and hidden until then.
 	if (UGrassFieldComponent* Field = Lake->GetGrassField(); TestNotNull(TEXT("2D grass for aiming"), Field))
@@ -385,6 +408,17 @@ bool FTreePicturesTest::RunTest(const FString& Parameters)
 		TestTrue(*(Path + TEXT(": picture as tall as the tree")), FMath::Abs(T.Max.Z - C.Max.Z) < 0.03f * T.GetSize().Z && FMath::Abs(T.Min.Z - C.Min.Z) < 5.f);
 		TestTrue(*(Path + TEXT(": picture as wide as the tree")), C.Max.X >= FMath::Max(T.Max.X, -T.Min.X) - 1.f && C.Max.X <= 1.45f * FMath::Max3(T.Max.X, -T.Min.X, FMath::Max(T.Max.Y, -T.Min.Y)));
 		TestEqual(*(Path + TEXT(": only bark and leaves")), Tree->GetStaticMaterials().Num(), 2);
+		// The simple 3D model it is far away on the Lake (tools/build-tree-far.sh).
+		const UStaticMesh* Far = LoadObject<UStaticMesh>(nullptr, *FTreeImpostorRules::FarMesh(Picture));
+		if (TestNotNull(*(Path + TEXT(": simple model")), Far))
+		{
+			const FBox F = Far->GetBoundingBox();
+			TestTrue(*FString::Printf(TEXT("%s: %d triangles far away"), *Path, Far->GetNumTriangles(0)), Far->GetNumTriangles(0) > 50 && Far->GetNumTriangles(0) <= FTreeImpostorRules::FarTriangles);
+			TestTrue(*(Path + TEXT(": the simple model is as big")), FMath::Abs(T.Max.Z - F.Max.Z) < 0.12f * T.GetSize().Z && FMath::Abs(T.Min.Z - F.Min.Z) < 40.f
+				&& FMath::Abs(F.GetSize().X - T.GetSize().X) < 0.25f * T.GetSize().X && FMath::Abs(F.GetSize().Y - T.GetSize().Y) < 0.25f * T.GetSize().Y);
+			TestEqual(*(Path + TEXT(": the simple model: bark and leaves")), Far->GetStaticMaterials().Num(), 2);
+			TestTrue(*(Path + TEXT(": its leaves are the far ones")), Far->GetMaterial(1) && Far->GetMaterial(1)->GetName().StartsWith(TEXT("MI_Far")));
+		}
 		// The leaves (section 1) are never thinned out.
 		for (int32 Lod = 1; Lod < Tree->GetNumLODs(); ++Lod)
 		{

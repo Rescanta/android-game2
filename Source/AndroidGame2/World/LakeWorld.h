@@ -164,10 +164,12 @@ public:
 
 	/** The grass: procedural tufts (SM_GrassTuft_<n>, M_Grass with wind) in a dense patch that follows the camera. */
 	UGrassRingComponent* GetGrassRing() const { return GrassRing; }
-	/** Which version of their model the bare trees in the fog use: 0 = by distance (~290 triangles near, 82 from ~15 m, 21 from ~37 m, tools/art/dead_trees.py), 1, 2 = always that one. */
+	/** Which version of their model the bare trees in the fog use: 0 = by distance (100 triangles near, 21 from ~37 m, tools/art/dead_trees.py), 1 = always the simple one. */
 	static constexpr int32 FogTreeLod = 0;
 	void SetFogTreeLod(int32 Lod);
 	const TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>>& GetFogTreeLayers() const { return FogTreeLayers; }
+	/** The second row of them, deep in the fog: flat pictures that turn to the camera. */
+	const TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>>& GetFogPictureLayers() const { return FogPictureLayers; }
 	class UTreeImpostorComponent* GetTreeSwap() const { return TreeSwap; }
 	UGrassRingComponent* GetFarGrass() const { return FarGrass; }
 	class UGrassFieldComponent* GetGrassField() const { return GrassField; }
@@ -461,6 +463,7 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> NiceTwisted;
 	/** The fog's bare, dead trees (/Game/DeadTree, the Lake map only). */
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> DeadTrees;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> DeadTreeCards;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatNiceBark;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatNiceBarkTwisted;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> MatNiceLeaves;
@@ -469,6 +472,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UGrassRingComponent> GrassRing;
 	/** Downloaded trees: 3D near the camera / where the sniper points, pictures elsewhere. */
 	UPROPERTY(Transient) TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> FogTreeLayers;
+	UPROPERTY(Transient) TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> FogPictureLayers;
 	UPROPERTY(Transient) TObjectPtr<class UTreeImpostorComponent> TreeSwap;
 	/** The same dense grass where the sniper rifle points (while it is in hand). */
 	/** Flat 2D grass in a wide ring past the dense tufts. */

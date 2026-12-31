@@ -108,9 +108,9 @@ struct ANDROIDGAME2_API FLakeTerrain
 	static constexpr float FogSolidMetres = 16.f;
 	static constexpr float FogTopMetres = 30.f;
 	/**
-	 * Trees in the fog: bare, dead 3D trees (/Game/DeadTree, tools/art/dead_trees.py), no pictures (from the side those looked squashed):
-	 * a row between FogTreesFrom and FogTreesTo metres past the boundary, one every FogTreeSpacing* metres along it, and a second one
-	 * deeper in, FogTreesDeepFrom to FogTreesDeepTo, just in front of the solid sheet.
+	 * Trees in the fog: bare, dead 3D trees (/Game/DeadTree, tools/art/dead_trees.py):
+	 * a row between FogTreesFrom and FogTreesTo metres past the boundary, one every FogTreeSpacing* metres along it, and a second row
+	 * of pictures of them that turn to the camera (dead_tree_pictures.py), FogTreesDeepFrom to FogTreesDeepTo, just in front of the solid sheet.
 	 */
 	static constexpr float FogTreesFrom = 0.4f;
 	static constexpr float FogTreesTo = 3.6f;

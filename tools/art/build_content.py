@@ -47,7 +47,8 @@ def import_files(files, dest):
 
 
 # Pictures cut out by their alpha -> the clip value of their material (M_Foliage, M_TreeView).
-LEAF_CUT = {"T_QT_Leaves": 0.45, "T_QT_Pine": 0.45, "T_QT_LeavesTwisted": 0.45, "T_OldLeaves": 0.45, "T_TreeViews": 0.4}
+LEAF_CUT = {"T_QT_Leaves": 0.45, "T_QT_Pine": 0.45, "T_QT_LeavesTwisted": 0.45, "T_OldLeaves": 0.45, "T_TreeViews": 0.4,
+	"T_FarPine": 0.45, "T_FarLeaves": 0.45, "T_FarBlossom": 0.45, "T_FarOldLeaves": 0.45, "T_DeadTreeViews": 0.4}
 
 
 def texture_settings(name, tex):
@@ -71,9 +72,11 @@ def texture_settings(name, tex):
 		# Leaves cut out by alpha: without this the smaller mips lose their thin parts and trees get bare with distance.
 		tex.set_editor_property("do_scale_mips_for_alpha_coverage", True)
 		tex.set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0, 0, 0, LEAF_CUT[name]))
+	if name == "T_FarPine":
+		tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
 	if name == "T_TreeViewsN":
 		tex.set_editor_property("srgb", False)
-	if name.startswith("T_TreeViews"):
+	if name.startswith("T_TreeViews") or name == "T_DeadTreeViews":
 		tex.set_editor_property("never_stream", True)
 	if name == "T_Flame":
 		tex.set_editor_property("never_stream", True)
@@ -179,7 +182,7 @@ def import_meshes():
 			sm_sub.add_simple_collisions(mesh, unreal.ScriptCollisionShapeType.NDOP18)
 		if name.startswith("SM_QT_"):
 			tree_lods(mesh, name)
-		if name.startswith("SM_TreeCard_"):
+		if name.startswith("SM_TreeCard_") or name.startswith("SM_DeadTreeCard_"):
 			tree_card_bounds(mesh)
 		meshes[name] = mesh
 	# Interchange may create placeholder materials for the glTF files; they are unused (components override).
@@ -662,10 +665,10 @@ return float3(sway * 0.8, sway * 0.6, -max(fin, fout) * 115.0);""",
 	return m
 
 
-def material_foliage(textures):
+def material_foliage(textures, name="M_Foliage", one_light=False):
 	"""Leaves of the downloaded trees: alpha-masked leaf cards, two-sided, Tex x Tint, with a gentle flutter in the
 	wind (vertex shader, travelling phase so neighbouring leaves don't move in step)."""
-	m = new_asset("M_Foliage", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	m = new_asset(name, MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
 	m.set_editor_property("fully_rough", True)
 	m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
 	m.set_editor_property("two_sided", True)
@@ -692,6 +695,12 @@ def material_foliage(textures):
 	mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
 	rough = expr(m, unreal.MaterialExpressionConstant, -350, 300, r=0.8)
 	mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+	if one_light:
+		# The simple far trees' bunches: the same light on both sides of a card (the engine turns the normal round on the back; this
+		# turns it round once more), or half of the crossed cards were dark.
+		up = custom(m, "return float3(0, 0, S);", ["S"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -350, 700)
+		connect(expr(m, unreal.MaterialExpressionTwoSidedSign, -600, 800), "", up, "S")
+		mel.connect_material_property(up, "", unreal.MaterialProperty.MP_NORMAL)
 	# No specular: leaf cards seen edge-on picked up a white sky sheen.
 	spec = expr(m, unreal.MaterialExpressionConstant, -350, 400, r=0.0)
 	mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
@@ -1456,6 +1465,11 @@ def material_lake_castle_stone(textures):
 	return m
 
 
+# Leaves of the simple far trees: material, picture, tint (as the full trees').
+FAR_LEAVES = (("MI_FarPine", "T_FarPine", (0.9, 1.0, 0.9)), ("MI_FarLeaves", "T_FarLeaves", (1.0, 1.05, 0.9)),
+	("MI_FarBlossom", "T_FarBlossom", (1.0, 0.48, 0.68)), ("MI_FarOldLeaves", "T_FarOldLeaves", (1.0, 1.0, 1.0)))
+
+
 def tree_materials(tx):
 	"""The trees' leaves and their far-away pictures (the leaves' tints are in tools/art/tree_views.py too). Returns M_Foliage."""
 	material_tree_view(tx)
@@ -1464,6 +1478,11 @@ def tree_materials(tx):
 	instance("MI_QT_Pine", foliage, {"Tex": tx["T_QT_Pine"]}, vectors={"Tint": (0.9, 1.0, 0.9, 1)})
 	# The twisted trees' grey leaves tinted as a pink blossom tree.
 	instance("MI_QT_Blossom", foliage, {"Tex": tx["T_QT_LeavesTwisted"]}, vectors={"Tint": (1.0, 0.48, 0.68, 1)})
+	if tx.get("T_FarPine"):
+		# The simple far trees (tools/art/tree_far.py).
+		far = material_foliage(tx, "M_FoliageFar", True)
+		for mi, tex, tint in FAR_LEAVES:
+			instance(mi, far, {"Tex": tx[tex]}, vectors={"Tint": (*tint, 1)})
 	return foliage
 
 
