@@ -697,7 +697,11 @@ bool AEnemyCreature::IsHeadHit(const FHitResult& Hit) const
 
 bool AEnemyCreature::IsBodyCrossed(const FVector& From, const FVector& To, float ExtraCm, FVector* OutAt) const
 {
-	return !Model || !ModelShape || ModelShape->IsCrossedBy(*Model, From, To, 1.f, ExtraCm, OutAt);
+	if (!Model)
+	{
+		return Super::IsBodyCrossed(From, To, ExtraCm, OutAt); // (the body of simple shapes)
+	}
+	return !ModelShape || ModelShape->IsCrossedBy(*Model, From, To, 1.f, ExtraCm, OutAt);
 }
 
 bool AEnemyCreature::BuildModelBody()

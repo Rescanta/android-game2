@@ -64,6 +64,9 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	UPROPERTY() bool bInstinct = false;
 	UPROPERTY() bool bRage = false;
 	UPROPERTY() int32 HeadhunterBonus = 0;
+	/** The soldier was hired for this day; the shop's HEAL was already used before it (the shop opens again after a load). */
+	UPROPERTY() bool bAllyHired = false;
+	UPROPERTY() bool bShopHealUsed = false;
 	/** MAX HEALTH upgrades bought in the shop. */
 	UPROPERTY() int32 MaxHealthLevel = 0;
 

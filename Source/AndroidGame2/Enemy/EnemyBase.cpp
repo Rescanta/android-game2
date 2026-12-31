@@ -8,6 +8,7 @@
 #include "Ally/AllyGunner.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/StaticMesh.h"
@@ -149,6 +150,22 @@ UStaticMeshComponent* AEnemyBase::Part(USceneComponent* Parent, UStaticMesh* Mes
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
 	C->RegisterComponent();
+	if (bHitbox && Mesh && Mesh->GetName().Contains(TEXT("Sphere")) && SizeCm.GetMin() < SizeCm.GetMax() * 0.98f)
+	{
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		USphereComponent* Rough = NewObject<USphereComponent>(this);
+		Rough->SetupAttachment(C);
+		Rough->SetUsingAbsoluteScale(true);
+		Rough->SetSphereRadius(SizeCm.GetMax() * 0.5f * Parent->GetComponentScale().GetMax() * 1.45f, false); // (a slime stretches)
+		Rough->SetGenerateOverlapEvents(false);
+		Rough->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Rough->SetCollisionObjectType(ECC_WorldDynamic);
+		Rough->SetCollisionResponseToAllChannels(ECR_Ignore);
+		Rough->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		Rough->SetCanEverAffectNavigation(false);
+		Rough->RegisterComponent();
+		RoughHitboxes.Add(Rough);
+	}
 
 	if (bDrawOutlines && OutlineMaterial && Material && OutlinedMaterials.Contains(Material) && WantsOutline(SizeCm))
 	{
@@ -749,19 +766,128 @@ bool AEnemyBase::HasClearReach(const AActor* Victim) const
 bool AEnemyBase::TraceShot(const UWorld* World, FHitResult& Hit, const FVector& From, const FVector& To, const FCollisionQueryParams& Params)
 {
 	FCollisionQueryParams Past = Params;
-	while (World && World->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Past))
+	FHitResult Next;
+	FVector End = To;
+	bool bBody = false;
+	Hit = FHitResult(From, To);
+	while (World && World->LineTraceSingleByChannel(Next, From, End, ECC_Visibility, Past))
 	{
-		const AEnemyBase* Enemy = Cast<AEnemyBase>(Hit.GetActor());
-		FVector At = Hit.ImpactPoint;
-		if (!Enemy || Enemy->IsBodyCrossed(From, To, 0.f, &At))
+		Next.TraceEnd = To;
+		const AEnemyBase* Enemy = Cast<AEnemyBase>(Next.GetActor());
+		if (!Enemy)
 		{
-			Hit.ImpactPoint = At; // (the blood comes out of the body, not out of the air in front of it)
+			Hit = Next;
 			return true;
+		}
+		FVector At = Next.ImpactPoint;
+		if (Enemy->IsBodyCrossed(From, End, 0.f, &At))
+		{
+			Next.ImpactPoint = At; // (the blood comes out of the body, not out of the air in front of it)
+			Hit = Next;
+			End = At; // (its rough hitbox reaches further than the body: is there a wall or another one in between?)
+			bBody = true;
 		}
 		Past.AddIgnoredActor(Enemy);
 	}
-	Hit = FHitResult(From, To);
-	return false;
+	return bBody;
+}
+
+namespace EnemyBaseLocal
+{
+	/** How far along From -> To (0..1) the line comes into the part (the engine's basic shapes, ExtraCm bigger); < 0 = never. */
+	double EntersPart(const UPrimitiveComponent& Part, const FVector& From, const FVector& To, float ExtraCm)
+	{
+		const UStaticMeshComponent* C = Cast<UStaticMeshComponent>(&Part);
+		const UStaticMesh* Mesh = C ? C->GetStaticMesh() : nullptr;
+		if (!Mesh)
+		{
+			return -1.0;
+		}
+		const FTransform T = C->GetComponentTransform();
+		const FBox Box = Mesh->GetBoundingBox();
+		const FVector Half = Box.GetExtent() * T.GetScale3D().GetAbs() + FVector(ExtraCm);
+		if (Half.GetMin() < 0.01)
+		{
+			return -1.0;
+		}
+		// Squeezed so that the shape is 1 big from its middle to each side.
+		auto Local = [&](const FVector& P) { return (T.InverseTransformPositionNoScale(P) - Box.GetCenter() * T.GetScale3D()) / Half; };
+		const FVector A = Local(From), D = Local(To) - A;
+		const bool bCube = Mesh->GetName().Contains(TEXT("Cube")), bBall = Mesh->GetName().Contains(TEXT("Sphere"));
+		double In = 0.0, Out = 1.0;
+		auto Between = [&](double Start, double Step) // -1 .. 1 along one side
+		{
+			if (FMath::Abs(Step) < 1.e-9)
+			{
+				Out = FMath::Abs(Start) > 1.0 ? -1.0 : Out;
+				return;
+			}
+			const double P = (-1.0 - Start) / Step, Q = (1.0 - Start) / Step;
+			In = FMath::Max(In, FMath::Min(P, Q));
+			Out = FMath::Min(Out, FMath::Max(P, Q));
+		};
+		auto Round = [&](const FVector& S, const FVector& Step) // within 1 of the middle
+		{
+			const double K = Step | Step, B = S | Step, Rest = (S | S) - 1.0, Root = B * B - K * Rest;
+			if (Root < 0.0 || (K < 1.e-12 && Rest > 0.0))
+			{
+				Out = -1.0;
+			}
+			else if (K >= 1.e-12)
+			{
+				In = FMath::Max(In, (-B - FMath::Sqrt(Root)) / K);
+				Out = FMath::Min(Out, (-B + FMath::Sqrt(Root)) / K);
+			}
+		};
+		if (bBall)
+		{
+			Round(A, D);
+		}
+		else if (bCube)
+		{
+			Between(A.X, D.X);
+			Between(A.Y, D.Y);
+			Between(A.Z, D.Z);
+		}
+		else // a cylinder (or a cone, near enough)
+		{
+			Round(FVector(A.X, A.Y, 0.0), FVector(D.X, D.Y, 0.0));
+			Between(A.Z, D.Z);
+		}
+		return In <= Out ? In : -1.0;
+	}
+
+	double EntersAny(TConstArrayView<TObjectPtr<UPrimitiveComponent>> Parts, const FVector& From, const FVector& To, float ExtraCm)
+	{
+		double First = -1.0;
+		for (const UPrimitiveComponent* P : Parts)
+		{
+			const double At = P ? EntersPart(*P, From, To, ExtraCm) : -1.0;
+			First = At >= 0.0 && (First < 0.0 || At < First) ? At : First;
+		}
+		return First;
+	}
+}
+
+bool AEnemyBase::IsBodyCrossed(const FVector& From, const FVector& To, float ExtraCm, FVector* OutAt) const
+{
+	const double At = EnemyBaseLocal::EntersAny(Hitboxes, From, To, ExtraCm);
+	if (At >= 0.0 && OutAt)
+	{
+		*OutAt = FMath::Lerp(From, To, At);
+	}
+	return At >= 0.0;
+}
+
+bool AEnemyBase::IsHeadHit(const FHitResult& Hit) const
+{
+	const double Length = FVector::Dist(Hit.TraceStart, Hit.TraceEnd);
+	if (Length < 1.0)
+	{
+		return HeadHitboxes.Contains(Hit.GetComponent()); // (not a shot with a way of its own)
+	}
+	const double Head = EnemyBaseLocal::EntersAny(HeadHitboxes, Hit.TraceStart, Hit.TraceEnd, 0.f);
+	return Head >= 0.0 && (Head - EnemyBaseLocal::EntersAny(Hitboxes, Hit.TraceStart, Hit.TraceEnd, 0.f)) * Length <= HeadDepthCm;
 }
 
 void AEnemyBase::AlertAlongShot(UWorld* World, const FVector& From, const FVector& To, float WithinCm)
@@ -885,9 +1011,12 @@ void AEnemyBase::Die()
 	const FVector Moving = GetVelocity();
 	GetCharacterMovement()->DisableMovement();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	for (UPrimitiveComponent* P : Hitboxes)
+	for (const TArray<TObjectPtr<UPrimitiveComponent>>* Boxes : { &Hitboxes, &RoughHitboxes })
 	{
-		P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		for (UPrimitiveComponent* P : *Boxes)
+		{
+			P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		}
 	}
 	if (HasAuthority())
 	{

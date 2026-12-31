@@ -2810,6 +2810,21 @@ void AFPSHUD::DrawBowGiantBar(const ALakeGameMode* GM)
 void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 {
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	// CONTINUE; after a load the SHOP too, side by side.
+	auto BriefingButtons = [&](float Top)
+	{
+		const FVector2D Size(620.f * UIScale, 110.f * UIScale);
+		const bool bShop = GM->HasShopBeforeDay();
+		const float ShopW = 400.f * UIScale, Gap = 24.f * UIScale;
+		FVector2D P(W * 0.5f - (Size.X + (bShop ? ShopW + Gap : 0.f)) * 0.5f, Top);
+		if (bShop)
+		{
+			AddButton(FBox2D(P, P + FVector2D(ShopW, Size.Y)), TEXT("SHOP"), EMenuButton::Shop, 0, false, true, 1.8f);
+			P.X += ShopW + Gap;
+		}
+		AddButton(FBox2D(P, P + Size), TEXT("CONTINUE"), EMenuButton::BriefingContinue, 0, true, true, 1.8f);
+		NewGameRect = FBox2D(P, P + Size);
+	};
 	if (GM->IsCastle())
 	{
 		// Castle Defence: every wave of the day with its flyers' health (and the giant / grab warnings in red).
@@ -2832,10 +2847,7 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 			Extra += TEXT("  -  the SHOP opens after this day");
 		}
 		Text(Extra, FVector2D(W * 0.5f, H * 0.73f), 0.8f, FLinearColor(0.85f, 0.85f, 0.85f, 0.95f));
-		const FVector2D Size(620.f * UIScale, 110.f * UIScale);
-		const FVector2D P(W * 0.5f - Size.X * 0.5f, H * 0.79f);
-		AddButton(FBox2D(P, P + Size), TEXT("CONTINUE"), EMenuButton::BriefingContinue, 0, true, true, 1.8f);
-		NewGameRect = FBox2D(P, P + Size);
+		BriefingButtons(H * 0.79f);
 		return;
 	}
 	const FLevelPlan& Plan = GM->GetWaves().Plan;
@@ -2866,12 +2878,9 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 		// The last day's bosses, who come on top of the waves.
 		OutlinedText(FString::Printf(TEXT("+ the GIANT WITH BOW: %d HP, one arrow kills, shoots across the whole map"), FMath::RoundToInt(BowGiantRules::Health() * LevelPlans::LakeHealthFactor)),
 			FVector2D(W * 0.5f, H * 0.575f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
-		FString Brute = FString::Printf(TEXT("then the BRUTE WITH THE AXE: %d HP, one blow kills"), FMath::RoundToInt(CastleSurvivalRules::BossBrute::Health * LevelPlans::LakeHealthFactor));
-		if (CastleSurvivalRules::FireFlyer::LakeCount > 0)
-		{
-			Brute += FString::Printf(TEXT(", with %d FIRE BREATHERS: %d HP each"), CastleSurvivalRules::FireFlyer::LakeCount,
-				FMath::RoundToInt(CastleSurvivalRules::FireFlyer::Health(CastleSurvivalRules::FireFlyer::LakeWave) * LevelPlans::LakeHealthFactor));
-		}
+		const FString Brute = FString::Printf(TEXT("then %d FIRE BREATHERS: %d HP each, and once they are dead the BRUTE WITH THE AXE: %d HP, one blow kills"), CastleSurvivalRules::FireFlyer::LakeCount,
+			FMath::RoundToInt(CastleSurvivalRules::FireFlyer::Health(CastleSurvivalRules::FireFlyer::LakeWave) * LevelPlans::LakeHealthFactor),
+			FMath::RoundToInt(CastleSurvivalRules::BossBrute::Health * LevelPlans::LakeHealthFactor));
 		OutlinedText(Brute,
 			FVector2D(W * 0.5f, H * 0.617f), 0.95f, FLinearColor(1.f, 0.45f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 	}
@@ -2901,10 +2910,7 @@ void AFPSHUD::DrawBriefing(const ALakeGameMode* GM)
 	{
 		Text(TEXT("An ally fighter waits for you across the lake (this mission only)"), FVector2D(W * 0.5f, H * 0.71f), 0.85f, FLinearColor(0.15f, 1.f, 0.25f, 1.f));
 	}
-	const FVector2D Size(620.f * UIScale, 110.f * UIScale);
-	const FVector2D P(W * 0.5f - Size.X * 0.5f, H * 0.78f);
-	AddButton(FBox2D(P, P + Size), TEXT("CONTINUE"), EMenuButton::BriefingContinue, 0, true, true, 1.8f);
-	NewGameRect = FBox2D(P, P + Size);
+	BriefingButtons(H * 0.78f);
 }
 
 void AFPSHUD::DrawAllyBar(const FVector& Head, float Health, float MaxHealth, const FString& Label, const FLinearColor& Color)
@@ -2977,19 +2983,26 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	// Day 1's opening wave is shown from the start. No map at all while there is no enemy to show on it.
 	// With the special item instinct: always there, with every enemy, counted for the level or not.
 	const bool bInstinct = C->GetArsenal().bInstinct;
-	const AEnemyBase* const Bosses[] = { GM->GetLakeBowGiant(), GM->GetLakeBossBrute(), GM->GetLakeCrocodile() };
+	TArray<const AEnemyBase*> Bosses = GM->GetLakeFireFlyers();
+	for (const AEnemyBase* Boss : { static_cast<const AEnemyBase*>(GM->GetLakeBowGiant()), static_cast<const AEnemyBase*>(GM->GetLakeBossBrute()), GM->GetLakeCrocodile() })
+	{
+		if (Boss)
+		{
+			Bosses.Add(Boss);
+		}
+	}
 	TArray<const AEnemyBase*> Dots;
 	if (bInstinct || GM->RevealsEnemies())
 	{
 		for (const AEnemyBase* E : GM->GetEnemies())
 		{
-			if (IsValid(E) && !E->IsDead() && (E->bCountsForLevel || bInstinct) && E != Bosses[0] && E != Bosses[1] && E != Bosses[2])
+			if (IsValid(E) && !E->IsDead() && (E->bCountsForLevel || bInstinct) && !Bosses.Contains(E))
 			{
 				Dots.Add(E);
 			}
 		}
 	}
-	if (Dots.Num() == 0 && !Bosses[0] && !Bosses[1] && !Bosses[2] && !bInstinct)
+	if (Dots.Num() == 0 && Bosses.Num() == 0 && !bInstinct)
 	{
 		return;
 	}

@@ -18,6 +18,11 @@
 #include "Game/CastleSurvivalRules.h"
 #include "Game/GameSettings.h"
 #include "Game/LakeGameMode.h"
+#include "Player/Weapons.h"
+#include "Player/AllySoldier.h"
+#include "Player/AllyRules.h"
+#include "Game/Shop.h"
+#include "Game/LakeSave.h"
 #include "Game/LevelPlan.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/WorldSettings.h"
@@ -72,7 +77,7 @@ bool FLastDayCrocodileTest::RunTest(const FString& Parameters)
 	FLakeFinale F;
 	F.Start(true);
 	TestFalse(TEXT("not while the bosses live"), F.TickCrocodile(1000.f));
-	F.bBowGiantCame = F.bBruteCame = true;
+	F.bBowGiantCame = F.bFireCame = F.bBruteCame = true;
 	TestFalse(TEXT("not when only the giant is dead"), F.TickCrocodile(1000.f));
 	F.OnBruteDead();
 	TestTrue(TEXT("the brute's death doesn't win the day yet"), F.BlocksDayEnd() && !F.bWon);
@@ -591,32 +596,28 @@ bool FLastDayFireBreathersTest::RunTest(const FString& Parameters)
 	{
 		Tick();
 	}
-	TestEqual(TEXT("none before the brute"), Fire().Num(), 0);
+	TestEqual(TEXT("none while the giant lives"), Fire().Num(), 0);
 	if (!TestTrue(TEXT("the giant with the bow"), GM->GetLakeBowGiant() != nullptr))
 	{
 		return false;
 	}
 	const_cast<AEnemyCreature*>(GM->GetLakeBowGiant())->TakeDamage(1.e7f, FDamageEvent(), nullptr, nullptr);
-	for (int32 i = 0; i < 30 * 8 && !GM->GetLakeBossBrute(); ++i)
+	for (int32 i = 0; i < 30 * 8 && Fire().Num() == 0; ++i)
 	{
 		Tick();
 	}
 	TArray<AEnemyCreature*> Two = Fire();
-	TestTrue(TEXT("the brute is there"), GM->GetLakeBossBrute() != nullptr);
-	if (!TestEqual(TEXT("with him"), Two.Num(), F::LakeCount))
+	TestTrue(TEXT("the brute waits (user's wish)"), GM->GetLakeBossBrute() == nullptr);
+	if (!TestEqual(TEXT("two after the giant's death"), Two.Num(), 2))
 	{
 		return false;
-	}
-	if (F::LakeCount == 0)
-	{
-		return true; // none for now (user's wish); what follows is for when they are back
 	}
 	auto Inside = [&](const AActor* A) { const FVector2D P = FVector2D(A->GetActorLocation() - Origin) / 100.f; return T.DistanceInsideBoundary(P.X, P.Y); };
 	auto Feet = [&](const AEnemyCreature* A) { return (A->GetActorLocation().Z - A->GetSimpleCollisionHalfHeight() - Lake->GetGroundZ(FVector2D(A->GetActorLocation()))) / 100.f; };
 	for (const AEnemyCreature* C : Two)
 	{
 		TestTrue(TEXT("hidden behind the solid fog at first"), Inside(C) < -FLakeTerrain::FogDepth - 6.f && Feet(C) + 3.f < FLakeTerrain::FogSolidMetres);
-		TestTrue(TEXT("extra, like him"), !C->bCountsForLevel);
+		TestTrue(TEXT("extra, like the bosses"), !C->bCountsForLevel);
 	}
 	float Lowest[2] = { 1000.f, 1000.f }, InAt[2] = { -1.f, -1.f }, Down[2] = { -1.f, -1.f }, Breath[2] = { -1.f, -1.f }, Highest = 0.f;
 	bool bShutOut = false;
@@ -652,15 +653,100 @@ bool FLastDayFireBreathersTest::RunTest(const FString& Parameters)
 		TestTrue(What, Lowest[i] >= FLakeTerrain::FogTreeTopMetres && Lowest[i] < 100.f && InAt[i] > 0.f && InAt[i] < 12.f && Down[i] > InAt[i] && Breath[i] > 0.f && Highest < FLakeTerrain::FogTopMetres);
 	}
 	TestFalse(TEXT("once in, never outside the wall again"), bShutOut);
-	// They don't have to be killed: with the brute dead they flee like all the others.
-	if (GM->GetLakeBossBrute())
+	// The brute with the axe comes only once both are dead.
+	TestTrue(TEXT("no brute while they live"), GM->GetLakeBossBrute() == nullptr);
+	auto Kill = [&] { if (TArray<AEnemyCreature*> Left = Fire(); Left.Num() > 0) { Left[0]->TakeDamage(1.e8f, FDamageEvent(), nullptr, nullptr); } };
+	Kill();
+	for (int32 i = 0; i < 30 * 10; ++i)
 	{
-		const_cast<AEnemyCreature*>(GM->GetLakeBossBrute())->TakeDamage(1.e8f, FDamageEvent(), nullptr, nullptr);
-		for (int32 i = 0; i < 30 * 60 && Fire().Num() > 0; ++i)
+		Tick();
+	}
+	TestTrue(TEXT("none while one lives"), Fire().Num() == 1 && GM->GetLakeBossBrute() == nullptr);
+	Kill();
+	int32 Frames = 0;
+	for (; Frames < 30 * 10 && !GM->GetLakeBossBrute(); ++Frames)
+	{
+		Tick();
+	}
+	TestTrue(FString::Printf(TEXT("the brute %.1f s after the last one's death"), Frames / 30.f), GM->GetLakeBossBrute() != nullptr && Frames > 30 * 4);
+	TestEqual(TEXT("no more fire breathers"), Fire().Num(), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLoadBeforeDayTest, "AndroidGame2.Game.LoadBeforeDay", LastDayTestsLocal::Flags)
+bool FLoadBeforeDayTest::RunTest(const FString& Parameters)
+{
+	// A loaded game stands BEFORE its mission / day, with the shop if there was one then (user's wish).
+	for (const TCHAR* Mode : { TEXT(""), TEXT("Castle"), TEXT("Survival") })
+	{
+		UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("LoadWorld"));
+		GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+		World->SetGameInstance(NewObject<UGameInstance>(GEngine));
+		World->GetWorldSettings()->DefaultGameMode = ALakeGameMode::StaticClass();
+		FURL URL;
+		if (*Mode)
 		{
-			Tick();
+			URL.AddOption(Mode);
 		}
-		TestEqual(TEXT("gone after the brute's death"), Fire().Num(), 0);
+		World->SetGameMode(URL);
+		World->InitializeActorsForPlay(URL);
+		World->BeginPlay();
+		World->GetWorldSettings()->NotifyBeginPlay();
+		ON_SCOPE_EXIT
+		{
+			GEngine->DestroyWorldContext(World);
+			World->DestroyWorld(false);
+		};
+		const ALakeWorld* Lake = World->SpawnActor<ALakeWorld>();
+		ALakeGameMode* GM = World->GetAuthGameMode<ALakeGameMode>();
+		APlayerController* PC = World->SpawnActor<APlayerController>();
+		AFPSCharacter* Player = World->SpawnActor<AFPSCharacter>(AFPSCharacter::StaticClass(), Lake->GetPlayerSpawnTransform());
+		PC->Possess(Player);
+		GM->StartNewGame(false);
+
+		FLakeSaveEntry E;
+		E.Health = 200.f;
+		E.Money = AllyRules::HirePrice * 2;
+		E.bCastle = !FCString::Strcmp(Mode, TEXT("Castle"));
+		E.bSurvival = !FCString::Strcmp(Mode, TEXT("Survival"));
+		E.FighterHealth = E.GunnerHealth = 100.f;
+		E.StoreArsenal(FArsenal::Starting());
+		if (E.bCastle)
+		{
+			for (int32 Day = 1; Day <= CastleSurvivalRules::Days; ++Day)
+			{
+				E.Day = Day;
+				GM->ApplySave(E);
+				TestTrue(FString::Printf(TEXT("castle day %d: before it begins"), Day), GM->GetMatchState() == ELakeMatchState::Briefing);
+				TestEqual(FString::Printf(TEXT("castle day %d: the shop"), Day), GM->HasShopBeforeDay(), Day == 4 || Day == 6);
+			}
+			GM->ContinueFromBriefing();
+			TestFalse(TEXT("castle: gone once the day began"), GM->HasShopBeforeDay());
+			continue;
+		}
+		E.Day = 3;
+		if (E.bSurvival)
+		{
+			GM->ApplySave(E);
+			TestTrue(TEXT("survival: in the shop before the wave"), GM->IsInStartShop());
+			continue;
+		}
+		E.bShopHealUsed = true;
+		GM->ApplySave(E);
+		TestTrue(TEXT("mission 3: its briefing, with the shop"), GM->GetMatchState() == ELakeMatchState::Briefing && GM->HasShopBeforeDay());
+		TestTrue(TEXT("no soldier yet; healed already"), !GM->IsAllyHired() && GM->BuyHeal() != Shop::EResult::Ok);
+		TestTrue(TEXT("the soldier can be hired there, once"), GM->HireAlly() == Shop::EResult::Ok && GM->IsAllyHired() && GM->HireAlly() != Shop::EResult::Ok);
+		TestNull(TEXT("he comes when it begins"), GM->GetAlly());
+		GM->ContinueFromBriefing();
+		TestTrue(TEXT("here he is, for this mission only"), IsValid(GM->GetAlly()) && !GM->IsAllyHired() && !GM->HasShopBeforeDay());
+		// Saved with the soldier paid for.
+		E.bAllyHired = true;
+		E.bShopHealUsed = false;
+		GM->ApplySave(E);
+		TestTrue(TEXT("he was paid for already"), GM->IsAllyHired() && GM->HireAlly() != Shop::EResult::Ok && GM->GetEuros() == E.Money);
+		TestTrue(TEXT("healing can be bought"), GM->BuyHeal() == Shop::EResult::Ok);
+		GM->ContinueFromBriefing();
+		TestTrue(TEXT("he is there"), IsValid(GM->GetAlly()));
 	}
 	return true;
 }

@@ -717,6 +717,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	bCastleVictory = false;
 	bCastleMap = false;
 	bShopHealUsed = false;
+	bShopBeforeDay = false;
 	LabyrinthElapsed = 0.0;
 	bLabyrinthEscaped = false;
 	LabyrinthEscapeBanner = -1.f;
@@ -940,6 +941,12 @@ void ALakeGameMode::ContinueFromBriefing()
 		return;
 	}
 	bHowToPlayDue = false;
+	bShopBeforeDay = false;
+	if (bAllyHired)
+	{
+		bAllyHired = false;
+		SpawnAlly(); // (hired just now, in the shop before a loaded mission)
+	}
 	if (HUD)
 	{
 		HUD->SetScreen(EMenuScreen::None);
@@ -1106,6 +1113,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	bBossVictoryBanner = false;
 	LakeBowGiant.Reset();
 	LakeBossBrute.Reset();
+	LakeFireFlyers.Reset();
 	Finale.Start(Day >= LevelPlans::MaxLakeDays);
 	LakeCrocodile.Reset();
 	FireFlyerAssets.Reset();
@@ -1209,9 +1217,14 @@ void ALakeGameMode::SpawnAlly()
 	UE_LOG(LogLakeGame, Log, TEXT("The hired soldier joins on level %d"), DayClock.Day);
 }
 
+bool ALakeGameMode::IsAllyHired() const
+{
+	return bAllyHired || ((bInStartShop || MatchState == ELakeMatchState::Briefing) && IsValid(Ally));
+}
+
 Shop::EResult ALakeGameMode::HireAlly()
 {
-	if (bAllyHired || bTest || bCastle || bSurvival2 || bGrandCastle || bBigCastle)
+	if (IsAllyHired() || bTest || bCastle || bSurvival2 || bGrandCastle || bBigCastle)
 	{
 		return Shop::EResult::NotAvailable;
 	}
@@ -1445,6 +1458,7 @@ void ALakeGameMode::GoToDay(int32 Day)
 	UGameplayStatics::SetGamePaused(this, false);
 	bPaused = false;
 	bInStartShop = false;
+	bShopBeforeDay = false;
 	bChoosingSpecial = false;
 	ClearField();
 	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
@@ -1576,6 +1590,9 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 	E.StartGunsTaken = StartGunsTaken; // (after the victory too: the weapons are kept)
 	E.FighterMission = bLakeVictory ? 0 : Allies.FighterMission; // (0: drawn when it is loaded)
 	E.GunnerMission = bLakeVictory ? 0 : Allies.GunnerMission;
+	// (Saved in the middle of a mission it starts again from before it: he is there for it once more.)
+	E.bAllyHired = bAllyHired || (MatchState != ELakeMatchState::DayEnd && IsValid(Ally) && !Ally->IsDead());
+	E.bShopHealUsed = bShopHealUsed;
 	E.Score = Score;
 	E.bSurvival = bSurvival;
 	E.bCastle = bCastle;
@@ -1653,6 +1670,8 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 	}
 	ClearField();
 	Euros = Entry.Money;
+	bAllyHired = Entry.bAllyHired;
+	bShopHealUsed = Entry.bShopHealUsed;
 	Kills = Entry.Kills;
 	RunStats.Seconds = Entry.PlaySeconds;
 	RunStats.Headshots = Entry.Headshots;
@@ -1669,6 +1688,7 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
 		Entry.RestoreArsenal(Player->GetArsenalMutable());
+		Player->GetArsenalMutable().RefillGuns(); // as before any day (GoToDay)
 		Player->WeaponsChanged();
 		Player->SetMaxHealthLevel(Entry.MaxHealthLevel);
 		Player->SetHealth(Entry.Health);
@@ -1679,6 +1699,8 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 	}
 	MatchState = ELakeMatchState::Playing;
 	SetMenuModeAll(false);
+	// Everything stands as before that day began, the shop too if there was one between the days (user's wish).
+	bShopBeforeDay = !bCastle || CastleSurvivalRules::ShopAfterDay(FMath::Clamp(Entry.Day, 1, CastleSurvivalRules::Days) - 1);
 	if (bCastle)
 	{
 		// Castle Defence: that day again from its briefing, with the allies as they were (a fallen one stays gone).
@@ -1713,6 +1735,10 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 		if (bChoose)
 		{
 			ShowSpecialChoice();
+		}
+		else if (bSurvival && !ALakeShotDirector::IsRequested())
+		{
+			OpenStartShop(); // no briefing there: the shop itself, START begins the wave
 		}
 	}
 	UE_LOG(LogLakeGame, Log, TEXT("Loaded '%s' (%sday %d, %.0f health, %d EUR)"), *Entry.Name, bCastle ? TEXT("castle ") : TEXT(""), Entry.Day, Entry.Health, Entry.Money);
@@ -1828,7 +1854,7 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 	State.bBossActive = bCastle
 		? (CastleBossBrute.IsValid() && !CastleBossBrute->IsDead())
 		: bLabyrinth ? GetLabyrinthBrute() != nullptr
-		: (IsLakeCampaign() && (GetLakeBowGiant() || GetLakeBossBrute() || GetLakeCrocodile()));
+		: (IsLakeCampaign() && (GetLakeBowGiant() || GetLakeBossBrute() || GetLakeCrocodile() || GetLakeFireFlyers().Num() > 0));
 	if (const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
 		State.bPlayerAlive = !Player->IsDead();
@@ -3178,12 +3204,25 @@ const AEnemyCreature* ALakeGameMode::GetLakeBossBrute() const
 	return LakeBossBrute.IsValid() && !LakeBossBrute->IsDead() ? LakeBossBrute.Get() : nullptr;
 }
 
+TArray<const AEnemyBase*> ALakeGameMode::GetLakeFireFlyers() const
+{
+	TArray<const AEnemyBase*> Out;
+	for (const TWeakObjectPtr<AEnemyCreature>& F : LakeFireFlyers)
+	{
+		if (F.IsValid() && !F->IsDead())
+		{
+			Out.Add(F.Get());
+		}
+	}
+	return Out;
+}
+
 void ALakeGameMode::SetBowGiantForShots(AEnemyCreature* Giant)
 {
 	LakeBowGiant = Giant;
 }
 
-AEnemyCreature* ALakeGameMode::SpawnBossAcross(bool bBrute, SpawnRules::FWoodsEntry* OutWhere)
+AEnemyCreature* ALakeGameMode::SpawnBossAcross(bool bBrute)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
@@ -3197,10 +3236,6 @@ AEnemyCreature* ALakeGameMode::SpawnBossAcross(bool bBrute, SpawnRules::FWoodsEn
 	if (!SpawnRules::ChooseAcrossEntry(Lake->GetTerrain(), Rng, E))
 	{
 		return nullptr;
-	}
-	if (OutWhere)
-	{
-		*OutWhere = E;
 	}
 	const FVector2D From = FVector2D(Origin) + E.From * 100.f, Entry = FVector2D(Origin) + E.Entry * 100.f;
 	const float Scale = bBrute ? CastleSurvivalRules::BossBrute::Scale : BowGiantRules::HeightMetres * 100.f / AEnemyCreature::HeightCm;
@@ -3254,24 +3289,19 @@ AEnemyCreature* ALakeGameMode::SpawnBossForShots(bool bBrute)
 
 bool ALakeGameMode::SpawnLakeBossBrute()
 {
-	SpawnRules::FWoodsEntry Where;
-	LakeBossBrute = SpawnBossAcross(true, &Where);
-	if (LakeBossBrute.IsValid() && !Finale.bFireCame && CastleSurvivalRules::FireFlyer::LakeCount > 0)
-	{
-		Finale.bFireCame = true;
-		SpawnLakeFireFlyers(Where);
-	}
+	LakeBossBrute = SpawnBossAcross(true);
 	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 14: the brute with the axe comes out of the woods (%s)"), LakeBossBrute.IsValid() ? TEXT("here he is") : TEXT("no spot found yet"));
 	return LakeBossBrute.IsValid();
 }
 
-void ALakeGameMode::SpawnLakeFireFlyers(const SpawnRules::FWoodsEntry& Where)
+bool ALakeGameMode::SpawnLakeFireFlyers()
 {
 	namespace F = CastleSurvivalRules::FireFlyer;
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	if (!Lake)
+	SpawnRules::FWoodsEntry Where;
+	if (!Lake || !SpawnRules::ChooseAcrossEntry(Lake->GetTerrain(), Rng, Where))
 	{
-		return;
+		return false;
 	}
 	const FVector2D Origin(Lake->GetActorLocation()), In = (Where.Entry - Where.From).GetSafeNormal(), Along(-In.Y, In.X);
 	for (int32 i = 0; i < F::LakeCount; ++i)
@@ -3291,8 +3321,10 @@ void ALakeGameMode::SpawnLakeFireFlyers(const SpawnRules::FWoodsEntry& Where)
 		Flyer->FinishSpawning(At);
 		Flyer->EnterOverTrees(Origin + (Where.Entry + Aside) * 100.f);
 		Enemies.Add(Flyer);
+		LakeFireFlyers.Add(Flyer);
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 14: %d fire breathers come over the trees with the brute"), F::LakeCount);
+	UE_LOG(LogLakeGame, Log, TEXT("Lake Day 14: %d fire breathers come over the trees"), LakeFireFlyers.Num());
+	return true;
 }
 
 void ALakeGameMode::TickLakeFinale(float DeltaSeconds)
@@ -3320,7 +3352,14 @@ void ALakeGameMode::TickLakeFinale(float DeltaSeconds)
 		}
 		return;
 	}
-	if (Finale.Tick(DeltaSeconds, GetLakeBowGiant() != nullptr))
+	if (Finale.TickFire(DeltaSeconds, GetLakeBowGiant() != nullptr))
+	{
+		if (SpawnLakeFireFlyers())
+		{
+			Finale.OnFireCame();
+		}
+	}
+	else if (Finale.Tick(DeltaSeconds, GetLakeFireFlyers().Num() > 0))
 	{
 		Finale.bBruteCame = SpawnLakeBossBrute();
 	}

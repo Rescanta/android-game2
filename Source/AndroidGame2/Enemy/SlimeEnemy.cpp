@@ -163,10 +163,7 @@ void ASlimeEnemy::Animate(float DeltaSeconds)
 		Rise = SlimeRules::HopHeight(HopTime) * W * SlimeLocal::HopPeakPerWidth;
 	}
 	Body->SetRelativeLocation(FVector(0, 0, -Half + Rise));
-	if (Model)
-	{
-		Model->SetRelativeScale3D(Scale * ModelScale);
-	}
+	Body->SetRelativeScale3D(Scale); // (its hitboxes with it: half the shots at the face of a stretched one flew through)
 	if (ModelAnim)
 	{
 		// The top half lags behind: leans back as it springs off, forward as it lands; quivers when hit.

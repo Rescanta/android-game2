@@ -122,7 +122,7 @@ void CrocodileModel::BuildHead(USceneComponent* Head, USceneComponent* LowerJaw,
 	Part(Head, TEXT("Cube"), Mats.Scales, FVector(-5.f, 0, 0), FVector(50.f, 58.f, 34.f), None, true); // skull
 	for (const float Y : { -20.f, 20.f })
 	{
-		Part(Head, TEXT("Sphere"), Mats.Scales, FVector(0.f, Y, 18.f), FVector(20.f, 18.f, 16.f), None, false); // eye bumps
+		Part(Head, TEXT("Sphere"), Mats.Scales, FVector(0.f, Y, 18.f), FVector(20.f, 18.f, 16.f), None, true); // eye bumps
 		Part(Head, TEXT("Sphere"), Mats.Eyes, FVector(6.f, Y, 22.f), FVector(9.f, 9.f, 8.f), None, false);
 	}
 	// Upper jaw: long, flat snout with a row of teeth pointing down along both edges.

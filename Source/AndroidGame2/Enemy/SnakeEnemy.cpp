@@ -100,7 +100,7 @@ void ASnakeEnemy::LayTrail(const FVector& Dir)
 
 FVector ASnakeEnemy::GetAimPoint() const
 {
-	return Head ? Head->GetComponentLocation() : GetActorLocation();
+	return Model && HeadHitboxes.Num() > 0 ? HeadHitboxes[0]->GetComponentLocation() : Head ? Head->GetComponentLocation() : GetActorLocation();
 }
 
 void ASnakeEnemy::BuildBody()
@@ -145,13 +145,13 @@ void ASnakeEnemy::BuildBody()
 	HeadHitboxes.Add(Part(Head, Sphere, Dark, FVector(R * 1.35f, 0, 0), FVector(R * 1.5f, R * 1.35f, R * 0.95f), FRotator::ZeroRotator, true));
 	for (const float S : { -1.f, 1.f })
 	{
-		Part(Head, Sphere, EyeYellow, FVector(R * 0.85f, S * R * 0.78f, R * 0.42f), FVector(R * 0.55f));
+		HeadHitboxes.Add(Part(Head, Sphere, EyeYellow, FVector(R * 0.85f, S * R * 0.78f, R * 0.42f), FVector(R * 0.55f), FRotator::ZeroRotator, true));
 		Part(Head, Sphere, Pupil, FVector(R * 0.92f, S * R * 1.02f, R * 0.42f), FVector(R * 0.12f, R * 0.1f, R * 0.42f));
 		Part(Head, Sphere, Band, FVector(R * 0.75f, S * R * 0.7f, R * 0.68f), FVector(R * 0.8f, R * 0.35f, R * 0.2f)); // brow scale
 		Part(Head, Cone, Teeth, FVector(R * 1.6f, S * R * 0.38f, -R * 0.42f), FVector(R * 0.2f, R * 0.2f, R * 0.6f), FRotator(180.f, 0.f, 0.f));
 	}
 	Jaw = Pivot(Head, FVector(R * 0.1f, 0, -R * 0.3f));
-	Part(Jaw, Sphere, Dark, FVector(R * 0.95f, 0, -R * 0.12f), FVector(R * 2.1f, R * 1.55f, R * 0.5f));
+	HeadHitboxes.Add(Part(Jaw, Sphere, Dark, FVector(R * 0.95f, 0, -R * 0.12f), FVector(R * 2.1f, R * 1.55f, R * 0.5f), FRotator::ZeroRotator, true));
 	Part(Jaw, Sphere, MouthDark, FVector(R * 0.95f, 0, R * 0.1f), FVector(R * 1.9f, R * 1.35f, R * 0.18f));
 	Tongue = Pivot(Head, FVector(R * 1.9f, 0, -R * 0.25f));
 	for (const float S : { -1.f, 1.f })
@@ -204,6 +204,20 @@ void ASnakeEnemy::BuildModel()
 		Seg->SetVisibility(false, true);
 	}
 	Head->SetVisibility(false, true);
+	// Its head as the model has it: the snout and the skull, laid on the head's bones by PoseModel (the primitive head stays on the ground
+	// while this one rears up 1.5 m: no shot at it was a headshot, test Enemy.EveryHead). The primitive's eyes and jaw go.
+	while (HeadHitboxes.Num() > 2)
+	{
+		UPrimitiveComponent* Gone = HeadHitboxes.Pop();
+		Hitboxes.Remove(Gone);
+		Gone->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		for (USceneComponent* Rough : Gone->GetAttachChildren())
+		{
+			CastChecked<UPrimitiveComponent>(Rough)->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		}
+	}
+	HeadHitboxes[0]->SetRelativeScale3D(FVector(1.64f, 1.44f, 1.06f) * Radius / 100.f); // skull
+	HeadHitboxes[1]->SetRelativeScale3D(FVector(1.18f, 1.06f, 0.74f) * Radius / 100.f); // snout
 
 	// Sleek forked crimson tongue at the anaconda's snout, placed in world space by PoseModel().
 	if (UStaticMesh* Cyl = Shape(TEXT("Cylinder")))
@@ -354,6 +368,29 @@ void ASnakeEnemy::PoseModel()
 	for (int32 i = 0; i < ChainBones.Num(); ++i)
 	{
 		ModelAnim->SetRotation(ChainBones[i], Deltas[i]);
+	}
+
+	// The hitboxes on the same line.
+	auto LayOn = [&](USceneComponent* Part, float FromTip)
+	{
+		int32 i = 1;
+		while (i < ChainAlong.Num() - 1 && ChainAlong[i] < FromTip)
+		{
+			++i;
+		}
+		const float T = FMath::Clamp((FromTip - ChainAlong[i - 1]) / FMath::Max(ChainAlong[i] - ChainAlong[i - 1], 1.f), 0.f, 1.f);
+		const FVector Forward = (PointsActor[i - 1] - PointsActor[i]).GetSafeNormal();
+		Part->SetWorldLocationAndRotation(Actor.TransformPositionNoScale(FMath::Lerp(PointsActor[i - 1], PointsActor[i], T)),
+			Actor.TransformVectorNoScale(Forward.IsNearlyZero() ? FVector::ForwardVector : Forward).Rotation());
+	};
+	if (HeadHitboxes.Num() >= 2)
+	{
+		LayOn(HeadHitboxes[0], Radius * 1.21f);
+		LayOn(HeadHitboxes[1], Radius * 0.43f);
+	}
+	for (int32 i = 0; i < Segments.Num(); ++i)
+	{
+		LayOn(Segments[i], FMath::Min(Radius * 2.3f + i * Spacing, LengthCm));
 	}
 
 	// Position and flick the forked crimson tongue emerging right from the mouth.

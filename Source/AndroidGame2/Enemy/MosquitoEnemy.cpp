@@ -75,12 +75,12 @@ void AMosquitoEnemy::BuildBody()
 		Fallback = Tinted(LakeMaterial(TEXT("MI_Skin")), FLinearColor(0.35f, 0.3f, 0.25f));
 	}
 	// Invisible hitboxes (the model's ~1.9 m: in cm of the model x Scale): thorax, the long abdomen hanging back and
-	// down, and the head (a headshot) in front. The wings and the thin legs are never hit.
+	// down, and the head (a headshot) in front (in cm as it stands there, measured on the model's skin). The wings and the thin legs are never hit.
 	const float K = Scale; // model cm -> actor cm
 	UStaticMesh* Sphere = Shape(TEXT("Sphere"));
 	UStaticMeshComponent* Thorax = Part(Body, Sphere, Fallback, FVector(0.f, 0.f, 12.f) * K, FVector(36.f, 32.f, 34.f) * K, FRotator::ZeroRotator, true);
 	UStaticMeshComponent* Abdomen = Part(Body, Sphere, Fallback, FVector(-48.f, 0.f, -12.f) * K, FVector(78.f, 26.f, 26.f) * K, FRotator(20.f, 0.f, 0.f), true);
-	UStaticMeshComponent* Head = Part(Body, Sphere, Fallback, FVector(26.f, 0.f, 4.f) * K, FVector(24.f, 22.f, 22.f) * K, FRotator::ZeroRotator, true);
+	UStaticMeshComponent* Head = Part(Body, Sphere, Fallback, FVector(38.f, 0.f, 8.f), FVector(22.f, 22.f, 21.f), FRotator::ZeroRotator, true);
 	HeadHitboxes.Add(Head);
 	if (Model)
 	{

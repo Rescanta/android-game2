@@ -164,17 +164,18 @@ struct ANDROIDGAME2_API FBowGiantBrain
 	}
 };
 
-/** Lake day 14, the last: first the giant with the bow, then the castle's brute with his axe; once he is dead everybody flees
- *  or hides, and only then the crocodile comes out of the lake (ACrocodileEnemy); its death wins the day. */
+/** Lake day 14, the last: first the giant with the bow, then the fire breathers, and once they are all dead (user's wish) the
+ *  castle's brute with his axe; once he is dead everybody flees or hides, and only then the crocodile comes out of the lake (ACrocodileEnemy); its death wins the day. */
 struct ANDROIDGAME2_API FLakeFinale
 {
-	static constexpr float BruteAfterSeconds = 5.f;     // from the bow giant's death
+	static constexpr float FireAfterSeconds = 5.f;      // from the bow giant's death
+	static constexpr float BruteAfterSeconds = 5.f;     // from the last fire breather's
 	static constexpr float CrocodileAfterSeconds = 5.f; // from the brute's death: the others are on their way out
 
 	bool bOn = false;
 	bool bBowGiantCame = false;
 	bool bBruteCame = false;
-	bool bFireCame = false; // the fire breathers who come with him, once
+	bool bFireCame = false; // the fire breathers, before him
 	bool bBruteDead = false;
 	bool bCrocodileCame = false;
 	bool bWon = false;
@@ -184,12 +185,27 @@ struct ANDROIDGAME2_API FLakeFinale
 	{
 		*this = FLakeFinale();
 		bOn = bLastDay;
+		Wait = FireAfterSeconds;
+	}
+	/** True when the fire breathers should come now (called again until OnFireCame). */
+	bool TickFire(float DeltaSeconds, bool bBowGiantAlive)
+	{
+		if (!bOn || bFireCame || bBruteDead || bWon || bBowGiantAlive)
+		{
+			return false;
+		}
+		Wait -= DeltaSeconds;
+		return Wait <= 0.f;
+	}
+	void OnFireCame()
+	{
+		bFireCame = true;
 		Wait = BruteAfterSeconds;
 	}
 	/** True when the brute should come out of the woods now (called again until BruteCame). */
-	bool Tick(float DeltaSeconds, bool bBowGiantAlive)
+	bool Tick(float DeltaSeconds, bool bFireBreathersAlive)
 	{
-		if (!bOn || bBruteCame || bBruteDead || bWon || bBowGiantAlive)
+		if (!bOn || !bFireCame || bBruteCame || bBruteDead || bWon || bFireBreathersAlive)
 		{
 			return false;
 		}

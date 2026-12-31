@@ -287,10 +287,11 @@ namespace CastleSurvivalRules
 		{
 			return WaveInDay(Wave) == WavesPerDay && RemainingFlyers <= WaveSize - 1 ? CountOnDay(DayOfWave(Wave)) : 0;
 		}
-		/** LAKE day 14: how many come with the brute with the axe: none for now (user's wish, 30 Dec 2026; it was 2, set that to have them back), as strong as day 7's (about the giant with the bow's health; day 8's are nearly twice that). */
-		constexpr int32 LakeCount = 0;
+		/** LAKE day 14: how many come between the giant with the bow and the brute with the axe, who waits until they are dead (user's wish, 31 Dec 2026),
+		 *  as strong as day 7's (about the giant with the bow's health; day 8's are nearly twice that). */
+		constexpr int32 LakeCount = 2;
 		constexpr int32 LakeWave = 7 * WavesPerDay;
-		constexpr float LakeBesideM = 6.f; // to either side of him
+		constexpr float LakeBesideM = 6.f; // to either side of where they come out
 		/**
 		 * They come over the tops of the trees in the fog (user's wish), not out from under them: up behind the fog where nobody sees them,
 		 * across at OverTreesM (their feet above the ground), then down along a slope to their own height as they get near.

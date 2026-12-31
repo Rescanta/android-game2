@@ -180,6 +180,8 @@ public:
 	/** Lake day 14's bosses while they live (the HUD's bar + minimap dots); null otherwise. */
 	const class AEnemyCreature* GetLakeBowGiant() const;
 	const class AEnemyCreature* GetLakeBossBrute() const;
+	/** Those of the Lake's fire breathers still alive (the brute comes once there are none). */
+	TArray<const class AEnemyBase*> GetLakeFireFlyers() const;
 	const AEnemyBase* GetLakeCrocodile() const;
 	/** The lake's crocodile has come out on land (or is dead already): nothing bites in the water any more. */
 	bool HasCrocodileLeftLake() const { return Finale.bCrocodileCame; }
@@ -231,6 +233,8 @@ public:
 	bool IsWaveCleared() const { return (bSurvival || bSurvival2) && AllKilledTime >= 0.f; }
 	/** True while the start-of-game shop is open (its button says START). */
 	bool IsInStartShop() const { return bInStartShop; }
+	/** A saved game was loaded and its day hasn't begun yet: the briefing has a SHOP button (user's wish), as there was one between the days. */
+	bool HasShopBeforeDay() const { return bShopBeforeDay && MatchState == ELakeMatchState::Briefing; }
 	void ShowMenuCameraForShots() { ShowMenuCamera(GetWorld()->GetFirstPlayerController()); }
 	/** START in the start shop: on to the level 1 briefing (Lake) or straight into the arena. */
 	void LeaveStartShop();
@@ -273,7 +277,7 @@ public:
 	int32 LevelsBeaten() const { return MatchState == ELakeMatchState::DayEnd ? DayClock.Day : DayClock.Day - 1; }
 	/** Shop: the soldier for the next level (AllyRules::HirePrice; in the start shop: for level 1). */
 	Shop::EResult HireAlly();
-	bool IsAllyHired() const { return bAllyHired; }
+	bool IsAllyHired() const; // or there already, before a loaded day begins
 
 	/** NEXT DAY: day + 1, back at the spawn point, guns refilled, a fresh wave of creatures. */
 	void NextDay();
@@ -289,6 +293,8 @@ public:
 	bool SaveGame(const FString& Name);
 	/** LOAD: that saved game, starting its day from the beginning at the spawn point. */
 	bool LoadGame(int32 Index);
+	/** The same with a save at hand, for the map being played. */
+	void ApplySave(const FLakeSaveEntry& Entry);
 	/** CONTINUE (main menu): loads the newest Lake save. */
 	bool ContinueLake();
 	/** The save CONTINUE would load, for its button: "Mission 5 - name" (empty = no Lake save yet). */
@@ -367,7 +373,6 @@ private:
 	/** Removes all creatures and explosives (new day / loaded game). */
 	void ClearField();
 	void SetMenuModeAll(bool bMenu);
-	void ApplySave(const FLakeSaveEntry& Entry);
 	void UpdateSun();
 	/** Survival: the level's group of 6 melee spear creatures round the field. */
 	void SpawnSurvivalGroup(int32 Level);
@@ -403,18 +408,18 @@ private:
 	FVector CastleGiantStart(const class ALakeWorld& Castle, const FVector2D& OutsideXY, float HalfHeightCm) const;
 	void SpawnCastleGiant();
 	/** Lake Day 14 (FLakeFinale): the 6 m "Giant with bow" walks out of the woods as the day starts; once he is dead the
-	 *  castle's boss brute with his axe comes out of the woods too; once he is dead the crocodile
+	 *  fire breathers come, and once those are dead the castle's boss brute with his axe; once he is dead the crocodile
 	 *  comes out of the lake, and its death wins the day. */
 	void SpawnLakeBowGiant();
 	bool SpawnLakeBossBrute();
-	/** The fire breathers who come with him, on both sides of where he comes out, over the trees. */
-	void SpawnLakeFireFlyers(const SpawnRules::FWoodsEntry& Where);
+	/** The fire breathers who come before him, side by side over the trees. */
+	bool SpawnLakeFireFlyers();
 	void TickLakeFinale(float DeltaSeconds);
 	/** How many of the day's enemies came from all round the map (SpawnRules::ChooseAroundEntry). */
 	int32 CameAround = 0;
 	SpawnRules::FCloseShare CloseShare;
 	/** One of the two, hidden in the fog, walking out at the player. */
-	class AEnemyCreature* SpawnBossAcross(bool bBrute, SpawnRules::FWoodsEntry* OutWhere = nullptr);
+	class AEnemyCreature* SpawnBossAcross(bool bBrute);
 	/** The archers in the hut on chicken legs (HutArcherRules): the dead replaced, until all of the day's have
 	 *  come, day 14 until the day is won. */
 	void TickHutArchers(float DeltaSeconds);
@@ -536,6 +541,7 @@ private:
 	TWeakObjectPtr<class AEnemyCreature> CastleBossBrute;
 	TWeakObjectPtr<class AEnemyCreature> LakeBowGiant;
 	TWeakObjectPtr<class AEnemyCreature> LakeBossBrute;
+	TArray<TWeakObjectPtr<class AEnemyCreature>> LakeFireFlyers;
 	FLakeFinale Finale;
 	TWeakObjectPtr<class ACrocodileEnemy> LakeCrocodile;
 	FHutGarrison Garrison;
@@ -573,6 +579,7 @@ private:
 	TArray<TWeakObjectPtr<AEnemyBase>> CastleSpiders;
 	bool bPaused = false;
 	bool bInStartShop = false;
+	bool bShopBeforeDay = false;
 	SpecialRules::FChoice Special;
 	bool bChoosingSpecial = false;
 	bool bShopAfterChoice = false; // the start shop comes once the special item is chosen

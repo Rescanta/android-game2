@@ -136,6 +136,7 @@ void ATreeEnemy::BuildBody()
 	Part(Body, Cyl, Bark, FVector(0, 0, 170.f), FVector(78, 78, 150), FRotator::ZeroRotator, true);
 	UStaticMeshComponent* Upper = Part(Body, Cyl, Bark, FVector(0, 0, 290.f), FVector(70, 70, 100), FRotator::ZeroRotator, true);
 	HeadHitboxes.Add(Upper);
+	HeadDepthCm = 110.f; // (the crown's leaves hang down in front of the face)
 	for (int32 Side = -1; Side <= 1; Side += 2)
 	{
 		Part(Body, Sphere, Eye, FVector(33.f, Side * 14.f, 300.f), FVector(10, 14, 12));

@@ -110,13 +110,22 @@ bool FBowGiantBrainTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("doesn't eat while well"), Well.Update(1.f / 60.f, In, 0.9f).bAte);
 	}
 
-	// Day 14's order: bow giant -> 5 s after his death the brute -> the crocodile (LastDay.Crocodile). Not on other days.
+	// Day 14's order: bow giant -> 5 s after his death the fire breathers -> 5 s after the last one's the brute -> the crocodile (LastDay.Crocodile). Not on other days.
 	FLakeFinale F;
 	F.Start(false);
-	TestTrue(TEXT("other days end on their waves"), !F.BlocksDayEnd() && !F.Tick(100.f, false));
+	TestTrue(TEXT("other days end on their waves"), !F.BlocksDayEnd() && !F.TickFire(100.f, false) && !F.Tick(100.f, false));
 	F.Start(true);
-	TestTrue(TEXT("no brute while the giant lives"), F.BlocksDayEnd() && !F.Tick(1000.f, true));
+	TestTrue(TEXT("nobody else while the giant lives"), F.BlocksDayEnd() && !F.TickFire(1000.f, true) && !F.Tick(1000.f, false));
 	float T = 0.f;
+	while (T < 60.f && !F.TickFire(0.1f, false))
+	{
+		T += 0.1f;
+	}
+	TestTrue(FString::Printf(TEXT("the fire breathers come %.1f s after"), T), T > 4.f && T < 7.f);
+	TestFalse(TEXT("no brute before they were there"), F.Tick(1000.f, false));
+	F.OnFireCame();
+	TestTrue(TEXT("the fire breathers once, no brute while one lives"), !F.TickFire(1000.f, false) && !F.Tick(1000.f, true));
+	T = 0.f;
 	while (T < 60.f && !F.Tick(0.1f, false))
 	{
 		T += 0.1f;

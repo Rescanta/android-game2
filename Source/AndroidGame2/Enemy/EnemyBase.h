@@ -37,6 +37,7 @@ public:
 	float TakeNetHit(float Damage, const FVector& Dir, bool bHead, AController* By, AActor* Causer);
 	/** True if this hit would be a headshot (the joined phone tells the host). */
 	bool IsHeadshot(const FHitResult& Hit) const { return IsHeadHit(Hit); }
+	const TArray<TObjectPtr<UPrimitiveComponent>>& GetHeadHitboxes() const { return HeadHitboxes; }
 
 	/** Part of the level's waves (FWaveRun): must be killed for the level to be won. The forest / lake snakes aren't. */
 	bool bCountsForLevel = false;
@@ -64,7 +65,7 @@ public:
 	static void AlertAlongShot(UWorld* World, const FVector& From, const FVector& To, float WithinCm = ShotAlertCm);
 	static void AlertAround(UWorld* World, const FVector& Where, float WithinCm) { AlertAlongShot(World, Where, Where, WithinCm); }
 	/** Does the line From -> To pass through its visible body (ExtraCm: or this close by)? The hitboxes may be rougher. OutAt: where it goes in. */
-	virtual bool IsBodyCrossed(const FVector& From, const FVector& To, float ExtraCm = 0.f, FVector* OutAt = nullptr) const { return true; }
+	virtual bool IsBodyCrossed(const FVector& From, const FVector& To, float ExtraCm = 0.f, FVector* OutAt = nullptr) const;
 	/** A bullet's way: the first thing hit, flying on past creatures whose hitboxes it touches but not their bodies. */
 	static bool TraceShot(const UWorld* World, FHitResult& Hit, const FVector& From, const FVector& To, const struct FCollisionQueryParams& Params);
 	/** Put somewhere else in one go (the SWAP GUN). */
@@ -98,8 +99,10 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
-	/** True if a shot that hit this is a headshot (Rewards::HeadshotMultiplier damage). */
-	virtual bool IsHeadHit(const FHitResult& Hit) const { return HeadHitboxes.Contains(Hit.GetComponent()); }
+	/** True if a shot that hit this is a headshot (Rewards::HeadshotMultiplier damage): its line goes through the head, no more than HeadDepthCm
+	 *  behind where it came into the body (a neck, a leg or leaves in front of the head don't save it). */
+	virtual bool IsHeadHit(const FHitResult& Hit) const;
+	float HeadDepthCm = 40.f;
 	/** Called on every hit that hurts (before death is checked). */
 	virtual void OnHurt(float Amount) {}
 	/** Something dangerous happened close by (AlertAlongShot). */
@@ -190,6 +193,9 @@ protected:
 
 	UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> HeadHitboxes;
 	UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> Hitboxes;
+	/** Balls round the hitboxes that are flattened spheres: the engine's sphere collides only as the biggest BALL that fits in (test Enemy.EveryHead:
+	 *  most shots at the snakes' heads flew through). They only find the creature, IsBodyCrossed says whether the body was hit. */
+	UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> RoughHitboxes;
 	/** Dark contour round head and body so the enemy stands out from far away (see M_Outline). */
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> OutlineMaterial;
 	/** Parts in these materials (skin, clothes) form the silhouette and get outlined. */

@@ -1433,6 +1433,15 @@ void ALakeShotDirector::Setup()
 			Other.LakeDay = D;
 			Shots.Add(Other);
 		}
+		// The same after a load: with the SHOP.
+		for (const int32 D : { 3, 14 })
+		{
+			FShot Loaded{ FString::Printf(TEXT("35c_day%02d_loaded"), D), Brief.View };
+			Loaded.HudMode = 2;
+			Loaded.Special = 32;
+			Loaded.LakeDay = D;
+			Shots.Add(Loaded);
+		}
 		FShot Night{ TEXT("35b_day06_played"), Brief.View };
 		Night.HudMode = 2;
 		Night.Special = 33;
@@ -1476,13 +1485,9 @@ void ALakeShotDirector::Setup()
 			Hut.Delay = Special == 18 ? 6.f : 1.6f;
 			Shots.Add(Hut);
 		}
-		const struct { const TCHAR* Name; int32 Special; float Delay; } End[] = { { TEXT("33d_day14_giant_dead"), 13, 7.f }, { TEXT("33d2_day14_fire_breathers"), 53, 0.05f }, { TEXT("33d3_day14_fire_breathers_near"), 53, 0.05f }, { TEXT("33e_day14_brute_dead"), 14, 1.5f }, { TEXT("33e2_day14_all_flee"), 15, 5.f }, { TEXT("33e3_day14_crocodile"), 50, 1.2f }, { TEXT("33e4_day14_crocodile_near"), 50, 0.8f }, { TEXT("33e5_day14_crocodile_dead"), 51, 1.2f }, { TEXT("33f_day14_victory"), 15, 4.f } };
+		const struct { const TCHAR* Name; int32 Special; float Delay; } End[] = { { TEXT("33d_day14_giant_dead"), 13, 7.f }, { TEXT("33d2_day14_fire_breathers"), 53, 0.05f }, { TEXT("33d3_day14_fire_breathers_near"), 53, 0.05f }, { TEXT("33d4_day14_fire_breathers_dead"), 54, 6.5f }, { TEXT("33e_day14_brute_dead"), 14, 1.5f }, { TEXT("33e2_day14_all_flee"), 15, 5.f }, { TEXT("33e3_day14_crocodile"), 50, 1.2f }, { TEXT("33e4_day14_crocodile_near"), 50, 0.8f }, { TEXT("33e5_day14_crocodile_dead"), 51, 1.2f }, { TEXT("33f_day14_victory"), 15, 4.f } };
 		for (const auto& E : End)
 		{
-			if (E.Special == 53 && CastleSurvivalRules::FireFlyer::LakeCount == 0)
-			{
-				continue; // no fire breathers on the Lake for now
-			}
 			FShot X{ E.Name, Brief.View };
 			X.HudMode = 2;
 			X.Special = E.Special;
@@ -1992,9 +1997,19 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		}
 		return;
 	}
+	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); Shot.HudMode == 2 && Shot.Special == 54 && GM)
+	{
+		// They die: 5 s later the brute comes.
+		for (const AEnemyBase* Flyer : GM->GetLakeFireFlyers())
+		{
+			const_cast<AEnemyBase*>(Flyer)->TakeDamage(1.e6f, FDamageEvent(), nullptr, this);
+		}
+		PC->SetViewTarget(PC->GetPawn());
+		return;
+	}
 	if (Shot.HudMode == 2 && Shot.Special == 53)
 	{
-		// The fire breathers who come with the brute, seen from the grass in front of them.
+		// The fire breathers who come before the brute, seen from the grass in front of them.
 		for (TActorIterator<AEnemyCreature> It(GetWorld()); It; ++It)
 		{
 			if (It->IsFireFlyer() && !It->IsDead() && !It->IsHidden())
@@ -2075,6 +2090,14 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			PC->SetViewTarget(PC->GetPawn());
 			if (Shot.Special == 32)
 			{
+				if (Shot.Name.EndsWith(TEXT("_loaded")))
+				{
+					FLakeSaveEntry Save;
+					Save.Day = Shot.LakeDay;
+					Save.Health = 240.f;
+					Save.StoreArsenal(CastChecked<AFPSCharacter>(PC->GetPawn())->GetArsenal());
+					GM->ApplySave(Save);
+				}
 				GM->ShowBriefingForShots();
 			}
 			else

@@ -53,6 +53,7 @@ void ASpiderEnemy::BuildBody()
 
 	// Cephalothorax (front body dome) — hitbox (also head hitbox for headshots!)
 	UStaticMeshComponent* Cephalo = Part(BodyRoot, Sphere, BlackFur, FVector(16.f, 0.f, 4.f), FVector(56.f, 52.f, 34.f), FRotator::ZeroRotator, true);
+	HeadDepthCm = 70.f; // (its legs stand in front of the head on both sides)
 	if (Cephalo)
 	{
 		HeadHitboxes.Add(Cephalo);
@@ -69,8 +70,8 @@ void ASpiderEnemy::BuildBody()
 	// 2 chunky front chelicerae (fang bases) + curved black fangs
 	for (const float Sy : { -10.f, 10.f })
 	{
-		Part(BodyRoot, Sphere, DarkCharcoal, FVector(43.f, Sy, -4.f), FVector(20.f, 15.f, 22.f), FRotator(-18.f, 0.f, 0.f));
-		Part(BodyRoot, Cone, JointTint, FVector(49.f, Sy * 0.7f, -16.f), FVector(5.f, 5.f, 14.f), FRotator(165.f, 0.f, 0.f));
+		HeadHitboxes.Add(Part(BodyRoot, Sphere, DarkCharcoal, FVector(43.f, Sy, -4.f), FVector(20.f, 15.f, 22.f), FRotator(-18.f, 0.f, 0.f), true));
+		HeadHitboxes.Add(Part(BodyRoot, Cone, JointTint, FVector(49.f, Sy * 0.7f, -16.f), FVector(5.f, 5.f, 14.f), FRotator(165.f, 0.f, 0.f), true));
 	}
 
 	// 2 front pedipalps (short feeler legs right beside the fangs)
@@ -87,7 +88,7 @@ void ASpiderEnemy::BuildBody()
 	};
 	for (const FVector& E : EyeOffsets)
 	{
-		Part(BodyRoot, Sphere, EyeGloss ? EyeGloss : DarkCharcoal, E, FVector(4.f, 4.f, 4.f));
+		HeadHitboxes.Add(Part(BodyRoot, Sphere, EyeGloss ? EyeGloss : DarkCharcoal, E, FVector(4.f, 4.f, 4.f), FRotator::ZeroRotator, true));
 	}
 
 	// 8 thick articulated tarantula legs (4 left, 4 right), fanning out like the reference image.
