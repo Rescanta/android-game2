@@ -59,7 +59,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   TREE PICTURES MUST LOOK LIKE THE 3D TREES (the user saw a tree turn into "another kind of tree" at 50 m): `tools/art/tree_views.py` renders each tree's bare colours + directions from 8 sides
   (`T_TreeViews`, `T_TreeViewsN`), `M_TreeView` turns the picture to the camera, picks the side and lets the game's own sun light it; the simpler 3D versions keep every leaf (`tree_lods.py`), and the leaves' mips keep their
   coverage. All by `tools/build-tree-views.sh`; test `Lake.TreePictures`; compare shots `80c`, `80d` with `-treenear=5` (all pictures) and `-treenear=300` (all models).
-  NO TREE OUTSIDE THE FOG IS EVER A FLAT PICTURE (user's wish, 31 Dec 2026): past the TREES setting's distance (HIGHEST 200 m, user's wish; 30 / 15 m; Castle Defence 50 / 30 / 15) each of them is a simple 3D model of at most 100 triangles made from its own full model
+  NO TREE OUTSIDE THE FOG IS EVER A FLAT PICTURE (user's wish, 31 Dec 2026): past the TREES setting's distance (user's wish: HIGHEST the whole map, HIGHER 125 m; MEDIUM 30, LOW 15 m; Castle Defence 50 / 50 / 30 / 15; the trees in the fog are the same on all) each of them is a simple 3D model of at most 100 triangles made from its own full model
   (`SM_TreeFar_<n>`, `FTreeImpostorRules::FarMesh`, `tools/art/tree_far.py` -> `tools/build-tree-far.sh`: pines = jagged skirts, the others = bunches of two crossed pictures of their own leaves, `M_FoliageFar`), swapped like the pictures were
   (nothing is rebuilt). Castle Defence still uses the pictures. Compare: shots `80c`, `80d` with `-treenear=300` (full models) and `-treenear=5` (simple ones; + `-flattrees` = the old pictures); tests `Lake.TreePictures`, `Lake.GroundCollision`.
   FOG TREES (user's wish, 31 Dec 2026: simple, scary, no leaves): 5 bare, dead trees modelled from code (`tools/art/dead_trees.py` -> `tools/build-dead-trees.sh` -> `/Game/DeadTree`; 100 triangles near, 21 from ~37 m with thicker branches: user's numbers).
@@ -525,9 +525,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   remove), look sensitivity 0.2-3.0, AUTO FIRE on/off (`FGameSettings::bAutoFire`, default ON: guns fire by themselves
   while the crosshair is on or right next to a living enemy, a 30 cm sweep, `AFPSCharacter::IsAimingAtEnemy`; only
   hitscan guns + knife, never explosives / blaster / wall gun, `FWeaponSpec::CanAutoFire`; OFF = fire only with the
-  FIRE button), grass quality (`High` / `Medium` / `Low` / `Lowest` = no 3D tufts, the flat grass pictures right up to the player instead, `UGrassRingComponent::SetReachesIn`), ENEMIES and TREES graphics LOW / MEDIUM / HIGHEST
+  FIRE button), grass quality (`High` / `Medium` / `Low` / `Lowest` = no 3D tufts, the flat grass pictures right up to the player instead, `UGrassRingComponent::SetReachesIn`), ENEMIES graphics LOW / MEDIUM / HIGHEST, TREES LOW / MEDIUM / HIGHER / HIGHEST
   (`EGraphicsQuality`; enemies: animated less often from 35 / 45 / 60 m, no real shadows on LOW, animation throttled below
-  HIGHEST; trees: full models within 15 / 30 / 200 m (Castle Defence 50), `ALakeWorld::ApplyTreeQuality`) (`FGameSettings`, saved in GameUserSettings.ini),
+  HIGHEST; trees: full models within 15 / 30 / 125 m / on the whole map (Castle Defence 50 on the last two), `ALakeWorld::ApplyTreeQuality`) (`FGameSettings`, saved in GameUserSettings.ini),
   RESOLUTION 504p (default: the user's Redmi Note 11 made only 14 fps at 1536x720) / 720p / 1080p / the phone's own, written as its numbers like 2400x1080 (`ScreenPixels`) (`EResolution`, `ApplyResolution` from `PlayerTick`: `r.MobileContentScaleFactor` set "by console", the only way the engine resizes the window live).
   360p (`EResolution::P360`, last because it is saved by number) = the 504p window with `r.ScreenPercentage` 71.4, so the HUD stays sharp. ADAPTIVE (default ON, `Game/AdaptiveResolution.h`, test `Game.AdaptiveResolution`):
   when the GPU needs more than 25 ms a frame only the 3D picture gets fewer pixels (never under 250 lines), and gets them back when there is room.

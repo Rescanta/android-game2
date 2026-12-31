@@ -28,7 +28,7 @@ enum class EMenuButton : uint8
 	AutoFireToggle, // settings: auto fire on the aim / only with the FIRE button
 	GrassQuality, // settings: Index = EGrassQuality (High / Medium / Low / Lowest)
 	EnemyQuality, // settings: Index = EGraphicsQuality (Low / Medium / Highest)
-	TreeQuality,  // settings: Index = EGraphicsQuality (Low / Medium / Highest)
+	TreeQuality,  // settings: Index = EGraphicsQuality (Low / Medium / Higher / Highest)
 	Resolution,   // settings: Index = EResolution (360p / 504p / 720p / 1080p / the screen's own)
 	AdaptiveToggle, // settings: fewer lines while the phone can't keep up
 	SettingsTab,  // settings: Index = ESettingsTab (General / Graphics)
