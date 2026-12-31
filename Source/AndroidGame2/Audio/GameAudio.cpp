@@ -107,6 +107,7 @@ void AGameAudio::EnsureSounds()
 	for (int32 V = 0; V < 2; ++V)
 	{
 		RoarSounds.Add(SoundSynth::GiantRoar(V));
+		AnacondaRoarSounds.Add(SoundSynth::AnacondaRoar(V));
 		ExplosionSounds.Add(SoundSynth::Explosion(V));
 	}
 	ShopSounds.Add(SoundSynth::CoinsSell());
@@ -687,6 +688,12 @@ void AGameAudio::PlayRoar(const FVector& Where, float Volume)
 	EnsureSounds();
 	// Falls off over 700 m: the map is ~600 m across, so it is heard everywhere, louder near the giant.
 	Play(RoarSounds[FMath::RandRange(0, RoarSounds.Num() - 1)], Volume, true, Where, 70000.f);
+}
+
+void AGameAudio::PlayAnacondaRoar(const FVector& Where, float Volume)
+{
+	EnsureSounds();
+	Play(AnacondaRoarSounds[FMath::RandRange(0, AnacondaRoarSounds.Num() - 1)], Volume, true, Where, 70000.f);
 }
 
 void AGameAudio::PlayExplosion(const FVector& Where, float RadiusCm)

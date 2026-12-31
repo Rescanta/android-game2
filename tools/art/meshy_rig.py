@@ -23,6 +23,7 @@ import numpy as np
 from mathutils import Vector
 
 SNAKE_BONES = 36
+ANACONDA_THICKNESS = 1.5
 
 
 def log(msg):
@@ -291,6 +292,9 @@ def rig_anaconda(scene, obj):
 	slice_x = _gaussian_smooth(slice_x[:, None], passes=3)[:, 0]
 	out[:, 0] -= np.interp(out[:, 1], slice_y, slice_x)
 	out[:, 2] -= out[:, 2].min()
+	# Thicken the cross-section (width & height) while keeping length and belly-on-ground untouched.
+	out[:, 0] *= ANACONDA_THICKNESS
+	out[:, 2] *= ANACONDA_THICKNESS
 	_set_coords(obj, out)
 	mid_z = float(np.median(out[:, 2]))
 	# Denser bones near the head/neck (power 1.25) so rearing S-curves bend smoothly without kinks.

@@ -105,6 +105,12 @@ bool FSoundSynthTest::RunTest(const FString& Parameters)
 		Audible(TEXT("Step"), Footsteps::Synthesize(Footsteps::ESurface(S), 1), 0.3f);
 	}
 	Audible(TEXT("Hiss"), SoundSynth::Hiss(0), 1.1f);
+	const TArray<int16> AnaRoar0 = SoundSynth::AnacondaRoar(0);
+	const TArray<int16> AnaRoar1 = SoundSynth::AnacondaRoar(1);
+	Audible(TEXT("Anaconda roar 0"), AnaRoar0, 4.2f);
+	Audible(TEXT("Anaconda roar 1"), AnaRoar1, 4.2f);
+	TestTrue(TEXT("Anaconda roar has strong loudness"), SoundSynth::Loudness(AnaRoar0) > 2000.f);
+	TestNotEqual(TEXT("Anaconda roar differs from giant roar"), AnaRoar0, SoundSynth::GiantRoar(0));
 	Audible(TEXT("Wall rising"), SoundSynth::WallRise(), 0.6f);
 
 	const TArray<int16> Small = SoundSynth::DeathYell(SoundSynth::CreatureVoice(0), 0);

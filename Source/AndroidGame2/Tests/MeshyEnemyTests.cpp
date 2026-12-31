@@ -287,7 +287,7 @@ bool FMeshyEnemyModelsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("dead mosquito falls"), Mosquito->GetActorLocation().Z < Z0 - 50.f);
 	}
 
-	// Anaconda: the snake's brain with the 36-bone model laid along its serpentine body.
+	// Anaconda: the snake's brain with the 36-bone model laid along its serpentine body, thicker cross-section, and roar.
 	ASnakeEnemy* Anaconda = Spawn<ASnakeEnemy>(W, At, [](ASnakeEnemy* S) { S->MakeAnaconda(); });
 	if (TestNotNull(TEXT("anaconda spawned"), Anaconda))
 	{
@@ -295,12 +295,21 @@ bool FMeshyEnemyModelsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("anaconda wears the model"), Anaconda->UsesModel());
 		TestEqual(TEXT("anaconda bone chain"), Anaconda->NumModelBones(), 36);
 		TestNearlyEqual(TEXT("anaconda 16 m"), Anaconda->GetLengthCm(), 1600.f, 1.f);
+		TestTrue(TEXT("anaconda thickened radius"), ASnakeEnemy::AnacondaRadius(1600.f) > 70.f);
+		TestTrue(TEXT("thick capsule stays well inside lunge reach"),
+			Anaconda->GetCapsuleComponent()->GetScaledCapsuleRadius() + 34.f < Anaconda->GetBrain().LungeRange() * 0.5f);
 		TestEqual(TEXT("anaconda bites for 130"), ASnakeEnemy::AnacondaBiteDamage, 130.f);
 		TestTrue(TEXT("anaconda keeps its segment hitboxes"), Anaconda->NumSegments() >= 12);
+		APlayerController* PC = W->SpawnActor<APlayerController>();
+		if (PC && Victim)
+		{
+			PC->Possess(Victim);
+		}
 		for (int32 i = 0; i < 10; ++i)
 		{
 			Anaconda->Tick(0.05f);
 		}
+		TestTrue(TEXT("anaconda roars on spotting the player"), Anaconda->GetAnacondaRoar().bSpotted);
 	}
 
 	// Twisted tree: the walking tree's brain with the model.

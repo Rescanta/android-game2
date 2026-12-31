@@ -57,6 +57,8 @@ public:
 	void PlayImpact(SoundSynth::EImpactSound Sound, const FVector& Where);
 	/** A giant's roar on first seeing the player: loud enough to carry across the whole map. */
 	void PlayRoar(const FVector& Where, float Volume = 1.6f);
+	/** The golden anaconda's roar: deep reptilian bellow + hiss, carries across the map. */
+	void PlayAnacondaRoar(const FVector& Where, float Volume = 1.6f);
 	void PlayExplosion(const FVector& Where, float RadiusCm);
 	/** CASTLE DEFENCE, a giant breaking in: his blows on the gate, his roars behind it, the gate bursting. Heard loudly all
 	 *  over the castle. PrepareGateSounds makes them beforehand (they are only synthesised in that mode). */
@@ -153,6 +155,7 @@ private:
 	TArray<int16> BowShotSound;
 	TArray<int16> FireBreathSound;
 	TArray<TArray<int16>> RoarSounds;
+	TArray<TArray<int16>> AnacondaRoarSounds;
 	TArray<TArray<int16>> ExplosionSounds;
 	TArray<TArray<int16>> GateSlamSounds;
 	TArray<TArray<int16>> GateRoarSounds;
