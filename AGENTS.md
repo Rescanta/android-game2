@@ -62,6 +62,11 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`T_TreeViews`, `T_TreeViewsN`), `M_TreeView` turns the picture to the camera, picks the side and lets the game's own sun light it; the simpler 3D versions keep every leaf (`tree_lods.py`), and the leaves' mips keep their
   coverage. All by `tools/build-tree-views.sh`; test `Lake.TreePictures`; compare shots `80c`, `80d` with `-treenear=5` (all pictures) and `-treenear=300` (all models). Clumps in the fog: `M_TreeCard` / `T_TreeClumps`
   (`tree_clumps.py`: the twisted trees' leaves grey, then pink-tinted like `MI_QT_Blossom`).
+  SIX LEAF COLOURS (user's wish, Lake map only; `World/TreeColours.h`, test `Lake.TreeColours`): green, pink-white, red, violet, violet-blue, blue, the same chance for every tree (pines and the fog's trees too; only the old tree is always green).
+  Drawn from shuffled packs of six (`FBag`, own random streams); each tree carries its colour as 3 floats of custom instance data, read by `M_Foliage` / `M_TreeView` (0 = as the texture; a falling tree gets it as parameter `Recolour`), so no extra draw calls.
+  The clump pictures deep in the fog have the same colours in `tree_clumps.py` (keep in step). All by `tools/build-tree-colours.sh`. Shots `80c`, `80d`, `06b`.
+  WATER: missions 1-7 `M_Water` as it always was, missions 8-14 the user's photo (`M_WaterPhoto`, `SourceArt/Reference/lake_water.jpg` -> `T_WaterPhoto`, `tools/art/lake_water.py` -> `tools/build-lake-water.sh`; `ALakeWorld::IsPhotoWaterOnDay / SetPhotoWater`, test `Lake.PhotoWater`;
+  drawn darker (x 0.36), the game's sun made it pale). Shots `07b`, `01` with `-photowater`.
   BARK (user's photo `SourceArt/Reference/old_tree_bark.jpg`): EVERY tree on every map (lake, castle, fog pictures, the walking tree) wears it:
   `T_QT_Bark` (plain parts quilted into a seamless tile) + tint `photo_bark.TINT`; no extra triangles. The OLD TREE (`SM_OldTree`, `/Game/OldTree`, 12.6 m, modelled
   round the whole photo incl. the bare wood, ~14.5k triangles) stands once in the yard behind the spawn (`ALakeWorld::OldTreeLocal`): solid, fellable,
@@ -510,7 +515,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   touch, `AFPSPlayerController::InputTouch`; a look step > 35% of the screen height in one frame is ignored), FIRE (drag also aims) / JUMP buttons, above FIRE a close group (user's wish): RUN | R | DASH, under them AIM | SWAP
   (R right above SWAP; the nearest one gets the finger, `FTouchControls::GroupButtonAt`), 180° (turn round, left edge; T key / right stick click), TAKE when near a weapon; SWAP skips empty slots (`FArsenal::NextCarriedSlot`); WASD+mouse (Shift run, Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
   Quaternius "Stylized Nature MegaKit" (CC0, `SourceArt/ThirdParty/quaternius/*.glb` in LFS -> `tools/art/thirdparty_trees.py`:
-  one mesh per tree, 512 px textures, LODs on import; leafy + pink blossom on the meadow, pines in front of the forest).
+  one mesh per tree, 512 px textures, LODs on import; leafy + twisted on the meadow, pines in front of the forest; colours: SIX LEAF COLOURS).
 
 ## Workflow (user's preferences)
 Branches: `main` = always the runnable game (what is on the phone; the main checkout
@@ -600,6 +605,8 @@ What is inside: `UnrealPak Saved/StagedBuilds/Android_ASTC/AndroidGame2/Content/
 - `tools/build-content.sh` – regenerate procedural art + rebuild `/Game/Lake` and `/Game/Maps/Lake` (headless)
 - `tools/build-hut.sh [--preview]` – Blender (headless) models the chicken-leg hut, then imports it into `/Game/Hut`
 - `tools/build-tree-views.sh` – how the trees look further away: pictures from 8 sides, simpler 3D versions, leaf material, without the rest of the content
+- `tools/build-tree-colours.sh` – the Lake trees' six leaf colours (leaf / picture materials, the pictures in the fog), without the rest of the content
+- `tools/build-lake-water.sh` – the photo water of missions 8-14 (texture + material), without the rest of the content
 - `tools/build-hit-shapes.sh` – the creatures' exact hit shapes (`Enemy/CreatureShapes.inl`) from their models; run it after changing a model
 - `tools/build-old-tree.sh` – the old tree + the photo bark on all trees (texture, far-away pictures), without the rest of the content
 - `tools/build-lake-photos.sh` – the Lake's photo ground under the grass, photo footpaths, photo sky and the house's stone walls (textures + their materials), without the rest of the content

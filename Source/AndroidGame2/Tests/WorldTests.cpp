@@ -389,6 +389,35 @@ bool FTreePicturesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// User's wish: the water is the user's photo on the last 7 missions, as it always was on the first 7.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPhotoWaterTest, "AndroidGame2.Lake.PhotoWater",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FPhotoWaterTest::RunTest(const FString& Parameters)
+{
+	int32 Photo = 0;
+	for (int32 Day = 1; Day <= DayRules::LastLevel; ++Day)
+	{
+		TestEqual(*FString::Printf(TEXT("Mission %d"), Day), ALakeWorld::IsPhotoWaterOnDay(Day), Day > 7);
+		Photo += ALakeWorld::IsPhotoWaterOnDay(Day);
+	}
+	TestEqual(TEXT("The last 7 missions"), Photo, 7);
+	FTestGameWorld Test;
+	ALakeWorld* Lake = Test.World->SpawnActor<ALakeWorld>();
+	auto WaterName = [&]()
+	{
+		TArray<UProceduralMeshComponent*> Parts;
+		Lake->GetComponents(Parts);
+		UProceduralMeshComponent** Water = Parts.FindByPredicate([](const UProceduralMeshComponent* P) { return P->GetName().StartsWith(TEXT("Water")); });
+		return Water ? GetNameSafe((*Water)->GetMaterial(0)) : FString();
+	};
+	TestTrue(TEXT("The old water at first"), WaterName().StartsWith(TEXT("M_Water_")));
+	Lake->SetPhotoWater(true);
+	TestTrue(TEXT("The photo (tools/build-lake-water.sh)"), WaterName().StartsWith(TEXT("M_WaterPhoto")));
+	Lake->SetPhotoWater(false);
+	TestTrue(TEXT("The old water again"), WaterName().StartsWith(TEXT("M_Water_")));
+	return true;
+}
+
 // User's wish: green, pink-white, red, violet, violet-blue and blue trees, the same chance for each.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTreeColoursTest, "AndroidGame2.Lake.TreeColours",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -396,9 +425,9 @@ bool FTreeColoursTest::RunTest(const FString& Parameters)
 {
 	using EC = FTreeColours::EColour;
 	using EK = FTreeColours::EKind;
-	TestTrue(TEXT("Green pine: as its texture is"), FTreeColours::InstanceData(EC::Green, EK::Pine).GetMax() == 0.f);
-	TestTrue(TEXT("Pink twisted tree: as its texture is"), FTreeColours::InstanceData(EC::PinkWhite, EK::Twisted).GetMax() == 0.f);
-	TestTrue(TEXT("Green twisted tree is recoloured"), FTreeColours::InstanceData(EC::Green, EK::Twisted).GetMax() > 0.f);
+	TestTrue(TEXT("Green pine: as its texture is"), FTreeColours::InstanceData(EC::Green, EK::Pine).GetLuminance() == 0.f);
+	TestTrue(TEXT("Pink twisted tree: as its texture is"), FTreeColours::InstanceData(EC::PinkWhite, EK::Twisted).GetLuminance() == 0.f);
+	TestTrue(TEXT("Green twisted tree is recoloured"), FTreeColours::InstanceData(EC::Green, EK::Twisted).GetLuminance() > 0.f);
 	FTestGameWorld Test;
 	ALakeWorld* Lake = Test.World->SpawnActor<ALakeWorld>();
 	if (!TestNotNull(TEXT("Lake world"), Lake) || !TestNotNull(TEXT("Trees"), Lake->GetTreeSwap()))
@@ -432,7 +461,7 @@ bool FTreeColoursTest::RunTest(const FString& Parameters)
 	}
 	// Struck down, a coloured tree falls in its own colour.
 	const TArray<ALakeWorld::FFellableTree>& Fellable = Lake->GetFellableTrees();
-	const int32 Tree = Fellable.IndexOfByPredicate([](const ALakeWorld::FFellableTree& T) { return T.LeafColour.GetMax() > 0.f; });
+	const int32 Tree = Fellable.IndexOfByPredicate([](const ALakeWorld::FFellableTree& T) { return T.LeafColour.GetLuminance() > 0.f; });
 	if (TestTrue(TEXT("A coloured tree to fell"), Tree != INDEX_NONE) && TestTrue(TEXT("Felled"), Lake->FellTree(Tree, FVector::ForwardVector)))
 	{
 		TActorIterator<AFallenTree> It(Test.World);

@@ -64,6 +64,8 @@ def texture_settings(name, tex):
 		# streamed textures by 2.5 mips down to 128-256px) and sharpen mips so stones stay crisp at distance.
 		tex.set_editor_property("never_stream", True)
 		tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN4)
+	if name == "T_WaterPhoto":
+		tex.set_editor_property("never_stream", True)
 	if name == "T_GrassCard":
 		# Not repeated: the dark roots showed as dotted lines along the tops of the pictures.
 		tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
@@ -875,15 +877,16 @@ return lerp(Ground, Texture2DSampleGrad(Path, PathSampler, UV, dx, dy).rgb * flo
 	return m
 
 
-def material_water(textures):
+def material_water(textures, photo=False):
 	"""Opaque lake surface (a translucent plane over half the screen cost too much on the phone's GPU), made to look
 	clear and deep anyway. The water mesh (ALakeWorld::BuildWater) carries the depth in vertex colour R
 	(0 at the shore line .. 1 deep):
 	 - colour: sandy, see-through-looking shallows -> turquoise -> deep blue-green,
 	 - a soft animated foam line along the shore, broken up by the wave texture,
 	 - two panning wave normal layers (calmer in the shallows) for sun glints,
-	 - low specular, so the sky reflection doesn't wash it out (the engine's fresnel still brightens the far water)."""
-	m = new_asset("M_Water", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	 - low specular, so the sky reflection doesn't wash it out (the engine's fresnel still brightens the far water).
+	photo: M_WaterPhoto, the Lake's water on missions 8-14 (user's wish): the user's photo right up to the foam instead of the colours by depth."""
+	m = new_asset("M_WaterPhoto" if photo else "M_Water", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
 	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1600, 0)
 	xy = expr(m, unreal.MaterialExpressionComponentMask, -1400, 0, r=True, g=True, b=False, a=False)
 	connect(wp, "", xy, "")
@@ -930,6 +933,30 @@ return lerp(c, float3(0.85, 0.9, 0.9), F);""",
 	connect(shallow, "", col, "Shallow")
 	connect(mid, "", col, "Mid")
 	connect(deep, "", col, "Deep")
+	if photo:
+		# It drifts slowly and wobbles with the waves; a turned, bigger copy in big soft patches hides the repeats. x 0.36: as dark as
+		# the photo itself once the game's sun is on it.
+		F2 = unreal.CustomMaterialOutputType.CMOT_FLOAT2
+		taps = []
+		for i, code in enumerate(["return P.xy / 900.0 + T * float2(0.008, 0.005) + N.xy * 0.02;",
+				"return float2(P.x * 0.8 - P.y * 0.6, P.x * 0.6 + P.y * 0.8) / 1300.0 + T * float2(-0.005, 0.006) + N.xy * 0.02;"]):
+			uv = custom(m, code, ["P", "T", "N"], F2, -1200, 2200 + i * 300)
+			connect(wp, "", uv, "P")
+			connect(time, "", uv, "T")
+			connect(layers[0], "RGB", uv, "N")
+			t = tex_param(m, "Photo%d" % i, textures["T_WaterPhoto"], -900, 2200 + i * 300)
+			connect(uv, "", t, "UVs")
+			taps.append(t)
+		uvm = custom(m, "return P.xy / 6000.0;", ["P"], F2, -1200, 2900)
+		connect(wp, "", uvm, "P")
+		macro = tex_param(m, "Macro", textures["T_Macro"], -900, 2900, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+		connect(uvm, "", macro, "UVs")
+		col = custom(m, "return lerp(0.36 * lerp(A, B, smoothstep(0.4, 0.6, K)), float3(0.85, 0.9, 0.9), F);",
+			["A", "B", "K", "F"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -300, 2300)
+		connect(taps[0], "RGB", col, "A")
+		connect(taps[1], "RGB", col, "B")
+		connect(macro, "R", col, "K")
+		connect(foam, "", col, "F")
 	shade = expr(m, unreal.MaterialExpressionMultiply, 100, 1100)
 	connect(col, "", shade, "A")
 	connect(drawn_shadow(m, textures, -150, 1800), "R", shade, "B")
@@ -1503,6 +1530,8 @@ def build_materials(tx):
 	material_grass()
 	material_grass_far(tx)
 	material_water(tx)
+	if "T_WaterPhoto" in tx:
+		material_water(tx, photo=True)
 	emissive = material_emissive()
 	material_sky()
 	material_outline()

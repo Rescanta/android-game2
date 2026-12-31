@@ -527,7 +527,7 @@ bool ALakeWorld::FellTree(int32 Index, const FVector& Dir)
 	SetTreeStanding(T, false);
 	RepaintShadows();
 	UMaterialInterface* Leaves = T.Leaves.Get();
-	if (Leaves && T.LeafColour.GetMax() > 0.f)
+	if (Leaves && T.LeafColour.GetLuminance() > 0.f)
 	{
 		// The falling copy is no instance: its leaf colour goes in as a parameter.
 		UMaterialInstanceDynamic* Coloured = UMaterialInstanceDynamic::Create(Leaves, this);
@@ -620,6 +620,14 @@ UTexture2D* ALakeWorld::GetShadowTexture(int32 StageIndex)
 	UE_LOG(LogLakeWorld, Log, TEXT("Drawn shadows for stage %d (%s): %d casters, %.0f ms"), StageIndex, DayRules::Stage(StageIndex).Name,
 		ShadowCasters.Num(), (FPlatformTime::Seconds() - Start) * 1000.0);
 	return Tex;
+}
+
+void ALakeWorld::SetPhotoWater(bool bPhoto)
+{
+	if (LakeWater && MatWater)
+	{
+		LakeWater->SetMaterial(0, bPhoto && MatWaterPhoto ? MatWaterPhoto : MatWater);
+	}
 }
 
 void ALakeWorld::SetSunStage(int32 StageIndex)
@@ -768,6 +776,7 @@ void ALakeWorld::SetSunStage(int32 StageIndex)
 	};
 	ApplyTex(MatTerrain);
 	ApplyTex(MatWater);
+	ApplyTex(MatWaterPhoto);
 	ApplyTex(MatCastleFloor);
 	ApplyTex(MatRuinsFloor);
 	for (UGrassRingComponent* G : { GrassRing.Get(), FarGrass.Get() })
@@ -1199,6 +1208,11 @@ void ALakeWorld::LoadNatureAssets()
 	{
 		MatWater = UMaterialInstanceDynamic::Create(MatWater, this, TEXT("M_Water_Shadowed"));
 	}
+	MatWaterPhoto = Terrain.bCastle ? nullptr : MatOptional(TEXT("M_WaterPhoto"));
+	if (MatWaterPhoto)
+	{
+		MatWaterPhoto = UMaterialInstanceDynamic::Create(MatWaterPhoto, this, TEXT("M_WaterPhoto_Shadowed"));
+	}
 	MatNiceBark = MatOptional(TEXT("MI_QT_Bark"));
 	MatNiceBarkTwisted = MatOptional(TEXT("MI_QT_BarkTwisted"));
 	MatNiceLeaves = MatOptional(TEXT("MI_QT_Leaves"));
@@ -1596,6 +1610,7 @@ void ALakeWorld::BuildWater()
 	Tangents.Init(FProcMeshTangent(1.f, 0.f, 0.f), Verts.Num()); // wave normal maps need a tangent basis
 	Water->CreateMeshSection(0, Verts, Tris, Normals, TArray<FVector2D>(), Colors, Tangents, false);
 	Water->SetMaterial(0, MatWater);
+	LakeWater = Water;
 	Water->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Water->SetCastShadow(false);
 	Water->SetMobility(EComponentMobility::Static);
