@@ -2996,6 +2996,26 @@ void AFPSHUD::DrawAllyBar(const FVector& Head, float Health, float MaxHealth, co
 	Text(FString::Printf(TEXT("%s %d"), *Label, FMath::CeilToInt(Health)), FVector2D(OnScreen.X, BarPos.Y - 18.f * UIScale), 0.6f, Color);
 }
 
+void AFPSHUD::DrawPlayerOnMap(const FVector2D& Me, const FVector2D& Fwd, float DotSize)
+{
+	const FVector2D Side(-Fwd.Y, Fwd.X);
+	auto At = [&](float Along, float Across) { return Me + (Fwd * Along + Side * Across) * UIScale; };
+	// What lies in front of them: a see-through cone.
+	constexpr int32 Slices = 8;
+	constexpr float ConeLength = 85.f, ConeHalfAngle = 0.6f;
+	for (int32 i = 0; i < Slices; ++i)
+	{
+		const float A0 = ConeHalfAngle * (2.f * i / Slices - 1.f), A1 = ConeHalfAngle * (2.f * (i + 1) / Slices - 1.f);
+		Triangle(Me, At(FMath::Cos(A0) * ConeLength, FMath::Sin(A0) * ConeLength), At(FMath::Cos(A1) * ConeLength, FMath::Sin(A1) * ConeLength), FLinearColor(1.f, 1.f, 0.6f, 0.3f));
+	}
+	// A big yellow arrow-head with a black edge, its back hidden under the dot.
+	const float Tip = DotSize + 34.f, Half = DotSize + 9.f;
+	Triangle(At(Tip + 8.f, 0.f), At(-3.f, Half + 5.f), At(-3.f, -Half - 5.f), FLinearColor(0.f, 0.f, 0.f, 1.f));
+	Triangle(At(Tip, 0.f), At(0.f, Half), At(0.f, -Half), FLinearColor(1.f, 0.8f, 0.f, 1.f));
+	Circle(Me, (DotSize + 2.f) * UIScale, FLinearColor(1.f, 1.f, 1.f, 1.f), 20);
+	Circle(Me, DotSize * UIScale, FLinearColor(0.1f, 0.35f, 1.f, 1.f), 20);
+}
+
 void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
@@ -3128,11 +3148,7 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	const FVector2D Me = ToMap(C->GetActorLocation());
 	const float Yaw = FMath::DegreesToRadians(PlayerOwner ? PlayerOwner->GetControlRotation().Yaw : C->GetActorRotation().Yaw);
 	const FVector2D Fwd(FMath::Sin(Yaw), -FMath::Cos(Yaw));
-	const FVector2D Side(-Fwd.Y, Fwd.X);
-	const float Dot = 10.f * UIScale;
-	Triangle(Me + Fwd * Dot * 2.3f, Me + Side * Dot * 0.85f, Me - Side * Dot * 0.85f, FLinearColor(0.2f, 0.5f, 1.f, 1.f));
-	Circle(Me, Dot + 2.f * UIScale, FLinearColor(1.f, 1.f, 1.f, 0.95f), 20);
-	Circle(Me, Dot, FLinearColor(0.1f, 0.35f, 1.f, 1.f), 20);
+	DrawPlayerOnMap(Me, Fwd, 10.f);
 }
 
 void AFPSHUD::DrawEnemyPointer(const ALakeGameMode* GM, const AFPSCharacter* C)
@@ -3657,11 +3673,10 @@ void AFPSHUD::DrawSurvivalMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 			Circle(ToMap(It->GetActorLocation()), 8.f * UIScale, FLinearColor(1.f, 0.45f, 0.05f, 1.f), 12);
 		}
 	}
-	// The player: always shown, with a line for where they look.
+	// The player: always shown.
 	const FVector2D Me = ToMap(C->GetActorLocation());
-	const FVector Look = C->GetControlRotation().Vector();
-	Line(Me, Me + FVector2D(Look.Y, -Look.X).GetSafeNormal() * 22.f * UIScale, FLinearColor(1.f, 1.f, 1.f, 1.f), 3.f);
-	Circle(Me, 8.f * UIScale, FLinearColor(0.3f, 1.f, 0.35f, 1.f), 12);
+	const float Yaw = FMath::DegreesToRadians(C->GetControlRotation().Yaw);
+	DrawPlayerOnMap(Me, FVector2D(FMath::Sin(Yaw), -FMath::Cos(Yaw)), 8.5f);
 }
 
 void AFPSHUD::DrawSurvival2Map(const ALakeGameMode* GM, const AFPSCharacter* C)
@@ -3712,11 +3727,7 @@ void AFPSHUD::DrawSurvival2Map(const ALakeGameMode* GM, const AFPSCharacter* C)
 	const FVector2D Me = ToMapXY(FVector2D(C->GetActorLocation() - Lake->GetActorLocation()) / 100.f);
 	const float Yaw = FMath::DegreesToRadians(PlayerOwner ? PlayerOwner->GetControlRotation().Yaw : C->GetActorRotation().Yaw);
 	const FVector2D Fwd(FMath::Sin(Yaw), -FMath::Cos(Yaw));
-	const FVector2D Side(-Fwd.Y, Fwd.X);
-	const float Dot = 8.5f * UIScale;
-	Triangle(Me + Fwd * Dot * 2.2f, Me + Side * Dot * 0.85f, Me - Side * Dot * 0.85f, FLinearColor(0.2f, 0.55f, 1.f, 1.f));
-	Circle(Me, Dot + 2.f * UIScale, FLinearColor(1.f, 1.f, 1.f, 0.95f), 18);
-	Circle(Me, Dot, FLinearColor(0.1f, 0.38f, 1.f, 1.f), 18);
+	DrawPlayerOnMap(Me, Fwd, 8.5f);
 }
 
 void AFPSHUD::DrawBigCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)
@@ -3823,11 +3834,7 @@ void AFPSHUD::DrawBigCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	const FVector2D Me = ToMap(FVector2D(LocalM.X, LocalM.Y));
 	const float Yaw = FMath::DegreesToRadians(PlayerOwner ? PlayerOwner->GetControlRotation().Yaw : C->GetActorRotation().Yaw);
 	const FVector2D Fwd(FMath::Cos(Yaw), -FMath::Sin(Yaw));
-	const FVector2D Side(-Fwd.Y, Fwd.X);
-	const float Dot = 6.2f * UIScale;
-	Triangle(Me + Fwd * Dot * 2.2f, Me + Side * Dot * 0.85f, Me - Side * Dot * 0.85f, FLinearColor(0.2f, 0.58f, 1.f, 1.f));
-	Circle(Me, Dot + 1.8f * UIScale, FLinearColor(1.f, 1.f, 1.f, 0.95f), 16);
-	Circle(Me, Dot, FLinearColor(0.1f, 0.40f, 1.f, 1.f), 16);
+	DrawPlayerOnMap(Me, Fwd, 6.2f);
 }
 
 void AFPSHUD::DrawGrandCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)
@@ -4007,11 +4014,7 @@ void AFPSHUD::DrawGrandCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C
 	const FVector2D Me = ToMapXY(float(PlayerM.X), float(PlayerM.Y));
 	const float Yaw = FMath::DegreesToRadians(PlayerOwner ? PlayerOwner->GetControlRotation().Yaw : C->GetActorRotation().Yaw);
 	const FVector2D Fwd(FMath::Sin(Yaw), -FMath::Cos(Yaw));
-	const FVector2D Side(-Fwd.Y, Fwd.X);
-	const float Dot = 7.0f * UIScale;
-	Triangle(Me + Fwd * Dot * 2.2f, Me + Side * Dot * 0.85f, Me - Side * Dot * 0.85f, FLinearColor(0.2f, 0.55f, 1.f, 1.f));
-	Circle(Me, Dot + 2.f * UIScale, FLinearColor(1.f, 1.f, 1.f, 0.95f), 16);
-	Circle(Me, Dot, FLinearColor(0.1f, 0.38f, 1.f, 1.f), 16);
+	DrawPlayerOnMap(Me, Fwd, 7.0f);
 
 	// The floor and the hall (on the roof: which part of it).
 	OutlinedText(GrandSurvival::Floor(ActiveFloor).Name, P + FVector2D(Size * 0.5f, Size + 18.f * UIScale), 0.72f, FLinearColor(1.f, 0.88f, 0.48f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
@@ -4150,11 +4153,7 @@ void AFPSHUD::DrawCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	const FVector2D Me = ToMapClamped(C->GetActorLocation());
 	const float Yaw = FMath::DegreesToRadians(PlayerOwner ? PlayerOwner->GetControlRotation().Yaw : C->GetActorRotation().Yaw);
 	const FVector2D Fwd(FMath::Sin(Yaw), -FMath::Cos(Yaw));
-	const FVector2D Side(-Fwd.Y, Fwd.X);
-	const float Dot = 8.5f * UIScale;
-	Triangle(Me + Fwd * Dot * 2.2f, Me + Side * Dot * 0.85f, Me - Side * Dot * 0.85f, FLinearColor(0.2f, 0.55f, 1.f, 1.f));
-	Circle(Me, Dot + 2.f * UIScale, FLinearColor(1.f, 1.f, 1.f, 0.95f), 18);
-	Circle(Me, Dot, FLinearColor(0.1f, 0.38f, 1.f, 1.f), 18);
+	DrawPlayerOnMap(Me, Fwd, 8.5f);
 }
 
 void AFPSHUD::DrawTestSetup()
