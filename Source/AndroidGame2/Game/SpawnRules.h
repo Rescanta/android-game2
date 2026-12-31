@@ -78,6 +78,8 @@ namespace SpawnRules
 	constexpr float GiantMinHeight = 4.f;
 	constexpr float GiantMaxHeight = 8.f;
 	constexpr float SpearCreatureHealth = 100.f;
+	/** A snake's health goes by its length (user's wish): 6 m = a spear creature's, 4 m = 1/3 less, 9 m = 1/2 more, in between in between. */
+	inline float SnakeHealth(float LengthMetres) { return SpearCreatureHealth * FMath::Clamp(LengthMetres, SnakeMinLength, SnakeMaxLength) / 6.f; }
 	inline float RandomGiantHeight(FRandomStream& Rng) { return Rng.FRandRange(GiantMinHeight, GiantMaxHeight); }
 	inline float GiantHealth(float HeightMetres)
 	{

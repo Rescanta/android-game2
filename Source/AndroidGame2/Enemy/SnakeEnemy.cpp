@@ -57,7 +57,7 @@ void ASnakeEnemy::SetLength(float Metres)
 	Radius = RadiusForLength(LengthCm);
 	Brain.LengthCm = LengthCm;
 	GetCharacterMovement()->MaxWalkSpeed = Brain.Speed();
-	MaxHealth = Health = AEnemyCreature::MaxHealthFor(EEnemyKind::Spear);
+	MaxHealth = Health = SpawnRules::SnakeHealth(Metres);
 	// The capsule is the head: a ball as thick as the body, resting on the ground.
 	GetCapsuleComponent()->SetCapsuleSize(Radius * 1.1f, Radius * 1.1f, false);
 }

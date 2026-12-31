@@ -408,7 +408,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   `AEnemyCreature::SetKind`;
   giants place their feet on the ground / stones under them (`FFootPlacement`, `AEnemyCreature::UpdateFootPlacement`:
   body lowered to the lower foot when the capsule rides up on a stone, the other knee bent up onto it);
-  giant snake (`ASnakeEnemy`, random 4-9 m long, a spear creature's health whatever its length (user's wish), body segments follow the head's path, rears and lunges to bite).
+  giant snake (`ASnakeEnemy`, random 4-9 m long, health by its length (user's wish, `SpawnRules::SnakeHealth`): 6 m = a spear creature's, 4 m 1/3 less, 9 m 1/2 more, body segments follow the head's path, rears and lunges to bite).
   MONEY per kill, every mode (`Rewards::Payout`): 100 € x the enemy's max health / 200 (the first castle wave's small-winged
   flyer); an ASSIST (the player hurt it, the kill was someone else's) pays that - 50 €; never touched = 0 (euros everywhere;
   a yellow "+N €" rises over each paid kill, `Rewards::FKillPopup`). Menu lists the last 3 features; the newest in red, twice as big; left of the buttons the APK size on the phone (`FBuildInfo::InstallSizeBytes`, red, twice the newest feature; hidden on desktop), right of them the codes list (white, red outline; each code with its explanation under it, both 0.9 scale).
@@ -457,7 +457,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   anything), 7 SWAP GUN (10 big white balls a day; player and enemy change places), 8 DARK LASER (endless; only 10 m can be seen while it is in hand, `UpdateDarkness`: spheres of dark round
   the camera), 9 HEADHUNTER (half a pistol, no upgrades, +1 damage for good per headshot kill, `FArsenal::HeadhunterBonus`), 10 JUMP BOOTS (3x height + double jump, no slot),
   11 CHICKEN THIGHS (5 a day, hold FIRE 4 s each = +50 health; can't be sold or left for another weapon, `FArsenal::IsBoundItem`),
-  DASH (`DashRules`, no slot (`FArsenal::IsPerk`, like the boots): DASH button right of R / C key / right shoulder; 9 m level ahead in 0.22 s, ground or air, every 3 s;
+  DASH (`DashRules`, no slot (`FArsenal::IsPerk`, like the boots): DASH button left of AIM / C key / right shoulder; 9 m level ahead in 0.22 s, ground or air, every 3 s;
   a root motion source, `AFPSCharacter::TryDash`),
   RAGE (`RageRules::FRage`, perk without a slot; on days 1-7 or 8-14 like the rest): +5% of normal damage per second while a living, unconfused enemy is within 10 m, -20% per second while none is,
   no upper limit; applied to everything the player does in `AEnemyBase::TakeDamage`; "+N%" big in the top middle, white with a red edge,
@@ -540,8 +540,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   CAMERA CUTOUT: the engine moves the HUD canvas out of the cutout but not the touches, so `DrawHUD` undoes that (`FFullScreenCanvas`): everything is in whole-screen pixels; things at the left / right edge
   add `SafeLeft` / `SafeRight` (HUD and `FTouchControls::SetViewport`). Check: `tools/shots.sh -shots=... -ExecCmds="SafeZone.EnableOverrides 1,SafeZone.Ratio.Left 0.9,r.DebugSafeZone.TitleRatio 0.99,r.DebugActionZone.ActionRatio 0.99"` (both of the last two are needed).
 - Controls: floating left stick, drag to look (a finger slot reused by another finger within one frame restarts the
-  touch, `AFPSPlayerController::InputTouch`; a look step > 35% of the screen height in one frame is ignored), FIRE (drag also aims) / JUMP buttons, above FIRE a close group (user's wish): RUN | R | DASH, under them AIM | SWAP
-  (R right above SWAP; the nearest one gets the finger, `FTouchControls::GroupButtonAt`), 180° (turn round, left edge; T key / right stick click), TAKE when near a weapon; SWAP skips empty slots (`FArsenal::NextCarriedSlot`); WASD+mouse (Shift run, Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
+  touch, `AFPSPlayerController::InputTouch`; a look step > 35% of the screen height in one frame is ignored), FIRE (drag also aims) / JUMP buttons, above FIRE a close group (user's wish): RUN | R, under them AIM | SWAP
+  (AIM exactly over the middle of FIRE, RUN above AIM, R above SWAP; DASH left of AIM; the nearest one gets the finger, `FTouchControls::GroupButtonAt`), 180° (turn round, left edge; T key / right stick click), TAKE when near a weapon; SWAP skips empty slots (`FArsenal::NextCarriedSlot`); WASD+mouse (Shift run, Q/wheel/1-4 switch, RMB aim, E take) and gamepad work too. No art assets were provided: art is procedural (see Content pipeline), except the meadow / forest-edge trees:
   Quaternius "Stylized Nature MegaKit" (CC0, `SourceArt/ThirdParty/quaternius/*.glb` in LFS -> `tools/art/thirdparty_trees.py`:
   one mesh per tree, 512 px textures, LODs on import; leafy + twisted on the meadow, twisted in front of the forest; colours: SIX LEAF COLOURS).
 

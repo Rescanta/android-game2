@@ -7,7 +7,7 @@
  *  - left part of the screen: a floating move stick that appears where the thumb lands,
  *  - anywhere else: drag to look,
  *  - FIRE button (bottom right; dragging on it also aims), JUMP button below it; above FIRE a close group of buttons:
- *    RUN | R (reload) | DASH, and under them AIM | SWAP (weapon); 180 (turn round) above the move stick, and a big TAKE
+ *    RUN | R (reload), and under them (DASH |) AIM | SWAP (weapon), AIM exactly over the middle of FIRE; 180 (turn round) above the move stick, and a big TAKE
  *    button (only while a weapon on the ground is in reach).
  * Positions are in viewport pixels, origin top-left.
  */
@@ -71,22 +71,23 @@ public:
 	// Layout (pixels), also used by the HUD to draw the controls.
 	float StickRadius() const { return Viewport.Y * 0.13f; }
 	float StickZoneMaxX() const { return Viewport.X * 0.42f; }
-	FVector2D FireCenter() const { return FVector2D(Viewport.X - SafeRight - Viewport.Y * 0.2f, Viewport.Y * 0.68f); }
+	FVector2D FireCenter() const { return FVector2D(Viewport.X - SafeRight - Viewport.Y * 0.25f, Viewport.Y * 0.71f); }
 	float FireRadius() const { return Viewport.Y * 0.115f; }
 	FVector2D JumpCenter() const { return FVector2D(Viewport.X - SafeRight - Viewport.Y * 0.12f, Viewport.Y * 0.9f); }
-	/** The group above FIRE is built round SWAP: its buttons nearly touch, this far apart centre to centre. */
-	float GroupStep() const { return Viewport.Y * 0.165f; }
-	FVector2D SwitchCenter() const { return FVector2D(Viewport.X - SafeRight - Viewport.Y * 0.33f, Viewport.Y * 0.475f); }
-	/** Right beside SWAP. */
-	FVector2D AimCenter() const { return SwitchCenter() - FVector2D(GroupStep(), 0.f); }
+	/** The group above FIRE is built round AIM: its buttons nearly touch, this far apart centre to centre. */
+	float GroupStep() const { return Viewport.Y * 0.16f; }
+	/** Exactly over the middle of FIRE (user's wish). */
+	FVector2D AimCenter() const { return FVector2D(FireCenter().X, Viewport.Y * 0.467f); }
+	/** Right of AIM. */
+	FVector2D SwitchCenter() const { return AimCenter() + FVector2D(GroupStep(), 0.f); }
 	/** Right above SWAP. */
 	FVector2D ReloadCenter() const { return SwitchCenter() - FVector2D(0.f, GroupStep()); }
-	/** Left of R. */
-	FVector2D RunCenter() const { return ReloadCenter() - FVector2D(GroupStep(), 0.f); }
-	/** Right of R. */
-	FVector2D DashCenter() const { return ReloadCenter() + FVector2D(GroupStep(), 0.f); }
+	/** Right above AIM. */
+	FVector2D RunCenter() const { return AimCenter() - FVector2D(0.f, GroupStep()); }
+	/** Left of AIM (there is no room right of SWAP). */
+	FVector2D DashCenter() const { return AimCenter() - FVector2D(GroupStep(), 0.f); }
 	/** Bottom, left of JUMP and FIRE. */
-	FVector2D DetonateCenter() const { return FVector2D(Viewport.X - SafeRight - Viewport.Y * 0.42f, Viewport.Y * 0.88f); }
+	FVector2D DetonateCenter() const { return FVector2D(Viewport.X - SafeRight - Viewport.Y * 0.425f, Viewport.Y * 0.88f); }
 	/** The same place: multiplayer has no C4. */
 	FVector2D GrenadeCenter() const { return DetonateCenter(); }
 	/** 180 (turn round): above and left of where the move stick rests. */
