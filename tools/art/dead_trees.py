@@ -1,6 +1,6 @@
 """The bare, dead trees of the Lake's fog (user's wish: simpler than the old ones, no leaves, scary): crooked trunks on claw-like roots,
 branches like claws. Modelled from code, seeded; /Game/DeadTree (tools/build-dead-trees.sh).
-  blender -b --factory-startup -P dead_trees.py -- OUT_DIR     -> OUT_DIR/SM_DeadTree_<n>.glb, _LOD1.glb and _LOD2.glb (further away: fewer, thicker branches,
+  blender -b --factory-startup -P dead_trees.py -- OUT_DIR     -> OUT_DIR/SM_DeadTree_<n>.glb, _LOD1.glb (100 triangles; from ~37 m 21: fewer, thicker branches,
                                                                   or they would be thinner than a pixel and flicker)
 """
 import math
@@ -9,6 +9,7 @@ import random
 import sys
 
 NUM = 5
+NEAR_TRIANGLES = 100  # (user's number)
 TINT = (0.30, 0.26, 0.24)  # the photo bark, darker than on the living trees (import_dead_trees.py)
 UP = (0.0, 0.0, 1.0)
 
@@ -75,18 +76,16 @@ def build(n, far=0):
 		bend = 1.8 * k * k
 		trunk.append((bend * math.cos(lean) + 0.6 * math.cos(wobble) * min(1, 2 * k), bend * math.sin(lean) + 0.6 * math.sin(wobble) * min(1, 2 * k), height * k))
 		radii.append(0.29 * (1 - k) ** 0.9 + 0.04)
-	if far == 2:
+	fingers = []
+	if far:
 		_tube(mesh, [trunk[0], trunk[4], trunk[7]], [0.42, 0.26, 0.0], 3)
-	elif far:
+	else:
 		keep = [0, 1, 3, 5, 7]
 		_tube(mesh, [trunk[i] for i in keep], [radii[i] * 1.1 for i in keep], 4)
-	else:
-		_tube(mesh, trunk, radii, 6)
-		for i in range(4):  # roots like claws
-			a = lean + i * math.pi / 2 + rng.uniform(-0.4, 0.4)
+		for i in range(3):  # roots like claws
+			a = lean + i * 2 * math.pi / 3 + rng.uniform(-0.4, 0.4)
 			out = (math.cos(a), math.sin(a), 0.0)
-			reach = rng.uniform(0.9, 1.4)
-			_tube(mesh, [(0.0, 0.0, 0.55), _add((0, 0, 0.22), out, 0.5 * reach), _add((0, 0, -0.25), out, reach)], [0.24, 0.15, 0.0], 3)
+			_tube(mesh, [(0.0, 0.0, 0.45), _add((0, 0, -0.25), out, rng.uniform(1.0, 1.5))], [0.24, 0.0], 3)
 	limbs = rng.randint(7, 8)
 	spin = rng.uniform(0, 2 * math.pi)
 	for i in range(limbs):
@@ -104,19 +103,19 @@ def build(n, far=0):
 		wrist = _add(_add(_add(elbow, out, 0.36 * length), UP, rng.uniform(-0.1, 0.12) * length), side, -sway * length)
 		tip = _add(_add(wrist, out, 0.2 * length), UP, (rng.uniform(-0.32, -0.15) if k < 0.7 else rng.uniform(0.1, 0.3)) * length)
 		r = 0.15 * (1 - 0.55 * k)
-		if far == 2:
+		if far:
 			if i % 2 == 0:
 				_tube(mesh, [start, _add(wrist, UP, 0.05 * length)], [r * 2.2, 0.0], 3)
 			continue
-		if far:
-			if i % 4 != 3:
-				_tube(mesh, [start, elbow, tip], [r * 1.5, r * 1.2, 0.0], 3)
-			continue
-		_tube(mesh, [start, elbow, wrist, tip], [r, r * 0.72, r * 0.45, 0.0], 3)
-		for root, w in ((elbow, 0.40), (wrist, 0.30), (wrist, 0.26)):  # fingers
-			b = rng.choice((-1, 1)) * rng.uniform(0.5, 1.1)
-			d = _add(_add(_add((0, 0, 0), out, math.cos(b)), side, math.sin(b)), UP, rng.uniform(-0.5, 0.9))
-			_tube(mesh, [root, _add(root, _norm(d), w * length)], [r * 0.45, 0.0], 3)
+		if i < limbs - 2:
+			_tube(mesh, [start, elbow, tip], [r * 1.25, r * 0.85, 0.0], 3)
+		else:  # the short ones at the top: straight spikes
+			_tube(mesh, [start, tip], [r * 1.25, 0.0], 3)
+		b = rng.choice((-1, 1)) * rng.uniform(0.5, 1.1)
+		d = _add(_add(_add((0, 0, 0), out, math.cos(b)), side, math.sin(b)), UP, rng.uniform(-0.5, 0.9))
+		fingers.append((elbow, _add(elbow, _norm(d), 0.45 * length), r * 0.6))
+	for root, end, r in fingers[:max(0, NEAR_TRIANGLES - sum(len(f[0]) - 2 for f in mesh[1])) // 3]:
+		_tube(mesh, [root, end], [r, 0.0], 3)
 	return mesh[0], mesh[1]
 
 
@@ -142,14 +141,14 @@ def main(out_dir):
 	os.makedirs(out_dir, exist_ok=True)
 	for n in range(NUM):
 		tris = []
-		for far in range(3):
+		for far in range(2):
 			bpy.ops.wm.read_factory_settings(use_empty=True)
 			name = "SM_DeadTree_%d%s" % (n, "_LOD%d" % far if far else "")
 			ob = add_to_scene(n, name, far)
 			ob.select_set(True)
 			tris.append(sum(len(p.vertices) - 2 for p in ob.data.polygons))
 			bpy.ops.export_scene.gltf(filepath=os.path.join(out_dir, name + ".glb"), export_format="GLB", use_selection=True)
-		print("[dead_trees] %d: %d triangles, further away %d, far away %d, %.1f m" % (n, *tris, ob.dimensions.z))
+		print("[dead_trees] %d: %d triangles, far away %d, %.1f m" % (n, *tris, ob.dimensions.z))
 
 
 if __name__ == "__main__":
