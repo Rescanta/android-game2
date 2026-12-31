@@ -321,6 +321,11 @@ bool FSnakeBrainTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Far: slithers up"), Short.Update(0.1f, Sense(3000.f)).bMove);
 	const int32 Bites = Run(Short, Sense(200.f), 3.f, [](const FSnakeBrain::FOutput& O) { return O.bBiteHit; });
 	TestTrue(FString::Printf(TEXT("Bites repeatedly up close (%d in 3 s)"), Bites), Bites >= 2);
+	const float SpearHealth = AEnemyCreature::MaxHealthFor(EEnemyKind::Spear);
+	TestEqual(TEXT("4 m snake: 1/3 less health than a spear creature"), SpawnRules::SnakeHealth(4.f), SpearHealth * 2.f / 3.f, 0.01f);
+	TestEqual(TEXT("6 m snake: the same"), SpawnRules::SnakeHealth(6.f), SpearHealth, 0.01f);
+	TestEqual(TEXT("7.5 m snake: in between"), SpawnRules::SnakeHealth(7.5f), SpearHealth * 1.25f, 0.01f);
+	TestEqual(TEXT("9 m snake: 1/2 more"), SpawnRules::SnakeHealth(9.f), SpearHealth * 1.5f, 0.01f);
 	TestTrue(TEXT("Snake thickness grows with length"), ASnakeEnemy::RadiusForLength(900.f) > ASnakeEnemy::RadiusForLength(400.f) * 1.5f);
 
 	// A snake outside on the ground must never bite a player up on the house's 2nd storey (3.1 m+ up),
@@ -484,6 +489,7 @@ bool FEnemyBodiesTest::RunTest(const FString& Parameters)
 			return false;
 		}
 		S->SetLength(Len);
+		TestEqual(TEXT("Snake health goes by its length"), S->GetMaxHealth(), SpawnRules::SnakeHealth(Len), 0.01f);
 		S->FinishSpawning(At);
 		if (!S->HasActorBegunPlay())
 		{

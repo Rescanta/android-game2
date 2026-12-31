@@ -28,7 +28,7 @@ class ANDROIDGAME2_API ASnakeEnemy : public AEnemyBase
 public:
 	ASnakeEnemy();
 
-	/** Body length in metres (SpawnRules::SnakeMinLength..SnakeMaxLength); thickness follows it (health: always a spear creature's, user's wish). */
+	/** Body length in metres (SpawnRules::SnakeMinLength..SnakeMaxLength); thickness and health (SpawnRules::SnakeHealth) follow it. */
 	void SetLength(float Metres);
 	float GetLengthCm() const { return LengthCm; }
 	/** Thickest body radius (cm): a 4 m snake is ~40 cm thick, a 9 m one ~68 cm. */
