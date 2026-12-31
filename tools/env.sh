@@ -40,13 +40,13 @@ pick_phone() {
 	[ ! -s "$ipfile" ] || usual="$(cat "$ipfile"):5555"
 	if [ -n "$usual" ] && ! echo "$phones" | grep -qxF "$usual"; then
 		# Plain ADB over Wi-Fi (adb tcpip 5555, set up below while on USB; lasts until the phone reboots).
-		timeout 5 adb connect "$usual" >/dev/null 2>&1
+		timeout 5 adb connect "$usual" >/dev/null 2>&1 || true
 		phones=$(_list_phones)
 	fi
 	if [ -z "$phones" ]; then
 		# Wireless debugging re-advertises itself over mDNS; connect to whatever is there.
 		for ep in $(adb mdns services 2>/dev/null | awk '/_adb-tls-connect/ {print $3}'); do
-			adb connect "$ep" >/dev/null 2>&1
+			adb connect "$ep" >/dev/null 2>&1 || true
 		done
 		sleep 1
 		phones=$(_list_phones)
@@ -72,7 +72,7 @@ pick_phone() {
 			mkdir -p "$(dirname "$ipfile")"
 			echo "$ip" >"$ipfile"
 			if ! adb devices | grep -q "^$ip:5555"; then
-				adb tcpip 5555 >/dev/null 2>&1 && sleep 2 && timeout 5 adb connect "$ip:5555" >/dev/null 2>&1
+				adb tcpip 5555 >/dev/null 2>&1 && sleep 2 && timeout 5 adb connect "$ip:5555" >/dev/null 2>&1 || true
 				adb -s "$ANDROID_SERIAL" wait-for-device >/dev/null 2>&1
 			fi
 		fi

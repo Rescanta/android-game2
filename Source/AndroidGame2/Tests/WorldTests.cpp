@@ -11,6 +11,9 @@
 #include "Game/DayCycle.h"
 #include "World/GrassField.h"
 #include "World/GrassRing.h"
+#include "World/FallenTree.h"
+#include "EngineUtils.h"
+#include "World/TreeColours.h"
 #include "World/TreeImpostors.h"
 #include "Engine/StaticMesh.h"
 #include "StaticMeshResources.h"
@@ -382,6 +385,96 @@ bool FTreePicturesTest::RunTest(const FString& Parameters)
 			TestTrue(*FString::Printf(TEXT("%s: every leaf in LOD %d"), *Path, Lod), Full.Num() == 2 && Simple.Num() == 2 && Simple[1].MaterialIndex == 1
 				&& Simple[1].NumTriangles >= Full[1].NumTriangles * 0.98f);
 		}
+	}
+	return true;
+}
+
+// User's wish: the water is the user's photo on the last 7 missions, as it always was on the first 7.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPhotoWaterTest, "AndroidGame2.Lake.PhotoWater",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FPhotoWaterTest::RunTest(const FString& Parameters)
+{
+	int32 Photo = 0;
+	for (int32 Day = 1; Day <= DayRules::LastLevel; ++Day)
+	{
+		TestEqual(*FString::Printf(TEXT("Mission %d"), Day), ALakeWorld::IsPhotoWaterOnDay(Day), Day > 7);
+		Photo += ALakeWorld::IsPhotoWaterOnDay(Day);
+	}
+	TestEqual(TEXT("The last 7 missions"), Photo, 7);
+	FTestGameWorld Test;
+	ALakeWorld* Lake = Test.World->SpawnActor<ALakeWorld>();
+	auto WaterName = [&]()
+	{
+		TArray<UProceduralMeshComponent*> Parts;
+		Lake->GetComponents(Parts);
+		UProceduralMeshComponent** Water = Parts.FindByPredicate([](const UProceduralMeshComponent* P) { return P->GetName().StartsWith(TEXT("Water")); });
+		return Water ? GetNameSafe((*Water)->GetMaterial(0)) : FString();
+	};
+	TestTrue(TEXT("The old water at first"), WaterName().StartsWith(TEXT("M_Water_")));
+	Lake->SetPhotoWater(true);
+	TestTrue(TEXT("The photo (tools/build-lake-water.sh)"), WaterName().StartsWith(TEXT("M_WaterPhoto")));
+	Lake->SetPhotoWater(false);
+	TestTrue(TEXT("The old water again"), WaterName().StartsWith(TEXT("M_Water_")));
+	return true;
+}
+
+// User's wish: green, pink-white, red, violet, violet-blue and blue trees, the same chance for each.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTreeColoursTest, "AndroidGame2.Lake.TreeColours",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FTreeColoursTest::RunTest(const FString& Parameters)
+{
+	using EC = FTreeColours::EColour;
+	using EK = FTreeColours::EKind;
+	TestTrue(TEXT("Green pine: as its texture is"), FTreeColours::InstanceData(EC::Green, EK::Pine).GetLuminance() == 0.f);
+	TestTrue(TEXT("Pink twisted tree: as its texture is"), FTreeColours::InstanceData(EC::PinkWhite, EK::Twisted).GetLuminance() == 0.f);
+	TestTrue(TEXT("Green twisted tree is recoloured"), FTreeColours::InstanceData(EC::Green, EK::Twisted).GetLuminance() > 0.f);
+	FTestGameWorld Test;
+	ALakeWorld* Lake = Test.World->SpawnActor<ALakeWorld>();
+	if (!TestNotNull(TEXT("Lake world"), Lake) || !TestNotNull(TEXT("Trees"), Lake->GetTreeSwap()))
+	{
+		return false;
+	}
+	int32 Count[FTreeColours::NumColours] = {};
+	int32 All = 0;
+	for (const UTreeImpostorComponent::FTree& T : Lake->GetTreeSwap()->GetTrees())
+	{
+		const UInstancedStaticMeshComponent* Layer = Lake->GetTreeSwap()->GetModelLayer(T.Model);
+		const FString Mesh = Layer->GetStaticMesh()->GetName();
+		if (Mesh == TEXT("SM_OldTree"))
+		{
+			continue;
+		}
+		const EK Kind = Mesh.Contains(TEXT("Pine")) ? EK::Pine : (Mesh.Contains(TEXT("Twisted")) ? EK::Twisted : EK::Leafy);
+		for (int32 C = 0; C < FTreeColours::NumColours; ++C)
+		{
+			Count[C] += T.Leaves.Equals(FTreeColours::InstanceData(EC(C), Kind));
+		}
+		++All;
+		const int32 At = T.ModelInstance * FTreeColours::NumFloats;
+		TestTrue(TEXT("The model wears it"), Layer->PerInstanceSMCustomData.IsValidIndex(At + 2) && Layer->PerInstanceSMCustomData[At] == T.Leaves.R
+			&& Layer->PerInstanceSMCustomData[At + 1] == T.Leaves.G && Layer->PerInstanceSMCustomData[At + 2] == T.Leaves.B);
+	}
+	AddInfo(FString::Printf(TEXT("%d trees: green %d, pink-white %d, red %d, violet %d, violet-blue %d, blue %d"), All, Count[0], Count[1], Count[2], Count[3], Count[4], Count[5]));
+	for (int32 C = 0; C < FTreeColours::NumColours; ++C)
+	{
+		TestTrue(TEXT("Every colour as often as the others"), FMath::Abs(Count[C] - All / FTreeColours::NumColours) <= 2);
+	}
+	// Struck down, a coloured tree falls in its own colour.
+	const TArray<ALakeWorld::FFellableTree>& Fellable = Lake->GetFellableTrees();
+	const int32 Tree = Fellable.IndexOfByPredicate([](const ALakeWorld::FFellableTree& T) { return T.LeafColour.GetLuminance() > 0.f; });
+	if (TestTrue(TEXT("A coloured tree to fell"), Tree != INDEX_NONE) && TestTrue(TEXT("Felled"), Lake->FellTree(Tree, FVector::ForwardVector)))
+	{
+		TActorIterator<AFallenTree> It(Test.World);
+		const UStaticMeshComponent* Model = nullptr;
+		if (It)
+		{
+			TArray<UStaticMeshComponent*> Parts;
+			It->GetComponents(Parts);
+			for (const UStaticMeshComponent* Part : Parts) { Model = Part->GetStaticMesh() == Fellable[Tree].Mesh.Get() ? Part : Model; }
+		}
+		FLinearColor Worn(0.f, 0.f, 0.f);
+		TestTrue(TEXT("The falling tree keeps its colour"), Model && Model->GetMaterial(1)->GetVectorParameterValue(FName(TEXT("Recolour")), Worn)
+			&& FMath::IsNearlyEqual(Worn.B, Fellable[Tree].LeafColour.B, 1e-3f) && FMath::IsNearlyEqual(Worn.R, Fellable[Tree].LeafColour.R, 1e-3f));
 	}
 	return true;
 }

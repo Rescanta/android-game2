@@ -54,6 +54,7 @@ public:
 		int32 Picture = 0;      // index into the 2D layers
 		FTransform Transform;   // the 3D model's
 		FTransform CardTransform;
+		FLinearColor Leaves = FLinearColor(0.f, 0.f, 0.f); // FTreeColours::InstanceData (layers with custom data only)
 		bool b3D = false;
 		bool bGone = false;     // struck down: neither of its two instances shows
 		int32 ModelInstance = INDEX_NONE;   // this tree's own instance in its 3D layer / picture layer: both

@@ -64,6 +64,8 @@ def texture_settings(name, tex):
 		# streamed textures by 2.5 mips down to 128-256px) and sharpen mips so stones stay crisp at distance.
 		tex.set_editor_property("never_stream", True)
 		tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN4)
+	if name == "T_WaterPhoto":
+		tex.set_editor_property("never_stream", True)
 	if name == "T_GrassCard":
 		# Not repeated: the dark roots showed as dotted lines along the tops of the pictures.
 		tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
@@ -446,6 +448,14 @@ def material_tree_card(textures):
 	return m
 
 
+def leaf_colour(m, x, y):
+	"""This tree's own leaf colour (World/TreeColours.h): per-instance custom data, 0 = as the texture is. Read in the vertex shader."""
+	data = expr(m, unreal.MaterialExpressionPerInstanceCustomData3Vector, x, y, data_index=0, const_default_value=unreal.LinearColor(0, 0, 0, 0))
+	vi = expr(m, unreal.MaterialExpressionVertexInterpolator, x + 200, y)
+	connect(data, "", vi, "VS")
+	return vi
+
+
 def material_tree_view(textures):
 	"""The far-away picture of a tree (SM_TreeCard_<n>, tools/art/tree_views.py): the vertex shader turns it to the camera and
 	takes the one of the 8 views that is seen from there; lit by the sun like the model (T_TreeViewsN = which way each spot
@@ -490,7 +500,10 @@ def material_tree_view(textures):
 	connect(tc0, "", tex, "UVs")
 	connect(tc0, "", nrm, "UVs")
 	mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
-	col = custom(m, "return T * lerp(1.0, " + TREE_SHADE + ", S);", ["T", "S", "X"], F3, -300, -350)
+	# Leaves (green or pink; the bark is neither) take the tree's own colour, like M_Foliage does.
+	col = custom(m, "float Leaf = saturate(max(T.g - T.r, T.b - T.g) / max(max(T.r, max(T.g, T.b)), 0.001) * 5.0) * step(0.0001, dot(I, 1));\n"
+		"return lerp(T, dot(T, float3(0.3, 0.59, 0.11)) * I, Leaf) * lerp(1.0, " + TREE_SHADE + ", S);", ["T", "S", "X", "I"], F3, -300, -350)
+	connect(leaf_colour(m, -700, -600), "", col, "I")
 	connect(tex, "RGB", col, "T")
 	connect(nrm, "A", col, "S")
 	connect(tc1, "", col, "X")
@@ -692,9 +705,13 @@ def material_foliage(textures):
 	var = custom(m, "return T.rgb * R.x;", ["T", "R"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -600, 300)
 	connect(tint, "", var, "T")
 	connect(expr(m, unreal.MaterialExpressionTextureCoordinate, -900, 400, coordinate_index=1), "", var, "R")
-	mul = expr(m, unreal.MaterialExpressionMultiply, -350, 100)
-	connect(tex, "RGB", mul, "A")
-	connect(var, "", mul, "B")
+	# The tree's own leaf colour: from its instance, or as a parameter (a falling tree is no instance).
+	mul = custom(m, "float3 C = T * V; float3 K = I + P.rgb;\nreturn dot(K, 1) > 0.0001 ? dot(C, float3(0.3, 0.59, 0.11)) * K : C;",
+		["T", "V", "I", "P"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -350, 100)
+	connect(tex, "RGB", mul, "T")
+	connect(var, "", mul, "V")
+	connect(leaf_colour(m, -900, 500), "", mul, "I")
+	connect(vector(m, "Recolour", (0, 0, 0, 0), -600, 500), "", mul, "P")
 	mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
 	mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
 	rough = expr(m, unreal.MaterialExpressionConstant, -350, 300, r=0.8)
@@ -860,15 +877,16 @@ return lerp(Ground, Texture2DSampleGrad(Path, PathSampler, UV, dx, dy).rgb * flo
 	return m
 
 
-def material_water(textures):
+def material_water(textures, photo=False):
 	"""Opaque lake surface (a translucent plane over half the screen cost too much on the phone's GPU), made to look
 	clear and deep anyway. The water mesh (ALakeWorld::BuildWater) carries the depth in vertex colour R
 	(0 at the shore line .. 1 deep):
 	 - colour: sandy, see-through-looking shallows -> turquoise -> deep blue-green,
 	 - a soft animated foam line along the shore, broken up by the wave texture,
 	 - two panning wave normal layers (calmer in the shallows) for sun glints,
-	 - low specular, so the sky reflection doesn't wash it out (the engine's fresnel still brightens the far water)."""
-	m = new_asset("M_Water", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+	 - low specular, so the sky reflection doesn't wash it out (the engine's fresnel still brightens the far water).
+	photo: M_WaterPhoto, the Lake's water on missions 8-14 (user's wish): the user's photo right up to the foam instead of the colours by depth."""
+	m = new_asset("M_WaterPhoto" if photo else "M_Water", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
 	wp = expr(m, unreal.MaterialExpressionWorldPosition, -1600, 0)
 	xy = expr(m, unreal.MaterialExpressionComponentMask, -1400, 0, r=True, g=True, b=False, a=False)
 	connect(wp, "", xy, "")
@@ -915,6 +933,30 @@ return lerp(c, float3(0.85, 0.9, 0.9), F);""",
 	connect(shallow, "", col, "Shallow")
 	connect(mid, "", col, "Mid")
 	connect(deep, "", col, "Deep")
+	if photo:
+		# It drifts slowly and wobbles with the waves; a turned, bigger copy in big soft patches hides the repeats. x 0.36: as dark as
+		# the photo itself once the game's sun is on it.
+		F2 = unreal.CustomMaterialOutputType.CMOT_FLOAT2
+		taps = []
+		for i, code in enumerate(["return P.xy / 900.0 + T * float2(0.008, 0.005) + N.xy * 0.02;",
+				"return float2(P.x * 0.8 - P.y * 0.6, P.x * 0.6 + P.y * 0.8) / 1300.0 + T * float2(-0.005, 0.006) + N.xy * 0.02;"]):
+			uv = custom(m, code, ["P", "T", "N"], F2, -1200, 2200 + i * 300)
+			connect(wp, "", uv, "P")
+			connect(time, "", uv, "T")
+			connect(layers[0], "RGB", uv, "N")
+			t = tex_param(m, "Photo%d" % i, textures["T_WaterPhoto"], -900, 2200 + i * 300)
+			connect(uv, "", t, "UVs")
+			taps.append(t)
+		uvm = custom(m, "return P.xy / 6000.0;", ["P"], F2, -1200, 2900)
+		connect(wp, "", uvm, "P")
+		macro = tex_param(m, "Macro", textures["T_Macro"], -900, 2900, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+		connect(uvm, "", macro, "UVs")
+		col = custom(m, "return lerp(0.36 * lerp(A, B, smoothstep(0.4, 0.6, K)), float3(0.85, 0.9, 0.9), F);",
+			["A", "B", "K", "F"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -300, 2300)
+		connect(taps[0], "RGB", col, "A")
+		connect(taps[1], "RGB", col, "B")
+		connect(macro, "R", col, "K")
+		connect(foam, "", col, "F")
 	shade = expr(m, unreal.MaterialExpressionMultiply, 100, 1100)
 	connect(col, "", shade, "A")
 	connect(drawn_shadow(m, textures, -150, 1800), "R", shade, "B")
@@ -1488,6 +1530,8 @@ def build_materials(tx):
 	material_grass()
 	material_grass_far(tx)
 	material_water(tx)
+	if "T_WaterPhoto" in tx:
+		material_water(tx, photo=True)
 	emissive = material_emissive()
 	material_sky()
 	material_outline()

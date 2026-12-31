@@ -1268,6 +1268,7 @@ void ALakeGameMode::UpdateSun()
 	{
 		// Stays put all level; big castle uses midnight (stage 5), castle uses golden morning sun (stage 7), survival/grand castle/test use noon (stage 0).
 		Lake->SetSunStage(bBigCastle ? 5 : bCastle ? 7 : (bSurvival || bSurvival2 || bGrandCastle || bTest) ? 0 : DayRules::StageForLevel(DayClock.Day));
+		Lake->SetPhotoWater(ALakeWorld::IsPhotoWaterOnDay(DayClock.Day)); // (only the Lake map has any)
 	}
 }
 

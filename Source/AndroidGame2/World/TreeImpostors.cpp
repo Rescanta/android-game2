@@ -146,6 +146,25 @@ void UTreeImpostorComponent::Update(const FVector& EyeCm, bool bSniperInHand, co
 		{
 			if (Pictures[i] && PictureT[i].Num() > 0) { Pictures[i]->AddInstances(PictureT[i], false, true, false); }
 		}
+		for (const FTree& T : Trees)
+		{
+			const float Colour[] = { T.Leaves.R, T.Leaves.G, T.Leaves.B };
+			for (const TPair<UInstancedStaticMeshComponent*, int32>& At : { TPair<UInstancedStaticMeshComponent*, int32>(Models.IsValidIndex(T.Model) ? Models[T.Model].Get() : nullptr, T.ModelInstance),
+				TPair<UInstancedStaticMeshComponent*, int32>(Pictures.IsValidIndex(T.Picture) ? Pictures[T.Picture].Get() : nullptr, T.PictureInstance) })
+			{
+				if (At.Key && At.Value != INDEX_NONE && At.Key->NumCustomDataFloats == UE_ARRAY_COUNT(Colour))
+				{
+					At.Key->SetCustomData(At.Value, Colour, false);
+				}
+			}
+		}
+		for (const TArray<TObjectPtr<UInstancedStaticMeshComponent>>* Set : { &Models, &Pictures })
+		{
+			for (UInstancedStaticMeshComponent* Layer : *Set)
+			{
+				if (Layer && Layer->NumCustomDataFloats > 0) { Layer->MarkRenderStateDirty(); }
+			}
+		}
 		Switched = Trees.Num();
 		return;
 	}

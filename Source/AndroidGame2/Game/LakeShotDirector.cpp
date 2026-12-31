@@ -1613,6 +1613,10 @@ void ALakeShotDirector::Setup()
 		// 8. Interior close-up on Storey 2 landing showing stairwell balustrade, shared stone landing pier & stair handrails.
 		Shots.Add({ TEXT("84h_lake_castle_stair_close"), Look(CAt(-8.2f, 7.6f, LakeCastleRules::FloorZ(1) + 1.85f), CAt(-12.6f, 0.5f, LakeCastleRules::FloorZ(1) - 0.5f)) });
 	}
+	if (ALakeWorld* LakeW = FParse::Param(FCommandLine::Get(), TEXT("photowater")) ? ALakeWorld::Find(GetWorld()) : nullptr)
+	{
+		LakeW->SetPhotoWater(true); // the water of missions 8-14
+	}
 	// -sunstage=N: that time of day (DayRules::Stage; 5 = night with the fires). Adds views of the yard fire and the
 	// drawn shadows. -shots=01,05,...: only the shots whose names start with these.
 	int32 Stage = INDEX_NONE;
