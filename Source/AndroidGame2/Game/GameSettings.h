@@ -114,8 +114,8 @@ struct ANDROIDGAME2_API FGameSettings
 	static bool EnemyShadows(EGraphicsQuality Quality) { return Quality != EGraphicsQuality::Low; }
 	/** ENEMIES: the 3D creature models animate every frame up close, less often further off on lower settings. */
 	static bool EnemyAnimThrottle(EGraphicsQuality Quality) { return Quality != EGraphicsQuality::Highest; }
-	/** TREES: downloaded trees are real 3D models within this many metres, pictures further (50 / 30 / 15 m). */
-	static float TreeNearMetres(EGraphicsQuality Quality);
+	/** TREES: downloaded trees are real 3D models within this many metres (HIGHEST 200 on the Lake (user's wish), 50 in Castle Defence; 30 / 15), simple models (Lake) or pictures further. */
+	static float TreeNearMetres(EGraphicsQuality Quality, bool bLake = true);
 
 	/** Button text; Full shows the screen's own numbers ("2400x1080"), or FULL while they aren't known. */
 	static FString ResolutionLabel(EResolution R, const FIntPoint& Screen);

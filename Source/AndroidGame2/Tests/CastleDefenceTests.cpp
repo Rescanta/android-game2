@@ -328,6 +328,8 @@ bool FGraphicsQualityTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("highest: full-rate animation"), !FGameSettings::EnemyAnimThrottle(Q::Highest) && FGameSettings::EnemyAnimThrottle(Q::Low));
 	TestTrue(TEXT("trees: 3D closer on lower settings"),
 		FGameSettings::TreeNearMetres(Q::Low) < FGameSettings::TreeNearMetres(Q::Medium) && FGameSettings::TreeNearMetres(Q::Medium) < FGameSettings::TreeNearMetres(Q::Highest));
+	TestEqual(TEXT("trees on the Lake, highest: the full models up to 200 m (user's wish)"), FGameSettings::TreeNearMetres(Q::Highest), 200.f);
+	TestEqual(TEXT("... in Castle Defence 50 m"), FGameSettings::TreeNearMetres(Q::Highest, false), 50.f);
 	TestEqual(TEXT("labels"), FString(FGameSettings::GraphicsLabel(Q::Highest)), FString(TEXT("HIGHEST")));
 	FGameSettings S;
 	S.Enemies = EGraphicsQuality(9);

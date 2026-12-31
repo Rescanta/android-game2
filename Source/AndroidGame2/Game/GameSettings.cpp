@@ -337,13 +337,13 @@ float FGameSettings::EnemyFarMetres(EGraphicsQuality Quality)
 	}
 }
 
-float FGameSettings::TreeNearMetres(EGraphicsQuality Quality)
+float FGameSettings::TreeNearMetres(EGraphicsQuality Quality, bool bLake)
 {
 	switch (Quality)
 	{
 	case EGraphicsQuality::Low: return 15.f;
 	case EGraphicsQuality::Medium: return 30.f;
-	default: return 50.f;
+	default: return bLake ? 200.f : 50.f;
 	}
 }
 
