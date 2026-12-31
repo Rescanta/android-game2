@@ -3,6 +3,10 @@
 #include "Game/Cover.h"
 #include "Game/CastleSurvivalRules.h"
 #include "Game/GameSettings.h"
+#include "Game/GrandSurvivalRules.h"
+#include "Engine/DamageEvents.h"
+#include "GameFramework/PlayerController.h"
+#include "Player/Explosives.h"
 #include "Game/LakeGameMode.h"
 #include "Enemy/GiantStone.h"
 #include "Game/Survival2Rules.h"
@@ -311,6 +315,234 @@ void AEnemyCreature::MakeLabyrinthFoe(LabyrinthFoes::EFoe Foe, int32 Number)
 	}
 	MaxHealth = Health = LabyrinthFoes::Health(Foe);
 	LabyrinthFoe = Foe;
+}
+
+void AEnemyCreature::MakeGrandFoe(GrandSurvival::EFoe Foe, float Danger, int32 Number)
+{
+	namespace G = GrandSurvival;
+	using G::EFoe;
+	GrandFoe = Foe;
+	BigRunCmS = G::BigRunCmS(Danger);
+	switch (Foe)
+	{
+	case EFoe::Archer:
+		SetKind(EEnemyKind::Archer);
+		break;
+	case EFoe::Flyer:
+	case EFoe::Fire:
+		SetKind(EEnemyKind::Flyer);
+		SetFlyerStyle(SpawnRules::FlyMinHeight, Number % 3 != 1); // (every third stays down after a swoop)
+		WingScale = G::WingScale;
+		bFireFlyer = Foe == EFoe::Fire;
+		break;
+	case EFoe::Runner:
+	case EFoe::Brute:
+		SetKind(EEnemyKind::Spear);
+		SetVariant(Foe == EFoe::Brute ? EEnemyVariant::Brute : EEnemyVariant::Runner);
+		break;
+	case EFoe::Giant:
+		SetKind(EEnemyKind::Giant, G::GiantMetres);
+		BlowOnPlayer = G::GiantBlow;
+		break;
+	case EFoe::Axe:
+		MakeCastleBossBrute();
+		BlowOnPlayer = G::AxeBlow;
+		Brain.StabWindup = G::AxeWindupSeconds;
+		// He is as tall as the halls: with the capsule he has bent low he fits through every door, and he bends under them (UpdateStoop).
+		bStooping = true;
+		GetCapsuleComponent()->SetCapsuleSize(StoopCapsuleRadius, StoopCapsuleHalfHeight, false);
+		break;
+	case EFoe::Bomber:
+	case EFoe::Thief:
+		SetKind(EEnemyKind::Spear);
+		bMeleeOnly = true;
+		Brain.bHasThrowSpear = false;
+		PaceFactor = Foe == EFoe::Bomber ? G::Bomber::SpeedFactor : G::Thief::SpeedFactor;
+		ThiefLeft = G::Thief::StaysSeconds;
+		break;
+	default:
+		SetKind(EEnemyKind::Spear);
+		break;
+	}
+	Brain.Alert(); // they know where the player is, and run
+	MaxHealth = Health = G::Foe(Foe).Health * G::HealthScale(Danger);
+}
+
+void AEnemyCreature::BuildKeg()
+{
+	UStaticMesh* Cyl = Shape(TEXT("Cylinder"));
+	UMaterialInterface* Red = Tinted(LakeMaterial(TEXT("MI_Cloth")), FLinearColor(0.75f, 0.05f, 0.02f));
+	UMaterialInterface* Hoop = LakeMaterial(TEXT("MI_SpearTip"));
+	// On its back, standing up, a little bigger than its chest: seen from in front too, to both sides of the head.
+	USceneComponent* Keg = BonePivot(TEXT("Spine2"), FVector(-34.f, 0.f, 128.f), FRotator(8.f, 0.f, 0.f));
+	Part(Keg, Cyl, Red, FVector::ZeroVector, FVector(50, 50, 62), FRotator::ZeroRotator, true);
+	for (const float Z : { -22.f, 0.f, 22.f })
+	{
+		Part(Keg, Cyl, Hoop, FVector(0, 0, Z), FVector(53, 53, 5));
+	}
+	Part(Keg, Cyl, LakeMaterial(TEXT("MI_ClothWhite")), FVector(8, 0, 40), FVector(3, 3, 22), FRotator(12, 0, 0)); // the fuse
+	UMaterialInterface* Spark = nullptr;
+	if (UMaterialInterface* Emissive = LakeMaterial(TEXT("M_Emissive")))
+	{
+		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Emissive, this);
+		M->SetVectorParameterValue(TEXT("Color"), FLinearColor(9.f, 4.f, 0.7f, 1.f));
+		Spark = M;
+	}
+	KegSpark = Part(Keg, Shape(TEXT("Sphere")), Spark, FVector(11, 0, 53), FVector(13, 13, 13));
+}
+
+void AEnemyCreature::BuildSack()
+{
+	UStaticMesh* Sphere = Shape(TEXT("Sphere"));
+	UMaterialInterface* Linen = Tinted(LakeMaterial(TEXT("MI_Cloth")), FLinearColor(0.35f, 0.2f, 0.08f));
+	UMaterialInterface* Gold = nullptr;
+	if (UMaterialInterface* Emissive = LakeMaterial(TEXT("M_Emissive")))
+	{
+		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Emissive, this);
+		M->SetVectorParameterValue(TEXT("Color"), FLinearColor(2.6f, 1.6f, 0.2f, 1.f));
+		Gold = M;
+	}
+	USceneComponent* Sack = BonePivot(TEXT("Spine2"), FVector(-38.f, 0.f, 122.f), FRotator(14.f, 0.f, 0.f));
+	Part(Sack, Sphere, Linen, FVector::ZeroVector, FVector(58, 66, 70), FRotator::ZeroRotator, true);
+	Part(Sack, Sphere, Linen, FVector(4, 0, 34), FVector(26, 26, 22));
+	for (int32 i = 0; i < 7; ++i)
+	{
+		const float A = i * 0.9f;
+		Part(Sack, Shape(TEXT("Cylinder")), Gold, FVector(4.f + FMath::Cos(A) * 9.f, FMath::Sin(A) * 9.f, 45.f + (i % 3) * 3.f), FVector(11, 11, 3), FRotator(i * 25.f, 0, i * 40.f));
+	}
+}
+
+void AEnemyCreature::TickBomber(float DeltaSeconds, const FEnemySense& In)
+{
+	namespace B = GrandSurvival::Bomber;
+	GetCharacterMovement()->MaxWalkSpeed = FCreatureBrain::ChaseSpeed * GetSpeedFactor();
+	if (KegSpark)
+	{
+		// Flickers, and swells as the fuse burns down.
+		const float Lit = FuseLeft >= 0.f ? 1.f - FuseLeft / B::FuseSeconds : 0.f;
+		KegSpark->SetRelativeScale3D(FVector(0.13f * FMath::FRandRange(0.7f, 1.4f) * (1.f + 3.f * Lit)));
+	}
+	if (FuseLeft >= 0.f)
+	{
+		FuseLeft -= DeltaSeconds;
+		TurnTowardsPlayer(DeltaSeconds);
+		if (FuseLeft < 0.f)
+		{
+			TakeDamage(Health + 1.f, FDamageEvent(), nullptr, this); // (nobody's kill)
+		}
+		return;
+	}
+	if (In.bPlayerAlive && In.bLineOfSight && In.DistanceToPlayer < B::LightAtMetres * 100.f)
+	{
+		FuseLeft = B::FuseSeconds;
+		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+		{
+			Audio->PlayHiss(GetActorLocation());
+		}
+		return;
+	}
+	if (In.bPlayerAlive)
+	{
+		WalkToWaypoint(DeltaSeconds);
+	}
+}
+
+void AEnemyCreature::BlowUpKeg(bool bByPlayer)
+{
+	namespace G = GrandSurvival;
+	if (bKegGone)
+	{
+		return;
+	}
+	bKegGone = true;
+	KegLeft = -1.f;
+	const FVector Centre = GetActorLocation() + FVector(0, 0, 20.f);
+	SetActorHiddenInGame(true); // nothing is left of it
+	APlayerController* PC = bByPlayer ? UGameplayStatics::GetPlayerController(this, 0) : nullptr;
+	AExplosive::Blast(GetWorld(), Centre, G::Bomber::RadiusMetres * 100.f, G::Bomber::EnemyDamage, this, PC);
+	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+	{
+		const float Away = FMath::Max(0.f, FVector::Dist(Player->GetActorLocation(), Centre) - 60.f) / (G::Bomber::RadiusMetres * 100.f);
+		if (Away < 1.f && Cover::BlastReaches(GetWorld(), Centre, Player))
+		{
+			UGameplayStatics::ApplyDamage(Player, G::Bomber::PlayerDamage * (1.f - 0.67f * Away), nullptr, this, UDamageType::StaticClass());
+		}
+	}
+	ShakeNear(GetWorld(), Centre, 0.5f, G::Bomber::RadiusMetres * 2.5f);
+}
+
+void AEnemyCreature::OnDeath()
+{
+	Super::OnDeath();
+	if (GrandFoe == GrandSurvival::EFoe::Bomber)
+	{
+		KegLeft = WasKilledByPlayer() ? 0.12f : 0.f; // (one after the other, when several stand together)
+	}
+}
+
+void AEnemyCreature::TickThief(float DeltaSeconds)
+{
+	namespace T = GrandSurvival::Thief;
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const APawn* Player = GetTarget();
+	ThiefLeft -= DeltaSeconds;
+	if (ThiefLeft <= 0.f || !Lake)
+	{
+		if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))
+		{
+			FImpactInfo Puff;
+			Puff.Kind = EImpactKind::Dust;
+			Puff.Point = GetActorLocation();
+			Puff.Color = FLinearColor(1.f, 0.75f, 0.15f);
+			Puff.Scale = 4.f;
+			Fx->SpawnImpact(Puff);
+		}
+		if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>())
+		{
+			GM->OnGrandThiefGone();
+		}
+		Destroy();
+		return;
+	}
+	FGrandCastleNav& Nav = Lake->GetGrandCastleNav();
+	const FVector Feet = Lake->ToMetres(GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight()));
+	const FVector From = Player ? Lake->ToMetres(Player->GetActorLocation() - FVector(0, 0, Player->GetSimpleCollisionHalfHeight())) : Feet;
+	if (ThiefGoalTime >= 0.f)
+	{
+		RouteThroughGrandCastle(*Lake, ThiefGoal); // (UpdateSense has just looked for the way to the player)
+	}
+	ThiefGoalTime -= DeltaSeconds;
+	// (On the player's storey: up to them on the roof, where nobody can appear.)
+	const int32 Storey = GrandCastleLayout::FloorIndexAtZ(From.Z) == GrandCastleLayout::RoofFloorIndex ? GrandCastleLayout::RoofFloorIndex : GrandCastleLayout::FloorIndexAtZ(Feet.Z);
+	const bool bThere = FVector2D::Distance(FVector2D(Feet), FVector2D(ThiefGoal)) < 2.f;
+	// Running into the player's arms: another way.
+	const FVector2D Ahead = (Waypoint - FVector2D(GetActorLocation())).GetSafeNormal(), ToPlayer = FVector2D(From - Feet);
+	const bool bInto = bLineOfSight && ToPlayer.Size() < 14.f && FVector2D::DotProduct(Ahead, ToPlayer.GetSafeNormal()) > 0.3f;
+	if (ThiefGoalTime < 0.f || bThere || (bInto && ThiefGoalTime < 6.5f))
+	{
+		ThiefGoalTime = 8.f;
+		FRandomStream Rng(FMath::Rand());
+		float Best = -TNumericLimits<float>::Max();
+		for (int32 Try = 0; Try < 5; ++Try)
+		{
+			FVector Spot;
+			if (!Nav.RandomSpot(Feet, Storey, 12.f, 45.f, false, Rng, Spot))
+			{
+				continue;
+			}
+			// Far from the player, and off in a direction away from them.
+			const FVector2D Off = (FVector2D(Nav.Next(Feet, Spot).Point) - FVector2D(Feet)).GetSafeNormal();
+			const float Good = FVector::Dist(Spot, From) - 25.f * FVector2D::DotProduct(Off, ToPlayer.GetSafeNormal());
+			if (Good > Best)
+			{
+				Best = Good;
+				ThiefGoal = Spot;
+			}
+		}
+		RouteThroughGrandCastle(*Lake, ThiefGoal);
+	}
+	GetCharacterMovement()->MaxWalkSpeed = FCreatureBrain::ChaseSpeed * GetSpeedFactor();
+	WalkToWaypoint(DeltaSeconds);
 }
 
 void AEnemyCreature::UpdateRoomLight()
@@ -798,6 +1030,13 @@ bool AEnemyCreature::BuildModelBody()
 			Tint->SetVectorParameterValue(TEXT("Tint"), Variant == EEnemyVariant::Brute ? FLinearColor(1.25f, 0.35f, 0.3f) : FLinearColor(1.4f, 1.25f, 0.35f));
 			Skin = Tint;
 		}
+		if (GrandFoe == GrandSurvival::EFoe::Thief || GrandFoe == GrandSurvival::EFoe::Bomber)
+		{
+			// The thief is golden all over, the bomber sooty.
+			UMaterialInstanceDynamic* Tint = UMaterialInstanceDynamic::Create(Skin, this);
+			Tint->SetVectorParameterValue(TEXT("Tint"), GrandFoe == GrandSurvival::EFoe::Thief ? FLinearColor(3.2f, 2.2f, 0.35f) : FLinearColor(0.6f, 0.5f, 0.45f));
+			Skin = Tint;
+		}
 		Model->SetMaterial(0, Skin);
 	}
 	ModelYaw = Yaw;
@@ -966,6 +1205,11 @@ bool AEnemyCreature::BuildModelBody()
 		ASpearProjectile::BuildSpearMesh(this, HandSpear, FVector::ZeroVector, false);
 		BackSpear = BonePivot(TEXT("Spine2"), FVector(-26.f, -16.f, 125.f), FRotator(4, 0, -45)); // across its back, also when it lies dead; past the head on the left, clear of the arms in every pose
 		ASpearProjectile::BuildSpearMesh(this, BackSpear, FVector::ZeroVector, false);
+		if (GrandFoe == GrandSurvival::EFoe::Bomber || GrandFoe == GrandSurvival::EFoe::Thief)
+		{
+			HandSpear->SetVisibility(false, true); // (empty hands)
+			GrandFoe == GrandSurvival::EFoe::Bomber ? BuildKeg() : BuildSack();
+		}
 	}
 	UE_LOG(LogCreature, Log, TEXT("%s body (%s): Meshy model %s (%.0f cm), forward %s, yaw %.0f, run clip %s, action clip %s, death clip %s"), *GetName(), SpawnRules::Spec(Kind).Name, *GetNameSafe(Mesh), ModelHeight, *Forward.ToString(), Yaw, *GetNameSafe(RunClip), *GetNameSafe(ActionClip), *GetNameSafe(DeathClip));
 	return true;
@@ -1525,6 +1769,10 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 
 	if (IsDead())
 	{
+		if (KegLeft >= 0.f && (KegLeft -= DeltaSeconds) < 0.f)
+		{
+			BlowUpKeg(WasKilledByPlayer());
+		}
 		if (IsHoldingStone() && HasAuthority())
 		{
 			ReleaseHeldStone(false); // killed holding a stone: it drops where he stood
@@ -1666,6 +1914,18 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 			if (bCastleBossBrute)
 			{
 				TickCastleBossBrute(DeltaSeconds, In);
+			}
+			else if (GrandFoe == GrandSurvival::EFoe::Bomber)
+			{
+				TickBomber(DeltaSeconds, In);
+			}
+			else if (GrandFoe == GrandSurvival::EFoe::Thief)
+			{
+				TickThief(DeltaSeconds);
+				if (IsActorBeingDestroyed())
+				{
+					return;
+				}
 			}
 			else
 			{
@@ -1869,7 +2129,7 @@ void AEnemyCreature::StrikeWithAxe(bool (*Hits)(const FVector2D& Offset, const F
 		}
 		if (Hits(Offset, Forward) && HasClearReach(V))
 		{
-			const float Damage = V->IsA<AEnemyBase>() ? BigFight::AxeDamage * (IsConfused() ? ConfusionRules::DamageFactor : 1.f) : B::OneHitDamage;
+			const float Damage = V->IsA<AEnemyBase>() ? BigFight::AxeDamage * (IsConfused() ? ConfusionRules::DamageFactor : 1.f) : BlowOnPlayer >= 0.f ? BlowOnPlayer : B::OneHitDamage;
 			UGameplayStatics::ApplyDamage(V, Damage, GetController(), this, UDamageType::StaticClass());
 		}
 	}
@@ -1961,7 +2221,8 @@ void AEnemyCreature::TickCastleBossBrute(float DeltaSeconds, const FEnemySense& 
 	// Distances as if both stood on the same floor: having landed on somebody's head he is not "too far away" to chop.
 	FEnemySense Sense = RealSense;
 	const ALakeWorld* Map = ALakeWorld::Find(GetWorld());
-	const bool bBehindWall = !RealSense.bLineOfSight && Map && Map->IsLabyrinth(); // (as far as the way round is long)
+	const bool bGrand = Map && Map->IsGrandCastle();
+	const bool bBehindWall = !RealSense.bLineOfSight && Map && (Map->IsLabyrinth() || bGrand); // (as far as the way round is long)
 	if (const APawn* Victim = GetTarget(); Victim && !Victim->IsA<AEnemyBase>() && !bBehindWall)
 	{
 		const float Half = GetSimpleCollisionHalfHeight(), VictimHalf = Victim->GetSimpleCollisionHalfHeight();
@@ -2005,7 +2266,7 @@ void AEnemyCreature::TickCastleBossBrute(float DeltaSeconds, const FEnemySense& 
 	}
 	const bool bLeaping = bBossPouncing || BossLanded >= 0.f;
 
-	const bool bCanSprint = BossStamina.CanRunAndJump();
+	const bool bCanSprint = bGrand || BossStamina.CanRunAndJump();
 	BossStamina.Tick(DeltaSeconds, bCanSprint && !bBossPouncing && MovedCm > 5.f, MovedCm);
 
 	// Pounce jump 3m high & 5m forward when close to player and not tired!
@@ -2031,6 +2292,10 @@ void AEnemyCreature::TickCastleBossBrute(float DeltaSeconds, const FEnemySense& 
 	}
 
 	Move->MaxWalkSpeed = bCanSprint ? B::RunSpeedCmS * (bCastleRoute ? 0.6f : 1.f) : B::WalkSpeedCmS; // (slower by the castle's stairs)
+	if (bGrand)
+	{
+		Move->MaxWalkSpeed = RealSense.bLineOfSight ? BigRunCmS : GrandSurvival::BigCornerCmS;
+	}
 	if (bLeaping)
 	{
 		return; // in the air, or pulling the axe out of the ground
@@ -2133,6 +2398,21 @@ void AEnemyCreature::LandLeap()
 void AEnemyCreature::UpdateStoop(float DeltaSeconds)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (Lake && Lake->IsGrandCastle())
+	{
+		// (His capsule is always the low one there.) Bent under a door or a low arch just ahead of him.
+		const FVector Low = GetActorLocation() + FVector(0, 0, 60.f), Ahead = GetVelocity().GetSafeNormal2D() * 220.f;
+		const float HeadRoom = 90.f * BodyScale * 2.f - GetSimpleCollisionHalfHeight() - 60.f + 20.f;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(BossDoor), false, this);
+		FHitResult Hit;
+		bool bLow = false;
+		for (const FVector& At : { Low, Low + Ahead })
+		{
+			bLow |= GetWorld()->LineTraceSingleByObjectType(Hit, At, At + FVector(0, 0, HeadRoom), FCollisionObjectQueryParams(ECC_WorldStatic), Params);
+		}
+		StoopAmount = FMath::FInterpTo(StoopAmount, bLow ? 1.f : 0.f, DeltaSeconds, 5.f);
+		return;
+	}
 	if (!Lake || !(Lake->IsCastle() || Lake->IsLabyrinth()))
 	{
 		return;
@@ -2232,9 +2512,13 @@ bool AEnemyCreature::WantsToStrikeObstacle(float DeltaSeconds, bool bFree)
 void AEnemyCreature::UpdateGiantPace(const FEnemySense& In)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	bGiantRuns |= In.bPlayerAlive && In.bLineOfSight && In.DistanceToPlayer < (Lake && Lake->IsLabyrinth() ? GiantGait::LabyrinthRunWithinCm : GiantGait::RunWithinCm);
+	bGiantRuns |= In.bPlayerAlive && In.bLineOfSight && In.DistanceToPlayer < (GrandFoe == GrandSurvival::EFoe::Giant ? GrandSurvival::GiantRunsWithinCm : Lake && Lake->IsLabyrinth() ? GiantGait::LabyrinthRunWithinCm : GiantGait::RunWithinCm);
 	// (Indoors in the castle there are tight corners and stairs.)
 	GetCharacterMovement()->MaxWalkSpeed = FMath::Min(GiantSpeed(), bCastleRoute ? 450.f : UE_MAX_FLT);
+	if (GrandFoe == GrandSurvival::EFoe::Giant)
+	{
+		GetCharacterMovement()->MaxWalkSpeed = In.bLineOfSight ? FMath::Min(GiantSpeed(), BigRunCmS) : GrandSurvival::BigCornerCmS;
+	}
 }
 
 void AEnemyCreature::TickBowGiant(float DeltaSeconds, const FEnemySense& In)
@@ -2801,7 +3085,7 @@ void AEnemyCreature::TickGiant(float DeltaSeconds, const FEnemySense& In)
 		if (In.DistanceToPlayer < GiantBrain.Reach && PlayerInFront(0.2f))
 		{
 			const AFPSCharacter* Player = Cast<AFPSCharacter>(GetTarget());
-			HurtPlayer(Foe ? BigFight::ClubDamage(GiantMetres) : ClubHitDamage(ClubDamage * BigFight::Might(GiantMetres), Player ? Player->GetHealth() : -1.f)); // one club hit kills the player
+			HurtPlayer(Foe ? BigFight::ClubDamage(GiantMetres) : Player && BlowOnPlayer >= 0.f ? BlowOnPlayer : ClubHitDamage(ClubDamage * BigFight::Might(GiantMetres), Player ? Player->GetHealth() : -1.f)); // one club hit kills the player
 		}
 		StrikeObstacle(GiantBrain.Reach * 0.6f);
 	}
@@ -2844,9 +3128,31 @@ bool AEnemyCreature::TickOverTrees(float DeltaSeconds)
 	return true;
 }
 
+bool AEnemyCreature::TickOverBattlements(float DeltaSeconds)
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const FVector Me = Lake ? Lake->ToMetres(GetActorLocation()) : FVector::ZeroVector;
+	const float Out = FMath::Max(FMath::Abs(Me.X), FMath::Abs(Me.Y));
+	constexpr float Over = 5.5f; // (so high the invisible wall on the battlements is)
+	if (!Lake || !Lake->IsGrandCastle() || Out < GrandCastleLayout::MaxX - 2.5f || (Out < GrandCastleLayout::MaxX - 1.f && Me.Z < GrandCastleLayout::RoofZ + Over))
+	{
+		return false;
+	}
+	const float Missing = GrandCastleLayout::RoofZ + Over + 2.2f - Me.Z;
+	const FVector Ahead = FVector(FVector2D(FMath::Clamp(Me.X, -58.0, 58.0), FMath::Clamp(Me.Y, -58.0, 58.0)) - FVector2D(Me), 0.f).GetSafeNormal();
+	const FVector Dir = FVector(0.f, 0.f, FMath::Clamp(Missing / 1.5f, -1.f, 1.f)) + (Missing < 0.9f ? Ahead : FVector::ZeroVector);
+	GetCharacterMovement()->MaxFlySpeed = FFlyerBrain::FlySpeed;
+	if (FlinchTime <= 0.f)
+	{
+		AddMovementInput(Dir.GetClampedToMaxSize(1.f), 1.f);
+	}
+	SetActorRotation(FMath::RInterpTo(GetActorRotation(), Ahead.Rotation(), DeltaSeconds, 5.f));
+	return true;
+}
+
 void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 {
-	if (bOverTrees && TickOverTrees(DeltaSeconds))
+	if ((bOverTrees && TickOverTrees(DeltaSeconds)) || (GrandFoe != GrandSurvival::EFoe::Count && TickOverBattlements(DeltaSeconds)))
 	{
 		return;
 	}
@@ -2897,6 +3203,15 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 		bBelow = true;
 		bRoute = Nav.NextFlyPoint(MeM, Maze->ToMetres(Player->GetActorLocation()), RoutePoint);
 		RoutePoint = Maze->GetActorLocation() + RoutePoint * 100.f;
+	}
+	else if (Maze && Maze->IsGrandCastle() && Player)
+	{
+		// GRAND CASTLE: like those on foot (UpdateSense), at its own height; straight on once it sees its target.
+		// Under the open sky of the roof as everywhere outdoors.
+		const bool bSky = GrandCastleLayout::IsOnRoof(Maze->ToMetres(GetActorLocation()).Z - 1.f) && GrandCastleLayout::IsOnRoof(Maze->ToMetres(Player->GetActorLocation()).Z - 0.9f);
+		bRoom = bBelow = !bSky;
+		bRoute = !bSky && !In.bLineOfSight && !WayPoint3D.IsZero();
+		RoutePoint = WayPoint3D + FVector(0, 0, GrandSurvival::FlyHeightM * 100.f);
 	}
 	if (bRoute && Out.bDive && !In.bLineOfSight)
 	{

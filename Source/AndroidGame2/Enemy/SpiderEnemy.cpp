@@ -1,5 +1,6 @@
 #include "Enemy/SpiderEnemy.h"
 
+#include "Game/GrandSurvivalRules.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -172,7 +173,7 @@ void ASpiderEnemy::Tick(float DeltaSeconds)
 		{
 			BiteCooldown = SpiderRules::BiteCooldownS;
 			LungeAnim = 1.f;
-			HurtPlayer(SpiderRules::BiteDamage);
+			HurtPlayer(GetGrandFoe() == GrandSurvival::EFoe::Spider ? GrandSurvival::SpiderBite : SpiderRules::BiteDamage);
 		}
 	}
 	Animate(DeltaSeconds);

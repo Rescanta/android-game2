@@ -11,6 +11,7 @@
 #include "World/RuinsLayout.h"
 #include "World/BigCastleLayout.h"
 #include "World/BigCastleTorches.h"
+#include "World/CastleSupply.h"
 #include "World/GrandCastleLayout.h"
 
 #include "Ally/AllyFighter.h"
@@ -509,6 +510,27 @@ void ALakeShotDirector::Setup()
 		HudRoof.Special = 40;
 		HudRoof.Delay = 1.0f;
 		Shots.Add(HudRoof);
+		// Its survival: every kind of enemy in a row, what lies there, the game being played, fallen, paused.
+		auto Survival = [&](const TCHAR* Name, const FTransform& View, int32 Special, float Delay)
+		{
+			FShot G{ Name, View };
+			G.HudMode = 2;
+			G.Special = Special;
+			G.Delay = Delay;
+			Shots.Add(G);
+		};
+		const FTransform Hall = Look(Pt(-42.5f, -33.5f, 2.2f), Pt(-20.f, -33.5f, 2.2f));
+		Survival(TEXT("gs1_foes_small"), Hall, 70, 0.7f);
+		Survival(TEXT("gs2_foes_big"), Hall, 71, 0.7f);
+		Survival(TEXT("gs3_supplies"), Look(Pt(-42.5f, -33.5f, 2.2f), Pt(-36.5f, -33.5f, 0.6f)), 72, 1.2f);
+		Survival(TEXT("gs4_played"), Hall, 73, 1.6f);
+		Survival(TEXT("gs5_floor3_boss"), Look(Pt(-42.5f, -33.5f, 15.4f), Pt(-20.f, -33.5f, 15.4f)), 74, 1.4f);
+		Survival(TEXT("gs6_paused"), Hall, 75, 0.7f);
+		// The roof: played, and what comes over the battlements a few seconds later.
+		Survival(TEXT("gs8_roof"), Look(Pt(-20.f, -34.f, 35.1f), Pt(14.f, 0.f, 35.1f)), 77, 0.9f);
+		Survival(TEXT("gs9_roof_flyers"), Look(Pt(-20.f, 0.f, 35.1f), Pt(20.f, 1.f, 37.f)), 78, 7.f);
+		Survival(TEXT("gsa_floor5"), Look(Pt(-42.5f, -33.5f, 28.6f), Pt(-20.f, -33.5f, 28.6f)), 77, 0.9f);
+		Survival(TEXT("gsb_new_record"), Hall, 76, 2.6f);
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
 		{
@@ -1782,7 +1804,7 @@ void ALakeShotDirector::AimAtHand(const FShot& Shot)
 
 void ALakeShotDirector::ApplyShot(const FShot& Shot)
 {
-	if (Shot.Special >= 70 && !Shot.bCreature)
+	if (Shot.Special >= 70 && !Shot.bCreature && Shot.HudMode != 2)
 	{
 		for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
 		{
@@ -1944,6 +1966,112 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		if (Boss)
 		{
 			const_cast<AEnemyCreature*>(Boss)->TakeDamage(1.e6f, FDamageEvent(), nullptr, this);
+		}
+		return;
+	}
+	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); Shot.HudMode == 2 && Shot.Special >= 70 && Shot.Special <= 78 && GM && PC && GM->IsGrandCastle())
+	{
+		// GRAND CASTLE's survival.
+		using GrandSurvival::EFoe;
+		using GrandSurvival::ESupply;
+		GM->StartNewGame(false); // (nothing if it is being played already)
+		GM->SetPaused(false);
+		FGameSettings::Get().bAutoFire = false;
+		AFPSCharacter* Player = Cast<AFPSCharacter>(PC->GetPawn());
+		AFPSHUD* HUD = PC->GetHUD<AFPSHUD>();
+		if (!Player || !HUD)
+		{
+			return;
+		}
+		HUD->SetScreen(EMenuScreen::None);
+		PC->SetViewTarget(Player);
+		const FVector Ahead = Shot.View.Rotator().Vector().GetSafeNormal2D(), Right(-Ahead.Y, Ahead.X, 0.f);
+		const FVector Feet = Shot.View.GetLocation() - FVector(0.f, 0.f, 165.f);
+		Player->SetInvincible(60.f);
+		Player->SetActorLocation(Feet + FVector(0.f, 0.f, 92.f), false, nullptr, ETeleportType::TeleportPhysics);
+		PC->SetControlRotation(Shot.View.Rotator());
+		for (AEnemyBase* E : TArray<TObjectPtr<AEnemyBase>>(GM->GetEnemies()))
+		{
+			if (IsValid(E))
+			{
+				E->Destroy();
+			}
+		}
+		auto Place = [&](EFoe Kind, float AheadM, float RightM, bool bStill)
+		{
+			AEnemyBase* E = GM->PlaceGrandFoe(Kind, Feet + Ahead * AheadM * 100.f + Right * RightM * 100.f, (-Ahead).Rotation().Yaw);
+			if (E && bStill)
+			{
+				E->GetCharacterMovement()->MaxWalkSpeed = E->GetCharacterMovement()->MaxFlySpeed = 0.f;
+			}
+			return E;
+		};
+		switch (Shot.Special)
+		{
+		case 70:
+		{
+			const EFoe Small[] = { EFoe::Spear, EFoe::Spider, EFoe::Archer, EFoe::Bomber, EFoe::Runner, EFoe::Thief };
+			for (int32 i = 0; i < UE_ARRAY_COUNT(Small); ++i)
+			{
+				Place(Small[i], 6.5f, (i - 2.5f) * 1.9f, true);
+			}
+			break;
+		}
+		case 71:
+		{
+			const EFoe Big[] = { EFoe::Brute, EFoe::Flyer, EFoe::Giant, EFoe::Fire, EFoe::Axe };
+			for (int32 i = 0; i < UE_ARRAY_COUNT(Big); ++i)
+			{
+				Place(Big[i], 13.f, (i - 2.f) * 3.4f, true);
+			}
+			break;
+		}
+		case 72:
+		{
+			for (int32 i = 0; i < 10; ++i)
+			{
+				if (ACastleSupply* S = GetWorld()->SpawnActor<ACastleSupply>(ACastleSupply::StaticClass(), FTransform(Feet + Ahead * (i < 5 ? 450.f : 750.f) + Right * (float(i % 5) - 2.f) * 170.f)))
+				{
+					S->Setup(ESupply(i % 5), i >= 5);
+					S->SetTimeLeft(1000.f);
+				}
+			}
+			break;
+		}
+		case 73:
+			GM->SetGrandRunForShots(432.f, 18450, 74, 12, 7, false);
+			Player->GetArsenalMutable().SetSlot(2, EWeapon::Shotgun);
+			Place(EFoe::Spear, 9.f, -2.5f, false);
+			Place(EFoe::Spear, 11.f, 1.5f, false);
+			Place(EFoe::Bomber, 15.f, 0.f, false);
+			Place(EFoe::Archer, 16.f, 3.f, false);
+			Place(EFoe::Thief, 14.f, -4.f, false);
+			break;
+		case 74:
+			GM->SetGrandRunForShots(1130.f, 96200, 301, 88, 14, false);
+			Player->GiveFury(14.f);
+			Place(EFoe::Axe, 13.f, 0.f, false);
+			Place(EFoe::Flyer, 12.f, -4.f, false);
+			Place(EFoe::Flyer, 13.f, 4.f, false);
+			GM->SayGrandNews(GrandSurvival::Foe(EFoe::Axe).Coming, false, 5.f);
+			break;
+		case 75:
+			GM->SetPaused(true);
+			break;
+		case 77:
+			GM->SetGrandRunForShots(1330.f, 268400, 402, 131, 5, false);
+			Place(EFoe::Giant, 14.f, 5.f, false);
+			Place(EFoe::Archer, 18.f, -3.f, false);
+			Place(EFoe::Runner, 15.f, 0.f, false);
+			break;
+		case 78:
+			GM->SetGrandRunForShots(1330.f, 268400, 402, 131, 5, false);
+			break;
+		default:
+			GM->SetGrandRunForShots(847.f, 52350, 212, 61, 19, true);
+			Player->SetInvincible(0.f);
+			UGameplayStatics::ApplyDamage(Player, 1e6f, nullptr, nullptr, nullptr);
+			break;
 		}
 		return;
 	}

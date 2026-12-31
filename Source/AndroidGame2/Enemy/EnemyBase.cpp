@@ -13,6 +13,7 @@
 #include "Engine/StaticMesh.h"
 #include "Enemy/EnemyNav.h"
 #include "Game/GameSettings.h"
+#include "Game/GrandSurvivalRules.h"
 #include "Game/LakeGameMode.h"
 #include "Game/Rewards.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -32,6 +33,7 @@
 AEnemyBase::AEnemyBase()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	GrandFoe = GrandSurvival::EFoe::Count;
 	AIControllerClass = AAIController::StaticClass();
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 	// Shots hit the body parts (accurate hitboxes, head = double damage), not the capsule.
@@ -567,9 +569,8 @@ void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 	bWalledOff = false;
 	if (Lake && Lake->IsGrandCastle())
 	{
-		SenseTimer = 0.12f; // corners come up fast in there
-		auto Feet = [&](const APawn* P) { return Lake->ToMetres(P->GetActorLocation() - FVector(0, 0, P->GetSimpleCollisionHalfHeight())); };
-		Waypoint = FVector2D(Lake->GetActorLocation()) + Lake->GetGrandCastleNav().NextPoint(Feet(this), Feet(Player), &bWalledOff) * 100.f;
+		RouteThroughGrandCastle(*Lake, Lake->ToMetres(Player->GetActorLocation() - FVector(0, 0, Player->GetSimpleCollisionHalfHeight())));
+		SenseTimer = bLineOfSight || WayMetres < 25.f ? 0.12f : 0.25f; // corners come up fast in there
 	}
 	else if (Lake && Lake->IsLabyrinth())
 	{
@@ -605,6 +606,17 @@ void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 	{
 		Waypoint = FVector2D(Player->GetActorLocation());
 	}
+}
+
+void AEnemyBase::RouteThroughGrandCastle(const ALakeWorld& Lake, const FVector& ToFeetM)
+{
+	const FVector Feet = Lake.ToMetres(GetActorLocation()) - FVector(0, 0, Kind == EEnemyKind::Flyer ? GrandSurvival::FlyHeightM : GetSimpleCollisionHalfHeight() / 100.f);
+	const bool bWide = Kind != EEnemyKind::Flyer && GetSimpleCollisionRadius() > 45.f;
+	const FGrandCastleNav::FStep Step = Lake.GetGrandCastleNav().Next(Feet, ToFeetM, bWide);
+	bWalledOff = Step.bWalledOff;
+	WayMetres = Step.Way;
+	WayPoint3D = Lake.GetActorLocation() + Step.Point * 100.f;
+	Waypoint = FVector2D(WayPoint3D);
 }
 
 bool AEnemyBase::RouteThroughLakeCastle()
@@ -663,6 +675,11 @@ FEnemySense AEnemyBase::SensePlayer() const
 		{
 			const float Way = (MazeSteps < 0 ? 100 : MazeSteps) * LabyrinthLayout::CellSizeM * 100.f;
 			In.DistanceToPlayer = FMath::Max(In.DistanceToPlayer, Way);
+		}
+		else if (Lake && Lake->IsGrandCastle() && !Player->IsA<AEnemyBase>())
+		{
+			// (Near the way's end the grid is coarser than an arm's length.)
+			In.DistanceToPlayer = FMath::Max(In.DistanceToPlayer, WayMetres < 0.f ? 5000.f : WayMetres * 100.f - 150.f);
 		}
 	}
 	return In;
@@ -804,7 +821,7 @@ float AEnemyBase::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent
 	}
 	bLastHitByPlayer = ByPlayer || Cast<APlayerController>(EventInstigator) != nullptr;
 	bHurtByPlayer |= bLastHitByPlayer;
-	float Amount = DamageAmount * (ByPlayer ? ByPlayer->GetRage().Factor() : 1.f); // (every way the player hurts anything)
+	float Amount = DamageAmount * (ByPlayer ? ByPlayer->GetRage().Factor() * ByPlayer->GetFuryFactor() : 1.f); // (every way the player hurts anything)
 	bool bHeadshot = false;
 	if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))
 	{

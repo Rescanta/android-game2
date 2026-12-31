@@ -379,7 +379,7 @@ public:
 	void SetVariant(EEnemyVariant NewVariant);
 	EEnemyVariant GetVariant() const { return Variant; }
 	/** Walk / run speed x this (spear creatures by variant: VariantRules; every other kind 1). */
-	float GetSpeedFactor() const { return Kind == EEnemyKind::Spear && !bCastleBossBrute ? VariantRules::SpeedFactor(Variant) : 1.f; }
+	float GetSpeedFactor() const { return Kind == EEnemyKind::Spear && !bCastleBossBrute ? VariantRules::SpeedFactor(Variant) * PaceFactor : 1.f; }
 	/** It runs (alerted) instead of walking up: spear creature, giant. */
 	bool IsRunning() const { return Kind == EEnemyKind::Giant ? bGiantRuns : Brain.IsRunning(); }
 	const FCreatureBrain& GetSpearBrain() const { return Brain; }
@@ -451,6 +451,12 @@ public:
 	/** LABYRINTH: one of its five kinds (LabyrinthFoes; Number: of its group), sized and paced for the passages. Before FinishSpawning. */
 	void MakeLabyrinthFoe(LabyrinthFoes::EFoe Foe, int32 Number = 0);
 	LabyrinthFoes::EFoe GetLabyrinthFoe() const { return LabyrinthFoe; }
+	/** GRAND CASTLE's survival: one of its kinds (GrandSurvival; not the spiders), HealthScale times its usual health, Number: which one of the game. Before FinishSpawning. */
+	void MakeGrandFoe(GrandSurvival::EFoe Foe, float Danger, int32 Number = 0);
+	/** BOMBER: the keg is lit and about to go off. */
+	bool IsFuseLit() const { return FuseLeft >= 0.f; }
+	/** GOLDEN THIEF: seconds until he is gone. */
+	float GetThiefLeft() const { return ThiefLeft; }
 	bool IsFireFlyer() const { return bFireFlyer; }
 	/** LAKE day 14: a fire breather that comes in over the tops of the trees in the fog (FireFlyer::OverTreesM). After FinishSpawning, instead of EnterFromWoods. */
 	void EnterOverTrees(const FVector2D& EntryXY);
@@ -585,6 +591,7 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void OnHurt(float Amount) override;
 	virtual void OnAlerted() override;
+	virtual void OnDeath() override;
 	virtual bool IsHeadHit(const FHitResult& Hit) const override;
 public:
 	virtual bool IsBodyCrossed(const FVector& From, const FVector& To, float ExtraCm = 0.f, FVector* OutAt = nullptr) const override;
@@ -700,6 +707,8 @@ private:
 	void TickFlyer(float DeltaSeconds, const FEnemySense& In);
 	/** Up behind the fog, then across over its trees; false once it is in. */
 	bool TickOverTrees(float DeltaSeconds);
+	/** GRAND CASTLE's survival: outside the walls: up, and in over the battlements of the roof. False = it is inside. */
+	bool TickOverBattlements(float DeltaSeconds);
 	/** Fire flyer: true while it hangs in the air breathing in or blowing fire. */
 	bool TickFireBreath(float DeltaSeconds, const FEnemySense& In);
 	/** Its fire: the burning head (always, dead too) and the breath. */
@@ -736,6 +745,25 @@ private:
 	void OnRep_SpearState();
 	bool bCastleFlyer = false;
 	LabyrinthFoes::EFoe LabyrinthFoe = LabyrinthFoes::EFoe::Count; // (Count: none of them)
+	/** GRAND CASTLE: the bomber runs up and stops to blow itself up; the thief runs from the player until his time is over. */
+	void TickBomber(float DeltaSeconds, const FEnemySense& In);
+	void TickThief(float DeltaSeconds);
+	/** The powder keg on its back goes off (bByPlayer: shot by the player, whose kills those standing round it are). */
+	void BlowUpKeg(bool bByPlayer);
+	void BuildKeg();
+	void BuildSack();
+	float PaceFactor = 1.f;
+	/** What a blow of the giant or the axe does to the player; < 0 = it kills, as everywhere else. */
+	float BlowOnPlayer = -1.f;
+	float BigRunCmS = 700.f; // GRAND CASTLE: the giant and the red brute
+	float FuseLeft = -1.f;
+	/** Dead with the keg still whole: it goes off when this runs out. */
+	float KegLeft = -1.f;
+	bool bKegGone = false;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> KegSpark;
+	float ThiefLeft = 0.f;
+	FVector ThiefGoal = FVector::ZeroVector; // feet, castle metres
+	float ThiefGoalTime = -1.f;
 	/** LABYRINTH: under a roof lit like the rooms (lighting channel 1, which the sun isn't), on an open storey by the sun. */
 	void UpdateRoomLight();
 	int8 InRoom = -1;

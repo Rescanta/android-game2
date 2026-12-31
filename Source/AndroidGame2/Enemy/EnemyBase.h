@@ -6,6 +6,8 @@
 #include "Game/SpawnRules.h"
 #include "EnemyBase.generated.h"
 
+namespace GrandSurvival { enum class EFoe : uint8; }
+
 class UStaticMeshComponent;
 class UMaterialInterface;
 class UStaticMesh;
@@ -89,6 +91,13 @@ public:
 	/** LABYRINTH: cells to go to its target through the passages, -1 = no way there. */
 	int32 GetMazeSteps() const { return MazeSteps; }
 	bool CanSeeTarget() const { return bLineOfSight; }
+	/** GRAND CASTLE: metres to go to its target through the halls and over the stairs, < 0 = no way there. */
+	float GetWayMetres() const { return WayMetres; }
+	/** GRAND CASTLE's survival: which of its kinds this is (GrandSurvival::EFoe::Count = none of them). */
+	GrandSurvival::EFoe GetGrandFoe() const { return GrandFoe; }
+	void SetGrandFoe(GrandSurvival::EFoe Foe) { GrandFoe = Foe; }
+	/** This much health when unhurt (before ApplyDifficultyHealth). */
+	void SetFullHealth(float InHealth) { MaxHealth = Health = InHealth; }
 	/** LABYRINTH: it stays about where it is until it sees somebody to go for (or is hurt), and is after them from then on. */
 	virtual void WaitToSee() { bWaitsToSee = true; }
 	bool IsWaitingToSee() const { return bWaitsToSee; }
@@ -181,6 +190,12 @@ protected:
 	FVector2D Waypoint = FVector2D::ZeroVector;
 	/** GRAND CASTLE: wall-gun walls close every way to the target (the waypoint leads up to one of them). */
 	bool bWalledOff = false;
+	/** GRAND CASTLE: the way to the target (metres) and the waypoint with its height (on the floor, world cm). */
+	float WayMetres = 0.f;
+	FVector WayPoint3D = FVector::ZeroVector;
+	/** Its way to somewhere else (feet, castle metres) instead of to the target. */
+	void RouteThroughGrandCastle(const class ALakeWorld& Lake, const FVector& ToFeetM);
+	GrandSurvival::EFoe GrandFoe;
 	/** LABYRINTH: cells to go to the target through the passages (FLabyrinthNav), -1 = no way there. */
 	int32 MazeSteps = 0;
 	bool bWaitsToSee = false;

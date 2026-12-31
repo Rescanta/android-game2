@@ -33,6 +33,7 @@ namespace GrandCastleLayout
 	inline constexpr float QuadSize = 64.f;                    // each 1/4 quarter = 64 x 64 m = 4,096 m²
 	inline constexpr int32 NumFloors = 5;                      // Floors 1-5 (0..4) — Floor 5 is the final enclosed interior storey!
 	inline constexpr int32 RoofFloorIndex = NumFloors;         // 5 = Open-air Grand Castle Rooftop atop Floor 5
+	inline constexpr int32 NumStoreys = NumFloors + 1;         // with the Rooftop: everything one can walk on
 	inline constexpr int32 BuiltQuarters = 4;                  // Floor 1: all 4 quarters (SW, NW, SE, NE)
 	inline constexpr int32 Floor2BuiltQuarters = 4;            // Floor 2: all 4 quarters (SW, NW, SE, NE)
 	inline constexpr int32 Floor3BuiltQuarters = 4;            // Floor 3: all 4 quarters (SW, NW, SE, NE)

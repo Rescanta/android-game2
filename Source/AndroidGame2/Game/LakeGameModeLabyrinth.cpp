@@ -16,27 +16,26 @@ namespace
 	{
 		return C.GetActorLocation() - FVector(0, 0, C.GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
 	}
+}
 
-	/** Can the player see anything of a body standing there? */
-	bool SeesLabyrinthBody(const UWorld& World, const AFPSCharacter& Player, const AActor* Body, const FVector& Feet, float Radius, float HalfHeight)
+bool ALakeGameMode::PlayerSeesBody(const UWorld& World, const AFPSCharacter& Player, const AActor* Body, const FVector& Feet, float Radius, float HalfHeight)
+{
+	const FVector Eyes = Player.GetPawnViewLocation();
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, (Feet - Eyes).GetSafeNormal2D()) * Radius;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(LabyrinthSpot), false, &Player);
+	Params.AddIgnoredActor(Body);
+	for (const float Up : { 0.1f, 1.f, 1.9f })
 	{
-		const FVector Eyes = Player.GetPawnViewLocation();
-		const FVector Side = FVector::CrossProduct(FVector::UpVector, (Feet - Eyes).GetSafeNormal2D()) * Radius;
-		FCollisionQueryParams Params(SCENE_QUERY_STAT(LabyrinthSpot), false, &Player);
-		Params.AddIgnoredActor(Body);
-		for (const float Up : { 0.1f, 1.f, 1.9f })
+		for (const float Across : { -1.f, 0.f, 1.f })
 		{
-			for (const float Across : { -1.f, 0.f, 1.f })
+			FHitResult Hit;
+			if (!World.LineTraceSingleByObjectType(Hit, Eyes, Feet + FVector(0, 0, HalfHeight * Up) + Side * Across, FCollisionObjectQueryParams(ECC_WorldStatic), Params))
 			{
-				FHitResult Hit;
-				if (!World.LineTraceSingleByObjectType(Hit, Eyes, Feet + FVector(0, 0, HalfHeight * Up) + Side * Across, FCollisionObjectQueryParams(ECC_WorldStatic), Params))
-				{
-					return true;
-				}
+				return true;
 			}
 		}
-		return false;
 	}
+	return false;
 }
 
 void ALakeGameMode::BeginLabyrinthFoes(AFPSCharacter& Player)
@@ -90,7 +89,7 @@ bool ALakeGameMode::FindLabyrinthSpot(const ALakeWorld& Lake, const AFPSCharacte
 			const int32 Pick = Rng.RandRange(0, Cells.Num() - 1);
 			const FVector Feet = Lake.GetActorLocation() + Nav.CellFloor(Cells[Pick]) * 100.f;
 			Cells.RemoveAtSwap(Pick);
-			if (FVector::Dist(Feet, PlayerFeet) < LabyrinthFoes::SpawnMinMetres * 100.f || SeesLabyrinthBody(*GetWorld(), Player, Ignore, Feet, Radius, HalfHeight))
+			if (FVector::Dist(Feet, PlayerFeet) < LabyrinthFoes::SpawnMinMetres * 100.f || PlayerSeesBody(*GetWorld(), Player, Ignore, Feet, Radius, HalfHeight))
 			{
 				continue;
 			}

@@ -7,6 +7,7 @@
 #include "World/CastleNav.h"
 #include "World/RuinsLayout.h"
 #include "World/BigCastleLayout.h"
+#include "World/CastleSupply.h"
 #include "World/GrandCastleLayout.h"
 #include "Game/GameInfo.h"
 #include "Game/SurvivalRules.h"
@@ -458,7 +459,23 @@ void AFPSHUD::DrawGame()
 			}
 			if (GM->IsGrandCastle())
 			{
-				Text(TEXT("Grand Castle  -  Floor 1 (Full)"), FVector2D(W * 0.5f, H * 0.25f), 1.35f, White);
+				// The score big, then how it came about, then the record.
+				namespace G = GrandSurvival;
+				const G::FRun& Run = GM->GetGrandRun();
+				const G::FRecord& Best = GM->GetGrandBest();
+				const FLinearColor Gold(1.f, 0.86f, 0.38f, 1.f), Dark(0.f, 0.f, 0.f, 0.88f);
+				OutlinedText(TEXT("SCORE  ") + G::Points(Run.Score), FVector2D(W * 0.5f, H * 0.255f), 2.5f, Gold, Dark);
+				Text(FString::Printf(TEXT("%s survived   -   up to %s   -   %d killed, %d by headshot   -   best chain %d"), *G::Clock(int32(Run.Seconds)),
+					*FString(G::Floor(Run.HighestFloor).Name).ToLower(), Run.Kills, Run.Headshots, Run.BestChain), FVector2D(W * 0.5f, H * 0.325f), 1.05f, White);
+				if (GM->IsGrandRecord())
+				{
+					OutlinedText(TEXT("NEW RECORD!"), FVector2D(W * 0.5f, H * 0.075f), 1.8f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
+				}
+				else
+				{
+					Text(GM->IsGrandCheated() ? FString(TEXT("Played with codes: doesn't count for the record")) : Best.Score > 0
+						? FString::Printf(TEXT("Record: %s   (%s, floor %d)"), *G::Points(Best.Score), *G::Clock(Best.Seconds), Best.Floor) : FString(), FVector2D(W * 0.5f, H * 0.375f), 1.f, Gold);
+				}
 				return;
 			}
 			if (GM->IsSurvival2())
@@ -590,6 +607,10 @@ void AFPSHUD::DrawGame()
 			if (Popup.Euros > 0)
 			{
 				OutlinedText(Popup.Label(), FVector2D(S.X, S.Y), 1.f, FLinearColor(1.f, 0.85f, 0.1f, Popup.Alpha()), FLinearColor(0.f, 0.f, 0.f, 0.8f * Popup.Alpha()));
+			}
+			if (Popup.Health > 0)
+			{
+				OutlinedText(FString::Printf(TEXT("+%d HEALTH"), Popup.Health), FVector2D(S.X, S.Y + 34.f * UIScale), 0.85f, FLinearColor(0.45f, 1.f, 0.35f, Popup.Alpha()), FLinearColor(0.f, 0.f, 0.f, 0.8f * Popup.Alpha()));
 			}
 			if (Popup.bHeadshot)
 			{
@@ -753,8 +774,8 @@ void AFPSHUD::DrawGame()
 	{
 		DrawDayInfo(GM);
 		DrawEnemyPointer(GM, C);
-		// Money & score (top right, under the weapon slots): hidden in multiplayer and labyrinth (no shop).
-		if (!GM->IsMulti() && !GM->IsLabyrinth())
+		// Money & score (top right, under the weapon slots): hidden in multiplayer, the labyrinth and the Grand Castle (no shop).
+		if (!GM->IsMulti() && !GM->IsLabyrinth() && !GM->IsGrandCastle())
 		{
 			Text(FString::Printf(TEXT("%d \u20AC"), GM->GetEuros()), FVector2D(W - SafeRight - 270.f * UIScale, 180.f * UIScale), 1.4f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
 			Text(FString::Printf(TEXT("Score: %d    Defeated: %d"), GM->GetScore(), GM->GetKills()), FVector2D(W - SafeRight - 270.f * UIScale, 232.f * UIScale), 0.75f, White);
@@ -1086,11 +1107,27 @@ void AFPSHUD::DrawMenu()
 		}
 		if (GM && GM->IsGrandCastle())
 		{
-			// Grand Castle (Floor 1, exploration): CONTINUE / SHOP / CODES / SETTINGS / INFO / EXIT.
-			Column(Top, 100.f, { { EMenuButton::Continue, TEXT("CONTINUE") }, { EMenuButton::Shop, TEXT("SHOP") }, { EMenuButton::Codes, TEXT("CODES") } });
-			SplitRow(Top + 3.f * Step, 100.f, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Info, TEXT("INFO"));
+			// The Grand Castle's survival: no shop, no saves. What lies in the halls is told here (the colours of the map's dots).
+			Column(Top, 100.f, { { EMenuButton::Continue, TEXT("CONTINUE") }, { EMenuButton::Codes, TEXT("CODES") } });
+			SplitRow(Top + 2.f * Step, 100.f, EMenuButton::Settings, TEXT("SETTINGS"), EMenuButton::Info, TEXT("INFO"));
 			const FVector2D Size(620.f * UIScale, 100.f * UIScale);
-			const FVector2D Pos(W * 0.5f - Size.X * 0.5f, Top + 4.f * Step);
+			const FVector2D Pos(W * 0.5f - Size.X * 0.5f, Top + 3.f * Step);
+			{
+				using GrandSurvival::ESupply;
+				static const TPair<ESupply, const TCHAR*> Legend[] = {
+					{ ESupply::Ammo, TEXT("AMMO for every gun you carry") }, { ESupply::Weapon, TEXT("GUNS, better ones higher up") }, { ESupply::Food, TEXT("FOOD: +80 health") },
+					{ ESupply::Grenades, TEXT("GRENADES") }, { ESupply::Gold, TEXT("GOLD: points") }, { ESupply::Fury, TEXT("FURY: x2 damage for 20 s") } };
+				const float LegendTop = Pos.Y + 145.f * UIScale, Wide = 560.f * UIScale;
+				Text(TEXT("On the map, always in the same places:"), FVector2D(W * 0.5f, LegendTop), 0.85f, White);
+				Text(FString::Printf(TEXT("Every floor up: more points for everything, more danger.   HEADSHOT kill: +50%% points and +%.0f health.   Kills in a row: up to x2."), GrandSurvival::HeadshotHealth), FVector2D(W * 0.5f, LegendTop + 150.f * UIScale), 0.8f, FLinearColor(1.f, 0.86f, 0.38f));
+				for (int32 i = 0; i < UE_ARRAY_COUNT(Legend); ++i)
+				{
+					const FVector2D At(W * 0.5f + (float(i % 3) - 1.5f) * Wide + 20.f * UIScale, LegendTop + (50.f + 46.f * (i / 3)) * UIScale);
+					Circle(At, 11.f * UIScale, FLinearColor::Black, 14);
+					Circle(At, 9.f * UIScale, ACastleSupply::Colour(Legend[i].Key), 14);
+					Text(Legend[i].Value, At + FVector2D(24.f, -14.f) * UIScale, 0.8f, White, false);
+				}
+			}
 			AddButton(FBox2D(Pos, Pos + Size), TEXT("EXIT"), EMenuButton::Exit, 0, false);
 			DrawNotice(H * 0.93f);
 			return;
@@ -2006,7 +2043,8 @@ void AFPSHUD::DrawSurvivalMaps()
 		const float X = RowX0 + float(i) * (CardW + Gap);
 		const FBox2D Card(FVector2D(X, Top), FVector2D(X + CardW, Top + CardH));
 		const int32 Best = !GM ? 0 : Map == SurvivalMaps::EMap::Fog ? GM->GetSurvivalBest() : Map == SurvivalMaps::EMap::Ruins ? GM->GetSurvival2Best() : 0;
-		const FString TopLabel = SurvivalMaps::HasEnemies(Map) ? SurvivalMaps::RecordLine(Best) : FString(SurvivalMaps::NoEnemiesLine);
+		const FString TopLabel = !SurvivalMaps::HasEnemies(Map) ? FString(SurvivalMaps::NoEnemiesLine)
+			: Map == SurvivalMaps::EMap::GrandCastle ? GrandSurvival::RecordLine(GM ? GM->GetGrandBest() : GrandSurvival::FRecord()) : SurvivalMaps::RecordLine(Best);
 		const SurvivalMaps::FInfo& Info = SurvivalMaps::Get(Map);
 		DrawMapCard(Card, Info.Texture, Info.Name, TopLabel, bOpen, EMenuButton::Survival, i, NumMaps <= 2 ? 2.2f : NumMaps == 3 ? 1.75f : 1.45f, NumMaps <= 2 ? 1.4f : NumMaps == 3 ? 1.1f : 0.92f);
 	}
@@ -2651,35 +2689,7 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 	}
 	if (GM->IsGrandCastle())
 	{
-		int32 FloorIdx = 0;
-		FString Sub = TEXT("FLOORS 1-5 + ROOFTOP  -  NO ENEMIES YET");
-		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
-		{
-			if (const APawn* P = GetOwningPawn())
-			{
-				const FVector LocalM = Lake->ToMetres(P->GetActorLocation());
-				FloorIdx = GrandCastleLayout::FloorIndexAtZ(float(LocalM.Z));
-				if (FloorIdx == GrandCastleLayout::RoofFloorIndex)
-				{
-					Sub = FString::Printf(TEXT("%s   |   OPEN SKY ROOFTOP"),
-						GrandCastleLayout::RoofZoneName(float(LocalM.X), float(LocalM.Y)));
-				}
-				else if (const int32 RId = GrandCastleLayout::RoomAt(float(LocalM.X), float(LocalM.Y), float(LocalM.Z)); RId != INDEX_NONE)
-				{
-					const GrandCastleLayout::FRoomSpec& R = GrandCastleLayout::Room(RId);
-					FloorIdx = R.Floor;
-					const TCHAR* Wing = (R.Quarter == 1) ? TEXT("SW WING") : (R.Quarter == 2) ? TEXT("NW WING")
-						: (R.Quarter == 3) ? TEXT("SE WING") : TEXT("NE WING");
-					Sub = FString::Printf(TEXT("%s   |   FLOOR %d  (%s)"), R.Name, R.Floor + 1, Wing);
-				}
-			}
-		}
-		const FString Title = (FloorIdx == GrandCastleLayout::RoofFloorIndex)
-			? TEXT("GRAND CASTLE  -  ROOFTOP")
-			: FString::Printf(TEXT("GRAND CASTLE  -  FLOOR %d"), FloorIdx + 1);
-		OutlinedText(Title,
-			FVector2D(W * 0.5f, 42.f * UIScale), 1.75f, FLinearColor(1.f, 0.86f, 0.38f, 1.f), FLinearColor(0.08f, 0.05f, 0.02f, 0.92f));
-		OutlinedText(Sub, FVector2D(W * 0.5f, 92.f * UIScale), 0.90f, FLinearColor(0.96f, 0.92f, 0.84f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.88f));
+		DrawGrandInfo(GM);
 		return;
 	}
 	if (GM->IsSurvival2())
@@ -2769,10 +2779,62 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 	}
 }
 
+void AFPSHUD::DrawGrandInfo(const ALakeGameMode* GM)
+{
+	namespace G = GrandSurvival;
+	const float W = Canvas->ClipX, H = Canvas->ClipY, S = UIScale;
+	const G::FRun& Run = GM->GetGrandRun();
+	const G::FFloor& Floor = G::Floor(Run.FloorIndex);
+	const FLinearColor Gold(1.f, 0.86f, 0.38f, 1.f), Dark(0.f, 0.f, 0.f, 0.88f);
+	auto Bar = [&](const FVector2D& Centre, const FVector2D& Size, float Share, const FLinearColor& Color)
+	{
+		const FVector2D P = Centre - Size * 0.5f, Border(3.f * S, 3.f * S);
+		FCanvasTileItem Back(P - Border, Size + Border * 2.f, FLinearColor(0.f, 0.f, 0.f, 0.7f));
+		Back.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Back);
+		FCanvasTileItem Fill(P, FVector2D(Size.X * FMath::Clamp(Share, 0.f, 1.f), Size.Y), Color);
+		Fill.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Fill);
+	};
+	// The score, the biggest thing up there; what the floor makes of every point, and the time.
+	OutlinedText(G::Points(Run.Score), FVector2D(W * 0.5f, 46.f * S), 2.3f, Gold, Dark);
+	OutlinedText(FString::Printf(TEXT("%s   POINTS x%d   |   %s"), Floor.Name, Floor.Multiplier, *G::Clock(int32(Run.Seconds))), FVector2D(W * 0.5f, 104.f * S), 1.05f, FLinearColor::White, Dark);
+	// The chain: how much more the next kill is worth, and how long there is for it.
+	if (Run.Chain >= 1)
+	{
+		const float Next = G::ChainFactor(Run.Chain + 1);
+		OutlinedText(FString::Printf(TEXT("CHAIN %d   next kill x%.1f"), Run.Chain, Next), FVector2D(W * 0.5f, 146.f * S), 0.95f, FLinearColor(1.f, 0.62f, 0.2f, 1.f), Dark);
+		Bar(FVector2D(W * 0.5f, 174.f * S), FVector2D(260.f, 9.f) * S, Run.ChainLeft / G::ChainSeconds, FLinearColor(1.f, 0.55f, 0.1f, 0.95f));
+	}
+	else if (GM->GetGrandBest().Score > 0)
+	{
+		OutlinedText(TEXT("RECORD: ") + G::Points(GM->GetGrandBest().Score), FVector2D(W * 0.5f, 146.f * S), 0.85f, Gold, Dark);
+	}
+	const AFPSCharacter* C = Cast<AFPSCharacter>(GetOwningPawn());
+	if (C && C->GetFuryLeft() > 0.f)
+	{
+		const FLinearColor Red(1.f, 0.2f, 0.1f, 1.f);
+		OutlinedText(FString::Printf(TEXT("FURY: DAMAGE x%d"), FMath::RoundToInt(G::FuryFactor)), FVector2D(W * 0.5f, H * 0.855f), 1.3f, Red, Dark);
+		Bar(FVector2D(W * 0.5f, H * 0.855f + 34.f * S), FVector2D(300.f, 12.f) * S, C->GetFuryLeft() / G::FurySeconds, Red);
+	}
+	if (!GM->GetGrandNews().IsEmpty())
+	{
+		// (Between what stands under the map and the crosshair.)
+		const float Scale = FMath::Min(1.8f, 1.8f * 50.f / FMath::Max(1, GM->GetGrandNews().Len()));
+		OutlinedText(GM->GetGrandNews(), FVector2D(W * 0.5f, FMath::Max(H * 0.385f, 412.f * S)), Scale, GM->IsGrandNewsGood() ? FLinearColor(0.45f, 1.f, 0.35f, 1.f) : FLinearColor(1.f, 0.25f, 0.15f, 1.f), Dark);
+	}
+	if (!GM->GetGrandTaken().IsEmpty())
+	{
+		OutlinedText(GM->GetGrandTaken(), FVector2D(W * 0.5f, H * 0.76f), 1.25f, FLinearColor(0.75f, 0.95f, 1.f, 1.f), Dark);
+	}
+	DrawBowGiantBar(GM);
+}
+
 void AFPSHUD::DrawBowGiantBar(const ALakeGameMode* GM)
 {
 	const AEnemyCreature* Giant = GM->GetLakeBowGiant();
-	const AEnemyBase* Boss = Giant ? static_cast<const AEnemyBase*>(Giant) : GM->IsLabyrinth() ? static_cast<const AEnemyBase*>(GM->GetLabyrinthBrute()) : GM->GetLakeCrocodile(); // (only ever one)
+	const AEnemyCreature* Axe = GM->IsLabyrinth() ? GM->GetLabyrinthBrute() : GM->GetGrandBoss();
+	const AEnemyBase* Boss = Giant ? static_cast<const AEnemyBase*>(Giant) : Axe ? static_cast<const AEnemyBase*>(Axe) : GM->GetLakeCrocodile(); // (only ever one)
 	if (!Boss)
 	{
 		return;
@@ -2780,8 +2842,8 @@ void AFPSHUD::DrawBowGiantBar(const ALakeGameMode* GM)
 	// Under the day / killed / wave lines, in the top middle.
 	const float W = Canvas->ClipX, S = UIScale;
 	// (In a labyrinth under the line of enemies left, and under the keys where there are any.)
-	const float Top = !GM->IsLabyrinth() ? 203.f : LabyrinthLayout::GetMaze(LabyrinthRules::MazeOf(GM->GetLabyrinthLevel())).Keys.Num() > 0 ? 306.f : 238.f;
-	OutlinedText(Giant ? TEXT("Giant with bow") : GM->IsLabyrinth() ? TEXT("Red brute with the axe") : TEXT("Crocodile"), FVector2D(W * 0.5f, Top * S), 1.1f, FLinearColor(1.f, 0.86f, 0.55f, 1.f), FLinearColor(0.12f, 0.03f, 0.f, 0.95f));
+	const float Top = !GM->IsLabyrinth() ? (Axe ? 226.f : 203.f) : LabyrinthLayout::GetMaze(LabyrinthRules::MazeOf(GM->GetLabyrinthLevel())).Keys.Num() > 0 ? 306.f : 238.f;
+	OutlinedText(Giant ? TEXT("Giant with bow") : Axe ? TEXT("Red brute with the axe") : TEXT("Crocodile"), FVector2D(W * 0.5f, Top * S), 1.1f, FLinearColor(1.f, 0.86f, 0.55f, 1.f), FLinearColor(0.12f, 0.03f, 0.f, 0.95f));
 	const FVector2D Size(460.f * S, 24.f * S);
 	const FVector2D P(W * 0.5f - Size.X * 0.5f, (Top + 25.f) * S);
 	const float Border = 3.f * S;
@@ -3848,8 +3910,12 @@ void AFPSHUD::DrawGrandCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C
 			Rect(LoX, HiX, St.UpperY0, St.UpperY1, FLinearColor(0.95f, 0.78f, 0.22f, 0.96f));
 		}
 	}
-	// Standing braziers on the active floor (or 24 watch-braziers on the Rooftop!) as tiny warm fire pips
-	if (ActiveFloor == RoofFloorIndex)
+	// Standing braziers (or the 24 watch-braziers of the roof) as tiny warm fire pips; not in the survival, where dots mean things to take
+	const bool bSurvival = GM && GM->IsGrandCastle();
+	if (bSurvival)
+	{
+	}
+	else if (ActiveFloor == RoofFloorIndex)
 	{
 		for (const FVector2D& B : RoofBraziers())
 		{
@@ -3872,12 +3938,46 @@ void AFPSHUD::DrawGrandCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C
 	Line(P + FVector2D(Size, Size), P + FVector2D(0.f, Size), Edge, 2.5f);
 	Line(P + FVector2D(0.f, Size), P, Edge, 2.5f);
 
-	// Multiplayer: the creatures (red) and the partner (orange).
+	// What lies on this floor: a big dot in its colour while it is there, a small dark one until it is back.
+	if (bSurvival)
+	{
+		auto Thing = [&](const FVector& At, GrandSurvival::ESupply Kind, bool bThere)
+		{
+			if (FloorIndexAtZ(float(At.Z)) == ActiveFloor)
+			{
+				const FVector2D M = ToMapXY(float(At.X), float(At.Y));
+				Circle(M, (bThere ? 5.6f : 3.4f) * UIScale, FLinearColor(0.f, 0.f, 0.f, 0.9f), 12);
+				Circle(M, (bThere ? 4.4f : 2.4f) * UIScale, ACastleSupply::Colour(Kind) * (bThere ? FLinearColor::White : FLinearColor(0.45f, 0.45f, 0.45f, 1.f)), 12);
+			}
+		};
+		for (const ALakeGameMode::FGrandSupply& Lying : GM->GetGrandSupplies())
+		{
+			Thing(Lying.Feet, Lying.Spec.Kind, Lying.Spec.Kind == GrandSurvival::ESupply::Weapon ? Lying.Gun.IsValid() : Lying.Actor.IsValid() && Lying.Actor->IsThere());
+		}
+		for (const TWeakObjectPtr<ACastleSupply>& Left : GM->GetGrandDrops())
+		{
+			if (Left.IsValid())
+			{
+				Thing(Lake->ToMetres(Left->GetActorLocation()), Left->GetKind(), true);
+			}
+		}
+	}
+	// The creatures (red; the golden thief golden) of this floor, and multiplayer's partner (orange).
 	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
 	{
 		if (!It->IsDead())
 		{
 			const FVector E = Lake->ToMetres(It->GetActorLocation());
+			if (bSurvival && FloorIndexAtZ(float(E.Z) - 1.f) != ActiveFloor)
+			{
+				continue;
+			}
+			if (It->GetGrandFoe() == GrandSurvival::EFoe::Thief)
+			{
+				Circle(ToMapXY(float(E.X), float(E.Y)), 8.f * UIScale, FLinearColor::White, 12);
+				Circle(ToMapXY(float(E.X), float(E.Y)), 6.5f * UIScale, FLinearColor(1.f, 0.72f, 0.05f, 1.f), 12);
+				continue;
+			}
 			Circle(ToMapXY(float(E.X), float(E.Y)), 6.f * UIScale, FLinearColor(1.f, 0.12f, 0.08f, 1.f), 12);
 		}
 	}
@@ -3900,14 +4000,13 @@ void AFPSHUD::DrawGrandCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C
 	Circle(Me, Dot + 2.f * UIScale, FLinearColor(1.f, 1.f, 1.f, 0.95f), 16);
 	Circle(Me, Dot, FLinearColor(0.1f, 0.38f, 1.f, 1.f), 16);
 
-	const TCHAR* FloorLabel = (ActiveFloor == 0) ? TEXT("FLOOR 1  (FULL)")
-		: (ActiveFloor == 1) ? TEXT("FLOOR 2  (FULL)")
-		: (ActiveFloor == 2) ? TEXT("FLOOR 3  (FULL)")
-		: (ActiveFloor == 3) ? TEXT("FLOOR 4  (FULL)")
-		: (ActiveFloor == 4) ? TEXT("FLOOR 5  (FULL)")
-		: TEXT("ROOFTOP  (OPEN SKY)");
-	OutlinedText(FloorLabel,
-		P + FVector2D(Size * 0.5f, Size + 18.f * UIScale), 0.72f, FLinearColor(1.f, 0.88f, 0.48f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
+	// The floor and the hall (on the roof: which part of it).
+	OutlinedText(GrandSurvival::Floor(ActiveFloor).Name, P + FVector2D(Size * 0.5f, Size + 18.f * UIScale), 0.72f, FLinearColor(1.f, 0.88f, 0.48f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
+	const FString Place = ActiveFloor == RoofFloorIndex ? FString(RoofZoneName(float(PlayerM.X), float(PlayerM.Y))) : CurrentRoom != INDEX_NONE ? FString(Room(CurrentRoom).Name) : FString();
+	if (!Place.IsEmpty())
+	{
+		OutlinedText(Place.ToUpper(), P + FVector2D(Size * 0.5f, Size + 44.f * UIScale), 0.6f, FLinearColor(0.96f, 0.92f, 0.84f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.88f));
+	}
 }
 
 void AFPSHUD::DrawCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)

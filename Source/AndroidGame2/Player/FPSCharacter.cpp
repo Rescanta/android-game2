@@ -34,6 +34,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Net/UnrealNetwork.h"
 #include "Game/GameSettings.h"
+#include "Game/GrandSurvivalRules.h"
 #include "ProceduralMeshComponent.h"
 
 namespace
@@ -694,6 +695,11 @@ bool AFPSCharacter::TakePickup()
 		return true;
 	}
 	// The pick-up replaces the weapon in hand; the old one is left lying in its place.
+	const bool bGrand = GM && GM->IsGrandCastle();
+	if (bGrand)
+	{
+		Arsenal.SelectSlot(ALakeGameMode::GrandSlotToSwap(Arsenal));
+	}
 	const FRifleState DroppedState = Arsenal.State();
 	const EWeapon Dropped = Arsenal.TakeWeapon(Weapon);
 	if (bCastleFullAmmo)
@@ -713,7 +719,7 @@ bool AFPSCharacter::TakePickup()
 		Arsenal.SetSlotState(Arsenal.GetSlot(), LeftAmmo.GetValue());
 	}
 	P->SetWeapon(Dropped);
-	if (IsSpecialItem(Dropped))
+	if (IsSpecialItem(Dropped) || bGrand)
 	{
 		P->LeaveWithAmmo(DroppedState);
 	}
@@ -747,6 +753,7 @@ void AFPSCharacter::DetonateC4()
 void AFPSCharacter::ResetToSpawn(const FTransform& Spawn)
 {
 	Rage = RageRules::FRage();
+	FuryLeft = 0.f;
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	ReleaseWire();
 	StopDash();
@@ -1017,6 +1024,7 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	TickWire(DeltaSeconds);
 	TickDash(DeltaSeconds);
 	TickRage(DeltaSeconds);
+	FuryLeft = FMath::Max(0.f, FuryLeft - DeltaSeconds);
 	TickJump(DeltaSeconds);
 	if (!bNetworked || IsLocallyControlled())
 	{
@@ -1040,6 +1048,12 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	}
 	UpdateCodes(DeltaSeconds);
 	Arsenal.Tick(DeltaSeconds);
+	if (!IsDead() && Arsenal.GetCurrent() != NoWeapon && Arsenal.State().Ammo <= 0 && Arsenal.State().Cooldown <= 0.f)
+	{
+		// An empty gun that has been given bullets again (an ammo box, a magazine) loads by itself: AUTO FIRE never pulls the
+		// trigger of an empty one, so nothing else would start it but the R button. (Does nothing without bullets.)
+		Arsenal.State().StartReload();
+	}
 	if (bMultiplayer)
 	{
 		MultiRules::KeepUnlimitedFull(Arsenal); // the pistol never runs out (the HUD shows only its magazine)
@@ -1444,6 +1458,11 @@ void AFPSCharacter::TickDash(float DeltaSeconds)
 		StopDash();
 	}
 	Dash.Tick(DeltaSeconds);
+}
+
+float AFPSCharacter::GetFuryFactor() const
+{
+	return FuryLeft > 0.f ? GrandSurvival::FuryFactor : 1.f;
 }
 
 void AFPSCharacter::TickRage(float DeltaSeconds)
@@ -2257,6 +2276,7 @@ float AFPSCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEv
 	{
 		return 0.f;
 	}
+	DamageAmount *= Mode ? Mode->GetPlayerDamageFactor() : 1.f;
 	LoseHealth(DamageAmount, *GetNameSafe(DamageCauser));
 	return DamageAmount;
 }
