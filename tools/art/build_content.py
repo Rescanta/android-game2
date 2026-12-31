@@ -446,6 +446,14 @@ def material_tree_card(textures):
 	return m
 
 
+def leaf_colour(m, x, y):
+	"""This tree's own leaf colour (World/TreeColours.h): per-instance custom data, 0 = as the texture is. Read in the vertex shader."""
+	data = expr(m, unreal.MaterialExpressionPerInstanceCustomData3Vector, x, y, data_index=0, const_default_value=unreal.LinearColor(0, 0, 0, 0))
+	vi = expr(m, unreal.MaterialExpressionVertexInterpolator, x + 200, y)
+	connect(data, "", vi, "VS")
+	return vi
+
+
 def material_tree_view(textures):
 	"""The far-away picture of a tree (SM_TreeCard_<n>, tools/art/tree_views.py): the vertex shader turns it to the camera and
 	takes the one of the 8 views that is seen from there; lit by the sun like the model (T_TreeViewsN = which way each spot
@@ -490,7 +498,10 @@ def material_tree_view(textures):
 	connect(tc0, "", tex, "UVs")
 	connect(tc0, "", nrm, "UVs")
 	mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
-	col = custom(m, "return T * lerp(1.0, " + TREE_SHADE + ", S);", ["T", "S", "X"], F3, -300, -350)
+	# Leaves (green or pink; the bark is neither) take the tree's own colour, like M_Foliage does.
+	col = custom(m, "float Leaf = saturate(max(T.g - T.r, T.b - T.g) / max(max(T.r, max(T.g, T.b)), 0.001) * 5.0) * step(0.0001, dot(I, 1));\n"
+		"return lerp(T, dot(T, float3(0.3, 0.59, 0.11)) * I, Leaf) * lerp(1.0, " + TREE_SHADE + ", S);", ["T", "S", "X", "I"], F3, -300, -350)
+	connect(leaf_colour(m, -700, -600), "", col, "I")
 	connect(tex, "RGB", col, "T")
 	connect(nrm, "A", col, "S")
 	connect(tc1, "", col, "X")
@@ -692,9 +703,13 @@ def material_foliage(textures):
 	var = custom(m, "return T.rgb * R.x;", ["T", "R"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -600, 300)
 	connect(tint, "", var, "T")
 	connect(expr(m, unreal.MaterialExpressionTextureCoordinate, -900, 400, coordinate_index=1), "", var, "R")
-	mul = expr(m, unreal.MaterialExpressionMultiply, -350, 100)
-	connect(tex, "RGB", mul, "A")
-	connect(var, "", mul, "B")
+	# The tree's own leaf colour: from its instance, or as a parameter (a falling tree is no instance).
+	mul = custom(m, "float3 C = T * V; float3 K = I + P.rgb;\nreturn dot(K, 1) > 0.0001 ? dot(C, float3(0.3, 0.59, 0.11)) * K : C;",
+		["T", "V", "I", "P"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -350, 100)
+	connect(tex, "RGB", mul, "T")
+	connect(var, "", mul, "V")
+	connect(leaf_colour(m, -900, 500), "", mul, "I")
+	connect(vector(m, "Recolour", (0, 0, 0, 0), -600, 500), "", mul, "P")
 	mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
 	mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
 	rough = expr(m, unreal.MaterialExpressionConstant, -350, 300, r=0.8)

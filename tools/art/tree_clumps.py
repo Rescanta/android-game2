@@ -37,6 +37,10 @@ def grey_twisted_leaves():
 # MI_QT_Blossom's Tint (build_content.py): keep in step.
 BLOSSOM_TINT = (1.0, 0.48, 0.68)
 
+# The six leaf colours, the same chance for each (World/TreeColours.h, keep in step); None = the kind's own colour.
+COLOURS = {"green": (0.097, 0.207, 0.0), "pink": (0.786, 0.378, 0.535), "red": (0.30, 0.006, 0.006), "violet": (0.082, 0.006, 0.24),
+	"violet-blue": (0.038, 0.018, 0.30), "blue": (0.003, 0.055, 0.33)}
+
 WIDTH, HEIGHT = 32.0, 16.0  # metres, keep in step with FLakeTerrain::ClumpCardWidth / ClumpCardHeight
 # Kinds per clump: P = pine, L = leafy, B = pink blossom (twisted). Mostly pines, like the forest edge in front.
 CLUMPS = ["PPPPP", "PPPPP", "PPLPP", "LLLLL", "PLPLP", "PPPLB", "LLPLL", "PPBPP"]
@@ -71,7 +75,20 @@ def tint_leaves(objs, rgb):
 			nt.links.new(mix.outputs[2], bsdf.inputs["Base Color"])
 
 
-def add_tree(kind, rng, x, y):
+def colour_leaves(objs, rgb):
+	"""The leaves are one flat colour: give them another."""
+	for o in objs:
+		for slot in o.material_slots:
+			nt = slot.material.node_tree if slot.material and slot.material.use_nodes else None
+			if not nt or not any(n.type == "TEX_IMAGE" and n.image and not n.image.name.startswith("Bark_") for n in nt.nodes):  # (the pines' picture isn't called Leaves)
+				continue
+			base = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"]
+			for link in list(base.links):
+				nt.links.remove(link)
+			base.default_value = (*[min(c, 1.0) for c in rgb], 1.0)
+
+
+def add_tree(kind, rng, x, y, colour):
 	"""Import one tree of this kind at (x, y), sized like AddNiceTree does in game; returns its objects."""
 	name = {"P": "Pine_%d", "L": "Tree_%d", "B": "TwistedTree_%d"}[kind] % rng.randint(1, 5)
 	before = set(bpy.data.objects)
@@ -84,6 +101,13 @@ def add_tree(kind, rng, x, y):
 		r.rotation_euler = (0, 0, rng.uniform(0, 2 * math.pi))
 		r.location = (x, y, 0)
 	meshes = [o for o in objs if o.type == "MESH"]
+	if colour != ("pink" if kind == "B" else "green"):
+		# Coloured trees get a material of their own (imports share them), a little brighter for the same reason as below.
+		for o in meshes:
+			for slot in o.material_slots:
+				slot.material = slot.material.copy() if slot.material else None
+		colour_leaves(meshes, tuple(1.6 * c for c in COLOURS[colour]))
+		return meshes
 	# Leafy and blossom renders come out darker than those trees look in game (dense self-shadowed leaves).
 	if kind == "L":
 		tint_leaves(meshes, (2.6, 2.6, 2.6))
@@ -91,6 +115,17 @@ def add_tree(kind, rng, x, y):
 		grey_twisted_leaves()
 		tint_leaves(meshes, tuple(1.9 * c for c in BLOSSOM_TINT))  # pink like MI_QT_Blossom, brighter (see above)
 	return meshes
+
+
+bag_rng, bag = random.Random(77), []
+
+
+def draw_colour():
+	"""Like FTreeColours::FBag."""
+	if not bag:
+		bag.extend(COLOURS)
+		bag_rng.shuffle(bag)
+	return bag.pop()
 
 
 for n, kinds in enumerate(CLUMPS):
@@ -104,7 +139,7 @@ for n, kinds in enumerate(CLUMPS):
 	for i, kind in enumerate(order):
 		x = (i - 2) * 3.1 + rng.uniform(-0.8, 0.8)
 		y = (0.0 if i % 2 == 0 else 3.0) + rng.uniform(-0.8, 0.8)
-		meshes += add_tree(kind, rng, x, y)
+		meshes += add_tree(kind, rng, x, y, draw_colour())
 	photo_bark.dress()
 	bpy.context.view_layer.update()
 	pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]

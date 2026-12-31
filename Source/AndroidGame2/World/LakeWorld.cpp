@@ -22,6 +22,7 @@
 #include "Game/TestRules.h"
 #include "World/GrassField.h"
 #include "World/GrassRing.h"
+#include "World/TreeColours.h"
 #include "World/TreeImpostors.h"
 
 #include "Components/BoxComponent.h"
@@ -525,7 +526,15 @@ bool ALakeWorld::FellTree(int32 Index, const FVector& Dir)
 	FFellableTree& T = FellableTrees[Index];
 	SetTreeStanding(T, false);
 	RepaintShadows();
-	AFallenTree::Fell(GetWorld(), T.Mesh.Get(), T.Bark.Get(), T.Leaves.Get(), T.MeshT, Dir, FMath::Clamp(T.TrunkT.GetScale3D().X * M * 0.8f, 15.f, 60.f));
+	UMaterialInterface* Leaves = T.Leaves.Get();
+	if (Leaves && T.LeafColour.GetMax() > 0.f)
+	{
+		// The falling copy is no instance: its leaf colour goes in as a parameter.
+		UMaterialInstanceDynamic* Coloured = UMaterialInstanceDynamic::Create(Leaves, this);
+		Coloured->SetVectorParameterValue(TEXT("Recolour"), T.LeafColour);
+		Leaves = Coloured;
+	}
+	AFallenTree::Fell(GetWorld(), T.Mesh.Get(), T.Bark.Get(), Leaves, T.MeshT, Dir, FMath::Clamp(T.TrunkT.GetScale3D().X * M * 0.8f, 15.f, 60.f));
 	UE_LOG(LogLakeWorld, Log, TEXT("A tree is struck down at %s"), *T.MeshT.GetLocation().ToCompactString());
 	return true;
 }
@@ -1731,6 +1740,9 @@ void ALakeWorld::BuildVegetation()
 	TMap<UStaticMesh*, TArray<FTransform>> NiceT, FogT; // (FogT: those behind the boundary, in layers of their own: SetFogTreeLod)
 	TArray<FTransform> TrunkCollideT; // invisible trunks so the player and creatures bump into the trees
 	int32 NiceCount = 0;
+	// Leaf colours (user's wish: six, the same chance for each), from packs of their own so the trees themselves stay where they are.
+	FTreeColours::FBag MeadowColours(Seed + 61), FogColours(Seed + 62);
+	TMap<const UStaticMesh*, TArray<FLinearColor>> NiceColour, FogColour; // as NiceT / FogT
 	auto AddNiceTree = [&](const FVector2D& P, int32 Kind, bool bInFog = false)
 	{
 		const TArray<TObjectPtr<UStaticMesh>>& Pool = Kind == 0 ? NiceLeafy : (Kind == 1 ? NiceTwisted : NicePine);
@@ -1740,6 +1752,8 @@ void ALakeWorld::BuildVegetation()
 		const FQuat Yaw = YawQuat(Rng.FRandRange(0.f, 360.f));
 		const FVector Base = GroundPoint(P, -0.1f);
 		(bInFog ? FogT : NiceT).FindOrAdd(Mesh).Add(FTransform(Yaw, Base, FVector(Scale)));
+		(bInFog ? FogColour : NiceColour).FindOrAdd(Mesh).Add(FTreeColours::InstanceData((bInFog ? FogColours : MeadowColours).Draw(),
+			Kind == 0 ? FTreeColours::EKind::Leafy : (Kind == 1 ? FTreeColours::EKind::Twisted : FTreeColours::EKind::Pine)));
 		if (!bInFog)
 		{
 			// SM_Trunk (radius 1, tapering; its collision tapers too) widened per kind to the model's trunk where a
@@ -1992,6 +2006,7 @@ void ALakeWorld::BuildVegetation()
 		if (PictureMeshes[i] && CardMat)
 		{
 			Layer = MakeFoliage(PictureMeshes[i], CardMat, false, false, 0.f);
+			Layer->SetNumCustomDataFloats(FTreeColours::NumFloats);
 		}
 		PictureLayers.Add(Layer);
 	}
@@ -2005,6 +2020,7 @@ void ALakeWorld::BuildVegetation()
 			UHierarchicalInstancedStaticMeshComponent* Layer = MakeFoliage(Pair.Key, bTwisted && MatNiceBarkTwisted ? MatNiceBarkTwisted.Get() : MatNiceBark.Get(), false, true, 0.f);
 			UMaterialInterface* Leaves = bPine ? MatNicePine.Get() : (bTwisted ? MatNiceBlossom.Get() : MatNiceLeaves.Get());
 			Layer->SetMaterial(1, Leaves ? Leaves : MatNiceLeaves.Get());
+			Layer->SetNumCustomDataFloats(FTreeColours::NumFloats);
 			if (Pair.Key == OldTree)
 			{
 				Layer->SetMaterial(0, OldTree->GetMaterial(0));
@@ -2016,18 +2032,23 @@ void ALakeWorld::BuildVegetation()
 			}
 			const int32 Model = ModelLayers.Add(Layer);
 			const int32 Picture = FTreeImpostorRules::PictureFor(Pair.Key->GetName());
-			for (const FTransform& T : Pair.Value)
+			const TArray<FLinearColor>* Colours = (Set == &FogT ? FogColour : NiceColour).Find(Pair.Key); // (none: the old tree, green)
+			for (int32 i = 0; i < Pair.Value.Num(); ++i)
 			{
+				const FTransform& T = Pair.Value[i];
+				const FLinearColor Colour = Colours ? (*Colours)[i] : FLinearColor(0.f, 0.f, 0.f);
 				const bool bHasPicture = PictureLayers.IsValidIndex(Picture) && PictureLayers[Picture];
 				FFellableTree& Known = TreesByFoot.Add(FootKey(T.GetLocation()));
 				Known.Mesh = Pair.Key;
 				Known.MeshT = T;
 				Known.Bark = Layer->GetMaterial(0);
 				Known.Leaves = Layer->GetMaterial(1);
+				Known.LeafColour = Colour;
 				if (!bHasPicture)
 				{
 					Known.Layer = Layer;
 					Known.LayerInstance = Layer->AddInstance(T, true); // no picture of this one: always 3D
+					Layer->SetCustomData(Known.LayerInstance, MakeArrayView(&Colour.R, FTreeColours::NumFloats), true);
 					continue;
 				}
 				Known.Swap = Trees.Num();
@@ -2035,6 +2056,7 @@ void ALakeWorld::BuildVegetation()
 				Tree.Model = Model;
 				Tree.Picture = Picture;
 				Tree.Transform = T;
+				Tree.Leaves = Colour;
 				Tree.CardTransform = T; // the picture has the model's true size and foot (tools/art/tree_views.py)
 				Trees.Add(Tree);
 			}

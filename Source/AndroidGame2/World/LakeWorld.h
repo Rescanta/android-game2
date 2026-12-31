@@ -238,6 +238,7 @@ public:
 		TWeakObjectPtr<UStaticMesh> Mesh;
 		FTransform MeshT;
 		TWeakObjectPtr<UMaterialInterface> Bark, Leaves;
+		FLinearColor LeafColour = FLinearColor(0.f, 0.f, 0.f); // FTreeColours::InstanceData
 		bool bFelled = false;
 	};
 	/** Where the old tree with the bark from the user's photo (SM_OldTree) stands: yard frame, metres. */
