@@ -37,9 +37,12 @@ struct ANDROIDGAME2_API FTreeImpostorRules
 	/** Picture (SM_TreeCard_<n>) of a downloaded tree mesh by name (SM_QT_Pine_3 -> 2), INDEX_NONE if none. */
 	static int32 PictureFor(const FString& MeshName);
 	static constexpr int32 NumPictures = 16;
+	/** The Lake's trees outside the fog never turn into pictures: the simple 3D model of the tree with this picture number (tools/art/tree_far.py). */
+	static constexpr int32 FarTriangles = 100;
+	static FString FarMesh(int32 Picture);
 };
 
-/** Every downloaded tree, as a 3D model near the camera / where the sniper points and as a picture elsewhere. */
+/** Every downloaded tree, as a 3D model near the camera / where the sniper points and as a picture (the Lake's outside the fog: a simple 3D model) elsewhere. */
 UCLASS()
 class ANDROIDGAME2_API UTreeImpostorComponent : public UActorComponent
 {
@@ -80,6 +83,7 @@ public:
 	int32 NumTrees() const { return Trees.Num(); }
 	const TArray<FTree>& GetTrees() const { return Trees; }
 	const UInstancedStaticMeshComponent* GetModelLayer(int32 Model) const { return Models.IsValidIndex(Model) ? Models[Model].Get() : nullptr; }
+	const UInstancedStaticMeshComponent* GetPictureLayer(int32 Picture) const { return Pictures.IsValidIndex(Picture) ? Pictures[Picture].Get() : nullptr; }
 	/** Trees that switched in the last Update (for tests). */
 	int32 LastSwitched() const { return Switched; }
 

@@ -17,6 +17,7 @@ rm -rf "$GEN/TreeViews"
 blender -b --factory-startup -P "$ART/tree_views.py" -- "$GEN/TreeViews" 256 "$Q"/Pine_{1,2,3,4,5}.glb "$Q"/Tree_{1,2,3,4,5}.glb \
 	"$Q"/TwistedTree_{1,2,3,4,5}.glb "$GEN/OldTree/Meshes/SM_OldTree.gltf" 2>&1 | grep "\[tree_views\]" || { echo "tree_views FAILED"; exit 1; }
 python3 "$ART/tree_views_pack.py" "$GEN/TreeViews"
+python3 "$ART/tree_far.py" | tail -1  # the simple 3D models the Lake shows instead of pictures
 [ "${1:-}" = "--pictures-only" ] && exit 0
 "$PROJECT_DIR/tools/build-editor.sh" >/dev/null
 LOG="$PROJECT_DIR/Saved/Logs/build-tree-views.log"

@@ -2007,7 +2007,21 @@ void ALakeWorld::BuildVegetation()
 		++NiceCount;
 	}
 
-	// Each downloaded tree is its real 3D model near the camera (and where the sniper points), a picture elsewhere.
+	// Each downloaded tree is its real 3D model near the camera (and where the sniper points), a simple 3D one of ~100 triangles
+	// elsewhere (user's wish: no tree outside the fog turns into a flat picture; tools/art/tree_far.py). Without these models, or
+	// with -flattrees to compare, it is a picture as before.
+	auto MakeFarLayer = [&](int32 Picture) -> UInstancedStaticMeshComponent*
+	{
+		const FString Path = FTreeImpostorRules::FarMesh(Picture);
+		UStaticMesh* Mesh = Path.IsEmpty() || FParse::Param(FCommandLine::Get(), TEXT("flattrees")) ? nullptr : LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!Mesh)
+		{
+			return nullptr;
+		}
+		UInstancedStaticMeshComponent* Layer = MakeFoliage(Mesh, nullptr, false, false, 0.f); // (the model brings its two materials)
+		Layer->SetNumCustomDataFloats(FTreeColours::NumFloats);
+		return Layer;
+	};
 	TArray<UInstancedStaticMeshComponent*> ModelLayers, PictureLayers;
 	TArray<UTreeImpostorComponent::FTree> Trees;
 	TArray<UStaticMesh*> PictureMeshes;
@@ -2048,7 +2062,11 @@ void ALakeWorld::BuildVegetation()
 				FogTreeLayers.Add(Layer);
 			}
 			const int32 Model = ModelLayers.Add(Layer);
-			const int32 Picture = FTreeImpostorRules::PictureFor(Pair.Key->GetName());
+			int32 Picture = FTreeImpostorRules::PictureFor(Pair.Key->GetName());
+			if (UInstancedStaticMeshComponent* Far = Set == &NiceT ? MakeFarLayer(Picture) : nullptr)
+			{
+				Picture = PictureLayers.Add(Far);
+			}
 			const TArray<FLinearColor>* Colours = (Set == &FogT ? FogColour : NiceColour).Find(Pair.Key); // (none: the old tree, green)
 			for (int32 i = 0; i < Pair.Value.Num(); ++i)
 			{
@@ -2074,7 +2092,7 @@ void ALakeWorld::BuildVegetation()
 				Tree.Picture = Picture;
 				Tree.Transform = T;
 				Tree.Leaves = Colour;
-				Tree.CardTransform = T; // the picture has the model's true size and foot (tools/art/tree_views.py)
+				Tree.CardTransform = T; // the simple model (or picture) has the model's true size and foot
 				Trees.Add(Tree);
 			}
 		}

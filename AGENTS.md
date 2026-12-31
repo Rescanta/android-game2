@@ -62,6 +62,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`T_TreeViews`, `T_TreeViewsN`), `M_TreeView` turns the picture to the camera, picks the side and lets the game's own sun light it; the simpler 3D versions keep every leaf (`tree_lods.py`), and the leaves' mips keep their
   coverage. All by `tools/build-tree-views.sh`; test `Lake.TreePictures`; compare shots `80c`, `80d` with `-treenear=5` (all pictures) and `-treenear=300` (all models). Clumps in the fog: `M_TreeCard` / `T_TreeClumps`
   (`tree_clumps.py`: the twisted trees' leaves grey, then pink-tinted like `MI_QT_Blossom`).
+  NO TREE OUTSIDE THE FOG IS EVER A FLAT PICTURE (user's wish, 31 Dec 2026): past the TREES setting's distance (50 / 30 / 15 m) each of them is a simple 3D model of at most 100 triangles made from its own full model
+  (`SM_TreeFar_<n>`, `FTreeImpostorRules::FarMesh`, `tools/art/tree_far.py` -> `tools/build-tree-far.sh`: pines = jagged skirts, the others = bunches of two crossed pictures of their own leaves, `M_FoliageFar`), swapped like the pictures were
+  (nothing is rebuilt). Castle Defence still uses the pictures. Compare: shots `80c`, `80d` with `-treenear=300` (full models) and `-treenear=5` (simple ones; + `-flattrees` = the old pictures); tests `Lake.TreePictures`, `Lake.GroundCollision`.
   SIX LEAF COLOURS (user's wish, Lake map only; `World/TreeColours.h`, test `Lake.TreeColours`): green, pink-white, red, violet, violet-blue, blue, the same chance for every tree (pines and the fog's trees too; only the old tree is always green).
   Drawn from shuffled packs of six (`FBag`, own random streams); each tree carries its colour as 3 floats of custom instance data, read by `M_Foliage` / `M_TreeView` (0 = as the texture; a falling tree gets it as parameter `Recolour`), so no extra draw calls.
   The clump pictures deep in the fog have the same colours in `tree_clumps.py` (keep in step). All by `tools/build-tree-colours.sh`. Shots `80c`, `80d`, `06b`.
@@ -625,6 +628,7 @@ What is inside: `UnrealPak Saved/StagedBuilds/Android_ASTC/AndroidGame2/Content/
 - `tools/build-content.sh` – regenerate procedural art + rebuild `/Game/Lake` and `/Game/Maps/Lake` (headless)
 - `tools/build-hut.sh [--preview]` – Blender (headless) models the chicken-leg hut, then imports it into `/Game/Hut`
 - `tools/build-tree-views.sh` – how the trees look further away: pictures from 8 sides, simpler 3D versions, leaf material, without the rest of the content
+- `tools/build-tree-far.sh` – the simple 3D models the Lake's trees outside the fog are further away, without the rest of the content
 - `tools/build-tree-colours.sh` – the Lake trees' six leaf colours (leaf / picture materials, the pictures in the fog), without the rest of the content
 - `tools/build-lake-water.sh` – the photo water of missions 8-14 (texture + material), without the rest of the content
 - `tools/build-hit-shapes.sh` – the creatures' exact hit shapes (`Enemy/CreatureShapes.inl`) from their models; run it after changing a model

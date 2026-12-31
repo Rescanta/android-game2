@@ -7,6 +7,7 @@ import unreal
 unreal.lake_import_only = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_content as bc
+import import_tree_far
 
 eal = unreal.EditorAssetLibrary
 OLD = "/Game/OldTree/"
@@ -56,6 +57,7 @@ def main():
 			bc.tree_lods(eal.load_asset((OLD if name == "SM_OldTree" else bc.MESH_DIR + "/") + name), name)
 	if eal.does_asset_exist(bc.TEX_DIR + "/T_TreeCards"):
 		eal.delete_asset(bc.TEX_DIR + "/T_TreeCards")
+	import_tree_far.run()
 	unreal.log("[import_tree_views] DONE")
 
 
