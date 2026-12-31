@@ -234,6 +234,8 @@ private:
 	/** CASTLE DEFENCE: architectural castle minimap (shown once bought in the shop, Shop::CastleMapPrice). */
 	void DrawCastleMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	void DrawDamageArrows(const class AFPSCharacter* C, const FVector2D& Mid);
+	/** The player on any map: a blue dot drawn out into a beak, and a small see-through cone, the way they look (Fwd = that way on the map, DotSize in pixels at 1080p). */
+	void DrawPlayerOnMap(const FVector2D& Me, const FVector2D& Fwd, float DotSize);
 	void DrawMinimap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	/** Multiplayer (both phones): the minimap of the map being played. */
 	void DrawMultiMinimap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
