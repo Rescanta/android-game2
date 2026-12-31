@@ -414,7 +414,7 @@ bool FTreeColoursTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	int32 Count[FTreeColours::NumColours] = {};
-	int32 All = 0, Pines = 0;
+	int32 All = 0, Pines = 0, Twisted = 0;
 	for (const UTreeImpostorComponent::FTree& T : Lake->GetTreeSwap()->GetTrees())
 	{
 		const UInstancedStaticMeshComponent* Layer = Lake->GetTreeSwap()->GetModelLayer(T.Model);
@@ -433,11 +433,14 @@ bool FTreeColoursTest::RunTest(const FString& Parameters)
 			Count[C] += T.Leaves.Equals(FTreeColours::InstanceData(EC(C), Kind));
 		}
 		++(Kind == EK::Pine ? Pines : All);
+		Twisted += Kind == EK::Twisted;
 		const int32 At = T.ModelInstance * FTreeColours::NumFloats;
 		TestTrue(TEXT("The model wears it"), Layer->PerInstanceSMCustomData.IsValidIndex(At + 2) && Layer->PerInstanceSMCustomData[At] == T.Leaves.R
 			&& Layer->PerInstanceSMCustomData[At + 1] == T.Leaves.G && Layer->PerInstanceSMCustomData[At + 2] == T.Leaves.B);
 	}
 	AddInfo(FString::Printf(TEXT("%d green conifers, %d other trees: green %d, pink-white %d, red %d, violet %d, violet-blue %d, blue %d"), Pines, All, Count[0], Count[1], Count[2], Count[3], Count[4], Count[5]));
+	AddInfo(FString::Printf(TEXT("%d twisted, %d round leafy"), Twisted, All - Twisted));
+	TestTrue(TEXT("Mostly twisted trees, some round leafy ones (user's wish)"), Twisted > 4 * (All - Twisted) && All - Twisted >= 8);
 	TestEqual(TEXT("No conifers any more: twisted trees stand there (user's wish)"), Pines, 0);
 	for (int32 C = 0; C < FTreeColours::NumColours; ++C)
 	{
