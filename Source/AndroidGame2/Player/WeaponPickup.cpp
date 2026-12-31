@@ -111,6 +111,7 @@ void AWeaponPickup::BuildPictogram(const FWeaponModelKit& Kit)
 	Ink.Metal = Ink.Wood = Ink.Flash = Ink.Glow = Ink.Red = Ink.RedGlow = Ink.FireCore = Ink.FireOuter = Ink.White = Ink.Orange =
 		Ink.Olive = Ink.Putty = Ink.Dynamite = Ink.Spark = Ink.PinkGlow = Ink.Purple = Ink.Meat = Ink.Crust =
 		Ink.Steel = Ink.Polymer = Ink.Brass = Ink.Copper = Ink.OliveMetal = Kit.Black;
+	Ink.Barrel = nullptr;
 	Pictogram = NewObject<USceneComponent>(this);
 	Pictogram->SetupAttachment(Sign);
 	Pictogram->SetRelativeRotation(FRotator(0.f, 90.f, 0.f)); // model X (muzzle) -> along the plate, model Y -> towards the viewer

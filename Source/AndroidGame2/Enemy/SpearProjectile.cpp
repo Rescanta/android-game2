@@ -7,6 +7,7 @@
 #include "Enemy/BowGiant.h"
 #include "Enemy/EnemyBase.h"
 #include "EngineUtils.h"
+#include "Player/Barrel.h"
 #include "Player/ShotEffects.h"
 #include "Player/WallBlock.h"
 
@@ -245,6 +246,12 @@ void ASpearProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, U
 		return;
 	}
 	bHasHit = true;
+	if (ABarrel* Barrel = Cast<ABarrel>(OtherActor))
+	{
+		Barrel->Strike();
+		Destroy(); // (nothing left to stick in)
+		return;
+	}
 	if (bGiantArrow)
 	{
 		LandGiantArrow(OtherActor, Hit);

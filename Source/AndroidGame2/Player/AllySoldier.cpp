@@ -15,6 +15,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Player/Barrel.h"
 #include "Player/AllyRules.h"
 #include "Player/FPSCharacter.h"
 #include "Player/ShotEffects.h"
@@ -443,6 +444,10 @@ void AAllySoldier::Shoot()
 	if (bHit && Cast<AEnemyBase>(Hit.GetActor()))
 	{
 		UGameplayStatics::ApplyPointDamage(Hit.GetActor(), AllyRules::Damage, Dir, Hit, GetController(), this, UDamageType::StaticClass());
+	}
+	else if (ABarrel* Barrel = bHit ? Cast<ABarrel>(Hit.GetActor()) : nullptr)
+	{
+		Barrel->Strike(); // one of the player's red barrels in the way
 	}
 	AEnemyBase::AlertAlongShot(GetWorld(), Muzzle, bHit ? FVector(Hit.ImpactPoint) : End);
 	if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))

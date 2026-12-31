@@ -28,6 +28,7 @@ const TCHAR* SpecialRules::ShortName(EWeapon Item)
 	case EWeapon::Dash: return TEXT("DASH");
 	case EWeapon::Thighs: return TEXT("CHICKEN");
 	case EWeapon::Rage: return TEXT("RAGE");
+	case EWeapon::Barrels: return TEXT("BARRELS");
 	case EWeapon::Instinct: return TEXT("INSTINCT");
 	default: return TEXT("NONE");
 	}
@@ -51,6 +52,7 @@ const TCHAR* SpecialRules::Describe(EWeapon Item)
 	case EWeapon::Dash: return TEXT("A DASH button: shoots you 9 m forward, every 3 seconds. Takes no weapon slot.");
 	case EWeapon::Thighs: return TEXT("5 per mission. Hold FIRE to eat one slowly: +50 health. Can't be sold or swapped.");
 	case EWeapon::Rage: return TEXT("+5% damage to all enemies for every second an enemy is within 10 m of you. -20% a second while none is. Takes no weapon slot.");
+	case EWeapon::Barrels: return TEXT("6 red barrels per mission. FIRE puts one down. Hit by anything, it blows up: 10000 damage right beside it, less up to 15 m away. Keep your distance!");
 	case EWeapon::Instinct: return TEXT("+6 health every second (only +1 while your health is below 30%), and a map that always shows every enemy. Takes no weapon slot.");
 	default: return TEXT("");
 	}
@@ -121,7 +123,7 @@ FVector2D SpecialRules::GroundSpot(int32 Index)
 	static const FVector2D Spots[] = {
 		{ 7.2f, -0.6f }, { 7.0f, 3.6f }, { 7.2f, -3.5f }, { 7.0f, 6.6f }, { 7.2f, -6.4f },
 		{ 1.6f, 4.6f }, { 3.6f, -4.6f }, { 1.4f, 7.8f }, { 3.8f, -7.6f }, { 4.4f, 8.4f }, { 0.6f, -6.0f },
-		{ 0.3f, -3.1f }, { 0.6f, -9.0f }, { 3.4f, -10.4f },
+		{ 0.3f, -3.1f }, { 0.6f, -9.0f }, { 3.4f, -10.4f }, { 1.0f, 10.7f },
 	};
 	static_assert(UE_ARRAY_COUNT(Spots) == NumGroundItems);
 	return Spots[FMath::Clamp(Index, 0, NumGroundItems - 1)];

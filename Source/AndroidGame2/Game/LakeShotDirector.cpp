@@ -34,6 +34,7 @@
 #include "Enemy/TreeEnemy.h"
 #include "EngineUtils.h"
 #include "Game/LakeGameMode.h"
+#include "Player/Barrel.h"
 #include "Player/Explosives.h"
 #include "Player/FPSCharacter.h"
 #include "Player/FPSPlayerController.h"
@@ -1179,6 +1180,25 @@ void ALakeShotDirector::Setup()
 		F.Delay = 1.2f;
 		Shots.Add(F);
 	}
+	{
+		// Day 14's special items lying to the right of the spawn (the last of them: the barrels).
+		FShot F{ TEXT("66f2_special_day14_side"), Spawn };
+		F.HudMode = 2;
+		F.Special = 84;
+		F.Pitch = -10.f;
+		F.Delay = 1.2f;
+		Shots.Add(F);
+	}
+	for (const int32 Which : { 80, 81, 82, 83 })
+	{
+		// The red barrels: one in the arms and one put down, five standing about, the first of them going off, the whole row.
+		static const TCHAR* const Names[] = { TEXT("66k_special_barrel"), TEXT("66l_special_barrels"), TEXT("66m_special_barrel_blast"), TEXT("66n_special_barrel_chain") };
+		FShot F{ Names[Which - 80], Spawn };
+		F.HudMode = 2;
+		F.Special = Which;
+		F.Delay = Which < 82 ? 1.2f : Which == 82 ? 0.3f : 0.75f;
+		Shots.Add(F);
+	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
 		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_mission_11_free"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save"),
 		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play"), TEXT("19y_new_game_after_death"), TEXT("19z_special_instinct"), TEXT("19z2_special_rage"), TEXT("19z3_shop_no_upgrades"), TEXT("19z4_difficulty"), TEXT("19z5_difficulty_more"), TEXT("19z6_labyrinth_grid"), TEXT("19z7_multi"), TEXT("19z8_multi_maps"), TEXT("19z9_labyrinth_code"), TEXT("19za_labyrinth_all_open"), TEXT("19zb_main_menu") };
@@ -1190,6 +1210,11 @@ void ALakeShotDirector::Setup()
 		M.Delay = Screen == 24 ? 0.02f : 0.6f; // (24: right after the tap: the room must be there at once)
 		Shots.Add(M);
 	}
+	FShot BarrelChoice{ TEXT("19zc_special_barrels"), Spawn };
+	BarrelChoice.HudMode = 2;
+	BarrelChoice.MenuScreen = 39;
+	BarrelChoice.Delay = 0.6f;
+	Shots.Add(BarrelChoice);
 	Shots.StableSort([](const FShot& A, const FShot& B) { return A.MenuScreen != 26 && B.MenuScreen == 26; }); // it reloads the map: last
 
 	FActorSpawnParameters P;
@@ -2318,10 +2343,10 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			AExplosive::Blast(GetWorld(), At, C4Spec.BlastRadiusCm, C4Spec.BlastDamage, Player, PC);
 			return;
 		}
-		if ((Shot.Special == 8 || Shot.Special == 25) && Player && GM)
+		if ((Shot.Special == 8 || Shot.Special == 25 || Shot.Special == 84) && Player && GM)
 		{
 			Player->bHoldFireForShots = false;
-			if (Shot.Special == 25)
+			if (Shot.Special != 8)
 			{
 				GM->GoToDay(SpecialRules::LastDay);
 				GM->ContinueFromBriefing();
@@ -2335,6 +2360,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			}
 			FRotator R = PC->GetControlRotation();
 			R.Pitch = Shot.Pitch;
+			R.Yaw += Shot.Special == 84 ? 80.f : 0.f;
 			PC->SetControlRotation(R);
 			return;
 		}
@@ -2434,6 +2460,43 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			}
 			return;
 		}
+		if (Shot.Special >= 80 && Shot.Special <= 83 && Player)
+		{
+			// (Away from the lake.)
+			PC->SetControlRotation(FRotator(Shot.Special == 80 ? -14.f : -4.f, Shot.View.Rotator().Yaw + 180.f, 0.f));
+			Player->SetInvincible(100.f);
+			for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
+			{
+				It->Destroy();
+			}
+			if (ALakeWorld* L = ALakeWorld::Find(GetWorld()))
+			{
+				L->RestoreTrees();
+			}
+			if (Shot.Special == 80)
+			{
+				Player->FireForShots(EWeapon::Barrels);
+				return;
+			}
+			ABarrel::RemoveAll(GetWorld());
+			Player->GetArsenalMutable().TakeWeapon(EWeapon::Pistol);
+			Player->WeaponsChanged();
+			const FVector Ahead = FRotator(0.f, PC->GetControlRotation().Yaw, 0.f).Vector(), Side(-Ahead.Y, Ahead.X, 0.f);
+			const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+			ABarrel* First = nullptr;
+			for (int32 i = 0; i < 5; ++i)
+			{
+				const float Far = Shot.Special == 81 ? 450.f + 160.f * i : 1700.f;
+				const FVector2D XY(Player->GetActorLocation() + Ahead * Far + Side * (i - 2) * (Shot.Special == 81 ? 170.f : 430.f));
+				ABarrel* const B = ABarrel::Place(GetWorld(), FVector(XY, Lake ? Lake->GetGroundZ(XY) : 0.f), 70.f * i, BarrelRules::BlastDamage, Player);
+				First = First ? First : B;
+			}
+			if (Shot.Special >= 82 && First)
+			{
+				First->Strike(0.05f);
+			}
+			return;
+		}
 		if (Shot.Special == 2 && GM)
 		{
 			GM->ApplyCode(TEXT("skipTime8"));
@@ -2523,9 +2586,9 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					HUD->bSpecialNone = M == 22;
 					HUD->SetScreen(EMenuScreen::SpecialChoice);
 				}
-				else if (M == 27 || M == 28)
+				else if (M == 27 || M == 28 || M == 39)
 				{
-					HUD->SpecialPicked = M == 27 ? EWeapon::Instinct : EWeapon::Rage;
+					HUD->SpecialPicked = M == 27 ? EWeapon::Instinct : M == 39 ? EWeapon::Barrels : EWeapon::Rage;
 					HUD->bSpecialNone = false;
 					HUD->SetScreen(EMenuScreen::SpecialChoice);
 				}

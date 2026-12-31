@@ -84,7 +84,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSpecialChoiceTest, "AndroidGame2.Special.Choic
 bool FSpecialChoiceTest::RunTest(const FString& Parameters)
 {
 	using namespace SpecialItemTestsLocal;
-	TestEqual(TEXT("15 special items"), SpecialRules::NumItems, 15);
+	TestEqual(TEXT("16 special items"), SpecialRules::NumItems, 16);
 	TestEqual(TEXT("The Lake's last day"), SpecialRules::LastDay, LevelPlans::MaxLakeDays);
 	TestEqual(TEXT("Two halves"), SpecialRules::HalfDays * 2, SpecialRules::LastDay);
 

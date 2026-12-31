@@ -446,7 +446,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   a press up to 0.2 s before landing or just after leaving the ground still jumps, `AFPSCharacter::TryWantedJump`, `Player.Jump` test); refills after 1 s rest (12 s from empty).
 - **SPECIAL ITEMS (Lake days only)** (`Player/SpecialItems.h/.cpp` rules + `Tests/SpecialItemTests.cpp`; `SpecialRules::Items` / `IsSpecialItem`; new weapons go at
   the END of `EWeapon`, saves keep them by number, so the normal RIFLE comes after `Thighs`; `LooksLike(W)` = the normal gun whose model / shot / sound they share). NEW GAME (and PLAY DAY 1 after a
-  victory) asks BEFORE the start shop (user's wish; `bShopAfterChoice`; PLAY DAY 1 has no start shop: the briefing follows) (`EMenuScreen::SpecialChoice`, `ALakeGameMode::ShowSpecialChoice / ChooseSpecial`, can't be skipped; user's wish: "CHOOSE ONE" over 15 pictograms + the NONE sign, each with a one-word name (`SpecialRules::ShortName`);
+  victory) asks BEFORE the start shop (user's wish; `bShopAfterChoice`; PLAY DAY 1 has no start shop: the briefing follows) (`EMenuScreen::SpecialChoice`, `ALakeGameMode::ShowSpecialChoice / ChooseSpecial`, can't be skipped; user's wish: "CHOOSE ONE" over 16 pictograms (9 a row) + the NONE sign, each with a one-word name (`SpecialRules::ShortName`);
   what an item does and the days are told once it is tapped; `AFPSHUD::DrawSpecialSign`, silhouettes made from the weapon models by `Player/WeaponPictogram`): NONE = nothing for
   13 days, all but INSTINCT lie near the spawn on day 14 (`GroundSpot`, by hand: dry, clear of the yard's stones), or ONE = had on days 1-7 or 8-14 (`FChoice`,
   kept in the save; `PrepareSpecials` hands it over / takes it away each day; on the ground if no slot is free). Saves from before the choice count as NONE. Not in any shop, worth 0 €.
@@ -463,6 +463,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   no upper limit; applied to everything the player does in `AEnemyBase::TakeDamage`; "+N%" big in the top middle, white with a red edge,
   INSTINCT (`InstinctRules`, perk; ALL 14 days, `SpecialRules::IsForWholeGame` / `EPlan::WholeGame`, never on the ground): +6 health/s, only +1 while health is low (`MusicRules::IsLowHealth`, `InstinctRules::PerSecond`), the minimap always there with every enemy;
   the price, written big on its screen: NO weapon upgrades all game (`FArsenal::CanUpgrade`; those kept for PLAY DAY 1 are paid back, `Shop::RefundUpgrades`; magazines are still sold).
+  BARRELS (user's wish, 1 Jan 2027; `BarrelRules`, `Player/Barrel` = `ABarrel`, tests `Special.Barrel*`): a slot with 6 red barrels, 6 new ones every mission (those left standing are taken away, `PrepareSpecials`). FIRE puts ONE down per press, up to 3.5 m ahead
+  (`FindSpot`; NO ROOM HERE = none is used up); upgrade = damage only. ANYTHING THAT HITS ONE SETS IT OFF: anybody's bullets (allies' stray ones too), knife, shock, arrows, rocks, clubs, a stab through it, fire, blasts, an enemy held up by it (so barrels never shut anybody out). A very big explosion (user's wish):
+  10000 right beside it (1.5 m), 5800 at 5 m, 2100 at 10 m, 800 at 15 m (`DamageAt`); the player is hurt like by any own bomb, within 9 m (AUTO FIRE holds back when one that close stands where the shots go, `IsBarrelInFrontOfGun`); others within 5 m go off too, 0.12 s apart, with less fire each (`SpawnBarrelBlast`). It explodes in its own tick, never inside the caller's loop; it is no cover.
+  Model = the user's photo `SourceArt/Reference/red_barrel.jpg` -> `tools/art/barrel.py` -> `tools/build-barrel.sh` -> `/Game/Barrel` (868 triangles). Shots `66k`-`66n`, `66f2`, `19zc`.
   Shots `66*`, `10z`, `19s-19u`, `19z*`; `tools/shots.sh -shots=19s` alone also runs the whole choice flow and logs "Special choice check" (all 1 except day 8 and 14).
 - **Sound**: all synthesised in code, no sound assets (`Audio/SoundSynth`, `Player/Footsteps`, played by `AGameAudio`
   through procedural sound waves): cartoon gun shots (the pistol a serious, realistic report), footsteps (grass / floor / dirt), bullet impacts (flesh / dirt /
@@ -638,6 +642,7 @@ What is inside: `UnrealPak Saved/StagedBuilds/Android_ASTC/AndroidGame2/Content/
 - `tools/build-old-tree.sh` – the old tree + the photo bark on all trees (texture, far-away pictures), without the rest of the content
 - `tools/build-lake-photos.sh` – the Lake's photo ground under the grass, photo footpaths, photo sky and the house's stone walls (textures + their materials), without the rest of the content
 - `tools/build-boulder.sh [--preview]` – the castle gardens' boulders: stone + moss from the user's wall photo, modelled and baked (colour + normal map) in Blender, into `/Game/Boulder`
+- `tools/build-barrel.sh [--preview]` – the red barrels (special item BARRELS): modelled + baked in Blender from the user's photo, into `/Game/Barrel`
 - `tools/build-castle-extras.sh` – Castle Defence's stair-side and handrail stones and the fire breathers' flame (textures + materials), without the rest of the content
 - `tools/build-lake-castle.sh` – the Lake castle's mossy stone wall texture and material (`T_LakeCastleStone`, `M_LakeCastleStone`), without the rest of the content
 - `tools/build-labyrinth.sh` – the Labyrinth mode's fieldstone wall texture and material (`T_LabyrinthWall`, `MI_LabyrinthWall`), without the rest of the content

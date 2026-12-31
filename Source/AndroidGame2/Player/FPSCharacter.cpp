@@ -12,6 +12,7 @@
 #include "Player/Footsteps.h"
 #include "Player/ShotEffects.h"
 #include "Player/WallBlock.h"
+#include "Player/Barrel.h"
 #include "Player/Explosives.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -469,7 +470,7 @@ void AFPSCharacter::BuildViewModel()
 void AFPSCharacter::ShowWeapon()
 {
 	const EWeapon Cur = Arsenal.GetCurrent();
-	const bool bHideForScope = IsScoped() || (Arsenal.State().IsEmpty() && (Arsenal.GetSpec().IsThrown() || Cur == EWeapon::Thighs));
+	const bool bHideForScope = IsScoped() || (Arsenal.State().IsEmpty() && (Arsenal.GetSpec().IsThrown() || Cur == EWeapon::Thighs || Cur == EWeapon::Barrels));
 	for (int32 i = 0; i < WeaponRoots.Num(); ++i)
 	{
 		const bool bShow = i == int32(Cur) && !bHideForScope;
@@ -1068,14 +1069,20 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	TickEating(DeltaSeconds);
 	// Empty and FIRE is pressed: NO AMMO for as long as it is held. (After the last bullet not before its shot is over: a tap
 	// that fired it isn't a tap on an empty gun.)
-	bNoAmmo = (bWantsFire || bPressed) && !IsDead() && Held != NoWeapon && Held != EWeapon::Thighs && Arsenal.State().IsEmpty()
+	bNoAmmo = (bWantsFire || bPressed) && !IsDead() && Held != NoWeapon && Held != EWeapon::Thighs && Held != EWeapon::Barrels && Arsenal.State().IsEmpty()
 		&& (bPressed || bNoAmmo || Arsenal.State().Cooldown <= 0.f);
 	// One shot per press: holding FIRE must not let go of the wire again or swap straight back.
-	const bool bOncePerPress = Held == EWeapon::WireGun || Held == EWeapon::SwapGun || Held == EWeapon::Confusion;
-	const bool bTrigger = bOncePerPress ? bPressed : bWantsFire && Held != EWeapon::Thighs;
+	const bool bOncePerPress = Held == EWeapon::WireGun || Held == EWeapon::SwapGun || Held == EWeapon::Confusion || Held == EWeapon::Barrels;
+	bool bTrigger = bOncePerPress ? bPressed : bWantsFire && Held != EWeapon::Thighs;
+	NoRoomLeft = Held == EWeapon::Barrels ? FMath::Max(0.f, NoRoomLeft - DeltaSeconds) : 0.f;
+	if (FVector Spot; bTrigger && Held == EWeapon::Barrels && !IsDead() && Arsenal.State().CanFireNow())
+	{
+		bTrigger = FindBarrelSpot(Spot); // no barrel is lost where there is no room for it
+		NoRoomLeft = bTrigger ? 0.f : 1.2f;
+	}
 	const bool bAutoFire = !bWantsFire && !IsDead() && Arsenal.GetCurrent() != NoWeapon && FGameSettings::Get().bAutoFire
 		&& (!bNetworked || IsLocallyControlled())
-		&& HeldSpec.CanAutoFire() && Arsenal.State().CanFireNow() && IsAimingAtEnemy(AutoRange);
+		&& HeldSpec.CanAutoFire() && Arsenal.State().CanFireNow() && IsAimingAtEnemy(AutoRange) && !IsBarrelInFrontOfGun(HeldSpec);
 	const bool bBlasterInHand = Arsenal.GetCurrent() == EWeapon::Blaster;
 	BlasterHeat.Tick(DeltaSeconds, bBlasterInHand && Arsenal.State().IsReloading());
 	const bool bContinuousShock = HeldSpec.IsContinuous() && Arsenal.GetCurrent() == EWeapon::Shock;
@@ -1256,6 +1263,10 @@ void AFPSCharacter::FireShot()
 	case EWeapon::SwapGun:
 		Recoil = 1.f;
 		FireSwap(Spec);
+		break;
+	case EWeapon::Barrels:
+		SwitchDip = 1.f; // the arms go down with it and bring the next one up
+		PutBarrel();
 		break;
 	case EWeapon::JumpBoots:
 	case EWeapon::Dash:
@@ -1518,6 +1529,25 @@ bool AFPSCharacter::IsAimingAtEnemy(float RangeCm) const
 	return Enemy && !Enemy->IsDead() && !Enemy->IsConfused() && Enemy->IsBodyCrossed(Start, Start + Camera->GetForwardVector() * RangeCm, Arsenal.GetSpec().IsMelee() ? 22.f : 12.f);
 }
 
+bool AFPSCharacter::IsBarrelInFrontOfGun(const FWeaponSpec& Spec) const
+{
+	if (!Camera)
+	{
+		return false;
+	}
+	const FVector Start = Camera->GetComponentLocation(), Aim = Camera->GetForwardVector();
+	const float Reach = BarrelRules::BlastRadiusCm * ExplosiveRules::SelfRadiusFactor + 100.f;
+	return ABarrel::Any(GetWorld(), [&](const ABarrel& B)
+	{
+		const FVector To = B.GetMiddle() - Start;
+		const float Away = To.Size();
+		// Half its height counts as part of the angle.
+		const float Angle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(To, Aim) / FMath::Max(Away, 1.f), -1.f, 1.f)));
+		const float Half = FMath::RadiansToDegrees(FMath::Atan2(BarrelRules::HeightCm * 0.6f, FMath::Max(Away, 1.f)));
+		return Away < FMath::Min(Reach, Spec.RangeCm + 100.f) && Angle < Half + FMath::Max(Spec.ConeHalfAngleDegrees, Spec.SpreadDegrees);
+	});
+}
+
 bool AFPSCharacter::IsAimingAtFriendly() const
 {
 	if (!Camera || !GetWorld())
@@ -1663,6 +1693,7 @@ void AFPSCharacter::TickShockStream(float DeltaSeconds)
 	const FVector Aim = Camera->GetForwardVector();
 	const float CosCone = FMath::Cos(FMath::DegreesToRadians(Spec.ConeHalfAngleDegrees));
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerShock), true, this);
+	ShockBarrels(Start, Aim, Spec.RangeCm, CosCone);
 	SetBoltStyle(false);
 	BoltEnds.Reset();
 	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
@@ -1723,6 +1754,7 @@ void AFPSCharacter::FireShock(const FWeaponSpec& Spec)
 	const FVector Aim = Camera->GetForwardVector();
 	const float CosCone = FMath::Cos(FMath::DegreesToRadians(Spec.ConeHalfAngleDegrees));
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerShock), true, this);
+	ShockBarrels(Start, Aim, Spec.RangeCm, CosCone);
 	SetBoltStyle(false);
 	BoltEnds.Reset();
 	const bool bSplash = (ShockZaps++ % 3) == 0; // the stream zaps 10x a second: splashes on every 3rd
@@ -1828,7 +1860,11 @@ void AFPSCharacter::FireBlast(const FWeaponSpec& Spec)
 	if (Spec.BlastRadiusCm > 0.f)
 	{
 		TArray<AActor*> Ignore = { this };
-		if (UGameplayStatics::ApplyRadialDamage(this, Arsenal.BlastDamage(), bHit ? End + Hit.ImpactNormal * 5.f : End, Spec.BlastRadiusCm, UDamageType::StaticClass(), Ignore, this, Controller, true))
+		const FVector Center = bHit ? End + Hit.ImpactNormal * 5.f : End;
+		// (The barrels by their own rule: the engine's blast misses them on bumpy ground, and they are no enemy that was hit.)
+		ABarrel::BlastNear(GetWorld(), Center, Spec.BlastRadiusCm);
+		ABarrel::Any(GetWorld(), [&](const ABarrel& B) { Ignore.Add(const_cast<ABarrel*>(&B)); return false; });
+		if (UGameplayStatics::ApplyRadialDamage(this, Arsenal.BlastDamage(), Center, Spec.BlastRadiusCm, UDamageType::StaticClass(), Ignore, this, Controller, true))
 		{
 			OnHitEnemy();
 		}
@@ -2555,6 +2591,33 @@ void AFPSCharacter::FireSwap(const FWeaponSpec& Spec)
 		const FVector Start = Camera->GetComponentLocation();
 		Fx->FireBall(MuzzleWorld(), End, AShotEffects::Classify(GetWorld(), Hit, bHit, Start, Start + Camera->GetForwardVector() * Spec.RangeCm, FxEnd));
 	}
+}
+
+bool AFPSCharacter::FindBarrelSpot(FVector& OutBase) const
+{
+	return Camera && !bSwimming && ABarrel::FindSpot(this, Camera->GetComponentLocation(), Camera->GetForwardVector(), OutBase);
+}
+
+void AFPSCharacter::PutBarrel()
+{
+	FVector Base;
+	if (FindBarrelSpot(Base))
+	{
+		ABarrel::Place(GetWorld(), Base, FMath::FRandRange(0.f, 360.f), Arsenal.BlastDamage(), this);
+	}
+}
+
+void AFPSCharacter::ShockBarrels(const FVector& Start, const FVector& Aim, float RangeCm, float CosCone) const
+{
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(ShockBarrel), true, this);
+	ABarrel::StrikeWhere(GetWorld(), [&](const ABarrel& B)
+	{
+		const FVector To = B.GetMiddle() - Start;
+		const float Dist = To.Size();
+		FHitResult Block;
+		return Dist < RangeCm && FVector::DotProduct(To, Aim) >= CosCone * Dist
+			&& (!GetWorld()->LineTraceSingleByChannel(Block, Start, B.GetMiddle(), ECC_Visibility, Params) || Block.GetActor() == &B);
+	});
 }
 
 void AFPSCharacter::SwapPlaces(AEnemyBase* Enemy)

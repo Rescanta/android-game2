@@ -37,6 +37,7 @@ enum class EWeapon : uint8
 	Dash,           // special, never in a slot: a button that shoots the player forward (DashRules)
 	Instinct,       // special, never in a slot, all 14 days: health comes back, the map shows every enemy; no upgrades (InstinctRules)
 	Rage,           // special, never in a slot: enemies close by raise the player's damage (RageRules)
+	Barrels,        // special: 6 red barrels a day to put down; one blows up when anything hits it (BarrelRules)
 	Count
 };
 
@@ -195,7 +196,7 @@ struct ANDROIDGAME2_API FArsenal
 	EWeapon GetWeaponInSlot(int32 Index) const { return Slots[FMath::Clamp(Index, 0, MaxWeapons - 1)]; }
 	bool IsSlotEmpty(int32 Index) const { return GetWeaponInSlot(Index) == NoWeapon; }
 	int32 NumCarried() const;
-	/** Carried things that can hurt an enemy (not the food): the last one can't be sold. */
+	/** Carried things that can hurt an enemy (not the food, nor the barrels, which something has to hit): the last one can't be sold. */
 	int32 NumWeapons() const;
 	/** The special item in this slot can't be sold or swapped for another one (the chicken thighs). */
 	static bool IsBoundItem(EWeapon Weapon) { return Weapon == EWeapon::Thighs; }

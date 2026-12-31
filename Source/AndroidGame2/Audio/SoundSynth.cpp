@@ -161,6 +161,24 @@ TArray<int16> SoundSynth::GunShot(EWeapon Weapon)
 		}
 		return Finish(B, 0.55f);
 	}
+	case EWeapon::Barrels:
+	{
+		// "Donk": a full steel drum set down: a dull thud, the sheet metal ringing low, a little slosh.
+		TArray<float> B = Blank(0.6f);
+		FLowPass Thud(260.f), Slosh(900.f);
+		FResonator R1, R2, R3;
+		for (int32 i = 0; i < B.Num(); ++i)
+		{
+			const float T = i / Fs;
+			const float N = Rng.FRandRange(-1.f, 1.f);
+			const float Hit = N * Env(T, 0.0005f, 0.006f);
+			const float Ring = R1.Run(Hit, 185.f, 7.f) * 1.3f + R2.Run(Hit, 412.f, 11.f) + R3.Run(Hit, 890.f, 22.f) * 0.6f;
+			const float Low = (O1.Sine(Sweep(T, 120.f, 62.f, 0.12f)) + Thud.Run(N) * 2.f) * Env(T, 0.002f, 0.07f);
+			const float S = T - 0.16f;
+			B[i] = Low * 1.2f + Ring * 6.f * Env(T, 0.001f, 0.16f) + (S > 0.f ? Slosh.Run(N) * Env(S, 0.05f, 0.09f) * 0.35f : 0.f);
+		}
+		return Finish(B, 0.6f);
+	}
 	case EWeapon::Rage:
 	{
 		// "Grraah": a short low growl.

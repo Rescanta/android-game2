@@ -6,6 +6,7 @@
 #include "Game/GrandSurvivalRules.h"
 #include "Engine/DamageEvents.h"
 #include "GameFramework/PlayerController.h"
+#include "Player/Barrel.h"
 #include "Player/Explosives.h"
 #include "Game/LakeGameMode.h"
 #include "Enemy/GiantStone.h"
@@ -2497,6 +2498,11 @@ AEnemyCreature::FObstacle AEnemyCreature::FindObstacle(const FVector& Dir, float
 
 void AEnemyCreature::StrikeObstacle(float LookCm)
 {
+	{
+		// A red barrel under the blow.
+		const FVector Low = GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 50.f);
+		ABarrel::StrikeAlong(GetWorld(), Low, Low + GetActorForwardVector() * (GetCapsuleComponent()->GetScaledCapsuleRadius() + LookCm), 40.f);
+	}
 	const FObstacle Hit = FindObstacle(GetActorForwardVector(), LookCm);
 	if (AWallBlock* Wall = Hit.Wall.Get())
 	{
@@ -3397,6 +3403,7 @@ bool AEnemyCreature::TickFireBreath(float DeltaSeconds, const FEnemySense& In)
 				UGameplayStatics::ApplyDamage(*It, Damage, GetController(), this, UDamageType::StaticClass());
 			}
 		}
+		ABarrel::StrikeWhere(GetWorld(), [&](const ABarrel& B) { return FFireBreath::IsInJet(FireBreath.Aim, B.GetMiddle() - Lips) && HasClearReach(&B); });
 	}
 	if (!Out.bBusy)
 	{

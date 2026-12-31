@@ -11,6 +11,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Audio/GameAudio.h"
+#include "Player/Barrel.h"
 #include "Player/WallBlock.h"
 #include "World/LakeWorld.h"
 #include "World/LandmineRules.h"
@@ -22,7 +23,7 @@ namespace
 	constexpr int32 NumSpheres = 110;
 	constexpr int32 NumCubes = 60;
 	constexpr int32 NumDashes = 420; // bullets + blast shrapnel
-	constexpr int32 NumFireballs = 6 + LandmineRules::TotalBalls();
+	constexpr int32 NumFireballs = 6 + LandmineRules::TotalBalls(); // (6 red barrels in a row: 20 + 5 x 10)
 	/** How long the dashed bullet line stays after the bullet has landed (seconds). */
 	constexpr float TrailLinger = 0.7f;
 	FLinearColor FireColor() { return FLinearColor(2.2f, 0.55f, 0.06f); } // orange, not blinding white
@@ -349,6 +350,12 @@ FImpactInfo AShotEffects::Classify(const UWorld* World, const FHitResult& Hit, b
 		I.Color = FLinearColor(0.45f, 0.01f, 0.01f);
 		return I;
 	}
+	if (Cast<ABarrel>(Actor))
+	{
+		I.Kind = EImpactKind::Sparks;
+		I.Color = FLinearColor(9.f, 4.5f, 1.f);
+		return I;
+	}
 	if (Cast<AWallBlock>(Actor))
 	{
 		I.Kind = EImpactKind::Dust;
@@ -587,6 +594,41 @@ void AShotEffects::SpawnLandmineBlast(const FVector& Center, float Radius)
 			Emit(Center + Out * 150.f, Out * Rand(350.f, 900.f) + FVector(0, 0, Rand(600.f, 1200.f)), FLinearColor(0.12f, 0.07f, 0.035f) * Rand(0.6f, 1.3f),
 				Rand(12.f, 26.f), Rand(1.4f, 2.2f), 980.f, true, 3.f);
 		}
+	}
+}
+
+void AShotEffects::SpawnBarrelBlast(const FVector& Center, float BlastRadius)
+{
+	int32 Burning = 0;
+	for (const FFireball& F : Fireballs)
+	{
+		Burning += F.bActive;
+	}
+	// The next ones of a row bring less of everything: the sky is full of fire already (and the phone has to draw it).
+	const bool bRow = Burning > 12;
+	SpawnExplosion(Center, 1000.f);
+	if (!bRow)
+	{
+		SpawnShrapnel(Center, BlastRadius);
+	}
+	auto Rand = [](float A, float B) { return FMath::FRandRange(A, B); };
+	const int32 Dome = bRow ? 6 : 12, Cloud = bRow ? 3 : 7;
+	for (int32 i = 0; i < Dome; ++i)
+	{
+		// The dome: clumps bulging out of the middle, each cooling at its own pace.
+		const float A = UE_TWO_PI * (i + Rand(-0.3f, 0.3f)) / Dome, Out = i % 3 == 0 ? Rand(60.f, 180.f) : Rand(280.f, 430.f);
+		AddFireball(Center + FVector(FMath::Cos(A) * Out, FMath::Sin(A) * Out, Rand(60.f, 260.f)), Rand(210.f, 330.f), Rand(0.8f, 1.5f), FireColor(), Rand(0.f, 0.1f), Rand(80.f, 260.f), true);
+	}
+	for (int32 i = 0; i < Cloud; ++i)
+	{
+		// The cloud rolling up out of it.
+		const FVector Off = FMath::VRand() * 170.f;
+		AddFireball(Center + FVector(Off.X, Off.Y, 380.f + i * 595.f / Cloud), Rand(170.f, 280.f), Rand(1.5f, 2.4f), FireColor(), 0.08f + i * 0.035f, Rand(260.f, 420.f), true);
+	}
+	for (int32 i = 0; i < 6; ++i)
+	{
+		// Torn red sheet metal flying off.
+		Emit(Center, FVector(Rand(-900.f, 900.f), Rand(-900.f, 900.f), Rand(600.f, 1500.f)), FLinearColor(0.5f, 0.03f, 0.02f) * Rand(0.7f, 1.2f), Rand(14.f, 30.f), Rand(1.3f, 2.1f), 980.f, true, 3.f);
 	}
 }
 

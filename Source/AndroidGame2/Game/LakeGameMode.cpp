@@ -1,4 +1,5 @@
 #include "Game/LakeGameMode.h"
+#include "Player/Barrel.h"
 #include "Player/AllySoldier.h"
 #include "Ally/AllyGunner.h"
 #include "Enemy/TreeEnemy.h"
@@ -851,6 +852,7 @@ void ALakeGameMode::ChooseSpecial(SpecialRules::EPlan Plan, EWeapon Item)
 
 void ALakeGameMode::PrepareSpecials(int32 Day)
 {
+	ABarrel::RemoveAll(GetWorld()); // the player has all 6 again
 	for (TActorIterator<AWeaponPickup> It(GetWorld()); It; ++It)
 	{
 		if (IsSpecialItem(It->GetWeapon()))
@@ -1321,6 +1323,7 @@ void ALakeGameMode::ClearField()
 	{
 		It->Destroy();
 	}
+	ABarrel::RemoveAll(GetWorld());
 }
 
 void ALakeGameMode::EndDay()

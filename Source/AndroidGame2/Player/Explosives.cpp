@@ -10,8 +10,10 @@
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
+#include "Player/Barrel.h"
 #include "Player/FPSCharacter.h"
 #include "Player/ShotEffects.h"
+#include "Player/SpecialItems.h"
 #include "Player/WallBlock.h"
 #include "Player/WeaponModels.h"
 #include "World/LakeWorld.h"
@@ -149,7 +151,7 @@ int32 AExplosive::DetonateAll(UWorld* World)
 	return N;
 }
 
-void AExplosive::Blast(UWorld* World, const FVector& Center, float BlastRadius, float BlastDamage, AActor* Causer, AController* Instigator)
+void AExplosive::Blast(UWorld* World, const FVector& Center, float BlastRadius, float BlastDamage, AActor* Causer, AController* Instigator, bool bBarrel)
 {
 	if (!World)
 	{
@@ -179,12 +181,13 @@ void AExplosive::Blast(UWorld* World, const FVector& Center, float BlastRadius, 
 		{
 			Best = FVector::Dist(Enemy->GetActorLocation(), Center);
 		}
-		const float Amount = ExplosiveRules::DamageAt(BlastDamage, BlastRadius, Best);
+		const float Amount = bBarrel ? BarrelRules::DamageAt(BlastDamage, BlastRadius, Best) : ExplosiveRules::DamageAt(BlastDamage, BlastRadius, Best);
 		if (Amount > 0.f && Cover::BlastReaches(World, Center, Enemy))
 		{
 			bHurt |= UGameplayStatics::ApplyDamage(Enemy, Amount, Instigator, Causer, UDamageType::StaticClass()) > 0.f;
 		}
 	}
+	ABarrel::BlastNear(World, Center, BlastRadius); // (they go off a moment later, one after another)
 	if (AFPSCharacter* Own = Cast<AFPSCharacter>(Causer))
 	{
 		Own->HurtByOwnBlast(Center, BlastRadius);
@@ -197,20 +200,31 @@ void AExplosive::Blast(UWorld* World, const FVector& Center, float BlastRadius, 
 			Player->ShowBlastMarker();
 		}
 	}
-	BlastEffects(World, Center, BlastRadius);
+	BlastEffects(World, Center, BlastRadius, bBarrel);
 	if (AFPSCharacter* Thrower = Cast<AFPSCharacter>(Causer); Thrower && Thrower->IsNetworked())
 	{
 		Thrower->MulticastBlast(Center, BlastRadius);
 	}
 }
 
-void AExplosive::BlastEffects(UWorld* World, const FVector& Center, float BlastRadius)
+void AExplosive::BlastEffects(UWorld* World, const FVector& Center, float BlastRadius, bool bBarrel)
 {
+	if (bBarrel)
+	{
+		AFPSCharacter::ShakeViews(World, Center, 1.f);
+	}
 	if (AShotEffects* Fx = AShotEffects::Get(World))
 	{
 		// The fireball stays a sane size; the shrapnel shows how far the blast really reaches.
-		Fx->SpawnExplosion(Center, FMath::Min(BlastRadius, 900.f));
-		Fx->SpawnShrapnel(Center, BlastRadius);
+		if (bBarrel)
+		{
+			Fx->SpawnBarrelBlast(Center, BlastRadius);
+		}
+		else
+		{
+			Fx->SpawnExplosion(Center, FMath::Min(BlastRadius, 900.f));
+			Fx->SpawnShrapnel(Center, BlastRadius);
+		}
 	}
 	if (AGameAudio* Audio = AGameAudio::Get(World))
 	{

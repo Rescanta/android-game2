@@ -92,6 +92,8 @@ public:
 	bool IsAiming() const { return bAiming; }
 	/** FIRE is held (or was just tapped) with nothing left to shoot: the HUD says NO AMMO. */
 	bool IsOutOfAmmo() const { return bNoAmmo; }
+	/** A red barrel couldn't be put down a moment ago: no room there. */
+	bool HadNoRoom() const { return NoRoomLeft > 0.f; }
 	/** Looking through the sniper scope right now (HUD draws the scope, the gun model is hidden). */
 	bool IsScoped() const;
 	/** Zooming in with a scoped rifle: true from the first moment on, before the scope itself is in the picture. */
@@ -211,6 +213,8 @@ public:
 	bool IsAimingAtFriendly() const;
 	/** The crosshair is on (or just next to) a living enemy within the weapon's AUTO FIRE range. */
 	bool IsAimingAtEnemy(float RangeCm) const;
+	/** A red barrel so close that its blast would hurt the player stands where this gun's shots go: AUTO FIRE holds back. */
+	bool IsBarrelInFrontOfGun(const FWeaponSpec& Spec) const;
 
 	UPROPERTY(EditAnywhere, Category = "Player")
 	float MaxHealth = 240.f;
@@ -252,6 +256,11 @@ private:
 	void FireExplosive(const FWeaponSpec& Spec);
 	void FireConfusion(const FWeaponSpec& Spec);
 	void FireSwap(const FWeaponSpec& Spec);
+	/** Puts a red barrel down where the player looks (ABarrel::FindSpot). */
+	void PutBarrel();
+	bool FindBarrelSpot(FVector& OutBase) const;
+	/** The shock gun's stream sets off the red barrels in its cone. */
+	void ShockBarrels(const FVector& Start, const FVector& Aim, float RangeCm, float CosCone) const;
 	void SwapPlaces(AEnemyBase* Enemy);
 	void FireWire(const FWeaponSpec& Spec);
 	void TickWire(float DeltaSeconds);
@@ -420,6 +429,7 @@ private:
 	bool bFirePressed = false;
 	/** FIRE is down and the weapon in hand has no bullets at all. */
 	bool bNoAmmo = false;
+	float NoRoomLeft = 0.f;
 	/** The reload whose sound was started last: its weapon, and the time left of it at the last tick. */
 	EWeapon ReloadWeapon = NoWeapon;
 	float LastReloadLeft = 0.f;

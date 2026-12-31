@@ -105,6 +105,8 @@ public:
 	void SpawnExplosion(const FVector& Center, float Radius);
 	/** The landmine under the player's own feet: SpawnExplosion plus fire, smoke and debris all round them (LandmineRules::FireRings). */
 	void SpawnLandmineBlast(const FVector& Center, float Radius);
+	/** A red barrel: SpawnExplosion under a huge boiling dome of fire that rolls up into a black cloud. */
+	void SpawnBarrelBlast(const FVector& Center, float BlastRadius);
 	/** Burning shrapnel flung out in arcs to about the blast's edge, each leaving a "- - - -" line, then raining down. */
 	void SpawnShrapnel(const FVector& Center, float Radius);
 	/** One soft puff (smoke behind a rocket, sparks off a fuse). */

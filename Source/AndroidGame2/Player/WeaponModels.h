@@ -16,6 +16,7 @@ struct ANDROIDGAME2_API FWeaponModelKit
 	UStaticMesh* Cyl = nullptr;
 	UStaticMesh* Sphere = nullptr;
 	UStaticMesh* Cone = nullptr;
+	UStaticMesh* Barrel = nullptr; // the red barrel (null: made of the basic shapes, for silhouettes)
 	UMaterialInterface* Metal = nullptr;
 	UMaterialInterface* Wood = nullptr;
 	UMaterialInterface* Flash = nullptr;

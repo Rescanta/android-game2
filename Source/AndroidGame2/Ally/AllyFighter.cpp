@@ -19,6 +19,7 @@
 #include "Game/Friendly.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "Player/Barrel.h"
 #include "Player/ShotEffects.h"
 #include "Player/WeaponModels.h"
 #include "World/CastleNav.h"
@@ -518,6 +519,10 @@ void AAllyFighter::FireShotgun()
 		if (bHit && Cast<AEnemyBase>(Hit.GetActor()))
 		{
 			UGameplayStatics::ApplyPointDamage(Hit.GetActor(), FighterRules::PelletDamage, Dir, Hit, GetController(), this, UDamageType::StaticClass());
+		}
+		else if (ABarrel* Barrel = bHit ? Cast<ABarrel>(Hit.GetActor()) : nullptr)
+		{
+			Barrel->Strike(); // one of the player's red barrels in the way
 		}
 		AEnemyBase::AlertAlongShot(GetWorld(), Start, bHit ? FVector(Hit.ImpactPoint) : End);
 		if (Fx && i % 3 == 0) // a few tracers are enough to read

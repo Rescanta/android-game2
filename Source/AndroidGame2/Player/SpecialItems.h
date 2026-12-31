@@ -4,8 +4,8 @@
 #include "Player/Weapons.h"
 
 /**
- * The special items of the Lake days (plain C++, unit tested): 10 weapons, the jump boots, the dash, the chicken thighs, rage
- * and instinct. When a Lake game starts the player either takes NONE of them and finds them lying near the spawn on the
+ * The special items of the Lake days (plain C++, unit tested): 10 weapons, the jump boots, the dash, the chicken thighs, rage,
+ * the red barrels and instinct. When a Lake game starts the player either takes NONE of them and finds them lying near the spawn on the
  * last day, or picks ONE and has it on the first 7 days or on the last 7. Instinct is different: it is for all 14 days,
  * costs all weapon upgrades, and so never lies on the ground.
  */
@@ -14,7 +14,7 @@ namespace SpecialRules
 	/** In the order of the choice screen (and of the spots on the ground). */
 	constexpr EWeapon Items[] = { EWeapon::EndlessBlaster, EWeapon::EndlessWallGun, EWeapon::EndlessSniper, EWeapon::EndlessRifle,
 		EWeapon::Confusion, EWeapon::WireGun, EWeapon::DeathKnife, EWeapon::SwapGun, EWeapon::DarkLaser, EWeapon::Headhunter,
-		EWeapon::JumpBoots, EWeapon::Dash, EWeapon::Thighs, EWeapon::Rage, EWeapon::Instinct };
+		EWeapon::JumpBoots, EWeapon::Dash, EWeapon::Thighs, EWeapon::Rage, EWeapon::Barrels, EWeapon::Instinct };
 	constexpr int32 NumItems = UE_ARRAY_COUNT(Items);
 	static_assert(NumItems == int32(EWeapon::Count) - NumNormalWeapons);
 	/** Chosen for the whole game, never for half of it, and never found on the ground. */
@@ -192,6 +192,44 @@ namespace ThighRules
 		/** Eats for DeltaSeconds (only called while there is a thigh and health is missing). */
 		FOutput Eat(float DeltaSeconds);
 	};
+}
+
+/** The red barrels: put down one by one, and blown up by whatever hits them (ABarrel). */
+namespace BarrelRules
+{
+	/** All of them back at the start of every mission; those still standing from the last one are taken away. */
+	constexpr int32 PerDay = 6;
+	/** The biggest bang there is (user's wish): 10000 to whoever is right beside it, less and less further away. */
+	constexpr float BlastRadiusCm = 1500.f;
+	constexpr float BlastDamage = 10000.f;
+	/** "Right beside it": up to here all of it; at the edge of the blast this share is left. */
+	constexpr float FullDamageCm = 150.f;
+	constexpr float EdgeShare = 0.08f;
+	/** Damage at Distance from the barrel (to the nearest part of the body): 2 m 9300, 5 m 5800, 10 m 2100, 15 m 800. */
+	inline float DamageAt(float Damage, float Radius, float Distance)
+	{
+		const float T = FMath::Clamp((Distance - FullDamageCm) / FMath::Max(Radius - FullDamageCm, 1.f), 0.f, 1.f);
+		return Distance > Radius ? 0.f : Damage * FMath::Lerp(EdgeShare, 1.f, FMath::Square(1.f - T));
+	}
+	/** Another barrel within this share of a blast's radius, but no more than ChainMaxCm away, goes off too... */
+	constexpr float ChainShare = 0.5f;
+	constexpr float ChainMaxCm = 500.f;
+	/** ...this much later, the next one again so much later. */
+	constexpr float ChainSeconds = 0.12f;
+	/** A 200 l drum (SM_Barrel). */
+	constexpr float RadiusCm = 30.f;
+	constexpr float HeightCm = 90.f;
+	inline const TCHAR* const MeshPath = TEXT("/Game/Barrel/SM_Barrel.SM_Barrel");
+	/** How far from the player's middle one can be put down. */
+	constexpr float NearCm = 100.f;
+	constexpr float FarCm = 350.f;
+	/** On a floor this much higher / lower than the player's feet, this flat, and with no more than this much water on it. */
+	constexpr float StepUpCm = 150.f;
+	constexpr float StepDownCm = 250.f;
+	constexpr float MinFloorNormalZ = 0.7f;
+	constexpr float MaxWaterCm = 25.f;
+	/** Set down from this high. */
+	constexpr float DropCm = 25.f;
 }
 
 /** An enemy hit by the confusion gun. */

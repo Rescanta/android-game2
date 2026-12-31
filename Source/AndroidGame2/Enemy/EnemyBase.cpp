@@ -21,6 +21,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Player/Barrel.h"
 #include "Player/FPSCharacter.h"
 #include "Player/ShotEffects.h"
 #include "World/LakeCastleNav.h"
@@ -724,6 +725,9 @@ void AEnemyBase::WalkToWaypoint(float DeltaSeconds, float SidestepStrength, floa
 			StuckTime = 0.f;
 			SidestepTime = 0.9f;
 			SidestepSign = FMath::RandBool() ? 1.f : -1.f;
+			// Held up by a red barrel: hits it out of the way (the last thing it does), so barrels never shut anybody out.
+			const FVector Low = GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight() - 50.f);
+			ABarrel::StrikeAlong(GetWorld(), Low, Low + Dir * (GetSimpleCollisionRadius() + 20.f), 10.f);
 		}
 	}
 	else
@@ -768,6 +772,7 @@ void AEnemyBase::HurtPlayer(float Damage)
 		}
 		const float Scaled = Damage >= 5000.f ? Damage : FMath::Max(1.f, Damage * FGameSettings::Get().DifficultyScale());
 		UGameplayStatics::ApplyDamage(Player, Scaled, GetController(), this, UDamageType::StaticClass());
+		ABarrel::StrikeAlong(GetWorld(), GetActorLocation(), Player->GetActorLocation(), 10.f); // (a red barrel between the two is hit as well)
 	}
 }
 

@@ -1,4 +1,5 @@
 #include "Player/WeaponModels.h"
+#include "Player/SpecialItems.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -13,6 +14,7 @@ FWeaponModelKit FWeaponModelKit::Load(UObject* Outer)
 	K.Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	K.Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	K.Cone = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
+	K.Barrel = LoadObject<UStaticMesh>(nullptr, BarrelRules::MeshPath);
 	K.Metal = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_GunMetal.MI_GunMetal"));
 	K.Wood = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_GunWood.MI_GunWood"));
 	K.Flash = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/MI_MuzzleFlash.MI_MuzzleFlash"));
@@ -91,7 +93,7 @@ FVector MuzzleOffset(EWeapon Weapon)
 	case EWeapon::Confusion: return FVector(27, 0, 2.f);
 	case EWeapon::WireGun: return FVector(27, 0, 2.f);
 	case EWeapon::SwapGun: return FVector(30, 0, 2.f);
-	case EWeapon::JumpBoots: case EWeapon::Dash: case EWeapon::Instinct: case EWeapon::Rage: return FVector(0, 0, 0);
+	case EWeapon::JumpBoots: case EWeapon::Dash: case EWeapon::Instinct: case EWeapon::Rage: case EWeapon::Barrels: return FVector(0, 0, 0);
 	case EWeapon::Thighs: return FVector(8, 0, 0);
 	case EWeapon::Shock: return FVector(27, 0, 1.5f);
 	case EWeapon::Shotgun: return FVector(37, 0, 2.f);
@@ -116,6 +118,7 @@ FVector ViewOffset(EWeapon Weapon)
 	case EWeapon::WireGun: return FVector(-3, 0, -1);
 	case EWeapon::SwapGun: return FVector(-4, 0, -1.5f);
 	case EWeapon::Thighs: return FVector(10, -3, -3);
+	case EWeapon::Barrels: return FVector(14, 3, -6.5f);
 	case EWeapon::Shock: return FVector(-2, 0, -1);
 	case EWeapon::Shotgun: return FVector(-9, 0, -1.5f);
 	case EWeapon::Knife: return FVector(-6, -2, -3);
@@ -242,6 +245,23 @@ void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit&
 		}
 		AddPart(O, R, K.Sphere, K.Spark, FVector(0, 0, 1.5f), FVector(6.5f, 10.5f, 8.f));
 		break;
+	case EWeapon::Barrels:
+	{
+		// A red steel drum, standing.
+		constexpr float D = 9.f, H = 13.5f;
+		if (K.Barrel)
+		{
+			AddPart(O, R, K.Barrel, nullptr, FVector(0, 0, -H * 0.5f), FVector(H / BarrelRules::HeightCm * 100.f));
+			break;
+		}
+		AddPart(O, R, K.Cyl, K.Dynamite, FVector::ZeroVector, FVector(D, D, H));
+		for (const float Z : { -0.47f, -0.17f, 0.17f, 0.47f })
+		{
+			AddPart(O, R, K.Cyl, K.Dynamite, FVector(0, 0, Z * H), FVector(D * 1.12f, D * 1.12f, H * 0.06f)); // rims and hoops
+		}
+		AddPart(O, R, K.Cyl, Metal, FVector(D * 0.27f, 0, H * 0.52f), FVector(2.4f, 2.4f, 1.2f)); // bung
+		break;
+	}
 	case EWeapon::Thighs:
 	{
 		// A roasted chicken thigh: a white bone with two knobs in the hand, a fat drop of golden brown meat in front.

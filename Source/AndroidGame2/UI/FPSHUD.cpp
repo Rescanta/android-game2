@@ -703,7 +703,7 @@ void AFPSHUD::DrawGame()
 	const FRifleState& R = Arsenal.State();
 	// Ammo: magazine / bullets left besides it; thrown things and rockets just count what is left.
 	const EWeapon Held = Arsenal.GetCurrent();
-	const bool bCount = Arsenal.GetSpec().IsProjectile() || Held == EWeapon::Thighs || Held == EWeapon::SwapGun || Held == EWeapon::Confusion;
+	const bool bCount = Arsenal.GetSpec().IsProjectile() || Held == EWeapon::Thighs || Held == EWeapon::SwapGun || Held == EWeapon::Confusion || Held == EWeapon::Barrels;
 	// The multiplayer pistol never runs out: only its magazine is shown ("12"), no total. The same for a gun with an
 	// endless reserve; one that never reloads shows no number at all.
 	const bool bUnlimited = (C->HasUnlimitedPistol() && MultiRules::IsUnlimited(Held)) || R.bEndlessReserve;
@@ -834,6 +834,17 @@ void AFPSHUD::DrawGame()
 			Canvas->DrawItem(EatBack);
 			FCanvasTileItem EatFill(EatAt, FVector2D(EatSize.X * C->GetThighEaten(), EatSize.Y), FLinearColor(1.f, 0.65f, 0.2f));
 			Canvas->DrawItem(EatFill);
+		}
+	}
+	else if (Held == EWeapon::Barrels && !C->IsDead())
+	{
+		if (C->HadNoRoom())
+		{
+			OutlinedText(TEXT("NO ROOM HERE"), FVector2D(W * 0.5f, H * 0.6f), 1.8f, FLinearColor(1.f, 0.05f, 0.03f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
+		}
+		else
+		{
+			Text(R.Ammo <= 0 ? FString::Printf(TEXT("All used: %d more next mission"), BarrelRules::PerDay) : FString(TEXT("FIRE: put down a barrel")), FVector2D(W * 0.5f, H * 0.6f), 1.1f, White);
 		}
 	}
 	else if (C->IsWired())
@@ -1736,7 +1747,7 @@ void AFPSHUD::DrawSpecialSign(int32 Index, const FVector2D& Centre, float Radius
 		}
 	}
 	const bool bEndless = Item == EWeapon::EndlessBlaster || Item == EWeapon::EndlessWallGun || Item == EWeapon::EndlessSniper || Item == EWeapon::EndlessRifle;
-	const bool bMark = bEndless || Item == EWeapon::DeathKnife || Item == EWeapon::Headhunter || Item == EWeapon::Instinct;
+	const bool bMark = bEndless || Item == EWeapon::DeathKnife || Item == EWeapon::Headhunter || Item == EWeapon::Instinct || Item == EWeapon::Barrels;
 	const FWeaponPictogram& Pic = SpecialPictograms[Index];
 	// As big as fits into the round plate; a little higher when a mark stands under it.
 	const FVector2D Middle = Centre - FVector2D(0.f, bMark ? R * 0.2f : 0.f);
@@ -1798,6 +1809,17 @@ void AFPSHUD::DrawSpecialSign(int32 Index, const FVector2D& Centre, float Radius
 			Circle(Mark + D * R, R * 0.048f, Red, 12);
 		}
 	}
+	else if (Item == EWeapon::Barrels)
+	{
+		// A bang: a red star with a yellow heart.
+		for (int32 i = 0; i < 8; ++i)
+		{
+			const float A = UE_TWO_PI * i / 8.f, Long = R * (i % 2 ? 0.2f : 0.31f);
+			Line(Mark, Mark + FVector2D(FMath::Cos(A), FMath::Sin(A)) * Long, Red, R * 0.09f);
+		}
+		Circle(Mark, R * 0.13f, Red, 16);
+		Circle(Mark, R * 0.075f, FLinearColor(1.f, 0.7f, 0.05f), 12);
+	}
 	else if (Item == EWeapon::Headhunter)
 	{
 		// A head in the crosshair.
@@ -1821,7 +1843,7 @@ void AFPSHUD::DrawSpecialChoice()
 	{
 		// Pictograms with a one-word name: what an item does is told once it is tapped.
 		Text(TEXT("CHOOSE ONE"), FVector2D(W * 0.5f, H * 0.085f), 2.8f, Gold);
-		constexpr int32 Columns = 8, Rows = (SpecialRules::NumItems + Columns) / Columns;
+		constexpr int32 Columns = 9, Rows = (SpecialRules::NumItems + Columns) / Columns;
 		const float Gap = 18.f * S;
 		const float Top = H * 0.18f;
 		const float CardW = FMath::Min((W - 120.f * S - Gap * (Columns - 1)) / Columns, 320.f * S);

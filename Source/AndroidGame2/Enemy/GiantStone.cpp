@@ -12,6 +12,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
+#include "Player/Barrel.h"
 #include "Player/FPSCharacter.h"
 #include "Player/ShotEffects.h"
 #include "World/LakeWorld.h"
@@ -72,6 +73,7 @@ void AGiantStone::Tick(float DeltaSeconds)
 		To = Hit.Location;
 	}
 
+	ABarrel::StrikeAlong(GetWorld(), From, To, Radius * 0.8f);
 	// The player (or an ally) in the way: hurt once, the stone drops off them.
 	if (!bHasHurt)
 	{

@@ -41,6 +41,7 @@ bool Shop::HasUpgrade(EWeapon Weapon, EUpgrade Upgrade)
 	case EWeapon::Headhunter: case EWeapon::JumpBoots: case EWeapon::Dash: case EWeapon::Thighs:
 	case EWeapon::Instinct: case EWeapon::Rage: return false;
 	case EWeapon::WireGun: return Upgrade == EUpgrade::Damage; // WIRE LENGTH only
+	case EWeapon::Barrels: return Upgrade == EUpgrade::Damage; // always 6
 	case EWeapon::DeathKnife: return Upgrade == EUpgrade::FireRate; // it kills anything already
 	default: break;
 	}

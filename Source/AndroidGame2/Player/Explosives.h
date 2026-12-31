@@ -61,15 +61,16 @@ public:
 	static int32 DetonateAll(UWorld* World);
 	static int32 CountC4(const UWorld* World);
 	/** A blast: hurts every creature within Radius (and the player who set it off, when
-	 *  too close: AFPSCharacter::HurtByOwnBlast), throws dirt and fire, booms. */
-	static void Blast(UWorld* World, const FVector& Center, float Radius, float Damage, AActor* Causer, AController* Instigator);
+	 *  too close: AFPSCharacter::HurtByOwnBlast), throws dirt and fire, booms. bBarrel: a red barrel's, with its own damage
+	 *  over the distance (BarrelRules::DamageAt) and a far bigger fire. */
+	static void Blast(UWorld* World, const FVector& Center, float Radius, float Damage, AActor* Causer, AController* Instigator, bool bBarrel = false);
 
 	virtual void Tick(float DeltaSeconds) override;
 	/** Multiplayer, not the host: only the picture of a bomb the host has thrown. It flies the same way but its bang (and
 	 *  the damage) is the host's (AFPSCharacter::MulticastBlast). */
 	void MakePicture() { bPicture = true; }
 	/** The look and sound of a blast, no damage. */
-	static void BlastEffects(UWorld* World, const FVector& Center, float Radius);
+	static void BlastEffects(UWorld* World, const FVector& Center, float Radius, bool bBarrel = false);
 	EWeapon GetKind() const { return Kind; }
 	bool IsResting() const { return bResting; }
 

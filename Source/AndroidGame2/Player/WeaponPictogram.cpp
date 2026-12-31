@@ -29,7 +29,8 @@ TArray<FVector2D> FWeaponPictogram::Hull(TArray<FVector2D> Points)
 FWeaponPictogram FWeaponPictogram::Make(AActor* Owner, EWeapon Weapon)
 {
 	FWeaponPictogram Out;
-	const FWeaponModelKit Kit = FWeaponModelKit::Load(Owner);
+	FWeaponModelKit Kit = FWeaponModelKit::Load(Owner);
+	Kit.Barrel = nullptr; // (only basic shapes can be drawn here)
 	if (!Owner || !Kit.IsValid())
 	{
 		return Out;
