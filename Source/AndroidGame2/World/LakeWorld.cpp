@@ -301,13 +301,15 @@ FGrandCastleNav& ALakeWorld::GetGrandCastleNav() const
 	if (!GrandCastleNav.IsBuilt())
 	{
 		const double Start = FPlatformTime::Seconds();
-		// A body with its feet a little off the floor (steps and thresholds aren't in the way). Only the castle itself counts.
-		constexpr float Half = 0.7f, Lift = 0.35f;
-		const FCollisionShape Body = FCollisionShape::MakeCapsule(FGrandCastleNav::BodyRadius * M, Half * M);
-		GrandCastleNav.Build([&](const FVector& Feet)
+		// A body with its feet a little off the floor (steps and thresholds aren't in the way): a man-sized one, or a giant's.
+		// Only the castle itself counts.
+		constexpr float Lift = 0.35f;
+		GrandCastleNav.Build([&](const FVector& Feet, float Radius)
 		{
+			const float Half = Radius > FGrandCastleNav::BodyRadius ? 1.8f : 0.7f;
 			TArray<FOverlapResult> Hits;
-			World->OverlapMultiByObjectType(Hits, Origin + (Feet + FVector(0, 0, Lift + Half)) * M, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), Body);
+			World->OverlapMultiByObjectType(Hits, Origin + (Feet + FVector(0, 0, Lift + Half)) * M, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic),
+				FCollisionShape::MakeCapsule(Radius * M, Half * M));
 			return !Hits.ContainsByPredicate([this](const FOverlapResult& H) { return H.GetActor() == this; });
 		});
 		UE_LOG(LogLakeWorld, Log, TEXT("Grand Castle: ways through the halls found in %.2fs"), FPlatformTime::Seconds() - Start);

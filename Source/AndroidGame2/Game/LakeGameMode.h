@@ -7,6 +7,7 @@
 #include "Game/CastleSurvivalRules.h"
 #include "Game/DayCycle.h"
 #include "Game/DayLock.h"
+#include "Game/GrandSurvivalRules.h"
 #include "Game/LabyrinthFoes.h"
 #include "Game/LabyrinthRules.h"
 #include "Game/LakeSave.h"
@@ -67,7 +68,7 @@ public:
 	void StartSurvival();
 	/** SURVIVAL 2 (main menu): shattered ruined arena ("?Survival2"), 6 spear enemies/wave, shop before wave 1 & after each wave, 0 EUR start, no allies. */
 	void StartSurvival2();
-	/** GRAND CASTLE (Survival map): full 4/4 First Floor (16,384 m²) of a colossal torchlit castle ("?GrandCastle", no enemies yet). */
+	/** GRAND CASTLE (Survival map): endless survival for the highest score in a castle of 4 storeys ("?GrandCastle", GrandSurvivalRules). */
 	void StartGrandCastle();
 	/** SURVIVAL -> BIG CASTLE: 14,400 m² torchlit fortress (Floor 1, all 4 quarters, exploration with no enemies yet). */
 	void StartBigCastle();
@@ -104,8 +105,48 @@ public:
 	bool IsSurvival() const { return bSurvival; }
 	/** This is Survival 2 (shattered ruined arena, 6 spear enemies/wave, shop before wave 1 & after each wave, 0 EUR start, no allies). */
 	bool IsSurvival2() const { return bSurvival2; }
-	/** This is Grand Castle (Survival map: full 4/4 First Floor, torchlit exploration, no enemies yet). */
+	/** This is the Grand Castle's survival (GrandSurvival; not its multiplayer). */
 	bool IsGrandCastle() const { return bGrandCastle; }
+	const GrandSurvival::FRun& GetGrandRun() const { return GrandRun; }
+	/** Its record (kept with the saves), and whether the game just lost has beaten it. A game with cheat codes never does. */
+	const GrandSurvival::FRecord& GetGrandBest() const { return GrandBest; }
+	bool IsGrandRecord() const { return bGrandCastle && bGrandRecord; }
+	bool IsGrandCheated() const { return bGrandCheated; }
+	/** Written big for a few seconds: a new kind comes, a minute survived ... (good or bad news); and small: what was just picked up. */
+	const FString& GetGrandNews() const { return GrandNews; }
+	bool IsGrandNewsGood() const { return bGrandNewsGood; }
+	const FString& GetGrandTaken() const { return GrandTaken; }
+	/** The red brute with the axe while he lives. */
+	const class AEnemyCreature* GetGrandBoss() const;
+	/** What an enemy's blow on the player is multiplied by (the Grand Castle's danger; 1 in every other mode). */
+	float GetPlayerDamageFactor() const;
+	void OnGrandThiefGone();
+	/** Something that always lies in the same hall (GrandSurvival::Supplies). */
+	struct FGrandSupply
+	{
+		GrandSurvival::FSupply Spec;
+		FVector Feet = FVector::ZeroVector; // on the floor, castle metres
+		TWeakObjectPtr<class ACastleSupply> Actor;
+		TWeakObjectPtr<class AWeaponPickup> Gun; // (guns)
+		bool bWasThere = false;
+		float ReturnIn = 0.f;
+	};
+	const TArray<FGrandSupply>& GetGrandSupplies() const { return GrandSupplies; }
+	/** What dead enemies left behind. */
+	const TArray<TWeakObjectPtr<class ACastleSupply>>& GetGrandDrops() const { return GrandDrops; }
+	/** Which slot a gun from the floor goes into when all are full. */
+	static int32 GrandSlotToSwap(const FArsenal& Arsenal);
+	/** One of its enemies, its feet here (world cm). */
+	class AEnemyBase* PlaceGrandFoe(GrandSurvival::EFoe Kind, const FVector& Feet, float Yaw);
+	/** Cheat code, tests: the clock jumps on. */
+	void SkipGrandTime(float Seconds);
+	/** Tests: the same game again. */
+	void SetRandomSeed(int32 Seed) { Rng.Initialize(Seed); }
+	/** Screenshots. */
+	void SetGrandRunForShots(float Seconds, int32 Score, int32 Kills, int32 Headshots, int32 Chain, bool bRecord);
+	void SayGrandNews(const FString& Text, bool bGood, float Seconds);
+	/** Can the player see anything of a body standing there? */
+	static bool PlayerSeesBody(const UWorld& World, const class AFPSCharacter& Player, const AActor* Body, const FVector& Feet, float Radius, float HalfHeight);
 	/** This is Big Castle (Survival map: 14,400 m² Floor 1 all 4 quarters, torchlit exploration, no enemies yet). */
 	bool IsBigCastle() const { return bBigCastle; }
 	/** This is a Test sandbox (plain square arena with only the chosen enemies). */
@@ -391,6 +432,17 @@ private:
 	void SpawnSurvival2Wave(int32 Wave);
 	void TickSurvival2(float DeltaSeconds);
 	void OfferSurvival2Best();
+	/** GRAND CASTLE's survival (LakeGameModeGrandCastle.cpp). */
+	void BeginGrandSurvival(class AFPSCharacter& Player);
+	void TickGrandSurvival(float DeltaSeconds);
+	void OnGrandKill(class AEnemyBase& Enemy);
+	void OfferGrandRecord();
+	void LayGrandSupplies();
+	void TickGrandSupplies(const class ALakeWorld& Lake, class AFPSCharacter& Player, const FVector& Feet, int32 Floor, float DeltaSeconds);
+	/** True: taken (false: no use for it now, it stays). */
+	bool TakeGrandSupply(class AFPSCharacter& Player, GrandSurvival::ESupply Kind);
+	/** A place out of sight for one of that kind, in InOutRoom (INDEX_NONE: it picks the hall). */
+	bool FindGrandSpot(const class ALakeWorld& Lake, const class AFPSCharacter& Player, GrandSurvival::EFoe Kind, const AActor* Ignore, int32& InOutRoom, FVector& OutFeet);
 	/** Test: spawns one chosen enemy at its plain-square spot (no passengers, no extras). */
 	AEnemyBase* SpawnTestEnemy(const TestRules::FTestSpawn& Spawn);
 	void TickTest(float DeltaSeconds);
@@ -505,6 +557,32 @@ private:
 	int32 TestKilled = 0;
 	int32 SurvivalBest = 0;
 	int32 Survival2Best = 0;
+	GrandSurvival::FRun GrandRun;
+	GrandSurvival::FRecord GrandBest;
+	bool bGrandRecord = false;
+	TArray<FVector> GrandHallMiddles; // a free place in every hall (feet, metres), found once
+	bool bGrandCheated = false;
+	struct FGrandWaiting
+	{
+		GrandSurvival::EFoe Kind;
+		int32 Room = INDEX_NONE;
+	};
+	TArray<FGrandWaiting> GrandQueue; // coming, not in the castle yet
+	float GrandWait = 0.f;
+	int32 GrandNumber = 0;
+	struct FGrandTrack
+	{
+		TWeakObjectPtr<class AEnemyBase> Foe;
+		FVector At = FVector::ZeroVector;
+		float Still = 0.f, Lost = 0.f;
+	};
+	TArray<FGrandTrack> GrandTracks;
+	TArray<FGrandSupply> GrandSupplies;
+	TArray<TWeakObjectPtr<class ACastleSupply>> GrandDrops;
+	TArray<TWeakObjectPtr<class AWeaponPickup>> GrandLeftGuns;
+	FString GrandNews, GrandTaken;
+	float GrandNewsLeft = 0.f, GrandTakenLeft = 0.f;
+	bool bGrandNewsGood = false;
 	int32 CastleWave = 0;
 	int32 CastleBestKills = 0;
 	int32 CastleBestWave = 0;

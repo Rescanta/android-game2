@@ -457,7 +457,7 @@ bool FGrandCastleWorldBuildTest::RunTest(const FString& Parameters)
 	AddInfo(FString::Printf(TEXT("Grand Castle (Floors 1-5 full + Rooftop, 98304 m2, 180 halls): %d ISM components (%d instances), %d point lights"), ISMs.Num(), Instances, Lights.Num()));
 	TestTrue(TEXT("Grand Castle stays well within mobile instance budget"), Instances > 400 && Instances < 4000);
 
-	// 7. Game mode spawns ZERO enemies in Grand Castle mode.
+	// 7. Its survival (tests GrandSurvival.*): nobody comes as long as there is no player.
 	ALakeGameMode* GM = Test.World->SpawnActor<ALakeGameMode>();
 	if (TestNotNull(TEXT("GameMode spawned"), GM))
 	{
@@ -466,13 +466,13 @@ bool FGrandCastleWorldBuildTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("GameMode recognizes GrandCastle option"), GM->IsGrandCastle());
 		TestFalse(TEXT("Not Lake campaign"), GM->IsLakeCampaign());
 		GM->StartNewGame(false);
-		TestEqual(TEXT("Zero enemies spawned on Grand Castle"), GM->GetAliveEnemies(), 0);
+		TestEqual(TEXT("Nobody there at the start"), GM->GetAliveEnemies(), 0);
 		for (int32 i = 0; i < 10; ++i)
 		{
 			GM->Tick(0.5f);
 		}
-		TestEqual(TEXT("Still zero enemies after ticking"), GM->GetAliveEnemies(), 0);
-		TestEqual(TEXT("Never auto-ends exploration match"), int32(GM->GetMatchState()), int32(ELakeMatchState::Playing));
+		TestEqual(TEXT("Nobody comes without a player"), GM->GetAliveEnemies(), 0);
+		TestEqual(TEXT("The game goes on"), int32(GM->GetMatchState()), int32(ELakeMatchState::Playing));
 		TestTrue(TEXT("Uses Grand Castle arcade music"), GM->GetMusicState().Mode == EMusicMode::GrandCastle);
 		GM->Destroy();
 	}

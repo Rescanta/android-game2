@@ -330,21 +330,102 @@ bool FGrandCastleNavTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("way to %s: %.0f m"), *P.ToCompactString(), Metres), Metres >= 0.f && Metres < 260.f);
 	}
 
+	// Wherever somebody stands, there is a way to them, for the wide ones too (nooks the grid has no way into: those were safe places).
+	int32 Cut = 0, CutWide = 0, Asked = 0;
+	FVector Example = FVector::ZeroVector;
+	for (int32 Storey = 0; Storey < NumStoreys; ++Storey)
+	{
+		for (float X = -63.5f; X < 64.f; X += 1.f)
+		{
+			for (float Y = -63.5f; Y < 64.f; Y += 1.f)
+			{
+				if (!IsWalkableXY(X, Y, Storey))
+				{
+					continue;
+				}
+				const FVector P(X, Y, FloorZ(Storey));
+				++Asked;
+				if (Nav.WalkMetres(P, Start) < 0.f)
+				{
+					++Cut;
+					Example = P;
+				}
+				CutWide += Nav.Next(P, Start, true).Way < 0.f;
+			}
+		}
+	}
+	AddInfo(FString::Printf(TEXT("%d places, no way from %d of them, %d for a giant (such as %s)"), Asked, Cut, CutWide, *Example.ToCompactString()));
+	TestEqual(TEXT("places nobody finds the way to"), Cut, 0);
+	TestEqual(TEXT("places no giant finds the way to"), CutWide, 0);
+
+	// The other storeys, by the stairs: every hall of them, for the wide ones (giants) too. Never through a ceiling.
+	TArray<FVector> Upstairs;
+	for (const FRoomSpec& R : Rooms())
+	{
+		FVector P;
+		if (!TestTrue(FString::Printf(TEXT("room for a giant in %s"), R.Name), Nav.NearestFree(R.Center(), R.Floor, true, P)))
+		{
+			continue;
+		}
+		TestTrue(FString::Printf(TEXT("%s: on its own floor (%s)"), R.Name, *P.ToCompactString()), FMath::Abs(P.Z - R.BaseFloorZ()) < 0.6f && R.Contains(P.X, P.Y));
+		const float Metres = Nav.WalkMetres(Start, P);
+		TestTrue(FString::Printf(TEXT("way up to %s: %.0f m"), R.Name, Metres), Metres >= (P.Z - BaseZ) * 2.f && Metres < 480.f);
+		const float Wide = Nav.Next(Start, P, true).Way;
+		TestTrue(FString::Printf(TEXT("a giant's way to %s: %.0f m"), R.Name, Wide), Wide >= 0.f && Wide < Metres + 40.f);
+		if (R.Floor > 0 && R.GX == 2)
+		{
+			Upstairs.Add(P);
+		}
+	}
+	{
+		// How long the ways take to work out (the player runs: a new one for almost every metre).
+		const double T0 = FPlatformTime::Seconds();
+		FRandomStream Where(3);
+		for (int32 i = 0; i < 100; ++i)
+		{
+			FVector P;
+			if (Nav.RandomSpot(Spots[14], 0, 5.f, 60.f, false, Where, P))
+			{
+				Nav.Next(P + FVector(20.f, 0.f, 0.f), P);
+			}
+		}
+		AddInfo(FString::Printf(TEXT("a way: %.2f ms"), (FPlatformTime::Seconds() - T0) * 10.0));
+	}
+
+	// The open roof: from the start up to its middle, its corners (over their steps) and all its sides, for the wide ones too; down again.
+	TArray<FVector> Roof;
+	for (const FVector2D& At : { FVector2D(12.f, -20.f), FVector2D(-4.5f, 0.f), FVector2D(-60.f, -60.f), FVector2D(-60.f, 60.f), FVector2D(60.f, -60.f), FVector2D(60.f, 60.f), FVector2D(-57.f, 0.f), FVector2D(57.f, 0.f), FVector2D(0.f, 57.f) })
+	{
+		FVector P;
+		if (TestTrue(TEXT("free on the roof"), Nav.NearestFree(At, RoofFloorIndex, true, P, 4.f)))
+		{
+			TestTrue(TEXT("on the roof"), P.Z >= RoofZ - 0.01f && P.Z < RoofZ + 1.1f);
+			const float Metres = Nav.WalkMetres(Start, P), Wide = Nav.Next(Start, P, true).Way, Down = Nav.WalkMetres(P, Start);
+			TestTrue(FString::Printf(TEXT("way up to %s: %.0f m, a giant's %.0f m, down %.0f m"), *P.ToCompactString(), Metres, Wide, Down), Metres > 66.f && Metres < 480.f && Wide >= 0.f && Down >= 0.f);
+			Roof.Add(P);
+		}
+	}
+	TestFalse(TEXT("not over the stairs' openings"), Nav.IsFreeAt(FVector(-57.f, -13.f, RoofZ)));
+
 	// Waves: never near a player, never inside a wall or a pillar.
 	FRandomStream Rng(5);
+	for (const FVector& P : Nav.SpawnPoints({ Roof[0] }, 12, Rng))
+	{
+		TestEqual(TEXT("somebody on the roof: they come up from the floor below"), FloorIndexAtZ(P.Z), NumFloors - 1);
+	}
 	const TArray<TArray<FVector>> Cases = { { Start }, { Start, FVector(Room(35).Center() + FVector2D(4.f, 4.f), BaseZ) }, { Spots[14], Spots[21] } };
 	for (const TArray<FVector>& Players : Cases)
 	{
 		for (const int32 Count : { 6, 18 })
 		{
-			const TArray<FVector2D> Wave = Nav.SpawnPoints(Players, Count, Rng);
+			const TArray<FVector> Wave = Nav.SpawnPoints(Players, Count, Rng);
 			TestEqual(TEXT("everybody placed"), Wave.Num(), Count);
-			for (const FVector2D& P : Wave)
+			for (const FVector& P : Wave)
 			{
-				TestTrue(TEXT("free floor"), Nav.IsFreeAt(FVector(P, BaseZ)));
+				TestTrue(TEXT("free floor"), Nav.IsFreeAt(P) && FloorIndexAtZ(P.Z) == 0);
 				for (const FVector& Player : Players)
 				{
-					TestTrue(TEXT("20 m from every player"), FVector2D::Distance(P, FVector2D(Player)) >= 20.f);
+					TestTrue(TEXT("20 m from every player"), FVector2D::Distance(FVector2D(P), FVector2D(Player)) >= 20.f);
 				}
 			}
 		}
@@ -352,14 +433,15 @@ bool FGrandCastleNavTest::RunTest(const FString& Parameters)
 
 	// Real spear creatures get to somebody standing anywhere: far halls, the top of the stairs.
 	struct FWalk { FVector From, To; };
-	const FWalk Walks[] = { { Spots[35], Start }, { Spots[0], Spots[21] }, { Spots[30], Spots[8] }, { Spots[14], Spots[36] }, { Spots[20], Spots[39] }, { Spots[37], Spots[5] } };
+	const FWalk Walks[] = { { Spots[35], Start }, { Spots[0], Spots[21] }, { Spots[30], Spots[8] }, { Spots[14], Spots[36] }, { Spots[20], Spots[39] }, { Spots[37], Spots[5] },
+		{ Spots[14], Upstairs[0] }, { Upstairs[5], Upstairs[6] }, { Upstairs[13], Upstairs[16] }, { Upstairs.Last(), Upstairs[3] }, { Upstairs.Last(), Start }, { Upstairs.Last(), Roof[0] }, { Roof[2], Roof[5] }, { Roof[6], Upstairs.Last() } };
 	for (const FWalk& Walk : Walks)
 	{
 		AAllyFighter* Victim = W.Victim(Walk.To);
 		AEnemyCreature* E = W.Spear(Walk.From);
 		const float Way = Nav.WalkMetres(Walk.From, Walk.To);
 		float Reached = -1.f;
-		for (int32 f = 0; f < 60 * 60 && Reached < 0.f; ++f)
+		for (int32 f = 0; f < 60 * 150 && Reached < 0.f; ++f)
 		{
 			W.Tick();
 			if (FVector::Dist(W.FeetM(E), W.FeetM(Victim)) < 2.f)
@@ -370,6 +452,11 @@ bool FGrandCastleNavTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("creature from %s to %s (%.0f m) there after %.1f s (at %s now)"), *Walk.From.ToCompactString(), *Walk.To.ToCompactString(), Way, Reached,
 			*W.FeetM(E).ToCompactString()), Reached >= 0.f && Reached < 6.f + Way / 3.f); // (walking pace is 3.4 m/s)
 		AddInfo(FString::Printf(TEXT("%.0f m in %.1f s"), Way, Reached));
+		if (Reached < 0.f)
+		{
+			const FGrandCastleNav::FStep Step = Nav.Next(W.FeetM(E), Walk.To);
+			AddInfo(FString::Printf(TEXT("stuck at %s, next %s, way %.1f, velocity %s"), *W.FeetM(E).ToString(), *Step.Point.ToString(), Step.Way, *E->GetVelocity().ToString()));
+		}
 		E->Destroy();
 		Victim->Destroy();
 	}

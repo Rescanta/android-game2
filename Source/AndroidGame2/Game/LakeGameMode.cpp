@@ -183,6 +183,7 @@ void ALakeGameMode::BeginPlay()
 		SurvivalBest = Saves->BestSurvivalKills;
 		MultiBest = Saves->BestMultiKills;
 		Survival2Best = Saves->BestSurvival2Kills;
+		GrandBest = { Saves->BestGrandCastleScore, Saves->BestGrandCastleSeconds, Saves->BestGrandCastleFloor };
 		CastleBestKills = Saves->BestCastleKills;
 		if (const int32 Last = ULakeSaveGame::Newest(Saves->Entries, ESaveKind::Lake); Last != INDEX_NONE)
 		{
@@ -724,7 +725,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	bLabyrinthNewBest = false;
 	bLabyrinthOpenedLocked = false;
 	LabyrinthMessage.Reset();
-	Euros = (bCastle || bBigCastle || bLabyrinth) ? 0 : bGrandCastle ? SurvivalRules::StartingEuros : bSurvival2 ? Survival2Rules::StartingEuros : bTest ? TestRules::StartingEuros : bSurvival ? SurvivalRules::StartingEuros : Shop::StartingEuros;
+	Euros = (bCastle || bGrandCastle || bBigCastle || bLabyrinth) ? 0 : bSurvival2 ? Survival2Rules::StartingEuros : bTest ? TestRules::StartingEuros : bSurvival ? SurvivalRules::StartingEuros : Shop::StartingEuros;
 	Score = 0;
 	bNewHighscore = false;
 	bAllyHired = false;
@@ -745,12 +746,16 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 			{
 				BeginLabyrinthFoes(*Player); // pistol, shotgun, rifle, knife and some grenades
 			}
+			if (bGrandCastle)
+			{
+				BeginGrandSurvival(*Player); // pistol, knife and a few grenades; the rest lies in the castle
+			}
 			Player->WeaponsChanged();
 		}
 	}
 	SetMenuModeAll(false);
 	// The start shop first (on the Lake after the special item choice), then the level 1 briefing; Castle Defence, Grand Castle,
-	// Big Castle and Labyrinth drop straight in (SHOP is in pause menu).
+	// Big Castle and Labyrinth drop straight in.
 	StartDay(1, false);
 	if (bStartShop && !bCastle && !bGrandCastle && !bBigCastle && !bMulti && !bLabyrinth)
 	{
@@ -767,7 +772,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	{
 		BeginBriefing();
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("New game%s"), bLabyrinth ? TEXT(" (labyrinth)") : bBigCastle ? TEXT(" (big castle)") : bGrandCastle ? TEXT(" (grand castle 1F)") : bSurvival2 ? TEXT(" (survival 2)") : bCastle ? TEXT(" (castle defence)") : bTest ? TEXT(" (test)") : bSurvival ? TEXT(" (survival)") : TEXT(""));
+	UE_LOG(LogLakeGame, Log, TEXT("New game%s"), bLabyrinth ? TEXT(" (labyrinth)") : bBigCastle ? TEXT(" (big castle)") : bGrandCastle ? TEXT(" (grand castle)") : bSurvival2 ? TEXT(" (survival 2)") : bCastle ? TEXT(" (castle defence)") : bTest ? TEXT(" (test)") : bSurvival ? TEXT(" (survival)") : TEXT(""));
 }
 
 void ALakeGameMode::OpenStartShop()
@@ -1035,7 +1040,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	}
 	if (bGrandCastle || bBigCastle)
 	{
-		// Grand Castle / Big Castle: torchlit exploration mode (zero enemies spawned yet).
+		// Grand Castle: its enemies come by its own clock (TickGrandSurvival). Big Castle: only to look round.
 		SpawnQueue.Reset();
 		UpdateSun();
 		if (IsValid(Ally))
@@ -1049,7 +1054,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 		}
 		Fighter = nullptr;
 		SetGunner(false);
-		UE_LOG(LogLakeGame, Log, TEXT("%s exploration started (Floor 1, 0 enemies)"), bBigCastle ? TEXT("Big Castle") : TEXT("Grand Castle"));
+		UE_LOG(LogLakeGame, Log, TEXT("%s started"), bBigCastle ? TEXT("Big Castle") : TEXT("Grand Castle"));
 		return;
 	}
 	if (bSurvival2)
@@ -1510,6 +1515,11 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 			SkipLabyrinthTime(Code.Value * 60.f);
 			return FString::Printf(TEXT("The enemies' clock jumps on %d minutes"), FMath::RoundToInt(Code.Value));
 		}
+		if (bGrandCastle)
+		{
+			SkipGrandTime(Code.Value * 60.f);
+			return FString::Printf(TEXT("The clock jumps on %d minutes (no record this time)"), FMath::RoundToInt(Code.Value));
+		}
 		DayClock.Skip(Code.Value);
 		return TEXT("The sun stays put now: nothing to skip");
 	case Codes::EKind::AddHealth:
@@ -1518,6 +1528,7 @@ FString ALakeGameMode::ApplyCode(const FString& Typed)
 			break;
 		}
 		Player->AddHealthBonus(Code.Value, Codes::Duration);
+		bGrandCheated |= bGrandCastle;
 		return FString::Printf(TEXT("+%d health for 10 minutes"), FMath::RoundToInt(Code.Value));
 	case Codes::EKind::SkipDays:
 	{
@@ -1854,6 +1865,7 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 	State.bBossActive = bCastle
 		? (CastleBossBrute.IsValid() && !CastleBossBrute->IsDead())
 		: bLabyrinth ? GetLabyrinthBrute() != nullptr
+		: bGrandCastle ? GetGrandBoss() != nullptr
 		: (IsLakeCampaign() && (GetLakeBowGiant() || GetLakeBossBrute() || GetLakeCrocodile() || GetLakeFireFlyers().Num() > 0));
 	if (const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
@@ -2102,7 +2114,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	}
 	if (bGrandCastle)
 	{
-		// Exploration only for now (no enemies spawned yet; never auto-completes wave).
+		TickGrandSurvival(DeltaSeconds);
 		return;
 	}
 	if (bSurvival2)
@@ -2344,6 +2356,14 @@ void ALakeGameMode::PlacePickup(EWeapon Weapon, float AheadCm, float RightCm, in
 
 void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 {
+	if (bGrandCastle)
+	{
+		if (Enemy)
+		{
+			OnGrandKill(*Enemy); // points, not euros
+		}
+		return;
+	}
 	// Money, the same in every mode: 100 x its max health / 200 for a kill, 50 less for an assist, nothing for an
 	// enemy the player never hurt (Rewards::Payout).
 	const int32 Pay = Enemy ? Rewards::Payout(Enemy->GetMaxHealth(), Enemy->WasKilledByPlayer(), Enemy->WasHurtByPlayer()) : 0;
@@ -2480,6 +2500,10 @@ void ALakeGameMode::OnPlayerDied()
 	{
 		OfferCastleRecords();
 	}
+	if (bGrandCastle)
+	{
+		OfferGrandRecord();
+	}
 	RecordScore();
 	MatchState = ELakeMatchState::Dead;
 	DeathTime = GetWorld()->GetTimeSeconds();
@@ -2559,6 +2583,7 @@ void ALakeGameMode::SpawnSurvivalGroup(int32 Level)
 	const FVector2D Forward(Player->GetControlRotation().Vector());
 	const int32 Count = FGameSettings::ScaledCount(SurvivalRules::GroupSize, FGameSettings::Get().EnemyCountScale());
 	TArray<FVector2D> Spots;
+	TArray<FVector> SpotsOnFloor; // (GRAND CASTLE: on the storeys where the players are)
 	if (bMulti)
 	{
 		// Never right next to a player, wherever the two are.
@@ -2578,7 +2603,11 @@ void ALakeGameMode::SpawnSurvivalGroup(int32 Level)
 			Spots = Survival2Rules::WaveSpawns(PlayersXY, MultiRules::MinEnemySpawnMetres, Rng, Count);
 			break;
 		case MultiRules::EMap::GrandCastle:
-			Spots = Lake->GetGrandCastleNav().SpawnPoints(PlayersFeet, Count, Rng, MultiRules::MinEnemySpawnMetres); // in the halls around
+			SpotsOnFloor = Lake->GetGrandCastleNav().SpawnPoints(PlayersFeet, Count, Rng, MultiRules::MinEnemySpawnMetres); // in the halls around
+			for (const FVector& P : SpotsOnFloor)
+			{
+				Spots.Add(FVector2D(P));
+			}
 			break;
 		case MultiRules::EMap::BigCastle:
 		{
@@ -2609,9 +2638,11 @@ void ALakeGameMode::SpawnSurvivalGroup(int32 Level)
 	{
 		Spots = SurvivalRules::GroupSpawn(FVector2D(Centre - Origin) / 100.f, Forward, Rng, Count);
 	}
-	for (const FVector2D& XY : Spots)
+	for (int32 i = 0; i < Spots.Num(); ++i)
 	{
-		FVector Location(Origin.X + XY.X * 100.f, Origin.Y + XY.Y * 100.f, Lake->GetGroundZ(FVector2D(Origin) + XY * 100.f));
+		const FVector2D XY = Spots[i];
+		FVector Location(Origin.X + XY.X * 100.f, Origin.Y + XY.Y * 100.f,
+			SpotsOnFloor.IsValidIndex(i) ? Origin.Z + SpotsOnFloor[i].Z * 100.f : Lake->GetGroundZ(FVector2D(Origin) + XY * 100.f));
 		const FRotator Facing = (Centre - Location).GetSafeNormal2D().Rotation();
 		AEnemyCreature* Creature = GetWorld()->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Facing, Location), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
 		if (!Creature)

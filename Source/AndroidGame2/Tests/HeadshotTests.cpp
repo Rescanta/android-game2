@@ -17,6 +17,7 @@
 #include "Enemy/SnakeEnemy.h"
 #include "Enemy/SpiderEnemy.h"
 #include "Enemy/TreeEnemy.h"
+#include "Game/GrandSurvivalRules.h"
 #include "Game/Rewards.h"
 #include "Player/FPSCharacter.h"
 #include "Rendering/SkeletalMeshLODModel.h"
@@ -293,12 +294,14 @@ bool FEveryHeadTest::RunTest(const FString& Parameters)
 		{ TEXT("fire breather"), [](AEnemyCreature* C) { C->SetKind(EEnemyKind::Flyer); C->MakeFireFlyer(42); } },
 		{ TEXT("giant 4 m"), [](AEnemyCreature* C) { C->SetKind(EEnemyKind::Giant, 4.f); } },
 		{ TEXT("giant 8 m"), [](AEnemyCreature* C) { C->SetKind(EEnemyKind::Giant, 8.f); } },
+		{ TEXT("bomber"), [](AEnemyCreature* C) { C->MakeGrandFoe(GrandSurvival::EFoe::Bomber, 0.f, 0); } },
+		{ TEXT("thief"), [](AEnemyCreature* C) { C->MakeGrandFoe(GrandSurvival::EFoe::Thief, 0.f, 0); } },
 		{ TEXT("giant with bow"), [](AEnemyCreature* C) { C->MakeBowGiant(); } },
 		{ TEXT("brute with the axe"), [](AEnemyCreature* C) { C->MakeCastleBossBrute(); } } };
 	for (const auto& Who : Creatures)
 	{
 		AEnemyBase* E = Make(AEnemyCreature::StaticClass(), [&](AEnemyBase* A) { Who.Value(CastChecked<AEnemyCreature>(A)); });
-		Pose(E, 0.4f);
+		Pose(E, E->GetGrandFoe() == GrandSurvival::EFoe::Thief ? 0.f : 0.4f); // (without its castle the thief is gone at once)
 		USkeletalMeshComponent* Model = ModelOf(*E);
 		const FCreatureHead* Known = Model ? FCreatureHead::Find(Model->GetSkeletalMeshAsset()->GetName().RightChop(3)) : nullptr;
 		if (!TestNotNull(Who.Key, Known))
@@ -416,7 +419,7 @@ bool FEveryHeadTest::RunTest(const FString& Parameters)
 		{
 			E = Make(ASlimeEnemy::StaticClass(), [](AEnemyBase*) {});
 			Pose(E, 0.04f + 0.17f * i);
-			Shoot(TEXT("slime"), E, Skin(E, [](const FVector& S, const FVector&) { return S.X > 0.75f && S.Z > 0.45f && S.Z < 0.8f && FMath::Abs(S.Y) < 0.25f; }), true, 0.75f);
+			Shoot(TEXT("slime"), E, Skin(E, [](const FVector& S, const FVector&) { return S.X > 0.75f && S.Z > 0.45f && S.Z < 0.8f && FMath::Abs(S.Y) < 0.25f; }), true, 0.7f);
 			E->Destroy();
 		}
 		E = Make(AMosquitoEnemy::StaticClass(), [](AEnemyBase*) {});

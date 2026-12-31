@@ -156,6 +156,10 @@ public:
 	/** The rage's extra damage (none without that special item); AEnemyBase::TakeDamage applies it. */
 	const RageRules::FRage& GetRage() const { return Rage; }
 	void SetRageForShots(float Bonus) { Rage.Bonus = Bonus; }
+	/** GRAND CASTLE's survival, FURY picked up: everything the player does hurts GrandSurvival::FuryFactor times as much for so long. */
+	void GiveFury(float Seconds) { FuryLeft = FMath::Max(FuryLeft, Seconds); }
+	float GetFuryLeft() const { return FuryLeft; }
+	float GetFuryFactor() const;
 	/** 180 degree turn (the 180 button / T key): the view swings round in TurnTime seconds. */
 	void TurnAround();
 	static constexpr float TurnTime = 0.18f;
@@ -430,6 +434,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> WireHook;
 	DashRules::FDash Dash;
 	RageRules::FRage Rage;
+	float FuryLeft = 0.f;
 	/** The dash's push in the movement component (a root motion source). */
 	uint16 DashPush = 0;
 	ThighRules::FEating Eating;
