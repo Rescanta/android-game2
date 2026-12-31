@@ -1754,8 +1754,13 @@ void ALakeWorld::BuildVegetation()
 	// Leaf colours (user's wish: six, the same chance for each; pines always green), from packs of their own so the trees themselves stay where they are.
 	FTreeColours::FBag Colours(Seed + 61);
 	TMap<const UStaticMesh*, TArray<FLinearColor>> NiceColour; // as NiceT
+	int32 RoundTrees = 0;
 	auto AddNiceTree = [&](const FVector2D& P, int32 Kind)
 	{
+		if (Kind == 0 && RoundTrees++ % 3 != 2)
+		{
+			Kind = 1; // two of every three round leafy trees are twisted ones instead (user's wish)
+		}
 		const TArray<TObjectPtr<UStaticMesh>>& Pool = Kind == 0 ? NiceLeafy : (Kind == 1 ? NiceTwisted : NicePine);
 		UStaticMesh* Mesh = Pool[Rng.RandRange(0, Pool.Num() - 1)];
 		// Models are ~7-9 m (leafy, pine) and ~16-19 m (twisted) tall.

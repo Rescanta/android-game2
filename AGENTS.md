@@ -67,7 +67,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   the older fixed ones of whole clumps looked squashed from the side ("2d in a bad way").
   Shots `87i`-`87m`, `06b`.
   SIX LEAF COLOURS (user's wish, Lake map only; `World/TreeColours.h`, test `Lake.TreeColours`): green, pink-white, red, violet, violet-blue, blue, the same chance for every leafy and twisted tree.
-  NO CONIFERS on the Lake any more (user's wish, 31 Dec 2026: all 28 became twisted trees, paid for by the triangles the fog trees save; one would be green, `FBag::DrawFor`). The old tree is always green.
+  NO CONIFERS on the Lake any more (user's wish, 31 Dec 2026: all 28 became twisted trees, paid for by the triangles the fog trees save; one would be green, `FBag::DrawFor`). Of the round leafy trees 2 of every 3 became twisted too (`RoundTrees` in `BuildVegetation`): 56 twisted, 10 round. The old tree is always green.
   Drawn from shuffled packs of six (`FBag`, own random streams); each tree carries its colour as 3 floats of custom instance data, read by `M_Foliage` / `M_TreeView` (0 = as the texture; a falling tree gets it as parameter `Recolour`), so no extra draw calls.
   All by `tools/build-tree-colours.sh`. Shots `80c`, `80d`, `06b`.
   BARK (user's photo `SourceArt/Reference/old_tree_bark.jpg`): EVERY tree on every map (lake, castle, fog pictures, the walking tree) wears it:
