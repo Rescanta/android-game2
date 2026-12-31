@@ -1177,7 +1177,7 @@ namespace BigCastleLayout
 				Sconce(PX + 3.1f, -1.5f, 2.65f, 0.f, -1.f, 74.f, 16.f);
 			}
 			// Along the South Spine wall (Y = -14.5, facing North +Y) between portals.
-			for (float SX : { -52.f, -32.f, -10.5f, 10.5f, 32.f, 52.f })
+			for (float SX : { -52.f, -32.f, -12.8f, 12.8f, 32.f, 52.f }) // (beside the wall piers, every 10 m)
 			{
 				Sconce(SX, -14.5f, 2.65f, 0.f, 1.f, 70.f, 16.f);
 			}
@@ -1201,8 +1201,8 @@ namespace BigCastleLayout
 			{
 				const FVector2D C = SWBastionCenter();
 				Cage(C.X, C.Y, 2.35f);
-				Sconce(C.X + 4.8f, C.Y - 2.6f, 2.45f, -0.85f, 0.5f, 64.f, 14.f);
-				Sconce(C.X + 4.8f, C.Y + 2.6f, 2.45f, -0.85f, -0.5f, 64.f, 14.f);
+				Sconce(C.X + 4.34f, C.Y - 2.51f, 2.45f, -0.866f, 0.5f, 64.f, 14.f);
+				Sconce(C.X + 4.34f, C.Y + 2.51f, 2.45f, -0.866f, -0.5f, 64.f, 14.f);
 			}
 
 			// ---- Q1: Garrison Guardroom ----
@@ -1284,8 +1284,8 @@ namespace BigCastleLayout
 			{
 				const FVector2D C = SEBastionCenter();
 				Cage(C.X, C.Y, 2.35f);
-				Sconce(C.X - 4.8f, C.Y - 2.6f, 2.45f, 0.85f, 0.5f, 64.f, 14.f);
-				Sconce(C.X - 4.8f, C.Y + 2.6f, 2.45f, 0.85f, -0.5f, 64.f, 14.f);
+				Sconce(C.X - 4.34f, C.Y - 2.51f, 2.45f, 0.866f, 0.5f, 64.f, 14.f);
+				Sconce(C.X - 4.34f, C.Y + 2.51f, 2.45f, 0.866f, -0.5f, 64.f, 14.f);
 			}
 
 			// =========================================================================
@@ -1338,8 +1338,8 @@ namespace BigCastleLayout
 			{
 				const FVector2D C = NWBastionCenter();
 				Cage(C.X, C.Y, 2.35f);
-				Sconce(C.X + 4.8f, C.Y - 2.6f, 2.45f, -0.85f, 0.5f, 64.f, 14.f);
-				Sconce(C.X + 4.8f, C.Y + 2.6f, 2.45f, -0.85f, -0.5f, 64.f, 14.f);
+				Sconce(C.X + 4.34f, C.Y - 2.51f, 2.45f, -0.866f, 0.5f, 64.f, 14.f);
+				Sconce(C.X + 4.34f, C.Y + 2.51f, 2.45f, -0.866f, -0.5f, 64.f, 14.f);
 			}
 
 			// ---- Q3: Sovereign's Throne Hall & Royal Balcony ----
@@ -1408,8 +1408,8 @@ namespace BigCastleLayout
 			{
 				const FVector2D C = NEBastionCenter();
 				Cage(C.X, C.Y, 2.35f);
-				Sconce(C.X - 4.8f, C.Y - 2.6f, 2.45f, 0.85f, 0.5f, 64.f, 14.f);
-				Sconce(C.X - 4.8f, C.Y + 2.6f, 2.45f, 0.85f, -0.5f, 64.f, 14.f);
+				Sconce(C.X - 4.34f, C.Y - 2.51f, 2.45f, 0.866f, 0.5f, 64.f, 14.f);
+				Sconce(C.X - 4.34f, C.Y + 2.51f, 2.45f, 0.866f, -0.5f, 64.f, 14.f);
 			}
 
 			// =========================================================================
@@ -1452,8 +1452,8 @@ namespace BigCastleLayout
 
 			// ---- F2 Q1: Royal Cartography & Map Room ----
 			Brazier(-24.0f, -47.5f, Floor2Z, 96.f, 17.5f, 1.45f);
-			Sconce(-31.5f, -43.0f, Floor2Z + 2.55f, 1.f, 0.f, 68.f, 15.f);
-			Sconce(-16.5f, -52.5f, Floor2Z + 2.55f, -1.f, 0.f, 68.f, 15.f);
+			Sconce(-31.5f, -44.2f, Floor2Z + 2.55f, 1.f, 0.f, 68.f, 15.f);  // (between door and bookcase)
+			Sconce(-16.5f, -50.8f, Floor2Z + 2.55f, -1.f, 0.f, 68.f, 15.f);
 			Sconce(-24.0f, -58.5f, Floor2Z + 2.55f, 0.f, 1.f, 68.f, 15.f);
 
 			// ---- F2 Q1: Upper Armory & Shield Gallery ----
@@ -1466,8 +1466,8 @@ namespace BigCastleLayout
 			{
 				const FVector2D C = SWBastionCenter();
 				Cage(C.X, C.Y, Floor2Z + 2.35f);
-				Sconce(C.X + 4.8f, C.Y - 2.6f, Floor2Z + 2.45f, -0.85f, 0.5f, 66.f, 14.5f);
-				Sconce(C.X + 4.8f, C.Y + 2.6f, Floor2Z + 2.45f, -0.85f, -0.5f, 66.f, 14.5f);
+				Sconce(C.X + 4.34f, C.Y - 2.51f, Floor2Z + 2.45f, -0.866f, 0.5f, 66.f, 14.5f);
+				Sconce(C.X + 4.34f, C.Y + 2.51f, Floor2Z + 2.45f, -0.866f, -0.5f, 66.f, 14.5f);
 			}
 
 			// =========================================================================
@@ -1524,8 +1524,8 @@ namespace BigCastleLayout
 			{
 				const FVector2D C = SEBastionCenter();
 				Cage(C.X, C.Y, Floor2Z + 2.35f);
-				Sconce(C.X - 4.8f, C.Y - 2.6f, Floor2Z + 2.45f, 0.85f, 0.5f, 66.f, 14.5f);
-				Sconce(C.X - 4.8f, C.Y + 2.6f, Floor2Z + 2.45f, 0.85f, -0.5f, 66.f, 14.5f);
+				Sconce(C.X - 4.34f, C.Y - 2.51f, Floor2Z + 2.45f, 0.866f, 0.5f, 66.f, 14.5f);
+				Sconce(C.X - 4.34f, C.Y + 2.51f, Floor2Z + 2.45f, 0.866f, -0.5f, 66.f, 14.5f);
 			}
 
 			// =========================================================================
@@ -1569,8 +1569,8 @@ namespace BigCastleLayout
 			{
 				const FVector2D C = NWBastionCenter();
 				Cage(C.X, C.Y, Floor2Z + 2.35f);
-				Sconce(C.X + 4.8f, C.Y - 2.6f, Floor2Z + 2.45f, -0.85f, 0.5f, 66.f, 14.5f);
-				Sconce(C.X + 4.8f, C.Y + 2.6f, Floor2Z + 2.45f, -0.85f, -0.5f, 66.f, 14.5f);
+				Sconce(C.X + 4.34f, C.Y - 2.51f, Floor2Z + 2.45f, -0.866f, 0.5f, 66.f, 14.5f);
+				Sconce(C.X + 4.34f, C.Y + 2.51f, Floor2Z + 2.45f, -0.866f, -0.5f, 66.f, 14.5f);
 			}
 
 			// ---- F2 Q3: Upper Crown Hall ----
@@ -1635,8 +1635,8 @@ namespace BigCastleLayout
 			{
 				const FVector2D C = NEBastionCenter();
 				Cage(C.X, C.Y, Floor2Z + 2.35f);
-				Sconce(C.X - 4.8f, C.Y - 2.6f, Floor2Z + 2.45f, 0.85f, 0.5f, 66.f, 14.5f);
-				Sconce(C.X - 4.8f, C.Y + 2.6f, Floor2Z + 2.45f, 0.85f, -0.5f, 66.f, 14.5f);
+				Sconce(C.X - 4.34f, C.Y - 2.51f, Floor2Z + 2.45f, 0.866f, 0.5f, 66.f, 14.5f);
+				Sconce(C.X - 4.34f, C.Y + 2.51f, Floor2Z + 2.45f, 0.866f, -0.5f, 66.f, 14.5f);
 			}
 
 			return T;

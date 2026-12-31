@@ -113,7 +113,7 @@ void UBigCastleTorchesComponent::Setup(const FVector& InOriginCm, const TArray<B
 		FlameMesh->SetMaterial(0, FireMat);
 	}
 
-	// Mobile-safe pool of 12 movable warm flickering PointLightComponents on default lighting channel 0
+	// Mobile-safe pool of 16 movable warm flickering PointLightComponents on default lighting channel 0
 	// (UE 5.9 Mobile ES3.1 forward shading applies movable point lights on channel 0!).
 	LightPool.Reset();
 	LightPool.Reserve(LightPoolSize);
@@ -164,7 +164,7 @@ void UBigCastleTorchesComponent::UpdateForView(const FVector& EyeWorldCm, float 
 	using namespace BigCastleTorchLocal;
 	Clock += FMath::Clamp(DeltaSeconds, 0.f, 0.1f);
 
-	// 1. Dynamically assign the 12 pooled point lights to the 12 closest torches around the camera,
+	// 1. Dynamically assign the 16 pooled point lights to the 16 closest torches around the camera,
 	//    strongly preferring torches on the same storey (weighted Z delta) so Floor 1 lights never steal Floor 2 slots!
 	if (LightPool.Num() > 0 && Torches.Num() > 0)
 	{
@@ -183,6 +183,11 @@ void UBigCastleTorchesComponent::UpdateForView(const FVector& EyeWorldCm, float 
 		const int32 ActiveCount = FMath::Min(LightPool.Num(), Ranked.Num());
 		Ranked.Sort([](const FTorchDist& A, const FTorchDist& B) { return A.SortSq < B.SortSq; });
 
+		// Every light has faded out by the time its torch is as far away as the first one that gets none: they change places
+		// unseen (at full strength the walls lit up and went dark at once, about twice for every metre walked).
+		const float OutOfTurn = ActiveCount < Ranked.Num() ? FMath::Sqrt(Ranked[ActiveCount].SortSq) : UE_BIG_NUMBER;
+		const float FadeBand = FMath::Clamp(OutOfTurn * 0.4f, 1.f, 4.f * CM);
+
 		for (int32 slot = 0; slot < LightPool.Num(); ++slot)
 		{
 			UPointLightComponent* Light = LightPool[slot];
@@ -192,13 +197,14 @@ void UBigCastleTorchesComponent::UpdateForView(const FVector& EyeWorldCm, float 
 			}
 			if (slot >= ActiveCount)
 			{
-				Light->SetIntensity(0.f);
+				Light->SetVisibility(false);
 				continue;
 			}
 			const BigCastleLayout::FTorchSpec& T = Torches[Ranked[slot].Index];
 			const float DistM = FMath::Sqrt(Ranked[slot].TrueDistSq) / CM;
 			// Smooth outer distance fade so lights never pop noticeably as you move down long galleries.
 			const float DistFade = FMath::Clamp(1.f - (DistM - 38.f) / 14.f, 0.f, 1.f);
+			const float TurnFade = FMath::SmoothStep(0.f, 1.f, (OutOfTurn - FMath::Sqrt(Ranked[slot].SortSq)) / FadeBand);
 			const float Wave = FlickerWave(Clock, T.Seed);
 			const float Flicker = 1.f + 0.14f * Wave;
 			const FVector LightPos = OriginCm + T.PosM * CM + FVector(T.WallOut.X * 55.f, T.WallOut.Y * 55.f, 52.f);
@@ -207,7 +213,8 @@ void UBigCastleTorchesComponent::UpdateForView(const FVector& EyeWorldCm, float 
 			Light->SetAttenuationRadius((T.LightRadiusM - 1.5f) * CM);
 			// Physically balanced warm medieval torchlight pools (real mobile ES3.1 point lights at EV100 = 0.85):
 			// rich amber-orange fireglow (~18-36 cd) that highlights carved stone without blowing out to white!
-			Light->SetIntensity(T.LightIntensity * 0.26f * Flicker * DistFade);
+			Light->SetIntensity(T.LightIntensity * 0.26f * Flicker * DistFade * TurnFade);
+			Light->SetVisibility(DistFade * TurnFade > 0.f); // (a dark one would still cost the phone its pixels)
 			Light->SetLightColor(FLinearColor(1.0f, 0.44f + 0.06f * Wave, 0.11f + 0.04f * Wave));
 		}
 	}

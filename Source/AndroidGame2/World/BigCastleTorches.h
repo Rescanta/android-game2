@@ -13,8 +13,8 @@ class UProceduralMeshComponent;
  * or exceeding mobile forward-shading dynamic light budgets:
  *  - Reuses the existing cooked 8x4 animated flipbook fire material (/Game/Lake/Materials/M_Flame) in a single
  *    camera-billboarded procedural mesh for every wall sconce, iron brazier, hanging fire cage and fireplace hearth.
- *  - Maintains a mobile-friendly pool of 12 warm flickering PointLightComponents (lighting channel 1, shadowless)
- *    that dynamically follow the 12 torches closest to the active camera with smooth outer fade-out.
+ *  - Maintains a mobile-friendly pool of 16 warm flickering PointLightComponents (lighting channel 1, shadowless)
+ *    that dynamically follow the 16 torches closest to the active camera; a light fades out before another torch takes it over (test World.BigCastleTorchPop).
  */
 UCLASS()
 class ANDROIDGAME2_API UBigCastleTorchesComponent : public USceneComponent
@@ -22,7 +22,7 @@ class ANDROIDGAME2_API UBigCastleTorchesComponent : public USceneComponent
 	GENERATED_BODY()
 
 public:
-	static constexpr int32 LightPoolSize = 12;
+	static constexpr int32 LightPoolSize = 16;
 	static constexpr int32 MaxFlameQuads = 340;
 
 	UBigCastleTorchesComponent();

@@ -106,6 +106,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   `Game/SurvivalMaps.h` + tests): three cards side by side, each a picture of the map + its name + record/status:
   FOG (= SURVIVAL below), RUINS (= SURVIVAL 2 below), GRAND CASTLE (= Floors 1–5 + Open-Air Rooftop below), and BIG CASTLE.
   BIG CASTLE's card says "NO ENEMIES CREATED YET" instead of a record (user's wish; `SurvivalMaps::HasEnemies`: change it once it has some).
+  BIG CASTLE (`World/BigCastleLayout`, `World/LakeWorldBigCastle.cpp`, `World/BigCastleTorches`) MUST NOT FLICKER (the user saw it): no two surfaces that look different in one plane; test `World.BigCastleNoFlicker` lists every such place one can see, and torches stuck in stone.
+  So floors end INSIDE the walls (`SlabIn`), door sills wear the floor's stone, door frames stand 3 cm into the opening. Only the 16 nearest torches give light, each faded out before another takes its place (test `World.BigCastleTorchPop`; at full strength walls went light and dark at once). Shots `90`-`99n`.
   Pictures = offscreen renders cropped to 768x432 in `SourceArt/MapPreviews/T_Map*.jpg` -> `tools/build-previews.sh`
   -> `/Game/UI/T_MapFog`, `T_MapRuins`, `T_MapGrandCastle`, `T_MapNothingness` (`/Game/UI` in `DirectoriesToAlwaysCook`).
 - **SURVIVAL mode** (FOG card; `Game/SurvivalRules.h` + tests): the map reloads with "?Survival" and the same

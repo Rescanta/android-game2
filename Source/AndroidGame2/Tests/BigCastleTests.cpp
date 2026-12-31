@@ -2,10 +2,12 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Components/PointLightComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Game/LakeGameMode.h"
 #include "GameFramework/WorldSettings.h"
+#include "ProceduralMeshComponent.h"
 #include "World/BigCastleLayout.h"
 #include "World/BigCastleTorches.h"
 #include "World/LakeTerrain.h"
@@ -159,7 +161,7 @@ bool FBigCastleWorldBuildTest::RunTest(const FString& Parameters)
 	{
 		TestTrue(TEXT("At least 230 torches & braziers placed across complete Floor 1 + Floor 2"), Torches->GetTorchCount() >= 230);
 		TestTrue(TEXT("Flame quad capacity covers every Big Castle torch"), Torches->GetTorchCount() <= UBigCastleTorchesComponent::MaxFlameQuads);
-		TestEqual(TEXT("12 pooled flickering point lights"), Torches->GetLightPoolCount(), UBigCastleTorchesComponent::LightPoolSize);
+		TestEqual(TEXT("16 pooled flickering point lights"), Torches->GetLightPoolCount(), UBigCastleTorchesComponent::LightPoolSize);
 	}
 
 	// 1. Solid floor AND overhead ceiling collision in EVERY key room across all 4 quarters!
@@ -354,6 +356,461 @@ bool FBigCastleWorldBuildTest::RunTest(const FString& Parameters)
 	}
 
 	WorldActor->Destroy();
+	return true;
+}
+
+// Surfaces that flicker: two of them in the same plane, looking different, where one can see them. The phone draws now one, now the other.
+namespace BigCastleFlicker
+{
+	struct FTri
+	{
+		FVector P[3], N;
+		FVector2D UV[3];
+		FName Mat;
+		bool bByUV = false; // its picture goes by the mesh's own coordinates (all others by the place in the world: the same on both)
+	};
+
+	/** All triangles of the map, with a tree of boxes round them for rays. */
+	struct FSoup
+	{
+		TArray<FTri> Tris;
+		TArray<FBox> Solids; // the stone blocks, beams, floors...: whatever is inside one can't be seen
+		struct FNode { FBox3f Box; int32 First = 0, Num = 0, Left = 0; };
+		TArray<FNode> Nodes;
+		TArray<int32> Order;
+
+		void Build()
+		{
+			Order.Reset();
+			for (int32 i = 0; i < Tris.Num(); ++i)
+			{
+				Order.Add(i);
+			}
+			Nodes.Reset();
+			Nodes.Add({ FBox3f(ForceInit), 0, Tris.Num(), 0 });
+			for (int32 n = 0; n < Nodes.Num(); ++n)
+			{
+				FBox3f Box(ForceInit), Middles(ForceInit);
+				for (int32 i = 0; i < Nodes[n].Num; ++i)
+				{
+					const FTri& T = Tris[Order[Nodes[n].First + i]];
+					Box += FVector3f(T.P[0]);
+					Box += FVector3f(T.P[1]);
+					Box += FVector3f(T.P[2]);
+					Middles += FVector3f((T.P[0] + T.P[1] + T.P[2]) / 3.0);
+				}
+				Nodes[n].Box = Box.ExpandBy(0.1f);
+				if (Nodes[n].Num <= 6)
+				{
+					continue;
+				}
+				const FVector3f Size = Middles.GetSize();
+				const int32 Axis = Size.X >= Size.Y && Size.X >= Size.Z ? 0 : Size.Y >= Size.Z ? 1 : 2;
+				const int32 First = Nodes[n].First, Num = Nodes[n].Num, Half = Num / 2;
+				Algo::SortBy(MakeArrayView(Order.GetData() + First, Num), [&](int32 i) { return Tris[i].P[0][Axis] + Tris[i].P[1][Axis] + Tris[i].P[2][Axis]; });
+				Nodes[n].Left = Nodes.Num();
+				Nodes[n].Num = 0;
+				Nodes.Add({ FBox3f(ForceInit), First, Half, 0 });
+				Nodes.Add({ FBox3f(ForceInit), First + Half, Num - Half, 0 });
+			}
+		}
+
+		/** Does the ray get at least 40 cm far through the open before it meets a surface (and does it start in the open, not inside something solid)? */
+		bool IsFree(const FVector& From, const FVector& Dir) const
+		{
+			TArray<TPair<double, int32>, TInlineAllocator<64>> Hits; // how far, 1 = into something solid, -1 = out of it
+			const FVector Inv(1.0 / Dir.X, 1.0 / Dir.Y, 1.0 / Dir.Z);
+			TArray<int32, TInlineAllocator<64>> Stack;
+			Stack.Add(0);
+			while (Stack.Num() > 0)
+			{
+				const FNode& Node = Nodes[Stack.Pop(EAllowShrinking::No)];
+				const FVector A = (FVector(Node.Box.Min) - From) * Inv, B = (FVector(Node.Box.Max) - From) * Inv;
+				const double In = FMath::Max3(FMath::Min(A.X, B.X), FMath::Min(A.Y, B.Y), FMath::Min(A.Z, B.Z));
+				const double Out = FMath::Min3(FMath::Max(A.X, B.X), FMath::Max(A.Y, B.Y), FMath::Max(A.Z, B.Z));
+				if (Out < 0.0 || In > Out)
+				{
+					continue;
+				}
+				if (Node.Left > 0)
+				{
+					Stack.Add(Node.Left);
+					Stack.Add(Node.Left + 1);
+					continue;
+				}
+				for (int32 i = 0; i < Node.Num; ++i)
+				{
+					const FTri& T = Tris[Order[Node.First + i]];
+					const FVector E1 = T.P[1] - T.P[0], E2 = T.P[2] - T.P[0], H = Dir ^ E2;
+					const double Det = E1 | H;
+					if (FMath::Abs(Det) < 1.e-9)
+					{
+						continue;
+					}
+					const FVector S = From - T.P[0], Q = S ^ E1;
+					const double U = (S | H) / Det, V = (Dir | Q) / Det, D = (E2 | Q) / Det;
+					if (U >= 0.0 && V >= 0.0 && U + V <= 1.0 && D > 0.0)
+					{
+						const int32 Into = (Dir | T.N) < 0.0 ? 1 : -1;
+						if (Into > 0 && D < 40.0)
+						{
+							return false;
+						}
+						Hits.Add({ D - (Into > 0 ? 0.01 : 0.0), Into }); // (where two boxes touch: first into the next one, then out of this one)
+					}
+				}
+			}
+			Hits.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+			if (Hits.Num() > 1 && Hits[1].Value < 0 && Hits[1].Key - Hits[0].Key < 0.02)
+			{
+				return false; // out of one thing straight into the next: it started in there
+			}
+			int32 Depth = 0;
+			for (const TPair<double, int32>& Hit : Hits)
+			{
+				Depth += Hit.Value;
+				if (Depth < 0)
+				{
+					return false; // out of something it never went into: it started in there
+				}
+			}
+			return Hits.Num() > 0; // (nothing at all: out into the night)
+		}
+
+		/** Can one look at this spot of a surface from somewhere in the castle? (Not buried in a wall, in a crack or outside.) */
+		bool IsSeen(const FVector& Above, const FVector& N, const TArray<FVector>& Dirs) const
+		{
+			int32 Free = 0, Tried = 0;
+			if (Solids.ContainsByPredicate([&](const FBox& S) { return S.IsInsideOrOn(Above); }))
+			{
+				return false;
+			}
+			for (const FVector& D : Dirs)
+			{
+				if ((D | N) > 0.15)
+				{
+					++Tried;
+					Free += IsFree(Above, D) ? 1 : 0;
+				}
+			}
+			return Free * 8 >= Tried;
+		}
+	};
+
+	/** The part of triangle A that triangle B covers too (in A's plane). */
+	TArray<FVector2D, TInlineAllocator<12>> Overlap(const FVector2D (&A)[3], const FVector2D (&B)[3])
+	{
+		TArray<FVector2D, TInlineAllocator<12>> Poly(A, 3);
+		const double Turn = FMath::Sign((B[1] - B[0]) ^ (B[2] - B[0]));
+		for (int32 e = 0; e < 3 && Poly.Num() > 0; ++e)
+		{
+			const FVector2D O = B[e], D = B[(e + 1) % 3] - O;
+			TArray<FVector2D, TInlineAllocator<12>> Kept;
+			for (int32 i = 0; i < Poly.Num(); ++i)
+			{
+				const FVector2D P = Poly[i], Q = Poly[(i + 1) % Poly.Num()];
+				const double SP = (D ^ (P - O)) * Turn, SQ = (D ^ (Q - O)) * Turn;
+				if (SP >= 0.0)
+				{
+					Kept.Add(P);
+				}
+				if ((SP > 0.0 && SQ < 0.0) || (SP < 0.0 && SQ > 0.0))
+				{
+					Kept.Add(P + (Q - P) * (SP / (SP - SQ)));
+				}
+			}
+			Poly = MoveTemp(Kept);
+		}
+		return Poly;
+	}
+
+	FVector2D UVAt(const FTri& T, const FVector& Q)
+	{
+		const FVector U = T.P[1] - T.P[0], V = T.P[2] - T.P[0], D = Q - T.P[0];
+		const double UU = U | U, VV = V | V, UV = U | V, DU = D | U, DV = D | V, Det = UU * VV - UV * UV;
+		const double A = (DU * VV - DV * UV) / Det, B = (DV * UU - DU * UV) / Det;
+		return T.UV[0] * (1.0 - A - B) + T.UV[1] * A + T.UV[2] * B;
+	}
+
+	struct FSpot { FString What; FVector N; FBox Where; double Area; };
+
+	/** The whole map as it was built (cm from its middle). */
+	FSoup Collect(const ALakeWorld& World)
+	{
+		FSoup Soup;
+		TArray<UProceduralMeshComponent*> Meshes;
+		World.GetComponents(Meshes);
+		const FVector O = World.GetActorLocation();
+		for (const UProceduralMeshComponent* M : Meshes)
+		{
+			if (!M->GetName().StartsWith(TEXT("BC_Chunk"))) // (the flames and the sky)
+			{
+				continue;
+			}
+			const FProcMeshSection* Sec = const_cast<UProceduralMeshComponent*>(M)->GetProcMeshSection(0);
+			const FString Mat = GetNameSafe(M->GetMaterial(0));
+			for (int32 i = 0; i + 2 < Sec->ProcIndexBuffer.Num(); i += 3)
+			{
+				FTri T;
+				for (int32 k = 0; k < 3; ++k)
+				{
+					const FProcMeshVertex& V = Sec->ProcVertexBuffer[Sec->ProcIndexBuffer[i + k]];
+					T.P[k] = V.Position - O;
+					T.UV[k] = V.UV0;
+					T.N = V.Normal;
+				}
+				T.Mat = FName(*Mat);
+				T.bByUV = Mat.Contains(TEXT("Mossy")) || Mat.Contains(TEXT("Banner"));
+				if (((T.P[1] - T.P[0]) ^ (T.P[2] - T.P[0])).Size() > 1.0)
+				{
+					Soup.Tris.Add(T);
+				}
+			}
+		}
+		// A block is written as its north, south, east and west side one after the other (AddBoxRaw), top and bottom not always.
+		const FVector Sides[4] = { FVector(0, 1, 0), FVector(0, -1, 0), FVector(1, 0, 0), FVector(-1, 0, 0) };
+		for (int32 i = 0; i + 8 <= Soup.Tris.Num(); ++i)
+		{
+			bool bBlock = true;
+			FBox Block(ForceInit);
+			for (int32 k = 0; k < 8 && bBlock; ++k)
+			{
+				bBlock = Soup.Tris[i + k].N.Equals(Sides[k / 2]) && Soup.Tris[i + k].Mat == Soup.Tris[i].Mat;
+				Block += FBox(Soup.Tris[i + k].P, 3);
+			}
+			if (bBlock)
+			{
+				Soup.Solids.Add(Block);
+			}
+		}
+		Soup.Build();
+		return Soup;
+	}
+
+	/** Every place where two surfaces lie in the same plane (closer than Apart cm), look different and can be seen. Metres. */
+	TArray<FSpot> Find(const FSoup& Soup, double Apart)
+	{
+		TArray<FVector> Dirs; // evenly all round
+		for (int32 i = 0; i < 96; ++i)
+		{
+			const double Z = 1.0 - (2.0 * i + 1.0) / 96.0, Turn = i * 2.399963, R = FMath::Sqrt(1.0 - Z * Z);
+			Dirs.Add(FVector(FMath::Cos(Turn) * R + 1.e-5, FMath::Sin(Turn) * R + 1.e-5, Z));
+		}
+		// By plane: steps of Apart, so that whatever is closer than that lies in the same step or the next one.
+		auto Key = [&](const FTri& T, int32 Off) { return FIntVector4(FMath::RoundToInt(T.N.X * 200), FMath::RoundToInt(T.N.Y * 200), FMath::RoundToInt(T.N.Z * 200), FMath::FloorToInt32((T.P[0] | T.N) / Apart) + Off); };
+		TMap<FIntVector4, TArray<int32>> Planes;
+		for (int32 i = 0; i < Soup.Tris.Num(); ++i)
+		{
+			Planes.FindOrAdd(Key(Soup.Tris[i], 0)).Add(i);
+		}
+		TArray<FSpot> Spots;
+		for (int32 i = 0; i < Soup.Tris.Num(); ++i)
+		{
+			const FTri& A = Soup.Tris[i];
+			const FVector U = (A.P[1] - A.P[0]).GetSafeNormal(), V = A.N ^ U;
+			auto Flat = [&](const FVector& P) { return FVector2D((P - A.P[0]) | U, (P - A.P[0]) | V); };
+			const FBox BoxA = FBox(A.P, 3).ExpandBy(Apart);
+			for (const int32 Off : { -1, 0, 1 })
+			{
+				const TArray<int32>* Near = Planes.Find(Key(A, Off));
+				for (const int32 j : Near ? *Near : TArray<int32>())
+				{
+					const FTri& B = Soup.Tris[j];
+					if (j <= i || (A.Mat == B.Mat && !A.bByUV) || (A.N | B.N) < 0.9999 || FMath::Abs((B.P[0] - A.P[0]) | A.N) >= Apart || !BoxA.Intersect(FBox(B.P, 3)))
+					{
+						continue;
+					}
+					const FVector2D FA[3] = { Flat(A.P[0]), Flat(A.P[1]), Flat(A.P[2]) }, FB[3] = { Flat(B.P[0]), Flat(B.P[1]), Flat(B.P[2]) };
+					const auto Poly = Overlap(FA, FB);
+					double Area = 0.0;
+					for (int32 k = 1; k + 1 < Poly.Num(); ++k)
+					{
+						Area += FMath::Abs((Poly[k] - Poly[0]) ^ (Poly[k + 1] - Poly[0])) * 0.5;
+					}
+					if (Area < 4.0)
+					{
+						continue;
+					}
+					// Spots all over that part: is one of them in sight, and do the two look different there?
+					FBox Seen(ForceInit);
+					const int32 PerPiece = FMath::Clamp(FMath::CeilToInt32(Area / 400.0), 6, 60);
+					int32 NumSeen = 0, NumTried = 0;
+					for (int32 k = 1; k + 1 < Poly.Num(); ++k)
+					{
+						for (int32 s = 0; s < PerPiece; ++s)
+						{
+							double R1 = FMath::Frac(0.5 + s * 0.7548776662), R2 = FMath::Frac(0.5 + s * 0.5698402910);
+							if (R1 + R2 > 1.0)
+							{
+								R1 = 1.0 - R1;
+								R2 = 1.0 - R2;
+							}
+							R1 = 0.01 + R1 * 0.97; // (never on the very edge)
+							R2 = 0.01 + R2 * 0.97;
+							const FVector2D F = Poly[0] + (Poly[k] - Poly[0]) * R1 + (Poly[k + 1] - Poly[0]) * R2;
+							const FVector Q = A.P[0] + U * F.X + V * F.Y;
+							++NumTried;
+							if (A.Mat == B.Mat)
+							{
+								const FVector2D D = UVAt(A, Q) - UVAt(B, Q);
+								if (FMath::Abs(D.X - FMath::RoundToDouble(D.X)) < 0.01 && FMath::Abs(D.Y - FMath::RoundToDouble(D.Y)) < 0.01)
+								{
+									continue;
+								}
+							}
+							if (Soup.IsSeen(Q + A.N * (FMath::Max(0.0, (B.P[0] - A.P[0]) | A.N) + 1.0), A.N, Dirs))
+							{
+								++NumSeen;
+								Seen += Q / 100.0;
+							}
+						}
+					}
+					if (NumSeen == 0)
+					{
+						continue;
+					}
+					const FString What = A.Mat.LexicalLess(B.Mat) ? A.Mat.ToString() + TEXT(" / ") + B.Mat.ToString() : B.Mat.ToString() + TEXT(" / ") + A.Mat.ToString();
+					const double SeenArea = Area * NumSeen / FMath::Max(1, NumTried) / 10000.0;
+					// The triangles of one surface together.
+					FSpot* Same = Spots.FindByPredicate([&](const FSpot& S) { return S.What == What && (S.N | A.N) > 0.999 && S.Where.ExpandBy(0.3).Intersect(Seen); });
+					if (Same)
+					{
+						Same->Where += Seen;
+						Same->Area += SeenArea;
+					}
+					else
+					{
+						Spots.Add({ What, A.N, Seen, SeenArea });
+					}
+				}
+			}
+		}
+		for (int32 i = 0; i < Spots.Num(); ++i)
+		{
+			for (int32 j = Spots.Num() - 1; j > i; --j)
+			{
+				if (Spots[i].What == Spots[j].What && (Spots[i].N | Spots[j].N) > 0.999 && Spots[i].Where.ExpandBy(0.3).Intersect(Spots[j].Where))
+				{
+					Spots[i].Where += Spots[j].Where;
+					Spots[i].Area += Spots[j].Area;
+					Spots.RemoveAt(j);
+					j = Spots.Num();
+				}
+			}
+		}
+		return Spots;
+	}
+}
+
+/** No two surfaces that look different in the same plane, where one can see them: they flicker through each other. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBigCastleNoFlickerTest, "AndroidGame2.World.BigCastleNoFlicker", BigCastleTestsLocal::Flags)
+bool FBigCastleNoFlickerTest::RunTest(const FString& Parameters)
+{
+	BigCastleTestsLocal::FBigCastleTestWorld Test;
+	const ALakeWorld* Castle = Test.World->SpawnActor<ALakeWorld>();
+	const BigCastleFlicker::FSoup Soup = BigCastleFlicker::Collect(*Castle);
+	AddInfo(FString::Printf(TEXT("%d triangles, %d blocks"), Soup.Tris.Num(), Soup.Solids.Num()));
+	TestTrue(TEXT("The castle's surfaces were found"), Soup.Tris.Num() > 20000 && Soup.Solids.Num() > 2000);
+	const TArray<BigCastleFlicker::FSpot> Spots = BigCastleFlicker::Find(Soup, 1.4);
+	for (const BigCastleFlicker::FSpot& S : Spots)
+	{
+		AddError(FString::Printf(TEXT("%s facing (%.1f %.1f %.1f), %.2f m2, x %.2f..%.2f y %.2f..%.2f z %.2f..%.2f"), *S.What, S.N.X, S.N.Y, S.N.Z, S.Area,
+			S.Where.Min.X, S.Where.Max.X, S.Where.Min.Y, S.Where.Max.Y, S.Where.Min.Z, S.Where.Max.Z));
+	}
+	TestEqual(TEXT("Flickering places"), Spots.Num(), 0);
+
+	// No torch or fire inside a wall or pillar: its flame must have at least 15 cm of air behind it.
+	for (const BigCastleLayout::FTorchSpec& Torch : BigCastleLayout::Torches())
+	{
+		if (Torch.Kind == BigCastleLayout::ETorchKind::HangingCage)
+		{
+			continue; // (hangs free in the middle of a tower, its chain goes through the flames)
+		}
+		const FVector Flame = (Torch.PosM + FVector(0.f, 0.f, 0.3f)) * 100.0;
+		bool bInside = Soup.Solids.ContainsByPredicate([&](const FBox& S) { return S.IsInsideOrOn(Flame); });
+		if (Torch.Kind == BigCastleLayout::ETorchKind::WallSconce)
+		{
+			const FVector Out(Torch.WallOut.GetSafeNormal(), 0.0), From = Flame + Out * 60.0;
+			for (const BigCastleFlicker::FTri& T : Soup.Tris)
+			{
+				const double Speed = -(Out | T.N), Far = ((T.P[0] - From) | T.N) / (Speed != 0.0 ? Speed : 1.0);
+				if (Speed < -0.1 && Far > 0.0 && Far < 75.0)
+				{
+					const FVector Q = From - Out * Far;
+					const FVector C0 = (T.P[1] - T.P[0]) ^ (Q - T.P[0]), C1 = (T.P[2] - T.P[1]) ^ (Q - T.P[1]), C2 = (T.P[0] - T.P[2]) ^ (Q - T.P[2]);
+					bInside |= (C0 | C1) >= 0.0 && (C1 | C2) >= 0.0;
+				}
+			}
+		}
+		TestFalse(FString::Printf(TEXT("Torch at %.1f %.1f %.1f is stuck in stone"), Torch.PosM.X, Torch.PosM.Y, Torch.PosM.Z), bInside);
+	}
+	return true;
+}
+
+/** Only the nearest torches give real light. Walking about, none of them may go on or off at once: that looks like flickering walls. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBigCastleTorchPopTest, "AndroidGame2.World.BigCastleTorchPop", BigCastleTestsLocal::Flags)
+bool FBigCastleTorchPopTest::RunTest(const FString& Parameters)
+{
+	BigCastleTestsLocal::FBigCastleTestWorld Test;
+	const ALakeWorld* Castle = Test.World->SpawnActor<ALakeWorld>();
+	UBigCastleTorchesComponent* Torches = Castle->GetBigCastleTorches();
+	if (!TestNotNull(TEXT("Torches"), Torches))
+	{
+		return false;
+	}
+	TArray<UPointLightComponent*> Lights;
+	Castle->GetComponents(Lights);
+	Lights.RemoveAll([](const UPointLightComponent* L) { return !L->GetName().StartsWith(TEXT("BigCastleTorchLight")); });
+	TestEqual(TEXT("Lights"), Lights.Num(), UBigCastleTorchesComponent::LightPoolSize);
+
+	// Right across both storeys, 3 m apart, in steps of 10 cm (what the player walks in 1/77 s).
+	const FVector Origin = Castle->GetActorLocation();
+	float Worst = 0.f, Nearest = 1000.f;
+	int32 Jumps = 0;
+	double Lit = 0.0;
+	int64 Steps = 0;
+	for (const float EyeM : { 1.75f, BigCastleLayout::Floor2Z + 1.75f })
+	{
+		for (int32 Line = 0; Line < 74; ++Line)
+		{
+			TMap<FIntVector, float> Before;
+			for (int32 Step = 0; Step <= 1100; ++Step)
+			{
+				const float Along = -55.f + Step * 0.1f, Aside = -54.f + (Line / 2) * 3.f;
+				const FVector Eye = Origin + FVector((Line & 1) ? Along : Aside, (Line & 1) ? Aside : Along, EyeM) * 100.0;
+				Torches->UpdateForView(Eye, 0.f);
+				TMap<FIntVector, float> Now;
+				for (const UPointLightComponent* L : Lights)
+				{
+					if (L->IsVisible() && L->Intensity > 0.f)
+					{
+						const FVector At = L->GetComponentLocation() / 10.0; // (to 10 cm: which torch it is)
+						Now.Add(FIntVector(FMath::RoundToInt32(At.X), FMath::RoundToInt32(At.Y), FMath::RoundToInt32(At.Z)), L->Intensity);
+						Lit += L->Intensity;
+					}
+				}
+				++Steps;
+				if (Step > 0)
+				{
+					for (const TPair<FIntVector, float>& L : Now) { Before.FindOrAdd(L.Key); }
+					for (const TPair<FIntVector, float>& L : Before)
+					{
+						const float Jump = FMath::Abs(Now.FindRef(L.Key) - L.Value);
+						Worst = FMath::Max(Worst, Jump);
+						if (Jump > 3.f)
+						{
+							++Jumps;
+							Nearest = FMath::Min(Nearest, float(FVector::Dist(FVector(L.Key) * 10.0, Eye)) / 100.f);
+						}
+					}
+				}
+				Before = MoveTemp(Now);
+			}
+		}
+	}
+	AddInfo(FString::Printf(TEXT("Torch light: the biggest jump in one step %.1f cd, %d jumps over 3 cd, the nearest %.1f m away; all lights together %.0f cd on average"),
+		Worst, Jumps, Jumps > 0 ? Nearest : 0.f, Lit / double(Steps)));
+	TestTrue(TEXT("No torch light goes on or off at once"), Worst < 3.f);
 	return true;
 }
 
