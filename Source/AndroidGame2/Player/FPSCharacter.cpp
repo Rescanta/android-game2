@@ -8,6 +8,7 @@
 #include "Player/AllySoldier.h"
 
 #include "Camera/CameraComponent.h"
+#include "Player/Landmine.h"
 #include "Audio/GameAudio.h"
 #include "Player/Footsteps.h"
 #include "Player/ShotEffects.h"
@@ -1238,6 +1239,7 @@ void AFPSCharacter::FireShot()
 		FHitResult Hit;
 		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, FCollisionQueryParams(SCENE_QUERY_STAT(ShotAlert), false, this));
 		AEnemyBase::AlertAlongShot(GetWorld(), Start, bHit ? FVector(Hit.ImpactPoint) : End);
+		ALandmine::ShotAlong(GetWorld(), Start, bHit ? FVector(Hit.ImpactPoint) : End);
 		break;
 	}
 	default:
@@ -1261,6 +1263,7 @@ void AFPSCharacter::FireShot()
 	case EWeapon::Dash:
 	case EWeapon::Instinct:
 	case EWeapon::Rage:
+	case EWeapon::Landmines:
 	case EWeapon::Thighs:
 		break; // not a gun
 	case EWeapon::Shock:
@@ -1588,6 +1591,7 @@ void AFPSCharacter::FireTraces(const FWeaponSpec& Spec)
 			DealPointDamage(Hit, Arsenal.Damage(), Dir);
 		}
 		AEnemyBase::AlertAlongShot(GetWorld(), Start, bHit ? FVector(Hit.ImpactPoint) : TraceEnd);
+		ALandmine::ShotAlong(GetWorld(), Start, bHit ? FVector(Hit.ImpactPoint) : TraceEnd);
 		if (bNetworked)
 		{
 			Shared.Add(bHit ? FVector(Hit.ImpactPoint) : TraceEnd);
@@ -1827,6 +1831,7 @@ void AFPSCharacter::FireBlast(const FWeaponSpec& Spec)
 	}
 	if (Spec.BlastRadiusCm > 0.f)
 	{
+		ALandmine::BlastNear(GetWorld(), End, Spec.BlastRadiusCm * MineRules::BlastShare);
 		TArray<AActor*> Ignore = { this };
 		if (UGameplayStatics::ApplyRadialDamage(this, Arsenal.BlastDamage(), bHit ? End + Hit.ImpactNormal * 5.f : End, Spec.BlastRadiusCm, UDamageType::StaticClass(), Ignore, this, Controller, true))
 		{
@@ -2380,15 +2385,15 @@ void AFPSCharacter::EatenByCrocodile(AActor* Croc)
 	}
 }
 
-void AFPSCharacter::KilledByLandmine(const FVector& BlastCenter)
+void AFPSCharacter::KilledByLandmine(const FVector& BlastCenter, bool bEffects)
 {
-	if (AShotEffects* Fx = Effects())
+	if (AShotEffects* Fx = bEffects ? Effects() : nullptr)
 	{
 		Fx->SpawnLandmineBlast(BlastCenter, LandmineRules::BlastRadiusCm);
 	}
 	BlastFlash = 1.f;
 	ViewShake.Add(LandmineRules::Shake);
-	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+	if (AGameAudio* Audio = bEffects ? AGameAudio::Get(GetWorld()) : nullptr)
 	{
 		Audio->PlayExplosion(BlastCenter, LandmineRules::BlastRadiusCm);
 	}

@@ -620,6 +620,21 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::BriefingContinue:
 		GM->ContinueFromBriefing();
 		break;
+	case EMenuButton::MineMap:
+		if (HUD->TapMineMap(ScreenPos) && Audio)
+		{
+			Audio->PlayShop(AGameAudio::EShopSound::Upgrade); // clank
+		}
+		break;
+	case EMenuButton::MineWhole:
+		HUD->bMineZoom = false;
+		break;
+	case EMenuButton::MineClear:
+		GM->ClearMines();
+		break;
+	case EMenuButton::MineStart:
+		GM->FinishMines();
+		break;
 	case EMenuButton::HireAlly:
 	{
 		const Shop::EResult R = GM->HireAlly();

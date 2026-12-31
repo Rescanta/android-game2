@@ -40,6 +40,7 @@ const FWeaponSpec& FWeaponSpec::Get(EWeapon Weapon)
 		{ TEXT("DASH"), 0, 0.3f, 0.f, 0.f, 1, 0.f, 0.f, 0.f, 0.f, false, 0.f, 0.f, 0.f, false, 0, 0.f, 0.f, false, false, true },
 		{ TEXT("INSTINCT"), 0, 0.3f, 0.f, 0.f, 1, 0.f, 0.f, 0.f, 0.f, false, 0.f, 0.f, 0.f, false, 0, 0.f, 0.f, false, false, true },
 		{ TEXT("RAGE"), 0, 0.3f, 0.f, 0.f, 1, 0.f, 0.f, 0.f, 0.f, false, 0.f, 0.f, 0.f, false, 0, 0.f, 0.f, false, false, true },
+		{ TEXT("LANDMINES"), 0, 0.3f, 0.f, 0.f, 1, 0.f, 0.f, 0.f, 0.f, false, 0.f, 0.f, 0.f, false, 0, 0.f, 0.f, false, false, true },
 	};
 	static const FWeaponSpec Empty = { TEXT("-"), 0, 0.3f, 0.f, 0.f, 1, 0.f, 0.f, 0.f, 0.f, false, 0.f, 0.f, 0.f, false, 0 };
 	if (Weapon == NoWeapon)

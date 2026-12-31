@@ -48,6 +48,7 @@ FWeaponModelKit FWeaponModelKit::Load(UObject* Outer)
 		K.Glow = Make(FLinearColor(2.5f, 6.f, 18.f, 1.f));
 		K.Red = Make(FLinearColor(0.55f, 0.02f, 0.015f, 1.f));
 		K.RedGlow = Make(FLinearColor(16.f, 1.2f, 0.5f, 1.f));
+		K.RedLight = Make(FLinearColor(0.75f, 0.f, 0.f, 1.f));
 		K.FireCore = Make(FLinearColor(20.f, 15.f, 6.f, 1.f));
 		K.FireOuter = Make(FLinearColor(14.f, 4.5f, 0.6f, 1.f));
 		K.White = Make(FLinearColor(0.95f, 0.94f, 0.92f, 1.f));
@@ -91,7 +92,7 @@ FVector MuzzleOffset(EWeapon Weapon)
 	case EWeapon::Confusion: return FVector(27, 0, 2.f);
 	case EWeapon::WireGun: return FVector(27, 0, 2.f);
 	case EWeapon::SwapGun: return FVector(30, 0, 2.f);
-	case EWeapon::JumpBoots: case EWeapon::Dash: case EWeapon::Instinct: case EWeapon::Rage: return FVector(0, 0, 0);
+	case EWeapon::JumpBoots: case EWeapon::Dash: case EWeapon::Instinct: case EWeapon::Rage: case EWeapon::Landmines: return FVector(0, 0, 0);
 	case EWeapon::Thighs: return FVector(8, 0, 0);
 	case EWeapon::Shock: return FVector(27, 0, 1.5f);
 	case EWeapon::Shotgun: return FVector(37, 0, 2.f);
@@ -241,6 +242,18 @@ void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit&
 			AddPart(O, R, K.Cone ? K.Cone : K.Sphere, i == 0 ? K.Red : K.Orange, FVector(X, 0, D * 1.22f - 4.f), FVector(D * 0.92f, D * 0.64f, D * 1.2f));
 		}
 		AddPart(O, R, K.Sphere, K.Spark, FVector(0, 0, 1.5f), FVector(6.5f, 10.5f, 8.f));
+		break;
+	case EWeapon::Landmines:
+		// A flat round mine (its underside at 0): body with a rim, the plate that is stepped on, a button and prongs on it.
+		AddPart(O, R, K.Cyl, K.OliveMetal, FVector(0, 0, 1.6f), FVector(21, 21, 3.2f));
+		AddPart(O, R, K.Cyl, K.Olive, FVector(0, 0, 3.6f), FVector(18.5f, 18.5f, 1.8f));
+		AddPart(O, R, K.Cyl, K.OliveMetal, FVector(0, 0, 5.2f), FVector(10, 10, 1.8f));
+		AddPart(O, R, K.Cyl, K.Red, FVector(0, 0, 6.6f), FVector(3.6f, 3.6f, 1.6f));
+		for (int32 i = 0; i < 3; ++i)
+		{
+			const FVector Out = FVector(3.6f, 0, 0).RotateAngleAxis(120.f * i, FVector::UpVector);
+			AddPart(O, R, K.Cyl, Metal, FVector(Out.X, Out.Y, 7.4f), FVector(0.7f, 0.7f, 4.2f), FRotator(-24.f * FMath::Cos(FMath::DegreesToRadians(120.f * i)), 0, 24.f * FMath::Sin(FMath::DegreesToRadians(120.f * i))));
+		}
 		break;
 	case EWeapon::Thighs:
 	{

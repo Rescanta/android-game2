@@ -224,7 +224,8 @@ public:
 	/** True once the crocodile got the player (the death screen says so). */
 	bool WasEatenByCrocodile() const { return bEatenByCroc; }
 	/** Lake map landmine explosion (brick house roof): dead at once unless invincible. */
-	void KilledByLandmine(const FVector& BlastCenter);
+	/** bEffects false: the blast is already seen and heard (ALandmine). */
+	void KilledByLandmine(const FVector& BlastCenter, bool bEffects = true);
 	bool WasKilledByLandmine() const { return bKilledByLandmine; }
 	/** CASTLE DEFENCE: a big-winged flyer threw the player off the castle (dead; invincible: back to the spawn). */
 	void ThrownOffCastle(AActor* Flyer);

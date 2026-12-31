@@ -2,6 +2,7 @@
 #include "Game/GameSettings.h"
 
 #include "Ally/AllyFighter.h"
+#include "Player/Landmine.h"
 #include "Ally/AllyGunner.h"
 #include "Audio/GameAudio.h"
 #include "Enemy/BowGiant.h"
@@ -245,6 +246,7 @@ void ASpearProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, U
 		return;
 	}
 	bHasHit = true;
+	ALandmine::ShotAlong(GetWorld(), Hit.ImpactPoint, Hit.ImpactPoint);
 	if (bGiantArrow)
 	{
 		LandGiantArrow(OtherActor, Hit);

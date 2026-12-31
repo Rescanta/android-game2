@@ -1,4 +1,5 @@
 #include "Game/LakeGameMode.h"
+#include "Player/Landmine.h"
 #include "Player/AllySoldier.h"
 #include "Ally/AllyGunner.h"
 #include "Enemy/TreeEnemy.h"
@@ -730,6 +731,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	bNewHighscore = false;
 	bAllyHired = false;
 	Special = SpecialRules::FChoice();
+	MineSpots.Reset();
 	if (bCastle)
 	{
 		SpawnCastlePickups();
@@ -825,15 +827,16 @@ void ALakeGameMode::ChooseSpecial(SpecialRules::EPlan Plan, EWeapon Item)
 	Special.Item = Item;
 	if (Special.TookOne())
 	{
-		if (SpecialRules::IsForWholeGame(Item))
+		if (SpecialRules::HasOwnDays(Item))
 		{
-			Special.Plan = SpecialRules::EPlan::WholeGame;
-			if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+			Special.Plan = SpecialRules::EPlan::OwnDays;
+			AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+			if (Player && Item == EWeapon::Instinct)
 			{
 				Shop::RefundUpgrades(Player->GetArsenalMutable(), Euros); // no upgrades all game: those kept from the last round go too
 			}
 		}
-		else if (Special.Plan == SpecialRules::EPlan::WholeGame)
+		else if (Special.Plan == SpecialRules::EPlan::OwnDays)
 		{
 			Special.Plan = SpecialRules::EPlan::FirstHalf;
 		}
@@ -911,6 +914,7 @@ void ALakeGameMode::BeginBriefing()
 {
 	MatchState = ELakeMatchState::Briefing;
 	bPaused = false;
+	bMinesDue = true;
 	UGameplayStatics::SetGamePaused(this, true);
 	SetMenuModeAll(true);
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
@@ -939,6 +943,12 @@ void ALakeGameMode::ContinueFromBriefing()
 	{
 		HUD = PC->GetHUD<AFPSHUD>();
 	}
+	if (bMinesDue && HUD && HasLandmines())
+	{
+		HUD->OpenMines(); // still paused; FinishMines comes back here, BACK leads to the briefing
+		return;
+	}
+	bMinesDue = false;
 	if (bHowToPlayDue && HUD && DayClock.Day == 1)
 	{
 		bHowToPlayDue = false;
@@ -956,9 +966,74 @@ void ALakeGameMode::ContinueFromBriefing()
 	{
 		HUD->SetScreen(EMenuScreen::None);
 	}
+	LayMines();
 	MatchState = ELakeMatchState::Playing;
 	UGameplayStatics::SetGamePaused(this, false);
 	SetMenuModeAll(false);
+}
+
+bool ALakeGameMode::HasLandmines() const
+{
+	const AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	return IsLakeCampaign() && Player && Player->GetArsenal().bLandmines;
+}
+
+MineRules::ETap ALakeGameMode::TapMine(const FVector2D& Metres, float RemoveWithinMetres)
+{
+	int32 Nearest = INDEX_NONE;
+	for (int32 i = 0; i < MineSpots.Num(); ++i)
+	{
+		if (FVector2D::Distance(MineSpots[i], Metres) <= RemoveWithinMetres
+			&& (Nearest == INDEX_NONE || FVector2D::Distance(MineSpots[i], Metres) < FVector2D::Distance(MineSpots[Nearest], Metres)))
+		{
+			Nearest = i;
+		}
+	}
+	if (Nearest != INDEX_NONE)
+	{
+		MineSpots.RemoveAt(Nearest);
+		return MineRules::ETap::Removed;
+	}
+	if (MineSpots.Num() >= MineRules::PerMission)
+	{
+		return MineRules::ETap::AllPlaced;
+	}
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	FVector2D Spot;
+	FVector Where;
+	if (!Lake || !ALandmine::FindSpot(*Lake, Metres, Spot, Where))
+	{
+		return MineRules::ETap::NoRoom;
+	}
+	MineSpots.Add(Spot);
+	return MineRules::ETap::Placed;
+}
+
+void ALakeGameMode::FinishMines()
+{
+	bMinesDue = false;
+	ContinueFromBriefing();
+}
+
+void ALakeGameMode::LayMines()
+{
+	ALandmine::RemoveAll(GetWorld());
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!Lake || !HasLandmines())
+	{
+		return;
+	}
+	int32 Laid = 0;
+	for (const FVector2D& Metres : MineSpots)
+	{
+		FVector2D Spot;
+		FVector Where;
+		if (Laid < MineRules::PerMission && ALandmine::FindSpot(*Lake, Metres, Spot, Where))
+		{
+			Laid += ALandmine::Lay(GetWorld(), Where) != nullptr;
+		}
+	}
+	UE_LOG(LogLakeGame, Log, TEXT("%d landmines laid"), Laid);
 }
 
 void ALakeGameMode::SetMenuModeAll(bool bMenu)
@@ -1105,6 +1180,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 		UE_LOG(LogLakeGame, Log, TEXT("Survival level %d: %d enemies"), Day, GetAliveEnemies());
 		return;
 	}
+	ALandmine::RemoveAll(GetWorld()); // the last mission's
 	LayStartGuns();
 	PrepareSpecials(Day);
 	bPlayerKilledToday = false;
@@ -1453,6 +1529,7 @@ void ALakeGameMode::ReplayFromDay1()
 	MatchState = ELakeMatchState::Playing;
 	SetMenuModeAll(false);
 	Special = SpecialRules::FChoice(); // the special items of the last round are over: choose again
+	MineSpots.Reset();
 	StartDay(1, false);
 	ShowSpecialChoice();
 }
@@ -1624,6 +1701,7 @@ bool ALakeGameMode::SaveGame(const FString& Name)
 	if (!bLakeVictory) // (after the victory: a new play, with a new choice)
 	{
 		E.StoreSpecialChoice(Special);
+		E.MineSpots = MineSpots;
 	}
 	const bool bOk = Saves->Add(E);
 	UE_LOG(LogLakeGame, Log, TEXT("Saved '%s' (day %d): %s"), *E.Name, E.Day, bOk ? TEXT("ok") : TEXT("FAILED"));
@@ -1674,6 +1752,7 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 	bInStartShop = false;
 	bChoosingSpecial = false;
 	Special = Entry.GetSpecialChoice();
+	MineSpots = Entry.MineSpots;
 	if (HasDifficulty())
 	{
 		Entry.RestoreDifficulty(FGameSettings::Get()); // before the waves are planned

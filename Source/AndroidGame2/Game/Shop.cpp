@@ -39,7 +39,7 @@ bool Shop::HasUpgrade(EWeapon Weapon, EUpgrade Upgrade)
 	{
 	case EWeapon::Confusion: return Upgrade == EUpgrade::MaxAmmo; // one more bullet a day only
 	case EWeapon::Headhunter: case EWeapon::JumpBoots: case EWeapon::Dash: case EWeapon::Thighs:
-	case EWeapon::Instinct: case EWeapon::Rage: return false;
+	case EWeapon::Instinct: case EWeapon::Rage: case EWeapon::Landmines: return false;
 	case EWeapon::WireGun: return Upgrade == EUpgrade::Damage; // WIRE LENGTH only
 	case EWeapon::DeathKnife: return Upgrade == EUpgrade::FireRate; // it kills anything already
 	default: break;

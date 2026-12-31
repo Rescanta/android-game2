@@ -37,6 +37,7 @@ enum class EWeapon : uint8
 	Dash,           // special, never in a slot: a button that shoots the player forward (DashRules)
 	Instinct,       // special, never in a slot, all 14 days: health comes back, the map shows every enemy; no upgrades (InstinctRules)
 	Rage,           // special, never in a slot: enemies close by raise the player's damage (RageRules)
+	Landmines,      // special, never in a slot, missions 1-11: 5 mines a mission, laid on a map before it (MineRules, ALandmine)
 	Count
 };
 
@@ -249,8 +250,10 @@ struct ANDROIDGAME2_API FArsenal
 	bool bInstinct = false;
 	/** Enemies close by raise the damage (RageRules). */
 	bool bRage = false;
+	/** Before every mission the player lays landmines (MineRules). */
+	bool bLandmines = false;
 	/** Special items that are never in a slot, just had or not. */
-	static bool IsPerk(EWeapon Weapon) { return Weapon == EWeapon::JumpBoots || Weapon == EWeapon::Dash || Weapon == EWeapon::Instinct || Weapon == EWeapon::Rage; }
+	static bool IsPerk(EWeapon Weapon) { return Weapon == EWeapon::JumpBoots || Weapon == EWeapon::Dash || Weapon == EWeapon::Instinct || Weapon == EWeapon::Rage || Weapon == EWeapon::Landmines; }
 	bool HasPerk(EWeapon Weapon) const
 	{
 		switch (Weapon)
@@ -259,6 +262,7 @@ struct ANDROIDGAME2_API FArsenal
 		case EWeapon::Dash: return bDash;
 		case EWeapon::Instinct: return bInstinct;
 		case EWeapon::Rage: return bRage;
+		case EWeapon::Landmines: return bLandmines;
 		default: return false;
 		}
 	}
@@ -270,6 +274,7 @@ struct ANDROIDGAME2_API FArsenal
 		case EWeapon::Dash: bDash = bHave; break;
 		case EWeapon::Instinct: bInstinct = bHave; break;
 		case EWeapon::Rage: bRage = bHave; break;
+		case EWeapon::Landmines: bLandmines = bHave; break;
 		default: break;
 		}
 	}

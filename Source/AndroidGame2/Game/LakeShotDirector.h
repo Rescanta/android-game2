@@ -45,13 +45,15 @@ private:
 		// playing: 1 = pause menu, 2 = settings, 3 = codes, 4 = save, 5 = end of day, 6 = shop (upgrade), 7 = shop (buy), 8 = load
 		int32 MenuScreen = 0;
 		float HutSeconds = -1.f; // >= 0: the hut on chicken legs is shown frozen this far into its walk (AChickenHut::ShowAt)
-		int32 Special = 0;     // playing: 1 = get hit by two creatures (damage arrows), 2 = skip to the last 2 minutes; 5 = Castle Defence gate giant (camera), 6 = the broken gate a day later, 8 = strike a tree down, 9-11 = Lake day 14: briefing, bow giant, brute; 12 = the castle's boss brute at the gate, 13-15 = Lake day 14's ending, 16 = a giant's arrow, 17 = the player at View with the castle map, 18-19 = day 14's archers in the hut, 20 = castle day 8's fire breathers, 21-22 = the dash button, ready and used, 50-51 = day 14's crocodile looked at / killed, 53 = its fire breathers looked at, 31 = the archers in the hut (days 5-9), 32-33 = LakeDay's briefing / that day being played, 60-64 = one of the labyrinth's enemies, 66 = its enemies in real play, 67 = the player dies there, 70-74 = two big ones fighting (-shots=fight; bCreature = go on with the same two)
+		int32 Special = 0;     // playing: 1 = get hit by two creatures (damage arrows), 2 = skip to the last 2 minutes; 5 = Castle Defence gate giant (camera), 6 = the broken gate a day later, 8 = strike a tree down, 9-11 = Lake day 14: briefing, bow giant, brute; 12 = the castle's boss brute at the gate, 13-15 = Lake day 14's ending, 16 = a giant's arrow, 17 = the player at View with the castle map, 18-19 = day 14's archers in the hut, 20 = castle day 8's fire breathers, 21-22 = the dash button, ready and used, 50-51 = day 14's crocodile looked at / killed, 53 = its fire breathers looked at, 31 = the archers in the hut (days 5-9), 32-33 = LakeDay's briefing / that day being played, 60-64 = one of the labyrinth's enemies, 66 = its enemies in real play, 67 = the player dies there, 80-81 = one of the player's landmines, lying there / blowing up, 70-74 = two big ones fighting (-shots=fight; bCreature = go on with the same two)
 		int32 LakeDay = 0;     // Special 32, 33
 		float Fov = 80.f;
 		int32 CloseHand = 0; // the camera goes to the Extra's hand: 1 = right, 2 = left; View = where it looks from, relative to that hand
 		int32 HouseRuined = -1; // -1 = unchanged, 0 = intact 2-storey brick house, 1 = day-3+ giant-destroyed ruins
 	};
 	void Setup();
+	/** LANDMINES: the map to choose their places on (menu shots 39-41, one after the other). */
+	void SetUpMinesForShots(class APlayerController* PC, class ALakeGameMode* GM, class AFPSHUD* HUD, int32 Menu);
 	void ApplyShot(const FShot& Shot);
 	void AimAtHand(const FShot& Shot);
 	/** Shots grip_* (only when named: -shots=grip): everybody who carries a weapon, close up from the front and both sides. */
