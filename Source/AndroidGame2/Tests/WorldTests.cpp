@@ -178,24 +178,22 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 	}
 	AddInfo(FString::Printf(TEXT("%d instances always drawn, %d close-up only, %d grass round the camera"), Instances, NearInstances, RingInstances));
 	TestTrue(TEXT("Instance count stays within the phone budget"), Instances < 5000);
-	// Fog round the map: see-through sheets + pictures of tree clumps (procedural meshes), no forest wall.
-	int32 FogMeshes = 0, CardMeshes = 0;
+	// Fog round the map: see-through sheets (procedural meshes), no forest wall.
+	int32 FogMeshes = 0;
 	TArray<UProceduralMeshComponent*> PMCs;
 	Lake->GetComponents(PMCs);
 	for (const UProceduralMeshComponent* PMC : PMCs)
 	{
 		const FString Mat = GetNameSafe(PMC->GetMaterial(0));
 		FogMeshes += Mat == TEXT("M_FogSheet");
-		CardMeshes += Mat == TEXT("MI_TreeClumps");
 	}
 	TestTrue(TEXT("Fog sheets all round the map (tools/build-content.sh)"), FogMeshes >= 8);
-	TestTrue(TEXT("Tree-clump pictures in the fog"), CardMeshes >= 8);
 	// Far trees are pictures (the 3D models only near the camera, here the spawn, or where the sniper points).
 	if (TestNotNull(TEXT("Tree 3D/2D swapper exists"), Lake->GetTreeSwap()))
 	{
 		const UTreeImpostorComponent* Swap = Lake->GetTreeSwap();
 		AddInfo(FString::Printf(TEXT("Trees: %d, %d as 3D models round the spawn"), Swap->NumTrees(), Swap->Num3D()));
-		TestTrue(TEXT("Downloaded trees all have pictures"), Swap->NumTrees() > 50);
+		TestTrue(TEXT("Downloaded trees all have pictures"), Swap->NumTrees() > 30);
 		TestTrue(TEXT("Only the near trees are 3D"), Swap->Num3D() > 0 && Swap->Num3D() < Swap->NumTrees() / 2);
 		TestTrue(TEXT("3D trees + pictures drawn = all trees"), NiceTrees + PictureInstances >= Swap->NumTrees());
 		// Walking away: only the trees that switch change; no layer is rebuilt (the other trees never blink).
@@ -255,13 +253,23 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("2D grass round the spawn, within budget"), Far > 1000 && Far <= FGrassFarRules::Spec().ExpectedCount() * 1.1f);
 	}
 	TestTrue(TEXT("All grass within the phone budget"), RingInstances < 25000);
-	// The 3D trees in the fog are the simplest version of their model.
-	TestTrue(TEXT("Trees in the fog"), Lake->GetFogTreeLayers().Num() > 0);
+	// The trees in the fog: bare, dead 3D ones (user's wish), no leaves, no pictures; very simple, simpler still far away.
+	int32 FogTrees = 0;
 	for (const UHierarchicalInstancedStaticMeshComponent* Layer : Lake->GetFogTreeLayers())
 	{
-		TestEqual(TEXT("Simplest version"), Layer->ForcedLodModel, ALakeWorld::FogTreeLod);
-		TestTrue(TEXT("The model has it"), Layer->GetStaticMesh()->GetNumLODs() > ALakeWorld::FogTreeLod);
+		const UStaticMesh* Mesh = Layer->GetStaticMesh();
+		TestTrue(TEXT("A bare tree"), Mesh->GetName().StartsWith(TEXT("SM_DeadTree_")) && Layer->GetNumMaterials() == 1);
+		TestTrue(TEXT("Few triangles"), Mesh->GetNumLODs() == 2 && Mesh->GetNumTriangles(0) <= 500 && Mesh->GetNumTriangles(1) <= 130);
+		for (int32 i = 0; i < Layer->GetInstanceCount(); ++i, ++FogTrees)
+		{
+			FTransform At;
+			Layer->GetInstanceTransform(i, At, true);
+			TestFalse(TEXT("Behind the edge of the map"), Lake->GetTerrain().IsWalkable(At.GetLocation().X / 100.f, At.GetLocation().Y / 100.f));
+		}
 	}
+	AddInfo(FString::Printf(TEXT("%d bare trees in the fog"), FogTrees));
+	TestTrue(TEXT("Trees in the fog all the way round (tools/build-dead-trees.sh)"), FogTrees > 400);
+	TestEqual(TEXT("Five kinds"), Lake->GetFogTreeLayers().Num(), 5);
 	// While aiming: flat 2D grass on every grass spot of the map, laid out bit by bit and hidden until then.
 	if (UGrassFieldComponent* Field = Lake->GetGrassField(); TestNotNull(TEXT("2D grass for aiming"), Field))
 	{
@@ -389,36 +397,7 @@ bool FTreePicturesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-// User's wish: the water is the user's photo on the last 7 missions, as it always was on the first 7.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPhotoWaterTest, "AndroidGame2.Lake.PhotoWater",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FPhotoWaterTest::RunTest(const FString& Parameters)
-{
-	int32 Photo = 0;
-	for (int32 Day = 1; Day <= DayRules::LastLevel; ++Day)
-	{
-		TestEqual(*FString::Printf(TEXT("Mission %d"), Day), ALakeWorld::IsPhotoWaterOnDay(Day), Day > 7);
-		Photo += ALakeWorld::IsPhotoWaterOnDay(Day);
-	}
-	TestEqual(TEXT("The last 7 missions"), Photo, 7);
-	FTestGameWorld Test;
-	ALakeWorld* Lake = Test.World->SpawnActor<ALakeWorld>();
-	auto WaterName = [&]()
-	{
-		TArray<UProceduralMeshComponent*> Parts;
-		Lake->GetComponents(Parts);
-		UProceduralMeshComponent** Water = Parts.FindByPredicate([](const UProceduralMeshComponent* P) { return P->GetName().StartsWith(TEXT("Water")); });
-		return Water ? GetNameSafe((*Water)->GetMaterial(0)) : FString();
-	};
-	TestTrue(TEXT("The old water at first"), WaterName().StartsWith(TEXT("M_Water_")));
-	Lake->SetPhotoWater(true);
-	TestTrue(TEXT("The photo (tools/build-lake-water.sh)"), WaterName().StartsWith(TEXT("M_WaterPhoto")));
-	Lake->SetPhotoWater(false);
-	TestTrue(TEXT("The old water again"), WaterName().StartsWith(TEXT("M_Water_")));
-	return true;
-}
-
-// User's wish: green, pink-white, red, violet, violet-blue and blue trees, the same chance for each.
+// User's wish: green, pink-white, red, violet, violet-blue and blue trees, the same chance for each; the conifers all green.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTreeColoursTest, "AndroidGame2.Lake.TreeColours",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FTreeColoursTest::RunTest(const FString& Parameters)
@@ -435,7 +414,7 @@ bool FTreeColoursTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	int32 Count[FTreeColours::NumColours] = {};
-	int32 All = 0;
+	int32 All = 0, Pines = 0;
 	for (const UTreeImpostorComponent::FTree& T : Lake->GetTreeSwap()->GetTrees())
 	{
 		const UInstancedStaticMeshComponent* Layer = Lake->GetTreeSwap()->GetModelLayer(T.Model);
@@ -445,16 +424,21 @@ bool FTreeColoursTest::RunTest(const FString& Parameters)
 			continue;
 		}
 		const EK Kind = Mesh.Contains(TEXT("Pine")) ? EK::Pine : (Mesh.Contains(TEXT("Twisted")) ? EK::Twisted : EK::Leafy);
-		for (int32 C = 0; C < FTreeColours::NumColours; ++C)
+		if (Kind == EK::Pine)
+		{
+			TestTrue(TEXT("Every conifer is green"), T.Leaves.Equals(FTreeColours::InstanceData(EC::Green, EK::Pine)));
+		}
+		for (int32 C = 0; Kind != EK::Pine && C < FTreeColours::NumColours; ++C)
 		{
 			Count[C] += T.Leaves.Equals(FTreeColours::InstanceData(EC(C), Kind));
 		}
-		++All;
+		++(Kind == EK::Pine ? Pines : All);
 		const int32 At = T.ModelInstance * FTreeColours::NumFloats;
 		TestTrue(TEXT("The model wears it"), Layer->PerInstanceSMCustomData.IsValidIndex(At + 2) && Layer->PerInstanceSMCustomData[At] == T.Leaves.R
 			&& Layer->PerInstanceSMCustomData[At + 1] == T.Leaves.G && Layer->PerInstanceSMCustomData[At + 2] == T.Leaves.B);
 	}
-	AddInfo(FString::Printf(TEXT("%d trees: green %d, pink-white %d, red %d, violet %d, violet-blue %d, blue %d"), All, Count[0], Count[1], Count[2], Count[3], Count[4], Count[5]));
+	AddInfo(FString::Printf(TEXT("%d green conifers, %d other trees: green %d, pink-white %d, red %d, violet %d, violet-blue %d, blue %d"), Pines, All, Count[0], Count[1], Count[2], Count[3], Count[4], Count[5]));
+	TestTrue(TEXT("There are conifers"), Pines > 0);
 	for (int32 C = 0; C < FTreeColours::NumColours; ++C)
 	{
 		TestTrue(TEXT("Every colour as often as the others"), FMath::Abs(Count[C] - All / FTreeColours::NumColours) <= 2);

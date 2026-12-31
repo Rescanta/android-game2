@@ -162,16 +162,11 @@ bool FLakeForestTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("Fog bank is taller than the trees"), FLakeTerrain::FogSolidMetres >= 15.f && FLakeTerrain::FogTopMetres > FLakeTerrain::FogSolidMetres);
 	// Real 3D trees in the first metres of the fog, behind the first sheet's start but clear of the boundary;
-	// the clump pictures stand behind them and in front of the solid sheet.
+	// in two rows, all in front of the solid sheet.
 	TestTrue(TEXT("3D fog trees stand past the boundary"), FLakeTerrain::FogTreesFrom > 0.f && FLakeTerrain::FogTreesTo > FLakeTerrain::FogTreesFrom);
 	TestTrue(TEXT("3D fog trees stand close together"), FLakeTerrain::FogTreeSpacingMax <= 3.5f);
-	for (const float Row : FLakeTerrain::ClumpRows)
-	{
-		TestTrue(TEXT("Clump pictures stand behind the 3D trees"), Row > FLakeTerrain::FogTreesTo + 0.5f);
-		TestTrue(TEXT("Clump pictures stand in front of the solid fog"), Row < FLakeTerrain::FogDepth - 0.3f);
-	}
-	TestTrue(TEXT("Clump pictures overlap along a row (their trees fill the middle half)"),
-		FLakeTerrain::ClumpSpacingMax < FLakeTerrain::ClumpCardWidth * 0.5f);
+	TestTrue(TEXT("The second row stands behind the first"), FLakeTerrain::FogTreesDeepFrom > FLakeTerrain::FogTreesTo);
+	TestTrue(TEXT("... and in front of the solid fog"), FLakeTerrain::FogTreesDeepTo < FLakeTerrain::FogDepth - 0.3f);
 	for (int32 i = 0; i < 180; ++i)
 	{
 		const float Theta = UE_TWO_PI * i / 180.f - UE_PI;

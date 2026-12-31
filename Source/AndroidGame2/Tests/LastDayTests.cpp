@@ -32,6 +32,7 @@
 #include "World/Crocodile.h"
 #include "World/HutArchers.h"
 #include "World/LakeWorld.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "World/TreeImpostors.h"
 
 namespace LastDayTestsLocal
@@ -519,7 +520,6 @@ bool FLastDayFireBreathersTest::RunTest(const FString& Parameters)
 {
 	namespace F = CastleSurvivalRules::FireFlyer;
 	TestEqual(TEXT("as strong as castle day 7's"), CastleSurvivalRules::DayOfWave(F::LakeWave), 7);
-	TestTrue(TEXT("no picture of trees in the fog reaches higher"), FLakeTerrain::ClumpCardHeight * 1.1f <= FLakeTerrain::FogTreeTopMetres);
 	TestTrue(TEXT("over the trees = still in the fog's thin top"), F::OverTreesM > FLakeTerrain::FogTreeTopMetres && F::OverTreesM < FLakeTerrain::FogTopMetres);
 
 	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("LakeFireWorld"));
@@ -545,14 +545,13 @@ bool FLastDayFireBreathersTest::RunTest(const FString& Parameters)
 	const FVector Origin = Lake->GetActorLocation();
 	// The real trees in the fog.
 	float Tallest = 0.f;
-	const UTreeImpostorComponent* Trees = Lake->FindComponentByClass<UTreeImpostorComponent>();
-	for (const UTreeImpostorComponent::FTree& Tree : Trees ? Trees->GetTrees() : TArray<UTreeImpostorComponent::FTree>())
+	for (const UHierarchicalInstancedStaticMeshComponent* Layer : Lake->GetFogTreeLayers())
 	{
-		const FVector2D Foot = FVector2D(Tree.Transform.GetLocation()) / 100.f;
-		const UInstancedStaticMeshComponent* Layer = Trees->GetModelLayer(Tree.Model);
-		if (Layer && T.DistanceInsideBoundary(Foot.X, Foot.Y) < 0.f)
+		for (int32 i = 0; i < Layer->GetInstanceCount(); ++i)
 		{
-			Tallest = FMath::Max(Tallest, float(Layer->GetStaticMesh()->GetBoundingBox().TransformBy(Tree.Transform).Max.Z - Tree.Transform.GetLocation().Z) / 100.f);
+			FTransform At;
+			Layer->GetInstanceTransform(i, At, true);
+			Tallest = FMath::Max(Tallest, float(Layer->GetStaticMesh()->GetBoundingBox().TransformBy(At).Max.Z - At.GetLocation().Z) / 100.f);
 		}
 	}
 	TestTrue(FString::Printf(TEXT("the tallest tree in the fog: %.1f m"), Tallest), Tallest > 5.f && Tallest <= FLakeTerrain::FogTreeTopMetres);
@@ -631,7 +630,7 @@ bool FLastDayFireBreathersTest::RunTest(const FString& Parameters)
 				continue;
 			}
 			const float Beyond = -Inside(Two[i]), Now = Frame / 30.f;
-			if (InAt[i] < 0.f && Beyond < FLakeTerrain::ClumpRows[1] + 2.f) // where the trees are
+			if (InAt[i] < 0.f && Beyond < FLakeTerrain::FogTreesDeepTo + 1.7f) // where the trees are
 			{
 				Lowest[i] = FMath::Min(Lowest[i], Feet(Two[i]));
 			}

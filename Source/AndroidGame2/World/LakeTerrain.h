@@ -95,8 +95,7 @@ struct ANDROIDGAME2_API FLakeTerrain
 
 	/**
 	 * Fog round the map: the forest past the invisible boundary stands in a fog bank that hides everything
-	 * FogDepth metres past the boundary (a few real trees close to the walkable area, flat tree pictures further
-	 * in). FogLayers = metres past the boundary of the see-through fog sheets and how much each hides; the last
+	 * FogDepth metres past the boundary (bare 3D trees stand in it). FogLayers = metres past the boundary of the see-through fog sheets and how much each hides; the last
 	 * one (at FogDepth) is solid.
 	 */
 	static constexpr float FogDepth = 7.f;
@@ -109,24 +108,18 @@ struct ANDROIDGAME2_API FLakeTerrain
 	static constexpr float FogSolidMetres = 16.f;
 	static constexpr float FogTopMetres = 30.f;
 	/**
-	 * Trees in the fog: real 3D trees (downloaded models, drawn as pictures only when far away) stand between
-	 * FogTreesFrom and FogTreesTo metres past the boundary, every FogTreeSpacing* metres along it; behind them,
-	 * rows of pictures of dense 5-tree clumps (T_TreeClumps, tools/art/tree_clumps.py: 8 pictures, each framing
-	 * ClumpCardWidth x ClumpCardHeight metres) at ClumpRows metres, ClumpSpacing* metres apart (they overlap).
+	 * Trees in the fog: bare, dead 3D trees (/Game/DeadTree, tools/art/dead_trees.py), no pictures (from the side those looked squashed):
+	 * a row between FogTreesFrom and FogTreesTo metres past the boundary, one every FogTreeSpacing* metres along it, and a second one
+	 * deeper in, FogTreesDeepFrom to FogTreesDeepTo, just in front of the solid sheet.
 	 */
 	static constexpr float FogTreesFrom = 0.4f;
 	static constexpr float FogTreesTo = 3.6f;
+	static constexpr float FogTreesDeepFrom = 4.3f;
+	static constexpr float FogTreesDeepTo = 6.5f;
 	static constexpr float FogTreeSpacingMin = 1.8f;
 	static constexpr float FogTreeSpacingMax = 3.f;
-	static constexpr int32 NumClumpRows = 2;
-	static constexpr float ClumpRows[NumClumpRows] = { 4.6f, 6.2f };
-	static constexpr int32 NumClumpPictures = 8;
-	static constexpr float ClumpCardWidth = 32.f;
-	static constexpr float ClumpCardHeight = 16.f;
 	/** No tree in the fog is higher than this above its ground (test LastDay.FireBreathers): lower than the fog's own top. */
 	static constexpr float FogTreeTopMetres = 18.5f;
-	static constexpr float ClumpSpacingMin = 8.f;
-	static constexpr float ClumpSpacingMax = 12.f;
 	/**
 	 * The lake drops off steeply: from the shore lip it reaches LakeFloorDepth within ShoreBandMetres of the shoreline
 	 * and stays there (flat). Only that band has a real lake bed and detailed water; further out the water is one flat

@@ -1,4 +1,4 @@
-"""Blender helper: the far-away tree pictures (tree_views.py, tree_clumps.py) wear the same bark as the trees in the game:
+"""Blender helper: the far-away tree pictures (tree_views.py) wear the same bark as the trees in the game:
 the user's photo (T_QT_Bark, made by old_tree.py) x the tint of MI_QT_Bark (TINT, build_content.py uses it too)."""
 import os
 
