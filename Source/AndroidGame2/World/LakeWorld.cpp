@@ -1746,7 +1746,7 @@ void ALakeWorld::BuildVegetation()
 	const FLakeTerrain::FFrame Yard = Terrain.YardFrame();
 
 	// Downloaded trees (each tree one mesh: bark + leaves, LODs further away), one instanced component per model.
-	// Kinds: 0 leafy meadow tree, 1 pink blossom (twisted tree), 2 pine (none on the Lake any more).
+	// Kinds: 0 leafy meadow tree, 1 pink blossom (twisted tree), 2 pine (NumSpruces on the Lake).
 	const bool bNice = NiceLeafy.Num() > 0 && NicePine.Num() > 0 && NiceTwisted.Num() > 0 && MatNiceBark && MatNiceLeaves;
 	TMap<UStaticMesh*, TArray<FTransform>> NiceT, FogT, FogPictureT; // (FogT: the bare trees in the fog, FogPictureT: those behind them, only pictures)
 	TArray<FTransform> TrunkCollideT; // invisible trunks so the player and creatures bump into the trees
@@ -2004,6 +2004,74 @@ void ALakeWorld::BuildVegetation()
 		{
 			AddTree(P, Rng.FRandRange(8.f, 11.f), Rng.FRandRange(2.8f, 3.6f));
 		}
+	}
+
+	// User's wish: hardly any tree close to the fog, and 10 green spruces. Own random stream, so all the others stay where they are.
+	if (bNice)
+	{
+		FRandomStream SpotRng(Seed + 71);
+		// A free place on the open meadow, far from the fog, near this angle round the lake.
+		auto FreeSpot = [&](float Theta, float Spread, FVector2D& Out)
+		{
+			for (int32 Try = 0; Try < 1500; ++Try)
+			{
+				const float A = Theta + SpotRng.FRandRange(-1.f, 1.f) * Spread * (1.f + Try / 100.f);
+				const float Far = Terrain.BoundaryDistance(A) - FarFromFogMetres;
+				const float S = SpotRng.FRandRange(8.f, FMath::Max(Far, 9.f));
+				const FVector2D P = Terrain.PointAt(A, S);
+				if (S > Far || Terrain.DistanceInsideBoundary(P.X, P.Y) < FarFromFogMetres || InYardReserve(P) || FMath::Abs(S - Terrain.PathOffset(A)) < 4.f
+					|| Terrain.IsNearHut(P.X, P.Y, 5.f) || Terrain.IsNearLakeCastle(P.X, P.Y, 5.f) || Terrain.IsInLakeCastleVista(P.X, P.Y))
+				{
+					continue;
+				}
+				auto Near = [&P](const FVector& At, float Metres) { return FVector2D::DistSquared(P, FVector2D(At) / M) < FMath::Square(Metres); };
+				bool bFree = true;
+				for (const FTransform& T : TrunkCollideT) { bFree &= !Near(T.GetLocation(), 7.f); }
+				for (const TArray<FTransform>& Kind : RockT)
+				{
+					for (const FTransform& T : Kind) { bFree &= !Near(T.GetLocation(), 2.5f); }
+				}
+				for (const TPair<int32, FTransform>& Big : BigStoneT) { bFree &= !Near(Big.Value.GetLocation(), 4.f); }
+				for (const FVector2D& Fire : Terrain.FirePlaces()) { bFree &= FVector2D::Distance(P, Fire) > 6.f; }
+				if (bFree)
+				{
+					Out = P;
+					return true;
+				}
+			}
+			return false;
+		};
+		int32 Close = 0, Moved = 0;
+		for (TPair<UStaticMesh*, TArray<FTransform>>& Pair : NiceT)
+		{
+			for (FTransform& T : Pair.Value)
+			{
+				const FVector Old = T.GetLocation();
+				const FVector2D P = FVector2D(Old) / M;
+				FVector2D To;
+				float Theta = 0.f;
+				Terrain.ShoreDistance(P.X, P.Y, &Theta);
+				if (Terrain.DistanceInsideBoundary(P.X, P.Y) >= CloseToFogMetres || Close++ < TreesLeftAtFog || !FreeSpot(Theta, 0.05f, To))
+				{
+					continue;
+				}
+				FTransform* Trunk = TrunkCollideT.FindByPredicate([&Old](const FTransform& C) { return C.GetLocation().Equals(Old, 0.1f); });
+				T.SetLocation(GroundPoint(To, -0.1f));
+				if (Trunk) { Trunk->SetLocation(T.GetLocation()); }
+				++Moved;
+			}
+		}
+		const FRandomStream Before = Rng;
+		for (int32 i = 0; i < NumSpruces; ++i)
+		{
+			FVector2D P;
+			if (FreeSpot(-UE_PI + (i + 0.5f) * UE_TWO_PI / NumSpruces, 0.15f, P))
+			{
+				AddNiceTree(P, 2);
+			}
+		}
+		Rng = Before;
+		UE_LOG(LogLakeWorld, Log, TEXT("Trees close to the fog: %d, %d of them moved away"), Close, Moved);
 	}
 
 	// The old tree in the yard: a big one modelled round the user's photo of its bark (tools/art/old_tree.py).
@@ -2530,7 +2598,7 @@ void ALakeWorld::ApplyTreeQuality()
 {
 	if (TreeSwap)
 	{
-		TreeSwap->SetNearMetres(FGameSettings::TreeNearMetres(FGameSettings::Get().Trees));
+		TreeSwap->SetNearMetres(FGameSettings::TreeNearMetres(FGameSettings::Get().Trees, !Terrain.bCastle));
 	}
 }
 

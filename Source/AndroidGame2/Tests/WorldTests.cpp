@@ -194,6 +194,9 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 	if (TestNotNull(TEXT("Tree 3D/2D swapper exists"), Lake->GetTreeSwap()))
 	{
 		const UTreeImpostorComponent* Swap = Lake->GetTreeSwap();
+		// (HIGHEST shows full models up to 200 m, nearly the whole map: checked here with 50 m)
+		Lake->GetTreeSwap()->SetNearMetres(50.f);
+		Lake->GetTreeSwap()->Update(Lake->GetPlayerSpawnTransform().GetLocation() + FVector(0, 0, 170.f), false, FVector::ForwardVector);
 		AddInfo(FString::Printf(TEXT("Trees: %d, %d as 3D models round the spawn"), Swap->NumTrees(), Swap->Num3D()));
 		TestTrue(TEXT("Downloaded trees all have pictures"), Swap->NumTrees() > 30);
 		TestTrue(TEXT("Only the near trees are 3D"), Swap->Num3D() > 0 && Swap->Num3D() < Swap->NumTrees() / 2);
@@ -214,7 +217,7 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 			return N;
 		};
 		// User's wish: no tree outside the fog is ever a flat picture.
-		int32 Outside = 0;
+		int32 Outside = 0, AtFog = 0;
 		for (const UTreeImpostorComponent::FTree& Standing : Swap->GetTrees())
 		{
 			const FVector Spot = Standing.Transform.GetLocation() - Lake->GetActorLocation();
@@ -224,9 +227,11 @@ bool FLakeGroundCollisionTest::RunTest(const FString& Parameters)
 				const UStaticMesh* FarModel = FarLayer ? FarLayer->GetStaticMesh() : nullptr;
 				TestTrue(TEXT("A tree outside the fog stays 3D far away"), FarModel && FarModel->GetName().StartsWith(TEXT("SM_TreeFar_")));
 				++Outside;
+				AtFog += Lake->GetTerrain().DistanceInsideBoundary(Spot.X / 100.f, Spot.Y / 100.f) < ALakeWorld::CloseToFogMetres;
 			}
 		}
 		TestTrue(*FString::Printf(TEXT("%d trees outside the fog"), Outside), Outside > 40);
+		TestTrue(*FString::Printf(TEXT("Only a few of them close to the fog (user's wish): %d"), AtFog), AtFog <= ALakeWorld::TreesLeftAtFog);
 		const int32 Before = CountTrees();
 		Mut->Update(FVector(0, 0, 500000.f), false, FVector::ForwardVector);
 		TestEqual(TEXT("Far away: every tree is a picture"), Mut->Num3D(), 0);
@@ -460,7 +465,7 @@ bool FTreeColoursTest::RunTest(const FString& Parameters)
 		const EK Kind = Mesh.Contains(TEXT("Pine")) ? EK::Pine : (Mesh.Contains(TEXT("Twisted")) ? EK::Twisted : EK::Leafy);
 		if (Kind == EK::Pine)
 		{
-			TestTrue(TEXT("Every conifer is green (there are none any more)"), T.Leaves.Equals(FTreeColours::InstanceData(EC::Green, EK::Pine)));
+			TestTrue(TEXT("Every conifer is green"), T.Leaves.Equals(FTreeColours::InstanceData(EC::Green, EK::Pine)));
 		}
 		for (int32 C = 0; Kind != EK::Pine && C < FTreeColours::NumColours; ++C)
 		{
@@ -475,7 +480,7 @@ bool FTreeColoursTest::RunTest(const FString& Parameters)
 	AddInfo(FString::Printf(TEXT("%d green conifers, %d other trees: green %d, pink-white %d, red %d, violet %d, violet-blue %d, blue %d"), Pines, All, Count[0], Count[1], Count[2], Count[3], Count[4], Count[5]));
 	AddInfo(FString::Printf(TEXT("%d twisted, %d round leafy"), Twisted, All - Twisted));
 	TestTrue(TEXT("Mostly twisted trees, some round leafy ones (user's wish)"), Twisted > 4 * (All - Twisted) && All - Twisted >= 8);
-	TestEqual(TEXT("No conifers any more: twisted trees stand there (user's wish)"), Pines, 0);
+	TestEqual(TEXT("Green spruces (user's wish)"), Pines, ALakeWorld::NumSpruces);
 	for (int32 C = 0; C < FTreeColours::NumColours; ++C)
 	{
 		TestTrue(TEXT("Every colour as often as the others"), FMath::Abs(Count[C] - All / FTreeColours::NumColours) <= 2);

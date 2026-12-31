@@ -13,8 +13,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   the camera (`M_FogSheet`), the last solid 7 m past the boundary): bare, dead 3D trees in it (FOG TREES below), no hills. Bumpy ground (`FLakeTerrain::BumpMetres`, yard flat; no extra triangles). Big ~1 m stones by the house, across the
   lake and in 3 spots of 3 (`FLakeTerrain::BigStones`; each its own mesh + invisible BOX collider, `ALakeWorld::MakeStoneCollider` /
   `FBigStone`: the player walked through the rocks' convex hulls on the phone; meadow rocks >= 0.55 scale and yard boulders (mossy ones too) get
-  boxes too, `Lake.StonesBlock` test). Sky dome `M_Sky` (IsSky: mobile draws the SkyAtmosphere only on one). Trees are 3D only within 50 m or
-  where the sniper rifle points (`World/TreeImpostors`), flat pictures (`SM_TreeCard_<n>`) elsewhere (each tree has
+  boxes too, `Lake.StonesBlock` test). Sky dome `M_Sky` (IsSky: mobile draws the SkyAtmosphere only on one). Trees are the full 3D models only within the TREES distance or
+  where the sniper rifle points (`World/TreeImpostors`), simple 3D models (`SM_TreeFar_<n>`) elsewhere (each tree has
   its own instance in both layers, the unused one shrunk to nothing; only switching trees change, layers are never rebuilt, so nothing blinks). Grass: very dense coded tufts only in a patch centred 5 m ahead of the camera (`FGrassRingRules::AheadM`: they sink away 18-23 m in front, 8-13 m behind)
   (`World/GrassRing`: dense near / sparse far, sinks into the ground at the edge, unlit, wind sway in the vertex
   shader); tufts > 9 m from the patch's centre have a third of the blades, each wider (`SM_GrassTuftFar_*`, `tools/build-grass-tufts.sh`); WHILE AIMING, with any gun, flat 2D grass on every grass spot of the map (`World/GrassField`, laid out
@@ -59,15 +59,16 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   TREE PICTURES MUST LOOK LIKE THE 3D TREES (the user saw a tree turn into "another kind of tree" at 50 m): `tools/art/tree_views.py` renders each tree's bare colours + directions from 8 sides
   (`T_TreeViews`, `T_TreeViewsN`), `M_TreeView` turns the picture to the camera, picks the side and lets the game's own sun light it; the simpler 3D versions keep every leaf (`tree_lods.py`), and the leaves' mips keep their
   coverage. All by `tools/build-tree-views.sh`; test `Lake.TreePictures`; compare shots `80c`, `80d` with `-treenear=5` (all pictures) and `-treenear=300` (all models).
-  NO TREE OUTSIDE THE FOG IS EVER A FLAT PICTURE (user's wish, 31 Dec 2026): past the TREES setting's distance (50 / 30 / 15 m) each of them is a simple 3D model of at most 100 triangles made from its own full model
+  NO TREE OUTSIDE THE FOG IS EVER A FLAT PICTURE (user's wish, 31 Dec 2026): past the TREES setting's distance (HIGHEST 200 m, user's wish; 30 / 15 m; Castle Defence 50 / 30 / 15) each of them is a simple 3D model of at most 100 triangles made from its own full model
   (`SM_TreeFar_<n>`, `FTreeImpostorRules::FarMesh`, `tools/art/tree_far.py` -> `tools/build-tree-far.sh`: pines = jagged skirts, the others = bunches of two crossed pictures of their own leaves, `M_FoliageFar`), swapped like the pictures were
   (nothing is rebuilt). Castle Defence still uses the pictures. Compare: shots `80c`, `80d` with `-treenear=300` (full models) and `-treenear=5` (simple ones; + `-flattrees` = the old pictures); tests `Lake.TreePictures`, `Lake.GroundCollision`.
   FOG TREES (user's wish, 31 Dec 2026: simple, scary, no leaves): 5 bare, dead trees modelled from code (`tools/art/dead_trees.py` -> `tools/build-dead-trees.sh` -> `/Game/DeadTree`; 100 triangles near, 21 from ~37 m with thicker branches: user's numbers).
   ONE row of ~420 real 3D ones (`GetFogTreeLayers`), behind it, deep in the fog, a row of ~430 flat pictures of the same trees (`GetFogPictureLayers`, `dead_tree_pictures.py`, `M_DeadTreeView`; user's wish: not 850 real ones). Those pictures TURN TO THE CAMERA:
   the older fixed ones of whole clumps looked squashed from the side ("2d in a bad way").
   Shots `87i`-`87m`, `06b`.
-  SIX LEAF COLOURS (user's wish, Lake map only; `World/TreeColours.h`, test `Lake.TreeColours`): green, pink-white, red, violet, violet-blue, blue, the same chance for every leafy and twisted tree.
-  NO CONIFERS on the Lake any more (user's wish, 31 Dec 2026: all 28 became twisted trees, paid for by the triangles the fog trees save; one would be green, `FBag::DrawFor`). Of the round leafy trees 2 of every 3 became twisted too (`RoundTrees` in `BuildVegetation`): 56 twisted, 10 round. The old tree is always green.
+  SIX LEAF COLOURS (user's wish, Lake map only; `World/TreeColours.h`, test `Lake.TreeColours`): green, pink-white, red, violet, violet-blue, blue, the same chance for every leafy and twisted tree. Red = rgb(225, 33, 32), violet = rgb(129, 7, 221), violet-blue = rgb(65, 13, 204) in full sun ON SCREEN: the user's numbers; `Leaf()` is darker, the sun lightens it.
+  10 GREEN SPRUCES (the user's "eglės"; `ALakeWorld::NumSpruces`, `FBag::DrawFor`), spread round the lake. HARDLY ANY TREE CLOSE TO THE FOG (user's wish): all but 3 of those within 14 m of the edge are moved to 20 m or more from it (`CloseToFogMetres`, `FarFromFogMetres`, at the end of `BuildVegetation`).
+  The old tree is always green.
   Drawn from shuffled packs of six (`FBag`, own random streams); each tree carries its colour as 3 floats of custom instance data, read by `M_Foliage` / `M_TreeView` (0 = as the texture; a falling tree gets it as parameter `Recolour`), so no extra draw calls.
   All by `tools/build-tree-colours.sh`. Shots `80c`, `80d`, `06b`.
   BARK (user's photo `SourceArt/Reference/old_tree_bark.jpg`): EVERY tree on every map (lake, castle, fog pictures, the walking tree) wears it:
@@ -526,7 +527,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   hitscan guns + knife, never explosives / blaster / wall gun, `FWeaponSpec::CanAutoFire`; OFF = fire only with the
   FIRE button), grass quality (`High` / `Medium` / `Low` / `Lowest` = no 3D tufts, the flat grass pictures right up to the player instead, `UGrassRingComponent::SetReachesIn`), ENEMIES and TREES graphics LOW / MEDIUM / HIGHEST
   (`EGraphicsQuality`; enemies: animated less often from 35 / 45 / 60 m, no real shadows on LOW, animation throttled below
-  HIGHEST; trees: 3D within 15 / 30 / 50 m, `ALakeWorld::ApplyTreeQuality`) (`FGameSettings`, saved in GameUserSettings.ini),
+  HIGHEST; trees: full models within 15 / 30 / 200 m (Castle Defence 50), `ALakeWorld::ApplyTreeQuality`) (`FGameSettings`, saved in GameUserSettings.ini),
   RESOLUTION 504p (default: the user's Redmi Note 11 made only 14 fps at 1536x720) / 720p / 1080p / the phone's own, written as its numbers like 2400x1080 (`ScreenPixels`) (`EResolution`, `ApplyResolution` from `PlayerTick`: `r.MobileContentScaleFactor` set "by console", the only way the engine resizes the window live).
   360p (`EResolution::P360`, last because it is saved by number) = the 504p window with `r.ScreenPercentage` 71.4, so the HUD stays sharp. ADAPTIVE (default ON, `Game/AdaptiveResolution.h`, test `Game.AdaptiveResolution`):
   when the GPU needs more than 25 ms a frame only the 3D picture gets fewer pixels (never under 250 lines), and gets them back when there is room.

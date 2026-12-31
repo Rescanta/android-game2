@@ -164,6 +164,12 @@ public:
 
 	/** The grass: procedural tufts (SM_GrassTuft_<n>, M_Grass with wind) in a dense patch that follows the camera. */
 	UGrassRingComponent* GetGrassRing() const { return GrassRing; }
+	/** User's wish: trees closer to the edge than CloseToFogMetres are moved to at least FarFromFogMetres from it, all but TreesLeftAtFog. */
+	static constexpr float CloseToFogMetres = 14.f;
+	static constexpr float FarFromFogMetres = 20.f;
+	static constexpr int32 TreesLeftAtFog = 3;
+	/** Green spruces on the meadow (user's wish). */
+	static constexpr int32 NumSpruces = 10;
 	/** Which version of their model the bare trees in the fog use: 0 = by distance (100 triangles near, 21 from ~37 m, tools/art/dead_trees.py), 1 = always the simple one. */
 	static constexpr int32 FogTreeLod = 0;
 	void SetFogTreeLod(int32 Lod);

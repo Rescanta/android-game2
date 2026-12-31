@@ -4,7 +4,7 @@
 
 /**
  * The Lake map's leaf colours (user's wish): green, pink-white, red, violet, violet-blue and blue, each with the same chance on every leafy
- * and twisted tree. The conifers ("Pine"; the user's "eglės") are ALL green (none on the Lake now), and so is the old tree from the user's photo. Plain C++, unit tested. A tree carries its colour as 3 floats of custom data on its
+ * and twisted tree. The conifers ("Pine"; the user's "eglės") are ALL green (10 on the Lake), and so is the old tree from the user's photo. Plain C++, unit tested. A tree carries its colour as 3 floats of custom data on its
  * instances (3D model and picture alike), read by M_Foliage / M_TreeView: leaf colour = brightness of the texture x these; 0 = as the texture is.
  */
 struct ANDROIDGAME2_API FTreeColours
@@ -14,15 +14,15 @@ struct ANDROIDGAME2_API FTreeColours
 	static constexpr int32 NumColours = int32(EColour::Num);
 	static constexpr int32 NumFloats = 3;
 
-	/** What the leaves shall look like (linear). */
+	/** The leaves' own colour (linear); the sun makes them lighter on screen (the user's numbers themselves came out lilac: tuned on mission 1's pictures). */
 	static FLinearColor Leaf(EColour C)
 	{
 		switch (C)
 		{
 		case EColour::PinkWhite: return FLinearColor(0.786f, 0.378f, 0.535f);
-		case EColour::Red: return FLinearColor(0.30f, 0.006f, 0.006f);
-		case EColour::Violet: return FLinearColor(0.082f, 0.006f, 0.24f);
-		case EColour::VioletBlue: return FLinearColor(0.038f, 0.018f, 0.30f);
+		case EColour::Red: return FLinearColor(0.29f, 0.f, 0.f); // in full sun on screen the user's rgb(225, 33, 32)
+		case EColour::Violet: return FLinearColor(0.054f, 0.001f, 0.24f); // in full sun on screen the user's rgb(129, 7, 221)
+		case EColour::VioletBlue: return FLinearColor(0.0135f, 0.001f, 0.17f); // in full sun on screen the user's rgb(65, 13, 204)
 		case EColour::Blue: return FLinearColor(0.003f, 0.055f, 0.33f);
 		default: return FLinearColor(0.097f, 0.207f, 0.f);
 		}
