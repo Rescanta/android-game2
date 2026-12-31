@@ -3002,18 +3002,22 @@ void AFPSHUD::DrawPlayerOnMap(const FVector2D& Me, const FVector2D& Fwd, float D
 	auto At = [&](float Along, float Across) { return Me + (Fwd * Along + Side * Across) * UIScale; };
 	// What lies in front of them: a see-through cone.
 	constexpr int32 Slices = 8;
-	constexpr float ConeLength = 85.f, ConeHalfAngle = 0.6f;
+	constexpr float ConeLength = 58.f, ConeHalfAngle = 0.5f;
 	for (int32 i = 0; i < Slices; ++i)
 	{
 		const float A0 = ConeHalfAngle * (2.f * i / Slices - 1.f), A1 = ConeHalfAngle * (2.f * (i + 1) / Slices - 1.f);
-		Triangle(Me, At(FMath::Cos(A0) * ConeLength, FMath::Sin(A0) * ConeLength), At(FMath::Cos(A1) * ConeLength, FMath::Sin(A1) * ConeLength), FLinearColor(1.f, 1.f, 0.6f, 0.3f));
+		Triangle(Me, At(FMath::Cos(A0) * ConeLength, FMath::Sin(A0) * ConeLength), At(FMath::Cos(A1) * ConeLength, FMath::Sin(A1) * ConeLength), FLinearColor(0.45f, 0.85f, 1.f, 0.32f));
 	}
-	// A big yellow arrow-head with a black edge, its back hidden under the dot.
-	const float Tip = DotSize + 34.f, Half = DotSize + 9.f;
-	Triangle(At(Tip + 8.f, 0.f), At(-3.f, Half + 5.f), At(-3.f, -Half - 5.f), FLinearColor(0.f, 0.f, 0.f, 1.f));
-	Triangle(At(Tip, 0.f), At(0.f, Half), At(0.f, -Half), FLinearColor(1.f, 0.8f, 0.f, 1.f));
-	Circle(Me, (DotSize + 2.f) * UIScale, FLinearColor(1.f, 1.f, 1.f, 1.f), 20);
-	Circle(Me, DotSize * UIScale, FLinearColor(0.1f, 0.35f, 1.f, 1.f), 20);
+	// One shape: the circle, round at the back, drawn out into a beak in front (its sides touch the circle smoothly).
+	auto Drop = [&](float Radius, const FLinearColor& Color)
+	{
+		constexpr float Beak = 2.2f; // the beak's tip, in radii from the middle
+		const float Along = Radius / Beak, Across = Radius * FMath::Sqrt(1.f - 1.f / (Beak * Beak));
+		Triangle(At(Radius * Beak, 0.f), At(Along, Across), At(Along, -Across), Color);
+		Circle(Me, Radius * UIScale, Color, 24);
+	};
+	Drop(DotSize + 2.f, FLinearColor(1.f, 1.f, 1.f, 1.f));
+	Drop(DotSize, FLinearColor(0.1f, 0.35f, 1.f, 1.f));
 }
 
 void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
