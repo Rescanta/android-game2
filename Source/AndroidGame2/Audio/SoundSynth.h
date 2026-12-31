@@ -48,6 +48,8 @@ namespace SoundSynth
 
 	/** A snake's "ssssss". */
 	ANDROIDGAME2_API TArray<int16> Hiss(int32 Variant);
+	/** The golden anaconda's roar: a deep, guttural reptilian bellow fused with a ferocious hissing snarl. */
+	ANDROIDGAME2_API TArray<int16> AnacondaRoar(int32 Variant);
 
 	/** A giant mosquito's whining "nnnzzzz", exactly MosquitoBuzzSeconds long and SEAMLESS: played on a loop (every
 	 *  partial and wobble fits a whole number of cycles in it, so the end joins the start without a click). */
