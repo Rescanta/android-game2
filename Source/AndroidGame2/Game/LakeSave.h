@@ -63,6 +63,9 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	UPROPERTY() bool bDash = false;
 	UPROPERTY() bool bInstinct = false;
 	UPROPERTY() bool bRage = false;
+	UPROPERTY() bool bLandmines = false;
+	/** Where the landmines lay last (metres on the map): already there when the next mission's are laid. */
+	UPROPERTY() TArray<FVector2D> MineSpots;
 	UPROPERTY() int32 HeadhunterBonus = 0;
 	/** The soldier was hired for this day; the shop's HEAL was already used before it (the shop opens again after a load). */
 	UPROPERTY() bool bAllyHired = false;

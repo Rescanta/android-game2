@@ -1,4 +1,5 @@
 #include "UI/FPSHUD.h"
+#include "Player/Landmine.h"
 #include "UI/PhoneKeyboard.h"
 #include "Enemy/EnemyCreature.h"
 #include "World/LabyrinthLayout.h"
@@ -211,7 +212,7 @@ void AFPSHUD::SetNotice(const FString& InText, bool bGood)
 	NoticeTime = FPlatformTime::Seconds();
 }
 
-void AFPSHUD::DrawNotice(float Y)
+void AFPSHUD::DrawNotice(float Y, float X)
 {
 	const double Age = FPlatformTime::Seconds() - NoticeTime;
 	if (Notice.IsEmpty() || Age > 4.0)
@@ -219,7 +220,7 @@ void AFPSHUD::DrawNotice(float Y)
 		return;
 	}
 	const float A = FMath::Clamp(float(4.0 - Age), 0.f, 1.f);
-	Text(Notice, FVector2D(Canvas->ClipX * 0.5f, Y), 1.3f, bNoticeGood ? FLinearColor(0.5f, 1.f, 0.45f, A) : FLinearColor(1.f, 0.4f, 0.3f, A));
+	Text(Notice, FVector2D(X < 0.f ? Canvas->ClipX * 0.5f : X, Y), 1.3f, bNoticeGood ? FLinearColor(0.5f, 1.f, 0.45f, A) : FLinearColor(1.f, 0.4f, 0.3f, A));
 }
 
 void AFPSHUD::Button(const FBox2D& Rect, const FString& Label, bool bPrimary, bool bEnabled, float TextScale)
@@ -1010,6 +1011,7 @@ void AFPSHUD::DrawMenu()
 	case EMenuScreen::LabyrinthLevels: DrawLabyrinthLevels(); return;
 	case EMenuScreen::LabyrinthCode: DrawTextEntry(TEXT("SECRET CODE"), TEXT("Type a code")); return;
 	case EMenuScreen::SpecialChoice: DrawSpecialChoice(); return;
+	case EMenuScreen::Mines: DrawMines(); return;
 	case EMenuScreen::HowToPlay: DrawHowToPlay(); return;
 	case EMenuScreen::Difficulty: DrawDifficulty(); return;
 	case EMenuScreen::SurvivalMaps: DrawSurvivalMaps(); return;
@@ -1748,10 +1750,11 @@ void AFPSHUD::DrawSpecialSign(int32 Index, const FVector2D& Centre, float Radius
 	}
 	const bool bEndless = Item == EWeapon::EndlessBlaster || Item == EWeapon::EndlessWallGun || Item == EWeapon::EndlessSniper || Item == EWeapon::EndlessRifle;
 	const bool bMark = bEndless || Item == EWeapon::DeathKnife || Item == EWeapon::Headhunter || Item == EWeapon::Instinct || Item == EWeapon::Barrels;
+	const bool bMine = Item == EWeapon::Landmines; // lies low, its blast over it
 	const FWeaponPictogram& Pic = SpecialPictograms[Index];
 	// As big as fits into the round plate; a little higher when a mark stands under it.
-	const FVector2D Middle = Centre - FVector2D(0.f, bMark ? R * 0.2f : 0.f);
-	const float Fit = R * (bMark ? 1.5f : 1.66f) / FMath::Max(float(Pic.Size.Size()), 0.1f);
+	const FVector2D Middle = Centre - FVector2D(0.f, bMark ? R * 0.2f : bMine ? R * -0.42f : 0.f);
+	const float Fit = R * (bMark ? 1.5f : bMine ? 1.4f : 1.66f) / FMath::Max(float(Pic.Size.Size()), 0.1f);
 	const FLinearColor Paint = (bDark ? Red : Ink).CopyWithNewOpacity(1.f);
 	TArray<FCanvasUVTri> Tris;
 	for (const TArray<FVector2D>& Shape : Pic.Shapes)
@@ -1799,6 +1802,20 @@ void AFPSHUD::DrawSpecialSign(int32 Index, const FVector2D& Centre, float Radius
 			Line(Mark + FVector2D(Side * R * 0.035f, R * 0.17f), Mark + FVector2D(Side * R * 0.035f, R * 0.25f), FLinearColor::White, R * 0.02f);
 		}
 	}
+	else if (bMine)
+	{
+		// The blast: long and short tongues of fire fanning up from the mine.
+		const FVector2D From = Centre + FVector2D(0.f, R * 0.14f);
+		for (const float Layer : { 1.f, 0.55f })
+		{
+			for (int32 i = 0; i < 7; ++i)
+			{
+				const float A = FMath::DegreesToRadians(-72.f + 24.f * i), Long = R * (i % 2 ? 0.95f : 0.7f) * Layer * (1.f - 0.18f * FMath::Abs(FMath::Sin(A)));
+				const FVector2D Dir(FMath::Sin(A), -FMath::Cos(A)), Side(-Dir.Y, Dir.X);
+				Triangle(From + Dir * Long, From + Side * R * 0.15f * Layer, From - Side * R * 0.15f * Layer, Layer == 1.f ? Red : FLinearColor(1.f, 0.6f, 0.05f, 1.f));
+			}
+		}
+	}
 	else if (Item == EWeapon::Instinct)
 	{
 		// The map: a round one with enemies on it.
@@ -1837,7 +1854,7 @@ void AFPSHUD::DrawSpecialChoice()
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const float S = UIScale;
 	const FLinearColor Gold(1.f, 0.85f, 0.35f), Soft(0.88f, 0.88f, 0.88f, 0.95f);
-	const FString AllAtEnd = FString::Printf(TEXT("%d missions without any, then %d of them (not INSTINCT) lie on the ground near you in mission %d."),
+	const FString AllAtEnd = FString::Printf(TEXT("%d missions without any, then %d of them (not INSTINCT, not LANDMINES) lie on the ground near you in mission %d."),
 		SpecialRules::LastDay - 1, SpecialRules::NumGroundItems, SpecialRules::LastDay);
 	if (SpecialPicked == NoWeapon && !bSpecialNone)
 	{
@@ -1883,7 +1900,14 @@ void AFPSHUD::DrawSpecialChoice()
 		NewGameRect = FBox2D(P, P + Size);
 		AddButton(NewGameRect, TEXT("YES, TAKE NONE"), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::None), true);
 	}
-	else if (SpecialRules::IsForWholeGame(SpecialPicked))
+	else if (SpecialRules::HasOwnDays(SpecialPicked) && SpecialPicked != EWeapon::Instinct)
+	{
+		const FVector2D P(W * 0.5f - Size.X * 0.5f, Y);
+		NewGameRect = FBox2D(P, P + Size);
+		AddButton(NewGameRect, FString::Printf(TEXT("MISSIONS 1 - %d"), SpecialRules::LastOwnDay(SpecialPicked)), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::OwnDays), true, true, 2.f);
+		Text(TEXT("gone after that"), FVector2D(W * 0.5f, Y + Size.Y + 30.f * S), 0.95f, Soft);
+	}
+	else if (SpecialRules::HasOwnDays(SpecialPicked))
 	{
 		// Its price must be read before it is taken.
 		OutlinedText(TEXT("BUT: YOU CAN'T UPGRADE ANY WEAPON, ALL GAME!"), FVector2D(W * 0.5f, H * 0.43f), 1.7f, FLinearColor(1.f, 0.25f, 0.15f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
@@ -1899,7 +1923,7 @@ void AFPSHUD::DrawSpecialChoice()
 		}
 		const FVector2D P(W * 0.5f - Size.X * 0.5f, Y);
 		NewGameRect = FBox2D(P, P + Size);
-		AddButton(NewGameRect, FString::Printf(TEXT("ALL %d MISSIONS"), SpecialRules::LastDay), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::WholeGame), true, true, 2.f);
+		AddButton(NewGameRect, FString::Printf(TEXT("ALL %d MISSIONS"), SpecialRules::LastDay), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::OwnDays), true, true, 2.f);
 	}
 	else
 	{
@@ -3110,7 +3134,8 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 			}
 		}
 	}
-	if (Dots.Num() == 0 && Bosses.Num() == 0 && !bInstinct)
+	const TArray<const ALandmine*> Mines = ALandmine::All(GetWorld()); // (the player has to know where they are)
+	if (Dots.Num() == 0 && Bosses.Num() == 0 && Mines.Num() == 0 && !bInstinct)
 	{
 		return;
 	}
@@ -3139,6 +3164,12 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	}
 	Ring(Centre, R, FLinearColor(1.f, 1.f, 1.f, 0.7f), 3.f, 36);
 	Text(TEXT("N"), Centre + FVector2D(0.f, -R - 16.f * UIScale), 0.6f, White);
+	for (const ALandmine* Mine : Mines)
+	{
+		const FVector2D P = ToMap(Mine->GetActorLocation());
+		Circle(P, 5.5f * UIScale, FLinearColor(0.f, 0.f, 0.f, 0.85f), 12);
+		Circle(P, 4.f * UIScale, FLinearColor(1.f, 0.85f, 0.05f, 1.f), 12);
+	}
 	// Allies.
 	const FLinearColor Green(0.15f, 1.f, 0.25f, 1.f);
 	if (const AAllyFighter* F = AAllyFighter::Find(GetWorld()))

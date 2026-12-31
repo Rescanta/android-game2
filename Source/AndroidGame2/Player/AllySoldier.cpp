@@ -22,6 +22,7 @@
 #include "Player/WeaponModels.h"
 #include "World/LakeWorld.h"
 
+#include "Player/Landmine.h"
 namespace AllySoldierLocal
 {
 	constexpr float HalfHeight = 90.f;
@@ -450,6 +451,7 @@ void AAllySoldier::Shoot()
 		Barrel->Strike(); // one of the player's red barrels in the way
 	}
 	AEnemyBase::AlertAlongShot(GetWorld(), Muzzle, bHit ? FVector(Hit.ImpactPoint) : End);
+	ALandmine::ShotAlong(GetWorld(), Muzzle, bHit ? FVector(Hit.ImpactPoint) : End);
 	if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))
 	{
 		FVector TracerEnd;

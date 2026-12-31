@@ -1,6 +1,7 @@
 #include "Player/Explosives.h"
 
 #include "Game/Cover.h"
+#include "Player/Landmine.h"
 #include "Audio/GameAudio.h"
 #include "Components/PrimitiveComponent.h"
 #include "Enemy/EnemyBase.h"
@@ -200,6 +201,7 @@ void AExplosive::Blast(UWorld* World, const FVector& Center, float BlastRadius, 
 			Player->ShowBlastMarker();
 		}
 	}
+	ALandmine::BlastNear(World, Center, BlastRadius * MineRules::BlastShare);
 	BlastEffects(World, Center, BlastRadius, bBarrel);
 	if (AFPSCharacter* Thrower = Cast<AFPSCharacter>(Causer); Thrower && Thrower->IsNetworked())
 	{

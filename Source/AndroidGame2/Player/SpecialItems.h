@@ -5,23 +5,24 @@
 
 /**
  * The special items of the Lake days (plain C++, unit tested): 10 weapons, the jump boots, the dash, the chicken thighs, rage,
- * the red barrels and instinct. When a Lake game starts the player either takes NONE of them and finds them lying near the spawn on the
- * last day, or picks ONE and has it on the first 7 days or on the last 7. Instinct is different: it is for all 14 days,
- * costs all weapon upgrades, and so never lies on the ground.
+ * the red barrels, instinct and the landmines. When a Lake game starts the player either takes NONE of them and finds them lying near the spawn on the
+ * last day, or picks ONE and has it on the first 7 days or on the last 7. Two are different, they have days of their own and never
+ * lie on the ground: instinct is for all 14 days and costs all weapon upgrades, the landmines are for days 1-11.
  */
 namespace SpecialRules
 {
 	/** In the order of the choice screen (and of the spots on the ground). */
 	constexpr EWeapon Items[] = { EWeapon::EndlessBlaster, EWeapon::EndlessWallGun, EWeapon::EndlessSniper, EWeapon::EndlessRifle,
 		EWeapon::Confusion, EWeapon::WireGun, EWeapon::DeathKnife, EWeapon::SwapGun, EWeapon::DarkLaser, EWeapon::Headhunter,
-		EWeapon::JumpBoots, EWeapon::Dash, EWeapon::Thighs, EWeapon::Rage, EWeapon::Barrels, EWeapon::Instinct };
+		EWeapon::JumpBoots, EWeapon::Dash, EWeapon::Thighs, EWeapon::Rage, EWeapon::Barrels, EWeapon::Instinct, EWeapon::Landmines };
 	constexpr int32 NumItems = UE_ARRAY_COUNT(Items);
 	static_assert(NumItems == int32(EWeapon::Count) - NumNormalWeapons);
-	/** Chosen for the whole game, never for half of it, and never found on the ground. */
-	constexpr bool IsForWholeGame(EWeapon Item) { return Item == EWeapon::Instinct; }
+	/** The items that are had from day 1 to a day of their own (0 = the others): never for one half, and never found on the ground. */
+	constexpr int32 LastOwnDay(EWeapon Item) { return Item == EWeapon::Instinct ? 14 : Item == EWeapon::Landmines ? 11 : 0; }
+	constexpr bool HasOwnDays(EWeapon Item) { return LastOwnDay(Item) > 0; }
 	/** How many lie on the ground on the last day if none was chosen (the first ones of Items). */
-	constexpr int32 NumGroundItems = NumItems - 1;
-	static_assert(IsForWholeGame(Items[NumItems - 1]));
+	constexpr int32 NumGroundItems = NumItems - 2;
+	static_assert(HasOwnDays(Items[NumItems - 1]) && HasOwnDays(Items[NumItems - 2]) && !HasOwnDays(Items[NumItems - 3]));
 	/** The Lake has 14 days: the first half is days 1-7. */
 	constexpr int32 HalfDays = 7;
 	constexpr int32 LastDay = 14;
@@ -40,7 +41,7 @@ namespace SpecialRules
 		None,      // nothing until the last day, then everything
 		FirstHalf, // the item on days 1-7
 		LastHalf,  // the item on days 8-14
-		WholeGame  // the item on all days (IsForWholeGame)
+		OwnDays    // the item from day 1 to its LastOwnDay (HasOwnDays)
 	};
 
 	struct ANDROIDGAME2_API FChoice
@@ -51,7 +52,7 @@ namespace SpecialRules
 		bool TookOne() const { return Plan >= EPlan::FirstHalf && IsSpecialItem(Item); }
 		/** The chosen item is the player's on this day. */
 		bool HasItemOn(int32 Day) const;
-		/** Every special item (but the one for the whole game) lies near the spawn on this day. */
+		/** Every special item (but those with days of their own) lies near the spawn on this day. */
 		bool AllOnGroundOn(int32 Day) const { return !TookOne() && Day >= LastDay; }
 		/** This special item may be in the player's hands on this day (anything else is taken away). */
 		bool Allows(EWeapon Weapon, int32 Day) const;
@@ -133,6 +134,46 @@ namespace RageRules
 			Bonus = FMath::Max(0.f, Bonus + DeltaSeconds * (bEnemyInRange ? GainPerSecond : -LossPerSecond));
 		}
 	};
+}
+
+/** The landmines: before each mission the player chooses on a map where they lie (ALandmine, ALakeGameMode::TapMine). */
+namespace MineRules
+{
+	constexpr int32 PerMission = 5;
+	/** Everybody whose body is this close dies: enemies, allies, the player (solid things are cover). */
+	constexpr float KillCm = 800.f;
+	/** Stepped on: feet this close to its middle (past the body's own radius), and no higher or lower than this. */
+	constexpr float StepCm = 40.f;
+	constexpr float StepHeightCm = 60.f;
+	/** Its light stands this high (over the grass, whose tall stalks reach about as far); a shot that passes this close to mine or light sets it off. */
+	constexpr float LightCm = 95.f;
+	constexpr float ShotCm = 35.f;
+	/** Another blast (a rocket, a bomb, a mine next to it) sets it off within this share of its radius, this much later. */
+	constexpr float BlastShare = 0.5f;
+	constexpr float ChainSeconds = 0.15f;
+	/** Not right where the player starts, and not in the lake (metres). */
+	constexpr float FromStartMetres = 4.f;
+	constexpr float FromWaterMetres = 1.f;
+	/** A place that is taken by a stone, a tree or water: the mine goes to a free one this close to it, if there is one (metres). */
+	constexpr float NudgeMetres = 4.f;
+
+	/** Somebody with these feet and this body radius stands on the mine. */
+	inline bool IsSteppedOn(const FVector& Mine, const FVector& Feet, float Radius)
+	{
+		return FMath::Abs(Feet.Z - Mine.Z) <= StepHeightCm && FVector::DistSquared2D(Mine, Feet) <= FMath::Square(Radius + StepCm);
+	}
+	/** A shot (or whatever flies, this thick) on its way From -> To hits the mine. */
+	inline bool IsShot(const FVector& Mine, const FVector& From, const FVector& To, float ExtraCm = 0.f)
+	{
+		FVector OnShot, OnMine;
+		FMath::SegmentDistToSegmentSafe(From, To, Mine, Mine + FVector(0, 0, LightCm), OnShot, OnMine);
+		return FVector::DistSquared(OnShot, OnMine) <= FMath::Square(ShotCm + ExtraCm);
+	}
+	/** The light grows with the distance, or it couldn't be seen (and shot at) from far away. */
+	inline float LightScale(float DistanceCm) { return FMath::Clamp(DistanceCm / 1200.f, 1.f, 7.f); }
+
+	/** What a tap on the map did. */
+	enum class ETap : uint8 { Placed, Removed, AllPlaced, NoRoom };
 }
 
 /** The dash: a burst straight ahead (where the player looks, level), on the ground or in the air. */

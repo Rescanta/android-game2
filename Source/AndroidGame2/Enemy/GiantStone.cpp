@@ -2,6 +2,7 @@
 #include "Game/GameSettings.h"
 
 #include "Game/Cover.h"
+#include "Player/Landmine.h"
 #include "Ally/AllyFighter.h"
 #include "Ally/AllyGunner.h"
 #include "Audio/GameAudio.h"
@@ -147,6 +148,7 @@ void AGiantStone::Land(const FVector& Where)
 		Rest.Z = bCrumbles ? Where.Z : Ground - 8.f; // (dust where it struck, also up on a wall)
 	}
 	SetActorLocationAndRotation(Rest, FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f));
+	ALandmine::ShotAlong(GetWorld(), Rest, Rest, Radius);
 	if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))
 	{
 		FImpactInfo Dust;

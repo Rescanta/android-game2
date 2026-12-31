@@ -650,7 +650,7 @@ bool FGunnerFallenTest::RunTest(const FString& Parameters)
 		{
 			Snake->SetLength(6.f);
 			const float Before = Snake->GetMaxHealth();
-			TestEqual(TEXT("snake: as much health as a spear creature"), Before, AEnemyCreature::MaxHealthFor(EEnemyKind::Spear));
+			TestEqual(TEXT("6 m snake: as much health as a spear creature"), Before, AEnemyCreature::MaxHealthFor(EEnemyKind::Spear));
 			Snake->Tick(0.01f);
 			TestEqual(TEXT("snake: 2.25x health"), Snake->GetMaxHealth(), Before * 2.25f * FGameSettings::Get().DifficultyScale(), 0.5f);
 			Snake->Destroy();

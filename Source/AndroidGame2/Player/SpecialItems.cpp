@@ -2,12 +2,12 @@
 
 bool SpecialRules::FChoice::HasItemOn(int32 Day) const
 {
-	return TookOne() && (Plan == EPlan::WholeGame || (Plan == EPlan::FirstHalf ? Day <= HalfDays : Day > HalfDays));
+	return TookOne() && (Plan == EPlan::OwnDays ? Day <= LastOwnDay(Item) : Plan == EPlan::FirstHalf ? Day <= HalfDays : Day > HalfDays);
 }
 
 bool SpecialRules::FChoice::Allows(EWeapon Weapon, int32 Day) const
 {
-	return !IsSpecialItem(Weapon) || (AllOnGroundOn(Day) && !IsForWholeGame(Weapon)) || (HasItemOn(Day) && Weapon == Item);
+	return !IsSpecialItem(Weapon) || (AllOnGroundOn(Day) && !HasOwnDays(Weapon)) || (HasItemOn(Day) && Weapon == Item);
 }
 
 const TCHAR* SpecialRules::ShortName(EWeapon Item)
@@ -30,6 +30,7 @@ const TCHAR* SpecialRules::ShortName(EWeapon Item)
 	case EWeapon::Rage: return TEXT("RAGE");
 	case EWeapon::Barrels: return TEXT("BARRELS");
 	case EWeapon::Instinct: return TEXT("INSTINCT");
+	case EWeapon::Landmines: return TEXT("LANDMINES");
 	default: return TEXT("NONE");
 	}
 }
@@ -54,6 +55,7 @@ const TCHAR* SpecialRules::Describe(EWeapon Item)
 	case EWeapon::Rage: return TEXT("+5% damage to all enemies for every second an enemy is within 10 m of you. -20% a second while none is. Takes no weapon slot.");
 	case EWeapon::Barrels: return TEXT("6 red barrels per mission. FIRE puts one down. Hit by anything, it blows up: 10000 damage right beside it, less up to 15 m away. Keep your distance!");
 	case EWeapon::Instinct: return TEXT("+6 health every second (only +1 while your health is below 30%), and a map that always shows every enemy. Takes no weapon slot.");
+	case EWeapon::Landmines: return TEXT("Before each mission you choose 5 places on the map: a landmine lies there. It blows up when anyone steps on it or it is shot, and kills everyone within 8 m, you too. Takes no weapon slot.");
 	default: return TEXT("");
 	}
 }
@@ -67,7 +69,7 @@ TArray<EWeapon> SpecialRules::BeginDay(FArsenal& Arsenal, const FChoice& Choice,
 			Arsenal.ClearSlot(i);
 		}
 	}
-	for (const EWeapon Perk : { EWeapon::JumpBoots, EWeapon::Dash, EWeapon::Rage, EWeapon::Instinct })
+	for (const EWeapon Perk : { EWeapon::JumpBoots, EWeapon::Dash, EWeapon::Rage, EWeapon::Instinct, EWeapon::Landmines })
 	{
 		if (!Choice.Allows(Perk, Day))
 		{

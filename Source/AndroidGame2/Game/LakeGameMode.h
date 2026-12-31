@@ -286,6 +286,14 @@ public:
 	const SpecialRules::FChoice& GetSpecialChoice() const { return Special; }
 	/** CONTINUE on the briefing: the level starts (in a new Lake game HOW TO PLAY comes in between, its START calls this again). */
 	void ContinueFromBriefing();
+	/** The special item LANDMINES: after the briefing the player chooses on a map (EMenuScreen::Mines) where this mission's mines lie. */
+	bool HasLandmines() const;
+	const TArray<FVector2D>& GetMineSpots() const { return MineSpots; }
+	/** A tap on that map at Metres (the map's frame): a mine is laid there, or the one this close to it is taken away again. */
+	MineRules::ETap TapMine(const FVector2D& Metres, float RemoveWithinMetres);
+	void ClearMines() { MineSpots.Reset(); }
+	/** START on that map: on to the mission. */
+	void FinishMines();
 	void OnPlayerDied();
 	void OnEnemyKilled(AEnemyBase* Enemy);
 	/** Lake: the machine gunner died; he stays gone until a play starts again from day 1. */
@@ -663,6 +671,10 @@ private:
 	bool bShopAfterChoice = false; // the start shop comes once the special item is chosen
 	/** A new Lake game: its first briefing goes on to EMenuScreen::HowToPlay before the mission starts. */
 	bool bHowToPlayDue = false;
+	/** LANDMINES: where they lie this mission (metres), kept as a proposal for the next one; the map is still to be shown after the briefing. */
+	TArray<FVector2D> MineSpots;
+	bool bMinesDue = false;
+	void LayMines();
 	float DeathTime = 0.f;
 	float MenuPan = 0.f;
 	int32 PerfFrames = 0;

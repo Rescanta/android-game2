@@ -2,6 +2,7 @@
 #include "Ally/AllyGrip.h"
 
 #include "Game/Cover.h"
+#include "Player/Landmine.h"
 #include "Ally/AllyLook.h"
 #include "AIController.h"
 #include "Ally/AllyFighter.h"
@@ -496,6 +497,7 @@ void AAllyGunner::Fire()
 		Barrel->Strike(); // one of the player's red barrels in the way
 	}
 	AEnemyBase::AlertAlongShot(GetWorld(), Start, bHit ? FVector(Hit.ImpactPoint) : End);
+	ALandmine::ShotAlong(GetWorld(), Start, bHit ? FVector(Hit.ImpactPoint) : End);
 	++ShotCount;
 	if (AShotEffects* Fx = AShotEffects::Get(GetWorld()); Fx && ShotCount % 2 == 0)
 	{

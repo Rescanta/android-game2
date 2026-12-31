@@ -6,6 +6,7 @@
 #include "World/CinematicShadows.h"
 
 #include "AIController.h"
+#include "Player/Landmine.h"
 #include "Animation/AnimSequence.h"
 #include "Audio/GameAudio.h"
 #include "Components/CapsuleComponent.h"
@@ -116,7 +117,7 @@ bool AAllyFighter::IsFromEnemy(const AActor* Causer)
 	{
 		return false;
 	}
-	return Causer->IsA<AEnemyBase>() || (Causer->GetInstigator() && Causer->GetInstigator()->IsA<AEnemyBase>())
+	return Causer->IsA<AEnemyBase>() || Causer->IsA<ALandmine>() || (Causer->GetInstigator() && Causer->GetInstigator()->IsA<AEnemyBase>())
 		|| (Causer->GetOwner() && Causer->GetOwner()->IsA<AEnemyBase>());
 }
 
@@ -525,6 +526,7 @@ void AAllyFighter::FireShotgun()
 			Barrel->Strike(); // one of the player's red barrels in the way
 		}
 		AEnemyBase::AlertAlongShot(GetWorld(), Start, bHit ? FVector(Hit.ImpactPoint) : End);
+		ALandmine::ShotAlong(GetWorld(), Start, bHit ? FVector(Hit.ImpactPoint) : End);
 		if (Fx && i % 3 == 0) // a few tracers are enough to read
 		{
 			FVector TracerEnd;

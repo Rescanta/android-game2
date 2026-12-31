@@ -84,19 +84,22 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSpecialChoiceTest, "AndroidGame2.Special.Choic
 bool FSpecialChoiceTest::RunTest(const FString& Parameters)
 {
 	using namespace SpecialItemTestsLocal;
-	TestEqual(TEXT("16 special items"), SpecialRules::NumItems, 16);
+	TestEqual(TEXT("17 special items"), SpecialRules::NumItems, 17);
 	TestEqual(TEXT("The Lake's last day"), SpecialRules::LastDay, LevelPlans::MaxLakeDays);
 	TestEqual(TEXT("Two halves"), SpecialRules::HalfDays * 2, SpecialRules::LastDay);
 
 	for (int32 Day = 1; Day <= SpecialRules::LastDay; ++Day)
 	{
-		// None: nothing for 13 days, all but instinct on the ground on day 14 (an old save without a choice too).
+		// None: nothing for 13 days, all but instinct and the landmines on the ground on day 14 (an old save without a choice too).
 		for (const EPlan Plan : { EPlan::None, EPlan::NotChosen })
 		{
 			FArsenal A = FArsenal::Starting();
 			const TArray<EWeapon> Ground = SpecialRules::BeginDay(A, Choice(Plan), Day);
 			TestEqual(FString::Printf(TEXT("None: on the ground on day %d"), Day), Ground.Num(), Day == 14 ? SpecialRules::NumGroundItems : 0);
-			TestFalse(TEXT("None: never instinct"), Ground.Contains(EWeapon::Instinct) || Choice(Plan).Allows(EWeapon::Instinct, Day));
+			for (const EWeapon Never : { EWeapon::Instinct, EWeapon::Landmines })
+			{
+				TestFalse(TEXT("None: never instinct or landmines"), Ground.Contains(Never) || Choice(Plan).Allows(Never, Day));
+			}
 			TestEqual(TEXT("None: nothing handed over"), A.NumCarried(), 1);
 			TestFalse(TEXT("None: no boots, no dash"), A.bJumpBoots || A.bDash);
 		}
@@ -210,7 +213,7 @@ bool FInstinctTest::RunTest(const FString& Parameters)
 	{
 		FArsenal A = FArsenal::Starting();
 		int32 Money = 100000;
-		const TArray<EWeapon> Ground = SpecialRules::BeginDay(A, Choice(EPlan::WholeGame, EWeapon::Instinct), Day);
+		const TArray<EWeapon> Ground = SpecialRules::BeginDay(A, Choice(EPlan::OwnDays, EWeapon::Instinct), Day);
 		TestTrue(FString::Printf(TEXT("Had on day %d, nothing on the ground"), Day), A.bInstinct && Ground.Num() == 0);
 		TestTrue(TEXT("No upgrades"), Shop::Upgrade(A, 0, EUpgrade::Damage, Money) == Shop::EResult::NoUpgrades && Money == 100000);
 		int32 Slot = INDEX_NONE;
@@ -244,10 +247,10 @@ bool FInstinctTest::RunTest(const FString& Parameters)
 	B.bInstinct = true;
 	FLakeSaveEntry E;
 	E.StoreArsenal(B);
-	E.StoreSpecialChoice(Choice(EPlan::WholeGame, EWeapon::Instinct));
+	E.StoreSpecialChoice(Choice(EPlan::OwnDays, EWeapon::Instinct));
 	FArsenal C;
 	E.RestoreArsenal(C);
-	TestTrue(TEXT("Saved"), C.bInstinct && !C.bRage && E.GetSpecialChoice().Plan == EPlan::WholeGame && E.GetSpecialChoice().HasItemOn(14));
+	TestTrue(TEXT("Saved"), C.bInstinct && !C.bRage && E.GetSpecialChoice().Plan == EPlan::OwnDays && E.GetSpecialChoice().HasItemOn(14));
 	return true;
 }
 

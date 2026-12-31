@@ -402,7 +402,7 @@ bool FTouchControlsTest::RunTest(const FString& Parameters)
 	T.SetTakeAvailable(false);
 	TestTrue(TEXT("Swap clear of fire"), FVector2D::Distance(T.SwitchCenter(), T.FireCenter()) > T.FireRadius() * 1.25f + T.SmallButtonRadius() * 1.3f);
 
-	// RUN toggle (left of R): one toggle per press, not a stick touch.
+	// RUN toggle (above AIM): one toggle per press, not a stick touch.
 	T.TouchBegin(7, T.RunCenter());
 	TestTrue(TEXT("Run press"), T.ConsumeRun());
 	TestFalse(TEXT("Run consumed"), T.ConsumeRun());
@@ -410,13 +410,16 @@ bool FTouchControlsTest::RunTest(const FString& Parameters)
 	T.TouchEnd(7);
 	TestTrue(TEXT("The top row is below the weapon slots, money and score"), T.RunCenter().Y - T.SmallButtonRadius() > 250.f);
 
-	// The group above FIRE: AIM beside SWAP, R above SWAP, RUN and DASH left and right of R; close, not overlapping.
+	// The group above FIRE: AIM exactly over FIRE, SWAP right of it, RUN above AIM, R above SWAP, DASH left of AIM; close, not overlapping.
 	const FVector2D Swap = T.SwitchCenter(), Rel = T.ReloadCenter();
+	const FVector2D Aim = T.AimCenter(), Fire = T.FireCenter();
+	TestTrue(TEXT("AIM exactly over the middle of FIRE"), Aim.X == Fire.X && Aim.Y < Fire.Y);
 	TestTrue(TEXT("AIM left of SWAP"), T.AimCenter().Y == Swap.Y && T.AimCenter().X < Swap.X);
 	TestTrue(TEXT("R above SWAP"), Rel.X == Swap.X && Rel.Y < Swap.Y);
-	TestTrue(TEXT("RUN | R | DASH"), T.RunCenter().Y == Rel.Y && T.DashCenter().Y == Rel.Y && T.RunCenter().X < Rel.X && Rel.X < T.DashCenter().X);
+	TestTrue(TEXT("RUN above AIM, beside R"), T.RunCenter().X == Aim.X && T.RunCenter().Y == Rel.Y);
+	TestTrue(TEXT("DASH left of AIM"), T.DashCenter().Y == Aim.Y && T.DashCenter().X < Aim.X);
 	TestTrue(TEXT("Very close, not touching"), T.GroupStep() > 2.f * T.SmallButtonRadius() && T.GroupStep() < 2.3f * T.SmallButtonRadius());
-	TestTrue(TEXT("DASH on the screen"), T.DashCenter().X + T.SmallButtonRadius() < 2400.f);
+	TestTrue(TEXT("SWAP on the screen"), Swap.X + T.SmallButtonRadius() < 2400.f);
 	// Between two buttons the nearer one gets the finger.
 	T.TouchBegin(7, Swap + (Rel - Swap) * 0.55f);
 	TestTrue(TEXT("Nearer to R: R, not SWAP"), T.ConsumeReload() && !T.ConsumeSwitch());

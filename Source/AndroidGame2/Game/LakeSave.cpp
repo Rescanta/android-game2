@@ -38,6 +38,7 @@ void FLakeSaveEntry::StoreArsenal(const FArsenal& Arsenal)
 	bDash = Arsenal.bDash;
 	bInstinct = Arsenal.bInstinct;
 	bRage = Arsenal.bRage;
+	bLandmines = Arsenal.bLandmines;
 	HeadhunterBonus = Arsenal.HeadhunterBonus;
 	Upgrades.Reset();
 	for (int32 W = 0; W < int32(EWeapon::Count); ++W)
@@ -59,7 +60,7 @@ void FLakeSaveEntry::StoreSpecialChoice(const SpecialRules::FChoice& Choice)
 SpecialRules::FChoice FLakeSaveEntry::GetSpecialChoice() const
 {
 	SpecialRules::FChoice Choice;
-	Choice.Plan = SpecialPlan <= uint8(SpecialRules::EPlan::WholeGame) ? SpecialRules::EPlan(SpecialPlan) : SpecialRules::EPlan::NotChosen;
+	Choice.Plan = SpecialPlan <= uint8(SpecialRules::EPlan::OwnDays) ? SpecialRules::EPlan(SpecialPlan) : SpecialRules::EPlan::NotChosen;
 	Choice.Item = SpecialItem < uint8(EWeapon::Count) ? EWeapon(SpecialItem) : NoWeapon;
 	return Choice;
 }
@@ -92,6 +93,7 @@ void FLakeSaveEntry::RestoreArsenal(FArsenal& Arsenal) const
 	Arsenal.bDash = bDash;
 	Arsenal.bInstinct = bInstinct;
 	Arsenal.bRage = bRage;
+	Arsenal.bLandmines = bLandmines;
 	Arsenal.HeadhunterBonus = FMath::Max(0, HeadhunterBonus);
 	// Upgrades first: the weapons are then set up with them.
 	const int32 PerWeapon = int32(EUpgrade::Count);
@@ -121,6 +123,7 @@ void FLakeSaveEntry::RestoreArsenal(FArsenal& Arsenal) const
 		Arsenal.bDash = bDash;
 		Arsenal.bInstinct = bInstinct;
 		Arsenal.bRage = bRage;
+		Arsenal.bLandmines = bLandmines;
 		return;
 	}
 	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)

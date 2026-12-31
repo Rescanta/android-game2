@@ -151,7 +151,7 @@ bool FBarrelRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Damage upgrade only"), Ups == 1 && Shop::HasUpgrade(EWeapon::Barrels, EUpgrade::Damage));
 	TestEqual(TEXT("Barrels alone are no weapon: the knife can't be sold"), A.NumWeapons(), 1);
 	TestFalse(TEXT("No auto fire"), S.CanAutoFire());
-	TestTrue(TEXT("Last in the list of weapons (saves keep them by number)"), int32(EWeapon::Barrels) == int32(EWeapon::Rage) + 1);
+	TestTrue(TEXT("Last in the list of weapons (saves keep them by number)"), int32(EWeapon::Barrels) == int32(EWeapon::Landmines) + 1);
 	TestNotNull(TEXT("Its model"), LoadObject<UStaticMesh>(nullptr, MeshPath));
 	return true;
 }

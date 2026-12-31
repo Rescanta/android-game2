@@ -53,7 +53,8 @@ public:
 
 	/** The living ally in the world, if any. */
 	static AAllyFighter* Find(const UWorld* World);
-	/** True if damage from this causer counts as coming from an enemy (its body or something it threw). */
+	/** True if damage from this causer counts as coming from an enemy (its body or something it threw; a landmine too: it
+	 *  kills anybody). */
 	static bool IsFromEnemy(const AActor* DamageCauser);
 
 private:

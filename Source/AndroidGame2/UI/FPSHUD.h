@@ -86,10 +86,14 @@ enum class EMenuButton : uint8
 	Labyrinth,       // extras / pause / victory: open the Labyrinth level grid
 	LabyrinthLevel,  // Labyrinth level grid / restart / play again: Index = level (1..TotalLevels)
 	LabyrinthPage,   // Labyrinth level grid: Index = page to turn to
+	MineMap,         // landmines' map: a tap on it (AFPSHUD::TapMineMap)
+	MineWhole,       // landmines' map: from the zoomed-in part back to the whole map
+	MineClear,       // landmines' map: take all mines away
+	MineStart,       // landmines' map: the mission starts
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, ExtrasLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps, LabyrinthCode };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, ExtrasLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps, LabyrinthCode, Mines };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
 enum class ESettingsTab : uint8 { General, Graphics };
@@ -152,6 +156,14 @@ public:
 	/** SPECIAL ITEM screen: the item picked (its days are asked next), or NONE about to be confirmed; neither = the list. */
 	EWeapon SpecialPicked = NoWeapon;
 	bool bSpecialNone = false;
+	/** LANDMINES screen (before a mission): the part of the map round MineCentre (metres) is shown bigger, to choose the exact place. */
+	bool bMineZoom = false;
+	FVector2D MineCentre = FVector2D::ZeroVector;
+	void OpenMines();
+	/** A tap on that map: the first one zooms in there, the next lays a mine (or takes one away). True = a mine was laid or taken away. */
+	bool TapMineMap(const FVector2D& ScreenPos);
+	/** Where a place on the map (metres) is on the screen, as last drawn. */
+	FVector2D MinePointOnScreen(const FVector2D& Metres) const { return MineMapRect.GetCenter() + FVector2D(Metres.Y - MineView.Y, MineView.X - Metres.X) * MinePixels; }
 	/** LOAD screen: whose saved games are listed (ESaveKind). */
 	int32 LoadTab = 0;
 	int32 ShopSlot = 0;
@@ -186,6 +198,14 @@ private:
 	/** LABYRINTH: level selection grid (any level ever reached before is playable). */
 	void DrawLabyrinthLevels();
 	void DrawSpecialChoice();
+	/** LANDMINES: the map on which the player chooses where the mines lie in this mission (UI/FPSHUDMines.cpp). */
+	void DrawMines();
+	/** The part of the map shown now: the metres at the middle of MineMapRect, and pixels per metre. North (+X) is up. */
+	FBox2D MineMapRect = FBox2D(ForceInit);
+	FVector2D MineView = FVector2D::ZeroVector;
+	float MinePixels = 1.f;
+	/** The ground from above (UI/LakePlan), painted when first shown. */
+	UPROPERTY(Transient) TObjectPtr<class UTexture2D> LakePlanTex;
 	/** Before mission 1 of a new game: thumbs and a bullet showing how to walk, look and shoot, and the AUTO FIRE button. */
 	void DrawHowToPlay();
 	/** A thumb whose tip is at Tip, coming from the direction Along (away from the tip). */
@@ -209,7 +229,7 @@ private:
 	void DrawExtrasLocked();
 	/** Store version: the privacy policy in short (store/privacy-policy.html is the full one). */
 	void DrawPrivacy();
-	void DrawNotice(float Y);
+	void DrawNotice(float Y, float X = -1.f); // X < 0: the middle of the screen
 	void DrawDayInfo(const class ALakeGameMode* GM);
 	/** Lake day 14: "Giant with bow", his health and the drumsticks he has left (top middle). */
 	void DrawBowGiantBar(const ALakeGameMode* GM);
