@@ -71,7 +71,7 @@ enum class EMenuButton : uint8
 	InfoNext,     // Info: next page / level range
 	Multi,        // survival screen: SURVIVAL MULTIPLAYER (host / join)
 	MultiHost,    // multiplayer screen: host a game on this phone
-	MultiJoin,    // multiplayer screen: type the host's IP
+	MultiJoin,    // multiplayer screen: Index 0 = type the host's IP (Wi-Fi), 1 = the code (internet)
 	ShopHeal,     // shop: +40% health
 	ShopMaxHealth,// shop: +10% max health
 	ShopCastleMap,// Castle Defence shop: the minimap
@@ -82,7 +82,7 @@ enum class EMenuButton : uint8
 	PhoneKeyboard, // code / save name: type it with the phone's own keyboard
 	ReplayDay1,   // Lake victory screen: play from day 1 keeping all weapons & money
 	DifficultyStart, // difficulty screen: the new game that asked for it begins
-	MultiMaps,    // multiplayer screen, HOST GAME: choose the map (MultiHost: Index = MultiRules::EMap)
+	MultiMaps,    // multiplayer screen, HOST GAME: Index 0 = Wi-Fi, 1 = internet; then choose the map (MultiHost: Index = MultiRules::EMap)
 	Labyrinth,       // extras / pause / victory: open the Labyrinth level grid
 	LabyrinthLevel,  // Labyrinth level grid / restart / play again: Index = level (1..TotalLevels)
 	LabyrinthPage,   // Labyrinth level grid: Index = page to turn to
@@ -93,7 +93,7 @@ enum class EMenuButton : uint8
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, ExtrasLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps, LabyrinthCode, Mines };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, ExtrasLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps, LabyrinthCode, Mines, JoinCode };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
 enum class ESettingsTab : uint8 { General, Graphics };
@@ -133,8 +133,10 @@ public:
 	EMenuScreen GetScreen() const { return Screen; }
 	bool IsSettingsOpen() const { return Screen == EMenuScreen::Settings; }
 	/** Typing a save name, a code or a Test enemy count (taps and the real keyboard go to the text). */
-	bool IsTyping() const { return Screen == EMenuScreen::Save || Screen == EMenuScreen::Codes || Screen == EMenuScreen::TestCount || Screen == EMenuScreen::JoinIp || Screen == EMenuScreen::LabyrinthCode; }
+	bool IsTyping() const { return Screen == EMenuScreen::Save || Screen == EMenuScreen::Codes || Screen == EMenuScreen::TestCount || Screen == EMenuScreen::JoinIp || Screen == EMenuScreen::JoinCode || Screen == EMenuScreen::LabyrinthCode; }
 	FString& GetTyped() { return Typed; }
+	/** HOST GAME was tapped under INTERNET, not under SAME WI-FI (the map screen comes next). */
+	bool bHostInternet = false;
 	/** The longest name / code that can be typed. */
 	static constexpr int32 MaxTyped = 24;
 	/** LABYRINTH grid: refused taps on locked levels in a row (any change of screen starts them over). */

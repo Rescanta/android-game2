@@ -125,7 +125,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   survival saves kept, `ULakeSaveGame::Trim`); loading one from the other mode reloads the right map. Offscreen:
   `SHOTS_MAP="/Game/Maps/Lake?Survival" tools/shots.sh`.
 - **SURVIVAL MULTIPLAYER** (MULTIPLAYER on the SURVIVAL screen -> HOST GAME / JOIN GAME; `Game/MultiRules.h` +
-  `Tests/MultiTests.cpp`, `Game/LakeGameState`): two phones on the same Wi-Fi, UE replication (listen server). HOST reloads
+  `Tests/MultiTests.cpp`, `Game/LakeGameState`): two phones on the same Wi-Fi or over the internet, UE replication (listen server). HOST reloads
   the map with `?listen?NewGame?Survival?Multi` and shows its IP (`AFPSHUD::GetLocalIp`); JOIN types it on a number pad
   (`EMenuScreen::JoinIp`, last IP kept in GameUserSettings `[Multiplayer] LastHostIp`) and opens `<ip>?Survival?Multi`
   (the options make the joining phone's `ALakeWorld` build the same square). The same survival waves (`SurvivalRules`),
@@ -146,6 +146,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   view-model gun is owner-only). Record `BestMultiKills` (on the SURVIVAL screen's MULTIPLAYER button). Headless check: two `UnrealEditor-Cmd
   -game -nullrhi` processes, host `"/Game/Maps/Lake?listen?NewGame?Survival?Multi"`, client `"127.0.0.1?Survival?Multi"
   -mpbot` (that player turns to the nearest creature and fires, `AFPSPlayerController::TickBot`; works on the host too; rendered offscreen under Xvfb it saves `Saved/Screenshots/mp_<client|host>_N.png`).
+  OVER THE INTERNET (user's wish, 1 Jan 2027; `Net/InternetPlay`, rules `Net/InternetRules.h`, test `Game.InternetPlay`): no server of ours, the host's phone stays the server. Unreal's networking is unchanged and talks to a socket on its own phone (`Net/LocalUdp`, 127.0.0.1);
+  `FInternetPlay` carries those packets through Epic Online Services P2P (straight, or over Epic's relay). Host = `?Internet` in the options -> no account, a random device id -> a room at Epic named after a 6-digit CODE; the friend types it (`EMenuScreen::JoinCode`). Nothing is sent to Epic before HOST / JOIN under INTERNET.
+  Epic's five values: `~/.android-keys/guns-and-monsters/epic.txt` (PRODUCT_ID, SANDBOX_ID, DEPLOYMENT_ID, CLIENT_ID, CLIENT_SECRET; never in git) -> `tools/stamp-build.sh` -> git-ignored `Net/InternetKeys.h`; without them the menu offers only Wi-Fi. PC check, two games: host `"...?listen?NewGame?Survival?Multi?Internet" -internetcode=123456 -internetnewid`, other one `-internetjoin=123456 -internetnewid -mpbot`.
   ON EVERY SURVIVAL MAP (user's wish: the same weapons, no shop): HOST GAME -> `EMenuScreen::MultiMaps` (`AFPSHUD::DrawMultiMaps`): FOG / RUINS / GRAND CASTLE (locked like the
   SURVIVAL cards) and NOTHINGNESS (the plain grey square above, always open). `MultiRules::EMap`, host option `?MultiMap=<name>`; the joining phone learns the map from the
   engine's welcome (`ALakeGameMode::GameWelcomePlayer` -> `RedirectURL`, read by `ALakeWorld::MultiMapOf`), so both phones need the same version. In multiplayer the game mode is always `bSurvival`

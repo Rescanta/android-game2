@@ -90,7 +90,9 @@ public:
 	bool ApplyLabyrinthCode(const FString& Typed);
 	/** SURVIVAL MULTIPLAYER, HOST: that map loads as a listen server (MultiRules::HostOptions); the game starts once
 	 *  player 2 has joined. */
-	void StartMultiHost(MultiRules::EMap Map);
+	void StartMultiHost(MultiRules::EMap Map, bool bOverInternet = false);
+	/** Multiplayer hosted over the internet (Net/InternetPlay) rather than Wi-Fi. */
+	bool IsInternetGame() const { return bInternet; }
 	/** Multiplayer: tells the phone that joins which map to build. */
 	virtual void GameWelcomePlayer(UNetConnection* Connection, FString& RedirectURL) override;
 	/** SURVIVAL MULTIPLAYER, JOIN: connect to the host's phone (its IP). */
@@ -556,6 +558,7 @@ private:
 	};
 	TArray<FLabyrinthTrack> LabyrinthTracks;
 	bool bMulti = false;
+	bool bInternet = false; // ("?Internet": hosted over the internet, Net/InternetPlay)
 	bool bMultiWaiting = false;
 	float MultiWaitTime = 0.f;
 	int32 MultiBest = 0;

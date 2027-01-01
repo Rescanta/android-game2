@@ -20,6 +20,9 @@
 #include "World/LakeWorld.h"
 #include "World/RuinsLayout.h"
 #include "Game/SurvivalRules.h"
+#include "Net/InternetPlay.h"
+#include "Net/InternetRules.h"
+#include "Net/LocalUdp.h"
 #include "World/LakeTerrain.h"
 
 namespace MultiTestsLocal
@@ -498,6 +501,69 @@ bool FGrandCastleNavTest::RunTest(const FString& Parameters)
 		}
 		TestTrue(FString::Printf(TEXT("breaks in (at %s)"), *W.FeetM(E).ToCompactString()), bThere);
 	}
+	return true;
+}
+
+/** Multiplayer over the internet: the code, the host's options and the tunnel's end on this phone (Epic's part needs the internet). */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FInternetPlayTest, "AndroidGame2.Game.InternetPlay", MultiTestsLocal::Flags)
+bool FInternetPlayTest::RunTest(const FString&)
+{
+	FRandomStream Rng(7);
+	TSet<FString> Codes;
+	for (int32 i = 0; i < 200; ++i)
+	{
+		const FString Code = InternetRules::MakeCode(Rng);
+		Codes.Add(Code);
+		TestEqual(TEXT("a new code is valid as it is"), InternetRules::Normalise(Code), Code);
+		TestEqual(TEXT("and as it is shown"), InternetRules::Normalise(InternetRules::Shown(Code)), Code);
+	}
+	TestTrue(TEXT("codes differ"), Codes.Num() > 195);
+	TestEqual(TEXT("shown in two halves"), InternetRules::Shown(TEXT("042917")), FString(TEXT("042 917")));
+	TestTrue(TEXT("too short"), InternetRules::Normalise(TEXT("12345")).IsEmpty());
+	TestTrue(TEXT("too long"), InternetRules::Normalise(TEXT("1234567")).IsEmpty());
+	TestTrue(TEXT("letters"), InternetRules::Normalise(TEXT("12a456")).IsEmpty());
+	const int32 RoomLen = InternetRules::RoomId(TEXT("042917")).Len();
+	TestTrue(TEXT("a room name Epic allows (4-60 characters)"), RoomLen >= 4 && RoomLen <= 60);
+
+	const FString Wifi = MultiRules::HostOptions(MultiRules::EMap::Ruins), Internet = MultiRules::HostOptions(MultiRules::EMap::Ruins, true);
+	TestFalse(TEXT("Wi-Fi: no room at Epic"), Wifi.Contains(TEXT("Internet")));
+	TestTrue(TEXT("internet: a room"), Internet.Contains(TEXT("?Internet?")));
+	TestTrue(TEXT("the same map"), Internet.EndsWith(TEXT("MultiMap=Ruins")) && Wifi.EndsWith(TEXT("MultiMap=Ruins")));
+
+	// Packets go there and back between two local sockets, whole and with the right sender.
+	FLocalUdp A, B;
+	if (!TestTrue(TEXT("sockets"), A.Open() && B.Open() && A.GetPort() != B.GetPort()))
+	{
+		return false;
+	}
+	uint8 Out[InternetRules::MaxPacket], In[InternetRules::MaxPacket];
+	for (int32 i = 0; i < InternetRules::MaxPacket; ++i)
+	{
+		Out[i] = uint8(i * 7);
+	}
+	TestTrue(TEXT("sent"), A.Send(B.GetPort(), Out, sizeof(Out)));
+	int32 From = 0, Size = 0;
+	for (int32 i = 0; i < 100 && Size == 0; ++i)
+	{
+		Size = B.Receive(In, sizeof(In), From);
+		if (Size == 0)
+		{
+			FPlatformProcess::Sleep(0.005f);
+		}
+	}
+	TestEqual(TEXT("the biggest packet arrives whole"), Size, int32(sizeof(Out)));
+	TestTrue(TEXT("unchanged"), FMemory::Memcmp(In, Out, sizeof(Out)) == 0);
+	TestEqual(TEXT("from A"), From, A.GetPort());
+	TestEqual(TEXT("nothing more"), B.Receive(In, sizeof(In), From), 0);
+
+	// Nothing starts by itself, and a wrong code never gets as far as Epic.
+	FInternetPlay& Play = FInternetPlay::Get();
+	TestTrue(TEXT("off"), Play.GetState() == FInternetPlay::EState::Off);
+	AddExpectedError(TEXT("The code has"), EAutomationExpectedErrorFlags::Contains, 0);
+	Play.Join(TEXT("12"));
+	TestTrue(TEXT("refused"), Play.GetState() == FInternetPlay::EState::Failed && !Play.GetError().IsEmpty());
+	Play.Stop();
+	TestTrue(TEXT("off again"), Play.GetState() == FInternetPlay::EState::Off);
 	return true;
 }
 

@@ -1,4 +1,5 @@
 #include "Player/FPSPlayerController.h"
+#include "Net/InternetPlay.h"
 #include "Store/StoreBilling.h"
 #include "Game/LabyrinthRules.h"
 #include "Game/SurvivalMaps.h"
@@ -414,6 +415,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		HUD->SetScreen(EMenuScreen::Multi);
 		break;
 	case EMenuButton::MultiMaps:
+		HUD->bHostInternet = Index == 1;
 		HUD->SetScreen(EMenuScreen::MultiMaps);
 		break;
 	case EMenuButton::MultiHost:
@@ -422,10 +424,17 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 			break;
 		}
 		HUD->SetScreen(EMenuScreen::None);
-		GM->StartMultiHost(MultiRules::FromIndex(Index));
+		GM->StartMultiHost(MultiRules::FromIndex(Index), HUD->bHostInternet);
 		break;
 	case EMenuButton::MultiJoin:
 	{
+		if (Index == 1)
+		{
+			FInternetPlay::Get().Stop();
+			HUD->SetScreen(EMenuScreen::JoinCode);
+			HUD->GetTyped().Reset();
+			break;
+		}
 		FString Last;
 		GConfig->GetString(TEXT("Multiplayer"), TEXT("LastHostIp"), Last, GGameUserSettingsIni);
 		HUD->SetScreen(EMenuScreen::JoinIp);
@@ -592,6 +601,12 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		if (HUD->GetScreen() == EMenuScreen::LabyrinthCode)
 		{
 			HUD->SetScreen(EMenuScreen::LabyrinthLevels);
+			break;
+		}
+		if (HUD->GetScreen() == EMenuScreen::JoinCode)
+		{
+			FInternetPlay::Get().Stop(); // (a join that is still trying)
+			HUD->SetScreen(EMenuScreen::Multi);
 			break;
 		}
 		if (HUD->GetScreen() == EMenuScreen::JoinIp || HUD->GetScreen() == EMenuScreen::MultiMaps)
@@ -842,6 +857,30 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	}
 }
 
+void AFPSPlayerController::TickInternet()
+{
+	FInternetPlay& Internet = FInternetPlay::Get();
+#if !UE_BUILD_SHIPPING
+	// Test hook: -internetjoin=CODE joins by itself (two games on one PC: -internetnewid too, the host -internetcode=CODE).
+	static bool bTried = false;
+	FString TestCode;
+	if (!bTried && GetNetMode() == NM_Standalone && FParse::Value(FCommandLine::Get(), TEXT("internetjoin="), TestCode))
+	{
+		bTried = true;
+		Internet.Join(TestCode);
+	}
+#endif
+	FString Address;
+	if (GetNetMode() == NM_Standalone && Internet.TakeJoinAddress(Address))
+	{
+		ALakeGameMode::JoinMulti(this, Address);
+	}
+	else if (GetNetMode() == NM_Client && Internet.TakeLost())
+	{
+		ConsoleCommand(TEXT("disconnect")); // back to the main menu now, not after Unreal's own minute of waiting
+	}
+}
+
 void AFPSPlayerController::SubmitTypedSoon(const FString& Text)
 {
 	PhoneText = Text;
@@ -851,6 +890,11 @@ void AFPSPlayerController::SubmitTyped()
 {
 	AFPSHUD* HUD = GetHUD<AFPSHUD>();
 	ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	if (HUD && HUD->GetScreen() == EMenuScreen::JoinCode)
+	{
+		FInternetPlay::Get().Join(HUD->GetTyped()); // (TickInternet opens the map once the phones are connected)
+		return;
+	}
 	if (HUD && HUD->GetScreen() == EMenuScreen::JoinIp)
 	{
 		const FString Ip = HUD->GetTyped().TrimStartAndEnd();
@@ -1149,6 +1193,7 @@ void AFPSPlayerController::PlayerTick(float DeltaTime)
 	{
 		TickNetClient();
 	}
+	TickInternet();
 	static const bool bBot = FParse::Param(FCommandLine::Get(), TEXT("mpbot"));
 	const ALakeGameMode* BotMode = bBot ? GetWorld()->GetAuthGameMode<ALakeGameMode>() : nullptr;
 	if (bBot && (!bMenu || (BotMode && BotMode->GetMatchState() == ELakeMatchState::Dead)))

@@ -1,4 +1,5 @@
 #include "Game/LakeGameMode.h"
+#include "Net/InternetPlay.h"
 #include "Player/Barrel.h"
 #include "Player/Landmine.h"
 #include "Player/AllySoldier.h"
@@ -165,6 +166,7 @@ void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 	// SURVIVAL MULTIPLAYER: survival waves on whichever map the host chose (ALakeWorld::MultiMapOf reads the same options).
 	bMulti = bMulti && bSurvival;
 	bMultiWaiting = bMulti;
+	bInternet = bMulti && UGameplayStatics::HasOption(Options, TEXT("Internet"));
 	FGameSettings::Get().bDifficultyApplies = HasDifficulty();
 	// "?Load=N": LOAD chosen from the death / main menu; the save is applied once the game has started.
 	if (UGameplayStatics::HasOption(Options, TEXT("Load")))
@@ -178,6 +180,14 @@ void ALakeGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 	AGameAudio::Get(GetWorld()); // starts the music
+	if (bInternet)
+	{
+		FInternetPlay::Get().Host(); // (PLAY AGAIN: still the same room)
+	}
+	else
+	{
+		FInternetPlay::Get().Stop();
+	}
 	if (const ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
 	{
 		Highscore.Score = Saves->BestScore;
@@ -535,10 +545,10 @@ void ALakeGameMode::GameWelcomePlayer(UNetConnection* Connection, FString& Redir
 	}
 }
 
-void ALakeGameMode::StartMultiHost(MultiRules::EMap Map)
+void ALakeGameMode::StartMultiHost(MultiRules::EMap Map, bool bOverInternet)
 {
 	UGameplayStatics::SetGamePaused(this, false);
-	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, MultiRules::HostOptions(Map));
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, MultiRules::HostOptions(Map, bOverInternet));
 }
 
 void ALakeGameMode::JoinMulti(UObject* WorldContext, const FString& Ip)
@@ -688,7 +698,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 		if (bMulti)
 		{
 			// PLAY AGAIN on the host: both phones go round again (player 2 follows the server travel).
-			GetWorld()->ServerTravel(FString::Printf(TEXT("/Game/Maps/%s?%s"), *UGameplayStatics::GetCurrentLevelName(this), *MultiRules::HostOptions(ALakeWorld::MultiMapOf(*GetWorld()))));
+			GetWorld()->ServerTravel(FString::Printf(TEXT("/Game/Maps/%s?%s"), *UGameplayStatics::GetCurrentLevelName(this), *MultiRules::HostOptions(ALakeWorld::MultiMapOf(*GetWorld()), bInternet)));
 			return;
 		}
 		// Clean slate: reload the map and skip the menu (the same mode again).
@@ -2845,6 +2855,22 @@ void ALakeGameMode::UpdateGameState()
 		return;
 	}
 	GS->bMulti = true;
+	if (UNetDriver* Driver = bInternet ? GetWorld()->GetNetDriver() : nullptr)
+	{
+		FInternetPlay& Internet = FInternetPlay::Get();
+		if (const TSharedPtr<const FInternetAddr> Addr = Driver->GetLocalAddr(); Addr && Addr->GetPort() > 0)
+		{
+			Internet.SetGamePort(Addr->GetPort());
+		}
+		// A friend whose line went dead is gone at once, not only after Unreal's own minute of waiting.
+		for (UNetConnection* Connection : TArray<UNetConnection*>(Driver->ClientConnections))
+		{
+			if (Connection && Connection->GetConnectionState() != USOCK_Closed && Connection->GetRemoteAddr() && Internet.IsClosedPort(Connection->GetRemoteAddr()->GetPort()))
+			{
+				Connection->Close();
+			}
+		}
+	}
 	GS->bWaiting = bMultiWaiting;
 	GS->bGameOver = MatchState == ELakeMatchState::Dead;
 	GS->bWaveCleared = IsWaveCleared();
