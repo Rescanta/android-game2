@@ -27,6 +27,7 @@ public:
 
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
 	bool IsDead() const { return Health <= 0.f; }
@@ -53,6 +54,14 @@ public:
 	void HoldForShots(FGunnerBrain::EState State, float Progress, float Speed, float Phase);
 
 private:
+	/** Dead: he falls (seen on both phones). */
+	void Fall();
+	UFUNCTION() void OnRep_Health(float OldHealth);
+	UFUNCTION() void OnRep_Net();
+	/** For a joined phone: what he is doing (the brain's state) + how many times he has stabbed or kicked, x8. */
+	UPROPERTY(ReplicatedUsing = OnRep_Net) uint8 NetBrain = 0;
+	float LastMeleeLeft = 0.f;
+	void ShowFlash();
 	bool BuildModel();
 	void BuildGear();
 	void Sense();
@@ -81,13 +90,13 @@ private:
 	FWeaponGripPtr GunGrip, GunForeEnd, KnifeGrip;
 	float AimAlpha = 0.f, RunAlpha = 0.f, AimPitch = 0.f; // how he holds the gun: at the shoulder, across the chest, else low before him
 
-	TWeakObjectPtr<AEnemyBase> Target;
+	UPROPERTY(Replicated) TWeakObjectPtr<AEnemyBase> Target;
 	FVector2D Waypoint = FVector2D::ZeroVector;
 	FVector2D Spot = FVector2D::ZeroVector;
 	float SenseTimer = 0.f;
 	FGunnerBrain Brain;
-	float MaxHealth = GunnerRules::MaxHealth;
-	float Health = GunnerRules::MaxHealth;
+	UPROPERTY(Replicated) float MaxHealth = GunnerRules::MaxHealth;
+	UPROPERTY(ReplicatedUsing = OnRep_Health) float Health = GunnerRules::MaxHealth;
 	bool bCastleAlly = false;
 	float LegTime = 0.f;
 	float HeldSpeed = 0.f, HeldPhase = 0.f;

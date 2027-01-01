@@ -27,7 +27,7 @@ namespace CastleNav
 
 	/** The zone a point (metres; Z = feet) is in. */
 	ANDROIDGAME2_API EZone ZoneAt(const FVector& FeetM);
-	/** The same for a flyer or its target: everything under the open sky of the top storey is SkyN / SkyS. */
+	/** The same for a flyer or its target: everything on the top storey but the Great Hall is SkyN / SkyS. */
 	ANDROIDGAME2_API EZone FlyZoneAt(const FVector& FeetM);
 	ANDROIDGAME2_API EStorey StoreyOf(EZone Zone);
 	ANDROIDGAME2_API float FloorOf(EZone Zone);

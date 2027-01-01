@@ -488,6 +488,27 @@ bool FLabyrinthRunTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("the door opens"), Run.Tick(M, At(3.f, 0.f), 0.1f).DoorOpened, 0);
 	Run.Tick(M, At(1.f, 0.f), 0.1f);
 	TestTrue(TEXT("for good"), Run.bOpen[Door]);
+
+	// For two: one of them opens the gate and goes through, the other one still stands in the gateway: it stays open.
+	FRun Two;
+	Two.Begin(M);
+	auto Both = [&](const FVector& A, const FVector& B) { const FVector Feet[] = { A, B }; return Two.Tick(M, MakeArrayView(Feet), 0.1f); };
+	TestEqual(TEXT("two: the second one opens it too"), Both(At(2.f, 0.f), At(0.f, 0.f)).GateOpened, Gate);
+	Both(At(1.f, 0.f), At(0.6f, 0.f));
+	TestTrue(TEXT("two: open while the other one is in the gateway"), Two.bOpen[Gate]);
+	TestEqual(TEXT("two: shuts behind both"), Both(At(1.5f, 0.f), At(0.9f, 0.f)).GateShut, Gate);
+	TestEqual(TEXT("two: one takes the key"), Both(At(3.f, 0.f), At(1.f, 0.9f)).KeyTaken, 0);
+	Both(At(3.f, 0.f), At(1.f, 0.9f));
+	TestTrue(TEXT("two: it opens the door for the other one"), Two.bOpen[Door]);
+	// What the host tells the joined phone in two numbers shows the same there.
+	FRun There;
+	There.Begin(M);
+	There.Show(uint32(Two.Held), Two.OpenBits(), 1.f);
+	TestTrue(TEXT("two: shown alike"), There.HasKey(0) && There.bOpen[Door] && !There.bOpen[Gate]);
+	for (int32 i = 1; i <= NumLevels(); ++i)
+	{
+		TestTrue(TEXT("two: every maze's gates fit into one number"), GetMaze(i).Gates.Num() <= 32);
+	}
 	return true;
 }
 

@@ -1,4 +1,7 @@
 #include "Ally/AllyGunner.h"
+#include "Ally/AllyPlayers.h"
+#include "Game/LakeGameState.h"
+#include "Net/UnrealNetwork.h"
 #include "Ally/AllyGrip.h"
 
 #include "Game/Cover.h"
@@ -83,6 +86,9 @@ namespace GunnerModel
 AAllyGunner::AAllyGunner()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	bReplicates = true;
+	bAlwaysRelevant = true;
+	SetReplicatingMovement(true);
 	AIControllerClass = AAIController::StaticClass();
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 	Tags.Add(Friendly::Tag);
@@ -192,6 +198,40 @@ bool AAllyGunner::BuildModel()
 	return true;
 }
 
+void AAllyGunner::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AAllyGunner, NetBrain);
+	DOREPLIFETIME(AAllyGunner, Target);
+	DOREPLIFETIME(AAllyGunner, MaxHealth);
+	DOREPLIFETIME(AAllyGunner, Health);
+}
+
+void AAllyGunner::OnRep_Health(float OldHealth)
+{
+	if (IsDead() && OldHealth > 0.f)
+	{
+		Fall();
+	}
+}
+
+void AAllyGunner::OnRep_Net()
+{
+	Brain.State = FGunnerBrain::EState(NetBrain & 7);
+	const bool bMelee = Brain.State == FGunnerBrain::EState::Knife || Brain.State == FGunnerBrain::EState::Kick;
+	Brain.MeleeLeft = bMelee ? GunnerRules::MeleeTime : 0.f;
+	CurrentKick = KickClips.Num() > 0 ? KickClips[(NetBrain >> 3) % KickClips.Num()] : nullptr;
+}
+
+void AAllyGunner::ShowFlash()
+{
+	if (Flash)
+	{
+		Flash->SetVisibility(true);
+		FlashTime = 0.04f;
+	}
+}
+
 void AAllyGunner::BuildGear()
 {
 	const FWeaponModelKit Kit = FWeaponModelKit::Load(this);
@@ -243,33 +283,38 @@ void AAllyGunner::BuildGear()
 float AAllyGunner::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
 	// Like the fighter: friendly fire never hurts him, only enemies do.
-	if (IsDead() || DamageAmount <= 0.f || !AAllyFighter::IsFromEnemy(DamageCauser))
+	if (IsDead() || DamageAmount <= 0.f || !HasAuthority() || !AAllyFighter::IsFromEnemy(DamageCauser))
 	{
 		return 0.f;
 	}
 	Health = FMath::Max(0.f, Health - DamageAmount);
 	if (IsDead())
 	{
-		DeathTime = GetWorld()->GetTimeSeconds();
-		Tags.Remove(Friendly::Tag);
-		GetCharacterMovement()->DisableMovement();
-		GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		if (Model)
-		{
-			Model->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		}
-		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
-		{
-			Audio->PlayDeathYell(EVoiceKind::Creature, GetActorLocation() + FVector(0, 0, 60.f));
-		}
+		Fall();
 		SetLifeSpan(8.f);
 		if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); GM && !bCastleAlly)
 		{
 			GM->OnGunnerFell();
 		}
-		UE_LOG(LogAllyGunner, Log, TEXT("Gunner fell"));
 	}
 	return DamageAmount;
+}
+
+void AAllyGunner::Fall()
+{
+	DeathTime = GetWorld()->GetTimeSeconds();
+	Tags.Remove(Friendly::Tag);
+	GetCharacterMovement()->DisableMovement();
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (Model)
+	{
+		Model->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+	{
+		Audio->PlayDeathYell(EVoiceKind::Creature, GetActorLocation() + FVector(0, 0, 60.f));
+	}
+	UE_LOG(LogAllyGunner, Log, TEXT("Gunner fell"));
 }
 
 void AAllyGunner::HoldForShots(FGunnerBrain::EState State, float Progress, float Speed, float Phase)
@@ -296,7 +341,7 @@ FVector AAllyGunner::MuzzleLocation() const
 
 void AAllyGunner::Sense()
 {
-	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	const APawn* Player = AllyPlayers::Lead(GetWorld(), 1);
 	if (!Player)
 	{
 		return;
@@ -325,7 +370,7 @@ void AAllyGunner::Sense()
 	// Who to shoot: behind the player first.
 	const FVector Eye = GetActorLocation() + FVector(0, 0, 60.f);
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(GunnerSight), false, this);
-	Params.AddIgnoredActor(Player);
+	AllyPlayers::Ignore(GetWorld(), Params);
 	if (AAllyFighter* F = AAllyFighter::Find(GetWorld()))
 	{
 		Params.AddIgnoredActor(F);
@@ -380,7 +425,17 @@ void AAllyGunner::Tick(float DeltaSeconds)
 		Animate(DeltaSeconds);
 		return;
 	}
-	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!HasAuthority())
+	{
+		Brain.MeleeLeft = FMath::Max(0.f, Brain.MeleeLeft - DeltaSeconds); // a joined phone only shows him
+		if (!IsDead() && Brain.State == FGunnerBrain::EState::Shoot && Target.IsValid() && FlashTime <= 0.f && FMath::FRand() < DeltaSeconds * 10.f)
+		{
+			ShowFlash();
+		}
+		Animate(DeltaSeconds);
+		return;
+	}
+	const APawn* Player = AllyPlayers::Lead(GetWorld(), 1);
 	if (!IsDead())
 	{
 		SenseTimer -= DeltaSeconds;
@@ -421,6 +476,9 @@ void AAllyGunner::Tick(float DeltaSeconds)
 	In.bHasTarget = Enemy != nullptr;
 	In.DistanceToTarget = Enemy ? FVector::Dist2D(Enemy->GetActorLocation(), GetActorLocation()) - Enemy->GetCapsuleComponent()->GetScaledCapsuleRadius() : 0.f;
 	const FGunnerBrain::FOutput Out = Brain.Update(DeltaSeconds, In);
+	const uint8 Strikes = (NetBrain >> 3) + (Brain.MeleeLeft > LastMeleeLeft ? 1 : 0);
+	LastMeleeLeft = Brain.MeleeLeft;
+	NetBrain = uint8(Strikes << 3) | uint8(Brain.State);
 	if (!IsDead())
 	{
 		if (Out.bMove)
@@ -478,10 +536,7 @@ void AAllyGunner::Fire()
 	const FVector Dir = FMath::VRandCone((Enemy->GetAimPoint() - Start).GetSafeNormal(), FMath::DegreesToRadians(GunnerRules::SpreadDegrees));
 	const FVector End = Start + Dir * (bCastleAlly ? 9000.f : GunnerRules::RangeCm);
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(GunnerShot), true, this);
-	if (APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
-	{
-		Params.AddIgnoredActor(Player); // never in the way of his own side
-	}
+	AllyPlayers::Ignore(GetWorld(), Params); // never in the way of his own side
 	if (AAllyFighter* F = AAllyFighter::Find(GetWorld()))
 	{
 		Params.AddIgnoredActor(F);
@@ -505,15 +560,15 @@ void AAllyGunner::Fire()
 		const FImpactInfo Impact = AShotEffects::Classify(GetWorld(), Hit, bHit, Start, End, TracerEnd);
 		Fx->FireTracer(Start, TracerEnd, Impact);
 	}
+	if (ShotCount % 2 == 0)
+	{
+		ALakeGameState::ShareAllyShot(GetWorld(), uint8(EWeapon::Pistol), Start, { bHit ? FVector(Hit.ImpactPoint) : End });
+	}
 	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()); Audio && ShotCount % 2 == 0)
 	{
 		Audio->PlayGunShotAt(EWeapon::Pistol, Start);
 	}
-	if (Flash)
-	{
-		Flash->SetVisibility(true);
-		FlashTime = 0.04f;
-	}
+	ShowFlash();
 }
 
 void AAllyGunner::LandMelee()

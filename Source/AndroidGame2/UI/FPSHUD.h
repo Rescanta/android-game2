@@ -138,6 +138,8 @@ public:
 	LabyrinthRules::FSecretTapCounter LabyrinthTaps;
 	/** Page of the level grid turned to (-1 = the one the game mode suggests; so again whenever the grid is opened). */
 	int32 LabyrinthPage = -1;
+	/** The level grid is open to HOST one of them for two. */
+	bool bLabyrinthForTwo = false;
 	/** A key of the on-screen keyboard (SHIFT decides the case). */
 	void TypeChar(TCHAR Ch);
 	/** A character exactly as given (the real keyboard). */
@@ -219,6 +221,11 @@ private:
 	void DrawBowGiantBar(const ALakeGameMode* GM);
 	/** SURVIVAL MULTIPLAYER: level / kills on the joined phone, waiting for player 2, the partner's health bar. */
 	void DrawMultiInfo(const class ALakeGameMode* GM, const class AFPSCharacter* C);
+	/** CASTLE DEFENCE / LABYRINTH for two: what the host's game mode has written on the board (FMultiBoard), the same on both phones. */
+	void DrawMultiBoard(const class ALakeGameState& GS);
+	void DrawPauseButton();
+	void DrawBossBar(const class AEnemyBase& Boss, const FString& Name, float Top, int32 Drumsticks = 0);
+	void DrawLabyrinthKeys(int32 Level, uint32 Held);
 	/** The HOST / JOIN screen (this phone's IP on it). */
 	void DrawMultiScreen();
 	/** This phone's address on the Wi-Fi (looked up once a few seconds). */

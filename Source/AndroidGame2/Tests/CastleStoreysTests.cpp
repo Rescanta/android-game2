@@ -161,7 +161,7 @@ bool FCastleNavTest::RunTest(const FString& Parameters)
 	TestTrue(FString::Printf(TEXT("the broken gate is a short cut to the roof terrace (%.0f m, shut %.0f m)"), Open, Shut), Open < 20.f && Shut > 60.f);
 
 	// Flyers: from the North sky into every room below and back out again.
-	for (int32 b = int32(EZone::RoofN); b < Count; ++b)
+	for (int32 b = int32(EZone::Hall); b < Count; ++b)
 	{
 		for (const bool bOut : { false, true })
 		{
@@ -281,7 +281,8 @@ bool FCastleStoreysFlyersTest::RunTest(const FString& Parameters)
 	Prey->GetCharacterMovement()->DisableMovement();
 	Prey->SetActorTickEnabled(false); // doesn't shoot back
 	const struct { const TCHAR* Name; FVector P; } Stops[] = {
-		{ TEXT("courtyard"), FVector(-16.f, 0.f, GroundZ) }, { TEXT("roof terrace"), FVector(-88.f, 5.f, GroundZ) }, { TEXT("yard"), FVector(-68.f, 5.f, LowZ) },
+		{ TEXT("courtyard"), FVector(-16.f, 0.f, GroundZ) }, { TEXT("great hall"), FVector(-32.8f, 1.2f, GroundZ) }, { TEXT("great hall's corner"), FVector(-38.5f, -13.f, GroundZ) },
+		{ TEXT("cloister"), FVector(8.f, 27.5f, GroundZ) }, { TEXT("roof terrace"), FVector(-88.f, 5.f, GroundZ) }, { TEXT("yard"), FVector(-68.f, 5.f, LowZ) },
 		{ TEXT("arcade"), FVector(-70.f, 24.f, MidZ) }, { TEXT("knights' hall"), FVector(-22.f, 6.f, MidZ) }, { TEXT("cellar"), FVector(-32.f, -9.f, LowZ) },
 		{ TEXT("gallery"), FVector(15.f, -22.f, MidZ) } };
 	for (const auto& Stop : Stops)

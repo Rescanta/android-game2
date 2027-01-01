@@ -10,6 +10,8 @@ const MultiRules::FMapInfo& MultiRules::Get(EMap Map)
 		{ SurvivalMaps::Get(SurvivalMaps::EMap::GrandCastle).Name, TEXT("36 dark halls"), SurvivalMaps::Get(SurvivalMaps::EMap::GrandCastle).Texture, TEXT("GrandCastle") },
 		{ SurvivalMaps::Get(SurvivalMaps::EMap::BigCastle).Name, TEXT("ancient fortress"), SurvivalMaps::Get(SurvivalMaps::EMap::BigCastle).Texture, TEXT("BigCastle") },
 		{ TEXT("NOTHINGNESS"), TEXT("plain empty square"), TEXT("/Game/UI/T_MapNothingness.T_MapNothingness"), TEXT("Nothingness") },
+		{ TEXT("CASTLE DEFENCE"), TEXT("9 days of siege"), TEXT("/Game/UI/T_MapCastle.T_MapCastle"), TEXT("CastleDefence") },
+		{ TEXT("LABYRINTH"), TEXT("find the way out"), TEXT("/Game/UI/T_MapLabyrinth.T_MapLabyrinth"), TEXT("Labyrinth") },
 	};
 	return Maps[FMath::Clamp(int32(Map), 0, NumMaps - 1)];
 }
@@ -21,6 +23,10 @@ MultiRules::EMap MultiRules::FromIndex(int32 Index)
 
 MultiRules::EMap MultiRules::FromOption(const FString& Option)
 {
+	if (Option.StartsWith(Get(EMap::Labyrinth).Option)) // (+ the maze's number)
+	{
+		return EMap::Labyrinth;
+	}
 	for (int32 i = 0; i < NumMaps; ++i)
 	{
 		if (Option.Equals(Get(EMap(i)).Option, ESearchCase::IgnoreCase))
@@ -31,9 +37,44 @@ MultiRules::EMap MultiRules::FromOption(const FString& Option)
 	return EMap::Nothingness;
 }
 
-FString MultiRules::HostOptions(EMap Map)
+int32 MultiRules::MazeFromOption(const FString& Option)
 {
-	return FString::Printf(TEXT("listen?NewGame?Survival?Multi?MultiMap=%s"), Get(Map).Option);
+	return FMath::Max(1, FCString::Atoi(*Option.RightChop(FCString::Strlen(Get(EMap::Labyrinth).Option))));
+}
+
+FString MultiRules::OptionOf(EMap Map, int32 Maze)
+{
+	return Map == EMap::Labyrinth ? FString::Printf(TEXT("%s%d"), Get(Map).Option, FMath::Max(1, Maze)) : FString(Get(Map).Option);
+}
+
+FString MultiRules::HostOptions(EMap Map, int32 Maze)
+{
+	return TEXT("listen?NewGame?Survival?Multi?MultiMap=") + OptionOf(Map, Maze);
+}
+
+FArsenal MultiRules::ArsenalOf(EMap Map)
+{
+	return Map == EMap::CastleDefence ? CastleArsenal() : Map == EMap::Labyrinth ? LabyrinthArsenal() : StartingArsenal();
+}
+
+FArsenal MultiRules::CastleArsenal()
+{
+	FArsenal A = FArsenal::Empty();
+	A.SetSlot(0, EWeapon::Pistol);
+	A.SetSlot(1, EWeapon::Knife);
+	A.SelectSlot(0);
+	return A;
+}
+
+FArsenal MultiRules::LabyrinthArsenal()
+{
+	FArsenal A = FArsenal::Empty();
+	A.SetSlot(0, EWeapon::Pistol);
+	A.SetSlot(1, EWeapon::Shotgun);
+	A.SetSlot(2, EWeapon::Rifle);
+	A.SetSlot(3, EWeapon::Knife);
+	A.SelectSlot(0);
+	return A;
 }
 
 bool MultiRules::InFogBand(const FVector2D& XY)

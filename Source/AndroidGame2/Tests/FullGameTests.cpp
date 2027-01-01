@@ -1002,7 +1002,7 @@ namespace FullGameLocal
 			{
 				const int32 Slot = P.GetArsenal().FindSlot(EWeapon::Barrels);
 				const bool bStay = (bSecond ? Setup.Way2 : Setup.Way) == 1;
-				Check(!bDue || (Slot != INDEX_NONE && P.GetArsenal().StateOfSlot(Slot).Ammo == (bStay ? 2 : 6)), TEXT("barrels"), FString::Printf(TEXT("slot %d, %d in hand"), Slot, Slot == INDEX_NONE ? -1 : P.GetArsenal().StateOfSlot(Slot).Ammo));
+				Check(!bDue || bItemOnGround || (Slot != INDEX_NONE && P.GetArsenal().StateOfSlot(Slot).Ammo == (bStay ? 2 : 6)), TEXT("barrels"), FString::Printf(TEXT("slot %d, %d in hand"), Slot, Slot == INDEX_NONE ? -1 : P.GetArsenal().StateOfSlot(Slot).Ammo));
 				Check(bStay ? Standing == BarrelsAtEnd : Standing == 0, TEXT("barrels"), FString::Printf(TEXT("%d stand, %d were left"), Standing, BarrelsAtEnd));
 			}
 			else

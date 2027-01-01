@@ -7,6 +7,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Enemy/EnemyCreature.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Game/LakeGameState.h"
 #include "Player/FPSCharacter.h"
 #include "World/LakeWorld.h"
 
@@ -45,6 +46,10 @@ void ALakeGameMode::BeginLabyrinthFoes(AFPSCharacter& Player)
 	LabyrinthTracks.Reset();
 	LabyrinthNews.Reset();
 	LabyrinthNewsLeft = 0.f;
+	if (bMulti)
+	{
+		return; // (MultiRules::LabyrinthArsenal, AFPSCharacter::BeginPlay)
+	}
 	Player.GetArsenalMutable() = LabyrinthFoes::StartingArsenal();
 	Player.GiveGrenades(LabyrinthFoes::RollGrenades(Rng));
 }
@@ -75,10 +80,14 @@ void ALakeGameMode::SayLabyrinthNews(const FString& Text, bool bGood, float Seco
 	UE_LOG(LogTemp, Log, TEXT("Labyrinth, %.0f s: %s"), LabyrinthFoeRun.Seconds, *Text);
 }
 
-bool ALakeGameMode::FindLabyrinthSpot(const ALakeWorld& Lake, const AFPSCharacter& Player, float Radius, float HalfHeight, bool bFly, const AActor* Ignore, FVector& OutFeet)
+bool ALakeGameMode::FindLabyrinthSpot(const ALakeWorld& Lake, const TArray<AFPSCharacter*>& Players, float Radius, float HalfHeight, bool bFly, const AActor* Ignore, FVector& OutFeet)
 {
 	const FLabyrinthNav& Nav = Lake.GetLabyrinthNav();
-	const FVector PlayerFeet = LabyrinthFeet(Player);
+	if (Players.Num() == 0)
+	{
+		return false;
+	}
+	const FVector PlayerFeet = LabyrinthFeet(*Players[Players.Num() > 1 ? Rng.RandRange(0, Players.Num() - 1) : 0]); // (round one of two)
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(LabyrinthSpotRoom), false, Ignore);
 	const TPair<int32, int32> Ranges[] = { { LabyrinthFoes::SpawnMinSteps, LabyrinthFoes::SpawnMaxSteps }, { 3, 60 } };
 	for (const TPair<int32, int32>& Range : Ranges)
@@ -89,7 +98,8 @@ bool ALakeGameMode::FindLabyrinthSpot(const ALakeWorld& Lake, const AFPSCharacte
 			const int32 Pick = Rng.RandRange(0, Cells.Num() - 1);
 			const FVector Feet = Lake.GetActorLocation() + Nav.CellFloor(Cells[Pick]) * 100.f;
 			Cells.RemoveAtSwap(Pick);
-			if (FVector::Dist(Feet, PlayerFeet) < LabyrinthFoes::SpawnMinMetres * 100.f || PlayerSeesBody(*GetWorld(), Player, Ignore, Feet, Radius, HalfHeight))
+			if (Players.ContainsByPredicate([&](const AFPSCharacter* P)
+				{ return FVector::Dist(Feet, LabyrinthFeet(*P)) < LabyrinthFoes::SpawnMinMetres * 100.f || PlayerSeesBody(*GetWorld(), *P, Ignore, Feet, Radius, HalfHeight); }))
 			{
 				continue;
 			}
@@ -120,7 +130,7 @@ AEnemyCreature* ALakeGameMode::PlaceLabyrinthFoe(LabyrinthFoes::EFoe Foe, const 
 	return C;
 }
 
-void ALakeGameMode::TickLabyrinthFoes(const ALakeWorld& Lake, AFPSCharacter& Player, float DeltaSeconds)
+void ALakeGameMode::TickLabyrinthFoes(const ALakeWorld& Lake, const TArray<AFPSCharacter*>& Players, float DeltaSeconds)
 {
 	using namespace LabyrinthFoes;
 	if (LabyrinthNewsLeft > 0.f && (LabyrinthNewsLeft -= DeltaSeconds) <= 0.f)
@@ -139,10 +149,16 @@ void ALakeGameMode::TickLabyrinthFoes(const ALakeWorld& Lake, AFPSCharacter& Pla
 	if (LabyrinthFoeRun.Tick(DeltaSeconds, AfterPlayer, &NewKind))
 	{
 		SayLabyrinthNews(ComingText(NewKind), false, 5.f);
-		if (Audio && NewKind != EFoe::Spear)
+		if (NewKind != EFoe::Spear && Players.Num() > 0)
 		{
 			// Heard through the walls, from somewhere in the maze.
-			Audio->PlayRoar(Player.GetActorLocation() + FVector(Rng.FRandRange(-1.f, 1.f), Rng.FRandRange(-1.f, 1.f), 0.f).GetSafeNormal() * 1500.f, NewKind == EFoe::Axe ? 1.4f : 1.f);
+			const FVector From = Players[0]->GetActorLocation() + FVector(Rng.FRandRange(-1.f, 1.f), Rng.FRandRange(-1.f, 1.f), 0.f).GetSafeNormal() * 1500.f;
+			const float Loud = NewKind == EFoe::Axe ? 1.4f : 1.f;
+			if (Audio)
+			{
+				Audio->PlayRoar(From, Loud);
+			}
+			ALakeGameState::Share(GetWorld(), ENetEvent::Roar, From, Loud);
 		}
 	}
 	LabyrinthFoeWait -= DeltaSeconds;
@@ -155,7 +171,7 @@ void ALakeGameMode::TickLabyrinthFoes(const ALakeWorld& Lake, AFPSCharacter& Pla
 		const float Half = Foe == EFoe::Axe ? AEnemyCreature::StoopCapsuleHalfHeight : 90.f * Scale;
 		FVector Feet;
 		LabyrinthFoeWait = BetweenSeconds;
-		if (FindLabyrinthSpot(Lake, Player, Radius, Half, bFly, nullptr, Feet))
+		if (FindLabyrinthSpot(Lake, Players, Radius, Half, bFly, nullptr, Feet))
 		{
 			if (AEnemyCreature* C = PlaceLabyrinthFoe(Foe, Feet, Rng.FRandRange(-180.f, 180.f), LabyrinthFoeNumber++))
 			{
@@ -195,8 +211,19 @@ void ALakeGameMode::TickLabyrinthFoes(const ALakeWorld& Lake, AFPSCharacter& Pla
 	{
 		const bool bAll = LabyrinthFoeRun.IsAllBeaten();
 		SayLabyrinthNews(bAll ? FString(AllBeatenText) : BeatenText(Beaten), true, bAll ? 8.f : 5.f);
-		Player.RefillWeapons();
-		Player.Heal(Player.GetMaxHealth() * HealShare);
+		for (AFPSCharacter* Player : Players)
+		{
+			if (bMulti)
+			{
+				Player->NewLevelRefill(); // (on the phone it belongs to; the grenades too)
+			}
+			else
+			{
+				Player->RefillWeapons();
+			}
+			Player->Heal(Player->GetMaxHealth() * HealShare);
+		}
+		ALakeGameState::Share(GetWorld(), bAll ? ENetEvent::Victory : ENetEvent::KindBeaten, FVector::ZeroVector);
 		if (Audio)
 		{
 			bAll ? Audio->PlayVictory() : Audio->PlayShop(AGameAudio::EShopSound::Upgrade);

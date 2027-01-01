@@ -988,36 +988,68 @@ namespace LabyrinthLayout
 		Lowered.Init(0.f, Maze.Gates.Num());
 	}
 
-	FRun::FEvents FRun::Tick(const FMaze& Maze, const FVector& FeetM, float DeltaSeconds)
+	uint32 FRun::OpenBits() const
+	{
+		uint32 Bits = 0;
+		for (int32 i = 0; i < FMath::Min(32, bOpen.Num()); ++i)
+		{
+			Bits |= bOpen[i] ? 1u << i : 0u;
+		}
+		return Bits;
+	}
+
+	void FRun::Show(uint32 Keys, uint32 OpenGates, float DeltaSeconds)
+	{
+		Held = int32(Keys);
+		for (int32 i = 0; i < FMath::Min(32, bOpen.Num()); ++i)
+		{
+			bOpen[i] = (OpenGates >> i & 1) != 0;
+			Lowered[i] = FMath::Clamp(Lowered[i] + (bOpen[i] ? 1.f : -1.f) * DeltaSeconds / OpenSeconds, 0.f, 1.f);
+		}
+	}
+
+	FRun::FEvents FRun::Tick(const FMaze& Maze, TArrayView<const FVector> AllFeetM, float DeltaSeconds)
 	{
 		FEvents Events;
-		const FIntPoint Cell = Maze.WorldToCell(FeetM.X, FeetM.Y);
-		const int32 Floor = Maze.FloorAt(FeetM.Z);
 		for (const FMazeKey& K : Maze.Keys)
 		{
-			if (!HasKey(K.Key) && K.Floor == Floor && FVector2D::Distance(FVector2D(FeetM), Maze.CellCenterXY(K.X, K.Y)) < KeyReachM)
+			for (const FVector& FeetM : AllFeetM)
 			{
-				Held |= 1 << K.Key;
-				Events.KeyTaken = K.Key;
+				if (!HasKey(K.Key) && K.Floor == Maze.FloorAt(FeetM.Z) && FVector2D::Distance(FVector2D(FeetM), Maze.CellCenterXY(K.X, K.Y)) < KeyReachM)
+				{
+					Held |= 1 << K.Key;
+					Events.KeyTaken = K.Key;
+				}
 			}
 		}
 		for (int32 i = 0; i < Maze.Gates.Num(); ++i)
 		{
 			const FGate& G = Maze.Gates[i];
 			const FVector2D Through(DirDX[G.Dir], DirDY[G.Dir]);
-			const FVector2D To = FVector2D(FeetM) - FVector2D(Maze.GatePos(G));
-			const float Past = FVector2D::DotProduct(To, Through), Beside = FMath::Abs(FVector2D::DotProduct(To, FVector2D(-Through.Y, Through.X)));
-			const bool bBefore = G.Floor == Floor && Cell == FIntPoint(G.X, G.Y);
-			const bool bInWay = G.Floor == Floor && Beside < CellSizeM * 0.5f && FMath::Abs(Past) < ShutPastM;
+			bool bBefore = false, bInWay = false, bNear = false, bAtDoor = false;
+			for (const FVector& FeetM : AllFeetM)
+			{
+				if (G.Floor != Maze.FloorAt(FeetM.Z))
+				{
+					continue;
+				}
+				const FIntPoint Cell = Maze.WorldToCell(FeetM.X, FeetM.Y);
+				const FVector2D To = FVector2D(FeetM) - FVector2D(Maze.GatePos(G));
+				const float Past = FVector2D::DotProduct(To, Through), Beside = FMath::Abs(FVector2D::DotProduct(To, FVector2D(-Through.Y, Through.X)));
+				const bool bHere = Cell == FIntPoint(G.X, G.Y), bThere = Cell == FIntPoint(G.X + DirDX[G.Dir], G.Y + DirDY[G.Dir]);
+				bBefore |= bHere;
+				bInWay |= Beside < CellSizeM * 0.5f && FMath::Abs(Past) < ShutPastM;
+				bNear |= bHere || bThere;
+				bAtDoor |= (bHere || bThere) && FMath::Abs(Past) < LockedHintM;
+			}
 			if (G.IsDoor())
 			{
-				const bool bNear = bBefore || (G.Floor == Floor && Cell == FIntPoint(G.X + DirDX[G.Dir], G.Y + DirDY[G.Dir]));
 				if (!bOpen[i] && bNear && HasKey(G.Key))
 				{
 					bOpen[i] = true; // for good
 					Events.DoorOpened = G.Key;
 				}
-				else if (!bOpen[i] && bNear && FMath::Abs(Past) < LockedHintM)
+				else if (!bOpen[i] && bAtDoor)
 				{
 					Events.LockedDoor = G.Key;
 				}

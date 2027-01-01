@@ -124,6 +124,8 @@ public:
 	UPROPERTY() int32 BestSurvivalKills = 0;
 	/** SURVIVAL MULTIPLAYER: most creatures killed by both players together in one game. */
 	UPROPERTY() int32 BestMultiKills = 0;
+	/** CASTLE DEFENCE by two: the last day reached together (10 = all 9 survived). */
+	UPROPERTY() int32 BestMultiCastleDay = 0;
 	/** Survival 2 (ruined arena) highscore: most spear enemies killed in one run. */
 	UPROPERTY() int32 BestSurvival2Kills = 0;
 	/** GRAND CASTLE's survival: the best score, and the time (s) and the highest floor (1-based) of that game. */

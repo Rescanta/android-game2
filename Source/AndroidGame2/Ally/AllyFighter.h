@@ -27,6 +27,7 @@ public:
 
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
 	bool IsDead() const { return Health <= 0.f; }
@@ -58,6 +59,13 @@ public:
 	static bool IsFromEnemy(const AActor* DamageCauser);
 
 private:
+	/** Dead: he falls (seen on both phones). */
+	void Fall();
+	UFUNCTION() void OnRep_Health(float OldHealth);
+	UFUNCTION() void OnRep_Net();
+	/** For a joined phone: what he is doing (the brain's state) + how many times he has swung the axe, x8. */
+	UPROPERTY(ReplicatedUsing = OnRep_Net) uint8 NetBrain = 0;
+	float LastSwingLeft = 0.f;
 	bool BuildModel();
 	void BuildGear();
 	void UpdateSense(float DeltaSeconds);
@@ -89,7 +97,7 @@ private:
 	float AimAlpha = 0.f;                         // 0 = carried across the body, 1 = at the shoulder
 	float AimPitch = 0.f;
 
-	TWeakObjectPtr<AEnemyBase> Enemy;
+	UPROPERTY(Replicated) TWeakObjectPtr<AEnemyBase> Enemy;
 	bool bEnemyVisible = false;
 	FVector2D Waypoint = FVector2D::ZeroVector;
 	float SenseTimer = 0.f;
@@ -98,8 +106,8 @@ private:
 	FName BoneHips, BoneSpine, BoneChest, BoneHead;
 	/** Facing he is turning to while standing about (FFighterIdle); NAN = none. */
 	float IdleFacing = NAN;
-	float MaxHealth = FighterRules::MaxHealth;
-	float Health = FighterRules::MaxHealth;
+	UPROPERTY(Replicated) float MaxHealth = FighterRules::MaxHealth;
+	UPROPERTY(ReplicatedUsing = OnRep_Health) float Health = FighterRules::MaxHealth;
 	int32 Shells = FighterRules::Shells;
 	bool bCastleAlly = false;
 	float ClipTime = 0.f;

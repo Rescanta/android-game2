@@ -22,6 +22,7 @@
 #include "Audio/MusicRules.h"
 #include "Enemy/BowGiant.h"
 #include "World/HutArchers.h"
+#include "World/LabyrinthLayout.h"
 #include "World/LakeCastleNav.h"
 #include "LakeGameMode.generated.h"
 
@@ -90,14 +91,23 @@ public:
 	/** The secret code: every level open for good (saved at once), no records. False = another code. */
 	bool ApplyLabyrinthCode(const FString& Typed);
 	/** SURVIVAL MULTIPLAYER, HOST: that map loads as a listen server (MultiRules::HostOptions); the game starts once
-	 *  player 2 has joined. */
-	void StartMultiHost(MultiRules::EMap Map);
+	 *  player 2 has joined. Maze: the labyrinth's. In a multiplayer game already: both phones go there together. */
+	void StartMultiHost(MultiRules::EMap Map, int32 Maze = 1);
 	/** Multiplayer: tells the phone that joins which map to build. */
 	virtual void GameWelcomePlayer(UNetConnection* Connection, FString& RedirectURL) override;
 	/** SURVIVAL MULTIPLAYER, JOIN: connect to the host's phone (its IP). */
 	static void JoinMulti(UObject* WorldContext, const FString& Ip);
 	/** This is a SURVIVAL MULTIPLAYER game (on the host; the joining phone reads ALakeGameState). */
 	bool IsMulti() const { return bMulti; }
+	/** CASTLE DEFENCE / LABYRINTH for two (LakeGameModeMulti.cpp): their screens come from ALakeGameState::Board. */
+	bool IsMultiCastle() const { return bMulti && bCastle; }
+	bool IsMultiLabyrinth() const { return bMulti && bLabyrinth; }
+	/** The last day of the siege two have reached together. */
+	int32 GetMultiCastleBest() const { return MultiCastleBest; }
+	/** The weapons of CASTLE DEFENCE laid out on the courtyard floor, those that aren't there any more. (Two players: each phone has its own.) */
+	static void LayCastlePickups(UWorld* World);
+	/** The joined phone: the labyrinth two have just got out of is beaten there too. */
+	static void RecordJoinedEscape(int32 Level, double Seconds);
 	/** Most creatures killed together in one multiplayer game (kept with the saves). */
 	int32 GetMultiBest() const { return MultiBest; }
 	/** Multiplayer: still waiting for player 2. */
@@ -190,7 +200,7 @@ public:
 	/** The Lake days (not any of the other modes). */
 	bool IsLakeCampaign() const { return !bSurvival && !bSurvival2 && !bGrandCastle && !bBigCastle && !bCastle && !bTest && !bMulti && !bLabyrinth; }
 	/** The DIFFICULTY sliders count only here (user's wish); every other mode is always at the default. */
-	bool HasDifficulty() const { return IsLakeCampaign() || bCastle; }
+	bool HasDifficulty() const { return IsLakeCampaign() || (bCastle && !bMulti); }
 	/** x every enemy's health in this mode, on top of the difficulty. */
 	float EnemyHealthFactor() const { return IsLakeCampaign() ? LevelPlans::LakeHealthFactor : LevelPlans::EnemyHealthFactor; }
 	const TestRules::FTestConfig& GetTestConfig() const { return TestConfig; }
@@ -509,10 +519,12 @@ private:
 	void TickLabyrinth(float DeltaSeconds);
 	/** Its enemies: they come by the clock out of sight not far away, and those left behind come round again (LakeGameModeLabyrinth.cpp). */
 	void BeginLabyrinthFoes(AFPSCharacter& Player);
-	void TickLabyrinthFoes(const ALakeWorld& Lake, AFPSCharacter& Player, float DeltaSeconds);
+	void TickLabyrinthFoes(const ALakeWorld& Lake, const TArray<AFPSCharacter*>& Players, float DeltaSeconds);
+	/** What opens, is taken or locked in there is written on the screen and heard. */
+	void TellLabyrinthEvents(const ALakeWorld& Lake, const LabyrinthLayout::FRun::FEvents& Events, const FVector& Where);
 	void SayLabyrinthNews(const FString& Text, bool bGood, float Seconds);
 	/** A place for a body this big (cm), MinSteps..MaxSteps cells from the player on foot, that the player can't see. */
-	bool FindLabyrinthSpot(const ALakeWorld& Lake, const AFPSCharacter& Player, float Radius, float HalfHeight, bool bFly, const AActor* Ignore, FVector& OutFeet);
+	bool FindLabyrinthSpot(const ALakeWorld& Lake, const TArray<AFPSCharacter*>& Players, float Radius, float HalfHeight, bool bFly, const AActor* Ignore, FVector& OutFeet);
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AEnemyBase>> Enemies;
@@ -568,6 +580,18 @@ private:
 	TArray<FLabyrinthTrack> LabyrinthTracks;
 	bool bMulti = false;
 	bool bMultiWaiting = false;
+	// CASTLE DEFENCE and LABYRINTH for two (LakeGameModeMulti.cpp).
+	/** Waiting for player 2, and the whole labyrinth. True: nothing else this frame. */
+	bool TickMultiTogether(float DeltaSeconds);
+	void TickMultiLabyrinth(float DeltaSeconds);
+	/** Everybody living gets this share of the full health; the fallen are back at the start. */
+	void MultiHealAndRevive(float HealShare);
+	void FillMultiBoard(class ALakeGameState& GS) const;
+	void OfferMultiCastleBest();
+	TArray<AFPSCharacter*> GetLivingPlayers() const;
+	int32 MultiCastleBest = 0;
+	float MultiFallenSeconds = 0.f;
+	FLowHealthRegen MultiRegen[MultiRules::MaxPlayers];
 	float MultiWaitTime = 0.f;
 	int32 MultiBest = 0;
 	TestRules::FTestConfig TestConfig;

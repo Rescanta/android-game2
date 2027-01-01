@@ -102,6 +102,8 @@ public:
 	/** The map of the multiplayer game this world is loaded for: the host's own "?MultiMap=", on the joining phone what
 	 *  the host told it (ALakeGameMode::GameWelcomePlayer). */
 	static MultiRules::EMap MultiMapOf(const UWorld& World);
+	/** The same with the labyrinth's maze in it (MultiRules::OptionOf). */
+	static FString MultiOptionOf(const UWorld& World);
 	/** The multiplayer map being shown. */
 	MultiRules::EMap GetMultiMap() const;
 	/** CASTLE DEFENCE: open 3D hilltop castle courtyard overlooking an alpine valley. */
@@ -113,7 +115,10 @@ public:
 	/** Which MAZE it is (the level it is in the menu: LabyrinthRules::LevelOf). */
 	int32 GetLabyrinthLevel() const { return Terrain.LabyrinthLevel; }
 	/** One frame of a labyrinth being played: keys, doors and one-way gates for a player whose feet are here (world cm). */
-	LabyrinthLayout::FRun::FEvents TickLabyrinth(const FVector& PlayerFeet, float DeltaSeconds);
+	LabyrinthLayout::FRun::FEvents TickLabyrinth(const FVector& PlayerFeet, float DeltaSeconds) { return TickLabyrinth(MakeArrayView(&PlayerFeet, 1), DeltaSeconds); }
+	LabyrinthLayout::FRun::FEvents TickLabyrinth(TArrayView<const FVector> PlayersFeet, float DeltaSeconds);
+	/** The joined phone: shows what the host's labyrinth has open and taken (bits). */
+	void ShowLabyrinth(uint32 Keys, uint32 OpenGates, float DeltaSeconds);
 	const LabyrinthLayout::FRun& GetLabyrinthRun() const { return LabyrinthRun; }
 	/** GRAND CASTLE (Survival map): full 4/4 First Floor (16,384 m², 36 torchlit halls) of a huge medieval castle. */
 	bool IsGrandCastle() const { return Terrain.bGrandCastle; }
@@ -397,6 +402,7 @@ private:
 	void LoadLabyrinthAssets();
 	void BuildLabyrinth();
 	void BuildLabyrinthGates();
+	void MoveLabyrinthGates();
 	void BuildLabyrinthProps(int32 TorchStoreys);
 	UPointLightComponent* AddLabyrinthLamp(const FVector& AtM, bool bIndoors, float Candelas, const FLinearColor& Color, float RadiusCm);
 	/** What moves (LabyrinthLayout::FRun), and per gate / key the parts that show it. */

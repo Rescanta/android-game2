@@ -247,6 +247,19 @@ void ASpearProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, U
 		return;
 	}
 	bHasHit = true;
+	if (GetNetMode() == NM_Client)
+	{
+		// Multiplayer, the joined phone's picture of it: the host's one does the hurting.
+		if (OtherActor && OtherActor->IsA<APawn>())
+		{
+			Destroy();
+			return;
+		}
+		Movement->StopMovementImmediately();
+		Collision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		SetLifeSpan(6.f);
+		return;
+	}
 	if (ABarrel* Barrel = Cast<ABarrel>(OtherActor))
 	{
 		Barrel->Strike();

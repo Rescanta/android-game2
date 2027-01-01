@@ -280,7 +280,12 @@ namespace LabyrinthLayout
 		TArray<float> Lowered;       // per gate: 0 = shut .. 1 = sunk into the ground (what is seen)
 
 		void Begin(const FMaze& Maze);
-		FEvents Tick(const FMaze& Maze, const FVector& FeetM, float DeltaSeconds);
+		FEvents Tick(const FMaze& Maze, const FVector& FeetM, float DeltaSeconds) { return Tick(Maze, MakeArrayView(&FeetM, 1), DeltaSeconds); }
+		/** Two players: keys belong to both, whoever stands at a gate opens it. */
+		FEvents Tick(const FMaze& Maze, TArrayView<const FVector> FeetM, float DeltaSeconds);
+		/** The joined phone, which only shows what the host says: the keys held and the gates open, as bits. */
+		void Show(uint32 Keys, uint32 OpenGates, float DeltaSeconds);
+		uint32 OpenBits() const;
 		bool HasKey(int32 Key) const { return (Held >> Key & 1) != 0; }
 	};
 }

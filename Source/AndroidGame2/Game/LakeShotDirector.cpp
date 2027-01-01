@@ -2690,6 +2690,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				else if (M == 32)
 				{
 					GM->SetLabyrinthPreviewForShots(LabyrinthRules::LevelOf(ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, false);
+					HUD->bLabyrinthForTwo = FParse::Param(FCommandLine::Get(), TEXT("fortwo")); // (-fortwo: the host's choice)
 					HUD->SetScreen(EMenuScreen::LabyrinthLevels);
 				}
 				else if (M == 35 || M == 36)
