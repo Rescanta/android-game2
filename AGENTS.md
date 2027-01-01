@@ -443,6 +443,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   used the weapon count of their day, so adding a weapon at the end of `EWeapon` stays safe). On the ground: walk up -> big TAKE button -> into a free slot, else it replaces the weapon in hand, the
   old one is left there (`AWeaponPickup`; each always shines a column of light topped by a round sign with a
   picture of the item in strong colours (user's wish; its model in `FWeaponModelKit::InSignColours`), facing the player and growing with distance, `PickupRules::SignScale`).
+  COLOURS TELL THE KIND (user's wish; `PaintOf`, `FWeaponModelKit::PaintedFor` in `Player/WeaponModels`, test `Weapons.Paint`): rifles (RIFLE, SNIPER + endless ones) dark green all over, everything that explodes (blaster, rocket launcher + its rocket, C4, grenades,
+  dynamite, landmines, barrels) red; also on the signs, in the shop and in allies' hands. A new rifle / explosive gets a line in `PaintOf`.
   GIANTS SHAKE THE GROUND (user's wish; `GiantShake`, `AEnemyCreature::ShakeGround`, tests `Enemy.GiantShake*`): the view shakes a little with every step of a RUNNING giant within 28 m, much more when his club lands within 35 m.
   GIANTS CLEAR THEIR WAY (`AEnemyCreature::FindObstacle / StrikeObstacle`; the boss brute with his axe too): a wall-gun wall
   comes down after 3 blows (`WallRules::GiantStrikes`, `AWallBlock::Strike`), a tree after 1 (`ALakeWorld::FellTree`:
