@@ -325,4 +325,13 @@ namespace SwapRules
 		OutA = FVector(B.X, B.Y, B.Z - HalfB + HalfA);
 		OutB = FVector(A.X, A.Y, A.Z - HalfA + HalfB);
 	}
+
+	/** The player's view afterwards: the way the enemy faced (who faced each other still do). An enemy has no up and down of
+	 *  its own: if it is then in front of the player (within 60 deg), the view is on it, up or down; else level. */
+	inline FRotator NewView(float EnemyYaw, const FVector& Eye, const FVector& EnemyAim)
+	{
+		const FRotator To = (EnemyAim - Eye).Rotation();
+		const bool bInFront = FMath::Abs(FRotator::NormalizeAxis(To.Yaw - EnemyYaw)) <= 60.f;
+		return FRotator(bInFront ? FMath::Clamp(FRotator::NormalizeAxis(To.Pitch), -85.f, 85.f) : 0.f, EnemyYaw, 0.f);
+	}
 }
