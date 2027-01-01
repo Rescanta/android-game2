@@ -1,4 +1,5 @@
 #include "Player/FPSPlayerController.h"
+#include "Store/RateApp.h"
 #include "Store/StoreBilling.h"
 #include "Game/LabyrinthRules.h"
 #include "Game/SurvivalMaps.h"
@@ -341,6 +342,22 @@ void AFPSPlayerController::OnClick()
 	}
 }
 
+void AFPSPlayerController::HandleRate(AFPSHUD& HUD, bool bFromPrompt)
+{
+	if (RateApp::OpenStorePage())
+	{
+		RateApp::SetAnswer(RateApp::EAnswer::Done); // (the game never learns whether stars were given: one visit is enough)
+		if (bFromPrompt)
+		{
+			HUD.SetScreen(EMenuScreen::None);
+		}
+	}
+	else
+	{
+		HUD.SetNotice(TEXT("Could not open Google Play"), false);
+	}
+}
+
 void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 {
 	AFPSHUD* HUD = GetHUD<AFPSHUD>();
@@ -651,6 +668,13 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		break;
 	case EMenuButton::BriefingContinue:
 		GM->ContinueFromBriefing();
+		break;
+	case EMenuButton::Rate:
+		HandleRate(*HUD, Index == 1);
+		break;
+	case EMenuButton::RateAnswer:
+		RateApp::SetAnswer(RateApp::EAnswer(Index));
+		HUD->SetScreen(EMenuScreen::None);
 		break;
 	case EMenuButton::HireAlly:
 	{
@@ -1349,32 +1373,60 @@ void AFPSPlayerController::TickBot()
 		}
 		return;
 	}
-	for (int32 i = 0; i < 3; ++i)
+	static const bool bLookPartner = FParse::Param(FCommandLine::Get(), TEXT("mpbotpartner"));
+	if (!bLookPartner)
 	{
-		const float At = 10.f + i * 6.f;
-		if (BotShots == i && BotTime >= At)
+		for (int32 i = 0; i < 3; ++i)
 		{
-			++BotShots;
-			FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Screenshots/mp_%s_%d.png"), GetNetMode() == NM_Client ? TEXT("client") : TEXT("host"), i), true, false);
+			const float At = 10.f + i * 6.f;
+			if (BotShots == i && BotTime >= At)
+			{
+				++BotShots;
+				FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Screenshots/mp_%s_%d.png"), GetNetMode() == NM_Client ? TEXT("client") : TEXT("host"), i), true, false);
+			}
 		}
 	}
 	{
 		if (AFPSCharacter* C = GetPawn<AFPSCharacter>())
 		{
-			// Optional test flag (-mpbotpartner): briefly look at the other player for the first screenshot so both sides'
-			// offscreen captures clearly show the partner's created character & coloured weapon.
-			static const bool bLookPartner = FParse::Param(FCommandLine::Get(), TEXT("mpbotpartner"));
-			if (bLookPartner && BotTime >= 6.5f && BotTime <= 11.2f)
+			// Optional test flag (-mpbotpartner): once the partner has joined and replicated their look, face each other
+			// cleanly for shot 0 (so both sides' offscreen captures clearly show the partner's created character & weapon),
+			// then resume normal combat for shots 1 and 2.
+			if (bLookPartner)
 			{
-				C->SelectSlot(GetNetMode() == NM_Client ? 2 : 0); // client holds Shotgun, host holds Pistol
+				AFPSCharacter* Partner = nullptr;
 				for (TActorIterator<AFPSCharacter> It(GetWorld()); It; ++It)
 				{
 					if (*It != C && !It->IsDead())
 					{
-						SetControlRotation((It->GetActorLocation() + FVector(0.f, 0.f, 12.f) - C->GetPawnViewLocation()).Rotation());
+						Partner = *It;
+						break;
+					}
+				}
+				if (Partner && Partner->HasReplicatedCharacterLook())
+				{
+					BotPartnerTime += GetWorld()->GetDeltaSeconds();
+					for (int32 i = 0; i < 3; ++i)
+					{
+						const float At = (i == 0) ? 2.5f : (5.5f + i * 4.0f);
+						if (BotShots == i && BotPartnerTime >= At)
+						{
+							++BotShots;
+							FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / FString::Printf(TEXT("Screenshots/mp_%s_%d.png"), GetNetMode() == NM_Client ? TEXT("client") : TEXT("host"), i), true, false);
+						}
+					}
+					if (BotPartnerTime < 4.5f)
+					{
+						C->SelectSlot(GetNetMode() == NM_Client ? 2 : 0); // client holds Shotgun, host holds Pistol
+						SetControlRotation((Partner->GetActorLocation() + FVector(0.f, 0.f, 6.f) - C->GetPawnViewLocation()).Rotation());
 						bMouseFire = false;
 						return;
 					}
+				}
+				else
+				{
+					bMouseFire = false;
+					return;
 				}
 			}
 			// Also a grenade every 4 s and the wall gun's wall once, on both sides.
@@ -1419,6 +1471,9 @@ void AFPSPlayerController::HandleClientMenuTap(const FVector2D& ScreenPos)
 	{
 	case EMenuButton::Continue:
 		HUD->bClientMenu = false;
+		break;
+	case EMenuButton::Rate:
+		HandleRate(*HUD, false);
 		break;
 	case EMenuButton::Settings:
 		HUD->SetScreen(EMenuScreen::Settings);

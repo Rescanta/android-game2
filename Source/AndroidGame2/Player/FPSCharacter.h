@@ -59,6 +59,7 @@ public:
 	bool HasUnlimitedPistol() const { return bMultiplayer; }
 	/** Multiplayer character look & third-person figure (shared with Create a Character preview). */
 	FCharacterLook GetCharacterLook() const { return FCharacterLook::Unpack(RepCharacterLook); }
+	bool HasReplicatedCharacterLook() const { return RepCharacterLook != 0; }
 	EWeapon GetReplicatedHeldWeapon() const { return EWeapon(FMath::Min<uint8>(RepHeldWeapon, uint8(EWeapon::Count) - 1)); }
 	UCharacterFigureComponent* GetCharacterFigure() const { return CharacterFigure; }
 	FVector GetThirdPersonMuzzle() const { return ThirdPersonMuzzle(); }

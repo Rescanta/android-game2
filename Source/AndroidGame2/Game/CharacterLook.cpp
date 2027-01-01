@@ -458,7 +458,7 @@ void FCharacterLook::Save() const
 
 FCharacterLook FCharacterLook::LoadForPlay()
 {
-	if (FString Arg; FParse::Value(FCommandLine::Get(), TEXT("charlook="), Arg))
+	if (FString Arg; FParse::Value(FCommandLine::Get(), TEXT("charlook="), Arg, /*bShouldStopOnSeparator=*/false))
 	{
 		FCharacterLook Parsed;
 		if (ParseString(Arg, Parsed))

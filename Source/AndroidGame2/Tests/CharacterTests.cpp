@@ -110,6 +110,18 @@ bool FCharacterLookRulesTest::RunTest(const FString& Parameters)
 	const FCharacterLook UnpackedBad = FCharacterLook::Unpack(AllOnes);
 	TestTrue(TEXT("all-ones packed clamps valid"), UnpackedBad.IsValid());
 
+	// Command-line -charlook=... parsing must not stop on commas (FParse::Value bShouldStopOnSeparator=false).
+	{
+		FString Extracted;
+		TestTrue(TEXT("FParse::Value reads comma-separated charlook"),
+			FParse::Value(TEXT("-mpbot -charlook=2,0,5,3,2,2,1,0,7 -other"), TEXT("charlook="), Extracted, false));
+		FCharacterLook CmdLook;
+		TestTrue(TEXT("ParseString parses extracted charlook"), FCharacterLook::ParseString(Extracted, CmdLook));
+		TestEqual(TEXT("charlook Outfit"), int32(CmdLook.Outfit), 2);
+		TestEqual(TEXT("charlook Mask"), int32(CmdLook.Mask), 2);
+		TestEqual(TEXT("charlook WeaponColor"), int32(CmdLook.WeaponColor), 7);
+	}
+
 	// Random generator always produces valid varied looks.
 	FRandomStream Rng(12345);
 	TSet<uint64> Seen;

@@ -88,6 +88,8 @@ enum class EMenuButton : uint8
 	MultiMaps,    // multiplayer screen, HOST GAME: choose the map (MultiHost: Index = MultiRules::EMap)
 	Labyrinth,       // extras / pause / victory: open the Labyrinth level grid
 	LabyrinthLevel,  // Labyrinth level grid / restart / play again: Index = level (1..TotalLevels)
+	Rate,            // settings / after some missions (Index 1): the game's page in Google Play
+	RateAnswer,      // after some missions: Index = RateApp::EAnswer
 	LabyrinthPage,   // Labyrinth level grid: Index = page to turn to
 	TutorialStart,   // the question before the first game, INFO, its end screen: play the tutorial
 	TutorialNo,      // the question: no, on with the new game
@@ -109,7 +111,7 @@ enum class EMenuButton : uint8
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, ExtrasLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps, LabyrinthCode, TutorialAsk, CharacterCreator };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, ExtrasLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps, LabyrinthCode, TutorialAsk, RateApp, CharacterCreator };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
 enum class ESettingsTab : uint8 { General, Graphics };
@@ -224,6 +226,8 @@ private:
 	/** TUTORIAL (UI/FPSHUDTutorial.cpp): the question before the first game; the step's text with a ring round the button to press; the same in
 	 *  the shop; its pause menu; its end. */
 	void DrawTutorialAsk();
+	/** The screen asking for a rating after some missions (UI/FPSHUDRateApp.cpp). */
+	void DrawRateApp();
 	void DrawTutorial(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	void DrawTutorialShop(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	void DrawTutorialPause();

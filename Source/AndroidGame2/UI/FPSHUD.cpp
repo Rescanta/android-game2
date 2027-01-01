@@ -1032,6 +1032,7 @@ void AFPSHUD::DrawMenu()
 	case EMenuScreen::SurvivalMaps: DrawSurvivalMaps(); return;
 	case EMenuScreen::ExtrasLocked: DrawExtrasLocked(); return;
 	case EMenuScreen::Privacy: DrawPrivacy(); return;
+	case EMenuScreen::RateApp: DrawRateApp(); return;
 	default:
 		break;
 	}
@@ -3534,6 +3535,12 @@ void AFPSHUD::DrawSettings()
 			AddButton(FBox2D(P, P + ToggleSize), S.bAutoFire ? TEXT("ON") : TEXT("OFF"), EMenuButton::AutoFireToggle, 0, S.bAutoFire);
 			Text(S.bAutoFire ? TEXT("fires by itself when the aim is on an enemy") : TEXT("fires only when you press FIRE"),
 				FVector2D(TrackX0, Y - 18.f * UIScale), 1.15f, White, false);
+		}
+		{
+			const float Y = H * 0.795f;
+			Text(TEXT("RATING"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
+			const FVector2D P(StartX, Y - ToggleSize.Y * 0.5f);
+			AddButton(FBox2D(P, P + FVector2D(480.f * UIScale, ToggleSize.Y)), TEXT("RATE ON GOOGLE PLAY"), EMenuButton::Rate, 0, false, true, 1.3f);
 		}
 	}
 	else

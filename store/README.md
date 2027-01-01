@@ -64,6 +64,36 @@ Text to send them:
     "always approves": it costs nothing. If you see your own real card there instead, don't buy, write to me.
     Tell me what was bad or broken. Thank you!
 
+## 6. "Apply for production": what the testers said and what was changed
+After the 14 days Google asks how the closed test went. A testing service (Testers Community) tested the game and wrote a report: no crashes or bugs on any device. What it suggested, and what was done:
+
+| Suggested | Done? |
+|---|---|
+| Tutorial for new users | **Yes** (1 Jan 2027): 22 steps, offered at the first NEW GAME and always under INFO in the main menu |
+| "Rate your app" button | **Yes** (1 Jan 2027): SETTINGS > RATE ON GOOGLE PLAY; also asked after Lake missions 8 and 12 and Castle Defence days 6 and 9, with REMIND ME LATER / I ALREADY RATED IT / DON'T REMIND ME AGAIN |
+| "Share app" button | No |
+| Ask before the Back button closes the game | No |
+| Longer store description with more keywords | Look at listing.md before answering |
+| Achievements, leaderboards, a way to report problems | No |
+
+The service also sent ready-made answers. Don't paste them as they are: they say a share button, an exit question and a new description were added. Write only what is in the version you send. Answers that are true now:
+
+**What feedback did you get, and how?**
+
+    The testers sent a written report after playing on different devices and Android versions. They found no crashes or bugs. They asked for a tutorial for new players and a button to rate the game, and also suggested a share button, a question before the Back button closes the game, and a longer store description.
+
+**What did you change because of the test?**
+
+    I added a hands-on tutorial: it is offered when somebody starts the game for the first time, and lets them try every button, shooting at targets and the shop, one step at a time. I also added a button in the settings that opens the game's Google Play page to rate it, and a reminder after some missions that can be turned off for good.
+
+**How did you decide the game is ready?**
+
+    The testers found no crashes or bugs, and I added the two things I found most useful from their report: the tutorial and the rate button.
+
+(How you found your testers: say that a paid testing service was used. Add friends or other players only if there were any.)
+
+The test goes on while you wait, and testers get every update, so new things (multiplayer too) can still be tested. They won't find multiplayer by themselves: it is in EXTRAS > SURVIVAL, locked until mission 4 is beaten and then 21 more days, or the test card purchase. Tell them how to get there, and that two phones are needed.
+
 ## Every update (testers get it by themselves)
 1. Commit, then `tools/build-aab.sh` (the number goes up by itself) and `tools/check-aab.sh`.
 2. Play Console > Testing > Closed testing > **Alpha** > Create new release: upload the new `.aab`, paste "What's new" from [listing.md](listing.md), Next, Save.

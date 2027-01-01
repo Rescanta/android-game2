@@ -298,9 +298,16 @@ void AFPSCharacter::ApplyCharacterLook()
 
 void AFPSCharacter::ApplyHeldWeapon()
 {
+	const EWeapon NewWeapon = GetReplicatedHeldWeapon();
+	const bool bChanged = CharacterFigure && CharacterFigure->GetHeldWeapon() != NewWeapon;
 	if (CharacterFigure)
 	{
-		CharacterFigure->SetHeldWeapon(GetReplicatedHeldWeapon());
+		CharacterFigure->SetHeldWeapon(NewWeapon);
+	}
+	if (bChanged && bNetworked && !IsLocallyControlled())
+	{
+		UE_LOG(LogTemp, Log, TEXT("Multiplayer partner weapon updated on %s: %s"),
+			HasAuthority() ? TEXT("host") : TEXT("client"), FWeaponSpec::Get(NewWeapon).Name);
 	}
 }
 
@@ -350,6 +357,8 @@ void AFPSCharacter::ApplyViewModelWeaponColor(uint8 WeaponColor)
 				}
 			}
 		}
+		// Newly built child meshes default to visible; hide every root+children before ShowWeapon() reveals only Cur.
+		Root->SetVisibility(false, true);
 	}
 	MeatPivot = nullptr;
 	if (WeaponRoots.IsValidIndex(int32(EWeapon::Thighs)))

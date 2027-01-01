@@ -55,6 +55,8 @@ private:
 	void OnClick();
 	void PollTouches();
 	void HandleMenuTap(const FVector2D& ScreenPos);
+	/** RATE: opens the game's page in Google Play; bFromPrompt = on the screen after a mission (it closes then). */
+	void HandleRate(class AFPSHUD& HUD, bool bFromPrompt);
 
 	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> Mapping;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> MoveAction;
@@ -91,6 +93,7 @@ private:
 	bool bMultiBestRecorded = false;
 	int32 LoggedLevel = 0;
 	float BotTime = 0.f;
+	float BotPartnerTime = 0.f;
 	float BotOverTime = 0.f;
 	int32 BotShots = 0;
 

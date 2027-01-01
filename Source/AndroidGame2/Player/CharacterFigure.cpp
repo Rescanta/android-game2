@@ -133,6 +133,10 @@ FWeaponModelKit UCharacterFigureComponent::MakeWeaponKit(UObject* Outer, uint8 W
 		Kit.Wood = Trim;
 		Kit.Polymer = Trim;
 		Kit.OliveMetal = Body;
+		Kit.RifleGreen = Body;
+		Kit.RifleGreenDark = Trim;
+		Kit.BlastRed = Body;
+		Kit.BlastRedDark = Trim;
 	}
 	return Kit;
 }
