@@ -17,6 +17,8 @@
 #include "World/ChickenHut.h"
 #include "World/CinematicShadows.h"
 #include "World/HutArchers.h"
+#include "World/LakeCastleNav.h"
+#include "World/LakeCastleRules.h"
 #include "Audio/GameAudio.h"
 
 #include "Camera/PlayerCameraManager.h"
@@ -3253,6 +3255,38 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 		bRoute = !bSky && !In.bLineOfSight && !WayPoint3D.IsZero();
 		RoutePoint = WayPoint3D + FVector(0, 0, GrandSurvival::FlyHeightM * 100.f);
 	}
+	FVector2D RoundXY = Waypoint;
+	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->GetTerrain().HasLakeCastle() && Player)
+	{
+		// THE LAKE: round its big castle. Inside (in through a window after somebody, or blown in) and with nobody to see it flies low along
+		// the floors and stairs out through a gate, like those on foot: some stayed in there for good, pushing against a wall.
+		const FLakeTerrain::FFrame Frame = Lake->GetTerrain().LakeCastleFrame();
+		auto Local = [&](const FVector& W) { const FVector M = Lake->ToMetres(W); return FVector(Frame.ToLocal(FVector2D(M)), M.Z - Lake->GetTerrain().LakeCastleBaseZ()); };
+		auto IsInside = [](const FVector& P) { return LakeCastleNav::IsIndoors(FVector2D(P)) && P.Z < LakeCastleRules::RoofZ - 0.2f; };
+		// (GetHeightAboveGround knows only the ground, not the castle's floors.)
+		FHitResult Floor;
+		const FVector Low = GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight());
+		const float Over = LakeCastleNav::IsIndoors(FVector2D(Local(Low))) && GetWorld()->LineTraceSingleByObjectType(Floor, GetActorLocation(), Low - FVector(0, 0, 2000.f), FCollisionObjectQueryParams(ECC_WorldStatic))
+			? float(Low.Z - Floor.ImpactPoint.Z) : GetHeightAboveGround();
+		const FVector Me = Local(GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight() + Over)), Goal = Local(Player->GetActorLocation() - FVector(0, 0, Player->GetSimpleCollisionHalfHeight()));
+		const bool bIn = IsInside(Me), bGoalIn = IsInside(Goal);
+		if (Goal.Z < LakeCastleRules::RoofZ - 0.2f || !LakeCastleNav::IsIndoors(FVector2D(Goal)) || bIn)
+		{
+			if (bIn || (bGoalIn && !In.bLineOfSight && FVector2D(Me).Size() < 45.f))
+			{
+				const FVector2D Next = LakeCastleNav::WalkPoint(Me, Goal);
+				const bool bLow = bIn || FVector2D::Distance(Next, FVector2D(Me)) < 9.f;
+				bRoom = bBelow = bIn;
+				bRoute = !In.bLineOfSight;
+				RoutePoint = FVector(FVector2D(Lake->GetActorLocation()) + Frame.ToWorld(Next.X, Next.Y) * 100.f, GetActorLocation().Z + (bLow ? 150.f : Out.HeightCm) - Over);
+			}
+			else if (!bGoalIn && FVector2D(Me).Size() < 90.f)
+			{
+				const FVector2D Next = LakeCastleNav::FlyPoint(FVector2D(Me), FVector2D(Goal));
+				RoundXY = FVector2D(Lake->GetActorLocation()) + Frame.ToWorld(Next.X, Next.Y) * 100.f;
+			}
+		}
+	}
 	if (bRoute && Out.bDive && !In.bLineOfSight)
 	{
 		FlyerBrain.State = FFlyerBrain::EState::Fly; // it has slipped behind a wall or down the stairs: after it, no use diving
@@ -3269,7 +3303,7 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 	else if (Out.bMove)
 	{
 		float CruiseSpeed = FFlyerBrain::FlySpeed;
-		FVector2D GoalXY = Waypoint;
+		FVector2D GoalXY = RoundXY;
 		if (bCastleFlyer)
 		{
 			if (const ALakeWorld* Lake = Castle)

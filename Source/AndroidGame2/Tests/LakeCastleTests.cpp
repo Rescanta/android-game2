@@ -9,6 +9,8 @@
 #include "ProceduralMeshComponent.h"
 #include "World/ChickenHutHunt.h"
 #include "World/ChickenHutWalk.h"
+#include "Components/CapsuleComponent.h"
+#include "Enemy/EnemyCreature.h"
 #include "Enemy/SpiderEnemy.h"
 #include "Game/GameSettings.h"
 #include "GameFramework/PlayerController.h"
@@ -404,6 +406,147 @@ bool FLakeCastleSpiderHuntTest::RunTest(const FString& Parameters)
 			AddInfo(What);
 			TestTrue(What, BittenAfter > 0.f && BittenAfter < 25.f);
 			Spider->Destroy();
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLakeCastleNobodyStaysTest, "AndroidGame2.LakeCastle.NobodyStaysThere", LakeCastleTestsLocal::Flags)
+bool FLakeCastleNobodyStaysTest::RunTest(const FString& Parameters)
+{
+	// Found by the computer playing whole games (Level.FullGames): giants stood between the castle's towers for good, and flyers that had got in through
+	// a window pushed against its walls from inside, while the player waited across the lake.
+	using namespace LakeCastleRules;
+	LakeCastleTestsLocal::FLakeCastleTestWorld Test;
+	UWorld* World = Test.World;
+	World->GetWorldSettings()->NotifyBeginPlay();
+	ALakeWorld* Lake = World->SpawnActor<ALakeWorld>();
+	const FLakeTerrain::FFrame F = Lake->GetTerrain().LakeCastleFrame();
+	const float BaseZ = Lake->GetTerrain().LakeCastleBaseZ();
+	const FVector O = Lake->GetActorLocation();
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AFPSCharacter* Player = World->SpawnActor<AFPSCharacter>(AFPSCharacter::StaticClass(), Lake->GetPlayerSpawnTransform(), SP);
+	APlayerController* PC = World->SpawnActor<APlayerController>();
+	PC->SetAsLocalPlayerController();
+	PC->Possess(Player);
+	Player->SetInvincible(1.e6f);
+	TGuardValue<bool> NoAutoFire(FGameSettings::Get().bAutoFire, false);
+	struct FStart { EEnemyKind Kind; float Height; FVector At; };
+	TArray<FStart> Starts;
+	for (const float H : { 4.f, 8.f })
+	{
+		for (const FVector& At : { FVector(-9.3f, -14.f, 0.f), FVector(0.f, -21.f, 0.f), FVector(9.f, -14.5f, 0.f), FVector(18.6f, 0.f, 0.f), FVector(-18.6f, 3.f, 0.f), FVector(-10.f, 15.f, 0.f) })
+		{
+			Starts.Add({ EEnemyKind::Giant, H, At });
+		}
+	}
+	Starts.Add({ EEnemyKind::Spear, 0.f, FVector(-9.3f, -13.f, 0.f) });
+	for (int32 S = 0; S < NumInteriorStoreys; ++S)
+	{
+		for (const FVector2D& At : { FVector2D(-12.3f, 10.f), FVector2D(8.f, 10.f), FVector2D(9.f, -9.f) })
+		{
+			Starts.Add({ EEnemyKind::Flyer, 0.f, FVector(At, FloorZ(S) + 2.f) });
+		}
+	}
+	Starts.Add({ EEnemyKind::Flyer, 0.f, FVector(0.f, -30.f, 8.f) });
+	for (const FStart& S : Starts)
+	{
+		const FTransform T(O + FVector(F.ToWorld(S.At.X, S.At.Y), BaseZ + S.At.Z) * 100.f);
+		AEnemyCreature* C = World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		C->SetKind(S.Kind, S.Height);
+		FTransform Up = T;
+		Up.AddToTranslation(FVector(0, 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 20.f));
+		C->FinishSpawning(Up);
+		float After = -1.f;
+		for (int32 i = 0; i < 45 * 30 && After < 0.f; ++i)
+		{
+			++GFrameCounter;
+			World->Tick(LEVELTICK_All, 1.f / 30.f);
+			After = FVector::Dist2D(C->GetActorLocation(), T.GetLocation()) > 4500.f ? i / 30.f : -1.f;
+		}
+		const FVector2D Now = F.ToLocal(FVector2D(Lake->ToMetres(C->GetActorLocation())));
+		const FString What = FString::Printf(TEXT("%s %.0f m from (%.1f, %.1f, %.1f) left the castle behind after %.1f s (now at %.1f, %.1f, %.1f)"), SpawnRules::Spec(S.Kind).Name, S.Height, S.At.X, S.At.Y, S.At.Z, After, Now.X, Now.Y,
+			Lake->ToMetres(C->GetActorLocation()).Z - BaseZ);
+		AddInfo(What);
+		TestTrue(What, After > 0.f);
+		C->Destroy();
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNobodyHeldUpTest, "AndroidGame2.Enemy.NobodyHeldUp", LakeCastleTestsLocal::Flags)
+bool FNobodyHeldUpTest::RunTest(const FString& Parameters)
+{
+	// From everywhere on the Lake map those on foot get going towards the player: nobody stays behind a stone, a trunk or a wall. (Found by
+	// Level.FullGames: a brute stood in the corner between two big stones for good.) "-heldup=N": N rounds, every one with other places.
+	LakeCastleTestsLocal::FLakeCastleTestWorld Test;
+	UWorld* World = Test.World;
+	World->GetWorldSettings()->NotifyBeginPlay();
+	ALakeWorld* Lake = World->SpawnActor<ALakeWorld>();
+	const FLakeTerrain& T = Lake->GetTerrain();
+	const FVector O = Lake->GetActorLocation();
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AFPSCharacter* Player = World->SpawnActor<AFPSCharacter>(AFPSCharacter::StaticClass(), Lake->GetPlayerSpawnTransform(), SP);
+	APlayerController* PC = World->SpawnActor<APlayerController>();
+	PC->SetAsLocalPlayerController();
+	PC->Possess(Player);
+	Player->SetInvincible(1.e6f);
+	TGuardValue<bool> NoAutoFire(FGameSettings::Get().bAutoFire, false);
+	const FVector2D Home = T.PlayerSpawnXY();
+	int32 Rounds = 3;
+	FParse::Value(FCommandLine::Get(), TEXT("heldup="), Rounds);
+	FRandomStream Rng(5);
+	TArray<FVector2D> Spots = { FVector2D(110.4f, 83.9f) };
+	for (const FVector2D& S : T.BigStones())
+	{
+		Spots.Add(S + (S - Home).GetSafeNormal() * 2.5f); // right behind every big stone
+	}
+	struct FWalker { AEnemyCreature* C; FVector2D From; float Furthest; FString Name; };
+	for (int32 Round = 0; Round < Rounds; ++Round)
+	{
+		TArray<FWalker> All;
+		for (int32 i = 0; i < 36; ++i)
+		{
+			FVector2D P;
+			for (int32 Try = 0; Try < 50; ++Try)
+			{
+				const float Theta = Rng.FRandRange(-UE_PI, UE_PI);
+				P = Spots.Num() > 0 ? Spots.Pop() : T.PointAt(Theta, Rng.FRandRange(4.f, T.BoundaryDistance(Theta) - 4.f));
+				if (T.IsWalkable(P.X, P.Y) && !T.IsInsideLakeCastle(P.X, P.Y, 5.f) && FVector2D::Distance(P, Home) > 45.f && !All.ContainsByPredicate([&](const FWalker& W) { return FVector2D::Distance(W.From, P) < 9.f; }))
+				{
+					break;
+				}
+			}
+			const FVector2D At = FVector2D(O) + P * 100.f;
+			const FTransform Where(FVector(At, Lake->GetGroundZ(At)));
+			AEnemyCreature* C = World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), Where, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			const int32 Who = i % 4;
+			C->SetKind(Who == 2 ? EEnemyKind::Giant : EEnemyKind::Spear, Who == 2 ? 4.f + 4.f * ((i / 4) % 3) / 2.f : 0.f);
+			if (Who == 1)
+			{
+				C->SetVariant(EEnemyVariant::Brute);
+			}
+			FTransform Up = Where;
+			Up.AddToTranslation(FVector(0, 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 20.f));
+			C->FinishSpawning(Up);
+			All.Add({ C, P, 0.f, Who == 2 ? TEXT("giant") : Who == 1 ? TEXT("brute") : TEXT("spear") });
+		}
+		for (int32 f = 0; f < 45 * 30; ++f)
+		{
+			++GFrameCounter;
+			World->Tick(LEVELTICK_All, 1.f / 30.f);
+			for (FWalker& W : All)
+			{
+				W.Furthest = FMath::Max(W.Furthest, float(FVector2D::Distance(FVector2D(Lake->ToMetres(W.C->GetActorLocation())), W.From)));
+			}
+		}
+		for (const FWalker& W : All)
+		{
+			const FVector2D Now(Lake->ToMetres(W.C->GetActorLocation()));
+			TestTrue(FString::Printf(TEXT("%s from (%.1f, %.1f): %.0f m in 45 s, now at (%.1f, %.1f)"), *W.Name, W.From.X, W.From.Y, W.Furthest, Now.X, Now.Y), W.Furthest > 28.f);
+			W.C->Destroy();
 		}
 	}
 	return true;

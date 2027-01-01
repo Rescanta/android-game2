@@ -7,7 +7,6 @@ namespace LakeCastleNavLocal
 	using namespace LakeCastleRules;
 
 	constexpr float LandingY = 6.3f; // the middle of a flight's ends, clear of its rails
-	constexpr float Room = 0.7f;     // a spider's body
 	constexpr float StairX(int32 Flight) { return Flight == 1 ? 13.2f : -13.2f; }
 
 	/** The flight (0..2) these feet stand on, or -1. */
@@ -49,7 +48,7 @@ namespace LakeCastleNavLocal
 	}
 
 	/** The next corner on the shortest way from From to To round the rectangles. */
-	FVector2D Around(const FVector2D& From, const FVector2D& To, const TArray<FBox2D>& Solid)
+	FVector2D Around(const FVector2D& From, const FVector2D& To, const TArray<FBox2D>& Solid, float Room = LakeCastleNav::BodyMetres)
 	{
 		TArray<FBox2D> Fat;
 		TArray<bool> Within[2]; // (standing on one's edge: it doesn't count for the way out of it)
@@ -143,6 +142,17 @@ namespace LakeCastleNavLocal
 	constexpr float OutsideGateY = 18.2f;
 	constexpr float InsideGateY = 9.4f;
 
+	/** Outside, past the walls: round them. Between the towers (the walls stand back there) out to the open first. */
+	FVector2D RoundWalls(const FVector2D& Me, const FVector2D& Goal, float Body)
+	{
+		if (!Walls.ExpandBy(-0.1f).IsInside(Me))
+		{
+			return Around(Me, Goal, { Walls }, Body);
+		}
+		const float Off = Body + 0.3f;
+		return FMath::Abs(Me.Y) > HalfD - 1.f ? FVector2D(Me.X, FMath::Sign(Me.Y) * (Walls.Max.Y + Off)) : FVector2D(FMath::Sign(Me.X) * (Walls.Max.X + Off), Me.Y);
+	}
+
 	/** In the passage of one of the gates, or on the steps before it. */
 	bool InGateway(const FVector2D& P)
 	{
@@ -175,7 +185,12 @@ bool LakeCastleNav::Applies(const FVector& From, const FVector& To)
 	return Near(From) && (Near(To) || IsIndoors(FVector2D(From)));
 }
 
-FVector2D LakeCastleNav::WalkPoint(const FVector& From, const FVector& To)
+FVector2D LakeCastleNav::FlyPoint(const FVector2D& From, const FVector2D& To)
+{
+	return LakeCastleNavLocal::RoundWalls(From, To, 1.5f);
+}
+
+FVector2D LakeCastleNav::WalkPoint(const FVector& From, const FVector& To, float Body)
 {
 	using namespace LakeCastleNavLocal;
 	const FVector2D Me(From), Goal(To);
@@ -185,11 +200,11 @@ FVector2D LakeCastleNav::WalkPoint(const FVector& From, const FVector& To)
 	{
 		if (!bGoalIn)
 		{
-			return InGateway(Me) ? FVector2D(0.f, FMath::Sign(Me.Y) * (OutsideGateY + 0.5f)) : Around(Me, Goal, { Walls });
+			return InGateway(Me) ? FVector2D(0.f, FMath::Sign(Me.Y) * (OutsideGateY + 0.5f)) : RoundWalls(Me, Goal, Body);
 		}
 		// In through the gate that is nearer.
 		const float Gate = InGateway(Me) || Me.Y > 0.f ? FMath::Sign(Me.Y) : -1.f;
-		return InGateway(Me) ? FVector2D(0.f, Gate * (InsideGateY - 1.f)) : Around(Me, FVector2D(0.f, Gate * OutsideGateY), { Walls });
+		return InGateway(Me) ? FVector2D(0.f, Gate * (InsideGateY - 1.f)) : RoundWalls(Me, FVector2D(0.f, Gate * OutsideGateY), Body);
 	}
 	const int32 Flight = FlightAt(From);
 	if (Flight != INDEX_NONE)

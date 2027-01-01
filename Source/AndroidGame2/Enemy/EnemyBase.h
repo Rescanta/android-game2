@@ -269,4 +269,9 @@ private:
 	float StuckTime = 0.f;
 	float SidestepTime = 0.f;
 	float SidestepSign = 1.f;
+	/** Walking, but for HeldFor seconds no further than HeldWithinCm from HeldAt. */
+	static constexpr float HeldWithinCm = 500.f;
+	FVector2D HeldAt = FVector2D(1.e9f, 1.e9f);
+	float HeldFor = 0.f;
+	bool bPocketStep = false;
 };
