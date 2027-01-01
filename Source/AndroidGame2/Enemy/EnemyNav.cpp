@@ -6,27 +6,26 @@ namespace EnemyNavLocal
 {
 	/** Within this of its middle a walker minds the castle across the lake (its walls reach 27 m). */
 	constexpr float LakeCastleNear = 60.f;
+}
 
-	/** The big castle across the lake stands in the straight ways there: round its walls to Next, or to a gate if To is inside. */
-	FVector2D RoundLakeCastle(const FLakeTerrain& Terrain, const FVector2D& From, const FVector2D& To, const FVector2D& Next)
+FVector2D EnemyNav::RoundLakeCastle(const FLakeTerrain& Terrain, const FVector2D& From, const FVector2D& To, const FVector2D& Next, float Body)
+{
+	if (!Terrain.HasLakeCastle())
 	{
-		if (!Terrain.HasLakeCastle())
-		{
-			return Next;
-		}
-		const FLakeTerrain::FFrame Frame = Terrain.LakeCastleFrame();
-		if (FVector2D::DistSquared(Frame.Origin, From) > FMath::Square(LakeCastleNear))
-		{
-			return Next;
-		}
-		const FVector2D Me = Frame.ToLocal(From), Goal = Frame.ToLocal(To);
-		if (LakeCastleNav::IsIndoors(Me))
-		{
-			return Next; // (which storey? AEnemyBase::RouteThroughLakeCastle knows)
-		}
-		const FVector2D P = LakeCastleNav::WalkPoint(FVector(Me, 0.f), FVector(LakeCastleNav::IsIndoors(Goal) ? Goal : Frame.ToLocal(Next), 0.f));
-		return Frame.ToWorld(P.X, P.Y);
+		return Next;
 	}
+	const FLakeTerrain::FFrame Frame = Terrain.LakeCastleFrame();
+	if (FVector2D::DistSquared(Frame.Origin, From) > FMath::Square(EnemyNavLocal::LakeCastleNear))
+	{
+		return Next;
+	}
+	const FVector2D Me = Frame.ToLocal(From), Goal = Frame.ToLocal(To);
+	if (LakeCastleNav::IsIndoors(Me))
+	{
+		return Next; // (which storey? AEnemyBase::RouteThroughLakeCastle knows)
+	}
+	const FVector2D P = LakeCastleNav::WalkPoint(FVector(Me, 0.f), FVector(LakeCastleNav::IsIndoors(Goal) ? Goal : Frame.ToLocal(Next), 0.f), FMath::Max(Body, LakeCastleNav::BodyMetres));
+	return Frame.ToWorld(P.X, P.Y);
 }
 
 bool EnemyNav::IsDryLine(const FLakeTerrain& Terrain, const FVector2D& A, const FVector2D& B)
@@ -49,11 +48,11 @@ float EnemyNav::AngleOf(const FLakeTerrain& Terrain, const FVector2D& P)
 	return FMath::Atan2(P.Y / Terrain.LakeRadiusY, P.X / Terrain.LakeRadiusX);
 }
 
-FVector2D EnemyNav::NextWaypoint(const FLakeTerrain& Terrain, const FVector2D& From, const FVector2D& To, bool bMayWade)
+FVector2D EnemyNav::NextWaypoint(const FLakeTerrain& Terrain, const FVector2D& From, const FVector2D& To, bool bMayWade, float Body)
 {
 	if (IsDryLine(Terrain, From, To))
 	{
-		return EnemyNavLocal::RoundLakeCastle(Terrain, From, To, To);
+		return RoundLakeCastle(Terrain, From, To, To, Body);
 	}
 	const float A = AngleOf(Terrain, From);
 	float Delta = AngleOf(Terrain, To) - A;
@@ -67,7 +66,7 @@ FVector2D EnemyNav::NextWaypoint(const FLakeTerrain& Terrain, const FVector2D& F
 	const float Theta = A + Step;
 	const FVector2D Shore = Terrain.ShorePoint(Theta);
 	const FVector2D In = Terrain.InlandNormal(Shore.X, Shore.Y);
-	return EnemyNavLocal::RoundLakeCastle(Terrain, From, To, Shore + In * Terrain.PathOffset(Theta));
+	return RoundLakeCastle(Terrain, From, To, Shore + In * Terrain.PathOffset(Theta), Body);
 }
 
 FVector2D EnemyNav::PierWaypoint(const FLakeTerrain& Terrain, const FVector2D& From, const FVector2D& To, bool bOnDeck)

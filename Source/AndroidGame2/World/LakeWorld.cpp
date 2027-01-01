@@ -216,6 +216,8 @@ void ALakeWorld::PostInitializeComponents()
 			case MultiRules::EMap::Ruins:       Terrain = FLakeTerrain::MakeRuins(); break;
 			case MultiRules::EMap::GrandCastle: Terrain = FLakeTerrain::MakeGrandCastle(); break;
 			case MultiRules::EMap::BigCastle:   Terrain = FLakeTerrain::MakeBigCastle(); break;
+			case MultiRules::EMap::CastleDefence: Terrain = FLakeTerrain::MakeCastle(); break;
+			case MultiRules::EMap::Labyrinth:   Terrain = FLakeTerrain::MakeLabyrinth(MultiRules::MazeFromOption(MultiOptionOf(*World))); break;
 			default:                            Terrain = FLakeTerrain::MakeMultiArena(); break;
 			}
 		}
@@ -277,20 +279,25 @@ void ALakeWorld::PostInitializeComponents()
 		BakeLightIfAsked();
 		if (World->GetNetMode() == NM_Client)
 		{
-			SetSunStage(0); // the light and drawn shadows of the SURVIVAL maps: no game mode on the joining phone to set them
+			SetSunStage(Terrain.bCastle ? 7 : 0); // the map's light and drawn shadows (as ALakeGameMode::UpdateSun): no game mode on the joining phone to set them
 		}
 	}
 }
 
-MultiRules::EMap ALakeWorld::MultiMapOf(const UWorld& World)
+FString ALakeWorld::MultiOptionOf(const UWorld& World)
 {
 	// (The host sends its choice as the "redirect URL" of the welcome message, which the engine keeps in the URL.)
-	return MultiRules::FromOption(World.GetNetMode() == NM_Client ? World.URL.RedirectURL : FString(World.URL.GetOption(TEXT("MultiMap="), TEXT(""))));
+	return World.GetNetMode() == NM_Client ? World.URL.RedirectURL : FString(World.URL.GetOption(TEXT("MultiMap="), TEXT("")));
+}
+
+MultiRules::EMap ALakeWorld::MultiMapOf(const UWorld& World)
+{
+	return MultiRules::FromOption(MultiOptionOf(World));
 }
 
 MultiRules::EMap ALakeWorld::GetMultiMap() const
 {
-	return Terrain.bBigCastle ? MultiRules::EMap::BigCastle : Terrain.bGrandCastle ? MultiRules::EMap::GrandCastle : Terrain.bRuins ? MultiRules::EMap::Ruins
+	return Terrain.bCastle ? MultiRules::EMap::CastleDefence : Terrain.bLabyrinth ? MultiRules::EMap::Labyrinth : Terrain.bBigCastle ? MultiRules::EMap::BigCastle : Terrain.bGrandCastle ? MultiRules::EMap::GrandCastle : Terrain.bRuins ? MultiRules::EMap::Ruins
 		: Terrain.bEdgeFog ? MultiRules::EMap::Nothingness : MultiRules::EMap::Fog;
 }
 

@@ -96,6 +96,10 @@ private:
 	void LeaveNetGame();
 	bool bMultiBestRecorded = false;
 	int32 LoggedLevel = 0;
+	/** Joined phone in CASTLE DEFENCE: the wave its weapons were laid out for. */
+	int32 LaidForWave = -1;
+	bool bBotArmed = false;
+	bool bBotSkipped = false;
 	float BotTime = 0.f;
 	float BotPartnerTime = 0.f;
 	float BotOverTime = 0.f;

@@ -78,6 +78,34 @@ namespace
 			// Right fist closed round knife handle, left arm hanging naturally down by the left thigh!
 			return { FVector(25.f, 16.f, 114.f), FRotator(12.f, -14.f, 0.f), 1.35f,
 				FVector(0.f, 0.f, 0.f), FVector::ZeroVector, false, FVector(6.f, -23.f, 92.f) };
+		// The rest lies on the floor of Castle Defence and is given out in the Labyrinth.
+		case EWeapon::Blaster:
+			return { FVector(34.f, 2.f, 126.f), FRotator(0.f, 0.f, 0.f), 1.35f,
+				FVector(-1.0f, 0.f, -4.8f), FVector(-1.0f, -2.0f, -5.5f), true, FVector::ZeroVector };
+		case EWeapon::Sniper:
+			return { FVector(24.f, 9.f, 125.f), FRotator(0.f, -16.f, 0.f), 1.2f,
+				FVector(-6.0f, 0.f, -4.0f), FVector(15.0f, 0.f, -2.0f), true, FVector::ZeroVector };
+		case EWeapon::Rifle:
+			return { FVector(22.f, 9.f, 126.f), FRotator(0.f, -16.f, 0.f), 1.2f,
+				FVector(-6.0f, 0.f, -7.0f), FVector(16.0f, 0.f, -5.0f), true, FVector::ZeroVector };
+		case EWeapon::MachineGun:
+			return { FVector(20.f, 9.f, 122.f), FRotator(0.f, -18.f, 0.f), 1.2f,
+				FVector(-6.2f, 0.f, -5.2f), FVector(19.0f, 0.f, -1.5f), true, FVector::ZeroVector };
+		case EWeapon::Rocket:
+			// The tube lies on the right shoulder, both hands on the grips under it.
+			return { FVector(18.f, 19.f, 146.f), FRotator(0.f, -10.f, 0.f), 1.25f,
+				FVector(0.f, 0.f, -3.0f), FVector(16.0f, 0.f, -2.0f), true, FVector::ZeroVector };
+		case EWeapon::C4:
+			return { FVector(27.f, 17.f, 117.f), FRotator(8.f, -14.f, 0.f), 1.2f,
+				FVector(3.0f, 0.f, -4.0f), FVector::ZeroVector, false, FVector(6.f, -23.f, 92.f) };
+		case EWeapon::Grenade:
+		case EWeapon::Dynamite:
+			return { FVector(27.f, 17.f, 117.f), FRotator(20.f, -14.f, 0.f), 1.3f,
+				FVector(2.5f, 0.f, -4.0f), FVector::ZeroVector, false, FVector(6.f, -23.f, 92.f) };
+		case EWeapon::LongGrenade:
+			// Held by the end of its stick, the can up.
+			return { FVector(25.f, 18.f, 116.f), FRotator(55.f, -10.f, 0.f), 1.3f,
+				FVector(-3.0f, 0.f, 0.f), FVector::ZeroVector, false, FVector(6.f, -23.f, 92.f) };
 		default:
 			return { FVector(25.f, 7.f, 124.f), FRotator(0.f, -12.f, 0.f), 1.25f,
 				FVector(-2.0f, 0.f, -5.0f), FVector(13.0f, 0.f, -1.0f), true, FVector::ZeroVector };
@@ -160,7 +188,23 @@ void UCharacterFigureComponent::ConfigurePrimitive(UPrimitiveComponent* Prim) co
 	Prim->SetOwnerNoSee(bOwnerNoSee);
 	Prim->SetCastShadow(bCastShadow);
 	Prim->bCastCinematicShadow = bCastShadow;
-	Prim->SetLightingChannels(!bStudioChannel1, bStudioChannel1, false);
+	const bool bChannel1 = bStudioChannel1 || bIndoors;
+	Prim->SetLightingChannels(!bChannel1, bChannel1, false);
+}
+
+void UCharacterFigureComponent::SetIndoors(bool bNowIndoors)
+{
+	if (!bBuilt || bIndoors == bNowIndoors)
+	{
+		return;
+	}
+	bIndoors = bNowIndoors;
+	TArray<UPrimitiveComponent*> Prims;
+	GetAllPrimitives(Prims);
+	for (UPrimitiveComponent* P : Prims)
+	{
+		ConfigurePrimitive(P);
+	}
 }
 
 void UCharacterFigureComponent::Build(bool bInOwnerNoSee, bool bInStudioChannel1, bool bInCastShadow)

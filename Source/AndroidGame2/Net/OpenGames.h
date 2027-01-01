@@ -11,7 +11,7 @@
 struct FOpenGame
 {
 	MultiRules::EMap Map = MultiRules::EMap::Nothingness;
-	int32 Wave = 0;        // 0 = not begun yet: the host waits for somebody
+	int32 Wave = 0;        // (Castle Defence: the day, Labyrinth: the level.) 0 = not begun yet: the host waits for somebody
 	FString Version;       // FBuildInfo's short hash: another one may not fit
 	FString Key;           // how to get there (internet: the room, Wi-Fi: "ip:port"); never sent
 

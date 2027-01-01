@@ -42,7 +42,8 @@ bool FOpenGame::FromText(const FString& Text, FOpenGame& Out)
 
 FString FOpenGame::About() const
 {
-	return Wave <= 0 ? FString(TEXT("waiting for a player")) : FString::Printf(TEXT("fighting alone, wave %d"), Wave);
+	return Wave <= 0 ? FString(TEXT("waiting for a player")) : Map == MultiRules::EMap::CastleDefence ? FString::Printf(TEXT("fighting alone, day %d"), Wave)
+		: Map == MultiRules::EMap::Labyrinth ? FString::Printf(TEXT("alone in labyrinth %d"), Wave) : FString::Printf(TEXT("fighting alone, wave %d"), Wave);
 }
 
 namespace WifiRulesLocal

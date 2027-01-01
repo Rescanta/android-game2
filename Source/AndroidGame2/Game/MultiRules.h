@@ -11,6 +11,7 @@
  * wall. Both players only have the PISTOL (unlimited bullets: only the magazine is shown),
  * the KNIFE, the SHOTGUN, a WALL GUN with one wall and 5 GRENADES (thrown with their own button: the four weapon slots
  * are full), all filled up again every wave; no shop, no saves. A dead player comes back at the next level; both dead = game over.
+ * CASTLE DEFENCE and the LABYRINTH can be played by two as well, each by its own rules (ALakeGameMode, LakeGameModeMulti.cpp).
  * Plain C++ (tests).
  */
 namespace MultiRules
@@ -19,8 +20,9 @@ namespace MultiRules
 	constexpr int32 Port = 7777;
 	constexpr int32 MaxPlayers = 2;
 
-	/** The maps to host on: the SURVIVAL ones (same order as SurvivalMaps::EMap), then the plain square. */
-	enum class EMap : uint8 { Fog, Ruins, GrandCastle, BigCastle, Nothingness, Count };
+	/** The maps to host on: the SURVIVAL ones (same order as SurvivalMaps::EMap), then the plain square; then the two modes
+	 *  with rules of their own. */
+	enum class EMap : uint8 { Fog, Ruins, GrandCastle, BigCastle, Nothingness, CastleDefence, Labyrinth, Count };
 	constexpr int32 NumMaps = int32(EMap::Count);
 	struct FMapInfo
 	{
@@ -34,10 +36,16 @@ namespace MultiRules
 	EMap FromIndex(int32 Index);
 	/** The other way round of FMapInfo::Option; anything unknown or empty: the plain square. */
 	EMap FromOption(const FString& Option);
-	/** The plain square is always open; the SURVIVAL maps as soon as they are open for one player (UnlockRules). */
-	inline bool IsOpen(EMap Map, bool bSurvivalUnlocked) { return Map == EMap::Nothingness || bSurvivalUnlocked; }
+	/** "Labyrinth12": which maze (1 if none is told). */
+	int32 MazeFromOption(const FString& Option);
+	/** The option for that map (and maze): what the joining phone is told. */
+	FString OptionOf(EMap Map, int32 Maze = 1);
+	/** Not the survival waves but days of siege / a way out to be found. */
+	inline bool HasOwnRules(EMap Map) { return Map == EMap::CastleDefence || Map == EMap::Labyrinth; }
+	/** The SURVIVAL maps as soon as they are open for one player (UnlockRules); the others always (the labyrinth: the levels that are open). */
+	inline bool IsOpen(EMap Map, bool bSurvivalUnlocked) { return Map == EMap::Nothingness || HasOwnRules(Map) || bSurvivalUnlocked; }
 	/** The URL options of the host's game on that map. bPublic = anybody may join (Net/OpenGames), else only with its code. */
-	FString HostOptions(EMap Map, bool bInternet = false, bool bPublic = false);
+	FString HostOptions(EMap Map, bool bInternet = false, bool bPublic = false, int32 Maze = 1);
 	/** The joining phone's: the map isn't in them, the host tells it (ALakeGameMode::GameWelcomePlayer). */
 	inline const TCHAR* JoinOptions() { return TEXT("Survival?Multi"); }
 
@@ -62,6 +70,17 @@ namespace MultiRules
 	constexpr int32 Grenades = 5;
 	constexpr float GrenadeSeconds = 0.6f;
 
+	/** CASTLE DEFENCE: pistol (endless) and knife; everything else lies on the courtyard floor. */
+	FArsenal CastleArsenal();
+	/** The labyrinth: pistol (endless), shotgun, rifle, knife. */
+	FArsenal LabyrinthArsenal();
+	/** What one has on that map, and how many grenades for the GRENADE button (castle: none, they lie on the floor). */
+	FArsenal ArsenalOf(EMap Map);
+	inline int32 GrenadesOf(EMap Map) { return Map == EMap::CastleDefence ? 0 : Grenades; }
+	/** A fallen player is back beside the other one after so long in the labyrinth (there are no waves to wait for). */
+	constexpr float LabyrinthReturnSeconds = 30.f;
+	/** CASTLE DEFENCE: the share of the full health that comes back with every new day. */
+	constexpr float DayHealShare = 0.4f;
 	/** The weapons both players have: pistol, knife, shotgun, wall gun (pistol in hand). */
 	FArsenal StartingArsenal();
 	/** The pistol never runs out: its reserve is kept full. */

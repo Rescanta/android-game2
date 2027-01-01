@@ -31,6 +31,7 @@
 #include "GameFramework/RootMotionSource.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
+#include "World/LabyrinthNav.h"
 #include "World/LakeWorld.h"
 #include "Game/LakeGameMode.h"
 #include "Game/MultiRules.h"
@@ -115,8 +116,11 @@ void AFPSCharacter::BeginPlay()
 	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->IsMultiplayer())
 	{
 		bMultiplayer = true;
-		Arsenal = MultiRules::StartingArsenal();
-		Grenades = MultiRules::Grenades;
+		const MultiRules::EMap Map = Lake->GetMultiMap();
+		Arsenal = MultiRules::ArsenalOf(Map);
+		MultiGrenades = MultiRules::GrenadesOf(Map);
+		Grenades = MultiGrenades;
+		TrustTheirPhone(true);
 	}
 	BuildViewModel();
 	if (bNetworked)
@@ -145,6 +149,23 @@ void AFPSCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(AFPSCharacter, Health);
 	DOREPLIFETIME(AFPSCharacter, RepCharacterLook);
 	DOREPLIFETIME(AFPSCharacter, RepHeldWeapon);
+}
+
+void AFPSCharacter::TrustTheirPhone(bool bTrust)
+{
+	// The joined phone says where its player is, and the host believes it. Running, high jumps, a dash, the blaster's kick, a
+	// shove and a fall off the castle happen there only; the host, which knows nothing of them, would pull the player back.
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->bIgnoreClientMovementErrorChecksAndCorrection = true;
+	Move->bServerAcceptClientAuthoritativePosition = bTrust;
+}
+
+void AFPSCharacter::PlaceAt(const FVector& Where)
+{
+	// A joined phone saves up its moves, two at a time, and joining a new one to a saved one starts again from where the saved
+	// one began: whoever was put somewhere else in between would be back at once. So send what is saved first.
+	GetCharacterMovement()->FlushServerMoves();
+	SetActorLocation(Where, false, nullptr, ETeleportType::TeleportPhysics);
 }
 
 void AFPSCharacter::BuildThirdPersonBody()
@@ -381,6 +402,20 @@ FVector AFPSCharacter::ThirdPersonMuzzle() const
 	return CharacterFigure ? CharacterFigure->GetMuzzleWorldLocation() : GetActorLocation() + FVector(0, 0, 50.f);
 }
 
+void AFPSCharacter::StopDead()
+{
+	// For two the game goes on: whoever dies in the air (carried by a flyer) falls down instead of hanging there.
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (bMultiplayer && !Move->IsMovingOnGround())
+	{
+		Move->SetMovementMode(MOVE_Falling);
+	}
+	else
+	{
+		Move->DisableMovement();
+	}
+}
+
 void AFPSCharacter::OnRep_Health(float OldHealth)
 {
 	if (Health < OldHealth)
@@ -391,7 +426,7 @@ void AFPSCharacter::OnRep_Health(float OldHealth)
 	{
 		bWantsFire = false;
 		bAiming = false;
-		GetCharacterMovement()->DisableMovement();
+		StopDead();
 	}
 	else if (Health > 0.f && OldHealth <= 0.f)
 	{
@@ -407,6 +442,7 @@ void AFPSCharacter::Revive(const FTransform& Spawn)
 	}
 	MaxHealth = GetBaseMaxHealth();
 	Health = MaxHealth;
+	RevivedAt = GetWorld()->GetTimeSeconds();
 	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 	ResetToSpawn(Spawn);
 	ApplyCharacterLook();
@@ -449,7 +485,11 @@ void AFPSCharacter::ClientRefill_Implementation()
 
 void AFPSCharacter::RefillAll()
 {
-	Grenades = bMultiplayer ? MultiRules::Grenades : 0;
+	Grenades = bMultiplayer ? MultiGrenades : 0;
+	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); bMultiplayer && Lake && Lake->IsCastle())
+	{
+		return; // (there the weapons come from the courtyard's floor)
+	}
 	RefillWeapons();
 }
 
@@ -526,6 +566,11 @@ void AFPSCharacter::MulticastShot_Implementation(uint8 Weapon, const TArray<FVec
 		FVector FxEnd;
 		FImpactInfo Impact = AShotEffects::Classify(GetWorld(), Hit, bHit, Muzzle, TraceEnd, FxEnd);
 		Impact.Scale = Ends.Num() > 1 ? 0.7f : 1.f;
+		if (EWeapon(Weapon) == EWeapon::Laser || EWeapon(Weapon) == EWeapon::Blaster)
+		{
+			Fx->FireLaser(Muzzle, bHit ? FxEnd : End, Impact);
+			continue;
+		}
 		Fx->FireTracer(Muzzle, bHit ? FxEnd : End, Impact);
 	}
 }
@@ -834,7 +879,8 @@ bool AFPSCharacter::TakePickup()
 		GM->OnStartGunTaken(Weapon);
 	}
 	// In Castle Defence (no shop), every floor weapon grants exact full level-0 ammo.
-	const bool bCastleFullAmmo = GM && GM->IsCastle();
+	const ALakeWorld* PickupMap = ALakeWorld::Find(GetWorld());
+	const bool bCastleFullAmmo = (GM && GM->IsCastle()) || (bMultiplayer && PickupMap && PickupMap->IsCastle());
 	if (const int32 Have = Arsenal.FindSlot(Weapon); Have != INDEX_NONE)
 	{
 		// Already carried: its ammo is filled up (one more magazine for those sold by the magazine) and the one on the
@@ -934,10 +980,35 @@ void AFPSCharacter::FireForShots(EWeapon Weapon)
 
 void AFPSCharacter::DetonateC4()
 {
-	if (!IsDead())
+	if (IsDead())
+	{
+		return;
+	}
+	if (!bNetworked)
 	{
 		AExplosive::DetonateAll(GetWorld());
 	}
+	else if (HasAuthority())
+	{
+		MulticastDetonate();
+	}
+	else
+	{
+		ServerDetonate();
+	}
+}
+
+void AFPSCharacter::ServerDetonate_Implementation()
+{
+	if (!IsDead())
+	{
+		MulticastDetonate();
+	}
+}
+
+void AFPSCharacter::MulticastDetonate_Implementation()
+{
+	AExplosive::DetonateAll(GetWorld()); // (on the joined phone only the pictures: they vanish)
 }
 
 void AFPSCharacter::ResetToSpawn(const FTransform& Spawn)
@@ -962,6 +1033,7 @@ void AFPSCharacter::ResetToSpawn(const FTransform& Spawn)
 	BlastFlash = 0.f;
 	Move->StopMovementImmediately();
 	Move->SetMovementMode(MOVE_Walking);
+	Move->FlushServerMoves(); // (see PlaceAt)
 	TeleportTo(Spawn.GetLocation(), Spawn.Rotator(), false, true);
 	if (Controller)
 	{
@@ -1218,9 +1290,18 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	{
 		const UCharacterMovementComponent* MoveComp = GetCharacterMovement();
 		CharacterFigure->UpdateAnimation(DeltaSeconds, GetVelocity().Size2D(), MoveComp && MoveComp->IsFalling(), IsDead(), /*bInStudio=*/false);
+		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->IsLabyrinth())
+		{
+			CharacterFigure->SetIndoors(!Lake->GetLabyrinthNav().IsOpenAbove(Lake->ToMetres(GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight()))));
+		}
 		CinematicShadows::Mark(this);
 	}
 	UpdateSwimming(DeltaSeconds);
+	if (const AActor* Flyer = GrabbedBy.Get())
+	{
+		// Joined phone: hanging under the flyer wherever it is (as AEnemyCreature::TickGrab holds them on the host).
+		PlaceAt(Flyer->GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight() + Flyer->GetSimpleCollisionHalfHeight() * 0.55f));
+	}
 	TickWire(DeltaSeconds);
 	TickDash(DeltaSeconds);
 	TickRage(DeltaSeconds);
@@ -1306,6 +1387,7 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 		{
 			ShockAmmoCarry = 0.f;
 			ShockSplashAccum = 0.f;
+			SendShockDamage();
 		}
 	}
 	else if (Held == EWeapon::WireGun && bPressed && bWired)
@@ -1729,16 +1811,32 @@ bool AFPSCharacter::IsAimingAtEnemy(float RangeCm) const
 	{
 		return false;
 	}
-	// A fat ray (30 cm) so "almost exactly on it" counts too; walls, trees and allies in the way block it.
-	const FVector Start = Camera->GetComponentLocation();
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(AutoFireAim), false, this);
-	FHitResult Hit;
-	if (!GetWorld()->SweepSingleByChannel(Hit, Start, Start + Camera->GetForwardVector() * RangeCm, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(30.f), Params))
+	// A fat ray (30 cm) so "almost exactly on it" counts too; walls, trees and allies in the way block it. Enemies it only brushes
+	// (one pressing against the player's side) are looked past; when a wall at the player's shoulder stops the fat ray, a thin one decides.
+	const FVector Start = Camera->GetComponentLocation(), End = Start + Camera->GetForwardVector() * RangeCm;
+	for (const float Radius : { 30.f, 0.f })
 	{
-		return false;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(AutoFireAim), false, this);
+		FHitResult Hit;
+		for (;;)
+		{
+			if (!GetWorld()->SweepSingleByChannel(Hit, Start, End, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(Radius), Params))
+			{
+				return false;
+			}
+			const AEnemyBase* Enemy = Cast<AEnemyBase>(Hit.GetActor());
+			if (!Enemy)
+			{
+				break;
+			}
+			if (!Enemy->IsDead() && Enemy->IsBodyCrossed(Start, End, Arsenal.GetSpec().IsMelee() ? 22.f : 12.f))
+			{
+				return !Enemy->IsConfused();
+			}
+			Params.AddIgnoredActor(Enemy);
+		}
 	}
-	const AEnemyBase* Enemy = Cast<AEnemyBase>(Hit.GetActor());
-	return Enemy && !Enemy->IsDead() && !Enemy->IsConfused() && Enemy->IsBodyCrossed(Start, Start + Camera->GetForwardVector() * RangeCm, Arsenal.GetSpec().IsMelee() ? 22.f : 12.f);
+	return false;
 }
 
 bool AFPSCharacter::IsBarrelInFrontOfGun(const FWeaponSpec& Spec) const
@@ -1855,6 +1953,18 @@ void AFPSCharacter::FireTraces(const FWeaponSpec& Spec)
 	ShareShot(Shared);
 }
 
+void AFPSCharacter::SendShockDamage()
+{
+	for (const TPair<TWeakObjectPtr<AEnemyBase>, float>& Due : ShockDue)
+	{
+		if (AEnemyBase* Enemy = Due.Key.Get(); Enemy && !Enemy->IsDead())
+		{
+			ServerHitEnemy(Enemy, Due.Value, (Enemy->GetActorLocation() - GetActorLocation()).GetSafeNormal(), false);
+		}
+	}
+	ShockDue.Reset();
+}
+
 void AFPSCharacter::TickShockStream(float DeltaSeconds)
 {
 	if (!Camera || DeltaSeconds <= 0.f)
@@ -1928,7 +2038,12 @@ void AFPSCharacter::TickShockStream(float DeltaSeconds)
 		{
 			continue;
 		}
-		if (UGameplayStatics::ApplyDamage(Creature, FrameDamage, Controller, this, UDamageType::StaticClass()) > 0.f)
+		if (!HasAuthority())
+		{
+			ShockDue.FindOrAdd(Creature) += FrameDamage; // the host deals it, a few times a second
+			OnHitEnemy();
+		}
+		else if (UGameplayStatics::ApplyDamage(Creature, FrameDamage, Controller, this, UDamageType::StaticClass()) > 0.f)
 		{
 			OnHitEnemy();
 		}
@@ -1945,6 +2060,13 @@ void AFPSCharacter::TickShockStream(float DeltaSeconds)
 			Zap.Normal = -Aim;
 			Fx->SpawnImpact(Zap);
 		}
+	}
+	if (bSplash && bNetworked)
+	{
+		SendShockDamage();
+		TArray<FVector_NetQuantize> Shared;
+		Shared.Add(BoltEnds.Num() > 0 ? BoltEnds[0] : Start + Aim * Spec.RangeCm);
+		ShareShot(Shared);
 	}
 	// Keep 5 continuous crackling electric tendrils alive while firing.
 	const float Cone = FMath::DegreesToRadians(Spec.ConeHalfAngleDegrees);
@@ -2070,11 +2192,22 @@ void AFPSCharacter::FireBlast(const FWeaponSpec& Spec)
 		Impact.Scale = 2.f;
 		Fx->SpawnImpact(Impact);
 	}
-	if (Spec.BlastRadiusCm > 0.f)
+	const FVector BlastAt = bHit ? End + Hit.ImpactNormal * 5.f : End;
+	if (bNetworked)
+	{
+		TArray<FVector_NetQuantize> Shared;
+		Shared.Add(End);
+		ShareShot(Shared);
+	}
+	if (!HasAuthority())
+	{
+		ServerBlasterBlast(BlastAt);
+	}
+	else if (Spec.BlastRadiusCm > 0.f)
 	{
 		ALandmine::BlastNear(GetWorld(), End, Spec.BlastRadiusCm * MineRules::BlastShare);
 		TArray<AActor*> Ignore = { this };
-		const FVector Center = bHit ? End + Hit.ImpactNormal * 5.f : End;
+		const FVector Center = BlastAt;
 		// (The barrels by their own rule: the engine's blast misses them on bumpy ground, and they are no enemy that was hit.)
 		ABarrel::BlastNear(GetWorld(), Center, Spec.BlastRadiusCm);
 		ABarrel::Any(GetWorld(), [&](const ABarrel& B) { Ignore.Add(const_cast<ABarrel*>(&B)); return false; });
@@ -2095,6 +2228,16 @@ void AFPSCharacter::FireBlast(const FWeaponSpec& Spec)
 	// The kick: thrown ~5 m away from where you aim (straight up when aiming at your feet).
 	LaunchCharacter(Spec.KnockbackVelocity(Aim), true, true);
 	Look(FVector2D(FMath::FRandRange(-0.4f, 0.4f), 2.5f));
+}
+
+void AFPSCharacter::ServerBlasterBlast_Implementation(FVector_NetQuantize Center)
+{
+	const FWeaponSpec& Spec = FWeaponSpec::Get(EWeapon::Blaster);
+	const TArray<AActor*> Ignore = { this };
+	if (!IsDead() && UGameplayStatics::ApplyRadialDamage(this, Spec.BlastDamage, Center, Spec.BlastRadiusCm, UDamageType::StaticClass(), Ignore, this, Controller, true))
+	{
+		ClientBlastMarker();
+	}
 }
 
 void AFPSCharacter::UpdateBolts(float DeltaSeconds)
@@ -2268,34 +2411,67 @@ bool AFPSCharacter::ThrowGrenade()
 	const FVector Aim = Camera->GetForwardVector();
 	const FVector From = Camera->GetComponentLocation() + Aim * 40.f + Camera->GetRightVector() * 12.f - FVector(0, 0, 8.f);
 	const FVector Velocity = ExplosiveRules::LaunchVelocity(EWeapon::Grenade, Aim) + GetVelocity() * 0.6f;
-	if (HasAuthority())
-	{
-		MulticastGrenade(From, Velocity);
-	}
-	else
-	{
-		ServerThrowGrenade(From, Velocity);
-	}
+	ShareBomb(EWeapon::Grenade, From, Velocity);
 	return true;
 }
 
-void AFPSCharacter::ServerThrowGrenade_Implementation(FVector_NetQuantize From, FVector_NetQuantize Velocity)
+void AFPSCharacter::ShareBomb(EWeapon Kind, const FVector& From, const FVector& Velocity)
 {
-	// (From their hand, no faster than an arm throws.)
-	if (!IsDead() && FVector::Dist(From, GetActorLocation()) < 500.f)
+	if (HasAuthority())
 	{
-		MulticastGrenade(From, Velocity.GetClampedToMaxSize(5000.f));
+		MulticastBomb(uint8(Kind), From, Velocity);
+	}
+	else
+	{
+		ServerBomb(uint8(Kind), From, Velocity);
 	}
 }
 
-void AFPSCharacter::MulticastGrenade_Implementation(FVector_NetQuantize From, FVector_NetQuantize Velocity)
+void AFPSCharacter::ServerBomb_Implementation(uint8 Kind, FVector_NetQuantize From, FVector_NetQuantize Velocity)
 {
-	const FWeaponSpec& Spec = FWeaponSpec::Get(EWeapon::Grenade);
-	AExplosive* Bomb = AExplosive::Launch(GetWorld(), EWeapon::Grenade, From, Velocity, Spec.BlastDamage, this);
+	const EWeapon W = EWeapon(Kind);
+	const bool bBomb = W == EWeapon::Rocket || W == EWeapon::C4 || W == EWeapon::Grenade || W == EWeapon::LongGrenade || W == EWeapon::Dynamite;
+	// (From their hand, no faster than that kind flies.)
+	if (bBomb && !IsDead() && FVector::Dist(From, GetActorLocation()) < 800.f)
+	{
+		MulticastBomb(Kind, From, Velocity.GetClampedToMaxSize(ExplosiveRules::LaunchVelocity(W, FVector::ForwardVector).Size() + 2500.f));
+	}
+}
+
+void AFPSCharacter::MulticastBomb_Implementation(uint8 Kind, FVector_NetQuantize From, FVector_NetQuantize Velocity)
+{
+	const EWeapon W = EWeapon(Kind);
+	AExplosive* Bomb = AExplosive::Launch(GetWorld(), W, From, Velocity, FWeaponSpec::Get(W).BlastDamage, this);
 	if (Bomb && !HasAuthority())
 	{
 		Bomb->MakePicture();
 	}
+	if (AGameAudio* Audio = IsLocallyControlled() ? nullptr : AGameAudio::Get(GetWorld()))
+	{
+		Audio->PlayGunShotAt(W, From);
+	}
+}
+
+void AFPSCharacter::ClientGrabbed_Implementation(AActor* By)
+{
+	GrabbedBy = By;
+	Tags.AddUnique(AEnemyCreature::GrabbedTag());
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->DisableMovement();
+}
+
+void AFPSCharacter::ClientLetGo_Implementation(FVector At, FVector Velocity)
+{
+	GrabbedBy.Reset();
+	Tags.Remove(AEnemyCreature::GrabbedTag());
+	PlaceAt(At);
+	GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+	GetCharacterMovement()->Velocity = Velocity;
+}
+
+void AFPSCharacter::ClientShove_Implementation(FVector2D Way, float Seconds)
+{
+	AEnemyCreature::Shove(this, Way, Seconds);
 }
 
 void AFPSCharacter::MulticastWallDown_Implementation()
@@ -2344,6 +2520,11 @@ void AFPSCharacter::FireExplosive(const FWeaponSpec& Spec)
 	if (S.IsThrown())
 	{
 		Velocity += GetVelocity() * 0.6f; // running throws further
+	}
+	if (bNetworked)
+	{
+		ShareBomb(Arsenal.GetCurrent(), From, Velocity);
+		return;
 	}
 	AExplosive::Launch(GetWorld(), Arsenal.GetCurrent(), From, Velocity, Arsenal.BlastDamage(), this);
 }
@@ -2562,6 +2743,10 @@ void AFPSCharacter::HurtByOwnBlast(const FVector& Center, float BlastRadius)
 		return;
 	}
 	AddDamageArrow(Center);
+	if (bNetworked && !IsLocallyControlled())
+	{
+		ClientHurtFrom(Center);
+	}
 	bKilledByOwnBlast = Amount >= Health;
 	LoseHealth(Amount, TEXT("their own explosive"));
 }
@@ -2576,7 +2761,7 @@ void AFPSCharacter::LoseHealth(float Amount, const TCHAR* By)
 		bWantsFire = false;
 		bAiming = false;
 		ReleaseWire();
-		GetCharacterMovement()->DisableMovement();
+		StopDead();
 		if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>())
 		{
 			GM->OnPlayerDied();
@@ -2667,6 +2852,10 @@ void AFPSCharacter::UpdateSwimming(float DeltaSeconds)
 	}
 	if (Lake->IsCastle())
 	{
+		if (!HasAuthority() || (!IsLocallyControlled() && GetWorld()->GetTimeSeconds() - RevivedAt < 2.0))
+		{
+			return; // (the host's business; and a phone that has just been told it is back may still say it lies in the valley)
+		}
 		// No invisible parapet safety: falling off the castle below the lowest storey kills the player on impact
 		// (or below the valley floor; flyer throws still fall all the way to the valley for ThrownOffCastle).
 		const float FeetM = (Feet - Lake->GetActorLocation().Z) / 100.f;

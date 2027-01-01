@@ -267,6 +267,38 @@ bool FCharacterFigureBuildTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("weapon %d left fist on target (err=%.2f cm < 1.5)"), w, LeftErr), LeftErr < 1.5f);
 	}
 
+	// The same for every other weapon that lies on the floor of Castle Defence or is given out in the Labyrinth: both hands reach
+	// their grips, and what is thrown is held in the right hand alone.
+	for (int32 w = 0; w < int32(EWeapon::Count); ++w)
+	{
+		const EWeapon Wp = EWeapon(w);
+		if (IsSpecialItem(Wp))
+		{
+			continue;
+		}
+		Fig->SetHeldWeapon(Wp);
+		const TCHAR* Name = FWeaponSpec::Get(Wp).Name;
+		const float RightErr = FVector::Dist(Fig->GetRightFistWorldLocation(), Fig->GetExpectedRightGripWorldLocation());
+		const float LeftErr = FVector::Dist(Fig->GetLeftFistWorldLocation(), Fig->GetExpectedLeftGripWorldLocation());
+		TestTrue(FString::Printf(TEXT("%s: right fist on its grip (%.2f cm off)"), Name, RightErr), RightErr < 1.5f);
+		TestTrue(FString::Printf(TEXT("%s: left fist where it belongs (%.2f cm off)"), Name, LeftErr), LeftErr < 1.5f);
+		const bool bOneHand = Wp == EWeapon::Knife || Wp == EWeapon::C4 || Wp == EWeapon::Grenade || Wp == EWeapon::LongGrenade || Wp == EWeapon::Dynamite;
+		TestEqual(FString::Printf(TEXT("%s: one or two hands"), Name), Fig->IsLeftHandOnWeapon(), !bOneHand);
+	}
+
+	// In a roofed room of the Labyrinth the sun leaves the whole figure alone, weapon picked up in there included.
+	Fig->SetIndoors(true);
+	Fig->SetHeldWeapon(EWeapon::Rifle);
+	{
+		TArray<UPrimitiveComponent*> RoomPrims;
+		Fig->GetAllPrimitives(RoomPrims);
+		for (const UPrimitiveComponent* P : RoomPrims)
+		{
+			TestTrue(TEXT("lit by the room only"), P->LightingChannels.bChannel1 && !P->LightingChannels.bChannel0);
+		}
+	}
+	Fig->SetIndoors(false);
+
 	// Verify owner-no-see, no-collision, cinematic shadow flags on EVERY primitive (including weapon).
 	TArray<UPrimitiveComponent*> Prims;
 	Fig->GetAllPrimitives(Prims);

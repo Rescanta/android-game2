@@ -17,6 +17,8 @@
 #include "World/ChickenHut.h"
 #include "World/CinematicShadows.h"
 #include "World/HutArchers.h"
+#include "World/LakeCastleNav.h"
+#include "World/LakeCastleRules.h"
 #include "Audio/GameAudio.h"
 
 #include "Camera/PlayerCameraManager.h"
@@ -40,6 +42,7 @@
 #include "ProceduralMeshComponent.h"
 #include "Player/FPSCharacter.h"
 #include "World/LakeWorld.h"
+#include "Game/LakeGameState.h"
 #include "World/TreeImpostors.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Player/ShotEffects.h"
@@ -216,6 +219,14 @@ void AEnemyCreature::SetFlyerStyle(float HeightMetres, bool bClimbsBack)
 
 void AEnemyCreature::BeginPlay()
 {
+	if (HasAuthority())
+	{
+		FillNetLook();
+	}
+	else
+	{
+		ApplyNetLook();
+	}
 	Super::BeginPlay();
 	PoseWait = bHeldForShots ? 0.f : (GetUniqueID() % 8) / 8.f * FarPoseSeconds; // (a crowd far away doesn't pose all in the same frame)
 	if (Kind == EEnemyKind::Flyer)
@@ -1770,13 +1781,8 @@ void AEnemyCreature::BuildFaceMask(USceneComponent* Parent)
 void AEnemyCreature::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-	DOREPLIFETIME(AEnemyCreature, bMeleeOnly);
-	DOREPLIFETIME(AEnemyCreature, RepSpearState);
-}
-
-void AEnemyCreature::OnRep_SpearState()
-{
-	Brain.ShowState(FCreatureBrain::EState(RepSpearState));
+	DOREPLIFETIME_CONDITION(AEnemyCreature, NetLook, COND_InitialOnly);
+	DOREPLIFETIME(AEnemyCreature, NetShow);
 }
 
 void AEnemyCreature::Tick(float DeltaSeconds)
@@ -1788,6 +1794,7 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 		Model->bEnableUpdateRateOptimizations = bFar || FGameSettings::EnemyAnimThrottle(FGameSettings::Get().Enemies);
 	}
 	Super::Tick(DeltaSeconds);
+	UpdateNetShow();
 	if (LabyrinthFoe != LabyrinthFoes::EFoe::Count)
 	{
 		UpdateRoomLight();
@@ -1826,7 +1833,7 @@ void AEnemyCreature::Tick(float DeltaSeconds)
 	{
 		// A joined phone's copy: the host moves it and decides; here it only plays what the host's one does.
 		FlinchTime = FMath::Max(0.f, FlinchTime - DeltaSeconds);
-		Brain.Timer = FMath::Max(0.f, Brain.Timer - DeltaSeconds);
+		TickNetCopy(DeltaSeconds);
 		AnimateByDistance(DeltaSeconds);
 		return;
 	}
@@ -2021,7 +2028,6 @@ void AEnemyCreature::TickSpear(float DeltaSeconds, const FEnemySense& Sense)
 	{
 		HurtPlayer(StabDamage);
 	}
-	RepSpearState = uint8(Brain.State);
 }
 
 void AEnemyCreature::OnAlerted()
@@ -2125,7 +2131,11 @@ TArray<APawn*> AEnemyCreature::AxeVictims() const
 {
 	TArray<APawn*> Out;
 	const float Feet = GetActorLocation().Z - GetSimpleCollisionHalfHeight();
-	APawn* const Candidates[] = { GetTarget(), UGameplayStatics::GetPlayerPawn(this, 0), AAllyFighter::Find(GetWorld()), AAllyGunner::Find(GetWorld()) };
+	TArray<APawn*, TInlineAllocator<6>> Candidates = { GetTarget(), AAllyFighter::Find(GetWorld()), AAllyGunner::Find(GetWorld()) };
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		Candidates.Add(It->Get() ? It->Get()->GetPawn() : nullptr); // (both players in multiplayer)
+	}
 	for (APawn* V : Candidates)
 	{
 		if (V && IsTargetAlive(V) && !(IsConfused() && !V->IsA<AEnemyBase>()) // (a confused one never hurts the player's side)
@@ -2163,6 +2173,11 @@ void AEnemyCreature::StrikeWithAxe(bool (*Hits)(const FVector2D& Offset, const F
 
 void AEnemyCreature::Shove(ACharacter* Who, const FVector2D& Way, float Seconds)
 {
+	if (AFPSCharacter* Player = Cast<AFPSCharacter>(Who); Player && Player->IsNetworked() && Player->HasAuthority() && !Player->IsLocallyControlled())
+	{
+		Player->ClientShove(Way, Seconds); // the joined phone moves its own player
+		return;
+	}
 	TSharedPtr<FRootMotionSource_ConstantForce> Push = MakeShared<FRootMotionSource_ConstantForce>();
 	Push->InstanceName = TEXT("AxeShove");
 	Push->AccumulateMode = ERootMotionAccumulateMode::Override;
@@ -2393,9 +2408,9 @@ void AEnemyCreature::TickCastleBossBrute(float DeltaSeconds, const FEnemySense& 
 			Audio->PlayWallRise(Hit);
 		}
 		ShakeNear(GetWorld(), Hit, B::ChopShake, 25.f);
+		ALakeGameState::Share(GetWorld(), ENetEvent::AxeChop, Hit);
 		StrikeObstacle(B::AxeReachCm);
 	}
-	RepSpearState = uint8(Brain.State);
 }
 
 void AEnemyCreature::LandLeap()
@@ -2424,6 +2439,7 @@ void AEnemyCreature::LandLeap()
 		}
 	}
 	ShakeNear(GetWorld(), AxeAt, B::LandShake, 40.f);
+	ALakeGameState::Share(GetWorld(), ENetEvent::AxeLand, AxeAt);
 	StrikeWithAxe(&B::LeapHits); // under him or under the axe
 	StrikeObstacle(B::AxeReachCm);
 }
@@ -2525,6 +2541,7 @@ void AEnemyCreature::StrikeObstacle(float LookCm)
 		if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 		{
 			Lake->FellTree(Hit.Tree, GetActorForwardVector());
+			ALakeGameState::ShareTree(GetWorld(), Hit.Tree, GetActorForwardVector());
 		}
 	}
 }
@@ -2746,6 +2763,7 @@ void AEnemyCreature::PlayRoar(const FVector& Where, float Volume)
 	{
 		Audio->PlayRoar(Where, Volume);
 	}
+	ALakeGameState::Share(GetWorld(), ENetEvent::Roar, Where, Volume);
 }
 
 void AEnemyCreature::RoarAtGate(bool bLoud)
@@ -2756,6 +2774,7 @@ void AEnemyCreature::RoarAtGate(bool bLoud)
 		Audio->PlayGateRoar(RoarAt, bLoud ? 3.2f : 2.4f);
 	}
 	AFPSCharacter::ShakeViews(GetWorld(), RoarAt, CastleSurvivalRules::GateRoarShake * (bLoud ? 2.f : 1.f));
+	ALakeGameState::Share(GetWorld(), ENetEvent::GateRoar, RoarAt, bLoud ? 2.f : 1.f);
 }
 
 void AEnemyCreature::TickGiantAtGate(float DeltaSeconds)
@@ -2778,6 +2797,7 @@ void AEnemyCreature::TickGiantAtGate(float DeltaSeconds)
 			Audio->PlayGateSlam(Hit);
 		}
 		AFPSCharacter::ShakeViews(GetWorld(), Hit, CastleSurvivalRules::GateBlowShake);
+		ALakeGameState::Share(GetWorld(), ENetEvent::GateSlam, Hit);
 		if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))
 		{
 			FImpactInfo Chips;
@@ -2833,6 +2853,7 @@ void AEnemyCreature::ReleaseHeldStone(bool bThrow)
 	{
 		const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 		Stone->Launch(HeldStone->GetStaticMesh(), Lake ? Lake->GetRockMaterial() : nullptr, From, Velocity, this, FGiantStoneThrow::Damage * BigFight::Might(GiantMetres), bStoneFromGround);
+		ALakeGameState::ShareMissile(GetWorld(), this, ENetMissile::Stone, From.GetLocation(), Velocity, From.GetScale3D().X);
 	}
 }
 
@@ -2905,7 +2926,8 @@ bool AEnemyCreature::TickGiantStone(float DeltaSeconds, const FEnemySense& In)
 		}
 		StoneSeekTimer = 0.5f;
 		float Dist = -1.f;
-		const int32 Index = Lake->FindFreeBigStone(GetActorLocation(), FGiantStoneThrow::SeekRadiusCm + Radius, &Dist);
+		// (Multiplayer: always out of the ground. Big stones that wander about would lie elsewhere on the other phone.)
+		const int32 Index = Lake->IsMultiplayer() ? INDEX_NONE : Lake->FindFreeBigStone(GetActorLocation(), FGiantStoneThrow::SeekRadiusCm + Radius, &Dist);
 		if (In.DistanceToPlayer < GiantBrain.Reach || !StoneThrow.WantsToStart(HealthFraction, In.DistanceToPlayer, In.bLineOfSight, In.bPlayerAlive))
 		{
 			return false;
@@ -2935,6 +2957,7 @@ bool AEnemyCreature::TickGiantStone(float DeltaSeconds, const FEnemySense& In)
 			{
 				Audio->PlayWallRise(Where);
 			}
+			ALakeGameState::Share(GetWorld(), ENetEvent::StoneOut, Where);
 		}
 		else
 		{
@@ -3229,7 +3252,7 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 	{
 		const FVector MeM = Castle->ToMetres(GetActorLocation());
 		const CastleNav::EZone Zone = CastleNav::FlyZoneAt(MeM);
-		bRoom = CastleNav::IsIndoorsBelow(Zone);
+		bRoom = CastleNav::IsIndoorsBelow(Zone) || Zone == CastleNav::EZone::Hall;
 		bBelow = bRoom || Zone == CastleNav::EZone::Yard;
 		bRoute = CastleNav::NextFlyPoint(MeM, Castle->ToMetres(Player->GetActorLocation() - FVector(0, 0, Player->GetSimpleCollisionHalfHeight())), RoutePoint);
 		RoutePoint = Castle->GetActorLocation() + RoutePoint * 100.f;
@@ -3253,6 +3276,38 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 		bRoute = !bSky && !In.bLineOfSight && !WayPoint3D.IsZero();
 		RoutePoint = WayPoint3D + FVector(0, 0, GrandSurvival::FlyHeightM * 100.f);
 	}
+	FVector2D RoundXY = Waypoint;
+	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Lake->GetTerrain().HasLakeCastle() && Player)
+	{
+		// THE LAKE: round its big castle. Inside (in through a window after somebody, or blown in) and with nobody to see it flies low along
+		// the floors and stairs out through a gate, like those on foot: some stayed in there for good, pushing against a wall.
+		const FLakeTerrain::FFrame Frame = Lake->GetTerrain().LakeCastleFrame();
+		auto Local = [&](const FVector& W) { const FVector M = Lake->ToMetres(W); return FVector(Frame.ToLocal(FVector2D(M)), M.Z - Lake->GetTerrain().LakeCastleBaseZ()); };
+		auto IsInside = [](const FVector& P) { return LakeCastleNav::IsIndoors(FVector2D(P)) && P.Z < LakeCastleRules::RoofZ - 0.2f; };
+		// (GetHeightAboveGround knows only the ground, not the castle's floors.)
+		FHitResult Floor;
+		const FVector Low = GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight());
+		const float Over = LakeCastleNav::IsIndoors(FVector2D(Local(Low))) && GetWorld()->LineTraceSingleByObjectType(Floor, GetActorLocation(), Low - FVector(0, 0, 2000.f), FCollisionObjectQueryParams(ECC_WorldStatic))
+			? float(Low.Z - Floor.ImpactPoint.Z) : GetHeightAboveGround();
+		const FVector Me = Local(GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight() + Over)), Goal = Local(Player->GetActorLocation() - FVector(0, 0, Player->GetSimpleCollisionHalfHeight()));
+		const bool bIn = IsInside(Me), bGoalIn = IsInside(Goal);
+		if (Goal.Z < LakeCastleRules::RoofZ - 0.2f || !LakeCastleNav::IsIndoors(FVector2D(Goal)) || bIn)
+		{
+			if (bIn || (bGoalIn && !In.bLineOfSight && FVector2D(Me).Size() < 45.f))
+			{
+				const FVector2D Next = LakeCastleNav::WalkPoint(Me, Goal);
+				const bool bLow = bIn || FVector2D::Distance(Next, FVector2D(Me)) < 9.f;
+				bRoom = bBelow = bIn;
+				bRoute = !In.bLineOfSight;
+				RoutePoint = FVector(FVector2D(Lake->GetActorLocation()) + Frame.ToWorld(Next.X, Next.Y) * 100.f, GetActorLocation().Z + (bLow ? 150.f : Out.HeightCm) - Over);
+			}
+			else if (!bGoalIn && FVector2D(Me).Size() < 90.f)
+			{
+				const FVector2D Next = LakeCastleNav::FlyPoint(FVector2D(Me), FVector2D(Goal));
+				RoundXY = FVector2D(Lake->GetActorLocation()) + Frame.ToWorld(Next.X, Next.Y) * 100.f;
+			}
+		}
+	}
 	if (bRoute && Out.bDive && !In.bLineOfSight)
 	{
 		FlyerBrain.State = FFlyerBrain::EState::Fly; // it has slipped behind a wall or down the stairs: after it, no use diving
@@ -3269,7 +3324,7 @@ void AEnemyCreature::TickFlyer(float DeltaSeconds, const FEnemySense& Sensed)
 	else if (Out.bMove)
 	{
 		float CruiseSpeed = FFlyerBrain::FlySpeed;
-		FVector2D GoalXY = Waypoint;
+		FVector2D GoalXY = RoundXY;
 		if (bCastleFlyer)
 		{
 			if (const ALakeWorld* Lake = Castle)
@@ -3493,6 +3548,11 @@ bool AEnemyCreature::TryGrab(APawn* Victim)
 	UCharacterMovementComponent* VictimMove = Char->GetCharacterMovement();
 	VictimMove->StopMovementImmediately();
 	VictimMove->DisableMovement();
+	if (AFPSCharacter* Player = Cast<AFPSCharacter>(Victim); Player && Player->IsNetworked() && !Player->IsLocallyControlled())
+	{
+		Player->TrustTheirPhone(false);
+		Player->ClientGrabbed(this);
+	}
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	Move->StopMovementImmediately();
 	Move->DisableMovement();
@@ -3544,6 +3604,11 @@ void AEnemyCreature::LetGoOfVictim(bool bThrow)
 			UCharacterMovementComponent* VictimMove = Char->GetCharacterMovement();
 			VictimMove->SetMovementMode(MOVE_Falling);
 			VictimMove->Velocity = bThrow ? FVector(GrabDir * G::ThrowSpeedCmS, G::ThrowUpCmS) : FVector::ZeroVector;
+		}
+		if (AFPSCharacter* Player = Cast<AFPSCharacter>(Victim); Player && Player->IsNetworked() && !Player->IsLocallyControlled())
+		{
+			Player->TrustTheirPhone(true);
+			Player->ClientLetGo(Player->GetActorLocation(), bThrow ? FVector(GrabDir * G::ThrowSpeedCmS, G::ThrowUpCmS) : FVector::ZeroVector);
 		}
 		if (bThrow)
 		{
@@ -3653,6 +3718,7 @@ void AEnemyCreature::ThrowSpear()
 	if (ASpearProjectile* Spear = GetWorld()->SpawnActor<ASpearProjectile>(ASpearProjectile::StaticClass(), Start, Velocity.Rotation(), Params))
 	{
 		Spear->Launch(Velocity, this);
+		ALakeGameState::ShareMissile(GetWorld(), this, ENetMissile::Spear, Start, Velocity);
 	}
 	HandSpear->SetVisibility(false, true);
 }
@@ -3685,6 +3751,7 @@ void AEnemyCreature::ShootArrow()
 			Arrow->IgnoreFriends(this); // never into the back of the one beside it
 		}
 		Arrow->Launch(Velocity, this, true);
+		ALakeGameState::ShareMissile(GetWorld(), this, ENetMissile::Arrow, Start, Velocity);
 	}
 }
 

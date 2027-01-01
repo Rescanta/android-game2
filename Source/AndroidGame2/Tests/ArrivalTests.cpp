@@ -9,6 +9,8 @@
 #include "Engine/Engine.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
+#include "Player/FPSCharacter.h"
+#include "Components/BoxComponent.h"
 #include "Game/SpawnRules.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/WorldSettings.h"
@@ -203,6 +205,63 @@ bool FEveryoneArrivesTest::RunTest(const FString& Parameters)
 		UE_LOG(LogTemp, Display, TEXT("Arrival %s"), *What);
 		TestEqual(What, Coming.Num(), 0);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAutoFireCrowdTest, "AndroidGame2.Weapons.AutoFireInACrowd", ArrivalTestsLocal::Flags)
+bool FAutoFireCrowdTest::RunTest(const FString& Parameters)
+{
+	// Auto fire sees the one in the crosshair, though another one presses against the player's side or a wall is at their shoulder.
+	ArrivalTestsLocal::FArrivalWorld Test;
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	const FVector At(0, 0, 5000.f);
+	AFPSCharacter* P = Test.World->SpawnActor<AFPSCharacter>(AFPSCharacter::StaticClass(), At, FRotator::ZeroRotator, SP);
+	P->GetCharacterMovement()->DisableMovement();
+	P->GetArsenalMutable().SetSlot(0, EWeapon::Pistol);
+	P->SelectSlot(0);
+	auto Spear = [&](const FVector& Where)
+	{
+		AEnemyCreature* C = Test.World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), FTransform(Where), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		C->SetKind(EEnemyKind::Spear);
+		C->FinishSpawning(FTransform(Where));
+		C->GetCharacterMovement()->DisableMovement();
+		if (!C->HasActorBegunPlay())
+		{
+			C->DispatchBeginPlay();
+		}
+		C->SetActorTickEnabled(false);
+		return C;
+	};
+	TestFalse(TEXT("nobody there"), P->IsAimingAtEnemy(3000.f));
+	AEnemyCreature* Ahead = Spear(At + FVector(400.f, 0, 0));
+	Test.Step(1.f / 30.f);
+	TestTrue(TEXT("one in the crosshair"), P->IsAimingAtEnemy(3000.f));
+	AEnemyCreature* Beside = Spear(At + FVector(0.f, 72.f, 0));
+	Test.Step(1.f / 30.f);
+	TestTrue(TEXT("with another one at the player's side"), P->IsAimingAtEnemy(3000.f));
+	Ahead->SetActorLocation(At + FVector(0, 3000.f, 0));
+	Test.Step(1.f / 30.f);
+	TestFalse(TEXT("only the one at the side: not at that one"), P->IsAimingAtEnemy(3000.f));
+	Beside->Destroy();
+	Ahead->SetActorLocation(At + FVector(400.f, 0, 0));
+	auto Wall = [&](const FVector& Where)
+	{
+		AActor* A = Test.World->SpawnActor<AActor>();
+		UBoxComponent* Box = NewObject<UBoxComponent>(A);
+		A->SetRootComponent(Box);
+		Box->SetBoxExtent(FVector(100.f, 5.f, 200.f));
+		Box->SetCollisionProfileName(TEXT("BlockAll"));
+		Box->RegisterComponent();
+		A->SetActorLocation(Where);
+		return A;
+	};
+	AActor* Shoulder = Wall(At + FVector(0, 25.f, 0));
+	Test.Step(1.f / 30.f);
+	TestTrue(TEXT("with a wall at the shoulder"), P->IsAimingAtEnemy(3000.f));
+	Shoulder->SetActorLocationAndRotation(At + FVector(200.f, 0, 0), FRotator(0, 90.f, 0));
+	Test.Step(1.f / 30.f);
+	TestFalse(TEXT("not through a wall"), P->IsAimingAtEnemy(3000.f));
 	return true;
 }
 

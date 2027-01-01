@@ -614,7 +614,7 @@ void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 		// (a giant is too wide for the pier: he walks up beside it)
 		auto IsOnDeck = [&](const APawn* P) { return Lake->IsOnPier(FVector2D(P->GetActorLocation())) && P->GetActorLocation().Z > Lake->GetActorLocation().Z + FLakeTerrain::PierDeckZMetres * 100.f; };
 		Waypoint = Origin + (IsOnDeck(Player) && GetSimpleCollisionRadius() < 70.f ? EnemyNav::PierWaypoint(Lake->GetTerrain(), Me, Goal, IsOnDeck(this))
-			: EnemyNav::NextWaypoint(Lake->GetTerrain(), Me, Goal, true)) * 100.f;
+			: EnemyNav::NextWaypoint(Lake->GetTerrain(), Me, Goal, true, GetSimpleCollisionRadius() / 100.f + 0.25f)) * 100.f;
 		if (RouteThroughLakeCastle())
 		{
 			SenseTimer = FMath::Min(SenseTimer, 0.12f); // doorways and stairs come up fast in there
@@ -623,6 +623,12 @@ void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 	else
 	{
 		Waypoint = FVector2D(Player->GetActorLocation());
+		if (Lake && Kind != EEnemyKind::Flyer) // (they have their own way, TickFlyer)
+		{
+			// Straight across the lake (the tallest giants, the crocodile, mosquitoes), but not into the castle's walls.
+			const FVector2D Origin(Lake->GetActorLocation()), Goal = (Waypoint - Origin) / 100.f;
+			Waypoint = Origin + EnemyNav::RoundLakeCastle(Lake->GetTerrain(), (FVector2D(GetActorLocation()) - Origin) / 100.f, Goal, Goal, GetSimpleCollisionRadius() / 100.f + 0.25f) * 100.f;
+		}
 	}
 }
 
@@ -658,7 +664,7 @@ bool AEnemyBase::RouteThroughLakeCastle()
 	{
 		return false;
 	}
-	const FVector2D Next = LakeCastleNav::WalkPoint(Me, Goal);
+	const FVector2D Next = LakeCastleNav::WalkPoint(Me, Goal, FMath::Max(LakeCastleNav::BodyMetres, GetSimpleCollisionRadius() / 100.f + 0.25f));
 	Waypoint = FVector2D(Origin) + Frame.ToWorld(Next.X, Next.Y) * 100.f;
 	return true;
 }
@@ -711,11 +717,22 @@ void AEnemyBase::WalkToWaypoint(float DeltaSeconds, float SidestepStrength, floa
 	}
 	const FVector2D& Goal = bEntering && !bFleeing ? EntryPoint : Waypoint; // (out of the fog first)
 	FVector Dir = FVector(Goal - FVector2D(GetActorLocation()), 0.f).GetSafeNormal().RotateAngleAxis(TurnDegrees, FVector::UpVector);
-	// Unstick: if walking into a tree trunk or wall, sidestep for a moment.
+	// Unstick: if walking into a tree trunk or wall, sidestep for a moment. Held up in the same place for long (a brute stood in the corner
+	// between two big stones for good): back out of there and further round each time, now to one side, now to the other.
+	if (FVector2D::Distance(HeldAt, FVector2D(GetActorLocation())) > HeldWithinCm)
+	{
+		HeldAt = FVector2D(GetActorLocation());
+		HeldFor = 0.f;
+	}
+	HeldFor += DeltaSeconds;
+	// (Not one that paces to and fro in the Labyrinth until it sees the player: it is never far from HeldAt, turns round by itself
+	// when held up, and backing out took it out of its two cells.)
+	const bool bPocket = HeldFor > 4.f && !bWaitsToSee;
 	if (SidestepTime > 0.f)
 	{
 		SidestepTime -= DeltaSeconds;
-		Dir = (Dir + FVector::CrossProduct(FVector::UpVector, Dir) * SidestepSign * SidestepStrength).GetSafeNormal();
+		const FVector Across = FVector::CrossProduct(FVector::UpVector, Dir) * SidestepSign;
+		Dir = (bPocketStep ? Across - Dir * 0.6f : Dir + Across * SidestepStrength).GetSafeNormal();
 	}
 	else if (GetVelocity().Size2D() < 40.f)
 	{
@@ -723,8 +740,9 @@ void AEnemyBase::WalkToWaypoint(float DeltaSeconds, float SidestepStrength, floa
 		if (StuckTime > 0.6f)
 		{
 			StuckTime = 0.f;
-			SidestepTime = 0.9f;
-			SidestepSign = FMath::RandBool() ? 1.f : -1.f;
+			bPocketStep = bPocket;
+			SidestepTime = bPocket ? FMath::Min(0.6f + HeldFor * 0.15f, 3.5f) : 0.9f;
+			SidestepSign = bPocket ? -SidestepSign : FMath::RandBool() ? 1.f : -1.f;
 			// Held up by a red barrel: hits it out of the way (the last thing it does), so barrels never shut anybody out.
 			const FVector Low = GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight() - 50.f);
 			ABarrel::StrikeAlong(GetWorld(), Low, Low + Dir * (GetSimpleCollisionRadius() + 20.f), 10.f);

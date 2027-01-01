@@ -169,6 +169,19 @@ void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 	}
 	// SURVIVAL MULTIPLAYER: survival waves on whichever map the host chose (ALakeWorld::MultiMapOf reads the same options).
 	bMulti = bMulti && bSurvival;
+	if (bMulti)
+	{
+		// CASTLE DEFENCE and the LABYRINTH by two: their own rules, not the survival waves (LakeGameModeMulti.cpp).
+		const FString Option = UGameplayStatics::ParseOption(Options, TEXT("MultiMap"));
+		const MultiRules::EMap Map = MultiRules::FromOption(Option);
+		bCastle = Map == MultiRules::EMap::CastleDefence;
+		bLabyrinth = Map == MultiRules::EMap::Labyrinth;
+		bSurvival = !MultiRules::HasOwnRules(Map);
+		if (bLabyrinth)
+		{
+			LabyrinthLevel = LabyrinthRules::LevelOf(FMath::Clamp(MultiRules::MazeFromOption(Option), 1, LabyrinthRules::TotalLevels));
+		}
+	}
 	bMultiWaiting = bMulti;
 	bInternet = bMulti && UGameplayStatics::HasOption(Options, TEXT("Internet"));
 	bPublic = bMulti && UGameplayStatics::HasOption(Options, TEXT("Public"));
@@ -208,6 +221,7 @@ void ALakeGameMode::BeginPlay()
 		Highscore.Level = Saves->BestScoreLevel;
 		SurvivalBest = Saves->BestSurvivalKills;
 		MultiBest = Saves->BestMultiKills;
+		MultiCastleBest = Saves->BestMultiCastleDay;
 		Survival2Best = Saves->BestSurvival2Kills;
 		GrandBest = { Saves->BestGrandCastleScore, Saves->BestGrandCastleSeconds, Saves->BestGrandCastleFloor };
 		CastleBestKills = Saves->BestCastleKills;
@@ -563,14 +577,20 @@ void ALakeGameMode::GameWelcomePlayer(UNetConnection* Connection, FString& Redir
 	Super::GameWelcomePlayer(Connection, RedirectURL);
 	if (bMulti)
 	{
-		RedirectURL = MultiRules::Get(ALakeWorld::MultiMapOf(*GetWorld())).Option;
+		RedirectURL = ALakeWorld::MultiOptionOf(*GetWorld());
 	}
 }
 
-void ALakeGameMode::StartMultiHost(MultiRules::EMap Map, bool bOverInternet, bool bOpenToAnyone)
+void ALakeGameMode::StartMultiHost(MultiRules::EMap Map, bool bOverInternet, bool bOpenToAnyone, int32 Maze)
 {
 	UGameplayStatics::SetGamePaused(this, false);
-	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, MultiRules::HostOptions(Map, bOverInternet, bOpenToAnyone));
+	if (bMulti)
+	{
+		// (Player 2 follows the server travel; who can join stays as it was.)
+		GetWorld()->ServerTravel(FString::Printf(TEXT("/Game/Maps/%s?%s"), *UGameplayStatics::GetCurrentLevelName(this), *MultiRules::HostOptions(Map, bInternet, bPublic, Maze)));
+		return;
+	}
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, MultiRules::HostOptions(Map, bOverInternet, bOpenToAnyone, Maze));
 }
 
 FString ALakeGameMode::JoinError;
@@ -693,6 +713,12 @@ void ALakeGameMode::StartTest(const TestRules::FTestConfig& Config)
 
 void ALakeGameMode::StartNewGame(bool bStartShop)
 {
+	if (bMulti && (MatchState == ELakeMatchState::Dead || MatchState == ELakeMatchState::DayEnd))
+	{
+		// PLAY AGAIN on the host: both phones go round again.
+		StartMultiHost(ALakeWorld::MultiMapOf(*GetWorld()), bInternet, bPublic, LabyrinthRules::MazeOf(LabyrinthLevel));
+		return;
+	}
 	if (bLabyrinth && (MatchState == ELakeMatchState::Dead || MatchState == ELakeMatchState::DayEnd))
 	{
 		if (IsLabyrinthLevelOpen(LabyrinthLevel))
@@ -735,12 +761,6 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 		if (bSurvival2)
 		{
 			StartSurvival2();
-			return;
-		}
-		if (bMulti)
-		{
-			// PLAY AGAIN on the host: both phones go round again (player 2 follows the server travel).
-			GetWorld()->ServerTravel(FString::Printf(TEXT("/Game/Maps/%s?%s"), *UGameplayStatics::GetCurrentLevelName(this), *MultiRules::HostOptions(ALakeWorld::MultiMapOf(*GetWorld()), bInternet, bPublic)));
 			return;
 		}
 		// Clean slate: reload the map and skip the menu (the same mode again).
@@ -796,7 +816,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 		if (AFPSCharacter* Player = Cast<AFPSCharacter>(It->Get()->GetPawn()))
 		{
 			// Survival 2, Grand Castle and Big Castle start with Handgun (Pistol) + Knife; other modes start with Knife only.
-			Player->GetArsenalMutable() = bMulti ? MultiRules::StartingArsenal() : (bSurvival2 || bGrandCastle || bBigCastle) ? Survival2Rules::StartingArsenal() : FArsenal::Starting();
+			Player->GetArsenalMutable() = bMulti ? MultiRules::ArsenalOf(ALakeWorld::MultiMapOf(*GetWorld())) : (bSurvival2 || bGrandCastle || bBigCastle) ? Survival2Rules::StartingArsenal() : FArsenal::Starting();
 			Player->SetMaxHealthLevel(0);
 			if (bLabyrinth)
 			{
@@ -1245,7 +1265,7 @@ void ALakeGameMode::SetMenuModeAll(bool bMenu)
 {
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
-		if (AFPSPlayerController* PC = Cast<AFPSPlayerController>(It->Get()))
+		if (AFPSPlayerController* PC = Cast<AFPSPlayerController>(It->Get()); PC && (!bMulti || PC->IsLocalController()))
 		{
 			PC->SetMenuMode(bMenu);
 		}
@@ -2133,7 +2153,9 @@ EMusicMode ALakeGameMode::MusicModeOf(MultiRules::EMap Map)
 	case MultiRules::EMap::Fog:         return EMusicMode::Fog;
 	case MultiRules::EMap::Ruins:       return EMusicMode::Ruins;
 	case MultiRules::EMap::GrandCastle: return EMusicMode::GrandCastle;
-	case MultiRules::EMap::BigCastle:   return EMusicMode::Castle;
+	case MultiRules::EMap::BigCastle:
+	case MultiRules::EMap::CastleDefence: return EMusicMode::Castle;
+	case MultiRules::EMap::Labyrinth:   return EMusicMode::Labyrinth;
 	default:                            return EMusicMode::Nothingness;
 	}
 }
@@ -2409,6 +2431,15 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		UpdateGameState();
 	}
 	if (MatchState != ELakeMatchState::Playing)
+	{
+		return;
+	}
+	if (bMulti && !bMultiWaiting && GetNumPlayers() > 0 && GetLivingPlayers().Num() == 0)
+	{
+		OnPlayerDied(); // (the one still standing has left the game)
+		return;
+	}
+	if (bMulti && !bSurvival && TickMultiTogether(DeltaSeconds))
 	{
 		return;
 	}
@@ -2762,6 +2793,7 @@ void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 		{
 			Audio->PlayVictory();
 		}
+		ALakeGameState::Share(GetWorld(), ENetEvent::Victory, Enemy->GetActorLocation());
 		bBossVictoryBanner = true;
 		AllKilledTime = 0.f;
 	}
@@ -2783,10 +2815,11 @@ void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 		bBossVictoryBanner = true;
 		AllKilledTime = 0.f;
 	}
-	if (Enemy && Pay > 0 && (!bLabyrinth || Enemy->bKilledByHeadshot)) // (no money in a labyrinth: only "HEADSHOT!")
+	const bool bNoMoney = bLabyrinth || IsMultiCastle(); // (only "HEADSHOT!" then)
+	if (Enemy && Pay > 0 && (!bNoMoney || Enemy->bKilledByHeadshot))
 	{
 		Rewards::FKillPopup Popup;
-		Popup.Euros = bLabyrinth ? 0 : Pay;
+		Popup.Euros = bNoMoney ? 0 : Pay;
 		Popup.bHeadshot = Enemy->bKilledByHeadshot;
 		const UCapsuleComponent* Capsule = Enemy->GetCapsuleComponent();
 		Popup.Where = Enemy->GetActorLocation() + FVector(0, 0, Capsule ? Capsule->GetScaledCapsuleHalfHeight() + 40.f : 120.f);
@@ -3080,6 +3113,14 @@ void ALakeGameMode::MultiNextLevel()
 
 void ALakeGameMode::OfferMultiBest()
 {
+	if (bCastle)
+	{
+		OfferMultiCastleBest();
+	}
+	if (!bSurvival)
+	{
+		return; // (the record of kills is that of the survival waves)
+	}
 	if (Kills <= MultiBest)
 	{
 		return;
@@ -3105,7 +3146,7 @@ void ALakeGameMode::UpdateGameState()
 	// What other phones see of this game in their list of games.
 	FOpenGame Open;
 	Open.Map = ALakeWorld::MultiMapOf(*GetWorld());
-	Open.Wave = bMultiWaiting ? 0 : DayClock.Day;
+	Open.Wave = bMultiWaiting ? 0 : bCastle ? CastleDay : bLabyrinth ? LabyrinthLevel : DayClock.Day;
 	Open.Version = FOpenGame::OwnVersion();
 	const bool bFree = GetNumPlayers() < MultiRules::MaxPlayers && MatchState != ELakeMatchState::Dead;
 	UNetDriver* Driver = GetWorld()->GetNetDriver();
@@ -3139,6 +3180,10 @@ void ALakeGameMode::UpdateGameState()
 	GS->Kills = Kills;
 	GS->BestKills = MultiBest;
 	GS->Players = GetNumPlayers();
+	if (!bSurvival)
+	{
+		FillMultiBoard(*GS);
+	}
 }
 
 // ------------------------------------------------------------------ survival 2 (ruined arena)
@@ -3299,14 +3344,19 @@ void ALakeGameMode::TickTest(float DeltaSeconds)
 
 void ALakeGameMode::SpawnCastlePickups()
 {
-	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	LayCastlePickups(GetWorld());
+}
+
+void ALakeGameMode::LayCastlePickups(UWorld* World)
+{
+	const ALakeWorld* Lake = World ? ALakeWorld::Find(World) : nullptr;
 	if (!Lake)
 	{
 		return;
 	}
 	// Collect which weapons are already lying on the floor so replenishing between waves never stacks duplicates.
 	TSet<EWeapon> Existing;
-	for (TActorIterator<AWeaponPickup> It(GetWorld()); It; ++It)
+	for (TActorIterator<AWeaponPickup> It(World); It; ++It)
 	{
 		if (IsValid(*It))
 		{
@@ -3324,13 +3374,13 @@ void ALakeGameMode::SpawnCastlePickups()
 		FVector P = Origin + FVector(Ped.XYMetres.X, Ped.XYMetres.Y, CastleLayout::GroundZ) * 100.f;
 		FHitResult Hit;
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(CastlePickupGround), false);
-		if (GetWorld()->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 400.f), P - FVector(0, 0, 800.f), ECC_WorldStatic, Params))
+		if (World->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 400.f), P - FVector(0, 0, 800.f), ECC_WorldStatic, Params))
 		{
 			P = Hit.ImpactPoint;
 		}
 		FActorSpawnParameters SP;
 		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		if (AWeaponPickup* Pickup = GetWorld()->SpawnActor<AWeaponPickup>(AWeaponPickup::StaticClass(), P, Facing, SP))
+		if (AWeaponPickup* Pickup = World->SpawnActor<AWeaponPickup>(AWeaponPickup::StaticClass(), P, Facing, SP))
 		{
 			Pickup->SetWeapon(Ped.Weapon);
 		}
@@ -3461,6 +3511,7 @@ void ALakeGameMode::StartCastleDay(int32 Day)
 	{
 		Lake->SetCastleGateBroken(CastleSurvivalRules::GateBrokenAtDayStart(CastleDay));
 		Lake->RestoreTrees();
+		ALakeGameState::Share(GetWorld(), ENetEvent::RestoreTrees, Lake->GetActorLocation());
 	}
 	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
 	{
@@ -3468,6 +3519,11 @@ void ALakeGameMode::StartCastleDay(int32 Day)
 	}
 	UE_LOG(LogLakeGame, Log, TEXT("Castle Defence day %d: %.0f s calm, then waves %d-%d (swift: wave %d of the day)"), CastleDay,
 		CastleSurvivalRules::DayPrepSeconds, CastleWave + 1, CastleWave + CastleSurvivalRules::WavesPerDay, CastleSwiftWaveInDay);
+	if (bMulti)
+	{
+		MultiHealAndRevive(MultiRules::DayHealShare);
+		return; // (the world never stops for two: no briefing)
+	}
 	// Before every day (day 1 too): the BRIEFING lists its enemies and their health; CONTINUE starts the calm.
 	if (!ALakeShotDirector::IsRequested())
 	{
@@ -3477,6 +3533,31 @@ void ALakeGameMode::StartCastleDay(int32 Day)
 
 void ALakeGameMode::EndCastleDay()
 {
+	if (bMulti)
+	{
+		AllKilledTime = -1.f;
+		if (!CastleSurvivalRules::IsLastDay(CastleDay))
+		{
+			StartCastleDay(CastleDay + 1); // no menu, no shop: on it goes
+			return;
+		}
+		if (!bBossVictoryBanner)
+		{
+			if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+			{
+				Audio->PlayVictory();
+			}
+			ALakeGameState::Share(GetWorld(), ENetEvent::Victory, FVector::ZeroVector);
+		}
+		bBossVictoryBanner = false;
+		bCastleVictory = true;
+		OfferMultiCastleBest();
+		MatchState = ELakeMatchState::DayEnd;
+		SetMenuModeAll(true);
+		UpdateGameState();
+		UE_LOG(LogLakeGame, Log, TEXT("Castle Defence by two: VICTORY (%d kills)"), Kills);
+		return;
+	}
 	OfferCastleRecords();
 	OfferCastleDayBeaten(CastleDay);
 	bShopHealUsed = false;
@@ -3940,6 +4021,14 @@ void ALakeGameMode::StartCastleWave(int32 Wave)
 	}
 	CastleSpawnQueue.Append(MoveTemp(NewSpawns));
 	OfferCastleRecords();
+	if (bMulti)
+	{
+		if (CastleSurvivalRules::WaveInDay(CastleWave) > 1) // (the first one: the day has just begun with more)
+		{
+			MultiHealAndRevive(SurvivalRules::HealAfterWave);
+		}
+		OfferMultiCastleBest();
+	}
 	SpawnCastlePickups(); // replenish any picked-up weapons on the courtyard floor
 	UE_LOG(LogLakeGame, Log, TEXT("Castle Defence day %d wave %d/%d (wave %d) started: %d flyers (%d big-winged)%s"), CastleDay,
 		CastleSurvivalRules::WaveInDay(CastleWave), CastleSurvivalRules::WavesPerDay, CastleWave, CastleWaveSize, BigCount, bSwift ? TEXT(" SWIFT") : TEXT(""));
@@ -4029,6 +4118,7 @@ void ALakeGameMode::TickCastle(float DeltaSeconds)
 		if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 		{
 			Lake->BreakCastleGate();
+			ALakeGameState::Share(GetWorld(), ENetEvent::GateBurst, Giant->GetActorLocation());
 		}
 		Giant->ReleaseFromGate();
 		UE_LOG(LogLakeGame, Log, TEXT("Castle Defence: the giant breaks the gate and attacks"));
@@ -4125,6 +4215,10 @@ void ALakeGameMode::WinCastleForShots(float SecondsPerDay)
 
 void ALakeGameMode::OfferCastleRecords()
 {
+	if (bMulti)
+	{
+		return; // (two have their own)
+	}
 	bool bChanged = false;
 	if (Kills > CastleBestKills)
 	{
@@ -4216,7 +4310,7 @@ void ALakeGameMode::TickLabyrinth(float DeltaSeconds)
 		{
 			bPaused = false;
 			MatchState = ELakeMatchState::DayEnd;
-			UGameplayStatics::SetGamePaused(this, true);
+			UGameplayStatics::SetGamePaused(this, !bMulti);
 			SetMenuModeAll(true);
 		}
 		return;
@@ -4228,6 +4322,11 @@ void ALakeGameMode::TickLabyrinth(float DeltaSeconds)
 	}
 	ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (bMulti)
+	{
+		TickMultiLabyrinth(DeltaSeconds);
+		return;
+	}
 	if (!Lake || !Player || Player->IsDead())
 	{
 		return;
@@ -4236,7 +4335,19 @@ void ALakeGameMode::TickLabyrinth(float DeltaSeconds)
 	const FVector FeetWorld = Player->GetActorLocation() - FVector(0.f, 0.f, HalfH);
 	const FVector LocalMetres = Lake->ToMetres(FeetWorld);
 	const LabyrinthLayout::FMaze& Maze = LabyrinthLayout::GetMaze(LabyrinthRules::MazeOf(LabyrinthLevel));
-	const LabyrinthLayout::FRun::FEvents Events = Lake->TickLabyrinth(FeetWorld, DeltaSeconds);
+	TellLabyrinthEvents(*Lake, Lake->TickLabyrinth(FeetWorld, DeltaSeconds), FeetWorld);
+	if (Maze.IsAtExit(LocalMetres))
+	{
+		CompleteLabyrinthEscape(false);
+		return;
+	}
+	TickLabyrinthFoes(*Lake, { Player }, DeltaSeconds);
+}
+
+void ALakeGameMode::TellLabyrinthEvents(const ALakeWorld& Lake, const LabyrinthLayout::FRun::FEvents& Events, const FVector& Where)
+{
+	UWorld* World = GetWorld();
+	const LabyrinthLayout::FMaze& Maze = LabyrinthLayout::GetMaze(LabyrinthRules::MazeOf(LabyrinthLevel));
 	auto Say = [this](const FString& Text, int32 Key, float Seconds)
 	{
 		LabyrinthMessage = Text;
@@ -4251,27 +4362,28 @@ void ALakeGameMode::TickLabyrinth(float DeltaSeconds)
 		{
 			Audio->PlayShop(AGameAudio::EShopSound::Upgrade);
 		}
+		ALakeGameState::Share(World, ENetEvent::KeyTaken, Where);
 	}
 	else if (Events.DoorOpened >= 0)
 	{
 		Say(FString::Printf(TEXT("%s DOOR OPENED"), LabyrinthThemes::KeyName(Events.DoorOpened)), Events.DoorOpened, 2.f);
 		if (Audio)
 		{
-			Audio->PlayWallRise(FeetWorld);
+			Audio->PlayWallRise(Where);
 		}
+		ALakeGameState::Share(World, ENetEvent::DoorOpened, Where);
 	}
 	else if (Events.LockedDoor >= 0)
 	{
 		Say(FString::Printf(TEXT("LOCKED  -  find the %s key"), *FString(LabyrinthThemes::KeyName(Events.LockedDoor)).ToLower()), Events.LockedDoor, 0.4f);
 	}
-	if (const int32 Gate = Events.GateOpened >= 0 ? Events.GateOpened : Events.GateShut; Gate >= 0 && Audio)
+	if (const int32 Gate = Events.GateOpened >= 0 ? Events.GateOpened : Events.GateShut; Gate >= 0)
 	{
-		Audio->PlayImpact(SoundSynth::EImpactSound::Wall, Lake->GetActorLocation() + Maze.GatePos(Maze.Gates[Gate]) * 100.f);
+		const FVector At = Lake.GetActorLocation() + Maze.GatePos(Maze.Gates[Gate]) * 100.f;
+		if (Audio)
+		{
+			Audio->PlayImpact(SoundSynth::EImpactSound::Wall, At);
+		}
+		ALakeGameState::Share(World, ENetEvent::GateClick, At);
 	}
-	if (Maze.IsAtExit(LocalMetres))
-	{
-		CompleteLabyrinthEscape(false);
-		return;
-	}
-	TickLabyrinthFoes(*Lake, *Player, DeltaSeconds);
 }

@@ -827,12 +827,31 @@ void ALakeWorld::BuildLabyrinthGates()
 	}
 }
 
-LabyrinthLayout::FRun::FEvents ALakeWorld::TickLabyrinth(const FVector& PlayerFeet, float DeltaSeconds)
+LabyrinthLayout::FRun::FEvents ALakeWorld::TickLabyrinth(TArrayView<const FVector> PlayersFeet, float DeltaSeconds)
+{
+	using namespace LabyrinthLayout;
+	LabyrinthClock += DeltaSeconds;
+	TArray<FVector, TInlineAllocator<2>> Feet;
+	for (const FVector& F : PlayersFeet)
+	{
+		Feet.Add(ToMetres(F));
+	}
+	const FRun::FEvents Events = LabyrinthRun.Tick(GetMaze(Terrain.LabyrinthLevel), Feet, DeltaSeconds);
+	MoveLabyrinthGates();
+	return Events;
+}
+
+void ALakeWorld::ShowLabyrinth(uint32 Keys, uint32 OpenGates, float DeltaSeconds)
+{
+	LabyrinthClock += DeltaSeconds;
+	LabyrinthRun.Show(Keys, OpenGates, DeltaSeconds);
+	MoveLabyrinthGates();
+}
+
+void ALakeWorld::MoveLabyrinthGates()
 {
 	using namespace LabyrinthLayout;
 	const FMaze& Maze = GetMaze(Terrain.LabyrinthLevel);
-	LabyrinthClock += DeltaSeconds;
-	const FRun::FEvents Events = LabyrinthRun.Tick(Maze, ToMetres(PlayerFeet), DeltaSeconds);
 	for (int32 i = 0; i < LabyrinthGateMovers.Num() && i < Maze.Gates.Num(); ++i)
 	{
 		const ECollisionEnabled::Type Solid = LabyrinthRun.bOpen[i] ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics;
@@ -863,7 +882,6 @@ LabyrinthLayout::FRun::FEvents ALakeWorld::TickLabyrinth(const FVector& PlayerFe
 		LabyrinthKeyMovers[i]->SetWorldLocationAndRotation(
 			GetActorLocation() + FVector(XY.X, XY.Y, FMaze::FloorZ(K.Floor) + 1.25f + 0.08f * FMath::Sin(LabyrinthClock * 2.2f)) * 100.f, FRotator(0.f, LabyrinthClock * 80.f, 0.f));
 	}
-	return Events;
 }
 
 void ALakeWorld::BuildLabyrinthProps(int32 TorchStoreys)

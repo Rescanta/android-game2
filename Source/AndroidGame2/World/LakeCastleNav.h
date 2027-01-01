@@ -19,8 +19,12 @@ namespace LakeCastleNav
 	ANDROIDGAME2_API bool CallsSpiders(const FVector& Feet);
 	/** Near enough to the castle that a walker must mind its walls (else the lake's own route does). */
 	ANDROIDGAME2_API bool Applies(const FVector& From, const FVector& To);
+	/** How far from the walls somebody's middle has to stay (a giant further, Body). */
+	constexpr float BodyMetres = 0.7f;
 	/** Where somebody at From walks next to get to To: round columns and stairwells, over the stairs, through the gates. */
-	ANDROIDGAME2_API FVector2D WalkPoint(const FVector& From, const FVector& To);
+	ANDROIDGAME2_API FVector2D WalkPoint(const FVector& From, const FVector& To, float Body = BodyMetres);
+	/** The same for somebody in the air outside: round all of it (they fly lower than its towers). */
+	ANDROIDGAME2_API FVector2D FlyPoint(const FVector2D& From, const FVector2D& To);
 	/** Where the spiders come, on the storey above (feet). */
 	ANDROIDGAME2_API TArray<FVector> NestSpots();
 

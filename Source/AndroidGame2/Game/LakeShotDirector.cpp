@@ -1723,6 +1723,17 @@ void ALakeShotDirector::Setup()
 			S.Delay = 0.6f;
 			Shots.Add(S);
 		}
+		// How every other ordinary weapon is held (Castle Defence for two has them all): char_hold_<its number>.
+		for (int32 w = 0; w < int32(EWeapon::Count); ++w)
+		{
+			if (!IsSpecialItem(EWeapon(w)))
+			{
+				FShot S{ FString::Printf(TEXT("char_hold_%02d"), w), Spawn };
+				S.HudMode = 1;
+				S.Delay = 0.6f;
+				Shots.Add(S);
+			}
+		}
 		// Stand the showcase figure cleanly ON the bare dirt footpath (boots 100% unobstructed, fireplace nearby for night!).
 		const FVector FigFeet = W(Yard.ToWorld(5.0f, 12.6f), 0.f);
 		const FVector Aim = FigFeet + FVector(0.f, 0.f, 92.f);
@@ -1985,6 +1996,23 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 	{
 		ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
 		AFPSHUD* HUD = PC->GetHUD<AFPSHUD>();
+		if (Shot.Name.StartsWith(TEXT("char_hold_")) && GM && HUD)
+		{
+			bHideHud = false;
+			GM->ShowMenuCameraForShots();
+			FCharacterLook::Get() = FCharacterLook::Default();
+			HUD->OpenCharacterCreator();
+			HUD->CharacterTab = ECharacterTab::Weapon;
+			HUD->bCharacterCloseUp = true;
+			if (ACharacterPreviewRoom* Room = ACharacterPreviewRoom::FindOrMake(GetWorld()))
+			{
+				Room->SetLook(FCharacterLook::Get());
+				Room->SetPreviewWeapon(EWeapon(FCString::Atoi(*Shot.Name.Right(2))));
+				Room->SetCloseUp(true, true);
+				Room->SetTurnYaw(128.f);
+			}
+			return;
+		}
 		if ((Shot.Name.StartsWith(TEXT("char_page_")) || Shot.Name.StartsWith(TEXT("char_grip_"))) && GM && HUD)
 		{
 			bHideHud = false;
@@ -2950,6 +2978,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				else if (M == 32)
 				{
 					GM->SetLabyrinthPreviewForShots(LabyrinthRules::LevelOf(ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, false);
+					HUD->bLabyrinthForTwo = FParse::Param(FCommandLine::Get(), TEXT("fortwo")); // (-fortwo: the host's choice)
 					HUD->SetScreen(EMenuScreen::LabyrinthLevels);
 				}
 				else if (M == 35 || M == 36)

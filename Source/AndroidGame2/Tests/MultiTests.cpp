@@ -4,6 +4,7 @@
 #include "Ally/AllyFighter.h"
 #include "Audio/MusicRules.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Enemy/EnemyCreature.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -224,7 +225,7 @@ bool FMultiMapsTest::RunTest(const FString& Parameters)
 {
 	using namespace MultiRules;
 	// Every SURVIVAL map can be hosted (same order, name and picture), and the plain square.
-	TestEqual(TEXT("all survival maps + the plain square"), NumMaps, SurvivalMaps::Num + 1);
+	TestEqual(TEXT("all survival maps + the plain square, Castle Defence and the labyrinth"), NumMaps, SurvivalMaps::Num + 3);
 	for (int32 i = 0; i < SurvivalMaps::Num; ++i)
 	{
 		TestEqual(TEXT("same map on the same card"), FString(Get(EMap(i)).Name), FString(SurvivalMaps::Get(SurvivalMaps::EMap(i)).Name));
@@ -232,6 +233,10 @@ bool FMultiMapsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("open like for one player"), IsOpen(EMap(i), true));
 	}
 	TestTrue(TEXT("the plain square is never locked"), IsOpen(EMap::Nothingness, false));
+	TestTrue(TEXT("nor Castle Defence and the labyrinth"), IsOpen(EMap::CastleDefence, false) && IsOpen(EMap::Labyrinth, false));
+	TestEqual(TEXT("the joining phone learns which maze"), MazeFromOption(OptionOf(EMap::Labyrinth, 27)), 27);
+	TestEqual(TEXT("and that it is one"), FromOption(OptionOf(EMap::Labyrinth, 27)), EMap::Labyrinth);
+	TestEqual(TEXT("no number: the first"), MazeFromOption(TEXT("Labyrinth")), 1);
 	TestEqual(TEXT("bad index"), FromIndex(99), EMap::Nothingness);
 	TestEqual(TEXT("no map told"), FromOption(FString()), EMap::Nothingness);
 	for (int32 i = 0; i < NumMaps; ++i)
@@ -244,11 +249,13 @@ bool FMultiMapsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("multiplayer"), W.Lake->IsMultiplayer());
 		TestEqual(FString::Printf(TEXT("%s is built"), Get(Map).Name), W.Lake->GetMultiMap(), Map);
 		TestEqual(TEXT("host's map"), ALakeWorld::MultiMapOf(*W.World), Map);
-		// The same rules everywhere: survival waves, no shop, the same guns.
+		TestEqual(TEXT("built as the castle"), W.Lake->IsCastle(), Map == EMap::CastleDefence);
+		TestEqual(TEXT("built as the labyrinth"), W.Lake->IsLabyrinth(), Map == EMap::Labyrinth);
+		// Survival waves with the same guns on the survival maps, the castle's and the labyrinth's own rules there; never a shop.
 		ALakeGameMode* GM = W.World->SpawnActor<ALakeGameMode>();
 		FString Error;
 		GM->InitGame(TEXT("/Game/Maps/Lake"), TEXT("?") + HostOptions(Map), Error);
-		TestTrue(TEXT("multiplayer game"), GM->IsMulti() && GM->IsSurvival() && !GM->IsSurvival2() && !GM->IsGrandCastle());
+		TestTrue(TEXT("multiplayer game"), GM->IsMulti() && GM->IsSurvival() == !HasOwnRules(Map) && GM->IsCastle() == (Map == EMap::CastleDefence) && GM->IsLabyrinth() == (Map == EMap::Labyrinth) && !GM->IsSurvival2() && !GM->IsGrandCastle());
 		FString Told;
 		GM->GameWelcomePlayer(nullptr, Told);
 		TestEqual(TEXT("the joining phone is told the map"), FromOption(Told), Map);
@@ -260,8 +267,13 @@ bool FMultiMapsTest::RunTest(const FString& Parameters)
 		if (TestNotNull(TEXT("player"), C))
 		{
 			TestTrue(TEXT("unlimited pistol"), C->HasUnlimitedPistol());
-			TestEqual(TEXT("grenades"), C->GetGrenades(), Grenades);
-			TestTrue(TEXT("the multiplayer guns"), C->GetArsenal().Has(EWeapon::Shotgun) && C->GetArsenal().Has(EWeapon::WallGun) && C->GetArsenal().Has(EWeapon::Knife));
+			TestEqual(TEXT("grenades"), C->GetGrenades(), GrenadesOf(Map));
+			const FArsenal Due = ArsenalOf(Map);
+			for (int32 g = 0; g < int32(EWeapon::Count); ++g)
+			{
+				TestEqual(FString::Printf(TEXT("%s on %s"), FWeaponSpec::Get(EWeapon(g)).Name, Get(Map).Name), C->GetArsenal().Has(EWeapon(g)), Due.Has(EWeapon(g)));
+			}
+			TestTrue(TEXT("knife everywhere"), Due.Has(EWeapon::Knife));
 		}
 	}
 	TestEqual(TEXT("fog's music"), ALakeGameMode::MusicModeOf(EMap::Fog), EMusicMode::Fog);
@@ -284,6 +296,48 @@ bool FMultiMapsTest::RunTest(const FString& Parameters)
 				TestTrue(TEXT("in the pit"), RuinsLayout::IsInsideArena(P.X, P.Y));
 			}
 		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMultiCreatureLookTest, "AndroidGame2.Game.MultiCreatureLook", MultiTestsLocal::Flags)
+bool FMultiCreatureLookTest::RunTest(const FString& Parameters)
+{
+	// The joining phone builds the same body as the host's from the few numbers it is told.
+	MultiTestsLocal::FMultiWorld W(MultiRules::EMap::CastleDefence);
+	const TPair<const TCHAR*, TFunction<void(AEnemyCreature&)>> Who[] = {
+		{ TEXT("spear creature"), [](AEnemyCreature& E) { E.SetKind(EEnemyKind::Spear); } },
+		{ TEXT("small flyer"), [](AEnemyCreature& E) { E.SetKind(EEnemyKind::Flyer); E.MakeCastleFlyer(false, 9, 10.f); } },
+		{ TEXT("big-winged flyer"), [](AEnemyCreature& E) { E.SetKind(EEnemyKind::Flyer); E.MakeCastleFlyer(true, 9, 10.f); } },
+		{ TEXT("fire breather"), [](AEnemyCreature& E) { E.MakeFireFlyer(42); } },
+		{ TEXT("gate giant"), [](AEnemyCreature& E) { E.MakeCastleGiant(); } },
+		{ TEXT("boss brute"), [](AEnemyCreature& E) { E.MakeCastleBossBrute(); } },
+	};
+	float X = -15.f;
+	for (const auto& One : Who)
+	{
+		const FTransform T(FRotator::ZeroRotator, W.At(FVector(X, -12.f, 4.f))), T2(FRotator::ZeroRotator, W.At(FVector(X, 12.f, 4.f)));
+		X += 7.f;
+		AEnemyCreature* Host = W.World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		One.Value(*Host);
+		Host->FinishSpawning(T);
+		AEnemyCreature* Copy = W.World->SpawnActorDeferred<AEnemyCreature>(AEnemyCreature::StaticClass(), T2, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		Host->FillNetLook();
+		Copy->ShowFromNet(Host->GetNetLook());
+		Copy->FinishSpawning(T2);
+		const FString Name = FString(One.Key) + TEXT(": ");
+		TestEqual(Name + TEXT("kind"), Copy->GetKind(), Host->GetKind());
+		TestEqual(Name + TEXT("height"), Copy->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), Host->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), 0.5f);
+		TArray<USkeletalMeshComponent*> A, B;
+		Host->GetComponents(A);
+		Copy->GetComponents(B);
+		if (TestTrue(Name + TEXT("the same number of models"), A.Num() == B.Num() && A.Num() > 0))
+		{
+			TestTrue(Name + TEXT("the same model"), A[0]->GetSkeletalMeshAsset() == B[0]->GetSkeletalMeshAsset());
+			TestEqual(Name + TEXT("as big"), float(B[0]->GetComponentScale().Z), float(A[0]->GetComponentScale().Z), 0.01f);
+		}
+		Host->Destroy();
+		Copy->Destroy();
 	}
 	return true;
 }

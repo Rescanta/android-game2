@@ -6,6 +6,9 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "World/LakeWorld.h"
+#include "Enemy/EnemyBase.h"
+#include "Game/LakeGameState.h"
+#include "Player/FPSCharacter.h"
 #include "Game/GameSettings.h"
 #include "Game/LakeGameMode.h"
 #include "HAL/FileManager.h"
@@ -433,6 +436,21 @@ void AGameAudio::UpdateMusic(float DeltaSeconds)
 		// No game mode here: the phone that joined a MULTIPLAYER game.
 		const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 		State.Mode = Lake ? ALakeGameMode::MusicModeOf(Lake->GetMultiMap()) : EMusicMode::Nothingness;
+		const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+		const AFPSCharacter* Player = PC ? Cast<AFPSCharacter>(PC->GetPawn()) : nullptr;
+		if (const ALakeGameState* GS = ALakeGameState::Get(GetWorld()); GS && Player)
+		{
+			State.bPlaying = !GS->bWaiting && !GS->bGameOver && !GS->bVictory;
+			State.Day = GS->Level;
+			State.bBossActive = GS->Boss != nullptr;
+			State.bPlayerAlive = !Player->IsDead();
+			State.PlayerHealth = Player->GetHealth();
+			State.PlayerMaxHealth = Player->GetMaxHealth();
+			for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
+			{
+				State.RemainingEnemies += It->IsDead() ? 0 : 1;
+			}
+		}
 	}
 
 	const FGameSettings& Settings = FGameSettings::Get();

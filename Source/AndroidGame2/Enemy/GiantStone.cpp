@@ -74,9 +74,13 @@ void AGiantStone::Tick(float DeltaSeconds)
 		To = Hit.Location;
 	}
 
-	ABarrel::StrikeAlong(GetWorld(), From, To, Radius * 0.8f);
+	const bool bPicture = GetNetMode() == NM_Client; // (multiplayer: the host's one does the hurting)
+	if (!bPicture)
+	{
+		ABarrel::StrikeAlong(GetWorld(), From, To, Radius * 0.8f);
+	}
 	// The player (or an ally) in the way: hurt once, the stone drops off them.
-	if (!bHasHurt)
+	if (!bHasHurt && !bPicture)
 	{
 		TArray<APawn*> Victims;
 		const AEnemyBase* By = Cast<AEnemyBase>(Thrower.Get());
@@ -148,7 +152,10 @@ void AGiantStone::Land(const FVector& Where)
 		Rest.Z = bCrumbles ? Where.Z : Ground - 8.f; // (dust where it struck, also up on a wall)
 	}
 	SetActorLocationAndRotation(Rest, FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f));
-	ALandmine::ShotAlong(GetWorld(), Rest, Rest, Radius);
+	if (GetNetMode() != NM_Client)
+	{
+		ALandmine::ShotAlong(GetWorld(), Rest, Rest, Radius);
+	}
 	if (AShotEffects* Fx = AShotEffects::Get(GetWorld()))
 	{
 		FImpactInfo Dust;

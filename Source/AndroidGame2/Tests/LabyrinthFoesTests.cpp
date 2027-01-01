@@ -534,7 +534,10 @@ bool FLabyrinthPlayTest::RunTest(const FString& Parameters)
 							{
 								++Asleep;
 								const float Off = FVector::Dist2D(Watch.From, E->GetActorLocation());
-								Strayed += Off > FLabyrinthNav::PatrolCells * CellSizeM * 100.f + 150.f;
+								if (Off > FLabyrinthNav::PatrolCells * CellSizeM * 100.f + 150.f && Strayed++ == 0)
+								{
+									AddInfo(FString::Printf(TEXT("%s%s went %.1f m from its place, at %s"), *Name, *E->GetName(), Off / 100.f, *E->GetActorLocation().ToCompactString()));
+								}
 								Paced += Off > 250.f;
 							}
 						}

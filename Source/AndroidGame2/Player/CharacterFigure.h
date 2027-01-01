@@ -40,6 +40,8 @@ public:
 
 	/** Adjusts material self-light gently for day/night in gameplay worlds (studio keeps its own lighting). */
 	void UpdateWorldLighting(const UWorld* World);
+	/** Under a roof of the Labyrinth: lit by that room's lights, not by the sun (like AEnemyCreature::UpdateRoomLight). */
+	void SetIndoors(bool bNowIndoors);
 
 	/** Shared weapon colour tinting for both first-person view models and third-person character figures. */
 	static FWeaponModelKit MakeWeaponKit(UObject* Outer, uint8 WeaponColorIndex, bool bStudioLighting = false);
@@ -111,6 +113,7 @@ private:
 	bool bBuilt = false;
 	bool bOwnerNoSee = false;
 	bool bStudioChannel1 = false;
+	bool bIndoors = false;
 	bool bCastShadow = false;
 	float WalkPhase = 0.f;
 	float WalkBlend = 0.f;

@@ -1,5 +1,8 @@
 #include "Ally/AllyFighter.h"
 #include "Ally/AllyGrip.h"
+#include "Ally/AllyPlayers.h"
+#include "Game/LakeGameState.h"
+#include "Net/UnrealNetwork.h"
 #include "Ally/AllyLook.h"
 #include "Game/Cover.h"
 #include "Ally/AllyGunner.h"
@@ -68,6 +71,9 @@ namespace AllyModel
 AAllyFighter::AAllyFighter()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	bReplicates = true;
+	bAlwaysRelevant = true;
+	SetReplicatingMovement(true);
 	AIControllerClass = AAIController::StaticClass();
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 	Tags.Add(Friendly::Tag);
@@ -87,12 +93,38 @@ AAllyFighter::AAllyFighter()
 void AAllyFighter::BeginPlay()
 {
 	Super::BeginPlay();
-	Health = FighterRules::MaxHealth;
+	if (HasAuthority())
+	{
+		Health = FighterRules::MaxHealth; // (a joined phone gets it from the host)
+	}
 	if (!BuildModel())
 	{
 		UE_LOG(LogAllyFighter, Warning, TEXT("Ally model /Game/Models/Shadow missing"));
 	}
 	BuildGear();
+}
+
+void AAllyFighter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AAllyFighter, NetBrain);
+	DOREPLIFETIME(AAllyFighter, Enemy);
+	DOREPLIFETIME(AAllyFighter, MaxHealth);
+	DOREPLIFETIME(AAllyFighter, Health);
+}
+
+void AAllyFighter::OnRep_Health(float OldHealth)
+{
+	if (IsDead() && OldHealth > 0.f)
+	{
+		Fall();
+	}
+}
+
+void AAllyFighter::OnRep_Net()
+{
+	Brain.State = FFighterBrain::EState(NetBrain & 7);
+	Brain.SwingLeft = Brain.State == FFighterBrain::EState::Melee ? FighterRules::AxeSwingTime : 0.f;
 }
 
 AAllyFighter* AAllyFighter::Find(const UWorld* World)
@@ -265,27 +297,32 @@ void AAllyFighter::BuildGear()
 float AAllyFighter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
 	// Friendly fire never hurts him: only enemies (their bodies, spears and arrows) do.
-	if (IsDead() || DamageAmount <= 0.f || bShowcase || !FighterRules::AcceptsDamage(IsFromEnemy(DamageCauser)))
+	if (IsDead() || DamageAmount <= 0.f || bShowcase || !HasAuthority() || !FighterRules::AcceptsDamage(IsFromEnemy(DamageCauser)))
 	{
 		return 0.f;
 	}
 	Health = FMath::Max(0.f, Health - DamageAmount);
 	if (IsDead())
 	{
-		DeathTime = GetWorld()->GetTimeSeconds();
-		GetCharacterMovement()->DisableMovement();
-		GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		if (Model)
-		{
-			Model->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		}
-		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
-		{
-			Audio->PlayDeathYell(EVoiceKind::Creature, GetActorLocation() + FVector(0, 0, 60.f));
-		}
-		UE_LOG(LogAllyFighter, Log, TEXT("Ally fell"));
+		Fall();
 	}
 	return DamageAmount;
+}
+
+void AAllyFighter::Fall()
+{
+	DeathTime = GetWorld()->GetTimeSeconds();
+	GetCharacterMovement()->DisableMovement();
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (Model)
+	{
+		Model->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+	{
+		Audio->PlayDeathYell(EVoiceKind::Creature, GetActorLocation() + FVector(0, 0, 60.f));
+	}
+	UE_LOG(LogAllyFighter, Log, TEXT("Ally fell"));
 }
 
 // ------------------------------------------------------------------ brain
@@ -320,10 +357,7 @@ void AAllyFighter::UpdateSense(float DeltaSeconds)
 	{
 		FHitResult Hit;
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(AllySight), false, this);
-		if (APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
-		{
-			Params.AddIgnoredActor(Player);
-		}
+		AllyPlayers::Ignore(GetWorld(), Params);
 		if (AAllyGunner* G = AAllyGunner::Find(GetWorld()))
 		{
 			Params.AddIgnoredActor(G);
@@ -331,7 +365,7 @@ void AAllyFighter::UpdateSense(float DeltaSeconds)
 		bEnemyVisible = !GetWorld()->LineTraceSingleByChannel(Hit, MuzzleLocation(), Best->GetAimPoint(), ECC_Visibility, Params) || Hit.GetActor() == Best;
 	}
 	// Route to whatever he is heading for (round the lake: he can't swim).
-	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	const APawn* Player = AllyPlayers::Lead(GetWorld(), 0);
 	const AActor* Goal = Best && (!Player || FVector::Dist(Player->GetActorLocation(), GetActorLocation()) < FighterRules::LeashCm) ? static_cast<const AActor*>(Best) : Player;
 	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && Goal)
 	{
@@ -380,11 +414,17 @@ void AAllyFighter::Tick(float DeltaSeconds)
 		Animate(DeltaSeconds, HeldSpeed);
 		return;
 	}
+	if (!HasAuthority())
+	{
+		Brain.SwingLeft = FMath::Max(0.f, Brain.SwingLeft - DeltaSeconds); // a joined phone only shows him
+		Animate(DeltaSeconds, GetVelocity().Size2D());
+		return;
+	}
 	if (!IsDead() && !bShowcase)
 	{
 		UpdateSense(DeltaSeconds);
 	}
-	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	const APawn* Player = AllyPlayers::Lead(GetWorld(), 0);
 	AEnemyBase* Target = Enemy.Get();
 	if (Target && Target->IsDead())
 	{
@@ -406,6 +446,9 @@ void AAllyFighter::Tick(float DeltaSeconds)
 	In.bEnemyVisible = bEnemyVisible;
 	In.bHasAmmo = bCastleAlly || Shells > 0;
 	const FFighterBrain::FOutput Out = Brain.Update(DeltaSeconds, In);
+	const uint8 Swings = (NetBrain >> 3) + (Brain.SwingLeft > LastSwingLeft ? 1 : 0);
+	LastSwingLeft = Brain.SwingLeft;
+	NetBrain = uint8(Swings << 3) | uint8(Brain.State);
 
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	if (!IsDead())
@@ -501,16 +544,14 @@ void AAllyFighter::FireShotgun()
 	const FVector Aim = (Target->GetAimPoint() - Start).GetSafeNormal();
 	AShotEffects* Fx = AShotEffects::Get(GetWorld());
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(AllyShot), true, this);
-	if (APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
-	{
-		Params.AddIgnoredActor(Player); // never in the way of his own side
-	}
+	AllyPlayers::Ignore(GetWorld(), Params); // never in the way of his own side
 	if (AAllyGunner* G = AAllyGunner::Find(GetWorld()))
 	{
 		Params.AddIgnoredActor(G);
 	}
 	const float Cone = FMath::DegreesToRadians(FighterRules::SpreadDegrees);
 	const float Range = bCastleAlly ? 5500.f : FighterRules::ShotgunRange;
+	TArray<FVector_NetQuantize> Shared;
 	for (int32 i = 0; i < FighterRules::Pellets; ++i)
 	{
 		const FVector Dir = FMath::VRandCone(Aim, Cone);
@@ -527,6 +568,10 @@ void AAllyFighter::FireShotgun()
 		}
 		AEnemyBase::AlertAlongShot(GetWorld(), Start, bHit ? FVector(Hit.ImpactPoint) : End);
 		ALandmine::ShotAlong(GetWorld(), Start, bHit ? FVector(Hit.ImpactPoint) : End);
+		if (i % 3 == 0)
+		{
+			Shared.Add(bHit ? FVector(Hit.ImpactPoint) : End);
+		}
 		if (Fx && i % 3 == 0) // a few tracers are enough to read
 		{
 			FVector TracerEnd;
@@ -534,6 +579,7 @@ void AAllyFighter::FireShotgun()
 			Fx->FireTracer(Start, TracerEnd, Impact);
 		}
 	}
+	ALakeGameState::ShareAllyShot(GetWorld(), uint8(EWeapon::Shotgun), Start, Shared);
 	if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
 	{
 		Audio->PlayGunShotAt(EWeapon::Shotgun, Start);

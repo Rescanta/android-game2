@@ -126,7 +126,7 @@ public:
 	/** LABYRINTH: this many to throw, for the whole play (nothing fills them up again). */
 	void GiveGrenades(int32 Count) { Grenades = Count; bGrenadeBag = true; }
 	/** The GRENADE button is there (also when none are left). */
-	bool HasGrenadeButton() const { return bMultiplayer || bGrenadeBag; }
+	bool HasGrenadeButton() const { return MultiGrenades > 0 || bGrenadeBag; }
 	/** Every gun full again: in the hand and in reserve. */
 	void RefillWeapons();
 	/** A bomb of ours hurt an enemy: the hit marker on the phone of whoever threw it. */
@@ -136,6 +136,18 @@ public:
 	void MulticastBlast(FVector_NetQuantize Center, float Radius);
 	/** DETONATE: sets off every C4 charge lying around. */
 	void DetonateC4();
+	/** Multiplayer, the host: a flyer lifts this joined player up / lets them go / the axe's brute shoves them (their own phone moves them). */
+	UFUNCTION(Client, Reliable)
+	void ClientGrabbed(AActor* By);
+	UFUNCTION(Client, Reliable)
+	void ClientLetGo(FVector At, FVector Velocity);
+	UFUNCTION(Client, Reliable)
+	void ClientShove(FVector2D Way, float Seconds);
+	/** Multiplayer, the host: is a joined player where their own phone says? (not while a flyer carries them) */
+	void TrustTheirPhone(bool bTrust);
+	/** Puts the player somewhere else at once, on a joined phone too. */
+	void PlaceAt(const FVector& Where);
+	void StopDead();
 
 	/** The shop and loading change the weapons directly; call WeaponsChanged() afterwards. */
 	FArsenal& GetArsenalMutable() { return Arsenal; }
@@ -447,11 +459,25 @@ private:
 	void ClientRefill();
 	UFUNCTION(Client, Unreliable)
 	void ClientBlastMarker();
-	/** Our grenade: the host throws the real one, the other phones show a picture of it. */
+	/** Our grenade, rocket, C4 ...: the host throws the real one, the other phones show a picture of it. */
+	void ShareBomb(EWeapon Kind, const FVector& From, const FVector& Velocity);
 	UFUNCTION(Server, Reliable)
-	void ServerThrowGrenade(FVector_NetQuantize From, FVector_NetQuantize Velocity);
+	void ServerBomb(uint8 Kind, FVector_NetQuantize From, FVector_NetQuantize Velocity);
 	UFUNCTION(NetMulticast, Reliable)
-	void MulticastGrenade(FVector_NetQuantize From, FVector_NetQuantize Velocity);
+	void MulticastBomb(uint8 Kind, FVector_NetQuantize From, FVector_NetQuantize Velocity);
+	UFUNCTION(Server, Reliable)
+	void ServerDetonate();
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastDetonate();
+	UFUNCTION(Server, Reliable)
+	void ServerBlasterBlast(FVector_NetQuantize Center);
+	/** Joined phone: what the shock gun's stream has done since it was last sent. */
+	TMap<TWeakObjectPtr<AEnemyBase>, float> ShockDue;
+	void SendShockDamage();
+	/** Joined phone: the flyer carrying us. */
+	TWeakObjectPtr<AActor> GrabbedBy;
+	double RevivedAt = -10.0;
+	int32 MultiGrenades = 0;
 	/** Our wall: it rises on every phone (the host's stops the creatures, each phone's own its player and shots). */
 	UFUNCTION(Server, Reliable)
 	void ServerRaiseWall(FVector_NetQuantize Base, float Yaw);

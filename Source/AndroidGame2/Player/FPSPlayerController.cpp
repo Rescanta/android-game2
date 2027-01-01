@@ -1,4 +1,5 @@
 #include "Player/FPSPlayerController.h"
+#include "Enemy/EnemyCreature.h"
 #include "Net/InternetPlay.h"
 #include "Net/WifiPlay.h"
 #include "Store/RateApp.h"
@@ -471,6 +472,12 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		{
 			break;
 		}
+		if (MultiRules::FromIndex(Index) == MultiRules::EMap::Labyrinth)
+		{
+			HUD->bLabyrinthForTwo = true; // which one?
+			HUD->SetScreen(EMenuScreen::LabyrinthLevels);
+			break;
+		}
 		HUD->SetScreen(EMenuScreen::None);
 		GM->StartMultiHost(MultiRules::FromIndex(Index), HUD->bHostInternet, HUD->bHostPublic);
 		break;
@@ -526,6 +533,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::Labyrinth:
 		if (GM->AreExtrasUnlocked())
 		{
+			HUD->bLabyrinthForTwo = false;
 			HUD->SetScreen(EMenuScreen::LabyrinthLevels);
 		}
 		break;
@@ -536,6 +544,18 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		if (!LabyrinthRules::IsImplemented(Index))
 		{
 			HUD->SetNotice(FString::Printf(TEXT("Labyrinth %d is not built yet"), Index), false);
+		}
+		else if (HUD->bLabyrinthForTwo || GM->IsMulti())
+		{
+			if (GM->IsLabyrinthLevelOpen(Index))
+			{
+				HUD->SetScreen(EMenuScreen::None);
+				GM->StartMultiHost(MultiRules::EMap::Labyrinth, HUD->bHostInternet, HUD->bHostPublic, LabyrinthRules::MazeOf(Index));
+			}
+			else
+			{
+				HUD->SetNotice(TEXT("Still locked on this phone"), false);
+			}
 		}
 		else if (GM->IsLabyrinthLevelOpen(Index))
 		{
@@ -686,8 +706,13 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		}
 		if (HUD->GetScreen() == EMenuScreen::Multi || HUD->GetScreen() == EMenuScreen::SurvivalMaps)
 		{
-			// One step back: MULTIPLAYER -> SURVIVAL -> EXTRAS -> main menu.
-			HUD->SetScreen(HUD->GetScreen() == EMenuScreen::Multi ? EMenuScreen::SurvivalMaps : EMenuScreen::Extras);
+			HUD->SetScreen(EMenuScreen::Extras);
+			break;
+		}
+		if (HUD->GetScreen() == EMenuScreen::LabyrinthLevels && HUD->bLabyrinthForTwo)
+		{
+			HUD->bLabyrinthForTwo = false;
+			HUD->SetScreen(EMenuScreen::MultiMaps);
 			break;
 		}
 		if (HUD->GetScreen() == EMenuScreen::LabyrinthLevels && GM->GetMatchState() == ELakeMatchState::Menu)
@@ -1446,10 +1471,29 @@ void AFPSPlayerController::TickNetClient()
 {
 	AFPSHUD* HUD = GetHUD<AFPSHUD>();
 	const ALakeGameState* GS = ALakeGameState::Get(GetWorld());
-	const bool bOver = GS && GS->bGameOver;
-	if (ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); Lake && PlayerCameraManager)
+	const bool bOver = GS && (GS->bGameOver || GS->bVictory);
+	ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const MultiRules::EMap Map = Lake ? Lake->GetMultiMap() : MultiRules::EMap::Nothingness;
+	if (Lake && PlayerCameraManager)
 	{
 		Lake->UpdateArenaFog(PlayerCameraManager->GetCameraLocation()); // FOG: as thick as where this player stands
+	}
+	if (Lake && GS && Lake->IsLabyrinth())
+	{
+		Lake->ShowLabyrinth(GS->LabyrinthKeys, GS->LabyrinthOpen, GetWorld()->GetDeltaSeconds());
+	}
+	if (Lake && GS && Lake->IsCastle())
+	{
+		if (Lake->IsCastleGateBroken() != GS->bCastleGateBroken)
+		{
+			Lake->SetCastleGateBroken(GS->bCastleGateBroken);
+		}
+		// Every phone has its own weapons on the courtyard's floor: full again with every wave, as on the host.
+		if (const int32 Wave = GS->Level * 1000 + GS->CastleWave; GS->Level > 0 && Wave != LaidForWave && Lake->HasActorBegunPlay())
+		{
+			LaidForWave = Wave;
+			ALakeGameMode::LayCastlePickups(GetWorld());
+		}
 	}
 	// The menu (pause / game over) or the game: no game mode here to switch it.
 	const bool bWantMenu = !GetPawn() || bOver || (HUD && (HUD->bClientMenu || HUD->GetScreen() != EMenuScreen::None));
@@ -1470,7 +1514,23 @@ void AFPSPlayerController::TickNetClient()
 	if (bOver && !bMultiBestRecorded && GS)
 	{
 		bMultiBestRecorded = true;
-		if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate(); Saves && GS->Kills > Saves->BestMultiKills)
+		if (Map == MultiRules::EMap::Labyrinth)
+		{
+			if (GS->bVictory && GS->EscapeSeconds > 0.f)
+			{
+				ALakeGameMode::RecordJoinedEscape(GS->Level, GS->EscapeSeconds);
+			}
+		}
+		else if (Map == MultiRules::EMap::CastleDefence)
+		{
+			const int32 Day = GS->Level + (GS->bVictory ? 1 : 0);
+			if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate(); Saves && Day > Saves->BestMultiCastleDay)
+			{
+				Saves->BestMultiCastleDay = Day;
+				Saves->Write();
+			}
+		}
+		else if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate(); Saves && GS->Kills > Saves->BestMultiKills)
 		{
 			Saves->BestMultiKills = GS->Kills;
 			Saves->Write();
@@ -1483,6 +1543,27 @@ void AFPSPlayerController::TickBot()
 	// Test hook (-mpbot, headless multiplayer check): turn to the nearest creature and keep firing the pistol. Run
 	// offscreen, it also takes a few screenshots (Saved/Screenshots/mp_*.png) of what this phone shows.
 	BotTime += GetWorld()->GetDeltaSeconds();
+	if (int32(BotTime / 5.f) > int32((BotTime - GetWorld()->GetDeltaSeconds()) / 5.f))
+	{
+		// (where this phone sees everybody, every 5 s: both logs must tell the same)
+		FString Line;
+		for (TActorIterator<APawn> It(GetWorld()); It; ++It)
+		{
+			const AEnemyBase* E = Cast<AEnemyBase>(*It);
+			const AFPSCharacter* P = Cast<AFPSCharacter>(*It);
+			if (E || P)
+			{
+				Line += FString::Printf(TEXT(" | %s %s %.0f"), P ? (P->IsLocallyControlled() ? TEXT("ME") : TEXT("PARTNER")) : E->IsDead() ? TEXT("dead") : TEXT("enemy"), *It->GetActorLocation().ToCompactString(), P ? P->GetHealth() : E->GetHealth()) + (It->ActorHasTag(AEnemyCreature::GrabbedTag()) ? TEXT(" CARRIED") : TEXT(""));
+			}
+			else
+			{
+				Line += FString::Printf(TEXT(" | %s %s"), *GetNameSafe(*It), *It->GetActorLocation().ToCompactString());
+			}
+		}
+		const ALakeGameState* GS = ALakeGameState::Get(GetWorld());
+		UE_LOG(LogTemp, Log, TEXT("Multiplayer bot %.0f s: %s / %s / %s / %s / %s%s"), BotTime, GS ? *GS->Board.Title : TEXT("-"), GS ? *GS->Board.Line : TEXT("-"), GS ? *GS->Board.Small : TEXT("-"),
+			GS ? *GS->Board.News : TEXT("-"), GS ? *GS->Board.Message : TEXT("-"), *Line.Left(900));
+	}
 	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); GM && GM->GetMatchState() == ELakeMatchState::Dead)
 	{
 		// Both down: the host presses PLAY AGAIN after 4 s.
@@ -1495,12 +1576,24 @@ void AFPSPlayerController::TickBot()
 		}
 		return;
 	}
+	if (int32 Day = 0; !bBotSkipped && FParse::Value(FCommandLine::Get(), TEXT("mpday="), Day))
+	{
+		// Castle Defence, the host with -mpday=N: straight on to that day once the siege has begun.
+		ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+		if (GM && GM->IsCastle() && !GM->IsWaitingForPlayer())
+		{
+			bBotSkipped = true;
+			GM->GoToDay(Day);
+		}
+	}
 	static const bool bLookPartner = FParse::Param(FCommandLine::Get(), TEXT("mpbotpartner"));
 	if (!bLookPartner)
 	{
+		float FirstShot = 10.f;
+		FParse::Value(FCommandLine::Get(), TEXT("mpshotsat="), FirstShot);
 		for (int32 i = 0; i < 3; ++i)
 		{
-			const float At = 10.f + i * 6.f;
+			const float At = FirstShot + i * 6.f;
 			if (BotShots == i && BotTime >= At)
 			{
 				++BotShots;
@@ -1551,12 +1644,50 @@ void AFPSPlayerController::TickBot()
 					return;
 				}
 			}
+			if (FParse::Param(FCommandLine::Get(), TEXT("mpidle")))
+			{
+				// -mpidle on both: nothing hurts the host and the joined phone just stands there, to be caught, thrown off and brought back.
+				if (GetNetMode() == NM_Client)
+				{
+					return;
+				}
+				C->SetInvincible(60.f);
+			}
 			// Also a grenade every 4 s and the wall gun's wall once, on both sides.
 			if (int32(BotTime / 4.f) > int32((BotTime - GetWorld()->GetDeltaSeconds()) / 4.f) && C->ThrowGrenade())
 			{
 				UE_LOG(LogTemp, Log, TEXT("Multiplayer bot: threw a grenade, %d left"), C->GetGrenades());
 			}
-			C->SelectSlot(FMath::Fmod(BotTime, 12.f) > 9.f && FMath::Fmod(BotTime, 12.f) < 10.5f ? 3 : 0);
+			const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+			if (!Lake || !Lake->IsCastle())
+			{
+				C->SelectSlot(FMath::Fmod(BotTime, 12.f) > 9.f && FMath::Fmod(BotTime, 12.f) < 10.5f ? 3 : 0);
+			}
+			if (Lake && Lake->IsCastle())
+			{
+				// Castle Defence: a rocket launcher and the shock gun too, by turns with the pistol.
+				if (!bBotArmed && BotTime > 2.f)
+				{
+					bBotArmed = true;
+					C->GetArsenalMutable().SetSlot(2, EWeapon::Rocket);
+					C->GetArsenalMutable().SetSlot(3, EWeapon::Blaster);
+					C->WeaponsChanged();
+				}
+				const int32 Turn = int32(BotTime / 4.f) % 4;
+				C->SelectSlot(bBotArmed && Turn == 1 ? 2 : bBotArmed && Turn == 3 ? 3 : 0);
+			}
+			else if (Lake && Lake->IsLabyrinth() && BotTime > 40.f)
+			{
+				// Labyrinth: straight to the exit, the joined phone 15 s after the host.
+				const ALakeGameState* GS = ALakeGameState::Get(GetWorld());
+				if (!bBotArmed && GS && !GS->bWaiting && BotTime > (GetNetMode() == NM_Client ? 55.f : 40.f))
+				{
+					bBotArmed = true;
+					const LabyrinthLayout::FMaze& Maze = LabyrinthLayout::GetMaze(LabyrinthRules::MazeOf(GS->Level));
+					C->PlaceAt(Lake->GetActorLocation() + Maze.ExitPositionMetres() * 100.f + FVector(0, 0, C->GetSimpleCollisionHalfHeight() + 5.f));
+					UE_LOG(LogTemp, Log, TEXT("Multiplayer bot: at the exit"));
+				}
+			}
 			const AEnemyBase* Best = nullptr;
 			for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
 			{

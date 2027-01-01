@@ -19,9 +19,11 @@ namespace EnemyNav
 	ANDROIDGAME2_API FVector2D PierWaypoint(const FLakeTerrain& Terrain, const FVector2D& From, const FVector2D& To, bool bOnDeck);
 	/**
 	 * Next point to walk towards on the way from From to To: always on land, round the lake. bMayWade (the enemies): when To itself is
-	 * in the lake there is no dry way to it, so from the shore nearest to it (and from in the water) straight there, through the water.
+	 * in the lake there is no dry way to it, so from the shore nearest to it (and from in the water) straight there, through the water. Body: how far its middle has to stay from walls (metres; 0 = an ordinary one).
 	 */
-	ANDROIDGAME2_API FVector2D NextWaypoint(const FLakeTerrain& Terrain, const FVector2D& From, const FVector2D& To, bool bMayWade = false);
+	ANDROIDGAME2_API FVector2D NextWaypoint(const FLakeTerrain& Terrain, const FVector2D& From, const FVector2D& To, bool bMayWade = false, float Body = 0.f);
+	/** The big castle across the lake stands in the straight ways there: round its walls to Next, or to a gate if To is inside. Body: as above. */
+	ANDROIDGAME2_API FVector2D RoundLakeCastle(const FLakeTerrain& Terrain, const FVector2D& From, const FVector2D& To, const FVector2D& Next, float Body = 0.f);
 	/** This close (radians round the lake) to a target in the water a walker leaves the path and goes in. */
 	constexpr float WadeWithinRad = 0.12f;
 }

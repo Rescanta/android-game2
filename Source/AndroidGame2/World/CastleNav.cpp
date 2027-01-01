@@ -188,6 +188,11 @@ namespace CastleNavLocal
 				G.Link(EZone::SkyS, EZone::Yard, { FVector(X, S * 13.f, 4.5f), FVector(X, S * 13.f, -3.f) });
 			}
 		}
+		// Into the Great Hall by its three portals, under the balcony (nobody is safe in there).
+		for (const float Y : { -7.1f, 0.f, 7.1f })
+		{
+			G.Link(EZone::SkyN, EZone::Hall, { FVector(-22.5f, Y, GroundZ + 2.6f), FVector(-30.f, Y, GroundZ + 2.3f) });
+		}
 		G.Link(EZone::SkyS, EZone::Yard, { FVector(-68.5f, 0.f, 4.5f), FVector(-68.5f, 0.f, -3.f) });
 		G.Finish();
 		return G;
@@ -378,6 +383,11 @@ CastleNav::EZone CastleNav::ZoneAt(const FVector& P)
 CastleNav::EZone CastleNav::FlyZoneAt(const FVector& P)
 {
 	using namespace CastleLayout;
+	// (The player's feet or the middle of a flyer, so higher up than for walkers still counts as in the hall.)
+	if (P.X > KeepBackX && P.X < KeepFrontX - 0.7f && FMath::Abs(P.Y) < KeepHalfY && P.Z >= GroundZ - 0.9f && P.Z < RampartZ - 0.5f)
+	{
+		return EZone::Hall;
+	}
 	const EZone Sky = P.X > -36.f ? EZone::SkyN : EZone::SkyS;
 	if (P.Z >= GroundZ - 0.9f || DistanceInsideCastle(P.X, P.Y) < -0.5f)
 	{

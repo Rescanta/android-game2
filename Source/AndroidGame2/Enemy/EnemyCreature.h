@@ -397,6 +397,41 @@ struct ANDROIDGAME2_API FCreatureHead
 	bool IsCrossedBy(const FVector& From, const FVector& To) const;
 };
 
+/**
+ * MULTIPLAYER: what a creature is, sent once to the joining phone, which builds the same body from it (Enemy/EnemyCreatureNet.cpp).
+ * Everything that only the host needs (damage, speeds of the brain ...) isn't in it.
+ */
+USTRUCT()
+struct FCreatureLook
+{
+	GENERATED_BODY()
+	UPROPERTY() bool bSet = false;
+	UPROPERTY() uint8 Kind = 0;
+	UPROPERTY() uint8 Variant = 0;
+	UPROPERTY() uint8 LabyrinthFoe = 0;
+	UPROPERTY() uint8 Flags = 0;
+	UPROPERTY() float GiantMetres = 0.f;
+	UPROPERTY() float WingScale = 1.f;
+	enum EFlag : uint8 { BigWings = 1, Swift = 2, Fire = 4, Boss = 8, Castle = 16, MeleeOnly = 32 };
+};
+
+/** MULTIPLAYER: what it is doing now; the joining phone's copy plays it with its own timers. */
+USTRUCT()
+struct FCreatureShow
+{
+	GENERATED_BODY()
+	/** The state of its kind's brain. */
+	UPROPERTY() uint8 State = 0;
+	UPROPERTY() uint8 Flags = 0;
+	/** FFireBreath::EState. */
+	UPROPERTY() uint8 Fire = 0;
+	/** The rock in a giant's hands: its size x 20 (0 = none). */
+	UPROPERTY() uint8 Stone = 0;
+	UPROPERTY() FVector_NetQuantizeNormal Aim = FVector::ForwardVector;
+	enum EFlag : uint8 { Pounce = 1, Landed = 2, Stoop = 4, Jump = 8, AtGate = 16 };
+	bool operator==(const FCreatureShow& O) const { return State == O.State && Flags == O.Flags && Fire == O.Fire && Stone == O.Stone && Aim.Equals(O.Aim, 0.02f); }
+};
+
 UCLASS()
 class ANDROIDGAME2_API AEnemyCreature : public AEnemyBase
 {
@@ -711,8 +746,10 @@ private:
 	void MakeRoomToStrike(float Seconds);
 	/** Turns so that the weapon, which lands to its left, comes down on the foe. */
 	void TurnToStrike(float DeltaSeconds, float Speed);
+public:
 	/** Moves Who along the ground by Way within Seconds, whatever they are doing. */
 	static void Shove(ACharacter* Who, const FVector2D& Way, float Seconds);
+private:
 	/** Being pushed / stepping back until then (world time). */
 	double ShovedUntil = -1.0;
 	/** Everyone his axe is meant for: the target, the player, the allies (alive, at his height). */
@@ -773,13 +810,28 @@ private:
 	float GroundBelowZ() const;
 
 	FCreatureBrain Brain;
-	UPROPERTY(Replicated)
 	bool bMeleeOnly = false;
-	/** Multiplayer: the host's spear brain state (FCreatureBrain::EState), shown by the joined phone's copy. */
-	UPROPERTY(ReplicatedUsing = OnRep_SpearState)
-	uint8 RepSpearState = 0;
+	// Multiplayer (EnemyCreatureNet.cpp).
+	UPROPERTY(Replicated)
+	FCreatureLook NetLook;
+	UPROPERTY(ReplicatedUsing = OnRep_NetShow)
+	FCreatureShow NetShow;
 	UFUNCTION()
-	void OnRep_SpearState();
+	void OnRep_NetShow(const FCreatureShow& Old);
+	/** Host: filled as it begins / the joining phone: made into the same creature, before its body is built. */
+	void ApplyNetLook();
+	/** Host, every frame. */
+	void UpdateNetShow();
+	/** The joining phone's copy, every frame: timers, the rock in his hands. */
+	void TickNetCopy(float DeltaSeconds);
+public:
+	void FillNetLook();
+	const FCreatureLook& GetNetLook() const { return NetLook; }
+	FCreatureShow MakeNetShow() const;
+	/** (tests: as if it had come from the host) */
+	void ShowFromNet(const FCreatureLook& Look) { NetLook = Look; ApplyNetLook(); }
+	void ShowFromNet(const FCreatureShow& Now) { const FCreatureShow Old = NetShow; NetShow = Now; OnRep_NetShow(Old); }
+private:
 	bool bCastleFlyer = false;
 	LabyrinthFoes::EFoe LabyrinthFoe = LabyrinthFoes::EFoe::Count; // (Count: none of them)
 	/** GRAND CASTLE: the bomber runs up and stops to blow itself up; the thief runs from the player until his time is over. */
