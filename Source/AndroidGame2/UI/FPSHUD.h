@@ -4,6 +4,7 @@
 #include "Game/LabyrinthRules.h"
 #include "GameFramework/HUD.h"
 #include "Game/TestRules.h"
+#include "Game/TutorialRules.h"
 #include "Player/Weapons.h"
 #include "UI/FpsCounter.h"
 #include "Player/WeaponPictogram.h"
@@ -86,11 +87,16 @@ enum class EMenuButton : uint8
 	MultiMaps,    // multiplayer screen, HOST GAME: choose the map (MultiHost: Index = MultiRules::EMap)
 	Labyrinth,       // extras / pause / victory: open the Labyrinth level grid
 	LabyrinthLevel,  // Labyrinth level grid / restart / play again: Index = level (1..TotalLevels)
+	Rate,            // settings / after some missions (Index 1): the game's page in Google Play
+	RateAnswer,      // after some missions: Index = RateApp::EAnswer
 	LabyrinthPage,   // Labyrinth level grid: Index = page to turn to
+	TutorialStart,   // the question before the first game, INFO, its end screen: play the tutorial
+	TutorialNo,      // the question: no, on with the new game
+	TutorialPlay,    // tutorial: START GAME (also leaves it before its end)
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, ExtrasLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps, LabyrinthCode };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, ExtrasLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps, LabyrinthCode, TutorialAsk, RateApp };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
 enum class ESettingsTab : uint8 { General, Graphics };
@@ -114,6 +120,10 @@ public:
 	/** Does this button begin a new game of the Lake or Castle Defence? Then the DIFFICULTY screen comes first. Other modes are always
 	 *  at the default (user's wish); bModeHasDifficulty = ALakeGameMode::HasDifficulty (PLAY AGAIN starts the mode being played). */
 	static bool AsksDifficulty(EMenuButton Button, bool bModeHasDifficulty);
+	/** TUTORIAL, in its shop: the button to tap now for that step (None: not in the shop). Slot = the one chosen. */
+	static EMenuButton TutorialShopButton(TutorialRules::EStep Step, EShopTab Tab, int32 Slot, const FArsenal& Arsenal, int32& OutIndex);
+	/** May this be tapped now in the tutorial's shop? The tabs and the slots always, else only what the step is about. */
+	static bool TutorialAllows(EMenuButton Tapped, int32 Index, TutorialRules::EStep Step, EShopTab Tab, int32 Slot, const FArsenal& Arsenal);
 	/** Opens the DIFFICULTY screen; its START does what Start / Index would have done. */
 	void AskDifficulty(EMenuButton Start, int32 Index);
 	/** The DIFFICULTY screen's START and BACK: closes it. */
@@ -192,6 +202,19 @@ private:
 	void DrawSpecialChoice();
 	/** LANDMINES: the texts while the player walks about marking places (UI/FPSHUDMines.cpp). */
 	void DrawPlanting(const class ALakeGameMode* GM, const class AFPSCharacter* C);
+	/** TUTORIAL (UI/FPSHUDTutorial.cpp): the question before the first game; the step's text with a ring round the button to press; the same in
+	 *  the shop; its pause menu; its end. */
+	void DrawTutorialAsk();
+	/** The screen asking for a rating after some missions (UI/FPSHUDRateApp.cpp). */
+	void DrawRateApp();
+	void DrawTutorial(const class ALakeGameMode* GM, const class AFPSCharacter* C);
+	void DrawTutorialShop(const class ALakeGameMode* GM, const class AFPSCharacter* C);
+	void DrawTutorialPause();
+	void DrawTutorialEnd();
+	/** Buttons under each other in the middle, the first one gold. */
+	void TutorialButtons(float Top, std::initializer_list<TPair<EMenuButton, const TCHAR*>> Items);
+	/** A big arrow on a dark edge, its middle at Mid, pointing Dir (a unit vector). */
+	void BigArrow(const FVector2D& Mid, const FVector2D& Dir, const FLinearColor& Color, float Size = 1.f);
 	/** Before mission 1 of a new game: thumbs and a bullet showing how to walk, look and shoot, and the AUTO FIRE button. */
 	void DrawHowToPlay();
 	/** A thumb whose tip is at Tip, coming from the direction Along (away from the tip). */

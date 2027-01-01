@@ -16,6 +16,7 @@
 #include "Game/Rewards.h"
 #include "Game/SurvivalRules.h"
 #include "Game/TestRules.h"
+#include "Game/TutorialRules.h"
 #include "Game/UnlockRules.h"
 #include "Player/HealthRegen.h"
 #include "Player/SpecialItems.h"
@@ -205,6 +206,20 @@ public:
 	float EnemyHealthFactor() const { return IsLakeCampaign() ? LevelPlans::LakeHealthFactor : LevelPlans::EnemyHealthFactor; }
 	const TestRules::FTestConfig& GetTestConfig() const { return TestConfig; }
 	int32 GetTestTotal() const { return TestConfig.Total(); }
+	/** TUTORIAL (TutorialRules): on the plain square ("?Test?Tutorial"), Game/LakeGameModeTutorial.cpp. */
+	void StartTutorial();
+	/** START GAME / SKIP in the tutorial: a new game on the Lake. */
+	void LeaveTutorial();
+	bool IsTutorial() const { return bTutorial; }
+	const TutorialRules::FRun& GetTutorial() const { return Tutorial; }
+	/** The player did something the tutorial may be waiting for. */
+	void TutorialDo(TutorialRules::EAction Action, float Amount = 1.f);
+	/** What the red arrow points at now: the weapon to take, or the nearest target still standing. */
+	bool GetTutorialPlace(FVector& Out) const;
+	/** NEW GAME asks for the tutorial first: no saved game, no record, never played it to the end. */
+	static bool ShouldOfferTutorial();
+	/** Screenshots, tests: that step begins now. */
+	void GoToTutorialStep(TutorialRules::EStep Step);
 	int32 GetTestKilled() const { return TestKilled; }
 	/** Most creatures killed in one survival game (kept with the saves). */
 	int32 GetSurvivalBest() const { return SurvivalBest; }
@@ -372,6 +387,7 @@ public:
 	TArray<FLakeSaveEntry> GetSaves() const;
 	/** Screenshot tool: end the day now with some money to spend. */
 	void EndDayForShots(int32 Bonus) { Euros += Bonus; EndDay(); }
+	void EndCastleDayForTests(int32 Day) { CastleDay = Day; EndCastleDay(); }
 	int32 GetAliveEnemies() const;
 	int32 GetAlive(EEnemyKind Kind) const;
 	/** Living enemies of the level's waves (bCountsForLevel; not the archers in the hut). */
@@ -410,6 +426,25 @@ public:
 	virtual void BeginPlay() override;
 
 private:
+	void BeginTutorial(class AFPSCharacter& Player);
+	void TickTutorial(float DeltaSeconds);
+	/** The targets, weapons and buttons this step needs. */
+	void SetUpTutorialStep();
+	void EndTutorial();
+	/** A place on the ground that far ahead of the player (cm), Right = to the right; towards the middle of the square when there is no room that way. */
+	FVector TutorialSpot(const class AFPSCharacter& Player, float Ahead, float Right, float& OutYawToPlayer) const;
+	void PlaceTutorialTargets(const class AFPSCharacter& Player, TConstArrayView<FVector2D> Places, float SlideCm = 0.f);
+	bool bTutorial = false;
+	TutorialRules::FRun Tutorial;
+	/** The player as they were a frame ago: what changed is what they did. */
+	struct FTutorialWatch
+	{
+		FRotator View = FRotator::ZeroRotator;
+		FVector At = FVector::ZeroVector;
+		bool bInAir = false, bTurning = false, bReloading = false, bDashing = false;
+		int32 Slot = 0, C4 = 0, Grenades = 0;
+	};
+	FTutorialWatch TutorialWatch;
 	/** One enemy: in the fog across the lake from the starting point (or wherever From says), on the ground at GroundXY (metres, lake-local), or
 	 *  At (a flyer's passenger). */
 	AEnemyBase* SpawnEnemy(EEnemyKind Kind, EEnemyVariant Variant = EEnemyVariant::Normal, bool bCounted = false, float FlyHeightMetres = 0.f,
@@ -483,6 +518,8 @@ private:
 	void StartCastleDay(int32 Day);
 	/** The day's last wave is all dead: the shop (after day 3 / 5), VICTORY (day 9) or straight on to the next day. */
 	void EndCastleDay();
+	/** After a mission / castle day won: RATE THE GAME over its end screen, if it is time for that (RateApp::ShouldAsk). */
+	void AskForRating(int32 Day);
 	/** Day 4: the giant at the Great Hall's back gate (CastleSurvivalRules::GiantGateSpotXY). */
 	/** Where a giant (or the boss brute) of the castle appears: OutsideXY by the gate, or down in the cellar when the player
 	 *  is out there on the roof terrace. */

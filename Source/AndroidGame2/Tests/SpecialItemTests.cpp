@@ -478,6 +478,12 @@ bool FSpecialRulesTest::RunTest(const FString& Parameters)
 	SwapRules::NewCentres(FVector(0, 0, 90), 90.f, FVector(1000, 0, 400), 300.f, A, B);
 	TestEqual(TEXT("Player's feet at the giant's"), A, FVector(1000, 0, 190));
 	TestEqual(TEXT("Giant's feet at the player's"), B, FVector(0, 0, 300));
+	// The view: as the enemy faced; up or down at it only if it is in front then.
+	const FRotator Faced = SwapRules::NewView(180.f, FVector(1000, 0, 0), FVector(0, 0, 1000));
+	TestNearlyEqual(TEXT("Swap view: faces the enemy still"), FMath::Abs(FRotator::NormalizeAxis(Faced.Yaw)), 180.0, 0.01);
+	TestNearlyEqual(TEXT("Swap view: looks up at it"), Faced.Pitch, 45.0, 0.01);
+	const FRotator Away = SwapRules::NewView(0.f, FVector(1000, 0, 0), FVector(0, 0, 1000));
+	TestTrue(TEXT("Swap view: it faced away, so the player does, level"), FMath::IsNearlyZero(Away.Yaw) && FMath::IsNearlyZero(Away.Pitch));
 	return true;
 }
 
@@ -504,6 +510,26 @@ bool FSpecialInWorldTest::RunTest(const FString& Parameters)
 		Player->SetActorLocation(Mine);
 		Giant->Destroy();
 	}
+
+	// ... and each faces the way the other did, whether they faced each other (180), or not.
+	APlayerController* Control = Test.World->SpawnActor<APlayerController>();
+	Control->Possess(Player);
+	const FVector Home = Player->GetActorLocation();
+	for (const float Yaw : { 180.f, 90.f, 0.f })
+	{
+		Player->SetActorLocation(Home);
+		Control->SetControlRotation(FRotator::ZeroRotator);
+		AEnemyCreature* Giant = Test.Creature(EEnemyKind::Giant, FVector(1500.f, 0, 1000.f), Yaw);
+		Player->FireForShots(EWeapon::SwapGun);
+		TestTrue(FString::Printf(TEXT("Swap, enemy facing %.0f: swapped"), Yaw), Player->GetActorLocation().X > 1400.f);
+		TestTrue(FString::Printf(TEXT("Swap, enemy facing %.0f: the player faces that way"), Yaw),
+			FMath::Abs(FRotator::NormalizeAxis(Control->GetControlRotation().Yaw - Yaw)) < 0.1f);
+		TestTrue(FString::Printf(TEXT("Swap, enemy facing %.0f: it faces as the player did"), Yaw), FMath::Abs(FRotator::NormalizeAxis(Giant->GetActorRotation().Yaw)) < 0.1f);
+		Giant->Destroy();
+	}
+	Player->SetActorLocation(Home);
+	Control->SetControlRotation(FRotator::ZeroRotator);
+	Player->SetActorRotation(FRotator::ZeroRotator);
 
 	// The confusion gun: the one hit fights the other creature, which fights back; the player is left alone.
 	AEnemyCreature* Friend = Test.Creature(EEnemyKind::Spear, FVector(600.f, 0, Eye.Z - 20.f), 180.f);

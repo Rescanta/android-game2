@@ -751,18 +751,18 @@ bool FStartGunsTest::RunTest(const FString& Parameters)
 			}
 			return false;
 		};
-		TArray<EWeapon> Both = { EWeapon::Rifle, EWeapon::Shotgun };
+		TArray<EWeapon> Both = { EWeapon::Sniper, EWeapon::Shotgun };
 		Both.Sort();
 		if (TestNotNull(TEXT("player"), Player))
 		{
 			const FArsenal& A = Player->GetArsenal();
-			TestTrue(TEXT("mission 1: rifle and shotgun, no sniper"), Lying() == Both);
+			TestTrue(TEXT("mission 1: sniper rifle and shotgun, no plain rifle"), Lying() == Both);
 			TestTrue(TEXT("take the shotgun"), Take(EWeapon::Shotgun) && A.Has(EWeapon::Shotgun));
 			TestEqual(TEXT("40 shells"), A.StateOfSlot(A.FindSlot(EWeapon::Shotgun)).TotalAmmo(), 40);
 			GM->GoToDay(2);
-			TestTrue(TEXT("mission 2: only the rifle"), Lying() == TArray<EWeapon>{ EWeapon::Rifle });
-			TestTrue(TEXT("take the rifle"), Take(EWeapon::Rifle) && A.Has(EWeapon::Rifle));
-			TestEqual(TEXT("40 bullets"), A.StateOfSlot(A.FindSlot(EWeapon::Rifle)).TotalAmmo(), 40);
+			TestTrue(TEXT("mission 2: only the sniper rifle"), Lying() == TArray<EWeapon>{ EWeapon::Sniper });
+			TestTrue(TEXT("take the sniper rifle"), Take(EWeapon::Sniper) && A.Has(EWeapon::Sniper));
+			TestEqual(TEXT("40 bullets"), A.StateOfSlot(A.FindSlot(EWeapon::Sniper)).TotalAmmo(), 40);
 			GM->GoToDay(3);
 			TestEqual(TEXT("mission 3: nothing"), Lying().Num(), 0);
 		}

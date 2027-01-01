@@ -55,6 +55,8 @@ private:
 	void OnClick();
 	void PollTouches();
 	void HandleMenuTap(const FVector2D& ScreenPos);
+	/** RATE: opens the game's page in Google Play; bFromPrompt = on the screen after a mission (it closes then). */
+	void HandleRate(class AFPSHUD& HUD, bool bFromPrompt);
 
 	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> Mapping;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> MoveAction;

@@ -344,8 +344,14 @@ FImpactInfo AShotEffects::Classify(const UWorld* World, const FHitResult& Hit, b
 	I.Point = Hit.ImpactPoint;
 	I.Normal = Hit.ImpactNormal.IsNearlyZero() ? FVector::UpVector : FVector(Hit.ImpactNormal);
 	const AActor* Actor = Hit.GetActor();
-	if (Cast<AEnemyBase>(Actor))
+	if (const AEnemyBase* Enemy = Cast<AEnemyBase>(Actor))
 	{
+		if (Enemy->IsWooden())
+		{
+			I.Kind = EImpactKind::Dust;
+			I.Color = FLinearColor(0.75f, 0.5f, 0.24f);
+			return I;
+		}
 		I.Kind = EImpactKind::Blood;
 		I.Color = FLinearColor(0.45f, 0.01f, 0.01f);
 		return I;

@@ -259,6 +259,14 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   EXTRAS | LOAD, TEST | INFO, SETTINGS | QUIT (the store version has PRIVACY under them); no records on it. EXTRAS (`EMenuScreen::Extras`, `DrawExtras`): LABYRINTH
   (opens the level grid), CASTLE DEFENCE, SURVIVAL, MULTIPLAYER; in the store version locked until paid or waited for (`ALakeGameMode::AreExtrasUnlocked`).
   SURVIVAL screen: FOG / RUINS cards with the record on top of the picture (greyed out while locked) + MULTIPLAYER with its record.
+- **TUTORIAL** (user's wish, 1 Jan 2027; rules, order and texts `Game/TutorialRules.h/.cpp`, put into the map by `Game/LakeGameModeTutorial.cpp`, pictures `UI/FPSHUDTutorial.cpp`, tests `Tutorial.Rules`, `Tutorial.WholePlay` = plays all of it): NEW GAME asks for it
+  (`EMenuScreen::TutorialAsk`, `ALakeGameMode::ShouldOfferTutorial`) only while there is no save, no record and it was never finished (`bTutorialDone` in "LakeSaves"); always under INFO in the main menu too. Map URL `?NewGame?Test?Tutorial` (the plain square, `ALakeGameMode::IsTutorial`).
+  22 steps, each goes on only once the player has DONE it: every button on the screen (also DETONATE, DASH, GRENADE), taking a shotgun + sniper, pause, and in the shop SELL, BUY (C4) and UPGRADE (only the button in the yellow frame works there, `AFPSHUD::TutorialAllows`). A new button on the screen needs a step there.
+  Nothing hurts, no money, no records; AUTO FIRE only from the moving targets on (`AllowsAutoFire`). TARGETS (`Enemy/TargetEnemy`): flat wooden pictures of the spear creature, first standing, then sliding to and fro on rails (`IsWooden`: wood knock + chips, no blood);
+  model `tools/art/tutorial_target.py` -> `tools/build-tutorial-target.sh` -> `/Game/Tutorial`. Shots `19zi`; `SHOTS_MAP="/Game/Maps/Lake?Test?Tutorial" tools/shots.sh -touchui` = `tut_01`..`tut_25`.
+  The closed test's testers had asked for a tutorial too: what to tell Google about it is in `store/README.md` section 6.
+- **RATE THE GAME** (user's wish, also the testers'; `Store/RateApp`, `Store/RateApp_UPL.xml`, `UI/FPSHUDRateApp.cpp`, `EMenuScreen::RateApp`, test `Game.RateApp`): after Lake missions 8 and 12 and castle days 6 and 9, EVERY time they are beaten: RATE ON GOOGLE PLAY / REMIND ME LATER / I ALREADY RATED IT / DON'T REMIND ME AGAIN; the last two (and RATE) end it for good
+  (`RateAnswer` in "LakeSaves"). Always in SETTINGS > GENERAL too. Opens the game's page in the Google Play app (every Android build); not Google's in-app review window: its rules forbid a button for it. Shots `19zj`, `19zk`.
 - **DIFFICULTY screen** (`EMenuScreen::Difficulty`, `AFPSHUD::DrawDifficulty / AskDifficulty / AsksDifficulty`): the first thing after NEW GAME, PLAY AGAIN, mission 1 with the gear kept and CASTLE DEFENCE;
   ONLY the Lake and Castle Defence have a difficulty (user's wish): SURVIVAL maps, MULTIPLAYER, LABYRINTH and TEST never ask and always play at the default (`ALakeGameMode::HasDifficulty` -> `FGameSettings::bDifficultyApplies`, which holds both scales at 1x). Not in SETTINGS or the main menu. Kept in every save (`FLakeSaveEntry::StoreDifficulty`; a load brings it back).
   MONEY GAINED -2.0..+1.0 (user's wish; `FGameSettings::MoneyGain / MoneyScale`): a kill pays a third .. twice as much; the SCORE doesn't change with it. All three start at 0 = as ever.
@@ -422,7 +430,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   flyer); an ASSIST (the player hurt it, the kill was someone else's) pays that - 50 €; never touched = 0 (euros everywhere;
   a yellow "+N €" rises over each paid kill, `Rewards::FKillPopup`). Menu lists the last 3 features; the newest in red, twice as big; left of the buttons the APK size on the phone (`FBuildInfo::InstallSizeBytes`, red, twice the newest feature; hidden on desktop), right of them the codes list (white, red outline; each code with its explanation under it, both 0.9 scale).
 - **Weapons** (`Player/Weapons.h`, plain C++ + tests): carry 4. A new game starts with only the KNIFE
-  (`FArsenal::Starting`); a SHOTGUN and a RIFLE (no scope; the sniper must be bought or chosen as the special item, user's wish) lie near the Lake's spawn with
+  (`FArsenal::Starting`); a SHOTGUN and a SNIPER rifle (user's wish, 1 Jan 2027; before that the plain RIFLE, which must be bought now) lie near the Lake's spawn with
   40 bullets each (`PickupRules::StartGuns / StartGunBullets`), every mission until taken, then never again in that play (`ALakeGameMode::LayStartGuns`, `StartGunsTaken`, kept in the save and for PLAY DAY 1; one taken and
   left on the ground is gone the next mission; test `Level.StartGuns`); picked up later (left on the ground) guns sold by the magazine come with ONE magazine (`PickupRules::GivesOneMagazine`; shotgun / sniper max 120 rounds), more magazines in the shop (pistol 25 €,
   shotgun / sniper 100 €, machine gun 150 €, rifle 50 €, `Shop::MagazinePrice`). Shop prices: PISTOL 4000 €, LASER 40000 €, every other weapon 12000 €
@@ -432,11 +440,13 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   the shooter ~5 m back / up when aiming down; OVERHEATS: `FBlasterHeat`, ~16 shots without stopping (reloads don't count as
   stopping) -> smoke puffs from the muzzle and it can't fire for 6 s; HEAT bar under the weapon slots), wall gun, C4, both grenades, rocket launcher, dynamite, LASER gun
   (`EWeapon::Laser`, 240 damage, red beam `AShotEffects::FireLaser`, the old cartoon "pew").
-  RIFLE (`EWeapon::Rifle`): the game's very first gun brought back, same model; 10-round magazine, 96 damage (sniper 160), 200 in all, zoom without a scope.
+  RIFLE (`EWeapon::Rifle`): the game's very first gun brought back, same model but OPEN IRON SIGHTS (the solid tube on top of it looked like a scope right in front of the eye when aiming; user's wish; shot `87o`); 10-round magazine, 96 damage (sniper 160), 200 in all, zoom without a scope.
   Shop BUY: 3 columns of 5. Saves mark empty slots 255 (`FLakeSaveEntry::IsSlotFilled`: older saves
   used the weapon count of their day, so adding a weapon at the end of `EWeapon` stays safe). On the ground: walk up -> big TAKE button -> into a free slot, else it replaces the weapon in hand, the
   old one is left there (`AWeaponPickup`; each always shines a column of light topped by a round sign with a
   picture of the item in strong colours (user's wish; its model in `FWeaponModelKit::InSignColours`), facing the player and growing with distance, `PickupRules::SignScale`).
+  COLOURS TELL THE KIND (user's wish; `PaintOf`, `FWeaponModelKit::PaintedFor` in `Player/WeaponModels`, test `Weapons.Paint`): rifles (RIFLE, SNIPER + endless ones) dark green all over, everything that explodes (blaster, rocket launcher + its rocket, C4, grenades,
+  dynamite, landmines, barrels) red; also on the signs, in the shop and in allies' hands. A new rifle / explosive gets a line in `PaintOf`.
   GIANTS SHAKE THE GROUND (user's wish; `GiantShake`, `AEnemyCreature::ShakeGround`, tests `Enemy.GiantShake*`): the view shakes a little with every step of a RUNNING giant within 28 m, much more when his club lands within 35 m.
   GIANTS CLEAR THEIR WAY (`AEnemyCreature::FindObstacle / StrikeObstacle`; the boss brute with his axe too): a wall-gun wall
   comes down after 3 blows (`WallRules::GiantStrikes`, `AWallBlock::Strike`), a tree after 1 (`ALakeWorld::FellTree`:
@@ -464,7 +474,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   4 CONFUSION GUN (1 shot a day; only upgrade = TOTAL BULLETS, +1 shot a day for 30000 € each time, `Shop::ConfusionUpgradeCost`: `AEnemyBase::Confuse`: until it dies the enemy fights the others, 4x damage, and they fight it; still counts, so the player must
   finish it; pink stars, green crosshair, no auto fire at it), 5 WIRE GUN (30 m, pulls straight there at 24 m/s, FIRE lets go; upgrade = WIRE LENGTH; trees are solid only as a 3 m
   trunk, so it finds branches and leaves in baked shapes, `World/TreeShapes` made by `tools/art/tree_shapes.py`, `ALakeWorld::TraceTrees`), 6 DEATH KNIFE (kills
-  anything), 7 SWAP GUN (10 big white balls a day; player and enemy change places), 8 DARK LASER (endless; only 10 m can be seen while it is in hand, `UpdateDarkness`: spheres of dark round
+  anything), 7 SWAP GUN (10 big white balls a day; player and enemy change places AND the way they face, user's wish: who faced each other still do; `SwapRules::NewView`), 8 DARK LASER (endless; only 10 m can be seen while it is in hand, `UpdateDarkness`: spheres of dark round
   the camera), 9 HEADHUNTER (half a pistol, no upgrades, +1 damage for good per headshot kill, `FArsenal::HeadhunterBonus`), 10 JUMP BOOTS (3x height + double jump, no slot),
   11 CHICKEN THIGHS (5 a day, hold FIRE 4 s each = +50 health; can't be sold or left for another weapon, `FArsenal::IsBoundItem`),
   DASH (`DashRules`, no slot (`FArsenal::IsPerk`, like the boots): DASH button left of AIM / C key / right shoulder; 9 m level ahead in 0.22 s, ground or air, every 3 s;
@@ -664,6 +674,7 @@ What is inside: `UnrealPak Saved/StagedBuilds/Android_ASTC/AndroidGame2/Content/
 - `tools/build-lake-photos.sh` – the Lake's photo ground under the grass, photo footpaths, photo sky and the house's stone walls (textures + their materials), without the rest of the content
 - `tools/build-boulder.sh [--preview]` – the castle gardens' boulders: stone + moss from the user's wall photo, modelled and baked (colour + normal map) in Blender, into `/Game/Boulder`
 - `tools/build-barrel.sh [--preview]` – the red barrels (special item BARRELS): modelled + baked in Blender from the user's photo, into `/Game/Barrel`
+- `tools/build-tutorial-target.sh` – the tutorial's flat wooden targets, into `/Game/Tutorial`
 - `tools/build-castle-extras.sh` – Castle Defence's stair-side and handrail stones and the fire breathers' flame (textures + materials), without the rest of the content
 - `tools/build-lake-castle.sh` – the Lake castle's mossy stone wall texture and material (`T_LakeCastleStone`, `M_LakeCastleStone`), without the rest of the content
 - `tools/build-labyrinth.sh` – the Labyrinth mode's fieldstone wall texture and material (`T_LabyrinthWall`, `MI_LabyrinthWall`), without the rest of the content

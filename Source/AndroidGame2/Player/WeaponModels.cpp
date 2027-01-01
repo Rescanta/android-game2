@@ -21,6 +21,7 @@ FWeaponModelKit FWeaponModelKit::Load(UObject* Outer)
 	K.Glow = K.Red = K.RedGlow = K.FireCore = K.FireOuter = K.White = K.Orange = K.Flash;
 	K.Olive = K.Putty = K.Dynamite = K.Black = K.Spark = K.PinkGlow = K.Purple = K.Meat = K.Crust = K.Flash;
 	K.Steel = K.Polymer = K.Brass = K.Copper = K.OliveMetal = K.Metal;
+	K.RifleGreen = K.RifleGreenDark = K.BlastRed = K.BlastRedDark = K.Metal;
 	if (K.Metal)
 	{
 		auto MakeMetal = [&](const FLinearColor& Tint, float Rough, float Metallic, float Glow)
@@ -38,6 +39,14 @@ FWeaponModelKit FWeaponModelKit::Load(UObject* Outer)
 		K.Brass = MakeMetal(FLinearColor(0.96f, 0.72f, 0.20f, 1.f), 0.20f, 0.85f, 0.28f);
 		K.Copper = MakeMetal(FLinearColor(0.84f, 0.38f, 0.14f, 1.f), 0.24f, 0.82f, 0.20f);
 		K.OliveMetal = MakeMetal(FLinearColor(0.14f, 0.19f, 0.09f, 1.f), 0.72f, 0.2f, 0.08f);
+		K.RifleGreen = MakeMetal(FLinearColor(0.014f, 0.09f, 0.018f, 1.f), 1.f, 0.f, 0.2f);
+		K.RifleGreenDark = MakeMetal(FLinearColor(0.008f, 0.05f, 0.012f, 1.f), 1.f, 0.f, 0.2f);
+		for (UMaterialInterface* Green : { K.RifleGreen, K.RifleGreenDark })
+		{
+			CastChecked<UMaterialInstanceDynamic>(Green)->SetScalarParameterValue(TEXT("Specular"), 0.f); // the sky's shine made it pale grey
+		}
+		K.BlastRed = K.Dynamite;
+		K.BlastRedDark = MakeMetal(FLinearColor(0.28f, 0.02f, 0.015f, 1.f), 0.65f, 0.04f, 0.12f);
 	}
 	if (UMaterialInterface* Emissive = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Emissive.M_Emissive")))
 	{
@@ -94,10 +103,42 @@ FWeaponModelKit FWeaponModelKit::InSignColours(UObject* Outer) const
 	K.Putty = Make(0.6f, 0.4f, 0.1f);
 	K.Glow = Make(0.f, 0.35f, 0.95f);
 	K.Red = K.RedGlow = K.RedLight = K.Dynamite = Make(0.75f, 0.01f, 0.01f);
+	K.BlastRed = K.Dynamite;
+	K.BlastRedDark = Make(0.36f, 0.01f, 0.01f);
+	K.RifleGreen = Make(0.02f, 0.26f, 0.03f);
+	K.RifleGreenDark = Make(0.01f, 0.13f, 0.02f);
 	K.GreenLight = Make(0.01f, 0.75f, 0.05f);
 	K.Orange = K.FireOuter = K.Spark = K.Flash = Make(0.95f, 0.22f, 0.01f);
 	K.PinkGlow = Make(0.85f, 0.02f, 0.4f);
 	K.Purple = Make(0.2f, 0.03f, 0.42f);
+	return K;
+}
+
+FWeaponModelKit FWeaponModelKit::PaintedFor(EWeapon Weapon) const
+{
+	FWeaponModelKit K = *this;
+	const EWeapon Look = LooksLike(Weapon);
+	switch (PaintOf(Weapon))
+	{
+	case EWeaponPaint::RifleGreen:
+		K.Wood = RifleGreen;
+		K.Metal = RifleGreenDark;
+		break;
+	case EWeaponPaint::BlastRed:
+		if (Look == EWeapon::Dynamite || Look == EWeapon::Barrels)
+		{
+			break; // red by themselves; their paper ends and labels stay
+		}
+		K.Olive = K.Putty = BlastRed;
+		K.OliveMetal = K.Wood = BlastRedDark;
+		if (Look == EWeapon::Landmines)
+		{
+			K.Red = Black; // the button: red on red couldn't be seen
+		}
+		break;
+	default:
+		break;
+	}
 	return K;
 }
 
@@ -174,12 +215,13 @@ FVector ViewOffset(EWeapon Weapon)
 	}
 }
 
-void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit& K)
+void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit& Kit)
 {
-	if (!K.IsValid())
+	if (!Kit.IsValid())
 	{
 		return;
 	}
+	const FWeaponModelKit K = Kit.PaintedFor(Weapon);
 	UMaterialInterface* Metal = K.Metal;
 	UMaterialInterface* Wood = K.Wood;
 	const FRotator AlongX(-90, 0, 0); // cylinders point along +X
@@ -383,7 +425,7 @@ void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit&
 		AddPart(O, R, K.Cube, Metal, FVector(-5.5f, 0, 0), FVector(1.2f, 3, 3.4f));                       // pommel
 		break;
 	case EWeapon::Sniper:
-		// Bolt-action sniper rifle: long thin barrel with a muzzle brake, big scope, wooden stock, bipod.
+		// Bolt-action sniper rifle: long thin barrel with a muzzle brake, big scope, stock, bipod; all dark green.
 		AddPart(O, R, K.Cyl, Metal, FVector(36, 0, 2), FVector(2.2f, 2.2f, 56), AlongX);                  // barrel
 		AddPart(O, R, K.Cube, Metal, FVector(64, 0, 2), FVector(4, 3.2f, 3.2f));                          // muzzle brake
 		AddPart(O, R, K.Cube, Metal, FVector(2, 0, 1.5f), FVector(18, 4.4f, 5));                          // receiver
@@ -404,15 +446,24 @@ void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit&
 		}
 		break;
 	case EWeapon::Rifle:
-		// The game's very first gun, part by part as it was then: a long steel receiver on a wooden fore-end, a slanted
-		// box magazine, a short sight tube on top.
+		// The game's very first gun, part by part as it was then: a long receiver on a fore-end (all dark green now), a slanted
+		// box magazine, open iron sights (there was a solid sight tube, which looked like a scope one couldn't see through).
 		AddPart(O, R, K.Cube, Metal, FVector(6, 0, 0), FVector(34, 5, 7));                                // receiver
 		AddPart(O, R, K.Cyl, Metal, FVector(36, 0, 1.5f), FVector(2.6f, 2.6f, 40), AlongX);               // barrel
 		AddPart(O, R, K.Cube, Wood, FVector(14, 0, -3.5f), FVector(30, 5.4f, 5));                         // fore-end
 		AddPart(O, R, K.Cube, Wood, FVector(-17, 0, -4), FVector(20, 4.6f, 9), FRotator(-8, 0, 0));       // stock
 		AddPart(O, R, K.Cube, Metal, FVector(4, 0, -8), FVector(6, 3.6f, 12), FRotator(10, 0, 0));        // magazine
 		AddPart(O, R, K.Cube, Metal, FVector(-6, 0, -7), FVector(4, 3, 8), FRotator(-15, 0, 0));          // grip
-		AddPart(O, R, K.Cyl, Metal, FVector(8, 0, 6), FVector(3, 3, 16), AlongX);                         // sight tube
+		// (Aiming, the eye is at X -8, Z 5.75: the post's tip stands in the rear notch there.)
+		AddPart(O, R, K.Cube, Metal, FVector(3, 0, 3.9f), FVector(5, 2.6f, 0.8f));                        // rear sight base
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			AddPart(O, R, K.Cube, Metal, FVector(4.5f, Side * 0.85f, 4.9f), FVector(0.8f, 0.5f, 1.5f));    // rear sight ears
+			AddPart(O, R, K.Cube, Metal, FVector(52, Side * 1.5f, 4.4f), FVector(1.2f, 0.4f, 3.6f), FRotator(0, 0, Side * 10.f)); // front sight wings
+		}
+		AddPart(O, R, K.Cube, Metal, FVector(52, 0, 3.1f), FVector(3, 3.0f, 1.0f));                       // front sight base
+		AddPart(O, R, K.Cube, Metal, FVector(52, 0, 4.4f), FVector(0.8f, 0.5f, 2.6f));                    // front sight post
+		AddPart(O, R, K.Sphere, K.Orange ? K.Orange : Metal, FVector(51.5f, 0, 5.5f), FVector(0.7f, 0.7f, 0.7f)); // its dot
 		break;
 	case EWeapon::Blaster:
 		// Small red handgun: stubby body, fat glowing muzzle ring, red core showing through vents.
@@ -608,7 +659,7 @@ void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit&
 		AddPart(O, R, K.Cube, Metal, FVector(-13, 0, 1), FVector(10, 6, 8));                               // back end
 		break;
 	case EWeapon::Rocket:
-		// Shoulder-fired tube: army green, flared ends, a small sight on top, a rocket's nose poking out of the front.
+		// Shoulder-fired tube: red, flared ends, a small sight on top, a rocket's nose poking out of the front.
 		AddPart(O, R, K.Cyl, K.Olive, FVector(14, 0, 3), FVector(5.2f, 5.2f, 44), AlongX);                 // tube
 		AddPart(O, R, K.Cyl, Metal, FVector(36, 0, 3), FVector(6.4f, 6.4f, 2.4f), AlongX);                 // front ring
 		AddPart(O, R, K.Cyl, Metal, FVector(-8.5f, 0, 3), FVector(6.8f, 6.8f, 3), AlongX);                 // rear bell
@@ -636,7 +687,7 @@ void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit&
 		AddPart(O, R, K.Cyl, K.Glow, FVector(1, -1.2f, 3.2f), FVector(0.4f, 0.4f, 5), FRotator(0, 0, -70)); // wire
 		break;
 	case EWeapon::Grenade:
-		// Round green frag grenade: ribbed body, spoon lever and a ring pin.
+		// Round red frag grenade: ribbed body, spoon lever and a ring pin.
 		AddPart(O, R, K.Sphere, K.Olive, FVector(3, 0, 0), FVector(6.5f, 6.5f, 7.5f));                     // body
 		for (int32 i = 0; i < 3; ++i)
 		{
@@ -647,7 +698,7 @@ void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit&
 		AddPart(O, R, K.Cyl, Metal, FVector(5, 0, 5), FVector(2.4f, 2.4f, 0.3f), FRotator(0, 0, 90));      // ring
 		break;
 	case EWeapon::LongGrenade:
-		// Stick grenade: a long wooden handle with a green can on the front.
+		// Stick grenade: a long dark red handle with a red can on the front.
 		AddPart(O, R, K.Cyl, Wood, FVector(2, 0, 0), FVector(2.6f, 2.6f, 22), AlongX);                     // handle
 		AddPart(O, R, K.Cyl, K.Olive, FVector(16, 0, 0), FVector(6, 6, 9), AlongX);                        // head
 		AddPart(O, R, K.Cyl, Metal, FVector(11.2f, 0, 0), FVector(6.3f, 6.3f, 0.8f), AlongX);              // rim
@@ -751,8 +802,8 @@ void BuildRocket(AActor* O, USceneComponent* R, const FWeaponModelKit& K)
 		return;
 	}
 	const FRotator AlongX(-90, 0, 0);
-	AddPart(O, R, K.Cyl, K.Olive, FVector(0, 0, 0), FVector(5, 5, 26), AlongX);       // body
-	AddPart(O, R, K.Cone, K.Olive, FVector(16, 0, 0), FVector(5, 5, 7), AlongX);      // nose
+	AddPart(O, R, K.Cyl, K.BlastRed, FVector(0, 0, 0), FVector(5, 5, 26), AlongX);    // body
+	AddPart(O, R, K.Cone, K.BlastRed, FVector(16, 0, 0), FVector(5, 5, 7), AlongX);      // nose
 	AddPart(O, R, K.Cyl, K.Orange, FVector(8, 0, 0), FVector(5.2f, 5.2f, 1.5f), AlongX); // band
 	for (int32 i = 0; i < 4; ++i)
 	{

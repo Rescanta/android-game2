@@ -1166,7 +1166,9 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 		bTrigger = FindBarrelSpot(Spot); // no barrel is lost where there is no room for it
 		NoRoomLeft = bTrigger ? 0.f : 1.2f;
 	}
-	const bool bAutoFire = !bWantsFire && !IsDead() && !IsPlanting() && Arsenal.GetCurrent() != NoWeapon && FGameSettings::Get().bAutoFire
+	const ALakeGameMode* TutorialMode = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	const bool bFireFirst = TutorialMode && TutorialMode->IsTutorial() && !TutorialRules::AllowsAutoFire(TutorialMode->GetTutorial().Step); // FIRE is to be tried first
+	const bool bAutoFire = !bWantsFire && !bFireFirst && !IsDead() && !IsPlanting() && Arsenal.GetCurrent() != NoWeapon && FGameSettings::Get().bAutoFire
 		&& (!bNetworked || IsLocallyControlled())
 		&& HeldSpec.CanAutoFire() && Arsenal.State().CanFireNow() && IsAimingAtEnemy(AutoRange) && !IsBarrelInFrontOfGun(HeldSpec);
 	const bool bBlasterInHand = Arsenal.GetCurrent() == EWeapon::Blaster;
@@ -2891,15 +2893,25 @@ void AFPSCharacter::ShockBarrels(const FVector& Start, const FVector& Aim, float
 void AFPSCharacter::SwapPlaces(AEnemyBase* Enemy)
 {
 	const FVector Mine = GetActorLocation(), Theirs = Enemy->GetActorLocation();
+	const float MyYaw = Controller ? Controller->GetControlRotation().Yaw : GetActorRotation().Yaw;
+	const float TheirYaw = Enemy->GetActorRotation().Yaw;
+	const FVector AimInBody = Enemy->GetActorRotation().UnrotateVector(Enemy->GetAimPoint() - Theirs);
 	FVector MyNew, TheirNew;
 	SwapRules::NewCentres(Mine, GetSimpleCollisionHalfHeight(), Theirs, Enemy->GetSimpleCollisionHalfHeight(), MyNew, TheirNew);
 	if (Enemy->IsCarried())
 	{
 		Enemy->Release(FVector::ZeroVector); // snatched from the flyer's claws
 	}
-	// No sweep: each goes exactly where the other was, whatever is in between.
-	Enemy->SetActorLocation(TheirNew, false, nullptr, ETeleportType::TeleportPhysics);
-	SetActorLocation(MyNew, false, nullptr, ETeleportType::TeleportPhysics);
+	// No sweep: each goes exactly where the other was, whatever is in between, and faces the way the other did.
+	const FRotator TheirNewRot(0.f, MyYaw, 0.f);
+	Enemy->SetActorLocationAndRotation(TheirNew, TheirNewRot, false, nullptr, ETeleportType::TeleportPhysics);
+	SetActorLocationAndRotation(MyNew, FRotator(0.f, TheirYaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+	TurnLeft = 0.f; // (a 180 turn under way would turn the new view)
+	if (Controller)
+	{
+		const FVector Eye = Camera ? Camera->GetComponentLocation() : GetPawnViewLocation();
+		Controller->SetControlRotation(SwapRules::NewView(TheirYaw, Eye, TheirNew + TheirNewRot.RotateVector(AimInBody)));
+	}
 	bSwimming = false;
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->SetMovementMode(MOVE_Falling);

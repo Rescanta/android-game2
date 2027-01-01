@@ -40,6 +40,7 @@
 #include "Player/FPSPlayerController.h"
 #include "Player/WeaponPickup.h"
 #include "Player/Explosives.h"
+#include "Store/RateApp.h"
 #include "Store/StoreBilling.h"
 #include "UI/FPSHUD.h"
 #include "World/BigCastleLayout.h"
@@ -129,6 +130,7 @@ void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 	bCastle = UGameplayStatics::HasOption(Options, TEXT("Castle"));
 	bLabyrinth = UGameplayStatics::HasOption(Options, TEXT("Labyrinth"));
 	bMulti = UGameplayStatics::HasOption(Options, TEXT("Multi"));
+	bTutorial = false;
 	if (bLabyrinth)
 	{
 		bSurvival = false;
@@ -161,6 +163,7 @@ void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 	{
 		bSurvival = false;
 		TestConfig = TestRules::FTestConfig::FromOptionString(UGameplayStatics::ParseOption(Options, TEXT("TestCounts")));
+		bTutorial = UGameplayStatics::HasOption(Options, TEXT("Tutorial"));
 	}
 	// SURVIVAL MULTIPLAYER: survival waves on whichever map the host chose (ALakeWorld::MultiMapOf reads the same options).
 	bMulti = bMulti && bSurvival;
@@ -357,6 +360,10 @@ void ALakeGameMode::SetPaused(bool bPause)
 	bPaused = bPause;
 	if (!bPause)
 	{
+		if (!bInStartShop)
+		{
+			TutorialDo(TutorialRules::EAction::Resumed);
+		}
 		bInStartShop = false;
 	}
 	if (bMulti)
@@ -781,7 +788,11 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	// The start shop first (on the Lake after the special item choice), then the level 1 briefing; Castle Defence, Grand Castle,
 	// Big Castle and Labyrinth drop straight in.
 	StartDay(1, false);
-	if (bStartShop && !bCastle && !bGrandCastle && !bBigCastle && !bMulti && !bLabyrinth)
+	if (AFPSCharacter* Player = bTutorial ? Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)) : nullptr)
+	{
+		BeginTutorial(*Player); // (its shop comes later)
+	}
+	else if (bStartShop && !bCastle && !bGrandCastle && !bBigCastle && !bMulti && !bLabyrinth)
 	{
 		if (IsLakeCampaign())
 		{
@@ -938,6 +949,7 @@ void ALakeGameMode::LeaveStartShop()
 		MatchState = ELakeMatchState::Playing;
 		UGameplayStatics::SetGamePaused(this, false);
 		SetMenuModeAll(false);
+		TutorialDo(TutorialRules::EAction::LeftShop);
 		return;
 	}
 	BeginBriefing();
@@ -1625,6 +1637,21 @@ void ALakeGameMode::EndDay()
 				HUD->SetScreen(EMenuScreen::Shop);
 			}
 		}
+	}
+	if (IsLakeCampaign())
+	{
+		AskForRating(DayClock.Day);
+	}
+}
+
+void ALakeGameMode::AskForRating(int32 Day)
+{
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	AFPSHUD* HUD = PC ? PC->GetHUD<AFPSHUD>() : nullptr;
+	if (HUD && !ALakeShotDirector::IsRequested() && RateApp::ShouldAsk(bCastle, Day, RateApp::GetAnswer()))
+	{
+		HUD->SetScreen(EMenuScreen::RateApp);
+		UE_LOG(LogLakeGame, Log, TEXT("Asking for a rating"));
 	}
 }
 
@@ -2402,6 +2429,11 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 		TickSurvival2(DeltaSeconds);
 		return;
 	}
+	if (bTutorial)
+	{
+		TickTutorial(DeltaSeconds);
+		return;
+	}
 	if (bTest)
 	{
 		TickTest(DeltaSeconds);
@@ -2593,7 +2625,7 @@ void ALakeGameMode::LayStartGuns()
 			It->Destroy();
 		}
 	}
-	// On the grass a few steps ahead of where the player starts: rifle to the right, shotgun to the left (the only
+	// On the grass a few steps ahead of where the player starts: the sniper rifle to the right, shotgun to the left (the only
 	// free weapons; everything else is bought in the shop).
 	for (const EWeapon Gun : PickupRules::StartGuns)
 	{
@@ -2643,6 +2675,14 @@ void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 		if (Enemy)
 		{
 			OnGrandKill(*Enemy); // points, not euros
+		}
+		return;
+	}
+	if (bTutorial)
+	{
+		if (Enemy && Enemy->WasKilledByPlayer())
+		{
+			TutorialDo(TutorialRules::EAction::HitTarget); // no money, no records
 		}
 		return;
 	}
@@ -3463,6 +3503,7 @@ void ALakeGameMode::EndCastleDay()
 		UGameplayStatics::SetGamePaused(this, true);
 		SetMenuModeAll(true);
 		UE_LOG(LogLakeGame, Log, TEXT("Castle Defence: VICTORY after day %d (%d kills)"), CastleDay, Kills);
+		AskForRating(CastleDay);
 		return;
 	}
 	// Every day ends on the DAY N SURVIVED menu (NEXT DAY / SAVE / LOAD ...); after days 3 and 5 the shop opens on top.
@@ -3485,6 +3526,7 @@ void ALakeGameMode::EndCastleDay()
 		}
 	}
 	UE_LOG(LogLakeGame, Log, TEXT("Castle Defence: day %d survived%s"), CastleDay, CastleSurvivalRules::ShopAfterDay(CastleDay) ? TEXT(", the shop opens") : TEXT(""));
+	AskForRating(CastleDay);
 }
 
 FVector ALakeGameMode::CastleGiantStart(const ALakeWorld& Castle, const FVector2D& OutsideXY, float HalfHeightCm) const

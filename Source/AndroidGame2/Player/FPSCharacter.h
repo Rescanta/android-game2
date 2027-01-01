@@ -190,6 +190,7 @@ public:
 	/** 180 degree turn (the 180 button / T key): the view swings round in TurnTime seconds. */
 	void TurnAround();
 	static constexpr float TurnTime = 0.18f;
+	bool IsTurning() const { return TurnLeft > 0.f; }
 
 	/** Where recent hits came from (world positions) and how fresh they are (1 = just now): the HUD's red arrows. */
 	struct FDamageArrow

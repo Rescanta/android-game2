@@ -99,7 +99,12 @@ int32 FLakeSaveEntry::GetStartGunsTaken() const
 	int32 Taken = 0;
 	for (int32 i = 0; i < Slots.Num(); ++i)
 	{
-		Taken |= IsSlotFilled(i) ? PickupRules::StartGunBit(EWeapon(Slots[i])) : 0;
+		if (IsSlotFilled(i))
+		{
+			// (The rifle lay there in place of the sniper until January 2027.)
+			const EWeapon Carried = EWeapon(Slots[i]);
+			Taken |= PickupRules::StartGunBit(Carried == EWeapon::Rifle ? PickupRules::StartGuns[0] : Carried);
+		}
 	}
 	return Taken;
 }
@@ -230,6 +235,15 @@ ULakeSaveGame* ULakeSaveGame::LoadOrCreate()
 		Saves->SortLabyrinth();
 	}
 	return Saves;
+}
+
+bool ULakeSaveGame::HasAnySaveOrRecord() const
+{
+	return Entries.Num() > 0 || BestLevel > 0 || BestKills > 0 || BestScore > 0 || BestScoreLevel > 0 || BestLakeLevelBeaten > 0
+		|| BestSurvivalKills > 0 || BestMultiKills > 0 || BestSurvival2Kills > 0 || BestGrandCastleScore > 0
+		|| BestCastleKills > 0 || BestCastleWave > 0 || BestCastleDayBeaten > 0
+		|| LabyrinthHighestReached > 1 || LabyrinthHighestBeaten > 0 || LabyrinthOpened.Num() > 0
+		|| LabyrinthBestTimes.ContainsByPredicate([](double Seconds) { return Seconds > 0.0; });
 }
 
 void ULakeSaveGame::SortLabyrinth()
