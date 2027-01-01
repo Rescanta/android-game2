@@ -43,7 +43,7 @@ Text for the sign-in details (max 500 characters; needs a bundle that has the RE
 - Blood: **yes**, red splashes when something is hit. No torn-off body parts.
 - Scary things: mild (monsters, a crocodile that jumps out).
 - Nudity, sex, bad language, drugs, gambling: **no**. (The allies are men in shorts without a shirt.)
-- Players talk to each other or share things: **no** chat, names, voice or strangers; two players who know a 6-digit code (or are on the same Wi-Fi) play together. If asked whether the game has online play / users interact: **yes**, that much.
+- Players talk to each other or share things: **no** chat, voice, names or pictures. Online play / users interact: **yes**: a game can be hosted for anyone (strangers can play together, without being able to say anything to each other) or privately with a 6-digit code.
 - Digital purchases: **yes**. Random items (loot boxes): **no**.
 
 ## 4. Upload and the purchase

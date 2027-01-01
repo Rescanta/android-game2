@@ -23,6 +23,8 @@
 #include "Net/InternetPlay.h"
 #include "Net/InternetRules.h"
 #include "Net/LocalUdp.h"
+#include "Net/OpenGames.h"
+#include "Net/WifiPlay.h"
 #include "World/LakeTerrain.h"
 
 namespace MultiTestsLocal
@@ -564,6 +566,58 @@ bool FInternetPlayTest::RunTest(const FString&)
 	TestTrue(TEXT("refused"), Play.GetState() == FInternetPlay::EState::Failed && !Play.GetError().IsEmpty());
 	Play.Stop();
 	TestTrue(TEXT("off again"), Play.GetState() == FInternetPlay::EState::Off);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOpenGamesTest, "AndroidGame2.Game.OpenGames", MultiTestsLocal::Flags)
+bool FOpenGamesTest::RunTest(const FString&)
+{
+	// What a game says about itself comes out the same on the other phone; odd texts from strangers are refused.
+	for (int32 i = 0; i < MultiRules::NumMaps; ++i)
+	{
+		FOpenGame A, B;
+		A.Map = MultiRules::EMap(i);
+		A.Wave = i * 7;
+		A.Version = FOpenGame::OwnVersion();
+		TestTrue(TEXT("read"), FOpenGame::FromText(A.ToText(), B) && A == B && B.IsSameVersion());
+	}
+	FOpenGame G;
+	for (const TCHAR* Bad : { TEXT(""), TEXT("Ruins"), TEXT("Moon|1|abc"), TEXT("Ruins|-1|abc"), TEXT("Ruins|x|abc"), TEXT("Ruins|123456|abc"), TEXT("Ruins|1|abc|d"), TEXT("Ruins|1|aaaaaaaaaaaaaaaaaaaaaaaaaaa") })
+	{
+		TestFalse(FString::Printf(TEXT("refused: %s"), Bad), FOpenGame::FromText(Bad, G));
+	}
+
+	// Who gets an answer on the Wi-Fi.
+	WifiRules::FHost Host;
+	Host.Code = TEXT("123456");
+	Host.GamePort = 7777;
+	Host.Game.Map = MultiRules::EMap::Ruins;
+	Host.Game.Wave = 4;
+	TestTrue(TEXT("private: not in the list"), WifiRules::Answer(WifiRules::Ask(), Host).IsEmpty());
+	TestTrue(TEXT("wrong code"), WifiRules::Answer(WifiRules::Ask(TEXT("123457")), Host).IsEmpty());
+	TestTrue(TEXT("something else"), WifiRules::Answer(TEXT("hello"), Host).IsEmpty());
+	WifiRules::FAnswer Answer;
+	TestTrue(TEXT("the right code"), WifiRules::ReadAnswer(WifiRules::Answer(WifiRules::Ask(TEXT("123456")), Host), Answer) && Answer.GamePort == 7777 && Answer.bFree && Answer.Game.Wave == 4 && Answer.Game.Map == MultiRules::EMap::Ruins);
+	Host.bPublic = true;
+	TestTrue(TEXT("open to anyone: in the list"), WifiRules::ReadAnswer(WifiRules::Answer(WifiRules::Ask(), Host), Answer));
+	Host.bFree = false;
+	TestTrue(TEXT("full: not in the list"), WifiRules::Answer(WifiRules::Ask(), Host).IsEmpty());
+	TestTrue(TEXT("full, with the code: says so"), WifiRules::ReadAnswer(WifiRules::Answer(WifiRules::Ask(Host.Code), Host), Answer) && !Answer.bFree);
+	TestFalse(TEXT("an answer that is none"), WifiRules::ReadAnswer(TEXT("GUNS1!x|1|Ruins|1|a"), Answer));
+	TestEqual(TEXT("a home network"), WifiRules::Neighbours(0xC0A80117).Num(), 254);
+	TestEqual(TEXT("never out into the internet"), WifiRules::Neighbours(0x08080808).Num(), 0);
+
+	using namespace MultiRules;
+	TestTrue(TEXT("options"), HostOptions(EMap::Ruins, true, true).Contains(TEXT("?Public?")) && HostOptions(EMap::Ruins).Contains(TEXT("?Private?")) && !HostOptions(EMap::Ruins).Contains(TEXT("Public")));
+
+	FWifiPlay& Play = FWifiPlay::Get();
+	AddExpectedError(TEXT("The code has"), EAutomationExpectedErrorFlags::Contains, 0);
+	Play.Join(TEXT("12"));
+	TestTrue(TEXT("refused"), Play.GetState() == FWifiPlay::EState::Failed && !Play.GetStatus().IsEmpty());
+	Play.Browse();
+	TestTrue(TEXT("looking"), Play.GetState() == FWifiPlay::EState::Browsing);
+	Play.Stop();
+	TestTrue(TEXT("off"), Play.GetState() == FWifiPlay::EState::Off);
 	return true;
 }
 

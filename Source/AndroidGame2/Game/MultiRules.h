@@ -5,7 +5,7 @@
 
 /**
  * SURVIVAL MULTIPLAYER (main menu "MULTIPLAYER"): two phones on the same Wi-Fi, or over the internet (Net/InternetPlay). One HOSTs (a listen server, "?listen")
- * and chooses the map, the other JOINs by typing the host's IP and gets that map by itself. The same survival waves on
+ * and chooses the map, open to ANYONE or PRIVATE; the other JOINs by tapping it in the list or by typing its code (Net/OpenGames) and gets that map by itself. The same survival waves on
  * every map (SurvivalRules: groups of 6 melee spear creatures, +10% health / +1% damage per level): the three SURVIVAL
  * maps, or NOTHINGNESS, a plain grey square with no grass and no fog except a band at the very edges, past an invisible
  * wall. Both players only have the PISTOL (unlimited bullets: only the magazine is shown),
@@ -36,8 +36,8 @@ namespace MultiRules
 	EMap FromOption(const FString& Option);
 	/** The plain square is always open; the SURVIVAL maps as soon as they are open for one player (UnlockRules). */
 	inline bool IsOpen(EMap Map, bool bSurvivalUnlocked) { return Map == EMap::Nothingness || bSurvivalUnlocked; }
-	/** The URL options of the host's game on that map. */
-	FString HostOptions(EMap Map, bool bInternet = false);
+	/** The URL options of the host's game on that map. bPublic = anybody may join (Net/OpenGames), else only with its code. */
+	FString HostOptions(EMap Map, bool bInternet = false, bool bPublic = false);
 	/** The joining phone's: the map isn't in them, the host tells it (ALakeGameMode::GameWelcomePlayer). */
 	inline const TCHAR* JoinOptions() { return TEXT("Survival?Multi"); }
 

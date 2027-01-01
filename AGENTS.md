@@ -126,8 +126,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   `SHOTS_MAP="/Game/Maps/Lake?Survival" tools/shots.sh`.
 - **SURVIVAL MULTIPLAYER** (MULTIPLAYER on the SURVIVAL screen -> HOST GAME / JOIN GAME; `Game/MultiRules.h` +
   `Tests/MultiTests.cpp`, `Game/LakeGameState`): two phones on the same Wi-Fi or over the internet, UE replication (listen server). HOST reloads
-  the map with `?listen?NewGame?Survival?Multi` and shows its IP (`AFPSHUD::GetLocalIp`); JOIN types it on a number pad
-  (`EMenuScreen::JoinIp`, last IP kept in GameUserSettings `[Multiplayer] LastHostIp`) and opens `<ip>?Survival?Multi`
+  the map with `?listen?NewGame?Survival?Multi`; JOIN finds it (WHO CAN JOIN below) and opens `<ip>?Survival?Multi`
   (the options make the joining phone's `ALakeWorld` build the same square). The same survival waves (`SurvivalRules`),
   first group 3 s after player 2 is in, around the middle of the living players but never within 20 m of either
   (`MultiRules::KeepAwayFromPlayers`, `MinEnemySpawnMetres`); no shop, no saves, no world pause (the
@@ -146,6 +145,10 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   view-model gun is owner-only). Record `BestMultiKills` (on the SURVIVAL screen's MULTIPLAYER button). Headless check: two `UnrealEditor-Cmd
   -game -nullrhi` processes, host `"/Game/Maps/Lake?listen?NewGame?Survival?Multi"`, client `"127.0.0.1?Survival?Multi"
   -mpbot` (that player turns to the nearest creature and fires, `AFPSPlayerController::TickBot`; works on the host too; rendered offscreen under Xvfb it saves `Saved/Screenshots/mp_<client|host>_N.png`).
+  WHO CAN JOIN (user's wish, 1 Jan 2027; `Net/OpenGames.h`, `Net/WifiPlay`, test `Game.OpenGames`), over the internet and on the Wi-Fi alike: HOST GAME has ANYONE CAN JOIN / PRIVATE over the map cards (`?Public` / `?Private`). JOIN GAME = a list of the games open to anyone with
+  map + what is going on there ("waiting for a player", "fighting alone, wave 5"; full ones aren't shown), one tap joins (`EMenuScreen::OpenGames`, `AFPSHUD::DrawOpenGames`); TYPE A CODE for private ones. No IP addresses to type any more: on the Wi-Fi the joining phone asks every address of its home network (UDP 7787), the host answers; a private
+  game answers only to its code, which is asked for again at the door (`PreLogin`, `?Code=`). Internet: the room's attributes OPEN + GAME; open games go over Epic's relay, so strangers don't see each other's IP address (about 50 ms each way measured from the PC), unless BOTH switched RELAY off in SETTINGS > MULTIPLAYER (user's wish, `FGameSettings::bRelay`, shot `19zl`). Nobody's name is sent (`UGunsLocalPlayer`). PC check: `-netbrowse=internet` / `-netbrowse=wifi` joins the first open game;
+  Wi-Fi host `-wificode=123456`, other one `-wifijoin=123456`. Shots `19zj`, `19zk`.
   OVER THE INTERNET (user's wish, 1 Jan 2027; `Net/InternetPlay`, rules `Net/InternetRules.h`, test `Game.InternetPlay`): no server of ours, the host's phone stays the server. Unreal's networking is unchanged and talks to a socket on its own phone (`Net/LocalUdp`, 127.0.0.1);
   `FInternetPlay` carries those packets through Epic Online Services P2P (straight, or over Epic's relay). Host = `?Internet` in the options -> no account, a random device id -> a room at Epic named after a 6-digit CODE; the friend types it (`EMenuScreen::JoinCode`). Nothing is sent to Epic before HOST / JOIN under INTERNET.
   Epic's five values: `~/.android-keys/guns-and-monsters/epic.txt` (PRODUCT_ID, SANDBOX_ID, DEPLOYMENT_ID, CLIENT_ID, CLIENT_SECRET; never in git) -> `tools/stamp-build.sh` -> git-ignored `Net/InternetKeys.h`; without them the menu offers only Wi-Fi. PC check, two games: host `"...?listen?NewGame?Survival?Multi?Internet" -internetcode=123456 -internetnewid`, other one `-internetjoin=123456 -internetnewid -mpbot` (`-internetrelay` on both = over the relay). A friend whose game was killed can come back at once (`KnockAgain`, a second hello = a new port); the room survives the host being in another app.

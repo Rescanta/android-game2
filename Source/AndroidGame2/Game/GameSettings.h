@@ -74,6 +74,8 @@ struct ANDROIDGAME2_API FGameSettings
 	 *  last. Not saved; set by ALakeGameMode::InitGame for the mode being played. */
 	bool bDifficultyApplies = true;
 	bool bAutoFire = true;     // guns fire by themselves while the aim is on an enemy; off = only with FIRE
+	/** Internet games open to anyone go over Epic's relay, so that strangers don't see this phone's IP address (user's wish: can be switched off). On on either phone = relay. */
+	bool bRelay = true;
 	EGrassQuality Grass = EGrassQuality::High;
 	EGraphicsQuality Enemies = EGraphicsQuality::Highest;
 	EGraphicsQuality Trees = EGraphicsQuality::Highest;

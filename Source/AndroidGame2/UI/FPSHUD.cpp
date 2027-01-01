@@ -1,5 +1,6 @@
 #include "UI/FPSHUD.h"
 #include "Net/InternetPlay.h"
+#include "Net/WifiPlay.h"
 #include "Net/InternetRules.h"
 #include "Player/Landmine.h"
 #include "UI/PhoneKeyboard.h"
@@ -1024,14 +1025,12 @@ void AFPSHUD::DrawMenu()
 	case EMenuScreen::Info: DrawInfo(); return;
 	case EMenuScreen::Multi: DrawMultiScreen(); return;
 	case EMenuScreen::MultiMaps: DrawMultiMaps(); return;
-	case EMenuScreen::JoinIp:
-		DrawTextEntry(TEXT("JOIN A GAME"), TEXT("The host's IP address, like 192.168.1.23"));
-		return;
+	case EMenuScreen::OpenGames: DrawOpenGames(); return;
 	case EMenuScreen::JoinCode:
 	{
-		DrawTextEntry(TEXT("JOIN A GAME"), TEXT("The code on the host's screen"));
-		const FInternetPlay& Internet = FInternetPlay::Get();
-		Text(Internet.GetStatus(), FVector2D(W * 0.5f, H * 0.95f), 1.3f, Internet.GetState() == FInternetPlay::EState::Failed ? FLinearColor(1.f, 0.4f, 0.3f, 1.f) : FLinearColor(0.5f, 1.f, 0.45f, 1.f));
+		DrawTextEntry(TEXT("JOIN A PRIVATE GAME"), TEXT("The code on the host's screen"));
+		const bool bFailed = bHostInternet ? FInternetPlay::Get().GetState() == FInternetPlay::EState::Failed : FWifiPlay::Get().GetState() == FWifiPlay::EState::Failed;
+		Text(bHostInternet ? FInternetPlay::Get().GetStatus() : FWifiPlay::Get().GetStatus(), FVector2D(W * 0.5f, H * 0.95f), 1.3f, bFailed ? FLinearColor(1.f, 0.4f, 0.3f, 1.f) : FLinearColor(0.5f, 1.f, 0.45f, 1.f));
 		return;
 	}
 	case EMenuScreen::Extras: DrawExtras(); return;
@@ -1571,14 +1570,15 @@ void AFPSHUD::DrawPrivacy()
 		TEXT("Music you add in SETTINGS is copied into the game's own folder on this phone."),
 		TEXT("MULTIPLAYER on the same Wi-Fi connects two phones directly. Nothing goes to a server."),
 		TEXT("MULTIPLAYER over the INTERNET uses Epic Online Services: they see your IP address and a random id of this phone."),
+		TEXT("A game you host for ANYONE shows others its map and wave, nothing about you."),
 		TEXT("Payments are handled by Google Play. The game only learns if you own the full game."),
 		TEXT("Uninstall the game or clear its data to delete everything it stored."),
 	};
-	float Y = H * 0.23f;
+	float Y = H * 0.2f;
 	for (const TCHAR* L : Lines)
 	{
 		Text(L, FVector2D(W * 0.5f, Y), 1.15f, White);
-		Y += H * 0.065f;
+		Y += H * 0.056f;
 	}
 	const FVector2D Size(620.f * UIScale, 96.f * UIScale);
 	const FVector2D Pos(W * 0.5f - Size.X * 0.5f, H * 0.72f);
@@ -2192,13 +2192,25 @@ void AFPSHUD::DrawMultiMaps()
 	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
 	const bool bSurvivalOpen = GM && GM->IsSurvivalUnlocked();
 	Text(TEXT("HOST GAME"), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(0.95f, 0.92f, 0.8f));
-	Text(bSurvivalOpen ? FString(TEXT("Choose a map: the phone that joins gets it too")) : TEXT("Survival maps locked: ") + UnlockRules::SurvivalHint(GM ? GM->GetCastleDaysBeaten() : 0),
+	Text(bSurvivalOpen ? FString(TEXT("Who can join? Then tap a map to start")) : TEXT("Survival maps locked: ") + UnlockRules::SurvivalHint(GM ? GM->GetCastleDaysBeaten() : 0),
 		FVector2D(W * 0.5f, H * 0.165f), 1.1f, bSurvivalOpen ? FLinearColor(1.f, 1.f, 1.f, 0.85f) : FLinearColor(1.f, 0.75f, 0.3f, 1.f));
 	const int32 Num = MultiRules::NumMaps;
 	const float Gap = (Num >= 5 ? 18.f : 28.f) * S;
 	const float CardW = FMath::Min(520.f * S, (W - SafeLeft - SafeRight - (Num + 1) * Gap) / Num);
 	const float CardH = CardW * 9.f / 16.f + 96.f * S;
-	const float X0 = W * 0.5f - (CardW * Num + Gap * (Num - 1)) * 0.5f, Y = H * 0.27f;
+	const float X0 = W * 0.5f - (CardW * Num + Gap * (Num - 1)) * 0.5f, Y = H * 0.43f;
+	// Who can join.
+	const FVector2D Who(620.f * S, 96.f * S);
+	const float WhoY = H * 0.205f;
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const bool bAnyone = i == 0;
+		const FVector2D P(W * 0.5f + (bAnyone ? -Who.X - 10.f * S : 10.f * S), WhoY);
+		AddButton(FBox2D(P, P + Who), bAnyone ? TEXT("ANYONE CAN JOIN") : TEXT("PRIVATE"), EMenuButton::MultiPublic, bAnyone ? 1 : 0, bHostPublic == bAnyone, true, 1.4f);
+	}
+	const TCHAR* const Where = bHostInternet ? TEXT("internet") : TEXT("same Wi-Fi");
+	Text(bHostPublic ? FString::Printf(TEXT("Your game is in the list of everybody who presses JOIN GAME (%s)"), Where) : FString(TEXT("Nobody sees your game: you get a code, only who types it can join")),
+		FVector2D(W * 0.5f, WhoY + Who.Y + 34.f * S), 1.05f, FLinearColor(0.5f, 1.f, 0.45f, 1.f));
 	for (int32 i = 0; i < Num; ++i)
 	{
 		const MultiRules::FMapInfo& Info = MultiRules::Get(MultiRules::EMap(i));
@@ -2207,7 +2219,7 @@ void AFPSHUD::DrawMultiMaps()
 			EMenuButton::MultiHost, i, Num >= 5 ? 1.25f : 1.45f, Num >= 5 ? 0.9f : 1.f);
 	}
 	const FVector2D Size(420.f * S, 96.f * S);
-	const FVector2D P(W * 0.5f - Size.X * 0.5f, FMath::Min(Y + CardH + 70.f * S, H * 0.86f));
+	const FVector2D P(W * 0.5f - Size.X * 0.5f, FMath::Min(Y + CardH + 50.f * S, H * 0.86f));
 	AddButton(FBox2D(P, P + Size), TEXT("BACK"), EMenuButton::Back, 0, false);
 	NewGameRect = FBox2D(P, P + Size);
 }
@@ -2546,13 +2558,12 @@ void AFPSHUD::DrawTextEntry(const FString& Title, const FString& Hint)
 		OutlinedText(Typed + (bBlink ? TEXT("|") : TEXT(" ")), FieldPos + FieldSize * 0.5f, 1.6f, FLinearColor(0.05f, 0.05f, 0.05f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.f));
 	}
 
-	// On-screen keyboard (the real keyboard works too). An IP address only needs digits and dots: a keypad.
+	// On-screen keyboard (the real keyboard works too). A code only needs digits: a keypad.
 	const bool bCode = Screen == EMenuScreen::JoinCode;
-	const bool bIp = Screen == EMenuScreen::JoinIp || bCode;
 	const TCHAR* Letters[] = { TEXT("1234567890"), TEXT("qwertyuiop"), TEXT("asdfghjkl"), TEXT("zxcvbnm") };
-	const TCHAR* Keypad[] = { TEXT("123"), TEXT("456"), TEXT("789"), bCode ? TEXT("0") : TEXT(".0") };
-	const TCHAR* const* Rows = bIp ? Keypad : Letters;
-	const float KeyW = (bIp ? 200.f : 150.f) * S, KeyH = (bIp ? 96.f : 100.f) * S, Gap = 10.f * S;
+	const TCHAR* Keypad[] = { TEXT("123"), TEXT("456"), TEXT("789"), TEXT("0") };
+	const TCHAR* const* Rows = bCode ? Keypad : Letters;
+	const float KeyW = (bCode ? 200.f : 150.f) * S, KeyH = (bCode ? 96.f : 100.f) * S, Gap = 10.f * S;
 	float Y = H * 0.27f;
 	for (int32 r = 0; r < 4; ++r)
 	{
@@ -2568,7 +2579,7 @@ void AFPSHUD::DrawTextEntry(const FString& Title, const FString& Hint)
 		Y += KeyH + Gap;
 	}
 	// Bottom row: shift, space, delete, OK, back.
-	const bool bPhoneKeys = !bIp && PhoneKeyboard::IsShown();
+	const bool bPhoneKeys = !bCode && PhoneKeyboard::IsShown();
 	struct FWide { const TCHAR* Label; EMenuButton Button; int32 Index; float Width; bool bPrimary; };
 	const FWide Bottom[] = {
 		{ TEXT("SHIFT"), EMenuButton::KeyShift, 0, 230.f, bShift },
@@ -2581,16 +2592,16 @@ void AFPSHUD::DrawTextEntry(const FString& Title, const FString& Hint)
 	float Total = 0.f;
 	for (const FWide& B : Bottom)
 	{
-		if (B.Width <= 0.f || (bIp && (B.Button == EMenuButton::KeyShift || B.Button == EMenuButton::Key)))
+		if (B.Width <= 0.f || (bCode && (B.Button == EMenuButton::KeyShift || B.Button == EMenuButton::Key)))
 		{
-			continue; // no shift / space in an address
+			continue; // no shift / space in a code
 		}
 		Total += B.Width * S + Gap;
 	}
 	float X = W * 0.5f - (Total - Gap) * 0.5f;
 	for (const FWide& B : Bottom)
 	{
-		if (B.Width <= 0.f || (bIp && (B.Button == EMenuButton::KeyShift || B.Button == EMenuButton::Key)))
+		if (B.Width <= 0.f || (bCode && (B.Button == EMenuButton::KeyShift || B.Button == EMenuButton::Key)))
 		{
 			continue;
 		}
@@ -3467,16 +3478,18 @@ void AFPSHUD::DrawSettings()
 	const float RightEnd = TrackX1 + 190.f * UIScale;
 	const float TotalW = RightEnd - StartX;
 
-	// Two tabs: GENERAL (audio, sensitivity, auto-fire) and GRAPHICS (all live FPS / visual switches).
+	// Three tabs: GENERAL (audio, sensitivity, auto-fire), GRAPHICS (all live FPS / visual switches) and MULTIPLAYER (relay).
 	{
 		const float TabY = H * 0.132f;
 		const float TabW = 360.f * UIScale;
 		const float TabH = 72.f * UIScale;
 		const float TabGap = 24.f * UIScale;
-		const float TabX0 = W * 0.5f - TabW - TabGap * 0.5f;
+		const float TabX0 = W * 0.5f - TabW * 1.5f - TabGap;
 		AddButton(FBox2D(FVector2D(TabX0, TabY - TabH * 0.5f), FVector2D(TabX0 + TabW, TabY + TabH * 0.5f)),
 			TEXT("GENERAL"), EMenuButton::SettingsTab, int32(ESettingsTab::General), SettingsTab == ESettingsTab::General, true, 1.45f);
-		const float TabX1 = W * 0.5f + TabGap * 0.5f;
+		const float TabX1 = TabX0 + TabW + TabGap, TabX2 = TabX1 + TabW + TabGap;
+		AddButton(FBox2D(FVector2D(TabX2, TabY - TabH * 0.5f), FVector2D(TabX2 + TabW, TabY + TabH * 0.5f)),
+			TEXT("MULTIPLAYER"), EMenuButton::SettingsTab, int32(ESettingsTab::Multiplayer), SettingsTab == ESettingsTab::Multiplayer, true, 1.45f);
 		AddButton(FBox2D(FVector2D(TabX1, TabY - TabH * 0.5f), FVector2D(TabX1 + TabW, TabY + TabH * 0.5f)),
 			TEXT("GRAPHICS"), EMenuButton::SettingsTab, int32(ESettingsTab::Graphics), SettingsTab == ESettingsTab::Graphics, true, 1.45f);
 	}
@@ -3548,6 +3561,30 @@ void AFPSHUD::DrawSettings()
 			AddButton(FBox2D(P, P + ToggleSize), S.bAutoFire ? TEXT("ON") : TEXT("OFF"), EMenuButton::AutoFireToggle, 0, S.bAutoFire);
 			Text(S.bAutoFire ? TEXT("fires by itself when the aim is on an enemy") : TEXT("fires only when you press FIRE"),
 				FVector2D(TrackX0, Y - 18.f * UIScale), 1.15f, White, false);
+		}
+	}
+	else if (SettingsTab == ESettingsTab::Multiplayer)
+	{
+		const float Y = H * 0.265f;
+		Text(TEXT("RELAY"), FVector2D(LabelX, Y - 24.f * UIScale), 1.45f, White, false);
+		const FVector2D P(StartX, Y - ToggleSize.Y * 0.5f);
+		AddButton(FBox2D(P, P + ToggleSize), S.bRelay ? TEXT("ON") : TEXT("OFF"), EMenuButton::RelayToggle, 0, S.bRelay);
+		Text(S.bRelay ? TEXT("strangers can't see your IP address") : TEXT("direct connection: a bit faster, if the other player's is off too"),
+			FVector2D(TrackX0, Y - 18.f * UIScale), 1.15f, S.bRelay ? FLinearColor(0.5f, 1.f, 0.45f, 1.f) : FLinearColor(1.f, 0.7f, 0.3f, 1.f), false);
+		static const TCHAR* Why[] = {
+			TEXT("For internet games that ANYONE can join. Playing over the relay can be a little slower."),
+			TEXT("If you turn it off:"),
+			TEXT("- A stranger could see roughly which city or region you are in, and your internet provider."),
+			TEXT("- An angry player with some technical skill could flood your connection and knock you offline"),
+			TEXT("   for a while. That's rare, and it happens mostly in competitive games."),
+			TEXT("The relay is used if either of the two players has it on."),
+			TEXT("Private games (with a code) connect directly whenever they can. Wi-Fi games never use it."),
+		};
+		float LineY = H * 0.37f;
+		for (const TCHAR* L : Why)
+		{
+			Text(L, FVector2D(LabelX, LineY), 1.15f, White, false);
+			LineY += H * 0.062f;
 		}
 	}
 	else
@@ -4625,24 +4662,79 @@ void AFPSHUD::DrawInfo()
 
 // ------------------------------------------------------------------ survival multiplayer
 
-FString AFPSHUD::GetLocalIp()
+void AFPSHUD::DrawOpenGames()
 {
-	const double Now = FPlatformTime::Seconds();
-	if (Now - CachedIpTime > 3.0)
+	const float W = Canvas->ClipX, H = Canvas->ClipY, S = UIScale;
+	const FInternetPlay& Internet = FInternetPlay::Get();
+	const FWifiPlay& Wifi = FWifiPlay::Get();
+	TArray<FOpenGame> Games = bHostInternet ? Internet.GetGames() : Wifi.GetGames();
+#if !UE_BUILD_SHIPPING
+	if (bShotGames)
 	{
-		CachedIpTime = Now;
-		CachedIp.Reset();
-		if (ISocketSubsystem* Sockets = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM))
+		for (int32 i = 0; i < 5; ++i)
 		{
-			bool bCanBindAll = false;
-			const TSharedRef<FInternetAddr> Addr = Sockets->GetLocalHostAddr(*GLog, bCanBindAll);
-			if (Addr->IsValid())
-			{
-				CachedIp = Addr->ToString(false);
-			}
+			FOpenGame& G = Games.AddDefaulted_GetRef();
+			G.Map = MultiRules::EMap(i);
+			G.Wave = i * 3;
+			G.Version = i == 3 ? FString(TEXT("old")) : FOpenGame::OwnVersion();
 		}
 	}
-	return CachedIp;
+#endif
+	Text(bHostInternet ? TEXT("GAMES YOU CAN JOIN: INTERNET") : TEXT("GAMES YOU CAN JOIN: SAME WI-FI"), FVector2D(W * 0.5f, H * 0.08f), 2.2f, FLinearColor(1.f, 0.85f, 0.35f));
+	Text(TEXT("Tap one to play there. Private games aren't shown: they need their code."), FVector2D(W * 0.5f, H * 0.155f), 1.05f, White);
+	// Two columns of four, a small picture of the map in each.
+	constexpr int32 Rows = 4, MaxShown = Rows * 2;
+	const int32 Num = FMath::Min(Games.Num(), MaxShown);
+	const FVector2D Size(FMath::Min(880.f * S, (W - SafeLeft - SafeRight) * 0.5f - 30.f * S), 132.f * S);
+	const float Top = H * 0.2f, Gap = 14.f * S;
+	const bool bBusy = bHostInternet ? Internet.GetState() == FInternetPlay::EState::Connecting || Internet.GetState() == FInternetPlay::EState::Joined : Wifi.GetState() == FWifiPlay::EState::Found;
+	for (int32 i = 0; i < Num; ++i)
+	{
+		const FOpenGame& G = Games[i];
+		const MultiRules::FMapInfo& Info = MultiRules::Get(G.Map);
+		const FVector2D P(Num > Rows ? W * 0.5f + (i < Rows ? -Size.X - Gap * 0.5f : Gap * 0.5f) : W * 0.5f - Size.X * 0.5f, Top + (i % Rows) * (Size.Y + Gap));
+		AddButton(FBox2D(P, P + Size), FString(), EMenuButton::JoinOpen, i, false, !bBusy);
+		TObjectPtr<UTexture2D>* Loaded = MapPictures.Find(Info.Texture);
+		if (!Loaded)
+		{
+			Loaded = &MapPictures.Add(Info.Texture, LoadObject<UTexture2D>(nullptr, Info.Texture, nullptr, LOAD_NoWarn | LOAD_Quiet));
+		}
+		const float PicH = Size.Y - 16.f * S, PicW = PicH * 16.f / 9.f;
+		if (UTexture2D* Pic = *Loaded; Pic && Pic->GetResource())
+		{
+			FCanvasTileItem Tile(P + FVector2D(8.f, 8.f) * S, Pic->GetResource(), FVector2D(PicW, PicH), FLinearColor::White);
+			Tile.BlendMode = SE_BLEND_Opaque;
+			Canvas->DrawItem(Tile);
+		}
+		const float TextX = P.X + PicW + 34.f * S;
+		Text(Info.Name, FVector2D(TextX, P.Y + 14.f * S), 1.45f, FLinearColor(1.f, 0.85f, 0.35f), false);
+		Text(G.About(), FVector2D(TextX, P.Y + 62.f * S), 1.f, White, false);
+		if (!G.IsSameVersion())
+		{
+			Text(TEXT("another version of the game: may not work"), FVector2D(TextX, P.Y + 94.f * S), 0.8f, FLinearColor(1.f, 0.6f, 0.3f, 1.f), false);
+		}
+		Text(TEXT("JOIN"), FVector2D(P.X + Size.X - 80.f * S, P.Y + Size.Y * 0.5f), 1.5f, FLinearColor(0.5f, 1.f, 0.45f, 1.f));
+	}
+	FString Line = bHostInternet ? Internet.GetStatus() : Wifi.GetStatus();
+	const bool bFailed = bHostInternet ? Internet.GetState() == FInternetPlay::EState::Failed : Wifi.GetState() == FWifiPlay::EState::Failed;
+	if (Num == 0 && Line.IsEmpty())
+	{
+		Line = TEXT("No open games right now. The list looks again by itself; or press BACK and HOST one.");
+	}
+	else if (Games.Num() > MaxShown && Line.IsEmpty())
+	{
+		Line = FString::Printf(TEXT("and %d more"), Games.Num() - MaxShown);
+	}
+	Text(Line, FVector2D(W * 0.5f, Num == 0 ? H * 0.42f : H * 0.805f), 1.3f, bFailed ? FLinearColor(1.f, 0.4f, 0.3f, 1.f) : FLinearColor(0.5f, 1.f, 0.45f, 1.f));
+	const FVector2D Button(560.f * S, 100.f * S);
+	const float Y = H * 0.85f;
+	AddButton(FBox2D(FVector2D(W * 0.5f - Button.X - 10.f * S, Y), FVector2D(W * 0.5f - 10.f * S, Y + Button.Y)), TEXT("TYPE A CODE"), EMenuButton::JoinByCode, 0, true);
+	AddButton(FBox2D(FVector2D(W * 0.5f + 10.f * S, Y), FVector2D(W * 0.5f + Button.X + 10.f * S, Y + Button.Y)), bFailed ? TEXT("TRY AGAIN") : TEXT("BACK"), bFailed ? EMenuButton::MultiJoin : EMenuButton::Back, bHostInternet ? 1 : 0, false);
+	if (bFailed)
+	{
+		const FVector2D P(W * 0.5f + Button.X + 30.f * S, Y);
+		AddButton(FBox2D(P, P + FVector2D(260.f * S, Button.Y)), TEXT("BACK"), EMenuButton::Back);
+	}
 }
 
 void AFPSHUD::DrawMultiScreen()
@@ -4653,7 +4745,6 @@ void AFPSHUD::DrawMultiScreen()
 	Text(TEXT("Two phones: one HOSTS, the other JOINS. Both need the same version of the game."), FVector2D(W * 0.5f, H * 0.16f), 1.f, White);
 	Text(TEXT("The host chooses the map. Both have a pistol (never runs out), a knife, a shotgun, a wall gun (1 wall) and 5 grenades."), FVector2D(W * 0.5f, H * 0.21f), 0.85f, White);
 	Text(TEXT("No shop. A fallen player comes back at the next wave; when both fall, it is over."), FVector2D(W * 0.5f, H * 0.25f), 0.85f, White);
-	const FString Ip = GetLocalIp();
 	const FInternetPlay& Internet = FInternetPlay::Get();
 	const bool bInternet = FInternetPlay::IsAvailable();
 	const FVector2D Size(620.f * S, 100.f * S);
@@ -4676,14 +4767,14 @@ void AFPSHUD::DrawMultiScreen()
 	const float Off = bInternet ? 340.f * S : 0.f;
 	if (bInternet)
 	{
-		Column(W * 0.5f - Off, TEXT("INTERNET"), TEXT("The host gets a code for the friend to type"), 1, true);
+		Column(W * 0.5f - Off, TEXT("INTERNET"), TEXT("Play with anyone, or with a friend by code"), 1, true);
 	}
-	Column(W * 0.5f + Off, TEXT("SAME WI-FI"), Ip.IsEmpty() ? FString(TEXT("This phone's IP: (no Wi-Fi?)")) : FString::Printf(TEXT("This phone's IP:  %s"), *Ip), 0, !bInternet);
+	Column(W * 0.5f + Off, TEXT("SAME WI-FI"), TEXT("Both phones on one Wi-Fi, no internet needed"), 0, !bInternet);
 	const float Y = Top + 2.f * (Size.Y + Gap) + Gap;
 	AddButton(FBox2D(FVector2D(W * 0.5f - Size.X * 0.5f, Y), FVector2D(W * 0.5f + Size.X * 0.5f, Y + Size.Y)), TEXT("BACK"), EMenuButton::Back, 0, false);
-	if (!Internet.GetError().IsEmpty())
+	if (const FString& Why = JoinError.IsEmpty() ? Internet.GetError() : JoinError; !Why.IsEmpty())
 	{
-		Text(Internet.GetError(), FVector2D(W * 0.5f, H * 0.84f), 1.2f, FLinearColor(1.f, 0.4f, 0.3f, 1.f));
+		Text(Why, FVector2D(W * 0.5f, H * 0.84f), 1.2f, FLinearColor(1.f, 0.4f, 0.3f, 1.f));
 	}
 	DrawNotice(H * 0.9f);
 }
@@ -4710,19 +4801,16 @@ void AFPSHUD::DrawMultiInfo(const ALakeGameMode* GM, const AFPSCharacter* C)
 	{
 		if (Players < MultiRules::MaxPlayers)
 		{
-			const FString Ip = GetLocalIp();
-			const bool bInternet = GM && GM->IsInternetGame();
+			const bool bInternet = GM && GM->IsInternetGame(), bPublic = GM && GM->IsPublicGame();
 			const FInternetPlay& Internet = FInternetPlay::Get();
-			if (bInternet)
-			{
-				const bool bOpen = Internet.GetState() == FInternetPlay::EState::Hosting;
-				OutlinedText(Internet.GetStatus(), FVector2D(W * 0.5f, H * 0.56f), bOpen ? 3.f : 1.5f, Internet.GetState() == FInternetPlay::EState::Failed ? FLinearColor(1.f, 0.4f, 0.3f, 1.f)
-					: FLinearColor(0.45f, 1.f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
-			}
+			const FWifiPlay& Wifi = FWifiPlay::Get();
+			const bool bFailed = bInternet ? Internet.GetState() == FInternetPlay::EState::Failed : Wifi.GetState() == FWifiPlay::EState::Failed;
+			const bool bOpen = bInternet ? Internet.GetState() == FInternetPlay::EState::Hosting : Wifi.GetState() == FWifiPlay::EState::Hosting;
 			OutlinedText(TEXT("WAITING FOR PLAYER 2"), FVector2D(W * 0.5f, H * 0.4f), 2.f, FLinearColor(1.f, 0.85f, 0.2f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
-			OutlinedText(bInternet ? FString(TEXT("On the other phone: MULTIPLAYER > INTERNET > JOIN GAME, then type this code"))
-				: FString::Printf(TEXT("On the other phone: MULTIPLAYER > SAME WI-FI > JOIN GAME, then type  %s"), Ip.IsEmpty() ? TEXT("this phone's IP") : *Ip),
-				FVector2D(W * 0.5f, H * 0.47f), 1.1f, FLinearColor::White, FLinearColor(0.f, 0.f, 0.f, 0.9f));
+			OutlinedText(FString::Printf(TEXT("%s on the other phone: MULTIPLAYER > %s > JOIN GAME, then %s"), bPublic ? TEXT("Open to anyone,") : TEXT("Private,"), bInternet ? TEXT("INTERNET") : TEXT("SAME WI-FI"),
+				bPublic ? TEXT("tap this game") : TEXT("TYPE A CODE")), FVector2D(W * 0.5f, H * 0.47f), 1.1f, FLinearColor::White, FLinearColor(0.f, 0.f, 0.f, 0.9f));
+			OutlinedText(bInternet ? Internet.GetStatus() : Wifi.GetStatus(), FVector2D(W * 0.5f, H * 0.56f), bOpen && !bPublic ? 3.f : 1.5f, bFailed ? FLinearColor(1.f, 0.4f, 0.3f, 1.f)
+				: FLinearColor(0.45f, 1.f, 0.35f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 		}
 		else
 		{
@@ -4731,7 +4819,7 @@ void AFPSHUD::DrawMultiInfo(const ALakeGameMode* GM, const AFPSCharacter* C)
 	}
 	else if (Players < MultiRules::MaxPlayers && GM)
 	{
-		Text(TEXT("Player 2 left: you fight on alone") + (GM->IsInternetGame() && !FInternetPlay::Get().GetCode().IsEmpty() ? TEXT("   (to come back: code ") + InternetRules::Shown(FInternetPlay::Get().GetCode()) + TEXT(")") : FString()), FVector2D(W * 0.5f, H * 0.2f), 0.9f, FLinearColor(1.f, 0.6f, 0.3f, 1.f));
+		Text(TEXT("Player 2 left: you fight on alone") + (GM->IsPublicGame() ? FString(TEXT("   (somebody else can still join)")) : TEXT("   (to come back: code ") + InternetRules::Shown(GM->IsInternetGame() ? FInternetPlay::Get().GetCode() : FWifiPlay::Get().GetCode()) + TEXT(")")), FVector2D(W * 0.5f, H * 0.2f), 0.9f, FLinearColor(1.f, 0.6f, 0.3f, 1.f));
 	}
 	// The partner: a health bar over their head, and their state under the energy bar.
 	for (TActorIterator<AFPSCharacter> It(GetWorld()); It; ++It)

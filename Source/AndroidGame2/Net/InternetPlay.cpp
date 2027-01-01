@@ -1,5 +1,6 @@
 #include "Net/InternetPlay.h"
 
+#include "Game/GameSettings.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Net/InternetRules.h"
@@ -68,7 +69,7 @@ struct FInternetPlay::FImpl
 	{
 		EOS_ProductUserId User = nullptr;
 		TUniquePtr<FLocalUdp> Udp; // Unreal sees the friend as this port of its own phone
-		bool bPlaying = false; // has the game's own traffic begun?
+		uint32 Visit = 0; // the number in its hello (0 = not come yet)
 	};
 
 	IEOSPlatformHandlePtr Platform;
@@ -82,6 +83,12 @@ struct FInternetPlay::FImpl
 	int32 CodeTriesLeft = 0;
 	TArray<FPeer> Peers;   // host: the friend; joining phone: the host
 	double KnockedAt = 0.0;
+	uint32 Visit = 1;      // joining phone: another number for every try, so that the host can tell a game started anew
+	TMap<FString, EOS_ProductUserId> Owners; // of the games found
+	double SearchedAt = 0.0;
+	bool bSearching = false;
+	FString Told;          // what Epic knows of this phone's own game
+	double ToldAt = 0.0;
 	int32 ClientPort = 0;  // joining phone: the port Unreal sends from
 	EOS_NotificationId OnRequest = EOS_INVALID_NOTIFICATIONID, OnEstablished = EOS_INVALID_NOTIFICATIONID,
 		OnClosed = EOS_INVALID_NOTIFICATIONID, OnExpiring = EOS_INVALID_NOTIFICATIONID;
@@ -121,16 +128,20 @@ struct FInternetPlay::FImpl
 		Connect = EOS_Platform_GetConnectInterface(H);
 		Lobby = EOS_Platform_GetLobbyInterface(H);
 		P2P = EOS_Platform_GetP2PInterface(H);
-#if !UE_BUILD_SHIPPING
-		if (P2P && FParse::Param(FCommandLine::Get(), TEXT("internetrelay")))
-		{
-			EOS_P2P_SetRelayControlOptions O = {}; // (tests: as between two phones that can't reach each other straight)
-			O.ApiVersion = EOS_P2P_SETRELAYCONTROL_API_LATEST;
-			O.RelayControl = EOS_ERelayControl::EOS_RC_ForceRelays;
-			EOS_P2P_SetRelayControl(P2P, &O);
-		}
-#endif
 		return Connect && Lobby && P2P;
+	}
+
+	/** Strangers don't connect straight unless both have switched the relay off in SETTINGS: each would see the other's IP address. Friends do if they can (faster). */
+	void UseRelay(bool bAlways)
+	{
+#if !UE_BUILD_SHIPPING
+		bAlways &= !FParse::Param(FCommandLine::Get(), TEXT("norelay"));
+		bAlways |= FParse::Param(FCommandLine::Get(), TEXT("internetrelay")); // (tests: as between phones that can't reach each other straight)
+#endif
+		EOS_P2P_SetRelayControlOptions O = {};
+		O.ApiVersion = EOS_P2P_SETRELAYCONTROL_API_LATEST;
+		O.RelayControl = bAlways ? EOS_ERelayControl::EOS_RC_ForceRelays : EOS_ERelayControl::EOS_RC_AllowRelays;
+		EOS_P2P_SetRelayControl(P2P, &O);
 	}
 
 	// ---------------------------------------------------------------- who this phone is (no account: a random id)
@@ -247,11 +258,18 @@ struct FInternetPlay::FImpl
 		{
 			Play().SetState(EState::OpeningRoom);
 			CodeTriesLeft = InternetRules::CodeTries;
+			UseRelay(Play().bPublic && FGameSettings::Get().bRelay);
 			OpenRoom();
+		}
+		else if (Play().bBrowse)
+		{
+			Play().SetState(EState::Browsing);
+			SearchedAt = 0.0;
 		}
 		else
 		{
 			Play().SetState(EState::Finding);
+			UseRelay(false);
 			FindRoom();
 		}
 	}
@@ -309,6 +327,167 @@ struct FInternetPlay::FImpl
 				Play().Fail(InternetPlayLocal::Words(Info->ResultCode));
 			}
 		});
+	}
+
+	/** One thing a room says about itself: OPEN = this version of the protocol if anybody may come in now, else 0. */
+	static EOS_Lobby_AttributeData Number(const char* Key, int64 Value)
+	{
+		EOS_Lobby_AttributeData D = {};
+		D.ApiVersion = EOS_LOBBY_ATTRIBUTEDATA_API_LATEST;
+		D.Key = Key;
+		D.Value.AsInt64 = Value;
+		D.ValueType = EOS_ELobbyAttributeType::EOS_AT_INT64;
+		return D;
+	}
+
+	/** Host, open to anyone: map and wave into the room, so that others see them in their list. */
+	void Tell()
+	{
+		const double Now = FPlatformTime::Seconds();
+		const FString News = FString::Printf(TEXT("%d"), Play().bFree ? InternetRules::Protocol : 0) + TEXT("|") + Play().Game.ToText();
+		if (!Play().bPublic || Room.IsEmpty() || News == Told || Now - ToldAt < InternetRules::TellEverySeconds)
+		{
+			return;
+		}
+		ToldAt = Now;
+		const FTCHARToUTF8 RoomId(*Room);
+		EOS_Lobby_UpdateLobbyModificationOptions O = {};
+		O.ApiVersion = EOS_LOBBY_UPDATELOBBYMODIFICATION_API_LATEST;
+		O.LocalUserId = Me;
+		O.LobbyId = RoomId.Get();
+		EOS_HLobbyModification Change = nullptr;
+		if (EOS_Lobby_UpdateLobbyModification(Lobby, &O, &Change) != EOS_EResult::EOS_Success)
+		{
+			return;
+		}
+		const FTCHARToUTF8 Text(*Play().Game.ToText());
+		EOS_Lobby_AttributeData About = {};
+		About.ApiVersion = EOS_LOBBY_ATTRIBUTEDATA_API_LATEST;
+		About.Key = "GAME";
+		About.Value.AsUtf8 = Text.Get();
+		About.ValueType = EOS_ELobbyAttributeType::EOS_AT_STRING;
+		const EOS_Lobby_AttributeData Open = Number("OPEN", Play().bFree ? InternetRules::Protocol : 0);
+		for (const EOS_Lobby_AttributeData* D : { &Open, static_cast<const EOS_Lobby_AttributeData*>(&About) })
+		{
+			EOS_LobbyModification_AddAttributeOptions A = {};
+			A.ApiVersion = EOS_LOBBYMODIFICATION_ADDATTRIBUTE_API_LATEST;
+			A.Attribute = D;
+			A.Visibility = EOS_ELobbyAttributeVisibility::EOS_LAT_PUBLIC;
+			EOS_LobbyModification_AddAttribute(Change, &A);
+		}
+		EOS_Lobby_UpdateLobbyOptions U = {};
+		U.ApiVersion = EOS_LOBBY_UPDATELOBBY_API_LATEST;
+		U.LobbyModificationHandle = Change;
+		Told = News;
+		EOS_Lobby_UpdateLobby(Lobby, &U, InternetPlayLocal::Tag(Try), [](const EOS_Lobby_UpdateLobbyCallbackInfo* Info)
+		{
+			if (EOS_EResult_IsOperationComplete(Info->ResultCode) && IsCurrent(Info->ClientData) && Info->ResultCode != EOS_EResult::EOS_Success && Info->ResultCode != EOS_EResult::EOS_NoChange)
+			{
+				Self().Told.Reset(); // once more, a little later
+			}
+		});
+		EOS_LobbyModification_Release(Change);
+	}
+
+	/** The list of games open to anyone, every few seconds. */
+	void LookRound()
+	{
+		const double Now = FPlatformTime::Seconds();
+		if (bSearching ? Now - SearchedAt < InternetRules::StepSeconds : Now - SearchedAt < InternetRules::SearchEverySeconds)
+		{
+			return;
+		}
+		SearchedAt = Now;
+		ReleaseSearch();
+		EOS_Lobby_CreateLobbySearchOptions O = {};
+		O.ApiVersion = EOS_LOBBY_CREATELOBBYSEARCH_API_LATEST;
+		O.MaxResults = InternetRules::MaxFound;
+		if (EOS_Lobby_CreateLobbySearch(Lobby, &O, &Search) != EOS_EResult::EOS_Success)
+		{
+			return;
+		}
+		const EOS_Lobby_AttributeData Open = Number("OPEN", InternetRules::Protocol);
+		EOS_LobbySearch_SetParameterOptions P = {};
+		P.ApiVersion = EOS_LOBBYSEARCH_SETPARAMETER_API_LATEST;
+		P.Parameter = &Open;
+		P.ComparisonOp = EOS_EComparisonOp::EOS_CO_EQUAL;
+		EOS_LobbySearch_SetParameter(Search, &P);
+		EOS_LobbySearch_FindOptions Find = {};
+		Find.ApiVersion = EOS_LOBBYSEARCH_FIND_API_LATEST;
+		Find.LocalUserId = Me;
+		bSearching = true;
+		EOS_LobbySearch_Find(Search, &Find, InternetPlayLocal::Tag(Try), [](const EOS_LobbySearch_FindCallbackInfo* Info)
+		{
+			if (!EOS_EResult_IsOperationComplete(Info->ResultCode) || !IsCurrent(Info->ClientData) || Play().State != EState::Browsing)
+			{
+				return;
+			}
+			Self().bSearching = false;
+			if (Info->ResultCode == EOS_EResult::EOS_Success || Info->ResultCode == EOS_EResult::EOS_NotFound)
+			{
+				Self().ReadFound();
+			}
+			else if (!Play().bSearched)
+			{
+				Play().PendingFail = InternetPlayLocal::Words(Info->ResultCode);
+			}
+		});
+	}
+
+	void ReadFound()
+	{
+		FInternetPlay& P = Play();
+		P.bSearched = true;
+		P.Games.Reset();
+		Owners.Reset();
+		EOS_LobbySearch_GetSearchResultCountOptions C = {};
+		C.ApiVersion = EOS_LOBBYSEARCH_GETSEARCHRESULTCOUNT_API_LATEST;
+		const uint32 Count = Search ? EOS_LobbySearch_GetSearchResultCount(Search, &C) : 0;
+		for (uint32 i = 0; i < Count; ++i)
+		{
+			EOS_LobbySearch_CopySearchResultByIndexOptions O = {};
+			O.ApiVersion = EOS_LOBBYSEARCH_COPYSEARCHRESULTBYINDEX_API_LATEST;
+			O.LobbyIndex = i;
+			EOS_HLobbyDetails Details = nullptr;
+			if (EOS_LobbySearch_CopySearchResultByIndex(Search, &O, &Details) != EOS_EResult::EOS_Success)
+			{
+				continue;
+			}
+			EOS_LobbyDetails_GetLobbyOwnerOptions OwnerOptions = {};
+			OwnerOptions.ApiVersion = EOS_LOBBYDETAILS_GETLOBBYOWNER_API_LATEST;
+			const EOS_ProductUserId Owner = EOS_LobbyDetails_GetLobbyOwner(Details, &OwnerOptions);
+			EOS_LobbyDetails_CopyAttributeByKeyOptions K = {};
+			K.ApiVersion = EOS_LOBBYDETAILS_COPYATTRIBUTEBYKEY_API_LATEST;
+			K.AttrKey = "GAME";
+			EOS_Lobby_Attribute* About = nullptr;
+			FOpenGame G;
+			if (EOS_LobbyDetails_CopyAttributeByKey(Details, &K, &About) == EOS_EResult::EOS_Success && About)
+			{
+				if (Owner && Owner != Me && About->Data && About->Data->ValueType == EOS_ELobbyAttributeType::EOS_AT_STRING && FOpenGame::FromText(UTF8_TO_TCHAR(About->Data->Value.AsUtf8), G))
+				{
+					char Id[EOS_PRODUCTUSERID_MAX_LENGTH + 1];
+					int32_t Len = sizeof(Id);
+					if (EOS_ProductUserId_ToString(Owner, Id, &Len) == EOS_EResult::EOS_Success)
+					{
+						G.Key = UTF8_TO_TCHAR(Id);
+						Owners.Add(G.Key, Owner);
+						P.Games.Add(G);
+					}
+				}
+				EOS_Lobby_Attribute_Release(About);
+			}
+			EOS_LobbyDetails_Release(Details);
+		}
+		ReleaseSearch();
+	}
+
+	void KnockAt(const FString& Key)
+	{
+		if (const EOS_ProductUserId* Owner = Owners.Find(Key))
+		{
+			UseRelay(FGameSettings::Get().bRelay);
+			Knock(*Owner);
+		}
 	}
 
 	void CloseRoom(const FString& Id)
@@ -399,10 +578,10 @@ struct FInternetPlay::FImpl
 		KnockedAt = FPlatformTime::Seconds();
 		if (Play().State != EState::Connecting)
 		{
+			Visit = FMath::Max(1u, GetTypeHash(FGuid::NewGuid()));
 			Play().SetState(EState::Connecting);
 		}
-		const uint8 Hello = uint8(InternetRules::Protocol);
-		SendTo(HostUser, InternetPlayLocal::HelloChannel, &Hello, 1, true);
+		SendTo(HostUser, InternetPlayLocal::HelloChannel, reinterpret_cast<const uint8*>(&Visit), sizeof(Visit), true);
 	}
 
 	/** No answer yet: once more from the start (the host may still be waiting for this phone's last connection). */
@@ -603,16 +782,25 @@ struct FInternetPlay::FImpl
 				break;
 			}
 			const int32 Index = FindPeer(User);
-			if (Channel == InternetPlayLocal::HelloChannel && Index != INDEX_NONE && Play().bHost && Peers[Index].bPlaying)
+			if (Channel == InternetPlayLocal::HelloChannel && Index != INDEX_NONE && Play().bHost && Size == sizeof(uint32))
 			{
+				uint32 Hello = 0;
+				FMemory::Memcpy(&Hello, Data, sizeof(Hello));
+				if (Peers[Index].Visit == 0 || Peers[Index].Visit == Hello)
+				{
+					Peers[Index].Visit = Hello; // (the hello may come after the game's first packets)
+					continue;
+				}
 				// The friend's game was started anew, and EOS went on with the old connection: a new port, so that Unreal
 				// sees a new player and lets the old one go at once (IsClosedPort).
 				DropPeer(Index);
-				AddPeer(User);
+				if (AddPeer(User))
+				{
+					Peers.Last().Visit = Hello;
+				}
 			}
 			else if (Channel == InternetPlayLocal::GameChannel && Index != INDEX_NONE)
 			{
-				Peers[Index].bPlaying = true;
 				Peers[Index].Udp->Send(Play().bHost ? Play().GamePort : ClientPort, Data, int32(Size));
 			}
 		}
@@ -627,6 +815,9 @@ struct FInternetPlay::FImpl
 		}
 		++Try;
 		ReleaseSearch();
+		bSearching = false;
+		Owners.Reset();
+		Told.Reset();
 		if (Me)
 		{
 			Pump(); // (Unreal's own goodbye)
@@ -654,6 +845,9 @@ struct FInternetPlay::FImpl
 	bool Start() { return false; }
 	void Login() {}
 	void KnockAgain() {}
+	void KnockAt(const FString&) {}
+	void LookRound() {}
+	void Tell() {}
 	void Pump() {}
 	void End() {}
 };
@@ -691,17 +885,21 @@ void FInternetPlay::Begin(bool bInHost)
 	bHost = bInHost;
 	bLost = false;
 	bAddressReady = false;
+	bBrowse = bSearched = false;
+	bFree = true;
+	Games.Reset();
 	ClosedPorts.Reset();
 	SetState(EState::LoggingIn);
 }
 
-void FInternetPlay::Host()
+void FInternetPlay::Host(bool bInPublic)
 {
 	if (IsHosting())
 	{
 		return;
 	}
 	Begin(true);
+	bPublic = bInPublic;
 	if (!Impl->Start())
 	{
 		Fail(TEXT("Internet play is not available on this phone"));
@@ -709,6 +907,33 @@ void FInternetPlay::Host()
 	}
 	Ticker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateRaw(this, &FInternetPlay::Tick));
 	Impl->Login();
+}
+
+void FInternetPlay::SetGame(const FOpenGame& InGame, bool bInFree)
+{
+	Game = InGame;
+	bFree = bInFree;
+}
+
+void FInternetPlay::Browse()
+{
+	Begin(false);
+	bBrowse = true;
+	if (!Impl->Start())
+	{
+		Fail(TEXT("Internet play is not available on this phone"));
+		return;
+	}
+	Ticker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateRaw(this, &FInternetPlay::Tick));
+	Impl->Login();
+}
+
+void FInternetPlay::JoinGame(const FString& Key)
+{
+	if (State == EState::Browsing)
+	{
+		Impl->KnockAt(Key);
+	}
 }
 
 void FInternetPlay::Join(const FString& InCode)
@@ -776,6 +1001,14 @@ bool FInternetPlay::Tick(float)
 	{
 		Impl->KnockAgain();
 	}
+	else if (State == EState::Browsing)
+	{
+		Impl->LookRound();
+	}
+	else if (State == EState::Hosting)
+	{
+		Impl->Tell();
+	}
 	if (State == EState::Hosting || State == EState::Connecting || State == EState::Joined)
 	{
 		Impl->Pump();
@@ -814,6 +1047,7 @@ FString FInternetPlay::GetStatus() const
 	case EState::LoggingIn:   return TEXT("Going online...");
 	case EState::OpeningRoom: return TEXT("Getting a code...");
 	case EState::Hosting:     return TEXT("Code: ") + InternetRules::Shown(Code);
+	case EState::Browsing:    return bSearched ? FString() : FString(TEXT("Looking for games..."));
 	case EState::Finding:     return TEXT("Looking for the game...");
 	case EState::Connecting:  return TEXT("Connecting to the host's phone...");
 	case EState::Joined:      return TEXT("Connected! Loading the map...");

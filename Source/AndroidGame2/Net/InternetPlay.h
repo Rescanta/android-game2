@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Containers/Ticker.h"
 #include "Net/LocalUdp.h"
+#include "Net/OpenGames.h"
 
 /**
  * MULTIPLAYER over the INTERNET, no server of ours: a tunnel between the two phones through Epic Online Services (EOS).
@@ -17,15 +18,24 @@
 class FInternetPlay
 {
 public:
-	enum class EState : uint8 { Off, LoggingIn, OpeningRoom, Hosting, Finding, Connecting, Joined, Failed };
+	enum class EState : uint8 { Off, LoggingIn, OpeningRoom, Hosting, Browsing, Finding, Connecting, Joined, Failed };
 
 	static FInternetPlay& Get();
 	/** Does this build have Epic's values in it? */
 	static bool IsAvailable();
 
 	/** Opens a room (does nothing if this phone is hosting already: PLAY AGAIN keeps the code). */
-	void Host();
+	void Host(bool bPublic);
+	/** Host: what is going on here; told to Epic when it changes, only if the game is open to anyone. */
+	void SetGame(const FOpenGame& Game, bool bFree);
 	void Join(const FString& Code);
+	/** Looks for the games open to anyone, again and again until JoinGame / Join / Stop. */
+	void Browse();
+	/** One of GetGames. */
+	void JoinGame(const FString& Key);
+	const TArray<FOpenGame>& GetGames() const { return Games; }
+	/** Browsing: has the first answer come? */
+	bool HasSearched() const { return bSearched; }
 	/** Ends it all: closes the room and the connections. */
 	void Stop();
 
@@ -62,6 +72,12 @@ private:
 	FTSTicker::FDelegateHandle Ticker;
 	EState State = EState::Off;
 	bool bHost = false;
+	bool bPublic = false;    // host: open to anyone
+	bool bFree = true;       // host: room for one more
+	bool bSearched = false;
+	bool bBrowse = false;    // logging in to look round, not to go to Code's room
+	FOpenGame Game;          // host's own
+	TArray<FOpenGame> Games;
 	bool bAddressReady = false;
 	bool bLost = false;
 	FString Code;

@@ -1,5 +1,6 @@
 #include "Player/FPSPlayerController.h"
 #include "Net/InternetPlay.h"
+#include "Net/WifiPlay.h"
 #include "Store/StoreBilling.h"
 #include "Game/LabyrinthRules.h"
 #include "Game/SurvivalMaps.h"
@@ -435,9 +436,11 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		}
 		break;
 	case EMenuButton::Multi:
+		HUD->JoinError.Reset();
 		HUD->SetScreen(EMenuScreen::Multi);
 		break;
 	case EMenuButton::MultiMaps:
+		HUD->JoinError.Reset();
 		HUD->bHostInternet = Index == 1;
 		HUD->SetScreen(EMenuScreen::MultiMaps);
 		break;
@@ -447,23 +450,34 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 			break;
 		}
 		HUD->SetScreen(EMenuScreen::None);
-		GM->StartMultiHost(MultiRules::FromIndex(Index), HUD->bHostInternet);
+		GM->StartMultiHost(MultiRules::FromIndex(Index), HUD->bHostInternet, HUD->bHostPublic);
 		break;
-	case EMenuButton::MultiJoin:
+	case EMenuButton::MultiPublic:
+		HUD->bHostPublic = Index == 1;
+		break;
+	case EMenuButton::MultiJoin: // the list of games open to anyone
+		HUD->JoinError.Reset();
+		HUD->bHostInternet = Index == 1;
+		HUD->SetNotice(FString(), true);
+		HUD->SetScreen(EMenuScreen::OpenGames);
+		BrowseGames(HUD->bHostInternet);
+		break;
+	case EMenuButton::JoinOpen:
 	{
-		if (Index == 1)
+		const TArray<FOpenGame>& Games = HUD->bHostInternet ? FInternetPlay::Get().GetGames() : FWifiPlay::Get().GetGames();
+		if (Games.IsValidIndex(Index))
 		{
-			FInternetPlay::Get().Stop();
-			HUD->SetScreen(EMenuScreen::JoinCode);
-			HUD->GetTyped().Reset();
-			break;
+			const FString Key = Games[Index].Key;
+			HUD->bHostInternet ? FInternetPlay::Get().JoinGame(Key) : FWifiPlay::Get().JoinGame(Key);
 		}
-		FString Last;
-		GConfig->GetString(TEXT("Multiplayer"), TEXT("LastHostIp"), Last, GGameUserSettingsIni);
-		HUD->SetScreen(EMenuScreen::JoinIp);
-		HUD->GetTyped() = Last;
 		break;
 	}
+	case EMenuButton::JoinByCode:
+		FInternetPlay::Get().Stop();
+		FWifiPlay::Get().Stop();
+		HUD->SetScreen(EMenuScreen::JoinCode);
+		HUD->GetTyped().Reset();
+		break;
 	case EMenuButton::Survival:
 	{
 		if (!GM->IsSurvivalUnlocked()) // (locked cards aren't tappable; guarded here too)
@@ -632,11 +646,18 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		}
 		if (HUD->GetScreen() == EMenuScreen::JoinCode)
 		{
-			FInternetPlay::Get().Stop(); // (a join that is still trying)
+			HUD->SetScreen(EMenuScreen::OpenGames);
+			BrowseGames(HUD->bHostInternet); // (also ends a join that is still trying)
+			break;
+		}
+		if (HUD->GetScreen() == EMenuScreen::OpenGames)
+		{
+			FInternetPlay::Get().Stop();
+			FWifiPlay::Get().Stop();
 			HUD->SetScreen(EMenuScreen::Multi);
 			break;
 		}
-		if (HUD->GetScreen() == EMenuScreen::JoinIp || HUD->GetScreen() == EMenuScreen::MultiMaps)
+		if (HUD->GetScreen() == EMenuScreen::MultiMaps)
 		{
 			HUD->SetScreen(EMenuScreen::Multi);
 			break;
@@ -796,6 +817,10 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		Index == 1 ? Settings.ResetMoney() : Settings.ResetDifficulty();
 		Settings.Save();
 		break;
+	case EMenuButton::RelayToggle:
+		Settings.bRelay = !Settings.bRelay;
+		Settings.Save();
+		break;
 	case EMenuButton::AutoFireToggle:
 		Settings.bAutoFire = !Settings.bAutoFire;
 		Settings.Save();
@@ -833,7 +858,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		}
 		break;
 	case EMenuButton::SettingsTab:
-		HUD->SettingsTab = Index == int32(ESettingsTab::Graphics) ? ESettingsTab::Graphics : ESettingsTab::General;
+		HUD->SettingsTab = ESettingsTab(FMath::Clamp(Index, 0, int32(ESettingsTab::Multiplayer)));
 		break;
 	case EMenuButton::ShadowQuality:
 		Settings.Shadows = EShadowQuality(Index);
@@ -881,6 +906,20 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	}
 }
 
+void AFPSPlayerController::BrowseGames(bool bInternet)
+{
+	FInternetPlay::Get().Stop();
+	FWifiPlay::Get().Stop();
+	if (bInternet)
+	{
+		FInternetPlay::Get().Browse();
+	}
+	else
+	{
+		FWifiPlay::Get().Browse();
+	}
+}
+
 void AFPSPlayerController::TickInternet()
 {
 	FInternetPlay& Internet = FInternetPlay::Get();
@@ -893,8 +932,53 @@ void AFPSPlayerController::TickInternet()
 		bTried = true;
 		Internet.Join(TestCode);
 	}
+	// -wifijoin=CODE the same on the Wi-Fi (host: -wificode=CODE); -netbrowse=internet / wifi: into the first game open to anyone.
+	FString Browse;
+	if (!bTried && GetNetMode() == NM_Standalone && FParse::Value(FCommandLine::Get(), TEXT("wifijoin="), TestCode))
+	{
+		bTried = true;
+		FWifiPlay::Get().Join(TestCode);
+	}
+	else if (!bTried && GetNetMode() == NM_Standalone && FParse::Value(FCommandLine::Get(), TEXT("joinaddress="), TestCode)) // (straight to the door, without a code)
+	{
+		bTried = true;
+		ALakeGameMode::JoinMulti(this, TestCode);
+		return;
+	}
+	else if (GetNetMode() == NM_Standalone && FParse::Value(FCommandLine::Get(), TEXT("netbrowse="), Browse))
+	{
+		const bool bOver = Browse == TEXT("internet");
+		if (!bTried)
+		{
+			bTried = true;
+			BrowseGames(bOver);
+		}
+		const TArray<FOpenGame>& Games = bOver ? Internet.GetGames() : FWifiPlay::Get().GetGames();
+		if (Games.Num() > 0 && (bOver ? Internet.GetState() == FInternetPlay::EState::Browsing : FWifiPlay::Get().GetState() == FWifiPlay::EState::Browsing))
+		{
+			const FOpenGame G = Games[0];
+			UE_LOG(LogTemp, Display, TEXT("Open games: %d, the first: %s, %s, %s"), Games.Num(), *G.ToText(), *G.About(), G.IsSameVersion() ? TEXT("same version") : TEXT("OTHER VERSION"));
+			bOver ? Internet.JoinGame(G.Key) : FWifiPlay::Get().JoinGame(G.Key);
+		}
+	}
 #endif
-	FString Address;
+	// Thrown out or turned away: back on the MULTIPLAYER screen, which says why.
+	if (AFPSHUD* HUD = GetNetMode() == NM_Standalone && !ALakeGameMode::JoinError.IsEmpty() ? GetHUD<AFPSHUD>() : nullptr)
+	{
+		const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+		if (GM && GM->GetMatchState() == ELakeMatchState::Menu && HUD->GetScreen() != EMenuScreen::Multi)
+		{
+			HUD->SetScreen(EMenuScreen::Multi);
+			HUD->JoinError = ALakeGameMode::JoinError;
+			ALakeGameMode::JoinError.Reset();
+		}
+	}
+	FString Address, Code;
+	if (GetNetMode() == NM_Standalone && FWifiPlay::Get().TakeJoinAddress(Address, Code))
+	{
+		ALakeGameMode::JoinMulti(this, Address, Code);
+		return;
+	}
 	if (GetNetMode() == NM_Standalone && Internet.TakeJoinAddress(Address))
 	{
 		ALakeGameMode::JoinMulti(this, Address);
@@ -916,21 +1000,14 @@ void AFPSPlayerController::SubmitTyped()
 	ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
 	if (HUD && HUD->GetScreen() == EMenuScreen::JoinCode)
 	{
-		FInternetPlay::Get().Join(HUD->GetTyped()); // (TickInternet opens the map once the phones are connected)
-		return;
-	}
-	if (HUD && HUD->GetScreen() == EMenuScreen::JoinIp)
-	{
-		const FString Ip = HUD->GetTyped().TrimStartAndEnd();
-		if (!MultiRules::IsValidIPv4(Ip))
+		if (HUD->bHostInternet)
 		{
-			HUD->SetNotice(TEXT("Type the host's IP address, like 192.168.1.23 (it is shown on the host's screen)"), false);
-			return;
+			FInternetPlay::Get().Join(HUD->GetTyped()); // (TickInternet opens the map once the phones are connected)
 		}
-		GConfig->SetString(TEXT("Multiplayer"), TEXT("LastHostIp"), *Ip, GGameUserSettingsIni);
-		GConfig->Flush(false, GGameUserSettingsIni);
-		HUD->SetNotice(FString::Printf(TEXT("Joining %s..."), *Ip), true);
-		ALakeGameMode::JoinMulti(this, Ip);
+		else
+		{
+			FWifiPlay::Get().Join(HUD->GetTyped());
+		}
 		return;
 	}
 	if (!HUD || !GM)
@@ -1447,6 +1524,10 @@ void AFPSPlayerController::HandleClientMenuTap(const FVector2D& ScreenPos)
 			Audio->ApplyMusicVolume();
 		}
 		break;
+	case EMenuButton::RelayToggle:
+		Settings.bRelay = !Settings.bRelay;
+		Settings.Save();
+		break;
 	case EMenuButton::AutoFireToggle:
 		Settings.bAutoFire = !Settings.bAutoFire;
 		Settings.Save();
@@ -1484,7 +1565,7 @@ void AFPSPlayerController::HandleClientMenuTap(const FVector2D& ScreenPos)
 		}
 		break;
 	case EMenuButton::SettingsTab:
-		HUD->SettingsTab = Index == int32(ESettingsTab::Graphics) ? ESettingsTab::Graphics : ESettingsTab::General;
+		HUD->SettingsTab = ESettingsTab(FMath::Clamp(Index, 0, int32(ESettingsTab::Multiplayer)));
 		break;
 	case EMenuButton::ShadowQuality:
 		Settings.Shadows = EShadowQuality(Index);

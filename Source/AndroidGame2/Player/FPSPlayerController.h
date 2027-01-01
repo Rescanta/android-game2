@@ -83,6 +83,8 @@ private:
 	void SubmitTyped();
 	/** Multiplayer over the internet, joining phone: opens the host's map once connected, leaves it when the line is dead. */
 	void TickInternet();
+	/** Multiplayer, JOIN GAME: looks for the games open to anyone. */
+	void BrowseGames(bool bInternet);
 	TOptional<FString> PhoneText;
 	/** SURVIVAL MULTIPLAYER, the joined phone (no game mode here): its menu taps, the menu mode, the record. */
 	void HandleClientMenuTap(const FVector2D& ScreenPos);

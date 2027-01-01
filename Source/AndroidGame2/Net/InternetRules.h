@@ -28,6 +28,10 @@ namespace InternetRules
 	constexpr double KnockSeconds = 8.0;
 	/** How many codes to try if a room with that code exists already. */
 	constexpr int32 CodeTries = 3;
+	/** Games open to anyone: how often the list is asked for and a room's news are told (Epic allows 30 a minute), and how many at most. */
+	constexpr double SearchEverySeconds = 5.0;
+	constexpr double TellEverySeconds = 4.0;
+	constexpr int32 MaxFound = 30;
 	/** Unreal's own packets are at most 1024 bytes, Epic's at most 1170: each fits into one. */
 	constexpr int32 MaxPacket = 1170;
 }
