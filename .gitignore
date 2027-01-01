@@ -42,6 +42,9 @@ SourceArt/Generated/
 
 # Build stamp (tools/stamp-build.sh)
 Source/AndroidGame2/Game/BuildStamp.h
+
+# Epic Online Services values (tools/stamp-build.sh, from ~/.android-keys/guns-and-monsters/epic.txt)
+Source/AndroidGame2/Net/InternetKeys.h
 __pycache__/
 SourceArt/Meshy/*/*.fbm/
 

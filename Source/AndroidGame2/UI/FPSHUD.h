@@ -27,13 +27,14 @@ enum class EMenuButton : uint8
 	AddCustomMusic,    // settings: pick custom music file to replace built-in music
 	RemoveCustomMusic, // settings: click X to remove custom music and restore built-in music
 	DifficultyDefault, // difficulty screen: health and damage back to the default (the middle of its slider is hard to hit)
+	RelayToggle,    // settings: internet games open to anyone over the relay / straight
 	AutoFireToggle, // settings: auto fire on the aim / only with the FIRE button
 	GrassQuality, // settings: Index = EGrassQuality (High / Medium / Low / Lowest)
 	EnemyQuality, // settings: Index = EGraphicsQuality (Low / Medium / Highest)
 	TreeQuality,  // settings: Index = EGraphicsQuality (Low / Medium / Higher / Highest)
 	Resolution,   // settings: Index = EResolution (360p / 504p / 720p / 1080p / the screen's own)
 	AdaptiveToggle, // settings: fewer lines while the phone can't keep up
-	SettingsTab,  // settings: Index = ESettingsTab (General / Graphics)
+	SettingsTab,  // settings: Index = ESettingsTab
 	ShadowQuality,// settings: Index = EShadowQuality (Off / Low / High)
 	PostQuality,  // settings: Index = EPostQuality (Fast / High)
 	NextDay,      // end of day: next day
@@ -73,7 +74,7 @@ enum class EMenuButton : uint8
 	InfoNext,     // Info: next page / level range
 	Multi,        // survival screen: SURVIVAL MULTIPLAYER (host / join)
 	MultiHost,    // multiplayer screen: host a game on this phone
-	MultiJoin,    // multiplayer screen: type the host's IP
+	MultiJoin,    // multiplayer screen: Index 0 = type the host's IP (Wi-Fi), 1 = the code (internet)
 	ShopHeal,     // shop: +40% health
 	ShopMaxHealth,// shop: +10% max health
 	ShopCastleMap,// Castle Defence shop: the minimap
@@ -85,7 +86,10 @@ enum class EMenuButton : uint8
 	PhoneKeyboard, // code / save name: type it with the phone's own keyboard
 	ReplayDay1,   // Lake victory screen: play from day 1 keeping all weapons & money
 	DifficultyStart, // difficulty screen: the new game that asked for it begins
-	MultiMaps,    // multiplayer screen, HOST GAME: choose the map (MultiHost: Index = MultiRules::EMap)
+	MultiMaps,    // multiplayer screen, HOST GAME: Index 0 = Wi-Fi, 1 = internet; then choose the map (MultiHost: Index = MultiRules::EMap)
+	MultiPublic,  // map choice of HOST GAME: Index 1 = anyone can join, 0 = private (code)
+	JoinOpen,     // list of games: Index = into FInternetPlay / FWifiPlay GetGames()
+	JoinByCode,   // list of games: type the code of a private one
 	Labyrinth,       // extras / pause / victory: open the Labyrinth level grid
 	LabyrinthLevel,  // Labyrinth level grid / restart / play again: Index = level (1..TotalLevels)
 	Rate,            // settings / after some missions (Index 1): the game's page in Google Play
@@ -111,10 +115,11 @@ enum class EMenuButton : uint8
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, ExtrasLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps, LabyrinthCode, TutorialAsk, RateApp, CharacterCreator };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, OpenGames, ExtrasLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps, LabyrinthCode, TutorialAsk, RateApp,
+	JoinCode, CharacterCreator };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
-enum class ESettingsTab : uint8 { General, Graphics };
+enum class ESettingsTab : uint8 { General, Graphics, Multiplayer };
 
 /** Everything on screen, drawn with Canvas (no widget assets): game HUD, touch controls and the menus. */
 UCLASS()
@@ -163,8 +168,15 @@ public:
 	EMenuScreen GetScreen() const { return Screen; }
 	bool IsSettingsOpen() const { return Screen == EMenuScreen::Settings; }
 	/** Typing a save name, a code or a Test enemy count (taps and the real keyboard go to the text). */
-	bool IsTyping() const { return Screen == EMenuScreen::Save || Screen == EMenuScreen::Codes || Screen == EMenuScreen::TestCount || Screen == EMenuScreen::JoinIp || Screen == EMenuScreen::LabyrinthCode; }
+	bool IsTyping() const { return Screen == EMenuScreen::Save || Screen == EMenuScreen::Codes || Screen == EMenuScreen::TestCount || Screen == EMenuScreen::JoinCode || Screen == EMenuScreen::LabyrinthCode; }
 	FString& GetTyped() { return Typed; }
+	/** HOST GAME was tapped under INTERNET, not under SAME WI-FI (the map screen comes next). */
+	bool bHostInternet = false;
+	/** HOST GAME: anyone can join (true) or only with the code. */
+	bool bHostPublic = true;
+	/** MULTIPLAYER screen: why this phone is out of the game it joined. */
+	FString JoinError;
+	bool bShotGames = false; // screenshots: made-up games in the list
 	/** The longest name / code that can be typed. */
 	static constexpr int32 MaxTyped = 24;
 	/** LABYRINTH grid: refused taps on locked levels in a row (any change of screen starts them over). */
@@ -253,6 +265,7 @@ private:
 	void DrawSurvivalMaps();
 	/** MULTIPLAYER -> HOST GAME: the map to play on. */
 	void DrawMultiMaps();
+	void DrawOpenGames();
 	/** One map to choose: a picture with a line of text on it and its name under it (a tap = Which / Index). */
 	void DrawMapCard(const FBox2D& Card, const TCHAR* Texture, const FString& Name, const FString& Line, bool bOpen, EMenuButton Which, int32 Index, float NameScale, float LineScale);
 	/** Store version: LOCKED (last days + EXTRAS), the countdown and the payment button (DayLock). */
@@ -271,9 +284,6 @@ private:
 	void DrawCharacterCreator();
 	void DrawColorSwatch(const FBox2D& Rect, const FColor& SwatchColor, EMenuButton Which, int32 Index, bool bSelected, const TCHAR* Label = nullptr, bool bOriginalSplit = false);
 	/** This phone's address on the Wi-Fi (looked up once a few seconds). */
-	FString GetLocalIp();
-	FString CachedIp;
-	double CachedIpTime = -100.0;
 	/** SURVIVAL: the square field instead of the lake map, the player's dot and the creatures blinking on it. */
 	void DrawSurvivalMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	/** SURVIVAL 2: circular shattered ruined-arena minimap (pit, cover slabs, player & spear enemies). */

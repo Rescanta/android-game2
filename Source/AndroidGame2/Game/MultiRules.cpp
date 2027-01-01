@@ -31,9 +31,9 @@ MultiRules::EMap MultiRules::FromOption(const FString& Option)
 	return EMap::Nothingness;
 }
 
-FString MultiRules::HostOptions(EMap Map)
+FString MultiRules::HostOptions(EMap Map, bool bInternet, bool bPublic)
 {
-	return FString::Printf(TEXT("listen?NewGame?Survival?Multi?MultiMap=%s"), Get(Map).Option);
+	return FString::Printf(TEXT("listen?NewGame?Survival?Multi%s%s?MultiMap=%s"), bInternet ? TEXT("?Internet") : TEXT(""), bPublic ? TEXT("?Public") : TEXT("?Private"), Get(Map).Option);
 }
 
 bool MultiRules::InFogBand(const FVector2D& XY)
