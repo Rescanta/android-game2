@@ -11,6 +11,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Player/WeaponModels.h"
 #include "UI/FPSHUD.h"
+#include "World/CharacterPreviewRoom.h"
 #include "World/LakeWorld.h"
 #include "World/ShopRoomRules.h"
 
@@ -380,7 +381,46 @@ void AFPSCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float DeltaTime)
 		return;
 	}
 	PCOwner->GetViewportSize(W, H);
-	AShopRoom* Room = W > 0 && H > 0 ? AShopRoom::FindOrMake(GetWorld()) : nullptr;
+	if (W <= 0 || H <= 0)
+	{
+		return;
+	}
+	const bool bCharOpen = HUD->GetScreen() == EMenuScreen::CharacterCreator && GM->IsMenuVisible();
+	const bool bPrepareChar = bCharOpen || (HUD->GetScreen() == EMenuScreen::Multi && GM->IsMenuVisible());
+	if (bPrepareChar)
+	{
+		const FCharacterPageLayout Layout = FCharacterPageLayout::Compute(float(W), float(H), HUD->GetSafeLeft(), HUD->GetSafeRight());
+		if (ACharacterPreviewRoom* CharRoom = ACharacterPreviewRoom::FindOrMake(GetWorld()))
+		{
+			const bool bWasCharOpen = CharRoom->IsOpen();
+			if (bCharOpen)
+			{
+				if (AShopRoom* Shop = AShopRoom::Find(GetWorld()))
+				{
+					Shop->Close();
+				}
+				CharRoom->Open(Layout.ScreenWidthUnits(), Layout.StageCenterXUnits());
+				CharRoom->GetView(OutVT.POV);
+				if (!bWasCharOpen)
+				{
+					SetGameCameraCutThisFrame();
+				}
+				return;
+			}
+			CharRoom->Prepare(Layout.ScreenWidthUnits(), Layout.StageCenterXUnits());
+			CharRoom->Close();
+			if (bWasCharOpen)
+			{
+				SetGameCameraCutThisFrame();
+			}
+		}
+	}
+	else if (ACharacterPreviewRoom* CharRoom = ACharacterPreviewRoom::Find(GetWorld()); CharRoom && CharRoom->IsOpen())
+	{
+		CharRoom->Close();
+		SetGameCameraCutThisFrame();
+	}
+	AShopRoom* Room = AShopRoom::FindOrMake(GetWorld());
 	if (!Room)
 	{
 		return;

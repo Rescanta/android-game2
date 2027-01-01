@@ -48,7 +48,13 @@
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 #include "World/GrassField.h"
+#include "World/CharacterPreviewRoom.h"
+#include "Player/CharacterFigure.h"
+#include "Game/CharacterLook.h"
 #include "World/LakeWorld.h"
+#if WITH_EDITOR
+#include "ShaderCompiler.h"
+#endif
 
 bool ALakeShotDirector::bHideHud = true;
 
@@ -1688,6 +1694,43 @@ void ALakeShotDirector::Setup()
 			Shots.Add({ TEXT("31_shadows_meadow"), Look(W(Yard.ToWorld(10.f, 22.f), 6.f), W(Yard.ToWorld(25.f, 45.f), 0.f)) });
 		}
 	}
+	if (FString Wanted; FParse::Value(FCommandLine::Get(), TEXT("shots="), Wanted, false) && Wanted.Contains(TEXT("char")))
+	{
+		// Create a Character page shots (every outfit, every mask incl. Welding Mask, every helmet, tabs) +
+		// close-up weapon hand-grip checks (all 4 multiplayer weapons) + full head-to-toe in-game views (day, walk, night).
+		// Checked by name prefix ("char_") so MenuNames indices are never touched.
+		const TCHAR* const PageShots[] = {
+			TEXT("char_page_multi"),
+			TEXT("char_page_outfit"),
+			TEXT("char_page_hoodie_goggles"),
+			TEXT("char_page_army_gasmask"),
+			TEXT("char_page_tracksuit_hockey"),
+			TEXT("char_page_overalls_bandana"),
+			TEXT("char_page_balaclava"),
+			TEXT("char_page_cyber_visor"),
+			TEXT("char_page_welding"),
+			TEXT("char_page_faces"),
+			TEXT("char_grip_pistol"),
+			TEXT("char_grip_shotgun"),
+			TEXT("char_grip_wallgun"),
+			TEXT("char_grip_knife"),
+		};
+		for (int32 i = 0; i < UE_ARRAY_COUNT(PageShots); ++i)
+		{
+			FShot S{ PageShots[i], Spawn };
+			S.HudMode = 1;
+			S.Delay = 0.6f;
+			Shots.Add(S);
+		}
+		// Stand the showcase figure cleanly ON the bare dirt footpath (boots 100% unobstructed, fireplace nearby for night!).
+		const FVector FigFeet = W(Yard.ToWorld(5.0f, 12.6f), 0.f);
+		const FVector Aim = FigFeet + FVector(0.f, 0.f, 92.f);
+		Shots.Add({ TEXT("char_ingame_front"), Look(FigFeet + Front * 340.f + Side * 100.f + FVector(0, 0, 118.f), Aim) });
+		Shots.Add({ TEXT("char_ingame_side"),  Look(FigFeet + Side * 355.f + Front * 30.f + FVector(0, 0, 112.f), Aim) });
+		Shots.Add({ TEXT("char_ingame_back"),  Look(FigFeet - Front * 340.f - Side * 85.f + FVector(0, 0, 118.f), Aim) });
+		Shots.Add({ TEXT("char_ingame_walk"),  Look(FigFeet + Front * 220.f + Side * 280.f + FVector(0, 0, 112.f), Aim) });
+		Shots.Add({ TEXT("char_ingame_night"), Look(FigFeet + Front * 320.f + Side * 115.f + FVector(0, 0, 116.f), Aim) });
+	}
 	FString Only;
 	if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
 	{
@@ -1937,6 +1980,144 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		return;
 	}
 	bHideHud = Shot.HudMode == 0;
+	if (Shot.Name.StartsWith(TEXT("char_")))
+	{
+		ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+		AFPSHUD* HUD = PC->GetHUD<AFPSHUD>();
+		if ((Shot.Name.StartsWith(TEXT("char_page_")) || Shot.Name.StartsWith(TEXT("char_grip_"))) && GM && HUD)
+		{
+			bHideHud = false;
+			GM->ShowMenuCameraForShots();
+			if (Shot.Name == TEXT("char_page_multi"))
+			{
+				HUD->SetScreen(EMenuScreen::Multi);
+				return;
+			}
+			// Showcase looks covering all 5 outfits, all 5 helmets, all 7 masks + None, multiple faces, tabs & all 4 weapon grips.
+			struct FCharShotSpec { const TCHAR* Name; FCharacterLook Look; ECharacterTab Tab; int32 WeaponIdx; bool bCloseUp; float Yaw; };
+			auto Mk = [](uint8 O, uint8 T, uint8 P, uint8 Sk, uint8 F, uint8 M, uint8 H, uint8 HC, uint8 WC)
+			{
+				FCharacterLook L; L.Outfit = O; L.TopColor = T; L.TrousersColor = P; L.SkinColor = Sk; L.Face = F; L.Mask = M; L.Helmet = H; L.HelmetColor = HC; L.WeaponColor = WC; return L;
+			};
+			const FCharShotSpec Specs[] = {
+				{ TEXT("char_page_outfit"),           Mk(0, 0, 1, 2, 0, 0, 0, 0, 0), ECharacterTab::Outfit, 0, false, 162.f },
+				{ TEXT("char_page_hoodie_goggles"),   Mk(1, 3, 5, 6, 1, 5, 1, 1, 4), ECharacterTab::Mask,   1, true,  166.f },
+				{ TEXT("char_page_army_gasmask"),     Mk(2, 3, 4, 3, 2, 2, 2, 4, 5), ECharacterTab::Helmet, 1, true,  156.f },
+				{ TEXT("char_page_tracksuit_hockey"), Mk(3, 6, 6, 9, 3, 3, 3, 5, 8), ECharacterTab::Skin,   2, false, 164.f },
+				{ TEXT("char_page_overalls_bandana"), Mk(4, 2, 1, 1, 5, 4, 4, 7, 7), ECharacterTab::Weapon, 1, false, 155.f },
+				{ TEXT("char_page_balaclava"),        Mk(2, 4, 4, 4, 7, 1, 0, 2, 1), ECharacterTab::Mask,   0, true,  172.f },
+				{ TEXT("char_page_cyber_visor"),      Mk(1, 2, 4, 7, 2, 6, 4, 11, 7),ECharacterTab::Mask,   3, true,  170.f },
+				{ TEXT("char_page_welding"),          Mk(4, 8, 4, 5, 0, 7, 3, 5, 9), ECharacterTab::Mask,   2, true,  164.f },
+				{ TEXT("char_page_faces"),            Mk(0, 10, 4, 2, 4, 0, 2, 6, 6),ECharacterTab::Face,   0, true,  162.f },
+				// 3/4 side close-ups proving right & left fists are closed squarely round every multiplayer weapon grip:
+				{ TEXT("char_grip_pistol"),           Mk(0, 0, 1, 2, 0, 0, 0, 0, 0), ECharacterTab::Weapon, 0, true,  125.f },
+				{ TEXT("char_grip_shotgun"),          Mk(2, 3, 4, 3, 2, 0, 1, 0, 7), ECharacterTab::Weapon, 1, true,  120.f },
+				{ TEXT("char_grip_wallgun"),          Mk(3, 6, 6, 2, 3, 0, 3, 5, 8), ECharacterTab::Weapon, 2, true,  118.f },
+				{ TEXT("char_grip_knife"),            Mk(1, 2, 4, 5, 1, 0, 4, 7, 7), ECharacterTab::Weapon, 3, false, 132.f },
+			};
+			for (const FCharShotSpec& Sp : Specs)
+			{
+				if (Shot.Name == Sp.Name)
+				{
+					FCharacterLook::Get() = Sp.Look;
+					HUD->OpenCharacterCreator();
+					HUD->CharacterTab = Sp.Tab;
+					HUD->CharacterPreviewWeaponIdx = Sp.WeaponIdx;
+					HUD->bCharacterCloseUp = Sp.bCloseUp;
+					if (ACharacterPreviewRoom* Room = ACharacterPreviewRoom::FindOrMake(GetWorld()))
+					{
+						Room->SetLook(Sp.Look);
+						Room->SetPreviewWeapon(FCharacterLook::PreviewWeapon(Sp.WeaponIdx));
+						Room->SetCloseUp(Sp.bCloseUp, true);
+						Room->SetTurnYaw(Sp.Yaw);
+					}
+					break;
+				}
+			}
+			return;
+		}
+		if (Shot.Name.StartsWith(TEXT("char_ingame_")))
+		{
+			bHideHud = true;
+			if (HUD) { HUD->SetScreen(EMenuScreen::None); }
+			if (Model) { Model->SetActorHiddenInGame(true); }
+			for (AActor* Ex : Extras) { if (Ex) { Ex->SetActorHiddenInGame(true); } }
+			AFPSCharacter* Showcase = nullptr;
+			for (TActorIterator<AFPSCharacter> It(GetWorld()); It; ++It)
+			{
+				if (It->ActorHasTag(TEXT("CharShowcase")))
+				{
+					Showcase = *It;
+					break;
+				}
+			}
+			if (!Showcase)
+			{
+				const ALakeWorld* LakeW = ALakeWorld::Find(GetWorld());
+				const FLakeTerrain& Terr = LakeW->GetTerrain();
+				const FLakeTerrain::FFrame Yd = Terr.YardFrame();
+				auto WorldAt = [&](const FVector2D& XY) { return LakeW->GetActorLocation() + FVector(XY.X, XY.Y, Terr.Height(XY.X, XY.Y)) * 100.f; };
+				const FVector BaseFeet = WorldAt(Yd.ToWorld(6.f, 16.f));
+				const FVector FrontDir = (WorldAt(Yd.ToWorld(6.f, 12.f)) - BaseFeet).GetSafeNormal2D();
+				const FVector FigFeet = WorldAt(Yd.ToWorld(5.0f, 12.6f));
+				FActorSpawnParameters P;
+				P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+				Showcase = GetWorld()->SpawnActor<AFPSCharacter>(AFPSCharacter::StaticClass(), FigFeet + FVector(0.f, 0.f, 92.f), FrontDir.Rotation(), P);
+				if (Showcase)
+				{
+					Showcase->Tags.Add(TEXT("CharShowcase"));
+					Showcase->GetCharacterMovement()->DisableMovement();
+					FCharacterLook L;
+					L.Outfit = 2;        // Army Vest
+					L.TopColor = 0;      // Orange jacket
+					L.TrousersColor = 5; // Sand cargo/BDU trousers
+					L.SkinColor = 3;
+					L.Face = 2;          // Scarred
+					L.Mask = 2;          // Gas Mask
+					L.Helmet = 1;        // Tactical helmet
+					L.HelmetColor = 0;   // Olive
+					L.WeaponColor = 7;   // Gold shotgun!
+					Showcase->SetCharacterLookForPreview(L, EWeapon::Shotgun, /*bVisibleToOwner=*/true);
+				}
+			}
+			// Handle walking mid-stride pose & night sunstage lighting on the in-game showcase figure.
+			if (ALakeWorld* LakeW = ALakeWorld::Find(GetWorld()))
+			{
+				const int32 DesiredStage = Shot.Name == TEXT("char_ingame_night") ? 5 : 0;
+				if (LakeW->GetSunStage() != DesiredStage)
+				{
+					LakeW->SetSunStage(DesiredStage);
+				}
+			}
+			if (Showcase && Showcase->GetCharacterFigure())
+			{
+				UCharacterFigureComponent* Fig = Showcase->GetCharacterFigure();
+				Fig->UpdateWorldLighting(GetWorld());
+				if (Shot.Name == TEXT("char_ingame_walk"))
+				{
+					// Advance figure animation into a clear mid-stride walking pose!
+					for (int32 s = 0; s < 14; ++s)
+					{
+						Fig->UpdateAnimation(0.04f, 750.f, false, false, false);
+					}
+					// Pause showcase actor tick briefly so Tick(0 velocity) doesn't immediately blend the stride back to 0!
+					Showcase->SetActorTickEnabled(false);
+				}
+				else
+				{
+					Showcase->SetActorTickEnabled(true);
+					for (int32 s = 0; s < 10; ++s)
+					{
+						Fig->UpdateAnimation(0.08f, 0.f, false, false, false);
+					}
+				}
+			}
+			Camera->GetCameraComponent()->SetFieldOfView(50.f);
+			Camera->SetActorTransform(Shot.View);
+			PC->SetViewTarget(Camera);
+			return;
+		}
+	}
 	if (ALakeWorld* LakeW = ALakeWorld::Find(GetWorld()))
 	{
 		if (UBigCastleTorchesComponent* Torches = LakeW->GetBigCastleTorches())
@@ -3208,6 +3389,25 @@ void ALakeShotDirector::Tick(float DeltaSeconds)
 	if (!bCaptured && Shots[Index].Special >= 70 && Fighter.IsValid() && !Fighter->IsDead() && !Fighter->IsBlowLanding() && Timer > -4.f)
 	{
 		return;
+	}
+	if (!bCaptured && Shots[Index].Name.StartsWith(TEXT("char_")))
+	{
+#if WITH_EDITOR
+		if (GShaderCompilingManager && GShaderCompilingManager->IsCompiling())
+		{
+			GShaderCompilingManager->FinishAllCompilation();
+			Timer = 0.25f;
+			return;
+		}
+#endif
+		if ((Shots[Index].Name.StartsWith(TEXT("char_page_")) || Shots[Index].Name.StartsWith(TEXT("char_grip_")))
+			&& Shots[Index].Name != TEXT("char_page_multi"))
+		{
+			if (const ACharacterPreviewRoom* Room = ACharacterPreviewRoom::Find(GetWorld()); Room && !Room->IsDrawable() && Timer > -5.f)
+			{
+				return;
+			}
+		}
 	}
 	if (!bCaptured)
 	{

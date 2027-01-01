@@ -331,6 +331,8 @@ void AFPSPlayerController::OnClick()
 	{
 		const AFPSHUD* MouseHUD = GetHUD<AFPSHUD>();
 		bMouseSlider = MouseHUD && MouseHUD->IsSliderAt(FVector2D(X, Y));
+		bMouseSpin = MouseHUD && MouseHUD->IsCharacterSpinAt(FVector2D(X, Y));
+		MouseSpinLastX = X;
 		HandleMenuTap(FVector2D(X, Y));
 	}
 	else if (AFPSHUD* HUD = GetHUD<AFPSHUD>())
@@ -435,6 +437,9 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		break;
 	case EMenuButton::Multi:
 		HUD->SetScreen(EMenuScreen::Multi);
+		break;
+	case EMenuButton::MultiCharacter:
+		HUD->OpenCharacterCreator();
 		break;
 	case EMenuButton::MultiMaps:
 		HUD->SetScreen(EMenuScreen::MultiMaps);
@@ -621,7 +626,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 			HUD->SetScreen(EMenuScreen::LabyrinthLevels);
 			break;
 		}
-		if (HUD->GetScreen() == EMenuScreen::JoinIp || HUD->GetScreen() == EMenuScreen::MultiMaps)
+		if (HUD->GetScreen() == EMenuScreen::JoinIp || HUD->GetScreen() == EMenuScreen::MultiMaps || HUD->GetScreen() == EMenuScreen::CharacterCreator)
 		{
 			HUD->SetScreen(EMenuScreen::Multi);
 			break;
@@ -861,6 +866,10 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		HUD->SetNotice(TEXT("Custom music removed"), true);
 		break;
 	default:
+		if (HUD->GetScreen() == EMenuScreen::CharacterCreator && HUD->HandleCharacterButton(Tapped, Index))
+		{
+			break;
+		}
 		HUD->DragSlider(ScreenPos);
 		break;
 	}
@@ -1035,6 +1044,8 @@ void AFPSPlayerController::PollTouches()
 		{
 			AFPSHUD* HUD = GetHUD<AFPSHUD>();
 			bSliderTouch[i] = bMenu && HUD && HUD->IsSliderAt(Pos);
+			bSpinTouch[i] = bMenu && HUD && HUD->IsCharacterSpinAt(Pos);
+			SpinLastX[i] = Pos.X;
 			if (bMenu)
 			{
 				HandleMenuTap(Pos);
@@ -1058,6 +1069,11 @@ void AFPSPlayerController::PollTouches()
 				{
 					HUD->DragSlider(Pos); // dragging a settings slider
 				}
+				else if (HUD && bSpinTouch[i])
+				{
+					HUD->DragCharacterSpin(Pos.X - SpinLastX[i]);
+					SpinLastX[i] = Pos.X;
+				}
 			}
 			else if (!bPauseTouch[i])
 			{
@@ -1077,6 +1093,7 @@ void AFPSPlayerController::PollTouches()
 		if (!bDown)
 		{
 			bPauseTouch[i] = false;
+			bSpinTouch[i] = false;
 		}
 	}
 }
@@ -1191,14 +1208,24 @@ void AFPSPlayerController::PlayerTick(float DeltaTime)
 		TickBot();
 	}
 	PollTouches();
-	// Mouse: drag the settings sliders with the left button held.
+	// Mouse: drag the settings sliders or spin the 3D character with the left button held.
 	float MX = 0.f, MY = 0.f;
-	bMouseSlider &= IsInputKeyDown(EKeys::LeftMouseButton);
-	if (bMenu && bMouseSlider && GetMousePosition(MX, MY))
+	const bool bMouseDown = IsInputKeyDown(EKeys::LeftMouseButton);
+	bMouseSlider &= bMouseDown;
+	bMouseSpin &= bMouseDown;
+	if (bMenu && (bMouseSlider || bMouseSpin) && GetMousePosition(MX, MY))
 	{
 		if (AFPSHUD* HUD = GetHUD<AFPSHUD>())
 		{
-			HUD->DragSlider(FVector2D(MX, MY));
+			if (bMouseSlider)
+			{
+				HUD->DragSlider(FVector2D(MX, MY));
+			}
+			if (bMouseSpin)
+			{
+				HUD->DragCharacterSpin(MX - MouseSpinLastX);
+				MouseSpinLastX = MX;
+			}
 		}
 	}
 
@@ -1334,6 +1361,22 @@ void AFPSPlayerController::TickBot()
 	{
 		if (AFPSCharacter* C = GetPawn<AFPSCharacter>())
 		{
+			// Optional test flag (-mpbotpartner): briefly look at the other player for the first screenshot so both sides'
+			// offscreen captures clearly show the partner's created character & coloured weapon.
+			static const bool bLookPartner = FParse::Param(FCommandLine::Get(), TEXT("mpbotpartner"));
+			if (bLookPartner && BotTime >= 6.5f && BotTime <= 11.2f)
+			{
+				C->SelectSlot(GetNetMode() == NM_Client ? 2 : 0); // client holds Shotgun, host holds Pistol
+				for (TActorIterator<AFPSCharacter> It(GetWorld()); It; ++It)
+				{
+					if (*It != C && !It->IsDead())
+					{
+						SetControlRotation((It->GetActorLocation() + FVector(0.f, 0.f, 12.f) - C->GetPawnViewLocation()).Rotation());
+						bMouseFire = false;
+						return;
+					}
+				}
+			}
 			// Also a grenade every 4 s and the wall gun's wall once, on both sides.
 			if (int32(BotTime / 4.f) > int32((BotTime - GetWorld()->GetDeltaSeconds()) / 4.f) && C->ThrowGrenade())
 			{

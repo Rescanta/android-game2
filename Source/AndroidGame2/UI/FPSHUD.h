@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Game/CharacterLook.h"
 #include "Game/LabyrinthRules.h"
 #include "GameFramework/HUD.h"
 #include "Game/TestRules.h"
@@ -91,10 +92,24 @@ enum class EMenuButton : uint8
 	TutorialStart,   // the question before the first game, INFO, its end screen: play the tutorial
 	TutorialNo,      // the question: no, on with the new game
 	TutorialPlay,    // tutorial: START GAME (also leaves it before its end)
+	MultiCharacter,  // multiplayer screen: open Create a Character page
+	CharTab,         // Create a Character: Index = ECharacterTab
+	CharOutfit,      // Create a Character: Index = outfit
+	CharTopColor,    // Create a Character: Index = top cloth colour
+	CharTrousersColor,// Create a Character: Index = trousers cloth colour
+	CharSkinColor,   // Create a Character: Index = skin colour
+	CharFace,        // Create a Character: Index = face
+	CharMask,        // Create a Character: Index = mask (0 = none)
+	CharHelmet,      // Create a Character: Index = helmet style
+	CharHelmetColor, // Create a Character: Index = helmet colour
+	CharWeaponColor, // Create a Character: Index = weapon colour (0 = original)
+	CharPreviewWeapon,// Create a Character: Index = preview weapon (0..3)
+	CharRandom,      // Create a Character: randomize look
+	CharZoomToggle,  // Create a Character: toggle Full Body / Close Up
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, ExtrasLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps, LabyrinthCode, TutorialAsk };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, ExtrasLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps, LabyrinthCode, TutorialAsk, CharacterCreator };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
 enum class ESettingsTab : uint8 { General, Graphics };
@@ -115,6 +130,14 @@ public:
 	bool DragSlider(const FVector2D& ScreenPos);
 	/** A finger put down here takes hold of a slider (one that opened the screen by a button doesn't). */
 	bool IsSliderAt(const FVector2D& ScreenPos) const;
+	/** Create a Character page (UI/FPSHUDCharacter.cpp): open, button handling and drag-to-turn on the 3D figure. */
+	void OpenCharacterCreator();
+	bool HandleCharacterButton(EMenuButton Button, int32 Index);
+	bool IsCharacterSpinAt(const FVector2D& ScreenPos) const;
+	void DragCharacterSpin(float DeltaX);
+	ECharacterTab CharacterTab = ECharacterTab::Outfit;
+	int32 CharacterPreviewWeaponIdx = 0;
+	bool bCharacterCloseUp = false;
 	/** Does this button begin a new game of the Lake or Castle Defence? Then the DIFFICULTY screen comes first. Other modes are always
 	 *  at the default (user's wish); bModeHasDifficulty = ALakeGameMode::HasDifficulty (PLAY AGAIN starts the mode being played). */
 	static bool AsksDifficulty(EMenuButton Button, bool bModeHasDifficulty);
@@ -240,6 +263,9 @@ private:
 	void DrawMultiInfo(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	/** The HOST / JOIN screen (this phone's IP on it). */
 	void DrawMultiScreen();
+	/** Multiplayer Create a Character screen (UI/FPSHUDCharacter.cpp). */
+	void DrawCharacterCreator();
+	void DrawColorSwatch(const FBox2D& Rect, const FColor& SwatchColor, EMenuButton Which, int32 Index, bool bSelected, const TCHAR* Label = nullptr, bool bOriginalSplit = false);
 	/** This phone's address on the Wi-Fi (looked up once a few seconds). */
 	FString GetLocalIp();
 	FString CachedIp;
@@ -300,6 +326,7 @@ private:
 	EMenuScreen DifficultyFrom = EMenuScreen::None;
 	float DifficultyBefore = 0.f, EnemyCountBefore = 0.f, MoneyBefore = 0.f;
 	FBox2D PauseRect = FBox2D(ForceInit);
+	FBox2D CharacterStageRect = FBox2D(ForceInit);
 	EMenuScreen Screen = EMenuScreen::None;
 	FString Typed;
 	bool bShift = true;

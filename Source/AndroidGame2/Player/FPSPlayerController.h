@@ -97,7 +97,11 @@ private:
 	FTouchControls Touch;
 	bool bTouchDown[10] = {};
 	bool bSliderTouch[10] = {}; // fingers put down on a slider
+	bool bSpinTouch[10] = {};   // fingers put down on the Create a Character 3D preview
+	float SpinLastX[10] = {};
 	bool bMouseSlider = false;
+	bool bMouseSpin = false;
+	float MouseSpinLastX = 0.f;
 	bool bPauseTouch[10] = {}; // fingers that pressed the pause button
 	/** Presses seen per finger slot (InputTouch) and the count PollTouches last handled: a finger lifted and another
 	 *  put down in the same frame reuses the slot, which polling alone would read as one huge drag (camera jump). */

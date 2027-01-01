@@ -24,6 +24,8 @@
 #include "Enemy/EnemyCreature.h"
 #include "World/CastleLayout.h"
 #include "Player/WeaponModels.h"
+#include "Player/CharacterFigure.h"
+#include "World/CinematicShadows.h"
 #include "Player/WeaponPickup.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/RootMotionSource.h"
@@ -130,6 +132,10 @@ void AFPSCharacter::BeginPlay()
 			}
 		}
 		BuildThirdPersonBody();
+		if (IsLocallyControlled())
+		{
+			SyncLocalCharacterLook();
+		}
 	}
 }
 
@@ -137,70 +143,233 @@ void AFPSCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AFPSCharacter, Health);
+	DOREPLIFETIME(AFPSCharacter, RepCharacterLook);
+	DOREPLIFETIME(AFPSCharacter, RepHeldWeapon);
 }
 
 void AFPSCharacter::BuildThirdPersonBody()
 {
-	UStaticMesh* Cube = AEnemyBase::Shape(TEXT("Cube"));
-	UStaticMesh* Sphere = AEnemyBase::Shape(TEXT("Sphere"));
-	if (!Cube || !Sphere)
+	if (CharacterFigure)
 	{
 		return;
 	}
-	auto Tint = [this](const TCHAR* Base, const FLinearColor& Color) -> UMaterialInterface*
+	CharacterFigure = NewObject<UCharacterFigureComponent>(this, TEXT("CharacterFigure"));
+	CharacterFigure->SetupAttachment(GetCapsuleComponent());
+	CharacterFigure->SetRelativeLocation(FVector(0.f, 0.f, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
+	CharacterFigure->RegisterComponent();
+	CharacterFigure->Build(/*bInOwnerNoSee=*/true, /*bInStudioChannel1=*/false, /*bInCastShadow=*/true);
+	CharacterFigure->UpdateWorldLighting(GetWorld());
+	ApplyCharacterLook();
+	ApplyHeldWeapon();
+}
+
+void AFPSCharacter::SetCharacterLookForPreview(const FCharacterLook& Look, EWeapon Weapon, bool bVisibleToOwner)
+{
+	if (!CharacterFigure)
 	{
-		UMaterialInterface* M = AEnemyBase::LakeMaterial(Base);
-		if (!M)
-		{
-			return nullptr;
-		}
-		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, this);
-		D->SetVectorParameterValue(TEXT("Tint"), Color);
-		return D;
-	};
-	// Bright orange top, so the other player stands out against the grey floor and the creatures.
-	UMaterialInterface* Shirt = Tint(TEXT("MI_Cloth"), FLinearColor(1.f, 0.38f, 0.04f));
-	UMaterialInterface* Trousers = Tint(TEXT("MI_Cloth"), FLinearColor(0.06f, 0.08f, 0.2f));
-	UMaterialInterface* Skin = Tint(TEXT("MI_ClothWhite"), FLinearColor(0.95f, 0.68f, 0.52f));
-	UMaterialInterface* Dark = Tint(TEXT("MI_Cloth"), FLinearColor(0.03f, 0.03f, 0.03f));
-	BodyRoot = NewObject<USceneComponent>(this, TEXT("BodyRoot"));
-	BodyRoot->SetupAttachment(GetCapsuleComponent());
-	BodyRoot->SetRelativeLocation(FVector(0.f, 0.f, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
-	BodyRoot->RegisterComponent();
-	auto Part = [&](USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& Loc, const FVector& SizeCm)
+		CharacterFigure = NewObject<UCharacterFigureComponent>(this, TEXT("CharacterFigure"));
+		CharacterFigure->SetupAttachment(GetCapsuleComponent());
+		CharacterFigure->SetRelativeLocation(FVector(0.f, 0.f, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
+		CharacterFigure->RegisterComponent();
+		CharacterFigure->Build(!bVisibleToOwner, /*bInStudioChannel1=*/false, /*bInCastShadow=*/true);
+		CharacterFigure->UpdateWorldLighting(GetWorld());
+	}
+	FCharacterLook Clean = Look;
+	Clean.Sanitize();
+	RepCharacterLook = Clean.Pack();
+	RepHeldWeapon = uint8(FMath::Clamp(int32(Weapon), 0, int32(EWeapon::Count) - 1));
+	CharacterFigure->ApplyLook(Clean);
+	CharacterFigure->SetHeldWeapon(GetReplicatedHeldWeapon());
+	if (bVisibleToOwner)
 	{
-		UStaticMeshComponent* P = NewObject<UStaticMeshComponent>(this);
-		P->SetupAttachment(Parent);
-		P->SetStaticMesh(Mesh);
-		if (Mat)
+		// Hide the first-person view model permanently (as SetOnlyOwnerSee(true) does for remote viewers in real
+		// multiplayer) so preview & in-game shots show exactly what the other phone sees: one weapon in the figure's hands.
+		if (GunRoot)
 		{
-			P->SetMaterial(0, Mat);
+			TArray<USceneComponent*> GunChildren;
+			GunRoot->GetChildrenComponents(true, GunChildren);
+			for (USceneComponent* Child : GunChildren)
+			{
+				if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(Child))
+				{
+					P->SetOnlyOwnerSee(true);
+					P->SetHiddenInGame(true);
+				}
+			}
 		}
-		P->SetRelativeLocation(Loc);
-		P->SetRelativeScale3D(SizeCm / 100.f);
-		P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		P->SetOwnerNoSee(true);
-		P->bCastCinematicShadow = true; // the sun's real shadows: creatures, allies and the other player
-		P->RegisterComponent();
-		return P;
-	};
-	Part(BodyRoot, Cube, Trousers, FVector(0.f, -11.f, 45.f), FVector(16.f, 15.f, 90.f));
-	Part(BodyRoot, Cube, Trousers, FVector(0.f, 11.f, 45.f), FVector(16.f, 15.f, 90.f));
-	Part(BodyRoot, Cube, Shirt, FVector(0.f, 0.f, 122.f), FVector(26.f, 46.f, 66.f));
-	Part(BodyRoot, Sphere, Skin, FVector(0.f, 0.f, 168.f), FVector(28.f, 26.f, 30.f));
-	// Both arms forward, holding the gun at chest height.
-	Part(BodyRoot, Cube, Shirt, FVector(22.f, -18.f, 138.f), FVector(44.f, 12.f, 12.f));
-	Part(BodyRoot, Cube, Shirt, FVector(22.f, 18.f, 138.f), FVector(44.f, 12.f, 12.f));
-	BodyGun = NewObject<USceneComponent>(this, TEXT("BodyGun"));
-	BodyGun->SetupAttachment(BodyRoot);
-	BodyGun->SetRelativeLocation(FVector(46.f, 0.f, 140.f));
-	BodyGun->RegisterComponent();
-	Part(BodyGun, Cube, Dark, FVector(14.f, 0.f, 0.f), FVector(46.f, 7.f, 10.f));
+		TArray<UPrimitiveComponent*> Prims;
+		CharacterFigure->GetAllPrimitives(Prims);
+		for (UPrimitiveComponent* P : Prims)
+		{
+			P->SetOwnerNoSee(false);
+		}
+	}
+}
+
+void AFPSCharacter::SyncLocalCharacterLook()
+{
+	if (!bNetworked || !IsLocallyControlled() || bLocalLookSynced)
+	{
+		return;
+	}
+	bLocalLookSynced = true;
+	const FCharacterLook Local = FCharacterLook::LoadForPlay();
+	const uint64 Packed = Local.Pack();
+	const uint8 CurWeapon = uint8(FMath::Clamp(int32(Arsenal.GetCurrent()), 0, int32(EWeapon::Count) - 1));
+	ApplyViewModelWeaponColor(Local.WeaponColor);
+	UE_LOG(LogTemp, Log, TEXT("Multiplayer local look applied on %s: %s (weapon %s)"),
+		HasAuthority() ? TEXT("host") : TEXT("client"), *Local.Describe(), FWeaponSpec::Get(EWeapon(CurWeapon)).Name);
+	if (HasAuthority())
+	{
+		RepCharacterLook = Packed;
+		RepHeldWeapon = CurWeapon;
+		ApplyCharacterLook();
+		ApplyHeldWeapon();
+	}
+	else
+	{
+		RepCharacterLook = Packed;
+		RepHeldWeapon = CurWeapon;
+		ServerSetCharacterLook(Packed);
+		ServerSetHeldWeapon(CurWeapon);
+	}
+}
+
+void AFPSCharacter::SyncHeldWeapon()
+{
+	if (!bNetworked || !IsLocallyControlled())
+	{
+		return;
+	}
+	const uint8 W = uint8(FMath::Clamp(int32(Arsenal.GetCurrent()), 0, int32(EWeapon::Count) - 1));
+	if (HasAuthority())
+	{
+		if (RepHeldWeapon != W)
+		{
+			RepHeldWeapon = W;
+			ApplyHeldWeapon();
+		}
+	}
+	else
+	{
+		RepHeldWeapon = W;
+		ServerSetHeldWeapon(W);
+	}
+}
+
+void AFPSCharacter::ServerSetCharacterLook_Implementation(uint64 Packed)
+{
+	// Host validates & sanitizes every field sent by the joining phone.
+	const FCharacterLook Clean = FCharacterLook::Unpack(Packed);
+	RepCharacterLook = Clean.Pack();
+	ApplyCharacterLook();
+}
+
+void AFPSCharacter::ServerSetHeldWeapon_Implementation(uint8 Weapon)
+{
+	RepHeldWeapon = Weapon < uint8(EWeapon::Count) ? Weapon : uint8(EWeapon::Pistol);
+	ApplyHeldWeapon();
+}
+
+void AFPSCharacter::OnRep_CharacterLook()
+{
+	ApplyCharacterLook();
+}
+
+void AFPSCharacter::OnRep_HeldWeapon()
+{
+	ApplyHeldWeapon();
+}
+
+void AFPSCharacter::ApplyCharacterLook()
+{
+	const FCharacterLook Look = FCharacterLook::Unpack(RepCharacterLook);
+	if (CharacterFigure)
+	{
+		CharacterFigure->ApplyLook(Look);
+		CharacterFigure->UpdateWorldLighting(GetWorld());
+	}
+	if (bNetworked && !IsLocallyControlled() && RepCharacterLook != 0)
+	{
+		UE_LOG(LogTemp, Log, TEXT("Multiplayer partner look applied on %s: %s (weapon %s)"),
+			HasAuthority() ? TEXT("host") : TEXT("client"), *Look.Describe(), FWeaponSpec::Get(GetReplicatedHeldWeapon()).Name);
+	}
+}
+
+void AFPSCharacter::ApplyHeldWeapon()
+{
+	if (CharacterFigure)
+	{
+		CharacterFigure->SetHeldWeapon(GetReplicatedHeldWeapon());
+	}
+}
+
+void AFPSCharacter::ApplyViewModelWeaponColor(uint8 WeaponColor)
+{
+	if (!bMultiplayer && !bNetworked)
+	{
+		return; // single-player modes don't change
+	}
+	const uint8 CleanColor = WeaponColor < FCharacterLook::NumWeaponColors ? WeaponColor : 0;
+	if (AppliedViewWeaponColor == CleanColor || WeaponRoots.Num() == 0)
+	{
+		return;
+	}
+	AppliedViewWeaponColor = CleanColor;
+	const FWeaponModelKit Kit = UCharacterFigureComponent::MakeWeaponKit(this, CleanColor, /*bStudioLighting=*/false);
+	if (!Kit.IsValid())
+	{
+		return;
+	}
+	for (int32 i = 0; i < WeaponRoots.Num(); ++i)
+	{
+		USceneComponent* Root = WeaponRoots[i];
+		if (!Root)
+		{
+			continue;
+		}
+		TArray<USceneComponent*> OldParts;
+		Root->GetChildrenComponents(true, OldParts);
+		for (USceneComponent* C : OldParts)
+		{
+			if (IsValid(C))
+			{
+				C->DestroyComponent();
+			}
+		}
+		WeaponModels::Build(this, Root, EWeapon(i), Kit);
+		if (bNetworked)
+		{
+			TArray<USceneComponent*> NewParts;
+			Root->GetChildrenComponents(true, NewParts);
+			for (USceneComponent* C : NewParts)
+			{
+				if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(C))
+				{
+					P->SetOnlyOwnerSee(true);
+				}
+			}
+		}
+	}
+	MeatPivot = nullptr;
+	if (WeaponRoots.IsValidIndex(int32(EWeapon::Thighs)))
+	{
+		TArray<USceneComponent*> Parts;
+		WeaponRoots[int32(EWeapon::Thighs)]->GetChildrenComponents(true, Parts);
+		for (USceneComponent* P : Parts)
+		{
+			if (P->ComponentHasTag(WeaponModels::MeatTag))
+			{
+				MeatPivot = P;
+			}
+		}
+	}
+	ShowWeapon();
 }
 
 FVector AFPSCharacter::ThirdPersonMuzzle() const
 {
-	return BodyGun ? BodyGun->GetComponentTransform().TransformPosition(FVector(40.f, 0.f, 0.f)) : GetActorLocation() + FVector(0, 0, 50.f);
+	return CharacterFigure ? CharacterFigure->GetMuzzleWorldLocation() : GetActorLocation() + FVector(0, 0, 50.f);
 }
 
 void AFPSCharacter::OnRep_Health(float OldHealth)
@@ -231,9 +400,15 @@ void AFPSCharacter::Revive(const FTransform& Spawn)
 	Health = MaxHealth;
 	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 	ResetToSpawn(Spawn);
+	ApplyCharacterLook();
+	ApplyHeldWeapon();
 	if (!IsLocallyControlled())
 	{
 		ClientRevive(Spawn.GetLocation(), Spawn.Rotator().Yaw);
+	}
+	else
+	{
+		SyncHeldWeapon();
 	}
 }
 
@@ -241,6 +416,9 @@ void AFPSCharacter::ClientRevive_Implementation(FVector Location, float Yaw)
 {
 	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 	ResetToSpawn(FTransform(FRotator(0.f, Yaw, 0.f), Location));
+	ApplyCharacterLook();
+	ApplyHeldWeapon();
+	SyncHeldWeapon();
 }
 
 void AFPSCharacter::NewLevelRefill()
@@ -522,6 +700,7 @@ void AFPSCharacter::OnWeaponChanged()
 	bFirePressed = false;
 	UpdateJumpPerk();
 	ShowWeapon();
+	SyncHeldWeapon();
 }
 
 void AFPSCharacter::UpdateJumpPerk()
@@ -1022,6 +1201,16 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	ViewShake.Tick(DeltaSeconds);
+	if (bNetworked && IsLocallyControlled() && !bLocalLookSynced)
+	{
+		SyncLocalCharacterLook();
+	}
+	if (CharacterFigure)
+	{
+		const UCharacterMovementComponent* MoveComp = GetCharacterMovement();
+		CharacterFigure->UpdateAnimation(DeltaSeconds, GetVelocity().Size2D(), MoveComp && MoveComp->IsFalling(), IsDead(), /*bInStudio=*/false);
+		CinematicShadows::Mark(this);
+	}
 	UpdateSwimming(DeltaSeconds);
 	TickWire(DeltaSeconds);
 	TickDash(DeltaSeconds);

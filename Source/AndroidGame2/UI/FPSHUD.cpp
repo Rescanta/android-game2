@@ -997,13 +997,15 @@ void AFPSHUD::DrawMenu()
 	const bool bPaused = GM && GM->IsPaused();
 
 	const bool bBriefing = State == ELakeMatchState::Briefing;
-	FCanvasTileItem Dim(FVector2D::ZeroVector, FVector2D(W, H), FLinearColor(0.f, 0.f, 0.f, Screen == EMenuScreen::Shop ? 0.f : bDead || bPaused || bDayEnd || bBriefing || Screen != EMenuScreen::None ? 0.6f : 0.25f));
+	const bool bStudio3D = Screen == EMenuScreen::Shop || Screen == EMenuScreen::CharacterCreator;
+	FCanvasTileItem Dim(FVector2D::ZeroVector, FVector2D(W, H), FLinearColor(0.f, 0.f, 0.f, bStudio3D ? 0.f : bDead || bPaused || bDayEnd || bBriefing || Screen != EMenuScreen::None ? 0.6f : 0.25f));
 	Dim.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(Dim);
 	switch (Screen)
 	{
 	case EMenuScreen::Settings: DrawSettings(); return;
 	case EMenuScreen::Shop: DrawShop(); return;
+	case EMenuScreen::CharacterCreator: DrawCharacterCreator(); return;
 	case EMenuScreen::Load: DrawLoad(); return;
 	case EMenuScreen::Save:
 		DrawTextEntry(FString::Printf(TEXT("SAVE GAME  -  %s %d"), GM && GM->IsSurvival() ? TEXT("WAVE") : GM && GM->IsCastle() ? TEXT("DAY") : TEXT("MISSION"), GM ? (bDayEnd ? GM->GetDayClock().Day + 1 : GM->GetDayClock().Day) : 1),
@@ -4648,6 +4650,8 @@ void AFPSHUD::DrawMultiScreen()
 	NewGameRect = Host;
 	Y += Size.Y + Gap;
 	AddButton(FBox2D(FVector2D(W * 0.5f - Size.X * 0.5f, Y), FVector2D(W * 0.5f + Size.X * 0.5f, Y + Size.Y)), TEXT("JOIN GAME"), EMenuButton::MultiJoin, 0, false);
+	Y += Size.Y + Gap;
+	AddButton(FBox2D(FVector2D(W * 0.5f - Size.X * 0.5f, Y), FVector2D(W * 0.5f + Size.X * 0.5f, Y + Size.Y)), TEXT("CHARACTER"), EMenuButton::MultiCharacter, 0, false);
 	Y += Size.Y + Gap;
 	AddButton(FBox2D(FVector2D(W * 0.5f - Size.X * 0.5f, Y), FVector2D(W * 0.5f + Size.X * 0.5f, Y + Size.Y)), TEXT("BACK"), EMenuButton::Back, 0, false);
 	DrawNotice(H * 0.9f);

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "Game/CharacterLook.h"
 #include "Player/ViewShake.h"
 #include "Player/Weapons.h"
 #include "Player/Stamina.h"
@@ -28,6 +29,7 @@ class UStaticMesh;
 class AWeaponPickup;
 class AShotEffects;
 class AEnemyBase;
+class UCharacterFigureComponent;
 
 /** The player: first-person camera, 4 weapons (pistol, shock gun, shotgun, knife), health, walking and swimming. */
 UCLASS()
@@ -55,6 +57,13 @@ public:
 	bool IsNetworked() const { return bNetworked; }
 	/** SURVIVAL MULTIPLAYER square: the pistol never runs out (the HUD shows only its magazine). */
 	bool HasUnlimitedPistol() const { return bMultiplayer; }
+	/** Multiplayer character look & third-person figure (shared with Create a Character preview). */
+	FCharacterLook GetCharacterLook() const { return FCharacterLook::Unpack(RepCharacterLook); }
+	EWeapon GetReplicatedHeldWeapon() const { return EWeapon(FMath::Min<uint8>(RepHeldWeapon, uint8(EWeapon::Count) - 1)); }
+	UCharacterFigureComponent* GetCharacterFigure() const { return CharacterFigure; }
+	FVector GetThirdPersonMuzzle() const { return ThirdPersonMuzzle(); }
+	/** Tests & offscreen screenshots: show the third-person figure with Look and Weapon right now. */
+	void SetCharacterLookForPreview(const FCharacterLook& Look, EWeapon Weapon, bool bVisibleToOwner = false);
 	/** The host's creatures have broken this player's wall down: the other phone's copy goes too. */
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastWallDown();
@@ -398,6 +407,27 @@ private:
 	float Health = 240.f;
 	UFUNCTION()
 	void OnRep_Health(float OldHealth);
+	/** Packed FCharacterLook replicated to the other phone; host always unpacks & sanitizes client input. */
+	UPROPERTY(ReplicatedUsing = OnRep_CharacterLook)
+	uint64 RepCharacterLook = 0;
+	UFUNCTION()
+	void OnRep_CharacterLook();
+	UFUNCTION(Server, Reliable)
+	void ServerSetCharacterLook(uint64 Packed);
+	/** Currently held weapon (EWeapon) replicated as one byte so the other phone sees the real gun in hand. */
+	UPROPERTY(ReplicatedUsing = OnRep_HeldWeapon)
+	uint8 RepHeldWeapon = 0;
+	UFUNCTION()
+	void OnRep_HeldWeapon();
+	UFUNCTION(Server, Reliable)
+	void ServerSetHeldWeapon(uint8 Weapon);
+	void SyncLocalCharacterLook();
+	void SyncHeldWeapon();
+	void ApplyCharacterLook();
+	void ApplyHeldWeapon();
+	void ApplyViewModelWeaponColor(uint8 WeaponColor);
+	bool bLocalLookSynced = false;
+	uint8 AppliedViewWeaponColor = 0;
 	/** Joined phone: our shot hit this enemy; the host deals the damage (bHead: a headshot, x2). */
 	UFUNCTION(Server, Reliable)
 	void ServerHitEnemy(AEnemyBase* Enemy, float Damage, FVector_NetQuantizeNormal Dir, bool bHead);
@@ -431,13 +461,11 @@ private:
 	double LastGrenade = -10.0;
 	void RefillAll();
 	void AddDamageArrow(const FVector& From);
-	/** What the other player sees of us: a simple figure holding a gun (never drawn for ourselves). */
+	/** What the other player sees of us: the created 3D character holding their real weapon (never drawn for ourselves). */
 	void BuildThirdPersonBody();
 	FVector ThirdPersonMuzzle() const;
 	UPROPERTY(Transient)
-	TObjectPtr<USceneComponent> BodyRoot;
-	UPROPERTY(Transient)
-	TObjectPtr<USceneComponent> BodyGun;
+	TObjectPtr<UCharacterFigureComponent> CharacterFigure;
 	bool bNetworked = false;
 	/** SURVIVAL MULTIPLAYER square: pistol + knife + shotgun, the pistol never runs out. */
 	bool bMultiplayer = false;
