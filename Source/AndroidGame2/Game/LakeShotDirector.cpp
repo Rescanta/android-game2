@@ -402,7 +402,7 @@ void ALakeShotDirector::Setup()
 		// 8. Labyrinth Escaped Victory screen with finish time & NEW RECORD!
 		FShot Vic{ TEXT("88h_labyrinth_victory"), Start };
 		Vic.HudMode = 2;
-		Vic.MenuScreen = 46;
+		Vic.MenuScreen = 60;
 		Vic.Delay = 0.6f;
 		Shots.Add(Vic);
 
@@ -1235,8 +1235,8 @@ void ALakeShotDirector::Setup()
 	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
 		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_mission_11_free"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save"),
-		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play"), TEXT("19y_new_game_after_death"), TEXT("19z_special_instinct"), TEXT("19z2_special_rage"), TEXT("19z3_shop_no_upgrades"), TEXT("19z4_difficulty"), TEXT("19z5_difficulty_more"), TEXT("19z6_labyrinth_grid"), TEXT("19z7_multi"), TEXT("19z8_multi_maps"), TEXT("19z9_labyrinth_code"), TEXT("19za_labyrinth_all_open"), TEXT("19zb_main_menu"), TEXT("19zc_special_landmines"), TEXT("19zd_special_landmines_invisible"), TEXT("19zg_special_barrels"), TEXT("19zh_special_barrels_stay"), TEXT("19zi_tutorial_ask"),
-		TEXT("19zj_join_code"), TEXT("19zk_open_games"), TEXT("19zl_settings_multiplayer") };
+		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play"), TEXT("19y_new_game_after_death"), TEXT("19z_special_instinct"), TEXT("19z2_special_rage"), TEXT("19z3_shop_no_upgrades"), TEXT("19z4_difficulty"), TEXT("19z5_difficulty_more"), TEXT("19z6_labyrinth_grid"), TEXT("19z7_multi"), TEXT("19z8_multi_maps"), TEXT("19z9_labyrinth_code"), TEXT("19za_labyrinth_all_open"), TEXT("19zb_main_menu"), TEXT("19zc_special_landmines"), TEXT("19zd_special_landmines_invisible"), TEXT("19zg_special_barrels"), TEXT("19zh_special_barrels_stay"), TEXT("19zi_tutorial_ask"), TEXT("19zj_rate_app"), TEXT("19zk_settings_general"),
+		TEXT("19zl_join_code"), TEXT("19zm_open_games"), TEXT("19zn_settings_multiplayer") };
 	for (int32 Screen = 1; Screen <= UE_ARRAY_COUNT(MenuNames); ++Screen)
 	{
 		FShot M{ MenuNames[Screen - 1], Spawn };
@@ -2788,7 +2788,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					GM->ShowMenuCameraForShots(); // (alone; -storebuild: EXTRAS is there only once mission 4 is beaten, so again after a run of 19m)
 					HUD->SetScreen(EMenuScreen::None);
 				}
-				else if (M == 46)
+				else if (M == 60)
 				{
 					GM->SetLabyrinthPreviewForShots(LabyrinthRules::LevelOf(ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, true);
 					HUD->SetScreen(EMenuScreen::None);
@@ -2800,18 +2800,18 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					FGameSettings::Get().MoneyGain = M == 30 ? 0.f : -1.4f;
 					HUD->AskDifficulty(EMenuButton::NewGame, 0);
 				}
-				else if (M == 45)
+				else if (M == 47)
 				{
 					HUD->SetScreen(EMenuScreen::Settings);
 					HUD->SettingsTab = ESettingsTab::Multiplayer;
 				}
-				else if (M == 44)
+				else if (M == 46)
 				{
 					HUD->bShotGames = true;
 					HUD->bHostInternet = true;
 					HUD->SetScreen(EMenuScreen::OpenGames);
 				}
-				else if (M == 43)
+				else if (M == 45)
 				{
 					HUD->SetScreen(EMenuScreen::JoinCode);
 					for (const TCHAR* C = TEXT("4821"); *C; ++C)
@@ -2916,6 +2916,15 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				{
 					HUD->SetScreen(EMenuScreen::TutorialAsk);
 					UE_LOG(LogTemp, Display, TEXT("Tutorial check: would be offered %d"), ALakeGameMode::ShouldOfferTutorial());
+				}
+				else if (M == 43)
+				{
+					HUD->SetScreen(EMenuScreen::RateApp);
+				}
+				else if (M == 44)
+				{
+					HUD->SettingsTab = ESettingsTab::General;
+					HUD->SetScreen(EMenuScreen::Settings);
 				}
 				else if (M == 26)
 				{

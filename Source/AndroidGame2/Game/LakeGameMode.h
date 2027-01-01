@@ -383,6 +383,7 @@ public:
 	TArray<FLakeSaveEntry> GetSaves() const;
 	/** Screenshot tool: end the day now with some money to spend. */
 	void EndDayForShots(int32 Bonus) { Euros += Bonus; EndDay(); }
+	void EndCastleDayForTests(int32 Day) { CastleDay = Day; EndCastleDay(); }
 	int32 GetAliveEnemies() const;
 	int32 GetAlive(EEnemyKind Kind) const;
 	/** Living enemies of the level's waves (bCountsForLevel; not the archers in the hut). */
@@ -513,6 +514,8 @@ private:
 	void StartCastleDay(int32 Day);
 	/** The day's last wave is all dead: the shop (after day 3 / 5), VICTORY (day 9) or straight on to the next day. */
 	void EndCastleDay();
+	/** After a mission / castle day won: RATE THE GAME over its end screen, if it is time for that (RateApp::ShouldAsk). */
+	void AskForRating(int32 Day);
 	/** Day 4: the giant at the Great Hall's back gate (CastleSurvivalRules::GiantGateSpotXY). */
 	/** Where a giant (or the boss brute) of the castle appears: OutsideXY by the gate, or down in the cellar when the player
 	 *  is out there on the roof terrace. */

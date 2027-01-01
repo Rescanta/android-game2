@@ -1,6 +1,7 @@
 #include "Player/FPSPlayerController.h"
 #include "Net/InternetPlay.h"
 #include "Net/WifiPlay.h"
+#include "Store/RateApp.h"
 #include "Store/StoreBilling.h"
 #include "Game/LabyrinthRules.h"
 #include "Game/SurvivalMaps.h"
@@ -338,6 +339,22 @@ void AFPSPlayerController::OnClick()
 	else if (AFPSHUD* HUD = GetHUD<AFPSHUD>())
 	{
 		HandleMenuTap(HUD->GetPrimaryButtonCenter()); // gamepad / Enter: press the main button
+	}
+}
+
+void AFPSPlayerController::HandleRate(AFPSHUD& HUD, bool bFromPrompt)
+{
+	if (RateApp::OpenStorePage())
+	{
+		RateApp::SetAnswer(RateApp::EAnswer::Done); // (the game never learns whether stars were given: one visit is enough)
+		if (bFromPrompt)
+		{
+			HUD.SetScreen(EMenuScreen::None);
+		}
+	}
+	else
+	{
+		HUD.SetNotice(TEXT("Could not open Google Play"), false);
 	}
 }
 
@@ -682,6 +699,13 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		break;
 	case EMenuButton::BriefingContinue:
 		GM->ContinueFromBriefing();
+		break;
+	case EMenuButton::Rate:
+		HandleRate(*HUD, Index == 1);
+		break;
+	case EMenuButton::RateAnswer:
+		RateApp::SetAnswer(RateApp::EAnswer(Index));
+		HUD->SetScreen(EMenuScreen::None);
 		break;
 	case EMenuButton::HireAlly:
 	{
@@ -1498,6 +1522,9 @@ void AFPSPlayerController::HandleClientMenuTap(const FVector2D& ScreenPos)
 	{
 	case EMenuButton::Continue:
 		HUD->bClientMenu = false;
+		break;
+	case EMenuButton::Rate:
+		HandleRate(*HUD, false);
 		break;
 	case EMenuButton::Settings:
 		HUD->SetScreen(EMenuScreen::Settings);
