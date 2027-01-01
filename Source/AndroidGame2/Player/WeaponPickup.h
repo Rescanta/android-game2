@@ -58,7 +58,7 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<USceneComponent> Beacon;
 
-	/** Round sign on top of the beam with a black pictogram (silhouette) of the item; faces the player, grows with
+	/** Round sign on top of the beam with a coloured picture of the item; faces the player, grows with
 	 *  distance (PickupRules::SignScale). */
 	UPROPERTY(Transient)
 	TObjectPtr<USceneComponent> Sign;

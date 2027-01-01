@@ -1036,6 +1036,10 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 		UCharacterMovementComponent* Move = GetCharacterMovement();
 		const bool bRunningNow = !bSwimming && !IsDead() && Move->IsMovingOnGround() && GetVelocity().Size2D() > WalkSpeed * 0.5f;
 		Stamina.Tick(DeltaSeconds, bRunningNow);
+		if (IsPlanting())
+		{
+			Stamina.Energy = 1.f; // (the places may be far apart)
+		}
 		Move->MaxWalkSpeed = WalkSpeed * Stamina.SpeedFactor();
 	}
 
@@ -1067,6 +1071,11 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	const float AutoRange = Held == EWeapon::DarkLaser ? SpecialRules::DarkVisionCm : HeldSpec.AutoFireRangeCm(); // never at what can't be seen
 	const bool bPressed = bFirePressed;
 	bFirePressed = false;
+	MarkMessageLeft = FMath::Max(0.f, MarkMessageLeft - DeltaSeconds);
+	if (IsPlanting() && bPressed)
+	{
+		MarkMine();
+	}
 	TickEating(DeltaSeconds);
 	// Empty and FIRE is pressed: NO AMMO for as long as it is held. (After the last bullet not before its shot is over: a tap
 	// that fired it isn't a tap on an empty gun.)
@@ -1074,14 +1083,14 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 		&& (bPressed || bNoAmmo || Arsenal.State().Cooldown <= 0.f);
 	// One shot per press: holding FIRE must not let go of the wire again or swap straight back.
 	const bool bOncePerPress = Held == EWeapon::WireGun || Held == EWeapon::SwapGun || Held == EWeapon::Confusion || Held == EWeapon::Barrels;
-	bool bTrigger = bOncePerPress ? bPressed : bWantsFire && Held != EWeapon::Thighs;
+	bool bTrigger = !IsPlanting() && (bOncePerPress ? bPressed : bWantsFire && Held != EWeapon::Thighs);
 	NoRoomLeft = Held == EWeapon::Barrels ? FMath::Max(0.f, NoRoomLeft - DeltaSeconds) : 0.f;
 	if (FVector Spot; bTrigger && Held == EWeapon::Barrels && !IsDead() && Arsenal.State().CanFireNow())
 	{
 		bTrigger = FindBarrelSpot(Spot); // no barrel is lost where there is no room for it
 		NoRoomLeft = bTrigger ? 0.f : 1.2f;
 	}
-	const bool bAutoFire = !bWantsFire && !IsDead() && Arsenal.GetCurrent() != NoWeapon && FGameSettings::Get().bAutoFire
+	const bool bAutoFire = !bWantsFire && !IsDead() && !IsPlanting() && Arsenal.GetCurrent() != NoWeapon && FGameSettings::Get().bAutoFire
 		&& (!bNetworked || IsLocallyControlled())
 		&& HeldSpec.CanAutoFire() && Arsenal.State().CanFireNow() && IsAimingAtEnemy(AutoRange) && !IsBarrelInFrontOfGun(HeldSpec);
 	const bool bBlasterInHand = Arsenal.GetCurrent() == EWeapon::Blaster;
@@ -1123,7 +1132,7 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 	UpdateBolts(DeltaSeconds);
 	DrawWire(DeltaSeconds);
 	UpdateDarkness();
-	NearbyPickup = IsDead() ? nullptr : AWeaponPickup::FindInReach(GetWorld(), GetActorLocation());
+	NearbyPickup = IsDead() || IsPlanting() ? nullptr : AWeaponPickup::FindInReach(GetWorld(), GetActorLocation());
 
 	// Aiming: zoom in and bring the sights to the eye; the sniper hides its model behind the scope view.
 	// Reloading a gun with a scope: nothing to see through it, the view comes back from aiming. (Done here, after the shot: the last
@@ -2289,7 +2298,7 @@ void AFPSCharacter::PlayFootstep()
 
 float AFPSCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
-	if (IsDead() || DamageAmount <= 0.f || !HasAuthority())
+	if (IsDead() || DamageAmount <= 0.f || !HasAuthority() || IsPlanting())
 	{
 		return 0.f; // (a joined phone's health comes from the host)
 	}
@@ -2474,7 +2483,7 @@ void AFPSCharacter::UpdateSwimming(float DeltaSeconds)
 	const bool bOver = Lake->IsOverWater(FVector2D(L));
 	const bool bOnHouseRoof = Lake->IsOnHouseRoof(FVector(L.X, L.Y, Feet));
 	// Landmines on top of the brick house: instant explosion death.
-	if (LandmineWatch.Tick(DeltaSeconds, bOnHouseRoof))
+	if (LandmineWatch.Tick(DeltaSeconds, bOnHouseRoof && !IsPlanting()))
 	{
 		KilledByLandmine(FVector(L.X, L.Y, Feet + 15.f));
 		if (IsDead())
@@ -2484,7 +2493,7 @@ void AFPSCharacter::UpdateSwimming(float DeltaSeconds)
 	}
 	// The crocodile: 35 cm+ deep in the lake — bursts out and snaps, no escape. Not once it is out on land (Lake day 14).
 	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
-	const bool bCrocInLake = !GM || !GM->HasCrocodileLeftLake();
+	const bool bCrocInLake = !IsPlanting() && (!GM || !GM->HasCrocodileLeftLake());
 	if (bCrocHolding)
 	{
 		return; // frozen in its jaws
@@ -2600,7 +2609,77 @@ void AFPSCharacter::FireSwap(const FWeaponSpec& Spec)
 
 bool AFPSCharacter::FindBarrelSpot(FVector& OutBase) const
 {
-	return Camera && !bSwimming && ABarrel::FindSpot(this, Camera->GetComponentLocation(), Camera->GetForwardVector(), OutBase);
+	if (!Camera || bSwimming || !ABarrel::FindSpot(this, Camera->GetComponentLocation(), Camera->GetForwardVector(), OutBase))
+	{
+		return false;
+	}
+	// One that stays must not stand where the next mission starts.
+	const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	return !GM || !Lake || !GM->GetSpecialChoice().BarrelsStay() || FVector::Dist2D(OutBase, Lake->GetPlayerSpawnTransform().GetLocation()) >= BarrelRules::FromStartCm;
+}
+
+void AFPSCharacter::BeginPlanting()
+{
+	if (!IsPlanting())
+	{
+		KeptArsenal = Arsenal;
+	}
+	Arsenal = FArsenal::Empty();
+	Arsenal.SetPerk(EWeapon::Landmines, true);
+	Arsenal.SetSlot(0, EWeapon::Landmines);
+	Arsenal.SelectSlot(0);
+	MarkMessageLeft = 0.f;
+	WeaponsChanged();
+}
+
+void AFPSCharacter::EndPlanting()
+{
+	if (IsPlanting())
+	{
+		Arsenal = KeptArsenal.GetValue();
+		KeptArsenal.Reset();
+		MarkMessageLeft = 0.f;
+		WeaponsChanged();
+	}
+}
+
+void AFPSCharacter::MarkMine()
+{
+	ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	if (!GM || !Lake || !Camera)
+	{
+		return;
+	}
+	// The ground looked at, or looking up or at a wall, the ground below that place.
+	const FVector Start = Camera->GetComponentLocation(), Aim = Camera->GetForwardVector();
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(MineMark), false, this);
+	FHitResult Hit, Floor;
+	FVector At = Start + Aim * MineRules::MarkReachCm;
+	if (GetWorld()->LineTraceSingleByChannel(Hit, Start, At, ECC_Visibility, Params))
+	{
+		At = Hit.ImpactPoint;
+	}
+	if (!Hit.bBlockingHit || Hit.ImpactNormal.Z < 0.7f)
+	{
+		const FVector From = At - Aim * (Hit.bBlockingHit ? 40.f : 0.f);
+		if (GetWorld()->LineTraceSingleByObjectType(Floor, From, From - FVector(0, 0, 1500.f), FCollisionObjectQueryParams(ECC_WorldStatic), Params))
+		{
+			At = Floor.ImpactPoint;
+		}
+	}
+	const MineRules::ETap Done = GM->MarkMine(Lake->ToMetres(At));
+	const int32 Max = GM->GetMaxMarks(), N = GM->GetMineMarks().Num();
+	MarkMessage = Done == MineRules::ETap::Placed ? FString::Printf(TEXT("MARKED  %d / %d"), N, Max)
+		: Done == MineRules::ETap::Removed ? FString(TEXT("TAKEN BACK"))
+		: Done == MineRules::ETap::AllPlaced ? FString::Printf(TEXT("ALL %d ARE MARKED"), Max)
+		: FString(TEXT("NOT HERE"));
+	MarkMessageLeft = 1.5f;
+	if (AGameAudio* Audio = Done == MineRules::ETap::Placed || Done == MineRules::ETap::Removed ? AGameAudio::Get(GetWorld()) : nullptr)
+	{
+		Audio->PlayMineClick(At);
+	}
 }
 
 void AFPSCharacter::PutBarrel()
@@ -2628,15 +2707,25 @@ void AFPSCharacter::ShockBarrels(const FVector& Start, const FVector& Aim, float
 void AFPSCharacter::SwapPlaces(AEnemyBase* Enemy)
 {
 	const FVector Mine = GetActorLocation(), Theirs = Enemy->GetActorLocation();
+	const float MyYaw = Controller ? Controller->GetControlRotation().Yaw : GetActorRotation().Yaw;
+	const float TheirYaw = Enemy->GetActorRotation().Yaw;
+	const FVector AimInBody = Enemy->GetActorRotation().UnrotateVector(Enemy->GetAimPoint() - Theirs);
 	FVector MyNew, TheirNew;
 	SwapRules::NewCentres(Mine, GetSimpleCollisionHalfHeight(), Theirs, Enemy->GetSimpleCollisionHalfHeight(), MyNew, TheirNew);
 	if (Enemy->IsCarried())
 	{
 		Enemy->Release(FVector::ZeroVector); // snatched from the flyer's claws
 	}
-	// No sweep: each goes exactly where the other was, whatever is in between.
-	Enemy->SetActorLocation(TheirNew, false, nullptr, ETeleportType::TeleportPhysics);
-	SetActorLocation(MyNew, false, nullptr, ETeleportType::TeleportPhysics);
+	// No sweep: each goes exactly where the other was, whatever is in between, and faces the way the other did.
+	const FRotator TheirNewRot(0.f, MyYaw, 0.f);
+	Enemy->SetActorLocationAndRotation(TheirNew, TheirNewRot, false, nullptr, ETeleportType::TeleportPhysics);
+	SetActorLocationAndRotation(MyNew, FRotator(0.f, TheirYaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+	TurnLeft = 0.f; // (a 180 turn under way would turn the new view)
+	if (Controller)
+	{
+		const FVector Eye = Camera ? Camera->GetComponentLocation() : GetPawnViewLocation();
+		Controller->SetControlRotation(SwapRules::NewView(TheirYaw, Eye, TheirNew + TheirNewRot.RotateVector(AimInBody)));
+	}
 	bSwimming = false;
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->SetMovementMode(MOVE_Falling);

@@ -36,8 +36,10 @@ public:
 	static int32 Count(const UWorld* World);
 	/** Is Where true for one of them? */
 	static bool Any(const UWorld* World, TFunctionRef<bool(const ABarrel&)> Where);
-	/** Takes all of them away without a bang (a new mission). */
-	static void RemoveAll(UWorld* World);
+	/** Takes all of them away without a bang (a new mission), or only those that were about to go off. */
+	static void RemoveAll(UWorld* World, bool bOnlyStruck = false);
+	/** Those that stand there unhurt, for the save and Place: the foot of each (X, Y, Z) and its damage (W). */
+	static TArray<FVector4> Standing(const UWorld* World);
 
 	/** The middle of the barrel. */
 	FVector GetMiddle() const;

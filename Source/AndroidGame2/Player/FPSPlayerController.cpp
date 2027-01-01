@@ -574,12 +574,16 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	case EMenuButton::SpecialItem:
 		HUD->bSpecialNone = Index >= SpecialRules::NumItems;
 		HUD->SpecialPicked = HUD->bSpecialNone ? NoWeapon : SpecialRules::Item(Index);
+		HUD->SpecialWay = 0;
+		break;
+	case EMenuButton::SpecialWay:
+		HUD->SpecialWay = Index;
 		break;
 	case EMenuButton::PhoneKeyboard:
 		PhoneKeyboard::Open(this, HUD->GetScreen() == EMenuScreen::Save ? TEXT("Type a name for this save") : TEXT("Type a code"), HUD->GetTyped());
 		break;
 	case EMenuButton::SpecialPlan:
-		GM->ChooseSpecial(SpecialRules::EPlan(Index), HUD->SpecialPicked);
+		GM->ChooseSpecial(SpecialRules::EPlan(Index), HUD->SpecialPicked, HUD->SpecialWay);
 		break;
 	case EMenuButton::Back:
 		if (HUD->GetScreen() == EMenuScreen::Difficulty)
@@ -634,21 +638,6 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		break;
 	case EMenuButton::BriefingContinue:
 		GM->ContinueFromBriefing();
-		break;
-	case EMenuButton::MineMap:
-		if (HUD->TapMineMap(ScreenPos) && Audio)
-		{
-			Audio->PlayShop(AGameAudio::EShopSound::Upgrade); // clank
-		}
-		break;
-	case EMenuButton::MineWhole:
-		HUD->bMineZoom = false;
-		break;
-	case EMenuButton::MineClear:
-		GM->ClearMines();
-		break;
-	case EMenuButton::MineStart:
-		GM->FinishMines();
 		break;
 	case EMenuButton::HireAlly:
 	{
@@ -769,7 +758,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		Settings.Save();
 		break;
 	case EMenuButton::DifficultyDefault:
-		Settings.ResetDifficulty();
+		Index == 1 ? Settings.ResetMoney() : Settings.ResetDifficulty();
 		Settings.Save();
 		break;
 	case EMenuButton::AutoFireToggle:
@@ -1165,10 +1154,17 @@ void AFPSPlayerController::OnGrenade()
 
 void AFPSPlayerController::OnDetonate()
 {
-	if (AFPSCharacter* C = GetPawn<AFPSCharacter>(); C && !bMenu)
+	AFPSCharacter* C = GetPawn<AFPSCharacter>();
+	if (!C || bMenu)
 	{
-		C->DetonateC4();
+		return;
 	}
+	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); GM && GM->IsPlanting())
+	{
+		GM->FinishPlanting(); // the same button is DONE then
+		return;
+	}
+	C->DetonateC4();
 }
 
 void AFPSPlayerController::PlayerTick(float DeltaTime)
@@ -1261,10 +1257,10 @@ void AFPSPlayerController::PlayerTick(float DeltaTime)
 	{
 		C->ThrowGrenade();
 	}
-	Touch.SetDetonateAvailable(AExplosive::CountC4(GetWorld()) > 0);
+	Touch.SetDetonateAvailable(C->IsPlanting() || AExplosive::CountC4(GetWorld()) > 0);
 	if (Touch.ConsumeDetonate())
 	{
-		C->DetonateC4();
+		OnDetonate();
 	}
 	Touch.SetTakeAvailable(C->GetPickupInReach() != nullptr);
 	if (Touch.ConsumeTake())

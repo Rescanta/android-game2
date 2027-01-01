@@ -102,16 +102,11 @@ void AWeaponPickup::BuildPictogram(const FWeaponModelKit& Kit)
 {
 	DestroyPickupTree(Pictogram);
 	Pictogram = nullptr;
-	if (!Sign || !Kit.Black)
+	if (!Sign)
 	{
 		return;
 	}
-	// The item's own model, all black and seen from the side = its silhouette, fitted into the plate.
-	FWeaponModelKit Ink = Kit;
-	Ink.Metal = Ink.Wood = Ink.Flash = Ink.Glow = Ink.Red = Ink.RedGlow = Ink.FireCore = Ink.FireOuter = Ink.White = Ink.Orange =
-		Ink.Olive = Ink.Putty = Ink.Dynamite = Ink.Spark = Ink.PinkGlow = Ink.Purple = Ink.Meat = Ink.Crust =
-		Ink.Steel = Ink.Polymer = Ink.Brass = Ink.Copper = Ink.OliveMetal = Kit.Black;
-	Ink.Barrel = nullptr;
+	// The item's own model in bright colours (user's wish), seen from the side, fitted into the plate.
 	Pictogram = NewObject<USceneComponent>(this);
 	Pictogram->SetupAttachment(Sign);
 	Pictogram->SetRelativeRotation(FRotator(0.f, 90.f, 0.f)); // model X (muzzle) -> along the plate, model Y -> towards the viewer
@@ -119,7 +114,7 @@ void AWeaponPickup::BuildPictogram(const FWeaponModelKit& Kit)
 	USceneComponent* Model = NewObject<USceneComponent>(this);
 	Model->SetupAttachment(Pictogram);
 	Model->RegisterComponent();
-	WeaponModels::Build(this, Model, Weapon, Ink);
+	WeaponModels::Build(this, Model, Weapon, Kit.InSignColours(this));
 
 	FBox Box(ForceInit);
 	TArray<USceneComponent*> Parts;
@@ -137,7 +132,7 @@ void AWeaponPickup::BuildPictogram(const FWeaponModelKit& Kit)
 		return;
 	}
 	const FVector Size = Box.GetSize();
-	const float Fit = PickupRules::SignDiameter * 0.72f / FMath::Max(1.f, FMath::Max(Size.X, Size.Z));
+	const float Fit = PickupRules::SignDiameter * 0.84f / FMath::Max(1.f, FMath::Max(Size.X, Size.Z));
 	Pictogram->SetRelativeScale3D(FVector(Fit));
 	Model->SetRelativeLocation(-Box.GetCenter());
 	// Just in front of the plate (the model's depth is model Y, which now points along the sign's X).

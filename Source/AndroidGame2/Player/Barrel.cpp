@@ -34,6 +34,7 @@ ABarrel::ABarrel()
 	if (UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, BarrelRules::MeshPath))
 	{
 		Look->SetStaticMesh(Mesh);
+		Look->SetRelativeScale3D(FVector(BarrelRules::Size));
 	}
 	else
 	{
@@ -189,15 +190,36 @@ bool ABarrel::Any(const UWorld* World, TFunctionRef<bool(const ABarrel&)> Where)
 	return false;
 }
 
-void ABarrel::RemoveAll(UWorld* World)
+void ABarrel::RemoveAll(UWorld* World, bool bOnlyStruck)
 {
 	if (World)
 	{
 		for (TActorIterator<ABarrel> It(World); It; ++It)
 		{
-			It->Destroy();
+			if (!bOnlyStruck || It->IsStruck())
+			{
+				It->Destroy();
+			}
 		}
 	}
+}
+
+TArray<FVector4> ABarrel::Standing(const UWorld* World)
+{
+	TArray<FVector4> Out;
+	if (World)
+	{
+		for (TActorIterator<ABarrel> It(World); It; ++It)
+		{
+			if (!It->bExploded && !It->IsStruck())
+			{
+				// (One just put down hasn't dropped its last few centimetres yet.)
+				const float Foot = BarrelRules::HeightCm * 0.5f + (It->bStanding ? 0.f : BarrelRules::DropCm);
+				Out.Add(FVector4(It->GetMiddle() - FVector(0, 0, Foot), It->Damage));
+			}
+		}
+	}
+	return Out;
 }
 
 float ABarrel::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)

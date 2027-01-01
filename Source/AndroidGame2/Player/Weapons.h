@@ -37,7 +37,7 @@ enum class EWeapon : uint8
 	Dash,           // special, never in a slot: a button that shoots the player forward (DashRules)
 	Instinct,       // special, never in a slot, all 14 days: health comes back, the map shows every enemy; no upgrades (InstinctRules)
 	Rage,           // special, never in a slot: enemies close by raise the player's damage (RageRules)
-	Landmines,      // special, never in a slot, missions 1-11: 5 mines a mission, laid on a map before it (MineRules, ALandmine)
+	Landmines,      // special, never in a slot, missions 1-11: places marked on foot before each mission, mines there in the next one (MineRules, ALandmine)
 	Barrels,        // special: 6 red barrels a day to put down; one blows up when anything hits it (BarrelRules)
 	Count
 };
@@ -251,7 +251,7 @@ struct ANDROIDGAME2_API FArsenal
 	bool bInstinct = false;
 	/** Enemies close by raise the damage (RageRules). */
 	bool bRage = false;
-	/** Before every mission the player lays landmines (MineRules). */
+	/** Before every mission the player marks places for landmines (MineRules). */
 	bool bLandmines = false;
 	/** Special items that are never in a slot, just had or not. */
 	static bool IsPerk(EWeapon Weapon) { return Weapon == EWeapon::JumpBoots || Weapon == EWeapon::Dash || Weapon == EWeapon::Instinct || Weapon == EWeapon::Rage || Weapon == EWeapon::Landmines; }
@@ -346,7 +346,7 @@ namespace PickupRules
 	/** How close (cm, 2D) the player must be for the TAKE button to appear. */
 	constexpr float TakeRadius = 260.f;
 	/** A pick-up always shines a column of light (BeaconHeight tall, BeaconDiameter across), near or far, topped by a
-	 *  round sign with a pictogram (silhouette) of the item that turns to face the player. */
+	 *  round sign with a coloured picture of the item that turns to face the player. */
 	constexpr float BeaconHeight = 150.f;
 	constexpr float BeaconDiameter = 100.f;
 	/** Sign plate diameter (cm) up close, gap between the beam top and the sign. */

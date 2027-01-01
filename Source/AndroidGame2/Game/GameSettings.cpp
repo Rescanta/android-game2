@@ -60,6 +60,13 @@ void FGameSettings::SetEnemyCountFromSlider(float T)
 	Clamp();
 }
 
+void FGameSettings::SetMoneyFromSlider(float T)
+{
+	const float V = FMath::Lerp(MinMoneyGain, MaxMoneyGain, FMath::Clamp(T, 0.f, 1.f));
+	MoneyGain = FMath::RoundToFloat(V * 10.f) / 10.f;
+	Clamp();
+}
+
 FString FGameSettings::OffsetLabel(float V)
 {
 	if (FMath::Abs(V) < 0.05f)
@@ -441,6 +448,7 @@ void FGameSettings::Clamp()
 	Sensitivity = FMath::Clamp(Sensitivity, MinSensitivity, MaxSensitivity);
 	Difficulty = FMath::Clamp(Difficulty, MinDifficulty, MaxDifficulty);
 	EnemyCount = FMath::Clamp(EnemyCount, 0.f, MaxEnemyCount);
+	MoneyGain = FMath::Clamp(MoneyGain, MinMoneyGain, MaxMoneyGain);
 	Grass = EGrassQuality(FMath::Clamp(int32(Grass), 0, int32(EGrassQuality::Count) - 1));
 	Enemies = EGraphicsQuality(FMath::Clamp(int32(Enemies), 0, int32(EGraphicsQuality::Count) - 1));
 	if (Enemies == EGraphicsQuality::Higher) { Enemies = EGraphicsQuality::Highest; } // (they have no HIGHER)
@@ -475,6 +483,7 @@ void FGameSettings::Load()
 	GConfig->GetFloat(Section, TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("Difficulty"), Difficulty, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("EnemyCount"), EnemyCount, GGameUserSettingsIni);
+	GConfig->GetFloat(Section, TEXT("MoneyGain"), MoneyGain, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("bAdaptive"), bAdaptive, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("bAutoFire"), bAutoFire, GGameUserSettingsIni);
 	int32 GrassInt = int32(Grass);
@@ -546,6 +555,7 @@ void FGameSettings::Save() const
 	GConfig->SetFloat(Section, TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("Difficulty"), Difficulty, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("EnemyCount"), EnemyCount, GGameUserSettingsIni);
+	GConfig->SetFloat(Section, TEXT("MoneyGain"), MoneyGain, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("bAdaptive"), bAdaptive, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("bAutoFire"), bAutoFire, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Grass"), int32(Grass), GGameUserSettingsIni);

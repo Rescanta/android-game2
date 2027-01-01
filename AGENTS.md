@@ -258,7 +258,8 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   SURVIVAL screen: FOG / RUINS cards with the record on top of the picture (greyed out while locked) + MULTIPLAYER with its record.
 - **DIFFICULTY screen** (`EMenuScreen::Difficulty`, `AFPSHUD::DrawDifficulty / AskDifficulty / AsksDifficulty`): the first thing after NEW GAME, PLAY AGAIN, mission 1 with the gear kept and CASTLE DEFENCE;
   ONLY the Lake and Castle Defence have a difficulty (user's wish): SURVIVAL maps, MULTIPLAYER, LABYRINTH and TEST never ask and always play at the default (`ALakeGameMode::HasDifficulty` -> `FGameSettings::bDifficultyApplies`, which holds both scales at 1x). Not in SETTINGS or the main menu. Kept in every save (`FLakeSaveEntry::StoreDifficulty`; a load brings it back).
-  Two sliders with plain numbers, never a % (user's wish): ENEMY HEALTH AND DAMAGE -2.0..+2.0 (`FGameSettings::Difficulty`, + DEFAULT button) and
+  MONEY GAINED -2.0..+1.0 (user's wish; `FGameSettings::MoneyGain / MoneyScale`): a kill pays a third .. twice as much; the SCORE doesn't change with it. All three start at 0 = as ever.
+  Sliders with plain numbers, never a % (user's wish): ENEMY HEALTH AND DAMAGE -2.0..+2.0 (`FGameSettings::Difficulty`, + DEFAULT button) and
   ENEMY COUNT 0.0..2.0 with a warning (maybe impossible to play, can lag) (`FGameSettings::EnemyCount`, steps of 0.1, `EnemyCountScale` 1x .. 3x). Shots `19z4*`, `19z5*`. A slider only follows a finger put down on it (`IsSliderAt`). The count
   scales every wave of those two modes (`LevelPlans::Scaled` same mix and number of waves, castle `WaveCount`), also in the
   briefings / INFO. Not scaled: bosses, the castle's gate giants / fire breathers, hut archers, night spiders, snakes, mosquitoes.
@@ -429,8 +430,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   RIFLE (`EWeapon::Rifle`): the game's very first gun brought back, same model; 10-round magazine, 96 damage (sniper 160), 200 in all, zoom without a scope.
   Shop BUY: 3 columns of 5. Saves mark empty slots 255 (`FLakeSaveEntry::IsSlotFilled`: older saves
   used the weapon count of their day, so adding a weapon at the end of `EWeapon` stays safe). On the ground: walk up -> big TAKE button -> into a free slot, else it replaces the weapon in hand, the
-  old one is left there (`AWeaponPickup`; each always shines a column of light topped by a round sign with a black
-  silhouette pictogram of the item, facing the player and growing with distance, `PickupRules::SignScale`).
+  old one is left there (`AWeaponPickup`; each always shines a column of light topped by a round sign with a
+  picture of the item in strong colours (user's wish; its model in `FWeaponModelKit::InSignColours`), facing the player and growing with distance, `PickupRules::SignScale`).
+  GIANTS SHAKE THE GROUND (user's wish; `GiantShake`, `AEnemyCreature::ShakeGround`, tests `Enemy.GiantShake*`): the view shakes a little with every step of a RUNNING giant within 28 m, much more when his club lands within 35 m.
   GIANTS CLEAR THEIR WAY (`AEnemyCreature::FindObstacle / StrikeObstacle`; the boss brute with his axe too): a wall-gun wall
   comes down after 3 blows (`WallRules::GiantStrikes`, `AWallBlock::Strike`), a tree after 1 (`ALakeWorld::FellTree`:
   every tree with a trunk collider is in `FellableTrees`; the tree, its trunk and its drawn shadow go (repainted in the
@@ -457,7 +459,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   4 CONFUSION GUN (1 shot a day; only upgrade = TOTAL BULLETS, +1 shot a day for 30000 € each time, `Shop::ConfusionUpgradeCost`: `AEnemyBase::Confuse`: until it dies the enemy fights the others, 4x damage, and they fight it; still counts, so the player must
   finish it; pink stars, green crosshair, no auto fire at it), 5 WIRE GUN (30 m, pulls straight there at 24 m/s, FIRE lets go; upgrade = WIRE LENGTH; trees are solid only as a 3 m
   trunk, so it finds branches and leaves in baked shapes, `World/TreeShapes` made by `tools/art/tree_shapes.py`, `ALakeWorld::TraceTrees`), 6 DEATH KNIFE (kills
-  anything), 7 SWAP GUN (10 big white balls a day; player and enemy change places), 8 DARK LASER (endless; only 10 m can be seen while it is in hand, `UpdateDarkness`: spheres of dark round
+  anything), 7 SWAP GUN (10 big white balls a day; player and enemy change places AND the way they face, user's wish: who faced each other still do; `SwapRules::NewView`), 8 DARK LASER (endless; only 10 m can be seen while it is in hand, `UpdateDarkness`: spheres of dark round
   the camera), 9 HEADHUNTER (half a pistol, no upgrades, +1 damage for good per headshot kill, `FArsenal::HeadhunterBonus`), 10 JUMP BOOTS (3x height + double jump, no slot),
   11 CHICKEN THIGHS (5 a day, hold FIRE 4 s each = +50 health; can't be sold or left for another weapon, `FArsenal::IsBoundItem`),
   DASH (`DashRules`, no slot (`FArsenal::IsPerk`, like the boots): DASH button left of AIM / C key / right shoulder; 9 m level ahead in 0.22 s, ground or air, every 3 s;
@@ -466,14 +468,18 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   no upper limit; applied to everything the player does in `AEnemyBase::TakeDamage`; "+N%" big in the top middle, white with a red edge,
   INSTINCT (`InstinctRules`, perk; ALL 14 days, `SpecialRules::LastOwnDay` / `EPlan::OwnDays`, never on the ground): +6 health/s, only +1 while health is low (`MusicRules::IsLowHealth`, `InstinctRules::PerSecond`), the minimap always there with every enemy;
   the price, written big on its screen: NO weapon upgrades all game (`FArsenal::CanUpgrade`; those kept for PLAY DAY 1 are paid back, `Shop::RefundUpgrades`; magazines are still sold).
-  LANDMINES (user's wish; `MineRules`, perk; always missions 1-11 (`LastOwnDay`), never on the ground): after each of these missions' briefing a map (`EMenuScreen::Mines`, `UI/FPSHUDMines.cpp`; ground picture painted from the terrain's numbers, `UI/LakePlan`): choose 5 places,
-  the first tap zooms in there, the second is the exact place, a tap on a mine takes it away (`ALakeGameMode::TapMine / FinishMines / LayMines`; the last mission's places are proposed again, kept in the save as `MineSpots`; not in water, fog or within 4 m of the start; out of stones and trunks, `ALandmine::FindSpot`).
+  TWO WAYS for LANDMINES and BARRELS (user's wish, 1 Jan 2027; `FChoice::Way`, `SpecialRules::HasWays`, chosen on the item's own screen, kept in the save as `SpecialWay`).
+  LANDMINES (`MineRules`, perk; never on the ground): before each of missions 1-10 (`FChoice::PlantsOn`), after the briefing (and HOW TO PLAY), the player WALKS the empty map with nothing but landmines in hand and MARKS places with FIRE
+  (again on a mark = taken back), then DONE (the DETONATE button / F) -> back at the start, the mission begins: `ELakeMatchState::Planting`, `ALakeGameMode::BeginPlanting / MarkMine / FinishPlanting` (`StartDay` once more), `AFPSCharacter::BeginPlanting`
+  (own weapons kept aside, nothing hurts), texts `UI/FPSHUDMines.cpp`. THE MINES LIE THERE IN THE NEXT MISSION, so in 2-11. `MineMarks` = marked for the next, `MineSpots` = lie in this one (`MinesOn`, kept in the save as `MinePlaces`, metres + the floor's height).
+  Way 0: 5 VISIBLE ones (red light, yellow dots on the minimap, which is shown as long as they lie), never more than 5 at once, last places proposed again. Way 1: 4 more each mission, INVISIBLE to everybody, not on the map either; those that didn't go off stay;
+  stepped on: a click (`SoundSynth::MineClick`), and it goes off with that one's next step (60 cm, at least 0.25 s later; `ALandmine::TickHidden`).
   `Player/Landmine`: goes off when ANYBODY steps on it (enemy, ally, player), when it or its blinking light is shot (every shot, arrow, spear and giant's stone calls `ALandmine::ShotAlong`: a new one must too; mines have no collision) or a blast is close by, and kills everybody within 8 m (player and allies too, solid things are cover); what it kills is paid as the player's.
-  Yellow dots on the minimap, which is therefore shown as long as mines lie. Tests `Special.Landmine*`, shots `66k`, `66l`, `19zc`-`19zf` (these three maps together).
-  BARRELS (user's wish, 1 Jan 2027; `BarrelRules`, `Player/Barrel` = `ABarrel`, tests `Special.Barrel*`): a slot with 6 red barrels, 6 new ones every mission (those left standing are taken away, `PrepareSpecials`). FIRE puts ONE down per press, up to 3.5 m ahead
+  Tests `Special.Landmine*`, shots `66k`, `66l`, `66q`, `66r` (not first in the list), `19zc`, `19zd`.
+  BARRELS (user's wish, 1 Jan 2027; `BarrelRules`, `Player/Barrel` = `ABarrel`, tests `Special.Barrel*`): a slot with red barrels: 6 new ones every mission, those left standing are taken away (way 0), or 2 new ones and all standing STAY for all missions, also after the item's own 7, until a new play from mission 1 (way 1; `BarrelRules::PerDayOf`, `BarrelsStay`, kept in the save, none within 2 m of the start); unused ones don't add up (`PrepareSpecials`). FIRE puts ONE down per press, up to 3.5 m ahead
   (`FindSpot`; NO ROOM HERE = none is used up); upgrade = damage only. ANYTHING THAT HITS ONE SETS IT OFF: anybody's bullets (allies' stray ones too), knife, shock, arrows, rocks, clubs, a stab through it, fire, blasts, an enemy held up by it (so barrels never shut anybody out). A very big explosion (user's wish):
   10000 right beside it (1.5 m), 5800 at 5 m, 2100 at 10 m, 800 at 15 m (`DamageAt`); the player is hurt like by any own bomb, within 9 m (AUTO FIRE holds back when one that close stands where the shots go, `IsBarrelInFrontOfGun`); others within 5 m go off too, 0.12 s apart, with less fire each (`SpawnBarrelBlast`). It explodes in its own tick, never inside the caller's loop; it is no cover.
-  Model = the user's photo `SourceArt/Reference/red_barrel.jpg` -> `tools/art/barrel.py` -> `tools/build-barrel.sh` -> `/Game/Barrel` (868 triangles). Shots `66m`-`66p`, `66f2`, `19zg`.
+  Model = the user's photo `SourceArt/Reference/red_barrel.jpg` -> `tools/art/barrel.py` -> `tools/build-barrel.sh` -> `/Game/Barrel` (868 triangles), shown 1.5x = 90 x 135 cm (user's wish, `BarrelRules::Size`). Shots `66m`-`66p`, `66f2`, `19zg`, `19zh`.
   Shots `66*`, `10z`, `19s-19u`, `19z*`; `tools/shots.sh -shots=19s` alone also runs the whole choice flow and logs "Special choice check" (all 1 except day 8 and 14).
 - **Sound**: all synthesised in code, no sound assets (`Audio/SoundSynth`, `Player/Footsteps`, played by `AGameAudio`
   through procedural sound waves): cartoon gun shots (the pistol a serious, realistic report), footsteps (grass / floor / dirt), bullet impacts (flesh / dirt /
@@ -513,7 +519,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Save / load / codes** (`Game/LakeSave.h`; castle games in their own file "CastleSaves", all the rest + records + unlocks in "LakeSaves"; `ESaveKind`: in a game LOAD
   offers ONLY the saves of the map being played, the main menu's LOAD has a tab per map): SAVE asks for a name (on-screen
   keyboard, real keyboard too) and keeps day, health, euros, kills, weapons + ammo + upgrades; LOAD puts the player
-  BEFORE that day begins (user's wish; test `Game.LoadBeforeDay`): its briefing with a SHOP button beside CONTINUE (`HasShopBeforeDay`: Lake always, castle days 4 and 6; SURVIVAL: the shop itself), guns refilled, a soldier paid for and a used HEAL as saved (`bAllyHired`, `bShopHealUsed`). CODES (`Codes::Parse`, case/spaces ignored): invincibility10 (toggle, 10 min), skipTime5 / skipTime8 (nothing any more, except in the Labyrinth: its enemies' clock),
+  BEFORE that day begins (user's wish; test `Game.LoadBeforeDay`): the SHOP opens by itself (user's wish; `BeginBriefing`), its CONTINUE leads to the briefing, which has a SHOP button too (`HasShopBeforeDay`: Lake always, castle days 4 and 6; SURVIVAL: the shop itself), guns refilled, a soldier paid for and a used HEAL as saved (`bAllyHired`, `bShopHealUsed`). CODES (`Codes::Parse`, case/spaces ignored): invincibility10 (toggle, 10 min), skipTime5 / skipTime8 (nothing any more, except in the Labyrinth: its enemies' clock),
   addHealth10<N> (+N health and max health for 10 min), moneyadd10000 (+10000 €), skipLevel<N> / skipDay<N> (whole N > 0; in Castle Defence it jumps days:
   level + N starts at once like NEXT DAY, `ALakeGameMode::GoToDay`; in the Labyrinth N levels ahead).
   MY KEYBOARD (on the code / review code and save name screens; Android only): the phone's own keyboard in the engine's text box (`UI/PhoneKeyboard`); its OK submits at once.

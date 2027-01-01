@@ -345,7 +345,7 @@ void AFPSHUD::DrawHUD()
 	{
 		DrawMenu();
 	}
-	else if (GM && GM->GetMatchState() == ELakeMatchState::Playing)
+	else if (GM && (GM->GetMatchState() == ELakeMatchState::Playing || GM->IsPlanting()))
 	{
 		DrawTouchControls();
 	}
@@ -666,7 +666,7 @@ void AFPSHUD::DrawGame()
 	}
 
 	// Pause button || in the very corner.
-	if (((GM && GM->GetMatchState() == ELakeMatchState::Playing) || (!GM && bMultiGame)) && !bMenuVisible)
+	if (((GM && (GM->GetMatchState() == ELakeMatchState::Playing || GM->IsPlanting())) || (!GM && bMultiGame)) && !bMenuVisible)
 	{
 		const FVector2D P(SafeLeft + 22.f * UIScale, 22.f * UIScale), S(104.f * UIScale, 104.f * UIScale);
 		PauseRect = FBox2D(P, P + S);
@@ -780,8 +780,15 @@ void AFPSHUD::DrawGame()
 	}
 	if (GM)
 	{
-		DrawDayInfo(GM);
-		DrawEnemyPointer(GM, C);
+		if (GM->IsPlanting())
+		{
+			DrawPlanting(GM, C);
+		}
+		else
+		{
+			DrawDayInfo(GM);
+			DrawEnemyPointer(GM, C);
+		}
 		// Money & score (top right, under the weapon slots): hidden in multiplayer, the labyrinth and the Grand Castle (no shop).
 		if (!GM->IsMulti() && !GM->IsLabyrinth() && !GM->IsGrandCastle())
 		{
@@ -852,7 +859,7 @@ void AFPSHUD::DrawGame()
 		}
 		else
 		{
-			Text(R.Ammo <= 0 ? FString::Printf(TEXT("All used: %d more next mission"), BarrelRules::PerDay) : FString(TEXT("FIRE: put down a barrel")), FVector2D(W * 0.5f, H * 0.6f), 1.1f, White);
+			Text(R.Ammo <= 0 ? FString::Printf(TEXT("All used: %d more next mission"), BarrelRules::PerDayOf(GM && GM->GetSpecialChoice().BarrelsStay())) : FString(TEXT("FIRE: put down a barrel")), FVector2D(W * 0.5f, H * 0.6f), 1.1f, White);
 		}
 	}
 	else if (C->IsWired())
@@ -954,9 +961,11 @@ void AFPSHUD::DrawTouchControls()
 	if (T.IsDetonateAvailable())
 	{
 		const bool bDown = T.HasRole(FTouchControls::ERole::Detonate);
-		Circle(T.DetonateCenter(), T.SmallButtonRadius(), FLinearColor(0.85f, 0.08f, 0.05f, bDown ? 0.85f : 0.6f));
-		Ring(T.DetonateCenter(), T.SmallButtonRadius(), FLinearColor(1.f, 1.f, 1.f, 0.7f));
-		Text(TEXT("DETONATE"), T.DetonateCenter(), 0.6f, FLinearColor::White);
+		const bool bDone = C && C->IsPlanting(); // all places marked: the mission may start
+		const float Radius = T.SmallButtonRadius() * (bDone ? 1.15f : 1.f);
+		Circle(T.DetonateCenter(), Radius, bDone ? FLinearColor(0.05f, 0.6f, 0.1f, bDown ? 0.95f : 0.75f) : FLinearColor(0.85f, 0.08f, 0.05f, bDown ? 0.85f : 0.6f));
+		Ring(T.DetonateCenter(), Radius, FLinearColor(1.f, 1.f, 1.f, 0.7f));
+		Text(bDone ? TEXT("DONE") : TEXT("DETONATE"), T.DetonateCenter(), bDone ? 1.1f : 0.6f, FLinearColor::White);
 	}
 
 	// Big TAKE button while a weapon on the ground is in reach.
@@ -1025,7 +1034,6 @@ void AFPSHUD::DrawMenu()
 	case EMenuScreen::LabyrinthLevels: DrawLabyrinthLevels(); return;
 	case EMenuScreen::LabyrinthCode: DrawTextEntry(TEXT("SECRET CODE"), TEXT("Type a code")); return;
 	case EMenuScreen::SpecialChoice: DrawSpecialChoice(); return;
-	case EMenuScreen::Mines: DrawMines(); return;
 	case EMenuScreen::HowToPlay: DrawHowToPlay(); return;
 	case EMenuScreen::Difficulty: DrawDifficulty(); return;
 	case EMenuScreen::SurvivalMaps: DrawSurvivalMaps(); return;
@@ -1906,9 +1914,16 @@ void AFPSHUD::DrawSpecialChoice()
 	}
 	DrawSpecialSign(Picked, FVector2D(W * 0.5f, 135.f * S), 115.f * S);
 	Text(bSpecialNone ? TEXT("NO SPECIAL ITEM") : FWeaponSpec::Get(SpecialPicked).Name, FVector2D(W * 0.5f, H * 0.275f), 2.2f, Gold);
-	WrappedText(bSpecialNone ? AllAtEnd : FString(SpecialRules::Describe(SpecialPicked)), FVector2D(W * 0.5f, H * 0.32f), 1.2f, Soft, 1400.f * S);
-	const FVector2D Size(760.f * S, 190.f * S);
-	const float Y = H * 0.52f;
+	WrappedText(bSpecialNone ? AllAtEnd : FString(SpecialRules::Describe(SpecialPicked, SpecialWay)), FVector2D(W * 0.5f, H * 0.32f), 1.2f, Soft, 1400.f * S);
+	const bool bWays = !bSpecialNone && SpecialRules::HasWays(SpecialPicked);
+	const FVector2D Size(760.f * S, (bWays ? 130.f : 190.f) * S);
+	const float Y = H * (bWays ? 0.655f : 0.52f);
+	for (int32 i = 0; bWays && i < 2; ++i)
+	{
+		// Which of the two ways: the lit one is taken with the button below.
+		const FVector2D P(W * 0.5f + (i ? 20.f * S : -20.f * S - Size.X), H * 0.465f);
+		AddButton(FBox2D(P, P + FVector2D(Size.X, 110.f * S)), SpecialRules::WayName(SpecialPicked, i), EMenuButton::SpecialWay, i, SpecialWay == i, true, 1.5f);
+	}
 	if (bSpecialNone)
 	{
 		const FVector2D P(W * 0.5f - Size.X * 0.5f, Y);
@@ -1919,8 +1934,8 @@ void AFPSHUD::DrawSpecialChoice()
 	{
 		const FVector2D P(W * 0.5f - Size.X * 0.5f, Y);
 		NewGameRect = FBox2D(P, P + Size);
-		AddButton(NewGameRect, FString::Printf(TEXT("MISSIONS 1 - %d"), SpecialRules::LastOwnDay(SpecialPicked)), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::OwnDays), true, true, 2.f);
-		Text(TEXT("gone after that"), FVector2D(W * 0.5f, Y + Size.Y + 30.f * S), 0.95f, Soft);
+		AddButton(NewGameRect, FString::Printf(TEXT("TAKE IT: MINES IN MISSIONS 2 - %d"), SpecialRules::LastOwnDay(SpecialPicked)), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::OwnDays), true, true, 1.6f);
+		Text(TEXT("gone after that"), FVector2D(W * 0.5f, Y + Size.Y + 24.f * S), 0.95f, Soft);
 	}
 	else if (SpecialRules::HasOwnDays(SpecialPicked))
 	{
@@ -1942,16 +1957,16 @@ void AFPSHUD::DrawSpecialChoice()
 	}
 	else
 	{
-		Text(TEXT("When do you want it?"), FVector2D(W * 0.5f, H * 0.475f), 1.5f, FLinearColor::White);
+		Text(TEXT("When do you want it?"), FVector2D(W * 0.5f, H * (bWays ? 0.615f : 0.475f)), bWays ? 1.3f : 1.5f, FLinearColor::White);
 		const FVector2D A(W * 0.5f - Size.X - 20.f * S, Y), B(W * 0.5f + 20.f * S, Y);
 		NewGameRect = FBox2D(A, A + Size);
 		AddButton(NewGameRect, FString::Printf(TEXT("First %d missions"), SpecialRules::HalfDays), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::FirstHalf), true, true, 2.f);
 		AddButton(FBox2D(B, B + Size), FString::Printf(TEXT("Last %d missions"), SpecialRules::LastDay - SpecialRules::HalfDays), EMenuButton::SpecialPlan, int32(SpecialRules::EPlan::LastHalf), true, true, 2.f);
-		Text(TEXT("gone after that"), FVector2D(A.X + Size.X * 0.5f, Y + Size.Y + 30.f * S), 0.95f, Soft);
+		Text(bWays && SpecialWay ? TEXT("no new ones after that") : TEXT("gone after that"), FVector2D(A.X + Size.X * 0.5f, Y + Size.Y + 30.f * S), 0.95f, Soft);
 		Text(TEXT("not before that"), FVector2D(B.X + Size.X * 0.5f, Y + Size.Y + 30.f * S), 0.95f, Soft);
 	}
 	const FVector2D BackSize(420.f * S, 110.f * S);
-	const FVector2D BP(W * 0.5f - BackSize.X * 0.5f, H * 0.82f);
+	const FVector2D BP(W * 0.5f - BackSize.X * 0.5f, H * (bWays ? 0.855f : 0.82f));
 	AddButton(FBox2D(BP, BP + BackSize), TEXT("BACK"), EMenuButton::Back, 0, false);
 }
 
@@ -2492,7 +2507,7 @@ void AFPSHUD::DrawShop()
 	}
 	const FVector2D Size(560.f * S, 96.f * S);
 	const FVector2D P(W * 0.5f - Size.X * 0.5f, H * 0.87f);
-	AddButton(FBox2D(P, P + Size), GM->IsInStartShop() ? TEXT("START") : TEXT("BACK"), EMenuButton::Back, 0, true);
+	AddButton(FBox2D(P, P + Size), GM->IsInStartShop() ? TEXT("START") : GM->HasShopBeforeDay() ? TEXT("CONTINUE") : TEXT("BACK"), EMenuButton::Back, 0, true);
 	NewGameRect = FBox2D(P, P + Size);
 }
 
@@ -3150,8 +3165,10 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 			}
 		}
 	}
-	const TArray<const ALandmine*> Mines = ALandmine::All(GetWorld()); // (the player has to know where they are)
-	if (Dots.Num() == 0 && Bosses.Num() == 0 && Mines.Num() == 0 && !bInstinct)
+	// The landmines: visible ones, or the places being marked for the next mission. Never the invisible ones (user's wish).
+	TArray<const ALandmine*> Mines = GM->IsPlanting() ? ALandmine::Marks(GetWorld()) : ALandmine::All(GetWorld());
+	Mines.RemoveAll([](const ALandmine* M) { return M->GetKind() == EMineKind::Hidden; });
+	if (Dots.Num() == 0 && Bosses.Num() == 0 && Mines.Num() == 0 && !bInstinct && !GM->IsPlanting())
 	{
 		return;
 	}
@@ -3339,6 +3356,7 @@ void AFPSHUD::AskDifficulty(EMenuButton Start, int32 Index)
 	DifficultyFrom = Screen;
 	DifficultyBefore = FGameSettings::Get().Difficulty;
 	EnemyCountBefore = FGameSettings::Get().EnemyCount;
+	MoneyBefore = FGameSettings::Get().MoneyGain;
 	SetScreen(EMenuScreen::Difficulty);
 }
 
@@ -3346,6 +3364,7 @@ void AFPSHUD::LeaveDifficulty()
 {
 	FGameSettings::Get().Difficulty = DifficultyBefore;
 	FGameSettings::Get().EnemyCount = EnemyCountBefore;
+	FGameSettings::Get().MoneyGain = MoneyBefore;
 	FGameSettings::Get().Save();
 	SetScreen(DifficultyFrom);
 }
@@ -3382,16 +3401,25 @@ void AFPSHUD::DrawDifficulty()
 	};
 	// Numbers, never a % (user's wish).
 	const bool bMore = Settings.EnemyCount > 0.05f;
-	Row(H * 0.32f, ESlider::EnemyCount, TEXT("ENEMY COUNT:  ") + Settings.EnemyCountLabel(), bMore ? Hard : White, TEXT("0.0"), TEXT("2.0"), Settings.EnemyCountToSlider());
+	Row(H * 0.295f, ESlider::EnemyCount, TEXT("ENEMY COUNT:  ") + Settings.EnemyCountLabel(), bMore ? Hard : White, TEXT("0.0"), TEXT("2.0"), Settings.EnemyCountToSlider());
 	WrappedText(TEXT("WARNING: with more enemies the game may be impossible to play, and it can slow down (lag)."),
-		FVector2D(W * 0.5f, H * 0.32f + 52.f * S), 1.05f, bMore ? FLinearColor(1.f, 0.3f, 0.2f, 1.f) : FLinearColor(1.f, 0.8f, 0.35f, 1.f), 1250.f * S);
-	const float Y = H * 0.6f;
+		FVector2D(W * 0.5f, H * 0.295f + 52.f * S), 1.05f, bMore ? FLinearColor(1.f, 0.3f, 0.2f, 1.f) : FLinearColor(1.f, 0.8f, 0.35f, 1.f), 1250.f * S);
+	const float Y = H * 0.55f;
 	Row(Y, ESlider::Difficulty, TEXT("ENEMY HEALTH AND DAMAGE:  ") + Settings.DifficultyLabel(), Settings.Difficulty > 0.05f ? Hard : Settings.Difficulty < -0.05f ? Easy : White,
 		TEXT("-2.0"), TEXT("+2.0"), Settings.DifficultyToSlider());
 	Line(FVector2D(W * 0.5f, Y - 20.f * S), FVector2D(W * 0.5f, Y + 20.f * S), FLinearColor(1.f, 1.f, 1.f, 0.85f), 2.5f * S);
-	// The exact middle is hard to hit with a finger: a button for it (lit while it is the default).
-	const FVector2D DP(W * 0.5f - 150.f * S, Y + 66.f * S);
-	AddButton(FBox2D(DP, DP + FVector2D(300.f, 84.f) * S), TEXT("DEFAULT"), EMenuButton::DifficultyDefault, 0, Settings.IsDefaultDifficulty(), true, 1.3f);
+	// Money per kill, a third to twice as much (user's wish): less is the harder game.
+	const float MY = H * 0.745f;
+	Row(MY, ESlider::MoneyGain, TEXT("MONEY GAINED:  ") + Settings.MoneyLabel(), Settings.MoneyGain > 0.05f ? Easy : Settings.MoneyGain < -0.05f ? Hard : White,
+		TEXT("-2.0"), TEXT("+1.0"), Settings.MoneyToSlider());
+	const float Zero = W * 0.5f - 450.f * S + 900.f * S * -FGameSettings::MinMoneyGain / (FGameSettings::MaxMoneyGain - FGameSettings::MinMoneyGain);
+	Line(FVector2D(Zero, MY - 20.f * S), FVector2D(Zero, MY + 20.f * S), FLinearColor(1.f, 1.f, 1.f, 0.85f), 2.5f * S);
+	// 0.0 is hard to hit with a finger: a button for it beside each slider (lit while it is the default).
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const FVector2D DP(W * 0.5f + 620.f * S, (i ? MY : Y) - 42.f * S);
+		AddButton(FBox2D(DP, DP + FVector2D(240.f, 84.f) * S), TEXT("DEFAULT"), EMenuButton::DifficultyDefault, i, i ? Settings.IsDefaultMoney() : Settings.IsDefaultDifficulty(), true, 1.2f);
+	}
 	const FVector2D Size(440.f * S, 110.f * S);
 	const float BY = H * 0.845f, Gap = 20.f * S;
 	const FBox2D BackRect(FVector2D(W * 0.5f - Gap * 0.5f - Size.X, BY), FVector2D(W * 0.5f - Gap * 0.5f, BY + Size.Y));
@@ -3639,6 +3667,7 @@ bool AFPSHUD::DragSlider(const FVector2D& ScreenPos)
 		case ESlider::Music: S.MusicVolume = V; break;
 		case ESlider::Difficulty: S.SetDifficultyFromSlider(V); break;
 		case ESlider::EnemyCount: S.SetEnemyCountFromSlider(V); break;
+		case ESlider::MoneyGain: S.SetMoneyFromSlider(V); break;
 		default: S.SetSensitivityFromSlider(V); break;
 		}
 		if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))

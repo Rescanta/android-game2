@@ -51,6 +51,7 @@ FWeaponModelKit FWeaponModelKit::Load(UObject* Outer)
 		K.Red = Make(FLinearColor(0.55f, 0.02f, 0.015f, 1.f));
 		K.RedGlow = Make(FLinearColor(16.f, 1.2f, 0.5f, 1.f));
 		K.RedLight = Make(FLinearColor(0.75f, 0.f, 0.f, 1.f));
+		K.GreenLight = Make(FLinearColor(0.f, 0.75f, 0.05f, 1.f));
 		K.FireCore = Make(FLinearColor(20.f, 15.f, 6.f, 1.f));
 		K.FireOuter = Make(FLinearColor(14.f, 4.5f, 0.6f, 1.f));
 		K.White = Make(FLinearColor(0.95f, 0.94f, 0.92f, 1.f));
@@ -64,6 +65,39 @@ FWeaponModelKit FWeaponModelKit::Load(UObject* Outer)
 		K.Meat = Make(FLinearColor(0.62f, 0.25f, 0.06f, 1.f));
 		K.Crust = Make(FLinearColor(0.26f, 0.08f, 0.015f, 1.f));
 	}
+	return K;
+}
+
+FWeaponModelKit FWeaponModelKit::InSignColours(UObject* Outer) const
+{
+	FWeaponModelKit K = *this;
+	UMaterialInterface* const Emissive = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Emissive.M_Emissive"));
+	if (!Emissive)
+	{
+		return K;
+	}
+	auto Make = [&](float R, float G, float B)
+	{
+		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Emissive, Outer);
+		constexpr float Deep = 0.3f; // the exposure outdoors washes them out otherwise
+		MID->SetVectorParameterValue(TEXT("Color"), FLinearColor(R * Deep, G * Deep, B * Deep, 1.f));
+		return MID;
+	};
+	K.Metal = Make(0.03f, 0.13f, 0.42f);
+	K.Steel = K.White = Make(0.13f, 0.32f, 0.62f); // (white would be lost on the white plate)
+	K.Polymer = K.Black = Make(0.012f, 0.025f, 0.07f);
+	K.Wood = Make(0.5f, 0.13f, 0.01f);
+	K.Brass = K.FireCore = Make(0.9f, 0.45f, 0.01f);
+	K.Copper = K.Meat = Make(0.55f, 0.17f, 0.02f);
+	K.Crust = Make(0.24f, 0.06f, 0.01f);
+	K.Olive = K.OliveMetal = Make(0.05f, 0.24f, 0.02f);
+	K.Putty = Make(0.6f, 0.4f, 0.1f);
+	K.Glow = Make(0.f, 0.35f, 0.95f);
+	K.Red = K.RedGlow = K.RedLight = K.Dynamite = Make(0.75f, 0.01f, 0.01f);
+	K.GreenLight = Make(0.01f, 0.75f, 0.05f);
+	K.Orange = K.FireOuter = K.Spark = K.Flash = Make(0.95f, 0.22f, 0.01f);
+	K.PinkGlow = Make(0.85f, 0.02f, 0.4f);
+	K.Purple = Make(0.2f, 0.03f, 0.42f);
 	return K;
 }
 
@@ -120,6 +154,7 @@ FVector ViewOffset(EWeapon Weapon)
 	case EWeapon::SwapGun: return FVector(-4, 0, -1.5f);
 	case EWeapon::Thighs: return FVector(10, -3, -3);
 	case EWeapon::Barrels: return FVector(14, 3, -6.5f);
+	case EWeapon::Landmines: return FVector(42, 4, -13.f); // (only while marking places)
 	case EWeapon::Shock: return FVector(-2, 0, -1);
 	case EWeapon::Shotgun: return FVector(-9, 0, -1.5f);
 	case EWeapon::Knife: return FVector(-6, -2, -3);
@@ -264,7 +299,7 @@ void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit&
 		constexpr float D = 9.f, H = 13.5f;
 		if (K.Barrel)
 		{
-			AddPart(O, R, K.Barrel, nullptr, FVector(0, 0, -H * 0.5f), FVector(H / BarrelRules::HeightCm * 100.f));
+			AddPart(O, R, K.Barrel, nullptr, FVector(0, 0, -H * 0.5f), FVector(H / BarrelRules::MeshHeightCm * 100.f));
 			break;
 		}
 		AddPart(O, R, K.Cyl, K.Dynamite, FVector::ZeroVector, FVector(D, D, H));

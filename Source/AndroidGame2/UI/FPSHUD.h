@@ -79,6 +79,7 @@ enum class EMenuButton : uint8
 	Privacy,      // store version, main menu: the privacy policy (Google Play wants it inside the app too)
 	SpecialItem,  // start of a Lake game: Index = special item (SpecialRules::Item), NumItems = NONE
 	SpecialPlan,  // then: Index = SpecialRules::EPlan
+	SpecialWay,   // barrels, landmines: Index = which of the two ways (SpecialRules::FChoice::Way)
 	PhoneKeyboard, // code / save name: type it with the phone's own keyboard
 	ReplayDay1,   // Lake victory screen: play from day 1 keeping all weapons & money
 	DifficultyStart, // difficulty screen: the new game that asked for it begins
@@ -86,14 +87,10 @@ enum class EMenuButton : uint8
 	Labyrinth,       // extras / pause / victory: open the Labyrinth level grid
 	LabyrinthLevel,  // Labyrinth level grid / restart / play again: Index = level (1..TotalLevels)
 	LabyrinthPage,   // Labyrinth level grid: Index = page to turn to
-	MineMap,         // landmines' map: a tap on it (AFPSHUD::TapMineMap)
-	MineWhole,       // landmines' map: from the zoomed-in part back to the whole map
-	MineClear,       // landmines' map: take all mines away
-	MineStart,       // landmines' map: the mission starts
 };
 
 /** Screens drawn over the base menu (main / pause / end of day / death). */
-enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, ExtrasLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps, LabyrinthCode, Mines, JoinCode };
+enum class EMenuScreen : uint8 { None, Settings, Shop, Save, Load, Codes, TestSetup, TestCount, Info, SurvivalMaps, Multi, JoinIp, ExtrasLocked, Privacy, Extras, SpecialChoice, HowToPlay, Difficulty, LabyrinthLevels, MultiMaps, LabyrinthCode, JoinCode };
 enum class EShopTab : uint8 { Upgrade, Sell, Buy };
 enum class EInfoTab : uint8 { Waves, Survival, GunDps };
 enum class ESettingsTab : uint8 { General, Graphics };
@@ -158,14 +155,7 @@ public:
 	/** SPECIAL ITEM screen: the item picked (its days are asked next), or NONE about to be confirmed; neither = the list. */
 	EWeapon SpecialPicked = NoWeapon;
 	bool bSpecialNone = false;
-	/** LANDMINES screen (before a mission): the part of the map round MineCentre (metres) is shown bigger, to choose the exact place. */
-	bool bMineZoom = false;
-	FVector2D MineCentre = FVector2D::ZeroVector;
-	void OpenMines();
-	/** A tap on that map: the first one zooms in there, the next lays a mine (or takes one away). True = a mine was laid or taken away. */
-	bool TapMineMap(const FVector2D& ScreenPos);
-	/** Where a place on the map (metres) is on the screen, as last drawn. */
-	FVector2D MinePointOnScreen(const FVector2D& Metres) const { return MineMapRect.GetCenter() + FVector2D(Metres.Y - MineView.Y, MineView.X - Metres.X) * MinePixels; }
+	int32 SpecialWay = 0;
 	/** LOAD screen: whose saved games are listed (ESaveKind). */
 	int32 LoadTab = 0;
 	int32 ShopSlot = 0;
@@ -200,14 +190,8 @@ private:
 	/** LABYRINTH: level selection grid (any level ever reached before is playable). */
 	void DrawLabyrinthLevels();
 	void DrawSpecialChoice();
-	/** LANDMINES: the map on which the player chooses where the mines lie in this mission (UI/FPSHUDMines.cpp). */
-	void DrawMines();
-	/** The part of the map shown now: the metres at the middle of MineMapRect, and pixels per metre. North (+X) is up. */
-	FBox2D MineMapRect = FBox2D(ForceInit);
-	FVector2D MineView = FVector2D::ZeroVector;
-	float MinePixels = 1.f;
-	/** The ground from above (UI/LakePlan), painted when first shown. */
-	UPROPERTY(Transient) TObjectPtr<class UTexture2D> LakePlanTex;
+	/** LANDMINES: the texts while the player walks about marking places (UI/FPSHUDMines.cpp). */
+	void DrawPlanting(const class ALakeGameMode* GM, const class AFPSCharacter* C);
 	/** Before mission 1 of a new game: thumbs and a bullet showing how to walk, look and shoot, and the AUTO FIRE button. */
 	void DrawHowToPlay();
 	/** A thumb whose tip is at Tip, coming from the direction Along (away from the tip). */
@@ -289,7 +273,7 @@ private:
 	FBox2D NewGameRect = FBox2D(ForceInit);
 	/** Every menu button drawn this frame (tap targets). */
 	TArray<FMenuHit> MenuButtons;
-	enum class ESlider : uint8 { Sound, Music, Sensitivity, Difficulty, EnemyCount, Count };
+	enum class ESlider : uint8 { Sound, Music, Sensitivity, Difficulty, EnemyCount, MoneyGain, Count };
 	/** Where the sliders on screen now are (not valid = not on this screen, can't be dragged). */
 	FBox2D SliderTracks[int32(ESlider::Count)];
 	/** The area round slider i that reacts to a finger. */
@@ -297,7 +281,7 @@ private:
 	EMenuButton DifficultyFor = EMenuButton::None;
 	int32 DifficultyForIndex = 0;
 	EMenuScreen DifficultyFrom = EMenuScreen::None;
-	float DifficultyBefore = 0.f, EnemyCountBefore = 0.f;
+	float DifficultyBefore = 0.f, EnemyCountBefore = 0.f, MoneyBefore = 0.f;
 	FBox2D PauseRect = FBox2D(ForceInit);
 	EMenuScreen Screen = EMenuScreen::None;
 	FString Typed;

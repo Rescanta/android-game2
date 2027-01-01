@@ -174,7 +174,7 @@ bool FBarrelInWorldTest::RunTest(const FString& Parameters)
 			const float Away = FVector::Dist2D(It->GetMiddle(), T.Player->GetActorLocation());
 			const float High = It->GetMiddle().Z - T.Lake->GetGroundZ(FVector2D(It->GetMiddle()));
 			TestTrue(FString::Printf(TEXT("%.0f cm in front"), Away), Away > 90.f && Away < 360.f);
-			TestTrue(FString::Printf(TEXT("Stands on the ground (middle %.0f cm up)"), High), It->IsStanding() && High > 35.f && High < 55.f);
+			TestTrue(FString::Printf(TEXT("Stands on the ground (middle %.0f cm up)"), High), It->IsStanding() && High > 0.5f * BarrelRules::HeightCm - 10.f && High < 0.5f * BarrelRules::HeightCm + 10.f);
 			TestTrue(TEXT("Upright"), It->GetActorUpVector().Z > 0.9f);
 		}
 		for (int32 i = 0; i < 8; ++i)
@@ -268,8 +268,9 @@ bool FBarrelInWorldTest::RunTest(const FString& Parameters)
 		ABarrel* const Near = T.Barrel(330.f);
 		T.Tick(0.6f);
 		TestTrue(TEXT("The shock gun holds back"), T.Player->IsBarrelInFrontOfGun(FWeaponSpec::Get(EWeapon::Shock)));
-		TestFalse(TEXT("The shotgun, held level, shoots over it"), T.Player->IsBarrelInFrontOfGun(FWeaponSpec::Get(EWeapon::Shotgun)));
 		UCameraComponent* const Eye = T.Player->FindComponentByClass<UCameraComponent>(); // (nobody's screen here, so the camera must be turned by hand)
+		Eye->SetWorldRotation(FRotator(8.f, T.Ahead.Rotation().Yaw, 0.f));
+		TestFalse(TEXT("The shotgun, aimed a little up, shoots over it"), T.Player->IsBarrelInFrontOfGun(FWeaponSpec::Get(EWeapon::Shotgun)));
 		Eye->SetWorldRotation(FRotator(-10.f, T.Ahead.Rotation().Yaw, 0.f));
 		TestTrue(TEXT("... but not aimed lower"), T.Player->IsBarrelInFrontOfGun(FWeaponSpec::Get(EWeapon::Shotgun)));
 		TestFalse(TEXT("The knife doesn't reach it"), T.Player->IsBarrelInFrontOfGun(FWeaponSpec::Get(EWeapon::Knife)));
@@ -361,6 +362,51 @@ bool FBarrelMissionsTest::RunTest(const FString& Parameters)
 				TestEqual(TEXT("Two stand"), ABarrel::Count(World), 2);
 			}
 		}
+
+		// The other way (user's wish): 2 new ones a mission, and those standing stay for all missions, until it starts over from mission 1.
+		GM->StartNewGame(true);
+		Player = Cast<AFPSCharacter>(PC->GetPawn());
+		GM->ChooseSpecial(SpecialRules::EPlan::FirstHalf, EWeapon::Barrels, 1);
+		TestTrue(TEXT("They stay"), GM->GetSpecialChoice().BarrelsStay());
+		const FTransform Start = Lake->GetPlayerSpawnTransform();
+		const FVector Side = Start.GetRotation().GetRightVector();
+		auto Put = [&](float Aside)
+		{
+			return ABarrel::Place(World, Start.GetLocation() + Side * Aside, 0.f, BarrelRules::BlastDamage * 1.1f, Player);
+		};
+		for (int32 Day = 1; Day <= 9; ++Day)
+		{
+			if (Day > 1)
+			{
+				GM->GoToDay(Day);
+			}
+			const int32 Slot = Player->GetArsenal().FindSlot(EWeapon::Barrels);
+			TestEqual(FString::Printf(TEXT("Mission %d: new barrels"), Day), Slot == INDEX_NONE ? 0 : Player->GetArsenal().StateOfSlot(Slot).TotalAmmo(), Day <= 7 ? 2 : 0);
+			TestEqual(FString::Printf(TEXT("Mission %d: still standing"), Day), ABarrel::Count(World), FMath::Min(Day - 1, 7));
+			if (Day <= 7)
+			{
+				Put(400.f + 200.f * Day);
+			}
+		}
+		// One that was about to blow up isn't there in the next mission.
+		Put(-500.f)->Strike(5.f);
+		GM->GoToDay(10);
+		TestEqual(TEXT("The struck one is gone"), ABarrel::Count(World), 7);
+		// Saved and loaded: back to how the mission began.
+		Put(-900.f);
+		const FLakeSaveEntry Save = GM->MakeSave(*Player, TEXT("barrels"));
+		TestEqual(TEXT("Saved"), Save.Barrels.Num(), 7);
+		GM->ApplySave(Save);
+		TestTrue(TEXT("Loaded"), GM->GetSpecialChoice().BarrelsStay() && ABarrel::Count(World) == 7);
+		const TArray<FVector4> Again = ABarrel::Standing(World);
+		TestTrue(TEXT("In their places, as strong as they were"), Again.Num() == 7 && FVector(Again[0]).Equals(FVector(Save.Barrels[0]), 1.f) && Again[0].W == BarrelRules::BlastDamage * 1.1f);
+		// Not where the next mission starts.
+		PC->SetControlRotation(FRotator(-60.f, 0.f, 0.f));
+		Player->SetActorLocation(Start.GetLocation() - Side * 100.f);
+		FVector Spot;
+		TestFalse(TEXT("No barrel on the start"), Player->FindBarrelSpot(Spot) && FVector::Dist2D(Spot, Start.GetLocation()) < BarrelRules::FromStartCm);
+		GM->ReplayFromDay1();
+		TestEqual(TEXT("Over from mission 1: none"), ABarrel::Count(World), 0);
 	}
 	GEngine->DestroyWorldContext(World);
 	World->DestroyWorld(false);

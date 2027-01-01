@@ -48,6 +48,8 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	/** The difficulty this game was begun with (FGameSettings::Difficulty / EnemyCount); NoDifficulty = saved before it was kept. */
 	UPROPERTY() float Difficulty = NoDifficulty;
 	UPROPERTY() float EnemyCount = NoDifficulty;
+	/** FGameSettings::MoneyGain; a game saved before there was one pays as ever. */
+	UPROPERTY() float MoneyGain = NoDifficulty;
 	UPROPERTY() FDateTime SavedAt;
 	/** Per carry slot: weapon (EWeapon; EmptySlot = empty), bullets in the magazine and in reserve. */
 	UPROPERTY() TArray<uint8> Slots;
@@ -59,13 +61,19 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	/** The special items (Lake): SpecialRules::EPlan and the item chosen (EWeapon), the boots, the headhunter's gain. */
 	UPROPERTY() uint8 SpecialPlan = 0;
 	UPROPERTY() uint8 SpecialItem = 255;
+	UPROPERTY() uint8 SpecialWay = 0;
 	UPROPERTY() bool bJumpBoots = false;
 	UPROPERTY() bool bDash = false;
 	UPROPERTY() bool bInstinct = false;
 	UPROPERTY() bool bRage = false;
 	UPROPERTY() bool bLandmines = false;
-	/** Where the landmines lay last (metres on the map): already there when the next mission's are laid. */
+	/** Where landmines lie on the day to start: metres on the map, and the floor's height (MineRules::OnGround: not known). */
+	UPROPERTY() TArray<FVector> MinePlaces;
+	/** The same in saves from before the heights were kept. */
 	UPROPERTY() TArray<FVector2D> MineSpots;
+	TArray<FVector> GetMinePlaces() const;
+	/** The barrels that stay (SpecialRules::FChoice::BarrelsStay): the foot of each (world), and its damage. */
+	UPROPERTY() TArray<FVector4> Barrels;
 	UPROPERTY() int32 HeadhunterBonus = 0;
 	/** The soldier was hired for this day; the shop's HEAL was already used before it (the shop opens again after a load). */
 	UPROPERTY() bool bAllyHired = false;

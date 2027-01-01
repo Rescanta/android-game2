@@ -23,6 +23,7 @@ struct ANDROIDGAME2_API FWeaponModelKit
 	UMaterialInterface* Glow = nullptr;  // electric blue-white (shock gun)
 	UMaterialInterface* Red = nullptr;   // flat red paint (blaster)
 	UMaterialInterface* RedGlow = nullptr; // bright red glow (blaster core, its blast)
+	UMaterialInterface* GreenLight = nullptr; // the light of a place marked for a landmine
 	UMaterialInterface* RedLight = nullptr; // a landmine's light: stays red (RedGlow burns out to white on the phone)
 	UMaterialInterface* FireCore = nullptr;  // muzzle fire: white-hot centre...
 	UMaterialInterface* FireOuter = nullptr; // ...orange flames round it
@@ -45,6 +46,8 @@ struct ANDROIDGAME2_API FWeaponModelKit
 
 	/** Loads the assets; Glow is a dynamic instance owned by Outer. */
 	static FWeaponModelKit Load(UObject* Outer);
+	/** The same with strong flat colours that read on the white sign over an item on the ground (user's wish), day and night. */
+	FWeaponModelKit InSignColours(UObject* Outer) const;
 	bool IsValid() const { return Cube && Cyl && Sphere; }
 };
 

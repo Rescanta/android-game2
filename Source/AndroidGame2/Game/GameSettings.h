@@ -68,6 +68,8 @@ struct ANDROIDGAME2_API FGameSettings
 	float Difficulty = 0.f;
 	/** How many more enemies come in every wave (Lake, Castle Defence): 0 (default) .. +2 (max, 3x as many), steps of 0.1. */
 	float EnemyCount = 0.f;
+	/** Money per kill, -2.0..+1.0 (user's wish): -2 = a third, 0 = as ever, +1 = twice as much. Chosen on the same screen. */
+	float MoneyGain = 0.f;
 	/** Only the Lake and Castle Defence have a difficulty (user's wish): everywhere else both scales stay 1x, whatever was chosen
 	 *  last. Not saved; set by ALakeGameMode::InitGame for the mode being played. */
 	bool bDifficultyApplies = true;
@@ -89,6 +91,8 @@ struct ANDROIDGAME2_API FGameSettings
 	static constexpr float MaxSensitivity = 3.f;
 	static constexpr float MinDifficulty = -2.f;
 	static constexpr float MaxDifficulty = 2.f;
+	static constexpr float MinMoneyGain = -2.f;
+	static constexpr float MaxMoneyGain = 1.f;
 	static constexpr float MaxEnemyCount = 2.f; // from 0 = the default: never fewer
 
 	/** What sounds / music actually play at (0 when switched off). */
@@ -175,6 +179,15 @@ struct ANDROIDGAME2_API FGameSettings
 	FString EnemyCountLabel() const { return FString::Printf(TEXT("%.1f"), EnemyCount); }
 	/** Enemies per wave multiplier: +2 -> 3x, 0 -> 1x. */
 	float EnemyCountScale() const { return bDifficultyApplies ? ScaleOf(EnemyCount) : 1.f; }
+
+	/** Money gained: slider position 0..1 (two thirds of the way = 0.0, the default). */
+	float MoneyToSlider() const { return (MoneyGain - MinMoneyGain) / (MaxMoneyGain - MinMoneyGain); }
+	void SetMoneyFromSlider(float T);
+	void ResetMoney() { MoneyGain = 0.f; }
+	bool IsDefaultMoney() const { return FMath::IsNearlyZero(MoneyGain, 0.05f); }
+	/** What a kill pays, times this: 1/3 .. 2. */
+	float MoneyScale() const { return bDifficultyApplies ? ScaleOf(MoneyGain) : 1.f; }
+	FString MoneyLabel() const { return OffsetLabel(MoneyGain); }
 	/** N enemies of a wave at that multiplier (never none). */
 	static int32 ScaledCount(int32 N, float Scale) { return N <= 0 ? 0 : FMath::Max(1, FMath::RoundToInt(N * Scale)); }
 

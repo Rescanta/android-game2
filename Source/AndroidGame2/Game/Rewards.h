@@ -32,6 +32,9 @@ namespace Rewards
 	}
 
 	/** "+100 €" floating up from a creature that was just killed. */
+	/** Payout with the MONEY GAINED the player chose (FGameSettings::MoneyScale). */
+	inline int32 Scaled(int32 Pay, float MoneyScale) { return FMath::RoundToInt(Pay * MoneyScale); }
+
 	struct FKillPopup
 	{
 		static constexpr float Life = 1.6f;

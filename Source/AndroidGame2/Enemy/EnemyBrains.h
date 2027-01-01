@@ -129,6 +129,32 @@ namespace GiantGait
 }
 
 /**
+ * The ground shakes under a giant near the player (user's wish; plain C++, unit tested): a little with every step he RUNS, much
+ * more when his club comes down. 0..1 for AFPSCharacter::ShakeViews; the bigger and the nearer he is the more, 0 further away.
+ */
+namespace GiantShake
+{
+	constexpr float StepWithinMetres = 28.f;
+	constexpr float StrikeWithinMetres = 35.f;
+	constexpr float StepStrength = 0.17f;  // a 6 m giant right beside the player
+	constexpr float StrikeStrength = 0.75f;
+	inline float Felt(float Strength, float Within, float DistanceMetres, float GiantMetres)
+	{
+		const float Near = 1.f - FMath::Max(DistanceMetres, 0.f) / Within;
+		return Near <= 0.f ? 0.f : FMath::Min(1.f, Strength * FMath::Clamp(GiantMetres / 6.f, 0.7f, 1.3f) * FMath::Min(1.f, 0.15f + 1.1f * Near));
+	}
+	inline float Step(float DistanceMetres, float GiantMetres) { return Felt(StepStrength, StepWithinMetres, DistanceMetres, GiantMetres); }
+	inline float Strike(float DistanceMetres, float GiantMetres) { return Felt(StrikeStrength, StrikeWithinMetres, DistanceMetres, GiantMetres); }
+	/** His run clip: a foot comes down here (share of the clip), and the other one half a clip later. */
+	constexpr float FirstFootDown = 0.2f;
+	/** How many feet have come down by this point of the clip (played over and over). */
+	inline int32 FeetDown(float ClipTime, float ClipLength)
+	{
+		return FMath::FloorToInt32((ClipTime / FMath::Max(ClipLength, 0.01f) - FirstFootDown) * 2.f);
+	}
+}
+
+/**
  * A hurt giant throwing big stones (plain C++, unit tested): below half health, seeing the player out of club reach, he
  * lifts a stone over his head and hurls it at them: a big stone within 5 m if there is one (he walks to it), else a
  * rock he rips out of the ground where he stands. Each giant throws 1, 2 or 3 times in all (rolled once), never more.

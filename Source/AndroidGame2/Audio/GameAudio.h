@@ -48,6 +48,8 @@ public:
 	void PlayGunShotAt(EWeapon Weapon, const FVector& Where);
 	void PlayFootstep(int32 Surface);
 	void PlayWallRise(const FVector& Where);
+	/** Somebody has stepped on an invisible landmine. */
+	void PlayMineClick(const FVector& Where);
 	/** The giant's bow: heard right across the lake. */
 	void PlayBowShot(const FVector& Where);
 	void PlayFireBreath(const FVector& Where);
@@ -152,6 +154,7 @@ private:
 	TArray<TArray<TArray<int16>>> ImpactSounds;   // [EImpactSound][variant]
 	TArray<double> LastImpactTime;
 	TArray<int16> WallRiseSound;
+	TArray<int16> MineClickSound;
 	TArray<int16> BowShotSound;
 	TArray<int16> FireBreathSound;
 	TArray<TArray<int16>> RoarSounds;

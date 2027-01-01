@@ -102,6 +102,7 @@ void AGameAudio::EnsureSounds()
 	}
 	LastImpactTime.Init(-1.0, ImpactSounds.Num());
 	WallRiseSound = SoundSynth::WallRise();
+	MineClickSound = SoundSynth::MineClick();
 	BowShotSound = SoundSynth::BowShot();
 	FireBreathSound = SoundSynth::FireBreath();
 	for (int32 V = 0; V < 2; ++V)
@@ -651,6 +652,12 @@ void AGameAudio::PlayBowShot(const FVector& Where)
 {
 	EnsureSounds();
 	Play(BowShotSound, 2.f, true, Where, 30000.f);
+}
+
+void AGameAudio::PlayMineClick(const FVector& Where)
+{
+	EnsureSounds();
+	Play(MineClickSound, 1.6f, true, Where);
 }
 
 void AGameAudio::PlayWallRise(const FVector& Where)
