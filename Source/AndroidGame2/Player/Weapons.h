@@ -37,7 +37,7 @@ enum class EWeapon : uint8
 	Dash,           // special, never in a slot: a button that shoots the player forward (DashRules)
 	Instinct,       // special, never in a slot, all 14 days: health comes back, the map shows every enemy; no upgrades (InstinctRules)
 	Rage,           // special, never in a slot: enemies close by raise the player's damage (RageRules)
-	Landmines,      // special, never in a slot, missions 1-11: 5 mines a mission, laid on a map before it (MineRules, ALandmine)
+	Landmines,      // special, never in a slot, missions 1-11: places marked on foot before each mission, mines there in the next one (MineRules, ALandmine)
 	Barrels,        // special: 6 red barrels a day to put down; one blows up when anything hits it (BarrelRules)
 	Count
 };
@@ -251,7 +251,7 @@ struct ANDROIDGAME2_API FArsenal
 	bool bInstinct = false;
 	/** Enemies close by raise the damage (RageRules). */
 	bool bRage = false;
-	/** Before every mission the player lays landmines (MineRules). */
+	/** Before every mission the player marks places for landmines (MineRules). */
 	bool bLandmines = false;
 	/** Special items that are never in a slot, just had or not. */
 	static bool IsPerk(EWeapon Weapon) { return Weapon == EWeapon::JumpBoots || Weapon == EWeapon::Dash || Weapon == EWeapon::Instinct || Weapon == EWeapon::Rage || Weapon == EWeapon::Landmines; }

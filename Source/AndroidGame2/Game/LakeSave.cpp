@@ -10,6 +10,7 @@ void FLakeSaveEntry::StoreDifficulty(const FGameSettings& Settings)
 {
 	Difficulty = Settings.Difficulty;
 	EnemyCount = Settings.EnemyCount;
+	MoneyGain = Settings.MoneyGain;
 }
 
 void FLakeSaveEntry::RestoreDifficulty(FGameSettings& Settings) const
@@ -18,6 +19,7 @@ void FLakeSaveEntry::RestoreDifficulty(FGameSettings& Settings) const
 	{
 		Settings.Difficulty = Difficulty;
 		Settings.EnemyCount = EnemyCount;
+		Settings.MoneyGain = MoneyGain > NoDifficulty ? MoneyGain : 0.f;
 		Settings.Clamp();
 	}
 }
@@ -55,6 +57,7 @@ void FLakeSaveEntry::StoreSpecialChoice(const SpecialRules::FChoice& Choice)
 {
 	SpecialPlan = uint8(Choice.Plan);
 	SpecialItem = Choice.TookOne() ? uint8(Choice.Item) : EmptySlot;
+	SpecialWay = Choice.Way;
 }
 
 SpecialRules::FChoice FLakeSaveEntry::GetSpecialChoice() const
@@ -62,7 +65,21 @@ SpecialRules::FChoice FLakeSaveEntry::GetSpecialChoice() const
 	SpecialRules::FChoice Choice;
 	Choice.Plan = SpecialPlan <= uint8(SpecialRules::EPlan::OwnDays) ? SpecialRules::EPlan(SpecialPlan) : SpecialRules::EPlan::NotChosen;
 	Choice.Item = SpecialItem < uint8(EWeapon::Count) ? EWeapon(SpecialItem) : NoWeapon;
+	Choice.Way = SpecialWay == 1 ? 1 : 0;
 	return Choice;
+}
+
+TArray<FVector> FLakeSaveEntry::GetMinePlaces() const
+{
+	TArray<FVector> Places = MinePlaces;
+	if (Places.Num() == 0)
+	{
+		for (const FVector2D& Spot : MineSpots)
+		{
+			Places.Add(FVector(Spot, MineRules::OnGround));
+		}
+	}
+	return Places;
 }
 
 bool FLakeSaveEntry::IsSlotFilled(int32 Index) const

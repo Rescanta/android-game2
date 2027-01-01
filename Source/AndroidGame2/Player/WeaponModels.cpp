@@ -51,6 +51,7 @@ FWeaponModelKit FWeaponModelKit::Load(UObject* Outer)
 		K.Red = Make(FLinearColor(0.55f, 0.02f, 0.015f, 1.f));
 		K.RedGlow = Make(FLinearColor(16.f, 1.2f, 0.5f, 1.f));
 		K.RedLight = Make(FLinearColor(0.75f, 0.f, 0.f, 1.f));
+		K.GreenLight = Make(FLinearColor(0.f, 0.75f, 0.05f, 1.f));
 		K.FireCore = Make(FLinearColor(20.f, 15.f, 6.f, 1.f));
 		K.FireOuter = Make(FLinearColor(14.f, 4.5f, 0.6f, 1.f));
 		K.White = Make(FLinearColor(0.95f, 0.94f, 0.92f, 1.f));
@@ -93,6 +94,7 @@ FWeaponModelKit FWeaponModelKit::InSignColours(UObject* Outer) const
 	K.Putty = Make(0.6f, 0.4f, 0.1f);
 	K.Glow = Make(0.f, 0.35f, 0.95f);
 	K.Red = K.RedGlow = K.RedLight = K.Dynamite = Make(0.75f, 0.01f, 0.01f);
+	K.GreenLight = Make(0.01f, 0.75f, 0.05f);
 	K.Orange = K.FireOuter = K.Spark = K.Flash = Make(0.95f, 0.22f, 0.01f);
 	K.PinkGlow = Make(0.85f, 0.02f, 0.4f);
 	K.Purple = Make(0.2f, 0.03f, 0.42f);
@@ -152,6 +154,7 @@ FVector ViewOffset(EWeapon Weapon)
 	case EWeapon::SwapGun: return FVector(-4, 0, -1.5f);
 	case EWeapon::Thighs: return FVector(10, -3, -3);
 	case EWeapon::Barrels: return FVector(14, 3, -6.5f);
+	case EWeapon::Landmines: return FVector(42, 4, -13.f); // (only while marking places)
 	case EWeapon::Shock: return FVector(-2, 0, -1);
 	case EWeapon::Shotgun: return FVector(-9, 0, -1.5f);
 	case EWeapon::Knife: return FVector(-6, -2, -3);

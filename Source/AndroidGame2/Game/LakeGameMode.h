@@ -37,7 +37,8 @@ enum class ELakeMatchState : uint8
 	Briefing, // before a level: what must be killed, CONTINUE starts it (world paused)
 	Playing,
 	DayEnd,   // every enemy of the level killed: SHOP / SAVE / LOAD / CODES / NEXT LEVEL
-	Dead
+	Dead,
+	Planting  // between the briefing and the level (special item LANDMINES): the player walks about alone and marks places
 };
 
 /**
@@ -282,18 +283,26 @@ public:
 	/** Before the start shop a new Lake game asks for this choice (EMenuScreen::SpecialChoice, world paused): one special item for half of the
 	 *  days, or none until the last day (SpecialRules). It goes on to the start shop, or (the gear kept: PLAY DAY 1) the briefing. */
 	bool IsChoosingSpecial() const { return bChoosingSpecial; }
-	void ChooseSpecial(SpecialRules::EPlan Plan, EWeapon Item);
+	void ChooseSpecial(SpecialRules::EPlan Plan, EWeapon Item, int32 Way = 0);
 	const SpecialRules::FChoice& GetSpecialChoice() const { return Special; }
 	/** CONTINUE on the briefing: the level starts (in a new Lake game HOW TO PLAY comes in between, its START calls this again). */
 	void ContinueFromBriefing();
-	/** The special item LANDMINES: after the briefing the player chooses on a map (EMenuScreen::Mines) where this mission's mines lie. */
+	/** The special item LANDMINES (user's wish): after the briefing the player walks about the empty map with nothing but landmines and
+	 *  marks places; those are where mines lie in the NEXT mission. DONE: back to the start, and this mission begins. */
 	bool HasLandmines() const;
-	const TArray<FVector2D>& GetMineSpots() const { return MineSpots; }
-	/** A tap on that map at Metres (the map's frame): a mine is laid there, or the one this close to it is taken away again. */
-	MineRules::ETap TapMine(const FVector2D& Metres, float RemoveWithinMetres);
-	void ClearMines() { MineSpots.Reset(); }
-	/** START on that map: on to the mission. */
-	void FinishMines();
+	bool IsPlanting() const { return MatchState == ELakeMatchState::Planting; }
+	void BeginPlanting();
+	void FinishPlanting();
+	/** A place is marked at Metres (the map's frame, Z = the floor's height), or the mark close to it is taken away again. */
+	MineRules::ETap MarkMine(const FVector& Metres);
+	/** Screenshot tool: as if this item had been chosen. */
+	void SetSpecialForShots(EWeapon Item, int32 Way);
+	void StopPlantingForShots();
+	/** Where mines lie this mission (at its start), and the places marked for the next one. */
+	const TArray<FVector>& GetMineSpots() const { return MineSpots; }
+	const TArray<FVector>& GetMineMarks() const { return MineMarks; }
+	/** How many can be marked before one mission. */
+	int32 GetMaxMarks() const { return MineRules::PerMissionOf(Special.MinesHidden()); }
 	void OnPlayerDied();
 	void OnEnemyKilled(AEnemyBase* Enemy);
 	/** Lake: the machine gunner died; he stays gone until a play starts again from day 1. */
@@ -340,6 +349,8 @@ public:
 	FString ApplyCode(const FString& Typed);
 	/** SAVE: health, money, day and weapons under the typed name. */
 	bool SaveGame(const FString& Name);
+	/** What that save keeps. */
+	FLakeSaveEntry MakeSave(const AFPSCharacter& Player, const FString& Name) const;
 	/** LOAD: that saved game, starting its day from the beginning at the spawn point. */
 	bool LoadGame(int32 Index);
 	/** The same with a save at hand, for the map being played. */
@@ -414,7 +425,7 @@ private:
 	/** The special items for this day: over ones taken away, due ones handed over or laid near the spawn, all refilled. */
 	void PrepareSpecials(int32 Day);
 	/** Something to take, lying AheadCm / RightCm from the player's spawn point. */
-	void PlacePickup(EWeapon Weapon, float AheadCm, float RightCm, int32 Bullets = 0);
+	AWeaponPickup* PlacePickup(EWeapon Weapon, float AheadCm, float RightCm, int32 Bullets = 0);
 	void BeginBriefing();
 	void EndDay();
 	/** The score so far against the highscore (a level beaten, death, leaving the game). */
@@ -671,10 +682,17 @@ private:
 	bool bShopAfterChoice = false; // the start shop comes once the special item is chosen
 	/** A new Lake game: its first briefing goes on to EMenuScreen::HowToPlay before the mission starts. */
 	bool bHowToPlayDue = false;
-	/** LANDMINES: where they lie this mission (metres), kept as a proposal for the next one; the map is still to be shown after the briefing. */
-	TArray<FVector2D> MineSpots;
+	/** LANDMINES: where they lie this mission (metres; Z = the floor's height) and where in the next; marking is still to come after the briefing. */
+	TArray<FVector> MineSpots;
+	TArray<FVector> MineMarks;
 	bool bMinesDue = false;
+	bool bMinesLaid = false; // this mission's are on the map
 	void LayMines();
+	void ShowMarks();
+	/** Where mines lie when Day starts, as things are now: the marked places, and of the invisible ones those left over too. */
+	TArray<FVector> MinesOn(int32 Day) const;
+	/** BARRELS that stay: those standing when this mission began (a save in the middle of it goes back there). */
+	TArray<FVector4> DayBarrels;
 	float DeathTime = 0.f;
 	float MenuPan = 0.f;
 	int32 PerfFrames = 0;

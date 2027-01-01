@@ -525,7 +525,23 @@ bool FEnemyCountTest::RunTest(const FString& Parameters)
 	S.SetEnemyCountFromSlider(0.f);
 	TestEqual(TEXT("from 0.0"), S.EnemyCountLabel(), FString(TEXT("0.0")));
 
+	// Money gained: from a third (-2) to twice as much (+1).
+	S.SetMoneyFromSlider(0.f);
+	TestNearlyEqual(TEXT("far left = a third of the money"), S.MoneyScale(), 1.f / 3.f, 0.001f);
+	TestEqual(TEXT("shown as -2.0"), S.MoneyLabel(), FString(TEXT("-2.0")));
+	S.SetMoneyFromSlider(1.f);
+	TestNearlyEqual(TEXT("far right = twice the money"), S.MoneyScale(), 2.f, 0.001f);
+	TestEqual(TEXT("shown as +1.0"), S.MoneyLabel(), FString(TEXT("+1.0")));
+	TestEqual(TEXT("a 101 euro kill pays 202"), Rewards::Scaled(101, S.MoneyScale()), 202);
+	S.SetMoneyFromSlider(2.f / 3.f);
+	TestTrue(TEXT("two thirds of the way = the default"), S.MoneyScale() == 1.f && S.IsDefaultMoney());
+	TestNearlyEqual(TEXT("and the knob stays there"), S.MoneyToSlider(), 2.f / 3.f, 0.001f);
+	S.MoneyGain = -9.f;
+	S.Clamp();
+	TestEqual(TEXT("never below -2"), S.MoneyGain, -2.f);
+
 	// A saved game keeps the difficulty it was begun with.
+	S.MoneyGain = 0.6f;
 	S.EnemyCount = 1.3f;
 	S.Difficulty = -0.7f;
 	FLakeSaveEntry Entry;
@@ -535,8 +551,12 @@ bool FEnemyCountTest::RunTest(const FString& Parameters)
 	Now.Difficulty = 2.f;
 	FLakeSaveEntry().RestoreDifficulty(Now); // from before it was kept
 	TestTrue(TEXT("an old save leaves it as it is"), Now.EnemyCount == 0.4f && Now.Difficulty == 2.f);
+	Now.MoneyGain = -2.f;
 	Entry.RestoreDifficulty(Now);
-	TestTrue(TEXT("a loaded game has its own"), Now.EnemyCount == 1.3f && Now.Difficulty == -0.7f);
+	TestTrue(TEXT("a loaded game has its own"), Now.EnemyCount == 1.3f && Now.Difficulty == -0.7f && Now.MoneyGain == 0.6f);
+	Entry.MoneyGain = FLakeSaveEntry::NoDifficulty;
+	Entry.RestoreDifficulty(Now);
+	TestEqual(TEXT("one from before MONEY GAINED pays as ever"), Now.MoneyGain, 0.f);
 	// A new game of the Lake or Castle Defence asks for it; other modes and going on with a game don't.
 	for (const EMenuButton B : { EMenuButton::NewGame, EMenuButton::CastleSurvival, EMenuButton::ReplayDay1 })
 	{
@@ -554,6 +574,7 @@ bool FEnemyCountTest::RunTest(const FString& Parameters)
 		const FGameSettings Before = Live;
 		Live.EnemyCount = 2.f;
 		Live.Difficulty = 2.f;
+		Live.MoneyGain = 1.f;
 		UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
 		const TPair<const TCHAR*, bool> Modes[] = { { TEXT("?NewGame"), true }, { TEXT("?NewGame?Castle"), true }, { TEXT("?NewGame?Survival"), false },
 			{ TEXT("?NewGame?Survival2"), false }, { TEXT("?NewGame?GrandCastle"), false }, { TEXT("?NewGame?Labyrinth?LabyrinthLevel=1"), false },
@@ -566,6 +587,7 @@ bool FEnemyCountTest::RunTest(const FString& Parameters)
 			const float Expected = Mode.Value ? 3.f : 1.f;
 			TestEqual(FString::Printf(TEXT("enemy count in '%s'"), Mode.Key), Live.EnemyCountScale(), Expected);
 			TestEqual(FString::Printf(TEXT("health and damage in '%s'"), Mode.Key), Live.DifficultyScale(), Expected);
+			TestEqual(FString::Printf(TEXT("money in '%s'"), Mode.Key), Live.MoneyScale(), Mode.Value ? 2.f : 1.f);
 			GM->Destroy();
 		}
 		World->DestroyWorld(false);

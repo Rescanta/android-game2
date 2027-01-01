@@ -53,7 +53,8 @@ private:
 	};
 	void Setup();
 	/** LANDMINES: the map to choose their places on (menu shots 39-41, one after the other). */
-	void SetUpMinesForShots(class APlayerController* PC, class ALakeGameMode* GM, class AFPSHUD* HUD, int32 Menu);
+	/** LANDMINES: the walk before the mission, its places marked by pressing FIRE. */
+	void SetUpPlantingForShots(class APlayerController* PC, class ALakeGameMode* GM, int32 Way);
 	void ApplyShot(const FShot& Shot);
 	void AimAtHand(const FShot& Shot);
 	/** Shots grip_* (only when named: -shots=grip): everybody who carries a weapon, close up from the front and both sides. */

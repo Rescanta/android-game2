@@ -24,6 +24,8 @@ namespace SoundSynth
 
 	/** Deep thud + rumble of a brick wall rising. */
 	ANDROIDGAME2_API TArray<int16> WallRise();
+	/** An invisible landmine under somebody's foot: a small dry metal "click-clack". */
+	ANDROIDGAME2_API TArray<int16> MineClick();
 	/** The giant's bow: a deep plucked string and the whoosh of the huge arrow. */
 	ANDROIDGAME2_API TArray<int16> BowShot();
 	/** The fire flyer blows: a "whoomp" as it catches, then a roaring, crackling jet for as long as FFireBreath blows. */

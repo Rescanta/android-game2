@@ -35,7 +35,16 @@ const TCHAR* SpecialRules::ShortName(EWeapon Item)
 	}
 }
 
-const TCHAR* SpecialRules::Describe(EWeapon Item)
+const TCHAR* SpecialRules::WayName(EWeapon Item, int32 Way)
+{
+	if (Item == EWeapon::Barrels)
+	{
+		return Way ? TEXT("2 A MISSION, THEY STAY") : TEXT("6 A MISSION, THEN GONE");
+	}
+	return Way ? TEXT("4 A MISSION, INVISIBLE") : TEXT("5 A MISSION, VISIBLE");
+}
+
+const TCHAR* SpecialRules::Describe(EWeapon Item, int32 Way)
 {
 	switch (Item)
 	{
@@ -53,9 +62,13 @@ const TCHAR* SpecialRules::Describe(EWeapon Item)
 	case EWeapon::Dash: return TEXT("A DASH button: shoots you 9 m forward, every 3 seconds. Takes no weapon slot.");
 	case EWeapon::Thighs: return TEXT("5 per mission. Hold FIRE to eat one slowly: +50 health. Can't be sold or swapped.");
 	case EWeapon::Rage: return TEXT("+5% damage to all enemies for every second an enemy is within 10 m of you. -20% a second while none is. Takes no weapon slot.");
-	case EWeapon::Barrels: return TEXT("6 red barrels per mission. FIRE puts one down. Hit by anything, it blows up: 10000 damage right beside it, less up to 15 m away. Keep your distance!");
+	case EWeapon::Barrels: return Way
+		? TEXT("2 new red barrels every mission. Those still standing stay there for all missions. Hit by anything, one blows up: 10000 damage right beside it, less up to 15 m away. Keep your distance!")
+		: TEXT("6 red barrels every mission. Those still standing are gone after it. Hit by anything, one blows up: 10000 damage right beside it, less up to 15 m away. Keep your distance!");
 	case EWeapon::Instinct: return TEXT("+6 health every second (only +1 while your health is below 30%), and a map that always shows every enemy. Takes no weapon slot.");
-	case EWeapon::Landmines: return TEXT("Before each mission you choose 5 places on the map: a landmine lies there. It blows up when anyone steps on it or it is shot, and kills everyone within 8 m, you too. Takes no weapon slot.");
+	case EWeapon::Landmines: return Way
+		? TEXT("Before each mission you walk around and mark 4 places: landmines lie there from the NEXT mission on, until they blow up. Nobody sees them, not even you! Step on one: click... and with the next step it kills everyone within 8 m.")
+		: TEXT("Before each mission you walk around and mark 5 places: landmines lie there in the NEXT mission, with a red light and on the map. Stepped on or shot, one kills everyone within 8 m, you too.");
 	default: return TEXT("");
 	}
 }

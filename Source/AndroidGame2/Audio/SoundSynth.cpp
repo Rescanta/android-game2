@@ -501,6 +501,30 @@ TArray<int16> SoundSynth::Impact(EImpactSound Sound, int32 Variant)
 	}
 }
 
+TArray<int16> SoundSynth::MineClick()
+{
+	FRandomStream Rng(9700);
+	TArray<float> B = Blank(0.22f);
+	FOsc High, Low;
+	FLowPass Hiss(5200.f);
+	for (int32 i = 0; i < B.Num(); ++i)
+	{
+		const float T = i / Fs;
+		const float Noise = Hiss.Run(Rng.FRandRange(-1.f, 1.f));
+		const float H = High.Sine(2700.f), L = Low.Sine(1450.f);
+		// The plate goes down, a moment later the pin catches, lower and harder.
+		for (const float At : { 0.f, 0.075f })
+		{
+			if (T >= At)
+			{
+				const float D = T - At;
+				B[i] += (At > 0.f ? 1.f : 0.6f) * (1.4f * Noise * FMath::Exp(-D * 420.f) + 0.55f * H * FMath::Exp(-D * 130.f) + (At > 0.f ? 0.7f : 0.25f) * L * FMath::Exp(-D * 95.f));
+			}
+		}
+	}
+	return Finish(B, 0.9f);
+}
+
 TArray<int16> SoundSynth::WallRise()
 {
 	FRandomStream Rng(5150);

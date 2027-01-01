@@ -1200,6 +1200,15 @@ void ALakeShotDirector::Setup()
 		F.Delay = 1.2f;
 		Shots.Add(F);
 	}
+	for (const int32 Which : { 82, 83 })
+	{
+		// Marking places for the next mission's landmines (the second: the invisible ones).
+		FShot F{ Which == 82 ? TEXT("66q_planting") : TEXT("66r_planting_invisible"), Spawn };
+		F.HudMode = 2;
+		F.Special = Which;
+		F.Delay = 1.2f;
+		Shots.Add(F);
+	}
 	for (const int32 Which : { 85, 86, 87, 88 })
 	{
 		// The red barrels: one in the arms and one put down, five standing about, the first of them going off, the whole row.
@@ -1212,7 +1221,7 @@ void ALakeShotDirector::Setup()
 	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
 		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_mission_11_free"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save"),
-		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play"), TEXT("19y_new_game_after_death"), TEXT("19z_special_instinct"), TEXT("19z2_special_rage"), TEXT("19z3_shop_no_upgrades"), TEXT("19z4_difficulty"), TEXT("19z5_difficulty_more"), TEXT("19z6_labyrinth_grid"), TEXT("19z7_multi"), TEXT("19z8_multi_maps"), TEXT("19z9_labyrinth_code"), TEXT("19za_labyrinth_all_open"), TEXT("19zb_main_menu"), TEXT("19zc_special_landmines"), TEXT("19zd_mines_map"), TEXT("19ze_mines_zoomed"), TEXT("19zf_mines_placed"), TEXT("19zg_special_barrels") };
+		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play"), TEXT("19y_new_game_after_death"), TEXT("19z_special_instinct"), TEXT("19z2_special_rage"), TEXT("19z3_shop_no_upgrades"), TEXT("19z4_difficulty"), TEXT("19z5_difficulty_more"), TEXT("19z6_labyrinth_grid"), TEXT("19z7_multi"), TEXT("19z8_multi_maps"), TEXT("19z9_labyrinth_code"), TEXT("19za_labyrinth_all_open"), TEXT("19zb_main_menu"), TEXT("19zc_special_landmines"), TEXT("19zd_special_landmines_invisible"), TEXT("19zg_special_barrels"), TEXT("19zh_special_barrels_stay") };
 	for (int32 Screen = 1; Screen <= UE_ARRAY_COUNT(MenuNames); ++Screen)
 	{
 		FShot M{ MenuNames[Screen - 1], Spawn };
@@ -1678,43 +1687,25 @@ void ALakeShotDirector::Setup()
 	}
 }
 
-void ALakeShotDirector::SetUpMinesForShots(APlayerController* PC, ALakeGameMode* GM, AFPSHUD* HUD, int32 Menu)
+void ALakeShotDirector::SetUpPlantingForShots(APlayerController* PC, ALakeGameMode* GM, int32 Way)
 {
-	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	const FLakeTerrain& T = Lake->GetTerrain();
-	auto Spot = [&](int32 i)
+	AFPSCharacter* Player = Cast<AFPSCharacter>(PC->GetPawn());
+	if (!Player)
 	{
-		const FVector2D S = T.ShorePoint(T.YardAngle + 0.35f + i * 0.55f);
-		return S + T.InlandNormal(S.X, S.Y) * (6.f + 5.f * (i % 3));
-	};
-	if (Menu == 39)
-	{
-		if (AFPSCharacter* Player = Cast<AFPSCharacter>(PC->GetPawn()))
-		{
-			Player->GetArsenalMutable().bLandmines = true;
-		}
-		GM->ClearMines();
-		GM->ShowBriefingForShots();
-		GM->ContinueFromBriefing();
-		UE_LOG(LogTemp, Display, TEXT("Landmines check: the map comes after the briefing %d, the mission waits %d"), HUD->GetScreen() == EMenuScreen::Mines, GM->GetMatchState() == ELakeMatchState::Briefing);
 		return;
 	}
-	// (Tapped as with a finger: the map drawn in the shot before is still the one on screen.)
-	if (Menu == 40)
+	GM->SetSpecialForShots(EWeapon::Landmines, Way);
+	GM->BeginPlanting();
+	// Along the shore, away from the water: as a player would, looking at each place and pressing FIRE.
+	const float Yaw = PC->GetControlRotation().Yaw + 100.f;
+	for (const FRotator& Look : { FRotator(-16.f, Yaw - 14.f, 0.f), FRotator(-20.f, Yaw + 14.f, 0.f), FRotator(-24.f, Yaw - 4.f, 0.f) })
 	{
-		GM->TapMine(Spot(0), 0.f);
-		HUD->TapMineMap(HUD->MinePointOnScreen(Spot(0) + FVector2D(4.f, 0.f)));
-		UE_LOG(LogTemp, Display, TEXT("Landmines check: the first tap zooms in %d, places nothing %d"), HUD->bMineZoom, GM->GetMineSpots().Num() == 1);
-		return;
+		PC->SetControlRotation(Look);
+		Player->FindComponentByClass<UCameraComponent>()->SetWorldRotation(Look);
+		Player->MarkMine();
 	}
-	const FVector2D Wanted = Spot(0) + FVector2D(14.f, 6.f);
-	const bool bPlaced = HUD->TapMineMap(HUD->MinePointOnScreen(Wanted));
-	UE_LOG(LogTemp, Display, TEXT("Landmines check: the second tap places it %d, %.1f m from the tapped place, whole map again %d"), bPlaced,
-		GM->GetMineSpots().Num() == 2 ? FVector2D::Distance(GM->GetMineSpots()[1], Wanted) : -1.f, !HUD->bMineZoom);
-	for (int32 i = 1; i < 6; ++i)
-	{
-		GM->TapMine(Spot(i), 0.f);
-	}
+	PC->SetControlRotation(FRotator(-12.f, Yaw, 0.f));
+	UE_LOG(LogTemp, Display, TEXT("Landmines check: planting %d, %d of %d marked"), GM->IsPlanting(), GM->GetMineMarks().Num(), GM->GetMaxMarks());
 }
 
 void ALakeShotDirector::AddGripShots(const FVector& Feet, const FVector& Front)
@@ -1885,6 +1876,10 @@ void ALakeShotDirector::AimAtHand(const FShot& Shot)
 
 void ALakeShotDirector::ApplyShot(const FShot& Shot)
 {
+	if (ALakeGameMode* Mode = GetWorld()->GetAuthGameMode<ALakeGameMode>())
+	{
+		Mode->StopPlantingForShots(); // (the shot before)
+	}
 	if (Shot.Special >= 70 && !Shot.bCreature && Shot.HudMode != 2)
 	{
 		for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
@@ -2491,6 +2486,11 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			}
 			return;
 		}
+		if ((Shot.Special == 82 || Shot.Special == 83) && Player)
+		{
+			SetUpPlantingForShots(PC, GetWorld()->GetAuthGameMode<ALakeGameMode>(), Shot.Special - 82);
+			return;
+		}
 		if ((Shot.Special == 80 || Shot.Special == 81) && Player)
 		{
 			ALandmine::RemoveAll(GetWorld());
@@ -2664,22 +2664,19 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					HUD->bSpecialNone = M == 22;
 					HUD->SetScreen(EMenuScreen::SpecialChoice);
 				}
-				else if (M == 27 || M == 28 || M == 42)
+				else if (M == 27 || M == 28 || M == 40 || M == 41)
 				{
-					HUD->SpecialPicked = M == 27 ? EWeapon::Instinct : M == 42 ? EWeapon::Barrels : EWeapon::Rage;
+					HUD->SpecialPicked = M == 27 ? EWeapon::Instinct : M >= 40 ? EWeapon::Barrels : EWeapon::Rage;
+					HUD->SpecialWay = M == 41 ? 1 : 0;
 					HUD->bSpecialNone = false;
 					HUD->SetScreen(EMenuScreen::SpecialChoice);
 				}
-				else if (M == 38)
+				else if (M == 38 || M == 39)
 				{
 					HUD->SpecialPicked = EWeapon::Landmines;
+					HUD->SpecialWay = M - 38;
 					HUD->bSpecialNone = false;
 					HUD->SetScreen(EMenuScreen::SpecialChoice);
-				}
-				else if (M >= 39 && M <= 41)
-				{
-					// The landmines' map: as it opens, zoomed in, then with all five placed (-shots=19z goes the real way: tapped on the screen).
-					SetUpMinesForShots(PC, GM, HUD, M);
 				}
 				else if (M == 29)
 				{
@@ -2721,6 +2718,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				{
 					FGameSettings::Get().EnemyCount = M == 30 ? 0.f : 1.3f;
 					FGameSettings::Get().Difficulty = M == 30 ? 0.f : -0.7f;
+					FGameSettings::Get().MoneyGain = M == 30 ? 0.f : -1.4f;
 					HUD->AskDifficulty(EMenuButton::NewGame, 0);
 				}
 				else if (M == 33 || M == 34)

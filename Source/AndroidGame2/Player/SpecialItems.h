@@ -48,6 +48,8 @@ namespace SpecialRules
 	{
 		EPlan Plan = EPlan::NotChosen;
 		EWeapon Item = NoWeapon;
+		/** The barrels and the landmines come in two ways (HasWays), chosen with the item: 0 or 1. */
+		uint8 Way = 0;
 
 		bool TookOne() const { return Plan >= EPlan::FirstHalf && IsSpecialItem(Item); }
 		/** The chosen item is the player's on this day. */
@@ -56,14 +58,23 @@ namespace SpecialRules
 		bool AllOnGroundOn(int32 Day) const { return !TookOne() && Day >= LastDay; }
 		/** This special item may be in the player's hands on this day (anything else is taken away). */
 		bool Allows(EWeapon Weapon, int32 Day) const;
+		/** Fewer barrels, but those left standing stay for all missions. */
+		bool BarrelsStay() const { return TookOne() && Item == EWeapon::Barrels && Way == 1; }
+		/** Fewer landmines, which nobody can see, and those that didn't go off stay. */
+		bool MinesHidden() const { return TookOne() && Item == EWeapon::Landmines && Way == 1; }
+		/** The player marks places for landmines before this mission: they lie there in the next one. */
+		bool PlantsOn(int32 Day) const { return Item == EWeapon::Landmines && HasItemOn(Day) && Day < LastOwnDay(Item); }
 	};
+	constexpr bool HasWays(EWeapon Item) { return Item == EWeapon::Barrels || Item == EWeapon::Landmines; }
+	/** What the two buttons say. */
+	ANDROIDGAME2_API const TCHAR* WayName(EWeapon Item, int32 Way);
 
 	/** The Index-th special item (0..NumItems - 1). */
 	inline EWeapon Item(int32 Index) { return Items[FMath::Clamp(Index, 0, NumItems - 1)]; }
 	/** Its name in one word, under its sign on the choice screen (NONE for no item). */
 	ANDROIDGAME2_API const TCHAR* ShortName(EWeapon Item);
 	/** What it does, for the choice screen: one or two short lines. */
-	ANDROIDGAME2_API const TCHAR* Describe(EWeapon Item);
+	ANDROIDGAME2_API const TCHAR* Describe(EWeapon Item, int32 Way = 0);
 
 	/** The start of Day: takes away the special items that are over (the knife comes back if no weapon is left) and hands
 	 *  over the chosen one if it is due and there is room. Returns the items to lay on the ground near the spawn. */
@@ -136,10 +147,22 @@ namespace RageRules
 	};
 }
 
-/** The landmines: before each mission the player chooses on a map where they lie (ALandmine, ALakeGameMode::TapMine). */
+/** The landmines: before each mission the player walks about and marks where they lie in the NEXT one (ALandmine, ALakeGameMode::BeginPlanting).
+ *  Two ways (user's wish): visible ones, new places for all of them each mission, or fewer invisible ones that stay until they go off. */
 namespace MineRules
 {
 	constexpr int32 PerMission = 5;
+	constexpr int32 HiddenPerMission = 4;
+	constexpr int32 PerMissionOf(bool bHidden) { return bHidden ? HiddenPerMission : PerMission; }
+	/** An invisible one clicks when stepped on, and goes off with the next step: this far from where it clicked (or a jump), but never
+	 *  before the click could be heard. */
+	constexpr float NextStepCm = 60.f;
+	constexpr float ClickSeconds = 0.25f;
+	/** The player marks places this close, and takes a mark away by marking this close to it again (metres). */
+	constexpr float MarkReachCm = 700.f;
+	constexpr float UnmarkMetres = 1.f;
+	/** A place's height when it isn't known (saves from before it was kept): on the ground. */
+	constexpr float OnGround = -1000.f;
 	/** Everybody whose body is this close dies: enemies, allies, the player (solid things are cover). */
 	constexpr float KillCm = 800.f;
 	/** Stepped on: feet this close to its middle (past the body's own radius), and no higher or lower than this. */
@@ -163,16 +186,16 @@ namespace MineRules
 		return FMath::Abs(Feet.Z - Mine.Z) <= StepHeightCm && FVector::DistSquared2D(Mine, Feet) <= FMath::Square(Radius + StepCm);
 	}
 	/** A shot (or whatever flies, this thick) on its way From -> To hits the mine. */
-	inline bool IsShot(const FVector& Mine, const FVector& From, const FVector& To, float ExtraCm = 0.f)
+	inline bool IsShot(const FVector& Mine, const FVector& From, const FVector& To, float ExtraCm = 0.f, float TallCm = LightCm)
 	{
 		FVector OnShot, OnMine;
-		FMath::SegmentDistToSegmentSafe(From, To, Mine, Mine + FVector(0, 0, LightCm), OnShot, OnMine);
+		FMath::SegmentDistToSegmentSafe(From, To, Mine, Mine + FVector(0, 0, TallCm), OnShot, OnMine);
 		return FVector::DistSquared(OnShot, OnMine) <= FMath::Square(ShotCm + ExtraCm);
 	}
 	/** The light grows with the distance, or it couldn't be seen (and shot at) from far away. */
 	inline float LightScale(float DistanceCm) { return FMath::Clamp(DistanceCm / 1200.f, 1.f, 7.f); }
 
-	/** What a tap on the map did. */
+	/** What marking a place did. */
 	enum class ETap : uint8 { Placed, Removed, AllPlaced, NoRoom };
 }
 
@@ -240,6 +263,11 @@ namespace BarrelRules
 {
 	/** All of them back at the start of every mission; those still standing from the last one are taken away. */
 	constexpr int32 PerDay = 6;
+	/** The other way (user's wish): fewer, but they stand until something blows them up, in every mission that follows. */
+	constexpr int32 PerDayStaying = 2;
+	constexpr int32 PerDayOf(bool bStay) { return bStay ? PerDayStaying : PerDay; }
+	/** Those that stay can't be put this close to where the player starts each mission (cm). */
+	constexpr float FromStartCm = 200.f;
 	/** The biggest bang there is (user's wish): 10000 to whoever is right beside it, less and less further away. */
 	constexpr float BlastRadiusCm = 1500.f;
 	constexpr float BlastDamage = 10000.f;

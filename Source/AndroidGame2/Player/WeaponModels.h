@@ -23,6 +23,7 @@ struct ANDROIDGAME2_API FWeaponModelKit
 	UMaterialInterface* Glow = nullptr;  // electric blue-white (shock gun)
 	UMaterialInterface* Red = nullptr;   // flat red paint (blaster)
 	UMaterialInterface* RedGlow = nullptr; // bright red glow (blaster core, its blast)
+	UMaterialInterface* GreenLight = nullptr; // the light of a place marked for a landmine
 	UMaterialInterface* RedLight = nullptr; // a landmine's light: stays red (RedGlow burns out to white on the phone)
 	UMaterialInterface* FireCore = nullptr;  // muzzle fire: white-hot centre...
 	UMaterialInterface* FireOuter = nullptr; // ...orange flames round it

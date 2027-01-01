@@ -94,6 +94,8 @@ public:
 	bool IsOutOfAmmo() const { return bNoAmmo; }
 	/** A red barrel couldn't be put down a moment ago: no room there. */
 	bool HadNoRoom() const { return NoRoomLeft > 0.f; }
+	/** Where one would stand, put down now (ABarrel::FindSpot). False: nowhere. */
+	bool FindBarrelSpot(FVector& OutBase) const;
 	/** Looking through the sniper scope right now (HUD draws the scope, the gun model is hidden). */
 	bool IsScoped() const;
 	/** Zooming in with a scoped rifle: true from the first moment on, before the scope itself is in the picture. */
@@ -128,6 +130,17 @@ public:
 	/** The shop and loading change the weapons directly; call WeaponsChanged() afterwards. */
 	FArsenal& GetArsenalMutable() { return Arsenal; }
 	void WeaponsChanged() { OnWeaponChanged(); }
+	/** Marking places for landmines before a mission (ALakeGameMode::BeginPlanting): nothing in the hands but landmines, FIRE marks a
+	 *  place, nothing hurts, no tiring; EndPlanting gives the weapons back (does nothing otherwise). */
+	void BeginPlanting();
+	void EndPlanting();
+	bool IsPlanting() const { return KeptArsenal.IsSet(); }
+	/** The player's own weapons, also while planting. */
+	const FArsenal& GetArsenalToSave() const { return KeptArsenal.IsSet() ? KeptArsenal.GetValue() : Arsenal; }
+	/** What the last FIRE did while planting, shown for a moment (empty: nothing to say). */
+	FString GetMarkMessage() const { return MarkMessageLeft > 0.f ? MarkMessage : FString(); }
+	/** FIRE while planting: marks the place looked at. */
+	void MarkMine();
 	/** A new day / a loaded game: back to the spawn point, standing still. */
 	void ResetToSpawn(const FTransform& Spawn);
 	void SetHealth(float InHealth) { Health = FMath::Clamp(InHealth, 1.f, MaxHealth); }
@@ -259,7 +272,6 @@ private:
 	void FireSwap(const FWeaponSpec& Spec);
 	/** Puts a red barrel down where the player looks (ABarrel::FindSpot). */
 	void PutBarrel();
-	bool FindBarrelSpot(FVector& OutBase) const;
 	/** The shock gun's stream sets off the red barrels in its cone. */
 	void ShockBarrels(const FVector& Start, const FVector& Aim, float RangeCm, float CosCone) const;
 	void SwapPlaces(AEnemyBase* Enemy);
@@ -359,6 +371,9 @@ private:
 	TObjectPtr<UStaticMeshComponent> ImpactFlash;
 
 	FArsenal Arsenal;
+	TOptional<FArsenal> KeptArsenal; // set while planting
+	FString MarkMessage;
+	float MarkMessageLeft = 0.f;
 	FStamina Stamina;
 	FBlasterHeat BlasterHeat;
 	/** Grey puffs rising from the blaster's muzzle while it smokes (world space). */

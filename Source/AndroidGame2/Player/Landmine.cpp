@@ -2,6 +2,7 @@
 
 #include "Ally/AllyFighter.h"
 #include "Ally/AllyGunner.h"
+#include "Audio/GameAudio.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/OverlapResult.h"
@@ -67,7 +68,7 @@ ALandmine::ALandmine()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 }
 
-bool ALandmine::FindSpot(const ALakeWorld& Lake, const FVector2D& Metres, FVector2D& OutMetres, FVector& OutWorld)
+bool ALandmine::FindSpot(const ALakeWorld& Lake, const FVector& Metres, FVector& OutMetres, FVector& OutWorld)
 {
 	const FLakeTerrain& T = Lake.GetTerrain();
 	const UWorld* World = Lake.GetWorld();
@@ -90,6 +91,10 @@ bool ALandmine::FindSpot(const ALakeWorld& Lake, const FVector2D& Metres, FVecto
 		FVector At = Origin + FVector(P * 100.f, 0.f);
 		// The ground, or the floor of the house / castle a little above it; not the top of a stone.
 		At.Z = bPier ? Lake.GetWaterZ() + FLakeTerrain::PierDeckZMetres * 100.f : Lake.GetGroundZ(FVector2D(At));
+		if (const float Floor = Origin.Z + Metres.Z * 100.f; Metres.Z > MineRules::OnGround && FMath::Abs(Floor - At.Z) > 100.f)
+		{
+			At.Z = Floor; // upstairs, or on top of something
+		}
 		FHitResult Hit;
 		if (!World->LineTraceSingleByObjectType(Hit, At + FVector(0, 0, 150.f), At - FVector(0, 0, 80.f), Solid, Params) || Hit.bStartPenetrating
 			|| Hit.ImpactNormal.Z < 0.7f || Hit.ImpactPoint.Z - At.Z > 65.f)
@@ -102,11 +107,12 @@ bool ALandmine::FindSpot(const ALakeWorld& Lake, const FVector2D& Metres, FVecto
 		{
 			return false; // against a wall, a trunk, a stone
 		}
-		OutMetres = P;
+		OutMetres = FVector(P, (Hit.ImpactPoint.Z - Origin.Z) / 100.f);
 		OutWorld = Hit.ImpactPoint;
 		return true;
 	};
-	if (Try(Metres))
+	const FVector2D Wanted(Metres);
+	if (Try(Wanted))
 	{
 		return true;
 	}
@@ -116,7 +122,7 @@ bool ALandmine::FindSpot(const ALakeWorld& Lake, const FVector2D& Metres, FVecto
 		for (int32 i = 0; i < Ways; ++i)
 		{
 			const float A = UE_TWO_PI * i / Ways;
-			if (Try(Metres + FVector2D(FMath::Cos(A), FMath::Sin(A)) * R))
+			if (Try(Wanted + FVector2D(FMath::Cos(A), FMath::Sin(A)) * R))
 			{
 				return true;
 			}
@@ -125,14 +131,23 @@ bool ALandmine::FindSpot(const ALakeWorld& Lake, const FVector2D& Metres, FVecto
 	return false;
 }
 
-ALandmine* ALandmine::Lay(UWorld* World, const FVector& Where)
+ALandmine* ALandmine::Lay(UWorld* World, const FVector& Where, EMineKind Kind)
 {
 	FActorSpawnParameters P;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	P.Instigator = UGameplayStatics::GetPlayerPawn(World, 0); // whom it kills is the player's kill
 	ALandmine* Mine = World->SpawnActor<ALandmine>(StaticClass(), Where, FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f), P);
+	if (!Mine)
+	{
+		return nullptr;
+	}
+	Mine->Kind = Kind;
+	if (Kind == EMineKind::Hidden)
+	{
+		return Mine; // nothing to see, not even for the player
+	}
 	const FWeaponModelKit Kit = FWeaponModelKit::Load(Mine);
-	if (!Mine || !Kit.IsValid())
+	if (!Kit.IsValid())
 	{
 		return Mine;
 	}
@@ -148,7 +163,7 @@ ALandmine* ALandmine::Lay(UWorld* World, const FVector& Where)
 	Mine->Light->SetupAttachment(Mine->GetRootComponent());
 	Mine->Light->SetRelativeLocation(Rod + FVector(0, 0, MineRules::LightCm));
 	Mine->Light->RegisterComponent();
-	WeaponModels::AddPart(Mine, Mine->Light, Kit.Sphere, Kit.RedLight, FVector::ZeroVector, FVector(11.f));
+	WeaponModels::AddPart(Mine, Mine->Light, Kit.Sphere, Kind == EMineKind::Mark ? Kit.GreenLight : Kit.RedLight, FVector::ZeroVector, FVector(11.f));
 	return Mine;
 }
 
@@ -160,7 +175,7 @@ void ALandmine::ShotAlong(UWorld* World, const FVector& From, const FVector& To,
 	}
 	for (TActorIterator<ALandmine> It(World); It; ++It)
 	{
-		if (MineRules::IsShot(It->GetActorLocation(), From, To, ExtraCm))
+		if (It->Kind != EMineKind::Mark && MineRules::IsShot(It->GetActorLocation(), From, To, ExtraCm, It->Kind == EMineKind::Hidden ? 5.f : MineRules::LightCm))
 		{
 			It->SetOff();
 		}
@@ -175,7 +190,7 @@ void ALandmine::BlastNear(UWorld* World, const FVector& Center, float WithinCm)
 	}
 	for (TActorIterator<ALandmine> It(World); It; ++It)
 	{
-		if (FVector::DistSquared(It->GetActorLocation(), Center) <= FMath::Square(WithinCm))
+		if (It->Kind != EMineKind::Mark && FVector::DistSquared(It->GetActorLocation(), Center) <= FMath::Square(WithinCm))
 		{
 			It->SetOff(MineRules::ChainSeconds);
 		}
@@ -187,7 +202,20 @@ TArray<const ALandmine*> ALandmine::All(const UWorld* World)
 	TArray<const ALandmine*> Out;
 	for (TActorIterator<ALandmine> It(World); It; ++It)
 	{
-		if (!It->bExploded)
+		if (!It->bExploded && It->Kind != EMineKind::Mark)
+		{
+			Out.Add(*It);
+		}
+	}
+	return Out;
+}
+
+TArray<const ALandmine*> ALandmine::Marks(const UWorld* World)
+{
+	TArray<const ALandmine*> Out;
+	for (TActorIterator<ALandmine> It(World); It; ++It)
+	{
+		if (It->Kind == EMineKind::Mark)
 		{
 			Out.Add(*It);
 		}
@@ -211,17 +239,53 @@ void ALandmine::SetOff(float Seconds)
 	}
 }
 
-bool ALandmine::IsSteppedOn() const
+ACharacter* ALandmine::SteppedOnBy() const
 {
 	const FVector Mine = GetActorLocation();
 	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
 	{
 		if (!It->IsDead() && !It->IsCarried() && LandmineLocal::StandsOn(**It, Mine))
 		{
-			return true;
+			return *It;
 		}
 	}
-	return LandmineLocal::Friends(GetWorld()).ContainsByPredicate([&](const ACharacter* C) { return LandmineLocal::StandsOn(*C, Mine); });
+	for (ACharacter* Friend : LandmineLocal::Friends(GetWorld()))
+	{
+		if (LandmineLocal::StandsOn(*Friend, Mine))
+		{
+			return Friend;
+		}
+	}
+	return nullptr;
+}
+
+void ALandmine::TickHidden(float DeltaSeconds)
+{
+	if (!bClicked)
+	{
+		if (ACharacter* Who = SteppedOnBy())
+		{
+			bClicked = true;
+			SinceClick = 0.f;
+			Stepper = Who;
+			ClickedAt = FVector2D(Who->GetActorLocation());
+			if (AGameAudio* Audio = AGameAudio::Get(GetWorld()))
+			{
+				Audio->PlayMineClick(GetActorLocation());
+			}
+			UE_LOG(LogLandmine, Log, TEXT("Landmine clicked under %s"), *Who->GetName());
+		}
+		return;
+	}
+	SinceClick += DeltaSeconds;
+	const ACharacter* Who = Stepper.Get();
+	const AEnemyBase* Enemy = Cast<AEnemyBase>(Who);
+	const bool bStillOnIt = Who && !(Enemy && (Enemy->IsDead() || Enemy->IsCarried())) && LandmineLocal::StandsOn(*Who, GetActorLocation())
+		&& FVector2D::Distance(FVector2D(Who->GetActorLocation()), ClickedAt) < MineRules::NextStepCm;
+	if (!bStillOnIt && SinceClick >= MineRules::ClickSeconds)
+	{
+		SetOff();
+	}
 }
 
 void ALandmine::Tick(float DeltaSeconds)
@@ -232,7 +296,11 @@ void ALandmine::Tick(float DeltaSeconds)
 		return;
 	}
 	Age += DeltaSeconds;
-	if (FuseLeft < 0.f && IsSteppedOn())
+	if (Kind == EMineKind::Hidden)
+	{
+		TickHidden(DeltaSeconds);
+	}
+	else if (Kind == EMineKind::Visible && FuseLeft < 0.f && SteppedOnBy())
 	{
 		FuseLeft = 0.f;
 	}
