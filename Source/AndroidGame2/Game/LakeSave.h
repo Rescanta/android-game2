@@ -160,6 +160,8 @@ public:
 	UPROPERTY() bool bLabyrinthSorted = false;
 	/** The tutorial was played to its end: never offered again. */
 	UPROPERTY() bool bTutorialDone = false;
+	/** RateApp::EAnswer: what the player said when asked to rate the game. */
+	UPROPERTY() uint8 RateAnswer = 0;
 	/** Somebody has played here: a saved game or a record in any mode. */
 	bool HasAnySaveOrRecord() const;
 	void SortLabyrinth();

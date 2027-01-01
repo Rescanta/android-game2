@@ -40,6 +40,7 @@
 #include "Player/FPSPlayerController.h"
 #include "Player/WeaponPickup.h"
 #include "Player/Explosives.h"
+#include "Store/RateApp.h"
 #include "Store/StoreBilling.h"
 #include "UI/FPSHUD.h"
 #include "World/BigCastleLayout.h"
@@ -1616,6 +1617,21 @@ void ALakeGameMode::EndDay()
 				HUD->SetScreen(EMenuScreen::Shop);
 			}
 		}
+	}
+	if (IsLakeCampaign())
+	{
+		AskForRating(DayClock.Day);
+	}
+}
+
+void ALakeGameMode::AskForRating(int32 Day)
+{
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	AFPSHUD* HUD = PC ? PC->GetHUD<AFPSHUD>() : nullptr;
+	if (HUD && !ALakeShotDirector::IsRequested() && RateApp::ShouldAsk(bCastle, Day, RateApp::GetAnswer()))
+	{
+		HUD->SetScreen(EMenuScreen::RateApp);
+		UE_LOG(LogLakeGame, Log, TEXT("Asking for a rating"));
 	}
 }
 
@@ -3406,6 +3422,7 @@ void ALakeGameMode::EndCastleDay()
 		UGameplayStatics::SetGamePaused(this, true);
 		SetMenuModeAll(true);
 		UE_LOG(LogLakeGame, Log, TEXT("Castle Defence: VICTORY after day %d (%d kills)"), CastleDay, Kills);
+		AskForRating(CastleDay);
 		return;
 	}
 	// Every day ends on the DAY N SURVIVED menu (NEXT DAY / SAVE / LOAD ...); after days 3 and 5 the shop opens on top.
@@ -3428,6 +3445,7 @@ void ALakeGameMode::EndCastleDay()
 		}
 	}
 	UE_LOG(LogLakeGame, Log, TEXT("Castle Defence: day %d survived%s"), CastleDay, CastleSurvivalRules::ShopAfterDay(CastleDay) ? TEXT(", the shop opens") : TEXT(""));
+	AskForRating(CastleDay);
 }
 
 FVector ALakeGameMode::CastleGiantStart(const ALakeWorld& Castle, const FVector2D& OutsideXY, float HalfHeightCm) const
