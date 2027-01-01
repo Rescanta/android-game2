@@ -103,6 +103,8 @@ public:
 	virtual void WaitToSee() { bWaitsToSee = true; }
 	bool IsWaitingToSee() const { return bWaitsToSee; }
 	static constexpr float SeesWithinCm = 7000.f;
+	/** Made of wood (the tutorial's targets): chips fly instead of blood, a knock instead of a yell. */
+	virtual bool IsWooden() const { return false; }
 	/** Can the gunner's kick throw it back? */
 	virtual bool CanBePushed() const { return true; }
 

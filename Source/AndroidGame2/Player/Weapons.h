@@ -363,7 +363,7 @@ namespace PickupRules
 	/** These come with only one magazine when picked up (the rest is bought in the shop, Shop::MagazinePrice). */
 	inline bool GivesOneMagazine(EWeapon Weapon) { return Weapon == EWeapon::Sniper || Weapon == EWeapon::Rifle || Weapon == EWeapon::Shotgun; }
 	/** The two free guns lying near the Lake's spawn until they are taken (user's wish), and the bullets in all with each. */
-	constexpr EWeapon StartGuns[] = { EWeapon::Rifle, EWeapon::Shotgun };
+	constexpr EWeapon StartGuns[] = { EWeapon::Sniper, EWeapon::Shotgun };
 	constexpr int32 StartGunBullets = 40;
 	/** The bit of a start gun in ALakeGameMode's / a save's StartGunsTaken (0 = not one of them). */
 	inline int32 StartGunBit(EWeapon Weapon) { return Weapon == StartGuns[0] ? 1 : Weapon == StartGuns[1] ? 2 : 0; }

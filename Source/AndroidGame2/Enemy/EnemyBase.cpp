@@ -1011,6 +1011,11 @@ void AEnemyBase::PlayHurtSound(float Damage)
 	{
 		return;
 	}
+	if (IsWooden())
+	{
+		Audio->PlayImpact(SoundSynth::EImpactSound::Wall, GetAimPoint());
+		return;
+	}
 	const EVoiceKind Voice = Kind == EEnemyKind::Giant || Kind == EEnemyKind::Tree || Kind == EEnemyKind::Sentinel || Kind == EEnemyKind::Crocodile ? EVoiceKind::Giant
 		: Kind == EEnemyKind::Snake || Kind == EEnemyKind::Anaconda ? EVoiceKind::Snake : EVoiceKind::Creature;
 	const FVector Mouth = GetAimPoint();

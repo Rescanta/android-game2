@@ -1090,7 +1090,9 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 		bTrigger = FindBarrelSpot(Spot); // no barrel is lost where there is no room for it
 		NoRoomLeft = bTrigger ? 0.f : 1.2f;
 	}
-	const bool bAutoFire = !bWantsFire && !IsDead() && !IsPlanting() && Arsenal.GetCurrent() != NoWeapon && FGameSettings::Get().bAutoFire
+	const ALakeGameMode* TutorialMode = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	const bool bFireFirst = TutorialMode && TutorialMode->IsTutorial() && !TutorialRules::AllowsAutoFire(TutorialMode->GetTutorial().Step); // FIRE is to be tried first
+	const bool bAutoFire = !bWantsFire && !bFireFirst && !IsDead() && !IsPlanting() && Arsenal.GetCurrent() != NoWeapon && FGameSettings::Get().bAutoFire
 		&& (!bNetworked || IsLocallyControlled())
 		&& HeldSpec.CanAutoFire() && Arsenal.State().CanFireNow() && IsAimingAtEnemy(AutoRange) && !IsBarrelInFrontOfGun(HeldSpec);
 	const bool bBlasterInHand = Arsenal.GetCurrent() == EWeapon::Blaster;
