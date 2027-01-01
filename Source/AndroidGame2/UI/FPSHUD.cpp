@@ -1546,7 +1546,7 @@ void AFPSHUD::DrawPrivacy()
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	Text(TEXT("PRIVACY"), FVector2D(W * 0.5f, H * 0.1f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
 	static const TCHAR* Lines[] = {
-		TEXT("Guns & Monsters does not collect, send or sell any personal data."),
+		TEXT("We do not collect, keep or sell any personal data."),
 		TEXT("No ads, no accounts, no tracking."),
 		TEXT("Your saves, records and settings stay on this phone."),
 		TEXT("Music you add in SETTINGS is copied into the game's own folder on this phone."),

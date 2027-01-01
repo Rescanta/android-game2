@@ -37,7 +37,7 @@
     • The longer you take, the stronger the monsters inside
 
     MULTIPLAYER
-    • Two phones on the same Wi-Fi, one team
+    • Two phones, one team: over the internet with a 6-digit code, or on the same Wi-Fi
 
     WEAPONS
     • Pistol, shotgun, sniper rifle, machine gun, laser, electricity gun, rockets, grenades, C4, dynamite and even a gun that builds walls

@@ -23,6 +23,9 @@ namespace InternetRules
 	FString RoomId(const FString& Code);
 	/** Seconds each step may take before it is given up. */
 	constexpr double StepSeconds = 25.0;
+	/** Reaching the host's phone: longer than the 30 s Epic holds on to a friend's dead connection (game killed, phone restarted), knocking again meanwhile. */
+	constexpr double ConnectSeconds = 45.0;
+	constexpr double KnockSeconds = 8.0;
 	/** How many codes to try if a room with that code exists already. */
 	constexpr int32 CodeTries = 3;
 	/** Unreal's own packets are at most 1024 bytes, Epic's at most 1170: each fits into one. */

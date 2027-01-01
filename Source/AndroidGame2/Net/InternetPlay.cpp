@@ -68,6 +68,7 @@ struct FInternetPlay::FImpl
 	{
 		EOS_ProductUserId User = nullptr;
 		TUniquePtr<FLocalUdp> Udp; // Unreal sees the friend as this port of its own phone
+		bool bPlaying = false; // has the game's own traffic begun?
 	};
 
 	IEOSPlatformHandlePtr Platform;
@@ -80,6 +81,7 @@ struct FInternetPlay::FImpl
 	int32 Try = 0;         // number of the Host / Join going on
 	int32 CodeTriesLeft = 0;
 	TArray<FPeer> Peers;   // host: the friend; joining phone: the host
+	double KnockedAt = 0.0;
 	int32 ClientPort = 0;  // joining phone: the port Unreal sends from
 	EOS_NotificationId OnRequest = EOS_INVALID_NOTIFICATIONID, OnEstablished = EOS_INVALID_NOTIFICATIONID,
 		OnClosed = EOS_INVALID_NOTIFICATIONID, OnExpiring = EOS_INVALID_NOTIFICATIONID;
@@ -119,6 +121,15 @@ struct FInternetPlay::FImpl
 		Connect = EOS_Platform_GetConnectInterface(H);
 		Lobby = EOS_Platform_GetLobbyInterface(H);
 		P2P = EOS_Platform_GetP2PInterface(H);
+#if !UE_BUILD_SHIPPING
+		if (P2P && FParse::Param(FCommandLine::Get(), TEXT("internetrelay")))
+		{
+			EOS_P2P_SetRelayControlOptions O = {}; // (tests: as between two phones that can't reach each other straight)
+			O.ApiVersion = EOS_P2P_SETRELAYCONTROL_API_LATEST;
+			O.RelayControl = EOS_ERelayControl::EOS_RC_ForceRelays;
+			EOS_P2P_SetRelayControl(P2P, &O);
+		}
+#endif
 		return Connect && Lobby && P2P;
 	}
 
@@ -250,13 +261,13 @@ struct FInternetPlay::FImpl
 	void OpenRoom()
 	{
 		FRandomStream Rng(int32(FPlatformTime::Cycles64() ^ uint64(GetTypeHash(FGuid::NewGuid()))));
-		FString Code = InternetRules::MakeCode(Rng);
+		FString NewCode = InternetRules::MakeCode(Rng);
 #if !UE_BUILD_SHIPPING
-		FParse::Value(FCommandLine::Get(), TEXT("internetcode="), Code);
+		FParse::Value(FCommandLine::Get(), TEXT("internetcode="), NewCode);
 #endif
-		Play().Code = Code;
+		Play().Code = NewCode;
 		--CodeTriesLeft;
-		const FTCHARToUTF8 RoomId(*InternetRules::RoomId(Code));
+		const FTCHARToUTF8 RoomId(*InternetRules::RoomId(NewCode));
 		EOS_Lobby_CreateLobbyOptions O = {};
 		O.ApiVersion = EOS_LOBBY_CREATELOBBY_API_LATEST;
 		O.LocalUserId = Me;
@@ -385,9 +396,25 @@ struct FInternetPlay::FImpl
 			Play().Fail(HostUser == Me ? TEXT("That is this phone's own game") : TEXT("Could not open a connection"));
 			return;
 		}
-		Play().SetState(EState::Connecting);
+		KnockedAt = FPlatformTime::Seconds();
+		if (Play().State != EState::Connecting)
+		{
+			Play().SetState(EState::Connecting);
+		}
 		const uint8 Hello = uint8(InternetRules::Protocol);
 		SendTo(HostUser, InternetPlayLocal::HelloChannel, &Hello, 1, true);
+	}
+
+	/** No answer yet: once more from the start (the host may still be waiting for this phone's last connection). */
+	void KnockAgain()
+	{
+		if (Peers.Num() > 0 && FPlatformTime::Seconds() - KnockedAt > InternetRules::KnockSeconds)
+		{
+			const EOS_ProductUserId HostUser = Peers[0].User;
+			DropPeer(0); // (first: closing it mustn't look like the host's "no")
+			CloseConnection(HostUser);
+			Knock(HostUser);
+		}
 	}
 
 	void Listen()
@@ -576,8 +603,16 @@ struct FInternetPlay::FImpl
 				break;
 			}
 			const int32 Index = FindPeer(User);
-			if (Channel == InternetPlayLocal::GameChannel && Index != INDEX_NONE)
+			if (Channel == InternetPlayLocal::HelloChannel && Index != INDEX_NONE && Play().bHost && Peers[Index].bPlaying)
 			{
+				// The friend's game was started anew, and EOS went on with the old connection: a new port, so that Unreal
+				// sees a new player and lets the old one go at once (IsClosedPort).
+				DropPeer(Index);
+				AddPeer(User);
+			}
+			else if (Channel == InternetPlayLocal::GameChannel && Index != INDEX_NONE)
+			{
+				Peers[Index].bPlaying = true;
 				Peers[Index].Udp->Send(Play().bHost ? Play().GamePort : ClientPort, Data, int32(Size));
 			}
 		}
@@ -618,6 +653,7 @@ struct FInternetPlay::FImpl
 	int32 Try = 0;
 	bool Start() { return false; }
 	void Login() {}
+	void KnockAgain() {}
 	void Pump() {}
 	void End() {}
 };
@@ -731,10 +767,14 @@ bool FInternetPlay::Tick(float)
 		return false;
 	}
 	const bool bWorking = State == EState::LoggingIn || State == EState::OpeningRoom || State == EState::Finding || State == EState::Connecting;
-	if (bWorking && FPlatformTime::Seconds() - StateSince > InternetRules::StepSeconds)
+	if (bWorking && FPlatformTime::Seconds() - StateSince > (State == EState::Connecting ? InternetRules::ConnectSeconds : InternetRules::StepSeconds))
 	{
 		Fail(State == EState::Connecting ? TEXT("Could not reach the host's phone") : TEXT("No answer from the internet service"));
 		return false;
+	}
+	if (State == EState::Connecting)
+	{
+		Impl->KnockAgain();
 	}
 	if (State == EState::Hosting || State == EState::Connecting || State == EState::Joined)
 	{
