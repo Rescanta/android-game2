@@ -6,7 +6,10 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Game/Shop.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInterface.h"
 #include "Player/SpecialItems.h"
+#include "Player/WeaponModels.h"
 #include "Player/WeaponPictogram.h"
 #include "World/ShopRoom.h"
 #include "World/ShopRoomRules.h"
@@ -76,6 +79,68 @@ bool FShopRoomTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Outline of a square with a point inside"), FWeaponPictogram::Hull({ { 0, 0 }, { 1, 1 }, { 1, 0 }, { 0.5, 0.4 }, { 0, 1 } }).Num(), 4);
 		Room->Close();
 		TestTrue(TEXT("Closed"), Room->IsHidden() && !Room->IsOpen());
+	}
+	GEngine->DestroyWorldContext(World);
+	World->DestroyWorld(false);
+	return true;
+}
+
+// Every rifle is dark green, everything that explodes is red, in hand, on the ground and on its sign (user's wish).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWeaponPaintTest, "AndroidGame2.Weapons.Paint",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWeaponPaintTest::RunTest(const FString& Parameters)
+{
+	for (int32 i = 0; i < int32(EWeapon::Count); ++i)
+	{
+		const FWeaponSpec& Spec = FWeaponSpec::Get(EWeapon(i));
+		if (Spec.IsThrown())
+		{
+			TestTrue(FString::Printf(TEXT("%s: red"), Spec.Name), PaintOf(EWeapon(i)) == EWeaponPaint::BlastRed);
+		}
+	}
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+	AActor* Owner = World->SpawnActor<AActor>();
+	const FWeaponModelKit Plain = FWeaponModelKit::Load(Owner);
+	const FWeaponModelKit Kits[] = { Plain, Plain.InSignColours(Owner) };
+	for (const FWeaponModelKit& Kit : Kits)
+	{
+		for (const EWeapon W : { EWeapon::Rifle, EWeapon::EndlessRifle, EWeapon::Sniper, EWeapon::EndlessSniper,
+			EWeapon::Blaster, EWeapon::EndlessBlaster, EWeapon::Rocket, EWeapon::C4, EWeapon::Grenade, EWeapon::LongGrenade, EWeapon::Dynamite, EWeapon::Landmines })
+		{
+			USceneComponent* Root = NewObject<USceneComponent>(Owner);
+			Root->RegisterComponent();
+			WeaponModels::Build(Owner, Root, W, Kit);
+			TArray<USceneComponent*> Parts;
+			Root->GetChildrenComponents(true, Parts);
+			// What most of it (by volume) is painted with.
+			TMap<UMaterialInterface*, double> Volumes;
+			for (USceneComponent* C : Parts)
+			{
+				if (UStaticMeshComponent* Part = Cast<UStaticMeshComponent>(C))
+				{
+					const FVector S = C->GetRelativeScale3D();
+					Volumes.FindOrAdd(Part->GetMaterial(0)) += S.X * S.Y * S.Z;
+				}
+			}
+			Volumes.ValueSort([](double A, double B) { return A > B; });
+			UMaterialInterface* const Main = Volumes.Num() ? Volumes.begin()->Key : nullptr;
+			FLinearColor Colour(ForceInit);
+			const FString Name = FWeaponSpec::Get(W).Name;
+			if (!TestNotNull(*Name, Main) || !(Main->GetVectorParameterValue(FName("Color"), Colour) || Main->GetVectorParameterValue(FName("Tint"), Colour)))
+			{
+				AddError(Name + TEXT(": no colour"));
+				continue;
+			}
+			if (PaintOf(W) == EWeaponPaint::RifleGreen)
+			{
+				TestTrue(Name + TEXT(": dark green"), Colour.G > Colour.R * 2.f && Colour.G > Colour.B * 2.f && Colour.G < 0.2f);
+			}
+			else
+			{
+				TestTrue(Name + TEXT(": red"), Colour.R > Colour.G * 5.f && Colour.R > Colour.B * 5.f);
+			}
+		}
 	}
 	GEngine->DestroyWorldContext(World);
 	World->DestroyWorld(false);

@@ -29,8 +29,8 @@ struct ANDROIDGAME2_API FWeaponModelKit
 	UMaterialInterface* FireOuter = nullptr; // ...orange flames round it
 	UMaterialInterface* White = nullptr;     // wall gun: the white bricks it is loaded with
 	UMaterialInterface* Orange = nullptr;    // wall gun: hazard stripes
-	UMaterialInterface* Olive = nullptr;     // rocket launcher, grenades: army green
-	UMaterialInterface* Putty = nullptr;     // C4: pale plastic explosive
+	UMaterialInterface* Olive = nullptr;     // army green (wire gun, allies)
+	UMaterialInterface* Putty = nullptr;     // pale paper (dynamite labels, fuse)
 	UMaterialInterface* Dynamite = nullptr;  // dynamite sticks: red paper
 	UMaterialInterface* Black = nullptr;     // tape, caps
 	UMaterialInterface* Spark = nullptr;     // burning fuse / blinking light
@@ -43,13 +43,35 @@ struct ANDROIDGAME2_API FWeaponModelKit
 	UMaterialInterface* Brass = nullptr;     // metallic brass (ammo belt casings)
 	UMaterialInterface* Copper = nullptr;    // warm copper-bronze (bullet tips)
 	UMaterialInterface* OliveMetal = nullptr;// matte military olive drab metal (ammo box)
+	UMaterialInterface* RifleGreen = nullptr;     // rifles (user's wish: all dark green): stock, fore-end, grip
+	UMaterialInterface* RifleGreenDark = nullptr; // ...and a darker green for barrel, receiver, scope
+	UMaterialInterface* BlastRed = nullptr;       // everything that explodes (user's wish: all red): tube, body, charge
+	UMaterialInterface* BlastRedDark = nullptr;   // ...and a darker red for grips and handles
 
 	/** Loads the assets; Glow is a dynamic instance owned by Outer. */
 	static FWeaponModelKit Load(UObject* Outer);
 	/** The same with strong flat colours that read on the white sign over an item on the ground (user's wish), day and night. */
 	FWeaponModelKit InSignColours(UObject* Outer) const;
+	/** The same in the colours of the weapon's kind: rifles dark green, explosives red, all others as they are. */
+	FWeaponModelKit PaintedFor(EWeapon Weapon) const;
 	bool IsValid() const { return Cube && Cyl && Sphere; }
 };
+
+/** What a weapon's colour tells (user's wish). */
+enum class EWeaponPaint : uint8 { Own, RifleGreen, BlastRed };
+constexpr EWeaponPaint PaintOf(EWeapon Weapon)
+{
+	switch (LooksLike(Weapon))
+	{
+	case EWeapon::Rifle: case EWeapon::Sniper:
+		return EWeaponPaint::RifleGreen;
+	case EWeapon::Blaster: case EWeapon::Rocket: case EWeapon::C4: case EWeapon::Grenade: case EWeapon::LongGrenade:
+	case EWeapon::Dynamite: case EWeapon::Landmines: case EWeapon::Barrels:
+		return EWeaponPaint::BlastRed;
+	default:
+		return EWeaponPaint::Own;
+	}
+}
 
 /** Weapon models made of primitives, shared by the first-person view and the pick-ups on the ground. */
 namespace WeaponModels
