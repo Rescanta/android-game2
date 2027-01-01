@@ -1415,6 +1415,18 @@ void AEnemyCreature::HoldWeapon(const FPose& P, float ActionWeight)
 	ModelAnim->SetHold(Food, 1);
 }
 
+void AEnemyCreature::ShakeGround(const FVector& Where, bool bStrike) const
+{
+	if (const APawn* Player = UGameplayStatics::GetPlayerPawn(GetWorld(), 0))
+	{
+		const float Metres = FVector::Dist(Player->GetActorLocation(), Where) / 100.f;
+		if (const float Strength = bStrike ? GiantShake::Strike(Metres, GiantMetres) : GiantShake::Step(Metres, GiantMetres); Strength > 0.f)
+		{
+			AFPSCharacter::ShakeViews(GetWorld(), Where, Strength);
+		}
+	}
+}
+
 void AEnemyCreature::UpdateFootPlacement(float DeltaSeconds)
 {
 	if (!Model || !ModelAnim || !BodyRoot)
@@ -3108,6 +3120,8 @@ void AEnemyCreature::TickGiant(float DeltaSeconds, const FEnemySense& In)
 	}
 	if (Out.bSmashHit)
 	{
+		const float Down = GetSimpleCollisionHalfHeight();
+		ShakeGround(GetActorLocation() + GetActorForwardVector() * BigFight::ClubReachPerScale * BodyScale - FVector(0, 0, Down), true);
 		if (In.DistanceToPlayer < GiantBrain.Reach && PlayerInFront(0.2f))
 		{
 			const AFPSCharacter* Player = Cast<AFPSCharacter>(GetTarget());
@@ -4171,8 +4185,14 @@ void AEnemyCreature::Animate(float DeltaSeconds)
 			// Slow (walking about) -> the walk clip at its own pace; fast -> the run clip; both by how big it is.
 			const float Size = bFastRunClip ? 1.f : BodyScale; // (the small, fast runner: just quick)
 			bWalkingClip = WalkClip && (Kind == EEnemyKind::Giant ? GiantGait::PlaysWalk(Speed, GiantMetres) : CreatureAnimRules::PlaysWalk(Speed, Size));
+			const float ClipWas = RunClipTime;
 			RunClipTime += DeltaSeconds * (Kind == EEnemyKind::Giant ? GiantGait::ClipRate(Speed, GiantMetres, bWalkingClip)
 				: bFastRunClip && !bWalkingClip ? Speed / CreatureAnimRules::RunFastClipSpeed : CreatureAnimRules::ClipRate(Speed, Size, bWalkingClip));
+			if (Kind == EEnemyKind::Giant && !bWalkingClip && !bHeldForShots && JumpTime < 0.f && !GetCharacterMovement()->IsFalling()
+				&& GiantShake::FeetDown(RunClipTime, RunClip->GetPlayLength()) != GiantShake::FeetDown(ClipWas, RunClip->GetPlayLength()))
+			{
+				ShakeGround(GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight()), false); // (he runs: every step)
+			}
 			if (bHeldForShots)
 			{
 				RunClipTime = HeldPhase * (bWalkingClip ? WalkClip : RunClip)->GetPlayLength();

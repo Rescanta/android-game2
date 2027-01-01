@@ -426,8 +426,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   RIFLE (`EWeapon::Rifle`): the game's very first gun brought back, same model; 10-round magazine, 96 damage (sniper 160), 200 in all, zoom without a scope.
   Shop BUY: 3 columns of 5. Saves mark empty slots 255 (`FLakeSaveEntry::IsSlotFilled`: older saves
   used the weapon count of their day, so adding a weapon at the end of `EWeapon` stays safe). On the ground: walk up -> big TAKE button -> into a free slot, else it replaces the weapon in hand, the
-  old one is left there (`AWeaponPickup`; each always shines a column of light topped by a round sign with a black
-  silhouette pictogram of the item, facing the player and growing with distance, `PickupRules::SignScale`).
+  old one is left there (`AWeaponPickup`; each always shines a column of light topped by a round sign with a
+  picture of the item in strong colours (user's wish; its model in `FWeaponModelKit::InSignColours`), facing the player and growing with distance, `PickupRules::SignScale`).
+  GIANTS SHAKE THE GROUND (user's wish; `GiantShake`, `AEnemyCreature::ShakeGround`, tests `Enemy.GiantShake*`): the view shakes a little with every step of a RUNNING giant within 28 m, much more when his club lands within 35 m.
   GIANTS CLEAR THEIR WAY (`AEnemyCreature::FindObstacle / StrikeObstacle`; the boss brute with his axe too): a wall-gun wall
   comes down after 3 blows (`WallRules::GiantStrikes`, `AWallBlock::Strike`), a tree after 1 (`ALakeWorld::FellTree`:
   every tree with a trunk collider is in `FellableTrees`; the tree, its trunk and its drawn shadow go (repainted in the
@@ -470,7 +471,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   BARRELS (user's wish, 1 Jan 2027; `BarrelRules`, `Player/Barrel` = `ABarrel`, tests `Special.Barrel*`): a slot with 6 red barrels, 6 new ones every mission (those left standing are taken away, `PrepareSpecials`). FIRE puts ONE down per press, up to 3.5 m ahead
   (`FindSpot`; NO ROOM HERE = none is used up); upgrade = damage only. ANYTHING THAT HITS ONE SETS IT OFF: anybody's bullets (allies' stray ones too), knife, shock, arrows, rocks, clubs, a stab through it, fire, blasts, an enemy held up by it (so barrels never shut anybody out). A very big explosion (user's wish):
   10000 right beside it (1.5 m), 5800 at 5 m, 2100 at 10 m, 800 at 15 m (`DamageAt`); the player is hurt like by any own bomb, within 9 m (AUTO FIRE holds back when one that close stands where the shots go, `IsBarrelInFrontOfGun`); others within 5 m go off too, 0.12 s apart, with less fire each (`SpawnBarrelBlast`). It explodes in its own tick, never inside the caller's loop; it is no cover.
-  Model = the user's photo `SourceArt/Reference/red_barrel.jpg` -> `tools/art/barrel.py` -> `tools/build-barrel.sh` -> `/Game/Barrel` (868 triangles). Shots `66m`-`66p`, `66f2`, `19zg`.
+  Model = the user's photo `SourceArt/Reference/red_barrel.jpg` -> `tools/art/barrel.py` -> `tools/build-barrel.sh` -> `/Game/Barrel` (868 triangles), shown 1.5x = 90 x 135 cm (user's wish, `BarrelRules::Size`). Shots `66m`-`66p`, `66f2`, `19zg`.
   Shots `66*`, `10z`, `19s-19u`, `19z*`; `tools/shots.sh -shots=19s` alone also runs the whole choice flow and logs "Special choice check" (all 1 except day 8 and 14).
 - **Sound**: all synthesised in code, no sound assets (`Audio/SoundSynth`, `Player/Footsteps`, played by `AGameAudio`
   through procedural sound waves): cartoon gun shots (the pistol a serious, realistic report), footsteps (grass / floor / dirt), bullet impacts (flesh / dirt /
@@ -510,7 +511,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
 - **Save / load / codes** (`Game/LakeSave.h`; castle games in their own file "CastleSaves", all the rest + records + unlocks in "LakeSaves"; `ESaveKind`: in a game LOAD
   offers ONLY the saves of the map being played, the main menu's LOAD has a tab per map): SAVE asks for a name (on-screen
   keyboard, real keyboard too) and keeps day, health, euros, kills, weapons + ammo + upgrades; LOAD puts the player
-  BEFORE that day begins (user's wish; test `Game.LoadBeforeDay`): its briefing with a SHOP button beside CONTINUE (`HasShopBeforeDay`: Lake always, castle days 4 and 6; SURVIVAL: the shop itself), guns refilled, a soldier paid for and a used HEAL as saved (`bAllyHired`, `bShopHealUsed`). CODES (`Codes::Parse`, case/spaces ignored): invincibility10 (toggle, 10 min), skipTime5 / skipTime8 (nothing any more, except in the Labyrinth: its enemies' clock),
+  BEFORE that day begins (user's wish; test `Game.LoadBeforeDay`): the SHOP opens by itself (user's wish; `BeginBriefing`), its CONTINUE leads to the briefing, which has a SHOP button too (`HasShopBeforeDay`: Lake always, castle days 4 and 6; SURVIVAL: the shop itself), guns refilled, a soldier paid for and a used HEAL as saved (`bAllyHired`, `bShopHealUsed`). CODES (`Codes::Parse`, case/spaces ignored): invincibility10 (toggle, 10 min), skipTime5 / skipTime8 (nothing any more, except in the Labyrinth: its enemies' clock),
   addHealth10<N> (+N health and max health for 10 min), moneyadd10000 (+10000 €), skipLevel<N> / skipDay<N> (whole N > 0; in Castle Defence it jumps days:
   level + N starts at once like NEXT DAY, `ALakeGameMode::GoToDay`; in the Labyrinth N levels ahead).
   MY KEYBOARD (on the code / review code and save name screens; Android only): the phone's own keyboard in the engine's text box (`UI/PhoneKeyboard`); its OK submits at once.

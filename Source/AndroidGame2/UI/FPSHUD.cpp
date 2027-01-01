@@ -2477,7 +2477,7 @@ void AFPSHUD::DrawShop()
 	}
 	const FVector2D Size(560.f * S, 96.f * S);
 	const FVector2D P(W * 0.5f - Size.X * 0.5f, H * 0.87f);
-	AddButton(FBox2D(P, P + Size), GM->IsInStartShop() ? TEXT("START") : TEXT("BACK"), EMenuButton::Back, 0, true);
+	AddButton(FBox2D(P, P + Size), GM->IsInStartShop() ? TEXT("START") : GM->HasShopBeforeDay() ? TEXT("CONTINUE") : TEXT("BACK"), EMenuButton::Back, 0, true);
 	NewGameRect = FBox2D(P, P + Size);
 }
 

@@ -257,12 +257,14 @@ namespace BarrelRules
 	constexpr float ChainMaxCm = 500.f;
 	/** ...this much later, the next one again so much later. */
 	constexpr float ChainSeconds = 0.12f;
-	/** A 200 l drum (SM_Barrel). */
-	constexpr float RadiusCm = 30.f;
-	constexpr float HeightCm = 90.f;
+	/** A 200 l drum (SM_Barrel: 60 x 90 cm), half as big again (user's wish). */
+	constexpr float Size = 1.5f;
+	constexpr float MeshHeightCm = 90.f;
+	constexpr float RadiusCm = 30.f * Size;
+	constexpr float HeightCm = MeshHeightCm * Size;
 	inline const TCHAR* const MeshPath = TEXT("/Game/Barrel/SM_Barrel.SM_Barrel");
 	/** How far from the player's middle one can be put down. */
-	constexpr float NearCm = 100.f;
+	constexpr float NearCm = 120.f;
 	constexpr float FarCm = 350.f;
 	/** On a floor this much higher / lower than the player's feet, this flat, and with no more than this much water on it. */
 	constexpr float StepUpCm = 150.f;

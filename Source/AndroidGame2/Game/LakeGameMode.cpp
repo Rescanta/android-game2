@@ -923,7 +923,16 @@ void ALakeGameMode::BeginBriefing()
 	{
 		if (AFPSHUD* HUD = It->Get()->GetHUD<AFPSHUD>())
 		{
-			HUD->SetScreen(EMenuScreen::None);
+			// A loaded game with a shop before its day: the shop first (user's wish), the briefing under it.
+			if (bShopBeforeDay && !ALakeShotDirector::IsRequested())
+			{
+				HUD->ShopTab = EShopTab::Buy;
+				HUD->SetScreen(EMenuScreen::Shop);
+			}
+			else
+			{
+				HUD->SetScreen(EMenuScreen::None);
+			}
 		}
 	}
 	if (bCastle)

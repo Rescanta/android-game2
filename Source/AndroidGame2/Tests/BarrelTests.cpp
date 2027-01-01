@@ -174,7 +174,7 @@ bool FBarrelInWorldTest::RunTest(const FString& Parameters)
 			const float Away = FVector::Dist2D(It->GetMiddle(), T.Player->GetActorLocation());
 			const float High = It->GetMiddle().Z - T.Lake->GetGroundZ(FVector2D(It->GetMiddle()));
 			TestTrue(FString::Printf(TEXT("%.0f cm in front"), Away), Away > 90.f && Away < 360.f);
-			TestTrue(FString::Printf(TEXT("Stands on the ground (middle %.0f cm up)"), High), It->IsStanding() && High > 35.f && High < 55.f);
+			TestTrue(FString::Printf(TEXT("Stands on the ground (middle %.0f cm up)"), High), It->IsStanding() && High > 0.5f * BarrelRules::HeightCm - 10.f && High < 0.5f * BarrelRules::HeightCm + 10.f);
 			TestTrue(TEXT("Upright"), It->GetActorUpVector().Z > 0.9f);
 		}
 		for (int32 i = 0; i < 8; ++i)
@@ -268,8 +268,9 @@ bool FBarrelInWorldTest::RunTest(const FString& Parameters)
 		ABarrel* const Near = T.Barrel(330.f);
 		T.Tick(0.6f);
 		TestTrue(TEXT("The shock gun holds back"), T.Player->IsBarrelInFrontOfGun(FWeaponSpec::Get(EWeapon::Shock)));
-		TestFalse(TEXT("The shotgun, held level, shoots over it"), T.Player->IsBarrelInFrontOfGun(FWeaponSpec::Get(EWeapon::Shotgun)));
 		UCameraComponent* const Eye = T.Player->FindComponentByClass<UCameraComponent>(); // (nobody's screen here, so the camera must be turned by hand)
+		Eye->SetWorldRotation(FRotator(8.f, T.Ahead.Rotation().Yaw, 0.f));
+		TestFalse(TEXT("The shotgun, aimed a little up, shoots over it"), T.Player->IsBarrelInFrontOfGun(FWeaponSpec::Get(EWeapon::Shotgun)));
 		Eye->SetWorldRotation(FRotator(-10.f, T.Ahead.Rotation().Yaw, 0.f));
 		TestTrue(TEXT("... but not aimed lower"), T.Player->IsBarrelInFrontOfGun(FWeaponSpec::Get(EWeapon::Shotgun)));
 		TestFalse(TEXT("The knife doesn't reach it"), T.Player->IsBarrelInFrontOfGun(FWeaponSpec::Get(EWeapon::Knife)));

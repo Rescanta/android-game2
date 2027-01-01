@@ -34,6 +34,7 @@ ABarrel::ABarrel()
 	if (UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, BarrelRules::MeshPath))
 	{
 		Look->SetStaticMesh(Mesh);
+		Look->SetRelativeScale3D(FVector(BarrelRules::Size));
 	}
 	else
 	{

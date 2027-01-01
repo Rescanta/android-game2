@@ -27,6 +27,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/WorldSettings.h"
 #include "Player/FPSCharacter.h"
+#include "UI/FPSHUD.h"
 #include "Player/WallBlock.h"
 #include "World/ChickenHut.h"
 #include "World/Crocodile.h"
@@ -701,6 +702,8 @@ bool FLoadBeforeDayTest::RunTest(const FString& Parameters)
 		APlayerController* PC = World->SpawnActor<APlayerController>();
 		AFPSCharacter* Player = World->SpawnActor<AFPSCharacter>(AFPSCharacter::StaticClass(), Lake->GetPlayerSpawnTransform());
 		PC->Possess(Player);
+		AFPSHUD* HUD = World->SpawnActor<AFPSHUD>();
+		PC->MyHUD = HUD;
 		GM->StartNewGame(false);
 
 		FLakeSaveEntry E;
@@ -718,6 +721,7 @@ bool FLoadBeforeDayTest::RunTest(const FString& Parameters)
 				GM->ApplySave(E);
 				TestTrue(FString::Printf(TEXT("castle day %d: before it begins"), Day), GM->GetMatchState() == ELakeMatchState::Briefing);
 				TestEqual(FString::Printf(TEXT("castle day %d: the shop"), Day), GM->HasShopBeforeDay(), Day == 4 || Day == 6);
+				TestEqual(FString::Printf(TEXT("castle day %d: it opens by itself"), Day), HUD->GetScreen() == EMenuScreen::Shop, Day == 4 || Day == 6);
 			}
 			GM->ContinueFromBriefing();
 			TestFalse(TEXT("castle: gone once the day began"), GM->HasShopBeforeDay());
@@ -733,6 +737,7 @@ bool FLoadBeforeDayTest::RunTest(const FString& Parameters)
 		E.bShopHealUsed = true;
 		GM->ApplySave(E);
 		TestTrue(TEXT("mission 3: its briefing, with the shop"), GM->GetMatchState() == ELakeMatchState::Briefing && GM->HasShopBeforeDay());
+		TestTrue(TEXT("the shop is open, its button leads to the briefing"), HUD->GetScreen() == EMenuScreen::Shop);
 		TestTrue(TEXT("no soldier yet; healed already"), !GM->IsAllyHired() && GM->BuyHeal() != Shop::EResult::Ok);
 		TestTrue(TEXT("the soldier can be hired there, once"), GM->HireAlly() == Shop::EResult::Ok && GM->IsAllyHired() && GM->HireAlly() != Shop::EResult::Ok);
 		TestNull(TEXT("he comes when it begins"), GM->GetAlly());

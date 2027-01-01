@@ -67,6 +67,38 @@ FWeaponModelKit FWeaponModelKit::Load(UObject* Outer)
 	return K;
 }
 
+FWeaponModelKit FWeaponModelKit::InSignColours(UObject* Outer) const
+{
+	FWeaponModelKit K = *this;
+	UMaterialInterface* const Emissive = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lake/Materials/M_Emissive.M_Emissive"));
+	if (!Emissive)
+	{
+		return K;
+	}
+	auto Make = [&](float R, float G, float B)
+	{
+		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Emissive, Outer);
+		constexpr float Deep = 0.3f; // the exposure outdoors washes them out otherwise
+		MID->SetVectorParameterValue(TEXT("Color"), FLinearColor(R * Deep, G * Deep, B * Deep, 1.f));
+		return MID;
+	};
+	K.Metal = Make(0.03f, 0.13f, 0.42f);
+	K.Steel = K.White = Make(0.13f, 0.32f, 0.62f); // (white would be lost on the white plate)
+	K.Polymer = K.Black = Make(0.012f, 0.025f, 0.07f);
+	K.Wood = Make(0.5f, 0.13f, 0.01f);
+	K.Brass = K.FireCore = Make(0.9f, 0.45f, 0.01f);
+	K.Copper = K.Meat = Make(0.55f, 0.17f, 0.02f);
+	K.Crust = Make(0.24f, 0.06f, 0.01f);
+	K.Olive = K.OliveMetal = Make(0.05f, 0.24f, 0.02f);
+	K.Putty = Make(0.6f, 0.4f, 0.1f);
+	K.Glow = Make(0.f, 0.35f, 0.95f);
+	K.Red = K.RedGlow = K.RedLight = K.Dynamite = Make(0.75f, 0.01f, 0.01f);
+	K.Orange = K.FireOuter = K.Spark = K.Flash = Make(0.95f, 0.22f, 0.01f);
+	K.PinkGlow = Make(0.85f, 0.02f, 0.4f);
+	K.Purple = Make(0.2f, 0.03f, 0.42f);
+	return K;
+}
+
 namespace WeaponModels
 {
 UStaticMeshComponent* AddPart(AActor* Owner, USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& Loc, const FVector& SizeCm, const FRotator& Rot)
@@ -264,7 +296,7 @@ void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit&
 		constexpr float D = 9.f, H = 13.5f;
 		if (K.Barrel)
 		{
-			AddPart(O, R, K.Barrel, nullptr, FVector(0, 0, -H * 0.5f), FVector(H / BarrelRules::HeightCm * 100.f));
+			AddPart(O, R, K.Barrel, nullptr, FVector(0, 0, -H * 0.5f), FVector(H / BarrelRules::MeshHeightCm * 100.f));
 			break;
 		}
 		AddPart(O, R, K.Cyl, K.Dynamite, FVector::ZeroVector, FVector(D, D, H));

@@ -663,6 +663,8 @@ private:
 	float BowPull() const;
 	/** Giant: feet on the ground under them (stones): lower the body to the lower foot, bend the other knee up. */
 	void UpdateFootPlacement(float DeltaSeconds);
+	/** Giant: the ground shakes for a player near Where (GiantShake): a step as he runs, or his club coming down. */
+	void ShakeGround(const FVector& Where, bool bStrike) const;
 	void BuildFaceMask(USceneComponent* Parent);
 	void BuildBow(USceneComponent* Hand, UMaterialInterface* Wood);
 	void BuildClub(USceneComponent* Hand, UMaterialInterface* Wood, UMaterialInterface* Stone);

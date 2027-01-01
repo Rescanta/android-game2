@@ -45,6 +45,8 @@ struct ANDROIDGAME2_API FWeaponModelKit
 
 	/** Loads the assets; Glow is a dynamic instance owned by Outer. */
 	static FWeaponModelKit Load(UObject* Outer);
+	/** The same with strong flat colours that read on the white sign over an item on the ground (user's wish), day and night. */
+	FWeaponModelKit InSignColours(UObject* Outer) const;
 	bool IsValid() const { return Cube && Cyl && Sphere; }
 };
 
