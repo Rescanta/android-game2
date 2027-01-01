@@ -486,6 +486,7 @@ void FGameSettings::Load()
 	GConfig->GetFloat(Section, TEXT("MoneyGain"), MoneyGain, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("bAdaptive"), bAdaptive, GGameUserSettingsIni);
 	GConfig->GetBool(Section, TEXT("bAutoFire"), bAutoFire, GGameUserSettingsIni);
+	GConfig->GetBool(Section, TEXT("bRelay"), bRelay, GGameUserSettingsIni);
 	int32 GrassInt = int32(Grass);
 	if (GConfig->GetInt(Section, TEXT("Grass"), GrassInt, GGameUserSettingsIni))
 	{
@@ -558,6 +559,7 @@ void FGameSettings::Save() const
 	GConfig->SetFloat(Section, TEXT("MoneyGain"), MoneyGain, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("bAdaptive"), bAdaptive, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("bAutoFire"), bAutoFire, GGameUserSettingsIni);
+	GConfig->SetBool(Section, TEXT("bRelay"), bRelay, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Grass"), int32(Grass), GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Enemies"), int32(Enemies), GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Trees"), int32(Trees), GGameUserSettingsIni);

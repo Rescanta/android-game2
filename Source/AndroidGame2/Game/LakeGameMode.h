@@ -92,12 +92,18 @@ public:
 	/** The secret code: every level open for good (saved at once), no records. False = another code. */
 	bool ApplyLabyrinthCode(const FString& Typed);
 	/** SURVIVAL MULTIPLAYER, HOST: that map loads as a listen server (MultiRules::HostOptions); the game starts once
-	 *  player 2 has joined. Maze: the labyrinth's. In a multiplayer game already: both phones go there together. */
-	void StartMultiHost(MultiRules::EMap Map, int32 Maze = 1);
+	 *  player 2 has joined. Anybody may join, or only with the code. Maze: the labyrinth's. In a multiplayer game already: both phones go there together. */
+	void StartMultiHost(MultiRules::EMap Map, bool bOverInternet = false, bool bOpenToAnyone = false, int32 Maze = 1);
+	/** Multiplayer hosted over the internet (Net/InternetPlay) rather than Wi-Fi. */
+	bool IsInternetGame() const { return bInternet; }
+	/** Multiplayer host: anybody may join (it stands in the lists of other phones), not only with the code. */
+	bool IsPublicGame() const { return bPublic; }
 	/** Multiplayer: tells the phone that joins which map to build. */
 	virtual void GameWelcomePlayer(UNetConnection* Connection, FString& RedirectURL) override;
-	/** SURVIVAL MULTIPLAYER, JOIN: connect to the host's phone (its IP). */
-	static void JoinMulti(UObject* WorldContext, const FString& Ip);
+	/** SURVIVAL MULTIPLAYER, JOIN: connect to the host's phone (its address); Code: for a private game on the Wi-Fi. */
+	/** Joining phone: why it is not (any longer) in the game it joined, for the MULTIPLAYER screen; empty = nothing to tell. */
+	static FString JoinError;
+	static void JoinMulti(UObject* WorldContext, const FString& Ip, const FString& Code = FString());
 	/** This is a SURVIVAL MULTIPLAYER game (on the host; the joining phone reads ALakeGameState). */
 	bool IsMulti() const { return bMulti; }
 	/** CASTLE DEFENCE / LABYRINTH for two (LakeGameModeMulti.cpp): their screens come from ALakeGameState::Board. */
@@ -616,6 +622,9 @@ private:
 	};
 	TArray<FLabyrinthTrack> LabyrinthTracks;
 	bool bMulti = false;
+	bool bPublic = false;  // open to anyone
+	bool bPrivate = false; // only with its code
+	bool bInternet = false; // ("?Internet": hosted over the internet, Net/InternetPlay)
 	bool bMultiWaiting = false;
 	// CASTLE DEFENCE and LABYRINTH for two (LakeGameModeMulti.cpp).
 	/** Waiting for player 2, and the whole labyrinth. True: nothing else this frame. */

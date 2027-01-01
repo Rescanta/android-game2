@@ -22,7 +22,7 @@ play() {
 	nice -n 15 timeout -s INT -k 20 "$SECONDS_LONG" "${RUN[@]}" "$EDITOR_CMD" "$UPROJECT" "$1" -game "${HOW[@]}" -port="$PORT" -unattended -nosound -nosplash -mpbot \
 		-saveddirsuffix="mp$2" "-abslog=$PROJECT_DIR/Saved/mp/$MAP-$2.log" ${EXTRA:-} >/dev/null 2>&1 || true
 }
-play "/Game/Maps/Lake?listen?NewGame?Survival?Multi?MultiMap=$MAP" host &
+play "/Game/Maps/Lake?listen?NewGame?Survival?Multi?Public?MultiMap=$MAP" host &
 sleep 25
 play "127.0.0.1:$PORT?Survival?Multi" client &
 wait

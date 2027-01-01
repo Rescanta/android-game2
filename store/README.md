@@ -30,20 +30,20 @@ Create app: name `Guns & Monsters`, language English, **Game**, **Free**. (A fre
 | Ads | No, it has no ads |
 | Sign-in details (was "App access") | **Yes**, parts are restricted (there is something to pay for). Name `Review code`, no username or password. "Any other information": the text below, with the code from `~/.android-keys/guns-and-monsters/review-code.txt`. Tick the box that it gives full access. |
 | Target audience | 13-15, 16-17, 18+. Do **not** tick younger ages |
-| Data safety | Collects or shares user data: **No** |
+| Data safety | Since the version with INTERNET multiplayer: collects or shares user data: **Yes**. Encrypted on the way: **Yes**. Accounts: none. Data type: only **Device or other IDs** (the random id Epic Online Services gives the phone): collected, **optional** (only for players who choose internet multiplayer), purpose **App functionality**. (Versions without it: **No**.) Put the new `privacy-policy.html` on your page first |
 | Advertising ID | No |
 | News, health, financial, government app | No |
 
 Text for the sign-in details (max 500 characters; needs a bundle that has the REVIEW CODE button). Keep the code secret, it opens the paid parts for free:
 
-    No login. To unlock all paid content for free: main menu > PRIVACY > REVIEW CODE, type <CODE>, press OK, then BACK. EXTRAS in the main menu (Labyrinth, Castle Defence, Survival, Multiplayer) is then open; the Lake missions are free for everybody. In a game, the pause button (top left) > CODES takes codes: skipDay10 jumps 10 missions ahead, invincibility10 makes you invincible for 10 minutes. Multiplayer needs two phones on the same Wi-Fi.
+    No login. To unlock all paid content for free: main menu > PRIVACY > REVIEW CODE, type <CODE>, press OK, then BACK. EXTRAS in the main menu (Labyrinth, Castle Defence, Survival, Multiplayer) is then open; the Lake missions are free for everybody. In a game, the pause button (top left) > CODES takes codes: skipDay10 jumps 10 missions ahead, invincibility10 makes you invincible for 10 minutes. Multiplayer needs two phones (internet or same Wi-Fi).
 
 **Content rating** (category Game). Answer what is true:
 - Violence: **yes**, the player shoots monsters with guns, in first person. The monsters are fantasy creatures; some of the player's allies look human and can be hurt too.
 - Blood: **yes**, red splashes when something is hit. No torn-off body parts.
 - Scary things: mild (monsters, a crocodile that jumps out).
 - Nudity, sex, bad language, drugs, gambling: **no**. (The allies are men in shorts without a shirt.)
-- Players talk to each other or share things: **no** chat; multiplayer is only on the same Wi-Fi.
+- Players talk to each other or share things: **no** chat, voice, names or pictures. Online play / users interact: **yes**: a game can be hosted for anyone (strangers can play together, without being able to say anything to each other) or privately with a 6-digit code.
 - Digital purchases: **yes**. Random items (loot boxes): **no**.
 
 ## 4. Upload and the purchase

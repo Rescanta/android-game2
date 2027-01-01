@@ -4,8 +4,8 @@
 #include "Player/Weapons.h"
 
 /**
- * SURVIVAL MULTIPLAYER (main menu "MULTIPLAYER"): two phones on the same Wi-Fi. One HOSTs (a listen server, "?listen")
- * and chooses the map, the other JOINs by typing the host's IP and gets that map by itself. The same survival waves on
+ * SURVIVAL MULTIPLAYER (main menu "MULTIPLAYER"): two phones on the same Wi-Fi, or over the internet (Net/InternetPlay). One HOSTs (a listen server, "?listen")
+ * and chooses the map, open to ANYONE or PRIVATE; the other JOINs by tapping it in the list or by typing its code (Net/OpenGames) and gets that map by itself. The same survival waves on
  * every map (SurvivalRules: groups of 6 melee spear creatures, +10% health / +1% damage per level): the three SURVIVAL
  * maps, or NOTHINGNESS, a plain grey square with no grass and no fog except a band at the very edges, past an invisible
  * wall. Both players only have the PISTOL (unlimited bullets: only the magazine is shown),
@@ -44,8 +44,8 @@ namespace MultiRules
 	inline bool HasOwnRules(EMap Map) { return Map == EMap::CastleDefence || Map == EMap::Labyrinth; }
 	/** The SURVIVAL maps as soon as they are open for one player (UnlockRules); the others always (the labyrinth: the levels that are open). */
 	inline bool IsOpen(EMap Map, bool bSurvivalUnlocked) { return Map == EMap::Nothingness || HasOwnRules(Map) || bSurvivalUnlocked; }
-	/** The URL options of the host's game on that map. */
-	FString HostOptions(EMap Map, int32 Maze = 1);
+	/** The URL options of the host's game on that map. bPublic = anybody may join (Net/OpenGames), else only with its code. */
+	FString HostOptions(EMap Map, bool bInternet = false, bool bPublic = false, int32 Maze = 1);
 	/** The joining phone's: the map isn't in them, the host tells it (ALakeGameMode::GameWelcomePlayer). */
 	inline const TCHAR* JoinOptions() { return TEXT("Survival?Multi"); }
 

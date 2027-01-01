@@ -47,9 +47,9 @@ FString MultiRules::OptionOf(EMap Map, int32 Maze)
 	return Map == EMap::Labyrinth ? FString::Printf(TEXT("%s%d"), Get(Map).Option, FMath::Max(1, Maze)) : FString(Get(Map).Option);
 }
 
-FString MultiRules::HostOptions(EMap Map, int32 Maze)
+FString MultiRules::HostOptions(EMap Map, bool bInternet, bool bPublic, int32 Maze)
 {
-	return TEXT("listen?NewGame?Survival?Multi?MultiMap=") + OptionOf(Map, Maze);
+	return FString::Printf(TEXT("listen?NewGame?Survival?Multi%s%s?MultiMap=%s"), bInternet ? TEXT("?Internet") : TEXT(""), bPublic ? TEXT("?Public") : TEXT("?Private"), *OptionOf(Map, Maze));
 }
 
 FArsenal MultiRules::ArsenalOf(EMap Map)

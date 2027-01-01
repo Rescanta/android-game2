@@ -1,4 +1,6 @@
 #include "Game/LakeGameMode.h"
+#include "Net/InternetPlay.h"
+#include "Net/WifiPlay.h"
 #include "Player/Barrel.h"
 #include "Player/Landmine.h"
 #include "Player/AllySoldier.h"
@@ -181,6 +183,9 @@ void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 		}
 	}
 	bMultiWaiting = bMulti;
+	bInternet = bMulti && UGameplayStatics::HasOption(Options, TEXT("Internet"));
+	bPublic = bMulti && UGameplayStatics::HasOption(Options, TEXT("Public"));
+	bPrivate = bMulti && UGameplayStatics::HasOption(Options, TEXT("Private"));
 	FGameSettings::Get().bDifficultyApplies = HasDifficulty();
 	// "?Load=N": LOAD chosen from the death / main menu; the save is applied once the game has started.
 	if (UGameplayStatics::HasOption(Options, TEXT("Load")))
@@ -194,6 +199,22 @@ void ALakeGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 	AGameAudio::Get(GetWorld()); // starts the music
+	if (bInternet)
+	{
+		FInternetPlay::Get().Host(bPublic); // (PLAY AGAIN: still the same room)
+	}
+	else
+	{
+		FInternetPlay::Get().Stop();
+	}
+	if (bMulti && !bInternet && (bPublic || bPrivate))
+	{
+		FWifiPlay::Get().Host(bPublic);
+	}
+	else
+	{
+		FWifiPlay::Get().Stop();
+	}
 	if (const ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
 	{
 		Highscore.Score = Saves->BestScore;
@@ -511,6 +532,10 @@ void ALakeGameMode::PreLogin(const FString& Options, const FString& Address, con
 	{
 		ErrorMessage = TEXT("That phone is not hosting a multiplayer game");
 	}
+	else if (bPrivate && !bInternet && UGameplayStatics::ParseOption(Options, TEXT("Code")) != FWifiPlay::Get().GetCode()) // (over the internet nobody gets this far without it)
+	{
+		ErrorMessage = TEXT("That game is private: it needs its code");
+	}
 	else if (GetNumPlayers() >= MultiRules::MaxPlayers)
 	{
 		ErrorMessage = TEXT("The game is full");
@@ -556,23 +581,43 @@ void ALakeGameMode::GameWelcomePlayer(UNetConnection* Connection, FString& Redir
 	}
 }
 
-void ALakeGameMode::StartMultiHost(MultiRules::EMap Map, int32 Maze)
+void ALakeGameMode::StartMultiHost(MultiRules::EMap Map, bool bOverInternet, bool bOpenToAnyone, int32 Maze)
 {
 	UGameplayStatics::SetGamePaused(this, false);
 	if (bMulti)
 	{
-		// (Player 2 follows the server travel.)
-		GetWorld()->ServerTravel(FString::Printf(TEXT("/Game/Maps/%s?%s"), *UGameplayStatics::GetCurrentLevelName(this), *MultiRules::HostOptions(Map, Maze)));
+		// (Player 2 follows the server travel; who can join stays as it was.)
+		GetWorld()->ServerTravel(FString::Printf(TEXT("/Game/Maps/%s?%s"), *UGameplayStatics::GetCurrentLevelName(this), *MultiRules::HostOptions(Map, bInternet, bPublic, Maze)));
 		return;
 	}
-	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, MultiRules::HostOptions(Map, Maze));
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, MultiRules::HostOptions(Map, bOverInternet, bOpenToAnyone, Maze));
 }
 
-void ALakeGameMode::JoinMulti(UObject* WorldContext, const FString& Ip)
+FString ALakeGameMode::JoinError;
+
+void ALakeGameMode::JoinMulti(UObject* WorldContext, const FString& Ip, const FString& Code)
 {
+	static bool bBound = false;
+	if (!bBound)
+	{
+		bBound = true;
+		GEngine->OnNetworkFailure().AddLambda([](UWorld*, UNetDriver* Driver, ENetworkFailure::Type Type, const FString& Why)
+		{
+			if (Driver && Driver->ServerConnection == nullptr && Type != ENetworkFailure::PendingConnectionFailure)
+			{
+				return; // (this phone is the host)
+			}
+			// The host's own words when it says no (PreLogin), else Unreal's technical ones in plain words.
+			JoinError = Type == ENetworkFailure::PendingConnectionFailure && Why.StartsWith(TEXT("Th")) ? Why
+				: Type == ENetworkFailure::OutdatedClient || Type == ENetworkFailure::OutdatedServer ? FString(TEXT("The two phones have different versions of the game"))
+				: FString(TEXT("The connection to the other phone ended"));
+			UE_LOG(LogLakeGame, Display, TEXT("Multiplayer, told the player: %s"), *JoinError);
+		});
+	}
+	JoinError.Reset();
 	UGameplayStatics::SetGamePaused(WorldContext, false);
 	// The options tell the joining phone's ALakeWorld that it is multiplayer; which map to build comes from the host.
-	UGameplayStatics::OpenLevel(WorldContext, FName(*MultiRules::ConnectAddress(Ip)), true, MultiRules::JoinOptions());
+	UGameplayStatics::OpenLevel(WorldContext, FName(*MultiRules::ConnectAddress(Ip)), true, Code.IsEmpty() ? FString(MultiRules::JoinOptions()) : FString(MultiRules::JoinOptions()) + TEXT("?Code=") + Code);
 }
 
 void ALakeGameMode::StartSurvival()
@@ -671,7 +716,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	if (bMulti && (MatchState == ELakeMatchState::Dead || MatchState == ELakeMatchState::DayEnd))
 	{
 		// PLAY AGAIN on the host: both phones go round again.
-		StartMultiHost(ALakeWorld::MultiMapOf(*GetWorld()), LabyrinthRules::MazeOf(LabyrinthLevel));
+		StartMultiHost(ALakeWorld::MultiMapOf(*GetWorld()), bInternet, bPublic, LabyrinthRules::MazeOf(LabyrinthLevel));
 		return;
 	}
 	if (bLabyrinth && (MatchState == ELakeMatchState::Dead || MatchState == ELakeMatchState::DayEnd))
@@ -3098,6 +3143,36 @@ void ALakeGameMode::UpdateGameState()
 		return;
 	}
 	GS->bMulti = true;
+	// What other phones see of this game in their list of games.
+	FOpenGame Open;
+	Open.Map = ALakeWorld::MultiMapOf(*GetWorld());
+	Open.Wave = bMultiWaiting ? 0 : bCastle ? CastleDay : bLabyrinth ? LabyrinthLevel : DayClock.Day;
+	Open.Version = FOpenGame::OwnVersion();
+	const bool bFree = GetNumPlayers() < MultiRules::MaxPlayers && MatchState != ELakeMatchState::Dead;
+	UNetDriver* Driver = GetWorld()->GetNetDriver();
+	const TSharedPtr<const FInternetAddr> Addr = Driver ? Driver->GetLocalAddr() : nullptr;
+	const int32 GamePort = Addr ? Addr->GetPort() : 0;
+	if (!bInternet)
+	{
+		FWifiPlay::Get().SetGame(Open, bFree, GamePort);
+	}
+	else if (Driver)
+	{
+		FInternetPlay& Internet = FInternetPlay::Get();
+		Internet.SetGame(Open, bFree);
+		if (GamePort > 0)
+		{
+			Internet.SetGamePort(GamePort);
+		}
+		// A friend whose line went dead is gone at once, not only after Unreal's own minute of waiting.
+		for (UNetConnection* Connection : TArray<UNetConnection*>(Driver->ClientConnections))
+		{
+			if (Connection && Connection->GetConnectionState() != USOCK_Closed && Connection->GetRemoteAddr() && Internet.IsClosedPort(Connection->GetRemoteAddr()->GetPort()))
+			{
+				Connection->Close();
+			}
+		}
+	}
 	GS->bWaiting = bMultiWaiting;
 	GS->bGameOver = MatchState == ELakeMatchState::Dead;
 	GS->bWaveCleared = IsWaveCleared();
