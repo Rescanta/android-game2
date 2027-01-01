@@ -377,6 +377,22 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	};
 	int32 Index = 0;
 	EMenuButton Tapped = HUD->MenuButtonAt(ScreenPos, &Index);
+	if (Tapped == EMenuButton::NewGame && GM->GetMatchState() == ELakeMatchState::Menu && ALakeGameMode::ShouldOfferTutorial())
+	{
+		HUD->SetScreen(EMenuScreen::TutorialAsk); // nobody has played here yet
+		return;
+	}
+	if (Tapped == EMenuButton::TutorialNo)
+	{
+		HUD->SetScreen(EMenuScreen::None);
+		Tapped = EMenuButton::NewGame;
+	}
+	if (GM->IsTutorial() && GM->IsInStartShop() && HUD->GetScreen() == EMenuScreen::Shop && C && Tapped != EMenuButton::None
+		&& !AFPSHUD::TutorialAllows(Tapped, Index, GM->GetTutorial().Step, HUD->ShopTab, HUD->ShopSlot, C->GetArsenal()))
+	{
+		HUD->SetNotice(TEXT("Tap the button in the yellow frame"), false);
+		return;
+	}
 	if (Tapped == EMenuButton::DifficultyStart)
 	{
 		Settings.Save();
@@ -391,6 +407,13 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 	{
 	case EMenuButton::NewGame:
 		GM->StartNewGame();
+		break;
+	case EMenuButton::TutorialStart:
+		HUD->SetScreen(EMenuScreen::None);
+		GM->StartTutorial();
+		break;
+	case EMenuButton::TutorialPlay:
+		GM->LeaveTutorial();
 		break;
 	case EMenuButton::SurvivalMaps:
 		HUD->SetScreen(EMenuScreen::SurvivalMaps); // (its maps may still be locked)
@@ -719,6 +742,10 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 			const EUpgrade U = EUpgrade(FMath::Clamp(Index, 0, int32(EUpgrade::Count) - 1));
 			const Shop::EResult R = Shop::Upgrade(C->GetArsenalMutable(), HUD->ShopSlot, U, GM->GetEurosMutable());
 			Report(R, AGameAudio::EShopSound::Upgrade, FString::Printf(TEXT("%s: %s upgraded"), FWeaponSpec::Get(W).Name, Shop::UpgradeName(W, U)));
+			if (R == Shop::EResult::Ok)
+			{
+				GM->TutorialDo(TutorialRules::EAction::Upgraded);
+			}
 		}
 		break;
 	case EMenuButton::ShopSell:
@@ -728,6 +755,10 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 			const int32 Before = GM->GetEuros();
 			const Shop::EResult R = Shop::Sell(C->GetArsenalMutable(), HUD->ShopSlot, GM->GetEurosMutable());
 			Report(R, AGameAudio::EShopSound::Sell, FString::Printf(TEXT("Sold %s for %d \u20AC"), FWeaponSpec::Get(W).Name, GM->GetEuros() - Before));
+			if (R == Shop::EResult::Ok)
+			{
+				GM->TutorialDo(TutorialRules::EAction::Sold);
+			}
 		}
 		break;
 	case EMenuButton::ShopBuy:
@@ -739,6 +770,10 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 			const Shop::EResult R = Shop::Buy(C->GetArsenalMutable(), W, GM->GetEurosMutable(), Slot);
 			Report(R, AGameAudio::EShopSound::Buy, bRefill ? FString::Printf(TEXT("%s refilled"), FWeaponSpec::Get(W).Name)
 				: FString::Printf(TEXT("Bought %s (slot %d)"), FWeaponSpec::Get(W).Name, Slot + 1));
+			if (R == Shop::EResult::Ok)
+			{
+				GM->TutorialDo(TutorialRules::EAction::Bought);
+			}
 		}
 		break;
 	case EMenuButton::Key:
@@ -1123,6 +1158,10 @@ void AFPSPlayerController::OnPause()
 			}
 			return;
 		}
+		if (GM->IsTutorial() && GM->IsInStartShop() && GM->GetTutorial().Step != TutorialRules::EStep::LeaveShop)
+		{
+			return; // the shop first (SKIP TUTORIAL is there)
+		}
 		if (GM->IsInStartShop())
 		{
 			if (HUD)
@@ -1257,7 +1296,9 @@ void AFPSPlayerController::PlayerTick(float DeltaTime)
 	{
 		C->ThrowGrenade();
 	}
-	Touch.SetDetonateAvailable(C->IsPlanting() || AExplosive::CountC4(GetWorld()) > 0);
+	const ALakeGameMode* TutorialMode = GetWorld()->GetAuthGameMode<ALakeGameMode>();
+	const bool bGrenadeLesson = TutorialMode && TutorialMode->IsTutorial() && TutorialMode->GetTutorial().Step == TutorialRules::EStep::Grenade; // (the same place on the screen)
+	Touch.SetDetonateAvailable((C->IsPlanting() || AExplosive::CountC4(GetWorld()) > 0) && !bGrenadeLesson);
 	if (Touch.ConsumeDetonate())
 	{
 		OnDetonate();

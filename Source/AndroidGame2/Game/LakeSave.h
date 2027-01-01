@@ -158,6 +158,10 @@ public:
 	UPROPERTY() int32 LabyrinthLevelsThen = 0;
 	/** The labyrinth numbers above are those of the levels sorted by difficulty (LoadOrCreate sorts an older save's once). */
 	UPROPERTY() bool bLabyrinthSorted = false;
+	/** The tutorial was played to its end: never offered again. */
+	UPROPERTY() bool bTutorialDone = false;
+	/** Somebody has played here: a saved game or a record in any mode. */
+	bool HasAnySaveOrRecord() const;
 	void SortLabyrinth();
 
 	static constexpr int32 MaxEntries = 12;

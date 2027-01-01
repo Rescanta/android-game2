@@ -33,6 +33,7 @@
 #include "Enemy/SpiderEnemy.h"
 #include "Enemy/TreeEnemy.h"
 #include "EngineUtils.h"
+#include "Player/WeaponPickup.h"
 #include "Game/LakeGameMode.h"
 #include "Player/Barrel.h"
 #include "Player/Explosives.h"
@@ -787,6 +788,19 @@ void ALakeShotDirector::Setup()
 		Camera = GetWorld()->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), Start, SP);
 		Camera->GetCameraComponent()->bConstrainAspectRatio = false;
 		Camera->GetCameraComponent()->SetFieldOfView(80.f);
+		if (const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); GM && GM->IsTutorial())
+		{
+			// TUTORIAL (map URL "?Test?Tutorial"): every step as it begins, its pause menu, its end (Special = 100 + step).
+			for (int32 i = 0; i <= TutorialRules::NumSteps + 2; ++i)
+			{
+				FShot Step{ FString::Printf(TEXT("tut_%02d"), i + 1), Start };
+				Step.HudMode = 2;
+				Step.Special = 100 + i;
+				Step.Delay = i == 0 ? 3.f : i > TutorialRules::NumSteps + 1 ? 4.f : 0.9f;
+				Shots.Add(Step);
+			}
+			return;
+		}
 		FShot Hud{ TEXT("44_test_plain"), Start };
 		Hud.HudMode = 2;
 		Hud.Delay = 1.5f;
@@ -1221,7 +1235,8 @@ void ALakeShotDirector::Setup()
 	}
 	const TCHAR* MenuNames[] = { TEXT("18_pause"), TEXT("19_settings"), TEXT("19b_codes"), TEXT("19c_save"), TEXT("19d_day_end"), TEXT("19e_shop_upgrade"),
 		TEXT("19f_shop_buy"), TEXT("19g_load"), TEXT("19h_test_setup"), TEXT("19i_info_waves"), TEXT("19j_info_survival"), TEXT("19k_info_dps"), TEXT("19l_survival_maps"), TEXT("19m_mission_11_free"), TEXT("19n_privacy"), TEXT("19o_load_menu"), TEXT("19p_lake_victory"), TEXT("19q_extras"), TEXT("19r_lake_victory_old_save"),
-		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play"), TEXT("19y_new_game_after_death"), TEXT("19z_special_instinct"), TEXT("19z2_special_rage"), TEXT("19z3_shop_no_upgrades"), TEXT("19z4_difficulty"), TEXT("19z5_difficulty_more"), TEXT("19z6_labyrinth_grid"), TEXT("19z7_multi"), TEXT("19z8_multi_maps"), TEXT("19z9_labyrinth_code"), TEXT("19za_labyrinth_all_open"), TEXT("19zb_main_menu"), TEXT("19zc_special_landmines"), TEXT("19zd_special_landmines_invisible"), TEXT("19zg_special_barrels"), TEXT("19zh_special_barrels_stay"), TEXT("19zi_join_code") };
+		TEXT("19s_special_choice"), TEXT("19t_special_days"), TEXT("19u_special_none"), TEXT("19v_extras_locked"), TEXT("19w_new_game_shop"), TEXT("19x_how_to_play"), TEXT("19y_new_game_after_death"), TEXT("19z_special_instinct"), TEXT("19z2_special_rage"), TEXT("19z3_shop_no_upgrades"), TEXT("19z4_difficulty"), TEXT("19z5_difficulty_more"), TEXT("19z6_labyrinth_grid"), TEXT("19z7_multi"), TEXT("19z8_multi_maps"), TEXT("19z9_labyrinth_code"), TEXT("19za_labyrinth_all_open"), TEXT("19zb_main_menu"), TEXT("19zc_special_landmines"), TEXT("19zd_special_landmines_invisible"), TEXT("19zg_special_barrels"), TEXT("19zh_special_barrels_stay"), TEXT("19zi_tutorial_ask"),
+		TEXT("19zj_join_code") };
 	for (int32 Screen = 1; Screen <= UE_ARRAY_COUNT(MenuNames); ++Screen)
 	{
 		FShot M{ MenuNames[Screen - 1], Spawn };
@@ -2575,6 +2590,70 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			}
 			return;
 		}
+		if (Shot.Special >= 100 && GM && GM->IsTutorial())
+		{
+			if (GM->GetMatchState() == ELakeMatchState::Menu)
+			{
+				GM->StartNewGame(true);
+				Player = Cast<AFPSCharacter>(PC->GetPawn());
+			}
+			TutorialRules::EStep Step = TutorialRules::EStep(Shot.Special - 100);
+			if (!Player)
+			{
+				return;
+			}
+			FArsenal& A = Player->GetArsenalMutable();
+			for (TActorIterator<AWeaponPickup> It(GetWorld()); It; ++It)
+			{
+				It->Destroy(); // (taken by now)
+			}
+			if (Shot.Special - 100 == TutorialRules::NumSteps + 2)
+			{
+				GM->SetPaused(false);
+				HUD->SetScreen(EMenuScreen::None);
+				GM->GoToTutorialStep(TutorialRules::EStep::Grenade);
+				GM->TutorialDo(TutorialRules::EAction::ThrewGrenade); // and the end screen after GOOD!
+				return;
+			}
+			if (Step > TutorialRules::EStep::Count)
+			{
+				GM->SetPaused(true);
+				return;
+			}
+			if (Step == TutorialRules::EStep::ThrowC4)
+			{
+				GM->LeaveStartShop();
+				HUD->SetScreen(EMenuScreen::None);
+			}
+			if (Step == TutorialRules::EStep::Fire || Step == TutorialRules::EStep::Aim)
+			{
+				A.TakeWeapon(Step == TutorialRules::EStep::Aim ? EWeapon::Sniper : EWeapon::Shotgun);
+				A.SetSlot(2, EWeapon::Shotgun);
+			}
+			if (Step == TutorialRules::EStep::ThrowC4)
+			{
+				A.SetSlot(3, EWeapon::C4);
+				A.SelectSlot(3);
+			}
+			if (Step == TutorialRules::EStep::Detonate)
+			{
+				Player->FireForShots(EWeapon::C4);
+			}
+			Player->WeaponsChanged();
+			if (Step == TutorialRules::EStep::Count)
+			{
+				GM->GoToTutorialStep(TutorialRules::EStep::Grenade);
+				GM->TutorialDo(TutorialRules::EAction::ThrewGrenade); // GOOD! first
+				return;
+			}
+			GM->GoToTutorialStep(Step);
+			if (TutorialRules::IsInShop(Step))
+			{
+				HUD->ShopTab = Step == TutorialRules::EStep::Sell ? EShopTab::Sell : Step == TutorialRules::EStep::Buy ? EShopTab::Buy : EShopTab::Upgrade;
+				HUD->ShopSlot = FMath::Max(0, A.FindSlot(Step == TutorialRules::EStep::Sell ? EWeapon::Shotgun : EWeapon::Sniper));
+			}
+			return;
+		}
 		if (Shot.Special == 2 && GM)
 		{
 			GM->ApplyCode(TEXT("skipTime8"));
@@ -2821,6 +2900,11 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 					GM->ShowMenuCameraForShots(); // the real way: main menu, NEW GAME, the item choice
 					GM->StartNewGame(true);
 					GM->ChooseSpecial(SpecialRules::EPlan::None, NoWeapon);
+				}
+				else if (FString(Shot.Name) == TEXT("19zi_tutorial_ask"))
+				{
+					HUD->SetScreen(EMenuScreen::TutorialAsk);
+					UE_LOG(LogTemp, Display, TEXT("Tutorial check: would be offered %d"), ALakeGameMode::ShouldOfferTutorial());
 				}
 				else if (M == 26)
 				{

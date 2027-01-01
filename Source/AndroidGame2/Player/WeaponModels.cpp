@@ -405,14 +405,23 @@ void Build(AActor* O, USceneComponent* R, EWeapon Weapon, const FWeaponModelKit&
 		break;
 	case EWeapon::Rifle:
 		// The game's very first gun, part by part as it was then: a long steel receiver on a wooden fore-end, a slanted
-		// box magazine, a short sight tube on top.
+		// box magazine, open iron sights (there was a solid sight tube, which looked like a scope one couldn't see through).
 		AddPart(O, R, K.Cube, Metal, FVector(6, 0, 0), FVector(34, 5, 7));                                // receiver
 		AddPart(O, R, K.Cyl, Metal, FVector(36, 0, 1.5f), FVector(2.6f, 2.6f, 40), AlongX);               // barrel
 		AddPart(O, R, K.Cube, Wood, FVector(14, 0, -3.5f), FVector(30, 5.4f, 5));                         // fore-end
 		AddPart(O, R, K.Cube, Wood, FVector(-17, 0, -4), FVector(20, 4.6f, 9), FRotator(-8, 0, 0));       // stock
 		AddPart(O, R, K.Cube, Metal, FVector(4, 0, -8), FVector(6, 3.6f, 12), FRotator(10, 0, 0));        // magazine
 		AddPart(O, R, K.Cube, Metal, FVector(-6, 0, -7), FVector(4, 3, 8), FRotator(-15, 0, 0));          // grip
-		AddPart(O, R, K.Cyl, Metal, FVector(8, 0, 6), FVector(3, 3, 16), AlongX);                         // sight tube
+		// (Aiming, the eye is at X -8, Z 5.75: the post's tip stands in the rear notch there.)
+		AddPart(O, R, K.Cube, Metal, FVector(3, 0, 3.9f), FVector(5, 2.6f, 0.8f));                        // rear sight base
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			AddPart(O, R, K.Cube, Metal, FVector(4.5f, Side * 0.85f, 4.9f), FVector(0.8f, 0.5f, 1.5f));    // rear sight ears
+			AddPart(O, R, K.Cube, Metal, FVector(52, Side * 1.5f, 4.4f), FVector(1.2f, 0.4f, 3.6f), FRotator(0, 0, Side * 10.f)); // front sight wings
+		}
+		AddPart(O, R, K.Cube, Metal, FVector(52, 0, 3.1f), FVector(3, 3.0f, 1.0f));                       // front sight base
+		AddPart(O, R, K.Cube, Metal, FVector(52, 0, 4.4f), FVector(0.8f, 0.5f, 2.6f));                    // front sight post
+		AddPart(O, R, K.Sphere, K.Orange ? K.Orange : Metal, FVector(51.5f, 0, 5.5f), FVector(0.7f, 0.7f, 0.7f)); // its dot
 		break;
 	case EWeapon::Blaster:
 		// Small red handgun: stubby body, fat glowing muzzle ring, red core showing through vents.

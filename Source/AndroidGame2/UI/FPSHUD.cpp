@@ -348,6 +348,10 @@ void AFPSHUD::DrawHUD()
 	else if (GM && (GM->GetMatchState() == ELakeMatchState::Playing || GM->IsPlanting()))
 	{
 		DrawTouchControls();
+		if (const AFPSCharacter* Learner = GM->IsTutorial() ? Cast<AFPSCharacter>(GetOwningPawn()) : nullptr)
+		{
+			DrawTutorial(GM, Learner);
+		}
 	}
 	DrawBuildInfo(bMenuVisible && Screen == EMenuScreen::None && GM && GM->GetMatchState() == ELakeMatchState::Menu);
 }
@@ -790,7 +794,7 @@ void AFPSHUD::DrawGame()
 			DrawEnemyPointer(GM, C);
 		}
 		// Money & score (top right, under the weapon slots): hidden in multiplayer, the labyrinth and the Grand Castle (no shop).
-		if (!GM->IsMulti() && !GM->IsLabyrinth() && !GM->IsGrandCastle())
+		if (!GM->IsMulti() && !GM->IsLabyrinth() && !GM->IsGrandCastle() && !GM->IsTutorial())
 		{
 			Text(FString::Printf(TEXT("%d \u20AC"), GM->GetEuros()), FVector2D(W - SafeRight - 270.f * UIScale, 180.f * UIScale), 1.4f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
 			Text(FString::Printf(TEXT("Score: %d    Defeated: %d"), GM->GetScore(), GM->GetKills()), FVector2D(W - SafeRight - 270.f * UIScale, 232.f * UIScale), 0.75f, White);
@@ -800,7 +804,7 @@ void AFPSHUD::DrawGame()
 	{
 		float Y = 160.f * UIScale;
 		const FLinearColor CodeCol(1.f, 0.85f, 0.2f, 0.95f);
-		if (C->IsInvincible())
+		if (C->IsInvincible() && !(GM && GM->IsTutorial())) // (nobody is told there)
 		{
 			Text(FString::Printf(TEXT("INVINCIBLE %s"), *FDayClock::Format(C->GetInvincibleLeft())), FVector2D(SafeLeft + 150.f * UIScale, Y), 0.85f, CodeCol, false);
 			Y += 40.f * UIScale;
@@ -1035,6 +1039,7 @@ void AFPSHUD::DrawMenu()
 	case EMenuScreen::LabyrinthCode: DrawTextEntry(TEXT("SECRET CODE"), TEXT("Type a code")); return;
 	case EMenuScreen::SpecialChoice: DrawSpecialChoice(); return;
 	case EMenuScreen::HowToPlay: DrawHowToPlay(); return;
+	case EMenuScreen::TutorialAsk: DrawTutorialAsk(); return;
 	case EMenuScreen::Difficulty: DrawDifficulty(); return;
 	case EMenuScreen::SurvivalMaps: DrawSurvivalMaps(); return;
 	case EMenuScreen::ExtrasLocked: DrawExtrasLocked(); return;
@@ -1101,6 +1106,12 @@ void AFPSHUD::DrawMenu()
 		Text(TEXT("MENU"), FVector2D(W * 0.5f, H * 0.1f), 3.f, FLinearColor(0.95f, 0.92f, 0.8f));
 		Text(TEXT("The game goes on while this is open"), FVector2D(W * 0.5f, H * 0.17f), 0.9f, White);
 		Column(H * 0.24f, 100.f, { { EMenuButton::Continue, TEXT("CONTINUE") }, { EMenuButton::Settings, TEXT("SETTINGS") }, { EMenuButton::Exit, TEXT("END GAME") } });
+		DrawNotice(H * 0.93f);
+		return;
+	}
+	if (GM && GM->IsTutorial())
+	{
+		bDayEnd ? DrawTutorialEnd() : DrawTutorialPause();
 		DrawNotice(H * 0.93f);
 		return;
 	}
@@ -2485,7 +2496,7 @@ void AFPSHUD::DrawShop()
 			}
 		}
 		const FString Hint = !bFree ? FString(TEXT("All 4 slots are full: sell a weapon to make room"))
-			: (GM->IsInStartShop() && !GM->IsSurvival() && !GM->IsSurvival2() && !GM->IsGrandCastle() && !GM->IsTest()) ? FString(TEXT("The shotgun and rifle are free: they lie on the ground ahead of you")) : FString();
+			: (GM->IsInStartShop() && !GM->IsSurvival() && !GM->IsSurvival2() && !GM->IsGrandCastle() && !GM->IsTest()) ? FString(TEXT("The shotgun and sniper rifle are free: they lie on the ground ahead of you")) : FString();
 		if (!Hint.IsEmpty())
 		{
 			Text(Hint, FVector2D(W * 0.5f, 141.f * S), 0.8f, Accent);
@@ -2509,6 +2520,10 @@ void AFPSHUD::DrawShop()
 	const FVector2D P(W * 0.5f - Size.X * 0.5f, H * 0.87f);
 	AddButton(FBox2D(P, P + Size), GM->IsInStartShop() ? TEXT("START") : GM->HasShopBeforeDay() ? TEXT("CONTINUE") : TEXT("BACK"), EMenuButton::Back, 0, true);
 	NewGameRect = FBox2D(P, P + Size);
+	if (GM->IsTutorial())
+	{
+		DrawTutorialShop(GM, C);
+	}
 }
 
 void AFPSHUD::DrawTextEntry(const FString& Title, const FString& Hint)
@@ -2780,6 +2795,10 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 			Text(FString::Printf(TEXT("WAVE %d CLEARED - SHOP!"), Day.Day), FVector2D(W * 0.5f, H * 0.24f), 2.f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
 		}
 		return;
+	}
+	if (GM->IsTutorial())
+	{
+		return; // DrawTutorial
 	}
 	if (GM->IsTest())
 	{
@@ -3100,7 +3119,7 @@ void AFPSHUD::DrawPlayerOnMap(const FVector2D& Me, const FVector2D& Fwd, float D
 void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-	if (!Lake || C->IsScoped())
+	if (!Lake || C->IsScoped() || GM->IsTutorial()) // (the tutorial's text stands there)
 	{
 		return;
 	}
@@ -3241,6 +3260,22 @@ void AFPSHUD::DrawMinimap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	DrawPlayerOnMap(Me, Fwd, 10.f);
 }
 
+void AFPSHUD::BigArrow(const FVector2D& Mid, const FVector2D& Dir, const FLinearColor& Color, float Size)
+{
+	const FVector2D Side(-Dir.Y, Dir.X);
+	// A dark, slightly bigger arrow behind the coloured one = its edge. Grow in pixels at 1080p.
+	auto Arrow = [&](float Grow, const FLinearColor& Fill)
+	{
+		auto At = [&](float Along, float Across) { return Mid + (Dir * Along + Side * Across) * UIScale * Size; };
+		const float Half = 13.f + Grow, Tail = -73.f - Grow, Neck = 3.f - Grow;
+		Triangle(At(78.f + Grow * 1.8f, 0.f), At(Neck, 40.f + Grow * 1.8f), At(Neck, -40.f - Grow * 1.8f), Fill);
+		Triangle(At(Neck, Half), At(Tail, Half), At(Tail, -Half), Fill);
+		Triangle(At(Neck, Half), At(Tail, -Half), At(Neck, -Half), Fill);
+	};
+	Arrow(5.f, FLinearColor(0.f, 0.f, 0.f, 1.f));
+	Arrow(0.f, Color);
+}
+
 void AFPSHUD::DrawEnemyPointer(const ALakeGameMode* GM, const AFPSCharacter* C)
 {
 	if (!PlayerOwner || C->IsScoped() || !EnemyPointer::IsShown(GM->IsLakeCampaign(), GM->GetDayClock().Day, GM->HasPlayerKilledToday()))
@@ -3264,18 +3299,7 @@ void AFPSHUD::DrawEnemyPointer(const ALakeGameMode* GM, const AFPSCharacter* C)
 	// Under the wave line; to the right of it while the rage item's big "+N%" stands there.
 	const FVector2D Mid(Canvas->ClipX * 0.5f + (C->GetRage().Percent() > 0 ? 340.f * UIScale : 0.f), 268.f * UIScale);
 	const FVector2D Dir = EnemyPointer::ScreenDirection(Me, Places[Best], PlayerOwner->GetControlRotation().Yaw);
-	const FVector2D Side(-Dir.Y, Dir.X);
-	// A dark, slightly bigger arrow behind the red one = its edge. Grow in pixels at 1080p.
-	auto Arrow = [&](float Grow, const FLinearColor& Color)
-	{
-		auto At = [&](float Along, float Across) { return Mid + (Dir * Along + Side * Across) * UIScale; };
-		const float Half = 13.f + Grow, Tail = -73.f - Grow, Neck = 3.f - Grow;
-		Triangle(At(78.f + Grow * 1.8f, 0.f), At(Neck, 40.f + Grow * 1.8f), At(Neck, -40.f - Grow * 1.8f), Color);
-		Triangle(At(Neck, Half), At(Tail, Half), At(Tail, -Half), Color);
-		Triangle(At(Neck, Half), At(Tail, -Half), At(Neck, -Half), Color);
-	};
-	Arrow(5.f, FLinearColor(0.f, 0.f, 0.f, 1.f));
-	Arrow(0.f, FLinearColor(1.f, 0.03f, 0.02f, 1.f));
+	BigArrow(Mid, Dir, FLinearColor(1.f, 0.03f, 0.02f, 1.f));
 	OutlinedText(EnemyPointer::Label(Me, Places[Best]), Mid + FVector2D(0.f, 106.f * UIScale), 1.4f, FLinearColor::White, FLinearColor(0.f, 0.f, 0.f, 0.9f));
 }
 
@@ -3343,6 +3367,7 @@ bool AFPSHUD::AsksDifficulty(EMenuButton Button, bool bModeHasDifficulty)
 		return bModeHasDifficulty;
 	case EMenuButton::CastleSurvival:
 	case EMenuButton::ReplayDay1:
+	case EMenuButton::TutorialPlay:
 		return true;
 	default:
 		return false;
@@ -4387,6 +4412,11 @@ void AFPSHUD::DrawInfo()
 	{
 		const FVector2D P(W * 0.5f - 570.f * S + t * 390.f * S, H * 0.088f);
 		AddButton(FBox2D(P, P + FVector2D(360.f, 96.f) * S), Tabs[t], EMenuButton::InfoTab, t, int32(InfoTab) == t, true, 1.4f);
+	}
+	if (const ALakeGameMode* InfoMode = GetWorld()->GetAuthGameMode<ALakeGameMode>(); InfoMode && InfoMode->GetMatchState() == ELakeMatchState::Menu)
+	{
+		const FVector2D P(W * 0.5f + 620.f * S, H * 0.088f);
+		AddButton(FBox2D(P, P + FVector2D(290.f, 96.f) * S), TEXT("TUTORIAL"), EMenuButton::TutorialStart, 0, false, true, 1.3f);
 	}
 
 	const float X0 = W * 0.5f - 860.f * S;
