@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- RATE ON GOOGLE PLAY (Store/RateApp.h): in every Android build. -->
+<root xmlns:android="http://schemas.android.com/apk/res/android">
+	<gameActivityClassAdditions>
+		<insert>
+	/** The game's page in the Google Play app (named, or a phone with another shop too would ask which one); without it in the browser. */
+	public boolean AndroidThunkJava_OpenStorePage()
+	{
+		final android.net.Uri page = android.net.Uri.parse("https://play.google.com/store/apps/details?id=" + getPackageName());
+		for (String shop : new String[] { "com.android.vending", null })
+		{
+			try
+			{
+				final Intent intent = new Intent(Intent.ACTION_VIEW, page);
+				intent.setPackage(shop);
+				intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+				startActivity(intent);
+				return true;
+			}
+			catch (Exception e)
+			{
+				Log.debug("Store page (" + shop + "): " + e.getMessage());
+			}
+		}
+		return false;
+	}
+		</insert>
+	</gameActivityClassAdditions>
+</root>
