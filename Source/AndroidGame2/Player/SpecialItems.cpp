@@ -39,7 +39,7 @@ const TCHAR* SpecialRules::WayName(EWeapon Item, int32 Way)
 {
 	if (Item == EWeapon::Barrels)
 	{
-		return Way ? TEXT("2 A MISSION, THEY STAY") : TEXT("6 A MISSION, THEN GONE");
+		return Way ? TEXT("1 A MISSION, THEY STAY") : TEXT("2 A MISSION, THEN GONE");
 	}
 	return Way ? TEXT("4 A MISSION, INVISIBLE") : TEXT("5 A MISSION, VISIBLE");
 }
