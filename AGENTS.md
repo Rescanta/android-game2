@@ -275,7 +275,9 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (opens the level grid), CASTLE DEFENCE, SURVIVAL, MULTIPLAYER; in the store version locked until paid or waited for (`ALakeGameMode::AreExtrasUnlocked`).
   SURVIVAL screen: FOG / RUINS cards with the record on top of the picture (greyed out while locked) + MULTIPLAYER with its record.
 - **TUTORIAL** (user's wish, 1 Jan 2027; rules, order and texts `Game/TutorialRules.h/.cpp`, put into the map by `Game/LakeGameModeTutorial.cpp`, pictures `UI/FPSHUDTutorial.cpp`, tests `Tutorial.Rules`, `Tutorial.WholePlay` = plays all of it): NEW GAME asks for it
-  (`EMenuScreen::TutorialAsk`, `ALakeGameMode::ShouldOfferTutorial`) only while there is no save, no record and it was never finished (`bTutorialDone` in "LakeSaves"); always under INFO in the main menu too. Map URL `?NewGame?Test?Tutorial` (the plain square, `ALakeGameMode::IsTutorial`).
+  (`EMenuScreen::TutorialAsk`, `ALakeGameMode::ShouldOfferTutorial`) only while there is no save, no record and it was never finished (`bTutorialDone` in "LakeSaves"); always under INFO in the main menu too. Map URL `?NewGame?Test?Tutorial` (TEST's square as a meadow, `ALakeGameMode::IsTutorial`).
+  SOMETHING ELSE IN EVERY DIRECTION (user's wish, 2 Jan 2027: after the 180° turn and when aiming all looked the same; `FLakeTerrain::MakeTutorial` `bScenery`, `World/LakeWorldTutorial.cpp`): ahead an autumn wood, behind a ruined gate among spruces, right the old tree + green ones, left blossoms; grass, photo sky, brighter shade.
+  Targets and weapons go to the nearest direction where all of them are in plain sight (`TutorialDirection`, tested from 60 spots). TEST itself stays plain. Shots `tut_00_view0`-`3`.
   22 steps, each goes on only once the player has DONE it: every button on the screen (also DETONATE, DASH, GRENADE), taking a shotgun + sniper, pause, and in the shop SELL, BUY (C4) and UPGRADE (only the button in the yellow frame works there, `AFPSHUD::TutorialAllows`). A new button on the screen needs a step there.
   Nothing hurts, no money, no records; AUTO FIRE only from the moving targets on (`AllowsAutoFire`). TARGETS (`Enemy/TargetEnemy`): flat wooden pictures of the spear creature, first standing, then sliding to and fro on rails (`IsWooden`: wood knock + chips, no blood);
   model `tools/art/tutorial_target.py` -> `tools/build-tutorial-target.sh` -> `/Game/Tutorial`. Shots `19zi`; `SHOTS_MAP="/Game/Maps/Lake?Test?Tutorial" tools/shots.sh -touchui` = `tut_01`..`tut_25`.
@@ -573,7 +575,7 @@ Single-player first-person shooter, landscape, touch first. Size budget: ideally
   (`WeaponModels::DisplayScale`); bullets leave a "- - - -" line that lingers ~0.7 s.
 - **Pause + settings**: || button top-left (Esc/P) -> CONTINUE / SAVE / LOAD / CODES / SETTINGS / EXIT (main menu).
   SETTINGS (main or pause menu): sounds on/off + volume, music on/off + volume, custom music (`ADD MUSIC` / `X` to
-  remove), look sensitivity 0.2-3.0, AUTO FIRE on/off (`FGameSettings::bAutoFire`, default ON: guns fire by themselves
+  remove), look sensitivity 0.2-3.0, AUTO FIRE on/off (`FGameSettings::bAutoFire`, default OFF (user's wish, 2 Jan 2027; phones with saved settings keep theirs); ON = guns fire by themselves
   while the crosshair is on or right next to a living enemy, a 30 cm sweep that looks past enemies it only brushes, `AFPSCharacter::IsAimingAtEnemy`, test `Weapons.AutoFireInACrowd`; only
   hitscan guns + knife, never explosives / blaster / wall gun, `FWeaponSpec::CanAutoFire`; OFF = fire only with the
   FIRE button), grass quality (`High` / `Medium` / `Low` / `Lowest` = no 3D tufts, the flat grass pictures right up to the player instead, `UGrassRingComponent::SetReachesIn`), ENEMIES graphics LOW / MEDIUM / HIGHEST, TREES LOW / MEDIUM / HIGHER / HIGHEST

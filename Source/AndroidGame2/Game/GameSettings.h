@@ -73,7 +73,7 @@ struct ANDROIDGAME2_API FGameSettings
 	/** Only the Lake and Castle Defence have a difficulty (user's wish): everywhere else both scales stay 1x, whatever was chosen
 	 *  last. Not saved; set by ALakeGameMode::InitGame for the mode being played. */
 	bool bDifficultyApplies = true;
-	bool bAutoFire = true;     // guns fire by themselves while the aim is on an enemy; off = only with FIRE
+	bool bAutoFire = false;    // guns fire by themselves while the aim is on an enemy; off = only with FIRE
 	/** Internet games open to anyone go over Epic's relay, so that strangers don't see this phone's IP address (user's wish: can be switched off). On on either phone = relay. */
 	bool bRelay = true;
 	EGrassQuality Grass = EGrassQuality::High;

@@ -281,6 +281,39 @@ bool FTutorialPlayTest::RunTest(const FString& Parameters)
 			const FVector At = Up[0]->GetActorLocation() - Lake->GetActorLocation();
 			TestTrue(TEXT("inside the square"), FMath::Max(FMath::Abs(At.X), FMath::Abs(At.Y)) < 5800.f);
 		}
+
+		// Trees and a ruin stand about: wherever the player is and looks, all targets are in plain sight (shots would reach them).
+		int32 Hidden = 0, Outside = 0, Looked = 0;
+		FRandomStream Rng(7);
+		for (int32 i = 0; i < 60; ++i)
+		{
+			const FVector At = Lake->GetActorLocation() + FVector(Rng.FRandRange(-5500.f, 5500.f), Rng.FRandRange(-5500.f, 5500.f), 150.f);
+			FHitResult Top;
+			if (World->OverlapAnyTestByObjectType(At, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(60.f))
+				|| World->SweepSingleByObjectType(Top, At + FVector(0.f, 0.f, 2000.f), At, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(40.f)))
+			{
+				continue; // in a tree or wall
+			}
+			Player->SetActorLocation(At, false, nullptr, ETeleportType::TeleportPhysics);
+			PC->SetControlRotation(FRotator(0.f, Rng.FRandRange(0.f, 360.f), 0.f));
+			for (const EStep Step : { EStep::Fire, EStep::FarTarget, EStep::Moving })
+			{
+				GM->GoToTutorialStep(Step);
+				for (const ATargetEnemy* T : Targets())
+				{
+					++Looked;
+					const FVector From = T->GetActorLocation() - Lake->GetActorLocation();
+					Outside += FMath::Max(FMath::Abs(From.X), FMath::Abs(From.Y)) > 5700.f ? 1 : 0;
+					FHitResult Hit;
+					if (World->LineTraceSingleByObjectType(Hit, Player->GetPawnViewLocation(), T->GetAimPoint(), FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(NAME_None, false, T)))
+					{
+						++Hidden;
+						AddInfo(FString::Printf(TEXT("step %d from %s: %s hides the one at %s"), int32(Step), *At.ToCompactString(), *GetNameSafe(Hit.GetComponent()), *From.ToCompactString()));
+					}
+				}
+			}
+		}
+		TestTrue(FString::Printf(TEXT("%d targets: %d hidden, %d outside"), Looked, Hidden, Outside), Looked > 200 && Hidden == 0 && Outside == 0);
 	}
 	GEngine->DestroyWorldContext(World);
 	World->DestroyWorld(false);

@@ -319,6 +319,11 @@ private:
 	void BuildTerrain();
 	void BuildWater();
 	void BuildVegetation();
+	/** Puts downloaded trees up: full models near the camera, simple ones further away (TreeSwap), in their leaf colours, with solid trunks. */
+	void PlaceTrees(const TMap<UStaticMesh*, TArray<FTransform>>& NiceT, const TMap<const UStaticMesh*, TArray<FLinearColor>>& NiceColour,
+		const TArray<FTransform>& TrunkCollideT, const UStaticMesh* OldTree);
+	/** Its drawn shadow. */
+	void AddTreeShadow(const UStaticMesh& Mesh, const FTransform& T, bool bPine, bool bOldTree);
 	void BuildForest();
 	/** The camera-following patch of grass (UGrassRingComponent): dense near, sparse further, sinking at the edge. */
 	void BuildGrassRing();
@@ -354,6 +359,9 @@ private:
 	UMaterialInterface* ArenaFloorMaterial();
 	/** TEST: totally plain flat square floor with invisible walls at its edge, no fog or grass. */
 	void BuildPlainArena();
+	/** TUTORIAL: something else to see in every direction (World/LakeWorldTutorial.cpp). */
+	void BuildTutorialScenery();
+	static bool IsInTutorialRuin(const FVector2D& MetresXY);
 	/** SURVIVAL MULTIPLAYER: see-through fog sheets round the square's edges (MultiRules::FogLayer*), the last solid. */
 	void BuildEdgeFog();
 	/** CASTLE DEFENCE: full 3D hilltop castle courtyard, keep, towers, battlements and outside valley panorama (World/LakeWorldCastle.cpp). */
