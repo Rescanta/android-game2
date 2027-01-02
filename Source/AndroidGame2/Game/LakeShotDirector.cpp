@@ -183,6 +183,24 @@ void ALakeShotDirector::Setup()
 		Hud.HudMode = 2;
 		Hud.Delay = 1.4f;
 		Shots.Add(Hud);
+		// A game of it: wave 2 in the gallery (one of the pictures half a second apart has the map's red dots on: they blink once in 3 s), its shop, the menu, dead.
+		for (int32 i = 0; i < 6; ++i)
+		{
+			FShot Play{ *FString::Printf(TEXT("98p%d_bc_wave"), i + 1), Look(Pt(-28.f, -8.0f, 1.65f), Pt(-5.f, -8.0f, 1.5f)) };
+			Play.HudMode = 2;
+			Play.Special = i == 0 ? 90 : 95;
+			Play.Delay = i == 0 ? 0.6f : 0.4f;
+			Shots.Add(Play);
+		}
+		for (int32 i = 0; i < 4; ++i)
+		{
+			static const TCHAR* const Names[] = { TEXT("98q_bc_shop_upgrade"), TEXT("98r_bc_shop_buy"), TEXT("98s_bc_wave_menu"), TEXT("98t_bc_dead") };
+			FShot Screen{ Names[i], Look(Pt(-28.f, -8.0f, 1.65f), Pt(-5.f, -8.0f, 1.5f)) };
+			Screen.HudMode = 2;
+			Screen.Special = 91 + i;
+			Screen.Delay = i == 0 ? 4.f : 1.f;
+			Shots.Add(Screen);
+		}
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("shots="), Only, false))
 		{
@@ -2258,6 +2276,68 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 		if (Boss)
 		{
 			const_cast<AEnemyCreature*>(Boss)->TakeDamage(1.e6f, FDamageEvent(), nullptr, this);
+		}
+		return;
+	}
+	if (ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); Shot.HudMode == 2 && Shot.Special >= 90 && Shot.Special <= 95 && GM && PC && GM->IsBigCastle())
+	{
+		// BIG CASTLE's survival.
+		if (Shot.Special == 90)
+		{
+			GM->StartNewGame(false); // (nothing if it is being played already; in the shop after a wave it would start anew)
+		}
+		FGameSettings::Get().bAutoFire = false;
+		AFPSCharacter* Player = Cast<AFPSCharacter>(PC->GetPawn());
+		AFPSHUD* HUD = PC->GetHUD<AFPSHUD>();
+		if (!Player || !HUD || Shot.Special == 95)
+		{
+			return;
+		}
+		PC->SetViewTarget(Player);
+		switch (Shot.Special)
+		{
+		case 90:
+		{
+			const FVector Ahead = Shot.View.Rotator().Vector().GetSafeNormal2D(), Right(-Ahead.Y, Ahead.X, 0.f), Feet = Shot.View.GetLocation() - FVector(0.f, 0.f, 165.f);
+			Player->SetInvincible(60.f);
+			Player->SetActorLocation(Feet + FVector(0.f, 0.f, 92.f), false, nullptr, ETeleportType::TeleportPhysics);
+			PC->SetControlRotation(Shot.View.Rotator());
+			HUD->SetScreen(EMenuScreen::None);
+			GM->GoToDay(2);
+			int32 N = 0;
+			for (AEnemyBase* E : GM->GetEnemies())
+			{
+				if (IsValid(E) && !E->IsDead() && N < 4) // (the other two come from where they appeared)
+				{
+					E->SetActorLocation(Feet + Ahead * (1500.f + 250.f * (N % 2)) + Right * (N - 1.5f) * 220.f + FVector(0, 0, E->GetSimpleCollisionHalfHeight() + 5.f), false, nullptr, ETeleportType::TeleportPhysics);
+					++N;
+				}
+			}
+			break;
+		}
+		case 91:
+			for (AEnemyBase* E : TArray<TObjectPtr<AEnemyBase>>(GM->GetEnemies()))
+			{
+				if (IsValid(E) && !E->IsDead())
+				{
+					E->TakeDamage(1e6f, FDamageEvent(), PC, Player);
+				}
+			}
+			HUD->ShopTab = EShopTab::Upgrade; // (the shop opens by itself 2 s later)
+			HUD->ShopSlot = 0;
+			break;
+		case 92:
+			HUD->ShopTab = EShopTab::Buy;
+			HUD->SetScreen(EMenuScreen::Shop);
+			break;
+		case 93:
+			HUD->SetScreen(EMenuScreen::None);
+			break;
+		default:
+			GM->NextDay();
+			Player->SetInvincible(0.f);
+			UGameplayStatics::ApplyDamage(Player, 1e6f, nullptr, nullptr, nullptr);
+			break;
 		}
 		return;
 	}

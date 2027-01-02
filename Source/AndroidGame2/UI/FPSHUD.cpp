@@ -487,7 +487,12 @@ void AFPSHUD::DrawGame()
 			}
 			if (GM->IsBigCastle())
 			{
-				Text(TEXT("Big Castle  -  Floor 1 & Floor 2 Complete  -  28,800 m^2"), FVector2D(W * 0.5f, H * 0.25f), 1.3f, FLinearColor(1.f, 0.86f, 0.45f));
+				Text(FString::Printf(TEXT("Wave %d   -   Kills: %d"), GM->GetDayClock().Day, GM->GetKills()), FVector2D(W * 0.5f, H * 0.25f), 1.4f, White);
+				Text(BigCastleRules::RecordLine(GM->GetBigCastleBest()), FVector2D(W * 0.5f, H * 0.32f), 1.2f, FLinearColor(1.f, 0.85f, 0.35f));
+				if (GM->IsNewHighscore())
+				{
+					OutlinedText(TEXT("NEW RECORD!"), FVector2D(W * 0.5f, H * 0.075f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
+				}
 				return;
 			}
 			if (GM->IsGrandCastle())
@@ -1389,7 +1394,7 @@ void AFPSHUD::DrawMenu()
 		DrawNotice(H * 0.93f);
 		return;
 	}
-	if (bDayEnd && GM && GM->IsSurvival2())
+	if (bDayEnd && GM && (GM->IsSurvival2() || GM->IsBigCastle()))
 	{
 		const AFPSCharacter* C = Cast<AFPSCharacter>(GetOwningPawn());
 		Text(FString::Printf(TEXT("WAVE %d CLEARED"), GM->GetDayClock().Day), FVector2D(W * 0.5f, H * 0.08f), 2.6f, FLinearColor(1.f, 0.85f, 0.35f));
@@ -1397,8 +1402,9 @@ void AFPSHUD::DrawMenu()
 		{
 			OutlinedText(TEXT("NEW RECORD!"), FVector2D(W * 0.82f, H * 0.08f), 1.4f, FLinearColor(1.f, 0.15f, 0.1f, 1.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
 		}
-		Text(FString::Printf(TEXT("%d \u20AC   -   Kills: %d   -   Record: %d   -   %d health (+40%% healed)"), GM->GetEuros(), GM->GetKills(),
-			GM->GetSurvival2Best(), C ? FMath::CeilToInt(C->GetHealth()) : 0), FVector2D(W * 0.5f, H * 0.16f), 1.05f, White);
+		const FString Record = GM->IsBigCastle() ? BigCastleRules::RecordLine(GM->GetBigCastleBest()) : FString::Printf(TEXT("Record: %d"), GM->GetSurvival2Best());
+		Text(FString::Printf(TEXT("%d \u20AC   -   Kills: %d   -   %s   -   %d health (+40%% healed)"), GM->GetEuros(), GM->GetKills(),
+			*Record, C ? FMath::CeilToInt(C->GetHealth()) : 0), FVector2D(W * 0.5f, H * 0.16f), 1.05f, White);
 		Column(H * 0.24f, 96.f, { { EMenuButton::NextDay, TEXT("NEXT WAVE") }, { EMenuButton::Shop, TEXT("SHOP") },
 			{ EMenuButton::Codes, TEXT("CODES") }, { EMenuButton::Exit, TEXT("MAIN MENU") } });
 		DrawNotice(H * 0.93f);
@@ -1458,7 +1464,7 @@ void AFPSHUD::DrawMenu()
 		DrawNotice(H * 0.93f);
 		return;
 	}
-	if (bDead && GM && GM->IsSurvival2())
+	if (bDead && GM && (GM->IsSurvival2() || GM->IsBigCastle()))
 	{
 		Column(H * 0.42f, 96.f, { { EMenuButton::NewGame, TEXT("PLAY AGAIN") }, { EMenuButton::Exit, TEXT("MAIN MENU") },
 			{ EMenuButton::Quit, TEXT("QUIT") } });
@@ -2187,7 +2193,7 @@ void AFPSHUD::DrawSurvivalMaps()
 		const float X = RowX0 + float(i) * (CardW + Gap);
 		const FBox2D Card(FVector2D(X, Top), FVector2D(X + CardW, Top + CardH));
 		const int32 Best = !GM ? 0 : Map == SurvivalMaps::EMap::Fog ? GM->GetSurvivalBest() : Map == SurvivalMaps::EMap::Ruins ? GM->GetSurvival2Best() : 0;
-		const FString TopLabel = !SurvivalMaps::HasEnemies(Map) ? FString(SurvivalMaps::NoEnemiesLine)
+		const FString TopLabel = Map == SurvivalMaps::EMap::BigCastle ? BigCastleRules::RecordLine(GM ? GM->GetBigCastleBest() : BigCastleRules::FRecord())
 			: Map == SurvivalMaps::EMap::GrandCastle ? GrandSurvival::RecordLine(GM ? GM->GetGrandBest() : GrandSurvival::FRecord()) : SurvivalMaps::RecordLine(Best);
 		const SurvivalMaps::FInfo& Info = SurvivalMaps::Get(Map);
 		DrawMapCard(Card, Info.Texture, Info.Name, TopLabel, bOpen, EMenuButton::Survival, i, NumMaps <= 2 ? 2.2f : NumMaps == 3 ? 1.75f : 1.45f, NumMaps <= 2 ? 1.4f : NumMaps == 3 ? 1.1f : 0.92f);
@@ -2389,7 +2395,11 @@ void AFPSHUD::DrawShop()
 		for (int32 u = 0; u < int32(EUpgrade::Count) && Sel != NoWeapon; ++u)
 		{
 			const EUpgrade Up = EUpgrade(u);
-			const bool bHas = Shop::HasUpgrade(Sel, Up);
+			const bool bHas = Shop::HasUpgrade(Arsenal, Sel, Up);
+			if (!bHas && Shop::HasUpgrade(Sel, Up))
+			{
+				continue; // BIG CASTLE: no more damage for any weapon, so there is no row for it
+			}
 			const int32 Level = Levels.Get(Up);
 			const bool bCapped = Up == EUpgrade::ReloadSpeed || Up == EUpgrade::FireRate;
 			const FLinearColor Col = bHas ? White : FLinearColor(0.6f, 0.6f, 0.6f, 0.7f);
@@ -2537,7 +2547,7 @@ void AFPSHUD::DrawShop()
 			{
 				Extras.Add({ TEXT("CASTLE MAP"), Blue, TEXT("Minimap with every flyer"), GM->HasCastleMap() ? TEXT("OWNED") : nullptr, Shop::CastleMapPrice, EMenuButton::ShopCastleMap });
 			}
-			else if (!GM->IsTest() && !GM->IsSurvival2() && !GM->IsGrandCastle())
+			else if (!GM->IsTest() && !GM->IsSurvival2() && !GM->IsGrandCastle() && !GM->IsBigCastle())
 			{
 				Extras.Add({ TEXT("SOLDIER ALLY"), Blue, TEXT("One mission; may turn on you"), GM->IsAllyHired() ? TEXT("HIRED") : nullptr, AllyRules::HirePrice, EMenuButton::HireAlly });
 			}
@@ -2582,7 +2592,7 @@ void AFPSHUD::DrawShop()
 		}
 	}
 	DrawNotice(ShopTab == EShopTab::Buy ? 906.f * S : H * 0.83f);
-	if ((GM->IsSurvival2() || GM->IsCastle()) && GM->GetMatchState() == ELakeMatchState::DayEnd && !GM->IsCastleVictory())
+	if ((GM->IsSurvival2() || GM->IsBigCastle() || GM->IsCastle()) && GM->GetMatchState() == ELakeMatchState::DayEnd && !GM->IsCastleVictory())
 	{
 		// Survival 2 between waves / Castle Defence between days: jump straight into the next wave from the shop, or open the wave menu.
 		const float Gap = 20.f * S;
@@ -2839,8 +2849,13 @@ void AFPSHUD::DrawDayInfo(const ALakeGameMode* GM)
 				Room = BigCastleLayout::RoomLabelAt(Local);
 			}
 		}
-		OutlinedText(TEXT("BIG CASTLE"), FVector2D(W * 0.5f, 40.f * UIScale), 1.75f, FLinearColor(1.f, 0.78f, 0.34f, 1.f), FLinearColor(0.05f, 0.04f, 0.04f, 0.92f));
-		OutlinedText(Room, FVector2D(W * 0.5f, 94.f * UIScale), 1.0f, FLinearColor(0.92f, 0.88f, 0.80f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.88f));
+		OutlinedText(FString::Printf(TEXT("WAVE %d   |   KILLS: %d"), Day.Day, GM->GetKills()), FVector2D(W * 0.5f, 40.f * UIScale), 1.75f, FLinearColor(1.f, 0.78f, 0.34f, 1.f), FLinearColor(0.05f, 0.04f, 0.04f, 0.92f));
+		OutlinedText(BigCastleRules::RecordLine(GM->GetBigCastleBest()), FVector2D(W * 0.5f, 94.f * UIScale), 1.0f, FLinearColor(0.95f, 0.95f, 0.95f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.88f));
+		OutlinedText(Room, FVector2D(W * 0.5f, 134.f * UIScale), 0.85f, FLinearColor(0.92f, 0.88f, 0.80f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.88f));
+		if (GM->IsWaveCleared())
+		{
+			Text(FString::Printf(TEXT("WAVE %d CLEARED - SHOP!"), Day.Day), FVector2D(W * 0.5f, H * 0.24f), 2.f, FLinearColor(0.45f, 1.f, 0.35f, 1.f));
+		}
 		return;
 	}
 	if (GM->IsGrandCastle())
@@ -4100,6 +4115,38 @@ void AFPSHUD::DrawBigCastleMap(const ALakeGameMode* GM, const AFPSCharacter* C)
 	Canvas->DrawItem(Frame);
 	Text(bFloor2 ? TEXT("FLOOR 2 (4/4)  -  14,400 m^2") : TEXT("FLOOR 1 (4/4)  |  FLOOR 2 (4/4)"),
 		TopLeft + FVector2D(MapW * 0.5f, MapH + 14.f * UIScale), 0.68f, FLinearColor(0.9f, 0.82f, 0.65f, 0.92f));
+
+	// The enemies: red dots that blink once every 3 s (user's wish); those on the other floor are only rings. Multiplayer's partner: orange.
+	// (GM is null on the joined multiplayer phone.)
+	if (BigCastleRules::BlinkOn(GetWorld()->GetRealTimeSeconds()))
+	{
+		const FLinearColor Red(1.f, 0.12f, 0.08f, 1.f);
+		for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
+		{
+			if (It->IsDead())
+			{
+				continue;
+			}
+			const FVector At = Lake->ToMetres(It->GetActorLocation());
+			const FVector2D P = ToMap(FVector2D(At));
+			if ((At.Z >= 5.2f) == bFloor2)
+			{
+				Circle(P, 6.f * UIScale, FLinearColor(0.f, 0.f, 0.f, 0.85f), 12);
+				Circle(P, 4.8f * UIScale, Red, 12);
+			}
+			else
+			{
+				Ring(P, 4.8f * UIScale, Red, 2.f);
+			}
+		}
+	}
+	for (TActorIterator<AFPSCharacter> It(GetWorld()); It; ++It)
+	{
+		if (*It != C && !It->IsDead())
+		{
+			Circle(ToMap(FVector2D(Lake->ToMetres(It->GetActorLocation()))), 6.f * UIScale, FLinearColor(1.f, 0.45f, 0.05f, 1.f), 12);
+		}
+	}
 
 	// Player position + facing arrow (+Y North up, +X East right!).
 	const FVector2D Me = ToMap(FVector2D(LocalM.X, LocalM.Y));

@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "Game/MultiRules.h"
 #include "World/BakedLight.h"
+#include "World/BigCastleNav.h"
 #include "World/GrandCastleNav.h"
 #include "World/LabyrinthNav.h"
 #include "World/LabyrinthLayout.h"
@@ -230,6 +231,8 @@ public:
 	/** GRAND CASTLE: the way through its halls (made on first use; ALakeGameMode asks for it while the map loads), with the
 	 *  wall-gun walls standing now. */
 	FGrandCastleNav& GetGrandCastleNav() const;
+	/** BIG CASTLE: the same for its halls. */
+	FBigCastleNav& GetBigCastleNav() const;
 	/** LABYRINTH: the enemies' way through it (made on first use), with the doors opened so far. */
 	const FLabyrinthNav& GetLabyrinthNav() const;
 	/** The invisible wall round the lake map just inside the fog (bosses coming out of the woods walk through it). */
@@ -432,7 +435,10 @@ private:
 
 	FLakeTerrain Terrain;
 	bool bMultiplayer = false;
+	/** The wall-gun walls standing now, as the two castles' ways want them. */
+	TArray<FGrandCastleNav::FWall> StandingWalls() const;
 	mutable FGrandCastleNav GrandCastleNav;
+	mutable FBigCastleNav BigCastleNav;
 	mutable FLabyrinthNav LabyrinthNav;
 
 	UPROPERTY(VisibleAnywhere, Category = "Lake")

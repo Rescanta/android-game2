@@ -240,7 +240,7 @@ ULakeSaveGame* ULakeSaveGame::LoadOrCreate()
 bool ULakeSaveGame::HasAnySaveOrRecord() const
 {
 	return Entries.Num() > 0 || BestLevel > 0 || BestKills > 0 || BestScore > 0 || BestScoreLevel > 0 || BestLakeLevelBeaten > 0
-		|| BestSurvivalKills > 0 || BestMultiKills > 0 || BestSurvival2Kills > 0 || BestGrandCastleScore > 0
+		|| BestSurvivalKills > 0 || BestMultiKills > 0 || BestSurvival2Kills > 0 || BestBigCastleKills > 0 || BestGrandCastleScore > 0
 		|| BestCastleKills > 0 || BestCastleWave > 0 || BestCastleDayBeaten > 0
 		|| LabyrinthHighestReached > 1 || LabyrinthHighestBeaten > 0 || LabyrinthOpened.Num() > 0
 		|| LabyrinthBestTimes.ContainsByPredicate([](double Seconds) { return Seconds > 0.0; });

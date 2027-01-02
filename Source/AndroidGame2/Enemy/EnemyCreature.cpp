@@ -10,6 +10,7 @@
 #include "Player/Explosives.h"
 #include "Game/LakeGameMode.h"
 #include "Enemy/GiantStone.h"
+#include "Game/BigCastleRules.h"
 #include "Game/Survival2Rules.h"
 #include "Game/SurvivalRules.h"
 #include "World/CastleLayout.h"
@@ -274,6 +275,16 @@ void AEnemyCreature::MakeSurvival2(int32 Wave)
 	MaxHealth = Health = MaxHealthFor(Kind) * Survival2Rules::HealthScale(Wave);
 	StabDamage = Survival2Rules::Damage(StabDamage, Wave);
 	BashDamage = Survival2Rules::Damage(BashDamage, Wave);
+}
+
+void AEnemyCreature::MakeBigCastle(int32 Wave)
+{
+	bMeleeOnly = false;
+	Brain.bHasThrowSpear = true;
+	MaxHealth = Health = MaxHealthFor(Kind) * BigCastleRules::HealthScale(Wave);
+	StabDamage = BigCastleRules::Damage(StabDamage, Wave);
+	BashDamage = BigCastleRules::Damage(BashDamage, Wave);
+	ArrowDamage = BigCastleRules::Damage(ArrowDamage, Wave);
 }
 
 void AEnemyCreature::MakeCastleFlyer(bool bInBigWings, int32 Wave, float InApproachOffsetY, bool bSwift)
@@ -3751,6 +3762,7 @@ void AEnemyCreature::ShootArrow()
 			Arrow->IgnoreFriends(this); // never into the back of the one beside it
 		}
 		Arrow->Launch(Velocity, this, true);
+		Arrow->Damage = ArrowDamage;
 		ALakeGameState::ShareMissile(GetWorld(), this, ENetMissile::Arrow, Start, Velocity);
 	}
 }

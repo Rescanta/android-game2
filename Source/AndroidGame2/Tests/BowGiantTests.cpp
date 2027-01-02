@@ -447,6 +447,16 @@ bool FAcrossFogTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(FString::Printf(TEXT("many places (%d)"), Places.Num()), Places.Num() >= 8);
 	TestTrue(TEXT("flyers start below the top of the fog"), SpawnRules::FlyStartMaxHeight + 5.f < FLakeTerrain::FogSolidMetres);
+	// Mission 10's five places: across the lake too, well apart from each other.
+	const TArray<SpawnRules::FWoodsEntry> Five = SpawnRules::FiveAcross(T);
+	TestEqual(TEXT("five places"), Five.Num(), SpawnRules::FivePlaces);
+	for (int32 i = 0; i < Five.Num(); ++i)
+	{
+		TestTrue(TEXT("well behind the solid fog"), T.DistanceInsideBoundary(Five[i].From.X, Five[i].From.Y) < -(FLakeTerrain::FogDepth + 6.f));
+		TestTrue(TEXT("across the lake from the start"), FVector2D::Distance(Five[i].Entry, Start) > SpawnRules::MinDistance);
+		const float Apart = i > 0 ? FVector2D::Distance(Five[i].Entry, Five[i - 1].Entry) : 100.f;
+		TestTrue(FString::Printf(TEXT("place %d (%.0f, %.0f): %.0f m from the last"), i, Five[i].Entry.X, Five[i].Entry.Y, Apart), Apart > 12.f);
+	}
 	// Day 6's trees: 20 at a time, all round the map, wherever the player stands.
 	for (int32 i = 0; i < 12; ++i)
 	{

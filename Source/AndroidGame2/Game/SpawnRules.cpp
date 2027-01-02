@@ -138,6 +138,28 @@ bool SpawnRules::ChooseAcrossEntry(const FLakeTerrain& Terrain, const FVector2D&
 	return false;
 }
 
+TArray<SpawnRules::FWoodsEntry> SpawnRules::FiveAcross(const FLakeTerrain& Terrain)
+{
+	const TArray<FVector2D> Stones = Terrain.BigStones();
+	const FVector2D Start = Terrain.PlayerSpawnXY();
+	const float StartTheta = FMath::Atan2(Start.Y / Terrain.LakeRadiusY, Start.X / Terrain.LakeRadiusX);
+	TArray<FWoodsEntry> Free, Out;
+	constexpr int32 Steps = 240;
+	for (int32 i = 0; i <= Steps; ++i)
+	{
+		const FWoodsEntry E = SpawnRulesLocal::WoodsAt(Terrain, StartTheta + UE_PI + FMath::Lerp(-AcrossSpread, AcrossSpread, float(i) / Steps));
+		if (FVector2D::Distance(E.Entry, Start) > MinDistance && SpawnRulesLocal::IsFree(Terrain, E, Stones))
+		{
+			Free.Add(E);
+		}
+	}
+	for (int32 k = 0; k < FivePlaces && Free.Num() >= FivePlaces; ++k)
+	{
+		Out.Add(Free[k * (Free.Num() - 1) / (FivePlaces - 1)]);
+	}
+	return Out;
+}
+
 bool SpawnRules::ChooseAroundEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, int32 Turn, FWoodsEntry& Out)
 {
 	const TArray<FVector2D> Stones = Terrain.BigStones();
@@ -194,6 +216,16 @@ bool SpawnRules::ChooseEntry(const FLakeTerrain& Terrain, const FVector2D& Playe
 		return ChooseAcrossEntry(Terrain, Rng, Out);
 	case ESpawnFrom::AllRound:
 		return ChooseAroundEntry(Terrain, PlayerXY, CameAround++, Out);
+	case ESpawnFrom::AcrossFive:
+	{
+		const TArray<FWoodsEntry> Places = FiveAcross(Terrain);
+		if (Places.Num() == 0)
+		{
+			return ChooseAcrossEntry(Terrain, Rng, Out);
+		}
+		Out = Places[CameAround++ % Places.Num()];
+		return true;
+	}
 	case ESpawnFrom::PlayerClose:
 	case ESpawnFrom::PlayerNearest:
 		if (ChooseCloseEntry(Terrain, PlayerXY, From == ESpawnFrom::PlayerNearest, Rng, Out))

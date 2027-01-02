@@ -321,8 +321,44 @@ FGrandCastleNav& ALakeWorld::GetGrandCastleNav() const
 		});
 		UE_LOG(LogLakeWorld, Log, TEXT("Grand Castle: ways through the halls found in %.2fs"), FPlatformTime::Seconds() - Start);
 	}
+	GrandCastleNav.SetWalls(StandingWalls());
+	return GrandCastleNav;
+}
+
+FBigCastleNav& ALakeWorld::GetBigCastleNav() const
+{
+	if (!BigCastleNav.IsBuilt())
+	{
+		const double Start = FPlatformTime::Seconds();
+		UWorld* World = GetWorld();
+		const FVector Origin = GetActorLocation();
+		// (As in the Grand Castle: the feet a little off the floor, and only the castle itself counts.)
+		constexpr float Lift = 0.35f, Half = 0.7f;
+		const FCollisionObjectQueryParams Solid(ECC_WorldStatic);
+		auto Middle = [&](const FVector& Feet) { return Origin + (Feet + FVector(0, 0, Lift + Half)) * M; };
+		BigCastleNav.Build([&](const FVector& Feet)
+		{
+			TArray<FOverlapResult> Hits;
+			World->OverlapMultiByObjectType(Hits, Middle(Feet), FQuat::Identity, Solid, FCollisionShape::MakeCapsule(FBigCastleNav::BodyRadius * M, Half * M));
+			FHitResult Floor;
+			return !Hits.ContainsByPredicate([this](const FOverlapResult& H) { return H.GetActor() == this; })
+				&& World->LineTraceSingleByObjectType(Floor, Middle(Feet), Origin + (Feet - FVector(0, 0, 0.45f)) * M, Solid); // (there really is a floor)
+		},
+		[&](const FVector& From, const FVector& To)
+		{
+			FHitResult Hit;
+			return !World->SweepSingleByObjectType(Hit, Middle(From), Middle(To), FQuat::Identity, Solid, FCollisionShape::MakeCapsule(0.33f * M, Half * M));
+		});
+		UE_LOG(LogLakeWorld, Log, TEXT("Big Castle: ways through the halls found in %.2fs (%d places)"), FPlatformTime::Seconds() - Start, BigCastleNav.CountOpen());
+	}
+	BigCastleNav.SetWalls(StandingWalls());
+	return BigCastleNav;
+}
+
+TArray<FGrandCastleNav::FWall> ALakeWorld::StandingWalls() const
+{
 	TArray<FGrandCastleNav::FWall> Walls;
-	for (TActorIterator<AWallBlock> It(World); It; ++It)
+	for (TActorIterator<AWallBlock> It(GetWorld()); It; ++It)
 	{
 		if (!It->IsCrumbling())
 		{
@@ -335,8 +371,7 @@ FGrandCastleNav& ALakeWorld::GetGrandCastleNav() const
 			Walls.Add(W);
 		}
 	}
-	GrandCastleNav.SetWalls(Walls);
-	return GrandCastleNav;
+	return Walls;
 }
 
 float ALakeWorld::SunYawFor(int32 StageIndex) const
@@ -1232,6 +1267,7 @@ void ALakeWorld::ClearGenerated()
 {
 	ClearHouse();
 	GrandCastleNav = FGrandCastleNav();
+	BigCastleNav = FBigCastleNav();
 	LabyrinthNav = FLabyrinthNav();
 	BakedLight = FBakedLight();
 	BakedLightTexture = nullptr;

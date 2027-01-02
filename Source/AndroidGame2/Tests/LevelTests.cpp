@@ -64,7 +64,7 @@ bool FLevelOneTest::RunTest(const FString& Parameters)
 		{ { { 18 }, { 12 }, { 10, 0, 0, 2 }, { 10 }, { 10, 0, 0, 3 } }, { 10, 10, 10, 10, 10 }, { 18, 18, 18, 18, 18 }, 18 },
 		{ { { 0, 0, 0, 0, 0, 0, 0, 0, 1 }, { 0, 0, 0, 0, 0, 0, 0, 0, 3 }, { 0, 3, 0, 0, 0, 0, 0, 7 }, { 0, 3, 0, 0, 0, 0, 0, 7 }, { 0, 3, 0, 0, 0, 0, 0, 7 }, { 0, 7, 0, 0, 0, 0, 0, 4 } },
 			{ 0, 0, 5, 5, 5, 5 }, { 12, 12, 12, 12, 12, 12 }, 18, ESpawnFrom::Player, 2, { 15.f, 10.f, 10.f } },
-		{ { { 30 }, { 30 }, { 30 }, { 30 }, { 30 } }, { 29, 29, 29, 29, 29 }, { 30, 30, 30, 30, 30 }, 0 },
+		{ { { 30 }, { 30 }, { 30 }, { 30 }, { 30 } }, { 29, 29, 29, 29, 29 }, { 30, 30, 30, 30, 30 }, 0, ESpawnFrom::AcrossFive },
 		{ { { 0, 0, 0, 4 }, { 0, 0, 0, 4 }, { 0, 0, 0, 4 }, { 0, 0, 0, 4 }, { 0, 0, 0, 4 } }, { 3, 3, 3, 3, 3 }, { 4, 4, 4, 4, 4 }, 0 },
 		{ { { 0, 0, 0, 0, 0, 0, 0, 0, 1 }, { 0, 6, 0, 0, 0, 0, 0, 10 }, { 0, 6, 0, 0, 0, 0, 1, 10 }, { 0, 6, 0, 0, 0, 0, 0, 10 }, { 0, 6, 0, 0, 0, 0, 1, 10 }, { 0, 6, 0, 0, 0, 0, 0, 10 } },
 			{ 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, 0, ESpawnFrom::Player, 0, { 10.f, 10.f } },
@@ -864,6 +864,61 @@ bool FCalmStartPlayedTest::RunTest(const FString& Parameters)
 			Runners(2, false, TEXT("mission 13, wave 1"));
 			TestNearlyEqual(TEXT("wave 2 10 s later"), NextIn(30.f), 10.f, 0.3f);
 			TestEqual(TEXT("no hut"), GM->GetHutArchersLeft(), 0);
+
+			// Mission 10: five at a time out of five places across the lake, also when the next wave fills up.
+			GM->GoToDay(10);
+			GM->ContinueFromBriefing();
+			const TArray<SpawnRules::FWoodsEntry> Five = SpawnRules::FiveAcross(Lake->GetTerrain());
+			auto Spears = [&Alive]
+			{
+				TArray<AEnemyBase*> Out = Alive();
+				Out.RemoveAll([](const AEnemyBase* E) { return !E->bCountsForLevel; }); // (a snake may come meanwhile)
+				return Out;
+			};
+			// Those that are new since Before must be at the five places, one at each.
+			auto AtFive = [&](const TArray<AEnemyBase*>& Before, const TCHAR* What)
+			{
+				TSet<int32> Places;
+				int32 New = 0;
+				for (const AEnemyBase* E : Spears())
+				{
+					if (Before.Contains(E))
+					{
+						continue;
+					}
+					++New;
+					for (int32 k = 0; k < Five.Num(); ++k)
+					{
+						if (FVector2D::Distance(FVector2D(Lake->ToMetres(E->GetActorLocation())), Five[k].From) < 5.f)
+						{
+							Places.Add(k);
+						}
+					}
+				}
+				TestTrue(FString::Printf(TEXT("%s: %d new ones at %d places"), What, New, Places.Num()), New == 5 && Places.Num() == 5);
+			};
+			for (int32 k = 0; k < 6; ++k)
+			{
+				const TArray<AEnemyBase*> Before = Spears();
+				for (float T = 0.f; T < SpawnRules::FiveSeconds + 1.f && Spears().Num() == Before.Num(); T += 0.05f)
+				{
+					RunFor(0.05f);
+				}
+				RunFor(0.5f); // (the five of a row 0.04 s apart)
+				AtFive(Before, *FString::Printf(TEXT("mission 10, five number %d"), k + 1));
+			}
+			RunFor(8.f);
+			TestEqual(TEXT("mission 10: 30 at once"), Spears().Num(), 30);
+			for (int32 k = 0; k < 4; ++k)
+			{
+				Spears()[0]->TakeDamage(1.e7f, FDamageEvent(), nullptr, nullptr);
+			}
+			RunFor(3.f);
+			TestEqual(TEXT("no room for five yet"), Spears().Num(), 26);
+			Spears()[0]->TakeDamage(1.e7f, FDamageEvent(), nullptr, nullptr);
+			const TArray<AEnemyBase*> Before = Spears();
+			RunFor(0.5f);
+			AtFive(Before, TEXT("mission 10, the next wave"));
 
 			GM->GoToDay(99);
 			TestEqual(TEXT("no mission after the last"), GM->GetDayClock().Day, LevelPlans::MaxLakeDays);

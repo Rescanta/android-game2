@@ -13,7 +13,7 @@ namespace SurvivalMaps
 		Fog,         // the flat square field in grey fog ("?Survival", SurvivalRules)
 		Ruins,       // the shattered concrete arena ("?Survival2", Survival2Rules)
 		GrandCastle, // the colossal torchlit castle of 5 floors and a roof ("?GrandCastle", GrandSurvivalRules: score instead of kills)
-		BigCastle,   // 14,400 m² Return-to-Castle-Wolfenstein fortress (Floor 1, all 4 quarters, no enemies yet) ("?BigCastle")
+		BigCastle,   // the torchlit fortress of 2 floors, 120 x 120 m each ("?BigCastle", BigCastleRules)
 		Count
 	};
 
@@ -42,13 +42,6 @@ namespace SurvivalMaps
 	{
 		return Index >= 0 && Index < Num ? EMap(Index) : EMap::Fog;
 	}
-
-	/** BIG CASTLE is only there to look round in for now: its card says so instead of a record (user's wish). */
-	inline bool HasEnemies(EMap Map)
-	{
-		return Map != EMap::BigCastle;
-	}
-	inline constexpr const TCHAR* NoEnemiesLine = TEXT("NO ENEMIES CREATED YET");
 
 	/** The line under a card's name. */
 	inline FString RecordLine(int32 BestKills)

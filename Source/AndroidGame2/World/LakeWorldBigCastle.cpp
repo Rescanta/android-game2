@@ -2157,6 +2157,28 @@ void ALakeWorld::BuildBigCastle()
 	// 11. REAL ANIMATED M_FLAME TORCHES & DYNAMIC 12-LIGHT MOBILE FLICKER POOL
 	//     (Atmospheric depth comes from real ExponentialHeightFog + warm torchlight pools rather than bright white dust cards!)
 	// =========================================================================
+	// Nobody gets over the curbs into the cistern's four pools: down in there one could neither get out again nor be got at.
+	if (CubeMesh)
+	{
+		UInstancedStaticMeshComponent* Pools = NewObject<UInstancedStaticMeshComponent>(this, TEXT("BigCastlePoolGuard"), RF_Transient);
+		Pools->SetupAttachment(Root);
+		Pools->SetStaticMesh(CubeMesh);
+		Pools->SetMobility(EComponentMobility::Static);
+		Pools->SetCollisionObjectType(ECC_WorldStatic);
+		Pools->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		Pools->SetCollisionResponseToAllChannels(ECR_Ignore);
+		Pools->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block); // (shots, arrows and grenades fly on)
+		Pools->SetVisibility(false);
+		Pools->SetHiddenInGame(true);
+		Pools->SetCastShadow(false);
+		Pools->RegisterComponent();
+		Generated.Add(Pools);
+		for (const FVector2D& C : { FVector2D(8.85f, -51.75f), FVector2D(21.15f, -51.75f), FVector2D(8.85f, -43.25f), FVector2D(21.15f, -43.25f) })
+		{
+			Pools->AddInstance(FTransform(FQuat::Identity, Origin + FVector(C.X, C.Y, 2.f) * 100.f, FVector(7.7f, 4.5f, 7.f)), true);
+		}
+	}
+
 	BigCastleTorches = NewObject<UBigCastleTorchesComponent>(this, TEXT("BigCastleTorches"), RF_Transient);
 	BigCastleTorches->SetupAttachment(Root);
 	BigCastleTorches->RegisterComponent();

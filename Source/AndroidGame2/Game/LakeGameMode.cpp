@@ -223,6 +223,7 @@ void ALakeGameMode::BeginPlay()
 		MultiBest = Saves->BestMultiKills;
 		MultiCastleBest = Saves->BestMultiCastleDay;
 		Survival2Best = Saves->BestSurvival2Kills;
+		BigCastleBest = { Saves->BestBigCastleWave, Saves->BestBigCastleKills };
 		GrandBest = { Saves->BestGrandCastleScore, Saves->BestGrandCastleSeconds, Saves->BestGrandCastleFloor };
 		CastleBestKills = Saves->BestCastleKills;
 		if (const int32 Last = ULakeSaveGame::Newest(Saves->Entries, ESaveKind::Lake); Last != INDEX_NONE)
@@ -420,6 +421,10 @@ void ALakeGameMode::ExitToMainMenu()
 	if (bSurvival2 && MatchState != ELakeMatchState::Menu)
 	{
 		OfferSurvival2Best();
+	}
+	if (bBigCastle && !bMulti && MatchState != ELakeMatchState::Menu)
+	{
+		OfferBigCastleRecord();
 	}
 	if (bCastle && MatchState != ELakeMatchState::Menu)
 	{
@@ -822,6 +827,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 			{
 				BeginLabyrinthFoes(*Player); // pistol, shotgun, rifle, knife and some grenades
 			}
+			Player->GetArsenalMutable().bNoDamageUpgrades = bBigCastle && !bMulti;
 			if (bGrandCastle)
 			{
 				BeginGrandSurvival(*Player); // pistol, knife and a few grenades; the rest lies in the castle
@@ -1340,7 +1346,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	}
 	if (bGrandCastle || bBigCastle)
 	{
-		// Grand Castle: its enemies come by its own clock (TickGrandSurvival). Big Castle: only to look round.
+		// Grand Castle: its enemies come by its own clock (TickGrandSurvival). Big Castle: waves, the shop after each; no allies in either.
 		SpawnQueue.Reset();
 		UpdateSun();
 		if (IsValid(Ally))
@@ -1354,7 +1360,11 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 		}
 		Fighter = nullptr;
 		SetGunner(false);
-		UE_LOG(LogLakeGame, Log, TEXT("%s started"), bBigCastle ? TEXT("Big Castle") : TEXT("Grand Castle"));
+		if (bBigCastle)
+		{
+			SpawnBigCastleWave(Day);
+		}
+		UE_LOG(LogLakeGame, Log, TEXT("%s started (wave %d: %d enemies)"), bBigCastle ? TEXT("Big Castle") : TEXT("Grand Castle"), Day, GetAliveEnemies());
 		return;
 	}
 	if (bSurvival2)
@@ -1398,6 +1408,10 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 			{
 				Lake->GetGrandCastleNav(); // found now, while loading, not when the first wave comes
 			}
+			else if (Lake && Lake->IsBigCastle())
+			{
+				Lake->GetBigCastleNav();
+			}
 			UE_LOG(LogLakeGame, Log, TEXT("Multiplayer: waiting for player 2"));
 			return; // TickMulti spawns the first group once both are in
 		}
@@ -1414,6 +1428,7 @@ void ALakeGameMode::StartDay(int32 Day, bool bBriefing)
 	Waves.Plan.bFighter = Allies.FighterHelps(Day);
 	CameAround = 0;
 	CloseShare = SpawnRules::FCloseShare();
+	FiveLeft = 0;
 	SpawnQueue.Reset();
 	SpawnDelay = 0.f;
 	bLakeVictory = false;
@@ -1649,6 +1664,10 @@ void ALakeGameMode::EndDay()
 	{
 		OfferSurvival2Best();
 	}
+	if (bBigCastle)
+	{
+		OfferBigCastleRecord();
+	}
 	if (bCastle)
 	{
 		OfferCastleRecords();
@@ -1672,9 +1691,9 @@ void ALakeGameMode::EndDay()
 	RecordScore();
 	UGameplayStatics::SetGamePaused(this, true);
 	SetMenuModeAll(true);
-	if (bSurvival2)
+	if (bSurvival2 || bBigCastle)
 	{
-		// Survival 2: shop opens automatically after every single wave!
+		// Survival 2, Big Castle: shop opens automatically after every single wave!
 		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 		{
 			if (AFPSHUD* HUD = It->Get()->GetHUD<AFPSHUD>())
@@ -1790,7 +1809,7 @@ void ALakeGameMode::GoToDay(int32 Day)
 	if (AFPSCharacter* Player = Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
 		const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
-		if (Lake && !bCastle) // Castle Defence: the next day starts where the player stands
+		if (Lake && !bCastle && !bBigCastle) // Castle Defence, Big Castle: the next day / wave starts where the player stands
 		{
 			Player->ResetToSpawn(Lake->GetPlayerSpawnTransform());
 		}
@@ -2451,7 +2470,7 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	}
 	if (bBigCastle)
 	{
-		// Big Castle: exploration only (no enemies yet).
+		TickBigCastle(DeltaSeconds);
 		return;
 	}
 	if (bLabyrinth)
@@ -2541,12 +2560,21 @@ void ALakeGameMode::Tick(float DeltaSeconds)
 	}
 	// A few at a time (spawning many in one frame stutters on the phone).
 	SpawnDelay -= DeltaSeconds;
-	if (SpawnQueue.Num() > 0 && SpawnDelay <= 0.f && Waves.CanPlace(SpawnQueue[0], AliveCounted))
+	if (SpawnQueue.Num() > 0 && SpawnDelay <= 0.f && FiveLeft <= 0 && SpawnQueue[0].From == ESpawnFrom::AcrossFive)
 	{
+		// Five at a time, side by side (mission 10): only once there is room for all of them.
+		FSpawnUnit All = SpawnQueue[0];
+		All.Count = FMath::Min(SpawnRules::FivePlaces, SpawnQueue.Num());
+		FiveLeft = Waves.CanPlace(All, AliveCounted) ? All.Count : 0;
+	}
+	if (SpawnQueue.Num() > 0 && SpawnDelay <= 0.f && (SpawnQueue[0].From == ESpawnFrom::AcrossFive ? FiveLeft > 0 : Waves.CanPlace(SpawnQueue[0], AliveCounted)))
+	{
+		const bool bFive = SpawnQueue[0].From == ESpawnFrom::AcrossFive;
 		if (SpawnUnit(SpawnQueue[0]) > 0)
 		{
 			SpawnQueue.RemoveAt(0);
-			SpawnDelay = 0.2f;
+			FiveLeft -= bFive ? 1 : 0;
+			SpawnDelay = !bFive ? 0.2f : FiveLeft > 0 ? 0.04f : SpawnRules::FiveSeconds;
 		}
 		else
 		{
@@ -2760,6 +2788,10 @@ void ALakeGameMode::OnEnemyKilled(AEnemyBase* Enemy)
 	{
 		OfferSurvival2Best();
 	}
+	if (bBigCastle)
+	{
+		OfferBigCastleRecord();
+	}
 	if (bTest)
 	{
 		++TestKilled;
@@ -2870,6 +2902,10 @@ void ALakeGameMode::OnPlayerDied()
 	if (bCastle)
 	{
 		OfferCastleRecords();
+	}
+	if (bBigCastle)
+	{
+		OfferBigCastleRecord();
 	}
 	if (bGrandCastle)
 	{
@@ -2982,20 +3018,10 @@ void ALakeGameMode::SpawnSurvivalGroup(int32 Level)
 			break;
 		case MultiRules::EMap::BigCastle:
 		{
-			// Pick clear interior room centres at least MinEnemySpawnMetres away from the players.
-			TArray<FVector2D> Candidates;
-			for (const BigCastleLayout::FRoom& Room : BigCastleLayout::Rooms())
+			SpotsOnFloor = Lake->GetBigCastleNav().SpawnPoints(PlayersFeet, Count, Rng, MultiRules::MinEnemySpawnMetres, 24.f, 45.f, [](const FVector&) { return true; }); // in the halls around
+			for (const FVector& P : SpotsOnFloor)
 			{
-				const FVector2D C = Room.Center();
-				if (!BigCastleLayout::IsOverCisternWater(C.X, C.Y) && MultiRules::NearestPlayerMetres(C, PlayersXY) >= MultiRules::MinEnemySpawnMetres)
-				{
-					Candidates.Add(C);
-				}
-			}
-			for (int32 i = 0; i < Count && Candidates.Num() > 0; ++i)
-			{
-				const FVector2D Base = Candidates[Rng.RandHelper(Candidates.Num())];
-				Spots.Add(Base + FVector2D(Rng.FRandRange(-2.f, 2.f), Rng.FRandRange(-2.f, 2.f)));
+				Spots.Add(FVector2D(P));
 			}
 			break;
 		}

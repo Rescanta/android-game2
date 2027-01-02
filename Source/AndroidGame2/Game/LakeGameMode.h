@@ -7,6 +7,7 @@
 #include "Game/CastleSurvivalRules.h"
 #include "Game/DayCycle.h"
 #include "Game/DayLock.h"
+#include "Game/BigCastleRules.h"
 #include "Game/GrandSurvivalRules.h"
 #include "Game/LabyrinthFoes.h"
 #include "Game/LabyrinthRules.h"
@@ -165,7 +166,7 @@ public:
 	void SayGrandNews(const FString& Text, bool bGood, float Seconds);
 	/** Can the player see anything of a body standing there? */
 	static bool PlayerSeesBody(const UWorld& World, const class AFPSCharacter& Player, const AActor* Body, const FVector& Feet, float Radius, float HalfHeight);
-	/** This is Big Castle (Survival map: 14,400 m² Floor 1 all 4 quarters, torchlit exploration, no enemies yet). */
+	/** This is Big Castle (survival map: waves in the halls of a torchlit castle of 2 floors, BigCastleRules). */
 	bool IsBigCastle() const { return bBigCastle; }
 	/** This is a Test sandbox (plain square arena with only the chosen enemies). */
 	bool IsTest() const { return bTest; }
@@ -231,6 +232,8 @@ public:
 	int32 GetSurvivalBest() const { return SurvivalBest; }
 	/** Most spear enemies killed in one Survival 2 run (kept with the saves). */
 	int32 GetSurvival2Best() const { return Survival2Best; }
+	/** BIG CASTLE: the furthest wave and the most kills. */
+	const BigCastleRules::FRecord& GetBigCastleBest() const { return BigCastleBest; }
 	/** Castle Defence: current wave (1..54, the last one started; 0 before the first), the day (1..9), seconds of the
 	 *  day's opening calm left (0 once its first wave came), and the two separate records. */
 	int32 GetCastleWave() const { return CastleWave; }
@@ -303,7 +306,7 @@ public:
 	/** Day 9: the Castle Defence Last Day Boss Brute comes in (public for the screenshots). */
 	void SpawnCastleBossBrute();
 	/** Survival / Survival 2: the last wave is dead and the next one (or the shop) comes in a moment. */
-	bool IsWaveCleared() const { return (bSurvival || bSurvival2) && AllKilledTime >= 0.f; }
+	bool IsWaveCleared() const { return (bSurvival || bSurvival2 || bBigCastle) && AllKilledTime >= 0.f; }
 	/** True while the start-of-game shop is open (its button says START). */
 	bool IsInStartShop() const { return bInStartShop; }
 	/** A saved game was loaded and its day hasn't begun yet: the briefing has a SHOP button (user's wish), as there was one between the days. */
@@ -502,6 +505,10 @@ private:
 	void SpawnSurvival2Wave(int32 Wave);
 	void TickSurvival2(float DeltaSeconds);
 	void OfferSurvival2Best();
+	/** BIG CASTLE (LakeGameModeBigCastle.cpp): a wave out of sight in the halls round the player, its end -> shop, the two records. */
+	void SpawnBigCastleWave(int32 Wave);
+	void TickBigCastle(float DeltaSeconds);
+	void OfferBigCastleRecord();
 	/** GRAND CASTLE's survival (LakeGameModeGrandCastle.cpp). */
 	void BeginGrandSurvival(class AFPSCharacter& Player);
 	void TickGrandSurvival(float DeltaSeconds);
@@ -542,6 +549,8 @@ private:
 	/** How many of the day's enemies came from all round the map (SpawnRules::ChooseAroundEntry). */
 	int32 CameAround = 0;
 	SpawnRules::FCloseShare CloseShare;
+	/** ESpawnFrom::AcrossFive: how many of the five that come side by side are still to be placed. */
+	int32 FiveLeft = 0;
 	/** One of the two, hidden in the fog, walking out at the player. */
 	class AEnemyCreature* SpawnBossAcross(bool bBrute);
 	/** The archers in the hut on chicken legs (HutArcherRules): the dead replaced, until all of the day's have
@@ -646,6 +655,10 @@ private:
 	int32 TestKilled = 0;
 	int32 SurvivalBest = 0;
 	int32 Survival2Best = 0;
+	BigCastleRules::FRecord BigCastleBest;
+	/** Who stands still without seeing the player, since when and where (BigCastleRules::StuckSeconds). */
+	struct FBigCastleTrack { TWeakObjectPtr<class AEnemyBase> Foe; FVector At = FVector::ZeroVector; float Still = 0.f; };
+	TArray<FBigCastleTrack> BigCastleTracks;
 	GrandSurvival::FRun GrandRun;
 	GrandSurvival::FRecord GrandBest;
 	bool bGrandRecord = false;

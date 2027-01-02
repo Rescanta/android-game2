@@ -281,6 +281,8 @@ struct ANDROIDGAME2_API FArsenal
 	}
 	/** The shop may upgrade weapons. */
 	bool CanUpgrade() const { return !bInstinct; }
+	/** BIG CASTLE (user's wish): the shop sells no more damage for any weapon; everything else can be upgraded. */
+	bool bNoDamageUpgrades = false;
 	/** Headhunter pistol: damage gained so far, 1 per enemy killed with it by headshot. */
 	int32 HeadhunterBonus = 0;
 	/** Damage of the weapon in hand (per pellet / per hit), upgrades included. */

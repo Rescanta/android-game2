@@ -501,8 +501,11 @@ public:
 	void MakeSurvivor(int32 Level);
 	/** SURVIVAL 2: full spear creature (throws spear + melee) scaled by wave (+10% HP, +1% min +1 dmg). */
 	void MakeSurvival2(int32 Wave);
+	/** BIG CASTLE: with spear or bow, scaled by the wave (BigCastleRules; after SetKind). */
+	void MakeBigCastle(int32 Wave);
 	bool IsMeleeOnly() const { return bMeleeOnly; }
 	float GetStabDamage() const { return StabDamage; }
+	float GetArrowDamage() const { return ArrowDamage; }
 	/**
 	 * CASTLE DEFENCE: a flying creature coming over the North mountains.
 	 * bInBigWings = true creates the big-winged variant (2x wings, ~20% more damage, more durable, improved multi-bone
@@ -640,6 +643,7 @@ public:
 	float StabDamage = 18.f;
 	float ThrowSpeed = 2300.f;
 	float ArrowSpeed = 4200.f;
+	float ArrowDamage = 14.f; // (ASpearProjectile::ArrowDamage; more in the BIG CASTLE's later waves)
 	float BashDamage = 10.f;
 	/** The smallest giant's club against an ally (x BigFight::Might); the PLAYER it always kills in one hit (ClubHitDamage). */
 	float ClubDamage = 55.f;

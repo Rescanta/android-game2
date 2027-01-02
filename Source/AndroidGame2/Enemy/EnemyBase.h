@@ -199,6 +199,7 @@ protected:
 	float WayMetres = 0.f;
 	FVector WayPoint3D = FVector::ZeroVector;
 	/** Its way to somewhere else (feet, castle metres) instead of to the target. */
+	/** GRAND CASTLE and BIG CASTLE: each by its own way through the halls. */
 	void RouteThroughGrandCastle(const class ALakeWorld& Lake, const FVector& ToFeetM);
 	GrandSurvival::EFoe GrandFoe;
 	/** LABYRINTH: cells to go to the target through the passages (FLabyrinthNav), -1 = no way there. */
