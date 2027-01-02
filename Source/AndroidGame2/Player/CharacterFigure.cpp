@@ -118,7 +118,7 @@ UCharacterFigureComponent::UCharacterFigureComponent()
 	PrimaryComponentTick.bCanEverTick = false;
 }
 
-FWeaponModelKit UCharacterFigureComponent::MakeWeaponKit(UObject* Outer, uint8 WeaponColorIndex, bool bStudioLighting)
+FWeaponModelKit UCharacterFigureComponent::MakeWeaponKit(UObject* Outer, uint16 WeaponColorIndex, bool bStudioLighting)
 {
 	FWeaponModelKit Kit = FWeaponModelKit::Load(Outer);
 	const int32 Idx = FMath::Clamp(int32(WeaponColorIndex), 0, FCharacterLook::NumWeaponColors - 1);
@@ -135,7 +135,7 @@ FWeaponModelKit UCharacterFigureComponent::MakeWeaponKit(UObject* Outer, uint8 W
 		}
 		return Kit;
 	}
-	const FCharacterLook::FWeaponPaletteEntry& E = FCharacterLook::WeaponPalette(Idx);
+	const FCharacterLook::FWeaponPaletteEntry E = FCharacterLook::WeaponPalette(Idx);
 	if (Kit.Metal)
 	{
 		UMaterialInstanceDynamic* Body = UMaterialInstanceDynamic::Create(Kit.Metal, Outer);
@@ -349,17 +349,17 @@ void UCharacterFigureComponent::ApplyLook(const FCharacterLook& InLook)
 
 void UCharacterFigureComponent::UpdateMaterials()
 {
-	const FLinearColor TopCol = FCharacterLook::ClothColor(CurrentLook.TopColor).Linear;
-	const FLinearColor LegCol = FCharacterLook::ClothColor(CurrentLook.TrousersColor).Linear;
-	const FLinearColor SkinCol = FCharacterLook::SkinPalette(CurrentLook.SkinColor).Linear;
-	const FLinearColor HelmCol = FCharacterLook::HelmetPalette(CurrentLook.HelmetColor).Linear;
+	const FLinearColor TopCol = FCharacterLook::PaletteLinear(CurrentLook.TopColor);
+	const FLinearColor LegCol = FCharacterLook::PaletteLinear(CurrentLook.TrousersColor);
+	const FLinearColor SkinCol = FCharacterLook::PaletteLinear(CurrentLook.SkinColor);
+	const FLinearColor HelmCol = FCharacterLook::PaletteLinear(CurrentLook.HelmetColor);
 	const float BaseGlow = bStudioChannel1 ? 0.22f : 0.16f;
 
 	if (HeadMat)
 	{
 		HeadMat->SetVectorParameterValue(TEXT("SkinColor"), SkinCol);
 		HeadMat->SetScalarParameterValue(TEXT("Glow"), BaseGlow);
-		if (UTexture2D* FaceTex = LoadCharTex(FString::Printf(TEXT("T_CharFace_%d"), CurrentLook.Face)))
+		if (UTexture2D* FaceTex = LoadCharTex(FString::Printf(TEXT("T_CharFace_%d"), FCharacterLook::FaceTexture(CurrentLook.Face))))
 		{
 			HeadMat->SetTextureParameterValue(TEXT("FaceTex"), FaceTex);
 		}

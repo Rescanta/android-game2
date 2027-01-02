@@ -11,6 +11,8 @@ void AFPSHUD::OpenCharacterCreator()
 	CharacterTab = ECharacterTab::Outfit;
 	CharacterPreviewWeaponIdx = 0;
 	bCharacterCloseUp = false;
+	bCharacterTrousers = false;
+	CharacterPaletteRect = FBox2D(ForceInit);
 	SetScreen(EMenuScreen::CharacterCreator);
 	if (ACharacterPreviewRoom* Room = ACharacterPreviewRoom::FindOrMake(GetWorld()))
 	{
@@ -72,17 +74,9 @@ bool AFPSHUD::HandleCharacterButton(EMenuButton Button, int32 Index)
 		bLookChanged = true;
 		break;
 	case EMenuButton::CharTopColor:
-		Look.TopColor = uint8(FMath::Clamp(Index, 0, FCharacterLook::NumClothColors - 1));
-		bLookChanged = true;
-		break;
 	case EMenuButton::CharTrousersColor:
-		Look.TrousersColor = uint8(FMath::Clamp(Index, 0, FCharacterLook::NumClothColors - 1));
-		bLookChanged = true;
-		break;
-	case EMenuButton::CharSkinColor:
-		Look.SkinColor = uint8(FMath::Clamp(Index, 0, FCharacterLook::NumSkinColors - 1));
-		bLookChanged = true;
-		break;
+		bCharacterTrousers = Button == EMenuButton::CharTrousersColor;
+		return true;
 	case EMenuButton::CharFace:
 		Look.Face = uint8(FMath::Clamp(Index, 0, FCharacterLook::NumFaces - 1));
 		bLookChanged = true;
@@ -95,12 +89,8 @@ bool AFPSHUD::HandleCharacterButton(EMenuButton Button, int32 Index)
 		Look.Helmet = uint8(FMath::Clamp(Index, 0, FCharacterLook::NumHelmets - 1));
 		bLookChanged = true;
 		break;
-	case EMenuButton::CharHelmetColor:
-		Look.HelmetColor = uint8(FMath::Clamp(Index, 0, FCharacterLook::NumHelmetColors - 1));
-		bLookChanged = true;
-		break;
 	case EMenuButton::CharWeaponColor:
-		Look.WeaponColor = uint8(FMath::Clamp(Index, 0, FCharacterLook::NumWeaponColors - 1));
+		Look.WeaponColor = 0;
 		bLookChanged = true;
 		break;
 	case EMenuButton::CharPreviewWeapon:
@@ -139,66 +129,61 @@ bool AFPSHUD::HandleCharacterButton(EMenuButton Button, int32 Index)
 	return false;
 }
 
-void AFPSHUD::DrawColorSwatch(const FBox2D& Rect, const FColor& SwatchColor, EMenuButton Which, int32 Index, bool bSelected, const TCHAR* Label, bool bOriginalSplit)
+bool AFPSHUD::PickCharacterColor(const FVector2D& ScreenPos)
 {
-	const float S = UIScale;
-	const FVector2D Size = Rect.GetSize();
-
-	if (bOriginalSplit)
+	const int32 Index = Screen == EMenuScreen::CharacterCreator ? FCharacterPageLayout::PaletteIndexAt(CharacterPaletteRect, ScreenPos) : INDEX_NONE;
+	if (Index == INDEX_NONE)
 	{
-		// Split steel + warm gun wood background (sRGB -> linear so it renders rich, never washed out).
-		FCanvasTileItem Top(Rect.Min, FVector2D(Size.X, Size.Y * 0.5f), FCharacterLook::SwatchUI(FColor(74, 80, 92, 255)));
-		Top.BlendMode = SE_BLEND_Opaque;
-		Canvas->DrawItem(Top);
-		FCanvasTileItem Bot(Rect.Min + FVector2D(0.f, Size.Y * 0.5f), FVector2D(Size.X, Size.Y * 0.5f), FCharacterLook::SwatchUI(FColor(126, 78, 42, 255)));
-		Bot.BlendMode = SE_BLEND_Opaque;
-		Canvas->DrawItem(Bot);
+		return false;
 	}
-	else
+	FCharacterLook& Look = FCharacterLook::Get();
+	const FCharacterLook Before = Look;
+	switch (CharacterTab)
 	{
-		FCanvasTileItem Fill(Rect.Min, Size, FCharacterLook::SwatchUI(SwatchColor));
+	case ECharacterTab::Outfit: (bCharacterTrousers ? Look.TrousersColor : Look.TopColor) = uint16(Index); break;
+	case ECharacterTab::Skin: Look.SkinColor = uint16(Index); break;
+	case ECharacterTab::Helmet: Look.HelmetColor = uint16(Index); break;
+	case ECharacterTab::Weapon: Look.WeaponColor = uint16(Index + 1); break;
+	default: return false;
+	}
+	if (Look != Before)
+	{
+		Look.Save();
+		if (ACharacterPreviewRoom* Room = ACharacterPreviewRoom::Find(GetWorld()))
+		{
+			Room->SetLook(Look);
+		}
+	}
+	return true;
+}
+
+void AFPSHUD::DrawPalette(const FBox2D& Rect, int32 Selected)
+{
+	CharacterPaletteRect = Rect;
+	auto Whole = [](const FVector2D& P) { return FVector2D(FMath::RoundToDouble(P.X), FMath::RoundToDouble(P.Y)); }; // (no gaps between the colours)
+	for (int32 i = 0; i < FCharacterLook::NumColors; ++i)
+	{
+		const FBox2D Cell = FCharacterPageLayout::PaletteCell(Rect, i);
+		const FVector2D Min = Whole(Cell.Min);
+		FCanvasTileItem Fill(Min, Whole(Cell.Max) - Min, FCharacterLook::SwatchUI(FCharacterLook::PaletteColor(i)));
 		Fill.BlendMode = SE_BLEND_Opaque;
 		Canvas->DrawItem(Fill);
-		// Subtle glossy top highlight strip so swatches look tactile.
-		FCanvasTileItem Gloss(Rect.Min, FVector2D(Size.X, Size.Y * 0.18f), FLinearColor(1.f, 1.f, 1.f, 0.14f));
-		Gloss.BlendMode = SE_BLEND_Translucent;
-		Canvas->DrawItem(Gloss);
 	}
-
-	if (bSelected)
+	if (Selected >= 0 && Selected < FCharacterLook::NumColors)
 	{
-		// Bold double frame (dark contrast + glowing gold + inner white) + checkmark in top-right corner!
-		FCanvasBoxItem Outer(Rect.Min - FVector2D(3.f, 3.f) * S, Size + FVector2D(6.f, 6.f) * S);
-		Outer.SetColor(FLinearColor(1.f, 0.84f, 0.15f, 1.f));
-		Outer.LineThickness = 6.f * S;
-		Canvas->DrawItem(Outer);
-
-		FCanvasBoxItem Inner(Rect.Min + FVector2D(4.f, 4.f) * S, Size - FVector2D(8.f, 8.f) * S);
-		Inner.SetColor(FLinearColor(1.f, 1.f, 1.f, 0.95f));
-		Inner.LineThickness = 3.f * S;
-		Canvas->DrawItem(Inner);
-
-		// Crisp dark circular badge + bright gold checkmark at top-right corner
-		const float BadgeR = 17.f * S;
-		const FVector2D Center(Rect.Max.X - BadgeR - 6.f * S, Rect.Min.Y + BadgeR + 6.f * S);
-		Circle(Center, BadgeR, FLinearColor(0.05f, 0.06f, 0.08f, 0.92f), 16);
-		const FLinearColor CheckCol(1.f, 0.88f, 0.2f, 1.f);
-		Line(Center + FVector2D(-8.f, 0.f) * S, Center + FVector2D(-2.f, 7.f) * S, CheckCol, 4.f * S);
-		Line(Center + FVector2D(-2.f, 7.f) * S, Center + FVector2D(9.f, -7.f) * S, CheckCol, 4.f * S);
+		// The chosen one: bigger than the others, in a black and a white frame, so it shows on every colour.
+		const float S = UIScale;
+		const FBox2D Cell = FCharacterPageLayout::PaletteCell(Rect, Selected);
+		auto Plate = [&](float Out, const FLinearColor& Color)
+		{
+			FCanvasTileItem T(Cell.Min - FVector2D(Out * S), Cell.GetSize() + FVector2D(2.f * Out * S), Color);
+			T.BlendMode = SE_BLEND_Opaque;
+			Canvas->DrawItem(T);
+		};
+		Plate(12.f, FLinearColor::Black);
+		Plate(9.f, FLinearColor::White);
+		Plate(4.f, FCharacterLook::SwatchUI(FCharacterLook::PaletteColor(Selected)));
 	}
-	else
-	{
-		FCanvasBoxItem Border(Rect.Min, Size);
-		Border.SetColor(FLinearColor(1.f, 1.f, 1.f, 0.45f));
-		Border.LineThickness = 2.5f * S;
-		Canvas->DrawItem(Border);
-	}
-
-	if (Label && Label[0] != TEXT('\0'))
-	{
-		OutlinedText(Label, Rect.GetCenter(), bOriginalSplit ? 0.95f : 0.82f, FLinearColor::White, FLinearColor(0.f, 0.f, 0.f, 0.92f));
-	}
-	MenuButtons.Add({ Rect, Which, Index });
 }
 
 void AFPSHUD::DrawCharacterCreator()
@@ -207,6 +192,7 @@ void AFPSHUD::DrawCharacterCreator()
 	const float S = UIScale;
 	const FCharacterPageLayout Layout = FCharacterPageLayout::Compute(W, H, SafeLeft, SafeRight);
 	CharacterStageRect = Layout.StageRect;
+	CharacterPaletteRect = FBox2D(ForceInit);
 
 	ACharacterPreviewRoom* Room = ACharacterPreviewRoom::Find(GetWorld());
 	if (!Room || !Room->IsDrawable())
@@ -248,27 +234,23 @@ void AFPSHUD::DrawCharacterCreator()
 		Text(FString::Printf(TEXT("OUTFIT STYLE:  %s"), FCharacterLook::OutfitName(Look.Outfit)), FVector2D(PanelMidX, Layout.LabelY(154.f)), 0.95f, Gold);
 		for (int32 i = 0; i < FCharacterLook::NumOutfits; ++i)
 		{
-			AddButton(Layout.OutfitButton(i), FCharacterLook::OutfitName(i), EMenuButton::CharOutfit, i, Look.Outfit == i, true, 1.15f);
+			AddButton(Layout.OutfitButton(i), FCharacterLook::OutfitName(i), EMenuButton::CharOutfit, i, Look.Outfit == i, true, 0.9f);
 		}
-		Text(FString::Printf(TEXT("TOP COLOUR:  %s"), FCharacterLook::ClothColor(Look.TopColor).Name), FVector2D(PanelMidX, Layout.LabelY(406.f)), 0.95f, Gold);
-		for (int32 i = 0; i < FCharacterLook::NumClothColors; ++i)
+		// What the palette colours: each button wears its colour.
+		for (int32 i = 0; i < 2; ++i)
 		{
-			DrawColorSwatch(Layout.TopColorSwatch(i), FCharacterLook::ClothColor(i).Swatch, EMenuButton::CharTopColor, i, Look.TopColor == i);
+			const FBox2D R = Layout.ClothButton(i);
+			AddButton(R, i == 0 ? TEXT("TOP") : TEXT("TROUSERS"), i == 0 ? EMenuButton::CharTopColor : EMenuButton::CharTrousersColor, 0, bCharacterTrousers == (i == 1), true, 1.15f);
+			FCanvasTileItem Chip(R.Min + FVector2D(14.f, 18.f) * S, FVector2D(60.f, 60.f) * S, FCharacterLook::SwatchUI(FCharacterLook::PaletteColor(i == 0 ? Look.TopColor : Look.TrousersColor)));
+			Chip.BlendMode = SE_BLEND_Opaque;
+			Canvas->DrawItem(Chip);
 		}
-		Text(FString::Printf(TEXT("TROUSERS COLOUR:  %s"), FCharacterLook::ClothColor(Look.TrousersColor).Name), FVector2D(PanelMidX, Layout.LabelY(662.f)), 0.95f, Gold);
-		for (int32 i = 0; i < FCharacterLook::NumClothColors; ++i)
-		{
-			DrawColorSwatch(Layout.TrousersColorSwatch(i), FCharacterLook::ClothColor(i).Swatch, EMenuButton::CharTrousersColor, i, Look.TrousersColor == i);
-		}
+		DrawPalette(Layout.PaletteRect(CharacterTab), bCharacterTrousers ? Look.TrousersColor : Look.TopColor);
 		break;
 
 	case ECharacterTab::Skin:
-		Text(FString::Printf(TEXT("SKIN COLOUR:  %s"), FCharacterLook::SkinPalette(Look.SkinColor).Name), FVector2D(PanelMidX, Layout.LabelY(172.f)), 1.05f, Gold);
-		for (int32 i = 0; i < FCharacterLook::NumSkinColors; ++i)
-		{
-			const auto& Entry = FCharacterLook::SkinPalette(i);
-			DrawColorSwatch(Layout.SkinColorSwatch(i), Entry.Swatch, EMenuButton::CharSkinColor, i, Look.SkinColor == i, Entry.Name);
-		}
+		Text(TEXT("SKIN COLOUR"), FVector2D(PanelMidX, Layout.LabelY(166.f)), 1.05f, Gold);
+		DrawPalette(Layout.PaletteRect(CharacterTab), Look.SkinColor);
 		break;
 
 	case ECharacterTab::Face:
@@ -295,29 +277,21 @@ void AFPSHUD::DrawCharacterCreator()
 		Text(FString::Printf(TEXT("HELMET STYLE:  %s"), FCharacterLook::HelmetName(Look.Helmet)), FVector2D(PanelMidX, Layout.LabelY(154.f)), 0.95f, Gold);
 		for (int32 i = 0; i < FCharacterLook::NumHelmets; ++i)
 		{
-			AddButton(Layout.HelmetButton(i), FCharacterLook::HelmetName(i), EMenuButton::CharHelmet, i, Look.Helmet == i, true, 1.12f);
+			AddButton(Layout.HelmetButton(i), FCharacterLook::HelmetName(i), EMenuButton::CharHelmet, i, Look.Helmet == i, true, 0.9f);
 		}
-		Text(FString::Printf(TEXT("HELMET COLOUR:  %s"), FCharacterLook::HelmetPalette(Look.HelmetColor).Name), FVector2D(PanelMidX, Layout.LabelY(418.f)), 0.95f, Gold);
-		for (int32 i = 0; i < FCharacterLook::NumHelmetColors; ++i)
-		{
-			DrawColorSwatch(Layout.HelmetColorSwatch(i), FCharacterLook::HelmetPalette(i).Swatch, EMenuButton::CharHelmetColor, i, Look.HelmetColor == i);
-		}
+		Text(TEXT("HELMET COLOUR"), FVector2D(PanelMidX, Layout.LabelY(298.f)), 0.95f, Gold);
+		DrawPalette(Layout.PaletteRect(CharacterTab), Look.HelmetColor);
 		break;
 
 	case ECharacterTab::Weapon:
-		Text(FString::Printf(TEXT("WEAPON COLOUR:  %s"), FCharacterLook::WeaponPalette(Look.WeaponColor).Name), FVector2D(PanelMidX, Layout.LabelY(156.f)), 0.98f, Gold);
-		for (int32 i = 0; i < FCharacterLook::NumWeaponColors; ++i)
-		{
-			const auto& Entry = FCharacterLook::WeaponPalette(i);
-			DrawColorSwatch(Layout.WeaponColorSwatch(i), Entry.Swatch, EMenuButton::CharWeaponColor, i, Look.WeaponColor == i,
-				i == 0 ? TEXT("ORIGINAL") : nullptr, i == 0);
-		}
-		Text(TEXT("PREVIEW WEAPON IN HAND"), FVector2D(PanelMidX, Layout.LabelY(464.f)), 0.92f, Gold);
+		Text(TEXT("WEAPON COLOUR"), FVector2D(PanelMidX, Layout.LabelY(154.f)), 0.95f, Gold);
 		for (int32 i = 0; i < FCharacterLook::NumPreviewWeapons; ++i)
 		{
 			const EWeapon Wp = FCharacterLook::PreviewWeapon(i);
 			AddButton(Layout.WeaponPreviewButton(i), FWeaponSpec::Get(Wp).Name, EMenuButton::CharPreviewWeapon, i, CharacterPreviewWeaponIdx == i, true, 1.05f);
 		}
+		AddButton(Layout.WeaponOriginalButton(), TEXT("ORIGINAL"), EMenuButton::CharWeaponColor, 0, Look.WeaponColor == 0, true, 1.15f);
+		DrawPalette(Layout.PaletteRect(CharacterTab), int32(Look.WeaponColor) - 1);
 		break;
 
 	default:

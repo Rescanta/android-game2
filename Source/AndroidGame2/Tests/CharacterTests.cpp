@@ -33,9 +33,20 @@ bool FCharacterLookRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("at least 6 distinct faces"), FCharacterLook::NumFaces >= 6);
 	TestTrue(TEXT("NONE plus at least 5 masks"), FCharacterLook::NumMasks >= 6);
 	TestTrue(TEXT("at least 4 helmet styles (always worn)"), FCharacterLook::NumHelmets >= 4);
-	TestTrue(TEXT("rich colour palettes"), FCharacterLook::NumClothColors >= 10 && FCharacterLook::NumSkinColors >= 10 && FCharacterLook::NumHelmetColors >= 10 && FCharacterLook::NumWeaponColors >= 10);
+	TestEqual(TEXT("20 x 20 colours"), FCharacterLook::NumColors, 400);
+	TSet<uint32> Different;
+	for (int32 i = 0; i < FCharacterLook::NumColors; ++i)
+	{
+		Different.Add(FCharacterLook::PaletteColor(i).ToPackedARGB());
+		TestEqual(TEXT("swatch and material wear the same colour"), FCharacterLook::SwatchUI(FCharacterLook::PaletteColor(i)), FCharacterLook::PaletteLinear(i));
+	}
+	TestTrue(FString::Printf(TEXT("hardly any colour twice (%d different)"), Different.Num()), Different.Num() >= 390);
+	for (int32 i = 0; i < FCharacterLook::NumFaces; ++i)
+	{
+		TestFalse(TEXT("no smirk (user's wish)"), FString(FCharacterLook::FaceName(i)).Contains(TEXT("SMIRK")) || FCharacterLook::FaceTexture(i) == 3);
+	}
+	TestEqual(TEXT("the last face's picture"), FCharacterLook::FaceTexture(FCharacterLook::NumFaces - 1), 7);
 	TestEqual(TEXT("mask 0 is NONE"), FString(FCharacterLook::MaskName(0)), FString(TEXT("NONE")));
-	TestEqual(TEXT("weapon colour 0 is ORIGINAL"), FString(FCharacterLook::WeaponPalette(0).Name), FString(TEXT("ORIGINAL")));
 
 	// Every helmet style is a real helmet (no "none" choice), and no skull mask exists anywhere.
 	for (int32 i = 0; i < FCharacterLook::NumHelmets; ++i)
@@ -52,13 +63,6 @@ bool FCharacterLookRulesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("mask 3 is plain white HOCKEY"), FString(FCharacterLook::MaskName(3)), FString(TEXT("HOCKEY")));
 	TestEqual(TEXT("mask 7 is WELDING MASK"), FString(FCharacterLook::MaskName(7)), FString(TEXT("WELDING MASK")));
 	TestEqual(TEXT("8 mask slots (NONE + 7 masks)"), FCharacterLook::NumMasks, 8);
-	// Swatch UI colour converts sRGB -> linear identically to material colours (never washed-out pastel!).
-	for (int32 i = 0; i < FCharacterLook::NumClothColors; ++i)
-	{
-		const auto& C = FCharacterLook::ClothColor(i);
-		TestEqual(FString::Printf(TEXT("cloth swatch %d matches material linear colour"), i), FCharacterLook::SwatchUI(C.Swatch), C.Linear);
-	}
-
 	// Every combination index is valid, has a label, and packs/unpacks losslessly.
 	const FCharacterLook Def = FCharacterLook::Default();
 	TestTrue(TEXT("default is valid"), Def.IsValid());
@@ -69,7 +73,7 @@ bool FCharacterLookRulesTest::RunTest(const FString& Parameters)
 		for (int32 i = 0; i < Count; ++i)
 		{
 			FCharacterLook L = Def;
-			SetFn(L, uint8(i));
+			SetFn(L, uint16(i));
 			TestTrue(FString::Printf(TEXT("%s %d valid"), FieldName, i), L.IsValid());
 			const FCharacterLook Back = FCharacterLook::Unpack(L.Pack());
 			TestEqual(FString::Printf(TEXT("%s %d packs cleanly"), FieldName, i), Back, L);
@@ -78,27 +82,27 @@ bool FCharacterLookRulesTest::RunTest(const FString& Parameters)
 			TestEqual(FString::Printf(TEXT("%s %d string matches"), FieldName, i), Parsed, L);
 		}
 	};
-	CheckField([](FCharacterLook& L, uint8 v) { L.Outfit = v; }, FCharacterLook::NumOutfits, TEXT("Outfit"));
-	CheckField([](FCharacterLook& L, uint8 v) { L.TopColor = v; }, FCharacterLook::NumClothColors, TEXT("TopColor"));
-	CheckField([](FCharacterLook& L, uint8 v) { L.TrousersColor = v; }, FCharacterLook::NumClothColors, TEXT("TrousersColor"));
-	CheckField([](FCharacterLook& L, uint8 v) { L.SkinColor = v; }, FCharacterLook::NumSkinColors, TEXT("SkinColor"));
-	CheckField([](FCharacterLook& L, uint8 v) { L.Face = v; }, FCharacterLook::NumFaces, TEXT("Face"));
-	CheckField([](FCharacterLook& L, uint8 v) { L.Mask = v; }, FCharacterLook::NumMasks, TEXT("Mask"));
-	CheckField([](FCharacterLook& L, uint8 v) { L.Helmet = v; }, FCharacterLook::NumHelmets, TEXT("Helmet"));
-	CheckField([](FCharacterLook& L, uint8 v) { L.HelmetColor = v; }, FCharacterLook::NumHelmetColors, TEXT("HelmetColor"));
-	CheckField([](FCharacterLook& L, uint8 v) { L.WeaponColor = v; }, FCharacterLook::NumWeaponColors, TEXT("WeaponColor"));
+	CheckField([](FCharacterLook& L, uint16 v) { L.Outfit = uint8(v); }, FCharacterLook::NumOutfits, TEXT("Outfit"));
+	CheckField([](FCharacterLook& L, uint16 v) { L.TopColor = v; }, FCharacterLook::NumColors, TEXT("TopColor"));
+	CheckField([](FCharacterLook& L, uint16 v) { L.TrousersColor = v; }, FCharacterLook::NumColors, TEXT("TrousersColor"));
+	CheckField([](FCharacterLook& L, uint16 v) { L.SkinColor = v; }, FCharacterLook::NumColors, TEXT("SkinColor"));
+	CheckField([](FCharacterLook& L, uint16 v) { L.Face = uint8(v); }, FCharacterLook::NumFaces, TEXT("Face"));
+	CheckField([](FCharacterLook& L, uint16 v) { L.Mask = uint8(v); }, FCharacterLook::NumMasks, TEXT("Mask"));
+	CheckField([](FCharacterLook& L, uint16 v) { L.Helmet = uint8(v); }, FCharacterLook::NumHelmets, TEXT("Helmet"));
+	CheckField([](FCharacterLook& L, uint16 v) { L.HelmetColor = v; }, FCharacterLook::NumColors, TEXT("HelmetColor"));
+	CheckField([](FCharacterLook& L, uint16 v) { L.WeaponColor = v; }, FCharacterLook::NumWeaponColors, TEXT("WeaponColor"));
 
 	// Bad / out-of-range values clamp cleanly back to valid defaults.
 	FCharacterLook Bad;
 	Bad.Outfit = 99;
-	Bad.TopColor = 200;
-	Bad.TrousersColor = 255;
-	Bad.SkinColor = 77;
+	Bad.TopColor = 400;
+	Bad.TrousersColor = 65535;
+	Bad.SkinColor = 511;
 	Bad.Face = 42;
 	Bad.Mask = 123;
 	Bad.Helmet = 88;
-	Bad.HelmetColor = 250;
-	Bad.WeaponColor = 199;
+	Bad.HelmetColor = 450;
+	Bad.WeaponColor = 401;
 	TestFalse(TEXT("corrupt look flagged invalid"), Bad.IsValid());
 	Bad.Sanitize();
 	TestTrue(TEXT("sanitized look is valid"), Bad.IsValid());
@@ -144,14 +148,14 @@ bool FCharacterSaveLoadTest::RunTest(const FString& Parameters)
 	// 1. Save a custom look to disk and read it back cleanly.
 	FCharacterLook Custom;
 	Custom.Outfit = 4;
-	Custom.TopColor = 7;
-	Custom.TrousersColor = 9;
+	Custom.TopColor = 399;
+	Custom.TrousersColor = 257;
 	Custom.SkinColor = 10;
 	Custom.Face = 6;
 	Custom.Mask = 5;
 	Custom.Helmet = 3;
-	Custom.HelmetColor = 11;
-	Custom.WeaponColor = 7;
+	Custom.HelmetColor = 300;
+	Custom.WeaponColor = 400;
 	Custom.SaveToConfig(TempIni);
 
 	const FCharacterLook Loaded = FCharacterLook::LoadFromConfig(TempIni);
@@ -180,6 +184,32 @@ bool FCharacterSaveLoadTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("untouched valid fields kept"), Repaired.Face, Custom.Face);
 
 	IFileManager::Get().Delete(*TempIni, false, true, true);
+
+	// A look saved by the first version (12 named colours, 8 faces) comes back in the nearest colours, with the same face.
+	{
+		FConfigFile Old;
+		const TCHAR* Sec = FCharacterLook::ConfigSection();
+		const TPair<const TCHAR*, int32> Values[] = { { TEXT("Outfit"), 3 }, { TEXT("TopColor"), 2 }, { TEXT("TrousersColor"), 7 }, { TEXT("SkinColor"), 8 }, { TEXT("Face"), 7 },
+			{ TEXT("Mask"), 1 }, { TEXT("Helmet"), 4 }, { TEXT("HelmetColor"), 1 }, { TEXT("WeaponColor"), 6 } };
+		for (const auto& V : Values)
+		{
+			Old.SetString(Sec, V.Key, *FString::FromInt(V.Value));
+		}
+		Old.Write(TempIni);
+		const FCharacterLook L = FCharacterLook::LoadFromConfig(TempIni);
+		auto Near = [](int32 Index, const FColor& To)
+		{
+			const FColor C = FCharacterLook::PaletteColor(Index);
+			return FMath::Abs(C.R - To.R) + FMath::Abs(C.G - To.G) + FMath::Abs(C.B - To.B) < 75;
+		};
+		TestTrue(TEXT("first version: same things on"), L.IsValid() && L.Outfit == 3 && L.Mask == 1 && L.Helmet == 4);
+		TestEqual(TEXT("first version: still FIERCE"), FString(FCharacterLook::FaceName(L.Face)), FString(TEXT("FIERCE")));
+		TestTrue(TEXT("first version: crimson top"), Near(L.TopColor, FColor(196, 38, 42)));
+		TestTrue(TEXT("first version: white trousers"), Near(L.TrousersColor, FColor(228, 230, 232)));
+		TestTrue(TEXT("first version: dark skin"), Near(L.SkinColor, FColor(74, 44, 28)));
+		TestTrue(TEXT("first version: blue weapon"), L.WeaponColor > 0 && Near(L.WeaponColor - 1, FColor(42, 118, 224)));
+		IFileManager::Get().Delete(*TempIni, false, true, true);
+	}
 
 	// 3. Real GameUserSettings.ini round-trip (preserving prior saved look).
 	const FCharacterLook Before = FCharacterLook::LoadFromConfig(GGameUserSettingsIni);
@@ -242,7 +272,7 @@ bool FCharacterFigureBuildTest::RunTest(const FString& Parameters)
 	{
 		FCharacterLook L = FCharacterLook::Default();
 		L.Helmet = uint8(H);
-		L.HelmetColor = uint8(H % FCharacterLook::NumHelmetColors);
+		L.HelmetColor = uint8(H % FCharacterLook::NumColors);
 		Fig->ApplyLook(L);
 		TestEqual(TEXT("helmet updated in place"), Fig->GetLook().Helmet, uint8(H));
 		TestTrue(FString::Printf(TEXT("helmet %d meshes present"), H), Fig->HasAllRequiredMeshes());
@@ -391,6 +421,16 @@ bool FCharacterPageLayoutTest::RunTest(const FString& Parameters)
 		for (int32 t = 0; t < int32(ECharacterTab::Count); ++t)
 		{
 			const ECharacterTab Tab = ECharacterTab(t);
+			// Every colour is found where it is drawn, and nothing beside the palette.
+			if (const FBox2D Palette = L.PaletteRect(Tab); Palette.bIsValid)
+			{
+				for (int32 i = 0; i < FCharacterLook::NumColors; ++i)
+				{
+					TestEqual(TEXT("colour under the finger"), FCharacterPageLayout::PaletteIndexAt(Palette, FCharacterPageLayout::PaletteCell(Palette, i).GetCenter()), i);
+				}
+				TestEqual(TEXT("the last corner"), FCharacterPageLayout::PaletteIndexAt(Palette, Palette.Max), FCharacterLook::NumColors - 1);
+				TestEqual(TEXT("beside it"), FCharacterPageLayout::PaletteIndexAt(Palette, Palette.Min - FVector2D(2.f, 2.f)), int32(INDEX_NONE));
+			}
 			const TArray<FBox2D> Buttons = L.AllButtonsOnTab(Tab);
 			TestTrue(FString::Printf(TEXT("%s tab %d has buttons"), V.Name, t), Buttons.Num() >= 9);
 			for (int32 i = 0; i < Buttons.Num(); ++i)

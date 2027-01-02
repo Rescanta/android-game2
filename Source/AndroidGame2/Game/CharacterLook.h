@@ -16,42 +16,33 @@ enum class ECharacterTab : uint8
 };
 
 /**
- * Multiplayer character appearance rules: outfit, top & trousers palettes, skin tone palette,
- * faces, masks, helmets + helmet palette, weapon colour palette (ORIGINAL first).
+ * Multiplayer character appearance rules: outfit, faces, masks, helmets, and the colours of top, trousers, skin, helmet and
+ * weapon, all picked from one palette of 20 x 20 colours without names (user's wish).
  * Plain C++ (unit tested); packed into 64 bits for replication and saved to GameUserSettings.ini.
  */
 struct ANDROIDGAME2_API FCharacterLook
 {
 	static constexpr int32 NumOutfits = 5;
-	static constexpr int32 NumClothColors = 12;
-	static constexpr int32 NumSkinColors = 12;
-	static constexpr int32 NumFaces = 8;
+	static constexpr int32 PaletteCols = 20;
+	static constexpr int32 PaletteRows = 20;
+	static constexpr int32 NumColors = PaletteCols * PaletteRows;
+	static constexpr int32 NumFaces = 7;
 	static constexpr int32 NumMasks = 8;          // 0 = NONE, 1..7 = masks (incl. Welding Mask)
 	static constexpr int32 NumHelmets = 5;        // always worn (no "none")
-	static constexpr int32 NumHelmetColors = 12;
-	static constexpr int32 NumWeaponColors = 12;  // 0 = ORIGINAL, 1..11 = recolours
+	static constexpr int32 NumWeaponColors = NumColors + 1; // 0 = ORIGINAL, then the palette
 
 	uint8 Outfit = 0;         // 0..NumOutfits-1
-	uint8 TopColor = 0;       // 0..NumClothColors-1
-	uint8 TrousersColor = 1;  // 0..NumClothColors-1
-	uint8 SkinColor = 2;      // 0..NumSkinColors-1
+	uint16 TopColor = 0;      // 0..NumColors-1
+	uint16 TrousersColor = 0; // 0..NumColors-1
+	uint16 SkinColor = 0;     // 0..NumColors-1
 	uint8 Face = 0;           // 0..NumFaces-1
 	uint8 Mask = 0;           // 0 = None, 1..NumMasks-1
 	uint8 Helmet = 0;         // 0..NumHelmets-1 (always worn)
-	uint8 HelmetColor = 0;    // 0..NumHelmetColors-1
-	uint8 WeaponColor = 0;    // 0 = Original, 1..NumWeaponColors-1
-
-	struct FPaletteColor
-	{
-		const TCHAR* Name;
-		FColor Swatch;        // sRGB display swatch
-		FLinearColor Linear;  // calibrated linear RGB for mobile materials
-	};
+	uint16 HelmetColor = 0;   // 0..NumColors-1
+	uint16 WeaponColor = 0;   // 0 = Original, 1..NumColors = palette colour + 1
 
 	struct FWeaponPaletteEntry
 	{
-		const TCHAR* Name;
-		FColor Swatch;
 		FLinearColor BodyLinear;
 		FLinearColor TrimLinear;
 		float Metallic;
@@ -60,6 +51,8 @@ struct ANDROIDGAME2_API FCharacterLook
 
 	static FCharacterLook Default();
 	static FCharacterLook Random(FRandomStream& Rng);
+	/** A look by the numbers of the first version (12 named colours each, 8 faces): the nearest colours of the palette. For its saves. */
+	static FCharacterLook FromFirstVersion(int32 Outfit, int32 Top, int32 Trousers, int32 Skin, int32 Face, int32 Mask, int32 Helmet, int32 HelmetColor, int32 WeaponColor);
 
 	/** Replaces any out-of-range field with its safe default. */
 	void Sanitize();
@@ -89,10 +82,13 @@ struct ANDROIDGAME2_API FCharacterLook
 	static const TCHAR* HelmetName(int32 Index);
 	static const TCHAR* TabName(ECharacterTab Tab);
 
-	static const FPaletteColor& ClothColor(int32 Index);
-	static const FPaletteColor& SkinPalette(int32 Index);
-	static const FPaletteColor& HelmetPalette(int32 Index);
-	static const FWeaponPaletteEntry& WeaponPalette(int32 Index);
+	/** The palette, row by row: greys, natural skin tones, 20 hues from pale to dark (12 rows), the same hues muted (6 rows). */
+	static FColor PaletteColor(int32 Index);
+	static FLinearColor PaletteLinear(int32 Index) { return FLinearColor(PaletteColor(Index)); }
+	static int32 NearestColor(const FColor& To);
+	static FWeaponPaletteEntry WeaponPalette(int32 Index);
+	/** Which T_CharFace_<n> a face wears (number 3 was taken out). */
+	static constexpr int32 FaceTexture(int32 InFace) { return InFace < 3 ? InFace : InFace + 1; }
 
 	/** The 4 multiplayer weapons shown as preview options on the WEAPON tab. */
 	static constexpr int32 NumPreviewWeapons = 4;
@@ -143,15 +139,19 @@ struct ANDROIDGAME2_API FCharacterPageLayout
 
 	// Per-tab button / swatch rectangles (in screen pixels):
 	FBox2D OutfitButton(int32 Index) const;
-	FBox2D TopColorSwatch(int32 Index) const;
-	FBox2D TrousersColorSwatch(int32 Index) const;
-	FBox2D SkinColorSwatch(int32 Index) const;
+	/** OUTFIT: what the palette colours, 0 = the top, 1 = the trousers. */
+	FBox2D ClothButton(int32 Index) const;
 	FBox2D FaceButton(int32 Index) const;
 	FBox2D MaskButton(int32 Index) const;
 	FBox2D HelmetButton(int32 Index) const;
-	FBox2D HelmetColorSwatch(int32 Index) const;
-	FBox2D WeaponColorSwatch(int32 Index) const;
+	FBox2D WeaponOriginalButton() const;
 	FBox2D WeaponPreviewButton(int32 Index) const;
+
+	/** The 20 x 20 colours on a tab (invalid: none there). One finger area: tap or drag over it. */
+	FBox2D PaletteRect(ECharacterTab Tab) const;
+	static FBox2D PaletteCell(const FBox2D& Palette, int32 Index);
+	/** The colour under a finger, INDEX_NONE beside the palette. */
+	static int32 PaletteIndexAt(const FBox2D& Palette, const FVector2D& Pos);
 
 	/** Section label Y positions (in screen pixels) for each tab. */
 	float LabelY(float UnitsFromTop) const { return UnitsFromTop * Scale; }

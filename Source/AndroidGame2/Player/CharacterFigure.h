@@ -44,7 +44,7 @@ public:
 	void SetIndoors(bool bNowIndoors);
 
 	/** Shared weapon colour tinting for both first-person view models and third-person character figures. */
-	static FWeaponModelKit MakeWeaponKit(UObject* Outer, uint8 WeaponColorIndex, bool bStudioLighting = false);
+	static FWeaponModelKit MakeWeaponKit(UObject* Outer, uint16 WeaponColorIndex, bool bStudioLighting = false);
 
 	// Inspection helpers (tests & diagnostics)
 	const FCharacterLook& GetLook() const { return CurrentLook; }
@@ -107,7 +107,7 @@ private:
 
 	FCharacterLook CurrentLook = FCharacterLook::Default();
 	EWeapon CurrentWeapon = EWeapon::Pistol;
-	uint8 BuiltWeaponColor = 255;
+	uint16 BuiltWeaponColor = MAX_uint16;
 	EWeapon BuiltWeaponKind = NoWeapon;
 
 	bool bBuilt = false;

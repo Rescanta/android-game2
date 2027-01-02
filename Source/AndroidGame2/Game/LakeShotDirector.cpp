@@ -2026,7 +2026,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 			struct FCharShotSpec { const TCHAR* Name; FCharacterLook Look; ECharacterTab Tab; int32 WeaponIdx; bool bCloseUp; float Yaw; };
 			auto Mk = [](uint8 O, uint8 T, uint8 P, uint8 Sk, uint8 F, uint8 M, uint8 H, uint8 HC, uint8 WC)
 			{
-				FCharacterLook L; L.Outfit = O; L.TopColor = T; L.TrousersColor = P; L.SkinColor = Sk; L.Face = F; L.Mask = M; L.Helmet = H; L.HelmetColor = HC; L.WeaponColor = WC; return L;
+				return FCharacterLook::FromFirstVersion(O, T, P, Sk, F, M, H, HC, WC);
 			};
 			const FCharShotSpec Specs[] = {
 				{ TEXT("char_page_outfit"),           Mk(0, 0, 1, 2, 0, 0, 0, 0, 0), ECharacterTab::Outfit, 0, false, 162.f },
@@ -2096,16 +2096,8 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				{
 					Showcase->Tags.Add(TEXT("CharShowcase"));
 					Showcase->GetCharacterMovement()->DisableMovement();
-					FCharacterLook L;
-					L.Outfit = 2;        // Army Vest
-					L.TopColor = 0;      // Orange jacket
-					L.TrousersColor = 5; // Sand cargo/BDU trousers
-					L.SkinColor = 3;
-					L.Face = 2;          // Scarred
-					L.Mask = 2;          // Gas Mask
-					L.Helmet = 1;        // Tactical helmet
-					L.HelmetColor = 0;   // Olive
-					L.WeaponColor = 7;   // Gold shotgun!
+					// Army vest, orange jacket, sand trousers, scarred, gas mask, olive tactical helmet, gold shotgun.
+					const FCharacterLook L = FCharacterLook::FromFirstVersion(2, 0, 5, 3, 2, 2, 1, 0, 7);
 					Showcase->SetCharacterLookForPreview(L, EWeapon::Shotgun, /*bVisibleToOwner=*/true);
 				}
 			}

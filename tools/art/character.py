@@ -5,7 +5,7 @@ Two stages, seeded and reproducible (zero downloaded art):
   1. python3 tools/art/character.py
        Generates small (<= 512 px) stylized textures in SourceArt/Generated/Character/Textures/:
          - T_CharSkinShade.png (256x256): subtle head/neck/ear ambient shading
-         - T_CharFace_0..7.png (512x512 RGBA): 8 crisp expressive faces (alpha blends features over any SkinColor)
+         - T_CharFace_0..7.png without 3 (512x512 RGBA): 7 crisp expressive faces (alpha blends features over any SkinColor)
          - T_CharOutfit_0..4_Base.png & _Zone.png (256x256): cloth weave, folds, trim, boots + RGB tint zones
          - T_CharHelmet_Base.png & _Zone.png (256x256): brushed shell, trim, straps + RGB tint zones
          - T_CharMask_1..7_Base.png & _Zone.png (256x256): detailed mask textures
@@ -606,7 +606,8 @@ def generate_all_textures():
 	os.makedirs(TEX_DIR, exist_ok=True)
 	make_skin_shade()
 	for i in range(NUM_FACES):
-		_draw_face(i)
+		if i != 3:  # (3 was SMIRK: taken out, user's wish; FCharacterLook::FaceTexture)
+			_draw_face(i)
 	make_outfit_textures()
 	make_helmet_textures()
 	make_mask_textures()
@@ -1767,7 +1768,7 @@ def render_preview(objs):
 		m_torso = make_zone_mat(f"PT_{i}", tb, tz, top_cols[i], sec_torso)
 		m_arm = make_zone_mat(f"PA_{i}", tb, tz, top_cols[i], skins[i])
 		m_leg = make_zone_mat(f"PL_{i}", tb, tz, leg_cols[i], (0.20, 0.20, 0.22))
-		m_face = make_face_mat(f"PF_{i}", os.path.join(TEX_DIR, f"T_CharFace_{i}.png"), skins[i])
+		m_face = make_face_mat(f"PF_{i}", os.path.join(TEX_DIR, f"T_CharFace_{i if i != 3 else 0}.png"), skins[i])
 		m_helm = make_zone_mat(f"PH_{i}", os.path.join(TEX_DIR, "T_CharHelmet_Base.png"), os.path.join(TEX_DIR, "T_CharHelmet_Zone.png"), helm_cols[i], (0.14, 0.14, 0.16))
 		place(f"SM_Char_Pelvis_{i}", (0, y_off, Z_PELVIS), m_leg)
 		place(f"SM_Char_Torso_{i}", (0, y_off, Z_PELVIS), m_torso)

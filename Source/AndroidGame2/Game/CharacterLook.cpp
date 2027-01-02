@@ -7,29 +7,28 @@
 namespace
 {
 	const TCHAR* CharacterSection = TEXT("/Script/AndroidGame2.CharacterLook");
-	constexpr uint64 PackValidBit = 1ULL << 60;
+	/** 2 = colours are numbers in the palette of 20 x 20 (before: 12 named ones). */
+	constexpr int32 SaveFormat = 2;
+	constexpr uint64 PackValidBit = 1ULL << 63;
 
-	uint8 SanitizeField(int32 Value, int32 Count, uint8 Fallback)
+	template <typename T>
+	T SanitizeField(int32 Value, int32 Count, T Fallback)
 	{
-		return Value >= 0 && Value < Count ? uint8(Value) : Fallback;
+		return Value >= 0 && Value < Count ? T(Value) : Fallback;
 	}
 
-	/** Convert an sRGB FColor into a calibrated linear material colour (slightly lifted darks so mobile shades stay crisp). */
-	FLinearColor ToMatLinear(uint8 R, uint8 G, uint8 B)
-	{
-		return FLinearColor(FColor(R, G, B, 255));
-	}
-
-	FCharacterLook::FPaletteColor MakeColor(const TCHAR* Name, uint8 R, uint8 G, uint8 B)
-	{
-		return { Name, FColor(R, G, B, 255), ToMatLinear(R, G, B) };
-	}
-
-	FCharacterLook::FWeaponPaletteEntry MakeWeaponColor(const TCHAR* Name, uint8 R, uint8 G, uint8 B,
-		uint8 TR, uint8 TG, uint8 TB, float Metallic, float Roughness)
-	{
-		return { Name, FColor(R, G, B, 255), ToMatLinear(R, G, B), ToMatLinear(TR, TG, TB), Metallic, Roughness };
-	}
+	// The first version's colours, only to carry its saves over.
+	const FColor OldCloth[] = { { 232, 108, 24 }, { 46, 66, 118 }, { 196, 38, 42 }, { 48, 122, 64 }, { 54, 58, 64 }, { 196, 170, 126 },
+		{ 42, 112, 214 }, { 228, 230, 232 }, { 226, 178, 34 }, { 122, 58, 168 }, { 36, 152, 156 }, { 124, 34, 48 } };
+	/** Nine natural skin tones (the palette's second row runs through them), three made-up ones. */
+	const FColor OldSkin[] = { { 246, 218, 198 }, { 238, 198, 168 }, { 226, 174, 138 }, { 210, 156, 114 }, { 188, 136, 94 }, { 166, 110, 72 },
+		{ 138, 86, 54 }, { 106, 64, 40 }, { 74, 44, 28 }, { 114, 162, 82 }, { 132, 188, 224 }, { 186, 54, 46 } };
+	const FColor OldHelmet[] = { { 86, 108, 62 }, { 48, 52, 58 }, { 194, 168, 122 }, { 44, 74, 132 }, { 194, 38, 38 }, { 234, 194, 28 },
+		{ 232, 234, 236 }, { 164, 172, 184 }, { 232, 112, 24 }, { 44, 118, 62 }, { 122, 58, 172 }, { 218, 172, 52 } };
+	const FColor OldWeapon[] = { { 0, 0, 0 }, { 42, 44, 48 }, { 234, 236, 240 }, { 92, 118, 66 }, { 202, 172, 118 }, { 208, 38, 36 },
+		{ 42, 118, 224 }, { 238, 186, 46 }, { 62, 206, 72 }, { 238, 114, 24 }, { 142, 62, 198 }, { 232, 72, 154 } };
+	constexpr int32 NumNaturalSkins = 9;
+	constexpr int32 SkinRow = 1;
 }
 
 const TCHAR* FCharacterLook::ConfigSection()
@@ -39,16 +38,26 @@ const TCHAR* FCharacterLook::ConfigSection()
 
 FCharacterLook FCharacterLook::Default()
 {
+	// T-shirt in orange (the partner is easy to see), navy trousers, peach skin, olive combat helmet, no mask, weapon as it is.
+	static const FCharacterLook Look = FromFirstVersion(0, 0, 1, 2, 0, 0, 0, 0, 0);
+	return Look;
+}
+
+FCharacterLook FCharacterLook::FromFirstVersion(int32 InOutfit, int32 Top, int32 Trousers, int32 Skin, int32 InFace, int32 InMask, int32 InHelmet, int32 InHelmetColor, int32 InWeaponColor)
+{
+	auto Number = [](int32 Value, int32 Count, int32 Fallback) { return Value >= 0 && Value < Count ? Value : Fallback; };
 	FCharacterLook L;
-	L.Outfit = 0;         // T-Shirt & Jeans
-	L.TopColor = 0;       // Orange (classic partner visibility)
-	L.TrousersColor = 1;  // Navy
-	L.SkinColor = 2;      // Peach
-	L.Face = 0;           // Classic
-	L.Mask = 0;           // None
-	L.Helmet = 0;         // Combat
-	L.HelmetColor = 0;    // Olive
-	L.WeaponColor = 0;    // Original
+	L.Outfit = uint8(Number(InOutfit, NumOutfits, 0));
+	L.TopColor = uint16(NearestColor(OldCloth[Number(Top, UE_ARRAY_COUNT(OldCloth), 0)]));
+	L.TrousersColor = uint16(NearestColor(OldCloth[Number(Trousers, UE_ARRAY_COUNT(OldCloth), 1)]));
+	L.SkinColor = uint16(NearestColor(OldSkin[Number(Skin, UE_ARRAY_COUNT(OldSkin), 2)]));
+	const int32 OldFace = Number(InFace, NumFaces + 1, 0);
+	L.Face = uint8(OldFace == 3 ? 0 : OldFace > 3 ? OldFace - 1 : OldFace);
+	L.Mask = uint8(Number(InMask, NumMasks, 0));
+	L.Helmet = uint8(Number(InHelmet, NumHelmets, 0));
+	L.HelmetColor = uint16(NearestColor(OldHelmet[Number(InHelmetColor, UE_ARRAY_COUNT(OldHelmet), 0)]));
+	const int32 Weapon = Number(InWeaponColor, UE_ARRAY_COUNT(OldWeapon), 0);
+	L.WeaponColor = uint16(Weapon == 0 ? 0 : NearestColor(OldWeapon[Weapon]) + 1);
 	return L;
 }
 
@@ -56,14 +65,15 @@ FCharacterLook FCharacterLook::Random(FRandomStream& Rng)
 {
 	FCharacterLook L;
 	L.Outfit = uint8(Rng.RandRange(0, NumOutfits - 1));
-	L.TopColor = uint8(Rng.RandRange(0, NumClothColors - 1));
-	L.TrousersColor = uint8(Rng.RandRange(0, NumClothColors - 1));
-	L.SkinColor = uint8(Rng.RandRange(0, NumSkinColors - 1));
+	L.TopColor = uint16(Rng.RandRange(0, NumColors - 1));
+	L.TrousersColor = uint16(Rng.RandRange(0, NumColors - 1));
+	// Mostly a natural skin, now and then any colour at all.
+	L.SkinColor = uint16(Rng.FRand() < 0.75f ? SkinRow * PaletteCols + Rng.RandRange(0, PaletteCols - 1) : Rng.RandRange(0, NumColors - 1));
 	L.Face = uint8(Rng.RandRange(0, NumFaces - 1));
 	L.Mask = uint8(Rng.RandRange(0, NumMasks - 1));
 	L.Helmet = uint8(Rng.RandRange(0, NumHelmets - 1));
-	L.HelmetColor = uint8(Rng.RandRange(0, NumHelmetColors - 1));
-	L.WeaponColor = uint8(Rng.RandRange(0, NumWeaponColors - 1));
+	L.HelmetColor = uint16(Rng.RandRange(0, NumColors - 1));
+	L.WeaponColor = uint16(Rng.FRand() < 0.1f ? 0 : Rng.RandRange(1, NumWeaponColors - 1));
 	return L;
 }
 
@@ -71,21 +81,21 @@ void FCharacterLook::Sanitize()
 {
 	const FCharacterLook Def = Default();
 	Outfit = SanitizeField(Outfit, NumOutfits, Def.Outfit);
-	TopColor = SanitizeField(TopColor, NumClothColors, Def.TopColor);
-	TrousersColor = SanitizeField(TrousersColor, NumClothColors, Def.TrousersColor);
-	SkinColor = SanitizeField(SkinColor, NumSkinColors, Def.SkinColor);
+	TopColor = SanitizeField(TopColor, NumColors, Def.TopColor);
+	TrousersColor = SanitizeField(TrousersColor, NumColors, Def.TrousersColor);
+	SkinColor = SanitizeField(SkinColor, NumColors, Def.SkinColor);
 	Face = SanitizeField(Face, NumFaces, Def.Face);
 	Mask = SanitizeField(Mask, NumMasks, Def.Mask);
 	Helmet = SanitizeField(Helmet, NumHelmets, Def.Helmet);
-	HelmetColor = SanitizeField(HelmetColor, NumHelmetColors, Def.HelmetColor);
+	HelmetColor = SanitizeField(HelmetColor, NumColors, Def.HelmetColor);
 	WeaponColor = SanitizeField(WeaponColor, NumWeaponColors, Def.WeaponColor);
 }
 
 bool FCharacterLook::IsValid() const
 {
-	return Outfit < NumOutfits && TopColor < NumClothColors && TrousersColor < NumClothColors
-		&& SkinColor < NumSkinColors && Face < NumFaces && Mask < NumMasks
-		&& Helmet < NumHelmets && HelmetColor < NumHelmetColors && WeaponColor < NumWeaponColors;
+	return Outfit < NumOutfits && TopColor < NumColors && TrousersColor < NumColors
+		&& SkinColor < NumColors && Face < NumFaces && Mask < NumMasks
+		&& Helmet < NumHelmets && HelmetColor < NumColors && WeaponColor < NumWeaponColors;
 }
 
 uint64 FCharacterLook::Pack() const
@@ -94,14 +104,14 @@ uint64 FCharacterLook::Pack() const
 	C.Sanitize();
 	uint64 Bits = PackValidBit;
 	Bits |= uint64(C.Outfit & 0x0F) << 0;
-	Bits |= uint64(C.TopColor & 0x1F) << 4;
-	Bits |= uint64(C.TrousersColor & 0x1F) << 9;
-	Bits |= uint64(C.SkinColor & 0x1F) << 14;
-	Bits |= uint64(C.Face & 0x0F) << 19;
-	Bits |= uint64(C.Mask & 0x0F) << 23;
-	Bits |= uint64(C.Helmet & 0x0F) << 27;
-	Bits |= uint64(C.HelmetColor & 0x1F) << 31;
-	Bits |= uint64(C.WeaponColor & 0x1F) << 36;
+	Bits |= uint64(C.TopColor & 0x1FF) << 4;
+	Bits |= uint64(C.TrousersColor & 0x1FF) << 13;
+	Bits |= uint64(C.SkinColor & 0x1FF) << 22;
+	Bits |= uint64(C.Face & 0x0F) << 31;
+	Bits |= uint64(C.Mask & 0x0F) << 35;
+	Bits |= uint64(C.Helmet & 0x0F) << 39;
+	Bits |= uint64(C.HelmetColor & 0x1FF) << 43;
+	Bits |= uint64(C.WeaponColor & 0x1FF) << 52;
 	return Bits;
 }
 
@@ -113,14 +123,14 @@ FCharacterLook FCharacterLook::Unpack(uint64 Packed)
 	}
 	FCharacterLook L;
 	L.Outfit = uint8((Packed >> 0) & 0x0F);
-	L.TopColor = uint8((Packed >> 4) & 0x1F);
-	L.TrousersColor = uint8((Packed >> 9) & 0x1F);
-	L.SkinColor = uint8((Packed >> 14) & 0x1F);
-	L.Face = uint8((Packed >> 19) & 0x0F);
-	L.Mask = uint8((Packed >> 23) & 0x0F);
-	L.Helmet = uint8((Packed >> 27) & 0x0F);
-	L.HelmetColor = uint8((Packed >> 31) & 0x1F);
-	L.WeaponColor = uint8((Packed >> 36) & 0x1F);
+	L.TopColor = uint16((Packed >> 4) & 0x1FF);
+	L.TrousersColor = uint16((Packed >> 13) & 0x1FF);
+	L.SkinColor = uint16((Packed >> 22) & 0x1FF);
+	L.Face = uint8((Packed >> 31) & 0x0F);
+	L.Mask = uint8((Packed >> 35) & 0x0F);
+	L.Helmet = uint8((Packed >> 39) & 0x0F);
+	L.HelmetColor = uint16((Packed >> 43) & 0x1FF);
+	L.WeaponColor = uint16((Packed >> 52) & 0x1FF);
 	L.Sanitize();
 	return L;
 }
@@ -145,13 +155,13 @@ bool FCharacterLook::ParseString(const FString& Text, FCharacterLook& Out)
 	}
 	const FCharacterLook Def = Default();
 	Out.Outfit = SanitizeField(Vals[0], NumOutfits, Def.Outfit);
-	Out.TopColor = SanitizeField(Vals[1], NumClothColors, Def.TopColor);
-	Out.TrousersColor = SanitizeField(Vals[2], NumClothColors, Def.TrousersColor);
-	Out.SkinColor = SanitizeField(Vals[3], NumSkinColors, Def.SkinColor);
+	Out.TopColor = SanitizeField(Vals[1], NumColors, Def.TopColor);
+	Out.TrousersColor = SanitizeField(Vals[2], NumColors, Def.TrousersColor);
+	Out.SkinColor = SanitizeField(Vals[3], NumColors, Def.SkinColor);
 	Out.Face = SanitizeField(Vals[4], NumFaces, Def.Face);
 	Out.Mask = SanitizeField(Vals[5], NumMasks, Def.Mask);
 	Out.Helmet = SanitizeField(Vals[6], NumHelmets, Def.Helmet);
-	Out.HelmetColor = SanitizeField(Vals[7], NumHelmetColors, Def.HelmetColor);
+	Out.HelmetColor = SanitizeField(Vals[7], NumColors, Def.HelmetColor);
 	Out.WeaponColor = SanitizeField(Vals[8], NumWeaponColors, Def.WeaponColor);
 	return true;
 }
@@ -167,9 +177,9 @@ FString FCharacterLook::Describe() const
 	FCharacterLook C = *this;
 	C.Sanitize();
 	return FString::Printf(TEXT("%s [top=%s, trousers=%s] skin=%s face=%s mask=%s helmet=%s(%s) weapon=%s"),
-		OutfitName(C.Outfit), ClothColor(C.TopColor).Name, ClothColor(C.TrousersColor).Name,
-		SkinPalette(C.SkinColor).Name, FaceName(C.Face), MaskName(C.Mask),
-		HelmetName(C.Helmet), HelmetPalette(C.HelmetColor).Name, WeaponPalette(C.WeaponColor).Name);
+		OutfitName(C.Outfit), *PaletteColor(C.TopColor).ToHex().Left(6), *PaletteColor(C.TrousersColor).ToHex().Left(6),
+		*PaletteColor(C.SkinColor).ToHex().Left(6), FaceName(C.Face), MaskName(C.Mask),
+		HelmetName(C.Helmet), *PaletteColor(C.HelmetColor).ToHex().Left(6), C.WeaponColor == 0 ? TEXT("original") : *PaletteColor(C.WeaponColor - 1).ToHex().Left(6));
 }
 
 const TCHAR* FCharacterLook::OutfitName(int32 Index)
@@ -190,7 +200,6 @@ const TCHAR* FCharacterLook::FaceName(int32 Index)
 		TEXT("CLASSIC"),
 		TEXT("BEARDED"),
 		TEXT("SCARRED"),
-		TEXT("SMIRK"),
 		TEXT("WARPAINT"),
 		TEXT("MOUSTACHE"),
 		TEXT("FRECKLES"),
@@ -240,83 +249,75 @@ const TCHAR* FCharacterLook::TabName(ECharacterTab Tab)
 	return Names[I >= 0 && I < int32(ECharacterTab::Count) ? I : 0];
 }
 
-const FCharacterLook::FPaletteColor& FCharacterLook::ClothColor(int32 Index)
+FColor FCharacterLook::PaletteColor(int32 Index)
 {
-	static const FPaletteColor Palette[NumClothColors] = {
-		MakeColor(TEXT("ORANGE"),   232, 108,  24),
-		MakeColor(TEXT("NAVY"),      46,  66, 118),
-		MakeColor(TEXT("CRIMSON"),  196,  38,  42),
-		MakeColor(TEXT("FOREST"),    48, 122,  64),
-		MakeColor(TEXT("CHARCOAL"),  54,  58,  64),
-		MakeColor(TEXT("SAND"),     196, 170, 126),
-		MakeColor(TEXT("COBALT"),    42, 112, 214),
-		MakeColor(TEXT("WHITE"),    228, 230, 232),
-		MakeColor(TEXT("GOLD"),     226, 178,  34),
-		MakeColor(TEXT("PURPLE"),   122,  58, 168),
-		MakeColor(TEXT("TEAL"),      36, 152, 156),
-		MakeColor(TEXT("MAROON"),   124,  34,  48),
-	};
-	return Palette[Index >= 0 && Index < NumClothColors ? Index : 0];
+	static const TArray<FColor> Palette = []
+	{
+		TArray<FColor> P;
+		P.Reserve(NumColors);
+		auto Hue = [](int32 Col, float Saturation, float Value)
+		{
+			return FLinearColor(Col * 360.f / PaletteCols, Saturation, Value).HSVToLinearRGB().ToFColor(false);
+		};
+		for (int32 Row = 0; Row < PaletteRows; ++Row)
+		{
+			for (int32 Col = 0; Col < PaletteCols; ++Col)
+			{
+				const float Along = float(Col) / (PaletteCols - 1);
+				if (Row == 0)
+				{
+					const uint8 Grey = uint8(FMath::RoundToInt(FMath::Lerp(14.f, 250.f, Along)));
+					P.Add(FColor(Grey, Grey, Grey));
+				}
+				else if (Row == SkinRow)
+				{
+					const float At = Along * (NumNaturalSkins - 1);
+					const int32 i = FMath::Min(int32(At), NumNaturalSkins - 2);
+					auto Mix = [&](uint8 A, uint8 B) { return uint8(FMath::RoundToInt(FMath::Lerp(float(A), float(B), At - i))); };
+					const FColor& A = OldSkin[i];
+					const FColor& B = OldSkin[i + 1];
+					P.Add(FColor(Mix(A.R, B.R), Mix(A.G, B.G), Mix(A.B, B.B)));
+				}
+				else if (Row <= 7)
+				{
+					P.Add(Hue(Col, FMath::Lerp(0.2f, 1.f, (Row - 2) / 5.f), 1.f)); // pale .. full
+				}
+				else if (Row <= 13)
+				{
+					P.Add(Hue(Col, 1.f, FMath::Lerp(0.86f, 0.22f, (Row - 8) / 5.f))); // .. dark
+				}
+				else
+				{
+					P.Add(Hue(Col, 0.5f, FMath::Lerp(0.88f, 0.24f, (Row - 14) / 5.f))); // muted
+				}
+			}
+		}
+		return P;
+	}();
+	return Palette[Palette.IsValidIndex(Index) ? Index : 0];
 }
 
-const FCharacterLook::FPaletteColor& FCharacterLook::SkinPalette(int32 Index)
+int32 FCharacterLook::NearestColor(const FColor& To)
 {
-	static const FPaletteColor Palette[NumSkinColors] = {
-		// 9 natural skin tones from very light to very dark
-		MakeColor(TEXT("PORCELAIN"), 246, 218, 198),
-		MakeColor(TEXT("IVORY"),     238, 198, 168),
-		MakeColor(TEXT("PEACH"),     226, 174, 138),
-		MakeColor(TEXT("SAND"),      210, 156, 114),
-		MakeColor(TEXT("OLIVE"),     188, 136,  94),
-		MakeColor(TEXT("CARAMEL"),   166, 110,  72),
-		MakeColor(TEXT("BRONZE"),    138,  86,  54),
-		MakeColor(TEXT("CHESTNUT"),  106,  64,  40),
-		MakeColor(TEXT("ESPRESSO"),   74,  44,  28),
-		// 3 fantasy extras
-		MakeColor(TEXT("ZOMBIE"),    114, 162,  82),
-		MakeColor(TEXT("FROST"),     132, 188, 224),
-		MakeColor(TEXT("DEMON"),     186,  54,  46),
-	};
-	return Palette[Index >= 0 && Index < NumSkinColors ? Index : 2];
+	int32 Best = 0, BestOff = MAX_int32;
+	for (int32 i = 0; i < NumColors; ++i)
+	{
+		const FColor C = PaletteColor(i);
+		const int32 Off = FMath::Square(int32(C.R) - To.R) + FMath::Square(int32(C.G) - To.G) + FMath::Square(int32(C.B) - To.B);
+		if (Off < BestOff)
+		{
+			BestOff = Off;
+			Best = i;
+		}
+	}
+	return Best;
 }
 
-const FCharacterLook::FPaletteColor& FCharacterLook::HelmetPalette(int32 Index)
+FCharacterLook::FWeaponPaletteEntry FCharacterLook::WeaponPalette(int32 Index)
 {
-	static const FPaletteColor Palette[NumHelmetColors] = {
-		MakeColor(TEXT("OLIVE"),     86, 108,  62),
-		MakeColor(TEXT("CHARCOAL"),  48,  52,  58),
-		MakeColor(TEXT("TAN"),      194, 168, 122),
-		MakeColor(TEXT("NAVY"),      44,  74, 132),
-		MakeColor(TEXT("CRIMSON"),  194,  38,  38),
-		MakeColor(TEXT("YELLOW"),   234, 194,  28),
-		MakeColor(TEXT("WHITE"),    232, 234, 236),
-		MakeColor(TEXT("STEEL"),    164, 172, 184),
-		MakeColor(TEXT("ORANGE"),   232, 112,  24),
-		MakeColor(TEXT("FOREST"),    44, 118,  62),
-		MakeColor(TEXT("PURPLE"),   122,  58, 172),
-		MakeColor(TEXT("GOLD"),     218, 172,  52),
-	};
-	return Palette[Index >= 0 && Index < NumHelmetColors ? Index : 0];
-}
-
-const FCharacterLook::FWeaponPaletteEntry& FCharacterLook::WeaponPalette(int32 Index)
-{
-	static const FWeaponPaletteEntry Palette[NumWeaponColors] = {
-		// 0: ORIGINAL (sentinel — weapons keep their untouched original materials)
-		MakeWeaponColor(TEXT("ORIGINAL"),  120, 124, 130, 138,  92,  52, 0.80f, 0.35f),
-		MakeWeaponColor(TEXT("BLACK"),      42,  44,  48,  72,  76,  82, 0.55f, 0.38f),
-		MakeWeaponColor(TEXT("WHITE"),     234, 236, 240,  76,  80,  86, 0.25f, 0.40f),
-		MakeWeaponColor(TEXT("OLIVE"),      92, 118,  66,  54,  58,  46, 0.25f, 0.52f),
-		MakeWeaponColor(TEXT("TAN"),       202, 172, 118,  96,  78,  52, 0.25f, 0.50f),
-		MakeWeaponColor(TEXT("RED"),       208,  38,  36,  52,  50,  54, 0.40f, 0.36f),
-		MakeWeaponColor(TEXT("BLUE"),       42, 118, 224,  62,  72,  88, 0.48f, 0.34f),
-		MakeWeaponColor(TEXT("GOLD"),      238, 186,  46,  84,  56,  32, 0.72f, 0.26f),
-		MakeWeaponColor(TEXT("GREEN"),      62, 206,  72,  46,  56,  48, 0.32f, 0.40f),
-		MakeWeaponColor(TEXT("ORANGE"),    238, 114,  24,  52,  54,  58, 0.35f, 0.38f),
-		MakeWeaponColor(TEXT("PURPLE"),    142,  62, 198,  78,  78,  88, 0.48f, 0.34f),
-		MakeWeaponColor(TEXT("PINK"),      232,  72, 154,  58,  52,  60, 0.32f, 0.38f),
-	};
-	return Palette[Index >= 0 && Index < NumWeaponColors ? Index : 0];
+	// (0 = ORIGINAL never comes here: those weapons keep their own materials.) Grip and stock: dark, with a touch of the colour.
+	const FLinearColor Body = PaletteLinear(FMath::Max(Index, 1) - 1);
+	return { Body, FMath::Lerp(FLinearColor(0.045f, 0.045f, 0.052f), Body, 0.08f), 0.4f, 0.38f };
 }
 
 EWeapon FCharacterLook::PreviewWeapon(int32 Index)
@@ -343,59 +344,38 @@ FCharacterLook FCharacterLook::LoadFromConfig(const FString& IniFilename)
 	{
 		return L;
 	}
-	const FCharacterLook Def = Default();
-	if (IniFilename == GGameUserSettingsIni)
+	const bool bGame = IniFilename == GGameUserSettingsIni;
+	if (bGame && !GConfig)
 	{
-		if (!GConfig)
-		{
-			return L;
-		}
-		auto ReadField = [&](const TCHAR* Key, uint8& Dst, int32 Count, uint8 Fallback)
-		{
-			int32 Val = int32(Fallback);
-			if (GConfig->GetInt(CharacterSection, Key, Val, GGameUserSettingsIni))
-			{
-				Dst = SanitizeField(Val, Count, Fallback);
-			}
-		};
-		ReadField(TEXT("Outfit"), L.Outfit, NumOutfits, Def.Outfit);
-		ReadField(TEXT("TopColor"), L.TopColor, NumClothColors, Def.TopColor);
-		ReadField(TEXT("TrousersColor"), L.TrousersColor, NumClothColors, Def.TrousersColor);
-		ReadField(TEXT("SkinColor"), L.SkinColor, NumSkinColors, Def.SkinColor);
-		ReadField(TEXT("Face"), L.Face, NumFaces, Def.Face);
-		ReadField(TEXT("Mask"), L.Mask, NumMasks, Def.Mask);
-		ReadField(TEXT("Helmet"), L.Helmet, NumHelmets, Def.Helmet);
-		ReadField(TEXT("HelmetColor"), L.HelmetColor, NumHelmetColors, Def.HelmetColor);
-		ReadField(TEXT("WeaponColor"), L.WeaponColor, NumWeaponColors, Def.WeaponColor);
 		return L;
 	}
 	FConfigFile File;
-	File.Read(IniFilename);
-	auto ReadFileField = [&](const TCHAR* Key, uint8& Dst, int32 Count, uint8 Fallback)
+	if (!bGame)
+	{
+		File.Read(IniFilename);
+	}
+	// The number under Key; -1 if there is none (or something else).
+	auto Number = [&](const TCHAR* Key)
 	{
 		FString Str;
-		if (File.GetString(CharacterSection, Key, Str))
-		{
-			const FString Trimmed = Str.TrimStartAndEnd();
-			if (!Trimmed.IsEmpty() && Trimmed.IsNumeric())
-			{
-				Dst = SanitizeField(FCString::Atoi(*Trimmed), Count, Fallback);
-			}
-			else
-			{
-				Dst = Fallback;
-			}
-		}
+		const bool bThere = bGame ? GConfig->GetString(CharacterSection, Key, Str, GGameUserSettingsIni) : File.GetString(CharacterSection, Key, Str);
+		Str.TrimStartAndEndInline();
+		return bThere && !Str.IsEmpty() && Str.IsNumeric() ? FCString::Atoi(*Str) : -1;
 	};
-	ReadFileField(TEXT("Outfit"), L.Outfit, NumOutfits, Def.Outfit);
-	ReadFileField(TEXT("TopColor"), L.TopColor, NumClothColors, Def.TopColor);
-	ReadFileField(TEXT("TrousersColor"), L.TrousersColor, NumClothColors, Def.TrousersColor);
-	ReadFileField(TEXT("SkinColor"), L.SkinColor, NumSkinColors, Def.SkinColor);
-	ReadFileField(TEXT("Face"), L.Face, NumFaces, Def.Face);
-	ReadFileField(TEXT("Mask"), L.Mask, NumMasks, Def.Mask);
-	ReadFileField(TEXT("Helmet"), L.Helmet, NumHelmets, Def.Helmet);
-	ReadFileField(TEXT("HelmetColor"), L.HelmetColor, NumHelmetColors, Def.HelmetColor);
-	ReadFileField(TEXT("WeaponColor"), L.WeaponColor, NumWeaponColors, Def.WeaponColor);
+	if (Number(TEXT("Format")) < SaveFormat)
+	{
+		return FromFirstVersion(Number(TEXT("Outfit")), Number(TEXT("TopColor")), Number(TEXT("TrousersColor")), Number(TEXT("SkinColor")), Number(TEXT("Face")),
+			Number(TEXT("Mask")), Number(TEXT("Helmet")), Number(TEXT("HelmetColor")), Number(TEXT("WeaponColor")));
+	}
+	L.Outfit = SanitizeField(Number(TEXT("Outfit")), NumOutfits, L.Outfit);
+	L.TopColor = SanitizeField(Number(TEXT("TopColor")), NumColors, L.TopColor);
+	L.TrousersColor = SanitizeField(Number(TEXT("TrousersColor")), NumColors, L.TrousersColor);
+	L.SkinColor = SanitizeField(Number(TEXT("SkinColor")), NumColors, L.SkinColor);
+	L.Face = SanitizeField(Number(TEXT("Face")), NumFaces, L.Face);
+	L.Mask = SanitizeField(Number(TEXT("Mask")), NumMasks, L.Mask);
+	L.Helmet = SanitizeField(Number(TEXT("Helmet")), NumHelmets, L.Helmet);
+	L.HelmetColor = SanitizeField(Number(TEXT("HelmetColor")), NumColors, L.HelmetColor);
+	L.WeaponColor = SanitizeField(Number(TEXT("WeaponColor")), NumWeaponColors, L.WeaponColor);
 	return L;
 }
 
@@ -413,6 +393,7 @@ void FCharacterLook::SaveToConfig(const FString& IniFilename) const
 		{
 			return;
 		}
+		GConfig->SetInt(CharacterSection, TEXT("Format"), SaveFormat, GGameUserSettingsIni);
 		GConfig->SetInt(CharacterSection, TEXT("Outfit"), int32(C.Outfit), GGameUserSettingsIni);
 		GConfig->SetInt(CharacterSection, TEXT("TopColor"), int32(C.TopColor), GGameUserSettingsIni);
 		GConfig->SetInt(CharacterSection, TEXT("TrousersColor"), int32(C.TrousersColor), GGameUserSettingsIni);
@@ -427,6 +408,7 @@ void FCharacterLook::SaveToConfig(const FString& IniFilename) const
 	}
 	FConfigFile File;
 	File.Read(IniFilename);
+	File.SetString(CharacterSection, TEXT("Format"), *FString::FromInt(SaveFormat));
 	File.SetString(CharacterSection, TEXT("Outfit"), *FString::FromInt(C.Outfit));
 	File.SetString(CharacterSection, TEXT("TopColor"), *FString::FromInt(C.TopColor));
 	File.SetString(CharacterSection, TEXT("TrousersColor"), *FString::FromInt(C.TrousersColor));
@@ -535,35 +517,52 @@ FBox2D FCharacterPageLayout::TabRect(int32 TabIndex) const
 
 FBox2D FCharacterPageLayout::OutfitButton(int32 Index) const
 {
-	const int32 I = FMath::Clamp(Index, 0, FCharacterLook::NumOutfits - 1);
-	const int32 Row = I / 3;
-	const int32 Col = I % 3;
-	const int32 InRow = Row == 0 ? 3 : 2;
-	return GridCell(174.f, 3, Row, Col, InRow, 96.f, 14.f, 12.f);
+	const int32 N = FCharacterLook::NumOutfits;
+	return GridCell(174.f, N, 0, FMath::Clamp(Index, 0, N - 1), N, 96.f, 10.f, 0.f);
 }
 
-FBox2D FCharacterPageLayout::TopColorSwatch(int32 Index) const
+FBox2D FCharacterPageLayout::ClothButton(int32 Index) const
 {
-	const int32 I = FMath::Clamp(Index, 0, FCharacterLook::NumClothColors - 1);
-	return GridCell(430.f, 6, I / 6, I % 6, 6, 96.f, 12.f, 12.f);
+	return GridCell(286.f, 2, 0, FMath::Clamp(Index, 0, 1), 2, 96.f, 14.f, 0.f);
 }
 
-FBox2D FCharacterPageLayout::TrousersColorSwatch(int32 Index) const
+FBox2D FCharacterPageLayout::PaletteRect(ECharacterTab Tab) const
 {
-	const int32 I = FMath::Clamp(Index, 0, FCharacterLook::NumClothColors - 1);
-	return GridCell(686.f, 6, I / 6, I % 6, 6, 96.f, 12.f, 12.f);
+	float Top = 0.f;
+	switch (Tab)
+	{
+	case ECharacterTab::Outfit: Top = 398.f; break;
+	case ECharacterTab::Skin: Top = 196.f; break;
+	case ECharacterTab::Helmet: Top = 324.f; break;
+	case ECharacterTab::Weapon: Top = 398.f; break;
+	default: return FBox2D(ForceInit);
+	}
+	return FBox2D(FVector2D(PanelRect.Min.X, Top * Scale), FVector2D(PanelRect.Max.X, 928.f * Scale));
 }
 
-FBox2D FCharacterPageLayout::SkinColorSwatch(int32 Index) const
+FBox2D FCharacterPageLayout::PaletteCell(const FBox2D& Palette, int32 Index)
 {
-	const int32 I = FMath::Clamp(Index, 0, FCharacterLook::NumSkinColors - 1);
-	return GridCell(210.f, 4, I / 4, I % 4, 4, 126.f, 16.f, 18.f);
+	const FVector2D Cell = Palette.GetSize() / FVector2D(FCharacterLook::PaletteCols, FCharacterLook::PaletteRows);
+	const FVector2D Min = Palette.Min + Cell * FVector2D(Index % FCharacterLook::PaletteCols, Index / FCharacterLook::PaletteCols);
+	return FBox2D(Min, Min + Cell);
+}
+
+int32 FCharacterPageLayout::PaletteIndexAt(const FBox2D& Palette, const FVector2D& Pos)
+{
+	if (!Palette.bIsValid || !Palette.IsInsideOrOn(Pos))
+	{
+		return INDEX_NONE;
+	}
+	const FVector2D At = (Pos - Palette.Min) / Palette.GetSize();
+	const int32 Col = FMath::Min(int32(At.X * FCharacterLook::PaletteCols), FCharacterLook::PaletteCols - 1);
+	const int32 Row = FMath::Min(int32(At.Y * FCharacterLook::PaletteRows), FCharacterLook::PaletteRows - 1);
+	return Row * FCharacterLook::PaletteCols + Col;
 }
 
 FBox2D FCharacterPageLayout::FaceButton(int32 Index) const
 {
 	const int32 I = FMath::Clamp(Index, 0, FCharacterLook::NumFaces - 1);
-	return GridCell(220.f, 4, I / 4, I % 4, 4, 130.f, 14.f, 18.f);
+	return GridCell(220.f, 4, I / 4, I % 4, FMath::Min(4, FCharacterLook::NumFaces - I / 4 * 4), 130.f, 14.f, 18.f);
 }
 
 FBox2D FCharacterPageLayout::MaskButton(int32 Index) const
@@ -574,29 +573,19 @@ FBox2D FCharacterPageLayout::MaskButton(int32 Index) const
 
 FBox2D FCharacterPageLayout::HelmetButton(int32 Index) const
 {
-	const int32 I = FMath::Clamp(Index, 0, FCharacterLook::NumHelmets - 1);
-	const int32 Row = I / 3;
-	const int32 Col = I % 3;
-	const int32 InRow = Row == 0 ? 3 : 2;
-	return GridCell(174.f, 3, Row, Col, InRow, 96.f, 14.f, 12.f);
-}
-
-FBox2D FCharacterPageLayout::HelmetColorSwatch(int32 Index) const
-{
-	const int32 I = FMath::Clamp(Index, 0, FCharacterLook::NumHelmetColors - 1);
-	return GridCell(446.f, 6, I / 6, I % 6, 6, 100.f, 12.f, 14.f);
-}
-
-FBox2D FCharacterPageLayout::WeaponColorSwatch(int32 Index) const
-{
-	const int32 I = FMath::Clamp(Index, 0, FCharacterLook::NumWeaponColors - 1);
-	return GridCell(180.f, 6, I / 6, I % 6, 6, 102.f, 12.f, 14.f);
+	const int32 N = FCharacterLook::NumHelmets;
+	return GridCell(174.f, N, 0, FMath::Clamp(Index, 0, N - 1), N, 96.f, 10.f, 0.f);
 }
 
 FBox2D FCharacterPageLayout::WeaponPreviewButton(int32 Index) const
 {
-	const int32 I = FMath::Clamp(Index, 0, FCharacterLook::NumPreviewWeapons - 1);
-	return GridCell(496.f, 4, 0, I, 4, 100.f, 14.f, 0.f);
+	const int32 N = FCharacterLook::NumPreviewWeapons;
+	return GridCell(174.f, N, 0, FMath::Clamp(Index, 0, N - 1), N, 96.f, 14.f, 0.f);
+}
+
+FBox2D FCharacterPageLayout::WeaponOriginalButton() const
+{
+	return GridCell(286.f, 2, 0, 0, 1, 96.f, 14.f, 0.f);
 }
 
 TArray<FBox2D> FCharacterPageLayout::AllButtonsOnTab(ECharacterTab Tab) const
@@ -609,15 +598,17 @@ TArray<FBox2D> FCharacterPageLayout::AllButtonsOnTab(ECharacterTab Tab) const
 	{
 		Out.Add(TabRect(t));
 	}
+	if (const FBox2D Palette = PaletteRect(Tab); Palette.bIsValid)
+	{
+		Out.Add(Palette);
+	}
 	switch (Tab)
 	{
 	case ECharacterTab::Outfit:
 		for (int32 i = 0; i < FCharacterLook::NumOutfits; ++i) Out.Add(OutfitButton(i));
-		for (int32 i = 0; i < FCharacterLook::NumClothColors; ++i) Out.Add(TopColorSwatch(i));
-		for (int32 i = 0; i < FCharacterLook::NumClothColors; ++i) Out.Add(TrousersColorSwatch(i));
+		for (int32 i = 0; i < 2; ++i) Out.Add(ClothButton(i));
 		break;
 	case ECharacterTab::Skin:
-		for (int32 i = 0; i < FCharacterLook::NumSkinColors; ++i) Out.Add(SkinColorSwatch(i));
 		break;
 	case ECharacterTab::Face:
 		for (int32 i = 0; i < FCharacterLook::NumFaces; ++i) Out.Add(FaceButton(i));
@@ -627,10 +618,9 @@ TArray<FBox2D> FCharacterPageLayout::AllButtonsOnTab(ECharacterTab Tab) const
 		break;
 	case ECharacterTab::Helmet:
 		for (int32 i = 0; i < FCharacterLook::NumHelmets; ++i) Out.Add(HelmetButton(i));
-		for (int32 i = 0; i < FCharacterLook::NumHelmetColors; ++i) Out.Add(HelmetColorSwatch(i));
 		break;
 	case ECharacterTab::Weapon:
-		for (int32 i = 0; i < FCharacterLook::NumWeaponColors; ++i) Out.Add(WeaponColorSwatch(i));
+		Out.Add(WeaponOriginalButton());
 		for (int32 i = 0; i < FCharacterLook::NumPreviewWeapons; ++i) Out.Add(WeaponPreviewButton(i));
 		break;
 	default:

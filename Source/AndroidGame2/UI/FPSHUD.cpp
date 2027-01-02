@@ -3783,6 +3783,10 @@ FBox2D AFPSHUD::SliderGrab(int32 i) const
 
 bool AFPSHUD::IsSliderAt(const FVector2D& ScreenPos) const
 {
+	if (bMenuVisible && Screen == EMenuScreen::CharacterCreator && FCharacterPageLayout::PaletteIndexAt(CharacterPaletteRect, ScreenPos) != INDEX_NONE)
+	{
+		return true; // (a finger can be dragged over the colours)
+	}
 	for (int32 i = 0; i < int32(ESlider::Count); ++i)
 	{
 		if (SliderTracks[i].bIsValid && SliderGrab(i).IsInsideOrOn(ScreenPos))
@@ -3798,6 +3802,10 @@ bool AFPSHUD::DragSlider(const FVector2D& ScreenPos)
 	if (!bMenuVisible)
 	{
 		return false;
+	}
+	if (PickCharacterColor(ScreenPos))
+	{
+		return true;
 	}
 	FGameSettings& S = FGameSettings::Get();
 	for (int32 i = 0; i < int32(ESlider::Count); ++i)

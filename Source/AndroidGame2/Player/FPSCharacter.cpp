@@ -332,13 +332,13 @@ void AFPSCharacter::ApplyHeldWeapon()
 	}
 }
 
-void AFPSCharacter::ApplyViewModelWeaponColor(uint8 WeaponColor)
+void AFPSCharacter::ApplyViewModelWeaponColor(uint16 WeaponColor)
 {
 	if (!bMultiplayer && !bNetworked)
 	{
 		return; // single-player modes don't change
 	}
-	const uint8 CleanColor = WeaponColor < FCharacterLook::NumWeaponColors ? WeaponColor : 0;
+	const uint16 CleanColor = WeaponColor < FCharacterLook::NumWeaponColors ? WeaponColor : 0;
 	if (AppliedViewWeaponColor == CleanColor || WeaponRoots.Num() == 0)
 	{
 		return;

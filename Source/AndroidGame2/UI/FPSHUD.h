@@ -101,14 +101,12 @@ enum class EMenuButton : uint8
 	MultiCharacter,  // multiplayer screen: open Create a Character page
 	CharTab,         // Create a Character: Index = ECharacterTab
 	CharOutfit,      // Create a Character: Index = outfit
-	CharTopColor,    // Create a Character: Index = top cloth colour
-	CharTrousersColor,// Create a Character: Index = trousers cloth colour
-	CharSkinColor,   // Create a Character: Index = skin colour
+	CharTopColor,    // Create a Character: the palette colours the top
+	CharTrousersColor,// Create a Character: the palette colours the trousers
 	CharFace,        // Create a Character: Index = face
 	CharMask,        // Create a Character: Index = mask (0 = none)
 	CharHelmet,      // Create a Character: Index = helmet style
-	CharHelmetColor, // Create a Character: Index = helmet colour
-	CharWeaponColor, // Create a Character: Index = weapon colour (0 = original)
+	CharWeaponColor, // Create a Character: the weapon as it is (ORIGINAL)
 	CharPreviewWeapon,// Create a Character: Index = preview weapon (0..3)
 	CharRandom,      // Create a Character: randomize look
 	CharZoomToggle,  // Create a Character: toggle Full Body / Close Up
@@ -145,6 +143,8 @@ public:
 	ECharacterTab CharacterTab = ECharacterTab::Outfit;
 	int32 CharacterPreviewWeaponIdx = 0;
 	bool bCharacterCloseUp = false;
+	/** OUTFIT: the palette colours the trousers, else the top. */
+	bool bCharacterTrousers = false;
 	/** Does this button begin a new game of the Lake or Castle Defence? Then the DIFFICULTY screen comes first. Other modes are always
 	 *  at the default (user's wish); bModeHasDifficulty = ALakeGameMode::HasDifficulty (PLAY AGAIN starts the mode being played). */
 	static bool AsksDifficulty(EMenuButton Button, bool bModeHasDifficulty);
@@ -289,7 +289,6 @@ private:
 	void DrawMultiScreen();
 	/** Multiplayer Create a Character screen (UI/FPSHUDCharacter.cpp). */
 	void DrawCharacterCreator();
-	void DrawColorSwatch(const FBox2D& Rect, const FColor& SwatchColor, EMenuButton Which, int32 Index, bool bSelected, const TCHAR* Label = nullptr, bool bOriginalSplit = false);
 	/** This phone's address on the Wi-Fi (looked up once a few seconds). */
 	/** SURVIVAL: the square field instead of the lake map, the player's dot and the creatures blinking on it. */
 	void DrawSurvivalMap(const class ALakeGameMode* GM, const class AFPSCharacter* C);
@@ -348,6 +347,10 @@ private:
 	float DifficultyBefore = 0.f, EnemyCountBefore = 0.f, MoneyBefore = 0.f;
 	FBox2D PauseRect = FBox2D(ForceInit);
 	FBox2D CharacterStageRect = FBox2D(ForceInit);
+	/** The 20 x 20 colours as drawn last (invalid: not on the screen). */
+	FBox2D CharacterPaletteRect = FBox2D(ForceInit);
+	bool PickCharacterColor(const FVector2D& ScreenPos);
+	void DrawPalette(const FBox2D& Rect, int32 Selected);
 	EMenuScreen Screen = EMenuScreen::None;
 	FString Typed;
 	bool bShift = true;

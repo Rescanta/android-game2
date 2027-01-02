@@ -438,9 +438,9 @@ private:
 	void SyncHeldWeapon();
 	void ApplyCharacterLook();
 	void ApplyHeldWeapon();
-	void ApplyViewModelWeaponColor(uint8 WeaponColor);
+	void ApplyViewModelWeaponColor(uint16 WeaponColor);
 	bool bLocalLookSynced = false;
-	uint8 AppliedViewWeaponColor = 0;
+	uint16 AppliedViewWeaponColor = 0;
 	/** Joined phone: our shot hit this enemy; the host deals the damage (bHead: a headshot, x2). */
 	UFUNCTION(Server, Reliable)
 	void ServerHitEnemy(AEnemyBase* Enemy, float Damage, FVector_NetQuantizeNormal Dir, bool bHead);
