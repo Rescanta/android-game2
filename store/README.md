@@ -92,7 +92,7 @@ The service also sent ready-made answers. Don't paste them as they are: they say
 
 (How you found your testers: say that a paid testing service was used. Add friends or other players only if there were any.)
 
-The test goes on while you wait, and testers get every update, so new things (multiplayer too) can still be tested. They won't find multiplayer by themselves: it is in EXTRAS > SURVIVAL, locked until mission 4 is beaten and then 21 more days, or the test card purchase. Tell them how to get there, and that two phones are needed.
+The test goes on while you wait, and testers get every update, so new things (multiplayer too) can still be tested. They won't find multiplayer by themselves: it is EXTRAS > MULTIPLAYER, locked until mission 4 is beaten and then 21 more days, or the test card purchase. Tell them how to get there, and that two phones are needed.
 
 ## Every update (testers get it by themselves)
 1. Commit, then `tools/build-aab.sh` (the number goes up by itself) and `tools/check-aab.sh`.
@@ -104,6 +104,6 @@ When something in the game is renamed or a paid part changes, also check: the st
 
 ## New pictures and trailer
     KEEP=1 tools/trailer.sh; KEEP=1 FRAMES=14 tools/trailer.sh banner_mg banner_wide     (the game plays its scenes by itself)
-    SHOTS_MAP="/Game/Maps/Lake?Castle" SHOTS_W=1920 SHOTS_H=1080 tools/shots.sh -storebuild -shots=75     (for banner.png)
+    SHOTS_MAP="/Game/Maps/Lake?Castle" SHOTS_W=1920 SHOTS_H=1080 tools/shots.sh -storebuild -shots=75     (for banner.png and the fire breather)
     tools/art/store_graphics.py        (from Saved/StoreFrames: screenshots/, banner.png, banner_giant.png)
     tools/art/gen_music.py DIR S_Music_Lake && tools/art/trailer.py DIR/S_Music_Lake.wav

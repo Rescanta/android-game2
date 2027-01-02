@@ -2,7 +2,7 @@
 """Google Play pictures into store/: icon.png (512x512), banner_giant.png + banner.png (1024x500, no alpha; the giant, or the
 logo + the fire breather) and screenshots/ (1920x1080). Made from
   KEEP=1 tools/trailer.sh; KEEP=1 FRAMES=14 tools/trailer.sh banner_mg banner_wide     (frames of the scenes the game plays by itself)
-  SHOTS_MAP="/Game/Maps/Lake?Castle" SHOTS_W=1920 SHOTS_H=1080 tools/shots.sh -storebuild -shots=75     (for banner.png)
+  SHOTS_MAP="/Game/Maps/Lake?Castle" SHOTS_W=1920 SHOTS_H=1080 tools/shots.sh -storebuild -shots=75     (for banner.png and the fire breather)
 copied together to Saved/StoreFrames."""
 import sys
 from pathlib import Path
@@ -14,7 +14,7 @@ from gen_logo import add_white_outline, remove_white_bg
 ROOT = Path(__file__).resolve().parents[2]
 SHOTS, OUT = ROOT / "Saved/StoreFrames", ROOT / "store"
 # name of the file, picture
-SCREENS = [("giant", "banner_mg/f_00000"), ("fire_breather", "fire/f_00075")]  # only 2 for now (user's wish)
+SCREENS = [("giant", "banner_mg/f_00000"), ("fire_breather", "75b_castle_fire_breather_front")]  # only 2 for now (user's wish)
 
 logo = Image.open(ROOT / "SourceArt/MapPreviews/T_GameLogo.png").convert("RGBA")
 logo = logo.crop(logo.getchannel("A").getbbox())

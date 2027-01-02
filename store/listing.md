@@ -17,7 +17,7 @@
     THE LAKE
     • 14 missions, each with its own monsters to beat, and two bosses at the end
     • Fight all the way round a big lake, in the house, in the woods and in a big old castle you can climb to the top
-    • Choose one special item: a gun that confuses monsters, a wire that pulls you through the air, boots for double jumps and more
+    • Choose one special item: a gun that confuses monsters, a wire that pulls you through the air, boots for double jumps, landmines, exploding barrels and more
     • A hut on chicken legs that really walks
     • Don't swim: something lives in the water
     • Morning, noon, sunset and night, with fires and your own torch
@@ -28,17 +28,18 @@
     • A giant that breaks the castle gate, and black flyers with burning heads that breathe fire
 
     SURVIVAL
-    • Two more maps, Fog and Ruins: how long can you last?
-    • Two huge castles to explore, no enemies there yet
-    • Opens when you beat day 3 in the castle
+    • Five maps: Fog, Ruins, Grand Castle, Big Castle and Nothingness. How long can you last?
+    • Grand Castle: five floors and a roof full of monsters, more points the higher you climb
+    • Nothingness is open at once, the others when you beat day 3 in Castle Defence
 
     LABYRINTH
-    • 38 mazes without a minimap, from a quick warm-up to really lost
+    • 48 mazes without a minimap, from a quick warm-up to really lost
     • The longer you take, the stronger the monsters inside
 
     MULTIPLAYER
     • Two phones, one team, over the internet or on the same Wi-Fi
     • Join anybody's open game with one tap, or play privately with a 6-digit code
+    • Survival, Castle Defence and the Labyrinth for two, with a character you dress yourself
 
     WEAPONS
     • Pistol, shotgun, sniper rifle, machine gun, laser, electricity gun, rockets, grenades, C4, dynamite and even a gun that builds walls
@@ -52,14 +53,14 @@
 **Text for "What's new"** (max 500, paste it with the `<en-US>` lines; for the next update write what changed since the version testers have)
 
     <en-US>
-    • New game mode: LABYRINTH, 38 mazes with monsters inside
-    • 14 lake missions, all with new waves of monsters
+    • MULTIPLAYER for two, over the internet or Wi-Fi, with your own character (in EXTRAS)
+    • TUTORIAL for new players, and a button to rate the game
+    • New mode: LABYRINTH, 48 mazes with monsters
+    • SURVIVAL: 5 maps, with fights in two huge castles
+    • 14 lake missions with new waves
+    • New special items: landmines and barrels
+    • New trees and fog, better aiming, faster on weak phones
     • EXTRAS appear after mission 4: free 21 days later, or buy at once
-    • Monsters move, fight and hold their weapons more naturally
-    • Shots hit exactly what you see
-    • Two free guns near the start, more health in the shop
-    • Faster on weak phones: 360p, adaptive resolution, more graphics settings
-    • Two big castles to explore (no enemies there yet)
     Thank you for testing!
     </en-US>
 
