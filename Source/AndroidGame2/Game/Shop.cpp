@@ -61,6 +61,11 @@ bool Shop::IsMaxed(EUpgrade Upgrade, int32 Level)
 	return bCapped && Level >= MaxCappedLevel;
 }
 
+bool Shop::HasMaxLevel(EWeapon Weapon, EUpgrade Upgrade, bool bDamageCapped)
+{
+	return IsMaxed(Upgrade, MaxCappedLevel) || (bDamageCapped && Upgrade == EUpgrade::Damage && Weapon != EWeapon::WallGun);
+}
+
 const TCHAR* Shop::UpgradeName(EUpgrade Upgrade)
 {
 	switch (Upgrade)
@@ -282,7 +287,7 @@ const TCHAR* Shop::ResultText(EResult Result)
 	}
 }
 
-Shop::EResult Shop::Upgrade(FArsenal& Arsenal, int32 Slot, EUpgrade Upgrade, int32& Money)
+Shop::EResult Shop::Upgrade(FArsenal& Arsenal, int32 Slot, EUpgrade Upgrade, int32& Money, bool bDamageCapped)
 {
 	if (!Arsenal.CanUpgrade())
 	{
@@ -295,7 +300,7 @@ Shop::EResult Shop::Upgrade(FArsenal& Arsenal, int32 Slot, EUpgrade Upgrade, int
 	}
 	FWeaponUpgrades Levels = Arsenal.GetUpgrades(W);
 	const int32 Level = Levels.Get(Upgrade);
-	if (IsMaxed(Upgrade, Level))
+	if (HasMaxLevel(W, Upgrade, bDamageCapped) && Level >= MaxCappedLevel)
 	{
 		return EResult::Maxed;
 	}

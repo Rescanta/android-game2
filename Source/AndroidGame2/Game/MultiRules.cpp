@@ -94,12 +94,12 @@ FArsenal MultiRules::StartingArsenal()
 	return A;
 }
 
-void MultiRules::KeepUnlimitedFull(FArsenal& Arsenal)
+void MultiRules::KeepUnlimitedFull(FArsenal& Arsenal, bool bShotgunToo)
 {
 	for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
 	{
 		const EWeapon W = Arsenal.GetWeaponInSlot(i);
-		if (W == NoWeapon || !IsUnlimited(W))
+		if (W == NoWeapon || !IsUnlimited(W, bShotgunToo))
 		{
 			continue;
 		}

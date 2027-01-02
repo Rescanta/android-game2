@@ -68,7 +68,7 @@ public:
 	 *  bStartShop is false (a game being loaded). */
 	void StartNewGame(bool bStartShop = true);
 	/** SURVIVAL (main menu): the map reloads as the flat field in fog ("?Survival") and a survival game starts. */
-	void StartSurvival();
+	void StartSurvival(bool bOnNothingness = false);
 	/** SURVIVAL 2 (main menu): shattered ruined arena ("?Survival2"), 6 spear enemies/wave, shop before wave 1 & after each wave, 0 EUR start, no allies. */
 	void StartSurvival2();
 	/** GRAND CASTLE (Survival map): endless survival for the highest score in a castle of 4 storeys ("?GrandCastle", GrandSurvivalRules). */
@@ -87,7 +87,7 @@ public:
 	/** Plays a locked level and takes the day's go (saved at once). False = it was taken already. */
 	bool StartLockedLabyrinthLevel(int32 Level);
 	/** The page of the level grid to show first. */
-	int32 GetLabyrinthPage() const { return LabyrinthRules::PageToShow(bLabyrinth ? LabyrinthLevel : 0, LabyrinthHighestReached, LabyrinthOpened, LabyrinthBestTimes); }
+	int32 GetLabyrinthPage() const { return LabyrinthRules::PageToShow(bLabyrinth ? LabyrinthLevel : 0, LabyrinthHighestReached, LabyrinthOpened, GetLabyrinthsBeaten()); }
 	bool AreAllLabyrinthLevelsOpen() const { return LabyrinthRules::AreAllUnlocked(LabyrinthHighestReached, LabyrinthOpened); }
 	/** The secret code: every level open for good (saved at once), no records. False = another code. */
 	bool ApplyLabyrinthCode(const FString& Typed);
@@ -115,8 +115,13 @@ public:
 	static void LayCastlePickups(UWorld* World);
 	/** The joined phone: the labyrinth two have just got out of is beaten there too. */
 	static void RecordJoinedEscape(int32 Level, double Seconds);
-	/** Most creatures killed together in one multiplayer game (kept with the saves). */
+	/** Most creatures killed together in one multiplayer game, on any map / on that one (kept with the saves). */
 	int32 GetMultiBest() const { return MultiBest; }
+	int32 GetMultiBestOn(MultiRules::EMap Map) const { return MultiMapKills.FindRef(MultiRules::Get(Map).Option); }
+	/** "1 PLAYER: 42 kills" / "2 PLAYERS: -": the record on that map, alone or by two (every map's card shows both). */
+	FString GetRecordLine(MultiRules::EMap Map, bool bTwoPlayers) const;
+	/** This phone's records, as if they had been played (pictures only, nothing is saved). */
+	void SetRecordsForShots();
 	/** Multiplayer: still waiting for player 2. */
 	bool IsWaitingForPlayer() const { return bMulti && bMultiWaiting; }
 	/** This is a survival game (waves of 6 melee spear creatures, shop every 6 levels, highscore = kills). */
@@ -175,9 +180,13 @@ public:
 	bool IsLabyrinth() const { return bLabyrinth; }
 	int32 GetLabyrinthLevel() const { return LabyrinthLevel; }
 	int32 GetLabyrinthHighestReached() const { return LabyrinthRules::NormalizeReached(LabyrinthHighestReached); }
-	int32 GetLabyrinthLevelsBeaten() const { return LabyrinthRules::NumBeaten(LabyrinthBestTimes); }
-	int32 GetLabyrinthScore() const { return LabyrinthRules::TotalScore(LabyrinthBestTimes); }
+	int32 GetLabyrinthLevelsBeaten() const { return LabyrinthRules::NumBeaten(GetLabyrinthsBeaten()); }
+	int32 GetLabyrinthScore() const { return LabyrinthRules::TotalScore(GetLabyrinthsBeaten()); }
+	/** The best time of one player alone / of two together (0 = not beaten that way). */
 	double GetLabyrinthBestTime(int32 Level) const { return LabyrinthRules::BestTimeFor(LabyrinthBestTimes, Level); }
+	double GetLabyrinthTimeForTwo(int32 Level) const { return LabyrinthTimesForTwo.FindRef(LabyrinthRules::MazeOf(Level)); }
+	/** What was beaten, alone or by two. */
+	TArray<double> GetLabyrinthsBeaten() const { return LabyrinthRules::BeatenBy1Or2(LabyrinthBestTimes, LabyrinthTimesForTwo); }
 	double GetLabyrinthElapsed() const { return LabyrinthElapsed; }
 	/** What the labyrinth has just told the player ("RED KEY!", "LOCKED ..."), empty = nothing; Key = its colour (-1 = white). */
 	const FString& GetLabyrinthMessage() const { return LabyrinthMessage; }
@@ -228,7 +237,11 @@ public:
 	void GoToTutorialStep(TutorialRules::EStep Step);
 	int32 GetTestKilled() const { return TestKilled; }
 	/** Most creatures killed in one survival game (kept with the saves). */
-	int32 GetSurvivalBest() const { return SurvivalBest; }
+	int32 GetSurvivalBest() const { return bNothingness ? NothingnessBest : SurvivalBest; }
+	/** ... on the plain square instead of in the fog: no shop and no money, but the weapons of two (MultiRules::StartingArsenal), full again every wave. */
+	bool IsNothingness() const { return bNothingness; }
+	/** FOG alone: no weapon's DAMAGE goes past level 5 (user's wish). */
+	bool IsDamageCapped() const { return bSurvival && !bNothingness && !bMulti; }
 	/** Most spear enemies killed in one Survival 2 run (kept with the saves). */
 	int32 GetSurvival2Best() const { return Survival2Best; }
 	/** Castle Defence: current wave (1..54, the last one started; 0 before the first), the day (1..9), seconds of the
@@ -588,6 +601,7 @@ private:
 	ELakeMatchState MatchState = ELakeMatchState::Menu;
 	bool bAutoStart = false;
 	bool bSurvival = false;
+	bool bNothingness = false; // (with bSurvival)
 	bool bSurvival2 = false;
 	bool bGrandCastle = false;
 	bool bBigCastle = false;
@@ -598,6 +612,7 @@ private:
 	int32 LabyrinthHighestReached = 1;
 	int32 LabyrinthHighestBeaten = 0;
 	TArray<double> LabyrinthBestTimes;
+	TMap<int32, double> LabyrinthTimesForTwo; // by maze
 	TArray<int32> LabyrinthOpened;
 	int32 LabyrinthLockedPlayDay = 0;
 	bool bLabyrinthOpenedLocked = false;
@@ -640,11 +655,13 @@ private:
 	FLowHealthRegen MultiRegen[MultiRules::MaxPlayers];
 	float MultiWaitTime = 0.f;
 	int32 MultiBest = 0;
+	TMap<FString, int32> MultiMapKills;
 	TestRules::FTestConfig TestConfig;
 	TArray<TestRules::FTestSpawn> TestSpawnQueue;
 	float TestSpawnDelay = 0.f;
 	int32 TestKilled = 0;
 	int32 SurvivalBest = 0;
+	int32 NothingnessBest = 0;
 	int32 Survival2Best = 0;
 	GrandSurvival::FRun GrandRun;
 	GrandSurvival::FRecord GrandBest;

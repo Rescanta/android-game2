@@ -173,6 +173,35 @@ bool LabyrinthRules::RecordEscape(int32& InOutHighestReached, int32& InOutHighes
 	return bNewBest;
 }
 
+bool LabyrinthRules::OfferTimeForTwo(TMap<int32, double>& InOutTimes, int32 Level, double Seconds)
+{
+	if (Level < 1 || Level > TotalLevels || Seconds <= 0.0)
+	{
+		return false;
+	}
+	double& Best = InOutTimes.FindOrAdd(MazeOf(Level));
+	if (Best > 0.0 && Seconds >= Best)
+	{
+		return false;
+	}
+	Best = Seconds;
+	return true;
+}
+
+TArray<double> LabyrinthRules::BeatenBy1Or2(const TArray<double>& BestTimes, const TMap<int32, double>& TimesForTwo)
+{
+	TArray<double> Out = BestTimes;
+	Out.SetNumZeroed(FMath::Max(Out.Num(), TotalLevels));
+	for (int32 Level = 1; Level <= TotalLevels; ++Level)
+	{
+		if (Out[Level - 1] <= 0.0)
+		{
+			Out[Level - 1] = TimesForTwo.FindRef(MazeOf(Level));
+		}
+	}
+	return Out;
+}
+
 int32 LabyrinthRules::NumBeaten(const TArray<double>& BestTimes)
 {
 	int32 Beaten = 0;

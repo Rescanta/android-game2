@@ -84,9 +84,11 @@ namespace MultiRules
 	/** The weapons both players have: pistol, knife, shotgun, wall gun (pistol in hand). */
 	FArsenal StartingArsenal();
 	/** The pistol never runs out: its reserve is kept full. */
-	inline bool IsUnlimited(EWeapon Weapon) { return Weapon == EWeapon::Pistol; }
+	inline bool IsUnlimited(EWeapon Weapon, bool bShotgunToo = false) { return Weapon == EWeapon::Pistol || (bShotgunToo && Weapon == EWeapon::Shotgun); }
+	/** On NOTHINGNESS, alone or by two, the shotgun never runs out either (user's wish). */
+	inline bool IsShotgunUnlimited(EMap Map) { return Map == EMap::Nothingness; }
 	/** Tops the pistol's reserve back up (called every frame). */
-	void KeepUnlimitedFull(FArsenal& Arsenal);
+	void KeepUnlimitedFull(FArsenal& Arsenal, bool bShotgunToo = false);
 	/** The ammo text of the HUD: an unlimited gun shows only its magazine ("12"), the rest "12 / 228". */
 	FString AmmoText(const FRifleState& State, bool bUnlimited);
 

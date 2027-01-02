@@ -172,6 +172,11 @@ namespace LabyrinthRules
 	ANDROIDGAME2_API bool RecordEscape(int32& InOutHighestReached, int32& InOutHighestBeaten,
 		TArray<double>& InOutBestTimes, TArray<int32>& InOutOpened, int32 Level, double Seconds);
 
+	/** Times of escapes by two, by MAZE (a maze keeps its number, so these never need sorting): keeps the faster one. True = a new record. */
+	ANDROIDGAME2_API bool OfferTimeForTwo(TMap<int32, double>& InOutTimes, int32 Level, double Seconds);
+	/** BestTimes with the levels only beaten by two filled in: what counts as beaten (score, page, colour of the box). */
+	ANDROIDGAME2_API TArray<double> BeatenBy1Or2(const TArray<double>& BestTimes, const TMap<int32, double>& TimesForTwo);
+
 	/** How many different levels have been beaten. */
 	ANDROIDGAME2_API int32 NumBeaten(const TArray<double>& BestTimes);
 }

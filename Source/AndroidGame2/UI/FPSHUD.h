@@ -269,7 +269,7 @@ private:
 	void DrawMultiMaps();
 	void DrawOpenGames();
 	/** One map to choose: a picture with a line of text on it and its name under it (a tap = Which / Index). */
-	void DrawMapCard(const FBox2D& Card, const TCHAR* Texture, const FString& Name, const FString& Line, bool bOpen, EMenuButton Which, int32 Index, float NameScale, float LineScale);
+	void DrawMapCard(const FBox2D& Card, const TCHAR* Texture, const FString& Name, const FString& Line, bool bOpen, EMenuButton Which, int32 Index, float NameScale, float LineScale, const FString& Line2 = FString());
 	/** Store version: LOCKED (last days + EXTRAS), the countdown and the payment button (DayLock). */
 	void DrawExtrasLocked();
 	/** Store version: the privacy policy in short (store/privacy-policy.html is the full one). */

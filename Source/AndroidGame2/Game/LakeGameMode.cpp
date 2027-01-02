@@ -182,6 +182,7 @@ void ALakeGameMode::InitGame(const FString& MapName, const FString& Options, FSt
 			LabyrinthLevel = LabyrinthRules::LevelOf(FMath::Clamp(MultiRules::MazeFromOption(Option), 1, LabyrinthRules::TotalLevels));
 		}
 	}
+	bNothingness = bSurvival && !bMulti && UGameplayStatics::HasOption(Options, TEXT("Nothingness"));
 	bMultiWaiting = bMulti;
 	bInternet = bMulti && UGameplayStatics::HasOption(Options, TEXT("Internet"));
 	bPublic = bMulti && UGameplayStatics::HasOption(Options, TEXT("Public"));
@@ -220,7 +221,9 @@ void ALakeGameMode::BeginPlay()
 		Highscore.Score = Saves->BestScore;
 		Highscore.Level = Saves->BestScoreLevel;
 		SurvivalBest = Saves->BestSurvivalKills;
+		NothingnessBest = Saves->BestNothingnessKills;
 		MultiBest = Saves->BestMultiKills;
+		MultiMapKills = Saves->MultiMapKills;
 		MultiCastleBest = Saves->BestMultiCastleDay;
 		Survival2Best = Saves->BestSurvival2Kills;
 		GrandBest = { Saves->BestGrandCastleScore, Saves->BestGrandCastleSeconds, Saves->BestGrandCastleFloor };
@@ -241,6 +244,7 @@ void ALakeGameMode::BeginPlay()
 		LabyrinthHighestBeaten = FMath::Max(0, Saves->LabyrinthHighestBeaten);
 		LabyrinthHighestReached = LabyrinthRules::ReachedAfterUpdate(Saves->LabyrinthHighestReached, LabyrinthHighestBeaten, Saves->LabyrinthLevelsThen);
 		LabyrinthBestTimes = Saves->LabyrinthBestTimes;
+		LabyrinthTimesForTwo = Saves->LabyrinthTimesForTwo;
 		LabyrinthOpened = Saves->LabyrinthOpened;
 		LabyrinthLockedPlayDay = Saves->LabyrinthLockedPlayDay;
 	}
@@ -620,10 +624,10 @@ void ALakeGameMode::JoinMulti(UObject* WorldContext, const FString& Ip, const FS
 	UGameplayStatics::OpenLevel(WorldContext, FName(*MultiRules::ConnectAddress(Ip)), true, Code.IsEmpty() ? FString(MultiRules::JoinOptions()) : FString(MultiRules::JoinOptions()) + TEXT("?Code=") + Code);
 }
 
-void ALakeGameMode::StartSurvival()
+void ALakeGameMode::StartSurvival(bool bOnNothingness)
 {
 	UGameplayStatics::SetGamePaused(this, false);
-	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, TEXT("NewGame?Survival"));
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, bOnNothingness ? TEXT("NewGame?Survival?Nothingness") : TEXT("NewGame?Survival"));
 }
 
 void ALakeGameMode::StartSurvival2()
@@ -764,7 +768,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 			return;
 		}
 		// Clean slate: reload the map and skip the menu (the same mode again).
-		UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, bSurvival ? TEXT("NewGame?Survival") : TEXT("NewGame"));
+		UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, bNothingness ? TEXT("NewGame?Survival?Nothingness") : bSurvival ? TEXT("NewGame?Survival") : TEXT("NewGame"));
 		return;
 	}
 	if (MatchState == ELakeMatchState::Playing)
@@ -799,7 +803,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	bLabyrinthNewBest = false;
 	bLabyrinthOpenedLocked = false;
 	LabyrinthMessage.Reset();
-	Euros = (bCastle || bGrandCastle || bBigCastle || bLabyrinth) ? 0 : bSurvival2 ? Survival2Rules::StartingEuros : bTest ? TestRules::StartingEuros : bSurvival ? SurvivalRules::StartingEuros : Shop::StartingEuros;
+	Euros = (bCastle || bNothingness || bGrandCastle || bBigCastle || bLabyrinth) ? 0 : bSurvival2 ? Survival2Rules::StartingEuros : bTest ? TestRules::StartingEuros : bSurvival ? SurvivalRules::StartingEuros : Shop::StartingEuros;
 	Score = 0;
 	bNewHighscore = false;
 	bAllyHired = false;
@@ -826,6 +830,10 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 			{
 				BeginGrandSurvival(*Player); // pistol, knife and a few grenades; the rest lies in the castle
 			}
+			if (bNothingness)
+			{
+				Player->UseWaveWeapons(MultiRules::EMap::Nothingness); // what two have there
+			}
 			Player->WeaponsChanged();
 		}
 	}
@@ -837,7 +845,7 @@ void ALakeGameMode::StartNewGame(bool bStartShop)
 	{
 		BeginTutorial(*Player); // (its shop comes later)
 	}
-	else if (bStartShop && !bCastle && !bGrandCastle && !bBigCastle && !bMulti && !bLabyrinth)
+	else if (bStartShop && !bNothingness && !bCastle && !bGrandCastle && !bBigCastle && !bMulti && !bLabyrinth)
 	{
 		if (IsLakeCampaign())
 		{
@@ -1936,6 +1944,7 @@ FLakeSaveEntry ALakeGameMode::MakeSave(const AFPSCharacter& Player, const FStrin
 	E.bShopHealUsed = bShopHealUsed;
 	E.Score = Score;
 	E.bSurvival = bSurvival;
+	E.bNothingness = bNothingness;
 	E.bCastle = bCastle;
 	if (bCastle)
 	{
@@ -1985,12 +1994,12 @@ bool ALakeGameMode::LoadGame(int32 Index)
 	// Castle Defence loads always come into a freshly built castle (the day-4 gate whole again, no leftovers), unless
 	// this is that fresh map already (still in the castle's first briefing / its menu).
 	const bool bFreshCastle = bCastle && (MatchState == ELakeMatchState::Menu || (MatchState == ELakeMatchState::Briefing && CastleDay == 1 && Kills == 0));
-	if (MatchState == ELakeMatchState::Dead || bTest || bSurvival2 || bGrandCastle || bBigCastle || bMulti || S.bSurvival != bSurvival || S.bCastle != bCastle || (bCastle && !bFreshCastle))
+	if (MatchState == ELakeMatchState::Dead || bTest || bSurvival2 || bGrandCastle || bBigCastle || bMulti || S.bSurvival != bSurvival || S.bNothingness != bNothingness || S.bCastle != bCastle || (bCastle && !bFreshCastle))
 	{
 		// Clean slate (or the other mode's map): reload the map, then load (InitGame picks the options up).
 		UGameplayStatics::SetGamePaused(this, false);
 		UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true,
-			FString::Printf(TEXT("NewGame?Load=%d%s"), Index, S.bCastle ? TEXT("?Castle") : S.bSurvival ? TEXT("?Survival") : TEXT("")));
+			FString::Printf(TEXT("NewGame?Load=%d%s"), Index, S.bCastle ? TEXT("?Castle") : S.bNothingness ? TEXT("?Survival?Nothingness") : S.bSurvival ? TEXT("?Survival") : TEXT("")));
 		return true;
 	}
 	if (MatchState == ELakeMatchState::Menu)
@@ -2044,6 +2053,10 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 		Player->WeaponsChanged();
 		Player->SetMaxHealthLevel(Entry.MaxHealthLevel);
 		Player->SetHealth(Entry.Health);
+		if (bNothingness)
+		{
+			Player->NewLevelRefill(); // (the grenades too)
+		}
 		if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()))
 		{
 			Player->ResetToSpawn(Lake->GetPlayerSpawnTransform());
@@ -2088,7 +2101,7 @@ void ALakeGameMode::ApplySave(const FLakeSaveEntry& Entry)
 		{
 			ShowSpecialChoice();
 		}
-		else if (bSurvival && !ALakeShotDirector::IsRequested())
+		else if (bSurvival && !bNothingness && !ALakeShotDirector::IsRequested())
 		{
 			OpenStartShop(); // no briefing there: the shop itself, START begins the wave
 		}
@@ -2179,7 +2192,7 @@ FMusicStateInput ALakeGameMode::GetMusicState() const
 	{
 		State.Mode = EMusicMode::Castle;
 	}
-	else if (bMulti || bTest)
+	else if (bMulti || bTest || bNothingness)
 	{
 		State.Mode = EMusicMode::Nothingness;
 	}
@@ -2907,7 +2920,12 @@ void ALakeGameMode::TickSurvival(float DeltaSeconds)
 	{
 		return;
 	}
-	if (SurvivalRules::ShopAfter(DayClock.Day))
+	if (AFPSCharacter* Player = bNothingness ? Cast<AFPSCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)) : nullptr)
+	{
+		Player->Heal(Player->GetMaxHealth() * SurvivalRules::HealAfterWave); // no shop: as for two, a little health and everything full
+		Player->NewLevelRefill();
+	}
+	if (!bNothingness && SurvivalRules::ShopAfter(DayClock.Day))
 	{
 		EndDay(); // NEXT WAVE / SHOP / SAVE / LOAD / CODES / EXIT, with the shop open on top
 		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
@@ -3030,18 +3048,19 @@ void ALakeGameMode::SpawnSurvivalGroup(int32 Level)
 
 void ALakeGameMode::OfferSurvivalBest()
 {
-	if (Kills <= SurvivalBest)
+	int32& Best = bNothingness ? NothingnessBest : SurvivalBest;
+	if (Kills <= Best)
 	{
 		return;
 	}
-	SurvivalBest = Kills;
+	Best = Kills;
 	bNewHighscore = true;
 	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
 	{
-		Saves->BestSurvivalKills = SurvivalBest;
+		(bNothingness ? Saves->BestNothingnessKills : Saves->BestSurvivalKills) = Best;
 		Saves->Write();
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("New survival highscore: %d kills"), SurvivalBest);
+	UE_LOG(LogLakeGame, Log, TEXT("New survival highscore: %d kills"), Best);
 }
 
 // ------------------------------------------------------------------ survival multiplayer
@@ -3121,18 +3140,20 @@ void ALakeGameMode::OfferMultiBest()
 	{
 		return; // (the record of kills is that of the survival waves)
 	}
-	if (Kills <= MultiBest)
+	const MultiRules::EMap Map = ALakeWorld::MultiMapOf(*GetWorld());
+	if (Kills <= GetMultiBestOn(Map))
 	{
 		return;
 	}
-	MultiBest = Kills;
+	MultiBest = FMath::Max(MultiBest, Kills);
+	MultiMapKills.Add(MultiRules::Get(Map).Option, Kills);
 	bNewHighscore = true;
 	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
 	{
-		Saves->BestMultiKills = MultiBest;
+		Saves->OfferMultiKills(Map, Kills);
 		Saves->Write();
 	}
-	UE_LOG(LogLakeGame, Log, TEXT("New multiplayer highscore: %d kills"), MultiBest);
+	UE_LOG(LogLakeGame, Log, TEXT("New multiplayer highscore on %s: %d kills"), MultiRules::Get(Map).Name, Kills);
 }
 
 void ALakeGameMode::UpdateGameState()
@@ -3178,7 +3199,7 @@ void ALakeGameMode::UpdateGameState()
 	GS->bWaveCleared = IsWaveCleared();
 	GS->Level = DayClock.Day;
 	GS->Kills = Kills;
-	GS->BestKills = MultiBest;
+	GS->BestKills = GetMultiBestOn(Open.Map);
 	GS->Players = GetNumPlayers();
 	if (!bSurvival)
 	{
@@ -4254,14 +4275,23 @@ void ALakeGameMode::CompleteLabyrinthEscape(bool bOpenVictoryNow)
 	bLabyrinthEscaped = true;
 	LabyrinthEscapeBanner = 0.f;
 	bLabyrinthOpenedLocked = !IsLabyrinthLevelOpen(LabyrinthLevel);
-	bLabyrinthNewBest = LabyrinthRules::RecordEscape(LabyrinthHighestReached, LabyrinthHighestBeaten,
-		LabyrinthBestTimes, LabyrinthOpened, LabyrinthLevel, LabyrinthElapsed);
+	TArray<double> Alone = LabyrinthBestTimes;
+	bLabyrinthNewBest = LabyrinthRules::RecordEscape(LabyrinthHighestReached, LabyrinthHighestBeaten, Alone, LabyrinthOpened, LabyrinthLevel, LabyrinthElapsed);
+	if (bMulti) // (opens the next one just the same, but the time is a record of two)
+	{
+		bLabyrinthNewBest = LabyrinthRules::OfferTimeForTwo(LabyrinthTimesForTwo, LabyrinthLevel, LabyrinthElapsed);
+	}
+	else
+	{
+		LabyrinthBestTimes = Alone;
+	}
 	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
 	{
 		Saves->LabyrinthHighestReached = LabyrinthHighestReached;
 		Saves->LabyrinthLevelsThen = LabyrinthRules::TotalLevels;
 		Saves->LabyrinthHighestBeaten = LabyrinthHighestBeaten;
 		Saves->LabyrinthBestTimes = LabyrinthBestTimes;
+		Saves->LabyrinthTimesForTwo = LabyrinthTimesForTwo;
 		Saves->LabyrinthOpened = LabyrinthOpened;
 		Saves->Write();
 	}

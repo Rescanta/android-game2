@@ -509,7 +509,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		break;
 	case EMenuButton::Survival:
 	{
-		if (!GM->IsSurvivalUnlocked()) // (locked cards aren't tappable; guarded here too)
+		if (!MultiRules::IsOpen(MultiRules::EMap(SurvivalMaps::FromIndex(Index)), GM->IsSurvivalUnlocked())) // (locked cards aren't tappable; guarded here too)
 		{
 			break;
 		}
@@ -519,6 +519,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		case SurvivalMaps::EMap::Ruins:       GM->StartSurvival2(); break;
 		case SurvivalMaps::EMap::GrandCastle: GM->StartGrandCastle(); break;
 		case SurvivalMaps::EMap::BigCastle:   GM->StartBigCastle(); break;
+		case SurvivalMaps::EMap::Nothingness: GM->StartSurvival(true); break;
 		default:                              GM->StartSurvival(); break;
 		}
 		break;
@@ -815,7 +816,7 @@ void AFPSPlayerController::HandleMenuTap(const FVector2D& ScreenPos)
 		{
 			const EWeapon W = C->GetArsenal().GetWeaponInSlot(HUD->ShopSlot);
 			const EUpgrade U = EUpgrade(FMath::Clamp(Index, 0, int32(EUpgrade::Count) - 1));
-			const Shop::EResult R = Shop::Upgrade(C->GetArsenalMutable(), HUD->ShopSlot, U, GM->GetEurosMutable());
+			const Shop::EResult R = Shop::Upgrade(C->GetArsenalMutable(), HUD->ShopSlot, U, GM->GetEurosMutable(), GM->IsDamageCapped());
 			Report(R, AGameAudio::EShopSound::Upgrade, FString::Printf(TEXT("%s: %s upgraded"), FWeaponSpec::Get(W).Name, Shop::UpgradeName(W, U)));
 			if (R == Shop::EResult::Ok)
 			{
@@ -1530,9 +1531,8 @@ void AFPSPlayerController::TickNetClient()
 				Saves->Write();
 			}
 		}
-		else if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate(); Saves && GS->Kills > Saves->BestMultiKills)
+		else if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate(); Saves && Saves->OfferMultiKills(Map, GS->Kills))
 		{
-			Saves->BestMultiKills = GS->Kills;
 			Saves->Write();
 		}
 	}

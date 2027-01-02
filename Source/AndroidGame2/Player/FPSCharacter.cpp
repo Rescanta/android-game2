@@ -120,6 +120,7 @@ void AFPSCharacter::BeginPlay()
 		Arsenal = MultiRules::ArsenalOf(Map);
 		MultiGrenades = MultiRules::GrenadesOf(Map);
 		Grenades = MultiGrenades;
+		bEndlessShotgun = MultiRules::IsShotgunUnlimited(Map);
 		TrustTheirPhone(true);
 	}
 	BuildViewModel();
@@ -466,6 +467,14 @@ void AFPSCharacter::ClientRevive_Implementation(FVector Location, float Yaw)
 	SyncHeldWeapon();
 }
 
+void AFPSCharacter::UseWaveWeapons(MultiRules::EMap Map)
+{
+	bWaveWeapons = true;
+	bEndlessShotgun = MultiRules::IsShotgunUnlimited(Map);
+	Arsenal = MultiRules::ArsenalOf(Map);
+	Grenades = MultiGrenades = MultiRules::GrenadesOf(Map);
+}
+
 void AFPSCharacter::NewLevelRefill()
 {
 	if (IsLocallyControlled())
@@ -485,7 +494,7 @@ void AFPSCharacter::ClientRefill_Implementation()
 
 void AFPSCharacter::RefillAll()
 {
-	Grenades = bMultiplayer ? MultiGrenades : 0;
+	Grenades = MultiGrenades; // (0 but where one has them every wave)
 	if (const ALakeWorld* Lake = ALakeWorld::Find(GetWorld()); bMultiplayer && Lake && Lake->IsCastle())
 	{
 		return; // (there the weapons come from the courtyard's floor)
@@ -1339,9 +1348,9 @@ void AFPSCharacter::Tick(float DeltaSeconds)
 		// trigger of an empty one, so nothing else would start it but the R button. (Does nothing without bullets.)
 		Arsenal.State().StartReload();
 	}
-	if (bMultiplayer)
+	if (HasUnlimitedPistol())
 	{
-		MultiRules::KeepUnlimitedFull(Arsenal); // the pistol never runs out (the HUD shows only its magazine)
+		MultiRules::KeepUnlimitedFull(Arsenal, bEndlessShotgun); // these never run out (the HUD shows only their magazine)
 	}
 	// AUTO FIRE (settings): the gun fires by itself while the crosshair is on an enemy. (Networked: only for the
 	// player we play; the other player's copy here never fires by itself.)

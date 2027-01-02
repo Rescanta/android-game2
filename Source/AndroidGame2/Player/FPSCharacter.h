@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Game/MultiRules.h"
 #include "GameFramework/Character.h"
 #include "Game/CharacterLook.h"
 #include "Player/ViewShake.h"
@@ -56,7 +57,11 @@ public:
 	/** Networked game (host or joined phone): shots / hits go through the host, the other player is drawn. */
 	bool IsNetworked() const { return bNetworked; }
 	/** SURVIVAL MULTIPLAYER square: the pistol never runs out (the HUD shows only its magazine). */
-	bool HasUnlimitedPistol() const { return bMultiplayer; }
+	bool HasUnlimitedPistol() const { return bMultiplayer || bWaveWeapons; }
+	/** This weapon's bullets never run out: the pistol there, on NOTHINGNESS the shotgun too. */
+	bool IsEndless(EWeapon Weapon) const { return HasUnlimitedPistol() && MultiRules::IsUnlimited(Weapon, bEndlessShotgun); }
+	/** NOTHINGNESS for one: that map's weapons and grenades of multiplayer, filled up by NewLevelRefill. */
+	void UseWaveWeapons(MultiRules::EMap Map);
 	/** Multiplayer character look & third-person figure (shared with Create a Character preview). */
 	FCharacterLook GetCharacterLook() const { return FCharacterLook::Unpack(RepCharacterLook); }
 	bool HasReplicatedCharacterLook() const { return RepCharacterLook != 0; }
@@ -496,6 +501,8 @@ private:
 	bool bNetworked = false;
 	/** SURVIVAL MULTIPLAYER square: pistol + knife + shotgun, the pistol never runs out. */
 	bool bMultiplayer = false;
+	bool bWaveWeapons = false;
+	bool bEndlessShotgun = false;
 	bool bWantsFire = false;
 	/** FIRE went down since the last tick (the wire gun and the swap gun shoot once per press). */
 	bool bFirePressed = false;

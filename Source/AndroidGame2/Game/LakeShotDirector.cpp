@@ -2970,6 +2970,10 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				else if (M == 32)
 				{
 					GM->SetLabyrinthPreviewForShots(LabyrinthRules::LevelOf(ALakeWorld::Find(GetWorld())->GetLabyrinthLevel()), 225.48, false);
+					if (!FParse::Param(FCommandLine::Get(), TEXT("norecords")))
+					{
+						GM->SetRecordsForShots();
+					}
 					HUD->bLabyrinthForTwo = FParse::Param(FCommandLine::Get(), TEXT("fortwo")); // (-fortwo: the host's choice)
 					HUD->SetScreen(EMenuScreen::LabyrinthLevels);
 				}
@@ -3023,6 +3027,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				else if (M == 33 || M == 34)
 				{
+					GM->SetRecordsForShots();
 					HUD->SetScreen(M == 33 ? EMenuScreen::Multi : EMenuScreen::MultiMaps);
 				}
 				else if (M == 25)
@@ -3035,6 +3040,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				else if (M == 18)
 				{
+					GM->SetRecordsForShots();
 					HUD->SetScreen(EMenuScreen::Extras);
 				}
 				else if (M == 17 || M == 19)
@@ -3136,6 +3142,7 @@ void ALakeShotDirector::ApplyShot(const FShot& Shot)
 				}
 				else if (M == 13)
 				{
+					GM->SetRecordsForShots();
 					HUD->SetScreen(EMenuScreen::SurvivalMaps);
 				}
 				else

@@ -252,7 +252,7 @@ void ALakeWorld::PostInitializeComponents()
 		}
 		else if (World->URL.HasOption(TEXT("Survival")))
 		{
-			Terrain = FLakeTerrain::MakeArena(SurvivalRules::ArenaHalfMetres);
+			Terrain = World->URL.HasOption(TEXT("Nothingness")) ? FLakeTerrain::MakeMultiArena() : FLakeTerrain::MakeArena(SurvivalRules::ArenaHalfMetres);
 		}
 		if (UseLowEndRendering())
 		{

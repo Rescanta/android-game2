@@ -14,6 +14,7 @@ namespace SurvivalMaps
 		Ruins,       // the shattered concrete arena ("?Survival2", Survival2Rules)
 		GrandCastle, // the colossal torchlit castle of 5 floors and a roof ("?GrandCastle", GrandSurvivalRules: score instead of kills)
 		BigCastle,   // 14,400 m² Return-to-Castle-Wolfenstein fortress (Floor 1, all 4 quarters, no enemies yet) ("?BigCastle")
+		Nothingness, // the plain grey square of MULTIPLAYER, by FOG's rules ("?Survival?Nothingness"; same place in MultiRules::EMap)
 		Count
 	};
 
@@ -33,6 +34,7 @@ namespace SurvivalMaps
 			{ TEXT("GRAND CASTLE"), TEXT("/Game/UI/T_MapGrandCastle.T_MapGrandCastle") },
 			// Reuses the already-cooked mossy castle wall texture (0 extra MB of image assets!).
 			{ TEXT("BIG CASTLE"), TEXT("/Game/Lake/Textures/T_LakeCastleStone.T_LakeCastleStone") },
+			{ TEXT("NOTHINGNESS"), TEXT("/Game/UI/T_MapNothingness.T_MapNothingness") },
 		};
 		return Maps[FMath::Clamp(int32(Map), 0, Num - 1)];
 	}

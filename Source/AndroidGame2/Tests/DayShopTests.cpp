@@ -210,6 +210,22 @@ bool FShopTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("Max ammo grew and came filled"), A.StateOfSlot(0).TotalAmmo(), A.StateOfSlot(0).MaxTotal);
 	TestTrue(TEXT("...bigger than 240"), A.StateOfSlot(0).MaxTotal > 400);
+	{
+		// FOG: the damage of any weapon ends at level 5 (not the wall gun's WALL LENGTH).
+		FArsenal Fog = FArsenal::Empty();
+		Fog.SetSlot(0, EWeapon::Pistol);
+		Fog.SetSlot(1, EWeapon::WallGun);
+		int32 Plenty = 1000000;
+		for (int32 i = 0; i < Shop::MaxCappedLevel; ++i)
+		{
+			TestTrue(TEXT("Fog damage 1-5"), Shop::Upgrade(Fog, 0, EUpgrade::Damage, Plenty, true) == Shop::EResult::Ok);
+			Shop::Upgrade(Fog, 1, EUpgrade::Damage, Plenty, true);
+		}
+		const int32 Left = Plenty;
+		TestTrue(TEXT("Fog damage ends at 5, nothing paid"), Shop::Upgrade(Fog, 0, EUpgrade::Damage, Plenty, true) == Shop::EResult::Maxed && Plenty == Left);
+		TestTrue(TEXT("Wall length goes on"), Shop::Upgrade(Fog, 1, EUpgrade::Damage, Plenty, true) == Shop::EResult::Ok);
+		TestTrue(TEXT("Elsewhere damage goes on"), Shop::Upgrade(Fog, 0, EUpgrade::Damage, Plenty) == Shop::EResult::Ok);
+	}
 	TestTrue(TEXT("Knife: no ammo upgrade"), Shop::Upgrade(A, 3, EUpgrade::MaxAmmo, Money) == Shop::EResult::NotAvailable);
 	Money = 50;
 	TestTrue(TEXT("Not enough money"), Shop::Upgrade(A, 1, EUpgrade::Damage, Money) == Shop::EResult::NotEnoughMoney);

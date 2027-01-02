@@ -23,6 +23,8 @@ namespace Shop
 	 *  WALL LENGTH, kept in the Damage slot (WallRules::WidthWith). */
 	ANDROIDGAME2_API bool HasUpgrade(EWeapon Weapon, EUpgrade Upgrade);
 	ANDROIDGAME2_API bool IsMaxed(EUpgrade Upgrade, int32 Level);
+	/** ... with bDamageCapped (SURVIVAL's FOG, user's wish) DAMAGE ends at MaxCappedLevel too (not the wall gun's WALL LENGTH). */
+	ANDROIDGAME2_API bool HasMaxLevel(EWeapon Weapon, EUpgrade Upgrade, bool bDamageCapped);
 	ANDROIDGAME2_API const TCHAR* UpgradeName(EUpgrade Upgrade);
 	/** The name shown for this weapon (the wall gun's Damage slot is "WALL LENGTH"). */
 	ANDROIDGAME2_API const TCHAR* UpgradeName(EWeapon Weapon, EUpgrade Upgrade);
@@ -72,7 +74,7 @@ namespace Shop
 	ANDROIDGAME2_API const TCHAR* ResultText(EResult Result);
 
 	/** Raise one stat of the weapon in Slot one level, paying from Money. */
-	ANDROIDGAME2_API EResult Upgrade(FArsenal& Arsenal, int32 Slot, EUpgrade Upgrade, int32& Money);
+	ANDROIDGAME2_API EResult Upgrade(FArsenal& Arsenal, int32 Slot, EUpgrade Upgrade, int32& Money, bool bDamageCapped = false);
 	/** Takes every upgrade off and pays back all they cost (instinct chosen for a new round with the gear kept). Returns the euros. */
 	ANDROIDGAME2_API int32 RefundUpgrades(FArsenal& Arsenal, int32& Money);
 	/** What these upgrade levels cost. */

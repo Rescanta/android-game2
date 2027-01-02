@@ -7,8 +7,12 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Enemy/EnemyCreature.h"
 #include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Game/LabyrinthRules.h"
 #include "Game/LakeGameMode.h"
+#include "Game/LakeSave.h"
 #include "Game/MultiRules.h"
 #include "Game/Survival2Rules.h"
 #include "Game/SurvivalMaps.h"
@@ -37,12 +41,20 @@ namespace MultiTestsLocal
 	{
 		UWorld* World = nullptr;
 		ALakeWorld* Lake = nullptr;
-		explicit FMultiWorld(MultiRules::EMap Map)
+		explicit FMultiWorld(MultiRules::EMap Map) : FMultiWorld(MultiRules::HostOptions(Map)) {}
+		/** bWithGame: with the game mode of these options (ALakeGameMode), as when the map is opened. */
+		explicit FMultiWorld(const FString& Options, bool bWithGame = false)
 		{
 			World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("MultiWorld"));
 			FWorldContext& Ctx = GEngine->CreateNewWorldContext(EWorldType::Game);
 			Ctx.SetCurrentWorld(World);
-			const FURL URL(nullptr, *(TEXT("/Game/Maps/Lake?") + MultiRules::HostOptions(Map)), TRAVEL_Absolute);
+			const FURL URL(nullptr, *(TEXT("/Game/Maps/Lake?") + Options), TRAVEL_Absolute);
+			if (bWithGame)
+			{
+				World->SetGameInstance(NewObject<UGameInstance>(GEngine));
+				World->GetWorldSettings()->DefaultGameMode = ALakeGameMode::StaticClass();
+				World->SetGameMode(URL);
+			}
 			World->InitializeActorsForPlay(URL);
 			World->BeginPlay();
 			if (AWorldSettings* WS = World->GetWorldSettings())
@@ -126,6 +138,14 @@ bool FMultiRulesTest::RunTest(const FString& Parameters)
 	B.SetSlotState(ShotgunSlot, G);
 	KeepUnlimitedFull(B);
 	TestEqual(TEXT("shotgun not refilled"), B.StateOfSlot(ShotgunSlot).Ammo, G.Ammo);
+
+	// ... but not on NOTHINGNESS.
+	G.Reserve = 0;
+	B.SetSlotState(ShotgunSlot, G);
+	KeepUnlimitedFull(B, IsShotgunUnlimited(EMap::Ruins));
+	TestEqual(TEXT("elsewhere the shotgun runs out"), B.StateOfSlot(ShotgunSlot).Reserve, 0);
+	KeepUnlimitedFull(B, IsShotgunUnlimited(EMap::Nothingness));
+	TestTrue(TEXT("endless on NOTHINGNESS"), B.StateOfSlot(ShotgunSlot).Reserve >= G.MagazineSize);
 
 	// HUD: the unlimited pistol shows only its magazine, no total.
 	FRifleState P = A.StateOfSlot(0);
@@ -225,11 +245,11 @@ bool FMultiMapsTest::RunTest(const FString& Parameters)
 {
 	using namespace MultiRules;
 	// Every SURVIVAL map can be hosted (same order, name and picture), and the plain square.
-	TestEqual(TEXT("all survival maps + the plain square, Castle Defence and the labyrinth"), NumMaps, SurvivalMaps::Num + 3);
+	TestEqual(TEXT("all survival maps + the plain square, Castle Defence and the labyrinth"), NumMaps, SurvivalMaps::Num + 2);
 	for (int32 i = 0; i < SurvivalMaps::Num; ++i)
 	{
 		TestEqual(TEXT("same map on the same card"), FString(Get(EMap(i)).Name), FString(SurvivalMaps::Get(SurvivalMaps::EMap(i)).Name));
-		TestFalse(TEXT("locked like for one player"), IsOpen(EMap(i), false));
+		TestEqual(TEXT("locked like for one player, but for the plain square"), IsOpen(EMap(i), false), EMap(i) == EMap::Nothingness);
 		TestTrue(TEXT("open like for one player"), IsOpen(EMap(i), true));
 	}
 	TestTrue(TEXT("the plain square is never locked"), IsOpen(EMap::Nothingness, false));
@@ -267,6 +287,7 @@ bool FMultiMapsTest::RunTest(const FString& Parameters)
 		if (TestNotNull(TEXT("player"), C))
 		{
 			TestTrue(TEXT("unlimited pistol"), C->HasUnlimitedPistol());
+			TestEqual(TEXT("unlimited shotgun"), C->IsEndless(EWeapon::Shotgun), Map == EMap::Nothingness);
 			TestEqual(TEXT("grenades"), C->GetGrenades(), GrenadesOf(Map));
 			const FArsenal Due = ArsenalOf(Map);
 			for (int32 g = 0; g < int32(EWeapon::Count); ++g)
@@ -297,6 +318,96 @@ bool FMultiMapsTest::RunTest(const FString& Parameters)
 			}
 		}
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMapRecordsTest, "AndroidGame2.Game.MapRecords", MultiTestsLocal::Flags)
+bool FMapRecordsTest::RunTest(const FString& Parameters)
+{
+	using MultiRules::EMap;
+	// Every map has its own record of two, and the best of all maps stays too.
+	ULakeSaveGame* Saves = NewObject<ULakeSaveGame>();
+	TestFalse(TEXT("nothing yet"), Saves->HasAnySaveOrRecord());
+	TestTrue(TEXT("first on RUINS"), Saves->OfferMultiKills(EMap::Ruins, 50));
+	TestTrue(TEXT("fewer, but the first on FOG"), Saves->OfferMultiKills(EMap::Fog, 20));
+	TestFalse(TEXT("no better on RUINS"), Saves->OfferMultiKills(EMap::Ruins, 50));
+	TestEqual(TEXT("RUINS"), Saves->MultiMapKills.FindRef(MultiRules::Get(EMap::Ruins).Option), 50);
+	TestEqual(TEXT("FOG"), Saves->MultiMapKills.FindRef(MultiRules::Get(EMap::Fog).Option), 20);
+	TestEqual(TEXT("any map"), Saves->BestMultiKills, 50);
+	TestTrue(TEXT("somebody played"), Saves->HasAnySaveOrRecord());
+
+	// The labyrinth: times of two apart from those alone; what two have beaten counts as beaten.
+	TMap<int32, double> ForTwo;
+	TestTrue(TEXT("first time of two"), LabyrinthRules::OfferTimeForTwo(ForTwo, 2, 90.0));
+	TestFalse(TEXT("slower"), LabyrinthRules::OfferTimeForTwo(ForTwo, 2, 91.0));
+	TestTrue(TEXT("faster"), LabyrinthRules::OfferTimeForTwo(ForTwo, 2, 80.0));
+	TestFalse(TEXT("no such labyrinth"), LabyrinthRules::OfferTimeForTwo(ForTwo, LabyrinthRules::TotalLevels + 1, 80.0));
+	TestEqual(TEXT("kept by maze"), ForTwo.FindRef(LabyrinthRules::MazeOf(2)), 80.0);
+	TestEqual(TEXT("one alone and one by two"), LabyrinthRules::NumBeaten(LabyrinthRules::BeatenBy1Or2({ 100.0 }, ForTwo)), 2);
+	TestEqual(TEXT("both ways is one"), LabyrinthRules::NumBeaten(LabyrinthRules::BeatenBy1Or2({ 0.0, 100.0 }, ForTwo)), 1);
+
+	// The survival screen's cards use the same indices as the multiplayer's.
+	for (int32 i = 0; i < SurvivalMaps::Num; ++i)
+	{
+		TestEqual(TEXT("same map"), FString(SurvivalMaps::Get(SurvivalMaps::EMap(i)).Name), FString(MultiRules::Get(EMap(i)).Name));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNothingnessAloneTest, "AndroidGame2.Game.NothingnessAlone", MultiTestsLocal::Flags)
+bool FNothingnessAloneTest::RunTest(const FString& Parameters)
+{
+	// NOTHINGNESS for one player: FOG's waves on the plain square with fog only at its edges, no shop, the weapons of two.
+	MultiTestsLocal::FMultiWorld W(FString(TEXT("NewGame?Survival?Nothingness")), true);
+	ALakeGameMode* GM = W.World->GetAuthGameMode<ALakeGameMode>();
+	TestTrue(TEXT("the plain square"), W.Lake->IsMultiArena() && W.Lake->IsPlainArena() && !W.Lake->IsMultiplayer());
+	if (!TestNotNull(TEXT("game"), GM))
+	{
+		return false;
+	}
+	TestTrue(TEXT("survival for one"), GM->IsSurvival() && GM->IsNothingness() && !GM->IsMulti());
+	TestEqual(TEXT("its music"), GM->GetMusicState().Mode, EMusicMode::Nothingness);
+	APlayerController* PC = W.World->SpawnActor<APlayerController>();
+	AFPSCharacter* Player = W.World->SpawnActor<AFPSCharacter>(AFPSCharacter::StaticClass(), W.Lake->GetPlayerSpawnTransform());
+	PC->Possess(Player);
+	GM->StartNewGame(true);
+	TestFalse(TEXT("no shop first"), GM->IsInStartShop());
+	TestEqual(TEXT("no money"), GM->GetEuros(), 0);
+	if (AFPSCharacter* Started = Cast<AFPSCharacter>(PC->GetPawn()))
+	{
+		const FArsenal Due = MultiRules::ArsenalOf(MultiRules::EMap::Nothingness);
+		for (int32 i = 0; i < FArsenal::MaxWeapons; ++i)
+		{
+			TestEqual(TEXT("the weapons of two"), Started->GetArsenal().GetWeaponInSlot(i), Due.GetWeaponInSlot(i));
+		}
+		TestTrue(TEXT("endless pistol and shotgun, a grenade button"), Started->IsEndless(EWeapon::Pistol) && Started->IsEndless(EWeapon::Shotgun) && !Started->IsEndless(EWeapon::WallGun) && Started->HasGrenadeButton());
+		TestEqual(TEXT("grenades"), Started->GetGrenades(), MultiRules::Grenades);
+	}
+	TestFalse(TEXT("nothing to cap"), GM->IsDamageCapped());
+	TestTrue(TEXT("a wave comes"), GM->GetAliveEnemies() > 0);
+	TestTrue(TEXT("can be saved"), GM->CanSave());
+	// Where FOG has its shop: straight on.
+	for (int32 Wave = 1; Wave <= 7; ++Wave)
+	{
+		TestEqual(TEXT("wave"), GM->GetDayClock().Day, Wave);
+		TestTrue(TEXT("still playing"), GM->GetMatchState() == ELakeMatchState::Playing);
+		for (TActorIterator<AEnemyCreature> It(W.World); It; ++It)
+		{
+			It->Destroy();
+		}
+		GM->Tick(0.1f);
+		GM->Tick(SurvivalRules::NextWaveDelay + 0.1f);
+	}
+
+	FLakeSaveEntry Plain, Fog;
+	Plain.bSurvival = Plain.bNothingness = Fog.bSurvival = true;
+	Plain.Day = Fog.Day = 7;
+	TestEqual(TEXT("its save"), Plain.DayLabel(), FString(TEXT("Nothingness wave 7")));
+	TestEqual(TEXT("the fog's"), Fog.DayLabel(), FString(TEXT("Wave 7")));
+
+	MultiTestsLocal::FMultiWorld Two(FString(TEXT("NewGame?Survival")), true);
+	const ALakeGameMode* FogGame = Two.World->GetAuthGameMode<ALakeGameMode>();
+	TestTrue(TEXT("FOG stays FOG"), FogGame && !FogGame->IsNothingness() && FogGame->IsDamageCapped() && !Two.Lake->IsPlainArena());
 	return true;
 }
 

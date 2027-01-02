@@ -10,6 +10,7 @@
 #include "Game/LabyrinthRules.h"
 #include "Game/LakeGameState.h"
 #include "Game/LakeSave.h"
+#include "Game/SurvivalMaps.h"
 #include "Player/FPSCharacter.h"
 #include "World/LabyrinthLayout.h"
 #include "World/LakeWorld.h"
@@ -241,8 +242,63 @@ void ALakeGameMode::RecordJoinedEscape(int32 Level, double Seconds)
 	if (ULakeSaveGame* Saves = ULakeSaveGame::LoadOrCreate())
 	{
 		Saves->LabyrinthHighestReached = LabyrinthRules::ReachedAfterUpdate(Saves->LabyrinthHighestReached, Saves->LabyrinthHighestBeaten, Saves->LabyrinthLevelsThen);
-		LabyrinthRules::RecordEscape(Saves->LabyrinthHighestReached, Saves->LabyrinthHighestBeaten, Saves->LabyrinthBestTimes, Saves->LabyrinthOpened, Level, Seconds);
+		TArray<double> Alone = Saves->LabyrinthBestTimes; // (left as it is: the time is a record of two)
+		LabyrinthRules::RecordEscape(Saves->LabyrinthHighestReached, Saves->LabyrinthHighestBeaten, Alone, Saves->LabyrinthOpened, Level, Seconds);
+		LabyrinthRules::OfferTimeForTwo(Saves->LabyrinthTimesForTwo, Level, Seconds);
 		Saves->LabyrinthLevelsThen = LabyrinthRules::TotalLevels;
 		Saves->Write();
 	}
+}
+
+FString ALakeGameMode::GetRecordLine(MultiRules::EMap Map, bool bTwoPlayers) const
+{
+	using MultiRules::EMap;
+	FString Record;
+	if (Map == EMap::Labyrinth)
+	{
+		int32 Escaped = LabyrinthTimesForTwo.Num();
+		if (!bTwoPlayers)
+		{
+			Escaped = LabyrinthRules::NumBeaten(LabyrinthBestTimes);
+		}
+		Record = Escaped > 0 ? FString::Printf(TEXT("%d of %d escaped"), Escaped, LabyrinthRules::TotalLevels) : FString(TEXT("-"));
+	}
+	else if (Map == EMap::CastleDefence)
+	{
+		Record = !bTwoPlayers ? GetCastleRecordLine() : MultiCastleBest > CastleSurvivalRules::Days ? FString(TEXT("beaten"))
+			: MultiCastleBest > 0 ? FString::Printf(TEXT("day %d reached"), MultiCastleBest) : FString(TEXT("-"));
+	}
+	else if (bTwoPlayers)
+	{
+		Record = SurvivalMaps::RecordLine(GetMultiBestOn(Map));
+	}
+	else if (Map == EMap::BigCastle)
+	{
+		return SurvivalMaps::NoEnemiesLine;
+	}
+	else
+	{
+		Record = Map == EMap::GrandCastle ? GrandSurvival::RecordLine(GrandBest)
+			: SurvivalMaps::RecordLine(Map == EMap::Ruins ? Survival2Best : Map == EMap::Nothingness ? NothingnessBest : SurvivalBest);
+	}
+	Record.RemoveFromStart(TEXT("RECORD: "));
+	return (bTwoPlayers ? TEXT("2 PLAYERS: ") : TEXT("1 PLAYER: ")) + Record;
+}
+
+void ALakeGameMode::SetRecordsForShots()
+{
+	SurvivalBest = 142;
+	NothingnessBest = 1284;
+	Survival2Best = 96;
+	GrandBest = { 123450, 912, 6 };
+	CastleBestWave = 27;
+	MultiCastleBest = 4;
+	MultiBest = 2310;
+	for (int32 i = 0; i <= int32(MultiRules::EMap::Nothingness); ++i)
+	{
+		MultiMapKills.Add(MultiRules::Get(MultiRules::EMap(i)).Option, i == 1 ? 0 : 2310 / (i + 1));
+	}
+	LabyrinthBestTimes = { 225.48, 0.0, 3671.2 };
+	LabyrinthTimesForTwo = { { LabyrinthRules::MazeOf(1), 198.07 }, { LabyrinthRules::MazeOf(2), 754.3 } };
+	LabyrinthHighestReached = 5;
 }

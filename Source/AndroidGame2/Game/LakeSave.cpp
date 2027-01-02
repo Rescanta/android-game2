@@ -198,6 +198,10 @@ void FLakeSaveEntry::RestoreArsenal(FArsenal& Arsenal) const
 FString FLakeSaveEntry::DayLabel() const
 {
 	const ESaveKind Kind = GetKind();
+	if (bNothingness && Kind == ESaveKind::Survival)
+	{
+		return FString::Printf(TEXT("Nothingness wave %d"), Day);
+	}
 	return FString::Printf(TEXT("%s %d"), Kind == ESaveKind::Castle ? TEXT("Day") : Kind == ESaveKind::Survival ? TEXT("Wave") : TEXT("Mission"), Day);
 }
 
@@ -237,10 +241,22 @@ ULakeSaveGame* ULakeSaveGame::LoadOrCreate()
 	return Saves;
 }
 
+bool ULakeSaveGame::OfferMultiKills(MultiRules::EMap Map, int32 Kills)
+{
+	BestMultiKills = FMath::Max(BestMultiKills, Kills);
+	const FString Key = MultiRules::Get(Map).Option;
+	if (Kills <= MultiMapKills.FindRef(Key))
+	{
+		return false;
+	}
+	MultiMapKills.Add(Key, Kills);
+	return true;
+}
+
 bool ULakeSaveGame::HasAnySaveOrRecord() const
 {
 	return Entries.Num() > 0 || BestLevel > 0 || BestKills > 0 || BestScore > 0 || BestScoreLevel > 0 || BestLakeLevelBeaten > 0
-		|| BestSurvivalKills > 0 || BestMultiKills > 0 || BestSurvival2Kills > 0 || BestGrandCastleScore > 0
+		|| BestSurvivalKills > 0 || BestMultiKills > 0 || BestNothingnessKills > 0 || BestMultiCastleDay > 0 || LabyrinthTimesForTwo.Num() > 0 || BestSurvival2Kills > 0 || BestGrandCastleScore > 0
 		|| BestCastleKills > 0 || BestCastleWave > 0 || BestCastleDayBeaten > 0
 		|| LabyrinthHighestReached > 1 || LabyrinthHighestBeaten > 0 || LabyrinthOpened.Num() > 0
 		|| LabyrinthBestTimes.ContainsByPredicate([](double Seconds) { return Seconds > 0.0; });
@@ -289,7 +305,7 @@ TArray<FLakeSaveEntry> ULakeSaveGame::Merge(const TArray<FLakeSaveEntry>& LakeFi
 
 bool ULakeSaveGame::Add(const FLakeSaveEntry& Entry)
 {
-	Entries.RemoveAll([&](const FLakeSaveEntry& E) { return E.GetKind() == Entry.GetKind() && E.Name.Equals(Entry.Name, ESearchCase::IgnoreCase); });
+	Entries.RemoveAll([&](const FLakeSaveEntry& E) { return E.GetKind() == Entry.GetKind() && E.bNothingness == Entry.bNothingness && E.Name.Equals(Entry.Name, ESearchCase::IgnoreCase); });
 	Entries.Insert(Entry, 0);
 	Trim(Entries);
 	return Write();

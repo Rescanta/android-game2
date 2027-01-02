@@ -4,6 +4,7 @@
 #include "GameFramework/SaveGame.h"
 #include "Player/Weapons.h"
 #include "Player/SpecialItems.h"
+#include "Game/MultiRules.h"
 #include "LakeSave.generated.h"
 
 struct FGameSettings;
@@ -28,6 +29,8 @@ struct ANDROIDGAME2_API FLakeSaveEntry
 	UPROPERTY() TArray<double> DaySeconds;
 	/** A SURVIVAL game (loads into the survival field; at most SurvivalRules::MaxSaves are kept). */
 	UPROPERTY() bool bSurvival = false;
+	/** ... on the plain square NOTHINGNESS instead of in the fog. */
+	UPROPERTY() bool bNothingness = false;
 	/** A CASTLE DEFENCE game (loads into the castle at the start of Day; at most CastleSurvivalRules::MaxSaves). */
 	UPROPERTY() bool bCastle = false;
 	/** Castle only: the two allies' health (0 = fallen) and whether the castle map was bought. */
@@ -122,8 +125,16 @@ public:
 	UPROPERTY() int32 BestKills = 0;
 	/** Survival highscore: most creatures killed in one survival game. */
 	UPROPERTY() int32 BestSurvivalKills = 0;
-	/** SURVIVAL MULTIPLAYER: most creatures killed by both players together in one game. */
+	/** The same on NOTHINGNESS. */
+	UPROPERTY() int32 BestNothingnessKills = 0;
+	/** SURVIVAL MULTIPLAYER: most creatures killed by both players together in one game, on any map. */
 	UPROPERTY() int32 BestMultiKills = 0;
+	/** ... and on each map (MultiRules::FMapInfo::Option -> kills; older saves only know the one above). */
+	UPROPERTY() TMap<FString, int32> MultiMapKills;
+	/** The labyrinths two escaped from together: MAZE -> best time (s). LabyrinthBestTimes are those of one player. */
+	UPROPERTY() TMap<int32, double> LabyrinthTimesForTwo;
+	/** A multiplayer game on that map ended with so many kills: kept if it is a record (not written). */
+	bool OfferMultiKills(MultiRules::EMap Map, int32 Kills);
 	/** CASTLE DEFENCE by two: the last day reached together (10 = all 9 survived). */
 	UPROPERTY() int32 BestMultiCastleDay = 0;
 	/** Survival 2 (ruined arena) highscore: most spear enemies killed in one run. */

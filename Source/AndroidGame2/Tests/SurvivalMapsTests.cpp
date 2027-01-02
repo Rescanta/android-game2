@@ -14,7 +14,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSurvivalMapsTest, "AndroidGame2.Game.SurvivalM
 bool FSurvivalMapsTest::RunTest(const FString& Parameters)
 {
 	using namespace SurvivalMaps;
-	TestEqual(TEXT("four survival maps (FOG, RUINS, GRAND CASTLE, BIG CASTLE)"), Num, 4);
+	TestEqual(TEXT("five survival maps (FOG, RUINS, GRAND CASTLE, BIG CASTLE, NOTHINGNESS)"), Num, 5);
 	TestEqual(TEXT("first card = FOG"), FString(Get(EMap::Fog).Name), FString(TEXT("FOG")));
 	TestEqual(TEXT("second card = RUINS"), FString(Get(EMap::Ruins).Name), FString(TEXT("RUINS")));
 	TestEqual(TEXT("third card = GRAND CASTLE"), FString(Get(EMap::GrandCastle).Name), FString(TEXT("GRAND CASTLE")));
@@ -25,6 +25,8 @@ bool FSurvivalMapsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("FOG, RUINS and the GRAND CASTLE have enemies"), HasEnemies(EMap::Fog) && HasEnemies(EMap::Ruins) && HasEnemies(EMap::GrandCastle));
 	TestFalse(TEXT("BIG CASTLE says it has none yet"), HasEnemies(EMap::BigCastle));
 	TestEqual(TEXT("card 3 -> BIG CASTLE"), FromIndex(3), EMap::BigCastle);
+	TestEqual(TEXT("card 4 -> NOTHINGNESS"), FromIndex(4), EMap::Nothingness);
+	TestTrue(TEXT("NOTHINGNESS has enemies"), HasEnemies(EMap::Nothingness));
 	TestEqual(TEXT("bad index -> FOG"), FromIndex(7), EMap::Fog);
 	TestEqual(TEXT("no record yet"), RecordLine(0), FString(TEXT("RECORD: -")));
 	TestEqual(TEXT("record"), RecordLine(42), FString(TEXT("RECORD: 42 kills")));
