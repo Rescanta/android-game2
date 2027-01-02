@@ -262,9 +262,9 @@ namespace ThighRules
 namespace BarrelRules
 {
 	/** All of them back at the start of every mission; those still standing from the last one are taken away. */
-	constexpr int32 PerDay = 6;
+	constexpr int32 PerDay = 2;
 	/** The other way (user's wish): fewer, but they stand until something blows them up, in every mission that follows. */
-	constexpr int32 PerDayStaying = 2;
+	constexpr int32 PerDayStaying = 1;
 	constexpr int32 PerDayOf(bool bStay) { return bStay ? PerDayStaying : PerDay; }
 	/** Those that stay can't be put this close to where the player starts each mission (cm). */
 	constexpr float FromStartCm = 200.f;

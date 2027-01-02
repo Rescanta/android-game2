@@ -123,10 +123,10 @@ bool FBarrelRulesTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("The biggest bang there is"), S.BlastRadiusCm > FWeaponSpec::Get(W).BlastRadiusCm && S.BlastDamage > FWeaponSpec::Get(W).BlastDamage);
 	}
 
-	// 6 a mission, back at the next one, kept in the save; only the damage can be upgraded; never fired by AUTO FIRE.
+	// 2 a mission, back at the next one, kept in the save; only the damage can be upgraded; never fired by AUTO FIRE.
 	FArsenal A = FArsenal::Starting();
 	A.SetSlot(1, EWeapon::Barrels);
-	TestEqual(TEXT("6 barrels"), A.StateOfSlot(1).TotalAmmo(), 6);
+	TestEqual(TEXT("2 barrels"), A.StateOfSlot(1).TotalAmmo(), 2);
 	A.SelectSlot(1);
 	int32 Down = 0;
 	for (int32 i = 0; i < 60; ++i)
@@ -134,7 +134,7 @@ bool FBarrelRulesTest::RunTest(const FString& Parameters)
 		A.Tick(0.6f);
 		Down += A.State().TryFire() ? 1 : 0;
 	}
-	TestTrue(TEXT("6 put down, then none left"), Down == 6 && A.State().IsEmpty());
+	TestTrue(TEXT("2 put down, then none left"), Down == 2 && A.State().IsEmpty());
 	FLakeSaveEntry E;
 	E.StoreArsenal(A);
 	FArsenal B;
@@ -142,7 +142,7 @@ bool FBarrelRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Saved"), B.Has(EWeapon::Barrels));
 	TestTrue(TEXT("Renewed every mission"), FArsenal::RefillsDaily(EWeapon::Barrels));
 	A.RefillGuns();
-	TestEqual(TEXT("All 6 again"), A.State().TotalAmmo(), 6);
+	TestEqual(TEXT("Both again"), A.State().TotalAmmo(), 2);
 	int32 Ups = 0;
 	for (int32 U = 0; U < int32(EUpgrade::Count); ++U)
 	{
@@ -161,14 +161,14 @@ bool FBarrelInWorldTest::RunTest(const FString& Parameters)
 {
 	using namespace BarrelTestsLocal;
 	{
-		// FIRE puts one down in front of the player, one per press, standing on the ground; the 7th press does nothing.
+		// FIRE puts one down in front of the player, one per press, standing on the ground; the 3rd press does nothing.
 		FBarrelWorld T;
 		T.Player->GetArsenalMutable().TakeWeapon(EWeapon::Barrels);
 		T.Player->WeaponsChanged();
 		T.Tick(0.5f);
 		T.Press();
 		TestEqual(TEXT("One press, one barrel"), ABarrel::Count(T.World), 1);
-		TestEqual(TEXT("5 left"), T.Player->GetArsenal().State().TotalAmmo(), 5);
+		TestEqual(TEXT("1 left"), T.Player->GetArsenal().State().TotalAmmo(), 1);
 		for (TActorIterator<ABarrel> It(T.World); It; ++It)
 		{
 			const float Away = FVector::Dist2D(It->GetMiddle(), T.Player->GetActorLocation());
@@ -183,7 +183,7 @@ bool FBarrelInWorldTest::RunTest(const FString& Parameters)
 			T.Press();
 		}
 		const int32 Left = T.Player->GetArsenal().State().TotalAmmo();
-		TestTrue(FString::Printf(TEXT("%d stand, %d left"), ABarrel::Count(T.World), Left), ABarrel::Count(T.World) + Left == 6 && Left <= 1);
+		TestTrue(FString::Printf(TEXT("%d stand, %d left"), ABarrel::Count(T.World), Left), ABarrel::Count(T.World) + Left == 2 && Left <= 1);
 		// They block the way.
 		FHitResult Hit;
 		ABarrel* const One = *TActorIterator<ABarrel>(T.World);
@@ -348,12 +348,12 @@ bool FBarrelMissionsTest::RunTest(const FString& Parameters)
 			}
 			const int32 Slot = A.FindSlot(EWeapon::Barrels);
 			TestEqual(FString::Printf(TEXT("Mission %d: nothing left standing"), Day), ABarrel::Count(World), 0);
-			TestEqual(FString::Printf(TEXT("Mission %d: barrels"), Day), Slot == INDEX_NONE ? 0 : A.StateOfSlot(Slot).TotalAmmo(), Day <= 7 ? 6 : 0);
+			TestEqual(FString::Printf(TEXT("Mission %d: barrels"), Day), Slot == INDEX_NONE ? 0 : A.StateOfSlot(Slot).TotalAmmo(), Day <= 7 ? 2 : 0);
 			if (Slot != INDEX_NONE)
 			{
-				// Four used up, two of them still standing.
+				// Both used up, still standing.
 				FRifleState S = A.StateOfSlot(Slot);
-				S.Ammo = 2;
+				S.Ammo = 0;
 				Player->GetArsenalMutable().SetSlotState(Slot, S);
 				for (const float Aside : { -300.f, 300.f })
 				{
@@ -363,7 +363,7 @@ bool FBarrelMissionsTest::RunTest(const FString& Parameters)
 			}
 		}
 
-		// The other way (user's wish): 2 new ones a mission, and those standing stay for all missions, until it starts over from mission 1.
+		// The other way (user's wish): 1 new one a mission, and those standing stay for all missions, until it starts over from mission 1.
 		GM->StartNewGame(true);
 		Player = Cast<AFPSCharacter>(PC->GetPawn());
 		GM->ChooseSpecial(SpecialRules::EPlan::FirstHalf, EWeapon::Barrels, 1);
@@ -381,7 +381,7 @@ bool FBarrelMissionsTest::RunTest(const FString& Parameters)
 				GM->GoToDay(Day);
 			}
 			const int32 Slot = Player->GetArsenal().FindSlot(EWeapon::Barrels);
-			TestEqual(FString::Printf(TEXT("Mission %d: new barrels"), Day), Slot == INDEX_NONE ? 0 : Player->GetArsenal().StateOfSlot(Slot).TotalAmmo(), Day <= 7 ? 2 : 0);
+			TestEqual(FString::Printf(TEXT("Mission %d: new barrels"), Day), Slot == INDEX_NONE ? 0 : Player->GetArsenal().StateOfSlot(Slot).TotalAmmo(), Day <= 7 ? 1 : 0);
 			TestEqual(FString::Printf(TEXT("Mission %d: still standing"), Day), ABarrel::Count(World), FMath::Min(Day - 1, 7));
 			if (Day <= 7)
 			{

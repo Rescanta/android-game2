@@ -56,7 +56,7 @@ namespace FullGameLocal
 		{ TEXT("nothing chosen, items on the last day"), EPlan::None, NoWeapon, 0, 0.f, 0.f, 0.f, false, false, EPlan::None, NoWeapon, 0 },
 		{ TEXT("barrels that stay, then PLAY DAY 1 with hidden landmines"), EPlan::FirstHalf, EWeapon::Barrels, 1, 0.f, 0.f, 0.f, false, true, EPlan::OwnDays, EWeapon::Landmines, 1 },
 		{ TEXT("visible landmines, saved and loaded before every mission"), EPlan::OwnDays, EWeapon::Landmines, 0, 0.f, 0.f, 0.f, true, false, EPlan::None, NoWeapon, 0 },
-		{ TEXT("6 barrels late, more enemies, less money, saved and loaded"), EPlan::LastHalf, EWeapon::Barrels, 0, 0.5f, 0.5f, -2.f, true, false, EPlan::None, NoWeapon, 0 },
+		{ TEXT("2 barrels late, more enemies, less money, saved and loaded"), EPlan::LastHalf, EWeapon::Barrels, 0, 0.5f, 0.5f, -2.f, true, false, EPlan::None, NoWeapon, 0 },
 		{ TEXT("instinct, more money, weaker enemies"), EPlan::OwnDays, EWeapon::Instinct, 0, -1.f, 0.f, 1.f, false, false, EPlan::None, NoWeapon, 0 },
 		{ TEXT("confusion gun"), EPlan::FirstHalf, EWeapon::Confusion, 0, 0.f, 0.f, 0.f, true, true, EPlan::LastHalf, EWeapon::SwapGun, 0 },
 		{ TEXT("headhunter"), EPlan::FirstHalf, EWeapon::Headhunter, 0, 0.f, 0.f, 0.f, true, true, EPlan::FirstHalf, EWeapon::Thighs, 0 },
@@ -1002,7 +1002,7 @@ namespace FullGameLocal
 			{
 				const int32 Slot = P.GetArsenal().FindSlot(EWeapon::Barrels);
 				const bool bStay = (bSecond ? Setup.Way2 : Setup.Way) == 1;
-				Check(!bDue || bItemOnGround || (Slot != INDEX_NONE && P.GetArsenal().StateOfSlot(Slot).Ammo == (bStay ? 2 : 6)), TEXT("barrels"), FString::Printf(TEXT("slot %d, %d in hand"), Slot, Slot == INDEX_NONE ? -1 : P.GetArsenal().StateOfSlot(Slot).Ammo));
+				Check(!bDue || bItemOnGround || (Slot != INDEX_NONE && P.GetArsenal().StateOfSlot(Slot).Ammo == BarrelRules::PerDayOf(bStay)), TEXT("barrels"), FString::Printf(TEXT("slot %d, %d in hand"), Slot, Slot == INDEX_NONE ? -1 : P.GetArsenal().StateOfSlot(Slot).Ammo));
 				Check(bStay ? Standing == BarrelsAtEnd : Standing == 0, TEXT("barrels"), FString::Printf(TEXT("%d stand, %d were left"), Standing, BarrelsAtEnd));
 			}
 			else

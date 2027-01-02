@@ -38,7 +38,7 @@ enum class EWeapon : uint8
 	Instinct,       // special, never in a slot, all 14 days: health comes back, the map shows every enemy; no upgrades (InstinctRules)
 	Rage,           // special, never in a slot: enemies close by raise the player's damage (RageRules)
 	Landmines,      // special, never in a slot, missions 1-11: places marked on foot before each mission, mines there in the next one (MineRules, ALandmine)
-	Barrels,        // special: 6 red barrels a day to put down; one blows up when anything hits it (BarrelRules)
+	Barrels,        // special: 2 red barrels a day to put down; one blows up when anything hits it (BarrelRules)
 	Count
 };
 

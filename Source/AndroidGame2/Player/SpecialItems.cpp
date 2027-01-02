@@ -63,8 +63,8 @@ const TCHAR* SpecialRules::Describe(EWeapon Item, int32 Way)
 	case EWeapon::Thighs: return TEXT("5 per mission. Hold FIRE to eat one slowly: +50 health. Can't be sold or swapped.");
 	case EWeapon::Rage: return TEXT("+5% damage to all enemies for every second an enemy is within 10 m of you. -20% a second while none is. Takes no weapon slot.");
 	case EWeapon::Barrels: return Way
-		? TEXT("2 new red barrels every mission. Those still standing stay there for all missions. Hit by anything, one blows up: 10000 damage right beside it, less up to 15 m away. Keep your distance!")
-		: TEXT("6 red barrels every mission. Those still standing are gone after it. Hit by anything, one blows up: 10000 damage right beside it, less up to 15 m away. Keep your distance!");
+		? TEXT("1 new red barrel every mission. Those still standing stay there for all missions. Hit by anything, one blows up: 10000 damage right beside it, less up to 15 m away. Keep your distance!")
+		: TEXT("2 red barrels every mission. Those still standing are gone after it. Hit by anything, one blows up: 10000 damage right beside it, less up to 15 m away. Keep your distance!");
 	case EWeapon::Instinct: return TEXT("+6 health every second (only +1 while your health is below 30%), and a map that always shows every enemy. Takes no weapon slot.");
 	case EWeapon::Landmines: return Way
 		? TEXT("Before each mission you walk around and mark 4 places: landmines lie there from the NEXT mission on, until they blow up. Nobody sees them, not even you! Step on one: click... and with the next step it kills everyone within 8 m.")
