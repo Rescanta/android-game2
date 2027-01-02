@@ -822,7 +822,7 @@ void ALakeWorld::BuildLabyrinthGates()
 		Add(Key, CylinderMesh, Gold, bIndoors, { { FVector(0.f, 0.f, 0.42f), FVector(0.44f, 0.44f, 0.09f), FRotator(90.f, 0.f, 0.f) } });
 		Add(Key, CylinderMesh, bIndoors ? Shade(MatMetal) : MatMetal.Get(), bIndoors, { { FVector(0.f, 0.f, 0.44f), FVector(0.2f, 0.2f, 0.11f), FRotator(90.f, 0.f, 0.f) } });
 		Add(Key, CubeMesh, Gold, bIndoors, { { FVector(0.f, 0.f, -0.12f), FVector(0.09f, 0.11f, 0.72f) }, { FVector(0.f, 0.13f, -0.42f), FVector(0.08f, 0.2f, 0.1f) }, { FVector(0.f, 0.11f, -0.24f), FVector(0.08f, 0.16f, 0.09f) } });
-		UPointLightComponent* Lamp = AddLabyrinthLamp(At, bIndoors, 14.f, Color, 650.f);
+		UPointLightComponent* Lamp = AddLabyrinthLamp(At, bIndoors, 8.f, FMath::Lerp(Color, FLinearColor::White, 0.3f), 650.f); // (paler than the key: a red key was not to be seen before a wall glowing just as red)
 		Lamp->AttachToComponent(Key, FAttachmentTransformRules::KeepWorldTransform);
 	}
 }

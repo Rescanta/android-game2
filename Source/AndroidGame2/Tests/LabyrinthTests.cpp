@@ -70,8 +70,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLabyrinthRulesTest, "AndroidGame2.Labyrinth.Ru
 bool FLabyrinthRulesTest::RunTest(const FString& Parameters)
 {
 	using namespace LabyrinthRules;
-	TestTrue(TEXT("38 levels, all on some page"), TotalLevels == 38 && NumPages * PageSize >= TotalLevels && (NumPages - 1) * PageSize < TotalLevels);
-	TestTrue(TEXT("pages"), PageOf(1) == 0 && PageOf(15) == 0 && PageOf(16) == 1 && PageOf(38) == 2);
+	TestTrue(TEXT("48 levels, all on some page"), TotalLevels == 48 && NumPages * PageSize >= TotalLevels && (NumPages - 1) * PageSize < TotalLevels);
+	TestTrue(TEXT("pages"), PageOf(1) == 0 && PageOf(15) == 0 && PageOf(16) == 1 && PageOf(38) == 2 && PageOf(48) == 3);
 	{
 		TArray<double> Best;
 		TestEqual(TEXT("new player: first page"), PageToShow(0, 1, {}, Best), 0);
@@ -150,6 +150,49 @@ bool FLabyrinthRulesTest::RunTest(const FString& Parameters)
 		WasReached = TotalLevels;
 		SortProgress(WasReached, WasBeaten, Times, Open);
 		TestTrue(TEXT("all open: all still open"), AreAllUnlocked(WasReached, Open));
+
+		// A save from when there were 38 sorted levels: the order then, and everything stays with its maze.
+		{
+			const int32 Then38[] = { 2, 3, 24, 25, 26, 27, 19, 28, 20, 31, 30, 33, 29, 32, 23, 21, 22, 38, 4, 5, 7, 6, 37, 9, 34, 11, 35, 8, 10, 36, 15, 12, 1, 14, 16, 17, 18, 13 };
+			for (int32 Level = 1; Level <= 38; ++Level)
+			{
+				TestEqual(TEXT("the maze it was then"), MazeThen(Level, 38), Then38[Level - 1]);
+			}
+			TestEqual(TEXT("no more then"), MazeThen(39, 38), 0);
+			ULakeSaveGame* Sorted = NewObject<ULakeSaveGame>();
+			Sorted->bLabyrinthSorted = true;
+			Sorted->LabyrinthLevelsThen = 38;
+			Sorted->LabyrinthHighestReached = 30; // 1-29 beaten, 33 as the day's locked one
+			Sorted->LabyrinthHighestBeaten = 33;
+			Sorted->LabyrinthOpened = { 33, 34 };
+			Sorted->LabyrinthBestTimes.SetNumZeroed(33);
+			for (int32 Level = 1; Level <= 33; ++Level)
+			{
+				Sorted->LabyrinthBestTimes[Level - 1] = Level <= 29 || Level == 33 ? 100.0 + Level : 0.0;
+			}
+			for (int32 Twice = 0; Twice < 2; ++Twice)
+			{
+				Sorted->SortLabyrinth();
+				TestEqual(TEXT("30 beaten, as before"), NumBeaten(Sorted->LabyrinthBestTimes), 30);
+				TestEqual(TEXT("converted"), Sorted->LabyrinthLevelsThen, TotalLevels);
+				for (int32 Level = 1; Level <= 38; ++Level)
+				{
+					const int32 Now = LevelOf(Then38[Level - 1]);
+					TestEqual(TEXT("its own record"), BestTimeFor(Sorted->LabyrinthBestTimes, Now), Level <= 29 || Level == 33 ? 100.0 + Level : 0.0);
+					if (Level <= 30 || Level == 33 || Level == 34)
+					{
+						TestTrue(TEXT("still open"), IsUnlocked(Now, Sorted->LabyrinthHighestReached, Sorted->LabyrinthOpened));
+					}
+				}
+				TestFalse(TEXT("the last one still locked"), IsUnlocked(TotalLevels, Sorted->LabyrinthHighestReached, Sorted->LabyrinthOpened));
+			}
+			ULakeSaveGame* Everything = NewObject<ULakeSaveGame>();
+			Everything->bLabyrinthSorted = true;
+			Everything->LabyrinthLevelsThen = 38;
+			Everything->LabyrinthHighestReached = 38;
+			Everything->SortLabyrinth();
+			TestTrue(TEXT("all 38 were open: the new ones too"), AreAllUnlocked(Everything->LabyrinthHighestReached, Everything->LabyrinthOpened));
+		}
 
 		// Once only.
 		ULakeSaveGame* Old = NewObject<ULakeSaveGame>();
@@ -331,7 +374,7 @@ bool FLabyrinthMazeGraphTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-// Levels 2-38: the sketches in SourceArt/Mazes. This code must read them like tools/art/mazes.py does: the same shortest way out,
+// Mazes 2-48: the sketches in SourceArt/Mazes. This code must read them like tools/art/mazes.py does: the same shortest way out,
 // nobody can get stuck, and a hand on the wall never leads out of the hard ones.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLabyrinthSketchesTest, "AndroidGame2.Labyrinth.Sketches", LabyrinthTestsLocal::Flags)
 bool FLabyrinthSketchesTest::RunTest(const FString& Parameters)
@@ -367,10 +410,11 @@ bool FLabyrinthSketchesTest::RunTest(const FString& Parameters)
 		{
 			TestFalse(Name + TEXT("left hand on the wall fails"), Stats.bLeftHandEscapes);
 			TestFalse(Name + TEXT("right hand on the wall fails"), Stats.bRightHandEscapes);
-			TestTrue(Name + TEXT("a long way out"), Stats.ShortestPathSteps > (bMedium ? 100 : Level >= 14 && Level <= 18 ? 500 : 200));
+			TestTrue(Name + TEXT("a long way out"), Stats.ShortestPathSteps > (bMedium || Level >= 39 ? 100 : Level >= 14 && Level <= 18 ? 500 : 200));
 		}
 	}
 	// The user's limits: 14-18 and 24-28 from 1 or 2 pictures, 29-38 walls and floor from one and the same; nothing else stands about.
+	// (39-48: 39-43 have landmarks, 44-48 are like 14-18.)
 	auto PictureOf = [](const LabyrinthThemes::FSurface& S) -> FString
 	{
 		if (S.Texture)
@@ -381,6 +425,11 @@ bool FLabyrinthSketchesTest::RunTest(const FString& Parameters)
 		UTexture* Tex = nullptr;
 		return Mat && Mat->GetTextureParameterValue(TEXT("Tex"), Tex) && Tex ? Tex->GetName() : FString();
 	};
+	TestTrue(TEXT("the ten new ones score from about 400 to about 4000"), LabyrinthRules::LevelScores[LabyrinthRules::LevelOf(39) - 1] > 380 && LabyrinthRules::LevelScores[LabyrinthRules::LevelOf(48) - 1] < 4400);
+	for (int32 Maze = 40; Maze <= 48; ++Maze)
+	{
+		TestTrue(TEXT("... each harder than the one before"), LabyrinthRules::LevelOf(Maze) > LabyrinthRules::LevelOf(Maze - 1));
+	}
 	TSet<FString> OnePictures;
 	for (int32 Level = 14; Level <= NumLevels(); ++Level)
 	{
@@ -392,9 +441,14 @@ bool FLabyrinthSketchesTest::RunTest(const FString& Parameters)
 			TestTrue(Name + TEXT("something in every dead end"), Theme.Props.Num() >= 3 && Theme.EmptyDeadEnds == 0.f);
 			continue;
 		}
+		if (Level >= 39 && Level <= 43)
+		{
+			TestTrue(Name + TEXT("landmarks"), Theme.Props.Num() >= 3 && !Theme.bNoClues);
+			continue;
+		}
 		TestEqual(Name + TEXT("so many pictures"), Wall == Floor ? 1 : 2, Theme.Pictures);
 		TestTrue(Name + TEXT("nothing else"), Theme.bNoClues && Theme.Props.Num() == 0);
-		if (Level >= 29)
+		if (Level >= 29 && Level <= 38)
 		{
 			TestEqual(Name + TEXT("one picture"), Theme.Pictures, 1);
 			TestFalse(Name + TEXT("none twice"), OnePictures.Contains(Wall));

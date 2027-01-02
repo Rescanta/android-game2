@@ -250,6 +250,11 @@ void ULakeSaveGame::SortLabyrinth()
 {
 	if (bLabyrinthSorted)
 	{
+		if (LabyrinthLevelsThen > 0 && LabyrinthLevelsThen < LabyrinthRules::TotalLevels) // new mazes have come in between since
+		{
+			LabyrinthRules::SortProgress(LabyrinthHighestReached, LabyrinthHighestBeaten, LabyrinthBestTimes, LabyrinthOpened, LabyrinthLevelsThen);
+			LabyrinthLevelsThen = LabyrinthRules::TotalLevels;
+		}
 		return;
 	}
 	bLabyrinthSorted = true; // (in the file from the next write on; until then every load does the same again)

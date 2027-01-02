@@ -158,7 +158,8 @@ public:
 	UPROPERTY() int32 LabyrinthLockedPlayDay = 0;
 	/** How many levels there were when LabyrinthHighestReached was written (LabyrinthRules::ReachedAfterUpdate, 0 = an older save). */
 	UPROPERTY() int32 LabyrinthLevelsThen = 0;
-	/** The labyrinth numbers above are those of the levels sorted by difficulty (LoadOrCreate sorts an older save's once). */
+	/** The labyrinth numbers above are those of the levels sorted by difficulty (LoadOrCreate sorts an older save's once, and again
+	 *  whenever LabyrinthLevelsThen says that there were fewer). */
 	UPROPERTY() bool bLabyrinthSorted = false;
 	/** The tutorial was played to its end: never offered again. */
 	UPROPERTY() bool bTutorialDone = false;

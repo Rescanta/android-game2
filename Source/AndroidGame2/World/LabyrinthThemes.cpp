@@ -10,7 +10,7 @@ namespace LabyrinthThemes
 		TArray<FTheme> MakeThemes()
 		{
 			TArray<FTheme> T;
-			T.SetNum(38);
+			T.SetNum(48);
 			const FProp Brazier{ PROP("SM_CastleBrazier"), TEXT("MI_CastleIronMetal"), 1.15f, true };
 
 			// 1 Three-tier stone labyrinth: field stones, chunky stone floor.
@@ -177,6 +177,49 @@ namespace LabyrinthThemes
 			Alike(36, 1, { TEXT("MI_CastleRailStone"), nullptr, 250.f }, { TEXT("MI_CastleRailStone"), nullptr, 500.f, FLinearColor(0.6f, 0.6f, 0.62f) });
 			Alike(37, 1, { TEXT("MI_RuinsRubble"), nullptr, 250.f }, { TEXT("MI_RuinsRubble"), nullptr, 500.f, FLinearColor(0.58f, 0.56f, 0.54f) }).bRoof = true;
 			Alike(38, 1, { Any, TEXT("T_CastleSlate"), 250.f }, { Any, TEXT("T_CastleSlate"), 500.f, FLinearColor(0.55f, 0.58f, 0.66f) });
+			// ---- 39-48 (user's wish: ten more, scores about 400 to 4000): daylight or real torches. The easier half has landmarks, the harder half none.
+			// 39 The monastery: whitewashed walls, slate floor, gardens in the dead ends.
+			T[38].Wall = { Any, TEXT("T_Plaster"), 400.f, FLinearColor(0.95f, 0.9f, 0.8f) };
+			T[38].Floor = { Any, TEXT("T_CastleSlate"), 420.f, FLinearColor(2.1f, 1.25f, 0.62f) };
+			T[38].Props = { { PROP("SM_CastleColumn"), TEXT("MI_CastleStoneTrim"), 2.8f }, { PROP("SM_QT_TwistedTree_1"), TEXT("MI_QT_BarkTwisted"), 7.f, false, TEXT("MI_QT_Blossom") }, { BOULDER("SM_Boulder_0"), nullptr, 1.3f }, { PROP("SM_CastleFinial"), TEXT("MI_CastleGoldMetal"), 2.3f }, { PROP("SM_QT_Tree_2"), TEXT("MI_QT_Bark"), 7.5f, false, TEXT("MI_QT_Leaves") } };
+			// 40 The old ship: below deck by torchlight, and the deck in the evening sun.
+			T[39].Wall = { TEXT("MI_Wood"), nullptr, 260.f, FLinearColor(0.85f, 0.62f, 0.42f) };
+			T[39].Floor = { Any, TEXT("T_PierDeck"), 500.f };
+			T[39].Props = { Brazier, { PROP("SM_Rock2"), TEXT("MI_CastleGoldMetal"), 0.9f }, { PROP("SM_CastleFinial"), TEXT("MI_CastleGoldMetal"), 2.1f } };
+			T[39].Sun = FRotator(-24.f, 155.f, 0.f);
+			T[39].SunColor = FLinearColor(1.f, 0.8f, 0.58f);
+			T[39].SkyIntensity = 1.3f;
+			// 41 The red tower: roof tiles, pale floor.
+			T[40].Wall = { Any, TEXT("T_Roof"), 300.f, FLinearColor(3.6f, 1.05f, 0.7f) };
+			T[40].Floor = { TEXT("MI_CastleStoneTrim"), nullptr, 400.f, FLinearColor(0.34f, 0.31f, 0.27f) };
+			T[40].Props = { Brazier, { BOULDER("SM_Boulder_1"), nullptr, 1.3f }, { PROP("SM_CastleColumn"), TEXT("MI_CastleStone"), 2.8f }, { PROP("SM_QT_Pine_1"), TEXT("MI_QT_Bark"), 7.f, false, TEXT("MI_QT_Pine") } };
+			// 42 The treasury: golden walls, dark floor, torches.
+			T[41].Wall = { Any, TEXT("T_CastleGold"), 320.f, FLinearColor(1.15f, 0.98f, 0.9f) };
+			T[41].Floor = { TEXT("MI_CastleStoneDark"), nullptr, 400.f, FLinearColor(1.4f, 1.3f, 1.2f) };
+			T[41].bRoof = true;
+			T[41].Props = { Brazier, { PROP("SM_Rock2"), TEXT("MI_CastleGoldMetal"), 1.1f }, { PROP("SM_CastleFinial"), TEXT("MI_CastleGoldMetal"), 2.3f }, { PROP("SM_CastleColumn"), TEXT("MI_CastleStoneTrim"), 2.5f } };
+			// 43 The ice caves: blue rock on three storeys, torches.
+			T[42].Wall = { TEXT("MI_Rock"), nullptr, 460.f, FLinearColor(0.72f, 1.15f, 1.7f) };
+			T[42].Floor = { Any, TEXT("T_Plaster"), 500.f, FLinearColor(0.55f, 0.72f, 0.9f) };
+			T[42].bRoof = true;
+			T[42].Props = { { PROP("SM_Rock0"), TEXT("MI_Rock"), 1.7f }, Brazier, { PROP("SM_Rock1"), TEXT("MI_Rock"), 1.3f } };
+			// 44 The night garden: hedges by moon and torches, one-way gates.
+			Night(Alike(44, 2, { Any, TEXT("T_Grass"), 250.f, FLinearColor(1.5f, 2.f, 1.3f) }, { TEXT("MI_CastleCobbleStone"), nullptr, 250.f }));
+			// 45 The sunken temple: lion mosaics on both storeys, the upper one in the sun.
+			Alike(45, 2, { Any, TEXT("T_CastleSteps"), 500.f }, { Any, TEXT("T_CastleGrass"), 250.f });
+			// 46 The deep mine: brown rock on earth, torches, three keys.
+			Alike(46, 2, { TEXT("MI_Rock"), nullptr, 500.f, FLinearColor(1.3f, 0.95f, 0.68f) }, { Any, TEXT("T_Dirt"), 250.f }).bRoof = true;
+			// 47 The storm: bare concrete under the ruined arena's sky, one-way gates.
+			{
+				FTheme& Storm = Alike(47, 2, { Any, TEXT("T_Concrete"), 250.f }, { TEXT("MI_RuinsConcreteDark"), TEXT("T_RuinsFloor"), 500.f, FLinearColor(0.8f, 0.8f, 0.8f) });
+				Storm.Sun = FRotator(-34.f, 128.f, 0.f);
+				Storm.SunIntensity = 4.2f;
+				Storm.SunColor = FLinearColor(0.84f, 0.89f, 0.96f);
+				Storm.Sky = TEXT("M_StormSky");
+				Storm.Ambient = FLinearColor(0.4f, 0.39f, 0.37f);
+			}
+			// 48 The pits: two closed areas, holes in the floor, torches; one picture.
+			Alike(48, 1, { Any, TEXT("T_LakeCastleStone"), 500.f, FLinearColor(1.05f, 0.92f, 0.78f) }, { Any, TEXT("T_LakeCastleStone"), 250.f, FLinearColor(0.7f, 0.6f, 0.5f) }).bRoof = true;
 			// Out in the sun the shaded sides aren't black (they are big and all one looks at in there).
 			for (int32 i = 18; i < T.Num(); ++i)
 			{

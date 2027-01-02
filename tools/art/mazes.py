@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Designs the maze collection of the LABYRINTH levels -> SourceArt/Mazes (text, pictures, solutions, README).
 
-Mazes 2-38 of the game are these (GAME_LEVELS, `--game`). Seeded, so a rerun gives the same mazes. Every maze starts as a random spanning tree, is
+Mazes 2-48 of the game are these (GAME_LEVELS, `--game`). Seeded, so a rerun gives the same mazes. Every maze starts as a random spanning tree, is
 improved by simulated annealing (long way out + many DEEP wrong turnings), then gets extra openings (loops) that
 hardly shorten the way out, chosen so that keeping a hand on the left or right wall never leads to the exit.
 Each text file is read back in and solved again from scratch before the README is written (`check`).
@@ -1001,12 +1001,34 @@ SPECS = [
      dict(w=27, h=27, start=(26, 0), exit=(12, 14), loops=40, seed=3704)),
     ("l38_the_coil", "The coil", "Hard: round outline, exit near the middle.",
      dict(w=30, h=30, start=(0, 15), exit=(15, 14), loops=16, round=True, seed=3805)),
+    # 39-48: ten more, chosen out of 12 each so that their scores (--rank) go evenly from about 400 to about 4000.
+    ("l39_monastery", "The monastery", "Medium: exit inside.",
+     dict(w=24, h=20, start=(0, 19), exit=(13, 8), loops=8, rounds=8000, seed=3924)),
+    ("l40_old_ship", "The old ship", "Medium: 2 floors, 7 staircases.",
+     dict(w=16, h=16, floors=2, start=(0, 0), exit=(8, 8, 1), loops=10, stairs=7, seed=4052)),
+    ("l41_red_tower", "The red tower", "Hard: round outline, 26 loops, exit near the middle.",
+     dict(w=29, h=29, start=(14, 0), exit=(13, 15), loops=26, round=True, seed=4123)),
+    ("l42_treasury", "The treasury", "Hard: 3 locked doors on the way out, each needs its key.",
+     dict(w=20, h=20, start=(0, 10), exit=(13, 9), loops=8, keys=True, seed=4221)),
+    ("l43_ice_caves", "The ice caves", "Hard: 3 floors, 18 staircases.",
+     dict(w=20, h=20, floors=3, start=(19, 0), exit=(10, 10, 2), loops=24, stairs=9, seed=4311)),
+    ("l44_night_garden", "The night garden", "Hard: 2 one-way gates must be taken, 5 throw you back.",
+     dict(w=23, h=23, start=(0, 0), exit=(12, 12), loops=11, gates=(2, 5), seed=4401)),
+    ("l45_sunken_temple", "The sunken temple", "Very hard: 2 big floors, 15 staircases.",
+     dict(w=31, h=31, floors=2, start=(0, 30), exit=(15, 15, 1), loops=30, stairs=15, rounds=90000, seed=4511)),
+    ("l46_deep_mine", "The deep mine", "Very hard: big, 3 locked doors on the way out, each needs its key.",
+     dict(w=31, h=31, start=(0, 15), exit=(20, 13), loops=16, keys=True, rounds=100000, seed=4603)),
+    ("l47_storm", "The storm", "Very hard: 4 one-way gates must be taken, 12 throw you far back.",
+     dict(w=27, h=27, start=(26, 26), exit=(11, 10), loops=14, gates=(4, 12), rounds=90000, seed=4723)),
+    ("l48_pits", "The pits", "Very hard: 2 closed areas on 2 floors, joined only by holes in the floor; most of them throw you back.",
+     dict(w=23, h=23, floors=2, stairs=10, zones=2, traps=5, loops=6, rounds=40000, seed=4848)),
 ]
 
 # From 14 on the files are named after the maze's number.
 GROUPS = [("overview_easy", "easy_", 500), ("overview_hard", "hard_", 900), ("overview_14_18_very_hard", ("l14", "l15", "l16", "l17", "l18"), 900),
           ("overview_19_23_very_easy", ("l19", "l20", "l21", "l22", "l23"), 700), ("overview_24_28_easy", ("l24", "l25", "l26", "l27", "l28"), 600),
-          ("overview_29_33_medium", ("l29", "l30", "l31", "l32", "l33"), 600), ("overview_34_38_hard", ("l34", "l35", "l36", "l37", "l38"), 700)]
+          ("overview_29_33_medium", ("l29", "l30", "l31", "l32", "l33"), 600), ("overview_34_38_hard", ("l34", "l35", "l36", "l37", "l38"), 700),
+          ("overview_39_48_medium_to_very_hard", tuple(f"l{n}" for n in range(39, 49)), 800)]
 
 
 # Maze 2, 3, 4 ... of the game (maze 1 is made in LabyrinthLayout.cpp; its text here, maze_1_three_tier.txt, is only for --rank). The numbers stay
@@ -1256,7 +1278,7 @@ def main():
     write_game_file()
     (OUT / "README.md").write_text(f"""# Mazes of the LABYRINTH levels
 
-Made by `tools/art/mazes.py` (don't edit by hand; `--check` solves all of them again). Mazes 2-38 of the game are:
+Made by `tools/art/mazes.py` (don't edit by hand; `--check` solves all of them again). Mazes 2-48 of the game are:
 {', '.join(f'{i} `{n}`' for i, n in enumerate(GAME_LEVELS, 2))} (`--game` -> `World/LabyrinthSketches.inl`). Which LEVEL a maze is in the menu, easiest first: `LabyrinthRules::MazeOrder`, found with `--rank`.
 The pictures are true maps of those levels, seen from above.
 Per maze: `.txt` (the data), `.png`, `_solution.png` (shortest way out in red),

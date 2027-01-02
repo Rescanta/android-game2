@@ -12,7 +12,7 @@
  */
 namespace LabyrinthRules
 {
-	inline constexpr int32 TotalLevels = 38;
+	inline constexpr int32 TotalLevels = 48;
 	inline constexpr int32 GridCols = 5;
 	inline constexpr int32 GridRows = 3;
 	/** The grid is shown a page at a time. */
@@ -34,8 +34,13 @@ namespace LabyrinthRules
 	ANDROIDGAME2_API int32 TotalScore(const TArray<double>& BestTimes);
 	ANDROIDGAME2_API int32 MaxScore();
 	ANDROIDGAME2_API int32 LevelOf(int32 Maze);
-	/** Progress from before the levels were sorted (level = maze then): records go with their maze, whatever was open stays open. */
-	ANDROIDGAME2_API void SortProgress(int32& InOutHighestReached, int32& InOutHighestBeaten, TArray<double>& InOutBestTimes, TArray<int32>& InOutOpened);
+	/** Which maze a level was when there were only so many of them: new mazes only come in between, the older ones keep their order (0 = nothing there). */
+	ANDROIDGAME2_API int32 MazeThen(int32 Level, int32 LevelsThen);
+	/**
+	 * Progress from before the levels were sorted (SortedThen = 0: level = maze then), or from when only SortedThen levels were sorted:
+	 * records go with their maze, whatever was open stays open. Who had every level open has the new ones too.
+	 */
+	ANDROIDGAME2_API void SortProgress(int32& InOutHighestReached, int32& InOutHighestBeaten, TArray<double>& InOutBestTimes, TArray<int32>& InOutOpened, int32 SortedThen = 0);
 
 	/** Brief "ESCAPED!" celebration before opening the Victory screen (seconds). */
 	inline constexpr float EscapeBannerSeconds = 1.6f;

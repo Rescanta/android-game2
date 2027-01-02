@@ -3,13 +3,15 @@
 #include "World/LabyrinthLayout.h"
 
 const int32 LabyrinthRules::MazeOrder[TotalLevels] = {
-	2, 3, 24, 25, 26, 27, 19, 28, 20, 31, 30, 33, 29, 32, 23, 21, 22, 38,
-	4, 5, 7, 6, 37, 9, 34, 11, 35, 8, 10, 36, 15, 12, 1, 14, 16, 17, 18, 13
+	2, 3, 24, 25, 26, 27, 19, 28, 20, 31, 30, 33, 29, 32, 23, 21,
+	22, 39, 40, 38, 4, 5, 7, 41, 6, 37, 9, 34, 42, 11, 35, 8,
+	43, 10, 44, 36, 45, 15, 46, 47, 12, 48, 1, 14, 16, 17, 18, 13
 };
 
 const int32 LabyrinthRules::LevelScores[TotalLevels] = {
-	59, 129, 147, 173, 184, 190, 225, 228, 229, 233, 243, 285, 314, 332, 343, 349, 374, 520,
-	547, 557, 621, 677, 678, 719, 815, 915, 936, 1165, 1410, 1855, 2198, 3506, 4020, 5752, 7448, 40837, 92716, 106452
+	59, 129, 147, 173, 184, 190, 225, 228, 229, 233, 243, 285, 314, 332, 343, 349,
+	374, 408, 495, 520, 547, 557, 621, 671, 677, 678, 719, 815, 894, 915, 936, 1165,
+	1215, 1410, 1530, 1855, 1927, 2198, 2503, 3015, 3506, 3996, 4020, 5752, 7448, 40837, 92716, 106452
 };
 
 int32 LabyrinthRules::TotalScore(const TArray<double>& BestTimes)
@@ -49,30 +51,51 @@ int32 LabyrinthRules::LevelOf(int32 Maze)
 	return 1;
 }
 
-void LabyrinthRules::SortProgress(int32& InOutHighestReached, int32& InOutHighestBeaten, TArray<double>& InOutBestTimes, TArray<int32>& InOutOpened)
+int32 LabyrinthRules::MazeThen(int32 Level, int32 LevelsThen)
+{
+	for (const int32 Maze : MazeOrder)
+	{
+		if (Maze <= LevelsThen && --Level == 0)
+		{
+			return Maze;
+		}
+	}
+	return 0;
+}
+
+void LabyrinthRules::SortProgress(int32& InOutHighestReached, int32& InOutHighestBeaten, TArray<double>& InOutBestTimes, TArray<int32>& InOutOpened, int32 SortedThen)
 {
 	const int32 WasReached = NormalizeReached(InOutHighestReached);
 	const TArray<double> WasBest = InOutBestTimes;
+	const int32 NumThen = SortedThen > 0 ? FMath::Min(SortedThen, TotalLevels) : TotalLevels;
 	TSet<int32> Open = { 1 };
-	for (int32 Maze = 1; Maze <= TotalLevels; ++Maze)
-	{
-		// (Maze 1 was open for everybody: that alone opens nothing now.)
-		if (IsUnlocked(Maze, WasReached, InOutOpened) && (Maze > 1 || WasReached > 1 || BestTimeFor(WasBest, 1) > 0.0))
-		{
-			Open.Add(LevelOf(Maze));
-		}
-	}
+	bool bAllOpen = true;
 	InOutBestTimes.Reset();
 	InOutHighestBeaten = 0;
-	for (int32 Level = 1; Level <= TotalLevels; ++Level)
+	for (int32 Then = 1; Then <= NumThen; ++Then)
 	{
-		if (const double Best = BestTimeFor(WasBest, MazeOf(Level)); Best > 0.0)
+		const int32 Level = LevelOf(SortedThen > 0 ? MazeThen(Then, NumThen) : Then);
+		const double Best = BestTimeFor(WasBest, Then);
+		// (Level 1 was open for everybody: that alone opens nothing now.)
+		if (!IsUnlocked(Then, WasReached, InOutOpened))
 		{
-			InOutBestTimes.SetNumZeroed(Level);
+			bAllOpen = false;
+		}
+		else if (Then > 1 || WasReached > 1 || Best > 0.0)
+		{
+			Open.Add(Level);
+		}
+		if (Best > 0.0)
+		{
+			InOutBestTimes.SetNumZeroed(FMath::Max(InOutBestTimes.Num(), Level));
 			InOutBestTimes[Level - 1] = Best;
-			InOutHighestBeaten = Level;
+			InOutHighestBeaten = FMath::Max(InOutHighestBeaten, Level);
 			Open.Add(FMath::Min(Level + 1, TotalLevels)); // beaten: the next one is open, as always
 		}
+	}
+	for (int32 Level = 1; bAllOpen && Level <= TotalLevels; ++Level)
+	{
+		Open.Add(Level);
 	}
 	InOutHighestReached = 1;
 	while (Open.Contains(InOutHighestReached + 1))
