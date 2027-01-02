@@ -456,8 +456,10 @@ private:
 	/** The targets, weapons and buttons this step needs. */
 	void SetUpTutorialStep();
 	void EndTutorial();
-	/** A place on the ground that far ahead of the player (cm), Right = to the right; towards the middle of the square when there is no room that way. */
-	FVector TutorialSpot(const class AFPSCharacter& Player, float Ahead, float Right, float& OutYawToPlayer) const;
+	/** A place on the ground that far (cm) from the player in direction Dir, Right = to the right of it. */
+	FVector TutorialSpot(const class AFPSCharacter& Player, const FVector& Dir, float Ahead, float Right, float& OutYawToPlayer) const;
+	/** The direction nearest to where the player looks in which all these places (ahead, right; cm) are inside the square and in plain sight. */
+	FVector TutorialDirection(const class AFPSCharacter& Player, TConstArrayView<FVector2D> Places, float SlideCm = 0.f) const;
 	void PlaceTutorialTargets(const class AFPSCharacter& Player, TConstArrayView<FVector2D> Places, float SlideCm = 0.f);
 	bool bTutorial = false;
 	TutorialRules::FRun Tutorial;

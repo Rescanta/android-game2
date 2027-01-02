@@ -1,4 +1,6 @@
 #include "World/LakeTerrain.h"
+
+#include "Game/TestRules.h"
 #include "World/ChickenHutRules.h"
 #include "World/ChickenHutWalk.h"
 #include "World/LakeCastleRules.h"
@@ -639,6 +641,14 @@ FLakeTerrain FLakeTerrain::MakePlainArena(float HalfMetres)
 	FLakeTerrain T = MakeArena(HalfMetres);
 	T.bPlainArena = true;
 	T.HalfX = T.HalfY = HalfMetres;
+	return T;
+}
+
+FLakeTerrain FLakeTerrain::MakeTutorial()
+{
+	FLakeTerrain T = MakePlainArena(TestRules::ArenaHalfMetres);
+	T.bScenery = true;
+	T.HalfX = T.HalfY = 160.f; // the meadow goes on under the trees past the invisible wall
 	return T;
 }
 

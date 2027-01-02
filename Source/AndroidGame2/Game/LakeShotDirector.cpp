@@ -815,6 +815,16 @@ void ALakeShotDirector::Setup()
 		if (const ALakeGameMode* GM = GetWorld()->GetAuthGameMode<ALakeGameMode>(); GM && GM->IsTutorial())
 		{
 			// TUTORIAL (map URL "?Test?Tutorial"): every step as it begins, its pause menu, its end (Special = 100 + step).
+			// First what one sees in the four directions: ahead, right, behind, left.
+			for (int32 i = 0; i < 4; ++i)
+			{
+				FTransform View = Start;
+				View.SetRotation(FRotator(0.f, Start.Rotator().Yaw + 90.f * i, 0.f).Quaternion());
+				View.AddToTranslation(FVector(0.f, 0.f, 65.f));
+				FShot Side{ FString::Printf(TEXT("tut_00_view%d"), i), View };
+				Side.Delay = i == 0 ? 4.f : 1.f;
+				Shots.Add(Side);
+			}
 			for (int32 i = 0; i <= TutorialRules::NumSteps + 2; ++i)
 			{
 				FShot Step{ FString::Printf(TEXT("tut_%02d"), i + 1), Start };

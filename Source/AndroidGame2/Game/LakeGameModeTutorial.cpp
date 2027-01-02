@@ -1,4 +1,4 @@
-// The tutorial (rules and texts: TutorialRules) put into the plain square: the targets and weapons of each step, and watching what the player does.
+// The tutorial (rules and texts: TutorialRules) put into its meadow (ALakeWorld::BuildTutorialScenery): the targets and weapons of each step, and watching what the player does.
 
 #include "Game/LakeGameMode.h"
 
@@ -101,17 +101,59 @@ bool ALakeGameMode::GetTutorialPlace(FVector& Out) const
 	return Best < TNumericLimits<double>::Max();
 }
 
-FVector ALakeGameMode::TutorialSpot(const AFPSCharacter& Player, float Ahead, float Right, float& OutYawToPlayer) const
+FVector ALakeGameMode::TutorialDirection(const AFPSCharacter& Player, TConstArrayView<FVector2D> Places, float SlideCm) const
 {
 	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
 	const FVector Me = Player.GetActorLocation(), Centre = Lake ? Lake->GetActorLocation() : FVector::ZeroVector;
-	FVector Dir = FRotator(0.f, Player.GetControlRotation().Yaw, 0.f).Vector();
-	const float Room = (TestRules::ArenaHalfMetres - 4.f) * 100.f;
-	const FVector There = Me + Dir * (Ahead + 400.f) - Centre;
-	if (FMath::Max(FMath::Abs(There.X), FMath::Abs(There.Y)) > Room)
+	const float Yaw = Player.GetControlRotation().Yaw, Room = (TestRules::ArenaHalfMetres - 4.f) * 100.f;
+	const FVector Feet = Me - FVector(0.f, 0.f, Player.GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+	const FCollisionObjectQueryParams Solid(ECC_WorldStatic);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(TutorialDirection), false, &Player);
+	auto Fits = [&](const FVector& Dir, bool bMustBeSeen)
 	{
-		Dir = (Centre - Me).GetSafeNormal2D(); // (the square is big enough that way: 40 m at most)
+		const FVector Right(-Dir.Y, Dir.X, 0.f), Eye = Player.GetPawnViewLocation();
+		for (const FVector2D& Place : Places)
+		{
+			for (const float Slide : { 0.f, -SlideCm, SlideCm })
+			{
+				const FVector At = Feet + Dir * Place.X + Right * (Place.Y + Slide), From = At - Centre, Middle = At + FVector(0.f, 0.f, 120.f);
+				if (FMath::Max(FMath::Abs(From.X), FMath::Abs(From.Y)) > Room)
+				{
+					return false;
+				}
+				FHitResult Hit;
+				FVector Leaves;
+				if (bMustBeSeen && (GetWorld()->OverlapAnyTestByObjectType(Middle, FQuat::Identity, Solid, FCollisionShape::MakeSphere(90.f), Params)
+					|| GetWorld()->SweepSingleByObjectType(Hit, Eye, Middle, FQuat::Identity, Solid, FCollisionShape::MakeSphere(25.f), Params)
+					|| (Lake && Lake->TraceTrees(Eye, (Middle - Eye).GetSafeNormal(), 0.f, FVector::Dist(Eye, Middle), Leaves))))
+				{
+					return false;
+				}
+			}
+		}
+		return true;
+	};
+	for (const bool bMustBeSeen : { true, false })
+	{
+		for (int32 Turn = 0; Turn <= 180; Turn += 6)
+		{
+			for (const int32 Side : { 1, -1 })
+			{
+				const FVector Dir = FRotator(0.f, Yaw + Turn * Side, 0.f).Vector();
+				if (Fits(Dir, bMustBeSeen))
+				{
+					return Dir;
+				}
+			}
+		}
 	}
+	return (Centre - Me).GetSafeNormal2D();
+}
+
+FVector ALakeGameMode::TutorialSpot(const AFPSCharacter& Player, const FVector& Dir, float Ahead, float Right, float& OutYawToPlayer) const
+{
+	const ALakeWorld* Lake = ALakeWorld::Find(GetWorld());
+	const FVector Me = Player.GetActorLocation(), Centre = Lake ? Lake->GetActorLocation() : FVector::ZeroVector;
 	FVector At = Me + Dir * Ahead + FVector(-Dir.Y, Dir.X, 0.f) * Right;
 	At.Z = Me.Z - Player.GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	FHitResult Hit;
@@ -126,10 +168,11 @@ FVector ALakeGameMode::TutorialSpot(const AFPSCharacter& Player, float Ahead, fl
 
 void ALakeGameMode::PlaceTutorialTargets(const AFPSCharacter& Player, TConstArrayView<FVector2D> Places, float SlideCm)
 {
+	const FVector Dir = TutorialDirection(Player, Places, SlideCm);
 	for (int32 i = 0; i < Places.Num(); ++i)
 	{
 		float Yaw = 0.f;
-		const FVector At = TutorialSpot(Player, Places[i].X, Places[i].Y, Yaw);
+		const FVector At = TutorialSpot(Player, Dir, Places[i].X, Places[i].Y, Yaw);
 		RegisterEnemy(ATargetEnemy::Place(GetWorld(), At, Yaw, SlideCm, 4.5f + i * 0.9f, i * 0.33f));
 	}
 }
@@ -158,7 +201,8 @@ void ALakeGameMode::SetUpTutorialStep()
 		float Yaw = 0.f;
 		FActorSpawnParameters SP;
 		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		const FVector At = TutorialSpot(*Player, 800.f, 0.f, Yaw);
+		const FVector2D Places[] = { { 800.f, 0.f } };
+		const FVector At = TutorialSpot(*Player, TutorialDirection(*Player, Places), 800.f, 0.f, Yaw);
 		if (AWeaponPickup* Pickup = GetWorld()->SpawnActor<AWeaponPickup>(AWeaponPickup::StaticClass(), At, FRotator(0.f, Yaw, 0.f), SP))
 		{
 			Pickup->SetWeapon(Weapon);

@@ -320,7 +320,14 @@ bool FBarrelInWorldTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBarrelMissionsTest, "AndroidGame2.Special.BarrelsEachMission", BarrelTestsLocal::Flags)
 bool FBarrelMissionsTest::RunTest(const FString& Parameters)
 {
-	// As the game itself plays it: chosen for missions 1-7, 6 new ones at each, those left standing are taken away, gone from 8 on.
+	// The texts of both ways tell the real numbers (the buttons once still said 6 and 2).
+	for (const int32 Way : { 0, 1 })
+	{
+		const FString Number = FString::Printf(TEXT("%d "), BarrelRules::PerDayOf(Way == 1));
+		TestTrue(TEXT("Number on the button"), FString(SpecialRules::WayName(EWeapon::Barrels, Way)).StartsWith(Number));
+		TestTrue(TEXT("Number in the explanation"), FString(SpecialRules::Describe(EWeapon::Barrels, Way)).StartsWith(Number));
+	}
+	// As the game itself plays it: chosen for missions 1-7, 2 new ones at each, those left standing are taken away, gone from 8 on.
 	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("BarrelMissionsWorld"));
 	FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
 	Context.SetCurrentWorld(World);
