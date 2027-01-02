@@ -125,6 +125,8 @@ public:
 	bool TakePickup();
 	/** Screenshot tool (-lakeshots): take Weapon in hand and fire it once right now. */
 	void FireForShots(EWeapon Weapon);
+	/** tools/trailer.sh: a shot of player 2 as the other phone shows it. */
+	void ShowShotForTrailer(const TArray<FVector_NetQuantize>& Ends);
 	/** SURVIVAL MULTIPLAYER, LABYRINTH: the GRENADE button throws one (no weapon slot needed), as long as there are any this wave. */
 	bool ThrowGrenade();
 	int32 GetGrenades() const { return Grenades; }

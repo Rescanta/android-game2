@@ -656,8 +656,8 @@ What is inside: `UnrealPak Saved/StagedBuilds/Android_ASTC/AndroidGame2/Content/
 - `tools/check-aab.sh` – checks that bundle (signature, permissions, not debuggable, 16 KB pages, no password inside)
 - `store/` – all for the Google Play page: `README.md` (step-by-step guide + form answers), texts, icon, banner, screenshots
   (`tools/art/store_graphics.py`, from frames of `KEEP=1 tools/trailer.sh`), privacy policy (keep it the same as `AFPSHUD::DrawPrivacy`)
-- `tools/trailer.sh [scene ...]` – store video: the game plays short scenes by itself offscreen (`Game/TrailerDirector`, `-lakeshots -trailer=<scene>`)
-  -> `Saved/Videos/trailer/*.mp4`; `tools/art/trailer.py MUSIC.wav` cuts them together (captions, music, no game sounds)
+- `tools/trailer.sh all` – store video: the game plays short scenes by itself offscreen, with real touches on the stick and buttons (`Game/TrailerDirector`, `-lakeshots -trailer=<scene>`; ~15 min; single scenes: `TOUCH=1 FPS=60 FRAMES=420 tools/trailer.sh spears ...`)
+  -> `Saved/Videos/trailer/*.mp4`; `tools/art/trailer.py MUSIC.wav` (the Lake music from `gen_music.py`) cuts them together to the user's storyboard (2 Jan 2027; captions, every cut on the music's bars, no game sounds; end card "On Google Play soon (maybe)")
 - `tools/grand-balance.sh [SKILLS] [FLOORS] [SEEDS]` – how long four skills of computer player survive in the Grand Castle and what they score (headless, `JOBS=n` at once; logs in `Saved/grand-balance`)
 - `tools/full-games.sh [GAMES] [SEED]` – a computer player plays whole Lake games, all 14 missions with shop, special items, mines, barrels, saves and PLAY DAY 1 (`Tests/FullGameTests.cpp`, `Setups`; headless, ~2 h for games 1-5, `JOBS=n` at once), and lists everything
   that looks wrong as `FULLGAME BUG` (money, score, ammo, health, saves that don't come back the same, enemies that stand still for good, missions that don't end); logs in `Saved/full-games`. One mission alone: `EXTRA="-fullday=8" tools/full-games.sh 1`

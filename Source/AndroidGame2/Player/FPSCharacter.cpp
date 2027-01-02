@@ -548,6 +548,11 @@ void AFPSCharacter::ServerShot_Implementation(uint8 Weapon, const TArray<FVector
 	MulticastShot(Weapon, Capped);
 }
 
+void AFPSCharacter::ShowShotForTrailer(const TArray<FVector_NetQuantize>& Ends)
+{
+	MulticastShot_Implementation(RepHeldWeapon, Ends);
+}
+
 void AFPSCharacter::MulticastShot_Implementation(uint8 Weapon, const TArray<FVector_NetQuantize>& Ends)
 {
 	if (IsLocallyControlled())
@@ -2688,7 +2693,7 @@ void AFPSCharacter::PlayFootstep()
 
 float AFPSCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
-	if (IsDead() || DamageAmount <= 0.f || !HasAuthority() || IsPlanting())
+	if (IsDead() || DamageAmount <= 0.f || !HasAuthority() || IsPlanting() || !CanBeDamaged())
 	{
 		return 0.f; // (a joined phone's health comes from the host)
 	}

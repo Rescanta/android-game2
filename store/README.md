@@ -43,7 +43,7 @@ Text for the sign-in details (max 500 characters; needs a bundle that has the RE
 - Blood: **yes**, red splashes when something is hit. No torn-off body parts.
 - Scary things: mild (monsters, a crocodile that jumps out).
 - Nudity, sex, bad language, drugs, gambling: **no**. (The allies are men in shorts without a shirt.)
-- Players talk to each other or share things: **no** chat, voice, names or pictures. Online play / users interact: **yes**: a game can be hosted for anyone (strangers can play together, without being able to say anything to each other) or privately with a 6-digit code.
+- Players talk to each other or share things: **no** chat, voice, names or pictures. Users interact: **no** (Lithuanian "Ne", seen in the form on 2 Jan 2027: it asks only about talking, texting or sharing pictures and sound). Online play itself exists: a game can be hosted for anyone (strangers can play together, without being able to say anything to each other) or privately with a 6-digit code.
 - Digital purchases: **yes**. Random items (loot boxes): **no**.
 
 ## 4. Upload and the purchase
@@ -106,4 +106,5 @@ When something in the game is renamed or a paid part changes, also check: the st
     KEEP=1 tools/trailer.sh; KEEP=1 FRAMES=14 tools/trailer.sh banner_mg banner_wide     (the game plays its scenes by itself)
     SHOTS_MAP="/Game/Maps/Lake?Castle" SHOTS_W=1920 SHOTS_H=1080 tools/shots.sh -storebuild -shots=75     (for banner.png and the fire breather)
     tools/art/store_graphics.py        (from Saved/StoreFrames: screenshots/, banner.png, banner_giant.png)
+    tools/trailer.sh all     (the trailer's scenes with touch buttons)
     tools/art/gen_music.py DIR S_Music_Lake && tools/art/trailer.py DIR/S_Music_Lake.wav

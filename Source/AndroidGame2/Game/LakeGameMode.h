@@ -125,6 +125,9 @@ public:
 	void SetRecordsForShots();
 	/** Multiplayer: still waiting for player 2. */
 	bool IsWaitingForPlayer() const { return bMulti && bMultiWaiting; }
+	/** tools/trailer.sh: player 2 is played by ATrailerDirector, nobody will join. */
+	void StartMultiForTrailer() { bMultiWaiting = false; bTrailerPartner = true; }
+	bool HasTrailerPartner() const { return bTrailerPartner; }
 	/** This is a survival game (waves of 6 melee spear creatures, shop every 6 levels, highscore = kills). */
 	bool IsSurvival() const { return bSurvival; }
 	/** This is Survival 2 (shattered ruined arena, 6 spear enemies/wave, shop before wave 1 & after each wave, 0 EUR start, no allies). */
@@ -650,6 +653,7 @@ private:
 	bool bPrivate = false; // only with its code
 	bool bInternet = false; // ("?Internet": hosted over the internet, Net/InternetPlay)
 	bool bMultiWaiting = false;
+	bool bTrailerPartner = false;
 	// CASTLE DEFENCE and LABYRINTH for two (LakeGameModeMulti.cpp).
 	/** Waiting for player 2, and the whole labyrinth. True: nothing else this frame. */
 	bool TickMultiTogether(float DeltaSeconds);

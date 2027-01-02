@@ -5033,7 +5033,7 @@ void AFPSHUD::DrawMultiInfo(const ALakeGameMode* GM, const AFPSCharacter* C)
 			OutlinedText(TEXT("GET READY!"), FVector2D(W * 0.5f, H * 0.4f), 2.f, FLinearColor(1.f, 0.85f, 0.2f, 1.f), FLinearColor(0.f, 0.f, 0.f, 0.9f));
 		}
 	}
-	else if (Players < MultiRules::MaxPlayers && GM)
+	else if (Players < MultiRules::MaxPlayers && GM && !GM->HasTrailerPartner())
 	{
 		Text(TEXT("Player 2 left: you fight on alone") + (GM->IsPublicGame() ? FString(TEXT("   (somebody else can still join)")) : TEXT("   (to come back: code ") + InternetRules::Shown(GM->IsInternetGame() ? FInternetPlay::Get().GetCode() : FWifiPlay::Get().GetCode()) + TEXT(")")), FVector2D(W * 0.5f, H * 0.2f), 0.9f, FLinearColor(1.f, 0.6f, 0.3f, 1.f));
 	}
