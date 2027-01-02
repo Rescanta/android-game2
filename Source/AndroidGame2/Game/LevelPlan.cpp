@@ -221,7 +221,7 @@ namespace LevelPlanLocal
 		{ TEXT("3e 8x, 6e 4x, 10e, 10x 1z"), 6, 12 },
 		{ TEXT("18, 12, 10 2z, 10, 3z 10"), 10, 18 },
 		{ TEXT("1f, 3f, 7e 3x, 7e 3x, 7e 3x, 4e 7x"), 5, 12, ESpawnFrom::Player }, // (the runners come before wave 1)
-		{ TEXT("30, 30, 30, 30, 30"), 29, 30 },
+		{ TEXT("30, 30, 30, 30, 30"), 29, 30, ESpawnFrom::AcrossFive }, // (five at a time)
 		{ TEXT("4z, 4z, 4z, 4z, 4z"), 3, 4 },
 		{ TEXT("1f, 10e 6x, 10e 1a 6x, 10e 6x, 10e 6x 1a, 10e 6x"), 0, 0, ESpawnFrom::Player },
 		{ TEXT("2f, 10e 6y, 1z 10e 6y, 10e 6y, 10e 6y 1z, 10e 6y"), 0, 0, ESpawnFrom::Player },

@@ -274,7 +274,7 @@ FString ALakeGameMode::GetRecordLine(MultiRules::EMap Map, bool bTwoPlayers) con
 	}
 	else if (Map == EMap::BigCastle)
 	{
-		return SurvivalMaps::NoEnemiesLine;
+		Record = BigCastleRules::RecordLine(BigCastleBest);
 	}
 	else
 	{
@@ -291,6 +291,7 @@ void ALakeGameMode::SetRecordsForShots()
 	NothingnessBest = 1284;
 	Survival2Best = 96;
 	GrandBest = { 123450, 912, 6 };
+	BigCastleBest = { 14, 83 };
 	CastleBestWave = 27;
 	MultiCastleBest = 4;
 	MultiBest = 2310;

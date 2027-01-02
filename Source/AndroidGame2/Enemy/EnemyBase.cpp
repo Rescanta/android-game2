@@ -582,10 +582,10 @@ void AEnemyBase::UpdateSense(float DeltaSeconds, float EyeHeight, bool bDirect)
 	bLineOfSight = !GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Params) || Hit.GetActor() == Player;
 	bWaitsToSee &= !(bLineOfSight && IsTargetAlive(Player) && FVector::Dist(From, To) < SeesWithinCm);
 
-	// Route: through the Grand Castle's doorways and up its stairs; around the lake when the straight line crosses water
+	// Route: through the Grand Castle's (or the Big Castle's) doorways and up its stairs; around the lake when the straight line crosses water
 	// (unless flying).
 	bWalledOff = false;
-	if (Lake && Lake->IsGrandCastle())
+	if (Lake && (Lake->IsGrandCastle() || Lake->IsBigCastle()))
 	{
 		RouteThroughGrandCastle(*Lake, Lake->ToMetres(Player->GetActorLocation() - FVector(0, 0, Player->GetSimpleCollisionHalfHeight())));
 		SenseTimer = bLineOfSight || WayMetres < 25.f ? 0.12f : 0.25f; // corners come up fast in there
@@ -636,7 +636,7 @@ void AEnemyBase::RouteThroughGrandCastle(const ALakeWorld& Lake, const FVector& 
 {
 	const FVector Feet = Lake.ToMetres(GetActorLocation()) - FVector(0, 0, Kind == EEnemyKind::Flyer ? GrandSurvival::FlyHeightM : GetSimpleCollisionHalfHeight() / 100.f);
 	const bool bWide = Kind != EEnemyKind::Flyer && GetSimpleCollisionRadius() > 45.f;
-	const FGrandCastleNav::FStep Step = Lake.GetGrandCastleNav().Next(Feet, ToFeetM, bWide);
+	const FGrandCastleNav::FStep Step = Lake.IsBigCastle() ? Lake.GetBigCastleNav().Next(Feet, ToFeetM) : Lake.GetGrandCastleNav().Next(Feet, ToFeetM, bWide);
 	bWalledOff = Step.bWalledOff;
 	WayMetres = Step.Way;
 	WayPoint3D = Lake.GetActorLocation() + Step.Point * 100.f;
@@ -700,7 +700,7 @@ FEnemySense AEnemyBase::SensePlayer() const
 			const float Way = (MazeSteps < 0 ? 100 : MazeSteps) * LabyrinthLayout::CellSizeM * 100.f;
 			In.DistanceToPlayer = FMath::Max(In.DistanceToPlayer, Way);
 		}
-		else if (Lake && Lake->IsGrandCastle() && !Player->IsA<AEnemyBase>())
+		else if (Lake && (Lake->IsGrandCastle() || Lake->IsBigCastle()) && !Player->IsA<AEnemyBase>())
 		{
 			// (Near the way's end the grid is coarser than an arm's length.)
 			In.DistanceToPlayer = FMath::Max(In.DistanceToPlayer, WayMetres < 0.f ? 5000.f : WayMetres * 100.f - 150.f);

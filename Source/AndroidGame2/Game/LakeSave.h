@@ -139,6 +139,9 @@ public:
 	UPROPERTY() int32 BestMultiCastleDay = 0;
 	/** Survival 2 (ruined arena) highscore: most spear enemies killed in one run. */
 	UPROPERTY() int32 BestSurvival2Kills = 0;
+	/** BIG CASTLE: the furthest wave and the most kills (each on its own). */
+	UPROPERTY() int32 BestBigCastleWave = 0;
+	UPROPERTY() int32 BestBigCastleKills = 0;
 	/** GRAND CASTLE's survival: the best score, and the time (s) and the highest floor (1-based) of that game. */
 	UPROPERTY() int32 BestGrandCastleScore = 0;
 	UPROPERTY() int32 BestGrandCastleSeconds = 0;

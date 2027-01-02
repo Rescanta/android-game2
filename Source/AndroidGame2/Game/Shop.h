@@ -22,6 +22,8 @@ namespace Shop
 	/** False when the upgrade does not apply to the weapon (the knife has no ammo...). The wall gun has only one:
 	 *  WALL LENGTH, kept in the Damage slot (WallRules::WidthWith). */
 	ANDROIDGAME2_API bool HasUpgrade(EWeapon Weapon, EUpgrade Upgrade);
+	/** The same for a weapon of this arsenal: no more damage for any of them in the BIG CASTLE (a longer wall or wire isn't damage). */
+	ANDROIDGAME2_API bool HasUpgrade(const FArsenal& Arsenal, EWeapon Weapon, EUpgrade Upgrade);
 	ANDROIDGAME2_API bool IsMaxed(EUpgrade Upgrade, int32 Level);
 	/** ... with bDamageCapped (SURVIVAL's FOG, user's wish) DAMAGE ends at MaxCappedLevel too (not the wall gun's WALL LENGTH). */
 	ANDROIDGAME2_API bool HasMaxLevel(EWeapon Weapon, EUpgrade Upgrade, bool bDamageCapped);

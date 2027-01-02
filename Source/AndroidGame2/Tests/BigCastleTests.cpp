@@ -348,11 +348,11 @@ bool FBigCastleWorldBuildTest::RunTest(const FString& Parameters)
 				FVector(62.f * 100.f, 20.f * 100.f, 700.f), FQuat::Identity, ECC_Pawn, PlayerCap));
 	}
 
-	// 4. Verify zero enemies are spawned in Big Castle mode.
+	// 4. No enemies before a game begins.
 	if (ALakeGameMode* GM = Test.World->GetAuthGameMode<ALakeGameMode>())
 	{
 		TestTrue(TEXT("GameMode recognizes BigCastle mode"), GM->IsBigCastle());
-		TestEqual(TEXT("Zero enemies spawned in Big Castle"), GM->GetAliveEnemies(), 0);
+		TestEqual(TEXT("No enemies in the menu"), GM->GetAliveEnemies(), 0);
 	}
 
 	WorldActor->Destroy();

@@ -31,6 +31,7 @@ enum class ESpawnFrom : uint8
 	PlayerAcross,  // across the lake from the player
 	PlayerClose,   // from the fog near the player
 	PlayerNearest, // from the fog nearest to the player
+	AcrossFive,    // five at a time, one at each of five places across the lake from the starting point (SpawnRules::FiveAcross)
 };
 
 /** Where and when enemies appear (pure logic, unit tested). Distances in metres, lake-local coordinates. */
@@ -168,6 +169,11 @@ namespace SpawnRules
 	ANDROIDGAME2_API bool ChooseAcrossEntry(const FLakeTerrain& Terrain, FRandomStream& Rng, FWoodsEntry& Out);
 	/** The same across the lake from somebody at FromXY. */
 	ANDROIDGAME2_API bool ChooseAcrossEntry(const FLakeTerrain& Terrain, const FVector2D& FromXY, FRandomStream& Rng, FWoodsEntry& Out);
+	/** Mission 10 (ESpawnFrom::AcrossFive, user's wish): five places across the lake from the starting point, as far apart as the free ones there allow, always the
+	 *  same; its enemies walk out of the fog side by side, one at each, the next five FiveSeconds later (or once there is room for five again). */
+	constexpr int32 FivePlaces = 5;
+	constexpr float FiveSeconds = 1.5f;
+	ANDROIDGAME2_API TArray<FWoodsEntry> FiveAcross(const FLakeTerrain& Terrain);
 	/** Flyers start no higher than this (metres; the fog is solid up to FLakeTerrain::FogSolidMetres) and climb to their own height on the way. */
 	constexpr float FlyStartMaxHeight = 9.f;
 
@@ -202,7 +208,7 @@ namespace SpawnRules
 		int32 Turn = 0, Across = 0;
 	};
 	/** A place for an enemy that comes From there (not ESpawnFrom::Player: FCloseShare says which of the two); none near the player: across the lake from
-	 *  them. CameAround counts those from all round the map. */
+	 *  them. CameAround counts those from all round the map (or from the five places). */
 	ANDROIDGAME2_API bool ChooseEntry(const FLakeTerrain& Terrain, const FVector2D& PlayerXY, ESpawnFrom From, int32& CameAround, FRandomStream& Rng, FWoodsEntry& Out);
 
 	/** How far either side of straight across the lake a spawn may be (radians, round the lake). */

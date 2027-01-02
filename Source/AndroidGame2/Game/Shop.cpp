@@ -55,6 +55,12 @@ bool Shop::HasUpgrade(EWeapon Weapon, EUpgrade Upgrade)
 	}
 }
 
+bool Shop::HasUpgrade(const FArsenal& Arsenal, EWeapon Weapon, EUpgrade Upgrade)
+{
+	const bool bDamage = Upgrade == EUpgrade::Damage && Weapon != NoWeapon && !FWeaponSpec::Get(Weapon).bBuildsWall && Weapon != EWeapon::WireGun;
+	return HasUpgrade(Weapon, Upgrade) && !(Arsenal.bNoDamageUpgrades && bDamage);
+}
+
 bool Shop::IsMaxed(EUpgrade Upgrade, int32 Level)
 {
 	const bool bCapped = Upgrade == EUpgrade::ReloadSpeed || Upgrade == EUpgrade::FireRate;
@@ -294,7 +300,7 @@ Shop::EResult Shop::Upgrade(FArsenal& Arsenal, int32 Slot, EUpgrade Upgrade, int
 		return EResult::NoUpgrades;
 	}
 	const EWeapon W = Arsenal.GetWeaponInSlot(Slot);
-	if (!HasUpgrade(W, Upgrade))
+	if (!HasUpgrade(Arsenal, W, Upgrade))
 	{
 		return EResult::NotAvailable;
 	}
